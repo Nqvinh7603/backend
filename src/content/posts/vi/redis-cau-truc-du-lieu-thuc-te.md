@@ -11,7 +11,7 @@ tags: [redis-data-structures, redis-hash, sorted-set, delay-queue, redis-streams
 
 > Cụm bài **Redis**: [1. Redis bên trong: vì sao nhanh](/posts/redis-ben-trong-vi-sao-nhanh) · [2. Persistence, replication, Sentinel và Cluster](/posts/redis-persistence-replication-cluster) · **3. Chọn cấu trúc dữ liệu cho bài toán thật**
 
-Phần lớn code Redis trong dự án Java chỉ gọi `opsForValue().set(key, json)`, bỏ phí lý do chính để chọn Redis: cấu trúc dữ liệu có lệnh chạy nguyên tử ngay trên server. Đọc xong, bạn biết mỗi kiểu dùng khi nào, giới hạn ở đâu, và thiết kế được hàng đợi trễ tự huỷ cuốc xe. Encoding và lệnh O(N) ở [phần 1](/posts/redis-ben-trong-vi-sao-nhanh); hash tag và Cluster ở [phần 2](/posts/redis-persistence-replication-cluster). Lệnh được chạy thử trên Redis 7.4.
+Phần lớn code Redis trong dự án Java chỉ gọi `opsForValue().set(key, json)`, bỏ phí lý do chính để chọn Redis: cấu trúc dữ liệu có lệnh chạy nguyên tử ngay trên server. Bài này nói mỗi kiểu dùng khi nào, giới hạn ở đâu, và thiết kế hàng đợi trễ tự huỷ cuốc xe (lệnh chạy thử trên Redis 7.4). Encoding và lệnh O(N) ở [phần 1](/posts/redis-ben-trong-vi-sao-nhanh); hash tag và Cluster ở [phần 2](/posts/redis-persistence-replication-cluster).
 
 :::summary
 - Chọn đúng cấu trúc = một round-trip thay vì năm, và hết race condition.
@@ -106,13 +106,7 @@ flowchart TD
 
 ## 1. Câu hỏi mở đầu: hash hay chuỗi JSON?
 
-**Ý chính:** hay đọc/sửa từng field thì dùng hash, vì mỗi lần sửa là một lệnh nguyên tử (chạy trọn vẹn, không ai chen vào giữa). Luôn đọc/ghi cả object thì chuỗi JSON đơn giản hơn.
-
-Một object user `{uid, username, email, age}` có ba nhu cầu:
-
-- C1: chỉ đọc `username` (hiển thị ở header, gọi rất nhiều).
-- C2: chỉ cập nhật `age`.
-- C3: lấy toàn bộ object.
+**Ý chính:** hay sửa từng field thì hash (mỗi lần sửa là một lệnh nguyên tử); luôn đọc/ghi cả object thì chuỗi JSON.
 
 ```bash
 # Cách A: chuỗi JSON
@@ -124,39 +118,43 @@ HSET user:1 uid 1 username vinh email vinh@example.com age 33
 
 | Nhu cầu | Chuỗi JSON | Hash |
 | --- | --- | --- |
-| C1 đọc username | `GET` cả chuỗi, parse ở app | `HGET user:1 username`, chỉ gửi vài byte |
-| C2 sửa age | `GET`, parse, sửa, `SET` lại: 2 round-trip và **race** | `HSET user:1 age 34`: một lệnh, nguyên tử |
-| C3 lấy hết | `GET`: một lệnh, deserialize thẳng thành object | `HGETALL`, map field về object |
+| C1 đọc `username` | `GET` cả chuỗi, parse ở app | `HGET user:1 username` |
+| C2 sửa `age` | `GET`, sửa, `SET`: 2 round-trip và **race** | `HSET user:1 age 34`: nguyên tử |
+| C3 lấy hết | `GET`: một lệnh | `HGETALL` |
 | Bộ nhớ (đo) | 136 byte | 112 byte (listpack) |
 
-Quan trọng nhất là C2. Round-trip là một vòng gửi-nhận qua mạng; giữa hai vòng của JSON, request khác chen vào được và bên ghi sau đè mất thay đổi của bên kia. Với hash, mỗi `HSET` chỉ chạm field của nó.
-
 :::tradeoff[Lưu object bằng hash hay chuỗi JSON]{level=mid}
-- **Hash**: hay đọc/sửa **từng field** (C1, C2), nhiều writer sửa field khác nhau, cần đếm trên field (`HINCRBY`). Hash nhỏ còn gọn hơn nhờ listpack. Giới hạn: một tầng, value là chuỗi, không lồng object.
-- **Chuỗi JSON**: luôn đọc/ghi **cả object** (C3 chiếm đa số), object lồng nhiều tầng, hoặc là cache của response đã serialize. `SET ... EX` vừa ghi vừa đặt TTL nguyên tử.
-- **RedisJSON** (module, có sẵn trong Redis Stack và Redis 8): lưu JSON có cấu trúc, `JSON.SET user:1 $.age 34` sửa một đường dẫn, `JSON.GET user:1 $.username` đọc một đường dẫn. Được cả hai, đổi lại phụ thuộc module.
-- Với ba nhu cầu trên, chọn hash; nếu C3 chiếm 99% lượt gọi và object lồng nhau, chọn JSON.
+- **Hash**: đọc/sửa **từng field**, nhiều writer sửa field khác nhau, đếm trên field (`HINCRBY`). Chỉ một tầng, không lồng object.
+- **Chuỗi JSON**: luôn đọc/ghi **cả object**, object lồng nhiều tầng, cache response đã serialize.
 :::
 
 :::pitfall[Cache object bằng JSON rồi sửa một field theo kiểu đọc-sửa-ghi làm mất cập nhật]{level=mid}
-`GET` → parse → đổi `age` → `SET` không nguyên tử. Hai instance sửa hai field khác nhau (một sửa `age`, một sửa `email`) sẽ ghi đè nhau (lost update), và lỗi chỉ lộ ra khi tải cao.
-
-- Nếu đó là cache: đừng sửa, **xoá key** sau khi ghi DB để lần đọc sau nạp lại (xem [cache-aside](/posts/cache-aside-va-invalidation)).
-- Nếu Redis là nơi lưu chính: hash với `HSET` từng field, `WATCH/MULTI/EXEC`, hoặc script Lua để đọc-sửa-ghi chạy nguyên tử trên server.
+`GET` → parse → đổi `age` → `SET`: hai instance sửa `age` và `email` ghi đè nhau. Cache thì **xoá key** sau khi ghi DB ([cache-aside](/posts/cache-aside-va-invalidation)); nơi lưu chính thì `HSET` từng field.
 :::
+
+::::deep[Ba nhu cầu của object user, RedisJSON và khi nào chọn JSON]
+- Object `{uid, username, email, age}` có ba nhu cầu: C1 chỉ đọc `username` (hiển thị ở header, gọi rất nhiều), C2 chỉ cập nhật `age`, C3 lấy toàn bộ object.
+- Hash chỉ gửi vài byte cho C1; C3 bằng JSON deserialize thẳng thành object, còn hash phải map field về object. Với hash, mỗi `HSET` chỉ chạm field của nó.
+- C2 quan trọng nhất: giữa hai round-trip của JSON, request khác chen vào và bên ghi sau đè mất thay đổi. Round-trip là một vòng gửi-nhận qua mạng. Nguyên tử nghĩa là chạy trọn vẹn, không ai chen vào giữa.
+- Hash nhỏ còn gọn hơn nhờ listpack; value của hash là chuỗi.
+- Chuỗi JSON: `SET ... EX` vừa ghi vừa đặt TTL nguyên tử.
+- **RedisJSON** (module, có sẵn trong Redis Stack và Redis 8): lưu JSON có cấu trúc, `JSON.SET user:1 $.age 34` sửa một đường dẫn, `JSON.GET user:1 $.username` đọc một đường dẫn. Được cả hai, đổi lại phụ thuộc module.
+- Với ba nhu cầu trên, chọn hash; nếu C3 chiếm 99% lượt gọi và object lồng nhau, chọn JSON.
+- Lost update chỉ lộ ra khi tải cao. Với cache, xoá key để lần đọc sau nạp lại thay vì sửa; `WATCH/MULTI/EXEC` hoặc script Lua để đọc-sửa-ghi chạy nguyên tử trên server.
+::::
 
 ## 2. String
 
-**Ý chính:** string hợp với cache đã serialize, bộ đếm, session và lock. Bẫy hay gặp: ghép hai lệnh riêng (`INCR` rồi `EXPIRE`) mà tưởng là nguyên tử.
+**Ý chính:** cache, bộ đếm, session, lock; bẫy hay gặp là `INCR` rồi `EXPIRE` ở hai lệnh riêng.
 
-String cài bằng SDS, kiểu chuỗi riêng của Redis: binary safe, độ dài O(1), không tràn khi nối (xem phần 1). Tối đa 512 MB, nên giữ dưới 10 KB.
+| Dùng cho | Cách |
+| --- | --- |
+| Cache object, response | Đã serialize (JSON, protobuf, nén) |
+| Bộ đếm | `INCR`, `INCRBY`, `INCRBYFLOAT` nguyên tử |
+| Session dùng chung | Giữa nhiều instance |
+| Distributed lock | `SET key token NX PX ttl`: đọc [bài review lock](/posts/redis-distributed-lock-review) trước |
 
-- **Cache object hay response** đã serialize (JSON, protobuf, nén).
-- **Bộ đếm**: `INCR`, `INCRBY`, `INCRBYFLOAT` nguyên tử. Lượt xem, số lần gọi API, sinh ID tăng dần.
-- **Session dùng chung** giữa nhiều instance (Spring Session dùng hash, ý tưởng giống nhau).
-- **Distributed lock**: `SET key token NX PX ttl`. Rất nhiều bẫy; đọc [bài review lock](/posts/redis-distributed-lock-review) trước khi tự viết.
-
-Ví dụ rate limiter cửa sổ cố định, tối đa 100 request mỗi phút mỗi user:
+Rate limiter cửa sổ cố định, 100 request mỗi phút mỗi user:
 
 ```bash
 INCR rl:u1:202611181030       # trả 1 ở request đầu tiên của phút
@@ -164,44 +162,25 @@ EXPIRE rl:u1:202611181030 60  # app chỉ gọi khi INCR trả 1
 ```
 
 :::pitfall[`INCR` rồi `EXPIRE` ở hai lệnh riêng có thể tạo key không bao giờ hết hạn]{level=mid}
-App chết hoặc mất kết nối giữa `INCR` và `EXPIRE` thì key đếm tồn tại mãi, không TTL. Rate limiter theo phút chặn user vĩnh viễn khi chạm 100; key theo ngày thì rò rỉ bộ nhớ dần. Ba cách làm nguyên tử:
-
-- Gửi cả hai trong một `MULTI/EXEC` (hoặc pipeline có transaction).
-- Script Lua: `local c = redis.call('INCR', KEYS[1]) if c == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end return c`.
-- Từ Redis 7: `EXPIRE key ttl NX` (chỉ đặt khi chưa có TTL), gửi kèm trong cùng transaction là đủ.
+App chết giữa hai lệnh thì key đếm sống mãi: user bị chặn vĩnh viễn khi chạm 100. Gộp bằng `MULTI/EXEC`, script Lua, hoặc từ Redis 7 `EXPIRE key ttl NX` trong cùng transaction.
 :::
+
+::::deep[SDS, giới hạn kích thước và ba cách làm nguyên tử]
+- String cài bằng SDS, kiểu chuỗi riêng của Redis: binary safe, độ dài O(1), không tràn khi nối (xem phần 1). Tối đa 512 MB, nên giữ dưới 10 KB.
+- Bộ đếm dùng cho lượt xem, số lần gọi API, sinh ID tăng dần. Spring Session dùng hash, ý tưởng giống nhau. Lock có rất nhiều bẫy, đừng tự viết trước khi đọc bài review.
+- `INCR`/`EXPIRE` tách rời: app chết **hoặc mất kết nối** giữa hai lệnh; key theo ngày thì rò rỉ bộ nhớ dần. Ba cách làm nguyên tử:
+  - Gửi cả hai trong một `MULTI/EXEC` (hoặc pipeline có transaction).
+  - Script Lua: `local c = redis.call('INCR', KEYS[1]) if c == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end return c`.
+  - Từ Redis 7: `EXPIRE key ttl NX` (chỉ đặt khi chưa có TTL), gửi kèm trong cùng transaction là đủ.
+::::
 
 ## 3. List
 
-**Ý chính:** list hợp với danh sách gần đây và hàng đợi đơn giản. Nó không có ack (xác nhận đã xử lý xong) và không có nhiều nhóm consumer; cần hai thứ đó thì dùng Stream.
+**Ý chính:** list hợp với danh sách gần đây và hàng đợi đơn giản; không có ack và nhiều nhóm consumer thì dùng Stream.
 
-List giữ chuỗi theo thứ tự chèn. Thêm/bớt ở hai đầu O(1) (`LPUSH`, `RPUSH`, `LPOP`, `RPOP`), đọc theo khoảng bằng `LRANGE`. Bên dưới là quicklist (danh sách liên kết các listpack).
+Hai đầu O(1) (`LPUSH`, `RPUSH`, `LPOP`, `RPOP`), đọc khoảng bằng `LRANGE`. `BRPOP` xoá phần tử trước khi xử lý: consumer chết là mất message.
 
-- **Danh sách gần đây**: 10 bài viết mới nhất bằng `LPUSH` + `LTRIM 0 9`; timeline đơn giản.
-- **Hàng đợi**: producer `LPUSH`, consumer `BRPOP` (chặn chờ đến khi có phần tử).
-
-`BRPOP` xoá phần tử trước khi app xử lý, nên consumer chết giữa chừng là mất message.
-
-::::deep[List làm hàng đợi: bốn giới hạn và cách vá bằng reliable queue]
-Các giới hạn, nói rõ hơn:
-
-- **Tối đa 2³² − 1 phần tử**: hiếm khi là vấn đề thật; list đã thành big key từ lâu trước đó.
-- **Không có nhiều nhóm consumer**: phần tử bị pop là biến mất, chỉ một consumer nhận. Muốn hai dịch vụ (gửi email, cập nhật thống kê) cùng nhận một sự kiện thì phải tự đẩy vào hai list.
-- **Không có ack**: consumer `BRPOP` xong rồi chết là mất message.
-- **Thứ tự yếu khi nhiều consumer**: list giữ đúng thứ tự, nhưng ba consumer chạy song song thì thứ tự **hoàn thành** không còn được đảm bảo.
-
-:::pitfall[`BRPOP` xong rồi crash là mất message vĩnh viễn]{level=mid}
-`BRPOP` xoá phần tử khỏi list trước khi app xử lý. Instance bị kill, deploy hay OOM giữa lúc đó thì job biến mất, không ai biết.
-
-Cách vá kinh điển là **reliable queue**: `BLMOVE queue processing RIGHT LEFT` chuyển nguyên tử phần tử sang list `processing`, xử lý xong mới `LREM processing 1 <job>`. Một job dọn dẹp đẩy lại phần tử nằm trong `processing` quá lâu. Nhưng đó là tự cài lại một nửa message broker; từ Redis 5, dùng **Stream** thay thế.
-:::
-::::
-
-**Stream** (Redis 5) là log chỉ nối đuôi có ID tăng dần. Nó vá các giới hạn của list bằng ba thứ:
-
-- **Consumer group**: mỗi group nhận đủ mọi message, các consumer trong group chia nhau.
-- **Pending entries list**: ghi nhớ message đã giao mà chưa `XACK`.
-- **`XAUTOCLAIM`**: consumer khác nhận lại message bị bỏ dở.
+**Stream** (Redis 5) là log nối đuôi có ID tăng dần, thêm consumer group, pending entries list (message chưa `XACK`) và **`XAUTOCLAIM`** để nhận lại message bị bỏ dở.
 
 ```bash
 XADD orders * id o1 amount 250000          # producer
@@ -212,20 +191,35 @@ XPENDING orders billing                    # message đã giao nhưng chưa ack
 ```
 
 :::tradeoff[List, Stream hay message broker thật]{level=mid}
-- **List**: hàng đợi đơn giản, một nhóm consumer, mất vài job khi crash không sao (gửi lại email marketing). Nhẹ nhất.
-- **Stream**: cần ack, nhiều nhóm consumer, đọc lại lịch sử gần đây, khối lượng vừa phải và đã có Redis. Giới hạn: dữ liệu nằm trong RAM (phải `XTRIM`/`MAXLEN`), độ bền theo persistence và replication bất đồng bộ của Redis.
-- **Kafka, RabbitMQ**: khối lượng lớn, giữ lâu trên disk, không được mất message đã xác nhận, cần hệ sinh thái (connector, schema registry). Xem [chọn message broker](/posts/message-broker-va-cach-chon).
+| Chọn | Khi |
+| --- | --- |
+| List | Hàng đợi đơn giản, một nhóm consumer, mất vài job khi crash không sao |
+| Stream | Cần ack, nhiều nhóm consumer, khối lượng vừa, đã có Redis |
+| Kafka, RabbitMQ | Khối lượng lớn, giữ lâu trên disk, không được mất ([chọn message broker](/posts/message-broker-va-cach-chon)) |
 :::
+
+::::deep[List làm hàng đợi: bốn giới hạn, reliable queue và giới hạn của Stream]
+List giữ chuỗi theo thứ tự chèn; bên dưới là quicklist (danh sách liên kết các listpack). Danh sách gần đây: 10 bài viết mới nhất bằng `LPUSH` + `LTRIM 0 9`; timeline đơn giản. Hàng đợi: producer `LPUSH`, consumer `BRPOP` (chặn chờ đến khi có phần tử).
+
+Các giới hạn, nói rõ hơn:
+
+- **Tối đa 2³² − 1 phần tử**: hiếm khi là vấn đề thật; list đã thành big key từ lâu trước đó.
+- **Không có nhiều nhóm consumer**: phần tử bị pop là biến mất, chỉ một consumer nhận. Muốn hai dịch vụ (gửi email, cập nhật thống kê) cùng nhận một sự kiện thì phải tự đẩy vào hai list.
+- **Không có ack** (xác nhận đã xử lý xong): consumer `BRPOP` xong rồi chết là mất message.
+- **Thứ tự yếu khi nhiều consumer**: list giữ đúng thứ tự, nhưng ba consumer chạy song song thì thứ tự **hoàn thành** không còn được đảm bảo.
+
+:::pitfall[`BRPOP` xong rồi crash là mất message vĩnh viễn]{level=mid}
+`BRPOP` xoá phần tử khỏi list trước khi app xử lý. Instance bị kill, deploy hay OOM giữa lúc đó thì job biến mất, không ai biết.
+
+Cách vá kinh điển là **reliable queue**: `BLMOVE queue processing RIGHT LEFT` chuyển nguyên tử phần tử sang list `processing`, xử lý xong mới `LREM processing 1 <job>`. Một job dọn dẹp đẩy lại phần tử nằm trong `processing` quá lâu. Nhưng đó là tự cài lại một nửa message broker; từ Redis 5, dùng **Stream** thay thế.
+:::
+
+Stream: mỗi consumer group nhận đủ mọi message, các consumer trong group chia nhau; đọc lại được lịch sử gần đây. Giới hạn: dữ liệu nằm trong RAM (phải `XTRIM`/`MAXLEN`), độ bền theo persistence và replication bất đồng bộ của Redis. List là lựa chọn nhẹ nhất (ví dụ gửi lại email marketing). Kafka, RabbitMQ hợp khi không được mất message đã xác nhận và cần hệ sinh thái (connector, schema registry).
+::::
 
 ## 4. Hash
 
-**Ý chính:** hash là map field → value trong một key. Mỗi thao tác trên một field là một lệnh nguyên tử, rất hợp làm giỏ hàng.
-
-Encoding (cách Redis lưu bên dưới) là listpack khi nhỏ, hashtable khi lớn. Ba ứng dụng chính:
-
-- Object hay đọc/sửa theo field (mục 1).
-- Bộ đếm theo nhóm: `HINCRBY stats:2026-11-18 api_calls 1`.
-- **Giỏ hàng**: một hash `cart:{userId}`, field là mã sản phẩm, value là số lượng.
+**Ý chính:** map field → value, mỗi thao tác field nguyên tử: hợp làm giỏ hàng `cart:{userId}`.
 
 | Thao tác | Lệnh |
 | --- | --- |
@@ -233,12 +227,14 @@ Encoding (cách Redis lưu bên dưới) là listpack khi nhỏ, hashtable khi l
 | Tăng số lượng | `HINCRBY cart:{u1} p100 2` (trả về 3) |
 | Số dòng trong giỏ | `HLEN cart:{u1}` |
 | Bỏ sản phẩm | `HDEL cart:{u1} p200` |
-| Số lượng của một sản phẩm | `HGET cart:{u1} p100` |
+| Số lượng một sản phẩm | `HGET cart:{u1} p100` |
 | Cả giỏ | `HGETALL cart:{u1}` |
 
 User bấm "thêm" trên hai tab cùng lúc vẫn đúng, không cần lock.
 
-::::deep[Giỏ hàng khi làm thật: TTL, giá, số lượng âm, hash tag]
+::::deep[Ứng dụng khác của hash và giỏ hàng khi làm thật: TTL, giá, số lượng âm, hash tag]
+- Encoding (cách Redis lưu bên dưới) là listpack khi nhỏ, hashtable khi lớn.
+- Ứng dụng: object hay đọc/sửa theo field (mục 1); bộ đếm theo nhóm `HINCRBY stats:2026-11-18 api_calls 1`; giỏ hàng với field là mã sản phẩm, value là số lượng.
 - **Đặt TTL cho cả giỏ** (`EXPIRE cart:{u1} 2592000`, 30 ngày) và gia hạn mỗi lần user sửa, để giỏ bị bỏ rơi tự dọn.
 - **Không lưu giá trong giỏ**. Giá đọc từ catalog khi hiển thị và tính lại khi đặt hàng, nếu không user giữ giá cũ mãi.
 - `HINCRBY` với số âm có thể đưa số lượng về 0 hoặc âm. Cần script Lua "giảm, nếu ≤ 0 thì xoá field" để giữ bất biến.
@@ -247,38 +243,31 @@ User bấm "thêm" trên hai tab cùng lúc vẫn đúng, không cần lock.
 
 ## 5. Set
 
-**Ý chính:** set là tập không thứ tự, phần tử duy nhất, hợp với like, khử trùng lặp và phép toán tập hợp. Phép toán trên tập lớn chặn luồng chính.
+**Ý chính:** tập không thứ tự, phần tử duy nhất: like, khử trùng, phép toán tập hợp; tập lớn thì chặn luồng chính.
 
-Encoding là `intset` khi toàn số nguyên nhỏ, `listpack` khi nhỏ, `hashtable` khi lớn.
-
-- **Khử trùng lặp**: `SADD` trả 1 nếu phần tử mới, 0 nếu đã có. Đếm user duy nhất xem bài hôm nay, đánh dấu message đã xử lý.
-- **Like**: `SADD likes:post:9 u1`, `SISMEMBER` để biết đã like chưa, `SCARD` để đếm.
-- **Phép toán tập hợp**: bạn chung `SINTER followers:a followers:b`, gợi ý `SDIFF`, gộp `SUNION`. Từ 7.0, `SINTERCARD 2 f:a f:b LIMIT 100` chỉ đếm, không trả về cả tập.
-- **Chọn ngẫu nhiên**: `SRANDMEMBER`, `SPOP` cho bốc thăm.
-
-Giới hạn: tối đa 2³² − 1 phần tử. `SINTER` xấu nhất là O(N × M) (N: kích thước tập nhỏ nhất, M: số tập); `SUNION`/`SDIFF` là O(tổng số phần tử). Hai set triệu phần tử là hàng trăm ms chặn luồng chính.
+| Bài toán | Lệnh |
+| --- | --- |
+| Khử trùng lặp | `SADD` trả 1 nếu mới, 0 nếu đã có |
+| Like | `SADD likes:post:9 u1`, `SISMEMBER`, `SCARD` |
+| Bạn chung | `SINTER followers:a followers:b`; chỉ đếm: `SINTERCARD 2 f:a f:b LIMIT 100` (7.0) |
+| Bốc thăm | `SRANDMEMBER`, `SPOP` |
 
 :::pitfall[`SINTER` hai tập follower triệu phần tử chặn Redis cho mọi người]{level=mid}
-`SINTER` tính "bạn chung" cho tài khoản nổi tiếng chạy trên luồng chạy lệnh duy nhất, và kết quả (có thể hàng trăm nghìn phần tử) còn phải gửi qua mạng. Trong lúc đó mọi `GET` nhỏ khác chờ.
-
-- Chỉ đếm bằng `SINTERCARD ... LIMIT`.
-- Giới hạn tập đầu vào (chỉ lấy 1.000 người theo dõi gần nhất).
-- Chạy trên replica dành riêng cho phân tích, hoặc tính trước và cache kết quả.
-- Số liệu ước lượng (đếm hàng triệu user duy nhất): HyperLogLog, 12 KB cho mọi kích thước, sai số 0,81%.
+Hai set triệu phần tử là hàng trăm ms chặn luồng chính. Chỉ đếm (`SINTERCARD ... LIMIT`), giới hạn đầu vào, hoặc tính trước và cache.
 :::
+
+::::deep[Encoding, độ phức tạp và cách tránh SINTER chặn Redis]
+- Encoding là `intset` khi toàn số nguyên nhỏ, `listpack` khi nhỏ, `hashtable` khi lớn.
+- Khử trùng: đếm user duy nhất xem bài hôm nay, đánh dấu message đã xử lý. Gợi ý bạn bè `SDIFF`, gộp `SUNION`.
+- Giới hạn: tối đa 2³² − 1 phần tử. `SINTER` xấu nhất là O(N × M) (N: kích thước tập nhỏ nhất, M: số tập); `SUNION`/`SDIFF` là O(tổng số phần tử).
+- `SINTER` tính "bạn chung" cho tài khoản nổi tiếng chạy trên luồng chạy lệnh duy nhất, và kết quả (có thể hàng trăm nghìn phần tử) còn phải gửi qua mạng.
+- Giới hạn tập đầu vào: chỉ lấy 1.000 người theo dõi gần nhất. Replica dành riêng cho phân tích.
+- Số liệu ước lượng (đếm hàng triệu user duy nhất): HyperLogLog, 12 KB cho mọi kích thước, sai số 0,81%.
+::::
 
 ## 6. Sorted set (ZSET)
 
-**Ý chính:** mỗi phần tử có một score và tập luôn được sắp theo score, nên lấy top N hay "mọi thứ đến hạn trước bây giờ" rất rẻ.
-
-Score là số thực 64 bit. Bên dưới là skiplist + dict (listpack khi nhỏ); skiplist là danh sách liên kết nhiều tầng, cho tìm kiếm O(log N). Đọc theo khoảng hạng hoặc khoảng score là O(log N + M).
-
-Ứng dụng:
-
-- Bảng xếp hạng, top N, hàng đợi ưu tiên.
-- **Hàng đợi trễ**: score là thời điểm đến hạn (mục 8).
-- Rate limiter cửa sổ trượt: score là timestamp mỗi request, `ZREMRANGEBYSCORE` bỏ request cũ, `ZCARD` đếm.
-- Index phụ theo thời gian.
+**Ý chính:** mỗi phần tử có score và tập luôn sắp theo score, nên top N hay "mọi thứ đến hạn trước bây giờ" rất rẻ.
 
 ```bash
 ZINCRBY lb:2026-11 50 alice          # cộng điểm
@@ -287,9 +276,13 @@ ZREVRANK lb:2026-11 alice            # hạng của tôi (từ 0)
 ZSCORE lb:2026-11 alice
 ```
 
-Cùng score thì xếp theo thứ tự từ điển của member, không theo ai đạt trước. Muốn tie-break (phân định khi bằng nhau) theo thời gian thì phải ghép timestamp vào score, và phải giữ score dưới 2⁵³.
+Cùng score thì xếp theo thứ tự từ điển của member, không theo ai đạt trước. Muốn tie-break theo thời gian thì ghép timestamp vào score, và giữ score dưới 2⁵³.
 
-::::deep[Tie-break khi bằng điểm: kết quả chạy thử và giới hạn 2⁵³ của double]
+::::deep[Cấu trúc bên dưới, ứng dụng, tie-break khi bằng điểm và giới hạn 2⁵³ của double]
+- Score là số thực 64 bit. Bên dưới là skiplist + dict (listpack khi nhỏ); skiplist là danh sách liên kết nhiều tầng, cho tìm kiếm O(log N). Đọc theo khoảng hạng hoặc khoảng score là O(log N + M).
+- Ứng dụng: bảng xếp hạng, top N, hàng đợi ưu tiên; **hàng đợi trễ** (score là thời điểm đến hạn, mục 8); rate limiter cửa sổ trượt (score là timestamp mỗi request, `ZREMRANGEBYSCORE` bỏ request cũ, `ZCARD` đếm); index phụ theo thời gian.
+- Tie-break là quy tắc phân định khi bằng nhau.
+
 Chạy thử với `alice 1500, bob 1500, carol 1800`: `ZREVRANGE` trả `carol, bob, alice`; `ZREVRANK` của bob là 1, alice là 2. Hai người bằng điểm được xếp theo thứ tự từ điển **ngược** của tên.
 
 :::pitfall[Bằng điểm thì ZSET xếp theo tên, và ghép timestamp vào score có thể vượt độ chính xác của double]{level=mid}
@@ -303,8 +296,16 @@ Cách xử lý: tính trước giới hạn điểm, dùng đơn vị thời gia
 
 ## 7. Các kiểu ít gặp nhưng đáng biết
 
-**Ý chính:** ngoài năm kiểu chính còn vài kiểu chuyên dụng; biết tên và bài toán của chúng là đủ.
+**Ý chính:** ngoài năm kiểu chính (và Stream ở mục 3), biết tên và bài toán là đủ.
 
+| Kiểu | Dùng cho |
+| --- | --- |
+| Bitmap | Cờ theo ID số liên tục, điểm danh |
+| HyperLogLog | Đếm duy nhất xấp xỉ, 12 KB |
+| Geo | Tìm theo bán kính |
+| Bitfield | Nhiều bộ đếm nhỏ trong một chuỗi |
+
+::::deep[Lệnh ví dụ cho từng kiểu]
 | Kiểu | Dùng cho | Ví dụ |
 | --- | --- | --- |
 | Bitmap | cờ theo ID số liên tục, điểm danh | `SETBIT login:2026-11-18 34 1`, `BITCOUNT` |
@@ -312,24 +313,23 @@ Cách xử lý: tính trước giới hạn điểm, dùng đơn vị thời gia
 | Geo | tìm theo bán kính | `GEOADD`, `GEOSEARCH ... BYRADIUS 2 km` |
 | Stream | log/hàng đợi có consumer group và ack | mục 3 |
 | Bitfield | nhiều bộ đếm nhỏ trong một chuỗi | `BITFIELD` |
+::::
 
 ## 8. Case study: tự huỷ cuốc xe sau 10 phút
 
-**Ý chính:** dùng ZSET với member là `orderId`, score là thời điểm hết hạn. Worker phải "claim" (nhận quyền xử lý) nguyên tử, và lệnh huỷ trong DB phải có điều kiện, vì Redis không phải nguồn sự thật.
+**Ý chính:** ZSET với member `orderId`, score là thời điểm hết hạn; worker phải claim nguyên tử, và lệnh huỷ trong DB phải có điều kiện.
 
 ### 8.1. Bài toán
 
-Khách đặt cuốc; sau 10 phút không tài xế nào nhận thì hệ thống tự huỷ và báo "hiện chưa có tài xế". Ràng buộc:
-
-- Cao điểm vài nghìn cuốc mỗi phút; huỷ trễ vài giây chấp nhận được.
-- **Không được huỷ hai lần** (gửi hai thông báo, hoàn tiền hai lần) và **không được bỏ sót** cuốc nào.
-- Dịch vụ chạy nhiều instance.
+10 phút không ai nhận thì tự huỷ; vài nghìn cuốc mỗi phút, nhiều instance, **không huỷ hai lần**, **không bỏ sót**.
 
 ### 8.2. Các lựa chọn
 
-Bài này chọn ZSET: nhanh, chia sẻ được giữa các instance. Đổi lại phải tự lo claim nguyên tử, crash và idempotency (chạy nhiều lần vẫn như một lần). Nếu tải cho phép, quét DB đơn giản hơn và nên xét trước.
+Chọn ZSET: nhanh, chia sẻ giữa instance; nếu tải cho phép, quét DB đơn giản hơn và nên xét trước.
 
-::::deep[Bảng so sánh 5 cách làm hàng đợi trễ và lựa chọn cuối cùng]
+::::deep[Ràng buộc chi tiết, bảng so sánh 5 cách làm hàng đợi trễ và lựa chọn cuối cùng]
+Khách đặt cuốc; sau 10 phút không tài xế nào nhận thì hệ thống tự huỷ và báo "hiện chưa có tài xế". Huỷ trễ vài giây chấp nhận được. Huỷ hai lần nghĩa là gửi hai thông báo, hoàn tiền hai lần. ZSET đổi lại phải tự lo claim nguyên tử (nhận quyền xử lý), crash và idempotency (chạy nhiều lần vẫn như một lần).
+
 | Cách | Ưu | Nhược |
 | --- | --- | --- |
 | Quét DB mỗi giây `WHERE status = 'WAITING' AND created_at < now() - 10 phút` | Đơn giản, nguồn sự thật duy nhất | Tải DB đều đặn, cần index, nhiều instance cùng quét phải khoá (`SKIP LOCKED`) |
@@ -353,7 +353,7 @@ ZADD order:pending-timeout 1794976290000 order-o1   # score = now + 10 phút (ms
 ZREM order:pending-timeout order-o1                 # tài xế nhận cuốc: gỡ khỏi hàng đợi
 ```
 
-Mỗi instance có một worker lặp: lấy các cuốc có score ≤ bây giờ rồi huỷ. Cách viết đầu tiên ai cũng nghĩ ra:
+Worker lấy cuốc có score ≤ bây giờ rồi huỷ. Cách viết đầu tiên ai cũng nghĩ ra:
 
 ```java
 List<String> due = redis.zrangeByScore(KEY, "-inf", now, 0, 50); // 1. đọc các cuốc đến hạn
@@ -361,14 +361,14 @@ redis.zrem(KEY, due.toArray(String[]::new));                     // 2. xoá
 due.forEach(this::cancelOrder);                                  // 3. huỷ
 ```
 
-Bước 1 và 2 tách rời: bốn worker cùng đọc trước khi ai kịp xoá sẽ nhận cùng một danh sách. Đo với 2.000 cuốc hết hạn rải trong 1 giây, 4 worker, Jedis 5.2 trên Redis 7.4:
+Bốn worker cùng đọc trước khi ai kịp xoá sẽ nhận cùng danh sách. Đo 2.000 cuốc hết hạn rải trong 1 giây, 4 worker, Jedis 5.2 trên Redis 7.4:
 
 ```text
 naive  processed=2000 distinct, duplicates=784, left=0
 atomic processed=2000 distinct, duplicates=0, left=0
 ```
 
-**784 cuốc bị huỷ hơn một lần.** Bản `atomic` gộp đọc và xoá vào một script Lua, chạy nguyên tử trên server:
+**784 cuốc bị huỷ hơn một lần.** Bản `atomic` gộp đọc và xoá vào một script Lua:
 
 ```java
 static final String CLAIM = """
@@ -383,23 +383,26 @@ List<String> claimDue(long nowMs, int batch) {
 }
 ```
 
-Hai cách khác không cần Lua:
+:::pitfall[Đọc rồi xoá ZSET ở hai lệnh riêng làm nhiều worker xử lý trùng]{level=mid}
+Claim nguyên tử bằng Lua, hoặc chỉ xử lý phần tử mà `ZREM` của chính mình trả 1.
+:::
 
+::::deep[Hai cách claim không cần Lua]
 - Sau `ZRANGEBYSCORE`, gọi `ZREM` **từng** member, chỉ xử lý member nào `ZREM` trả 1 (ai xoá được thì người đó sở hữu). Đúng, nhưng mỗi cuốc một round-trip.
 - `ZPOPMIN` cũng nguyên tử, nhưng lấy cả phần tử chưa đến hạn nếu không kiểm tra score.
-
-:::pitfall[Đọc rồi xoá ZSET ở hai lệnh riêng làm nhiều worker xử lý trùng]{level=mid}
-`ZRANGEBYSCORE` rồi `ZREM` không kiểm tra kết quả là kiểu check-then-act (kiểm tra rồi mới làm, ở hai bước rời nhau). Thử với 4 worker và 2.000 phần tử: 784 phần tử bị xử lý hơn một lần. Phải claim nguyên tử: script Lua đọc và xoá trong một lệnh, hoặc chỉ xử lý phần tử mà `ZREM` của chính mình trả 1.
-:::
+- `ZRANGEBYSCORE` rồi `ZREM` không kiểm tra kết quả là check-then-act: kiểm tra rồi mới làm, ở hai bước rời nhau. Thử với 4 worker và 2.000 phần tử: 784 phần tử bị xử lý hơn một lần.
+::::
 
 ### 8.4. Những gì còn có thể hỏng
 
-Claim nguyên tử mới chặn được xử lý trùng. Hai lỗ hổng lớn nhất còn lại:
+| Lỗ hổng | Cách vá |
+| --- | --- |
+| 1. Crash sau claim: cuốc nằm `WAITING` mãi | Visibility timeout: chuyển sang ZSET `processing` (score = bây giờ + 60 giây); hoặc quét DB mỗi 5 phút tìm cuốc `WAITING` quá 11 phút |
+| 2. Tài xế nhận đúng lúc worker huỷ | DB là nguồn sự thật: `UPDATE ride SET status = 'CANCELLED' WHERE id = ? AND status = 'WAITING'`; 0 dòng thì bỏ qua |
 
-1. **Worker crash sau khi claim, trước khi huỷ**: phần tử đã rời ZSET, cuốc nằm `WAITING` mãi. Vá bằng visibility timeout: claim chuyển phần tử sang ZSET `processing` với score = bây giờ + 60 giây thay vì xoá hẳn. Xong việc mới `ZREM processing`; một job đẩy lại phần tử quá hạn. Hoặc quét DB thưa (mỗi 5 phút) tìm cuốc `WAITING` quá 11 phút.
-2. **Tài xế nhận cuốc đúng lúc worker huỷ**: `ZREM` của luồng nhận và claim của worker đua nhau. Nguồn sự thật phải là DB, lệnh huỷ phải có điều kiện: `UPDATE ride SET status = 'CANCELLED' WHERE id = ? AND status = 'WAITING'`. 0 dòng bị ảnh hưởng nghĩa là tài xế đã nhận trước, bỏ qua. Lệnh nhận cuốc có điều kiện ngược lại, nên handler **idempotent** dù chạy trùng.
+::::deep[Chi tiết hai lỗ hổng và bốn chỗ hỏng còn lại: thông báo trùng, lệch đồng hồ, mất dữ liệu Redis, ZSET khổng lồ]
+Claim nguyên tử mới chặn được xử lý trùng. Với lỗ hổng 1, phần tử đã rời ZSET; claim chuyển sang `processing` thay vì xoá hẳn, xong việc mới `ZREM processing`, một job đẩy lại phần tử quá hạn. Với lỗ hổng 2, `ZREM` của luồng nhận và claim của worker đua nhau; 0 dòng bị ảnh hưởng nghĩa là tài xế đã nhận trước. Lệnh nhận cuốc có điều kiện ngược lại, nên handler **idempotent** dù chạy trùng.
 
-::::deep[Bốn chỗ hỏng còn lại: thông báo trùng, lệch đồng hồ, mất dữ liệu Redis, ZSET khổng lồ]
 3. **Thông báo gửi hai lần**: chỉ gửi sau khi `UPDATE` thành công (số dòng = 1), tốt nhất qua outbox để không mất khi crash giữa chừng.
 4. **Đồng hồ các instance lệch nhau**: worker dùng giờ máy mình để so score. Lệch vài trăm ms chỉ làm huỷ sớm/muộn chút; lệch lớn thì dùng `TIME` của Redis làm mốc chung.
 5. **Mất dữ liệu Redis** (failover bất đồng bộ, flush nhầm): lưới an toàn quét DB ở bước 1 cũng cứu trường hợp này. Đây là lý do Redis không nên là nơi duy nhất biết "cuốc nào cần huỷ".
@@ -412,13 +415,19 @@ Khi timer bị đặt lại liên tục (1 triệu thiết bị gửi heartbeat,
 
 **Ý chính:** ít round-trip, không chạy việc dài trên server, key nào cũng có kích thước và TTL được kiểm soát.
 
-- **Giảm round-trip**: `MGET`/`MSET`, `HMGET` và **pipeline** (gửi nhiều lệnh, không chờ trả lời từng cái). 100 lệnh `GET` tuần tự với RTT 0,5 ms là 50 ms; một pipeline khoảng 1 ms. Pipeline không nguyên tử; cần nguyên tử thì `MULTI/EXEC` hoặc Lua.
-- **Không chạy việc dài trên server**: script Lua lặp lớn, lệnh O(N) trên tập lớn (mục 5, [phần 1](/posts/redis-ben-trong-vi-sao-nhanh)).
-- **TTL ngắn cho cache, và rải TTL** bằng jitter để không hết hạn đồng loạt ([sự cố cache](/posts/su-co-cache-avalanche-breakdown-penetration)).
-- **Tránh big key**: string trên 10 KB hoặc collection trên 5.000 phần tử đã đáng xem lại. Tìm bằng `redis-cli --bigkeys`, `--memkeys`, `MEMORY USAGE`; xoá bằng `UNLINK` thay vì `DEL` ([mục big key](/posts/su-co-cache-avalanche-breakdown-penetration)).
-- **Biết giới hạn của một node**: khoảng 50K SET/giây, 80K GET/giây khi không pipeline, nên giữ mỗi instance ≤ 32 GB; con số và case study bộ đếm 1 triệu QPS ở [Cache nhiều tầng và bộ đếm quy mô lớn](/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
+| Thói quen | Cách làm |
+| --- | --- |
+| Giảm round-trip | `MGET`/`MSET`, `HMGET`, **pipeline**: 100 `GET` tuần tự với RTT 0,5 ms là 50 ms, pipeline khoảng 1 ms |
+| Không chạy việc dài | Lua lặp lớn, lệnh O(N) ([phần 1](/posts/redis-ben-trong-vi-sao-nhanh)) |
+| TTL cache | Ngắn, rải bằng jitter ([sự cố cache](/posts/su-co-cache-avalanche-breakdown-penetration)) |
+| Tránh big key | String > 10 KB, collection > 5.000 phần tử; xoá bằng `UNLINK` |
+| Biết giới hạn node | ~50K SET/giây, 80K GET/giây không pipeline; ≤ 32 GB mỗi instance |
 
-::::deep[Thêm bốn thói quen và bảng độ phức tạp của các lệnh hay dùng]
+::::deep[Chi tiết thói quen và bảng độ phức tạp của các lệnh hay dùng]
+- Lệnh O(N) trên tập lớn: xem mục 5.
+- Pipeline là gửi nhiều lệnh, không chờ trả lời từng cái. Pipeline không nguyên tử; cần nguyên tử thì `MULTI/EXEC` hoặc Lua.
+- Tìm big key bằng `redis-cli --bigkeys`, `--memkeys`, `MEMORY USAGE`; xoá bằng `UNLINK` thay vì `DEL` ([mục big key](/posts/su-co-cache-avalanche-breakdown-penetration)).
+- Con số giới hạn node và case study bộ đếm 1 triệu QPS ở [Cache nhiều tầng và bộ đếm quy mô lớn](/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
 - **Chọn đúng cấu trúc** thay vì nhét mọi thứ vào chuỗi JSON.
 - **Hash tag** cho nhóm key cần thao tác chung trên Cluster ([phần 2](/posts/redis-persistence-replication-cluster)).
 - **Biết độ phức tạp của lệnh** trước khi dùng; tài liệu Redis ghi rõ cho từng lệnh.
@@ -464,11 +473,12 @@ Code dùng Jedis, `SET NX PX` + mở khoá bằng Lua so token; chạy 200 vòng
 
 ## Ghi nhớ
 
-- Giải thích được vì sao đọc-sửa-ghi trên chuỗi JSON làm mất cập nhật, còn `HSET` thì không.
-- Biết khi nào List đủ làm hàng đợi, khi nào cần Stream hoặc broker thật.
-- Viết được claim nguyên tử cho hàng đợi trễ bằng ZSET, và nhớ con số 784/2.000.
-- Kể được hai lỗ hổng còn lại sau claim nguyên tử (crash sau claim, đua với tài xế) và cách vá.
-- Biết lệnh nào O(N) trở lên và vì sao nó chặn mọi client.
+- [ ] Sửa từng field bằng `HSET`, không đọc-sửa-ghi chuỗi JSON.
+- [ ] Gộp `INCR` và `EXPIRE` thành một thao tác nguyên tử.
+- [ ] Biết khi nào List đủ, khi nào cần Stream hoặc broker thật.
+- [ ] Claim nguyên tử cho hàng đợi trễ bằng ZSET (784/2.000 nếu không).
+- [ ] Vá hai lỗ hổng sau claim: crash sau claim, đua với tài xế.
+- [ ] Biết lệnh nào O(N) trở lên và vì sao nó chặn mọi client.
 
 ## Từ vựng tiếng Anh
 

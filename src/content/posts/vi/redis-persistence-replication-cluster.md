@@ -11,16 +11,16 @@ tags: [redis-persistence, aof, rdb, redis-replication, redis-sentinel, redis-clu
 
 > Cụm bài **Redis**: [1. Redis bên trong: vì sao nhanh](/posts/redis-ben-trong-vi-sao-nhanh) · **2. Persistence, replication, Sentinel và Cluster** · [3. Chọn cấu trúc dữ liệu cho bài toán thật](/posts/redis-cau-truc-du-lieu-thuc-te)
 
-Redis chạy trên RAM nên phải trả lời ba câu: **restart còn gì** (persistence), **máy chết thì sao** (replication, failover), **vượt một máy thì chia thế nào** (Cluster). Đọc xong, bạn nói được mỗi cấu hình mất gì, vì sao, và chọn được chế độ triển khai. Đọc trước [phần 1](/posts/redis-ben-trong-vi-sao-nhanh) nếu chưa rõ event loop đơn luồng và vai trò của `fork()`.
+Redis chạy trên RAM nên phải trả lời ba câu: **restart còn gì** (persistence), **máy chết thì sao** (replication, failover), **vượt một máy thì chia thế nào** (Cluster). Đọc trước [phần 1](/posts/redis-ben-trong-vi-sao-nhanh) nếu chưa rõ event loop đơn luồng và vai trò của `fork()`.
 
 :::summary
 - RDB = snapshot toàn bộ qua `fork()`: nạp nhanh, nhưng mất mọi thay đổi từ lần chụp cuối.
 - AOF `everysec` (mặc định) mất tối đa ~1 giây khi **cả máy** chết; tiến trình chết thì không mất gì đã `write()`.
-- Hybrid (mặc định từ 5.0): phần đầu dạng RDB + phần sau dạng AOF, nạp nhanh mà mất ít.
-- Replication **bất đồng bộ**: lệnh đã trả "OK" có thể mất khi failover. `WAIT`, `min-replicas-to-write` chỉ thu hẹp khoảng có thể mất ghi.
-- Sentinel: quorum đánh dấu master chết, nhưng bầu leader cần **đa số**, nên tối thiểu 3 sentinel.
-- Cluster: 16.384 slot, `CRC16(key) mod 16384`; lệnh nhiều key chỉ chạy trong một slot, gom bằng hash tag `{...}`.
-- Bẫy số 1: `fork()` trên instance lớn chặn luồng chính hàng trăm ms và có thể gây OOM. Không chế độ nào làm Redis thành kho không mất dữ liệu.
+- Hybrid (mặc định từ 5.0): đầu dạng RDB, sau dạng AOF, nạp nhanh mà mất ít.
+- Replication **bất đồng bộ**: "OK" vẫn có thể mất khi failover; `WAIT`, `min-replicas-to-write` chỉ thu hẹp rủi ro.
+- Sentinel: quorum đánh dấu master chết, bầu leader cần **đa số**, nên tối thiểu 3 sentinel.
+- Cluster: 16.384 slot, `CRC16(key) mod 16384`; lệnh nhiều key cần cùng slot, gom bằng hash tag `{...}`.
+- Bẫy số 1: `fork()` instance lớn chặn luồng chính hàng trăm ms, có thể OOM. Không chế độ nào làm Redis không mất dữ liệu.
 
 **Hình dung:** RDB là ảnh chụp cả căn phòng, AOF là cuốn nhật ký ghi từng việc; replica là người chép lại nhật ký, nhưng luôn chép chậm vài dòng.
 :::
@@ -97,15 +97,11 @@ Chia keyspace thành **16.384 slot** theo `CRC16(key) mod 16384`, mỗi master g
 
 ## 1. Persistence: RDB, AOF và hybrid
 
-**Ý chính:** RDB chụp cả dataset định kỳ (mất vài phút), AOF ghi từng lệnh (mất ~1 giây), hybrid gộp cả hai. Chọn theo vai trò của Redis.
+**Ý chính:** RDB chụp cả dataset định kỳ (mất vài phút), AOF ghi từng lệnh (mất ~1 giây), hybrid gộp cả hai; chọn theo vai trò của Redis.
 
 ### 1.1. RDB: chụp nhanh toàn bộ
 
-**Ý chính:** `BGSAVE` `fork()` ra tiến trình con để ghi snapshot trong khi cha vẫn phục vụ; cái giá là mỗi lần chụp là một lần `fork()` nặng.
-
-- `SAVE`: luồng chính tự ghi file, **chặn mọi lệnh** tới khi xong. Gần như không dùng trên production.
-- `BGSAVE`: tiến trình con ghi snapshot từ bản sao bộ nhớ của nó, cha tiếp tục nhận lệnh.
-- Lịch tự động theo `save`, mặc định Redis 7: `save 3600 1 300 100 60 10000` (1 giờ ≥1 thay đổi, 5 phút 100, hoặc 1 phút 10.000).
+`BGSAVE` `fork()` ra tiến trình con ghi snapshot, cha vẫn nhận lệnh; `SAVE` thì **chặn mọi lệnh**, gần như không dùng.
 
 ```mermaid
 flowchart LR
@@ -115,21 +111,24 @@ flowchart LR
   F -->|rename nguyên tử| R[dump.rdb]
 ```
 
-**Copy-on-write** — cha và con dùng chung trang bộ nhớ, chỉ trang nào cha sửa sau khi fork mới bị copy. Ghi càng nhiều lúc chụp, bộ nhớ càng tăng, xấu nhất gần gấp đôi.
-
-Ưu: file gọn, nạp nhanh (đọc tuần tự, không chạy lại lệnh), tiện backup và chuyển đi. Nhược: **mất mọi thay đổi từ lần chụp cuối** (có thể vài phút).
+**Copy-on-write**: chỉ trang cha sửa sau fork mới bị copy, xấu nhất bộ nhớ gần gấp đôi. Nạp nhanh, nhưng **mất mọi thay đổi từ lần chụp cuối**.
 
 :::pitfall[`fork()` của một instance lớn chặn luồng chính, và copy-on-write có thể gây OOM]{level=senior}
-`fork()` copy bảng trang (page table) trên luồng chính, cỡ 10–20 ms mỗi GB trên máy ảo: instance 50 GB dừng hàng trăm ms mỗi lần `BGSAVE` hay rewrite AOF. Lúc con ghi, trang cha sửa đều bị copy; `maxmemory` sát RAM thì OOM killer có thể giết Redis.
-
-- Theo dõi `latest_fork_usec` trong `INFO persistence`.
-- Tắt Transparent Huge Pages (nó làm copy-on-write copy cả trang 2 MB).
-- Chừa 30–50% RAM, giữ mỗi instance vừa phải (vài chục GB trở xuống).
+`fork()` copy page table trên luồng chính, cỡ 10–20 ms mỗi GB: instance 50 GB dừng hàng trăm ms; `maxmemory` sát RAM thì OOM killer có thể giết Redis. Theo dõi `latest_fork_usec`, tắt Transparent Huge Pages, chừa 30–50% RAM.
 :::
+
+::::deep[Lịch save, ưu điểm RDB và cách giảm giá fork]
+- `SAVE`: luồng chính tự ghi file tới khi xong; không dùng trên production. Lịch tự động theo `save`, mặc định Redis 7 `save 3600 1 300 100 60 10000`: chụp nếu 1 giờ có ≥1 thay đổi, 5 phút có 100, hoặc 1 phút có 10.000.
+- `BGSAVE`: tiến trình con ghi snapshot từ bản sao bộ nhớ của nó. Cha và con dùng chung trang bộ nhớ; ghi càng nhiều lúc chụp, bộ nhớ càng tăng. RDB có thể mất vài phút dữ liệu.
+- `fork()` copy bảng trang (page table).
+- Ưu của RDB: file gọn, đọc tuần tự, không chạy lại lệnh, tiện backup và chuyển đi.
+- 10–20 ms mỗi GB là số trên máy ảo; dừng xảy ra mỗi lần `BGSAVE` hay rewrite AOF. Lúc con ghi, trang cha sửa đều bị copy.
+- `latest_fork_usec` nằm trong `INFO persistence`. Transparent Huge Pages làm copy-on-write copy cả trang 2 MB. Giữ mỗi instance vừa phải (vài chục GB trở xuống).
+::::
 
 ### 1.2. AOF: ghi lại từng lệnh
 
-**Ý chính:** AOF (append-only file — file chỉ ghi nối đuôi) ghi mọi lệnh ghi theo thứ tự **chạy trước, log sau**. `appendfsync` quyết định mất bao nhiêu khi máy chết.
+AOF (append-only file) ghi mọi lệnh ghi theo kiểu **chạy trước, log sau**; `appendfsync` quyết định mất bao nhiêu.
 
 ```mermaid
 flowchart LR
@@ -139,17 +138,19 @@ flowchart LR
   OS -->|fsync theo appendfsync| DISK[(Disk)]
 ```
 
-| `appendfsync` | Ý nghĩa | Mất tối đa khi máy chết |
-| --- | --- | --- |
-| `always` | fsync sau mỗi vòng event loop có lệnh ghi | gần như không (vài lệnh trong vòng hiện tại) |
-| `everysec` (mặc định) | fsync mỗi giây ở luồng nền | ~1 giây, tới 2 giây nếu disk chậm |
-| `no` | để OS tự flush (Linux thường ~30 giây) | vài chục giây |
+| `appendfsync` | Mất tối đa khi máy chết |
+| --- | --- |
+| `always` | Gần như không (vài lệnh trong vòng hiện tại) |
+| `everysec` (mặc định) | ~1 giây, tới 2 giây nếu disk chậm |
+| `no` | Vài chục giây |
 
-**Tiến trình Redis chết** (kill, crash) thì phần đã `write()` vào page cache vẫn còn, OS sẽ ghi xuống. Chỉ khi **cả máy chết** (mất điện, kernel panic) phần chưa `fsync` mới mất.
-
-Nhược: file to hơn RDB, nạp chậm hơn (chạy lại lệnh), và `always` hay disk nghẽn có thể làm chậm luồng chính.
+Tiến trình chết thì phần đã `write()` vẫn còn trong page cache; chỉ khi **cả máy chết** phần chưa `fsync` mới mất.
 
 ::::deep[Vì sao log sau khi chạy, AOF rewrite, multi-part AOF và khi disk chậm chặn luồng chính]
+- AOF là file chỉ ghi nối đuôi. `always`: fsync sau mỗi vòng event loop có lệnh ghi. `everysec`: fsync mỗi giây ở luồng nền. `no`: để OS tự flush (Linux thường ~30 giây).
+- Tiến trình Redis chết (kill, crash): OS vẫn ghi page cache xuống. Cả máy chết: mất điện, kernel panic.
+- Nhược của AOF: file to hơn RDB, nạp chậm hơn (chạy lại lệnh), và `always` hay disk nghẽn có thể làm chậm luồng chính.
+
 Log **sau** khi chạy có hai lợi: không phải kiểm tra cú pháp trước (lệnh sai bị từ chối khi chạy nên không vào log), và việc ghi log không làm chậm chính lệnh đó. Cái giá: chết giữa lúc chạy xong và chưa log thì mất lệnh đó.
 
 AOF lớn dần, nên Redis **rewrite** định kỳ (`BGREWRITEAOF`, tự động theo `auto-aof-rewrite-percentage 100` và `auto-aof-rewrite-min-size 64mb`): tiến trình con ghi lại trạng thái hiện tại bằng ít lệnh nhất (1.000 lần `INCR` thành một `SET`).
@@ -165,26 +166,28 @@ Với `everysec`, `fsync` chạy ở luồng nền. Nhưng nếu lần `fsync` t
 
 ### 1.3. Hybrid: RDB ở đầu, AOF ở cuối
 
-**Ý chính:** khi rewrite AOF, phần base ghi ở **định dạng RDB**, lệnh mới nối tiếp dạng AOF. Nạp nhanh gần như RDB, mất ít như AOF.
-
-`aof-use-rdb-preamble` có từ Redis 4.0, mặc định `yes` từ 5.0. Khởi động thì nạp phần RDB rồi chạy lại phần lệnh còn lại. Nhược điểm: file không đọc được bằng mắt (đầu là nhị phân), và Redis trước 4.0 không đọc được; điều thứ hai nay gần như vô nghĩa.
+Khi rewrite AOF, base ghi ở **định dạng RDB**, lệnh mới nối tiếp dạng AOF (`aof-use-rdb-preamble`, mặc định `yes` từ 5.0).
 
 :::tradeoff[Chọn chế độ persistence theo vai trò của Redis]{level=senior}
-- **Cache thuần** (mất thì nạp lại từ DB): tắt cả hai (`save ""`, `appendonly no`), hoặc RDB thưa để restart không bị "cache lạnh".
-- **Mất vài phút chấp nhận được** (bảng xếp hạng tính lại được, thống kê): RDB.
-- **Cần bền** (session, hàng đợi, bộ đếm hạn mức, khoá): AOF `everysec` + hybrid, cộng RDB định kỳ để backup ra ngoài. Mất tối đa ~1 giây khi cả máy chết.
-- **Không được mất lệnh ghi nào**: Redis sai công cụ. Kể cả `appendfsync always`, replication vẫn bất đồng bộ nên failover có thể mất dữ liệu (mục 2). Dùng database commit đồng bộ, hoặc MemoryDB (ghi log đa vùng trước khi trả lời).
+- **Cache thuần**: tắt cả hai (`save ""`, `appendonly no`) hoặc RDB thưa.
+- **Mất vài phút chấp nhận được**: RDB.
+- **Cần bền** (session, hàng đợi, khoá): AOF `everysec` + hybrid, cộng RDB để backup.
+- **Không được mất lệnh ghi nào**: Redis sai công cụ, vì replication vẫn bất đồng bộ (mục 2).
 :::
+
+::::deep[Nhược điểm hybrid và chi tiết từng vai trò]
+- `aof-use-rdb-preamble` có từ Redis 4.0. Nạp nhanh gần như RDB, mất ít như AOF. Khởi động thì nạp phần RDB rồi chạy lại phần lệnh còn lại. Nhược: file không đọc được bằng mắt (đầu là nhị phân), và Redis trước 4.0 không đọc được; điều thứ hai nay gần như vô nghĩa.
+- Cache thuần: mất thì nạp lại từ DB; RDB thưa để restart không bị "cache lạnh". Mất vài phút được: bảng xếp hạng tính lại được, thống kê. Cần bền còn gồm bộ đếm hạn mức; backup RDB đưa ra ngoài; mất tối đa ~1 giây khi cả máy chết.
+- Không được mất lệnh ghi nào: kể cả `appendfsync always`, failover vẫn có thể mất dữ liệu. Dùng database commit đồng bộ, hoặc MemoryDB (ghi log đa vùng trước khi trả lời).
+::::
 
 ## 2. Replication
 
-**Ý chính:** một master nhận mọi lệnh ghi và stream bất đồng bộ cho các replica. Được trải đọc và bản dự phòng nóng; mất tính nhất quán và có thể mất ghi khi failover.
+**Ý chính:** master stream lệnh ghi **bất đồng bộ** cho replica: được trải đọc và dự phòng nóng, đổi lại có thể mất ghi khi failover.
 
 ### 2.1. Cách hoạt động
 
-**Ý chính:** replica xin đồng bộ bằng `PSYNC`; lần đầu hoặc tụt quá xa thì full sync (gửi cả RDB), đứt ngắn thì partial sync từ backlog.
-
-Replication tự nó không failover; đưa replica lên thay là việc của Sentinel hoặc Cluster.
+Replica đồng bộ bằng `PSYNC`: lần đầu hoặc tụt quá xa thì full sync (gửi cả RDB), đứt ngắn thì partial sync từ backlog. Failover là việc của Sentinel hoặc Cluster.
 
 ::::deep[Các bước PSYNC, full sync, partial sync và bẫy backlog 1 MB]
 1. Replica (tên cũ là slave, đổi từ 5.0) kết nối, gửi `PSYNC <replid> <offset>`.
@@ -201,7 +204,7 @@ Nếu lệnh tích luỹ trong lúc full sync vượt `client-output-buffer-limi
 
 ### 2.2. Bất đồng bộ nghĩa là có thể mất dữ liệu
 
-**Ý chính:** master trả "OK" **trước khi** replica nhận lệnh. Master chết ngay sau đó và replica lên thay thì lệnh mất, dù client đã thấy thành công.
+Master trả "OK" **trước khi** replica nhận lệnh; master chết ngay sau đó thì lệnh mất dù client đã thấy thành công.
 
 ```mermaid
 sequenceDiagram
@@ -218,22 +221,30 @@ sequenceDiagram
 
 Hai công cụ giảm rủi ro chứ không loại bỏ:
 
-- `WAIT numreplicas timeout`: client chặn tới khi lệnh ghi trước đó được ít nhất N replica xác nhận. "Gần đồng bộ", nhưng xác nhận là đã nhận, chưa chắc đã fsync; timeout thì lệnh vẫn đã chạy trên master.
-- `min-replicas-to-write N` + `min-replicas-max-lag S`: master **từ chối ghi** nếu ít hơn N replica có độ trễ ≤ S giây. Giới hạn khoảng thời gian có thể mất dữ liệu khi master bị cô lập (**split brain** — hai node cùng tưởng mình là master).
+| Công cụ | Làm gì |
+| --- | --- |
+| `WAIT numreplicas timeout` | Chặn tới khi ít nhất N replica đã nhận (chưa chắc fsync) |
+| `min-replicas-to-write N` + `min-replicas-max-lag S` | Master **từ chối ghi** nếu ít hơn N replica trễ ≤ S giây |
+
+::::deep[Giới hạn của WAIT và min-replicas]
+- `WAIT` làm lệnh ghi "gần đồng bộ": client chặn tới khi lệnh ghi trước đó được N replica xác nhận. Timeout thì lệnh vẫn đã chạy trên master.
+- `min-replicas-to-write` giới hạn khoảng thời gian có thể mất dữ liệu khi master bị cô lập (**split brain**: hai node cùng tưởng mình là master).
+::::
 
 ### 2.3. Đọc từ replica
 
-**Ý chính:** đọc từ replica trải tải đọc nhưng có thể thấy dữ liệu cũ vài ms tới vài giây.
-
-Hợp với dữ liệu chấp nhận trễ (danh mục sản phẩm, bảng xếp hạng); sai cho **read-your-writes** (đọc lại ngay thứ mình vừa ghi) như hồ sơ vừa sửa. Lettuce chọn bằng `ReadFrom.REPLICA_PREFERRED` hoặc `ReadFrom.UPSTREAM`.
+Replica có thể trễ vài ms tới vài giây: hợp với danh mục, bảng xếp hạng; sai cho **read-your-writes** (đọc lại ngay thứ mình vừa ghi). Lettuce chọn bằng `ReadFrom.REPLICA_PREFERRED` hoặc `ReadFrom.UPSTREAM`.
 
 ## 3. Sentinel: tự động failover
 
-**Ý chính:** Sentinel là các tiến trình riêng (thường 3 hoặc 5, trên máy khác nhau) giám sát master, tự đưa replica lên khi master chết, và chỉ cho client master hiện tại.
+**Ý chính:** các tiến trình riêng (thường 3 hoặc 5, trên máy khác nhau) giám sát master, tự đưa replica lên khi master chết, và chỉ cho client master hiện tại.
 
-1. **Giám sát** master và replica bằng `PING`.
-2. **Tự động failover**: quá `down-after-milliseconds` không trả lời thì một sentinel đánh dấu **SDOWN** (subjectively down — "mình thấy nó chết"). Đủ **quorum** đồng ý thì thành **ODOWN** (objectively down). Sentinel bầu **leader** (cần đa số tuyệt đối, kiểu Raft); leader promote replica tốt nhất.
-3. **Service discovery**: client không hard-code master mà hỏi `SENTINEL get-master-addr-by-name mymaster`. Lettuce, Jedis hỗ trợ sẵn và tự chuyển khi failover.
+| Bước | Diễn ra thế nào |
+| --- | --- |
+| **SDOWN** | Một sentinel không thấy `PING` trả lời quá `down-after-milliseconds` |
+| **ODOWN** | Đủ **quorum** đồng ý master chết |
+| Bầu **leader** | Cần đa số tuyệt đối (kiểu Raft); leader promote replica tốt nhất |
+| Service discovery | Client hỏi `SENTINEL get-master-addr-by-name mymaster` |
 
 ```mermaid
 flowchart TB
@@ -246,25 +257,27 @@ flowchart TB
   APP -->|đọc, ghi| M
 ```
 
-Master mới lên trong vài giây tới vài chục giây. Nhược: vẫn **bất đồng bộ** (failover có thể mất ghi), thêm tiến trình phải vận hành, và mọi lệnh ghi dồn vào **một master** nên không mở rộng ghi hay dung lượng.
-
-::::deep[Leader chọn replica nào để promote]
-Thứ tự ưu tiên: `replica-priority`, rồi offset replication lớn nhất (dữ liệu mới nhất), rồi run ID nhỏ nhất. Leader gửi `REPLICAOF NO ONE` cho replica được chọn, rồi cấu hình các replica còn lại theo master mới.
-::::
+Master mới lên sau vài giây tới vài chục giây; mọi lệnh ghi vẫn dồn vào **một master**.
 
 :::pitfall[Hai sentinel không bao giờ đủ để failover an toàn]{level=senior}
-Bầu leader cần **đa số** sentinel đang sống, không chỉ quorum. Với 2 sentinel, mất 1 máy (thường chính là máy chạy master và một sentinel) thì còn 1/2, không phải đa số: không failover được, đúng lúc cần nhất. Dùng ít nhất 3 sentinel trên 3 máy (hay 3 vùng sẵn sàng) độc lập.
-
-Master cũ bị cô lập mà còn sống vẫn nhận ghi từ client cùng phía, và các ghi đó mất khi nó quay lại làm replica; đặt `min-replicas-to-write 1` để nó tự ngừng.
+Bầu leader cần **đa số** sentinel đang sống, không chỉ quorum: 2 sentinel mất 1 máy thì còn 1/2, không failover được. Dùng ít nhất 3 sentinel trên 3 máy độc lập; `min-replicas-to-write 1` để master cũ bị cô lập tự ngừng nhận ghi.
 :::
+
+::::deep[SDOWN, ODOWN, leader chọn replica nào, và master cũ bị cô lập]
+- SDOWN là subjectively down ("mình thấy nó chết"), ODOWN là objectively down. Lettuce, Jedis hỗ trợ service discovery sẵn và tự chuyển khi failover.
+- Client không hard-code master. Nhược khác của Sentinel: vẫn bất đồng bộ (failover có thể mất ghi), thêm tiến trình phải vận hành, không mở rộng ghi hay dung lượng. Không failover được đúng lúc cần nhất.
+- Thứ tự ưu tiên khi chọn replica: `replica-priority`, rồi offset replication lớn nhất (dữ liệu mới nhất), rồi run ID nhỏ nhất. Leader gửi `REPLICAOF NO ONE` cho replica được chọn, rồi cấu hình các replica còn lại theo master mới.
+- Máy mất thường chính là máy chạy master và một sentinel. 3 máy có thể là 3 vùng sẵn sàng độc lập.
+- Master cũ bị cô lập mà còn sống vẫn nhận ghi từ client cùng phía, và các ghi đó mất khi nó quay lại làm replica.
+::::
 
 ## 4. Redis Cluster: chia dữ liệu ra nhiều master
 
-**Ý chính:** Cluster chia keyspace cho nhiều master, mỗi master có replica riêng và tự failover không cần Sentinel. Đổi lại, lệnh nhiều key chỉ chạy khi mọi key cùng một slot.
+**Ý chính:** chia keyspace cho nhiều master, mỗi master có replica và tự failover không cần Sentinel; đổi lại, lệnh nhiều key cần mọi key cùng slot.
 
 ### 4.1. Hash slot
 
-**Ý chính:** có **16.384 hash slot**; key thuộc slot `CRC16(key) mod 16384`, mỗi master giữ một tập slot.
+Có **16.384 hash slot**; key thuộc slot `CRC16(key) mod 16384`, mỗi master giữ một tập slot.
 
 ```mermaid
 flowchart TB
@@ -276,9 +289,11 @@ flowchart TB
   M3 --> S3[Replica 3]
 ```
 
-Các node nói chuyện qua **cluster bus** (cổng dữ liệu + 10000) bằng **gossip** — mỗi node kể cho vài node khác ai sống, ai giữ slot nào, tin lan dần ra cả cụm. Đa số master thấy một master im lặng quá `cluster-node-timeout` thì replica của nó xin bầu và lên thay.
+Node trao đổi trạng thái qua **cluster bus** (cổng dữ liệu + 10000) bằng **gossip**; master im lặng quá `cluster-node-timeout` thì replica của nó lên thay.
 
-::::deep[Vì sao 16.384 slot, và vì sao slot thay vì consistent hashing]
+::::deep[Gossip, vì sao 16.384 slot, và vì sao slot thay vì consistent hashing]
+Cần đa số master thấy master đó im lặng thì replica mới xin bầu. **Gossip**: mỗi node kể cho vài node khác ai sống, ai giữ slot nào, tin lan dần ra cả cụm.
+
 **Vì sao 16.384 mà không phải 65.536** (CRC16 cho tới 65.536 giá trị)? Mỗi gói heartbeat mang bitmap slot của node gửi: 16.384 bit = 2 KB, 65.536 bit = 8 KB, quá nặng cho gói gửi liên tục. Cluster thiết kế cho tối đa ~1.000 master, nên 16.384 slot là đủ mịn.
 
 **Vì sao slot mà không phải consistent hashing?** Slot cho phép **di chuyển từng slot** tường minh (resharding, cân bằng), và trạng thái "slot nào ở đâu" là một bảng nhỏ mọi node và client đều cache được.
@@ -286,20 +301,22 @@ Các node nói chuyện qua **cluster bus** (cổng dữ liệu + 10000) bằng 
 
 ### 4.2. Client tìm đúng node: MOVED và ASK
 
-**Ý chính:** client gửi tới node bất kỳ; node không giữ slot thì trả lời chuyển hướng. MOVED = slot đã chuyển hẳn (cập nhật bảng), ASK = slot đang chuyển dở (chỉ chuyển lần này).
+Node không giữ slot thì trả lời chuyển hướng:
 
-- `-MOVED 3999 10.0.0.2:6379`: client **cập nhật bảng slot** rồi gửi lại. Client tốt (Lettuce, Jedis `JedisCluster`) tải bảng slot lúc khởi động bằng `CLUSTER SHARDS` và gửi đúng node ngay từ đầu.
-- `-ASK 3999 10.0.0.3:6379`: key này đã sang node mới. Client gửi `ASKING` rồi lệnh tới node mới **một lần**, không cập nhật bảng.
+| Trả lời | Nghĩa | Client làm gì |
+| --- | --- | --- |
+| `-MOVED 3999 10.0.0.2:6379` | Slot đã chuyển hẳn | **Cập nhật bảng slot** rồi gửi lại |
+| `-ASK 3999 10.0.0.3:6379` | Slot đang chuyển dở | Gửi `ASKING` rồi lệnh tới node mới **một lần** |
+
+Lettuce, Jedis `JedisCluster` tải bảng slot lúc khởi động bằng `CLUSTER SHARDS` nên gửi đúng node ngay từ đầu.
 
 ### 4.3. Lệnh nhiều key và hash tag
 
-**Ý chính:** lệnh đụng nhiều key chỉ chạy khi mọi key cùng slot. **Hash tag** — phần `{...}` không rỗng trong key — làm chỉ phần đó được băm, nên các key liên quan rơi vào cùng slot.
-
-Các lệnh bị ảnh hưởng: `MGET`, `SUNION`, `RENAME`, transaction `MULTI`, script Lua. Khác slot thì Redis trả `CROSSSLOT Keys in request don't hash to the same slot`.
-
-Ví dụ: `user_profile:34` và `user_session:34` ở slot 11933 và 12053 (có thể hai node), nên `MGET` hai key lỗi. Thêm tag `{34}` thì cả hai cùng slot 9745.
+`MGET`, `SUNION`, `RENAME`, `MULTI`, Lua chỉ chạy khi mọi key cùng slot, nếu không trả `CROSSSLOT Keys in request don't hash to the same slot`. **Hash tag** `{...}` chỉ băm phần trong ngoặc: `user_profile:34` (slot 11933) và `user_session:34` (12053) thêm `{34}` thì cùng slot 9745.
 
 ::::deep[Hàm băm slot bằng Java, và bẫy hash tag quá rộng]
+Client gửi lệnh tới node bất kỳ; với `ASK`, key này đã sang node mới và client không cập nhật bảng. Hash tag là phần `{...}` không rỗng; không có tag thì hai key trên có thể ở hai node nên `MGET` lỗi. Transaction `MULTI` và script Lua cũng bị giới hạn này.
+
 :::pitfall[Hash tag quá rộng dồn cả dữ liệu vào một slot]{level=senior}
 Hash tag để **gom vài key liên quan**, không phải để làm multi-key cho tiện. Tag theo thứ có rất nhiều key (`{tenant:big-customer}`, `{2026-11-18}`) dồn hàng triệu key và toàn bộ traffic vào **một slot trên một node**: node đó đầy bộ nhớ và quá tải trong khi node khác rảnh, và slot không chia nhỏ được. Chọn tag ở mức một thực thể (một user, một giỏ hàng, một chuyến bay); cần gom theo nhóm lớn thì thiết kế lại để khỏi cần lệnh nhiều key.
 :::
@@ -330,19 +347,29 @@ user_session:{34}    -> 9745
 
 ### 4.4. Những thứ Cluster không cho
 
-**Ý chính:** thêm master là mở rộng được cả đọc, ghi lẫn dung lượng, nhưng mất vài tính năng của Redis một node.
+Mở rộng được đọc, ghi lẫn dung lượng, nhưng chỉ có database 0 (không `SELECT`), lệnh nhiều key chỉ trong một slot, `KEYS`/`SCAN` chỉ trên từng node, pub/sub phát tới mọi node (từ 7.0 có **sharded pub/sub** `SPUBLISH`).
 
-- Chỉ database 0, không có `SELECT`.
-- Lệnh nhiều key, transaction, Lua chỉ trong một slot.
-- `KEYS`/`SCAN` chỉ trên từng node; duyệt toàn bộ phải lặp qua mọi master.
-- Pub/sub thường phát tới mọi node (từ 7.0 có **sharded pub/sub** `SPUBLISH` giới hạn theo slot).
+::::deep[Giới hạn vận hành khác của Cluster]
+- Mất vài tính năng của Redis một node; transaction, Lua cũng chỉ trong một slot; `SPUBLISH` giới hạn theo slot.
+- Duyệt toàn bộ keyspace phải lặp `SCAN` qua mọi master.
 - Client phải hỗ trợ cluster; vài thư viện cũ hoặc proxy không hỗ trợ.
-
-Nhược khác: vẫn bất đồng bộ (mất ghi khi failover), vận hành phức tạp hơn (resharding, cân bằng slot).
+- Vẫn bất đồng bộ (mất ghi khi failover), vận hành phức tạp hơn (resharding, cân bằng slot).
+::::
 
 ## 5. Chọn chế độ triển khai
 
-**Ý chính:** Cluster hay được khuyến nghị mặc định; mình nghĩ nên chọn theo nhu cầu. Vừa một máy thì Sentinel thường đủ. Cách tính "vừa một máy" (số lệnh mỗi giây, giới hạn ~32 GB mỗi instance) và chỗ Redis nằm giữa các tầng cache ở [Cache nhiều tầng và bộ đếm quy mô lớn](/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
+**Ý chính:** chọn theo nhu cầu, không mặc định Cluster: vừa một máy thì Sentinel thường đủ.
+
+| Chế độ | Khi nào |
+| --- | --- |
+| Một node (có thể kèm RDB) | Dev, cache phụ; không HA |
+| Master + replica, failover thủ công | Dự phòng nóng, trải đọc, chịu vài phút gián đoạn |
+| Sentinel | Dữ liệu vừa một máy (vài chục GB), cần failover tự động |
+| Cluster | Dữ liệu hoặc lượng ghi vượt một node, hoặc muốn `fork()` nhanh |
+| Managed (ElastiCache, Memorystore, Azure Cache) | Bớt phần lớn vận hành |
+
+::::deep[Trade-off chi tiết giữa các chế độ]
+Cluster hay được khuyến nghị mặc định; mình nghĩ nên chọn theo nhu cầu. Cách tính "vừa một máy" (số lệnh mỗi giây, giới hạn ~32 GB mỗi instance) và chỗ Redis nằm giữa các tầng cache ở [Cache nhiều tầng và bộ đếm quy mô lớn](/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
 
 :::tradeoff[Một node, master-replica, Sentinel hay Cluster]{level=senior}
 - **Một node** (có thể kèm RDB): dev, cache phụ mất cũng không sao. Rẻ nhất, không HA.
@@ -352,6 +379,7 @@ Nhược khác: vẫn bất đồng bộ (mất ghi khi failover), vận hành p
 - **Managed** (ElastiCache, Memorystore, Azure Cache): bớt phần lớn vận hành, nhưng vẫn phải hiểu các khái niệm trên để chọn cấu hình và đọc sự cố.
 - Không chế độ nào biến Redis thành kho **không mất dữ liệu**: replication luôn bất đồng bộ.
 :::
+::::
 
 ## Bài tập
 
@@ -377,11 +405,12 @@ Nhược khác: vẫn bất đồng bộ (mất ghi khi failover), vận hành p
 
 ## Ghi nhớ
 
-- Nói được mỗi cấu hình (RDB, AOF `always`/`everysec`/`no`, hybrid) mất bao nhiêu dữ liệu khi tiến trình chết và khi cả máy chết.
-- Giải thích được vì sao `fork()` chặn luồng chính và làm bộ nhớ tăng, và cách giảm.
-- Giải thích được vì sao lệnh đã trả "OK" vẫn mất khi failover, và `WAIT`/`min-replicas-to-write` giúp tới đâu.
-- Biết vì sao cần ít nhất 3 sentinel, và quorum khác đa số thế nào.
-- Phân biệt MOVED với ASK, biết dùng hash tag và biết khi nào chọn Sentinel thay vì Cluster.
+- [ ] Nói được RDB, AOF `always`/`everysec`/`no`, hybrid mất bao nhiêu khi tiến trình chết và khi cả máy chết.
+- [ ] `fork()` chặn luồng chính và làm bộ nhớ tăng; biết cách giảm.
+- [ ] Lệnh đã trả "OK" vẫn mất khi failover; `WAIT`/`min-replicas-to-write` chỉ thu hẹp rủi ro.
+- [ ] Cần ít nhất 3 sentinel; quorum khác đa số.
+- [ ] Phân biệt MOVED với ASK, dùng hash tag ở mức một thực thể.
+- [ ] Vừa một máy thì Sentinel; vượt một máy thì Cluster.
 
 ## Từ vựng tiếng Anh
 

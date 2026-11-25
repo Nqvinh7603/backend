@@ -11,15 +11,15 @@ tags: [redis, distributed-lock, lua-script, fencing-token, redlock, code-review]
 
 > **Caching** series: [1. Cache-aside and invalidation](/en/posts/cache-aside-va-invalidation) · [2. Cache failures: avalanche, breakdown, penetration](/en/posts/su-co-cache-avalanche-breakdown-penetration) · **3. Reviewing a Redis distributed lock**
 
-A Redis distributed lock looks simple (`SET key value NX` and you're done), yet it's full of bugs, because they only show up during a GC pause, a failover, or two requests racing within the same millisecond. This post reviews a piece of sample code (a flight-booking project), reproduces six bugs against Redis 7, and rewrites it. Read first: [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking) (database locks, `SELECT ... FOR UPDATE`, advisory locks), because the last question here is "do you need a Redis lock at all".
+A Redis distributed lock looks simple (`SET key value NX` and you're done), but its bugs only show up during a GC pause, a failover, or two requests racing within the same millisecond. This post reviews sample code from a flight-booking project, reproduces six bugs against Redis 7, and rewrites it. The last question is "do you need a Redis lock at all", so read [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking) first (database locks, `SELECT ... FOR UPDATE`, advisory locks).
 
 :::summary
-- Acquire: `SET key <random token> NX PX ttl`. Release: a Lua script that compares the token before `DEL`.
-- A constant lock value + a blind `DEL` = deleting someone else's lock, so two clients end up in the critical section.
-- Several locks: acquire sequentially in sorted order (or one all-or-nothing Lua script), release only what you hold.
-- Durations in config must carry their unit (`Duration`, `30s`): the sample multiplies by 1000 twice, turning 5 minutes into 9.5 years.
-- A Redis lock is a **lease** (it expires on its own): a GC pause or a failover gives you two holders. For correctness, add a **fencing token** checked by the resource.
-- Key trade-off: Redis locks for work outside a database transaction; for database rows, use conditional statements, versions, `FOR UPDATE`.
+- Acquire: `SET key <random token> NX PX ttl`; release: a Lua script that compares the token before `DEL`.
+- A constant value + a blind `DEL`: you delete someone else's lock, two clients enter the critical section.
+- Several locks: acquire sequentially in sorted order, release only what you hold.
+- Config durations carry their unit (`Duration`, `30s`): the sample turns 5 minutes into 9.5 years.
+- A Redis lock is a **lease**: a GC pause or a failover gives two holders; you need a **fencing token**.
+- For a database row, use conditional statements, versions, `FOR UPDATE` instead of a Redis lock.
 - Trap #1: believing a Redis lock alone guarantees correctness.
 
 **Picture it:** a Redis lock is a timed reservation ticket. When time runs out, someone else can take it even if you aren't done; only when the counter (the resource) checks ticket numbers does the holder of an old ticket get turned away.
@@ -107,24 +107,24 @@ flowchart TD
 
 ## 1. Two reasons to want a lock
 
-**Key idea:** the first review question is whether this lock is about **saving work** or about **correctness**. The two need very different guarantees (Martin Kleppmann's split).
+**Key idea:** the first review question: is this lock about **saving work** or about **correctness** (Martin Kleppmann's split)?
 
-- **Efficiency**: avoid doing the same work twice (two pods sending the same report email). If the lock occasionally fails, you just waste some work; a single Redis node with `SET NX PX` is enough.
-- **Correctness**: two holders at once means **wrong data** (one seat sold to two people). A Redis lock alone is **not enough**: you need a fencing token checked by the resource, or the database itself as the locking mechanism (section 6).
+| Kind | Example | If the lock fails | What you need |
+| --- | --- | --- | --- |
+| Efficiency | Two pods sending the same report email | Some wasted work | One Redis node with `SET NX PX` |
+| Correctness | One seat sold to two people | **Wrong data** | A fencing token, or the database's locks (section 6) |
 
 ## 2. The right primitive
 
-**Key idea:** acquire with one atomic command carrying a random token and a TTL; release and extend must both compare the token inside a Lua script.
+**Key idea:** acquire with one atomic command carrying a random token and a TTL; release and extend both compare the token inside a Lua script.
 
 ```
 SET lock:order:42 <random token> NX PX 30000
 ```
 
-- `NX`: set only if absent, so only one client gets it.
-- `PX 30000`: expires after 30 seconds, so a client that dies mid-way doesn't hold the lock forever.
-- A **random token** (UUID) per acquisition: when unlocking, the client proves the lock is **still its own**.
+`NX`: only one client gets it; `PX 30000`: expires after 30 seconds if the client dies; a **random token** (UUID): when unlocking, the client proves the lock is **still its own**.
 
-Unlocking must compare the token and delete in one step. Lua does that, because Redis runs the whole script without interleaving other commands:
+Redis runs the whole Lua script without interleaving other commands, so compare-and-delete becomes one step:
 
 ```lua
 if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
@@ -135,14 +135,16 @@ Extending the lease (for work that runs longer than the TTL) compares the token 
 
 ## 3. The code under review
 
-**Key idea:** `RedisService` locks with the constant value `1` and unlocks with `delete(key)`; `DistributedLockService` acquires several keys in parallel and unlocks asynchronously. Each of those is a bug in section 4.
-
-- `lock(key, ttl)` calls `setIfAbsent(key, 1, ttl)`; `unlock(key)` is a plain `delete(key)`.
-- `lockWithRetry` retries with exponential backoff (50 ms × 2^n) until the total wait exceeds a timeout.
-- `DistributedLockService` reads the TTL and timeout from config and multiplies them by 1000 in `@PostConstruct`.
-- `lockWithRetry(List<String>)` acquires **the keys in parallel** on a thread pool and unlocks everything if any one fails; `unlock` runs asynchronously.
+**Key idea:** `RedisService` locks with the constant value `1` and unlocks with `delete(key)`; `DistributedLockService` acquires several keys in parallel and unlocks asynchronously.
 
 ::::deep[Excerpts from the sample code and how I rebuilt it]
+| Where | What the sample does |
+| --- | --- |
+| `lock(key, ttl)` / `unlock(key)` | `setIfAbsent(key, 1, ttl)` / a plain `delete(key)` |
+| `lockWithRetry` | Exponential backoff (50 ms × 2^n) until the total wait exceeds a timeout |
+| `DistributedLockService` | Reads the TTL and timeout from config, multiplies them by 1000 in `@PostConstruct` |
+| `lockWithRetry(List<String>)` | Acquires **the keys in parallel** on a thread pool, unlocks everything if any one fails; `unlock` runs asynchronously |
+
 The lines worth looking at (quoted minimally):
 
 ```java
@@ -162,16 +164,25 @@ I rebuilt each behaviour with Jedis against Redis 7 to run the scenarios in sect
 
 ## 4. Six bugs
 
-**Key idea:** the first five are code bugs you can fix: an ownerless lock, a TTL in the wrong unit, unordered multi-key locking, async unlock, a broken retry loop. The sixth is in the nature of a lease, and no client code can cure it.
+**Key idea:** the first five are code bugs you can fix; the sixth is in the nature of a lease, and no client code can cure it.
+
+| # | Bug | Consequence | Fix |
+| --- | --- | --- | --- |
+| 1 | Constant value + blind `DEL` | Deletes other clients' locks | Random token + Lua |
+| 2 | TTL multiplied by 1000 twice | 5 minutes becomes 9.5 years | `Duration` in config |
+| 3 | Several keys in parallel, no order | Crossed holds, livelock | Sorted order or Lua |
+| 4 | Async unlock | Lock still there after the method returns | Synchronous unlock in `finally` |
+| 5 | The retry loop | Wasted sleep, swallowed Redis errors | Deadline + jitter, throw exceptions |
+| 6 | Lease expiry, failover | Two holders at once | Fencing token |
 
 ### Bug 1: a constant lock value and a blind `DEL`
 
-Every client sets the same value `1`, and `unlock` deletes without asking whose lock it is. Scenario:
+Every client sets the same value `1`, and `unlock` deletes without asking whose lock it is:
 
 1. A takes the lock with a 200 ms TTL, then pauses for 300 ms (GC, a slow query).
 2. The lock expires and B takes it.
 3. A wakes up, runs `finally { unlock }` and deletes **B's lock**.
-4. C takes the lock right after: B and C are both in the critical section (the code only one party may run at a time).
+4. C takes the lock: B and C are both in the critical section.
 
 ```
 A lock(200ms): true
@@ -179,7 +190,12 @@ B lock: true
 C lock while B still works: true  <- B and C both inside
 ```
 
-The same scenario with a token and Lua:
+:::pitfall[Unlocking with a `DEL` that doesn't check the owner deletes other clients' locks]{level=senior}
+With `DEL key` as unlock, a client whose lock has expired deletes the lock another client just acquired. Use a random token per acquisition; unlock by comparing the token and deleting inside Lua (`if GET == token then DEL`).
+:::
+
+::::deep[Token + Lua blocks it, and unlocking keys you never got]
+The critical section is the code only one party may run at a time. The same scenario with a token and Lua:
 
 ```
 A unlock with stale token: false
@@ -188,43 +204,38 @@ B extend: 1, pttl=30000
 B unlock: true
 ```
 
-It gets worse in `lockWithRetry(List)`. When one key can't be acquired, the code unlocks **every** key in the result map, including the ones it **didn't** get, which deletes locks other clients hold:
+It gets worse in `lockWithRetry(List)`: when one key can't be acquired, the code unlocks **every** key in the result map, including the ones it **didn't** get, which deletes locks other clients hold:
 
 ```
 B results: {lock:seat:1=true, lock:seat:2=false}
 seat 2 still locked by A? false  <- A's lock deleted by B
 ```
 
-:::pitfall[Unlocking with a `DEL` that doesn't check the owner deletes other clients' locks]{level=senior}
-With a constant lock value (`1`) and `DEL key` as unlock, a client whose lock has expired (a GC pause, a slow query) deletes the lock another client just acquired, and a third client gets in. Use a random token per acquisition; unlock by comparing the token and deleting inside a Lua script (`if GET == token then DEL`). When acquiring several keys fails halfway, release only the keys you actually hold.
-:::
+When acquiring several keys fails halfway, release only the keys you actually hold.
+::::
 
 ### Bug 2: the TTL is multiplied by 1000 twice, and the config keys don't match
 
-A variable named `lockTTLInSecond` is multiplied by 1000 in `init()` to get milliseconds, then `lock()` multiplies by 1000 **again**. The config says `ttl: 300000` (most likely meant as 300,000 ms = 5 minutes, although the variable name says seconds):
+`lockTTLInSecond` is multiplied by 1000 in `init()`, then `lock()` multiplies by 1000 **again**; the config `ttl: 300000` (most likely meant as 300,000 ms = 5 minutes) becomes:
 
 ```
 intended 300000 ms = 5.0 min; actual 300000000000 ms = 9.5 years
 ```
 
-The `lockWithRetry` path multiplies only once, so the same config gives an 83-hour TTL there. A pod that dies while holding a lock leaves the resource locked for 83 hours (or 9.5 years).
-
-::::deep[A side config bug: the `timeout` placeholder that doesn't exist]
-The code also reads `${app.transaction.lock.timeout}`, but the config file only has `ttl` and `wait`. A placeholder without a default stops Spring from starting (`Could not resolve placeholder`). Another branch of the repo patches it with a default value, which hides the bug rather than fixing it.
-::::
-
 :::pitfall[Unitless `long` durations in config lead to TTLs that are off by a factor of thousands]{level=mid}
-`ttl: 300000` doesn't say seconds or milliseconds, and each layer guesses differently: the sample code multiplies by 1000 twice, turning 5 minutes into 9.5 years. Use `java.time.Duration` in `@ConfigurationProperties` (`ttl: 30s`, `max-wait: 2s`): Spring Boot converts it, the unit lives in the value itself, and nobody multiplies by hand. Add `@Validated` with sane bounds (a TTL between 1 second and a few minutes) so nonsense config fails at startup instead of misbehaving at runtime.
+`ttl: 300000` doesn't say seconds or milliseconds, and each layer guesses differently. Use `java.time.Duration` in `@ConfigurationProperties` (`ttl: 30s`, `max-wait: 2s`), and add `@Validated` so nonsense config fails at startup.
 :::
+
+::::deep[The 83-hour path, the `timeout` placeholder and config bounds]
+- The `lockWithRetry` path multiplies only once, so the same config gives an 83-hour TTL there. A pod that dies while holding a lock leaves the resource locked for 83 hours (or 9.5 years).
+- The variable name `lockTTLInSecond` says seconds, but the value 300000 is most likely milliseconds.
+- The code also reads `${app.transaction.lock.timeout}`, but the config file only has `ttl` and `wait`. A placeholder without a default stops Spring from starting (`Could not resolve placeholder`). Another branch of the repo patches it with a default value, which hides the bug rather than fixing it.
+- With `Duration`, Spring Boot converts it, the unit lives in the value itself, and nobody multiplies by hand. Sane bounds for `@Validated`: a TTL between 1 second and a few minutes, instead of misbehaving at runtime.
+::::
 
 ### Bug 3: acquiring several keys in parallel, in no particular order
 
-Locking several seats with parallel `CompletableFuture`s means there is no order. X needs {1, 2}, Y needs {2, 1}: X holds 1, Y holds 2, both retry on the same backoff schedule (no jitter), both fail, both release, and it repeats. That's a **livelock**: like a deadlock, except both keep running and neither makes progress. Combined with bug 1, each release also deletes the other side's lock.
-
-Fix it one of two ways:
-
-- **A global order**: sort the keys and acquire them **sequentially**; on failure, release what you took in reverse order. Two requests with overlapping sets always fight over the smallest key first, so they can't hold each other's keys.
-- **All or nothing** in one Lua script: check that no key exists, then set them all. On Redis Cluster, all keys in a script must be in the same slot, so use a hash tag: `{flight:9}:seat:1`, `{flight:9}:seat:2`.
+X needs {1, 2}, Y needs {2, 1}: X holds 1, Y holds 2, both retry on the same backoff schedule, both fail, both release, and it repeats. That's a **livelock**. Fix: sort the keys and acquire them **sequentially**, or use one all-or-nothing Lua script.
 
 ```
 A locks {seat:2}: 1
@@ -233,22 +244,30 @@ seat:1 left behind by B? false
 B unlock-all removes only its own: 0
 ```
 
+::::deep[The two fixes and their trade-off]
+The sample locks several seats with parallel `CompletableFuture`s, so there is no order, and the backoff has no jitter. A livelock is like a deadlock, except both keep running and neither makes progress. Combined with bug 1, each release also deletes the other side's lock.
+
+- **A global order**: sort the keys and acquire them sequentially; on failure, release what you took in reverse order. Two requests with overlapping sets always fight over the smallest key first, so they can't hold each other's keys.
+- **All or nothing** in one Lua script: check that no key exists, then set them all. On Redis Cluster, all keys in a script must be in the same slot, so use a hash tag: `{flight:9}:seat:1`, `{flight:9}:seat:2`.
+
 :::tradeoff[Multiple locks: sequential in sorted order or one all-or-nothing Lua script]{level=senior}
 - **Sequential in sorted order**: works on any topology, keys can live in different slots; but costs N round-trips and holds the first locks longer while waiting for the later ones.
 - **All-or-nothing Lua**: one round-trip, never holds a partial set; but on Cluster every key must share a slot (the hash tag puts them all on one node, which can become a hot key), and a longer script blocks Redis longer.
 - **Parallel without order** (like the sample code): fast without contention, but holds keys crosswise and livelocks under contention. Don't.
 :::
+::::
 
 ### Bug 4: async unlock on an unbounded thread pool
 
-`unlock` pushes the `DEL` onto `Executors.newCachedThreadPool()` and returns immediately. Consequences:
+`unlock` pushes the `DEL` onto `Executors.newCachedThreadPool()` and returns immediately, while the lock **still exists** and nobody sees a failed unlock. Unlock is a sub-millisecond round-trip: call it **synchronously** in `finally` (or in the `close()` of try-with-resources), and log when the script returns 0.
 
-- The method returns while the lock **still exists**; the same user's next request may be rejected.
+::::deep[Consequences of async unlock]
+- The method returns while the lock still exists; the same user's next request may be rejected.
 - Nobody notices a failed unlock: the exception sits in a future nobody reads.
 - A pod shutting down can lose pending unlock tasks, leaving the lock in place until the TTL (9.5 years, per bug 2).
 - `newCachedThreadPool` has no thread limit; when Redis is slow, every lock and unlock adds a thread, and the service dies from running out of threads.
-
-Unlock is a sub-millisecond round-trip: call it **synchronously** in `finally` (or in the `close()` of try-with-resources). Log when the script returns 0: the lock expired before release, meaning the critical section may have overlapped.
+- The script returning 0 means the lock expired before release, so the critical section may have overlapped.
+::::
 
 ### Bug 5: the retry loop
 
@@ -262,24 +281,23 @@ do {
 } while (totalWait <= retryTimeout);
 ```
 
+The last sleep is never followed by a retry, there's no jitter, no cap per wait, and the `catch` swallows every error.
+
+:::pitfall[`catch (Exception) { return false; }` turns "Redis is down" into "lock is busy"]{level=mid}
+The caller can't tell "busy" (409, retry later) from "Redis is down" (503, a circuit breaker, a database lock), and `InterruptedException` is swallowed. Return `Optional.empty()` for "busy" and let infrastructure exceptions propagate.
+:::
+
+::::deep[Each bug in the retry loop]
 - **Sleeps, then doesn't retry**: the sleep that pushes `totalWait` past the timeout is the last thing the loop does; it exits without calling `setNx` again. With a 10-second timeout, that last 6.4-second sleep is pure waste.
 - **No jitter** (random spread): clients that start together retry together and keep colliding in waves.
 - **No cap per wait**: 50 ms × 2^n grows to tens of seconds.
 - `totalWait` ignores round-trip time; use a deadline based on `System.nanoTime()`.
-- `catch (Exception e) { return false; }`: see the pitfall below.
-
-:::pitfall[`catch (Exception) { return false; }` turns "Redis is down" into "lock is busy"]{level=mid}
-Returning `false` in both cases leaves the caller unable to react correctly: a busy lock should become a 409 or a later retry; a dead Redis should become a 503, open a circuit breaker or fall back to a database lock. Catching `Exception` also swallows `InterruptedException`, losing the interrupt flag so the thread won't stop when the app shuts down. Return `Optional.empty()` for "busy", let infrastructure exceptions propagate, and declare `throws InterruptedException` (or call `Thread.currentThread().interrupt()` again).
-:::
+- `catch (Exception e) { return false; }`: catching `Exception` swallows `InterruptedException`, losing the interrupt flag so the thread won't stop when the app shuts down. Declare `throws InterruptedException` (or call `Thread.currentThread().interrupt()` again).
+::::
 
 ### Bug 6: expiring leases, failover, and why you need fencing tokens
 
-Even with the five bugs above fixed, a Redis lock is still a **lease**: it expires by itself. There are two ways it fails that no client code can prevent:
-
-1. **The client pauses longer than the TTL** (a stop-the-world GC, a frozen VM, a slow database query). The client doesn't know it lost the lock and keeps writing.
-2. **Failover**: Redis replication is asynchronous. A takes the lock on the primary, the primary dies before the write reaches the replica, the replica is promoted **without** the lock, and B takes it.
-
-The real fix is a **fencing token**: every acquisition gets an increasing number (`INCR`), the client sends it with every write, and **the resource rejects** any number lower than the highest it has seen:
+Even with the five bugs fixed, a Redis lock is still a **lease**. It fails when **the client pauses longer than the TTL** (GC, a frozen VM, a slow query), or on **failover**: replication is asynchronous, so the replica is promoted **without** the lock. The real fix is a **fencing token**: every acquisition gets an increasing number (`INCR`), and **the resource rejects** any number lower than the highest it has seen.
 
 ```sql
 UPDATE seat SET holder = :holder, fence = :token
@@ -292,9 +310,12 @@ A (woke up) writes with token 1: false
 stored value: B
 ```
 
-Redlock (acquiring on a majority of N independent Redis nodes) handles case 2 if its assumptions about clocks and delays hold. But Kleppmann showed it can't save case 1: no time-based lock can stop a client that has been paused.
+Measured in [Optimistic or pessimistic locking](/en/posts/optimistic-va-pessimistic-locking): a Redis lock with a 5 ms TTL around 10 ms of work sold 311 seats on a 100-seat flight; the same lock plus a `version` check on write (acting as the fencing token) sold exactly 100.
 
-Case 1 is measured in [Optimistic or pessimistic locking](/en/posts/optimistic-va-pessimistic-locking): a Redis lock with a 5 ms TTL around 10 ms of work sold 311 seats on a 100-seat flight; the same lock plus a `version` check on write (acting as the fencing token) sold exactly 100.
+::::deep[Redlock, Redisson and the history of SET NX PX]
+- Pause: a stop-the-world GC, a frozen VM, a slow database query; the client doesn't know it lost the lock and keeps writing. Failover: A takes the lock on the primary, the primary dies before the write reaches the replica, the replica is promoted without the lock, and B takes it. The client sends the fencing token with every write.
+- Redlock (acquiring on a majority of N independent Redis nodes) handles failover if its assumptions about clocks and delays hold. Kleppmann showed it can't save a paused client: no time-based lock can stop one.
+- In a real PR, these bugs have to become comments the author can act on. The "worked review 2" section of [Code review: two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) turns these same bugs into labelled review comments (TODO, QUESTION, FYI), each with a concrete consequence ("a 30-second lock becomes an 8-hour one") and a fix.
 
 :::tradeoff[Single-node Redis lock, Redlock, a Redisson watchdog or fencing tokens]{level=senior}
 - **Single node `SET NX PX` + token**: enough for an **efficiency** lock; loses the lock on failover or on a pause longer than the TTL.
@@ -303,19 +324,14 @@ Case 1 is measured in [Optimistic or pessimistic locking](/en/posts/optimistic-v
 - **Fencing tokens** at the resource: the only thing that makes a lock **correct** when leases expire; requires a resource that can check the token (easy for a database, usually impossible for a third-party API).
 :::
 
-::::deep[Command history: from `SETNX` + `EXPIRE` to `SET NX PX`]
 :::til[`SET NX PX` replaced `SETNX` + `EXPIRE`]{level=junior}
 Old code often does `SETNX key 1` followed by `EXPIRE key 30`: two non-atomic commands, so a client that dies between them leaves a lock that never expires. Since Redis 2.6.12, `SET key value NX PX ms` does both in one command, and Spring Data Redis's `setIfAbsent(key, value, Duration)` sends exactly that. Redis 6.2 added `SET ... GET` and Redis 7 added `EXPIRETIME`, both handy when debugging locks.
 :::
 ::::
 
-The analysis above is for understanding the bugs; in a real PR, they have to become comments the author can act on. The "worked review 2" section of [Code review: two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) turns these same bugs into labelled review comments (TODO, QUESTION, FYI), each with a concrete consequence ("a 30-second lock becomes an 8-hour one") and a fix.
-
 ## 5. The rewrite
 
-**Key idea:** the API returns a `Lease` that is `AutoCloseable`, so with try-with-resources it can't be forgotten. Inside: a random token, unlock and extend via token-checking Lua, retries against a deadline with jitter, "busy" as `Optional.empty()` and a Redis failure as an exception.
-
-Usage:
+**Key idea:** the API returns a `Lease` that is `AutoCloseable`, so with try-with-resources it can't be forgotten.
 
 ```java
 try (var lease = lock.tryAcquire("order:" + orderId, Duration.ofSeconds(30), Duration.ofSeconds(2))
@@ -324,7 +340,7 @@ try (var lease = lock.tryAcquire("order:" + orderId, Duration.ofSeconds(30), Dur
 }
 ```
 
-With Redisson you don't need to write this class yourself, but you still need fencing tokens for locks that must be correct.
+Inside: a random token, unlock and extend via token-checking Lua, retries against a deadline with jitter; "busy" is `Optional.empty()`, a Redis failure is an exception. With Redisson you don't need to write this class, but you still need fencing tokens.
 
 ::::deep[The full RedisLock class]
 ```java
@@ -402,10 +418,19 @@ public class RedisLock {
 
 ## 6. When you don't need a Redis lock
 
-**Key idea:** most "we need a distributed lock" cases are really "two requests must not overwrite each other on **the same database row**". Then the database locks better than Redis.
+**Key idea:** most "we need a distributed lock" cases are really two requests that must not overwrite each other on **the same database row**; then the database locks better than Redis.
 
 A database lock lives inside the transaction, is released on commit, rollback or a dropped connection, and never expires halfway through.
 
+| Mechanism | Use when |
+| --- | --- |
+| Conditional statement, unique constraint | Try first: no lock at all, strictly correct |
+| Optimistic locking (a `version` column) | Rare conflicts |
+| `SELECT ... FOR UPDATE` | You must read and then decide inside one transaction |
+| Advisory lock | A named lock without a row |
+| Redis lock + fencing token | Work outside a database transaction, or the database is the bottleneck |
+
+::::deep[Each database locking mechanism in detail]
 :::tradeoff[A Redis lock or the database's own mechanisms]{level=senior}
 - **A conditional statement** (`UPDATE seat SET holder=? WHERE id=? AND holder IS NULL`) or a **unique constraint**: no lock at all, fastest, and strictly correct. Try this first.
 - **Optimistic locking** (a `version` column): for rare conflicts, holds nothing between requests.
@@ -414,6 +439,7 @@ A database lock lives inside the transaction, is released on commit, rollback or
 - **A Redis lock**: when the work to protect is **not** inside a database transaction (calling an external API, processing a file, a job running on many pods), or the database is the bottleneck. Add fencing tokens if it must be correct.
 - Details of the database mechanisms: [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking).
 :::
+::::
 
 ## Exercises
 
@@ -578,11 +604,12 @@ Other Redis data structures and deployment modes are covered in the [Redis serie
 
 ## Remember
 
-- Explain why unlock must compare the token in Lua, and the GC-pause scenario where a blind `DEL` deletes someone else's lock.
-- Know how to take several locks without livelock: sorted order, or all-or-nothing Lua with a hash tag.
-- Point out the code bugs in the retry loop and the async unlock, and how to fix each one.
-- Explain why a Redis lock is a lease, why Redlock can't save a paused client, and how fencing tokens fix it.
-- Know when to use the database's locks instead of Redis.
+- [ ] Unlock compares the token in Lua; a blind `DEL` deletes someone else's lock after a GC pause.
+- [ ] Several locks: sorted order, or all-or-nothing Lua with a hash tag.
+- [ ] Unlock synchronously; retry against a deadline with jitter, never swallow Redis errors.
+- [ ] Config durations use `Duration`, never a unitless `long`.
+- [ ] A Redis lock is a lease; Redlock can't save a paused client, fencing tokens can.
+- [ ] If the data is a database row, use the database's locks.
 
 ## Useful phrases for interviews
 
