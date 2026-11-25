@@ -31,14 +31,14 @@ function pickQuestions(candidates: QuestionCard[], scored: Record<string, { scor
   return shuffled.sort((a, b) => (scored?.[a.id]?.score ?? 0) - (scored?.[b.id]?.score ?? 0)).slice(0, count);
 }
 
-export function InterviewScreen({ locale, questions, postTitles, areas }: { locale: Locale; questions: QuestionCard[]; postTitles: Record<string, string>; areas: TopicOption[] }) {
+export function InterviewScreen({ locale, questions, topicTitles, areas }: { locale: Locale; questions: QuestionCard[]; topicTitles: Record<string, string>; areas: TopicOption[] }) {
   const text = interviewStrings(locale);
   const store = useProgress();
   const isHydrated = useHydrated();
   const [setup, setSetup] = useState<Setup>({ level: "all", area: "all", length: "5", hasTimer: true });
   const [session, setSession] = useState<Session | null>(null);
 
-  const candidates = useMemo(() => questions.filter((item) => (setup.level === "all" || item.level === setup.level) && (setup.area === "all" || item.area === setup.area)), [questions, setup.level, setup.area]);
+  const candidates = useMemo(() => questions.filter((item) => (setup.level === "all" || item.level === setup.level) && (setup.area === "all" || item.topic === setup.area)), [questions, setup.level, setup.area]);
 
   const start = useCallback(() => {
     setSession({ questions: pickQuestions(candidates, store.interview, Number(setup.length)), index: 0, scores: {}, isRevealed: false, isDone: false });
@@ -49,7 +49,7 @@ export function InterviewScreen({ locale, questions, postTitles, areas }: { loca
     return session.isDone ? (
       <Summary text={text} session={session} onRestart={start} onBack={() => setSession(null)} />
     ) : (
-      <QuestionView locale={locale} text={text} session={session} setSession={setSession} postTitles={postTitles} hasTimer={setup.hasTimer} />
+      <QuestionView locale={locale} text={text} session={session} setSession={setSession} topicTitles={topicTitles} hasTimer={setup.hasTimer} />
     );
   }
 
@@ -161,7 +161,7 @@ function formatClock(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function QuestionView({ locale, text, session, setSession, postTitles, hasTimer }: { locale: Locale; text: InterviewStrings; session: Session; setSession: (session: Session) => void; postTitles: Record<string, string>; hasTimer: boolean }) {
+function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer }: { locale: Locale; text: InterviewStrings; session: Session; setSession: (session: Session) => void; topicTitles: Record<string, string>; hasTimer: boolean }) {
   const current = session.questions[session.index];
   const total = session.questions.length;
   const answer = useAnswer(locale, current);
@@ -221,7 +221,7 @@ function QuestionView({ locale, text, session, setSession, postTitles, hasTimer 
         <article className={cn(card, "mt-6 p-5 sm:p-8")}>
           {current.level && <LevelMeter level={current.level} label={text.levels[current.level]} />}
           <h2 className="mt-3 text-[20px] leading-8 font-bold text-balance text-foreground sm:text-[24px]">{current.title}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{postTitles[current.post]}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{topicTitles[current.topic]}</p>
 
           {hasTimer && !session.isRevealed && <TalkTimer key={current.id} text={text} />}
 
@@ -229,13 +229,12 @@ function QuestionView({ locale, text, session, setSession, postTitles, hasTimer 
             <>
               <div className="mt-6 border-t border-border pt-5">
                 <h3 className="mb-3 text-sm font-semibold text-foreground">{text.modelAnswer}</h3>
-                <AnswerBody answer={answer} loadingLabel={text.loadingAnswer} emptyLabel={text.noAnswer} shortLabel={text.reader.short} />
+                <AnswerBody answer={answer} loadingLabel={text.loadingAnswer} emptyLabel={text.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} />
                 <p className="mt-4 text-sm">
                   <a href={current.href} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
                     {text.source}
                     <ArrowRight className="size-3.5" />
                   </a>
-                  <span className="ml-2 text-muted-foreground">{text.sourceHint}</span>
                 </p>
               </div>
               <div className="mt-6 border-t border-border pt-5">

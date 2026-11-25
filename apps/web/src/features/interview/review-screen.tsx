@@ -30,7 +30,7 @@ export function ReviewScreen({ locale, questions, topics }: { locale: Locale; qu
   const [session, setSession] = useState<Session | null>(null);
   const now = useNow();
 
-  const matching = useMemo(() => questions.filter((item) => (filters.level === "all" || item.level === filters.level) && (filters.area === "all" || item.area === filters.area)), [questions, filters]);
+  const matching = useMemo(() => questions.filter((item) => (filters.level === "all" || item.level === filters.level) && (filters.area === "all" || item.topic === filters.area)), [questions, filters]);
 
   // Chồng câu theo hộp Leitner (chỉ để hiển thị; lịch ôn vẫn do leitner.ts quyết).
   const piles = useMemo<Pile[]>(() => {
@@ -190,9 +190,9 @@ function SessionView({ locale, text, session, setSession, onExit, onRestart }: {
           {session.isRevealed ? (
             <>
               <div className="mt-5 border-t border-border pt-5">
-                <AnswerBody answer={answer} loadingLabel={text.loadingAnswer} emptyLabel={text.reader.noAnswer} shortLabel={text.reader.short} />
+                <AnswerBody answer={answer} loadingLabel={text.loadingAnswer} emptyLabel={text.reader.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} />
                 <Link href={current.href} className="mt-4 inline-flex h-9 items-center gap-1 text-[14px] font-medium text-primary underline-offset-4 hover:underline">
-                  {text.reader.source}
+                  {text.source}
                   <ArrowRight className="size-3.5" />
                 </Link>
               </div>

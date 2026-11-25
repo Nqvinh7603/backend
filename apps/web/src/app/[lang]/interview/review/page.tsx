@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { PageBody } from "@/components/page-header";
 import { InterviewHeader } from "@/features/interview/interview-header";
 import { ReviewScreen } from "@/features/interview/review-screen";
-import { getInterviewCatalog, getQuestionDeck } from "@/features/interview/server/catalog";
+import { getInterviewTopics, getQuestionDeck } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
 import { isLocale } from "@/lib/i18n";
 
@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview/
 export default async function InterviewReviewPage({ params }: PageProps<"/[lang]/interview/review">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const [questions, topics] = await Promise.all([getQuestionDeck(lang), getInterviewCatalog(lang)]);
+  const [questions, topics] = await Promise.all([getQuestionDeck(lang), getInterviewTopics(lang)]);
   return (
     <PageBody className="max-w-[60rem]">
       <InterviewHeader locale={lang} active="review" lead={interviewStrings(lang).review.lead} />

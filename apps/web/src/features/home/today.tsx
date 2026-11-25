@@ -5,6 +5,7 @@ import { MemberLink } from "@/features/access/member-link";
 import type { ReactNode } from "react";
 import { PostCover } from "@/features/posts/components/post-cover";
 import { postCoverSrc } from "@/features/posts/cover-src";
+import { isQuestionCardId } from "@/features/progress/question-ids";
 import { useHydrated, useNow, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { todayStrings } from "./strings";
@@ -25,7 +26,7 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
         .sort((a, b) => b[1].at - a[1].at)[0]
     : undefined;
 
-  const schedules = Object.entries(store.cards ?? {}).filter(([id]) => id.startsWith("interview-"));
+  const schedules = Object.entries(store.cards ?? {}).filter(([id]) => isQuestionCardId(id));
   const due = isHydrated ? schedules.filter(([, schedule]) => schedule.due <= now).length : 0;
   const unseen = Math.max(0, questionTotal - (isHydrated ? schedules.length : 0));
 

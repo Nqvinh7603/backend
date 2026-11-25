@@ -5,18 +5,26 @@ import { interviewStrings } from "./strings";
 
 export type InterviewTab = "topics" | "review" | "mock";
 
-// Đầu chung của Phỏng vấn: tên mục, một câu, ba chế độ (Chủ đề / Ôn lại / Phỏng vấn thử), mỗi chế độ một URL.
-export function InterviewHeader({ locale, active, lead }: { locale: Locale; active: InterviewTab; lead?: string }) {
+// Ba chế độ của Phỏng vấn (Chủ đề / Ôn lại / Phỏng vấn thử), mỗi chế độ một URL.
+export function InterviewTabs({ locale, active, className }: { locale: Locale; active: InterviewTab; className?: string }) {
   const text = interviewStrings(locale).hub;
   const paths: Record<InterviewTab, string> = { topics: "/interview/", review: "/interview/review/", mock: "/interview/mock/" };
   return (
+    <LinkTabs
+      className={className}
+      label={text.title}
+      tabs={(Object.keys(paths) as InterviewTab[]).map((key) => ({ href: localePath(locale, paths[key]), label: text.tabs[key], isActive: key === active }))}
+    />
+  );
+}
+
+// Đầu chung của Ôn lại và Phỏng vấn thử: tên mục, một câu, ba chế độ.
+export function InterviewHeader({ locale, active, lead }: { locale: Locale; active: InterviewTab; lead?: string }) {
+  const text = interviewStrings(locale).hub;
+  return (
     <>
       <PageHeader title={text.title} lead={lead ?? text.lead} />
-      <LinkTabs
-        className="mt-6"
-        label={text.title}
-        tabs={(Object.keys(paths) as InterviewTab[]).map((key) => ({ href: localePath(locale, paths[key]), label: text.tabs[key], isActive: key === active }))}
-      />
+      <InterviewTabs locale={locale} active={active} className="mt-6" />
     </>
   );
 }

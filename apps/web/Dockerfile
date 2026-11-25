@@ -9,6 +9,7 @@ FROM node:26-alpine AS build
 WORKDIR /repo
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY src/content/posts ./src/content/posts
+COPY src/content/interview ./src/content/interview
 COPY src/data ./src/data
 COPY src/lib/i18n.ts ./src/lib/i18n.ts
 COPY src/lib/taxonomy.ts ./src/lib/taxonomy.ts
@@ -21,13 +22,14 @@ ENV API_ORIGIN=$API_ORIGIN
 RUN npm run build
 
 FROM node:26-alpine AS run
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 CONTENT_DIR=/app/content
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 CONTENT_DIR=/app/content INTERVIEW_DIR=/app/interview
 WORKDIR /app
 # standalone giữ cấu trúc thư mục tính từ gốc repo (outputFileTracingRoot), nên server.js nằm ở apps/web/.
 COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
 COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
 COPY --from=build --chown=node:node /repo/src/content/posts ./content
+COPY --from=build --chown=node:node /repo/src/content/interview ./interview
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1

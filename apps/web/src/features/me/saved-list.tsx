@@ -12,7 +12,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { listSaved, savedKey, type SavedKind } from "./saved";
 import { meStrings } from "./strings";
 
-type QuestionIndex = Record<string, [title: string, href: string, post: string]>;
+type QuestionIndex = Record<string, [title: string, href: string, topic: string]>;
 type Filter = "all" | SavedKind;
 type Row = { kind: SavedKind; id: string; at: number; title: string; href: string; context?: string };
 
@@ -62,7 +62,7 @@ export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: 
       return title ? [{ ...entry, title, href: localePath(locale, `/posts/${entry.id}/`) }] : [];
     }
     const question = questions?.[entry.id];
-    return question ? [{ ...entry, title: question[0], href: question[1], context: postTitles[question[2]] }] : [];
+    return question ? [{ ...entry, title: question[0], href: question[1], context: question[2] || undefined }] : [];
   });
   const visible = rows.filter((row) => filter === "all" || row.kind === filter);
 

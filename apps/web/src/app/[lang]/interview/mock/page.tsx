@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { PageBody } from "@/components/page-header";
 import { InterviewHeader } from "@/features/interview/interview-header";
 import { InterviewScreen } from "@/features/interview/interview-screen";
-import { getInterviewCatalog, getQuestionDeck } from "@/features/interview/server/catalog";
+import { getInterviewTopics, getQuestionDeck } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
 import { isLocale } from "@/lib/i18n";
 
@@ -16,12 +16,12 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview/
 export default async function MockInterviewPage({ params }: PageProps<"/[lang]/interview/mock">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const [questions, topics] = await Promise.all([getQuestionDeck(lang), getInterviewCatalog(lang)]);
-  const postTitles = Object.fromEntries(topics.flatMap((topic) => topic.sets.map((set) => [set.slug, set.title])));
+  const [questions, topics] = await Promise.all([getQuestionDeck(lang), getInterviewTopics(lang)]);
+  const topicTitles = Object.fromEntries(topics.map((topic) => [topic.id, topic.title]));
   return (
     <PageBody className="max-w-[60rem]">
       <InterviewHeader locale={lang} active="mock" lead={interviewStrings(lang).body} />
-      <InterviewScreen locale={lang} questions={questions} postTitles={postTitles} areas={topics.map((topic) => ({ id: topic.id, label: topic.title }))} />
+      <InterviewScreen locale={lang} questions={questions} topicTitles={topicTitles} areas={topics.map((topic) => ({ id: topic.id, label: topic.title }))} />
     </PageBody>
   );
 }

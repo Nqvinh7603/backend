@@ -1,4 +1,5 @@
 import { dayKey, DAY_MS, nextSchedule } from "./leitner";
+import { hasLegacyQuestions, migrateLegacyQuestions, type LegacyQuestionMap } from "./migrate";
 import { emptyDay, emptyStore, isStore, STORAGE_KEY, type DayLog, type Plan, type Store } from "./schema";
 
 // Kho tiến độ phía trình duyệt: đọc/ghi localStorage (khoá của bản cũ), báo cho mọi nơi đang nghe khi đổi.
@@ -31,6 +32,7 @@ function onStorage(event: StorageEvent) {
   if (event.key !== STORAGE_KEY && event.key !== null) return;
   current = readStorage();
   notify();
+  migrateLater();
 }
 
 export function getProgress(): Store {
@@ -38,6 +40,7 @@ export function getProgress(): Store {
   if (!current) {
     current = readStorage();
     window.addEventListener("storage", onStorage);
+    migrateLater();
   }
   return current;
 }
@@ -83,6 +86,28 @@ export function updateProgress(mutate: (draft: Store) => void) {
 // Thay cả kho bằng bản đã gộp với server (không tính là thay đổi mới của người dùng).
 export function replaceProgress(store: Store) {
   commit(store, false);
+  migrateLater();
+}
+
+// Tiến độ của câu hỏi cũ (khoá "interview-…") chuyển sang bộ câu hỏi mới ngay sau khi đọc hoặc gộp với server.
+// Bảng chuyển (~200 KB) chỉ tải khi kho còn khoá cũ, nên người mới không phải tải. Ghi lại như thay đổi của người dùng
+// để đồng bộ đẩy bản đã chuyển lên tài khoản.
+let isMigrating = false;
+function migrateLater() {
+  if (isMigrating || !current || !hasLegacyQuestions(current)) return;
+  isMigrating = true;
+  import("./legacy-question-map.json")
+    .then((module) => {
+      const before = getProgress();
+      const after = migrateLegacyQuestions(before, module.default as LegacyQuestionMap);
+      if (after !== before) commit(after, true);
+    })
+    .catch(() => {
+      // Tải bảng lỗi (mất mạng): lần đọc sau thử lại, tiến độ cũ vẫn còn nguyên.
+    })
+    .finally(() => {
+      isMigrating = false;
+    });
 }
 
 function dayOf(draft: Store, now: number): DayLog {

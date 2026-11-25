@@ -36,7 +36,7 @@ Bốn loại khối trong bài (một chỗ chữ: `prose.css`, `features/interv
 | interview | Phỏng vấn — junior (nhãn 13px xám, không ngoặc) | Interview — junior |
 | til | Điều mới biết | Good to know |
 Khối "Nhớ nhanh" (tóm tắt đầu bài) là nền nhạt, icon đánh dấu, không viền trái. Cấp độ hiện bằng `LevelMeter` (ba vạch), không bằng pill.
-Đáp án câu phỏng vấn: đoạn in đậm đầu tiên là "Trả lời ngắn", hiện chữ thường (không đậm) trên nền nhạt với nhãn nhỏ phía trên; chi tiết bên dưới. Mục "Từ vựng tiếng Anh" / "Useful phrases for interviews" bị cắt khi render (`features/posts/server/vocab.ts`), không vào mục lục, không tính phút đọc; file Markdown giữ nguyên.
+Đáp án câu phỏng vấn: ba mục H2 trong file câu hỏi (Trả lời ngắn / Giải thích sâu / Mẹo trả lời — Short answer / Deep dive / Tips & follow-ups). Trả lời ngắn trên nền nhạt với nhãn nhỏ; giải thích sâu bên dưới; mẹo trả lời trong khung kẻ tóc có icon bóng đèn. Cuối mỗi bài có khối "Ôn câu hỏi phỏng vấn về chủ đề này" (câu có `posts:` chứa slug bài). Mục "Từ vựng tiếng Anh" / "Useful phrases for interviews" bị cắt khi render (`features/posts/server/vocab.ts`), không vào mục lục, không tính phút đọc; file Markdown giữ nguyên.
 
 ## Ảnh bìa (đổi 25/11/2026: chủ dự án thấy site "ít hình ảnh", muốn bìa riêng từng bài)
 - **Mỗi bài một bìa**, vi và en riêng: `public/covers/posts/<lang>/<slug>.svg` (1200×630, chữ đã đổi thành nét bằng Inter nên giống nhau mọi máy) và `public/covers/og/<lang>/<slug>.png` cho og:image. Bìa chặng: `public/covers/stages/<lang>/<id>.svg`. Vẽ bằng `node scripts/build-post-covers.mjs` sau khi thêm bài, đổi tiêu đề hay `coverIcon`; test `covers-present.test.ts` báo bài thiếu bìa.
@@ -64,8 +64,8 @@ Khối "Nhớ nhanh" (tóm tắt đầu bài) là nền nhạt, icon đánh dấ
 | Lộ trình | A: trace tổng quan rồi từng chặng | thấy cả đường đi trước khi mở bài |
 | Sách (Đọc theo chương) | A: mục lục kiểu sách + Đọc tiếp, là tab thứ hai của Bài viết | sách đọc theo thứ tự |
 | Chương sách | A: mục lục chương trái, trang tóm tắt phẳng | giữ vị trí đang đọc |
-| Phỏng vấn | Chủ đề → Bộ (một bài) → Câu (URL riêng `/interview/<chủ đề>/<bài>/<câu>/`); trình đọc hai cột: danh sách câu trái (tìm, Tất cả / Chưa học, cấp độ, "3/11"), câu và đáp án phải | học theo javabuilder nhưng mỗi câu có link riêng, chữ 16/26, không badge |
-| Ôn lại | C: năm hộp Leitner, tab trong Phỏng vấn; `/review/` chuyển về đây | lịch Leitner cũ giữ nguyên (khoá `interview-<slug>` trong `cards`) |
+| Phỏng vấn | Bộ câu hỏi riêng (`src/content/interview/<vi|en>/<chủ đề>/<slug>.md`, không rút từ bài, đổi 25/11/2026). Chủ đề → Câu (`/interview/<chủ đề>/<slug>/`). Trang chủ đề Phỏng vấn: hero (nhãn nhỏ, "Ôn tập **Phỏng vấn**", dải số câu · chủ đề · cấp độ, ô tìm) rồi lưới thẻ 3/2/1 cột (icon trong ô vuông, số câu màu nhấn + nhãn CÂU HỎI, tên, mô tả 2 dòng, Junior/Middle/Senior kèm số, thanh đã học, Xem chi tiết →). Trang chủ đề: khung đầu (icon, mô tả, số câu theo cấp) + danh sách lọc Tất cả / cấp độ / Chưa học. Trình đọc hai cột như cũ | chủ dự án chốt theo javabuilder (25/11): chia theo chủ đề cho dễ học; thẻ có viền, nhãn hoa và chip cấp độ là ngoại lệ có chủ ý cho riêng màn này |
+| Ôn lại | C: năm hộp Leitner, tab trong Phỏng vấn; `/review/` chuyển về đây | khoá câu hỏi trong `cards`/`interview`/`saved` là `kb-<slug>` (chung hai ngôn ngữ); khoá cũ `interview-<slug tiêu đề>` được chuyển lúc đọc theo `features/progress/legacy-question-map.json` (`features/progress/migrate.ts`) |
 | Mô phỏng | Danh sách 12 luồng dễ → khó, mỗi dòng ba bước đầu đánh số; mỗi luồng một URL; số bước nằm trên mũi tên sơ đồ | số trong danh sách khớp số trên sơ đồ |
 | Bài tập | Theo chặng MiniWallet, dòng kẻ, "n/m bước" bên phải; trang bài: nhiệm vụ, các bước để tick, kết quả phải thấy, thử phá, ba câu agent hỏi | tick lưu ở `labs[slug]` như bản cũ |
 | Phỏng vấn thử | A: thiết lập là một câu | bắt đầu nhanh, đọc là hiểu buổi phỏng vấn |

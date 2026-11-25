@@ -1,4 +1,5 @@
 import { DAY_MS, dayKey } from "../progress/leitner";
+import { isQuestionCardId } from "../progress/question-ids";
 import type { Store } from "../progress/schema";
 import { dayLog, streak } from "../progress/store";
 
@@ -26,7 +27,7 @@ export function overview(store: Store, catalog: OverviewCatalog, now: number) {
   const allPosts = new Set(catalog.stages.flatMap((stage) => stage.posts));
   const postsRead = [...allPosts].filter((slug) => isPostRead(store, slug)).length;
 
-  const schedules = Object.entries(store.cards ?? {}).filter(([id]) => id.startsWith("interview-"));
+  const schedules = Object.entries(store.cards ?? {}).filter(([id]) => isQuestionCardId(id));
   const learned = Math.min(schedules.length, catalog.questionTotal);
   const due = schedules.filter(([, schedule]) => schedule.due <= now).length;
 

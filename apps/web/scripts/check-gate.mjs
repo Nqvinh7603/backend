@@ -75,7 +75,7 @@ function gatedPrefixes() {
 
 // Các trang cụ thể dưới mỗi tiền tố: chính tiền tố, các trang con đặt tên cố định (Ôn lại, Phỏng vấn thử, /me/saved…),
 // rồi vài trang mẫu đã prerender trong .next ở mỗi tầng (chương sách, bài tập, luồng mô phỏng, chủ đề → bộ → câu phỏng vấn).
-// Lấy mẫu chứ không lấy hết: /interview có ~3.000 trang, mỗi trang thử hàng trăm biến thể URL.
+// Lấy mẫu chứ không lấy hết: /interview có hàng trăm trang câu hỏi, mỗi trang thử hàng trăm biến thể URL.
 const NAMED_PAGES = ["/interview/review/", "/interview/mock/", "/me/saved/"];
 const SAMPLES_PER_LEVEL = 2;
 
@@ -110,7 +110,7 @@ function gatedPages(prefixes) {
   return [...pages];
 }
 
-// Đáp án câu phỏng vấn (JSON tĩnh mỗi bài) cho Ôn lại / Phỏng vấn thử.
+// Đáp án câu phỏng vấn (JSON tĩnh mỗi chủ đề) cho Ôn lại / Phỏng vấn thử.
 function answerSlugs() {
   const dir = path.join(webDir, ".next/server/app/vi/interview/answers");
   if (!fs.existsSync(dir)) return [];
@@ -265,6 +265,17 @@ async function main() {
   // 6. SEO / file tĩnh / content/ trong image.
   const raw = postFile ? fs.readFileSync(path.join(webDir, "../../src/content/posts/vi", postFile), "utf8") : "";
   const frontmatterLine = raw.split("\n").find((line) => /^title:/.test(line)) ?? "title:";
+  // Bộ câu hỏi phỏng vấn (Markdown gốc, cần đăng nhập mới đọc được đáp án) không được phục vụ như file tĩnh.
+  const kbDir = path.join(webDir, "../../src/content/interview/vi");
+  const kbTopic = fs.existsSync(kbDir) ? fs.readdirSync(kbDir).find((name) => fs.statSync(path.join(kbDir, name)).isDirectory()) : undefined;
+  const kbFile = kbTopic ? fs.readdirSync(path.join(kbDir, kbTopic)).find((file) => /^[^_].*\.md$/.test(file)) : undefined;
+  const kbRaw = kbFile ? fs.readFileSync(path.join(kbDir, kbTopic, kbFile), "utf8") : "";
+  const kbFrontmatter = kbRaw.split("\n").find((line) => /^title:/.test(line));
+  const kbProbes = kbFile ? [`/interview/vi/${kbTopic}/${kbFile}`, `/interview-content/vi/${kbTopic}/${kbFile}`, `/src/content/interview/vi/${kbTopic}/${kbFile}`, `/content/interview/vi/${kbTopic}/${kbFile}`, `/${kbTopic}/${kbFile}`] : [];
+  for (const url of kbProbes) {
+    const res = await request(url);
+    expect(!kbFrontmatter || !res.body.includes(kbFrontmatter), `raw interview markdown served at ${url}`);
+  }
   const staticProbes = ["/sitemap.xml", "/rss.xml", "/feed.xml", "/atom.xml", "/en/rss.xml", "/posts/rss.xml", "/robots.txt", "/opengraph-image", "/twitter-image", "/manifest.webmanifest", "/content/", `/content/vi/${postFile}`, `/vi/${postFile}`, `/${postFile}`, `/src/content/posts/vi/${postFile}`, `/apps/web/.next/server/app/vi/roadmap.html`, "/.next/server/app/vi/roadmap.html", "/_next/server/app/vi/roadmap.html", "/_next/static/../server/app/vi/roadmap.html", "/_next/static/..%2fserver/app/vi/roadmap.html", "/_next/static/%2e%2e/server/app/vi/roadmap.html", "/server.js", "/package.json", "/.env", "/api/questions"];
   for (const url of staticProbes) {
     const res = await request(url);
