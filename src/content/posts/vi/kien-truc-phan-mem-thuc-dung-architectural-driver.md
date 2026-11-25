@@ -13,7 +13,7 @@ Bài này trả lời câu hỏi "chọn kiến trúc dựa vào đâu?" mà kh�
 
 :::summary
 - Kiến trúc không chọn theo cảm giác hay theo công ty khác, mà theo **architectural driver**: functional requirement, business constraint, technical constraint, quality attribute.
-- Bốn nhóm **nối với nhau**: kéo một cái thì nhả cái khác; mỗi "số 9" availability giảm downtime 10 lần và thêm hạ tầng.
+- Bốn nhóm **nối với nhau**: được cái này thì phải nhường cái kia; mỗi "số 9" availability giảm downtime 10 lần và thêm hạ tầng.
 - Thực dụng = giải bài toán đang có hoặc sắp có (vài tuần tới) theo số liệu thật, **giữ cửa mở** bằng ranh giới module.
 - Bẫy số 1: chạy theo hype (microservices, Kubernetes, cache khắp nơi) khi driver không đòi hỏi.
 - Kiến trúc sư là một chức năng trong team, không phải tháp ngà: hiểu nghiệp vụ, nói với dev lẫn business, dám nói "dừng".
@@ -31,7 +31,7 @@ Kiến trúc chọn theo **architectural driver**: những thứ buộc nó có 
 - **Quality attribute**: tốt đến mức nào, ví dụ 99,5%
 
 ### Driver kéo nhau
-Các driver **nối với nhau**: kéo một cái thì phải nhả cái khác. MVP sớm hơn một tháng cùng nguồn lực thì phải cắt tính năng.
+Các driver **nối với nhau**: được cái này thì phải nhường cái kia. MVP sớm hơn một tháng cùng nguồn lực thì phải cắt tính năng.
 
 ```mermaid
 flowchart TD
@@ -133,7 +133,7 @@ Quality attribute hay gặp: maintainability (dễ sửa), scalability (chịu t
 Mười tính năng giống hệt nhau có thể chạy trên một monolith một server, hoặc cần ba region active-active. Khác biệt không nằm ở tính năng mà ở con số: 99% hay 99,99%, 50 hay 50.000 request/giây, dữ liệu được rời EU hay không. Vì thế buổi đầu tiên với stakeholder nên hỏi con số, không chỉ hỏi danh sách tính năng.
 :::
 
-## 3. Driver kéo nhau: thay một cái, phải nhả cái khác
+## 3. Các driver ràng buộc nhau: được cái này, mất cái kia
 
 **Ý chính:** các driver phụ thuộc lẫn nhau. Khi một driver đổi, ít nhất một driver khác phải đổi theo, và việc của kiến trúc sư là nói rõ cái giá đó trước khi cam kết.
 

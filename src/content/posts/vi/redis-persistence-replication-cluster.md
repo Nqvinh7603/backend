@@ -16,8 +16,8 @@ Redis chạy trên RAM nên phải trả lời ba câu: **restart còn gì** (pe
 :::summary
 - RDB = snapshot toàn bộ qua `fork()`: nạp nhanh, nhưng mất mọi thay đổi từ lần chụp cuối.
 - AOF `everysec` (mặc định) mất tối đa ~1 giây khi **cả máy** chết; tiến trình chết thì không mất gì đã `write()`.
-- Hybrid (mặc định từ 5.0): base dạng RDB + đuôi dạng AOF, nạp nhanh mà mất ít.
-- Replication **bất đồng bộ**: lệnh đã trả "OK" có thể mất khi failover. `WAIT`, `min-replicas-to-write` chỉ thu hẹp cửa sổ.
+- Hybrid (mặc định từ 5.0): phần đầu dạng RDB + phần sau dạng AOF, nạp nhanh mà mất ít.
+- Replication **bất đồng bộ**: lệnh đã trả "OK" có thể mất khi failover. `WAIT`, `min-replicas-to-write` chỉ thu hẹp khoảng có thể mất ghi.
 - Sentinel: quorum đánh dấu master chết, nhưng bầu leader cần **đa số**, nên tối thiểu 3 sentinel.
 - Cluster: 16.384 slot, `CRC16(key) mod 16384`; lệnh nhiều key chỉ chạy trong một slot, gom bằng hash tag `{...}`.
 - Bẫy số 1: `fork()` trên instance lớn chặn luồng chính hàng trăm ms và có thể gây OOM. Không chế độ nào làm Redis thành kho không mất dữ liệu.
@@ -82,7 +82,7 @@ Chia keyspace thành **16.384 slot** theo `CRC16(key) mod 16384`, mỗi master g
 
 ### Ghi nhớ
 - Cache thuần: tắt persistence; cần bền: AOF `everysec` + hybrid.
-- `WAIT`, `min-replicas-to-write` chỉ thu hẹp cửa sổ mất ghi.
+- `WAIT`, `min-replicas-to-write` chỉ thu hẹp khoảng có thể mất ghi.
 - Vừa một máy thì Sentinel thường đủ; vượt thì Cluster.
 - Không chế độ nào làm Redis không mất dữ liệu.
 ### Điểm phỏng vấn
@@ -163,7 +163,7 @@ Với `everysec`, `fsync` chạy ở luồng nền. Nhưng nếu lần `fsync` t
 :::
 ::::
 
-### 1.3. Hybrid: RDB ở đầu, AOF ở đuôi
+### 1.3. Hybrid: RDB ở đầu, AOF ở cuối
 
 **Ý chính:** khi rewrite AOF, phần base ghi ở **định dạng RDB**, lệnh mới nối tiếp dạng AOF. Nạp nhanh gần như RDB, mất ít như AOF.
 
@@ -219,7 +219,7 @@ sequenceDiagram
 Hai công cụ giảm rủi ro chứ không loại bỏ:
 
 - `WAIT numreplicas timeout`: client chặn tới khi lệnh ghi trước đó được ít nhất N replica xác nhận. "Gần đồng bộ", nhưng xác nhận là đã nhận, chưa chắc đã fsync; timeout thì lệnh vẫn đã chạy trên master.
-- `min-replicas-to-write N` + `min-replicas-max-lag S`: master **từ chối ghi** nếu ít hơn N replica có độ trễ ≤ S giây. Giới hạn cửa sổ mất dữ liệu khi master bị cô lập (**split brain** — hai node cùng tưởng mình là master).
+- `min-replicas-to-write N` + `min-replicas-max-lag S`: master **từ chối ghi** nếu ít hơn N replica có độ trễ ≤ S giây. Giới hạn khoảng thời gian có thể mất dữ liệu khi master bị cô lập (**split brain** — hai node cùng tưởng mình là master).
 
 ### 2.3. Đọc từ replica
 
@@ -299,8 +299,8 @@ Các lệnh bị ảnh hưởng: `MGET`, `SUNION`, `RENAME`, transaction `MULTI`
 
 Ví dụ: `user_profile:34` và `user_session:34` ở slot 11933 và 12053 (có thể hai node), nên `MGET` hai key lỗi. Thêm tag `{34}` thì cả hai cùng slot 9745.
 
-::::deep[Hàm băm slot bằng Java, và bẫy hash tag quá thô]
-:::pitfall[Hash tag quá thô dồn cả dữ liệu vào một slot]{level=senior}
+::::deep[Hàm băm slot bằng Java, và bẫy hash tag quá rộng]
+:::pitfall[Hash tag quá rộng dồn cả dữ liệu vào một slot]{level=senior}
 Hash tag để **gom vài key liên quan**, không phải để làm multi-key cho tiện. Tag theo thứ có rất nhiều key (`{tenant:big-customer}`, `{2026-11-18}`) dồn hàng triệu key và toàn bộ traffic vào **một slot trên một node**: node đó đầy bộ nhớ và quá tải trong khi node khác rảnh, và slot không chia nhỏ được. Chọn tag ở mức một thực thể (một user, một giỏ hàng, một chuyến bay); cần gom theo nhóm lớn thì thiết kế lại để khỏi cần lệnh nhiều key.
 :::
 

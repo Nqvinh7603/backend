@@ -41,5 +41,5 @@ Hai heap: max-heap giữ nửa nhỏ, min-heap giữ nửa lớn, cân bằng k�
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
 - Hỏi tiếp: Quickselect tìm phần tử thứ K trung bình O(n), nhưng cần toàn bộ dữ liệu trong RAM và sửa mảng.
-- Hệ phân tán: mỗi node tính top K cục bộ rồi gộp; lưu ý top K toàn cục cần đếm chính xác theo khoá trước, không gộp top K của từng node một cách ngây thơ.
+- Hệ phân tán: mỗi node tính top K cục bộ rồi gộp; lưu ý top K toàn cục cần đếm chính xác theo khoá trước, không gộp top K của từng node một cách máy móc.
 - **Hiểu lầm thường gặp:** muốn top K lớn nhất thì dùng max-heap. Dùng max-heap phải chứa hết n phần tử; min-heap kích thước K mới tiết kiệm.

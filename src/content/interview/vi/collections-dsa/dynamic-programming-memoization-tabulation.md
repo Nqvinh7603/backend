@@ -15,7 +15,7 @@ Một bài là quy hoạch động khi có hai tính chất: **bài toán con ch
 
 ### Fibonacci: từ O(2ⁿ) xuống O(n)
 
-Fibonacci ngây thơ có hệ thức T(n) = T(n−1) + T(n−2) + O(1), tăng như φⁿ ≈ 1.618ⁿ — fib(50) cần hàng chục tỷ lời gọi. So sánh: lũy thừa nhanh có T(n) = T(n/2) + O(1) = O(log n), vì mỗi bước chỉ gọi **một** bài con kích thước một nửa.
+Fibonacci đệ quy thuần có hệ thức T(n) = T(n−1) + T(n−2) + O(1), tăng như φⁿ ≈ 1.618ⁿ — fib(50) cần hàng chục tỷ lời gọi. So sánh: lũy thừa nhanh có T(n) = T(n/2) + O(1) = O(log n), vì mỗi bước chỉ gọi **một** bài con kích thước một nửa.
 
 ```java
 long fibMemo(int n, long[] memo) {            // top-down

@@ -11,7 +11,7 @@ tags: [java-collections, arraylist, hashset, hashmap, equals-hashcode]
 
 > Cụm bài **Cấu trúc dữ liệu**: [1. Array, Linked List, Stack, Queue](/posts/cau-truc-du-lieu) · **2. List, Set, Map** · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · [4. Bên trong ArrayList, HashMap](/posts/java-collections-ben-trong-jdk)
 
-[Phần 1](/posts/cau-truc-du-lieu) nói về array, linked list, stack, queue ở mức khái niệm; phần này là API mà code Java nào cũng dùng: **Java Collections Framework**. Đọc xong, bạn chọn đúng `List`/`Set`/`Map`/`Queue`, tránh các bẫy của `ArrayList`, `HashSet`, `HashMap`, và dùng được nhóm method Java 8 như `merge`, `computeIfAbsent`. Dữ liệu có thứ tự (`TreeSet`, `TreeMap`, `Comparator`) và `Iterator` nằm ở [phần 3](/posts/treemap-comparator-va-iterator); cách `ArrayList` tăng kích thước và `HashMap` băm, resize nằm ở [phần 4](/posts/java-collections-ben-trong-jdk).
+[Phần 1](/posts/cau-truc-du-lieu) nói về array, linked list, stack, queue ở mức khái niệm; phần này là API mà code Java nào cũng dùng: **Java Collections Framework**. Đọc xong, bạn chọn đúng `List`/`Set`/`Map`/`Queue`, tránh các bẫy của `ArrayList`, `HashSet`, `HashMap`, và dùng được nhóm method Java 8 như `merge`, `computeIfAbsent`. Dữ liệu có thứ tự (`TreeSet`, `TreeMap`, `Comparator`) và `Iterator` nằm ở [phần 3](/posts/treemap-comparator-va-iterator); cách `ArrayList` tăng kích thước và `HashMap` tính hash, resize nằm ở [phần 4](/posts/java-collections-ben-trong-jdk).
 
 :::summary
 - `List`: có thứ tự, cho trùng. `Set`: không trùng. `Map`: key/value, **không** kế thừa `Collection`. `Queue`/`Deque`: lấy ra theo FIFO, LIFO hoặc độ ưu tiên.

@@ -9,7 +9,7 @@ related: [distributed-tracing-trace-span-propagation, kafka-dual-write-outbox]
 
 ## Trả lời ngắn
 
-Head sampling quyết định ở đầu trace theo trace id: rẻ, trace luôn đủ, nhưng mù với lỗi. Tail sampling quyết định ở Collector sau khi thấy cả trace: giữ được lỗi và request chậm, nhưng tốn bộ nhớ và có trạng thái. Qua Kafka, mang `traceparent` trong header; với outbox, lưu nó vào bản ghi để relay đặt lại. Chi phí nằm ở CPU/heap của service và mạng/lưu trữ theo số span; kiểm soát bằng sampling, cardinality thấp, TTL và đo trước sau.
+Head sampling quyết định ở đầu trace theo trace id: rẻ, trace luôn đủ, nhưng không biết trace nào có lỗi. Tail sampling quyết định ở Collector sau khi thấy cả trace: giữ được lỗi và request chậm, nhưng tốn bộ nhớ và có trạng thái. Qua Kafka, mang `traceparent` trong header; với outbox, lưu nó vào bản ghi để relay đặt lại. Chi phí nằm ở CPU/heap của service và mạng/lưu trữ theo số span; kiểm soát bằng sampling, cardinality thấp, TTL và đo trước sau.
 
 ## Giải thích sâu
 

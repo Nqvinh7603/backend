@@ -9,7 +9,7 @@ related: [slow-service-optimization-order, littles-law-capacity-estimation]
 
 ## Trả lời ngắn
 
-Trung bình che mất đuôi chậm: 99 request 10 ms và 1 request 5 s cho trung bình ~60 ms trông ổn, nhưng cứ 100 người thì một người chờ 5 giây. p99 là ngưỡng mà 99% request nhanh hơn, phản ánh trải nghiệm của nhóm người dùng tệ nhất. SLO thường đặt theo p95/p99 cùng throughput.
+Trung bình che mất nhóm request chậm: 99 request 10 ms và 1 request 5 s cho trung bình ~60 ms trông ổn, nhưng cứ 100 người thì một người chờ 5 giây. p99 là ngưỡng mà 99% request nhanh hơn, phản ánh trải nghiệm của nhóm người dùng tệ nhất. SLO thường đặt theo p95/p99 cùng throughput.
 
 ## Giải thích sâu
 

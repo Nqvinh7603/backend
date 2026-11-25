@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [timeout, retry-backoff, circuit-breaker, bulkhead, resilience4j]
 ---
 
-> Cụm bài **Tích hợp bên thứ ba**: [1. Chọn nhà cung cấp, webhook và lớp chống ăn mòn](/posts/tich-hop-api-ben-thu-ba) · **2. Timeout, retry, circuit breaker và bulkhead**
+> Cụm bài **Tích hợp bên thứ ba**: [1. Chọn nhà cung cấp, webhook và anti-corruption layer](/posts/tich-hop-api-ben-thu-ba) · **2. Timeout, retry, circuit breaker và bulkhead**
 
 Một bên thứ ba chậm đi mười lần trong giờ cao điểm là đủ làm sập một hệ thống không phòng bị: thread bị giữ, retry ở mọi tầng nhân tải lên, và cả những API không liên quan cũng ngừng phục vụ. Bài này là phần "phòng thủ" khi gọi ra ngoài: timeout, retry, circuit breaker, bulkhead và fallback, mỗi thứ giải quyết gì và cấu hình thế nào trong Spring Boot 3. Phần chọn nhà cung cấp, kiểu tích hợp và webhook nằm ở [phần 1](/posts/tich-hop-api-ben-thu-ba).
 
@@ -17,7 +17,7 @@ Một bên thứ ba chậm đi mười lần trong giờ cao điểm là đủ l
 - Mọi lời gọi ra ngoài cần ba timeout: connect (1–2 giây), read (theo p99 của bên kia) và deadline tổng gồm cả retry.
 - Client HTTP mặc định của Java (`HttpURLConnection`, `RestTemplate` không cấu hình) chờ vô hạn.
 - Chỉ retry lỗi thoáng qua (timeout, 429, 502–504), và chỉ retry thao tác ghi khi có idempotency key.
-- Retry dùng exponential backoff có trần cộng jitter, để client không retry cùng lúc.
+- Retry dùng exponential backoff có giới hạn trên cộng jitter, để client không retry cùng lúc.
 - Bẫy số 1: retry ở nhiều tầng nhân tải (3 × 3 × 3 = 27). Chỉ retry ở **một** tầng.
 - Circuit breaker: lỗi vượt ngưỡng thì từ chối ngay (fail fast), sau đó thử lại vài lời gọi. Bulkhead: giới hạn số lời gọi đồng thời cho từng bên thứ ba.
 - Fallback chọn theo nghiệp vụ: thanh toán thì trả lỗi, tỉ giá thì dữ liệu cũ, SMS thì nhà cung cấp dự phòng.
@@ -44,12 +44,12 @@ Chỉ retry **lỗi thoáng qua** và chỉ gửi lại thao tác ghi khi có **
 - 429: chờ theo header `Retry-After`
 
 ### Backoff, jitter và retry một tầng
-**Exponential backoff** nhân đôi thời gian chờ có trần; **jitter** chọn ngẫu nhiên để client không retry cùng lúc. Retry ba tầng, mỗi tầng 3 lần: 3 × 3 × 3 = 27 request.
+**Exponential backoff** nhân đôi thời gian chờ tới một mức tối đa; **jitter** chọn ngẫu nhiên để client không retry cùng lúc. Retry ba tầng, mỗi tầng 3 lần: 3 × 3 × 3 = 27 request.
 
 ```java
 long ceiling = Math.min(cap.toMillis(),
     base.toMillis() * (1L << (attempt - 1)));
-// full jitter: ngẫu nhiên từ 0 tới trần
+// full jitter: ngẫu nhiên từ 0 tới mức tối đa
 Thread.sleep(ThreadLocalRandom.current()
     .nextLong(ceiling + 1));
 ```
@@ -147,7 +147,7 @@ Lỗi thoáng qua là lỗi tự hết sau ít giây (mạng chập, 503 khi bê
 
 1. **Lỗi này có đáng retry không?** Có: timeout, lỗi kết nối, 429, 502, 503, 504. Không: 400, 401, 403, 404, 422 (gửi lại y nguyên vẫn sai). 500 thì tuỳ, vì nhiều API trả 500 cho lỗi dữ liệu. Với 429, chờ theo header `Retry-After` nếu có; phía server sinh ra 429 thế nào ở [Rate limiting: năm thuật toán và token bucket trên Redis](/posts/rate-limiting-thuat-toan-va-redis).
 2. **Gửi lại có an toàn không?** GET thì an toàn. POST tạo giao dịch chỉ an toàn khi bên kia hỗ trợ **idempotency key**: cùng key thì họ trả lại kết quả cũ thay vì tạo giao dịch thứ hai. Không có key thì timeout của lệnh chuyển tiền là trạng thái "không biết": hỏi trạng thái trước khi gửi lại. Cách thiết kế key có ở [bài idempotency](/posts/idempotency-trong-he-thong-phan-tan).
-3. **Chờ bao lâu giữa các lần?** **Exponential backoff** (thời gian chờ nhân đôi sau mỗi lần) có trần, cộng **jitter** (chọn ngẫu nhiên thời gian chờ) để hàng nghìn client không retry cùng một lúc.
+3. **Chờ bao lâu giữa các lần?** **Exponential backoff** (thời gian chờ nhân đôi sau mỗi lần, tới một mức tối đa), cộng **jitter** (chọn ngẫu nhiên thời gian chờ) để hàng nghìn client không retry cùng một lúc.
 
 Ngược lại, phía mình nên deploy sao cho người gọi không thấy 503: readiness, graceful shutdown và rolling update ở [Chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary).
 
@@ -173,8 +173,8 @@ Code Java trong bài (retry có jitter, circuit breaker tối giản) đã chạ
 
 Server giả lập trả 503 cho hai lần đầu:
 
-- Lần 1 lỗi, ngủ 60 ms (trần 100).
-- Lần 2 lỗi, ngủ 133 ms (trần 200).
+- Lần 1 lỗi, ngủ 60 ms (tối đa 100).
+- Lần 2 lỗi, ngủ 133 ms (tối đa 200).
 - Lần 3 thành công. Server nhận đúng một idempotency key cho cả ba lần.
 
 Đây là bản tối giản để thấy cơ chế. Trong production thêm: tôn trọng header `Retry-After` của 429/503, deadline tổng, và metric số lần retry.
@@ -308,7 +308,7 @@ Một service gửi OTP dùng `new RestTemplate()` không cấu hình; khi gọi
 
 ::::deep[Lời giải bài 1]
 1. `RestTemplate` mặc định không có timeout: một lần nhà cung cấp treo là cạn thread. Đặt connect 1 giây, read theo p99 của họ (ví dụ 3 giây).
-2. Retry ngay lập tức, không backoff, không jitter: dồn tải vào lúc họ đang yếu. Dùng backoff có trần và jitter, tối đa 2–3 lần.
+2. Retry ngay lập tức, không backoff, không jitter: dồn tải vào lúc họ đang yếu. Dùng backoff có giới hạn trên và jitter, tối đa 2–3 lần.
 3. Retry ở hai tầng: 3 × 5 = 15 lời gọi cho một OTP. Bỏ retry ở gateway cho endpoint này.
 4. Không có idempotency key nên lần timeout có thể đã gửi tin, người dùng nhận nhiều OTP. Với OTP, gửi trùng ít hại hơn không gửi, nhưng nên giới hạn và chỉ retry khi lỗi kết nối (chắc chắn chưa gửi), không retry khi read timeout.
 5. Thêm circuit breaker với nhà cung cấp dự phòng làm fallback, bulkhead riêng cho SMS, và metric tỉ lệ gửi thành công.

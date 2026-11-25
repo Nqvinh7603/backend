@@ -24,7 +24,7 @@ Các lớp bảo vệ:
 
 Hết hạn giữ chỗ: job định kỳ mỗi 30–60 giây trả ghế quá hạn là đủ với phần lớn nghiệp vụ, miễn là truy vấn "ghế trống" coi `expires_at < now()` là trống, để độ trễ của job không ảnh hưởng tính đúng. Cần chính xác tới giây khi giá trị cao hoặc tồn kho cực khan (vé sự kiện): kiểm tra hạn ngay trong câu UPDATE thanh toán.
 
-Chịu tải dồn (chuyến bay dịp Tết, vài trăm người cùng lúc): vấn đề là tranh chấp trên một dòng, không phải thông lượng tổng. Giữ transaction chỉ gồm UPDATE + INSERT, tính giá và gọi ngoài làm trước, tác dụng phụ qua outbox; đặt `lock_timeout`. Bộ đếm một dòng có trần khoảng 1/(thời gian giữ khoá); nếu đo thấy không đủ thì trừ trước trên Redis có TTL, hoặc hàng đợi ảo trước trang đặt vé. Load test phải dồn vào đúng một chuyến.
+Chịu tải dồn (chuyến bay dịp Tết, vài trăm người cùng lúc): vấn đề là tranh chấp trên một dòng, không phải thông lượng tổng. Giữ transaction chỉ gồm UPDATE + INSERT, tính giá và gọi ngoài làm trước, tác dụng phụ qua outbox; đặt `lock_timeout`. Bộ đếm một dòng có thông lượng tối đa khoảng 1/(thời gian giữ khoá); nếu đo thấy không đủ thì trừ trước trên Redis có TTL, hoặc hàng đợi ảo trước trang đặt vé. Load test phải dồn vào đúng một chuyến.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

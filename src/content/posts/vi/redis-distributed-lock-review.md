@@ -1,6 +1,6 @@
 ---
 title: "Review code distributed lock bằng Redis: 6 lỗi thường gặp"
-description: "Đọc lại một cài đặt distributed lock bằng Redis từ code mẫu: giá trị khoá hằng số và DEL mù, TTL nhân 1000 hai lần, lấy nhiều khoá song song, unlock bất đồng bộ, vòng retry, và lease hết hạn khi failover. Viết lại cho đúng, fencing token, và khi nào nên dùng lock của database."
+description: "Đọc lại một cài đặt distributed lock bằng Redis từ code mẫu: giá trị khoá hằng số và DEL không so token, TTL nhân 1000 hai lần, lấy nhiều khoá song song, unlock bất đồng bộ, vòng retry, và lease hết hạn khi failover. Viết lại cho đúng, fencing token, và khi nào nên dùng lock của database."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -15,7 +15,7 @@ Distributed lock bằng Redis trông đơn giản (`SET key value NX` là xong) 
 
 :::summary
 - Lấy khoá: `SET key <token ngẫu nhiên> NX PX ttl`. Mở khoá: script Lua so token rồi mới `DEL`.
-- Giá trị khoá hằng số + `DEL` mù = xoá nhầm khoá của người khác, hai bên cùng vào vùng găng.
+- Giá trị khoá hằng số + `DEL` không so token = xoá nhầm khoá của người khác, hai bên cùng vào vùng găng.
 - Nhiều khoá: lấy tuần tự theo thứ tự đã sắp xếp (hoặc một script Lua tất-cả-hoặc-không), chỉ nhả khoá mình giữ.
 - Thời lượng trong cấu hình phải mang đơn vị (`Duration`, `30s`): code mẫu nhân 1000 hai lần, 5 phút thành 9,5 năm.
 - Redis lock là một **lease** (tự hết hạn): GC pause hoặc failover làm hai người cùng giữ. Cần đúng đắn thì thêm **fencing token** ở tài nguyên.
@@ -59,7 +59,7 @@ return 0
 ```
 
 ### Năm lỗi code trong bài mẫu
-Code mẫu khoá bằng giá trị hằng `1` rồi `DEL` mù, nên xoá nhầm khoá của người khác và hai bên cùng vào **vùng găng**.
+Code mẫu khoá bằng giá trị hằng `1` rồi `DEL` không so token, nên xoá nhầm khoá của người khác và hai bên cùng vào **vùng găng**.
 
 - TTL nhân 1000 hai lần: 5 phút thành 9,5 năm
 - Nhiều khoá lấy song song: giữ chéo, **livelock**
@@ -93,7 +93,7 @@ flowchart TD
 ### Ghi nhớ
 - Lấy: `SET key token NX PX ttl`; nhả: Lua so token.
 - Nhiều khoá: lấy tuần tự theo thứ tự đã sắp xếp.
-- Thời lượng cấu hình dùng `Duration` (`30s`), không `long` trần.
+- Thời lượng cấu hình dùng `Duration` (`30s`), không dùng `long` thuần.
 - Cần đúng đắn: fencing token ở tài nguyên.
 ### Điểm phỏng vấn
 - Vì sao unlock phải dùng Lua? → So token và xoá trong một bước nguyên tử.
@@ -164,7 +164,7 @@ Mình dựng lại từng hành vi bằng Jedis trên Redis 7 để chạy các 
 
 **Ý chính:** năm lỗi đầu là lỗi code, sửa được: khoá không có chủ, TTL sai đơn vị, lấy nhiều khoá không thứ tự, unlock bất đồng bộ, vòng retry hỏng. Lỗi thứ sáu nằm ở bản chất lease, code client không chữa được.
 
-### Lỗi 1: giá trị khoá hằng số và `DEL` mù
+### Lỗi 1: giá trị khoá hằng số và `DEL` không so token
 
 Mọi client set cùng giá trị `1`, và `unlock` xoá mà không hỏi khoá của ai. Kịch bản:
 
@@ -578,7 +578,7 @@ Các cấu trúc dữ liệu và chế độ triển khai Redis khác có ở [c
 
 ## Ghi nhớ
 
-- Giải thích được vì sao unlock phải so token trong Lua, và kịch bản GC pause làm `DEL` mù xoá khoá người khác.
+- Giải thích được vì sao unlock phải so token trong Lua, và kịch bản GC pause làm `DEL` không so token xoá khoá người khác.
 - Biết cách lấy nhiều khoá mà không livelock: thứ tự đã sắp xếp hoặc Lua tất-cả-hoặc-không với hash tag.
 - Chỉ ra được năm lỗi code trong vòng retry và unlock bất đồng bộ, và cách sửa từng lỗi.
 - Giải thích được vì sao Redis lock là lease, Redlock không cứu được client bị pause, và fencing token chữa thế nào.

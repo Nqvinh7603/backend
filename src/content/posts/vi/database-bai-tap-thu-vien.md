@@ -689,7 +689,7 @@ WHERE p.city = 'Hanoi'
 
 ### 7.1. Trả sách và tính tiền phạt trong một câu lệnh
 
-Cách ngây thơ: đọc phiếu lên Java, tính số ngày trễ, set `returnedAt`, `penalty`, rồi lưu. Hai thủ thư cùng bấm "trả sách" (hoặc một người bấm hai lần) sẽ chạy hai lần read-modify-write (đọc, sửa trong app, ghi lại). Gộp thành một `UPDATE` có điều kiện:
+Cách làm đơn giản: đọc phiếu lên Java, tính số ngày trễ, set `returnedAt`, `penalty`, rồi lưu. Hai thủ thư cùng bấm "trả sách" (hoặc một người bấm hai lần) sẽ chạy hai lần read-modify-write (đọc, sửa trong app, ghi lại). Gộp thành một `UPDATE` có điều kiện:
 
 ```sql
 UPDATE loan

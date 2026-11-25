@@ -32,6 +32,6 @@ Các chỉ số nên có: lag theo group (cả theo thời gian), under-replicat
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
 - Alert theo xu hướng lag tăng liên tục, không phải theo một ngưỡng tuyệt đối.
-- Ý Senior: autoscale consumer theo lag (KEDA) nhưng đặt trần bằng số partition và sức chịu của downstream.
+- Ý Senior: autoscale consumer theo lag (KEDA) nhưng số consumer tối đa bằng số partition và sức chịu của downstream.
 - Hỏi tiếp: lag bằng 0 có phải tốt? Có thể consumer đang commit mà không xử lý thật (auto-commit với xử lý async).
 - **Hiểu lầm thường gặp:** lag tăng là do thiếu consumer. Rất thường là do downstream chậm hoặc phân bố lệch.

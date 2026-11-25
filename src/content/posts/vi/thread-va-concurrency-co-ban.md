@@ -253,7 +253,7 @@ public class CallableDemo {
 
 :::tradeoff[`extends Thread` vs `Runnable` vs `Callable`]{level=junior}
 - **`extends Thread`**: gộp việc cần làm với cơ chế chạy. Mất quyền kế thừa class khác, không hợp thread pool, mỗi lần chạy một thread mới. Gần như không dùng.
-- **`Runnable`**: chỉ mô tả việc, không kết quả, không checked exception. Chạy bằng `new Thread(r)`, `executor.execute(r)`, virtual thread. Hợp cho việc "bắn và quên".
+- **`Runnable`**: chỉ mô tả việc, không kết quả, không checked exception. Chạy bằng `new Thread(r)`, `executor.execute(r)`, virtual thread. Hợp cho việc fire-and-forget.
 - **`Callable<V>`**: như Runnable nhưng trả kết quả và được ném checked exception; nộp qua `ExecutorService.submit` để lấy `Future<V>`.
 
 Quy tắc: viết task là `Runnable`/`Callable`, để `ExecutorService` (hoặc framework) chọn thread. Code production hiếm khi gọi `new Thread()` trực tiếp.

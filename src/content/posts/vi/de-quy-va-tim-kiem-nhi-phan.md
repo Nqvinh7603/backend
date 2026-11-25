@@ -15,7 +15,7 @@ Bài này giúp bạn viết đệ quy đúng (base case, truy hồi), biết kh
 
 :::summary
 - Hàm đệ quy cần base case (điều kiện dừng) và lời gọi luôn nhỏ dần về base case.
-- Độ sâu đệ quy `d` tốn O(d) stack. Java không có tail-call optimization, stack ~1 MB nổ ở vài chục nghìn tầng.
+- Độ sâu đệ quy `d` tốn O(d) stack. Java không có tail-call optimization, stack ~1 MB tràn ở vài chục nghìn tầng.
 - Đệ quy ổn khi độ sâu O(log n); độ sâu tuyến tính theo input thì dùng vòng lặp hoặc `ArrayDeque`.
 - Memoization = đổi bộ nhớ lấy thời gian: Fibonacci từ O(2ⁿ) xuống O(n).
 - Binary search O(log n) cần mảng đã sắp xếp và truy cập ngẫu nhiên; mảng nhỏ thì linear search có khi nhanh hơn.
@@ -37,7 +37,7 @@ static long factorial(int n) {
 ```
 
 ### Đệ quy và call stack
-Mỗi lời gọi tốn một **stack frame**, độ sâu `d` tốn O(d) stack. Java **không có tail-call optimization**, stack ~1 MB nổ ở khoảng 20.000 tầng.
+Mỗi lời gọi tốn một **stack frame**, độ sâu `d` tốn O(d) stack. Java **không có tail-call optimization**, stack ~1 MB tràn ở khoảng 20.000 tầng.
 
 | Độ sâu | Trong Java |
 | --- | --- |
@@ -170,7 +170,7 @@ Mọi hàm đệ quy đều có câu rẽ nhánh (`if-else`, `switch`) tách bas
 
 :::pitfall[Đệ quy sâu làm tràn stack của JVM, và Java không có tail-call optimization]{level=senior}
 - Mỗi thread có stack kích thước cố định, chỉnh bằng `-Xss` (ví dụ `-Xss1m`), mặc định ~1 MB trên Linux 64-bit. Quá sâu thì ném **`StackOverflowError`**. Đây là một `Error`, không phải `Exception`, không nên bắt để chữa cháy.
-- Số tầng tối đa phụ thuộc kích thước frame (số tham số, biến cục bộ, đã JIT hay chưa). Mình thử hàm đệ quy rỗng với cấu hình mặc định thì nổ ở ~20.000 tầng. Nên đệ quy độ sâu `n = 10⁵` (duyệt linked list dài, DFS trên đồ thị dạng đường thẳng) là **không an toàn**.
+- Số tầng tối đa phụ thuộc kích thước frame (số tham số, biến cục bộ, đã JIT hay chưa). Mình thử hàm đệ quy rỗng với cấu hình mặc định thì tràn stack ở ~20.000 tầng. Nên đệ quy độ sâu `n = 10⁵` (duyệt linked list dài, DFS trên đồ thị dạng đường thẳng) là **không an toàn**.
 - **Java không có tail-call optimization** (không tái dùng frame cho lời gọi nằm cuối hàm). `return f(n - 1, acc)` vẫn tốn một frame mỗi tầng. Muốn an toàn: chuyển sang **vòng lặp** hoặc **stack tự quản lý** (`ArrayDeque`) trên heap.
 - Chạy trong `Thread` riêng với stack lớn (`new Thread(null, task, "deep", 512L * 1024 * 1024)`) chỉ là cách vá, không phải thiết kế tốt.
 - Độ sâu O(log n) (binary search, merge sort, quick sort cài đúng) thì an toàn: `n = 10⁹` chỉ ~30 tầng.
@@ -181,7 +181,7 @@ Mọi hàm đệ quy đều có câu rẽ nhánh (`if-else`, `switch`) tách bas
 :::tradeoff[Memoization: đổi bộ nhớ lấy thời gian]{level=mid}
 Khi đệ quy gọi **cùng một bài con nhiều lần**, memoization lưu kết quả từng bài con vào bảng (map hoặc mảng) và trả ngay ở lần sau. Độ phức tạp thường giảm từ hàm mũ xuống đa thức, đổi lại tốn bộ nhớ cho bảng.
 
-Đây là **quy hoạch động top-down**; vòng lặp từ bài nhỏ lên bài lớn là **bottom-up**. Ví dụ Fibonacci (phần 3.2): ngây thơ O(2ⁿ), có nhớ O(n) thời gian và O(n) bộ nhớ, bottom-up giữ hai giá trị cuối thì bộ nhớ O(1). Các bài quy hoạch động kiểu phỏng vấn (đổi tiền, LIS, LCS, knapsack) có ở [bài luyện phỏng vấn đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong).
+Đây là **quy hoạch động top-down**; vòng lặp từ bài nhỏ lên bài lớn là **bottom-up**. Ví dụ Fibonacci (phần 3.2): đệ quy thuần O(2ⁿ), có nhớ O(n) thời gian và O(n) bộ nhớ, bottom-up giữ hai giá trị cuối thì bộ nhớ O(1). Các bài quy hoạch động kiểu phỏng vấn (đổi tiền, LIS, LCS, knapsack) có ở [bài luyện phỏng vấn đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong).
 :::
 
 :::pitfall[`HashMap.computeIfAbsent` ném `ConcurrentModificationException` khi memo hoá đệ quy]{level=mid}
@@ -340,7 +340,7 @@ Binary search áp dụng cho mọi **hàm đơn điệu** (chỉ tăng hoặc ch
 
 ### 3.1. Kiểm tra số nguyên tố
 
-Số nguyên tố là số tự nhiên lớn hơn 1, chỉ chia hết cho 1 và chính nó. Cách ngây thơ thử chia mọi `i` từ 2 tới `n - 1`, tức O(n). Chỉ cần tới **√n**: nếu `n = a · b` với `a ≤ b` thì `a ≤ √n`. Bỏ số chẵn thì nhanh gấp đôi nữa.
+Số nguyên tố là số tự nhiên lớn hơn 1, chỉ chia hết cho 1 và chính nó. Cách đơn giản là thử chia mọi `i` từ 2 tới `n - 1`, tức O(n). Chỉ cần tới **√n**: nếu `n = a · b` với `a ≤ b` thì `a ≤ √n`. Bỏ số chẵn thì nhanh gấp đôi nữa.
 
 ```java
 static boolean isPrime(int n) {
@@ -352,11 +352,11 @@ static boolean isPrime(int n) {
 }
 ```
 
-**O(√n)**: với `n = 2.147.483.647` (số nguyên tố lớn nhất vừa `int`), cách ngây thơ cần ~2 tỷ phép chia, cách này ~23 nghìn. Kiểm tra nhiều số trong một khoảng thì dùng **sàng Eratosthenes**, O(n log log n).
+**O(√n)**: với `n = 2.147.483.647` (số nguyên tố lớn nhất vừa `int`), cách thử hết cần ~2 tỷ phép chia, cách này ~23 nghìn. Kiểm tra nhiều số trong một khoảng thì dùng **sàng Eratosthenes**, O(n log log n).
 
 ### 3.2. Số Fibonacci thứ n
 
-`F(0) = 0`, `F(1) = 1`, `F(n) = F(n-1) + F(n-2)`. Đệ quy ngây thơ dịch thẳng định nghĩa nhưng rất chậm:
+`F(0) = 0`, `F(1) = 1`, `F(n) = F(n-1) + F(n-2)`. Đệ quy thuần dịch thẳng định nghĩa nhưng rất chậm:
 
 ```java
 static long fibNaive(int n) {
@@ -502,7 +502,7 @@ static long sumTo(int n) {
 Cho `f(1) = 3`, `f(2) = 7`, `f(3) = 4`, và `f(n) = f(n-1) + f(n-2) + f(n-3)`. Ví dụ `f(4) = 3 + 7 + 4 = 14`. Hỏi `f(1000)`?
 
 ::::deep[Lời giải Bài 2: phân tích, BigInteger và bản modulo]
-- Đệ quy ngây thơ gọi ba nhánh mỗi tầng, ~O(1.84ⁿ) lời gọi: `n = 1000` không bao giờ xong.
+- Đệ quy thuần gọi ba nhánh mỗi tầng, ~O(1.84ⁿ) lời gọi: `n = 1000` không bao giờ xong.
 - Memoization đưa về O(n); độ sâu 1000 tầng vẫn ổn trên JVM.
 - Tốt nhất: vòng lặp giữ ba giá trị gần nhất, O(n) thời gian, O(1) bộ nhớ.
 - `f(1000)` có **265 chữ số** (mình đã chạy để kiểm tra), tràn `long` từ rất sớm nên phải dùng `BigInteger`. Nếu đề yêu cầu modulo `10⁹ + 7` thì dùng `long` và lấy dư mỗi bước.
@@ -541,7 +541,7 @@ static long fMod(int n, long mod) {
 - Giải thích được base case và quan hệ truy hồi, và vì sao thiếu một trong hai thì đệ quy vô hạn.
 - Biết khi nào đệ quy an toàn trong Java (độ sâu O(log n)) và khi nào phải chuyển sang vòng lặp hoặc `ArrayDeque`.
 - Viết được binary search không tràn số và giải thích giá trị trả về `-(insertionPoint) - 1` của JDK.
-- Giải thích được vì sao Fibonacci ngây thơ là hàm mũ và memoization đưa về O(n) thế nào.
+- Giải thích được vì sao Fibonacci đệ quy thuần là hàm mũ và memoization đưa về O(n) thế nào.
 - Nhớ các mốc tràn số: `int` tràn từ `13!` và `F(47)`, `long` chỉ chứa tới `20!` và `F(92)`.
 
 ## Từ vựng tiếng Anh

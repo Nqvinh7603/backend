@@ -107,7 +107,7 @@ Envelope `meta` + `data` cho mọi response cùng hình dạng. Mã 6 chữ số
 
 **Ý chính:** API đồng bộ cho việc vài phút sẽ dính timeout, hết bộ nhớ, chiếm tài nguyên và không làm tiếp được khi đứt mạng.
 
-Admin bấm "Xuất Excel" danh sách sản phẩm; với khách lớn, file khoảng 500 MB, tạo mất vài phút. Thiết kế ngây thơ: query, ghi file, trả file trong cùng request.
+Admin bấm "Xuất Excel" danh sách sản phẩm; với khách lớn, file khoảng 500 MB, tạo mất vài phút. Thiết kế đơn giản nhất: query, ghi file, trả file trong cùng request.
 
 - **Timeout**: Nginx `proxy_read_timeout` mặc định 60 giây, AWS ALB idle timeout 60 giây, Cloudflare khoảng 100 giây. Client nhận `504` nhưng server vẫn chạy; người dùng bấm lại thành hai job nặng.
 - **OOM** (out of memory, hết heap): `findAll()` nạp cả kết quả vào `List`, persistence context của JPA giữ mọi entity, thư viện Excel giữ cả workbook. 500 MB dữ liệu thành vài GB heap.

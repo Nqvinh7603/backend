@@ -16,7 +16,7 @@ XSS là kẻ tấn công chèn được script chạy trong trang của bạn, n
 | | XSS | CSRF |
 |---|---|---|
 | Lợi dụng | Trang tin dữ liệu không được encode | Trình duyệt tự gửi cookie |
-| Kẻ tấn công | Chạy code trong origin của bạn | Chỉ gửi request "mù" |
+| Kẻ tấn công | Chạy code trong origin của bạn | Chỉ gửi được request, không đọc được response |
 | Phòng | Encode output, sanitize HTML, CSP, `HttpOnly` | CSRF token, `SameSite`, kiểm `Origin` |
 
 Các loại XSS: stored (lưu trong DB, ví dụ comment), reflected (từ query string), DOM-based (JS gán `innerHTML` từ `location.hash`).

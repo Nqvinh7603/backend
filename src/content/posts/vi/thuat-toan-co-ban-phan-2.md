@@ -314,7 +314,7 @@ Lomuto dễ viết và dễ chứng minh đúng hơn, nhưng suy biến khi có 
 | --- | --- |
 | Trung bình | O(n log n) |
 | Xấu nhất | O(n²) (introsort: O(n log n)) |
-| Bộ nhớ phụ | O(log n) stack nếu đệ quy vào nửa nhỏ; O(n) nếu cài ngây thơ |
+| Bộ nhớ phụ | O(log n) stack nếu đệ quy vào nửa nhỏ; O(n) nếu cài đặt đơn giản |
 | Stable | Không |
 | In-place | Có |
 

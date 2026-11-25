@@ -166,7 +166,7 @@ static class DataSyncManagerV0 {
 }
 ```
 
-Strategy không phải lối thoát duy nhất. Với tập biến thể đóng, sealed interface + `switch` theo pattern, hoặc guard clause (xử lý trường hợp biên rồi return sớm) đôi khi đủ và đơn giản hơn; xem [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) (cùng SRP/OCP ở mức class).
+Strategy không phải cách duy nhất. Với tập biến thể đóng, sealed interface + `switch` theo pattern, hoặc guard clause (xử lý trường hợp biên rồi return sớm) đôi khi đủ và đơn giản hơn; xem [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) (cùng SRP/OCP ở mức class).
 
 ### 2.2. Refactor: phần thay đổi thành một interface
 

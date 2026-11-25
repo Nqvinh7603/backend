@@ -17,7 +17,7 @@ Bài này dạy cách nhìn vào một ứng dụng Spring Boot đang chạy mà
 - Health có **nhóm**: liveness ("có cần restart không") và readiness ("có nhận traffic được không"). DB, cổng thanh toán chỉ vào readiness, **không bao giờ** vào liveness.
 - Metric do **Micrometer** thu: `Counter`, `Gauge`, `Timer`, `DistributionSummary`; Prometheus kéo về qua `/actuator/prometheus`.
 - Cảnh báo theo p95/p99 và tỷ lệ lỗi, không theo trung bình: 2% request chậm 900 ms làm p99 = 905 ms trong khi trung bình chỉ 38 ms.
-- Bẫy số 1: gắn tag có giá trị không giới hạn (`userId`, URL thô) làm số time series nổ tung: 10.000 request thành 10.000 series.
+- Bẫy số 1: gắn tag có giá trị không giới hạn (`userId`, URL thô) làm số time series tăng vọt: 10.000 request thành 10.000 series.
 
 **Hình dung:** Actuator là bảng đồng hồ trên xe: đèn báo động cơ (health), đồng hồ tốc độ và nhiệt độ (metrics), và một nút chỉnh độ nhạy cảm biến (loggers). Bảng đồng hồ nằm trong khoang lái, không gắn ra ngoài cho người qua đường bấm.
 :::
@@ -81,7 +81,7 @@ flowchart TD
 - Tag `userId`: 10.000 request thành 10.000 series.
 
 ### Cảnh báo theo số nào
-Cảnh báo theo triệu chứng người dùng thấy: **tỷ lệ lỗi** và **p99**. Trung bình che phần đuôi: 2% request chậm 900 ms cho p99 905 ms, trung bình 38 ms.
+Cảnh báo theo triệu chứng người dùng thấy: **tỷ lệ lỗi** và **p99**. Trung bình che mất nhóm request chậm: 2% request chậm 900 ms cho p99 905 ms, trung bình 38 ms.
 
 | Tín hiệu | Ngưỡng ví dụ |
 | --- | --- |
@@ -97,11 +97,11 @@ Cảnh báo theo triệu chứng người dùng thấy: **tỷ lệ lỗi** và 
 ### Điểm phỏng vấn
 - Liveness khác readiness? → Liveness fail thì restart; readiness fail thì gỡ khỏi Service.
 - Bảo vệ Actuator thế nào? → Expose tối thiểu, cổng riêng, `EndpointRequest` yêu cầu role.
-- Vì sao không tag `userId`? → Mỗi giá trị một series, nổ bộ nhớ Prometheus.
+- Vì sao không tag `userId`? → Mỗi giá trị một series, làm phình bộ nhớ Prometheus.
 ### Lỗi thường gặp
 - `exposure.include=*` trên production: `heapdump` lộ mật khẩu và token.
 - Đưa DB vào liveness: DB chậm, cả cụm pod restart dây chuyền.
-- Cảnh báo theo latency trung bình, không bao giờ kêu khi phần đuôi chậm.
+- Cảnh báo theo latency trung bình, không bao giờ kêu khi p99 tăng.
 ::::
 
 ## 1. Actuator mở gì khi vừa thêm starter
@@ -261,7 +261,7 @@ management.metrics.distribution.slo.http.server.requests=100ms,300ms,1s
 management.metrics.tags.application=${spring.application.name}
 ```
 
-:::pitfall[Tag có giá trị không giới hạn làm nổ số time series]{level=senior}
+:::pitfall[Tag có giá trị không giới hạn làm bùng nổ số time series]{level=senior}
 Mỗi tổ hợp giá trị tag là một time series riêng trong Prometheus, chiếm bộ nhớ ở cả app lẫn Prometheus. Đo bằng `SimpleMeterRegistry`: 10.000 lần `orders.placed` với tag `userId` và `path` thô tạo **10.000** series; cùng số lần với tag `channel` (3 giá trị) và `outcome` (2 giá trị) chỉ tạo **6**. Không bao giờ gắn `userId`, email, id đơn, URL thô, message lỗi vào tag; những thứ đó thuộc về log hoặc trace. Thêm lưới an toàn `MeterFilter.maximumAllowableTags(...)`.
 :::
 
@@ -330,7 +330,7 @@ GET  /actuator/loggers/lab                      -> {"configuredLevel":"DEBUG","e
 
 ## 6. Cảnh báo theo số nào
 
-**Ý chính:** cảnh báo theo triệu chứng người dùng cảm nhận (tỷ lệ lỗi, latency phần đuôi), còn metric tài nguyên (CPU, heap, pool) dùng để chẩn đoán. Trung bình che mất phần đuôi.
+**Ý chính:** cảnh báo theo triệu chứng người dùng cảm nhận (tỷ lệ lỗi, tail latency), còn metric tài nguyên (CPU, heap, pool) dùng để chẩn đoán. Trung bình che mất phần đuôi.
 
 | Tín hiệu | Ví dụ ngưỡng cảnh báo |
 | --- | --- |

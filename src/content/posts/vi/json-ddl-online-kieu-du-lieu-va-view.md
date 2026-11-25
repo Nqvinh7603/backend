@@ -241,7 +241,7 @@ Vài gợi ý nên theo: lưu phần lẻ giây (`TIMESTAMP(3)`), lưu thêm mú
 
 **NULL.** High Performance MySQL khuyên tránh cột nullable vì làm index, thống kê, so sánh phức tạp hơn. Nhưng đừng bịa giá trị giả (`'1970-01-01'`, `-1`, chuỗi rỗng) cho dữ liệu chưa biết: đếm, trung bình, so sánh sẽ âm thầm sai. `paid_at` của đơn chưa thanh toán nên là `NULL`.
 
-## 3. View: tiện nhưng dễ đánh lừa
+## 3. View: tiện nhưng dễ gây hiểu lầm
 
 **Ý chính:** view chỉ lưu câu truy vấn, dữ liệu vẫn ở bảng gốc. Nó nhanh khi database gộp được vào truy vấn của bạn, và chậm bất ngờ khi phải tính toàn bộ view trước (view có `GROUP BY` bị JOIN vào).
 

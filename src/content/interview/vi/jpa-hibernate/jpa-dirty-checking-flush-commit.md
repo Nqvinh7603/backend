@@ -27,7 +27,7 @@ Flush tự động xảy ra (mặc định `FlushMode.AUTO`):
 - Trước một JPQL/native query có thể đọc bảng đang có thay đổi chờ, để kết quả nhất quán.
 - Khi gọi `em.flush()` thủ công.
 
-Flush xong mà rollback thì mọi SQL đã gửi đều bị huỷ. Lỗi constraint thường nổ ở thời điểm flush chứ không phải lúc `setXxx`, nên stack trace có thể trỏ tới chỗ khác; gọi `flush()` sớm khi cần bắt lỗi đúng chỗ.
+Flush xong mà rollback thì mọi SQL đã gửi đều bị huỷ. Lỗi constraint thường xuất hiện lúc flush chứ không phải lúc `setXxx`, nên stack trace có thể trỏ tới chỗ khác; gọi `flush()` sớm khi cần bắt lỗi đúng chỗ.
 
 Chi phí: dirty checking so mọi entity managed, nên context chứa hàng nghìn entity làm flush chậm. Cách giảm:
 

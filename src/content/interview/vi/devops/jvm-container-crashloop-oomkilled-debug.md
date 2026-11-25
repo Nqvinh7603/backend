@@ -33,7 +33,7 @@ kubectl get events --sort-by=.lastTimestamp
 
 Kernel giết process từ ngoài nên JVM không kịp ghi gì; đây khác với `java.lang.OutOfMemoryError` (heap đầy, có log). Kiểm tra:
 
-- So `MaxRAMPercentage`/`-Xmx` với limit; heap 75% limit là trần hợp lý.
+- So `MaxRAMPercentage`/`-Xmx` với limit; heap tối đa 75% limit là hợp lý.
 - Đo phần ngoài heap bằng Native Memory Tracking (`-XX:NativeMemoryTracking=summary`, `jcmd 1 VM.native_memory`): metaspace, thread stack, direct buffer (Netty), code cache.
 - Memory tăng dần theo thời gian thì nghi leak; lấy heap dump (`-XX:+HeapDumpOnOutOfMemoryError` ra volume) hoặc dùng `ExitOnOutOfMemoryError` để chết sạch thay vì chạy dở dang.
 

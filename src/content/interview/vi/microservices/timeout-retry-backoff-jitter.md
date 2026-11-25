@@ -9,7 +9,7 @@ related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-c
 
 ## Trả lời ngắn
 
-Không có timeout, một dependency treo sẽ giữ thread mãi; pool thread có hạn (Tomcat mặc định 200) nên vài phút sau cả API không liên quan cũng chết. Chỉ retry lỗi thoáng qua (timeout, lỗi kết nối, 429, 502, 503, 504), không retry lỗi do request (400, 401, 403, 404, 422). Retry dùng exponential backoff có trần và jitter để các client không cùng dội lại một lúc.
+Không có timeout, một dependency treo sẽ giữ thread mãi; pool thread có hạn (Tomcat mặc định 200) nên vài phút sau cả API không liên quan cũng chết. Chỉ retry lỗi thoáng qua (timeout, lỗi kết nối, 429, 502, 503, 504), không retry lỗi do request (400, 401, 403, 404, 422). Retry dùng exponential backoff có giới hạn trên và jitter để các client không cùng dội lại một lúc.
 
 ## Giải thích sâu
 
@@ -31,7 +31,7 @@ long exp = Math.min(cap, base * (1L << attempt));
 long sleep = ThreadLocalRandom.current().nextLong(exp + 1); // full jitter
 ```
 
-Backoff (100 ms, 200, 400…) cho bên kia thời gian hồi phục. Không có jitter, hàng nghìn client lỗi cùng lúc sẽ retry cùng lúc, tạo các đợt tải đồng bộ (thundering herd) đập vào dịch vụ đang yếu. Full jitter (ngẫu nhiên từ 0 tới trần) trải tải đều nhất.
+Backoff (100 ms, 200, 400…) cho bên kia thời gian hồi phục. Không có jitter, hàng nghìn client lỗi cùng lúc sẽ retry cùng lúc, tạo các đợt tải đồng bộ (thundering herd) đập vào dịch vụ đang yếu. Full jitter (ngẫu nhiên từ 0 tới mức tối đa) trải tải đều nhất.
 
 Retry ở nhiều tầng nhân tải: 3 tầng × 3 lần = 27 lời gọi cho một request. Chỉ retry ở một tầng, gần lỗi nhất, và giới hạn bằng retry budget (ví dụ tối đa 10% lưu lượng là retry).
 

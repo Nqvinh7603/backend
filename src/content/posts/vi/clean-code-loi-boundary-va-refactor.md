@@ -299,7 +299,7 @@ Bài tập: mình tự viết một hàm checkout mang đủ "đặc sản" lega
 
 Method `process(Map<String, Object> req)` nhận request dạng map, trả chuỗi `"OK:<orderId>:<total>"` hoặc `"ERROR:<code>"`.
 
-Mùi: tên một chữ cái, magic number, `double` cho tiền, `catch (Exception e)` nuốt lỗi, lồng năm tầng, parse/tính giá/lưu/log trộn trong một hàm, trạng thái tĩnh (`counter`, `DB`), kết quả là chuỗi phải parse lại.
+Code smell: tên một chữ cái, magic number, `double` cho tiền, `catch (Exception e)` nuốt lỗi, lồng năm tầng, parse/tính giá/lưu/log trộn trong một hàm, trạng thái tĩnh (`counter`, `DB`), kết quả là chuỗi phải parse lại.
 
 ::::deep[Đề bài tập, quy mô code và trích đoạn hàm process() legacy]
 Đề: refactor ít nhất 300 dòng code thật (nhiều class, có logic nghiệp vụ, ít comment, không lấy getter/setter, không lộ thông tin công ty). Không đưa code công ty lên blog được, nên mình tự viết code mẫu. Tổng khoảng 365 dòng: bản cũ 95 dòng, bản mới khoảng 205 dòng trong 6 file, golden master khoảng 65 dòng.

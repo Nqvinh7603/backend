@@ -1,6 +1,6 @@
 ---
 title: "Đặt vé máy bay: giữ ghế đúng khi nhiều người cùng đặt"
-description: "Case study hãng bay phần 2: vì sao check-then-act gây bán trùng, conditional update cho bộ đếm và trần thông lượng của dòng nóng, SKIP LOCKED để tự xếp ghế và cái bẫy báo hết chỗ oan, deadlock khi khách chọn ghế và cách khoá theo thứ tự, hết hạn giữ chỗ, code Spring Boot 3 và khác biệt MySQL 8."
+description: "Case study hãng bay phần 2: vì sao check-then-act gây bán trùng, conditional update cho bộ đếm và thông lượng tối đa của dòng nóng, SKIP LOCKED để tự xếp ghế và cái bẫy báo hết chỗ oan, deadlock khi khách chọn ghế và cách khoá theo thứ tự, hết hạn giữ chỗ, code Spring Boot 3 và khác biệt MySQL 8."
 date: 2026-11-18
 area: database
 level: senior
@@ -20,7 +20,7 @@ Bài này trả lời câu phỏng vấn system design đặt chỗ nào cũng c
 
 :::summary
 - Check-then-act bán trùng kể cả trong `@Transactional`; với bộ đếm, dùng một `UPDATE ... WHERE booked + :q <= sell_limit` rồi đếm số dòng.
-- Dòng nóng: trần ≈ 1 / thời gian giữ khoá. Giữ 2 ms ≈ 500 lượt/giây, giữ 200 ms chỉ còn 5.
+- Dòng nóng: thông lượng tối đa ≈ 1 / thời gian giữ khoá. Giữ 2 ms ≈ 500 lượt/giây, giữ 200 ms chỉ còn 5.
 - Tự xếp ghế: `FOR UPDATE SKIP LOCKED`, nhưng nó báo hết chỗ oan khi ghế chỉ bị giữ tạm; đếm lại không khoá.
 - Khách tự chọn ghế: khoá mọi ghế trong một câu `ORDER BY seat_code FOR UPDATE`.
 - Hết hạn giữ chỗ: dùng cả job dọn lẫn điều kiện lười; không trả ghế khi thanh toán đang dở.
@@ -36,7 +36,7 @@ flowchart TD
   Q{Mô hình chỗ?} -->|bộ đếm| U["UPDATE có điều kiện + đếm dòng"]
   Q -->|tự xếp ghế| S["FOR UPDATE SKIP LOCKED"]
   Q -->|khách chọn ghế| O["ORDER BY seat_code FOR UPDATE"]
-  U -.-> H["Dòng nóng: trần ≈ 1/giữ khoá"]
+  U -.-> H["Dòng nóng: tối đa ≈ 1/giữ khoá"]
   S -.->|bẫy| RC["Hết chỗ? Đếm lại không khoá"]
   EX[Hết hạn giữ chỗ] --> J["Job dọn + điều kiện lười"]
   LY["Nhiều lớp: app, schema, đối soát"]
@@ -51,7 +51,7 @@ flowchart TD
 - Khoá lạc quan bằng `version` khi ít tranh chấp
 
 ### Bộ đếm và dòng nóng
-Một **UPDATE có điều kiện** là đủ: 0 dòng là hết chỗ, 1 dòng là đã giữ. Mọi lượt đặt xếp hàng trên một khoá dòng, nên trần ≈ **1 / thời gian giữ khoá**.
+Một **UPDATE có điều kiện** là đủ: 0 dòng là hết chỗ, 1 dòng là đã giữ. Mọi lượt đặt xếp hàng trên một khoá dòng, nên thông lượng tối đa ≈ **1 / thời gian giữ khoá**.
 
 ```sql
 UPDATE flight_inventory
@@ -442,7 +442,7 @@ Câu này không khoá gì (đọc snapshot), nên không bị chặn.
 
 - Giải thích được vì sao check-then-act bán trùng kể cả trong `@Transactional`, và ba cách đúng thay thế.
 - Viết được câu conditional update cho bộ đếm và nói được vì sao nó đúng trên PostgreSQL và MySQL.
-- Tính được trần thông lượng của dòng nóng từ thời gian giữ khoá, và biết đưa gì ra khỏi transaction.
+- Tính được thông lượng tối đa của dòng nóng từ thời gian giữ khoá, và biết đưa gì ra khỏi transaction.
 - Biết khi nào dùng `SKIP LOCKED`, khi nào khoá theo thứ tự cố định, và cách tránh báo hết chỗ oan.
 - Kể được ba lớp phòng thủ chống bán trùng và cách trả ghế hết hạn an toàn.
 

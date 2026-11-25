@@ -15,11 +15,11 @@ CPU thấp mà throughput đứng yên nghĩa là request đang **chờ** một 
 
 ### Bước 1: loại trừ bộ tạo tải và mạng
 
-CPU/mạng của máy chạy k6/Gatling, `dropped_iterations`, giới hạn file descriptor, băng thông, load balancer. Rất nhiều "điểm trần" thực ra nằm ở đây.
+CPU/mạng của máy chạy k6/Gatling, `dropped_iterations`, giới hạn file descriptor, băng thông, load balancer. Rất nhiều "nút thắt" thực ra nằm ở đây.
 
 ### Bước 2: tính bằng định luật Little
 
-800 req/s × 250 ms = 200 request đồng thời. Nếu Tomcat có `max-threads=200` thì pool đã đầy, request mới xếp hàng ở acceptor. Nếu mỗi request giữ connection DB 50 ms và Hikari `maximum-pool-size=10`, trần là 10 / 0,05 = 200 lượt/s mỗi instance.
+800 req/s × 250 ms = 200 request đồng thời. Nếu Tomcat có `max-threads=200` thì pool đã đầy, request mới xếp hàng ở acceptor. Nếu mỗi request giữ connection DB 50 ms và Hikari `maximum-pool-size=10`, tối đa là 10 / 0,05 = 200 lượt/s mỗi instance.
 
 ### Bước 3: tìm hàng đợi
 

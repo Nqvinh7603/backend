@@ -303,7 +303,7 @@ Từ Spring 4.3, class chỉ có **một constructor** thì không cần `@Autow
 :::
 
 :::pitfall[`@RequiredArgsConstructor` chỉ inject field `final`, field thường giữ `null`]{level=mid}
-Lombok chỉ đưa field `final` (và field `@NonNull` chưa gán) vào constructor. Quên `final` (`private PricingService pricingService;`) thì Spring không inject, context vẫn khởi động bình thường, và `NullPointerException` chỉ nổ ở request đầu tiên đi qua nhánh dùng field đó.
+Lombok chỉ đưa field `final` (và field `@NonNull` chưa gán) vào constructor. Quên `final` (`private PricingService pricingService;`) thì Spring không inject, context vẫn khởi động bình thường, và `NullPointerException` chỉ xuất hiện ở request đầu tiên đi qua nhánh dùng field đó.
 
 Luôn khai báo dependency là `private final`, và có ít nhất một test khởi động context gọi qua các endpoint chính.
 :::

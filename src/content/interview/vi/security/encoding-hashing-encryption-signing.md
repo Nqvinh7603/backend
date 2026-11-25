@@ -35,6 +35,6 @@ Không cái nào "an toàn hơn" về bản chất: AES-256 và RSA-3072/ECDSA P
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
 - Nối tiếp: "Hash có phải mã hoá một chiều không?" → không nên gọi vậy; hash không có khoá và không giải mã được.
-- Ý ghi điểm: hash trần không chứng minh nguồn gốc — kẻ tấn công sửa dữ liệu rồi tính lại hash; cần HMAC hoặc chữ ký.
+- Ý ghi điểm: hash thuần (không có khoá) không chứng minh nguồn gốc — kẻ tấn công sửa dữ liệu rồi tính lại hash; cần HMAC hoặc chữ ký.
 - Nhắc rủi ro thực tế lớn nhất là quản lý khoá (KMS, rotation), không phải độ mạnh thuật toán.
 - **Hiểu lầm thường gặp:** "JWT được mã hoá nên an toàn để chứa thông tin nhạy cảm" — Base64 không phải mã hoá.

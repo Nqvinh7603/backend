@@ -39,7 +39,7 @@ flowchart LR
 
 ::::sheet
 ### Yêu cầu và con số
-Gửi qua push, SMS, email; **tin giao dịch** (OTP, đơn hàng) cần nhanh và chắc, **tin khuyến mãi** được trễ. Trần thật là quota nhà cung cấp.
+Gửi qua push, SMS, email; **tin giao dịch** (OTP, đơn hàng) cần nhanh và chắc, **tin khuyến mãi** được trễ. Giới hạn thật là quota nhà cung cấp.
 
 | Đại lượng | Ước lượng |
 | --- | --- |
@@ -131,7 +131,7 @@ Phạm vi chốt với người phỏng vấn:
 | Chi phí SMS | 1 triệu × ~400–800 đồng | 400–800 triệu đồng/ngày |
 
 - SMS đắt hơn push hàng trăm lần: lý do để ưu tiên push/email khi người dùng cho phép, và để chống gửi trùng SMS bằng mọi giá.
-- Quota nhà cung cấp mới là trần thật: tài khoản SMS có thể chỉ cho vài trăm tin mỗi giây, gói email có giới hạn mỗi giây và mỗi ngày. Worker phải chạy dưới trần đó. Xem thêm [cách ước lượng nhanh](/posts/uoc-luong-back-of-the-envelope).
+- Quota nhà cung cấp mới là giới hạn thật: tài khoản SMS có thể chỉ cho vài trăm tin mỗi giây, gói email có giới hạn mỗi giây và mỗi ngày. Worker phải chạy dưới mức đó. Xem thêm [cách ước lượng nhanh](/posts/uoc-luong-back-of-the-envelope).
 
 ## 3. Thiết kế tổng thể
 
@@ -247,7 +247,7 @@ Viết `NotificationWorker.handle(notification, provider)` trả về `SENT`, `D
 
 - Bỏ qua idempotency key đã thấy.
 - Tin `MARKETING` tối đa 2 lần mỗi user.
-- Retry tối đa 4 lần với lỗi `429`/`5xx`, theo exponential backoff có full jitter (trần 30 giây).
+- Retry tối đa 4 lần với lỗi `429`/`5xx`, theo exponential backoff có full jitter (tối đa 30 giây).
 - Lỗi 4xx khác (như `410`) không retry.
 
 Thử với nhà cung cấp luôn OK, lỗi 2 lần rồi OK, luôn `503`, và trả `410`.
@@ -288,7 +288,7 @@ public class NotificationWorker {
         return Result.DEAD_LETTER;
     }
 
-    /** Exponential backoff có "full jitter": ngẫu nhiên trong [0, base * 2^(attempt-1)], trần 30s. */
+    /** Exponential backoff có "full jitter": ngẫu nhiên trong [0, base * 2^(attempt-1)], tối đa 30s. */
     long backoffMillis(int attempt) {
         long cap = Math.min(30_000, 500L << (attempt - 1));
         return (long) (random.nextDouble() * cap);

@@ -9,7 +9,7 @@ related: [kubernetes-pod-deployment-service, jvm-container-crashloop-oomkilled-d
 
 ## Trả lời ngắn
 
-Requests là lượng tài nguyên scheduler dùng để xếp pod lên node và là mức được đảm bảo; limits là trần cứng. Vượt CPU limit thì bị throttle (chậm), vượt memory limit thì bị OOMKilled. Với JVM: đặt memory request = limit, heap khoảng 70–75% limit qua `MaxRAMPercentage`, CPU request theo mức dùng thật và thường không đặt CPU limit chặt để tránh throttle.
+Requests là lượng tài nguyên scheduler dùng để xếp pod lên node và là mức được đảm bảo; limits là giới hạn cứng. Vượt CPU limit thì bị throttle (chậm), vượt memory limit thì bị OOMKilled. Với JVM: đặt memory request = limit, heap khoảng 70–75% limit qua `MaxRAMPercentage`, CPU request theo mức dùng thật và thường không đặt CPU limit chặt để tránh throttle.
 
 ## Giải thích sâu
 

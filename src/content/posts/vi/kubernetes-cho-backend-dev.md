@@ -16,7 +16,7 @@ Backend dev không cần vận hành cluster, nhưng phải đọc được mani
 - Control plane (API server, etcd, scheduler, controller manager) quyết định; mỗi node có kubelet chạy container và kube-proxy lo mạng của Service.
 - Pod là đơn vị nhỏ nhất, có IP riêng nhưng **tạm thời**; Deployment giữ số pod, Service cho một địa chỉ ổn định trỏ tới các pod **ready**.
 - Ra ngoài cluster: `LoadBalancer` cho từng service, hoặc Ingress/Gateway API làm một cửa vào định tuyến theo host và path.
-- `requests` để xếp lịch và làm mốc cho HPA, `limits` là trần: vượt memory bị OOMKilled (exit 137), vượt CPU bị throttle.
+- `requests` để xếp lịch và làm mốc cho HPA, `limits` là mức tối đa: vượt memory bị OOMKilled (exit 137), vượt CPU bị throttle.
 - Secret chỉ là base64, không phải mã hoá. Biến môi trường từ ConfigMap không tự cập nhật khi ConfigMap đổi.
 - Bẫy số 1 khi debug: chỉ nhìn `kubectl get pods`. Câu trả lời thường nằm ở `kubectl describe` (Events) và `kubectl logs --previous`.
 
@@ -78,13 +78,13 @@ flowchart TD
 ```
 
 ### requests, limits và HPA
-**requests** để xếp lịch và làm mẫu số cho HPA; **limits** là trần cứng. HPA: `desired = ceil(hiện tại × metric / mục tiêu)`.
+**requests** để xếp lịch và làm mẫu số cho HPA; **limits** là giới hạn cứng. HPA: `desired = ceil(hiện tại × metric / mục tiêu)`.
 
 | | Dùng cho | Vượt thì |
 | --- | --- | --- |
 | `requests` | Xếp lịch, HPA tính % CPU | Không bị phạt |
-| Memory `limits` | Trần RAM | `OOMKilled`, exit 137 |
-| CPU `limits` | Trần CPU | Bị throttle, p99 tăng |
+| Memory `limits` | RAM tối đa | `OOMKilled`, exit 137 |
+| CPU `limits` | CPU tối đa | Bị throttle, p99 tăng |
 
 ### Debug pod lỗi
 Đi đúng thứ tự: `get` → `describe` (xem **Events**) → `logs --previous` → `exec`. Mỗi trạng thái có nhóm nguyên nhân quen thuộc.
@@ -101,11 +101,11 @@ flowchart TD
 - Spring Boot khởi động chậm: dùng `startupProbe`.
 ### Điểm phỏng vấn
 - Deployment khác Service? → Deployment giữ số pod; Service cho địa chỉ ổn định.
-- requests khác limits? → requests để xếp lịch, limits là trần cứng.
+- requests khác limits? → requests để xếp lịch, limits là giới hạn cứng.
 - Pod CrashLoopBackOff, điều tra thế nào? → `describe` xem Events, `logs --previous`, exit code.
 ### Lỗi thường gặp
 - Chỉ nhìn `kubectl get pods`; lý do thật nằm trong Events và log cũ.
-- Không đặt `requests`: xếp lịch mù, HPA theo CPU không chạy.
+- Không đặt `requests`: xếp lịch không có căn cứ, HPA theo CPU không chạy.
 - Service không có endpoint vì `selector` lệch `labels` của pod.
 ::::
 
@@ -234,7 +234,7 @@ kube-proxy không phải proxy theo nghĩa nhận rồi chuyển tiếp request:
 
 ## 6. Resources, QoS và autoscaling
 
-**Ý chính:** `requests` là phần node giữ chỗ cho pod (scheduler dùng để xếp, HPA dùng làm mẫu số), `limits` là trần cứng. Không đặt `requests` thì xếp lịch mù và HPA theo CPU không chạy được.
+**Ý chính:** `requests` là phần node giữ chỗ cho pod (scheduler dùng để xếp, HPA dùng làm mẫu số), `limits` là giới hạn cứng. Không đặt `requests` thì scheduler xếp pod không có căn cứ và HPA theo CPU không chạy được.
 
 - Memory vượt `limits`: kernel giết process, pod báo `OOMKilled`, exit code 137. CPU vượt `limits`: không bị giết mà bị **throttle** (CFS quota), p99 tăng vọt. Nhiều team chỉ đặt memory limit, không đặt CPU limit.
 - JVM trong container đọc giới hạn của cgroup; đặt `-XX:MaxRAMPercentage=75` để heap chừa chỗ cho metaspace, thread stack, buffer ngoài heap. Xem [JVM trong container](/posts/docker-cho-spring-boot).

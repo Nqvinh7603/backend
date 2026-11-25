@@ -9,7 +9,7 @@ related: [p99-latency-vs-average, overload-protection-traffic-spike]
 
 ## Trả lời ngắn
 
-Scale up (vertical) là nâng cấp một máy: thêm CPU, RAM, ổ nhanh hơn. Scale out (horizontal) là thêm máy và chia tải giữa chúng. Scale up đơn giản, không đổi code, nhưng có trần phần cứng và vẫn là một điểm chết. Scale out gần như không giới hạn và tăng availability, nhưng đòi hỏi service stateless, load balancer và xử lý dữ liệu phân tán.
+Scale up (vertical) là nâng cấp một máy: thêm CPU, RAM, ổ nhanh hơn. Scale out (horizontal) là thêm máy và chia tải giữa chúng. Scale up đơn giản, không đổi code, nhưng bị giới hạn bởi phần cứng và vẫn là một điểm chết. Scale out gần như không giới hạn và tăng availability, nhưng đòi hỏi service stateless, load balancer và xử lý dữ liệu phân tán.
 
 ## Giải thích sâu
 
@@ -17,7 +17,7 @@ Scale up (vertical) là nâng cấp một máy: thêm CPU, RAM, ổ nhanh hơn. 
 |---|---|---|
 | Cách làm | Máy to hơn | Nhiều máy hơn |
 | Đổi code | Không | Cần stateless, session ngoài |
-| Giới hạn | Trần phần cứng, giá tăng phi tuyến | Chi phí điều phối, dữ liệu phân tán |
+| Giới hạn | Phần cứng có hạn, giá tăng phi tuyến | Chi phí điều phối, dữ liệu phân tán |
 | Availability | Một điểm chết | Chịu được mất node |
 | Hợp với | Database quan hệ giai đoạn đầu | Tầng ứng dụng, cache, NoSQL |
 

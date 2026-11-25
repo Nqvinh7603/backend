@@ -15,7 +15,7 @@ Gọi HTTP đồng bộ đủ dùng rất lâu, cho tới khi một đơn hàng 
 
 :::summary
 - Request-response: latency là **tổng** các lần gọi, độ sẵn sàng là **tích**. Ba service 99,9% thì chuỗi còn ~99,7%.
-- Broker giải bốn bài toán: chờ nhau (bất đồng bộ), chết theo nhau (decoupling), thêm bên nhận (fan-out), traffic đột biến (làm phẳng tải).
+- Broker giải bốn bài toán: chờ nhau (bất đồng bộ), chết theo nhau (decoupling), thêm bên nhận (fan-out), traffic đột biến (dàn đều tải).
 - Cái giá: eventual consistency, message trùng (consumer phải idempotent), thứ tự chỉ trong một partition, debug khó, thêm hệ thống phải vận hành.
 - Chọn broker theo thứ tự: **delivery guarantee → chức năng → hiệu năng → mở rộng → hệ sinh thái**. Chỉ hiệu năng là mua thêm được.
 - Bẫy số 1: `save()` rồi `send()` là dual write, hai bên có thể lệch nhau. Dùng transactional outbox.
@@ -39,7 +39,7 @@ Bên gửi bỏ message vào **broker** rồi đi tiếp; broker lo chuyển t�
 - Chờ nhau → **bất đồng bộ**, API chỉ chờ ghi vài ms
 - Chết theo nhau → **decoupling**, message nằm chờ trong broker
 - Thêm bên nhận → **fan-out**, không sửa producer
-- Traffic đột biến → **làm phẳng tải** trước database
+- Traffic đột biến → **dàn đều tải** trước database
 
 ### Pub/sub và fan-out
 Producer publish event vào topic, ai cần thì subscribe. Mỗi nhóm consumer nhận đủ mọi message; trong một nhóm, broker chia message cho các instance.
@@ -80,7 +80,7 @@ flowchart TD
 - Bảng DB làm queue: `FOR UPDATE SKIP LOCKED`.
 - Redis Pub/Sub: consumer offline là mất message.
 ### Điểm phỏng vấn
-- Broker giải bài toán gì? → Bất đồng bộ, decoupling, fan-out, làm phẳng tải.
+- Broker giải bài toán gì? → Bất đồng bộ, decoupling, fan-out, dàn đều tải.
 - Event khác response? → Event bất biến, cho nhiều bên, phát lại được.
 - `save()` rồi `send()` sai gì? → Dual write, dùng transactional outbox.
 ### Lỗi thường gặp
@@ -234,7 +234,7 @@ flowchart LR
   W --> DB[(Database)]
 ```
 
-**Lợi ích 4: độ tin cậy.** Database thấy một đường tải phẳng thay vì một cái gai, giống hồ chứa nước giữ lũ rồi xả từ từ. Worker còn ghi theo batch (500 dòng một `INSERT`), rẻ hơn nhiều so với 500 lần ghi lẻ.
+**Lợi ích 4: độ tin cậy.** Database thấy một đường tải đều thay vì một đỉnh nhọn, giống hồ chứa nước giữ lũ rồi xả từ từ. Worker còn ghi theo batch (500 dòng một `INSERT`), rẻ hơn nhiều so với 500 lần ghi lẻ.
 
 ::::deep[Rate limiting hay queue, và cách tính dung lượng queue cho đợt đỉnh]
 :::tradeoff[Rate limiting hay queue làm bộ đệm khi traffic vượt sức chịu]{level=mid}
@@ -253,7 +253,7 @@ flowchart LR
 | Bất đồng bộ, API nhanh hơn | **Độ phức tạp**: thêm một hệ thống, thêm luồng lỗi |
 | Decoupling, cô lập lỗi | **Latency** đầu-cuối tăng, kết quả không có ngay |
 | Mở rộng bằng fan-out và consumer group | **Chi phí vận hành**: cluster, monitoring, nâng cấp, bảo mật |
-| Làm phẳng tải, bảo vệ database | **Chi phí** hạ tầng và đào tạo |
+| Dàn đều tải, bảo vệ database | **Chi phí** hạ tầng và đào tạo |
 
 Khi vận hành thật còn thêm:
 
@@ -462,7 +462,7 @@ Chọn Kafka hay RabbitMQ cho giao tiếp giữa backend, cùng các cách đẩ
 
 ### 8.6. Kafka
 
-Kafka là log phân tán: message được append vào partition và giữ theo retention (ngày, tuần, hoặc mãi mãi với log compaction), không xoá khi đọc. Mỗi consumer group tự giữ offset (vị trí đã đọc tới). Kafka phổ biến nhưng **không phải viên đạn bạc**.
+Kafka là log phân tán: message được append vào partition và giữ theo retention (ngày, tuần, hoặc mãi mãi với log compaction), không xoá khi đọc. Mỗi consumer group tự giữ offset (vị trí đã đọc tới). Kafka phổ biến nhưng **không phải giải pháp cho mọi bài toán**.
 
 - **Được**: throughput rất cao, replay, nhiều nhóm consumer độc lập, thứ tự trong partition, hệ sinh thái lớn nhất (Connect, Streams, Schema Registry, nhiều dịch vụ managed).
 - **Mất**:
@@ -513,7 +513,7 @@ Chọn broker và giải thích theo thứ tự delivery guarantee → chức n�
 | message broker | /ˈmesɪdʒ ˈbrəʊkə/ | phần mềm trung gian chuyển message | "We put a message broker between the order service and its downstream consumers." |
 | decoupling | /diːˈkʌplɪŋ/ | tách sự phụ thuộc | "Decoupling means a consumer outage doesn't take the producer down." |
 | fan-out | /ˈfæn aʊt/ | một message tới nhiều bên nhận | "Pub/sub gives us fan-out without touching the publisher." |
-| load levelling | /ləʊd ˈlevəlɪŋ/ | làm phẳng tải | "The queue acts as a buffer for load levelling during traffic spikes." |
+| load levelling | /ləʊd ˈlevəlɪŋ/ | dàn đều tải | "The queue acts as a buffer for load levelling during traffic spikes." |
 | consumer lag | /kənˈsjuːmə læɡ/ | độ trễ của consumer so với message mới nhất | "We alert when consumer lag exceeds five minutes." |
 | at-least-once | /ət liːst wʌns/ | giao ít nhất một lần, có thể trùng | "With at-least-once delivery, consumers must be idempotent." |
 | dual write | /ˈdjuːəl raɪt/ | ghi vào hai hệ thống không cùng transaction | "Saving and then publishing is a dual write that can diverge." |

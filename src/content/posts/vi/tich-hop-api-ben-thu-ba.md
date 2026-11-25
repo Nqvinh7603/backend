@@ -1,5 +1,5 @@
 ---
-title: "Tích hợp bên thứ ba: chọn nhà cung cấp, đồng bộ hay bất đồng bộ, webhook và lớp chống ăn mòn"
+title: "Tích hợp bên thứ ba: chọn nhà cung cấp, đồng bộ hay bất đồng bộ, webhook và anti-corruption layer"
 description: "Khuôn chung khi tích hợp cổng thanh toán, SMS, eKYC hay vận chuyển: thứ tự đánh giá yêu cầu, tiêu chí chọn nhà cung cấp, chọn kiểu tích hợp, nhận webhook an toàn, bọc nhà cung cấp sau interface của mình, log và test."
 date: 2026-11-18
 area: system-design
@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [third-party-integration, webhook, anti-corruption-layer, vendor-selection, signature-verification]
 ---
 
-> Cụm bài **Tích hợp bên thứ ba**: **1. Chọn nhà cung cấp, webhook và lớp chống ăn mòn** · [2. Timeout, retry, circuit breaker và bulkhead](/posts/timeout-retry-va-circuit-breaker)
+> Cụm bài **Tích hợp bên thứ ba**: **1. Chọn nhà cung cấp, webhook và anti-corruption layer** · [2. Timeout, retry, circuit breaker và bulkhead](/posts/timeout-retry-va-circuit-breaker)
 
 Mỗi tích hợp bên thứ ba (cổng thanh toán, SMS OTP, eKYC, vận chuyển) là một phụ thuộc mình không kiểm soát: chậm, lỗi khó hiểu, gọi webhook trùng, đổi API. Bài này rút ra **khuôn chung**: đánh giá yêu cầu, chọn nhà cung cấp, chọn kiểu tích hợp, nhận webhook an toàn, bọc nhà cung cấp sau interface của mình, log và test. Ví dụ VNPay QR cụ thể nằm ở [bài tích hợp cổng thanh toán](/posts/tich-hop-cong-thanh-toan-vnpay) và [bài IPN tới muộn và đối soát](/posts/thanh-toan-ipn-muon-va-doi-soat); timeout, retry, circuit breaker, bulkhead nằm ở [phần 2](/posts/timeout-retry-va-circuit-breaker).
 
@@ -65,7 +65,7 @@ WHERE id = ? AND status = 'PENDING';
 -- 0 dòng: trùng hoặc đã đi xa hơn
 ```
 
-### Lớp chống ăn mòn
+### Anti-corruption layer
 **Anti-corruption layer**: interface viết bằng ngôn ngữ nghiệp vụ của mình, mỗi nhà cung cấp một adapter. Mã như `vnp_ResponseCode` chỉ sống trong adapter.
 
 ```java
@@ -156,7 +156,7 @@ flowchart LR
 | Gọi đồng bộ để tạo, polling trạng thái | Họ không có webhook, hoặc mình không mở được endpoint | Tốn request, trễ theo chu kỳ poll, dễ bị rate limit |
 | Đưa vào queue của mình, worker gọi ra | Người dùng không cần chờ: email, SMS thông báo, đẩy đơn sang hãng vận chuyển | Thêm broker, trạng thái trung gian, cần dead letter |
 
-Webhook là bên thứ ba chủ động gọi endpoint của mình khi có sự kiện; polling là mình định kỳ hỏi họ. Kiểu queue + worker tách latency của bên thứ ba khỏi request người dùng và làm phẳng đỉnh tải; cách chọn broker ở [bài message broker](/posts/message-broker-va-cach-chon).
+Webhook là bên thứ ba chủ động gọi endpoint của mình khi có sự kiện; polling là mình định kỳ hỏi họ. Kiểu queue + worker tách latency của bên thứ ba khỏi request người dùng và san bớt đỉnh tải; cách chọn broker ở [bài message broker](/posts/message-broker-va-cach-chon).
 
 :::tradeoff[Tin webhook, polling hay cả hai]{level=senior}
 Webhook trễ thấp, không tốn request, nhưng có thể không bao giờ tới: endpoint mình chết lúc họ gọi và họ hết lượt retry, sai URL, firewall. Polling chắc hơn nhưng chậm và tốn quota.
@@ -218,7 +218,7 @@ Bên gửi giao theo at-least-once (ít nhất một lần, có thể nhiều l�
 - Khi nghi ngờ, coi webhook chỉ là tín hiệu "có thay đổi" rồi gọi API của họ lấy trạng thái mới nhất.
 :::
 
-## 4. Lớp chống ăn mòn: đừng để model của họ lan vào hệ thống
+## 4. Anti-corruption layer: đừng để model của họ lan vào hệ thống
 
 **Ý chính:** đặt mỗi bên thứ ba sau một **anti-corruption layer**: interface do mình định nghĩa bằng ngôn ngữ nghiệp vụ của mình, cộng một adapter cho từng nhà cung cấp lo ký, gọi và ánh xạ mã lỗi.
 
@@ -308,7 +308,7 @@ Dịch vụ eKYC nhận ảnh CCCD và ảnh chân dung, trả kết quả sau 5
 | --- | --- | --- | --- |
 | webhook | /ˈweb.hʊk/ | lời gọi ngược khi có sự kiện | "We verify the webhook signature on the raw body." |
 | replay attack | /ˈriː.pleɪ əˈtæk/ | tấn công phát lại | "A signed timestamp protects the webhook against replay attacks." |
-| anti-corruption layer | /ˌæn.t̬i kəˈrʌp.ʃən ˈleɪ.ɚ/ | lớp chống ăn mòn | "The anti-corruption layer keeps the provider's status codes out of our domain." |
+| anti-corruption layer | /ˌæn.t̬i kəˈrʌp.ʃən ˈleɪ.ɚ/ | lớp chuyển đổi, chặn model bên ngoài lan vào hệ thống | "The anti-corruption layer keeps the provider's status codes out of our domain." |
 | reconciliation | /ˌrek.ən.sɪl.iˈeɪ.ʃən/ | đối soát | "Daily reconciliation catches whatever the webhooks missed." |
 | idempotency key | /ˌaɪ.dəmˈpoʊ.tən.si kiː/ | khoá idempotent | "We resend the payment with the same idempotency key." |
 | settlement | /ˈset̬.əl.mənt/ | tiền về tài khoản merchant | "Settlement lands the next business day, minus fees." |

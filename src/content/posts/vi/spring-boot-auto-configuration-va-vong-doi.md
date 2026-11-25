@@ -138,7 +138,7 @@ Spring Boot 4 chia jar `spring-boot-autoconfigure` khổng lồ thành nhiều m
 
 Starter, BOM và cách Maven giải quyết version thuộc chủ đề Maven; bài này chỉ cần nhớ: starter quyết định **thư viện nào có trên classpath**, auto-config quyết định **bean nào được tạo** từ đó.
 
-**DevTools** (`spring-boot-devtools`, scope runtime, optional) tự restart ứng dụng khi class thay đổi. Nó dùng hai classloader: thư viện nằm ở classloader cố định, code của bạn ở classloader được tạo lại, nên restart nhanh hơn khởi động lạnh. DevTools tự tắt khi chạy bằng `java -jar`, không bao giờ cần ở production.
+**DevTools** (`spring-boot-devtools`, scope runtime, optional) tự restart ứng dụng khi class thay đổi. Nó dùng hai classloader: thư viện nằm ở classloader cố định, code của bạn ở classloader được tạo lại, nên restart nhanh hơn khởi động từ đầu. DevTools tự tắt khi chạy bằng `java -jar`, không bao giờ cần ở production.
 ::::
 
 ## 2. Điều kiện và cơ chế lùi lại

@@ -210,7 +210,7 @@ Sửa: bọc cả hai bước trong assertion, `assertThatThrownBy(() -> permiss
 Hay gặp lời khuyên dùng `@Transactional` để rollback sau mỗi test. Ba vấn đề:
 
 - **Không có tác dụng với `RANDOM_PORT`**: request chạy ở thread server, commit thật, dữ liệu rò sang test sau.
-- **Che `LazyInitializationException`**: transaction của test mở suốt, nên code chạm vào quan hệ lazy sau khi service trả về vẫn chạy. Production (với `open-in-view=false`) thì nổ.
+- **Che `LazyInitializationException`**: transaction của test mở suốt, nên code chạm vào quan hệ lazy sau khi service trả về vẫn chạy. Production (với `open-in-view=false`) thì lỗi.
 - **Che lỗi lúc commit**: constraint deferred, `@TransactionalEventListener(AFTER_COMMIT)` không bao giờ chạy vì không có commit.
 
 Lab gặp đúng bug thứ hai: refresh token trả 500 vì controller đọc `user.getRoles()` sau khi transaction đóng. `AuthFlowIntegrationTest` **không** dùng `@Transactional` nên bắt được. Cách dọn dữ liệu thay thế: `TestDataFactory.reset()` trong `@BeforeEach`, hoặc mỗi test tự tạo dữ liệu với email duy nhất.

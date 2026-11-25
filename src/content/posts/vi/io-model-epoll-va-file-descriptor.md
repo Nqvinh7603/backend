@@ -17,7 +17,7 @@ Phần lớn thời gian của một request backend là chờ database, Redis, 
 - Chờ thiết bị lâu hơn system call hàng nghìn lần; điều quyết định là thread làm gì khi chờ.
 - Năm mô hình: blocking, non-blocking, multiplexing, signal-driven, async. Bốn cái đầu vẫn là synchronous.
 - `epoll` đăng ký fd một lần, `epoll_wait` chỉ trả fd sẵn sàng: chi phí theo số fd sẵn sàng, không theo tổng.
-- Tomcat giữ 8.192 kết nối nhưng chỉ xử lý 200 request cùng lúc; virtual thread dời trần đó sang connection pool.
+- Tomcat giữ 8.192 kết nối nhưng chỉ xử lý 200 request cùng lúc; virtual thread dời giới hạn đó sang connection pool.
 - `write()` thành công chỉ nghĩa là dữ liệu vào page cache; muốn bền phải `fsync` hoặc replication.
 - Trade-off: event loop phục vụ nhiều kết nối bằng ít thread, nhưng một lệnh chặn làm đứng cả loop.
 - Bẫy số 1: `read()` không buffer là một system call mỗi byte (20 MB: 7 giây so với 10 ms).
@@ -56,7 +56,7 @@ flowchart TD
 ```
 
 ### Tomcat, Netty và virtual thread
-Cả ba dựa trên epoll, khác ở chỗ code chạy trên thread nào. Tomcat giữ **8.192 kết nối** nhưng chỉ xử lý **200 request** cùng lúc; virtual thread dời trần đó sang connection pool.
+Cả ba dựa trên epoll, khác ở chỗ code chạy trên thread nào. Tomcat giữ **8.192 kết nối** nhưng chỉ xử lý **200 request** cùng lúc; virtual thread dời giới hạn đó sang connection pool.
 
 - Tomcat: worker pool, request 201 chờ worker rảnh
 - Netty: handler chạy trên event loop
@@ -153,7 +153,7 @@ Bốn mô hình đầu đều là **synchronous** theo POSIX: lúc chép dữ li
 - **Asynchronous**: kết quả tới sau qua callback hoặc completion queue (hàng đợi báo xong).
 
 :::tradeoff[Blocking, event loop, async I/O hay virtual thread]{level=senior}
-- **Blocking, một thread một kết nối**: code tuần tự, dễ debug, stack trace có nghĩa. Mỗi kết nối đang chờ giữ một platform thread (~1 MB stack ảo, context switch), vài nghìn là trần.
+- **Blocking, một thread một kết nối**: code tuần tự, dễ debug, stack trace có nghĩa. Mỗi kết nối đang chờ giữ một platform thread (~1 MB stack ảo, context switch), vài nghìn kết nối là tới giới hạn.
 - **Non-blocking + multiplexing (event loop)**: vài thread phục vụ hàng chục nghìn kết nối. Đổi lại code callback/reactive khó đọc, và một lệnh chặn lỡ tay làm đứng cả loop.
 - **Async thật (io_uring, IOCP)**: ít system call nhất, hợp storage engine và proxy; JDK chưa dùng io_uring.
 - **Virtual thread (Java 21)**: code blocking, runtime chạy trên multiplexing. Với service CRUD gọi DB và HTTP, thường là lựa chọn cân bằng nhất hiện nay.
@@ -200,7 +200,7 @@ Ba điều cần sửa:
 
 ## 5. Một server phục vụ được bao nhiêu kết nối?
 
-**Ý chính:** giới hạn thật là số file descriptor, bộ nhớ và mô hình threading, không phải số port. Với Java truyền thống, mô hình "một thread một kết nối" chạm trần trước.
+**Ý chính:** giới hạn thật là số file descriptor, bộ nhớ và mô hình threading, không phải số port. Với Java truyền thống, mô hình "một thread một kết nối" chạm giới hạn trước.
 
 - **File descriptor (fd)**: mỗi socket là một fd. Soft limit `ulimit -n` hay là 1024 trong shell; service systemd lấy theo `LimitNOFILE`.
 - **Bộ nhớ**: kết nối TCP rảnh tốn vài tới vài chục KB. C10K (mười nghìn kết nối) đã là chuyện cũ.
@@ -213,7 +213,7 @@ Một hệ thống sống nhờ kết nối mở lâu: WebSocket gateway giữ 1
 
 **Bộ nhớ.** Mỗi kết nối TCP có buffer trong kernel (`tcp_rmem`/`tcp_wmem`, tự co giãn) cộng buffer ứng dụng.
 
-**Threading.** "Một kết nối, một thread" bắt thread vừa chờ I/O, vừa parse, vừa chạy logic. Tạo huỷ thread liên tục thì tốn, nên dùng pool, và pool chính là trần.
+**Threading.** "Một kết nối, một thread" bắt thread vừa chờ I/O, vừa parse, vừa chạy logic. Tạo huỷ thread liên tục thì tốn, nên dùng pool, và kích thước pool chính là giới hạn.
 
 :::pitfall[Ephemeral port giới hạn phía client, không giới hạn server]{level=senior}
 Kết nối TCP định danh bằng bộ bốn (IP nguồn, port nguồn, IP đích, port đích), nên server nghe ở 8080 nhận được hàng triệu kết nối từ các client khác nhau. Giới hạn port chỉ cắn **phía gọi ra**: kết nối tới **cùng một** IP:port đích chỉ có khoảng 28.000 port nguồn (`ip_local_port_range` mặc định 32768–60999). Mỗi kết nối đóng chủ động giữ port ở TIME_WAIT 60 giây. Triệu chứng: `Cannot assign requested address`; chữa bằng keep-alive và pool. TIME_WAIT nằm ở bên nào và các lỗi kết nối hay gặp có ở [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
@@ -285,7 +285,7 @@ Hai ngoại lệ: file I/O không non-blocking nên chiếm carrier (scheduler b
 spring.threads.virtual.enabled=true
 ```
 
-Trần 200 worker biến mất nhưng dời sang connection pool (HikariCP mặc định 10): back-pressure (tự hãm khi quá tải) đúng chỗ, miễn có timeout khi lấy kết nối. Chọn kích thước pool và đặt `connectionTimeout` thế nào có ở [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
+Giới hạn 200 worker biến mất nhưng dời sang connection pool (HikariCP mặc định 10): back-pressure (tự hãm khi quá tải) đúng chỗ, miễn có timeout khi lấy kết nối. Chọn kích thước pool và đặt `connectionTimeout` thế nào có ở [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
 
 ## 8. Đĩa: tuần tự, ngẫu nhiên, page cache và fsync
 
@@ -454,7 +454,7 @@ Cách sửa: `try (BufferedReader r = Files.newBufferedReader(p)) { return r.rea
 
 - Giải thích được hai pha của một lần đọc mạng và mô hình I/O nào chặn pha nào.
 - Giải thích được vì sao `epoll` scale tốt hơn `select`/`poll`, và vì sao file thường không dùng được epoll.
-- Biết request thứ 201 và kết nối thứ 9.000 của Tomcat gặp gì, và virtual thread dời trần đi đâu.
+- Biết request thứ 201 và kết nối thứ 9.000 của Tomcat gặp gì, và virtual thread dời giới hạn đi đâu.
 - Biết `write()` thành công chưa phải là bền, và ba cách đánh đổi giữa fsync và throughput.
 - Biết phân biệt limit fd thấp với rò rỉ fd, và đo bằng gì.
 

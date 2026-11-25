@@ -128,7 +128,7 @@ webflux           req/s=1418 p95=221.39ms fail=0.00% threads= 21 rss=168MB
 Gọi `.block()` trên `Mono` của `WebClient` trong handler WebFlux: 100% request `500`, log `block()/blockFirst()/blockLast() are blocking, which is not supported in thread reactor-http-nio-3`. Đổi sang `RestClient` chặn: Reactor không bắt được, 10 thread event loop kẹt 200 ms mỗi lần, còn `req/s=49 p95=6.15s`.
 
 ### Agent hỏi lại bạn
-- Trần là 300 VU / 0,2 s = 1.500 req/s: vì sao Tomcat 200 thread dừng ở 940?
+- Throughput tối đa là 300 VU / 0,2 s = 1.500 req/s: vì sao Tomcat 200 thread dừng ở 940?
 - Số gần bằng nhau: vì sao MiniWallet vẫn chọn MVC cho service dùng JPA?
 - Vì sao Reactor bắt được `block()` mà không bắt được JDBC chặn?
 ::::

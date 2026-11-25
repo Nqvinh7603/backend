@@ -207,7 +207,7 @@ SELECT pg_last_wal_replay_lsn(), now() - pg_last_xact_replay_timestamp() AS lag;
 - MySQL có `WAIT_FOR_EXECUTED_GTID_SET(gtid_set, timeout)` để replica chờ tới khi có giao dịch đó; PostgreSQL thì so `pg_last_wal_replay_lsn()` với LSN cần có.
 
 :::pitfall[Đọc replica để quyết định ghi]{level=senior}
-`if (userRepo.existsByEmail(email))` chạy trên replica, rồi `save()` lên primary: hai request đăng ký cùng email trong cửa sổ lag đều qua. Tương tự với số dư, tồn kho, trạng thái đơn hàng. Quy tắc: câu đọc nào dẫn tới một lệnh ghi phải chạy trong **cùng transaction ghi** trên primary, và vẫn cần `UNIQUE` hoặc khoá ở database để chặn tranh chấp thật.
+`if (userRepo.existsByEmail(email))` chạy trên replica, rồi `save()` lên primary: hai request đăng ký cùng email trong lúc replica còn trễ đều qua. Tương tự với số dư, tồn kho, trạng thái đơn hàng. Quy tắc: câu đọc nào dẫn tới một lệnh ghi phải chạy trong **cùng transaction ghi** trên primary, và vẫn cần `UNIQUE` hoặc khoá ở database để chặn tranh chấp thật.
 :::
 
 ## 5. Định tuyến đọc/ghi trong Spring Boot

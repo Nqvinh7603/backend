@@ -15,7 +15,7 @@ Base case là điều kiện dừng trả kết quả trực tiếp, không gọ
 
 ### Space complexity của đệ quy
 
-Mỗi lời gọi chiếm một stack frame (tham số, biến cục bộ, địa chỉ trả về). Bộ nhớ phụ = **độ sâu tối đa** × kích thước frame, không phải tổng số lời gọi. Fibonacci ngây thơ gọi O(2ⁿ) lần nhưng chỉ sâu O(n); binary search đệ quy sâu O(log n); duyệt cây lệch sâu O(n).
+Mỗi lời gọi chiếm một stack frame (tham số, biến cục bộ, địa chỉ trả về). Bộ nhớ phụ = **độ sâu tối đa** × kích thước frame, không phải tổng số lời gọi. Fibonacci đệ quy thuần gọi O(2ⁿ) lần nhưng chỉ sâu O(n); binary search đệ quy sâu O(log n); duyệt cây lệch sâu O(n).
 
 ### Java không tối ưu tail call
 

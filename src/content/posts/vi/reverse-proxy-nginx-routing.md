@@ -279,7 +279,7 @@ Nginx chuẩn hoá URI trước (giải mã `%XX`, xử lý `.` và `..`, gộp 
 :::pitfall[`location /api` không có dấu `/` cuối cũng khớp `/apiv2` và `/api-docs`]{level=mid}
 Prefix location so chuỗi ký tự, không so theo segment: `location /api` khớp cả `/apiv2`, `/api-internal`, `/apixyz`.
 
-Muốn chỉ bắt path dưới `/api/` thì viết `location /api/` (trong lab, `/apiv2` nhờ vậy rơi về frontend). Cần cả `/api` trần thì thêm `location = /api { return 301 /api/; }` hoặc proxy riêng.
+Muốn chỉ bắt path dưới `/api/` thì viết `location /api/` (trong lab, `/apiv2` nhờ vậy rơi về frontend). Cần bắt cả đúng `/api` (không có `/` cuối) thì thêm `location = /api { return 301 /api/; }` hoặc proxy riêng.
 :::
 
 :::pitfall[Một regex location có thể cướp request của prefix location dài hơn]{level=mid}

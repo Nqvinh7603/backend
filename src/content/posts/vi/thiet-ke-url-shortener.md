@@ -292,7 +292,7 @@ Có hai phương án hay gặp:
 - **Global secondary index** trên `hash(long_url)`: trong suốt với app. Nhưng GSI của ScyllaDB là materialized view, cập nhật **bất đồng bộ**.
 
 :::pitfall[Tra secondary index rồi mới ghi: hai request cùng URL tạo hai mã]{level=senior}
-Hai request rút gọn cùng một URL tới gần như cùng lúc: cả hai tra index, cả hai thấy chưa có, cả hai tạo mã mới. Index cập nhật bất đồng bộ càng làm cửa sổ này rộng.
+Hai request rút gọn cùng một URL tới gần như cùng lúc: cả hai tra index, cả hai thấy chưa có, cả hai tạo mã mới. Index cập nhật bất đồng bộ càng làm khoảng hở này rộng.
 
 Cách sửa: dùng bảng `url_by_hash` làm "khoá": `INSERT INTO url_by_hash (long_url_hash, code) VALUES (?, ?) IF NOT EXISTS`. Bên thắng ghi tiếp bảng `urls`; bên thua đọc lại `code` đã có và trả về. Chuẩn hoá URL trước khi băm (chữ thường host, bỏ `/` cuối, sắp query param) để hai cách viết cùng một trang ra cùng hash.
 :::
