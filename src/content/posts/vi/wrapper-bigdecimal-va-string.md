@@ -11,18 +11,18 @@ tags: [wrapper-class, autoboxing, biginteger, bigdecimal, stringbuilder]
 
 > Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · **5. Wrapper, BigDecimal, String**
 
-Bài này nói về ba nhóm class "nền" mà backend Java dùng hằng ngày nhưng hay dùng sai: wrapper class, `BigInteger`/`BigDecimal` và `String`/`StringBuilder`. Đọc xong, bạn tránh được các bẫy `==`, unbox `null`, tính tiền sai và nối chuỗi O(n²). Nên đọc trước [phần 2 về object bất biến](/posts/bat-bien-equals-hashcode-va-final).
+Ba nhóm class "nền" backend Java dùng hằng ngày nhưng hay dùng sai: wrapper class, `BigInteger`/`BigDecimal` và `String`/`StringBuilder`. Bài này giúp tránh bẫy `==`, unbox `null`, tính tiền sai và nối chuỗi O(n²). Nên đọc trước [phần 2 về object bất biến](/posts/bat-bien-equals-hashcode-va-final).
 
 :::summary
-- Wrapper (`Integer`, `Long`...) bọc primitive để dùng được trong generics và nhận `null`. Wrapper bất biến và `final`.
-- `Integer.valueOf` cache -128..127, nên `==` chỉ "tình cờ" đúng trong khoảng đó. Luôn so wrapper bằng `equals`.
-- Unbox `null` ném `NullPointerException`. `new Integer(..)` đã deprecated để xoá: dùng `valueOf` hoặc autoboxing.
-- Tiền dùng `BigDecimal` tạo từ `String`, chia luôn kèm scale + `RoundingMode`, so sánh bằng `compareTo`.
+- Wrapper (`Integer`, `Long`...) bọc primitive để dùng trong generics và nhận `null`; bất biến, `final`.
+- `Integer.valueOf` cache -128..127 nên `==` chỉ tình cờ đúng; luôn so bằng `equals`.
+- Unbox `null` ném `NullPointerException`; `new Integer(..)` deprecated để xoá, dùng `valueOf`.
+- Tiền: `BigDecimal` tạo từ `String`, chia kèm scale + `RoundingMode`, so bằng `compareTo`.
 - `BigInteger.mod` luôn không âm, `remainder` giữ dấu số bị chia (giống `%`).
-- `String` bất biến; nối chuỗi trong vòng lặp là O(n²), dùng `StringBuilder` hoặc `String.join`.
-- Bẫy số 1: `new BigDecimal(0.1)` ra `0.1000000000000000055...`, và `2.0.equals(2.00)` là `false`.
+- `String` bất biến; nối trong vòng lặp là O(n²), dùng `StringBuilder` hoặc `String.join`.
+- Bẫy số 1: `new BigDecimal(0.1)` ra `0.1000000000000000055...`; `2.0.equals(2.00)` là `false`.
 
-**Hình dung:** wrapper là cái hộp đựng một con số. Hai hộp giống nhau chưa chắc là cùng một hộp (`==`), và hộp rỗng (`null`) mà mở ra thì lỗi.
+**Hình dung:** wrapper là cái hộp đựng một con số: hai hộp giống nhau chưa chắc là một hộp (`==`), hộp rỗng (`null`) mở ra thì lỗi.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -110,9 +110,9 @@ flowchart TD
 
 ## 1. Wrapper class
 
-**Ý chính:** primitive không phải object, nên mỗi primitive có một wrapper class để dùng ở chỗ cần object. Compiler tự chuyển qua lại (autoboxing), và chính sự tự động này sinh ra ba bẫy: `==`, unbox `null` và chi phí tạo object.
+**Ý chính:** autoboxing tiện nhưng sinh ba bẫy: `==`, unbox `null` và chi phí tạo object.
 
-Chỗ cần object mà primitive không vào được: generics (`List<int>` không hợp lệ), giá trị `null`, các method tiện ích.
+Wrapper dùng ở chỗ primitive không vào được: generics (`List<int>` không hợp lệ), giá trị `null`, method tiện ích. Wrapper là class **bất biến** và `final`.
 
 | Primitive | Wrapper | | Primitive | Wrapper |
 | --- | --- | --- | --- | --- |
@@ -121,10 +121,7 @@ Chỗ cần object mà primitive không vào được: generics (`List<int>` kh�
 | `int` | `Integer` | | `char` | `Character` |
 | `long` | `Long` | | `boolean` | `Boolean` |
 
-Hay gặp bảng ánh xạ ghi sai: thiếu dòng `int`, và ghi `long → Integer`. Đúng là `int → Integer`, `long → Long` như bảng trên.
-
-- Wrapper là class **bất biến** và `final`.
-- **Autoboxing / unboxing** (compiler tự đổi `int ↔ Integer`): `Integer c = a + b;` chạy được vì `a`, `b` được unbox thành `int`, cộng, rồi kết quả được box lại.
+**Autoboxing / unboxing**: compiler tự đổi `int ↔ Integer`. `Integer c = a + b;` chạy được vì `a`, `b` được unbox, cộng, rồi box lại.
 
 ```java
 Integer a = 1, b = 2;
@@ -140,29 +137,28 @@ Double.compare(0.1 + 0.2, 0.3);          // 1
 ```
 
 :::pitfall[Wrapper: `==`, unbox `null` và chi phí boxing gây lỗi production]{level=mid}
-1. **`==` trên wrapper:** `Integer.valueOf` cache -128 tới 127. `Integer x = 127, y = 127; x == y` là `true`, với 128 thì `false`. Luôn dùng `equals`.
-2. **Unbox `null` ném `NullPointerException`:** `Integer count = map.get("x"); int c = count;` lỗi nếu key không có. `Integer` từ JPA hay JSON có thể là `null`.
-3. **Chi phí:** `Long sum = 0L; for (...) sum += i;` tạo hàng triệu object `Long`. Vòng lặp nóng thì dùng primitive, `IntStream` hoặc thư viện collection cho primitive.
+1. **`==`:** cache -128 tới 127, nên `Integer x = 127, y = 127; x == y` là `true`, với 128 thì `false`. Dùng `equals`.
+2. **Unbox `null`:** `Integer count = map.get("x"); int c = count;` ném `NullPointerException` nếu thiếu key; `Integer` từ JPA hay JSON có thể là `null`.
+3. **Chi phí:** `Long sum = 0L; for (...) sum += i;` tạo hàng triệu `Long`; vòng lặp nóng dùng primitive hoặc `IntStream`.
 :::
 
 :::pitfall[`list.remove(1)` trên `List<Integer>` xoá theo vị trí, không theo giá trị]{level=junior}
-Bẫy overload khi có autoboxing: `list.remove(1)` xoá phần tử ở **vị trí** 1, còn `list.remove(Integer.valueOf(1))` xoá **giá trị** 1.
+Muốn xoá **giá trị** 1 thì gọi `list.remove(Integer.valueOf(1))`.
 :::
 
 :::pitfall[`new Integer(...)` đã deprecated để xoá: dùng `Integer.valueOf` hoặc autoboxing]{level=mid}
-Hay gặp cách trình bày coi `Integer x = new Integer(2)` tương đương `Integer x = 2`, và `int i = new Integer(1)` tương đương `int i = 1`. Hai điểm cần sửa:
-
-- Constructor của mọi wrapper (`new Integer(..)`, `new Long(..)`, `new Double(..)`, `new Boolean(..)`...) bị `@Deprecated` từ Java 9 và `forRemoval = true` từ Java 16 (JEP 390). Code mới dùng `Integer.valueOf(..)` hoặc autoboxing, vì chúng tái sử dụng object cache cho -128 tới 127.
-- Hai cách không tương đương: `new Integer(2) == new Integer(2)` là `false` (luôn tạo object mới), còn `Integer.valueOf(2) == Integer.valueOf(2)` là `true` (cùng object trong cache). Dù vậy, vẫn luôn so wrapper bằng `equals`.
+Constructor mọi wrapper `@Deprecated` từ Java 9, `forRemoval = true` từ Java 16 (JEP 390). `new Integer(2) == new Integer(2)` là `false`, `Integer.valueOf(2) == Integer.valueOf(2)` là `true` (cùng object cache).
 :::
 
 ### API chung của các wrapper số
 
-**Ý chính:** các wrapper số (`Byte`, `Short`, `Integer`, `Long`, `Float`, `Double`) đều kế thừa `java.lang.Number` và implement `Comparable`, nên có chung bộ method: hằng `MIN_VALUE`/`MAX_VALUE`, `xxxValue()`, `compare`, `valueOf`/`parseXxx`. Overload nhận cơ số (radix) chỉ có ở wrapper số **nguyên**.
+**Ý chính:** wrapper số kế thừa `java.lang.Number` và implement `Comparable`, nên chung `MIN_VALUE`/`MAX_VALUE`, `xxxValue()`, `compare`, `valueOf`/`parseXxx`.
 
-Hai điểm hay nhầm: `Double.MIN_VALUE` là số **dương** nhỏ nhất, và thu hẹp kiểu (`byteValue()`, `intValue()`) cắt bit hoặc bỏ phần thập phân mà không báo lỗi.
+Hay nhầm: `Double.MIN_VALUE` là số **dương** nhỏ nhất; `byteValue()`, `intValue()` cắt bit hoặc bỏ phần thập phân mà không báo lỗi.
 
-::::deep[Bảng API wrapper số, overload theo cơ số và cache của Integer]
+::::deep[API wrapper số, cơ số, cache và constructor cũ]
+Các wrapper số: `Byte`, `Short`, `Integer`, `Long`, `Float`, `Double`. Overload nhận cơ số (radix) chỉ có ở wrapper số **nguyên**.
+
 | Nhóm | Method | Ghi chú |
 | --- | --- | --- |
 | Hằng số | `MIN_VALUE`, `MAX_VALUE` | Với `Float`/`Double`, `MIN_VALUE` là số **dương** nhỏ nhất (`4.9E-324`), không phải số âm nhỏ nhất. Số âm nhỏ nhất là `-Double.MAX_VALUE`. |
@@ -187,15 +183,24 @@ Một sơ đồ UML của `Integer` và `Double` hay gặp liệt kê `Double.va
 :::til[Cache của `Integer` có thể nới rộng bằng `-XX:AutoBoxCacheMax`]{level=senior}
 JLS chỉ bắt buộc cache -128 tới 127. Với HotSpot, cờ `-XX:AutoBoxCacheMax=<n>` nới cận trên của cache cho riêng `Integer` (`Long`, `Short`, `Byte` vẫn cố định -128..127). Thêm lý do để không dựa vào `==` trên wrapper: kết quả có thể đổi theo cờ JVM.
 :::
+
+**Bảng ánh xạ hay ghi sai:** thiếu dòng `int`, và ghi `long → Integer`. Đúng là `int → Integer`, `long → Long`.
+
+**Constructor cũ:** hay gặp cách trình bày coi `Integer x = new Integer(2)` tương đương `Integer x = 2`, và `int i = new Integer(1)` tương đương `int i = 1`. Không tương đương: `new` luôn tạo object mới. Deprecated áp cho mọi wrapper (`new Integer(..)`, `new Long(..)`, `new Double(..)`, `new Boolean(..)`...); `Integer.valueOf(..)` và autoboxing tái sử dụng object cache cho -128 tới 127. Dù vậy, vẫn luôn so wrapper bằng `equals`.
+
+Ngoài `IntStream`, vòng lặp nóng có thể dùng thư viện collection cho primitive.
 ::::
 
 ## 2. BigInteger và BigDecimal
 
-**Ý chính:** `long` chỉ tới khoảng 9,2 × 10¹⁸ và `double` không chính xác. Cần số nguyên cực lớn thì dùng `BigInteger`, cần số thập phân chính xác (tiền) thì dùng `BigDecimal`.
+**Ý chính:** `long` chỉ tới khoảng 9,2 × 10¹⁸ và `double` không chính xác: số nguyên cực lớn dùng `BigInteger`, tiền dùng `BigDecimal`.
 
-- **`BigInteger`**: số nguyên độ lớn tuỳ ý, chỉ giới hạn bởi bộ nhớ. Dùng cho mật mã (RSA), giai thừa lớn, ID cực lớn.
-- **`BigDecimal`**: một `BigInteger` (unscaled value, phần số nguyên bên trong) cộng một `scale` (số chữ số sau dấu phẩy). Đây là **chuẩn để tính tiền**.
-- Cả hai bất biến; phép tính dùng method (`add`, `subtract`, `multiply`, `divide`, `remainder`/`mod`, `pow`), kết quả phải gán lại.
+| Class | Bên trong | Dùng cho |
+| --- | --- | --- |
+| **`BigInteger`** | Số nguyên độ lớn tuỳ ý, chỉ giới hạn bởi bộ nhớ | Mật mã (RSA), giai thừa lớn, ID cực lớn |
+| **`BigDecimal`** | Unscaled value (`BigInteger`) + `scale` (số chữ số sau dấu phẩy) | **Chuẩn để tính tiền** |
+
+Cả hai bất biến: `add`, `subtract`, `multiply`, `divide`, `remainder`/`mod`, `pow` trả object mới, phải gán lại.
 
 ```java
 BigInteger big = BigInteger.TWO.pow(100);                 // 1267650600228229401496703205376
@@ -212,12 +217,8 @@ total = total.add(new BigDecimal("0.03"));                 // 60.00 (phải gán
 ```
 
 :::pitfall[`BigInteger.remainder` giữ dấu số bị chia, còn `mod` luôn không âm]{level=mid}
-`remainder` giống `%`: `-7 remainder 5` là `-2`. `mod` là đồng dư toán học, luôn trong `[0, m)`: `-7 mod 5` là `3` (giống `Math.floorMod(-7, 5)`). `mod` với modulus âm ném `ArithmeticException: BigInteger: modulus not positive`.
-
-Tính chỉ số vòng tròn hay số phân vùng (shard) từ một số có thể âm thì dùng `mod`.
+`-7 remainder 5` là `-2` (giống `%`); `-7 mod 5` là `3`, luôn trong `[0, m)` (giống `Math.floorMod(-7, 5)`). Shard index hay chỉ số vòng tròn từ số có thể âm: dùng `mod`.
 :::
-
-Những bẫy của `BigDecimal` mà phỏng vấn senior hay hỏi:
 
 :::pitfall[`BigDecimal`: constructor `double`, `equals` và `compareTo`, chia không có scale]{level=senior}
 ```java
@@ -232,29 +233,38 @@ BigDecimal.ONE.divide(new BigDecimal("3"));                    // ArithmeticExce
 BigDecimal.ONE.divide(new BigDecimal("3"), 4, RoundingMode.HALF_UP);   // 0.3333
 ```
 
-- Tạo từ `String` hoặc `valueOf`, **không dùng constructor nhận `double`**.
-- Phép chia luôn chỉ rõ scale và `RoundingMode` (hoặc một `MathContext`).
-- So giá trị bằng `compareTo`. Hệ quả: làm key của `HashMap`/`HashSet` thì `2.0` và `2.00` là hai key khác nhau; có thể gọi `stripTrailingZeros()` trước.
+Tạo từ `String` hoặc `valueOf`, **không dùng constructor nhận `double`**; chia luôn kèm scale và `RoundingMode` (hoặc `MathContext`); so giá trị bằng `compareTo`.
 :::
 
 :::tradeoff[Tiền: `HALF_UP` hay `HALF_EVEN`, `BigDecimal` hay `long` theo đơn vị nhỏ nhất]{level=senior}
-- Làm tròn theo nghiệp vụ: `HALF_UP` là làm tròn thông thường, `HALF_EVEN` (kiểu ngân hàng) giảm sai lệch tích luỹ khi tổng hợp nhiều số. Cột DB là `NUMERIC(19, 4)` hoặc tương tự, **không dùng `FLOAT`**.
-- `BigDecimal` chính xác nhưng chậm và dài dòng. `long` theo đơn vị nhỏ nhất (cent, đồng) nhanh hơn, nhưng phải tự lo làm tròn và đơn vị tiền tệ.
+| Lựa chọn | Khi nào |
+| --- | --- |
+| `HALF_UP` | Làm tròn thông thường |
+| `HALF_EVEN` (kiểu ngân hàng) | Tổng hợp nhiều số: giảm sai lệch tích luỹ |
+| `BigDecimal` | Chính xác, nhưng chậm và dài dòng |
+| `long` theo đơn vị nhỏ nhất (cent, đồng) | Nhanh hơn, nhưng tự lo làm tròn và đơn vị tiền tệ |
+
+Cột DB là `NUMERIC(19, 4)` hoặc tương tự, **không dùng `FLOAT`**.
 :::
 
-Chọn `RoundingMode` chưa đủ; còn phải chọn làm tròn **ở đâu**. VAT 10% trên ba dòng 333.333đ: làm tròn VAT từng dòng rồi cộng được 99.999đ, làm tròn VAT của tổng được 100.000đ. Bài [Đặt vé máy bay: booking, ledger và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su) (pitfall "tổng các dòng VAT đã làm tròn khác VAT của tổng") giải thích vì sao 1 đồng lệch đó làm đối soát báo lỗi hàng ngày, và cách chốt một quy tắc làm tròn duy nhất.
+Còn phải chọn làm tròn **ở đâu**: VAT 10% trên ba dòng 333.333đ, làm tròn từng dòng rồi cộng được 99.999đ, làm tròn VAT của tổng được 100.000đ.
 
-Áp dụng trong Spring: [bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) lưu tiền bằng `BigDecimal`, chụp giá vào từng dòng đơn lúc đặt và tính tổng đơn từ các dòng ở đúng một chỗ.
+::::deep[Làm tròn tiền và BigDecimal trong hệ thống thật]
+- `mod` với modulus âm ném `ArithmeticException: BigInteger: modulus not positive`.
+- Hệ quả của `equals` so cả scale: làm key của `HashMap`/`HashSet` thì `2.0` và `2.00` là hai key khác nhau; có thể gọi `stripTrailingZeros()` trước.
+- Bài [Đặt vé máy bay: booking, ledger và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su) (pitfall "tổng các dòng VAT đã làm tròn khác VAT của tổng") giải thích vì sao 1 đồng lệch đó làm đối soát báo lỗi hàng ngày, và cách chốt một quy tắc làm tròn duy nhất.
+- Áp dụng trong Spring: [bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) lưu tiền bằng `BigDecimal`, chụp giá vào từng dòng đơn lúc đặt và tính tổng đơn từ các dòng ở đúng một chỗ.
+::::
 
 ## 3. String, StringBuilder (và StringBuffer)
 
-**Ý chính:** `String` bất biến: mọi method "sửa" (`concat`, `replace`, `toUpperCase`, `substring`...) trả về chuỗi mới. Cần sửa nhiều lần, như ghép chuỗi trong vòng lặp, thì dùng `StringBuilder`, một chuỗi sửa được tại chỗ.
+**Ý chính:** method "sửa" của `String` (`concat`, `replace`, `toUpperCase`, `substring`...) trả chuỗi mới; sửa nhiều lần thì dùng `StringBuilder`.
 
-Vì sao `String` bất biến:
-
-- **String pool** (vùng các literal giống nhau dùng chung một object): chia sẻ chỉ an toàn khi không ai sửa được chuỗi.
-- **Bảo mật:** đường dẫn file, URL, tên class đã truyền đi thì không bị sửa ngầm.
-- **Thread-safe** và **cache được hash**, nên chuỗi là key tốt cho `HashMap`.
+| Vì sao `String` bất biến | Lý do |
+| --- | --- |
+| **String pool** | Literal giống nhau dùng chung một object; chỉ an toàn khi không ai sửa được |
+| **Bảo mật** | Đường dẫn file, URL, tên class đã truyền đi thì không bị sửa ngầm |
+| **Thread-safe**, **cache được hash** | Chuỗi là key tốt cho `HashMap` |
 
 ```java
 String s1 = "hi";
@@ -266,7 +276,7 @@ s1.equals(s3);     // true: luôn dùng equals để so sánh chuỗi
 s1 == s3.intern(); // true: intern() trả về bản trong pool
 ```
 
-**`StringBuilder`**: `append`, `insert`, `delete`, `deleteCharAt`, `replace`, `reverse`, `setCharAt` sửa trực tiếp một mảng ký tự bên trong, mảng tự nới khi đầy. Các method trả về chính `sb` nên gọi nối tiếp được.
+**`StringBuilder`** sửa tại chỗ một mảng ký tự bên trong; method trả về chính `sb` nên gọi nối tiếp được.
 
 ```java
 StringBuilder sb = new StringBuilder("abc");
@@ -286,7 +296,7 @@ hello.replace(2, 100, "!");      // "Hi!": end vượt quá độ dài thì đư
 | Thread-safe | Có (vì bất biến) | Không | Có (các method `synchronized`) |
 | Dùng khi | Hầu hết mọi trường hợp | Ghép chuỗi trong vòng lặp | Code cũ; hiếm khi cần tới |
 
-`+` trong một biểu thức đơn lẻ thì không sao: compiler đã tối ưu (từ Java 9 dùng `invokedynamic` với `StringConcatFactory`). Nối trong **vòng lặp** thì mỗi vòng tạo `String` mới và copy lại nội dung cũ, nên O(n²):
+`+` trong một biểu thức đơn lẻ đã được compiler tối ưu; nối trong **vòng lặp** thì mỗi vòng tạo `String` mới và copy lại, nên O(n²):
 
 ```java
 String csv = "";
@@ -303,6 +313,9 @@ String joined = String.join(",", ids);           // gọn nhất cho trường h
 :::til[Compact strings (Java 9) và string pool nằm trên heap]{level=mid}
 Từ Java 9, *compact strings* lưu chuỗi chỉ gồm ký tự Latin-1 bằng 1 byte mỗi ký tự thay vì 2, giảm bộ nhớ heap đáng kể. String pool nằm trên heap (từ Java 7), nên được GC dọn như object thường. Method nên biết: `isBlank`, `strip`, `repeat`, `lines` (Java 11), text block `"""` (Java 15), `formatted` (Java 15).
 :::
+
+- Method của `StringBuilder`: `append`, `insert`, `delete`, `deleteCharAt`, `replace`, `reverse`, `setCharAt`; mảng bên trong tự nới khi đầy.
+- `+` trong một biểu thức: từ Java 9 compiler dùng `invokedynamic` với `StringConcatFactory`.
 ::::
 
 ## Bài tập
@@ -359,11 +372,12 @@ System.out.println(new BigDecimal("1.10").stripTrailingZeros().toPlainString());
 
 ## Ghi nhớ
 
-- Giải thích được vì sao `Integer a = 127, b = 127; a == b` là `true` mà với 128 là `false`.
-- Biết chỗ nào unbox `null` có thể xảy ra (map, JPA, JSON) và vì sao `new Integer(..)` bị deprecated.
-- Viết đúng phép chia `BigDecimal` và giải thích được `equals` khác `compareTo` thế nào.
-- Phân biệt được `BigInteger.mod` và `remainder`, và biết dùng cái nào cho shard index.
-- Giải thích được vì sao nối chuỗi trong vòng lặp là O(n²) và khi nào `+` vẫn ổn.
+- [ ] Giải thích được vì sao `Integer a = 127, b = 127; a == b` là `true` mà với 128 là `false`.
+- [ ] Biết chỗ nào unbox `null` có thể xảy ra (map, JPA, JSON) và vì sao `new Integer(..)` bị deprecated.
+- [ ] Viết đúng phép chia `BigDecimal`; giải thích `equals` khác `compareTo` thế nào.
+- [ ] Phân biệt `BigInteger.mod` và `remainder`; biết dùng cái nào cho shard index.
+- [ ] Chọn được `HALF_UP` hay `HALF_EVEN` và làm tròn ở dòng hay ở tổng.
+- [ ] Giải thích được vì sao nối chuỗi trong vòng lặp là O(n²) và khi nào `+` vẫn ổn.
 
 ## Từ vựng tiếng Anh
 

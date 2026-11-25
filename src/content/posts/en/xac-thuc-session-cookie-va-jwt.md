@@ -11,15 +11,15 @@ tags: [authentication, session-cookie, jwt, refresh-token, spring-security]
 
 > **Backend security** series: [1. Encoding, hashing, encryption and signatures](/en/posts/ma-hoa-hash-va-chu-ky-so) · [2. Storing passwords and encrypting personal data](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · [3. Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10) · **4. Authentication: sessions, cookies and JWT** · [5. Authorization, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2)
 
-This post answers "who is calling the API?" with Basic auth, API keys, session cookies and JWT. Afterwards you can choose between sessions and JWTs, and know how to store, revoke and rotate tokens. "What may they do?" is [part 5](/en/posts/phan-quyen-rbac-sso-va-oauth2); read [part 1](/en/posts/ma-hoa-hash-va-chu-ky-so) first (encoding, HMAC, digital signatures).
+This post answers "who is calling the API?" with Basic auth, API keys, session cookies and JWT: choosing sessions or JWTs, and storing, revoking and rotating tokens. "What may they do?" is [part 5](/en/posts/phan-quyen-rbac-sso-va-oauth2); read [part 1](/en/posts/ma-hoa-hash-va-chu-ky-so) first (encoding, HMAC, digital signatures).
 
 :::summary
 - 401 = not authenticated (logging in again helps); 403 = we know who you are, but no permission.
-- Session cookie: a random ID pointing at server-side data, revocable instantly. Set `HttpOnly`, `Secure`, `SameSite`, `__Host-`; change the ID on login.
-- A JWT is **signed**, not encrypted: anyone can read the payload. The server verifies the signature, pins the algorithm, and checks `iss`, `aud`, `exp`.
-- A JWT can't be revoked before expiry without adding state: 5–15 minute access tokens + rotating refresh tokens with reuse detection.
-- Trade-off: session + Redis is simple and revokes instantly; JWT suits many services and client types but has many traps.
-- #1 trap: tokens in localStorage, where one XSS bug lets an attacker walk off with them. Web apps should use a BFF and an `HttpOnly` cookie.
+- Session cookie: a random ID, revocable instantly; set `HttpOnly`, `Secure`, `SameSite`, `__Host-`.
+- A JWT is **signed**, not encrypted; the server pins the algorithm and checks `iss`, `aud`, `exp`.
+- No revoking a JWT before expiry without state: 5–15 minute access tokens + rotating refresh tokens.
+- Session + Redis is simple; JWT suits many services and client types but has many traps.
+- #1 trap: tokens in localStorage, one XSS bug and they're gone. Web apps should use a BFF and an `HttpOnly` cookie.
 
 **Picture it:** a session ID is a coat-check ticket, the coat stays at the counter; a JWT is a stamped name badge, anyone can read it and the guard only checks the stamp.
 :::
@@ -127,25 +127,30 @@ Set the TTL to 60 seconds, call `POST /auth/logout` (`204`), then reuse the toke
 
 ## 1. Identity, authentication and authorization
 
-**Key idea:** authentication proves "I am X"; authorization decides what X may do. Two jobs, two status codes.
-
-- **Identity**: what uniquely identifies a subject: a user id, an email, a client id.
-- **Authentication**: proving identity with a password, an OTP, a certificate or a trusted token.
-- **Authorization**: what X may do with which resource.
-
-At the airport, showing your ID at security is authentication; showing your boarding pass at the gate is authorization.
+**Key idea:** authentication proves "I am X"; authorization decides what X may do.
 
 :::pitfall[Returning 403 for unauthenticated requests and 401 for missing permissions]{level=junior}
-`401 Unauthorized` means **not authenticated** and must carry a `WWW-Authenticate` header; `403 Forbidden` means the server knows who you are but you **lack permission**. Mixing them up breaks clients: on 401 they refresh or log in again, on 403 that's pointless. If a resource's mere existence is sensitive (someone else's order), returning 404 instead of 403 is acceptable.
+`401 Unauthorized` means **not authenticated** (with `WWW-Authenticate`; the client refreshes or logs in again); `403 Forbidden` means **no permission**, and logging in again is pointless.
 :::
+
+::::deep[Identity, 401, 403 and 404]
+- **Identity**: what uniquely identifies a subject: a user id, an email, a client id. **Authentication**: proving identity with a password, an OTP, a certificate or a trusted token. **Authorization**: what X may do with which resource.
+- At the airport, showing your ID at security is authentication; showing your boarding pass at the gate is authorization.
+- Mixing the two codes up breaks clients.
+- If a resource's mere existence is sensitive (someone else's order), returning 404 instead of 403 is acceptable.
+::::
 
 ## 2. Basic auth and API keys
 
-**Key idea:** Basic auth sends the password on every request and only suits internal tools over TLS. An API key is a random secret for machine-to-machine calls; the server stores only its hash.
+**Key idea:** Basic auth is for internal use over TLS only; API keys are for machine-to-machine calls, and the server stores only the hash.
+
+| | Basic auth | API key |
+| --- | --- | --- |
+| Sends | `Authorization: Basic base64(username:password)` | A random string in `Authorization: Bearer ...` or `X-API-Key` |
+| Limits | Raw password on **every** request, no logout | **Bearer secret**: whoever holds it can use it |
+| Fits | Internal tools, service-to-service **over TLS** | Machine-to-machine |
 
 ### 2.1. Basic auth
-
-The client sends `Authorization: Basic base64(username:password)` on **every** request. Without the header the server replies 401 with `WWW-Authenticate: Basic realm="api"`, and the browser pops up a login dialog.
 
 ```mermaid
 sequenceDiagram
@@ -158,13 +163,11 @@ sequenceDiagram
     S-->>C: 200 + data
 ```
 
-Base64 is encoding, not encryption. The real limits: the raw password travels on every request, the server runs a (deliberately slow) password hash on every request, and there's no logout. Fine for internal tools or service-to-service calls **over TLS**, not for end users.
-
 ### 2.2. API keys
 
-An API key is a long random string sent in `Authorization: Bearer ...` or `X-API-Key`. It's a **bearer secret**: whoever holds it can use it, like a house key with no name on it.
-
-::::deep[API key design and how it compares with OAuth2 client credentials]
+::::deep[Basic auth, API key design and OAuth2 client credentials]
+- Basic auth: without the header the server replies 401 with `WWW-Authenticate: Basic realm="api"`, and the browser pops up a login dialog. Base64 is encoding, not encryption. The server runs a (deliberately slow) password hash on every request. Not for end users.
+- An API key is like a house key with no name on it.
 - Generate with `SecureRandom`, at least 128 bits, with a readable prefix (`sk_live_`, `sk_test_`) so secret scanners can recognise it.
 - **Store only a hash** (SHA-256 is enough because the key already has high entropy; no need for a slow password hash, see [part 2](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan)), plus the first few characters for lookup and display.
 - Attach a scope, an owner and an expiry; let two keys be valid at once for a while so rotation has no downtime.
@@ -179,11 +182,9 @@ An API key is a long random string sent in `Authorization: Bearer ...` or `X-API
 
 ## 3. Session cookies
 
-**Key idea:** the server keeps the session data; the browser only holds a random ID in a cookie. Deleting the session on the server logs the user out immediately, the biggest advantage over JWT.
+**Key idea:** the server keeps the session data, the browser only holds a random ID in a cookie; deleting the session on the server logs the user out immediately.
 
 ### 3.1. The flow and the cookie flags
-
-After login the server creates a **session** (user id, creation time...) and sends the **session ID** in a cookie; the browser sends the cookie back automatically and the server looks the session up by ID.
 
 ```mermaid
 sequenceDiagram
@@ -202,57 +203,85 @@ sequenceDiagram
 | --- | --- |
 | `HttpOnly` | JavaScript can't read the cookie |
 | `Secure` | Sent only over HTTPS |
-| `SameSite=Lax` / `Strict` | Not sent when the request originates from another site (mitigates CSRF) |
-| `__Host-` prefix | Browser accepts it only with `Secure`, `Path=/` and no `Domain`: subdomains can't overwrite it |
+| `SameSite=Lax` / `Strict` | Not sent when the request comes from another site (mitigates CSRF) |
+| `__Host-` prefix | Requires `Secure`, `Path=/`, no `Domain`: subdomains can't overwrite it |
 
-CSRF is a foreign page making your browser send a request with your real cookie; XSS is a foreign script running inside your page. You often hear that session cookies are "vulnerable to XSS and CSRF". More precisely: with `HttpOnly`, XSS **can't read** the session ID; `SameSite` blocks most CSRF and a CSRF token blocks the rest ([part 3](/en/posts/tan-cong-web-va-owasp-top-10)).
+With `HttpOnly`, XSS **can't read** the session ID; `SameSite` blocks most CSRF and a CSRF token blocks the rest ([part 3](/en/posts/tan-cong-web-va-owasp-top-10)).
 
 :::pitfall[Not changing the session ID after login invites session fixation]{level=mid}
-The attacker plants an unauthenticated session ID in the victim's browser (a link with `;jsessionid=`, or a subdomain writing a cookie onto the parent domain). The victim logs in, the server attaches the user to **that same ID**, and the attacker is now logged in too. Fix: issue a new ID on login or privilege change (Spring Security does `changeSessionId()` by default), disable session IDs in URLs, use the `__Host-` prefix.
+The attacker plants an ID, the victim logs in on **that same ID**. Fix: issue a new ID on login (Spring Security does `changeSessionId()` by default), disable session IDs in URLs.
 :::
 
-You need both an **idle timeout** (15–30 minutes of inactivity) and an **absolute timeout** (8–12 hours even while active); with idle only, a stolen session kept "warm" lives forever. A password change kills every session.
+You need both an **idle timeout** (15–30 minutes) and an **absolute timeout** (8–12 hours); a password change kills every session.
+
+::::deep[Session flow, CSRF and session fixation]
+- After login the server creates a **session** (user id, creation time...) and sends the **session ID** in a cookie; the browser sends the cookie back automatically and the server looks the session up by ID.
+- CSRF is a foreign page making your browser send a request with your real cookie; XSS is a foreign script running inside your page. The common claim that session cookies are "vulnerable to XSS and CSRF" is imprecise: `HttpOnly` and `SameSite` already block most of it.
+- Also use the `__Host-` prefix. Ways to plant the ID: a link with `;jsessionid=`, or a subdomain writing a cookie onto the parent domain. The server attaches the user to the old ID, so the attacker is logged in too. Also change the ID on privilege change.
+- The idle timeout counts inactivity; the absolute timeout applies even while active. With idle only, a stolen session kept "warm" lives forever.
+::::
 
 ### 3.2. Are sessions really hard to scale?
 
-You often hear that sessions are "stateful, hence hard to scale". Only true when sessions live in each instance's RAM; Spring Session + Redis lets every instance share them, at one Redis read under 1 ms per request.
+No, with Spring Session + Redis shared by every instance: under 1 ms extra per request.
 
 :::tradeoff[Sessions in Redis or stateless JWT]{level=senior}
-- **Session + Redis**: instant revocation, a small cookie, no data handed to the client, "log out everywhere" is easy. The price: every request depends on Redis, and it only fits when services trust the same store.
-- **JWT**: services verify the signature themselves with no outbound call, which suits many services owned by many teams, and mobile. The price: no revocation before expiry without adding state, bigger tokens, many configuration traps.
-- A monolith or a few services: session + Redis. Many services, many client types, a dedicated auth server: short-lived access JWTs plus stateful refresh tokens.
+| | Session + Redis | JWT |
+| --- | --- | --- |
+| Revocation | Instant | Needs added state |
+| Price | Every request depends on Redis | Bigger tokens, many configuration traps |
+| Fits | A monolith, a few services | Many services, mobile, an auth server |
 :::
+
+::::deep[Sessions and JWT: trade-off details]
+- Session + Redis: "log out everywhere" is easy, a small cookie, no data handed to the client; only fits when services trust the same store.
+- JWT: services verify the signature themselves with no outbound call, which suits many services owned by many teams, and mobile.
+- Sessions are only hard to scale when they live in each instance's RAM. With many services: short-lived access JWTs plus stateful refresh tokens.
+::::
 
 ## 4. Where to keep credentials in the browser
 
-**Key idea:** anything JavaScript can read, XSS can read too. Web apps should keep tokens on the server (a BFF) and give the browser only an `HttpOnly` cookie.
+**Key idea:** anything JavaScript can read, XSS can read too.
 
 | | Cookie | sessionStorage | localStorage |
 | --- | --- | --- | --- |
-| Size | ~4 KB per cookie | ~5 MB | ~5–10 MB |
-| Lives until | Server sets `Expires`/`Max-Age` | Tab closes | Explicitly cleared |
 | Sent automatically | Yes | No | No |
 | Readable by JavaScript | No, if `HttpOnly` | Yes | Yes |
 
 :::pitfall[Tokens in localStorage turn any XSS bug into account takeover]{level=senior}
-Many guides suggest storing the token in local storage, but every script on your origin (an XSS bug, a compromised npm package) can read it and ship the token off to be used from another machine until it expires. With an `HttpOnly` cookie, XSS can only send requests **while the page is open**. If tokens must live on the client, keep the access token in JavaScript memory and the refresh token in an `HttpOnly` cookie whose `Path` is limited to the refresh endpoint.
+Every script on your origin (an XSS bug, a compromised npm package) can read the token and ship it off until it expires; with an `HttpOnly` cookie, XSS can only send requests **while the page is open**.
 :::
 
-A **BFF (Backend for Frontend)** is a thin backend in front of the SPA: it holds the tokens server-side, gives the browser a session cookie, and attaches the access token when calling the API. It's the IETF's current recommendation for browser-based apps; native mobile apps keep tokens in the Keychain/Keystore.
+**BFF (Backend for Frontend)**: a thin backend holds the tokens server-side and the browser only gets a session cookie; this is the IETF's current recommendation.
+
+::::deep[When tokens must live on the client]
+| | Cookie | sessionStorage | localStorage |
+| --- | --- | --- | --- |
+| Size | ~4 KB per cookie | ~5 MB | ~5–10 MB |
+| Lives until | Server sets `Expires`/`Max-Age` | Tab closes | Explicitly cleared |
+
+- Many guides suggest storing the token in local storage; that is exactly the trap above.
+- If tokens must live on the client, keep the access token in JavaScript memory and the refresh token in an `HttpOnly` cookie whose `Path` is limited to the refresh endpoint.
+- The BFF sits in front of the SPA and is the recommendation for browser-based apps; it attaches the access token when calling the API. Native mobile apps keep tokens in the Keychain/Keystore.
+::::
 
 ## 5. Token-based auth and JWT
 
-**Key idea:** a JWT is a self-contained, signed token: the server checks the signature and expiry without a store lookup. The signature prevents tampering but hides nothing; the server pins the algorithm itself.
+**Key idea:** the server checks the signature and expiry without a store lookup; the signature prevents tampering but hides nothing.
 
 ### 5.1. Anatomy
 
-The client sends the token in `Authorization: Bearer ...`; no cookie needed, so it works for mobile and web alike. A JWT has three Base64url parts: `header.payload.signature`.
+Sent in `Authorization: Bearer ...`; three Base64url parts: `header.payload.signature`.
 
-- **Header**: `{"alg":"ES256","typ":"JWT","kid":"2026-11"}`, the algorithm and which key signed it.
-- **Payload**: the claims (fields of information). The seven registered claims of RFC 7519: `iss` (issuer), `sub` (subject), `aud` (intended service), `exp` (expiry), `nbf` (not before), `iat` (issued at), `jti` (token ID); plus public claims (`email`, `scope`) and private ones (`tenant_id`).
-- **Signature**: a signature over `base64url(header) + "." + base64url(payload)`.
+| Part | Holds |
+| --- | --- |
+| **Header** | `{"alg":"ES256","typ":"JWT","kid":"2026-11"}`: the algorithm and which key signed it |
+| **Payload** | Claims: `iss`, `sub`, `aud`, `exp`, `nbf`, `iat`, `jti`... |
+| **Signature** | A signature over `base64url(header) + "." + base64url(payload)` |
 
-::::deep[Choosing a signing algorithm, three common misconceptions and minor traps]
+::::deep[Claims, choosing a signing algorithm, three common misconceptions and minor traps]
+No cookie needed, so it works for mobile and web alike. The seven registered claims of RFC 7519: `iss` (issuer), `sub` (subject), `aud` (intended service), `exp` (expiry), `nbf` (not before), `iat` (issued at), `jti` (token ID); plus public claims (`email`, `scope`) and private ones (`tenant_id`).
+
 1. **JWTs are usually signed, not encrypted.** The common form is JWS: anyone can read the payload. The diagram where the "server decrypts the token" is wrong; the server **verifies the signature**. To hide the content use JWE, or simply keep sensitive data out of the token.
 2. **"Recommended: AES" doesn't apply to JWT signatures.** AES is symmetric encryption. The signing algorithms are HS256 (HMAC-SHA256), RS256/PS256 (RSA), ES256 (ECDSA) and EdDSA.
 3. The sample payload has `iat` = 1516239022 (2018) and `exp` = 1311281970 (2011): the token **expired before it was issued**, and a correct library rejects it.
@@ -272,10 +301,10 @@ Three minor traps:
 
 ### 5.2. Signing and verifying HS256 by hand
 
-Issuing is just `b64(header) + "." + b64(payload)` followed by the HMAC-SHA256 of that string. Verifying: pin the algorithm, compare signatures in constant time, **read claims only after the signature checks out**, then check `iss`, `aud`, `exp` with clock skew.
+Issuing is `b64(header) + "." + b64(payload)` followed by the HMAC-SHA256 of that string. Verifying: pin the algorithm, compare signatures in constant time, **read claims only after the signature checks out**, then check `iss`, `aud`, `exp`.
 
 ::::deep[HS256 JWT verifier with javax.crypto and its test run]
-A minimal version with `javax.crypto`, to show there's nothing magic about JWT (in production use a library such as Nimbus JOSE + JWT). The Java code in this post was run on JDK 21.
+Check `exp` with clock skew. A minimal version with `javax.crypto`, to show there's nothing magic about JWT (in production use a library such as Nimbus JOSE + JWT). The Java code in this post was run on JDK 21.
 
 ```java
 String verify(String token) {
@@ -300,28 +329,39 @@ Running it with a 15-minute token: the valid token returns `user-42`; a changed 
 ### 5.3. JWT pitfalls
 
 :::pitfall[Letting the token pick its algorithm leads to alg none and algorithm confusion]{level=senior}
-**alg none**: a token with `"alg":"none"` and an empty signature, which old libraries accept. **Algorithm confusion**: the service uses RS256 and its public key is, well, public; the attacker switches the header to HS256 and signs an HMAC with that public key. A library with a generic `verify(token, key)` uses the public key as the HMAC secret and accepts it. Fix: the server **pins** the algorithm and key type in configuration and never reads them from the token.
+A token with `"alg":"none"` and an empty signature, or RS256 switched to HS256 and signed with HMAC using the public key (algorithm confusion). Fix: the server **pins** the algorithm and key type, never reading them from the token.
 :::
 
 :::pitfall[Checking the signature but skipping aud, iss and exp]{level=senior}
-A valid signature proves the auth server issued the token, not that it was issued for **you**. A token for a low-stakes service can be replayed against the payment service unless that service checks `aud`. Always check `iss`, `aud`, `exp` and `nbf` with 30–60 seconds of clock skew. Libraries usually check `exp` by default, **not** `aud`.
+A valid signature proves who issued the token, not that it's meant for **you**. Always check `iss`, `aud`, `exp`, `nbf`, with 30–60 seconds of clock skew.
 :::
 
 :::til[JWTs aren't encrypted: the payload is just Base64url]{level=junior}
-Most JWTs are JWS (JSON Web Signature): the header and payload are only Base64url-encoded, so anyone holding the token can read them with `base64 -d`. The signature guarantees **nobody can change** the content undetected; it doesn't hide it. Hiding requires JWE (JSON Web Encryption), five parts instead of three. Saying "JWTs are encrypted, so they're safe" is a red flag.
+Anyone holding the token can read it with `base64 -d`; the signature only prevents **tampering**.
 :::
+
+::::deep[JWT pitfalls in detail]
+- **alg none**: old libraries accept the empty signature.
+- **Algorithm confusion**: the service uses RS256 and its public key is, well, public. A library with a generic `verify(token, key)` uses the public key as the HMAC secret and accepts it. The algorithm and key type come from configuration.
+- A token for a low-stakes service can be replayed against the payment service unless that service checks `aud`. Libraries usually check `exp` by default, **not** `aud`.
+- Most JWTs are JWS (JSON Web Signature): the header and payload are only Base64url-encoded. Hiding requires JWE (JSON Web Encryption), five parts instead of three. Saying "JWTs are encrypted, so they're safe" is a red flag.
+::::
 
 ## 6. Refresh tokens and revocation
 
-**Key idea:** access tokens live briefly, and revocation moves to a stateful refresh token on the server. Revoking faster than the TTL requires added state: a denylist, a token version or a `sid`.
+**Key idea:** access tokens live briefly and revocation moves to a stateful refresh token; to beat the TTL, add a denylist, a token version or a `sid`.
 
 ### 6.1. Rotation and reuse detection
 
-**Access tokens** live 5–15 minutes; **refresh tokens** live long, are stored hashed on the auth server, go only to the refresh endpoint, and **rotate**: each use invalidates the old one and returns a new one.
+**Access tokens** live 5–15 minutes; **refresh tokens** live long, are stored hashed and **rotate**: each use invalidates the old one. An **already used** token showing up again revokes the whole **family** (every token from one login).
 
-Every refresh token from one login belongs to a **family**. An **already used** token showing up again means two parties hold it; the server can't tell which is genuine, so it revokes the whole family.
+:::pitfall[Rotating refresh tokens without a grace period logs real users out]{level=senior}
+Losing connectivity as the refresh response arrives makes the client resend `r1`, and the whole family is revoked. Allow a grace period of a few dozen seconds that returns the same `r2`.
+:::
 
 ::::deep[The rotate function, test run and grace period]
+Refresh tokens go only to the refresh endpoint. An already used token showing up again means two parties hold it; the server can't tell which is genuine, so it revokes the whole family.
+
 ```java
 synchronized String rotate(String presented) {
     Row row = byHash.get(sha256(presented));                 // store the hash only, never the raw token
@@ -337,27 +377,31 @@ synchronized String rotate(String presented) {
 
 Test run: rotating `r1` to `r2` works, replaying `r1` reports "reuse detected", and afterwards `r2` is rejected too. In production, replace `synchronized` with `UPDATE refresh_token SET used_at = now() WHERE token_hash = ? AND used_at IS NULL` and check the affected row count.
 
-:::pitfall[Rotating refresh tokens without a grace period logs real users out]{level=senior}
-A mobile app loses connectivity right as the refresh response arrives: the server has marked `r1` used and issued `r2`, the client never got it and resends `r1`, and strict reuse detection revokes the whole family. Two SPA tabs refreshing at once do the same. The usual fix: a grace period of a few dozen seconds during which reusing `r1` returns the same `r2` already issued, and on the client only one refresh in flight at a time.
-:::
+Grace period: a mobile app loses connectivity right as the response arrives; the server has marked `r1` used and issued `r2`, the client never got it and resends `r1`, and strict reuse detection revokes the whole family. Two SPA tabs refreshing at once do the same. Besides the grace period, the client keeps only one refresh in flight at a time.
 ::::
 
 ### 6.2. Ways to revoke a JWT
 
 | Approach | Mechanism | Revocation delay | Cost |
 | --- | --- | --- | --- |
-| Short TTL | Wait for expiry, revoke the refresh token | Up to the TTL | Nothing extra |
-| `jti` denylist | Revoked `jti` in Redis, TTL = remaining lifetime | Immediate | A Redis lookup per request |
-| Token version | `ver` claim compared to the user's `token_version` | Immediate for the whole user | A version lookup (cacheable) |
-| Session-bound token | `sid` claim pointing at a server-side session | Immediate | Back to being stateful |
+| Short TTL | Wait for expiry, revoke the refresh token | Up to the TTL | None |
+| `jti` denylist | `jti` in Redis, TTL = remaining lifetime | Immediate | A Redis lookup per request |
+| Token version | `ver` claim compared to `token_version` | Immediate, whole user | A version lookup (cacheable) |
+| Session-bound | `sid` claim pointing at a server-side session | Immediate | Stateful again |
 
+::::deep[Session-bound tokens and token security levels]
 The last row is the common "embed session into token" suggestion; typically `sid` is checked only for sensitive operations. The "security levels of tokens" suggestion maps to the `acr`/`amr` claims (was MFA used?): sensitive APIs demand a higher level or force re-authentication.
+::::
 
 ## 7. Spring Security 6
 
-**Key idea:** a session-based web app sets the cookie flags and adds Redis; a JWT API is a resource server (a service that validates tokens itself): pin the algorithm, check `aud`. The Spring Boot 3 upgrade trap: the SecurityContext is no longer saved to the session automatically.
+**Key idea:** a session-based web app sets the cookie flags and adds Redis; a JWT API is a resource server (a service that validates tokens itself): pin the algorithm, check `aud`.
 
 A tested lab for a stateless API that issues and validates JWTs is in [Spring Security for REST APIs](/en/posts/spring-security-rest-jwt-resource-server).
+
+:::til[Spring Security 6 no longer saves the SecurityContext to the session automatically]{level=senior}
+A hand-written login must call `securityContextRepository.saveContext(context, request, response)`, or the next request is still unauthenticated. Common after moving to Spring Boot 3.
+:::
 
 ::::deep[Session config, JWT resource server and the SecurityContext trap]
 The Spring Security 6 configuration below has not been run inside a real application. A session-based web app (Spring Boot 3):
@@ -400,22 +444,20 @@ JwtDecoder jwtDecoder() {
 }
 ```
 
-:::til[Spring Security 6 no longer saves the SecurityContext to the session automatically]{level=senior}
-Since Spring Security 6, `SecurityContextHolderFilter` replaces `SecurityContextPersistenceFilter` and **does not automatically save** the `SecurityContext` into the session at the end of the request. A hand-written login endpoint that only calls `SecurityContextHolder.getContext().setAuthentication(auth)` will see the next request as unauthenticated. You must call `securityContextRepository.saveContext(context, request, response)`. A common bug when upgrading from Spring Boot 2 to 3.
-:::
-::::
+The SecurityContext trap: since Spring Security 6, `SecurityContextHolderFilter` replaces `SecurityContextPersistenceFilter` and **does not automatically save** the `SecurityContext` into the session at the end of the request. A common bug when upgrading from Spring Boot 2 to 3. A login endpoint that only calls `SecurityContextHolder.getContext().setAuthentication(auth)` will see the next request as unauthenticated.
 
 `NimbusJwtDecoder` fetches and caches the JWKS, picks the key by `kid`, and refetches on an unknown `kid`, so keys rotate without redeploying services. Mapping claims to permissions and RBAC is in [part 5](/en/posts/phan-quyen-rbac-sso-va-oauth2).
+::::
 
 ## 8. Case study: web and mobile, 15-minute access, log out everywhere
 
-**Key idea:** 15-minute access JWTs + rotating refresh tokens + a token version give revocation within 30 seconds while services still verify tokens locally.
+**Key idea:** 15-minute access JWTs + rotating refresh tokens + a token version: revocation within 30 seconds, services still verify tokens locally.
 
-**Problem**: a booking app with an SPA, a mobile app and three backend services. Access tokens live at most 15 minutes; "log out of all devices" or a password change must take effect within 1 minute; mobile shouldn't ask for login again for 30 days if used regularly.
-
-**Why not a single mechanism**: sessions only means all three services call the auth store; 30-day JWTs only can't be revoked.
+**Problem**: SPA, mobile, three services; access tokens live at most 15 minutes; "log out of all devices" takes effect within 1 minute; mobile doesn't ask for login again for 30 days. Sessions only means all three services call the auth store; 30-day JWTs only can't be revoked.
 
 ::::deep[Case study: detailed design, failure modes and access token TTL]
+A password change must also take effect within 1 minute; the 30 days assume the app is used regularly.
+
 **Design**:
 
 - The auth service issues 15-minute ES256 access tokens with `sub`, `aud`, `scope`, `ver`; services verify via JWKS.
@@ -452,11 +494,12 @@ The function is in section 6.1. Table `refresh_token(token_hash PK, family_id, u
 
 ## Remember
 
-- Explain how 401 differs from 403 and how a client should react.
-- Name the four session cookie flags and why the session ID must change on login.
-- Explain why tokens in localStorage are dangerous and how a BFF fixes it.
-- List the JWT verification steps (pinned algorithm, signature, `iss`/`aud`/`exp`) and why algorithm confusion happens.
-- Know when to pick sessions or JWTs, and the four ways to revoke a JWT.
+- [ ] How 401 differs from 403 and how the client reacts.
+- [ ] The four session cookie flags; change the session ID on login.
+- [ ] Why tokens in localStorage are dangerous and how a BFF fixes it.
+- [ ] The JWT verification steps and why algorithm confusion happens.
+- [ ] Refresh token rotation, families, grace period.
+- [ ] Sessions or JWTs; the four ways to revoke a JWT.
 
 ## Useful phrases for interviews
 

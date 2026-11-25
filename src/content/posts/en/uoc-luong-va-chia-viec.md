@@ -1,6 +1,6 @@
 ---
 title: "Estimating and breaking down work: ranges, PERT, spikes and negotiating scope"
-description: "Why software estimates miss, breaking a feature into vertical slices and a walking skeleton, estimating with ranges instead of single numbers, three-point/PERT, reference-class estimation, story points vs days, spikes for unknowns, buffers, communicating estimates and negotiating scope, with a worked breakdown of a VNPay integration."
+description: "Why software estimates miss, splitting work into vertical slices and a walking skeleton, ranges instead of single numbers, PERT, reference-class estimation, story points vs days, spikes, buffers and negotiating scope, with a VNPay integration example."
 date: 2026-11-18
 area: devops-tooling
 level: senior
@@ -9,20 +9,18 @@ series: backend-advanced
 tags: [estimation, planning, pert, story-points, scope-negotiation]
 ---
 
-"How long will it take?" is the question seniors get asked most, and answering with a single number is the fastest way to lose credibility. This post is a process for estimating *work*, from breaking it down to communicating the number and negotiating scope, with a worked example: "add VNPay payment to the booking service" (for system capacity estimates, see [back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-envelope)).
+"How long will it take?" is the question seniors get asked most, and answering with a single number is the fastest way to lose credibility. This post goes from breaking work down to communicating the number, with the example "add VNPay payment to the booking service". For system capacity estimates, see [back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-envelope).
 
 :::summary
-- An estimate is a **forecast with uncertainty**, not a promise. Always give a range with a confidence level: "6–9 days, 80% done by day 9".
-- Break work into **vertical slices** (each runs from API to DB), starting with a **walking skeleton**; split any task over 3 days.
-- Three-point/PERT: E = (O + 4M + P) / 6, spread ≈ (P − O) / 6. For many tasks, add the Es and add spreads as a square root, but only if the risks are independent.
-- Don't estimate unknowns; **timebox a spike** that turns them into knowns.
-- Ideal days are not calendar days: apply a focus factor and add time waiting for reviews and third parties.
-- Trap #1: haggling over the number instead of the scope. When the date is fixed, cut scope, don't "try harder".
+- An estimate is a **forecast with uncertainty**: give a range with confidence, "6–9 days, 80% done by day 9".
+- Split into **vertical slices**, starting with a **walking skeleton**; split any task over 3 days.
+- PERT: E = (O + 4M + P) / 6, σ ≈ (P − O) / 6; adding σ as a square root only holds if independent.
+- Don't estimate unknowns; **timebox a spike**.
+- Ideal days are not calendar days: apply a focus factor, add waiting for reviews and third parties.
+- Trap #1: haggling over the number instead of the scope; when the date is fixed, cut scope.
 
-**Picture it:** an estimate is a weather forecast: "70% chance of rain tomorrow afternoon" is more useful than "rain at 15:00 tomorrow", and the forecast is updated every day.
+**Picture it:** "70% chance of rain tomorrow afternoon" is more useful than "rain at 15:00 tomorrow", and the forecast is updated every day.
 :::
-
-**At a glance:**
 
 ```mermaid
 flowchart LR
@@ -106,30 +104,36 @@ If it won't fit the deadline, offer a **menu** of scope or resourcing options; d
 
 ## 1. Why estimates miss
 
-**Key idea:** estimates rarely miss because developers can't do arithmetic. They miss because the work isn't split small enough, "invisible" work is forgotten, and people are naturally optimistic.
+**Key idea:** the work isn't split small enough, "invisible" work is forgotten, and people are naturally optimistic.
 
-| Cause | Symptom | Fix |
-| --- | --- | --- |
-| Planning fallacy (picturing the smooth scenario) | "Two days of coding and it's done" | Also estimate P (pessimistic), compare with history |
-| Invisible work | Forgetting review, tests, migration, deploy, docs | A "definition of done" checklist |
-| Not split | One task: "payment integration: 5 days" | Split until each task is ≤ 2–3 days |
-| Anchoring | The manager says "a week, right?" before you've done the maths | Estimate before hearing anyone else's number |
-| Confusing effort with duration | 5 ideal days = 5 calendar days | Apply a focus factor (typically 50–70%, an estimate) |
-
-The cone of uncertainty (Boehm, popularised by McConnell): at the idea stage, the error can range from 0.25× to 4×. The range only narrows when you actively reduce uncertainty (clarify requirements, spike, build a skeleton).
+| Cause | Fix |
+| --- | --- |
+| Planning fallacy: picturing it smooth | Also estimate P, compare with history |
+| Forgetting review, tests, migration, deploy | A "definition of done" checklist |
+| One task: "payment integration: 5 days" | Split until each task is ≤ 2–3 days |
+| Anchoring on the manager's number | Estimate first |
+| 5 ideal days = 5 calendar days | Apply a focus factor (typically 50–70%) |
 
 :::pitfall[Estimating only the coding]
-Developers often estimate typing time and call it the total, forgetting tests, review, migration, configuration, deploy and monitoring. Use the definition of done as a checklist.
+Forgetting tests, review, migration, configuration, deploy and monitoring; use the definition of done as a checklist.
 :::
+
+::::deep[Cone of uncertainty and the symptoms]
+- The cone of uncertainty (Boehm, popularised by McConnell): at the idea stage, the error can range from 0.25× to 4×. The range only narrows when you actively reduce uncertainty: clarify requirements, spike, build a skeleton.
+- Typical planning-fallacy symptom: "Two days of coding and it's done". Anchoring: the manager says "a week, right?" before you've done the maths.
+- Confusing effort with duration; the 50–70% focus factor is an estimate.
+::::
 
 ## 2. Breaking down work: vertical slices and the walking skeleton
 
-**Key idea:** split vertically, each slice a behaviour that runs through every layer. Splitting by layer (all the DB, then the service, then the API) means you only learn at the end whether the layers fit.
+**Key idea:** each slice is a behaviour that runs through every layer; splitting by layer means you only learn at the end whether the layers fit.
 
-- **Walking skeleton** (Alistair Cockburn): the smallest version that runs end to end through all the real components and can be deployed. It pulls integration risk to the start of the project.
-- **Vertical slice:** "create a payment URL" (API + signing + saving the attempt) is a slice; "write all the entities" is not.
-- **Size:** each task 0.5–3 days; anything bigger is hiding subtasks.
-- **Three kinds of work:** known (estimate it), unknown (spike it), external dependency (track it separately).
+| Concept | Meaning |
+| --- | --- |
+| Walking skeleton | The smallest version that runs end to end and can be deployed; pulls integration risk to the start |
+| Vertical slice | "Create a payment URL" (API + signing + saving the attempt); not "write all the entities" |
+| Size | 0.5–3 days; anything bigger is hiding subtasks |
+| Three kinds of work | Known (estimate it), unknown (spike it), external dependency (track it separately) |
 
 ```mermaid
 flowchart TB
@@ -144,34 +148,45 @@ flowchart TB
 ```
 
 :::tradeoff[Split by layer or by vertical slice]
-Splitting by layer makes it easy to hand out parallel work (one person on the DB, one on the API), but value only appears when every layer is done and integration bugs surface last. Vertical slices sometimes put two people in the same file, but each slice proves real progress and you can stop after any slice and still ship.
+Splitting by layer is easy to parallelise but integration bugs surface last. Vertical slices prove real progress, and you can stop after any slice and still ship.
 :::
+
+::::deep[Origin and cost of vertical slices]
+- The walking skeleton is Alistair Cockburn's term; it runs through all the real components.
+- Splitting by layer: one person on the DB, one on the API; value only appears when every layer is done.
+- Vertical slices sometimes put two people in the same file.
+::::
 
 ## 3. Ranges instead of a single number
 
-**Key idea:** "8 days" sounds certain but hides the risk; "6–11 days, 80% done by day 10" tells the listener how to plan.
+**Key idea:** "8 days" hides the risk; "6–11 days, 80% done by day 10" helps the listener plan.
 
-A **three-point estimate** for each task:
+| Point | Meaning |
+| --- | --- |
+| **O** (optimistic) | Everything goes smoothly |
+| **M** (most likely) | What you think will happen |
+| **P** (pessimistic) | Reasonable risks happen, not disasters |
 
-- **O** (optimistic): everything goes smoothly.
-- **M** (most likely): what you think will happen.
-- **P** (pessimistic): reasonable risks happen, not disasters.
-
-PERT (from 1950s project management) combines them as **E = (O + 4M + P) / 6**, with spread **σ ≈ (P − O) / 6**. Software durations are right-skewed (late means very late, early means a little early), so E is usually larger than M.
-
-For many tasks: the total E is the sum of the Es; the total σ is √(Σσ²) **if the tasks are independent**. In practice risks are correlated (the same wrong document), so this understates the risk. "E + 1σ" is roughly the 84% level if the total is near normal: a starting point, not the truth.
+PERT: **E = (O + 4M + P) / 6**, **σ ≈ (P − O) / 6**. For many tasks: total E = ΣE, total σ = √(Σσ²) **if independent**; risks are often correlated, so this σ understates reality.
 
 :::til[E larger than M is normal]
-O = 1, M = 2, P = 6 gives E = (1 + 8 + 6) / 6 = 2.5 days: the pessimistic tail pulls the mean up. Reporting M as "the expected number" means always under-reporting.
+O = 1, M = 2, P = 6 gives E = (1 + 8 + 6) / 6 = 2.5 days; reporting M as "the expected number" means always under-reporting.
 :::
+
+::::deep[PERT and right-skewed durations]
+- PERT comes from 1950s project management.
+- Software durations are right-skewed (late means very late, early means a little early), so E is usually larger than M.
+- Correlated risks, for example the same wrong document.
+- "E + 1σ" is roughly the 84% level if the total is near normal: a starting point, not the truth.
+::::
 
 ## 4. Reference class: look at history, not inside
 
-**Key idea:** besides inside-out (split the work, add it up), ask outside-in: how long did *similar* work actually take? That's reference class forecasting (founded on Kahneman and Tversky's work, applied to large projects by Flyvbjerg).
-
-When the two views disagree a lot, your breakdown is missing tasks.
+**Key idea:** also ask how long *similar* work actually took; a big gap from your breakdown means it's missing tasks.
 
 ::::deep[A 30-minute reference class for your team]
+Reference class forecasting: founded on Kahneman and Tversky's work, applied to large projects by Flyvbjerg.
+
 1. Pick the reference class: "integrating a third-party API with callbacks", not "integrating VNPay".
 2. Pull 3–5 past tasks from Jira/Git: the original estimate and the date it reached production.
 3. Compute actual / estimate. If the team usually overruns by 1.5×, multiply new estimates by 1.5 until you've shown that has changed.
@@ -180,10 +195,13 @@ When the two views disagree a lot, your breakdown is missing tasks.
 
 ## 5. Story points or days
 
-**Key idea:** story points measure relative size so the team can plan by velocity; days are the language of people outside the team. Use points inside, talk in day ranges with stakeholders.
+**Key idea:** use points inside the team to plan by velocity; talk in day ranges with stakeholders.
 
-- **Points** suit a stable team with regular sprints: quick to estimate by comparison, less anchored on who is fast or slow.
-- **Day ranges** suit one-off work and new teams.
+Any tool works as long as it produces a **range** and is **calibrated against actuals**.
+
+:::pitfall[Using velocity to compare two teams]
+40 points a sprint isn't "faster" than another team's 20; once velocity becomes a target, points inflate.
+:::
 
 ::::deep[Story points vs days, side by side]
 | | Story points | Days (as a range) |
@@ -192,75 +210,83 @@ When the two views disagree a lot, your breakdown is missing tasks.
 | Fits when | Stable team, regular sprints, forecasting by velocity | Stakeholders ask for dates, new team, one-off work |
 | Pros | Less anchored on fast/slow people, quick to estimate by comparison | Everyone understands it, maps directly to the calendar |
 | Cons | Turned into a KPI, velocity compared across teams (meaningless) | Easily heard as a commitment, focus factor forgotten |
+
+Ron Jeffries, often associated with story points, has said he regrets it if he helped invent them, because points get used to measure productivity. Each team's points are their own ruler, and once they become a target they lose their forecasting value.
 ::::
-
-Ron Jeffries, often associated with story points, has said he regrets it if he helped invent them, because points get used to measure productivity. Any tool works as long as it produces a **range** and is **calibrated against actuals**.
-
-:::pitfall[Using velocity to compare two teams]
-Each team's points are their own ruler: 40 points a sprint isn't "faster" than another team's 20. Once velocity becomes a target, points inflate and lose their forecasting value.
-:::
 
 ## 6. Unknowns, spikes and buffers
 
-**Key idea:** for unknowns, run a timeboxed **spike** (a fixed-length investigation whose output is knowledge, not production code). Pool known risks into one shared buffer at the end instead of padding every task.
+**Key idea:** for unknowns, run a timeboxed **spike**; pool known risks into one shared buffer at the end.
 
-- **Spike:** "1 day: run the sandbox, sign and verify one transaction, read the IPN spec". When the timebox ends, stop, report and re-estimate. Output: notes, an ADR or a throwaway prototype.
-- **Per-task padding** gets eaten by Parkinson's law (work expands to fill the time available). A **shared buffer** (critical-chain style) is visible and spent deliberately.
-- **Risk register:** probability, impact (days), early warning sign, mitigation. Do high-impact risks you can tackle early first.
+| Tool | How |
+| --- | --- |
+| Spike | "1 day: run the sandbox, sign and verify one transaction, read the IPN spec"; when time is up, stop and re-estimate |
+| Shared buffer | Per-task padding gets eaten by Parkinson's law; a shared buffer is visible |
+| Risk register | Probability, impact (days), early warning sign, mitigation |
+
+::::deep[Spikes and buffers in detail]
+- A spike is a fixed-length investigation whose output is knowledge, not production code: notes, an ADR or a throwaway prototype.
+- Parkinson's law: work expands to fill the time available. The shared buffer is critical-chain style and spent deliberately.
+- Do high-impact risks you can tackle early first.
+::::
 
 ## 7. Communicating the number and negotiating scope
 
-**Key idea:** a good estimate has a range, assumptions, risks and an update date. When it doesn't fit the deadline, offer choices about scope or people; don't quietly shrink the number.
-
-An estimate template:
+**Key idea:** give a range, assumptions, risks and an update date; when it doesn't fit the deadline, offer a menu, don't quietly shrink the number.
 
 > **Estimate:** 4–6 weeks for one dev, 80% done by week 5. **Assumptions:** VNPay issues the production account before week 4; domestic cards only. **Biggest risk:** the IPN arriving after the seat hold has expired. **Next update:** after the spike, this Friday.
 
-When the date is fixed, offer a **menu** rather than a "no":
-
 | Option | Cost |
 | --- | --- |
-| Cut scope: ship the main flow, automate reconciliation later (manual reconciliation meanwhile) | A few weeks of operational effort |
-| Add people to independent slices | Onboarding cost; Brooks's law: adding people to a late project usually makes it later |
+| Cut scope: ship the main flow, automate reconciliation later | A few weeks of manual reconciliation |
+| Add people to independent slices | Onboarding; Brooks's law: usually later |
 | Keep the scope, move the date | Affects the marketing plan |
 
 :::tradeoff[Cut scope or cut quality]
-Cutting scope is reversible: the cut part ships later. Cutting quality (no tests, no idempotency) builds debt that you repay in incidents, especially with payments. Seniors cut scope first and say explicitly which quality parts are not negotiable.
+Cutting scope is reversible; cutting quality (no tests, no idempotency) is repaid in incidents. Cut scope first and say which parts are not negotiable.
 :::
+
+::::deep[Brooks's law and cutting quality]
+- Brooks's law: adding people to a late project usually makes it later, because of onboarding cost.
+- When the date is fixed, offer a menu rather than a "no". Cutting quality is especially dangerous with payments.
+::::
 
 ## 8. Tracking and re-estimating
 
-**Key idea:** an estimate is updated when new information arrives. Reporting a slip early is professional; reporting it on the last day is the problem.
+**Key idea:** reporting a slip early is professional; reporting it on the last day is the problem.
 
-- Count **slices running on staging**, not "% of code written": a task that is "90% done" often has half its effort left.
-- A burn-up chart (a total-scope line and a done line) also shows scope growth.
-- When a slice is off by more than 50%, re-estimate what's left and report it straight away, with the menu from section 7.
-- After the project, record actual/estimate in the team's reference class (section 4).
+- Count **slices running on staging**, not "% of code": "90% done" often has half its effort left.
+- A burn-up chart also shows scope growth.
+- Off by more than 50%: re-estimate and report straight away, with the menu from section 7.
+- After the project, record actual/estimate in the reference class (section 4).
+
+::::deep[Burn-up chart]
+A burn-up chart has a total-scope line and a done line. An estimate is updated when new information arrives.
+::::
 
 ## 9. Worked example: adding VNPay payment to the booking service
 
-**Key idea:** split the flow from [integrating a VNPay-style payment gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay) into vertical slices, estimate three points, separate external dependencies and convert to calendar time: about 5 weeks for one dev.
+**Key idea:** split the flow from [integrating a VNPay-style payment gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay) into vertical slices, estimate three points, convert to calendar time: about 5 weeks for one dev.
 
-Assumptions: the booking service already holds seats with an expiry; redirect payment with domestic cards only; one dev who knows Spring Boot. Figures are ideal days, illustrative estimates.
+Assumptions: seats are already held with an expiry, domestic cards only, one dev who knows Spring Boot; figures are ideal days.
 
-| # | Task (slice) | O | M | P | E | Main risk |
-| --- | --- | --- | --- | --- | --- | --- |
-| 0 | Spike: sandbox, HMAC-SHA512 signing, read IPN spec (timebox) | 1 | 1 | 1 | 1.00 | Missing docs |
-| 1 | `payment_attempt` table, state machine, migration | 1 | 1.5 | 3 | 1.67 | Wrong state design |
-| 2 | Create-payment-URL API (signing, amount ×100, `vnp_TxnRef`) | 0.5 | 1 | 2 | 1.08 | Wrong parameter order when signing |
-| 3 | IPN handler: verify signature, idempotent, response codes | 1 | 2 | 4 | 2.17 | Duplicate and concurrent calls |
-| 4 | Return URL: display only, never trusted | 0.5 | 0.5 | 1 | 0.58 | Low |
-| 5 | IPN after the seat hold expired: refund/manual handling | 1 | 2 | 5 | 2.33 | Business process unclear |
-| 6 | Reconciliation job (query pending transactions) | 1 | 2 | 4 | 2.17 | Gateway rate limits |
-| 7 | Metrics, alerts, secrets, per-environment config | 0.5 | 1 | 2 | 1.08 | Low |
-| 8 | End-to-end tests on the sandbox, QA | 1 | 2 | 4 | 2.17 | Flaky sandbox |
-| 9 | Deploy behind a feature flag, canary | 0.5 | 1 | 2 | 1.08 | Low |
-| | **Total** | **8** | **14** | **28** | **15.33** | |
+| # | Task (slice) | O | M | P | E |
+| --- | --- | --- | --- | --- | --- |
+| 0 | Spike: sandbox, HMAC-SHA512 signing, read IPN spec (timebox) | 1 | 1 | 1 | 1.00 |
+| 1 | `payment_attempt` table, state machine, migration | 1 | 1.5 | 3 | 1.67 |
+| 2 | Create-payment-URL API (signing, amount ×100, `vnp_TxnRef`) | 0.5 | 1 | 2 | 1.08 |
+| 3 | IPN handler: verify signature, idempotent, response codes | 1 | 2 | 4 | 2.17 |
+| 4 | Return URL: display only, never trusted | 0.5 | 0.5 | 1 | 0.58 |
+| 5 | IPN after the seat hold expired: refund/manual handling | 1 | 2 | 5 | 2.33 |
+| 6 | Reconciliation job (query pending transactions) | 1 | 2 | 4 | 2.17 |
+| 7 | Metrics, alerts, secrets, per-environment config | 0.5 | 1 | 2 | 1.08 |
+| 8 | End-to-end tests on the sandbox, QA | 1 | 2 | 4 | 2.17 |
+| 9 | Deploy behind a feature flag, canary | 0.5 | 1 | 2 | 1.08 |
+| | **Total** | **8** | **14** | **28** | **15.33** |
 
-- Total M = 14 but total E = 15.3 ideal days; σ ≈ 1.2 if independent, so the ~84% level ≈ 16.6. Tasks 3, 5 and 6 share the risk "we misread the IPN spec", so the real range is wider.
-- Focus factor 65% (an estimate): 15.3 / 0.65 ≈ 23.6 and 16.6 / 0.65 ≈ 25.5 working days. Report: **4–6 weeks, ~80% done within 5 weeks**.
-- External dependencies, not added to ideal days: VNPay approving the production account; the business deciding the refund policy (task 5).
-- Order: spike → skeleton (tasks 1 + 2 + a minimal IPN on staging) → 3, 5 (high risk early) → 6, 7, 8 → 9. If something must go: replace task 6 with daily manual reconciliation for now.
+- Total E = 15.3 ideal days, ~84% level ≈ 16.6; at 65% focus that's ≈ 23.6–25.5 working days. Report: **4–6 weeks, ~80% done within 5 weeks**.
+- External dependencies, not added in: VNPay approving the production account; deciding the refund policy (task 5).
+- Do the risky tasks (3, 5) early; if something must go, replace task 6 with daily manual reconciliation.
 
 ```mermaid
 flowchart LR
@@ -275,6 +301,10 @@ flowchart LR
 ```
 
 ::::deep[PERT for the VNPay table, row by row]
+Main risk per task: 0: Missing docs; 1: Wrong state design; 2: Wrong parameter order when signing; 3: Duplicate and concurrent calls; 4: Low; 5: Business process unclear; 6: Gateway rate limits; 7: Low; 8: Flaky sandbox; 9: Low.
+
+Total M = 14 but total E = 15.3; σ ≈ 1.2 if independent. Tasks 3, 5 and 6 share the risk "we misread the IPN spec", so the real range is wider. The 65% focus factor is an estimate: 15.3 / 0.65 ≈ 23.6 and 16.6 / 0.65 ≈ 25.5. Full order: spike → skeleton (tasks 1 + 2 + a minimal IPN on staging) → 3, 5 → 6, 7, 8 → 9.
+
 E = (O + 4M + P) / 6, σ = (P − O) / 6.
 
 | # | E | σ | σ² |
@@ -338,11 +368,12 @@ What changed: a range instead of "probably", options instead of "I'll try", exte
 
 ## Remember
 
-- Explain why a single number is the wrong answer, and how to give a range with a confidence level.
-- Split a feature into a walking skeleton and vertical slices of 0.5–3 days.
-- Compute PERT and know why √(Σσ²) understates risk when tasks are correlated.
-- Know when to use story points, when to use days, and when you need a spike.
-- When the deadline doesn't fit, offer a menu of scope options instead of "I'll try".
+- [ ] Never give a single number; give a range with a confidence level.
+- [ ] Split a feature into a walking skeleton and vertical slices of 0.5–3 days.
+- [ ] Compute PERT; know √(Σσ²) understates risk when tasks are correlated.
+- [ ] Know when to use story points, when to use days, when you need a spike.
+- [ ] Convert ideal days to calendar days with a focus factor.
+- [ ] When the deadline doesn't fit, offer a menu of scope options instead of "I'll try".
 
 ## Useful phrases for interviews
 
@@ -360,3 +391,4 @@ What changed: a range instead of "probably", options instead of "I'll try", exte
 ---
 
 *Self-compiled notes from official documentation and hands-on practice.*
+

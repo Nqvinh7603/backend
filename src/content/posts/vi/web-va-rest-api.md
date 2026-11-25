@@ -11,20 +11,18 @@ tags: [http-methods, idempotency, status-codes, tls, http2, cors]
 
 > Cụm bài **Web và REST API**: **1. Web và HTTP** · [2. Thiết kế REST API và Spring Boot](/posts/thiet-ke-rest-api-spring-boot)
 
-Phỏng vấn senior không dừng ở "GET để lấy, POST để tạo" mà hỏi: retry POST có an toàn không, vì sao PATCH không chắc idempotent, HTTP/2 đổi gì, vì sao Postman gọi được mà trình duyệt báo lỗi CORS. Bài này trả lời các câu đó, từ Internet và HTTPS tới method, status code, phiên bản HTTP, timeout và CORS. [Phần 2](/posts/thiet-ke-rest-api-spring-boot) dùng nền tảng này để thiết kế REST API và dựng dự án Spring Boot.
-
-Ví dụ xuyên suốt hai phần là **một pet project: nền tảng khoá học online (E-Learning)** (giáo viên, khoá học, chương, bài học, học viên đăng ký, chấm điểm, theo dõi tiến độ); schema ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning). Hệ thống **đặt phòng khách sạn** trong cụm [Thực hành backend](/posts/pet-project-thuc-hanh) là một ví dụ mẫu khác về phân tích yêu cầu và thiết kế API.
+Phỏng vấn senior hỏi: retry POST có an toàn không, vì sao PATCH không chắc idempotent, HTTP/2 đổi gì, vì sao Postman gọi được mà trình duyệt báo lỗi CORS. Bài này trả lời các câu đó; [phần 2](/posts/thiet-ke-rest-api-spring-boot) dùng nền tảng này để thiết kế REST API với Spring Boot. Ví dụ xuyên suốt là pet project **E-Learning** (schema ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)); hệ thống đặt phòng khách sạn ở [Thực hành backend](/posts/pet-project-thuc-hanh) là ví dụ mẫu khác.
 
 :::summary
-- Một request đi qua DNS (tên → IP), TCP (kết nối tin cậy), TLS (mã hoá), rồi mới tới HTTP.
-- Safe = không đổi trạng thái server; idempotent = gọi 1 hay N lần, trạng thái cuối như nhau. POST không idempotent, PATCH không đảm bảo.
-- Retry POST an toàn nhờ Idempotency-Key + UNIQUE constraint. GET không bao giờ được có side effect.
-- 401 = chưa xác thực, 403 = không có quyền. 4xx đừng retry (trừ 408, 429); 502/503/504 retry với backoff.
-- HTTP/2 multiplex trên một TCP connection nhưng còn head-of-line blocking ở TCP; HTTP/3 chuyển sang QUIC để hết.
-- Bẫy số 1: HTTP client không timeout, tạo mới mỗi request. Phải dùng chung (connection pool) và luôn đặt connect/read timeout.
-- CORS do trình duyệt thực thi để bảo vệ người dùng, không thay thế xác thực ở server.
+- Một request đi qua DNS (tên → IP), TCP (tin cậy), TLS (mã hoá), rồi mới tới HTTP.
+- Safe = không đổi trạng thái; idempotent = gọi 1 hay N lần, trạng thái cuối như nhau.
+- POST không idempotent, PATCH không đảm bảo; retry POST an toàn nhờ Idempotency-Key + UNIQUE constraint.
+- 401 = chưa xác thực, 403 = không có quyền; 4xx đừng retry (trừ 408, 429), 502/503/504 retry với backoff.
+- HTTP/2 multiplex trên một TCP connection nhưng còn head-of-line blocking ở TCP; HTTP/3 dùng QUIC để hết.
+- Bẫy số 1: HTTP client không timeout, tạo mới mỗi request; phải dùng chung và luôn đặt timeout.
+- CORS do trình duyệt thực thi để bảo vệ người dùng, không thay xác thực ở server.
 
-**Hình dung:** gửi thư qua bưu điện: DNS là danh bạ, TCP là chuyển phát có ký nhận, TLS là phong bì niêm phong, method và status code là mẫu thư cả hai bên đều hiểu.
+**Hình dung:** DNS là danh bạ, TCP là chuyển phát có ký nhận, TLS là phong bì niêm phong, method và status code là mẫu thư hai bên cùng hiểu.
 :::
 
 ::::sheet
@@ -105,7 +103,7 @@ Trình duyệt áp **same-origin policy**; **CORS** là cách server báo origin
 
 ## 1. Internet hoạt động như thế nào
 
-**Ý chính:** Internet là mạng của các mạng, mỗi máy có một địa chỉ IP. Gõ một URL thì trình duyệt hỏi DNS lấy IP, mở TCP, bắt tay TLS, rồi mới gửi HTTP request.
+**Ý chính:** mỗi máy có một IP; trình duyệt hỏi DNS lấy IP, mở TCP, bắt tay TLS, rồi mới gửi HTTP.
 
 ```mermaid
 sequenceDiagram
@@ -120,15 +118,19 @@ sequenceDiagram
   S-->>B: HTTP response: 200 OK + body
 ```
 
-- **IP address** định danh một máy (chính xác là network interface), như số nhà.
-- **DNS** dịch tên miền thành IP. Kết quả được cache ở trình duyệt, OS, resolver của nhà mạng, theo TTL (thời gian sống của bản cache).
-- **IP** định tuyến gói tin qua nhiều router, không đảm bảo tới nơi, không đảm bảo thứ tự.
-- **TCP** chạy trên IP, cho kết nối tin cậy: đánh số thứ tự, gửi lại gói mất, kiểm soát luồng. **Port** chọn ứng dụng nhận gói (80 HTTP, 443 HTTPS, 8080 hay dùng khi dev).
-- **HTTP** là giao thức tầng ứng dụng, chạy trên TCP (HTTP/1.1, HTTP/2) hoặc QUIC/UDP (HTTP/3).
+| Thành phần | Vai trò |
+| --- | --- |
+| IP address | Định danh một network interface, như số nhà |
+| DNS | Tên miền → IP, cache theo TTL ở trình duyệt, OS, resolver |
+| IP | Định tuyến gói qua router, không đảm bảo tới nơi hay thứ tự |
+| TCP | Kết nối tin cậy; **port** chọn ứng dụng (80 HTTP, 443 HTTPS, 8080 khi dev) |
+| HTTP | Tầng ứng dụng, trên TCP (HTTP/1.1, HTTP/2) hoặc QUIC/UDP (HTTP/3) |
 
-**Client và server.** *Client* là bên **chủ động gửi** request (trình duyệt, app điện thoại, service khác). *Server* chạy liên tục, **chờ** request rồi trả lời, có địa chỉ cố định. "Client/server" là **vai trò trong một lần giao tiếp**: service A gọi service B thì A là client, dù A là server với trình duyệt.
+Client/server là **vai trò trong một lần giao tiếp**: service A gọi service B thì A là client, dù A là server với trình duyệt.
 
 ::::deep[Hai nghĩa của "server", các loại server và mô hình phân tầng]
+DNS cache theo TTL (thời gian sống của bản cache), cả ở resolver của nhà mạng. TCP đánh số thứ tự, gửi lại gói mất, kiểm soát luồng. *Client* là bên **chủ động gửi** request (trình duyệt, app điện thoại, service khác); *server* chạy liên tục, **chờ** request rồi trả lời, có địa chỉ cố định.
+
 Mỗi server cung cấp một loại dịch vụ qua giao thức riêng: **web server** phục vụ trang web và API qua HTTP(S), **mail server** nhận và chuyển email qua SMTP (đọc thư bằng IMAP/POP3), **DNS server** trả lời câu hỏi tên miền. Mỗi máy có IP riêng (ví dụ PC của bạn `104.28.254.74`, mail server `172.33.17.88`, web server `138.98.66.90`), và tất cả nói chuyện với nhau qua chuỗi router, chính là Internet. Máy client thì bật tắt tuỳ ý; server cần IP tĩnh hoặc tên miền.
 
 Chữ "server" có hai nghĩa, phỏng vấn hay lẫn: **máy** (vật lý, máy ảo, container) và **tiến trình server** đang lắng nghe trên một port, ví dụ Tomcat nhúng trong app Spring Boot nghe 8080. Một máy có thể chạy nhiều tiến trình server (web ở 443, database ở 3306).
@@ -145,23 +147,25 @@ Mô hình phân tầng đơn giản hoá:
 
 ## 2. Web hoạt động như thế nào
 
-**Ý chính:** client (thường là trình duyệt) gửi HTTP request, server trả HTTP response: hoặc trang HTML dựng sẵn, hoặc chỉ dữ liệu JSON.
+**Ý chính:** client gửi HTTP request, server trả HTML dựng sẵn hoặc chỉ dữ liệu JSON.
 
 ### 2.1. Mô hình web truyền thống (server-side rendering)
 
-**Ý chính:** mỗi lần chuyển trang, server render HTML mới (JSP, Thymeleaf, PHP...). Đơn giản, SEO tốt, nhưng server gánh cả giao diện nên khó dùng chung cho mobile app.
+**Ý chính:** mỗi lần chuyển trang, server render HTML mới; SEO tốt nhưng khó dùng chung cho mobile app.
 
-Ba loại file, như một ngôi nhà:
+Phía Spring, request đi qua `DispatcherServlet` tới controller, rồi `ViewResolver` biến tên view thành HTML: xem [bài Spring MVC](/posts/spring-mvc-dispatcherservlet-va-view).
+
+::::deep[HTML, CSS, JavaScript]
+Server-side rendering dùng JSP, Thymeleaf, PHP...; đơn giản, nhưng server gánh cả giao diện. Ba loại file, như một ngôi nhà:
 
 - **HTML**: cấu trúc và nội dung (khung, tường).
 - **CSS**: trình bày, màu, font, bố cục (sơn, nội thất).
 - **JavaScript**: hành vi và tương tác (điện nước giúp nhà "hoạt động").
-
-Phía Spring, request đi qua `DispatcherServlet` tới controller, rồi `ViewResolver` biến tên view thành trang HTML: xem [bài Spring MVC](/posts/spring-mvc-dispatcherservlet-va-view).
+::::
 
 ### 2.2. Mô hình Web API
 
-**Ý chính:** server chỉ trả **dữ liệu** (thường JSON), client tự vẽ giao diện: SPA (React, Vue), mobile app hay service khác. Một backend phục vụ nhiều loại client cùng lúc; bài này tập trung vào mô hình này.
+**Ý chính:** server chỉ trả **dữ liệu** (thường JSON); SPA, mobile app hay service khác tự vẽ giao diện. Bài này tập trung vào mô hình này.
 
 ```mermaid
 flowchart LR
@@ -173,19 +177,17 @@ flowchart LR
 
 ### 2.3. HTTP và HTTPS
 
-**Ý chính:** HTTP không mã hoá, ai đứng giữa (Wi-Fi quán cà phê, proxy) cũng đọc và sửa được. HTTPS là HTTP chạy trên **TLS**, cho ba thứ: bảo mật, toàn vẹn, xác thực server.
+**Ý chính:** HTTP không mã hoá, ai đứng giữa cũng đọc và sửa được; HTTPS là HTTP trên **TLS**.
 
-**HTTP** (HyperText Transfer Protocol) là giao thức request/response, dạng text (HTTP/1.1) hoặc binary frame (HTTP/2, HTTP/3). TLS thêm:
-
-1. **Bảo mật (confidentiality)**: nội dung mã hoá đối xứng bằng khoá phiên.
-2. **Toàn vẹn (integrity)**: dữ liệu bị sửa trên đường sẽ bị phát hiện.
-3. **Xác thực server (authentication)**: certificate do CA (tổ chức cấp chứng chỉ được trình duyệt tin) ký chứng minh bạn đang nói với đúng `example.com`.
+| TLS cho | Nghĩa |
+| --- | --- |
+| Bảo mật (confidentiality) | Nội dung mã hoá đối xứng bằng khoá phiên |
+| Toàn vẹn (integrity) | Dữ liệu bị sửa trên đường sẽ bị phát hiện |
+| Xác thực server (authentication) | Certificate do CA ký chứng minh đúng `example.com` |
 
 :::pitfall[SSL đã bị khai tử: chỉ bật TLS 1.2 và TLS 1.3]{level=junior}
-Hay gặp cách gọi "SSL/TLS", nhưng SSL đã bị khai tử từ lâu (SSL 3.0 dính lỗ hổng POODLE). Ngày nay chỉ bật **TLS 1.2 và TLS 1.3**; "SSL" chỉ còn là cách gọi quen miệng.
+SSL 3.0 dính lỗ hổng POODLE; "SSL" chỉ còn là cách gọi quen miệng.
 :::
-
-Tóm tắt TLS 1.3 handshake:
 
 ```mermaid
 sequenceDiagram
@@ -197,13 +199,17 @@ sequenceDiagram
   C->>S: Finished + HTTP request đã mã hoá
 ```
 
-Khoá phiên tạo bằng trao đổi khoá tạm (ECDHE) nên có **forward secrecy**: lộ private key của server sau này cũng không giải mã được phiên cũ. Mã hoá bất đối xứng chỉ dùng lúc bắt tay; dữ liệu dùng mã hoá đối xứng (AES-GCM, ChaCha20) vì nhanh hơn nhiều.
+TLS thường **terminate ở load balancer hoặc ingress**; app biết request gốc là HTTPS qua `X-Forwarded-Proto`.
 
-Trong hệ thống thật, TLS thường được **terminate** (giải mã xong) **ở load balancer hoặc ingress** (Nginx, ALB). Phía sau là HTTP thuần trong mạng nội bộ, hoặc mTLS nếu cần zero-trust. App biết request gốc là HTTPS qua header `X-Forwarded-Proto` (Spring Boot: `server.forward-headers-strategy=framework`).
+::::deep[Forward secrecy và TLS termination]
+- HTTP (HyperText Transfer Protocol) là giao thức request/response, dạng text (HTTP/1.1) hoặc binary frame (HTTP/2, HTTP/3). Ví dụ người đứng giữa: Wi-Fi quán cà phê, proxy. CA là tổ chức cấp chứng chỉ được trình duyệt tin.
+- Khoá phiên tạo bằng trao đổi khoá tạm (ECDHE) nên có **forward secrecy**: lộ private key của server sau này cũng không giải mã được phiên cũ. Mã hoá bất đối xứng chỉ dùng lúc bắt tay; dữ liệu dùng mã hoá đối xứng (AES-GCM, ChaCha20) vì nhanh hơn nhiều.
+- Terminate là giải mã xong ở LB (Nginx, ALB). Phía sau là HTTP thuần trong mạng nội bộ, hoặc mTLS nếu cần zero-trust. Spring Boot: `server.forward-headers-strategy=framework`.
+::::
 
 ### 2.4. HTTP method và ngữ nghĩa
 
-**Ý chính:** mỗi method có hai thuộc tính cần thuộc: **safe** (không đổi trạng thái server) và **idempotent** (gọi một hay N lần, trạng thái cuối như nhau). Idempotency quyết định retry có an toàn không.
+**Ý chính:** cần thuộc **safe** và **idempotent** của từng method; idempotency quyết định retry có an toàn không.
 
 | Method | Dùng để | Safe | Idempotent | Có body |
 | --- | --- | --- | --- | --- |
@@ -215,32 +221,15 @@ Trong hệ thống thật, TLS thường được **terminate** (giải mã xong
 | PATCH | Sửa một phần | Không | Không đảm bảo | Có |
 | DELETE | Xoá resource | Không | Có | Thường không |
 
-::::deep[Bảng CRUD ↔ HTTP method và hành động ngoài CRUD]
-**CRUD tương ứng với method nào.** Đây là quy ước của REST, không phải luật của HTTP:
-
-| Thao tác CRUD | HTTP method | Ví dụ |
-| --- | --- | --- |
-| Create | `POST` (vào collection) | `POST /api/v1/courses` |
-| Read | `GET` | `GET /api/v1/courses/12` |
-| Update | `PUT` (thay toàn bộ) hoặc `PATCH` (sửa một phần) | `PATCH /api/v1/courses/12` |
-| Delete | `DELETE` | `DELETE /api/v1/courses/12` |
-
-Nhiều bảng chỉ ghi Update → PUT, nhưng thực tế phần lớn thao tác sửa là PATCH. Hành động không khớp CRUD (huỷ đơn, đánh dấu bài học đã xong) thường là `POST` lên sub-resource, ví dụ `POST /orders/145/cancel` (xem [phần 2](/posts/thiet-ke-rest-api-spring-boot)).
-::::
-
-- **PUT idempotent** vì gửi cùng một bản thể đầy đủ bao nhiêu lần cũng ra bản thể đó. **PATCH** thì tuỳ: `{"age": 30}` idempotent, `{"op": "increment", "path": "/balance", "value": 10}` thì không.
-- **Vì sao quan trọng:** mạng có thể timeout *sau khi* server đã xử lý xong, rồi client, proxy hay thư viện HTTP retry. GET/PUT/DELETE retry an toàn; POST (tạo đơn, chuyển tiền) có thể tạo bản ghi trùng.
-- **Cách chữa phổ biến: Idempotency-Key.** Client sinh một UUID cho mỗi thao tác; server lưu kết quả theo key và trả lại kết quả cũ khi gặp key trùng.
+Mạng có thể timeout *sau khi* server đã xử lý, rồi client retry: POST (tạo đơn, chuyển tiền) có thể tạo trùng. Cách chữa: **Idempotency-Key**, server lưu kết quả theo key và trả lại khi gặp key trùng.
 
 :::pitfall[Idempotent không có nghĩa là response giống nhau]{level=mid}
-`DELETE /users/34` lần đầu trả `204`, lần hai có thể trả `404`. Trạng thái server vẫn như nhau (user 34 không còn), nên vẫn idempotent.
+`DELETE /users/34` lần đầu `204`, lần hai `404`: trạng thái vẫn như nhau nên vẫn idempotent.
 :::
 
 :::pitfall[GET có side effect sẽ bị crawler, prefetch và cache kích hoạt]{level=junior}
-**GET không được có side effect.** Crawler, prefetch của trình duyệt và cache đều coi GET là an toàn, nên một link `GET /users/34/delete` có thể bị bot "click" và xoá dữ liệu thật.
+Link `GET /users/34/delete` có thể bị bot "click" và xoá dữ liệu thật.
 :::
-
-Idempotency-Key gọn trong Spring:
 
 ```java
 @PostMapping("/v1/orders")
@@ -256,9 +245,26 @@ public ResponseEntity<OrderResponse> create(
 }
 ```
 
+::::deep[Bảng CRUD ↔ HTTP method và hành động ngoài CRUD]
+**CRUD tương ứng với method nào.** Đây là quy ước của REST, không phải luật của HTTP:
+
+| Thao tác CRUD | HTTP method | Ví dụ |
+| --- | --- | --- |
+| Create | `POST` (vào collection) | `POST /api/v1/courses` |
+| Read | `GET` | `GET /api/v1/courses/12` |
+| Update | `PUT` (thay toàn bộ) hoặc `PATCH` (sửa một phần) | `PATCH /api/v1/courses/12` |
+| Delete | `DELETE` | `DELETE /api/v1/courses/12` |
+
+Nhiều bảng chỉ ghi Update → PUT, nhưng thực tế phần lớn thao tác sửa là PATCH. Hành động không khớp CRUD (huỷ đơn, đánh dấu bài học đã xong) thường là `POST` lên sub-resource, ví dụ `POST /orders/145/cancel` (xem [phần 2](/posts/thiet-ke-rest-api-spring-boot)).
+
+**PUT idempotent** vì gửi cùng một bản thể đầy đủ bao nhiêu lần cũng ra bản thể đó. **PATCH** thì tuỳ: `{"age": 30}` idempotent, `{"op": "increment", "path": "/balance", "value": 10}` thì không.
+
+Retry do client, proxy hay thư viện HTTP; GET/PUT/DELETE retry an toàn. Idempotency-Key: client sinh một UUID cho mỗi thao tác. **GET không được có side effect** vì crawler, prefetch của trình duyệt và cache đều coi GET là an toàn.
+::::
+
 ### 2.5. HTTP status code
 
-**Ý chính:** năm nhóm: `1xx` thông tin, `2xx` thành công, `3xx` chuyển hướng, `4xx` lỗi do client, `5xx` lỗi do server. Monitoring, retry và cache đều dựa vào nó.
+**Ý chính:** `1xx` thông tin, `2xx` thành công, `3xx` chuyển hướng, `4xx` lỗi client, `5xx` lỗi server.
 
 | Mã | Ý nghĩa | Khi nào dùng |
 | --- | --- | --- |
@@ -274,7 +280,11 @@ public ResponseEntity<OrderResponse> create(
 | 500 Internal Server Error | Lỗi không lường trước | Bug, exception chưa bắt |
 | 503 Service Unavailable | Tạm thời không phục vụ được | Quá tải, bảo trì; kèm `Retry-After` |
 
-Tên "401 Unauthorized" là di sản lịch sử; nghĩa đúng là **unauthenticated**. Lỗi phân quyền là 403.
+"401 Unauthorized" là tên lịch sử; nghĩa đúng là **unauthenticated**.
+
+:::pitfall[Trả 200 cho mọi lỗi làm hỏng monitoring, retry và cache]{level=junior}
+Đừng trả `200` kèm `{"success": false}`; 4xx thì client sửa request, 5xx thì retry với backoff.
+:::
 
 ::::deep[Các mã còn lại: 202, 301/308, 304, 405, 422, 502, 504]
 | Mã | Ý nghĩa | Khi nào dùng |
@@ -286,28 +296,22 @@ Tên "401 Unauthorized" là di sản lịch sử; nghĩa đúng là **unauthenti
 | 422 Unprocessable Content | Cú pháp đúng nhưng vi phạm nghiệp vụ | Ngày kết thúc trước ngày bắt đầu |
 | 502 Bad Gateway | Gateway nhận response lỗi từ upstream | Nginx gọi app đã chết |
 | 504 Gateway Timeout | Upstream không trả lời kịp | App xử lý quá lâu |
-::::
 
-:::pitfall[Trả 200 cho mọi lỗi làm hỏng monitoring, retry và cache]{level=junior}
-Đừng trả `200` kèm `{"success": false}` cho mọi lỗi. Phân biệt rõ 4xx (client phải sửa request, không nên retry) và 5xx (có thể retry với backoff).
-:::
+Lỗi phân quyền là 403. Monitoring, retry và cache đều dựa vào status code; 4xx không nên retry.
+::::
 
 ### 2.6. HTTP/1.1, HTTP/2, HTTP/3 và chuyện connection
 
-**Ý chính:** HTTP/2 ghép nhiều request trên một connection, HTTP/3 chuyển sang QUIC để mất gói không chặn mọi stream. Với backend, quan trọng hơn cả là dùng chung HTTP client và luôn đặt timeout.
+**Ý chính:** với backend, quan trọng hơn cả phiên bản là dùng chung HTTP client và luôn đặt timeout.
 
 | | HTTP/1.1 | HTTP/2 | HTTP/3 |
 | --- | --- | --- | --- |
-| Định dạng | Text | Binary frame | Binary frame |
-| Transport | TCP | TCP (trình duyệt chỉ dùng HTTP/2 kèm TLS) | QUIC trên UDP, TLS 1.3 nằm sẵn trong QUIC |
-| Nhiều request song song | Một connection xử lý từng request một; trình duyệt mở khoảng 6 connection mỗi host | **Multiplexing**: nhiều stream trên một connection | Multiplexing, các stream độc lập nhau |
-| Head-of-line blocking | Có ở tầng HTTP: request sau chờ request trước | Hết ở tầng HTTP nhưng còn ở tầng TCP: mất một gói thì mọi stream cùng chờ | Hết: mất gói chỉ làm chậm đúng stream đó |
-| Header | Gửi lặp lại nguyên văn mỗi request | Nén bằng HPACK | Nén bằng QPACK |
-| Thiết lập kết nối | TCP + TLS 1.3: khoảng 2 RTT | Như HTTP/1.1 | 1 RTT, kết nối lại có thể 0-RTT |
+| Transport | TCP | TCP | QUIC trên UDP |
+| Song song | ~6 connection mỗi host | **Multiplexing** trên một connection | Multiplexing, stream độc lập |
+| Head-of-line blocking | Ở tầng HTTP | Còn ở tầng TCP | Hết |
+| Thiết lập | ~2 RTT | Như HTTP/1.1 | 1 RTT, có thể 0-RTT |
 
-*Head-of-line blocking* (nghẽn đầu hàng): một gói kẹt ở đầu làm mọi thứ phía sau chờ, như xe chết máy ở làn duy nhất. *RTT*: thời gian một vòng đi về.
-
-**Dùng lại connection.** Mở TCP + TLS tốn vài round-trip và CPU cho handshake, nên HTTP client nào cũng có **connection pool** (bể connection mở sẵn để dùng lại). Tạo client (`HttpClient` của JDK, `RestClient`, `WebClient`) **một lần** rồi dùng chung, ví dụ làm một bean. Tạo mới mỗi request là bỏ pool và trả giá handshake mỗi lần.
+Mở TCP + TLS tốn handshake, nên tạo client (`HttpClient` của JDK, `RestClient`, `WebClient`) **một lần** rồi dùng chung để giữ **connection pool**.
 
 ```java
 // Tạo một lần, dùng chung cho cả ứng dụng: client tự giữ connection pool
@@ -326,19 +330,9 @@ HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.o
 System.out.println(response.version() + " " + response.statusCode());   // HTTP_2 200
 ```
 
-::::deep[Keep-alive, TIME_WAIT, HTTP/2 giữa các service và HTTP/3]
-- **Keep-alive.** HTTP/1.1 đã giữ connection lại sau response; pool của client dựa vào đó. Tạo client mới cho mỗi request còn có thể làm cạn port tạm (ephemeral port) vì quá nhiều connection nằm ở trạng thái `TIME_WAIT`. Số đo thật một connection mới (DNS + TCP + TLS 1.3, khoảng 166 ms so với 52 ms khi dùng lại) và TIME_WAIT nằm ở bên nào có ở [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
-- **HTTP/2 giữa các service.** gRPC chạy trên HTTP/2 nên hưởng multiplexing và streaming. Tomcat trong Spring Boot bật HTTP/2 bằng `server.http2.enabled=true`; nhưng nếu đã terminate TLS ở load balancer thì đoạn LB → app thường vẫn là HTTP/1.1, và vậy cũng ổn. Chọn REST hay gRPC giữa backend, và vì sao server push của HTTP/2 coi như đã bị bỏ, có ở [bài giao tiếp đồng bộ](/posts/giao-tiep-dong-bo-rest-grpc-http2).
-- **HTTP/3** thường chỉ xuất hiện ở CDN hoặc load balancer phía trước. Ứng dụng Java phía sau hiếm khi phải tự nói QUIC.
-::::
-
 :::pitfall[HTTP client không đặt timeout có thể treo thread vô thời hạn]{level=mid}
-`HttpURLConnection` (và `SimpleClientHttpRequestFactory`, factory mặc định của `RestTemplate`) có connect timeout và read timeout mặc định bằng 0, tức **chờ vô hạn**; `HttpClient` của JDK cũng không có timeout cho request nếu bạn không đặt.
-
-Service phía sau treo thì mỗi request gọi sang nó giữ một thread Tomcat (mặc định 200); hết thread là cả service ngừng phục vụ. Luôn đặt connect timeout (1–2 giây) và read timeout theo SLA từng dependency, chỉ retry method idempotent (có backoff), và thêm circuit breaker cho dependency hay chập chờn.
+Service phía sau treo thì mỗi request giữ một thread Tomcat (mặc định 200); hết thread là cả service ngừng. Luôn đặt connect timeout (1–2 giây) và read timeout.
 :::
-
-Với Spring, timeout đặt ở request factory của `RestClient`:
 
 ```java
 @Bean
@@ -350,16 +344,35 @@ RestClient paymentClient(RestClient.Builder builder) {
 }
 ```
 
-Chọn timeout, retry an toàn (backoff, jitter, idempotency key), circuit breaker và bulkhead có ở [Timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
+::::deep[Chi tiết các phiên bản HTTP]
+| | HTTP/1.1 | HTTP/2 | HTTP/3 |
+| --- | --- | --- | --- |
+| Định dạng | Text | Binary frame | Binary frame |
+| Header | Gửi lặp lại nguyên văn mỗi request | Nén bằng HPACK | Nén bằng QPACK |
+
+- HTTP/1.1: một connection xử lý từng request một, request sau chờ request trước. HTTP/2 hết nghẽn ở tầng HTTP nhưng mất một gói thì mọi stream cùng chờ; HTTP/3 mất gói chỉ làm chậm đúng stream đó.
+- Trình duyệt chỉ dùng HTTP/2 kèm TLS; TLS 1.3 nằm sẵn trong QUIC. Thiết lập ~2 RTT là TCP + TLS 1.3; 0-RTT là khi kết nối lại.
+- *Head-of-line blocking* (nghẽn đầu hàng): một gói kẹt ở đầu làm mọi thứ phía sau chờ, như xe chết máy ở làn duy nhất. *RTT*: thời gian một vòng đi về.
+- Connection pool là bể connection mở sẵn để dùng lại; handshake tốn vài round-trip và CPU. Client nên làm một bean; tạo mới mỗi request là bỏ pool và trả giá handshake mỗi lần.
+::::
+
+::::deep[Keep-alive, TIME_WAIT, HTTP/2 giữa các service và HTTP/3]
+- **Keep-alive.** HTTP/1.1 đã giữ connection lại sau response; pool của client dựa vào đó. Tạo client mới cho mỗi request còn có thể làm cạn port tạm (ephemeral port) vì quá nhiều connection nằm ở trạng thái `TIME_WAIT`. Số đo thật một connection mới (DNS + TCP + TLS 1.3, khoảng 166 ms so với 52 ms khi dùng lại) và TIME_WAIT nằm ở bên nào có ở [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
+- **HTTP/2 giữa các service.** gRPC chạy trên HTTP/2 nên hưởng multiplexing và streaming. Tomcat trong Spring Boot bật HTTP/2 bằng `server.http2.enabled=true`; nhưng nếu đã terminate TLS ở load balancer thì đoạn LB → app thường vẫn là HTTP/1.1, và vậy cũng ổn. Chọn REST hay gRPC giữa backend, và vì sao server push của HTTP/2 coi như đã bị bỏ, có ở [bài giao tiếp đồng bộ](/posts/giao-tiep-dong-bo-rest-grpc-http2).
+- **HTTP/3** thường chỉ xuất hiện ở CDN hoặc load balancer phía trước. Ứng dụng Java phía sau hiếm khi phải tự nói QUIC.
+- **Timeout mặc định.** `HttpURLConnection` (và `SimpleClientHttpRequestFactory`, factory mặc định của `RestTemplate`) có connect timeout và read timeout mặc định bằng 0, tức **chờ vô hạn**; `HttpClient` của JDK cũng không có timeout cho request nếu bạn không đặt. Read timeout đặt theo SLA từng dependency, chỉ retry method idempotent (có backoff), thêm circuit breaker cho dependency hay chập chờn. Với Spring, timeout đặt ở request factory của `RestClient`. Chọn timeout, retry an toàn (backoff, jitter, idempotency key), circuit breaker và bulkhead có ở [Timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
+::::
 
 ### 2.7. CORS: vì sao Postman gọi được còn trình duyệt thì không
 
-**Ý chính:** trình duyệt áp **same-origin policy**: script của một origin không được đọc response từ origin khác. **CORS** (Cross-Origin Resource Sharing) là cách server báo trình duyệt origin nào được phép. Postman và curl không phải trình duyệt nên bỏ qua hoàn toàn.
+**Ý chính:** trình duyệt áp **same-origin policy**; **CORS** là cách server báo origin nào được đọc response. Postman và curl không phải trình duyệt nên bỏ qua.
 
-*Origin* = scheme + host + port. `https://app.example.com` và `https://api.example.com` là hai origin khác nhau.
+*Origin* = scheme + host + port: `https://app.example.com` và `https://api.example.com` là hai origin.
 
-- **Request "đơn giản"** (GET, hoặc POST với content type của form, không header tuỳ chỉnh): gửi luôn kèm header `Origin`. Thiếu `Access-Control-Allow-Origin` khớp thì trình duyệt **không cho JavaScript đọc** response, dù request đã tới server và đã được xử lý.
-- **Các request còn lại** (PUT, PATCH, DELETE, `Content-Type: application/json`, header `Authorization`...): trình duyệt gửi trước một **preflight** `OPTIONS` để hỏi quyền, được phép mới gửi request thật.
+| Loại request | Trình duyệt làm gì |
+| --- | --- |
+| "Đơn giản" (GET, POST form, không header tuỳ chỉnh) | Gửi luôn kèm `Origin`; thiếu `Access-Control-Allow-Origin` khớp thì **không cho JavaScript đọc** response, dù server đã xử lý |
+| Còn lại (PUT, PATCH, DELETE, `Content-Type: application/json`, `Authorization`...) | Gửi **preflight** `OPTIONS` trước, được phép mới gửi request thật |
 
 ```mermaid
 sequenceDiagram
@@ -370,6 +383,10 @@ sequenceDiagram
   B->>A: PATCH /api/v1/orders/7 (Origin, Authorization)
   A-->>B: 200 + Access-Control-Allow-Origin: https://app.example.com
 ```
+
+:::pitfall[CORS không bảo vệ API khỏi client tuỳ ý]{level=mid}
+CORS bảo vệ *người dùng*, không bảo vệ API: xác thực và phân quyền vẫn làm ở server. Đừng phản chiếu mọi `Origin` gửi lên.
+:::
 
 ::::deep[Cấu hình CORS trong Spring MVC và Spring Security]
 ```java
@@ -388,25 +405,22 @@ class CorsConfig implements WebMvcConfigurer {
 ```
 
 Nếu dùng Spring Security, phải bật thêm `http.cors(Customizer.withDefaults())`. Nếu không, filter bảo mật chạy trước Spring MVC sẽ chặn preflight (không có token) bằng 401/403, và trình duyệt báo "lỗi CORS" dù cấu hình ở trên đúng.
-::::
 
-:::pitfall[CORS không bảo vệ API khỏi client tuỳ ý]{level=mid}
-CORS do **trình duyệt** thực thi. Nó bảo vệ *người dùng* khỏi trang độc hại đọc dữ liệu bằng phiên đăng nhập của họ, không bảo vệ API: xác thực và phân quyền vẫn phải làm ở server.
-
-Hai lỗi cấu hình hay gặp: `Access-Control-Allow-Origin: *` không dùng chung được với credentials, và "sửa" bằng cách phản chiếu mọi `Origin` gửi lên, khiến trang bất kỳ cũng đọc được dữ liệu của người dùng đang đăng nhập.
-:::
+CORS là cách server báo trình duyệt (CORS = Cross-Origin Resource Sharing); same-origin policy: script của một origin không được đọc response từ origin khác. CORS bảo vệ người dùng khỏi trang độc hại đọc dữ liệu bằng phiên đăng nhập của họ. Hai lỗi cấu hình hay gặp: `Access-Control-Allow-Origin: *` không dùng chung được với credentials, và phản chiếu mọi `Origin` khiến trang bất kỳ cũng đọc được dữ liệu của người dùng đang đăng nhập.
 
 Xác thực ở server làm bằng gì (session cookie với cờ bảo mật, hay JWT và refresh token) có ở [Xác thực: session cookie và JWT](/posts/xac-thuc-session-cookie-va-jwt). CORS cũng không chặn được CSRF, vì trình duyệt vẫn *gửi* request kèm cookie, chỉ không cho script đọc response; CSRF, XSS và cấu hình Spring Security 6 nằm ở [Tấn công web và OWASP Top 10](/posts/tan-cong-web-va-owasp-top-10).
+::::
 
-**Đọc tiếp:** [Phần 2: Thiết kế REST API và Spring Boot](/posts/thiet-ke-rest-api-spring-boot) dùng các ngữ nghĩa trên để đặt URL, phân trang và thiết kế format lỗi. Sau đó, [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao) đi sâu hơn: định nghĩa chặt của safe và idempotent, URL khi đi qua API gateway, cursor pagination và sắp xếp an toàn ở quy mô lớn.
+**Đọc tiếp:** [Phần 2: Thiết kế REST API và Spring Boot](/posts/thiet-ke-rest-api-spring-boot) (URL, phân trang, format lỗi), rồi [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao) (định nghĩa chặt của safe/idempotent, API gateway, cursor pagination, sắp xếp an toàn ở quy mô lớn).
 
 ## Ghi nhớ
 
-- Kể được các bước từ lúc gõ URL tới lúc nhận response (DNS, TCP, TLS, HTTP).
-- Giải thích được safe và idempotent, vì sao PATCH không đảm bảo idempotent, và cách retry POST không tạo trùng.
-- Chọn đúng status code cho 401/403, 400/409/422, và biết mã nào nên retry.
-- Giải thích được vì sao HTTP client phải dùng chung và luôn có timeout, và một dependency chậm kéo sập cả service ra sao.
-- Biết vì sao Postman gọi được mà trình duyệt báo lỗi CORS, và vì sao CORS không thay thế xác thực.
+- [ ] Kể được các bước từ gõ URL tới nhận response: DNS, TCP, TLS, HTTP.
+- [ ] Phân biệt safe và idempotent; biết vì sao PATCH không đảm bảo idempotent.
+- [ ] Retry POST không tạo trùng bằng Idempotency-Key + UNIQUE constraint.
+- [ ] Chọn đúng 401/403, 400/409/422, và biết mã nào nên retry.
+- [ ] HTTP client dùng chung và luôn có timeout; dependency chậm có thể kéo sập cả service.
+- [ ] Biết vì sao Postman gọi được mà trình duyệt lỗi CORS, và CORS không thay xác thực.
 
 ## Từ vựng tiếng Anh
 
@@ -424,3 +438,4 @@ Xác thực ở server làm bằng gì (session cookie với cờ bảo mật, h
 | preflight request | /ˈpriː.flaɪt rɪˈkwest/ | request thăm dò trước (CORS) | "The browser sends a preflight request before a cross-origin PATCH." |
 | connection pool | /kəˈnek.ʃən puːl/ | bể kết nối dùng lại | "We share one HTTP client so its connection pool is reused." |
 | timeout | /ˈtaɪm.aʊt/ | thời gian chờ tối đa | "Every outbound call has a connect timeout and a read timeout." |
+

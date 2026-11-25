@@ -1,6 +1,6 @@
 ---
 title: "Ước lượng và chia việc: khoảng tin cậy, PERT, spike và cách thương lượng phạm vi"
-description: "Vì sao ước lượng phần mềm hay trượt, chia một tính năng thành vertical slice và walking skeleton, ước lượng bằng khoảng thay vì một con số, three-point/PERT, reference class, story point hay ngày công, spike cho điều chưa biết, buffer, cách báo con số và thương lượng phạm vi, kèm ví dụ chia việc tích hợp VNPay."
+description: "Vì sao ước lượng phần mềm hay trượt, chia việc theo vertical slice và walking skeleton, báo khoảng thay vì một con số, PERT, reference class, story point hay ngày công, spike, buffer và thương lượng phạm vi, kèm ví dụ tích hợp VNPay."
 date: 2026-11-18
 area: devops-tooling
 level: senior
@@ -9,20 +9,18 @@ series: backend-advanced
 tags: [estimation, planning, pert, story-points, scope-negotiation]
 ---
 
-"Bao lâu thì xong?" là câu hỏi senior bị hỏi nhiều nhất, và trả lời bằng một con số đơn lẻ là cách nhanh nhất để mất uy tín. Bài này là quy trình ước lượng *công việc*, từ chia việc tới báo con số và thương lượng phạm vi, kèm ví dụ "thêm thanh toán VNPay vào booking service" (ước lượng năng lực hệ thống ở [back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope)).
+"Bao lâu thì xong?" là câu senior bị hỏi nhiều nhất, và trả lời bằng một con số đơn lẻ là cách nhanh nhất để mất uy tín. Bài này đi từ chia việc tới báo con số, với ví dụ "thêm thanh toán VNPay vào booking service". Ước lượng năng lực hệ thống nằm ở [back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope).
 
 :::summary
-- Ước lượng là **dự báo có độ bất định**, không phải lời hứa. Luôn báo khoảng kèm độ tin cậy: "6–9 ngày, 80% xong trước ngày 9".
-- Chia theo **vertical slice** (mỗi việc chạy được từ API tới DB), bắt đầu bằng **walking skeleton**; việc nào > 3 ngày thì chia tiếp.
-- Three-point/PERT: E = (O + 4M + P) / 6, độ lệch ≈ (P − O) / 6. Tổng nhiều việc: cộng E, độ lệch cộng theo căn bậc hai, nhưng chỉ đúng nếu các rủi ro độc lập.
-- Điều chưa biết thì **không ước lượng, mà timebox một spike** để biến nó thành điều đã biết.
-- Ngày công lý tưởng khác ngày lịch: nhân với focus factor, cộng thời gian chờ review, chờ bên thứ ba.
-- Bẫy số 1: mặc cả con số thay vì mặc cả phạm vi. Khi deadline cố định, cắt scope chứ không "cố gắng hơn".
+- Ước lượng là **dự báo có độ bất định**: báo khoảng kèm độ tin cậy, "6–9 ngày, 80% xong trước ngày 9".
+- Chia theo **vertical slice**, bắt đầu bằng **walking skeleton**; việc nào > 3 ngày thì chia tiếp.
+- PERT: E = (O + 4M + P) / 6, σ ≈ (P − O) / 6; cộng σ theo căn bậc hai chỉ đúng khi độc lập.
+- Điều chưa biết thì **không ước lượng, mà timebox một spike**.
+- Ngày công khác ngày lịch: nhân focus factor, cộng thời gian chờ review và bên thứ ba.
+- Bẫy số 1: mặc cả con số thay vì mặc cả phạm vi; deadline cố định thì cắt scope.
 
-**Hình dung:** ước lượng như dự báo thời tiết: "70% có mưa chiều mai" hữu ích hơn "mai mưa lúc 15:00", và bản tin được cập nhật mỗi ngày.
+**Hình dung:** "70% có mưa chiều mai" hữu ích hơn "mai mưa lúc 15:00", và bản tin cập nhật mỗi ngày.
 :::
-
-**Sơ đồ tóm tắt:**
 
 ```mermaid
 flowchart LR
@@ -106,30 +104,36 @@ Không vừa deadline thì đưa **menu** về phạm vi hoặc nguồn lực, �
 
 ## 1. Vì sao ước lượng hay trượt
 
-**Ý chính:** trượt hiếm khi vì dev tính kém, mà vì việc chưa chia đủ nhỏ, việc "vô hình" bị quên, và con người vốn lạc quan.
+**Ý chính:** việc chưa chia đủ nhỏ, việc "vô hình" bị quên, và con người vốn lạc quan.
 
-| Nguyên nhân | Biểu hiện | Cách chữa |
-| --- | --- | --- |
-| Planning fallacy (ngộ nhận lập kế hoạch: tưởng tượng kịch bản suôn sẻ) | "Code 2 ngày là xong" | Ước lượng thêm P (bi quan), so với lịch sử |
-| Việc vô hình | Quên review, test, migration, deploy, tài liệu | Checklist "definition of done" |
-| Chưa chia nhỏ | Một việc "tích hợp thanh toán: 5 ngày" | Chia tới khi mỗi việc ≤ 2–3 ngày |
-| Neo (anchoring) | Sếp nói "chắc 1 tuần nhỉ?" trước khi bạn tính | Tự ước lượng trước khi nghe con số khác |
-| Nhầm effort với duration | 5 ngày công = 5 ngày lịch | Nhân focus factor (thường 50–70%, ước lượng) |
-
-Cone of uncertainty (nón bất định, Boehm và McConnell): lúc mới có ý tưởng, sai số có thể từ 0,25× tới 4×. Khoảng chỉ hẹp khi bạn chủ động giảm bất định (làm rõ yêu cầu, spike, skeleton).
+| Nguyên nhân | Cách chữa |
+| --- | --- |
+| Planning fallacy: tưởng suôn sẻ | Ước lượng thêm P, so với lịch sử |
+| Quên review, test, migration, deploy | Checklist "definition of done" |
+| Một việc "tích hợp thanh toán: 5 ngày" | Chia tới khi mỗi việc ≤ 2–3 ngày |
+| Neo (anchoring) vào con số của sếp | Tự ước lượng trước |
+| 5 ngày công = 5 ngày lịch | Nhân focus factor (thường 50–70%) |
 
 :::pitfall[Ước lượng chỉ phần code]
-Dev hay ước lượng thời gian gõ code rồi coi là tổng, quên test, review, migration, cấu hình, deploy và theo dõi. Dùng definition of done làm checklist.
+Quên test, review, migration, cấu hình, deploy và theo dõi; dùng definition of done làm checklist.
 :::
+
+::::deep[Cone of uncertainty và các biểu hiện]
+- Cone of uncertainty (nón bất định, Boehm và McConnell): lúc mới có ý tưởng, sai số có thể từ 0,25× tới 4×. Khoảng chỉ hẹp khi chủ động giảm bất định: làm rõ yêu cầu, spike, skeleton.
+- Planning fallacy là ngộ nhận lập kế hoạch, biểu hiện điển hình: "Code 2 ngày là xong". Neo: sếp nói "chắc 1 tuần nhỉ?" trước khi bạn tính.
+- Nhầm effort với duration; focus factor 50–70% là ước lượng.
+::::
 
 ## 2. Chia việc: vertical slice và walking skeleton
 
-**Ý chính:** chia theo lát dọc, mỗi lát là một hành vi chạy được qua mọi tầng. Chia theo tầng (hết DB, rồi service, rồi API) thì tới cuối mới biết các tầng có khớp không.
+**Ý chính:** mỗi lát là một hành vi chạy được qua mọi tầng; chia theo tầng thì tới cuối mới biết các tầng có khớp không.
 
-- **Walking skeleton** (khung xương biết đi, Alistair Cockburn): bản nhỏ nhất chạy end-to-end qua mọi thành phần thật, deploy được. Nó kéo rủi ro tích hợp về đầu dự án.
-- **Vertical slice:** "tạo URL thanh toán" (API + ký + lưu attempt) là một lát; "viết toàn bộ entity" thì không.
-- **Kích thước:** mỗi việc 0,5–3 ngày; lớn hơn thì còn giấu việc con.
-- **Ba loại việc:** đã biết (ước lượng), chưa biết (spike), phụ thuộc ngoài (theo dõi riêng).
+| Khái niệm | Nghĩa |
+| --- | --- |
+| Walking skeleton | Bản nhỏ nhất chạy end-to-end, deploy được; kéo rủi ro tích hợp về đầu |
+| Vertical slice | "Tạo URL thanh toán" (API + ký + lưu attempt); không phải "viết toàn bộ entity" |
+| Kích thước | 0,5–3 ngày; lớn hơn là còn giấu việc con |
+| Ba loại việc | Đã biết (ước lượng), chưa biết (spike), phụ thuộc ngoài (theo dõi riêng) |
 
 ```mermaid
 flowchart TB
@@ -144,34 +148,45 @@ flowchart TB
 ```
 
 :::tradeoff[Chia theo tầng hay theo lát dọc]
-Chia theo tầng dễ giao song song (một người DB, một người API), nhưng giá trị chỉ có khi mọi tầng xong và lỗi tích hợp lộ ra muộn nhất. Lát dọc đôi khi làm hai người đụng cùng file, bù lại mỗi lát chứng minh tiến độ thật và dừng ở lát nào cũng ship được.
+Chia theo tầng dễ giao song song nhưng lỗi tích hợp lộ muộn nhất. Lát dọc chứng minh tiến độ thật, dừng ở lát nào cũng ship được.
 :::
+
+::::deep[Nguồn gốc và chi phí của lát dọc]
+- Walking skeleton (khung xương biết đi) là thuật ngữ của Alistair Cockburn.
+- Chia theo tầng: một người DB, một người API; giá trị chỉ có khi mọi tầng xong.
+- Lát dọc đôi khi làm hai người đụng cùng file.
+::::
 
 ## 3. Khoảng tin cậy thay vì một con số
 
-**Ý chính:** "8 ngày" nghe chắc nhưng giấu rủi ro; "6–11 ngày, 80% xong trước ngày 10" cho người nghe biết nên lập kế hoạch thế nào.
+**Ý chính:** "8 ngày" giấu rủi ro; "6–11 ngày, 80% xong trước ngày 10" giúp người nghe lập kế hoạch.
 
-**Three-point estimate** cho từng việc:
+| Điểm | Nghĩa |
+| --- | --- |
+| **O** (optimistic) | Mọi thứ suôn sẻ |
+| **M** (most likely) | Điều bạn nghĩ sẽ xảy ra |
+| **P** (pessimistic) | Rủi ro hợp lý xảy ra, không tính thảm hoạ |
 
-- **O** (optimistic, lạc quan): mọi thứ suôn sẻ.
-- **M** (most likely, khả năng cao nhất): điều bạn nghĩ sẽ xảy ra.
-- **P** (pessimistic, bi quan): những rủi ro hợp lý xảy ra, không tính thảm hoạ.
-
-PERT (từ quản lý dự án những năm 1950) gộp thành **E = (O + 4M + P) / 6**, độ lệch **σ ≈ (P − O) / 6**. Thời gian làm phần mềm lệch phải (trễ thì trễ nhiều, sớm thì sớm ít), nên E thường lớn hơn M.
-
-Cộng nhiều việc: E tổng là tổng các E; σ tổng là √(Σσ²) **nếu các việc độc lập**. Thực tế rủi ro hay dính nhau (cùng một tài liệu sai), nên con số này đánh giá thấp rủi ro. "E + 1σ" xấp xỉ mức 84% nếu tổng gần phân phối chuẩn: điểm khởi đầu, không phải sự thật.
+PERT: **E = (O + 4M + P) / 6**, **σ ≈ (P − O) / 6**. Cộng nhiều việc: E tổng = ΣE, σ tổng = √(Σσ²) **nếu độc lập**; rủi ro hay dính nhau nên σ này thấp hơn thực tế.
 
 :::til[E lớn hơn M là bình thường]
-O = 1, M = 2, P = 6 cho E = (1 + 8 + 6) / 6 = 2,5 ngày: phía bi quan kéo trung bình lên. Báo M làm "con số dự kiến" là luôn báo thiếu.
+O = 1, M = 2, P = 6 cho E = (1 + 8 + 6) / 6 = 2,5 ngày; báo M làm "con số dự kiến" là luôn báo thiếu.
 :::
+
+::::deep[PERT và phân phối lệch phải]
+- PERT có từ quản lý dự án những năm 1950.
+- Thời gian làm phần mềm lệch phải (trễ thì trễ nhiều, sớm thì sớm ít), nên E thường lớn hơn M.
+- Rủi ro dính nhau, ví dụ cùng một tài liệu sai.
+- "E + 1σ" xấp xỉ mức 84% nếu tổng gần phân phối chuẩn: điểm khởi đầu, không phải sự thật.
+::::
 
 ## 4. Reference class: nhìn lịch sử thay vì nhìn vào trong
 
-**Ý chính:** ngoài cách từ trong ra (chia việc, cộng lại), hỏi từ ngoài vào: việc *tương tự* trước đây thực tế mất bao lâu? Đó là reference class forecasting (Kahneman và Tversky đặt nền, Flyvbjerg áp dụng cho dự án lớn).
-
-Hai góc nhìn lệch nhau nhiều là tín hiệu bảng chia việc còn thiếu.
+**Ý chính:** hỏi thêm việc *tương tự* trước đây thực tế mất bao lâu; lệch nhiều so với bảng chia việc là bảng còn thiếu.
 
 ::::deep[Làm reference class cho team trong 30 phút]
+Reference class forecasting: Kahneman và Tversky đặt nền, Flyvbjerg áp dụng cho dự án lớn.
+
 1. Chọn lớp tham chiếu: "tích hợp API bên thứ ba có callback", không phải "tích hợp VNPay".
 2. Lấy 3–5 việc cũ trong Jira/Git: ước lượng ban đầu và ngày lên production.
 3. Tính tỉ lệ thực tế / ước lượng. Team thường trượt 1,5× thì nhân ước lượng mới với 1,5 cho tới khi chứng minh được đã khác.
@@ -180,10 +195,13 @@ Hai góc nhìn lệch nhau nhiều là tín hiệu bảng chia việc còn thi�
 
 ## 5. Story point hay ngày công
 
-**Ý chính:** story point đo độ lớn tương đối để team lập kế hoạch theo velocity; ngày công là ngôn ngữ của người ngoài team. Dùng point bên trong, nói ngày dạng khoảng với stakeholder.
+**Ý chính:** point dùng trong team để lập kế hoạch theo velocity; với stakeholder thì nói ngày dạng khoảng.
 
-- **Point** hợp với team ổn định, sprint đều: ước lượng nhanh bằng so sánh, ít bị neo theo người làm nhanh/chậm.
-- **Ngày dạng khoảng** hợp với việc một lần và team mới.
+Công cụ nào cũng được, miễn ra **khoảng** và **hiệu chỉnh bằng số thực tế**.
+
+:::pitfall[Dùng velocity để so sánh hai team]
+40 point/sprint không "nhanh hơn" 20 point của team khác; velocity thành chỉ tiêu thì point tự phình.
+:::
 
 ::::deep[Bảng so sánh story point và ngày công]
 | | Story point | Ngày công (dạng khoảng) |
@@ -192,75 +210,83 @@ Hai góc nhìn lệch nhau nhiều là tín hiệu bảng chia việc còn thi�
 | Hợp khi | Team ổn định, sprint đều, cần dự báo theo velocity | Stakeholder hỏi ngày, team mới, việc một lần |
 | Ưu | Ít bị neo theo người làm nhanh/chậm, ước lượng nhanh bằng so sánh | Ai cũng hiểu, gắn trực tiếp với lịch |
 | Nhược | Bị biến thành KPI, so velocity giữa team (vô nghĩa) | Dễ bị hiểu thành cam kết, quên focus factor |
+
+Ron Jeffries, người hay được gắn với story point, từng nói ông hối tiếc nếu góp phần tạo ra nó, vì point hay bị dùng đo năng suất. Point của mỗi team là một thước riêng, và khi thành chỉ tiêu thì mất giá trị dự báo.
 ::::
-
-Ron Jeffries, người hay được gắn với story point, từng nói ông hối tiếc nếu góp phần tạo ra nó, vì point hay bị dùng đo năng suất. Công cụ nào cũng được, miễn ra **khoảng** và được **hiệu chỉnh bằng số thực tế**.
-
-:::pitfall[Dùng velocity để so sánh hai team]
-Point của mỗi team là một thước riêng: 40 point/sprint không "nhanh hơn" 20 point của team khác. Khi velocity thành chỉ tiêu, point tự phình ra và mất giá trị dự báo.
-:::
 
 ## 6. Điều chưa biết, spike và buffer
 
-**Ý chính:** điều chưa biết thì làm một **spike** có timebox (khảo sát cố định thời gian, đầu ra là kiến thức, không phải code production). Rủi ro đã biết gom vào một buffer chung ở cuối, không rải đệm vào từng việc.
+**Ý chính:** điều chưa biết thì làm **spike** có timebox; rủi ro đã biết gom vào một buffer chung ở cuối.
 
-- **Spike:** "1 ngày: chạy sandbox, ký và verify một giao dịch, đọc spec IPN". Hết timebox thì dừng, báo và ước lượng lại. Đầu ra là ghi chú, ADR hoặc prototype vứt đi.
-- **Đệm từng việc** bị Parkinson's law (việc nở ra cho vừa thời gian được cho) ăn mất. **Buffer chung** (kiểu critical chain) nhìn thấy được và tiêu có chủ đích.
-- **Sổ rủi ro:** xác suất, tác động (ngày), dấu hiệu sớm, cách giảm. Rủi ro lớn mà làm được sớm thì đẩy lên đầu.
+| Công cụ | Cách dùng |
+| --- | --- |
+| Spike | "1 ngày: chạy sandbox, ký và verify một giao dịch, đọc spec IPN"; hết giờ thì dừng, ước lượng lại |
+| Buffer chung | Đệm từng việc bị Parkinson's law ăn mất; buffer chung thấy được |
+| Sổ rủi ro | Xác suất, tác động (ngày), dấu hiệu sớm, cách giảm |
+
+::::deep[Spike và buffer chi tiết]
+- Spike là khảo sát cố định thời gian, đầu ra là kiến thức, không phải code production: ghi chú, ADR hoặc prototype vứt đi.
+- Parkinson's law: việc nở ra cho vừa thời gian được cho. Buffer chung theo kiểu critical chain, tiêu có chủ đích.
+- Rủi ro lớn mà làm được sớm thì đẩy lên đầu.
+::::
 
 ## 7. Báo con số và thương lượng phạm vi
 
-**Ý chính:** ước lượng tốt gồm khoảng, giả định, rủi ro và ngày cập nhật. Không vừa deadline thì đưa lựa chọn về phạm vi hoặc nguồn lực, đừng tự hạ con số.
-
-Mẫu báo ước lượng:
+**Ý chính:** báo khoảng, giả định, rủi ro và ngày cập nhật; không vừa deadline thì đưa menu, đừng tự hạ con số.
 
 > **Ước lượng:** 4–6 tuần cho 1 dev, 80% xong trước tuần 5. **Giả định:** VNPay cấp tài khoản production trước tuần 4; chỉ thanh toán thẻ nội địa. **Rủi ro lớn nhất:** IPN về sau khi giữ chỗ hết hạn. **Cập nhật tiếp:** sau spike, thứ Sáu này.
 
-Khi deadline cố định, đưa **menu** chứ không nói "không":
-
 | Lựa chọn | Đổi lại |
 | --- | --- |
-| Cắt scope: ship luồng chính, đối soát tự động làm sau (đối soát tay tạm thời) | Vận hành tốn công vài tuần |
-| Thêm người cho các lát độc lập | Chi phí onboard; Brooks's law: thêm người vào dự án đang trễ thường làm trễ hơn |
-| Giữ nguyên scope, lùi ngày | Ảnh hưởng kế hoạch marketing |
+| Cắt scope: ship luồng chính, đối soát tự động làm sau | Đối soát tay vài tuần |
+| Thêm người cho các lát độc lập | Onboard; Brooks's law: thường trễ hơn |
+| Giữ scope, lùi ngày | Ảnh hưởng kế hoạch marketing |
 
 :::tradeoff[Cắt scope hay cắt chất lượng]
-Cắt scope đảo ngược được: phần bị cắt làm sau. Cắt chất lượng (bỏ test, bỏ idempotency) thì nợ tích lại và trả bằng sự cố, nhất là với thanh toán. Senior cắt scope trước và nói rõ phần chất lượng nào không được cắt.
+Cắt scope đảo ngược được; cắt chất lượng (bỏ test, bỏ idempotency) thì trả bằng sự cố. Cắt scope trước, nói rõ phần nào không được cắt.
 :::
+
+::::deep[Brooks's law và cắt chất lượng]
+- Brooks's law: thêm người vào dự án đang trễ thường làm trễ hơn, vì chi phí onboard.
+- Khi deadline cố định, đưa menu chứ không nói "không". Cắt chất lượng đặc biệt nguy hiểm với thanh toán.
+::::
 
 ## 8. Theo dõi và ước lượng lại
 
-**Ý chính:** ước lượng được cập nhật khi có thông tin mới. Báo trễ sớm là chuyên nghiệp; báo vào ngày cuối mới là vấn đề.
+**Ý chính:** báo trễ sớm là chuyên nghiệp; báo vào ngày cuối mới là vấn đề.
 
-- Đếm **lát đã chạy trên staging**, không đếm "% code đã viết": việc "90% xong" thường còn nửa công sức.
-- Burn-up chart (đường tổng phạm vi và đường đã xong) cho thấy cả lúc phạm vi phình.
-- Lát nào lệch quá 50% thì ước lượng lại phần còn lại và báo ngay, kèm menu ở mục 7.
+- Đếm **lát chạy trên staging**, không đếm "% code": "90% xong" thường còn nửa công sức.
+- Burn-up chart thấy cả lúc phạm vi phình.
+- Lệch quá 50% thì ước lượng lại, báo ngay kèm menu ở mục 7.
 - Xong dự án, ghi tỉ lệ thực tế/ước lượng vào lớp tham chiếu (mục 4).
+
+::::deep[Burn-up chart]
+Burn-up chart gồm đường tổng phạm vi và đường đã xong. Ước lượng được cập nhật khi có thông tin mới.
+::::
 
 ## 9. Ví dụ: thêm thanh toán VNPay vào booking service
 
-**Ý chính:** chia luồng ở bài [tích hợp cổng thanh toán VNPay](/posts/tich-hop-cong-thanh-toan-vnpay) thành lát dọc, ước lượng ba điểm, tách phụ thuộc ngoài, quy về ngày lịch: khoảng 5 tuần cho 1 dev.
+**Ý chính:** chia luồng ở bài [tích hợp cổng thanh toán VNPay](/posts/tich-hop-cong-thanh-toan-vnpay) thành lát dọc, ước lượng ba điểm, quy về ngày lịch: khoảng 5 tuần cho 1 dev.
 
-Giả định: booking service đã giữ chỗ có hạn; chỉ redirect thanh toán thẻ nội địa; một dev quen Spring Boot. Số là ngày công lý tưởng, ước lượng minh hoạ.
+Giả định: đã giữ chỗ có hạn, chỉ thẻ nội địa, một dev quen Spring Boot; số là ngày công lý tưởng.
 
-| # | Việc (lát) | O | M | P | E | Rủi ro chính |
-| --- | --- | --- | --- | --- | --- | --- |
-| 0 | Spike: sandbox, ký HMAC-SHA512, đọc spec IPN (timebox) | 1 | 1 | 1 | 1,00 | Tài liệu thiếu |
-| 1 | Bảng `payment_attempt`, state machine, migration | 1 | 1,5 | 3 | 1,67 | Thiết kế trạng thái sai |
-| 2 | API tạo URL thanh toán (ký, số tiền ×100, `vnp_TxnRef`) | 0,5 | 1 | 2 | 1,08 | Sai thứ tự tham số khi ký |
-| 3 | IPN handler: verify chữ ký, idempotent, mã phản hồi | 1 | 2 | 4 | 2,17 | Gọi trùng, xử lý song song |
-| 4 | Return URL: chỉ hiển thị, không tin kết quả | 0,5 | 0,5 | 1 | 0,58 | Thấp |
-| 5 | IPN tới sau khi giữ chỗ hết hạn: hoàn tiền/xử lý tay | 1 | 2 | 5 | 2,33 | Quy trình nghiệp vụ chưa rõ |
-| 6 | Job đối soát (query giao dịch treo) | 1 | 2 | 4 | 2,17 | Rate limit của cổng |
-| 7 | Metric, alert, secret, cấu hình theo môi trường | 0,5 | 1 | 2 | 1,08 | Thấp |
-| 8 | Test end-to-end trên sandbox, QA | 1 | 2 | 4 | 2,17 | Sandbox chập chờn |
-| 9 | Deploy sau feature flag, canary | 0,5 | 1 | 2 | 1,08 | Thấp |
-| | **Tổng** | **8** | **14** | **28** | **15,33** | |
+| # | Việc (lát) | O | M | P | E |
+| --- | --- | --- | --- | --- | --- |
+| 0 | Spike: sandbox, ký HMAC-SHA512, đọc spec IPN (timebox) | 1 | 1 | 1 | 1,00 |
+| 1 | Bảng `payment_attempt`, state machine, migration | 1 | 1,5 | 3 | 1,67 |
+| 2 | API tạo URL thanh toán (ký, số tiền ×100, `vnp_TxnRef`) | 0,5 | 1 | 2 | 1,08 |
+| 3 | IPN handler: verify chữ ký, idempotent, mã phản hồi | 1 | 2 | 4 | 2,17 |
+| 4 | Return URL: chỉ hiển thị, không tin kết quả | 0,5 | 0,5 | 1 | 0,58 |
+| 5 | IPN tới sau khi giữ chỗ hết hạn: hoàn tiền/xử lý tay | 1 | 2 | 5 | 2,33 |
+| 6 | Job đối soát (query giao dịch treo) | 1 | 2 | 4 | 2,17 |
+| 7 | Metric, alert, secret, cấu hình theo môi trường | 0,5 | 1 | 2 | 1,08 |
+| 8 | Test end-to-end trên sandbox, QA | 1 | 2 | 4 | 2,17 |
+| 9 | Deploy sau feature flag, canary | 0,5 | 1 | 2 | 1,08 |
+| | **Tổng** | **8** | **14** | **28** | **15,33** |
 
-- Tổng M = 14 nhưng tổng E = 15,3 ngày công; σ ≈ 1,2 nếu độc lập, mức ~84% ≈ 16,6. Việc 3, 5, 6 dính chung rủi ro "hiểu sai spec IPN", nên thực tế khoảng rộng hơn.
-- Focus factor 65% (ước lượng): 15,3 / 0,65 ≈ 23,6 và 16,6 / 0,65 ≈ 25,5 ngày làm việc. Báo: **4–6 tuần, ~80% xong trong 5 tuần**.
-- Phụ thuộc ngoài, không cộng vào ngày công: VNPay duyệt tài khoản production; nghiệp vụ chốt chính sách hoàn tiền (việc 5).
-- Thứ tự: spike → skeleton (việc 1 + 2 + IPN tối giản trên staging) → 3, 5 (rủi ro cao làm sớm) → 6, 7, 8 → 9. Nếu phải cắt: việc 6 tạm thay bằng đối soát tay hằng ngày.
+- Tổng E = 15,3 ngày công, mức ~84% ≈ 16,6; focus 65% thành ≈ 23,6–25,5 ngày làm việc. Báo: **4–6 tuần, ~80% xong trong 5 tuần**.
+- Phụ thuộc ngoài, không cộng vào: VNPay duyệt tài khoản production; chốt chính sách hoàn tiền (việc 5).
+- Làm việc rủi ro (3, 5) sớm; phải cắt thì việc 6 tạm thay bằng đối soát tay hằng ngày.
 
 ```mermaid
 flowchart LR
@@ -275,6 +301,10 @@ flowchart LR
 ```
 
 ::::deep[Cách tính PERT cho bảng VNPay, từng dòng]
+Rủi ro chính từng việc: 0: Tài liệu thiếu; 1: Thiết kế trạng thái sai; 2: Sai thứ tự tham số khi ký; 3: Gọi trùng, xử lý song song; 4: Thấp; 5: Quy trình nghiệp vụ chưa rõ; 6: Rate limit của cổng; 7: Thấp; 8: Sandbox chập chờn; 9: Thấp.
+
+Tổng M = 14 nhưng tổng E = 15,3; σ ≈ 1,2 nếu độc lập. Việc 3, 5, 6 dính chung rủi ro "hiểu sai spec IPN", nên thực tế khoảng rộng hơn. Focus factor 65% là ước lượng: 15,3 / 0,65 ≈ 23,6 và 16,6 / 0,65 ≈ 25,5. Thứ tự đầy đủ: spike → skeleton (việc 1 + 2 + IPN tối giản trên staging) → 3, 5 → 6, 7, 8 → 9.
+
 E = (O + 4M + P) / 6, σ = (P − O) / 6.
 
 | # | E | σ | σ² |
@@ -338,11 +368,12 @@ Em đề xuất phương án 1. Phần không cắt: verify chữ ký và idempo
 
 ## Ghi nhớ
 
-- Giải thích được vì sao báo một con số đơn lẻ là sai, và cách báo khoảng kèm độ tin cậy.
-- Chia được một tính năng thành walking skeleton và các lát dọc 0,5–3 ngày.
-- Tính được PERT và biết vì sao √(Σσ²) đánh giá thấp rủi ro khi các việc dính nhau.
-- Biết khi nào dùng story point, khi nào dùng ngày, và khi nào cần spike.
-- Khi deadline không vừa, đưa được menu lựa chọn về phạm vi thay vì "em cố".
+- [ ] Không báo một con số đơn lẻ; báo khoảng kèm độ tin cậy.
+- [ ] Chia tính năng thành walking skeleton và lát dọc 0,5–3 ngày.
+- [ ] Tính được PERT; biết √(Σσ²) đánh giá thấp rủi ro khi các việc dính nhau.
+- [ ] Biết lúc dùng story point, lúc dùng ngày, lúc cần spike.
+- [ ] Đổi ngày công sang ngày lịch bằng focus factor.
+- [ ] Deadline không vừa thì đưa menu về phạm vi thay vì "em cố".
 
 ## Từ vựng tiếng Anh
 
@@ -361,3 +392,4 @@ Em đề xuất phương án 1. Phần không cắt: verify chữ ký và idempo
 ---
 
 *Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.*
+

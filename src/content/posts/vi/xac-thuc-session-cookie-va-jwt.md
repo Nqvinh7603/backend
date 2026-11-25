@@ -11,17 +11,17 @@ tags: [authentication, session-cookie, jwt, refresh-token, spring-security]
 
 > Cụm bài **Bảo mật backend**: [1. Encoding, hash, mã hoá và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so) · [2. Lưu mật khẩu và mã hoá dữ liệu cá nhân](/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · [3. Tấn công web và OWASP Top 10](/posts/tan-cong-web-va-owasp-top-10) · **4. Xác thực: session, cookie và JWT** · [5. Phân quyền, SSO và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2)
 
-Bài này trả lời "ai đang gọi API?" bằng Basic auth, API key, session cookie và JWT. Đọc xong, bạn chọn được session hay JWT, biết lưu, thu hồi và xoay vòng token. Câu "được làm gì?" ở [phần 5](/posts/phan-quyen-rbac-sso-va-oauth2); nên đọc [phần 1](/posts/ma-hoa-hash-va-chu-ky-so) trước (encoding, HMAC, chữ ký số).
+Bài này trả lời "ai đang gọi API?" bằng Basic auth, API key, session cookie và JWT: chọn session hay JWT, lưu, thu hồi và xoay vòng token. Câu "được làm gì?" ở [phần 5](/posts/phan-quyen-rbac-sso-va-oauth2); nên đọc [phần 1](/posts/ma-hoa-hash-va-chu-ky-so) trước (encoding, HMAC, chữ ký số).
 
 :::summary
 - 401 = chưa xác thực (đăng nhập lại có ích); 403 = biết bạn là ai nhưng không có quyền.
-- Session cookie: id ngẫu nhiên trỏ tới dữ liệu ở server, thu hồi tức thì. Đặt `HttpOnly`, `Secure`, `SameSite`, `__Host-`; đổi id khi đăng nhập.
-- JWT được **ký**, không được mã hoá: ai cũng đọc được payload. Server kiểm chữ ký, cố định thuật toán, và kiểm `iss`, `aud`, `exp`.
-- JWT không thu hồi được trước hạn nếu không thêm trạng thái: access 5–15 phút + refresh token xoay vòng, phát hiện dùng lại.
-- Trade-off: session + Redis đơn giản, thu hồi ngay; JWT hợp nhiều service, nhiều loại client nhưng nhiều bẫy.
-- Bẫy số 1: token trong localStorage, một lỗi XSS là kẻ gian mang token đi. Web nên dùng BFF và cookie `HttpOnly`.
+- Session cookie: id ngẫu nhiên, thu hồi tức thì; đặt `HttpOnly`, `Secure`, `SameSite`, `__Host-`.
+- JWT được **ký**, không mã hoá; server cố định thuật toán, kiểm `iss`, `aud`, `exp`.
+- Không thu hồi JWT trước hạn được nếu thiếu trạng thái: access 5–15 phút + refresh xoay vòng.
+- Session + Redis đơn giản; JWT hợp nhiều service, nhiều loại client nhưng nhiều bẫy.
+- Bẫy số 1: token trong localStorage, một lỗi XSS là mất token. Web nên dùng BFF và cookie `HttpOnly`.
 
-**Hình dung:** session id là số phiếu gửi xe, thông tin xe nằm ở bãi; JWT là thẻ tên có dấu mộc, ai nhìn cũng đọc được, bảo vệ chỉ cần kiểm con dấu.
+**Hình dung:** session id là số phiếu gửi xe, xe nằm ở bãi; JWT là thẻ tên có dấu mộc, ai cũng đọc được, bảo vệ chỉ kiểm con dấu.
 :::
 
 ::::sheet
@@ -127,25 +127,30 @@ tampered   -> HTTP/1.1 401 Unauthorized WWW-Authenticate: Bearer error="invalid_
 
 ## 1. Danh tính, xác thực và phân quyền
 
-**Ý chính:** xác thực chứng minh "tôi là X"; phân quyền quyết định X được làm gì. Hai việc, hai mã lỗi.
-
-- **Danh tính (identity)**: thứ xác định duy nhất một chủ thể: user id, email, client id.
-- **Xác thực (authentication)**: chứng minh danh tính bằng mật khẩu, OTP, chứng chỉ hay token tin cậy.
-- **Phân quyền (authorization)**: X được làm gì với tài nguyên nào.
-
-Ở sân bay, đưa căn cước ở cửa an ninh là xác thực; đưa thẻ lên tàu ở cửa ra máy bay là phân quyền.
+**Ý chính:** xác thực chứng minh "tôi là X"; phân quyền quyết định X được làm gì.
 
 :::pitfall[Trả 403 khi chưa xác thực và 401 khi thiếu quyền]{level=junior}
-`401 Unauthorized` nghĩa là **chưa xác thực**, phải kèm header `WWW-Authenticate`; `403 Forbidden` là đã biết bạn là ai nhưng **không có quyền**. Lẫn hai mã làm client xử lý sai: 401 thì refresh hoặc đăng nhập lại, 403 thì vô ích. Nếu lộ sự tồn tại cũng là rò rỉ (đơn hàng của người khác), trả 404 thay 403 được.
+`401 Unauthorized` là **chưa xác thực** (kèm `WWW-Authenticate`, client refresh hoặc đăng nhập lại); `403 Forbidden` là **không có quyền**, đăng nhập lại vô ích.
 :::
+
+::::deep[Danh tính, 401, 403 và 404]
+- **Danh tính (identity)**: thứ xác định duy nhất chủ thể: user id, email, client id. **Xác thực (authentication)**: chứng minh danh tính bằng mật khẩu, OTP, chứng chỉ hay token tin cậy. **Phân quyền (authorization)**: X được làm gì với tài nguyên nào.
+- Ở sân bay, đưa căn cước ở cửa an ninh là xác thực; đưa thẻ lên tàu ở cửa ra máy bay là phân quyền.
+- Lẫn hai mã làm client xử lý sai.
+- Nếu lộ sự tồn tại cũng là rò rỉ (đơn hàng của người khác), trả 404 thay 403 được.
+::::
 
 ## 2. Basic auth và API key
 
-**Ý chính:** Basic auth gửi mật khẩu ở mọi request, chỉ hợp cho công cụ nội bộ qua TLS. API key là secret ngẫu nhiên cho máy gọi máy; server chỉ lưu hash.
+**Ý chính:** Basic auth chỉ cho nội bộ qua TLS; API key cho máy gọi máy, server chỉ lưu hash.
+
+| | Basic auth | API key |
+| --- | --- | --- |
+| Gửi gì | `Authorization: Basic base64(username:password)` | Chuỗi ngẫu nhiên trong `Authorization: Bearer ...` hoặc `X-API-Key` |
+| Hạn chế | Mật khẩu gốc đi **mọi** request, không có đăng xuất | **Bearer secret**: ai cầm cũng dùng được |
+| Hợp cho | Nội bộ, service gọi service **qua TLS** | Máy gọi máy |
 
 ### 2.1. Basic auth
-
-Client gửi `Authorization: Basic base64(username:password)` ở **mọi** request. Thiếu header thì server trả 401 kèm `WWW-Authenticate: Basic realm="api"`, trình duyệt hiện hộp thoại đăng nhập.
 
 ```mermaid
 sequenceDiagram
@@ -158,13 +163,11 @@ sequenceDiagram
     S-->>C: 200 + dữ liệu
 ```
 
-Base64 là encoding, không phải mã hoá. Hạn chế thật: mật khẩu gốc đi theo mọi request, server băm (cố ý chậm) ở mọi request, không có đăng xuất. Hợp cho công cụ nội bộ hay service gọi service **qua TLS**, không cho người dùng cuối.
-
 ### 2.2. API key
 
-API key là chuỗi ngẫu nhiên dài gửi trong `Authorization: Bearer ...` hoặc `X-API-Key`. Nó là **bearer secret**: ai cầm thì dùng được, như chìa khoá không khắc tên chủ.
-
-::::deep[Thiết kế API key và so với OAuth2 client credentials]
+::::deep[Basic auth, thiết kế API key và OAuth2 client credentials]
+- Basic auth: thiếu header thì server trả 401 kèm `WWW-Authenticate: Basic realm="api"`, trình duyệt hiện hộp thoại đăng nhập. Base64 là encoding, không phải mã hoá. Server phải chạy hàm băm mật khẩu (cố ý chậm) ở mọi request. Không dùng cho người dùng cuối.
+- API key như chìa khoá không khắc tên chủ.
 - Sinh bằng `SecureRandom`, tối thiểu 128 bit, có tiền tố đọc được (`sk_live_`, `sk_test_`) để công cụ quét secret nhận ra.
 - **Chỉ lưu hash** (SHA-256 là đủ vì key đã có entropy cao, không cần hàm chậm như mật khẩu, xem [phần 2](/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan)), kèm vài ký tự đầu để tra cứu và hiển thị.
 - Gắn scope, chủ sở hữu, hạn dùng; cho hai key cùng hiệu lực một thời gian để xoay vòng.
@@ -179,11 +182,9 @@ API key là chuỗi ngẫu nhiên dài gửi trong `Authorization: Bearer ...` h
 
 ## 3. Session cookie
 
-**Ý chính:** server giữ dữ liệu phiên, trình duyệt chỉ giữ một id ngẫu nhiên trong cookie. Xoá phiên ở server là đăng xuất ngay, điểm mạnh lớn nhất so với JWT.
+**Ý chính:** server giữ dữ liệu phiên, trình duyệt chỉ giữ id ngẫu nhiên trong cookie; xoá phiên ở server là đăng xuất ngay.
 
 ### 3.1. Luồng và cờ của cookie
-
-Đăng nhập xong, server tạo **session** (user id, thời điểm tạo...) và gửi **session id** trong cookie; trình duyệt tự gửi lại cookie, server tra session theo id.
 
 ```mermaid
 sequenceDiagram
@@ -202,57 +203,85 @@ sequenceDiagram
 | --- | --- |
 | `HttpOnly` | JavaScript không đọc được cookie |
 | `Secure` | Chỉ gửi qua HTTPS |
-| `SameSite=Lax` / `Strict` | Không gửi cookie khi request bắt nguồn từ site khác (giảm CSRF) |
-| Tiền tố `__Host-` | Trình duyệt chỉ nhận nếu có `Secure`, `Path=/`, không `Domain`: subdomain không ghi đè được |
+| `SameSite=Lax` / `Strict` | Không gửi khi request đến từ site khác (giảm CSRF) |
+| Tiền tố `__Host-` | Buộc `Secure`, `Path=/`, không `Domain`: subdomain không ghi đè được |
 
-CSRF là trang lạ khiến trình duyệt gửi request kèm cookie thật; XSS là script lạ chạy trong trang của bạn. Hay gặp câu session cookie "dễ bị XSS và CSRF". Chính xác hơn: với `HttpOnly`, XSS **không đọc được** session id; `SameSite` chặn phần lớn CSRF, CSRF token chặn phần còn lại ([phần 3](/posts/tan-cong-web-va-owasp-top-10)).
+Với `HttpOnly`, XSS **không đọc được** session id; `SameSite` chặn phần lớn CSRF, CSRF token chặn phần còn lại ([phần 3](/posts/tan-cong-web-va-owasp-top-10)).
 
 :::pitfall[Không đổi session id sau khi đăng nhập là mở cửa cho session fixation]{level=mid}
-Kẻ tấn công gài một session id chưa đăng nhập vào trình duyệt nạn nhân (link có `;jsessionid=`, hay subdomain ghi cookie lên domain cha). Nạn nhân đăng nhập, server gắn user vào **chính id đó**, và kẻ tấn công cũng thành đã đăng nhập. Chặn: cấp id mới khi đăng nhập hoặc đổi mức quyền (Spring Security mặc định `changeSessionId()`), tắt session id trên URL, dùng tiền tố `__Host-`.
+Kẻ tấn công gài sẵn id, nạn nhân đăng nhập vào **chính id đó**. Chặn: cấp id mới khi đăng nhập (Spring Security mặc định `changeSessionId()`), tắt id trên URL.
 :::
 
-Cần cả **idle timeout** (15–30 phút không hoạt động) và **absolute timeout** (8–12 giờ dù vẫn hoạt động); chỉ có idle thì phiên bị trộm được giữ "nóng" sống mãi. Đổi mật khẩu: huỷ mọi phiên.
+Cần cả **idle timeout** (15–30 phút) và **absolute timeout** (8–12 giờ); đổi mật khẩu thì huỷ mọi phiên.
+
+::::deep[Luồng session, CSRF và session fixation]
+- Đăng nhập xong, server tạo **session** (user id, thời điểm tạo...) và gửi **session id** trong cookie; trình duyệt tự gửi lại cookie, server tra session theo id.
+- CSRF là trang lạ khiến trình duyệt gửi request kèm cookie thật; XSS là script lạ chạy trong trang của bạn. Câu hay gặp "session cookie dễ bị XSS và CSRF" là thiếu chính xác: `HttpOnly` và `SameSite` đã chặn phần lớn.
+- Cũng dùng tiền tố `__Host-`. Cách gài id: link có `;jsessionid=`, hay subdomain ghi cookie lên domain cha. Server gắn user vào id cũ nên kẻ tấn công cũng thành đã đăng nhập. Cũng đổi id khi đổi mức quyền.
+- Idle timeout tính theo thời gian không hoạt động; absolute timeout áp dù vẫn hoạt động. Chỉ có idle thì phiên bị trộm được giữ "nóng" sống mãi.
+::::
 
 ### 3.2. Session có khó scale không?
 
-Hay gặp câu session "stateful nên khó scale". Chỉ đúng khi session nằm trong RAM từng instance; Spring Session + Redis cho mọi instance dùng chung, thêm một lần đọc dưới 1 ms mỗi request.
+Không, nếu dùng Spring Session + Redis cho mọi instance dùng chung: thêm dưới 1 ms mỗi request.
 
 :::tradeoff[Session lưu trong Redis hay JWT stateless]{level=senior}
-- **Session + Redis**: thu hồi tức thì, cookie nhỏ, không đưa dữ liệu ra client, dễ làm "đăng xuất mọi thiết bị". Cái giá: mọi request phụ thuộc Redis, chỉ hợp khi các service cùng tin một store.
-- **JWT**: service tự kiểm chữ ký, không gọi ra ngoài, hợp nhiều service của nhiều team và mobile. Cái giá: không thu hồi được trước hạn nếu không thêm trạng thái, token to, nhiều bẫy cấu hình.
-- Web một khối hoặc vài service: session + Redis. Nhiều service, nhiều loại client, có auth server: access JWT ngắn hạn + refresh token có trạng thái.
+| | Session + Redis | JWT |
+| --- | --- | --- |
+| Thu hồi | Tức thì | Cần thêm trạng thái |
+| Cái giá | Mọi request phụ thuộc Redis | Token to, nhiều bẫy cấu hình |
+| Hợp với | Web một khối, vài service | Nhiều service, mobile, có auth server |
 :::
+
+::::deep[Session và JWT: chi tiết trade-off]
+- Session + Redis: dễ "đăng xuất mọi thiết bị", cookie nhỏ, không đưa dữ liệu ra client; chỉ hợp khi các service cùng tin một store.
+- JWT: service tự kiểm chữ ký, không gọi ra ngoài, hợp nhiều service của nhiều team và mobile.
+- Chỉ khó scale khi session nằm trong RAM từng instance. Với nhiều service: access JWT ngắn hạn + refresh token có trạng thái.
+::::
 
 ## 4. Lưu credential ở đâu trên trình duyệt
 
-**Ý chính:** chỗ nào JavaScript đọc được thì XSS cũng đọc được. Web nên giữ token ở server (BFF) và chỉ đưa cho trình duyệt cookie `HttpOnly`.
+**Ý chính:** chỗ nào JavaScript đọc được thì XSS cũng đọc được.
 
 | | Cookie | sessionStorage | localStorage |
 | --- | --- | --- | --- |
-| Dung lượng | ~4 KB mỗi cookie | ~5 MB | ~5–10 MB |
-| Sống tới khi | Server đặt `Expires`/`Max-Age` | Đóng tab | Bị xoá chủ động |
 | Tự gửi theo request | Có | Không | Không |
 | JavaScript đọc được | Không, nếu `HttpOnly` | Có | Có |
 
 :::pitfall[Token trong localStorage biến mọi lỗi XSS thành chiếm tài khoản]{level=senior}
-Nhiều hướng dẫn gợi ý lưu token trong local storage, nhưng mọi script trên origin của bạn (một lỗi XSS, một gói npm bị chèn mã) đều đọc được nó và gửi token đi để dùng từ máy khác tới khi hết hạn. Với cookie `HttpOnly`, XSS chỉ gửi được request **trong lúc trang đang mở**. Buộc giữ token ở client thì access token trong bộ nhớ JavaScript, refresh token trong cookie `HttpOnly` giới hạn `Path` tới endpoint refresh.
+Mọi script trên origin (lỗi XSS, gói npm bị chèn mã) đọc được token và mang đi dùng tới khi hết hạn; với cookie `HttpOnly`, XSS chỉ gửi được request **lúc trang đang mở**.
 :::
 
-**BFF (Backend for Frontend)** là backend mỏng trước SPA: giữ token phía server, cấp cho trình duyệt cookie phiên, gắn access token khi gọi tiếp API. Đây là khuyến nghị hiện tại của IETF cho ứng dụng trình duyệt; app mobile lưu token trong Keychain/Keystore.
+**BFF (Backend for Frontend)**: backend mỏng giữ token phía server, trình duyệt chỉ có cookie phiên; IETF hiện khuyến nghị cách này.
+
+::::deep[Khi buộc giữ token ở client]
+| | Cookie | sessionStorage | localStorage |
+| --- | --- | --- | --- |
+| Dung lượng | ~4 KB mỗi cookie | ~5 MB | ~5–10 MB |
+| Sống tới khi | Server đặt `Expires`/`Max-Age` | Đóng tab | Bị xoá chủ động |
+
+- Nhiều hướng dẫn gợi ý lưu token trong local storage; đó chính là bẫy trên.
+- Buộc giữ token ở client thì access token trong bộ nhớ JavaScript, refresh token trong cookie `HttpOnly` giới hạn `Path` tới endpoint refresh.
+- BFF đứng trước SPA, là khuyến nghị cho ứng dụng trình duyệt; nó gắn access token khi gọi tiếp API. App mobile lưu token trong Keychain/Keystore.
+::::
 
 ## 5. Token-based auth và JWT
 
-**Ý chính:** JWT là token tự mô tả, có chữ ký: server kiểm chữ ký và hạn mà không tra store. Chữ ký chống sửa, không che nội dung; server tự cố định thuật toán.
+**Ý chính:** server kiểm chữ ký và hạn mà không tra store; chữ ký chống sửa, không che nội dung.
 
 ### 5.1. Cấu tạo
 
-Client gửi token trong `Authorization: Bearer ...`, không cần cookie nên tiện cho cả mobile và web. JWT gồm ba phần Base64url: `header.payload.signature`.
+Gửi trong `Authorization: Bearer ...`; gồm ba phần Base64url `header.payload.signature`.
 
-- **Header**: `{"alg":"ES256","typ":"JWT","kid":"2026-11"}`, thuật toán và khoá đã ký.
-- **Payload**: các claim (trường thông tin). Bảy claim đăng ký trong RFC 7519: `iss` (ai cấp), `sub` (về ai), `aud` (cho service nào), `exp` (hết hạn), `nbf` (chưa dùng được trước), `iat` (cấp lúc), `jti` (id token); cộng claim công khai (`email`, `scope`) và riêng (`tenant_id`).
-- **Signature**: chữ ký trên `base64url(header) + "." + base64url(payload)`.
+| Phần | Chứa |
+| --- | --- |
+| **Header** | `{"alg":"ES256","typ":"JWT","kid":"2026-11"}`: thuật toán và khoá đã ký |
+| **Payload** | Claim: `iss`, `sub`, `aud`, `exp`, `nbf`, `iat`, `jti`... |
+| **Signature** | Chữ ký trên `base64url(header) + "." + base64url(payload)` |
 
-::::deep[Chọn thuật toán ký, ba hiểu lầm hay gặp và các bẫy nhỏ]
+::::deep[Claim, chọn thuật toán ký, ba hiểu lầm hay gặp và các bẫy nhỏ]
+Không cần cookie nên tiện cho cả mobile và web. Bảy claim đăng ký trong RFC 7519: `iss` (ai cấp), `sub` (về ai), `aud` (cho service nào), `exp` (hết hạn), `nbf` (chưa dùng được trước), `iat` (cấp lúc), `jti` (id token); cộng claim công khai (`email`, `scope`) và riêng (`tenant_id`).
+
 1. **JWT thường được ký, không được mã hoá.** Dạng phổ biến là JWS: payload ai cũng đọc được. Sơ đồ "server giải mã token" là sai, server **kiểm chữ ký**. Muốn che nội dung thì dùng JWE, hoặc đơn giản là không đặt dữ liệu nhạy cảm vào token.
 2. **"Recommended: AES" không áp dụng cho chữ ký JWT.** AES là mã hoá đối xứng. Thuật toán ký là HS256 (HMAC-SHA256), RS256/PS256 (RSA), ES256 (ECDSA) và EdDSA.
 3. Payload ví dụ có `iat` = 1516239022 (2018) và `exp` = 1311281970 (2011): token **hết hạn trước khi được cấp**, thư viện kiểm đúng sẽ từ chối.
@@ -272,10 +301,10 @@ Ba bẫy nhỏ:
 
 ### 5.2. Tự viết ký và kiểm HS256
 
-Phía cấp chỉ là `b64(header) + "." + b64(payload)` nối HMAC-SHA256 của chuỗi đó. Phía kiểm: cố định thuật toán, so chữ ký thời gian hằng, **chỉ đọc claim sau khi chữ ký đúng**, rồi kiểm `iss`, `aud`, `exp` có độ lệch đồng hồ.
+Ký: `b64(header) + "." + b64(payload)` nối HMAC-SHA256 của chuỗi đó. Kiểm: cố định thuật toán, so chữ ký thời gian hằng, **chỉ đọc claim sau khi chữ ký đúng**, rồi kiểm `iss`, `aud`, `exp`.
 
 ::::deep[Code kiểm JWT HS256 bằng javax.crypto và kết quả chạy]
-Bản tối giản bằng `javax.crypto` để thấy JWT không có gì bí ẩn (production dùng thư viện như Nimbus JOSE + JWT). Code Java trong bài đã chạy với JDK 21.
+Kiểm `exp` có độ lệch đồng hồ. Bản tối giản bằng `javax.crypto` để thấy JWT không có gì bí ẩn (production dùng thư viện như Nimbus JOSE + JWT). Code Java trong bài đã chạy với JDK 21.
 
 ```java
 String verify(String token) {
@@ -300,28 +329,39 @@ Chạy với token 15 phút: token đúng trả `user-42`; sửa `sub` giữ ch�
 ### 5.3. Các bẫy của JWT
 
 :::pitfall[Để token tự chọn thuật toán dẫn tới alg none và nhầm thuật toán]{level=senior}
-**alg none**: token `"alg":"none"` với chữ ký rỗng, thư viện cũ chấp nhận. **Algorithm confusion**: service dùng RS256, public key ai cũng có; kẻ tấn công đổi header thành HS256 và ký HMAC bằng chính public key. Thư viện có hàm `verify(token, key)` chung chung sẽ dùng public key làm secret HMAC và chấp nhận. Chặn: server **cố định** thuật toán và loại khoá theo cấu hình, không bao giờ đọc từ token.
+Token `"alg":"none"` chữ ký rỗng, hoặc đổi RS256 thành HS256 rồi ký HMAC bằng public key (algorithm confusion). Chặn: server **cố định** thuật toán và loại khoá, không đọc từ token.
 :::
 
 :::pitfall[Chỉ kiểm chữ ký mà bỏ qua aud, iss và exp]{level=senior}
-Chữ ký đúng chứng minh token do auth server cấp, không chứng minh nó dành cho **bạn**. Token của một service ít quan trọng có thể đem gọi service thanh toán nếu service này không kiểm `aud`. Luôn kiểm `iss`, `aud`, `exp`, `nbf` với độ lệch đồng hồ 30–60 giây. Thư viện thường mặc định kiểm `exp`, **không** kiểm `aud`.
+Chữ ký đúng chỉ chứng minh ai cấp, không chứng minh token dành cho **bạn**. Luôn kiểm `iss`, `aud`, `exp`, `nbf`, lệch đồng hồ 30–60 giây.
 :::
 
 :::til[JWT không mã hoá: payload chỉ là Base64url]{level=junior}
-Phần lớn JWT là JWS (JSON Web Signature): header và payload chỉ được Base64url, ai cầm token cũng đọc được bằng `base64 -d`. Chữ ký bảo đảm **không ai sửa được** nội dung mà không bị phát hiện, chứ không giấu nó. Muốn giấu phải dùng JWE (JSON Web Encryption), năm phần thay vì ba. Nói "JWT được mã hoá nên an toàn" là dấu hiệu chưa hiểu.
+Ai cầm token cũng đọc được bằng `base64 -d`; chữ ký chỉ chống **sửa**.
 :::
+
+::::deep[Chi tiết các bẫy JWT]
+- **alg none**: thư viện cũ chấp nhận chữ ký rỗng.
+- **Algorithm confusion**: service dùng RS256, public key ai cũng có. Thư viện có hàm `verify(token, key)` chung chung sẽ dùng public key làm secret HMAC và chấp nhận. Thuật toán và loại khoá đặt theo cấu hình.
+- Token của một service ít quan trọng có thể đem gọi service thanh toán nếu service này không kiểm `aud`. Thư viện thường mặc định kiểm `exp`, **không** kiểm `aud`.
+- Phần lớn JWT là JWS (JSON Web Signature): header và payload chỉ được Base64url. Muốn giấu phải dùng JWE (JSON Web Encryption), năm phần thay vì ba. Nói "JWT được mã hoá nên an toàn" là dấu hiệu chưa hiểu.
+::::
 
 ## 6. Refresh token và thu hồi
 
-**Ý chính:** access token sống ngắn, việc thu hồi dồn vào refresh token có trạng thái ở server. Thu hồi nhanh hơn TTL thì phải thêm trạng thái: denylist, token version hoặc `sid`.
+**Ý chính:** access token sống ngắn, thu hồi dồn vào refresh token có trạng thái; muốn nhanh hơn TTL thì thêm denylist, token version hoặc `sid`.
 
 ### 6.1. Xoay vòng và phát hiện dùng lại
 
-**Access token** sống 5–15 phút; **refresh token** sống dài, lưu dạng hash ở auth server, chỉ gửi tới endpoint refresh và **xoay vòng**: mỗi lần dùng thì token cũ hết hiệu lực, nhận token mới.
+**Access token** sống 5–15 phút; **refresh token** sống dài, lưu hash và **xoay vòng**: mỗi lần dùng thì token cũ hết hiệu lực. Token **đã dùng** xuất hiện lại thì thu hồi cả **family** (mọi token từ một lần đăng nhập).
 
-Mọi refresh token từ một lần đăng nhập thuộc một **family**. Token **đã dùng** xuất hiện lại nghĩa là có hai bên cầm nó; server không biết ai thật nên thu hồi cả family.
+:::pitfall[Xoay vòng refresh token mà không có khoảng ân hạn làm người dùng thật bị đăng xuất]{level=senior}
+Mất mạng lúc nhận response refresh làm `r1` bị gửi lại, cả family bị thu hồi. Cho ân hạn vài chục giây trả lại đúng `r2`.
+:::
 
 ::::deep[Code rotate, chạy thử và khoảng ân hạn]
+Refresh token chỉ gửi tới endpoint refresh. Token đã dùng xuất hiện lại nghĩa là có hai bên cầm nó; server không biết ai thật nên thu hồi cả family.
+
 ```java
 synchronized String rotate(String presented) {
     Row row = byHash.get(sha256(presented));                 // chỉ lưu hash, không lưu token gốc
@@ -337,27 +377,31 @@ synchronized String rotate(String presented) {
 
 Chạy thử: xoay `r1` sang `r2`, gửi lại `r1` bị báo "reuse detected", sau đó `r2` cũng bị từ chối. Trong production, `synchronized` thay bằng `UPDATE refresh_token SET used_at = now() WHERE token_hash = ? AND used_at IS NULL` và kiểm số dòng bị ảnh hưởng.
 
-:::pitfall[Xoay vòng refresh token mà không có khoảng ân hạn làm người dùng thật bị đăng xuất]{level=senior}
-App mobile mất mạng đúng lúc nhận response refresh: server đã đánh dấu `r1` đã dùng và cấp `r2`, client không nhận được nên gửi lại `r1`, và reuse detection cứng nhắc thu hồi cả family. Hai tab của SPA cùng refresh một lúc cũng vậy. Cách xử lý: khoảng ân hạn vài chục giây trong đó dùng lại `r1` trả lại đúng `r2` đã cấp, và client chỉ chạy một luồng refresh mỗi lúc.
-:::
+Khoảng ân hạn: app mobile mất mạng lúc nhận response, server đã đánh dấu `r1` đã dùng và cấp `r2`, client không nhận được nên gửi lại `r1`, và reuse detection cứng nhắc thu hồi cả family. Hai tab của SPA cùng refresh một lúc cũng vậy. Ngoài khoảng ân hạn, client chỉ chạy một luồng refresh mỗi lúc.
 ::::
 
 ### 6.2. Các cách thu hồi JWT
 
 | Cách | Cơ chế | Độ trễ thu hồi | Cái giá |
 | --- | --- | --- | --- |
-| TTL ngắn | Chờ hết hạn, thu hồi refresh token | Tối đa bằng TTL | Không thêm gì |
-| Denylist theo `jti` | `jti` bị thu hồi vào Redis, TTL bằng phần đời còn lại | Tức thì | Tra Redis mỗi request |
-| Token version | Claim `ver` so với `token_version` của user | Tức thì cho cả user | Tra version (cache được) |
-| Gắn phiên vào token | Claim `sid` trỏ tới phiên ở server | Tức thì | Quay về có trạng thái |
+| TTL ngắn | Chờ hết hạn, thu hồi refresh token | Tối đa bằng TTL | Không |
+| Denylist theo `jti` | `jti` vào Redis, TTL = phần đời còn lại | Tức thì | Tra Redis mỗi request |
+| Token version | Claim `ver` so với `token_version` | Tức thì cả user | Tra version (cache được) |
+| Gắn phiên | Claim `sid` trỏ tới phiên ở server | Tức thì | Có trạng thái lại |
 
+::::deep[Gắn phiên và mức bảo mật của token]
 Dòng cuối ứng với gợi ý hay gặp "embed session into token"; thường chỉ kiểm `sid` ở thao tác nhạy cảm. Gợi ý "mức bảo mật của token" ứng với claim `acr`/`amr` (đã có MFA chưa): API nhạy cảm đòi mức cao hoặc bắt xác thực lại.
+::::
 
 ## 7. Spring Security 6
 
-**Ý chính:** web dùng session thì đặt cờ cookie và thêm Redis; API nhận JWT là resource server (service tự kiểm token): cố định thuật toán, kiểm `aud`. Bẫy khi lên Spring Boot 3: SecurityContext không tự lưu vào session.
+**Ý chính:** web dùng session thì đặt cờ cookie và thêm Redis; API nhận JWT là resource server (service tự kiểm token): cố định thuật toán, kiểm `aud`.
 
 Lab chạy thật cho API stateless phát và kiểm JWT nằm ở [Spring Security cho REST API](/posts/spring-security-rest-jwt-resource-server).
+
+:::til[Spring Security 6 không tự lưu SecurityContext vào session nữa]{level=senior}
+Login tự viết phải gọi `securityContextRepository.saveContext(context, request, response)`, nếu không request sau vẫn chưa đăng nhập. Hay gặp khi lên Spring Boot 3.
+:::
 
 ::::deep[Cấu hình session, resource server JWT và bẫy SecurityContext]
 Cấu hình Spring Security 6 dưới đây chưa chạy trong ứng dụng thật. Ứng dụng web dùng session (Spring Boot 3):
@@ -400,22 +444,20 @@ JwtDecoder jwtDecoder() {
 }
 ```
 
-:::til[Spring Security 6 không tự lưu SecurityContext vào session nữa]{level=senior}
-Từ Spring Security 6, `SecurityContextHolderFilter` thay cho `SecurityContextPersistenceFilter` và **không tự lưu** `SecurityContext` vào session ở cuối request. Endpoint đăng nhập tự viết chỉ gọi `SecurityContextHolder.getContext().setAuthentication(auth)` sẽ thấy request kế tiếp chưa đăng nhập. Phải gọi `securityContextRepository.saveContext(context, request, response)`. Lỗi hay gặp khi nâng từ Spring Boot 2 lên 3.
-:::
-::::
+Bẫy SecurityContext: từ Spring Security 6, `SecurityContextHolderFilter` thay cho `SecurityContextPersistenceFilter` và **không tự lưu** `SecurityContext` vào session ở cuối request. Lỗi hay gặp khi nâng từ Spring Boot 2 lên 3. Endpoint đăng nhập chỉ gọi `SecurityContextHolder.getContext().setAuthentication(auth)` sẽ thấy request kế tiếp chưa đăng nhập.
 
 `NimbusJwtDecoder` tự tải và cache JWKS, chọn khoá theo `kid`, tải lại khi gặp `kid` lạ, nên xoay khoá không cần deploy lại service. Ánh xạ claim sang quyền và RBAC ở [phần 5](/posts/phan-quyen-rbac-sso-va-oauth2).
+::::
 
 ## 8. Case study: web và mobile, access 15 phút, đăng xuất mọi thiết bị
 
-**Ý chính:** access JWT 15 phút + refresh token xoay vòng + token version cho thu hồi ≤ 30 giây mà các service vẫn kiểm token tại chỗ.
+**Ý chính:** access JWT 15 phút + refresh xoay vòng + token version: thu hồi ≤ 30 giây, service vẫn kiểm token tại chỗ.
 
-**Bài toán**: app đặt vé có SPA, mobile và ba backend service. Access token tối đa 15 phút; "đăng xuất mọi thiết bị" hay đổi mật khẩu có hiệu lực trong 1 phút; mobile không bắt đăng nhập lại trong 30 ngày nếu dùng đều.
-
-**Vì sao không chọn một cách**: chỉ session thì ba service gọi store của auth; chỉ JWT 30 ngày thì không thu hồi được.
+**Bài toán**: SPA, mobile, ba service; access tối đa 15 phút; "đăng xuất mọi thiết bị" có hiệu lực trong 1 phút; mobile không đăng nhập lại trong 30 ngày. Chỉ session thì ba service gọi store của auth; chỉ JWT 30 ngày thì không thu hồi được.
 
 ::::deep[Case study: thiết kế chi tiết, failure mode và độ dài TTL]
+Đổi mật khẩu cũng phải có hiệu lực trong 1 phút; mốc 30 ngày áp khi app được dùng đều.
+
 **Thiết kế**:
 
 - Auth service cấp access token ES256 15 phút với `sub`, `aud`, `scope`, `ver`; các service kiểm qua JWKS.
@@ -452,11 +494,12 @@ Hàm ở mục 6.1. Bảng `refresh_token(token_hash PK, family_id, user_id, use
 
 ## Ghi nhớ
 
-- Giải thích được 401 khác 403 và client phản ứng ra sao.
-- Kể được bốn cờ của cookie phiên và vì sao phải đổi session id khi đăng nhập.
-- Giải thích được vì sao token trong localStorage nguy hiểm và BFF giải quyết thế nào.
-- Liệt kê được các bước kiểm JWT (thuật toán cố định, chữ ký, `iss`/`aud`/`exp`) và vì sao algorithm confusion xảy ra.
-- Biết khi nào chọn session hay JWT, và bốn cách thu hồi JWT.
+- [ ] 401 khác 403 thế nào, client phản ứng ra sao.
+- [ ] Bốn cờ cookie phiên; đổi session id khi đăng nhập.
+- [ ] Token trong localStorage nguy hiểm vì sao, BFF giải quyết thế nào.
+- [ ] Các bước kiểm JWT và vì sao có algorithm confusion.
+- [ ] Refresh token xoay vòng, family, khoảng ân hạn.
+- [ ] Chọn session hay JWT; bốn cách thu hồi JWT.
 
 ## Từ vựng tiếng Anh
 
