@@ -1,9 +1,32 @@
 import { Boxes, Braces, Cpu, Globe, Layers, ListTree, MessagesSquare, Network, Repeat2, Workflow, type LucideIcon } from "lucide-react";
-import { isDarkBrand, logoByKey } from "@/features/posts/tech-logos";
+import { coverTheme } from "@/features/posts/covers";
+import { logoByKey } from "@/features/posts/tech-logos";
 import { cn } from "@/lib/utils";
 
-// Icon của chủ đề phỏng vấn: logo công nghệ (Simple Icons) nếu chủ đề gắn với một công nghệ, không thì icon nét lucide.
-// Chủ đề lạ (thêm thư mục mới mà chưa khai báo) dùng icon mặc định.
+// Icon của chủ đề phỏng vấn, cùng ngôn ngữ với bìa bài viết: ô vuông trắng có bóng cứng lệch màu chặng lộ trình,
+// bên trong là logo công nghệ (Simple Icons, màu thương hiệu) hoặc hình nét lucide màu chặng.
+// Ô luôn trắng kể cả nền tối (như bìa), nên logo tối màu vẫn đọc được. Chủ đề lạ dùng icon và màu mặc định.
+const STAGE: Record<string, string> = {
+  "java-core": "java-basics",
+  "oop-design": "java-basics",
+  "collections-dsa": "dsa",
+  concurrency: "advanced-java",
+  jvm: "advanced-java",
+  "spring-boot": "spring",
+  testing: "spring",
+  "web-api": "spring",
+  security: "spring",
+  "database-sql": "database",
+  "jpa-hibernate": "database",
+  transactions: "database",
+  "caching-redis": "database",
+  "messaging-kafka": "production",
+  devops: "production",
+  microservices: "system-design",
+  "system-design": "system-design",
+  behavioral: "senior-skills",
+};
+
 const BRAND: Record<string, string> = {
   "spring-boot": "springboot",
   "database-sql": "postgresql",
@@ -28,18 +51,30 @@ const LINE: Record<string, LucideIcon> = {
   behavioral: MessagesSquare,
 };
 
+export function topicColor(topic: string) {
+  return coverTheme(STAGE[topic]).bg;
+}
+
 export function TopicIcon({ topic, className }: { topic: string; className?: string }) {
   const logo = BRAND[topic] ? logoByKey(BRAND[topic]) : undefined;
   const Line = LINE[topic] ?? Cpu;
+  const color = topicColor(topic);
   return (
-    <span className={cn("grid size-11 shrink-0 place-items-center border border-border bg-background", className)} aria-hidden="true">
+    <span className={cn("grid size-11 shrink-0 place-items-center border border-[#d9dde5] bg-white [&_svg]:size-6", className)} style={{ boxShadow: `4px 4px 0 ${color}` }} aria-hidden="true">
       {logo?.path ? (
-        <svg viewBox="0 0 24 24" className={cn("size-6", isDarkBrand(logo.hex) && "text-foreground")} fill={isDarkBrand(logo.hex) ? "currentColor" : `#${logo.hex}`}>
+        <svg viewBox="0 0 24 24" fill={brandFill(logo.hex)}>
           <path d={logo.path} />
         </svg>
       ) : (
-        <Line className="size-6 text-primary" strokeWidth={1.75} />
+        <Line style={{ color }} strokeWidth={1.75} />
       )}
     </span>
   );
+}
+
+// Trên nền trắng: logo quá sáng (vàng nhạt, trắng) hay quá tối vẫn rõ; quá sáng thì vẽ bằng màu chữ đậm như bìa.
+function brandFill(hex: string) {
+  const value = Number.parseInt(hex, 16);
+  const lum = 0.2126 * ((value >> 16) & 255) + 0.7152 * ((value >> 8) & 255) + 0.0722 * (value & 255);
+  return lum > 185 ? "#131a2b" : `#${hex}`;
 }
