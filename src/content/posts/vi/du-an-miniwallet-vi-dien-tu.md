@@ -9,16 +9,16 @@ series: backend-advanced
 tags: [pet-project, e-wallet, spring-boot, microservices, learning, ai-agent]
 ---
 
-Vibe-code với agent cho ra sản phẩm chạy được, nhưng tới phỏng vấn lại không giải thích nổi code của mình. Bài này giới thiệu MiniWallet, dự án ví điện tử mà mọi bài thực hành "Tự tay làm" trên trang cùng xây lên. Đây là **kế hoạch**: chưa có dòng code nào, nên bài không có số đo.
+Vibe-code với agent cho ra sản phẩm chạy được, nhưng tới phỏng vấn lại không giải thích nổi code của mình. MiniWallet là dự án ví điện tử mà mọi bài thực hành "Tự tay làm" trên trang cùng xây lên. Đây là **kế hoạch**, chưa có code nên chưa có số đo.
 
 :::summary
 - Một dự án lớn dần theo lộ trình; mỗi bài lõi thêm một mảnh, làm trong 30–45 phút.
 - Chọn ví điện tử vì chuyển tiền buộc phải dùng transaction, lock, idempotency, outbox, cache, messaging.
 - Sáu phase: Java thuần → một service → tin cậy → tách service → gateway và auth → vận hành.
-- Phase 6 tuỳ chọn: **mua trước trả sau** (BNPL, kiểu Fundiin). Dùng lại sổ cái, lock, idempotency; thêm hạn mức, lịch trả góp, job thu nợ.
-- Bắt đầu bằng **một** service; phase 3 mới tách, để trả lời được "vì sao tách, cái gì khó lên".
+- Phase 6 tuỳ chọn: **mua trước trả sau** (BNPL, kiểu Fundiin): thêm hạn mức, lịch trả góp, job thu nợ.
+- Bắt đầu bằng **một** service; phase 3 mới tách, để trả lời được "vì sao tách".
 - Service nghiệp vụ dùng Spring MVC + virtual thread; WebFlux chỉ ở gateway và endpoint đẩy SSE.
-- Bẫy số 1: để agent viết phần lõi rồi chỉ đọc lại. Lõi tự gõ; agent viết khung và hỏi vặn.
+- Bẫy số 1: để agent viết phần lõi rồi chỉ đọc lại; lõi tự gõ, agent viết khung và hỏi vặn.
 
 **Hình dung:** xây một căn nhà rồi cơi nới dần, thay vì dựng hai mươi mô hình bìa.
 :::
@@ -92,17 +92,19 @@ flowchart TD
 
 ## 1. Vì sao một dự án, và vì sao là ví điện tử
 
-**Ý chính:** một dự án lớn dần buộc bạn sống chung với quyết định cũ, thứ mà demo rời không có. Riêng chuyển tiền đã kéo theo gần hết cơ chế backend quan trọng:
+**Ý chính:** dự án lớn dần buộc bạn sống chung với quyết định cũ, điều demo rời không có; riêng chuyển tiền đã kéo theo gần hết cơ chế backend quan trọng.
 
-- Hai lệnh cùng lúc không được làm mất tiền: [isolation và locking](/posts/transaction-isolation-locking), [optimistic và pessimistic](/posts/optimistic-va-pessimistic-locking).
-- Client gửi lại vì timeout, không trừ hai lần: [idempotency](/posts/idempotency-trong-he-thong-phan-tan).
-- Ghi DB xong phải báo service khác, không lạc sự kiện: [saga, 2PC, outbox](/posts/distributed-transaction-saga-2pc-outbox).
-- Xem số dư nhanh mà không sai: [cache-aside](/posts/cache-aside-va-invalidation).
-- Ngân hàng gọi lại muộn hoặc hai lần: [IPN muộn và đối soát](/posts/thanh-toan-ipn-muon-va-doi-soat).
+| Tình huống | Cơ chế |
+| --- | --- |
+| Hai lệnh cùng lúc không được mất tiền | [isolation và locking](/posts/transaction-isolation-locking), [optimistic và pessimistic](/posts/optimistic-va-pessimistic-locking) |
+| Client gửi lại vì timeout | [idempotency](/posts/idempotency-trong-he-thong-phan-tan) |
+| Ghi DB xong phải báo service khác | [saga, 2PC, outbox](/posts/distributed-transaction-saga-2pc-outbox) |
+| Xem số dư nhanh mà không sai | [cache-aside](/posts/cache-aside-va-invalidation) |
+| Ngân hàng gọi lại muộn hoặc hai lần | [IPN muộn và đối soát](/posts/thanh-toan-ipn-muon-va-doi-soat) |
 
 ## 2. Kiến trúc đích
 
-**Ý chính:** cuối phase 5 có giao diện React, một gateway, bốn service, cùng PostgreSQL, Redis và Kafka. Đây là đích đến, không phải điểm xuất phát.
+**Ý chính:** cuối phase 5 có React UI, một gateway, bốn service, PostgreSQL, Redis, Kafka; đây là đích, không phải điểm xuất phát.
 
 ```mermaid
 flowchart LR
@@ -123,17 +125,25 @@ flowchart LR
   GW --> RD
 ```
 
-| Service | Trách nhiệm | Công nghệ | Học được gì |
-| --- | --- | --- | --- |
-| `wallet-service` | Tài khoản, số dư, chuyển tiền, lịch sử | Spring MVC, JPA, Flyway, PostgreSQL, Redis | Transaction, lock, idempotency, outbox, cache |
-| `payment-service` | Nạp tiền qua cổng ngân hàng giả | Spring MVC, Kafka | IPN muộn và trùng, saga |
-| `notification-service` | Nhận sự kiện, báo người dùng | Kafka consumer, SSE bằng WebFlux | Consumer chịu được message trùng, đẩy dữ liệu về trình duyệt |
-| `gateway` | Cửa vào: định tuyến, JWT, rate limit | Spring Cloud Gateway (WebFlux) | Định tuyến, lọc request ở biên |
-| `auth-service` | Đăng nhập, cấp JWT | Spring Security | [JWT](/posts/spring-security-rest-jwt-resource-server) |
+| Service | Trách nhiệm | Học được gì |
+| --- | --- | --- |
+| `wallet-service` | Tài khoản, số dư, chuyển tiền | Transaction, lock, idempotency, outbox, cache |
+| `payment-service` | Nạp tiền qua ngân hàng giả | IPN muộn và trùng, saga |
+| `notification-service` | Nhận sự kiện, báo người dùng | Consumer chịu message trùng, SSE |
+| `gateway` | Định tuyến, JWT, rate limit | Lọc request ở biên |
+| `auth-service` | Đăng nhập, cấp JWT | [JWT](/posts/spring-security-rest-jwt-resource-server) |
 
-Mọi service dùng Spring Boot 4 và Java 21. UI là React (Vite), phần lớn để agent viết.
+Mọi service dùng Spring Boot 4 và Java 21; UI React (Vite) phần lớn để agent viết.
 
-::::deep[Ba bảng lõi của wallet-service]
+::::deep[Công nghệ từng service và ba bảng lõi của wallet-service]
+| Service | Công nghệ |
+| --- | --- |
+| `wallet-service` | Spring MVC, JPA, Flyway, PostgreSQL, Redis; cả lịch sử giao dịch |
+| `payment-service` | Spring MVC, Kafka; nạp tiền qua cổng ngân hàng giả |
+| `notification-service` | Kafka consumer, SSE bằng WebFlux; đẩy dữ liệu về trình duyệt |
+| `gateway` | Spring Cloud Gateway (WebFlux); cửa vào, định tuyến |
+| `auth-service` | Spring Security |
+
 - `account(id, owner, balance, version)`: cột `version` dành cho optimistic locking.
 - `ledger_entry(id, account_id, amount, transfer_id, created_at)`: sổ cái. Mỗi lần tiền đổi là một dòng mới, không sửa dòng cũ.
 - `transfer(id, from_account, to_account, amount, status, created_at)`: một lệnh chuyển tiền và trạng thái của nó.
@@ -141,7 +151,7 @@ Mọi service dùng Spring Boot 4 và Java 21. UI là React (Vite), phần lớn
 
 ## 3. Sáu phase, và vì sao chỉ tách ở phase 3
 
-**Ý chính:** mỗi phase có một mục tiêu và luyện một nhóm bài. Ba phase đầu chỉ có **một** service; tách ở phase 3 để tự thấy cái gì khó lên.
+**Ý chính:** mỗi phase một mục tiêu; phase 0–2 chỉ có **một** service, tách ở phase 3 để tự thấy cái gì khó lên.
 
 | Phase | Mục tiêu | Xây gì | Bài luyện |
 | --- | --- | --- | --- |
@@ -153,23 +163,23 @@ Mọi service dùng Spring Boot 4 và Java 21. UI là React (Vite), phần lớn
 | 5 | Vận hành | Docker Compose, CI, log, metric, tracing, load test k6 | [Docker](/posts/docker-cho-spring-boot), [CI/CD](/posts/ci-cd-pipeline-cho-backend), [tracing](/posts/distributed-tracing-opentelemetry), [load test](/posts/performance-test-load-stress-soak) |
 | 6 (tuỳ chọn) | Mua trước trả sau | `bnpl-service`: hạn mức, lịch trả góp, job thu kỳ đến hạn, trả tiền cửa hàng | [Lập lịch job phân tán](/posts/lap-lich-job-phan-tan-quartz-cluster), [đối soát](/posts/thanh-toan-ipn-muon-va-doi-soat) |
 
-Cái khó lên ở phase 3: nạp tiền đi qua hai service nên không còn transaction chung, message có thể trùng hoặc tới muộn. Lúc đó saga và outbox mới có lý do tồn tại.
+Phase 3: nạp tiền đi qua hai service nên mất transaction chung, message có thể trùng hoặc muộn. Lúc đó saga và outbox mới có lý do tồn tại.
 
 :::tradeoff[Tách service ngay từ đầu hay bắt đầu bằng một service]{level=mid}
-- **Một service trước**: ít thứ phải chạy, transaction lo tính nhất quán. Đổi lại phải refactor khi tách.
-- **Nhiều service từ đầu**: giống kiến trúc đích ngay. Đổi lại ranh giới chỉ là đoán, lỗi nào cũng lẫn với lỗi mạng.
+- **Một service trước**: ít thứ phải chạy, transaction lo nhất quán; đổi lại phải refactor khi tách.
+- **Nhiều service từ đầu**: ranh giới chỉ là đoán, lỗi nào cũng lẫn lỗi mạng.
 - MiniWallet chọn cách đầu: lần refactor ở phase 3 là chuyện để kể khi phỏng vấn.
 :::
 
 :::pitfall[Dựng đủ năm service ngay từ ngày đầu]{level=mid}
-Kết quả là nhiều tuần cấu hình Kafka, gateway mà chưa có một lệnh chuyển tiền đúng. Bạn cũng không trả lời được "vì sao tách", vì chưa từng thấy nó khi còn gộp.
+Nhiều tuần cấu hình Kafka, gateway mà chưa có một lệnh chuyển tiền đúng, và không trả lời được "vì sao tách".
 :::
 
 ## 4. Phase 6 mở rộng: mua trước trả sau (BNPL)
 
-**Ý chính:** ví chỉ chuyển tiền người dùng **đã có**. BNPL cho người dùng mua khi **chưa có tiền**: nền tảng trả trước cho cửa hàng rồi thu lại theo kỳ. Phase này tuỳ chọn, làm sau phase 5. Nó dùng lại sổ cái, lock, idempotency, saga và thêm bốn mảnh mới: hạn mức, lịch trả góp, job thu nợ, trạng thái quá hạn.
+**Ý chính:** ví chuyển tiền người dùng **đã có**; BNPL cho mua khi **chưa có tiền**: nền tảng trả trước cho cửa hàng rồi thu lại theo kỳ.
 
-Fundiin là ví dụ quen ở Việt Nam: chia đơn thành 3 kỳ, người mua không trả lãi, cửa hàng trả phí. Mô tả này theo hiểu biết chung, chưa đối chiếu với tài liệu của Fundiin.
+Phase tuỳ chọn, làm sau phase 5: dùng lại sổ cái, lock, idempotency, saga; thêm hạn mức, lịch trả góp, job thu nợ, trạng thái quá hạn. Ví dụ quen: Fundiin chia đơn 3 kỳ, người mua không trả lãi, cửa hàng trả phí (theo hiểu biết chung, chưa đối chiếu tài liệu Fundiin).
 
 ```mermaid
 sequenceDiagram
@@ -187,11 +197,11 @@ sequenceDiagram
 
 | Mảnh mới | Cách làm | Dùng lại bài |
 | --- | --- | --- |
-| Hạn mức | `credit_line(user_id, credit_limit, used, version)`; giữ hạn mức bằng `UPDATE ... SET used = used + :x WHERE credit_limit - used >= :x` | [Locking](/posts/optimistic-va-pessimistic-locking) |
-| Lịch trả góp | `installment(order_id, seq, due_date, amount, status)`; kỳ cuối nhận phần dư khi chia lẻ | [BigDecimal](/posts/wrapper-bigdecimal-va-string) |
-| Job thu kỳ đến hạn | Chạy hằng ngày; mỗi kỳ chỉ trừ ví một lần dù job chạy lại | [Lập lịch job phân tán](/posts/lap-lich-job-phan-tan-quartz-cluster), [idempotency](/posts/idempotency-trong-he-thong-phan-tan) |
-| Quá hạn | State machine cho từng kỳ; phí trễ là một dòng sổ cái riêng | [Sổ cái và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su) |
-| Trả cửa hàng, hoàn đơn | Saga: hủy đơn thì hoàn kỳ đã thu, hủy kỳ còn lại, nhả hạn mức | [Saga, outbox](/posts/distributed-transaction-saga-2pc-outbox), [đối soát](/posts/thanh-toan-ipn-muon-va-doi-soat) |
+| Hạn mức | Update có điều kiện trên `credit_line` | [Locking](/posts/optimistic-va-pessimistic-locking) |
+| Lịch trả góp | Kỳ cuối nhận phần dư khi chia lẻ | [BigDecimal](/posts/wrapper-bigdecimal-va-string) |
+| Job thu kỳ | Hằng ngày; mỗi kỳ trừ ví một lần dù job chạy lại | [Lập lịch job phân tán](/posts/lap-lich-job-phan-tan-quartz-cluster), [idempotency](/posts/idempotency-trong-he-thong-phan-tan) |
+| Quá hạn | State machine mỗi kỳ; phí trễ là dòng sổ cái riêng | [Sổ cái và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su) |
+| Trả cửa hàng, hoàn đơn | Saga: hoàn kỳ đã thu, hủy kỳ còn lại, nhả hạn mức | [Saga, outbox](/posts/distributed-transaction-saga-2pc-outbox), [đối soát](/posts/thanh-toan-ipn-muon-va-doi-soat) |
 
 ```mermaid
 stateDiagram-v2
@@ -205,7 +215,9 @@ stateDiagram-v2
   CANCELLED --> [*]
 ```
 
-::::deep[Chia tiền lẻ và job thu nợ chạy lại]
+::::deep[Bảng BNPL, chia tiền lẻ và job thu nợ chạy lại]
+**Bảng.** `credit_line(user_id, credit_limit, used, version)`, giữ hạn mức bằng `UPDATE ... SET used = used + :x WHERE credit_limit - used >= :x`. `installment(order_id, seq, due_date, amount, status)`.
+
 **Chia tiền lẻ.** 1.000.000đ chia 3 là 333.333,33...; VND không có đơn vị lẻ. Lưu tiền bằng số nguyên đồng (`long`), hai kỳ đầu 333.333đ, kỳ cuối nhận phần dư 333.334đ. Viết test: tổng các kỳ luôn bằng giá đơn, với mọi giá và mọi số kỳ.
 
 **Job thu kỳ đến hạn.** Mỗi lượt chạy lấy các kỳ `status = 'DUE' AND due_date <= hôm nay`. Với từng kỳ:
@@ -218,19 +230,21 @@ Khoá job (Quartz cluster, ShedLock) chỉ giảm số lần chạy trùng. Ch�
 ::::
 
 :::pitfall[Coi BNPL thật như một tính năng thêm vào ví]{level=mid}
-BNPL thật là cho vay: cần pháp nhân được phép, xác minh danh tính (KYC), chấm điểm tín dụng, thu nợ. Trong pet project chỉ dùng tiền giả và hạn mức cố định, không nhận người dùng thật.
+BNPL thật là cho vay: cần pháp nhân được phép, KYC, chấm điểm tín dụng, thu nợ. Pet project chỉ dùng tiền giả, hạn mức cố định, không nhận người dùng thật.
 :::
 
 ## 5. WebFlux dùng ở đâu, và không dùng ở đâu
 
-**Ý chính:** WebFlux có ở `gateway` và endpoint đẩy SSE. Service nghiệp vụ có transaction dùng Spring MVC + virtual thread. Nói được lý do chính là câu trả lời phỏng vấn.
+**Ý chính:** WebFlux chỉ ở `gateway` và endpoint SSE; service nghiệp vụ có transaction dùng Spring MVC + virtual thread.
 
-- **`gateway`**: Spring Cloud Gateway chạy trên WebFlux; nó chỉ chuyển tiếp và chờ I/O.
-- **Đẩy SSE** (Server-Sent Events: server giữ một kết nối HTTP mở và đẩy sự kiện về trình duyệt): mỗi người dùng giữ một kết nối rất lâu.
-- **`wallet-service`, `payment-service`**: JPA và JDBC là blocking. Spring MVC giữ code tuần tự, dễ debug; [virtual thread](/posts/executorservice-va-virtual-thread) lo phần nhiều request cùng chờ I/O.
+| Chỗ | Chọn | Vì sao |
+| --- | --- | --- |
+| `gateway` | WebFlux | Spring Cloud Gateway chạy trên WebFlux; chỉ chuyển tiếp, chờ I/O |
+| Đẩy SSE | WebFlux | Server giữ một kết nối HTTP mở rất lâu cho mỗi người dùng |
+| `wallet-service`, `payment-service` | MVC | JPA, JDBC blocking; code tuần tự dễ debug, [virtual thread](/posts/executorservice-va-virtual-thread) lo chờ I/O |
 
 :::pitfall[Dùng WebFlux cho service gọi JPA blocking]{level=senior}
-Gọi JPA trong handler WebFlux là chặn event loop, nhóm thread nhỏ phục vụ mọi request; vài truy vấn chậm đủ làm cả service đứng. Đẩy sang thread pool riêng thì mất gần hết lợi ích.
+Gọi JPA trong handler WebFlux chặn event loop (nhóm thread nhỏ phục vụ mọi request); vài truy vấn chậm đủ làm cả service đứng. Đẩy sang thread pool riêng thì mất gần hết lợi ích.
 :::
 
 ::::deep[Đánh đổi chi tiết: MVC + virtual thread so với WebFlux]
@@ -243,7 +257,7 @@ Gọi JPA trong handler WebFlux là chặn event loop, nhóm thread nhỏ phục
 
 ## 6. Luật làm việc với agent
 
-**Ý chính:** thứ gì phải giải thích được khi phỏng vấn thì tự gõ; phần khung thì giao agent. Sau đó agent đóng vai người phỏng vấn, không viết hộ.
+**Ý chính:** thứ phải giải thích khi phỏng vấn thì tự gõ, phần khung giao agent; sau đó agent đóng vai người phỏng vấn.
 
 | Tự viết bằng tay | Agent được viết |
 | --- | --- |
@@ -252,15 +266,13 @@ Gọi JPA trong handler WebFlux là chặn event loop, nhóm thread nhỏ phục
 | Câu SQL | Giao diện React |
 | Test chứng minh một race | Dữ liệu test |
 
-Vòng lặp cho mỗi bài thực hành:
-
-1. **Tự viết** phần lõi, không dán code từ agent.
-2. **Chạy** và nhìn kết quả thật: test, log, kết quả SQL.
-3. **Cố tình phá**: bỏ lock, bỏ index, xem nó sai thế nào.
-4. **Giải thích thành lời trong 2 phút**, như đang trả lời phỏng vấn.
-5. **Dán ba câu hỏi** cuối bài thực hành cho agent, để nó hỏi vặn.
-
-Prompt dán sẵn cho bước 5:
+| Bước | Làm gì |
+| --- | --- |
+| 1. Tự viết | Phần lõi, không dán code từ agent |
+| 2. Chạy | Nhìn test, log, kết quả SQL thật |
+| 3. Cố tình phá | Bỏ lock, bỏ index, xem sai thế nào |
+| 4. Nói to 2 phút | Như đang trả lời phỏng vấn |
+| 5. Agent hỏi vặn | Dán ba câu hỏi cuối bài vào prompt dưới |
 
 ```text
 Bạn là người phỏng vấn senior Java backend. Dưới đây là code TÔI tự viết
@@ -280,31 +292,34 @@ Ba câu hỏi:
 ```
 
 :::pitfall[Để agent viết phần lõi rồi chỉ đọc lại]{level=mid}
-Đọc code của agent thấy "hiểu rồi" là cảm giác dễ lừa nhất: bạn nhận ra lời giải đúng nhưng không tự dựng lại được khi đề đổi một chút. Phép thử: đóng file, viết lại `TransferService` trên giấy.
+Thấy "hiểu rồi" khi đọc code agent là cảm giác dễ lừa nhất: nhận ra lời giải nhưng không dựng lại được khi đề đổi chút. Phép thử: đóng file, viết lại `TransferService` trên giấy.
 :::
 
 ## 7. Bài thực hành trên trang hoạt động thế nào
 
-**Ý chính:** mỗi bài lõi có một phiếu "Tự tay làm" ở cuối trang tóm tắt một trang, các bước có ô đánh dấu. Mỗi phiếu tốn 30–45 phút.
+**Ý chính:** mỗi bài lõi có phiếu "Tự tay làm" cuối trang tóm tắt, 30–45 phút, có ô đánh dấu từng bước.
 
-Một phiếu có: nhiệm vụ, phần tự viết và phần nhờ agent, 4–6 bước (không đưa code lời giải), **kết quả phải thấy**, một cách **thử phá**, và ba câu **agent hỏi lại bạn** để dán vào prompt ở phần 6.
+Phiếu gồm: nhiệm vụ, phần tự viết / nhờ agent, 4–6 bước (không code lời giải), **kết quả phải thấy**, một cách **thử phá**, ba câu **agent hỏi lại bạn** cho prompt ở phần 6.
 
 ## 8. Chạy dự án ở đâu
 
-**Ý chính:** chạy trên laptop bằng Docker Compose. Toàn hệ thống cần khoảng 6–8 GB RAM; đây là **ước lượng**, chưa đo. VPS nhỏ thì chạy ít service hơn.
+**Ý chính:** laptop với Docker Compose; toàn hệ thống khoảng 6–8 GB RAM (**ước lượng**, chưa đo).
 
-- **Phase 0**: JDK 21 và Maven là đủ.
-- **Phase 1–2**: thêm PostgreSQL, Redis.
-- **Phase 3 trở đi**: thêm Kafka và nhiều JVM, RAM tăng từ đây.
-- **VPS nhỏ**: chỉ bật phần đang học, như ở phase 1–2.
+| Giai đoạn | Cần |
+| --- | --- |
+| Phase 0 | JDK 21 và Maven |
+| Phase 1–2 | Thêm PostgreSQL, Redis |
+| Phase 3 trở đi | Thêm Kafka và nhiều JVM, RAM tăng từ đây |
+| VPS nhỏ | Chỉ bật phần đang học, như phase 1–2 |
 
 ## Ghi nhớ
 
-- Giải thích được vì sao chuyển tiền kéo theo transaction, lock, idempotency, outbox, cache, messaging.
-- Kể được sáu phase và vì sao chỉ tách service ở phase 3.
-- Nói được WebFlux dùng ở đâu, không dùng ở đâu, và vì sao.
-- Thuộc ranh giới tự viết / agent viết và năm bước của vòng lặp.
-- Nói được BNPL khác ví ở đâu, và job thu kỳ đến hạn chống trừ hai lần thế nào.
+- [ ] Giải thích được vì sao chuyển tiền kéo theo transaction, lock, idempotency, outbox, cache, messaging.
+- [ ] Kể được sáu phase và vì sao chỉ tách service ở phase 3.
+- [ ] Nói được WebFlux dùng ở đâu, không dùng ở đâu, và vì sao.
+- [ ] Thuộc ranh giới tự viết / agent viết.
+- [ ] Thuộc năm bước của vòng lặp mỗi bài.
+- [ ] Nói được BNPL khác ví ở đâu, và job thu kỳ chống trừ hai lần thế nào.
 
 ## Từ vựng tiếng Anh
 

@@ -11,20 +11,18 @@ tags: [composite-index, covering-index, hash-index, pg-trgm, index-selectivity, 
 
 > Cụm bài **Tối ưu truy vấn**: [1. SQL chạy thế nào và đọc execution plan](/posts/sql-chay-the-nao-va-execution-plan) · **2. Lab index PostgreSQL trên dataset hãng bay** · [3. Thuật toán JOIN và partition](/posts/join-algorithm-va-partition)
 
-Lab này đo xem "tuỳ trường hợp" trong sách thực ra là bao nhiêu mili giây, bao nhiêu page. Bảy bước trên dataset hãng bay, mỗi bước cùng nhịp: **hỏi, tự đoán, chạy `EXPLAIN (ANALYZE, BUFFERS)`, giải thích**. Đọc xong, bạn chọn được loại index, thứ tự cột và biết khi nào index vô ích, có số liệu làm chứng.
-
-Nên đọc trước: [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3) (nền tảng B+tree, composite, covering) và [bài 1](/posts/sql-chay-the-nao-va-execution-plan) để đọc plan (cost, rows, loops, buffers, các kiểu scan). Lý thuyết bên dưới (heap và TID, HOT update, bloat, GIN/GiST) ở cụm [Index chuyên sâu](/posts/index-ben-trong-b-tree-clustered-heap).
+Lab này đổi "tuỳ trường hợp" thành số page: bảy bước trên dataset hãng bay, mỗi bước **hỏi, tự đoán, chạy `EXPLAIN (ANALYZE, BUFFERS)`, giải thích**. Nên đọc trước [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3) và [bài 1](/posts/sql-chay-the-nao-va-execution-plan) để đọc plan; lý thuyết heap, HOT update, GIN/GiST ở cụm [Index chuyên sâu](/posts/index-ben-trong-b-tree-clustered-heap).
 
 :::summary
-- B-tree tra một dòng trong 3,1 triệu dòng: 4 page thay vì ~29.600 page; số page gần như không tăng theo kích thước bảng.
-- Hash index chỉ phục vụ `=` và chỉ nhỉnh hơn B-tree chút xíu. Mặc định chọn B-tree.
-- Collation khác `C` thì B-tree thường không phục vụ `LIKE 'abc%'`; cần `COLLATE "C"`/`text_pattern_ops`. `'%abc'` cần `pg_trgm`.
-- Lấy phần lớn bảng (94%) thì Seq Scan đúng; ép index chậm hơn 7,5 lần.
-- Thứ tự cột composite: cột **bằng** trước, cột **range/sort** sau cùng. Bẫy số 1: "high cardinality trước" là quy tắc sai.
-- Range trên cột đầu làm mất thứ tự của cột sau: index `(a, b)` không bỏ được Sort cho `a BETWEEN … ORDER BY b`.
-- `INCLUDE` cho Index Only Scan mà không đổi nghĩa `UNIQUE`; mỗi index thêm là thêm một lần ghi cho mọi `INSERT`.
+- B-tree tra một dòng trong 3,1 triệu dòng: 4 page thay vì ~29.600 page.
+- Hash chỉ phục vụ `=` và chỉ nhỉnh hơn B-tree một page: mặc định chọn B-tree.
+- Collation khác `C`: `LIKE 'abc%'` cần `COLLATE "C"`/`text_pattern_ops`; `'%abc'` cần `pg_trgm`.
+- Lấy 94% bảng thì Seq Scan đúng; ép index chậm hơn 7,5 lần.
+- Composite: cột **bằng** trước, **range/sort** sau cùng. Bẫy số 1: "high cardinality trước" sai.
+- Range trên cột đầu làm mất thứ tự cột sau: `(a, b)` không bỏ Sort cho `a BETWEEN … ORDER BY b`.
+- `INCLUDE` cho Index Only Scan, giữ nghĩa `UNIQUE`; mỗi index thêm một lần ghi cho mọi `INSERT`.
 
-**Hình dung:** index như mục lục sách xếp theo họ rồi tên. Tìm "họ Nguyễn, tên An" rất nhanh; tìm "họ từ A tới M, tên An" thì phải lật cả nửa mục lục.
+**Hình dung:** index như mục lục xếp theo họ rồi tên: tìm "Nguyễn An" rất nhanh, tìm "họ từ A tới M, tên An" phải lật nửa mục lục.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -111,7 +109,7 @@ CREATE UNIQUE INDEX seats0_pk
 
 ## 0. Chuẩn bị
 
-**Ý chính:** chạy PostgreSQL 16 trong Docker, tự sinh dữ liệu giống bộ demo hãng bay (2,1 triệu booking, 3,1 triệu vé), rồi mỗi bước so một bản sao không index với bản có index.
+**Ý chính:** PostgreSQL 16 trong Docker, dữ liệu giống bộ demo hãng bay (2,1 triệu booking, 3,1 triệu vé); mỗi bước so bản sao không index với bản có index.
 
 ```bash
 docker run -d --name pg-lab -e POSTGRES_USER=lab -e POSTGRES_PASSWORD=lab -e POSTGRES_DB=demo \
@@ -119,8 +117,8 @@ docker run -d --name pg-lab -e POSTGRES_USER=lab -e POSTGRES_PASSWORD=lab -e POS
 docker exec -it pg-lab psql -U lab -d demo
 ```
 
-- Bản sao không index: `CREATE TABLE tickets0 AS TABLE tickets` không chép index hay constraint.
-- Thời gian là lần chạy đầu trên laptop: tin số page (`Buffers`, số khối 8 KB đã đọc) hơn mili giây.
+- `CREATE TABLE tickets0 AS TABLE tickets` không chép index hay constraint.
+- Thời gian là lần chạy đầu trên laptop: tin `Buffers` (số khối 8 KB đã đọc) hơn mili giây.
 
 ::::deep[Hai cách lấy dữ liệu và script sinh dữ liệu]
 Cách một: bộ **Airlines demo database** của Postgres Pro (bản "big", một năm dữ liệu, khoảng 2,1 triệu booking). Tải file `.sql` từ trang demodb của họ, `docker cp` vào container rồi `psql -U lab -f demo-big-en.sql`.
@@ -169,7 +167,7 @@ VACUUM ANALYZE;   -- 2.100.000 bookings, 3.100.000 tickets, 2.160 seats
 
 ## Bước 1: Không có index và có B-tree
 
-**Ý chính:** có B-tree, tra một vé chỉ đọc 4 page và mất ~0,5 ms thay vì ~98 ms. Quan trọng hơn: số page gần như không đổi khi bảng lớn lên.
+**Ý chính:** có B-tree, tra một vé đọc 4 page, ~0,5 ms thay vì ~98 ms; số page gần như không đổi khi bảng lớn lên.
 
 **Câu hỏi:** tìm một vé theo `ticket_no` trên bảng 3,1 triệu dòng, có và không có index.
 
@@ -190,9 +188,9 @@ Nhanh hơn ~200 lần. Bảng gấp 10 lần thì B-tree chỉ cao thêm khoản
 
 ## Bước 2: B-tree và hash index
 
-**Ý chính:** với `=`, hash chỉ nhỉnh hơn B-tree một page; với range (`>=`), hash không dùng được và rơi về Seq Scan. Gần như luôn chọn B-tree.
+**Ý chính:** với `=`, hash chỉ nhỉnh hơn một page; với range (`>=`), hash không dùng được và rơi về Seq Scan.
 
-**Câu hỏi:** với điều kiện bằng, hash index có nhanh hơn B-tree không? Với điều kiện range thì sao?
+**Câu hỏi:** điều kiện bằng thì hash có nhanh hơn B-tree không? Range thì sao?
 
 ```sql
 CREATE TABLE tickets1 AS TABLE tickets;
@@ -219,7 +217,7 @@ EXPLAIN ANALYZE SELECT * FROM tickets0 WHERE ticket_no >= '0005438299000';
 
 ## Bước 3: LIKE, collation và pg_trgm
 
-**Ý chính:** collation (quy tắc so sánh, sắp xếp chuỗi) ngôn ngữ như `en_US.utf8` làm B-tree thường không phục vụ `LIKE 'abc%'`. Cần index theo thứ tự byte; còn `LIKE '%abc'` thì cần trigram index.
+**Ý chính:** collation (quy tắc so sánh chuỗi) ngôn ngữ như `en_US.utf8`, mặc định của image Docker, không sắp theo thứ tự byte, nên B-tree thường không đổi được prefix `LIKE` thành range.
 
 **Câu hỏi:** index thường trên `passenger_id` có phục vụ `LIKE '6074 12%'` không? Còn `LIKE '%53 429919'`?
 
@@ -228,8 +226,7 @@ CREATE INDEX tickets0_pid_idx ON tickets0 (passenger_id);
 EXPLAIN SELECT * FROM tickets0 WHERE passenger_id = '3453 429919';     -- Index Scan
 EXPLAIN SELECT * FROM tickets0 WHERE passenger_id LIKE '6074 12%';     -- Parallel Seq Scan!
 ```
-
-`en_US.utf8` (mặc định của image Docker) không sắp theo thứ tự byte, nên PostgreSQL không đổi được prefix `LIKE` thành range trên index thường. Cần index theo thứ tự byte:
+Cần index theo thứ tự byte; planner sẽ tự đổi prefix thành range:
 
 ```sql
 CREATE INDEX tickets0_pid_c_idx ON tickets0 (passenger_id COLLATE "C");
@@ -243,7 +240,7 @@ Index Scan using tickets0_pid_c_idx on tickets0  (actual time=0.273..0.465 rows=
   Filter: ((passenger_id)::text ~~ '6074 12%'::text)
 ```
 
-Planner tự đổi prefix thành range. Wildcard đứng đầu (`'%53 429919'`) không cho cây điểm bắt đầu, nên vẫn Parallel Seq Scan 105 ms. Tìm hậu tố hay chuỗi con thì dùng **trigram index** (index trên từng bộ ba ký tự liên tiếp):
+Wildcard đứng đầu (`'%53 429919'`) không cho cây điểm bắt đầu: vẫn Parallel Seq Scan 105 ms. Tìm hậu tố hay chuỗi con thì dùng **trigram index** (index trên từng bộ ba ký tự):
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
@@ -252,6 +249,7 @@ EXPLAIN ANALYZE SELECT * FROM tickets0 WHERE passenger_id LIKE '%53 429919';
 -- Bitmap Index Scan on tickets0_pid_trgm → Bitmap Heap Scan, 5,8 ms
 ```
 
+::::deep[Collation, LIKE và giới hạn của pg_trgm]
 :::pitfall[Index B-tree thường không phục vụ LIKE 'abc%' khi database dùng collation khác C]{level=mid}
 Với `en_US.UTF-8` (mặc định của nhiều bản cài), `CREATE INDEX ON t (col)` phục vụ `col = ?` nhưng **không** phục vụ `col LIKE 'abc%'`; plan lặng lẽ rơi về Seq Scan.
 
@@ -260,13 +258,15 @@ Với `en_US.UTF-8` (mặc định của nhiều bản cài), `CREATE INDEX ON t
 - MySQL InnoDB dùng được index cho `LIKE 'abc%'` với collation thông thường.
 :::
 
+
 `pg_trgm` không chấm điểm độ liên quan, không có analyzer tiếng Việt có dấu, không gợi ý khi gõ. Cần những thứ đó, hoặc tải tìm kiếm bắt đầu ảnh hưởng database giao dịch, thì xem [Elasticsearch: analyzer, inverted index và mapping](/posts/elasticsearch-indexing-co-ban) (mở đầu bằng trade-off "PostgreSQL hay thêm Elasticsearch").
+::::
 
 ## Bước 4: Khi nào planner bỏ index
 
-**Ý chính:** index chỉ có lợi khi lấy một phần nhỏ của bảng. Lấy 94% bảng thì Seq Scan đọc mỗi page một lần, còn ép index thì đọc lại cùng page hàng trăm lần và chậm hơn 7,5 lần.
+**Ý chính:** index chỉ có lợi khi lấy phần nhỏ của bảng; lấy 94% bảng thì Seq Scan đọc mỗi page một lần, ép index chậm hơn 7,5 lần.
 
-**Câu hỏi:** có index trên `book_date`. Truy vấn một ngày, một tháng, một năm dùng plan gì? Tự đoán trước.
+**Câu hỏi:** có index trên `book_date`. Một ngày, một tháng, một năm dùng plan gì? Tự đoán trước.
 
 ```sql
 CREATE TABLE bookings0 AS TABLE bookings;
@@ -283,13 +283,15 @@ WHERE book_date >= '2017-03-01' AND book_date < '2017-03-02';     -- đổi kho�
 | 1 năm | 1.965.143 (94%) | **Seq Scan** | 13.376 | 122 ms |
 | 1 năm, ép index (`enable_seqscan`, `enable_bitmapscan` = off) | 1.965.143 | Index Scan | **1.970.356** | 922 ms |
 
-`correlation` đo thứ tự dòng trên đĩa khớp thứ tự cột tới đâu (1 = khớp, 0 = lộn xộn). `book_date` gần 0, nên 5.404 dòng của một ngày rải trên 4.458 page. Với một năm, Index Scan chạm page heap gần 2 triệu lần (mỗi page đọc lại hàng trăm lần), Seq Scan đọc 13.376 page đúng một lần. Planner đúng.
+`correlation` đo thứ tự dòng trên đĩa khớp thứ tự cột tới đâu (1 = khớp, 0 = lộn xộn). `book_date` gần 0: 5.404 dòng của một ngày rải trên 4.458 page.
 
+Một năm: Index Scan chạm heap gần 2 triệu lần, Seq Scan đọc 13.376 page đúng một lần. Planner đúng.
+
+::::deep[Ngưỡng chuyển plan và BRIN]
 :::pitfall[Index chỉ có lợi khi lấy một phần nhỏ của bảng]{level=mid}
 Một năm: Seq Scan 122 ms, ép index 922 ms. Ngưỡng chuyển plan phụ thuộc correlation, độ rộng dòng, `random_page_cost` và lượng dữ liệu trong cache. Thường là vài phần trăm bảng với dữ liệu rải rác, có thể cao hơn nhiều khi dữ liệu ghi theo thứ tự. Báo cáo quét phần lớn bảng thì dùng cách khác: bảng tổng hợp, partition theo thời gian, hoặc chạy trên replica.
 :::
 
-::::deep[BRIN: index siêu nhỏ cho dữ liệu ghi theo thời gian]
 :::til[BRIN index: vài trăm KB cho cột thời gian ghi theo thứ tự]{level=senior}
 Dữ liệu insert theo thời gian (log, event, giao dịch) có `correlation` gần 1. Khi đó **BRIN** (`CREATE INDEX ... USING brin (created_at)`) chỉ lưu min/max của mỗi khối 128 page: vài trăm KB cho hàng trăm triệu dòng, thay vì vài GB như B-tree, mà range scan theo thời gian vẫn hiệu quả. Đổi lại, BRIN vô dụng khi dữ liệu lộn xộn (như `book_date` ngẫu nhiên ở đây) và không phục vụ tra một dòng.
 :::
@@ -297,9 +299,9 @@ Dữ liệu insert theo thời gian (log, event, giao dịch) có `correlation` 
 
 ## Bước 5: Thứ tự cột trong composite index
 
-**Ý chính:** B-tree chỉ dùng điều kiện range trên cột đầu tiên để khoanh vùng cần đọc. Vì thế cột so sánh bằng đặt trước, cột range đặt sau cùng; loại điều kiện quyết định, không phải cardinality (số giá trị khác nhau của cột).
+**Ý chính:** range trên một cột chỉ khoanh vùng tới cột đó, cột sau chỉ còn lọc. Loại điều kiện quyết định thứ tự, không phải cardinality (số giá trị khác nhau).
 
-**Câu hỏi:** truy vấn `total_amount >= 400000 AND book_date` trong một ngày. Index `(book_date, total_amount)` hay `(total_amount, book_date)` tốt hơn? "Quy tắc" phổ biến: cột high cardinality trước.
+**Câu hỏi:** `total_amount >= 400000 AND book_date` trong một ngày: `(book_date, total_amount)` hay `(total_amount, book_date)`?
 
 ```sql
 SELECT count(DISTINCT book_date), count(DISTINCT total_amount) FROM bookings;   -- 2.100.000 và 5.667
@@ -317,37 +319,35 @@ CREATE INDEX bookings1_amount_date ON bookings1 (total_amount, book_date);
 | `(book_date, total_amount)` | Bitmap Index Scan | **24** | 0,8 ms |
 | `(total_amount, book_date)` | Bitmap Index Scan | **1.309** | 17 ms (8,7 ms khi cache nóng) |
 
-Cả hai plan đều in **cả hai điều kiện** trong `Index Cond`; khác nhau ở số page:
+Cả hai plan đều in **cả hai điều kiện** trong `Index Cond`; khác ở vùng phải đọc: mọi entry `total_amount >= 400000` (16% index) so với chỉ một ngày (0,26%).
 
-- `(total_amount, book_date)`: vùng đọc là mọi entry có `total_amount >= 400000` (16% index), rồi lọc `book_date` trong vùng đó.
-- `(book_date, total_amount)`: vùng đọc chỉ là một ngày (0,26%).
-
-Giờ đổi thành **bằng** trên `total_amount`: `total_amount = 450000` và `book_date` trong một tháng.
+Đổi thành `total_amount = 450000`, `book_date` trong một tháng: thứ hạng đảo ngược.
 
 | Index | Page đọc | Thời gian |
 | --- | --- | --- |
 | `(total_amount, book_date)` | 4 page index + 10 page heap | 0,05 ms |
 | `(book_date, total_amount)` | 653 page | 5,1 ms |
 
-Thứ hạng đảo ngược, dù cardinality từng cột không đổi.
 
 :::pitfall["Cột high cardinality đặt trước" là quy tắc sai cho composite index]{level=senior}
-Quy tắc đúng:
-
 1. Cột so sánh **bằng** đặt trước.
-2. Cột **range** hoặc cột sắp xếp đặt sau cùng. Sau một range trên cột thứ k, các cột k+1 trở đi chỉ lọc trong vùng đã đọc, không khoanh vùng nữa.
-3. Nhiều range thì đặt range **hẹp nhất trên dữ liệu thật** trước.
+2. Cột **range** hoặc sort đặt sau cùng: sau range trên cột thứ k, cột k+1 trở đi chỉ lọc.
+3. Nhiều range: range **hẹp nhất trên dữ liệu thật** trước.
 
-Cardinality chỉ gợi ý selectivity (tỉ lệ dòng mà điều kiện giữ lại) của điều kiện bằng; selectivity của điều kiện thật mới cần đo. Đừng tin `Index Cond` liệt kê đủ cột: nhìn `Buffers`.
+Đừng tin `Index Cond` liệt kê đủ cột: nhìn `Buffers`.
 :::
 
+::::deep[Selectivity và index condition pushdown]
+Cardinality chỉ gợi ý selectivity (tỉ lệ dòng mà điều kiện giữ lại) của điều kiện bằng; selectivity của điều kiện thật mới cần đo.
+
 Điểm tốt: điều kiện cột thứ hai vẫn được kiểm **ngay trong index**, trước khi đọc heap (MySQL gọi là **index condition pushdown**, `Using index condition`; PostgreSQL làm tương tự). Nhờ vậy một composite index phục vụ được nhiều câu.
+::::
 
 ## Bước 6: ORDER BY cùng với range
 
-**Ý chính:** index `(a, b)` chỉ trả kết quả theo thứ tự `b` khi `a` là điều kiện bằng. Range trên `a` thì vẫn phải Sort, dù index có đủ cột.
+**Ý chính:** index `(a, b)` chỉ trả theo thứ tự `b` khi `a` là điều kiện bằng; range trên `a` thì vẫn phải Sort.
 
-**Câu hỏi:** thêm `ORDER BY book_ref` vào câu ở bước 5. Index nào giúp bỏ bước Sort?
+**Câu hỏi:** thêm `ORDER BY book_ref` vào câu ở bước 5. Index nào giúp bỏ Sort?
 
 ```sql
 -- Với (book_date, total_amount): Sort (quicksort 66kB) trên 881 dòng phía trên Bitmap Heap Scan, 11,4 ms
@@ -368,21 +368,19 @@ Sort  (actual time=0.561..0.578 rows=881 loops=1)
         Buffers: shared hit=1 read=30
 ```
 
-Nhanh hơn 20 lần nhờ Index Only Scan (index chứa đủ ba cột), nhưng **Sort vẫn còn**: index xếp theo `book_ref` **trong từng giá trị `book_date`**, mà một ngày có hàng nghìn timestamp. Kiểm chứng: `ORDER BY book_date LIMIT 20` trên cùng index không có Sort, dừng sau 5 page.
+Index Only Scan nhanh hơn 20 lần (index chứa đủ ba cột), nhưng **Sort vẫn còn**: index xếp `book_ref` **trong từng giá trị `book_date`**, mà một ngày có hàng nghìn timestamp. Kiểm chứng: `ORDER BY book_date LIMIT 20` trên cùng index không có Sort, dừng sau 5 page.
 
-::::deep[Hai index riêng cộng LIMIT 20: plan khác và giới hạn của nó]
+::::deep[Range cộng sort theo cột khác: các lựa chọn]
+Index `(book_date, book_ref)` **không** giúp `WHERE book_date BETWEEN ... ORDER BY book_ref` bỏ Sort. Index chỉ cho thứ tự cột k+1 khi cột 1..k đều là bằng, ví dụ `(customer_id, created_at)` cho `WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20`.
+
+Range + sort theo cột khác thì chọn: index cho range rồi sort (rẻ khi kết quả nhỏ, như 881 dòng), hoặc index theo cột sort rồi lọc (chỉ tốt với `LIMIT` nhỏ, điều kiện không quá hiếm). Hai index riêng không kết hợp được để vừa lọc vừa giữ thứ tự: BitmapAnd làm mất thứ tự.
+
 Với hai index riêng `(book_date)` và `(book_ref)` cộng `LIMIT 20`, planner đi index `book_ref` theo thứ tự rồi lọc `book_date`: bỏ 6.777 dòng, ~6.800 page, 3,8 ms. Plan này chỉ tốt khi dòng khớp rải đều; với một ngày hiếm dữ liệu, nó có thể đi gần hết index.
 ::::
 
-:::pitfall[Range trên cột đầu làm mất thứ tự của cột thứ hai trong composite index]{level=senior}
-Index `(book_date, book_ref)` **không** giúp `WHERE book_date BETWEEN ... ORDER BY book_ref` bỏ Sort. Index chỉ cho thứ tự của cột k+1 khi cột 1..k đều là điều kiện bằng, ví dụ `(customer_id, created_at)` cho `WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20`.
-
-Range + sort theo cột khác thì chọn: index cho range rồi sort (rẻ khi kết quả nhỏ, như 881 dòng), hoặc index theo cột sort rồi lọc (chỉ tốt với `LIMIT` nhỏ, điều kiện không quá hiếm). Hai index riêng không kết hợp được để vừa lọc vừa giữ thứ tự: BitmapAnd làm mất thứ tự.
-:::
-
 ## Bước 7: Covering index với INCLUDE
 
-**Ý chính:** covering index chứa đủ mọi cột câu query cần, nên PostgreSQL bỏ được bước đọc bảng (Index Only Scan). `INCLUDE` thêm cột vào lá của index mà không đổi khoá.
+**Ý chính:** covering index chứa đủ cột câu query cần nên bỏ được bước đọc bảng (Index Only Scan); `INCLUDE` thêm cột vào lá mà không đổi khoá.
 
 **Câu hỏi:** `SELECT seat_no, fare_conditions FROM seats0 WHERE aircraft_code = '733'` với unique index `(aircraft_code, seat_no)`. Làm sao bỏ bước đọc bảng?
 
@@ -400,7 +398,7 @@ EXPLAIN (ANALYZE, BUFFERS) SELECT seat_no, fare_conditions FROM seats0 WHERE air
 -- Index Only Scan using seats0_pk, Heap Fetches: 0, 4 page
 ```
 
-Lưu ý: dễ viết nhầm câu `EXPLAIN` cuối thành truy vấn `seats` thay vì `seats0`, khi đó plan không phản ánh index vừa tạo. Luôn kiểm tên bảng trong plan (`on seats0`).
+Luôn kiểm tên bảng trong plan (`on seats0`), kẻo đọc nhầm plan của `seats`.
 
 ::::deep[INCLUDE hay thêm cột vào khoá: so sánh chi tiết]
 :::tradeoff[INCLUDE hay thêm cột vào khoá của index]{level=senior}
@@ -412,10 +410,22 @@ Lưu ý: dễ viết nhầm câu `EXPLAIN` cuối thành truy vấn `seats` thay
 
 ## Case study: Thiết kế index cho schema đặt vé máy bay
 
-**Ý chính:** bắt đầu từ các truy vấn chính, mỗi index gắn với một truy vấn có thật. Báo cáo quét phần lớn dữ liệu thì không thêm B-tree.
+**Ý chính:** mỗi index gắn với một truy vấn có thật; báo cáo quét phần lớn dữ liệu thì không thêm B-tree.
 
-**Đề:** thiết kế index cho schema đặt vé theo kiểu bộ demo. Ràng buộc: đọc nhiều hơn ghi khoảng 20 lần; đặt vé phải nhanh lúc mở bán; báo cáo doanh thu chạy ban đêm; không thêm index "phòng khi cần".
+**Đề:** schema đặt vé kiểu bộ demo; đọc nhiều hơn ghi khoảng 20 lần, đặt vé phải nhanh lúc mở bán, báo cáo doanh thu chạy ban đêm, không thêm index "phòng khi cần".
 
+| # | Truy vấn | Index |
+| --- | --- | --- |
+| Q1 | Tìm chuyến theo sân bay đi, đến, trong một ngày | `flights (departure_airport, arrival_airport, scheduled_departure)` |
+| Q2 | Vé của một booking | `tickets (book_ref)` |
+| Q3 | Hành khách trên một chuyến | `ticket_flights (flight_id)` |
+| Q4 | Chống gán trùng ghế | `UNIQUE boarding_passes (flight_id, seat_no)` |
+| Q5 | Tra theo giấy tờ | `tickets (passenger_id)` |
+| Q6 | Doanh thu theo ngày | Không thêm B-tree: bảng tổng hợp hoặc BRIN |
+
+**Đã chọn:** năm index cho Q1–Q5; Q6 quét phần lớn dữ liệu (bước 4) nên đi đường gián tiếp. Pull request thêm index phải kèm câu truy vấn và plan trước/sau.
+
+::::deep[Schema chi tiết, index cho foreign key và giá của mỗi index]
 | # | Truy vấn | Index |
 | --- | --- | --- |
 | Q1 | Tìm chuyến: `departure_airport = ? AND arrival_airport = ? AND scheduled_departure` trong một ngày, sắp theo giờ | `flights (departure_airport, arrival_airport, scheduled_departure)`: hai cột bằng trước, range và sort sau cùng |
@@ -425,11 +435,8 @@ Lưu ý: dễ viết nhầm câu `EXPLAIN` cuối thành truy vấn `seats` thay
 | Q5 | Tra cứu theo giấy tờ hành khách | `tickets (passenger_id)`; nếu cần tìm theo một phần chuỗi thì thêm `pg_trgm` có cân nhắc |
 | Q6 | Báo cáo doanh thu theo ngày đặt | Không thêm B-tree cho báo cáo đêm; dùng bảng tổng hợp theo ngày, hoặc BRIN nếu dữ liệu ghi theo thời gian |
 
-**Đã chọn.** Năm index cho Q1–Q5; Q6 đi đường gián tiếp vì quét phần lớn dữ liệu (bước 4). Pull request thêm index phải kèm câu truy vấn và plan trước/sau.
-
 Đây là dữ liệu demo để đo. Bài [Thiết kế database đặt vé máy bay](/posts/thiet-ke-database-dat-ve-may-bay) thiết kế schema từ đầu (sơ đồ ghế, ghế trống theo từng ghế hay bộ đếm, overbooking) và chọn index, có cả partial index trên ghế trống.
 
-::::deep[Schema chi tiết, index cho foreign key và giá của mỗi index]
 `bookings(book_ref PK, book_date, total_amount)`, `tickets(ticket_no PK, book_ref FK, passenger_id, passenger_name)`, `flights(flight_id PK, flight_no, scheduled_departure, departure_airport, arrival_airport, status, aircraft_code)`, `ticket_flights(ticket_no, flight_id, fare_conditions, amount, PK (ticket_no, flight_id))`, `boarding_passes(ticket_no, flight_id, seat_no, boarding_no)`.
 
 :::pitfall[PostgreSQL không tự tạo index cho foreign key]{level=mid}
@@ -474,11 +481,12 @@ Thứ hạng giống PostgreSQL vì cùng là B+tree khoanh vùng theo cột đ�
 
 ## Ghi nhớ
 
-- Giải thích được vì sao tin `Buffers` hơn mili giây, và vì sao số page B-tree gần như không tăng theo bảng.
-- Biết khi nào hash index đáng dùng, và vì sao `LIKE 'abc%'` có thể không dùng index thường trong PostgreSQL.
-- Giải thích được vì sao planner chọn Seq Scan khi lấy phần lớn bảng, và `correlation` ảnh hưởng thế nào.
-- Xếp được thứ tự cột composite theo loại điều kiện (bằng, range, sort), và chỉ ra vì sao "high cardinality trước" sai.
-- Biết khi nào composite index bỏ được Sort, và chọn giữa `INCLUDE` và thêm cột vào khoá.
+- [ ] Tin `Buffers` hơn mili giây; số page B-tree gần như không tăng theo bảng.
+- [ ] Mặc định B-tree; hash chỉ cho `=`, khoá dài, và sau khi đã đo.
+- [ ] Collation khác `C`: `LIKE 'abc%'` cần `text_pattern_ops`; `'%abc'` cần `pg_trgm`.
+- [ ] Lấy phần lớn bảng, `correlation` thấp: Seq Scan là đúng.
+- [ ] Composite: bằng trước, range/sort sau cùng; "high cardinality trước" là sai.
+- [ ] Range trên cột đầu vẫn phải Sort; `INCLUDE` giữ nghĩa `UNIQUE`, khác thêm cột vào khoá.
 
 ## Từ vựng tiếng Anh
 
@@ -492,3 +500,4 @@ Thứ hạng giống PostgreSQL vì cùng là B+tree khoanh vùng theo cột đ�
 | trigram | /ˈtraɪɡræm/ | bộ ba ký tự | "For a leading wildcard I'd use a trigram GIN index." |
 | write amplification | /raɪt ˌæmplɪfɪˈkeɪʃn/ | một lần ghi kéo theo nhiều lần ghi | "Every extra index adds write amplification to the booking transaction." |
 | foreign key index | /ˈfɒrən kiː ˈɪndeks/ | index trên cột khoá ngoại | "Postgres doesn't create foreign key indexes for you." |
+

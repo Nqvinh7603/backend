@@ -11,7 +11,7 @@ tags: [checked-exception, try-catch-finally, try-with-resources, call-stack, sta
 
 > **Exceptions and error handling** series: **1. Exceptions in Java** · [2. Custom exceptions and error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot)
 
-Every program runs into trouble: a missing file, a flaky network, bad input, a division by zero. This post covers the core Java side: the `Throwable` hierarchy, checked vs unchecked, `throw`/`throws`, `try-catch-finally`, try-with-resources, the path up the call stack, and what exceptions cost. [Part 2](/en/posts/xu-ly-loi-spring-boot) moves on to custom exceptions and Spring Boot: `@RestControllerAdvice`, `ProblemDetail` and DTO validation.
+Every program runs into trouble: a missing file, a flaky network, bad input, a division by zero. This post covers the core Java side: the `Throwable` hierarchy, checked vs unchecked, `throw`/`throws`, `try-catch-finally`, try-with-resources, the call stack, and what exceptions cost. [Part 2](/en/posts/xu-ly-loi-spring-boot) moves on to custom exceptions, `@RestControllerAdvice`, `ProblemDetail` and DTO validation.
 
 :::summary
 - An exception is an object; the code that detects a problem `throw`s, the code with enough context `catch`es. If nobody catches it, the thread dies.
@@ -122,22 +122,25 @@ Wrap the body of `transfer` in `try` and add `finally { return transferId; }`. T
 - Writing the ledger throws `IOException` after the debit: where do you wrap it, how do you keep the `cause`, and what about the balance?
 ::::
 
-
 ## 1. What an exception is
 
-**Key idea:** an exception is an object describing something that went wrong at runtime. It separates *detecting* a problem from *handling* it.
+**Key idea:** an exception is an object describing a runtime problem; it separates *detecting* a problem from *handling* it.
 
-Being an object, it has a class, state (message, cause, stack trace) and can be subclassed, so you can define your own. The basic flow:
+| Who | Does what |
+| --- | --- |
+| Callee (the called method) | Detects the problem, creates an exception, `throw`s it |
+| Caller | `catch`es and handles it, or lets it keep going up |
+| Nobody catches it | It reaches the top of the stack, the JVM prints the stack trace and the thread stops (for a console app, the whole program dies) |
 
-- The called method (callee) detects a problem, creates an exception and throws it with `throw`.
-- The calling method (caller) catches and handles it, or lets it keep going up.
-- Nobody catches it: it reaches the top of the stack, the JVM prints the stack trace and the thread stops (for a console app, the whole program dies).
+Business code doesn't get tangled with endless C-style `if (errorCode != 0)` checks. The detecting code usually doesn't know whether to retry, tell the user or roll back; the handling code does.
 
-The win: business code doesn't get tangled with endless C-style `if (errorCode != 0)` checks. The detecting code usually doesn't know whether to retry, tell the user or roll back; the handling code does.
+::::deep[Exceptions are objects]
+Being an object, an exception has a class, state (message, cause, stack trace) and can be subclassed, so you can define your own.
+::::
 
 ## 2. The Throwable hierarchy
 
-**Key idea:** everything throwable is a `Throwable`. `Error` means the JVM is in trouble (don't catch it), `Exception` is something the app can handle, and `RuntimeException` is usually a bug.
+**Key idea:** `Error` means the JVM is in trouble (don't catch it), `Exception` is something the app can handle, `RuntimeException` is usually a bug.
 
 ```mermaid
 flowchart LR
@@ -158,16 +161,16 @@ flowchart LR
   Error --> LinkageError
 ```
 
-- `Throwable`: the root; only `Throwable` and its subclasses can be used with `throw`.
-- `Error`: JVM or environment problems (`OutOfMemoryError`, `StackOverflowError`, `NoClassDefFoundError`). Applications generally **should not** catch these and try to "fix" them.
-- `Exception`: conditions an application can anticipate and handle.
-- `RuntimeException`: a subclass of `Exception`, usually a programming bug or a violated precondition.
+| Class | Meaning |
+| --- | --- |
+| `Throwable` | The root; only `Throwable` and its subclasses can be used with `throw` |
+| `Error` | JVM or environment problems (`OutOfMemoryError`, `StackOverflowError`, `NoClassDefFoundError`); apps **should not** catch these to "fix" them |
+| `Exception` | Conditions an application can anticipate and handle |
+| `RuntimeException` | A subclass of `Exception`; a programming bug or a violated precondition |
 
 ### Checked vs unchecked
 
 :::tradeoff[Checked vs unchecked exceptions]{level=junior}
-The group you pick decides what the caller has to do:
-
 | | Checked | Unchecked |
 | --- | --- | --- |
 | Which classes | `Exception` except the `RuntimeException` branch | `RuntimeException`, `Error` and subclasses |
@@ -177,18 +180,18 @@ The group you pick decides what the caller has to do:
 :::
 
 :::pitfall[A checked exception does not have to be inside a try-catch]{level=junior}
-The compiler's rule is "catch or declare": catch it, or declare it with `throws` and make it the caller's problem. And "unchecked = logic error" only holds for `RuntimeException`; `Error` is unchecked too, but it isn't a bug in your logic.
+The rule is "catch or declare": catch it, or declare it with `throws` and make it the caller's problem. "Unchecked = logic error" only holds for `RuntimeException`; `Error` is unchecked too, but it isn't a bug in your logic.
 :::
 
 :::til[Checked vs unchecked exists only in the compiler]{level=mid}
-At the bytecode level the JVM doesn't distinguish checked from unchecked; it is purely a Java compiler rule. That's why Kotlin, Scala and Lombok's `@SneakyThrows` can throw checked exceptions without declaring them.
+Bytecode doesn't distinguish checked from unchecked; it is purely a Java compiler rule. That's why Kotlin, Scala and Lombok's `@SneakyThrows` can throw checked exceptions without declaring them.
 :::
 
-Choosing checked or unchecked in application code (why checked exceptions spread `throws` through every layer, don't mix with lambdas, and how to wrap a library's exceptions at the boundary with their `cause`) is discussed in [Clean code: error handling, boundaries and refactoring](/en/posts/clean-code-loi-boundary-va-refactor).
+Choosing checked or unchecked in application code (`throws` spreading through every layer, lambdas, wrapping a library's exceptions at the boundary): [Clean code: error handling, boundaries and refactoring](/en/posts/clean-code-loi-boundary-va-refactor).
 
 ## 3. Throwing: `throw` and `throws`
 
-**Key idea:** `throw` is a statement that throws an instance right now. `throws` is part of the method signature and lists the checked exceptions so callers know to handle them.
+**Key idea:** `throw` throws an instance right now; `throws` is part of the signature and lists checked exceptions for callers.
 
 ```java
 public class AccountService {
@@ -211,11 +214,11 @@ public class AccountService {
 }
 ```
 
-The overriding rule: an overriding method **can't throw broader checked exceptions** than the method it overrides. If an interface declares `void run()` with no `throws`, an implementation can't throw `IOException`.
+An overriding method **can't throw broader checked exceptions** than the one it overrides: if an interface declares `void run()` with no `throws`, an implementation can't throw `IOException`.
 
 ## 4. Catching: `try-catch`
 
-**Key idea:** `catch` blocks are checked top to bottom and only the first matching handler runs. So subclasses must come before superclasses.
+**Key idea:** `catch` blocks are checked top to bottom and only the first match runs, so subclasses come before superclasses.
 
 ```java
 try {
@@ -231,13 +234,13 @@ try {
 }
 ```
 
-- Put `catch (IOException)` before `catch (NoSuchFileException)` and the compiler rejects it ("exception has already been caught"), because the second block is unreachable.
-- Multi-catch `catch (A | B e)`: `A` and `B` **must not** be related by inheritance (compile error); `e` is effectively final.
-- Don't want to handle it here? Let it propagate (and declare `throws` if it's checked).
+- `catch (IOException)` before `catch (NoSuchFileException)`: compile error "exception has already been caught", the second block is unreachable.
+- Multi-catch `catch (A | B e)`: `A` and `B` **must not** be related by inheritance; `e` is effectively final.
+- Don't want to handle it here? Let it propagate (declare `throws` if it's checked).
 
 ### How exceptions travel up the call stack
 
-`main` calls `method1`, which calls `method2`, which calls `method3`. Each level catches its own type (`Ex1`, `Ex2`, `Ex3`), and `method3` throws:
+`main` → `method1` → `method2` → `method3`; each level catches its own type (`Ex1`, `Ex2`, `Ex3`), and `method3` throws:
 
 ```mermaid
 sequenceDiagram
@@ -256,10 +259,12 @@ sequenceDiagram
   Note over M: Is it Ex1? If not, the thread dies and prints the stack trace
 ```
 
-- **`Ex3`**: `method2` catches it. The rest of its `try` is skipped, but the code **after** its try-catch runs normally. `method1` and `main` never learn anything happened.
-- **`Ex2`**: `method2`'s frame is discarded; `method1` handles it and continues after its own try-catch.
-- **`Ex1`**: it goes all the way to `main`.
-- Nothing matches: the thread dies and the default `UncaughtExceptionHandler` prints the stack trace.
+| Thrown | Result |
+| --- | --- |
+| **`Ex3`** | `method2` catches it; the rest of its `try` is skipped, the code **after** its try-catch runs normally; `method1` and `main` never know |
+| **`Ex2`** | `method2`'s frame is discarded; `method1` handles it and continues after its try-catch |
+| **`Ex1`** | Goes all the way to `main` |
+| Nothing matches | The thread dies; the default `UncaughtExceptionHandler` prints the stack trace |
 
 ::::deep[Inside the JVM: the exception table and stack unwinding]
 Every method has an **exception table** in its bytecode; each row holds a `from..to` instruction range, a `target` (where to jump) and a `type`. When an exception is thrown, the JVM looks up the current frame's table. If no row matches, it pops the frame and checks the caller's; this frame-by-frame peeling is called stack unwinding.
@@ -267,7 +272,7 @@ Every method has an **exception table** in its bytecode; each row holds a `from.
 
 ## 5. `finally`
 
-**Key idea:** `finally` runs whether `try` finishes normally, throws, or `return`s halfway. Use it for cleanup; for resources, try-with-resources is better.
+**Key idea:** `finally` runs whether `try` finishes, throws or `return`s halfway; for resources, use try-with-resources.
 
 ```java
 try {
@@ -289,9 +294,7 @@ afterAll();         // (**)
 | `step2` throws something else (no matching catch) | skipped | no | **runs** | **no**: the exception goes to the caller |
 | `recover()` itself throws | | | runs | no |
 
-"`finally` always runs" has its own exceptions: `System.exit()`, a JVM crash or `kill -9`, a thread stuck forever inside `try`, a daemon thread when the JVM shuts down.
-
-### A `finally` trap
+Exceptions to "`finally` always runs": `System.exit()`, a JVM crash or `kill -9`, a thread stuck forever inside `try`, a daemon thread when the JVM shuts down.
 
 :::pitfall[A `return` in `finally` swallows the exception from `try`]{level=mid}
 ```java
@@ -304,13 +307,13 @@ static int trap() {
 }
 ```
 
-A `return` (or `throw`) in `finally` **overrides** whatever the `try` produced; the original exception vanishes without a trace. Never `return` from `finally`.
+A `return` (or `throw`) in `finally` **overrides** whatever the `try` produced; the original exception vanishes without a trace.
 :::
 
 ### try-with-resources (Java 7+)
 
 :::tradeoff[try-with-resources vs closing resources by hand in `finally`]{level=mid}
-Anything that implements `AutoCloseable` should be opened with try-with-resources instead of being closed by hand in `finally`:
+Anything that implements `AutoCloseable` should be opened with try-with-resources:
 
 ```java
 try (var conn = dataSource.getConnection();
@@ -322,15 +325,13 @@ try (var conn = dataSource.getConnection();
 }
 ```
 
-- Resources are closed in **reverse** order of opening.
-- If both the body and `close()` throw, the body's exception is primary and the `close()` failure is attached via `getSuppressed()` (suppressed = carried along, not overwriting). With a hand-written `finally`, the `close()` exception typically overwrites the original.
+- Resources close in **reverse** order of opening.
+- If both the body and `close()` throw, the body's exception is primary and the `close()` failure is attached via `getSuppressed()` (carried along, not overwriting). With a hand-written `finally`, the `close()` exception typically overwrites the original.
 :::
 
 ## 6. When to use exceptions
 
-**Key idea:** throw when a method can't keep its contract and the caller has the context to decide. Catch where you can handle it; otherwise rethrow, always with the `cause`.
-
-Wrap into a business exception and keep the cause so the stack trace stays whole:
+**Key idea:** throw when a method can't keep its contract; catch where you can handle it, otherwise rethrow with the `cause`.
 
 ```java
 try {
@@ -340,18 +341,18 @@ try {
 }
 ```
 
-What **not** to do:
-
-- Use exceptions for normal control flow (e.g. catching `NumberFormatException` to test whether a string is numeric in a hot loop): creating one is expensive because `fillInStackTrace()` walks the whole stack.
-- Swallow exceptions: `catch (Exception e) {}` is how you get bugs that take a whole day to find. At minimum, log with the stack trace, or rethrow.
-- Throw a bare `Exception` (`throw new Exception("Error")`): callers are forced into `catch (Exception e)`, which quietly catches real bugs too (NPEs, bad indexes). Throw a specific type (`IllegalArgumentException`, `IllegalStateException`) or a business exception.
-- Catch `Throwable`/`Error`, except at the outermost boundary (top-level handlers, frameworks).
+| Don't | Why |
+| --- | --- |
+| Use exceptions for control flow (catching `NumberFormatException` to test whether a string is numeric in a hot loop) | `fillInStackTrace()` walks the whole stack, which is expensive |
+| Swallow errors: `catch (Exception e) {}` | Bugs that take a whole day to find; at minimum log with the stack trace, or rethrow |
+| Throw a bare `Exception` (`throw new Exception("Error")`) | Callers are forced into `catch (Exception e)`, which quietly catches real bugs (NPEs, bad indexes); throw `IllegalArgumentException`, `IllegalStateException` or a business exception |
+| Catch `Throwable`/`Error` | Only at the outermost boundary (top-level handlers, frameworks) |
 
 If you catch `InterruptedException` and don't rethrow, call `Thread.currentThread().interrupt()` to restore the interrupt flag.
 
-### Going deeper: cost and performance
+### Cost and performance
 
-Most of the cost is **capturing the stack trace** at construction, not the `throw`/`catch` itself. The deeper the stack (Spring + Hibernate easily hit 100+ frames), the more it costs.
+Most of the cost is **capturing the stack trace** at construction, not `throw`/`catch`. The deeper the stack (Spring + Hibernate easily hit 100+ frames), the more it costs.
 
 :::til[Helpful NullPointerExceptions (Java 14+)]{level=junior}
 Java 14+ has **helpful NullPointerExceptions** (on by default since 15): the message tells you exactly what was null, e.g. `Cannot invoke "String.length()" because "user.name" is null`.
@@ -367,7 +368,7 @@ HotSpot enables `-XX:+OmitStackTraceInFastThrow` by default: when the same `Null
 
 ### Checked exceptions and lambdas
 
-`Function`, `Supplier` and friends don't declare `throws`, so a lambda can't throw a checked exception. The fixes: wrap it in an unchecked exception (`UncheckedIOException`) inside the lambda, or define your own functional interface with `throws`. This is one reason Spring and Hibernate moved almost entirely to unchecked exceptions.
+`Function`, `Supplier` and friends don't declare `throws`, so a lambda can't throw a checked exception. Wrap it in an unchecked exception (`UncheckedIOException`) or define your own functional interface with `throws`; this is one reason Spring and Hibernate moved almost entirely to unchecked exceptions.
 
 ## Exercises
 
@@ -480,11 +481,12 @@ Program finished.
 
 ## Remember
 
-- Explain how checked differs from unchecked, and why `Error` is unchecked but not a logic bug.
-- Predict which statements run when an exception passes through `try-catch-finally` and through several levels of the call stack.
-- Know why try-with-resources beats closing by hand in `finally` (suppressed exceptions), and why you never `return` from `finally`.
-- List the rules for using exceptions: keep the cause, don't swallow, don't throw a bare `Exception`, don't use them for control flow.
-- Know where the cost of an exception lies and why a production NPE can lose its stack trace.
+- [ ] The compiler enforces catch or `throws` on checked exceptions; `Error` is unchecked but not a logic bug.
+- [ ] Predict which statements run when an exception passes through `try-catch-finally` and several stack levels.
+- [ ] Catch subclasses before superclasses.
+- [ ] Open resources with try-with-resources (keeps suppressed exceptions); never `return` from `finally`.
+- [ ] Keep the cause, don't swallow, don't throw a bare `Exception`, don't use exceptions for control flow.
+- [ ] The cost is capturing the stack trace; a production NPE loses its trace because of `OmitStackTraceInFastThrow`.
 
 ## Useful phrases for interviews
 
@@ -496,3 +498,4 @@ Program finished.
 - "I'd never put a `return` in a `finally` block, because it silently discards the exception from the `try`."
 - "Exceptions are for when a method can't keep its contract, not for normal control flow."
 - "Checked versus unchecked only exists in the compiler; at the bytecode level the JVM treats them the same."
+
