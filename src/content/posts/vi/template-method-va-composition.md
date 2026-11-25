@@ -11,18 +11,17 @@ tags: [template-method, composition-over-inheritance, hook-method, spring-transa
 
 > Cụm bài **Design pattern qua refactor**: [1. Strategy](/posts/design-pattern-qua-refactor) · **2. Template Method và composition** · [3. Observer và Spring event](/posts/observer-pattern-va-spring-event) · [4. Adapter và Factory](/posts/adapter-va-factory-pattern)
 
-[Bài trước](/posts/design-pattern-qua-refactor) dùng Strategy để gỡ một khối `if/else` lặp lại; bài này xử lý smell họ hàng: nhiều luồng có **cùng thứ tự bước**, chỉ khác ở vài bước. Ví dụ là ba phiên bản v0, v1, v2 của luồng đặt phòng kiểu Airbnb (Spring Boot 3, PostgreSQL) trong một code mẫu, viết lại bằng Java thuần chạy với JDK 21. Đọc xong, bạn viết được Template Method an toàn, tránh được ba bẫy khi chạy trong Spring, và biết lúc nào chuyển sang composition.
-
-Nên đọc trước: [Abstract class và interface](/posts/abstract-class-va-interface).
+Strategy ở [bài trước](/posts/design-pattern-qua-refactor) gỡ một khối `if/else` lặp lại; bài này xử lý nhiều luồng có **cùng thứ tự bước**, chỉ khác vài bước. Ví dụ là v0, v1, v2 của luồng đặt phòng kiểu Airbnb (Spring Boot 3, PostgreSQL), viết lại bằng Java thuần chạy với JDK 21. Nên đọc trước: [Abstract class và interface](/posts/abstract-class-va-interface).
 
 :::summary
 - Template Method: lớp cha giữ **thứ tự bước** trong một method cố định, lớp con thay **nội dung** vài bước.
-- Ba quy tắc: template là `final`, bước bất biến là `private`, phân biệt bước `abstract` (bắt buộc) với hook (tuỳ chọn, mặc định rỗng).
-- Bẫy số 1: override một bước mà quên `super` là bỏ mất kiểm tra của lớp cha một cách im lặng.
-- Trong Spring: `@Transactional` trên một bước bị bỏ qua (self-invocation); `@SneakyThrows` làm checked exception không rollback; constructor injection phải lặp ở mọi lớp con.
-- Composition: biến thể là danh sách rule, listener ghép theo loại; chọn khi biến thể **kết hợp** hoặc lớp con override quá nửa số bước.
+- Ba quy tắc: template `final`, bước bất biến `private`, tách bước `abstract` (bắt buộc) khỏi hook (tuỳ chọn).
+- Bẫy số 1: override một bước mà quên `super` là mất kiểm tra của lớp cha, không ai biết.
+- Trong Spring: `@Transactional` trên một bước bị bỏ qua; `@SneakyThrows` làm transaction commit khi lỗi.
+- Constructor injection phải lặp ở mọi lớp con.
+- Composition: biến thể là danh sách rule, listener; chọn khi biến thể **kết hợp** hoặc lớp con override quá nửa số bước.
 
-**Hình dung:** Template Method là một tờ đơn in sẵn thứ tự các mục, mỗi phòng ban chỉ điền vài ô của mình. Composition là bộ thẻ quy tắc, mỗi loại phòng rút những thẻ nó cần.
+**Hình dung:** Template Method là tờ đơn in sẵn thứ tự các mục, mỗi phòng ban điền vài ô. Composition là bộ thẻ quy tắc, mỗi loại phòng rút thẻ nó cần.
 :::
 
 ::::sheet
@@ -94,29 +93,32 @@ flowchart TD
 
 ## 1. v0: một method transactional làm tất cả
 
-**Ý chính:** v0 là một method `@Transactional` chạy bảy bước từ trên xuống. Với một loại chỗ ở, như vậy là ổn: đọc một lần là hiểu.
+**Ý chính:** một method `@Transactional` chạy bảy bước từ trên xuống; với một loại chỗ ở thì ổn.
 
-Bảng `homestay_availability` có một dòng cho **mỗi đêm** của mỗi homestay (giá và trạng thái theo đêm). Bảy bước:
+| # | Bước |
+| --- | --- |
+| 1 | Kiểm tra request (ngày, số khách) |
+| 2 | Kiểm tra homestay: tồn tại, `ACTIVE`, đủ sức chứa |
+| 3 | Số đêm không quá 365 |
+| 4 | Lấy và **khoá** các đêm còn trống; thiếu thì `HOMESTAY_BUSY` |
+| 5 | Tính giá |
+| 6 | Tạo booking, đánh dấu đêm `BOOKED` |
+| 7 | Gửi email |
 
-1. Kiểm tra request: ngày nhận phòng không ở quá khứ, nhận phòng không sau trả phòng, số khách lớn hơn 0.
-2. Kiểm tra homestay: tồn tại, đang `ACTIVE`, số khách không vượt sức chứa.
-3. Số đêm không quá 365.
-4. Lấy và **khoá** các dòng availability còn trống trong khoảng ngày (`@Lock(PESSIMISTIC_WRITE)`, tức `SELECT ... FOR UPDATE`); thiếu đêm nào thì báo `HOMESTAY_BUSY`.
-5. Tính giá (cộng giá từng đêm, trừ giảm giá dài ngày).
-6. Tạo booking, đánh dấu các đêm là `BOOKED`, lưu.
-7. Gửi email (trong code mẫu chỉ là một dòng log).
+Tách thành các bước có tên rõ, mỗi hàm một mức trừu tượng, là kỹ thuật [clean code](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) có trước cả pattern.
 
-Tách v0 thành các bước có tên rõ ràng, mỗi hàm chỉ ở một mức trừu tượng. Đây là kỹ thuật clean code, có trước cả khi nói tới pattern; xem [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
-
-::::deep[Ghi chú về khoá dòng ở bước 4]
-Phần khoá dòng đáng một bài riêng: hai booking chồng ngày sẽ chờ nhau trên `FOR UPDATE`. Nên thêm `ORDER BY date` để hai khoảng ngày giao nhau không khoá theo thứ tự khác nhau rồi deadlock; xem [Transaction, isolation level và locking](/posts/transaction-isolation-locking).
+::::deep[Chi tiết bảy bước và khoá dòng]
+- Bảng `homestay_availability` có một dòng cho **mỗi đêm** của mỗi homestay (giá và trạng thái theo đêm).
+- Bước 1: ngày nhận phòng không ở quá khứ, nhận phòng không sau trả phòng, số khách lớn hơn 0.
+- Bước 4 dùng `@Lock(PESSIMISTIC_WRITE)`, tức `SELECT ... FOR UPDATE`. Hai booking chồng ngày sẽ chờ nhau trên `FOR UPDATE`; thêm `ORDER BY date` để hai khoảng ngày giao nhau không khoá theo thứ tự khác nhau rồi deadlock. Xem [Transaction, isolation level và locking](/posts/transaction-isolation-locking).
+- Bước 5: cộng giá từng đêm, trừ giảm giá dài ngày. Bước 7 trong code mẫu chỉ là một dòng log.
 ::::
 
 ## 2. v1: chia thành các bước, nhưng `if` theo loại bắt đầu lan
 
-**Ý chính:** v1 tách v0 thành các method `protected`, nhưng loại chỗ ở mới được xử lý bằng `if` theo type trong nhiều bước. Đó là smell "switch theo type".
+**Ý chính:** v1 tách bước nhưng xử lý loại mới bằng `if` theo type ở nhiều bước: smell "switch theo type".
 
-Yêu cầu mới: căn hộ (apartment) nằm trong toà nhà. Trước khi giữ phòng phải kiểm tra toà nhà có mở cửa không. Sau khi đặt phải báo ban quản lý toà nhà. Phiên bản v1 tách thành `validateRequest`, `validateHomestay`, `checkAvailability`, `buildBooking`, `sendNotifications`, rồi thêm vào hai trong số đó:
+Căn hộ (apartment) nằm trong toà nhà: trước khi giữ phòng phải kiểm tra toà nhà mở cửa, sau khi đặt phải báo ban quản lý. v1 tách `validateRequest`, `validateHomestay`, `checkAvailability`, `buildBooking`, `sendNotifications`, rồi thêm vào hai bước:
 
 ```java
 if (ListingType.of(homestay.getType()) == ListingType.APARTMENT) {
@@ -124,18 +126,18 @@ if (ListingType.of(homestay.getType()) == ListingType.APARTMENT) {
 }
 ```
 
-Một câu hỏi về loại xuất hiện ở nhiều bước. Loại thứ ba (resort cần đặt cọc, villa cần chủ nhà xác nhận) sẽ thêm nhánh vào **mọi** bước đó. Mỗi lần thêm là sửa một class mà mọi loại đều dùng.
+Loại thứ ba (resort cần đặt cọc, villa cần chủ nhà xác nhận) sẽ thêm nhánh vào **mọi** bước đó, mỗi lần sửa một class mà mọi loại đều dùng.
 
 ## 3. v2: Template Method
 
-**Ý chính:** Template Method giữ **thứ tự các bước** ở lớp cha trong một method cố định (template), lớp con chỉ thay **nội dung** vài bước. An toàn nhờ ba quy tắc: template `final`, bước bất biến `private`, tách bước abstract khỏi hook.
+**Ý chính:** lớp cha giữ thứ tự bước trong template, lớp con chỉ thay nội dung vài bước.
 
-v2 của repo:
-
-- `BaseBookingService.execute` là bộ khung; method rỗng `postProcess` là hook (điểm mở rộng tuỳ chọn).
-- `ApartmentBookingService` override bước kiểm tra phòng, bước gửi thông báo và hook (phát event lên Kafka).
-- `VillaBookingService` không override gì.
-- `BookingFactory` chọn service theo loại chỗ ở.
+| Class | Vai trò |
+| --- | --- |
+| `BaseBookingService.execute` | Bộ khung; `postProcess` rỗng là hook |
+| `ApartmentBookingService` | Override kiểm tra phòng, gửi thông báo, hook (phát event lên Kafka) |
+| `VillaBookingService` | Không override gì |
+| `BookingFactory` | Chọn service theo loại chỗ ở |
 
 ```mermaid
 classDiagram
@@ -229,28 +231,28 @@ villa via default:          OK [nights locked for homestay 2, email guest]
 too many guests:            FAIL GUESTS_INVALID
 ```
 
-Ba quy tắc làm Template Method an toàn:
+Ba quy tắc an toàn (nguyên tắc Hollywood: lớp cha gọi lớp con, không ngược lại):
 
-- **Template method là `final`.** Nếu lớp con override được `book`, nó có thể bỏ bước validate. (Code mẫu để `execute` không `final`.)
-- **Bước bất biến là `private`.** Chỉ mở (`protected`) những bước thật sự được phép khác nhau.
-- **Tách bước abstract khỏi hook.** Bước lớp con *bắt buộc* cài thì để `abstract`; hook là method rỗng mặc định, lớp con *có thể* cài (ở đây là `afterBooked`). Đây là nguyên tắc Hollywood ở mức class: lớp cha gọi lớp con, không phải ngược lại.
+| Quy tắc | Vì sao |
+| --- | --- |
+| Template `final` | Lớp con override được `book` thì bỏ được validate (code mẫu để `execute` không `final`) |
+| Bước bất biến `private` | Chỉ mở (`protected`) bước thật sự được khác |
+| Tách abstract khỏi hook | Abstract: lớp con *bắt buộc* cài; hook rỗng mặc định, *có thể* cài (`afterBooked`) |
 
-::::deep[Abstract hay hook: chi phí của mỗi lựa chọn]
+:::pitfall[Override một bước mà quên gọi super là bỏ mất kiểm tra một cách im lặng]{level=mid}
+Quên `super.step()` vẫn biên dịch, test lớp con vẫn xanh, còn kiểm tra ở lớp cha (giới hạn số khách) biến mất. Phòng: phần bắt buộc là bước `private`, lớp con chỉ override hook **bổ sung** (`checkExtraRules`).
+:::
+
+::::deep[Abstract hay hook, và bẫy constructor]
 :::tradeoff[Bước abstract hay hook có cài đặt mặc định]{level=mid}
 - **Abstract**: mọi lớp con phải tự quyết, nên không ai "quên" được. Thêm một bước abstract làm mọi lớp con hiện có không biên dịch được: vừa là ưu điểm (không sót) vừa là chi phí (sửa N class). Lớp con không cần làm gì vẫn phải viết method rỗng, như `VillaBookingService` sẽ phải làm.
 - **Hook có mặc định**: lớp con chỉ cài khi cần, thêm hook mới không làm vỡ ai. Đổi lại, lớp con cần hành vi riêng mà quên override thì chạy theo mặc định, không ai được nhắc.
 
 Chọn abstract cho quyết định mà mỗi loại **phải** tự trả lời (cách tính phí, cách xác nhận); hook cho phần mở rộng tuỳ chọn (gửi thêm thông báo, phát event).
 :::
-::::
 
-:::pitfall[Override một bước mà quên gọi super là bỏ mất kiểm tra một cách im lặng]{level=mid}
-Lớp con hay "mở rộng" một bước bằng cách thêm logic rồi gọi `super.step()`. Quên dòng `super` thì code vẫn biên dịch, test của lớp con vẫn xanh nếu chỉ test phần thêm, còn kiểm tra ở lớp cha (ví dụ giới hạn số khách) biến mất.
+Lớp con hay "mở rộng" một bước bằng cách thêm logic rồi gọi `super.step()`; bẫy quên `super` chỉ lộ khi test riêng phần thêm.
 
-Cách phòng: tách phần bắt buộc thành bước `private` mà template luôn gọi, và chỉ để lớp con override một hook **bổ sung** (`checkExtraRules`).
-:::
-
-::::deep[Bẫy constructor: lớp cha gọi method mà lớp con override]
 :::pitfall[Gọi method có thể override trong constructor]{level=mid}
 Constructor của lớp cha chạy **trước** khi field của lớp con được gán. Nếu nó gọi một method lớp con override, method đó thấy field của lớp con là `null` (hoặc 0):
 
@@ -272,30 +274,36 @@ static final class Child extends Base {
 
 ## 4. Template Method chạy trong Spring: những chỗ dễ vỡ
 
-**Ý chính:** đặt hierarchy vào Spring sinh ra ba lỗi mà UML không cho thấy. Constructor injection phải lặp ở mọi lớp con, `@SneakyThrows` làm transaction commit khi lỗi, và `@Transactional` trên một bước bị bỏ qua.
+**Ý chính:** đặt hierarchy vào Spring sinh ba lỗi mà UML không cho thấy.
 
-**Constructor injection và kế thừa không hợp nhau.** `BaseBookingService` cần năm dependency (hai repository, `HomestayService`, `PricingService`, mapper). Với constructor injection, **mỗi** lớp con phải khai lại constructor nhận đủ năm thứ và gọi `super(...)`; Lombok không sinh được lời gọi `super` có tham số. Code mẫu né bằng cách để field không `final` và giữ `@RequiredArgsConstructor`, nên Spring không inject gì và request đầu tiên gặp `NullPointerException`.
+| Lỗi | Hậu quả | Sửa |
+| --- | --- | --- |
+| Constructor injection + kế thừa | Mỗi lớp con khai lại constructor đủ dependency; code mẫu né nên gặp `NullPointerException` | Composition, hoặc chấp nhận lặp |
+| `@SneakyThrows` + `@Transactional` | Checked exception: transaction **commit** dù lỗi | Bỏ `@SneakyThrows`, hoặc `rollbackFor = Exception.class` |
+| `@Transactional` trên một bước | Bị bỏ qua (self-invocation) | Tách sang bean khác |
 
-::::deep[Vì sao @RequiredArgsConstructor sinh constructor rỗng: kiểm chứng với Lombok 1.18.42]
-Lombok chỉ đưa field `final` vào constructor, nên khi không field nào `final`, constructor sinh ra **không có tham số**. Mình kiểm tra lại bằng Lombok 1.18.42:
+:::pitfall[@Transactional trên một bước của template không có tác dụng khi template gọi nó]{level=senior}
+Template gọi `this.step()`, đi thẳng vào object, không qua proxy. `REQUIRES_NEW` trên một bước bị **bỏ qua** im lặng. Cần transaction riêng: chuyển bước sang bean khác hoặc dùng `TransactionTemplate`.
+:::
+
+::::deep[Chi tiết ba lỗi và kiểm chứng với Lombok 1.18.42]
+**Constructor injection.** `BaseBookingService` cần năm dependency (hai repository, `HomestayService`, `PricingService`, mapper). Với constructor injection, **mỗi** lớp con phải khai lại constructor nhận đủ năm thứ và gọi `super(...)`; Lombok không sinh được lời gọi `super` có tham số. Code mẫu né bằng cách để field không `final` và giữ `@RequiredArgsConstructor`, nên Spring không inject gì và request đầu tiên gặp `NullPointerException`.
+
+Lombok chỉ đưa field `final` vào constructor, nên khi không field nào `final`, constructor sinh ra **không có tham số**. Kiểm tra lại bằng Lombok 1.18.42:
 
 - Class có một field `final` và một field thường: constructor chỉ nhận field `final`.
 - Class không có field `final` nào: constructor rỗng.
 
 Phân tích đầy đủ (và cách review nó) nằm ở [bài 4: Adapter và Factory](/posts/adapter-va-factory-pattern) và bài [review mẫu luồng đặt phòng](/posts/code-review-bat-dong-va-review-mau).
+
+**Rollback.** `execute` có `@SneakyThrows` và `@Transactional` của `jakarta.transaction`. Mặc định cả Spring lẫn JTA chỉ rollback khi gặp `RuntimeException` hoặc `Error`. Checked exception "ném lén" qua `@SneakyThrows` vẫn là checked. Với JTA khai `rollbackOn = Exception.class`.
+
+**Self-invocation.** Spring áp transaction qua proxy (object bọc bên ngoài bean). Ví dụ `@Transactional(propagation = REQUIRES_NEW)` trên `postProcess` để "ghi audit trong transaction riêng": bước đó chạy trong transaction của `execute`, hoặc không có transaction nếu `execute` không có.
 ::::
-
-**Rollback với `@SneakyThrows`.** `execute` có `@SneakyThrows` và `@Transactional` của `jakarta.transaction`. Mặc định cả Spring lẫn JTA chỉ rollback khi gặp `RuntimeException` hoặc `Error`. Checked exception "ném lén" qua `@SneakyThrows` vẫn là checked, nên transaction **commit** dù method thất bại. Sửa: bỏ `@SneakyThrows`, hoặc khai `rollbackFor = Exception.class` (Spring) / `rollbackOn = Exception.class` (JTA).
-
-:::pitfall[@Transactional trên một bước của template không có tác dụng khi template gọi nó]{level=senior}
-Spring áp transaction qua proxy (object bọc bên ngoài bean). Template gọi các bước bằng `this.step()`, đi thẳng vào object, không qua proxy. Vì vậy `@Transactional(propagation = REQUIRES_NEW)` trên `postProcess` để "ghi audit trong transaction riêng" bị **bỏ qua** im lặng: bước đó chạy trong transaction của `execute`, hoặc không có transaction nếu `execute` không có.
-
-Muốn một bước có transaction riêng: chuyển nó sang bean khác và inject vào, hoặc dùng `TransactionTemplate` ngay trong bước đó.
-:::
 
 ## 5. Chọn giữa Template Method và composition
 
-**Ý chính:** Template Method biến thể là **lớp con**; composition biến thể là **danh sách rule và listener** ghép theo loại. Composition thắng khi biến thể bắt đầu kết hợp với nhau.
+**Ý chính:** composition biến thể là **danh sách rule và listener** ghép theo loại; thắng khi biến thể kết hợp với nhau.
 
 Cùng hành vi như mục 3, viết bằng composition:
 
@@ -341,7 +349,7 @@ composition, apartment:     OK [nights locked for homestay 3, email guest, email
 startup check: no policy for APARTMENT
 ```
 
-Constructor kiểm tra mọi loại đều có policy, nên thiếu cấu hình là lỗi **lúc khởi động**, không phải lúc khách bấm đặt phòng.
+Constructor kiểm tra mọi loại đều có policy, nên thiếu cấu hình là lỗi **lúc khởi động**, không phải lúc khách đặt phòng.
 
 | Tiêu chí | Template Method | Composition (Strategy/rule) |
 | --- | --- | --- |
@@ -351,18 +359,20 @@ Constructor kiểm tra mọi loại đều có policy, nên thiếu cấu hình 
 | Thấy toàn bộ luồng ở một chỗ | có | phải đọc cấu hình |
 | Constructor injection trong Spring | lặp ở mọi lớp con | mỗi rule tự khai dependency |
 
+Quy tắc thực dụng: hai, ba loại thì Template Method; chuyển sang composition khi biến thể **kết hợp** hoặc lớp con override quá nửa số bước.
+
+::::deep[Đánh đổi chi tiết]
 :::tradeoff[Template Method hay composition (rule và listener)]{level=senior}
 - **Template Method**: một nơi thấy toàn bộ luồng, ít type; hợp khi bộ khung ổn định và vài biến thể khác ở vài bước. Giá: lớp con phụ thuộc chi tiết lớp cha (fragile base class: lớp cha đổi làm vỡ lớp con). Mỗi biến thể chỉ có **một** lớp cha, nên "căn hộ + khách doanh nghiệp + dài ngày" dẫn tới bùng nổ lớp con. Constructor injection lặp ở mọi lớp con.
 - **Composition**: mỗi rule nhỏ, test riêng, ghép tuỳ ý theo loại hoặc cấu hình; thêm rule là thêm một bean. Giá: thứ tự luồng không còn ở một chỗ (phải đọc phần cấu hình), quá nhiều rule nhỏ khó truy vết khi debug.
-
-Quy tắc thực dụng: bắt đầu bằng Template Method khi chỉ có hai, ba loại; chuyển sang composition khi biến thể bắt đầu **kết hợp** hoặc lớp con override quá nửa số bước.
 :::
+::::
 
 ## 6. Factory chọn lớp con
 
-**Ý chính:** một `BookingFactory` đọc homestay rồi `switch` theo loại để chọn lớp con. Comment ghi "Abstract Factory" nhưng thực chất là simple factory.
+**Ý chính:** `BookingFactory` `switch` theo loại để chọn lớp con; comment ghi "Abstract Factory" nhưng thực chất là simple factory.
 
-Factory này có hai lỗi đáng học: nhánh `default` che mất loại mới, và các dependency không bao giờ được inject. Phân tích nằm ở [bài 4: Adapter và Factory](/posts/adapter-va-factory-pattern).
+Hai lỗi đáng học: nhánh `default` che mất loại mới, và dependency không bao giờ được inject. Phân tích ở [bài 4: Adapter và Factory](/posts/adapter-va-factory-pattern).
 
 ## Bài tập
 
@@ -416,11 +426,12 @@ Kiểm tra số khách so với sức chứa (nằm trong `checkAvailability` c�
 
 ## Ghi nhớ
 
-- Giải thích được Template Method khác Strategy ở đâu (kế thừa hay composition, chọn lúc biên dịch hay lúc chạy).
-- Nêu được ba quy tắc giữ Template Method an toàn, và vì sao quên `super` là lỗi im lặng.
-- Biết khi nào dùng bước abstract, khi nào dùng hook.
-- Giải thích được vì sao `@Transactional` trên một bước bị bỏ qua và vì sao `@SneakyThrows` làm transaction commit khi lỗi.
-- Biết dấu hiệu nào cho thấy nên chuyển từ Template Method sang composition.
+- [ ] Phân biệt Template Method (kế thừa, chọn lúc biên dịch) với Strategy (ghép object, chọn lúc chạy).
+- [ ] Nêu ba quy tắc an toàn: template `final`, bước bất biến `private`, tách abstract khỏi hook.
+- [ ] Giải thích vì sao quên `super` là lỗi im lặng và cách phòng bằng hook bổ sung.
+- [ ] Giải thích vì sao `@Transactional` trên một bước bị bỏ qua.
+- [ ] Giải thích vì sao `@SneakyThrows` làm transaction commit khi lỗi.
+- [ ] Nhận ra lúc nên chuyển sang composition: biến thể kết hợp, override quá nửa số bước.
 
 ## Từ vựng tiếng Anh
 

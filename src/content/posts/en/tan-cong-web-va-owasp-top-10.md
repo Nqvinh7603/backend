@@ -11,7 +11,7 @@ tags: [owasp-top-10, sql-injection, xss, csrf, ddos, spring-security]
 
 > **Backend security** series: [1. Encoding, hashing, encryption and signatures](/en/posts/ma-hoa-hash-va-chu-ky-so) · [2. Storing passwords and encrypting personal data](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · **3. Web attacks and the OWASP Top 10** · [4. Authentication: sessions, cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt) · [5. Authorization, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2)
 
-Most web vulnerabilities come from code that **trusts the wrong thing**: that input is just data (SQL injection, XSS), that a cookie means the user sent the request on purpose (CSRF), that nobody sits on the wire (MITM), that traffic always looks normal (DDoS). After this post you can explain how these five attacks work and how to stop them, map the OWASP Top 10 to Spring Security 6, and review a vulnerable controller. Read [part 1](/en/posts/ma-hoa-hash-va-chu-ky-so) first for HMAC and TLS (the JDBC code ran on JDK 21 against H2; the Spring Security 6 configuration wasn't run inside a real application).
+Most web vulnerabilities come from code that **trusts the wrong thing**: that input is just data (SQL injection, XSS), that a cookie means the user sent the request on purpose (CSRF), that nobody sits on the wire (MITM), that traffic always looks normal (DDoS). This post covers how to stop each one, the OWASP Top 10 in Spring Security 6 and a case study. Read [part 1](/en/posts/ma-hoa-hash-va-chu-ky-so) first (the JDBC code ran on JDK 21 against H2; the Spring Security 6 configuration wasn't run inside a real application).
 
 :::summary
 - A signature doesn't stop replay: sign a timestamp + nonce too.
@@ -95,31 +95,33 @@ DDoS can only be **mitigated**: L3/L4 goes to a scrubbing provider, L7 is yours.
 
 ## 1. Man-in-the-middle
 
-**Key idea:** TLS stops a man-in-the-middle as long as the client validates the certificate. Between two backends the real question is "who is calling me, and was the content changed by a proxy?": use mTLS or signed requests, plus replay protection.
+**Key idea:** TLS stops a man-in-the-middle as long as the client validates the certificate; between two backends use mTLS or signed requests, plus replay protection.
 
 ### 1.1. How it works and how far HTTPS gets you
 
-An attacker sits in the middle (public Wi-Fi, poisoned DNS, a proxy) and reads or changes traffic. You often hear that between two backends "HTTPS is not safe at all"; that's overstated. The real risks:
-
-- Code that **turns off certificate validation**.
-- TLS **terminated in the middle**: a load balancer or gateway decrypts and forwards.
-- TLS only authenticates the **server**; it doesn't know who the client is.
+The real risks with HTTPS in place: code that **turns off certificate validation**; TLS **terminated in the middle** (a load balancer or gateway decrypts and forwards); TLS only authenticates the **server** and doesn't know who the client is.
 
 ### 1.2. Between two backends: mTLS or signed requests
 
-- **mTLS** (mutual TLS — the client presents a certificate too).
-- **Request signing**: an HMAC or digital signature over a canonical string (method, path, timestamp, nonce, body), as VNPay-style payment gateways do ([the VNPay integration post](/en/posts/tich-hop-cong-thanh-toan-vnpay)).
+**mTLS** (the client presents a certificate too) or **request signing** with an HMAC over method, path, timestamp, nonce and body, as [VNPay](/en/posts/tich-hop-cong-thanh-toan-vnpay) does.
 
 ### 1.3. Replay protection
 
-A replay is capturing a valid request and sending it again unchanged; a signature **doesn't** stop it. A common suggestion is a "request id"; that's not enough, because the server would have to remember every id forever.
+A signature **doesn't** stop a valid request from being sent again unchanged. Sign a **timestamp** too (reject anything more than 5 minutes off) and a **nonce** (you only remember nonces seen **within that window**).
 
-The standard approach, signing both:
+:::pitfall[Recording the nonce before checking the signature lets an attacker burn other clients' nonces]{level=senior}
+The right order: check the timestamp (cheap), verify the signature with a constant-time comparison, and only then record the nonce atomically (`putIfAbsent`, `SET NX`).
+:::
 
-- **Timestamp**: reject requests outside a window (5 minutes).
-- **Nonce** (a number used once): you only remember nonces seen **within that window**.
+::::deep[mTLS or request signing, the verify method and its four test cases]
+An attacker sits in the middle (public Wi-Fi, poisoned DNS, a proxy) and reads or changes traffic. You often hear that between two backends "HTTPS is not safe at all"; that's overstated, the real risks are the three points above.
 
-::::deep[mTLS vs request signing, the verify method and its four test cases]
+Request signing can use an HMAC or a digital signature over a canonical string.
+
+A replay is capturing a valid request and sending it again unchanged. A common suggestion is a "request id"; that's not enough, because the server would have to remember every id forever. The timestamp bounds the window; the nonce (a number used once) blocks repeats inside it.
+
+Record the nonce before verifying the signature, and an attacker can send junk requests carrying the nonce a real client is about to use, so the real request gets rejected.
+
 :::tradeoff[mTLS or HMAC request signing for backend-to-backend APIs]{level=senior}
 - **mTLS**: no change to business code, the private key never leaves the client, revocation goes through the CA. But it only protects **each TLS hop**: behind a load balancer that terminates TLS, the app has to trust a header the proxy adds. Running a CA and rotating certificates takes effort.
 - **Request signing**: the signature travels with the content end to end, survives proxies and can be stored as evidence. In exchange both sides must agree on how to canonicalize the signed string, and you build replay protection yourself.
@@ -141,34 +143,19 @@ String verify(String method, String path, long ts, String nonce, String body, St
 Test run: the first request is `ACCEPT`, the resend `replayed nonce`, a changed amount `bad signature`, a resend 10 minutes later `stale timestamp`. With several instances the nonce store moves to Redis: `SET nonce 1 NX EX 600`.
 ::::
 
-:::pitfall[Recording the nonce before checking the signature lets an attacker burn other clients' nonces]{level=senior}
-Record the nonce before verifying the signature, and an attacker can send junk requests carrying the nonce a real client is about to use, so the real request gets rejected. The right order: check the timestamp (cheap), verify the signature with a constant-time comparison, and only then record the nonce atomically (`putIfAbsent`, `SET NX`).
-:::
-
 ## 2. SQL injection
 
-**Key idea:** data mixed into the SQL string gets read by the parser as code. The main defense is bound parameters; where binding isn't possible (column names, `ORDER BY`), use an allowlist.
+**Key idea:** data mixed into the SQL string gets read by the parser as code; bind parameters, and where binding isn't possible (column names, `ORDER BY`) use an allowlist.
 
-### 2.1. How it works
+Username `' OR 1=1 --`: the quote closes the string, `OR 1=1` is always true, `--` comments out the password check. On H2 with 4 users: concatenation counts 4 rows (login succeeds), `PreparedStatement` counts 0.
 
-The classic example is a login screen that concatenates username and password into the SQL. Enter the username `' OR 1=1 --`:
-
-- the quote closes the string;
-- `OR 1=1` is always true;
-- `--` comments out the password check.
-
-On H2 with 4 users: concatenation counts 4 rows (login succeeds), `PreparedStatement` counts 0. Attackers also use `UNION SELECT` to read other tables, and blind injection to extract data bit by bit through response timing.
-
-### 2.2. The main defense: keep code and data apart
-
-`PreparedStatement` sends the SQL with `?` placeholders and the values **separately**: the database parses the statement first, and values are only data. Like a printed form: whatever you write in the blanks can't change the form itself.
-
-- **Already bound**: `JdbcTemplate` with `?`, `NamedParameterJdbcTemplate`, JPQL `:param`, the Criteria API, derived queries.
-- **Still injectable** when you concatenate into JPQL, native queries, `ORDER BY` or column names, including values read back from the DB. Stored procedures are no exception when they build dynamic SQL by concatenation inside.
-- Extra layers: a least-privilege DB account, no raw SQL errors in responses.
+| Already bound | Still injectable |
+| --- | --- |
+| `JdbcTemplate` with `?`, `NamedParameterJdbcTemplate` | Concatenation into JPQL, native queries |
+| JPQL `:param`, the Criteria API, derived queries | `ORDER BY`, column names, even values read back from the DB |
 
 :::pitfall[Column names and sort direction can't be bound as parameters]{level=mid}
-`?` only replaces a **value**, not an identifier (column, table) or a keyword (`ASC`/`DESC`). So `sort` often gets pasted straight into `ORDER BY`: where injection survives longest in code that "already uses PreparedStatement everywhere". The fix: an allowlist (`name` → `username`, `created` → `created_at`), unknown values get a 400, and only two sort directions are accepted.
+`?` only replaces a **value**, not an identifier or a keyword (`ASC`/`DESC`): allowlist `sort`, unknown values get a 400.
 :::
 
 ```java
@@ -181,7 +168,13 @@ static String orderBy(String sort, String dir) {
 }
 ```
 
-::::deep[Extra layers and hard-to-spot injection: second-order, LIKE, ORDER BY]
+::::deep[How it works, extra layers and hard-to-spot injection]
+Besides bypassing login, attackers use `UNION SELECT` to read other tables, and blind injection to extract data bit by bit through response timing.
+
+`PreparedStatement` sends the SQL with `?` placeholders and the values **separately**: the database parses the statement first, and values are only data. Like a printed form: whatever you write in the blanks can't change the form itself. Stored procedures are injectable too when they build dynamic SQL by concatenation inside.
+
+`sort` often gets pasted straight into `ORDER BY`: where injection survives longest in code that "already uses PreparedStatement everywhere". The allowlist: `name` → `username`, `created` → `created_at`; only two sort directions are accepted.
+
 Extra layers:
 
 - Allowlist input validation (Bean Validation), only as defense in depth.
@@ -202,25 +195,13 @@ The username `admin'--` is stored safely with a `PreparedStatement`. Months late
 
 ## 3. XSS (cross-site scripting)
 
-**Key idea:** XSS is injection into the browser: a trusted page returns the attacker's script. The main defense is context-aware encoding on output; CSP is the second line.
+**Key idea:** XSS is injection into the browser; the main defense is context-aware encoding on output, with CSP as the second line.
 
-### 3.1. How it works
-
-Three variants:
-
-- **Stored**: saved in the DB and shown to everyone. The most dangerous.
-- **Reflected**: sits in a URL parameter and is echoed into the page.
-- **DOM-based**: client-side JavaScript writes data into `innerHTML`.
-
-You often hear that the goal is stealing the session cookie. That undersells it: the script runs with the origin's privileges, **can do anything the user can do**, and can read tokens in `localStorage`.
+Three variants: **stored** (in the DB, the most dangerous), **reflected** (a URL parameter), **DOM-based** (client-side `innerHTML`). The script runs with the origin's privileges: it **can do anything the user can do**.
 
 :::pitfall[An HttpOnly cookie doesn't stop XSS, it only stops reading the cookie]{level=mid}
-`HttpOnly` hides the session cookie from `document.cookie`. But the script can still call `fetch('/api/transfer', {method: 'POST', credentials: 'include'})` and the browser attaches the cookie for it. Keep it on (it beats a token in `localStorage`), but the XSS defense has to be output encoding and CSP.
+The script can still call `fetch('/api/transfer', {method: 'POST', credentials: 'include'})` and the browser attaches the cookie for it.
 :::
-
-### 3.2. The main defense: context-aware encoding on output
-
-Don't "filter dangerous characters on input": at input time you don't know whether the data will land in HTML, JavaScript or a URL.
 
 | Context | Example | Encoding |
 | --- | --- | --- |
@@ -228,30 +209,31 @@ Don't "filter dangerous characters on input": at input time you don't know wheth
 | JavaScript | `<script>var x = '${v}'</script>` | avoid entirely, pass data via `data-*` or JSON |
 | URL | `<a href="${url}">` | `URLEncoder` for values, forbid the `javascript:` scheme |
 
-- Thymeleaf's `th:text` escapes by default, `th:utext` doesn't. React escapes everything except `dangerouslySetInnerHTML`.
-- User-authored HTML must go through an **allowlist-based sanitizer** (OWASP Java HTML Sanitizer, jsoup `Safelist`).
-- Uploads are an attack channel too: an HTML/SVG file served from your origin is XSS, and the client's filename pasted into a path is path traversal.
-
-### 3.3. Content Security Policy
-
-CSP (Content Security Policy) is a header telling the browser which scripts may run. It's often described as a list of allowed URLs: the old style. Use a **strict CSP** based on nonces:
+Thymeleaf's `th:text` escapes by default, `th:utext` doesn't. User-authored HTML must go through an **allowlist-based sanitizer**. The second line is a **strict CSP** based on nonces:
 
 ```text
 Content-Security-Policy: script-src 'nonce-R4nd0mPerResponse' 'strict-dynamic'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
 ```
 
-Each response gets a fresh nonce, in the header and in the `nonce` attribute of legitimate `<script>` tags; an injected script has no nonce, so it doesn't run.
+::::deep[Encoding on output, uploads and CSP nonces]
+Don't "filter dangerous characters on input": at input time you don't know whether the data will land in HTML, JavaScript or a URL. You often hear that the goal of XSS is stealing the session cookie; that undersells it, since the script can do anything the user can and read tokens in `localStorage`. Stored XSS is saved in the DB and shown to everyone; reflected sits in a URL parameter and is echoed into the page; DOM-based is client-side JavaScript writing data into `innerHTML`.
+
+- `HttpOnly` hides the session cookie from `document.cookie`. Keep it on (it beats a token in `localStorage`), but the XSS defense has to be output encoding and CSP.
+- React escapes everything except `dangerouslySetInnerHTML`.
+- Sanitizers: OWASP Java HTML Sanitizer, jsoup `Safelist`.
+- Uploads are an attack channel too: an HTML/SVG file served from your origin is XSS, and the client's filename pasted into a path is path traversal.
+
+CSP (Content Security Policy) is a header telling the browser which scripts may run. The old style is a list of allowed URLs. With a strict CSP each response gets a fresh nonce, in the header and in the `nonce` attribute of legitimate `<script>` tags; an injected script has no nonce, so it doesn't run.
 
 :::tradeoff[Domain allowlist CSP or nonce-based strict CSP]{level=senior}
 - **Domain allowlist**: easy to write, but bypassable if an allowed domain hosts JSONP endpoints or libraries with script gadgets.
 - **Nonce + `strict-dynamic`**: blocks every inline script without the nonce. The cost is a nonce per response; static pages cached on a CDN use hashes (`'sha256-...'`).
 :::
+::::
 
 ## 4. CSRF (cross-site request forgery)
 
-**Key idea:** the browser attaches cookies to every request to a domain, whichever page created the request; CSRF exploits that. The main defense is a CSRF token, with SameSite as an extra layer.
-
-### 4.1. How it works
+**Key idea:** the browser attaches cookies to every request to a domain, whichever page created it; the main defense is a CSRF token, with SameSite as an extra layer.
 
 ```mermaid
 sequenceDiagram
@@ -265,21 +247,29 @@ sequenceDiagram
     B-->>V: Transfer succeeded
 ```
 
+It only works when authentication rides on something the browser sends by itself (cookies, Basic auth); an `Authorization: Bearer` header attached by JavaScript can't be forged from another page.
+
+| Defense | Effect |
+| --- | --- |
+| GET never changes state | If `GET /delete?id=5` deletes data, an `<img>` tag is enough |
+| SameSite `Lax` / `Strict` | `Lax` doesn't send the cookie on cross-site POSTs; `Strict` blocks it even on a clicked link |
+| CSRF token | The malicious page can't read it |
+
+Spring Security 6 turns CSRF on by default for POST, PUT, PATCH and DELETE.
+
+:::pitfall[Disabling CSRF while still logging in with a session cookie]{level=mid}
+`csrf.disable()` is only correct for a **pure bearer-token** API; if the browser sends anything for authentication on its own, keep CSRF on.
+:::
+
+::::deep[CSRF defense details, SameSite vs tokens, the SPA setup]
 - The attacker can't read the response; they only need a request **with a side effect**.
-- It only works when authentication rides on something the browser sends by itself (cookies, Basic auth); an `Authorization: Bearer` header attached by JavaScript can't be forged from another page.
+- "GET never changes state" is sometimes called "stateless GET". `Lax` is Chrome's default.
+- CSRF tokens are tied to the session (synchronizer token), or stored in a cookie and echoed in a header (double-submit).
+- Extra layers: check the `Origin` header; re-prompt for the password/OTP on sensitive actions.
+- Since version 6 the token is loaded **lazily** and masked with XOR (against BREACH), so the SPA setup differs from version 5.
+- In server-rendered forms Thymeleaf's `th:action` adds the hidden token for you.
+- `csrf.disable()` shows up in many tutorials. With `formLogin` or a JWT kept in a cookie, the browser attaches the cookie automatically and CSRF is back.
 
-### 4.2. Defenses
-
-- **GET never changes state** (sometimes called "stateless GET"): if `GET /delete?id=5` deletes data, an `<img>` tag is enough.
-- **SameSite cookies**: `Lax` (Chrome's default) doesn't send the cookie on cross-site POSTs; `Strict` blocks it even on a clicked link.
-- **CSRF tokens**: tied to the session (synchronizer token), or stored in a cookie and echoed in a header (double-submit). The malicious page can't read it.
-- **Extra layers**: check the `Origin` header; re-prompt for the password/OTP on sensitive actions.
-
-### 4.3. Spring Security 6 and CSRF
-
-CSRF is on by default for POST, PUT, PATCH and DELETE. Since version 6 the token is loaded **lazily** and masked with XOR (against BREACH), so the SPA setup differs from version 5. In server-rendered forms Thymeleaf's `th:action` adds the hidden token for you.
-
-::::deep[SameSite vs CSRF tokens, and the CSRF setup for an SPA]
 :::tradeoff[Rely on SameSite alone or keep CSRF tokens]{level=senior}
 - **SameSite=Lax only**: no extra code, stops most form-POST CSRF. But "site" means eTLD+1: `evil.example.com` and `app.example.com` are the **same site**, so a compromised subdomain still gets the cookie sent; GET with side effects stays exposed; older WebViews may not implement it correctly.
 - **CSRF tokens**: stop same-site attacks too and don't depend on the browser. The cost is that the SPA has to fetch the token and attach it as a header.
@@ -300,31 +290,29 @@ SecurityFilterChain web(HttpSecurity http) throws Exception {
 Because the token is lazy, the SPA needs an initial request (for example `GET /api/csrf` taking a `CsrfToken` parameter) to make Spring issue the cookie.
 ::::
 
-:::pitfall[Disabling CSRF while still logging in with a session cookie]{level=mid}
-The `csrf.disable()` in many tutorials is only correct for a **pure bearer-token** API. With `formLogin` or a JWT kept in a cookie, the browser attaches the cookie automatically and CSRF is back. The test question: "does the browser send anything for authentication on its own?". If yes, keep CSRF on.
-:::
-
 ## 5. DDoS and rate limiting
 
-**Key idea:** DDoS uses a botnet (hijacked PCs, phones, IoT cameras) to send traffic from thousands of IPs. You can only mitigate it; the network layer goes to a provider, the application layer is yours.
+**Key idea:** you can only mitigate a DDoS; the network layer goes to a provider, the application layer is yours.
 
 | Layer | Attack | Who handles it |
 | --- | --- | --- |
 | Network (L3/L4) | floods, amplification, Gbps to Tbps | scrubbing (Cloudflare, AWS Shield); blackhole routing takes the service fully offline |
 | Application (L7) | legitimate-looking HTTP at expensive endpoints (search, export, login) | the backend |
 
-L7 defenses:
+L7 defenses: CDN caching for public content, rate limiting (`429` with `Retry-After`), caps on everything the client controls, timeouts and bulkheads.
 
-- **CDN caching** for public content.
-- **Rate limiting** in Nginx (`limit_req`) and in the app (Bucket4j, Resilience4j, Redis), token bucket or sliding window, answering `429` with `Retry-After` (five algorithms compared and a token bucket on Redis in [the rate limiting post](/en/posts/rate-limiting-thuat-toan-va-redis)).
-- **Caps on everything the client controls**: body size, page `size`, search string length.
-- **Login endpoint**: rate-limit before hashing the password, since each hash costs ~100 ms of CPU on purpose.
-- **Timeouts and bulkheads** (splitting resources into separate compartments) so a hammered endpoint can't eat every thread ([web and REST APIs](/en/posts/web-va-rest-api)).
-
-::::deep[The login endpoint as a cheap DoS target; rate limiting per IP or per user]
 :::pitfall[The login endpoint is the cheapest DoS target because password hashing is slow on purpose]{level=senior}
-Bcrypt or Argon2 is tuned so each hash costs around 100 ms of CPU (against offline cracking), so 100 junk logins per second eat 10 cores. Defend with rate limits per IP **and** per username before hashing, a CAPTCHA after a few failures, a separate thread pool for authentication. Still hash a dummy value when the user doesn't exist, so response time doesn't reveal which users are real.
+Each hash costs ~100 ms of CPU on purpose: rate-limit per IP **and** per username **before** hashing.
 :::
+
+::::deep[Botnets, the login endpoint, and rate limiting per IP or per user]
+A DDoS uses a botnet (hijacked PCs, phones, IoT cameras) to send traffic from thousands of IPs.
+
+- Rate limiting in Nginx (`limit_req`) and in the app (Bucket4j, Resilience4j, Redis), token bucket or sliding window: five algorithms compared and a token bucket on Redis in [the rate limiting post](/en/posts/rate-limiting-thuat-toan-va-redis).
+- Caps on input: body size, page `size`, search string length.
+- Bulkheads (splitting resources into separate compartments) so a hammered endpoint can't eat every thread ([web and REST APIs](/en/posts/web-va-rest-api)).
+
+Bcrypt or Argon2 is tuned so each hash costs around 100 ms of CPU (against offline cracking), so 100 junk logins per second eat 10 cores. Also defend with a CAPTCHA after a few failures and a separate thread pool for authentication. Still hash a dummy value when the user doesn't exist, so response time doesn't reveal which users are real.
 
 :::tradeoff[Rate limiting per IP or per user/API key]{level=mid}
 - **Per IP**: works for unauthenticated requests and can be done right in Nginx. But many people behind one NAT (offices, mobile CGNAT) get blocked unfairly, while a botnet spreads itself across tens of thousands of IPs.
@@ -335,11 +323,15 @@ Bcrypt or Argon2 is tuned so each hash costs around 100 ms of CPU (against offli
 
 ## 6. The OWASP Top 10 mapped to Java/Spring
 
-**Key idea:** the OWASP Top 10 ranks ten common web risk categories; interviews ask about it constantly. The 2021 edition opens with Broken Access Control, Cryptographic Failures, Injection.
+**Key idea:** the OWASP Top 10 ranks ten common web risk categories; the 2021 edition opens with Broken Access Control, Cryptographic Failures, Injection.
 
-A memory hook for Spring: A01 ownership checks, A03 bound parameters, A05 don't expose actuator, A06 dependency scanning in CI, A10 host allowlists. A common access-control bug is mass assignment: binding the request straight onto the entity, so a client that adds `role=ADMIN` gets it written; the fix is a form DTO.
+:::til[The OWASP Top 10 is an awareness document; ASVS is the verification standard]{level=mid}
+"We've handled the Top 10" doesn't mean the application is secure; **ASVS** (Application Security Verification Standard) is the checkable list of requirements.
+:::
 
-::::deep[The full OWASP Top 10 (2021) with Java/Spring controls]
+::::deep[The full OWASP Top 10 (2021), the 2025 edition and ASVS]
+A memory hook for Spring: A01 ownership checks, A03 bound parameters, A05 don't expose actuator, A06 dependency scanning in CI, A10 host allowlists.
+
 | Item (2021) | Controls in Java/Spring |
 | --- | --- |
 | A01 Broken Access Control | Deny by default, `@PreAuthorize`, **ownership** checks in the service layer ([part 5](/en/posts/phan-quyen-rbac-sso-va-oauth2)) |
@@ -352,19 +344,22 @@ A memory hook for Spring: A01 ownership checks, A03 bound parameters, A05 don't 
 | A08 Software and Data Integrity Failures | No Java serialization of untrusted data, signed artifacts |
 | A09 Security Logging and Monitoring Failures | Log authentication events and access denials, alert, never log secrets |
 | A10 Server-Side Request Forgery | Allowlist target hosts, block internal IPs after DNS resolution |
-::::
+
+A common access-control bug is mass assignment: binding the request straight onto the entity, so a client that adds `role=ADMIN` gets it written; the fix is a form DTO.
 
 The 2025 edition is out: as far as I know, Broken Access Control is still first (now absorbing SSRF) and the software supply chain gets its own item; check owasp.org before quoting it.
 
-:::til[The OWASP Top 10 is an awareness document; ASVS is the verification standard]{level=mid}
-"We've handled the Top 10" doesn't mean the application is secure. The checkable list of requirements is **ASVS** (Application Security Verification Standard): three levels and several hundred requirements such as "all queries are parameterized" or "session cookies are Secure and HttpOnly".
-:::
+ASVS has three levels and several hundred requirements such as "all queries are parameterized" or "session cookies are Secure and HttpOnly".
+::::
 
 ## 7. Spring Security 6: a baseline configuration
 
-**Key idea:** Spring Security 6 (Spring Boot 3) removed `WebSecurityConfigurerAdapter`; you configure a `SecurityFilterChain` bean with the lambda DSL. The defaults are already fairly safe, so the main job is **not turning them off**.
+**Key idea:** Spring Security 6 (Spring Boot 3) removed `WebSecurityConfigurerAdapter`; you configure a `SecurityFilterChain` bean with the lambda DSL. The defaults are fairly safe, so the main job is **not turning them off**.
 
-On by default: CSRF, `nosniff`, `X-Frame-Options: DENY`, `Cache-Control: no-store`, HSTS over HTTPS, a new session id after login. You add: deny by default (the first matching rule wins), CSP, HSTS for subdomains.
+| On by default | You add |
+| --- | --- |
+| CSRF, `nosniff`, `X-Frame-Options: DENY`, `Cache-Control: no-store` | Deny by default (the first matching rule wins) |
+| HSTS over HTTPS, a new session id after login | CSP, HSTS for subdomains |
 
 ::::deep[The full SecurityFilterChain configuration]
 ```java
@@ -397,9 +392,7 @@ Put `.requestMatchers("/api/**").permitAll()` before `.requestMatchers("/api/adm
 
 ## 8. Case study: reviewing a controller with three vulnerabilities
 
-**Key idea:** one small controller holds SQL injection, stored XSS and CSRF at once, and together they make a self-spreading XSS worm. The root cause: removing or bypassing a protection.
-
-A comments page, logged in through `formLogin` (session cookie):
+**Key idea:** a comments page (`formLogin`, session cookie) holds SQL injection, stored XSS and CSRF at once, and together they make a self-spreading XSS worm.
 
 ```java
 @GetMapping("/products/{id}/comments")
@@ -420,9 +413,12 @@ String list(@PathVariable long id, @RequestParam(defaultValue = "created_at") St
 Also add a CSP nonce and `@Size(max = 2000)`.
 
 :::pitfall[Fixing a security symptom by switching off the protection: disabling CSRF because of a 403]{level=mid}
-An AJAX request getting a 403 means CSRF protection is **working correctly**; the "fix" removed it instead of attaching the token. The pattern repeats: disabling certificate checks because of a PKIX error, CORS `*` because of a preflight error. Any line that turns off a protection needs a concrete technical reason, and should be caught by a static analysis rule.
+A 403 means CSRF protection is **working correctly**: attach the token, don't remove the protection.
 :::
 
+::::deep[The "switch it off because it errors" pattern]
+The root cause of all three holes: removing or bypassing a protection. The pattern repeats: disabling certificate checks because of a PKIX error, CORS `*` because of a preflight error. Any line that turns off a protection needs a concrete technical reason, and should be caught by a static analysis rule.
+::::
 ## Exercises
 
 ### Exercise 1: A safe user search endpoint
@@ -459,11 +455,12 @@ The solution is the `verify` method in section 1.3; the four cases produce exact
 
 ## Remember
 
-- Explain why a signature doesn't stop replay, and the check order timestamp → signature → nonce.
-- Point out where SQL injection survives even with `PreparedStatement` everywhere.
-- Tell XSS from CSRF, and explain why `HttpOnly` doesn't stop XSS.
-- Know when it's OK to disable CSRF.
-- List the DDoS defense layers at L3/L4 and L7, and why the login endpoint is a cheap target.
+- [ ] Replay protection: check timestamp → signature → nonce.
+- [ ] Even with `PreparedStatement`, allowlist `ORDER BY` and column names.
+- [ ] `HttpOnly` doesn't stop XSS; encode on output + a CSP nonce.
+- [ ] Only disable CSRF for a pure bearer-token API.
+- [ ] DDoS: L3/L4 goes to a provider; at L7, rate-limit before hashing passwords.
+- [ ] The OWASP Top 10 is for awareness; ASVS is the verification standard.
 
 ## Useful phrases for interviews
 

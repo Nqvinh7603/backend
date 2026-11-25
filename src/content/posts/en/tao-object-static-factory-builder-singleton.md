@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [static-factory, builder-pattern, singleton, object-creation, effective-java]
 ---
 
-The constructor is the first way anyone learns to create objects, but real backend code uses plenty of others: `List.of`, `Instant.now()`, DTO builders, singleton beans. This post is the set of rules I use when designing how objects are created and destroyed, with experiments showing why a "textbook" singleton still breaks. Read [classes, constructors and static](/en/posts/lap-trinh-huong-doi-tuong) and [immutable objects](/en/posts/bat-bien-equals-hashcode-va-final) first.
+Real backend code creates objects with plenty besides constructors: `List.of`, `Instant.now()`, DTO builders, singleton beans. This post is the set of rules I use for creating and destroying objects, with experiments showing why a "textbook" singleton still breaks. Read [classes, constructors and static](/en/posts/lap-trinh-huong-doi-tuong) and [immutable objects](/en/posts/bat-bien-equals-hashcode-va-final) first.
 
 :::summary
 - Static factories (`of`, `from`, `valueOf`) have names and may return a cached object or a hidden subclass; the price: harder subclassing, less docs visibility.
@@ -102,7 +102,7 @@ Object creation is cheap; worry only on the **hot path**. Forgotten references a
 
 ## 1. Static factory methods instead of constructors
 
-**Key idea:** a `static` method that returns an instance of the class. Compared with a constructor it has a name, doesn't have to create a new object, and may return any subtype. The JDK uses them everywhere: `List.of`, `Integer.valueOf`, `Optional.empty`, `EnumSet.noneOf`, `Duration.ofSeconds`.
+**Key idea:** a `static` method that returns an instance: it has a name, needn't create a new object, and may return any subtype.
 
 ```java
 public final class Money {
@@ -124,14 +124,22 @@ public final class Money {
 }
 ```
 
-Four advantages:
+| Advantage | Example |
+| --- | --- |
+| A name | `Money.vnd(150_000)`, `Money.parse("150000 VND")` |
+| No obligation to create | `Integer.valueOf(100)` returns a cached object (-128..127) |
+| Hidden subclasses | `EnumSet.noneOf` returns `RegularEnumSet` or `JumboEnumSet` |
+| The returned class may not exist when the API is written | `DriverManager.getConnection` |
 
-- **A name**: `Money.vnd(150_000)` and `Money.parse("150000 VND")` read clearly; two constructors that both take one `String` can't even both be declared.
-- **No obligation to create**: `Integer.valueOf(100)` returns a cached object (-128..127), `Boolean.valueOf` only has two objects. Immutable classes benefit most.
-- **Hidden subclasses**: `EnumSet.noneOf` returns `RegularEnumSet` (≤ 64 constants, one `long`) or `JumboEnumSet`; `List.of` returns different internal classes depending on size. Callers only know the interface, and the JDK can change the implementation without anyone changing code.
-- **The returned class may not exist when the API is written**: `DriverManager.getConnection` returns the `Connection` of a driver loaded at run time (the service provider idea).
+Naming conventions: `from` (type conversion), `of` (aggregation), `valueOf`, `getInstance`/`instance` (may be shared), `create`/`newInstance` (always new), `getXxx`/`newXxx` when it lives in another class (`Files.newBufferedReader`).
 
-Common naming conventions: `from` (type conversion, one parameter), `of` (aggregation of several parameters), `valueOf`, `getInstance`/`instance` (may return a shared object), `create`/`newInstance` (always new), `getXxx`/`newXxx` when the method lives in another class (`Files.newBufferedReader`).
+::::deep[The four advantages in detail; static factory or constructor]
+The JDK uses them everywhere: `List.of`, `Integer.valueOf`, `Optional.empty`, `EnumSet.noneOf`, `Duration.ofSeconds`.
+
+- **A name**: two constructors that both take one `String` can't even both be declared.
+- **No obligation to create**: `Boolean.valueOf` only has two objects. Immutable classes benefit most.
+- **Hidden subclasses**: `RegularEnumSet` (≤ 64 constants, one `long`); `List.of` returns different internal classes depending on size. Callers only know the interface, and the JDK can change the implementation without anyone changing code.
+- **A class that doesn't exist yet**: `DriverManager.getConnection` returns the `Connection` of a driver loaded at run time (the service provider idea).
 
 :::tradeoff[Static factory or public constructor]{level=mid}
 - **Static factory** wins when:
@@ -142,15 +150,16 @@ Common naming conventions: `from` (type conversion, one parameter), `of` (aggreg
 - **Constructor** wins when: the class is simple, frameworks need it (JPA needs a no-arg constructor, Jackson uses constructors by default), or the class is designed for inheritance. A class with only `private` constructors can't be subclassed; for immutable classes that's a feature.
 - Minor downside: static factories don't stand out in Javadoc the way constructors do; conventional names help readers guess them.
 :::
+::::
 
 ## 2. Builders for objects with many optional parameters
 
-**Key idea:** from about four parameters, with many optional or easily swapped, use a builder. Required parameters go in when creating the builder, optional ones through named methods; `build()` checks all rules, then creates an immutable object.
+**Key idea:** from about four parameters, many optional: required ones go into the builder's creation, optional ones through named methods, and `build()` checks the rules before creating an immutable object.
 
-Both older approaches have problems:
-
-- **Telescoping constructors** (a chain of constructors adding one parameter at a time): nobody can tell what `2` and `1` mean in `new FlightSearch("HAN", "SGN", d, null, 2, 1, BUSINESS)`, and swapping the two `int`s still compiles.
-- **JavaBeans** (empty constructor + setters): the object exists half-built between setter calls, can't be immutable, and cross-field rules have nowhere to be checked.
+| Older approach | Problem |
+| --- | --- |
+| Telescoping constructors | `new FlightSearch("HAN", "SGN", d, null, 2, 1, BUSINESS)`: nobody can tell what `2` and `1` mean; swapping the two `int`s still compiles |
+| JavaBeans (empty constructor + setters) | Half-built between setters, can't be immutable, nowhere to check cross-field rules |
 
 ```java
 FlightSearch search = FlightSearch.builder("HAN", "DAD", LocalDate.of(2026, 12, 20))   // required
@@ -161,15 +170,21 @@ FlightSearch search = FlightSearch.builder("HAN", "DAD", LocalDate.of(2026, 12, 
         .build();                                          // validates, then creates an immutable object
 ```
 
-A builder is usually a static nested class of the class it builds (why: [nested classes](/en/posts/nested-class-va-lambda)). Lombok's `@Builder` generates the boilerplate, but remember: it doesn't validate anything and doesn't distinguish required parameters; the rules still have to be written by hand (in the constructor or a customized `build()`).
+Lombok's `@Builder` generates the boilerplate but does **not** validate anything or distinguish required parameters.
 
 :::til[A record with a few fields doesn't need a builder]{level=mid}
-A record gives you the canonical constructor, `equals`, `hashCode` and `toString`; validation goes in the compact constructor. With 2–4 fields of clear meaning, `new DateRange(from, to)` or a static factory `DateRange.of(from, to)` is good enough. A builder pays off when there are many optional parameters or the object is assembled step by step (from query parameters, from several sources). Records and compact-constructor validation are in [Java 17 and 21](/en/posts/java-17-21-record-sealed-pattern-matching).
+With 2–4 fields of clear meaning, `new DateRange(from, to)` or `DateRange.of(from, to)` is enough.
 :::
+
+::::deep[Nested builders, Lombok and records]
+A builder is usually a static nested class of the class it builds (why: [nested classes](/en/posts/nested-class-va-lambda)). With Lombok, the rules still have to be written by hand (in the constructor or a customized `build()`).
+
+A record gives you the canonical constructor, `equals`, `hashCode` and `toString`; validation goes in the compact constructor. A builder pays off when there are many optional parameters or the object is assembled step by step (from query parameters, from several sources). Records and compact-constructor validation are in [Java 17 and 21](/en/posts/java-17-21-record-sealed-pattern-matching).
+::::
 
 ## 3. Utility classes: preventing instantiation
 
-**Key idea:** a class with only `static` methods (like `Collections`, `Objects`) shouldn't be instantiable. The right way: a `private` constructor that throws `AssertionError`; marking it `abstract` is wrong because it can still be subclassed and wrongly suggests it was designed for inheritance.
+**Key idea:** a class with only `static` methods (like `Collections`, `Objects`) gets a `private` constructor that throws `AssertionError`; `abstract` is wrong because it can still be subclassed.
 
 ```java
 public final class Slugs {
@@ -180,11 +195,15 @@ public final class Slugs {
 }
 ```
 
-In a backend, think twice before writing a utility class: logic with state or that must be mocked in tests (calling APIs, reading the system clock) should be an injected bean, not `static`. An injectable `Clock` beats `LocalDate.now()` scattered through the code (see [dates and times in the backend](/en/posts/datetime-timezone-cho-backend)).
+Logic with state or that must be mocked in tests (calling APIs, reading the system clock) should be an injected bean, not `static`.
+
+::::deep[When not to write a utility class]
+Marking it `abstract` also wrongly suggests it was designed for inheritance. An injectable `Clock` beats `LocalDate.now()` scattered through the code (see [dates and times in the backend](/en/posts/datetime-timezone-cho-backend)).
+::::
 
 ## 4. Five ways to write a singleton
 
-**Key idea:** a singleton is a class with exactly one instance within some scope. In a Spring application that scope is the container, and the right tool is a singleton-scoped bean. Outside a container, choose between a `static final` field (eager), the holder idiom (lazy, lock-free) and a one-constant enum (reflection- and serialization-proof).
+**Key idea:** in Spring, use a singleton-scoped bean; outside a container, choose between `static final` (eager), the holder idiom (lazy, lock-free) and a one-constant enum (reflection- and serialization-proof).
 
 | Approach | Lazy? | Thread-safe? | Resists reflection/serialization? | Notes |
 | --- | --- | --- | --- | --- |
@@ -193,8 +212,6 @@ In a backend, think twice before writing a utility class: logic with state or th
 | Holder idiom | yes | yes, no locks | no | relies on lazy class initialization |
 | Double-checked locking + `volatile` | yes | yes if `volatile` is right | no | long, easy to get wrong; rarely needed |
 | One-constant enum | no | yes | **yes** | can't extend another class |
-
-The holder idiom: the nested `Holder` class is only initialized when `get()` is first called, and the JVM guarantees class initialization runs exactly once under a lock (see [a class's life](/en/posts/jvm-vung-nho-va-classloader)).
 
 ```java
 public final class Lazy {
@@ -212,6 +229,9 @@ holder idiom:
                                 ← second get(): nothing printed
 ```
 
+::::deep[Holder idiom, DCL, and hand-written singleton vs Spring bean]
+The holder idiom: the nested `Holder` class is only initialized when `get()` is first called, and the JVM guarantees class initialization runs exactly once under a lock (see [a class's life](/en/posts/jvm-vung-nho-va-classloader)).
+
 Double-checked locking and why it breaks without `volatile` are in [race conditions, volatile and deadlocks](/en/posts/race-condition-volatile-deadlock); the full enum singleton is in [enums in production](/en/posts/enum-trong-database-va-api).
 
 :::tradeoff[Hand-written singleton or Spring bean]{level=mid}
@@ -219,10 +239,11 @@ Double-checked locking and why it breaks without `volatile` are in [race conditi
 - **Singleton-scoped bean**: one instance per container, injected through constructors so it's visible and mockable, and the container manages its lifecycle (`@PostConstruct`, shutdown). Note: a Spring "singleton" is one instance **per container and per bean definition**, not per JVM; two `ApplicationContext`s mean two instances.
 - Both are shared across threads: mutable fields must be thread-safe or absent.
 :::
+::::
 
 ## 5. Four ways to break a singleton and how to resist
 
-**Key idea:** "`private` constructor + one `static` field" only blocks `new` from outside. Reflection can call the `private` constructor, deserialization creates a new object without calling it, `clone()` copies the object, and two ClassLoaders give two copies of the class with two `static` fields.
+**Key idea:** "`private` constructor + `static` field" only blocks `new` from outside; an enum resists the first three because the JVM itself refuses.
 
 Experiment on JDK 21 with `Registry` (hand-written singleton deliberately `implements Serializable, Cloneable`), `SafeRegistry` (defended) and an enum:
 
@@ -244,24 +265,36 @@ enum serialize: true
 | Multiple ClassLoaders | a class is identified by name + loader, each loader has its own `static` fields | put the singleton class in a shared parent loader; or accept "one per loader" |
 
 :::pitfall[A flag check in the constructor is not an absolute defence]{level=senior}
+Reflection can reset the flag; a real "only one instance" requirement belongs in a database sequence or a distributed lock.
+:::
+
+::::deep[Why a flag isn't enough and an enum is stronger]
 `SafeRegistry` throws when its constructor runs a second time. But anyone with reflection can also reset the `created` flag to `false` and call it again, or use `sun.misc.Unsafe.allocateInstance` to create an object without running the constructor. Defensive code stops accidental misuse, not a determined caller with full access to the JVM.
 
-An enum is stronger because the JVM itself refuses: `Constructor.newInstance` on an enum throws `IllegalArgumentException`, and deserializing an enum always looks up the existing constant by name. If "only one instance" is a real business requirement (say, a sequence-number generator), put the guarantee where the authority is: a database sequence, a distributed lock. Don't put it in an object inside one JVM; a service running several pods has several JVMs anyway.
-:::
+An enum is stronger because the JVM itself refuses: `Constructor.newInstance` on an enum throws `IllegalArgumentException`, and deserializing an enum always looks up the existing constant by name. If "only one instance" is a real business requirement (say, a sequence-number generator), don't put it in an object inside one JVM; a service running several pods has several JVMs anyway.
+::::
 
 ## 6. Avoiding needless objects and obsolete references
 
-**Key idea:** creating objects in Java is cheap (TLABs, generational GC), so only worry on hot paths and about expensive objects. Conversely, forgetting to drop references to objects you no longer need is a real memory leak.
+**Key idea:** creating objects in Java is cheap (TLABs, generational GC), so only worry on hot paths; forgetting to drop references is the real memory leak.
 
-Things worth fixing:
+| Worth fixing | Fix |
+| --- | --- |
+| Boxing in a loop: 200 million numbers, `Long sum` 302 ms, `long sum` 54 ms (JDK 21) | Primitives, primitive streams (`mapToLong`) |
+| `Pattern.compile`, `ObjectMapper` rebuilt every time | Build once, keep it in a `static final` field or a bean |
+| `new String("x")`, `new Boolean(true)` | Literals and `valueOf` |
 
-- **Boxing in a loop**: summing 200 million numbers into `Long sum` took 302 ms, into `long sum` 54 ms (JDK 21), plus 39 GCs just to clean up `Long`s. Use primitives and primitive streams (`mapToLong`).
-- **Expensive objects rebuilt every time**: `Pattern.compile` (or `String.matches`, which compiles each call) in a frequently called method; a new `ObjectMapper` per request. Build once, keep it in a `static final` field or a bean.
-- **`new String("x")`, `new Boolean(true)`**: pointless for immutable types; use literals and `valueOf`.
+:::pitfall[A self-managed array that doesn't null out dropped elements leaks memory]{level=mid}
+A hand-written stack must set `items[size] = null` on pop, or the GC can't reclaim the object.
+:::
+
+::::deep[Needless objects, object pools, and a hand-written stack that leaks]
+- Boxing also caused 39 GCs just to clean up `Long`s.
+- `String.matches` compiles on each call; avoid it in frequently called methods. Don't create a new `ObjectMapper` per request.
+- `new String("x")` is pointless for immutable types.
 
 Don't: write your own object pool for lightweight objects (pools make GC harder and add synchronization bugs). Pools only pay off for truly expensive or externally limited things: database connections ([HikariCP](/en/posts/connection-pool-hikaricp)), threads.
 
-::::deep[Obsolete references: a hand-written stack that leaks memory]
 When a class manages its own memory (an internal array, a cache, a listener list), the GC can't know which elements are "gone":
 
 ```java
@@ -286,16 +319,16 @@ Without the `null` assignment, a stack that once held a million elements and pop
 
 ## 7. Destroying and copying objects: try-with-resources, Cleaner, copy constructors
 
-**Key idea:** resources outside the heap (files, sockets, connections, locks) must be closed explicitly with try-with-resources. `finalize()` is deprecated for removal (JDK 18); a `Cleaner` is only a safety net for when users forget to close. To copy objects, use a copy constructor or copy factory instead of `clone()`.
+**Key idea:** close off-heap resources with try-with-resources; a `Cleaner` is only a safety net; copy with a copy constructor, not `clone()`.
 
-- **`finalize()`**: no idea when (or whether) it runs, runs on an unknown thread, keeps the object alive for an extra GC cycle, and used to be a security hole (finalizer attacks). Don't write new ones.
-- **`Cleaner`** (JDK 9): registers a cleanup action that runs once the object is unreachable. Use it as a fallback in the `close()` of a class wrapping a native resource, not as a substitute for `close()`.
-- **try-with-resources** with `AutoCloseable`: closes in reverse order and keeps suppressed exceptions (details in [exceptions in Java](/en/posts/exception-trong-java)).
+| Mechanism | How to use it |
+| --- | --- |
+| try-with-resources with `AutoCloseable` | The main tool: closes in reverse order, keeps suppressed exceptions |
+| `Cleaner` (JDK 9) | A fallback in `close()` for when users forget to close |
+| `finalize()` | Deprecated for removal (JDK 18): don't write new ones |
 
 :::pitfall[`clone()` and `Cloneable` are a broken design; don't use them for new classes]{level=mid}
-`Cloneable` is a marker interface with no `clone` method; `Object.clone()` is `protected`, returns `Object`, throws a checked exception and copies **shallowly** (reference fields still point at the same objects). A `final` field pointing at a mutable object can't be deep-copied inside `clone()`. Subclasses must remember to call `super.clone()`.
-
-Use instead:
+`Object.clone()` copies **shallowly** and can't deep-copy `final` fields; use a copy constructor or copy factory.
 
 ```java
 public Itinerary(Itinerary other) {                 // copy constructor
@@ -304,10 +337,15 @@ public Itinerary(Itinerary other) {                 // copy constructor
 }
 public static Itinerary copyOf(Itinerary other) { return new Itinerary(other); }   // copy factory
 ```
-
-Acceptable exception: `array.clone()` for arrays (fast, correct, shallow per element). Immutable classes need no copying at all.
 :::
 
+::::deep[Why to drop finalize and clone]
+- Off-heap resources: files, sockets, connections, locks. try-with-resources details in [exceptions in Java](/en/posts/exception-trong-java).
+- **`finalize()`**: no idea when (or whether) it runs, runs on an unknown thread, keeps the object alive for an extra GC cycle, and used to be a security hole (finalizer attacks).
+- **`Cleaner`** registers a cleanup action that runs once the object is unreachable; use it in a class wrapping a native resource, not as a substitute for `close()`.
+- `Cloneable` is a marker interface with no `clone` method; `Object.clone()` is `protected`, returns `Object`, throws a checked exception; reference fields still point at the same objects. A `final` field pointing at a mutable object can't be deep-copied inside `clone()`. Subclasses must remember to call `super.clone()`.
+- Acceptable exception: `array.clone()` for arrays (fast, correct, shallow per element). Immutable classes need no copying at all.
+::::
 ## Exercises
 
 ### Exercise 1: a builder for flight search
@@ -490,11 +528,12 @@ Two subtle points: an exception from a constructor called through reflection is 
 
 ## Remember
 
-- List the four advantages of static factory methods and their naming conventions.
-- Know when a builder is worth it over a constructor or record, and where validation goes.
-- Compare the five ways to write a singleton, and explain why Spring code should use a bean.
-- Name the four ways to break a singleton and the defence for each.
-- Explain why not to use `finalize` and `clone`, and what to use instead.
+- [ ] Static factory: a name, cached objects, hidden subclasses; follow the naming conventions.
+- [ ] Builder for many optional parameters; rules checked in `build()`; a record with a few fields doesn't need one.
+- [ ] Utility class: a `private` constructor that throws `AssertionError`.
+- [ ] A singleton in Spring is a bean; outside Spring use the holder idiom or an enum.
+- [ ] Four ways to break a singleton: reflection, serialization, clone, multiple ClassLoaders.
+- [ ] No `finalize`, no `clone`: use try-with-resources and copy constructors.
 
 ## Useful phrases for interviews
 

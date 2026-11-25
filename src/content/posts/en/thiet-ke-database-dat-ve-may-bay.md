@@ -11,20 +11,16 @@ tags: [data-modeling, er-diagram, seat-inventory, overbooking, composite-index]
 
 > **Airline booking database** series: **1. Flights, seats and overbooking** · [2. Holding seats under concurrency](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) · [3. Bookings, ledger and history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su)
 
-Selling airline tickets packs most of the hard parts of data modelling into one small domain: reference data, seats (a scarce resource), selling more seats than exist, money and audit. This post goes from v1 to v2, explains why each decision was made and fixes a few common mistakes. The SQL runs on PostgreSQL 16 (the MySQL 8.4 differences were run too).
-
-[Part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) covers holding seats when many people book at once, [part 3](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) covers bookings, tickets, double-entry money and history; the general process is in [The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template).
-
-Read first: [normalization](/en/posts/database-phan-2), [indexes and EXPLAIN](/en/posts/database-phan-3), [transactions and locking](/en/posts/transaction-isolation-locking).
+Selling airline tickets packs most of the hard parts of data modelling into one small domain: reference data, scarce seats, selling more seats than exist, money and audit. This post goes from v1 to v2 and fixes a few common mistakes; the SQL runs on PostgreSQL 16 (the MySQL 8.4 differences were run too). Read first: [normalization](/en/posts/database-phan-2), [indexes and EXPLAIN](/en/posts/database-phan-3), [transactions and locking](/en/posts/transaction-isolation-locking).
 
 :::summary
-- Write each relationship as a sentence with its cardinality, read **both ways**; one relationship, one column (a flight has two foreign keys to airports).
-- Store flight times as absolute instants (`timestamptz`/UTC) and keep the IANA zone on the airport table.
-- Seat inventory: one row per seat (seat selection, no overbooking) or a counter per class (overbooking works, one hot row); real airlines combine both.
-- Overbooking: `sell_limit = floor(capacity × (1 + rate))`, accept `q` seats when `booked + q ≤ sell_limit` in the `UPDATE`'s `WHERE`. The original formula checks **before** adding, so it oversells.
-- Design indexes from queries: equality columns first, the range column last; PostgreSQL doesn't index foreign keys for you.
+- Write each relationship as a sentence with its cardinality, read **both ways**; one relationship, one column.
+- Store flight times as absolute instants (`timestamptz`/UTC), the IANA zone on the airport table.
+- One row per seat (seat selection) or a counter per class (overbooking works, one hot row); real airlines combine both.
+- Overbooking: accept `q` seats when `booked + q ≤ sell_limit`, right in the `UPDATE`'s `WHERE`.
+- Design indexes from queries; PostgreSQL doesn't index foreign keys for you.
 
-**Picture it:** a counter is a standing-room ticket booth that only counts heads. One row per seat is a theatre with a seating chart, where you can pick a seat but can never sell the same seat twice.
+**Picture it:** a counter is a standing-room booth that only counts heads; one row per seat is a theatre with a seating chart, where no seat sells twice.
 :::
 
 ::::sheet
@@ -95,25 +91,37 @@ flowchart TD
 
 ## 1. The problem and some numbers
 
-**Key idea:** total write load is modest, but at peak it **piles onto the same few rows** of one flight. The seat inventory design has to account for that.
+**Key idea:** total write load is modest, but at peak it **piles onto a few rows** of one flight.
 
-The system must: search flights, show the seat map, book one-way or round trip for several passengers, pick seats (or auto-assign), pay, issue tickets, cancel and refund. Assumed numbers for a mid-sized domestic airline:
+Assumed numbers for a mid-sized domestic airline:
 
-| Quantity | Assumed value | Design consequence |
+| Quantity | Assumed | Consequence |
 | --- | --- | --- |
-| Flights per day | ~400 | 146,000 flights a year; reference data is small |
-| Seats per flight | ~180 (A321) | Per-flight seat table: ~26 million rows a year |
-| Look-to-book ratio | 100:1 or more | Search is the hot read path and should be cached; booking is the write path that must be correct |
-| Peak booking | a few hundred people targeting one Tết holiday flight | Contention concentrates on **one flight**, not the whole system |
+| Flights per day | ~400 | 146,000 flights a year, small reference data |
+| Seats per flight | ~180 (A321) | ~26 million seat rows a year |
+| Look-to-book ratio | 100:1 or more | Search is the hot read path, cache it |
+| Tết peak | a few hundred people targeting one flight | Contention concentrates on **one flight** |
+
+::::deep[Functional requirements and what the numbers mean]
+The system must: search flights, show the seat map, book one-way or round trip for several passengers, pick seats (or auto-assign), pay, issue tickets, cancel and refund. Reference data is small; the ~26 million rows a year belong to the per-flight seat table. Booking is the write path that must be correct. Contention concentrates on one flight, not the whole system, so the seat inventory design has to account for that.
+::::
 
 ## 2. Write relationships as sentences before drawing
 
-**Key idea:** write each relationship as **subject + verb + object + cardinality** (cardinality = "one" or "many"), and read it in both directions. Only draw the line when both sentences are true.
+**Key idea:** write each relationship as a sentence with its **cardinality** ("one" or "many"), read it both ways; draw the line only when both are true.
 
-- **One relationship rests on one column.** A flight has two relationships with airports (departure, arrival), so it has two foreign keys, two sentences and two lines on the diagram. Collapsing them into "a flight relates to airports" loses information.
-- **Reading the reverse direction is where mistakes show up.** v1 said "a flight has many bookings, a booking belongs to one flight". The reverse sentence breaks as soon as there's a round trip, because a round-trip booking belongs to **two** flights.
+- **One relationship, one column:** a flight has two foreign keys to airports (departure, arrival).
+- **The reverse exposes bugs:** "a booking belongs to one flight" breaks on round trips.
+
+:::pitfall[Reading a relationship in one direction only gets the cardinality wrong]{level=mid}
+Any sentence that needs "it depends" or "usually" is a sign you need a junction table.
+:::
 
 ::::deep[Two-way relationship sentences for the whole model]
+Sentence pattern: subject + verb + object + cardinality. Collapsing into "a flight relates to airports" loses information. v1 said "a flight has many bookings, a booking belongs to one flight"; a round-trip booking belongs to **two** flights.
+
+"A flight has many bookings" sounds right, so it's tempting to settle on 1–N with a `flight_id` column on booking; read backwards, it breaks for round trips and connecting itineraries. Settling early leads to repeated columns like `departure_flight_id`, `return_flight_id` plus a `type` flag saying which ones mean something. Always write both "how many B does one A have" and "how many A does one B have".
+
 | Forward sentence | Reverse sentence | Conclusion |
 | --- | --- | --- |
 | An airport has many **departing** flights | A flight has exactly one departure airport | 1–N via `departure_airport` |
@@ -126,15 +134,9 @@ The system must: search flights, show the seat map, book one-way or round trip f
 | A booking has many money transactions (pay, refund) | A transaction belongs to one booking | 1–N |
 ::::
 
-:::pitfall[Reading a relationship in one direction only gets the cardinality wrong]{level=mid}
-"A flight has many bookings" sounds right, so it's tempting to settle on 1–N with a `flight_id` column on booking. Read it backwards, "does a booking belong to exactly one flight?", and it breaks for round trips and connecting itineraries. Settling early leads to repeated columns like `departure_flight_id`, `return_flight_id` plus a `type` flag saying which ones mean something.
-
-Always write both "how many B does one A have" and "how many A does one B have". Any sentence that needs "it depends" or "usually" is a sign you need a junction table.
-:::
-
 ## 3. Conceptual ER model
 
-**Key idea:** the top half of the diagram (airports, aircraft, seats, flights, fares, seat inventory) is this post; the bottom half (booking, directions, money lines, tickets, ledger) is [part 3](/en/posts/dat-ve-may-bay-booking-ledger-lich-su).
+**Key idea:** the top half (airports, aircraft, seats, flights, fares, seat inventory) is this post; the bottom half (booking, money lines, tickets, ledger) is [part 3](/en/posts/dat-ve-may-bay-booking-ledger-lich-su).
 
 ```mermaid
 erDiagram
@@ -155,30 +157,54 @@ erDiagram
     LEDGER_TRANSACTION ||--|{ ENTRY : "entries"
 ```
 
+::::deep[The other parts of the series]
+[Part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) covers holding seats when many people book at once, [part 3](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) covers bookings, tickets, double-entry money and history; the general process is in [The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template).
+::::
+
 ## 4. From v1 to v2: what changed and why
 
-**Key idea:** v1 points the right way but still "thinks in screens" (repeated columns, a column holding a list, overwrites). v2 splits those into their own tables, snapshots the price at purchase and adds history.
+**Key idea:** v1 still "thinks in screens" (repeated columns, a column holding a list, overwrites); v2 splits tables, snapshots the price at purchase and adds history.
 
 | Where | v1 | v2 | Why |
 | --- | --- | --- | --- |
-| Flights in a booking | `departure_flight_id`, `destination_flight_id` columns + a one-way/round-trip `type` | A `booking_direction` table, one row per direction | Removes a repeating group; each direction has its own money, tickets and refunds |
-| Passengers | A `passengers` column on booking | A `booking_passenger` table | One column can't hold a list (violates 1NF) |
-| Price | `pricing(flight_id, seat_class, price, date)` | Price lives with the seat or fare class, and is **snapshotted** into money lines at booking time | Prices change over time; a booking keeps the price it was sold at |
-| Time columns | `departure_date`, `destination_date` | `departure_time`, `arrival_time` | "destination" is a place, not a time; you need a time, not just a date |
-| Money | `transaction(amount, method, fee)` | `transaction` with debit/credit accounts + an `entry` table | Double-entry bookkeeping, auditable |
-| Changing a booking | Overwrite | A `version` column + a `booking_history` table | Optimistic locking and history |
+| Flights in a booking | `departure_flight_id`, `destination_flight_id` + `type` | A `booking_direction` table | Removes repeated columns |
+| Passengers | A `passengers` column | A `booking_passenger` table | Violates 1NF |
+| Price | `pricing(flight_id, seat_class, price, date)` | **Snapshotted** into money lines at booking | A booking keeps its sale price |
+| Time columns | `departure_date`, `destination_date` | `departure_time`, `arrival_time` | You need a time, not just a date |
+| Money | `transaction(amount, method, fee)` | Debit/credit accounts + an `entry` table | Double-entry |
+| Changing a booking | Overwrite | `version` + `booking_history` | Optimistic locking, history |
 
 :::pitfall[Storing flight times without a time zone breaks routes that cross zones]{level=mid}
-A Hanoi–Tokyo flight leaves at 08:00 Hanoi time (UTC+7) and lands at 15:00 Tokyo time (UTC+9). Store both as `timestamp without time zone` (or MySQL `DATETIME`) in local time and `arrival_time - departure_time` gives 7 hours instead of 5. A "lands after it departs" CHECK can fail for westbound flights.
-
-Store absolute instants (PostgreSQL `timestamptz`, or UTC in a MySQL `DATETIME`), keep the IANA zone on the airport table (`Asia/Ho_Chi_Minh`, `Asia/Tokyo`), and convert to local time only for display.
+Store absolute instants (`timestamptz`), keep the IANA zone on the airport table, and convert to local time only for display.
 :::
+
+::::deep[v1 to v2 details and the Hanoi–Tokyo example]
+- `booking_direction`: one row per direction, replacing the one-way/round-trip `type`; each direction has its own money, tickets and refunds.
+- One column can't hold a list. In v2 the price lives with the seat or fare class; prices change over time.
+- "destination" is a place, not a time.
+- Money in v2: `transaction` with debit/credit accounts, auditable.
+- A Hanoi–Tokyo flight leaves at 08:00 Hanoi time (UTC+7) and lands at 15:00 Tokyo time (UTC+9). Store both as `timestamp without time zone` (or MySQL `DATETIME`) in local time and `arrival_time - departure_time` gives 7 hours instead of 5. A "lands after it departs" CHECK can fail for westbound flights.
+- In MySQL, store UTC in a `DATETIME`. Example IANA zones: `Asia/Ho_Chi_Minh`, `Asia/Tokyo`.
+::::
 
 ## 5. Reference data: airports, aircraft, seats, flights
 
-**Key idea:** reference data (rarely changes, used for lookups) is small and caches well. The decisions worth noting are the keys: natural for airports, surrogate for flights, plus CHECKs for cheap invariants.
+**Key idea:** reference data is small and caches well; what matters is the choice of keys and the CHECKs.
+
+| Decision | Why |
+| --- | --- |
+| IATA code as the airport primary key | Short, stable, universally understood |
+| Identity `flight_id` + `UNIQUE (flight_no, departure_time)` | The flight number repeats daily |
+| CHECK departure ≠ arrival airport, landing after take-off | Blocks data-entry bugs at almost no cost |
+| Status as text with a CHECK | Easy to debug ([Enums in the database and the API](/en/posts/enum-trong-database-va-api)) |
+
+:::til[A seat map belongs to a cabin configuration, not to an individual aircraft or a flight]{level=senior}
+Two A321s with the same cabin configuration share a seat map, so `seat` is keyed by `aircraft_code`.
+:::
 
 ::::deep[SQL: airport, aircraft, seat, flight, fare tables]
+Reference data rarely changes and is used for lookups.
+
 
 ```sql
 CREATE TABLE airport (
@@ -225,21 +251,14 @@ CREATE TABLE fare (                          -- current price per class
 );
 ```
 
+- `UNIQUE (flight_no, departure_time)` blocks duplicate entries. Text statuses are also easy to read in reports.
+- `aircraft_code` is a model or configuration, not each airframe's registration (like VN-A601). Real systems separate three concepts: the aircraft model, the cabin configuration (seats per class, which rows are exit rows) and the actual airframe used in operations.
+- When the airline does an **equipment swap** to a configuration with fewer seats, some seats already sold stop existing and passengers must be re-seated. Allowing a flight's `aircraft_code` to change, with a re-seating procedure, is the difference between a demo and a system that can run.
 ::::
-
-- **Natural key for airports, surrogate key for flights.** IATA codes are short, stable and universally understood, so they make a fine primary key. A flight has no tidy natural key (the flight number repeats daily), so it gets an identity `flight_id` plus `UNIQUE (flight_no, departure_time)` to block duplicate entries.
-- **CHECKs for cheap invariants.** Departure airport differs from arrival airport, landing comes after take-off: two CHECK lines block a whole class of data-entry bugs at almost no runtime cost.
-- **Status is text with a CHECK.** Easy to read when debugging and writing reports. More in [Enums in the database and the API](/en/posts/enum-trong-database-va-api).
-
-:::til[A seat map belongs to a cabin configuration, not to an individual aircraft or a flight]{level=senior}
-Two A321s with the same cabin configuration share a seat map, so `seat` is keyed by `aircraft_code` as a model or configuration, not by each airframe's registration (like VN-A601). Real systems separate three concepts: the aircraft model, the cabin configuration (seats per class, which rows are exit rows) and the actual airframe used in operations.
-
-When the airline does an **equipment swap** to a configuration with fewer seats, some seats already sold stop existing and passengers must be re-seated. Allowing a flight's `aircraft_code` to change, with a re-seating procedure, is the difference between a demo and a system that can run.
-:::
 
 ## 6. Seat inventory: one row per seat or a counter
 
-**Key idea:** this is the central decision, and both v1 and v2 leave it open. If customers pick seats at booking time and you never overbook, use one row per seat; if seats aren't picked at booking time, a counter is much simpler.
+**Key idea:** the central decision both v1 and v2 leave open: seats picked at booking and no overbooking means one row per seat; otherwise a counter is much simpler.
 
 **Option A, one row per seat per flight:**
 
@@ -263,7 +282,7 @@ FROM flight f JOIN seat s USING (aircraft_code)
 WHERE f.flight_id = :newFlightId;
 ```
 
-The last two CHECKs encode the status invariants: a held or booked seat must know its booking, and a held seat must have an expiry. Without them, a bug that forgets to set `booking_id` creates seats "sold to nobody".
+The last two CHECKs block seats "sold to nobody".
 
 **Option B, one counter per flight per class:**
 
@@ -281,35 +300,46 @@ CREATE TABLE flight_inventory (
 ```
 
 :::tradeoff[Seat inventory as one row per seat or as a counter]{level=senior}
+| Criterion | One row per seat | Counter per flight and class |
+| --- | --- | --- |
+| Row count | ~180 per flight | 2–3 per flight |
+| Contention at peak | Spread over many rows | Concentrated on **one hot row** |
+| Overbooking | Impossible: you can't sell seat 12A twice | Natural: `sell_limit > capacity` |
+
+Real airlines **combine both**: sell against a counter, use the seat map for paid seat selection and check-in.
+:::
+
+::::deep[Full comparison of the two seat inventory options]
+Option A's two CHECKs: a held or booked seat must know its booking (`booking_id`), and a held seat must have an expiry. Without them, a bug that forgets to set `booking_id` creates seats "sold to nobody".
+
 | Criterion | One row per seat | One counter per flight and class |
 | --- | --- | --- |
 | Picking a specific seat | Built in: each seat has its own status | No, seats are assigned in a separate step |
-| Row count | ~180 per flight, ~26 million a year at 400 flights a day | 2–3 per flight |
-| Contention at peak | Spread over many rows: two people booking different seats don't block each other | Concentrated on **one hot row**: every booking on the flight queues on the same lock |
-| Overbooking | Impossible: you can't sell seat 12A twice | Natural: it's just `sell_limit > capacity` |
+| Rows per year | ~26 million a year at 400 flights a day | Small |
+| Contention | Two people booking different seats don't block each other | Every booking on the flight queues on the same lock |
 | Counting free seats | Indexed `count(*)`, cheap but not free | Read one row |
 | "No seat sold twice" invariant | Guaranteed by the primary key `(flight_id, seat_code)` | Not applicable |
 
-Real airlines usually **combine both**: they sell against a per-class counter (allows overbooking, handles load well) and use the seat map only for paid seat selection and check-in.
-:::
-
-The throughput ceiling of that hot row and how to hold inventory safely in both options are the subject of [part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
+A per-class counter allows overbooking and handles load well. The throughput ceiling of that hot row and how to hold inventory safely in both options are the subject of [part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
+::::
 
 ## 7. Overbooking: the correct formula
 
-**Key idea:** airlines sell more seats than they have because some passengers never show up (no-shows). The sell limit is `floor(capacity × (1 + rate))`, and you must add the new booking **before** comparing.
+**Key idea:** airlines oversell because some passengers never show up (no-shows); the limit is `floor(capacity × (1 + rate))`, and you add the new booking **before** comparing.
 
-The v1 brief: 100-seat aircraft, overbook by 10%, accept a booking if `booked_seats < total_seats * overbook_rate`. That formula is wrong under either reading:
+The v1 brief: 100 seats, overbook by 10%, accept if `booked_seats < total_seats * overbook_rate`. Wrong under either reading:
 
-- `overbook_rate = 0.1`: the condition becomes `booked < 10`, so you sell only 10 seats on a 100-seat flight.
-- `overbook_rate = 1.1`: the condition becomes `booked < 110`, but it checks the count **before** adding the new booking. With `booked = 109` and a group of 3, it holds and you sell 112, past the 110 limit.
+| Rate read as | Condition | Result |
+| --- | --- | --- |
+| `overbook_rate = 0.1` | `booked < 10` | Sells only 10 seats |
+| `overbook_rate = 1.1` | `booked < 110`, checked **before** adding | `booked = 109`, a group of 3 gets in: sells 112 |
 
 ```text
 sell_limit = floor(capacity × (1 + overbook_rate))
 accept a booking of q seats  ⇔  booked + q ≤ sell_limit
 ```
 
-Put it straight into the UPDATE so checking and writing are **one atomic operation** (nothing can slip in between):
+Put it into the UPDATE so checking and writing are **one atomic operation**:
 
 ```sql
 UPDATE flight_inventory
@@ -320,15 +350,15 @@ RETURNING booked;
 -- 0 rows: nothing left to sell. 1 row: q seats are held.
 ```
 
-`sell_limit` is a generated column (the database computes it from other columns), so nobody forgets to apply the formula elsewhere in the code; `CHECK (booked <= sell_limit)` is the last safety net if some UPDATE is written wrong.
+`sell_limit` is a generated column, so the formula lives in one place; `CHECK (booked <= sell_limit)` is the last net.
 
 :::pitfall[The common overbooking formula sells the wrong number of seats]{level=mid}
-`booked_seats < total_seats * overbook_rate` is wrong under both readings: with rate 0.1 a 100-seat flight sells only 10 seats. With rate 1.1 it checks before adding the new booking, so with 109 sold a group of 3 still gets through and the flight is sold to 112, past the 110 limit.
-
-The correct rule is `booked + q ≤ floor(capacity × (1 + rate))`, placed right in the UPDATE's `WHERE` so the check and the write are one atomic operation.
+The correct rule is `booked + q ≤ floor(capacity × (1 + rate))`, right in the UPDATE's `WHERE`.
 :::
 
 ::::deep[Overbooking follow-ups: the rate, the model, lowering the rate]
+Full formula: `sell_limit = floor(capacity × (1 + rate))`; the original formula checks **before** adding, so it oversells. Atomic means nothing can slip in between the check and the write. A generated column is computed by the database from other columns, so nobody forgets to apply the formula elsewhere in the code; the CHECK catches an UPDATE written wrong. With rate 1.1 and 109 sold, the result of 112 is past the 110 limit; with rate 0.1 a 100-seat flight sells only 10.
+
 Follow-ups a senior interviewer tends to ask:
 
 - **The rate is not a constant.** It's estimated from no-show statistics by route, time of day and season, and is usually zero for business class. Store it per flight and class (like `flight_inventory.overbook_rate`) so revenue management can tune it.
@@ -338,18 +368,29 @@ Follow-ups a senior interviewer tends to ask:
 
 ## 8. Indexes for the main queries
 
-**Key idea:** design indexes from the queries, not the tables. Equality columns go first and the range column last; partial indexes (indexes holding only rows that match a condition) cover free seats and held seats.
+**Key idea:** design indexes from the queries; partial indexes (holding only rows that match a condition) cover free seats and held seats.
 
 | Query | Index | Note |
 | --- | --- | --- |
-| Search flights by route and date | `flight (departure_airport, arrival_airport, departure_time)` | Equality columns first, the range column last |
-| Seat map of a flight | Primary key `(flight_id, seat_code)` | Already there |
-| Count free seats per class | Partial `(flight_id, fare_class, seat_code) WHERE status = 'AVAILABLE'` | Small index, allows an Index Only Scan |
-| Auto-assign seats (`SKIP LOCKED`, [part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi)) | The same partial index | Already ordered by `seat_code`, so no Sort |
-| Release expired holds | Partial `(held_until) WHERE status = 'HELD'` | Contains only held seats, tiny |
-| Price per flight and class | Primary key of `fare` | Already there |
+| Search flights by route, date | `flight (departure_airport, arrival_airport, departure_time)` | Equality first, range last |
+| Seat map | Primary key `(flight_id, seat_code)` | Already there |
+| Count free seats per class | Partial `(flight_id, fare_class, seat_code) WHERE status = 'AVAILABLE'` | Index Only Scan |
+| Auto-assign seats (`SKIP LOCKED`, [part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi)) | The same partial index | No Sort |
+| Release expired holds | Partial `(held_until) WHERE status = 'HELD'` | Tiny |
+| Price | Primary key of `fare` | Already there |
 
-::::deep[Plans on 6,480 flights and 1.17 million seat rows, and partitioning]
+:::pitfall[PostgreSQL does not create indexes on foreign key columns]{level=mid}
+Deleting a parent row scans the whole child table; index every foreign key that a query or delete goes through.
+:::
+
+:::tradeoff[A partial index on status: small and fast, but you pay on writes]{level=senior}
+Each status change moves the row into or out of the index, so you lose HOT updates; for booking traffic the cost is small.
+:::
+
+::::deep[Plans on 6,480 flights and 1.17 million seat rows, partitioning and the cost of indexes]
+The auto-assign index is already ordered by `seat_code`, so no Sort; the free-seat index is small. The expired-hold index contains only held seats.
+
+
 ```text
 -- Search HAN → SGN flights for one day
 Nested Loop (actual rows=12)
@@ -369,19 +410,11 @@ GroupAggregate (actual rows=2)
 The flight search still has a Sort on `departure_time` because the planner picked a bitmap scan (a bitmap doesn't preserve index order); for 12 rows it's not worth worrying about. How to read each line of a plan is in [the hands-on EXPLAIN ANALYZE post](/en/posts/explain-analyze-postgres-thuc-hanh).
 
 Long-term size: the per-flight seat table grows by ~26 million rows a year and is almost read-only once the flight has departed. You can partition it by departure month (add a `departure_date` column as the partition key) and detach or archive old partitions; see [joins and partitioning](/en/posts/join-algorithm-va-partition) and [deleting old data safely](/en/posts/xoa-du-lieu-cu-an-toan).
+
+**Foreign keys:** MySQL InnoDB creates an index on a foreign key column if there isn't one; PostgreSQL doesn't. Deleting or re-keying a parent row (a flight, a booking) makes PostgreSQL scan the whole child table to check the constraint; joins along foreign keys (tickets of a booking, money lines of a direction) run as Seq Scans. List unindexed foreign keys by comparing `pg_constraint` with `pg_index`.
+
+**Partial index:** `WHERE status = 'AVAILABLE'` holds only free seats, so the index shrinks as the flight fills up and suits counting free seats and auto-assignment. A HOT update is an update that skips the indexes; losing it creates more dead tuples for VACUUM. For booking traffic (each seat changes status a few times) the cost is small; for a job queue flipping status thousands of times a second, measure it and watch `n_dead_tup` and autovacuum frequency. MySQL has no partial indexes, so use a composite index starting with `(flight_id, status)`.
 ::::
-
-:::pitfall[PostgreSQL does not create indexes on foreign key columns]{level=mid}
-MySQL InnoDB creates an index on a foreign key column if there isn't one; PostgreSQL doesn't. The result: deleting or re-keying a parent row (a flight, a booking) makes PostgreSQL scan the whole child table to check the constraint. Joins along foreign keys (tickets of a booking, money lines of a direction) run as Seq Scans.
-
-For each foreign key, ask "does any query or delete go through this column?"; if so, create the index. List unindexed foreign keys by comparing `pg_constraint` with `pg_index`.
-:::
-
-:::tradeoff[A partial index on status: small and fast, but you pay on writes]{level=senior}
-`WHERE status = 'AVAILABLE'` holds only free seats, so the index shrinks as the flight fills up and suits counting free seats and auto-assignment. The cost: every status change moves the row into or out of the index, so PostgreSQL can't use a HOT update (an update that skips the indexes) and creates more dead tuples for VACUUM.
-
-For booking traffic (each seat changes status a few times) the cost is small. For a job queue flipping status thousands of times a second, measure it and watch `n_dead_tup` and autovacuum frequency. MySQL has no partial indexes, so use a composite index starting with `(flight_id, status)`.
-:::
 
 ## Exercises
 
@@ -431,11 +464,12 @@ The SQL is the UPDATE from section 7 with `:q = 3`, returning 0 rows. Selling pa
 
 ## Remember
 
-- Write two-way relationship sentences and spot when a junction table is needed.
-- Explain why flight times must be stored as absolute instants, not local time.
-- Know when to pick one row per seat versus a counter, and why real airlines combine both.
-- Write the atomic overbooking UPDATE and point out the bug in `booked < total × rate`.
-- Design indexes from the queries, remembering PostgreSQL doesn't index foreign keys for you.
+- [ ] Write two-way relationship sentences and spot when a junction table is needed.
+- [ ] Store flight times as absolute instants, not local time.
+- [ ] Choose between one row per seat and a counter; real airlines combine both.
+- [ ] Write the atomic overbooking UPDATE and point out the bug in `booked < total × rate`.
+- [ ] `sell_limit` is a generated column, `CHECK (booked <= sell_limit)` the last net.
+- [ ] Design indexes from queries; PostgreSQL doesn't index foreign keys for you.
 
 ## Useful phrases for interviews
 

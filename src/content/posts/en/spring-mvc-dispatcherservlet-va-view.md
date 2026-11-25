@@ -11,17 +11,17 @@ tags: [spring-mvc, dispatcherservlet, thymeleaf, jsp, server-side-rendering]
 
 > **Spring MVC end to end** series: **1. DispatcherServlet and views** · [2. Cart and checkout](/en/posts/gio-hang-va-dat-hang-spring) · [3. Pagination and dynamic filters](/en/posts/phan-trang-va-loc-dong-jpa-specification)
 
-Which parts of Spring does a request to `/products` pass through before it becomes an HTML page? This post follows that path, then walks through the everyday decisions: return a view or JSON, redirect or forward, Thymeleaf or JSP. The last part explains two common mistakes, with experiments run on Spring Boot 3.5.
+Which parts of Spring does a request to `/products` pass through before it becomes an HTML page? This post follows that path, then the everyday decisions: view or JSON, redirect or forward, Thymeleaf or JSP. Experiments run on Spring Boot 3.5.
 
 :::summary
-- Every request enters **DispatcherServlet**; it asks a `HandlerMapping` who handles it, lets a `HandlerAdapter` call the controller, then lets a `ViewResolver` turn the view name into a page.
-- The URL → method table is built **once at startup**; controllers are not scanned on every request.
-- `@Controller` returns a **view name** (HTML rendered on the server); `@RestController` writes the **object as JSON** into the body.
-- After a successful POST, **redirect** (PRG), and carry the message across with a flash attribute.
-- In Spring Boot, **don't add `@EnableWebMvc`**: it switches off MVC auto-configuration; the experiment shows static files returning 404.
-- Trap #1: view names starting with `/`. With JSP + Spring Security 6 the `//` path is blocked by the firewall on forward; with Thymeleaf it works in the IDE but fails with 500 in the fat jar.
+- Every request enters **DispatcherServlet**: a `HandlerMapping` finds the handler, a `HandlerAdapter` calls the controller, a `ViewResolver` turns the view name into a page.
+- The URL → method table is built **once at startup**; each request is just a lookup.
+- `@Controller` returns a **view name** (HTML rendered on the server); `@RestController` writes the **object as JSON**.
+- After a successful POST, **redirect** (PRG); a flash attribute carries the message across.
+- In Spring Boot, **don't add `@EnableWebMvc`**: MVC auto-configuration switches off, static files return 404.
+- Trap #1: view names starting with `/`: JSP + Security 6 gets `//` blocked by the firewall, Thymeleaf fails with 500 in the fat jar.
 
-**Picture it:** DispatcherServlet is a hotel receptionist. The receptionist doesn't clean rooms or cook; they look up which department handles the request, pass it on, and hand the result back to the guest.
+**Picture it:** DispatcherServlet is a hotel receptionist: they don't clean rooms or cook, they look up which department handles the request, pass it on, and hand the result back to the guest.
 :::
 
 ::::sheet
@@ -93,9 +93,7 @@ With Boot, pick **Thymeleaf**: works in a jar, preconfigured. JSP only works whe
 
 ## 1. MVC in Spring: who does what
 
-**Key idea:** the controller receives the request and picks a view, the service holds business logic, the repository talks to the database. The "Model" in Spring MVC is the bundle of data the controller hands to the view, not the database tables.
-
-MVC (Model, View, Controller) separates three jobs so each can change without dragging the others:
+**Key idea:** the "Model" in Spring MVC is the data the controller hands to the view, not the database tables.
 
 | Part | In the lab project | Job |
 | --- | --- | --- |
@@ -104,13 +102,15 @@ MVC (Model, View, Controller) separates three jobs so each can change without dr
 | View | `templates/products/list.html` | produce HTML from the model |
 | Service, repository | `ProductService`, `ProductRepository` | business logic, queries (not part of MVC) |
 
-You often hear "the Model is the tables in the database". That mixes two ideas: entities are the **domain** model, while MVC's Model is data **for the view**. Keeping them apart matters, because rendering entities directly or binding forms straight onto entities is where lazy-loading errors and mass assignment come from.
+Entities are the **domain** model; MVC's Model is data **for the view**. Rendering entities directly or binding forms straight onto entities is where lazy-loading errors and mass assignment come from.
 
-Controllers are created and injected like any other bean; that mechanism is in [IoC and DI](/en/posts/ioc-va-dependency-injection).
+::::deep[Why split three parts]
+MVC (Model, View, Controller) separates three jobs so each can change without dragging the others. Controllers are created and injected like any other bean; that mechanism is in [IoC and DI](/en/posts/ioc-va-dependency-injection).
+::::
 
 ## 2. The path of a request
 
-**Key idea:** Tomcat runs the filter chain (Spring Security included), then hands the request to DispatcherServlet. DispatcherServlet doesn't handle anything itself; it coordinates a chain of "strategies", each one a replaceable interface.
+**Key idea:** filters (Spring Security included) run first; DispatcherServlet handles nothing itself, it coordinates "strategies", each a replaceable interface.
 
 ```mermaid
 flowchart TD
@@ -126,23 +126,25 @@ flowchart TD
   H -->|@ResponseBody| K[HttpMessageConverter: object to JSON]
 ```
 
-Step by step, with the lab's code:
-
-1. **Filters**: run before DispatcherServlet. Spring Security lives here, so a blocked request (not logged in, missing CSRF token) never reaches a controller.
-2. **HandlerMapping**: `RequestMappingHandlerMapping` holds the table of `@GetMapping`/`@PostMapping`. No matching row: 404; matching URL but wrong method (GET on a `@PostMapping`): 405.
-3. **HandlerAdapter**: knows how to call that kind of handler. For annotated methods it's `RequestMappingHandlerAdapter`.
-4. **Argument resolvers**: build each parameter. `@PageableDefault Pageable` reads `page`, `size`, `sort`; `@AuthenticationPrincipal` gives the logged-in user; `Model` is an empty map for the controller to fill.
-5. **Return value handlers**: a `String` is a view name; with `@ResponseBody` the object goes through an `HttpMessageConverter` (Jackson) into JSON.
-6. **ViewResolver and View**: turn `"products/list"` into the template `classpath:/templates/products/list.html` and render it.
-
-Exceptions thrown in steps 3–5 go through `HandlerExceptionResolver`, where your `@ControllerAdvice` catches them; see [error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot). The lab's `GlobalErrors` renders `error/page` with status 404, 400 or 409.
+| # | Step | Main job |
+| --- | --- | --- |
+| 1 | Filters | Spring Security blocks unauthenticated or CSRF-less requests before any controller |
+| 2 | HandlerMapping | No match: 404; matching URL, wrong method: 405 |
+| 3 | HandlerAdapter | `RequestMappingHandlerAdapter` calls annotated methods |
+| 4 | Argument resolvers | Build `Pageable`, `@AuthenticationPrincipal`, `Model` |
+| 5 | Return value handlers | `String` is a view name; `@ResponseBody` goes through Jackson into JSON |
+| 6 | ViewResolver, View | `"products/list"` → `classpath:/templates/products/list.html` |
 
 :::til[The mapping table is built once at startup]{level=mid}
-A common description of step 2 is "the server scans all controllers to find a matching one". In reality Spring scans controllers **once at startup** and builds the URL → method table inside `RequestMappingHandlerMapping`; each request is just a lookup. The lab's table holds 18 handler methods. That's why two methods with the same URL and HTTP method stop the application from **starting** (`Ambiguous mapping`) rather than failing at runtime.
+Spring doesn't scan controllers per request: the URL → method table is built once, so two methods with the same URL stop the app from **starting** (`Ambiguous mapping`).
 :::
 
-::::deep[DispatcherServlet's strategies in the lab, printed for real]
-A small test printed the `HandlerMapping` and `ViewResolver` beans in the lab's context (Spring Boot 3.5.9 with Thymeleaf):
+::::deep[Step details and the strategies printed for real]
+- HandlerMapping: `RequestMappingHandlerMapping` holds the table of `@GetMapping`/`@PostMapping`; e.g. GET on a `@PostMapping` is 405. The lab's table holds 18 handler methods.
+- `@PageableDefault Pageable` reads `page`, `size`, `sort`; `@AuthenticationPrincipal` gives the logged-in user; `Model` is an empty map for the controller to fill. A `@ResponseBody` object goes through an `HttpMessageConverter`.
+- Exceptions thrown in steps 3–5 go through `HandlerExceptionResolver`, where your `@ControllerAdvice` catches them; see [error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot). The lab's `GlobalErrors` renders `error/page` with status 404, 400 or 409.
+
+**DispatcherServlet's strategies in the lab, printed for real.** A small test printed the `HandlerMapping` and `ViewResolver` beans in the lab's context (Spring Boot 3.5.9 with Thymeleaf):
 
 ```text
 HandlerMapping:
@@ -165,7 +167,7 @@ DispatcherServlet tries each HandlerMapping in order and the first one returning
 
 ## 3. @Controller or @RestController
 
-**Key idea:** same DispatcherServlet, different last step. `@Controller` returns a view name and the HTML is rendered on the server (server-side rendering, SSR); `@RestController` = `@Controller` + `@ResponseBody` and writes data (usually JSON) for the client to display.
+**Key idea:** same DispatcherServlet, different last step: `@Controller` returns a view name (server-side rendering, SSR); `@RestController` = `@Controller` + `@ResponseBody` and writes data (usually JSON).
 
 ```java
 @Controller
@@ -186,17 +188,26 @@ class ProductApi {
 }
 ```
 
-Both styles can live in one application, usually split by an `/api/**` prefix and two `SecurityFilterChain`s (form login for pages, tokens for the API). The traditional web model versus Web APIs is covered in [web and REST APIs](/en/posts/web-va-rest-api); REST design with Spring in [REST API design with Spring Boot](/en/posts/thiet-ke-rest-api-spring-boot).
+Both styles can live in one app, usually split by an `/api/**` prefix and two `SecurityFilterChain`s (form login for pages, tokens for the API).
 
 :::tradeoff[Server-side rendering or an SPA calling a REST API]{level=mid}
-- **SSR (Spring MVC + Thymeleaf)**: one codebase, one deployment, SEO out of the box, fast first paint, simple security (session cookie + CSRF token in forms). The cost: rich interactions need extra JavaScript, every action reloads the page, the backend is hard to reuse for mobile.
-- **SPA + REST**: smooth UI, separate frontend and backend teams, the API serves mobile too. The cost: two codebases, CORS, token storage, SEO needs frontend-side SSR.
-- Internal admin tools, small shops, small teams: SSR. Products with a mobile app or a highly interactive UI: SPA + REST. Hybrids are fine: SSR pages plus a few JSON endpoints for AJAX (like an "add to cart" button).
+| | SSR (MVC + Thymeleaf) | SPA + REST |
+| --- | --- | --- |
+| Fits | Internal admin tools, small shops, small teams | A mobile app, a highly interactive UI |
+| Gain | One codebase, SEO out of the box, simple security | Smooth UI, separate teams, reusable API |
+| Cost | Rich interactions need extra JS | Two codebases, CORS, token storage |
 :::
+
+::::deep[SSR and SPA in detail, related posts]
+- SSR: one deployment, fast first paint, security via session cookie + CSRF token in forms. The cost: every action reloads the page, the backend is hard to reuse for mobile.
+- SPA: separate frontend and backend teams; SEO needs frontend-side SSR.
+- Hybrids are fine: SSR pages plus a few JSON endpoints for AJAX (like an "add to cart" button).
+- The traditional web model versus Web APIs is in [web and REST APIs](/en/posts/web-va-rest-api); REST design in [REST API design with Spring Boot](/en/posts/thiet-ke-rest-api-spring-boot).
+::::
 
 ## 4. Model, view names and ViewResolver
 
-**Key idea:** the controller puts data into the `Model` and returns a logical name such as `"admin/users/list"`. The ViewResolver adds a prefix and suffix to find the file; the controller doesn't know whether the view is Thymeleaf or JSP.
+**Key idea:** the controller returns a logical name such as `"admin/users/list"`; the ViewResolver adds a prefix and suffix to find the file, so the controller doesn't know whether the view is Thymeleaf or JSP.
 
 | Return type | Meaning |
 | --- | --- |
@@ -205,22 +216,22 @@ Both styles can live in one application, usually split by an `/api/**` prefix an
 | `void` | view name derived from the URL; hard to read, avoid |
 | object + `@ResponseBody` | written straight into the body, no view |
 
-`Model`, `ModelMap` and `ModelAndView` differ only in how you write them; they all end up in one map. A `Model` parameter is the tidiest.
-
-For Thymeleaf, Boot presets the prefix `classpath:/templates/` and the suffix `.html`. For JSP you declare them yourself:
+Thymeleaf: Boot presets the prefix `classpath:/templates/` and the suffix `.html`. JSP: two lines are enough, Boot creates an `InternalResourceViewResolver`:
 
 ```properties
 spring.mvc.view.prefix=/WEB-INF/view/
 spring.mvc.view.suffix=.jsp
 ```
 
-These two lines are enough: Boot creates an `InternalResourceViewResolver` that reads them. No hand-written `ViewResolver` bean needed.
+View names **don't start with `/`** and mirror the folder tree (`admin/users/edit` → `templates/admin/users/edit.html`); section 8 shows why.
 
-A convention worth keeping: view names **don't start with `/`** and mirror the folder tree (`admin/users/edit` → `templates/admin/users/edit.html`). Section 8 shows how an extra `/` breaks things, with JSP and with Thymeleaf.
+::::deep[Model, ModelMap, ModelAndView]
+`Model`, `ModelMap` and `ModelAndView` differ only in how you write them; they all end up in one map, and a `Model` parameter is the tidiest. No hand-written `ViewResolver` bean is needed for JSP.
+::::
 
 ## 5. redirect:, forward: and PRG
 
-**Key idea:** `forward:` hands the request to another URL **inside the server**; the browser never knows. `redirect:` returns 302 so the **browser** sends a new GET. After a POST that changes data, always redirect: that's the Post/Redirect/Get (PRG) pattern.
+**Key idea:** `forward:` hands over **inside the server**, the browser never knows; `redirect:` returns 302 so the **browser** sends a new GET. After a POST that changes data, always redirect: Post/Redirect/Get (PRG).
 
 ```mermaid
 sequenceDiagram
@@ -234,9 +245,7 @@ sequenceDiagram
     Note over B: F5 only repeats the GET, not the form
 ```
 
-Without PRG, pressing F5 after placing an order resubmits the form and may create a second order. The server still has to reject duplicates ([part 2](/en/posts/gio-hang-va-dat-hang-spring)); PRG only removes the browser-side accident.
-
-The lab follows this pattern. When the form has errors it does **not** redirect but renders the view again, keeping the input and the errors:
+When the form has errors, do **not** redirect; render the view again to keep the input and errors:
 
 ```java
 @PostMapping("/{id}")
@@ -250,18 +259,22 @@ String update(@PathVariable Long id, @Valid @ModelAttribute("form") UserForm for
 ```
 
 :::til[A flash attribute lives for exactly one redirect]{level=mid}
-The model only lives for one request, so it is lost on redirect. `RedirectAttributes.addFlashAttribute` parks the value in the session; the next GET moves it into the model and deletes it. Plain `addAttribute` (no "Flash") puts the value **in the URL** (`?message=...`): visible in the address bar and written to logs. Flash attributes need a session, so they don't work for stateless APIs.
+`addFlashAttribute` parks the value in the session for the next GET only; `addAttribute` puts it **in the URL**, visible and logged.
 :::
 
 :::pitfall[Deleting or changing data through a GET link]{level=mid}
-Many examples delete a user through a separate GET page. GET must be safe: browsers prefetch links, crawlers follow them, and Spring's CSRF token isn't checked on GET. An `<img src="/admin/users/7/delete">` on another site is enough to delete data if deletion is a GET.
-
-The lab uses `@PostMapping("/{id}/delete")` inside a `<form method="post">`; Thymeleaf inserts the CSRF token automatically. The lab's test confirms it: GET returns 405, POST without the token returns 403, only POST with the token deletes.
+CSRF tokens aren't checked on GET, so an `<img src="/admin/users/7/delete">` on another site is enough to delete data. Use `@PostMapping("/{id}/delete")` inside a `<form method="post">`.
 :::
+
+::::deep[PRG, flash attributes and deleting via POST]
+- Without PRG, F5 after placing an order resubmits the form and may create a second order. The server still has to reject duplicates ([part 2](/en/posts/gio-hang-va-dat-hang-spring)); PRG only removes the browser-side accident.
+- The model only lives for one request, so it is lost on redirect. Flash (`RedirectAttributes.addFlashAttribute`): the next GET moves the value into the model and deletes it. `addAttribute` gives `?message=...` in the address bar. Flash attributes need a session, so they don't work for stateless APIs.
+- GET must be safe: browsers prefetch links, crawlers follow them. Thymeleaf inserts the CSRF token into forms. The lab's test confirms it: GET returns 405, POST without the token returns 403, only POST with the token deletes.
+::::
 
 ## 6. Thymeleaf or JSP
 
-**Key idea:** there are many view engines (tools that produce HTML from a template plus data). With Spring Boot, choose Thymeleaf: it runs inside a jar and is preconfigured. JSP only works with war packaging and needs extra libraries and a `webapp` folder.
+**Key idea:** with Spring Boot choose Thymeleaf: it runs inside a jar and is preconfigured; JSP only works with war packaging.
 
 | | Thymeleaf | JSP + JSTL |
 | --- | --- | --- |
@@ -271,14 +284,23 @@ The lab uses `@PostMapping("/{id}/delete")` inside a `<form method="post">`; Thy
 | Open the file in a browser | valid HTML (natural templates) | no, full of `<c:...>` tags |
 | Rendering | straight into the response | a **forward** to the JSP servlet |
 
-The last row is the root of the trap in section 8: a JSP is rendered through an internal forward, which passes through the filter chain again.
+The last row is the root of the section 8 trap: a JSP renders through an internal forward, which passes the filter chain again.
 
 :::pitfall[JSP inside a standalone jar]{level=mid}
-The Boot docs list JSP as a limitation: with jar packaging, JSPs don't work (the embedded container can't find a `webapp` folder inside the jar). From the IDE they do, because the IDE reads `src/main/webapp` directly, so the failure only appears on deployment. If you use JSP, set `<packaging>war</packaging>`; that war still runs with `java -jar`, as in the experiment in section 8. New projects: use Thymeleaf.
+The IDE reads `src/main/webapp` directly so it works; in a jar JSPs don't, and the failure only shows on deployment. Use `<packaging>war</packaging>` or Thymeleaf.
 :::
 
-::::deep[Setting up JSP properly on Spring Boot 3, and JSTL with the Jakarta namespace]
-Dependencies (no versions, Boot manages all three):
+:::pitfall[Adding @EnableWebMvc to a Spring Boot application]{level=mid}
+`@EnableWebMvc` makes `WebMvcAutoConfiguration` back off; on the lab `GET /css/app.css` went from **200 to 404**. Just implement `WebMvcConfigurer`.
+:::
+
+::::deep[JSP, JSTL and @EnableWebMvc in detail]
+- The Boot docs list JSP as a limitation: with jar packaging the embedded container can't find a `webapp` folder inside the jar. A war still runs with `java -jar`, as in the experiment in section 8. New projects: use Thymeleaf.
+- A view engine is a tool that produces HTML from a template plus data.
+- Many tutorials create a configuration class with `@EnableWebMvc` plus an `InternalResourceViewResolver` bean. In Boot, `@EnableWebMvc` means "I'll configure MVC myself from scratch". You lose serving files from `classpath:/static`, the `spring.mvc.*` properties, and Boot's default converters and formatters.
+- Experiment adding `@EnableWebMvc` to `WebConfig`: Thymeleaf pages and `Pageable` kept working (they have their own auto-configuration), which makes the breakage easy to miss. Add configuration with `implements WebMvcConfigurer` in a `@Configuration` class.
+
+**Setting up JSP properly on Spring Boot 3, and JSTL with the Jakarta namespace.** Dependencies (no versions, Boot manages all three):
 
 ```xml
 <packaging>war</packaging>
@@ -315,21 +337,11 @@ At the top of a JSP, use the new JSTL 3 URIs (the `jakarta.tags.*` namespace). T
 Currency formatting: `type="currency"` depends on the locale and the JDK. In the experiment with `<fmt:setLocale value="vi_VN"/>` the output was `₫25,000,000`, not the expected `25.000.000 ₫`. Formatting the number explicitly as above and appending "đ" yourself is more predictable; Thymeleaf has `#numbers.formatDecimal(p.price, 0, 'POINT', 0, 'COMMA')`.
 ::::
 
-:::pitfall[Adding @EnableWebMvc to a Spring Boot application]{level=mid}
-Many tutorials create a configuration class with `@EnableWebMvc` plus an `InternalResourceViewResolver` bean. In Spring Boot, `@EnableWebMvc` means "I'll configure MVC myself from scratch": `WebMvcAutoConfiguration` backs off. You lose serving files from `classpath:/static`, the `spring.mvc.*` properties, and Boot's default converters and formatters.
-
-Experiment on the lab: adding `@EnableWebMvc` to `WebConfig` turned `GET /css/app.css` from **200 into 404**; Thymeleaf pages and `Pageable` kept working (they have their own auto-configuration), which makes the breakage easy to miss. To add configuration, just `implements WebMvcConfigurer` in a `@Configuration` class, **without** `@EnableWebMvc`.
-:::
-
 ## 7. Static files and WebMvcConfigurer
 
-**Key idea:** Boot already serves every file in `classpath:/static/` (and `public/`, `resources/`, `META-INF/resources/`) at the URL root. For an extra location, such as user uploads stored outside the jar, add a resource handler in a `WebMvcConfigurer`.
+**Key idea:** Boot already serves every file in `classpath:/static/` at the URL root; for another location (such as uploads outside the jar), add a resource handler.
 
-- `src/main/resources/static/css/app.css` → `GET /css/app.css`. No controller, no configuration.
-- Many tutorials keep CSS in `src/main/webapp/resources/`, so they have to declare a `/css/**` handler; put the files in `static/` and you don't.
-- Bootstrap, jQuery: a CDN with `integrity`, or WebJars so Maven manages the version.
-
-The lab adds exactly one handler for uploaded files and keeps the auto-configuration:
+`src/main/resources/static/css/app.css` → `GET /css/app.css`, no controller needed. The lab adds exactly one handler for uploaded files and keeps the auto-configuration:
 
 ```java
 @Configuration
@@ -346,25 +358,30 @@ public class WebConfig implements WebMvcConfigurer {       // no @EnableWebMvc
 }
 ```
 
-Long caching for static files: `spring.web.resources.cache.cachecontrol.max-age=365d` with `spring.web.resources.chain.strategy.content.enabled=true` (URLs carry a content hash).
+::::deep[Other static folders, frontend libraries and caching]
+- Boot also serves `public/`, `resources/`, `META-INF/resources/`.
+- Many tutorials keep CSS in `src/main/webapp/resources/`, so they have to declare a `/css/**` handler; put the files in `static/` and you don't.
+- Bootstrap, jQuery: a CDN with `integrity`, or WebJars so Maven manages the version.
+- Long caching: `spring.web.resources.cache.cachecontrol.max-age=365d` with `spring.web.resources.chain.strategy.content.enabled=true` (URLs carry a content hash).
+::::
 
 ## 8. The "//" trap with Spring Security 6
 
-**Key idea:** with JSP, the view name `"/auth/login"` plus the prefix `/WEB-INF/view/` becomes `/WEB-INF/view//auth/login.jsp`. The forward to the JSP passes through Spring Security, `StrictHttpFirewall` sees `//` and rejects it. Fix: drop the leading `/` from view names, and permit the FORWARD and ERROR dispatcher types.
+**Key idea:** the view name `"/auth/login"` + the prefix `/WEB-INF/view/` becomes `/WEB-INF/view//auth/login.jsp`; the forward passes through Security, and `StrictHttpFirewall` sees `//` and rejects it.
 
-The usual explanation is that the error comes from "an extra slash" and didn't happen before Security was added. Right symptom, but two halves of the mechanism are missing:
+| Half of the mechanism | Why |
+| --- | --- |
+| The firewall | `StrictHttpFirewall` blocks `//`, `..`, `;` because they are used to sneak past authorization rules |
+| Security 6 checks forwards | `authorizeHttpRequests` applies to **every dispatcher type**, FORWARD and ERROR included; version 5 only checked the original request |
 
-1. **The firewall**: Spring Security's `StrictHttpFirewall` blocks URLs containing suspicious sequences such as `//`, `..`, `;`, because they are used to sneak past authorization rules.
-2. **Spring Security 6 also checks forwards**: since version 6, `authorizeHttpRequests` applies to **every dispatcher type**, FORWARD and ERROR included. Version 5 only checked the original request.
-
-Experiment: a small JSP application (Spring Boot 3.5.9, Security 6.5.7, war packaging, started with `java -jar`). `/a` returns `"/auth/login"`, `/b` returns `"auth/login"`, both are `permitAll()`:
+Experiment (Spring Boot 3.5.9, Security 6.5.7, war started with `java -jar`): `/a` returns `"/auth/login"`, `/b` returns `"auth/login"`, both `permitAll()`.
 
 | Configuration | `/a` (leading `/`) | `/b` (no leading `/`) |
 | --- | --- | --- |
 | FORWARD not permitted | 302 to `/login` | **302 to `/login`** |
 | `dispatcherTypeMatchers(FORWARD, ERROR).permitAll()` | **400**, log: `RequestRejectedException: ... potentially malicious String "//"` | **200**, page renders |
 
-The first row shows that dropping the `/` alone is **not enough**: the forward to `/WEB-INF/view/auth/login.jsp` matches no `permitAll` rule and falls into `anyRequest().authenticated()`. The correct configuration needs both:
+Dropping the `/` alone is **not enough**: the forward to `/WEB-INF/view/auth/login.jsp` falls into `anyRequest().authenticated()`. You need both:
 
 ```java
 http.authorizeHttpRequests(a -> a
@@ -373,10 +390,14 @@ http.authorizeHttpRequests(a -> a
     .anyRequest().authenticated());
 ```
 
-Permitting FORWARD is safe because only server code can create a forward; the original request was already checked on the first pass.
-
 :::pitfall[View names starting with "/" when Spring Security 6 is on]{level=mid}
-Rule: a view name is a path **relative** to the prefix and doesn't start with `/`. Thymeleaf doesn't forward, so it never meets the firewall, but it has its own trap. Experiment on the lab with `return "/auth/login"`:
+Thymeleaf doesn't forward but has its own trap: `"/auth/login"` works from the IDE, the `java -jar` fat jar returns **500**. View names are always relative to the prefix.
+:::
+
+::::deep[Why permitting FORWARD is safe, and the Thymeleaf trap measured]
+Permitting FORWARD is safe because only server code can create a forward; the original request was already checked on the first pass. The usual explanation "an extra slash, and it worked before Security" has the right symptom but misses the two halves above.
+
+Experiment on the lab with `return "/auth/login"`:
 
 | How it runs | `"/auth/login"` | `"auth/login"` |
 | --- | --- | --- |
@@ -384,8 +405,7 @@ Rule: a view name is a path **relative** to the prefix and doesn't start with `/
 | `java -jar` fat jar | **500** `TemplateInputException: Error resolving template [/auth/login]` | 200 |
 
 The path `templates//auth/login.html` resolves in a folder but not inside a jar. Both variants of the bug only show up **after deployment**. Write tests that assert `view().name(...)` and add a CI smoke test that runs the real jar.
-:::
-
+::::
 ## Exercises
 
 ### Exercise 1: A user admin area that follows the MVC path
@@ -493,12 +513,12 @@ A Boot + JSP application works in the IDE. After (a) adding `@EnableWebMvc` the 
 
 ## Remember
 
-- Can you redraw the path filter → DispatcherServlet → HandlerMapping → HandlerAdapter → controller → ViewResolver → View?
-- Can you explain when to return a view name versus JSON, and how `redirect:` differs from `forward:`?
-- Do you know why a POST must end in a redirect, and how long a flash attribute lives?
-- Do you know why a Boot app shouldn't carry `@EnableWebMvc`, and why JSP needs a war?
-- Can you explain the `//` error with Spring Security 6 through the firewall and FORWARD checks?
-
+- [ ] Draw the path filter → DispatcherServlet → HandlerMapping → HandlerAdapter → controller → ViewResolver → View.
+- [ ] Know when to return a view name and when JSON; how `redirect:` differs from `forward:`.
+- [ ] Redirect after POST; a flash attribute lives for exactly one redirect.
+- [ ] Don't put `@EnableWebMvc` in a Boot application.
+- [ ] JSP needs a war; new projects use Thymeleaf.
+- [ ] Explain the `//` error with Spring Security 6 through the firewall and FORWARD checks.
 ## Useful phrases for interviews
 
 - "DispatcherServlet is a front controller: it delegates to a handler mapping, a handler adapter and a view resolver."

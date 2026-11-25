@@ -11,7 +11,7 @@ tags: [cache-avalanche, cache-stampede, cache-penetration, bloom-filter, hot-key
 
 > **Caching** series: [1. Cache-aside and invalidation](/en/posts/cache-aside-va-invalidation) · **2. Cache failures: avalanche, breakdown, penetration** · [3. Reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review)
 
-[Post 1](/en/posts/cache-aside-va-invalidation) was about the cache being **wrong**; this one is about the cache **failing to absorb the load**, so traffic lands on the database and it falls over even though the code has no bug. After reading, you can recognise six failures, fix each one and pick an eviction policy. Read post 1 first (cache-aside, TTLs); Redis internals (expiry, replication, Cluster) are in the [Redis series](/en/posts/redis-ben-trong-vi-sao-nhanh).
+[Post 1](/en/posts/cache-aside-va-invalidation) is about the cache being **wrong**; this one is about the cache **failing to absorb the load**, so requests pour into the database and it goes down even though the code has no bug. You'll learn to recognize six failures, fix them and pick an eviction policy. Read post 1 first (cache-aside, TTLs); Redis internals are in the [Redis series](/en/posts/redis-ben-trong-vi-sao-nhanh).
 
 :::summary
 - A 99% hit rate means the database is sized for 1% of the load: losing the cache is an outage, not a slowdown.
@@ -118,9 +118,7 @@ Create 4 `BalanceQueryService` objects (standing in for 4 instances) sharing Red
 
 ## 1. Cache avalanche: the cache goes down under load
 
-**Key idea:** if the cache dies at peak, a database sized for 1–5% of the load gets 100% and goes down with it. The fix has three layers: an HA cache, database protection, and recovering the cache before reopening traffic.
-
-Causes: a node dies, a bad config, a network partition. The database pool drains, requests time out, and client retries add more load. When the cache comes back it's **empty**, so the database keeps getting hammered until it refills.
+**Key idea:** if the cache dies at peak, a database sized for 1–5% of the load gets 100% and goes down with it.
 
 ```mermaid
 flowchart LR
@@ -131,21 +129,30 @@ flowchart LR
   DB -.-> X[pool exhausted,<br/>timeouts, down]
 ```
 
-- **An HA cache** (high availability: keeps working when a node dies): Redis Sentinel (primary + replica, automatic failover) or Redis Cluster (shards with replicas). Losing a node costs part of the keyspace or a few seconds of failover.
-- **Protect the database**: a rate limit or a **bulkhead** (a partition that caps concurrent cache-miss queries to the database). A **circuit breaker** around Redis calls: while Redis is failing, error out immediately instead of waiting for a timeout. Degrade non-essential features (fail fast or return default data).
-- **Recover the cache**: enable persistence (RDB snapshots, AOF) so a restarted node comes back with data; **warm up** (preload) hot keys before opening traffic; add an L1 local cache to absorb the hottest data while Redis is away.
-
-While the incident is still going on, who coordinates, how updates go out and how to mitigate before hunting for the root cause are in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
+| Layer | How |
+| --- | --- |
+| An HA cache | Redis Sentinel or Redis Cluster: losing a node costs part of the keyspace or a few seconds of failover |
+| Protect the database | A rate limit, a **bulkhead** capping cache-miss queries, a **circuit breaker** around Redis |
+| Recover the cache | Persistence (RDB, AOF), **warm up** hot keys, an L1 local cache |
 
 :::pitfall[A cache that restarts empty can kill the database a second time]{level=senior}
-Restart Redis and reopen traffic straight away: the cache is empty, the hit rate is 0%, the whole load hits a database that has only just recovered, and it goes down again. Before reopening: reload from RDB/AOF, warm up the hot keys (taken from metrics or access logs), and ramp traffic up gradually (canary, increasing percentages) while a bulkhead caps cache-miss queries to the database.
+Reopen traffic right after Redis restarts and the hit rate is 0%: the database that just recovered goes down again. Reload RDB/AOF, warm up, then ramp traffic gradually.
 :::
+
+::::deep[Causes, each layer in detail, and reopening traffic]
+- Causes: a node dies, a bad config, a network partition. The database pool drains, requests time out, and client retries add more load. When the cache comes back it's **empty**, so the database keeps getting hammered until it refills.
+- HA (high availability: keeps working when a node dies): Sentinel is primary + replica with automatic failover; Cluster is shards with replicas.
+- A bulkhead is a partition that caps concurrent cache-miss queries to the database. Circuit breaker: while Redis is failing, error out immediately instead of waiting for a timeout. Degrade non-essential features (fail fast or return default data).
+- RDB snapshots and AOF let a restarted node come back with data; warming up means preloading hot keys before opening traffic; an L1 local cache absorbs the hottest data while Redis is away.
+- Reopening traffic: take the hot-key list from metrics or access logs; ramp up gradually (canary, increasing percentages) while a bulkhead caps cache-miss queries to the database.
+- Who coordinates, how updates go out and how to mitigate before hunting for the root cause are in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
+::::
 
 ## 2. Cache avalanche: many keys expire at the same time
 
-**Key idea:** the cache doesn't need to die; it's enough for a huge number of keys to expire in the same second. The fix is **jitter**: add a random offset to the TTL so expiry times spread out.
+**Key idea:** it's enough for a huge number of keys to expire in the same second; **jitter** adds a random offset to the TTL so expiries spread out.
 
-Example: a warm-up job loads a million keys at 00:00 with the same `TTL = 3600`, so at exactly 01:00 they all vanish. Or a deploy flushes the cache, every key reloads within a few minutes, and they keep expiring together from then on.
+Example: a warm-up loads a million keys at 00:00 with the same `TTL = 3600`, so at exactly 01:00 they all vanish.
 
 ```java
 static long ttlWithJitter(long baseSeconds, double jitterRatio) {
@@ -156,6 +163,8 @@ static long ttlWithJitter(long baseSeconds, double jitterRatio) {
 ```
 
 ::::deep[Jitter with Spring Cache on Redis: `TtlFunction` and the `sync = true` trap]
+Another source: a deploy flushes the cache, every key reloads within a few minutes, and they keep expiring together from then on.
+
 Spring Data Redis 3.2+ lets you compute the TTL per entry with a `TtlFunction`:
 
 ```java
@@ -172,21 +181,21 @@ In Spring Data Redis 3.4, `RedisCache.put` passes the real value to the `TtlFunc
 
 ## 3. Cache breakdown: a hot key expires
 
-**Key idea:** just **one** key, but a hot one; when it expires, thousands of requests miss together and **all** run the reload query. Fix it by letting only one request reload (mutex, single-flight) or by never letting the hot key expire (background refresh).
+**Key idea:** **one** hot key expires, thousands of requests miss together and **all** reload it (a cache stampede); let only one request reload, or never let the key expire.
 
-Hot keys: the home page, a flash-sale product, config. A 200 ms query times 2,000 copies is enough to overload the database. Other names: **cache stampede**, **thundering herd** (a crowd of requests charging at one resource). I measured it with Caffeine and 100 virtual threads missing the same key, with a loader that simulates a 200 ms query:
+Measured with Caffeine, 100 virtual threads missing the same key, a loader that simulates a 200 ms query:
 
 ```
 naive check-then-put, 100 threads: DB calls = 100
 cache.get(key, loader), 100 threads: DB calls = 1
 ```
 
-Four fixes:
-
-- **(a) No TTL, background refresh.** Hot keys never expire (or have a very long TTL); a scheduled job reads the database and overwrites the value **before** it gets stale, so there's never a miss.
-- **(b) A mutex: only one request reloads.** A request that misses tries `SET lock:key token NX PX 3000`. Whoever gets it reads the database and repopulates; the others wait briefly and re-read, or return the old value (how to write the lock correctly is in [post 3](/en/posts/redis-distributed-lock-review)).
-- **(c) Single-flight inside the JVM.** Collapse concurrent misses on the same key within one instance into **one** load. Caffeine does it for you: `cache.get(key, loader)` runs one loader per key; `refreshAfterWrite` reloads asynchronously while still serving the old value (stale-while-revalidate: serve the old copy, refresh in the background).
-- **(d) Probabilistic early expiration (XFetch).** Each request "rolls a die" to reload early, with odds that rise as expiry approaches, so usually only a handful reload, with no lock.
+| Fix | What it does | Cost |
+| --- | --- | --- |
+| (a) No TTL, background refresh | A job overwrites the hot key before it gets stale, never a miss | You must know which keys are hot |
+| (b) A mutex in Redis | `SET lock:key token NX PX 3000`, whoever gets it reloads | Others wait or get stale data |
+| (c) Single-flight in the JVM | Caffeine's `cache.get(key, loader)`: one loader per key | Per instance: 50 pods means 50 loads |
+| (d) XFetch | Each request "rolls a die" to reload early near expiry | Store `delta` and the expiry time next to the value |
 
 ```mermaid
 flowchart LR
@@ -196,7 +205,22 @@ flowchart LR
   App -->|write-around| DB
 ```
 
-::::deep[Writing single-flight yourself, and the XFetch formula]
+:::tradeoff[Background refresh, mutex, single-flight or probabilistic early expiry]{level=senior}
+Usually combined: single-flight always on, plus background refresh or a mutex for the few truly hot keys.
+:::
+
+:::pitfall[`@Cacheable(sync = true)` doesn't prevent a stampede across instances]{level=senior}
+With Caffeine it's single-flight inside one JVM only; with `RedisCacheManager` it doesn't lock per key. For hot keys across many pods, build a per-key mutex or a background refresh.
+:::
+
+::::deep[The four fixes in detail, single-flight by hand, XFetch and sync = true]
+- Hot keys: the home page, a flash-sale product, config. A 200 ms query times 2,000 copies is enough to overload the database. Another name: **thundering herd** (a crowd of requests charging at one resource).
+- (a) suits a small, stable set (home page, config); costs a job. Keys never expire (or have a very long TTL).
+- (b) works across the **whole cluster**; whoever misses the lock waits briefly and re-reads, or returns the old value; every miss pays an extra round-trip for the lock. How to write the lock correctly is in [post 3](/en/posts/redis-distributed-lock-review).
+- (c) Caffeine `get(key, loader)` collapses concurrent misses on the same key within one instance into **one** load; no infrastructure, practically free; `refreshAfterWrite` reloads asynchronously while still serving the old value (stale-while-revalidate: serve the old copy, refresh in the background).
+- (d) no lock, no waiting; the odds rise as expiry approaches, so usually only a handful reload early.
+- `sync = true` only means "call `cache.get(key, loader)`"; whether that prevents a stampede depends on the cache underneath. `RedisCacheManager` (Spring Data Redis 3.x): the default (non-locking) writer synchronizes nothing; the locking writer (`RedisCacheWriter.lockingRedisCacheWriter`) locks per **cache name** (`<cacheName>~lock`), serializing every write to that cache rather than locking per key.
+
 Single-flight: the other threads wait on a shared `CompletableFuture`.
 
 ```java
@@ -225,29 +249,32 @@ final class SingleFlight<K, V> {
 XFetch: a request reloads early if `now − delta × beta × ln(random()) ≥ expiry`, where `delta` is how long the last load took. Because `ln(random())` is negative, the left side is `now` plus a random amount, which crosses `expiry` more easily the closer it gets.
 ::::
 
-:::tradeoff[Background refresh, mutex, single-flight or probabilistic early expiry]{level=senior}
-- **No TTL + background refresh**: never a miss; costs a job, and you must know which keys are hot. Good for a small, stable set (home page, config).
-- **Mutex in Redis**: works across the **whole cluster**; but other requests wait or get stale data, and every miss pays an extra round-trip for the lock.
-- **Single-flight in the JVM** (Caffeine `get(key, loader)`): no infrastructure, practically free; but per instance, so 50 pods still means 50 loads.
-- **XFetch**: no lock, no waiting; a few requests reload early, and you store `delta` and the expiry time next to the value.
-- Usually combined: single-flight always on, plus background refresh or a mutex for the few truly hot keys.
-:::
-
-:::pitfall[`@Cacheable(sync = true)` doesn't prevent a stampede across instances]{level=senior}
-`sync = true` only means "call `cache.get(key, loader)`"; whether that prevents a stampede depends on the cache underneath. Caffeine: per-key single-flight, but only inside one JVM. `RedisCacheManager` (Spring Data Redis 3.x): the default (non-locking) writer synchronizes nothing; the locking writer (`RedisCacheWriter.lockingRedisCacheWriter`) locks per **cache name** (`<cacheName>~lock`), serializing every write to that cache rather than locking per key. For hot keys across many pods, build a per-key mutex or a background refresh yourself.
-:::
-
 ## 4. Cache penetration: keys that don't exist
 
-**Key idea:** a request for something in neither the cache nor the database is never populated by cache-aside, so it goes through to the database every time. Fix it with validation, short-TTL empty values and a Bloom filter.
+**Key idea:** something in neither the cache nor the database is never populated by cache-aside, so every request goes through to the database.
 
-Examples: `GET /products/-1`, random ids from a bot, a deleted product. Sending random ids goes straight through the cache (hence "penetration").
+Examples: `GET /products/-1`, random ids from a bot, a deleted product.
 
-1. **Cache an empty value**: when the database finds nothing, still store a special value (`""`, `0`, `NullValue`) with a **short TTL** (30–60 seconds), so it doesn't hold memory for long and a record created later shows up soon.
-2. **Validate requests**: reject ids with the wrong format, negative or out of range, or with an invalid signature at the API, before touching the cache.
-3. **Bloom filter**: a probabilistic structure (a bit array + k hash functions) that answers "**definitely not present**" or "**possibly present**". No false negatives, and false positives at a rate you choose. Put it in front of the cache: "definitely not present" means an immediate 404. A million ids at 1% false positives take only ~1.14 MB.
+| Fix | What it does | Cost |
+| --- | --- | --- |
+| Validate | Reject wrong-format, negative or out-of-range ids at the API | Only stops obvious junk |
+| Cache an empty value | Store `""`, `0`, `NullValue` with a **short TTL** (30–60 seconds) | Every junk id takes a key |
+| Bloom filter | "**Definitely not present**" means an immediate 404; a million ids at 1%: ~1.14 MB | Can't delete, ~1% of junk still gets through |
 
-::::deep[Sizing a Bloom filter, with real numbers]
+:::tradeoff[Caching empty values or a Bloom filter]{level=senior}
+Usually all three: validation stops obvious junk, the Bloom filter stops random ids, and short-lived empty entries absorb what slips through.
+:::
+
+:::pitfall[`disableCachingNullValues()` opens the door to penetration]{level=senior}
+Paired with `unless = "#result == null"`, **every non-existent id hits the database every time**; allow short-TTL null caching or block with a Bloom filter.
+:::
+
+::::deep[Bloom filter math, real numbers, and both fixes in detail]
+- Sending random ids goes straight through the cache, hence "penetration". Validation also rejects an invalid signature, before touching the cache.
+- A short TTL keeps empty entries from holding memory for long and lets a record created later show up soon. But 10 million different ids means 10 million junk keys, and the first request for each still reaches the database.
+- A Bloom filter is a probabilistic structure (a bit array + k hash functions) with no false negatives and false positives at a rate you choose, placed in front of the cache. It blocks an entire space of random ids with fixed memory, but must be fully loaded from the database, updated on every insert, and it **can't delete** elements (you need a counting Bloom filter or periodic rebuilds).
+- `disableCachingNullValues()` is common in sample configs as `RedisCacheConfiguration...disableCachingNullValues()`: a `@Cacheable` method returning `null` makes `RedisCache.put` throw `IllegalArgumentException` ("does not allow 'null' values"), so people add `unless`. If an endpoint takes arbitrary ids, allow null caching (Spring stores a `NullValue` sentinel) with a short TTL, or block with a Bloom filter or validation.
+
 For `n` elements and false-positive rate `p`: bits `m = −n·ln p / (ln 2)²`, hash functions `k = (m/n)·ln 2`. I implemented a simple `BitSet`-based Bloom filter with a million ids and `p = 1%`, then probed a million ids that don't exist:
 
 ```
@@ -257,21 +284,11 @@ bloom m=9585059 bits (1.14 MB), k=7, false positive rate=0.0101, no false negati
 1.14 MB for a million ids: much cheaper than caching a million empty keys. On Redis, the RedisBloom module (`BF.RESERVE`, `BF.ADD`, `BF.EXISTS`) ships with Redis Stack and with Redis 8; on the JVM there's Guava's `BloomFilter`. A typical use: stopping bots that scan random codes in [Designing a URL shortener](/en/posts/thiet-ke-url-shortener), with a Bloom filter of every issued code.
 ::::
 
-:::tradeoff[Caching empty values or a Bloom filter]{level=senior}
-- **Caching empty values**: simple, and self-correcting when the record is created later (it shows up after the short TTL). But every junk id takes a key: 10 million different ids means 10 million junk keys, and the first request for each still reaches the database.
-- **Bloom filter**: blocks an entire space of random ids with fixed memory. But it must be fully loaded from the database, updated on every insert, it **can't delete** elements (you need a counting Bloom filter or periodic rebuilds), and about 1% of junk requests still get through.
-- Usually all three: validation stops obvious junk, the Bloom filter stops random ids, and short-lived empty entries absorb what slips through.
-:::
-
-:::pitfall[`disableCachingNullValues()` opens the door to penetration]{level=senior}
-A common sample Redis cache config uses `RedisCacheConfiguration...disableCachingNullValues()`. A `@Cacheable` method returning `null` then makes `RedisCache.put` throw `IllegalArgumentException` ("does not allow 'null' values"), so people add `unless = "#result == null"`, and **every non-existent id hits the database every time**. If an endpoint takes arbitrary ids, allow null caching (Spring stores a `NullValue` sentinel) with a short TTL, or block with a Bloom filter or validation.
-:::
-
 ## 5. Hot keys: a few keys pile onto one node
 
-**Key idea:** Redis Cluster puts each key on exactly one node, so a hot key overloads one node while the others sit idle, and adding nodes doesn't help. Fix it with a short-TTL local cache or by replicating the key.
+**Key idea:** each key lives on exactly one node, so a hot key overloads that node and adding nodes doesn't help.
 
-The cluster maps keys to 16,384 slots (`CRC16(key) mod 16384`), each slot on one node. If `product:34` and `product:88` get 80% of the traffic and both sit on node 1, node 1 is overloaded.
+The cluster maps keys to 16,384 slots (`CRC16(key) mod 16384`); `product:34` and `product:88` get 80% of the traffic and both sit on node 1.
 
 ```mermaid
 flowchart LR
@@ -280,10 +297,13 @@ flowchart LR
   App -->|10%| N3[Node 3]
 ```
 
-- **Replicate hot keys**: store `product:34#1` … `product:34#N` (different suffixes land in different slots); the client reads a random suffix. In exchange, invalidation has to delete **all N copies**.
-- **A local cache**: keep hot keys in Caffeine on each instance with a 1–5 second TTL: Redis then gets a few requests per second per pod for that key.
+| Fix | What it does | Cost |
+| --- | --- | --- |
+| Local cache | Caffeine on each instance, 1–5 second TTL | Data a few seconds stale |
+| Replicate the key | `product:34#1` … `product:34#N` land in different slots, read a random suffix | Invalidation must delete **all N copies** |
 
 ::::deep[Reading from replicas, detecting hot keys, Redis 6 client-side caching]
+- Local cache: Redis then gets a few requests per second per pod for that key. Each slot lives on one node.
 - **Read from replicas**: `ReadFrom.REPLICA_PREFERRED` in Lettuce. Many sample configs pick `ReadFrom.UPSTREAM` (primary only) to avoid lagging data, at the cost of not spreading read load.
 
 Detection: `redis-cli --hotkeys` (needs an LFU policy) or client-side per-key metrics; avoid `MONITOR` in production.
@@ -295,21 +315,25 @@ Since Redis 6, a client can enable `CLIENT TRACKING` (over RESP3): Redis remembe
 
 ## 6. Big keys: values that are too large
 
-**Key idea:** a multi-MB value slows down itself and every other command, because Redis runs commands on one thread. Fix it by splitting, compressing, or moving large data to another store.
+**Key idea:** a multi-MB value slows down every other command, because Redis runs commands on one thread.
 
-Most values are 1–2 KB, but `product:34` holds 5 MB (every review embedded in the JSON). Consequences:
+Most values are 1–2 KB, but `product:34` holds 5 MB (reviews embedded in the JSON): a read takes tens of milliseconds, and 1,000 reads/s × 5 MB = 5 GB/s is more than the network card can carry.
 
-- **Timeouts**: reading 5 MB takes tens of milliseconds, and other commands queue behind it.
-- **Bandwidth**: 1,000 reads/s × 5 MB = 5 GB/s, more than the network card can carry.
+Fixes: **split** (`product:34:reviews:page:1`), **compress** (gzip, zstd, Snappy), put large files in S3 or a CDN.
+
+:::pitfall[`DEL` on a big key blocks Redis; use `UNLINK`]{level=senior}
+`DEL` on millions of elements frees memory synchronously, blocking Redis for hundreds of milliseconds to seconds; `UNLINK` (Redis 4+) frees it on a background thread.
+:::
+
+::::deep[Other consequences, finding big keys, lazyfree, and a summary of all six failures]
+- **Timeouts**: other commands queue behind the 5 MB read.
 - **A partial update rewrites the whole value**: adding one review means sending 5 MB again.
 - **Slow reloads** after eviction or expiry.
-
-Fixes: **split** (hash fields per part, or `product:34:reviews:page:1`), **compress** (gzip, zstd, Snappy), and **pick the right store**: large files belong in object storage (S3) or a CDN, with the cache holding only a pointer.
-
-::::deep[More fixes, finding big keys, and a summary table of all six failures]
+- You can also split by hash fields; **pick the right store**: object storage (S3) or a CDN, with the cache holding only a pointer.
 - A **longer TTL** so it's reloaded less often.
 - **Limit** big keys: code review, alerts when a value exceeds a threshold such as 100 KB.
 - Finding big keys: `redis-cli --bigkeys` (by element count) and `--memkeys` (by memory, using `MEMORY USAGE`); both use `SCAN`, so they're safer than `KEYS`.
+- `DEL` on a hash or list runs on the main thread; `UNLINK` removes the key from the keyspace immediately. Also enable `lazyfree-lazy-eviction`, `lazyfree-lazy-expire` and `lazyfree-lazy-user-del` so evictions, expiries and `DEL` free memory in the background too (Redis 6.2+ adds `lazyfree-lazy-user-flush` for `FLUSHALL`).
 
 **Summary of all six failures:**
 
@@ -323,10 +347,6 @@ Fixes: **split** (hash fields per part, or `product:34:reviews:page:1`), **compr
 | Big key | a multi-MB value causes timeouts and saturates the network | compress, split, use a different store |
 ::::
 
-:::pitfall[`DEL` on a big key blocks Redis; use `UNLINK`]{level=senior}
-`DEL` on a hash or list with millions of elements frees memory **synchronously** on the main thread, blocking Redis for hundreds of milliseconds to seconds. `UNLINK` (Redis 4+) removes the key from the keyspace immediately and frees the memory on a background thread. Also enable `lazyfree-lazy-eviction`, `lazyfree-lazy-expire` and `lazyfree-lazy-user-del` so evictions, expiries and `DEL` free memory in the background too (Redis 6.2+ adds `lazyfree-lazy-user-flush` for `FLUSHALL`).
-:::
-
 ## 7. Out of memory: replacement policies
 
 **Key idea:** at `maxmemory`, Redis follows `maxmemory-policy`; the default `noeviction` rejects writes. For a Redis that is purely a cache, pick `allkeys-lru` or `allkeys-lfu`.
@@ -339,21 +359,22 @@ Fixes: **split** (hash fields per part, or `product:34:reviews:page:1`), **compr
 | `allkeys-random` / `volatile-random` | evicts at random |
 | `volatile-ttl` | evicts the key closest to expiring |
 
-- **LRU** (Least Recently Used, evict what was read longest ago): suits cases where what was just read is likely to be read again.
-- **LFU** (Least Frequently Used, evict what is read least often): suits things that stay popular, like a hot tweet, which one scan over old data shouldn't push out.
+LRU suits data that's likely to be read again soon; LFU suits things that stay popular; for a flash sale, preload an allowlist.
+
+:::pitfall[`volatile-*` with keys that have no TTL ends in OOM errors]{level=senior}
+`volatile-*` only evicts keys **with a TTL**; if most keys have none, every write returns `OOM command not allowed`. Move Redis used as a data store to a separate instance with `noeviction`.
+:::
+
+::::deep[LRU/LFU, W-TinyLFU, the allowlist, and the volatile trap in detail]
+- **LRU** (Least Recently Used, evict what was read longest ago). **LFU** (Least Frequently Used, evict what is read least often): suits something like a hot tweet, which one scan over old data shouldn't push out.
 - **W-TinyLFU** (Caffeine): combines the two, and its hit rate is usually close to optimal.
 - **A preloaded allowlist** (flash sales): load the known product list ahead of time, with no TTL and no eviction, instead of hoping LRU guesses right.
-
-::::deep[Redis's approximated LRU/LFU, W-TinyLFU, and where the allowlist lives]
 - Redis does **approximated LRU**: it samples `maxmemory-samples` keys (5 by default) and evicts the oldest, with no global linked list.
 - Redis's LFU uses an 8-bit logarithmic counter that decays over time (`lfu-decay-time`), so once-hot keys don't stay forever.
 - Caffeine's **W-TinyLFU**: a small LRU window for new keys, a main area split into probation and protected segments, and a frequency sketch that decides whether a new key is **admitted** at all. That's why a scan doesn't flush the hot keys.
 - Keep the preloaded allowlist on a separate instance or in a local cache, so the shared cache's eviction can't touch it.
+- The `volatile-*` trap: keys without a TTL are typically sessions missing `EX` or "never-expiring" hot keys. Redis finds nothing to evict and behaves like `noeviction`: cache-aside can't populate, and the hit rate collapses. Use `allkeys-lru`/`allkeys-lfu` for a pure cache; Redis used as a data store (sessions, locks, queues) goes on its own instance.
 ::::
-
-:::pitfall[`volatile-*` with keys that have no TTL ends in OOM errors]{level=senior}
-`volatile-*` only evicts keys **with a TTL**. If most keys have none (sessions missing `EX`, "never-expiring" hot keys), Redis finds nothing to evict and behaves like `noeviction`: every write returns `OOM command not allowed`, cache-aside can't populate, and the hit rate collapses. Use `allkeys-lru`/`allkeys-lfu` for a pure cache; move Redis used as a data store (sessions, locks, queues) to a separate instance with `noeviction`.
-:::
 
 ## Exercises
 
@@ -382,11 +403,12 @@ Task: there are 50 million user ids, and you want to block non-existent ids with
 
 ## Remember
 
-- Tell avalanche, breakdown and penetration apart, and name the main fix for each.
-- Explain why a cache that restarts empty can take the database down a second time, and how to reopen traffic.
-- Know when to pick background refresh, a mutex, single-flight or XFetch, and why `@Cacheable(sync = true)` isn't enough across pods.
-- Explain why adding nodes doesn't fix a hot key, and what does.
-- Choose a `maxmemory-policy` for a pure-cache Redis, and know the `volatile-*` trap with keys that have no TTL.
+- [ ] Tell avalanche (many keys), breakdown (one hot key) and penetration (keys that don't exist) apart.
+- [ ] A cache that restarts empty: warm up and ramp traffic gradually, or the database goes down twice.
+- [ ] Always add jitter to TTLs.
+- [ ] Single-flight always on; `@Cacheable(sync = true)` isn't enough across many pods.
+- [ ] Adding nodes doesn't fix a hot key: use a local cache or replicate the key.
+- [ ] A pure-cache Redis uses `allkeys-lru`/`allkeys-lfu`; watch out for `volatile-*` with keys that have no TTL.
 
 ## Useful phrases for interviews
 
