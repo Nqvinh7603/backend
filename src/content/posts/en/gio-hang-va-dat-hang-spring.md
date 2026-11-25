@@ -11,17 +11,17 @@ tags: [spring-boot, jpa, transaction, idempotency, e-commerce]
 
 > **Spring MVC end to end** series: [1. DispatcherServlet and views](/en/posts/spring-mvc-dispatcherservlet-va-view) · **2. Cart and checkout** · [3. Pagination and dynamic filters](/en/posts/phan-trang-va-loc-dong-jpa-specification)
 
-A shopping cart looks simple, yet it's where a shop most easily loses money: wrong totals, selling more than is in stock, two orders from one double click. This post builds the cart and checkout module with Spring Boot 3 and JPA and fixes the bugs that show up in a typical beginner version. Afterwards you can design the data model and write an order placement that stays correct when many people buy at once.
+The cart is where an online shop most easily loses money: wrong totals, selling more than is in stock, a double click on "Place order" creating two orders. This post builds the cart and checkout module with Spring Boot 3 and JPA, correct when many people buy at once.
 
 :::summary
-- Four tables: `cart` (1-1 with the user), `cart_item` (unique `cart_id, product_id`), `orders`, `order_line`. `order` is an SQL keyword, so name the table `orders`.
-- Adding the same product twice **increases the quantity** of the existing line instead of adding a new one. The number on the cart icon is a **computed value**, not a column.
-- Order lines **snapshot** the name and price at order time. A later price change never alters old orders.
-- Money is `BigDecimal`; the order total is the sum of the lines, computed in one place.
-- Placing an order = **one transaction**: check the `requestId` (double clicks), decrement stock with `UPDATE ... WHERE stock >= :qty`, create the order, empty the cart. Any failure rolls everything back.
-- Trap #1: `@Modifying(clearAutomatically = true)` clears the persistence context mid-method, and changes to the cart you loaded earlier are silently lost.
+- Four tables: `cart` (1-1 with the user), `cart_item` (unique `cart_id, product_id`), `orders`, `order_line`; `order` is an SQL keyword.
+- Adding the same product twice **adds to the quantity**; the cart icon's number is a **derived value**, not a column.
+- Order lines **snapshot** the name and price at order time; later price changes don't touch old orders.
+- Money uses `BigDecimal`; the order total = the sum of the lines, computed in one place.
+- Placing an order = **one transaction**: check `requestId`, decrement stock with `UPDATE ... WHERE stock >= :qty`, create the order, clear the cart.
+- Trap #1: `@Modifying(clearAutomatically = true)` detaches the loaded cart, and changes vanish without an error.
 
-**Picture it:** the cart is a scratch note the customer edits freely; the order is a printed invoice with fixed prices, printed only when the warehouse really has the goods.
+**Picture it:** the cart is a scratch pad the customer edits freely; the order is a printed invoice with fixed prices, printed only when stock really exists.
 :::
 
 ::::sheet
@@ -96,7 +96,7 @@ A **conditional UPDATE** lets the DB check and decrement in one step. The two lo
 
 ## 1. The data model: cart, order and price snapshots
 
-**Key idea:** the cart holds **references** to products (the price is always the current price); the order holds **copies** of the name and price at order time. They look alike but play different roles.
+**Key idea:** the cart holds **references** to products (current price); the order holds **copies** of the name and price at order time.
 
 ```mermaid
 erDiagram
@@ -127,16 +127,22 @@ erDiagram
 
 | Table | Key constraint | Why |
 | --- | --- | --- |
-| `cart` | `user_id` unique | one cart per user (one-to-one) |
+| `cart` | `user_id` unique | one cart per user (1-1) |
 | `cart_item` | unique `(cart_id, product_id)` | one line per product in a cart |
-| `orders` | unique `(user_id, request_id)` | no two orders from one click |
-| `order_line` | `product_name`, `unit_price` not null | the snapshot used for invoices and reconciliation |
+| `orders` | unique `(user_id, request_id)` | one click can't create two orders |
+| `order_line` | `product_name`, `unit_price` not null | the snapshot at order time, for invoices and reconciliation |
 
-The beginner version keeps a `price` column on the cart line. That price goes stale the moment an admin changes it, and the customer sees one price but pays another. The cart should keep only quantities; the price comes from the product when displayed and is **frozen** at checkout. For `@OneToOne`, `@OneToMany(mappedBy)` and the owning side, see the post on [JPA relationships](/en/posts/jpa-quan-he-va-persistence-context).
+The cart keeps only quantities; the price comes from the product when displayed and is **locked in** at checkout. With a `price` column on cart lines, customers see one price and pay another.
 
 :::pitfall[`order` is an SQL keyword, so the Order entity needs another table name]{level=junior}
-An entity named `Order` makes Hibernate create a table `order`, and `select ... from order` fails with a syntax error because `ORDER` is a keyword (`ORDER BY`). Fix: `@Table(name = "orders")`. The lab names the class `ShopOrder` to avoid clashing with Spring Data's `Sort.Order`. Don't turn on global identifier quoting just for one table.
+An `Order` entity creates an `order` table, and `select ... from order` is a syntax error because of `ORDER BY`. Fix: `@Table(name = "orders")`.
 :::
+
+::::deep[Prices in the cart, the ShopOrder class name and JPA relationships]
+- The basic version keeps a `price` column on cart lines; it goes stale as soon as an admin changes the price.
+- The lab names the class `ShopOrder` to avoid clashing with Spring Data's `Sort.Order`. Don't turn on quoting for every identifier because of one table.
+- `@OneToOne`, `@OneToMany(mappedBy)` and the owning side are covered in [JPA relationships](/en/posts/jpa-quan-he-va-persistence-context).
+::::
 
 ::::deep[Code: Cart, CartItem, ShopOrder, OrderLine entities]
 ```java
@@ -184,9 +190,9 @@ public class ShopOrder {
 
 ## 2. Adding to the cart: merge lines inside the entity
 
-**Key idea:** the "is this product already in the cart?" logic lives in `Cart.add`, not scattered across controllers. The number on the cart icon is `totalQuantity()`, computed from the lines.
+**Key idea:** "is this product already in the cart?" lives in `Cart.add`, not scattered across controllers.
 
-The add-to-cart request sends only `productId` and `quantity` (default 1). The user id comes from the logged-in principal, **not** from the form: trusting a client-sent `userId` lets anyone add items to someone else's cart. The service runs in one transaction: find the cart (create it if missing), load the product, call `cart.add`.
+The request sends only `productId` and `quantity` (default 1). The user id comes from the principal, **not** the form, or someone else could add items to your cart.
 
 ```java
 @Transactional
@@ -198,19 +204,15 @@ public int add(Long userId, Long productId, int qty) {
 }
 ```
 
-No `save` at the end: `cart` is a managed entity, so Hibernate detects the change (dirty checking) and flushes it on commit.
+No `save` at the end: `cart` is managed, so Hibernate detects the change (dirty checking) and flushes on commit.
 
-:::pitfall[Adding the same product twice creates two lines]{level=junior}
-In the beginner version every click on "Add" creates a new detail row, so the cart ends up with two lines for the same laptop. The right fix lives in the aggregate (`Cart.add` adds to the existing line), plus a unique `(cart_id, product_id)` so the database rejects any code path that sneaks around it. The test `addingSameProductTwiceIncrementsQuantity` adds 1, then 2, and checks there is exactly one line with quantity 3.
-:::
+| Trap | Fix |
+| --- | --- |
+| Adding the same product twice gives two lines | `Cart.add` adds to the existing line + unique `(cart_id, product_id)` |
+| Storing a total-quantity column and updating it by hand | Compute `totalQuantity()` from the lines whenever needed |
+| Deleting a line by the submitted id (IDOR) | Load **the current user's cart**, then `cart.remove(itemId)` |
 
-:::pitfall[Storing a total-quantity column on the cart and updating it by hand]{level=mid}
-The beginner version keeps a `sum` column on `cart`, does `+1` on add and `-1` on delete, and also copies it into the session. That's three copies of one number. One code path that forgets to update it (adding quantity 2, deleting a line with quantity 3, placing an order) and they drift apart. Compute `totalQuantity()` from the lines when needed; for a few dozen lines the cost is negligible. If you really need a cached total, update it in the same transaction and the same method as the line change.
-:::
-
-Removing a line: a form POSTs to `/cart/items/{itemId}/delete` with the CSRF token. The service loads **the current user's cart** and calls `cart.remove(itemId)`, so an `itemId` from someone else's cart deletes nothing. The beginner version looks up the cart detail by the posted id and deletes it directly, so anyone who guesses an id can delete another user's line (IDOR, insecure direct object reference: accessing an object by id without checking ownership).
-
-Adding to the cart with AJAX (no page reload) still needs the CSRF token, this time in a header. Thymeleaf prints the token into meta tags, and JavaScript reads them and adds them to `fetch`.
+AJAX still needs the CSRF token, this time in a header: Thymeleaf prints it into meta tags and JavaScript attaches it to `fetch`.
 
 ```javascript
 const token = document.querySelector('meta[name="_csrf"]').content;
@@ -219,31 +221,57 @@ await fetch('/cart/items', { method: 'POST', headers: { [header]: token },
                              body: new URLSearchParams({ productId: 42, quantity: 1 }) });
 ```
 
-## 3. Cart in the session or in the database
-
-**Key idea:** a database cart survives across devices and logins; a session cart is light and works for guests. Real shops usually combine them: guests use the session or a cookie, and on login the guest cart is merged into the database cart.
-
-:::tradeoff[Shopping cart in the session or in the database]{level=mid}
-- **Session**: no table, guests can use it. But it's gone when the session expires, invisible on another phone, it makes the session bigger (every request reads it), and you can't analyse abandoned carts.
-- **Database**: durable, synced across devices, enables "you left something in your cart" emails. But every action is a database write, and you need to clean up stale carts.
-- **Combined**: keep the guest cart in the session or in a table keyed by an anonymous cookie. On login, merge each line into the database cart with the same `Cart.add` (adding quantities on duplicates), then drop the temporary cart.
+::::deep[The three add/remove traps in detail]
+:::pitfall[Adding the same product twice creates two lines]{level=junior}
+In the beginner version every click on "Add" creates a new detail row, so the cart ends up with two lines for the same laptop. The right fix lives in the aggregate (`Cart.add` adds to the existing line), plus a unique `(cart_id, product_id)` so the database rejects any code path that sneaks around it. The test `addingSameProductTwiceIncrementsQuantity` adds 1, then 2, and checks there is exactly one line with quantity 3.
 :::
 
-Whichever you pick, the session should hold only an **id** or a few small numbers, never a JPA entity. An entity in the session is detached, lazy loading breaks, and it must be `Serializable` if the session is stored in Redis or JDBC.
+:::pitfall[Storing a total-quantity column on the cart and updating it by hand]{level=mid}
+The beginner version keeps a `sum` column on `cart`, does `+1` on add and `-1` on delete, and also copies it into the session. That's three copies of one number. One code path that forgets to update it (adding quantity 2, deleting a line with quantity 3, placing an order) and they drift apart. Compute `totalQuantity()` from the lines when needed; for a few dozen lines the cost is negligible. If you really need a cached total, update it in the same transaction and the same method as the line change.
+:::
+
+- The service runs in one transaction: find the cart (create it if missing), load the product, call `cart.add`. The cart icon's number is `totalQuantity()`.
+- Removing a line: a form POSTs to `/cart/items/{itemId}/delete` with the CSRF token. An `itemId` from someone else's cart deletes nothing. The basic version looks up the cart detail by the submitted id and deletes it directly, so anyone who guesses an id can delete another user's line (IDOR, insecure direct object reference: accessing an object by id without checking ownership).
+- AJAX: adding to the cart without reloading the page.
+::::
+
+## 3. Cart in the session or in the database
+
+**Key idea:** real shops usually combine them: guests use the session or a cookie, and logging in merges into the database cart.
+
+:::tradeoff[Shopping cart in the session or in the database]{level=mid}
+| | Gains | Costs |
+| --- | --- | --- |
+| **Session** | No table, guests can use it | Lost on expiry, not on other devices, bloats the session, no "abandoned cart" stats |
+| **Database** | Durable, synced across devices, abandoned-cart emails | A DB write per action, needs cleanup of junk carts |
+| **Combined** | On login, merge each line with `Cart.add`, then drop the temporary cart | One extra merge step |
+:::
+
+The session should hold only an **id** or a few small numbers, never JPA entities: they get detached, lazy loading breaks, and they must be `Serializable` if the session lives in Redis or JDBC.
+
+::::deep[Guest carts]
+- A big session has to be read on every request.
+- A guest cart lives in the session or in a table keyed by an anonymous cookie; merging adds quantities for duplicates.
+- A database cart survives devices and logins; a session cart is lightweight.
+::::
 
 ## 4. Money: BigDecimal and a total computed from the lines
 
-**Key idea:** prices and totals use `BigDecimal` with `DECIMAL` columns; the order total is the sum of `unitPrice × quantity` over the lines, computed in a single method (`ShopOrder.addLine`).
-
-The beginner version uses `double` for prices and has a bug where the stored order total is wrong: the summing loop forgot the quantity and was later fixed to `sum += price * quantity`. The bug came from computing the total in the service, away from where the lines are created. When the total is added inside `addLine`, there's no way to create a line and forget its amount.
+**Key idea:** prices and totals use `BigDecimal` with `DECIMAL` columns; the total is added inside `ShopOrder.addLine`, so no code path can create a line and forget the money.
 
 :::pitfall[Calculating money with double]{level=junior}
-`double` stores binary fractions, so `0.1 + 0.2` is `0.30000000000000004`. With whole-dong prices the error hides for a while, then shows up with percentage discounts, tax or foreign currencies. Use `BigDecimal` built from a string or `valueOf`, compare with `compareTo` (not `equals`, which treats `2.0` and `2.00` as different), and a `DECIMAL(precision, scale)` column. Details in the post on [BigDecimal and String](/en/posts/wrapper-bigdecimal-va-string).
+`0.1 + 0.2` gives `0.30000000000000004`. Use `BigDecimal` built from a string or `valueOf`, compare with `compareTo` (`equals` treats `2.0` and `2.00` as different), columns `DECIMAL(precision, scale)`.
 :::
+
+::::deep[The basic version's total bug and double rounding]
+- The basic version uses `double` for prices and had a wrong-total bug: the summing loop forgot the quantity, fixed as `sum += price * quantity`. The bug came from computing the total in the service, away from where lines are created.
+- Order total = the sum of `unitPrice × quantity` over the lines.
+- `double` stores binary fractions. With whole-dong amounts the error doesn't show at first, but it will with percentage discounts, tax or foreign currency. Details in [BigDecimal and String](/en/posts/wrapper-bigdecimal-va-string).
+::::
 
 ## 5. Placing the order in one transaction
 
-**Key idea:** placing an order is four steps that must succeed together: duplicate check, stock decrement, order creation, cart cleanup. Put all four in one `@Transactional`, and decrement stock with a single conditional `UPDATE` so two people can't both buy the last item.
+**Key idea:** the duplicate check, stock decrement, order creation and cart clearing succeed together in one `@Transactional`; stock goes down through a conditional `UPDATE`.
 
 ```mermaid
 sequenceDiagram
@@ -265,26 +293,32 @@ sequenceDiagram
     C-->>U: 302 /orders/thanks
 ```
 
-Three decisions in this flow:
+| Decision | How |
+| --- | --- |
+| **requestId** | A UUID generated when checkout opens, in a hidden input; on a double click the second request returns the existing order ([idempotency](/en/posts/idempotency-trong-he-thong-phan-tan)) |
+| **Atomic stock decrement** | `UPDATE ... WHERE stock >= :qty`: the DB checks and decrements in one step, locking the row; 0 rows means out of stock |
+| **Rollback** | Throwing `OutOfStockException` (unchecked): earlier lines' stock is restored, no order, the cart stays |
 
-- **requestId**: a UUID generated when the checkout page opens, sent in a hidden input. Clicking "Place order" twice sends the same requestId twice; the second request finds the existing order and returns it. The unique `(user_id, request_id)` catches two requests running at exactly the same time. The full theory is in the post on [idempotency](/en/posts/idempotency-trong-he-thong-phan-tan).
-- **Atomic stock decrement**: `UPDATE ... WHERE stock >= :qty` lets the database check and subtract in one step, locking the row while it does. Zero rows updated means not enough stock. The beginner version doesn't decrement stock at all (the author admits it's missing).
-- **Rollback**: throwing `OutOfStockException` (unchecked) makes Spring roll back the whole transaction: stock from earlier lines is restored, no order is created, the cart stays intact.
-
-After placing the order, the controller redirects to a thank-you page (Post/Redirect/Get, see [part 1](/en/posts/spring-mvc-dispatcherservlet-va-view)), so F5 doesn't resubmit the form.
+After placing the order, redirect to a thank-you page (Post/Redirect/Get, [part 1](/en/posts/spring-mvc-dispatcherservlet-va-view)), so F5 doesn't resubmit.
 
 :::tradeoff[Decrementing stock: conditional UPDATE, optimistic or pessimistic lock]{level=senior}
-- **Conditional UPDATE** (used in the lab): one SQL statement, no prior read, no retry. Fits when the rule fits in a `WHERE` clause (enough stock left).
-- **Optimistic** (`@Version`): read, check in Java, write with the version; retry on conflict. Fits complex rules with little contention. Hot products keep retrying.
-- **Pessimistic** (`SELECT ... FOR UPDATE`): lock the row from the read. Easy to reason about but holds locks longer, and deadlocks when one order locks several products in different orders (lock by ascending `product_id`).
-- Measured on a booking problem in [optimistic and pessimistic locking](/en/posts/optimistic-va-pessimistic-locking); time-limited holds (keep stock for 15 minutes during online payment) in [holding seats concurrently](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
+| Approach | Fits when | Cost |
+| --- | --- | --- |
+| **Conditional UPDATE** (the lab) | The rule fits in the `WHERE` | No prior read, no retries |
+| **Optimistic** (`@Version`) | Complex rules, low contention | Hot items retry constantly |
+| **Pessimistic** (`SELECT ... FOR UPDATE`) | You want simple reasoning | Holds locks longer, deadlock-prone; lock by ascending `product_id` |
 :::
 
 :::pitfall[clearAutomatically wipes out changes to entities loaded earlier]{level=senior}
-In the lab's first run, the stock query was declared `@Modifying(clearAutomatically = true, flushAutomatically = true)`. The order test reported the cart still held 3 items after checkout. Cause: `clearAutomatically` calls `EntityManager.clear()` after the `UPDATE`, which **detaches** every managed entity, including the `Cart` loaded at the start of the method. The later `cart.clear()` modifies an object nobody tracks any more, so no `DELETE` runs and no error is raised.
-
-Fix: drop `clearAutomatically` and keep only `flushAutomatically` (flush pending changes before the bulk statement). The trade-off is that the `Product` entities in the context keep the old `stock`; here only name and price are used, so it's fine. If you need the new stock, call `entityManager.refresh(product)`. More on bulk updates with `@Modifying` in [JPA part 2](/en/posts/orm-va-jpa-phan-2).
+`clearAutomatically` calls `EntityManager.clear()` after the `UPDATE`, so the `Cart` loaded at the start of the method is **detached**; the later `cart.clear()` produces no `DELETE`. Fix: keep only `flushAutomatically`.
 :::
+
+::::deep[requestId, stock strategies and the clearAutomatically trap in detail]
+- The unique `(user_id, request_id)` catches two requests racing at the same moment. The basic version doesn't decrement stock at all (its author admits this is a gap).
+- Optimistic: read, check in Java, write with the version; retry on conflict. Pessimistic: lock the row from the read onwards; deadlocks happen when one order locks several products in different orders.
+- Measured on a ticketing problem in [optimistic and pessimistic locking](/en/posts/optimistic-va-pessimistic-locking); time-limited holds (holding stock 15 minutes during online payment) in [holding seats concurrently](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
+- The lab's first run declared `@Modifying(clearAutomatically = true, flushAutomatically = true)`; the test reported the cart still had 3 items after checkout, with no error. `flushAutomatically` flushes pending changes before the bulk statement. The trade-off: the `Product` in the context keeps its old `stock`; here only name and price are used, so that's fine. If you need the new stock, call `entityManager.refresh(product)`. Bulk updates with `@Modifying` are in [JPA part 2](/en/posts/orm-va-jpa-phan-2).
+::::
 
 ::::deep[Code: OrderService, the stock query and the order tests]
 ```java
@@ -336,12 +370,16 @@ The race test is correct because of the database (the row lock taken by the upda
 ::::
 
 :::til[A unique constraint is the last safety net]{level=mid}
-"Is there already an order with this requestId?" followed by an insert is check-then-act: two parallel requests can both see "no". The unique `(user_id, request_id)` makes the second insert fail with `DataIntegrityViolationException` instead of creating a duplicate. Catch it in the controller and read back the existing order. Likewise, the unique `(cart_id, product_id)` blocks duplicate lines when two tabs add the same product.
+"Check, then insert" is check-then-act: two parallel requests can both see "not there yet". The unique `(user_id, request_id)` makes the second fail with `DataIntegrityViolationException`; catch it in the controller and reread the existing order.
 :::
+
+::::deep[Uniqueness for cart lines]
+Likewise, the unique `(cart_id, product_id)` blocks duplicate lines when two tabs add the same product.
+::::
 
 ## 6. Order status, the admin page and order history
 
-**Key idea:** order status is a small state machine: each status may move only to a few next ones. The admin page paginates over `orders` without fetching lines; a user's history page loads orders and lines in one query.
+**Key idea:** order status is a small state machine; the admin page paginates without fetching lines, and the history page loads orders and lines in one query.
 
 ```mermaid
 stateDiagram-v2
@@ -355,13 +393,19 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-`OrderStatus.canMoveTo(next)` is a `switch` over the enum; `ShopOrder.changeStatus` throws on an invalid move. Even an admin picking from a dropdown can't push a delivered order back to "pending". Cancelling an order that already took stock must give the stock back in the same transaction. Admins don't create orders for customers; the detail page only reads the order and its lines.
+`OrderStatus.canMoveTo(next)` uses a `switch` on the enum; `ShopOrder.changeStatus` throws on an invalid transition. Cancelling an order whose stock was decremented must add the stock back in the same transaction.
 
-A user's history: `@EntityGraph(attributePaths = "lines")` on `findByUserIdOrderByIdDesc` makes Hibernate generate **one** query with `left join order_line`, instead of 1 query for orders plus N for lines (N+1, see [the N+1 post](/en/posts/jpa-persistence-context-va-n-plus-1)). With `spring.jpa.open-in-view=false`, a view touching `order.lines` without that graph throws `LazyInitializationException`; the test `historyLoadsLinesOutsideTransaction` checks exactly that.
+Order history: `@EntityGraph(attributePaths = "lines")` on `findByUserIdOrderByIdDesc` produces **one** `left join order_line` query instead of N+1 ([the N+1 post](/en/posts/jpa-persistence-context-va-n-plus-1)).
 
 :::pitfall[Paginating orders while fetching a collection]{level=senior}
-Add `@EntityGraph(attributePaths = "lines")` to a query **that takes a `Pageable`** and the SQL can no longer use `LIMIT` (one order becomes several joined rows). Hibernate 6 warns `HHH90003004: firstResult/maxResults specified with collection fetch; applying in memory`: it loads **every** matching order into memory and slices the page there. The admin page works on test data, then falls over at a hundred thousand orders. Instead: paginate over `orders` without lines (the admin table needs only total and status), or fetch a page of ids first and load lines with `where order_id in (...)`. Pagination in depth in [part 3](/en/posts/phan-trang-va-loc-dong-jpa-specification).
+An `@EntityGraph` on a query **with a `Pageable`** makes Hibernate 6 warn `HHH90003004: firstResult/maxResults specified with collection fetch; applying in memory`: it loads **every** matching order into RAM, then slices the page. Paginate `orders` without fetching lines, or fetch a page of ids first and load lines with `where order_id in (...)`.
 :::
+
+::::deep[Admin, open-in-view and pagination]
+- Picking a status in the admin dropdown still can't move a delivered order back to "pending". Admins don't create orders on a customer's behalf; the detail page only reads the order and its lines.
+- N+1: 1 query for orders + N queries for lines. With `spring.jpa.open-in-view=false`, without the graph a view touching `order.lines` throws `LazyInitializationException`; the `historyLoadsLinesOutsideTransaction` test checks exactly that.
+- Collection fetch with pagination: the SQL can't use `LIMIT` any more (one order joins to many rows). The admin page works on test data and falls over at a hundred thousand orders; the admin table only needs the total and status. Pagination in depth is in [part 3](/en/posts/phan-trang-va-loc-dong-jpa-specification).
+::::
 
 ## Exercises
 
@@ -419,11 +463,12 @@ A senior would also add:
 
 ## Remember
 
-- Explain why an order line snapshots name and price but a cart line doesn't.
-- Write the order placement: check requestId, decrement stock with a conditional `UPDATE`, create the order, empty the cart, all in one transaction.
-- Know why not to store a total-quantity column and not to compute money with `double`.
-- Name the two JPA traps in this module: `clearAutomatically` detaching the cart, and paginating with a collection fetch.
-- Know when the cart belongs in the session vs the database, and how to merge carts on login.
+- [ ] Order lines snapshot name and price; cart lines don't.
+- [ ] Checkout: requestId, conditional `UPDATE`, create the order, clear the cart in one transaction.
+- [ ] No stored total-quantity column, no money in `double`.
+- [ ] `clearAutomatically` detaches the loaded cart; use only `flushAutomatically`.
+- [ ] Don't paginate while fetching a collection.
+- [ ] Guest carts in the session, merged into the DB cart on login.
 
 ## Useful phrases for interviews
 

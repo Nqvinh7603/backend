@@ -117,13 +117,15 @@ public class Greeting {
 }
 ```
 
-- `public class Greeting`: a file can contain at most one `public` top-level class, and the file name must match it (`Greeting.java`).
-- `public static void main(String[] args)`: the program's entry point. It has to be `static` because the JVM calls it before any object exists.
-- `print` prints without a line break, `println` adds one. String literals go in `"..."` and every statement ends with `;`.
-- Comments: `//` for one line, `/* ... */` for several lines, `/** ... */` for Javadoc.
-- Arithmetic operators: `+ - * / %`. **The first trap:** dividing two integers drops the fraction: `7 / 2 == 3`. If either operand is floating-point, the result is too: `7.0 / 2 == 3.5`.
+| Part | Meaning |
+| --- | --- |
+| `public class Greeting` | At most one `public` top-level class per file, and the file name must match it (`Greeting.java`) |
+| `public static void main(String[] args)` | The entry point; `static` because the JVM calls it before any object exists |
+| `print` / `println` | Prints without / with a line break; strings go in `"..."`, statements end with `;` |
+| Comments | `//` for one line, `/* ... */` for several, `/** ... */` for Javadoc |
+| `+ - * / %` | **The first trap:** dividing two integers drops the fraction, `7 / 2 == 3`; with a floating-point operand, `7.0 / 2 == 3.5` |
 
-Compile and run from the command line at least once to see what the IDE does for you. **Bytecode** is the intermediate code the JVM (Java virtual machine) understands, not the CPU's machine code.
+Compile from the command line once to see what the IDE does for you. **Bytecode** is intermediate code the JVM understands, not the CPU's machine code.
 
 ```bash
 mkdir -p ~/code/java-core && cd ~/code/java-core   # keep paths free of spaces and accents to avoid trouble
@@ -134,7 +136,7 @@ javap -c Greeting          # show the bytecode javac produced
 ```
 
 :::pitfall[`java Greeting.class` can't find the class]{level=junior}
-The `java` command takes a **class name** (or, since Java 11, a `.java` file name), not a path to a `.class` file. Typing `java Greeting.class` fails with `Could not find or load main class Greeting.class`, because the JVM looks for a class called `class` in a package called `Greeting`.
+`java` takes a **class name** (or, since Java 11, a `.java` file), not a `.class` file. `java Greeting.class` fails with `Could not find or load main class Greeting.class`, because the JVM looks for a class called `class` in a package called `Greeting`.
 
 If the class lives in package `com.vinhnq.demo`, run it from the directory that contains `com/` as `java com.vinhnq.demo.Greeting`, or point at the classpath with `java -cp out com.vinhnq.demo.Greeting`.
 :::
@@ -153,7 +155,7 @@ Since Java 25, a small program can be written as `void main() { IO.println("Hi")
 | Runtime error (exception) | While the program runs | `1 / 0` throws `ArithmeticException`, dereferencing `null` throws `NullPointerException` |
 | Logic error | Never reported; the output is simply wrong | Using integer `/` to compute an average |
 
-An **exception** is an error object the program "throws" when it hits a situation it can't handle at run time. The cure for logic errors is unit tests that cover edge cases.
+An **exception** is an error object the program "throws" at run time. Only unit tests, including edge cases, guard against logic errors.
 
 :::pitfall[`1 / 0` throws but `1.0 / 0` returns `Infinity`]{level=junior}
 Integer `1 / 0` throws, but `1.0 / 0` gives `Infinity` and `0.0 / 0` gives `NaN`. Floating-point arithmetic follows IEEE 754 (the common standard for floating-point numbers) and never throws.
@@ -324,11 +326,12 @@ What a senior would add:
 
 ## Remember
 
-- Explain why `main` has to be `public static void main(String[] args)`.
-- Know what `javac` and `java` each take, and why `java Greeting.class` fails.
-- Tell the three kinds of errors apart and say why logic errors are the most dangerous.
-- Predict `7 / 2`, `1.0 / 0` and `1_000_000 * 1_000_001`, and know how to fix each.
-- Know why you don't compare two `double`s with `==`.
+- [ ] `main` is `public static void main(String[] args)` because the JVM calls it before any object exists.
+- [ ] `javac` takes a `.java` file, `java` takes a class name; `java Greeting.class` fails.
+- [ ] Three kinds of error; logic errors are the most dangerous because nothing reports them.
+- [ ] `7 / 2 == 3`: you need a floating-point operand to get a fraction.
+- [ ] `1_000_000 * 1_000_001` overflows: use `long` or `Math.multiplyExact`; `1.0 / 0` gives `Infinity`.
+- [ ] Never compare two `double` values with `==`; use a tolerance.
 
 ## Useful phrases for interviews
 

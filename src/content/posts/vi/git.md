@@ -91,11 +91,7 @@ Lịch sử **bất biến**: amend tạo commit **mới** với hash mới. Ch�
 
 **Ý chính:** version control system (VCS) theo dõi thay đổi của một tập file theo thời gian. Git là VCS phân tán phổ biến nhất: mỗi bản clone có đủ lịch sử.
 
-VCS cho phép:
-
-- Lưu và đánh dấu phiên bản (version, tag), xem lại code ở phiên bản cũ.
-- So sánh (diff) hai phiên bản, hoàn tác thay đổi.
-- Biết ai sửa dòng nào, khi nào, vì sao (`git blame`, commit message).
+VCS cho lưu và đánh dấu phiên bản (version, tag), xem lại code cũ, diff và hoàn tác, biết ai sửa dòng nào, khi nào, vì sao (`git blame`, commit message).
 
 :::tradeoff[VCS tập trung vs phân tán]{level=junior}
 | | Tập trung (centralized) | Phân tán (distributed) |
@@ -122,7 +118,7 @@ git init -b main    # đặt tên nhánh mặc định là main (Git >= 2.28)
 
 **Ý chính:** bạn sửa file ở working directory, chọn thay đổi nào vào commit bằng `git add` (đưa vào staging area), rồi `git commit` đóng gói đúng những gì đang stage thành một mốc lịch sử.
 
-Khác "Save" (ghi một file), **commit** gói thay đổi trên nhiều file kèm tác giả, thời gian và lời giải thích. Sửa cả chục file thì khó nhớ file nào thuộc thay đổi nào, nên có **staging area** (còn gọi là *index*): đưa dần từng thay đổi đã xong vào trong lúc code.
+Khác "Save", **commit** gói thay đổi trên nhiều file kèm tác giả, thời gian và lời giải thích. **Staging area** (*index*) là bản nháp của commit tiếp theo: đưa dần từng thay đổi đã xong vào trong lúc code.
 
 ```mermaid
 flowchart LR
@@ -131,10 +127,6 @@ flowchart LR
   REPO -- git restore / git switch --> WD
   SA -->|"git restore --staged"| WD
 ```
-
-- **Working directory**: file bạn đang thấy và sửa.
-- **Staging area**: bản nháp của commit tiếp theo.
-- **Repository**: chuỗi commit; mỗi `git commit` thêm một commit mới.
 
 ```bash
 git status                 # file nào đã sửa, file nào đã stage, file nào chưa được theo dõi
@@ -147,7 +139,7 @@ git commit -m "feat(hotel): add search by city"
 git log --oneline --graph --decorate
 ```
 
-Mỗi commit có một **mã hash** (SHA-1 40 ký tự, ví dụ `a1b2c3d...`; Git đang dần hỗ trợ SHA-256). Hash tính từ nội dung, nên đổi một byte là ra hash khác.
+Mỗi commit có một **mã hash** (SHA-1 40 ký tự, ví dụ `a1b2c3d...`; Git đang dần hỗ trợ SHA-256) tính từ nội dung: đổi một byte là ra hash khác.
 
 :::pitfall[`git add .` dễ stage nhầm file rác]{level=junior}
 `git add .` dễ lỡ stage log, `.env`, file build. Có `.gitignore` từ commit đầu tiên và đọc lại `git status` trước khi commit.
@@ -157,7 +149,7 @@ Mỗi commit có một **mã hash** (SHA-1 40 ký tự, ví dụ `a1b2c3d...`; G
 
 **Ý chính:** Git là một kho key-value theo nội dung (content-addressable store — key là hash của nội dung, value là nội dung đã nén). Commit trỏ tới tree (thư mục), tree trỏ tới blob (nội dung file), còn branch chỉ là con trỏ tới commit.
 
-Đây là câu hỏi phỏng vấn senior kinh điển. Bốn loại object:
+Câu hỏi phỏng vấn senior kinh điển. Bốn loại object:
 
 | Object | Chứa gì |
 | --- | --- |
@@ -180,12 +172,12 @@ flowchart TB
   HEAD([HEAD]) --> MAIN
 ```
 
-Bốn hệ quả:
-
-- **Commit là snapshot, không phải diff.** File không đổi dùng lại đúng blob cũ, nên repo không phình gấp đôi. Về sau Git còn nén object vào *packfile* bằng delta.
-- **Lịch sử bất biến.** Hash commit phụ thuộc hash của cha. Sửa commit cũ (amend, rebase) là *tạo commit mới*; commit cũ còn đó tới khi bị dọn rác.
-- **Branch là một file nhỏ chứa hash.** `refs/heads/main` là file text 41 byte, nên tạo branch gần như miễn phí.
-- **HEAD** trỏ tới branch hiện tại, hoặc thẳng vào một commit (*detached HEAD*).
+| Hệ quả | Vì sao |
+| --- | --- |
+| **Commit là snapshot, không phải diff** | File không đổi dùng lại blob cũ nên repo không phình; Git còn nén vào *packfile* bằng delta |
+| **Lịch sử bất biến** | Hash commit phụ thuộc hash cha; amend, rebase là *tạo commit mới*, commit cũ còn tới khi bị dọn rác |
+| **Branch gần như miễn phí** | `refs/heads/main` là file text 41 byte chứa hash |
+| **HEAD** | Trỏ tới branch hiện tại, hoặc thẳng vào commit (*detached HEAD*) |
 
 ::::deep[Lệnh tự soi object model]
 ```bash
@@ -238,17 +230,19 @@ BREAKING CHANGE: clients must call GET /api/v1/hotels with query params.
 ::::
 
 :::pitfall[Sửa format là `style`, không phải `refactor`]{level=junior}
-Lưu ý: theo đặc tả, sửa *format* là `style`; `refactor` là đổi cấu trúc không đổi hành vi. Còn có `perf`, `test`, `build`, `ci`. Dấu `!` hoặc footer `BREAKING CHANGE:` đánh dấu thay đổi phá tương thích; semantic-release dựa vào đó để tăng major version.
+Theo đặc tả, sửa *format* là `style`; `refactor` là đổi cấu trúc không đổi hành vi. Còn có `perf`, `test`, `build`, `ci`. Dấu `!` hoặc footer `BREAKING CHANGE:` đánh dấu phá tương thích; semantic-release dựa vào đó để tăng major version.
 :::
 
-**Commit hygiene** — senior để ý gì khi đọc lịch sử của người khác:
+**Commit hygiene** senior để ý khi đọc lịch sử:
 
-1. **Một commit, một ý.** Không trộn "sửa bug" với "đổi tên biến khắp nơi"; tách bằng `git add -p`.
-2. **Mỗi commit đều build và pass test**, nhờ vậy `git bisect` (tìm commit gây bug bằng chia đôi lịch sử) mới dùng được.
-3. **Subject ở thể mệnh lệnh, ≤ ~72 ký tự**: "add", không phải "added"/"adding".
-4. **Body giải thích *vì sao***; diff đã cho thấy *cái gì*.
-5. **Không commit secret.** Lỡ push thì coi như đã lộ: rotate ngay, rồi mới xoá khỏi lịch sử (`git filter-repo`).
-6. Dọn commit "wip", "fix typo" **trước khi** mở PR (interactive rebase / squash), không phải sau khi merge.
+| Quy tắc | Chi tiết |
+| --- | --- |
+| **Một commit, một ý** | Không trộn "sửa bug" với "đổi tên biến khắp nơi"; tách bằng `git add -p` |
+| **Commit nào cũng build và pass test** | Để `git bisect` (chia đôi lịch sử tìm commit gây bug) dùng được |
+| **Subject thể mệnh lệnh, ≤ ~72 ký tự** | "add", không phải "added"/"adding" |
+| **Body giải thích *vì sao*** | Diff đã cho thấy *cái gì* |
+| **Không commit secret** | Lỡ push là đã lộ: rotate ngay, rồi mới xoá khỏi lịch sử (`git filter-repo`) |
+| **Dọn "wip", "fix typo" trước PR** | Interactive rebase / squash, không phải sau khi merge |
 
 ## 5. Hoàn tác trong ngày: restore và amend
 
@@ -290,11 +284,12 @@ Kết quả: hai commit chỉ tạo 7 object: 3 blob (`hello`, `world`, `world v
 
 ## Ghi nhớ
 
-- Kể được ba vùng của Git và lệnh nào chuyển thay đổi giữa chúng (`add`, `commit`, `restore`, `restore --staged`).
-- Giải thích được vì sao commit là snapshot mà repo không phình gấp đôi.
-- Nói được branch và HEAD thực chất là gì, và vì sao amend/rebase đổi hash.
-- Biết khi nào được amend và khi nào phải thêm commit sửa.
-- Biết làm gì đầu tiên khi lỡ push secret.
+- [ ] Ba vùng của Git và lệnh chuyển giữa chúng: `add`, `commit`, `restore`, `restore --staged`.
+- [ ] Commit là snapshot mà repo không phình gấp đôi, vì blob dùng lại theo hash.
+- [ ] Branch là file chứa hash, HEAD trỏ tới branch; amend/rebase đổi hash.
+- [ ] Chỉ amend commit chưa push; đã push thì thêm commit sửa.
+- [ ] Message theo `type(scope): description`; format là `style`.
+- [ ] Lỡ push secret: rotate ngay, xoá khỏi lịch sử sau.
 
 ## Từ vựng tiếng Anh
 

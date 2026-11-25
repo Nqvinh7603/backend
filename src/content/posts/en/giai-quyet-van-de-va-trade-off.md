@@ -11,13 +11,14 @@ tags: [problem-solving, root-cause-analysis, critical-thinking, five-whys, causa
 
 > **Problem solving and trade-offs** series: **1. Problem solving** · [2. Analysing trade-offs](/en/posts/phan-tich-trade-off-nhu-senior)
 
-A junior gets a ticket and makes it work; a senior gets a *situation* ("customers say the system is slow", "our cloud bill doubled") and works out the real problem and whose it is. System design interviews grade this first. After reading, you can define a problem, draw a causal diagram, and use 5 Whys, Seven-So-What and a review checklist; part 2, [Analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior), covers choosing between the solutions.
+A junior gets a ticket and makes it work; a senior gets a *situation* ("customers say the system is slow", "our cloud bill doubled") and works out the real problem and whose it is. System design interviews grade this first; choosing between solutions is in [Analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
 
 :::summary
 - A problem = the gap between the reality **a stakeholder perceives** and the reality they **expect**.
-- Three ways to close the gap: change reality (usually the most expensive, like adding elevators), change perception, adjust the expectation.
-- A problem statement = one sentence with a stakeholder and a number. The #1 trap: opening with a technology ("add Redis").
-- 5 Whys stops at something fixable at the system level, not at "human error"; pair it with a causal diagram so no branch is missed.
+- Three ways to close it: change reality (usually the most expensive), change perception, adjust the expectation.
+- The cheapest fix usually spreads demand or changes perception rather than adding capacity.
+- A problem statement: one sentence with a stakeholder and a number, never opening with a technology.
+- 5 Whys stops at something fixable at the system level, not at "human error".
 - Reviewing a distributed design: order, duplication, relationship, direction, consistency.
 
 **Picture it:** like a doctor: take the history and diagnose first, prescribe second; treat only the symptom and the illness stays.
@@ -85,22 +86,17 @@ Review a design with queues or several services using five questions:
 - Tuning backend queries when the real time is spent in the frontend.
 ::::
 
-
 ## 1. What a problem is
 
-**Key idea:** a problem is the gap between the reality a stakeholder perceives and the reality they expect, so there are three ways to close it, not one.
+**Key idea:** a problem is the gap between what a specific person perceives and what they expect, so there are three ways to close it, not one.
 
-Three words do the heavy lifting:
+A problem always belongs to *someone*, and perception isn't objective reality: users call the app "slow" because a blank spinner turns for three seconds, while the API takes 800 ms.
 
-- **Stakeholder**: a problem always belongs to *someone*. The on-call team sees "alerts all night"; the CFO sees "the AWS invoice".
-- **Perceives**: not objective reality. Users call the app "slow" because a blank spinner turns for three seconds, while the API takes 800 ms.
-- **Expect**: may or may not be reasonable. "The report must be real time" sometimes means "ready by 9 a.m. every day".
-
-Three ways to close the gap:
-
-1. **Move reality towards the expectation**: faster, cheaper, more stable. Usually the most expensive.
-2. **Change how reality is perceived**: progress bars, partial results, a "we're working on it" email, cached data labelled "updated 2 minutes ago".
-3. **Adjust the expectation**: negotiate the SLA, pin down how many seconds "real time" means, explain why exporting two million rows has to run in the background.
+| Way to close the gap | Examples |
+| --- | --- |
+| 1. Move reality towards the expectation (usually the most expensive) | Faster, cheaper, more stable |
+| 2. Change perception | Progress bars, partial results, cached data labelled "updated 2 minutes ago" |
+| 3. Adjust the expectation | Negotiate the SLA, run the two-million-row export in the background |
 
 ```mermaid
 flowchart LR
@@ -110,27 +106,41 @@ flowchart LR
   S3[3 · Adjust expectation] -.-> E
 ```
 
-Options 2 and 3 aren't about fooling users: many gaps are about information rather than performance.
+Options 2 and 3 aren't about fooling users: many gaps are about information, not performance.
+
+::::deep[The three words in the definition, and more examples]
+| Key word | Meaning | Example |
+| --- | --- | --- |
+| **Stakeholder** | A problem always belongs to *someone* | The on-call team sees "alerts all night"; the CFO sees "the AWS invoice" |
+| **Perceives** | Not objective reality | A blank spinner for three seconds while the API takes 800 ms |
+| **Expect** | May or may not be reasonable | "Real time" sometimes means "by 9 a.m." |
+
+- Changing perception: a "we're working on it" email.
+- Adjusting the expectation: pin down how many seconds "real time" means, explain why exporting two million rows has to run in the background.
+- "The report must be real time" sometimes means "ready by 9 a.m. every day".
+::::
 
 ## 2. Case study: the elevators at rush hour
 
-**Key idea:** a busy office building has only two elevators; every morning they're overloaded and many people clock in late. The cheapest fix turns out not to be another elevator.
+**Key idea:** a building with two elevators is overloaded every morning and many people clock in late; the cheapest fix isn't another elevator.
 
 ### 2.1 Whose problem this is
 
-**Key idea:** list the stakeholders before thinking about solutions, because the person who pays and the person who uses are often different people.
-
-Here: employees (ride the elevators), building management (receive the complaints), the owner (pays for new elevators), the tenant companies (set the clock-in time).
-
-A well-known cartoon: the parents (the buyers) see a cot mobile's beautiful animals from the side, while the baby (the user) lying underneath sees only... their bottoms.
+Stakeholders: employees (ride the elevators), building management (receive the complaints), the owner (pays for new elevators), the tenant companies (set the clock-in time).
 
 :::pitfall[The people who pay and the people who use expect different things]{level=mid}
-In B2B, the client (a director, procurement) wants reports and control; the users (employees, every day) want fast flows. Five extra mandatory fields for nicer reports can make users hate the product. Ask first: whose problem is this, who measures success, who pays, who lives with the consequences? If you can't answer, the problem isn't defined yet.
+B2B: the client (a director, procurement) wants reports; users want fast flows. Ask: whose problem, who measures success, who pays, who lives with the consequences?
 :::
+
+::::deep[Buyers versus users]
+- A well-known cartoon: the parents (the buyers) see a cot mobile's beautiful animals from the side, while the baby (the user) lying underneath sees only... their bottoms.
+- Five extra mandatory fields for nicer reports can make users hate the product.
+- If you can't answer the four questions above, the problem isn't defined yet.
+::::
 
 ### 2.2 A causal diagram
 
-**Key idea:** a causal diagram breaks a symptom down into causes joined by AND/OR. Its leaves are candidate solutions whose costs you can compare.
+A **causal diagram** breaks a symptom down into causes joined by AND/OR; its leaves are solutions whose costs you can compare.
 
 ```mermaid
 flowchart TD
@@ -146,40 +156,46 @@ flowchart TD
   N --> S4[Mirrors, TV news in the lobby]
 ```
 
+| Direction | Acts on | Cost, time | In software |
+| --- | --- | --- | --- |
+| Upgrade or add elevators | Capacity | Very high, months to years | Scale out, bigger machines |
+| Widen clock-in to 8:00–9:30 | Demand | Close to zero, a week | Rate limits, queues, staggered batches, TTL jitter |
+| Mirrors, TV in the lobby | Perception | Low, a day | Skeleton UIs, `202 Accepted` with a job status, optimistic UI |
+
+The usual order: spread demand first, change perception for the rest, add capacity once you've measured and the other two aren't enough.
+
+::::deep[Reading the diagram and choosing a direction for high load]
 Read it as: "frustrated" = *waiting too long* **AND** *nothing to do*; "waiting too long" = *slow service* **AND** *too many people*; "slow service" = *slow elevators* **OR** *too few of them*.
 
-| Direction | Acts on | Cost | Time |
-| --- | --- | --- | --- |
-| Upgrade the elevators | Capacity | Very high | Months |
-| Add elevators | Capacity | Very high, sometimes impossible | Months to years |
-| Widen clock-in to 8:00–9:30 | Demand | Close to zero | A week |
-| Mirrors, TV in the lobby | Perception | Low | A day |
-
-**The cheapest fixes usually act on demand or perception, not capacity.** Mapped onto software:
-
-- *Adding an elevator* = scaling out, buying a bigger machine.
-- *Widening the clock-in window* = rate limiting, queues for load levelling, staggered batch jobs, jittered cache TTLs (a random extra delay so keys don't expire together).
-- *Mirrors in the lobby* = progress indicators, skeleton UIs, returning `202 Accepted` with a job status, optimistic UI.
-
 :::tradeoff[Add capacity, reduce demand or change perception]{level=senior}
-- **Add capacity** (pods, replicas, bigger machines): works immediately, but costs money continuously and only moves the limit.
-- **Spread demand** (rate limits, queues, staggered batches, caching, TTL jitter): cheap and a great fit for spiky load, at the cost of higher latency or some requests being limited.
-- **Change perception** (progress, `202 Accepted` + polling, old data with a timestamp): nearly free, useless if users need the result now.
+| Direction | Gain | Cost |
+| --- | --- | --- |
+| **Add capacity** | Works immediately | Costs money continuously, only moves the limit |
+| **Spread demand** | Cheap, a great fit for spiky load | Higher latency, some requests limited |
+| **Change perception** | Nearly free | Useless if users need the result now |
 
-Ask: is the load high all day or for a few minutes? Do users need the result now, or just to know it's being handled? Usually a mix: spread demand first, change perception for the rest, add capacity once you've measured and the other two aren't enough.
 :::
+
+- Adding elevators is sometimes impossible; upgrading takes months.
+- Load levelling: using a queue to spread load. Perception also includes progress indicators.
+- TTL jitter: a random extra delay so keys don't expire together.
+- Capacity means pods, replicas, bigger machines. Demand covers rate limits, queues, staggered batches, caching, TTL jitter. Perception covers progress, `202 Accepted` + polling, old data with a timestamp.
+- Questions to ask: is the load high all day or for a few minutes? Do users need the result now, or just to know it's being handled?
+::::
 
 ## 3. A problem-solving process
 
-**Key idea:** seven steps, from a definition with a number to validating with data and presenting. It's the five-step McKinsey-style process plus two final steps engineers tend to skip.
+**Key idea:** seven steps, from a definition with a number to validating with data and presenting.
 
-1. **Define the problem**: one sentence, with a stakeholder and a number. "Search API p99 is 4 s between 9 and 10 a.m.; the target is under 800 ms" beats "search is slow".
-2. **Break it into issues**: use a tree like the causal diagram. Branches should be MECE (mutually exclusive, collectively exhaustive).
-3. **Eliminate non-key issues**: 80/20, keep the branches likely to matter most.
-4. **Analyse and plan**: for each branch, the hypothesis, the data that would test it, who does it, how long.
-5. **Do the work**: measure, experiment, build a PoC.
-6. **Validate with data**: before/after numbers, not "it feels faster".
-7. **Present and share**: an ADR, a postmortem, a top-down message.
+| # | Step | What it means |
+| --- | --- | --- |
+| 1 | Define | "Search API p99 is 4 s between 9 and 10 a.m.; the target is under 800 ms", not "search is slow" |
+| 2 | Break down | A tree like the causal diagram, MECE branches |
+| 3 | Drop minor issues | 80/20 |
+| 4 | Analyse, plan | Hypothesis, data needed, who, how long |
+| 5 | Do the work | Measure, experiment, build a PoC |
+| 6 | Validate | Before/after numbers, not "it feels faster" |
+| 7 | Present | ADR, postmortem, top-down |
 
 ```mermaid
 flowchart LR
@@ -192,40 +208,47 @@ flowchart LR
   F -- hypothesis wrong --> B
 ```
 
-In a system design interview, step 1 is clarifying requirements: pick at most three functional requirements and turn adjectives into numbers. Details in [The system design interview: process and requirements](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
+In a system design interview, step 1 is clarifying requirements ([process and requirements](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau)).
+
+::::deep[Where the process comes from, and step 1 in interviews]
+- It's the five-step McKinsey-style process plus two final steps engineers tend to skip (validate, present).
+- MECE: mutually exclusive, collectively exhaustive.
+- In interviews: pick at most three functional requirements and turn adjectives into numbers.
+::::
 
 ### 3.1 A critical-thinking checklist for step 1
 
-**Key idea:** a good problem statement answers the goals, scope, constraints, assumptions and the real question behind the request.
+Answer: goals, scope, constraints, assumptions, stakeholders, timeline, past efforts, and **the real question**: whoever asks to "add Redis" usually wants "the home page loads in under a second".
 
+"Can't reproduce" bugs often live in **hidden inputs** (config, the system clock, the JVM time zone, caches); incidents that spread often live in **hidden outputs** (logs, events, emails, side effects).
+
+::::deep[Each checklist item in detail]
 - **Goals**: what does success look like, and how is it measured?
 - **Scope**: what's in, what's out?
 - **Constraints**: budget, deadline, mandatory technology, regulation.
 - **Assumptions**: what are we treating as true without having checked it?
 - **Stakeholders** and **timeline**.
-- **The real question**: what does the person asking to "add Redis" actually want? Usually "the home page loads in under a second".
 - **Past efforts**: who tried what, and why didn't it work?
 - **New lenses**: the user's side, the operator's side, the cost side.
 - **Root causes**: symptom or cause?
-
-Watch for **hidden inputs** (config, the system clock, the JVM time zone, whatever is in a cache) and **hidden outputs** (logs, emitted events, emails, side effects on other systems). Draw them as dashed arrows around Input → Processor → Output. "Can't reproduce" bugs often live in hidden inputs; incidents that spread often live in hidden outputs.
+- Hidden outputs include side effects on other systems.
+- Draw hidden inputs and outputs as dashed arrows around Input → Processor → Output.
+::::
 
 ### 3.2 Three common traps
 
-**Key idea:** jumping to solutions too early, solving the wrong problem, and only looking for answers inside the "box" you already know.
-
-**Jumping to solutions too quickly.** In Kahneman's terms, the brain has System 1 (fast, reactive) and System 2 (slow, deliberate). An incident at 2 a.m. calls for reflexes (roll back first, ask later); a redesign calls for slow thinking.
-
-:::pitfall[Jumping to a solution before understanding the problem]{level=mid}
-The tell: the first sentence in the meeting is a technology ("let's use Kafka", "add Redis", "split it into microservices"). The result: you optimise something that isn't the bottleneck, add a system to operate, and the real problem remains.
-
-The fix: require a one-sentence problem statement with a number and a stakeholder before discussing solutions. During incidents, keep "mitigate now" (reflexes, like a rollback) separate from "fix the root cause" (slow, data-driven).
-:::
-
-**Solving the wrong problem.** Two weeks of query tuning take p99 from 400 ms to 120 ms, and users still complain, because the real time goes into 6 MB of JavaScript. The fix: measure from the user's side first.
+| Trap | The tell | The fix |
+| --- | --- | --- |
+| **Jumping to solutions early** | The first sentence in the meeting is a technology ("let's use Kafka", "split it into microservices") | Write the problem statement first |
+| **Solving the wrong problem** | Query tuning takes p99 from 400 ms to 120 ms and users still complain, because of 6 MB of JavaScript | Measure from the user's side first |
+| **Refusing to expand the problem** | A Java-only team turns everything into "add another Java service" | Consider an index, a CDN setting, a process change, or doing nothing |
 
 ::::deep[Boxing, chess, football and more examples of optimising the wrong thing]
+In Kahneman's terms, the brain has System 1 (fast, reactive) and System 2 (slow, deliberate). An incident at 2 a.m. calls for reflexes (roll back first, ask later); a redesign calls for slow thinking. The "wrong problem" example above took two weeks of tuning; another tell of jumping early is "add Redis".
+
 You can compare the two thinking modes to boxing versus chess, or to football. Escaping the press has to be fast and instinctive; once you're in space, you need the calm to pick the killer pass.
+
+Jumping early means you optimise something that isn't the bottleneck, add a system to operate, and the real problem remains. During incidents, keep "mitigate now" (reflexes, like a rollback) separate from "fix the root cause" (slow, data-driven).
 
 :::pitfall[A technically excellent fix for the wrong problem]{level=mid}
 A solution can be technically excellent and still close no gap for any stakeholder:
@@ -238,41 +261,54 @@ The fix: measure from the user's point of view first, with RUM (real user monito
 :::
 ::::
 
-**Refusing to expand the problem.** If the team only knows Java, every problem becomes "add another Java service". Simpler answers often sit outside the box: an index, a CDN setting, a business-process change, or doing nothing.
-
 ## 4. The toolbox
 
 **Key idea:** 5 Whys finds the root, Cartesian doubt and Socratic questions test assumptions, 80/20 drops minor branches, Seven-So-What surfaces consequences.
 
-| Tool | Used for | Sample question |
-| --- | --- | --- |
-| 5 Whys | Finding the root cause or the real goal | Ask "why?" until you reach something fixable at the system level |
-| Cartesian doubt | Questioning assumptions | "Is this definitely true? Where's the evidence?" |
-| Socratic questions | Expanding knowledge, correcting assumptions | "If that's true, what else must be true?" |
-| 80/20 (Pareto) | Dropping non-key issues | "Which 20% of causes produce 80% of the waiting?" |
-| Seven-So-What | Evaluating a solution's consequences | "We do that. So what? And then what?" repeated a few times |
+| Tool | Sample question |
+| --- | --- |
+| 5 Whys | Ask "why?" until you reach something fixable at the system level |
+| Cartesian doubt | "Is this definitely true? Where's the evidence?" |
+| Socratic questions | "If that's true, what else must be true?" |
+| 80/20 (Pareto) | "Which 20% of causes produce 80% of the waiting?" |
+| Seven-So-What | "We do that. So what? And then what?" |
 
-### 4.1 5 Whys on a backend incident
+::::deep[What each tool is for]
+| Tool | Used for |
+| --- | --- |
+| 5 Whys | Finding the root cause or the real goal |
+| Cartesian doubt | Questioning assumptions |
+| Socratic questions | Expanding knowledge, correcting assumptions |
+| 80/20 (Pareto) | Dropping non-key issues |
+| Seven-So-What | Evaluating a solution's consequences, asked a few times over |
+::::
 
-**Key idea:** a customer was charged twice; the root cause is a wrong design-time assumption ("clients never retry"), not a slow payment gateway.
+### 4.1 5 Whys: a customer charged twice
 
-1. Why? There are two payment records for the same order.
-2. Why two records? The client resent the request after a 10-second timeout.
-3. Why the timeout? The payment gateway took 12 seconds while degraded.
-4. Why did the second request create a new payment? The API has no idempotency key and the payment table has no unique constraint per order.
-5. Why not? The original design assumed "clients never retry".
+| Why | Answer |
+| --- | --- |
+| 1 | Two payment records for one order |
+| 2 | The client resent after a 10-second timeout |
+| 3 | The payment gateway took 12 seconds while degraded |
+| 4 | No idempotency key, no unique constraint per order |
+| 5 | The design assumed "clients never retry" |
 
-The fix: an Idempotency-Key plus a unique constraint (see [Idempotency in distributed systems](/en/posts/idempotency-trong-he-thong-phan-tan)), and "what happens on retry?" added to the design checklist for every write API. Putting 5 Whys into a full blameless postmortem (timeline, impact, action items with an owner and a due date) is in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
+The fix: an Idempotency-Key plus a unique constraint ([Idempotency in distributed systems](/en/posts/idempotency-trong-he-thong-phan-tan)); add "what happens on retry?" to the checklist for every write API.
 
+::::deep[Good root causes and postmortems]
 :::pitfall[5 Whys that stop at "human error"]{level=senior}
-Ending with "because developer A forgot to check" means you haven't reached the root. Keep asking: why did the system let someone forget without anyone noticing — missing tests, a DB constraint, a review checklist item, an alert? A good root cause is fixable at the system or process level, so the next person can't make the same mistake. Incidents usually have several causal branches, so pair 5 Whys with a causal diagram.
+"Because developer A forgot to check" isn't the root. Keep asking: why did the system let someone forget (missing tests, a DB constraint, a review checklist item, an alert)?
 :::
+
+- The root here is a wrong design-time assumption, not a slow payment gateway.
+- Incidents usually have several causal branches, so pair 5 Whys with a causal diagram.
+- A good root cause is fixable at the system or process level, so the next person can't make the same mistake.
+- Putting 5 Whys into a full blameless postmortem (timeline, impact, action items with an owner and a due date) is in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
+::::
 
 ### 4.2 Seven-So-What on a proposed solution
 
-**Key idea:** ask "so what?" repeatedly about a proposal to expose its harmful effects before you build it.
-
-The proposal "add a Redis cache to the product detail API" reveals stale data, invalidation work, one more system to run, and the database taking all the load when Redis dies.
+Ask "so what?" repeatedly to expose harmful effects before you build. "Add a Redis cache to the product detail API" reveals stale data, invalidation work, one more system to run, and the database taking all the load when Redis dies. These go in the "harmful effects" column of the ideality formula ([part 2](/en/posts/phan-tich-trade-off-nhu-senior)).
 
 ::::deep[The full Seven-So-What chain for adding Redis]
 - So what? Reads get faster and the database gets lighter.
@@ -282,13 +318,11 @@ The proposal "add a Redis cache to the product detail API" reveals stale data, i
 - So what? When Redis dies, all the load lands on the database at peak time...
 ::::
 
-These consequences go in the "harmful effects" column when you score options with the ideality formula ([part 2](/en/posts/phan-tich-trade-off-nhu-senior)).
-
 ### 4.3 Other frameworks and a few habits
 
-**Key idea:** frameworks are just scaffolding; the habits worth keeping are speaking top-down (conclusion first) and reasoning from first principles.
-
 ::::deep[Systems engineering, PDSA, TRIZ, the pyramid principle, first principles and the "Einstein" quotes]
+Frameworks are just scaffolding; the habits worth keeping are speaking top-down (conclusion first) and reasoning from first principles.
+
 - **Systems engineering**, **PDSA** (Plan–Do–Study–Act, a continuous-improvement loop), **TRIZ** (the theory of inventive problem solving; [part 2](/en/posts/phan-tich-trade-off-nhu-senior) borrows some of its ideas). No framework replaces practice.
 - **Top-down communication** (the pyramid principle): conclusion first, reasons and data after. Listeners get the message straight away; the speaker is forced to understand the problem exactly and cut the noise.
 - **First-principles thinking**: reason up from basic facts (how many IOPS an SSD can do, how long a network round trip takes) instead of copying "company X does it this way".
@@ -306,21 +340,24 @@ But there's no reliable source for either in his writings or letters. The ideas 
 
 ## 5. A checklist for backend engineers
 
-**Key idea:** review a distributed design with five questions (order, duplication, relationship, direction, consistency) and three mental ones (misconception, assumption, expectation).
+**Key idea:** review a distributed design with five questions, then check three things in your head: misconception, assumption, expectation.
 
 | Item | Question | Example bug |
 | --- | --- | --- |
-| **Order** | Is ordering guaranteed? Within what scope does it need to be? | `OrderCancelled` reaches the consumer before `OrderCreated` because they're on different partitions |
-| **Duplication** | What if a message, request or job runs twice? | A retry creates two payments; Kafka's at-least-once delivery processes a message twice |
-| **Relationship** | How does the data relate, who owns it, what happens to one side when the other is deleted? | A user is deleted while bookings still point at them; two services write the same table |
-| **Direction** | Who calls whom, which way do dependencies point? Any cycles? | A calls B, which calls back into A for data, creating a timeout loop |
-| **Consistency** | Sync or async? How long may data be out of date? | Reading from a replica right after writing to the primary, so users don't see their own change |
+| **Order** | Is ordering guaranteed, and within what scope? | `OrderCancelled` arrives before `OrderCreated` because they're on different partitions |
+| **Duplication** | What if it runs twice? | A retry creates two payments; Kafka's at-least-once delivery processes a message twice |
+| **Relationship** | Who owns the data, what if one side is deleted? | A deleted user still has bookings pointing at them; two services write the same table |
+| **Direction** | Who calls whom, any cycles? | A calls B, which calls back into A, creating a timeout loop |
+| **Consistency** | Sync or async, how stale may it be? | Reading a replica right after writing the primary, so users don't see their own change |
 
-- **Misconception**: misunderstanding a concept (believing `@Transactional` also covers sending a Kafka message).
-- **Assumption**: assumptions nobody checks ("clients never retry", "server time is Vietnam time").
-- **Expectation**: expectations nobody says out loud ("real time", "never lose data").
+Also check **misconceptions** (believing `@Transactional` also covers sending a Kafka message), **assumptions** ("clients never retry") and unspoken **expectations** ("real time"). Paste the five questions into your design doc template or PR description.
 
-Tip: paste the five questions into your design doc template or PR description to catch design bugs at the cheapest stage. The Consistency question leads straight to CAP and PACELC (C or A during a partition, latency or consistency otherwise), covered in [Design principles: CAP, scalability, performance and availability](/en/posts/nguyen-tac-scalability-performance-availability).
+::::deep[The three checks, plus CAP and PACELC]
+- **Misconception**: misunderstanding a concept. **Assumption**: one nobody checks ("server time is Vietnam time"). **Expectation**: one nobody says out loud ("never lose data").
+- The checklist in a design doc catches design bugs at the cheapest stage. Order also asks: within what scope must ordering hold? Relationship: how does the data relate?
+
+The Consistency question leads straight to CAP and PACELC (C or A during a partition, latency or consistency otherwise), covered in [Design principles: CAP, scalability, performance and availability](/en/posts/nguyen-tac-scalability-performance-availability).
+::::
 
 ## Exercises
 
@@ -376,11 +413,12 @@ Root cause: the assumption about instance count was never written down or checke
 
 ## Remember
 
-- Can you state the definition of a "problem" and the three ways to close the gap, with an example for each?
-- Can you draw a causal diagram for an overload situation and sort its leaves into capacity, demand and perception?
-- Can you write a one-sentence problem statement with a stakeholder and a number before naming any technology?
-- Do you know when 5 Whys hasn't reached the root ("human error") and why it needs a causal diagram alongside?
-- Can you recall the five distributed-design review questions: order, duplication, relationship, direction, consistency?
+- [ ] A problem = the gap between perception and expectation; three ways to close it.
+- [ ] Causal diagram: sort the leaves into capacity, demand, perception.
+- [ ] Problem statement with a stakeholder and a number, before any technology.
+- [ ] Measure from the user's side before optimising.
+- [ ] Incidents: mitigate first, fix the root later; 5 Whys doesn't stop at "human error".
+- [ ] Distributed review: order, duplication, relationship, direction, consistency.
 
 ## Useful phrases for interviews
 

@@ -11,18 +11,18 @@ tags: [branching-strategy, merge-vs-rebase, merge-conflict, reflog, git-bisect, 
 
 > **Git** series: [1. Commits and the object model](/en/posts/git) · **2. Branching, merge, rebase and PRs**
 
-[Part 1](/en/posts/git) explained that a commit is a snapshot, a branch is just a pointer to a commit, and HEAD points at the current branch. This part builds on that for team work: merging branches, conflicts, merge or rebase, undoing work, branching strategies, the reflog and pull requests. By the end you'll know which commands are safe on a shared branch and which belong on your own branch only.
+[Part 1](/en/posts/git) explained that a commit is a snapshot and a branch is just a pointer to a commit. This part builds on that for team work: merging, conflicts, rebase, undoing, branching strategies, the reflog and pull requests, plus which commands are safe on a shared branch.
 
 :::summary
-- A fast-forward just moves the pointer; when both branches have new commits, Git creates a merge commit with two parents. `--no-ff` forces a merge commit.
-- After resolving a conflict, build and run the tests: syntactically clean can still be logically wrong.
-- Merge keeps the real history; rebase gives a linear history but creates new commits (new hashes).
-- Trap #1: rebasing commits you've pushed to a branch other people use. If you must re-push your own branch, use `--force-with-lease`.
-- On a shared branch, undo with `revert` (add an inverse commit), not `reset` (rewrites history).
-- Git Flow fits products with several versions in parallel; trunk-based fits continuously deployed services, at the cost of needing CI and feature flags.
-- The reflog recovers almost any "lost" commit, but not changes that were never committed or staged.
+- Fast-forward just moves a pointer; when both branches move on you get a two-parent merge commit.
+- After resolving conflicts, build and run the tests.
+- Merge keeps true history; rebase gives a straight history with new commits.
+- Trap #1: rebasing commits others are using; on your own branch use `--force-with-lease`.
+- Undo on a shared branch with `revert`, not `reset`.
+- Git Flow for several parallel versions; trunk-based for continuous deployment.
+- The reflog recovers almost any "lost" commit, except changes never committed or staged.
 
-**Picture it:** a branch is a bookmark in a shared notebook. Merge adds a page saying "these two threads join here", rebase copies your pages to after the newest page, and the reflog is the browser history of every time you flipped a page.
+**Picture it:** a branch is a bookmark; merge adds a "two threads joined" page, rebase copies your pages after the newest one.
 :::
 
 ::::sheet
@@ -86,12 +86,9 @@ Pick by how you **release**. Several versions supported in parallel means Git Fl
 - Expecting the reflog to recover changes that were never committed or staged.
 ::::
 
-
 ## 1. Branching
 
-**Key idea:** a branch gives each person an isolated context to work in parallel, and you combine the work when it's done. Since a branch is only a pointer, creating and deleting one costs almost nothing.
-
-An example: Dev A builds Hotel, Dev B builds Room, both committing to the same line of development, so A's broken code breaks B's work too.
+**Key idea:** everyone gets their own context to work in parallel; a branch is only a pointer, so creating and deleting one is nearly free.
 
 ```mermaid
 gitGraph
@@ -120,39 +117,32 @@ git branch -d feature/hotel       # delete a merged branch
 ```
 
 :::til[Git 2.23 split `git checkout` into `git switch` and `git restore`]{level=junior}
-`git checkout` does too many things: switch branches, restore files, and detach HEAD (point HEAD straight at a commit instead of a branch). Git 2.23 split it into `git switch` (branches) and `git restore` (files). `checkout` still works, but get comfortable with both.
+`checkout` switched branches, restored files and entered detached HEAD; now there's `git switch` (change branch) and `git restore` (restore files).
 :::
 
-### Naming branches
-
-**Key idea:** name branches by the kind of work, matching the commit types: `feature/`, `fix/`, `refactor/`, `chore/`, `docs/`, often with a ticket id like `feature/BK-123-search-by-city`.
-
-Which branch you start from (the latest release, `develop` or `main`) depends on the branching strategy, covered in section 4.
-
-### Fast-forward vs merge commit
-
-**Key idea:** if the target branch hasn't moved, Git just moves the pointer; if both sides moved on, Git creates a commit that joins them.
+**Naming** follows the type of work, matching commit types: `feature/`, `fix/`, `refactor/`, `chore/`, `docs/`, plus a ticket id like `feature/BK-123-search-by-city`. Where to branch from depends on the strategy (section 4).
 
 :::tradeoff[Fast-forward vs merge commit (`--no-ff`)]{level=mid}
-When you `git merge feature/x` into `main`:
+| `git merge feature/x` into `main`, if `main` | What Git does |
+| --- | --- |
+| Has no new commits | **Fast-forward**: moves the pointer, no new commit |
+| Has new commits | Finds the **merge base**, does a *three-way merge*, creates a two-parent **merge commit** |
 
-- `main` has no new commits since you branched off: Git moves the `main` pointer to the tip of `feature/x`. That's a **fast-forward**, with no new commit.
-- Both sides have new commits: Git finds the **merge base** (the nearest common ancestor), performs a *three-way merge* (compares each side with the merge base to see who changed what) and creates a **merge commit** with two parents.
-
-`git merge --no-ff` always creates a merge commit, which keeps a visible "this was a feature" marker.
+`git merge --no-ff` always creates a merge commit, to keep the "this was a feature" trace.
 :::
+
+::::deep[Detached HEAD and the three-way merge]
+- Without branches, Dev A (Hotel) and Dev B (Room) commit on one line, so A's broken code breaks B's work too.
+- Detached HEAD: HEAD points straight at a commit instead of a branch. `checkout` still works, but get used to both new commands.
+- The merge base is the nearest common ancestor; a three-way merge compares each side with it to see who changed what.
+- Branch from the latest release, `develop` or `main` depending on the branching strategy.
+::::
 
 ## 2. Merge conflicts
 
-**Key idea:** a conflict is when Git can't decide on its own which side wins, so you fix it by hand. Once fixed, you still have to build and run the tests.
+**Key idea:** when Git can't decide, you fix it by hand; afterwards, still build and run the tests.
 
-Three typical cases:
-
-- Both branches changed **the same lines** of the same file.
-- One branch **modified** file X while the other **deleted** it (a *modify/delete conflict*).
-- Both branches renamed the same file to different names (*rename/rename*).
-
-Git marks the conflicting region right in the file:
+The most common conflict: both branches edit **the same lines**.
 
 ```java
 public BigDecimal totalPrice(Booking b) {
@@ -164,35 +154,37 @@ public BigDecimal totalPrice(Booking b) {
 }
 ```
 
-To resolve it:
-
-1. Open the conflicting file (`git status` lists it as "both modified").
-2. Keep your side, keep their side, or **combine** both. Combining is often right: above, we need the discount too.
-3. **Remove every marker**: `<<<<<<<`, `=======`, `>>>>>>>`.
-4. `git add <file>`, then `git commit` (or `git rebase --continue` during a rebase).
+| # | Step |
+| --- | --- |
+| 1 | Open the "both modified" files from `git status` |
+| 2 | Keep one side or **combine** them (the example above needs the discount too) |
+| 3 | **Remove all markers** `<<<<<<<`, `=======`, `>>>>>>>` |
+| 4 | `git add <file>`, then `git commit` (or `git rebase --continue`) |
 
 :::pitfall[A cleanly resolved conflict can still be logically wrong]{level=junior}
-**Build and run the tests after resolving a merge conflict.** A conflict can be syntactically clean and still logically wrong, for example calling a method whose signature the other branch changed.
+For example, calling a function whose signature the other branch changed. **Build and run the tests after resolving a merge conflict.**
 :::
 
 :::pitfall[During a rebase, "ours" and "theirs" are swapped]{level=mid}
-`git checkout --ours file` / `--theirs file` takes one side wholesale. **Watch out:** during a rebase the two are swapped: ours is the branch you're rebasing onto, theirs is your commit being replayed.
+With `git checkout --ours file` / `--theirs file` during a rebase: ours is the branch you're rebasing onto, theirs is your commit being replayed.
 :::
 
-- `git merge --abort` / `git rebase --abort` gets you back to where you started.
-- **Prevention beats cure**: short-lived branches, integrate `main` often, ship big refactors in their own PR, and agree on a formatter so whitespace never causes conflicts.
+`git merge --abort` / `git rebase --abort` go back to where you started. Prevention beats cure: short-lived branches, bring `main` in often, split big refactors into their own PR, agree on a formatter.
 
-::::deep[Tools for resolving: zdiff3 and rerere]
+::::deep[Conflict types, zdiff3 and rerere]
+- Besides the same lines: one branch modifies file X while the other deletes it (*modify/delete conflict*); both branches rename one file to different names (*rename/rename*).
+- `--ours` / `--theirs` take one side wholesale. A shared formatter avoids whitespace conflicts.
+
 :::til[`merge.conflictstyle zdiff3` shows the original text in conflicts]{level=mid}
-Set `git config --global merge.conflictstyle zdiff3` so conflict markers also show the **original** text from the merge base (the common ancestor) next to both sides. That tells you what each side changed.
+Turn on `git config --global merge.conflictstyle zdiff3` so conflict markers also show the **original text** from the merge base (the common ancestor) next to both sides. That tells you what each side changed relative to the start.
 :::
 
-`git rerere` (reuse recorded resolution) remembers how you resolved a conflict and replays it the next time the same conflict appears.
+`git rerere` (reuse recorded resolution) remembers how you resolved a conflict and reapplies it the next time the same conflict appears.
 ::::
 
 ## 3. Merge vs rebase
 
-**Key idea:** both bring changes from one branch into another. Merge keeps history as it happened; rebase rewrites your commits into a straight line, so only do it with commits nobody else uses.
+**Key idea:** merge keeps history as it happened; rebase rewrites commits for a straight history, only for commits nobody else uses.
 
 ```bash
 # On feature/coupon, and main has moved on
@@ -215,35 +207,35 @@ gitGraph
 ```
 
 :::tradeoff[Merge vs rebase]{level=mid}
-Rebasing a feature branch (`X`, `Y`) onto `main` (`A - B - C`) gives a linear history: `A - B - C - X' - Y'`. The primes mean `X'` and `Y'` are **new commits** with new hashes, because their parents changed.
+Rebasing `X`, `Y` onto `A - B - C` gives `A - B - C - X' - Y'`: `X'`, `Y'` are **new commits** because their parent changed.
 
 | | Merge | Rebase |
 | --- | --- | --- |
-| History | Preserved exactly as it happened, with merge commits | Linear, as if work happened in sequence |
+| History | Kept as it happened; has merge commits | Straight, as if written sequentially |
 | Rewrites commits | No | Yes (new hashes) |
-| Safe on shared branches | Yes | **No**: others are building on the old commits |
-| Conflict resolution | Once for the whole branch | Possibly once per replayed commit |
-| `git bisect`, `git log` | Noisier with many merges | Clean |
-| "When did this feature land?" | Obvious from the merge commit | Lost, unless you `--no-ff` the final merge |
+| Shared branches | Safe | **Dangerous** |
+| Resolving conflicts | Once for the whole branch | Possibly per commit |
+| `git bisect`, `git log` | Messier with many merges | Clean |
+| "When did this feature land" | Clear from the merge commit | Lost, unless the final merge uses `--no-ff` |
 :::
 
 :::pitfall[Rebasing shared commits breaks other people's branches]{level=mid}
-**The golden rule:** *never rebase commits that you've pushed to a branch other people use.* Rebasing your own feature branch is fine. If you've already pushed it, re-push with `git push --force-with-lease`, not `--force`: it refuses to overwrite the remote if it contains commits you haven't seen.
+**Don't rebase commits you've pushed to a branch others are using.** Re-push your own branch with `git push --force-with-lease` (not `--force`): it refuses to overwrite if the remote has commits you haven't seen.
 :::
 
-A setup that works well on the teams I've seen:
+A common rhythm: while working, `git pull --rebase`; before the PR, `git rebase -i main`; merge the PR with a *merge commit*, *squash and merge* or *rebase and merge*.
 
-- While working: `git pull --rebase` to keep your personal feature branch current.
-- Before opening a PR: `git rebase -i main` to squash and tidy the commits.
-- When merging the PR: *merge commit*, *squash and merge* (one commit per PR, the most common choice with trunk-based development), or *rebase and merge*.
+| Command | What it does |
+| --- | --- |
+| **Squash** | Combine commits (`git rebase -i HEAD~4`, `pick` to `squash` or `fixup`) |
+| **Cherry-pick** | Copy one commit to another branch; good for hotfixes |
+| **Revert** | A reverse commit, safe on `main` |
 
-### Interactive rebase, squash, cherry-pick, revert
-
-**Key idea:** interactive rebase tidies commits on your own branch; cherry-pick copies one commit to another branch; revert undoes work with a new commit, which is safe on `main`.
-
-- **Squash**: combine several commits into one (`git rebase -i HEAD~4`, change `pick` to `squash` or `fixup`).
-- **Cherry-pick**: apply one commit's change to another branch, as a new commit with a different hash. Fine for hotfixes, but not your main integration method, because it leaves duplicate-content commits on two branches.
-- **Revert**: add an inverse commit, without rewriting history. This is the right way to undo on `main`.
+::::deep[Rebasing what others use, and cherry-pick]
+- Why: other people build on the old commits. Rebasing your own feature branch is fine.
+- Squash and merge turns the whole PR into one commit, the most common choice with trunk-based development. `git pull --rebase` updates a personal feature branch; `rebase -i` squashes and cleans up commits.
+- Cherry-pick shouldn't be your main integration method, because it creates duplicate-content commits on two branches.
+::::
 
 ::::deep[Commands in detail: rebase -i, fixup/autosquash, cherry-pick -x, reverting a merge commit]
 The commands for these three concepts:
@@ -269,8 +261,6 @@ git revert -m 1 <merge-commit>    # revert a merge commit, keeping the first par
 
 ### reset: three modes
 
-**Key idea:** `reset` moves the branch pointer back, and the three modes differ in where your changes end up. Because it rewrites history, use it on your own branch only.
-
 :::tradeoff[reset vs revert for undoing commits]{level=mid}
 ```bash
 git reset --soft HEAD~1    # drop the last commit, keep changes staged
@@ -278,22 +268,21 @@ git reset --mixed HEAD~1   # (default) drop the commit, changes back in the work
 git reset --hard HEAD~1    # drop the commit AND discard the changes: be careful
 ```
 
-`reset` moves the branch pointer, so it rewrites history. `git revert <hash>` instead adds a new commit that undoes the change, without rewriting history. On shared branches, use `revert`.
+`reset` moves the branch pointer, which rewrites history; `git revert <hash>` creates a new reversing commit. On a shared branch, use `revert`.
 :::
 
 ## 4. Branching strategies: Git Flow vs trunk-based
 
-**Key idea:** choose by how you release. If you maintain several versions in parallel, Git Flow; if you deploy continuously with good CI, trunk-based.
+**Key idea:** choose by how you release: several parallel versions means Git Flow, continuous deployment with good CI means trunk-based.
 
 :::tradeoff[Git Flow vs GitHub Flow vs trunk-based development]{level=senior}
 | | Git Flow | GitHub Flow | Trunk-based development |
 | --- | --- | --- | --- |
-| Long-lived branches | `main`, `develop` | `main` | `main` (the trunk) |
-| Short-lived branches | `feature/*`, `release/*`, `hotfix/*` | `feature/*` | Very short (under 1–2 days), or commit directly |
-| Releasing | Cut `release/x.y` from `develop`, stabilise, merge into `main` and tag | Merging to `main` means deploying | `main` is always deployable; release from trunk or a release branch cut from it |
-| Unfinished work | Lives on long-running feature branches | Lives on feature branches | Hidden behind **feature flags** (runtime switches that turn a feature on or off) |
-| Good fit | Versioned products (mobile apps, libraries, on-prem software), several supported versions at once | Small to mid-sized web apps that deploy often | Teams with strong CI/CD and solid automated tests, deploying many times a day |
-| Risk | Long branches, merge hell, late integration | Needs decent CI | Needs discipline: tests, flags, fast reviews |
+| Long-lived branches | `main`, `develop` | `main` | `main` (trunk) |
+| Temporary branches | `feature/*`, `release/*`, `hotfix/*` | `feature/*` | Very short (< 1–2 days) or direct commits |
+| Release | Cut `release/x.y` from `develop`, merge into `main` + tag | Merging into `main` deploys | `main` is always deployable |
+| Unfinished features | Long-lived feature branches | Feature branches | Hidden behind a **feature flag** |
+| Fits | Mobile apps, libraries, on-premise, many versions | Small/medium web apps | Strong CI/CD, many deploys a day |
 :::
 
 ```mermaid
@@ -316,15 +305,21 @@ gitGraph
   merge release/1.1
 ```
 
-The advice to "branch off the latest release" fits Git Flow or a release-branch model. With trunk-based development you always branch off the latest `main`. The pipeline that goes with trunk-based development (CI on PRs, merging to `main` deploys to staging, releases by tag) is in [CI/CD for a Spring Boot backend](/en/posts/ci-cd-pipeline-cho-backend).
+Ask: *how often do we deploy? do we support several versions at once? are the tests trustworthy enough to keep `main` green?* The trunk-based pipeline is in [CI/CD for backend](/en/posts/ci-cd-pipeline-cho-backend).
 
-The senior view: the DORA research (the book *Accelerate*) found that high-performing teams tend to use short-lived branches and integrate continuously. Git Flow isn't "wrong", but its costs (late merges, big conflicts, slow releases) only pay off when you must maintain several versions. When choosing, ask three questions: *How often do we deploy? Do we support multiple versions at once? Are our automated tests trustworthy enough to keep `main` green?*
+::::deep[DORA and the cost of Git Flow]
+- Risks: Git Flow's long branches mean merge hell and late integration; GitHub Flow needs good CI; trunk-based needs discipline with tests, feature flags and fast reviews.
+- A feature flag is a runtime switch for a feature. Trunk-based releases from the trunk or a release branch cut from it. Git Flow stabilises the release branch before merging.
+- "Branch from the latest release" holds for Git Flow or a release-branch model; with trunk-based you always branch from the latest `main`.
+- The DORA research (the book *Accelerate*): high-performing teams tend to use short branches and continuous integration. Git Flow isn't "wrong", but its costs (late merges, big conflicts, slow releases) only pay off when you maintain several versions.
+- The trunk-based pipeline: CI on PRs, merging into `main` goes to staging, releases by tag.
+::::
 
 ## 5. Reflog: your safety net
 
-**Key idea:** Git records every move of HEAD and of each branch, so commits "lost" to `reset --hard`, a deleted branch or a botched rebase can almost always be found again.
+**Key idea:** Git records every move of HEAD and branches, so commits "lost" to `reset --hard`, a deleted branch or a botched rebase can almost always be found.
 
-The reflog lives only on your machine and by default keeps reachable entries for about 90 days and unreachable ones for 30. It's like browser history: you can still reopen a tab you closed.
+The reflog lives only on your machine, keeping reachable entries for about 90 days and unreachable ones for 30 days.
 
 ```bash
 git reflog
@@ -341,10 +336,10 @@ git branch feature/coupon <hash>   # restore a deleted branch
 ```
 
 :::pitfall[The reflog can't recover changes that were never committed]{level=mid}
-The reflog **cannot** bring back changes that were never committed or staged: edits that only existed in the working directory are gone after `reset --hard`. Staged changes leave a dangling blob you can find with `git fsck --lost-found`. The lesson: commit early and often on your own branch, and tidy up later with rebase.
+A file only in the working directory is gone after `reset --hard`. If it was `git add`ed, a blob remains, findable with `git fsck --lost-found`. Commit early, clean up later with rebase.
 :::
 
-One more tool worth knowing: `git bisect` finds the commit that introduced a bug using binary search, ruling out half the commits at each step.
+`git bisect` finds the commit that introduced a bug by binary search, halving the candidates each step.
 
 ```bash
 git bisect start
@@ -354,9 +349,13 @@ git bisect run ./mvnw -q test -Dtest=BookingPriceTest   # run the test automatic
 git bisect reset
 ```
 
+::::deep[The reflog as browser history]
+The reflog is like browser history: closed tabs can be reopened. The defaults are as above. A staged change's blob is a "dangling" blob. Commit often on your own branch.
+::::
+
 ## 6. The code review flow with pull requests
 
-**Key idea:** every change to `main` goes through a small PR with green CI and at least one approval. Reviewers focus on design and correctness and leave style to the tools.
+**Key idea:** every change to `main` goes through a small PR with green CI and at least one approval; reviewers focus on design and correctness, machines handle style.
 
 ```mermaid
 sequenceDiagram
@@ -375,7 +374,7 @@ sequenceDiagram
   GH->>GH: Squash/merge into main, delete the branch
 ```
 
-The two habits that matter most: keep PRs small (ideally under 400 changed lines) and review your own diff before asking anyone else.
+The two most important habits: small PRs (ideally < 400 changed lines) and reviewing your own diff before asking anyone else.
 
 ::::deep[Checklist for PR authors and reviewers, and GitHub protections]
 As the **PR author**:
@@ -477,11 +476,12 @@ git reset --hard HEAD@{1}                            # recovered
 
 ## Remember
 
-- Can you explain when a merge is a fast-forward, when Git creates a merge commit, and what `--no-ff` is for?
-- Do you know when rebasing is safe, when it isn't, and why `--force-with-lease` beats `--force`?
-- Can you choose between `reset` and `revert`, and name the three modes of `reset`?
-- Can you argue for Git Flow or trunk-based for a team based on deploy frequency, number of versions and test trust?
-- Can you recover commits with the reflog, state its limit, and find a bad commit with `git bisect`?
+- [ ] Fast-forward when the target hasn't moved; `--no-ff` forces a merge commit.
+- [ ] After resolving conflicts, build and run the tests.
+- [ ] Rebase only your own branch; re-push with `--force-with-lease`.
+- [ ] Shared branches use `revert`; `reset` has three modes: soft, mixed, hard.
+- [ ] Pick Git Flow or trunk-based by deploy frequency, version count and test trust.
+- [ ] The reflog saves lost commits, not uncommitted changes; `git bisect` finds the bad commit.
 
 ## Useful phrases for interviews
 

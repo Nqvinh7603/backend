@@ -11,17 +11,17 @@ tags: [kernel, system-call, process, context-switch, linux-scheduler, cgroups]
 
 > Cụm bài **Hệ điều hành cho backend**: **1. Kernel, process và thread** · [2. Bộ nhớ ảo và page cache](/posts/bo-nho-ao-page-cache-va-jvm) · [3. I/O model và epoll](/posts/io-model-epoll-va-file-descriptor)
 
-OS hiện ra khi có sự cố: load average 40 mà CPU rảnh, `unable to create native thread` dù heap còn trống, pod bị throttle dù CPU usage thấp, request bị cắt mỗi lần deploy. Bài này nói về kernel, system call, process, thread, context switch và scheduler, rồi nối chúng với JVM và container. Nên đọc trước [Thread trong Java](/posts/thread-va-concurrency-co-ban).
+OS hiện ra khi có sự cố: load average 40 mà CPU rảnh, `unable to create native thread` dù heap còn trống, pod bị throttle dù CPU usage thấp, request bị cắt mỗi lần deploy. Bài này nối kernel, process, thread và scheduler với JVM và container; nên đọc trước [Thread trong Java](/posts/thread-va-concurrency-co-ban).
 
 :::summary
-- System call là một **trap** (chuyển sang kernel mode có chủ đích), không phải ngắt phần cứng. Mỗi lần ~100 ns đến vài µs; cái hại là gọi quá dày.
-- Với Linux, thread chỉ là một task (`task_struct`) dùng chung bảng trang. Platform thread Java là 1:1 với thread OS; virtual thread là M:N.
+- System call là một **trap**, không phải ngắt phần cứng; ~100 ns đến vài µs, cái hại là gọi quá dày.
+- Với Linux, thread chỉ là một task (`task_struct`) dùng chung bảng trang; platform thread Java là 1:1, virtual thread là M:N.
 - Context switch: trực tiếp 1–5 µs, gián tiếp (cache, TLB nguội) thường lớn hơn.
 - Load average trên Linux đếm cả task chờ đĩa (`D`), nên load cao chưa chắc là thiếu CPU.
-- CPU limit là quota theo chu kỳ 100 ms: usage trung bình thấp vẫn có thể bị throttle và tăng p99.
-- Bẫy số 1: `ENTRYPOINT` dạng shell khiến `sh` là PID 1, Java không nhận SIGTERM, không graceful shutdown.
+- CPU limit là quota theo chu kỳ 100 ms: usage trung bình thấp vẫn bị throttle, tăng p99.
+- Bẫy số 1: `ENTRYPOINT` dạng shell khiến `sh` là PID 1, Java không nhận SIGTERM.
 
-**Hình dung:** kernel là quầy lễ tân của toà nhà. Khách (ứng dụng) không tự vào kho mà phải ra quầy (system call); lễ tân quyết định ai dùng phòng họp (CPU) bao lâu.
+**Hình dung:** kernel là quầy lễ tân toà nhà: khách (ứng dụng) phải ra quầy (system call), lễ tân quyết định ai dùng phòng họp (CPU) bao lâu.
 :::
 
 ::::sheet
@@ -101,9 +101,7 @@ Dừng pod: Kubernetes gửi **SIGTERM** tới PID 1, chờ 30 giây rồi **SIG
 
 ## 1. Hệ điều hành và kernel
 
-**Ý chính:** kernel là lõi của hệ điều hành, chạy với quyền cao nhất và là phần duy nhất chạm thẳng vào phần cứng. Ứng dụng nhờ kernel dùng phần cứng qua system call.
-
-**Hệ điều hành** quản lý tài nguyên phần cứng (CPU, RAM, đĩa, card mạng) và cung cấp dịch vụ chung cho chương trình. Kernel luôn nằm trong bộ nhớ.
+**Ý chính:** kernel chạy với quyền cao nhất, là phần duy nhất chạm thẳng phần cứng; ứng dụng nhờ nó qua system call.
 
 ```mermaid
 flowchart TB
@@ -113,19 +111,21 @@ flowchart TB
   K --> D[Đĩa, card mạng]
 ```
 
-Cần lớp ở giữa vì ba lý do:
+| Lý do cần lớp giữa | Ví dụ |
+| --- | --- |
+| **Trừu tượng hoá** | Ứng dụng gọi `read(fd, buf, n)`, driver lo từng loại phần cứng |
+| **Bảo vệ** | Không ghi được vào bộ nhớ process khác; app lỗi chỉ chết một mình |
+| **Chia sẻ** | Hàng trăm process dùng chung vài core |
 
-- **Trừu tượng hoá**: ứng dụng chỉ gọi `read(fd, buf, n)`, driver lo giao thức của từng loại phần cứng.
-- **Bảo vệ**: ứng dụng chạy quyền thấp, không ghi được vào bộ nhớ của process khác; app lỗi chỉ chết một mình.
-- **Chia sẻ**: hàng trăm process dùng chung vài core, kernel chia thời gian CPU và bộ nhớ.
-
-Kernel làm bốn việc: quản lý process/thread, quản lý bộ nhớ, quản lý thiết bị, và cung cấp **system call**.
+::::deep[Hệ điều hành và bốn việc của kernel]
+**Hệ điều hành** quản lý tài nguyên phần cứng (CPU, RAM, đĩa, card mạng) và cung cấp dịch vụ chung cho chương trình. Kernel luôn nằm trong bộ nhớ, làm bốn việc: quản lý process/thread, quản lý bộ nhớ, quản lý thiết bị, và cung cấp **system call**. Ứng dụng chạy quyền thấp; kernel chia thời gian CPU và bộ nhớ.
+::::
 
 ## 2. User mode, kernel mode và system call
 
-**Ý chính:** ứng dụng chạy ở user mode, nơi CPU từ chối lệnh đặc quyền. Muốn đọc file hay gửi gói tin, nó gọi system call để chuyển sang kernel mode rồi quay về.
+**Ý chính:** ở user mode CPU từ chối lệnh đặc quyền; đọc file hay gửi gói tin phải qua system call sang kernel mode rồi quay về.
 
-Trên x86-64, kernel chạy ở ring 0 (**kernel mode**), ứng dụng ở ring 3 (**user mode**). Bộ nhớ cũng chia **kernel space** và **user space**. Trên Linux, vùng kernel được ánh xạ vào mọi process, nhưng các trang đó bị đánh dấu "chỉ kernel mode" trong bảng trang ([phần 2](/posts/bo-nho-ao-page-cache-va-jvm)).
+Trên x86-64, kernel chạy ở ring 0 (**kernel mode**), ứng dụng ở ring 3 (**user mode**).
 
 ```mermaid
 sequenceDiagram
@@ -140,12 +140,16 @@ sequenceDiagram
 ```
 
 :::pitfall[System call không phải là "ngắt" phần cứng]{level=mid}
-Hay gặp câu "gọi system call thì sinh ra interrupt". Điều đó chỉ đúng với Linux 32-bit cũ dùng `int 0x80` (ngắt mềm). Trên x86-64, glibc dùng lệnh `syscall`: CPU nhảy thẳng vào điểm vào của kernel, không qua bảng ngắt.
-
-Chính xác hơn là một **trap** (chuyển chế độ do chương trình yêu cầu), khác với **interrupt** do phần cứng gửi tới (card mạng có gói tin, timer hết time slice). Khi đọc số liệu: cột `in` của `vmstat` là ngắt phần cứng, không phải số system call.
+Chỉ Linux 32-bit cũ dùng `int 0x80` (ngắt mềm). Trên x86-64, glibc dùng lệnh `syscall`, nhảy thẳng vào kernel: đó là **trap**, khác **interrupt** do phần cứng gửi (gói tin tới, timer hết time slice).
 :::
 
-Mỗi system call tốn ~100 ns đến vài µs, cộng phần cache bị code kernel chiếm. Cái hại là gọi **quá nhiều lần**: `FileInputStream.read()` từng byte là mỗi byte một syscall; bọc `BufferedInputStream` (8 KB mỗi lần) giảm 8.000 lần. Xem process gọi gì bằng `strace -c -f -p <pid>` (làm process chậm hẳn) hoặc nhẹ hơn là `perf trace`.
+Mỗi system call ~100 ns đến vài µs; cái hại là gọi **quá nhiều lần**: `FileInputStream.read()` từng byte là mỗi byte một syscall, bọc `BufferedInputStream` (8 KB) giảm 8.000 lần. Xem bằng `strace -c -f -p <pid>` (làm chậm hẳn) hoặc `perf trace`.
+
+::::deep[Kernel space, interrupt và chi phí syscall]
+- Bộ nhớ cũng chia **kernel space** và **user space**. Trên Linux, vùng kernel được ánh xạ vào mọi process, nhưng các trang đó bị đánh dấu "chỉ kernel mode" trong bảng trang ([phần 2](/posts/bo-nho-ao-page-cache-va-jvm)).
+- Hay gặp câu "gọi system call thì sinh ra interrupt". Trên x86-64 CPU không qua bảng ngắt. Trap là chuyển chế độ do chương trình yêu cầu. Cột `in` của `vmstat` là ngắt phần cứng, không phải số system call.
+- Chi phí syscall còn cộng phần cache bị code kernel chiếm.
+::::
 
 ::::deep[vDSO: đọc giờ mà không vào kernel]
 :::til[`System.nanoTime()` thường không đi vào kernel]{level=senior}
@@ -157,7 +161,7 @@ Ngoại lệ: trên một số máy ảo, clocksource không hỗ trợ vDSO và
 
 ## 3. Thiết kế của Linux
 
-**Ý chính:** Linux là kernel đa nhiệm, mọi CPU ngang hàng, và monolithic: hầu hết dịch vụ (scheduler, file system, network stack, driver) chạy trong kernel mode. Vì thế tối ưu I/O trên Linux là giảm số lần qua lại user/kernel.
+**Ý chính:** Linux là kernel monolithic: scheduler, file system, network stack, driver đều chạy trong kernel mode, nên tối ưu I/O là giảm số lần qua lại user/kernel.
 
 ::::deep[Bốn đặc điểm thiết kế của Linux và so sánh monolithic, microkernel, hybrid]
 - **Multitasking**: nhiều tác vụ luân phiên dùng CPU.
@@ -176,11 +180,9 @@ Hệ quả cho backend: network stack và file system nằm trong kernel, nên t
 
 ## 4. Program, process và thread
 
-**Ý chính:** process là chương trình đang chạy, có bộ nhớ riêng; thread chạy bên trong và dùng chung bộ nhớ đó. Mỗi platform thread Java là một thread OS thật, nên số thread bị OS giới hạn, không phải heap.
+**Ý chính:** process có bộ nhớ riêng, thread chạy bên trong và dùng chung bộ nhớ đó; platform thread Java là thread OS thật, nên số thread bị OS giới hạn, không phải heap.
 
-- **Program**: file thực thi trên đĩa, dữ liệu tĩnh.
-- **Process**: chương trình đang chạy, có không gian địa chỉ riêng, file đang mở riêng.
-- **Thread**: luồng thực thi trong process. JVM có vài chục thread ngay cả khi bạn chưa tạo cái nào (GC, JIT, Finalizer...).
+**Program** là file thực thi trên đĩa; **process** là nó đang chạy; **thread** là luồng thực thi bên trong.
 
 ```mermaid
 stateDiagram-v2
@@ -208,47 +210,45 @@ Trạng thái trong `ps`/`top`:
 Linux tạo process bằng `fork()` (nhân bản process hiện tại) rồi `exec()` (thay bằng chương trình khác). Nhân bản bộ nhớ không đắt nhờ **copy-on-write**: cha và con dùng chung trang nhớ, chỉ trang nào bị ghi mới được sao chép. Redis dùng đúng cơ chế này để snapshot (`BGSAVE`), nên khi tải ghi cao, RAM thực tế lúc snapshot có thể tăng gần gấp đôi.
 ::::
 
-Thread trong cùng process dùng chung code, heap, file và socket; mỗi thread có thanh ghi, stack và thread-local riêng.
-
 | | Process | Thread |
 |---|---|---|
-| Không gian địa chỉ | riêng | chung |
-| Giao tiếp | IPC: pipe, socket | chung bộ nhớ, cần đồng bộ |
+| Không gian địa chỉ | riêng | chung (mỗi thread có thanh ghi, stack riêng) |
 | Một bên lỗi | bên kia không sao | có thể chết cả process |
 | Context switch | đổi bảng trang, mất TLB | không đổi bảng trang |
 
-(TLB: bộ nhớ đệm của CPU lưu các bản dịch địa chỉ ảo sang địa chỉ thật.)
-
 :::til[Với kernel Linux, thread cũng là một task]{level=mid}
-Linux không có cấu trúc riêng cho thread: process và thread đều là `task_struct`, lập lịch như nhau. Thread được tạo bằng `clone()` với cờ `CLONE_VM | CLONE_FILES | ...` nên dùng chung bảng trang và bảng file descriptor. Mỗi thread có TID riêng trong `/proc/<pid>/task/`.
-
-Vì vậy `top -H -p <pid>` liệt kê từng thread Java kèm %CPU. TID đổi sang hệ 16 khớp với `nid=0x...` trong thread dump của `jstack`: đó là cách tìm thread đang ăn CPU.
+Thread là `task_struct` tạo bằng `clone()` với `CLONE_VM | CLONE_FILES | ...`. `top -H -p <pid>` liệt kê từng thread; TID hệ 16 khớp `nid=0x...` trong `jstack`.
 :::
 
-Mỗi **platform thread** của Java ánh xạ **1:1** với một thread OS (`pthread_create` rồi `clone`). Hệ quả:
-
-- Mỗi thread có stack native, mặc định 1 MB bộ nhớ ảo trên Linux x64 (`-Xss`); chỉ phần dùng thật mới tốn RAM.
-- Lập lịch do kernel quyết định (`setPriority` gần như vô tác dụng trên Linux).
-- Số thread bị giới hạn bởi OS chứ không bởi heap.
+Platform thread Java ánh xạ **1:1** với thread OS (`pthread_create` rồi `clone`): stack native mặc định 1 MB bộ nhớ ảo trên Linux x64 (`-Xss`), lập lịch do kernel (`setPriority` gần như vô tác dụng).
 
 :::pitfall[`unable to create native thread` không phải lỗi thiếu heap]{level=mid}
-Lỗi này xảy ra khi `pthread_create` thất bại. Tăng `-Xmx` không giúp, có khi còn tệ hơn vì heap lấn chỗ bộ nhớ native. Nguyên nhân: chạm `ulimit -u`, `pids.max` của cgroup (PID limit của pod), `kernel.threads-max`, hoặc hết bộ nhớ ảo cho stack.
-
-Gốc rễ gần như luôn là tạo thread không giới hạn: `new Thread()` mỗi request, `newCachedThreadPool()` gặp tải đột biến, mỗi client tự tạo pool riêng. Đếm bằng `ls /proc/<pid>/task | wc -l`, rồi gom về vài pool có giới hạn hoặc dùng virtual thread cho việc chờ I/O.
+`pthread_create` thất bại vì chạm `ulimit -u`, `pids.max` của cgroup, `kernel.threads-max`, hoặc hết bộ nhớ ảo cho stack; tăng `-Xmx` không giúp. Đếm bằng `ls /proc/<pid>/task | wc -l`, gom về vài pool có giới hạn hoặc dùng virtual thread.
 :::
 
-**Virtual thread** (Java 21) là mô hình **M:N**: rất nhiều virtual thread chạy trên vài carrier thread (mặc định bằng số CPU). Khi chờ I/O, JVM tháo virtual thread khỏi carrier và cất stack lên heap; kernel không hề context switch. Chi tiết ở [ExecutorService, thread pool và virtual thread](/posts/executorservice-va-virtual-thread).
+**Virtual thread** (Java 21) là **M:N**: nhiều virtual thread chạy trên vài carrier thread (mặc định bằng số CPU); khi chờ I/O, JVM cất stack lên heap, kernel không context switch ([ExecutorService, thread pool và virtual thread](/posts/executorservice-va-virtual-thread)).
+
+::::deep[Thread chung gì, stack native và nguyên nhân tạo thread vô hạn]
+- Process có không gian địa chỉ riêng, file đang mở riêng. JVM có vài chục thread ngay cả khi bạn chưa tạo cái nào (GC, JIT, Finalizer...).
+- Thread trong cùng process dùng chung code, heap, file và socket; mỗi thread có thanh ghi, stack và thread-local riêng.
+- Giao tiếp giữa process qua IPC (pipe, socket); giữa thread qua bộ nhớ chung, cần đồng bộ.
+- TLB: bộ nhớ đệm của CPU lưu các bản dịch địa chỉ ảo sang địa chỉ thật.
+- Linux không có cấu trúc riêng cho thread; lập lịch như nhau. `clone()` với cờ trên dùng chung bảng trang và bảng file descriptor. Mỗi thread có TID riêng trong `/proc/<pid>/task/`. Đó là cách tìm thread đang ăn CPU.
+- Stack 1 MB chỉ phần dùng thật mới tốn RAM. Số thread bị giới hạn bởi OS chứ không bởi heap.
+- Tăng `-Xmx` có khi còn tệ hơn vì heap lấn chỗ bộ nhớ native. `pids.max` là PID limit của pod.
+- Gốc rễ gần như luôn là tạo thread không giới hạn: `new Thread()` mỗi request, `newCachedThreadPool()` gặp tải đột biến, mỗi client tự tạo pool riêng. Virtual thread dùng cho việc chờ I/O; JVM tháo virtual thread khỏi carrier khi chờ.
+::::
 
 ## 5. Context switch và scheduler
 
-**Ý chính:** một core chạy một thread tại một thời điểm; đổi thread là context switch, tốn 1–5 µs trực tiếp và nhiều hơn vì cache nguội. Scheduler của Linux chia CPU công bằng theo time slice vài ms.
+**Ý chính:** một core chạy một thread tại một thời điểm; đổi thread tốn 1–5 µs trực tiếp, nhiều hơn vì cache nguội.
 
-Khi **context switch**, kernel lưu thanh ghi và program counter của thread cũ vào `task_struct`, rồi nạp thanh ghi của thread mới. Khác process thì còn đổi bảng trang và mất một phần TLB. Chi phí **gián tiếp** lớn hơn vì cache L1/L2 còn đầy dữ liệu của thread cũ.
+Context switch lưu thanh ghi và program counter của thread cũ vào `task_struct`, nạp thread mới; khác process thì đổi thêm bảng trang.
 
-Có hai loại:
-
-- **Voluntary**: thread tự nhường vì phải chờ (I/O, lock, `park`). Nhiều là dấu hiệu chờ I/O hoặc tranh lock.
-- **Involuntary**: thread còn muốn chạy nhưng hết time slice. Nhiều là dấu hiệu oversubscription (nhiều thread cần CPU hơn số core) hoặc bị CPU quota hãm.
+| Loại | Nghĩa | Nhiều là dấu hiệu |
+| --- | --- | --- |
+| **Voluntary** | Tự nhường vì chờ (I/O, lock, `park`) | Chờ I/O hoặc tranh lock |
+| **Involuntary** | Hết time slice dù còn muốn chạy | Oversubscription hoặc bị CPU quota hãm |
 
 ```bash
 vmstat 1                       # cs: context switch/giây của cả máy, r: số task chờ CPU
@@ -266,42 +266,45 @@ Từ 2007 đến Linux 6.5 là **CFS**: mỗi task có `vruntime` (thời gian �
 - **nice** từ -20 đến 19 đổi trọng số. Chạy job batch với `nice -n 10` để nhường service chính.
 ::::
 
-**Load average** là số task trung bình đang chạy hoặc chờ CPU, và trên Linux tính cả task `D` (chờ đĩa, không ngắt được). Vì thế load 40 trên máy 8 core mà CPU rảnh thường là nghẽn đĩa hoặc NFS: xem cột `wa` và `b` của `vmstat`, rồi `iostat -x 1`.
-
-**Concurrency** là nhiều việc cùng tiến triển (có thể luân phiên trên một core); **parallelism** là nhiều việc chạy cùng lúc trên nhiều core. Hay gặp nguyên tắc: *trên một core, chạy A rồi B luôn nhanh hơn chạy xen kẽ*. Nguyên tắc này chỉ đúng một nửa.
+**Load average** đếm task đang chạy hoặc chờ CPU, trên Linux tính cả task `D` (chờ đĩa). Load 40 trên máy 8 core mà CPU rảnh thường là nghẽn đĩa hoặc NFS: xem `wa` và `b` của `vmstat`, rồi `iostat -x 1`.
 
 :::tradeoff[Tuần tự hay chia time slice trên ít core]{level=mid}
-**Đúng** với việc thuần CPU, đo bằng tổng thời gian và thời gian hoàn thành trung bình: chia nhỏ không bớt việc, chỉ thêm context switch và làm nguội cache. Ở bài tập 2 (16 việc trên 1 CPU), tổng gần bằng nhau nhưng xen kẽ làm việc đầu xong sau ~450 ms thay vì ~50 ms, trung bình ~800 ms thay vì ~440 ms.
-
-**Sai** ở hai chỗ quan trọng với backend:
-
-- Việc có chờ I/O: khi A chờ database thì CPU rảnh, cho B chạy là thắng rõ.
-- Độ trễ và công bằng: một request nặng 2 giây chạy tuần tự sẽ chặn mọi request 5 ms phía sau.
-
-Quy tắc thực tế: pool CPU-bound cỡ số core; pool chờ I/O lớn hơn (hoặc virtual thread); không để hai loại việc dùng chung pool.
+"Chạy A rồi B luôn nhanh hơn xen kẽ" chỉ đúng với việc thuần CPU: bài tập 2 (16 việc, 1 CPU) xen kẽ làm việc đầu xong sau ~450 ms thay vì ~50 ms, trung bình ~800 ms thay vì ~440 ms. Sai khi có chờ I/O và khi cần công bằng (request 2 giây chặn request 5 ms). Pool CPU-bound cỡ số core, pool chờ I/O lớn hơn, không chung pool.
 :::
+
+::::deep[Context switch gián tiếp, concurrency và parallelism]
+- Chi phí gián tiếp lớn hơn vì cache L1/L2 còn đầy dữ liệu thread cũ; khác process còn mất một phần TLB.
+- Oversubscription: nhiều thread cần CPU hơn số core.
+- **Concurrency** là nhiều việc cùng tiến triển (có thể luân phiên trên một core); **parallelism** là nhiều việc chạy cùng lúc trên nhiều core.
+- Với việc thuần CPU, đo bằng tổng thời gian và thời gian hoàn thành trung bình: chia nhỏ không bớt việc, chỉ thêm context switch và làm nguội cache; tổng gần bằng nhau.
+- Scheduler của Linux chia CPU công bằng theo time slice vài ms.
+::::
 
 ## 6. Process trong container: CPU quota, số CPU và signal
 
-**Ý chính:** CPU limit là quota theo từng chu kỳ 100 ms, nên container bị đóng băng được dù usage trung bình thấp. Java phải là PID 1 (hoặc được chuyển tiếp SIGTERM) thì mới graceful shutdown.
+**Ý chính:** CPU limit là quota mỗi chu kỳ 100 ms nên container bị đóng băng được dù usage thấp; Java phải là PID 1 thì mới graceful shutdown.
 
-`resources.limits.cpu: 1` của Kubernetes thành `cpu.max = 100000 100000` trong cgroup: mỗi chu kỳ 100 ms, mọi thread của container cộng lại được dùng 100 ms CPU. Nhiều core vô ích: 8 thread trên 8 core tiêu hết quota sau 12,5 ms, rồi **cả container** bị đóng băng 87,5 ms còn lại.
+`resources.limits.cpu: 1` thành `cpu.max = 100000 100000`: mỗi 100 ms, mọi thread cộng lại được 100 ms CPU. 8 thread trên 8 core tiêu hết quota sau 12,5 ms, rồi **cả container** đóng băng 87,5 ms.
 
 :::pitfall[CPU throttling làm tăng p99 dù usage trung bình còn thấp]{level=senior}
-Dashboard báo pod dùng 40% CPU limit, nhưng p99 thỉnh thoảng nhảy thêm 50–100 ms. Usage là trung bình theo phút, còn quota tính theo từng chu kỳ 100 ms: một đợt GC song song hoặc JIT cùng loạt request có thể đốt hết quota trong vài ms.
-
-Kiểm tra `nr_throttled` và `throttled_usec` trong `/sys/fs/cgroup/cpu.stat` (cgroup v2), hoặc metric `container_cpu_cfs_throttled_periods_total`. Bài tập 2 bị throttle 13/24 chu kỳ. Xử lý: giảm số thread song song cho khớp limit, tăng limit, hoặc chỉ đặt request mà không đặt limit cho service nhạy độ trễ.
+Pod dùng 40% limit nhưng p99 thỉnh thoảng thêm 50–100 ms, vì usage là trung bình theo phút còn quota tính từng 100 ms. Xem `nr_throttled`, `throttled_usec` trong `/sys/fs/cgroup/cpu.stat` hoặc `container_cpu_cfs_throttled_periods_total`. Sửa: bớt thread song song, tăng limit, hoặc chỉ đặt request.
 :::
 
-JVM từ JDK 10 (và 8u191) nhận biết container: `availableProcessors()` tính từ quota của cgroup, không phải số core của node. Con số này quyết định số thread GC, kích thước `ForkJoinPool.commonPool()`, số carrier của virtual thread, số event loop của Netty. Ghi đè bằng `-XX:ActiveProcessorCount=N`. Chỉ CPU **limit** ảnh hưởng con số này; không đặt limit thì JVM thấy mọi core của node. Đóng gói thành image cho đúng (Dockerfile nhiều stage, `MaxRAMPercentage`, non-root, `ENTRYPOINT` dạng exec) có ở [Docker cho Spring Boot](/posts/docker-cho-spring-boot).
+JVM từ JDK 10 (và 8u191) tính `availableProcessors()` từ quota cgroup, quyết định số thread GC, `ForkJoinPool.commonPool()`, carrier, event loop Netty; ghi đè bằng `-XX:ActiveProcessorCount=N`.
 
-**Signal và PID 1.** Khi dừng pod, Kubernetes gửi **SIGTERM** tới PID 1 của container, chờ `terminationGracePeriodSeconds` (mặc định 30 giây), rồi gửi **SIGKILL**. Exit code 143 là chết vì SIGTERM, 137 là SIGKILL (hoặc OOM killer, [phần 2](/posts/bo-nho-ao-page-cache-va-jvm)). JVM bắt SIGTERM và chạy shutdown hook; với `server.shutdown=graceful`, Spring Boot ngừng nhận request mới, chờ request đang chạy xong (tối đa `spring.lifecycle.timeout-per-shutdown-phase`), rồi đóng các bean. SIGTERM, readiness và `preStop` ghép lại thành rolling update không rớt request ra sao có ở [Chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary).
+Dừng pod: **SIGTERM** tới PID 1, chờ `terminationGracePeriodSeconds` (mặc định 30 giây), rồi **SIGKILL**; exit code 143 là SIGTERM, 137 là SIGKILL. `server.shutdown=graceful` cho Spring Boot chờ request đang chạy (tối đa `spring.lifecycle.timeout-per-shutdown-phase`).
 
 :::pitfall[ENTRYPOINT dạng shell làm Java không nhận được SIGTERM]{level=mid}
-Với `ENTRYPOINT java -jar app.jar` (dạng shell) hoặc `["sh", "-c", "java ..."]`, PID 1 là `sh` còn Java là process con. `sh` không chuyển tiếp signal, nên Spring không bao giờ graceful shutdown; sau grace period pod bị SIGKILL (137), request đang xử lý bị cắt.
-
-Sửa: dạng exec `["java", "-jar", "app.jar"]`, hoặc `exec java $JAVA_OPTS -jar app.jar` để Java thay chỗ shell thành PID 1. Cần init thật (dọn zombie, chuyển signal) thì dùng `tini` hoặc `docker run --init`.
+`ENTRYPOINT java -jar app.jar` hoặc `["sh", "-c", "java ..."]`: PID 1 là `sh`, không chuyển tiếp signal, pod bị SIGKILL (137). Sửa: `["java", "-jar", "app.jar"]`, hoặc `exec java $JAVA_OPTS -jar app.jar`; cần init thật thì `tini` hoặc `docker run --init`.
 :::
+
+::::deep[Throttling, JVM trong container và shutdown chi tiết]
+- Nhiều core vô ích khi quota đã hết. Một đợt GC song song hoặc JIT cùng loạt request có thể đốt hết quota trong vài ms. `cpu.stat` là của cgroup v2. Bài tập 2 bị throttle 13/24 chu kỳ. Không đặt limit cho service nhạy độ trễ.
+- Chỉ CPU **limit** ảnh hưởng `availableProcessors()`; không đặt limit thì JVM thấy mọi core của node, không phải số core theo quota. Đóng gói image đúng (Dockerfile nhiều stage, `MaxRAMPercentage`, non-root, `ENTRYPOINT` dạng exec) ở [Docker cho Spring Boot](/posts/docker-cho-spring-boot).
+- 137 cũng có thể là OOM killer. Graceful: Spring Boot ngừng nhận request mới, chờ request đang chạy xong rồi đóng các bean.
+- OOM killer ở [phần 2](/posts/bo-nho-ao-page-cache-va-jvm). JVM bắt SIGTERM và chạy shutdown hook. SIGTERM, readiness và `preStop` ghép thành rolling update không rớt request ở [Chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary).
+- Dạng shell: Java là process con, Spring không bao giờ graceful shutdown; sau grace period request đang xử lý bị cắt. `exec` để Java thay chỗ shell thành PID 1; init thật dọn zombie, chuyển signal.
+::::
 
 ## Bài tập
 
@@ -439,11 +442,12 @@ Kiểm chứng bằng `kubectl delete pod`: log có "Graceful shutdown complete"
 
 ## Ghi nhớ
 
-- Giải thích được vì sao system call là trap chứ không phải interrupt, và vì sao đọc từng byte không buffer lại chậm.
-- Phân biệt được process, thread (với kernel Linux), platform thread và virtual thread.
-- Biết khi nào load average cao là thiếu CPU, khi nào là nghẽn đĩa.
-- Giải thích được vì sao pod dùng 40% CPU limit vẫn bị throttle, và JVM thấy bao nhiêu CPU trong container.
-- Biết vì sao `ENTRYPOINT` dạng shell làm hỏng graceful shutdown và sửa thế nào.
+- [ ] System call là trap; đọc từng byte không buffer là mỗi byte một syscall.
+- [ ] Linux coi thread là task; platform thread 1:1, virtual thread M:N.
+- [ ] `unable to create native thread` là giới hạn OS, không phải heap.
+- [ ] Load average cao mà CPU rảnh: xem nghẽn đĩa.
+- [ ] Quota 100 ms làm pod 40% limit vẫn bị throttle; JVM thấy CPU theo limit.
+- [ ] `ENTRYPOINT` dạng exec để Java là PID 1 và nhận SIGTERM.
 
 ## Từ vựng tiếng Anh
 

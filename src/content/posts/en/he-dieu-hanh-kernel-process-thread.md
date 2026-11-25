@@ -11,17 +11,17 @@ tags: [kernel, system-call, process, context-switch, linux-scheduler, cgroups]
 
 > **Operating systems for backend engineers** series: **1. Kernel, processes and threads** · [2. Virtual memory and the page cache](/en/posts/bo-nho-ao-page-cache-va-jvm) · [3. I/O models and epoll](/en/posts/io-model-epoll-va-file-descriptor)
 
-The OS shows up when things go wrong: a load average of 40 with idle CPUs, `unable to create native thread` with plenty of free heap, a pod throttled at low CPU usage, requests cut off on every deploy. This post covers the kernel, system calls, processes, threads, context switches and the scheduler, and connects them to the JVM and to containers. If Java threads are new to you, read [Threads in Java](/en/posts/thread-va-concurrency-co-ban) first.
+The OS shows up during incidents: load average 40 with idle CPUs, `unable to create native thread` with plenty of heap, a pod throttled at low CPU usage, requests cut on every deploy. This post connects the kernel, processes, threads and the scheduler to the JVM and containers; read [Threads in Java](/en/posts/thread-va-concurrency-co-ban) first.
 
 :::summary
-- A system call is a **trap** (a deliberate switch into kernel mode), not a hardware interrupt. Each costs ~100 ns to a few µs; the damage comes from calling too often.
-- To Linux, a thread is just a task (`task_struct`) that shares a page table. Java platform threads are 1:1 with OS threads; virtual threads are M:N.
-- Context switch: 1–5 µs direct, and the indirect cost (cold caches, TLB) is usually bigger.
-- On Linux, load average also counts tasks waiting on disk (`D`), so high load doesn't always mean you're short on CPU.
-- A CPU limit is a quota per 100 ms period: low average usage can still be throttled and push p99 up.
-- Trap #1: a shell-form `ENTRYPOINT` makes `sh` PID 1, Java never sees SIGTERM, and there's no graceful shutdown.
+- A system call is a **trap**, not a hardware interrupt; ~100 ns to a few µs, and the harm is calling too often.
+- To Linux a thread is just a task (`task_struct`) sharing page tables; Java platform threads are 1:1, virtual threads M:N.
+- A context switch costs 1–5 µs directly, often more indirectly (cold caches, TLB).
+- Linux load average also counts tasks waiting on disk (`D`), so high load isn't necessarily a CPU shortage.
+- A CPU limit is a quota per 100 ms period: low average usage can still be throttled and raise p99.
+- Trap #1: a shell-form `ENTRYPOINT` makes `sh` PID 1, so Java never gets SIGTERM.
 
-**Picture it:** the kernel is a building's front desk. Guests (applications) can't walk into the storeroom and must ask at the desk (a system call); the desk decides who gets the meeting room (the CPU) and for how long.
+**Picture it:** the kernel is a building's front desk: guests (applications) must go through the desk (system calls), and the desk decides who uses the meeting room (CPU) and for how long.
 :::
 
 ::::sheet
@@ -101,9 +101,7 @@ Stopping a pod: Kubernetes sends **SIGTERM** to PID 1, waits 30 seconds, then **
 
 ## 1. The operating system and the kernel
 
-**Key idea:** the kernel is the core of the OS: it runs with the highest privilege and is the only part that touches the hardware directly. Applications reach the hardware through system calls.
-
-An **operating system** manages the hardware (CPU, RAM, disks, network cards) and provides common services to programs. The kernel is always resident in memory.
+**Key idea:** the kernel runs with the highest privilege and is the only part that touches hardware directly; applications ask it through system calls.
 
 ```mermaid
 flowchart TB
@@ -113,19 +111,21 @@ flowchart TB
   K --> D[Disks, network cards]
 ```
 
-There are three reasons for a layer in the middle:
+| Why a layer in between | Example |
+| --- | --- |
+| **Abstraction** | Apps call `read(fd, buf, n)`, drivers handle each kind of hardware |
+| **Protection** | Can't write another process's memory; a buggy app dies alone |
+| **Sharing** | Hundreds of processes share a few cores |
 
-- **Abstraction**: an application just calls `read(fd, buf, n)` and the driver deals with each device's protocol.
-- **Protection**: applications run unprivileged and can't write into another process's memory, so a buggy app only kills itself.
-- **Sharing**: hundreds of processes share a few cores, and the kernel divides up CPU time and memory.
-
-The kernel does four jobs: manage processes and threads, manage memory, manage devices, and provide **system calls**.
+::::deep[The operating system and the kernel's four jobs]
+An **operating system** manages hardware resources (CPU, RAM, disks, network cards) and offers common services to programs. The kernel always stays in memory and does four jobs: managing processes/threads, managing memory, managing devices, and providing **system calls**. Applications run with low privilege; the kernel shares out CPU time and memory.
+::::
 
 ## 2. User mode, kernel mode and system calls
 
-**Key idea:** applications run in user mode, where the CPU refuses privileged instructions. To read a file or send a packet, they make a system call that switches into kernel mode and back.
+**Key idea:** in user mode the CPU refuses privileged instructions; reading a file or sending a packet goes through a system call into kernel mode and back.
 
-On x86-64 the kernel runs in ring 0 (**kernel mode**) and applications in ring 3 (**user mode**). Memory is split into **kernel space** and **user space** as well. On Linux the kernel is mapped into every process, but those pages are marked "kernel mode only" in the page table ([part 2](/en/posts/bo-nho-ao-page-cache-va-jvm)).
+On x86-64 the kernel runs in ring 0 (**kernel mode**) and applications in ring 3 (**user mode**).
 
 ```mermaid
 sequenceDiagram
@@ -140,12 +140,16 @@ sequenceDiagram
 ```
 
 :::pitfall[A system call is not a hardware interrupt]{level=mid}
-You often hear that "a system call generates an interrupt". That was only true for old 32-bit Linux, which used `int 0x80` (a software interrupt). On x86-64, glibc uses the dedicated `syscall` instruction: the CPU jumps straight to the kernel's entry point without going through the interrupt table.
-
-The precise word is a **trap** (a mode switch the program asks for), as opposed to an **interrupt** sent by hardware (a NIC with a packet, a timer ending a time slice). It matters when you read metrics: the `in` column of `vmstat` counts hardware interrupts, not system calls.
+Only old 32-bit Linux used `int 0x80` (a software interrupt). On x86-64, glibc uses the `syscall` instruction, which jumps straight into the kernel: a **trap**, unlike an **interrupt** sent by hardware (a packet arriving, a timer ending a time slice).
 :::
 
-Each system call costs ~100 ns to a few µs, plus the cache lines kernel code evicts. The damage comes from making **too many** of them: `FileInputStream.read()` one byte at a time is one syscall per byte; wrapping it in a `BufferedInputStream` (8 KB per call) cuts that by a factor of 8,000. To see what a process calls, use `strace -c -f -p <pid>` (which slows it down a lot) or the lighter `perf trace`.
+Each system call costs ~100 ns to a few µs; the harm is calling **too many times**: `FileInputStream.read()` byte by byte is one syscall per byte, and wrapping it in `BufferedInputStream` (8 KB) cuts that 8,000-fold. Watch with `strace -c -f -p <pid>` (slows the process a lot) or `perf trace`.
+
+::::deep[Kernel space, interrupts and syscall cost]
+- Memory is also split into **kernel space** and **user space**. On Linux the kernel area is mapped into every process, but those pages are marked "kernel mode only" in the page tables ([part 2](/en/posts/bo-nho-ao-page-cache-va-jvm)).
+- You often hear "a system call raises an interrupt". On x86-64 the CPU doesn't go through the interrupt table. A trap is a mode switch requested by the program. The `in` column of `vmstat` counts hardware interrupts, not system calls.
+- Syscall cost also includes the cache space taken by kernel code.
+::::
 
 ::::deep[vDSO: reading the clock without entering the kernel]
 :::til[`System.nanoTime()` usually never enters the kernel]{level=senior}
@@ -157,7 +161,7 @@ The exception: on some VMs the clocksource doesn't support the vDSO and every cl
 
 ## 3. How Linux is designed
 
-**Key idea:** Linux is a multitasking kernel where all CPUs are peers, and it's monolithic: most services (scheduler, file systems, network stack, drivers) run in kernel mode. That's why optimizing I/O on Linux means crossing the user/kernel boundary less often.
+**Key idea:** Linux is a monolithic kernel: the scheduler, file systems, network stack and drivers all run in kernel mode, so I/O tuning means fewer user/kernel round trips.
 
 ::::deep[Linux's four design traits, and monolithic vs microkernel vs hybrid]
 - **Multitasking**: many tasks take turns on the CPU.
@@ -176,11 +180,9 @@ What it means for backend work: the network stack and file systems live in the k
 
 ## 4. Programs, processes and threads
 
-**Key idea:** a process is a running program with its own memory; a thread runs inside it and shares that memory. Every Java platform thread is a real OS thread, so the thread count is limited by the OS, not by the heap.
+**Key idea:** a process has its own memory, threads run inside it and share that memory; Java platform threads are real OS threads, so the OS caps their number, not the heap.
 
-- **Program**: an executable file on disk; static data.
-- **Process**: a running program with its own address space and its own open files.
-- **Thread**: a flow of execution inside a process. A JVM has dozens of threads before you create any (GC, JIT, Finalizer...).
+A **program** is an executable on disk; a **process** is that program running; a **thread** is a line of execution inside it.
 
 ```mermaid
 stateDiagram-v2
@@ -208,47 +210,45 @@ States in `ps`/`top`:
 Linux creates processes with `fork()` (clone the current process) followed by `exec()` (replace it with another program). Cloning memory is cheap thanks to **copy-on-write**: parent and child share pages, and a page is copied only when one side writes to it. Redis snapshots (`BGSAVE`) rely on exactly this, which is why memory usage can nearly double during a snapshot under heavy writes.
 ::::
 
-Threads in a process share code, heap, files and sockets; each thread has its own registers, stack and thread-locals.
-
 | | Process | Thread |
 |---|---|---|
-| Address space | its own | shared |
-| Communication | IPC: pipes, sockets | shared memory, needs synchronization |
-| One side crashes | the other is fine | can kill the whole process |
-| Context switch | page table switch, TLB loss | no page table switch |
-
-(TLB: the CPU's cache of virtual-to-physical address translations.)
+| Address space | own | shared (each thread has its own registers, stack) |
+| One side crashes | the other is fine | can take down the whole process |
+| Context switch | swaps page tables, loses TLB | no page-table swap |
 
 :::til[To the Linux kernel, a thread is just another task]{level=mid}
-Linux has no separate structure for threads: processes and threads are both `task_struct` and are scheduled the same way. A thread is created with `clone()` and flags like `CLONE_VM | CLONE_FILES | ...`, so it shares the page table and file descriptor table. Each thread has its own TID under `/proc/<pid>/task/`.
-
-That's why `top -H -p <pid>` lists individual Java threads with their %CPU. The TID in hex matches `nid=0x...` in a `jstack` thread dump: that's how you find the thread that's burning CPU.
+A thread is a `task_struct` created by `clone()` with `CLONE_VM | CLONE_FILES | ...`. `top -H -p <pid>` lists each thread; the TID in hex matches `nid=0x...` in `jstack`.
 :::
 
-Each Java **platform thread** maps **1:1** onto an OS thread (`pthread_create`, then `clone`). Consequences:
-
-- Every thread has a native stack, 1 MB of virtual memory by default on Linux x64 (`-Xss`); only the touched part uses real RAM.
-- Scheduling is the kernel's call (`setPriority` does almost nothing on Linux by default).
-- The thread count is limited by the OS, not by the heap.
+Java platform threads map **1:1** to OS threads (`pthread_create`, then `clone`): a native stack of 1 MB virtual memory by default on Linux x64 (`-Xss`), scheduled by the kernel (`setPriority` does almost nothing on Linux).
 
 :::pitfall[`unable to create native thread` is not a heap problem]{level=mid}
-This error means `pthread_create` failed. Raising `-Xmx` won't help; it can even make things worse because a bigger heap leaves less room for native memory. Causes: hitting `ulimit -u`, the cgroup's `pids.max` (the pod PID limit), `kernel.threads-max`, or running out of virtual memory for stacks.
-
-The root cause is almost always unbounded thread creation: `new Thread()` per request, `newCachedThreadPool()` under a traffic spike, every client library creating its own pool. Count threads with `ls /proc/<pid>/task | wc -l`, then consolidate into a few bounded pools or use virtual threads for I/O waits.
+`pthread_create` failed because of `ulimit -u`, the cgroup's `pids.max`, `kernel.threads-max`, or no virtual memory left for stacks; raising `-Xmx` doesn't help. Count with `ls /proc/<pid>/task | wc -l`, then consolidate into a few bounded pools or use virtual threads.
 :::
 
-**Virtual threads** (Java 21) are an **M:N** model: many virtual threads run on a handful of carrier threads (one per CPU by default). When a virtual thread waits on I/O, the JVM unmounts it from its carrier and parks its stack on the heap; the kernel never does a context switch. Details in [ExecutorService, thread pools and virtual threads](/en/posts/executorservice-va-virtual-thread).
+**Virtual threads** (Java 21) are **M:N**: many virtual threads on a few carrier threads (by default the CPU count); while waiting on I/O the JVM parks the stack on the heap and the kernel does no context switch ([ExecutorService, thread pools and virtual threads](/en/posts/executorservice-va-virtual-thread)).
+
+::::deep[What threads share, native stacks and unbounded thread creation]
+- A process has its own address space and open files. The JVM has dozens of threads before you create any (GC, JIT, Finalizer...).
+- Threads in one process share code, heap, files and sockets; each has its own registers, stack and thread-locals.
+- Processes communicate through IPC (pipes, sockets); threads through shared memory, which needs synchronization.
+- TLB: the CPU cache that holds virtual-to-physical address translations.
+- Linux has no separate structure for threads; they're scheduled the same way. `clone()` with those flags shares page tables and the file descriptor table. Each thread has its own TID under `/proc/<pid>/task/`. That's how you find the thread burning CPU.
+- Of the 1 MB stack, only what's actually used costs RAM. The OS caps the thread count, not the heap.
+- Raising `-Xmx` can even make it worse, because the heap crowds out native memory. `pids.max` is the pod's PID limit.
+- The root cause is almost always unbounded thread creation: `new Thread()` per request, `newCachedThreadPool()` hit by a burst, every client creating its own pool. Virtual threads suit I/O waits; the JVM unmounts a virtual thread from its carrier while it waits.
+::::
 
 ## 5. Context switches and the scheduler
 
-**Key idea:** a core runs one thread at a time; switching threads is a context switch, costing 1–5 µs directly and more through cold caches. The Linux scheduler shares the CPU fairly in time slices of a few ms.
+**Key idea:** a core runs one thread at a time; switching costs 1–5 µs directly, more through cold caches.
 
-During a **context switch**, the kernel saves the old thread's registers and program counter into its `task_struct`, then loads the new thread's registers. Between processes it also switches the page table and loses part of the TLB. The **indirect** cost is larger because the L1/L2 caches are still full of the old thread's data.
+A context switch saves the old thread's registers and program counter into its `task_struct` and loads the new one; across processes it also swaps page tables.
 
-There are two kinds:
-
-- **Voluntary**: the thread gives up the CPU because it has to wait (I/O, a lock, `park`). Lots of these point to I/O waits or lock contention.
-- **Involuntary**: the thread still wants to run but its time slice is over. Lots of these point to oversubscription (more threads wanting CPU than there are cores) or a CPU quota.
+| Kind | Meaning | Many of them suggest |
+| --- | --- | --- |
+| **Voluntary** | Yields to wait (I/O, lock, `park`) | Waiting on I/O or lock contention |
+| **Involuntary** | Time slice ran out while still runnable | Oversubscription or a CPU quota |
 
 ```bash
 vmstat 1                       # cs: context switches/s machine-wide, r: tasks waiting for a CPU
@@ -266,42 +266,45 @@ The common ideas:
 - **nice** from -20 to 19 changes a task's weight. Run batch jobs with `nice -n 10` so they yield to the main service.
 ::::
 
-**Load average** is the average number of tasks running or waiting for a CPU, and on Linux it also counts `D` tasks (uninterruptible disk waits). So a load of 40 on an 8-core box with idle CPUs is usually a disk or NFS bottleneck: check the `wa` and `b` columns of `vmstat`, then `iostat -x 1`.
-
-**Concurrency** means several tasks make progress over the same period (possibly by taking turns on one core); **parallelism** means several tasks run at the same instant on several cores. A common principle says: *on one core, running A then B is always faster than interleaving them*. That's only half true.
+**Load average** counts tasks running or waiting for CPU, and on Linux also tasks in `D` (waiting on disk). Load 40 on an 8-core box with idle CPUs usually means a disk or NFS bottleneck: check `wa` and `b` in `vmstat`, then `iostat -x 1`.
 
 :::tradeoff[Sequential versus time-sliced on few cores]{level=mid}
-**True** for pure CPU work, measured by total time and average completion time: slicing doesn't reduce the work, it only adds context switches and cold caches. In exercise 2 (16 tasks on 1 CPU), the totals are nearly equal, but interleaving makes the first task finish after ~450 ms instead of ~50 ms, and the average after ~800 ms instead of ~440 ms.
-
-**False** in two places that matter for backends:
-
-- Tasks that wait on I/O: while A waits for the database the CPU is idle, so letting B run is a clear win.
-- Latency and fairness: one 2-second request run to completion blocks every 5 ms request behind it.
-
-Rule of thumb: size CPU-bound pools to the core count, give I/O-bound work more threads (or virtual threads), and never let the two share a pool.
+"Running A then B always beats interleaving" holds only for pure CPU work: in exercise 2 (16 jobs, 1 CPU) interleaving finishes the first job after ~450 ms instead of ~50 ms, the average after ~800 ms instead of ~440 ms. It's wrong when there's I/O waiting and when fairness matters (a 2-second request blocks 5 ms ones). CPU-bound pools sized to the cores, I/O-wait pools larger, never one shared pool.
 :::
+
+::::deep[Indirect switch costs, concurrency and parallelism]
+- The indirect cost is larger because L1/L2 caches are full of the old thread's data; across processes part of the TLB is lost too.
+- Oversubscription: more threads want CPU than there are cores.
+- **Concurrency** is several tasks making progress (possibly interleaved on one core); **parallelism** is several tasks running at the same instant on several cores.
+- For pure CPU work, measured by total time and mean completion time: slicing doesn't reduce work, it only adds switches and cools caches; totals are almost equal.
+- The Linux scheduler shares CPU fairly in time slices of a few ms.
+::::
 
 ## 6. Processes in containers: CPU quotas, CPU counts and signals
 
-**Key idea:** a CPU limit is a quota per 100 ms period, so a container can be frozen even at low average usage. Java has to be PID 1 (or have SIGTERM forwarded to it) to shut down gracefully.
+**Key idea:** a CPU limit is a quota per 100 ms period, so a container can freeze at low usage; Java must be PID 1 to shut down gracefully.
 
-A Kubernetes `resources.limits.cpu: 1` becomes `cpu.max = 100000 100000` in the cgroup: in every 100 ms period, all of the container's threads together may use 100 ms of CPU. Many cores don't help: 8 threads on 8 cores burn the quota in 12.5 ms, and then the **whole container** is frozen for the remaining 87.5 ms.
+`resources.limits.cpu: 1` becomes `cpu.max = 100000 100000`: every 100 ms, all threads together get 100 ms of CPU. Eight threads on 8 cores burn the quota in 12.5 ms, then **the whole container** freezes for 87.5 ms.
 
 :::pitfall[CPU throttling raises p99 even when average usage looks low]{level=senior}
-The dashboard says the pod uses 40% of its CPU limit, yet p99 occasionally jumps by 50–100 ms. Usage is averaged per minute, while the quota is enforced per 100 ms period: a parallel GC cycle or a JIT burst together with a wave of requests can burn the quota in a few ms.
-
-Check `nr_throttled` and `throttled_usec` in `/sys/fs/cgroup/cpu.stat` (cgroup v2), or the `container_cpu_cfs_throttled_periods_total` metric. Exercise 2 was throttled in 13 of 24 periods. Fixes: fewer threads running in parallel to match the limit, a higher limit, or requests without limits for latency-sensitive services.
+The pod uses 40% of its limit, but p99 occasionally gains 50–100 ms, because usage is a per-minute average while the quota is per 100 ms. Check `nr_throttled`, `throttled_usec` in `/sys/fs/cgroup/cpu.stat` or `container_cpu_cfs_throttled_periods_total`. Fix: fewer parallel threads, a higher limit, or requests only.
 :::
 
-Since JDK 10 (and 8u191) the JVM is container-aware: `availableProcessors()` is derived from the cgroup quota, not from the node's core count. That number drives the GC thread count, the size of `ForkJoinPool.commonPool()`, the number of virtual-thread carriers and Netty's event loops. Override it with `-XX:ActiveProcessorCount=N`. Only the CPU **limit** affects it; without a limit the JVM sees every core on the node. Packaging it into an image properly (multi-stage Dockerfile, `MaxRAMPercentage`, non-root, exec-form `ENTRYPOINT`) is in [Docker for Spring Boot](/en/posts/docker-cho-spring-boot).
+Since JDK 10 (and 8u191) the JVM derives `availableProcessors()` from the cgroup quota, which sets GC threads, `ForkJoinPool.commonPool()`, carriers and Netty event loops; override with `-XX:ActiveProcessorCount=N`.
 
-**Signals and PID 1.** To stop a pod, Kubernetes sends **SIGTERM** to PID 1 in the container, waits `terminationGracePeriodSeconds` (30 s by default), then sends **SIGKILL**. Exit code 143 means death by SIGTERM; 137 means SIGKILL (or the OOM killer, see [part 2](/en/posts/bo-nho-ao-page-cache-va-jvm)). The JVM catches SIGTERM and runs shutdown hooks; with `server.shutdown=graceful`, Spring Boot stops accepting new requests, waits for in-flight ones (up to `spring.lifecycle.timeout-per-shutdown-phase`), then closes its beans. How SIGTERM, readiness and `preStop` combine into a rolling update that drops no requests is in [Deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
+Stopping a pod: **SIGTERM** to PID 1, wait `terminationGracePeriodSeconds` (30 seconds by default), then **SIGKILL**; exit code 143 is SIGTERM, 137 is SIGKILL. `server.shutdown=graceful` makes Spring Boot wait for in-flight requests (up to `spring.lifecycle.timeout-per-shutdown-phase`).
 
 :::pitfall[A shell-form ENTRYPOINT keeps SIGTERM away from Java]{level=mid}
-With `ENTRYPOINT java -jar app.jar` (shell form) or `["sh", "-c", "java ..."]`, PID 1 is `sh` and Java is its child. `sh` doesn't forward signals, so Spring never shuts down gracefully; after the grace period the pod gets SIGKILL (137) and in-flight requests are cut off.
-
-Fix: use the exec form `["java", "-jar", "app.jar"]`, or `exec java $JAVA_OPTS -jar app.jar` so Java replaces the shell as PID 1. If you need a real init (reaping zombies, forwarding signals), use `tini` or `docker run --init`.
+`ENTRYPOINT java -jar app.jar` or `["sh", "-c", "java ..."]`: PID 1 is `sh`, which doesn't forward signals, so the pod gets SIGKILL (137). Fix: `["java", "-jar", "app.jar"]`, or `exec java $JAVA_OPTS -jar app.jar`; for a real init use `tini` or `docker run --init`.
 :::
+
+::::deep[Throttling, the JVM in containers and shutdown in detail]
+- More cores don't help once the quota is spent. A parallel GC cycle or JIT plus a burst of requests can burn the quota in a few ms. `cpu.stat` is cgroup v2. Exercise 2 was throttled in 13/24 periods. Don't set a limit on latency-sensitive services.
+- Only the CPU **limit** affects `availableProcessors()`; without a limit the JVM sees every core of the node, not a quota-based count. Building the image correctly (multi-stage Dockerfile, `MaxRAMPercentage`, non-root, exec-form `ENTRYPOINT`) is in [Docker for Spring Boot](/en/posts/docker-cho-spring-boot).
+- 137 can also be the OOM killer. Graceful: Spring Boot stops accepting new requests, waits for in-flight ones, then closes the beans.
+- The OOM killer is in [part 2](/en/posts/bo-nho-ao-page-cache-va-jvm). The JVM catches SIGTERM and runs shutdown hooks. How SIGTERM, readiness and `preStop` combine into a rolling update that drops no requests is in [Deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
+- Shell form: Java is a child process, Spring never shuts down gracefully, and in-flight requests are cut after the grace period. `exec` makes Java replace the shell as PID 1; a real init reaps zombies and forwards signals.
+::::
 
 ## Exercises
 
@@ -439,11 +442,12 @@ Verify with `kubectl delete pod`: the log shows "Graceful shutdown complete" and
 
 ## Remember
 
-- Explain why a system call is a trap rather than an interrupt, and why unbuffered byte-by-byte reads are slow.
-- Tell apart processes, threads (as the Linux kernel sees them), platform threads and virtual threads.
-- Know when a high load average means you're short on CPU and when it means a disk bottleneck.
-- Explain why a pod at 40% of its CPU limit still gets throttled, and how many CPUs the JVM sees in a container.
-- Know why a shell-form `ENTRYPOINT` breaks graceful shutdown and how to fix it.
+- [ ] A system call is a trap; unbuffered byte reads are one syscall per byte.
+- [ ] Linux treats threads as tasks; platform threads 1:1, virtual threads M:N.
+- [ ] `unable to create native thread` is an OS limit, not the heap.
+- [ ] High load average with idle CPUs: look for a disk bottleneck.
+- [ ] The 100 ms quota throttles a pod at 40% of its limit; the JVM sees CPUs from the limit.
+- [ ] Exec-form `ENTRYPOINT` so Java is PID 1 and gets SIGTERM.
 
 ## Useful phrases for interviews
 

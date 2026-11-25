@@ -91,11 +91,7 @@ History is **immutable**: amend creates a **new** commit with a new hash. Before
 
 **Key idea:** a version control system (VCS) tracks changes to a set of files over time. Git is the most widely used distributed VCS: every clone carries the full history.
 
-A VCS lets you:
-
-- Save and label versions (tags, releases) and look at the code as it was at any earlier version.
-- Compare (diff) two versions and undo changes.
-- Find out who changed a line, when, and why (`git blame`, commit messages).
+A VCS lets you save and label versions (tags, releases), look at older code, diff and undo changes, and find out who changed a line, when and why (`git blame`, commit messages).
 
 :::tradeoff[Centralized vs distributed version control]{level=junior}
 | | Centralized | Distributed |
@@ -122,7 +118,7 @@ git init -b main    # name the default branch main (Git >= 2.28)
 
 **Key idea:** you edit files in the working directory, pick which changes go into the commit with `git add` (moving them to the staging area), then `git commit` packages exactly what is staged into a point in history.
 
-Unlike "Save" (one file), a **commit** bundles changes across many files with an author, a timestamp and an explanation. After touching a dozen files it's hard to remember which change belongs where, hence the **staging area** (also called the *index*): you move finished changes into it as you work.
+Unlike "Save", a **commit** bundles changes across many files with an author, a timestamp and an explanation. The **staging area** (*index*) is the draft of your next commit: you move finished changes into it as you work.
 
 ```mermaid
 flowchart LR
@@ -131,10 +127,6 @@ flowchart LR
   REPO -- git restore / git switch --> WD
   SA -->|"git restore --staged"| WD
 ```
-
-- **Working directory**: the files you see and edit.
-- **Staging area**: the draft of your next commit.
-- **Repository**: the chain of commits; each `git commit` appends a new one.
 
 ```bash
 git status                 # what's modified, what's staged, what's untracked
@@ -147,7 +139,7 @@ git commit -m "feat(hotel): add search by city"
 git log --oneline --graph --decorate
 ```
 
-Every commit has a **hash** (a 40-character SHA-1 such as `a1b2c3d...`; Git is gradually adding SHA-256 support). It's computed from the content, so changing one byte gives a different hash.
+Every commit has a **hash** (a 40-character SHA-1 such as `a1b2c3d...`; Git is gradually adding SHA-256 support) computed from the content: change one byte and the hash changes.
 
 :::pitfall[`git add .` makes it easy to stage junk]{level=junior}
 `git add .` makes it easy to stage logs, `.env` or build output. Add a `.gitignore` in the very first commit and read `git status` before every commit.
@@ -157,7 +149,7 @@ Every commit has a **hash** (a 40-character SHA-1 such as `a1b2c3d...`; Git is g
 
 **Key idea:** Git is a content-addressable store (a key-value store where the key is the hash of the content and the value is the compressed content). A commit points to a tree (a directory), a tree points to blobs (file contents), and a branch is just a pointer to a commit.
 
-This is a classic senior interview question. There are four object types:
+A classic senior interview question. Four object types:
 
 | Object | Holds |
 | --- | --- |
@@ -180,12 +172,12 @@ flowchart TB
   HEAD([HEAD]) --> MAIN
 ```
 
-Four consequences:
-
-- **A commit is a snapshot, not a diff.** Unchanged files reuse the exact same blob, so the repo doesn't double in size. Later, Git also packs objects into *packfiles* using delta compression.
-- **History is immutable.** A commit's hash depends on its parent's hash. "Editing" an old commit (amend, rebase) really *creates a new commit*; the old one stays until garbage collection.
-- **A branch is a tiny file holding a hash.** `refs/heads/main` is a 41-byte text file, so creating a branch costs almost nothing.
-- **HEAD** points to the current branch, or directly at a commit (*detached HEAD*).
+| Consequence | Why |
+| --- | --- |
+| **A commit is a snapshot, not a diff** | Unchanged files reuse the same blob, so the repo doesn't balloon; Git also packs objects into *packfiles* with deltas |
+| **History is immutable** | A commit's hash depends on its parent's; amend and rebase *create new commits*, the old ones stay until garbage collection |
+| **Branches are nearly free** | `refs/heads/main` is a 41-byte text file holding a hash |
+| **HEAD** | Points to the current branch, or directly at a commit (*detached HEAD*) |
 
 ::::deep[Commands to inspect the object model]
 ```bash
@@ -238,17 +230,19 @@ BREAKING CHANGE: clients must call GET /api/v1/hotels with query params.
 ::::
 
 :::pitfall[Formatting changes are `style`, not `refactor`]{level=junior}
-Note: in the spec, pure *formatting* changes are `style`; `refactor` means restructuring without a behaviour change. There are also `perf`, `test`, `build` and `ci`. A `!` or a `BREAKING CHANGE:` footer flags an incompatible change, and semantic-release uses it to bump the major version.
+In the spec, pure *formatting* changes are `style`; `refactor` means restructuring without a behaviour change. There are also `perf`, `test`, `build` and `ci`. A `!` or a `BREAKING CHANGE:` footer flags an incompatible change; semantic-release uses it to bump the major version.
 :::
 
-**Commit hygiene**: what a senior notices when reading someone's history.
+**Commit hygiene** a senior notices when reading history:
 
-1. **One commit, one idea.** Don't mix "fix the bug" with "rename a variable everywhere"; split with `git add -p`.
-2. **Every commit builds and passes tests**, which is what makes `git bisect` (finding the commit that broke something by halving the history) usable.
-3. **Imperative subject line, roughly 72 characters max**: "add", not "added" or "adding".
-4. **The body explains *why***; the diff already shows *what*.
-5. **Never commit secrets.** If one gets pushed, treat it as leaked: rotate it first, then scrub history (`git filter-repo`).
-6. Clean up "wip" and "fix typo" commits **before** opening the PR (interactive rebase or squash), not after it's merged.
+| Rule | Detail |
+| --- | --- |
+| **One commit, one idea** | Don't mix "fix the bug" with "rename a variable everywhere"; split with `git add -p` |
+| **Every commit builds and passes tests** | So `git bisect` (halving history to find the breaking commit) works |
+| **Imperative subject, roughly 72 characters max** | "add", not "added" or "adding" |
+| **The body explains *why*** | The diff already shows *what* |
+| **Never commit secrets** | Once pushed it's leaked: rotate first, then scrub history (`git filter-repo`) |
+| **Clean up "wip", "fix typo" before the PR** | Interactive rebase or squash, not after merging |
 
 ## 5. Everyday undo: restore and amend
 
@@ -290,11 +284,12 @@ Result: two commits produce just 7 objects: 3 blobs (`hello`, `world`, `world v2
 
 ## Remember
 
-- Can you name Git's three areas and the command that moves changes between them (`add`, `commit`, `restore`, `restore --staged`)?
-- Can you explain why commits are snapshots yet the repo doesn't double in size?
-- Can you say what a branch and HEAD really are, and why amend/rebase change hashes?
-- Do you know when amending is fine and when you must add a fix-up commit?
-- Do you know the first thing to do after pushing a secret?
+- [ ] Git's three areas and the commands between them: `add`, `commit`, `restore`, `restore --staged`.
+- [ ] A commit is a snapshot yet the repo doesn't double, because blobs are reused by hash.
+- [ ] A branch is a file holding a hash, HEAD points at a branch; amend/rebase change hashes.
+- [ ] Amend only unpushed commits; once pushed, add a fixing commit.
+- [ ] Messages follow `type(scope): description`; formatting is `style`.
+- [ ] Pushed a secret: rotate it now, scrub history later.
 
 ## Useful phrases for interviews
 

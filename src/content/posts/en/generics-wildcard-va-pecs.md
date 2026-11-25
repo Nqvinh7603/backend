@@ -11,7 +11,7 @@ tags: [wildcard, pecs, upper-bounded-wildcard, lower-bounded-wildcard, wildcard-
 
 > **Java generics** series: [1. Generic classes, methods, bounded types](/en/posts/generics-trong-java) · **2. Wildcards and PECS** · [3. Type erasure and type tokens](/en/posts/generics-type-erasure)
 
-[Part 1](/en/posts/generics-trong-java) ended with invariance: a `List<Integer>` isn't a `List<Number>`, which is safe but rigid. This post covers **wildcards** (`<?>`, `<? extends T>`, `<? super T>`) and the **PECS** rule, the tools that loosen it safely. After it you can pick the right wildcard for each parameter and read JDK signatures like `Collections.copy`, `Stream.map` and `List.sort` at a glance. Read part 1 first; why generics can't be checked at runtime is in [part 3](/en/posts/generics-type-erasure).
+[Part 1](/en/posts/generics-trong-java) ended with invariance: a `List<Integer>` isn't a `List<Number>`, which is safe but rigid. This post covers **wildcards** (`<?>`, `<? extends T>`, `<? super T>`) and the **PECS** rule, which loosen it safely and let you read JDK signatures like `Collections.copy`, `Stream.map` and `List.sort` at a glance; why generics can't be checked at runtime is in [part 3](/en/posts/generics-type-erasure).
 
 :::summary
 - `List<?>`: a list of some unknown type. Accepts any list, reads as `Object`, can't be added to (except `null`).
@@ -126,15 +126,13 @@ Write `legacyImport(List rows)` with a raw type, call `rows.add("A;500")`, and p
 
 ## 1. Wildcards and the PECS rule
 
-**Key idea:** the wildcard `?` means "some type I don't know exactly". Which kind you pick depends on whether the method **reads** from the parameter (`extends`) or **writes** into it (`super`).
+**Key idea:** the wildcard `?` is "some type I don't know exactly"; a method that **reads** from a parameter uses `extends`, one that **writes** into it uses `super`.
 
-Invariance means a generic type doesn't inherit along its type argument. The consequence: a method that sums a `List<Number>` rejects a `List<Integer>`, even though reading numbers out of a `List<Integer>` is perfectly safe. Wildcards exist to remove that rigidity.
+Because of invariance (a generic type doesn't inherit along its type argument), a method that sums a `List<Number>` rejects a `List<Integer>`, even though reading numbers from it is perfectly safe. Wildcards remove that rigidity.
 
 ### 1.1. Unbounded wildcard `<?>`
 
-**Key idea:** `List<?>` is the type-safe way to say "any list". Use it when the code doesn't depend on the element type.
-
-The operations you can use: `size()`, `isEmpty()`, `clear()`, `remove(...)`, and reading elements as `Object`.
+`List<?>` is the type-safe way to say "any list", for code that doesn't depend on the element type: `size()`, `isEmpty()`, `clear()`, `remove(...)`, reading elements as `Object`.
 
 ```java
 static void printAll(Collection<?> items) {
@@ -142,7 +140,7 @@ static void printAll(Collection<?> items) {
 }
 ```
 
-You can't `add` to a `List<?>` (except `null`), because the compiler doesn't know the real type to check against. Three things that often get mixed up:
+You can't `add` to a `List<?>` (except `null`), because the compiler doesn't know the real type. Three things that get mixed up:
 
 | | `List<Object>` | `List<?>` | `List` (raw) |
 | --- | --- | --- | --- |
@@ -153,7 +151,7 @@ You can't `add` to a `List<?>` (except `null`), because the compiler doesn't kno
 
 A raw `List` (a list written without its type argument) switches type checking off altogether, so it's no substitute for `List<?>`.
 
-When you really need to write into a `List<?>` (say, swapping two elements), use a **wildcard capture helper**. It's a private generic method that "captures" the unknown type as a named `T`:
+To write into a `List<?>` (say, swapping two elements), use a **wildcard capture helper**: a private generic method that "captures" the unknown type as a named `T`.
 
 ```java
 public static void swapFirstTwo(List<?> list) {
@@ -167,7 +165,7 @@ private static <T> void swapHelper(List<T> list) {
 }
 ```
 
-The public signature stays clean (`List<?>`) and the implementation stays type-safe. `Collections.swap` and `Collections.reverse` in the JDK use a `List<?>` signature for exactly this reason.
+The public signature stays clean and the implementation type-safe; `Collections.swap` and `Collections.reverse` use a `List<?>` signature this way.
 
 ::::deep[Comparison table: `List<?>` versus a type parameter `T`]
 Compared by what you can do with the list:
@@ -185,9 +183,7 @@ Compared by what you can do with the list:
 
 ### 1.2. Upper bounded wildcard `<? extends T>`
 
-**Key idea:** `? extends T` lets you **read** elements as `T`, but you **can't write** (except `null`).
-
-`List<? extends Number>` accepts `List<Number>`, `List<Integer>`, `List<Double>` and so on.
+`? extends T` lets you **read** `T` but **not write** (except `null`). `List<? extends Number>` accepts `List<Number>`, `List<Integer>`, `List<Double>` and so on.
 
 ```java
 static double sum(Collection<? extends Number> numbers) {
@@ -204,13 +200,11 @@ void broken(List<? extends Number> list) {
 }
 ```
 
-The reason you can't write: all the compiler knows is "a list of some subtype of `Number`". If it's actually a `List<Double>`, adding an `Integer` would corrupt it. No value other than `null` is guaranteed to fit every possible subtype.
+All the compiler knows is "a list of some subtype of `Number`": if it's actually a `List<Double>`, adding an `Integer` would corrupt it, so only `null` is guaranteed to fit.
 
 ### 1.3. Lower bounded wildcard `<? super T>`
 
-**Key idea:** `? super T` lets you **write** `T` (and its subtypes) in, but when you **read**, all you know for sure is that you get an `Object`.
-
-`List<? super Integer>` accepts `List<Integer>`, `List<Number>` and `List<Object>`.
+`? super T` lets you **write** `T` (and subtypes) in, but **reading** only guarantees an `Object`. `List<? super Integer>` accepts `List<Integer>`, `List<Number>` and `List<Object>`.
 
 ```java
 static void fillWithIndexes(List<? super Integer> out, int count) {
@@ -228,15 +222,7 @@ void readBack(List<? super Integer> list) {
 
 ### 1.4. PECS: Producer Extends, Consumer Super
 
-**Key idea:** a parameter you read `T` from takes `? extends T`, a parameter you write `T` into takes `? super T`. One that does both takes plain `T`.
-
-The rule was named by Joshua Bloch in *Effective Java*:
-
-- A parameter that **produces** `T` values for you to read → `? extends T`.
-- A parameter that **consumes** `T` values you write into it → `? super T`.
-- Both read and write → `T`, no wildcard.
-
-The classic example is a copy method, with the same signature as `Collections.copy` in the JDK:
+A parameter that **produces** `T` for you to read takes `? extends T`; one that **consumes** the `T` you write takes `? super T`; one that does both takes `T`. Joshua Bloch named the rule in *Effective Java*. The classic example is a copy method, with the same signature as `Collections.copy`:
 
 ```java
 // JDK: public static <T> void copy(List<? super T> dest, List<? extends T> src)
@@ -249,9 +235,7 @@ List<Number> numbers = new ArrayList<>();
 copyInto(numbers, ints);                 // T = Integer: src is List<Integer>, dest is List<Number>
 ```
 
-With a signature like `copy(List<T> dest, List<T> src)`, that call wouldn't compile: no single `T` is both `Number` and `Integer`.
-
-PECS is all over the JDK. Recognising it makes API signatures much faster to read:
+With `copy(List<T> dest, List<T> src)` that call wouldn't compile: no single `T` is both `Number` and `Integer`. PECS is all over the JDK:
 
 | API | Signature | PECS reading |
 | --- | --- | --- |
@@ -261,9 +245,7 @@ PECS is all over the JDK. Recognising it makes API signatures much faster to rea
 | `Stream.map` | `<R> map(Function<? super T, ? extends R> mapper)` | input is consumed, output is produced |
 | `Map.computeIfAbsent` | `computeIfAbsent(K key, Function<? super K, ? extends V> fn)` | same idea |
 
-Thanks to `Comparator<? super E>`, a `Comparator<Object>` (comparing by `toString`) or a `Comparator<Number>` can sort a `List<Integer>`.
-
-Subtyping once wildcards are involved (arrows point from subtype to supertype):
+Thanks to `Comparator<? super E>`, a `Comparator<Object>` (comparing by `toString`) or a `Comparator<Number>` can sort a `List<Integer>`. Subtyping with wildcards (arrows from subtype to supertype):
 
 ```mermaid
 flowchart BT
@@ -280,12 +262,14 @@ flowchart BT
 `List<Integer>` and `List<Number>` aren't connected directly, but both are subtypes of `List<? extends Number>`.
 
 :::tradeoff[Wildcard or type parameter in a method signature]{level=senior}
-`static void printAll(List<?> list)` and `static <T> void printAll(List<T> list)` accept the same arguments. How to choose:
+`static void printAll(List<?> list)` and `static <T> void printAll(List<T> list)` accept the same arguments.
 
-- The type parameter appears **only once** in the signature → use a wildcard; the signature is shorter and the intent ("I don't care about the type") is clearer.
-- You need to **link** several positions (input and output of the same type, two parameters of the same type), or write elements of that type → use `T`.
-- **Don't** return wildcard types (`List<? extends Number> find()`): callers would have to drag the wildcard around everywhere. Wildcards belong on parameters, not return types.
-- You can combine them: a wildcard in the public signature, with a private `<T>` helper in the implementation (wildcard capture).
+| Situation | Choose |
+| --- | --- |
+| The type parameter appears **only once** | A wildcard: shorter, says "I don't care about the type" |
+| You must **link** positions (input and output, two parameters of one type) or write | `T` |
+| Return types | **No** wildcards (`List<? extends Number> find()`): callers would drag them everywhere |
+| Both | A wildcard in the public signature, a private `<T>` helper inside (wildcard capture) |
 :::
 
 ::::deep[Two details that trip people up: `Collections.copy` and target typing with `List.of`]
@@ -517,11 +501,12 @@ Besides the wildcards, the new signatures also widen `List` to `Collection`/`Ite
 
 ## Remember
 
-- Can you explain why you can't `add` to a `List<? extends Number>`, and can't read an `Integer` out of a `List<? super Integer>`?
-- Can you tell `List<?>`, `List<Object>` and a raw `List` apart?
-- Can you read the signatures of `Collections.copy`, `List.sort` and `Stream.map` through PECS?
-- Do you know when to use a wildcard, when a type parameter, and why you never return a wildcard type?
-- Can you write the signature of a method that takes a mixed list of `InventoryItem<Integer>` and `InventoryItem<String>`?
+- [ ] You can't `add` to a `List<? extends Number>` or read an `Integer` from a `List<? super Integer>`.
+- [ ] Tell `List<?>`, `List<Object>` and raw `List` apart.
+- [ ] PECS: producer `extends`, consumer `super`, both means `T`.
+- [ ] Read `Collections.copy`, `List.sort`, `Stream.map` through PECS.
+- [ ] Wildcards for parameters used once; never return a wildcard type.
+- [ ] Write a method that accepts a mixed list of `InventoryItem<Integer>` and `InventoryItem<String>`.
 
 ## Useful phrases for interviews
 
