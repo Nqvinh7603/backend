@@ -11,16 +11,17 @@ tags: [rbac, permission-based-access, sso, oauth2, openid-connect]
 
 > **Backend security** series: [1. Encoding, hashing, encryption and signatures](/en/posts/ma-hoa-hash-va-chu-ky-so) · [2. Storing passwords and encrypting personal data](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · [3. Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10) · [4. Authentication: sessions, cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt) · **5. Authorization, SSO and OAuth2**
 
-Authentication answers "who are you"; authorization answers "what may you do, and to which data". The OWASP Top 10 (2021) puts **Broken Access Control** at number one. After this post you can pick an authorization model, assess a cookie-based SSO design, and tell OAuth2 from OpenID Connect; JWT structure is in [part 4](/en/posts/xac-thuc-session-cookie-va-jwt).
+Authentication answers "who are you"; authorization answers "what may you do, and to which data". The OWASP Top 10 (2021) puts **Broken Access Control** at number one; JWT structure is in [part 4](/en/posts/xac-thuc-session-cookie-va-jwt).
 
 :::summary
-- Plain RBAC checks roles in code (overlapping roles, role explosion, every change needs a deploy). Default: code checks permissions (`flights:create`), roles are runtime data.
-- Trap #1: checking a permission but not ownership is an IDOR. Put `owner_id`/`tenant_id` in the query, return 404.
-- Permissions in the JWT: no DB call, but stale until the token expires. 5–15 minute access tokens, re-check sensitive actions.
-- SSO via a parent-domain cookie: one domain only, every subdomain inside the trust boundary. Standard answer: central IdP + OIDC.
-- OAuth2 is delegation (access token), OIDC is authentication (ID token for login); user-facing apps: code + PKCE; service-to-service: client credentials.
+- Plain RBAC checks roles in code: overlapping roles, role explosion, every change needs a deploy.
+- Default: code checks permissions (`flights:create`), roles are data changed at runtime.
+- Trap #1 is IDOR: put `owner_id`/`tenant_id` in the query, return 404.
+- Permissions in the JWT stay stale until it expires; use 5–15 minute access tokens.
+- SSO via a parent-domain cookie trusts every subdomain; the standard is a central IdP + OIDC.
+- OAuth2 is delegation (access token), OIDC is authentication (ID token); user-facing apps use code + PKCE.
 
-**Picture it:** an airport. Security checks your ID (authentication), the gate checks your boarding pass for this exact flight (object-level authorization), and the IdP is one check-in desk shared by every airline.
+**Picture it:** an airport: security checks your ID (authentication), the gate checks your boarding pass for this exact flight (object-level authorization), and the IdP is one shared check-in desk.
 :::
 
 ::::sheet
@@ -90,7 +91,7 @@ A parent-domain cookie works only within one domain and trusts every subdomain. 
 
 ## 1. Case study: plain RBAC
 
-**Key idea:** RBAC (Role-Based Access Control) gives users roles, and the code says which roles may call which API. It's simple, but every limitation comes from roles being hard-wired into code.
+**Key idea:** RBAC (Role-Based Access Control) gives users roles, and the code says which roles may call which API; simple, but roles are hard-wired into code.
 
 A flight system has admins, operations staff and customers:
 
@@ -104,7 +105,7 @@ CREATE TABLE role_binding (
 );
 ```
 
-The token carries a `"roles": ["ADMIN"]` claim and the code declares roles per endpoint (Spring Security 6 needs `@EnableMethodSecurity`):
+The token carries a `"roles": ["ADMIN"]` claim; Spring Security 6 needs `@EnableMethodSecurity`:
 
 ```java
 @PreAuthorize("hasAnyRole('ADMIN', 'OPERATOR')")
@@ -112,13 +113,11 @@ The token carries a `"roles": ["ADMIN"]` claim and the code declares roles per e
 FlightDto create(@RequestBody @Valid CreateFlight cmd) { ... }
 ```
 
-Three limitations:
-
-- **Overlapping roles**: OPERATOR and SUPPORT differ by a single cancel-ticket right.
-- **Role explosion**: `OPERATOR_HN`, `OPERATOR_READONLY`… until you have hundreds of roles nobody dares delete.
-- **Changes need a deploy**: edit `@PreAuthorize`, then redeploy.
-
-When roles travel through a JWT into Spring Security, the `ROLE_` prefix is a common mistake:
+| Limitation | Example |
+| --- | --- |
+| Overlapping roles | OPERATOR and SUPPORT differ by one cancel-ticket right |
+| Role explosion | `OPERATOR_HN`, `OPERATOR_READONLY`… hundreds of roles |
+| Changes need a deploy | Edit `@PreAuthorize`, then redeploy |
 
 ::::deep[Spring Security: `hasRole`, `hasAuthority` and the prefix]
 :::pitfall[`hasRole('ADMIN')` checks the authority `ROLE_ADMIN`, not `ADMIN`]{level=mid}
@@ -126,13 +125,13 @@ When roles travel through a JWT into Spring Security, the `ROLE_` prefix is a co
 
 The resource server maps each scope to `SCOPE_<scope>` by default, so scope checks must read `hasAuthority('SCOPE_flights:create')`. Pick one convention, configure `JwtGrantedAuthoritiesConverter` to match, and test both the allowed and the denied case.
 :::
+
+Role explosion means hundreds of roles nobody dares delete. When roles travel through a JWT into Spring Security, the `ROLE_` prefix is a common mistake.
 ::::
 
 ## 2. Case study: roles + permissions
 
-**Key idea:** add one level — **permission = resource + action** (`flights:create`), **role = a set of permissions**. Code checks only permissions, so it stays stable; roles are data an admin changes at runtime.
-
-A tested Spring version (permissions loaded from the database through a custom `AuthorizationManager`, combined with `@PreAuthorize`) is in [rotating refresh tokens and permission-based authorization](/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring).
+**Key idea:** **permission = resource + action**, **role = a set of permissions**; code checks only permissions so it stays stable, and roles are data an admin changes at runtime.
 
 ```sql
 CREATE TABLE permission (permission_id BIGINT PRIMARY KEY, permission_name VARCHAR(128) NOT NULL UNIQUE);
@@ -149,19 +148,21 @@ JOIN permission p          ON p.permission_id = pb.permission_id
 WHERE rb.user_id = :userId;
 ```
 
-The code says `@PreAuthorize("hasAuthority('flights:create')")` and never changes again. Letting SUPPORT cancel tickets is one `INSERT INTO permission_binding`.
+The code says `@PreAuthorize("hasAuthority('flights:create')")` and never changes again; letting SUPPORT cancel tickets is one `INSERT INTO permission_binding`. A tested Spring version: [rotating refresh tokens and permission-based authorization](/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring).
 
-Limitations: the finer the resources, the harder the permission list is to manage; and **field-level** control (see a flight but not its cost price) has no direct expression.
+| Where permissions live | Gain | Cost |
+| --- | --- | --- |
+| In the token (`scope` claim) | No DB call | Big tokens, **stale until expiry** |
+| Looked up per request (DB/cache) | Near-instant revocation | One extra lookup |
+| Combined | 5–15 minute tokens, sensitive actions re-checked | More complex |
 
-A common JWT design puts the permission list into the `scope` claim. That choice has a price:
+::::deep[Limits of permissions and what tokens carrying them mean]
+- That Spring version loads permissions from the database through a custom `AuthorizationManager`, combined with `@PreAuthorize`.
+- Limitations: the finer the resources, the harder the permission list is to manage; **field-level** control (see a flight but not its cost price) has no direct expression.
+- Permissions in the token: every service can read them; past 8 KB of headers you hit the default limit of many proxies and Tomcat.
+- Token carries identity only: look permissions up in the DB or a short-TTL cache (evicted when bindings change); small tokens, one extra lookup on the hot path.
+- Combined: access tokens carry coarse permissions; sensitive actions (moving money, deleting data) are re-checked at call time; emergency revocation through a deny list keyed by `sub` or `jti`.
 
-:::tradeoff[Permissions inside the JWT, or looked up per request]{level=senior}
-- **Permissions in the token**: no DB call, every service can read them. The cost: tokens grow (past 8 KB of headers you hit the default limit of many proxies and Tomcat), and permissions are **stale until the token expires**.
-- **Token carries identity only**, services look permissions up in the DB or a short-TTL cache (evicted when bindings change): small tokens, near-instant revocation, one extra lookup on the hot path.
-- Usually combined: 5–15 minute access tokens with coarse permissions, sensitive actions (moving money, deleting data) re-checked at call time, and emergency revocation through a deny list keyed by `sub` or `jti`.
-:::
-
-::::deep[What permissions in the token mean: a leaver can still call the API]
 :::pitfall[Changing permissions in the DB doesn't change tokens already issued]{level=mid}
 Removing a user's role in the DB does nothing to the token they hold: it stays valid with the old permissions until `exp`. The classic story: someone leaves the company and can still call admin APIs for hours because access tokens live for 24 hours.
 
@@ -171,9 +172,9 @@ The fix: short access tokens, re-check current permissions when exchanging a ref
 
 ## 3. Beyond roles and permissions
 
-**Key idea:** a permission says "what kind of action", not "on which object". Ownership and tenant must be checked separately; rules based on attributes or relationships call for ABAC or ReBAC.
+**Key idea:** a permission says "what kind of action", not "on which object"; ownership and tenant are checked separately.
 
-**Object-level authorization.** `bookings:read` says the user may read bookings, not **which** bookings. A `GET /bookings/{id}` that only checks the permission is an IDOR (Insecure Direct Object Reference — change the id in the URL and you read someone else's data).
+`bookings:read` doesn't say **which** bookings: a `GET /bookings/{id}` that only checks the permission is an IDOR (Insecure Direct Object Reference), where changing the id in the URL reads someone else's data.
 
 ```java
 @GetMapping("/bookings/{id}")
@@ -186,14 +187,19 @@ BookingDto get(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
 ```
 
 :::pitfall[Checking a permission without checking ownership is an IDOR]{level=senior}
-`hasAuthority('bookings:read')` answers "may this user read bookings", not "may they read booking 42". Every endpoint that takes an id from the client must also check the user–object relationship (owner, same tenant).
-
-The safest place is the query itself (`WHERE id = ? AND owner_id = ?`, or Hibernate 6's `@TenantId`), returning 404 so you don't reveal that the object exists. A mandatory test: user A requests user B's id and expects 404.
+Every endpoint that takes an id from the client must check the user–object relationship: a condition in the query (`WHERE id = ? AND owner_id = ?`, or Hibernate 6's `@TenantId`), returning 404. Test: user A requests user B's id and expects 404.
 :::
 
-Three ways to go further: **multi-tenancy** (every permission scoped to a tenant), **ABAC** (by attributes, such as branch or working hours) and **ReBAC** (by relationships, such as folder sharing). Field-level access belongs in the response layer; never rely on the frontend hiding a column.
+| Model | Fits when |
+| --- | --- |
+| Roles + permissions | The default, plus ownership/tenant conditions in queries |
+| **ABAC** (OPA, Cedar) | Attribute-based rules: branch, working hours |
+| **ReBAC** (OpenFGA, SpiceDB) | Relationship-based rules: folder sharing |
 
 ::::deep[Multi-tenancy, ABAC, ReBAC and field-level access]
+- `hasAuthority('bookings:read')` answers "may this user read bookings", not "may they read booking 42". The relationship to check: owner, same tenant. Return 404 so you don't reveal that the object exists.
+- Comparison: **plain RBAC** is simple and enough for internal systems with few roles, but changes need a deploy and roles tend to explode. **Roles + permissions**: stable code, runtime changes; the default for most backends, but it can't express ownership or context by itself. **ABAC**: policies are hard to read, hard to test, and make "who can do what" hard to answer. **ReBAC**: fits sharing and hierarchies; you must sync relationships into the authorization system and accept extra latency. Move to ABAC or ReBAC only when the rules really require it.
+
 **Multi-tenancy.** In SaaS every permission is scoped to a tenant: `role_binding` gets a `tenant_id`, the token carries the active tenant, every query filters by it. PostgreSQL Row-Level Security (the DB filters rows by policy) makes a good second line of defence.
 
 **ABAC and ReBAC.**
@@ -203,23 +209,13 @@ Three ways to go further: **multi-tenancy** (every permission scoped to a tenant
 - **Field-level access** usually belongs in the response layer: permission-specific DTOs, masked fields when a right is missing. Never rely on the frontend hiding a column.
 ::::
 
-:::tradeoff[RBAC, roles + permissions, ABAC or ReBAC]{level=senior}
-- **Plain RBAC**: simple, enough for internal systems with few roles; changes need a deploy and roles tend to explode.
-- **Roles + permissions**: stable code, runtime changes; the default for most backends, but it can't express ownership or context by itself.
-- **ABAC (OPA, Cedar)**: expresses attribute-based rules; policies are hard to read, hard to test, and make "who can do what" hard to answer.
-- **ReBAC (OpenFGA, SpiceDB)**: fits sharing and hierarchies; you must sync relationships into the authorization system and accept extra latency.
-In practice: roles + permissions for functional access plus ownership/tenant conditions in queries; move to ABAC or ReBAC only when the rules really require it.
-:::
-
 ## 4. Case study: Single Sign-On for two web apps
 
-**Key idea:** SSO (sign in once, use many apps) via a parent-domain cookie works, but it trusts every subdomain and can't cross to another domain. The standard answer: a central IdP holds the global session, and apps talk to it with OpenID Connect.
+**Key idea:** SSO (sign in once, use many apps) via a parent-domain cookie trusts every subdomain and can't cross to another domain; the standard answer is a central IdP + OpenID Connect.
 
 ### 4.1. The problem and a cookie-based design
 
-Two web apps live at `sub1.domain.com` and `sub2.domain.com` and share one identity database. Requirements: (1) once U1 logs in on sub1, they are logged in on sub2; (2) in the same browser, U1 on sub1 and U2 on sub2 at the same time.
-
-A common design: App 1 doubles as the auth server and puts the token into a host-only cookie (sent back only to that exact host) for `sub1.domain.com` and a `Domain=domain.com` cookie (sent to every subdomain). App 2 receives the parent-domain cookie and asks App 1 whether the token is valid; each app prefers its own host-only cookie.
+Two web apps at `sub1.domain.com` and `sub2.domain.com` share one identity database. Requirements: (1) once U1 logs in on sub1, they are logged in on sub2; (2) in the same browser, U1 on sub1 and U2 on sub2 at the same time. A common design: App 1 doubles as the auth server and puts the token into a host-only cookie and a `Domain=domain.com` cookie; App 2 receives the parent-domain cookie and asks App 1.
 
 ::::deep[The cookie design step by step, cookie names and "two users at once"]
 When U1 logs in on sub1, App 1 puts the token into a host-only cookie for `sub1.domain.com` and a `Domain=domain.com` cookie:
@@ -235,25 +231,31 @@ When U1 opens sub2, the browser sends the `domain.com` cookie, App 2 asks App 1 
 If both cookies share a name, the browser sends both with no guaranteed order. So they need **different names** (`sid_sub1`, `sid_shared`) for the "prefer my own" rule to work at all.
 
 Requirement (2) is odd too: SSO means one person signs in once. The real need is usually "switch account" or "admin impersonates user" (with an audit log). Both should be designed explicitly rather than resting on cookie precedence.
+
+A host-only cookie (no `Domain`) is sent back only to that exact host; a `Domain=domain.com` cookie goes to every subdomain. Each app prefers its own host-only cookie.
 ::::
 
 ### 4.2. What's right and what's wrong
 
-The cookie mechanics are right: a cookie without `Domain` is host-only, and a `Domain=domain.com` cookie goes to every subdomain. Outside the classroom there are three problems:
-
-- **Every subdomain is trusted**: it can read and overwrite the token.
-- **One parent domain only**: an app on `otherbrand.com` means starting over.
-- **Apps are coupled**: App 2 needs App 1 at runtime, and both read the same password table.
+| Problem | Consequence |
+| --- | --- |
+| Every subdomain is trusted | It can read and overwrite the token |
+| One parent domain only | An app on `otherbrand.com` means starting over |
+| Apps are coupled | App 2 needs App 1 at runtime, shared password table |
 
 :::pitfall[A parent-domain cookie makes every subdomain part of your security boundary]{level=senior}
-Setting the token with `Domain=example.com` means any subdomain (the blog, an agency-built landing page, a CNAME pointing at a cancelled service) receives the token and can overwrite it. One taken-over subdomain (subdomain takeover) is enough to steal sessions or force a victim into the attacker's session (cookie tossing).
-
-If you must share: limit it to tightly controlled hosts, use `Secure; HttpOnly; SameSite=Lax`, and audit DNS regularly. Better, use a central IdP with a host-only `__Host-` cookie per app.
+With the token set on `Domain=example.com`, one taken-over subdomain (subdomain takeover) is enough to steal sessions or force a victim into the attacker's session (cookie tossing). Better: a central IdP with a host-only `__Host-` cookie per app.
 :::
+
+::::deep[Which subdomains are risky, and if you must share the cookie]
+- The cookie mechanics in the design above are right; the three problems show up outside the classroom. App 1 and App 2 both read the same password table.
+- Any subdomain (the blog, an agency-built landing page, a CNAME pointing at a cancelled service) receives the token and can overwrite it.
+- If you must share: limit it to tightly controlled hosts, use `Secure; HttpOnly; SameSite=Lax`, and audit DNS regularly.
+::::
 
 ### 4.3. The standard answer: a central IdP + OpenID Connect
 
-Move login into an **Identity Provider** (IdP — a service dedicated to sign-in: Keycloak, Auth0, Okta, Entra ID, Cognito). Only the IdP holds passwords, MFA and the **global session**; each app is a client with its own session and host-only cookie and never reads the identity database.
+The **Identity Provider** (IdP: Keycloak, Auth0, Okta, Entra ID, Cognito) is the only place holding passwords, MFA and the **global session**; each app is a client with its own session and host-only cookie.
 
 ```mermaid
 sequenceDiagram
@@ -272,9 +274,15 @@ sequenceDiagram
     IdP-->>B: Global session exists, redirect to App 2 with code
 ```
 
-The second time there's no password prompt because the browser already has a session at the IdP: that's SSO, and it works across any domains. **Logout** is the hard part: ending one app's session doesn't end the IdP session.
+The second time there's no password prompt because the browser already has a session at the IdP: that's SSO, across any domains. **Logout** is the hard part: ending one app's session doesn't end the IdP session.
 
-::::deep[OIDC's three logout styles, and SAML 2.0]
+Two internal apps with few users can live with the cookie; from three apps, or with external users, go with an IdP.
+
+::::deep[Cookie or IdP, OIDC's three logout styles, and SAML 2.0]
+- Apps never read the identity database. An IdP is a service dedicated to sign-in.
+- **Parent-domain cookie + one app acting as auth server**: quick, no new component; limited to one parent domain, every subdomain inside the trust boundary, apps coupled to each other, logout and MFA are on you.
+- **IdP + OIDC**: works across domains, passwords in one place, MFA and social login configured centrally, standard logout. The price is running an IdP (it needs HA) or paying for one, and understanding the flows properly.
+
 - **RP-initiated logout**: the app redirects to the IdP's `end_session_endpoint` to end the global session.
 - **Back-channel logout**: the IdP calls each app server-to-server with a signed `logout_token`. The most reliable option.
 - **Front-channel logout**: the IdP loads an iframe for each app. Increasingly unreliable as browsers block third-party cookies.
@@ -282,17 +290,11 @@ The second time there's no password prompt because the browser already has a ses
 Large enterprises still use **SAML 2.0**: the same IdP idea, but exchanging signed XML assertions, which is heavy and easy to get wrong (XML signature wrapping). New systems should use OIDC; Keycloak can bridge both.
 ::::
 
-:::tradeoff[SSO via a parent-domain cookie, or via a central IdP with OIDC]{level=senior}
-- **Parent-domain cookie + one app acting as auth server**: quick, no new component; limited to one parent domain, every subdomain inside the trust boundary, apps coupled to each other, logout and MFA are on you.
-- **IdP + OIDC**: works across domains, passwords in one place, MFA and social login configured centrally, standard logout. The price is running an IdP (it needs HA) or paying for one, and understanding the flows properly.
-Two internal apps with few users can live with the first; from three apps, or as soon as external users appear, go with an IdP.
-:::
-
 ## 5. OAuth 2.0 and OpenID Connect
 
-**Key idea:** OAuth 2.0 is **delegation**: a user lets a client call an API on their behalf with limited scope, and the result is an access token for the API. OpenID Connect is **authentication** on top of OAuth: it adds an ID token that tells the client who the user is.
+**Key idea:** OAuth 2.0 is **delegation** (an access token to call an API with limited scope); OpenID Connect is **authentication** on top of OAuth, adding an ID token that says who the user is.
 
-It's like giving a valet a spare key: the key starts the car, but it doesn't prove the holder owns it. OIDC adds the `openid` scope, an **ID token** (always a JWT, carrying `sub`, `iss`, `aud`, `nonce`), and the userinfo and discovery endpoints.
+It's like giving a valet a spare key: it starts the car, but doesn't prove the holder owns it.
 
 | | Access token | ID token |
 | --- | --- | --- |
@@ -301,16 +303,22 @@ It's like giving a valet a spare key: the key starts the car, but it doesn't pro
 | Format | JWT or opaque string | Always a JWT |
 
 :::pitfall[Using an OAuth2 access token as proof of login]{level=senior}
-An access token only proves "someone granted some client access to an API", and it may have been issued to a different client. "Login with OAuth" implemented as "take an access token and call the profile API" has caused many account takeovers: the attacker brings a token issued to their own app and replays it into yours.
-
-For login, use OIDC and validate the ID token: signature, `iss`, `aud` equal to your client id, `exp`, `nonce`. Conversely, APIs must not accept ID tokens in place of access tokens.
+The attacker brings an access token issued to their own app and replays it into yours. For login, validate the ID token: signature, `iss`, `aud` equal to your client id, `exp`, `nonce`.
 :::
 
-Grant types (the ways a client asks for a token):
+| Grant type | Use for |
+| --- | --- |
+| **Authorization code + PKCE** | Every user-facing app |
+| **Client credentials** | Service-to-service calls |
+| **Refresh token** | Renewal; rotated for public clients |
+| **Device code** | TVs, CLIs |
+| **Implicit**, **password** | Deprecated (RFC 9700) |
 
-- **Authorization code + PKCE** for every user-facing app. The client sends `code_challenge = SHA256(code_verifier)` and later the verifier when exchanging the code, so an intercepted code is useless. `state` protects the callback against CSRF.
-- **Client credentials** for service-to-service calls; **refresh token** (rotated for public clients); **device code** for TVs and CLIs.
-- **Implicit** and **password** grants are deprecated (RFC 9700).
+PKCE: the client sends `code_challenge = SHA256(code_verifier)` and later the verifier when exchanging the code, so an intercepted code is useless.
+
+::::deep[ID tokens, OAuth 2.1 and Spring Boot 3 setup]
+- OIDC adds the `openid` scope, an **ID token** (always a JWT, carrying `sub`, `iss`, `aud`, `nonce`), and the userinfo and discovery endpoints. An access token only proves "someone granted some client access to an API". "Login with OAuth" implemented as "take an access token and call the profile API" has caused many account takeovers. Conversely, APIs must not accept ID tokens in place of access tokens.
+- A grant type is the way a client asks for a token. `state` protects the callback against CSRF.
 
 :::til[OAuth 2.1 bundles the best practices: PKCE everywhere, no implicit or password grants]{level=mid}
 OAuth 2.1 (an IETF draft) adds no new concepts; it turns existing advice into the standard:
@@ -324,7 +332,6 @@ OAuth 2.1 (an IETF draft) adds no new concepts; it turns existing advice into th
 
 **Spring Boot 3**: a web app uses `.oauth2Login(...)`, an API is a resource server, service-to-service calls use `client_credentials`.
 
-::::deep[Spring Boot 3 setup: oauth2Login, resource server, client credentials]
 **A web app logging in through an IdP**: declare `spring.security.oauth2.client.registration.<id>` and `provider.<id>.issuer-uri`, enable `.oauth2Login(...)`, and use `OidcClientInitiatedLogoutSuccessHandler` so logout also ends the IdP session.
 
 **An API accepting tokens**: set `spring.security.oauth2.resourceserver.jwt.issuer-uri`. Spring fetches the JWKS and checks signature, `iss` and `exp` (add a validator for `aud`):
@@ -449,11 +456,12 @@ The replacement: run Keycloak at `sso.domain.com` with three clients (exact-matc
 
 ## Remember
 
-- Can you explain why checking permissions is more stable than checking roles in code?
-- Do you know why `hasAuthority('bookings:read')` isn't enough, and how a query condition fixes the IDOR?
-- Can you weigh permissions in the JWT against per-request lookup, and say how to revoke access fast?
-- Can you name three weaknesses of parent-domain-cookie SSO and redraw the IdP + OIDC + PKCE flow?
-- Can you tell an access token from an ID token: who uses it, which question it answers?
+- [ ] Why checking permissions is more stable than checking roles.
+- [ ] Why `hasAuthority('bookings:read')` isn't enough; fixing the IDOR in the query.
+- [ ] Permissions in the JWT vs per-request lookup; revoking access fast.
+- [ ] Three weaknesses of parent-domain-cookie SSO; the IdP + OIDC + PKCE flow.
+- [ ] Access token vs ID token: who uses it, which question it answers.
+- [ ] 401: we don't know who you are; 403: we know, but you lack the permission.
 
 ## Useful phrases for interviews
 
@@ -466,3 +474,4 @@ The replacement: run Keycloak at `sso.domain.com` with three clients (exact-matc
 - "Every user-facing client uses the authorization code flow with PKCE."
 - "Logout in SSO has to end the IdP session too, ideally with back-channel logout."
 - "We return 401 when we don't know who you are and 403 when we do but you lack the permission."
+

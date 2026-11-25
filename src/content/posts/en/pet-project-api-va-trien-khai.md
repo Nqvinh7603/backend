@@ -12,16 +12,16 @@ coverIcon: "springboot"
 
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · **2. APIs and overbooking** · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-This post covers the API list, **preventing overbooking** when many people book at once, the Spring Boot plan, and tests that prove there is no overbooking. Read sections 2.2 to 2.4 of [part 1](/en/posts/pet-project-thuc-hanh) first (`room_inventory`, booking statuses, the DDL). The hotel system is **a worked example**; the main pet project is E-Learning (endpoints in [Designing REST APIs — Exercise 2](/en/posts/thiet-ke-rest-api-spring-boot), schema in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning)), and these techniques carry over unchanged.
+This post covers the APIs, **preventing overbooking** when many people book at once, the Spring Boot plan, and tests that prove it. Read sections 2.2–2.4 of [part 1](/en/posts/pet-project-thuc-hanh) first (`room_inventory`, booking statuses, the DDL). The hotel system is **a worked example**; the main pet project, E-Learning ([Designing REST APIs — Exercise 2](/en/posts/thiet-ke-rest-api-spring-boot), [the E-Learning schema](/en/posts/bai-tap-sql-e-learning)), reuses these techniques unchanged.
 
 :::summary
-- Search is a `GET` with query parameters (read-only, cacheable); booking is `POST /bookings` with an `Idempotency-Key` header, returning 201 + `Location`, or 409 when sold out.
-- Prevent overbooking with **one conditional UPDATE**, `total - booked >= qty`, over every night, never check-then-act; if affected rows ≠ nights, roll back.
-- The real idempotency guard is `UNIQUE (user_id, idempotency_key)`, not the `findBy...` call at the top of the method.
-- Package by feature, layered inside: controller → service → repository; entities never leave the service; lock it in with ArchUnit.
-- Test on real MySQL (Testcontainers), including a concurrency test: 20 threads racing for 1 room → exactly 1 wins.
+- Search: `GET` + query parameters; booking: `POST /bookings` + `Idempotency-Key` → 201 + `Location`, 409 when sold out.
+- Prevent overbooking with **one conditional UPDATE** `total - booked >= qty`; rows ≠ nights means roll back.
+- The real idempotency guard is `UNIQUE (user_id, idempotency_key)`, not the `findBy...` call up top.
+- Package by feature, layered inside: controller → service → repository; enforced with ArchUnit.
+- Test on real MySQL (Testcontainers): 20 threads racing for 1 room → exactly 1 wins.
 
-**Picture it:** a ticket booth that tears off a ticket only if the seat is free **at the moment of tearing**, not when the customer asked "any seats left?".
+**Picture it:** a ticket booth tears off a ticket only if the seat is free **at the moment of tearing**, not when the customer asked "any seats left?".
 :::
 
 ::::sheet
@@ -94,13 +94,19 @@ Many unit tests at the base, few E2E at the top. The most valuable is a **concur
 
 ## 1. API list
 
-**Key idea:** nine endpoints under `/api/v1`, following the shared REST conventions. The two that matter most are search (`GET /hotels` with query parameters) and booking (`POST /bookings` with an `Idempotency-Key`).
+**Key idea:** nine endpoints under `/api/v1`, JSON, ISO `yyyy-MM-dd` dates, errors as **Problem Details (RFC 9457)** ([REST conventions](/en/posts/thiet-ke-rest-api-spring-boot)).
 
-Shared conventions (details in [Web and REST APIs](/en/posts/thiet-ke-rest-api-spring-boot)):
+| Group | Main endpoints |
+| --- | --- |
+| Hotels | `GET /hotels` (search), `GET /hotels/{hotelId}`, `.../room-types`, `.../reviews` |
+| Bookings | `POST /bookings` (201), `GET /bookings/{bookingId}`, `.../confirm`, `.../review` |
+| Users | `GET /users/me/bookings` |
 
-- `/api/v1` prefix, JSON, ISO `yyyy-MM-dd` dates, paginated lists;
-- errors as **Problem Details (RFC 9457)**: a standard JSON body with `type`, `title`, `status` and `detail`.
+:::tradeoff[Search with GET and query parameters or POST /search]{level=junior}
+`GET`, not `POST /hotels/search`: search is **read-only, safe, idempotent**, so it can be cached (CDN, browser) and shared. Filters go in the query string (`?city=hanoi` → `&sleeps=2` → `&checkin=...&checkout=...`); `hotelId` identifies a resource, so it goes in the path.
+:::
 
+::::deep[Full API table, sample request and responses]
 | # | Method | Path | Purpose | Success | Main errors |
 | --- | --- | --- | --- | --- | --- |
 | 1 | GET | `/api/v1/hotels?city=&sleeps=&checkin=&checkout=&rooms=&page=&size=&sort=` | Search hotels with availability | 200 | 400 |
@@ -113,13 +119,8 @@ Shared conventions (details in [Web and REST APIs](/en/posts/thiet-ke-rest-api-s
 | 8 | GET | `/api/v1/hotels/{hotelId}/reviews` | List reviews | 200 | 404 |
 | 9 | POST | `/api/v1/bookings/{bookingId}/review` | Review a stay | 201 | 409 |
 
-:::tradeoff[Search with GET and query parameters or POST /search]{level=junior}
-Use `GET` with query parameters, not `POST /hotels/search`: search is a **read-only, safe, idempotent** operation. With `GET` it can be cached (CDN, browser), bookmarked and shared.
+Lists are paginated. Problem Details is a standard JSON body with `type`, `title`, `status` and `detail`. Besides caching, `GET` can also be bookmarked.
 
-The parameters build up step by step: `?city=hanoi` → add `&sleeps=2` → add `&checkin=...&checkout=...`. They're all filters, so they belong in the query string; `hotelId` identifies a resource, so it goes in the path.
-:::
-
-::::deep[Example booking request and responses: 201 Created and a 409 Problem Details]
 ```http
 POST /api/v1/bookings
 Content-Type: application/json
@@ -170,13 +171,9 @@ Content-Type: application/problem+json
 
 ## 2. The hardest part: preventing overbooking
 
-**Key idea:** merge "check a room is free" and "take the room" into **one conditional UPDATE** over the whole date range. It succeeds if and only if the affected row count equals the number of nights.
-
-**Overbooking** (selling more rooms than exist) happens when two requests interleave between the read and the write.
+**Key idea:** merge "check a room is free" and "take the room" into **one conditional UPDATE**; it succeeds if and only if the affected row count equals the number of nights.
 
 :::pitfall[Check-then-act on inventory causes overbooking]{level=mid}
-The naive approach: read the number of free rooms, and if there are enough, write the booking and decrement the rooms.
-
 ```java
 // WRONG under concurrency: check-then-act
 int available = inventoryRepo.available(roomTypeId, date);
@@ -185,7 +182,7 @@ if (available >= qty) {
 }
 ```
 
-Two requests read at the same time, both see "1 room left", both write: overbooking.
+Two requests both see "1 room left", and both write.
 :::
 
 ```sql
@@ -197,20 +194,20 @@ WHERE  room_type_id = :roomTypeId
 -- Success if and only if the affected row count == number of nights
 ```
 
-Why this is safe: in InnoDB, an `UPDATE` reads the latest committed version of each row and holds a write lock on it until the transaction ends. The second request waits, then re-evaluates the condition against the new data, and updates nothing.
+It's safe because an InnoDB `UPDATE` reads the latest committed row and holds a write lock until the transaction ends: the second request waits, re-evaluates the condition, and updates nothing.
 
 :::tradeoff[Preventing overbooking: conditional update, pessimistic lock, optimistic lock or Redis]{level=senior}
-| Approach | Idea | Pros | Cons |
-| --- | --- | --- | --- |
-| **Conditional (atomic) update** | `UPDATE ... SET booked = booked + q WHERE ... AND total - booked >= q`, then check the affected row count | One SQL statement, no read first, very fast | The condition lives in SQL |
-| Pessimistic locking | `SELECT ... FOR UPDATE`, then update | Easy to follow; complex checks can stay in Java | Holds locks longer; deadlock risk if lock order differs |
-| Optimistic locking | A `version` column, update `WHERE version = ?`, retry on failure | No locks held | High contention (hot rooms, holidays) means endless retries |
-| Holds in Redis | Place a TTL "hold" first, write to the DB later | Handles huge load | Another system, and two sources of truth to keep in sync |
+| Approach | Pros | Cons |
+| --- | --- | --- |
+| **Conditional update** | One SQL statement, no read first, very fast | The condition lives in SQL |
+| Pessimistic lock `SELECT ... FOR UPDATE` | Easy to follow; complex checks in Java | Holds locks longer, deadlock risk |
+| Optimistic lock (`version` column) | No locks held | Hot rooms → endless retries |
+| Holds in Redis (TTL) | Handles huge load | Another system, two sources to sync |
 
-For a pet project, and for plenty of real systems, the **conditional update** is the best choice.
+For a pet project (and plenty of real systems), the **conditional update** is the best choice.
 :::
 
-The full flow, including the idempotency key (a key the client sends so the server can recognise a resent request) and coupons:
+The full flow (idempotency key, coupons):
 
 ```mermaid
 sequenceDiagram
@@ -239,18 +236,24 @@ sequenceDiagram
   API-->>C: 201 Created
 ```
 
-Expired `PENDING` bookings must release their rooms, through a scheduled job ([Cron jobs](/en/posts/cron-job)):
+A [scheduled job](/en/posts/cron-job) releases rooms every minute for `PENDING` bookings with `expires_at < now()` (move to `EXPIRED`, give `booked_rooms` back), also via a conditional update `WHERE status = 'PENDING'` so several instances can't release twice.
 
-- every minute, pick `PENDING` bookings with `expires_at < now()`, move them to `EXPIRED` and give the `booked_rooms` back;
-- the status change is a conditional update too (`WHERE status = 'PENDING'`), so several instances running at once can't release rooms twice.
+::::deep[The overbooking approaches in detail]
+- Overbooking (selling more rooms than exist) happens when two requests interleave between the read and the write; the naive approach reads the free rooms and, if there are enough, writes the booking and decrements the rooms.
+- Conditional (atomic) update: `UPDATE ... SET booked = booked + q WHERE ... AND total - booked >= q`, then check the affected row count.
+- Pessimistic locking: `SELECT ... FOR UPDATE`, then update; deadlocks happen if lock order differs.
+- Optimistic locking: update `WHERE version = ?`, retry on failure; high contention means hot rooms, holidays.
+- Redis: place a TTL "hold" first, write to the DB later.
+- The idempotency key is a key the client sends so the server can recognise a resent request.
+::::
 
 ## 3. Spring Boot implementation plan
 
-**Key idea:** package by feature with three layers inside, and build in seven milestones, M0–M6, each with a measurable definition of done.
+**Key idea:** package by feature with three layers inside; seven milestones M0–M6, each with a measurable definition of done.
 
 ### 3.1 Package layout: by feature, layered inside
 
-**Key idea:** packaging by feature means a booking change only touches the `booking` folder.
+Package by feature: a booking change only touches the `booking` folder.
 
 ```text
 com.example.booking
@@ -279,11 +282,7 @@ flowchart TB
   R --> DB[(MySQL)]
 ```
 
-The dependency rule:
-
-- controller → service → repository, **never backwards and never skipping a layer**;
-- JPA entities never leave the service layer: controllers accept and return DTOs (objects that only carry data across the API);
-- lock this in with an **ArchUnit** test (a library that checks package dependencies while the tests run) instead of relying on code review.
+The rule: controller → service → repository, **never backwards, never skipping a layer**; JPA entities never leave the service, controllers use DTOs; enforce it with **ArchUnit** instead of relying on code review.
 
 ```java
 @AnalyzeClasses(packages = "com.example.booking")
@@ -301,9 +300,11 @@ class ArchitectureTest {
 
 ### 3.2 Controller and DTOs
 
-**Key idea:** the DTO is a `record` with Bean Validation; the controller reads `Idempotency-Key`, calls the service and returns `201` with `Location`. The easiest mistake is which time zone "today" is in.
+The DTO is a `record` with Bean Validation; the controller reads `Idempotency-Key`, calls the service and returns `201` with `Location`.
 
 ::::deep[Code for CreateBookingRequest and BookingController]
+A DTO is an object that only carries data across the API; ArchUnit is a library that checks package dependencies while the tests run (section 3.1). Controllers accept and return DTOs.
+
 ```java
 public record CreateBookingRequest(
         @NotNull Long hotelId,
@@ -344,17 +345,17 @@ class BookingController {
 ```
 ::::
 
-The time zone trap in the DTO above: `@FutureOrPresent`, like every `LocalDate.now()`, takes "today" from the JVM's time zone.
+:::pitfall[Which time zone is "today" in]{level=mid}
+`@FutureOrPresent` and `LocalDate.now()` use the JVM's time zone: with the server on UTC, a guest in Vietnam can book a night already passed between 00:00 and 07:00, and a guest further west gets a valid booking rejected.
 
-- With the server on UTC, a guest in Vietnam can book a night that has already passed between 00:00 and 07:00 local time; a guest further west gets a valid booking rejected.
-- The fix: store a `ZoneId` per hotel and check in the service with `LocalDate.now(clock.withZone(hotel.zone()))` and an injected `Clock`, instead of `@FutureOrPresent`.
-- Count nights with the half-open convention `[checkin, checkout)`, consistently across the inventory query, the nights calculation and the price.
+Fix: store a `ZoneId` per hotel and check in the service with `LocalDate.now(clock.withZone(hotel.zone()))` (injected `Clock`) instead of `@FutureOrPresent`. [Case study with real outputs](/en/posts/datetime-timezone-cho-backend).
+:::
 
-The full case study, with a table of real outputs, is in [Dates and times in the backend](/en/posts/datetime-timezone-cho-backend).
+Count nights half-open `[checkin, checkout)`, consistently across the inventory query, the nights calculation and the price.
 
 ### 3.3 Service: transactions and business rules
 
-**Key idea:** `create` runs in one `@Transactional`: look up the key, `reserve`, compare rows with nights, price it, save a `PENDING` booking that expires in 15 minutes. Throwing a `RuntimeException` rolls back the nights already decremented too.
+`create` runs in one `@Transactional`: look up the key, `reserve`, compare rows with nights, price it, save a `PENDING` booking expiring in 15 minutes.
 
 ```java
 public interface RoomInventoryRepository extends JpaRepository<RoomInventory, RoomInventoryId> {
@@ -407,34 +408,32 @@ public class BookingService {
 ```
 ::::
 
-Things to watch:
+Business exceptions are `RuntimeException`s, so the rollback covers the nights already decremented too.
 
 :::pitfall[@Transactional doesn't roll back on checked exceptions]{level=mid}
-Business exceptions are `RuntimeException`s, so `@Transactional` rolls back by default. With a checked exception, Spring does **not** roll back unless you set `rollbackFor`, a classic bug (see [Exceptions in Java](/en/posts/xu-ly-loi-spring-boot)).
+With a checked exception Spring does **not** roll back unless you set `rollbackFor` ([Exceptions in Java](/en/posts/xu-ly-loi-spring-boot)). `@Transactional` also only works through the proxy: `this.create(...)` in the same class bypasses it.
 :::
-
-- `@Transactional` only works through the proxy (the wrapper Spring creates to open and close the transaction). Calling a `@Transactional` method from inside the same class (`this.create(...)`) bypasses the transaction.
 
 :::pitfall[Two concurrent requests with the same Idempotency-Key both miss the existing booking]{level=senior}
-Two concurrent requests with the same `Idempotency-Key` might both miss the existing booking. The `(user_id, idempotency_key)` unique constraint makes the second one fail with `DataIntegrityViolationException`: catch it and return the booking that already exists.
+Both pass the `findBy...` check. The real guard is `UNIQUE (user_id, idempotency_key)` on the `booking` table: the second fails with `DataIntegrityViolationException`; catch it and return the existing booking.
 :::
 
-So the real guard for idempotency is the `UNIQUE (user_id, idempotency_key)` constraint on the `booking` table, not the `findBy...` call at the top of the method.
-
 :::pitfall[Compare BigDecimal with compareTo, not equals]{level=junior}
-Money is `BigDecimal` with an explicit `RoundingMode`, compared with `compareTo`, not `equals` (`2.0` and `2.00` are not `equals`).
+Money is `BigDecimal` with an explicit `RoundingMode`; `2.0` and `2.00` are not `equals`, so use `compareTo`.
 :::
 
 ::::deep[Making it tighter: claim the key first, the outbox, and evicting the cache after commit]
 - **Claim the key first:** flip the order and claim the key with `INSERT ... ON CONFLICT DO NOTHING` before reserving inventory, so a retry never reaches the "is there a room left" logic.
 - **Outbox:** the confirmation email and the "booking created" event must not be sent inside this transaction. Write them to an **outbox** table in the same transaction; a separate process reads the outbox and sends them.
 - **A real bug:** [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan) analyses exactly this bug in a homestay booking project: a `request_id` column without UNIQUE makes a retry report "room already taken" for a booking that actually succeeded.
+- The `(user_id, idempotency_key)` unique constraint is what makes the second request fail.
+- The proxy is the wrapper Spring creates to open and close the transaction; checked exceptions not rolling back is a classic bug.
 - **Evict the cache after commit:** once you cache hotel details or room prices (see the interview question on scaling search), delete the cache entry **after commit**. Don't delete it right after `save()` inside the `@Transactional` method. At that point the database hasn't committed, so a reader that misses reads the old value and puts it back in the cache. Use `@TransactionalEventListener(phase = AFTER_COMMIT)` or a transaction-aware cache manager; the reasoning and the remaining races are in [Cache-aside and keeping the cache consistent with the database](/en/posts/cache-aside-va-invalidation).
 ::::
 
 ### 3.4 The search query and the N+1 problem
 
-**Key idea:** the list page uses one SQL query that returns DTOs directly and keeps only room types with enough rooms on **every** night; the details page avoids N+1 with deliberate fetching.
+The list page uses one SQL query that returns DTOs directly and keeps only room types with enough rooms on **every** night.
 
 ```sql
 SELECT h.id, h.name, h.rating, l.city, MIN(avail.min_price) AS from_price
@@ -456,18 +455,26 @@ LIMIT :size OFFSET :offset;
 ```
 
 :::pitfall[Walking a lazy @OneToMany across a list causes N+1 queries]{level=mid}
-N+1: one query for the list, then one more query per item. If `Hotel` maps a lazy `@OneToMany List<RoomType>` and you walk each hotel in a list, Hibernate fires 1 + N queries.
-
-- Details page: `@EntityGraph(attributePaths = {"location", "roomTypes"})` or `join fetch`.
-- List page: a **DTO projection** (like the native query above).
-
-More in [ORM and JPA](/en/posts/orm-va-jpa).
+A lazy `@OneToMany List<RoomType>` on `Hotel`, walked per hotel: 1 + N queries. Details: `@EntityGraph(attributePaths = {"location", "roomTypes"})` or `join fetch`; list: a **DTO projection** ([ORM and JPA](/en/posts/orm-va-jpa)).
 :::
 
 ### 3.5 Milestones
 
-**Key idea:** each milestone ends with a checkable criterion; overbooking protection lands in M4 and needs a concurrency test.
+Overbooking protection lands in M4 and needs a concurrency test.
 
+| Milestone | Scope | Done when |
+| --- | --- | --- |
+| M0 | Skeleton, CI | `./mvnw verify` green |
+| M1 | Entities, migrations, seed | `@DataJpaTest` passes |
+| M2 | Hotel details, shared errors | BDD Story 2 |
+| M3 | Search, indexes | BDD Story 1, `EXPLAIN` no full scan |
+| M4 | Booking, idempotency | BDD Story 3 + concurrency test |
+| M5 | Coupons, reviews, expiry job | Tests pass |
+| M6 | JWT, observability, load test | Meets the NFRs of part 1 |
+
+Before deploying: Twelve-Factor, per-object authorization, SIGTERM reaching the JVM.
+
+::::deep[Full milestones and what to do before a real deployment]
 | Milestone | Scope | Definition of done |
 | --- | --- | --- |
 | M0 | Project skeleton: Spring Boot 3, Java 21, Flyway, MySQL via Docker Compose, CI running tests | `./mvnw verify` green in CI |
@@ -478,9 +485,6 @@ More in [ORM and JPA](/en/posts/orm-va-jpa).
 | M5 | Coupons, reviews, booking expiry job | Matching tests pass |
 | M6 | Security (JWT), observability (Actuator, Micrometer), load test | Meets the NFRs in [section 1.5 of part 1](/en/posts/pet-project-thuc-hanh) |
 
-Before a real deployment, three things remain: check against Twelve-Factor, per-object authorization, and making sure SIGTERM reaches the JVM.
-
-::::deep[Before a real deployment: Twelve-Factor, authorization, SIGTERM and Linux]
 Before a real deployment (after M6), check the project against [the Twelve-Factor App](/en/posts/twelve-factor-app):
 
 - config and secrets come from environment variables, not `application-prod.yml`;
@@ -495,9 +499,7 @@ What M6 doesn't cover yet:
 
 ## 4. Testing strategy
 
-**Key idea:** many unit tests at the bottom, few E2E tests at the top. The most valuable one is a concurrency test on real MySQL via Testcontainers (a library that runs a real database in Docker during tests).
-
-Each kind of Spring Boot test (`@WebMvcTest`, `@DataJpaTest`, `@SpringBootTest`, Testcontainers with `@ServiceConnection`) is covered in [the Spring Boot testing post](/en/posts/test-spring-boot-slice-va-testcontainers).
+**Key idea:** many unit tests at the bottom, few E2E at the top; the most valuable is a concurrency test on real MySQL via Testcontainers.
 
 ```mermaid
 flowchart TB
@@ -507,21 +509,23 @@ flowchart TB
   UNIT[Unit tests<br/>PricingService, domain rules: the most numerous and fastest]
 ```
 
-| Type | What it tests | Examples |
-| --- | --- | --- |
-| Unit | Pure logic, no Spring | Pricing: nights with different prices, % coupon, fixed coupon, discount never exceeds the total |
-| `@WebMvcTest` | HTTP mapping, validation, error codes | checkout before checkin → 400 with field errors; missing `Idempotency-Key` → 400 |
-| `@DataJpaTest` + Testcontainers | Real queries on real MySQL | `reserve` returns the right row count; search excludes a hotel sold out for one night |
-| Integration | The whole flow | Booking → inventory drops; resending the same key → same booking |
-| Concurrency | No overbooking | 20 threads racing for 1 room → exactly 1 succeeds |
+| Type | Example |
+| --- | --- |
+| Unit | Multi-night pricing, coupons, discount never exceeds the total |
+| `@WebMvcTest` | Missing `Idempotency-Key` → 400 |
+| `@DataJpaTest` + Testcontainers | `reserve` returns the right row count |
+| Integration | Resending the same key → same booking |
+| Concurrency | 20 threads racing for 1 room → exactly 1 wins |
 
 :::tradeoff[Testing with H2 or real MySQL via Testcontainers]{level=mid}
-Use real MySQL through Testcontainers instead of H2. H2 differs from MySQL in syntax, `CHECK` enforcement and locking behaviour, so a test that passes on H2 proves nothing about production.
+H2 differs from MySQL in syntax, `CHECK` enforcement and locking: a test passing on H2 proves nothing about production.
 :::
 
-The concurrency test: 20 threads wait on one `CountDownLatch` and are released together to race for the last room; assert exactly 1 succeeds and every night has `booked_rooms == 1`.
+The concurrency test: 20 threads wait on one `CountDownLatch`, then race for the last room; assert exactly 1 succeeds and every night has `booked_rooms == 1`.
 
 ::::deep[Code for BookingConcurrencyIT: 20 threads racing for 1 room]
+Testcontainers is a library that runs a real database in Docker during tests. Each kind of Spring Boot test (`@WebMvcTest`, `@DataJpaTest`, `@SpringBootTest`, Testcontainers with `@ServiceConnection`) is covered in [the Spring Boot testing post](/en/posts/test-spring-boot-slice-va-testcontainers). In the table above: unit tests cover pure logic without Spring, including nights with different prices, % and fixed coupons; `@WebMvcTest` covers HTTP mapping, validation and error codes, e.g. checkout before checkin → 400 with field errors; `@DataJpaTest` runs real queries on real MySQL, e.g. search excludes a hotel sold out for one night; integration covers the whole flow, e.g. booking → inventory drops; the concurrency test proves no overbooking. The airline post also has a job that releases expired holds; the IPN post has reconciliation and a failure-mode table.
+
 ```java
 @SpringBootTest
 @Testcontainers
@@ -567,11 +571,11 @@ class BookingConcurrencyIT {
 ```
 ::::
 
-**Further reading:** posts that go deeper into each part of the booking flow.
+**Further reading:**
 
-- [Airline booking: holding seats correctly when many people book at once](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi): the same no-double-selling problem, comparing a conditional update, `FOR UPDATE SKIP LOCKED`, locking in a fixed order and a job that releases expired holds.
-- [Integrating a VNPay-style payment gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay): the step after a `PENDING` booking, covering the redirect, signatures and the IPN.
-- [Payments after the integration: late IPNs and reconciliation](/en/posts/thanh-toan-ipn-muon-va-doi-soat): an IPN that arrives after the booking has expired, reconciliation and a failure-mode table.
+- [Airline booking](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi): conditional update, `FOR UPDATE SKIP LOCKED`, locking in a fixed order.
+- [A VNPay-style payment gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay): after a `PENDING` booking: redirect, signatures, IPN.
+- [Late IPNs and reconciliation](/en/posts/thanh-toan-ipn-muon-va-doi-soat): an IPN arriving after the booking expired.
 
 ## Exercises
 
@@ -614,11 +618,12 @@ A seemingly tiny requirement drags in a schema change: exactly the kind of thing
 
 ## Remember
 
-- Explain why check-then-act causes overbooking and why one conditional UPDATE doesn't.
-- Know why the affected row count is compared with the **number of nights**, and what rolls back the nights already taken.
-- Name the real idempotency guard (the unique constraint) and how to handle two concurrent requests with the same key.
-- Describe the three layers, the dependency rule, and how ArchUnit enforces it.
-- Explain why tests run on real MySQL, and write the 20-threads-for-1-room test.
+- [ ] Check-then-act causes overbooking; one conditional UPDATE doesn't.
+- [ ] Compare affected rows with the **number of nights**; a `RuntimeException` rolls back the nights taken.
+- [ ] The real idempotency guard is the unique constraint; catch `DataIntegrityViolationException` on duplicate keys.
+- [ ] Three layers, never backwards, enforced with ArchUnit.
+- [ ] "Today" is in the hotel's time zone; inject a `Clock`.
+- [ ] Test on real MySQL; 20 threads for 1 room → exactly 1 wins.
 
 ## Useful phrases for interviews
 

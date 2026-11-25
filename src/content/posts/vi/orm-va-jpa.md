@@ -11,18 +11,18 @@ tags: [jpa, hibernate, jdbc, spring-data-jpa, hikaricp, flyway]
 
 > Cụm bài **ORM và JPA**: **1. Entity và repository** · [2. Quan hệ entity](/posts/jpa-quan-he-va-persistence-context) · [3. Schema E-Learning, DTO, JSON](/posts/jpa-anh-xa-e-learning-va-json) · [4. Persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1) · [5. JPQL, @Transactional, locking](/posts/orm-va-jpa-phan-2)
 
-Viết `repository.save(entity)` thì dễ, nhưng dùng đúng trên production cần hiểu các tầng bên dưới: JDBC, connection pool, JPA, Hibernate và Spring Data. Đọc xong, bạn định nghĩa được entity, repository, service, và tránh được ba nguồn sự cố thật: pool cạn, schema do `ddl-auto` quản lý, `equals`/`hashCode` sai. Chỉ cần Java và SQL cơ bản (xem cụm [Database](/posts/database)); quan hệ entity ở [bài 2](/posts/jpa-quan-he-va-persistence-context), JPQL, `@Transactional` và locking ở [bài 5](/posts/orm-va-jpa-phan-2).
+Viết `repository.save(entity)` thì dễ; dùng đúng trên production cần hiểu JDBC, connection pool, JPA, Hibernate, Spring Data. Bài này dựng entity, repository, service và tránh ba sự cố: pool cạn, schema do `ddl-auto` quản lý, `equals`/`hashCode` sai. Cần Java, SQL cơ bản ([Database](/posts/database)); quan hệ ở [bài 2](/posts/jpa-quan-he-va-persistence-context), JPQL, `@Transactional`, locking ở [bài 5](/posts/orm-va-jpa-phan-2).
 
 :::summary
 - Các tầng: Spring Data JPA (sinh repository) → JPA (đặc tả) → Hibernate (implementation) → JDBC + driver → DB.
 - Entity cần `@Id`, constructor không tham số (`protected`), không `final`; enum lưu bằng `EnumType.STRING`.
 - `IDENTITY` tắt batch insert; `SEQUENCE` batch được; UUID thì chọn v7 có thứ tự.
-- Connection bị giữ suốt transaction, không chỉ lúc chạy SQL. Pool lớn không làm DB nhanh hơn.
+- Connection bị giữ suốt transaction; pool lớn không làm DB nhanh hơn.
 - Production: Flyway/Liquibase + `ddl-auto=validate`; migration đã chạy là bất biến.
-- `equals` theo id (qua getter, dùng `instanceof`), `hashCode` hằng số; không Lombok `@Data` trên entity.
+- `equals` theo id (qua getter, `instanceof`), `hashCode` hằng số; không Lombok `@Data` trên entity.
 - Bẫy số 1: gọi API chậm bên trong `@Transactional` làm cạn pool.
 
-**Hình dung:** ORM là phiên dịch viên giữa hai ngôn ngữ (object và bảng); connection pool là một quầy có 10 nhân viên, khách nào ngồi lâu thì người sau phải xếp hàng.
+**Hình dung:** ORM là phiên dịch giữa object và bảng; pool là quầy 10 nhân viên, khách ngồi lâu thì người sau xếp hàng.
 :::
 
 ::::sheet
@@ -96,14 +96,7 @@ Connection bị giữ **suốt transaction**, không chỉ lúc chạy SQL. Sche
 
 ## 1. Đặt vấn đề: vì sao cần database
 
-**Ý chính:** lưu dữ liệu trong `ArrayList` thì mất khi restart, bị giới hạn bởi RAM và không chia sẻ được giữa các instance. Database giải quyết cả ba, cộng thêm truy cập đồng thời an toàn và truy vấn linh hoạt.
-
-Ví dụ app khách sạn (hoặc khoá học) giữ phòng, nhân viên, khách trong `ArrayList`:
-
-- **Mất dữ liệu** khi crash hoặc restart, vì RAM là bộ nhớ tạm.
-- **Giới hạn dung lượng**: RAM nhỏ và đắt hơn ổ đĩa nhiều.
-- **Không mở rộng được**: hai instance sau load balancer mỗi bên giữ một bản dữ liệu riêng, không đồng bộ.
-- **Thiếu** truy cập đồng thời an toàn (transaction, khoá) và truy vấn linh hoạt (lọc, join, tổng hợp).
+**Ý chính:** dữ liệu trong `ArrayList` mất khi restart, giới hạn bởi RAM, không chia sẻ được giữa các instance.
 
 ```mermaid
 flowchart LR
@@ -114,19 +107,28 @@ flowchart LR
   D -->|giao thức mạng của MySQL| DB[(MySQL)]
 ```
 
+::::deep[Giữ dữ liệu trong `ArrayList` hỏng thế nào]
+Ví dụ app khách sạn (hoặc khoá học) giữ phòng, nhân viên, khách trong `ArrayList`:
+
+- **Mất dữ liệu** khi crash hoặc restart, vì RAM là bộ nhớ tạm.
+- **Giới hạn dung lượng**: RAM nhỏ và đắt hơn ổ đĩa nhiều.
+- **Không mở rộng được**: hai instance sau load balancer mỗi bên giữ một bản riêng, không đồng bộ.
+- **Thiếu** truy cập đồng thời an toàn (transaction, khoá) và truy vấn linh hoạt (lọc, join, tổng hợp).
+::::
+
 ## 2. Thuật ngữ
 
-**Ý chính:** driver nói chuyện với DB, JDBC là interface chuẩn trên driver, ORM chuyển object ↔ dòng, JPA là đặc tả của ORM trong Java, Hibernate là bản cài đặt của JPA.
+**Ý chính:** driver nói chuyện với DB, JDBC là interface chuẩn, JPA là đặc tả ORM, Hibernate cài đặt JPA.
 
 ### 2.1. Database driver và JDBC
 
-**Ý chính:** driver lo giao thức mạng riêng của từng DB; JDBC là bộ interface chuẩn mà mọi driver hiện thực, nên code phía trên không phụ thuộc DB cụ thể.
+| Thành phần | Lo việc gì |
+| --- | --- |
+| **Driver** | Giao thức mạng riêng của DB (`mysql-connector-j`, `postgresql`) |
+| **JDBC** | Interface chuẩn: `Connection`, `PreparedStatement`, `ResultSet` |
+| **Connection pool** | Giữ sẵn kết nối để dùng lại; Boot mặc định **HikariCP** |
 
-- **Driver** lo: giao thức, bảo mật (xác thực, TLS), xử lý lỗi (mã lỗi, mất kết nối), hiệu năng (prepared statement, nén, batch).
-- **JDBC**: `Connection`, `PreparedStatement`, `ResultSet`. Mỗi DB có driver riêng (`mysql-connector-j`, `postgresql`).
-- **Connection pool** (ít được nhắc nhưng production luôn có; Spring Boot mặc định dùng **HikariCP**): mở TCP + xác thực tốn vài ms đến vài chục ms, nên pool giữ sẵn kết nối để dùng lại. Pool quá nhỏ thì request chờ, quá lớn thì DB quá tải.
-
-JDBC thuần: tự viết SQL, tự map `ResultSet`, tự quản lý kết nối, lặp lại hàng trăm lần. Đó là lý do ORM ra đời:
+JDBC thuần phải tự viết SQL, map `ResultSet`, quản lý kết nối; vì vậy ORM ra đời:
 
 ```java
 String sql = "SELECT id, title, price FROM courses WHERE teacher_id = ?";
@@ -145,23 +147,17 @@ try (Connection conn = dataSource.getConnection();
 
 ### 2.2. ORM
 
-**Ý chính:** **ORM (Object-Relational Mapping)** tự động chuyển giữa object Java và dòng trong bảng, theo cả hai chiều. Nó tồn tại vì hai mô hình không khớp nhau (*object-relational impedance mismatch*).
+**ORM (Object-Relational Mapping)** tự chuyển object ↔ dòng, vì hai mô hình không khớp (*object-relational impedance mismatch*).
 
-| Java | Relational |
-| --- | --- |
-| Object có identity (`==`) và equality (`equals`) | Dòng định danh bằng primary key |
-| Tham chiếu `course.getTeacher()` | Khoá ngoại `teacher_id` + JOIN |
-| Collection `teacher.getCourses()` | Không có, phải query ngược theo FK |
-| Kế thừa | Không có khái niệm kế thừa |
-| Duyệt đồ thị object tự do | Mỗi lần "đi" là một truy vấn |
+Ví dụ: `course.getTeacher()` thành khoá ngoại `teacher_id` + JOIN; kế thừa thì bảng không có.
 
 ### 2.3. JPA và Hibernate
 
-**Ý chính:** JPA là đặc tả (interface + annotation), không tự chạy. Hibernate là implementation mặc định trong Spring Boot. Spring Data JPA nằm trên cùng, sinh repository từ interface.
-
-- **JPA** (Java Persistence API, nay là **Jakarta Persistence**): `EntityManager`, `@Entity`, `@OneToMany`... mô tả cách ánh xạ và thao tác.
-- **Hibernate**: implementation phổ biến nhất. Các bản khác: EclipseLink, OpenJPA.
-- **Spring Data JPA**: sinh repository, sinh query từ tên method, phân trang.
+| Tầng | Là gì |
+| --- | --- |
+| **JPA** (**Jakarta Persistence**) | Đặc tả: `EntityManager`, `@Entity`, `@OneToMany`...; không tự chạy |
+| **Hibernate** | Implementation mặc định của Boot |
+| **Spring Data JPA** | Sinh repository, query từ tên method, phân trang |
 
 ```mermaid
 flowchart TB
@@ -170,23 +166,39 @@ flowchart TB
   HB --> JDBC[JDBC + driver]
 ```
 
-Từ Spring Boot 3, package là `jakarta.persistence.*`; code cũ dùng `javax.persistence.*` không biên dịch được trên Boot 3+.
+Từ Boot 3 dùng `jakarta.persistence.*`, không còn `javax.persistence.*`. `spring.jpa.hibernate.ddl-auto` tự tạo bảng: **không dùng `update`/`create` ở production** (mục 3.7).
 
-Chức năng chính của JPA/Hibernate:
+::::deep[Driver, pool và chức năng của JPA/Hibernate]
+| Java | Relational |
+| --- | --- |
+| Identity (`==`), equality (`equals`) | Primary key |
+| `course.getTeacher()` | Khoá ngoại `teacher_id` + JOIN |
+| Collection `teacher.getCourses()` | Query ngược theo FK |
+| Kế thừa | Không có |
+| Duyệt đồ thị object | Mỗi bước là một truy vấn |
 
-- **ORM**: ánh xạ entity với bảng.
-- **JPQL**: truy vấn trên entity, Hibernate dịch sang SQL của DB đang dùng (chi tiết ở [bài 5 của cụm](/posts/orm-va-jpa-phan-2)).
-- **Tự tạo bảng** (`spring.jpa.hibernate.ddl-auto`): tiện khi học, **không dùng `update`/`create` ở production** (xem mục 3.7).
-- **Tối ưu hiệu năng**: cache cấp 1 (persistence context — vùng nhớ Hibernate giữ các entity đã load trong một transaction), cache cấp 2, lazy loading, batch, dirty checking (tự phát hiện field đổi để sinh UPDATE).
-- **Tích hợp Spring**: transaction khai báo, repository, exception translation.
+| Chức năng JPA/Hibernate | Ghi chú |
+| --- | --- |
+| ORM | Ánh xạ entity với bảng |
+| JPQL | Truy vấn trên entity, dịch sang SQL của DB ([bài 5 của cụm](/posts/orm-va-jpa-phan-2)) |
+| Tự tạo bảng | Tiện khi học |
+| Tối ưu hiệu năng | Cache cấp 1 và 2, lazy loading, batch, dirty checking |
+| Tích hợp Spring | Transaction khai báo, repository, exception translation |
+
+- Driver còn lo bảo mật (xác thực, TLS), xử lý lỗi (mã lỗi, mất kết nối) và hiệu năng (prepared statement, nén, batch), nên code phía trên JDBC không phụ thuộc DB cụ thể.
+- Pool ít được nhắc nhưng production luôn có: mở TCP + xác thực tốn vài ms đến vài chục ms. Pool quá nhỏ thì request chờ, quá lớn thì DB quá tải.
+- JDBC thuần lặp lại cùng một đoạn code hàng trăm lần.
+- Các implementation JPA khác: EclipseLink, OpenJPA.
+- Cache cấp 1 là persistence context: vùng nhớ Hibernate giữ các entity đã load trong một transaction. Dirty checking: tự phát hiện field đổi để sinh UPDATE.
+::::
 
 ## 3. Thực hành cơ bản
 
-**Ý chính:** cần hai dependency, một entity, một interface repository và một service có `@Transactional`. Dễ sai ở: chiến lược id, kích thước pool, quản lý schema, `equals`/`hashCode`.
+**Ý chính:** hai dependency, entity, repository interface, service `@Transactional`; dễ sai ở id, pool, schema, `equals`/`hashCode`.
 
 ### 3.1. Cài đặt
 
-**Ý chính:** thêm starter Spring Data JPA và driver MySQL, khai báo datasource trong `application.yml`; Spring Boot tự suy ra driver class và (từ Hibernate 6) cả dialect.
+Starter Spring Data JPA, driver MySQL, datasource trong `application.yml`:
 
 ```xml
 <dependency>
@@ -224,12 +236,10 @@ logging:
 `driver-class-name` thường không cần: Spring Boot suy ra từ URL.
 
 :::til[Hibernate 6 tự nhận diện dialect, không cần khai báo `hibernate.dialect`]{level=junior}
-Từ Hibernate 6 (Spring Boot 3), dialect (biến thể SQL của từng DB) được suy ra từ metadata của JDBC connection. `MySQL8Dialect` đã deprecated, gộp vào `MySQLDialect`. Dòng `spring.jpa.database-platform=org.hibernate.dialect.MySQL8Dialect` trong hướng dẫn cũ chỉ sinh cảnh báo deprecation trên Boot 3, xoá đi là được.
+Từ Hibernate 6 (Boot 3), dialect suy ra từ metadata của JDBC connection; `MySQL8Dialect` deprecated, gộp vào `MySQLDialect`. Xoá dòng `spring.jpa.database-platform=org.hibernate.dialect.MySQL8Dialect` của hướng dẫn cũ.
 :::
 
 ### 3.2. Định nghĩa entity
-
-**Ý chính:** entity là class có `@Entity`, `@Id` và constructor không tham số. Ba lựa chọn quan trọng nhất: chiến lược sinh id, enum lưu bằng `STRING`, và không dùng Lombok `@Data`.
 
 ```java
 import jakarta.persistence.*;
@@ -265,38 +275,48 @@ public class Course {
 }
 ```
 
-| Annotation / quy tắc | Ý nghĩa |
-| --- | --- |
-| `@Entity` | Class do JPA quản lý |
-| `@Id` | Primary key, **bắt buộc** |
-| `@Table` | Tên bảng; bỏ trống thì Spring Boot đổi `CourseCategory` thành `course_category` |
-| `@Transient` | Field không lưu xuống DB |
-| Constructor không tham số | Hibernate tạo object bằng reflection khi đọc DB. `protected` là đủ và tốt hơn `public`, vì ngăn code khác tạo object rỗng |
-| Không `final` (class và method) | Hibernate tạo proxy (subclass) cho lazy loading |
+`@Id` là **bắt buộc**; class và method không `final` để Hibernate tạo proxy cho lazy loading.
 
 :::tradeoff[Chiến lược sinh id trong JPA: `IDENTITY` vs `SEQUENCE` vs `UUID`]{level=mid}
-Hay gặp câu `@GeneratedValue` "để xác định trường tự động tăng"; chính xác là nó **chọn chiến lược sinh id**:
+`@GeneratedValue` **chọn chiến lược sinh id**, không chỉ "đánh dấu trường tự tăng".
 
-- `IDENTITY`: auto-increment của DB, phổ biến với MySQL. Hibernate phải INSERT ngay để biết id, nên **tắt JDBC batch insert**.
-- `SEQUENCE`: sequence của DB (PostgreSQL, Oracle). Hibernate lấy trước một khối id (pooled optimizer, `allocationSize=50`) nên batch được. Tốt nhất khi DB hỗ trợ. MySQL không có sequence, Hibernate giả lập bằng bảng, chậm.
-- `UUID`: id sinh ở ứng dụng. UUID v4 ngẫu nhiên làm phân mảnh B-tree index của InnoDB; dùng loại có thứ tự thời gian (UUID v7).
+| Chiến lược | Nguồn id | Batch insert |
+| --- | --- | --- |
+| `IDENTITY` | Auto-increment (MySQL); INSERT ngay để biết id | **Tắt** |
+| `SEQUENCE` | Sequence (PostgreSQL, Oracle), lấy trước khối id (`allocationSize=50`) | Có, tốt nhất |
+| `UUID` | Sinh ở app; v4 phân mảnh B-tree InnoDB, dùng v7 | Có |
 :::
 
 :::pitfall[`EnumType.ORDINAL` làm sai dữ liệu cũ khi chèn thêm hằng enum]{level=junior}
-Dùng `@Enumerated(EnumType.STRING)` thay vì mặc định `ORDINAL`. Với `ORDINAL`, JPA lưu số thứ tự của hằng enum, nên chèn một giá trị vào giữa là dữ liệu cũ sai hết.
+`ORDINAL` (mặc định) lưu số thứ tự: chèn hằng vào giữa là dữ liệu cũ sai. Dùng `@Enumerated(EnumType.STRING)`.
 :::
 
 :::pitfall[Lombok `@Data` trên entity gây query ngầm và `StackOverflowError`]{level=mid}
-`toString`/`hashCode` do `@Data` sinh ra duyệt cả quan hệ lazy, gây query ngoài ý muốn, `LazyInitializationException`, hoặc `StackOverflowError` với quan hệ hai chiều.
+`toString`/`hashCode` sinh ra duyệt cả quan hệ lazy: query ngầm, `LazyInitializationException`, `StackOverflowError` với quan hệ hai chiều.
 :::
 
 :::pitfall[`hashCode` dựa trên id tự sinh làm entity "biến mất" khỏi `HashSet`]{level=senior}
-Id là `null` trước khi persist, nên `hashCode` theo id đổi sau khi lưu và object "biến mất" khỏi `HashSet`. Cách an toàn: natural key bất biến nếu có, hoặc so sánh theo id nhưng `hashCode` trả hằng số theo class (mục 3.8).
+Id `null` trước persist nên `hashCode` đổi sau khi lưu. Cách sửa ở mục 3.8.
 :::
+
+::::deep[Chi tiết entity và chiến lược id]
+| Annotation / quy tắc | Ý nghĩa |
+| --- | --- |
+| `@Id` | Primary key, **bắt buộc** |
+| `@Table` | Bỏ trống: `CourseCategory` thành `course_category` |
+| Constructor không tham số | Hibernate tạo object bằng reflection; `protected` là đủ |
+| Không `final` (class, method) | Hibernate tạo proxy (subclass) cho lazy loading |
+
+- `@Entity`: class do JPA quản lý. `@Table` đặt tên bảng; bỏ trống thì Spring Boot đổi tên class theo kiểu snake_case. `@Transient`: field không lưu xuống DB.
+- Constructor không tham số dùng khi đọc từ DB; `protected` tốt hơn `public` vì ngăn code khác tạo object rỗng.
+- `IDENTITY` phổ biến với MySQL; enum `STRING` và không Lombok `@Data` là hai lựa chọn quan trọng còn lại của entity.
+- `SEQUENCE` dùng pooled optimizer. MySQL không có sequence, Hibernate giả lập bằng bảng, chậm.
+- UUID nên chọn loại có thứ tự thời gian (UUID v7).
+::::
 
 ### 3.3. Định nghĩa repository
 
-**Ý chính:** khai báo interface kế thừa `JpaRepository<Entity, KiểuId>`; Spring Data sinh implementation lúc khởi động và sinh query từ tên method (derived query).
+Kế thừa `JpaRepository<Entity, KiểuId>`; Spring Data sinh implementation và query từ tên method (derived query).
 
 ```java
 public interface CourseRepository extends JpaRepository<Course, Long> {
@@ -311,24 +331,32 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 }
 ```
 
-- Implementation là một proxy dựa trên `SimpleJpaRepository`, có sẵn `save`, `findById`, `findAll`, `deleteById`, phân trang, sắp xếp.
-- **Derived query**: Spring Data phân tích tên như `findByStatus` thành JPQL.
-- Hay gặp lời khuyên đánh dấu `@Repository`; với interface kế thừa `JpaRepository` thì **không cần** (Spring Data tự phát hiện, exception translation có sẵn). `@Repository` chỉ cần cho class DAO tự viết.
-- `save()` gọi `persist` khi entity được coi là mới (thường là id `null`), ngược lại gọi `merge`, tức copy **toàn bộ** state lên dòng DB. Bind form thẳng vào entity rồi `save()` là cột nào không có trên form thành `null`.
+- Interface kế thừa `JpaRepository` **không cần** `@Repository`.
+- `save()` với entity cũ gọi `merge`, copy **toàn bộ** state: bind form thẳng vào entity là cột thiếu thành `null`.
 
 :::pitfall[Derived query `deleteBy...` load từng entity rồi xoá từng câu]{level=mid}
-`deleteByStatus(...)` (hay `removeBy...`) **SELECT các entity khớp rồi gọi `remove` cho từng cái**, để cascade và lifecycle callback vẫn chạy. Xoá 10.000 dòng = 1 SELECT + 10.000 DELETE, và method phải chạy trong `@Transactional`. Muốn một câu `DELETE ... WHERE` thì dùng `@Modifying @Query` (đổi lại bỏ qua cascade và persistence context; chi tiết ở [bài 5 của cụm ORM](/posts/orm-va-jpa-phan-2)).
+`deleteByStatus(...)` (hay `removeBy...`) **SELECT rồi `remove` từng entity**: 10.000 dòng = 1 SELECT + 10.000 DELETE. Một câu `DELETE ... WHERE`: `@Modifying @Query` ([bài 5 của cụm ORM](/posts/orm-va-jpa-phan-2)).
 :::
 
 :::tradeoff[`findById` vs `getReferenceById`]{level=mid}
-- `findById(id)`: SELECT ngay (hoặc lấy từ persistence context), trả `Optional`, biết chắc dòng tồn tại. Dùng khi cần dữ liệu hoặc cần trả 404 rõ ràng.
-- `getReferenceById(id)` (tên cũ `getOne`/`getById`, đã deprecated): trả **proxy** chỉ chứa id, không SELECT. Hợp khi chỉ cần gán khoá ngoại: `course.setTeacher(teacherRepository.getReferenceById(teacherId))`. Nhược điểm: id không tồn tại thì lỗi lộ muộn, là `EntityNotFoundException` khi chạm field của proxy hoặc vi phạm FK lúc INSERT.
-- Quy tắc: cần dữ liệu hoặc báo lỗi sớm thì `findById`; chỉ cần tham chiếu để ghi FK thì `getReferenceById`.
+| | `findById(id)` | `getReferenceById(id)` |
+| --- | --- | --- |
+| Làm gì | SELECT ngay, trả `Optional` | Trả **proxy** chỉ chứa id, không SELECT |
+| Dùng khi | Cần dữ liệu, trả 404 rõ ràng | Chỉ gán FK |
+| Nhược điểm | Tốn một SELECT | Id sai thì lỗi lộ muộn |
 :::
 
-### 3.4. Định nghĩa service
+::::deep[Derived query, `@Repository` và tên cũ của `getReferenceById`]
+- Derived query: Spring Data phân tích tên như `findByStatus` thành JPQL.
+- Lời khuyên đánh dấu `@Repository` hay gặp, nhưng chỉ class DAO tự viết mới cần; Spring Data tự phát hiện interface và có sẵn exception translation.
+- Implementation là proxy dựa trên `SimpleJpaRepository`: `save`, `findById`, `findAll`, `deleteById`, phân trang, sắp xếp. Spring Data sinh nó lúc khởi động.
+- `save()` gọi `persist` khi entity được coi là mới (thường là id `null`).
+- `deleteBy...` load từng entity để cascade và lifecycle callback vẫn chạy; method phải chạy trong `@Transactional`. `@Modifying @Query` bỏ qua cascade và persistence context.
+- `findById` cũng có thể lấy từ persistence context. Ví dụ gán FK: `course.setTeacher(teacherRepository.getReferenceById(teacherId))`. Lỗi lộ muộn là `EntityNotFoundException` hoặc vi phạm FK lúc INSERT.
+- Tên cũ của `getReferenceById` là `getOne`/`getById`, đã deprecated. `EntityNotFoundException` nổ khi chạm field của proxy.
+::::
 
-**Ý chính:** service chứa nghiệp vụ và ranh giới transaction (`@Transactional`), nhận dependency qua constructor.
+### 3.4. Định nghĩa service
 
 ```java
 @Service
@@ -358,19 +386,11 @@ public class CourseService {
 }
 ```
 
-Nhiều ví dụ dùng `@Autowired` trên field; nên dùng **constructor injection**: field `final` được, không có trạng thái "chưa inject", test không cần Spring, class quá nhiều dependency lộ ngay ở constructor. Có một constructor thì không cần `@Autowired`. Xem [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
+Service giữ nghiệp vụ và `@Transactional`. Dùng **constructor injection** thay `@Autowired` trên field: field `final`, test không cần Spring ([IoC và Dependency Injection](/posts/ioc-va-dependency-injection)).
 
 ### 3.5. Các tầng: Controller, DTO, Service, Repository, Entity
 
-**Ý chính:** DTO đi giữa Client, Controller và Service; entity đi giữa Service, Repository và DB. Service là nơi duy nhất thấy cả hai, nên map entity sang DTO ở đây, khi transaction còn mở.
-
-| Thành phần | Việc của nó | Làm việc với |
-| --- | --- | --- |
-| **Controller** | Nhận HTTP request, map endpoint (`@GetMapping`...), validate input, gọi service, trả response. Không chứa nghiệp vụ. | DTO |
-| **DTO** (Data Transfer Object) | Chở dữ liệu giữa client và server, giữa controller và service. Chỉ chứa field use case cần, để **không lộ field nhạy cảm** của entity (mật khẩu, trạng thái nội bộ). | Controller, Service |
-| **Service** | Nghiệp vụ, ranh giới transaction, gọi repository, chuyển entity ↔ DTO. | DTO ở trên, entity ở dưới |
-| **Repository** | Truy vấn và thay đổi dữ liệu. | Entity |
-| **Entity** | Class ánh xạ một bảng. | Repository, ORM |
+Service thấy cả DTO lẫn entity, nên map ở đây khi transaction còn mở.
 
 ```mermaid
 flowchart LR
@@ -396,20 +416,40 @@ public CourseResponse get(long id) {                       // trong CourseServic
 ```
 
 :::tradeoff[Map entity sang DTO ở service hay ở controller]{level=mid}
-- **Ở service**: controller không cầm entity, quan hệ LAZY được đọc khi transaction còn mở nên không có `LazyInitializationException`, tắt được `open-in-view`. Đổi lại service trả kiểu gắn với API (`CourseResponse`); khi một service phục vụ nhiều loại client thì thêm DTO nội bộ hoặc mapper (MapStruct).
-- **Ở controller**: service "sạch", trả entity, nhưng controller đọc quan hệ LAZY sau khi transaction đóng, nên phải fetch trước mọi thứ hoặc bật open-in-view (giữ connection suốt request).
-- Mặc định của mình: service nhận và trả DTO; màn hình chỉ đọc thì query thẳng ra DTO projection.
+| Map ở | Được | Mất |
+| --- | --- | --- |
+| **Service** | Đọc LAZY an toàn, tắt được `open-in-view` | Trả kiểu gắn với API (`CourseResponse`) |
+| **Controller** | Service trả entity | Phải fetch trước hoặc bật open-in-view |
+
+Mặc định: service nhận và trả DTO; màn chỉ đọc thì query thẳng ra DTO projection.
 :::
 
-Vì sao không trả thẳng entity (lộ `password`, vòng lặp JSON với quan hệ hai chiều, lỗi proxy LAZY) có ví dụ chạy thật ở [bài 3 của cụm](/posts/jpa-anh-xa-e-learning-va-json). Cấu trúc package của một dự án hoàn chỉnh ở [Thiết kế REST API với Spring Boot](/posts/thiet-ke-rest-api-spring-boot) (mục 4.1).
+::::deep[DTO cho nhiều loại client và bài liên quan]
+| Thành phần | Việc của nó |
+| --- | --- |
+| **Controller** | Map endpoint (`@GetMapping`...), validate, gọi service |
+| **DTO** (Data Transfer Object) | Chỉ field use case cần, **không lộ field nhạy cảm** |
+| **Service** | Nghiệp vụ, transaction, entity ↔ DTO |
+| **Repository** / **Entity** | Truy vấn dữ liệu / class ánh xạ một bảng |
+
+- DTO đi giữa Client, Controller, Service; entity đi giữa Service, Repository, DB.
+- Controller nhận HTTP request, trả response, không chứa nghiệp vụ. DTO chở dữ liệu giữa client và server, giữa controller và service; field nhạy cảm là mật khẩu, trạng thái nội bộ. Service gọi repository; repository cũng thay đổi dữ liệu; entity làm việc với ORM.
+- Map ở service: không có `LazyInitializationException`. Map ở controller: service "sạch", nhưng quan hệ LAZY bị đọc sau khi transaction đóng; open-in-view giữ connection suốt request.
+- Một service phục vụ nhiều loại client thì thêm DTO nội bộ hoặc mapper (MapStruct).
+- Vì sao không trả thẳng entity (lộ `password`, vòng lặp JSON với quan hệ hai chiều, lỗi proxy LAZY): ví dụ chạy thật ở [bài 3 của cụm](/posts/jpa-anh-xa-e-learning-va-json).
+- Cấu trúc package dự án hoàn chỉnh: [Thiết kế REST API với Spring Boot](/posts/thiet-ke-rest-api-spring-boot) (mục 4.1).
+::::
 
 ### 3.6. Connection pool: cấu hình HikariCP
 
-**Ý chính:** Spring giữ connection **suốt cả transaction**, không chỉ lúc chạy SQL. Vì vậy transaction ngắn quan trọng hơn pool lớn, và pool lớn không làm DB nhanh hơn.
+Spring giữ connection **suốt cả transaction**, nên transaction ngắn quan trọng hơn pool lớn.
 
-- Spring lấy connection khi transaction bắt đầu (hoặc khi repository query ngoài transaction), trả lại khi transaction kết thúc.
-- DB chỉ chạy song song thật cỡ số core CPU (cộng thời gian chờ đĩa); vượt quá thì các connection chỉ tranh CPU, lock, bộ nhớ.
-- Kích thước pool là cho **toàn hệ thống**, phải chia cho số instance ứng dụng.
+- DB chỉ chạy song song cỡ số core CPU; thêm connection chỉ tranh CPU, lock, bộ nhớ.
+- Kích thước pool là cho **toàn hệ thống**, chia cho số instance.
+
+:::pitfall[Gọi API bên ngoài trong `@Transactional` giữ connection và làm cạn pool]{level=senior}
+Gọi thanh toán 2 giây trong `@Transactional` giữ connection 2 giây dù không chạy SQL. Pool 10 thì request thứ 11 chờ rồi ném `SQLTransientConnectionException: ... Connection is not available, request timed out after 30000ms`. Sửa: gọi **trước hoặc sau** transaction, đặt timeout cho HTTP client.
+:::
 
 ::::deep[Bảng tham số HikariCP, công thức chọn kích thước và metric cần xem]
 | Tham số (`spring.datasource.hikari.*`) | Mặc định | Ý nghĩa |
@@ -422,19 +462,13 @@ Vì sao không trả thẳng entity (lộ `password`, vòng lặp JSON với qua
 Công thức khởi điểm của HikariCP: `connections = core_count * 2 + effective_spindle_count`. DB 8 core chạy SSD thì khoảng 16-20 connection cho toàn hệ thống. 10 pod, mỗi pod pool 20 là 200 connection tới cùng một DB, vượt `max_connections` mặc định của MySQL (151).
 
 Trước khi tăng pool, xem metric `hikaricp.connections.pending` và `hikaricp.connections.acquire` (Micrometer qua Actuator) để biết request có thực sự đang chờ connection không.
-::::
 
-:::pitfall[Gọi API bên ngoài trong `@Transactional` giữ connection và làm cạn pool]{level=senior}
-Method `@Transactional` gọi dịch vụ thanh toán qua HTTP mất 2 giây sẽ giữ một connection suốt 2 giây, dù không chạy SQL. Pool 10 thì 10 request đồng thời là đủ: request thứ 11 chờ rồi ném `SQLTransientConnectionException: ... Connection is not available, request timed out after 30000ms`. Spring mở connection ngay khi vào method (để tắt autocommit), không đợi câu SQL đầu tiên. Cách sửa: gọi bên ngoài **trước hoặc sau** transaction, và luôn đặt timeout cho HTTP client.
-:::
+Spring lấy connection khi transaction bắt đầu (hoặc khi repository query ngoài transaction), trả khi kết thúc; "song song thật" tính cả thời gian chờ đĩa. Pool 10 thì 10 request gọi API chậm đồng thời là đủ cạn. Spring mở connection ngay khi vào method (để tắt autocommit), không đợi câu SQL đầu tiên.
+::::
 
 ### 3.7. Quản lý schema: Flyway thay vì `ddl-auto`
 
-**Ý chính:** production dùng migration có version (Flyway/Liquibase): mỗi thay đổi schema là một file SQL đánh số, review như code, chạy đúng một lần mỗi môi trường. Hibernate chỉ đặt `ddl-auto=validate`.
-
-- `ddl-auto` có các giá trị `none`, `validate`, `update`, `create`, `create-drop`. Spring Boot mặc định `create-drop` với DB nhúng (H2) khi không có Flyway/Liquibase, và `none` với DB thật.
-- Flyway ghi lịch sử vào bảng `flyway_schema_history`, kèm checksum (mã kiểm tra nội dung) của từng file.
-- Thêm `org.flywaydb:flyway-core` (MySQL thêm `flyway-mysql`); Spring Boot chạy migration lúc khởi động, **trước** khi Hibernate `validate`.
+Production: mỗi thay đổi schema là một file SQL đánh số, review như code, chạy một lần mỗi môi trường; Hibernate chỉ `ddl-auto=validate`. Thêm `org.flywaydb:flyway-core` (MySQL thêm `flyway-mysql`); migration chạy **trước** `validate`.
 
 ```text
 src/main/resources/db/migration/
@@ -449,18 +483,29 @@ CREATE INDEX idx_courses_status ON courses (status);
 ```
 
 :::tradeoff[`ddl-auto=update` vs Flyway vs Liquibase]{level=mid}
-- `ddl-auto=update`: không viết SQL, nhưng không xoá hay đổi tên cột (đổi tên field thành thêm cột mới, dữ liệu kẹt ở cột cũ), không migrate dữ liệu, không lịch sử, không review được, schema lệch giữa các môi trường. Chỉ hợp khi prototype.
-- Flyway: file SQL thuần, đọc là hiểu. Rollback phải viết migration mới (undo migration là tính năng trả phí).
-- Liquibase: changelog XML/YAML/SQL, rollback khai báo, sinh SQL cho nhiều DB; mạnh hơn nhưng phức tạp hơn.
+| Cách | Được | Mất |
+| --- | --- | --- |
+| `ddl-auto=update` | Không viết SQL | Không đổi tên/xoá cột, không lịch sử; chỉ hợp prototype |
+| Flyway | SQL thuần | Rollback = migration mới |
+| Liquibase | Rollback khai báo, nhiều DB | Phức tạp hơn |
 :::
 
 :::pitfall[Sửa file migration đã chạy khiến app không khởi động được]{level=mid}
-Sửa `V1__create_courses.sql` sau khi nó đã chạy thì lần khởi động sau Flyway báo `Validate failed: Migrations have failed validation` (checksum mismatch) và app dừng. Migration đã chạy là bất biến: muốn đổi thì tạo file mới `V3__...`. Chỉ dùng `flyway repair` khi hiểu rõ mình làm gì (ví dụ sửa comment trong file).
+Sửa `V1__create_courses.sql` đã chạy: `Validate failed: Migrations have failed validation` (checksum mismatch), app dừng. Tạo file mới `V3__...`; `flyway repair` chỉ khi hiểu rõ (ví dụ sửa comment).
 :::
+
+::::deep[Chi tiết ddl-auto và Flyway]
+- `ddl-auto` có `none`, `validate`, `update`, `create`, `create-drop`. Spring Boot mặc định `create-drop` với DB nhúng (H2) khi không có Flyway/Liquibase, `none` với DB thật.
+- Production dùng migration có version (Flyway/Liquibase). Flyway ghi lịch sử và checksum từng file vào `flyway_schema_history`; Spring Boot chạy migration lúc khởi động.
+- `ddl-auto=update` không migrate dữ liệu, schema lệch giữa các môi trường; đổi tên field thành thêm cột mới, dữ liệu kẹt ở cột cũ; cũng không review được.
+- Flyway: file SQL thuần, đọc là hiểu; undo migration là tính năng trả phí. Liquibase: changelog XML/YAML/SQL, mạnh hơn và sinh SQL cho nhiều DB.
+- Migration đã chạy là bất biến.
+- Checksum là mã kiểm tra nội dung của file migration.
+::::
 
 ### 3.8. `equals` và `hashCode` cho entity
 
-**Ý chính:** entity hay nằm trong `Set`, nên `equals`/`hashCode` phải đúng ở mọi trạng thái: trước persist (id `null`), sau persist, và khi là proxy. Có natural key bất biến thì dùng nó; chỉ có id tự sinh thì `equals` theo id, `hashCode` hằng số.
+Entity hay nằm trong `Set`: `equals`/`hashCode` phải đúng trước persist (id `null`), sau persist và với proxy.
 
 ```java
 @Entity
@@ -485,10 +530,11 @@ public class Course {
 }
 ```
 
-- Hai entity transient (id `null`) chỉ bằng nhau khi là cùng một object.
-- Natural key bất biến (ISBN, mã khoá học do nghiệp vụ cấp, email không cho đổi) tốt hơn cách trên, dùng cho cả `equals` và `hashCode`.
+Có natural key bất biến (ISBN, mã khoá học do nghiệp vụ cấp, email không cho đổi) thì dùng nó cho cả `equals` và `hashCode`.
 
 ::::deep[Vì sao `hashCode` hằng số chấp nhận được, và bẫy proxy trong `equals`]
+Hai entity transient (id `null`) chỉ bằng nhau khi là cùng một object.
+
 `hashCode` hằng số nên object không "lạc" bucket khi id được gán sau persist. Đổi lại mọi entity cùng class rơi vào cùng bucket, `HashSet` lớn thành tìm tuyến tính; chấp nhận được vì collection entity trong bộ nhớ thường nhỏ. Dùng `Course.class.hashCode()` thay vì `getClass().hashCode()`, vì class của proxy khác class entity.
 
 :::pitfall[Đọc field trực tiếp của Hibernate proxy trong `equals` luôn ra `null`]{level=senior}
@@ -624,11 +670,12 @@ public class CourseService {
 
 ## Ghi nhớ
 
-- Giải thích được JPA, Hibernate và Spring Data JPA mỗi cái đứng ở tầng nào.
-- Biết vì sao `IDENTITY` làm mất batch insert và khi nào chọn `SEQUENCE` hay UUID v7.
-- Giải thích được vì sao pool lớn không làm DB nhanh hơn, và vì sao gọi HTTP trong `@Transactional` làm cạn pool.
-- Biết vì sao production dùng Flyway + `validate`, và chuyện gì xảy ra khi sửa migration đã chạy.
-- Viết được `equals`/`hashCode` an toàn cho entity chỉ có id tự sinh.
+- [ ] Giải thích được JPA, Hibernate, Spring Data JPA mỗi cái ở tầng nào.
+- [ ] Biết vì sao `IDENTITY` mất batch insert, khi nào chọn `SEQUENCE` hay UUID v7.
+- [ ] Giải thích được vì sao pool lớn không làm DB nhanh hơn.
+- [ ] Biết vì sao gọi HTTP trong `@Transactional` làm cạn pool.
+- [ ] Biết vì sao production dùng Flyway + `validate`, và sửa migration đã chạy thì sao.
+- [ ] Viết được `equals`/`hashCode` an toàn cho entity chỉ có id tự sinh.
 
 ## Từ vựng tiếng Anh
 

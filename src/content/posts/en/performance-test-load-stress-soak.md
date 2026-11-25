@@ -9,17 +9,18 @@ series: backend-advanced
 tags: [performance-testing, load-testing, k6, gatling, coordinated-omission, latency-percentile]
 ---
 
-A badly designed load test produces nice numbers and a real incident a few weeks later. This post goes from goals (SLOs) to the workload model, measuring latency correctly, tools, and reading the results to find the bottleneck. The coordinated omission section includes a small JDK 21 experiment, with real numbers from my machine.
+A badly designed load test gives nice numbers and a real incident a few weeks later. This post goes from SLOs to the workload model, measuring latency correctly, tools and finding the bottleneck; the coordinated omission section has a JDK 21 experiment with real numbers.
 
 :::summary
-- Load: expected traffic; stress: beyond it until something breaks; spike: a sudden jump; soak: moderate load for hours; capacity: the maximum meeting the SLO.
-- Goals are numbers taken from SLOs: "500 req/s, p99 < 300 ms, errors < 0.1%", and the test fails itself when they are missed.
-- Real users arrive in an **open model** (rate independent of the server); a closed-model tool (N users awaiting responses) cuts load when the server slows.
+- Load: expected traffic; stress: beyond it until it breaks; spike: a sudden jump; soak: moderate load for hours; capacity: the maximum meeting the SLO.
+- Goals are numbers from SLOs: "500 req/s, p99 < 300 ms, errors < 0.1%", and the test fails itself when missed.
+- Real users arrive in an **open model**; a closed-model tool (N users awaiting responses) cuts load when the server slows.
 - Trap #1: **coordinated omission**. A server freezing 1 s every 5 s: closed-model measuring shows p99 **2.6 ms**, correct measuring **975 ms**.
 - Read percentiles, never average p99s across instances; RED for services, USE for resources (CPU, pools, threads, locks, GC).
 
-**Picture it:** testing a bridge. A load test runs rush-hour traffic, a stress test piles on more until it cracks, a soak test keeps traffic going for a week to find metal fatigue.
+**Picture it:** testing a bridge: load runs rush-hour traffic, stress piles on until it cracks, soak keeps traffic going for a week to find metal fatigue.
 :::
+
 
 ::::sheet
 ### The kinds of test
@@ -85,32 +86,51 @@ A tool that waits for responses **doesn't send** while the server is frozen, so 
 
 ## 1. Five kinds of test, each answering one question
 
-**Key idea:** you pick the kind of test from the question you need answered, not from the tool. It's the same script; only the shape of the load over time changes.
+**Key idea:** pick the kind of test from the question, not the tool; same script, only the load shape changes.
 
-| Kind | Question | Load shape | What it catches |
-| --- | --- | --- | --- |
-| Smoke | Do the script and system work at all? | Tiny, 1–2 minutes | Broken script, broken environment |
-| Load | Does expected traffic meet the SLO? | Ramp to peak, hold 15–60 minutes | Performance regressions, misconfiguration |
-| Stress | How does it fail beyond peak, and does it recover? | Ramp past peak until errors | Failure mode, timeouts, retry storms |
-| Spike | What if traffic jumps within seconds? | From low to 5–10× instantly | Slow autoscaling, cold pools, full queues |
-| Soak (endurance) | Does it degrade over time? | About 70–80% of peak, 4–24 hours | Memory leaks, connection leaks, full disks |
-| Capacity (breakpoint) | What is the most it can take within SLO? | Step up, hold each step a few minutes | Breaking point, the first resource to run out |
+| Kind | Question | Load |
+| --- | --- | --- |
+| Smoke | Does the script work? | Tiny, 1–2 minutes |
+| Load | Does expected traffic meet the SLO? | To peak, hold 15–60 minutes |
+| Stress | How does it fail beyond peak? | Past peak until errors |
+| Spike | What if traffic jumps? | 5–10× instantly |
+| Soak (endurance) | Does it degrade over time? | 70–80% of peak, 4–24 hours |
+| Capacity (breakpoint) | What's the most within SLO? | Step up |
 
-A stress test also answers **does it fail gracefully**: quick 503s and recovery afterwards are good; every request hanging until the service dies is bad (see [timeouts and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker)).
+A good stress result fails gracefully: quick 503s, then recovery ([timeouts and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker)).
+
+::::deep[What each kind of test catches]
+| Kind | Catches |
+| --- | --- |
+| Smoke | Broken script, broken environment |
+| Load | Performance regressions, misconfiguration |
+| Stress | Failure mode, whether it recovers, timeouts, retry storms |
+| Spike | Low to peak within seconds: slow autoscaling, cold pools, full queues |
+| Soak | Memory leaks, connection leaks, full disks |
+| Capacity | Each step held a few minutes; breaking point, the first resource to run out |
+
+Bad failure: every request hanging until the service dies.
+::::
 
 ## 2. Goals start from the SLO
 
-**Key idea:** a goal is a sentence with numbers and conditions, taken from the SLO and real traffic: arrival rate, request mix, latency percentiles, error rate. Without numbers there is no pass or fail.
+**Key idea:** without numbers there is no pass or fail.
 
-- **Rate:** the real peak from production metrics (not the daily average) times a safety factor: 300 req/s × 1.5 = 450 req/s. Without data, [estimate](/en/posts/uoc-luong-back-of-the-envelope).
-- **Request mix:** for example 70% listings, 20% details, 10% orders. Testing a single endpoint measures a different system.
-- **Thresholds:** p95 and p99 per endpoint group, error rate, and resource limits (CPU < 70% at peak to leave room for failover).
+- **Rate:** the real peak (not the daily average) × a safety factor: 300 req/s × 1.5 = 450 req/s; without data, [estimate](/en/posts/uoc-luong-back-of-the-envelope).
+- **Mix:** 70% listings, 20% details, 10% orders.
+- **Thresholds:** p95, p99 per endpoint group, error rate, CPU < 70% at peak.
 
-Put the thresholds in the script so the tool fails the pipeline on its own. "Handles load well" is not a goal; "p99 < 300 ms at 450 req/s for 30 minutes, errors < 0.1%" is.
+A real goal: "p99 < 300 ms at 450 req/s for 30 minutes, errors < 0.1%", written into the script so the pipeline fails on its own.
+
+::::deep[Goal-setting details]
+- A goal is a sentence with numbers and conditions, from the SLO and real traffic: arrival rate, request mix, latency percentiles, error rate. "Handles load well" is not a goal.
+- The peak comes from production metrics. Testing a single endpoint measures a different system.
+- CPU < 70% at peak leaves room for failover.
+::::
 
 ## 3. Workload models: open and closed
 
-**Key idea:** a closed model has N virtual users; each sends, waits for the response, pauses (think time) and sends again, so a slow server automatically gets less load. An open model sends at a fixed arrival rate regardless of responses, like real Internet users. Most public APIs should be tested with an open model.
+**Key idea:** closed cuts load itself when the server slows; open sends at a fixed rate like real users. Test public APIs with open.
 
 ```mermaid
 flowchart LR
@@ -125,31 +145,44 @@ flowchart LR
     end
 ```
 
-In a closed model, throughput = N / (response time + think time). 100 users, 1 s think time and 0.1 s responses give about 91 req/s; if the server slows to 2 s, it drops to 33 req/s. The load falls exactly when it should be piling up.
+Closed: throughput = N / (response + think time). 100 users, 1 s think, 0.1 s responses: ~91 req/s; slowed to 2 s: 33 req/s.
 
 :::tradeoff[Open model or closed model]{level=senior}
-- **Open:** matches Internet traffic (users don't know the server is slow) and exposes queues and timeouts under overload. Needs enough spare VUs (virtual users) in the tool, or requests get dropped.
-- **Closed:** matches systems with a fixed number of clients: queue workers, batch jobs, another service's connection pool, a bounded set of internal users. Easy to set up but hides overload.
-- You can mix them: sessions arrive in an open model, each session is a chain of requests with think time.
+| Model | Matches | Note |
+| --- | --- | --- |
+| **Open** | Internet traffic | Needs enough spare VUs (virtual users) |
+| **Closed** | A fixed number of clients (workers, batch jobs) | Hides overload |
+
+You can mix: sessions arrive open, think time inside each session.
 :::
+
+::::deep[Why the closed model hides overload]
+- Open exposes queues and timeouts under overload; with too few VUs requests get dropped. Closed is easy to set up; it also matches another service's connection pool, a bounded set of internal users, queue workers.
+
+Closed drops load exactly when it should be piling up. Each closed-model virtual user sends, waits for the response, pauses (think time) and sends again. Open sends regardless of responses; Internet users don't know the server is slow.
+::::
 
 ## 4. Coordinated omission: systematically wrong measurements
 
-**Key idea:** a tool that waits for a response before sending the next request **doesn't send** while the server is frozen, so it misses exactly the requests that would have waited longest. The fix: measure latency from when the request **should have been sent**, or use an open model.
+**Key idea:** a tool that waits for responses **doesn't send** while the server is frozen, so it misses exactly the requests that would wait longest. Fix: measure from when the request **should have been sent**, or use an open model.
 
-The name comes from Gil Tene: the tool "coordinates" with the server to skip the bad samples. The experiment: the JDK's `HttpServer`, about 1 ms per request, freezing for 1 second every 5 seconds (simulating a GC pause or a long lock). The load generator sends 200 req/s for 20 seconds (4,000 requests) after a 3-second warm-up.
+The experiment: the JDK's `HttpServer`, ~1 ms per request, freezing 1 second every 5 seconds (like a GC pause). Load: 200 req/s for 20 seconds (4,000 requests), 3-second warm-up.
 
+| Measurement (ms) | avg | p99 | max |
+| --- | --- | --- | --- |
+| Closed, from actual send | **2.76** | **2.63** | 1,007 |
+| Closed, from intended send | 147.6 | **974.7** | 1,007 |
+| Open (virtual threads) | 106.8 | **956.9** | 1,011 |
+
+The first method records one slow sample per stall (~0.1% of samples), so p99 looks great while users wait up to a second. The 148 ms average is meaningless too: most requests take 2–3 ms.
+
+::::deep[Experiment source code and commands]
 | Measurement (ms) | avg | p50 | p90 | p99 | p99.9 | max |
 | --- | --- | --- | --- | --- | --- | --- |
 | Closed, from actual send | **2.76** | 1.72 | 2.11 | **2.63** | 1,002 | 1,007 |
 | Closed, from intended send | 147.6 | 2.51 | 666.9 | **974.7** | 1,003 | 1,007 |
 | Open (virtual threads), from intended send | 106.8 | 2.73 | 521.7 | **956.9** | 1,003 | 1,011 |
 
-Machine: Apple M4 with 10 cores, macOS 27.2, JDK 21.0.13, client and server on the same machine; three runs (the last one with exactly the code in this post) differed by under 3%. The first method records only a handful of slow samples (one per stall, about 0.1% of all samples), so p99 looks great even though every 5 seconds users wait up to a second. The open model gives p90 ≈ 0.52 s, matching theory: the server is frozen about 20% of the time, and requests arriving then wait anywhere from 0 to 1 s, evenly spread.
-
-The 148 ms average is meaningless too: no request looks like that; most take 2–3 ms, the rest hundreds of ms.
-
-::::deep[Experiment source code and commands]
 ```java
 // StallServer.java: ~1 ms per request, freezes for 1 s every 5 s
 import com.sun.net.httpserver.HttpServer;
@@ -247,25 +280,30 @@ open, from intended send     n=4000 avg=106.82 p50=2.73 p90=521.70 p99=956.94 p9
 ```
 
 The corrected closed run has a higher p90 than the open run (667 versus 522 ms). The reason: after each stall a single thread must catch up on about 200 requests back to back, ~1.7 ms each, so the catch-up itself queues. The open run catches up in parallel, with 8 server threads working at once.
+
+The name comes from Gil Tene: the tool "coordinates" with the server to skip the bad samples. Machine: Apple M4 with 10 cores, macOS 27.2, JDK 21.0.13, client and server on the same machine; three runs (the last one with exactly the code in this post) differed by under 3%. The open model gives p90 ≈ 0.52 s, matching theory: the server is frozen about 20% of the time, and requests arriving then wait anywhere from 0 to 1 s, evenly spread. No request looks like the 148 ms average; the rest take hundreds of ms. The stall simulates a GC pause or a long lock.
 ::::
 
 :::pitfall[A closed-model tool reports a great p99 while users wait a full second]{level=senior}
-Signs: achieved throughput is below the target while latency looks fine, or max is huge while p99 is tiny. Use an open-model executor (k6 `constant-arrival-rate`, Gatling `injectOpen`, JMeter's Open Model Thread Group) or a tool that corrects coordinated omission such as wrk2, and always compare achieved throughput with the target.
+Signs: throughput below target while latency looks fine, or a huge max with a tiny p99. Use an open model (k6 `constant-arrival-rate`, Gatling `injectOpen`, JMeter's Open Model Thread Group) or wrk2 (which corrects coordinated omission), and always compare achieved throughput with the target.
 :::
 
 ## 5. What to measure: throughput, percentiles, errors and saturation
 
-**Key idea:** four numbers per load step: achieved throughput, p50/p95/p99, error rate, and how saturated each resource is. RED describes the service from the user's side, USE describes each resource inside.
+**Key idea:** four numbers per load step: achieved throughput, p50/p95/p99, error rate, resource saturation.
 
-- **RED** (per endpoint): Rate (req/s), Errors (including client-side timeouts), Duration (the latency distribution).
-- **USE** (per resource): Utilization (% busy), Saturation (how much work is **waiting**: run queue, requests waiting for a connection, threads waiting for a lock), Errors.
-- Saturation warns earlier than utilization. For a simple queue (M/M/1), response time ≈ service time / (1 − utilization): 5× at 80% busy, 10× at 90%. Latency shoots up at the "knee" before CPU hits 100%.
+- **RED** (per endpoint): Rate, Errors (including client-side timeouts), Duration.
+- **USE** (per resource): Utilization, Saturation (work **waiting**), Errors.
+
+Saturation warns earlier than utilization: response time ≈ service time / (1 − utilization), 5× at 80% busy, 10× at 90%.
 
 :::pitfall[Averaging the p99 of several instances]{level=mid}
-Percentiles can't be added or averaged: the average of 10 pods' p99s is not the service's p99. Merge **histograms** (bucket counts) first, then compute the percentile, for example Prometheus `histogram_quantile` over summed buckets, or enable `publishPercentileHistogram` in Micrometer instead of per-pod precomputed percentiles.
+The average of 10 pods' p99s is not the service's p99. Merge **histograms** first: Prometheus `histogram_quantile` over summed buckets, or Micrometer's `publishPercentileHistogram`.
 :::
 
-::::deep[Little's law as a cross-check]
+::::deep[RED, USE and Little's law]
+RED describes the service from the user's side (Rate is req/s, Duration the latency distribution); USE describes each resource inside (Utilization is % busy; Saturation is the run queue, requests waiting for a connection, threads waiting for a lock). Latency shoots up at the "knee" before CPU hits 100% (the formula above is for a simple M/M/1 queue). Histograms are bucket counts. Percentiles can't be added or averaged; don't use per-pod precomputed percentiles.
+
 :::til[Little's law cross-checks your numbers]{level=mid}
 L = λ × W holds for any stable system. 400 req/s at 50 ms average latency means 20 requests in flight on average. If the server has 200 threads that are always busy, the numbers contradict each other: there is a hidden queue somewhere, or the tool is measuring wrong. It also sizes pools: connections needed ≈ query rate × connection hold time.
 :::
@@ -273,7 +311,7 @@ L = λ × W holds for any stable system. 400 req/s at 50 ms average latency mean
 
 ## 6. Tools: k6, Gatling, JMeter
 
-**Key idea:** k6 (JavaScript scripts) is compact for APIs and CI; Gatling (Java/Kotlin/Scala DSL) suits Java teams and has good HTML reports; JMeter (GUI, XML) covers many protocols but defaults to a closed model.
+**Key idea:** k6 (JavaScript) is compact for APIs and CI; Gatling (Java/Kotlin/Scala DSL) suits Java teams and has good HTML reports; JMeter (GUI, XML) covers many protocols but defaults to a closed model.
 
 ```javascript
 // k6: open model at 450 req/s for 30 minutes, fails if the SLO is missed
@@ -348,20 +386,41 @@ public class ProductSimulation extends Simulation {
 
 ## 7. Environment, data and warm-up
 
-**Key idea:** results only hold for an environment that matches production in configuration, data size and access pattern. Small or repetitive data fits entirely in cache and produces fake good numbers.
+**Key idea:** configuration, data and access patterns must match production; small data fits in cache and gives fake good numbers.
 
-- **Environment:** same machine type, CPU/memory limits, pod count and pool settings as production (see [the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm)). Third parties (payments, SMS) are replaced by stubs with realistic latency.
-- **Data:** a production-sized database, a realistic distribution (a few customers with huge order histories), random ids from a feeder instead of one fixed id.
-- **Warm-up:** the JVM is slow at first (interpreted, then compiled gradually by the C1 and C2 JITs), and caches and pools are cold. Drop the first few minutes from the results, but measure cold start separately: that's when new pods take traffic during a [deploy](/en/posts/chien-luoc-deploy-rolling-blue-green-canary) or autoscaling.
+- **Environment:** same machine type, CPU/memory limits, pod count, pools ([the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm)); third parties become stubs with realistic latency.
+- **Data:** a production-sized database, a realistic distribution, random ids from a feeder.
+- **Warm-up:** drop the first few minutes, but measure cold start separately ([deploy](/en/posts/chien-luoc-deploy-rolling-blue-green-canary), autoscaling).
 
 :::pitfall[The load generator is the bottleneck, not the server]{level=mid}
-A generator that runs out of CPU or network ports caps throughput and adds its own latency. Signs: the server is idle, throughput won't grow, k6 reports `dropped_iterations`. Run it on its own machine, watch its CPU, spread it over several machines, and try an empty endpoint to learn the tool's ceiling.
+The server is idle, throughput won't grow, k6 reports `dropped_iterations`. Run it on its own machine, watch its CPU, spread it over several machines, try an empty endpoint to learn the tool's ceiling.
 :::
+
+::::deep[Environment, data and warm-up details]
+- Third parties such as payments, SMS. Realistic distribution: a few customers with huge order histories.
+- Cold start is when new pods take traffic.
+- A generator that runs out of CPU or network ports caps throughput and adds its own latency.
+
+The JVM is slow at first (interpreted, then compiled gradually by the C1 and C2 JITs), and caches and pools are cold. One fixed id instead of a feeder fits entirely in cache.
+::::
 
 ## 8. Finding the bottleneck
 
-**Key idea:** raise the load step by step and find the **first resource to saturate**: the one whose queue grows when throughput stops growing. Each symptom has a tool that confirms it.
+**Key idea:** raise the load step by step and find the **first resource to saturate**: its queue grows when throughput stops growing.
 
+| Symptom | Suspect |
+| --- | --- |
+| Low CPU, threads waiting in `getConnection` | DB pool exhausted |
+| Soak: latency creeping up | GC, memory leak |
+| Throughput flat, thread pool full | Too few threads, blocking calls |
+| Many threads `BLOCKED` | Lock in the application |
+| High DB CPU, lock waits | Slow SQL, N+1, row locks |
+| Low average CPU, high p99 | Throttled by the CPU limit |
+| No idea which service is slow | One hop in the call chain |
+
+Fix one thing at a time and measure again; a bottleneck that moves is progress.
+
+::::deep[Confirming each bottleneck]
 | Symptom | Suspect | Confirm with | Read more |
 | --- | --- | --- | --- |
 | Low CPU, rising latency, threads waiting in `getConnection` | DB connection pool exhausted | `hikaricp.connections.pending`, acquire time | [Pool sizing](/en/posts/uoc-luong-back-of-the-envelope) |
@@ -372,27 +431,32 @@ A generator that runs out of CPU or network ports caps throughput and adds its o
 | Low average CPU but high p99 | Throttled by the CPU limit | `nr_throttled` in the cgroup | [CPU quota](/en/posts/he-dieu-hanh-kernel-process-thread) |
 | No idea which service is slow | One hop in the call chain | Traces of slow requests | [Distributed tracing](/en/posts/distributed-tracing-opentelemetry) |
 
-Fix one thing at a time and measure after each change; a bottleneck that moves elsewhere is progress.
+Soak latency may show sudden jumps; `BLOCKED` threads usually wait on one monitor.
+::::
 
 ## 9. Reporting results, and JMH
 
-**Key idea:** a report must let someone else rerun and compare: environment, workload model, numbers per step, the first resource to saturate, and the verdict against the SLO. JMH answers a different question: which piece of code is faster, inside one JVM.
+**Key idea:** a report must let someone else rerun and compare; JMH answers a different question: which code is faster inside one JVM.
 
-::::deep[A results report template]
+:::tradeoff[JMH or a load test]{level=senior}
+| | JMH (Java Microbenchmark Harness) | Load test |
+| --- | --- | --- |
+| Measures | One method in one JVM | The whole system under load |
+| Good for | Choosing between two implementations | SLO and capacity |
+| Blind to | Network, database, locks, GC under real load | Differences between two ways to write a method |
+
+A 30% gain in JMH may not move p99 if that method is 2% of request time: profile first.
+:::
+
+::::deep[A report template, a JMH skeleton and common mistakes]
+A results report template (so others can rerun and compare):
+
 1. Goal and thresholds (from the SLO), and a one-sentence pass/fail verdict.
 2. Environment: versions, configuration, pod count, data size, where the load generator ran.
 3. Workload model: open or closed, request mix, warm-up and hold durations.
 4. A table per step: achieved req/s, p50/p95/p99/max, error rate, CPU, pools, GC.
 5. The bottleneck, evidence (charts, thread dumps), recommendations, and comparison with the previous run.
-::::
 
-:::tradeoff[JMH or a load test]{level=senior}
-- **JMH** (Java Microbenchmark Harness) measures one method inside one JVM and handles warm-up, forking and keeping the JIT from deleting your code. Good for choosing between two implementations (a parser, an algorithm, a data structure). Blind to the network, the database, locks between requests and GC under real load.
-- **A load test** measures the whole system under concurrent load. It answers SLO and capacity questions, but is too coarse to compare two ways of writing a method.
-- A 30% gain in JMH may not move p99 at all if that method is 2% of request time. Profile first, then microbenchmark.
-:::
-
-::::deep[A JMH skeleton and common mistakes]
 ```java
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -414,6 +478,8 @@ public class ParseBenchmark {
     }
 }
 ```
+
+JMH handles warm-up, forking and keeping the JIT from deleting your code; good for choosing a parser, an algorithm, a data structure. A load test answers SLO and capacity questions but is too coarse to compare two ways of writing a method. Profile first, then microbenchmark.
 
 Common mistakes: timing a loop yourself with `System.nanoTime()` (warm-up and dead code elimination bite), a constant input the JIT folds away (constant folding), a single fork. This is a reference skeleton and was not run while writing the post.
 ::::
@@ -447,11 +513,12 @@ The measured results are in the section 4 table: the naive p99 = 2.63 ms, the co
 
 ## Remember
 
-- Say which question each kind of test (load, stress, spike, soak, capacity) answers.
-- Write a numeric goal from the SLO and turn it into thresholds that fail the test.
-- Explain why a closed model hides overload.
-- Explain coordinated omission with a numeric example, and how to fix it.
-- Go from a symptom to the suspected resource and the tool that confirms it.
+- [ ] Say what question each kind of test (load, stress, spike, soak, capacity) answers.
+- [ ] Write a numeric goal from the SLO and turn it into thresholds that fail on their own.
+- [ ] Explain why a closed model hides overload.
+- [ ] Explain coordinated omission with numbers, and how to fix it.
+- [ ] Never average p99s; merge histograms first.
+- [ ] From a symptom, name the suspected resource and the tool that confirms it.
 
 ## Useful phrases for interviews
 

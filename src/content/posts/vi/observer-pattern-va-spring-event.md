@@ -11,17 +11,17 @@ tags: [observer-pattern, spring-events, transactional-event-listener, memory-lea
 
 > Cụm bài **Design pattern qua refactor**: [1. Strategy](/posts/design-pattern-qua-refactor) · [2. Template Method và composition](/posts/template-method-va-composition) · **3. Observer và Spring event** · [4. Adapter và Factory](/posts/adapter-va-factory-pattern)
 
-[Bài 1](/posts/design-pattern-qua-refactor) tách việc đồng bộ dữ liệu của app mobile thành các strategy, nhưng để lại câu hỏi: **ai** đổi strategy khi mạng chập chờn? Observer trả lời: object nắm trạng thái tự báo cho những ai quan tâm. Đọc xong, bạn viết được một publisher không hỏng trong app thật, và biết khi nào dùng Spring event, khi nào cần message broker với outbox.
+[Bài 1](/posts/design-pattern-qua-refactor) tách việc đồng bộ dữ liệu của app mobile thành các strategy, nhưng để lại câu hỏi: **ai** đổi strategy khi mạng chập chờn? Observer trả lời: object nắm trạng thái tự báo cho ai quan tâm. Bài này viết một publisher không hỏng, rồi chỉ ra khi nào dùng Spring event, khi nào cần broker với outbox.
 
 :::summary
-- Observer: publisher chỉ biết interface listener, gọi lần lượt khi trạng thái **thật sự đổi**. Thêm subscriber không sửa publisher.
-- Publisher viết đơn giản hỏng theo bốn cách: listener tự huỷ đăng ký, listener ném lỗi, quên huỷ đăng ký (leak), notify đồng bộ không thread-safe.
+- Publisher chỉ biết interface listener, gọi khi trạng thái **thật sự đổi**; thêm subscriber không sửa publisher.
+- Bản đơn giản hỏng bốn cách: tự huỷ đăng ký, ném lỗi, quên huỷ (leak), không thread-safe.
 - Sửa: `CopyOnWriteArrayList`, try/catch từng listener, `subscribe` trả handle `AutoCloseable`, không `subscribe(this)` trong constructor.
-- Spring: `@EventListener` chạy đồng bộ, cùng thread, cùng transaction; `@TransactionalEventListener(AFTER_COMMIT)` chỉ chạy khi commit thành công nhưng **không bền**.
-- Trade-off: event trong process để tách code, broker + outbox để tách hệ thống.
-- Bẫy số 1: phát Kafka trong transaction DB là dual write, gây event ma hoặc mất event. Lời giải: transactional outbox.
+- `@EventListener` chạy cùng transaction; `@TransactionalEventListener(AFTER_COMMIT)` chạy sau commit nhưng **không bền**.
+- Event trong process để tách code, broker + outbox để tách hệ thống.
+- Bẫy số 1: phát Kafka trong transaction DB là dual write; lời giải là transactional outbox.
 
-**Hình dung:** publisher như tổng đài nhắn tin: chỉ giữ danh bạ số đăng ký, không cần biết ai làm gì với tin nhắn; ai không muốn nhận nữa thì phải tự huỷ, nếu không tổng đài cứ nhắn mãi.
+**Hình dung:** publisher là tổng đài nhắn tin chỉ giữ danh bạ; ai không muốn nhận nữa phải tự huỷ, không thì tổng đài nhắn mãi.
 :::
 
 ::::sheet
@@ -98,19 +98,19 @@ Event trong process để **tách code**, broker để **tách hệ thống**.
 
 ## 1. v0: publisher gọi thẳng subscriber
 
-**Ý chính:** trong code v0, lớp quản lý mạng giữ tham chiếu tới lớp đồng bộ và tự gắn strategy, nên mọi thứ dính chặt vào nhau.
+**Ý chính:** lớp quản lý mạng giữ tham chiếu tới lớp đồng bộ và tự gắn strategy, nên mọi thứ dính chặt.
 
-Comment trong repo ghi ba vấn đề của `NetworkManagerV0`:
-
-1. **Coupling chặt**: lớp quản lý mạng phụ thuộc trực tiếp vào lớp đồng bộ, và cả các class strategy.
-2. **Logic thông báo viết cứng**: "mạng đổi thì làm gì" nằm ở lớp quản lý mạng, không ở lớp quan tâm tới nó.
-3. **Thêm subscriber phải sửa publisher**: muốn banner "bạn đang offline" hay bộ upload ảnh cũng phản ứng, phải sửa `NetworkManagerV0`.
+| Vấn đề của `NetworkManagerV0` (comment trong repo) | Nghĩa là |
+| --- | --- |
+| Coupling chặt | Phụ thuộc lớp đồng bộ và các class strategy |
+| Logic thông báo viết cứng | "Mạng đổi thì làm gì" nằm ở publisher, không ở lớp quan tâm |
+| Thêm subscriber phải sửa publisher | Banner offline, bộ upload ảnh đều phải sửa `NetworkManagerV0` |
 
 ## 2. v1: danh sách subscriber, notify khi có thay đổi
 
-**Ý chính:** Observer đảo chiều phụ thuộc: publisher chỉ biết interface `NetworkListener`, ai quan tâm thì tự đăng ký, và chỉ notify khi giá trị khác cũ.
+**Ý chính:** đảo chiều phụ thuộc: publisher chỉ biết `NetworkListener`, chỉ notify khi giá trị khác cũ.
 
-Bản v1 của repo làm đúng vậy: `NetworkManager` có `subscribe`/`unsubscribe`, `DataSyncManager` implement interface subscriber và đổi strategy trong `update`. Repo ghi hai ưu điểm (thêm subscriber không sửa publisher; quan hệ thiết lập lúc chạy) và một nhược điểm (thứ tự gọi không như mong đợi).
+Repo v1: `NetworkManager` có `subscribe`/`unsubscribe`; `DataSyncManager` đổi strategy trong `update`. Ưu: thêm subscriber không sửa publisher, quan hệ lập lúc chạy. Nhược: thứ tự gọi không như mong đợi.
 
 ```mermaid
 sequenceDiagram
@@ -129,7 +129,7 @@ sequenceDiagram
   Note over NM: không đổi, không notify
 ```
 
-Bản đơn giản nhất mà nhiều người viết (gần với repo):
+Bản đơn giản mà nhiều người viết (gần với repo):
 
 ```java
 interface NetworkListener { void onChange(boolean online); }
@@ -151,14 +151,24 @@ Nó chạy đúng trong demo, nhưng sai theo bốn cách trong app thật.
 
 ## 3. Bốn cách Observer hỏng, chạy thử
 
-**Ý chính:** publisher viết đơn giản hỏng khi listener tự huỷ đăng ký, khi một listener ném lỗi, khi không ai huỷ đăng ký, và khi có thread hoặc listener chậm.
+**Ý chính:** bốn kịch bản chạy thật, mỗi cái một kiểu hỏng.
 
-| Kịch bản | Kết quả đo được | Hậu quả |
-| --- | --- | --- |
-| Listener tự huỷ đăng ký lúc được notify | 2 listener: không lỗi nhưng listener sau **không được gọi**; 3 listener: `ConcurrentModificationException` | bỏ sót im lặng hoặc vỡ vòng lặp |
-| Listener đầu (banner) ném `IllegalStateException` | sync manager không bao giờ được notify | bug UI làm hỏng đồng bộ dữ liệu |
-| 1000 màn hình đăng ký, không gỡ khi đóng | còn 1000 listener bị giữ | memory leak |
-| Thứ tự và thread | notify đồng bộ, `ArrayList` và field `online` không thread-safe | listener chậm chặn publisher |
+| Kịch bản | Hậu quả |
+| --- | --- |
+| Listener tự huỷ đăng ký lúc được notify | Bỏ sót im lặng hoặc `ConcurrentModificationException` |
+| Banner ném `IllegalStateException` | Sync manager không được notify |
+| 1000 màn hình đăng ký, không gỡ | Còn 1000 listener: memory leak |
+| Notify đồng bộ, nhiều thread | Listener chậm chặn publisher |
+
+:::pitfall[Listener tự huỷ đăng ký trong lúc notify làm ArrayList bỏ sót listener kế tiếp hoặc ném CME]{level=mid}
+Hai listener: xoá phần tử 0 làm size thành 1, iterator đã ở vị trí 1 nên `hasNext()` trả false, vòng lặp dừng **im lặng**. Ba listener: `next()` ném CME. Sửa: duyệt trên snapshot (`CopyOnWriteArrayList`).
+:::
+
+:::pitfall[Lapsed listener: quên unsubscribe là memory leak]{level=mid}
+Publisher sống lâu giữ listener, listener (lambda, inner class) giữ object bao ngoài: GC không thu được. Sửa: `subscribe` trả handle `AutoCloseable`, gỡ theo vòng đời (`try-with-resources`, `@PreDestroy`, `onDestroy`).
+:::
+
+**Thứ tự và thread:** thứ tự notify phụ thuộc thứ tự khởi tạo, đừng dựa vào; listener chậm chặn luôn thread gọi `setOnline`.
 
 ::::deep[Code và output của các kịch bản chạy thử]
 Listener tự huỷ đăng ký (một listener "chỉ cần biết lần đầu có mạng"):
@@ -200,25 +210,13 @@ for (int screen = 0; screen < 1_000; screen++) {
 ```
 naive: listeners still referenced after closing 1000 screens = 1000
 ```
+
+**Kết quả đo và chi tiết.** Kịch bản 1: 2 listener thì listener sau **không được gọi**, 3 listener thì `ConcurrentModificationException`, tức bỏ sót im lặng hoặc vỡ vòng lặp. Kịch bản 2: bug UI làm hỏng đồng bộ dữ liệu; sync manager không bao giờ được notify. Kịch bản 4: notify đồng bộ, `ArrayList` và field `online` không thread-safe; state không an toàn khi mạng được báo từ thread khác. Thứ tự notify của `ArrayList` là thứ tự đăng ký. `WeakReference` chỉ là lưới an toàn: lambda không ai khác giữ bị thu ngay. Thêm: publisher duyệt `ArrayList` bằng for-each, một listener gọi `unsubscribe`; với 2 listener thì không lỗi gì. Trường hợp im lặng nguy hiểm hơn CME. Snapshot là một bản sao; `CopyOnWriteArrayList` (rẻ khi đọc nhiều, ghi ít) hợp với danh sách listener vì đọc nhiều, ghi ít. Listener ném lỗi ở kịch bản 2 là listener đầu (banner). Lapsed listener: publisher sống lâu là singleton hay bean; object bao ngoài có thể là màn hình, request, cả một object graph; không ai `unsubscribe` thì mỗi lần notify còn gọi vào object "đã chết". `WeakReference` dễ thành bug ngược lại. Kịch bản 3: không gỡ khi đóng màn hình. Repo không nói tới hai vấn đề listener chậm và thread.
 ::::
-
-:::pitfall[Listener tự huỷ đăng ký trong lúc notify làm ArrayList bỏ sót listener kế tiếp hoặc ném CME]{level=mid}
-Publisher duyệt `ArrayList` bằng for-each, một listener gọi `unsubscribe`. Với hai listener: xoá phần tử 0 làm size thành 1, iterator đã ở vị trí 1 nên `hasNext()` trả false, vòng lặp kết thúc **im lặng**. Với ba listener trở lên: `next()` thấy list bị sửa và ném `ConcurrentModificationException`.
-
-Trường hợp im lặng nguy hiểm hơn. Sửa: duyệt trên một snapshot (bản sao), gọn nhất là `CopyOnWriteArrayList`: rẻ khi đọc nhiều, ghi ít, đúng với danh sách listener.
-:::
-
-:::pitfall[Lapsed listener: quên unsubscribe là memory leak]{level=mid}
-Publisher sống lâu (singleton, bean) giữ tham chiếu mạnh tới mọi listener. Listener (lambda, inner class) lại giữ object bao ngoài: màn hình, request, cả một object graph. Không ai `unsubscribe` thì GC không thu được, và mỗi lần notify còn gọi vào object "đã chết".
-
-Sửa: `subscribe` trả về handle `AutoCloseable`, gắn việc gỡ vào vòng đời (`try-with-resources`, `@PreDestroy`, `onDestroy`). `WeakReference` chỉ là lưới an toàn: lambda không ai khác giữ bị thu ngay, dễ thành bug ngược lại.
-:::
-
-**Thứ tự và thread.** Với `ArrayList`, thứ tự notify là thứ tự đăng ký, mà thứ tự đăng ký phụ thuộc thứ tự khởi tạo, nên đừng dựa vào nó. Repo không nói hai vấn đề còn lại: listener chậm chặn luôn thread gọi `setOnline`, và state không an toàn khi mạng được báo từ thread khác.
 
 ## 4. Publisher cứng cáp hơn
 
-**Ý chính:** duyệt trên snapshot, bắt lỗi từng listener, trả handle để huỷ đăng ký, và đăng ký từ bên ngoài chứ không trong constructor.
+**Ý chính:** snapshot, bắt lỗi từng listener, trả handle để huỷ, đăng ký từ bên ngoài constructor.
 
 ```java
 static final class NetworkMonitor {
@@ -256,7 +254,7 @@ hardened: listeners left = 2
 hardened: listeners after 1000 screens = 2
 ```
 
-Thêm một chi tiết trong repo: `DataSyncManager` gọi `networkManager.subscribe(this)` **trong constructor của nó**. Object chưa khởi tạo xong; publisher notify ngay (hoặc từ thread khác) thì listener chạy trên một object dở dang.
+Repo còn một lỗi: `DataSyncManager` gọi `networkManager.subscribe(this)` **trong constructor của nó**; notify ngay (hoặc từ thread khác) là listener chạy trên object dở dang.
 
 ::::deep[Cảnh báo this-escape của javac 21]
 :::til[JDK 21 có cảnh báo this-escape cho constructor để lộ this]{level=mid}
@@ -266,7 +264,7 @@ Từ JDK 21, `javac -Xlint:this-escape` cảnh báo khi constructor của một 
 
 ## 5. Observer trong Spring: event, transaction và message broker
 
-**Ý chính:** trong Spring, `ApplicationEventPublisher` là publisher, `@EventListener` là subscriber, container lo đăng ký. Câu hỏi thật là listener chạy trong transaction hay sau commit, và khi nào phải ra khỏi JVM bằng broker + outbox.
+**Ý chính:** `ApplicationEventPublisher` là publisher, `@EventListener` là subscriber; câu hỏi thật là chạy trong transaction hay sau commit.
 
 Ví dụ phát event khi đặt phòng thành công (code Spring, không chạy trong bài):
 
@@ -296,36 +294,46 @@ class BookingEmailListener {
 }
 ```
 
-- `@EventListener` mặc định chạy **đồng bộ, cùng thread, cùng transaction**. Listener ném lỗi thì transaction của `book` rollback: tốt cho kiểm tra bắt buộc, tệ nếu email lỗi làm mất booking.
-- `@Order` quyết định thứ tự giữa các listener cùng event; không khai báo thì đừng dựa vào thứ tự.
-- `@TransactionalEventListener(phase = AFTER_COMMIT)` chỉ chạy khi commit thành công. Thêm `@Async` nếu không muốn request chờ listener.
-
 :::tradeoff[Listener chạy trong transaction hay sau commit]{level=senior}
-- **`@EventListener` (trong transaction)**: thấy dữ liệu chưa commit, tham gia cùng transaction, hợp với việc **phải** thành công cùng nghiệp vụ (audit, bảng tổng hợp cùng DB). Giá: listener chậm làm giữ lock lâu hơn, listener lỗi rollback cả booking.
-- **`@TransactionalEventListener(AFTER_COMMIT)`**: chỉ chạy khi dữ liệu chắc chắn tồn tại, lỗi listener không ảnh hưởng booking. Giá: không bền (app chết lúc đó là mất việc), muốn ghi DB phải mở transaction mới.
+| | `@EventListener` | `@TransactionalEventListener(phase = AFTER_COMMIT)` |
+| --- | --- | --- |
+| Chạy | **Đồng bộ, cùng thread, cùng transaction** | Chỉ khi commit thành công |
+| Hợp với | Việc **phải** thành công cùng nghiệp vụ (audit) | Báo ra ngoài: email, cache, Kafka |
+| Giá | Listener lỗi rollback cả booking | Không bền; ghi DB phải mở transaction mới |
 
-Quy tắc: việc gắn với tính đúng của dữ liệu thì làm trong transaction; việc "báo cho bên ngoài" (email, cache, Kafka) thì làm sau commit, và nếu không được mất thì qua outbox.
+Không được mất thì qua outbox. Thứ tự giữa listener: chỉ tin `@Order`.
 :::
 
-**Dual write** (ghi vào hai hệ thống không chung transaction) là lỗi của luồng đặt phòng v2 trong repo: nó phát Kafka trong hook `postProcess`, tức **bên trong** transaction. Commit lỗi thì event đã ra ngoài cho booking không tồn tại; phát sau commit thì crash ở giữa làm mất event. Lời giải là **transactional outbox**: ghi event vào bảng `outbox` trong cùng transaction, tiến trình khác đọc và đẩy lên broker (xem [Idempotency trong hệ thống phân tán](/posts/idempotency-trong-he-thong-phan-tan) và [Message broker và cách chọn](/posts/message-broker-va-cach-chon)).
+**Dual write:** luồng đặt phòng v2 trong repo phát Kafka trong hook `postProcess`, **bên trong** transaction; commit lỗi là có event ma, phát sau commit thì crash làm mất event. Lời giải: **transactional outbox**, ghi event vào bảng `outbox` cùng transaction, tiến trình khác đẩy lên broker ([Idempotency trong hệ thống phân tán](/posts/idempotency-trong-he-thong-phan-tan), [Message broker và cách chọn](/posts/message-broker-va-cach-chon)).
 
-::::deep[AFTER_COMMIT: mất việc khi crash và ghi DB trong listener]
+:::tradeoff[Observer tự viết, Spring event hay message broker]{level=senior}
+| Công cụ | Dùng khi | Giá |
+| --- | --- | --- |
+| Observer tự viết | UI, SDK, thư viện | Tự lo thread-safety, lỗi, vòng đời |
+| Spring `ApplicationEvent` | Tách module trong một service | Một JVM, không bền, không retry |
+| Broker (Kafka, RabbitMQ) + outbox | Service khác, cần bền, retry | Hạ tầng, độ trễ, consumer phải idempotent |
+
+Đừng dùng Kafka để hai class trong cùng service nói chuyện.
+:::
+
+Trong DDD đó là **domain event** (`BookingConfirmed`, `SeatsReleased`): [DDD và cấu trúc package](/posts/ddd-va-cau-truc-package).
+
+::::deep[AFTER_COMMIT, broker và domain event]
 :::pitfall[Listener AFTER_COMMIT không bền: app chết sau commit là mất việc cần làm]{level=senior}
 Listener AFTER_COMMIT chạy trong bộ nhớ, sau khi DB đã commit. Process chết, bị deploy đè hay listener ném lỗi đúng lúc đó thì việc của nó (email, đẩy Kafka) mất, không dấu vết để chạy lại.
 
 Transaction cũ cũng đã kết thúc, nên muốn ghi DB phải mở transaction mới (`@Transactional(propagation = REQUIRES_NEW)`; từ Spring 6.1, `@Transactional` thường trên listener này bị từ chối lúc khởi động). Việc mất được thì dùng AFTER_COMMIT; việc không được mất thì dùng outbox.
 :::
+
+- `@EventListener` mặc định chạy đồng bộ; listener lỗi thì transaction của `book` rollback. Thêm `@Async` vào listener AFTER_COMMIT nếu không muốn request chờ; `@Order` quyết định thứ tự giữa các listener cùng event, không khai báo thì đừng dựa vào thứ tự. Audit hay bảng tổng hợp cùng DB là việc hợp chạy trong transaction; AFTER_COMMIT chỉ chạy khi dữ liệu chắc chắn tồn tại, lỗi listener không ảnh hưởng booking.
+- Quy tắc: việc gắn với tính đúng của dữ liệu làm trong transaction; việc "báo cho bên ngoài" làm sau commit.
+- Dual write là ghi vào hai hệ thống không chung transaction. Commit lỗi thì event đã ra ngoài cho booking không tồn tại.
+- `@EventListener` trong transaction thấy dữ liệu chưa commit và tham gia cùng transaction: tốt cho kiểm tra bắt buộc, tệ nếu email lỗi làm mất booking. Listener chậm làm giữ lock lâu hơn.
+- AFTER_COMMIT không bền: app chết lúc đó là mất việc.
+- Spring `ApplicationEvent` tách module kiểu "đặt phòng không cần biết module email"; đồng bộ mặc định, gắn được với transaction. Observer tự viết không cần framework.
+- Observer tự viết hợp object graph nhỏ. Broker cũng hợp khi có nhiều consumer độc lập hoặc cần chịu tải. Quy tắc: event trong process để tách code, broker để tách hệ thống. At-least-once nghĩa là có thể giao trùng; broker còn khó debug hơn.
+- Domain event: aggregate ghi nhận, application service publish sau khi lưu, bounded context khác lắng nghe.
 ::::
-
-:::tradeoff[Observer tự viết, Spring event hay message broker]{level=senior}
-- **Observer tự viết**: object graph nhỏ (UI, SDK, thư viện), không cần framework; tự lo thread-safety, lỗi, vòng đời.
-- **Spring `ApplicationEvent`**: tách module trong cùng service (đặt phòng không cần biết module email). Đồng bộ mặc định, gắn được với transaction, nhưng chỉ sống trong một JVM, không bền, không retry.
-- **Message broker (Kafka, RabbitMQ) + outbox**: subscriber ở service khác, cần bền, retry, nhiều consumer độc lập, hoặc chịu tải. Đổi lại: hạ tầng, độ trễ, at-least-once (có thể giao trùng) nên consumer phải idempotent, khó debug hơn.
-
-Quy tắc: event trong process để tách code, broker để tách hệ thống. Đừng dùng Kafka để hai class trong cùng service nói chuyện với nhau.
-:::
-
-Trong DDD, chúng gọi là **domain event** (`BookingConfirmed`, `SeatsReleased`): aggregate ghi nhận, application service publish sau khi lưu, bounded context khác lắng nghe; xem [DDD và cấu trúc package](/posts/ddd-va-cau-truc-package).
 
 ## Bài tập
 
@@ -378,11 +386,12 @@ publisher returned after 0 ms
 
 ## Ghi nhớ
 
-- Giải thích được vì sao listener tự huỷ đăng ký với hai listener thì bỏ sót im lặng, còn ba listener thì ném CME.
-- Kể được bốn cách một publisher đơn giản bị hỏng và cách sửa từng cái.
-- Biết khi nào dùng `@EventListener`, khi nào `@TransactionalEventListener(AFTER_COMMIT)`, và vì sao cái sau không bền.
-- Giải thích được dual write và vì sao outbox giải quyết nó.
-- Biết cách notify bất đồng bộ mà vẫn giữ thứ tự.
+- [ ] Vì sao tự huỷ đăng ký: hai listener thì bỏ sót im lặng, ba listener thì ném CME.
+- [ ] Bốn cách một publisher đơn giản hỏng và cách sửa từng cái.
+- [ ] Không `subscribe(this)` trong constructor.
+- [ ] Chọn `@EventListener` hay `@TransactionalEventListener(AFTER_COMMIT)`, và vì sao cái sau không bền.
+- [ ] Dual write là gì, outbox giải quyết nó thế nào.
+- [ ] Notify bất đồng bộ mà vẫn giữ thứ tự.
 
 ## Từ vựng tiếng Anh
 
