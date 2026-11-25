@@ -1,6 +1,6 @@
 ---
 title: "Interview practice: binary trees, BSTs and heaps in Java"
-description: "Nine LeetCode-style interview problems on trees and heaps: recursive and stack-based traversal, level-order BFS, BST validation, LCA, height and diameter, top-K, merging K sorted lists, the median of a stream with two heaps, and TreeMap as a balanced BST. Each one has the idea, tested Java 21 code, complexity and edge cases."
+description: "Nine LeetCode-style interview problems on trees and heaps: recursive and stack-based traversal, level-order BFS, BST validation, LCA, height and diameter, top-K, merging K sorted lists, the median of a stream with two heaps, and TreeMap. Tested Java 21 code with complexity and edge cases."
 date: 2026-11-18
 area: dsa
 level: mid
@@ -11,16 +11,17 @@ tags: [binary-tree, bst, heap, priority-queue, top-k, treemap]
 
 > Series **Algorithm interview practice**: **1. Trees and heaps** · [2. Graphs and dynamic programming](/en/posts/do-thi-va-quy-hoach-dong)
 
-Nine common interview problems on binary trees, binary search trees (BSTs) and heaps, each with a short problem statement, how to recognise it, a tested Java 21 solution, complexity and edge cases. After reading, you can look at a problem and know whether it wants recursion, BFS or a `PriorityQueue`. Read first: [recursion and the call stack](/en/posts/de-quy-va-tim-kiem-nhi-phan), [stacks and queues](/en/posts/cau-truc-du-lieu), [TreeMap and Comparator](/en/posts/treemap-comparator-va-iterator).
+Nine common interview problems on binary trees, binary search trees (BSTs) and heaps, with tested Java 21 solutions. Read first: [recursion and the call stack](/en/posts/de-quy-va-tim-kiem-nhi-phan), [stacks and queues](/en/posts/cau-truc-du-lieu), [TreeMap and Comparator](/en/posts/treemap-comparator-va-iterator).
 
 :::summary
-- Most tree problems are the recursion "ask both children, then combine" (height, diameter, LCA), O(n); "by level" or "closest to the root" means BFS.
-- BST: inorder traversal gives sorted order. Validating a BST means passing a **(min, max) range** down, not just comparing with direct children.
-- `PriorityQueue` is a **min-heap** by default; a max-heap needs `Comparator.reverseOrder()`. `offer`/`poll` O(log n), `peek` O(1).
-- Top-K largest: keep a min-heap of size K, O(n log K). Median of a stream: two heaps that differ by at most one element.
-- Trap #1: recursion on a skewed tree (depth n) overflows the stack; a comparator written as `b - a` overflows.
+- Trees: the recursion "ask both children, then combine" (height, diameter, LCA), O(n); "by level" means BFS.
+- BST: inorder gives sorted order; validation passes a **(min, max) range** down.
+- `PriorityQueue` is a **min-heap** by default; a max-heap needs `Comparator.reverseOrder()`.
+- Top-K largest: a min-heap of size K, O(n log K).
+- Median of a stream: two heaps that differ by at most 1 element.
+- Trap #1: recursion on a skewed tree overflows the stack; a `b - a` comparator overflows.
 
-**Picture it:** a tree is a company org chart: to learn something about a whole department, the manager asks the two team leads and combines their answers. A heap is an emergency room: the most urgent patient is called first, without sorting the whole queue.
+**Picture it:** a tree is an org chart, the manager asks two team leads and combines; a heap is an emergency room, the most urgent case goes first.
 :::
 
 **At a glance:**
@@ -107,9 +108,9 @@ Keep a **min-heap of size K** for the K largest: its root is the one to throw ou
 
 ## 1. Binary trees: traversal and recursion
 
-**Key idea:** four traversals (preorder, inorder, postorder, level order) and one recursive template cover almost every problem. Be ready with the stack version too, because interviewers like to follow up with "now without recursion".
+**Key idea:** four traversals and one recursive template solve almost every problem.
 
-A binary tree: each node has at most two children, `left` and `right`. All problems below share this node class:
+All problems share this node class:
 
 ```java
 class TreeNode {
@@ -128,9 +129,9 @@ class TreeNode {
 
 ### 1.1. Inorder and preorder traversal (similar to LeetCode 94, 144)
 
-**Problem:** given the root of a binary tree, return its values in inorder (and preorder). Also do it without recursion.
+**Problem:** return the values in inorder (and preorder), also without recursion.
 
-**Idea:** the recursive version copies the definition. The iterative one swaps the call stack for an `ArrayDeque` (see [why not `Stack`](/en/posts/java-collections-ben-trong-jdk)). Inorder goes left as far as possible, takes a node, then turns right; preorder pushes the right child first so the left child pops first.
+**Idea:** swap the call stack for an `ArrayDeque` ([why not `Stack`](/en/posts/java-collections-ben-trong-jdk)). Inorder goes left as far as possible, takes a node, then turns right.
 
 ::::deep[Iterative inorder solution with ArrayDeque]
 
@@ -242,22 +243,28 @@ public class Main {
 }
 ```
 
-Postorder with a stack is slightly trickier. Quick trick: run a "node, right, left" preorder and reverse the result.
+The recursive version just copies the definition. Postorder with a stack is slightly trickier. Iterative preorder pushes the right child first so the left child pops first. Quick trick for postorder: run a "node, right, left" preorder and reverse the result. Interviewers like to follow up with "now without recursion", so know the iterative version.
 ::::
 
-**Complexity:** O(n) time, O(h) space where h is the tree height: O(log n) when balanced, O(n) when skewed.
-
-**Edge cases:** an empty tree; a tree skewed entirely to one side.
+::::deep[Complexity and edge cases]
+**Complexity:** O(n) time, O(h) space (h is the height: O(log n) when balanced, O(n) when skewed). **Edge cases:** an empty tree; a tree skewed entirely to one side.
+::::
 
 :::pitfall[Recursion on a skewed tree overflows the stack]{level=mid}
-An unbalanced tree can be as deep as it has nodes. I measured on JDK 21 with the default stack: recursive `maxDepth` handled a skewed tree of 10,000 nodes but threw `StackOverflowError` at 100,000 nodes. For trees built from user data (categories, comment threads), use the iterative version. See also [the JVM call stack](/en/posts/de-quy-va-tim-kiem-nhi-phan) and [removing recursion](/en/posts/bai-tap-de-quy-va-sap-xep).
+Measured on JDK 21: recursive `maxDepth` handled a skewed tree of 10,000 nodes but threw `StackOverflowError` at 100,000 nodes. For trees built from user data, use the iterative version.
 :::
+
+::::deep[Skewed trees in practice]
+- An unbalanced tree can be as deep as it has nodes; the numbers above use the JVM's default stack.
+- Trees built from user data are often skewed: categories, nested comment threads.
+- See also [the JVM call stack](/en/posts/de-quy-va-tim-kiem-nhi-phan) and [removing recursion](/en/posts/bai-tap-de-quy-va-sap-xep).
+::::
 
 ### 1.2. Level order traversal (similar to LeetCode 102)
 
-**Problem:** return the node values level by level, each level as its own list, left to right.
+**Problem:** return the node values level by level, each level as its own list.
 
-**Idea:** BFS with a queue. The key trick: read `queue.size()` **before** the for loop; that is exactly the number of nodes on the current level.
+**Idea:** BFS; read `queue.size()` **before** the for loop to get the number of nodes on the current level.
 
 ::::deep[Level-order solution]
 
@@ -311,17 +318,18 @@ public class Main {
 }
 ```
 
+The maximum width, about n/2, is on the last level of a full tree. Same template: right side view, zigzag order, minimum depth. Within a level the order is left to right.
 ::::
 
-**Complexity:** O(n) time, O(w) space where w is the maximum width (about n/2 on the last level of a full tree).
-
-**Edge cases:** an empty tree; a skewed tree. Same template: right side view, zigzag order, minimum depth.
+::::deep[Complexity and edge cases]
+**Complexity:** O(n) time, O(w) space, w being the maximum width. **Edge cases:** an empty tree; a skewed tree.
+::::
 
 ### 1.3. Height and diameter (similar to LeetCode 104, 543)
 
-**Problem:** compute the height of the tree (nodes on the longest root-to-leaf path) and its diameter (edges on the longest path between any two nodes).
+**Problem:** compute the height (nodes on the longest root-to-leaf path) and the diameter (edges on the longest path between two nodes).
 
-**Idea:** the "ask both children, combine" template. The longest path **through** a node has `height(left) + height(right)` edges; compute heights bottom-up and update the record along the way, in a single pass.
+**Idea:** the longest path **through** a node has `height(left) + height(right)` edges; update the record while computing heights.
 
 ::::deep[Height and diameter solution]
 
@@ -378,23 +386,24 @@ public class Main {
 }
 ```
 
+This is the "ask both children, combine" template: heights are computed bottom-up, in a single pass. Calling `maxDepth` separately for every node turns it into O(n²) on a skewed tree.
 ::::
 
-**Complexity:** O(n) time, O(h) space. Calling `maxDepth` separately for every node turns it into O(n²) on a skewed tree.
-
-**Edge cases:** the diameter **does not have to pass through the root**; a single-node tree has diameter 0.
+::::deep[Complexity and edge cases]
+**Complexity:** O(n) time, O(h) space. **Edge cases:** the diameter **does not have to pass through the root**; a single-node tree has diameter 0.
+::::
 
 ## 2. Binary search trees (BST)
 
-**Key idea:** in a BST every node on the left is smaller and every node on the right is larger, across the **whole subtree**, not just the direct child. That property makes inorder sorted and lets you discard half the tree at each step, like binary search.
+**Key idea:** left is smaller, right is larger, across the **whole subtree**, so inorder is sorted.
 
-Search, insert and delete on a BST cost O(h): O(log n) when balanced, O(n) when skewed (insert a sorted sequence and you get a "linked list"). That is why libraries use **self-balancing** trees: `TreeMap` is a red-black tree.
+Each step discards half the tree: search, insert and delete cost O(h): O(log n) when balanced, O(n) when skewed. That is why `TreeMap` is a **self-balancing** red-black tree.
 
 ### 2.1. Validate a binary search tree (similar to LeetCode 98)
 
-**Problem:** given a binary tree, check whether it is a valid BST with no duplicate values.
+**Problem:** check whether a binary tree is a valid BST (no duplicate values).
 
-**Idea:** each node must lie in an open range `(low, high)` set by its ancestors. Going left, the upper bound becomes the node's value; going right, the lower bound does. Bounds are `long` so nodes holding `Integer.MIN_VALUE`/`MAX_VALUE` are handled correctly.
+**Idea:** each node must lie in an open range `(low, high)` set by its ancestors; bounds are `long` so `Integer.MIN_VALUE`/`MAX_VALUE` are handled correctly.
 
 ```java
 import java.util.*;
@@ -438,19 +447,26 @@ public class Main {
 }
 ```
 
-**Complexity:** O(n) time, O(h) space. Alternative: traverse inorder and check the sequence is strictly increasing.
-
-**Edge cases:** an empty tree is a BST; duplicates are invalid; the `int` boundary values.
+::::deep[Complexity and edge cases]
+**Complexity:** O(n) time, O(h) space. **Edge cases:** an empty tree is a BST; duplicates are invalid; the `int` boundary values.
+::::
 
 :::pitfall[Validating a BST by comparing only direct children is wrong]{level=mid}
-Root `5`, left child `4`, right child `6`, and `6` has a left child `3`. Every parent-child pair is in order, but `3` sits in the **right** subtree of `5`, so this is not a BST. A solution that checks `left.val < node.val < right.val` returns `true`, which is wrong.
+Root `5`, left `4`, right `6`, and `6` has a left child `3`: every parent-child pair is in order, but `3` sits in the **right** subtree of `5`.
 :::
+
+::::deep[Skewed BSTs and another way to validate]
+- Insert a sorted sequence into a BST and you usually get a "linked list", O(n) per operation.
+- Going left, the upper bound becomes the node's value; going right, the lower bound does.
+- A solution that only checks `left.val < node.val < right.val` returns `true` for the tree above.
+- Alternative: traverse inorder and check the sequence is strictly increasing.
+::::
 
 ### 2.2. Lowest common ancestor (similar to LeetCode 236, 235)
 
-**Problem:** given two nodes `p` and `q` in a tree, find their lowest common ancestor (LCA). That is the deepest node that has both `p` and `q` in its subtree (a node counts as its own ancestor).
+**Problem:** find the lowest common ancestor (LCA) of `p` and `q`: the deepest node with both in its subtree.
 
-**Idea for a general tree:** ask both children. If both sides found a node, the current node is the split point, which is the LCA; if only one side did, pass its result up.
+**Idea for a general tree:** ask both children; if both sides found a node, the current node is the LCA, if only one did, pass its result up.
 
 ```java
 import java.util.*;
@@ -493,7 +509,7 @@ public class Main {
 }
 ```
 
-**Idea for a BST:** if both values are smaller than the node go left, if both are larger go right, otherwise you are at the split point.
+**Idea for a BST:** both smaller than the node, go left; both larger, go right; otherwise you are at the split point.
 
 ```java
 import java.util.*;
@@ -536,15 +552,19 @@ public class Main {
 }
 ```
 
-**Complexity:** general tree O(n) time, O(h) stack; BST O(h) time, O(1) space.
+::::deep[Complexity and edge cases]
+**Complexity:** general tree O(n) time, O(h) stack; BST O(h) time, O(1) space. **Edge cases:** `p` is an ancestor of `q` (return `p`).
+::::
 
-**Edge cases:** `p` is an ancestor of `q` (return `p`); the solution assumes both nodes are in the tree, otherwise you must count how many were found.
+::::deep[When p or q may be missing]
+A node counts as its own ancestor. The solution assumes both nodes are in the tree. If you are not sure, count how many were found and only return the LCA when the count reaches 2.
+::::
 
 ## 3. Heaps and `PriorityQueue`
 
-**Key idea:** a heap is a nearly complete binary tree where each parent is smaller (min-heap) or larger (max-heap) than its children, stored in an array. Peeking at the minimum is O(1) and insert/remove is O(log n): cheaper than keeping the whole sequence sorted.
+**Key idea:** a heap is a nearly complete binary tree stored in an array, where each parent is smaller (min-heap) or larger (max-heap) than its children.
 
-In the array, node `i` has children at `2i + 1`, `2i + 2` and its parent at `(i - 1) / 2`. Insert puts the element at the end and "sifts it up"; removing the root moves the last element to the top and "sifts it down". Building a heap from n existing elements costs O(n).
+Node `i` has children at `2i + 1`, `2i + 2` and its parent at `(i - 1) / 2`. Peek at the root in O(1), insert/remove in O(log n).
 
 | Task | Java |
 | --- | --- |
@@ -554,19 +574,27 @@ In the array, node `i` has children at `2i + 1`, `2i + 2` and its parent at `(i 
 | Add, remove, look | `offer` O(log n), `poll` O(log n), `peek` O(1) |
 | Remove an arbitrary element | `remove(o)` O(n): avoid it inside loops |
 
+::::deep[Heaps in an array]
+- Insert: put the element at the end and "sift it up". Remove the root: move the last element to the top and "sift it down".
+- Building a heap from n existing elements costs O(n).
+- A heap is cheaper than keeping the whole sequence sorted when you only need the minimum.
+- A subtracting comparator overflows: `Integer.MIN_VALUE - 1` becomes positive. Besides `reverseOrder()` and `Integer.compare`, `Comparator.comparingInt(...)` works too.
+- More comparator traps in [Merge sort, Quick sort](/en/posts/thuat-toan-co-ban-phan-2).
+::::
+
 :::pitfall[A comparator written with subtraction overflows]{level=mid}
-`(a, b) -> b - a` for a max-heap looks neat but breaks with large values of opposite sign: `Integer.MIN_VALUE - 1` overflows to a positive number and the heap orders things wrongly without any error. Use `Comparator.reverseOrder()`, `Integer.compare(b, a)` or `Comparator.comparingInt(...)`. More comparator traps in [Merge sort, Quick sort](/en/posts/thuat-toan-co-ban-phan-2).
+`(a, b) -> b - a` overflows with large values of opposite sign, and the heap orders things wrongly without any error. Use `Comparator.reverseOrder()` or `Integer.compare(b, a)`.
 :::
 
 :::til[Iterating a PriorityQueue does not give sorted order]{level=junior}
-`for (x : pq)`, `pq.toString()` and `pq.stream()` follow the heap's array order, not priority order; only repeated `poll()` gives the right order. I added 5, 4, 3, 2, 1 to a min-heap and printed it: `[1, 2, 4, 5, 3]`.
+`for (x : pq)`, `pq.toString()` and `pq.stream()` follow the heap's array order: add 5, 4, 3, 2, 1 and it prints `[1, 2, 4, 5, 3]`. Only repeated `poll()` gives the right order.
 :::
 
 ### 3.1. Kth largest element and top-K frequent (similar to LeetCode 215, 347)
 
-**Problem:** (a) given an array, find the kth largest element (duplicates count). (b) given an array, return the k values that occur most often.
+**Problem:** (a) the kth largest element (duplicates count); (b) the k values that occur most often.
 
-**Idea:** keep a **min-heap of size k**. Its root is the smallest of the k largest values seen so far; a larger value pushes the root out. It sounds backwards but it's right: the thing to throw away is the smallest.
+**Idea:** keep a **min-heap of size k**; its root is the one to throw away when a larger value arrives.
 
 ```java
 import java.util.*;
@@ -627,26 +655,28 @@ public class Main {
 }
 ```
 
-Complexity O(n + m log k), where m is the number of distinct values. There is an O(n) bucket-sort approach: a `List[]` indexed by frequency (a frequency never exceeds n), read from the end.
+Complexity O(n + m log k), where m is the number of distinct values. The min-heap's root is the smallest of the k largest values seen so far. A heap of K works on a stream of unknown length; sorting is a one-liner. There is an O(n) bucket-sort approach: a `List[]` indexed by frequency (a frequency never exceeds n), read from the end.
 ::::
 
-**Complexity:** O(n log k) time, O(k) space.
-
-**Edge cases:** `k = n` (return the smallest); duplicates; `k` larger than the number of elements.
+::::deep[Complexity and edge cases]
+**Complexity:** O(n log k) time, O(k) space. **Edge cases:** `k = n` (return the smallest); duplicates; `k` larger than the number of elements.
+::::
 
 :::tradeoff[A heap of size K or sorting everything]{level=mid}
-- **Heap of K**: O(n log K), O(K) memory, works on a **stream** of unknown length. Pick it when K is much smaller than n.
-- **Sort**: O(n log n), needs all data in memory, but it's one line and gives the full order.
-- **Quickselect**: O(n) on average, O(n²) worst case, and it reorders the array.
+| Approach | Cost | Pick it when |
+| --- | --- | --- |
+| **Heap of K** | O(n log K), O(K) memory | K is much smaller than n, or the data is a **stream** |
+| **Sort** | O(n log n), all data in memory | You need the full order |
+| **Quickselect** | O(n) on average, O(n²) worst case | Reordering the array is fine |
 
-If the data lives in a database, let `ORDER BY ... LIMIT K` with an index do it (see [sorting in the database or the application](/en/posts/thuat-toan-co-ban-phan-2)).
+Data in a database: let `ORDER BY ... LIMIT K` with an index do it ([sorting in the database or the application](/en/posts/thuat-toan-co-ban-phan-2)).
 :::
 
 ### 3.2. Merge K sorted lists (similar to LeetCode 23)
 
-**Problem:** given k linked lists, each sorted ascending, merge them into one sorted list.
+**Problem:** merge k linked lists, each sorted ascending, into one sorted list.
 
-**Idea:** the heap holds the head of each list. Take the smallest node, append it to the result, then push its next node; the heap never holds more than k elements. This is the "k-way merge" step of [external sort](/en/posts/thuat-toan-co-ban-phan-2).
+**Idea:** the heap holds the head of each list; take the smallest node, push its next node. This is the "k-way merge" step of [external sort](/en/posts/thuat-toan-co-ban-phan-2).
 
 ::::deep[Merge K lists solution]
 
@@ -695,17 +725,18 @@ public class Main {
 }
 ```
 
+The heap never holds more than k elements, hence O(k) space.
 ::::
 
-**Complexity:** O(N log k) where N is the total number of nodes; O(k) space.
-
-**Edge cases:** an empty array; `null` entries in the array (`offer(null)` throws `NullPointerException`); a single list.
+::::deep[Complexity and edge cases]
+**Complexity:** O(N log k), N being the total number of nodes; O(k) space. **Edge cases:** an empty array; `null` entries (`offer(null)` throws `NullPointerException`); a single list.
+::::
 
 ### 3.3. Median of a data stream (similar to LeetCode 295)
 
-**Problem:** design a class that receives numbers one at a time (`addNum`) and returns the median of everything received so far at any moment (`findMedian`).
+**Problem:** a class that receives numbers one at a time (`addNum`) and returns the median of everything so far at any moment (`findMedian`).
 
-**Idea:** the lower half lives in a **max-heap** `low`, the upper half in a **min-heap** `high`. Keep two invariants: everything in `low` ≤ everything in `high`, and `low` has at most one more element than `high`. The median sits at the two roots.
+**Idea:** the lower half in a **max-heap** `low`, the upper half in a **min-heap** `high`; `low` has at most one more element than `high`, and the median sits at the two roots.
 
 ::::deep[MedianFinder solution and a randomised check]
 ```java
@@ -745,22 +776,24 @@ public class Main {
 }
 ```
 
-The trick "always go through `low`, then push its top up to `high`" avoids comparing `num` with both roots: the ordering between the halves holds automatically. I checked it by adding 2,000 random numbers in [-1000, 1000] and comparing after each insert with the median computed by sorting: all matched.
+The two invariants: everything in `low` ≤ everything in `high`, and `low` has at most one more element than `high`. The trick "always go through `low`, then push its top up to `high`" avoids comparing `num` with both roots: the ordering between the halves holds automatically. I checked it by adding 2,000 random numbers in [-1000, 1000] and comparing after each insert with the median computed by sorting: all matched.
 ::::
 
-**Complexity:** `addNum` O(log n), `findMedian` O(1), O(n) memory.
-
-**Edge cases:** adding two large numbers overflows: cast to `long` before adding; calling `findMedian` before any number arrives.
+::::deep[Complexity and edge cases]
+**Complexity:** `addNum` O(log n), `findMedian` O(1), O(n) memory. **Edge cases:** cast to `long` before adding two large numbers; calling `findMedian` before any number arrives.
+::::
 
 ## 4. `TreeMap`: a balanced BST out of the box
 
-**Key idea:** when a problem needs "the nearest element ≤ x or ≥ x" over a changing set, use `TreeMap`/`TreeSet`: every operation is O(log n), with `floorKey`, `ceilingKey`, `headMap`, `tailMap` built in. API details in [TreeMap, Comparator and Iterator](/en/posts/treemap-comparator-va-iterator).
+**Key idea:** for "the nearest element ≤ x or ≥ x" over a changing set, use `TreeMap`/`TreeSet`: every operation is O(log n).
+
+Built in: `floorKey`, `ceilingKey`, `headMap`, `tailMap` ([TreeMap, Comparator and Iterator](/en/posts/treemap-comparator-va-iterator)).
 
 ### 4.1. A calendar without overlapping bookings (similar to LeetCode 729)
 
-**Problem:** design a calendar that receives booking requests `[start, end)`. Accept a booking if it doesn't overlap any existing one, otherwise reject it.
+**Problem:** accept a booking `[start, end)` if it doesn't overlap any existing one.
 
-**Idea:** store `start → end` in a `TreeMap`. A new interval can only clash with **two** neighbours: the booking that starts just before it (`floorEntry`) and the one just after (`ceilingKey`).
+**Idea:** store `start → end` in a `TreeMap`; a new interval can only clash with **two** neighbours: `floorEntry` (just before) and `ceilingKey` (just after).
 
 ```java
 import java.util.*;
@@ -794,16 +827,22 @@ public class Main {
 }
 ```
 
-**Complexity:** O(log n) per booking (with a plain list: O(n)).
-
-**Edge cases:** touching intervals (`[10, 20)` then `[20, 30)`) are fine because `end` is exclusive; an interval fully inside an existing one.
+::::deep[Complexity and edge cases]
+**Complexity:** O(log n) per booking (with a plain list: O(n)). **Edge cases:** touching intervals (`[10, 20)` then `[20, 30)`) are fine because `end` is exclusive; an interval fully inside.
+::::
 
 :::tradeoff[TreeMap or PriorityQueue when you need the minimum]{level=senior}
-- **`PriorityQueue`**: only knows the minimum, `peek` O(1), a contiguous array so cache friendly, allows duplicates. Removing an arbitrary element is O(n).
-- **`TreeMap`/`TreeSet`**: knows the minimum, the maximum and "nearest to x"; removing any element is O(log n). In exchange every element is a node object, and `TreeSet` drops duplicates (count them with `TreeMap<K, Integer>`).
-
-Examples: a job queue ordered by run time is a heap (`DelayQueue`); an order book that needs neighbouring prices is a `TreeMap`.
+| | **`PriorityQueue`** | **`TreeMap`/`TreeSet`** |
+| --- | --- | --- |
+| Knows | Only the minimum, `peek` O(1) | Minimum, maximum, "nearest to x" |
+| Remove any element | O(n) | O(log n) |
+| Duplicates | Allowed | `TreeSet` drops them (count with `TreeMap<K, Integer>`) |
+| Example | A job queue ordered by run time (`DelayQueue`) | An order book that needs neighbouring prices |
 :::
+
+::::deep[Memory of PriorityQueue and TreeMap]
+`PriorityQueue` is a contiguous array, so cache friendly; `TreeMap` costs a node object per element.
+::::
 
 ## Exercises
 
@@ -914,11 +953,12 @@ The main tests, on the full BST `4 / 2 6 / 1 3 5 7` and a skewed tree `1 → 2 �
 
 ## Remember
 
-- Can write the "ask both children, combine" template and apply it to height, diameter and LCA.
-- Can write inorder with a stack and level order with a queue.
-- Can explain why validating a BST needs a `(low, high)` range.
-- Know why top-K largest uses a **min**-heap of size K, and that it costs O(n log K).
-- Know when to pick `TreeMap` over `PriorityQueue`.
+- [ ] "Ask both children, combine": height, diameter, LCA.
+- [ ] Inorder with a stack, level order with a queue.
+- [ ] Validate a BST with a `(low, high)` range.
+- [ ] Top-K largest: a **min**-heap of size K, O(n log K).
+- [ ] Median of a stream: two heaps, no overflow.
+- [ ] When `TreeMap`, when `PriorityQueue`.
 
 ## Useful phrases for interviews
 

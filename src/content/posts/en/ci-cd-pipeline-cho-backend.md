@@ -9,16 +9,17 @@ series: backend-advanced
 tags: [ci-cd, github-actions, testcontainers, flyway, docker, devops]
 ---
 
-The CI/CD pipeline is the only road from commit to production; if it's slow, under-tested or leaks secrets, the whole team pays. This post builds a complete GitHub Actions workflow for a Spring Boot service and explains each decision: where tests run, how images are tagged, when migrations run, and how to roll back. Read [Docker for Spring Boot](/en/posts/docker-cho-spring-boot) and [the 12-Factor App](/en/posts/twelve-factor-app) first.
+The CI/CD pipeline is the only road from commit to production; if it's slow, under-tested or leaks secrets, the whole team pays. This post builds a GitHub Actions workflow for a Spring Boot service and explains each decision: where tests run, how images are tagged, when migrations run, and how to roll back. Read [Docker for Spring Boot](/en/posts/docker-cho-spring-boot) and [the 12-Factor App](/en/posts/twelve-factor-app) first.
 
 :::summary
-- CI = every commit is built and tested automatically. Continuous delivery = there's always a deployable build, one click to production. Continuous deployment = no click.
-- **Build once, promote many times**: the image is built from `main` once, and staging and production run that exact digest, never a rebuild.
-- Order steps "cheap and likely to fail first": compile, unit tests, Testcontainers, static analysis, image, vulnerability scan, deploy.
-- Secrets: prefer OIDC (short-lived credentials) over long-lived keys; minimal `permissions`; pin third-party actions to a commit SHA.
-- Migrations run before the rollout, backward compatible (expand → contract). Trap #1: rollback (redeploy previous digest) doesn't roll back the database; schema only moves forward.
+- CI builds and tests every commit; delivery is one click to production; deployment needs no click.
+- **Build once, promote many times**: staging and production run the exact digest built from `main`.
+- Cheap, failure-prone steps first: compile, unit tests, Testcontainers, static analysis, image, scan, deploy.
+- Secrets: OIDC over long-lived keys, minimal `permissions`, pin third-party actions to a commit SHA.
+- Migrations run before the rollout and stay backward compatible (expand → contract).
+- Trap #1: rolling back code (redeploying the previous digest) doesn't roll back the database; schema only moves forward.
 
-**Picture it:** a pipeline is a factory inspection line. Each station rejects defects as early and cheaply as possible. A product that passed gets stamped and shipped, nobody builds a fresh one at the shop.
+**Picture it:** a factory inspection line: reject defects as early and cheaply as possible; what passes gets stamped and shipped, nobody builds a fresh one at the shop.
 :::
 
 ::::sheet
@@ -91,25 +92,32 @@ Flyway runs **before** the rollout and must stay backward compatible (**expand �
 
 ## 1. CI, continuous delivery and continuous deployment
 
-**Key idea:** three concepts in sequence. CI answers "does this code break anything", continuous delivery answers "is this build ready to release", continuous deployment removes the human click altogether.
+**Key idea:** CI asks "does this code break anything", delivery asks "is it ready to release", deployment removes the click altogether.
 
 | | Continuous integration | Continuous delivery | Continuous deployment |
 | --- | --- | --- | --- |
-| Automated up to | build + test on every commit, frequent merges to trunk | staging; production waits for approval | production |
-| Requires | trustworthy automated tests | repeatable deploys, a production-like environment | excellent tests, monitoring, automatic rollback; feature flags |
+| Automated up to | build + test on every commit | staging; production waits for approval | production |
+| Requires | trustworthy automated tests | repeatable deploys, a production-like environment | tests, monitoring, automatic rollback; feature flags |
 | Fits | every team | most backend teams | web products deploying many times a day |
 
-Measure "a good pipeline" with the four DORA metrics: deployment frequency, lead time from commit to production, change failure rate, time to restore.
-
 :::tradeoff[Continuous delivery or continuous deployment]{level=senior}
-- **Delivery (approval button)**: a person picks the moment (avoiding peak hours); fits regulated domains like banking and payments. The price: changes pile up into bigger releases, each deploy riskier.
-- **Deployment (no button)**: every merge is a small change, easy to bisect, short lead time. The price: tests and monitoring strong enough to let the machine decide, and feature flags to separate "deploy" from "turn the feature on".
-- Common in practice: automatic to staging, production behind an approval, then fewer approvals as DORA metrics improve.
+| | Delivery (approval button) | Deployment (no button) |
+| --- | --- | --- |
+| Gain | Pick the moment; fits banking, payments | Small changes, easy to bisect |
+| Cost | Changes pile up into bigger, riskier releases | Needs strong tests, monitoring, feature flags |
 :::
+
+::::deep[DORA and feature flags]
+- Measure the pipeline with the four DORA metrics: deployment frequency, lead time, change failure rate, time to restore.
+- Lead time runs from commit to production. CI also means frequent merges to trunk.
+- Common in practice: automatic to staging, production behind an approval, then fewer approvals as DORA metrics improve.
+- Delivery lets a person pick the moment to avoid peak hours; fits regulated domains.
+- Deployment needs tests and monitoring strong enough to let the machine decide; feature flags separate "deploy" from "turn the feature on".
+::::
 
 ## 2. The shape of a pipeline
 
-**Key idea:** a PR only builds and tests; a merge to `main` adds the image build and a staging deploy; a `v1.4.0` tag promotes that same image to production. Cheap, failure-prone steps come first for early feedback.
+**Key idea:** a PR only builds and tests; a merge to `main` adds the image and staging; a `v1.4.0` tag promotes that same image to production.
 
 ```mermaid
 flowchart LR
@@ -118,11 +126,11 @@ flowchart LR
   TAG["Tag v1.4.0"] --> PRO["promote: tag the existing digest as 1.4.0"] --> APP{"Production approval"} --> PROD["deploy production"]
 ```
 
-"Build once" is factor V of [12-factor](/en/posts/twelve-factor-app): what runs in production is exactly what was tested. The image built from `main` carries the tag `sha-<commit>`; the release tag only adds a `1.4.0` label to the same digest.
+"Build once" is factor V of [12-factor](/en/posts/twelve-factor-app): the image from `main` carries `sha-<commit>`, a release only adds a `1.4.0` label to the same digest.
 
 ## 3. The complete workflow
 
-**Key idea:** two files: `ci-cd.yml` orchestrates build, image and promotion; `deploy.yml` is a reusable workflow shared by staging and production. Both pass `actionlint` (with shellcheck); they weren't run for real, since that needs a repo, a registry and a cluster.
+**Key idea:** `ci-cd.yml` handles build, image and promotion; `deploy.yml` is a reusable workflow for both environments. Passes `actionlint`, not run for real.
 
 ::::deep[ci-cd.yml, deploy.yml and Dockerfile.ci]
 `.github/workflows/ci-cd.yml`:
@@ -346,33 +354,50 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 Assumptions: the POM binds Checkstyle, SpotBugs and JaCoCo (with a coverage threshold) to the `verify` phase. The Kubernetes Deployment is `orders-service` with a container named `app`. GitHub environments `staging` and `production` exist; `production` has a required reviewer and only allows `v*` tags. I checked `extract --layers` with the jar renamed to `app.jar` (the `application` layer contains exactly `app.jar`). Action versions are the latest GitHub releases as of 18 Nov 2026.
 ::::
 
-Worth noticing:
+| Worth noticing | Why |
+| --- | --- |
+| `permissions: contents: read` | Only the image-pushing job adds `packages: write` |
+| `concurrency` | PRs: cancel the old run; deploys: queue, never cancelled midway |
+| Scan **before** push | A badly vulnerable image never gets a `sha-<commit>` tag to promote |
+| `promote` | No rebuild: looks up the digest by the tag's commit |
+| Rollback | Only runs if the rollout ran |
 
-- `permissions: contents: read` for the whole workflow; only the job that pushes the image adds `packages: write`.
-- `concurrency`: a new push to a PR cancels the old run; deploys to the same environment queue up and are never cancelled midway.
-- The image is scanned **before** it's pushed, so an image with serious vulnerabilities never gets a `sha-<commit>` tag to promote.
-- `promote` doesn't build or retest; it looks up the digest by the tag's commit. A tag on a commit that never passed the `main` pipeline fails, which is exactly what we want.
-- Rollback only runs if the rollout step ran.
+::::deep[How the workflow was checked]
+- `actionlint` runs with shellcheck. Not run for real, since that needs a repo, a registry and a cluster.
+- `permissions: contents: read` is set for the whole workflow.
+- A new push to a PR cancels the old run; deploys to the same environment queue up.
+- `promote` doesn't retest; a tag on a commit that never passed the `main` pipeline fails, which is exactly what we want.
+::::
 
 ## 4. Build and test: Maven cache, unit tests, Testcontainers
 
-**Key idea:** one `./mvnw verify` runs unit tests (Surefire) and integration tests (Failsafe). GitHub's Ubuntu runners have Docker preinstalled, so Testcontainers works with no setup; caching `~/.m2` avoids downloading dependencies every time.
+**Key idea:** `./mvnw verify` runs both unit and integration tests; GitHub's Ubuntu runners have Docker for Testcontainers.
 
-- **Surefire** runs `*Test` in the `test` phase; **Failsafe** runs `*IT` in `integration-test` and fails the build in `verify`. Unit tests fail early, slow tests stay separate.
-- Testcontainers: how to write them and keep the context fast is in [testing Spring Boot with Testcontainers](/en/posts/test-spring-boot-slice-va-testcontainers). Flyway runs migrations against the container on every test run, so a broken migration turns CI red before it reaches staging.
-- `cache: maven` stores `~/.m2/repository` keyed by the hash of the `pom.xml` files; `-B -ntp` keeps logs clean (no download progress).
+| Piece | What it does |
+| --- | --- |
+| **Surefire** | `*Test` in the `test` phase, fails early |
+| **Failsafe** | `*IT` in `integration-test`, fails the build in `verify` |
+| Testcontainers + Flyway | A broken migration turns CI red ([how to write them](/en/posts/test-spring-boot-slice-va-testcontainers)) |
+| `cache: maven` | Stores `~/.m2/repository` keyed by `pom.xml` hash; `-B -ntp` keeps logs clean |
 
 :::pitfall[A Maven cache with stale SNAPSHOTs that grows forever]{level=mid}
-The cache key only changes when a POM changes. Another team's `-SNAPSHOT` changes daily but the cache keeps restoring the old one (Maven only checks per `updatePolicy`): CI green, laptop red. The cache also grows over time. Mitigations: avoid SNAPSHOTs in deployable services, use `-U` to force updates when needed, and let only `main` write the cache (`cache-read-only` on PRs).
+The cache key only changes when a POM changes, so another team's new `-SNAPSHOT` never reaches CI. Mitigate: avoid SNAPSHOTs, `-U` when needed, only `main` writes the cache (`cache-read-only` on PRs).
 :::
 
 :::til[Workflows on pull_request from forks get no secrets]{level=junior}
-For `pull_request` from a fork, GitHub passes no secrets and `GITHUB_TOKEN` is read-only, so test jobs must not depend on secrets (Testcontainers fits well: everything runs on the runner). Don't "fix" it with `pull_request_target`: it runs with the repo's secrets, and if you check out and build the PR's code, foreign code runs alongside those secrets.
+`GITHUB_TOKEN` is read-only. Don't "fix" it with `pull_request_target`: it runs with the repo's secrets.
 :::
+
+::::deep[Maven cache and fork PRs]
+- Testcontainers works with no setup; Flyway runs migrations against the container on every test run. Slow tests stay separate in Failsafe. `-ntp` hides download progress; the cache avoids downloading dependencies every time.
+- Maven only checks SNAPSHOTs per `updatePolicy`, so CI can be green while a laptop is red. The cache also grows over time.
+- Test jobs must not depend on secrets; Testcontainers fits well because everything runs on the runner.
+- `pull_request_target` is dangerous when you check out and build the PR's code: foreign code runs alongside the secrets.
+::::
 
 ## 5. Static analysis and quality gates
 
-**Key idea:** a quality gate is a "no pass, no merge" rule: green tests, no new static analysis findings, enough coverage on new code, no serious vulnerabilities. Wire it into **required status checks** in branch protection so nobody can skip it.
+**Key idea:** no pass, no merge; wire the gate into **required status checks** in branch protection.
 
 | Check | Common tools | Runs where |
 | --- | --- | --- |
@@ -382,76 +407,129 @@ For `pull_request` from a fork, GitHub passes no secrets and `GITHUB_TOKEN` is r
 | Image vulnerabilities | Trivy, Grype | before pushing the image |
 
 :::tradeoff[Should a quality gate block or only warn]{level=mid}
-- **Block** (red build): quality doesn't drift. The price: overly strict rules make teams disable the whole gate, or get blocked by CVEs with no fix yet.
-- **Warn**: doesn't slow anyone down, but is quickly ignored.
-- The balance: block on **new code** (don't demand fixing the whole legacy codebase), block `CRITICAL`/`HIGH` vulnerabilities **that have a fix** (`ignore-unfixed`), and schedule the rest.
+| | Block (red build) | Warn |
+| --- | --- | --- |
+| Gain | Quality doesn't drift | Doesn't slow anyone down |
+| Cost | Strict rules make teams disable the gate | Quickly ignored |
+
+The balance: block on **new code** and on `CRITICAL`/`HIGH` **that have a fix** (`ignore-unfixed`).
 :::
+
+::::deep[What a quality gate covers]
+Green tests, no new static analysis findings, enough coverage on new code, no serious vulnerabilities. Block on new code so nobody has to fix the whole legacy codebase; wire it into required status checks so nobody can skip it. Overly strict rules also get teams blocked by CVEs with no fix yet; whatever isn't blocked gets scheduled.
+::::
 
 ## 6. Images: tags, versions and promotion across environments
 
-**Key idea:** each image has an immutable per-commit tag (`sha-<commit>`), releases add a SemVer tag (`1.4.0`), and deploys always reference the **digest**. Promotion adds a label to an existing digest, with no rebuild.
+**Key idea:** an immutable `sha-<commit>` tag, a SemVer `1.4.0` for releases, deploys always by **digest**; promotion only adds a label, no rebuild.
 
-- Release tags follow SemVer and match the Git tag `v1.4.0`; never deploy `latest` ([Docker post](/en/posts/docker-cho-spring-boot)), and enable tag immutability in the registry if available.
-- Per-environment config lives outside the image (environment variables, Secrets, ConfigMaps): same image, different config.
+- SemVer tags match the Git tag `v1.4.0`; never deploy `latest` ([Docker post](/en/posts/docker-cho-spring-boot)), enable tag immutability in the registry.
+- Config lives outside the image: same image, different config.
 
 :::pitfall[Rebuilding the image for each environment]{level=mid}
-Three jobs, `build-dev`, `build-staging` and `build-prod`, each run `./mvnw package` and `docker build` again. Three different images (SNAPSHOTs, version ranges, a drifting base image tag), so what runs in production was never tested, and rollback has nothing to hold on to. Fix: build once, deploy by digest, environments differ only in config.
+`build-dev`, `build-staging`, `build-prod` produce three different images: production runs something never tested. Fix: build once, deploy by digest.
 :::
+
+::::deep[Why rebuilding gives a different image]
+- Each job runs `./mvnw package` and `docker build` again; they differ because of SNAPSHOTs, version ranges, a drifting base image tag.
+- Per-environment config: environment variables, Secrets, ConfigMaps. Environments differ only in config.
+- Tag immutability: enable it if the registry has it.
+- Rebuilding also leaves rollback with nothing to hold on to.
+::::
 
 ## 7. Secrets in CI
 
-**Key idea:** secrets live in GitHub Secrets (ideally environment secrets) and jobs get minimal permissions. For the cloud, use **OIDC**: GitHub issues a short-lived token, the cloud exchanges it for temporary credentials, and there's no long-lived key left to leak.
+**Key idea:** environment secrets, minimal permissions; for the cloud use **OIDC** instead of long-lived keys.
 
-- **Environment secrets**: `production` secrets are readable only by jobs with `environment: production`, after a reviewer approves.
-- **OIDC**: add `permissions: id-token: write`; the cloud (AWS, GCP, Azure) trusts tokens whose claims match the repo and environment. No more access keys living for years in settings.
-- GitHub masks secrets in logs, but not transformed values (base64, substrings). Don't `echo` secrets.
-- Don't pass secrets as command-line arguments (visible in the process list); the workflow above uses `FLYWAY_*` environment variables. Secret files like kubeconfig get `chmod 600`.
+| How | What it does |
+| --- | --- |
+| **Environment secrets** | Readable only by jobs with `environment: production`, after approval |
+| **OIDC** | `permissions: id-token: write`; the cloud trusts tokens for the right repo, environment |
+| Logs | Base64 or substring values aren't masked: don't `echo` |
+| Passing to commands | `FLYWAY_*` environment variables, not arguments; kubeconfig `chmod 600` |
 
 :::pitfall[Using third-party actions by a tag that can move]{level=senior}
-`uses: some-org/some-action@v3` points at a tag, and the owner (or whoever takes over the account) can move it to another commit. In March 2025, the tags of `tj-actions/changed-files` were moved to a malicious commit that printed secrets into the logs of a great many repos. Defences: pin third-party actions to a **full commit SHA**, let Dependabot update the SHAs, restrict `permissions`, allow only approved actions. The workflow in this post uses tags for readability; a real repo should pin SHAs.
+Tags can move: in March 2025, the tags of `tj-actions/changed-files` were moved to a malicious commit that printed secrets into the logs of a great many repos. Pin to a **full commit SHA** and let Dependabot update it.
 :::
+
+::::deep[OIDC, command-line arguments and pinning]
+- OIDC: GitHub issues a short-lived token, the cloud (AWS, GCP, Azure) exchanges it for temporary credentials; no more access keys living for years in settings.
+- GitHub masks secrets in logs, but not transformed values. Command-line arguments are visible in the process list.
+- `production` secrets are readable only after a reviewer approves; tokens must have claims matching the repo and environment.
+- `uses: some-org/some-action@v3` points at a tag the owner (or whoever takes over the account) can move. More defences: restrict `permissions`, allow only approved actions. The workflow in this post uses tags for readability; a real repo should pin SHAs.
+::::
 
 ## 8. Database migrations in the pipeline (Flyway)
 
-**Key idea:** migrations are checked in CI (Testcontainers runs Flyway against a real database) and run in a separate step **before** the rollout with a DDL-capable account. They are always backward compatible so old code still runs on the new schema.
+**Key idea:** checked in CI, run as a separate step **before** the rollout with a DDL account, always backward compatible.
 
-- Backward compatible because during a rolling update, old and new pods run on the new schema together; on rollback, old code runs on the new schema. Renaming or dropping a column takes several releases (exercise 2).
-- At app startup or as a separate step: compared in [12-factor](/en/posts/twelve-factor-app). The workflow above uses a separate step; if the database is only reachable from the internal network, use a self-hosted runner in the VPC or run Flyway as a Kubernetes Job.
-- The app account only needs data read/write; only the migration account has DDL rights.
-- Long migrations (an index on a big table): `CREATE INDEX CONCURRENTLY` on PostgreSQL, online DDL on MySQL ([online DDL post](/en/posts/json-ddl-online-kieu-du-lieu-va-view)).
+- Old code runs on the new schema (rolling update, rollback): renaming or dropping a column takes several releases (exercise 2).
+- A separate step rather than at app startup ([12-factor](/en/posts/twelve-factor-app)); the app account only reads and writes data.
+- Big tables: `CREATE INDEX CONCURRENTLY` (PostgreSQL), [online DDL](/en/posts/json-ddl-online-kieu-du-lieu-va-view) (MySQL).
 
 :::pitfall[Editing a migration that already ran elsewhere]{level=mid}
-`V7__add_status.sql` already ran on staging, then someone edits the file to make it "more correct". Flyway stores each migration's checksum in `flyway_schema_history`, so the next run reports `Migration checksum mismatch` and stops; worse, new environments end up with a different schema from old ones. Rule: a merged migration is immutable; to change it, write `V8__...`.
+Edit `V7__add_status.sql` after it ran on staging and Flyway (checksums in `flyway_schema_history`) reports `Migration checksum mismatch` and stops. To change it, write `V8__...`.
 :::
+
+::::deep[Where Flyway runs]
+- Testcontainers runs Flyway against a real database in CI.
+- Old and new pods run on the new schema together during a rolling update; on rollback, old code runs on the new schema.
+- Database only reachable from the internal network: a self-hosted runner in the VPC, or Flyway as a Kubernetes Job. Only the migration account has DDL rights.
+- Editing a migration that ran is even worse: new environments end up with a different schema from old ones. Rule: a merged migration is immutable.
+- An index on a big table is a long migration.
+::::
 
 ## 9. Branching and releases
 
-**Key idea:** the pipeline above suits trunk-based development: small PRs living hours to a day, a merge to `main` goes to staging, releases are tags. Git Flow needs extra pipelines for `develop` and `release/*`, and feedback is slower.
+**Key idea:** this pipeline suits trunk-based development: small PRs living hours to a day, a merge goes to staging, releases are tags.
 
-- The models are compared in the [branching post](/en/posts/git-branching-merge-rebase); here only the CI consequences.
-- Trunk-based needs **feature flags**: unfinished code can still merge, switched off by a flag; deploying isn't releasing a feature.
+- Trunk-based needs **feature flags**: deploying isn't releasing a feature.
 - Branch protection on `main`: PRs required, required status check `build-test`, at least one review.
-- Hotfix: fix on `main`, tag `v1.4.1`; if an old version must be patched, cut a release branch from its tag.
+- Hotfix: fix on `main`, tag `v1.4.1`.
+
+::::deep[Git Flow and patching old versions]
+- Git Flow needs extra pipelines for `develop` and `release/*`, and feedback is slower. The models are compared in the [branching post](/en/posts/git-branching-merge-rebase).
+- Feature flags let unfinished code merge, switched off by a flag.
+- If an old version must be patched, cut a release branch from its tag.
+::::
 
 ## 10. Deploy and rollback
 
-**Key idea:** deploying means changing the digest the Deployment runs and waiting for the rollout; rolling back means running the previous digest again. The database doesn't roll back with it, so the schema must work with both code versions.
+**Key idea:** deploy means changing the digest and waiting for the rollout; rollback reruns the old digest, and the database doesn't roll back with it.
 
-- Rolling, blue-green, canary and readiness probes belong to [the post on deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary); this workflow just calls `kubectl set image` and `rollout status`.
-- Automatic rollback when the rollout or smoke test fails (`rollout undo`); manual rollback by rerunning `deploy.yml` with the old digest, or `git revert` of the config commit with GitOps (Argo CD, Flux).
-- A logic bug already in production: turning off the feature flag is faster than rolling back.
-- A broken migration: write a new migration to fix it (forward fix); Flyway Community has no undo.
+| Situation | What to do |
+| --- | --- |
+| Rollout or smoke test fails | Automatic `rollout undo` |
+| Go back to an old version | Rerun `deploy.yml` with the old digest; with GitOps (Argo CD, Flux), `git revert` |
+| Logic bug in production | Turn off the feature flag, faster than rolling back |
+| Broken migration | Forward fix; Flyway Community has no undo |
+
+The workflow just calls `kubectl set image` and `rollout status`; rolling and canary are in [deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
+
+::::deep[Rollback and deployment strategies]
+- Manual rollback: rerun `deploy.yml` with the old digest; with GitOps, revert the config commit.
+- The schema must work with both code versions because the database doesn't roll back.
+- Rolling, blue-green, canary and readiness probes belong to the deployment strategies post.
+::::
 
 ## 11. A faster pipeline
 
-**Key idea:** a common target is PR feedback in about 10 minutes. Measure each step's time first, then cut the biggest part.
+**Key idea:** PR feedback in ~10 minutes; measure each step, cut the biggest part.
 
-- Caching: `~/.m2` via `setup-java`, image layers via `type=gha`.
-- Fail fast: unit tests before Testcontainers; `concurrency` cancels stale runs.
-- Parallelism: static analysis and tests as separate jobs; Surefire `forkCount`.
-- Testcontainers: one container for the whole suite, keep the Spring context cached, avoid `@DirtiesContext`.
-- Drop waste: don't run tests twice (Maven, then again in the Dockerfile); `paths` filters for docs-only changes.
-- `timeout-minutes` on every job so a hung job doesn't hold a runner for hours.
+| How | Concretely |
+| --- | --- |
+| Caching | `~/.m2` via `setup-java`, image layers via `type=gha` |
+| Fail fast | Unit tests before Testcontainers; `concurrency` cancels stale runs |
+| Parallelism | Static analysis as a separate job; Surefire `forkCount` |
+| Testcontainers | One container for the whole suite, keep the context cached, avoid `@DirtiesContext` |
+| Drop waste | Don't run tests twice (Maven, then the Dockerfile); `paths` filters |
+| Timeouts | `timeout-minutes` on every job |
+
+::::deep[More speed-up details]
+- Testcontainers: keep the Spring context cached across test classes.
+- `paths` filters for docs-only changes.
+- `timeout-minutes` so a hung job doesn't hold a runner for hours.
+::::
 
 ## Exercises
 
@@ -518,11 +596,13 @@ Not run: my machine has no PostgreSQL and Docker isn't running, so the SQL was o
 
 ## Remember
 
-- Explain how CI, continuous delivery and continuous deployment differ, and when to keep an approval button.
-- Redraw the pipeline: PR, `main`, tag; know which step runs where and why the image is built only once.
-- Know how to keep secrets safe: environment secrets, OIDC, minimal `permissions`, actions pinned by SHA.
-- Write an expand → contract migration sequence and explain why rolling back code doesn't roll back the database.
-- Name at least five ways to make a pipeline faster, and measure before optimising.
+- [ ] How CI, delivery and deployment differ; when you need an approval button.
+- [ ] The pipeline: PR, `main`, tag; the image is built once, deployed by digest.
+- [ ] Secrets: environment secrets, OIDC, minimal `permissions`, actions pinned to a SHA.
+- [ ] Migrations before rollout, expand → contract; rollback doesn't undo the database.
+- [ ] Quality gates block on new code, wired into required status checks.
+- [ ] Measure before optimizing; five ways to make the pipeline faster.
+
 
 ## Useful phrases for interviews
 

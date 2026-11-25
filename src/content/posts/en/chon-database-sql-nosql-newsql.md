@@ -11,16 +11,17 @@ tags: [database-selection, nosql, newsql, columnar, time-series, contention]
 
 > **Data in system design** series: **1. Choosing a database** · [2. Sharding: shard keys and resharding](/en/posts/sharding-chon-shard-key-va-resharding)
 
-In a system design round, "which database?" often gets answered with someone's favorite product. This post gives a process instead: estimate the load, know the ceiling of one relational node, then pick a database family by data shape, queries and contention. Indexing and partitioning on a single node are covered in [JOINs and partitioning](/en/posts/join-algorithm-va-partition).
+In a system design round, "which database?" often gets answered with someone's favorite product. This post follows a process instead: estimate the load, know the ceiling of one relational node, then pick a database family by data shape, queries and contention. Indexing and partitioning on a single node are in [JOINs and partitioning](/en/posts/join-algorithm-va-partition).
 
 :::summary
-- Mid-range relational node: ~20K QPS reads, ~1,000 TPS writes, ~200 TPS on one hot row, where switching databases won't help.
-- A big table: climb step by step from query, index, archive, cache and replica, and only then partition, shard or switch databases.
-- An RDBMS is hard to scale out because of strong consistency, joins on one machine, B+tree writes being random I/O, and no built-in sharding.
-- NoSQL trades consistency and flexible queries for write throughput and scale: key-value, document, wide-column, graph, time-series.
-- Columnar (ClickHouse) for reports that scan many rows and few columns; time-series (TimescaleDB) for metrics over time.
+- One mid-range relational node: ~20K read QPS, ~1,000 write TPS, ~200 TPS when fighting over one row.
+- Big table: query, index, archive, cache, replica, and only then partition, shard, switch databases.
+- RDBMS is hard to scale out: strong consistency, single-machine joins, random B+tree writes, no built-in sharding.
+- NoSQL trades consistency and flexible queries for write capacity and scale.
+- Columnar (ClickHouse) for reports scanning many rows and few columns; time-series (TimescaleDB) for metrics.
+- High contention is a limit of the problem: switching databases won't save you.
 
-**Picture it:** choosing a database is like choosing a vehicle. A truck (RDBMS) carries anything but crawls in traffic, a motorbike (key-value) weaves through fast but carries one parcel, and a tanker (columnar) carries only one kind of cargo, but a huge amount of it.
+**Picture it:** a truck (RDBMS) carries anything but is slow in traffic, a motorbike (key-value) weaves fast but carries one parcel, a tanker (columnar) carries one kind of cargo, but lots of it.
 :::
 
 ::::sheet
@@ -89,47 +90,54 @@ High contention limits the problem, not the database. **Sharding cannot save one
 
 ## 1. The ceiling of a relational database
 
-**Key idea:** before talking about NoSQL or sharding, know how much one PostgreSQL/MySQL node can take. Most systems never go past it.
-
-Numbers for estimating (rough, they depend on hardware and queries):
+**Key idea:** know how much one PostgreSQL/MySQL node can take before talking about NoSQL; most systems never go past it.
 
 | Setup | Key-lookup read QPS | Write TPS, low contention | Write TPS, high contention |
 | --- | --- | --- | --- |
 | Mid-range machine, recent DB version | ~20,000 | ~1,000 | ~200 |
 | Cloud 4 cores, 8 GB, MySQL 5.7 | ~10,000 | ~500 | even lower |
 
-Here **TPS** means multi-statement business transactions in the TPC-C style (orders, payments), not a single `INSERT`. **Contention** means many transactions need a lock on the same row, for example all decrementing stock for one hot product.
-
-How to use it in an interview: work out peak QPS/TPS from the requirements, divide by the ceiling, and you get the number of nodes, or you know right away that "one node is enough". Example: 50 million orders/day ≈ 580 orders/s on average; with a ×5 peak that's ≈ 2,900 TPS. That's past one node, so writes need to be split.
+Divide peak TPS by the ceiling to get the number of nodes. Example: 50 million orders/day ≈ 580 orders/s, ×5 peak ≈ 2,900 TPS: past one node, so writes need to be split.
 
 :::pitfall[Treating benchmark numbers as the real ceiling]{level=mid}
-pgbench or sysbench on simple statements report tens of thousands of TPS, but real transactions have 5–10 statements, secondary indexes, triggers and contention. Use the rough numbers above to estimate, then measure with real load (k6, Gatling) before you conclude you need to scale.
+pgbench and sysbench report tens of thousands of TPS on simple statements; real transactions have 5–10 statements, secondary indexes, triggers and contention. Measure with real load (k6, Gatling) before you conclude you need to scale.
 :::
 
-**What to do with a big table:** measure first (size, read/write ratio, main queries). Then climb one step at a time: rewrite the query → index → archive old data → cache → use parallelism (parallel query, more workers) → primary-replica → partition/shard → a different database. Each step and a case study are in [JOINs and partitioning](/en/posts/join-algorithm-va-partition#8-case-study-what-to-do-with-a-table-thats-too-big).
+**Big table:** measure first, then climb one step at a time: query → index → archive → cache → parallelism → primary-replica → partition/shard → a different database ([case study](/en/posts/join-algorithm-va-partition#8-case-study-what-to-do-with-a-table-thats-too-big)).
+
+::::deep[TPS, contention and the big-table steps]
+- The numbers are rough and depend on hardware and queries. **TPS** here means multi-statement business transactions in the TPC-C style (orders, payments), not a single `INSERT`.
+- **Contention**: many transactions need a lock on the same row, for example all decrementing stock for one hot product.
+- In an interview, dividing peak QPS/TPS by the ceiling also tells you right away that "one node is enough".
+- Measuring first means: size, read/write ratio, main queries. "Parallelism" is parallel query, more workers; "query" is rewriting the query.
+::::
 
 ## 2. Why an RDBMS is hard to scale out
 
-**Key idea:** an RDBMS is designed for one machine with strong consistency. Scaling out is your job, and you lose exactly what makes it easy to use (joins, transactions).
+**Key idea:** an RDBMS is designed for one machine with strong consistency; scaling out is your job, and you lose joins and transactions.
 
-| Reason | Short explanation |
+| Reason | Why |
 | --- | --- |
-| Strong consistency | Every commit must be visible to every later reader right away; across many machines that needs consensus, which is expensive. |
-| Monolithic design | Joins, foreign keys and transactions assume all data is in one place. Split it and you lose them. |
-| Random I/O on writes | Every insert has to find the right B+tree leaf (for the PK and every secondary index) and modify the page, which means many random reads and writes. |
-| No built-in sharding | Splitting data, routing and rebalancing are done by the application or by middleware (Vitess, Citus). |
+| Strong consistency | Every commit must be visible everywhere at once; across machines that needs consensus, which is expensive |
+| Monolithic design | Joins, foreign keys and transactions assume all data is in one place |
+| Random I/O on writes | Every insert finds the B+tree leaf for the PK and every secondary index, then modifies the page |
+| No built-in sharding | Splitting, routing and rebalancing are done by the app or by Vitess, Citus |
 
-NoSQL goes the other way: distributed from day one, with auto-sharding built in (MongoDB, Cassandra). Many systems use an **LSM tree** (write to memory and a sequential log, then merge files in batches) to turn random writes into sequential ones.
+NoSQL is distributed from day one, with auto-sharding (MongoDB, Cassandra); many systems use an **LSM tree** to turn random writes into sequential ones.
+
+::::deep[LSM trees and random vs sequential I/O]
+An LSM tree writes to memory and a sequential log, then merges files in batches.
 
 :::til[Random and sequential I/O differ by tens to thousands of times]{level=mid}
 On an HDD, a random read costs a disk rotation (~10 ms), while a sequential read is almost free. SSDs narrow the gap, but sequential writes are still much faster and cause less wear. That's why WAL, Kafka and LSM trees all "only append to the end".
 :::
+::::
 
 ## 3. Five NoSQL families, NewSQL, and how to score them
 
-**Key idea:** score every family on the same criteria (ease of learning, ease of modeling, throughput, availability, consistency, ecosystem, read- or write-leaning), then choose by the criterion your problem needs most.
+**Key idea:** score every family on the same criteria, then choose by the criterion your problem needs most.
 
-On a 1–5 star scale, based on common ratings (a guide, not absolute):
+On a 1–5 star scale, as a guide:
 
 | Family | Examples | Ease of modeling | Throughput | Availability | Consistency | Leans toward |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -141,19 +149,23 @@ On a 1–5 star scale, based on common ratings (a guide, not absolute):
 | Time-series | TimescaleDB, InfluxDB | 2 | 4 | 2 | 3 | writes |
 | NewSQL | TiDB, CockroachDB | 3 | 3 | 3 | high | balanced |
 
-When to think about NoSQL: you need high read/write throughput, you need easy horizontal scaling, you do **not** need strong consistency across records, and you don't need special SQL features (complex joins, constraints). Two common choices:
-
-- **MongoDB** when the data model is flexible and you still need rich queries: IoT device info, a product catalog with many attributes.
-- **ScyllaDB/Cassandra** when you write a lot and query by keys known in advance: messages, posts, timelines.
-
-**NewSQL** (TiDB, CockroachDB) keeps SQL and ACID transactions but shards and replicates itself with Raft (a consensus algorithm: a commit happens only when a majority of nodes agree). The price: not full ANSI SQL, higher latency per transaction than one node because of consensus, and weak OLAP (TiDB makes up for it with TiFlash). **Middleware** (Vitess for MySQL, Citus for PostgreSQL) keeps the database you know but adds one more layer to operate.
-
 :::tradeoff[DIY RDBMS sharding, NewSQL or NoSQL]{level=senior}
-- **DIY RDBMS sharding**: you keep SQL and the team already knows it, but routing, resharding and cross-shard transactions are your problem.
-- **NewSQL**: cross-shard transactions out of the box, near-linear scaling at low contention; in exchange, higher latency (1–2 consensus rounds) and the team has to learn to run a new system.
-- **NoSQL**: the best throughput and availability, but you design tables around queries (query-first) and accept eventual consistency.
-- Decide with one question: "Do I need transactions across multiple records?" No → NoSQL. Yes, and the data outgrows one node → NewSQL or middleware.
+| Option | Gain | Cost |
+| --- | --- | --- |
+| **DIY RDBMS sharding** | Keep SQL, the team knows it | Routing, resharding and cross-shard transactions are your problem |
+| **NewSQL** (TiDB, CockroachDB) | Cross-shard ACID, self-sharding with Raft | 1–2 consensus rounds of latency, a new system to learn |
+| **NoSQL** | Best throughput and availability | Query-first table design, eventual consistency |
+
+Ask: "Do I need transactions across multiple records?" No → NoSQL. Yes, and it outgrows one node → NewSQL or middleware.
 :::
+
+::::deep[When NoSQL, NewSQL's limits, and middleware]
+- Full scoring criteria: ease of learning, ease of modeling, throughput, availability, consistency, ecosystem, read- or write-leaning; based on common ratings, not absolute.
+- Think NoSQL when you need high read/write throughput, easy horizontal scaling, do **not** need strong consistency across records, and don't need special SQL features (complex joins, constraints).
+- **MongoDB**: flexible model that still needs rich queries (IoT device info, a catalog with many attributes). **ScyllaDB/Cassandra**: very write-heavy, queried by keys known in advance (messages, posts, timelines).
+- **NewSQL** uses Raft: a commit happens only when a majority of nodes agree. The price: not full ANSI SQL, higher per-transaction latency than one node, weak OLAP (TiDB makes up for it with TiFlash). Near-linear scaling at low contention.
+- **Middleware** (Vitess for MySQL, Citus for PostgreSQL) keeps the database you know but adds one more layer to operate.
+::::
 
 ::::deep[CAP, PACELC, and why the "pick two" triangle misleads]
 The CAP triangle is often drawn with MySQL on the CA edge, MongoDB/HBase on CP and Cassandra/DynamoDB on AP. In reality:
@@ -183,62 +195,78 @@ flowchart TD
 
 ## 4. Columnar storage for reporting
 
-**Key idea:** OLAP (analytics: scan millions of rows, need only a few columns) runs fast when data is stored by **column** instead of by row. You read only the columns you need, and they compress very well.
+**Key idea:** OLAP scans millions of rows but few columns; storing by **column** means reading only the columns you need, and they compress very well.
 
-Row storage: one page holds complete rows. Column storage: each column is its own file, and the *i*-th value in every file belongs to row *i*. The query `SELECT sum(net_price) FROM fact_sales WHERE date_key = 140102` reads two column files instead of the whole 20-column table.
+Each column is its own file: `SELECT sum(net_price) FROM fact_sales WHERE date_key = 140102` reads two column files instead of the whole 20-column table.
 
-Two techniques make it fast:
+| Technique | What it does |
+| --- | --- |
+| Bitmap per value | `WHERE product_sk IN (29, 30, 74)` = OR of three bitmaps, then count bits (popcount) |
+| Run-length encoding (RLE) | A sparse bitmap compresses to "9 zeros, 1 one, the rest zeros" |
 
-- **Bitmap per value**: a column with few distinct values (low cardinality), such as `product_sk`, gets one bitmap per value (bit *i* = 1 if row *i* has that value). `WHERE product_sk IN (29, 30, 74)` is an OR of three bitmaps followed by counting the 1 bits, which the CPU does with a popcount instruction, extremely fast.
-- **Run-length encoding** (RLE): a sparse bitmap is compressed into "9 zeros, 1 one, the rest zeros" → many times less space.
-
-The price: changing one row in the middle of compressed data is hard. The fix: write to memory first (like an LSM memtable), then merge to disk in batches. ClickHouse recommends **inserting in large batches** (thousands to hundreds of thousands of rows at a time), not row by row.
+The price: changing one row inside compressed data is hard. ClickHouse recommends **inserting in large batches**, not row by row.
 
 :::pitfall[Using ClickHouse as a transactional database]{level=senior}
-Row-by-row inserts create thousands of tiny "parts", merges can't keep up, and you get *too many parts* errors. `UPDATE/DELETE` are background mutations that rewrite whole parts. Put ClickHouse behind a queue (Kafka) or a buffer to batch writes, and keep the source of truth in OLTP.
+Row-by-row inserts create thousands of tiny "parts", merges can't keep up: *too many parts* errors. Put ClickHouse behind Kafka or a buffer to batch writes; keep the source of truth in OLTP.
 :::
+
+::::deep[Column storage in detail]
+- Row storage: one page holds complete rows. Column storage: the *i*-th value in every column file belongs to row *i*.
+- Bitmaps suit low-cardinality columns such as `product_sk`: one bitmap per value, bit *i* = 1 if row *i* has that value. The CPU counts the 1 bits with a popcount instruction, extremely fast. RLE saves many times the space.
+- The fix for updates: write to memory first (like an LSM memtable), then merge to disk in batches. ClickHouse batches are thousands to hundreds of thousands of rows at a time.
+- `UPDATE/DELETE` in ClickHouse are background mutations that rewrite whole parts.
+::::
 
 ## 5. Time-series and search
 
-**Key idea:** data that is time-stamped, append-only and deleted by age (metrics, device logs) fits a time-series database; searching by text content fits a search engine.
+**Key idea:** time-stamped, append-only data deleted by age fits a time-series database; searching by text fits a search engine.
 
-**TimescaleDB** is a PostgreSQL extension. You create a **hypertable** and it splits itself into many child tables (**chunks**) by time range (say 1 day), and optionally by space (`device_id`). The benefits:
+**TimescaleDB** (a PostgreSQL extension) splits a **hypertable** into **chunks** by time (say 1 day), optionally by `device_id`.
 
-- Inserts always land in the newest chunk, so the index is small and fits in RAM.
-- Deleting old data = dropping a chunk (instant), not `DELETE` row by row.
-- Old chunks are compressed by column, and there are continuous aggregates (summary tables that update themselves).
+| Benefit | Why |
+| --- | --- |
+| Fast inserts | Always land in the newest chunk; the index is small and fits in RAM |
+| Instant deletes of old data | Drop a chunk, no `DELETE` row by row |
+| Compression, rollups | Old chunks compressed by column; continuous aggregates update themselves |
 
-Tips for write-heavy workloads: batch in memory, commit in batches, write in parallel with several workers. Also consider `synchronous_commit = off` (the commit returns before the WAL hits disk): a crash loses at most a few hundred ms of data, but nothing gets corrupted. Use it only for data where losing a little is fine, like metrics.
-
-**Elasticsearch** is fast thanks to an inverted index (term → list of documents), parallel execution across many shards/segments, reliance on the filesystem cache, and relevance scoring that allows early termination. Details in [Elasticsearch indexing basics](/en/posts/elasticsearch-indexing-co-ban).
+**Elasticsearch** is fast thanks to an inverted index (term → list of documents), see [Elasticsearch indexing basics](/en/posts/elasticsearch-indexing-co-ban).
 
 :::tradeoff[TimescaleDB or InfluxDB/Prometheus]{level=mid}
-- **TimescaleDB**: still PostgreSQL (SQL, joins with the device table, familiar backups); lower write throughput than a specialized system.
-- **InfluxDB/Prometheus**: very good at writing and compressing metrics, its own query language, hard to join with business data.
-- Infrastructure metrics → Prometheus. IoT data that must join with business data → TimescaleDB.
+| | TimescaleDB | InfluxDB/Prometheus |
+| --- | --- | --- |
+| Strong at | Still PostgreSQL: SQL, joins with the device table, familiar backups | Writing and compressing metrics |
+| Weak at | Lower write throughput than a specialized system | Own query language, hard to join with business data |
+| Use for | IoT data that must join with business data | Infrastructure metrics (Prometheus) |
 :::
+
+::::deep[Faster time-series writes and why Elasticsearch is fast]
+- Write-heavy workloads: batch in memory, commit in batches, write in parallel with several workers.
+- `synchronous_commit = off`: the commit returns before the WAL hits disk; a crash loses at most a few hundred ms of data, but nothing gets corrupted. Use it only for data where losing a little is fine, like metrics.
+- Elasticsearch also runs in parallel across many shards/segments, relies on the filesystem cache, and uses relevance scoring for early termination.
+::::
 
 ## 6. Choosing by contention
 
-**Key idea:** even when both cases "need strong consistency", the answer differs depending on whether requests fight over the same row. High contention is a limit of the problem, not of the database.
+**Key idea:** even when both "need strong consistency", the answer differs completely depending on whether requests fight over the same row.
 
-| Situation | Suggestion |
+| Concurrency / contention | Suggestion |
 | --- | --- |
-| Strong consistency + high concurrency + **low** contention (each user edits their own data) | NewSQL (TiDB) or a sharded RDBMS: spreading over more nodes raises TPS almost linearly. |
-| Strong consistency + moderate concurrency + **high** contention (e.g. holding seats, decrementing stock) | One RDBMS node + optimistic locking / conditional updates, keep transactions short. See [optimistic and pessimistic locking](/en/posts/optimistic-va-pessimistic-locking). |
-| Strong consistency + **very high** concurrency + high contention (flash sale) | Change the approach: decrement stock in Redis with Lua, queue requests, split stock into many "buckets", then write to the DB asynchronously. |
+| High / **low** (each user edits their own data) | NewSQL (TiDB) or a sharded RDBMS: TPS grows almost linearly |
+| Moderate / **high** (holding seats, decrementing stock) | One node + [optimistic locking](/en/posts/optimistic-va-pessimistic-locking) / conditional updates, short transactions |
+| **Very high** / high (flash sale) | Decrement stock with Redis Lua, queue, split into "buckets", write to the DB asynchronously |
 
 :::pitfall[Sharding to rescue one hot row]{level=senior}
-Every flash-sale request updates the row `product_id = 42`. Shard by `product_id` and that row still lives on **one** shard, so TPS doesn't change. You have to reduce contention at the design level: split the stock into N sub-rows, batch requests in memory, or put Redis in front as a gate.
+Every flash-sale request updates the row `product_id = 42`; shard by `product_id` and that row still lives on **one** shard. Reduce contention by design: split the stock into N sub-rows, batch requests in memory, or put Redis in front as a gate.
 :::
 
 ## Remember
 
-- State the rough ceiling of one relational node (QPS, TPS at low/high contention) and use it to estimate the number of nodes.
-- Explain the four reasons an RDBMS is hard to scale out, and how LSM trees help NoSQL write fast.
-- Pick a database family for: chat messages, a product catalog, revenue reports, device metrics, product search.
-- Explain why columnar is fast for OLAP but slow for updates.
-- Tell apart the three contention situations and the answer for each.
+- [ ] One node's ceiling: ~20K read QPS, ~1,000 / ~200 write TPS; divide peak to get the node count.
+- [ ] Big table: query, index, archive, cache, replica before sharding.
+- [ ] Four reasons an RDBMS is hard to scale out; LSM trees help NoSQL write fast.
+- [ ] Pick a family for: chat, catalog, revenue reports, device metrics, product search.
+- [ ] Columnar is fast for OLAP, slow for updates; batch ClickHouse inserts.
+- [ ] Three contention cases and their answers; sharding won't save a hot row.
 
 ## Useful phrases for interviews
 

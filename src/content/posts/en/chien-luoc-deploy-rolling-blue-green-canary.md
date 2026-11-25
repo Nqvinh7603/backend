@@ -9,18 +9,17 @@ series: backend-advanced
 tags: [deployment, kubernetes, canary, blue-green, expand-contract, readiness-probe]
 ---
 
-Deployments rarely fail because the code is wrong; they fail at the handover: a new pod takes traffic before it is ready, an old pod is killed mid-request, or a new schema breaks the old version. This post compares deployment strategies, how to change a schema while two versions run at once, and what to configure in Kubernetes and Spring Boot so a deploy loses no requests. Read [The Twelve-Factor App](/en/posts/twelve-factor-app) first, especially Disposability.
+Deploys rarely fail on bad code; they fail at the handover: a new pod takes traffic too early, an old pod dies mid-request, or a new schema breaks the old version. This post covers strategies, schema changes and the Kubernetes and Spring Boot settings that keep requests from being lost. Read [The Twelve-Factor App](/en/posts/twelve-factor-app) first, especially Disposability.
 
 :::summary
-- Rolling replaces pods a few at a time (the Kubernetes default), blue-green switches a whole environment at once, canary sends a small share of traffic first and then grows it.
-- Every strategy except recreate has a window where **old and new versions run together**, so schema and APIs must be compatible both ways.
-- Expand/contract: add the new thing, run both, migrate, and only then remove the old one. Never rename or drop a column in the same release as the code that stops using it.
-- Readiness decides whether a pod gets traffic, liveness decides whether it gets restarted, startup shields both during a slow start.
-- Trap #1: a liveness probe that checks the database. A slow database then restarts the whole fleet at once.
-- Deploy is not release: a feature flag separates "the code is in production" from "users see the feature".
-- A canary only means something with numeric stop criteria: error rate, p99 and SLO burn rate, compared with the old version.
+- Rolling replaces pods a few at a time, blue-green switches a whole environment, canary sends a small share of traffic first.
+- Except for recreate, there is always a window where **old and new versions run together**: schema and APIs must be compatible both ways.
+- Expand/contract: add the new thing, run both, and only then remove the old one.
+- Readiness decides traffic, liveness decides restarts, startup shields both during a slow start.
+- Trap #1: a liveness probe that checks the database; a slow database restarts the whole fleet at once.
+- Feature flags separate deploy from release; a canary needs numeric stop criteria.
 
-**Picture it:** changing the tyres on a moving car: one wheel at a time, the new wheel must fit the old axle, and the old one comes off only once the new one grips the road.
+**Picture it:** changing the tyres on a moving car: one wheel at a time, the new wheel must fit the old axle, and the old one comes off only once the new one grips.
 :::
 
 ::::sheet
@@ -88,18 +87,18 @@ flowchart TD
 
 ## 1. Six ways to ship a new version
 
-**Key idea:** strategies differ in three things: how fast you can roll back, how much extra capacity you pay for, and whether two versions run at the same time. Rolling is the sensible default, canary is for risky changes, blue-green is for when you need instant rollback.
+**Key idea:** strategies differ in how fast you can roll back, how much extra capacity you pay for, and whether two versions run at once.
 
 | Strategy | How | Rollback | Extra cost | Two versions at once |
 | --- | --- | --- | --- | --- |
-| Recreate | Stop all old pods, start new ones | Redeploy the old version (with downtime) | 0 | No, but there is **downtime** |
-| Rolling | Replace pods in small batches | `kubectl rollout undo`, also gradual | A few pods (maxSurge) | Yes, during the whole rollout |
-| Blue-green | Build a full new environment (green), flip the router once | Flip back to blue: seconds | Double during the switch | Briefly, but the **database is shared** |
-| Canary | 1–5% of traffic to the new version, grow it based on metrics | Set the weight back to 0 | Small | Yes, for a while |
-| Shadow (mirroring) | Copy real requests to the new version, discard its responses | Not needed, users never see it | Double load for mirrored traffic | Yes |
-| Feature flag | New code is deployed but off, turned on per user group | Turn the flag off: instant | Near 0 | Both code paths live in one binary |
+| Recreate | Stop all old pods, start new ones | Redeploy the old version | 0 | No, but there is **downtime** |
+| Rolling | Replace pods in small batches | `kubectl rollout undo` | A few pods (maxSurge) | Yes, during the whole rollout |
+| Blue-green | Build a green environment, flip the router once | Flip back to blue: seconds | Double during the switch | Briefly, but the **database is shared** |
+| Canary | 1–5% of traffic goes first, grown based on metrics | Weight back to 0 | Small | Yes, for a while |
+| Shadow (mirroring) | Copy real requests, discard the responses | Not needed | Double load for mirrored traffic | Yes |
+| Feature flag | Code is deployed but off, turned on per group | Turn the flag off: instant | Near 0 | Both code paths in one binary |
 
-Recreate only fits when the two versions truly cannot run side by side. A Kubernetes `Deployment` supports recreate and rolling out of the box; blue-green and canary need a routing layer on top: switching a Service selector, a weighted ingress (the `canary-weight` annotation in ingress-nginx), a service mesh, or Argo Rollouts and Flagger.
+Rolling is the default, canary is for risky changes, blue-green for instant rollback. Recreate fits only when two versions cannot run side by side.
 
 ```mermaid
 flowchart LR
@@ -113,10 +112,17 @@ flowchart LR
 ```
 
 :::tradeoff[Blue-green or canary]{level=senior}
-- **Blue-green:** instant rollback because the old environment is untouched, and you can test green before the switch. Cost: double resources during the switch, and every user hits the bug at once if the new version is broken.
-- **Canary:** a bug only reaches a small share of users, and you get real metrics before widening. Cost: a slower rollout, weighted routing and automated analysis.
-- Both share one database: "flipping back to blue" doesn't bring the old schema back.
+| | Blue-green | Canary |
+| --- | --- | --- |
+| Who hits a bug | Every user at once | A small share |
+| Cost | Double resources during the switch | A slower rollout, weighted routing and automated analysis |
+
+Both share one database: "flipping back to blue" doesn't bring the old schema back.
 :::
+
+::::deep[Routing tools for blue-green and canary]
+A Kubernetes `Deployment` supports recreate and rolling out of the box; blue-green and canary need a routing layer on top: switching a Service selector, a weighted ingress (the `canary-weight` annotation in ingress-nginx), a service mesh, or Argo Rollouts and Flagger. A shadow needs no rollback because users never see its responses. `kubectl rollout undo` is gradual, like the rollout. Blue-green rolls back instantly because the old environment is untouched, and you can test green before the switch; a canary gives you real metrics before widening.
+::::
 
 ::::deep[Shadow traffic: where it can hurt]
 :::pitfall[Shadow traffic triggers real side effects]{level=senior}
@@ -126,15 +132,21 @@ The shadow gets real requests. If it writes to the main database, sends emails, 
 
 ## 2. Deploy is not release: feature flags
 
-**Key idea:** deploying puts a binary on machines; releasing lets users see a feature. A feature flag separates the two, so you can deploy continuously, turn a feature on per user group, and turn it off in seconds without redeploying.
+**Key idea:** deploy puts a binary on machines, release lets users see a feature; a flag separates the two and turns a feature off in seconds, no redeploy.
 
-A flag is an `if` that reads its value from a config service (Unleash, LaunchDarkly, or the open OpenFeature standard). Three kinds: **release flags** hide unfinished code (live for weeks), **kill switches** turn off heavy features under load (live long), **experiment flags** split users by a hash of the user id for A/B tests.
+A flag is an `if` that reads its value from a config service (Unleash, LaunchDarkly, or the open OpenFeature standard).
+
+| Flag kind | Used for |
+| --- | --- |
+| **Release flag** | Hiding unfinished code, lives for weeks |
+| **Kill switch** | Turning off heavy features under load, lives long |
+| **Experiment flag** | A/B tests, splitting users by a hash of the user id |
 
 A canary splits by pod, a flag splits by user; they combine well: roll out with the flag off, then enable it for 1% of users.
 
 ::::deep[Dark launches and flag debt]
 :::til[Dark launch: running new code without users knowing]{level=mid}
-A dark launch runs the new code path on real requests but ignores the result: for example, call both the old and the new pricing algorithm, return the old answer, and log the difference. Unlike a shadow, it lives inside the same service and is controlled by a flag, so there is no traffic mirroring at the network layer.
+A dark launch runs the new code path on real requests but ignores the result: for example, call both the old and the new pricing algorithm, return the old answer, and log the difference. Unlike a shadow, it lives inside the same service and is controlled by a flag, so there is no traffic mirroring at the network layer. Flags let you deploy continuously and then turn a feature on per user group.
 :::
 
 :::pitfall[Flags that never get removed]{level=mid}
@@ -144,19 +156,11 @@ Every flag doubles the number of code paths. After a year with 40 flags, nobody 
 
 ## 3. Expand/contract: changing the schema while two versions run
 
-**Key idea:** during a rolling or canary deploy, versions N and N+1 read and write the same database. So every schema change is split across releases: **expand** (add, don't break), **migrate** (move data and reads/writes), **contract** (remove the old part once nobody uses it).
+**Key idea:** versions N and N+1 read and write the same database, so every schema change is split into **expand**, **migrate** and **contract** across several releases.
 
-Take renaming the column `phone` to `phone_number`. Do it in one `ALTER TABLE ... RENAME COLUMN` and every old pod still running fails immediately.
+Renaming `phone` to `phone_number` in one `ALTER TABLE ... RENAME COLUMN` breaks every old pod still running.
 
-| Release | Schema | Application | Safe to roll back to the previous release? |
-| --- | --- | --- | --- |
-| 1. Expand | Add nullable `phone_number` | Write **both** columns, still read `phone` | Yes, the old version ignores the new column |
-| 2. Backfill | Copy `phone` → `phone_number` in batches | Same as release 1 | Yes |
-| 3. Switch reads | No change | Read `phone_number`, still write both | Yes, `phone` is still written |
-| 4. Stop old writes | No change | Write only `phone_number` | Only back to release 3 |
-| 5. Contract | Drop `phone` | No change | No longer needed |
-
-The rule: migrations run before the new code and must work with **the code version right before them**. Backfill in small batches as when [deleting old data](/en/posts/xoa-du-lieu-cu-an-toan), and an `ALTER` on a large table must be [online DDL](/en/posts/json-ddl-online-kieu-du-lieu-va-view). APIs and messages work the same way: adding a field is fine, removing or changing its meaning needs a full cycle like the one above, much like Schema Registry compatibility modes.
+Migrations run before the new code and must work with **the code version right before them**; never drop a column in the same release as the code that stops using it. APIs and messages: adding a field is fine, removing or changing its meaning needs a full expand/contract cycle.
 
 ::::deep[Flyway scripts for each step and other common changes]
 ```sql
@@ -181,29 +185,41 @@ How to handle other changes:
 | Index a large table | `CREATE INDEX CONCURRENTLY` (PostgreSQL) or `ALGORITHM=INPLACE, LOCK=NONE` (MySQL) |
 
 With JPA, an entity mapped to a column the database doesn't have yet fails on the first `SELECT` (or `ddl-auto=validate` refuses to start), so the migration always goes first.
+
+- The three steps: **expand** adds without breaking; **migrate** moves data and reads/writes; **contract** removes the old part once nobody uses it.
+- Backfill in small batches as when [deleting old data](/en/posts/xoa-du-lieu-cu-an-toan); an `ALTER` on a large table must be [online DDL](/en/posts/json-ddl-online-kieu-du-lieu-va-view).
+- For messages, the rule mirrors Schema Registry compatibility modes.
+- Never rename a column in the same release as the code that stops using the old name.
+- Destructive migrations (drop, rename, type change) run only when you are sure you'll never return to a version that reads that column.
 ::::
 
 :::pitfall[You can roll back code, but not a schema]{level=senior}
-`kubectl rollout undo` brings the old image back in a minute, but once `DROP COLUMN` has run, the data is gone. Destructive migrations (drop, rename, type change) run only when you are sure you'll never return to a version that reads that column. The rollback plan must say "we can roll back as far as release X".
+`kubectl rollout undo` brings the old image back in a minute, but once `DROP COLUMN` has run, the data is gone. The rollback plan must say "we can roll back as far as release X".
 :::
+
+::::deep[Five releases to rename phone to phone_number]
+| Release | Schema | Application | Safe to roll back? |
+| --- | --- | --- | --- |
+| 1. Expand | Add nullable `phone_number` | Write **both** columns, still read `phone` | Yes, the old version ignores the new column |
+| 2. Backfill | Copy `phone` → `phone_number` in batches | Same as release 1 | Yes |
+| 3. Switch reads | No change | Read `phone_number`, still write both | Yes, `phone` is still written |
+| 4. Stop old writes | No change | Write only `phone_number` | Only back to release 3 |
+| 5. Contract | Drop `phone` | No change | No longer needed |
+::::
 
 ## 4. The Kubernetes a backend developer needs
 
-**Key idea:** a `Deployment` keeps the pod count and drives the rollout; a `Service` groups the **ready** pods behind one stable address. Probes, rollout parameters, resources and the PodDisruptionBudget decide whether a deploy loses requests.
+**Key idea:** a `Service` only sends traffic to **ready** pods; probes, rollout settings, resources and the PDB decide whether a deploy loses requests.
 
-This section keeps only what deploys need; cluster architecture, Services and Ingress, resources and debugging failing pods are covered in [Kubernetes for backend developers](/en/posts/kubernetes-cho-backend-dev).
+Cluster architecture, Ingress and debugging failing pods are in [Kubernetes for backend developers](/en/posts/kubernetes-cho-backend-dev).
 
 | Probe | Question | On failure | Should check |
 | --- | --- | --- | --- |
-| Startup | Have I finished starting? | Restart after `failureThreshold × periodSeconds` | Same as liveness, with a long allowance |
-| Readiness | Should I get traffic? | Removed from Service endpoints, **not restarted** | Internal state, maybe an essential shared dependency |
+| Startup | Have I finished starting? | Restart after `failureThreshold × periodSeconds` | Same as liveness, with a longer allowance |
+| Readiness | Should I get traffic? | Removed from Service endpoints, **not restarted** | Internal, maybe an essential dependency |
 | Liveness | Can this process still recover? | **Container restarted** | Internal state only (deadlock, stuck) |
 
-The startup probe disables the other two until it succeeds, so an app that takes 60 seconds to start isn't killed by liveness. Readiness keeps running for the pod's whole life, not only at startup.
-
-- **`maxSurge`** (default 25%, rounded up): how many pods above `replicas` may exist. **`maxUnavailable`** (default 25%, rounded down): how many ready pods may be missing. `maxSurge: 1, maxUnavailable: 0` never reduces capacity, at the price of a slower rollout.
-- **Resources:** `requests` is what the scheduler reserves, `limits` is the ceiling. Exceeding the CPU limit gets you **throttled** (higher p99); exceeding the memory limit gets you **OOMKilled**. See [CPU quota](/en/posts/he-dieu-hanh-kernel-process-thread) and [heap versus memory limit](/en/posts/bo-nho-ao-page-cache-va-jvm).
-- **PodDisruptionBudget (PDB):** limits how many pods may be taken down at once during voluntary disruptions such as a node drain, for example `minAvailable: 2`.
+The startup probe disables the other two until it succeeds, so an app that takes 60 seconds to start isn't killed by liveness.
 
 ::::deep[Full manifest: Deployment, Service and PDB for a Spring Boot service]
 ```yaml
@@ -261,18 +277,32 @@ spec:
 
 A few details: `progressDeadlineSeconds` (default 600) marks a rollout as failed when it stops progressing, but Kubernetes **does not roll back by itself**; the pipeline must watch `kubectl rollout status` and call `rollout undo`. With `requests == limits` for every container the pod gets the `Guaranteed` QoS class and is evicted last when a node runs short of memory. This manifest was not applied to a real cluster while writing the post.
 
+- A `Deployment` keeps the pod count and drives the rollout; a `Service` groups the ready pods behind one stable address. Readiness keeps running for the pod's whole life, not only at startup.
+- A PDB only covers voluntary disruptions; the memory limit means `limits.memory`.
+- See [CPU quota](/en/posts/he-dieu-hanh-kernel-process-thread) and [heap versus memory limit](/en/posts/bo-nho-ao-page-cache-va-jvm).
+- The Spring Boot docs advise that liveness should not depend on external systems.
+
 :::til[A PodDisruptionBudget doesn't protect a Deployment's own rolling update]{level=senior}
 A PDB only covers voluntary disruptions that go through the Eviction API: `kubectl drain`, the cluster autoscaler removing a node. A Deployment rollout is governed by `maxUnavailable`, and nothing stops a node from dying. A PDB with `minAvailable` equal to `replicas` makes node drains hang forever.
 :::
 ::::
 
 :::pitfall[A liveness probe that checks the database causes cascading restarts]{level=senior}
-The database is slow for 30 seconds, every pod fails liveness, and they all restart together. The fresh pods then open connections in a burst and slow the database down further. The Spring Boot docs advise that liveness should not depend on external systems. Handle dependency failures with [timeouts and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker), not restarts.
+The database is slow for 30 seconds, every pod fails liveness and restarts at once, then opens connections in a burst and slows the database further. Handle dependency failures with [timeouts and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker), not restarts.
 :::
+
+::::deep[maxSurge, maxUnavailable, resources and PDB]
+| Setting | Meaning | Suggestion |
+| --- | --- | --- |
+| **`maxSurge`** | Extra pods above `replicas` (default 25%, rounded up) | `1` |
+| **`maxUnavailable`** | Ready pods that may be missing (default 25%, rounded down) | `0`: never reduces capacity, slower rollout |
+| **Resources** | `requests` is what the scheduler reserves, `limits` is the ceiling | Over the CPU limit: **throttled** (higher p99); over memory: **OOMKilled** |
+| **PodDisruptionBudget (PDB)** | Limits pods taken down at once during a node drain | `minAvailable: 2` |
+::::
 
 ## 5. Spring Boot: health groups and graceful shutdown
 
-**Key idea:** Actuator provides two health groups, `liveness` and `readiness`, for the probes. On SIGTERM, Spring Boot switches readiness to `REFUSING_TRAFFIC`, stops accepting new requests and waits for in-flight ones, bounded by `spring.lifecycle.timeout-per-shutdown-phase`.
+**Key idea:** Actuator provides the health groups `liveness` and `readiness`; on SIGTERM readiness becomes `REFUSING_TRAFFIC` and in-flight requests are allowed to finish.
 
 ```properties
 # Probes on the main port, so they fail when the main web server is broken
@@ -283,9 +313,9 @@ server.shutdown=graceful                         # the default since Spring Boot
 spring.lifecycle.timeout-per-shutdown-phase=30s
 ```
 
-Older Spring Boot versions only enable the two groups when they detect Kubernetes or when `management.endpoint.health.probes.enabled=true` is set. With Actuator on a separate port, the probes can stay green while the main port is dead, hence `add-additional-paths`.
+The wait is bounded by `spring.lifecycle.timeout-per-shutdown-phase`.
 
-SIGTERM and removing the pod from endpoints happen **in parallel**, so a `preStop` sleep of a few seconds is needed before the app stops accepting connections. That detail, and the shell-form `ENTRYPOINT` swallowing SIGTERM, are covered in [The Twelve-Factor App](/en/posts/twelve-factor-app) and the [operating systems post](/en/posts/he-dieu-hanh-kernel-process-thread).
+SIGTERM and removing the pod from endpoints happen **in parallel**, so a `preStop` sleep of a few seconds is needed before the app stops accepting connections.
 
 ```mermaid
 sequenceDiagram
@@ -303,16 +333,24 @@ sequenceDiagram
 ```
 
 :::tradeoff[Should readiness check the database]{level=senior}
-- **Yes:** a single pod that lost its database connection (a broken pool, say) is taken out of traffic instead of returning 500s.
-- **No:** when the shared database goes down, every pod turns unready, and the Service refuses connections or the ingress returns 503 for **every** endpoint, including those that don't need the database.
-- The Spring Boot docs call this a judgement call: include only dependencies without which the pod is truly useless. Leave secondary ones (recommendations, email) to circuit breakers.
+- **Yes:** a single pod that lost its database connection (a broken pool) is taken out of traffic instead of returning 500s.
+- **No:** when the shared database goes down, every pod turns unready and **every** endpoint returns 503, including those that don't need the database.
+
+Include only dependencies without which the pod is useless; leave secondary ones (recommendations, email) to circuit breakers.
 :::
+
+::::deep[Probes on older Spring Boot and the SIGTERM trap]
+- Older Spring Boot versions only enable the two groups when they detect Kubernetes or when `management.endpoint.health.probes.enabled=true` is set.
+- With Actuator on a separate port, the probes can stay green while the main port is dead, hence `add-additional-paths`.
+- The `preStop` detail and the shell-form `ENTRYPOINT` swallowing SIGTERM are covered in [The Twelve-Factor App](/en/posts/twelve-factor-app) and the [operating systems post](/en/posts/he-dieu-hanh-kernel-process-thread).
+- When every pod is unready, the Service refuses connections or the ingress returns 503. The Spring Boot docs call putting the database in readiness a judgement call.
+::::
 
 ## 6. Sessions and sticky sessions
 
-**Key idea:** deploys kill pods, so state held in a pod's memory is lost. Sticky sessions only reduce the symptom; move sessions out (Redis, JDBC) or use stateless tokens.
+**Key idea:** deploys kill pods, so state held in a pod's memory is lost; move sessions out (Redis, JDBC) or use stateless tokens.
 
-- Sticky sessions (pinning a user to one pod with a cookie) skew load, and the user still loses the session when that pod is replaced.
+Sticky sessions (a cookie pins a user to one pod) only reduce the symptom: load skews, and the session is still lost when that pod goes.
 
 ::::deep[Canaries, shared sessions and long-lived connections]
 - A weighted canary can bounce one user between old and new versions; if the API behaviour changes, route the canary by user (header, cookie).
@@ -321,33 +359,39 @@ sequenceDiagram
 
 ## 7. Canary: what to watch and when to stop
 
-**Key idea:** compare the canary with the old version **over the same period**, on signals users feel: error rate, p99 and how fast the error budget burns. Stop automatically when a pre-agreed threshold is crossed.
+**Key idea:** compare the canary with the old version **at the same time** on signals users feel; stop automatically when a pre-agreed threshold is crossed.
 
 | Signal | Example stop threshold | Note |
 | --- | --- | --- |
 | 5xx error rate | Canary > old version + 0.5 percentage points | Relative, since the baseline changes by hour |
 | p99 latency | Canary > 1.2 × old version | The average hides the slow tail |
 | SLO burn rate | > 10 over 10 minutes | Burn rate = error rate / (1 − SLO) |
-| Saturation | CPU throttling, connection waits, GC pauses | Correct but more expensive |
-| Business signal | Orders per minute, payment success rate | Catches "200 OK but wrong" |
 
-Burn rate says how many times faster than allowed the error budget is being spent: a 99.9% SLO allows 0.1% errors, so a canary at 0.5% errors has a burn rate of 5. Google's SRE workbook alerts on a burn rate of 14.4 sustained for an hour, which has used 2% of a 30-day budget (see [SLOs and error budgets](/en/posts/nguyen-tac-scalability-performance-availability)). When the bad signal only shows up after a full rollout, rolling back is the first mitigation step in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
+Burn rate says how many times faster than allowed the error budget is being spent: a 99.9% SLO allows 0.1% errors, so a canary at 0.5% errors has a burn rate of 5.
 
 :::pitfall[A 1% canary sees too few requests to conclude anything]{level=senior}
-At 20 requests per second, a 1% canary gets 0.2 per second: 120 requests in ten minutes. One error is 0.8%, and zero errors proves nothing. Work out the sample size first, raise the weight or lengthen the step, and tag metrics and [traces](/en/posts/distributed-tracing-opentelemetry) with `version` so the two groups can be separated.
+At 20 requests per second, a 1% canary gets 0.2 per second: 120 requests in ten minutes, so one error is already 0.8%. Work out the sample size first, then raise the weight or lengthen the step.
 :::
+
+::::deep[Burn-rate thresholds and separating the two groups]
+- Google's SRE workbook alerts on a burn rate of 14.4 sustained for an hour, which has used 2% of a 30-day budget (see [SLOs and error budgets](/en/posts/nguyen-tac-scalability-performance-availability)).
+- When the bad signal only shows up after a full rollout, rolling back is the first mitigation step ([incident handling and postmortems](/en/posts/xu-ly-su-co-va-postmortem)).
+- With few requests, zero errors proves nothing. Tag metrics and [traces](/en/posts/distributed-tracing-opentelemetry) with `version` so the two groups can be separated.
+
+| Secondary signal | Example | Note |
+| --- | --- | --- |
+| Saturation | CPU throttling, connection waits, GC pauses | Correct but more expensive |
+| Business signal | Orders per minute, payment success rate | Catches "200 OK but wrong" |
+::::
 
 ## 8. Zero-downtime checklist
 
 **Key idea:** miss one detail and you lose a few requests on every deploy.
 
-- [ ] Expand/contract migrations, run before the code, compatible with version N-1; APIs and messages only add fields.
-- [ ] Three separate probes; liveness never calls a dependency.
 - [ ] `maxUnavailable: 0` or enough spare capacity; set `minReadySeconds`.
-- [ ] Exec-form `ENTRYPOINT`, graceful shutdown, a `preStop` sleep, a grace period longer than the whole shutdown.
 - [ ] No state in pod memory; a PDB for every service with 2+ pods.
 - [ ] Pinned image tags, a rollback command you have tried, numeric canary criteria.
-- [ ] Warm-up if cold pods raise p99 (JIT, connection pool, local caches).
+- [ ] Warm-up if new pods raise p99 (JIT, connection pool, local caches).
 
 ## Exercises
 
@@ -378,11 +422,12 @@ Rows created during the backfill already have all three columns thanks to R1, so
 
 ## Remember
 
-- Compare deployment strategies on rollback, cost and whether two versions run side by side.
-- Write an expand/contract plan for a column rename, and say how far back each step can roll.
-- Tell startup, readiness and liveness apart, and explain why liveness must not check the database.
-- Work out pod counts from `maxSurge`/`maxUnavailable`, and know what a PDB protects against.
-- Describe the pod shutdown sequence and the numeric signals that stop a canary.
+- [ ] Compare strategies on rollback, cost and two versions side by side.
+- [ ] Expand/contract for a column rename, and how far back each step can roll.
+- [ ] The three probes; why liveness must not check the database.
+- [ ] Pod counts from `maxSurge`/`maxUnavailable`; what a PDB protects against.
+- [ ] Pod shutdown order: endpoints removal, `preStop`, SIGTERM, in-flight requests.
+- [ ] Numeric signals that stop a canary.
 
 ## Useful phrases for interviews
 

@@ -12,9 +12,7 @@ coverIcon: "lucide:binary"
 
 > **Data structures** series: **1. Arrays, linked lists, stacks, queues** · [2. List, Set, Map](/en/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, iterators](/en/posts/treemap-comparator-va-iterator) · [4. Inside ArrayList and HashMap](/en/posts/java-collections-ben-trong-jdk)
 
-A data structure is a way of organizing data in memory **together with** the operations it supports (insert, update, delete, search). Pick the wrong one and your code is still correct, but it can be hundreds of times slower once the data grows. After this post you can explain how arrays, linked lists, stacks and queues sit in memory, what each operation costs and when to pick which.
-
-If O(1) and O(n) aren't familiar yet, skim [Big-O](/en/posts/thuat-toan-co-ban) first. Parts 2 and 3 move on to the Java Collections Framework API (List, Set and Map, then TreeMap, Comparator and iterators); part 4 opens up the JDK to show how `ArrayList`, `ArrayDeque` and `HashMap` really work.
+A data structure is a way of organizing data in memory **together with** the operations it supports (insert, update, delete, search). Pick the wrong one and your code is still correct, but it can be hundreds of times slower once the data grows. If O(1) and O(n) aren't familiar yet, skim [Big-O](/en/posts/thuat-toan-co-ban) first. Parts 2 and 3 cover the Java Collections API; part 4 opens the JDK to show how `ArrayList`, `ArrayDeque` and `HashMap` work.
 
 :::summary
 - Array: adjacent memory cells, so reading by index is O(1); inserting/deleting in the middle is O(n).
@@ -93,9 +91,9 @@ A **stack** is LIFO, you only touch the top, like a pile of plates. A **queue** 
 
 ## 1. Arrays
 
-**Key idea:** an array is a sequence of elements of the **same type**, **in order**, stored in **adjacent memory cells**. Because the cells are adjacent, index access is O(1).
+**Key idea:** a sequence of elements of the **same type**, **in order**, in **adjacent memory cells**, so index access is O(1).
 
-Say you need the sum of 10 numbers: declaring ten variables `a0`, `a1`, ... doesn't scale; one array does. The address of element `i` is just `base + i * elementSize`.
+The address of element `i` is just `base + i * elementSize`. Need 10 numbers? Use one array, not ten variables `a0`, `a1`, ...
 
 ```java
 int[] scores = new int[10];          // 10 elements, all default to 0
@@ -114,6 +112,9 @@ for (int s : scores) sum += s;
 | Java example | `int[]`, `String[]` | `ArrayList<E>` |
 | How it works | One contiguous block | Wraps a static array; when full, allocates a bigger one and copies over |
 
+A Java array is always an object on the **heap**, created at runtime with `new`; unlike a local array in C/C++.
+
+::::deep[Where Java arrays live in memory]
 :::pitfall[Java arrays always live on the heap, not the stack]{level=junior}
 You often hear that a static array is "allocated at compile time" and "lives on the stack". That's true for local arrays in C/C++, but **not in Java**.
 
@@ -122,17 +123,13 @@ You often hear that a static array is "allocated at compile time" and "lives on 
 - The JIT may optimize small arrays away through escape analysis, but that's a JVM detail, not language semantics.
 - The correct syntax is `int[] nums = new int[10];`, not `int nums = new int[10]`.
 :::
+::::
 
 ## 2. Linked lists
 
-**Key idea:** each element is a separate **node** that can live anywhere in memory, linked to the next by a reference. Insert/delete is just rewiring references; the price is losing index access.
+**Key idea:** each element is a separate **node** linked by references; insert/delete is just rewiring, the price is losing index access.
 
-It fixes two weak spots of arrays:
-
-1. An array needs one **contiguous** block big enough for everything. For very large data that can be hard to get.
-2. Inserting or deleting in the middle of an array means **shifting** everything after that point.
-
-A node has two parts: the value (`data`) and a reference (`next`) to the following node. The list keeps a `head` (first node), usually a `tail` (last node), and a `size`.
+It avoids two weak spots of arrays: needing one big contiguous block, and **shifting** everything after a middle insert or delete. A node holds `data` and `next`; the list keeps a `head`, usually a `tail` and a `size`.
 
 ```mermaid
 flowchart LR
@@ -145,8 +142,10 @@ flowchart LR
 
 ### 2.1. Singly vs doubly linked lists
 
-- **Singly linked list**: each node points only to the **next** one. You can only walk forward, from head to tail.
-- **Doubly linked list**: each node points to both the **previous** (`prev`) and the **next** node. You can walk both ways and unlink a known node in O(1), at the cost of one extra reference per node.
+| Kind | Each node points to | Trade-off |
+| --- | --- | --- |
+| **Singly** | Only the **next** node | Forward walks only |
+| **Doubly** | The **previous** (`prev`) and **next** node | Walk both ways, unlink a known node in O(1), one extra reference per node |
 
 `java.util.LinkedList` is a **doubly linked list**.
 
@@ -159,9 +158,11 @@ flowchart LR
 
 ### 2.2. Basic operations
 
-- **get(index)**: walk from `head` one node at a time, so O(n).
-- **insert(index, value)**: find the node before that position (O(n)), then rewire two references (O(1)). Inserting at the head is O(1); at the tail it's O(1) if you keep a `tail` pointer.
-- **delete(index)**: find the node before it and make it "skip over" the removed node. Removing the head is O(1). Removing the tail of a *singly* linked list is still O(n), even with a `tail` pointer, because you need the second-to-last node.
+| Operation | How | Cost |
+| --- | --- | --- |
+| **get(index)** | Walk from `head` one node at a time | O(n) |
+| **insert(index, value)** | Find the node before (O(n)), rewire two references (O(1)) | Head O(1); tail O(1) with a `tail` pointer |
+| **delete(index)** | Make the node before "skip over" the removed one | Head O(1); tail of a *singly* list still O(n), even with `tail` |
 
 ```mermaid
 flowchart LR
@@ -172,7 +173,11 @@ flowchart LR
   end
 ```
 
-The order of assignments matters: grab `A.next` (that is, B) **before** you overwrite it, or you lose the rest of the list.
+Grab `A.next` (that is, B) **before** you overwrite it, or you lose the rest of the list.
+
+::::deep[Why removing the tail of a singly list is still O(n)]
+You need the second-to-last node to fix its `next`, and a singly list can't walk backward from `tail`.
+::::
 
 ### 2.3. Array vs linked list
 
@@ -189,6 +194,9 @@ The order of assignments matters: grab `A.next` (that is, B) **before** you over
 | Good for | Read-heavy work, random access, known size | Lots of inserts/removals at the ends, unknown size |
 :::
 
+Thanks to the CPU cache, `ArrayList` is usually **faster** than `LinkedList`, even for middle inserts. Default to `ArrayList`; for a queue or stack use `ArrayDeque`.
+
+::::deep[Cache locality: why ArrayList wins despite the same Big-O]
 :::til[Cache locality makes ArrayList usually faster than LinkedList, even for middle inserts]{level=mid}
 The CPU doesn't read RAM byte by byte; it pulls in whole **cache lines** (usually 64 bytes).
 
@@ -198,14 +206,11 @@ The CPU doesn't read RAM byte by byte; it pulls in whole **cache lines** (usuall
 
 Rule of thumb: default to `ArrayList`. Need a stack or queue? Use `ArrayDeque`. `LinkedList` is rarely the best choice.
 :::
+::::
 
 ### 2.4. Sentinel nodes and doubly linked list operations
 
-When you write your own linked list, most bugs hide in the **edge cases** (the empty list, inserting at the front, removing the last element), each with its own `if (head == null)`.
-
-A **sentinel node** (also called a dummy node) is a fake node that **holds no real data** and **always exists**, even when the list is empty. With a sentinel `head` and a sentinel `tail`, every real element sits **between** them, so every real node has a non-null `prev` and `next`. Insert and delete then run the same code path. Think of the two bookends on a shelf: every book has a neighbour on both sides.
-
-Example: a list holding 2 (index 0) and 3 (index 1), framed by two sentinels with value 0 (the value doesn't matter, nobody reads it).
+A **sentinel node** (dummy node) is a fake node that **always exists** and holds no real data. With a sentinel `head` and `tail`, every real node has a non-null `prev` and `next`, so insert and delete share one code path, with no `if (head == null)` branches.
 
 ```mermaid
 flowchart LR
@@ -214,13 +219,17 @@ flowchart LR
   B <--> T["tail (sentinel)"]
 ```
 
-The three operations on a doubly linked list with sentinels:
+| Operation | How |
+| --- | --- |
+| **get(i)** | If `i < size/2`, walk forward from `head.next`, else backward from `tail.prev`: at most `size/2` steps |
+| **insert(i, v)** | `succ` at position `i` (or `tail` when `i == size`), `pred = succ.prev`; set **four** references |
+| **delete(i)** | `pred = node.prev`, `succ = node.next`, then `pred.next = succ; succ.prev = pred;`: O(1) once you hold the node |
 
-- **get(i)**: if `i < size/2`, walk forward from `head.next`; otherwise walk backward from `tail.prev`. At most `size/2` steps: still O(n), but twice as fast.
-- **insert(i, v)**: let `succ` be the node currently at position `i` (or the `tail` sentinel when `i == size`) and `pred = succ.prev`. Create the node and set **four** references: `node.prev`, `node.next`, `pred.next`, `succ.prev`.
-- **delete(i)**: take the `node` at position `i`, `pred = node.prev`, `succ = node.next`, then `pred.next = succ; succ.prev = pred;`. Once you hold the node it's O(1); unlike a singly list you don't have to hunt for the previous node.
+The classic bug: forgetting `succ.prev = node`, which breaks backward walks.
 
 ::::deep[Full MyDoublyLinkedList code with two sentinels, a walk-through of each operation and a test run]
+Most bugs in a hand-written linked list hide in the **edge cases** (the empty list, inserting at the front, removing the last element). Sentinels are like two bookends on a shelf: every book has a neighbour on both sides. In the diagram the two sentinels hold value 0 (the value doesn't matter, nobody reads it). `get(i)` is still O(n), but twice as fast; `delete` doesn't have to hunt for the previous node like a singly list. The four references on insert: `node.prev`, `node.next`, `pred.next`, `succ.prev`.
+
 Examples on the list `2 ⇄ 3`:
 
 - **get(1)**: one step back from the `tail` sentinel.
@@ -301,6 +310,7 @@ public class MyDoublyLinkedList {
 A quick run: `insert(0, 2); insert(1, 3)` gives `[2, 3]` and `get(1)` returns 3; `insert(1, 5)` gives `[2, 5, 3]`; `delete(2)` returns 3 and leaves `[2, 5]`; deleting everything and then calling `insert(0, 7)` still works, with no "empty list" branch anywhere.
 ::::
 
+::::deep[The four-reference trap, sentinels vs null, and java.util.LinkedList internals]
 :::pitfall[Inserting into a doubly linked list must update all four references]{level=junior}
 A singly list insert touches two references. A doubly list insert touches **four**: `node.prev = pred; node.next = succ; pred.next = node; succ.prev = node;`.
 
@@ -310,7 +320,6 @@ A singly list insert touches two references. A doubly list insert touches **four
 - Quick self-check: after every operation, a forward walk and a backward walk must yield the same sequence (reversed).
 :::
 
-::::deep[Sentinels vs null, and java.util.LinkedList internals]
 :::tradeoff[Sentinel nodes vs null checks in every operation]{level=mid}
 - **Sentinels**: you pay for one or two permanent nodes (a few dozen bytes per list) and get insert/delete code with a single path: no `if (head == null)`, no `if (node == tail)`. Fewer branches mean fewer bugs and code that's easier to prove correct. A good fit when you build the structure yourself: an LRU cache, LeetCode's "Design Linked List", intrusive lists in an OS kernel.
 - **No sentinels (null ends)**: no extra nodes, but every operation must handle the empty list, the first element and the last element separately. `java.util.LinkedList` takes this route: `first`/`last` can be `null`, and `linkFirst`, `linkLast` and `unlink` all branch on it.
@@ -326,7 +335,7 @@ So `list.get(size - 1)` is O(1), but a `get` in the middle still costs about n/2
 
 ## 3. Stacks
 
-**Key idea:** a stack is **LIFO** (Last In, First Out): the last element pushed is the first one out, like a pile of plates. You can only touch the **top**.
+**Key idea:** **LIFO** (Last In, First Out), like a pile of plates: you only touch the **top**.
 
 | Operation | Meaning | Complexity |
 | --- | --- | --- |
@@ -337,9 +346,7 @@ So `list.get(size - 1)` is O(1), but a `get` in the middle still costs about n/2
 | `isFull()` | Is it full? (only meaningful for a bounded stack) | O(1) |
 | `size()` | Number of elements | O(1) |
 
-Typical uses: the function call stack, undo/redo, bracket matching, infix-to-postfix conversion, DFS, the browser's Back button.
-
-**Limitation:** a stack has no random access. Conceptually there is no "i-th element" to loop over with an index; to look at everything you pop until it's empty:
+Uses: the call stack, undo/redo, bracket matching, infix-to-postfix, DFS, the browser's Back button. There's no "i-th element": to see everything, pop until empty.
 
 ```java
 Deque<String> stack = new ArrayDeque<>();
@@ -351,11 +358,11 @@ while (!stack.isEmpty()) {
 }
 ```
 
-> Note: because `java.util.Stack` extends `Vector`, it actually *does* have `get(i)`. That's a design flaw, covered in [part 4 of this series](/en/posts/java-collections-ben-trong-jdk).
+> `java.util.Stack` extends `Vector`, so it *does* have `get(i)`: a design flaw, covered in [part 4 of this series](/en/posts/java-collections-ben-trong-jdk).
 
 ## 4. Queues
 
-**Key idea:** a queue is **FIFO** (First In, First Out): first come, first served, like a line at a ticket counter. You add at the **rear** and remove from the **front**.
+**Key idea:** **FIFO** (First In, First Out), like a line at a ticket counter: add at the **rear**, remove from the **front**.
 
 | Operation | Meaning | Complexity |
 | --- | --- | --- |
@@ -364,12 +371,9 @@ while (!stack.isEmpty()) {
 | `peek()` | Look at the front without removing it | O(1) |
 | `size()` | Number of elements | O(1) |
 
-Typical uses: BFS, job queues, buffers between producers and consumers, message brokers (Kafka and RabbitMQ are "queues" at the system level), thread pools (`ThreadPoolExecutor` is built around a `BlockingQueue`). A queue for BFS and a stack for DFS on graphs and grids, plus the trap of marking visited on dequeue instead of enqueue, are in the [graphs and dynamic programming interview post](/en/posts/do-thi-va-quy-hoach-dong).
+Uses: BFS, job queues, producer/consumer buffers, message brokers (Kafka, RabbitMQ), thread pools (`ThreadPoolExecutor` uses a `BlockingQueue`). No random access either.
 
-Like a stack, a queue doesn't support random access; you process it one element at a time.
-
-:::tradeoff[`offer/poll/peek` vs `add/remove/element` on a Queue]{level=junior}
-In Java, `Queue` is an **interface**, not a class. Each operation comes in two flavors:
+In Java, `Queue` is an **interface**; each operation comes in two flavors:
 
 | | Throws on failure | Returns a special value |
 | --- | --- | --- |
@@ -377,12 +381,15 @@ In Java, `Queue` is an **interface**, not a class. Each operation comes in two f
 | Remove | `remove()` | `poll()` → `null` |
 | Examine | `element()` | `peek()` → `null` |
 
-For bounded queues (e.g. `ArrayBlockingQueue`), `offer` is the safer choice.
-:::
+::::deep[Bounded queues, BFS and DFS]
+- `offer/poll/peek` vs `add/remove/element`: for bounded queues (e.g. `ArrayBlockingQueue`), `offer` is safer than `add`.
+- Kafka and RabbitMQ are "queues" at the system level.
+- A queue for BFS and a stack for DFS on graphs and grids, plus the trap of marking visited on dequeue instead of enqueue, are in the [graphs and dynamic programming interview post](/en/posts/do-thi-va-quy-hoach-dong).
+::::
 
 ## Interactive visualisations
 
-**Key idea:** these animation pages (from Y. Daniel Liang's textbook) show every step, so they're worth clicking through while you review.
+**Key idea:** step-by-step animations (from Y. Daniel Liang's textbook), worth clicking through while you review.
 
 - ArrayList: <https://liveexample.pearsoncmg.com/dsanimation13ejava/ArrayListeBook.html>
 - LinkedList: <https://liveexample.pearsoncmg.com/dsanimation/LinkedListeBook.html>
@@ -495,11 +502,12 @@ I ran the solution against the 8 strings above.
 
 ## Remember
 
-- Explain why reading the `i`-th element is O(1) for an array but O(n) for a linked list.
-- Know when insert/delete on a linked list is really O(1), and why removing the tail of a singly list is still O(n).
-- Explain why `ArrayList` usually beats `LinkedList` despite the same Big-O.
-- Name the four references you set when inserting into a doubly linked list, and which branches sentinels remove.
-- Know whether a problem needs a stack or a queue (brackets, DFS, BFS, job queues).
+- [ ] Reading the `i`-th element is O(1) for an array (address math) and O(n) for a linked list (traversal).
+- [ ] Linked list insert/delete is O(1) only once you hold the node; removing a singly list's tail is still O(n).
+- [ ] Thanks to cache locality, `ArrayList` usually beats `LinkedList` despite the same Big-O.
+- [ ] A doubly list insert sets four references; sentinels remove the empty/first/last branches.
+- [ ] Stack (LIFO) for brackets, DFS, undo; queue (FIFO) for BFS and job queues.
+- [ ] Java: default to `ArrayList`, use `ArrayDeque` for stacks and queues; arrays always live on the heap.
 
 ## Useful phrases for interviews
 

@@ -9,18 +9,17 @@ series: backend-advanced
 tags: [deployment, kubernetes, canary, blue-green, expand-contract, readiness-probe]
 ---
 
-Deploy hỏng hiếm khi do code sai, mà do lúc chuyển giao: pod mới nhận request khi chưa sẵn sàng, pod cũ bị giết giữa chừng, hay schema mới làm bản cũ vỡ. Bài này so sánh các chiến lược deploy, cách đổi schema khi hai phiên bản chạy cùng lúc, và cấu hình Kubernetes, Spring Boot để deploy không mất request. Nên đọc trước [12-Factor App](/posts/twelve-factor-app), phần Disposability.
+Deploy hỏng hiếm khi do code sai mà do lúc chuyển giao: pod mới nhận request khi chưa sẵn sàng, pod cũ bị giết giữa chừng, schema mới làm bản cũ vỡ. Bài này đi qua chiến lược deploy, đổi schema và cấu hình Kubernetes, Spring Boot để không mất request. Nên đọc trước [12-Factor App](/posts/twelve-factor-app), phần Disposability.
 
 :::summary
-- Rolling thay dần từng pod (mặc định của Kubernetes), blue-green đổi cả cụm một lần, canary cho một phần nhỏ traffic đi trước rồi mới tăng.
-- Mọi chiến lược trừ recreate đều có lúc **bản cũ và bản mới chạy cùng nhau**, nên schema và API phải tương thích hai chiều.
-- Expand/contract: thêm cái mới, chạy song song, chuyển dần, rồi mới xoá cái cũ. Không đổi tên hay xoá cột trong cùng release với code ngừng dùng nó.
-- Readiness quyết định có nhận traffic, liveness quyết định có restart, startup che hai cái kia lúc khởi động chậm.
-- Bẫy số 1: liveness kiểm tra database. Database chậm là cả cụm bị restart cùng lúc.
-- Deploy khác release: feature flag tách "code đã lên production" khỏi "người dùng thấy tính năng".
-- Canary chỉ có ý nghĩa khi có tiêu chí dừng bằng số: error rate, p99, tốc độ đốt SLO, so với nhóm bản cũ.
+- Rolling thay dần từng pod, blue-green đổi cả cụm, canary cho phần nhỏ traffic đi trước.
+- Trừ recreate, luôn có lúc **bản cũ và mới chạy cùng nhau**: schema, API phải tương thích hai chiều.
+- Expand/contract: thêm cái mới, chạy song song, cuối cùng mới xoá cái cũ.
+- Readiness quyết định nhận traffic, liveness quyết định restart, startup che lúc khởi động chậm.
+- Bẫy số 1: liveness kiểm tra database, DB chậm là cả cụm restart cùng lúc.
+- Feature flag tách deploy khỏi release; canary cần tiêu chí dừng bằng số.
 
-**Hình dung:** thay lốp xe đang chạy: mỗi lần chỉ thay một bánh, bánh mới phải vừa trục cũ, và chỉ tháo bánh cũ khi bánh mới đã bám đường.
+**Hình dung:** thay lốp khi xe đang chạy: mỗi lần một bánh, bánh mới phải vừa trục cũ, bám đường rồi mới tháo bánh cũ.
 :::
 
 ::::sheet
@@ -88,18 +87,18 @@ flowchart TD
 
 ## 1. Sáu cách đưa bản mới ra
 
-**Ý chính:** các chiến lược khác nhau ở ba thứ: rollback nhanh tới đâu, tốn thêm bao nhiêu máy, và có bắt hai phiên bản chạy cùng lúc không. Rolling là mặc định hợp lý, canary cho thay đổi rủi ro, blue-green khi cần rollback tức thì.
+**Ý chính:** khác nhau ở tốc độ rollback, số máy tốn thêm, và có để hai bản chạy cùng lúc không.
 
 | Chiến lược | Cách làm | Rollback | Chi phí thêm | Hai bản chạy cùng lúc |
 | --- | --- | --- | --- | --- |
-| Recreate | Tắt hết bản cũ, bật bản mới | Deploy lại bản cũ (có downtime) | 0 | Không, nhưng có **downtime** |
-| Rolling | Thay dần từng nhóm pod | `kubectl rollout undo`, cũng chạy dần | Vài pod (maxSurge) | Có, trong suốt lúc rollout |
-| Blue-green | Dựng đủ cụm mới (green), đổi router một lần | Đổi router về blue: vài giây | Gấp đôi trong lúc chuyển | Ngắn, nhưng **database dùng chung** |
-| Canary | 1–5% traffic sang bản mới, tăng dần theo số đo | Đưa trọng số về 0 | Ít | Có, khá lâu |
-| Shadow (mirroring) | Nhân bản request thật sang bản mới, bỏ response | Không cần, người dùng không thấy | Gấp đôi tải cho phần bị nhân | Có |
-| Feature flag | Code mới đã deploy nhưng tắt, bật theo nhóm người dùng | Tắt flag: tức thì | Gần 0 | Cả hai nhánh code nằm trong một binary |
+| Recreate | Tắt hết bản cũ, bật bản mới | Deploy lại bản cũ | 0 | Không, nhưng có **downtime** |
+| Rolling | Thay dần từng nhóm pod | `kubectl rollout undo` | Vài pod (maxSurge) | Có, suốt lúc rollout |
+| Blue-green | Dựng cụm green, đổi router một lần | Đổi router về blue: vài giây | Gấp đôi lúc chuyển | Ngắn, nhưng **database dùng chung** |
+| Canary | 1–5% traffic đi trước, tăng dần theo số đo | Trọng số về 0 | Ít | Có, khá lâu |
+| Shadow (mirroring) | Nhân bản request thật, bỏ response | Không cần | Gấp đôi tải phần bị nhân | Có |
+| Feature flag | Code đã deploy nhưng tắt, bật theo nhóm | Tắt flag: tức thì | Gần 0 | Hai nhánh code trong một binary |
 
-Recreate chỉ hợp khi hai phiên bản không thể chạy song song. `Deployment` của Kubernetes có sẵn recreate và rolling; blue-green và canary cần thêm lớp định tuyến: đổi selector của Service, ingress có trọng số (annotation `canary-weight` của ingress-nginx), service mesh, hoặc Argo Rollouts, Flagger.
+Rolling là mặc định hợp lý, canary cho thay đổi rủi ro, blue-green khi cần rollback tức thì. Recreate chỉ hợp khi hai bản không thể chạy song song.
 
 ```mermaid
 flowchart LR
@@ -113,10 +112,17 @@ flowchart LR
 ```
 
 :::tradeoff[Blue-green hay canary]{level=senior}
-- **Blue-green:** rollback tức thì vì cụm cũ còn nguyên, kiểm tra được cụm mới trước khi đổi. Giá: gấp đôi tài nguyên lúc chuyển, và mọi người dùng cùng gặp lỗi một lúc nếu bản mới hỏng.
-- **Canary:** lỗi chỉ chạm một phần nhỏ người dùng, có số đo thật trước khi mở rộng. Giá: rollout lâu hơn, cần routing theo trọng số và tiêu chí phân tích tự động.
-- Cả hai dùng chung database: "đổi về blue" không đưa schema về lại.
+| | Blue-green | Canary |
+| --- | --- | --- |
+| Ai gặp lỗi | Mọi người dùng cùng lúc | Một phần nhỏ |
+| Giá | Gấp đôi tài nguyên lúc chuyển | Rollout lâu, cần routing trọng số và phân tích tự động |
+
+Cả hai dùng chung database: "đổi về blue" không đưa schema về lại.
 :::
+
+::::deep[Công cụ định tuyến cho blue-green và canary]
+`Deployment` của Kubernetes có sẵn recreate và rolling; blue-green và canary cần thêm lớp định tuyến: đổi selector của Service, ingress có trọng số (annotation `canary-weight` của ingress-nginx), service mesh, hoặc Argo Rollouts, Flagger. Shadow không cần rollback vì người dùng không thấy response của bản mới. `kubectl rollout undo` cũng chạy dần như rollout. Blue-green rollback tức thì vì cụm cũ còn nguyên, và test được cụm mới trước khi đổi; canary có số đo thật trước khi mở rộng.
+::::
 
 ::::deep[Shadow traffic: chỗ dễ gây hại]
 :::pitfall[Shadow traffic gọi tác dụng phụ thật]{level=senior}
@@ -126,15 +132,21 @@ Bản shadow nhận request thật. Nếu nó ghi database chính, gửi email, 
 
 ## 2. Deploy không phải release: feature flag
 
-**Ý chính:** deploy là đưa binary lên máy, release là cho người dùng thấy tính năng. Feature flag tách hai việc này, nên có thể deploy liên tục và bật tính năng theo nhóm người dùng, tắt trong vài giây mà không cần deploy lại.
+**Ý chính:** deploy là đưa binary lên máy, release là cho người dùng thấy; feature flag tách hai việc, tắt trong vài giây mà không cần deploy lại.
 
-Flag là một `if` đọc giá trị từ dịch vụ cấu hình (Unleash, LaunchDarkly, chuẩn mở OpenFeature). Ba kiểu: **release flag** giấu code dở dang (sống vài tuần), **kill switch** tắt tính năng nặng khi quá tải (sống lâu), **experiment flag** chia người dùng theo hash user id cho A/B test.
+Flag là một `if` đọc giá trị từ dịch vụ cấu hình (Unleash, LaunchDarkly, chuẩn mở OpenFeature).
 
-Canary chia theo pod, flag chia theo người dùng; hai cái kết hợp được: rolling với flag tắt, rồi bật cho 1% người dùng.
+| Kiểu flag | Dùng để |
+| --- | --- |
+| **Release flag** | Giấu code dở dang, sống vài tuần |
+| **Kill switch** | Tắt tính năng nặng khi quá tải, sống lâu |
+| **Experiment flag** | A/B test, chia người dùng theo hash user id |
+
+Canary chia theo pod, flag chia theo người dùng; kết hợp được: rolling với flag tắt, rồi bật cho 1% người dùng.
 
 ::::deep[Dark launch và nợ feature flag]
 :::til[Dark launch: chạy code mới mà người dùng không biết]{level=mid}
-Dark launch là bật đường code mới cho request thật nhưng không dùng kết quả: ví dụ gọi cả thuật toán giá cũ và mới, trả kết quả cũ, ghi log chênh lệch. Khác shadow ở chỗ nó nằm trong cùng service và bật bằng flag, không cần nhân bản traffic ở tầng mạng.
+Dark launch là bật đường code mới cho request thật nhưng không dùng kết quả: ví dụ gọi cả thuật toán giá cũ và mới, trả kết quả cũ, ghi log chênh lệch. Khác shadow ở chỗ nó nằm trong cùng service và bật bằng flag, không cần nhân bản traffic ở tầng mạng. Nhờ flag, có thể deploy liên tục rồi bật tính năng theo nhóm người dùng.
 :::
 
 :::pitfall[Flag không bao giờ được xoá]{level=mid}
@@ -144,19 +156,11 @@ Mỗi flag nhân đôi số đường đi của code. Sau một năm có 40 flag
 
 ## 3. Expand/contract: đổi schema khi hai bản chạy cùng lúc
 
-**Ý chính:** trong lúc rolling hay canary, bản N và N+1 cùng đọc ghi một database. Nên mỗi thay đổi schema phải chia thành nhiều release: **expand** (thêm, không phá), **migrate** (chuyển dữ liệu và đọc ghi), **contract** (xoá cái cũ khi không còn ai dùng).
+**Ý chính:** bản N và N+1 cùng đọc ghi một database, nên mỗi thay đổi schema chia thành **expand**, **migrate**, **contract** qua nhiều release.
 
-Ví dụ đổi tên cột `phone` thành `phone_number`. Làm một lần `ALTER TABLE ... RENAME COLUMN` thì pod cũ còn chạy sẽ lỗi ngay lập tức.
+Đổi tên `phone` thành `phone_number` bằng một lần `ALTER TABLE ... RENAME COLUMN` là pod cũ lỗi ngay.
 
-| Release | Schema | Ứng dụng | Rollback về release trước an toàn? |
-| --- | --- | --- | --- |
-| 1. Expand | Thêm cột `phone_number` nullable | Ghi **cả hai** cột, vẫn đọc `phone` | Có, bản cũ bỏ qua cột mới |
-| 2. Backfill | Copy `phone` → `phone_number` theo batch | Như release 1 | Có |
-| 3. Đổi nguồn đọc | Không đổi | Đọc `phone_number`, vẫn ghi cả hai | Có, vì `phone` vẫn được ghi |
-| 4. Ngừng ghi cũ | Không đổi | Chỉ ghi `phone_number` | Chỉ về release 3 |
-| 5. Contract | Xoá cột `phone` | Không đổi | Không cần nữa |
-
-Quy tắc: migration chạy trước code mới, và phải chạy được với **bản code ngay trước nó**. Backfill theo batch nhỏ như khi [xoá dữ liệu cũ](/posts/xoa-du-lieu-cu-an-toan), `ALTER` bảng lớn phải là [DDL online](/posts/json-ddl-online-kieu-du-lieu-va-view). API và message cũng vậy: thêm field thì được, xoá hay đổi nghĩa cần một chu kỳ như trên, giống compatibility mode của Schema Registry.
+Migration chạy trước code mới, chạy được với **bản code ngay trước nó**; không xoá cột cùng release với code ngừng dùng nó. API và message: thêm field thì được, xoá hay đổi nghĩa cần đủ một chu kỳ expand/contract.
 
 ::::deep[Flyway script cho từng bước và các thay đổi hay gặp]
 ```sql
@@ -181,29 +185,41 @@ Cách làm cho các thay đổi khác:
 | Thêm index trên bảng lớn | `CREATE INDEX CONCURRENTLY` (PostgreSQL) hoặc `ALGORITHM=INPLACE, LOCK=NONE` (MySQL) |
 
 Với JPA, entity có cột mà DB chưa có sẽ lỗi ngay ở câu `SELECT` (hoặc `ddl-auto=validate` từ chối khởi động), nên migration luôn đi trước code.
+
+- Ba bước: **expand** thêm, không phá; **migrate** chuyển dữ liệu và đổi chỗ đọc ghi; **contract** xoá cái cũ khi không còn ai dùng.
+- Backfill theo batch nhỏ như khi [xoá dữ liệu cũ](/posts/xoa-du-lieu-cu-an-toan); `ALTER` bảng lớn phải là [DDL online](/posts/json-ddl-online-kieu-du-lieu-va-view).
+- Với message, quy tắc này giống compatibility mode của Schema Registry.
+- Không đổi tên cột cùng release với code ngừng dùng tên cũ.
+- Migration phá huỷ (drop, rename, đổi kiểu) chỉ được chạy khi đã chắc không cần quay về bản đọc cột đó.
 ::::
 
 :::pitfall[Rollback code được nhưng rollback schema thì không]{level=senior}
-`kubectl rollout undo` đưa image về bản cũ trong một phút, nhưng `DROP COLUMN` đã chạy thì dữ liệu mất. Migration phá huỷ (drop, rename, đổi kiểu) chỉ được chạy khi đã chắc không cần quay về bản đọc cột đó. Kế hoạch rollback phải ghi rõ: "rollback được tới release nào".
+`kubectl rollout undo` đưa image về bản cũ trong một phút, nhưng `DROP COLUMN` đã chạy thì dữ liệu mất. Kế hoạch rollback phải ghi rõ: "rollback được tới release nào".
 :::
+
+::::deep[Năm release đổi tên phone thành phone_number]
+| Release | Schema | Ứng dụng | Rollback an toàn? |
+| --- | --- | --- | --- |
+| 1. Expand | Thêm cột `phone_number` nullable | Ghi **cả hai** cột, vẫn đọc `phone` | Có, bản cũ bỏ qua cột mới |
+| 2. Backfill | Copy `phone` → `phone_number` theo batch | Như release 1 | Có |
+| 3. Đổi nguồn đọc | Không đổi | Đọc `phone_number`, vẫn ghi cả hai | Có, `phone` vẫn được ghi |
+| 4. Ngừng ghi cũ | Không đổi | Chỉ ghi `phone_number` | Chỉ về release 3 |
+| 5. Contract | Xoá cột `phone` | Không đổi | Không cần nữa |
+::::
 
 ## 4. Kubernetes tối thiểu cho backend dev
 
-**Ý chính:** `Deployment` giữ số pod và điều khiển rollout, `Service` gom các pod **ready** thành một địa chỉ ổn định. Probe, tham số rollout, resources và PodDisruptionBudget quyết định deploy có mất request không.
+**Ý chính:** `Service` chỉ gửi traffic tới pod **ready**; probe, rollout, resources và PDB quyết định có mất request không.
 
-Phần này chỉ lấy những gì deploy cần; kiến trúc cluster, Service và Ingress, resources và cách debug pod lỗi có đủ ở [Kubernetes cho backend dev](/posts/kubernetes-cho-backend-dev).
+Kiến trúc cluster, Ingress và debug pod lỗi ở [Kubernetes cho backend dev](/posts/kubernetes-cho-backend-dev).
 
 | Probe | Câu hỏi | Khi fail | Nên kiểm tra |
 | --- | --- | --- | --- |
-| Startup | Đã khởi động xong chưa? | Hết `failureThreshold × periodSeconds` thì restart | Như liveness, cho phép lâu |
-| Readiness | Có nên nhận traffic không? | Gỡ khỏi Service endpoints, **không restart** | Trạng thái nội bộ, có thể cả dependency dùng chung thiết yếu |
+| Startup | Đã khởi động xong chưa? | Quá `failureThreshold × periodSeconds` thì restart | Như liveness, cho lâu hơn |
+| Readiness | Có nên nhận traffic không? | Gỡ khỏi Service endpoints, **không restart** | Nội bộ, có thể thêm dependency thiết yếu |
 | Liveness | Process còn cứu được không? | **Restart container** | Chỉ trạng thái nội bộ (deadlock, kẹt) |
 
-Startup probe tắt hai probe kia cho tới khi nó thành công, nên ứng dụng khởi động 60 giây không bị liveness giết oan. Readiness chạy suốt vòng đời, không chỉ lúc khởi động.
-
-- **`maxSurge`** (mặc định 25%, làm tròn lên): được tạo thêm bao nhiêu pod so với `replicas`. **`maxUnavailable`** (mặc định 25%, làm tròn xuống): được thiếu bao nhiêu pod ready. `maxSurge: 1, maxUnavailable: 0` không bao giờ giảm năng lực, đổi lại rollout chậm.
-- **Resources:** `requests` là phần scheduler giữ chỗ, `limits` là mức tối đa. Vượt CPU limit bị **throttle** (tăng p99), vượt memory limit bị **OOMKilled**. Xem [CPU quota](/posts/he-dieu-hanh-kernel-process-thread) và [heap so với memory limit](/posts/bo-nho-ao-page-cache-va-jvm).
-- **PodDisruptionBudget (PDB):** giới hạn số pod bị gỡ cùng lúc khi có gián đoạn tự nguyện như drain node, ví dụ `minAvailable: 2`.
+Startup probe tắt hai probe kia tới khi thành công, nên app khởi động 60 giây không bị liveness giết oan.
 
 ::::deep[Manifest đầy đủ: Deployment, Service và PDB cho một service Spring Boot]
 ```yaml
@@ -261,18 +277,32 @@ spec:
 
 Vài chi tiết: `progressDeadlineSeconds` (mặc định 600) đánh dấu rollout thất bại nếu không tiến triển, nhưng Kubernetes **không tự rollback**; pipeline phải xem `kubectl rollout status` và gọi `rollout undo`. `requests == limits` cho mọi container thì pod thuộc QoS `Guaranteed`, ít bị đuổi khi node thiếu RAM. Manifest này chưa được apply lên cluster thật trong lúc viết bài.
 
+- `Deployment` giữ số pod và điều khiển rollout; `Service` gom các pod ready thành một địa chỉ ổn định. Readiness chạy suốt vòng đời, không chỉ lúc khởi động.
+- PDB chỉ áp cho gián đoạn tự nguyện; memory limit nghĩa là `limits.memory`.
+- Đọc thêm về [CPU quota](/posts/he-dieu-hanh-kernel-process-thread) và [heap so với memory limit](/posts/bo-nho-ao-page-cache-va-jvm).
+- Tài liệu Spring Boot khuyên liveness không phụ thuộc hệ thống bên ngoài.
+
 :::til[PodDisruptionBudget không bảo vệ rolling update của chính Deployment]{level=senior}
 PDB chỉ áp dụng cho gián đoạn tự nguyện đi qua Eviction API: `kubectl drain`, cluster autoscaler thu node. Rollout của Deployment do `maxUnavailable` điều khiển, còn node chết đột ngột thì không gì chặn được. PDB `minAvailable` bằng đúng `replicas` sẽ làm drain node treo mãi.
 :::
 ::::
 
 :::pitfall[Liveness probe kiểm tra database gây restart dây chuyền]{level=senior}
-Database chậm 30 giây thì mọi pod cùng fail liveness và bị restart cùng lúc. Pod mới khởi động lại mở connection ồ ạt, làm database chậm thêm. Tài liệu Spring Boot khuyên liveness không phụ thuộc hệ thống bên ngoài. Lỗi của dependency nên xử lý bằng [timeout và circuit breaker](/posts/timeout-retry-va-circuit-breaker), không phải restart.
+DB chậm 30 giây thì mọi pod cùng fail liveness và restart cùng lúc, rồi mở connection ồ ạt làm DB chậm thêm. Lỗi của dependency xử lý bằng [timeout và circuit breaker](/posts/timeout-retry-va-circuit-breaker), không phải restart.
 :::
+
+::::deep[maxSurge, maxUnavailable, resources và PDB]
+| Tham số | Ý nghĩa | Gợi ý |
+| --- | --- | --- |
+| **`maxSurge`** | Pod tạo thêm so với `replicas` (mặc định 25%, làm tròn lên) | `1` |
+| **`maxUnavailable`** | Pod ready được thiếu (mặc định 25%, làm tròn xuống) | `0`: không giảm năng lực, rollout chậm hơn |
+| **Resources** | `requests` để scheduler giữ chỗ, `limits` là mức tối đa | Vượt CPU limit bị **throttle** (tăng p99), vượt memory bị **OOMKilled** |
+| **PodDisruptionBudget (PDB)** | Giới hạn pod bị gỡ cùng lúc khi drain node | `minAvailable: 2` |
+::::
 
 ## 5. Spring Boot: health group và graceful shutdown
 
-**Ý chính:** Actuator có sẵn hai health group `liveness` và `readiness` cho probe. Khi nhận SIGTERM, Spring Boot chuyển readiness sang `REFUSING_TRAFFIC`, ngừng nhận request mới và chờ request đang chạy xong, trong giới hạn `spring.lifecycle.timeout-per-shutdown-phase`.
+**Ý chính:** Actuator có sẵn health group `liveness` và `readiness`; nhận SIGTERM thì readiness thành `REFUSING_TRAFFIC` và chờ request đang chạy xong.
 
 ```properties
 # Probe trên port chính, để probe fail khi web server chính hỏng
@@ -283,9 +313,9 @@ server.shutdown=graceful                         # mặc định từ Spring Boo
 spring.lifecycle.timeout-per-shutdown-phase=30s
 ```
 
-Bản Spring Boot cũ chỉ bật hai group khi phát hiện chạy trên Kubernetes hoặc khi đặt `management.endpoint.health.probes.enabled=true`. Actuator ở port riêng thì probe có thể xanh trong khi port chính đã chết, nên dùng `add-additional-paths`.
+Thời gian chờ giới hạn bởi `spring.lifecycle.timeout-per-shutdown-phase`.
 
-SIGTERM và việc gỡ pod khỏi endpoints xảy ra **song song**, nên cần `preStop` sleep vài giây trước khi ứng dụng ngừng nhận kết nối. Chi tiết này và lỗi `ENTRYPOINT` dạng shell nuốt SIGTERM có ở [12-Factor App](/posts/twelve-factor-app) và [bài hệ điều hành](/posts/he-dieu-hanh-kernel-process-thread).
+SIGTERM và việc gỡ pod khỏi endpoints xảy ra **song song**, nên cần `preStop` sleep vài giây trước khi app ngừng nhận kết nối.
 
 ```mermaid
 sequenceDiagram
@@ -303,16 +333,24 @@ sequenceDiagram
 ```
 
 :::tradeoff[Readiness có nên kiểm tra database]{level=senior}
-- **Có:** pod mất kết nối DB riêng lẻ (ví dụ pool hỏng) sẽ được gỡ khỏi traffic thay vì trả 500.
-- **Không:** khi DB chung sập, mọi pod cùng unready và Service từ chối kết nối hoặc ingress trả 503 cho **mọi** endpoint, kể cả endpoint không cần DB.
-- Tài liệu Spring Boot coi đây là quyết định tuỳ trường hợp: chỉ đưa vào readiness dependency mà thiếu nó thì pod thật sự vô dụng. Dependency phụ (recommendation, email) để circuit breaker lo.
+- **Có:** pod mất kết nối DB riêng lẻ (pool hỏng) được gỡ khỏi traffic thay vì trả 500.
+- **Không:** DB chung sập thì mọi pod unready, **mọi** endpoint trả 503, kể cả endpoint không cần DB.
+
+Chỉ đưa vào readiness dependency mà thiếu nó pod vô dụng; dependency phụ (recommendation, email) để circuit breaker lo.
 :::
+
+::::deep[Probe trên bản Spring Boot cũ và lỗi SIGTERM]
+- Bản Spring Boot cũ chỉ bật hai group khi phát hiện chạy trên Kubernetes hoặc khi đặt `management.endpoint.health.probes.enabled=true`.
+- Actuator ở port riêng thì probe có thể xanh trong khi port chính đã chết, nên dùng `add-additional-paths`.
+- Chi tiết `preStop` và lỗi `ENTRYPOINT` dạng shell nuốt SIGTERM có ở [12-Factor App](/posts/twelve-factor-app) và [bài hệ điều hành](/posts/he-dieu-hanh-kernel-process-thread).
+- Khi mọi pod unready, Service từ chối kết nối hoặc ingress trả 503. Tài liệu Spring Boot coi việc đưa DB vào readiness là quyết định tuỳ trường hợp.
+::::
 
 ## 6. Session và sticky session
 
-**Ý chính:** deploy giết pod, nên trạng thái trong bộ nhớ pod sẽ mất. Sticky session chỉ giảm triệu chứng; hãy đưa session ra ngoài (Redis, JDBC) hoặc dùng token không trạng thái.
+**Ý chính:** deploy giết pod nên trạng thái trong bộ nhớ pod sẽ mất; đưa session ra ngoài (Redis, JDBC) hoặc dùng token không trạng thái.
 
-- Sticky session (gắn người dùng vào một pod bằng cookie) làm tải lệch, và người dùng vẫn mất phiên khi pod đó bị thay.
+Sticky session (gắn người dùng vào một pod bằng cookie) chỉ giảm triệu chứng: tải lệch, và người dùng vẫn mất phiên khi pod đó bị thay.
 
 ::::deep[Canary, session dùng chung và kết nối dài]
 - Canary theo trọng số làm một người gặp bản cũ và mới xen kẽ; đổi hành vi API thì định tuyến canary theo user (header, cookie).
@@ -321,33 +359,39 @@ sequenceDiagram
 
 ## 7. Canary: nhìn gì và khi nào dừng
 
-**Ý chính:** so canary với nhóm bản cũ **cùng thời điểm**, theo các tín hiệu người dùng cảm nhận được: tỉ lệ lỗi, p99, và tốc độ đốt error budget. Dừng tự động khi vượt ngưỡng ghi sẵn.
+**Ý chính:** so canary với bản cũ **cùng lúc** theo tín hiệu người dùng thấy được; vượt ngưỡng ghi sẵn thì tự dừng.
 
 | Tín hiệu | Ví dụ ngưỡng dừng | Ghi chú |
 | --- | --- | --- |
 | Tỉ lệ lỗi 5xx | Canary > bản cũ + 0,5 điểm % | So tương đối, lỗi nền đổi theo giờ |
 | p99 latency | Canary > 1,2 × bản cũ | Trung bình che mất request chậm |
 | SLO burn rate | > 10 trong 10 phút | Burn rate = tỉ lệ lỗi / (1 − SLO) |
-| Saturation | CPU throttle, chờ connection, GC pause | Đúng nhưng tốn tài nguyên hơn |
-| Tín hiệu nghiệp vụ | Số đơn mỗi phút, tỉ lệ thanh toán thành công | Bắt lỗi "trả 200 nhưng sai" |
 
-Burn rate là error budget bị đốt nhanh gấp mấy lần mức cho phép: SLO 99,9% cho lỗi 0,1%, canary lỗi 0,5% là burn rate 5. Sổ tay SRE của Google cảnh báo khi burn rate 14,4 kéo dài một giờ, tức đã đốt 2% budget 30 ngày (xem [SLO và error budget](/posts/nguyen-tac-scalability-performance-availability)). Khi tín hiệu xấu lộ ra sau khi đã rollout hết, rollback là bước giảm thiệt hại đầu tiên trong [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
+Burn rate là error budget bị đốt nhanh gấp mấy lần mức cho phép: SLO 99,9% cho lỗi 0,1%, canary lỗi 0,5% là burn rate 5.
 
 :::pitfall[Canary 1% có quá ít request để kết luận]{level=senior}
-Service 20 request/giây, canary 1% chỉ nhận 0,2 request/giây: mười phút được 120 request. Một lỗi là 0,8%, không lỗi nào cũng không chứng minh gì. Tính trước số request cần thiết, tăng trọng số hoặc kéo dài bước, và gắn nhãn `version` vào metric và [trace](/posts/distributed-tracing-opentelemetry) để tách được hai nhóm.
+Service 20 request/giây, canary 1% chỉ nhận 0,2 request/giây: mười phút được 120 request, một lỗi đã là 0,8%. Tính trước số request cần rồi tăng trọng số hoặc kéo dài bước.
 :::
+
+::::deep[Ngưỡng burn rate và tách hai nhóm metric]
+- Sổ tay SRE của Google cảnh báo khi burn rate 14,4 kéo dài một giờ, tức đã đốt 2% budget 30 ngày (xem [SLO và error budget](/posts/nguyen-tac-scalability-performance-availability)).
+- Tín hiệu xấu lộ ra sau khi đã rollout hết thì rollback là bước giảm thiệt hại đầu tiên ([xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem)).
+- Canary ít request mà không lỗi nào cũng không chứng minh gì. Gắn nhãn `version` vào metric và [trace](/posts/distributed-tracing-opentelemetry) để tách được hai nhóm.
+
+| Tín hiệu phụ | Ví dụ | Ghi chú |
+| --- | --- | --- |
+| Saturation | CPU throttle, chờ connection, GC pause | Đúng nhưng tốn tài nguyên hơn |
+| Tín hiệu nghiệp vụ | Số đơn mỗi phút, tỉ lệ thanh toán thành công | Bắt lỗi "trả 200 nhưng sai" |
+::::
 
 ## 8. Checklist zero-downtime
 
 **Ý chính:** thiếu một chi tiết là mất vài request mỗi lần deploy.
 
-- [ ] Migration expand/contract, chạy trước code, tương thích bản N-1; API và message chỉ thêm field.
-- [ ] Ba probe tách biệt; liveness không gọi dependency.
 - [ ] `maxUnavailable: 0` hoặc đủ dư năng lực; có `minReadySeconds`.
-- [ ] `ENTRYPOINT` dạng exec, graceful shutdown, `preStop` sleep, grace period lớn hơn tổng thời gian tắt.
 - [ ] Không có trạng thái trong bộ nhớ pod; PDB cho service từ 2 pod.
 - [ ] Image tag cố định, lệnh rollback đã thử, tiêu chí canary bằng số.
-- [ ] Warm-up nếu pod mới khởi động làm p99 tăng (JIT, connection pool, cache cục bộ).
+- [ ] Warm-up nếu pod mới làm p99 tăng (JIT, connection pool, cache cục bộ).
 
 ## Bài tập
 
@@ -378,11 +422,12 @@ Dòng tạo giữa lúc backfill đã có cả ba cột nhờ R1, nên backfill 
 
 ## Ghi nhớ
 
-- So sánh được các chiến lược deploy theo rollback, chi phí và việc hai bản chạy song song.
-- Viết được kế hoạch expand/contract cho đổi tên cột, mỗi bước rollback về đâu.
-- Phân biệt startup, readiness, liveness, và biết vì sao liveness không được kiểm tra database.
-- Tính được số pod theo `maxSurge`/`maxUnavailable`, biết PDB bảo vệ khỏi cái gì.
-- Kể được thứ tự tắt pod và các tín hiệu dừng canary bằng số.
+- [ ] So sánh chiến lược theo rollback, chi phí, hai bản song song.
+- [ ] Expand/contract cho đổi tên cột, mỗi bước rollback về đâu.
+- [ ] Ba probe; vì sao liveness không kiểm tra database.
+- [ ] Tính số pod theo `maxSurge`/`maxUnavailable`; PDB bảo vệ khỏi cái gì.
+- [ ] Thứ tự tắt pod: gỡ endpoints, `preStop`, SIGTERM, chờ request.
+- [ ] Tín hiệu dừng canary bằng số.
 
 ## Từ vựng tiếng Anh
 

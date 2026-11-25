@@ -11,7 +11,7 @@ tags: [kafka, producer-config, consumer-config, offset-commit, spring-kafka, dur
 
 > **Kafka and message brokers** series: [1. Message brokers: four problems with request-response and how to choose a broker](/en/posts/message-broker-va-cach-chon) · [2. Why Kafka is fast and durable: the log, zero-copy, batching and replication](/en/posts/kafka-vi-sao-nhanh-va-ben) · **3. Tuning Kafka for your goal: throughput, latency, durability, availability**
 
-No set of Kafka settings maxes out throughput, latency, durability and availability at once. This post shows how to rank the four goals, then pick values for the producer, consumer, topics, brokers and Spring Boot 3, with a 3-broker lab to check them. Read [post 2](/en/posts/kafka-vi-sao-nhanh-va-ben) first for ISR, `acks` and batching.
+No set of Kafka settings maxes out throughput, latency, durability and availability at once. This post shows how to rank the four goals, then pick values for the producer, consumer, topics, brokers and Spring Boot 3. Read [post 2](/en/posts/kafka-vi-sao-nhanh-va-ben) first for ISR, `acks` and batching.
 
 :::summary
 - Ask "what do we prioritise?" before "what should `linger.ms` be?". Finance: durability first; ingestion: throughput first.
@@ -104,39 +104,39 @@ Two flows on one cluster may need nearly opposite settings. Put **safe defaults 
 
 ## 1. Rank your goals before touching any setting
 
-**Key idea:** the four goals pull settings in different directions, so rank them for each data flow's business needs before you pick any value.
+**Key idea:** the four goals pull settings in different directions; rank them for each flow's business needs before picking values.
 
 | Goal | Meaning | Settings that pull towards it |
 | --- | --- | --- |
 | **Throughput** | How many MB or messages per second | Large `linger.ms`, large `batch.size`, compression, `acks=1`, more partitions |
 | **Latency** | How long one message takes from producer to consumer | `linger.ms=0`, no or light compression, `fetch.min.bytes=1` |
 | **Durability** | An acknowledged record is never lost | `acks=all`, RF=3, `min.insync.replicas=2`, idempotence, unclean election off |
-| **Availability** | The system keeps accepting reads/writes when nodes die | Low min ISR, unclean election on, fast failure detection (small `session.timeout.ms`) |
+| **Availability** | Still accepts reads/writes when nodes die | Low min ISR, unclean election on, small `session.timeout.ms` |
 
-**ISR** (in-sync replicas): the replicas keeping up with the leader. **Unclean election**: letting a lagging replica become leader. **Idempotence**: the producer numbers its batches so the broker drops duplicates on retry.
+**ISR**: the replicas keeping up with the leader. **Unclean election**: letting a lagging replica become leader. **Idempotence**: the producer numbers its batches so the broker drops duplicates on retry.
 
-Two examples:
+| System | Priority order | Why |
+| --- | --- | --- |
+| Finance | durability > availability > latency > throughput | Better to stop for a few seconds than lose a transaction reported as successful |
+| Loading a data warehouse | throughput > availability > durability > latency | Hundreds of thousands of events per second; losing a few or being minutes late is fine |
 
-- **Finance**: durability > availability > latency > throughput. Better to stop accepting transactions for a few seconds than to lose one that was reported as successful.
-- **Loading a data warehouse**: throughput > availability > durability > latency. Hundreds of thousands of events per second; losing a few or being minutes late is fine.
-
-Priorities can change: an ingestion flow that only fed reports may later compute commissions, and then durability moves to the top.
-
+::::deep[Durability versus availability, defaults by version]
 :::tradeoff[Durability and availability pull against each other in `min.insync.replicas` and unclean election]{level=senior}
 - **Durability**: `min.insync.replicas=2` (RF=3) and `unclean.leader.election.enable=false`. When the ISR shrinks to 1, or only a lagging replica is left, the partition **stops accepting writes** or goes offline, but no acknowledged record is lost.
 - **Availability**: `min.insync.replicas=1` and unclean election allowed. Writes almost always succeed, but an acknowledged record may live on one machine only and is lost when a lagging replica becomes leader.
 - There's no universally right value. Ask the business: what does losing one record cost, and what does a minute without writes cost?
 :::
 
-Before the tables:
-
+- Priorities can change: an ingestion flow that only fed reports may later compute commissions, and then durability moves to the top.
 - **Defaults change by client version**: since 3.0 the producer defaults to `acks=all` and `enable.idempotence=true`; since 4.0 `linger.ms=5`; 2.x clients still default to `acks=1`. Set them explicitly and keep clients up to date.
 - **Throughput bands**: low under 10K messages/s, moderate 10K–100K, high 100K–1M.
-- The values below are **starting points**: benchmark, monitor, tune.
+- The values in the tables are **starting points**: benchmark, monitor, tune.
+- Availability also relies on fast failure detection (small `session.timeout.ms`).
+::::
 
 ## 2. Producer
 
-**Key idea:** the producer decides most of the trade-off: `acks` and idempotence for durability; `linger.ms`, `batch.size` and compression for throughput or latency.
+**Key idea:** `acks` and idempotence decide durability; `linger.ms`, `batch.size` and compression decide throughput versus latency.
 
 | Setting | Throughput | Latency | Durability |
 | --- | --- | --- | --- |
@@ -146,7 +146,7 @@ Before the tables:
 | `batch.size` | 32768–65536 | 16384 | 16384 |
 | `compression.type` | `zstd` | `none` or `lz4` | `lz4` |
 
-`linger.ms` is how long the producer waits to fill a batch; a full batch is sent immediately.
+`linger.ms` is how long the producer waits to fill a batch; a full batch is sent immediately. `KafkaTemplate.send()` is asynchronous: catch errors in `whenComplete`, not with `try/catch`.
 
 ::::deep[Full producer table and the `delivery.timeout.ms` trap]
 | Setting | Throughput | Latency | Durability | Notes |
@@ -166,29 +166,45 @@ To fail fast, people set `delivery.timeout.ms=30000`. With the default `request.
 
 For a short timeout, lower both, e.g. `request.timeout.ms=10000` and `delivery.timeout.ms=15000`. `delivery.timeout.ms` bounds the send plus all of its retries.
 :::
-::::
 
 Durability settings only help if the code actually sees send failures:
 
 - `KafkaTemplate.send()` is asynchronous: errors (expired `delivery.timeout.ms`, `NotEnoughReplicasException`) live in the returned `CompletableFuture`, so a `try/catch` around `send()` never catches them; handle them in `whenComplete`.
 - When the event goes with a DB write, `acks=all` doesn't save you from a dual write (writing to two places where one can fail): you need a transactional outbox.
+::::
 
 ## 3. Consumer
 
-**Key idea:** the most important consumer decision is when to commit offsets; after that, a separate `group.id` per service and a cooperative assignor so rebalances don't stop the whole group.
+**Key idea:** the most important decision is when to commit offsets; then a per-service `group.id` and a cooperative assignor.
 
-An **offset** is how far a consumer group has read in a partition. A **rebalance** is the group redistributing partitions among its consumers (when one joins, leaves or dies).
+**Offset**: how far a group has read in a partition. **Rebalance**: the group redistributing partitions when a consumer joins, leaves or dies.
 
 - A per-service `group.id` (e.g. `wallet-balance`): two services sharing a group **split** the messages.
 - `enable.auto.commit=false` for important data (a common suggestion is `true`).
 - `auto.offset.reset` only applies when the group **has no committed offset** or it has expired.
 - `max.poll.interval.ms` (5 minutes by default): processing one batch for longer gets the consumer kicked out of the group.
 
+:::pitfall[Auto-commit can both lose and duplicate messages]{level=senior}
+Auto-commit commits the offsets **of records already returned by `poll`** every `auto.commit.interval.ms` (5 s).
+
+| Processing | On crash |
+| --- | --- |
+| Synchronously inside the poll loop | Reprocesses up to 5 s of data (**duplicates**) |
+| Handed to a thread pool, then `poll` again | Offsets committed before work finished: **lost** |
+
+For payments: disable auto-commit and commit after an idempotent write.
+:::
+
+| Rebalance | How it runs | Effect |
+| --- | --- | --- |
+| **Eager** (`RangeAssignor`, `RoundRobinAssignor`) | Every consumer revokes all its partitions | The whole group stops |
+| **Cooperative** (`CooperativeStickyAssignor`) | Only partitions changing owner are revoked, over two rounds | The rest keep running |
+
 ::::deep[Full consumer table, checking `auto.offset.reset`, and the KIP-848 protocol]
 | Setting | Suggestion | Notes |
 | --- | --- | --- |
 | `group.id` | A specific per-service name, e.g. `wallet-balance` | Two services sharing a group **split** messages instead of each getting all of them |
-| `enable.auto.commit` | Often suggested as `true`; for important data use `false` and commit after processing | See the pitfall below |
+| `enable.auto.commit` | Often suggested as `true`; for important data use `false` and commit after processing | See the pitfall above |
 | `auto.offset.reset` | `latest` or `earliest` | Only applies when the group **has no committed offset** or the offset has expired |
 | `partition.assignment.strategy` | `CooperativeStickyAssignor` | Incremental rebalancing, the whole group doesn't stop |
 | `fetch.min.bytes` | 1 (latency) / 50,000 (throughput) | Works with `fetch.max.wait.ms` (500 ms default) |
@@ -198,36 +214,27 @@ An **offset** is how far a consumer group has read in a partition. A **rebalance
 
 Checking `auto.offset.reset` on the lab: topic `payments` already held 12 records. A new group with `latest` read 0 of them, a new group with `earliest` read all 12. The consumer in section 5, run a second time with `earliest`, processed 0 records, because the group had committed offsets so `auto.offset.reset` no longer applied.
 
+Auto-commit (`enable.auto.commit=true`) commits during a later `poll` or on close. Instead of committing yourself, you can let the Spring Kafka container commit.
+
+Eager was the old default, "stop-the-world": even unaffected consumers stop. Cooperative means far less disruption during rolling deploys or autoscaling, at the cost of two rounds. Switching a live group from eager to cooperative takes two rolling deploys (first list both assignors, then drop the old one).
+
 :::til[Kafka 4.0 ships a new consumer group protocol (KIP-848)]{level=senior}
 Since Kafka 4.0 the new rebalance protocol is GA: set `group.protocol=consumer` on the client (the brokers must be 4.0+ too). Partition assignment moves to the broker, rebalances are incremental by default and there's no group-wide synchronisation barrier. The assignor is picked with `group.remote.assignor`, and `partition.assignment.strategy` is no longer used. With client 4.1, setting `session.timeout.ms`, `heartbeat.interval.ms` or `partition.assignment.strategy` together with `group.protocol=consumer` makes the consumer throw `ConfigException` at startup ([verified in the consumer group post](/en/posts/kafka-consumer-group-rebalance-va-liveness)). With both cluster and clients on 4.x, try it before fine-tuning the old assignors.
 :::
 ::::
 
-:::pitfall[Auto-commit can both lose and duplicate messages]{level=senior}
-With `enable.auto.commit=true`, the client commits the offsets **of records already returned by `poll`** every `auto.commit.interval.ms` (5 s), during a later `poll` or on close.
-
-- Processing synchronously inside the poll loop: at-least-once, a crash reprocesses up to 5 s of data (**duplicates**).
-- Handing records to a thread pool or internal queue and polling on: offsets get committed before processing finishes, and a crash **loses** those records.
-
-For payments: disable auto-commit and commit after processing (with idempotent writes), or let the Spring Kafka container commit.
-:::
-
-:::tradeoff[Eager vs cooperative rebalancing]{level=senior}
-- **Eager** (`RangeAssignor`, `RoundRobinAssignor`, the old default): every rebalance makes every consumer **revoke all** its partitions and get them back. The whole group stops ("stop-the-world"), even unaffected consumers.
-- **Cooperative** (`CooperativeStickyAssignor`): only partitions that change owner are revoked, over two rounds; the rest keep running. Far less disruption during rolling deploys or autoscaling, at the cost of two rounds.
-- Switching a live group from eager to cooperative takes two rolling deploys (first list both assignors, then drop the old one).
-:::
-
 ## 4. Topics and brokers
 
-**Key idea:** RF=3, `min.insync.replicas=2` and no auto-created topics are the safe defaults; the partition count is a trade-off between ordering and throughput.
+**Key idea:** RF=3, `min.insync.replicas=2` and no auto-created topics are the safe defaults; the partition count trades ordering for throughput.
 
 - `replication.factor=3`: survives one broker failure. `min.insync.replicas=2`: goes with `acks=all`.
 - `unclean.leader.election.enable`: `false` for durability, `true` for availability; can be overridden per topic.
 - `auto.create.topics.enable=false`: a typo in a topic name doesn't create a 1-partition, RF-1 topic.
 - `offsets.retention.minutes` around a month (default 7 days): a group idle for longer loses its offsets.
 
-::::deep[Full topic and broker table, and the expired-offset trap]
+Partitions: 1 partition gives total ordering but only one consumer works; with many, ordering holds only **per key**, which is usually enough.
+
+::::deep[Full topic and broker table, the expired-offset trap, choosing a partition count]
 | Scope | Setting | Suggestion | Why |
 | --- | --- | --- | --- |
 | Topic | `partitions` | 1 if you need total ordering; more for throughput | See the formula in post 2 |
@@ -245,19 +252,19 @@ For payments: disable auto-commit and commit after processing (with idempotent w
 :::pitfall[A group idle longer than `offsets.retention.minutes` loses its offsets and rereads or skips data]{level=mid}
 The committed offsets of a group with no active consumers are deleted after `offsets.retention.minutes` (7 days by default). A monthly batch job, or a service switched off for two weeks, comes back and applies `auto.offset.reset`: `earliest` reprocesses the whole retention window, `latest` silently skips everything produced while it was away. Raise `offsets.retention.minutes` (a common suggestion is about a month) and monitor inactive groups.
 :::
-::::
 
 :::tradeoff[One partition for total ordering, or many partitions for throughput]{level=senior}
 - **1 partition**: every record has a single order, but only one consumer in the group does any work and throughput is capped by one broker.
 - **Many partitions**: parallelism and high throughput, with ordering only **per key**. Most business flows only need per-entity order (per account, per order), so picking the right key is enough.
 - Only choose 1 partition when you truly need total ordering and the load is small (say, a stream of configuration commands); don't choose it "just to be safe".
 :::
+::::
 
 ## 5. Spring Boot 3: configuration in `application.yml`
 
-**Key idea:** Spring Boot maps `spring.kafka.*` onto the client. The Spring Kafka container commits offsets instead of auto-commit, and you need an error handler with a DLT so failed messages don't vanish.
+**Key idea:** the Spring Kafka container commits offsets instead of auto-commit; you need an error handler with a DLT so failed messages don't vanish.
 
-An example for a wallet service that prioritises durability:
+An example for a wallet service that prioritises durability (Spring Boot maps `spring.kafka.*` onto the client):
 
 ```yaml
 spring:
@@ -284,7 +291,7 @@ spring:
       concurrency: 3          # 3 consumers per instance; total consumers shouldn't exceed partitions
 ```
 
-A **DLT** (dead letter topic) holds messages that still fail after all retries, so you can inspect them later instead of blocking the flow.
+**DLT** (dead letter topic): holds messages that still fail after all retries. Without one, `DefaultErrorHandler` retries 9 times and then **drops** the record.
 
 ::::deep[Listener, error handler with a DLT, and the plain Java consumer that ran]
 ```java
@@ -336,24 +343,23 @@ try {
     consumer.close();
 }
 ```
-::::
 
 :::pitfall[In Spring Kafka, `enable.auto.commit` defaults to false and the container commits]{level=mid}
 Generic guides recommend `enable.auto.commit=true`, but Spring Kafka (since 2.3) sets it to `false` unless you declare it. The container commits according to `AckMode` (default `BATCH`: commit once the listener has processed the whole batch from one `poll`). Turning auto-commit on takes you back to time-based commits and loses that control.
 
 A second trap: `DefaultErrorHandler` by default retries 9 times with no delay and then **logs and skips** the record. Without a `DeadLetterPublishingRecoverer`, failed messages silently disappear.
 :::
+::::
 
 ## 6. Case study: two configurations for two systems
 
-**Key idea:** two flows on one cluster can need almost opposite configurations; rank each flow on its own before filling in the table.
+**Key idea:** two flows on one cluster can need almost opposite configurations.
 
-**Context.** (A) wallet transactions, about 2,000 messages/s; a transaction reported as successful must never be lost. (B) app clickstream, 150,000 events/s at peak, for analytics; losing a few events and being minutes late is fine.
-
-**Ranking.** (A) durability > availability > latency > throughput. (B) throughput > availability > durability > latency.
+(A) wallet transactions, ~2,000 messages/s, must never be lost. (B) app clickstream, 150,000 events/s at peak; losing a few events and being minutes late is fine.
 
 | | (A) Wallet transactions | (B) Clickstream |
 | --- | --- | --- |
+| Ranking | durability > availability > latency > throughput | throughput > availability > durability > latency |
 | Producer `acks` | `all` | `1` |
 | `enable.idempotence` | `true` | `false` (goes with `acks=1`; rare duplicates accepted) |
 | `linger.ms` / `batch.size` | 5 / 16 KB | 50 / 128 KB |
@@ -364,32 +370,45 @@ A second trap: `DefaultErrorHandler` by default retries 9 times with no delay an
 | Consumer commit | Auto-commit off, commit after an idempotent DB write | Auto-commit or per-batch commit |
 | `fetch.min.bytes` | 1 | 100,000 |
 | Retention | 30 days (reconciliation, replay) | 3 days |
+| Risk | Two brokers down stops writes: alert on `UnderMinIsrPartitionCount > 0` | Unclean leader election can lose records |
+| **Consumer lag** threshold | Seconds | Minutes |
 
-**Risks and monitoring.**
-
-- (A) stops accepting writes if two brokers die at once. That's deliberate, so alert on `UnderMinIsrPartitionCount > 0` and have a runbook.
+::::deep[Risks, consumer lag, and one config for every topic]
+- (A) stopping writes when two brokers die at once is deliberate, so you need the alert and a runbook.
 - (B) can lose records on an unclean leader election, so analytics numbers may be slightly off.
-- Both need **consumer lag** monitoring (how many messages the consumer hasn't caught up on): (A) with a threshold of seconds, (B) of minutes.
+- **Consumer lag**: how many messages the consumer hasn't caught up on.
 
 :::pitfall[One configuration for every topic is the wrong configuration for at least one of them]{level=mid}
 Broker defaults set for the transaction flow (min ISR 2, unclean off) make clickstream stop ingesting during an incident; defaults set for clickstream put transactions at risk. Keep safe defaults on the broker, override per topic (`kafka-configs --alter --entity-type topics`) for throughput-first flows, and give each flow its own producer config. Write down why each value was chosen in the design doc so nobody "optimises" it by mistake later.
 :::
+::::
 
 ## 7. Benchmark, monitor, tune
 
-**Key idea:** a table won't give you optimal values; measure with real data, watch the right metrics, change one setting at a time.
+**Key idea:** measure with real data, watch the right metrics, change one setting at a time.
 
-1. **Benchmark** with real message sizes: `kafka-producer-perf-test --topic t --num-records 1000000 --record-size 1024 --throughput -1 --producer-props acks=all linger.ms=10` and `kafka-consumer-perf-test`. Measure p99 latency, not just average throughput.
-2. **Monitor**: consumer lag per group/partition; `UnderReplicatedPartitions`, `UnderMinIsrPartitionCount`, `OfflinePartitionsCount`; request latency (`RequestMetrics` for produce/fetch); producer `record-error-rate`, `request-latency-avg`, `batch-size-avg`, `compression-rate-avg`; rebalance counts.
-3. **Tune** one setting at a time and record the results.
+| Step | What to do |
+| --- | --- |
+| 1. Benchmark | `kafka-producer-perf-test`, `kafka-consumer-perf-test` with real message sizes; measure p99 latency |
+| 2. Monitor | Consumer lag, `UnderMinIsrPartitionCount`, `OfflinePartitionsCount`, `record-error-rate`, rebalance counts |
+| 3. Tune | One setting at a time, record the results |
+
+::::deep[Benchmark command and metric list]
+- Command: `kafka-producer-perf-test --topic t --num-records 1000000 --record-size 1024 --throughput -1 --producer-props acks=all linger.ms=10`. Measure p99 latency, not just average throughput.
+- Broker: `UnderReplicatedPartitions`, `UnderMinIsrPartitionCount`, `OfflinePartitionsCount`; request latency (`RequestMetrics` for produce/fetch).
+- Producer: `record-error-rate`, `request-latency-avg`, `batch-size-avg`, `compression-rate-avg`.
+- Consumer lag per group/partition.
+::::
 
 ## 8. Lab: a 3-broker KRaft cluster with docker compose
 
-**Key idea:** bring up 3 KRaft brokers (Kafka managing its own metadata, no ZooKeeper), stop one, and watch the ISR shrink while `acks` and min ISR decide whether writes succeed.
+**Key idea:** bring up 3 KRaft brokers (no ZooKeeper), stop one, and watch the ISR shrink while `acks` and min ISR decide whether writes succeed.
 
-Docker compose creates and tears down clusters quickly, isolates resources and runs anywhere. My file ran with image `confluentinc/cp-kafka:7.5.3`, every node both broker and controller (production should run dedicated controllers).
+Image `confluentinc/cp-kafka:7.5.3`, every node both broker and controller (production should run dedicated controllers).
 
 ::::deep[The docker compose file and lab commands]
+KRaft: Kafka manages its own metadata. Docker compose creates and tears down clusters quickly, isolates resources and runs anywhere.
+
 Repeat the `kafka1` block for `kafka2` and `kafka3`, changing `KAFKA_NODE_ID`, `container_name`, hostname and the ports 19093 and 19094:
 
 ```yaml
@@ -461,11 +480,12 @@ That's at-least-once delivery plus an idempotent consumer, i.e. an exactly-once 
 
 ## Remember
 
-- Rank the four goals for a concrete flow and name the matching `acks`, min ISR, `linger.ms`, compression and unclean election values.
-- Explain why durability and availability pull against each other in `min.insync.replicas` and unclean election.
-- Know when auto-commit loses messages, when it duplicates them, and how to commit safely for payments.
-- Tell eager from cooperative rebalancing, and know what KIP-848 changes in Kafka 4.0.
-- Explain why you keep safe broker defaults and override per topic, and which metrics you watch.
+- [ ] Rank the four goals per flow before picking `acks`, min ISR, `linger.ms`, compression and unclean election.
+- [ ] Durability and availability pull against each other in `min.insync.replicas` and unclean election.
+- [ ] Auto-commit duplicates with synchronous processing, loses with asynchronous; commit after an idempotent write.
+- [ ] Eager stops the whole group, cooperative moves only what must move; KIP-848 in Kafka 4.0.
+- [ ] Safe defaults on brokers, override per topic; set values explicitly since defaults change by version.
+- [ ] Spring Kafka needs an error handler with a DLT; benchmark, monitor lag, change one setting at a time.
 
 ## Useful phrases for interviews
 

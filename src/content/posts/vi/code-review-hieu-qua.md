@@ -11,20 +11,18 @@ tags: [code-review, pull-request, review-comments, static-analysis, archunit]
 
 > Cụm bài **Code review**: **1. Mục tiêu, quy trình và cách viết comment** · [2. Giải quyết bất đồng và review mẫu](/posts/code-review-bat-dong-va-review-mau)
 
-Review hay hỏng theo hai kiểu: hình thức (approve PR 1.500 dòng trong hai phút) hoặc thành chiến trường (ba mươi comment về đặt tên, cãi cả tuần). Bài này gom những gì cần để review có ích: mục tiêu, checklist, quy trình, kích thước PR, cách viết comment và công cụ. [Bài 2](/posts/code-review-bat-dong-va-review-mau) nói về cách xử lý bất đồng, kèm hai buổi review mẫu trên code thật.
-
-Bài liên quan: [Git và commit convention](/posts/git) cho phía tác giả; [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) cho những gì reviewer nhìn vào khi đánh giá độ dễ đọc.
+Review hay hỏng theo hai kiểu: hình thức (approve PR 1.500 dòng trong hai phút) hoặc thành chiến trường (ba mươi comment về đặt tên, cãi cả tuần). Bài này gom mục tiêu, checklist, quy trình, kích thước PR, cách viết comment và công cụ. [Bài 2](/posts/code-review-bat-dong-va-review-mau) nói về xử lý bất đồng, kèm hai buổi review mẫu trên code thật.
 
 :::summary
-- Hai mục tiêu: kiểm soát chất lượng (sản phẩm và codebase) và phát triển con người. Kèm theo: kiến thức lan ra, tăng bus factor.
-- Đọc theo thứ tự: mô tả PR → test → file thiết kế (interface, entity, migration) → chi tiết. Đừng chỉ đọc diff.
-- PR nhỏ được review kỹ. Google: ~100 dòng là hợp lý, 1.000 là quá lớn. Con số 400 dòng đến từ nghiên cứu SmartBear tại Cisco, không phải Google.
+- Hai mục tiêu: kiểm soát chất lượng và phát triển con người; kèm theo là tăng bus factor.
+- Đọc mô tả PR → test → file thiết kế → chi tiết. Đừng chỉ đọc diff.
+- PR nhỏ được review kỹ. Google: ~100 dòng là hợp lý, 1.000 là quá lớn; 400 dòng là của SmartBear tại Cisco.
 - Mọi comment có nhãn: `TODO` chặn merge; `NIT`, `OPTIONAL`, `FYI` không chặn.
 - Comment về code, không về người; giải thích vì sao và đưa phương án.
-- Máy kiểm tra được gì thì để CI làm (format, lint, ArchUnit, secret); người review lo thiết kế và hành vi.
+- Máy kiểm được gì thì để CI (format, lint, ArchUnit, secret); người lo thiết kế và hành vi.
 - Bẫy số 1: comment không nhãn biến mọi góp ý khẩu vị thành điều kiện merge.
 
-**Hình dung:** review giống biên tập viên đọc bản thảo: máy soát chính tả, còn người đọc để hỏi "câu chuyện có đúng và dễ hiểu không".
+**Hình dung:** review giống biên tập viên đọc bản thảo: máy soát chính tả, còn người hỏi "câu chuyện có đúng và dễ hiểu không".
 :::
 
 ::::sheet
@@ -96,28 +94,44 @@ Comment về **code**, không về người; giải thích vì sao và đưa ph�
 
 ## 1. Review để làm gì
 
-**Ý chính:** để kiểm soát chất lượng và để người trong team học lẫn nhau. Review không thay test, cũng không phải chỗ áp khẩu vị cá nhân.
+**Ý chính:** kiểm soát chất lượng và để người trong team học lẫn nhau; không thay test, không áp khẩu vị cá nhân.
 
-1. **Kiểm soát chất lượng**, ở hai tầng:
-   - **Sản phẩm**: bug, lỗ hổng bảo mật, hành vi sai so với yêu cầu.
-   - **Codebase**: thiết kế, khả năng bảo trì, tính nhất quán. Test không đo được những thứ này, nhưng chúng quyết định tốc độ của team sau sáu tháng.
-2. **Phát triển con người.** Hard skill: reviewer học phần code mình chưa biết, tác giả học cách làm tốt hơn. Soft skill: tác giả tập trình bày thay đổi, reviewer tập góp ý sao cho người ta muốn nghe.
+| Mục tiêu | Gồm |
+| --- | --- |
+| Chất lượng sản phẩm | Bug, lỗ hổng bảo mật, hành vi sai so với yêu cầu |
+| Chất lượng codebase | Thiết kế, bảo trì, tính nhất quán: test không đo được |
+| Phát triển con người | Reviewer và tác giả học lẫn nhau |
 
-Hệ quả phụ: **kiến thức lan ra**. Mỗi phần code có ít nhất hai người hiểu, nên một người nghỉ không làm team đứng (tăng "bus factor" — số người team mất đi thì dự án đứng). Tìm mọi bug là việc của test và CI. Dùng review như một buổi dạy người mới (hỏi trước khi chỉ, giải thích vì sao, mỗi PR chỉ 2–3 điểm học chính) có ở [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer).
+Hệ quả phụ: **kiến thức lan ra**, mỗi phần code có ít nhất hai người hiểu (tăng "bus factor"). Tìm mọi bug là việc của test và CI.
 
 :::tradeoff[Review trước khi merge, sau khi merge, hay pair programming]{level=senior}
-- **Trước khi merge** (mặc định của GitHub/GitLab): chặn lỗi trước khi vào nhánh chính, để lại lịch sử thảo luận. Giá: độ trễ chờ review, dễ thành nút cổ chai.
-- **Sau khi merge** (cho thay đổi nhỏ của team tin nhau, có feature flag và rollback nhanh): không chặn luồng, nhưng lỗi đã vào nhánh chính, có thể đã lên production.
-- **Pair/mob programming**: review liên tục lúc viết, phản hồi ngay, nhưng tốn hai người cho một việc và không để lại bản ghi.
+| Cách | Được | Mất |
+| --- | --- | --- |
+| **Trước khi merge** (mặc định GitHub/GitLab) | Chặn lỗi sớm, có lịch sử thảo luận | Chờ review, nút cổ chai |
+| **Sau khi merge** | Không chặn luồng | Lỗi có thể đã lên production |
+| **Pair/mob programming** | Phản hồi ngay | Hai người một việc, không có bản ghi |
 
-Nhiều team trộn: pair cho phần khó hoặc người mới; review trước merge cho mọi thứ chạm tiền, bảo mật hay schema; "merge rồi review" cho tài liệu và cấu hình nhỏ.
+Nhiều team trộn: pair cho phần khó, trước merge cho tiền, bảo mật, schema.
 :::
+
+::::deep[Bus factor, kỹ năng mềm và review như buổi dạy]
+- Bus factor: số người team mất đi thì dự án đứng. Mỗi phần code có hai người hiểu thì một người nghỉ không làm team đứng.
+- Hard skill là học code và cách làm; soft skill là tác giả tập trình bày thay đổi, reviewer tập góp ý sao cho người ta muốn nghe.
+- Codebase quyết định tốc độ của team sau sáu tháng. Reviewer học phần code mình chưa biết, tác giả học cách làm tốt hơn.
+- Trộn đầy đủ: pair cho phần khó hoặc người mới; review trước merge cho mọi thứ chạm tiền, bảo mật hay schema; "merge rồi review" cho tài liệu và cấu hình nhỏ.
+- Review sau khi merge hợp với thay đổi nhỏ của team tin nhau, có feature flag và rollback nhanh.
+- Dùng review như một buổi dạy người mới (hỏi trước khi chỉ, giải thích vì sao, mỗi PR chỉ 2–3 điểm học chính): xem [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer).
+::::
 
 ## 2. Review cái gì: checklist
 
-**Ý chính:** checklist gồm bảy mục: chức năng, thiết kế, độ dễ đọc, tính nhất quán, test, tài liệu, và **khen điểm tốt**. Với backend, thêm concurrency/transaction, lỗi và timeout, bảo mật, hiệu năng, tương thích dữ liệu, và khả năng quan sát.
+**Ý chính:** bảy mục chung cộng sáu mục riêng cho backend, đọc theo đúng thứ tự.
 
-Thứ tự đọc quan trọng không kém: **mô tả PR** (biết mục đích) → **test** (biết hành vi mong muốn) → **file lớn nhất về thiết kế** (interface, entity, migration) → chi tiết. Đọc theo thứ tự file GitHub sắp dễ sa vào chi tiết trước khi hiểu tổng thể.
+| Chung | Thêm cho backend |
+| --- | --- |
+| Chức năng, thiết kế, độ dễ đọc, tính nhất quán, test, tài liệu, **khen điểm tốt** | Concurrency/transaction, lỗi và timeout, bảo mật, hiệu năng, tương thích dữ liệu, khả năng quan sát |
+
+Thứ tự đọc: **mô tả PR** (mục đích) → **test** (hành vi mong muốn) → **file lớn nhất về thiết kế** (interface, entity, migration) → chi tiết.
 
 ::::deep[Bảng checklist đầy đủ cho Java/Spring, kèm câu hỏi và ví dụ]
 | Khía cạnh | Câu hỏi | Ví dụ backend |
@@ -138,22 +152,20 @@ Thứ tự đọc quan trọng không kém: **mô tả PR** (biết mục đích
 ::::
 
 :::pitfall[Chỉ đọc phần diff là bỏ sót bug nằm ở phần không đổi]{level=mid}
-Diff không cho thấy những chỗ **lẽ ra phải đổi theo**:
-
-- đổi ý nghĩa giá trị trả về của method mà không xem chỗ gọi;
-- thêm giá trị enum mà không xem các `switch` trên enum đó;
-- thêm cột mà không có migration; sửa entity mà không sửa DTO và API doc.
-
-Khi thay đổi chạm method public hay kiểu dữ liệu dùng chung, mở IDE (hoặc "find usages" của nền tảng review) để xem chỗ dùng.
+Diff không cho thấy chỗ **lẽ ra phải đổi theo**: chỗ gọi khi đổi giá trị trả về, các `switch` khi thêm enum, migration khi thêm cột, DTO và API doc khi sửa entity. Mở IDE ("find usages") để xem chỗ dùng.
 :::
+
+::::deep[Thứ tự đọc và độ dễ đọc]
+- Đọc theo thứ tự file GitHub sắp dễ sa vào chi tiết trước khi hiểu tổng thể.
+- "Find usages" cũng có trên nền tảng review; dùng khi thay đổi chạm method public hay kiểu dữ liệu dùng chung.
+- Những gì reviewer nhìn vào khi đánh giá độ dễ đọc: [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+::::
 
 ## 3. Quy trình
 
-**Ý chính:** thay đổi nhỏ → peer review bất đồng bộ trên MR; thay đổi lớn → group review trong một buổi. Tác giả chịu phần lớn trách nhiệm: tự review, viết mô tả, chỉ gán reviewer khi CI xanh. Code do AI agent viết cũng vậy: tác giả tự kiểm chứng trước khi nhờ review.
+**Ý chính:** tác giả chịu phần lớn trách nhiệm; nhỏ thì peer review, lớn thì group review.
 
-Peer review cần một (hoặc hai) reviewer. Group review: tác giả trình bày thiết kế và điểm rủi ro cho nhóm liên quan. Với thay đổi kiến trúc, nên duyệt design doc **trước** khi viết code, để buổi review code không thành buổi cãi thiết kế.
-
-Một luồng review gọn:
+Peer review: bất đồng bộ trên MR, một (hoặc hai) reviewer. Group review: tác giả trình bày thiết kế và điểm rủi ro cho nhóm. Thay đổi kiến trúc thì duyệt design doc **trước** khi viết code.
 
 ```mermaid
 flowchart TD
@@ -172,11 +184,7 @@ flowchart TD
   H -- không --> J[Reviewer approve, merge]
 ```
 
-**Phía tác giả:**
-
-- Tự đọc lại diff trước. Phần lớn lỗi vặt (log debug quên xoá, file thừa) bị bắt ở đây.
-- Viết mô tả: vì sao, thay đổi gì, test thế nào, rủi ro và cách rollback (template bên dưới).
-- Chỉ gán reviewer khi CI xanh: reviewer không nên đọc code chưa biên dịch.
+**Phía tác giả:** tự đọc lại diff trước, viết mô tả (vì sao, thay đổi gì, test thế nào, rủi ro và cách rollback), chỉ gán reviewer khi CI xanh.
 
 ```markdown
 ## Vì sao
@@ -194,43 +202,65 @@ Booking bị tạo trùng khi client retry (ticket BOOK-142).
 - Dữ liệu cũ có 12 request_id trùng: đã gộp ở V41. Rollback: drop index, code cũ vẫn chạy.
 ```
 
-**Phía reviewer:** đọc theo checklist, trả lời **nhanh**. Google đặt tối đa một ngày làm việc cho lần phản hồi đầu; nhiều team đặt vài giờ. Review chậm làm tác giả chuyển việc rồi phải nạp lại bối cảnh, và khuyến khích PR to ("đằng nào cũng chờ lâu").
+**Phía reviewer:** đọc theo checklist, trả lời **nhanh**. Google đặt tối đa một ngày làm việc cho lần phản hồi đầu; nhiều team đặt vài giờ.
+
+::::deep[Vì sao tự review, CI xanh và phản hồi nhanh]
+- Duyệt design doc trước để buổi review code không thành buổi cãi thiết kế. Group review dành cho nhóm liên quan.
+- Tự review bắt phần lớn lỗi vặt: log debug quên xoá, file thừa.
+- Reviewer không nên đọc code chưa biên dịch.
+- Code do AI agent viết cũng vậy: tác giả tự kiểm chứng trước khi nhờ review.
+- Review chậm làm tác giả chuyển việc rồi phải nạp lại bối cảnh, và khuyến khích PR to ("đằng nào cũng chờ lâu").
+- Phía tác giả: [Git và commit convention](/posts/git).
+::::
 
 ## 4. Kích thước thay đổi
 
-**Ý chính:** thay đổi nhỏ thì review nhanh, kỹ và ra code tốt hơn. Hay gặp câu "Google khoảng 250 dòng, giữ dưới 400 dòng": ý đúng, nhưng con số trích sai nguồn.
+**Ý chính:** nhỏ thì review nhanh, kỹ và ra code tốt hơn; câu "Google khoảng 250 dòng, giữ dưới 400 dòng" trích sai nguồn.
 
 :::pitfall[Con số 250 dòng của Google là trích sai nguồn]{level=mid}
-- **Google** (eng-practices, phần "small CLs"): khoảng **100 dòng** thường hợp lý, **1.000 dòng** thường quá lớn, tuỳ reviewer đánh giá.
-- **200–400 dòng** đến từ nghiên cứu của SmartBear tại Cisco: khả năng phát hiện lỗi giảm rõ khi một lần review vượt ~400 dòng, đọc nhanh hơn ~500 dòng/giờ, hoặc kéo dài quá 60–90 phút.
+| Nguồn | Nói gì |
+| --- | --- |
+| **Google** (eng-practices, "small CLs") | Khoảng **100 dòng** thường hợp lý, **1.000 dòng** thường quá lớn, tuỳ reviewer |
+| **SmartBear tại Cisco** | **200–400 dòng**: phát hiện lỗi giảm rõ khi vượt ~400 dòng, đọc nhanh hơn ~500 dòng/giờ, hoặc quá 60–90 phút |
 
-Cả hai cùng kết luận: nhỏ hơn thì tốt hơn. Khi trích trong tài liệu team, ghi đúng nguồn.
+Cả hai cùng kết luận nhỏ hơn thì tốt hơn; khi trích, ghi đúng nguồn.
 :::
 
-Cách chia một thay đổi lớn:
-
-- **Tách refactor khỏi thay đổi hành vi.** PR 1 đổi tên, dời file, tách method (test cũ vẫn xanh); PR 2 mới thêm logic. PR 1 review rất nhanh vì chỉ cần kiểm "không đổi hành vi".
-- **Xếp chồng PR** (stacked PRs): PR 2 dựa trên nhánh của PR 1, mỗi PR review riêng.
-- **Feature flag**: merge từng phần chưa bật, bật khi đủ.
-- **Migration riêng, kiểu expand/contract**: thêm cột mới (expand), deploy code ghi cả hai, backfill, chuyển đọc sang cột mới, rồi mới xoá cột cũ (contract). Mỗi bước một PR.
-- **Thay đổi sinh tự động** (format toàn repo, code generate, nâng version thư viện) ở PR riêng, ghi rõ trong mô tả.
+| Cách chia | Làm thế nào |
+| --- | --- |
+| Tách refactor khỏi hành vi | PR 1 đổi tên, dời file; PR 2 thêm logic |
+| Stacked PRs | PR 2 dựa trên nhánh PR 1 |
+| Feature flag | Merge từng phần chưa bật |
+| Migration expand/contract | Mỗi bước một PR |
+| Thay đổi sinh tự động | Format, code generate, nâng version: PR riêng |
 
 :::tradeoff[Một PR lớn hay nhiều PR nhỏ xếp chồng]{level=mid}
-- **Một PR lớn**: thấy toàn cảnh một lần, không quản lý nhiều nhánh. Nhưng review chậm và nông, rủi ro dồn vào một lần merge, khó rollback một phần.
-- **Nhiều PR nhỏ**: mỗi PR review kỹ trong 15–30 phút, merge sớm, ít xung đột. Đổi lại: tốn công rebase chuỗi khi PR đầu đổi, reviewer dễ mất bức tranh tổng.
+| | Một PR lớn | Nhiều PR nhỏ |
+| --- | --- | --- |
+| Được | Thấy toàn cảnh, không quản lý nhiều nhánh | Mỗi PR review kỹ trong 15–30 phút, merge sớm, ít xung đột |
+| Mất | Review chậm và nông, rủi ro dồn một lần, khó rollback một phần | Rebase chuỗi khi PR đầu đổi, reviewer dễ mất bức tranh tổng |
 
 Dung hoà: một design doc hay issue mô tả đích đến, rồi chuỗi PR nhỏ trỏ về đó.
 :::
 
+::::deep[Chi tiết cách chia]
+- PR refactor review rất nhanh vì chỉ cần kiểm "không đổi hành vi"; nó gồm đổi tên, dời file, tách method.
+- Stacked PRs (xếp chồng PR): mỗi PR review riêng. Feature flag bật khi đủ. Tách refactor: test cũ vẫn xanh.
+- Thay đổi sinh tự động gồm format toàn repo, code generate, nâng version thư viện; ghi rõ trong mô tả PR.
+- Expand/contract đầy đủ: thêm cột mới (expand), deploy code ghi cả hai, backfill, chuyển đọc sang cột mới, rồi mới xoá cột cũ (contract).
+::::
+
 ## 5. Thái độ và cách viết comment
 
-**Ý chính:** ba nguyên tắc: **lịch sự**, **đóng góp** (đưa cách tốt hơn, không chỉ chỉ ra cái sai), **dạy chứ không chê**. Và gắn nhãn mọi comment để tác giả biết cái nào chặn merge.
+**Ý chính:** lịch sự, đóng góp, dạy chứ không chê; gắn nhãn mọi comment.
 
-- Comment về **code**, không về **người**: "hàm này nhận `null` thì sao?" thay vì "bạn không nghĩ tới null à?".
-- **Giải thích vì sao**, kèm link nếu có (tài liệu, bài viết, một bug cũ).
-- **Đưa phương án**, tốt nhất là đoạn code gợi ý (tính năng "suggestion" của GitHub/GitLab cho tác giả bấm áp dụng).
-- **Hỏi khi không chắc**: "mình hiểu là X, đúng không?" hay mở ra thông tin reviewer không có.
-- **Khen cụ thể**: không phải xã giao, nó cho tác giả biết cái gì nên giữ.
+| Nguyên tắc | Ví dụ |
+| --- | --- |
+| Về **code**, không về **người** | "hàm này nhận `null` thì sao?", không phải "bạn không nghĩ tới null à?" |
+| **Giải thích vì sao** | Kèm link tài liệu hoặc bug cũ |
+| **Đưa phương án** | Đoạn "suggestion" để tác giả bấm áp dụng |
+| **Hỏi khi không chắc** | "mình hiểu là X, đúng không?" |
+| **Khen cụ thể** | Để tác giả biết cái gì nên giữ |
 
 | Nhãn | Nghĩa | Chặn merge? |
 | --- | --- | --- |
@@ -257,25 +287,31 @@ Bốn nhãn hay gặp ánh xạ gần đúng: TODO → `issue (blocking)`, NIT �
 ::::
 
 :::pitfall[Comment không có nhãn biến mọi góp ý thành điều kiện merge]{level=mid}
-Không có nhãn, tác giả (nhất là người mới) hiểu mọi comment đều phải sửa, kể cả khẩu vị. PR bị giữ thêm vài vòng vì chuyện không quan trọng, còn reviewer không biết tác giả bỏ qua comment vì không đồng ý hay vì sót.
-
-Cách sửa: gắn nhãn mọi comment; approve kèm "LGTM, còn vài NIT tuỳ bạn" khi chỉ còn comment không chặn; tác giả trả lời từng comment (đã sửa, hoặc lý do không sửa).
+Tác giả (nhất là người mới) sửa cả khẩu vị, PR bị giữ thêm vài vòng. Chỉ còn comment không chặn thì approve kèm "LGTM, còn vài NIT tuỳ bạn".
 :::
+
+::::deep[Đóng góp và trả lời comment]
+- Link giải thích có thể là tài liệu, bài viết, một bug cũ. "Suggestion" là tính năng của GitHub/GitLab. Khen cụ thể không phải xã giao.
+- "Đóng góp" nghĩa là đưa cách tốt hơn, không chỉ chỉ ra cái sai.
+- Hỏi khi không chắc cũng mở ra thông tin reviewer không có.
+- Không nhãn thì reviewer cũng không biết comment bị bỏ qua vì không đồng ý hay vì sót.
+- Tác giả trả lời từng comment: đã sửa, hoặc lý do không sửa.
+::::
 
 ## 6. Công cụ: để máy nói những gì máy nói được
 
-**Ý chính:** cái gì máy kiểm tra được thì để CI kiểm tra, để người review tập trung vào thiết kế và hành vi. Chặn merge bằng check nhanh và chắc; cảnh báo với check cần phán đoán.
+**Ý chính:** máy kiểm tra được gì thì để CI làm; chặn bằng check nhanh và chắc, cảnh báo với check cần phán đoán.
 
 | Loại (repo Spring Boot) | Công cụ |
 | --- | --- |
-| Format | Spotless với google-java-format hay palantir-java-format, chạy trên CI. Không ai phải comment về dấu cách nữa. |
-| Lint, phân tích tĩnh | Checkstyle (convention), Error Prone (so sánh sai kiểu, bỏ qua giá trị trả về), SpotBugs và PMD (null, tài nguyên không đóng, đồng bộ sai), SonarQube tổng hợp và quality gate |
+| Format | Spotless (google-java-format, palantir-java-format) |
+| Lint, phân tích tĩnh | Checkstyle, Error Prone, SpotBugs, PMD; SonarQube tổng hợp và quality gate |
 | Kiến trúc | ArchUnit: luật phụ thuộc viết thành test |
-| Dependency, bí mật | Dependabot hoặc Renovate nâng version; OWASP Dependency-Check hay tính năng quét của nền tảng bắt CVE; gitleaks chặn secret bị commit |
-| Test, coverage | JaCoCo; coverage trên phần code thay đổi (diff coverage) hữu ích hơn một con số cho cả repo |
-| Nền tảng | `CODEOWNERS` tự gán reviewer theo thư mục; branch protection (cấm push thẳng, bắt CI xanh, bắt N approve); template mô tả PR |
+| Dependency, bí mật | Dependabot/Renovate, OWASP Dependency-Check, gitleaks |
+| Test, coverage | JaCoCo, diff coverage |
+| Nền tảng | `CODEOWNERS` tự gán reviewer; branch protection; template mô tả PR |
 
-Ví dụ ArchUnit: controller không gọi repository, và luật bắt đúng lỗi trong buổi review mẫu ở [bài 2](/posts/code-review-bat-dong-va-review-mau) (cần dependency `archunit-junit5`, không chạy trong bài):
+ArchUnit bắt đúng lỗi trong buổi review mẫu ở [bài 2](/posts/code-review-bat-dong-va-review-mau), và cấm controller gọi repository (cần dependency `archunit-junit5`, không chạy trong bài):
 
 ```java
 @AnalyzeClasses(packages = "com.example.booking")
@@ -294,14 +330,24 @@ class ArchitectureTest {
 }
 ```
 
-Khi team đã chọn kiến trúc (layered, hexagonal, clean), viết luật phụ thuộc của nó thành test ArchUnit thay vì trông vào mắt người review; luật mẫu cho từng kiểu có ở [Kiến trúc codebase](/posts/kien-truc-layered-hexagonal-clean).
-
 :::tradeoff[Chặn merge bằng máy đến mức nào]{level=senior}
-- **Chặn nhiều** (format, lint, test, coverage tối thiểu, quality gate): không ai phải nhắc chuyện vặt. Nhưng check chậm hay chập chờn (flaky) làm mọi người ghét CI và tìm cách bỏ qua; ngưỡng coverage cứng (ví dụ 90%) dễ sinh test rỗng chỉ để đủ số.
-- **Chặn ít, cảnh báo nhiều**: linh hoạt, nhưng cảnh báo không chặn dần bị bỏ qua.
+| | Chặn nhiều | Chặn ít, cảnh báo nhiều |
+| --- | --- | --- |
+| Được | Không ai phải nhắc chuyện vặt | Linh hoạt |
+| Mất | Check chậm hay flaky làm mọi người ghét CI; ngưỡng coverage cứng (ví dụ 90%) sinh test rỗng | Cảnh báo không chặn dần bị bỏ qua |
 
-Thực tế: chặn cái nhanh và chắc (build, test, format, secret), cảnh báo cái cần phán đoán (code smell, coverage trên diff), và sửa ngay check flaky thay vì chạy lại đến khi xanh.
+Chặn build, test, format, secret; cảnh báo code smell, coverage trên diff; sửa ngay check flaky.
 :::
+
+::::deep[Từng công cụ bắt gì, và luật cho kiến trúc của team]
+- Spotless chạy trên CI: không ai phải comment về dấu cách nữa.
+- Checkstyle: convention. Error Prone: so sánh sai kiểu, bỏ qua giá trị trả về. SpotBugs và PMD: null, tài nguyên không đóng, đồng bộ sai.
+- Dependabot hoặc Renovate nâng version; OWASP Dependency-Check hay tính năng quét của nền tảng bắt CVE; gitleaks chặn secret bị commit.
+- Diff coverage (coverage trên phần code thay đổi) hữu ích hơn một con số cho cả repo.
+- `CODEOWNERS` gán reviewer theo thư mục. Branch protection: cấm push thẳng, bắt CI xanh, bắt N approve.
+- Chặn nhiều gồm format, lint, test, coverage tối thiểu, quality gate. Flaky là check chập chờn: sửa ngay thay vì chạy lại đến khi xanh.
+- Khi team đã chọn kiến trúc (layered, hexagonal, clean), viết luật phụ thuộc của nó thành test ArchUnit thay vì trông vào mắt người review; luật mẫu cho từng kiểu có ở [Kiến trúc codebase](/posts/kien-truc-layered-hexagonal-clean).
+::::
 
 ## Bài tập
 
@@ -361,11 +407,12 @@ Mô tả của PR (4) trở đi trỏ về issue tổng. Mỗi PR dưới khoả
 
 ## Ghi nhớ
 
-- Nêu được hai mục tiêu của review và một việc review **không** nhằm làm.
-- Biết đọc PR theo thứ tự nào, và vì sao chỉ đọc diff là chưa đủ.
-- Trích đúng nguồn con số kích thước PR: Google (100 / 1.000 dòng) và SmartBear tại Cisco (~400 dòng, 60–90 phút).
-- Viết được một comment có nhãn, nói hậu quả và cách sửa; biết nhãn nào chặn merge.
-- Biết đưa những check nào vào CI để chặn, cái nào chỉ cảnh báo.
+- [ ] Hai mục tiêu: chất lượng và con người; không thay test.
+- [ ] Đọc mô tả → test → thiết kế → chi tiết; mở cả chỗ gọi.
+- [ ] Google: 100 / 1.000 dòng; SmartBear tại Cisco: ~400 dòng, 60–90 phút.
+- [ ] Chia PR: tách refactor, stacked PRs, feature flag, expand/contract.
+- [ ] Mọi comment có nhãn, hậu quả và cách sửa; chỉ `TODO` chặn merge.
+- [ ] CI chặn check nhanh và chắc; sửa ngay check flaky.
 
 ## Từ vựng tiếng Anh
 

@@ -12,9 +12,7 @@ coverIcon: "lucide:binary"
 
 > Cụm bài **Cấu trúc dữ liệu**: **1. Array, Linked List, Stack, Queue** · [2. List, Set, Map](/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · [4. Bên trong ArrayList, HashMap](/posts/java-collections-ben-trong-jdk)
 
-Cấu trúc dữ liệu (data structure) là một cách tổ chức dữ liệu trong bộ nhớ **kèm theo** các thao tác trên nó (thêm, sửa, xoá, tìm kiếm). Chọn sai thì code vẫn chạy đúng, nhưng có thể chậm hơn hàng trăm lần khi dữ liệu lớn. Đọc xong, bạn giải thích được array, linked list, stack, queue nằm trong bộ nhớ ra sao, mỗi thao tác tốn bao nhiêu và khi nào chọn cái nào.
-
-Chưa quen O(1), O(n) thì lướt [Big-O](/posts/thuat-toan-co-ban) trước. Phần 2 và 3 sang API của Java Collections Framework (List, Set, Map, rồi TreeMap, Comparator, Iterator); phần 4 mở JDK xem `ArrayList`, `ArrayDeque`, `HashMap` thực sự hoạt động thế nào.
+Cấu trúc dữ liệu (data structure) là cách tổ chức dữ liệu trong bộ nhớ **kèm theo** các thao tác trên nó (thêm, sửa, xoá, tìm kiếm). Chọn sai thì code vẫn đúng nhưng có thể chậm hơn hàng trăm lần khi dữ liệu lớn. Chưa quen O(1), O(n) thì lướt [Big-O](/posts/thuat-toan-co-ban) trước. Phần 2 và 3 sang API Java Collections; phần 4 mở JDK xem `ArrayList`, `ArrayDeque`, `HashMap` chạy thế nào.
 
 :::summary
 - Array: các ô nhớ liền kề, nên đọc theo index là O(1); chèn/xoá ở giữa là O(n).
@@ -93,9 +91,9 @@ succ.prev = node; // hay bị quên
 
 ## 1. Array (mảng)
 
-**Ý chính:** mảng là một dãy phần tử **cùng kiểu**, **có thứ tự**, nằm ở các ô nhớ **liền kề nhau**. Vì liền kề nên truy cập theo index là O(1).
+**Ý chính:** dãy phần tử **cùng kiểu**, **có thứ tự**, nằm ở các ô nhớ **liền kề**, nên đọc theo index là O(1).
 
-Cần tính tổng 10 số mà khai báo 10 biến `a0`, `a1`, ... thì không ổn; một mảng là đủ. Địa chỉ phần tử thứ `i` tính được ngay: `base + i * elementSize`.
+Địa chỉ phần tử thứ `i` tính thẳng: `base + i * elementSize`. Cần 10 số thì dùng một mảng, không khai báo 10 biến `a0`, `a1`, ...
 
 ```java
 int[] scores = new int[10];          // 10 phần tử, mặc định = 0
@@ -114,6 +112,9 @@ for (int s : scores) sum += s;
 | Ví dụ Java | `int[]`, `String[]` | `ArrayList<E>` |
 | Cách hoạt động | Một khối nhớ liền kề | Bọc một mảng tĩnh, khi đầy thì tạo mảng lớn hơn và copy sang |
 
+Mảng Java luôn là object trên **heap**, tạo lúc runtime bằng `new`; khác mảng cục bộ trong C/C++.
+
+::::deep[Mảng Java nằm ở đâu trong bộ nhớ]
 :::pitfall[Mảng trong Java luôn nằm trên heap, không phải stack]{level=junior}
 Hay gặp câu mảng tĩnh "được cấp phát lúc biên dịch" và "nằm trên stack". Điều này đúng với mảng cục bộ trong C/C++, **không đúng với Java**.
 
@@ -122,17 +123,13 @@ Hay gặp câu mảng tĩnh "được cấp phát lúc biên dịch" và "nằm 
 - JIT có thể tối ưu bằng escape analysis, nhưng đó là chi tiết của JVM, không phải ngữ nghĩa của ngôn ngữ.
 - Cú pháp đúng là `int[] nums = new int[10];`, không phải `int nums = new int[10]`.
 :::
+::::
 
 ## 2. Linked List (danh sách liên kết)
 
-**Ý chính:** mỗi phần tử là một **node** riêng, nằm đâu trong bộ nhớ cũng được, nối với nhau bằng tham chiếu. Chèn/xoá chỉ là nối lại con trỏ, đổi lại mất truy cập theo index.
+**Ý chính:** mỗi phần tử là một **node** riêng, nối bằng tham chiếu; chèn/xoá chỉ là nối lại con trỏ, đổi lại mất truy cập theo index.
 
-Nó vá hai điểm yếu của mảng:
-
-1. Mảng cần một khối nhớ **liền kề** đủ lớn. Với dữ liệu rất lớn, việc này có thể khó.
-2. Chèn/xoá ở giữa mảng phải **dịch** cả đoạn phía sau.
-
-Mỗi node có hai phần: dữ liệu (`data`) và tham chiếu (`next`) tới node kế tiếp. Danh sách giữ `head` (node đầu), thường giữ thêm `tail` (node cuối) và `size`.
+Nó tránh hai điểm yếu của mảng: cần một khối nhớ liền kề đủ lớn, và chèn/xoá giữa phải **dịch** cả đoạn sau. Mỗi node giữ `data` và `next`; danh sách giữ `head`, thường thêm `tail` và `size`.
 
 ```mermaid
 flowchart LR
@@ -145,8 +142,10 @@ flowchart LR
 
 ### 2.1. Singly và doubly linked list
 
-- **Singly linked list**: mỗi node chỉ trỏ tới node **sau**. Chỉ duyệt được một chiều, từ đầu về cuối.
-- **Doubly linked list**: mỗi node trỏ tới cả node **trước** (`prev`) và node **sau** (`next`). Duyệt được hai chiều, xoá một node đã biết trong O(1), đổi lại tốn thêm một tham chiếu mỗi node.
+| Loại | Node trỏ tới | Đổi lại |
+| --- | --- | --- |
+| **Singly** | Chỉ node **sau** | Chỉ duyệt một chiều |
+| **Doubly** | Node **trước** (`prev`) và **sau** (`next`) | Duyệt hai chiều, xoá node đã biết O(1), tốn thêm một tham chiếu |
 
 `java.util.LinkedList` là **doubly linked list**.
 
@@ -159,9 +158,11 @@ flowchart LR
 
 ### 2.2. Các thao tác cơ bản
 
-- **get(index)**: phải đi từ `head` qua từng node, O(n).
-- **insert(index, value)**: tìm node đứng trước vị trí đó (O(n)), rồi nối lại hai con trỏ (O(1)). Chèn vào đầu là O(1); chèn vào cuối là O(1) nếu có `tail`.
-- **delete(index)**: tìm node đứng trước, cho nó trỏ "nhảy qua" node bị xoá. Xoá đầu O(1). Xoá cuối trên singly list vẫn O(n) vì phải tìm node áp chót, kể cả khi có `tail`.
+| Thao tác | Cách làm | Chi phí |
+| --- | --- | --- |
+| **get(index)** | Đi từ `head` qua từng node | O(n) |
+| **insert(index, value)** | Tìm node đứng trước (O(n)), nối lại hai con trỏ (O(1)) | Đầu O(1); cuối O(1) nếu có `tail` |
+| **delete(index)** | Cho node đứng trước "nhảy qua" node bị xoá | Đầu O(1); cuối trên singly vẫn O(n), kể cả có `tail` |
 
 ```mermaid
 flowchart LR
@@ -172,7 +173,11 @@ flowchart LR
   end
 ```
 
-Thứ tự gán quan trọng: phải lưu `A.next` (tức B) **trước** khi ghi đè nó, nếu không sẽ mất phần còn lại của danh sách.
+Lưu `A.next` (tức B) **trước** khi ghi đè, nếu không sẽ mất phần còn lại của danh sách.
+
+::::deep[Vì sao xoá cuối trên singly list vẫn O(n)]
+Phải tìm node áp chót để sửa `next` của nó, mà singly list không đi lùi được từ `tail`.
+::::
 
 ### 2.3. So sánh Array và Linked List
 
@@ -189,6 +194,9 @@ Thứ tự gán quan trọng: phải lưu `A.next` (tức B) **trước** khi gh
 | Hợp với | Đọc nhiều, truy cập ngẫu nhiên, biết trước kích thước | Thêm/xoá nhiều ở hai đầu, kích thước không biết trước |
 :::
 
+Nhờ CPU cache, `ArrayList` thường **nhanh hơn** `LinkedList`, kể cả khi chèn giữa. Mặc định dùng `ArrayList`; cần queue/stack thì `ArrayDeque`.
+
+::::deep[Cache locality: vì sao ArrayList thắng dù cùng Big-O]
 :::til[Cache locality khiến ArrayList thường nhanh hơn LinkedList, kể cả khi chèn giữa]{level=mid}
 CPU không đọc RAM từng byte mà đọc từng **cache line** (thường 64 byte).
 
@@ -198,14 +206,11 @@ CPU không đọc RAM từng byte mà đọc từng **cache line** (thường 64
 
 Quy tắc thực tế: mặc định dùng `ArrayList`. Cần hàng đợi/stack thì dùng `ArrayDeque`. `LinkedList` hiếm khi là lựa chọn tốt nhất.
 :::
+::::
 
 ### 2.4. Sentinel node và các thao tác trên doubly linked list
 
-Khi tự cài linked list, phần lớn bug nằm ở **trường hợp biên** (danh sách rỗng, chèn vào đầu, xoá phần tử cuối), mỗi chỗ một câu `if (head == null)`.
-
-**Sentinel node** (còn gọi là dummy node) là một node giả **không chứa dữ liệu thật** và **luôn tồn tại**, kể cả khi danh sách rỗng. Với hai sentinel `head` và `tail`, mọi phần tử thật nằm **giữa** chúng, nên node nào cũng có `prev` và `next` khác `null`. Chèn/xoá dùng cùng một đoạn code. Giống hai tấm chặn sách ở hai đầu kệ: cuốn nào cũng có hàng xóm hai bên.
-
-Ví dụ: danh sách có hai phần tử 2 (index 0) và 3 (index 1), hai đầu là hai sentinel giá trị 0 (giá trị gì cũng được, không ai đọc nó).
+**Sentinel node** (dummy node) là node giả **luôn tồn tại**, không chứa dữ liệu thật. Có hai sentinel `head` và `tail` thì node thật nào cũng có `prev`, `next` khác `null`, nên chèn/xoá dùng chung một đoạn code, không còn nhánh `if (head == null)`.
 
 ```mermaid
 flowchart LR
@@ -214,13 +219,17 @@ flowchart LR
   B <--> T["tail (sentinel)"]
 ```
 
-Ba thao tác trên doubly linked list có sentinel:
+| Thao tác | Cách làm |
+| --- | --- |
+| **get(i)** | `i < size/2` thì đi xuôi từ `head.next`, ngược lại đi ngược từ `tail.prev`: tối đa `size/2` bước |
+| **insert(i, v)** | `succ` ở vị trí `i` (hoặc `tail` nếu `i == size`), `pred = succ.prev`; gán **bốn** con trỏ |
+| **delete(i)** | `pred = node.prev`, `succ = node.next`, rồi `pred.next = succ; succ.prev = pred;`: O(1) khi đã có node |
 
-- **get(i)**: `i < size/2` thì đi xuôi từ `head.next`, ngược lại đi ngược từ `tail.prev`. Tối đa `size/2` bước, vẫn O(n) nhưng nhanh gấp đôi.
-- **insert(i, v)**: `succ` là node đang ở vị trí `i` (hoặc sentinel `tail` nếu `i == size`), `pred = succ.prev`. Tạo node mới rồi gán **bốn** con trỏ: `node.prev`, `node.next`, `pred.next`, `succ.prev`.
-- **delete(i)**: lấy `node` ở vị trí `i`, `pred = node.prev`, `succ = node.next`, rồi `pred.next = succ; succ.prev = pred;`. Đã cầm node trong tay thì chỉ là O(1), không cần tìm node đứng trước như singly list.
+Lỗi hay gặp nhất: quên `succ.prev = node`, duyệt ngược sẽ sai.
 
 ::::deep[Code đầy đủ MyDoublyLinkedList với hai sentinel, ví dụ từng thao tác và kết quả chạy thử]
+Phần lớn bug khi tự cài linked list nằm ở **trường hợp biên** (danh sách rỗng, chèn vào đầu, xoá phần tử cuối). Sentinel giống hai tấm chặn sách ở hai đầu kệ: cuốn nào cũng có hàng xóm hai bên. Trong sơ đồ, hai sentinel giá trị 0 (giá trị gì cũng được, không ai đọc nó). `get(i)` vẫn O(n) nhưng nhanh gấp đôi; `delete` không cần tìm node đứng trước như singly list. Bốn con trỏ khi chèn: `node.prev`, `node.next`, `pred.next`, `succ.prev`.
+
 Ví dụ trên danh sách `2 ⇄ 3`:
 
 - **get(1)**: đi từ sentinel `tail` lùi một bước là tới.
@@ -301,6 +310,7 @@ public class MyDoublyLinkedList {
 Chạy thử: `insert(0, 2); insert(1, 3)` cho `[2, 3]`, `get(1)` trả 3; `insert(1, 5)` cho `[2, 5, 3]`; `delete(2)` trả 3 và còn `[2, 5]`; xoá hết rồi `insert(0, 7)` vẫn chạy đúng mà không cần nhánh "list rỗng".
 ::::
 
+::::deep[Bẫy bốn con trỏ, sentinel so với null, và java.util.LinkedList bên trong]
 :::pitfall[Chèn vào doubly linked list phải cập nhật đủ bốn con trỏ]{level=junior}
 Singly list chèn chỉ cần hai con trỏ. Doubly list cần **bốn**: `node.prev = pred; node.next = succ; pred.next = node; succ.prev = node;`.
 
@@ -310,7 +320,6 @@ Singly list chèn chỉ cần hai con trỏ. Doubly list cần **bốn**: `node.
 - Kiểm tra nhanh: sau mỗi thao tác, duyệt xuôi và duyệt ngược phải ra cùng một dãy (đảo thứ tự).
 :::
 
-::::deep[Sentinel so với null, và java.util.LinkedList bên trong]
 :::tradeoff[Sentinel node hay kiểm tra null ở từng thao tác]{level=mid}
 - **Sentinel**: tốn thêm một hoặc hai node cố định (vài chục byte cho mỗi danh sách), đổi lại code chèn/xoá chỉ có một đường đi. Ít nhánh thì ít bug, dễ chứng minh đúng hơn. Hợp khi tự cài cấu trúc dữ liệu: LRU cache, bài "Design Linked List" trên LeetCode, các list nội bộ trong kernel.
 - **Không sentinel (dùng null)**: không tốn node thừa, nhưng mỗi thao tác phải xử lý riêng list rỗng, phần tử đầu, phần tử cuối. `java.util.LinkedList` chọn cách này: `first`/`last` có thể là `null`, và `linkFirst`, `linkLast`, `unlink` đều có nhánh cho trường hợp đó.
@@ -326,7 +335,7 @@ Vì vậy `list.get(size - 1)` là O(1), nhưng `get` ở giữa vẫn tốn kho
 
 ## 3. Stack (ngăn xếp)
 
-**Ý chính:** stack là **LIFO** (Last In, First Out): phần tử vào sau cùng được lấy ra đầu tiên, giống chồng đĩa. Chỉ được đụng vào **đỉnh** (top).
+**Ý chính:** **LIFO** (Last In, First Out), như chồng đĩa: chỉ được đụng vào **đỉnh** (top).
 
 | Thao tác | Ý nghĩa | Độ phức tạp |
 | --- | --- | --- |
@@ -337,9 +346,7 @@ Vì vậy `list.get(size - 1)` là O(1), nhưng `get` ở giữa vẫn tốn kho
 | `isFull()` | Stack đầy chưa (chỉ có nghĩa với stack có giới hạn) | O(1) |
 | `size()` | Số phần tử hiện có | O(1) |
 
-Ứng dụng: call stack khi gọi hàm, undo/redo, kiểm tra ngoặc hợp lệ, đổi biểu thức trung tố sang hậu tố, DFS, nút "Back" của trình duyệt.
-
-**Hạn chế:** không có truy cập ngẫu nhiên. Về khái niệm không có "phần tử thứ i" để lặp bằng `for` theo index; muốn xem hết thì phải lấy ra lần lượt đến khi rỗng:
+Dùng cho call stack, undo/redo, kiểm tra ngoặc, đổi trung tố sang hậu tố, DFS, nút "Back" của trình duyệt. Không có "phần tử thứ i": muốn xem hết thì pop đến khi rỗng.
 
 ```java
 Deque<String> stack = new ArrayDeque<>();
@@ -351,11 +358,11 @@ while (!stack.isEmpty()) {
 }
 ```
 
-> Lưu ý: `java.util.Stack` vì kế thừa `Vector` nên *lại có* `get(i)`. Đây chính là một lỗi thiết kế, xem [phần 4 của cụm bài](/posts/java-collections-ben-trong-jdk).
+> `java.util.Stack` kế thừa `Vector` nên *lại có* `get(i)`: một lỗi thiết kế, xem [phần 4 của cụm bài](/posts/java-collections-ben-trong-jdk).
 
 ## 4. Queue (hàng đợi)
 
-**Ý chính:** queue là **FIFO** (First In, First Out): ai đến trước được phục vụ trước, như xếp hàng mua vé. Thêm vào **cuối** (rear), lấy ra ở **đầu** (front).
+**Ý chính:** **FIFO** (First In, First Out), như hàng mua vé: thêm vào **cuối** (rear), lấy ra ở **đầu** (front).
 
 | Thao tác | Ý nghĩa | Độ phức tạp |
 | --- | --- | --- |
@@ -364,12 +371,9 @@ while (!stack.isEmpty()) {
 | `peek()` | Xem phần tử ở đầu, không xoá | O(1) |
 | `size()` | Số phần tử | O(1) |
 
-Ứng dụng: BFS, hàng đợi job, buffer giữa producer và consumer, message queue (Kafka, RabbitMQ là "queue" ở mức hệ thống), thread pool (`ThreadPoolExecutor` dùng một `BlockingQueue`). Queue cho BFS và stack cho DFS trên đồ thị và lưới, cùng bẫy đánh dấu visited lúc lấy ra thay vì lúc cho vào, có ở [bài luyện phỏng vấn đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong).
+Dùng cho BFS, hàng đợi job, buffer producer/consumer, message queue (Kafka, RabbitMQ), thread pool (`ThreadPoolExecutor` dùng `BlockingQueue`). Cũng không có truy cập ngẫu nhiên.
 
-Giống stack, queue không có truy cập ngẫu nhiên: phải xử lý lần lượt từng phần tử.
-
-:::tradeoff[`offer/poll/peek` hay `add/remove/element` trên Queue]{level=junior}
-Trong Java, `Queue` là **interface**, không phải class. Mỗi thao tác có hai phiên bản:
+Trong Java, `Queue` là **interface**; mỗi thao tác có hai phiên bản:
 
 | | Ném exception khi lỗi | Trả giá trị đặc biệt |
 | --- | --- | --- |
@@ -377,12 +381,15 @@ Trong Java, `Queue` là **interface**, không phải class. Mỗi thao tác có 
 | Lấy & xoá | `remove()` | `poll()` → `null` |
 | Xem | `element()` | `peek()` → `null` |
 
-Với queue có giới hạn (ví dụ `ArrayBlockingQueue`), `offer` an toàn hơn `add`.
-:::
+::::deep[Queue có giới hạn, BFS và DFS]
+- `offer/poll/peek` hay `add/remove/element`: với queue có giới hạn (ví dụ `ArrayBlockingQueue`), `offer` an toàn hơn `add`.
+- Kafka, RabbitMQ là "queue" ở mức hệ thống.
+- Queue cho BFS và stack cho DFS trên đồ thị và lưới, cùng bẫy đánh dấu visited lúc lấy ra thay vì lúc cho vào, có ở [bài luyện phỏng vấn đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong).
+::::
 
 ## Xem minh hoạ trực quan
 
-**Ý chính:** các trang animation dưới đây (từ sách của Y. Daniel Liang) cho thấy rõ từng bước; nên mở ra bấm thử khi ôn.
+**Ý chính:** animation từng bước (từ sách của Y. Daniel Liang), nên bấm thử khi ôn.
 
 - ArrayList: <https://liveexample.pearsoncmg.com/dsanimation13ejava/ArrayListeBook.html>
 - LinkedList: <https://liveexample.pearsoncmg.com/dsanimation/LinkedListeBook.html>
@@ -495,11 +502,12 @@ Mình đã chạy lời giải với 8 chuỗi ở trên.
 
 ## Ghi nhớ
 
-- Giải thích được vì sao đọc phần tử thứ `i` của mảng là O(1) còn của linked list là O(n).
-- Biết khi nào chèn/xoá trên linked list thật sự là O(1), và vì sao xoá cuối trên singly list vẫn O(n).
-- Giải thích được vì sao `ArrayList` thường thắng `LinkedList` dù cùng Big-O.
-- Kể được bốn con trỏ phải gán khi chèn vào doubly linked list, và sentinel bỏ nhánh nào.
-- Biết chọn stack hay queue cho một bài toán (ngoặc, DFS, BFS, hàng đợi job).
+- [ ] Mảng đọc phần tử thứ `i` O(1) vì tính thẳng địa chỉ; linked list O(n) vì phải duyệt.
+- [ ] Chèn/xoá linked list chỉ O(1) khi đã có node; xoá cuối trên singly list vẫn O(n).
+- [ ] Nhờ cache locality, `ArrayList` thường thắng `LinkedList` dù cùng Big-O.
+- [ ] Chèn vào doubly list gán đủ bốn con trỏ; sentinel bỏ nhánh list rỗng/đầu/cuối.
+- [ ] Stack (LIFO) cho ngoặc, DFS, undo; queue (FIFO) cho BFS, hàng đợi job.
+- [ ] Java: mặc định `ArrayList`, stack/queue dùng `ArrayDeque`; mảng luôn nằm trên heap.
 
 ## Từ vựng tiếng Anh
 

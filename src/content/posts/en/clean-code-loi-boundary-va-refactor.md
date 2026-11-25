@@ -1,6 +1,6 @@
 ---
 title: "Clean code: error handling, boundaries, tests and refactoring real code"
-description: "The practical side of clean code: error-handling rules and checked vs unchecked exceptions, comments and formatting, tests without over-mocking, wrapping third-party SDKs behind adapters, the refactoring catalogue, and a checkout refactor whose golden master test caught a rounding bug."
+description: "The practical side of clean code: error handling, checked vs unchecked exceptions, comments and formatting, tests without over-mocking, wrapping third-party SDKs behind adapters, the refactoring workflow, and a checkout refactor whose golden master caught a rounding bug."
 date: 2026-11-18
 area: oop-design
 level: senior
@@ -11,18 +11,18 @@ tags: [clean-code, refactoring, characterization-test, checked-exception, anti-c
 
 > **Clean code** series: [1. Naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) · **2. Error handling, boundaries and refactoring**
 
-[Part 1](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) covered naming, functions, classes and control flow. This part goes where clean code breaks most often: error paths, the boundary with other people's code, tests, and refactoring legacy code without changing behaviour. The last section is a refactor of a legacy checkout function behind a golden master test, and what it caught that eyes missed.
+After [part 1](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien), this part goes where clean code breaks most often: error paths, boundaries, tests, and refactoring legacy code without changing behaviour. It ends with a refactor of a legacy checkout function behind a golden master test.
 
 :::summary
-- A `catch` must leave consistent state; an error message says what broke, for whom, why, and keeps the `cause`.
+- A `catch` leaves consistent state; a message says what broke, for whom, and why.
 - In a Spring service, domain exceptions are unchecked; library checked exceptions are wrapped at the boundary.
-- Tests: real objects for pure logic, fakes for stateful dependencies, mocks only when the interaction is the behaviour.
-- Third-party SDK types live only inside the adapter; an ArchUnit rule stops the leak.
-- Refactoring = change structure, keep behaviour: golden master first, small steps, refactoring commits apart from behaviour changes.
-- The #1 trap: rounding money at an intermediate step shifted 338 of 20,000 orders by one dong. Rounding is a business rule.
-- A golden master only protects the inputs its generator produces; type swaps (`double` to `BigDecimal`) need their own probes.
+- Tests: real objects for pure logic, fakes for stateful dependencies, mocks sparingly.
+- Third-party SDK types live only inside the adapter; ArchUnit stops the leak.
+- Refactoring: golden master first, small steps, refactoring commits apart from behaviour changes.
+- The #1 trap: rounding money at an intermediate step shifted 338 of 20,000 orders by 1 dong.
+- A golden master only protects the inputs its generator produces; `double` to `BigDecimal` needs probes.
 
-**Picture it:** a golden master is a photo of the room before you tidy it: afterwards you compare every corner with the photo, and any difference is something you moved by accident.
+**Picture it:** a golden master is a photo of the room before you tidy it: afterwards you compare every corner with the photo.
 :::
 
 **At a glance:**
@@ -107,13 +107,16 @@ flowchart TD
 
 ## 1. Error handling
 
-**Key idea:** good error handling leaves the state consistent, writes messages you can diagnose from at 3 a.m., and catches only where it can do something.
+**Key idea:** consistent state, messages you can read at 3 a.m., and catching only where you can do something.
 
 ### Four rules
 
-**Write the `try / catch / finally` skeleton first.** For code that can fail (I/O, network calls, parsing), write the error-handling frame before the logic, so you answer early: if this fails, what does the caller get? In modern Java, `finally` is almost always try-with-resources.
-
-**Treat a `try` block like a transaction.** Either everything inside succeeds or the state is as it was. **A `catch` block must leave the program in a consistent state.**
+| Rule | What it means |
+| --- | --- |
+| **Write the `try / catch / finally` skeleton first** | if this fails, what does the caller get? |
+| **Treat a `try` block like a transaction** | **a `catch` leaves the state consistent** |
+| **Messages with context** | **where** (subject + verb + object), **why**, keep the `cause` |
+| **Centralised handling** | catch where you **can do something** (retry, fall back, translate to a domain error) |
 
 :::pitfall[An exception halfway through leaves a half-updated object]{level=senior}
 ```java
@@ -123,10 +126,8 @@ void applyPromotion(Cart cart, Promotion promo) {
     inventory.reserveGift(promo.giftSku());    // throws
 }
 ```
-The caller catches the exception and carries on with a `Cart` that has the discount but no gift. Fix: do everything that can fail first and assign state once at the end, or use immutable objects (`cart.withPromotion(...)` returns a new one). For the database, let `@Transactional` roll back, and remember it cannot roll back an outbound HTTP call.
+Fix: do what can fail first, assign state at the end, or use immutable objects (`cart.withPromotion(...)`).
 :::
-
-**Messages with context.** A good message has three parts: the type and severity of the failure; **where** it failed, as subject + verb + object; and **why**.
 
 ```java
 throw new PaymentException("Error");                                    // useless when reading logs at 3 a.m.
@@ -134,19 +135,30 @@ throw new PaymentException("Failed to capture payment " + paymentId
         + " for order " + orderId + ": gateway returned 402 (insufficient funds)", cause);
 ```
 
-The second one tells you at once what broke, for which entity and why, and keeps the `cause` for the original stack trace. Keep sensitive data (card numbers, tokens) out of messages, because messages go straight into logs.
+Keep card numbers and tokens out of messages: messages go straight into logs.
 
-**Centralised handling.** Don't `try/catch` to log and rethrow at every layer (one error logged five times). Catch where you **can do something** (retry, fall back, translate to a domain error), and let everything else bubble up to one shared handler. In Spring that is a `@RestControllerAdvice` returning `ProblemDetail`, covered in [Spring Boot error handling](/en/posts/xu-ly-loi-spring-boot); the basics are in [exceptions in Java](/en/posts/exception-trong-java).
+::::deep[The four rules in detail]
+- For code that can fail (I/O, network calls, parsing), write the error-handling frame before the logic. In modern Java, `finally` is almost always try-with-resources.
+- The caller carries on with a `Cart` that has the discount but no gift; `cart.withPromotion(...)` returns a new one. A transaction means either everything inside the `try` succeeds or the state is as it was. For the database, let `@Transactional` roll back, and remember it cannot roll back an outbound HTTP call.
+- Sensitive data (card numbers, tokens) in a message leaks through the logs. A good message has three parts: the type and severity of the failure, where, and why. The second one tells you at once what broke, for which entity and why, and keeps the `cause` for the original stack trace.
+- Don't `try/catch` to log and rethrow at every layer (one error logged five times); let everything else bubble up to one shared handler. In Spring that is a `@RestControllerAdvice` returning `ProblemDetail`, covered in [Spring Boot error handling](/en/posts/xu-ly-loi-spring-boot); the basics are in [exceptions in Java](/en/posts/exception-trong-java).
+::::
 
 ### Checked or unchecked
 
-A **checked exception** is one the compiler forces you to `catch` or declare with `throws`; an **unchecked** one (a subclass of `RuntimeException`) isn't. Checked ones remind the caller, but a low-level `throws` ripples up every signature and leaks details like `SQLException`.
+A **checked exception** must be caught or declared with `throws`, so it ripples up every signature and leaks details like `SQLException`; an **unchecked** one (a subclass of `RuntimeException`) doesn't.
 
 :::tradeoff[Checked or unchecked exceptions in application code]{level=senior}
-- **Checked** fits failures the caller **routinely can** recover from on the spot, in a library API that should force users to think about them (`IOException` when reading a user-chosen file). The cost: signatures propagate, and the methods can't be used directly in lambdas or streams.
-- **Unchecked** is the default in most modern frameworks: Spring translates `SQLException` into the unchecked `DataAccessException` hierarchy; JPA and Kotlin have no checked exceptions. The cost: no compiler reminder, so you need centralised handling and documentation (`@throws` in Javadoc).
-- In practice, for a Spring service: domain exceptions are unchecked and carry structured data; checked exceptions from libraries are wrapped **at the boundary** with their `cause`.
+- **Checked**: library APIs, failures recoverable on the spot (`IOException` when reading a user-chosen file); awkward in lambdas and streams.
+- **Unchecked**: the framework default (Spring translates `SQLException` into `DataAccessException`); no compiler reminder.
+- Spring service: unchecked domain exceptions, library checked ones wrapped **at the boundary** with their `cause`.
 :::
+
+::::deep[Checked and unchecked: the cost of each]
+- Checked exceptions are enforced by the compiler and remind the caller. They fit failures the caller **routinely can** recover from on the spot, in a library API that should force users to think about them. The extra cost: signatures propagate.
+- Unchecked is the default in most modern frameworks: Spring translates into the unchecked `DataAccessException` hierarchy; JPA and Kotlin have no checked exceptions. With no compiler reminder you need centralised handling and documentation (`@throws` in Javadoc).
+- Domain exceptions carry structured data.
+::::
 
 ::::deep[The checked/unchecked table and using checked exceptions in lambdas]
 Summary:
@@ -183,41 +195,56 @@ Since Java 8, `java.io.UncheckedIOException` is an unchecked exception whose con
 
 **Key idea:** comments are for saying **why**; formatting is the machine's job.
 
-- **Do** comment: complex algorithms, the reason behind a non-obvious decision ("`LinkedHashMap` because display order must follow insertion order"), and **the contract of public interfaces**: which parameters may be null, what is thrown, whether it is idempotent.
-- **Don't** comment to explain what code does; rename or extract instead.
+| | When |
+| --- | --- |
+| **Do** comment | complex algorithms, non-obvious decisions, **the contract of public interfaces** |
+| **Don't** | explain what code does; rename or extract instead |
 
 :::pitfall[Comments aren't compiled, so they end up lying]{level=mid}
-Code gets edited, the comment doesn't: `// retry 3 times` sits above a line that now reads `maxAttempts = 5`, and readers trust the comment and misdiagnose. Push information into places that get checked: a constant name (`MAX_PAYMENT_ATTEMPTS`), a type (`Duration` instead of `long timeoutMs`), a test (`shouldRetryFiveTimesBeforeGivingUp`).
+`// retry 3 times` sits above a line that now reads `maxAttempts = 5`. Push information into places that get checked: a constant name (`MAX_PAYMENT_ATTEMPTS`), a type (`Duration` instead of `long timeoutMs`), a test (`shouldRetryFiveTimesBeforeGivingUp`).
 :::
 
-Formatting: Spotless with google-java-format in the build (`spotlessCheck` fails CI on a formatting violation), Checkstyle for naming conventions. Configure it once and stop arguing about braces in reviews.
+Formatting: Spotless with google-java-format (`spotlessCheck` fails CI), Checkstyle for naming conventions.
+
+::::deep[Good comment examples and why to automate formatting]
+- A non-obvious reason: "`LinkedHashMap` because display order must follow insertion order". An interface contract: which parameters may be null, what is thrown, whether it is idempotent.
+- Code gets edited, the comment doesn't: readers trust the comment and misdiagnose.
+- `spotlessCheck` fails CI on a formatting violation. Configure it once and stop arguing about braces in reviews.
+::::
 
 ## 3. Tests
 
 **Key idea:** a test holds only the details that drive the result, and checks behaviour rather than restating the implementation.
 
-**Include only relevant details.** A test for "GOLD customers get 10% off above 1 million" doesn't need an address or a date of birth. Use a test data builder with valid defaults: `anOrder().tier(GOLD).subtotal("1200000").build()`.
-
-**Don't overuse mocks.** Mocking every collaborator and `verify`-ing every call just restates the implementation: reordering internal calls turns the test red even though behaviour didn't change.
+A test data builder with valid defaults: `anOrder().tier(GOLD).subtotal("1200000").build()`. Mocking everything and `verify`-ing every call just restates the implementation.
 
 :::tradeoff[Mocks, fakes or real objects in unit tests]{level=senior}
-- **Real objects**: for value objects and pure logic (`PriceCalculator`, `Voucher`). There is no reason to mock them.
-- **Fakes** (simple working implementations, like a `HashMap` repository or `Clock.fixed`): for stateful dependencies. Tests assert on the end result instead of a call sequence, so they survive refactoring.
-- **Mocks**: when the interaction **is** the behaviour under test (exactly one email sent, the right event published), or for slow, hard-to-build dependencies. Needing five mocks usually means the class does too much.
-- Real integration (SQL, Kafka) is tested with Testcontainers rather than mocked JDBC. How to set up slice tests and Testcontainers in Spring Boot: [testing Spring Boot](/en/posts/test-spring-boot-slice-va-testcontainers).
+| Use | For | Example |
+| --- | --- | --- |
+| **Real objects** | value objects, pure logic | `PriceCalculator`, `Voucher` |
+| **Fakes** | stateful dependencies | a `HashMap` repository, `Clock.fixed` |
+| **Mocks** | when the interaction **is** the behaviour | exactly one email sent, the right event published |
+| **Testcontainers** | real integration (SQL, Kafka) | instead of mocked JDBC |
+
+Needing five mocks usually means the class does too much.
 :::
+
+::::deep[Relevant details, fakes and mocks]
+- A test for "GOLD customers get 10% off above 1 million" doesn't need an address or a date of birth: include only relevant details.
+- Mocking every collaborator: reordering internal calls turns the test red even though behaviour didn't change.
+- There is no reason to mock real objects.
+- Fakes are simple working implementations: tests assert on the end result instead of a call sequence, so they survive refactoring.
+- Mocks also fit slow, hard-to-build dependencies.
+- How to set up slice tests and Testcontainers in Spring Boot: [testing Spring Boot](/en/posts/test-spring-boot-slice-va-testcontainers).
+::::
 
 ## 4. Boundaries: where your code meets other people's code
 
-**Key idea:** wrap third-party libraries and SDKs behind an adapter that speaks your types, so changes on their side touch one place.
+**Key idea:** wrap third-party SDKs behind an adapter that speaks your types, so changes on their side touch one place.
 
-A boundary is wherever you call a library, a vendor SDK or another team's API: an **unpredictable** area, because they change versions and semantics and throw odd exceptions. The advice:
+Libraries, SDKs and other teams' APIs are **unpredictable**: they change versions and semantics and throw odd exceptions. Don't pass their objects around your system.
 
-- Don't pass third-party objects around your system, and don't accept or return them in your public APIs.
-- Buffer the boundary with an **adapter** (the reference picture is the hexagonal, or ports and adapters, architecture: the core only talks through its own interfaces).
-- Write **learning tests**.
-
-Example: an SMS SDK from a vendor called "Acme" with its own types and checked exceptions carrying numeric codes.
+Example: an SMS SDK from "Acme" that throws checked exceptions with numeric codes.
 
 ```java
 // Port: our language, our types
@@ -249,26 +276,32 @@ final class AcmeSmsSender implements SmsSender {
 }
 ```
 
-The payoff: switching vendors means a new adapter without touching the service; service tests use a few-line fake `SmsSender`; the "4xxx means our fault" convention lives in one place. Run on JDK 21 (with a simulated SDK): a successful send returns `Sent`, and code 5003 becomes `SmsUnavailableException` with the `cause` preserved.
+Switching vendors only takes a new adapter; tests use a fake `SmsSender`; the "4xxx means our fault" convention lives in one place.
 
-In DDD, when the other side is a whole different model (an ERP, a core banking system), this layer grows and is called an **anti-corruption layer** (a layer that stops a foreign model from corrupting yours). The adapter pattern itself is in [Adapter and Factory](/en/posts/adapter-va-factory-pattern).
-
-A **learning test** checks your assumptions about the library: "the client throws 4001 for a non-E.164 number", "does it retry by itself", "what is the default timeout". Rerun them when upgrading the SDK and you know at once whether semantics changed.
+A **learning test** checks your assumptions about the library ("throws 4001 for a non-E.164 number", "does it retry by itself").
 
 :::pitfall[Once vendor types leak into the domain, you can't switch vendors]{level=senior}
-When `AcmeSmsResponse` shows up in service signatures, an entity (an `acme_status` column) or a Kafka event, the vendor has become part of your domain. Switching vendors or upgrading the SDK's major version turns into a multi-week project. Early warning sign: the vendor's package imported outside the adapter folder. Enforce it mechanically: an ArchUnit rule "only `..adapter.sms..` may depend on `com.acme..`" running in CI.
+With `AcmeSmsResponse` in service signatures, an entity (an `acme_status` column) or a Kafka event, switching vendors takes weeks. ArchUnit in CI: "only `..adapter.sms..` may depend on `com.acme..`".
 :::
+
+::::deep[Ports and adapters, anti-corruption layer and learning tests]
+- Don't accept or return third-party objects in your public APIs. The reference picture is the hexagonal, or ports and adapters, architecture: the core only talks through its own interfaces.
+- Run on JDK 21 (with a simulated SDK): a successful send returns `Sent`, and code 5003 becomes `SmsUnavailableException` with the `cause` preserved.
+- In DDD, when the other side is a whole different model (an ERP, a core banking system), this layer grows and is called an **anti-corruption layer** (a layer that stops a foreign model from corrupting yours). The adapter pattern itself is in [Adapter and Factory](/en/posts/adapter-va-factory-pattern).
+- Learning test example: "the client throws 4001 for a non-E.164 number". Also ask "what is the default timeout"; rerun them when upgrading the SDK and you know at once whether semantics changed.
+- Once vendor types leak in, the vendor has become part of your domain; upgrading the SDK's major version also becomes a multi-week project. Early warning sign: the vendor's package imported outside the adapter folder.
+::::
 
 ## 5. Refactoring
 
-**Key idea:** refactoring changes internal structure **without changing observable behaviour**. Tests written first and small steps are what make it safe.
+**Key idea:** change structure **without changing observable behaviour**, made safe by tests first and small steps.
 
-The safe workflow:
-
-1. **Characterization tests first** (tests that record what the code *currently* does, including behaviour that looks like a bug).
-2. **Small steps, run the tests after each**; if red, revert the step instead of debugging.
-3. **Use the IDE's automated refactorings** (Extract Method, Rename, Change Signature): more reliable than hand edits, including at distant call sites.
-4. **Keep refactoring commits separate from behaviour changes**, so the reviewer asks one question only: did behaviour change?
+| # | Step |
+| --- | --- |
+| 1 | **Characterization tests first**: record what the code *currently* does, bugs included |
+| 2 | **Small steps, run the tests after each**; if red, revert the step instead of debugging |
+| 3 | **Use the IDE's automated refactorings** (Extract Method, Rename, Change Signature) |
+| 4 | **Keep refactoring commits separate from behaviour changes** |
 
 ::::deep[Fowler's four groups of techniques and the "3 classes, 10 files" note]
 Martin Fowler's catalogue groups the techniques into four:
@@ -281,27 +314,34 @@ Martin Fowler's catalogue groups the techniques into four:
 | Dealing with generalization | Replace Conditional with Polymorphism, Extract Interface, Replace Inheritance with Delegation | An `if (v.equals("SALE50"))` chain becomes `sealed interface Voucher` |
 
 A note you often see is "best practices: 3 in-depth classes, 10 files, unit tests". I read it as a scope limit for one refactoring: don't go more than about three class levels deep or touch more than about ten files in one change, and have unit tests first. That fits the four-step workflow above.
+
+Characterization tests record even behaviour that looks like a bug. The IDE's automated refactorings are more reliable than hand edits, including at distant call sites. Separate commits mean the reviewer asks one question only: did behaviour change?
 ::::
 
 :::tradeoff[Refactor incrementally or rewrite in one go]{level=senior}
-- **Incrementally** (a code-level strangler fig: wrap, replace piece by piece, delete the old): there is always a working version and each step is low-risk, but it takes discipline and there is a period where two ways coexist.
-- **Rewrite**: tempting because it's "clean from day one", but you're chasing an old system that is still changing, and you lose the tacit knowledge in odd `if` branches (often years of bug fixes). Rarely worth it unless the module is small and its behaviour is fully pinned by tests.
-- Prioritise code that is **both complex and frequently changed** (measured by commits touching the file); ugly code nobody touches can stay.
+- **Incrementally** (a code-level strangler fig): there is always a working version; for a while two ways coexist.
+- **Rewrite**: you chase an old system that is still changing, and lose the tacit knowledge in odd `if` branches.
+- Prioritise code that is **both complex and frequently changed**; ugly code nobody touches can stay.
 :::
+
+::::deep[Strangler fig and the cost of a rewrite]
+- Measure "frequently changed" by commits touching the file. Strangler fig: wrap, replace piece by piece, delete the old. Each step is low-risk, but it takes discipline.
+- A rewrite is tempting because it's "clean from day one"; odd `if` branches are often years of bug fixes. Rarely worth it unless the module is small and its behaviour is fully pinned by tests.
+::::
 
 ## 6. Case study: refactoring a checkout function
 
-**Key idea:** a 20,000-case golden master let me refactor a legacy checkout function with 0 differences, and it caught a rounding change that shifted money and that eyes missed.
+**Key idea:** a 20,000-case golden master gave a refactor with 0 differences, and caught a rounding bug that eyes missed.
 
-Exercise: I wrote a checkout function with every legacy "speciality" and refactored it following the workflow in section 5.
+A checkout function I wrote with every legacy "speciality", refactored following section 5.
 
 ### The starting point
 
-A method `process(Map<String, Object> req)` takes a map-shaped request and returns the string `"OK:<orderId>:<total>"` or `"ERROR:<code>"`.
-
-Smells: one-letter names, magic numbers, `double` for money, `catch (Exception e)` swallowing errors, five levels of nesting, parsing/pricing/saving/logging mixed in one function, static state (`counter`, `DB`), and a result string callers have to parse again.
+`process(Map<String, Object> req)` returns `"OK:<orderId>:<total>"` or `"ERROR:<code>"`. Smells: one-letter names, magic numbers, `double` for money, `catch (Exception e)` swallowing errors, five levels of nesting, static state (`counter`, `DB`).
 
 ::::deep[The exercise brief, code size and an excerpt of the legacy process() method]
+The method takes a map-shaped request. Two more smells: parsing/pricing/saving/logging mixed in one function, and a result string callers have to parse again.
+
 Brief: refactor at least 300 lines of your own real code (several classes, business logic, the fewer comments the better, no getters/setters, nothing company-sensitive). I can't put work code on a blog, so I wrote sample code. About 365 lines in total: the old version is 95 lines, the new one about 205 lines across 6 files, and the golden master about 65 lines.
 
 ```java
@@ -342,7 +382,7 @@ public String process(Map<String, Object> req) {
 
 ### Step 1: a golden master before touching anything
 
-There were no tests, so I used a **golden master**: generate many inputs, run them through the old code, record the outputs; every later version must produce **exactly** the same. A fixed seed and deliberately bad values mean the 20,000 cases exercise every branch.
+**Golden master**: generate many inputs, run them through the old code, record the outputs; every later version must produce **exactly** the same. A fixed seed and bad values make the 20,000 cases exercise every branch.
 
 ```java
 List<Map<String, Object>> cases = cases(7, 20_000);   // fixed seed: same inputs every run
@@ -372,7 +412,7 @@ The generator mixes in: null or empty customer ids, item lines with missing fiel
 
 ### Steps 2 to 5: refactor step by step
 
-Five steps, each one technique from section 5: pull parsing out to the boundary, meaningful types, polymorphism instead of `if`, a pure pricing core, typed results. Final result: **20,000 cases, 0 differences**, and the 8,495 "saved" rows are identical (run on JDK 21).
+Parsing to the boundary, meaningful types, polymorphism instead of `if`, a pure pricing core, typed results. Result: **20,000 cases, 0 differences**, and the 8,495 "saved" rows are identical (JDK 21).
 
 ::::deep[The five steps in detail and the service code afterwards]
 In a real project each step below is its own commit with a green golden master (for this post I ran the golden master on the final version and on the experiments in the next section):
@@ -409,19 +449,34 @@ private CheckoutResult place(OrderRequest request) {
 
 ### What the golden master caught
 
-I tried a harmless-looking "improvement": round the tier discount as soon as it's computed, because "money should be an integer". The golden master went red at once: **338 of 20,000 cases differed by one dong**.
+I tried rounding the tier discount as soon as it's computed: **338 of 20,000 cases were off by one dong**.
 
 :::pitfall[Rounding at an intermediate step shifts the total]{level=senior}
-One case: 7 items at `7777.5`, a GOLD customer. Subtotal `54442.5`, 5% off is `2722.125`, plus `30000` shipping. The old code rounds **once at the end**: `81720.375` becomes `81720`. Rounding the discount first (`2722`) gives `81720.5`, which becomes `81721`. One dong times tens of thousands of orders is a reconciliation mismatch with the payment gateway and accounting. At which step to round, and `HALF_UP` or `HALF_EVEN`, is a **business rule**: it must be written down and tested, and the person refactoring doesn't get to decide it.
+7 items at `7777.5`, a GOLD customer: subtotal `54442.5`, 5% off, plus `30000` shipping.
+
+| | Old code: rounds **once at the end** | Rounding the discount first |
+| --- | --- | --- |
+| Discount | `2722.125` | `2722` |
+| Total | `81720.375` becomes `81720` | `81720.5` becomes `81721` |
+
+At which step to round, and `HALF_UP` or `HALF_EVEN`, is a **business rule**, not something the person refactoring decides.
 :::
 
-A green golden master doesn't mean identical behaviour for every input either. A probe (a separate set of test inputs) with "weird" values found four differences, such as a `NaN` price creating a 0-dong order in the old code.
+::::deep[Why one dong matters]
+- The early-rounding change turned the golden master red at once; it looked harmless because "money should be an integer".
+- One dong times tens of thousands of orders is a reconciliation mismatch with the payment gateway and accounting.
+- The rounding rule must be written down and tested.
+::::
+
+A green golden master doesn't mean identical behaviour for every input: a probe with "weird" values found four differences.
 
 :::pitfall[A golden master only protects the inputs the generator produces]{level=senior}
-20,000 green cases, yet four differences sat outside the generated input space: `Double.parseDouble` accepts `NaN`, `Infinity`, `d`/`f` suffixes and surrounding whitespace, while `new BigDecimal(String)` doesn't. Lesson: list the **places where a refactor swaps a library or a type** (here `double` to `BigDecimal`) and probe their edges separately; property-based testing (jqwik) gets edge values into the generator. Don't "fix" things in the same commit: record the differences as deliberate decisions.
+`Double.parseDouble` accepts `NaN`, `Infinity`, `d`/`f` suffixes and surrounding whitespace; `new BigDecimal(String)` doesn't. Probe **places where a refactor swaps a library or a type** separately; property-based testing (jqwik) adds edge values.
 :::
 
 ::::deep[The weird-value probe table and the decision for each difference]
+A probe is a separate set of test inputs; list where types change and probe their edges, so the generator gets edge values too. 20,000 green cases, yet four differences sat outside the generated input space, where `double` became `BigDecimal`; for example a `NaN` price created a 0-dong order in the old code. Don't "fix" things in the same commit: record the differences as deliberate decisions.
+
 | Item line | Old code | New code |
 |---|---|---|
 | `A:1:NaN` | `OK:...:0` (an order for 0 dong!) | `ERROR:EMPTY` |
@@ -439,15 +494,21 @@ Decisions:
 
 ## 7. Code review
 
-**Key idea:** for a refactoring PR, state "this commit doesn't change behaviour, and the golden master is the evidence", so the reviewer can focus on design.
+**Key idea:** a refactoring PR states "no behaviour change, the golden master is the evidence", so the reviewer can focus on design.
 
-The rest of the code review topic (checklist, process, TODO/NIT/OPTIONAL/FYI labels, PR size, disagreements) is in [effective code review](/en/posts/code-review-hieu-qua) and [resolving disagreements and sample reviews](/en/posts/code-review-bat-dong-va-review-mau).
+::::deep[The rest of code review]
+State "this commit doesn't change behaviour". Checklist, process, TODO/NIT/OPTIONAL/FYI labels, PR size, disagreements: [effective code review](/en/posts/code-review-hieu-qua) and [resolving disagreements and sample reviews](/en/posts/code-review-bat-dong-va-review-mau).
+::::
 
 ## 8. Recap
 
-**Key idea:** clean code is not the goal but a way to lower the cost of change; it is balanced against delivery speed, how the team collaborates and performance.
+**Key idea:** clean code is a way to lower the cost of change, balanced against delivery speed, collaboration and performance.
 
-In short: four "-ables"; abstraction reduces complexity; inconsistency breeds unknown unknowns; read and practise. The old checkout function ran for years; the reason to refactor it was that it was **about to change a lot**, not that it was ugly.
+The old checkout function ran for years; refactor it because it is **about to change a lot**, not because it is ugly.
+
+::::deep[Both parts in short]
+Clean code is not the goal; it is balanced against how the team collaborates. Four "-ables"; abstraction reduces complexity; inconsistency breeds unknown unknowns; read and practise.
+::::
 
 ## Exercises
 
@@ -467,13 +528,15 @@ The golden master still shows 0 differences, and two dedicated tests ran: a 1,20
 "Buy 2 get 1" can **not** be added that way: `discountOn(BigDecimal)` only sees a single number, while this voucher needs the individual lines, so the signature must become `discountOn(List<OrderLine>, BigDecimal)`. Abstractions are designed for the variants you know about; when a new variant breaks an assumption, change the abstraction deliberately instead of bolting on a flag.
 ::::
 
+
 ## Remember
 
-- Can you explain why a `catch` must leave consistent state, and what a good error message contains?
-- Do you know when to use checked vs unchecked exceptions, and where to wrap checked ones?
-- Can you pick a real object, a fake or a mock for a dependency, and say why?
-- Can you describe wrapping an SDK behind an adapter and stopping vendor types from leaking?
-- Can you walk through the golden master workflow and say why it doesn't cover every input?
+- [ ] A `catch` leaves consistent state; messages carry context and keep the `cause`.
+- [ ] Domain exceptions are unchecked; library checked ones are wrapped at the boundary.
+- [ ] Prefer real objects and fakes; mock when the interaction is the behaviour.
+- [ ] Vendor types live only in the adapter (ArchUnit).
+- [ ] Golden master first, small steps, refactoring commits apart from behaviour changes.
+- [ ] A golden master doesn't cover every input; rounding money is a business rule.
 
 ## Useful phrases for interviews
 
