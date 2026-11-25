@@ -9,16 +9,16 @@ series: backend-advanced
 tags: [system-design, notification, message-queue, idempotency, rate-limiting]
 ---
 
-Gần như hệ thống nào cũng phải gửi thông báo: OTP, xác nhận đơn hàng, nhắc lịch, khuyến mãi. Thiết kế dưới đây là một dịch vụ thông báo dùng chung, đi theo [quy trình 4 bước phỏng vấn system design](/posts/phong-van-system-design-quy-trinh-va-yeu-cau): làm rõ yêu cầu, ước lượng, thiết kế tổng thể, đào sâu. Phần đào sâu tập trung vào chống trùng, retry và giới hạn tần suất.
+Gần như hệ thống nào cũng phải gửi thông báo: OTP, xác nhận đơn, nhắc lịch, khuyến mãi. Thiết kế dưới đây là một dịch vụ thông báo dùng chung, đi theo [quy trình 4 bước phỏng vấn system design](/posts/phong-van-system-design-quy-trinh-va-yeu-cau); phần đào sâu tập trung vào chống trùng, retry và giới hạn tần suất.
 
 :::summary
 - Notification service chỉ kiểm tra, chống trùng, đọc tuỳ chọn, dựng nội dung rồi **đẩy vào hàng đợi**; worker mới gửi thật.
-- **Hàng đợi riêng theo kênh và ưu tiên**: OTP không xếp sau 5 triệu email khuyến mãi; nhà cung cấp chết chỉ kênh đó trễ.
-- At-least-once + **idempotency key** chống trùng; retry có backoff, jitter cho 5xx/429, không retry 4xx; quá số lần vào dead letter.
+- **Hàng đợi riêng theo kênh và ưu tiên**: OTP không xếp sau 5 triệu email khuyến mãi.
+- At-least-once + **idempotency key**; retry có backoff, jitter cho 5xx/429, không retry 4xx; quá số lần vào dead letter.
 - Rate limit hai chiều: theo **nhà cung cấp** (quota của họ) và theo **người dùng** (N tin khuyến mãi/ngày, giờ yên lặng).
-- Bẫy số 1: gọi thẳng nhà cung cấp trong request của service gọi tới. Nhà cung cấp chậm là cả luồng đặt hàng chậm theo.
+- Bẫy số 1: gọi thẳng nhà cung cấp trong request của service gọi tới; nhà cung cấp chậm là luồng đặt hàng chậm theo.
 
-**Hình dung:** như bưu điện. Quầy nhận thư chỉ kiểm tra địa chỉ, dán tem, bỏ vào đúng túi (thư nhanh, bưu phẩm, thư quảng cáo). Người đưa thư của từng tuyến đi phát theo nhịp của mình.
+**Hình dung:** như bưu điện: quầy chỉ kiểm địa chỉ, dán tem, bỏ đúng túi (thư nhanh, bưu phẩm, quảng cáo); người đưa thư từng tuyến đi phát theo nhịp riêng.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -107,20 +107,24 @@ Hai loại giới hạn: theo **nhà cung cấp** (token bucket ~80% quota) và 
 
 ## 1. Làm rõ yêu cầu
 
-**Ý chính:** chốt kênh, nguồn kích hoạt, độ trễ chấp nhận được cho từng loại tin, và mức đảm bảo (được trùng hay được mất). Hai loại tin khác hẳn nhau: tin giao dịch (OTP, đơn hàng) cần nhanh và chắc; tin khuyến mãi chịu trễ nhưng phải tôn trọng tuỳ chọn người dùng.
+**Ý chính:** tin giao dịch (OTP, đơn hàng) cần nhanh và chắc; tin khuyến mãi chịu trễ nhưng phải tôn trọng tuỳ chọn người dùng.
 
-Phạm vi chốt với người phỏng vấn:
+| Câu hỏi | Chốt |
+| --- | --- |
+| Kênh | Push iOS (APNs), Android (FCM), SMS, email; in-app là mở rộng |
+| Nguồn | Service nội bộ gọi API, chiến dịch đặt lịch cho một tập user |
+| Độ trễ | OTP dưới vài giây; giao dịch dưới một phút; khuyến mãi trễ vài phút tới vài giờ khi tải cao |
+| Đảm bảo | Không mất tin giao dịch; phải chống trùng OTP và tin trừ tiền |
 
-- **Kênh**: push iOS (APNs), push Android (FCM), SMS, email; thông báo trong ứng dụng (in-app) là mở rộng.
-- **Nguồn**: service nội bộ gọi API (đơn hàng, thanh toán), và chiến dịch đặt lịch gửi cho một tập người dùng.
-- **Độ trễ**: soft real-time. OTP dưới vài giây; tin giao dịch dưới một phút; khuyến mãi được trễ vài phút tới vài giờ khi tải cao.
-- **Đảm bảo**: không mất tin giao dịch; trùng một lần hiếm khi chấp nhận được với OTP và tin trừ tiền, nên phải chống trùng.
-- **Tuỳ chọn người dùng**: tắt từng loại tin theo kênh, giờ yên lặng, ngôn ngữ.
-- **Theo dõi**: đã gửi, đã tới (nếu kênh báo lại), đã mở; thống kê theo chiến dịch.
+::::deep[Phạm vi còn lại]
+- Độ trễ chung là soft real-time. Trùng một lần hiếm khi chấp nhận được với OTP và tin trừ tiền.
+- Tuỳ chọn người dùng: tắt từng loại tin theo kênh, giờ yên lặng, ngôn ngữ.
+- Theo dõi: đã gửi, đã tới (nếu kênh báo lại), đã mở; thống kê theo chiến dịch.
+::::
 
 ## 2. Ước lượng
 
-**Ý chính:** lưu lượng trung bình nhỏ (vài trăm tin mỗi giây); thứ quyết định thiết kế là **đỉnh** khi chạy chiến dịch, và giới hạn của nhà cung cấp chứ không phải của mình.
+**Ý chính:** trung bình nhỏ; thứ quyết định thiết kế là **đỉnh** chiến dịch và quota của nhà cung cấp.
 
 | Đại lượng | Tính | Kết quả |
 | --- | --- | --- |
@@ -130,92 +134,114 @@ Phạm vi chốt với người phỏng vấn:
 | Log trạng thái | 16 triệu × ~500 byte × 3 trạng thái | ~24 GB/ngày, ~8,7 TB/năm |
 | Chi phí SMS | 1 triệu × ~400–800 đồng | 400–800 triệu đồng/ngày |
 
-- SMS đắt hơn push hàng trăm lần: lý do để ưu tiên push/email khi người dùng cho phép, và để chống gửi trùng SMS bằng mọi giá.
-- Quota nhà cung cấp mới là giới hạn thật: tài khoản SMS có thể chỉ cho vài trăm tin mỗi giây, gói email có giới hạn mỗi giây và mỗi ngày. Worker phải chạy dưới mức đó. Xem thêm [cách ước lượng nhanh](/posts/uoc-luong-back-of-the-envelope).
+SMS đắt hơn push hàng trăm lần: ưu tiên push/email khi được phép, và chống trùng SMS bằng mọi giá.
+
+::::deep[Quota nhà cung cấp]
+- Lưu lượng trung bình chỉ vài trăm tin mỗi giây.
+- Tài khoản SMS có thể chỉ cho vài trăm tin mỗi giây, gói email có giới hạn mỗi giây và mỗi ngày; worker phải chạy dưới mức đó, vì đó mới là giới hạn thật. Xem [cách ước lượng nhanh](/posts/uoc-luong-back-of-the-envelope).
+::::
 
 ## 3. Thiết kế tổng thể
 
-**Ý chính:** tách nhận yêu cầu khỏi gửi bằng hàng đợi. API trả `202 Accepted` ngay khi tin đã vào hàng đợi; worker của từng kênh lấy ra gửi, cập nhật trạng thái, retry khi cần.
+**Ý chính:** tách nhận yêu cầu khỏi gửi bằng hàng đợi: API trả `202 Accepted` khi tin đã vào queue, worker từng kênh gửi, cập nhật trạng thái, retry.
 
 ### 3.1. Thiết kế đơn giản và vì sao nó không đủ
 
-Một notification server nhận request, dựng nội dung, gọi thẳng SendGrid hay APNs rồi mới trả lời:
-
-- **Một điểm chết**: server đó chết là mọi service không gửi được tin.
-- **Chậm lây lan**: SendGrid trả lời 3 giây thì thread của server bị giữ 3 giây, service gọi tới cũng chờ, luồng đặt hàng chậm theo. Xem [timeout, retry, circuit breaker](/posts/timeout-retry-va-circuit-breaker).
-- **Không chịu được đỉnh**: chiến dịch 5 triệu tin bắn vào là server quá tải, tin OTP bị kẹt chung.
-- **Khó scale riêng**: dựng HTML email tốn CPU, gọi APNs tốn connection; gộp chung thì không tách ra scale được.
+Server gọi thẳng SendGrid hay APNs rồi mới trả lời: **một điểm chết**, **chậm lây lan** (SendGrid trả lời 3 giây thì service gọi tới chờ 3 giây), **không chịu được đỉnh** (chiến dịch 5 triệu tin làm OTP kẹt chung), **khó scale riêng**.
 
 ### 3.2. Các thành phần
 
-| Thành phần | Việc | Ghi chú |
-| --- | --- | --- |
-| Notification API | xác thực service gọi, kiểm tra input, chống trùng, đọc tuỳ chọn, dựng nội dung, đẩy vào queue | stateless, scale ngang; trả `202` |
-| Cache | user, device token, tuỳ chọn, template | đọc rất nhiều, ghi ít; Redis |
-| Database | user, device, tuỳ chọn, template, log thông báo | log ghi rất nhiều: Cassandra/DynamoDB hoặc PostgreSQL partition theo ngày |
-| Hàng đợi | một topic/queue cho mỗi kênh × độ ưu tiên | Kafka, SQS, RabbitMQ; cô lập lỗi giữa các kênh |
-| Worker | lấy tin, gọi nhà cung cấp, retry, ghi trạng thái | scale riêng theo kênh, chạy dưới quota nhà cung cấp |
-| Nhà cung cấp | APNs, FCM, SMS gateway, SendGrid/SES | bọc sau một interface để thay được |
-| Webhook nhận trạng thái | delivered, bounced, opened từ nhà cung cấp | cập nhật log, đánh dấu email bounce cứng |
+| Thành phần | Việc |
+| --- | --- |
+| Notification API | Kiểm tra, chống trùng, đọc tuỳ chọn, dựng nội dung, đẩy queue, trả `202` |
+| Cache (Redis) | User, device token, tuỳ chọn, template |
+| Database | Như trên + log (Cassandra/DynamoDB hoặc PostgreSQL partition theo ngày) |
+| Hàng đợi | Một topic/queue mỗi kênh × ưu tiên (Kafka, SQS, RabbitMQ) |
+| Worker | Gọi nhà cung cấp, retry, ghi trạng thái |
+| Nhà cung cấp | APNs, FCM, SMS gateway, SendGrid/SES |
+| Webhook trạng thái | delivered, bounced, opened |
 
 :::tradeoff[Kafka hay hàng đợi có delay sẵn (SQS, RabbitMQ) cho notification]{level=senior}
-- **Kafka**: throughput lớn, giữ lại để đọc lại hay phân tích, nhiều consumer group (worker gửi, thống kê). Nhưng không có delay hay retry theo từng message: phải tự làm topic retry theo tầng (`retry-1m`, `retry-10m`) và DLQ, và một message chậm chặn cả partition nếu xử lý tuần tự.
-- **SQS/RabbitMQ**: ack từng message, visibility timeout, delay queue, DLQ có sẵn, rất hợp "gửi, lỗi thì thử lại sau 1 phút". Không đọc lại được lịch sử, throughput mỗi hàng đợi thấp hơn.
-- Thường gặp: Kafka nhận sự kiện nghiệp vụ từ các service, notification service chuyển thành tác vụ gửi trên hàng đợi có retry; hoặc toàn bộ trên Kafka với topic retry. Xem [chọn message broker](/posts/message-broker-va-cach-chon).
+| | Kafka | SQS/RabbitMQ |
+| --- | --- | --- |
+| Mạnh | Throughput lớn, đọc lại được, nhiều consumer group | Ack từng message, visibility timeout, delay queue, DLQ sẵn |
+| Yếu | Tự làm topic retry theo tầng (`retry-1m`, `retry-10m`) và DLQ; message chậm chặn partition | Không đọc lại lịch sử, throughput mỗi queue thấp hơn |
+
+Thường gặp: Kafka nhận sự kiện nghiệp vụ, notification service chuyển thành tác vụ trên queue có retry. Xem [chọn message broker](/posts/message-broker-va-cach-chon).
 :::
 
 ### 3.3. Luồng gửi
 
-1. Service đơn hàng gọi `POST /v1/notifications` với `Idempotency-Key`, `userId`, `type=ORDER_CONFIRMED`, dữ liệu cho template.
-2. API kiểm tra key đã thấy chưa, đọc tuỳ chọn (user có tắt loại này không, có đang giờ yên lặng không), chọn kênh, lấy device token, dựng nội dung theo ngôn ngữ.
-3. Ghi bản ghi `PENDING` vào log, đẩy tác vụ vào queue của kênh, trả `202` kèm `notificationId`.
-4. Worker lấy tác vụ, kiểm tra rate limit, gọi nhà cung cấp, cập nhật `SENT` hoặc lên lịch retry.
-5. Nhà cung cấp gọi webhook báo `DELIVERED`/`BOUNCED`; ứng dụng báo `OPENED`.
+| Bước | Việc |
+| --- | --- |
+| 1 | `POST /v1/notifications` với `Idempotency-Key`, `userId`, `type=ORDER_CONFIRMED` |
+| 2 | API kiểm key, tuỳ chọn, chọn kênh, lấy token, dựng nội dung |
+| 3 | Ghi `PENDING`, đẩy queue, trả `202` kèm `notificationId` |
+| 4 | Worker kiểm rate limit, gửi, cập nhật `SENT` hoặc lên lịch retry |
+| 5 | Webhook báo `DELIVERED`/`BOUNCED`; app báo `OPENED` |
 
-Ghi log và đẩy queue là hai hệ thống: dùng [transactional outbox](/posts/distributed-transaction-saga-2pc-outbox) nếu không được phép mất tin khi API chết giữa hai bước.
+Ghi log và đẩy queue là hai hệ thống: dùng [transactional outbox](/posts/distributed-transaction-saga-2pc-outbox) nếu không được mất tin khi API chết giữa hai bước.
+
+::::deep[Chi tiết thiết kế tổng thể]
+- Thiết kế đơn giản: server nhận request, dựng nội dung, gọi nhà cung cấp. Server chết là mọi service không gửi được tin. Thread bị giữ khi nhà cung cấp chậm, luồng đặt hàng chậm theo ([timeout, retry, circuit breaker](/posts/timeout-retry-va-circuit-breaker)). Dựng HTML email tốn CPU, gọi APNs tốn connection; gộp chung thì không tách ra scale được.
+- API xác thực service gọi, kiểm tra input; stateless, scale ngang.
+- Worker scale riêng theo kênh, chạy dưới quota nhà cung cấp. Nhà cung cấp bọc sau một interface để thay được. Webhook đánh dấu email bounce cứng. Cache đọc rất nhiều, ghi ít. Log ghi rất nhiều. Hàng đợi riêng cô lập lỗi giữa các kênh. Webhook cập nhật log.
+- Kafka giữ lại để đọc lại hay phân tích; nhiều consumer group kiểu worker gửi và thống kê. Kafka không có delay hay retry theo từng message; message chậm chặn cả partition nếu xử lý tuần tự.
+- SQS/RabbitMQ rất hợp "gửi, lỗi thì thử lại sau 1 phút". Cách khác: toàn bộ trên Kafka với topic retry.
+- Bước 1 do service đơn hàng gọi, kèm dữ liệu cho template. Bước 2 đọc cả giờ yên lặng, dựng nội dung theo ngôn ngữ và kiểm user có tắt loại tin này không.
+::::
 
 ## 4. Đào sâu
 
-**Ý chính:** phần khó nằm ở năm chỗ: chống trùng, retry, giới hạn tần suất, device token và lưu trạng thái.
+**Ý chính:** phần khó ở năm chỗ: chống trùng, retry, giới hạn tần suất, device token, lưu trạng thái.
 
 ### 4.1. Chống gửi trùng
 
-**Ý chính:** hàng đợi và retry cho at-least-once, nên chắc chắn sẽ có tin trùng. Chặn ở hai chỗ: API (cùng một yêu cầu gửi hai lần) và worker (cùng một tác vụ bị giao hai lần).
+At-least-once chắc chắn có trùng; chặn ở API (một yêu cầu gửi hai lần) và worker (một tác vụ giao hai lần).
 
-- Service gọi tới gửi `Idempotency-Key` (ví dụ `order-98765-confirmed`); API lưu key kèm `notificationId` trong Redis hoặc bảng có `UNIQUE`, gặp lại thì trả kết quả cũ. Chi tiết ở [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan).
-- Worker: trước khi gọi nhà cung cấp, chuyển trạng thái `PENDING → SENDING` có điều kiện (`UPDATE … WHERE status = 'PENDING'`); 0 dòng bị ảnh hưởng là đã có worker khác lo.
-- Vẫn còn một khe không đóng được: worker gọi nhà cung cấp thành công rồi chết trước khi ghi `SENT`. Retry sẽ gửi lại. Chỗ nào có, truyền id của mình cho nhà cung cấp để họ chống trùng (APNs có `apns-collapse-id`, FCM có collapse key gộp tin cùng loại, nhiều SMS gateway nhận id của client).
+- **API**: lưu `Idempotency-Key` (ví dụ `order-98765-confirmed`) kèm `notificationId` trong Redis hoặc bảng `UNIQUE`; gặp lại trả kết quả cũ ([Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan)).
+- **Worker**: `PENDING → SENDING` có điều kiện (`UPDATE … WHERE status = 'PENDING'`); 0 dòng là worker khác đã lo.
+- **Khe còn lại**: gửi xong rồi chết trước khi ghi `SENT` thì retry gửi lại; truyền id của mình cho nhà cung cấp chống trùng.
 
 :::pitfall[Đánh dấu "đã gửi" trước khi gửi]{level=senior}
-Ghi key vào Redis rồi mới gọi nhà cung cấp: worker chết ngay sau bước ghi là tin **không bao giờ được gửi**, vì lần retry thấy key và bỏ qua. Đó là at-most-once trá hình. Dùng trạng thái có thời hạn (`SENDING` với lease vài phút): quá hạn mà chưa `SENT` thì worker khác được nhận lại.
+Ghi key rồi mới gọi nhà cung cấp: worker chết giữa chừng là tin **không bao giờ được gửi** (at-most-once trá hình). Dùng `SENDING` có lease vài phút, quá hạn thì worker khác nhận lại.
 :::
 
 ### 4.2. Retry, backoff và dead letter
 
-**Ý chính:** retry lỗi tạm thời (timeout, 5xx, 429), không retry lỗi vĩnh viễn (token sai, số điện thoại sai, email không tồn tại). Giãn cách tăng dần có jitter; quá số lần thì đưa vào dead letter để người xem.
+Retry lỗi tạm thời (timeout, 5xx, 429), không retry lỗi vĩnh viễn (token sai, số sai, email không tồn tại); quá số lần vào dead letter.
 
-- Không ngủ trong worker để chờ retry: đẩy lại vào hàng đợi có delay (SQS delay, RabbitMQ TTL + dead-letter exchange, Kafka topic retry theo tầng).
-- `429` kèm `Retry-After`: tôn trọng nó, đồng thời giảm tốc độ của cả kênh (đây là tín hiệu quá quota, không phải lỗi riêng một tin).
-- OTP có hạn vài phút: retry sau khi OTP hết hạn là vô nghĩa, đặt TTL cho tác vụ và bỏ khi quá hạn.
-- Nhà cung cấp chết hẳn: [circuit breaker](/posts/timeout-retry-va-circuit-breaker) mở, chuyển sang nhà cung cấp dự phòng (SMS hay có hai nhà mạng/aggregator).
+| Tình huống | Làm gì |
+| --- | --- |
+| Chờ retry | Không ngủ trong worker: dùng queue có delay |
+| `429` + `Retry-After` | Tôn trọng, giảm tốc cả kênh |
+| OTP hết hạn | Đặt TTL cho tác vụ, quá hạn thì bỏ |
+| Nhà cung cấp chết hẳn | [circuit breaker](/posts/timeout-retry-va-circuit-breaker) mở, chuyển nhà dự phòng |
 
 ### 4.3. Rate limit và tuỳ chọn người dùng
 
-**Ý chính:** có hai loại giới hạn khác nhau: giới hạn kỹ thuật của nhà cung cấp (áp lên worker) và giới hạn trải nghiệm cho từng người dùng (áp lên lúc nhận yêu cầu).
+| Giới hạn | Áp ở | Cách làm |
+| --- | --- | --- |
+| Theo nhà cung cấp | Worker | Token bucket chung cả cụm, ~80% quota ([rate limiter trên Redis](/posts/rate-limiting-thuat-toan-va-redis)) |
+| Theo người dùng | Lúc nhận yêu cầu | `INCR notif:mkt:{user}:{yyyyMMdd}` + `EXPIRE`; giờ yên lặng dời tin |
+| Spam OTP | Lúc nhận yêu cầu | Vài lần trong 10 phút cho một số điện thoại |
 
-- **Theo nhà cung cấp**: token bucket chung cho cả cụm worker của kênh, đặt dưới quota thật (ví dụ 80%). Dùng [rate limiter trên Redis](/posts/rate-limiting-thuat-toan-va-redis).
-- **Theo người dùng**: tối đa N tin khuyến mãi mỗi ngày (`INCR notif:mkt:{user}:{yyyyMMdd}` + `EXPIRE`). Giờ yên lặng theo múi giờ của người dùng: tin khuyến mãi lúc 2 giờ sáng được dời tới 8 giờ, không bỏ.
-- Tin giao dịch (OTP, cảnh báo bảo mật) không bị giới hạn khuyến mãi và không bị tắt bởi tuỳ chọn marketing. Nhưng vẫn cần chống spam OTP: tối đa vài lần trong 10 phút cho một số điện thoại.
+::::deep[Thêm về retry và tuỳ chọn]
+- Giãn cách tăng dần có jitter; dead letter là để người xem.
+- Queue có delay: SQS delay, RabbitMQ TTL + dead-letter exchange, Kafka topic retry theo tầng.
+- `429` là tín hiệu quá quota, không phải lỗi riêng một tin. OTP có hạn vài phút: retry sau khi hết hạn là vô nghĩa.
+- SMS hay có hai nhà mạng/aggregator để dự phòng.
+- Token bucket đặt dưới quota thật (ví dụ 80%). Theo người dùng: tối đa N tin khuyến mãi mỗi ngày.
+- Giới hạn nhà cung cấp là kỹ thuật; giới hạn người dùng là trải nghiệm. Giờ yên lặng theo múi giờ user: tin khuyến mãi lúc 2 giờ sáng được dời tới 8 giờ.
+- Tin giao dịch (OTP, cảnh báo bảo mật) không bị giới hạn khuyến mãi và không bị tắt bởi tuỳ chọn marketing.
 - Tuỳ chọn là dữ liệu pháp lý (đồng ý nhận quảng cáo): lưu lịch sử thay đổi, email phải có link huỷ đăng ký.
+::::
 
 ### 4.4. Device token và độ tin cậy của push
 
-**Ý chính:** push đi qua hạ tầng của Apple/Google nên không đảm bảo tới nơi hay đúng giờ. Việc của mình là giữ danh sách token sạch và không coi "đã gửi lên APNs" là "người dùng đã thấy".
+Push qua hạ tầng Apple/Google không đảm bảo tới hay đúng giờ: giữ token sạch, đừng coi "đã gửi lên APNs" là "người dùng đã thấy".
 
-- Một user nhiều thiết bị: bảng `device(user_id, platform, token, app_version, last_seen_at)`. Token đổi khi cài lại app hoặc khôi phục máy; app gửi token mới mỗi lần khởi động.
-- APNs trả `410 Unregistered`, FCM trả `UNREGISTERED`/`NOT_FOUND`: xoá token ngay, nếu không mỗi chiến dịch lại tốn công gửi vào token chết.
-- Payload giới hạn khoảng 4 KB: chỉ gửi tiêu đề, nội dung ngắn và id; app tự gọi API lấy chi tiết.
-- Thông báo quan trọng (đơn hàng, giao dịch) nên có bản trong ứng dụng (in-app inbox) để người dùng vẫn thấy khi push thất lạc.
+APNs `410 Unregistered`, FCM `UNREGISTERED`/`NOT_FOUND`: xoá token ngay. Payload ~4 KB nên chỉ gửi tiêu đề, nội dung ngắn, id.
 
 ::::deep[Kết nối tới APNs và FCM, và chiến dịch gửi hàng loạt]
 **APNs**: HTTP/2 tới `api.push.apple.com:443`, xác thực bằng JWT ký bằng khoá `.p8` (token-based) hoặc chứng chỉ. Một connection HTTP/2 chạy nhiều stream song song, nên giữ vài connection lâu dài thay vì mở mới mỗi tin. Header quan trọng: `apns-push-type`, `apns-priority` (10 gửi ngay, 5 cho tin không gấp), `apns-expiration`, `apns-collapse-id`.
@@ -233,11 +259,19 @@ Cách chia một việc lớn cho nhiều worker cũng là chủ đề của bà
 
 ### 4.5. Lưu trạng thái và theo dõi
 
-**Ý chính:** log thông báo ghi rất nhiều, đọc chủ yếu theo `userId` hoặc `notificationId` và theo khoảng thời gian gần đây; chọn kho và khoá phân vùng theo đúng hai kiểu truy vấn đó.
+Log ghi rất nhiều, đọc theo `userId` hoặc `notificationId` trong khoảng gần đây.
 
-- Bảng `notification(id, user_id, type, channel, status, provider_message_id, created_at, updated_at)`. Cassandra/DynamoDB: partition key `user_id`, sort key thời gian; PostgreSQL: partition theo tháng, index `(user_id, created_at)`, xoá partition cũ thay vì `DELETE`.
-- Metric cho từng kênh: tin vào queue mỗi giây, lag của queue, tỉ lệ lỗi theo mã, độ trễ từ lúc nhận tới lúc gửi (p50, p99). Cảnh báo khi lag của queue OTP vượt vài giây.
+- Bảng `notification(id, user_id, type, channel, status, provider_message_id, created_at, updated_at)`: Cassandra/DynamoDB partition `user_id`, hoặc PostgreSQL partition theo tháng.
+- Cảnh báo khi lag queue OTP vượt vài giây.
+
+::::deep[Thêm về khe chống trùng, token và log]
+- Nhà cung cấp chống trùng: APNs có `apns-collapse-id`, FCM có collapse key gộp tin cùng loại, nhiều SMS gateway nhận id của client.
+- Bảng `device(user_id, platform, token, app_version, last_seen_at)`: một user nhiều thiết bị; app gửi token mới mỗi lần khởi động. Token đổi khi cài lại app hoặc khôi phục máy. Không xoá token chết thì mỗi chiến dịch lại tốn công gửi vào đó.
+- App tự gọi API lấy chi tiết sau push; in-app inbox giúp user vẫn thấy khi push thất lạc (đơn hàng, giao dịch).
+- Cassandra/DynamoDB dùng sort key thời gian; PostgreSQL index `(user_id, created_at)`, xoá partition cũ thay vì `DELETE`.
+- Metric mỗi kênh: tin vào queue mỗi giây, lag của queue, tỉ lệ lỗi theo mã, độ trễ từ lúc nhận tới lúc gửi (p50, p99).
 - Thống kê mở/nhấp cho chiến dịch đi sang kho phân tích, không truy vấn trên bảng log nóng.
+::::
 
 ## Bài tập
 
@@ -346,11 +380,12 @@ Hai chỗ bản này đơn giản hoá so với production, đúng là những g
 
 ## Ghi nhớ
 
-- Giải thích được vì sao notification API chỉ đẩy vào queue mà không gọi thẳng nhà cung cấp.
-- Biết vì sao mỗi kênh và mỗi mức ưu tiên cần hàng đợi riêng.
-- Nêu được hai chỗ chống trùng (API và worker) và khe hở còn lại khi worker chết sau khi gửi.
-- Phân biệt được lỗi nên retry và lỗi không nên retry, và vì sao cần dead letter.
-- Phân biệt được rate limit theo nhà cung cấp với giới hạn tần suất theo người dùng.
+- [ ] Notification API chỉ đẩy vào queue, không gọi thẳng nhà cung cấp.
+- [ ] Mỗi kênh và mỗi mức ưu tiên có hàng đợi riêng.
+- [ ] Hai chỗ chống trùng (API, worker) và khe hở khi worker chết sau khi gửi.
+- [ ] Lỗi nào retry, lỗi nào không, và vì sao cần dead letter.
+- [ ] Rate limit theo nhà cung cấp khác giới hạn tần suất theo người dùng.
+- [ ] Đặt `SENDING` có lease, không đánh dấu "đã gửi" trước khi gửi.
 
 ## Từ vựng tiếng Anh
 

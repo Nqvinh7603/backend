@@ -9,20 +9,16 @@ series: backend-fundamentals
 tags: [rest-api, pagination, api-versioning, problem-details, http-caching, layered-architecture]
 ---
 
-> Cụm bài **Web và REST API**: [1. Web và HTTP](/posts/web-va-rest-api) · **2. Thiết kế REST API và Spring Boot**
-
-Bài này đi từ ngữ nghĩa HTTP (method safe, idempotent, status code, xem [phần 1](/posts/web-va-rest-api)) lên tầng thiết kế API. Đọc xong, bạn đặt được URL, phân trang, versioning, format lỗi và cache cho một API production, chọn được giữa REST, gRPC, GraphQL, và chia tầng một dự án Spring Boot. Cuối bài là các bài tập dựng khung pet project.
+Đi từ ngữ nghĩa HTTP ([phần 1](/posts/web-va-rest-api)) lên thiết kế API: URL, phân trang, versioning, lỗi, cache, chọn REST/gRPC/GraphQL và chia tầng Spring Boot. Cuối bài là bài tập dựng khung pet project.
 
 :::summary
-- Spring Boot = Spring + auto-configuration + starter/BOM + server nhúng. Bạn vẫn override được mọi mặc định.
-- REST là phong cách kiến trúc với sáu ràng buộc; phần lớn API "REST" chỉ đạt level 2 Richardson, gần như không ai làm HATEOAS.
-- URL: danh từ số nhiều, kebab-case, có `/v1`. Naming JSON (snake_case hay camelCase) chỉ cần nhất quán.
-- Offset pagination chậm dần ở trang sâu và lặp/nhảy phần tử; cursor (keyset) ổn định nhưng không nhảy trang được.
-- Version đặt ở đâu không quan trọng bằng chính sách tương thích: thêm field thì tương thích, đổi tên/xoá/đổi kiểu là breaking.
+- Spring Boot = Spring + auto-configuration + starter/BOM + server nhúng; mặc định nào cũng override được.
+- REST có sáu ràng buộc; phần lớn API "REST" chỉ đạt level 2 Richardson, gần như không ai làm HATEOAS.
+- URL: danh từ số nhiều, kebab-case, có `/v1`; naming JSON chỉ cần nhất quán.
+- Offset chậm ở trang sâu và lặp/nhảy phần tử; cursor ổn định nhưng không nhảy trang được.
+- Chính sách tương thích quan trọng hơn chỗ đặt version: đổi tên/xoá/đổi kiểu là breaking.
 - Lỗi theo RFC 9457 Problem Details; ETag + `If-Match` là optimistic locking trên HTTP.
-- Bẫy số 1: trả thẳng entity ra API (lộ field, lazy loading, schema DB thành hợp đồng). Luôn đi qua DTO.
-
-**Hình dung:** API là thực đơn của nhà hàng: khách gọi món theo tên trên thực đơn (URL + method), không cần biết bếp (controller → service → repository) nấu thế nào, và thực đơn đổi thì phải báo trước (versioning).
+- Bẫy số 1: trả thẳng entity ra API thay vì DTO.
 :::
 
 ::::sheet
@@ -129,23 +125,15 @@ cursor  page1=[5, 4] page2=[3, 2]  next=/accounts/1/transactions?limit=2&before=
 
 ## 1. Giới thiệu Spring Boot
 
-**Ý chính:** Spring Boot không thay Spring mà chạy Spring bên dưới, tự cấu hình theo thư viện có trên classpath, chốt version thư viện và nhúng sẵn web server để chạy bằng `java -jar`.
+**Ý chính:** Spring Boot chạy Spring bên dưới, tự cấu hình theo classpath, chốt version và nhúng web server.
 
 ### 1.1. Library và framework
 
-- **Library**: code đóng gói sẵn để tái sử dụng. Bạn chủ động gọi nó (Jackson, Guava, Apache Commons).
-- **Framework**: thư viện cộng với quy tắc bạn phải theo. Khác biệt cốt lõi là **Inversion of Control** (đảo ngược điều khiển): framework gọi code của bạn. Bạn viết `@GetMapping`, Spring quyết định khi nào gọi method đó ("Don't call us, we'll call you").
-
-Xem thêm về IoC ở bài [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
+Bạn gọi **library** (Jackson, Guava, Apache Commons); **framework** gọi code của bạn (**Inversion of Control**): viết `@GetMapping`, Spring quyết định khi nào gọi. Xem [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
 
 ### 1.2. Spring và Spring Boot
 
-Spring "cổ điển" phải cấu hình nhiều: XML, tự khai báo DispatcherServlet và DataSource, deploy WAR lên Tomcat bên ngoài, tự chọn version thư viện cho tương thích. Spring Boot gỡ phần cực nhọc đó:
-
-- **Cấu hình tự động**: có thư viện trên classpath mà bạn chưa tự khai báo bean thì Boot tạo giúp.
-- **Hết xung đột dependency**: starter gom dependency theo mục đích, BOM chốt version.
-- **Server nhúng**: `java -jar app.jar` là chạy.
-- **Production-ready**: Actuator cho health check, metrics.
+Spring "cổ điển" cần XML, tự khai báo DispatcherServlet và DataSource, deploy WAR lên Tomcat ngoài, tự chọn version thư viện cho tương thích. Boot thêm cấu hình tự động, starter/BOM chốt version, server nhúng (`java -jar app.jar`), Actuator.
 
 ::::deep[Spring Boot bên dưới: cơ chế của từng tính năng]
 | Tính năng | Cơ chế thực sự |
@@ -156,32 +144,32 @@ Spring "cổ điển" phải cấu hình nhiều: XML, tự khai báo Dispatcher
 | Production-ready | Actuator: health check, metrics, info |
 
 Mẹo debug: chạy với `--debug` để xem *condition evaluation report*, biết auto-config nào được bật và vì sao. Auto-configuration được tìm và bật thế nào, cùng vòng đời khởi động: [Spring Boot từ bên trong](/posts/spring-boot-auto-configuration-va-vong-doi).
+
+- Library là code đóng gói sẵn để tái sử dụng, bạn chủ động gọi. Framework là thư viện cộng với quy tắc bạn phải theo; khác biệt cốt lõi là IoC ("Don't call us, we'll call you").
 ::::
 
 ## 2. REST
 
-**Ý chính:** REST là một phong cách kiến trúc, không phải giao thức: hệ thống là các resource có URL, client trao đổi representation (JSON) qua các method HTTP chuẩn. Một API production còn cần thống nhất URL, phân trang, versioning, format lỗi và cache.
+**Ý chính:** REST không phải giao thức: resource có URL, client trao đổi representation (JSON) qua method HTTP chuẩn.
 
 ### 2.1. API là gì
 
-**API** (Application Programming Interface) là hợp đồng giữa hai phần mềm: gọi thế nào (giao thức, địa chỉ), gửi gì, nhận gì, lỗi ra sao. Giống cái điều khiển TV: bạn bấm nút, không cần biết mạch bên trong.
+**API** là hợp đồng giữa hai phần mềm: gọi thế nào, gửi gì, nhận gì, lỗi ra sao.
 
 ### 2.2. REST là gì
 
-**REST** (Representational State Transfer) là **phong cách kiến trúc** do Roy Fielding mô tả năm 2000. Hệ thống được mô hình hoá thành các **resource** (dữ liệu hoặc chức năng) có định danh là URL. Client thao tác resource bằng cách trao đổi **representation** (JSON, XML...) qua một tập thao tác chuẩn. Mục tiêu: đơn giản, nhẹ, dễ mở rộng.
+**REST** là phong cách kiến trúc do Roy Fielding mô tả năm 2000.
 
 ### 2.3. Sáu ràng buộc của REST
 
-1. **Client-Server**: tách giao diện khỏi lưu trữ và xử lý, hai bên phát triển độc lập.
-2. **Stateless**: mỗi request mang đủ thông tin (token, tham số), server không giữ session của client giữa các request. Nhờ vậy thêm instance sau load balancer mà không cần sticky session (ghim một client vào một instance).
-3. **Cacheable**: response tự nói nó cache được không và bao lâu, ví dụ `Cache-Control: max-age=3600`.
-4. **Uniform Interface**: mọi resource truy cập cùng một kiểu: định danh bằng URI, thao tác qua representation, message tự mô tả (method, content type, status), và HATEOAS (response chứa link tới thao tác tiếp theo).
-5. **Layered System**: client không biết mình nói chuyện trực tiếp với server hay qua CDN, load balancer, API gateway.
-6. **Code on Demand** (ràng buộc duy nhất không bắt buộc): server gửi code cho client chạy, ví dụ JavaScript.
+**Client-Server**, **Stateless** (mỗi request mang đủ thông tin), **Cacheable**, **Uniform Interface**, **Layered System**, và **Code on Demand** (duy nhất không bắt buộc).
 
-"Stateless" nói về trạng thái *hội thoại*; trạng thái nghiệp vụ vẫn nằm trong database. Stateless cũng không bắt buộc dùng JWT: session lưu ở Redis vẫn scale ngang được. So sánh hai cách và các bẫy của JWT (thu hồi token, refresh token) ở [Xác thực: session cookie và JWT](/posts/xac-thuc-session-cookie-va-jwt).
+Phần lớn API "REST" chỉ đạt level 2 **Richardson Maturity Model** (đúng method và status code), rất ít làm HATEOAS.
 
-Phần lớn API gọi là "REST" chỉ đạt level 2 trong **Richardson Maturity Model**, rất ít API làm HATEOAS. Nói rõ điều này khi phỏng vấn.
+::::deep[Thêm về API, REST, stateless và Richardson]
+- API giống cái điều khiển TV: bấm nút, không cần biết mạch bên trong. REST (Representational State Transfer) mô hình hoá hệ thống thành **resource** (dữ liệu hoặc chức năng) có định danh là URL; client trao đổi **representation** (JSON, XML...) qua tập thao tác chuẩn. Mục tiêu: đơn giản, nhẹ, dễ mở rộng.
+- Client-Server: tách giao diện khỏi lưu trữ và xử lý, hai bên phát triển độc lập. Stateless: token, tham số đi trong request, server không giữ session của client giữa các request, nên thêm instance sau load balancer mà không cần sticky session (ghim một client vào một instance). Cacheable: response tự nói nó cache được không và bao lâu, ví dụ `Cache-Control: max-age=3600`. Uniform Interface: mọi resource truy cập cùng một kiểu, định danh bằng URI, thao tác qua representation; message tự mô tả gồm method, content type, status; HATEOAS là response chứa link tới thao tác tiếp theo. Layered System: client không biết mình nói chuyện trực tiếp với server hay qua CDN, load balancer, API gateway. Code on Demand: server gửi code cho client chạy, ví dụ JavaScript.
+- "Stateless" nói về trạng thái *hội thoại*; trạng thái nghiệp vụ vẫn nằm trong database. Stateless không bắt buộc JWT: session ở Redis vẫn scale ngang được. So sánh và bẫy của JWT (thu hồi token, refresh token) ở [Xác thực: session cookie và JWT](/posts/xac-thuc-session-cookie-va-jwt). Nói rõ chuyện level 2 khi phỏng vấn.
 
 | Level | Đặc điểm |
 | --- | --- |
@@ -189,10 +177,9 @@ Phần lớn API gọi là "REST" chỉ đạt level 2 trong **Richardson Maturi
 | 1 | Có nhiều resource (URL riêng) |
 | 2 | Dùng đúng HTTP method và status code |
 | 3 | Hypermedia (HATEOAS) |
+::::
 
 ### 2.4. REST API và cấu trúc URL
-
-REST API là một tập endpoint (URL) áp dụng REST trên HTTP.
 
 ```
 https://api.example.com:8443/api/v1/courses?category=java&page=0&size=20#reviews
@@ -200,41 +187,36 @@ https://api.example.com:8443/api/v1/courses?category=java&page=0&size=20#reviews
 scheme      domain      port      path               query                fragment
 ```
 
-- **Scheme**: giao thức, `http` hoặc `https`.
-- **Domain (host)**: tên thay cho IP, DNS phân giải.
-- **Port**: bỏ trống thì mặc định 80 (http) hoặc 443 (https).
-- **Path**: đường dẫn tới resource.
-- **Query parameter**: thông tin bổ sung, không bắt buộc (lọc, sắp xếp, phân trang).
-
 :::til[Fragment của URL không bao giờ được gửi lên server]{level=junior}
-Fragment (phần sau dấu `#`) chỉ tới một phần trong resource. **Nó không bao giờ được gửi lên server**, trình duyệt tự xử lý.
+Phần sau dấu `#` chỉ tới một phần trong resource; trình duyệt tự xử lý, **không bao giờ gửi lên server**.
 :::
 
 ### 2.5. JSON
 
-JSON là định dạng text cho dữ liệu có cấu trúc (object, array, string, number, boolean, null). Lựa chọn khác: XML, YAML, hoặc binary như Protobuf, Avro. REST API thường khai báo JSON qua `Content-Type: application/json` và `Accept: application/json`.
+Thời điểm là chuỗi RFC 3339 ở UTC, ngày thuần là `"2023-10-01"`.
 
 :::pitfall[Id kiểu long lớn hơn 2^53 bị làm tròn ở JavaScript]{level=mid}
-Number trong JavaScript là double 64-bit, nên id `long` lớn hơn 2^53 bị làm tròn ở frontend. Id kiểu Snowflake hãy serialize thành string. Tiền dùng `BigDecimal` hoặc số nguyên đơn vị nhỏ nhất (đồng, cent), không dùng `double`.
+Number của JavaScript là double 64-bit: id `long` kiểu Snowflake hãy serialize thành string. Tiền dùng `BigDecimal` hoặc số nguyên đơn vị nhỏ nhất, không `double`.
 :::
 
-Ngày giờ cũng cần quy ước: thời điểm là chuỗi RFC 3339 ở UTC (`"2023-09-25T09:20:52.342Z"`), ngày thuần là `"2023-10-01"`, đừng để Jackson trả `LocalDate` thành mảng `[2023,10,1]`. Kết quả chạy thật của Jackson với từng cấu hình và bẫy khi đọc `OffsetDateTime` ở bài [Lưu ngày giờ trong PostgreSQL, MySQL và JSON](/posts/luu-ngay-gio-trong-database-va-json).
+::::deep[Chi tiết URL và JSON]
+- REST API là một tập endpoint (URL) áp dụng REST trên HTTP. Scheme là `http` hoặc `https`; domain (host) là tên thay cho IP, DNS phân giải; port bỏ trống thì mặc định 80 (http) hoặc 443 (https); path là đường dẫn tới resource; query parameter là thông tin bổ sung, không bắt buộc (lọc, sắp xếp, phân trang).
+- JSON là định dạng text cho object, array, string, number, boolean, null. Lựa chọn khác: XML, YAML, hoặc binary như Protobuf, Avro. REST API khai báo JSON qua `Content-Type: application/json` và `Accept: application/json`. Tiền tính bằng đồng, cent.
+- Ngày giờ: ví dụ `"2023-09-25T09:20:52.342Z"`; đừng để Jackson trả `LocalDate` thành mảng `[2023,10,1]`. Kết quả chạy thật của Jackson với từng cấu hình và bẫy khi đọc `OffsetDateTime` ở bài [Lưu ngày giờ trong PostgreSQL, MySQL và JSON](/posts/luu-ngay-gio-trong-database-va-json).
+::::
 
 ### 2.6. Quy ước đặt URL
 
-- **Danh từ, không dùng động từ**: method HTTP đã là động từ. `POST /orders`, không phải `POST /createOrder`.
-- **Danh từ số nhiều**: `/users`, `/users/34`. Collection và phần tử chung một gốc.
-- **Có version**: `/api/v1/...`.
-- **kebab-case trên path** (còn gọi là "slug-case"): `/course-categories`. URL có thể phân biệt hoa thường, nên chữ thường và gạch nối an toàn nhất.
-- **snake_case cho JSON body**: *quy ước của bài này*, không phải chuẩn REST. Google và nhiều API Java dùng camelCase, Stripe và GitHub dùng snake_case. Quan trọng là **nhất quán toàn hệ thống**. Jackson: `spring.jackson.property-naming-strategy=SNAKE_CASE`.
+Danh từ số nhiều (`POST /orders`, không `POST /createOrder`; `/users/34`), có `/api/v1/...`, kebab-case trên path (`/course-categories`), JSON nhất quán (bài này snake_case). Hành động không phải CRUD thành resource con: `POST /v1/orders/145/cancel`. Sort dùng `sort=price,-name`, không `+price`.
 
 :::tradeoff[Soft delete bằng DELETE hay PATCH trạng thái]{level=mid}
-`DELETE /users/34` để *vô hiệu hoá* user (soft delete) chấp nhận được nếu với client, resource "biến mất" (GET sau đó trả 404). Nếu user bị khoá vẫn phải đọc được, dùng `PATCH /users/34` với `{"status": "DISABLED"}` rõ hơn.
+`DELETE /users/34` nếu resource "biến mất" với client (GET sau đó 404); user bị khoá vẫn đọc được thì `PATCH /users/34` với `{"status": "DISABLED"}`.
 :::
 
-Hành động không phải CRUD thành resource con: `POST /v1/orders/145/cancel`. Sort: dùng `sort=price,-name`, đừng dùng `+price`.
-
 ::::deep[Bảng ví dụ URL và hai lỗi hay gặp trong ví dụ sort]
+- Method HTTP đã là động từ. Collection và phần tử chung một gốc (`/users`). kebab-case còn gọi là "slug-case"; URL có thể phân biệt hoa thường, nên chữ thường và gạch nối an toàn nhất.
+- snake_case cho JSON body là *quy ước của bài này*, không phải chuẩn REST. Google và nhiều API Java dùng camelCase, Stripe và GitHub dùng snake_case. Jackson: `spring.jackson.property-naming-strategy=SNAKE_CASE`.
+
 | Hành động | Request |
 | --- | --- |
 | Tạo đơn hàng | `POST /order-service/v1/orders` |
@@ -254,12 +236,12 @@ Lỗi thứ hai: `/users?sort=+price,-name?offset=0&limit=10` có **hai dấu `?
 ### 2.7. Phân trang
 
 :::tradeoff[Offset hay cursor (keyset) pagination]{level=senior}
-Hai kiểu hay gặp là `page/size` và `offset/limit`; cả hai đều là **offset pagination**, dịch ra SQL là `LIMIT 10 OFFSET 1000`. Vấn đề:
-
-- DB vẫn đọc rồi bỏ 1000 dòng đầu, trang càng sâu càng chậm.
-- Dữ liệu chèn hoặc xoá giữa hai lần gọi làm phần tử bị lặp hoặc bị nhảy.
-
-**Cursor (keyset) pagination** nhớ vị trí cuối cùng của trang trước:
+| | Offset (`LIMIT 10 OFFSET 1000`) | Cursor/keyset |
+| --- | --- | --- |
+| Nhảy tới trang bất kỳ | Được | Không |
+| Hiệu năng trang sâu | Giảm dần | Ổn định |
+| Ổn định khi dữ liệu thay đổi | Lặp/nhảy phần tử | Ổn định |
+| Phù hợp | Bảng quản trị nhỏ | Feed, infinite scroll, API công khai |
 
 ```sql
 -- Trang tiếp theo sau phần tử cuối có (created_at, id) = ('2026-11-01 10:00', 981)
@@ -270,23 +252,26 @@ ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
 
-Có index trên `(created_at, id)` thì mọi trang nhanh như nhau, đổi lại không nhảy thẳng tới "trang 37" được. Response trả `next_cursor` (thường base64 của các giá trị cuối) để client gửi lại.
-
-| | Offset | Cursor/keyset |
-| --- | --- | --- |
-| Nhảy tới trang bất kỳ | Được | Không |
-| Hiệu năng trang sâu | Giảm dần | Ổn định |
-| Ổn định khi dữ liệu thay đổi | Lặp/nhảy phần tử | Ổn định |
-| Phù hợp | Bảng quản trị nhỏ | Feed, infinite scroll, API công khai |
-
-Luôn **giới hạn `size` tối đa** (ví dụ 100) để client không kéo cả bảng.
+Luôn **giới hạn `size` tối đa** (ví dụ 100).
 :::
 
-Bài [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao) đi tiếp ở quy mô lớn: điều kiện để cursor đúng và không bị client sửa, deferred join khi buộc dùng `OFFSET`, whitelist field sort, và định nghĩa chặt safe/idempotent cho từng method.
+::::deep[Chi tiết phân trang]
+- `page/size` và `offset/limit` đều là **offset pagination**: DB vẫn đọc rồi bỏ 1000 dòng đầu; dữ liệu chèn hoặc xoá giữa hai lần gọi làm phần tử bị lặp hoặc bị nhảy.
+- Cursor nhớ vị trí cuối cùng của trang trước. Có index trên `(created_at, id)` thì mọi trang nhanh như nhau. Response trả `next_cursor` (thường base64 của các giá trị cuối) để client gửi lại. Giới hạn `size` để client không kéo cả bảng.
+- Bài [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao) đi tiếp ở quy mô lớn: điều kiện để cursor đúng và không bị client sửa, deferred join khi buộc dùng `OFFSET`, whitelist field sort, và định nghĩa chặt safe/idempotent cho từng method.
+::::
 
 ### 2.8. Versioning
 
 :::tradeoff[Versioning API: URI, header, media type hay query]{level=senior}
+URI (`/api/v1/users`) phổ biến nhất: rõ, dễ route, dễ cache. Quan trọng hơn là **chính sách tương thích**: thêm field/endpoint thì tương thích; đổi tên, xoá, đổi kiểu, đổi ý nghĩa là breaking; khai tử bằng header `Deprecation` và `Sunset`.
+:::
+
+:::til[Spring Framework 7 có sẵn API versioning]{level=mid}
+Spring Framework 7 / Spring Boot 4 hỗ trợ versioning có sẵn (`@GetMapping(version = "1.1")` cùng chiến lược path/header/media type). Trước đó phải tự làm bằng path prefix.
+:::
+
+::::deep[Bốn cách versioning]
 | Cách | Ví dụ | Ưu | Nhược |
 | --- | --- | --- | --- |
 | URI | `/api/v1/users` | Rõ ràng, dễ route, dễ cache | "Không thuần REST" vì cùng resource có hai URI |
@@ -294,20 +279,12 @@ Bài [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao) đi tiếp ở quy 
 | Media type | `Accept: application/vnd.example.v2+json` | Đúng tinh thần HTTP nhất | Phức tạp, ít người dùng |
 | Query | `?version=2` | Đơn giản | Dễ lẫn với tham số lọc |
 
-URI versioning phổ biến nhất và là lựa chọn của bài này. Quan trọng hơn là **chính sách tương thích**:
-
-- Thêm field hoặc endpoint: tương thích (client phải bỏ qua field lạ).
-- Đổi tên, xoá field, đổi kiểu, đổi ý nghĩa: breaking change, cần version mới.
-- Khai tử version cũ: báo trước bằng header `Deprecation` và `Sunset`.
-:::
-
-:::til[Spring Framework 7 có sẵn API versioning]{level=mid}
-Spring Framework 7 / Spring Boot 4 hỗ trợ versioning có sẵn (`@GetMapping(version = "1.1")` cùng chiến lược path/header/media type). Trước đó phải tự làm bằng path prefix.
-:::
+URI versioning là lựa chọn của bài này. Thêm field thì client phải bỏ qua field lạ; breaking change cần version mới.
+::::
 
 ### 2.9. Định dạng lỗi thống nhất
 
-Đừng để mỗi controller trả lỗi một kiểu. Chuẩn **RFC 9457 Problem Details** (thay RFC 7807) định nghĩa body lỗi với `Content-Type: application/problem+json`:
+**RFC 9457 Problem Details** (thay RFC 7807), `Content-Type: application/problem+json`:
 
 ```json
 {
@@ -319,8 +296,6 @@ Spring Framework 7 / Spring Boot 4 hỗ trợ versioning có sẵn (`@GetMapping
   "trace_id": "a1b2c3d4"
 }
 ```
-
-Spring 6+ có sẵn `ProblemDetail` và `ErrorResponseException`:
 
 ```java
 @RestControllerAdvice
@@ -346,15 +321,16 @@ public class ApiExceptionHandler {
 }
 ```
 
-Không bao giờ trả stack trace hay câu SQL trong response, vì đó là lộ thông tin cho kẻ tấn công. Log chi tiết ở server, trả `trace_id` để tra cứu.
+Log chi tiết ở server, response chỉ trả `trace_id`.
 
 ### 2.10. Caching với HTTP header
 
-- `Cache-Control: max-age=3600`: cache được 3600 giây.
-- `no-cache`: được lưu nhưng **phải hỏi lại server** trước khi dùng. `no-store`: **không được lưu** (dữ liệu nhạy cảm).
-- `private` (chỉ trình duyệt) và `public` (CDN, proxy cũng được). Dữ liệu riêng của user phải `private` hoặc `no-store`.
-- **ETag + If-None-Match**: ETag là "số phiên bản" của response. Server trả `ETag: "v7"`, lần sau client gửi `If-None-Match: "v7"`; chưa đổi thì server trả `304 Not Modified` không body.
-- **ETag + If-Match** cho ghi: client `PUT` kèm `If-Match: "v7"`; nếu người khác đã sửa thành v8, server trả `412 Precondition Failed`. Đây là **optimistic locking trên HTTP**, khớp với `@Version` trong JPA (xem [ORM và JPA](/posts/orm-va-jpa)).
+| Header | Nghĩa |
+| --- | --- |
+| `no-cache` / `no-store` | Lưu nhưng **phải hỏi lại** / **không được lưu** |
+| `private` / `public` | Chỉ trình duyệt / cả CDN |
+| ETag + `If-None-Match` | Chưa đổi thì `304 Not Modified` |
+| ETag + `If-Match` khi ghi | Đã bị sửa thì `412 Precondition Failed`: **optimistic locking trên HTTP** |
 
 ```java
 @GetMapping("/v1/courses/{id}")
@@ -368,16 +344,20 @@ ResponseEntity<CourseResponse> get(@PathVariable long id) {
 ```
 
 :::pitfall[ShallowEtagHeaderFilter không tiết kiệm CPU hay truy vấn DB]{level=senior}
-`ShallowEtagHeaderFilter` của Spring tính ETag từ hash của body. Nó tiết kiệm băng thông nhưng **không** tiết kiệm CPU hay truy vấn DB, vì server vẫn dựng xong response rồi mới hash.
+Nó hash body sau khi dựng xong response: tiết kiệm băng thông, **không** tiết kiệm CPU hay truy vấn DB.
 :::
+
+::::deep[Thêm về lỗi và cache]
+- Không bao giờ trả stack trace hay câu SQL trong response. Đừng để mỗi controller trả lỗi một kiểu. Spring 6+ có sẵn `ProblemDetail` và `ErrorResponseException`. Stack trace hay SQL trong response là lộ thông tin cho kẻ tấn công.
+- Dữ liệu riêng của user phải `private` hoặc `no-store`. `Cache-Control: max-age=3600`: cache được 3600 giây. `no-store` cho dữ liệu nhạy cảm. `public` là CDN, proxy cũng được.
+- ETag là "số phiên bản" của response: server trả `ETag: "v7"`, lần sau client gửi `If-None-Match: "v7"`; chưa đổi thì 304 không body.
+- Khi ghi: client `PUT` kèm `If-Match: "v7"`; người khác đã sửa thành v8 thì 412. Khớp với `@Version` trong JPA (xem [ORM và JPA](/posts/orm-va-jpa)).
+- `ShallowEtagHeaderFilter` của Spring tính ETag từ hash của body.
+::::
 
 ## 3. REST so với SOAP, gRPC, GraphQL
 
-**Ý chính:** REST cho API công khai và frontend; gRPC cho service nội bộ cần nhanh; GraphQL khi nhiều loại client cần dữ liệu khác nhau; SOAP khi buộc phải tích hợp hệ thống cũ.
-
-- **SOAP**: giao thức message XML, chuẩn chặt (WSDL), nặng, khó cache vì mọi thứ là POST.
-- **gRPC**: RPC trên HTTP/2 với Protobuf (binary), có streaming hai chiều, nhưng trình duyệt cần gRPC-Web/proxy.
-- **GraphQL**: một endpoint, client tự chọn field, tránh over/under-fetching (lấy thừa/thiếu dữ liệu), nhưng khó cache và dễ dính N+1 ở resolver.
+**Ý chính:** REST cho API công khai và frontend; gRPC cho service nội bộ cần nhanh; GraphQL khi nhiều loại client cần dữ liệu khác nhau; SOAP khi buộc tích hợp hệ thống cũ.
 
 ::::deep[Bảng so sánh đầy đủ REST, SOAP, gRPC, GraphQL]
 | | REST | SOAP | gRPC | GraphQL |
@@ -393,12 +373,12 @@ ResponseEntity<CourseResponse> get(@PathVariable long id) {
 ::::
 
 :::tradeoff[Khi nào chọn REST, gRPC, GraphQL hay SOAP]{level=senior}
-**REST cho API công khai và frontend**, **gRPC cho service nội bộ cần hiệu năng**, **GraphQL khi có nhiều loại client cần dữ liệu khác nhau** (thường làm Backend-for-Frontend), **SOAP khi bắt buộc phải tích hợp hệ thống có sẵn**.
+SOAP nặng và khó cache vì mọi thứ là POST; gRPC (HTTP/2 + Protobuf) cần gRPC-Web/proxy cho trình duyệt; GraphQL tránh over/under-fetching (lấy thừa/thiếu dữ liệu) nhưng khó cache, dễ N+1 ở resolver, thường làm Backend-for-Frontend.
 :::
 
 ## 4. Cấu trúc dự án Spring Boot
 
-**Ý chính:** chia controller → service → repository, mỗi tầng một việc, và chỉ đưa DTO ra ngoài. Khi dự án lớn, cân nhắc tổ chức theo tính năng và ép quy tắc phụ thuộc bằng công cụ.
+**Ý chính:** controller → service → repository, mỗi tầng một việc, chỉ đưa DTO ra ngoài.
 
 ### 4.1. Các tầng
 
@@ -410,13 +390,17 @@ flowchart LR
   RP -->|SQL| DB[(Database)]
 ```
 
-- **Controller**: nhận request, validate input, gọi service, trả response. Không chứa logic nghiệp vụ.
-- **DTO** (Data Transfer Object): object chở dữ liệu giữa các tầng và ra ngoài. Java 17+ dùng `record` rất gọn.
-- **Service**: logic nghiệp vụ, ranh giới transaction (`@Transactional`).
-- **Repository**: truy vấn và thao tác dữ liệu.
-- **Entity**: class ánh xạ với bảng.
+DTO (Java 17+ dùng `record`) là thứ duy nhất ra ngoài; service giữ `@Transactional`. Không trả thẳng entity: lộ field nhạy cảm (password hash), dính lazy loading và vòng lặp khi serialize quan hệ hai chiều, API bị trói vào schema DB.
 
-Không trả thẳng entity vì: lộ field nhạy cảm (password hash), dính lazy loading và vòng lặp khi serialize quan hệ hai chiều, và API bị trói vào schema DB.
+::::deep[Việc của từng tầng]
+| Thành phần | Việc |
+| --- | --- |
+| Controller | Nhận request, validate input, gọi service, trả response; không chứa logic nghiệp vụ |
+| DTO | Object chở dữ liệu giữa các tầng và ra ngoài |
+| Service | Logic nghiệp vụ, ranh giới transaction |
+| Repository | Truy vấn và thao tác dữ liệu |
+| Entity | Class ánh xạ với bảng |
+::::
 
 ### 4.2. Các package phụ trợ
 
@@ -434,7 +418,7 @@ Ngoài các tầng chính còn `model`, `util`, `constant`, `exception`, `config
 ::::
 
 :::tradeoff[Package-by-layer hay package-by-feature]{level=mid}
-Trên là cách **theo tầng (package-by-layer)**. Khi dự án lớn, nhiều đội chuyển sang **theo tính năng (package-by-feature)**: `course/`, `enrollment/`, `payment/`, mỗi package có controller, service, repository riêng. Code liên quan nằm gần nhau, và `package-private` che bớt chi tiết. Ép quy tắc phụ thuộc (controller không gọi thẳng repository) bằng ArchUnit hoặc Spring Modulith thay vì review bằng mắt.
+Dự án lớn thường chuyển từ theo tầng sang **theo tính năng** (`course/`, `enrollment/`, `payment/`), mỗi package có controller, service, repository riêng: code liên quan nằm gần, `package-private` che chi tiết. Ép quy tắc phụ thuộc (controller không gọi thẳng repository) bằng ArchUnit hoặc Spring Modulith thay vì review bằng mắt.
 :::
 
 ## Bài tập
@@ -594,11 +578,12 @@ Khi package đã có file Java thật, xoá `.gitkeep` đi.
 
 ## Ghi nhớ
 
-- Giải thích được Spring Boot thêm gì vào Spring, và cách xem auto-config nào được bật.
-- Kể được sáu ràng buộc REST và vì sao "stateless" không có nghĩa là app không có database.
-- Biết khi nào dùng offset, khi nào dùng cursor pagination, và viết được câu SQL keyset.
-- Phân biệt được thay đổi tương thích và breaking change, cùng cách khai tử version cũ.
-- Giải thích được `no-cache` vs `no-store`, và ETag dùng cho cả 304 lẫn optimistic locking.
+- [ ] Spring Boot thêm gì vào Spring; xem auto-config bằng `--debug`.
+- [ ] Sáu ràng buộc REST; "stateless" vẫn có database.
+- [ ] Offset hay cursor; viết được SQL keyset.
+- [ ] Thay đổi nào là breaking; khai tử version cũ.
+- [ ] `no-cache` vs `no-store`; ETag cho 304 và optimistic locking.
+- [ ] Không trả thẳng entity, luôn qua DTO.
 
 ## Từ vựng tiếng Anh
 

@@ -9,9 +9,7 @@ series: backend-fundamentals
 tags: [thread-lifecycle, runnable, callable, start-vs-run, interrupt]
 ---
 
-> **Threads and concurrency in Java** series: **1. Creating threads and the lifecycle** · [2. Race conditions, volatile, deadlocks](/en/posts/race-condition-volatile-deadlock) · [3. ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread) · [4. CompletableFuture](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo)
-
-Tomcat, HikariCP, `@Scheduled` and Kafka consumers all run on **threads**; when a counter drifts, the app freezes or user A sees user B's data, the person who understands threads is the one who finds the cause. After this post you can create threads with `Thread`/`Runnable`/`Callable`, read the six thread states and stop a thread properly with `interrupt`. You need basic Java and [exceptions](/en/posts/exception-trong-java); [part 2](/en/posts/race-condition-volatile-deadlock) covers race conditions, `volatile` and deadlocks, [part 3](/en/posts/executorservice-va-virtual-thread) thread pools, virtual threads and `ThreadLocal` (demos run on JDK 21).
+Tomcat, HikariCP, `@Scheduled` and Kafka consumers all run on **threads**; when a counter drifts, the app freezes or user A sees user B's data, the person who understands threads finds the cause. You need basic Java and [exceptions](/en/posts/exception-trong-java); [part 2](/en/posts/race-condition-volatile-deadlock) covers race conditions, `volatile` and deadlocks, [part 3](/en/posts/executorservice-va-virtual-thread) thread pools, virtual threads and `ThreadLocal` (demos run on JDK 21).
 
 :::summary
 - A process has its own memory; threads inside it share the heap, each with its own stack.
@@ -93,9 +91,7 @@ There is no safe way to kill a thread. `interrupt()` only sets a **flag**; the o
 
 ## 1. Processes, threads, concurrency and parallelism
 
-**Key idea:** a process is a running program with its own memory; a thread is a path of execution inside a process that shares the heap and is the unit the OS schedules onto a CPU.
-
-Each thread has **its own stack** (local variables, method frames) and its own program counter. How the OS manages processes, threads and context switches (moving a CPU from one thread to another): see [Operating systems for backend engineers: kernel, system calls, processes and threads](/en/posts/he-dieu-hanh-kernel-process-thread).
+**Key idea:** a thread is a path of execution inside a process that shares the heap, has its own stack and program counter, and is the unit the OS schedules onto a CPU.
 
 | | Process | Thread |
 | --- | --- | --- |
@@ -104,30 +100,28 @@ Each thread has **its own stack** (local variables, method frames) and its own p
 | Communication | IPC: sockets, pipes, files | Reading and writing shared objects on the heap |
 | When one dies | Other processes are fine | An uncaught exception only kills that thread, but corrupted shared data hurts the whole process |
 
-"Listening to music while browsing and downloading a file" is really three **processes**. A proper thread example: inside **one** JVM, each HTTP request is handled by one of Tomcat's threads.
+**Concurrency** is about **structure** (several tasks in progress, possibly interleaved on one core); **parallelism** is about **execution** (really running at once on several cores). A two-core server handling 200 requests: high concurrency, parallelism at most 2.
 
-- **Concurrency**: several tasks *in progress* at once, possibly interleaved on one core. It's about **structure**.
-- **Parallelism**: several tasks *actually running at the same instant* on multiple cores. It's about **execution**.
+| Kind of work | Do threads help? |
+| --- | --- |
+| I/O-bound (database, HTTP, files) | Yes: threads mostly wait; the common backend case |
+| CPU-bound (image compression, encryption) | Not beyond the core count, it just adds context switches |
+| Responsiveness | Keep slow work off threads that must stay free (request thread, Netty event loop) |
 
-A two-core server handling 200 requests at once: high concurrency, parallelism at most 2.
-
-### When threads actually help
-
-- **I/O-bound** (database, HTTP, file reads): threads mostly wait, so more threads keep the CPU busy. The common backend case.
-- **CPU-bound** (image compression, encryption): threads are always busy; more threads than cores isn't faster, it just adds context switches.
-- **Responsiveness**: keep slow work (sending email, exporting a report) off threads that must stay free, such as the request thread or a Netty event loop.
-
-The price: race conditions (shared data gets corrupted), deadlocks (waiting on each other forever), and timing-dependent bugs that are hard to reproduce; [part 2](/en/posts/race-condition-volatile-deadlock) revolves around those three.
+The price: race conditions, deadlocks and timing-dependent bugs that are hard to reproduce ([part 2](/en/posts/race-condition-volatile-deadlock)).
 
 ::::deep[More thread examples and the threads the JVM starts]
 - A browser example: inside **one** browser, one thread paints the UI, one downloads images, one runs JavaScript.
 - Responsiveness outside the backend: the UI thread of a desktop or Android app must always be free, so slow work runs on another thread.
 - Every Java program starts with at least the `main` thread, which runs the `main` method, plus a few JVM background threads (GC, JIT compiler, Finalizer, Signal Dispatcher).
+- How the OS manages processes, threads and context switches (moving a CPU from one thread to another): [Operating systems for backend engineers: kernel, system calls, processes and threads](/en/posts/he-dieu-hanh-kernel-process-thread).
+- "Listening to music while browsing and downloading a file" is really three **processes**. A proper thread example: inside **one** JVM, each HTTP request is handled by one of Tomcat's threads.
+- I/O-bound: more threads keep the CPU busy. Sending email and exporting a report are typical slow work. A race condition is corrupted shared data; a deadlock is waiting on each other forever.
 ::::
 
 ## 2. Creating threads: Thread, Runnable, Callable
 
-**Key idea:** separate "the work" (`Runnable`, or `Callable` when you need a result) from "the worker" (`Thread` or an executor), and remember only `start()` actually creates a new thread.
+**Key idea:** separate "the work" (`Runnable`, or `Callable` when you need a result) from "the worker" (`Thread` or an executor); only `start()` creates a new thread.
 
 ### `extends Thread` and `implements Runnable`
 
@@ -151,10 +145,7 @@ new Thread(sendEmail, "mailer").start();
 
 ### Two threads interleaving
 
-The steps: a class that `implements Runnable`, override `run()`, pass an instance to a `Thread` constructor, call `start()`. The demo below shows:
-
-- `main` prints its line before either thread, because `start()` returns immediately instead of waiting for `run()`.
-- The order between the two threads is up to the OS scheduler (`resize 3` came before `download 3` even though `download` started first). Don't rely on it; to wait for a thread, use `join()` (section 4).
+`main` prints its line before either thread because `start()` returns immediately. The order between the two threads is up to the OS; to wait for one, use `join()` (section 4).
 
 ::::deep[Demo: two interleaving countdown threads and their output]
 Two countdowns on two threads, each pausing with `Thread.sleep` so you can see them interleave:
@@ -209,11 +200,13 @@ download 1 on t-download
 resize 1 on t-resize
 both done
 ```
+
+The steps: a class that `implements Runnable`, override `run()`, pass an instance to a `Thread` constructor, call `start()`. `start()` doesn't wait for `run()`. In the output, `resize 3` came before `download 3` even though `download` started first: don't rely on the order.
 ::::
 
 ### `Callable` and `Future`: when you need a result
 
-`Runnable.run()` returns nothing and can't throw checked exceptions. `Callable<V>.call()` returns a `V` and may `throws Exception`. You can't pass a Callable to `new Thread(...)`; hand it to an `ExecutorService` ([part 3](/en/posts/executorservice-va-virtual-thread)) to get a `Future<V>`:
+`Callable<V>.call()` returns a `V` and may `throws Exception`; hand it to an `ExecutorService` ([part 3](/en/posts/executorservice-va-virtual-thread)) to get a `Future<V>`:
 
 ```java
 import java.util.concurrent.*;
@@ -248,15 +241,16 @@ public class CallableDemo {
 
 - `get()` blocks until the result is ready; in production always use the timeout overload.
 - An exception in the task is wrapped in `ExecutionException`; the original is in `getCause()`.
-- `cancel(true)` interrupts the thread running the task (it only really stops if the task respects interruption, section 4).
-- To chain async steps, use `CompletableFuture`; a plain `Future` only has a blocking `get()`. Chaining steps, combining results, errors and timeouts are in [part 4](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo).
+- `cancel(true)` interrupts the thread running the task (it only stops if the task respects interruption).
 
 :::tradeoff[`extends Thread` vs `Runnable` vs `Callable`]{level=junior}
-- **`extends Thread`**: mixes the work with how it runs. You lose your one superclass, it doesn't fit a thread pool, and every run needs a new thread. Almost never used.
-- **`Runnable`**: describes only the work, no result, no checked exceptions. Runs on `new Thread(r)`, `executor.execute(r)` or a virtual thread. Good for fire-and-forget work.
-- **`Callable<V>`**: like Runnable, but returns a result and may throw checked exceptions; submit it with `ExecutorService.submit` to get a `Future<V>`.
+| | Traits | Use when |
+| --- | --- | --- |
+| `extends Thread` | Mixes work with how it runs, uses up your superclass, doesn't fit a pool | Almost never |
+| `Runnable` | No result, no checked exceptions | Fire-and-forget: `new Thread(r)`, `executor.execute(r)`, a virtual thread |
+| `Callable<V>` | Returns a result, may throw checked exceptions | `ExecutorService.submit` to get a `Future<V>` |
 
-Rule of thumb: write tasks as `Runnable`/`Callable` and let an `ExecutorService` (or the framework) pick the thread. Production code rarely calls `new Thread()` directly.
+Production code rarely calls `new Thread()` directly.
 :::
 
 ### `start()` vs `run()`
@@ -284,14 +278,20 @@ public class StartVsRun {
 ```
 
 :::pitfall[Calling `run()` instead of `start()` doesn't create a new thread]{level=junior}
-`thread.run()` is a plain method call: the code runs **on the current thread**, sequentially. Only `thread.start()` asks the JVM to create a new OS thread and call `run()` on it. The mistake is silent: the result is still correct, just slower and not concurrent; the giveaway is that `Thread.currentThread().getName()` inside the task prints `main` or the caller's thread name.
-
-A `Thread` object can be `start()`ed **only once**; a second call throws `IllegalThreadStateException`, even after the thread has finished. To run again, create a new thread, or better, submit the task to an executor.
+`thread.run()` runs **on the current thread**, sequentially: the result is still correct, just not concurrent; the giveaway is `Thread.currentThread().getName()` printing `main`. A second `start()` throws `IllegalThreadStateException`, even after the thread has finished.
 :::
+
+::::deep[More on Runnable, Callable and start]
+- `Runnable.run()` returns nothing and can't throw checked exceptions. You can't pass a Callable to `new Thread(...)`.
+- To chain async steps, use `CompletableFuture`; a plain `Future` only has a blocking `get()`. Chaining steps, combining results, errors and timeouts are in [part 4](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo).
+- `extends Thread`: every run needs a new thread. Rule of thumb: write tasks as `Runnable`/`Callable` and let an `ExecutorService` (or the framework) pick the thread.
+- Only `thread.start()` asks the JVM to create a new OS thread and call `run()` on it. Calling `run()` fails silently, just slower; the printed name may also be the caller's thread name.
+- A `Thread` object can be `start()`ed **only once**; to run again, create a new thread, or better, submit the task to an executor.
+::::
 
 ## 3. Lifecycle: the six thread states
 
-**Key idea:** `Thread.getState()` returns one of six values; the interview favourites are that there is no RUNNING, I/O still shows RUNNABLE, and BLOCKED is only for `synchronized`.
+**Key idea:** there is no RUNNING, I/O still shows RUNNABLE, and BLOCKED is only for `synchronized`.
 
 | State | Meaning | How a thread gets there |
 | --- | --- | --- |
@@ -316,9 +316,7 @@ stateDiagram-v2
   TERMINATED --> [*]
 ```
 
-- Java has **no** separate "RUNNING" state: running on a CPU and queued for one are both `RUNNABLE`.
-- A thread **blocked on I/O** (reading a socket or file) still reports `RUNNABLE`, because to the JVM it's in native code. In a thread dump, don't assume "RUNNABLE = burning CPU".
-- `BLOCKED` is only for `synchronized`. A thread waiting on a `ReentrantLock` shows `WAITING` (the lock uses `LockSupport.park`).
+A thread blocked on I/O (socket, file) reports `RUNNABLE` because it's in native code: in a thread dump, don't assume "RUNNABLE = burning CPU". A thread waiting on a `ReentrantLock` shows `WAITING`.
 
 ::::deep[Demo producing all six states, and the state-reading trap]
 ```java
@@ -378,27 +376,29 @@ Many examples call `t.start()`, print `t.getState()` and label it "RUNNABLE". Th
 
 Likewise, `Thread.sleep(100)` "to make sure the other thread reached point X" is fine in a demo only. In tests and real code, synchronize with tools that have clear semantics: `CountDownLatch`, `join()`, `Future.get()`.
 :::
+
+- Running on a CPU and queued for one are both `RUNNABLE`. `Thread.getState()` returns one of six values. `ReentrantLock` waits with `LockSupport.park`.
 ::::
 
 ## 4. Controlling threads: `sleep`, `join`, `interrupt`
 
-**Key idea:** `sleep` pauses the current thread, `join` waits for another to finish; the only way to stop a thread is `interrupt()`, and the other thread has to cooperate.
+**Key idea:** `sleep` pauses the current thread, `join` waits for another to finish; stopping a thread only works through `interrupt()`, and the other thread has to cooperate.
 
-- `Thread.sleep(ms)`: does **not release** any locks it holds.
-- `t.join()` / `t.join(ms)`: besides waiting, guarantees that everything `t` wrote is visible once `join` returns (happens-before, see [part 2](/en/posts/race-condition-volatile-deadlock)).
-- `obj.wait()` / `obj.notifyAll()`: low-level wait/wake-up; you must hold `obj`'s monitor, and `wait()` **releases** it while waiting. New code uses `BlockingQueue`, `CountDownLatch`, `CompletableFuture`.
+| Method | What to remember |
+| --- | --- |
+| `Thread.sleep(ms)` | Does **not release** any locks it holds |
+| `t.join()` / `t.join(ms)` | Once it returns, everything `t` wrote is visible (happens-before, [part 2](/en/posts/race-condition-volatile-deadlock)) |
+| `obj.wait()` / `obj.notifyAll()` | You must hold the monitor; `wait()` **releases** it; new code uses `BlockingQueue`, `CountDownLatch`, `CompletableFuture` |
 
 ### Interruption: the only polite way to stop a thread
 
-Java has no safe way to "kill" a thread: `Thread.stop()` has been disabled for good because it could abort mid-update and corrupt data. Stopping is **cooperative**: A calls `b.interrupt()` to set B's **interrupt flag**; B checks the flag and stops itself.
+`Thread.stop()` has been disabled for good because it could corrupt data. A calls `b.interrupt()` to set B's **interrupt flag**; B checks it and stops itself.
 
 | What B is doing | What happens |
 | --- | --- |
 | Blocked in `sleep`, `wait`, `join`, `BlockingQueue.take/poll`... | The method throws `InterruptedException` **and clears the flag** |
 | Computing | Nothing, until B checks `Thread.currentThread().isInterrupted()` itself |
 | Classic socket I/O (`InputStream.read`) | Ignores it; close the socket or set a timeout |
-
-A worker that does it right:
 
 ```java
 import java.util.concurrent.*;
@@ -436,14 +436,15 @@ public class Interruption {
 ```
 
 :::pitfall[Catching `InterruptedException` and just calling `printStackTrace()` swallows the stop request]{level=mid}
-When `sleep`/`wait`/`poll` throws `InterruptedException`, the JVM has already **cleared the interrupt flag**. If the `catch` only logs and carries on, the "please stop" signal is gone: a `while (!isInterrupted())` loop keeps going, `shutdownNow()` can't stop the task, and the app shuts down slowly or hangs.
-
-There are only two correct ways:
-1. Declare `throws InterruptedException` and let the caller decide.
-2. If you can't rethrow (for example inside `Runnable.run()`): call `Thread.currentThread().interrupt()` to **restore the flag**, then get out of what you're doing.
-
-Never wrap it in a `RuntimeException` without restoring the flag.
+The JVM has already **cleared the flag** when it throws; if you only log and carry on, `shutdownNow()` can't stop the task, and the app shuts down slowly or hangs. Two correct ways: declare `throws InterruptedException`, or call `Thread.currentThread().interrupt()` to **restore the flag** and get out.
 :::
+
+::::deep[More on interruption]
+- Java has no safe way to "kill" a thread: `Thread.stop()` could abort mid-update. Stopping is **cooperative** instead.
+- When `sleep`/`wait`/`poll` throws `InterruptedException` and the `catch` only logs and carries on, the "please stop" signal is gone. A `while (!isInterrupted())` loop then keeps going. Option 1 lets the caller decide; option 2 is for when you can't rethrow (for example inside `Runnable.run()`).
+- Never wrap it in a `RuntimeException` without restoring the flag.
+- `wait()`/`notifyAll()` are the low-level wait/wake-up on `obj`'s monitor.
+::::
 
 ## Exercises
 
@@ -457,11 +458,12 @@ This is the `StartVsRun` demo from section 2. `run()` prints `main`; `start()` p
 
 ## Remember
 
-- Explain how a process and a thread differ in memory, creation cost and communication.
-- Tell concurrency from parallelism, and know when adding threads is pointless.
-- Say why `run()` creates no new thread and why a second `start()` throws.
-- List the six states and why a thread waiting on I/O is still RUNNABLE.
-- Know the two correct ways to handle `InterruptedException`.
+- [ ] How processes and threads differ in memory, creation cost and communication.
+- [ ] Concurrency vs parallelism; when more threads don't help.
+- [ ] Why `run()` creates no new thread, and why a second `start()` throws.
+- [ ] The six states, and why a thread waiting on I/O is still RUNNABLE.
+- [ ] The two correct ways to handle `InterruptedException`.
+- [ ] Write tasks as `Runnable`/`Callable` and let an executor pick the thread.
 
 ## Useful phrases for interviews
 

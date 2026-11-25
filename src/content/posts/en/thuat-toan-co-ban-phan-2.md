@@ -9,20 +9,16 @@ series: backend-fundamentals
 tags: [merge-sort, quicksort, timsort, dual-pivot-quicksort, comparator, external-sort]
 ---
 
-> **Basic algorithms** series: [1. Big-O and O(n²) sorts](/en/posts/thuat-toan-co-ban) · [2. Recursion and binary search](/en/posts/de-quy-va-tim-kiem-nhi-phan) · **3. Merge sort and quicksort**
-
-With a million elements, the O(n²) sorts from [part 1](/en/posts/thuat-toan-co-ban) need about 10¹² operations, roughly an hour of work. This post uses **divide and conquer** (split the problem, solve the pieces with [recursion](/en/posts/de-quy-va-tim-kiem-nhi-phan), combine the results) to get down to **O(n log n)** with merge sort and quicksort. By the end you'll know which algorithms `Arrays.sort`/`Collections.sort` really use and how to avoid the traps of writing a `Comparator`.
+With a million elements, the O(n²) sorts from [part 1](/en/posts/thuat-toan-co-ban) need about 10¹² operations, roughly an hour of work. **Divide and conquer** (split, solve the pieces with [recursion](/en/posts/de-quy-va-tim-kiem-nhi-phan), combine) gets it down to **O(n log n)**; then come `Arrays.sort` and the `Comparator` traps.
 
 :::summary
-- Merge sort: split in half, sort each half, merge. O(n log n) in every case, stable, O(n) extra memory.
-- Quicksort: pick a pivot, partition, recurse on both sides. In-place, usually fastest in practice, not stable.
-- Quicksort's #1 trap: a fixed pivot on sorted input, or Lomuto on all-equal input, both go O(n²).
-- Defusing the worst case: random pivot, three-way partitioning, recurse into the smaller side, introsort (fall back to heapsort).
+- Merge sort: O(n log n) in every case, stable, O(n) extra memory.
+- Quicksort: in-place, usually fastest in practice, not stable.
+- #1 trap: a fixed pivot on sorted input, or Lomuto on all-equal input: O(n²).
+- Defusing the worst case: random pivot, three-way partitioning, recurse into the smaller side, introsort.
 - Comparison sorts need at least Ω(n log n); counting/radix sort get around it by not comparing.
-- Java: primitives use Dual-Pivot Quicksort (no stability needed), objects use TimSort (stable, O(n) on sorted data).
-- Comparators: never use `a - b` (overflow); breaking the contract makes TimSort throw `IllegalArgumentException`. On a backend, sort where the data lives.
-
-**Picture it:** merge sort is merging two sorted piles of cards by always flipping the smaller top card; quicksort is lining people up around one person, shorter on the left, taller on the right.
+- Java: primitives use Dual-Pivot Quicksort, objects use TimSort (stable, O(n) on sorted data).
+- Comparators: never use `a - b` (overflow); breaking the contract makes TimSort throw `IllegalArgumentException`.
 :::
 
 ::::sheet
@@ -102,13 +98,11 @@ A **Comparator** must be symmetric, transitive and stable over time. In a backen
 
 ## 1. Merge sort
 
-**Key idea:** sort each half, then merge the two sorted halves with two pointers. The heavy lifting is in the merge; in return the running time is always O(n log n) and the sort is stable.
+**Key idea:** sort each half, then merge with two pointers; always O(n log n), stable.
 
 ### 1.1. The idea
 
-1. Split the list in two.
-2. Sort each half recursively. The base case is a range of 0 or 1 elements, which is already sorted.
-3. Merge the two sorted halves into one.
+Split in two, sort each half recursively (base case: a range of 0 or 1 elements), then merge.
 
 ```mermaid
 flowchart TD
@@ -131,9 +125,7 @@ flowchart TD
 
 ### 1.2. The merge step
 
-Two pointers `i` and `j` start at the head of each half. At each step take the smaller element, append it to the output and advance that pointer; when one half runs out, copy the rest of the other. Each element is touched once, so merging `n` elements costs O(n).
-
-Merging `[3, 27, 38, 43]` with `[9, 10, 82]`: take 3, 9, 10, 27, 38, 43; the left half is empty, so copy the remaining 82.
+Two pointers `i` and `j` start at the head of each half and take the smaller element each step: O(n). Merging `[3, 27, 38, 43]` with `[9, 10, 82]`: 3, 9, 10, 27, 38, 43, then 82.
 
 ### 1.3. The code
 
@@ -165,15 +157,11 @@ private static void merge(int[] a, int[] buf, int lo, int mid, int hi) {
 }
 ```
 
-Three details that earn points in an interview:
-
-- **Allocate the buffer once.** A fresh temp array at every merge generates O(n log n) garbage for the GC.
-- **Skip the merge** when `a[mid] <= a[mid + 1]`: an already sorted array costs only O(n).
-- **Compare with `<=`** so the left element wins ties. That's what makes merge sort **stable** (equal elements keep their original order).
+Interview points: allocate the buffer **once** (avoiding O(n log n) garbage for the GC), skip the merge when `a[mid] <= a[mid + 1]` (sorted input costs only O(n)), and compare with `<=` so the left element wins ties, which is what makes merge sort **stable**.
 
 ### 1.4. Complexity
 
-`T(n) = 2·T(n/2) + c·n`: two half-size subproblems plus a linear merge. The recursion tree has **log₂ n levels**, and at each level the ranges being merged add up to `n`, so the total is **O(n log n)**.
+`T(n) = 2·T(n/2) + c·n`: the recursion tree has **log₂ n levels**, each merging `n` elements in total, so **O(n log n)**.
 
 ```mermaid
 flowchart TD
@@ -183,6 +171,15 @@ flowchart TD
   LD --> LK["Level log n: n ranges of 1 element"]
 ```
 
+### 1.5. Merge sort beyond the textbook
+
+Linked lists need no O(n) buffer; the two halves are independent, so they parallelise easily (section 4.3).
+
+:::til[Databases use external merge sort when `ORDER BY` spills out of sort memory]{level=senior}
+Data bigger than RAM: sort memory-sized chunks, write them to disk, then do a **k-way merge** with a `PriorityQueue`. When an `ORDER BY` result doesn't fit in `work_mem` (PostgreSQL) or `sort_buffer_size` (MySQL), `EXPLAIN ANALYZE` shows "external merge".
+:::
+
+::::deep[More on merge sort]
 | | Merge sort |
 | --- | --- |
 | Best / average / worst | O(n log n) in all three (the version with the `a[mid] <= a[mid+1]` check is O(n) on sorted input) |
@@ -190,26 +187,19 @@ flowchart TD
 | Stable | Yes |
 | In-place | No (for arrays) |
 
-### 1.5. Merge sort beyond the textbook
-
-- **Linked lists:** no random access needed, and merging is just relinking pointers, so no O(n) buffer. The classic example is LeetCode's "Sort List".
-- **Parallelism:** the two halves are independent, so they're easy to sort in parallel; `Arrays.parallelSort` builds on this (section 4.3).
-
-:::til[Databases use external merge sort when `ORDER BY` spills out of sort memory]{level=senior}
-**External sorting** is for data bigger than RAM, say a 100 GB log file. Split it into chunks that fit in memory, sort each one, write them to disk, then do a **k-way merge** with a `PriorityQueue` holding the head of each chunk.
-
-Databases do exactly this when an `ORDER BY` result doesn't fit in `work_mem` (PostgreSQL) or `sort_buffer_size` (MySQL): `EXPLAIN ANALYZE` shows "external merge".
-:::
+- Merge step: advance the pointer you took from; when one half runs out, copy the rest of the other. Stable means equal elements keep their original order. Each element is touched once, so merging `n` elements costs O(n).
+- `T(n)` is two half-size subproblems plus a linear merge.
+- Linked lists: no random access needed, and merging is just relinking pointers; the classic example is LeetCode's "Sort List". `Arrays.parallelSort` builds on the parallelism idea.
+- External sorting example: a 100 GB log file; the `PriorityQueue` holds the head of each chunk (k-way merge).
+::::
 
 ## 2. Quicksort
 
-**Key idea:** pick a pivot, move smaller elements to its left and larger ones to its right, then recurse on both sides. It's fast and in-place, but bad pivots push it to O(n²), so what you really need to learn is how to defuse the worst case.
+**Key idea:** fast and in-place, but bad pivots push it to O(n²); what you need to learn is how to defuse the worst case.
 
 ### 2.1. The idea
 
-1. Pick a **pivot** X.
-2. **Partition:** smaller than X to the left, larger to the right. X now sits at exactly the position K it will have in the sorted array.
-3. Recursively sort the part left of K and the part right of K. No merge step needed.
+Pick a **pivot** X, **partition** (smaller to the left, larger to the right, X lands at position K), then recurse on both sides of K. No merge step needed.
 
 ```mermaid
 flowchart TD
@@ -223,7 +213,7 @@ flowchart TD
 
 ### 2.2. The code: Lomuto partition with a random pivot
 
-Lomuto partition: one pointer scans left to right and pushes every element smaller than the pivot to the front of the range.
+Lomuto: one pointer scans left to right and pushes every element smaller than the pivot to the front of the range.
 
 ```java
 static void quickSort(int[] a) {
@@ -264,22 +254,22 @@ private static void swap(int[] a, int i, int j) {
 
 ### 2.3. Complexity and the worst case
 
-When the pivot splits the array into reasonably balanced parts, there are log n levels of O(n) each: **O(n log n)** on average, like merge sort. This is often glossed over, but a senior interview will definitely ask: **how do you avoid the worst case?**
+Balanced-ish splits give log n levels of O(n) each: **O(n log n)** on average. The senior question: **how do you avoid the worst case?**
 
 :::pitfall[Quicksort with a fixed pivot degrades to O(n²) on sorted input]{level=mid}
-If every pivot happens to be the **smallest or largest** element, each round removes just one element: `n + (n-1) + ... + 1 = O(n²)`. The textbook case: always taking the first or last element as the pivot on **already sorted** input. Real data is often partly sorted (increasing IDs, timestamps...).
+Taking the first or last element as pivot on **already sorted** input (increasing IDs, timestamps): `n + (n-1) + ... + 1 = O(n²)`.
 :::
 
 | Problem | Fix |
 | --- | --- |
-| Bad pivots on sorted data | **Random pivot** (the worst case still exists but becomes vanishingly unlikely) or **median-of-three** (median of first, middle, last) |
-| Lots of duplicates | **Three-way partitioning** (Dutch national flag): `< pivot`, `= pivot`, `> pivot`; the equal block never needs sorting again |
-| O(n) recursion depth on lopsided splits | **Recurse into the smaller side**, loop on the larger: depth stays ≤ log₂ n |
-| An attacker crafting bad input on purpose | **Introsort**: past a depth of ~2·log n switch to heapsort, guaranteeing O(n log n) |
-| Small ranges where recursion overhead dominates | Switch to **insertion sort** below a few dozen elements |
+| Bad pivots on sorted data | **Random pivot** or **median-of-three** |
+| Lots of duplicates | **Three-way partitioning**: `< pivot`, `= pivot`, `> pivot` |
+| O(n) recursion depth | **Recurse into the smaller side**: depth ≤ log₂ n |
+| Deliberately bad input | **Introsort**: past a depth of ~2·log n switch to heapsort |
+| Small ranges | Below a few dozen elements, **insertion sort** |
 
 :::pitfall[Lomuto partition degrades to O(n²) when every element is equal]{level=mid}
-Even with a random pivot, Lomuto on an array where **every element is equal** is still O(n²), because everything lands on one side. Three-way partitioning fixes it:
+Even with a random pivot. Three-way partitioning fixes it:
 
 ```java
 static void quickSort3Way(int[] a, int lo, int hi) {
@@ -297,7 +287,13 @@ static void quickSort3Way(int[] a, int lo, int hi) {
 }
 ```
 
-On a million identical elements this version finishes in a single O(n) pass (I tried it).
+On a million identical elements this finishes in a single O(n) pass (I tried it).
+:::
+
+### 2.4. Properties
+
+:::tradeoff[Quicksort vs merge sort in practice]{level=mid}
+Quicksort (O(log n) extra memory) is usually **faster**: in place, cache-friendly, small constants. Merge sort when you need stability, guaranteed time, a linked list or an external sort.
 :::
 
 ::::deep[Hoare partition compared with Lomuto]
@@ -306,9 +302,8 @@ On a million identical elements this version finishes in a single O(n) pass (I t
 
 Lomuto is easier to write and to prove correct, but degrades with many duplicates.
 :::
-::::
 
-### 2.4. Properties
+- Properties table:
 
 | | Quicksort |
 | --- | --- |
@@ -318,38 +313,49 @@ Lomuto is easier to write and to prove correct, but degrades with many duplicate
 | Stable | No |
 | In-place | Yes |
 
-:::tradeoff[Quicksort vs merge sort in practice]{level=mid}
-Both are O(n log n), yet quicksort is usually **faster** in practice: it sorts in place with no copying to and from a buffer, its scanning loops are sequential and cache-friendly, and its constants are small. The price is no stability and an O(n²) worst case.
-
-Merge sort costs O(n) extra memory but is stable and guaranteed O(n log n). Pick it when you need stability, guaranteed time, or are sorting a linked list / doing an external sort.
-:::
+- Random pivot: the worst case still exists but becomes vanishingly unlikely. Median-of-three is the median of first, middle, last. Three-way partitioning is also called Dutch national flag; the equal block never needs sorting again. Recurse into the smaller side, loop on the larger. Introsort guarantees O(n log n); insertion sort avoids recursion overhead dominating.
+- After partitioning, X sits at exactly the position K it will have in the sorted array. The "O(n log n) on average" point is often glossed over.
+- Lomuto on all-equal input: everything lands on one side.
+- The textbook case: every pivot is the smallest or largest element. Then each round removes just one element. Real data is often partly sorted.
+- Quicksort's sequential scanning loops are cache-friendly; it's not stable and has an O(n²) worst case. It's also faster because there's no copying to and from a buffer. Merge sort costs O(n) extra memory but guarantees O(n log n).
+::::
 
 ## 3. Comparing sorting algorithms
 
-**Key idea:** no comparison-based sort beats Ω(n log n) in the worst case. Choosing a sort means choosing between stability, extra memory and how predictable the running time is.
+**Key idea:** comparison sorts can't beat Ω(n log n) in the worst case; choosing means weighing stability, extra memory and predictability.
 
-| Algorithm | Best | Average | Worst | Extra memory | Stable | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| Bubble | O(n) | O(n²) | O(n²) | O(1) | Yes | Teaching only |
-| Selection | O(n²) | O(n²) | O(n²) | O(1) | No | Fewest swaps |
-| Insertion | O(n) | O(n²) | O(n²) | O(1) | Yes | Great for small / nearly sorted input |
-| Merge | O(n log n) | O(n log n) | O(n log n) | O(n) | Yes | Guaranteed time, external sorting |
-| Quick | O(n log n) | O(n log n) | O(n²) | O(log n) | No | Fastest in practice |
-| Heap | O(n log n) | O(n log n) | O(n log n) | O(1) | No | Guaranteed and in-place, but cache-unfriendly |
-| Counting / Radix | O(n + k) | O(n + k) | O(n + k) | O(n + k) | Yes | Integer keys in a small range only |
-| TimSort | O(n) | O(n log n) | O(n log n) | O(n) | Yes | Default for objects in Java and Python |
+| Algorithm | Best | Average | Worst | Extra memory | Stable |
+| --- | --- | --- | --- | --- | --- |
+| Bubble | O(n) | O(n²) | O(n²) | O(1) | Yes |
+| Selection | O(n²) | O(n²) | O(n²) | O(1) | No |
+| Insertion | O(n) | O(n²) | O(n²) | O(1) | Yes |
+| Merge | O(n log n) | O(n log n) | O(n log n) | O(n) | Yes |
+| Quick | O(n log n) | O(n log n) | O(n²) | O(log n) | No |
+| Heap | O(n log n) | O(n log n) | O(n log n) | O(1) | No |
+| Counting / Radix | O(n + k) | O(n + k) | O(n + k) | O(n + k) | Yes |
+| TimSort | O(n) | O(n log n) | O(n log n) | O(n) | Yes |
 
-**Why Ω(n log n):** there are `n!` possible orderings and each comparison yields one bit of information, so you need at least `log₂(n!) ≈ n log₂ n` comparisons. Counting sort and radix sort "beat" this bound because they use the key's value directly as an array index instead of comparing.
+**Why Ω(n log n):** `n!` possible orderings, one bit per comparison, so at least `log₂(n!) ≈ n log₂ n` comparisons; counting/radix sort don't compare.
+
+::::deep[Notes on each algorithm]
+- Counting sort and radix sort "beat" the bound because they use the key's value directly as an array index.
+- Bubble: teaching only.
+- Selection: fewest swaps.
+- Insertion: great for small / nearly sorted input.
+- Merge: guaranteed time, external sorting.
+- Quick: fastest in practice.
+- Heap: guaranteed and in-place, but cache-unfriendly.
+- Counting / Radix: integer keys in a small range only.
+- TimSort: default for objects in Java and Python.
+::::
 
 ## 4. How Java really sorts
 
-**Key idea:** `Arrays.sort` on primitive arrays uses Dual-Pivot Quicksort; on objects (`Arrays.sort(Object[])`, `Collections.sort`, `List.sort`) it uses TimSort. The reason: primitives don't need stability, objects do. This is the most valuable part for Java interviews.
+**Key idea:** primitive arrays use Dual-Pivot Quicksort; objects (`Arrays.sort(Object[])`, `Collections.sort`, `List.sort`) use TimSort, because objects need stability.
 
 ### 4.1. `Arrays.sort` on primitive arrays: Dual-Pivot Quicksort
 
-- Since **Java 7**, `Arrays.sort(int[])` (and `long[]`, `double[]`...) uses Vladimir Yaroslavskiy's **Dual-Pivot Quicksort**. It picks **two** pivots `P1 ≤ P2` and splits the array into three parts, `< P1`, `P1..P2` and `> P2`. It beats single-pivot quicksort, mainly because it makes fewer memory reads.
-- Since **Java 14** the worst case is guaranteed O(n log n) (details in the folded block below).
-- It's **not stable**, but for primitives that doesn't matter: two `5`s are identical, nobody can tell which came first.
+Since **Java 7**, `Arrays.sort(int[])` (and `long[]`, `double[]`...) picks **two** pivots `P1 ≤ P2` and splits into `< P1`, `P1..P2`, `> P2`; since **Java 14** the worst case is O(n log n). It's **not stable**, but two equal `5`s can't be told apart.
 
 ::::deep[Java 14's rewrite of Dual-Pivot Quicksort]
 :::til[`Arrays.sort` for primitives was rewritten in Java 14 with an O(n log n) worst case]{level=senior}
@@ -361,22 +367,16 @@ In **Java 14** (JDK-8226297) the Dual-Pivot Quicksort behind `Arrays.sort(int[])
 
 Large enough `byte[]`, `char[]` and `short[]` arrays use **counting sort**.
 :::
+
+- Dual-Pivot Quicksort is Vladimir Yaroslavskiy's; it beats single-pivot quicksort mainly because it makes fewer memory reads.
 ::::
 
 ### 4.2. `Arrays.sort(Object[])`, `Collections.sort`, `List.sort`: TimSort
 
-**TimSort** (used by Java since **Java 7**, borrowed from Tim Peters' Python implementation) is a hybrid of merge sort and insertion sort:
-
-1. Scan for **runs**: stretches that are already ascending (descending ones get reversed).
-2. Runs shorter than **minrun** (about 16 to 32 in the JDK; Python uses 32 to 64) are extended with **binary insertion sort**.
-3. **Merge** the runs following rules on a stack that keep merges balanced. When one run keeps "winning", switch to **galloping** (exponential search in steps of 1, 2, 4, 8...).
-
-The result: **stable**, **O(n)** at best on sorted data, **O(n log n)** at worst, at most n/2 references of extra memory.
+**TimSort** (since **Java 7**, borrowed from Tim Peters' Python implementation) finds **runs** that are already ascending, extends short ones with **binary insertion sort**, then **merges** them on a stack (with **galloping**): **stable**, **O(n)** at best, **O(n log n)** at worst, at most n/2 references of extra memory.
 
 :::tradeoff[Why Java sorts primitives with quicksort but objects with TimSort]{level=mid}
-Objects have identity and multiple fields, so object sorting **must be stable**. If you sort orders by amount and then by customer, you want orders from the same customer to stay in amount order.
-
-Primitives get quicksort: fast, in-place, unstable, but equal values are indistinguishable. Objects get TimSort: stable, at the cost of up to n/2 references of extra memory.
+Objects **must be stable**: sort orders by amount and then by customer, and orders from the same customer stay in amount order. Equal primitives are indistinguishable, so quicksort is enough.
 :::
 
 ```java
@@ -394,15 +394,20 @@ orders.sort(Comparator.comparing(Order::customer));    // pass 2: by customer, s
 orders.sort(Comparator.comparing(Order::customer).thenComparingInt(Order::amount));
 ```
 
-- `List.of(...)` is immutable, so `sort` throws `UnsupportedOperationException`; that's why the example wraps it in `new ArrayList<>(...)`.
-
 :::til[`Collections.sort` on a `LinkedList` is still O(n log n)]{level=mid}
-`Collections.sort(list)` just calls `list.sort(null)`. `ArrayList.sort` sorts its internal array directly. The default `List.sort` copies to an array, sorts it and writes back through a `ListIterator`, so sorting a `LinkedList` is still O(n log n), not a disaster.
+The default `List.sort` copies to an array, sorts it and writes back through a `ListIterator`, so sorting a `LinkedList` is still O(n log n).
 :::
+
+::::deep[More on TimSort]
+- Step 1: descending stretches get reversed. Step 2: runs shorter than **minrun** (about 16 to 32 in the JDK; Python uses 32 to 64). Step 3: merges stay balanced; when one run keeps "winning", galloping (steps of 1, 2, 4, 8...).
+- `List.of(...)` is immutable, so `sort` throws `UnsupportedOperationException`; that's why the example wraps it in `new ArrayList<>(...)`.
+- Galloping is an exponential search. Objects have identity and multiple fields. TimSort pays for stability with up to n/2 references of extra memory.
+- Quicksort for primitives because it's fast and in-place. `Collections.sort(list)` just calls `list.sort(null)`; `ArrayList.sort` sorts its internal array directly. Sorting a `LinkedList` is not a disaster.
+::::
 
 ### 4.3. `Arrays.parallelSort`
 
-It only pays off for large arrays when there are idle cores; inside a web service it competes for resources with the whole application.
+Only pays off for large arrays with idle cores; in a web service it competes with the whole app.
 
 ::::deep[The parallel threshold and the ForkJoin common pool]
 :::pitfall[`Arrays.parallelSort` shares the ForkJoin common pool with the whole application]{level=senior}
@@ -415,8 +420,6 @@ The common pool is **shared** with `parallelStream` and default `CompletableFutu
 ### 4.4. Comparator traps
 
 :::pitfall[The comparator `(x, y) -> x - y` breaks when subtraction overflows]{level=mid}
-**Trap 1: comparing by subtraction.**
-
 ```java
 Comparator<Integer> bad = (x, y) -> x - y;          // WRONG with large negative numbers
 bad.compare(Integer.MIN_VALUE, 1);                  // 2147483647: claims MIN_VALUE > 1 !
@@ -427,26 +430,33 @@ Comparator<Integer> good = Integer::compare;        // or Comparator.naturalOrde
 :::
 
 :::pitfall[A comparator that breaks its contract makes TimSort throw `IllegalArgumentException`]{level=senior}
-**Trap 2: breaking the contract.** A comparator must be antisymmetric (`sgn(compare(a,b)) == -sgn(compare(b,a))`), transitive, and give the same results throughout the sort. Examples of breaking it: comparing by a random value or the current time, or comparing `double`s that may be `NaN` with `<`/`>`.
-
-TimSort may then throw `IllegalArgumentException: Comparison method violates its general contract!`. This often **only shows up in production** with large enough data: TimSort only notices the inconsistency in certain branches of its merge step, and those only run once runs get long enough.
+A comparator must be antisymmetric, transitive and stable; break that and you get `IllegalArgumentException: Comparison method violates its general contract!`, often **only in production**.
 :::
 
 :::pitfall[Natural-order comparators throw `NullPointerException` on `null`]{level=junior}
-**Trap 3: `null`.** Natural-order comparators throw `NullPointerException` on `null`. Use `Comparator.nullsFirst(...)` or `nullsLast(...)`.
+Use `Comparator.nullsFirst(...)` or `nullsLast(...)`.
 :::
 
 :::pitfall[`BigDecimal.compareTo` is inconsistent with `equals`]{level=mid}
-**Trap 4: `compareTo` inconsistent with `equals`.** `new BigDecimal("1.0")` and `new BigDecimal("1.00")` have `compareTo == 0` but `equals == false`. A `TreeSet` keeps one; a `HashSet` keeps both.
+`new BigDecimal("1.0")` and `new BigDecimal("1.00")`: `compareTo == 0` but `equals == false`; a `TreeSet` keeps one, a `HashSet` keeps both.
 :::
+
+::::deep[Comparator trap details]
+- A comparator must give the same results throughout the sort; TimSort "may" throw. Trap 1 is comparing by subtraction. Trap 3 is `null`. Trap 4 is `compareTo` inconsistent with `equals`.
+- Antisymmetric means `sgn(compare(a,b)) == -sgn(compare(b,a))`. Examples of breaking it: comparing by a random value or the current time, or comparing `double`s that may be `NaN` with `<`/`>`.
+- The contract error shows up with large enough data: TimSort only notices the inconsistency in certain branches of its merge step, and those only run once runs get long enough.
+::::
 
 ### 4.5. Sort in the database or in the application?
 
 :::tradeoff[Sort in the database or in the application]{level=mid}
-The practical rule: **sort where the data lives**. `ORDER BY created_at DESC LIMIT 20` with an index on `created_at` lets the database read 20 rows in index order without sorting anything. Pulling a million rows into the application to `list.sort(...)` them costs network, heap and GC pressure.
-
-Sort in the application only when the data is already in memory, or the order depends on logic you can't express in SQL. For a "top K" over a large stream, use a size-K `PriorityQueue`, O(n log K), instead of sorting everything. Top-K, merging K sorted lists and the median of a stream with two heaps are practised in the [trees and heaps interview post](/en/posts/cay-va-heap-cho-phong-van).
+**Sort where the data lives**: `ORDER BY created_at DESC LIMIT 20` with an index on `created_at` reads just 20 rows; pulling a million rows up to `list.sort(...)` costs network, heap and GC. Top K: a size-K `PriorityQueue`, O(n log K).
 :::
+
+::::deep[When to sort in the application]
+- "Top K" means over a large stream; the database reads 20 rows in index order. Sort in the application only when the data is already in memory, or the order depends on logic you can't express in SQL. With the index, the database sorts nothing.
+- A `PriorityQueue` instead of sorting everything. Top-K, merging K sorted lists and the median of a stream with two heaps are practised in the [trees and heaps interview post](/en/posts/cay-va-heap-cho-phong-van).
+::::
 
 ## Interactive visualisations
 
@@ -529,11 +539,12 @@ To reverse **only** the salary key, use `thenComparing(keyExtractor, Comparator.
 
 ## Remember
 
-- Explain with the recursion tree why merge sort is always O(n log n), and which detail makes it stable.
-- List the cases where quicksort degrades to O(n²) and the fix for each.
-- Explain the Ω(n log n) lower bound and why counting sort gets around it.
-- Know which algorithm `Arrays.sort` uses for primitives and for objects, and why they differ.
-- Spot a dangerous comparator (`a - b`, a broken contract, `null`) and know when to sort in the database instead.
+- [ ] Merge sort is always O(n log n); which detail makes it stable.
+- [ ] When quicksort hits O(n²), and how to defuse it.
+- [ ] The Ω(n log n) bound, and why counting sort gets around it.
+- [ ] How `Arrays.sort` differs for primitives and objects, and why.
+- [ ] Dangerous comparators: `a - b`, a broken contract, `null`.
+- [ ] Sort where the data lives.
 
 ## Useful phrases for interviews
 

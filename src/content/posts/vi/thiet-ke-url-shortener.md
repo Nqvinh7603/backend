@@ -9,18 +9,17 @@ series: system-design
 tags: [url-shortener, base62, id-generation, case-study, scylladb, caching]
 ---
 
-URL shortener là đề system design "nhập môn" nhưng đủ chỗ để thể hiện độ sâu: sinh mã không trùng, không đoán được, đọc nhiều gấp trăm lần ghi. Bài này đi đủ các bước như một buổi phỏng vấn, kèm phép tính và các chỗ hay bị nói sai. Cuối bài có kế hoạch trình bày 45 phút và vài quy ước vẽ sơ đồ.
+URL shortener là đề system design "nhập môn" nhưng đủ chỗ thể hiện độ sâu: sinh mã không trùng, không đoán được, đọc gấp trăm lần ghi. Bài này đi đủ các bước như một buổi phỏng vấn, kèm kế hoạch trình bày 45 phút.
 
 :::summary
-- Luồng chính: long URL → một số nguyên duy nhất → **Base62** → mã 7 ký tự. Bài toán khó nằm ở bước sinh số.
-- Ước lượng: 10M link mới/ngày ≈ 116 ghi/giây; đọc gấp 100 ≈ 12K/giây (đỉnh ~35K); 4 năm ≈ 14,6 tỷ link.
-- 62⁷ ≈ 3,5 nghìn tỷ mã: 7 ký tự dư cho 4 năm (thậm chí 6 ký tự cũng đủ).
-- Chọn **token range**: mỗi instance xin một khoảng số (ZooKeeper hoặc một dòng PostgreSQL), cấp trong RAM, không trùng và không cần hỏi ai mỗi lần ghi.
-- Số tuần tự thì đoán được: phải **xáo** bằng một phép hoán vị có khoá (Feistel) trước khi Base62.
-- **302** nếu cần analytics (mỗi click về server); **301** nếu ưu tiên tải và SEO (trình duyệt tự nhớ).
-- Bẫy số 1: tin rằng Snowflake "dễ trùng". Snowflake không trùng; vấn đề thật là dài 11 ký tự và đoán được theo thời gian.
+- Luồng chính: long URL → số nguyên duy nhất → **Base62** → mã 7 ký tự; khó nằm ở bước sinh số.
+- 10M link/ngày ≈ 116 ghi/giây, đọc ≈ 12K/giây (đỉnh ~35K), 4 năm ≈ 14,6 tỷ link; 62⁷ ≈ 3,5 nghìn tỷ mã là dư.
+- Chọn **token range**: mỗi instance xin một khoảng số (ZooKeeper hoặc một dòng PostgreSQL), cấp trong RAM.
+- Số tuần tự thì đoán được: **xáo** bằng hoán vị có khoá (Feistel) trước khi Base62.
+- **302** nếu cần analytics; **301** nếu ưu tiên tải và SEO.
+- Bẫy số 1: tin Snowflake "dễ trùng". Nó không trùng; vấn đề là dài 11 ký tự và đoán được theo thời gian.
 
-**Hình dung:** token range giống mỗi quầy vé được phát sẵn một cuộn vé đánh số riêng: bán vé không cần gọi về trung tâm, chỉ khi hết cuộn mới xin cuộn mới.
+**Hình dung:** token range như mỗi quầy vé được phát sẵn một cuộn vé đánh số riêng; hết cuộn mới gọi về trung tâm xin cuộn mới.
 :::
 
 ::::sheet
@@ -124,16 +123,7 @@ GET /p/4 -> 404
 
 ## 1. Hỏi yêu cầu
 
-**Ý chính:** chốt chức năng cốt lõi (rút gọn, chuyển hướng) và bốn con số: số ghi mỗi ngày, tỉ lệ đọc/ghi, độ dài mã, thời gian lưu.
-
-Chức năng:
-
-- Rút gọn một long URL thành short URL, như Bitly hay TinyURL.
-- Cùng một long URL có thể nhận **nhiều** short URL khác nhau (mỗi chiến dịch một link riêng để đo).
-- Mã không trùng (collision-free) và **không đoán được** (không lần ra link của người khác bằng cách tăng mã).
-- Người dùng tự chọn mã (custom alias), link thân thiện với SEO, có thống kê click.
-
-Câu hỏi về quy mô và câu trả lời trong đề:
+**Ý chính:** chốt chức năng cốt lõi (rút gọn, chuyển hướng) và bốn con số: ghi mỗi ngày, tỉ lệ đọc/ghi, độ dài mã, thời gian lưu.
 
 | Câu hỏi | Trả lời |
 | --- | --- |
@@ -142,24 +132,37 @@ Câu hỏi về quy mô và câu trả lời trong đề:
 | Mã dài tối đa? | 8 ký tự |
 | Lưu bao lâu? | 4 năm |
 
-Phi chức năng: availability cao (link chết là hỏng chiến dịch của khách), latency chuyển hướng thấp (p99 dưới ~50 ms phía server), mở rộng được, bền dữ liệu.
+Hai yêu cầu quyết định thiết kế: một long URL có thể nhận **nhiều** short URL, và mã **không đoán được**. Phi chức năng: availability cao, chuyển hướng p99 dưới ~50 ms phía server.
+
+::::deep[Chức năng và phi chức năng đầy đủ]
+- Rút gọn một long URL thành short URL, như Bitly hay TinyURL. Mỗi chiến dịch một link riêng để đo.
+- Mã không trùng (collision-free) và không đoán được (không lần ra link của người khác bằng cách tăng mã).
+- Người dùng tự chọn mã (custom alias), link thân thiện với SEO, có thống kê click.
+- Availability cao vì link chết là hỏng chiến dịch của khách; latency thấp; mở rộng được, bền dữ liệu.
+::::
 
 ## 2. Ước lượng
 
-**Ý chính:** ghi ~116/giây, đọc ~12K/giây, 14,6 tỷ bản ghi trong 4 năm, vài chục TB kể cả replica; cache cho link nóng chỉ vài GB.
+**Ý chính:** ghi ~116/giây, đọc ~12K/giây, 14,6 tỷ bản ghi trong 4 năm, vài chục TB kể cả replica; cache link nóng chỉ vài GB.
 
-Mẹo: một ngày có 86.400 giây, làm tròn **10⁵** cho nhẩm nhanh. Các con số cần thuộc và mẹo nhân lũy thừa 10 nằm ở [Ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope).
+| Đại lượng | Phép tính | Kết quả |
+| --- | --- | --- |
+| Ghi | 10⁷ / 10⁵ | **100/giây** (chính xác ~116), đỉnh ×3 ≈ 350/giây |
+| Đọc | 100 × 116 | **12K/giây**, đỉnh ≈ **35K/giây** |
+| Bản ghi 4 năm | 10⁷ × 365 × 4 | **1,46 × 10¹⁰** |
+| Dung lượng | 1,46 × 10¹⁰ × 500 B | **7,3 TB**; replication factor 3 → **~22 TB** |
+| Cache link trong ngày | 10⁷ × ~220 B | **2,2 GB**, một node Redis |
+| Không gian mã | 62⁶ ≈ 5,7 × 10¹⁰, 62⁷ ≈ 3,5 × 10¹², 62⁸ ≈ 2,2 × 10¹⁴ | 6 ký tự đủ; chọn 7 để dư ~240 lần |
 
-- **Ghi**: 10⁷ / 10⁵ = **100/giây** (chính xác ~116). Đỉnh ×3 ≈ 350/giây.
-- **Đọc**: 100 × 116 ≈ **12K/giây**, đỉnh ≈ **35K/giây**.
-- **Số bản ghi 4 năm**: 10⁷ × 365 × 4 ≈ **1,46 × 10¹⁰**.
-- **Dung lượng**: một bản ghi ~500 byte (mã, long URL trung bình ~200 byte, user, thời điểm tạo và hết hạn, overhead) → 1,46 × 10¹⁰ × 500 B ≈ **7,3 TB**; replication factor 3 → **~22 TB**. Nhiều bản ước lượng ra 17,6 TB và 52,8 TB, tức ngầm giả định ~1,2 KB mỗi bản ghi. Điều quan trọng là nói rõ giả định.
-- **Cache**: giữ link tạo trong một ngày (link mới được click nhiều nhất): 10⁷ × ~220 B ≈ **2,2 GB**, một node Redis là đủ.
-- **Không gian mã**: 62⁶ ≈ 5,7 × 10¹⁰, 62⁷ ≈ 3,5 × 10¹², 62⁸ ≈ 2,2 × 10¹⁴. Cần 1,46 × 10¹⁰ nên 6 ký tự đã đủ; chọn 7 để dư ~240 lần.
+::::deep[Giả định của phép tính]
+- Một ngày có 86.400 giây, làm tròn **10⁵** cho nhẩm nhanh. Các con số cần thuộc và mẹo nhân lũy thừa 10 ở [Ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope).
+- Một bản ghi ~500 byte: mã, long URL trung bình ~200 byte, user, thời điểm tạo và hết hạn, overhead. Nhiều bản ước lượng ra 17,6 TB và 52,8 TB, tức ngầm giả định ~1,2 KB mỗi bản ghi; điều quan trọng là nói rõ giả định.
+- Cache giữ link tạo trong một ngày vì link mới được click nhiều nhất.
+::::
 
 ## 3. API
 
-**Ý chính:** hai đường chính: tạo link (`POST`, ghi) và chuyển hướng (`GET /{code}`, đọc nóng). Thống kê và quản lý là phụ.
+**Ý chính:** hai đường chính là tạo link (`POST`, ghi) và chuyển hướng (`GET /{code}`, đọc nóng).
 
 ```http
 POST /api/v1/urls
@@ -173,30 +176,26 @@ GET /api/v1/urls/{code}/stats?from=2026-11-01&to=2026-11-18
 → 200 { "clicks": 18234, "byCountry": { ... } }
 ```
 
-`POST` cần idempotency key nếu client có thể retry, để một lần bấm không tạo hai link (xem [idempotency](/posts/idempotency-trong-he-thong-phan-tan)). Rate limit theo API key và theo IP để chặn spam.
+`POST` cần idempotency key nếu client có thể retry ([idempotency](/posts/idempotency-trong-he-thong-phan-tan)); rate limit theo API key và IP để chặn spam.
 
 ## 4. Sinh mã: bốn cách và lựa chọn
 
-**Ý chính:** tách bài toán làm hai: sinh một số nguyên duy nhất, rồi mã hoá Base62 cho ngắn và hợp URL. Trong bốn cách sinh số, token range thắng nhờ không trùng, ngắn và không cần phối hợp mỗi lần ghi.
+**Ý chính:** sinh một số nguyên duy nhất rồi Base62; token range thắng nhờ không trùng, ngắn và không cần phối hợp mỗi lần ghi.
 
-**Vì sao Base62.** Base36 (`a-z0-9`) cho mã dài hơn; Base64 có `+` và `/` phải escape trong URL. Base62 (`a-zA-Z0-9`) là bảng chữ lớn nhất an toàn với URL. Một số 7 chữ số Base62 chứa tối đa 3,5 nghìn tỷ giá trị.
-
-| Cách | Ý tưởng | Trùng? | Độ dài | Đoán được? | Kết luận |
-| --- | --- | --- | --- | --- | --- |
-| Ngẫu nhiên (UUID, CSPRNG) | chọn ngẫu nhiên trong 62⁸ rồi Base62 | có, theo nghịch lý ngày sinh, phải kiểm tra khi ghi | 8 | không | dùng được nếu chấp nhận ghi có điều kiện |
-| Hash (MD5/SHA của long URL, cắt 7 ký tự) | băm rồi cắt | có, và cắt càng ngắn càng dễ | 7 | cùng URL ra cùng mã | trái yêu cầu "một URL nhiều mã" |
-| Snowflake (64 bit: thời gian + máy + sequence) | ID phân tán | **không** | 11 | có, theo thời gian | quá dài |
-| Token range (bộ đếm chia khoảng) | mỗi instance giữ một khoảng số | không | 7 | có, nếu không xáo | **chọn**, kèm xáo |
+| Cách | Trùng? | Độ dài | Đoán được? | Kết luận |
+| --- | --- | --- | --- | --- |
+| Ngẫu nhiên (UUID, CSPRNG) trong 62⁸ | có, phải kiểm khi ghi | 8 | không | được nếu chấp nhận ghi có điều kiện |
+| Hash long URL, cắt 7 ký tự | có | 7 | cùng URL ra cùng mã | trái "một URL nhiều mã" |
+| Snowflake (64 bit) | **không** | 11 | có, theo thời gian | quá dài |
+| Token range | không | 7 | có, nếu không xáo | **chọn**, kèm xáo |
 
 :::pitfall[Hiểu lầm hay gặp về Snowflake và ID ngẫu nhiên]{level=mid}
-**Snowflake không trùng** nếu mỗi máy có worker id riêng và đồng hồ không chạy lùi: 41 bit thời gian, 10 bit máy, 12 bit sequence. Lý do thật để loại nó: 64 bit cần 11 ký tự Base62 (62¹¹ ≈ 5,2 × 10¹⁹ ≥ 2⁶⁴), vượt giới hạn 8; và mã tăng theo thời gian nên đoán được.
-
-**ID ngẫu nhiên** thì đúng là sẽ trùng: rải 1,46 × 10¹⁰ mã vào 62⁸ chỗ, kỳ vọng ~n²/2N ≈ 490 nghìn lần trùng. Nhưng không cần "phối hợp giữa các server": một ràng buộc duy nhất ở DB (`INSERT ... IF NOT EXISTS`) và thử lại là đủ. Cái giá là mỗi lần ghi phải là ghi có điều kiện, ở ScyllaDB là lightweight transaction (Paxos, ~4 lượt mạng).
+**Snowflake không trùng** (41 bit thời gian, 10 bit máy, 12 bit sequence); loại nó vì 64 bit cần 11 ký tự (62¹¹ ≈ 5,2 × 10¹⁹ ≥ 2⁶⁴) và đoán được. **ID ngẫu nhiên** thì sẽ trùng (~490 nghìn lần), nhưng chỉ cần `INSERT ... IF NOT EXISTS` và thử lại.
 :::
 
 ### Token range hoạt động thế nào
 
-Một bộ điều phối cấp khoảng số không chồng nhau; mỗi instance Token Service giữ khoảng của mình trong RAM và cấp số bằng một `AtomicLong`. Hết khoảng thì xin khoảng mới.
+Bộ điều phối cấp khoảng số không chồng nhau; mỗi instance cấp số trong RAM bằng `AtomicLong`, hết khoảng mới xin tiếp.
 
 ```mermaid
 flowchart LR
@@ -207,21 +206,15 @@ flowchart LR
   S -->|xáo + Base62| K[mã 7 ký tự]
 ```
 
-- Bộ điều phối có thể là ZooKeeper (cách hay gặp) hay đơn giản hơn: một dòng PostgreSQL `UPDATE id_alloc SET next_start = next_start + 1000000 RETURNING next_start`. Câu `UPDATE` tự khoá dòng nên hai instance không nhận trùng khoảng.
-- Ở 116 ghi/giây, một khoảng 1 triệu số dùng được ~2,4 giờ; bộ điều phối gần như không bị gọi.
-- Instance chết thì phần còn lại của khoảng bị bỏ phí. Không sao: 3,5 nghìn tỷ mã, phí vài triệu không đáng kể.
+Bộ điều phối có thể chỉ là một dòng PostgreSQL: `UPDATE id_alloc SET next_start = next_start + 1000000 RETURNING next_start` (tự khoá dòng nên không cấp trùng). Ở 116 ghi/giây, một khoảng 1 triệu số dùng ~2,4 giờ.
 
 :::tradeoff[Token range đổi tính liên tục lấy tính sẵn sàng]{level=mid}
-Được: không trùng, ngắn, không cần gọi mạng mỗi lần ghi, bộ điều phối chết thì các instance vẫn chạy tiếp tới khi hết khoảng.
-
-Mất: mã không liên tục theo thời gian (instance A cấp 5, instance B cấp 1.000.007 cùng lúc), phí số khi instance chết, và thêm một thành phần (ZooKeeper) phải vận hành. Nếu không muốn thêm ZooKeeper, dùng một dòng PostgreSQL như trên là đủ ở tải này.
+Được: không trùng, ngắn, không gọi mạng mỗi lần ghi, bộ điều phối chết vẫn chạy tới hết khoảng. Mất: mã không liên tục theo thời gian, phí số khi instance chết, thêm ZooKeeper phải vận hành (hoặc dùng một dòng PostgreSQL).
 :::
 
 ### Không đoán được: xáo số trước khi mã hoá
 
-Token range cho số tuần tự, nên `aB3xK9p` và mã kế tiếp chỉ khác chữ cuối. Ai đó có thể quét hết link của người khác. Nhiều thiết kế liệt kê "đoán được" là nhược điểm nhưng vẫn chọn, trái với yêu cầu "không đoán được".
-
-Cách sửa: trước khi Base62, đưa số qua một **phép hoán vị có khoá bí mật** trên miền cố định, ví dụ mạng Feistel 42 bit. Hoán vị nghĩa là hai số khác nhau luôn ra hai số khác nhau, nên vẫn không trùng; nhưng nhìn mã thì không suy ra mã kế tiếp.
+Số tuần tự cho `aB3xK9p` và mã kế tiếp chỉ khác chữ cuối: ai đó quét được hết link. Đưa số qua **phép hoán vị có khoá bí mật** (mạng Feistel 42 bit) trước khi Base62: vẫn không trùng, nhưng không suy ra mã kế tiếp.
 
 ::::deep[Code Java: Feistel 42 bit và Base62]
 ```java
@@ -258,11 +251,19 @@ final class CodeGenerator {
 Feistel luôn khả nghịch dù hàm `mix` không khả nghịch, nên đây là hoán vị trên [0, 2⁴²). Kết quả < 2⁴² ≈ 4,4 × 10¹² nên vừa 8 ký tự Base62 (thường 7). Muốn ép đúng 7 ký tự thì dùng cycle-walking: nếu kết quả ≥ 62⁷ thì mã hoá tiếp tới khi lọt vào miền.
 
 Đây không phải mã hoá chống người có tài nguyên lớn, chỉ đủ để mã không đoán được bằng cách tăng dần. Thư viện Sqids (trước là Hashids) làm việc tương tự.
+
+- Ý tưởng từng cách: ngẫu nhiên là chọn trong 62⁸ rồi Base62, trùng theo nghịch lý ngày sinh; hash là MD5/SHA của long URL rồi cắt, cắt càng ngắn càng dễ trùng; Snowflake là ID phân tán thời gian + máy + sequence; token range là bộ đếm chia khoảng, mỗi instance giữ một khoảng số.
+- Base62 (`a-zA-Z0-9`) là bảng chữ lớn nhất an toàn với URL: Base36 (`a-z0-9`) cho mã dài hơn, Base64 có `+` và `/` phải escape. Câu `UPDATE` tự khoá dòng nên hai instance không nhận trùng khoảng.
+- Snowflake không trùng nếu mỗi máy có worker id riêng và đồng hồ không chạy lùi. 64 bit vượt giới hạn 8 ký tự; mã tăng theo thời gian.
+- ID ngẫu nhiên: rải 1,46 × 10¹⁰ mã vào 62⁸ chỗ, kỳ vọng ~n²/2N trùng. Không cần "phối hợp giữa các server": một ràng buộc duy nhất ở DB là đủ. Cái giá là mỗi lần ghi phải là ghi có điều kiện, ở ScyllaDB là lightweight transaction (Paxos, ~4 lượt mạng).
+- Một số 7 chữ số Base62 chứa tối đa 3,5 nghìn tỷ giá trị. ZooKeeper là cách hay gặp; bộ điều phối gần như không bị gọi. Instance chết thì phần còn lại của khoảng bị bỏ phí: 3,5 nghìn tỷ mã, phí vài triệu không đáng kể.
+- Mã không liên tục: instance A cấp 5, instance B cấp 1.000.007 cùng lúc. Không muốn thêm ZooKeeper thì một dòng PostgreSQL là đủ ở tải này.
+- Nhiều thiết kế liệt kê "đoán được" là nhược điểm nhưng vẫn chọn, trái yêu cầu "không đoán được". Hoán vị nghĩa là hai số khác nhau luôn ra hai số khác nhau.
 ::::
 
 ## 5. Lưu trữ và data model
 
-**Ý chính:** bảng URL là key-value thuần (tra theo mã, không join), hàng chục tỷ dòng: hợp với wide-column như ScyllaDB/Cassandra, partition key là chính mã. Bảng user và gói cước có quan hệ, cần ACID: PostgreSQL.
+**Ý chính:** bảng URL là key-value thuần, hàng chục tỷ dòng: wide-column (ScyllaDB/Cassandra), partition key là chính mã; user và gói cước cần ACID thì PostgreSQL.
 
 ```sql
 -- ScyllaDB (CQL)
@@ -280,26 +281,28 @@ CREATE TABLE url_by_hash (           -- chỉ cần khi có yêu cầu "một lo
 );
 ```
 
-Vì sao không PostgreSQL cho bảng URL? 14,6 tỷ dòng, 22 TB: PostgreSQL làm được nhưng phải tự shard (Citus hoặc chia theo hash ở app). ScyllaDB có sẵn phân vùng theo hash, replication và thêm node trực tuyến. Mình đã viết về [partition và sharding](/posts/join-algorithm-va-partition).
+PostgreSQL làm được 14,6 tỷ dòng, 22 TB nhưng phải tự shard (Citus hoặc hash ở app); ScyllaDB có sẵn phân vùng, replication, thêm node trực tuyến ([partition và sharding](/posts/join-algorithm-va-partition)).
 
 ### Yêu cầu thêm: một long URL chỉ một mã
 
-**Ý chính:** cần tra "long URL này đã có mã chưa" rồi mới tạo. Đừng index cả chuỗi URL dài; index `hash(long_url)` và dùng ghi có điều kiện để hai request đồng thời không tạo hai mã.
+Index `hash(long_url)` thay vì cả chuỗi, và ghi có điều kiện để hai request đồng thời không tạo hai mã.
 
-Có hai phương án hay gặp:
-
-- **Bloom filter**: nói "chắc chắn chưa có" rất rẻ; "có thể có" thì phải hỏi DB. Nhiều người loại nó vì false positive, nhưng false positive chỉ tốn thêm một lần đọc. Vấn đề thật: phải đồng bộ filter giữa các instance, không xoá được, và vẫn cần DB để biết mã cũ là gì.
-- **Global secondary index** trên `hash(long_url)`: trong suốt với app. Nhưng GSI của ScyllaDB là materialized view, cập nhật **bất đồng bộ**.
+Bloom filter phải đồng bộ giữa instance và không xoá được; global secondary index trên `hash(long_url)` ở ScyllaDB là materialized view, cập nhật **bất đồng bộ**.
 
 :::pitfall[Tra secondary index rồi mới ghi: hai request cùng URL tạo hai mã]{level=senior}
-Hai request rút gọn cùng một URL tới gần như cùng lúc: cả hai tra index, cả hai thấy chưa có, cả hai tạo mã mới. Index cập nhật bất đồng bộ càng làm khoảng hở này rộng.
-
-Cách sửa: dùng bảng `url_by_hash` làm "khoá": `INSERT INTO url_by_hash (long_url_hash, code) VALUES (?, ?) IF NOT EXISTS`. Bên thắng ghi tiếp bảng `urls`; bên thua đọc lại `code` đã có và trả về. Chuẩn hoá URL trước khi băm (chữ thường host, bỏ `/` cuối, sắp query param) để hai cách viết cùng một trang ra cùng hash.
+Hai request cùng URL cùng lúc: cả hai tra thấy chưa có, cả hai tạo mã. Dùng `url_by_hash` làm khoá: `INSERT INTO url_by_hash (long_url_hash, code) VALUES (?, ?) IF NOT EXISTS`; bên thua đọc lại `code`. Chuẩn hoá URL trước khi băm.
 :::
+
+::::deep[Thêm về lưu trữ và dedupe]
+- Tra theo mã, không join. Partition key phân tán bằng hash.
+- Bloom filter: "chắc chắn chưa có" rất rẻ; false positive chỉ tốn thêm một lần đọc; vẫn cần DB để biết mã cũ. GSI trong suốt với app. "Có thể có" thì phải hỏi DB. Nhiều người loại nó vì false positive, nhưng vấn đề thật là đồng bộ và không xoá được.
+- Index cập nhật bất đồng bộ càng làm khoảng hở rộng. Bên thắng ghi tiếp bảng `urls`.
+- Chuẩn hoá: chữ thường host, bỏ `/` cuối, sắp query param, để hai cách viết cùng một trang ra cùng hash.
+::::
 
 ## 6. Chuyển hướng, cache và analytics
 
-**Ý chính:** đường đọc là cache-aside: Redis trước, ScyllaDB khi miss. Dùng 302 để mỗi click về server và đẩy sự kiện click vào Kafka bất đồng bộ; không bao giờ để analytics làm chậm chuyển hướng.
+**Ý chính:** đọc theo cache-aside (Redis trước, ScyllaDB khi miss); click đẩy vào Kafka bất đồng bộ, analytics không bao giờ làm chậm chuyển hướng.
 
 ```mermaid
 flowchart LR
@@ -317,41 +320,58 @@ flowchart LR
 ```
 
 :::tradeoff[301 hay 302 khi chuyển hướng]{level=mid}
-- **301 Moved Permanently**: trình duyệt và proxy được phép nhớ. Lần click sau đi thẳng, server không biết. Tải giảm, link equity SEO chuyển sang trang đích. Mất analytics và không đổi đích được nữa.
-- **302 Found** (hoặc 307): không nhớ mặc định, mọi click về server. Có analytics, đổi hay tắt link được. Tốn tải hơn.
+| | 301 Moved Permanently | 302 Found (hoặc 307) |
+| --- | --- | --- |
+| Được | Trình duyệt nhớ, giảm tải, link equity SEO sang trang đích | Mọi click về server: analytics, đổi hay tắt link được |
+| Mất | Analytics, không đổi đích được | Tốn tải hơn |
 
-Có cách lai: trả 301 kèm `Cache-Control: private, max-age=90` để trình duyệt chỉ nhớ ngắn (Bitly từng làm vậy). Với yêu cầu "có analytics", mình chọn 302 kèm `Cache-Control: private, max-age=0`. Muốn đỡ tải ở CDN thì cache phản hồi ở edge vài giây và ghi log click từ CDN.
+Yêu cầu có analytics: 302 kèm `Cache-Control: private, max-age=0`.
 :::
 
-Vài chi tiết đường đọc:
+| Tình huống | Cách xử lý |
+| --- | --- |
+| Link thường | TTL 1 ngày ([cache-aside và invalidation](/posts/cache-aside-va-invalidation)) |
+| Bot quét mã không tồn tại | Cache kết quả rỗng hoặc Bloom filter ([cache penetration](/posts/su-co-cache-avalanche-breakdown-penetration)) |
+| Link viral (30% lượt đọc) | Cache trong tiến trình (Caffeine, TTL vài giây) |
+| Analytics | `{code, ts, ip, ua, referer}` vào Kafka không chờ ack, rồi ClickHouse |
 
-- **Cache-aside** với TTL 1 ngày cho link thường, link sắp hết hạn thì TTL = thời gian còn lại (xem [cache-aside và invalidation](/posts/cache-aside-va-invalidation)).
-- **Mã không tồn tại** (bot quét mã ngẫu nhiên) xuyên qua cache vào DB: cache kết quả rỗng TTL ngắn, hoặc Bloom filter của mọi mã đã cấp. Ở đây Bloom filter rất hợp (xem [cache penetration](/posts/su-co-cache-avalanche-breakdown-penetration)).
-- **Link viral** (một mã chiếm 30% lượt đọc) làm nóng một node Redis: thêm cache trong tiến trình (Caffeine, TTL vài giây) ở translator.
-- **Analytics**: translator gửi `{code, ts, ip, ua, referer}` vào Kafka không chờ ack đồng bộ; một consumer tổng hợp theo phút vào ClickHouse. Mất một vài click khi sự cố là chấp nhận được.
+::::deep[Thêm về chuyển hướng]
+- Mỗi click về server là lý do chọn 302. 301 thì trình duyệt và proxy được phép nhớ, server không biết lần click sau.
+- Cách lai: 301 kèm `Cache-Control: private, max-age=90` để trình duyệt chỉ nhớ ngắn (Bitly từng làm vậy). Muốn đỡ tải ở CDN thì cache phản hồi ở edge vài giây và ghi log click từ CDN.
+- Link sắp hết hạn thì TTL cache = thời gian còn lại. Mã không tồn tại xuyên qua cache vào DB; Bloom filter rất hợp ở đây. Link viral làm nóng một node Redis.
+- Cache kết quả rỗng với TTL ngắn; Bloom filter của mọi mã đã cấp. Cache trong tiến trình đặt ở translator.
+- Consumer analytics tổng hợp theo phút vào ClickHouse; mất một vài click khi sự cố là chấp nhận được.
+::::
 
 ## 7. Lỗi, mở rộng và các chỗ hay bị hỏi
 
-**Ý chính:** mỗi thành phần chết thì hệ thống còn làm được gì: ZooKeeper chết vẫn tạo link tới hết khoảng; Redis chết thì đọc thẳng ScyllaDB (12K/giây vẫn chịu được); một node ScyllaDB chết thì replica khác phục vụ.
+**Ý chính:** ZooKeeper chết vẫn tạo link tới hết khoảng; Redis chết thì đọc thẳng ScyllaDB (12K/giây vẫn chịu được); một node ScyllaDB chết thì replica khác phục vụ.
 
-- **Custom alias**: ghi có điều kiện `IF NOT EXISTS`. Tránh đụng mã tự sinh tương lai: alias phải dài ≥ 8 ký tự hoặc chứa `-`, còn mã tự sinh luôn 7 ký tự Base62.
-- **Hết hạn và dọn dẹp**: TTL của ScyllaDB tự xoá; mã đã hết hạn **không tái sử dụng** (người cũ vẫn có link in trên giấy).
-- **Lạm dụng**: quét long URL qua dịch vụ kiểm tra mã độc trước khi kích hoạt, chặn domain xấu, rate limit theo user.
-- **Nhiều vùng địa lý**: đọc ở vùng gần nhất (ScyllaDB multi-DC, consistency `LOCAL_ONE` cho đọc), mỗi vùng có token range riêng nên ghi không cần phối hợp liên vùng.
+| Chủ đề | Cách làm |
+| --- | --- |
+| Custom alias | `IF NOT EXISTS`; alias dài ≥ 8 ký tự hoặc chứa `-`, mã tự sinh luôn 7 ký tự Base62 |
+| Hết hạn | TTL của ScyllaDB tự xoá; mã hết hạn **không tái sử dụng** |
+| Lạm dụng | Quét mã độc trước khi kích hoạt, chặn domain xấu, rate limit theo user |
+| Nhiều vùng | ScyllaDB multi-DC, `LOCAL_ONE` cho đọc, mỗi vùng một token range |
+
+::::deep[Lý do của từng cách]
+- Quy tắc độ dài alias để tránh đụng mã tự sinh tương lai.
+- Không tái sử dụng mã vì người cũ vẫn có link in trên giấy.
+- Mỗi vùng có token range riêng nên ghi không cần phối hợp liên vùng; đọc ở vùng gần nhất.
+::::
 
 ## 8. Trình bày trong 45 phút
 
-**Ý chính:** đi từ trên xuống: vấn đề → ý tưởng → thiết kế tổng thể → chi tiết → edge case → xử lý lỗi, và chốt lại ở cuối. Dành nhiều thời gian nhất cho phần khó thật: sinh mã.
+**Ý chính:** đi từ trên xuống (vấn đề → ý tưởng → tổng thể → chi tiết → edge case → lỗi) và chốt lại ở cuối; dành nhiều thời gian nhất cho sinh mã.
 
-| Phút | Việc | Nói gì |
-| --- | --- | --- |
-| 0–5 | Yêu cầu | chức năng, 4 con số, "không đoán được" và "một URL nhiều mã" |
-| 5–10 | Ước lượng | 116 ghi/giây, 12K đọc/giây, 14,6 tỷ bản ghi, 7 ký tự đủ |
-| 10–15 | API + data model | `POST`, `GET /{code}`, bảng `urls` partition theo mã |
-| 15–20 | Sơ đồ tổng thể | gateway, shortener, translator, cache, DB |
-| 20–35 | Đào sâu | bốn cách sinh mã, token range, xáo Feistel, 301/302, dedupe |
-| 35–42 | Lỗi và mở rộng | thành phần nào chết thì sao, link viral, multi-region |
-| 42–45 | Tóm tắt | ba quyết định chính và điều sẽ làm tiếp |
+| Phút | Việc |
+| --- | --- |
+| 0–5 | Yêu cầu: 4 con số, "không đoán được", "một URL nhiều mã" |
+| 5–10 | Ước lượng: 116 ghi/giây, 12K đọc/giây, 14,6 tỷ bản ghi |
+| 10–20 | API, bảng `urls`, sơ đồ tổng thể |
+| 20–35 | Đào sâu: sinh mã, token range, Feistel, 301/302, dedupe |
+| 35–42 | Lỗi và mở rộng |
+| 42–45 | Tóm tắt ba quyết định chính |
 
 ::::deep[Quy ước vẽ sơ đồ và mẹo trình bày]
 **Vẽ sơ đồ** (dùng UML sequence/activity, C4 hay tự do đều được, miễn nhất quán):
@@ -368,15 +388,20 @@ Vài chi tiết đường đọc:
 - **Quy tắc ba**: gom thành ba ý chính ("ba quyết định của tôi là…"), nhắc lại ý quan trọng ba lần.
 - **Hai kênh**: lời nói và hình vẽ. Đừng nhồi chữ lên bảng; vẽ ít, nói nhiều.
 - Mở đầu bằng vấn đề hoặc nỗi đau của người dùng, kết bằng phần tóm tắt.
+
+**Chi tiết bảng phút:**
+
+- Phút 10–15 là API + data model (`POST`, `GET /{code}`, bảng `urls` partition theo mã), 15–20 là sơ đồ (gateway, shortener, translator, cache, DB). Ước lượng chốt "7 ký tự đủ". Phần lỗi nói thành phần nào chết thì sao, link viral, multi-region; tóm tắt kèm điều sẽ làm tiếp.
 ::::
 
 ## Ghi nhớ
 
-- Tính được nhanh số ghi/đọc mỗi giây, số bản ghi 4 năm và vì sao 7 ký tự Base62 là đủ.
-- So sánh được bốn cách sinh mã, và chỉ ra hiểu lầm hay gặp về Snowflake và ID ngẫu nhiên.
-- Giải thích được token range và cách làm cho mã không đoán được mà vẫn không trùng.
-- Biết khi nào chọn 301, khi nào 302, và analytics đi đường nào.
-- Biết vì sao "tra index rồi ghi" tạo trùng, và sửa bằng ghi có điều kiện.
+- [ ] Tính nhanh ghi/đọc mỗi giây, số bản ghi 4 năm, vì sao 7 ký tự Base62 là đủ.
+- [ ] So sánh bốn cách sinh mã; hiểu lầm hay gặp về Snowflake và ID ngẫu nhiên.
+- [ ] Token range và cách làm mã không đoán được mà vẫn không trùng.
+- [ ] Khi nào 301, khi nào 302; analytics đi đường nào.
+- [ ] Vì sao "tra index rồi ghi" tạo trùng; sửa bằng ghi có điều kiện.
+- [ ] Mỗi thành phần chết thì hệ thống còn làm được gì.
 
 ## Từ vựng tiếng Anh
 

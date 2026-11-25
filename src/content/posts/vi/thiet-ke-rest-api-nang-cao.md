@@ -9,16 +9,14 @@ series: backend-advanced
 tags: [idempotent-method, cursor-pagination, deferred-join, api-gateway, sorting]
 ---
 
-> Cụm bài **REST API nâng cao**: **1. Method idempotent, URL và phân trang** · [2. Async job, Idempotency-Key và tài liệu API](/posts/rest-api-async-job-va-idempotency-key)
-
-Bài [Thiết kế REST API và Spring Boot](/posts/thiet-ke-rest-api-spring-boot) đã nói quy ước cơ bản (URL, versioning, format lỗi, cache HTTP); bài này lo phần API "chạy được trên production": ngữ nghĩa method, URL qua gateway, phân trang bảng hàng chục triệu dòng, sắp xếp và quan hệ. [Phần 2](/posts/rest-api-async-job-va-idempotency-key) đi tiếp vào export file 500 MB, request thanh toán bị trùng và tài liệu API. Nên đọc trước: [Web và HTTP](/posts/web-va-rest-api) (ngữ nghĩa method, status code) và [Index và hiệu năng truy vấn](/posts/database-phan-3) (vì sao OFFSET chậm).
+Sau [quy ước cơ bản](/posts/thiet-ke-rest-api-spring-boot), bài này lo phần API "chạy được trên production": ngữ nghĩa method, URL qua gateway, phân trang bảng hàng chục triệu dòng, sắp xếp và quan hệ. [Phần 2](/posts/rest-api-async-job-va-idempotency-key) nói export file 500 MB, request thanh toán trùng và tài liệu API; nên đọc trước [Web và HTTP](/posts/web-va-rest-api) và [Index](/posts/database-phan-3).
 
 :::summary
 - Idempotent = gọi 1 hay N lần thì **trạng thái server** như nhau, không cần response giống nhau (DELETE lần hai trả 404 vẫn đúng).
 - PUT, DELETE idempotent; POST không; PATCH không đảm bảo. Retry tự động chỉ an toàn với method idempotent.
 - Tên service trong URL giúp gateway route theo prefix nhưng lộ cấu trúc nội bộ: tách service là breaking change.
-- OFFSET có hai vấn đề: chậm O(offset) và **sót/lặp dòng** khi dữ liệu đổi giữa hai trang. Bẫy số 1: job đồng bộ lặp theo số trang sẽ mất dữ liệu.
-- Cursor pagination: khoá sort duy nhất (thêm `id`), index khớp `ORDER BY`, cursor mờ; đổi lại không nhảy trang được.
+- OFFSET chậm O(offset) và **sót/lặp dòng** khi dữ liệu đổi. Bẫy số 1: job đồng bộ lặp theo số trang sẽ mất dữ liệu.
+- Cursor: khoá sort duy nhất (thêm `id`), index khớp `ORDER BY`, cursor mờ; đổi lại không nhảy trang được.
 - Deferred join giảm ~10 lần số trang đọc nhưng vẫn O(offset); trên PostgreSQL cần VACUUM mới nhanh.
 - Sort phải qua whitelist: chống SQL injection và chặn full scan.
 
@@ -114,30 +112,32 @@ Chỉ cho sort theo field trong **whitelist**, ánh xạ tên field API sang tê
 
 ## 1. Tư duy: thiết kế trước, code sau
 
-**Ý chính:** thiết kế API trước khi code rẻ hơn sửa sau, vì API công khai khó đổi nhất: bạn không kiểm soát client.
+**Ý chính:** API công khai khó đổi nhất vì bạn không kiểm soát client, nên thiết kế trước rẻ hơn sửa sau.
 
-("Soft" trong software nghĩa là *dễ thay đổi*.) Thiết kế trước giúp:
-
-- **Nghĩ ở mức cao**: bao phủ từ đầu lỗi, phân trang, retry, quyền.
-- **Ít công sửa**: đổi một dòng thiết kế rẻ hơn đổi API mà mobile app đã phát hành đang dùng.
-- **Làm song song**: frontend, mobile, đối tác code theo hợp đồng (contract), dựng mock server từ spec.
-
-Bốn nguyên tắc khi review API:
-
-1. **Scalable**: dữ liệu tăng 100 lần còn đúng không? (OFFSET, export đồng bộ, response không giới hạn hay gãy ở đây.)
-2. **Consistency**: mọi service chung quy ước tên field, phân trang, format và mã lỗi.
-3. **Inspect every single aspect**: lỗi, phân trang, sắp xếp, xác thực, phân quyền, idempotency, timeout, rate limit, kích thước payload.
-4. **No one fits all**: chỉ có trade-off hợp bối cảnh.
+| Nguyên tắc review | Câu hỏi |
+| --- | --- |
+| **Scalable** | Dữ liệu tăng 100 lần còn đúng không? |
+| **Consistency** | Mọi service chung quy ước field, phân trang, mã lỗi? |
+| **Inspect every single aspect** | Đã xét lỗi, quyền, idempotency, timeout, rate limit chưa? |
+| **No one fits all** | Trade-off này hợp bối cảnh không? |
 
 :::tradeoff[Design-first hay code-first cho OpenAPI]{level=mid}
-- **Design-first**: viết spec OpenAPI (YAML) trước, review, rồi sinh stub server/client hoặc kiểm tra code khớp spec. Ưu: contract review sớm, frontend mock ngay, breaking change hiện rõ trong diff. Nhược: thêm artifact phải giữ đồng bộ, cần công cụ (openapi-generator, kiểm tra spec trong CI).
-- **Code-first**: viết controller, sinh spec bằng springdoc-openapi. Ưu: nhanh, spec luôn khớp code. Nhược: contract chỉ thấy khi code xong, dễ rò chi tiết nội bộ (tên class, field).
-- Design-first cho API công khai hoặc nhiều team dùng; code-first được cho API nội bộ một team. Cách nào cũng chạy **OpenAPI diff** trong CI để chặn breaking change.
+Design-first (spec OpenAPI trước, review, sinh stub) cho API công khai hoặc nhiều team; code-first (sinh spec bằng springdoc-openapi) được cho API nội bộ một team. Cách nào cũng chạy **OpenAPI diff** trong CI.
 :::
+
+::::deep[Lợi ích của thiết kế trước]
+- Design-first: viết spec OpenAPI (YAML), review, rồi sinh stub server/client hoặc kiểm tra code khớp spec. Ưu: contract review sớm, frontend mock ngay, breaking change hiện rõ trong diff. Nhược: thêm artifact phải giữ đồng bộ, cần công cụ (openapi-generator, kiểm tra spec trong CI).
+- Code-first: viết controller, sinh spec. Ưu: nhanh, spec luôn khớp code. Nhược: contract chỉ thấy khi code xong, dễ rò chi tiết nội bộ (tên class, field). OpenAPI diff để chặn breaking change.
+- Scalable: OFFSET, export đồng bộ, response không giới hạn hay gãy ở đây. Consistency gồm cả format. Inspect every single aspect gồm lỗi, phân trang, sắp xếp, xác thực, phân quyền, idempotency, timeout, rate limit, kích thước payload. No one fits all: chỉ có trade-off hợp bối cảnh.
+- ("Soft" trong software nghĩa là *dễ thay đổi*.)
+- Nghĩ ở mức cao: bao phủ từ đầu lỗi, phân trang, retry, quyền.
+- Ít công sửa: đổi một dòng thiết kế rẻ hơn đổi API mà mobile app đã phát hành đang dùng.
+- Làm song song: frontend, mobile, đối tác code theo hợp đồng (contract), dựng mock server từ spec.
+::::
 
 ## 2. Safe và idempotent: định nghĩa cho đúng
 
-**Ý chính:** safe = không đổi trạng thái server; idempotent = gửi 1 hay N lần thì trạng thái server sau cùng như nhau. Cả hai nói về tác động lên server, không nói về response.
+**Ý chính:** safe = không đổi trạng thái server; idempotent = 1 hay N lần thì trạng thái cuối như nhau. Cả hai nói về server, không về response.
 
 | Method | Safe | Idempotent | Dùng cho |
 | --- | --- | --- | --- |
@@ -147,28 +147,30 @@ Bốn nguyên tắc khi review API:
 | POST | Không | Không | Tạo mới, hành động |
 | PATCH | Không | Không đảm bảo | Sửa một phần |
 
-Ghi log hay tăng counter thống kê không tính là "đổi trạng thái".
-
 :::pitfall[Idempotent nói về trạng thái server, không phải response giống nhau]{level=mid}
-Hay gặp định nghĩa idempotent là "response giống nhau", không chính xác: RFC 9110 nói về *tác động lên server*. `DELETE /users/34` lần đầu trả `204`, lần hai `404`, nhưng trạng thái như nhau (user 34 không còn), nên vẫn idempotent. `GET /time` trả khác nhau mỗi lần mà vẫn safe và idempotent. Đừng ép DELETE lần hai trả `204` chỉ để "cho idempotent".
+RFC 9110 nói về *tác động lên server*: `DELETE /users/34` lần đầu `204`, lần hai `404`, user 34 vẫn không còn, nên vẫn idempotent. Đừng ép DELETE lần hai trả `204`.
 :::
 
-Hai sắc thái hay bị hỏi:
+- **PATCH**: JSON Merge Patch `{"age": 34}` idempotent, "tăng `balance` thêm 10" thì không.
+- **POST** làm cho idempotent được bằng Idempotency-Key ([phần 2](/posts/rest-api-async-job-va-idempotency-key)); proxy, service mesh tự retry, retry POST chuyển tiền không key là giao dịch thứ hai.
 
-- **PATCH không bị cấm idempotent**, chỉ không được đảm bảo: JSON Merge Patch `{"age": 34}` thì có, JSON Patch "tăng `balance` thêm 10" thì không.
-- **POST có thể được *làm cho* idempotent** bằng Idempotency-Key ([phần 2](/posts/rest-api-async-job-va-idempotency-key)): server tự đảm bảo, HTTP không.
-
-Vì sao quan trọng: client, proxy, thư viện HTTP và service mesh tự retry khi timeout. Retry một POST chuyển tiền mà không có idempotency key là tạo giao dịch thứ hai.
+::::deep[Thêm về safe và idempotent]
+- Ghi log hay tăng counter thống kê không tính là "đổi trạng thái".
+- Hay gặp định nghĩa idempotent là "response giống nhau", không chính xác. `GET /time` trả khác nhau mỗi lần mà vẫn safe và idempotent.
+- PATCH không bị cấm idempotent, chỉ không được đảm bảo. Client tự retry khi timeout.
+- POST idempotent qua key là server tự đảm bảo, HTTP không. Thư viện HTTP cũng tự retry.
+::::
 
 ## 3. Quy ước URL và routing qua API gateway
 
-**Ý chính:** URL dùng danh từ số nhiều, có version, quy ước chung toàn công ty. Tên service ở đầu path giúp gateway route đơn giản, nhưng chỉ nên dùng cho API nội bộ.
+**Ý chính:** danh từ số nhiều, có version, quy ước chung toàn công ty; tên service ở đầu path chỉ nên cho API nội bộ.
 
-- Danh từ, không động từ: `/orders`, không `/createOrder`. Hành động ngoài CRUD thành sub-resource: `POST /orders/145/cancellation`.
-- Số nhiều cho collection: `/users`, `/users/34`.
-- Lồng URL để thể hiện quan hệ, tối đa hai cấp: `/posts/{post_id}/comments`.
-- Version trong path: `/v1/...`.
-- **kebab-case cho URL** (`/order-items`), **snake_case cho field JSON** (`total_amount`) hoặc camelCase, miễn thống nhất. Bài này dùng snake_case.
+| Quy ước | Ví dụ |
+| --- | --- |
+| Danh từ, không động từ | `/orders`, không `/createOrder`; `POST /orders/145/cancellation` |
+| Số nhiều, lồng tối đa hai cấp | `/users/34`, `/posts/{post_id}/comments` |
+| Version trong path | `/v1/...` |
+| **kebab-case** cho URL, **snake_case** (hoặc camelCase) cho JSON | `/order-items`, `total_amount` |
 
 ::::deep[Bài tập nhỏ: URL qua API gateway]
 API Gateway đứng trước User Service (team A) và Order Service (team B). Segment đầu của path là tên service để gateway route theo prefix (tiền tố):
@@ -182,33 +184,30 @@ API Gateway đứng trước User Service (team A) và Order Service (team B). S
 ::::
 
 :::tradeoff[Đặt tên service trong URL công khai hay để gateway ánh xạ]{level=senior}
-- **Tên service trong path** (`/order-service/v1/orders`): gateway route bằng một quy tắc prefix, mỗi team tự quản namespace. Nhược: lộ cấu trúc nội bộ; tách hoặc gộp service (ví dụ tách `payment` khỏi `order-service`) là URL công khai đổi, tức breaking change.
-- **Gateway ánh xạ theo resource** (`/v1/orders` → order-service): URL ổn định theo nghiệp vụ, đổi kiến trúc bên trong không ảnh hưởng client. Nhược: phải duy trì bảng route, hai team có thể tranh một prefix.
-- Thực tế: API nội bộ giữ tên service; API công khai cho mobile/đối tác ánh xạ theo resource ở gateway hoặc BFF (backend riêng cho từng loại client).
+`/order-service/v1/orders` chỉ cần một quy tắc prefix nhưng lộ cấu trúc nội bộ: tách `payment` khỏi `order-service` là breaking change. `/v1/orders` → order-service giữ URL ổn định, đổi lại phải duy trì bảng route. API nội bộ giữ tên service; API công khai ánh xạ ở gateway hoặc BFF (backend riêng cho từng loại client).
 :::
 
-[Reverse proxy với Nginx](/posts/reverse-proxy-nginx-routing) dựng bài tập trên bằng Docker Compose (Nginx bỏ tên service, chuyển `/v1/...` vào trong), kèm lỗi `proxy_pass` có/không có URI và header `X-Forwarded-*`.
+::::deep[Ghi chú URL và gateway]
+- Hành động ngoài CRUD thành sub-resource. Quan trọng là thống nhất cách đặt tên field; bài này dùng snake_case. Lồng URL để thể hiện quan hệ.
+- Tên service trong path: mỗi team tự quản namespace. Gateway ánh xạ theo resource: URL ổn định theo nghiệp vụ, nhưng hai team có thể tranh một prefix; đổi kiến trúc bên trong không ảnh hưởng client. API công khai là cho mobile/đối tác.
+- [Reverse proxy với Nginx](/posts/reverse-proxy-nginx-routing) dựng bài tập trên bằng Docker Compose (Nginx bỏ tên service, chuyển `/v1/...` vào trong), kèm lỗi `proxy_pass` có/không có URI và header `X-Forwarded-*`.
+::::
 
 ## 4. Phân trang ở quy mô lớn
 
-**Ý chính:** OFFSET chậm dần theo độ sâu trang và sót dòng khi dữ liệu đổi. API công khai dùng cursor; chỉ khi buộc "nhảy tới trang N" mới dùng OFFSET, kèm deferred join.
+**Ý chính:** API công khai dùng cursor; chỉ khi buộc "nhảy tới trang N" mới dùng OFFSET, kèm deferred join.
 
 ### 4.1. Hai kiểu tham số
 
-**Ý chính:** `page`/`size` và `offset`/`limit` khác tên nhưng cùng là offset pagination dưới SQL.
+`page` + `size` (`GET /users?page=0&size=20`, trang quản trị) và `offset` + `limit` (`GET /events?offset=40&limit=20`, infinite scroll, log) đều là offset pagination dưới SQL.
 
-- `page` + `size`: `GET /users?page=0&size=20`, hợp trang quản trị có số trang.
-- `offset` + `limit`: `GET /events?offset=40&limit=20`, hay gặp với infinite scroll, log, sự kiện.
-
-Bug thật hay gặp: không **ghi rõ `page` bắt đầu từ 0 hay 1**. Spring Data mặc định 0, nhiều frontend mặc định 1; lệch nhau là trang đầu biến mất. Luôn giới hạn `size` tối đa (ví dụ 100) và trả `400` thay vì âm thầm cắt. Trong Spring Boot, `spring.data.web.pageable.one-indexed-parameters=true` cho `?page=1` là trang đầu, còn `max-page-size` thì âm thầm cắt `size` về mức tối đa, không trả 400 ([bài DTO, response và validation](/posts/dto-response-va-validation-rest-spring)).
+Bug hay gặp: không **ghi rõ `page` bắt đầu từ 0 hay 1** (Spring Data mặc định 0, nhiều frontend mặc định 1). Giới hạn `size` tối đa (ví dụ 100) và trả `400`.
 
 ### 4.2. Hai vấn đề của `OFFSET`
 
-**Ý chính:** OFFSET tốn O(offset), và dòng bị xoá/thêm giữa hai lần gọi làm dữ liệu trượt qua ranh giới trang.
+**Hiệu năng**: `OFFSET 100000 LIMIT 10` đọc rồi vứt 100.000 dòng; `SELECT COUNT(*)` phải đếm mọi dòng khớp.
 
-**Vấn đề 1: hiệu năng.** `OFFSET 100000 LIMIT 10` đọc rồi vứt 100.000 dòng. `SELECT COUNT(*)` cho tổng số trang phải đếm mọi dòng khớp: PostgreSQL lẫn InnoDB không lưu sẵn số dòng vì MVCC (DB giữ nhiều phiên bản mỗi dòng, mỗi transaction thấy số dòng khác nhau).
-
-**Vấn đề 2: resource skipping (bỏ sót bản ghi).** Chạy thử trên PostgreSQL 16, bảng `users` id 1..200000, trang 5 dòng:
+**Resource skipping**: thử trên PostgreSQL 16, bảng `users` id 1..200000, trang 5 dòng:
 
 ```sql
 SELECT id FROM users ORDER BY id LIMIT 5 OFFSET 0;   -- trang 1: 1,2,3,4,5
@@ -217,11 +216,17 @@ SELECT id FROM users ORDER BY id LIMIT 5 OFFSET 5;   -- trang 2: 8,9,10,11,12  (
 SELECT id FROM users WHERE id > 5 ORDER BY id LIMIT 5; -- keyset: 6,7,8,9,10
 ```
 
-Dòng 6 và 7 "trượt" lên trang 1 đã đọc xong, nên không bao giờ hiện ra. Insert vào đầu danh sách thì ngược lại: phần tử bị **lặp** ở trang sau. Với feed là khó chịu; với job đồng bộ lặp qua các trang là **mất dữ liệu**.
+Dòng 6, 7 trượt lên trang 1 đã đọc; insert ở đầu thì ngược lại, dòng bị **lặp**. Với job đồng bộ lặp theo trang là **mất dữ liệu**.
+
+::::deep[Chi tiết hai kiểu tham số và OFFSET]
+- Trong Spring Boot, `spring.data.web.pageable.one-indexed-parameters=true` cho `?page=1` là trang đầu, còn `max-page-size` thì âm thầm cắt `size` về mức tối đa, không trả 400 ([bài DTO, response và validation](/posts/dto-response-va-validation-rest-spring)). Lệch 0/1 là trang đầu biến mất; đừng âm thầm cắt `size`.
+- OFFSET tốn O(offset). PostgreSQL lẫn InnoDB không lưu sẵn số dòng vì MVCC (DB giữ nhiều phiên bản mỗi dòng, mỗi transaction thấy số dòng khác nhau).
+- Ví dụ `/users`. Resource skipping là bỏ sót bản ghi khi dòng bị xoá/thêm giữa hai lần gọi. Với feed chỉ là khó chịu.
+::::
 
 ### 4.3. Cursor (keyset) pagination
 
-**Ý chính:** thay vì "bỏ qua N dòng", lọc "các dòng **sau** dòng cuối của trang trước". Trang sâu cỡ nào cũng nhanh như trang đầu.
+Lọc "các dòng **sau** dòng cuối trang trước": trang sâu cỡ nào cũng nhanh như trang đầu.
 
 ```sql
 -- index: (created_at DESC, id DESC)
@@ -232,15 +237,13 @@ ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
 
-Trên bảng thử, câu này đọc đúng 10 dòng (`Index Cond: ROW(created_at, id) < ROW(...)`, 0,02 ms) dù con trỏ sâu cỡ nào. Ba điều kiện:
+| Điều kiện | Vì sao |
+| --- | --- |
+| Khoá sort duy nhất, ổn định | Thêm `id` tie-breaker; tránh cột hay sửa như `updated_at` |
+| Index khớp đúng `ORDER BY` | Đọc đúng 10 dòng, 0,02 ms |
+| Cursor mờ (opaque) | Trả `next_cursor`, không `last_id`: đổi khoá sort không breaking |
 
-1. **Khoá sắp xếp duy nhất và ổn định**: `created_at` có thể trùng, nên thêm `id` làm tie-breaker (cột phụ phá thế hoà). Tránh cột hay bị sửa (như `updated_at`): dòng sẽ nhảy qua lại giữa các trang.
-2. **Index khớp đúng thứ tự** `ORDER BY`.
-3. **Cursor mờ (opaque)**: trả chuỗi `next_cursor` thay vì trả thẳng `last_id`, để client không phụ thuộc cấu trúc bên trong và server đổi được khoá sort mà không breaking.
-
-Response gợi ý: `{"data": [...], "meta": {"next_cursor": "MTc5MzUyNzIwMDAwMDo5ODE", "has_next": true}}`. Lấy `limit + 1` dòng để biết `has_next` mà không cần `COUNT(*)`. [Thiết kế news feed kiểu Threads](/posts/thiet-ke-news-feed-threads) dùng đúng cursor này (id bài cuối đã xem), vì bài mới chèn lên đầu làm OFFSET trả lặp bài.
-
-Cursor base64 ai cũng decode và sửa được: server luôn áp lại lọc và phân quyền, không tin cursor.
+Response: `{"data": [...], "meta": {"next_cursor": "MTc5MzUyNzIwMDAwMDo5ODE", "has_next": true}}`, lấy `limit + 1` dòng để biết `has_next`. Không tin cursor: luôn áp lại lọc và phân quyền.
 
 ::::deep[Code Java encode/decode cursor và bẫy base64]
 ```java
@@ -266,13 +269,15 @@ record Cursor(Instant createdAt, long id) {
 :::pitfall[Base64 không phải mã hoá: client sửa được cursor]{level=senior}
 Cursor base64 chỉ "mờ" về mặt hợp đồng; ai cũng decode và sửa được. Chỉ chứa vị trí (`created_at`, `id`) thì không sao, vì server vẫn áp lại mọi điều kiện lọc và phân quyền ở mỗi request. Nguy hiểm khi nhét bộ lọc hoặc `tenant_id` vào cursor rồi tin nó: sửa cursor là đọc được dữ liệu tenant khác. Cách chữa: không đưa điều kiện phân quyền vào cursor, hoặc ký bằng HMAC và từ chối cursor bị sửa; cho cursor hết hạn khi đổi định dạng.
 :::
+- `created_at` có thể trùng nên cần `id`. Plan trên bảng thử: `Index Cond: ROW(created_at, id) < ROW(...)`, dù con trỏ sâu cỡ nào. Server đổi được khoá sort mà không breaking.
+- Tie-breaker là cột phụ phá thế hoà; cột hay bị sửa làm dòng nhảy qua lại giữa các trang. Cursor mờ để client không phụ thuộc cấu trúc bên trong. Lấy `limit + 1` thì không cần `COUNT(*)`.
+- [Thiết kế news feed kiểu Threads](/posts/thiet-ke-news-feed-threads) dùng đúng cursor này (id bài cuối đã xem), vì bài mới chèn lên đầu làm OFFSET trả lặp bài.
+- Cursor base64 ai cũng decode và sửa được.
 ::::
 
 ### 4.4. Deferred join khi buộc phải dùng OFFSET
 
-**Ý chính:** phân trang trên một index nhỏ chỉ lấy `id`, rồi join lại lấy cột đầy đủ cho đúng 10 dòng. Rẻ hơn khoảng 10 lần nhưng **vẫn là O(offset)**.
-
-Dùng khi trang quản trị cần "nhảy tới trang 37", không dùng cursor được. Lỗi hay gặp là SQL trộn `USING id` với `JOIN ... ON` nên không chạy; bản đúng:
+Phân trang trên index nhỏ chỉ lấy `id`, rồi join lấy cột đầy đủ cho đúng 10 dòng: rẻ hơn ~10 lần nhưng **vẫn O(offset)**. Dùng khi trang quản trị cần "nhảy tới trang 37".
 
 ```sql
 -- PostgreSQL và MySQL đều chạy
@@ -286,9 +291,9 @@ JOIN users u USING (id)
 ORDER BY u.created_at DESC, u.id DESC;   -- join không giữ thứ tự, phải ORDER BY lại
 ```
 
-Nó rẻ hơn chỉ vì đi trên index thay vì dòng đầy đủ. Trên PostgreSQL, bảng chưa VACUUM thì mẹo này có thể còn chậm hơn.
-
 ::::deep[Số đo deferred join trên PostgreSQL 16 và bẫy visibility map]
+Lỗi hay gặp là SQL trộn `USING id` với `JOIN ... ON` nên không chạy; bản trên chạy được cả PostgreSQL và MySQL. Nó rẻ hơn chỉ vì đi trên index thay vì dòng đầy đủ; trên PostgreSQL, bảng chưa VACUUM thì có thể còn chậm hơn.
+
 Bảng 200.000 dòng, mỗi dòng có cột `bio` 500 byte, index `(created_at DESC, id DESC)`, sau `VACUUM`:
 
 | Câu | Plan chính | Buffer đọc |
@@ -317,12 +322,9 @@ Mặc định cho API công khai: `has_next` + cursor; trang quản trị cần 
 
 ## 5. Sắp xếp và lọc
 
-**Ý chính:** chỉ cho sort theo field trong **whitelist**, ánh xạ tên field API sang tên cột thật, và luôn thêm `id` làm tie-breaker.
+**Ý chính:** chỉ sort theo field trong **whitelist**, ánh xạ tên field API sang cột thật, luôn thêm `id` tie-breaker.
 
-Cú pháp: `GET /products?sort=price:asc,name:desc` hoặc `sort=+price,-name`. Whitelist vì:
-
-- **An toàn**: tên cột trong `ORDER BY` không bind parameter được như giá trị; ghép chuỗi là SQL injection.
-- **Hiệu năng**: mỗi field sort được phép phải có index; cho sort tuỳ ý là cho client quyền gây full scan + filesort (sort ngoài index) trên bảng lớn.
+Cú pháp `GET /products?sort=price:asc,name:desc` hoặc `sort=+price,-name`. Whitelist vì tên cột trong `ORDER BY` không bind parameter được (ghép chuỗi là injection), và mỗi field sort phải có index.
 
 ::::deep[Code Java: dựng ORDER BY từ whitelist]
 ```java
@@ -349,24 +351,36 @@ static String orderBy(String sort) {
 ::::
 
 :::pitfall[Sort theo field tuỳ ý là lỗ hổng injection và full scan]{level=mid}
-Đưa thẳng `sort` từ query string vào `ORDER BY` là mở cửa cho SQL/JPQL injection qua tên cột và cho full scan, kể cả qua `Sort.by(param)` của Spring Data với tên property người dùng gửi. Luôn ánh xạ qua whitelist, giới hạn số field (ví dụ 3), thêm tie-breaker `id` để phân trang không lặp hoặc sót khi giá trị sort trùng nhau.
+Đưa thẳng `sort` vào `ORDER BY`, kể cả qua `Sort.by(param)` của Spring Data, là mở cửa cho injection và full scan. Ánh xạ qua whitelist, giới hạn số field (ví dụ 3), thêm tie-breaker `id`.
 :::
 
 ## 6. Mô hình hoá quan hệ
 
 **Ý chính:** quan hệ thể hiện bằng URL lồng nhau; thêm một phần tử dùng `PUT` (idempotent), thêm nhiều dùng bulk endpoint có giới hạn lô.
 
-- **1-N**: `GET /articles/123/comments`.
-- **N-N** (lớp và học viên): `GET /classes/{class_id}/students`.
-- Thêm **một** học viên: hay gặp `POST /classes/{id}/students/{student_id}`. Mình thích `PUT`: URL đã đủ xác định quan hệ, gọi lại bao nhiêu lần vẫn vậy (đúng ngữ nghĩa idempotent). Gỡ ra: `DELETE /classes/{id}/students/{student_id}`.
-- Thêm **nhiều** học viên: `POST /classes/{id}/students` với body `{"student_ids": ["s1", "s2", "s3"]}`.
+| Việc | Endpoint |
+| --- | --- |
+| 1-N, N-N | `GET /articles/123/comments`, `GET /classes/{class_id}/students` |
+| Thêm, gỡ **một** | `PUT` / `DELETE /classes/{id}/students/{student_id}` |
+| Thêm **nhiều** | `POST /classes/{id}/students` body `{"student_ids": ["s1", "s2", "s3"]}` |
 
 :::tradeoff[Bulk endpoint: all-or-nothing hay kết quả từng phần tử]{level=senior}
 Thêm 3 học viên mà s2 không tồn tại:
-- **All-or-nothing** (một transaction, lỗi là rollback cả): dễ hiểu, client retry cả lô. Không hợp lô lớn hoặc khi lỗi từng phần là bình thường.
-- **Partial success**: trả `207 Multi-Status` hoặc `200` với danh sách `{"student_id": "s2", "status": "NOT_FOUND"}`. Linh hoạt, nhưng client xử lý từng kết quả và retry phải idempotent (thêm lại s1 không lỗi), nên dùng upsert/`ON CONFLICT DO NOTHING`.
+
+| | All-or-nothing | Partial success |
+| --- | --- | --- |
+| Cách | Một transaction, lỗi là rollback cả | `207 Multi-Status` hoặc `200` với `{"student_id": "s2", "status": "NOT_FOUND"}` |
+| Hợp | Lô nhỏ, client retry cả lô | Lô lớn; retry phải idempotent (`ON CONFLICT DO NOTHING`) |
+
 Dù chọn gì, **giới hạn kích thước lô** (ví dụ 100) và ghi rõ hành vi trong tài liệu.
 :::
+
+::::deep[Vì sao PUT cho một phần tử]
+- Hay gặp `POST /classes/{id}/students/{student_id}`. Mình thích `PUT`: URL đã đủ xác định quan hệ, gọi lại bao nhiêu lần vẫn vậy (đúng ngữ nghĩa idempotent).
+- 1-N ví dụ bài viết và comment; N-N ví dụ lớp và học viên. Gỡ ra bằng `DELETE`, gọi lại vẫn vậy.
+- All-or-nothing dễ hiểu; không hợp lô lớn hoặc khi lỗi từng phần là bình thường. Partial success dùng upsert/`ON CONFLICT DO NOTHING`.
+- Partial success linh hoạt nhưng client phải xử lý từng kết quả; thêm lại s1 không được lỗi.
+::::
 
 ## Bài tập
 
@@ -400,11 +414,12 @@ Senior sẽ hỏi thêm: thêm học viên vào lớp đã đủ chỗ trả gì
 
 ## Ghi nhớ
 
-- Giải thích được vì sao DELETE lần hai trả 404 vẫn idempotent, và PATCH khi nào idempotent.
-- Nêu được hai vấn đề của OFFSET và vì sao job đồng bộ theo số trang mất dữ liệu.
-- Kể được ba điều kiện của cursor pagination, và vì sao không tin dữ liệu trong cursor.
-- Biết khi nào dùng deferred join và vì sao trên PostgreSQL nó có thể chậm hơn.
-- Biết khi nào giữ tên service trong URL, khi nào để gateway ánh xạ theo resource.
+- [ ] DELETE lần hai trả 404 vẫn idempotent; PATCH khi nào idempotent.
+- [ ] Hai vấn đề của OFFSET, vì sao job đồng bộ theo số trang mất dữ liệu.
+- [ ] Ba điều kiện của cursor pagination; không tin dữ liệu trong cursor.
+- [ ] Khi nào dùng deferred join, vì sao trên PostgreSQL nó có thể chậm hơn.
+- [ ] Khi nào giữ tên service trong URL, khi nào gateway ánh xạ theo resource.
+- [ ] Sort chỉ qua whitelist, luôn có tie-breaker `id`.
 
 ## Từ vựng tiếng Anh
 

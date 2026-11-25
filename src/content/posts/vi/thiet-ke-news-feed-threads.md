@@ -9,18 +9,18 @@ series: system-design
 tags: [news-feed, fan-out, case-study, scylladb, redis, kafka]
 ---
 
-News feed là đề system design kinh điển vì nó buộc bạn chọn giữa ghi đắt và đọc đắt. Bài này đi đủ các bước của một buổi phỏng vấn cho một mạng xã hội kiểu Threads: từ yêu cầu, phép tính, tới mô hình lai push/pull và các chi tiết như celebrity, user không hoạt động, bộ đếm like. Đọc trước bài [URL shortener](/posts/thiet-ke-url-shortener) nếu muốn xem khung trình bày 45 phút đầy đủ.
+News feed là đề system design kinh điển vì buộc bạn chọn giữa ghi đắt và đọc đắt. Bài này đi đủ các bước phỏng vấn cho một mạng xã hội kiểu Threads; khung trình bày 45 phút đầy đủ có ở bài [URL shortener](/posts/thiet-ke-url-shortener).
 
 :::summary
-- Quy mô: 50M DAU, 50M bài/ngày (~580/giây), đọc feed ~6K/giây trung bình, đỉnh ~30K. Con số hay gặp "1 QPS bình thường, 5M QPS đỉnh" là sai.
-- **Push** (fan-out khi ghi): chép post id vào hộp thư (inbox) của từng follower. Đọc nhanh, ghi đắt, chết với celebrity 100 triệu follower.
-- **Pull** (fan-out khi đọc): lúc mở feed mới gom bài từ outbox của những người mình theo dõi. Ghi rẻ, đọc chậm và phức tạp.
-- **Hybrid**: push cho người thường, pull cho celebrity, trộn lúc đọc. Chỉ push cho user còn hoạt động.
-- Feed chỉ lưu **id**; nội dung, tác giả, bộ đếm được "hydrate" (điền vào) từ cache lúc đọc.
-- Bộ đếm like đi qua Kafka và được gộp theo lô trước khi ghi Redis, để một bài viral không làm nóng một dòng.
-- Bẫy số 1: thiết kế feed như một câu SQL `JOIN` follows với posts `ORDER BY created_at`. Ở quy mô này nó không bao giờ dưới 100 ms.
+- Quy mô: 50M DAU, 50M bài/ngày (~580/giây), đọc feed ~6K/giây, đỉnh ~30K; "1 QPS bình thường, 5M QPS đỉnh" là sai.
+- **Push** (fan-out khi ghi): chép post id vào inbox từng follower; đọc nhanh, ghi đắt, chết với celebrity.
+- **Pull** (fan-out khi đọc): mở feed mới gom bài từ outbox người mình theo dõi; ghi rẻ, đọc chậm.
+- **Hybrid**: push cho người thường, pull cho celebrity, trộn lúc đọc; chỉ push cho user còn hoạt động.
+- Feed chỉ lưu **id**; nội dung, tác giả, bộ đếm được "hydrate" từ cache lúc đọc.
+- Bộ đếm like qua Kafka, gộp theo lô trước khi ghi Redis.
+- Bẫy số 1: feed là một câu SQL `JOIN` follows với posts `ORDER BY created_at`; ở quy mô này không bao giờ dưới 100 ms.
 
-**Hình dung:** push là bưu tá bỏ thư vào từng hộp thư nhà bạn; pull là bạn tự đi tới từng toà soạn lấy báo. Hybrid: báo địa phương thì bỏ hộp thư, còn báo lớn ai cũng đọc thì đặt ở sạp đầu ngõ cho bạn ghé lấy.
+**Hình dung:** push là bưu tá bỏ thư vào từng hộp thư; pull là tự đi từng toà soạn lấy báo. Hybrid: báo địa phương bỏ hộp thư, báo lớn ai cũng đọc thì đặt ở sạp đầu ngõ.
 :::
 
 ::::sheet
@@ -91,15 +91,7 @@ Reaction ghi một dòng theo `(post_id, user_id)` để không đếm trùng. S
 
 ## 1. Hỏi yêu cầu
 
-**Ý chính:** chốt năm chức năng (theo dõi, đăng bài, thông báo, feed, reaction) và hỏi ngay câu quyết định thiết kế: user quan tâm bài nào nhất.
-
-Chức năng:
-
-- B theo dõi (follow) A.
-- A đăng bài, chỉ có chữ.
-- B nhận thông báo khi A đăng bài.
-- Mỗi user có một feed, sắp **mới nhất trước** (reverse chronological), chưa cần xếp hạng bằng ML.
-- B reaction bài: like, comment, share; hiển thị số reaction.
+**Ý chính:** chốt năm chức năng và hỏi ngay câu quyết định thiết kế: user quan tâm bài nào nhất.
 
 | Câu hỏi | Trả lời |
 | --- | --- |
@@ -108,33 +100,43 @@ Chức năng:
 | Trung bình bao nhiêu comment/bài? | 10 |
 | User quan tâm bài nào nhất? | bài trong 7 ngày gần nhất và bài trending |
 
-Câu cuối quan trọng nhất: nó cho phép chỉ cache 7 ngày và bỏ qua dữ liệu cũ khi dựng feed.
+Câu cuối quan trọng nhất: chỉ cần cache 7 ngày. Phi chức năng: feed **dưới 100 ms**, bài mới tới follower trong vài giây, chấp nhận **eventual consistency**.
 
-Phi chức năng: trả feed **dưới 100 ms**; bài mới xuất hiện ở feed follower trong vài giây; mở rộng được; sẵn sàng cao; chấp nhận **eventual consistency** (feed của B chậm vài giây so với lúc A đăng là được).
+::::deep[Thêm về yêu cầu]
+- Chức năng: B theo dõi A; A đăng bài chỉ có chữ; B nhận thông báo; feed sắp **mới nhất trước** (chưa xếp hạng bằng ML); like, comment, share kèm số reaction.
+- Feed sắp reverse chronological. Câu "bài 7 ngày" cho phép bỏ qua dữ liệu cũ khi dựng feed.
+- Phi chức năng còn: mở rộng được, sẵn sàng cao. Eventual consistency nghĩa là feed của B chậm vài giây so với lúc A đăng là được.
+::::
 
 ## 2. Ước lượng
 
-**Ý chính:** ghi bài ít (~580/giây), đọc feed nhiều hơn 10 lần, và thứ đắt nhất là fan-out: 50M bài × 200 follower = 10 tỷ lần ghi inbox mỗi ngày.
+**Ý chính:** ghi bài ít, đọc feed nhiều hơn 10 lần, thứ đắt nhất là fan-out: 10 tỷ lần ghi inbox mỗi ngày.
 
-Giả định thêm (nói rõ khi phỏng vấn): mỗi DAU mở feed 10 lần/ngày, trung bình 200 follower, bài 3 KB (khá rộng rãi với bài chỉ có chữ), comment 500 byte.
-
-- **Đăng bài**: 5 × 10⁷ / 10⁵ ≈ **500–580/giây**, đỉnh ×3 ≈ 1,7K/giây.
-- **Comment**: 10 × 50M = 500M/ngày ≈ **5,8K/giây**.
-- **Đọc feed**: 50M × 10 = 5 × 10⁸/ngày ≈ **5,8K/giây**, đỉnh ×5 ≈ **30K/giây**. Mỗi lần đọc còn kéo 20 bài, tức ~600K lần đọc bài/giây lúc đỉnh, phải phục vụ từ cache.
-- **Fan-out nếu push hết**: 5 × 10⁷ × 200 = 10¹⁰ lần ghi inbox/ngày ≈ **116K/giây**. Chỉ push cho user hoạt động (giả sử 20% follower) còn ~23K/giây.
-- **Lưu trữ 5 năm**: mỗi bài kèm comment = 3 + 10 × 0,5 = 8 KB; 8 KB × 5 × 10⁷ × 1.825 ngày ≈ **730 TB** (làm tròn 2.000 ngày thì ra 800 TB); ×3 replica ≈ 2,2 PB.
-- **Cache bài 7 ngày**: 3 KB × 5 × 10⁷ × 7 ≈ **1 TB**, một cụm Redis vài chục node.
-- **Cache feed**: mỗi user giữ 200 post id × 8 byte ≈ 1,6 KB; 50M DAU ≈ **80 GB** (thêm overhead cấu trúc Redis có thể gấp vài lần).
+| Đại lượng | Phép tính | Kết quả |
+| --- | --- | --- |
+| Đăng bài | 5 × 10⁷ / 10⁵ | **500–580/giây**, đỉnh ×3 ≈ 1,7K/giây |
+| Comment | 10 × 50M = 500M/ngày | **5,8K/giây** |
+| Đọc feed | 50M × 10 = 5 × 10⁸/ngày | **5,8K/giây**, đỉnh ×5 ≈ **30K/giây** |
+| Fan-out push hết | 5 × 10⁷ × 200 = 10¹⁰/ngày | **116K/giây**; chỉ user hoạt động (20%) ~23K/giây |
+| Lưu trữ 5 năm | 8 KB × 5 × 10⁷ × 1.825 ngày | **730 TB**; ×3 replica ≈ 2,2 PB |
+| Cache bài 7 ngày | 3 KB × 5 × 10⁷ × 7 | **1 TB** |
+| Cache feed | 200 id × 8 byte ≈ 1,6 KB × 50M DAU | **80 GB** |
 
 :::pitfall[Throughput hay gặp không khớp với chính đề bài]{level=mid}
-Hay gặp con số "bình thường 1 QPS, đỉnh 5M QPS". 1 QPS là quá nhỏ cho 50M DAU; 5M QPS nghĩa là cả 50M DAU cùng làm mới feed mỗi 10 giây. Hãy tự tính từ DAU và số lần mở feed như trên, rồi nhân hệ số đỉnh 3–5. Người phỏng vấn đánh giá cách suy ra con số, không phải con số đúng tuyệt đối.
-
-Dòng "500 B/post" đi kèm thật ra là 500 byte mỗi **comment** (công thức `3 + 0,5 × 10` cho thấy vậy).
+"Bình thường 1 QPS, đỉnh 5M QPS": 1 QPS quá nhỏ cho 50M DAU; 5M QPS là cả 50M DAU làm mới feed mỗi 10 giây. Tự tính từ DAU rồi nhân hệ số đỉnh 3–5.
 :::
+
+::::deep[Giả định và ghi chú của phép tính]
+- Giả định (nói rõ khi phỏng vấn): mỗi DAU mở feed 10 lần/ngày, trung bình 200 follower, bài 3 KB (khá rộng rãi với bài chỉ có chữ), comment 500 byte.
+- Mỗi lần đọc kéo 20 bài, tức ~600K lần đọc bài/giây lúc đỉnh, phải phục vụ từ cache.
+- Mỗi bài kèm comment = 3 + 10 × 0,5 = 8 KB; làm tròn 2.000 ngày thì ra 800 TB.
+- Cache bài 7 ngày là một cụm Redis vài chục node. Cache feed thêm overhead cấu trúc Redis có thể gấp vài lần.
+- Người phỏng vấn đánh giá cách suy ra con số, không phải con số đúng tuyệt đối. Dòng "500 B/post" đi kèm đề thật ra là 500 byte mỗi **comment** (công thức `3 + 0,5 × 10` cho thấy vậy).
+::::
 
 ## 3. API và data model
 
-**Ý chính:** feed là danh sách id có thứ tự theo từng user, phân trang bằng cursor. Bảng nào cũng partition theo đúng thứ được tra: bài theo `post_id`, feed theo `user_id`, outbox theo `author_id`.
+**Ý chính:** feed là danh sách id có thứ tự theo từng user, phân trang bằng cursor; mỗi bảng partition theo đúng thứ được tra.
 
 ```http
 POST /api/v1/posts                      { "content": "..." }           → 201 { "postId": "..." }
@@ -144,7 +146,7 @@ POST /api/v1/posts/{id}/reactions       { "type": "LIKE" }             → 204
 GET  /api/v1/posts/{id}/comments?cursor=...
 ```
 
-Feed dùng **cursor** (id bài cuối đã xem), không dùng `offset`: bài mới chèn lên đầu sẽ làm `offset` lệch và lặp bài (xem [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao)).
+Feed dùng **cursor** (id bài cuối đã xem), không `offset`: bài mới chèn lên đầu làm `offset` lệch và lặp bài ([REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao)).
 
 ```sql
 -- ScyllaDB (CQL). post_id là Snowflake: tăng theo thời gian nên sắp được.
@@ -162,19 +164,19 @@ CREATE TABLE followers (user_id bigint, follower_id bigint, PRIMARY KEY (user_id
 CREATE TABLE following (user_id bigint, followee_id bigint, PRIMARY KEY (user_id, followee_id));
 ```
 
-Hay gặp thiết kế có cột `order` trong bảng Feed; dùng `post_id` kiểu Snowflake làm clustering key thì thứ tự có sẵn và không cần cột riêng. User và gói dịch vụ để ở PostgreSQL.
-
 :::pitfall[Một partition feed lớn vô hạn]{level=senior}
-`feed` partition theo `user_id` và chỉ thêm, không bớt. Sau vài năm, user theo dõi nhiều người có partition hàng chục MB, đọc chậm và gây áp lực compaction. Giữ TTL (ví dụ 30 ngày, vì user chỉ quan tâm 7 ngày), hoặc cắt bớt định kỳ. Tương tự, `followers` của celebrity 100M dòng là một partition khổng lồ: chia thêm bucket `(user_id, bucket)`.
+`feed` theo `user_id` chỉ thêm, không bớt: vài năm sau thành partition hàng chục MB. Giữ TTL (ví dụ 30 ngày) hoặc cắt định kỳ; `followers` của celebrity 100M dòng thì chia bucket `(user_id, bucket)`.
 :::
+
+::::deep[Ghi chú data model]
+- Partition: bài theo `post_id`, feed theo `user_id`, outbox theo `author_id`.
+- Hay gặp thiết kế có cột `order` trong bảng Feed; dùng `post_id` kiểu Snowflake làm clustering key thì thứ tự có sẵn. User và gói dịch vụ để ở PostgreSQL.
+- Partition feed lớn đọc chậm và gây áp lực compaction. TTL 30 ngày vì user chỉ quan tâm 7 ngày.
+::::
 
 ## 4. Push, pull hay lai
 
-**Ý chính:** push dồn chi phí vào lúc ghi để đọc rẻ; pull dồn vào lúc đọc để ghi rẻ. Không mô hình nào sống được một mình với cả người thường lẫn celebrity, nên chọn lai.
-
-**Push (fan-out on write).** Mỗi user có outbox (bài mình đăng) và inbox (bài của người mình theo dõi). Đăng bài là bỏ thư vào outbox, rồi hệ thống như bưu tá chép post id vào inbox của từng follower. Đọc feed chỉ là đọc inbox.
-
-**Pull (fan-out on read).** Không có inbox. Lúc mở feed, lấy danh sách người mình theo dõi, đọc bài mới nhất từ outbox của từng người, trộn và sắp.
+**Ý chính:** push dồn chi phí vào lúc ghi, pull dồn vào lúc đọc; không mô hình nào một mình sống được với cả người thường lẫn celebrity.
 
 | | Push | Pull |
 | --- | --- | --- |
@@ -185,7 +187,7 @@ Hay gặp thiết kế có cột `order` trong bảng Feed; dùng `post_id` ki�
 | Unfollow | phải dọn bài cũ trong inbox | tự đúng |
 | Theo dõi chủ đề (tech, travel) | phải fan-out theo cả chủ đề | dễ thêm nguồn |
 
-Hay gặp kết luận "chọn pull vì dễ mở rộng", rồi thiết kế cuối cùng lại là lai. Mình nói thẳng: **chọn lai**, vì pull thuần không đạt 100 ms khi user theo dõi 500 người.
+Chốt **lai**: pull thuần không đạt 100 ms khi user theo dõi 500 người.
 
 ```mermaid
 flowchart LR
@@ -201,29 +203,24 @@ flowchart LR
   FS --> H[Hydrate: nội dung, tác giả, bộ đếm]
 ```
 
-### Đường ghi: feed builder
+| Bước | Đường ghi (feed builder) | Đường đọc (feed service) |
+| --- | --- | --- |
+| 1 | Lưu bài, ghi `user_posts`, phát `post-created` | Đọc inbox 200 id từ Redis |
+| 2 | Hỏi relationship service: thường hay celebrity (> 100K follower)? | Đọc bài mới của celebrity mình theo dõi từ cache |
+| 3 | Thường: follower theo trang 1.000, lọc người hoạt động, `LPUSH` + `LTRIM` 200 + bảng `feed` | k-way merge, lấy 20 id sau cursor |
+| 4 | Celebrity: không fan-out, chỉ cache bài gần đây | **Hydrate** bằng `MGET`, bỏ bài đã xoá hoặc đã unfollow |
 
-1. Post service lưu bài, ghi `user_posts`, phát sự kiện `post-created` vào Kafka.
-2. Feed builder đọc sự kiện, hỏi relationship service: tác giả là người thường hay celebrity (ví dụ > 100K follower)?
-3. Người thường: lấy follower theo trang 1.000 người, lọc ra người còn hoạt động, ghi post id vào inbox của họ (Redis `LPUSH` + `LTRIM` giữ 200 phần tử, và bảng `feed`).
-4. Celebrity: không fan-out. Chỉ đẩy bài vào cache "bài gần đây của celebrity".
-
-### Đường đọc: trộn và hydrate
-
-1. Đọc inbox đã tính sẵn (200 id mới nhất) từ Redis.
-2. Lấy danh sách celebrity mình theo dõi (thường ít, vài chục), đọc bài mới nhất của họ từ cache.
-3. Trộn các danh sách đã sắp (k-way merge), lấy 20 id đầu sau cursor.
-4. **Hydrate**: `MGET` nội dung bài, thông tin tác giả, bộ đếm từ cache; bỏ bài đã xoá hoặc tác giả đã bị unfollow.
-
-Ngân sách 100 ms: đọc inbox ~2 ms, đọc bài celebrity ~5 ms, hydrate song song ~10 ms. Còn dư cho mạng và serialize.
+Ngân sách 100 ms: inbox ~2 ms, bài celebrity ~5 ms, hydrate song song ~10 ms.
 
 :::tradeoff[Ngưỡng celebrity đặt ở đâu]{level=senior}
-Ngưỡng thấp (10K follower): ít fan-out hơn, nhưng đường đọc phải trộn nhiều nguồn hơn, chậm hơn. Ngưỡng cao (1M): đọc nhanh, nhưng mỗi bài của người có 900K follower vẫn là 900K lần ghi.
-
-Cách làm thực tế: chọn ngưỡng sao cho thời gian fan-out một bài dưới mục tiêu độ trễ (ví dụ 5 giây ở 100K ghi/giây ⇒ ~500K follower), và đo số celebrity trung bình một user theo dõi. Ngưỡng là cấu hình, không phải hằng số.
+Ngưỡng thấp (10K): ít fan-out, đọc trộn nhiều nguồn hơn. Ngưỡng cao (1M): đọc nhanh, nhưng người 900K follower vẫn là 900K lần ghi mỗi bài. Chọn sao cho fan-out một bài dưới mục tiêu độ trễ (5 giây ở 100K ghi/giây ⇒ ~500K follower); ngưỡng là cấu hình.
 :::
 
 ::::deep[Chi tiết đường ghi: chia trang follower, idempotent và ưu tiên]
+- **Push và pull**: mỗi user có outbox (bài mình đăng) và inbox (bài của người mình theo dõi); push chép post id vào inbox từng follower, đọc feed chỉ là đọc inbox. Pull không có inbox: lấy danh sách người mình theo dõi, đọc outbox từng người, trộn và sắp.
+- Hay gặp kết luận "chọn pull vì dễ mở rộng", rồi thiết kế cuối lại là lai.
+- Số celebrity một user theo dõi thường ít, vài chục. Hydrate lấy nội dung bài, thông tin tác giả, bộ đếm từ cache. Ngân sách 100 ms còn dư cho mạng và serialize.
+- Ngưỡng: đo thêm số celebrity trung bình một user theo dõi; ngưỡng không phải hằng số.
 - **Chia việc**: một sự kiện `post-created` của tác giả 50K follower sinh 50 việc con (mỗi việc 1.000 follower) vào topic `fanout-tasks`. Nhiều worker xử lý song song; một worker chết thì Kafka giao lại việc đó.
 - **Idempotent**: ghi inbox bằng khoá `(user_id, post_id)` nên giao lại không tạo trùng. Với Redis list, kiểm tra trước bằng một set phụ hoặc dùng ZSET với score = post_id (ZADD tự idempotent).
 - **Ưu tiên**: fan-out cho user đang online trước (đọc từ presence), user offline nhưng còn "hoạt động" sau.
@@ -234,36 +231,50 @@ Cách làm thực tế: chọn ngưỡng sao cho thời gian fan-out một bài 
 
 ## 5. Theo dõi user hoạt động
 
-**Ý chính:** fan-out cho người không mở app là phí. Đánh dấu user "hoạt động" bằng heartbeat khi mở app, giới hạn tần suất bằng Redis, và để một service phân nhóm đổi trạng thái sau 7 ngày im lặng.
+**Ý chính:** fan-out cho người không mở app là phí; đánh dấu "hoạt động" bằng heartbeat, chặn bớt bằng Redis, đổi trạng thái sau 7 ngày im lặng.
 
-- **Heartbeat** = mở app hoặc làm mới feed. Định nghĩa "hoạt động" là quyết định nghiệp vụ (đăng nhập trong 7 ngày, ví dụ).
-- **Quá nhiều lượt**: 50M DAU × vài chục lần/ngày. Chặn bằng `SET user:active:{id} <ts> NX EX 86400`: chỉ lần đầu trong ngày mới đi tiếp vào hệ thống, các lần sau dừng ở Redis.
-- **Lần đầu trong ngày** phát sự kiện vào topic `user-status`; **segmentation service** cập nhật tập user hoạt động. Sau 7 ngày không có sự kiện, user thành "không hoạt động" (đây chính là bài toán liveness và timing wheel ở quy mô ngày).
-- **User quay lại sau thời gian dài**: inbox rỗng. Lần đầu dựng feed bằng pull, ghi kết quả vào inbox, từ đó nhận push như bình thường.
+| Bước | Cách làm |
+| --- | --- |
+| Chặn lượt thừa | `SET user:active:{id} <ts> NX EX 86400`: chỉ lần đầu trong ngày đi tiếp |
+| Lần đầu trong ngày | Phát vào `user-status`; **segmentation service** cập nhật tập hoạt động, 7 ngày im lặng thì "không hoạt động" |
+| User quay lại | Inbox rỗng: dựng feed bằng pull một lần, ghi vào inbox |
 
 :::tradeoff[Theo dõi user hoạt động: tiết kiệm lớn, thêm độ phức tạp]{level=mid}
-Nếu chỉ 20% follower còn hoạt động, fan-out giảm 5 lần (116K → 23K ghi/giây) và inbox Redis nhỏ đi tương ứng. Cái giá: thêm liveness service, topic, segmentation service, và đường "cold start" cho user quay lại phải chạy pull chậm hơn một lần. Đáng làm ở quy mô này; với app nhỏ thì không.
+20% follower hoạt động thì fan-out giảm 5 lần (116K → 23K ghi/giây). Cái giá: liveness service, topic, segmentation service, đường cold start chậm hơn một lần. Đáng làm ở quy mô này, app nhỏ thì không.
 :::
+
+::::deep[Thêm về user hoạt động]
+- Heartbeat là mở app hoặc làm mới feed. Định nghĩa "hoạt động" là quyết định nghiệp vụ (ví dụ đăng nhập trong 7 ngày).
+- 50M DAU × vài chục lượt/ngày: các lần sau lần đầu dừng ở Redis.
+- Đổi trạng thái sau 7 ngày chính là bài toán liveness và timing wheel ở quy mô ngày.
+- User quay lại sau khi dựng feed bằng pull thì nhận push như bình thường. Inbox Redis cũng nhỏ đi tương ứng khi lọc user hoạt động.
+::::
 
 ## 6. Reaction, bộ đếm, thông báo và trending
 
-**Ý chính:** reaction ghi một dòng theo khoá `(post_id, user_id)` để không đếm trùng, còn số đếm hiển thị đi qua Kafka và được gộp theo lô trước khi cộng vào Redis.
+**Ý chính:** reaction là một dòng theo `(post_id, user_id)` để không đếm trùng; số đếm qua Kafka và gộp theo lô trước khi cộng vào Redis.
 
-- **Ghi reaction**: bảng `reactions (post_id, user_id, type)`: like hai lần vẫn là một dòng. Phát sự kiện vào topic `reactions`.
-- **Counter service** gom sự kiện trong 1 giây hoặc 10 sự kiện, rồi `HINCRBY post:counters:{id} likes 37` một lần. Một bài viral 50K like/giây chỉ thành vài nghìn lệnh Redis.
-- **Định kỳ** chép bộ đếm từ Redis xuống DB. Số hiển thị lệch vài giây hay vài đơn vị là chấp nhận được.
-- **Thông báo**: notification service nghe `post-created`. Với celebrity, gửi thông báo theo lô và giới hạn tốc độ, ưu tiên user bật thông báo cho tác giả đó.
-- **Trending**: một job luồng tính điểm tương tác có giảm dần theo thời gian, ví dụ `(likes + 2·comments + 3·shares) / (tuổi_giờ + 2)^1,5`, giữ top-k bằng ZSET. Rule engine hoặc mô hình ML gắn nhãn chủ đề (tech, business, health) để có trending theo chủ đề.
+| Việc | Cách làm |
+| --- | --- |
+| Ghi reaction | `reactions (post_id, user_id, type)`, phát vào topic `reactions` |
+| Counter service | Gom 1 giây hoặc 10 sự kiện, `HINCRBY post:counters:{id} likes 37` một lần |
+| Thông báo | Nghe `post-created`; celebrity thì gửi theo lô, giới hạn tốc độ |
+| Trending | `(likes + 2·comments + 3·shares) / (tuổi_giờ + 2)^1,5`, top-k bằng ZSET |
 
 :::pitfall[UPDATE posts SET likes = likes + 1 cho bài viral]{level=senior}
-Mỗi like là một lần ghi vào cùng một dòng: ở database quan hệ là tranh chấp lock một dòng, ở Redis là một key nóng trên một node. 50K like/giây sẽ xếp hàng hoặc làm nghẽn node đó.
-
-Cách sửa: gộp theo lô trong counter service (như trên), hoặc chia bộ đếm thành N key con `likes:{id}:{0..15}` rồi cộng lúc đọc. Đừng đếm bằng `COUNT(*)` trên bảng reactions lúc đọc.
+Mỗi like ghi cùng một dòng: lock tranh chấp ở DB, key nóng ở Redis; 50K like/giây sẽ nghẽn. Gộp theo lô, hoặc chia `likes:{id}:{0..15}` rồi cộng lúc đọc; đừng `COUNT(*)` lúc đọc.
 :::
+
+::::deep[Thêm về bộ đếm và trending]
+- Like hai lần vẫn là một dòng. Bài viral 50K like/giây chỉ thành vài nghìn lệnh Redis.
+- Định kỳ chép bộ đếm từ Redis xuống DB; số hiển thị lệch vài giây hay vài đơn vị là chấp nhận được.
+- Thông báo celebrity ưu tiên user bật thông báo cho tác giả đó.
+- Trending là job luồng tính điểm tương tác giảm dần theo thời gian. Rule engine hoặc mô hình ML gắn nhãn chủ đề (tech, business, health) để có trending theo chủ đề.
+::::
 
 ## 7. Thiết kế tổng thể
 
-**Ý chính:** mỗi service sở hữu dữ liệu của mình, nói chuyện bất đồng bộ qua Kafka. Feed builder là trái tim của đường ghi, feed service là trái tim của đường đọc.
+**Ý chính:** mỗi service sở hữu dữ liệu của mình, nói chuyện qua Kafka; feed builder là tim đường ghi, feed service là tim đường đọc.
 
 ```mermaid
 flowchart TB
@@ -287,7 +298,7 @@ flowchart TB
   FB --> REL
 ```
 
-Về chỗ lưu quan hệ follow: nhiều thiết kế dùng graph database (Neo4j). Cho feed, chỉ cần tra một bước "ai theo dõi A" và "A theo dõi ai", hai bảng kề (`followers`, `following`) trên ScyllaDB là đủ và dễ mở rộng hơn. Graph DB đáng giá khi cần gợi ý "bạn của bạn" nhiều bước.
+Quan hệ follow: hai bảng kề (`followers`, `following`) trên ScyllaDB là đủ cho tra một bước; graph DB (Neo4j) chỉ đáng khi gợi ý "bạn của bạn" nhiều bước.
 
 ::::deep[Các tình huống lỗi và cách hệ thống phản ứng]
 | Sự cố | Ảnh hưởng | Phản ứng |
@@ -302,24 +313,34 @@ Về chỗ lưu quan hệ follow: nhiều thiết kế dùng graph database (Neo
 
 ## 8. Trình bày trong 45 phút
 
-**Ý chính:** dành 5 phút yêu cầu, 5 phút ước lượng, 10 phút API và data model, 15 phút cho push/pull/hybrid (đây là phần người phỏng vấn muốn nghe), 7 phút cho lỗi và mở rộng, 3 phút tóm tắt.
+**Ý chính:** 15 phút cho push/pull/hybrid, phần người phỏng vấn muốn nghe nhất.
 
-1. **0–5**: yêu cầu. Hỏi ngay "user quan tâm bài nào" và "feed sắp theo thời gian hay xếp hạng".
-2. **5–10**: ước lượng. Nêu con số fan-out 116K ghi/giây: đây là lý do cả bài tồn tại.
-3. **10–20**: API (cursor), bảng `posts`, `user_posts`, `feed`, `followers`.
-4. **20–35**: vẽ push, nêu vấn đề celebrity; vẽ pull, nêu vấn đề latency; chốt hybrid, đường ghi và đường đọc, user hoạt động.
-5. **35–42**: bộ đếm, thông báo, trending, các sự cố.
-6. **42–45**: ba quyết định chính: hybrid fan-out, feed chỉ lưu id rồi hydrate, chỉ push cho user hoạt động.
+| Phút | Việc |
+| --- | --- |
+| 0–5 | Yêu cầu, hỏi "user quan tâm bài nào" |
+| 5–10 | Ước lượng: fan-out 116K ghi/giây |
+| 10–20 | API (cursor), bảng `posts`, `user_posts`, `feed`, `followers` |
+| 20–35 | Push, pull, chốt hybrid, user hoạt động |
+| 35–42 | Bộ đếm, thông báo, trending, sự cố |
+| 42–45 | Tóm ba quyết định chính |
 
-Quy ước vẽ sơ đồ và mẹo trình bày có ở bài [URL shortener](/posts/thiet-ke-url-shortener). Bài tập tiếp theo (thiết kế hệ thống chat kiểu Discord) có lời giải riêng ở bài [thiết kế hệ thống chat](/posts/thiet-ke-he-thong-chat-discord).
+::::deep[Lời nói cho từng phút]
+- 0–5 hỏi thêm "feed sắp theo thời gian hay xếp hạng". Con số fan-out 116K ghi/giây là lý do cả bài tồn tại.
+- 20–35: vẽ push, nêu vấn đề celebrity; vẽ pull, nêu vấn đề latency; chốt hybrid, đường ghi và đường đọc.
+- Ba quyết định: hybrid fan-out, feed chỉ lưu id rồi hydrate, chỉ push cho user hoạt động.
+- Phân bổ: 5 phút yêu cầu, 5 phút ước lượng, 10 phút API và data model, 15 phút push/pull/hybrid, 7 phút lỗi và mở rộng, 3 phút tóm tắt.
+::::
+
+Bài tập tiếp theo có lời giải ở [thiết kế hệ thống chat](/posts/thiet-ke-he-thong-chat-discord).
 
 ## Ghi nhớ
 
-- Tự tính được đọc feed, ghi bài và fan-out mỗi giây từ DAU, và chỉ ra chỗ các con số hay gặp bị sai.
-- So sánh được push và pull trên sáu tiêu chí, và giải thích vì sao chọn lai.
-- Vẽ được đường ghi (feed builder) và đường đọc (trộn, hydrate) của mô hình lai.
-- Biết cách theo dõi user hoạt động mà không làm quá tải hệ thống.
-- Biết cách đếm like cho bài viral mà không có dòng hay key nóng.
+- [ ] Tự tính đọc feed, ghi bài và fan-out mỗi giây từ DAU, chỉ ra con số hay gặp sai ở đâu.
+- [ ] So sánh push và pull trên sáu tiêu chí, giải thích vì sao chọn lai.
+- [ ] Vẽ đường ghi (feed builder) và đường đọc (trộn, hydrate).
+- [ ] Theo dõi user hoạt động mà không làm quá tải hệ thống.
+- [ ] Đếm like cho bài viral mà không có dòng hay key nóng.
+- [ ] Feed chỉ lưu id, phân trang bằng cursor.
 
 ## Từ vựng tiếng Anh
 
