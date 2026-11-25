@@ -31,7 +31,7 @@ import {
   type SimpleIcon,
 } from "simple-icons";
 
-// Logo công nghệ (Simple Icons, CC0) dùng ở trang tác giả và nút của mô phỏng; ảnh bìa vẽ sẵn ở public/covers.
+// Logo công nghệ (Simple Icons, CC0) dùng ở trang tác giả và nút của mô phỏng.
 // "java" không có trong bộ (thương hiệu Oracle).
 export type TechLogo = { key: string; title: string; path?: string; hex: string };
 
@@ -111,7 +111,8 @@ export function isDarkBrand(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 60;
 }
 
-// Ảnh bìa (public/covers/<họ>.webp, vẽ bằng scripts/build-covers.mjs): logo + sơ đồ nhỏ của khái niệm.
+// Ảnh bìa theo họ (public/covers/families/<họ>.webp, scripts/build-covers.mjs): nay chỉ còn dùng cho ảnh trong email bản tin.
+// Ảnh bìa từng bài trên web: covers.ts + scripts/build-post-covers.mjs.
 // Họ chọn theo logo đầu tiên khớp từ khoá của bài; không khớp thì lấy họ của chặng.
 export type CoverFamily =
   | "java" | "dsa" | "jvm" | "postgres" | "mysql" | "redis" | "kafka" | "rabbitmq" | "elasticsearch" | "kubernetes" | "docker" | "cicd"

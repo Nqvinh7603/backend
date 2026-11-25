@@ -3,7 +3,8 @@ import type { Locale } from "@/lib/i18n";
 // Chữ của Thư viện bài viết. Để riêng vì chỉ màn này dùng.
 const strings = {
   vi: {
-    body: "Mọi bài trên site. Tìm theo tên, mô tả hoặc tag; lọc theo khu vực, cấp độ và tag.",
+    lead: "Java backend từ nền tảng tới system design: mỗi bài một chủ đề, đi thẳng vào cơ chế, có ví dụ chạy được.",
+    stats: { posts: "bài viết", topics: "chủ đề", hours: "giờ đọc" },
     search: "Tìm bài viết",
     searchLabel: "Tìm trong tiêu đề, mô tả và tag",
     area: "Khu vực",
@@ -27,7 +28,8 @@ const strings = {
     emptyBody: "Thử bỏ bớt bộ lọc hoặc tìm bằng từ khác.",
   },
   en: {
-    body: "Every post on the site. Search by title, description or tag; filter by area, level and tag.",
+    lead: "Java backend from the fundamentals to system design: one topic per post, straight to the mechanics, with runnable examples.",
+    stats: { posts: "posts", topics: "topics", hours: "hours of reading" },
     search: "Search posts",
     searchLabel: "Search titles, descriptions and tags",
     area: "Area",

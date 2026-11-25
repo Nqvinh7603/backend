@@ -1,0 +1,304 @@
+// Vẽ ảnh bìa riêng cho từng bài (vi + en) và cho từng chặng lộ trình.
+// Chạy: node scripts/build-post-covers.mjs [slug]   (sau khi thêm/sửa bài, đổi tiêu đề hay coverIcon)
+//
+// Ra:
+//   public/covers/posts/<lang>/<slug>.svg   bìa 1200×630 cho card và đầu bài (chữ đã đổi thành nét: hiển thị giống nhau mọi máy)
+//   public/covers/og/<lang>/<slug>.png      cùng bìa dạng PNG cho og:image (LinkedIn, Facebook không đọc SVG)
+//   public/covers/stages/<lang>/<id>.svg    bìa chặng (trang Lộ trình)
+//   src/features/posts/cover-overrides.json slug → ảnh tự làm
+// Ảnh tự làm: đặt public/covers/<slug>.(png|jpg|webp); script dùng nó cho card và cắt 1200×630 cho og:image.
+//
+// Bố cục: nền màu chặng + hoạ tiết nét mảnh của chặng, chữ trắng bên trái (dòng nhỏ / tiêu đề ngắn 2–3 dòng / dòng phụ),
+// ô vuông trắng bên phải chứa logo công nghệ (Simple Icons, CC0) hoặc hình nét (Lucide, ISC). Chữ Inter (OFL).
+// Card cắt bìa về 16:9 (bỏ 40px mỗi bên) nên mọi thứ nằm trong x 72…1128.
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import matter from "gray-matter";
+import opentype from "opentype.js";
+import sharp from "sharp";
+import * as simpleIcons from "simple-icons";
+import { stages } from "../../../src/data/roadmap.ts";
+import { balanceLines, coverText, coverTheme, pickCoverIcon, sharedHeads, shortenCandidates, stageCoverIcon } from "../src/features/posts/covers.ts";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const CONTENT = join(ROOT, "../../src/content/posts");
+const PUBLIC = join(ROOT, "public");
+const W = 1200;
+const H = 630;
+const LOCALES = ["vi", "en"];
+const BRAND = { vi: "Sổ ôn Backend", en: "Backend Notebook" };
+const only = process.argv[2];
+
+// ---------- Font: Inter, ba bộ con (latin, latin-ext, vietnamese); ký tự nào lấy ở bộ có nó ----------
+const fontFiles = (weight) => ["latin", "latin-ext", "vietnamese"].map((subset) => join(ROOT, `node_modules/@fontsource/inter/files/inter-${subset}-${weight}-normal.woff`));
+const loadFont = (weight) => fontFiles(weight).map((file) => opentype.parse(new Uint8Array(readFileSync(file)).buffer));
+const FONTS = { 800: loadFont(800), 600: loadFont(600) };
+
+function glyphFor(weight, char) {
+  for (const [index, font] of FONTS[weight].entries()) {
+    const glyph = font.charToGlyph(char);
+    if (glyph && glyph.index > 0) return { font, glyph, id: `${weight}-${index}-${glyph.index}` };
+  }
+  const font = FONTS[weight][0];
+  return { font, glyph: font.charToGlyph("?"), id: `${weight}-0-q` };
+}
+
+function measure(text, size, weight) {
+  let width = 0;
+  let previous;
+  for (const char of text.normalize("NFC")) {
+    const item = glyphFor(weight, char);
+    if (previous && previous.font === item.font) width += item.font.getKerningValue(previous.glyph, item.glyph) * (size / item.font.unitsPerEm);
+    width += item.glyph.advanceWidth * (size / item.font.unitsPerEm);
+    previous = item;
+  }
+  return width;
+}
+
+// toPathData của opentype.js dính số khi gặp -0 ("568" + "0" → "5680"), nên tự ghép lệnh với khoảng trắng.
+function pathData(commands) {
+  const n = (value) => String(Math.round(value) || 0);
+  return commands
+    .map((c) => (c.type === "Z" ? "Z" : c.type === "Q" ? `Q${n(c.x1)} ${n(c.y1)} ${n(c.x)} ${n(c.y)}` : c.type === "C" ? `C${n(c.x1)} ${n(c.y1)} ${n(c.x2)} ${n(c.y2)} ${n(c.x)} ${n(c.y)}` : `${c.type}${n(c.x)} ${n(c.y)}`))
+    .join("");
+}
+
+// Mỗi glyph vẽ một lần trong <defs> (1 đơn vị = 1/256 em: đủ mịn ở cỡ 72px, file nhỏ), các chỗ dùng là <use> có scale.
+const GLYPH_EM = 256;
+function textRun(defs, text, x, y, size, weight, fill, opacity = 1) {
+  const uses = [];
+  let cursor = x;
+  let previous;
+  for (const char of text.normalize("NFC")) {
+    const item = glyphFor(weight, char);
+    const em = size / item.font.unitsPerEm;
+    const scale = size / GLYPH_EM;
+    if (previous && previous.font === item.font) cursor += item.font.getKerningValue(previous.glyph, item.glyph) * em;
+    if (!defs.has(item.id)) {
+      const d = pathData(item.glyph.getPath(0, 0, GLYPH_EM).commands);
+      defs.set(item.id, d ? `<path id="g${item.id}" d="${d}"/>` : "");
+    }
+    if (defs.get(item.id)) uses.push(`<use href="#g${item.id}" transform="translate(${cursor.toFixed(1)} ${y}) scale(${scale.toFixed(5)})"/>`);
+    cursor += item.glyph.advanceWidth * em;
+    previous = item;
+  }
+  return `<g fill="${fill}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ""}>${uses.join("")}</g>`;
+}
+
+// ---------- Biểu tượng ----------
+const siBySlug = new Map(Object.values(simpleIcons).filter((icon) => icon && icon.slug).map((icon) => [icon.slug, icon]));
+
+// Hình nét Lucide: đọc dữ liệu nút (__iconData) của icon trong lucide-react, nạp trước khi vẽ (loadIcon).
+const lucideCache = new Map();
+async function loadIcon(key) {
+  const [kind, name] = key.split(":");
+  if (kind !== "lucide" || lucideCache.has(name)) return key;
+  const { __iconData } = await import(join(ROOT, `node_modules/lucide-react/dist/esm/icons/${name}.mjs`));
+  lucideCache.set(name, __iconData.node.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).filter(([attr]) => attr !== "key").map(([attr, value]) => `${attr}="${value}"`).join(" ")}/>`).join(""));
+  return key;
+}
+function lucideNode(name) {
+  const markup = lucideCache.get(name);
+  if (!markup) throw new Error(`lucide icon ${name} not loaded`);
+  return markup;
+}
+
+const luminance = (hex) => {
+  const v = Number.parseInt(hex, 16);
+  return 0.2126 * ((v >> 16) & 255) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255);
+};
+
+// Logo vẽ trong ô vuông trắng: màu thương hiệu; quá sáng (vàng, xanh nhạt) hay quá tối thì dùng màu chữ để rõ trên nền trắng.
+function iconMarkup(key, accent, x, y, size) {
+  const [kind, name] = key.split(":");
+  if (kind === "lucide") {
+    return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${accent}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${lucideNode(name)}</svg>`;
+  }
+  const icon = siBySlug.get(name);
+  if (!icon) throw new Error(`simple-icons slug "${name}" not found`);
+  const lum = luminance(icon.hex);
+  const color = lum < 50 || lum > 185 ? "#131a2b" : `#${icon.hex}`;
+  return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 24 24"><path d="${icon.path}" fill="${color}"/></svg>`;
+}
+
+// ---------- Hoạ tiết nền theo chặng (nét trắng mờ, phía phải, sau ô logo) ----------
+const MOTIFS = {
+  code: () => {
+    const rows = [[0, 300], [60, 220], [60, 260], [120, 180], [60, 240], [0, 140], [0, 280]];
+    return rows.map(([indent, width], i) => `<rect x="${700 + indent}" y="${70 + i * 72}" width="${width}" height="14"/>`).join("") + `<path d="M690 560 l-30 -30 l30 -30 M1150 500 l30 30 l-30 30" fill="none" stroke-width="10"/>`;
+  },
+  tree: () => {
+    const nodes = [[960, 70], [820, 200], [1100, 200], [740, 330], [900, 330], [1040, 330], [1160, 330], [700, 460], [800, 460], [1000, 470], [1100, 470]];
+    const edges = [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5], [2, 6], [3, 7], [3, 8], [5, 9], [5, 10]];
+    return edges.map(([a, b]) => `<line x1="${nodes[a][0]}" y1="${nodes[a][1]}" x2="${nodes[b][0]}" y2="${nodes[b][1]}" fill="none"/>`).join("") + nodes.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="22"/>`).join("");
+  },
+  rings: () => [80, 150, 220, 290, 360].map((r, i) => `<circle cx="990" cy="315" r="${r}" fill="none" ${i % 2 ? 'stroke-dasharray="6 14"' : ""}/>`).join(""),
+  table: () => {
+    const out = [];
+    for (let r = 0; r < 8; r++) out.push(`<line x1="660" y1="${60 + r * 70}" x2="1200" y2="${60 + r * 70}" fill="none"/>`);
+    for (let c = 0; c < 4; c++) out.push(`<line x1="${700 + c * 150}" y1="60" x2="${700 + c * 150}" y2="550" fill="none"/>`);
+    out.push(`<rect x="700" y="60" width="500" height="70"/>`);
+    return out.join("");
+  },
+  layers: () => [0, 1, 2, 3].map((i) => `<path d="M${960} ${120 + i * 95} l220 80 l-220 80 l-220 -80 z" fill="none"/>`).join(""),
+  pipeline: () => {
+    const out = [];
+    for (let i = 0; i < 5; i++) {
+      const x = 640 + i * 120;
+      out.push(`<rect x="${x}" y="${430}" width="80" height="80" fill="none"/>`);
+      if (i < 4) out.push(`<path d="M${x + 80} 470 h40 m-12 -10 l12 10 l-12 10" fill="none"/>`);
+    }
+    for (let i = 0; i < 3; i++) out.push(`<rect x="${680 + i * 40}" y="${80 + i * 40}" width="440" height="220" fill="none"/>`);
+    return out.join("");
+  },
+  network: () => {
+    const nodes = [[720, 110], [880, 70], [1080, 120], [760, 300], [980, 260], [1160, 330], [700, 500], [900, 470], [1100, 520]];
+    const edges = [[0, 1], [1, 2], [0, 3], [1, 4], [2, 4], [2, 5], [3, 4], [4, 5], [3, 6], [3, 7], [4, 7], [5, 8], [7, 8], [6, 7]];
+    return edges.map(([a, b]) => `<line x1="${nodes[a][0]}" y1="${nodes[a][1]}" x2="${nodes[b][0]}" y2="${nodes[b][1]}" fill="none"/>`).join("") + nodes.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="16"/>`).join("");
+  },
+};
+
+// Trộn hai màu hex: t là phần của màu a.
+function mix(a, b, t) {
+  const pa = [1, 3, 5].map((i) => Number.parseInt(a.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => Number.parseInt(b.slice(i, i + 2), 16));
+  return `#${pa.map((v, i) => Math.round(v * t + pb[i] * (1 - t)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+// ---------- Bố cục chữ ----------
+const TEXT_X = 80;
+const TEXT_W = 600;
+const MAIN_SIZES = [72, 64, 58, 52];
+
+// Ưu tiên 2 dòng chữ to (≥ 58px), không được mới 3 dòng; vẫn dài thì bỏ bớt mệnh đề cuối.
+function layoutMain(text) {
+  for (const candidate of shortenCandidates(text)) {
+    for (const [maxLines, sizes] of [[2, [72, 64, 58]], [3, MAIN_SIZES]]) {
+      for (const size of sizes) {
+        const lines = balanceLines(candidate, TEXT_W, maxLines, (value) => measure(value, size, 800));
+        if (lines) return { lines, size };
+      }
+    }
+  }
+  return { lines: [`${text.slice(0, 20)}…`], size: 52 };
+}
+
+function layoutLine(text, size, weight, maxLines) {
+  for (const candidate of shortenCandidates(text)) {
+    const lines = balanceLines(candidate, TEXT_W, maxLines, (value) => measure(value, size, weight));
+    if (lines) return lines;
+  }
+  return undefined;
+}
+
+function renderCover({ text, label, icon, theme, brand }) {
+  const defs = new Map();
+  const deep = mix(theme.bg, "#000000", 0.62);
+  const parts = [];
+
+  // Chặng: ô vuông nhỏ + tên, góc trên trái.
+  parts.push(`<rect x="${TEXT_X}" y="72" width="14" height="14" fill="#ffffff" fill-opacity="0.9"/>`);
+  parts.push(textRun(defs, label, TEXT_X + 28, 87, 24, 600, "#ffffff", 0.82));
+
+  const main = layoutMain(text.main);
+  const lineHeight = Math.round(main.size * 1.12);
+  // Dòng nhỏ trùng tên chặng ("Database" trong chặng Database) thì bỏ.
+  const kicker = text.kicker && text.kicker.toLowerCase() !== label.toLowerCase() ? layoutLine(text.kicker, 32, 600, 1) : undefined;
+  const sub = text.sub ? layoutLine(text.sub, 32, 600, 2) : undefined;
+  const blockHeight = (kicker ? 54 : 0) + main.lines.length * lineHeight + (sub ? 22 + sub.length * 42 : 0);
+  let y = Math.round(315 - blockHeight / 2 + 10);
+  if (kicker) {
+    parts.push(textRun(defs, kicker[0], TEXT_X, y + 32, 32, 600, "#ffffff", 0.8));
+    y += 54;
+  }
+  for (const line of main.lines) {
+    parts.push(textRun(defs, line, TEXT_X, y + Math.round(main.size * 0.9), main.size, 800, "#ffffff"));
+    y += lineHeight;
+  }
+  if (sub) {
+    y += 22;
+    for (const line of sub) {
+      parts.push(textRun(defs, line, TEXT_X, y + 32, 32, 600, "#ffffff", 0.8));
+      y += 42;
+    }
+  }
+
+  // Thương hiệu, góc dưới trái.
+  parts.push(`<rect x="${TEXT_X}" y="530" width="28" height="28" fill="#ffffff"/><path d="M${TEXT_X + 8} ${537}h12v6h-12zM${TEXT_X + 8} ${545}h12v6h-12z" fill="${theme.bg}"/>`);
+  parts.push(textRun(defs, brand, TEXT_X + 42, 552, 22, 600, "#ffffff", 0.86));
+
+  // Ô logo: vuông trắng, bóng cứng lệch 14px (không bóng mờ).
+  const tile = 300;
+  const tx = 828;
+  const ty = 165;
+  const tileParts = `<rect x="${tx + 14}" y="${ty + 14}" width="${tile}" height="${tile}" fill="${deep}" fill-opacity="0.55"/><rect x="${tx}" y="${ty}" width="${tile}" height="${tile}" fill="#ffffff"/>${iconMarkup(icon, theme.bg, tx + 60, ty + 60, tile - 120)}`;
+
+  const glyphDefs = [...defs.values()].filter(Boolean).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${glyphDefs}<pattern id="d" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#ffffff" fill-opacity="0.09"/></pattern></defs><rect width="${W}" height="${H}" fill="${theme.bg}"/><rect width="${W}" height="${H}" fill="url(#d)"/><g stroke="#ffffff" stroke-opacity="0.13" stroke-width="3" fill="#ffffff" fill-opacity="0.07">${MOTIFS[theme.motif]()}</g>${tileParts}${parts.join("")}</svg>`;
+}
+
+// ---------- Dữ liệu ----------
+const stageByPost = new Map();
+for (const stage of stages) for (const node of stage.nodes) for (const slug of node.posts) if (!stageByPost.has(slug)) stageByPost.set(slug, stage);
+const stageLabel = (stage, locale) => (stage ? stage.title[locale].replace(/^\d+\.\s*/, "") : locale === "vi" ? "Bài viết" : "Article");
+
+function readPosts(locale) {
+  const dir = join(CONTENT, locale);
+  return readdirSync(dir)
+    .filter((file) => /^[^_].*\.mdx?$/.test(file))
+    .map((file) => ({ slug: file.replace(/\.mdx?$/, ""), data: matter(readFileSync(join(dir, file), "utf8")).data }))
+    .filter((post) => !post.data.draft);
+}
+
+const overrideFor = (slug) => ["webp", "png", "jpg"].map((ext) => `${slug}.${ext}`).find((file) => existsSync(join(PUBLIC, "covers", file)));
+
+async function write(svg, svgPath, pngPath) {
+  mkdirSync(dirname(svgPath), { recursive: true });
+  writeFileSync(svgPath, svg);
+  if (pngPath) {
+    mkdirSync(dirname(pngPath), { recursive: true });
+    await sharp(Buffer.from(svg)).png({ palette: true, quality: 90, compressionLevel: 9, effort: 10 }).toFile(pngPath);
+  }
+}
+
+const overrides = {};
+let count = 0;
+let svgBytes = 0;
+let pngBytes = 0;
+for (const locale of LOCALES) {
+  const posts = readPosts(locale);
+  const shared = sharedHeads(posts.map((post) => String(post.data.title)));
+  for (const post of posts) {
+    const override = overrideFor(post.slug);
+    if (override) overrides[post.slug] = `/covers/${override}`;
+    if (only && only !== post.slug) continue;
+    const stage = stageByPost.get(post.slug);
+    const svgPath = join(PUBLIC, "covers/posts", locale, `${post.slug}.svg`);
+    const pngPath = join(PUBLIC, "covers/og", locale, `${post.slug}.png`);
+    if (override) {
+      mkdirSync(dirname(pngPath), { recursive: true });
+      await sharp(join(PUBLIC, "covers", override)).resize(W, H, { fit: "cover" }).png({ compressionLevel: 9 }).toFile(pngPath);
+    } else {
+      const svg = renderCover({
+        text: coverText(String(post.data.title), shared),
+        label: stageLabel(stage, locale),
+        icon: await loadIcon(pickCoverIcon(post.slug, post.data.tags ?? [], stage?.id, post.data.coverIcon)),
+        theme: coverTheme(stage?.id),
+        brand: BRAND[locale],
+      });
+      await write(svg, svgPath, pngPath);
+      svgBytes += statSync(svgPath).size;
+    }
+    pngBytes += statSync(pngPath).size;
+    count++;
+  }
+  if (!only) {
+    for (const stage of stages) {
+      const svg = renderCover({ text: { main: stage.title[locale].replace(/^\d+\.\s*/, ""), sub: stage.goal[locale] }, label: locale === "vi" ? `Chặng ${stages.indexOf(stage) + 1}` : `Stage ${stages.indexOf(stage) + 1}`, icon: await loadIcon(stageCoverIcon(stage.id)), theme: coverTheme(stage.id), brand: BRAND[locale] });
+      await write(svg, join(PUBLIC, "covers/stages", locale, `${stage.id}.svg`));
+    }
+  }
+}
+if (!only) writeFileSync(join(ROOT, "src/features/posts/cover-overrides.json"), `${JSON.stringify(overrides, null, 2)}\n`);
+console.log(`${count} covers, SVG ${Math.round(svgBytes / 1024)} KB, PNG ${Math.round(pngBytes / 1024)} KB, ${Object.keys(overrides).length} overrides`);

@@ -1,5 +1,5 @@
 // Vẽ ảnh bìa bài viết: mỗi họ chủ đề một tấm (logo công nghệ lớn + một sơ đồ nhỏ của khái niệm), hai bản sáng/tối.
-// Chạy: node scripts/build-covers.mjs  → public/covers/<họ>.webp và <họ>-dark.webp (1200×600).
+// Chạy: node scripts/build-covers.mjs  → public/covers/families/<họ>.webp và <họ>-dark.webp (1200×600).
 // Logo lấy từ Simple Icons (CC0); "java" không có trong bộ (thương hiệu Oracle) nên vẽ tách cà phê bằng nét.
 // Bố cục góc vuông, kẻ tóc, lưới bản vẽ: cùng ngôn ngữ với giao diện. Mọi thứ quan trọng nằm trong vùng 16:9 ở giữa
 // (x 66…1134) vì card cắt ảnh 2:1 thành 16:9.
@@ -11,7 +11,7 @@ import * as icons from "simple-icons";
 
 const W = 1200;
 const H = 600;
-const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "covers");
+const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "covers", "families");
 
 const JAVA_CUP = `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/></g>`;
 

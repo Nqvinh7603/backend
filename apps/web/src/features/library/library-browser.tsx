@@ -64,9 +64,9 @@ export function LibraryView({ locale, posts, cards, options, filters = emptyFilt
   const pick = (key: "area" | "level" | "tag") => (value: string) => onChange?.({ [key]: value === ALL ? "" : value });
 
   return (
-    <div className="mt-7">
-      <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
-        <div className="relative shrink-0 lg:min-w-64 lg:flex-1 xl:max-w-md">
+    <div className="mt-6">
+      <div className="flex flex-col gap-3 border border-border bg-card p-3 lg:flex-row lg:items-center">
+        <div className="relative shrink-0 lg:min-w-56 lg:flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             type="search"
@@ -83,12 +83,12 @@ export function LibraryView({ locale, posts, cards, options, filters = emptyFilt
             </button>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
-          <FilterSelect label={text.area} value={filters.area} allLabel={text.allAreas} onValueChange={pick("area")} items={options.areas} className="sm:w-52" />
-          <FilterSelect label={text.level} value={filters.level} allLabel={text.allLevels} onValueChange={pick("level")} items={options.levels} className="sm:w-36" />
-          <FilterSelect label={text.tag} value={filters.tag} allLabel={text.allTags} onValueChange={pick("tag")} items={tags.map(({ tag, count }) => ({ value: tag, label: `#${tag}`, count }))} className="sm:w-44" />
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:flex-nowrap">
+          <FilterSelect label={text.area} value={filters.area} allLabel={text.allAreas} onValueChange={pick("area")} items={options.areas} className="sm:w-44" />
+          <FilterSelect label={text.level} value={filters.level} allLabel={text.allLevels} onValueChange={pick("level")} items={options.levels} className="sm:w-34" />
+          <FilterSelect label={text.tag} value={filters.tag} allLabel={text.allTags} onValueChange={pick("tag")} items={tags.map(({ tag, count }) => ({ value: tag, label: `#${tag}`, count }))} className="sm:w-40" />
           <Select value={filters.sort} onValueChange={(value) => onChange?.({ sort: value as Sort })} disabled={!onChange}>
-            <SelectTrigger className="w-full sm:w-40" aria-label={text.sort}>
+            <SelectTrigger className="w-full sm:w-38" aria-label={text.sort}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -102,7 +102,7 @@ export function LibraryView({ locale, posts, cards, options, filters = emptyFilt
         </div>
       </div>
 
-      <div ref={resultsRef} className="mt-6 flex min-h-8 scroll-mt-20 items-center gap-3 border-b border-border pb-3">
+      <div ref={resultsRef} className="mt-4 flex min-h-8 scroll-mt-20 items-center gap-3">
         <p className="text-[14px] text-muted-foreground tabular-nums" aria-live="polite">
           {pageData.pageCount > 1 ? (
             <>
@@ -126,11 +126,11 @@ export function LibraryView({ locale, posts, cards, options, filters = emptyFilt
 
       {shown.length > 0 ? (
         <>
-          <ul className="max-w-[60rem] divide-y divide-border">{pageData.items.map((post) => <li key={post.slug}>{cards[post.slug]}</li>)}</ul>
+          <ul className="mt-3 grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:gap-6">{pageData.items.map((post) => <li key={post.slug}>{cards[post.slug]}</li>)}</ul>
           {pageData.pageCount > 1 && <Pager text={text} page={pageData.page} pageCount={pageData.pageCount} hrefFor={hrefFor} onPick={goTo} />}
         </>
       ) : (
-        <div className="flex max-w-[60rem] flex-col items-start py-12">
+        <div className="flex flex-col items-start py-12">
           <SearchX className="size-6 text-muted-foreground" />
           <h2 className="mt-4 text-[17px] font-semibold text-foreground">{text.emptyTitle}</h2>
           <p className="mt-1 text-[15px] text-muted-foreground">{text.emptyBody}</p>
@@ -183,7 +183,7 @@ function Pager({ text, page, pageCount, hrefFor, onPick }: PagerProps) {
       </a>
     );
   return (
-    <nav aria-label={text.pagination} className="mt-2 flex max-w-[60rem] items-center justify-end gap-1 border-t border-border pt-4">
+    <nav aria-label={text.pagination} className="mt-8 flex items-center justify-center gap-1 border-t border-border pt-5">
       {arrow(page - 1, text.prevPage, <ChevronLeft className="size-[18px]" />)}
       <span className={cn(cell, "text-muted-foreground sm:hidden")}>{text.pageOf(page, pageCount)}</span>
       <span className="flex items-center gap-1 max-sm:hidden">

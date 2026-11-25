@@ -1,7 +1,7 @@
 // Ảnh cho email (Spring Boot gửi, link tuyệt đối tới ${APP_BASE_URL}/email/...): email không dùng được SVG, WebP
 // không hiện trong Outlook cho Windows, nên vẽ lại thành PNG/JPEG.
 // Chạy: node scripts/build-email-assets.mjs  → public/email/logo@2x.png (64×64, hiện ở 32×32)
-//                                            và public/email/covers/<họ>.jpg, <họ>-dark.jpg (1200×600, từ public/covers;
+//                                            và public/email/covers/<họ>.jpg, <họ>-dark.jpg (1200×600, từ public/covers/families;
 //                                            bản tối chỉ hiện ở ứng dụng thư theo prefers-color-scheme, như Apple Mail).
 import { mkdirSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -26,10 +26,10 @@ const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" vie
 </svg>`;
 await sharp(Buffer.from(logo), { density: 288 }).resize(64, 64).png({ compressionLevel: 9 }).toFile(join(OUT, "logo@2x.png"));
 
-const covers = readdirSync(join(PUBLIC, "covers")).filter((file) => file.endsWith(".webp"));
+const covers = readdirSync(join(PUBLIC, "covers", "families")).filter((file) => file.endsWith(".webp"));
 for (const file of covers) {
   const target = join(OUT, "covers", file.replace(/\.webp$/, ".jpg"));
-  await sharp(join(PUBLIC, "covers", file)).flatten({ background: file.endsWith("-dark.webp") ? "#10151f" : "#ffffff" }).jpeg({ quality: 78, mozjpeg: true }).toFile(target);
+  await sharp(join(PUBLIC, "covers", "families", file)).flatten({ background: file.endsWith("-dark.webp") ? "#10151f" : "#ffffff" }).jpeg({ quality: 78, mozjpeg: true }).toFile(target);
 }
 const total = covers.reduce((sum, file) => sum + statSync(join(OUT, "covers", file.replace(/\.webp$/, ".jpg"))).size, 0);
 console.log(`logo@2x.png ${statSync(join(OUT, "logo@2x.png")).size} B, ${covers.length} covers ${Math.round(total / 1024)} KB`);

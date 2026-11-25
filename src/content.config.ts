@@ -19,6 +19,8 @@ const posts = defineCollection({
     kind: z.enum(["concept", "til", "practice"]).default("concept"),
     series: z.string().optional(),
     tags: z.array(z.string().regex(/^[a-z0-9-]+$/, "Tag viết thường, nối bằng dấu gạch ngang")).default([]),
+    // Biểu tượng ảnh bìa (bản web, apps/web/scripts/build-post-covers.mjs): slug Simple Icons ("kafka") hoặc "lucide:<tên>".
+    coverIcon: z.string().optional(),
     draft: z.boolean().default(false),
   }),
 });

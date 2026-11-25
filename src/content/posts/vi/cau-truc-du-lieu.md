@@ -7,6 +7,7 @@ level: junior
 kind: concept
 series: backend-fundamentals
 tags: [array, linked-list, stack, queue, cache-locality]
+coverIcon: "lucide:binary"
 ---
 
 > Cụm bài **Cấu trúc dữ liệu**: **1. Array, Linked List, Stack, Queue** · [2. List, Set, Map](/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · [4. Bên trong ArrayList, HashMap](/posts/java-collections-ben-trong-jdk)

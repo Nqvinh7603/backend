@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { LevelMeter } from "@/features/posts/components/level-meter";
-import { TechCover } from "@/features/posts/components/tech-cover";
+import { PostCover } from "@/features/posts/components/post-cover";
+import { stageCoverSrc } from "@/features/posts/cover-src";
 import { getPosts } from "@/features/posts/server/content";
-import { stageCoverFamily } from "@/features/posts/tech-logos";
 import { StageDisclosure } from "@/features/roadmap/stage-disclosure";
 import { StageNodes } from "@/features/roadmap/stage-nodes";
 import { StageTrace } from "@/features/roadmap/stage-trace";
@@ -33,8 +33,8 @@ export default async function RoadmapPage({ params }: PageProps<"/[lang]/roadmap
       <ol className="mt-4">
         {stages.map((stage, index) => (
           <li key={stage.id} id={stage.id} className="scroll-mt-20 pt-14">
-            <div className="grid gap-5 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-7">
-              <TechCover family={stageCoverFamily(stage.id)} className="aspect-[2/1] border border-border" />
+            <div className="grid gap-5 sm:grid-cols-[15rem_minmax(0,1fr)] sm:gap-7">
+              <PostCover src={stageCoverSrc(lang, stage.id)} className="border border-border" />
               <div className="min-w-0">
                 <p className="text-[14px] text-muted-foreground tabular-nums">
                   {stageLabel} {index + 1}

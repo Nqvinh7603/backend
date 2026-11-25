@@ -3,6 +3,8 @@
 import { ArrowRight } from "lucide-react";
 import { MemberLink } from "@/features/access/member-link";
 import type { ReactNode } from "react";
+import { PostCover } from "@/features/posts/components/post-cover";
+import { postCoverSrc } from "@/features/posts/cover-src";
 import { useHydrated, useNow, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { todayStrings } from "./strings";
@@ -39,15 +41,18 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
         action={reading ? text.reading : text.readingStart}
       >
         {reading ? (
-          <>
-            <span className="block text-[16px] leading-6 font-medium text-foreground">{postTitles[reading[0]]}</span>
-            <span className="mt-2 flex items-center gap-3">
-              <span className="h-1 w-32 bg-border" aria-hidden="true">
-                <span className="block h-full bg-primary" style={{ width: `${Math.round(reading[1].percent)}%` }} />
+          <span className="flex items-center gap-4">
+            <PostCover src={postCoverSrc(locale, reading[0])} className="w-24 shrink-0 border border-border max-sm:hidden" />
+            <span className="min-w-0">
+              <span className="block text-[16px] leading-6 font-medium text-foreground">{postTitles[reading[0]]}</span>
+              <span className="mt-2 flex items-center gap-3">
+                <span className="h-1 w-32 bg-border" aria-hidden="true">
+                  <span className="block h-full bg-primary" style={{ width: `${Math.round(reading[1].percent)}%` }} />
+                </span>
+                <span className="text-[13px] text-muted-foreground tabular-nums">{text.percent(Math.round(reading[1].percent))}</span>
               </span>
-              <span className="text-[13px] text-muted-foreground tabular-nums">{text.percent(Math.round(reading[1].percent))}</span>
             </span>
-          </>
+          </span>
         ) : (
           <span className="block text-[15px] leading-6 text-muted-foreground">{text.readingEmpty}</span>
         )}
