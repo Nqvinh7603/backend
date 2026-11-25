@@ -13,7 +13,3 @@ for (const stage of stages) {
 export function stageOfPost(slug: string): RoadmapStage | undefined {
   return stageByPost.get(slug);
 }
-
-export function postCount(stage: RoadmapStage) {
-  return new Set(stage.nodes.flatMap((node) => node.posts)).size;
-}
