@@ -11,17 +11,17 @@ tags: [jvm, jdk, bytecode, jit, java-versions]
 
 > **Java basics** series: **1. JVM and JDK** · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
-Many "weird" production bugs (integer overflow, comparing `Integer`s with `==`, money off by a cent) start in Java's foundations, so this series starts there. This first post needs no prior reading: afterwards you can explain how Java runs, how the JDK, JRE and JVM differ, and which Java version to pick for a new project. Next up: [Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java), with the first set of exercises.
+Many "weird" production bugs (integer overflow, comparing `Integer`s with `==`, money off by a cent) start in Java's foundations. This first post explains how Java runs, how the JDK, JRE and JVM differ, and how to pick a Java version for a new project. Next up: [Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java), with the first set of exercises.
 
 :::summary
-- `javac` compiles code to **bytecode**; each platform's JVM runs it. Portability comes from the JVM, not from being a high-level language.
-- The JVM interprets first, then the **JIT** compiles hot code to native code: slow start, fast later (you need warm-up).
+- `javac` compiles to **bytecode**, each platform's JVM runs it: portability comes from the JVM.
+- The JVM interprets first, the **JIT** compiles hot code: slow start, fast later (needs warm-up).
 - JVM ⊂ JRE (JVM + standard library) ⊂ JDK (JRE + `javac`, `jar`, `jshell`...).
-- LTS releases: 8, 11, 17, 21, 25. Since 17, one every two years; regular releases are patched for six months only.
-- New project: the latest LTS your libraries support (25, or 21), pinned in the build and the Docker image.
-- Common traps: Java is **not** purely OOP (8 primitive types aren't objects), and "secure thanks to its sandbox" is outdated.
+- LTS: 8, 11, 17, 21, 25; since 17 one every two years, regular releases patched for six months only.
+- New project: the latest LTS your libraries support (25 or 21), pinned in the build and Docker.
+- Java is **not** purely OOP (8 primitive types), and "secure thanks to its sandbox" is outdated.
 
-**Picture it:** bytecode is sheet music written once; every platform has its own musician (the JVM) who reads it, and after a few run-throughs plays it from memory, faster (the JIT).
+**Picture it:** bytecode is sheet music; each platform has its own musician (the JVM), who learns it after a few run-throughs and plays faster (the JIT).
 :::
 
 ::::sheet
@@ -105,28 +105,24 @@ Install a **JDK** (an IDE doesn't replace it) and set `JAVA_HOME` so Maven and G
 ::::
 
 :::til[The "learning pyramid" (5% from lectures, 90% from teaching) has no scientific basis]{level=junior}
-You often see the "learning pyramid": you retain 5% of a lecture, 10% of what you read, …, and 90% of what you teach. Those numbers can't be traced to any study (they're usually attributed to the NTL Institute), and education researchers treat the pyramid as a myth.
-
-Two techniques with solid evidence are **retrieval practice** (cover the answer and recall it) and **spaced repetition** (review at growing intervals). That's why the interview questions here are collapsed: answer out loud first, then open the answer.
+Numbers like "5% of a lecture, 10% of what you read, 90% of what you teach" can't be traced to any study (they're usually attributed to the NTL Institute). Techniques with solid evidence are **retrieval practice** (cover the answer and recall it) and **spaced repetition** (review at growing intervals), which is why the interview questions here are collapsed.
 :::
 
 ## 1. Programming languages and where Java fits
 
-**Key idea:** Java is a high-level language, but it runs anywhere because of the JVM, not because it's high-level. C code still has to be recompiled for every OS and CPU.
-
-Software is a sequence of instructions telling a computer what to do. Languages come in three layers:
+**Key idea:** Java runs anywhere because of the JVM, not because it's high-level; C code still has to be recompiled for every OS and CPU.
 
 | Layer | What it looks like | Example |
 | --- | --- | --- |
-| Machine code | Raw bits the CPU executes directly; every CPU family has its own instruction set | `10110000 01100001` |
-| Assembly | Readable names for machine instructions, but you still think in registers and memory. An **assembler** translates it into machine code | `mov eax, 2` / `add eax, 3` |
-| High-level languages | Close to natural language; no thinking about registers | Java, Go, Python, C |
+| Machine code | Raw bits the CPU executes; every CPU family has its own instruction set | `10110000 01100001` |
+| Assembly | Readable names for machine instructions, still thinking in registers; translated by an **assembler** | `mov eax, 2` / `add eax, 3` |
+| High-level languages | Close to natural language | Java, Go, Python, C |
 
-**Common misconception:** calling the tool that translates assembly a "compiler". The right name is **assembler**; a compiler translates high-level languages.
+The tool that translates assembly is an **assembler**, not a "compiler"; a compiler translates high-level languages.
 
 ### How Java runs
 
-**Key idea:** `javac` compiles source to bytecode; the JVM loads, verifies and interprets it, and the JIT compiles frequently run code to native code.
+**Key idea:** `javac` compiles to bytecode; the JVM loads, verifies and interprets it, and the JIT compiles frequently run code to native code.
 
 ```mermaid
 flowchart LR
@@ -139,33 +135,41 @@ flowchart LR
   E --> G
 ```
 
-- **Bytecode**: an intermediate instruction set that doesn't depend on any CPU. Each platform (Windows, macOS, Linux, ARM...) has its own JVM to run it.
-- **JIT** (just-in-time compilation, compiling while the program runs): code that runs often ("hot spots") is compiled to native code and optimized for how the program actually behaves. That's why benchmarks must account for *warm-up*.
-- Since Java 11 you can run `java Hello.java` directly, without calling `javac` first (single-file programs).
+| Concept | Meaning |
+| --- | --- |
+| Bytecode | Intermediate instructions independent of any CPU; each platform (Windows, macOS, Linux, ARM...) has its own JVM |
+| JIT (just-in-time) | Compiles hot spots to native code, optimized for how the program actually behaves; benchmarks must account for *warm-up* |
+| `java Hello.java` | Since Java 11, runs a single-file program directly, without `javac` first |
 
 ### JDK, JRE, JVM
 
-**Key idea:** three nested layers: the JVM runs bytecode, the JRE adds the standard library to run apps, the JDK adds the tools to build them.
+**Key idea:** the JVM runs bytecode, the JRE adds the standard library, the JDK adds the tools to build apps.
 
 | Component | Contents | Who needs it |
 | --- | --- | --- |
-| JVM | The virtual machine: class loader, garbage collector (GC), JIT | Bundled in the JRE/JDK |
+| JVM | Class loader, garbage collector (GC), JIT | Bundled in the JRE/JDK |
 | JRE | JVM + the standard library (`java.lang`, `java.util`...) | Anyone running an app |
-| JDK | JRE + development tools: `javac`, `jar`, `jshell`, `jdb`, `jcmd`, `jfr`... | Developers |
+| JDK | JRE + `javac`, `jar`, `jshell`, `jdb`, `jcmd`, `jfr`... | Developers |
 
-Since Java 11, Oracle no longer ships a separate JRE. For a slim deployment runtime, build one with `jlink` or use a JRE image such as Eclipse Temurin's.
+Since Java 11, Oracle no longer ships a separate JRE; for a slim deployment runtime, build one with `jlink` or use a JRE image such as Eclipse Temurin's.
 
 ### Java versions and the LTS releases
 
-**Key idea:** since Java 10 (March 2018), a new release ships every six months (March and September). Companies move from one **LTS** to the next, because regular releases are only patched until the next one ships.
+**Key idea:** since Java 10 (March 2018) a release ships every six months (March and September); companies move from one **LTS** to the next, because regular releases are only patched until the next one ships.
 
-- **LTS** (long-term support): a release vendors keep patching for years. LTS releases used to come every three years (8, 11, 17); since Java 17 it's every two.
-- Features worth remembering: **8** lambdas, streams, `java.time` · **11** `HttpClient`, `var` in lambda parameters · **17** records, sealed classes, switch expressions · **21** virtual threads, pattern matching for `switch` · **25** compact source files, non-`static` `main`.
-- As of this writing (November 2026), Java 26 and 27 are out but are non-LTS; the next LTS is expected to be Java 29 (September 2027).
+| LTS | Features worth remembering |
+| --- | --- |
+| 8 | Lambdas, streams, `java.time` |
+| 11 | `HttpClient`, `var` in lambda parameters |
+| 17 | Records, sealed classes, switch expressions |
+| 21 | Virtual threads, pattern matching for `switch` |
+| 25 | Compact source files, non-`static` `main` |
 
-**Common misconception:** "the latest JDK is 22". There is already an LTS 25 (2025), and new projects should pick the latest LTS (21 or 25).
+LTS releases used to come every three years (8, 11, 17); since Java 17 it's every two. As of this writing (November 2026), Java 26 and 27 are non-LTS; the next LTS is expected to be Java 29 (September 2027).
 
 ::::deep[Version numbering and the full feature table for each LTS]
+**LTS** (long-term support): a release vendors keep patching for years. Common misconception: "the latest JDK is 22". There is already an LTS 25 (2025), and new projects should pick the latest LTS (21 or 25).
+
 Java's numbering has changed a few times, which makes older material confusing:
 
 - Java 1.0 to 1.4: versions were literally `1.x`.
@@ -184,27 +188,28 @@ The number in brackets is the release where a feature became final, if it differ
 ::::
 
 :::tradeoff[Which Java version to pick for a new project]{level=mid}
-- **The latest LTS (25)**: patched the longest, unpinned virtual threads, smaller object headers. The catch: some libraries, build plugins or monitoring (APM) agents may lag behind, so check them first.
-- **The previous LTS (21)**: a mature ecosystem. The safe choice if your company isn't ready for 25.
-- **Non-LTS releases (26, 27)**: the newest features, but you must upgrade every six months to keep getting patches. Only for teams with solid CI.
-- **Java 8/11**: the only reason left is a legacy system that hasn't been migrated. Spring Boot 3 doesn't run on them.
+- **The latest LTS (25)**: patched the longest, unpinned virtual threads, smaller object headers; some libraries, build plugins or monitoring (APM) agents may lag behind.
+- **The previous LTS (21)**: a mature ecosystem, the safe choice.
+- **Non-LTS releases (26, 27)**: you must upgrade every six months; only for teams with solid CI.
+- **Java 8/11**: only for legacy systems; Spring Boot 3 doesn't run on them.
 :::
 
 ### Why Java for the backend
 
-**Key idea:** a huge ecosystem, almost 30 years of JVM engineering, static typing that makes refactoring safe, and backward compatibility that enterprises trust.
+**Key idea:** a huge ecosystem, almost 30 years of JVM engineering, static typing that makes refactoring safe, and strong backward compatibility.
 
-- **Ecosystem**: Spring, Hibernate, Kafka clients, testing libraries...; the standard library already ships collections, I/O, an HTTP client, date/time and concurrency.
-- **The JVM**: modern GCs (G1, ZGC), the JIT, observability tools (JFR, JMC).
-- **Memory safety**: the GC reclaims objects nobody references; the JVM always checks array bounds and throws on a bad access. You can still leak memory by holding references you don't need, e.g. a `static Map` used as an unbounded cache.
-- **Static typing and backward compatibility**: excellent IDE support, ten-year-old code still runs, plenty of jobs.
-- Java was created in 1995 at Sun Microsystems; Oracle acquired Sun in 2010. The open-source OpenJDK is rebuilt by many vendors: Temurin, Corretto, Zulu...
-
-**Common misconception:** calling Java "purely object-oriented". It isn't: its 8 primitive types are not objects.
-
-Java runs banking and payments, big data (Hadoop, Spark, Kafka), cloud services, Android and build tools (Maven, Gradle). The full list is in the block below.
+Java runs banking and payments, big data (Hadoop, Spark, Kafka), cloud services, Android and build tools (Maven, Gradle).
 
 ::::deep[Where Java is used, the features usually listed, and popularity numbers]
+| Reason | Details |
+| --- | --- |
+| Ecosystem | Spring, Hibernate, Kafka clients, testing libraries; the standard library ships collections, I/O, an HTTP client, date/time, concurrency |
+| The JVM | Modern GCs (G1, ZGC), the JIT, observability tools (JFR, JMC) |
+| Memory safety | The GC reclaims unreferenced objects, array bounds are always checked; you can still leak by holding references, e.g. a `static Map` used as an unbounded cache |
+| Static typing, backward compatibility | Excellent IDE support, ten-year-old code still runs, plenty of jobs |
+
+Java was created in 1995 at Sun Microsystems; Oracle acquired Sun in 2010. The open-source OpenJDK is rebuilt by many vendors: Temurin, Corretto, Zulu...
+
 Beyond enterprise backends, web servers (Tomcat, Jetty) and Spring microservices:
 
 - **Finance, banking and payments:** core banking, stock-exchange matching engines, payment gateways. This is where stability and backward compatibility are valued most.
@@ -227,42 +232,45 @@ Popularity: in the 2023 Stack Overflow survey, about 30% of developers used Java
 ::::
 
 :::pitfall["Java is secure thanks to its sandbox" is outdated]{level=junior}
-The "security sandbox" was the applet and **Security Manager** model: the Security Manager was deprecated in Java 17 and permanently disabled in Java 24. Java ME for embedded devices is effectively legacy too.
+The sandbox was the applet and **Security Manager** model: deprecated in Java 17, permanently disabled in Java 24; Java ME is effectively legacy too. Safety today comes from a memory-safe language (no raw pointers, bounds-checked arrays), the bytecode verifier, and OS or container isolation.
 
-Java's safety today comes from a memory-safe language (no raw pointers, bounds-checked arrays), the bytecode verifier, and isolation at the OS or container level. Another claim that's often wrong: "everything in Java is an object". The 8 primitive types are not objects.
+Another wrong claim: Java is "purely object-oriented", "everything is an object". The 8 primitive types are not objects.
 :::
 
 ### Tooling
 
-**Key idea:** install a JDK (not just an IDE), set `JAVA_HOME`, check with `java -version` and `javac -version`, then pin versions so every machine behaves the same.
+**Key idea:** install a JDK (not just an IDE), set `JAVA_HOME`, check with `java -version` and `javac -version`, then pin versions.
 
-- IDE: IntelliJ IDEA. JetBrains merged Community and Ultimate into a single distribution: the core is free, advanced features are paid. IntelliJ can download a JDK for you (File → Project Structure → SDK), but the IDE doesn't replace a JDK.
-- `JAVA_HOME` points to the JDK directory; Maven, Gradle and many other tools read it to decide which JDK to use.
-- If you juggle several JDKs, use SDKMAN!, jenv or asdf.
+- IDE: IntelliJ IDEA can download a JDK for you (File → Project Structure → SDK), but the IDE doesn't replace a JDK.
+- `JAVA_HOME` points to the JDK directory; Maven and Gradle read it to decide which JDK to use.
+- Several JDKs: switch with SDKMAN!, jenv or asdf.
 
 ::::deep[Setting JAVA_HOME per OS, and other IDEs]
+- JetBrains merged IntelliJ Community and Ultimate into a single distribution: the core is free, advanced features are paid.
 - macOS: `export JAVA_HOME=$(/usr/libexec/java_home -v 21)`. Windows: System Properties → Environment Variables.
 - Eclipse and Spring Tool Suite (Eclipse prepackaged for Spring) are both free; VS Code needs the Extension Pack for Java.
 - Any IDE works as long as it gives you code completion, errors as you type and a debugger.
 ::::
 
 :::tradeoff[Pin your tool versions or always use the latest]{level=mid}
-**Pin** the JDK and build tool versions so every machine (yours, your teammates', CI, the Docker image) runs the same environment and bugs don't depend on "who installed what":
+**Pin** the JDK and build tool versions so your machine, your teammates', CI and the Docker image run the same environment, and bugs don't depend on "who installed what". The cost: you must upgrade deliberately (every new LTS, plus the quarterly security patches).
+:::
 
+::::deep[Pinning versions in Maven, Gradle, the repo and Docker]
 - Maven: `<maven.compiler.release>21</maven.compiler.release>`. Gradle: `java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }`, and Gradle downloads the right JDK if it's missing. A Spring Boot project only needs `<java.version>21</java.version>`; the parent sets `maven.compiler.release`.
 - A `.sdkmanrc` or `.tool-versions` file in the repo so SDKMAN! or asdf switches the JDK when you enter the directory.
 - Docker: use an explicit tag such as `eclipse-temurin:21-jre`, never `latest`.
-
-The cost: you upgrade deliberately and on a schedule (each new LTS, plus the quarterly security patches) instead of "getting updates for free". Knowing one version well and upgrading on purpose beats chasing the newest release without knowing what changed.
-:::
+- Understanding one version well and upgrading on a plan still beats chasing the latest release without knowing what changed.
+::::
 
 ## Remember
 
-- Explain why Java is "write once, run anywhere" and C isn't.
-- Trace the path from `Hello.java` to machine code, and say why a Java service needs warm-up.
-- Tell the JDK, JRE and JVM apart, and know what a production server needs.
-- List the LTS releases and pick a Java version for a new project, with reasons.
-- Know why "Java is purely OOP" and "Java is secure thanks to its sandbox" are wrong.
+- [ ] Java's "write once, run anywhere" comes from bytecode + the JVM; C must be recompiled.
+- [ ] The path: `Hello.java` → `javac` → bytecode → interpreter → JIT; hence warm-up.
+- [ ] JVM ⊂ JRE ⊂ JDK; developers install the JDK.
+- [ ] LTS: 8, 11, 17, 21, 25; new projects pick the latest LTS their libraries support.
+- [ ] Pin the JDK in the build and Docker; never `latest`.
+- [ ] "Java is purely OOP" and "secure thanks to the sandbox" are both wrong.
 
 ## Useful phrases for interviews
 

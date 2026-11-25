@@ -9,18 +9,18 @@ series: backend-fundamentals
 tags: [java-21, record, sealed-class, pattern-matching, java-migration]
 ---
 
-Nhiều team vẫn viết Java 21 như Java 8: POJO 60 dòng, chuỗi `if instanceof` dài, `default` nuốt mọi trường hợp lạ. Đọc xong, bạn biết những tính năng nào từ 8/11 lên 17/21 thật sự đổi cách viết code backend, mô hình được một domain bằng sealed + record + switch exhaustive, và lập được kế hoạch nâng cấp. Phần cơ bản về record và bất biến ở [bài bất biến, equals/hashCode](/posts/bat-bien-equals-hashcode-va-final), switch trên enum ở [bài enum](/posts/enum-va-nested-class); bài này đi tiếp từ đó.
+Nhiều team vẫn viết Java 21 như Java 8: POJO 60 dòng, chuỗi `if instanceof` dài, `default` nuốt mọi trường hợp lạ. Bài này chọn ra những tính năng từ 8/11 lên 17/21 thật sự đổi cách viết code backend, mô hình một domain bằng sealed + record + switch exhaustive, và lập kế hoạch nâng cấp.
 
 :::summary
-- LTS (bản hỗ trợ dài hạn) là 8, 11, 17, 21, 25. Spring Boot 3 và 4 đều cần **Java 17+**; virtual thread cần 21.
-- **Record** = class dữ liệu bất biến (nông): validation và chuẩn hoá trong compact constructor. Hợp làm DTO (Jackson 2.12+), **không** làm JPA entity.
-- **Sealed interface** liệt kê đủ các kiểu con; compiler biết tập đó là đóng.
-- **Switch pattern** (Java 21) trên sealed type không cần `default`: thêm một kiểu con là **lỗi biên dịch** ở mọi chỗ chưa xử lý.
-- Bẫy số 1: viết `default` trong switch trên sealed type, tắt luôn kiểm tra exhaustive mà ta muốn có.
-- Polymorphic JSON với sealed vẫn cần `@JsonTypeInfo` + `@JsonSubTypes`; serialize `List<Result>` trực tiếp bằng `ObjectMapper` làm mất field `type`.
-- Migrate 8 → 17: lỗi thường không ở cú pháp mà ở `javax` → `jakarta`, module Java EE bị bỏ, và thư viện cũ đụng vào nội bộ JDK.
+- LTS là 8, 11, 17, 21, 25; Spring Boot 3 và 4 cần **Java 17+**, virtual thread cần 21.
+- **Record**: class dữ liệu bất biến (nông), validation trong compact constructor; làm DTO, **không** làm JPA entity.
+- **Sealed interface** liệt kê đủ kiểu con; compiler biết tập đó là đóng.
+- **Switch pattern** (21) trên sealed type không cần `default`: thêm kiểu con là **lỗi biên dịch**.
+- Bẫy số 1: viết `default` trong switch trên sealed type, tắt kiểm tra exhaustive.
+- JSON đa hình vẫn cần `@JsonTypeInfo` + `@JsonSubTypes`; `List<Result>` ở top-level mất field `type`.
+- Migrate 8 → 17 vỡ ở `javax` → `jakarta`, module Java EE bị bỏ, thư viện đụng nội bộ JDK.
 
-**Hình dung:** sealed + record như một tờ khai có danh sách ô cố định: mỗi trường hợp có đúng các ô của nó, và compiler là người kiểm tra không ai bỏ sót ô nào.
+**Hình dung:** sealed + record như tờ khai có danh sách ô cố định, và compiler kiểm tra không ai bỏ sót ô nào.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -146,23 +146,31 @@ flowchart TD
 
 ## 1. Từ Java 8 đến 21: cái gì thật sự đáng biết
 
-**Ý chính:** với dev backend, phần lớn giá trị nằm ở bốn nhóm: mô hình dữ liệu (record, sealed), rẽ nhánh an toàn (switch expression, pattern matching), tiện ích hằng ngày (text block, `var`, String, collection) và concurrency (virtual thread).
+**Ý chính:** giá trị nằm ở mô hình dữ liệu, rẽ nhánh an toàn, tiện ích hằng ngày và virtual thread.
 
-| Version | Tính năng | Vì sao quan trọng ở backend |
-| --- | --- | --- |
-| 10 | `var` | Bớt lặp kiểu dài như `Map<String, List<Order>>` |
-| 11 (LTS) | `HttpClient`, `String.isBlank/strip/lines/repeat` | Client HTTP chuẩn, không cần thư viện ngoài cho việc đơn giản |
-| 14 | Switch expression, NPE có thông báo rõ | Switch trả giá trị, không lọt case; log NPE chỉ đúng chỗ `null` |
-| 15 | Text block `"""` | SQL, JSON trong test đọc được |
-| 16 | Record, pattern matching cho `instanceof`, `Stream.toList()` | DTO một dòng, bỏ ép kiểu thủ công |
-| 17 (LTS) | Sealed class/interface | Tập kiểu con đóng, compiler kiểm tra đủ |
-| 21 (LTS) | Switch pattern, record pattern, sequenced collections, virtual thread | Mô hình domain an toàn; I/O-bound dễ scale |
+| Version | Tính năng |
+| --- | --- |
+| 10 | `var` |
+| 11 (LTS) | `HttpClient`, `String.isBlank/strip/lines/repeat` |
+| 14 | Switch expression, NPE có thông báo rõ |
+| 15 | Text block `"""` |
+| 16 | Record, pattern matching cho `instanceof`, `Stream.toList()` |
+| 17 (LTS) | Sealed class/interface |
+| 21 (LTS) | Switch pattern, record pattern, sequenced collections, virtual thread |
 
-Java 25 (LTS, 9/2025) đã ra; bài này tập trung 17/21 vì đó là mức đa số service đang chạy và là baseline của Spring Boot 3.
+::::deep[Vì sao từng tính năng quan trọng ở backend]
+- `var`: bớt lặp kiểu dài như `Map<String, List<Order>>`.
+- `HttpClient`: client HTTP chuẩn, không cần thư viện ngoài cho việc đơn giản.
+- Switch expression trả giá trị, không lọt case; log NPE chỉ đúng chỗ `null`.
+- Text block: SQL, JSON trong test đọc được. Record: DTO một dòng; pattern `instanceof` bỏ ép kiểu thủ công.
+- Sealed: tập kiểu con đóng, compiler kiểm tra đủ. Java 21: mô hình domain an toàn; I/O-bound dễ scale.
+- Bốn nhóm: mô hình dữ liệu (record, sealed), rẽ nhánh an toàn (switch expression, pattern matching), tiện ích (text block, `var`, String, collection), concurrency (virtual thread).
+- Java 25 (LTS, 9/2025) đã ra; bài này tập trung 17/21 vì đó là mức đa số service đang chạy và là baseline của Spring Boot 3.
+::::
 
 ## 2. Record: dữ liệu bất biến một dòng
 
-**Ý chính:** record sinh sẵn constructor, accessor, `equals`, `hashCode`, `toString` từ danh sách component. Mọi kiểm tra và chuẩn hoá đặt trong **compact constructor** (constructor không lặp lại tham số, chạy trước khi gán field).
+**Ý chính:** record sinh sẵn constructor, accessor, `equals`, `hashCode`, `toString`; kiểm tra và chuẩn hoá đặt trong **compact constructor**.
 
 ```java
 record Money(BigDecimal amount, String currency) {
@@ -179,11 +187,17 @@ record Money(BigDecimal amount, String currency) {
 Money.vnd(1).equals(new Money(new BigDecimal("1.00"), "VND"));   // true nhờ setScale
 ```
 
-Record ngầm là `final`, không `extends` được class khác (nhưng implement được interface), field đều `final`, không có field instance ngoài component. Bất biến chỉ là **nông**: component kiểu `List` cần `List.copyOf` (chi tiết ở [bài bất biến](/posts/bat-bien-equals-hashcode-va-final)). Component kiểu mảng thì `equals` so sánh tham chiếu, gần như luôn là bug.
+Record ngầm là `final`, field đều `final`, không `extends` được class khác. Bất biến chỉ **nông**: component `List` cần `List.copyOf`; component mảng thì `equals` so tham chiếu, gần như luôn là bug.
+
+::::deep[Quy tắc của record]
+- Compact constructor không lặp lại tham số, chạy trước khi gán field.
+- Record implement được interface, không có field instance ngoài component.
+- Chi tiết copy phòng thủ ở [bài bất biến](/posts/bat-bien-equals-hashcode-va-final); phần cơ bản về record và bất biến cũng ở [bài bất biến, equals/hashCode](/posts/bat-bien-equals-hashcode-va-final).
+::::
 
 ### 2.1. Record làm DTO với Jackson, không làm JPA entity
 
-**Ý chính:** Jackson 2.12+ đọc ghi record qua constructor chính tắc, nên record là lựa chọn mặc định cho request/response DTO. JPA entity cần class mutable, không `final`, có constructor rỗng, nên record không làm entity được.
+**Ý chính:** Jackson 2.12+ dùng constructor chính tắc, nên record là mặc định cho DTO; JPA entity cần class mutable nên record không làm được.
 
 ```java
 record CreateOrderRequest(@JsonProperty("customer_id") String customerId, List<String> skus, int quantity) {
@@ -196,49 +210,64 @@ record CreateOrderRequest(@JsonProperty("customer_id") String customerId, List<S
 // quantity = 0 -> ValueInstantiationException: ... problem: quantity must be > 0
 ```
 
-Mình chạy với Jackson 2.19: lỗi từ compact constructor được bọc trong `ValueInstantiationException`. Trong Spring, nó thành `HttpMessageNotReadableException` (400), nên với lỗi người dùng nhập vẫn nên dùng Bean Validation (`@NotBlank`, `@Positive` trên component) để có thông báo theo từng field, xem [DTO và validation](/posts/dto-response-va-validation-rest-spring). Compact constructor giữ các bất biến mà object **không bao giờ** được vi phạm.
-
 | Dùng record cho | Không dùng record cho |
 | --- | --- |
-| Request/response DTO, message Kafka, giá trị cấu hình (`@ConfigurationProperties`) | JPA `@Entity`: Hibernate cần constructor rỗng, field gán được, class không `final` để tạo proxy lazy |
-| Projection của Spring Data JPA (`select new ...` hoặc DTO projection) | Object có vòng đời và state thay đổi (giỏ hàng đang sửa) |
+| Request/response DTO, message Kafka, `@ConfigurationProperties` | JPA `@Entity`: cần constructor rỗng, field gán được, class không `final` để tạo proxy lazy |
+| Projection của Spring Data JPA (`select new ...` hoặc DTO projection) | Object có state thay đổi (giỏ hàng đang sửa) |
 | Value object: `Money`, `OrderId`; `@Embeddable` (Hibernate 6.2+) | Class cần kế thừa |
 
 :::pitfall[Lỗi validation trong compact constructor đến client như lỗi JSON chung chung]{level=mid}
-Ném `IllegalArgumentException` trong compact constructor của DTO khiến Spring trả 400 với thông báo kiểu "JSON parse error", client không biết field nào sai. Dùng Bean Validation cho lỗi nhập liệu (trả lỗi theo field), để compact constructor cho bất biến kỹ thuật (không `null`, chuẩn hoá scale).
+Ném `IllegalArgumentException` trong compact constructor khiến Spring trả 400 "JSON parse error", client không biết field nào sai. Lỗi nhập liệu dùng Bean Validation (`@NotBlank`, `@Positive`); compact constructor giữ bất biến kỹ thuật.
 :::
+
+::::deep[Jackson bọc lỗi compact constructor thế nào]
+Mình chạy với Jackson 2.19: lỗi từ compact constructor được bọc trong `ValueInstantiationException`; trong Spring nó thành `HttpMessageNotReadableException` (400). Bean Validation trên component cho thông báo theo từng field, xem [DTO và validation](/posts/dto-response-va-validation-rest-spring). Compact constructor giữ các bất biến mà object **không bao giờ** được vi phạm (không `null`, chuẩn hoá scale). Giá trị cấu hình cũng hợp làm record; object có vòng đời thì không.
+::::
 
 ## 3. Sealed interface: tập kiểu con đóng
 
-**Ý chính:** `sealed interface X permits A, B, C` nói với compiler "chỉ A, B, C được implement X". Nhờ biết tập đóng, switch trên `X` được kiểm tra đủ trường hợp mà không cần `default`.
+**Ý chính:** `sealed interface X permits A, B, C` nói với compiler "chỉ A, B, C được implement X", nên switch trên `X` được kiểm tra đủ mà không cần `default`.
 
-Quy tắc:
+| Quy tắc | Chi tiết |
+| --- | --- |
+| Kiểu con | `final` (record sẵn final), `sealed` (đóng tiếp) hoặc `non-sealed` (mở lại) |
+| Vị trí | Cùng module, hoặc cùng package nếu không dùng module; cùng file thì bỏ được `permits` |
+| Dùng cho | Kết quả nhiều dạng, sự kiện domain, lệnh; không cho plugin hay strategy của thư viện |
 
-- Mỗi kiểu con phải là `final` (record ngầm là final), `sealed` (đóng tiếp) hoặc `non-sealed` (mở lại cho bất kỳ ai kế thừa).
-- Kiểu con phải cùng module, hoặc cùng package nếu không dùng module. Nếu tất cả nằm cùng file, bỏ được `permits`.
-- Dùng sealed cho kết quả có nhiều dạng (thành công, từ chối, lỗi), sự kiện domain, lệnh. Không dùng cho điểm mở rộng mà bên ngoài cần thêm implement (plugin, strategy của thư viện).
+Enum khi mọi giá trị cùng hình dạng, sealed + record khi mỗi trường hợp mang dữ liệu riêng ([bài enum](/posts/enum-va-nested-class)).
 
-Khi nào enum, khi nào sealed + record đã có ở [bài enum](/posts/enum-va-nested-class): enum khi mọi giá trị cùng hình dạng, sealed + record khi mỗi trường hợp mang dữ liệu riêng.
+::::deep[Sealed: ví dụ dùng và không dùng]
+- Kết quả nhiều dạng: thành công, từ chối, lỗi.
+- Không dùng cho điểm mở rộng mà bên ngoài cần thêm implement. `non-sealed` mở lại cho bất kỳ ai kế thừa.
+- Switch trên enum ở [bài enum](/posts/enum-va-nested-class).
+::::
 
 ## 4. Pattern matching: instanceof, switch và record pattern
 
-**Ý chính:** pattern vừa kiểm tra kiểu vừa gán biến; record pattern còn tách luôn component. Trong switch (Java 21), pattern đi kèm `when` để thêm điều kiện, và compiler kiểm tra cả **đủ** (exhaustive) lẫn **thứ tự** (case trước không được nuốt case sau).
+**Ý chính:** pattern vừa kiểm tra kiểu vừa gán biến, record pattern tách luôn component; trong switch, compiler kiểm tra cả **đủ** lẫn **thứ tự**.
 
 ```java
 if (o instanceof Approved a && a.charged().amount().signum() > 0) { ... }        // Java 16
 if (o instanceof Approved(String tx, Money(var amt, var cur), var at)) { ... }   // record pattern lồng, Java 21
 ```
 
-Switch expression cơ bản (mũi tên, `yield`) ở [bài toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java). Những điểm mới khi switch trên pattern:
+| Điểm mới | Hành vi |
+| --- | --- |
+| **Dominance** | `case A a` đặt trước `case A a when a.x() > 0` là lỗi biên dịch; case cụ thể đặt trước |
+| **`null`** | Vẫn ném `NullPointerException`, trừ khi có `case null ->` |
+| **Biên dịch riêng** | Thư viện thêm kiểu con mà không build lại: `MatchException` lúc chạy |
+| **`_`** | Preview ở 21, chính thức từ 22; ở 21 dùng `var x` |
 
-- **Dominance**: `case A a` đặt trước `case A a when a.x() > 0` là lỗi biên dịch "this case label is dominated by a preceding case label". Case cụ thể đặt trước case chung.
-- **`null`**: switch pattern vẫn ném `NullPointerException` khi giá trị `null`, trừ khi có `case null ->`.
-- **Biên dịch riêng**: nếu thư viện thêm kiểu con mà code gọi không build lại, switch gặp kiểu lạ ném `MatchException` lúc chạy.
-- **`_`** (unnamed pattern, bỏ qua component không dùng) chỉ là preview ở 21, chính thức từ 22; ở 21 dùng `var x` rồi không dùng.
+::::deep[Chi tiết pattern trong switch]
+- Pattern đi kèm `when` để thêm điều kiện (Java 21). Thứ tự: case trước không được nuốt case sau.
+- Thông báo lỗi dominance: "this case label is dominated by a preceding case label".
+- `_` là unnamed pattern, bỏ qua component không dùng; ở 21 viết `var x` rồi không dùng.
+- Switch expression cơ bản (mũi tên, `yield`) ở [bài toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java).
+::::
 
 ## 5. Ví dụ chính: mô hình kết quả thanh toán
 
-**Ý chính:** một cổng thanh toán trả về bốn loại kết quả, mỗi loại có dữ liệu riêng. Mô hình bằng sealed + record, chuyển sang HTTP bằng một switch không có `default`: không thể quên một trường hợp.
+**Ý chính:** bốn loại kết quả, mỗi loại dữ liệu riêng: sealed + record, map sang HTTP bằng switch không `default`.
 
 ```java
 sealed interface PaymentResult permits Approved, Declined, RequiresAction, Failed {}
@@ -260,7 +289,7 @@ static HttpReply toHttp(PaymentResult r) {
 }
 ```
 
-Chạy với sáu kết quả mẫu cho ra 200, 402, 403, 202, 503, 502 như mong đợi. Rồi mình thêm `record Refunded(String txId)` vào `permits`:
+Sáu kết quả mẫu cho ra 200, 402, 403, 202, 503, 502. Thêm `record Refunded(String txId)` vào `permits`:
 
 ```text
 Payment.java:28: error: the switch expression does not cover all possible input values
@@ -268,16 +297,18 @@ Payment.java:28: error: the switch expression does not cover all possible input 
                ^
 ```
 
-Đây là cái lợi chính: thêm trường hợp mới, compiler đưa ra danh sách mọi chỗ cần sửa. So với Java 8 (một class `PaymentResult` với `status` và năm field nullable, hoặc chuỗi `if instanceof`), bug "quên xử lý trạng thái mới" chuyển từ production về lúc build.
+Compiler đưa ra danh sách mọi chỗ cần sửa: bug "quên trạng thái mới" chuyển từ production về lúc build.
 
 :::tradeoff[`default` trong switch trên sealed type]{level=senior}
-- **Không `default`**: mặc định cho sealed type do chính service sở hữu. Thêm kiểu con là lỗi biên dịch ở mọi chỗ chưa xử lý.
-- **Có `default`**: tắt kiểm tra đó; kiểu con mới lặng lẽ rơi vào nhánh chung, thường là sai nghiệp vụ.
-- Kiểu đến từ thư viện ngoài có thể thêm kiểu con mà ta không build lại thì vẫn có rủi ro `MatchException` lúc chạy; khi đó bắt nó ở tầng biên và log rõ, đừng trả một giá trị "hợp lý".
+| | Kết quả |
+| --- | --- |
+| **Không `default`** | Mặc định cho sealed type service tự sở hữu; thêm kiểu con là lỗi biên dịch |
+| **Có `default`** | Kiểu con mới lặng lẽ rơi vào nhánh chung, thường sai nghiệp vụ |
+| Kiểu từ thư viện ngoài | Rủi ro `MatchException`; bắt ở tầng biên và log rõ |
 :::
 
 :::pitfall[JSON đa hình với sealed vẫn cần khai báo subtype, và `List` ở top-level mất field `type`]{level=senior}
-Jackson 2.19 chưa tự đọc `permits`: chỉ có `@JsonTypeInfo` mà thiếu `@JsonSubTypes` thì đọc ném `InvalidTypeIdException ... known type ids = []`. Có đủ annotation rồi, `om.writeValueAsString(List.of(approved, declined))` vẫn ra `[{"txId":...},{"reason":...}]` **không có** `type`, vì Jackson chỉ thấy `List<Object>` do type erasure. Bọc trong record (`record Page(List<PaymentResult> items)`) hoặc dùng `om.writerFor(new TypeReference<List<PaymentResult>>() {})`. Hay gặp khi tự serialize cho Kafka hay Redis.
+Thiếu `@JsonSubTypes` thì đọc ném `InvalidTypeIdException ... known type ids = []`. `List` ở top-level mất `type` do type erasure: bọc trong `record Page(List<PaymentResult> items)` hoặc dùng `om.writerFor(new TypeReference<List<PaymentResult>>() {})`.
 :::
 
 ::::deep[Cấu hình Jackson cho sealed PaymentResult và kết quả chạy thử]
@@ -299,20 +330,36 @@ writeValueAsString(List.of(approved, declined))   -> [{"txId":"tx-1","amount":15
 readValue({"type":"REFUNDED"})                    -> InvalidTypeIdException: known type ids = [APPROVED, DECLINED]
 ```
 
+So với Java 8: một class `PaymentResult` với `status` và năm field nullable, hoặc chuỗi `if instanceof`. Không `default` nghĩa là thêm kiểu con là lỗi ở mọi chỗ chưa xử lý; với kiểu ngoài, đừng trả một giá trị "hợp lý".
+
+Jackson 2.19 chưa tự đọc `permits`, kể cả khi đã có `@JsonTypeInfo`. Có đủ annotation rồi, `om.writeValueAsString(List.of(approved, declined))` vẫn ra `[{"txId":...},{"reason":...}]` **không có** `type`, vì Jackson chỉ thấy `List<Object>`. Hay gặp khi tự serialize cho Kafka hay Redis.
+
 Tên type (`"APPROVED"`) là hợp đồng API: đừng dùng `Id.CLASS` (lộ tên class, đổi package là vỡ client, từng là nguồn lỗ hổng deserialization). Spring Boot 4 dùng Jackson 3 (package `tools.jackson`), annotation vẫn ở `com.fasterxml.jackson.annotation`.
 ::::
 
 ## 6. Những thay đổi nhỏ dùng hằng ngày
 
-**Ý chính:** không tính năng nào dưới đây đổi kiến trúc, nhưng cộng lại chúng bỏ được nhiều code thừa và thư viện phụ. Tất cả đều mình đã chạy trên JDK 21.
+**Ý chính:** không đổi kiến trúc, nhưng bỏ được nhiều code thừa và thư viện phụ (đã chạy trên JDK 21).
 
-- **Text block** (15): `"""` giữ xuống dòng, tự bỏ thụt lề chung; `\` cuối dòng nối dòng. Hợp cho SQL, JSON trong test.
-- **`var`** (10): chỉ cho biến cục bộ có khởi tạo. Dùng khi vế phải đã rõ kiểu (`var byStatus = new HashMap<String, List<Long>>()`); tránh khi vế phải là method trả kiểu mơ hồ.
-- **NPE có thông báo** (14, bật mặc định từ 15): `c.address().city().length()` báo `Cannot invoke "Address.city()" because the return value of "Customer.address()" is null`, chỉ đúng mắt xích `null`.
-- **Sequenced collections** (21): `getFirst()`, `getLast()`, `reversed()` cho `List`, `LinkedHashSet`, `Deque`; `firstEntry()`, `pollLastEntry()`, `putFirst()` cho `LinkedHashMap`. Thay cho `list.get(list.size() - 1)`.
-- **String**: `isBlank`, `strip` (bỏ cả khoảng trắng Unicode, `trim` thì không), `lines`, `repeat` (11); `indent`, `transform` (12); `formatted` (15).
-- **`HttpClient`** (11): HTTP/1.1 và HTTP/2, sync và async (`sendAsync` trả `CompletableFuture`), từ 21 là `AutoCloseable`. Luôn đặt `connectTimeout` và `timeout` của request (xem [timeout và retry](/posts/timeout-retry-va-circuit-breaker)).
-- **Virtual thread** (21): thread rẻ cho việc I/O-bound; Spring Boot 3.2+ bật bằng `spring.threads.virtual.enabled=true`. Chi tiết và bẫy pinning ở [ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread).
+| Tính năng (version) | Dùng thế nào |
+| --- | --- |
+| **Text block** (15) | `"""` giữ xuống dòng, bỏ thụt lề chung; SQL, JSON trong test |
+| **`var`** (10) | Biến cục bộ khi vế phải đã rõ kiểu |
+| **NPE có thông báo** (14, mặc định từ 15) | Chỉ đúng mắt xích `null` |
+| **Sequenced collections** (21) | `getFirst()`, `getLast()`, `reversed()` thay `list.get(list.size() - 1)` |
+| **String** (11, 12, 15) | `isBlank`, `strip`, `lines`, `repeat`; `indent`, `transform`; `formatted` |
+| **`HttpClient`** (11) | HTTP/1.1, HTTP/2, sync/async; luôn đặt `connectTimeout` và `timeout` |
+| **Virtual thread** (21) | Spring Boot 3.2+: `spring.threads.virtual.enabled=true` |
+
+::::deep[Chi tiết từng thay đổi nhỏ]
+- Text block: `\` cuối dòng nối dòng.
+- `var` chỉ cho biến cục bộ có khởi tạo, ví dụ `var byStatus = new HashMap<String, List<Long>>()`; tránh khi vế phải là method trả kiểu mơ hồ.
+- NPE: `c.address().city().length()` báo `Cannot invoke "Address.city()" because the return value of "Customer.address()" is null`.
+- Sequenced collections cho `List`, `LinkedHashSet`, `Deque`; `firstEntry()`, `pollLastEntry()`, `putFirst()` cho `LinkedHashMap`.
+- `strip` bỏ cả khoảng trắng Unicode, `trim` thì không.
+- `HttpClient`: `sendAsync` trả `CompletableFuture`, từ 21 là `AutoCloseable`; xem [timeout và retry](/posts/timeout-retry-va-circuit-breaker).
+- Virtual thread: thread rẻ cho việc I/O-bound; bẫy pinning ở [ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread).
+::::
 
 ::::deep[Code chạy thử: sequenced collections, String, text block và HttpClient]
 ```java
@@ -348,19 +395,27 @@ Server cục bộ chỉ nói HTTP/1.1 nên `version()` là `HTTP_1_1`. Trong Spr
 
 ## 7. Nâng cấp 8 → 17 → 21
 
-**Ý chính:** cú pháp cũ vẫn chạy trên JDK mới; thứ làm vỡ là thư viện và namespace. Nâng theo từng bước có test: JDK trước, rồi framework, rồi mới dùng tính năng mới.
+**Ý chính:** cú pháp cũ vẫn chạy; thứ vỡ là thư viện và namespace. Nâng từng bước có test: JDK, framework, rồi tính năng mới.
 
-Những gì hay vỡ, theo thứ tự gặp:
-
-1. **Module Java EE bị bỏ ở 11**: JAXB (`javax.xml.bind`), `javax.annotation`, JAX-WS không còn trong JDK. Thêm dependency rõ ràng.
-2. **Đóng nội bộ JDK ở 16/17**: thư viện cũ dùng reflection vào `sun.*` hoặc field private của JDK báo `InaccessibleObjectException`. Nâng thư viện (Lombok, Mockito, ByteBuddy, Jackson, plugin Maven); `--add-opens` chỉ là tạm.
-3. **Spring Boot 3 cần Java 17 và Jakarta EE**: `javax.persistence`, `javax.validation`, `javax.servlet` → `jakarta.*`. Đi kèm Hibernate 6 (đổi một số HQL, kiểu ID sinh). Nên lên Spring Boot 2.7 trước, sửa hết deprecation, rồi mới lên 3.
-4. **Mặc định UTF-8 từ 18**: code đọc ghi file không chỉ rõ charset sẽ đổi hành vi nếu máy chủ dùng charset khác.
-5. **GC và bộ nhớ**: từ 9 mặc định là G1 (Java 8 là Parallel GC), nên latency và footprint đổi; đo lại thay vì giữ cờ JVM cũ. Xem [bộ nhớ ảo và JVM](/posts/bo-nho-ao-page-cache-va-jvm).
+| # | Hay vỡ | Xử lý |
+| --- | --- | --- |
+| 1 | Module Java EE bị bỏ ở 11: JAXB (`javax.xml.bind`), `javax.annotation`, JAX-WS | Thêm dependency rõ ràng |
+| 2 | Đóng nội bộ JDK ở 16/17: `InaccessibleObjectException` | Nâng thư viện; `--add-opens` chỉ là tạm |
+| 3 | Spring Boot 3: Java 17, `javax.*` → `jakarta.*`, Hibernate 6 | Lên 2.7 trước, sửa hết deprecation |
+| 4 | Mặc định UTF-8 từ 18 | Chỉ rõ charset khi đọc ghi file |
+| 5 | Từ 9 mặc định G1 (Java 8 là Parallel GC) | Đo lại, đừng giữ cờ JVM cũ |
 
 :::til[Spring Boot 4 vẫn giữ baseline Java 17]{level=mid}
-Spring Boot 4.0 (11/2025) yêu cầu Java 17+ (khuyến nghị LTS mới nhất), Jakarta EE 11 và Jackson 3. Nghĩa là lên 17 là điều kiện bắt buộc cho cả hai thế hệ Spring Boot hiện tại; lên 21 là lựa chọn nếu muốn virtual thread và switch pattern.
+Spring Boot 4.0 (11/2025) cần Java 17+, Jakarta EE 11 và Jackson 3. Lên 17 là bắt buộc; lên 21 nếu muốn virtual thread và switch pattern.
 :::
+
+::::deep[Chi tiết từng điểm vỡ]
+- Thư viện cũ dùng reflection vào `sun.*` hoặc field private của JDK; cần nâng Lombok, Mockito, ByteBuddy, Jackson, plugin Maven.
+- `javax.persistence`, `javax.validation`, `javax.servlet` đổi sang `jakarta.*`; Hibernate 6 đổi một số HQL, kiểu ID sinh. Sau 2.7 mới lên 3.
+- UTF-8: code không chỉ rõ charset sẽ đổi hành vi nếu máy chủ dùng charset khác.
+- GC đổi thì latency và footprint đổi. Xem [bộ nhớ ảo và JVM](/posts/bo-nho-ao-page-cache-va-jvm).
+- Spring Boot 4 khuyến nghị LTS mới nhất; lên 17 là điều kiện cho cả hai thế hệ Spring Boot hiện tại.
+::::
 
 ## Bài tập
 
@@ -422,11 +477,12 @@ Mỗi bước rollback được độc lập. Đừng gộp "đổi JDK + đổi
 
 ## Ghi nhớ
 
-- Kể được các tính năng chính theo version (10, 11, 14–17, 21) và vì sao Spring Boot 3 buộc phải lên 17.
-- Viết được record có compact constructor chuẩn hoá và copy phòng thủ, và giải thích vì sao record không làm JPA entity.
-- Mô hình được một kết quả nhiều dạng bằng sealed + record, chuyển đổi bằng switch không `default`, và nói được lợi ích khi thêm trường hợp mới.
-- Biết hai bẫy Jackson với sealed: thiếu `@JsonSubTypes`, và `List` ở top-level mất `type`.
-- Liệt kê được những thứ hay vỡ khi nâng 8 → 17: module Java EE, đóng nội bộ JDK, `javax` → `jakarta`.
+- [ ] LTS 8, 11, 17, 21, 25; Spring Boot 3+ buộc lên 17.
+- [ ] Record: compact constructor chuẩn hoá, `List.copyOf`; làm DTO, không làm JPA entity.
+- [ ] Sealed + record + switch không `default`: thêm trường hợp là lỗi biên dịch.
+- [ ] Case cụ thể (`when`) đặt trước case chung; `null` cần `case null ->`.
+- [ ] Jackson: thiếu `@JsonSubTypes` thì lỗi; `List` ở top-level mất `type`.
+- [ ] Nâng 8 → 17 vỡ ở module Java EE, nội bộ JDK, `javax` → `jakarta`.
 
 ## Từ vựng tiếng Anh
 

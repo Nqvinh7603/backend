@@ -11,16 +11,14 @@ tags: [idempotency, at-least-once, idempotency-key, unique-constraint, upsert]
 
 > Cụm bài **Idempotency**: **1. Khái niệm, API và database** · [2. Kafka và IPN cổng thanh toán](/posts/idempotency-kafka-va-ipn-thanh-toan)
 
-Ở mỗi chặng của hệ thống phân tán, bên gửi không nhận được xác nhận thì gửi lại, nên một việc có thể tới nơi hai, ba lần (**at-least-once**). Idempotency là thuộc tính giúp "tới nhiều lần" cho kết quả như "tới một lần". Đọc xong, bạn chọn được cách chống trùng ở tầng API và database, và cài được Idempotency-Key chịu được request đồng thời.
-
-[Phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan) lo Kafka và IPN cổng thanh toán. Hợp đồng API (header, status code) ở bài [Async job, Idempotency-Key và tài liệu API](/posts/rest-api-async-job-va-idempotency-key).
+Ở mỗi chặng của hệ thống phân tán, bên gửi không nhận được xác nhận thì gửi lại, nên một việc có thể tới nơi hai, ba lần (**at-least-once**). Idempotency giúp "tới nhiều lần" cho kết quả như "tới một lần". [Phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan) lo Kafka và IPN; hợp đồng API (header, status code) ở [Async job, Idempotency-Key và tài liệu API](/posts/rest-api-async-job-va-idempotency-key).
 
 :::summary
-- Bên gửi không phân biệt được "request mất" với "response mất", nên phải retry: mọi kênh là at-least-once.
+- Không phân biệt được "request mất" với "response mất" nên phải retry: mọi kênh là at-least-once.
 - Exactly-once làm được ở mức **xử lý** (at-least-once + bên nhận khử trùng), không phải ở mức giao nhận.
 - Ba cách: conditional update theo state machine, unique constraint/upsert, bảng dedupe cùng transaction với nghiệp vụ.
 - Idempotency-Key: claim key bằng `INSERT ... ON CONFLICT DO NOTHING` trong cùng transaction; request trùng tự chờ ở unique index.
-- Có lời gọi ra ngoài thì chuyển sang hai pha `IN_PROGRESS` → `COMPLETED`, và truyền key xuống hệ thống ngoài.
+- Có lời gọi ra ngoài: hai pha `IN_PROGRESS` → `COMPLETED`, truyền key xuống hệ thống ngoài.
 - Bẫy số 1: lưu `request_id` mà không có UNIQUE, hoặc kiểm tra "đã có chưa" bằng code, thì không chống trùng được gì.
 - Lock chặn chạy song song, không chặn chạy lặp lại.
 
@@ -132,7 +130,7 @@ Bỏ `PRIMARY KEY`, đổi claim thành `SELECT` kiểm tra rồi `INSERT`. Bắ
 
 ## 1. Vì sao không có "exactly-once" miễn phí
 
-**Ý chính:** bên gửi không biết request bị mất hay chỉ response bị mất, nên buộc phải retry, và retry có thể làm trùng. Lối ra duy nhất là bên **nhận** nhận ra lần thứ hai và không làm lại.
+**Ý chính:** bên gửi phải retry, nên chỉ bên **nhận** khử trùng mới cho được exactly-once.
 
 | Mức | Cách làm | Hậu quả |
 | --- | --- | --- |
@@ -153,11 +151,11 @@ sequenceDiagram
     S->>D: trừ tiền lần nữa?
 ```
 
-Nên người ta nói "exactly-once processing" (hay effectively-once), không nói "exactly-once delivery".
-
-Phía bên gửi, retry sao cho không thành retry storm (chỉ retry lỗi tạm thời, giới hạn số lần, backoff có jitter, circuit breaker khi bên kia đã chết hẳn) có ở [Timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker). Ở góc chọn giao thức, [bài giao tiếp đồng bộ REST và gRPC](/posts/giao-tiep-dong-bo-rest-grpc-http2) dùng cùng bảng mức bảo đảm này và chỉ bật retry của gRPC cho method idempotent.
+Vì vậy người ta nói "exactly-once processing" (hay effectively-once), không nói "exactly-once delivery".
 
 ::::deep[Retry đến từ cả reverse proxy, và giới hạn exactly-once của Kafka]
+Phía bên gửi, retry sao cho không thành retry storm (chỉ retry lỗi tạm thời, giới hạn số lần, backoff có jitter, circuit breaker khi bên kia đã chết hẳn) có ở [Timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker). [Bài giao tiếp đồng bộ REST và gRPC](/posts/giao-tiep-dong-bo-rest-grpc-http2) dùng cùng bảng mức bảo đảm này và chỉ bật retry của gRPC cho method idempotent.
+
 Reverse proxy cũng retry: Nginx với `proxy_next_upstream` chuyển request sang backend khác khi backend đầu lỗi kết nối hoặc timeout. Từ 1.9.13 nó không retry `POST`/`PATCH` đã gửi đi.
 
 Nhưng nếu ai đó bật `proxy_next_upstream error timeout non_idempotent;`, một `POST /orders` đã ghi DB xong, chỉ timeout ở bước trả response, sẽ được gửi lại và tạo đơn lần hai, mà client không hề retry. Chi tiết và cách giới hạn số lần thử ở bài [Reverse proxy với Nginx](/posts/reverse-proxy-nginx-routing).
@@ -169,9 +167,9 @@ Exactly-once của Kafka (idempotent producer + transaction + consumer `isolatio
 
 ## 2. Ba cách làm một thao tác idempotent
 
-**Ý chính:** viết lệnh dạng "đặt trạng thái đích" thay vì "cộng thêm"; để unique constraint của DB làm trọng tài; hoặc ghi "đã xử lý" vào bảng dedupe trong cùng transaction với nghiệp vụ.
+**Ý chính:** đặt trạng thái đích thay vì cộng thêm, để unique constraint làm trọng tài, hoặc dùng bảng dedupe cùng transaction.
 
-### 2.1. Idempotent tự nhiên: viết lệnh dạng "đặt giá trị", không phải "thay đổi giá trị"
+### 2.1. Idempotent tự nhiên: "đặt giá trị", không "thay đổi giá trị"
 
 ```sql
 -- Không idempotent: chạy lại là cộng thêm lần nữa
@@ -183,11 +181,11 @@ WHERE id = 981 AND status = 'PENDING_PAYMENT';
 -- Lần hai: 0 dòng bị ảnh hưởng, không có gì thay đổi
 ```
 
-Câu thứ hai là **conditional update theo state machine** (chỉ cho chuyển `PENDING_PAYMENT → PAID`). Số dòng bị ảnh hưởng (`0` hay `1`) cho biết có phải lần đầu.
+Đây là **conditional update theo state machine** (chỉ cho `PENDING_PAYMENT → PAID`). Số dòng bị ảnh hưởng (`0` hay `1`) cho biết có phải lần đầu.
 
 ### 2.2. Unique constraint và upsert
 
-DB thấy mọi request đồng thời, nên để nó làm trọng tài. Upsert là "chèn, nếu đã có thì làm việc khác (ở đây: không làm gì)".
+DB thấy mọi request đồng thời nên làm trọng tài tốt nhất.
 
 ```sql
 -- PostgreSQL
@@ -208,30 +206,31 @@ ON DUPLICATE KEY UPDATE id = id;   -- no-op, affected rows = 0 nếu đã có
 
 Dùng `INSERT ... ON DUPLICATE KEY UPDATE id = id` (no-op) hoặc bắt lỗi `1062` tường minh. `ON CONFLICT (cột) DO NOTHING` của PostgreSQL chỉ bỏ qua đúng xung đột trên constraint đã chỉ định.
 :::
-::::
 
 [Bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) dùng đúng cách này cho nút đặt hàng: unique `(user_id, request_id)` trên `orders` chặn double click, trong cùng transaction với bước trừ kho.
+::::
 
 ### 2.3. Bảng khử trùng (dedupe store)
 
-Khi không có khoá tự nhiên, ghi "đã xử lý" vào bảng riêng: idempotency key cho API, `processed_message` cho consumer. Bảng dedupe và thay đổi nghiệp vụ phải ghi trong **cùng một transaction**, nếu không sẽ có khe hở. Một biến thể ngắn hạn ở [thiết kế chat kiểu Discord](/posts/thiet-ke-he-thong-chat-discord): client gắn `nonce` vào mỗi tin, server nhớ `(user_id, nonce) → message_id` vài phút, gửi lại thì trả tin cũ thay vì tạo tin mới.
+Không có khoá tự nhiên thì ghi "đã xử lý" vào bảng riêng (idempotency key, `processed_message`), **cùng transaction** với nghiệp vụ.
 
-:::tradeoff[Chọn cách nào để idempotent]{level=senior}
 | Cách | Mạnh | Giá / giới hạn |
 | --- | --- | --- |
-| Conditional update / state machine | rẻ nhất, không cần bảng thêm, đúng với mọi thao tác chuyển trạng thái | không dùng được cho tạo mới hay cộng dồn |
-| Unique constraint trên khoá nghiệp vụ (`(user_id, request_id)`, `(order_id, payment_attempt)`) | chặn trùng ngay ở DB kể cả khi chạy song song | một index; cần khoá do client cấp hoặc khoá tự nhiên |
-| Dedupe store riêng (idempotency key, processed message) | tổng quát nhất, lưu được response để trả lại | bảng, index, job dọn dẹp; bắt buộc cùng transaction |
-| Dedupe ở Redis | nhanh, có TTL sẵn | không cùng transaction với DB: chỉ là bộ lọc sớm, không phải nguồn sự thật |
+| Conditional update | Rẻ nhất, không cần bảng thêm | Không dùng cho tạo mới hay cộng dồn |
+| Unique constraint trên khoá nghiệp vụ | Chặn trùng ở DB kể cả chạy song song | Cần khoá do client cấp hoặc khoá tự nhiên |
+| Dedupe store riêng | Tổng quát nhất, lưu được response | Bảng, index, job dọn; bắt buộc cùng transaction |
+| Dedupe ở Redis | Nhanh, có TTL | Chỉ là bộ lọc sớm, không phải nguồn sự thật |
 
-Hệ thống tiền thường kết hợp: idempotency key ở API, state machine cho trạng thái giao dịch, unique constraint trên bút toán ledger.
-:::
+::::deep[Chi tiết từng cách và ví dụ dedupe ngắn hạn]
+- Nếu không cùng transaction sẽ có khe hở. Upsert là "chèn, nếu đã có thì làm việc khác (ở đây: không làm gì)".
+- Conditional update đúng với mọi thao tác chuyển trạng thái. Unique constraint tốn một index; ví dụ khoá: `(user_id, request_id)`, `(order_id, payment_attempt)`. Dedupe store riêng gồm idempotency key, processed message. Redis không cùng transaction với DB.
+- Hệ thống tiền thường kết hợp: idempotency key ở API, state machine cho trạng thái giao dịch, unique constraint trên bút toán ledger.
+- Biến thể ngắn hạn ở [thiết kế chat kiểu Discord](/posts/thiet-ke-he-thong-chat-discord): client gắn `nonce` vào mỗi tin, server nhớ `(user_id, nonce) → message_id` vài phút, gửi lại thì trả tin cũ thay vì tạo tin mới.
+::::
 
 ## 3. Idempotency-Key ở API: cài đặt và chạy thử
 
-**Ý chính:** trong **một transaction**: claim key bằng `INSERT ... ON CONFLICT DO NOTHING` → chạy nghiệp vụ → lưu response vào cùng dòng. Key đã có thì trả lại response cũ, hoặc `422` nếu body khác.
-
-Cùng nhu cầu xuất hiện ở [thiết kế URL shortener](/posts/thiet-ke-url-shortener): `POST` tạo link cần idempotency key để một lần bấm không sinh hai link.
+**Ý chính:** một transaction: claim key, chạy nghiệp vụ, lưu response vào cùng dòng.
 
 Bảng lưu key (PostgreSQL):
 
@@ -250,15 +249,13 @@ CREATE TABLE idempotency_record (
 CREATE INDEX idempotency_record_expires ON idempotency_record (expires_at);  -- cho job dọn dẹp
 ```
 
-Ba nhánh của handler:
+| Nhánh | Handler làm gì |
+| --- | --- |
+| Claim được key (insert 1 dòng) | Chạy nghiệp vụ, lưu `http_status` + `response_body`, `COMPLETED`, commit |
+| Key đã có, cùng hash | Replay: trả lại đúng response cũ |
+| Key đã có, khác hash | Dùng sai key: `422 IDEMPOTENCY_KEY_REUSED` |
 
-- **Claim được key** (insert 1 dòng): chạy nghiệp vụ, lưu `http_status` + `response_body`, đánh dấu `COMPLETED`, commit.
-- **Key đã có, cùng hash**: replay, trả lại đúng response cũ.
-- **Key đã có, khác hash**: client dùng sai key, trả `422 IDEMPOTENCY_KEY_REUSED`.
-
-Lỗi nghiệp vụ (thiếu số dư) cũng là kết quả, được lưu lại. Lỗi hạ tầng thì rollback, key mất theo, retry chạy lại từ đầu.
-
-Chạy thử: **20 request cùng key cùng lúc** chỉ tạo một giao dịch, cả 20 nhận cùng một response.
+Lỗi nghiệp vụ (thiếu số dư) được lưu như kết quả; lỗi hạ tầng thì rollback, key mất theo. Chạy thử: **20 request cùng key cùng lúc** chỉ tạo một giao dịch.
 
 ::::deep[Code Java đầy đủ và kết quả chạy 20 request đồng thời]
 Phần lõi (JDBC thuần cho dễ chạy thử; trong Spring thì là một method `@Transactional` dùng `JdbcTemplate`):
@@ -321,37 +318,52 @@ Lần đầu chạy thử mình lưu `response_body` dạng `jsonb`, và 20 requ
 
 Client so sánh chuỗi hoặc kiểm tra chữ ký trên body sẽ thấy khác. Lưu response dạng `text`/`bytea` (cùng các header quan trọng như `Location`) nếu cần replay giống từng byte.
 :::
+
+Cùng nhu cầu ở [thiết kế URL shortener](/posts/thiet-ke-url-shortener): `POST` tạo link cần idempotency key để một lần bấm không sinh hai link.
 ::::
 
 :::til[PostgreSQL bắt INSERT thứ hai chờ khi khoá unique đang bị một transaction chưa commit giữ]{level=senior}
-Transaction A đã insert key `k1` nhưng chưa commit; transaction B chạy `INSERT ... ON CONFLICT DO NOTHING` cùng key **không** trả về ngay mà chờ A. A commit thì B nhận "0 dòng" (đã có); A rollback thì B insert thành công. Mình đo được B chờ đúng khoảng 2 giây A còn mở.
-
-Nhờ vậy "claim key cùng transaction với nghiệp vụ" tự xử lý request đồng thời, không cần lock riêng. Đổi lại, request trùng giữ một connection trong lúc chờ, nên transaction phải ngắn. InnoDB cũng chờ tương tự (nó đặt lock trên bản ghi trùng).
+A đã insert key `k1` nhưng chưa commit; B chạy `INSERT ... ON CONFLICT DO NOTHING` cùng key sẽ **chờ** A. A commit thì B nhận "0 dòng"; A rollback thì B insert được. Nhờ vậy request đồng thời tự xử lý, không cần lock riêng.
 :::
+
+::::deep[Đo thời gian chờ và giá của việc chờ]
+Mình đo được B chờ đúng khoảng 2 giây A còn mở. Đổi lại, request trùng giữ một connection trong lúc chờ, nên transaction phải ngắn. InnoDB cũng chờ tương tự (nó đặt lock trên bản ghi trùng).
+::::
 
 :::tradeoff[Claim key trong một transaction hay hai pha IN_PROGRESS rồi COMPLETED]{level=senior}
-- **Một transaction** (cách ở trên): key, nghiệp vụ và response commit cùng nhau. Đơn giản, không bao giờ có key "mồ côi". Chỉ đúng khi toàn bộ nghiệp vụ nằm trong cùng một DB và chạy nhanh.
-- **Hai pha**: commit key `IN_PROGRESS` (transaction ngắn), gọi hệ thống ngoài (cổng thanh toán, service khác), rồi commit `COMPLETED` + response. Bắt buộc khi có lời gọi ra ngoài, vì không thể giữ transaction DB mở trong lúc chờ HTTP vài giây. Request trùng trong lúc đó nhận `409`.
-- Giá của hai pha: xử lý key kẹt `IN_PROGRESS` khi process chết giữa chừng (lưu `locked_until`, cho nhận lại sau khi hết hạn). Lời gọi ra ngoài cũng phải idempotent (truyền cùng key xuống cổng thanh toán) để lần chạy lại không trừ tiền hai lần.
+| | Một transaction | Hai pha |
+| --- | --- | --- |
+| Cách | Key, nghiệp vụ, response commit cùng nhau | `IN_PROGRESS`, gọi ngoài, rồi `COMPLETED` + response |
+| Dùng khi | Mọi thứ trong một DB và chạy nhanh | Có lời gọi ra ngoài (cổng thanh toán, service khác) |
+| Request trùng | Chờ ở unique index | Nhận `409` |
+| Giá | Không có key "mồ côi" | Key kẹt `IN_PROGRESS`; lời gọi ngoài phải idempotent |
 :::
+
+::::deep[Chi tiết hai pha]
+- Hai pha bắt buộc khi có lời gọi ra ngoài, vì không thể giữ transaction DB mở trong lúc chờ HTTP vài giây.
+- Key kẹt `IN_PROGRESS` khi process chết giữa chừng: lưu `locked_until`, cho nhận lại sau khi hết hạn.
+- Truyền cùng key xuống cổng thanh toán để lần chạy lại không trừ tiền hai lần.
+::::
 
 ## 4. Case study: booking trùng vì `request_id` không có UNIQUE
 
-**Ý chính:** bảng có cột `request_id` nhưng không có unique constraint, nên retry của một lần đặt đã thành công chạy lại toàn bộ luồng. Sửa bằng `UNIQUE (user_id, request_id)` và claim nó **trước** khi lock phòng.
+**Ý chính:** có cột `request_id` mà không UNIQUE thì retry chạy lại toàn bộ luồng; sửa bằng `UNIQUE (user_id, request_id)`.
 
 ### 4.1. Bối cảnh
 
-Xét một project homestay mẫu có `POST /api/v1/bookings` với body chứa `request_id`. Bảng `booking` có cột `request_id text NOT NULL`, nhưng **không có unique constraint**. Luồng đặt phòng, trong một transaction: `SELECT ... FOR UPDATE` các dòng `homestay_availability` (mỗi đêm một dòng) còn `AVAILABLE`; đủ số đêm thì chuyển sang `BOOKED` và insert booking.
+`POST /api/v1/bookings` của project homestay mẫu nhận `request_id`; bảng `booking` có `request_id text NOT NULL` **không có unique constraint**. Một transaction `SELECT ... FOR UPDATE` các đêm `homestay_availability` còn `AVAILABLE`, chuyển `BOOKED`, insert booking.
 
-### 4.2. Điều gì xảy ra khi client retry
+### 4.2. Khi client retry
 
-Lần 1 commit thành công nhưng response bị mất. Lần 2 tới với cùng `request_id`:
+Lần 1 commit nhưng response mất; lần 2 tới cùng `request_id`:
 
-- Không có gì kiểm tra `request_id`, nên lần 2 chạy lại toàn bộ luồng.
-- Các đêm đã `BOOKED`, nên `SELECT ... FOR UPDATE` lọc `status = 'AVAILABLE'` trả ít dòng hơn số đêm: service trả **HOMESTAY_BUSY**.
-- Người dùng thấy "phòng đã có người đặt" dù chính họ vừa đặt. Họ đặt chỗ khác: **hai booking thật**, một lần trừ tiền ngoài ý muốn.
+| Bước | Điều xảy ra |
+| --- | --- |
+| 1 | Không gì kiểm tra `request_id`: chạy lại cả luồng |
+| 2 | Đêm đã `BOOKED`, lọc `status = 'AVAILABLE'` thiếu dòng: **HOMESTAY_BUSY** |
+| 3 | Người dùng đặt chỗ khác: **hai booking thật** |
 
-Lock bi quan chặn được đặt trùng cùng đêm, nên bug lộ ra thành **một lỗi sai cho một thao tác thành công**. Với tài nguyên không độc quyền (đơn hàng, nạp tiền), lỗ hổng này tạo bản ghi trùng trực tiếp.
+Lock bi quan chặn đặt trùng đêm, nên bug lộ ra thành **một lỗi sai cho một thao tác thành công**.
 
 ### 4.3. Sửa
 
@@ -359,27 +371,25 @@ Lock bi quan chặn được đặt trùng cùng đêm, nên bug lộ ra thành 
 ALTER TABLE booking ADD CONSTRAINT booking_user_request_uq UNIQUE (user_id, request_id);
 ```
 
-Đầu transaction, `INSERT ... ON CONFLICT (user_id, request_id) DO NOTHING RETURNING id`. Không trả dòng thì trả booking đã có **như lần đầu thành công** (cùng `booking_id`, `201` hoặc `200`). Claim `request_id` *trước* khi lock availability, để retry không chạm tới logic "còn phòng không".
+Đầu transaction, `INSERT ... ON CONFLICT (user_id, request_id) DO NOTHING RETURNING id`, *trước* khi lock availability; không có dòng thì trả booking cũ **như lần đầu thành công** (cùng `booking_id`, `201` hoặc `200`).
 
 :::pitfall[Lưu request_id mà không có UNIQUE constraint thì không chống trùng được gì]{level=mid}
-Cột `request_id NOT NULL` không có unique index chỉ là dữ liệu trang trí. Kiểm tra bằng code (`existsByRequestId` rồi insert) cũng không đủ: hai request đồng thời đều thấy "chưa có" rồi cùng insert. Chỉ constraint trong DB mới là trọng tài cho mọi request song song.
-
-Scope constraint theo người gọi (`(user_id, request_id)`). Bảng đã có dữ liệu trùng thì phải dọn trước; PostgreSQL có thể tạo unique index `CONCURRENTLY` rồi gắn vào constraint để tránh khoá bảng lâu.
+Cột `request_id NOT NULL` không có unique index chỉ là dữ liệu trang trí. Kiểm tra bằng code (`existsByRequestId` rồi insert) cũng không đủ: hai request đồng thời đều thấy "chưa có" rồi cùng insert.
 :::
 
-Cùng đoạn code còn gửi email và event Kafka bên trong transaction đặt phòng (sửa bằng transactional outbox).
-
-::::deep[Lỗi kèm theo: email và event Kafka trong transaction, sửa bằng outbox]
-Email và event được gửi **bên trong** transaction. Commit thất bại thì email "đặt thành công" đã đi; crash sau commit thì event mất. Cách sửa là **transactional outbox**: ghi event vào bảng `outbox` trong cùng transaction, một tiến trình riêng đọc và publish. Outbox là at-least-once, nên consumer phía sau phải idempotent (xem [phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan)).
-
-Bài [Code review: hai buổi review mẫu](/posts/code-review-bat-dong-va-review-mau) review chính luồng này và viết các lỗi trên (thiếu UNIQUE cho `request_id`, email và event trong transaction) thành comment review có nhãn, kèm hậu quả và đề xuất sửa.
+::::deep[Thêm constraint vào bảng đã có dữ liệu, và lỗi email/Kafka kèm theo]
+- Chỉ constraint trong DB mới là trọng tài cho mọi request song song. Scope theo người gọi (`(user_id, request_id)`). Bảng đã có dữ liệu trùng thì dọn trước; PostgreSQL có thể tạo unique index `CONCURRENTLY` rồi gắn vào constraint để tránh khoá bảng lâu.
+- Mỗi đêm một dòng `homestay_availability`. Người dùng thấy "phòng đã có người đặt" dù chính họ vừa đặt; đặt chỗ khác thì bị trừ tiền ngoài ý muốn. Với tài nguyên không độc quyền (đơn hàng, nạp tiền), lỗ hổng này tạo bản ghi trùng trực tiếp.
+- Claim trước để retry không chạm tới logic "còn phòng không".
+- Cùng đoạn code gửi email và event Kafka **bên trong** transaction đặt phòng. Commit thất bại thì email "đặt thành công" đã đi; crash sau commit thì event mất. Sửa bằng **transactional outbox**: ghi event vào bảng `outbox` trong cùng transaction, một tiến trình riêng đọc và publish. Outbox là at-least-once, nên consumer phía sau phải idempotent (xem [phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan)).
+- Bài [Code review: hai buổi review mẫu](/posts/code-review-bat-dong-va-review-mau) review chính luồng này và viết các lỗi trên (thiếu UNIQUE cho `request_id`, email và event trong transaction) thành comment review có nhãn, kèm hậu quả và đề xuất sửa.
 ::::
 
 ## 5. Lock không thay thế được idempotency
 
-**Ý chính:** lock chỉ ngăn hai lần chạy **cùng lúc**; retry tới sau khi lần đầu nhả lock vẫn làm lại từ đầu. Idempotency cần một bản ghi bền rằng việc đã xong.
+**Ý chính:** lock chặn chạy song song, không chặn chạy lặp lại; cần bản ghi bền rằng việc đã xong.
 
-Code lock Redis của project dùng `SET key 1 NX PX ttl`:
+Lock Redis của project (`SET key 1 NX PX ttl`):
 
 ```java
 Boolean ok = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", ttl);  // value hằng số "1"
@@ -387,14 +397,18 @@ Boolean ok = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", ttl);  // val
 redisTemplate.delete(lockKey);                                             // DEL không kiểm tra chủ
 ```
 
-:::pitfall[Lock chặn chạy song song, không chặn chạy lặp lại]{level=senior}
-Retry tới sau khi lần đầu đã xong và nhả lock sẽ lấy được lock và trừ tiền lần hai. Thêm hai lỗ hổng:
+| Lỗ hổng | Hậu quả |
+| --- | --- |
+| Retry tới sau khi nhả lock | Trừ tiền lần hai |
+| Hết TTL khi lần đầu còn chạy (GC pause, DB chậm) | Hai lần chạy song song |
+| `DEL` không so token, value hằng số `"1"` | Xoá nhầm lock của client khác |
 
-- Lock hết TTL khi lần đầu còn chạy (GC pause, DB chậm), lần hai chạy song song.
-- `DEL` không so token, với value hằng số `"1"`, cho phép client này xoá lock của client khác. Cần token ngẫu nhiên + so sánh rồi xoá bằng Lua.
+Bản ghi bền (unique constraint, bảng dedupe) mới là idempotency; lock chỉ là tối ưu giảm tranh chấp.
 
-Idempotency cần **bản ghi bền** (unique constraint, bảng dedupe); lock chỉ là tối ưu giảm tranh chấp. Vẫn cần lock cho tài nguyên chung thì dùng fencing token (số tăng dần mà DB kiểm tra để từ chối người giữ lock cũ), hoặc lock trong DB (`SELECT ... FOR UPDATE`, advisory lock, xem [transaction và locking](/posts/transaction-isolation-locking)).
-:::
+::::deep[Nếu vẫn cần lock]
+- Dùng token ngẫu nhiên + so sánh rồi xoá bằng Lua.
+- Cho tài nguyên chung: fencing token (số tăng dần mà DB kiểm tra để từ chối người giữ lock cũ), hoặc lock trong DB (`SELECT ... FOR UPDATE`, advisory lock, xem [transaction và locking](/posts/transaction-isolation-locking)).
+::::
 
 ## Bài tập
 
@@ -425,11 +439,12 @@ Senior sẽ thêm: xác minh chữ ký webhook, kiểm tra `amount` khớp khi t
 
 ## Ghi nhớ
 
-- Giải thích được vì sao retry là bắt buộc, và vì sao chỉ đạt được exactly-once processing chứ không phải exactly-once delivery.
-- Biết khi nào dùng conditional update, unique constraint, hay bảng dedupe, và điều kiện "cùng transaction".
-- Vẽ lại được ba nhánh của Idempotency-Key handler, và giải thích vì sao request đồng thời tự chờ ở unique index.
-- Biết khi nào phải chuyển sang hai pha `IN_PROGRESS` → `COMPLETED` và cái giá của nó.
-- Giải thích được vì sao distributed lock không thay được idempotency.
+- [ ] Retry là bắt buộc; chỉ có exactly-once processing, không có exactly-once delivery.
+- [ ] Conditional update, unique constraint hay bảng dedupe: dedupe phải cùng transaction.
+- [ ] Idempotency-Key ba nhánh: claim, replay, `422`; request trùng chờ ở unique index.
+- [ ] Có lời gọi ra ngoài: hai pha `IN_PROGRESS` → `COMPLETED`, truyền key xuống.
+- [ ] `request_id` không UNIQUE thì không chống trùng gì.
+- [ ] Distributed lock không thay được idempotency.
 
 ## Từ vựng tiếng Anh
 

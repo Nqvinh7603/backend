@@ -11,16 +11,16 @@ tags: [loops, call-stack, variable-scope, pass-by-value, recursion]
 
 > **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · **5. Loops and methods** · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
-This post covers two things every program needs: **doing something many times** (loops) and **splitting code into small reusable pieces** (methods). Afterwards you'll be able to explain the call stack, variable scope and why Java is always pass-by-value, three interview favourites. Read [operators and branching](/en/posts/toan-tu-va-re-nhanh-java) first; next up is [arrays and strings](/en/posts/mang-va-chuoi-java), and this lays the groundwork for the [data structures](/en/posts/cau-truc-du-lieu) and [algorithms](/en/posts/thuat-toan-co-ban) posts.
+This post covers **doing something many times** (loops) and **splitting code into small reusable pieces** (methods), plus three interview favourites: the call stack, variable scope and why Java is always pass-by-value. Read [operators and branching](/en/posts/toan-tu-va-re-nhanh-java) first; next up is [arrays and strings](/en/posts/mang-va-chuoi-java), and this lays the groundwork for the [data structures](/en/posts/cau-truc-du-lieu) and [algorithms](/en/posts/thuat-toan-co-ban) posts.
 
 :::summary
-- `while` checks first (may run 0 times), `do-while` runs first (at least once), `for` packs init; condition; update into one line.
-- The #1 trap: `continue` in `for` still runs `i++`; in `while`/`do-while` it jumps straight to the condition, skips the increment, and the loop never ends.
-- Two nested loops are usually O(n²); with n = 10⁵ that's 10¹⁰ operations, which won't finish in time.
-- Each method call pushes a stack frame (parameters, locals, return address); recursion that goes too deep throws `StackOverflowError`.
-- Java is **only pass-by-value**: for objects, the reference is copied. Changing the object's contents is visible to the caller; reassigning the parameter is not.
+- `while` checks first (may run 0 times), `do-while` runs at least once.
+- The #1 trap: `continue` in `for` still runs `i++`; in `while` it skips the increment: an infinite loop.
+- Two nested loops are usually O(n²): n = 10⁵ means 10¹⁰ operations.
+- Each method call pushes a stack frame; recursion too deep throws `StackOverflowError`.
+- Java is **only pass-by-value**: for objects, the reference is copied. Changing contents is visible to the caller; reassigning is not.
 
-**Picture it:** passing an object to a method is like handing someone a photocopy of your home address. If they repaint your house you'll see it, but if they scribble a new address on their slip, your house doesn't move.
+**Picture it:** a photocopy of your home address: if they repaint the house you see it; if they scribble a new address on the slip, the house doesn't move.
 :::
 
 ::::sheet
@@ -94,9 +94,7 @@ reassign(data);     // still [20, 10]
 
 ## 1. Loops
 
-**Key idea:** when some statements need to run repeatedly, wrap them in a loop instead of copying them. Every loop needs a stop condition and a statement that changes it, so the loop is guaranteed to end.
-
-A recipe for any loop: (1) identify the statements that repeat, (2) wrap them in a loop, (3) write the stop condition and the statement that updates the control variable.
+**Key idea:** wrap the statements that repeat in a loop instead of copying them; every loop needs a stop condition and a statement that changes it.
 
 ### while and do-while
 
@@ -117,9 +115,13 @@ do {
 } while (choice < 1 || choice > 3);
 ```
 
+Common bugs: **a wrong condition** (`<=` instead of `<`, *off-by-one*) or **a body that never changes the condition** (an infinite loop).
+
+::::deep[do-while and busy-waiting]
 - `do-while` fits the "keep asking until the input is valid" pattern.
-- Loop bugs usually come from two places: **a wrong condition** (`<=` instead of `<`, the classic *off-by-one*, being out by exactly one) or **a body that never changes the condition** (an infinite loop).
-- An empty body is legal, as in `while (!ready()) ;`. But this kind of *busy-waiting* (the CPU spinning just to ask "done yet?") burns CPU.
+- *Off-by-one*: out by exactly one.
+- An empty body like `while (!ready()) ;` is *busy-waiting*: the CPU spins just to ask "done yet?".
+::::
 
 ### for and for-each
 
@@ -135,7 +137,7 @@ for (int price : prices) {             // for-each: no index, and you can't reas
 ```
 
 :::tradeoff[Indexed `for` vs for-each]{level=junior}
-Use `for` when you know the number of iterations or need the index; use for-each when you just read each element in turn. With a `List`, for-each runs on an `Iterator`: removing elements inside the loop throws `ConcurrentModificationException`. Use `list.removeIf(...)` instead.
+`for` when you need the index; for-each when you just read each element. With a `List`, for-each runs on an `Iterator`: removing inside the loop throws `ConcurrentModificationException`; use `list.removeIf(...)`.
 :::
 
 ### Nested loops
@@ -149,9 +151,11 @@ for (int i = 1; i <= 9; i++) {
 }
 ```
 
-The inner print runs `1 + 2 + … + 9 = 45` times, which is n(n+1)/2. Counting operations like this is how you estimate complexity: two nested loops are usually O(n²), and with n = 10⁵ that's 10¹⁰ operations, which won't finish in time.
+The inner print runs `1 + 2 + … + 9 = 45` times, which is n(n+1)/2: O(n²). Don't nest more than three levels; extract a method or change the algorithm (a `HashMap`, sorting...).
 
-A common rule of thumb: don't nest more than three levels; beyond that, extract a method or change the algorithm (a `HashMap`, sorting...). The triangle above is a variant; the full 9×9 multiplication grid is exercise 3.
+::::deep[Why O(n²) won't finish in time]
+With n = 10⁵, two nested loops mean 10¹⁰ operations, which won't finish in time. The full 9×9 multiplication grid is exercise 3.
+::::
 
 ### break, continue and labels
 
@@ -170,7 +174,11 @@ for (int[] row : grid) {
 }
 ```
 
-`break` leaves the nearest loop; `break outer` leaves the loop carrying the *label* (a name written before the loop) `outer`. `continue` only skips the rest of the current iteration.
+| Statement | Effect |
+| --- | --- |
+| `break` | Leaves the nearest loop |
+| `break outer` | Leaves the loop carrying the *label* (a name written before the loop) `outer` |
+| `continue` | Skips the rest of the current iteration |
 
 ::::deep[Two classic examples: predict the output before you run them]
 ```java
@@ -195,7 +203,7 @@ In the second example, `number++` comes **before** `continue`, so the `while` lo
 ::::
 
 :::pitfall[`continue` in a `while` loop can skip the increment and loop forever]{level=junior}
-After `continue`, a `while`/`do-while` loop jumps straight to the condition, whereas a `for` loop runs its update (`i++`) first and then checks. So `continue` in a `while` loop whose increment sits at the end of the body loops forever:
+After `continue`, `while`/`do-while` jumps straight to the condition, whereas `for` runs `i++` first and then checks. An increment at the end of a `while` body means an infinite loop:
 
 ```java
 int i = 0;
@@ -208,7 +216,7 @@ while (i < 10) {
 
 ## 2. Methods
 
-**Key idea:** group a block of code that does **one thing** into a method so it's reusable, readable and testable. In Java every "function" is a **method**, because it has to live inside a class.
+**Key idea:** group code that does **one thing** into a method so it's reusable, readable and testable; in Java every "function" is a **method** because it lives inside a class.
 
 ```java
 //  modifier  return type  name       parameters
@@ -222,10 +230,9 @@ static void printReceipt(String customer) {   // void: returns nothing
 }
 ```
 
-`static` methods are called through the class name; instance methods are called on an object (see the [OOP post](/en/posts/lap-trinh-huong-doi-tuong)). A **signature** is the name plus the parameter types. The return type isn't part of it, so you can't overload two methods that differ only in return type.
+A **signature** is the name plus the parameter types, not the return type: you can't overload two methods that differ only in return type. `static` methods are called through the class name, instance methods on an object ([OOP post](/en/posts/lap-trinh-huong-doi-tuong)).
 
-The parts of a method, with the English terms you'll meet:
-
+::::deep[The parts of a method]
 ```java
 public static int max(int num1, int num2) {   // method header
     int result = num1 > num2 ? num1 : num2;    // method body: everything inside {}
@@ -240,13 +247,16 @@ int z = max(x, y);                             // x and y are arguments
 | **Method header** | modifiers, return type, name, parameter list | `public static int max(int num1, int num2)` |
 | **Method body** | the statements inside `{}` | the two lines inside |
 | **Formal parameter** (usually just *parameter*) | a variable declared in the header | `num1`, `num2` |
-| **Actual parameter / argument** | the value passed at the call site; it is *copied* into the parameter, which is why Java is pass-by-value | `x`, `y` |
+| **Actual parameter / argument** | the value passed at the call site | `x`, `y` |
 | **Method signature** | name + parameter types | `max(int, int)` |
 | **Return value** | what `return` hands back to the caller | assigned to `z` |
 
+The argument is *copied* into the parameter, which is why Java is pass-by-value.
+::::
+
 ### The call stack and stack frames
 
-Each method call pushes a **stack frame** (a slot holding the parameters, the local variables and the return address) onto the current thread's stack. When the method finishes, its frame is popped. Think of a stack of plates: the last one put on is the first one taken off (LIFO, last in first out).
+**Key idea:** each call pushes a **stack frame** (parameters, local variables, return address) onto the thread's stack and pops it when done: LIFO (last in first out).
 
 ```mermaid
 sequenceDiagram
@@ -259,19 +269,22 @@ sequenceDiagram
   total-->>main: return 108.0 [pop frame total]
 ```
 
-What this means in practice:
+Each thread's stack is roughly 512 KB–1 MB (tuned with `-Xss`); recursion that goes too deep throws `StackOverflowError`.
 
-- Every thread has its own stack (roughly 512 KB–1 MB by default, tuned with `-Xss`). Recursion that goes too deep throws `StackOverflowError`.
-- Local variables live on the stack, so each thread has its own copy and needs no synchronization. Objects live on the heap and can be shared between threads.
-- In an exception's stack trace, the top line is the most recently pushed frame.
-- Since Java 21, virtual threads (lightweight threads managed by the JVM) keep their stacks on the heap, which is how you can have millions of them. The frame model is unchanged.
+::::deep[Other consequences of the call stack]
+| Consequence | Details |
+| --- | --- |
+| Locals are per thread | They live on the stack, no synchronization needed; objects live on the heap and can be shared |
+| Stack traces | The top line is the most recently pushed frame |
+| Virtual threads (Java 21) | The JVM keeps their stacks on the heap, so you can have millions; the frame model is unchanged |
+| A stack of plates | The last one put on is the first one taken off |
+::::
 
 ### Variable scope
 
-- A **local variable** lives only inside the method (or `{}` block) that declares it; other methods can't see it.
-- A **parameter** is really a local variable that gets its value at call time.
-- A variable declared in `for (int i...)` or inside a loop body exists only within that loop, so two separate loops can both use `i`.
-- Java **forbids shadowing** a local variable that is still in scope: you can't declare `i` in a loop if a local `i` was declared *above* it. A local `i` declared *after* the loop is fine, because the loop's `i` is out of scope by then.
+**Key idea:** a local variable (parameters included) lives only inside the method or `{}` block that declares it.
+
+A variable declared in `for (int i...)` exists only in that loop; Java **forbids shadowing** a local still in scope. Locals captured by a lambda or an anonymous class must be *effectively final* (assigned exactly once).
 
 ```java
 static void demo() {
@@ -282,12 +295,12 @@ static void demo() {
 }
 ```
 
-Local variables captured by a lambda or an anonymous class must be *effectively final*, meaning assigned exactly once.
-
 ### Java is always pass-by-value
 
+**Key idea:** Java **only passes by value**; for reference types, the copied value is the reference.
+
 :::pitfall[Java is always pass-by-value, even for objects]{level=junior}
-This is easy to misread, so here's the precise version: Java **only passes by value**. For primitives, the copied value is the number itself. For reference types (arrays, objects), the copied value is the **reference**. Therefore:
+Primitives: the number is copied; arrays and objects: the **reference** is copied.
 
 ```java
 static void swap(int a, int b) { int t = a; a = b; b = t; }       // swaps only the copies
@@ -319,8 +332,12 @@ flowchart LR
 ```
 
 :::tradeoff[Mutating an argument vs returning a new value]{level=mid}
-With real pass-by-reference, a method that reassigns its parameter (`arr = new int[]{0, 0}`) would make the caller's `data` point to the new array. It doesn't, which proves Java passes by value. In API design, a method that quietly mutates an array or list passed in by the caller has a *side effect* (it changes state outside itself) that breeds bugs. Prefer returning a new object, or make it explicit in the name (`sortInPlace`).
+A method that quietly mutates an array or list the caller passed in has a *side effect* that breeds bugs: return a new object, or say so in the name (`sortInPlace`).
 :::
+
+::::deep[Proof of pass-by-value]
+With real pass-by-reference, `arr = new int[]{0, 0}` would make the caller's `data` point to the new array; it doesn't, so Java passes by value. *Side effect*: changing state outside the method.
+::::
 
 ## Exercises
 
@@ -328,9 +345,9 @@ All solutions were run on JDK 21.
 
 ### Loops and methods
 
-**1. Read numbers until the user enters 0, then print the sum.**
+**1. Read numbers until 0, then print the sum.**
 
-**2. Addition quiz:** generate two random numbers and keep asking for their sum until the user gets it right.
+**2. Addition quiz:** generate two random numbers, ask for the sum until it's right.
 
 ::::deep[Solutions to exercises 1–2]
 ```java
@@ -361,7 +378,7 @@ System.out.println("Correct after " + attempts + " attempt(s).");
 ```
 ::::
 
-**3. Print the full 9×9 multiplication grid**: a title line, a header row with 1 … 9, a horizontal rule, then nine rows of the form `i |` followed by `i×1 … i×9`. The innermost print runs 9 × 9 = 81 times: O(n²).
+**3. Print the 9×9 multiplication grid**: a title line, a header row 1 … 9, a horizontal rule, then nine rows `i |` followed by `i×1 … i×9`. The innermost print runs 9 × 9 = 81 times: O(n²).
 
 A follow-up question: with `for (int i = 0; i < 10; i++)` around `for (int j = 0; j < i; j++)`, how many times does the inner print run? The inner loop runs 0, 1, …, 9 times, so `0 + 1 + … + 9 = 45`, exactly the number of cells in the triangular table from the nested-loops section.
 
@@ -405,13 +422,13 @@ What a senior would improve:
 - Move the table building into a method that returns a `String` (via `StringBuilder`) so it can be unit-tested, keeping the console printing outside.
 ::::
 
-**4. Greatest common divisor of two numbers** (16 and 24 give 8). Euclid's algorithm: `gcd(a, b) = gcd(b, a mod b)`, stopping when `b = 0`. That is O(log min(a, b)); trying every candidate from min(a, b) downwards is O(n), far slower for 9-digit numbers.
+**4. GCD of two numbers** (16 and 24 give 8). Euclid: `gcd(a, b) = gcd(b, a mod b)`, stopping when `b = 0`. O(log min(a, b)); trying every candidate from min(a, b) downwards is O(n), far slower for 9-digit numbers.
 
-**5. Palindromes** (strings that read the same both ways): `noon` and `et4554te` are true, `radix` is false. Use *two pointers* (one index from the start, one from the end, moving inwards): O(n) time, O(1) extra memory.
+**5. Palindromes** (same both ways): `noon` and `et4554te` are true, `radix` is false. Use *two pointers* (one from the start, one from the end, moving inwards): O(n) time, O(1) extra memory.
 
-**6. Print the first 50 primes.** **A common example starts with "1, 2, 3, 5…", but 1 is not prime.** A prime is greater than 1 and has exactly two divisors, 1 and itself. If you need every prime below a large N, use the **sieve of Eratosthenes**, O(N log log N).
+**6. Print the first 50 primes.** **A common example starts "1, 2, 3, 5…", but 1 is not prime**: a prime is greater than 1 and has exactly two divisors, 1 and itself. If you need every prime below a large N, use the **sieve of Eratosthenes**, O(N log log N).
 
-**7. Convert hexadecimal to decimal.** Walk from left to right, computing `result = result * 16 + digit` at each step (Horner's method). At work, use the built-in `Integer.parseInt("1A", 16)`; write it yourself to understand the algorithm.
+**7. Hex to decimal.** Left to right, compute `result = result * 16 + digit` at each step (Horner's method). At work, use `Integer.parseInt("1A", 16)`; write it yourself to understand the algorithm.
 
 ::::deep[Solutions to exercises 4–7: gcd, palindrome, primes, hex]
 ```java
@@ -472,17 +489,17 @@ static int hexToDecimal(String hex) {
 ```
 ::::
 
-**8. GCD and LCM for several pairs** (each number has at most 9 digits; the first line gives the number of test cases). Sample: input `2` / `12 34` / `1234 5678` gives output `2 204` / `2 3503326`.
+**8. GCD and LCM for several pairs** (at most 9 digits; the first line is the test count). Sample: input `2` / `12 34` / `1234 5678` gives output `2 204` / `2 3503326`.
 
 :::pitfall[`a * b / gcd(a, b)` can overflow: divide before multiplying]{level=mid}
-The LCM of two 9-digit numbers can reach about 10¹⁸. That still fits in a `long`, but the intermediate product `a * b` can overflow. You must **divide before multiplying**:
+The LCM of two 9-digit numbers can reach about 10¹⁸: it fits in a `long`, but the intermediate product `a * b` can overflow. **Divide before multiplying**:
 
 ```java
 static long lcm(long a, long b) { return a / gcd(a, b) * b; }   // not a * b / gcd
 ```
 :::
 
-**9. Count the even divisors of N (N ≤ 10⁹, up to 100 test cases).** Checking every number from 1 to N is 10⁹ × 100 operations, far too slow.
+**9. Count the even divisors of N (N ≤ 10⁹, up to 100 test cases).** Checking 1 to N is 10⁹ × 100 operations, far too slow.
 
 The insight: an odd N has no even divisors. For an even N, every even divisor has the form `2k` where `k` divides `N/2`, so you only count the divisors of `N/2`, in O(√N). Sample: N = 9 gives 0 (9 is odd) and N = 8 gives 3 (the even divisors 2, 4 and 8).
 
@@ -517,9 +534,9 @@ I cross-checked `countEvenDivisors` against brute force for every n < 500.
 
 ### Loop exercises
 
-Five short ones: sum 1 to 100 with `for`, print the even numbers from 2 to 20 with `while`, ask for a password with `do-while` until it's right. The last two: find the first multiple of 7 in 1..100 with `break`, and print the even numbers from 1 to 10 with `continue`.
+Five short ones: sum 1 to 100 with `for`; even numbers from 2 to 20 with `while`; ask for a password with `do-while` until it's right; the first multiple of 7 in 1..100 with `break`; even numbers from 1 to 10 with `continue`.
 
-- **Easy to get wrong:** the `if (i == 5) break;` loop is often assumed to print `1 2 4 5`. The correct output is `1 2 3 4`, because `break` stops before 5 is printed. `1 2 4 5` belongs to the `continue` example that skips 3.
+- **Easy to get wrong:** `if (i == 5) break;` prints `1 2 3 4`, not `1 2 4 5` (that's the `continue` example that skips 3).
 - A real system never compares plaintext passwords: store a hash (bcrypt, Argon2) and let the library verify it.
 
 ::::deep[Solutions to the five short loop exercises]
@@ -551,16 +568,14 @@ for (int i = 1; i <= 10; i++) {
 
 ### Lab 02: a score manager
 
-The task:
+1. Keep reading scores from 0 to 10 in a `do-while` loop; reject out-of-range values with `continue`; stop on `-1`. Keep a running total and count.
+2. A menu driven by `switch`. Option 1: the average rounded to 2 decimals. Option 2: the grade (from 9: Excellent, from 8: Very good, from 6.5: Good, from 5: Average, below 5: Weak). Option 3: exit with `return`.
 
-1. Let the user keep entering scores from 0 to 10 in a `do-while` loop; reject out-of-range values with `continue`; stop on `-1`. Keep a running total and count.
-2. Then show a menu driven by `switch`. Option 1 prints the average rounded to 2 decimals. Option 2 prints the grade (from 9: Excellent, from 8: Very good, from 6.5: Good, from 5: Average, below 5: Weak). Option 3 exits with `return`.
-
-Three things to notice:
-
+::::deep[What to notice in Lab 02]
 - `continue` inside `do-while` jumps to the **condition** `while (score != STOP)`, not back to the top of the body. When the user types `-1`, the condition is false, so the loop ends without adding `-1` to the total.
 - Edge case: if the user types `-1` straight away, `count == 0`; dividing a `double` by zero gives `NaN`, so check first. The menu sits in a loop so you can pick several options.
 - What a senior would improve: pull `classify` and the average calculation out so they can be unit-tested (including the boundaries 5, 6.5, 8 and 9). Use an `enum` for grades instead of strings. As the program grows, avoid `return` deep inside `main`: keep `main` as a coordinator and put the logic in methods that return values.
+::::
 
 ::::deep[Solution to Lab 02 and a sample run]
 ```java
@@ -633,11 +648,12 @@ Running it with `9, 5, -3, 11, abc, 8.5, -1` and then choosing `1`, `2`, `7`, `3
 
 ## Remember
 
-- Explain how `while`, `do-while` and `for` differ and when to use each.
-- Know where `for` and `while` jump after `continue`, and why a `while` loop can then run forever.
-- Draw the call stack when `main` calls `total` calls `tax`, and say when you hit `StackOverflowError`.
-- Prove Java is only pass-by-value using `swapFirstTwo` and `reassign`.
-- Know why the LCM must be written `a / gcd * b`, not `a * b / gcd`.
+- [ ] `while` checks first, `do-while` runs at least once, `for` packs init; condition; update.
+- [ ] After `continue`, `for` runs `i++` but `while` jumps straight to the condition: easy infinite loop.
+- [ ] Two nested loops are usually O(n²); don't nest more than three levels.
+- [ ] Draw the call stack when `main` calls `total` calls `tax`; recursion too deep throws `StackOverflowError`.
+- [ ] Java is only pass-by-value: `swapFirstTwo` changes the array, `reassign` doesn't.
+- [ ] Write the LCM as `a / gcd * b`, not `a * b / gcd`.
 
 ## Useful phrases for interviews
 

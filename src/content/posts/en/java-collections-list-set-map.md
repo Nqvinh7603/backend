@@ -11,15 +11,15 @@ tags: [java-collections, arraylist, hashset, hashmap, equals-hashcode]
 
 > **Data structures** series: [1. Arrays, linked lists, stacks, queues](/en/posts/cau-truc-du-lieu) · **2. List, Set, Map** · [3. TreeMap, Comparator, iterators](/en/posts/treemap-comparator-va-iterator) · [4. Inside ArrayList and HashMap](/en/posts/java-collections-ben-trong-jdk)
 
-[Part 1](/en/posts/cau-truc-du-lieu) covered arrays, linked lists, stacks and queues as concepts; this part is the API every Java codebase uses: the **Java Collections Framework**. By the end you can pick the right `List`/`Set`/`Map`/`Queue`, avoid the traps in `ArrayList`, `HashSet` and `HashMap`, and use the Java 8 methods such as `merge` and `computeIfAbsent`. Ordered data (`TreeSet`, `TreeMap`, `Comparator`) and iterators are in [part 3](/en/posts/treemap-comparator-va-iterator); how `ArrayList` grows and how `HashMap` hashes and resizes is in [part 4](/en/posts/java-collections-ben-trong-jdk).
+[Part 1](/en/posts/cau-truc-du-lieu) covered arrays, linked lists, stacks and queues as concepts; this part is the API every Java codebase uses: the **Java Collections Framework**. Ordered data (`TreeSet`, `TreeMap`, `Comparator`) and iterators are in [part 3](/en/posts/treemap-comparator-va-iterator); how `ArrayList` grows and how `HashMap` hashes and resizes is in [part 4](/en/posts/java-collections-ben-trong-jdk).
 
 :::summary
-- `List`: ordered, duplicates allowed. `Set`: no duplicates. `Map`: key/value, and it does **not** extend `Collection`. `Queue`/`Deque`: removal in FIFO, LIFO or priority order.
-- Declare with the interface (`List<String> x = new ArrayList<>()`) so swapping the implementation is a one-line change.
+- `List` is ordered with duplicates; `Set` has no duplicates; `Map` is key/value and does **not** extend `Collection`.
+- `Queue`/`Deque`: removal in FIFO, LIFO or priority order.
+- Declare with the interface (`List<String> x = new ArrayList<>()`): swapping the implementation is a one-line change.
 - `HashSet` = a `HashMap` that only uses keys: `hashCode` picks the bucket, `equals` decides duplicates.
 - #1 trap: overriding `equals` but not `hashCode` lets a set hold two "equal" objects.
-- Removing inside a for-each throws `ConcurrentModificationException`; use `removeIf` or `iterator.remove()`.
-- `list.remove(1)` on a `List<Integer>` removes by **index**; `removeAll(big ArrayList)` is O(n·m), so wrap the argument in a `HashSet`.
+- Removing inside a for-each throws `ConcurrentModificationException`; `list.remove(1)` on a `List<Integer>` removes by **index**.
 - `merge`/`computeIfAbsent` replace "`get`, check for `null`, `put`"; a function returning `null` removes the entry.
 
 **Picture it:** a `List` is a numbered queue of people, a `Set` is a guest list (each person once), a `Map` is a phone book you look up by name.
@@ -93,10 +93,7 @@ Replace "`get`, check `null`, `put`" with the newer methods. A function in `merg
 
 ## 1. The Java Collections Framework
 
-**Key idea:** Java has two container families: a `Collection` holds a group of elements, a `Map` holds key/value pairs. Pick the interface by the property your data needs: order, uniqueness, or lookup by key.
-
-- **Collection**: a group of elements (`List`, `Set`, `Queue`/`Deque`).
-- **Map**: key/value pairs. `Map` does **not** extend `Collection`.
+**Key idea:** a `Collection` holds a group of elements, a `Map` holds key/value pairs and does **not** extend `Collection`; pick by whether you need order, uniqueness or lookup by key.
 
 ```mermaid
 flowchart TB
@@ -117,33 +114,38 @@ flowchart TB
   Map --> SortedMap --> TreeMap
 ```
 
-| Interface | What it guarantees | Use it when | Real-world example | Usual class |
-| --- | --- | --- | --- | --- |
-| `List` | Ordered, indexed, duplicates allowed | You need insertion order or access by position | Students in sign-up order | `ArrayList` |
-| `Set` | No duplicates (by `equals` or by `compareTo`) | You need uniqueness or "have I seen this?" | Registered emails, employee IDs | `HashSet`, `LinkedHashSet`, `TreeSet` |
-| `Map` | Key/value pairs, unique keys | You look things up by key | Phone book number → name, cart product ID → quantity | `HashMap`, `LinkedHashMap`, `TreeMap` |
-| `Queue`/`Deque` | Removal in FIFO, LIFO or priority order | You process items one at a time | Outgoing email queue, "Back" history | `ArrayDeque`, `PriorityQueue` |
+| Interface | What it guarantees | Usual class |
+| --- | --- | --- |
+| `List` | Ordered, indexed, duplicates allowed | `ArrayList` |
+| `Set` | No duplicates (by `equals` or by `compareTo`) | `HashSet`, `LinkedHashSet`, `TreeSet` |
+| `Map` | Key/value pairs, unique keys | `HashMap`, `LinkedHashMap`, `TreeMap` |
+| `Queue`/`Deque` | Removal in FIFO, LIFO or priority order | `ArrayDeque`, `PriorityQueue` |
 
-A good habit: declare variables with the **interface** (`List<String> names = new ArrayList<>()`), not the concrete class. Everything after that line depends only on the `List` contract, so switching implementations (say, to `CopyOnWriteArrayList`) is a one-line change.
+Declare variables with the **interface** (`List<String> names = new ArrayList<>()`): switching implementations (say, to `CopyOnWriteArrayList`) is a one-line change.
+
+::::deep[When to use each interface]
+| Interface | Use it when | Real-world example |
+| --- | --- | --- |
+| `List` | You need insertion order or access by position | Students in sign-up order |
+| `Set` | You need uniqueness or "have I seen this?" | Registered emails, employee IDs |
+| `Map` | You look things up by key | Phone book number → name, cart product ID → quantity |
+| `Queue`/`Deque` | You process items one at a time | Outgoing email queue, "Back" history |
+
+- Declaring with the interface means everything after that line depends only on the `List` contract, not the concrete class.
+::::
 
 ### 1.1. Collection and List
 
-**Key idea:** `Collection` is the root interface (`add`, `remove`, `contains`, `size`...); `List` adds ordering, allows duplicates and adds positional methods. The bulk operations (`addAll`, `removeAll`, `retainAll`...) do set algebra, but they modify the collection you call them on.
+**Key idea:** `List` adds ordering and positional methods; the bulk operations (`addAll`, `removeAll`, `retainAll`...) do set algebra, but they modify the collection you call them on.
 
-- `Collection`: `add`, `remove`, `contains`, `size`, `isEmpty`, `iterator`, `stream`...
-- `List` adds: `get(i)`, `set(i, e)`, `add(i, e)`, `remove(i)`, `indexOf`, `lastIndexOf`, `subList`.
-
-**Bulk operations** are methods that take a whole other collection. The first four return a `boolean` meaning "did **this collection change**", not "did it succeed":
+A bulk operation's `boolean` result means "did **this collection change**", not "did it succeed".
 
 | Method | What it does | Set-theory equivalent |
 | --- | --- | --- |
 | `addAll(c)` | Adds every element of `c` | Union (for a `Set`) |
-| `containsAll(c)` | Does it contain **every** element of `c` (read-only) | Subset check |
-| `removeAll(c)` | Removes every element that is in `c` | Difference `A \ B` |
-| `retainAll(c)` | Keeps only the elements that are in `c` | Intersection `A ∩ B` |
-| `clear()` | Removes everything | |
-| `toArray()` / `toArray(T[])` | Copies into an array | |
-| `equals(o)` | Compares content per the sub-interface's contract | |
+| `containsAll(c)` | Contains **every** element of `c`? (read-only) | Subset test |
+| `removeAll(c)` | Removes every element found in `c` | Difference `A \ B` |
+| `retainAll(c)` | Keeps only elements found in `c` | Intersection `A ∩ B` |
 
 ```java
 List<String> backend  = new ArrayList<>(List.of("java", "sql", "git", "docker"));
@@ -165,15 +167,28 @@ new ArrayList<>(List.of(1, 2)).equals(new LinkedList<>(List.of(1, 2))); // true:
 List.of(1, 2).equals(List.of(2, 1));                                     // false
 ```
 
-Copy first if you need the original, as above. Calling `retainAll` on a `List.of(...)` (an immutable list, one you can't modify) throws `UnsupportedOperationException`.
+Copy first if you need the original. `retainAll` on a `List.of(...)` (immutable) throws `UnsupportedOperationException`.
 
 :::pitfall[`removeAll`/`retainAll` with a large List argument can be O(n·m)]{level=mid}
-`a.removeAll(b)` calls `b.contains(x)` for every element of `a`. If `b` is an `ArrayList`, each `contains` is O(m), so the total is O(n·m): two lists of 100,000 elements means about 10¹⁰ comparisons and a request that hangs for tens of seconds. Fix: wrap the argument in `new HashSet<>(b)` (O(m) to build, O(1) per `contains`), giving O(n + m), provided the elements have correct `equals`/`hashCode`. The same applies to `retainAll` and `containsAll`.
+`a.removeAll(b)` calls `b.contains(x)` for every element of `a`: with `b` an `ArrayList` that's O(n·m), and two lists of 100,000 elements mean ~10¹⁰ comparisons. Wrap it in `new HashSet<>(b)`: O(n + m), provided `equals`/`hashCode` are correct. Same for `retainAll` and `containsAll`.
 :::
+
+::::deep[The rest of Collection and List]
+- `Collection`: `add`, `remove`, `contains`, `size`, `isEmpty`, `iterator`, `stream`...
+- `List` adds: `get(i)`, `set(i, e)`, `add(i, e)`, `remove(i)`, `indexOf`, `lastIndexOf`, `subList`.
+
+| Method | What it does |
+| --- | --- |
+| `clear()` | Removes everything |
+| `toArray()` / `toArray(T[])` | Copies into an array |
+| `equals(o)` | Compares contents per the subinterface's contract |
+
+- Two 100,000-element lists through `removeAll` hang a request for tens of seconds; `new HashSet<>(b)` costs O(m) to build, O(1) per `contains`.
+::::
 
 ### 1.2. ArrayList
 
-**Key idea:** `ArrayList` is a dynamic array (an array that grows itself when full) implementing `List`. There are four ways to iterate; to remove while iterating, use only `iterator.remove()` or `removeIf`.
+**Key idea:** a dynamic array (grows itself when full) implementing `List`; there are four ways to iterate, and to remove while iterating use only `iterator.remove()` or `removeIf`.
 
 ```java
 List<String> names = new ArrayList<>(List.of("An", "Binh", "Chi"));
@@ -193,11 +208,11 @@ names.forEach(System.out::println);              // 4. forEach + lambda (Java 8+
 ```
 
 :::pitfall[Removing inside an enhanced for loop throws `ConcurrentModificationException`]{level=junior}
-Calling `names.remove(...)` **inside** an enhanced for loop (e.g. on an `ArrayList`) throws `ConcurrentModificationException`. Use `iterator.remove()` or `names.removeIf(n -> n.startsWith("B"))`.
+Calling `names.remove(...)` inside an enhanced for loop over an `ArrayList` is the bug; use `iterator.remove()` or `names.removeIf(n -> n.startsWith("B"))`.
 :::
 
 :::pitfall[`list.remove(1)` on a `List<Integer>` removes by index, not by value]{level=junior}
-On a `List<Integer>`, `list.remove(1)` removes the element at **index 1**; you need `list.remove(Integer.valueOf(1))` to remove the **value 1**.
+`list.remove(1)` removes the element at **index 1**; `list.remove(Integer.valueOf(1))` removes the **value 1**.
 :::
 
 ### 1.3. The Collections utility class
@@ -246,7 +261,7 @@ boolean noCommon = Collections.disjoint(List.of(1, 2), Set.of(3, 4)); // true: n
 
 ### 1.4. The Stack class and Queue
 
-**Key idea:** `java.util.Stack` (`push`, `pop`, `peek`, `empty`, `search`) is a legacy class from Java 1.0 that extends `Vector`. `Queue` is an interface; common implementations are `ArrayDeque`, `LinkedList` and `PriorityQueue`.
+**Key idea:** `java.util.Stack` (`push`, `pop`, `peek`, `empty`, `search`) is a legacy Java 1.0 class extending `Vector`; `Queue` is an interface, usually `ArrayDeque`, `LinkedList` or `PriorityQueue`.
 
 ```java
 Stack<Integer> st = new Stack<>();
@@ -259,17 +274,22 @@ st.isEmpty();   // false, inherited from Vector, same meaning
 ```
 
 :::til[`Stack.search` returns a 1-based distance from the top, not an index]{level=junior}
-`search(o)` returns where `o` sits counting from the **top**, starting at **1**, or `-1` if it's absent; it compares with `equals`. After `push(1)`, `push(2)`, `push(3)`, `search(3) == 1` and `search(1) == 3`, while `indexOf(3) == 2` (inherited from `Vector`, counting from the bottom, starting at 0). `empty()` is the legacy name, `isEmpty()` comes from `Vector`/`Collection`, same answer. `ArrayDeque` has no `search`; use `contains` or walk it yourself.
+`search(o)` returns where `o` sits counting from the **top**, starting at **1** (absent: `-1`). After `push(1)`, `push(2)`, `push(3)`: `search(3) == 1`, `search(1) == 3`, but `indexOf(3) == 2` (from `Vector`, counting from the bottom, from 0).
 :::
 
-- `Queue`: `ArrayDeque`, `LinkedList`, `PriorityQueue` (removes by priority, not FIFO), and the `BlockingQueue` family for concurrency.
+- `PriorityQueue` removes by priority, not FIFO; concurrency has the `BlockingQueue` family.
+
+::::deep[More on Stack: empty, isEmpty, search]
+- `empty()` is the legacy name, `isEmpty()` comes from `Vector`/`Collection`, same answer.
+- `search` compares with `equals`. `ArrayDeque` has no `search`; use `contains` or walk it yourself.
+::::
 
 ### 1.5. Set and HashSet
 
-**Key idea:** a `Set` never holds two elements with `e1.equals(e2)`. `HashSet` uses `hashCode` to pick a bucket (a slot in the hash table) and `equals` to decide duplicates, so the class must override **both**.
+**Key idea:** a `Set` never holds two elements with `e1.equals(e2)`; `HashSet` needs **both** `hashCode` (picks the bucket) and `equals` (decides duplicates) overridden.
 
 :::pitfall[Overriding `equals` without `hashCode` lets a HashSet hold duplicates]{level=junior}
-For `HashSet` to treat two objects as "the same" the way you intend, the class must override **both** `equals()` **and** `hashCode()`. Override only `equals` and two equal objects can land in different buckets and both stay in the set.
+Two objects equal by `equals()` but with different `hashCode()` land in different buckets, and the set keeps both.
 :::
 
 ```java
@@ -282,14 +302,14 @@ emails.add(new Email("a@x.com"));
 System.out.println(emails.size()); // 1
 ```
 
-**What `set.add(x)` does.** A `HashSet` is really a `HashMap` that only uses the keys, so `add` goes through the four steps of `HashMap.put`:
+A `HashSet` is really a `HashMap` that only uses the keys, so `set.add(x)` goes through the four steps of `HashMap.put`:
 
-1. Call `x.hashCode()` to get an integer.
-2. Turn it into a **bucket**. If the bucket is empty, put `x` there and you're done.
-3. If the bucket already holds elements (a collision), walk through them.
-4. Call `equals` against each one. If any equals `x`, **nothing is added** (`add` returns `false`); otherwise `x` joins the bucket.
-
-Some beginner material claims that without `hashCode` "every element ends up in one bucket". That's wrong: `Object`'s default `hashCode` is based on identity and spreads objects out nicely. The real bug is that two objects that are **equal** by `equals` get different hashes, land in different buckets, and the set keeps **both**. The hash table details (bit mixing, treeification, resizing) are in [part 4](/en/posts/java-collections-ben-trong-jdk).
+| Step | What happens |
+| --- | --- |
+| 1 | `x.hashCode()` gives an integer |
+| 2 | Turn it into a **bucket**; if empty, put `x` there, done |
+| 3 | Bucket already holds elements (collision): walk them |
+| 4 | If one `equals` `x`, **nothing is added** (`add` returns `false`); otherwise add it |
 
 | | `HashSet` | `LinkedHashSet` | `TreeSet` |
 | --- | --- | --- | --- |
@@ -299,13 +319,15 @@ Some beginner material claims that without `hashCode` "every element ends up in 
 | `null` element | One | One | No (natural ordering throws `NullPointerException`) |
 | `add`/`contains`/`remove` | O(1) average | O(1) average | O(log n) |
 
-Default to `HashSet`; use `LinkedHashSet` when output must follow insertion order; use `TreeSet` when you need sorting or questions like "smallest element above x" (see [part 3](/en/posts/treemap-comparator-va-iterator)).
+Default to `HashSet`; insertion order: `LinkedHashSet`; sorting or "smallest element above x": `TreeSet` ([part 3](/en/posts/treemap-comparator-va-iterator)).
+
+::::deep[The myth "without hashCode every element lands in one bucket"]
+That's wrong: `Object`'s default `hashCode` is based on identity and spreads objects out nicely. The real bug is that two objects that are **equal** by `equals` get different hashes, land in different buckets, and the set keeps **both**. The hash table details (bit mixing, treeification, resizing) are in [part 4](/en/posts/java-collections-ben-trong-jdk).
+::::
 
 ### 1.6. Map and HashMap
 
-**Key idea:** a `Map` stores key/value pairs with unique keys and fetches a value by key very quickly; `HashMap` is the most used implementation. Since Java 8, `getOrDefault`, `putIfAbsent`, `merge`, `compute` and `computeIfAbsent` replace the "`get`, check for `null`, then `put`" dance.
-
-Key methods: `put`, `get`, `getOrDefault`, `containsKey`, `remove`, `keySet`, `values`, `entrySet`, `putIfAbsent`, `merge`, `computeIfAbsent`. How `HashMap` works inside (buckets, hashing, treeification, resizing) is in [part 4](/en/posts/java-collections-ben-trong-jdk).
+**Key idea:** a `Map` fetches a value by unique key, `HashMap` is the most used; since Java 8, `getOrDefault`, `putIfAbsent`, `merge`, `compute` and `computeIfAbsent` replace "`get`, check for `null`, then `put`".
 
 ```java
 Map<String, Integer> stock = new HashMap<>();
@@ -328,11 +350,16 @@ for (Map.Entry<String, Integer> e : stock.entrySet()) {
 stock.entrySet().removeIf(e -> e.getValue() == 0);   // safe removal while iterating
 ```
 
-Three details people miss:
+| Detail people miss | Consequence |
+| --- | --- |
+| A `merge`/`compute`/`computeIfPresent` function returns `null` | **Removes** the entry: `merge("pear", -3, (a, b) -> a + b == 0 ? null : a + b)` removes `pear` once it reaches 0 |
+| Iterating `keySet()` and calling `get(key)` | Hashes every key twice (`TreeMap`: another O(log n) lookup); use `entrySet()` or `forEach((k, v) -> ...)` |
+| The `computeIfAbsent` function modifies the same map | `HashMap` throws `ConcurrentModificationException` since Java 9; compute the value first, then `put` it |
 
-- A `merge`/`compute`/`computeIfPresent` function that returns `null` **removes** the entry: `merge("pear", -3, (a, b) -> a + b == 0 ? null : a + b)` removes `pear` once it reaches 0.
-- Iterating `keySet()` and calling `get(key)` hashes every key twice; on a `TreeMap` it adds another O(log n) lookup. Use `entrySet()` or `forEach((k, v) -> ...)`.
-- The function passed to `computeIfAbsent` must not modify the same map. Memoizing a recursive Fibonacci with `memo.computeIfAbsent(n, k -> fib(k - 1) + fib(k - 2))` throws `ConcurrentModificationException` on a `HashMap` since Java 9 (on a `ConcurrentHashMap` it may hang or throw `IllegalStateException`). Compute the value first, then `put` it.
+::::deep[Map methods and recursive computeIfAbsent]
+- Key methods: `put`, `get`, `getOrDefault`, `containsKey`, `remove`, `keySet`, `values`, `entrySet`, `putIfAbsent`, `merge`, `computeIfAbsent`. How `HashMap` works inside (buckets, hashing, treeification, resizing) is in [part 4](/en/posts/java-collections-ben-trong-jdk).
+- Classic case: memoizing a recursive Fibonacci with `memo.computeIfAbsent(n, k -> fib(k - 1) + fib(k - 2))` throws `ConcurrentModificationException` on a `HashMap` since Java 9; on a `ConcurrentHashMap` it may hang or throw `IllegalStateException`.
+::::
 
 ## Exercises
 
@@ -511,11 +538,12 @@ I ran the program on JDK 21 and the output matches the comments above.
 
 ## Remember
 
-- Pick `List`, `Set`, `Map` or `Queue` for a requirement, and explain why you declare with the interface.
-- Explain the four steps of `HashSet.add` and why a missing `hashCode` lets a set hold duplicates.
-- Know how to remove safely while iterating, and what `remove(1)` on a `List<Integer>` removes.
-- Know when to use `getOrDefault`, `putIfAbsent`, `computeIfAbsent` and `merge`, and what a `null`-returning function does.
-- Know why `removeAll`/`retainAll` can be O(n·m) and how to fix it.
+- [ ] Pick `List`, `Set`, `Map` or `Queue`; declare variables with the interface.
+- [ ] The four steps of `HashSet.add`: `hashCode` picks the bucket, `equals` decides duplicates.
+- [ ] Without `hashCode`, two equal objects both stay in the set.
+- [ ] Remove while iterating with `removeIf` or `iterator.remove()`; `remove(1)` on a `List<Integer>` removes by index.
+- [ ] `removeAll(big ArrayList)` (and `retainAll`) is O(n·m): wrap the argument in a `HashSet`.
+- [ ] Use `getOrDefault`, `putIfAbsent`, `computeIfAbsent`, `merge`; a function returning `null` removes the entry.
 
 ## Useful phrases for interviews
 

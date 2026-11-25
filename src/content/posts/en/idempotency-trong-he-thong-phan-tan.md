@@ -11,16 +11,14 @@ tags: [idempotency, at-least-once, idempotency-key, unique-constraint, upsert]
 
 > **Idempotency** series: **1. Concepts, APIs and the database** · [2. Kafka and payment-gateway IPNs](/en/posts/idempotency-kafka-va-ipn-thanh-toan)
 
-At every hop of a distributed system, a sender that gets no acknowledgement sends again, so the same piece of work can arrive two or three times (**at-least-once**). Idempotency is the property that makes "arrived several times" behave like "arrived once". By the end you'll be able to choose how to deduplicate at the API and database layers, and build an Idempotency-Key that survives concurrent requests.
-
-[Part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan) covers Kafka and payment-gateway IPNs. The API contract (headers, status codes) is in [Async jobs, Idempotency-Key and API docs](/en/posts/rest-api-async-job-va-idempotency-key).
+At every hop of a distributed system, a sender that gets no acknowledgement sends again, so the same work can arrive two or three times (**at-least-once**). Idempotency makes "arrived several times" behave like "arrived once". [Part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan) covers Kafka and IPNs; the API contract (headers, status codes) is in [Async jobs, Idempotency-Key and API docs](/en/posts/rest-api-async-job-va-idempotency-key).
 
 :::summary
-- The sender can't tell "request lost" from "response lost", so it must retry: every channel is at-least-once.
+- You can't tell "request lost" from "response lost", so you must retry: every channel is at-least-once.
 - Exactly-once is achievable for **processing** (at-least-once + receiver-side dedupe), not for delivery.
 - Three techniques: a state-machine conditional update, a unique constraint/upsert, a dedupe table in the same transaction as the business change.
 - Idempotency-Key: claim the key with `INSERT ... ON CONFLICT DO NOTHING` in the same transaction; concurrent duplicates wait on the unique index.
-- With an outbound call, switch to two phases `IN_PROGRESS` → `COMPLETED`, and pass the key down to the external system.
+- With an outbound call: two phases `IN_PROGRESS` → `COMPLETED`, pass the key down to the external system.
 - #1 trap: storing a `request_id` without UNIQUE, or checking "does it exist?" in code, deduplicates nothing.
 - A lock stops concurrent runs, not repeated runs.
 
@@ -132,7 +130,7 @@ Drop the `PRIMARY KEY` and turn the claim into a `SELECT` that checks for the ke
 
 ## 1. Why there is no free "exactly-once"
 
-**Key idea:** the sender can't know whether the request or only the response was lost, so it has to retry, and retries can duplicate. The only way out is for the **receiver** to recognise the second attempt and not redo it.
+**Key idea:** the sender must retry, so only receiver-side deduplication gives you exactly-once.
 
 | Guarantee | How | Consequence |
 | --- | --- | --- |
@@ -155,9 +153,9 @@ sequenceDiagram
 
 That's why people say "exactly-once processing" (or effectively-once) rather than "exactly-once delivery".
 
-On the sending side, how to retry without causing a retry storm (retry only transient errors, cap the attempts, back off with jitter, open a circuit breaker once the other side is clearly down) is in [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker). From the protocol angle, [synchronous communication with REST and gRPC](/en/posts/giao-tiep-dong-bo-rest-grpc-http2) uses the same delivery-guarantee table and enables gRPC retries only for idempotent methods.
-
 ::::deep[Retries from the reverse proxy, and the limits of Kafka's exactly-once]
+On the sending side, how to retry without causing a retry storm (retry only transient errors, cap the attempts, back off with jitter, open a circuit breaker once the other side is clearly down) is in [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker). [Synchronous communication with REST and gRPC](/en/posts/giao-tiep-dong-bo-rest-grpc-http2) uses the same delivery-guarantee table and enables gRPC retries only for idempotent methods.
+
 Reverse proxies retry too: Nginx with `proxy_next_upstream` passes a request to the next backend when the first one fails to connect or times out. Since 1.9.13 it won't retry a `POST`/`PATCH` that was already sent.
 
 But if someone enables `proxy_next_upstream error timeout non_idempotent;`, a `POST /orders` that already wrote to the database and only timed out while sending the response gets sent again and creates a second order, without the client ever retrying. Details, and how to cap the number of tries, are in [Reverse proxying with Nginx](/en/posts/reverse-proxy-nginx-routing).
@@ -169,9 +167,9 @@ Kafka's exactly-once (idempotent producer + transactions + consumers with `isola
 
 ## 2. Three ways to make an operation idempotent
 
-**Key idea:** write "set the target state" instead of "add to it"; let the database's unique constraint referee; or record "processed" in a dedupe table in the same transaction as the business change.
+**Key idea:** set the target state instead of adding to it, let a unique constraint referee, or use a dedupe table in the same transaction.
 
-### 2.1. Naturally idempotent: write "set the value", not "change the value"
+### 2.1. Naturally idempotent: "set the value", not "change the value"
 
 ```sql
 -- Not idempotent: running it again adds the money again
@@ -183,11 +181,11 @@ WHERE id = 981 AND status = 'PENDING_PAYMENT';
 -- Second run: 0 rows affected, nothing changes
 ```
 
-The second statement is a **conditional update driven by a state machine** (it only allows `PENDING_PAYMENT → PAID`). The affected row count (`0` or `1`) tells you whether this was the first time.
+This is a **conditional update driven by a state machine** (only `PENDING_PAYMENT → PAID`). The affected row count (`0` or `1`) tells you whether this was the first time.
 
 ### 2.2. Unique constraints and upserts
 
-The database sees every concurrent request, so let it referee. An upsert means "insert, and if the row already exists do something else (here: nothing)".
+The database sees every concurrent request, so it makes the best referee.
 
 ```sql
 -- PostgreSQL
@@ -208,30 +206,31 @@ ON DUPLICATE KEY UPDATE id = id;   -- no-op, affected rows = 0 if it already exi
 
 Use `INSERT ... ON DUPLICATE KEY UPDATE id = id` (a no-op) or catch error `1062` explicitly. PostgreSQL's `ON CONFLICT (column) DO NOTHING` only ignores conflicts on the constraint you name.
 :::
-::::
 
 [The cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring) uses exactly this for the order button: a unique `(user_id, request_id)` on `orders` blocks double clicks, in the same transaction as the stock decrement.
+::::
 
 ### 2.3. A deduplication store
 
-With no natural key, record "already processed" in a separate table: idempotency keys for APIs, `processed_message` for consumers. The dedupe row and the business change must be written in **the same transaction**, otherwise there's a gap. A short-lived variant appears in [the Discord-style chat design](/en/posts/thiet-ke-he-thong-chat-discord): the client attaches a `nonce` to each message, the server remembers `(user_id, nonce) → message_id` for a few minutes, and a resend returns the existing message instead of creating a new one.
+With no natural key, record "already processed" in a separate table (idempotency keys, `processed_message`), in **the same transaction** as the business change.
 
-:::tradeoff[Which idempotency technique to pick]{level=senior}
 | Technique | Strength | Cost / limit |
 | --- | --- | --- |
-| Conditional update / state machine | cheapest, no extra table, correct for any state transition | doesn't work for creates or increments |
-| Unique constraint on a business key (`(user_id, request_id)`, `(order_id, payment_attempt)`) | blocks duplicates in the database even in parallel | one index; needs a client-supplied or natural key |
-| Separate dedupe store (idempotency keys, processed messages) | most general, can store the response to replay it | a table, an index, a cleanup job; must share the transaction |
-| Dedupe in Redis | fast, built-in TTL | not transactional with the database: an early filter only, never the source of truth |
+| Conditional update | Cheapest, no extra table | Doesn't work for creates or increments |
+| Unique constraint on a business key | Blocks duplicates in the database even in parallel | Needs a client-supplied or natural key |
+| Separate dedupe store | Most general, can store the response | Table, index, cleanup job; must share the transaction |
+| Dedupe in Redis | Fast, built-in TTL | An early filter only, never the source of truth |
 
-Money systems usually combine them: an idempotency key at the API, a state machine for the transaction status, and a unique constraint on ledger entries.
-:::
+::::deep[Details of each technique, and a short-lived dedupe example]
+- Without the shared transaction there's a gap. An upsert means "insert, and if the row already exists do something else (here: nothing)".
+- A conditional update is correct for any state transition. A unique constraint costs one index; example keys: `(user_id, request_id)`, `(order_id, payment_attempt)`. A separate dedupe store covers idempotency keys and processed messages. Redis isn't transactional with the database.
+- Money systems usually combine them: an idempotency key at the API, a state machine for the transaction status, and a unique constraint on ledger entries.
+- A short-lived variant appears in [the Discord-style chat design](/en/posts/thiet-ke-he-thong-chat-discord): the client attaches a `nonce` to each message, the server remembers `(user_id, nonce) → message_id` for a few minutes, and a resend returns the existing message instead of creating a new one.
+::::
 
 ## 3. An Idempotency-Key at the API: implementation and test run
 
-**Key idea:** in **one transaction**: claim the key with `INSERT ... ON CONFLICT DO NOTHING` → run the business logic → store the response on the same row. If the key already exists, return the stored response, or `422` if the body differs.
-
-The same need shows up in [the URL shortener design](/en/posts/thiet-ke-url-shortener): the `POST` that creates a link needs an idempotency key so one click doesn't create two links.
+**Key idea:** one transaction: claim the key, run the business logic, store the response on the same row.
 
 The key table (PostgreSQL):
 
@@ -250,15 +249,13 @@ CREATE TABLE idempotency_record (
 CREATE INDEX idempotency_record_expires ON idempotency_record (expires_at);  -- for the cleanup job
 ```
 
-The handler's three branches:
+| Branch | What the handler does |
+| --- | --- |
+| Key claimed (1 row inserted) | Run the logic, store `http_status` + `response_body`, `COMPLETED`, commit |
+| Key exists, same hash | Replay: return the original response |
+| Key exists, different hash | Misused key: `422 IDEMPOTENCY_KEY_REUSED` |
 
-- **Key claimed** (1 row inserted): run the business logic, store `http_status` + `response_body`, mark `COMPLETED`, commit.
-- **Key exists, same hash**: a replay, return the original response.
-- **Key exists, different hash**: the client misused the key, return `422 IDEMPOTENCY_KEY_REUSED`.
-
-A business failure (insufficient balance) is an outcome too, and gets stored. An infrastructure failure rolls back, the key goes with it, and a retry starts fresh.
-
-Test run: **20 requests with the same key at once** created a single payment, and all twenty got the same response.
+A business failure (insufficient balance) is stored as an outcome; an infrastructure failure rolls back and the key goes with it. Test run: **20 requests with the same key at once** created a single payment.
 
 ::::deep[Full Java code and the 20-concurrent-request run]
 The core (plain JDBC so it's easy to run; in Spring it's an `@Transactional` method using `JdbcTemplate`):
@@ -321,37 +318,52 @@ In my first run I stored `response_body` as `jsonb`, and the 20 requests came ba
 
 A client that compares strings or verifies a signature over the body will notice. Store the response as `text`/`bytea` (along with important headers such as `Location`) if replays must be byte-for-byte identical.
 :::
+
+The same need shows up in [the URL shortener design](/en/posts/thiet-ke-url-shortener): the `POST` that creates a link needs an idempotency key so one click doesn't create two links.
 ::::
 
 :::til[PostgreSQL makes a second INSERT wait while an uncommitted transaction holds the unique key]{level=senior}
-Transaction A has inserted key `k1` but not committed; transaction B running `INSERT ... ON CONFLICT DO NOTHING` with the same key does **not** return immediately, it waits for A. If A commits, B gets "0 rows" (already exists); if A rolls back, B's insert succeeds. I measured B waiting the full ~2 seconds A stayed open.
-
-That's why "claim the key in the same transaction as the business logic" handles concurrent duplicates without a separate lock. The flip side: a duplicate holds a connection while it waits, so keep the transaction short. InnoDB waits the same way (it takes a lock on the duplicate record).
+A has inserted key `k1` but not committed; B running `INSERT ... ON CONFLICT DO NOTHING` with the same key **waits** for A. If A commits, B gets "0 rows"; if A rolls back, B's insert succeeds. So concurrent duplicates sort themselves out, no separate lock needed.
 :::
+
+::::deep[How long the wait is, and what it costs]
+I measured B waiting the full ~2 seconds A stayed open. The flip side: a duplicate holds a connection while it waits, so keep the transaction short. InnoDB waits the same way (it takes a lock on the duplicate record).
+::::
 
 :::tradeoff[Claiming the key in one transaction vs a two-phase IN_PROGRESS then COMPLETED]{level=senior}
-- **One transaction** (the approach above): key, business change and response commit together. Simple, and you never get orphaned keys. Only valid when the whole operation lives in one database and runs quickly.
-- **Two phases**: commit the key as `IN_PROGRESS` (a short transaction), call the external system (payment gateway, another service), then commit `COMPLETED` + response. Required whenever there's an outbound call, because you can't hold a database transaction open while waiting seconds for HTTP. Duplicates arriving meanwhile get `409`.
-- The cost of two phases: handle keys stuck in `IN_PROGRESS` when the process dies mid-way (store `locked_until`, allow a takeover after it expires). The outbound call must itself be idempotent (pass the same key down to the gateway) so the rerun doesn't charge twice.
+| | One transaction | Two phases |
+| --- | --- | --- |
+| How | Key, business change, response commit together | `IN_PROGRESS`, outbound call, then `COMPLETED` + response |
+| Use when | Everything lives in one database and runs fast | There's an outbound call (payment gateway, another service) |
+| Duplicates | Wait on the unique index | Get `409` |
+| Cost | No orphaned keys | Keys stuck in `IN_PROGRESS`; the outbound call must be idempotent |
 :::
+
+::::deep[Two-phase details]
+- Two phases are required whenever there's an outbound call, because you can't hold a database transaction open while waiting seconds for HTTP.
+- Keys stuck in `IN_PROGRESS` when the process dies mid-way: store `locked_until`, allow a takeover after it expires.
+- Pass the same key down to the gateway so the rerun doesn't charge twice.
+::::
 
 ## 4. Case study: duplicate bookings because `request_id` isn't UNIQUE
 
-**Key idea:** the table has a `request_id` column but no unique constraint, so a retry of a booking that already succeeded runs the whole flow again. The fix is `UNIQUE (user_id, request_id)`, claimed **before** locking the rooms.
+**Key idea:** a `request_id` column without UNIQUE lets a retry rerun the whole flow; the fix is `UNIQUE (user_id, request_id)`.
 
 ### 4.1. Context
 
-Take a sample homestay project with `POST /api/v1/bookings` whose body carries a `request_id`. The `booking` table has a `request_id text NOT NULL` column, but **no unique constraint**. The booking flow, in one transaction: `SELECT ... FOR UPDATE` the `homestay_availability` rows (one per night) still `AVAILABLE`; if there are enough nights, flip them to `BOOKED` and insert the booking.
+The sample homestay project's `POST /api/v1/bookings` takes a `request_id`; the `booking` table has `request_id text NOT NULL` with **no unique constraint**. One transaction does `SELECT ... FOR UPDATE` on the `homestay_availability` nights still `AVAILABLE`, flips them to `BOOKED`, inserts the booking.
 
-### 4.2. What happens when the client retries
+### 4.2. When the client retries
 
-Attempt 1 commits but its response is lost. Attempt 2 arrives with the same `request_id`:
+Attempt 1 commits but its response is lost; attempt 2 arrives with the same `request_id`:
 
-- Nothing checks `request_id`, so attempt 2 runs the whole flow again.
-- The nights are already `BOOKED`, so the `SELECT ... FOR UPDATE` filtered on `status = 'AVAILABLE'` returns fewer rows than nights: the service answers **HOMESTAY_BUSY**.
-- The user sees "this place is already booked" right after booking it. They book elsewhere: **two real bookings**, one unintended charge.
+| Step | What happens |
+| --- | --- |
+| 1 | Nothing checks `request_id`: the whole flow runs again |
+| 2 | Nights already `BOOKED`, the `status = 'AVAILABLE'` filter comes up short: **HOMESTAY_BUSY** |
+| 3 | The user books elsewhere: **two real bookings** |
 
-The pessimistic lock did prevent double-booking the same nights, so the bug shows up as **a wrong error for an operation that succeeded**. For non-exclusive resources (orders, wallet top-ups), the same hole creates duplicate rows directly.
+The pessimistic lock did prevent double-booking the same nights, so the bug shows up as **a wrong error for an operation that succeeded**.
 
 ### 4.3. The fix
 
@@ -359,27 +371,25 @@ The pessimistic lock did prevent double-booking the same nights, so the bug show
 ALTER TABLE booking ADD CONSTRAINT booking_user_request_uq UNIQUE (user_id, request_id);
 ```
 
-At the start of the transaction, `INSERT ... ON CONFLICT (user_id, request_id) DO NOTHING RETURNING id`. If no row comes back, return the existing booking **as if the first attempt had just succeeded** (same `booking_id`, `201` or `200`). Claim the `request_id` *before* locking availability, so a retry never reaches the "is it still free?" logic.
+At the start of the transaction, `INSERT ... ON CONFLICT (user_id, request_id) DO NOTHING RETURNING id`, *before* locking availability; if no row comes back, return the existing booking **as if the first attempt had just succeeded** (same `booking_id`, `201` or `200`).
 
 :::pitfall[Storing a request_id without a UNIQUE constraint deduplicates nothing]{level=mid}
-A `request_id NOT NULL` column without a unique index is decoration. Checking in code (`existsByRequestId`, then insert) isn't enough either: two concurrent requests both see "not there yet" and both insert. Only a database constraint can referee every parallel request.
-
-Scope it to the caller (`(user_id, request_id)`). If the table already holds duplicates, clean them up first; PostgreSQL can build the unique index `CONCURRENTLY` and then attach it as a constraint, avoiding a long table lock.
+A `request_id NOT NULL` column without a unique index is decoration. Checking in code (`existsByRequestId`, then insert) isn't enough either: two concurrent requests both see "not there yet" and both insert.
 :::
 
-The same code also sends the email and the Kafka event inside the booking transaction (fixed with a transactional outbox).
-
-::::deep[A related bug: email and Kafka event inside the transaction, fixed with an outbox]
-The email and the event go out **inside** the transaction. If the commit fails, the "booking confirmed" email is already out; if the process crashes after the commit, the event is lost. The fix is a **transactional outbox**: write the event to an `outbox` table in the same transaction, and have a separate process read and publish it. An outbox is at-least-once, so downstream consumers must be idempotent (see [part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan)).
-
-[Code review: two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) reviews this same flow and writes the bugs above (no UNIQUE on `request_id`, email and events inside the transaction) as labelled review comments, each with its consequence and a suggested fix.
+::::deep[Adding the constraint to a populated table, and the email/Kafka bug alongside]
+- Only a database constraint can referee every parallel request. Scope it to the caller (`(user_id, request_id)`). If the table already holds duplicates, clean them up first; PostgreSQL can build the unique index `CONCURRENTLY` and then attach it as a constraint, avoiding a long table lock.
+- One `homestay_availability` row per night. The user sees "this place is already booked" right after booking it; booking elsewhere means an unintended charge. For non-exclusive resources (orders, wallet top-ups), the same hole creates duplicate rows directly.
+- Claiming first means a retry never reaches the "is it still free?" logic.
+- The same code sends the email and the Kafka event **inside** the booking transaction. If the commit fails, the "booking confirmed" email is already out; if the process crashes after the commit, the event is lost. The fix is a **transactional outbox**: write the event to an `outbox` table in the same transaction, and have a separate process read and publish it. An outbox is at-least-once, so downstream consumers must be idempotent (see [part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan)).
+- [Code review: two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) reviews this same flow and writes the bugs above (no UNIQUE on `request_id`, email and events inside the transaction) as labelled review comments, each with its consequence and a suggested fix.
 ::::
 
 ## 5. Locks don't replace idempotency
 
-**Key idea:** a lock only prevents two runs **at the same time**; a retry that arrives after the first attempt released the lock still redoes everything. Idempotency needs a durable record that the work is done.
+**Key idea:** a lock stops concurrent runs, not repeated runs; you need a durable record that the work is done.
 
-The project's Redis lock code uses `SET key 1 NX PX ttl`:
+The project's Redis lock (`SET key 1 NX PX ttl`):
 
 ```java
 Boolean ok = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", ttl);  // constant value "1"
@@ -387,14 +397,18 @@ Boolean ok = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", ttl);  // con
 redisTemplate.delete(lockKey);                                             // DEL without checking the owner
 ```
 
-:::pitfall[A lock prevents concurrent runs, not repeated runs]{level=senior}
-A retry that arrives after the first attempt finished and released the lock will acquire it and debit a second time. Two more holes:
+| Hole | Consequence |
+| --- | --- |
+| Retry after the lock is released | A second debit |
+| TTL expires while the first run is still going (GC pause, slow database) | Two runs in parallel |
+| Blind `DEL`, constant value `"1"` | Deletes another client's lock |
 
-- The lock's TTL can expire while the first attempt is still running (a GC pause, a slow database), letting the second run in parallel.
-- A blind `DEL` with the constant value `"1"` lets one client delete another client's lock. You need a random token plus compare-and-delete in Lua.
+A durable record (a unique constraint, a dedupe table) is the idempotency; the lock is just an optimisation to reduce contention.
 
-Idempotency needs a **durable record** (a unique constraint, a dedupe table); the lock is just an optimisation to reduce contention. If you still need a lock on a shared resource, use a fencing token (an increasing number the database checks to reject a stale lock holder), or a database lock (`SELECT ... FOR UPDATE`, advisory locks, see [transactions and locking](/en/posts/transaction-isolation-locking)).
-:::
+::::deep[If you still need a lock]
+- Use a random token plus compare-and-delete in Lua.
+- For a shared resource: a fencing token (an increasing number the database checks to reject a stale lock holder), or a database lock (`SELECT ... FOR UPDATE`, advisory locks, see [transactions and locking](/en/posts/transaction-isolation-locking)).
+::::
 
 ## Exercises
 
@@ -425,11 +439,12 @@ A senior would add: verify the webhook signature, check that `amount` matches on
 
 ## Remember
 
-- Explain why retries are mandatory, and why you get exactly-once processing but not exactly-once delivery.
-- Know when to use a conditional update, a unique constraint or a dedupe table, and the "same transaction" rule.
-- Redraw the three branches of an Idempotency-Key handler, and explain why concurrent duplicates wait on the unique index.
-- Know when you must switch to two phases `IN_PROGRESS` → `COMPLETED`, and what it costs.
-- Explain why a distributed lock can't replace idempotency.
+- [ ] Retries are mandatory; there's exactly-once processing, not exactly-once delivery.
+- [ ] Conditional update, unique constraint or dedupe table: dedupe shares the transaction.
+- [ ] Idempotency-Key has three branches: claim, replay, `422`; duplicates wait on the unique index.
+- [ ] With an outbound call: two phases `IN_PROGRESS` → `COMPLETED`, pass the key down.
+- [ ] A `request_id` without UNIQUE deduplicates nothing.
+- [ ] A distributed lock can't replace idempotency.
 
 ## Useful phrases for interviews
 

@@ -11,18 +11,18 @@ tags: [arraylist, hashmap, arraydeque, amortized-analysis, load-factor, sequence
 
 > Cụm bài **Cấu trúc dữ liệu**: [1. Array, Linked List, Stack, Queue](/posts/cau-truc-du-lieu) · [2. List, Set, Map](/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · **4. Bên trong ArrayList, HashMap**
 
-Dùng `ArrayList` và `HashMap` thì ai cũng biết; phỏng vấn senior hỏi tiếp chúng chạy thế nào bên trong JDK. Đọc xong, bạn giải thích được `add` tốn bao nhiêu khi mảng đầy, vì sao `LinkedList` và `Stack` hiếm khi đúng, `HashMap` xử lý trùng bucket ra sao, và tự viết lại được `ArrayList`, `LinkedList`. Nên đọc trước [phần 1](/posts/cau-truc-du-lieu) (array, linked list, stack, queue ở mức khái niệm), [phần 2](/posts/java-collections-list-set-map) (API của List, Set, Map) và [phần 3](/posts/treemap-comparator-va-iterator) (TreeMap, Comparator, Iterator).
+Dùng `ArrayList` và `HashMap` thì ai cũng biết; phỏng vấn senior hỏi tiếp chúng chạy thế nào bên trong JDK. Bài này giải thích `add` tốn bao nhiêu khi mảng đầy, vì sao `LinkedList` và `Stack` hiếm khi đúng, `HashMap` xử lý trùng bucket ra sao, rồi tự viết lại `ArrayList`, `LinkedList`. Nên đọc trước [phần 1](/posts/cau-truc-du-lieu), [phần 2](/posts/java-collections-list-set-map) và [phần 3](/posts/treemap-comparator-va-iterator).
 
 :::summary
-- `ArrayList`: mảng cấp phát lười, 10 ô ở lần `add` đầu, đầy thì tăng ~1.5 lần. `add` cuối là O(1) amortized, nhưng lần resize riêng lẻ là O(n).
-- `LinkedList` thường thua `ArrayList` kể cả khi chèn giữa: tìm vị trí vẫn O(n), mỗi node tốn ~24 byte và rải rác trong bộ nhớ.
-- Làm stack/queue thì dùng `ArrayDeque` (mảng vòng), không dùng `Stack` (kế thừa `Vector`, mọi method `synchronized`).
-- `HashMap`: bucket là lũy thừa 2, index = `hash & (n - 1)`. Bucket ≥ 8 node và table ≥ 64 thì thành cây đỏ-đen; vượt load factor 0.75 thì gấp đôi table.
-- Trade-off hệ số tăng: 2x ít copy hơn nhưng tốn bộ nhớ hơn 1.5x. Tăng theo hằng số cộng (`+10`) mới là sai: O(n²).
-- Bẫy số 1: dùng object mutable làm key của `HashMap`. Đổi field tham gia `hashCode` sau khi `put` thì không bao giờ `get` lại được.
-- Producer/consumer trong production: dùng queue **có giới hạn** để có backpressure, tránh `OutOfMemoryError`.
+- `ArrayList`: mảng cấp phát lười, 10 ô ở lần `add` đầu, đầy thì tăng ~1.5 lần.
+- `add` cuối O(1) amortized, riêng lần resize O(n); tăng theo hằng số (`+10`) mới sai: O(n²).
+- `LinkedList` thường thua cả khi chèn giữa: tìm vị trí vẫn O(n), mỗi node ~24 byte, rải rác.
+- Stack/queue dùng `ArrayDeque` (mảng vòng), không dùng `Stack` (kế thừa `Vector`, mọi method `synchronized`).
+- `HashMap`: index = `hash & (n - 1)`; bucket ≥ 8 node, table ≥ 64 thì thành cây đỏ-đen; vượt 0.75 thì gấp đôi.
+- Bẫy số 1: key mutable; đổi field tham gia `hashCode` sau `put` thì không `get` lại được.
+- Producer/consumer: dùng queue **có giới hạn** để có backpressure, tránh `OutOfMemoryError`.
 
-**Hình dung:** `ArrayList` như dãy ghế liền nhau trong rạp, hết chỗ thì cả nhóm chuyển sang dãy dài hơn. `LinkedList` như các ghế rải khắp rạp, mỗi người cầm giấy ghi chỗ người kế tiếp.
+**Hình dung:** `ArrayList` như dãy ghế liền nhau trong rạp, hết chỗ thì cả nhóm chuyển sang dãy dài hơn; `LinkedList` như ghế rải khắp rạp, mỗi người cầm giấy ghi chỗ người kế tiếp.
 :::
 
 ::::sheet
@@ -123,19 +123,22 @@ Chạy mode `bad`: key không `Comparable` nên cây không biết rẽ nhánh n
 
 ## 1. Bên trong JDK (phần senior hay bị hỏi)
 
-**Ý chính:** mỗi collection là một cấu trúc dữ liệu cụ thể (mảng, mảng vòng, danh sách liên kết, bảng băm). Biết cấu trúc đó là suy ra được chi phí của từng thao tác và các bẫy của nó.
+**Ý chính:** mỗi collection là một cấu trúc cụ thể (mảng, mảng vòng, danh sách liên kết, bảng băm); biết cấu trúc là suy ra được chi phí và bẫy.
 
 ### 1.1. ArrayList tăng kích thước thế nào
 
-**Ý chính:** `ArrayList` là một mảng; đầy thì tạo mảng mới lớn hơn ~1.5 lần và copy sang. Vì tăng theo cấp số nhân, thêm vào cuối là O(1) amortized.
+**Ý chính:** đầy thì tạo mảng lớn hơn ~1.5 lần rồi copy; tăng theo cấp số nhân nên thêm vào cuối là O(1) amortized.
 
-- `new ArrayList<>()` **chưa** cấp phát 10 ô ngay. Nó trỏ tới một mảng rỗng dùng chung; lần `add` đầu tiên mới tạo mảng **capacity 10**. Câu hay gặp "mặc định là 10" đúng con số, nhưng việc cấp phát là lười.
-- Khi đầy: capacity mới = `old + (old >> 1)` (≈ 1.5 lần), rồi `Arrays.copyOf` sang mảng mới.
-- **Amortized** (khấu hao) nghĩa là chi phí trung bình trên cả chuỗi thao tác. Tổng chi phí copy cho n lần `add` vẫn là O(n), nên trung bình mỗi lần O(1). Riêng lần `add` gặp resize tốn O(n): với hệ thống nhạy latency, đó là một cú "spike".
-- Biết trước kích thước thì khai báo luôn: `new ArrayList<>(expectedSize)` hoặc `ensureCapacity(n)`, để tránh resize nhiều lần.
-- `ArrayList` **không thread-safe**. Cần đa luồng thì cân nhắc `Collections.synchronizedList`, `CopyOnWriteArrayList` (đọc rất nhiều, ghi rất ít), hoặc thiết kế để không chia sẻ list.
+| Điểm | Chi tiết |
+| --- | --- |
+| Cấp phát lười | `new ArrayList<>()` trỏ tới mảng rỗng dùng chung; lần `add` đầu mới tạo **capacity 10** |
+| Khi đầy | Capacity mới = `old + (old >> 1)` (≈ 1.5 lần), rồi `Arrays.copyOf` |
+| Chi phí | Tổng copy cho n lần `add` là O(n); riêng lần resize tốn O(n), thành "spike" latency |
+| Biết trước kích thước | `new ArrayList<>(expectedSize)` hoặc `ensureCapacity(n)` |
 
-::::deep[ArrayList: trimToSize, remove và cơ chế fail-fast modCount]
+::::deep[ArrayList: thread-safety, trimToSize, remove và fail-fast modCount]
+- **Không thread-safe**: cần đa luồng thì cân nhắc `Collections.synchronizedList`, `CopyOnWriteArrayList` (đọc rất nhiều, ghi rất ít), hoặc thiết kế để không chia sẻ list.
+- Câu "mặc định là 10" đúng con số, nhưng việc cấp phát là lười. **Amortized** (khấu hao) là chi phí trung bình trên cả chuỗi thao tác.
 - `trimToSize()` thu mảng về đúng `size` để giảm bộ nhớ.
 - `remove(index)` dùng `System.arraycopy` để dịch các phần tử sau sang trái, rồi gán ô cuối bằng `null` để GC thu hồi được object. Quên bước gán `null` này là một kiểu **memory leak** kinh điển khi tự viết cấu trúc dữ liệu.
 - `ArrayList` có biến `modCount` đếm số lần bị sửa cấu trúc. Iterator kiểm tra nó để phát hiện list bị sửa trong lúc duyệt, rồi ném `ConcurrentModificationException`. Đây là cơ chế **fail-fast** (báo lỗi sớm để lộ bug), không phải cơ chế đồng bộ: đừng dựa vào nó cho tính đúng đắn đa luồng.
@@ -144,25 +147,30 @@ Chạy mode `bad`: key không `Comparable` nên cây không biết rẽ nhánh n
 
 ### 1.2. LinkedList trong JDK
 
-**Ý chính:** `LinkedList` là danh sách liên kết đôi; truy cập theo index vẫn O(n) và mỗi phần tử tốn thêm một object node. Ưu điểm thật sự chỉ là chèn/xoá O(1) qua `ListIterator` đang đứng sẵn ở vị trí đó.
+**Ý chính:** danh sách liên kết đôi; truy cập index vẫn O(n), mỗi phần tử thêm một object node. Chỉ rẻ khi chèn/xoá qua `ListIterator` đang đứng sẵn ở đó.
 
+- Mỗi `Node` (item, next, prev) ~24 byte; `ArrayList` chỉ tốn 4 byte tham chiếu mỗi phần tử.
+- Node rải rác trong heap: CPU cache kém, GC vất vả hơn. Làm queue/stack thì `ArrayDeque` tốt hơn.
+
+::::deep[LinkedList: Deque, compressed oops và cache locality]
+- `get(i)` đi từ đầu gần hơn: `i < size/2` thì từ `first`, ngược lại từ `last`. Vẫn O(n).
 - Là **doubly linked list** (mỗi node trỏ cả node trước và node sau), implement cả `List` lẫn `Deque`.
-- `get(i)` đi từ đầu gần hơn: `i < size/2` thì đi từ `first`, ngược lại từ `last`. Vẫn là O(n).
-- Mỗi phần tử là một object `Node` (item, next, prev): khoảng 24 byte mỗi node với compressed oops (JVM nén tham chiếu 64-bit xuống 4 byte), chưa tính object phần tử. `ArrayList` chỉ tốn 4 byte tham chiếu mỗi phần tử. Nhiều object nhỏ cũng làm GC vất vả hơn.
-- Node nằm rải rác trong heap nên CPU cache kém hiệu quả; mảng của `ArrayList` nằm liền nhau (cache locality tốt). Làm queue/stack thì `ArrayDeque` tốt hơn.
+- Con số 24 byte là với compressed oops (JVM nén tham chiếu 64-bit xuống 4 byte), chưa tính object phần tử.
+- Mảng của `ArrayList` nằm liền nhau (cache locality tốt); nhiều object nhỏ làm GC vất vả hơn.
+::::
 
 ### 1.3. Đừng dùng `Stack`, hãy dùng `ArrayDeque`
 
-**Ý chính:** `Stack` là class cũ, khoá không cần thiết và lộ thao tác theo index. `ArrayDeque` làm stack và queue đều O(1) amortized, không lock, không tạo node.
+**Ý chính:** `Stack` khoá thừa và lộ thao tác theo index; `ArrayDeque` làm stack và queue đều O(1) amortized, không lock, không tạo node.
 
 :::tradeoff[`java.util.Stack` hay `ArrayDeque` để làm stack]{level=mid}
-`java.util.Stack` là class cũ từ Java 1.0:
+| | `java.util.Stack` | `ArrayDeque` |
+| --- | --- | --- |
+| Cấu trúc | Class cũ từ Java 1.0, kế thừa `Vector` | **Mảng vòng** (`head`, `tail` chạy vòng quanh mảng) tự tăng kích thước |
+| Lock | Mọi method `synchronized`, tốn lock cả khi một luồng | Không lock, không thread-safe |
+| LIFO | Lộ `get(i)`, `add(i, e)`, `remove(i)`... | Chỉ hai đầu, O(1) amortized, thân thiện cache |
 
-- Kế thừa `Vector`, mọi method đều `synchronized`: tốn chi phí lock dù chỉ dùng một luồng.
-- Vì là một `Vector`, nó lộ ra `get(i)`, `add(i, e)`, `remove(i)`..., phá vỡ tính chất LIFO.
-- Javadoc của chính JDK khuyên dùng `Deque` thay thế.
-
-`ArrayDeque` là **mảng vòng** (circular array: hai chỉ số `head`, `tail` chạy vòng quanh mảng) tự tăng kích thước. Thêm/xoá ở cả hai đầu O(1) amortized, không tạo node, thân thiện cache. Lưu ý: nó **không cho phép `null`** (vì `null` là tín hiệu "rỗng" của `poll`/`peek`), và không thread-safe.
+Javadoc của JDK khuyên dùng `Deque`. `ArrayDeque` **không cho phép `null`**, vì `null` là tín hiệu "rỗng" của `poll`/`peek`.
 :::
 
 ```java
@@ -175,19 +183,21 @@ queue.offer(1);        // addLast
 queue.poll();          // pollFirst
 ```
 
-Cho đa luồng có các queue riêng. **Backpressure** (áp lực ngược) nghĩa là khi consumer chậm, producer bị buộc chậm lại thay vì đổ dồn việc vào bộ nhớ.
-
 :::tradeoff[Queue có giới hạn hay không giới hạn cho producer/consumer]{level=senior}
-- `ArrayBlockingQueue`: có giới hạn, một lock.
-- `LinkedBlockingQueue`: hai lock tách put/take.
-- `ConcurrentLinkedQueue`/`ConcurrentLinkedDeque`: lock-free.
-
-Trong production nên ưu tiên queue **có giới hạn** để có backpressure, tránh `OutOfMemoryError` khi consumer chậm hơn producer.
+Production nên dùng queue **có giới hạn** (`ArrayBlockingQueue`) để có **backpressure**: consumer chậm thì producer bị buộc chậm lại, thay vì dồn việc vào bộ nhớ tới `OutOfMemoryError`.
 :::
+
+::::deep[Các queue đa luồng]
+| Queue đa luồng | Đặc điểm |
+| --- | --- |
+| `ArrayBlockingQueue` | Có giới hạn, một lock |
+| `LinkedBlockingQueue` | Hai lock tách put/take |
+| `ConcurrentLinkedQueue`/`ConcurrentLinkedDeque` | Lock-free |
+::::
 
 ### 1.4. HashMap hoạt động thế nào
 
-**Ý chính:** `HashMap` là mảng bucket; hash của key chọn bucket, key trùng bucket được nối thành list (dài thì thành cây). Quá 75% đầy thì gấp đôi mảng.
+**Ý chính:** hash của key chọn bucket; key trùng bucket nối thành list (dài thì thành cây); quá 75% đầy thì gấp đôi mảng.
 
 ```mermaid
 flowchart LR
@@ -198,35 +208,50 @@ flowchart LR
   T -. "bucket >= 8 node và table >= 64" .-> RB["Red-black tree"]
 ```
 
-- Mảng `table` các **bucket** (ô chứa). Capacity mặc định 16, luôn là lũy thừa của 2, nên index tính bằng phép AND `hash & (n - 1)` thay vì `%`.
-- **Collision** (hai key trùng bucket) được nối thành linked list. Từ **Java 8**, bucket có từ 8 node trở lên **và** table ≥ 64 ô thì chuyển thành **cây đỏ-đen** (treeify): worst case từ O(n) xuống O(log n). Table còn nhỏ hơn 64 thì HashMap resize thay vì treeify.
-- **Load factor** mặc định 0.75: khi `size > capacity * 0.75`, table **gấp đôi** và entry được chia lại.
-- `get`/`put` trung bình O(1) nếu `hashCode` phân bố tốt. `hashCode()` trả hằng số thì mọi key dồn vào một bucket.
+| Thành phần | Chi tiết |
+| --- | --- |
+| `table` | Capacity mặc định 16, luôn lũy thừa 2, nên index = `hash & (n - 1)` thay vì `%` |
+| **Collision** | Nối linked list; từ **Java 8**, bucket ≥ 8 node **và** table ≥ 64 thì treeify thành **cây đỏ-đen** (worst case O(n) → O(log n)) |
+| **Load factor** 0.75 | `size > capacity * 0.75` thì table **gấp đôi**, entry được chia lại |
+| Hiệu năng | O(1) trung bình nếu `hashCode` phân bố tốt; `hashCode()` hằng số dồn mọi key vào một bucket |
+
 - **Không thread-safe**: nhiều luồng cùng `put` có thể mất dữ liệu. Dùng `ConcurrentHashMap`.
-- **Đừng dùng object mutable làm key**: đổi field tham gia `hashCode` sau khi `put` thì không bao giờ `get` lại được nữa. Record và `String` là key tốt vì immutable.
-- `LinkedHashMap` giữ thứ tự chèn; dựng với `accessOrder = true` và override `removeEldestEntry` là thành **LRU cache** đơn giản. `TreeMap` là cây đỏ-đen, O(log n), có `floorKey`, `ceilingKey`, `subMap`.
+- **Đừng dùng key mutable**: đổi field tham gia `hashCode` sau `put` thì không `get` lại được. Record và `String` là key tốt vì immutable.
 
 ::::deep[Chi tiết HashMap: trộn hash, chia lại khi resize, key null, HashSet]
 - Hash được "trộn" bằng `h ^ (h >>> 16)` để các bit cao cũng ảnh hưởng tới index (vì `& (n - 1)` chỉ lấy các bit thấp).
 - Khi resize gấp đôi, mỗi entry hoặc giữ nguyên index, hoặc dịch thêm đúng `oldCapacity`. Không cần tính lại hash đầy đủ.
+- Table còn nhỏ hơn 64 thì HashMap resize thay vì treeify.
 - Cây trong bucket giảm còn 6 node thì về lại linked list.
 - Cho phép **một** key `null` (nằm ở bucket 0) và nhiều value `null`.
 - Trước Java 8, nhiều luồng cùng resize còn có thể tạo vòng lặp vô hạn trong bucket.
 - `HashSet` thực chất là một `HashMap` với value là một object dummy.
+- `LinkedHashMap` giữ thứ tự chèn; dựng với `accessOrder = true` và override `removeEldestEntry` là thành **LRU cache** đơn giản. `TreeMap` là cây đỏ-đen, O(log n), có `floorKey`, `ceilingKey`, `subMap`.
 ::::
 
 ### 1.5. Java 21: Sequenced Collections
 
-**Ý chính:** từ Java 21, `List`, `Deque`, `LinkedHashSet` có chung `getFirst()`, `getLast()`, `reversed()`... nên không phải viết `list.get(list.size() - 1)` nữa.
+**Ý chính:** từ Java 21, `List`, `Deque`, `LinkedHashSet` có chung `getFirst()`, `getLast()`, `reversed()`, khỏi viết `list.get(list.size() - 1)`.
 
 :::til[Java 21 Sequenced Collections: `getFirst()`, `getLast()`, `reversed()`]{level=mid}
-Java 21 (JEP 431) thêm interface `SequencedCollection` với `getFirst()`, `getLast()`, `addFirst()`, `addLast()`, `removeFirst()`, `removeLast()`, `reversed()`. `List`, `Deque`, `LinkedHashSet` đều có. Bài tập tự viết ArrayList/LinkedList bên dưới yêu cầu tự cài đúng những method này.
+JEP 431 thêm interface `SequencedCollection` với `getFirst()`, `getLast()`, `addFirst()`, `addLast()`, `removeFirst()`, `removeLast()`, `reversed()`. Bài tập bên dưới yêu cầu tự cài đúng những method này.
 :::
 
 ### 1.6. Bảng Big-O tổng hợp
 
-**Ý chính:** mảng mạnh ở truy cập index, `ArrayDeque` ở hai đầu, `HashMap` ở tìm theo key, `TreeMap` khi cần thứ tự. `LinkedList` chỉ rẻ khi đã đứng sẵn ở vị trí cần sửa.
+**Ý chính:** mảng mạnh ở truy cập index, `ArrayDeque` ở hai đầu, `HashMap` ở tìm theo key, `TreeMap` khi cần thứ tự.
 
+| Cần | Dùng | Chi phí |
+| --- | --- | --- |
+| Truy cập index | `int[]`, `ArrayList` | O(1) |
+| Thêm/xoá hai đầu | `ArrayDeque` | O(1)* |
+| Tìm theo key | `HashMap`/`HashSet` | O(1) trung bình, O(log n) worst (Java 8+) |
+| Key có thứ tự | `TreeMap`/`TreeSet` | O(log n) |
+| Lấy min liên tục | `PriorityQueue` | `offer`, `poll` O(log n) |
+
+\* amortized.
+
+::::deep[Bảng Big-O đầy đủ theo thao tác]
 | Cấu trúc | Truy cập index | Tìm theo giá trị | Thêm đầu | Thêm cuối | Thêm/xoá giữa | Xoá đầu | Xoá cuối |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `int[]` | O(1) | O(n) | không | không | không | không | không |
@@ -237,13 +262,14 @@ Java 21 (JEP 431) thêm interface `SequencedCollection` với `getFirst()`, `get
 | `HashMap`/`HashSet` | không | O(1) trung bình, O(log n) worst (Java 8+) | | `put` O(1) TB | | `remove` O(1) TB | |
 | `TreeMap`/`TreeSet` | không | O(log n) | | `put` O(log n) | | `remove` O(log n) | |
 
-\* amortized.
+\* amortized. `LinkedList` chỉ rẻ khi đã đứng sẵn ở vị trí cần sửa.
 
 `PriorityQueue` là min-heap mặc định; cách dùng nó cho top-K, gộp K danh sách và median của luồng có ở [bài luyện phỏng vấn cây và heap](/posts/cay-va-heap-cho-phong-van).
+::::
 
 :::pitfall[`List.of` là bất biến, `Arrays.asList` có kích thước cố định]{level=junior}
-- `List.of(...)` trả về list **bất biến**: `add` ném `UnsupportedOperationException`, và không chấp nhận `null`.
-- `Arrays.asList(...)` trả về list **kích thước cố định**, bọc mảng gốc: `set` được, `add`/`remove` thì không; sửa list là sửa mảng.
+- `List.of(...)` **bất biến**: `add` ném `UnsupportedOperationException`, không nhận `null`.
+- `Arrays.asList(...)` **kích thước cố định**, bọc mảng gốc: `set` được, `add`/`remove` thì không; sửa list là sửa mảng.
 :::
 
 ## Bài tập
@@ -253,9 +279,9 @@ Java 21 (JEP 431) thêm interface `SequencedCollection` với `getFirst()`, `get
 Đề: từ một class ArrayList tự viết cơ bản, thêm `clear`, `contains`, `get`, `indexOf`, `lastIndexOf`, `set`, `trimToSize`, `addFirst`, `addLast`, `removeFirst`, `removeLast`, `getFirst`, `getLast`.
 
 :::pitfall[ArrayList tự viết phải so `size` với `array.length`, không với trường `capacity` riêng]{level=junior}
-Lỗi hay gặp: trường `capacity` được khai báo nhưng không bao giờ được gán, nên luôn bằng 0. Lần `add` đầu, `isFull()` trả `true` (0 == 0) và mảng bị thay bằng mảng **1 phần tử**. Từ lần thứ hai `isFull()` luôn `false` (size ≠ 0), nên `add` thứ hai ném `ArrayIndexOutOfBoundsException`.
+Lỗi hay gặp: trường `capacity` khai báo nhưng không bao giờ được gán, nên luôn bằng 0. Lần `add` đầu `isFull()` trả `true` (0 == 0), mảng bị thay bằng mảng **1 phần tử**; từ lần thứ hai `isFull()` luôn `false` (size ≠ 0), nên `add` thứ hai ném `ArrayIndexOutOfBoundsException`.
 
-Cách sửa: so `size` với `array.length`, bỏ hẳn trường `capacity`. Nên dùng generic `<E>` thay vì `Object`, và ném exception thay vì in "Index is invalid" rồi lặng lẽ bỏ qua.
+Cách sửa: so `size` với `array.length`, bỏ trường `capacity`. Dùng generic `<E>` thay vì `Object`, ném exception thay vì in "Index is invalid" rồi lặng lẽ bỏ qua.
 :::
 
 ::::deep[Lời giải Bài 1: hệ số tăng capacity và MyArrayList generic (đã chạy test)]
@@ -542,11 +568,12 @@ public class MyLinkedList<E> {
 
 ## Ghi nhớ
 
-- Giải thích được vì sao `add` của `ArrayList` là O(1) amortized dù có lần tốn O(n), và vì sao tăng `+10` mỗi lần lại thành O(n²).
-- Biết khi nào `LinkedList` thật sự tốt hơn `ArrayList`, và nêu được hai lý do nó thường thua (cache locality, ~24 byte mỗi node).
-- Nói được ba lý do bỏ `Stack` để dùng `ArrayDeque`, và vì sao `ArrayDeque` không nhận `null`.
-- Vẽ lại được đường đi `hashCode` → trộn hash → `hash & (n - 1)` → bucket → list/cây, với các ngưỡng 8, 64, 0.75.
-- Biết vì sao key mutable làm hỏng `HashMap` và vì sao queue production phải có giới hạn.
+- [ ] `add` của `ArrayList` là O(1) amortized dù có lần O(n); tăng `+10` mỗi lần thì O(n²).
+- [ ] `LinkedList` thường thua: cache locality kém, ~24 byte mỗi node; chỉ thắng khi đứng sẵn qua `ListIterator`.
+- [ ] Bỏ `Stack` (`synchronized`, lộ index, Javadoc khuyên `Deque`), dùng `ArrayDeque`; nó không nhận `null`.
+- [ ] Vẽ được `hashCode` → trộn hash → `hash & (n - 1)` → bucket → list/cây, với ngưỡng 8, 64, 0.75.
+- [ ] Key mutable làm hỏng `HashMap`; đa luồng dùng `ConcurrentHashMap`.
+- [ ] Queue production phải có giới hạn để có backpressure.
 
 ## Từ vựng tiếng Anh
 

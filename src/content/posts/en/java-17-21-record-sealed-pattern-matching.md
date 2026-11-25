@@ -9,18 +9,18 @@ series: backend-fundamentals
 tags: [java-21, record, sealed-class, pattern-matching, java-migration]
 ---
 
-Many teams still write Java 21 as if it were Java 8: 60-line POJOs, long `if instanceof` chains, a `default` that swallows every unexpected case. After this post you know which features from 8/11 to 17/21 actually change how backend code is written, can model a domain with sealed types + records + an exhaustive switch, and can plan an upgrade. Record and immutability basics are in [the immutability and equals/hashCode post](/en/posts/bat-bien-equals-hashcode-va-final), switching on enums in [the enum post](/en/posts/enum-va-nested-class); this post picks up from there.
+Many teams still write Java 21 as if it were Java 8: 60-line POJOs, long `if instanceof` chains, a `default` that swallows every unexpected case. This post picks the features from 8/11 to 17/21 that actually change how backend code is written, models a domain with sealed types + records + an exhaustive switch, and plans an upgrade.
 
 :::summary
-- LTS (long-term support) releases are 8, 11, 17, 21 and 25. Spring Boot 3 and 4 both need **Java 17+**; virtual threads need 21.
-- **Records** are immutable (shallowly) data classes: validation and normalisation go in the compact constructor. Great as DTOs (Jackson 2.12+), **not** as JPA entities.
+- LTS releases are 8, 11, 17, 21, 25; Spring Boot 3 and 4 need **Java 17+**, virtual threads need 21.
+- **Records**: shallowly immutable data classes, validation in the compact constructor; DTOs yes, JPA entities **no**.
 - A **sealed interface** lists all its subtypes; the compiler knows the set is closed.
-- A **pattern switch** (Java 21) over a sealed type needs no `default`: adding a subtype is a **compile error** everywhere it isn't handled.
-- Trap #1: writing `default` in a switch over a sealed type, which turns off the exhaustiveness check you wanted.
-- Polymorphic JSON with sealed types still needs `@JsonTypeInfo` + `@JsonSubTypes`; serialising a `List<Result>` directly with `ObjectMapper` drops the `type` field.
-- Migrating 8 → 17: what breaks is rarely syntax; it is `javax` → `jakarta`, removed Java EE modules, and old libraries poking JDK internals.
+- A **pattern switch** (21) over a sealed type needs no `default`: a new subtype is a **compile error**.
+- Trap #1: writing `default` in a switch over a sealed type, which turns off the exhaustiveness check.
+- Polymorphic JSON still needs `@JsonTypeInfo` + `@JsonSubTypes`; a top-level `List<Result>` drops the `type` field.
+- Migrating 8 → 17 breaks on `javax` → `jakarta`, removed Java EE modules, libraries poking JDK internals.
 
-**Picture it:** sealed types + records are like a form with a fixed list of sections: each case has exactly its own fields, and the compiler is the clerk who checks that no section was skipped.
+**Picture it:** sealed types + records are a form with a fixed list of sections, and the compiler checks that none was skipped.
 :::
 
 **At a glance:**
@@ -146,23 +146,31 @@ flowchart TD
 
 ## 1. From Java 8 to 21: what is actually worth knowing
 
-**Key idea:** for backend developers most of the value sits in four groups: data modelling (records, sealed types), safe branching (switch expressions, pattern matching), everyday helpers (text blocks, `var`, String, collections) and concurrency (virtual threads).
+**Key idea:** the value sits in data modelling, safe branching, everyday helpers and virtual threads.
 
-| Version | Feature | Why it matters in a backend |
-| --- | --- | --- |
-| 10 | `var` | Less repetition of long types like `Map<String, List<Order>>` |
-| 11 (LTS) | `HttpClient`, `String.isBlank/strip/lines/repeat` | A standard HTTP client, no extra library for simple calls |
-| 14 | Switch expressions, helpful NPE messages | Switch returns a value without fall-through; NPE logs name the `null` part |
-| 15 | Text blocks `"""` | Readable SQL and JSON in tests |
-| 16 | Records, pattern matching for `instanceof`, `Stream.toList()` | One-line DTOs, no manual casts |
-| 17 (LTS) | Sealed classes/interfaces | A closed set of subtypes the compiler can check |
-| 21 (LTS) | Pattern switch, record patterns, sequenced collections, virtual threads | Safe domain models; easier scaling for I/O-bound work |
+| Version | Feature |
+| --- | --- |
+| 10 | `var` |
+| 11 (LTS) | `HttpClient`, `String.isBlank/strip/lines/repeat` |
+| 14 | Switch expressions, helpful NPE messages |
+| 15 | Text blocks `"""` |
+| 16 | Records, pattern matching for `instanceof`, `Stream.toList()` |
+| 17 (LTS) | Sealed classes/interfaces |
+| 21 (LTS) | Pattern switch, record patterns, sequenced collections, virtual threads |
 
-Java 25 (LTS, September 2025) is out; this post focuses on 17/21 because that is where most services run and it is the Spring Boot 3 baseline.
+::::deep[Why each feature matters in a backend]
+- `var`: less repetition of long types like `Map<String, List<Order>>`.
+- `HttpClient`: a standard HTTP client, no extra library for simple calls.
+- Switch expressions return a value without fall-through; NPE logs name the `null` part.
+- Text blocks: readable SQL and JSON in tests. Records: one-line DTOs; `instanceof` patterns remove manual casts.
+- Sealed types: a closed set of subtypes the compiler can check. Java 21: safe domain models; easier scaling for I/O-bound work.
+- Four groups: data modelling (records, sealed types), safe branching (switch expressions, pattern matching), everyday helpers (text blocks, `var`, String, collections), concurrency (virtual threads).
+- Java 25 (LTS, September 2025) is out; this post focuses on 17/21 because that is where most services run and it is the Spring Boot 3 baseline.
+::::
 
 ## 2. Records: immutable data in one line
 
-**Key idea:** a record generates the constructor, accessors, `equals`, `hashCode` and `toString` from its list of components. All checks and normalisation go in the **compact constructor** (a constructor that doesn't repeat the parameters and runs before the fields are assigned).
+**Key idea:** a record generates the constructor, accessors, `equals`, `hashCode` and `toString`; checks and normalisation go in the **compact constructor**.
 
 ```java
 record Money(BigDecimal amount, String currency) {
@@ -179,11 +187,17 @@ record Money(BigDecimal amount, String currency) {
 Money.vnd(1).equals(new Money(new BigDecimal("1.00"), "VND"));   // true thanks to setScale
 ```
 
-A record is implicitly `final`, cannot `extend` another class (but can implement interfaces), all its fields are `final`, and it has no instance fields beyond its components. Immutability is only **shallow**: a `List` component needs `List.copyOf` (details in [the immutability post](/en/posts/bat-bien-equals-hashcode-va-final)). An array component makes `equals` compare references, which is almost always a bug.
+A record is implicitly `final`, its fields are `final`, and it cannot `extend` another class. Immutability is only **shallow**: a `List` component needs `List.copyOf`; an array component makes `equals` compare references, almost always a bug.
+
+::::deep[Record rules]
+- The compact constructor doesn't repeat the parameters and runs before the fields are assigned.
+- A record can implement interfaces and has no instance fields beyond its components.
+- Defensive copies are covered in [the immutability post](/en/posts/bat-bien-equals-hashcode-va-final); record and immutability basics are in [the immutability and equals/hashCode post](/en/posts/bat-bien-equals-hashcode-va-final).
+::::
 
 ### 2.1. Records as DTOs with Jackson, not as JPA entities
 
-**Key idea:** Jackson 2.12+ reads and writes records through the canonical constructor, so records are the default choice for request/response DTOs. JPA entities need a mutable, non-final class with a no-arg constructor, so a record cannot be an entity.
+**Key idea:** Jackson 2.12+ uses the canonical constructor, so records are the default for DTOs; JPA entities need a mutable class, so a record can't be one.
 
 ```java
 record CreateOrderRequest(@JsonProperty("customer_id") String customerId, List<String> skus, int quantity) {
@@ -196,49 +210,64 @@ record CreateOrderRequest(@JsonProperty("customer_id") String customerId, List<S
 // quantity = 0 -> ValueInstantiationException: ... problem: quantity must be > 0
 ```
 
-I ran this with Jackson 2.19: the compact constructor's exception is wrapped in a `ValueInstantiationException`. In Spring it becomes an `HttpMessageNotReadableException` (400), so for user input you still want Bean Validation (`@NotBlank`, `@Positive` on the components) to get per-field messages, see [DTOs and validation](/en/posts/dto-response-va-validation-rest-spring). The compact constructor guards invariants the object must **never** break.
-
 | Use records for | Don't use records for |
 | --- | --- |
-| Request/response DTOs, Kafka messages, configuration values (`@ConfigurationProperties`) | JPA `@Entity`: Hibernate needs a no-arg constructor, assignable fields and a non-final class for lazy proxies |
-| Spring Data JPA projections (`select new ...` or DTO projections) | Objects with a lifecycle and changing state (a cart being edited) |
+| Request/response DTOs, Kafka messages, `@ConfigurationProperties` | JPA `@Entity`: needs a no-arg constructor, assignable fields, a non-final class for lazy proxies |
+| Spring Data JPA projections (`select new ...` or DTO projections) | Objects with changing state (a cart being edited) |
 | Value objects: `Money`, `OrderId`; `@Embeddable` (Hibernate 6.2+) | Classes that need inheritance |
 
 :::pitfall[Validation errors in a compact constructor reach the client as a generic JSON error]{level=mid}
-Throwing `IllegalArgumentException` in a DTO's compact constructor makes Spring answer 400 with something like "JSON parse error", and the client can't tell which field is wrong. Use Bean Validation for input errors (per-field messages), and keep the compact constructor for technical invariants (no `null`, normalised scale).
+Throwing `IllegalArgumentException` in a compact constructor makes Spring answer 400 "JSON parse error", and the client can't tell which field is wrong. Use Bean Validation (`@NotBlank`, `@Positive`) for input errors; keep the compact constructor for technical invariants.
 :::
+
+::::deep[How Jackson wraps compact constructor errors]
+I ran this with Jackson 2.19: the compact constructor's exception is wrapped in a `ValueInstantiationException`; in Spring it becomes an `HttpMessageNotReadableException` (400). Bean Validation on the components gives per-field messages, see [DTOs and validation](/en/posts/dto-response-va-validation-rest-spring). The compact constructor guards invariants the object must **never** break (no `null`, normalised scale). Configuration values fit records too; objects with a lifecycle don't.
+::::
 
 ## 3. Sealed interfaces: a closed set of subtypes
 
-**Key idea:** `sealed interface X permits A, B, C` tells the compiler "only A, B and C may implement X". Because the set is closed, a switch over `X` is checked for completeness without a `default`.
+**Key idea:** `sealed interface X permits A, B, C` tells the compiler "only A, B and C may implement X", so a switch over `X` is checked for completeness without a `default`.
 
-Rules:
+| Rule | Detail |
+| --- | --- |
+| Subtypes | `final` (records already are), `sealed` (closed further) or `non-sealed` (reopened) |
+| Location | Same module, or same package without modules; same file lets you omit `permits` |
+| Use for | Multi-shaped results, domain events, commands; not plugins or library strategies |
 
-- Each subtype must be `final` (records are implicitly final), `sealed` (closed further) or `non-sealed` (reopened for anyone to extend).
-- Subtypes must live in the same module, or the same package if you don't use modules. If they are all in the same file, `permits` can be omitted.
-- Use sealed types for multi-shaped results (success, declined, error), domain events and commands. Don't use them for extension points that outsiders must implement (plugins, library strategies).
+An enum when every value has the same shape, sealed + records when each case carries its own data ([the enum post](/en/posts/enum-va-nested-class)).
 
-When to pick an enum and when sealed + records is covered in [the enum post](/en/posts/enum-va-nested-class): an enum when every value has the same shape, sealed + records when each case carries its own data.
+::::deep[Sealed: when to use it and when not]
+- Multi-shaped results: success, declined, error.
+- Not for extension points that outsiders must implement. `non-sealed` reopens the type for anyone to extend.
+- Switching on enums is in [the enum post](/en/posts/enum-va-nested-class).
+::::
 
 ## 4. Pattern matching: instanceof, switch and record patterns
 
-**Key idea:** a pattern checks the type and binds a variable at once; a record pattern also takes the components apart. In a switch (Java 21), a pattern can carry a `when` guard, and the compiler checks both **completeness** (exhaustiveness) and **order** (an earlier case must not swallow a later one).
+**Key idea:** a pattern checks the type and binds a variable, a record pattern also takes components apart; in a switch the compiler checks both **completeness** and **order**.
 
 ```java
 if (o instanceof Approved a && a.charged().amount().signum() > 0) { ... }        // Java 16
 if (o instanceof Approved(String tx, Money(var amt, var cur), var at)) { ... }   // nested record pattern, Java 21
 ```
 
-Switch expression basics (arrows, `yield`) are in [the operators and branching post](/en/posts/toan-tu-va-re-nhanh-java). What is new when switching on patterns:
+| What's new | Behaviour |
+| --- | --- |
+| **Dominance** | `case A a` before `case A a when a.x() > 0` is a compile error; specific cases go first |
+| **`null`** | Still throws `NullPointerException` unless there is a `case null ->` |
+| **Separate compilation** | A library adds a subtype without a rebuild: `MatchException` at runtime |
+| **`_`** | Preview in 21, final from 22; in 21 write `var x` |
 
-- **Dominance**: `case A a` before `case A a when a.x() > 0` is a compile error, "this case label is dominated by a preceding case label". Put specific cases before general ones.
-- **`null`**: a pattern switch still throws `NullPointerException` on `null` unless there is a `case null ->`.
-- **Separate compilation**: if a library adds a subtype and the calling code isn't rebuilt, the switch throws `MatchException` at runtime when it meets the unknown type.
-- **`_`** (unnamed pattern, for components you don't use) is only a preview in 21 and final from 22; in 21, write `var x` and ignore it.
+::::deep[Pattern switch details]
+- A pattern can carry a `when` guard (Java 21). Order: an earlier case must not swallow a later one.
+- The dominance error reads "this case label is dominated by a preceding case label".
+- `_` is the unnamed pattern for components you don't use; in 21, write `var x` and ignore it.
+- Switch expression basics (arrows, `yield`) are in [the operators and branching post](/en/posts/toan-tu-va-re-nhanh-java).
+::::
 
 ## 5. Worked example: modelling a payment result
 
-**Key idea:** a payment gateway returns four kinds of result, each with its own data. Model them with sealed + records and map them to HTTP with a switch that has no `default`: forgetting a case becomes impossible.
+**Key idea:** four kinds of result, each with its own data: sealed + records, mapped to HTTP with a switch that has no `default`.
 
 ```java
 sealed interface PaymentResult permits Approved, Declined, RequiresAction, Failed {}
@@ -260,7 +289,7 @@ static HttpReply toHttp(PaymentResult r) {
 }
 ```
 
-Running it on six sample results gives 200, 402, 403, 202, 503 and 502 as expected. Then I added `record Refunded(String txId)` to `permits`:
+Six sample results give 200, 402, 403, 202, 503 and 502. Then add `record Refunded(String txId)` to `permits`:
 
 ```text
 Payment.java:28: error: the switch expression does not cover all possible input values
@@ -268,16 +297,18 @@ Payment.java:28: error: the switch expression does not cover all possible input 
                ^
 ```
 
-That is the main payoff: add a new case and the compiler hands you the list of every place to fix. Compared with Java 8 (a `PaymentResult` class with a `status` and five nullable fields, or a chain of `if instanceof`), the "forgot to handle the new status" bug moves from production to build time.
+The compiler hands you every place to fix: the "forgot the new status" bug moves from production to build time.
 
 :::tradeoff[`default` in a switch over a sealed type]{level=senior}
-- **No `default`**: the default for sealed types your own service owns. Adding a subtype is a compile error everywhere it isn't handled.
-- **With `default`**: turns that check off; a new subtype silently falls into the generic branch, which is usually wrong business logic.
-- Types from an external library that may gain subtypes without a rebuild on your side still risk a runtime `MatchException`; catch it at the boundary and log it loudly instead of returning a "reasonable" value.
+| | Result |
+| --- | --- |
+| **No `default`** | The default for sealed types your service owns; a new subtype is a compile error |
+| **With `default`** | A new subtype silently falls into the generic branch, usually wrong business logic |
+| Types from an external library | Risk of `MatchException`; catch it at the boundary and log it loudly |
 :::
 
 :::pitfall[Polymorphic JSON with sealed types still needs declared subtypes, and a top-level `List` loses the `type` field]{level=senior}
-Jackson 2.19 doesn't read `permits` yet: with `@JsonTypeInfo` but no `@JsonSubTypes`, reading throws `InvalidTypeIdException ... known type ids = []`. Even with both annotations, `om.writeValueAsString(List.of(approved, declined))` produces `[{"txId":...},{"reason":...}]` **without** `type`, because type erasure leaves Jackson seeing only a `List<Object>`. Wrap it in a record (`record Page(List<PaymentResult> items)`) or use `om.writerFor(new TypeReference<List<PaymentResult>>() {})`. This bites most when you serialise by hand for Kafka or Redis.
+Without `@JsonSubTypes`, reading throws `InvalidTypeIdException ... known type ids = []`. A top-level `List` loses `type` through type erasure: wrap it in `record Page(List<PaymentResult> items)` or use `om.writerFor(new TypeReference<List<PaymentResult>>() {})`.
 :::
 
 ::::deep[Jackson configuration for the sealed PaymentResult and the test output]
@@ -299,20 +330,36 @@ writeValueAsString(List.of(approved, declined))   -> [{"txId":"tx-1","amount":15
 readValue({"type":"REFUNDED"})                    -> InvalidTypeIdException: known type ids = [APPROVED, DECLINED]
 ```
 
+Compared with Java 8: a `PaymentResult` class with a `status` and five nullable fields, or a chain of `if instanceof`. No `default` means a new subtype is an error everywhere it isn't handled; with external types, don't return a "reasonable" value.
+
+Jackson 2.19 doesn't read `permits` yet, even with `@JsonTypeInfo`. With both annotations, `om.writeValueAsString(List.of(approved, declined))` still produces `[{"txId":...},{"reason":...}]` **without** `type`, because Jackson only sees a `List<Object>`. This bites most when you serialise by hand for Kafka or Redis.
+
 The type name (`"APPROVED"`) is part of the API contract: don't use `Id.CLASS` (it leaks class names, breaks clients when you move a package, and has been a source of deserialization vulnerabilities). Spring Boot 4 uses Jackson 3 (package `tools.jackson`), but the annotations stay in `com.fasterxml.jackson.annotation`.
 ::::
 
 ## 6. Small everyday changes
 
-**Key idea:** none of these change your architecture, but together they remove a lot of boilerplate and helper libraries. I ran all of them on JDK 21.
+**Key idea:** none change your architecture, but they remove boilerplate and helper libraries (all run on JDK 21).
 
-- **Text blocks** (15): `"""` keeps line breaks and strips the common indentation; a trailing `\` joins lines. Good for SQL and JSON in tests.
-- **`var`** (10): local variables with an initializer only. Use it when the right-hand side makes the type obvious (`var byStatus = new HashMap<String, List<Long>>()`); avoid it when the right-hand side is a method with a vague return type.
-- **Helpful NPE messages** (14, on by default since 15): `c.address().city().length()` reports `Cannot invoke "Address.city()" because the return value of "Customer.address()" is null`, naming exactly the `null` link.
-- **Sequenced collections** (21): `getFirst()`, `getLast()`, `reversed()` on `List`, `LinkedHashSet`, `Deque`; `firstEntry()`, `pollLastEntry()`, `putFirst()` on `LinkedHashMap`. Replaces `list.get(list.size() - 1)`.
-- **String**: `isBlank`, `strip` (also removes Unicode whitespace, `trim` doesn't), `lines`, `repeat` (11); `indent`, `transform` (12); `formatted` (15).
-- **`HttpClient`** (11): HTTP/1.1 and HTTP/2, sync and async (`sendAsync` returns a `CompletableFuture`), `AutoCloseable` since 21. Always set `connectTimeout` and a request `timeout` (see [timeouts and retries](/en/posts/timeout-retry-va-circuit-breaker)).
-- **Virtual threads** (21): cheap threads for I/O-bound work; Spring Boot 3.2+ turns them on with `spring.threads.virtual.enabled=true`. Details and the pinning trap are in [ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread).
+| Feature (version) | How to use it |
+| --- | --- |
+| **Text blocks** (15) | `"""` keeps line breaks, strips common indentation; SQL, JSON in tests |
+| **`var`** (10) | Local variables when the right-hand side makes the type obvious |
+| **Helpful NPE messages** (14, default since 15) | Names exactly the `null` link |
+| **Sequenced collections** (21) | `getFirst()`, `getLast()`, `reversed()` replace `list.get(list.size() - 1)` |
+| **String** (11, 12, 15) | `isBlank`, `strip`, `lines`, `repeat`; `indent`, `transform`; `formatted` |
+| **`HttpClient`** (11) | HTTP/1.1, HTTP/2, sync/async; always set `connectTimeout` and `timeout` |
+| **Virtual threads** (21) | Spring Boot 3.2+: `spring.threads.virtual.enabled=true` |
+
+::::deep[Details of each small change]
+- Text blocks: a trailing `\` joins lines.
+- `var` is for local variables with an initializer only, e.g. `var byStatus = new HashMap<String, List<Long>>()`; avoid it when the right-hand side is a method with a vague return type.
+- NPE: `c.address().city().length()` reports `Cannot invoke "Address.city()" because the return value of "Customer.address()" is null`.
+- Sequenced collections on `List`, `LinkedHashSet`, `Deque`; `firstEntry()`, `pollLastEntry()`, `putFirst()` on `LinkedHashMap`.
+- `strip` also removes Unicode whitespace, `trim` doesn't.
+- `HttpClient`: `sendAsync` returns a `CompletableFuture`, `AutoCloseable` since 21; see [timeouts and retries](/en/posts/timeout-retry-va-circuit-breaker).
+- Virtual threads: cheap threads for I/O-bound work; the pinning trap is in [ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread).
+::::
 
 ::::deep[Test code: sequenced collections, String, text blocks and HttpClient]
 ```java
@@ -348,19 +395,27 @@ The local server only speaks HTTP/1.1, so `version()` is `HTTP_1_1`. In Spring B
 
 ## 7. Upgrading 8 → 17 → 21
 
-**Key idea:** old syntax still runs on a new JDK; what breaks is libraries and namespaces. Upgrade in tested steps: the JDK first, then the framework, and only then the new language features.
+**Key idea:** old syntax still runs; what breaks is libraries and namespaces. Upgrade in tested steps: JDK, framework, then new features.
 
-What tends to break, in the order you hit it:
-
-1. **Java EE modules removed in 11**: JAXB (`javax.xml.bind`), `javax.annotation` and JAX-WS are no longer in the JDK. Add explicit dependencies.
-2. **JDK internals encapsulated in 16/17**: old libraries that reflect into `sun.*` or private JDK fields fail with `InaccessibleObjectException`. Upgrade the libraries (Lombok, Mockito, ByteBuddy, Jackson, Maven plugins); `--add-opens` is only a stopgap.
-3. **Spring Boot 3 needs Java 17 and Jakarta EE**: `javax.persistence`, `javax.validation`, `javax.servlet` → `jakarta.*`. It comes with Hibernate 6 (some HQL and ID generation changes). Go to Spring Boot 2.7 first, fix every deprecation, then move to 3.
-4. **UTF-8 by default since 18**: code that reads or writes files without an explicit charset changes behaviour if the server used a different one.
-5. **GC and memory**: since 9 the default collector is G1 (Java 8 used Parallel GC), so latency and footprint change; measure again instead of carrying old JVM flags over. See [virtual memory and the JVM](/en/posts/bo-nho-ao-page-cache-va-jvm).
+| # | What breaks | Fix |
+| --- | --- | --- |
+| 1 | Java EE modules removed in 11: JAXB (`javax.xml.bind`), `javax.annotation`, JAX-WS | Add explicit dependencies |
+| 2 | JDK internals encapsulated in 16/17: `InaccessibleObjectException` | Upgrade libraries; `--add-opens` is only a stopgap |
+| 3 | Spring Boot 3: Java 17, `javax.*` → `jakarta.*`, Hibernate 6 | Go to 2.7 first, fix every deprecation |
+| 4 | UTF-8 by default since 18 | Set an explicit charset for file I/O |
+| 5 | Since 9 the default is G1 (Java 8 used Parallel GC) | Measure again, drop old JVM flags |
 
 :::til[Spring Boot 4 keeps the Java 17 baseline]{level=mid}
-Spring Boot 4.0 (November 2025) requires Java 17+ (latest LTS recommended), Jakarta EE 11 and Jackson 3. So moving to 17 is mandatory for both current Spring Boot generations; moving to 21 is a choice you make for virtual threads and pattern switches.
+Spring Boot 4.0 (November 2025) requires Java 17+, Jakarta EE 11 and Jackson 3. Moving to 17 is mandatory; move to 21 for virtual threads and pattern switches.
 :::
+
+::::deep[Details of each breaking point]
+- Old libraries reflect into `sun.*` or private JDK fields; upgrade Lombok, Mockito, ByteBuddy, Jackson, Maven plugins.
+- `javax.persistence`, `javax.validation`, `javax.servlet` move to `jakarta.*`; Hibernate 6 changes some HQL and ID generation. Only after 2.7, move to 3.
+- UTF-8: code without an explicit charset changes behaviour if the server used a different one.
+- A new GC changes latency and footprint. See [virtual memory and the JVM](/en/posts/bo-nho-ao-page-cache-va-jvm).
+- Spring Boot 4 recommends the latest LTS; 17 is the requirement for both current Spring Boot generations.
+::::
 
 ## Exercises
 
@@ -422,11 +477,12 @@ Each step can be rolled back on its own. Never combine "new JDK + new framework 
 
 ## Remember
 
-- List the main features by version (10, 11, 14–17, 21) and why Spring Boot 3 forces you onto 17.
-- Write a record with a compact constructor that normalises and copies defensively, and explain why records can't be JPA entities.
-- Model a multi-shaped result with sealed + records, map it with a switch without `default`, and explain the payoff when a new case appears.
-- Know the two Jackson traps with sealed types: missing `@JsonSubTypes`, and a top-level `List` losing `type`.
-- List what tends to break from 8 → 17: Java EE modules, encapsulated JDK internals, `javax` → `jakarta`.
+- [ ] LTS 8, 11, 17, 21, 25; Spring Boot 3+ forces you onto 17.
+- [ ] Records: compact constructor normalises, `List.copyOf`; DTOs yes, JPA entities no.
+- [ ] Sealed + records + a switch without `default`: a new case is a compile error.
+- [ ] Specific cases (`when`) before general ones; `null` needs `case null ->`.
+- [ ] Jackson: missing `@JsonSubTypes` fails; a top-level `List` loses `type`.
+- [ ] 8 → 17 breaks on Java EE modules, JDK internals, `javax` → `jakarta`.
 
 ## Useful phrases for interviews
 

@@ -11,17 +11,17 @@ tags: [jvm, jdk, bytecode, jit, java-versions]
 
 > Cụm bài **Java cơ bản**: **1. JVM và JDK** · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java)
 
-Phần lớn bug "khó hiểu" ngoài production (tràn số, so sánh `Integer` bằng `==`, tiền lệch vài đồng) bắt nguồn từ phần nền của Java, nên cụm bài này bắt đầu từ đó. Bài mở đầu này không cần đọc gì trước: đọc xong, bạn giải thích được Java chạy thế nào, JDK/JRE/JVM khác nhau ra sao, và chọn được bản Java cho dự án mới. Bài tiếp theo là [Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java), kèm bộ bài tập đầu tiên.
+Phần lớn bug "khó hiểu" ngoài production (tràn số, so sánh `Integer` bằng `==`, tiền lệch vài đồng) bắt nguồn từ phần nền của Java. Bài mở đầu này giải thích Java chạy thế nào, JDK/JRE/JVM khác nhau ra sao và cách chọn bản Java cho dự án mới. Bài tiếp theo: [Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java), kèm bộ bài tập đầu tiên.
 
 :::summary
-- `javac` dịch code ra **bytecode**; JVM của từng nền tảng chạy bytecode đó. Nhờ JVM mà "viết một lần, chạy mọi nơi", không phải nhờ ngôn ngữ bậc cao.
-- JVM thông dịch trước, rồi **JIT** biên dịch code nóng ra mã máy: khởi động chậm, chạy lâu thì nhanh (cần warm-up).
+- `javac` dịch ra **bytecode**, JVM từng nền tảng chạy nó: chạy mọi nơi nhờ JVM.
+- JVM thông dịch trước, **JIT** biên dịch code nóng: khởi động chậm, chạy lâu thì nhanh (cần warm-up).
 - JVM ⊂ JRE (JVM + thư viện chuẩn) ⊂ JDK (JRE + `javac`, `jar`, `jshell`...).
-- Các bản LTS: 8, 11, 17, 21, 25. Từ 17 cứ 2 năm một bản; bản thường chỉ được vá 6 tháng.
-- Dự án mới: LTS mới nhất mà thư viện đã hỗ trợ (25, hoặc 21), và ghim phiên bản trong build và Docker.
-- Bẫy hay gặp: Java **không thuần** OOP (8 kiểu nguyên thuỷ không phải object), và "an toàn nhờ sandbox" đã lỗi thời.
+- LTS: 8, 11, 17, 21, 25; từ 17 cứ 2 năm một bản, bản thường chỉ được vá 6 tháng.
+- Dự án mới: LTS mới nhất thư viện đã hỗ trợ (25 hoặc 21), ghim trong build và Docker.
+- Java **không thuần** OOP (8 kiểu nguyên thuỷ), và "an toàn nhờ sandbox" đã lỗi thời.
 
-**Hình dung:** bytecode như bản nhạc viết một lần; mỗi nền tảng có một nhạc công (JVM) riêng đọc nó, chơi vài lần là thuộc và chơi nhanh hơn (JIT).
+**Hình dung:** bytecode là bản nhạc; mỗi nền tảng có nhạc công (JVM) riêng, chơi vài lần là thuộc và nhanh hơn (JIT).
 :::
 
 ::::sheet
@@ -105,28 +105,24 @@ Cài **JDK** (IDE không thay được JDK), đặt `JAVA_HOME` để Maven, Gra
 ::::
 
 :::til["Kim tự tháp học tập" (nghe giảng nhớ 5%, dạy lại nhớ 90%) không có cơ sở khoa học]{level=junior}
-Hay gặp hình "kim tự tháp học tập": nghe giảng nhớ 5%, đọc nhớ 10%, …, dạy lại nhớ 90%. Các con số này không truy được về nghiên cứu nào (hay được gán cho NTL Institute) và bị giới nghiên cứu giáo dục xem là huyền thoại.
-
-Hai cách học có bằng chứng tốt là **retrieval practice** (che đáp án rồi tự trả lời) và **spaced repetition** (ôn lại theo khoảng cách tăng dần). Vì thế câu hỏi phỏng vấn trong blog được gập lại: tự trả lời thành tiếng rồi mới mở đáp án.
+Các con số kiểu nghe giảng nhớ 5%, đọc nhớ 10%, dạy lại nhớ 90% không truy được về nghiên cứu nào (hay được gán cho NTL Institute). Cách học có bằng chứng tốt là **retrieval practice** (che đáp án rồi tự trả lời) và **spaced repetition** (ôn theo khoảng cách tăng dần), nên câu hỏi phỏng vấn trong blog được gập lại.
 :::
 
 ## 1. Ngôn ngữ lập trình và vị trí của Java
 
-**Ý chính:** Java là ngôn ngữ bậc cao, nhưng nó chạy được mọi nơi là nhờ JVM chứ không nhờ "bậc cao". Code C vẫn phải biên dịch lại cho từng hệ điều hành và CPU.
-
-Phần mềm là chuỗi lệnh bảo máy tính làm gì. Có ba tầng ngôn ngữ:
+**Ý chính:** Java chạy được mọi nơi nhờ JVM, không nhờ "bậc cao"; code C vẫn phải biên dịch lại cho từng hệ điều hành và CPU.
 
 | Tầng | Đặc điểm | Ví dụ |
 | --- | --- | --- |
-| Ngôn ngữ máy | Chuỗi bit CPU hiểu trực tiếp, mỗi dòng CPU một bộ lệnh | `10110000 01100001` |
-| Hợp ngữ (assembly) | Tên gợi nhớ cho lệnh máy, vẫn phải nghĩ tới thanh ghi, bộ nhớ. Cần **assembler** để dịch ra mã máy | `mov eax, 2` / `add eax, 3` |
-| Ngôn ngữ bậc cao | Gần ngôn ngữ tự nhiên, không phải nghĩ tới thanh ghi | Java, Go, Python, C |
+| Ngôn ngữ máy | Bit CPU hiểu trực tiếp, mỗi dòng CPU một bộ lệnh | `10110000 01100001` |
+| Hợp ngữ (assembly) | Tên gợi nhớ cho lệnh máy, vẫn nghĩ tới thanh ghi; dịch bằng **assembler** | `mov eax, 2` / `add eax, 3` |
+| Bậc cao | Gần ngôn ngữ tự nhiên | Java, Go, Python, C |
 
-**Hiểu lầm thường gặp:** gọi công cụ dịch hợp ngữ là "trình biên dịch". Tên đúng là **assembler** (trình hợp dịch); compiler là thứ dịch ngôn ngữ bậc cao.
+Công cụ dịch hợp ngữ là **assembler** (trình hợp dịch), không phải "trình biên dịch"; compiler dịch ngôn ngữ bậc cao.
 
 ### Java chạy như thế nào
 
-**Ý chính:** `javac` dịch mã nguồn ra bytecode; JVM nạp, kiểm tra rồi thông dịch bytecode, và JIT biên dịch đoạn code chạy nhiều ra mã máy.
+**Ý chính:** `javac` dịch ra bytecode; JVM nạp, kiểm tra, thông dịch, rồi JIT biên dịch code chạy nhiều ra mã máy.
 
 ```mermaid
 flowchart LR
@@ -139,33 +135,41 @@ flowchart LR
   E --> G
 ```
 
-- **Bytecode**: tập lệnh trung gian, không phụ thuộc CPU. Mỗi nền tảng (Windows, macOS, Linux, ARM...) có JVM riêng để chạy nó.
-- **JIT** (just-in-time, biên dịch lúc chạy): đoạn code chạy nhiều (hot spot) được biên dịch ra mã máy và tối ưu theo cách chương trình thực sự chạy. Vì vậy khi benchmark phải tính tới *warm-up*.
-- Từ Java 11 có thể chạy thẳng `java Hello.java` mà không gọi `javac` trước (chương trình một file).
+| Khái niệm | Ý nghĩa |
+| --- | --- |
+| Bytecode | Lệnh trung gian, không phụ thuộc CPU; mỗi nền tảng (Windows, macOS, Linux, ARM...) có JVM riêng |
+| JIT (just-in-time) | Biên dịch hot spot ra mã máy, tối ưu theo cách chương trình thật sự chạy; benchmark phải tính *warm-up* |
+| `java Hello.java` | Từ Java 11, chạy thẳng chương trình một file, không cần `javac` trước |
 
 ### JDK, JRE, JVM
 
-**Ý chính:** ba lớp lồng nhau: JVM chạy bytecode, JRE thêm thư viện chuẩn để chạy app, JDK thêm công cụ để viết app.
+**Ý chính:** JVM chạy bytecode, JRE thêm thư viện chuẩn, JDK thêm công cụ để viết app.
 
 | Thành phần | Gồm những gì | Ai cần |
 | --- | --- | --- |
-| JVM | Máy ảo chạy bytecode: class loader, bộ thu gom rác (GC), JIT | Có sẵn trong JRE/JDK |
+| JVM | Class loader, bộ thu gom rác (GC), JIT | Có sẵn trong JRE/JDK |
 | JRE | JVM + thư viện chuẩn (`java.lang`, `java.util`...) | Chạy ứng dụng |
-| JDK | JRE + công cụ phát triển: `javac`, `jar`, `jshell`, `jdb`, `jcmd`, `jfr`... | Lập trình viên |
+| JDK | JRE + `javac`, `jar`, `jshell`, `jdb`, `jcmd`, `jfr`... | Lập trình viên |
 
-Từ Java 11, Oracle không phát hành JRE riêng nữa. Muốn runtime gọn để deploy thì tự đóng gói bằng `jlink`, hoặc dùng Docker image JRE của Eclipse Temurin.
+Từ Java 11, Oracle không phát hành JRE riêng; runtime gọn để deploy thì tự đóng gói bằng `jlink` hoặc dùng Docker image JRE của Eclipse Temurin.
 
 ### Phiên bản Java và các bản LTS
 
-**Ý chính:** từ Java 10 (3/2018), cứ 6 tháng có một bản mới (tháng 3 và tháng 9). Doanh nghiệp chỉ đi từ bản **LTS** này sang LTS khác, vì bản thường chỉ được vá tới khi bản sau ra.
+**Ý chính:** từ Java 10 (3/2018) cứ 6 tháng một bản (tháng 3 và 9); doanh nghiệp đi từ **LTS** này sang LTS khác vì bản thường chỉ được vá tới khi bản sau ra.
 
-- **LTS** (long-term support): bản được các hãng phát hành bản vá bảo mật trong nhiều năm. Trước đây 3 năm một bản (8, 11, 17), từ Java 17 rút còn 2 năm.
-- Tính năng đáng nhớ: **8** lambda, Stream, `java.time` · **11** `HttpClient`, `var` cho tham số lambda · **17** record, sealed class, switch expression · **21** virtual thread, pattern matching cho `switch` · **25** compact source file, `main` không cần `static`.
-- Thời điểm viết bài (11/2026), Java 26 và 27 đã ra nhưng là bản thường; LTS kế tiếp dự kiến là Java 29 (9/2027).
+| LTS | Tính năng đáng nhớ |
+| --- | --- |
+| 8 | Lambda, Stream, `java.time` |
+| 11 | `HttpClient`, `var` cho tham số lambda |
+| 17 | Record, sealed class, switch expression |
+| 21 | Virtual thread, pattern matching cho `switch` |
+| 25 | Compact source file, `main` không cần `static` |
 
-**Hiểu lầm thường gặp:** "JDK mới nhất là 22". Thực tế đã có LTS 25 (2025), và dự án mới nên chọn LTS mới nhất (21 hoặc 25).
+Trước đây 3 năm một LTS (8, 11, 17), từ Java 17 còn 2 năm. Lúc viết (11/2026), Java 26 và 27 là bản thường; LTS kế tiếp dự kiến Java 29 (9/2027).
 
 ::::deep[Cách đánh số phiên bản và bảng tính năng đầy đủ của từng LTS]
+**LTS** (long-term support): bản được các hãng phát hành bản vá bảo mật trong nhiều năm. Hiểu lầm hay gặp: "JDK mới nhất là 22". Thực tế đã có LTS 25 (2025), và dự án mới nên chọn LTS mới nhất (21 hoặc 25).
+
 Cách đánh số từng đổi vài lần, nên tài liệu cũ dễ gây rối:
 
 - Java 1.0 tới 1.4: số phiên bản có dạng `1.x`.
@@ -184,27 +188,28 @@ Số trong ngoặc là bản mà tính năng chính thức có mặt, nếu khá
 ::::
 
 :::tradeoff[Dự án mới nên chọn bản Java nào]{level=mid}
-- **LTS mới nhất (25)**: được vá lâu nhất, virtual thread không bị ghim, object header nhỏ hơn. Cái giá: vài thư viện, plugin build hoặc agent giám sát (APM) có thể chưa hỗ trợ ngay, cần kiểm tra trước.
-- **LTS liền trước (21)**: hệ sinh thái đã chín. Lựa chọn an toàn nếu công ty chưa sẵn sàng với 25.
-- **Bản không LTS (26, 27)**: tính năng mới nhất, nhưng phải nâng cấp mỗi 6 tháng để còn được vá. Chỉ hợp với team có CI tốt.
-- **Java 8/11**: chỉ còn lý do là hệ thống cũ chưa nâng cấp kịp. Spring Boot 3 không chạy trên chúng.
+- **LTS mới nhất (25)**: vá lâu nhất, virtual thread không bị ghim, object header nhỏ hơn; vài thư viện, plugin build, agent giám sát (APM) có thể chưa hỗ trợ.
+- **LTS liền trước (21)**: hệ sinh thái đã chín, lựa chọn an toàn.
+- **Bản không LTS (26, 27)**: phải nâng cấp mỗi 6 tháng; chỉ hợp team có CI tốt.
+- **Java 8/11**: chỉ còn vì hệ thống cũ; Spring Boot 3 không chạy.
 :::
 
 ### Vì sao chọn Java cho backend
 
-**Ý chính:** hệ sinh thái lớn, JVM được tối ưu gần 30 năm, kiểu tĩnh giúp refactor an toàn, và tương thích ngược tốt nên doanh nghiệp tin dùng.
+**Ý chính:** hệ sinh thái lớn, JVM được tối ưu gần 30 năm, kiểu tĩnh giúp refactor an toàn, tương thích ngược tốt.
 
-- **Hệ sinh thái**: Spring, Hibernate, Kafka client, thư viện test...; thư viện chuẩn có sẵn collection, I/O, HTTP client, ngày giờ, concurrency.
-- **JVM**: GC hiện đại (G1, ZGC), JIT, công cụ quan sát (JFR, JMC).
-- **An toàn bộ nhớ**: GC thu hồi object không còn ai tham chiếu; JVM luôn kiểm tra biên mảng, truy cập sai thì ném exception. Rò rỉ bộ nhớ vẫn xảy ra nếu giữ tham chiếu thừa, ví dụ `static Map` làm cache không giới hạn.
-- **Kiểu tĩnh và tương thích ngược**: IDE hỗ trợ tốt, code 10 năm trước vẫn chạy, dễ tuyển người.
-- Java ra đời năm 1995 (Sun Microsystems), Oracle mua Sun năm 2010. Mã nguồn mở OpenJDK được nhiều hãng build lại: Temurin, Corretto, Zulu...
-
-**Hiểu lầm thường gặp:** gọi Java là "thuần hướng đối tượng". Java **không thuần** OOP, vì có 8 kiểu nguyên thuỷ không phải object.
-
-Java được dùng ở ngân hàng và thanh toán, big data (Hadoop, Spark, Kafka), cloud, Android và công cụ build (Maven, Gradle). Danh sách đầy đủ ở khối dưới.
+Java chạy ở ngân hàng và thanh toán, big data (Hadoop, Spark, Kafka), cloud, Android và công cụ build (Maven, Gradle).
 
 ::::deep[Java được dùng ở đâu, các đặc điểm hay được nhắc và số liệu độ phổ biến]
+| Lý do | Cụ thể |
+| --- | --- |
+| Hệ sinh thái | Spring, Hibernate, Kafka client, thư viện test; thư viện chuẩn có collection, I/O, HTTP client, ngày giờ, concurrency |
+| JVM | GC hiện đại (G1, ZGC), JIT, công cụ quan sát (JFR, JMC) |
+| An toàn bộ nhớ | GC thu hồi object không còn tham chiếu, luôn kiểm tra biên mảng; vẫn rò nếu giữ tham chiếu thừa, ví dụ `static Map` làm cache không giới hạn |
+| Kiểu tĩnh, tương thích ngược | IDE hỗ trợ tốt, code 10 năm trước vẫn chạy, dễ tuyển người |
+
+Java ra đời năm 1995 (Sun Microsystems), Oracle mua Sun năm 2010. Mã nguồn mở OpenJDK được nhiều hãng build lại: Temurin, Corretto, Zulu...
+
 Ngoài backend doanh nghiệp, web server (Tomcat, Jetty) và microservice Spring:
 
 - **Tài chính, ngân hàng, thanh toán:** core banking, hệ thống khớp lệnh chứng khoán, cổng thanh toán. Đây là nơi tính ổn định và tương thích ngược được đánh giá cao.
@@ -227,42 +232,45 @@ Các đặc điểm thường được nhắc khi giới thiệu Java:
 ::::
 
 :::pitfall["Java an toàn nhờ sandbox" là thông tin đã lỗi thời]{level=junior}
-"Security sandbox" là mô hình của applet và **Security Manager**: Security Manager bị deprecated ở Java 17 và bị vô hiệu hoá vĩnh viễn ở Java 24. Java ME cho thiết bị nhúng cũng gần như không còn dùng.
+Sandbox là mô hình của applet và **Security Manager**: deprecated ở Java 17, vô hiệu hoá vĩnh viễn ở Java 24; Java ME cũng gần như không còn dùng. Nay an toàn đến từ ngôn ngữ an toàn bộ nhớ (không con trỏ thô, kiểm tra biên mảng), bytecode verifier và cách ly ở tầng hệ điều hành hay container.
 
-Ngày nay độ an toàn đến từ: ngôn ngữ an toàn bộ nhớ (không con trỏ thô, luôn kiểm tra biên mảng), bytecode verifier, và cách ly ở tầng hệ điều hành hay container. Câu hay bị nói sai khác: "mọi thứ trong Java đều là object". 8 kiểu nguyên thuỷ không phải object.
+Câu sai khác: Java "thuần OOP", "mọi thứ đều là object". 8 kiểu nguyên thuỷ không phải object.
 :::
 
 ### Môi trường
 
-**Ý chính:** cài JDK (không phải chỉ IDE), đặt `JAVA_HOME`, kiểm tra bằng `java -version` và `javac -version`, rồi ghim phiên bản để mọi máy chạy giống nhau.
+**Ý chính:** cài JDK (không chỉ IDE), đặt `JAVA_HOME`, kiểm tra bằng `java -version` và `javac -version`, rồi ghim phiên bản.
 
-- IDE: IntelliJ IDEA. JetBrains đã gộp Community và Ultimate thành một bản cài: lõi miễn phí, tính năng nâng cao trả phí. IntelliJ tải JDK giúp được (File → Project Structure → SDK), nhưng IDE không thay thế JDK.
-- `JAVA_HOME` trỏ tới thư mục JDK; Maven, Gradle và nhiều công cụ đọc biến này để biết dùng JDK nào.
-- Nhiều JDK trên máy thì dùng SDKMAN!, jenv hoặc asdf để chuyển qua lại.
+- IDE: IntelliJ IDEA tải JDK giúp được (File → Project Structure → SDK), nhưng IDE không thay thế JDK.
+- `JAVA_HOME` trỏ tới thư mục JDK; Maven, Gradle đọc nó để biết dùng JDK nào.
+- Nhiều JDK: chuyển bằng SDKMAN!, jenv hoặc asdf.
 
 ::::deep[Đặt JAVA_HOME trên từng hệ điều hành và các IDE khác]
+- JetBrains đã gộp IntelliJ Community và Ultimate thành một bản cài: lõi miễn phí, tính năng nâng cao trả phí.
 - macOS: `export JAVA_HOME=$(/usr/libexec/java_home -v 21)`. Windows: System Properties → Environment Variables.
 - Eclipse và Spring Tool Suite (bản Eclipse đóng gói sẵn cho Spring) đều miễn phí; VS Code cần cài Extension Pack for Java.
 - Chọn IDE nào cũng được, miễn có gợi ý code, báo lỗi ngay khi gõ và debugger.
 ::::
 
 :::tradeoff[Ghim phiên bản công cụ hay luôn dùng bản mới nhất]{level=mid}
-**Ghim** phiên bản JDK và công cụ build để mọi máy (máy bạn, đồng nghiệp, CI, Docker image) chạy cùng môi trường, bug không phụ thuộc "máy ai cài bản nào":
+**Ghim** JDK và công cụ build để máy bạn, đồng nghiệp, CI, Docker image chạy cùng môi trường; bug không phụ thuộc "máy ai cài bản nào". Cái giá: phải chủ động nâng cấp định kỳ (mỗi LTS mới, cộng bản vá bảo mật hằng quý).
+:::
 
+::::deep[Ghim phiên bản trong Maven, Gradle, repo và Docker]
 - Maven: `<maven.compiler.release>21</maven.compiler.release>`. Gradle: `java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }`, Gradle tự tải đúng JDK nếu máy chưa có. Dự án Spring Boot chỉ cần `<java.version>21</java.version>`, parent tự đặt `maven.compiler.release`.
 - File `.sdkmanrc` hoặc `.tool-versions` trong repo để SDKMAN!/asdf tự chuyển JDK khi vào thư mục.
 - Docker: ghi rõ tag, ví dụ `eclipse-temurin:21-jre`, đừng dùng `latest`.
-
-Cái giá: phải chủ động nâng cấp định kỳ (mỗi bản LTS mới, cộng bản vá bảo mật hằng quý) thay vì "tự nhiên được cập nhật". Hiểu kỹ một phiên bản rồi nâng cấp có kế hoạch vẫn tốt hơn đuổi theo bản mới nhất mà không biết đã đổi gì.
-:::
+- Hiểu kỹ một phiên bản rồi nâng cấp có kế hoạch vẫn tốt hơn đuổi theo bản mới nhất mà không biết đã đổi gì.
+::::
 
 ## Ghi nhớ
 
-- Giải thích được vì sao Java "viết một lần, chạy mọi nơi" mà C thì không.
-- Vẽ lại được đường đi từ `Hello.java` tới mã máy, và nói được vì sao service Java cần warm-up.
-- Phân biệt được JDK, JRE, JVM và biết server production cần gì.
-- Kể được các bản LTS và chọn được bản Java cho dự án mới, kèm lý do.
-- Biết vì sao "Java thuần OOP" và "Java an toàn nhờ sandbox" là sai.
+- [ ] Java "viết một lần, chạy mọi nơi" nhờ bytecode + JVM; C phải biên dịch lại.
+- [ ] Đường đi: `Hello.java` → `javac` → bytecode → thông dịch → JIT; vì vậy cần warm-up.
+- [ ] JVM ⊂ JRE ⊂ JDK; lập trình viên cài JDK.
+- [ ] LTS: 8, 11, 17, 21, 25; dự án mới chọn LTS mới nhất thư viện đã hỗ trợ.
+- [ ] Ghim JDK trong build và Docker, không dùng `latest`.
+- [ ] "Java thuần OOP" và "an toàn nhờ sandbox" đều sai.
 
 ## Từ vựng tiếng Anh
 

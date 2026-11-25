@@ -9,9 +9,7 @@ series: backend-advanced
 tags: [b-plus-tree, clustered-index, heap-table, primary-key-design, index-bloat, unique-index]
 ---
 
-Bài này đi xuống bên dưới câu "thêm index thì nhanh": B+tree lưu gì, InnoDB và PostgreSQL đặt dòng ở đâu, vì sao UUIDv4 làm khoá chính chậm. Đọc xong, bạn chọn được khoá chính, đọc đúng plan composite index và biết khi nào rebuild. Mọi con số đều chạy thật trên PostgreSQL 16 và MySQL 8.4.
-
-Nên đọc trước [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3) (leftmost prefix, covering index, sargable). Phần thực hành hash index, `LIKE`, thứ tự cột composite và `INCLUDE` đã có ở [lab index trên dataset hãng bay](/posts/explain-analyze-postgres-thuc-hanh), ở đây không lặp lại.
+Bài này đi xuống bên dưới câu "thêm index thì nhanh": B+tree lưu gì, InnoDB và PostgreSQL đặt dòng ở đâu, vì sao UUIDv4 làm khoá chính chậm. Mọi con số đều chạy thật trên PostgreSQL 16 và MySQL 8.4. Nên đọc trước [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3); hash index, `LIKE`, thứ tự cột composite và `INCLUDE` có ở [lab index trên dataset hãng bay](/posts/explain-analyze-postgres-thuc-hanh).
 
 :::summary
 - B+tree: chỉ lá chứa dữ liệu, lá nối nhau. Fan-out hàng nghìn nên 20 triệu dòng chỉ cao 3 tầng.
@@ -92,19 +90,20 @@ Thiếu cột đầu thì thường không dùng được index `(a, b)`, trừ 
 
 ## 1. Key khác index thế nào
 
-**Ý chính:** key là **ràng buộc** (luật dữ liệu phải tuân), index là **cấu trúc dữ liệu** (để tìm nhanh). Database dùng index để thực thi PK và UNIQUE.
+**Ý chính:** key là **ràng buộc** (luật dữ liệu), index là **cấu trúc dữ liệu** (để tìm nhanh); database dùng index để thực thi PK và UNIQUE.
 
-- **Key**: primary key = không null và duy nhất; unique key = duy nhất; foreign key = giá trị phải tồn tại ở bảng cha.
-- **Index**: bản sao đã sắp xếp của vài cột kèm con trỏ về dòng, đổi dung lượng và chi phí ghi lấy tốc độ đọc.
+| | Là gì |
+| --- | --- |
+| Primary key | Không null và duy nhất |
+| Unique key | Duy nhất |
+| Foreign key | Giá trị phải tồn tại ở bảng cha |
+| Index | Bản sao đã sắp xếp của vài cột kèm con trỏ về dòng; đổi dung lượng và chi phí ghi lấy tốc độ đọc |
 
-Không có index thì mỗi insert phải quét cả bảng để kiểm tra trùng, nên PK và UNIQUE luôn kèm index. Foreign key thì InnoDB tự tạo index trên cột con, PostgreSQL **không**.
+Không có index thì insert phải quét cả bảng để kiểm tra trùng. Foreign key: InnoDB tự tạo index cột con, PostgreSQL **không**.
 
 ## 2. B-tree và B+tree
 
-**Ý chính:** database dùng B+tree: node trong chỉ chứa khoá phân cách, dữ liệu chỉ ở lá, các lá nối thành danh sách. Nhờ vậy cây rất thấp và range scan chỉ là đi ngang theo lá.
-
-- **B-tree**: cây cân bằng nhiều nhánh, mọi lá cùng tầng, node có k con chứa k−1 khoá đã sắp xếp, tìm/thêm/xoá O(log n). **Mọi node đều mang dữ liệu.**
-- **B+tree** (InnoDB, PostgreSQL, SQL Server, Oracle): **chỉ lá mang dữ liệu** hoặc con trỏ tới dòng.
+**Ý chính:** node trong chỉ chứa khoá phân cách, dữ liệu chỉ ở lá, lá nối thành danh sách: cây rất thấp, range scan là đi ngang.
 
 ```mermaid
 flowchart TB
@@ -120,31 +119,30 @@ flowchart TB
   L1 -.-> L2 -.-> L3 -.-> L4 -.-> L5 -.-> L6
 ```
 
-| | B-tree | B+tree |
+| | B-tree | B+tree (InnoDB, PostgreSQL, SQL Server, Oracle) |
 | --- | --- | --- |
-| Dữ liệu | Ở mọi node | Chỉ ở lá |
+| Dữ liệu | Ở mọi node | Chỉ ở lá (hoặc con trỏ tới dòng) |
 | Tra một khoá | Có thể dừng sớm | Luôn xuống tới lá, chi phí đều |
 | Range, `ORDER BY` | Đi lên xuống trong cây | Đi ngang theo lá |
 | Fan-out node trong | Nhỏ (node còn chở dữ liệu) | Lớn (chỉ có khoá) |
 
-**Fan-out** là số con của một node. Một node là một **page** (khối đọc ghi của database: InnoDB 16 KB, PostgreSQL 8 KB). Các tầng trên gần như luôn nằm trong RAM, nên một lần tra thường chỉ tốn một lần đọc đĩa.
+Một node là một **page** (InnoDB 16 KB, PostgreSQL 8 KB); tầng trên nằm trong RAM nên một lần tra thường chỉ một lần đọc đĩa.
 
-::::deep[Làm toán chiều cao cây: InnoDB và PostgreSQL]
+::::deep[Chiều cao cây và vì sao chọn B+tree]
+- B-tree: cây cân bằng nhiều nhánh, mọi lá cùng tầng, node có k con chứa k−1 khoá đã sắp xếp, tìm/thêm/xoá O(log n). **Fan-out** là số con của một node.
 - InnoDB, PK `BIGINT`: entry node trong ≈ 8 byte khoá + 6 byte số page, nên ~1.170 con trỏ mỗi page. Dòng ~1 KB thì lá chứa ~15 dòng. Ba tầng: 1.170 × 1.170 × 15 ≈ **20 triệu dòng**.
 - PostgreSQL, đo thật ở mục 5: index PK `bigint` 1 triệu dòng có 2.733 page lá (~366 entry mỗi lá) và `tree_level = 2`, tức gốc, một tầng trong và lá.
-::::
 
 :::tradeoff[B+tree hay B-tree cho index database]{level=mid}
-- **B-tree** (dữ liệu ở mọi node): tra một khoá đôi khi dừng sớm, nhưng fan-out nhỏ nên cây cao, và range scan phải đi lên xuống trong cây.
-- **B+tree** (dữ liệu chỉ ở lá, lá nối nhau): fan-out hàng nghìn nên 20 triệu dòng chỉ 3 tầng; range và `ORDER BY` là đi ngang theo lá; chi phí tra luôn bằng chiều cao nên dễ đoán.
+- **B-tree**: tra một khoá đôi khi dừng sớm, nhưng fan-out nhỏ nên cây cao, range scan phải đi lên xuống.
+- **B+tree**: fan-out hàng nghìn nên 20 triệu dòng chỉ 3 tầng; chi phí tra luôn bằng chiều cao nên dễ đoán.
 - Database chọn B+tree vì OLTP chủ yếu là tra bằng, range và sắp xếp trên dữ liệu lớn hơn RAM, nơi mỗi tầng cây có thể là một lần đọc đĩa.
 :::
+::::
 
 ## 3. Clustered index và heap
 
-**Ý chính:** InnoDB lưu cả dòng trong lá của cây PK (clustered index), secondary index trỏ về bằng PK. PostgreSQL lưu dòng trong heap, mọi index trỏ thẳng tới vị trí vật lý (TID).
-
-**InnoDB: bảng chính là clustered index.** Bảng là một B+tree sắp theo PK, lá chứa toàn bộ dòng. Lá của secondary index chứa giá trị cột **+ giá trị PK**, nên đọc qua secondary index là hai lần đi cây.
+**Ý chính:** InnoDB lưu cả dòng trong lá cây PK, secondary index trỏ về bằng PK; PostgreSQL lưu dòng trong heap, mọi index trỏ thẳng tới vị trí vật lý (TID).
 
 ```mermaid
 flowchart LR
@@ -153,22 +151,29 @@ flowchart LR
   C --> R["Dòng đầy đủ"]
 ```
 
-**PostgreSQL: bảng là heap** (dòng nằm theo thứ tự chèn, không sắp xếp). Mọi index, kể cả PK, có lá chứa **TID** (số page + vị trí trong page): tra một lần đi cây rồi nhảy thẳng vào heap. `CLUSTER` chỉ sắp lại bảng một lần, không duy trì.
+| | InnoDB | PostgreSQL |
+| --- | --- | --- |
+| Bảng là | B+tree sắp theo PK (clustered index) | Heap, dòng theo thứ tự chèn |
+| Lá secondary chứa | Giá trị cột **+ PK** | **TID** (số page + vị trí trong page) |
+| Đọc qua secondary | Hai lần đi cây | Một lần đi cây rồi nhảy vào heap |
+| Cái giá | PK to làm **mọi** secondary to theo | Update không HOT thêm entry vào **mọi** index |
 
+InnoDB lưu PK vì vị trí dòng đổi liên tục (split, merge, rebuild). PostgreSQL thì mỗi `UPDATE` tạo phiên bản mới ở TID mới (MVCC).
+
+**HOT update** (heap-only tuple): không đụng cột có index **và** page còn chỗ thì không sửa index. Bảng update nhiều: hạ **`fillfactor`** xuống 80–90.
+
+InnoDB không cho chọn tuỳ ý cột clustering: muốn đổi thì đổi PK.
+
+::::deep[Clustered index, HOT update và write amplification]
 :::pitfall[InnoDB không cho chọn tuỳ ý cột làm clustered index]{level=mid}
-Hay gặp câu "mặc định là PK nhưng có thể chọn cột khác": đúng với **SQL Server** (`CREATE CLUSTERED INDEX` trên cột bất kỳ), **sai với InnoDB**. Thứ tự của InnoDB cố định: (1) khoá chính; (2) không có PK thì unique index đầu tiên mà mọi cột `NOT NULL`; (3) không có nữa thì cột ẩn 6 byte `DB_ROW_ID` (`GEN_CLUST_INDEX`).
-
-Kiểm chứng trên MySQL 8.4: bảng chỉ có `UNIQUE (code)` với `code NOT NULL` thì `mysql.innodb_index_stats` chỉ có một index `uq_code`, vì nó đã là clustered index. Muốn đổi cột clustering thì đổi PK.
+Chọn cột clustering tuỳ ý là của **SQL Server** (`CREATE CLUSTERED INDEX`), **sai với InnoDB**. Thứ tự cố định: (1) khoá chính; (2) unique index đầu tiên mà mọi cột `NOT NULL`; (3) cột ẩn 6 byte `DB_ROW_ID` (`GEN_CLUST_INDEX`). Muốn đổi thì đổi PK.
 :::
 
-**Vì sao InnoDB lưu PK chứ không lưu địa chỉ?** Vị trí vật lý của dòng đổi liên tục (page split, merge, rebuild); lưu PK thì dòng dời chỗ không phải sửa secondary index.
+- Câu hay gặp "mặc định là PK nhưng có thể chọn cột khác" đúng với SQL Server. Kiểm chứng trên MySQL 8.4: bảng chỉ có `UNIQUE (code)` với `code NOT NULL` thì `mysql.innodb_index_stats` chỉ có một index `uq_code`, vì nó đã là clustered index.
+- PostgreSQL: `CLUSTER` chỉ sắp lại bảng một lần, không duy trì. MVCC là giữ nhiều phiên bản dòng; mỗi update không HOT thêm entry vào mọi index, kể cả index trên cột không đổi.
+- **`fillfactor`** là phần trăm page được lấp khi ghi, phần còn lại để dành cho update (PostgreSQL mặc định 100 cho bảng, 90 cho B-tree). Page đầy thì không HOT được; đụng cột có index thì không bao giờ HOT.
 
-PostgreSQL trả giá ở phía ghi: do MVCC (giữ nhiều phiên bản dòng), **mỗi `UPDATE` tạo phiên bản mới ở TID mới**, nên mọi index phải thêm entry, kể cả index trên cột không đổi. Cứu cánh là **HOT update** (heap-only tuple): update không đụng cột có index **và** page còn chỗ thì bản mới nằm cùng page, không sửa index.
-
-**`fillfactor`** là phần trăm page được lấp khi ghi, phần còn lại để dành cho update (PostgreSQL mặc định 100 cho bảng, 90 cho B-tree; bảng update nhiều nên hạ xuống 80–90). Page đầy thì không HOT được; đụng cột có index thì không bao giờ HOT.
-
-::::deep[Lab HOT update: fillfactor và cột có index]
-Bảng 100.000 dòng có index trên `status`, update 50.000 dòng:
+Lab HOT update: bảng 100.000 dòng có index trên `status`, update 50.000 dòng:
 
 | Bảng | Cột được update | `fillfactor` | Update HOT |
 | --- | --- | --- | --- |
@@ -177,17 +182,17 @@ Bảng 100.000 dòng có index trên `status`, update 50.000 dòng:
 | `h80b` | `status` (có index) | 80 | 0 / 50.000 |
 
 Chừa 20% thì được 25% HOT: update liên tiếp ăn hết chỗ trống; update rải rác có autovacuum dọn thì tỉ lệ cao hơn nhiều.
-::::
 
 :::tradeoff[Secondary index trỏ vào PK (InnoDB) hay vào vị trí vật lý (PostgreSQL)]{level=senior}
-- **InnoDB, lá chứa PK:** dòng dời chỗ không phải sửa secondary index; update cột không index không đụng index nào. Cái giá: đọc qua secondary là **hai lần đi cây**, và PK to (UUID 16 byte, khoá ghép) làm **mọi** secondary index to theo.
-- **PostgreSQL, lá chứa TID:** đọc một lần đi cây, mọi index ngang hàng. Cái giá: update không HOT thêm entry vào **mọi** index, gây write amplification (một lần ghi kéo theo nhiều lần ghi), bloat và nhiều WAL.
+- **InnoDB:** dòng dời chỗ không phải sửa secondary index; update cột không index không đụng index nào. Cái giá: hai lần đi cây, và PK to (UUID 16 byte, khoá ghép) làm mọi secondary index to theo.
+- **PostgreSQL:** đọc một lần đi cây, mọi index ngang hàng. Cái giá: write amplification (một lần ghi kéo theo nhiều lần ghi), bloat và nhiều WAL.
 - Năm 2016 Uber chuyển một hệ thống lớn từ PostgreSQL sang MySQL, chủ yếu vì write amplification trên bảng nhiều index update liên tục, cùng replication vật lý thời đó. Bài học: mô hình lưu trữ phải khớp kiểu tải, không phải "MySQL tốt hơn". Bảng update nhiều trên PostgreSQL: ít index, tránh index cột hay đổi, hạ `fillfactor`.
 :::
+::::
 
 ## 4. Unique index và NULL
 
-**Ý chính:** theo chuẩn SQL, NULL không bằng NULL, nên cột UNIQUE thường cho phép nhiều NULL. Muốn chặn thì phải khai báo rõ.
+**Ý chính:** theo chuẩn SQL, NULL không bằng NULL, nên cột UNIQUE thường cho phép nhiều NULL; muốn chặn phải khai báo rõ.
 
 | Database | Nhiều NULL trong cột UNIQUE |
 | --- | --- |
@@ -203,34 +208,35 @@ INSERT INTO acc VALUES (3, NULL, NULL);
 -- ERROR: duplicate key value violates unique constraint "acc_phone"
 ```
 
+::::deep[NULL trong index: ngữ nghĩa quan trọng hơn dung lượng]
 :::pitfall[Unique trên cột cho phép NULL không chặn được trùng lặp như bạn nghĩ]{level=mid}
-`UNIQUE (tenant_id, external_ref)` với `external_ref` nullable cho phép vô số dòng `(1, NULL)` trên MySQL và PostgreSQL. Nếu nghiệp vụ muốn "mỗi tenant tối đa một bản ghi chưa có mã":
-
-- khai báo `NOT NULL` với giá trị mặc định có nghĩa, hoặc
-- `NULLS NOT DISTINCT` (PostgreSQL 15+), hoặc
-- partial unique index `ON t (tenant_id) WHERE external_ref IS NULL`.
-
-**Muốn** nhiều NULL (email chưa xác thực) thì ghi rõ trong comment để người sau không tưởng là lỗi.
+`UNIQUE (tenant_id, external_ref)` với `external_ref` nullable cho phép vô số dòng `(1, NULL)`. Muốn "mỗi tenant tối đa một bản ghi chưa có mã": `NOT NULL` kèm mặc định có nghĩa, `NULLS NOT DISTINCT`, hoặc partial unique index `ON t (tenant_id) WHERE external_ref IS NULL`.
 :::
 
-Lời khuyên hay gặp: cột index nên `NOT NULL` vì NULL "chiếm chỗ". Phần chỗ không đáng kể (NULL chỉ là một bit trong null bitmap); lý do thật là ngữ nghĩa: `NOT IN` với subquery có NULL trả về rỗng, unique cho nhiều NULL.
+- **Muốn** nhiều NULL (email chưa xác thực) thì ghi rõ trong comment để người sau không tưởng là lỗi.
+- Lời khuyên "cột index nên `NOT NULL` vì NULL chiếm chỗ": phần chỗ không đáng kể (NULL chỉ là một bit trong null bitmap). Lý do thật là ngữ nghĩa: `NOT IN` với subquery có NULL trả về rỗng, unique cho nhiều NULL.
+::::
 
 ## 5. Chọn khoá chính: bigint, UUIDv4 hay UUIDv7
 
-**Ý chính:** khoá tăng dần chèn vào cuối cây nên page luôn đầy; khoá ngẫu nhiên chèn vào giữa nên page bị tách đôi liên tục. UUIDv7 gần tăng dần nên gọn gần như `bigint`.
+**Ý chính:** khoá tăng dần chèn vào lá phải nhất nên page luôn đầy; khoá ngẫu nhiên chèn giữa cây nên page bị **tách đôi** (page split), mỗi nửa còn ~50%.
 
-- Khoá **tăng dần** luôn chèn vào lá phải nhất: page đầy thì mở page mới, page cũ giữ độ đầy.
-- Khoá **ngẫu nhiên** chèn vào giữa cây: page đầy bị **tách đôi** (page split), mỗi nửa còn ~50%, page rải rác khắp RAM và đĩa.
-
-Kết quả lab, 1 triệu dòng mỗi bảng:
-
-| | `bigint` | UUIDv4 / ngẫu nhiên | UUIDv7 / theo thời gian |
+| 1 triệu dòng | `bigint` | UUIDv4 / ngẫu nhiên | UUIDv7 / theo thời gian |
 | --- | --- | --- | --- |
 | PostgreSQL: kích thước PK | 21 MB | 38 MB | 30 MB |
 | PostgreSQL: WAL cho 200.000 insert | 27 MB | 60 MB | 30 MB |
 | InnoDB: clustered index | 41 MB | 80 MB | 50 MB |
 
-Ở InnoDB, secondary index `email` cũng to theo PK (62 MB so với 48 MB) vì lá secondary chép PK.
+WAL gấp đôi vì page sửa lần đầu sau checkpoint phải ghi nguyên page; khoá rải rác thì page nào cũng là "lần đầu". Secondary `email` của InnoDB cũng to theo (62 MB so với 48 MB).
+
+| Loại khoá | Mạnh | Yếu |
+| --- | --- | --- |
+| `bigint` identity | Nhỏ nhất, tuần tự | Phải hỏi DB, lộ số lượng |
+| UUIDv4 | Sinh ở đâu cũng được | Page split |
+| UUIDv7/ULID | Gần tăng dần, sinh phân tán | 16 byte, lộ thời điểm tạo |
+| Snowflake | `bigint` sinh phân tán | Cấp mã máy, phụ thuộc đồng hồ |
+
+Mặc định: PK `bigint`, thêm cột UUIDv7 unique nếu cần ID công khai; sinh ID nhiều nơi thì UUIDv7 làm PK.
 
 ::::deep[Bảng đo page split trên PostgreSQL 16 và MySQL 8.4, bộ sinh UUIDv7 bằng Java 21]
 Lab PostgreSQL 16, 1 triệu dòng mỗi bảng. UUIDv7 tự viết bằng PL/pgSQL (48 bit mili giây + 12 bit phần lẻ mili giây + bit ngẫu nhiên, giống `uuidv7()` của PostgreSQL 18):
@@ -250,6 +256,15 @@ Lab InnoDB trên MySQL 8.4, 1 triệu dòng, thêm secondary index trên `email`
 | `UUID_TO_BIN(UUID(), 1)` (theo thời gian) | 50 MB | 62 MB | 2,7 s |
 
 Thời gian insert UUIDv7 bên PostgreSQL bị hàm PL/pgSQL tự viết làm chậm nên không đưa vào bảng.
+
+:::pitfall[UUIDv4 làm khoá chính gây page split, index phình và WAL gấp đôi]{level=senior}
+Lá secondary InnoDB chép PK nên to theo PK. Khoá ngẫu nhiên để lại page lấp 50–70%, page rải rác khắp RAM và đĩa. Khi index vượt RAM, mỗi insert còn thêm một lần đọc ngẫu nhiên. Cần ID sinh ở client thì dùng **UUIDv7** (hoặc ULID).
+:::
+
+- `bigint` đoán được: `/orders/1001` → thử `1002`. UUIDv4 thì không đoán được.
+- UUIDv7/ULID đặt 48 bit thời gian đứng đầu. PostgreSQL 18 có `uuidv7()`; JDK 21 chưa có.
+- Snowflake: 64 bit gồm thời gian + mã máy + bộ đếm; phải cấp mã máy không trùng.
+- UUIDv7 theo RFC 9562. Lưu bằng `uuid`/`BINARY(16)` chứ không `varchar(36)`. `bigint` phải hỏi database mới có ID và đoán được.
 
 **Bộ sinh UUIDv7 tối thiểu bằng Java 21**, bộ đếm 12 bit giữ thứ tự trong cùng mili giây:
 
@@ -290,27 +305,15 @@ public final class UuidV7 {
 Chạy với JDK 21: 1 triệu ID trong ~160 ms, 64 bit đầu tăng ngặt (so sánh **không dấu**). `ReentrantLock` để không ghim virtual thread (giữ nó dính vào thread hệ điều hành). Production nên dùng thư viện đã kiểm chứng.
 ::::
 
-:::pitfall[UUIDv4 làm khoá chính gây page split, index phình và WAL gấp đôi]{level=senior}
-Khoá ngẫu nhiên để lại page lấp 50–70%: clustered index InnoDB 80 MB so với 41 MB của `BIGINT AUTO_INCREMENT`. PostgreSQL sinh 60 MB WAL cho 200.000 insert so với 30 MB của UUIDv7, vì page bị sửa lần đầu sau checkpoint phải ghi nguyên page vào WAL, mà khoá rải rác thì page nào cũng là "lần đầu". Khi index vượt RAM, mỗi insert còn thêm một lần đọc ngẫu nhiên.
-
-Cần ID sinh ở client thì dùng **UUIDv7** (hoặc ULID), lưu bằng `uuid`/`BINARY(16)` chứ không `varchar(36)`.
-:::
-
-:::tradeoff[bigint tăng dần, UUIDv4, UUIDv7/ULID hay Snowflake]{level=senior}
-- **`bigint` identity:** nhỏ nhất, chèn tuần tự. Nhược: phải hỏi database mới có ID, lộ số lượng, đoán được (`/orders/1001` → thử `1002`).
-- **UUIDv4:** sinh ở đâu cũng được, không đoán được, nhưng page split như lab.
-- **UUIDv7/ULID:** 48 bit thời gian đứng đầu nên gần tăng dần, sinh phân tán được (UUIDv7 theo RFC 9562). Nhược: 16 byte, lộ thời điểm tạo. PostgreSQL 18 có `uuidv7()`; JDK 21 chưa có.
-- **Snowflake (64 bit: thời gian + mã máy + bộ đếm):** vừa `bigint` vừa sinh phân tán, nhưng phải cấp mã máy không trùng và phụ thuộc đồng hồ.
-- Mặc định cho một service một database: `bigint` làm PK, thêm cột UUIDv7 unique nếu cần ID công khai. Sinh ID nhiều nơi: UUIDv7 làm PK.
-:::
-
 ## 6. Composite index với điều kiện range
 
-**Ý chính:** thiếu cột đầu thì thường không dùng được composite index, trừ skip scan. Range trên cột đầu làm cột sau chỉ còn định vị điểm bắt đầu, không thu hẹp khoảng quét, dù plan có ghi tên cột đó.
+**Ý chính:** range trên cột đầu làm cột sau chỉ còn định vị điểm bắt đầu, không thu hẹp khoảng quét, dù plan có ghi tên cột đó.
 
-**"Phải có cột đầu" không còn tuyệt đối.** Kết luận hay gặp: index `(country, province, name)` không phục vụ câu chỉ lọc `province`. Nhưng **MySQL 8.0.13+** và **PostgreSQL 18** có **skip scan**: cột đầu ít giá trị (như `country`) thì database nhảy qua từng giá trị cột đầu và tìm cột thứ hai trong mỗi nhóm. Skip scan của MySQL đòi index **phủ** (covering) mọi cột cần đọc; PostgreSQL 16 chưa có.
+**Thiếu cột đầu** vẫn có thể dùng index nhờ **skip scan** (**MySQL 8.0.13+**, **PostgreSQL 18**) khi cột đầu ít giá trị, như `country` trong `(country, province, name)` lọc theo `province`. MySQL đòi index **phủ** (covering) mọi cột cần đọc; PostgreSQL 16 chưa có.
 
-**Range trên cột đầu (câu đố hay gặp).** Với index `(a, b)`: `a > 1 AND b = 2`, `a >= 1 AND b = 2`, `a BETWEEN 2 AND 8 AND b = 2` dùng mấy cột? Đáp án hay gặp là (a), (a, b), (a, b). Đo thật: `a >= 97 AND b = 2` có `key_len = 8` nhưng vẫn quét ~63.000 entry; chỉ `a IN (97, 98, 99) AND b = 2` thu hẹp còn 30 entry. Xem khoảng quét trong `EXPLAIN FORMAT=TREE`.
+**Câu đố range**, index `(a, b)`: `a > 1 AND b = 2`, `a >= 1 AND b = 2`, `a BETWEEN 2 AND 8 AND b = 2` dùng mấy cột? Đáp án hay gặp: (a), (a, b), (a, b). Đo thật: `a >= 97 AND b = 2` có `key_len = 8` nhưng vẫn quét ~63.000 entry; chỉ `a IN (97, 98, 99) AND b = 2` còn 30 entry.
+
+Đặt cột **cardinality cao** lên đầu "cho cây nhiều nhánh" là sai: chiều cao không phụ thuộc thứ tự cột.
 
 ::::deep[Đo trên MySQL 8.4: skip scan, câu đố range và bẫy key_len]
 MySQL 8.4, 1 triệu dòng, index `(a, b)`, `a` có 100 giá trị:
@@ -321,7 +324,7 @@ EXPLAIN ANALYZE SELECT a, b, id FROM t WHERE b = 2;
    (actual time=0.016..0.391 rows=1000 loops=1)
 ```
 
-`SELECT * ... WHERE b = 2` thì vẫn quét cả bảng. PostgreSQL 16: Parallel Seq Scan, 18 ms; phần PostgreSQL 18 không chạy được trong lab này.
+`SELECT * ... WHERE b = 2` thì vẫn quét cả bảng. PostgreSQL 16: Parallel Seq Scan, 18 ms; phần PostgreSQL 18 không chạy được trong lab này. Skip scan tìm cột thứ hai trong mỗi nhóm giá trị cột đầu.
 
 Câu đố range: đổi hằng để range đủ hẹp (với `a > 1` trên dữ liệu `a` từ 0 đến 99, range phủ 98% bảng nên optimizer quét cả bảng):
 
@@ -337,19 +340,17 @@ Với index `(a, b)` và `WHERE a >= 97 AND b = 2`, MySQL báo `key_len = 8` và
 
 Đo trên 1 triệu dòng: MySQL ước tính quét 62.908 entry, Bitmap Index Scan của PostgreSQL đọc 38 buffer index. Viết lại `a IN (97, 98, 99) AND b = 2` còn 30 entry và 9 buffer. Xem khoảng quét trong `EXPLAIN FORMAT=TREE` hoặc buffer trong `EXPLAIN (ANALYZE, BUFFERS)`.
 :::
-::::
 
-Cũng hay gặp lời khuyên đặt cột **cardinality cao** (nhiều giá trị khác nhau) lên đầu vì "cây nhiều nhánh hơn". Sai: chiều cao B+tree phụ thuộc số entry và độ dài khoá, không phụ thuộc thứ tự cột (quy tắc đúng ở [Bước 5 của lab index](/posts/explain-analyze-postgres-thuc-hanh)). Đổi sang `(name, province, country)` còn làm hỏng câu `WHERE country = 'US'`.
+Chiều cao B+tree phụ thuộc số entry và độ dài khoá. Quy tắc đúng ở [Bước 5 của lab index](/posts/explain-analyze-postgres-thuc-hanh). Đổi sang `(name, province, country)` còn làm hỏng câu `WHERE country = 'US'`.
+::::
 
 ## 7. Bảo trì index
 
-**Ý chính:** index không mất cân bằng mà phình (bloat), nên đo rồi mới rebuild. Tạo index trên bảng đang chạy thì dùng cách online, coi chừng index INVALID và metadata lock.
+**Ý chính:** B+tree **luôn cân bằng**; thứ xấu đi là bloat (page nhiều chỗ trống không thu hồi), nên đo rồi mới rebuild.
 
 ### 7.1. B+tree không mất cân bằng, nó phình
 
-Hay gặp câu "B+tree có thể mất cân bằng theo thời gian nên phải rebuild". B+tree **luôn cân bằng** nhờ cách split và merge. Thứ xấu đi là **mật độ page** (bloat: page còn nhiều chỗ trống không thu hồi) và **phân mảnh**.
-
-Ví dụ: xoá 90% dòng rồi `VACUUM`, index vẫn 21 MB, mật độ lá 9%; `REINDEX INDEX CONCURRENTLY` đưa về 2,2 MB. Đo bằng `pgstatindex()`, rebuild khi mật độ thấp kéo dài (MySQL: `OPTIMIZE TABLE`), không theo lịch.
+Xoá 90% dòng rồi `VACUUM`: index vẫn 21 MB, mật độ lá 9%; `REINDEX INDEX CONCURRENTLY` đưa về 2,2 MB. Đo bằng `pgstatindex()`, rebuild khi mật độ thấp kéo dài (MySQL: `OPTIMIZE TABLE`), không theo lịch.
 
 ::::deep[Lab bloat: xoá 90% rồi VACUUM và REINDEX, cách đo pgstatindex]
 PostgreSQL, index PK bigint 1 triệu dòng, xoá 90% rồi `VACUUM`:
@@ -360,36 +361,40 @@ PostgreSQL, index PK bigint 1 triệu dòng, xoá 90% rồi `VACUUM`:
 | Sau `DELETE` 90% + `VACUUM` | 2 | 2.733 | 9% | 21 MB |
 | Sau `REINDEX INDEX CONCURRENTLY` | 1 | 274 | 90% | 2,2 MB |
 
-:::pitfall[B+tree không bao giờ mất cân bằng, thứ cần theo dõi là bloat]{level=mid}
-Split và merge giữ mọi lá cùng tầng, nên "index mất cân bằng" là sai thuật ngữ. Thứ xấu đi là mật độ page, đo bằng `pgstatindex()` (extension `pgstattuple`). Sau khi xoá 90% dòng, `VACUUM` chỉ thu hồi page rỗng hoàn toàn, nên index PK 1 triệu dòng vẫn 21 MB với mật độ lá 9%; `REINDEX INDEX CONCURRENTLY` đưa về 2,2 MB.
-
-Rebuild khi đo thấy mật độ thấp kéo dài, không rebuild theo lịch cho có. MySQL: `OPTIMIZE TABLE` (rebuild cả bảng InnoDB). Bloat lặp lại do xoá dữ liệu cũ thì sửa gốc bằng partition và drop partition.
-:::
+- Câu hay gặp "B+tree có thể mất cân bằng theo thời gian nên phải rebuild" là sai thuật ngữ: split và merge giữ mọi lá cùng tầng. Thứ xấu đi là **mật độ page** và **phân mảnh**.
+- `pgstatindex()` nằm trong extension `pgstattuple`. `VACUUM` chỉ thu hồi page rỗng hoàn toàn.
+- `OPTIMIZE TABLE` rebuild cả bảng InnoDB. Bloat lặp lại do xoá dữ liệu cũ thì sửa gốc bằng partition và drop partition.
 ::::
-
 
 ### 7.2. Tạo index trên bảng đang chạy
 
-- **PostgreSQL:** `CREATE INDEX` thường chặn mọi lệnh ghi suốt lúc build. Production dùng `CREATE INDEX CONCURRENTLY`: không chặn ghi, đổi lại quét bảng hai lần, không chạy trong transaction, chờ transaction đang mở.
-- **MySQL 5.6+:** `ALTER TABLE t ADD INDEX idx (col), ALGORITHM=INPLACE, LOCK=NONE`. Trước 5.6 dùng `pt-online-schema-change` (bảng bóng + trigger) hoặc `gh-ost` (đọc binlog). Các thuật toán `ALTER` và expand/contract ở [bài Database cơ bản](/posts/database).
+| Database | Cách | Bẫy |
+| --- | --- | --- |
+| PostgreSQL | `CREATE INDEX CONCURRENTLY` | Thất bại để lại index INVALID |
+| MySQL 5.6+ | `ALTER TABLE t ADD INDEX idx (col), ALGORITHM=INPLACE, LOCK=NONE` | Metadata lock treo cả bảng |
 
 :::pitfall[CREATE INDEX CONCURRENTLY thất bại để lại một index INVALID]{level=senior}
-`CREATE UNIQUE INDEX CONCURRENTLY` gặp dữ liệu trùng hoặc bị huỷ thì index vẫn tồn tại với `pg_index.indisvalid = false` (kiểm chứng: lỗi `could not create unique index`, nhưng `pg_index` vẫn còn `acc_email | f`).
-
-Index INVALID không dùng để đọc nhưng **vẫn được cập nhật khi ghi**. Sau mỗi lần thất bại: `DROP INDEX CONCURRENTLY` rồi làm lại; script migration nên kiểm tra `indisvalid`.
+Index `indisvalid = false` không dùng để đọc nhưng **vẫn cập nhật khi ghi**. `DROP INDEX CONCURRENTLY` rồi làm lại.
 :::
 
 :::pitfall[ALTER TABLE online của MySQL vẫn làm treo cả bảng vì metadata lock]{level=senior}
-`LOCK=NONE` cho đọc ghi lúc build, nhưng đầu và cuối `ALTER` cần **metadata lock độc quyền** (khoá trên cấu trúc bảng) chốc lát. Transaction lâu (hoặc session quên commit) giữ metadata lock chia sẻ thì `ALTER` phải chờ, và **mọi truy vấn mới** trên bảng, kể cả `SELECT`, xếp hàng sau nó.
-
-Phòng tránh: `lock_wait_timeout` vài giây rồi thử lại, kiểm tra `information_schema.innodb_trx` trước. PostgreSQL tương tự với `ACCESS EXCLUSIVE`: đặt `lock_timeout`.
+Đầu và cuối `ALTER` cần **metadata lock độc quyền**; transaction lâu giữ lock chia sẻ thì **mọi truy vấn mới**, kể cả `SELECT`, xếp hàng. Đặt `lock_wait_timeout` vài giây.
 :::
 
-### 7.3. Index thừa, prefix index và khi nào không index
+::::deep[Tạo index online: chi tiết PostgreSQL và MySQL]
+- Index INVALID có `pg_index.indisvalid = false`; script migration nên kiểm tra `indisvalid`.
+- **PostgreSQL:** `CREATE INDEX` thường chặn mọi lệnh ghi suốt lúc build. `CONCURRENTLY` không chặn ghi, đổi lại quét bảng hai lần, không chạy trong transaction, chờ transaction đang mở.
+- `CREATE UNIQUE INDEX CONCURRENTLY` gặp dữ liệu trùng hoặc bị huỷ thì index vẫn tồn tại (kiểm chứng: lỗi `could not create unique index`, nhưng `pg_index` vẫn còn `acc_email | f`).
+- **MySQL:** trước 5.6 dùng `pt-online-schema-change` (bảng bóng + trigger) hoặc `gh-ost` (đọc binlog). Các thuật toán `ALTER` và expand/contract ở [bài Database cơ bản](/posts/database).
+- `LOCK=NONE` cho đọc ghi lúc build; metadata lock là khoá trên cấu trúc bảng. Transaction lâu hoặc session quên commit đều giữ nó. Kiểm tra `information_schema.innodb_trx` trước rồi thử lại. PostgreSQL tương tự với `ACCESS EXCLUSIVE`: đặt `lock_timeout`.
+::::
 
-**Không nên index:** bảng nhỏ; cột ít giá trị phân bố đều (trừ khi tìm giá trị hiếm, dùng partial index); bảng chủ yếu ghi như log thô; cột không bao giờ xuất hiện trong `WHERE`, `JOIN`, `ORDER BY`, `GROUP BY`. Index thừa: đo rồi mới xoá.
+### 7.3. Khi nào không index
+
+**Không nên index:** bảng nhỏ; cột ít giá trị phân bố đều; bảng chủ yếu ghi như log thô; cột không bao giờ ở `WHERE`, `JOIN`, `ORDER BY`, `GROUP BY`.
 
 ::::deep[Tìm index thừa, prefix index và index merge cho OR]
+- Cột ít giá trị: trừ khi tìm giá trị hiếm, khi đó dùng partial index. Index thừa: đo rồi mới xoá.
 - **Index thừa:** tìm bằng `pg_stat_user_indexes` (`idx_scan = 0`) hoặc `sys.schema_unused_indexes` (MySQL 8). Trước khi xoá, kiểm tra thống kê đủ lâu, index không phục vụ unique/foreign key hay replica. MySQL 8 có **invisible index** để tắt thử.
 - **Prefix index** của MySQL (`INDEX (email(12))`): nhỏ hơn nhưng không covering được, không phục vụ `ORDER BY` cả cột, và `UNIQUE` trên prefix coi hai chuỗi chung 12 ký tự đầu là trùng. PostgreSQL không có prefix index; dùng expression index `(left(email, 12))`.
 
@@ -451,11 +456,12 @@ Câu đố range trên composite index đã được giải ở mục 6.
 
 ## Ghi nhớ
 
-- Giải thích được vì sao database dùng B+tree, và vì sao cây chỉ 3 tầng.
-- Vẽ được đường đọc qua secondary index ở InnoDB và PostgreSQL, và nói được cái giá phía ghi của mỗi bên.
-- Biết vì sao UUIDv4 làm PK chậm, khi nào chọn `bigint`, UUIDv7 hay Snowflake.
-- Đọc được plan của `(a, b)` với range trên `a`: `b` có thật sự thu hẹp khoảng quét không.
-- Biết đo bloat trước khi rebuild, và hai bẫy khi tạo index online.
+- [ ] B+tree: dữ liệu ở lá, lá nối nhau, fan-out hàng nghìn nên chỉ 3 tầng.
+- [ ] InnoDB đọc qua secondary index là hai lần đi cây; PK to làm mọi index to.
+- [ ] PostgreSQL: update không HOT thêm entry vào mọi index; hạ `fillfactor`.
+- [ ] PK: `bigint` hoặc UUIDv7, tránh UUIDv4 (page split, WAL gấp đôi).
+- [ ] Range trên `a` của `(a, b)`: `b` không thu hẹp khoảng quét.
+- [ ] Đo bloat rồi mới rebuild; tạo index online coi chừng INVALID và metadata lock.
 
 ## Từ vựng tiếng Anh
 
