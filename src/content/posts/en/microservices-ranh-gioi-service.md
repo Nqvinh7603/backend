@@ -1,6 +1,6 @@
 ---
 title: "Microservices: when to split, finding service boundaries, and carving up a monolith step by step"
-description: "The pros and cons of microservices, the core components (API gateway, service discovery, load balancer) and the extras, the path from event storming to bounded contexts, six rules for splitting services, running old and new side by side, and data ownership."
+description: "The pros and cons of microservices, the core components and the extras, the path from event storming to bounded contexts, six rules for splitting services, running old and new side by side, and data ownership."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -11,17 +11,17 @@ tags: [microservices, bounded-context, service-discovery, api-gateway, strangler
 
 > **Microservices in system design** series: **1. Service boundaries** · [2. Distributed transactions: 2PC, saga, outbox](/en/posts/distributed-transaction-saga-2pc-outbox)
 
-Wrong boundaries are the most expensive mistake in microservices. Services call each other all the time, every feature touches five repos, and transactions span several databases. This post goes from "should we split at all?" to finding boundaries and carving up a monolith without breaking daily deploys. Tactical DDD (aggregates, packages) is covered in [DDD and package structure](/en/posts/ddd-va-cau-truc-package).
+Wrong boundaries are the most expensive mistake in microservices: services call each other constantly, every feature touches five repos, transactions span several databases. This post goes from "should we split at all?" to finding boundaries and carving up a monolith without breaking daily deploys. Tactical DDD (aggregates, packages) is in [DDD and package structure](/en/posts/ddd-va-cau-truc-package).
 
 :::summary
-- Microservices buy you independent deploys and autonomous teams. You pay with operations, harder testing, network latency and inconsistent data.
-- Core components: services, service discovery, API gateway, load balancer. Extras: broker, logs/metrics, tracing, config/secret management, service mesh. Kubernetes covers most of the core.
-- Boundaries: event storming → subdomains → bounded contexts. A good starting point is **one bounded context = one service**.
-- Split coarse first, then fine. Keep whatever needs one transaction inside one service.
-- Split a peripheral service first (low risk), or a core service that many others depend on. Run the old module and the new service side by side behind API v1/v2.
-- Trap #1: splitting by table or by technical layer gives you a "distributed monolith": separate deploys, but nothing can change on its own.
+- Microservices buy independent deploys and autonomous teams; you pay with operations, harder testing, network latency, inconsistent data.
+- Core components: service discovery, API gateway, load balancer; Kubernetes covers most of it.
+- Boundaries: event storming → subdomains → bounded contexts; start with **one bounded context = one service**.
+- Split coarse first, then fine; keep whatever needs one transaction inside one service.
+- Split peripheral first (low risk) or core first; run old and new side by side behind API v1/v2.
+- Trap #1: splitting by table or technical layer gives a "distributed monolith": separate deploys, but nothing can change on its own.
 
-**Picture it:** a monolith is one big house; microservices are a row of townhouses. Each house can be renovated on its own, but if you build a wall through the middle of the living room, you have to walk out into the street every day to reach the other half.
+**Picture it:** a monolith is one big house; microservices are a row of townhouses. Each can be renovated on its own, but build a wall through the living room and you walk out into the street every day to reach the other half.
 :::
 
 ::::sheet
@@ -125,25 +125,33 @@ Let `payment-service` read the wallet's `account` table directly to get the owne
 
 ## 1. Should you use microservices at all
 
-**Key idea:** microservices solve an organizational problem (many teams editing one codebase) more than a technical one. A small team on a new product usually moves faster with a modular monolith.
+**Key idea:** microservices solve an organizational problem (many teams editing one codebase) more than a technical one; a small team on a new product usually moves faster with a modular monolith.
 
 | Pros | Cons |
 | --- | --- |
-| Independent deploys: changing one service doesn't redeploy the whole system | Operations: more things to monitor, cross-service debugging, infrastructure cost |
-| Fits the org: each team owns a service, less coordination | Testing: you need contract tests and an integration environment |
+| Independent deploys | Operations: monitoring, cross-service debugging, infrastructure cost |
+| Each team owns a service | Testing: contract tests, an integration environment |
 | Scale the hot parts separately | Latency: network calls instead of function calls |
 | Pick the right tech for each problem | Data is inconsistent across databases |
-| Fault isolation: one dead service doesn't take down everything (if designed well) | |
+| Fault isolation (if designed well) | |
 
 :::tradeoff[Modular monolith or microservices]{level=senior}
-- **Modular monolith**: one deploy, modules with clear boundaries (separate packages, calls only through interfaces, enforced with ArchUnit). Transactions, joins and refactoring all stay easy.
-- **Microservices**: worth it when ≥ 3–4 teams keep stepping on each other, when one part needs a very different scaling or release rhythm, or when you need fault or security isolation.
-- The safe path: modular monolith first. If the module boundaries are right, turning a module into a service is just moving where it runs.
+| | Modular monolith | Microservices |
+| --- | --- | --- |
+| What | One deploy, modules with clear boundaries (enforced with ArchUnit) | Many deploys |
+| Worth it when | Default: transactions, joins and refactoring stay easy | ≥ 3–4 teams stepping on each other, very different scaling/release rhythm, fault or security isolation |
+
+The safe path: modular monolith first; with the right module boundaries, turning a module into a service is just moving where it runs.
 :::
+
+::::deep[Pros, cons and the modular monolith in detail]
+- Independent deploys: changing one service doesn't redeploy the whole system. Fits the org: each team owns a service, less coordination. Fault isolation: one dead service doesn't take down everything.
+- Modular monolith: separate packages, calls only through interfaces.
+::::
 
 ## 2. The components of a microservices system
 
-**Key idea:** once you have many services, you need a way for them to find each other, a single entry point, load distribution, and cross-service observability. Without these, microservices are just more problems.
+**Key idea:** many services need a way to find each other, one entry point, load distribution and cross-service observability; without these, they're just more problems.
 
 ```mermaid
 flowchart TD
@@ -159,46 +167,75 @@ flowchart TD
   S1a -->|event| MB[[Message broker]]
 ```
 
-- **API gateway**: the single entry point for clients. It handles authentication, rate limiting, version-based routing and response aggregation. Examples: Spring Cloud Gateway, Kong, Envoy.
-- **Service discovery**: services register themselves and send heartbeats; callers ask "where is order running right now?". It comes in two flavors: **client-side** (Eureka + Spring Cloud LoadBalancer: the client picks an instance) or **server-side** (Kubernetes Service: you call a DNS name and kube-proxy spreads the load).
-- **Load balancer**: spreads requests across instances and drops unhealthy ones.
-- **Extras**: a message broker (async communication), logs and metrics, tracing (see [distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry)), config and secret management (Vault, Kubernetes Secret), and a service mesh (Istio, Linkerd: mTLS, retries and timeouts in a sidecar instead of in code).
 
-Kubernetes gives you discovery (DNS), load balancing (Service) and part of a gateway (Ingress/Gateway API) out of the box, so on K8s you usually don't need Eureka.
+| Component | Does | Examples |
+| --- | --- | --- |
+| **API gateway** | Single entry point: authentication, rate limiting, version-based routing | Spring Cloud Gateway, Kong, Envoy |
+| **Service discovery** | Services register and send heartbeats; callers ask "where is order?" | Eureka (client-side), Kubernetes Service (server-side) |
+| **Load balancer** | Spreads requests, drops unhealthy instances | |
+| **Extras** | Broker, logs/metrics, tracing, config/secrets, service mesh | Vault, Istio, Linkerd |
+
+Kubernetes gives you discovery (DNS), load balancing (Service) and part of a gateway (Ingress/Gateway API), so on K8s you usually don't need Eureka.
 
 :::pitfall[Chained synchronous calls can bring down the whole system]{level=mid}
-Gateway → A → B → C. If each service has 99.9% uptime, the chain drops to ~99.7%, and latency adds up. One slow service holds threads in every service upstream. Put a timeout, circuit breaker and bulkhead on every call (see [timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker)), and move steps that don't need an immediate answer to events.
+Gateway → A → B → C at 99.9% each drops the chain to ~99.7%, latency adds up, and one slow service holds threads everywhere upstream. Put a timeout, circuit breaker and bulkhead on every call ([timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker)); move steps that don't need an immediate answer to events.
 :::
+
+::::deep[Client-side vs server-side discovery, and the extras]
+- The API gateway also aggregates responses.
+- **Client-side** discovery: Eureka + Spring Cloud LoadBalancer, the client picks an instance. **Server-side**: Kubernetes Service, you call a DNS name and kube-proxy spreads the load.
+- Extras: a message broker (async communication), logs and metrics, tracing ([distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry)), config and secret management (Vault, Kubernetes Secret), a service mesh (Istio, Linkerd: mTLS, retries and timeouts in a sidecar instead of in code).
+- The chain example assumes 99.9% uptime per service.
+::::
 
 ## 3. Finding service boundaries
 
-**Key idea:** boundaries come from the business, not from tables or technical layers. The process: discover subdomains, define bounded contexts, map the relationships between them, then turn each context into a service.
+**Key idea:** boundaries come from the business, not from tables or technical layers.
 
-1. **Event storming + domain storytelling**: business people and engineers stick events ("Order placed", "Payment received", "Order delivered") on a wall in time order, then retell the user's story. Clusters of events reveal the **subdomains**.
-2. **Bounded Context Canvas**: for each context, write down its purpose, its language (one word has one meaning inside the context), the data it owns, the commands coming in, the events going out, and its dependencies.
-3. **Context map**: draw the relationships between contexts (who is upstream, who is downstream; customer–supplier, conformist, anti-corruption layer) and how they talk (sync API, events).
-4. **One bounded context = one service** is the starting point. If a context is still too big (several teams, very different load), split it further.
+| # | Step | Output |
+| --- | --- | --- |
+| 1 | **Event storming + domain storytelling** | Clusters of events ("Order placed", "Payment received") reveal **subdomains** |
+| 2 | **Bounded Context Canvas** | Purpose, language, owned data, commands in, events out |
+| 3 | **Context map** | Upstream/downstream relationships and how contexts talk |
+| 4 | **One bounded context = one service** | The starting point; split further if a context is too big |
 
-A bounded context is a boundary inside which one model and one vocabulary stay consistent. "Product" in Catalog (description, images) is not the same as "Product" in Inventory (quantity, warehouse) or in Pricing (price, promotions). That's three contexts, three models, and possibly three services.
+A bounded context is a boundary inside which one model and vocabulary stay consistent: "Product" in Catalog (description, images) differs from Inventory (quantity, warehouse) and Pricing (price, promotions).
+
+::::deep[Each boundary step in detail]
+1. Event storming: business people and engineers stick events ("Order placed", "Payment received", "Order delivered") on a wall in time order, then retell the user's story.
+2. Canvas: language means one word has one meaning inside the context; also write down dependencies.
+3. Context map: customer–supplier, conformist, anti-corruption layer; communication via sync API or events.
+4. Too big means several teams or very different load.
+
+The process: discover subdomains, define bounded contexts, map their relationships, then turn each context into a service. In the Product example that's three contexts, three models, and possibly three services.
+::::
 
 ## 4. Six rules for splitting services
 
-**Key idea:** split so that a business change usually touches only one service, cross-service transactions are rare, and the split doesn't disrupt daily releases.
+**Key idea:** a business change usually touches one service, cross-service transactions are rare, and the split doesn't disrupt releases.
 
-1. **High cohesion, low coupling**: things that change together live together. Order and Finance are two services because their changes rarely overlap.
-2. **Coarse first, fine later**: start with a big service (say "Commerce") and split again once the fault line is clear. Merging two services back is much more expensive than splitting a big one.
-3. **Avoid or limit distributed transactions**: whatever must be correct together in one transaction (an order and its lines) stays in one service. Two services that interact but don't need a shared transaction make a good boundary. See [the distributed transactions post](/en/posts/distributed-transaction-saga-2pc-outbox).
-4. **Split a peripheral service first**: for example, pull Mail out of a monolith (User, Post, Mail) first. Few dependencies, small blast radius if it breaks, and the team learns how to run a new service.
-5. **Or split a core service first**: User is what Post and Reaction both call. Pull User out first, and later splitting Post or Reaction just means calling a stable service, not untangling circular dependencies.
-6. **Run side by side at first**: keep the User module in the monolith (API v1) and the new User service (API v2) running at the same time behind the gateway. Shift traffic to v2 gradually, compare results, and fall back to v1 on errors. This is the **strangler fig** pattern: the new service slowly "strangles" the old part.
+| # | Rule | Example |
+| --- | --- | --- |
+| 1 | **High cohesion, low coupling** | Order and Finance split because their changes rarely overlap |
+| 2 | **Coarse first, fine later** | Start with "Commerce"; merging back costs more than splitting |
+| 3 | **Limit distributed transactions** | An order and its lines in one service ([distributed transactions](/en/posts/distributed-transaction-saga-2pc-outbox)) |
+| 4 | **Peripheral first** | Pull Mail out of a monolith (User, Post, Mail) |
+| 5 | **Or core first** | User, which Post and Reaction both call |
+| 6 | **Run side by side** | User module (API v1) and User service (API v2) behind the gateway: **strangler fig** |
 
 :::tradeoff[Peripheral first or core first]{level=senior}
-- **Peripheral first** (Mail, Notification, Report): low risk and quick wins, good when the team isn't used to running microservices yet. But it doesn't fix the core that's actually the bottleneck.
-- **Core first** (User, Catalog): paves the way for every later split and cuts coupling early. But the risk is high because everything depends on it, so you need side-by-side running and a way back.
+- **Peripheral first** (Mail, Notification, Report): low risk, quick wins, good when the team is new to microservices; but it doesn't fix the bottlenecked core.
+- **Core first** (User, Catalog): paves the way for every later split; but high risk, so you need side-by-side running and a way back.
 - Teams often do both: one peripheral service to practice the process, then the core.
 :::
 
 ::::deep[Running v1/v2 side by side in detail: shadow traffic and result comparison]
+Why each rule:
+- Cohesion: things that change together live together. Coarse first: split again once the fault line is clear; merging two services back is much more expensive than splitting a big one.
+- Transactions: whatever must be correct together in one transaction stays in one service; two services that interact but don't need a shared transaction make a good boundary.
+- Peripheral: few dependencies, small blast radius if it breaks, and the team learns to run a new service. Core: later splitting Post or Reaction just means calling a stable service, not untangling circular dependencies. Core first cuts coupling early, risky because everything depends on it.
+- Side by side: shift traffic to v2 gradually, compare results, fall back to v1 on errors; the new service slowly "strangles" the old part.
+
 1. The gateway routes `/api/v1/users/**` to the monolith and `/api/v2/users/**` to the User service.
 2. **Data sync**: at first the User service reads from a copy of the monolith's data (CDC from the `users` table). The monolith is still where writes happen.
 3. **Shadow reads**: the gateway sends a copy of each read request to v2, doesn't return v2's result to the client, and only logs differences. Fix things until the difference is ~0.
@@ -211,21 +248,27 @@ Every step can be rolled back with one config flag. That's why the "dual run" ma
 
 ## 5. Data ownership
 
-**Key idea:** each service owns its data (database per service). Other services read it only through an API or through a copy built from events. They never query each other's tables directly.
+**Key idea:** each service owns its data (database per service); others read it through an API or a copy built from events, never by querying each other's tables.
 
-With a shared database, every service depends on every other service's schema. Changing a column means coordinating several teams, and independent deploys are gone. There are three ways to read another service's data:
+With a shared database, changing a column means coordinating several teams, and independent deploys are gone.
 
-| Approach | When | Cost |
+| Reading another service's data | When | Cost |
 | --- | --- | --- |
-| Sync API call | You need the latest data, and calls are rare | Runtime coupling: if the other service is down, you fail |
-| Local copy from events (event-carried state transfer) | Read-heavy, a few seconds of lag is fine | Stale data; you must handle duplicate and out-of-order events |
+| Sync API call | You need the latest data, calls are rare | If the other service is down, you fail |
+| Copy from events (event-carried state transfer) | Read-heavy, a few seconds of lag is fine | Stale data; duplicate and out-of-order events |
 | Replicated cache | Small reference data that rarely changes | Same as above, plus a startup dependency |
 
-Queries that combine several services (a "my orders" screen with product names and delivery status) use a **CQRS read model**: one service listens to everyone's events and builds its own pre-joined read table. Writes still go through the owning service.
+Screens combining several services ("my orders") use a **CQRS read model**: one service listens to events and builds a pre-joined read table; writes still go through the owning service.
 
 :::pitfall[The distributed monolith]{level=senior}
-Signs: one feature needs four services deployed together in a specific order; services read each other's tables; a single request makes six synchronous hops; a "common" library holds shared entities. You pay every cost of microservices and get none of the benefits. The fix: merge services that always change together, and move communication to events.
+Signs: one feature needs four services deployed in order; services read each other's tables; one request makes six synchronous hops; a "common" library holds shared entities. Fix: merge services that always change together, move communication to events.
 :::
+
+::::deep[Shared schemas and read models]
+- With a shared database every service depends on every other service's schema. A sync API call is runtime coupling.
+- Read model example: "my orders" with product names and delivery status; the read-model service listens to everyone's events and builds its own read table.
+- A distributed monolith makes you pay every cost of microservices and get none of the benefits.
+::::
 
 ## Exercises
 
@@ -245,11 +288,12 @@ Signs: one feature needs four services deployed together in a specific order; se
 
 ## Remember
 
-- Explain the pros and cons of microservices and when a modular monolith is better.
-- List the core components, the extras, and what Kubernetes already handles.
-- Describe the path from event storming to bounded contexts to services.
-- Explain the six splitting rules and the v1/v2 side-by-side pattern.
-- Spot the signs of a distributed monolith, and know the ways to read another service's data.
+- [ ] Explain the pros and cons of microservices and when a modular monolith is better.
+- [ ] List the core components, the extras, and what Kubernetes already handles.
+- [ ] Describe the path from event storming to bounded contexts to services.
+- [ ] Explain the six splitting rules and the v1/v2 side-by-side pattern.
+- [ ] Spot the signs of a distributed monolith.
+- [ ] Know the three ways to read another service's data and the cost of each.
 
 ## Useful phrases for interviews
 

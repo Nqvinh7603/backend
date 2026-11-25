@@ -9,17 +9,17 @@ series: backend-advanced
 tags: [mentoring, feedback, onboarding, delegation, behavioral-interview]
 ---
 
-Ở mức senior, giá trị của bạn không chỉ là code mình viết mà là team làm được nhiều hơn nhờ bạn. Bài này gom các việc cụ thể của mentoring: onboarding, pairing, review, feedback, giao việc, chia sẻ kiến thức, cùng mẫu dùng ngay và câu trả lời mẫu cho câu hỏi "kể về một lần bạn mentor ai đó".
+Ở mức senior, giá trị của bạn là team làm được nhiều hơn nhờ bạn, không chỉ code bạn viết. Bài này gom các việc cụ thể của mentoring kèm mẫu dùng ngay và câu trả lời mẫu cho "kể về một lần bạn mentor ai đó".
 
 :::summary
-- Mentoring ở mức senior = **nhân năng lực team** (multiplier): đo bằng việc người khác tự làm được gì, không phải bạn giải được bao nhiêu ticket.
-- Onboarding tốt: môi trường chạy được ngày 1, **PR đầu tiên lên production trong tuần 1**, có buddy và kế hoạch 30-60-90.
-- Feedback theo **SBI**: Situation (lúc nào), Behavior (làm gì, quan sát được), Impact (ảnh hưởng ra sao), rồi hỏi và thống nhất bước tiếp.
-- Giao việc theo mức hướng dẫn: người mới cần bước cụ thể, người vững chỉ cần mục tiêu và ràng buộc. Giao **vấn đề**, không giao lời giải.
-- Review và pairing là kênh dạy chính: hỏi trước khi chỉ, giải thích vì sao, để junior cầm bàn phím.
-- Bẫy số 1: tự làm hộ vì "nhanh hơn". Nhanh hôm nay, nhưng bạn thành nút cổ chai mãi mãi.
+- Mentoring ở mức senior = **nhân năng lực team** (multiplier): đo bằng việc người khác tự làm được gì.
+- Onboarding: môi trường chạy được ngày 1, **PR đầu tiên lên production trong tuần 1**, buddy, kế hoạch 30-60-90.
+- Feedback **SBI**: Situation, Behavior (quan sát được), Impact, rồi hỏi và thống nhất bước tiếp.
+- Giao việc theo mức hướng dẫn với từng việc; giao **vấn đề**, không giao lời giải.
+- Review và pairing là kênh dạy chính: hỏi trước khi chỉ, để junior cầm bàn phím.
+- Bẫy số 1: tự làm hộ vì "nhanh hơn", rồi thành nút cổ chai mãi mãi.
 
-**Hình dung:** mentor như người dạy bơi: đứng gần để đỡ khi cần, nhưng mục tiêu là ngày học viên tự bơi mà không cần bạn ở hồ.
+**Hình dung:** mentor như người dạy bơi: đứng gần để đỡ, mục tiêu là ngày học viên tự bơi.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -103,28 +103,37 @@ Chọn mức theo năng lực của người đó **với chính việc đó**, 
 
 ## 1. Mentoring ở mức senior là gì
 
-**Ý chính:** mentoring là giúp người khác lớn lên nhanh hơn họ tự lớn, để team không phụ thuộc vào một người. Senior được kỳ vọng làm việc này như một phần của công việc, không phải việc tình nguyện thêm.
+**Ý chính:** giúp người khác lớn nhanh hơn họ tự lớn, để team không phụ thuộc một người.
 
-| Vai trò | Làm gì | Ví dụ |
-| --- | --- | --- |
-| Mentor | Chia sẻ kinh nghiệm, trả lời "nếu là anh thì làm sao" | Gợi ý cách chia một PR lớn |
-| Coach | Hỏi để người kia tự tìm ra | "Em nghĩ cách nào test được case này?" |
-| Sponsor | Dùng ảnh hưởng của mình để mở cơ hội | Đề cử junior trình bày thiết kế trước team |
-| Manager | Đánh giá, lương, phân công chính thức | Senior IC thường không làm phần này |
+| Vai trò | Làm gì |
+| --- | --- |
+| Mentor | Chia sẻ kinh nghiệm: "nếu là anh thì làm sao" |
+| Coach | Hỏi để người kia tự tìm ra |
+| Sponsor | Dùng ảnh hưởng để mở cơ hội |
+| Manager | Đánh giá, lương, phân công (senior IC thường không làm) |
 
-Senior giỏi chuyển qua lại giữa mentor và coach tuỳ tình huống: sự cố production thì chỉ thẳng, việc không gấp thì hỏi để người kia tự nghĩ.
+Đo bằng tín hiệu: thời gian tới PR đầu tiên của người mới, câu hỏi lặp lại giảm, junior tự review PR người khác, bus factor (số module có từ hai người hiểu).
 
-Đo bằng tín hiệu, không bằng cảm giác: thời gian tới PR đầu tiên của người mới, câu hỏi lặp lại giảm, junior tự review PR người khác, số module có từ hai người hiểu (bus factor).
+::::deep[Chuyển vai mentor và coach]
+Ví dụ: mentor gợi ý cách chia một PR lớn; coach hỏi "Em nghĩ cách nào test được case này?"; sponsor đề cử junior trình bày thiết kế trước team.
+
+Đây là phần việc của senior, không phải việc tình nguyện thêm. Senior giỏi chuyển qua lại giữa mentor và coach tuỳ tình huống: sự cố production thì chỉ thẳng, việc không gấp thì hỏi để người kia tự nghĩ. Đo bằng tín hiệu, không bằng cảm giác.
+::::
 
 ## 2. Onboarding một dev mới
 
-**Ý chính:** mục tiêu tuần đầu là **ship một thay đổi nhỏ lên production**, vì nó buộc người mới đi qua toàn bộ quy trình: build, test, review, CI/CD, deploy, monitoring.
+**Ý chính:** tuần đầu phải **ship một thay đổi nhỏ lên production**, để người mới đi qua build, test, review, CI/CD, deploy, monitoring.
 
-- **Trước ngày 1:** quyền truy cập, máy, tài khoản; một issue "good first issue" đã chọn sẵn.
-- **Ngày 1–2:** chạy được service trên máy (nếu mất quá nửa ngày, sửa tài liệu setup chứ không chỉ sửa máy người mới); đọc sơ đồ C4 mức context và container.
-- **Tuần 1:** PR đầu tiên (sửa log, thêm test, đổi cấu hình nhỏ); một buổi pairing; ngồi xem một lần deploy.
-- **Tuần 2–4:** một việc nhỏ có thiết kế (thêm một endpoint đủ test); trực on-call cùng người khác (shadow).
-- **Người mới sửa tài liệu onboarding:** họ là người duy nhất nhìn tài liệu bằng mắt người mới.
+| Mốc | Việc |
+| --- | --- |
+| Trước ngày 1 | Quyền truy cập, máy, tài khoản; chọn sẵn một "good first issue" |
+| Ngày 1–2 | Chạy được service trên máy; đọc sơ đồ C4 mức context và container |
+| Tuần 1 | PR đầu tiên (sửa log, thêm test, đổi cấu hình nhỏ); một buổi pairing; xem một lần deploy |
+| Tuần 2–4 | Một việc nhỏ có thiết kế (endpoint đủ test); shadow on-call |
+
+:::pitfall[Onboarding bằng một tuần đọc tài liệu]
+Đọc wiki cả tuần không nhớ bao nhiêu và không lộ chỗ setup hỏng; cho làm việc thật ngay.
+:::
 
 ::::deep[Mẫu kế hoạch 30-60-90 ngày cho backend dev]
 | Mốc | Mục tiêu | Tín hiệu đã đạt |
@@ -134,40 +143,48 @@ Senior giỏi chuyển qua lại giữa mentor và coach tuỳ tình huống: s�
 | 90 ngày | Sở hữu một mảng nhỏ | Là người được hỏi đầu tiên về một module; trực on-call có người backup; đề xuất một cải tiến |
 
 Mỗi tuần 1:1 30 phút trong tháng đầu, sau đó hai tuần một lần. Ba câu hỏi cố định: tuần này kẹt ở đâu? điều gì trong team khó hiểu? em muốn học gì tiếp?
-::::
 
-:::pitfall[Onboarding bằng một tuần đọc tài liệu]
-Đọc wiki cả tuần không giữ lại được bao nhiêu và không lộ ra chỗ setup hỏng. Cho người mới làm việc thật ngay, đọc tài liệu theo nhu cầu của việc đó.
-:::
+Đọc tài liệu theo nhu cầu của việc đang làm. Setup mất quá nửa ngày thì sửa tài liệu setup chứ không chỉ sửa máy người mới. Cho người mới sửa tài liệu onboarding: họ là người duy nhất nhìn nó bằng mắt người mới.
+::::
 
 ## 3. Pairing
 
-**Ý chính:** pairing là cách truyền kiến thức ngầm (phím tắt, cách debug, cách đọc log) nhanh nhất. Quy tắc quan trọng: người học cầm bàn phím.
+**Ý chính:** cách nhanh nhất truyền kiến thức ngầm (phím tắt, cách debug, cách đọc log); người học cầm bàn phím.
 
-- **Driver/navigator:** driver gõ, navigator nghĩ hướng và để ý lỗi; đổi vai mỗi 25–30 phút.
-- **Strong-style** (Llewellyn Falco): "ý tưởng đi từ đầu bạn vào máy phải qua tay người khác". Senior làm navigator, junior gõ, nhờ vậy junior không chỉ ngồi xem.
-- **Khi nào nên pair:** debug khó, phần code nhiều ngữ cảnh, người mới vào module, thiết kế cần bàn. Không cần pair cho việc lặp lại đơn giản.
-- **Nói to suy nghĩ:** "anh đọc stack trace từ dưới lên vì…" dạy được cách nghĩ, không chỉ kết quả.
+| Kỹ thuật | Cách làm |
+| --- | --- |
+| Driver/navigator | Driver gõ, navigator nghĩ hướng và để ý lỗi; đổi vai mỗi 25–30 phút |
+| Strong-style (Llewellyn Falco) | Senior làm navigator, junior gõ: ý tưởng phải qua tay người khác vào máy |
+| Nói to suy nghĩ | "Anh đọc stack trace từ dưới lên vì…" dạy cách nghĩ, không chỉ kết quả |
+
+::::deep[Strong-style pairing và khi nào nên pair]
+Nên pair khi debug khó, code nhiều ngữ cảnh, người mới vào module, thiết kế cần bàn; không cần cho việc lặp lại đơn giản.
+
+Câu gốc của Llewellyn Falco: "ý tưởng đi từ đầu bạn vào máy phải qua tay người khác". Nhờ vậy junior không chỉ ngồi xem.
+::::
 
 ## 4. Code review như dạy học
 
-**Ý chính:** review với người mới là buổi dạy không đồng bộ: giải thích vì sao, hỏi trước khi chỉ, và chọn vài điểm quan trọng nhất thay vì ba mươi comment. Cách viết comment và nhãn ở bài [code review hiệu quả](/posts/code-review-hieu-qua).
+**Ý chính:** review với người mới là buổi dạy không đồng bộ: giải thích vì sao, hỏi trước khi chỉ, chọn vài điểm quan trọng nhất ([code review hiệu quả](/posts/code-review-hieu-qua)).
 
-- **Hỏi:** "Nếu hai request cùng tới thì dòng này chạy thế nào?" giúp người kia tự thấy race condition.
-- **Giải thích vì sao và dẫn nguồn:** link tới tài liệu hay bài viết, không chỉ "đổi thành X".
-- **Ưu tiên:** tối đa 2–3 điểm học chính mỗi PR; phần còn lại gắn NIT hoặc để linter lo.
-- **Khen cụ thể:** "test cho case hết hạn giữ chỗ rất tốt" dạy được điều cần lặp lại.
-- **PR lớn hoặc lặp lại lỗi:** chuyển sang gọi 15 phút, đừng cãi qua comment (xem [xử lý bất đồng khi review](/posts/code-review-bat-dong-va-review-mau)).
+| Cách | Ví dụ |
+| --- | --- |
+| Hỏi trước | "Nếu hai request cùng tới thì dòng này chạy thế nào?" (race condition) |
+| Ưu tiên | Tối đa 2–3 điểm mỗi PR; còn lại gắn NIT hoặc để linter lo |
+| Khen cụ thể | "Test cho case hết hạn giữ chỗ rất tốt" |
+| PR lớn, lặp lỗi | Gọi 15 phút, đừng cãi qua comment ([xử lý bất đồng khi review](/posts/code-review-bat-dong-va-review-mau)) |
 
 :::tradeoff[Viết lại code hộ hay để junior tự sửa]
-Đẩy commit sửa hộ thì PR merge nhanh hơn, nhưng junior không học gì và lần sau lặp lại. Để junior tự sửa tốn thêm một vòng review. Với lỗi bảo mật hoặc sự cố gấp, sửa hộ rồi giải thích; còn lại, để họ tự sửa.
+Sửa hộ merge nhanh nhưng junior không học; tự sửa tốn thêm một vòng review. Chỉ sửa hộ (rồi giải thích) khi lỗi bảo mật hoặc sự cố gấp.
 :::
+
+::::deep[Giải thích và dẫn nguồn khi review]
+Câu hỏi giúp người kia tự thấy lỗi; lời khen cụ thể dạy điều cần lặp lại. Giải thích vì sao và dẫn nguồn: link tới tài liệu hay bài viết, không chỉ "đổi thành X". Tránh ba mươi comment cho một PR; cách viết comment và nhãn ở bài code review hiệu quả.
+::::
 
 ## 5. Feedback theo mô hình SBI
 
-**Ý chính:** SBI (Situation – Behavior – Impact, của Center for Creative Leadership) tách sự kiện khỏi phán xét: nói lúc nào, việc cụ thể đã làm, và ảnh hưởng của nó, rồi hỏi góc nhìn của người kia.
-
-Mẫu:
+**Ý chính:** SBI (Situation – Behavior – Impact, của Center for Creative Leadership) tách sự kiện khỏi phán xét.
 
 > **S:** Trong buổi deploy chiều thứ Ba,
 > **B:** em merge PR migration khi CI còn đỏ và chưa có approve,
@@ -179,70 +196,93 @@ Mẫu:
 | Hành vi quan sát được: "merge khi CI đỏ" | Nhận xét tính cách: "em ẩu" |
 | Sớm, trong 1–2 ngày | Để dồn tới buổi đánh giá cuối kỳ |
 | Riêng tư khi góp ý, công khai khi khen | Góp ý trước cả team |
-| Khen cũng theo SBI, cụ thể | "Làm tốt lắm" chung chung |
 
 :::til[SBI dùng cho cả lời khen]
-"Trong sự cố hôm qua (S), em viết timeline vào channel mỗi 15 phút (B), nên mọi người không phải hỏi lại và PM báo được khách hàng đúng giờ (I)." Khen cụ thể cho người kia biết chính xác nên lặp lại hành vi nào.
+"Trong sự cố hôm qua (S), em viết timeline vào channel mỗi 15 phút (B), nên mọi người không phải hỏi lại và PM báo được khách hàng đúng giờ (I)." Khen cũng theo SBI, cụ thể thay vì "Làm tốt lắm" chung chung.
 :::
 
 ## 6. Giao việc và nuôi ownership
 
-**Ý chính:** chọn mức hướng dẫn theo năng lực của người đó *với chính việc đó*, rồi bớt dần. Giao vấn đề ("giảm thời gian timeout của IPN") chứ không giao lời giải ("thêm cái index này").
+**Ý chính:** chọn mức hướng dẫn theo năng lực của người đó *với chính việc đó*, rồi bớt dần; giao vấn đề ("giảm thời gian timeout của IPN"), không giao lời giải ("thêm cái index này").
 
 | Mức | Bạn nói | Hợp khi |
 | --- | --- | --- |
-| 1. Làm theo hướng dẫn | "Làm theo các bước này, xong báo anh" | Việc mới hoàn toàn, rủi ro cao |
-| 2. Đề xuất rồi duyệt | "Em nghiên cứu và đề xuất 2 phương án, mình chọn cùng" | Đã có nền, còn thiếu kinh nghiệm |
+| 1. Làm theo hướng dẫn | "Làm theo các bước này" | Việc mới hoàn toàn, rủi ro cao |
+| 2. Đề xuất rồi duyệt | "Đề xuất 2 phương án, mình chọn cùng" | Có nền, thiếu kinh nghiệm |
 | 3. Làm rồi báo | "Em quyết, báo anh trước khi merge" | Đã làm việc tương tự |
-| 4. Tự sở hữu | "Mảng này của em, cần gì thì hỏi" | Đã chứng minh qua nhiều lần |
+| 4. Tự sở hữu | "Mảng này của em" | Đã chứng minh nhiều lần |
 
-Giống mô hình situational leadership (Hersey và Blanchard): cùng một người có thể ở mức 4 với REST API nhưng mức 1 với Kafka. Khi giao, nói rõ ba điều: **kết quả cần đạt**, **ràng buộc** (deadline, không đổi schema bảng X), và **khi nào phải hỏi** ("nếu chạm tới code thanh toán thì gọi anh").
-
-Để người khác sai một cách an toàn: cho thất bại xảy ra ở staging, sau feature flag, hoặc trong thiết kế trên giấy, không phải trên dữ liệu khách hàng.
+Khi giao, nói rõ **kết quả cần đạt**, **ràng buộc** (deadline, không đổi schema bảng X) và **khi nào phải hỏi** ("chạm tới code thanh toán thì gọi anh").
 
 :::pitfall[Tự làm vì nhanh hơn]
-Một việc tự làm mất 1 giờ, dạy người khác mất 3 giờ. Nhưng việc đó lặp lại mỗi tháng thì sau vài lần, dạy đã rẻ hơn, và bạn được giải phóng cho việc khó hơn. Senior luôn tự làm mọi thứ là senior đang làm team chậm lại.
+Tự làm mất 1 giờ, dạy mất 3 giờ; nhưng việc lặp lại mỗi tháng thì sau vài lần dạy đã rẻ hơn, và bạn rảnh cho việc khó hơn.
 :::
+
+::::deep[Situational leadership và thất bại an toàn]
+- Giống mô hình situational leadership (Hersey và Blanchard): cùng một người có thể ở mức 4 với REST API nhưng mức 1 với Kafka.
+- Để người khác sai một cách an toàn: cho thất bại xảy ra ở staging, sau feature flag, hoặc trong thiết kế trên giấy, không phải trên dữ liệu khách hàng.
+- Lời giao đầy đủ: mức 1 "Làm theo các bước này, xong báo anh"; mức 2 "Em nghiên cứu và đề xuất 2 phương án, mình chọn cùng"; mức 4 "Mảng này của em, cần gì thì hỏi".
+- Senior luôn tự làm mọi thứ là senior đang làm team chậm lại.
+::::
 
 ## 7. Tech talk và chia sẻ kiến thức
 
-**Ý chính:** chia sẻ kiến thức nên đều đặn và nhỏ, gắn với việc thật của team. Một buổi 20 phút về một sự cố tuần trước có ích hơn một bài giảng một giờ về lý thuyết.
+**Ý chính:** chia sẻ đều đặn, nhỏ, gắn việc thật: 20 phút về sự cố tuần trước có ích hơn một giờ lý thuyết.
 
-- **Hình thức:** lightning talk 10 phút, brown bag (vừa ăn trưa vừa nghe), demo cuối sprint, đọc chung một postmortem, review chung một RFC.
-- **Khung 20 phút:** vấn đề (vì sao người nghe cần quan tâm) → một ví dụ thật của team → ý chính (tối đa 3) → điều làm khác từ thứ Hai → hỏi đáp.
-- **Mời junior trình bày:** chuẩn bị cùng họ một lần; dạy lại là cách học sâu nhất.
-- **Ghi lại:** slide và recording vào wiki, link từ tài liệu onboarding.
+Khung 20 phút: vấn đề → ví dụ thật của team → tối đa 3 ý chính → điều làm khác từ thứ Hai → hỏi đáp. Mời junior trình bày: dạy lại là cách học sâu nhất.
+
+::::deep[Hình thức và lưu trữ]
+- Hình thức: lightning talk 10 phút, brown bag (vừa ăn trưa vừa nghe), demo cuối sprint, đọc chung một postmortem, review chung một RFC.
+- Vấn đề nói rõ vì sao người nghe cần quan tâm. Mời junior trình bày thì chuẩn bị cùng họ một lần.
+- Ghi lại: slide và recording vào wiki, link từ tài liệu onboarding.
+::::
 
 ## 8. Viết tài liệu dạy được
 
-**Ý chính:** tài liệu tốt trả lời đúng loại câu hỏi người đọc đang có. Khung Diátaxis (Daniele Procida) chia bốn loại: tutorial (học), how-to (làm một việc), reference (tra cứu), explanation (hiểu vì sao).
+**Ý chính:** tài liệu tốt trả lời đúng loại câu hỏi người đọc đang có; khung Diátaxis (Daniele Procida) chia bốn loại.
 
-| Loại | Người đọc cần | Ví dụ trong backend |
+| Loại | Người đọc cần | Ví dụ |
 | --- | --- | --- |
-| Tutorial | Học bằng cách làm, có người dẫn | "Chạy booking service và đặt vé đầu tiên trên máy" |
-| How-to | Làm xong một việc cụ thể | "Cách thêm một cổng thanh toán mới" |
+| Tutorial | Học bằng cách làm | Chạy booking service trên máy |
+| How-to | Làm xong một việc | Thêm cổng thanh toán mới |
 | Reference | Tra cứu chính xác | API spec, bảng cấu hình, mã lỗi |
 | Explanation | Hiểu vì sao | Sơ đồ C4 và arc42, ADR |
 
-Lỗi hay gặp là trộn bốn loại vào một trang dài. Tách ra, đặt cạnh code (docs-as-code), để người mới sửa khi thấy sai.
+Đừng trộn bốn loại vào một trang dài; đặt cạnh code (docs-as-code) để người mới sửa khi thấy sai.
+
+::::deep[Ví dụ tài liệu đầy đủ]
+- Tutorial có người dẫn: "Chạy booking service và đặt vé đầu tiên trên máy".
+- How-to: "Cách thêm một cổng thanh toán mới".
+::::
 
 ## 9. Xử lý bất đồng
 
-**Ý chính:** tách khẩu vị khỏi nguyên tắc. Khẩu vị thì nhường người làm; nguyên tắc (đúng đắn, bảo mật, vận hành) thì đưa dữ liệu, thử nghiệm nhỏ, hoặc nhờ người thứ ba, và khi đã quyết thì cùng làm (disagree and commit).
+**Ý chính:** khẩu vị thì nhường người làm; nguyên tắc (đúng đắn, bảo mật, vận hành) thì đưa dữ liệu, thử nhỏ hoặc nhờ người thứ ba, quyết rồi thì cùng làm (disagree and commit).
 
-- **Với junior:** hỏi lý do của họ trước. Đôi khi họ đúng; nếu bạn sai, nói thẳng, đó cũng là bài học cho họ.
-- **Với người cùng cấp:** viết hai phương án ra giấy với tiêu chí đánh giá chung (xem [phân tích trade-off](/posts/phan-tich-trade-off-nhu-senior)), hoặc làm spike để đo.
-- **Ghi lại quyết định** bằng ADR để không phải cãi lại sau sáu tháng.
-- **Không thắng bằng chức danh:** "vì anh là senior" dạy junior im lặng, không dạy họ suy nghĩ.
+| Với ai | Cách làm |
+| --- | --- |
+| Junior | Hỏi lý do của họ trước; nếu bạn sai, nói thẳng |
+| Người cùng cấp | Hai phương án trên giấy với tiêu chí chung ([phân tích trade-off](/posts/phan-tich-trade-off-nhu-senior)), hoặc spike để đo |
+| Sau khi quyết | Ghi ADR để không cãi lại sau sáu tháng |
+
+::::deep[Khi junior đúng và thắng bằng chức danh]
+Đừng thắng bằng chức danh: "vì anh là senior" dạy junior im lặng, không dạy họ suy nghĩ. Đôi khi junior đúng; nếu bạn sai, nói thẳng ra cũng là một bài học cho họ.
+::::
 
 ## 10. Mentoring khi có AI coding agent
 
-**Ý chính:** AI làm code ra nhanh hơn nhưng có thể làm người mới học chậm đi, vì họ bỏ qua bước vật lộn để hiểu. Vai trò mentor chuyển từ "chỉ cách viết" sang "dạy cách kiểm chứng và giải thích".
+**Ý chính:** AI làm code ra nhanh nhưng có thể làm người mới học chậm đi vì bỏ qua bước vật lộn; mentor chuyển từ "chỉ cách viết" sang "dạy cách kiểm chứng và giải thích".
 
-- **Quy tắc giải thích được:** người gửi PR phải giải thích từng dòng, dù AI viết. Hỏi "nếu xoá dòng này thì test nào đỏ?".
-- **Học nền trước:** với việc học lần đầu (transaction, concurrency), làm tay một lần rồi mới dùng AI tăng tốc.
-- **Dạy cách giao việc cho AI:** viết yêu cầu rõ, project rules, test làm trọng tài.
-- **Review khác đi:** code AI thường trông gọn nhưng sai ở biên (timeout, idempotency, null). Dạy junior soi đúng những chỗ đó.
+| Quy tắc | Cách làm |
+| --- | --- |
+| Giải thích được | Giải thích từng dòng dù AI viết: "xoá dòng này thì test nào đỏ?" |
+| Học nền trước | Lần đầu học transaction, concurrency: làm tay rồi mới dùng AI |
+| Giao việc cho AI | Yêu cầu rõ, project rules, test làm trọng tài |
+| Review khác đi | Soi chỗ biên: timeout, idempotency, null |
+
+::::deep[Code AI khi review]
+Code AI thường trông gọn nhưng sai ở biên (timeout, idempotency, null); dạy junior soi đúng những chỗ đó. Quy tắc giải thích được áp dụng cho người gửi PR.
+::::
 
 ## Bài tập
 
@@ -281,11 +321,12 @@ Cả hai: hẹn check-in ngắn giữa chừng, và khi xong cho người làm t
 
 ## Ghi nhớ
 
-- Giải thích được vì sao mentoring là phần việc của senior và đo hiệu quả bằng tín hiệu nào.
-- Lập được kế hoạch onboarding với PR đầu tiên trong tuần 1.
-- Viết được feedback SBI cho cả góp ý lẫn lời khen.
-- Chọn được mức hướng dẫn theo năng lực với từng việc, và giao vấn đề thay vì lời giải.
-- Trả lời được câu hỏi hành vi về mentoring bằng STAR với kết quả đo được.
+- [ ] Mentoring là phần việc của senior; đo bằng tín hiệu (PR đầu tiên, câu hỏi lặp lại, bus factor).
+- [ ] Onboarding: PR đầu tiên lên production trong tuần 1.
+- [ ] Pairing và review: hỏi trước khi chỉ, junior cầm bàn phím, 2–3 điểm mỗi PR.
+- [ ] Feedback SBI cho cả góp ý lẫn lời khen.
+- [ ] Chọn mức hướng dẫn theo từng việc; giao vấn đề, không giao lời giải.
+- [ ] Trả lời câu hỏi hành vi về mentoring bằng STAR với kết quả đo được.
 
 ## Từ vựng tiếng Anh
 

@@ -11,16 +11,16 @@ tags: [arrays, multidimensional-arrays, jagged-arrays, string, stringbuilder]
 
 > Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · **6. Mảng và chuỗi**
 
-Đọc 100 điểm số rồi tính trung bình thì không thể khai báo 100 biến; cần **mảng** để chứa nhiều giá trị cùng kiểu. Còn **chuỗi** là dữ liệu backend dùng nhiều nhất (tên, email, JSON, câu SQL), và có vài bẫy so sánh, nối chuỗi phải biết. Nên đọc trước [vòng lặp và hàm](/posts/java-co-ban-phan-2) (nhất là phần pass-by-value).
+Đọc 100 điểm số thì không khai báo 100 biến được; cần **mảng**. **Chuỗi** là dữ liệu backend dùng nhiều nhất (tên, email, JSON, SQL) và có vài bẫy khi so sánh, nối. Nên đọc trước [vòng lặp và hàm](/posts/java-co-ban-phan-2) (nhất là pass-by-value).
 
 :::summary
-- Mảng: kích thước cố định, cùng kiểu, nằm liền nhau, chỉ số từ 0 tới `length - 1`. Truy cập O(1), ngoài biên ném `ArrayIndexOutOfBoundsException`.
+- Mảng: cố định kích thước, cùng kiểu, liền nhau, chỉ số `0` tới `length - 1`; truy cập O(1).
 - `array.length` là field; `string.length()` và `list.size()` là method.
-- Mảng 2D là mảng của các mảng: các hàng có thể dài khác nhau (răng cưa), duyệt theo hàng nhanh hơn theo cột.
-- `Arrays.copyOf`/`clone()` chỉ copy nông. So sánh mảng bằng `Arrays.equals`, in bằng `Arrays.toString`/`deepToString`.
-- `String` bất biến: so sánh nội dung bằng `equals` (hằng số bên trái), nối trong vòng lặp bằng `StringBuilder` (tránh O(n²)).
-- Trade-off: mảng nhanh, gọn nhưng không co giãn; cần co giãn thì dùng `ArrayList` (cũng là mảng, đầy thì copy sang mảng lớn hơn).
-- Bẫy số 1: `==` với chuỗi đôi khi "tình cờ" đúng nhờ string pool. Ngoài ra `split` nhận regex, `toUpperCase()` phụ thuộc locale.
+- Mảng 2D là mảng của các mảng: hàng dài khác nhau được (răng cưa), duyệt theo hàng nhanh hơn.
+- `Arrays.copyOf`/`clone()` chỉ copy nông; so sánh bằng `Arrays.equals`, in bằng `Arrays.toString`/`deepToString`.
+- `String` bất biến: so sánh bằng `equals` (hằng số bên trái), nối trong vòng lặp bằng `StringBuilder`.
+- Cần co giãn thì dùng `ArrayList` (cũng là mảng, đầy thì copy sang mảng lớn hơn).
+- Bẫy số 1: `==` với chuỗi đôi khi "tình cờ" đúng nhờ string pool; `split` nhận regex, `toUpperCase()` phụ thuộc locale.
 
 **Hình dung:** mảng như dãy tủ khoá đánh số ở phòng gym: biết số tủ là đi thẳng tới, nhưng không gắn thêm tủ vào dãy được.
 :::
@@ -92,7 +92,7 @@ Vài method trông đơn giản nhưng hành xử khác mong đợi.
 
 ## 1. Mảng
 
-**Ý chính:** mảng là một khối ô nhớ liền nhau, cố định kích thước, mỗi ô cùng kiểu và được đánh chỉ số từ 0. Nhờ nằm liền nhau nên truy cập theo chỉ số là O(1).
+**Ý chính:** mảng là khối ô nhớ liền nhau, cố định kích thước, cùng kiểu, chỉ số từ 0, nên truy cập theo chỉ số là O(1).
 
 ### Mảng một chiều
 
@@ -109,14 +109,18 @@ for (int i = 0; i < ids.length; i++) ids[i] = i * 10;   // gán bằng vòng l�
 for (int id : ids) System.out.println(id);              // đọc
 ```
 
-- Giá trị mặc định khi cấp phát: `0` cho kiểu số, `false` cho `boolean`, `'\u0000'` cho `char`, `null` cho kiểu tham chiếu.
-- `length` là **field**, không phải method (khác `String.length()` và `List.size()`).
-- Truy cập ngoài `[0, length)` ném `ArrayIndexOutOfBoundsException`. JVM luôn kiểm tra biên, nên Java không có lỗi tràn bộ đệm kiểu C.
-- Kích thước cố định sau khi tạo. Cần co giãn thì dùng `ArrayList`: bên trong cũng là mảng, khi đầy thì tạo mảng mới lớn hơn khoảng 1,5 lần rồi copy sang.
-- Hiểu lầm thường gặp: "gán giá trị từ 0 … 5 cho mảng 5 phần tử". Thực ra mảng 5 phần tử chỉ có chỉ số 0 … 4.
+
+| Điểm cần nhớ | Chi tiết |
+| --- | --- |
+| Giá trị mặc định | `0` số, `false` cho `boolean`, `'\u0000'` cho `char`, `null` cho tham chiếu |
+| `length` | **Field**, không phải method |
+| Ngoài `[0, length)` | Ném `ArrayIndexOutOfBoundsException`; JVM luôn kiểm tra biên, không có tràn bộ đệm kiểu C |
+| Kích thước | Cố định; cần co giãn thì `ArrayList` (đầy thì tạo mảng lớn hơn ~1,5 lần rồi copy) |
+
+Mảng 5 phần tử chỉ có chỉ số 0 … 4, không phải 0 … 5.
 
 :::til[Truy cập mảng là O(1) và thân thiện với CPU cache]{level=junior}
-Địa chỉ phần tử `i` = địa chỉ đầu mảng + `i × kích thước phần tử`, CPU tính ra ngay. Phần tử nằm liền nhau còn tận dụng được **CPU cache** (bộ nhớ nhỏ, rất nhanh trong CPU, nạp sẵn cả khối dữ liệu kề nhau). Vì thế duyệt `int[]` nhanh hơn nhiều so với `LinkedList<Integer>` dù cả hai đều O(n).
+Địa chỉ phần tử `i` = địa chỉ đầu mảng + `i × kích thước phần tử`. Phần tử liền nhau tận dụng **CPU cache**, nên duyệt `int[]` nhanh hơn nhiều so với `LinkedList<Integer>` dù cả hai đều O(n).
 :::
 
 ### Mảng và hàm
@@ -135,9 +139,8 @@ static void print(int[] array) {       // nhận một mảng
 }
 ```
 
-Hàm nhận mảng và sửa phần tử thì caller sẽ thấy thay đổi (lý do ở phần [pass-by-value](/posts/java-co-ban-phan-2)). Nói cách khác: thay đổi trong hàm **vẫn còn** sau khi hàm kết thúc.
 
-Các tiện ích hay dùng của `Arrays`:
+Hàm sửa phần tử của mảng nhận vào thì caller thấy thay đổi (xem [pass-by-value](/posts/java-co-ban-phan-2)). Các tiện ích hay dùng của `Arrays`:
 
 ```java
 int[] copy = Arrays.copyOf(src, src.length);   // sao chép nông
@@ -147,9 +150,17 @@ System.out.println(Arrays.toString(copy));     // in mảng; in thẳng sẽ ra 
 Arrays.equals(a, b);                           // so sánh nội dung; a == b chỉ so sánh địa chỉ
 ```
 
+
+::::deep[CPU cache và hiểu lầm về chỉ số]
+- `double scores2[]` (kiểu C) hợp lệ nhưng không nên dùng. `length` khác `String.length()` và `List.size()`.
+- Hiểu lầm thường gặp: "gán giá trị từ 0 … 5 cho mảng 5 phần tử".
+- CPU tính địa chỉ phần tử ngay. CPU cache là bộ nhớ nhỏ, rất nhanh trong CPU, nạp sẵn cả khối dữ liệu kề nhau.
+- Nói cách khác: thay đổi trong hàm **vẫn còn** sau khi hàm kết thúc.
+::::
+
 ### Mảng hai chiều và mảng răng cưa
 
-Mảng 2D dùng cho dữ liệu dạng bảng: ma trận, bàn cờ, bảng khoảng cách giữa các thành phố. Trong Java nó là **mảng của các mảng**: mỗi hàng là một object mảng riêng.
+Mảng 2D cho dữ liệu dạng bảng (ma trận, bàn cờ, bảng khoảng cách). Trong Java nó là **mảng của các mảng**: mỗi hàng là một object riêng.
 
 ```java
 int[][] matrix = new int[2][3];          // 2 hàng, 3 cột
@@ -164,7 +175,8 @@ for (int r = 0; r < grid.length; r++) {
 }
 ```
 
-Vì mỗi hàng là một mảng riêng nên các hàng có thể dài khác nhau. Đó là **mảng răng cưa** (jagged array):
+
+Vì mỗi hàng là mảng riêng nên các hàng dài khác nhau được: **mảng răng cưa** (jagged array).
 
 ```java
 int[][] triangle = new int[4][];        // mới có 4 hàng, chưa có cột
@@ -172,6 +184,7 @@ for (int r = 0; r < triangle.length; r++) {
     triangle[r] = new int[r + 1];       // hàng r có r+1 phần tử
 }
 ```
+
 
 ```mermaid
 flowchart LR
@@ -181,22 +194,26 @@ flowchart LR
   T --> R3[hàng 3: 4 ô]
 ```
 
-- Duyệt theo hàng (`[r][c]`, `c` chạy ở vòng trong) nhanh hơn duyệt theo cột, vì phần tử trong một hàng nằm liền nhau.
-- In nhanh mảng 2D: `Arrays.deepToString(grid)`.
+
+Duyệt theo hàng (`[r][c]`, `c` ở vòng trong) nhanh hơn theo cột vì phần tử một hàng nằm liền nhau. In nhanh: `Arrays.deepToString(grid)`.
 
 ### Mảng nhiều chiều
 
-Mảng n chiều có n cặp `[]`, ví dụ `int[][][] cube = new int[2][3][4];`. Viết `new [size1]...[sizeN]` là thiếu tên kiểu; đúng ra là `new int[size1]...[sizeN]`.
+Mảng n chiều có n cặp `[]`, ví dụ `int[][][] cube = new int[2][3][4];`. Viết `new [size1]...[sizeN]` là thiếu tên kiểu; đúng là `new int[size1]...[sizeN]`.
 
 :::pitfall[Điểm 3D cần mảng một chiều dài 3, không phải mảng 3 chiều]{level=junior}
-Hay gặp câu "lưu toạ độ một điểm trong không gian Oxyz thì dùng mảng 3 chiều". Ví dụ này **chưa đúng**: 3 toạ độ chỉ cần mảng **một chiều** dài 3 (`double[] p = {x, y, z}`), tốt hơn nữa là `record Point(double x, double y, double z)`. Mảng 3 chiều dành cho dữ liệu dạng khối: nhiệt độ tại từng ô `[x][y][z]` của một lưới, hay ảnh RGB `[height][width][3]`.
+Toạ độ Oxyz chỉ cần mảng **một chiều** dài 3 (`double[] p = {x, y, z}`), tốt hơn là `record Point(double x, double y, double z)`. Mảng 3 chiều dành cho dữ liệu dạng khối: nhiệt độ từng ô `[x][y][z]`, ảnh RGB `[height][width][3]`.
 :::
+
+::::deep[Ví dụ mảng 3 chiều hay bị nói sai]
+Hay gặp câu "lưu toạ độ một điểm trong không gian Oxyz thì dùng mảng 3 chiều". Ví dụ này **chưa đúng**: 3 toạ độ chỉ là ba giá trị. Mảng `[x][y][z]` là nhiệt độ tại từng ô của một lưới.
+::::
 
 ## 2. Chuỗi (String)
 
-**Ý chính:** `String` là class bất biến: mọi method "sửa" chuỗi đều trả về chuỗi mới. Từ đó suy ra hai quy tắc: so sánh bằng `equals`, nối nhiều lần bằng `StringBuilder`.
+**Ý chính:** `String` bất biến: mọi method "sửa" chuỗi đều trả về chuỗi mới; nên so sánh bằng `equals`, nối nhiều lần bằng `StringBuilder`.
 
-`String` không phải kiểu nguyên thuỷ. Bên trong là một mảng byte cộng một cờ bảng mã (Latin-1 hoặc UTF-16, tối ưu "compact strings" từ Java 9). Vì vậy nhiều thao tác giống mảng: có độ dài, chỉ số từ 0, truy cập ngoài khoảng ném `StringIndexOutOfBoundsException`.
+Bên trong là mảng byte cộng cờ bảng mã (Latin-1 hoặc UTF-16, "compact strings" từ Java 9), nên giống mảng: có độ dài, chỉ số từ 0, ngoài khoảng ném `StringIndexOutOfBoundsException`.
 
 ### Các method hay dùng
 
@@ -221,16 +238,19 @@ String.join("-", "a", "b"); // "a-b"
 char[] chars = s.toCharArray();  // chuỗi -> mảng char; new String(chars) để đổi ngược lại
 ```
 
-`split`, `replaceAll`, `matches` nhận **regex** (biểu thức mẫu), không phải chuỗi thường:
 
-- `"a.b".split(".")` trả về mảng rỗng vì `.` khớp mọi ký tự; phải viết `split("\\.")`.
-- `replaceAll`/`matches` biên dịch lại pattern ở mỗi lần gọi. `split` có đường tắt cho separator một ký tự như `","` hay `"\\."`.
-
-Một số tài liệu ghi `" Java Basic ".length()` là 13. Đếm lại: 1 dấu cách + 4 chữ + 1 dấu cách + 5 chữ + 1 dấu cách = 12.
+`split`, `replaceAll`, `matches` nhận **regex**: `"a.b".split(".")` trả về mảng rỗng vì `.` khớp mọi ký tự; phải viết `split("\\.")`.
 
 :::pitfall[`toUpperCase()` không tham số phụ thuộc locale của máy]{level=mid}
-`"title".toUpperCase()` dùng locale (thiết lập ngôn ngữ, vùng) mặc định của JVM. Với locale tiếng Thổ Nhĩ Kỳ, kết quả là `"TİTLE"` (chữ I có chấm), và `"TITLE".toLowerCase()` ra `"tıtle"`. Code so sánh key, header HTTP, tên enum kiểu `status.toUpperCase().equals("ACTIVE")` sẽ hỏng trên server đặt locale khác. Với chuỗi kỹ thuật (không hiển thị cho người dùng), luôn viết `toUpperCase(Locale.ROOT)` hoặc dùng `equalsIgnoreCase`.
+Với locale tiếng Thổ Nhĩ Kỳ, `"title".toUpperCase()` ra `"TİTLE"` và `"TITLE".toLowerCase()` ra `"tıtle"`, nên `status.toUpperCase().equals("ACTIVE")` hỏng trên server đặt locale khác. Chuỗi kỹ thuật thì viết `toUpperCase(Locale.ROOT)` hoặc dùng `equalsIgnoreCase`.
 :::
+
+::::deep[Regex, độ dài chuỗi và locale]
+- `String` không phải kiểu nguyên thuỷ.
+- `replaceAll`/`matches` biên dịch lại pattern ở mỗi lần gọi. `split` có đường tắt cho separator một ký tự như `","` hay `"\\."`.
+- Một số tài liệu ghi `" Java Basic ".length()` là 13. Đếm lại: 1 dấu cách + 4 chữ + 1 dấu cách + 5 chữ + 1 dấu cách = 12.
+- `toUpperCase()` không tham số dùng locale (thiết lập ngôn ngữ, vùng) mặc định của JVM; `"TİTLE"` là chữ I có chấm. Code so sánh key, header HTTP, tên enum dễ dính. Chuỗi kỹ thuật là chuỗi không hiển thị cho người dùng, và luôn nên ghi rõ locale.
+::::
 
 ### So sánh chuỗi: `==` và `equals`
 
@@ -243,11 +263,12 @@ a.equals(b);                  // true: cùng nội dung
 a == c;                       // true: cả hai là cùng một literal trong string pool
 ```
 
-JVM dùng chung một object cho các literal giống nhau (**string pool**), nên `==` đôi khi "tình cờ" đúng. Đừng dựa vào đó: **so sánh nội dung luôn dùng `equals`**. Viết hằng số bên trái (`"ACTIVE".equals(status)`) để không bị `NullPointerException` khi `status` là `null`.
+
+JVM dùng chung một object cho các literal giống nhau (**string pool**), nên `==` đôi khi "tình cờ" đúng. **So sánh nội dung luôn dùng `equals`**, hằng số bên trái (`"ACTIVE".equals(status)`) để tránh `NullPointerException` khi `status` là `null`.
 
 ### Nối chuỗi trong vòng lặp và `StringBuilder`
 
-`result = result + i` trong vòng lặp tạo chuỗi mới mỗi lượt và copy lại toàn bộ nội dung cũ, tổng chi phí O(n²). `StringBuilder` giữ một mảng nới rộng được, nên `append` tốn O(1) **khấu hao** (thỉnh thoảng phải nới mảng, nhưng chia đều ra mỗi lần vẫn là hằng số):
+`result = result + i` trong vòng lặp copy lại toàn bộ nội dung cũ mỗi lượt: O(n²). `StringBuilder` giữ mảng nới rộng được, `append` tốn O(1) **khấu hao**.
 
 ```java
 StringBuilder sb = new StringBuilder();
@@ -258,9 +279,18 @@ sb.reverse();                    // đảo ngược; còn có delete(start, end)
 String result = sb.toString();
 ```
 
-- Nối vài chuỗi trên một dòng (`"Xin chào " + name + "!"`) thì cứ dùng `+`, compiler tự tối ưu.
-- `StringBuffer` giống `StringBuilder` nhưng mọi method đều `synchronized`. Tài liệu cũ khuyên dùng khi "lập trình đa luồng", nhưng hiếm khi đúng: mỗi thread nên tự build chuỗi của mình.
+
+| Cách | Khi nào |
+| --- | --- |
+| `+` | Vài chuỗi trên một dòng (`"Xin chào " + name + "!"`); compiler tự tối ưu |
+| `StringBuilder` | Nối trong vòng lặp |
+| `StringBuffer` | Hầu như không cần: mọi method `synchronized`, mỗi thread nên tự build chuỗi |
+
+::::deep[Khấu hao và StringBuffer]
+- Mỗi lượt `result + i` tạo chuỗi mới. "Khấu hao" nghĩa là thỉnh thoảng phải nới mảng, nhưng chia đều ra mỗi lần vẫn là hằng số.
+- `StringBuffer` giống `StringBuilder`; tài liệu cũ khuyên dùng khi "lập trình đa luồng", nhưng hiếm khi đúng.
 - String pool, `intern()` và so sánh chi tiết các lựa chọn nằm trong [bài wrapper, BigDecimal và String](/posts/wrapper-bigdecimal-va-string).
+::::
 
 ## Bài tập
 
@@ -489,11 +519,12 @@ List<String> good = students.stream().filter(s -> s.score() >= 8).map(Student::n
 
 ## Ghi nhớ
 
-- Giải thích được vì sao truy cập mảng là O(1) và vì sao duyệt theo hàng nhanh hơn theo cột.
-- Phân biệt được `length`, `length()`, `size()`, và biết so sánh, in, copy sâu một mảng 2D.
-- Giải thích được vì sao `==` với chuỗi đôi khi đúng, và vì sao vẫn phải dùng `equals`.
-- Biết khi nào dùng `+`, khi nào dùng `StringBuilder`, và vì sao `StringBuffer` hầu như không cần.
-- Nhớ ba bẫy của `String`: `split` nhận regex, `toUpperCase()` phụ thuộc locale, `length()` đếm đơn vị UTF-16.
+- [ ] Giải thích được vì sao truy cập mảng là O(1) và vì sao duyệt theo hàng nhanh hơn theo cột.
+- [ ] Phân biệt `length`, `length()`, `size()`.
+- [ ] So sánh, in, copy sâu được một mảng 2D.
+- [ ] Giải thích vì sao `==` với chuỗi đôi khi đúng, và vì sao vẫn phải dùng `equals`.
+- [ ] Biết khi nào dùng `+`, khi nào `StringBuilder`, vì sao `StringBuffer` hầu như không cần.
+- [ ] Nhớ ba bẫy của `String`: `split` nhận regex, `toUpperCase()` phụ thuộc locale, `length()` đếm đơn vị UTF-16.
 
 ## Từ vựng tiếng Anh
 
