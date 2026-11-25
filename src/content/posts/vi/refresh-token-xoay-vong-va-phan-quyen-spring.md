@@ -1,6 +1,6 @@
 ---
 title: "Refresh token xoay vòng và phân quyền theo permission trong Spring Security"
-description: "Thực hành Spring Boot 4: refresh token opaque lưu dạng hash, xoay vòng có phát hiện dùng lại, cookie HttpOnly, logout, dọn token hết hạn; rồi phân quyền: role, authority, permission, quy tắc URL với AuthorizationManager tự viết, @PreAuthorize, và các lỗi gặp khi chạy lab."
+description: "Spring Boot 4: refresh token opaque lưu hash, xoay vòng có phát hiện dùng lại, cookie HttpOnly, logout, dọn token hết hạn; phân quyền bằng role, authority, permission, AuthorizationManager tự viết và @PreAuthorize."
 date: 2026-11-18
 area: security
 level: senior
@@ -11,7 +11,7 @@ tags: [refresh-token, token-rotation, spring-security, authorization-manager, pr
 
 > Cụm bài **Spring Security cho REST API**: [1. JWT với resource server](/posts/spring-security-rest-jwt-resource-server) · **2. Refresh token và phân quyền**
 
-Access token 15 phút thì người dùng cần cách lấy token mới mà không đăng nhập lại, và cần cách đăng xuất thật sự. Bài này cài refresh token xoay vòng trên Spring Boot 4, rồi cài phân quyền theo permission lưu trong database. Lý thuyết xoay vòng ở [bài xác thực](/posts/xac-thuc-session-cookie-va-jwt), lý thuyết RBAC và schema ở [bài phân quyền](/posts/phan-quyen-rbac-sso-va-oauth2); ở đây là code đã chạy test.
+Access token 15 phút thì cần cách lấy token mới mà không đăng nhập lại, và cách đăng xuất thật sự. Bài này cài refresh token xoay vòng trên Spring Boot 4, rồi phân quyền theo permission lưu trong DB. Lý thuyết ở [bài xác thực](/posts/xac-thuc-session-cookie-va-jwt) và [bài phân quyền](/posts/phan-quyen-rbac-sso-va-oauth2); ở đây là code đã chạy test.
 
 :::summary
 - Refresh token là chuỗi ngẫu nhiên 256 bit, **không phải JWT**, và DB chỉ lưu SHA-256 của nó.
@@ -101,7 +101,7 @@ Quyền URL hỏi "role này gọi endpoint này được không"; **`@PreAuthor
 
 ## 1. Thiết kế refresh token trong database
 
-**Ý chính:** refresh token phải thu hồi được, nên nó là bản ghi trong DB. Lưu hash chứ không lưu chuỗi gốc, gắn `familyId` để biết các token sinh ra từ cùng một lần đăng nhập.
+**Ý chính:** refresh token phải thu hồi được, nên nó là bản ghi trong DB: lưu hash, gắn `familyId` theo lần đăng nhập.
 
 ```java
 @Entity
@@ -119,17 +119,26 @@ public class RefreshToken {
 }
 ```
 
-- **Opaque, không JWT**: refresh token chỉ server đọc, nên không cần claim. Chuỗi ngẫu nhiên ngắn hơn, không lộ gì, và không có cám dỗ "kiểm chữ ký là đủ, khỏi tra DB".
-- **Hash bằng SHA-256, không BCrypt**: token đã có 256 bit ngẫu nhiên, không đoán được như mật khẩu, nên hash nhanh là đủ và tra được bằng index `unique`.
-- **`familyId`** = một phiên trên một thiết bị. Đăng xuất một thiết bị là thu hồi một family.
+| Lựa chọn | Lý do |
+| --- | --- |
+| Opaque, không JWT | Chỉ server đọc, không cần claim |
+| SHA-256, không BCrypt | Token ngẫu nhiên không đoán được; tra nhanh bằng index `unique` |
+| `familyId` | Một phiên trên một thiết bị |
 
 :::pitfall[Lý thuyết và code refresh token hay lệch nhau]{level=mid}
-Nhiều hướng dẫn nói refresh token là "random string, 7–30 ngày, lưu DB", rồi phần code lại đặt cookie `refresh_token=<jwt>` với `Max-Age=259200` (3 ngày) và lưu nguyên token. Chọn một hợp đồng rõ: chuỗi ngẫu nhiên, lưu **hash**, TTL ghi trong cấu hình (`app.jwt.refresh-ttl=7d`) và cookie dùng đúng TTL đó.
+Lý thuyết nói "random string, 7–30 ngày", code lại đặt cookie `refresh_token=<jwt>` và lưu nguyên token. Chọn một hợp đồng: chuỗi ngẫu nhiên, lưu **hash**, cookie dùng đúng TTL trong cấu hình.
 :::
+
+::::deep[Vì sao opaque và một hợp đồng TTL]
+- Chuỗi ngẫu nhiên ngắn hơn JWT, không lộ gì, và không có cám dỗ "kiểm chữ ký là đủ, khỏi tra DB".
+- Token đã có 256 bit ngẫu nhiên, không đoán được như mật khẩu, nên hash nhanh (SHA-256) là đủ.
+- Đăng xuất một thiết bị là thu hồi một family.
+- Ví dụ lệch: cookie `Max-Age=259200` (3 ngày) trong khi lý thuyết nói 7–30 ngày lưu DB. Hợp đồng đúng: TTL ghi ở `app.jwt.refresh-ttl=7d`.
+::::
 
 ## 2. Xoay vòng có phát hiện dùng lại
 
-**Ý chính:** token hợp lệ thì thu hồi nó và phát token kế tiếp cùng family. Token **đã thu hồi** mà xuất hiện lại nghĩa là có hai người cầm cùng một token, nên thu hồi cả family và trả 401.
+**Ý chính:** token **đã thu hồi** xuất hiện lại nghĩa là hai người cầm cùng một token: thu hồi cả family, trả 401.
 
 ```mermaid
 sequenceDiagram
@@ -165,21 +174,25 @@ public Rotated rotate(String rawToken) {
 }
 ```
 
-Ba chi tiết nhỏ quyết định đúng sai:
-
-- **`@Lock(PESSIMISTIC_WRITE)`** trên `findByTokenHash`: hai tab cùng refresh một lúc thì request thứ hai chờ, rồi thấy token đã thu hồi. Không khoá thì cả hai cùng nhận token mới, và family có hai nhánh.
-- **`noRollbackFor`**: phát hiện dùng lại thì ném exception để trả 401. Mặc định `@Transactional` rollback khi gặp `RuntimeException`, tức là **huỷ luôn** câu `UPDATE` thu hồi family. Test trong lab khẳng định family đã bị thu hồi sau 401.
-- **`Clock` được inject**: test dời thời gian được, không phải `Thread.sleep`.
+| Chi tiết | Thiếu thì sao |
+| --- | --- |
+| `@Lock(PESSIMISTIC_WRITE)` trên `findByTokenHash` | Hai tab cùng refresh đều nhận token mới, family có hai nhánh; có khoá thì request sau chờ rồi thấy token đã thu hồi |
+| `noRollbackFor` | `@Transactional` rollback khi gặp `RuntimeException`, **huỷ luôn** `UPDATE` thu hồi family |
+| `Clock` được inject | Test phải `Thread.sleep` thay vì dời thời gian |
 
 :::tradeoff[Phát hiện dùng lại và người dùng thật bị đá ra]{level=senior}
-Reuse detection có lúc trúng người vô tội: mạng chập chờn, client gửi refresh, server xoay xong nhưng response mất, client gửi lại token cũ → cả family bị thu hồi, người dùng phải đăng nhập lại.
-
-Cách giảm: cho một **grace period** ngắn (vài giây) mà token vừa xoay vẫn trả lại đúng token kế tiếp, và SPA chỉ cho một request refresh chạy cùng lúc. Đổi lại, kẻ trộm nhanh tay trong khoảng thời gian đó cũng lọt. Hệ tài chính thường chọn chặt; app nội dung chọn dễ chịu.
+Response refresh bị mất, client gửi lại token cũ → cả family bị thu hồi. Giảm bằng **grace period** vài giây trả lại đúng token kế tiếp; đổi lại kẻ trộm nhanh tay cũng lọt.
 :::
+
+::::deep[Grace period và một request refresh]
+- Mạng chập chờn: client gửi refresh, server xoay xong nhưng response mất, client gửi lại token cũ; người dùng phải đăng nhập lại.
+- Thêm: SPA chỉ cho một request refresh chạy cùng lúc.
+- Hệ tài chính thường chọn chặt; app nội dung chọn dễ chịu.
+::::
 
 ## 3. Cookie, endpoint refresh và logout
 
-**Ý chính:** refresh token đi trong cookie `HttpOnly` có `Path` hẹp; access token đi trong body. Logout thu hồi family của thiết bị này và xoá cookie bằng `Max-Age=0`.
+**Ý chính:** refresh token đi trong cookie `HttpOnly` có `Path` hẹp; logout thu hồi family và xoá cookie bằng `Max-Age=0`.
 
 ```java
 private static ResponseCookie cookie(String value, long maxAgeSeconds) {
@@ -205,19 +218,23 @@ public ResponseEntity<Void> logout(@CookieValue(name = COOKIE, required = false)
 }
 ```
 
-- `SameSite=Strict` cộng `Path` hẹp là thứ thay CSRF token cho endpoint dùng cookie. Frontend ở site khác hẳn (khác eTLD+1) thì `Strict` không gửi cookie; khi đó cần `None` + CSRF token hoặc kiểm `Origin`.
-- Handler `InvalidRefreshTokenException` trả 401 **và** xoá cookie, để client không lặp vô hạn với token chết.
-- Access token đã phát vẫn sống tới khi hết 15 phút sau logout. Muốn cắt ngay thì cần danh sách chặn theo `jti` hoặc "token version" theo user ([các cách thu hồi JWT](/posts/xac-thuc-session-cookie-va-jwt)).
+- `SameSite=Strict` cộng `Path` hẹp thay CSRF token cho endpoint dùng cookie.
+- Lỗi `InvalidRefreshTokenException` trả 401 **và** xoá cookie, để client không lặp vô hạn.
 
 :::pitfall[LazyInitializationException khi đọc role sau khi transaction đóng]{level=mid}
-Phiên bản đầu của lab trả `Rotated(User user, String token)` rồi để controller gọi `r.user().getRoles()`. Test refresh trả **500**: `LazyInitializationException: Could not initialize proxy [User#3] - no session`.
-
-Lý do: `current.getUser()` là proxy lazy; transaction (và session Hibernate) đóng khi `rotate()` trả về; với `spring.jpa.open-in-view=false` controller không còn session. Sửa: đọc email và role **bên trong** transaction, trả record dữ liệu thuần. Đừng sửa bằng bật lại open-in-view hay `FetchType.EAGER`. Chi tiết về persistence context: [JPA persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1).
+Controller gọi `r.user().getRoles()` sau khi transaction đóng: test refresh trả **500**. Sửa: đọc email và role **bên trong** transaction, trả record dữ liệu thuần; đừng bật lại open-in-view hay `FetchType.EAGER`.
 :::
+
+::::deep[Frontend khác site, cắt access token ngay, vì sao lazy lỗi]
+- Frontend ở site khác hẳn (khác eTLD+1) thì `Strict` không gửi cookie; khi đó cần `None` + CSRF token hoặc kiểm `Origin`.
+- Access token đã phát vẫn sống hết 15 phút sau logout. Muốn cắt ngay: danh sách chặn theo `jti` hoặc "token version" theo user ([các cách thu hồi JWT](/posts/xac-thuc-session-cookie-va-jwt)).
+- Bản đầu của lab trả `Rotated(User user, String token)`; lỗi đầy đủ: `LazyInitializationException: Could not initialize proxy [User#3] - no session`.
+- Lý do lỗi lazy: `current.getUser()` là proxy lazy; transaction (và session Hibernate) đóng khi `rotate()` trả về; với `spring.jpa.open-in-view=false` controller không còn session. Chi tiết: [JPA persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1).
+::::
 
 ## 4. Dọn token hết hạn
 
-**Ý chính:** token hết hạn và đã thu hồi vẫn nằm trong bảng; một job hằng đêm xoá chúng bằng một câu `DELETE`. Chạy nhiều instance thì phải khoá để chỉ một máy chạy.
+**Ý chính:** job hằng đêm xoá token hết hạn bằng một câu `DELETE`; nhiều instance thì khoá để chỉ một máy chạy.
 
 ```java
 @Scheduled(cron = "0 0 2 * * *")   // 02:00 theo múi giờ server
@@ -228,11 +245,13 @@ public void purgeExpired() {
 }
 ```
 
-Cần `@EnableScheduling` trên class ứng dụng. Ba việc senior thêm vào: ShedLock (hoặc khoá DB) khi có nhiều instance, ghi rõ `zone` cho cron, và xoá theo lô khi bảng lớn để không khoá lâu. Đã viết kỹ ở [cron job](/posts/cron-job) và [xoá dữ liệu cũ an toàn](/posts/xoa-du-lieu-cu-an-toan).
+::::deep[Chạy job dọn an toàn]
+Cần `@EnableScheduling` trên class ứng dụng. Senior thêm: ShedLock (hoặc khoá DB) khi nhiều instance, ghi rõ `zone` cho cron, xoá theo lô khi bảng lớn để không khoá lâu. Xem [cron job](/posts/cron-job) và [xoá dữ liệu cũ an toàn](/posts/xoa-du-lieu-cu-an-toan).
+::::
 
 ## 5. Role, authority và permission trong Spring
 
-**Ý chính:** Spring chỉ có một khái niệm là `GrantedAuthority` (một chuỗi). Role là authority có tiền tố `ROLE_`; permission là authority bạn tự đặt tên, hoặc như lab, là quy tắc (method, path) lưu trong DB.
+**Ý chính:** Spring chỉ có `GrantedAuthority` (một chuỗi); role là authority có tiền tố `ROLE_`, permission là authority tự đặt tên hoặc quy tắc (method, path) trong DB.
 
 | Bạn viết | Spring lưu / so sánh |
 | --- | --- |
@@ -241,18 +260,18 @@ Cần `@EnableScheduling` trên class ứng dụng. Ba việc senior thêm vào:
 | `.authorities("CREATE_USER")` | authority `CREATE_USER` |
 | `hasAuthority('CREATE_USER')` | so khớp chính xác chuỗi |
 
+| Chỗ đặt quy tắc | Đặc điểm |
+| --- | --- |
+| Quy tắc URL trong `authorizeHttpRequests` | Thô, tập trung một chỗ, chạy trước controller |
+| `@EnableMethodSecurity` + `@PreAuthorize` | Gần nghiệp vụ, đọc được tham số (`#id`), chạy trong proxy của bean |
+
 :::pitfall[Đoạn "Authority = tư cách, Permission = hành động" dễ gây hiểu nhầm]{level=mid}
-Hay gặp một cách giải thích coi authority là "tư cách" (ADMIN, MANAGER) còn permission là "hành động". Trong Spring thì ngược lại mới gần đúng: **role** là nhóm (tư cách), còn authority là khái niệm chung, chứa cả role (`ROLE_ADMIN`) lẫn quyền hành động (`CREATE_USER`) và cả `FACTOR_PASSWORD`. Nói trong phỏng vấn: "role is an authority with the ROLE_ prefix".
+Trong Spring, **role** mới là nhóm (ADMIN, MANAGER); authority là khái niệm chung, chứa cả `ROLE_ADMIN`, `CREATE_USER` lẫn `FACTOR_PASSWORD`.
 :::
-
-Hai chỗ đặt quy tắc:
-
-- **Quy tắc URL** trong `authorizeHttpRequests`: thô, tập trung một chỗ, chạy trước controller.
-- **Method security** với `@EnableMethodSecurity` + `@PreAuthorize`: gần nghiệp vụ, đọc được tham số (`#id`), chạy trong proxy của bean.
 
 ## 6. Permission trong DB với AuthorizationManager tự viết
 
-**Ý chính:** mỗi permission là (method, path pattern), gắn vào role qua bảng `permission_role`. Một `AuthorizationManager` lấy role trong token, nạp permission của các role đó bằng **một** câu JOIN, rồi so với request.
+**Ý chính:** permission là (method, path pattern) gắn vào role qua `permission_role`; `AuthorizationManager` nạp permission của các role trong token bằng **một** câu JOIN rồi so với request.
 
 ```java
 @Override
@@ -279,14 +298,11 @@ public AuthorizationResult authorize(Supplier<? extends Authentication> authenti
 List<Permission> findByRoleNames(Collection<String> roleNames);
 ```
 
-- **Path pattern, không so chuỗi**: permission lưu `/api/v1/users/{id}`, request là `/api/v1/users/42`. `PathPatternParser` khớp giống cách Spring MVC map controller.
+- **Path pattern, không so chuỗi**: `/api/v1/users/{id}` khớp `/api/v1/users/42` qua `PathPatternParser`.
 - Gắn vào chain: `.requestMatchers("/api/v1/**").access(permissionCheck)`.
-- Đổi quyền của role chỉ là sửa dữ liệu, không deploy lại, và có hiệu lực **ngay** vì tra mỗi request.
 
 :::tradeoff[Tra DB mỗi request hay cache permission]{level=senior}
-Lab tra DB mỗi request: một câu JOIN có index, đúng ngay khi đổi quyền. Ở tải cao, đó là thêm một round-trip DB cho **mọi** API call.
-
-Cách thường làm: cache map role → permission (Caffeine trong process, hoặc Redis khi nhiều instance) và **xoá cache khi sửa role/permission** (sự kiện hoặc TTL ngắn). Đổi lại: có độ trễ giữa lúc sửa quyền và lúc có hiệu lực, và thêm một nguồn lỗi. Đừng giải bằng cách nhét cả danh sách permission vào JWT: token phình và quyền cũ sống tới khi token hết hạn.
+Tra DB mỗi request đúng ngay khi đổi quyền, nhưng thêm một round-trip cho **mọi** API call. Cache role → permission (Caffeine, Redis) và **xoá cache khi sửa quyền**; đừng nhét permission vào JWT.
 :::
 
 ::::deep[Many-to-many Role–Permission: thay toàn bộ, Set và phía sở hữu]
@@ -314,11 +330,14 @@ Set<Permission> loadAll(Set<Long> ids) {
 - **Không `CascadeType.REMOVE`** trên `@ManyToMany`: xoá một role không được xoá permission dùng chung.
 - **Phía sở hữu (owning side)** là bên có `@JoinTable`. Xoá từ phía sở hữu thì Hibernate xoá dòng join trước. Hay gặp câu "DELETE role → JPA tự clear join table (cascade)": chỉ đúng vì `Role` sở hữu `permission_role`, và đó không phải cascade. Với `user_role` do `User` sở hữu, xoá một `Role` đang được gán sẽ **lỗi khoá ngoại**, trừ khi gỡ role khỏi các user trước hoặc chặn xoá role đang dùng.
 - `@DataJpaTest` của lab khẳng định sau khi thay, permission cũ vẫn còn trong bảng, chỉ mất liên kết; và gọi `em.flush(); em.clear()` để test SQL thật chứ không chỉ cache cấp 1.
+- Khớp path giống cách Spring MVC map controller. Đổi quyền chỉ là sửa dữ liệu, không deploy lại, có hiệu lực ngay.
+- Cache thì có độ trễ giữa lúc sửa quyền và lúc có hiệu lực. Nhét permission vào JWT: token phình và quyền cũ sống tới khi token hết hạn. Redis dùng khi nhiều instance.
+- Lab tra DB bằng một câu JOIN có index; tải cao mới cần cache. Cache có thể hết hạn bằng sự kiện hoặc TTL ngắn, nhưng thêm một nguồn lỗi.
 ::::
 
 ## 7. Hai lớp: quyền URL và @PreAuthorize
 
-**Ý chính:** quyền URL trả lời "role này có được gọi endpoint này không"; `@PreAuthorize` và service trả lời những luật URL không diễn đạt được. Lab đòi cả ba cho `DELETE /users/{id}`.
+**Ý chính:** quyền URL hỏi "role này gọi endpoint này được không"; `@PreAuthorize` và service lo luật URL không diễn đạt được.
 
 ```java
 @DeleteMapping("/{id}")
@@ -329,14 +348,10 @@ public ResponseEntity<Void> delete(@PathVariable Long id, Authentication auth) {
 }
 ```
 
-- Role HR có permission `DELETE /api/v1/users/{id}` nhưng không phải ADMIN → qua filter, bị `@PreAuthorize` chặn → 403.
-- ADMIN có permission → 204; ADMIN xoá chính mình → 400 do luật nghiệp vụ trong service.
-- Luật kiểu "chỉ xoá user cùng công ty" hay "không xoá SUPER_ADMIN" thuộc service, vì cần dữ liệu. Đây đúng là thứ AI sinh code hay bỏ sót.
+Luật cần dữ liệu ("chỉ xoá user cùng công ty", "không xoá SUPER_ADMIN") thuộc service; AI sinh code hay bỏ sót chúng.
 
 :::pitfall[Handler catch-all biến 403 thành 500]{level=senior}
-`@PreAuthorize` ném `AccessDeniedException` **bên trong** lời gọi controller, nên `@RestControllerAdvice` thấy nó. Nếu advice có `@ExceptionHandler(Exception.class)` trả 500, người thiếu quyền nhận 500 "Unexpected error". Lab đã thử gỡ handler riêng: test mong 403, nhận 500.
-
-Sửa: thêm handler cho `AccessDeniedException` ném lại để `ExceptionTranslationFilter` trả 403 qua `AccessDeniedHandler` (hoặc tự trả 403 ProblemDetail). Có test cho trường hợp 403 thì lỗi kiểu này lộ ngay.
+`AccessDeniedException` của `@PreAuthorize` ném **trong** controller nên rơi vào `@ExceptionHandler(Exception.class)` → 500. Sửa: handler riêng ném lại để `ExceptionTranslationFilter` trả 403.
 :::
 
 ```java
@@ -346,9 +361,15 @@ void accessDenied(org.springframework.security.access.AccessDeniedException ex) 
 }
 ```
 
+::::deep[Ba kết quả của DELETE và lỗi 403 thành 500]
+- Lab đòi cả ba lớp cho `DELETE /users/{id}`: role HR có permission `DELETE /api/v1/users/{id}` nhưng không phải ADMIN → qua filter, bị `@PreAuthorize` chặn → 403; ADMIN → 204; ADMIN xoá chính mình → 400 do luật nghiệp vụ trong service.
+- `@RestControllerAdvice` thấy được `AccessDeniedException` vì nó ném bên trong lời gọi controller; catch-all trả 500 "Unexpected error". Lab đã thử gỡ handler riêng: test mong 403, nhận 500.
+- Handler ném lại để `ExceptionTranslationFilter` trả 403 qua `AccessDeniedHandler`, hoặc tự trả 403 ProblemDetail. Có test cho trường hợp 403 thì lỗi kiểu này lộ ngay.
+::::
+
 ## 8. Test: chứng minh luồng chạy đúng
 
-**Ý chính:** luồng bảo mật phải có test tích hợp chạy cả filter chain thật: 200 khi có quyền, 403 khi không, 401 khi token cũ bị dùng lại. Lab dùng `@SpringBootTest` + MockMvc và một `TestDataFactory` tạo user với đúng permission cần.
+**Ý chính:** test tích hợp chạy cả filter chain thật (`@SpringBootTest` + MockMvc, `TestDataFactory` tạo user với đúng permission cần): 200 khi có quyền, 403 khi không, 401 khi token cũ bị dùng lại.
 
 ```java
 @Test
@@ -366,6 +387,8 @@ void reusingARotatedTokenRevokesTheWholeFamily() throws Exception {
     assertThat(tokens.findAll()).allMatch(RefreshToken::isRevoked);
 }
 ```
+
+Kết quả (JDK 21, Spring Boot 4.0.3, H2): `mvn test` 29 test, 28 qua, 1 bỏ qua (Testcontainers, máy không chạy được Docker).
 
 ::::deep[Các test còn lại: 403 và 200, logout]
 ```java
@@ -399,17 +422,18 @@ void logoutRevokesAndClearsCookie() throws Exception {
 ```
 
 `TestDataFactory.user(email, password, role, "GET /api/v1/users/{id}", ...)` tạo permission, role, user và phát JWT thật cho user đó. Test không dùng `@Transactional`: muốn commit thật như production, để thấy cả lỗi lazy load và việc `noRollbackFor` có tác dụng. Mỗi test gọi `data.reset()` ở `@BeforeEach`.
-::::
 
-Kết quả chạy (JDK 21, Spring Boot 4.0.3, H2): `mvn test` 29 test, 28 qua, 1 bỏ qua (test Testcontainers, máy không chạy được Docker). Gồm 4 test xoay vòng/logout, 3 test 401/403/200, 2 test method security. Chưa đo hiệu năng của việc tra permission mỗi request, và chưa chạy trên MySQL/PostgreSQL thật.
+Trong 29 test có 4 test xoay vòng/logout, 3 test 401/403/200, 2 test method security. Chưa đo hiệu năng của việc tra permission mỗi request, và chưa chạy trên MySQL/PostgreSQL thật.
+::::
 
 ## Ghi nhớ
 
-- Giải thích được vì sao refresh token là chuỗi ngẫu nhiên lưu dạng hash, không phải JWT.
-- Vẽ được luồng reuse detection và chỉ ra hai chi tiết code làm nó đúng (khoá dòng, `noRollbackFor`).
-- Biết vì sao `LazyInitializationException` xuất hiện sau service `@Transactional` và cách sửa đúng.
-- Phân biệt được role, authority, permission trong Spring và chỗ đặt mỗi loại quy tắc.
-- Biết cái giá của việc tra permission trong DB mỗi request và cách cache có thu hồi.
+- [ ] Refresh token là chuỗi ngẫu nhiên lưu hash, không phải JWT.
+- [ ] Reuse detection đúng nhờ khoá dòng và `noRollbackFor`.
+- [ ] `LazyInitializationException` sau service `@Transactional`: đọc dữ liệu trong transaction.
+- [ ] Role, authority, permission khác nhau thế nào và đặt quy tắc ở đâu.
+- [ ] Tra permission mỗi request tốn round-trip; cache phải có thu hồi.
+- [ ] Catch-all `Exception` handler nuốt 403 thành 500.
 
 ## Từ vựng tiếng Anh
 

@@ -1,6 +1,6 @@
 ---
 title: "Replication primary–replica và tách đọc/ghi: replication lag, read-your-writes và failover"
-description: "Primary–replica (master–slave) hoạt động thế nào trên MySQL và PostgreSQL, bất đồng bộ, bán đồng bộ hay đồng bộ, replication lag sinh ra bug gì, bốn cách giữ read-your-writes, định tuyến đọc/ghi trong Spring Boot bằng AbstractRoutingDataSource, và failover không mất dữ liệu, không split-brain."
+description: "Primary–replica trên MySQL và PostgreSQL: bất đồng bộ, bán đồng bộ, đồng bộ; bug do replication lag, bốn cách giữ read-your-writes, định tuyến đọc/ghi trong Spring Boot và failover không split-brain."
 date: 2026-11-19
 area: system-design
 level: senior
@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [replication, read-replica, replication-lag, failover, read-your-writes]
 ---
 
-Hệ thống đọc nhiều hơn ghi thường thêm read replica trước khi nghĩ tới sharding. Bài này giải thích replication chạy thế nào, vì sao đọc từ replica sinh ra bug "vừa lưu xong đã mất", và cách định tuyến đọc/ghi, failover cho đúng. Nên đọc trước [nguyên tắc CAP, PACELC và scalability](/posts/nguyen-tac-scalability-performance-availability).
+Hệ thống đọc nhiều hơn ghi thường thêm read replica trước khi nghĩ tới sharding. Bài này nói replication chạy thế nào, vì sao đọc replica sinh bug "vừa lưu xong đã mất", và cách định tuyến, failover cho đúng. Nên đọc trước [nguyên tắc CAP, PACELC và scalability](/posts/nguyen-tac-scalability-performance-availability).
 
 :::summary
 - Primary nhận mọi lệnh ghi, đẩy log thay đổi (binlog MySQL, WAL PostgreSQL) cho replica phát lại. Replica scale **đọc**, không scale **ghi**.
@@ -111,60 +111,88 @@ Chọn replica có GTID/LSN mới nhất, nâng lên primary, **fencing** primar
 
 ## 1. Vì sao cần replica
 
-**Ý chính:** replica giải quyết ba việc: chia tải đọc, có bản sao dữ liệu ở máy khác để failover, và chạy truy vấn nặng (báo cáo, backup) không đụng primary. Nó không giúp khi nghẽn ở ghi.
+**Ý chính:** replica chia tải đọc, giữ bản sao để failover, chạy báo cáo/backup không đụng primary; nghẽn ở ghi thì vô ích.
 
-- Ứng dụng web điển hình đọc 90–95%, ghi 5–10%. Một primary với hai replica gần như gấp ba năng lực đọc.
-- Thêm replica rẻ hơn sharding nhiều: không đổi schema, không đổi truy vấn, chỉ đổi chỗ gửi câu `SELECT`.
-- Nghẽn ở ghi (CPU, I/O của primary vì INSERT/UPDATE) thì replica vô ích, vì mỗi replica cũng phải phát lại **mọi** lệnh ghi. Lúc đó mới tới [sharding](/posts/sharding-chon-shard-key-va-resharding).
+- Web điển hình đọc 90–95%, ghi 5–10%: một primary với hai replica gần gấp ba năng lực đọc.
+- Rẻ hơn sharding: không đổi schema hay truy vấn, chỉ đổi chỗ gửi câu `SELECT`.
+- Mỗi replica cũng phát lại **mọi** lệnh ghi, nên nghẽn ghi thì cần [sharding](/posts/sharding-chon-shard-key-va-resharding).
 
-| Mô hình | Nơi ghi | Nơi đọc | Nhất quán | Dùng khi |
-| --- | --- | --- | --- | --- |
-| Một database | 1 | 1 | mạnh | còn chịu được tải |
-| Primary + replica | 1 | N | primary mạnh, replica trễ | đọc nhiều |
-| Multi-primary | N | N | phải giải xung đột | ghi ở nhiều vùng, chấp nhận phức tạp |
-| Sharding (+ replica mỗi shard) | N (mỗi key một nơi) | N | mạnh trong một shard | dữ liệu hoặc ghi vượt một máy |
+| Mô hình | Ghi / đọc | Dùng khi |
+| --- | --- | --- |
+| Một database | 1 / 1 | Còn chịu được tải |
+| Primary + replica | 1 / N | Đọc nhiều |
+| Multi-primary | N / N | Ghi ở nhiều vùng |
+| Sharding (+ replica mỗi shard) | N / N | Dữ liệu hoặc ghi vượt một máy |
+
+::::deep[Nhất quán của từng mô hình]
+- Một database: nhất quán mạnh.
+- Primary + replica: primary mạnh, replica trễ.
+- Multi-primary: phải giải xung đột, chấp nhận phức tạp.
+- Sharding: mỗi key ghi một nơi (N (mỗi key một nơi)), nhất quán mạnh trong một shard.
+::::
 
 ## 2. Replication chạy thế nào
 
-**Ý chính:** primary ghi mọi thay đổi vào một log tuần tự; replica kéo log đó về và phát lại theo đúng thứ tự. Khác nhau giữa MySQL và PostgreSQL nằm ở loại log và cách phát lại.
+**Ý chính:** primary ghi thay đổi vào log tuần tự; replica kéo về và phát lại đúng thứ tự.
 
-- **MySQL**: mỗi transaction commit ghi vào **binlog**. Replica có luồng I/O nhận binlog vào **relay log**, và luồng applier phát lại. Mặc định `binlog_format=ROW`: log chứa thay đổi của từng dòng, không phải câu SQL, nên `NOW()` hay `UUID()` không cho ra giá trị khác trên replica. Từ 8.0.27 applier chạy song song (`replica_parallel_workers` mặc định 4).
-- **PostgreSQL**: replica (standby) nhận **WAL** qua streaming replication (walsender trên primary, walreceiver trên standby) và áp dụng ở mức trang dữ liệu. Standby đọc được gọi là hot standby.
-- Vị trí trong log có tên: MySQL dùng **GTID** (id toàn cục của transaction), PostgreSQL dùng **LSN** (vị trí byte trong WAL). Đây là thứ bạn dùng để hỏi "replica đã có lần ghi của tôi chưa".
+| | MySQL | PostgreSQL |
+| --- | --- | --- |
+| Log | **binlog** → **relay log** của replica | **WAL** qua streaming replication |
+| Phát lại | Luồng applier, mặc định `binlog_format=ROW` | Áp dụng ở mức trang (hot standby đọc được) |
+| Vị trí trong log | **GTID** | **LSN** |
+
+GTID/LSN là thứ bạn dùng để hỏi "replica đã có lần ghi của tôi chưa".
+
+::::deep[Chi tiết binlog và WAL]
+- MySQL: luồng I/O nhận binlog vào relay log, luồng applier phát lại. `ROW` nghĩa là log chứa thay đổi của từng dòng, không phải câu SQL, nên `NOW()` hay `UUID()` không cho ra giá trị khác trên replica. Từ 8.0.27 applier chạy song song (`replica_parallel_workers` mặc định 4).
+- PostgreSQL: walsender trên primary, walreceiver trên standby. GTID là id toàn cục của transaction; LSN là vị trí byte trong WAL.
+::::
 
 ### 2.1. Bất đồng bộ, bán đồng bộ, đồng bộ
 
-**Ý chính:** primary chờ replica càng nhiều thì càng ít mất dữ liệu khi failover, nhưng mỗi commit càng chậm và càng dễ bị treo khi replica gặp sự cố.
+**Ý chính:** primary chờ replica càng nhiều thì càng ít mất dữ liệu khi failover, nhưng commit càng chậm và dễ treo.
 
+| Chế độ | Commit trả về khi | Mất dữ liệu | Cái giá |
+| --- | --- | --- | --- |
+| Bất đồng bộ | Primary ghi xong log | Có thể | Không thêm trễ |
+| Bán đồng bộ MySQL | Một replica **đã nhận** | Không | Thêm một RTT |
+| PG `synchronous_commit = on` | Standby **đã flush** | Không | Mất standby là treo ghi |
+| PG `remote_apply` | Standby **đã áp dụng** | Không, đọc thấy ngay | Chậm nhất |
+
+:::pitfall[Bán đồng bộ không có nghĩa replica đọc được dữ liệu mới]{level=senior}
+Bán đồng bộ MySQL chỉ chờ replica **nhận** log, chưa chờ phát lại: "commit OK" rồi đọc replica vẫn có thể thấy dữ liệu cũ. Nó giảm mất dữ liệu khi failover, không sửa lag; `remote_apply` mới cho cả hai.
+:::
+
+::::deep[Bảng đầy đủ các chế độ đồng bộ]
 | Chế độ | Commit trả về khi | Mất dữ liệu khi primary chết | Cái giá |
 | --- | --- | --- | --- |
 | Bất đồng bộ (mặc định) | primary ghi xong log của nó | có thể mất các giao dịch replica chưa nhận | không thêm độ trễ |
 | Bán đồng bộ MySQL (`AFTER_SYNC`) | ít nhất một replica xác nhận **đã nhận** vào relay log | không mất giao dịch đã trả về cho client | thêm một RTT; quá `rpl_semi_sync_source_timeout` thì tự lùi về bất đồng bộ |
 | PostgreSQL `synchronous_commit = on` + `synchronous_standby_names` | standby đồng bộ **đã flush** WAL | không mất | thêm RTT + fsync của standby; mất standby đồng bộ là ghi bị treo |
 | PostgreSQL `remote_apply` | standby đồng bộ **đã áp dụng** | không mất, và đọc trên standby đó thấy ngay | chậm nhất |
-
-:::pitfall[Bán đồng bộ không có nghĩa replica đọc được dữ liệu mới]{level=senior}
-Bán đồng bộ của MySQL chỉ chờ replica **nhận** log, chưa chờ phát lại. Client nhận "commit OK", đọc ngay trên replica đó vẫn có thể thấy dữ liệu cũ. Nó giảm rủi ro mất dữ liệu khi failover, không sửa replication lag. PostgreSQL `remote_apply` mới cho cả hai, với giá là độ trễ ghi.
-:::
+::::
 
 ## 3. Replication lag và các bug nó gây ra
 
-**Ý chính:** lag bình thường là vài mili giây tới dưới một giây, nhưng có thể nhảy lên hàng phút khi có transaction lớn, DDL, hay truy vấn dài trên replica. Bug xuất hiện ở mọi chỗ code ngầm giả định "vừa ghi xong là đọc thấy".
+**Ý chính:** lag thường dưới một giây nhưng có thể lên hàng phút; bug xuất hiện ở mọi chỗ code giả định "vừa ghi là đọc thấy".
 
-Ba dạng bug kinh điển:
+| Bug | Ví dụ |
+| --- | --- |
+| Mất lần ghi của chính mình | Sửa hồ sơ, trang chuyển hướng đọc replica, thấy tên cũ |
+| Thời gian chạy lùi | Hai lần F5 rơi vào hai replica trễ khác nhau; bình luận biến mất |
+| Quyết định sai | Kiểm tra email/tồn kho trên replica rồi ghi primary; hai request cùng qua |
 
-- **Mất lần ghi của chính mình**: user sửa hồ sơ, trang chuyển hướng và đọc từ replica, thấy tên cũ. User sửa lại lần nữa.
-- **Thời gian chạy lùi**: hai lần F5 rơi vào hai replica trễ khác nhau; bình luận vừa thấy lại biến mất.
-- **Quyết định sai**: kiểm tra "email đã tồn tại chưa" hoặc "còn hàng không" trên replica, thấy chưa có, rồi ghi lên primary. Hai request song song cùng qua.
+| Nguyên nhân lag | Vì sao |
+| --- | --- |
+| Transaction cập nhật hàng triệu dòng | Replica phát lại cả cục |
+| DDL lớn không online | Chặn applier |
+| Truy vấn dài trên hot standby | Xung đột với WAL đang áp dụng |
+| Replica yếu hơn primary | Applier không theo kịp tải ghi |
 
-Nguyên nhân lag hay gặp:
+::::deep[Lag do truy vấn dài và cách đo lag]
+- Lag bình thường vài mili giây tới dưới một giây; transaction lớn làm lag tăng đúng bằng thời gian phát lại. User thấy tên cũ thường sửa lại lần nữa.
+- PostgreSQL: standby chờ tối đa `max_standby_streaming_delay` (mặc định 30 giây) rồi huỷ truy vấn. Bật `hot_standby_feedback` thì không huỷ, nhưng primary phải giữ dead tuple lâu hơn (bảng phình).
 
-- Một transaction cập nhật hàng triệu dòng: replica phải phát lại cả cục, và lag tăng đúng bằng thời gian đó.
-- DDL lớn (thêm cột, tạo index) không online: chặn applier.
-- Truy vấn dài trên hot standby của PostgreSQL xung đột với WAL đang áp dụng: standby chờ tối đa `max_standby_streaming_delay` (mặc định 30 giây) rồi huỷ truy vấn. Bật `hot_standby_feedback` thì không huỷ, nhưng primary phải giữ dead tuple lâu hơn (bảng phình).
-- Replica yếu hơn primary hoặc applier không theo kịp tải ghi.
-
-::::deep[Đo replication lag trên MySQL và PostgreSQL]
 MySQL 8:
 
 ```sql
@@ -194,8 +222,22 @@ SELECT pg_last_wal_replay_lsn(), now() - pg_last_xact_replay_timestamp() AS lag;
 
 ## 4. Giữ read-your-writes
 
-**Ý chính:** chọn cách theo độ chính xác cần có. Đọc primary ngay sau khi ghi là đơn giản nhất; mang vị trí log (LSN/GTID) theo request là chính xác nhất. Chỉ chấp nhận dữ liệu cũ cho màn hình không ai so sánh.
+**Ý chính:** đọc primary sau khi ghi là đơn giản nhất; mang LSN/GTID theo request là chính xác nhất.
 
+| Cách | Đánh đổi |
+| --- | --- |
+| Đọc primary trong cùng luồng nghiệp vụ | Đúng, dễ; hay quên ở màn hình kế |
+| Ghim primary một khoảng (`pin_primary_until`) | Không đổi query; sai khi lag vượt p99 |
+| Mang LSN/GTID của lần ghi | Chính xác; phải theo dõi replica |
+| Eventual consistency | Rẻ nhất; chỉ cho feed, thống kê |
+
+**Monotonic reads** (không thấy thời gian chạy lùi): gắn mỗi user vào một replica cố định (hash theo user id).
+
+:::pitfall[Đọc replica để quyết định ghi]{level=senior}
+`if (userRepo.existsByEmail(email))` trên replica rồi `save()` lên primary: hai request cùng email đều qua. Câu đọc dẫn tới lệnh ghi phải chạy trong **cùng transaction ghi** trên primary, kèm `UNIQUE` hoặc khoá ở database.
+:::
+
+::::deep[Chi tiết bốn cách và chờ replica bắt kịp]
 | Cách | Làm thế nào | Ưu | Nhược |
 | --- | --- | --- | --- |
 | Đọc primary trong cùng luồng nghiệp vụ | Sau khi ghi, trả luôn dữ liệu vừa ghi, hoặc đọc lại bằng connection của primary | Đúng, dễ | Dễ quên ở màn hình kế tiếp |
@@ -203,22 +245,30 @@ SELECT pg_last_wal_replay_lsn(), now() - pg_last_xact_replay_timestamp() AS lag;
 | Mang LSN/GTID của lần ghi | Ghi xong lưu LSN; đọc chỉ gửi tới replica có `replay_lsn ≥ LSN`, không có thì về primary hoặc chờ | Chính xác | Phải lấy LSN sau commit và theo dõi replica |
 | Chấp nhận eventual consistency | Đọc replica luôn | Rẻ nhất | Chỉ hợp feed, thống kê, trang công khai |
 
-- **Monotonic reads** (không thấy thời gian chạy lùi): gắn mỗi user vào một replica cố định (hash theo user id) thay vì chọn ngẫu nhiên mỗi lần.
 - MySQL có `WAIT_FOR_EXECUTED_GTID_SET(gtid_set, timeout)` để replica chờ tới khi có giao dịch đó; PostgreSQL thì so `pg_last_wal_replay_lsn()` với LSN cần có.
-
-:::pitfall[Đọc replica để quyết định ghi]{level=senior}
-`if (userRepo.existsByEmail(email))` chạy trên replica, rồi `save()` lên primary: hai request đăng ký cùng email trong lúc replica còn trễ đều qua. Tương tự với số dư, tồn kho, trạng thái đơn hàng. Quy tắc: câu đọc nào dẫn tới một lệnh ghi phải chạy trong **cùng transaction ghi** trên primary, và vẫn cần `UNIQUE` hoặc khoá ở database để chặn tranh chấp thật.
-:::
+- Monotonic reads: chọn replica cố định thay vì ngẫu nhiên mỗi lần.
+- Đọc để quyết định ghi còn gồm số dư, tồn kho, trạng thái đơn hàng; `UNIQUE`/khoá là để chặn tranh chấp thật, vì lỗi xảy ra lúc replica còn trễ.
+::::
 
 ## 5. Định tuyến đọc/ghi trong Spring Boot
 
-**Ý chính:** đặt định tuyến ở tầng `DataSource`: transaction `readOnly = true` đi replica, còn lại đi primary. Phải bọc bằng `LazyConnectionDataSourceProxy`, nếu không connection đã được lấy trước khi Spring kịp đánh dấu transaction là read-only.
+**Ý chính:** transaction `readOnly = true` đi replica, còn lại đi primary; bọc `LazyConnectionDataSourceProxy` để cờ read-only kịp có tác dụng.
 
-- `AbstractRoutingDataSource.determineCurrentLookupKey()` được gọi lúc **lấy connection**. Với `JpaTransactionManager`, connection bị lấy ngay khi transaction bắt đầu, trước khi cờ read-only có tác dụng cho định tuyến; proxy lười trì hoãn việc lấy connection tới câu SQL đầu tiên.
-- Mặc định đi primary. Chỉ đánh dấu đọc replica khi chắc chắn chấp nhận dữ liệu cũ.
-- Phương án ngoài ứng dụng: proxy hiểu SQL (ProxySQL, MySQL Router, Pgpool-II) hoặc endpoint đọc của dịch vụ quản lý (Aurora reader endpoint). Ít code hơn, nhưng proxy không biết ngữ cảnh "user này vừa ghi".
+- Định tuyến đặt ở tầng `DataSource`: `AbstractRoutingDataSource.determineCurrentLookupKey()` chạy lúc **lấy connection**; `JpaTransactionManager` lấy connection ngay đầu transaction, nên cần proxy lười trì hoãn tới câu SQL đầu tiên.
+- Mặc định đi primary; chỉ đọc replica khi chấp nhận dữ liệu cũ.
+
+:::tradeoff[Định tuyến trong ứng dụng hay ở proxy SQL]{level=senior}
+| | Trong ứng dụng (routing DataSource) | Proxy (ProxySQL, Pgpool-II, endpoint đọc của cloud) |
+| --- | --- | --- |
+| Được | Biết ngữ cảnh nghiệp vụ, test được, không thêm hop | Không sửa code, đổi topology tập trung, chặn được replica quá trễ |
+| Mất | Mỗi service tự làm; hai pool nhân đôi connection | Thêm thành phần phải HA; không biết "user này vừa ghi" |
+
+Thường gặp: proxy định tuyến thô, ứng dụng quyết định khi nào bắt buộc đi primary.
+:::
 
 ::::deep[Cấu hình routing DataSource đầy đủ]
+Phương án ngoài ứng dụng: proxy hiểu SQL (ProxySQL, MySQL Router, Pgpool-II) hoặc endpoint đọc của dịch vụ quản lý (Aurora reader endpoint). Ít code hơn, nhưng read-your-writes vẫn phải xử lý ở ứng dụng.
+
 ```java
 public class ReadWriteRoutingDataSource extends AbstractRoutingDataSource {
     @Override
@@ -267,29 +317,31 @@ class ProfileService {
 Hai điều cần nhớ: transaction lồng nhau `REQUIRED` dùng lại connection của transaction ngoài, nên một phương thức `readOnly` gọi từ trong transaction ghi vẫn đi primary (đúng ý muốn). Replica nên có user database chỉ có quyền `SELECT`, để lỡ định tuyến sai thì lỗi ngay thay vì ghi được vào replica (MySQL đặt `super_read_only=ON` trên replica).
 ::::
 
-:::tradeoff[Định tuyến trong ứng dụng hay ở proxy SQL]{level=senior}
-- **Trong ứng dụng** (routing DataSource): biết ngữ cảnh nghiệp vụ (vừa ghi, đọc để quyết định), test được, không thêm một hop. Nhưng mỗi service tự làm, và hai pool connection nhân đôi số connection.
-- **Proxy** (ProxySQL, Pgpool-II, endpoint đọc của cloud): không sửa code, đổi topology tập trung, có thể chặn replica quá trễ. Nhưng thêm một thành phần phải HA, và proxy không biết "user này vừa ghi" nên read-your-writes vẫn phải xử lý ở ứng dụng.
-- Thường gặp: proxy hoặc endpoint đọc cho định tuyến thô, ứng dụng quyết định khi nào bắt buộc đi primary.
-:::
-
 ## 6. Failover: khi primary chết
 
-**Ý chính:** failover là chọn replica mới nhất, nâng nó lên primary, chặn primary cũ ghi tiếp (fencing), rồi đưa client sang địa chỉ mới. Phần khó không phải promote mà là không mất dữ liệu và không có hai primary cùng nhận ghi.
+**Ý chính:** phần khó không phải promote mà là không mất dữ liệu và không có hai primary cùng nhận ghi.
 
-1. **Phát hiện**: nhiều thành phần cùng xác nhận primary chết (không tin một health check), vì mạng chập chờn rất giống primary chết.
-2. **Chọn ứng viên**: replica có GTID/LSN mới nhất. Với bất đồng bộ, các giao dịch chưa tới replica nào là **mất** (RPO > 0).
-3. **Fencing**: tước quyền ghi của primary cũ (tắt máy, gỡ IP, thu hồi lease) trước khi mở ghi ở primary mới. Thiếu bước này là **split-brain**: hai primary cùng nhận ghi, dữ liệu rẽ hai nhánh.
-4. **Đổi đường đi của client**: DNS, virtual IP, hoặc proxy. Pool connection phải bỏ connection cũ; JVM còn có cache DNS (`networkaddress.cache.ttl`).
-5. **Đưa primary cũ quay lại** làm replica: PostgreSQL dùng `pg_rewind` hoặc dựng lại từ đầu, vì nó có thể có giao dịch chưa từng sang primary mới.
-
-Công cụ: Patroni (PostgreSQL, giữ khoá leader trong etcd/Consul), Orchestrator hoặc MySQL Group Replication / InnoDB Cluster, dịch vụ quản lý (RDS Multi-AZ, Aurora, Cloud SQL).
+| # | Bước | Chú ý |
+| --- | --- | --- |
+| 1 | Phát hiện | Nhiều thành phần cùng xác nhận |
+| 2 | Chọn ứng viên | GTID/LSN mới nhất; bất đồng bộ có thể **mất** giao dịch |
+| 3 | Fencing | Tước quyền ghi primary cũ trước; thiếu là **split-brain** |
+| 4 | Đổi đường đi client | DNS, virtual IP, proxy |
+| 5 | Primary cũ quay lại | Làm replica bằng `pg_rewind` hoặc dựng lại |
 
 :::pitfall[Replica không phải backup]{level=mid}
-Replica sao chép cả lỗi: `DELETE` thiếu `WHERE` hay `DROP TABLE` tới replica trong vài mili giây. Backup là bản chụp theo thời điểm cộng log để khôi phục về một giây cụ thể (point-in-time recovery). Replica trễ có chủ đích (MySQL `SOURCE_DELAY`, PostgreSQL `recovery_min_apply_delay = '1h'`) cho thêm một khoảng thời gian để kịp dừng, nhưng vẫn không thay backup.
+`DELETE` thiếu `WHERE` hay `DROP TABLE` tới replica trong vài mili giây. Backup là bản chụp cộng log để khôi phục về một giây cụ thể (point-in-time recovery).
 :::
 
-::::deep[Multi-primary: vì sao hiếm khi là lựa chọn đầu tiên]
+::::deep[Chi tiết failover, replica trễ có chủ đích và multi-primary]
+- Phát hiện: không tin một health check, vì mạng chập chờn rất giống primary chết.
+- Giao dịch chưa tới replica nào là mất: RPO > 0.
+- Fencing: tắt máy, gỡ IP, thu hồi lease trước khi mở ghi ở primary mới. Split-brain: hai primary cùng nhận ghi, dữ liệu rẽ hai nhánh.
+- Đổi đường đi: pool connection phải bỏ connection cũ; JVM còn có cache DNS (`networkaddress.cache.ttl`).
+- Primary cũ phải dựng lại vì nó có thể có giao dịch chưa từng sang primary mới.
+- Công cụ: Patroni (PostgreSQL, giữ khoá leader trong etcd/Consul), Orchestrator hoặc MySQL Group Replication / InnoDB Cluster, dịch vụ quản lý (RDS Multi-AZ, Aurora, Cloud SQL).
+- Replica trễ có chủ đích (MySQL `SOURCE_DELAY`, PostgreSQL `recovery_min_apply_delay = '1h'`) cho thêm thời gian để kịp dừng, nhưng vẫn không thay backup.
+
 Multi-primary (multi-master) cho ghi ở nhiều node, thường để ghi ở nhiều vùng địa lý. Hai node cùng sửa một dòng là **xung đột ghi**:
 
 - **Last-write-wins** theo timestamp: đơn giản, nhưng lặng lẽ mất một lần ghi, và đồng hồ lệch làm sai thứ tự.
@@ -375,11 +427,12 @@ Hệ thống thương mại điện tử có primary + 2 replica, lag p99 là 80
 
 ## Ghi nhớ
 
-- Giải thích được vì sao replica scale đọc mà không scale ghi.
-- Phân biệt được bất đồng bộ, bán đồng bộ, đồng bộ theo hai câu hỏi: mất dữ liệu khi failover không, và đọc replica có thấy ngay không.
-- Kể được ba bug do replication lag và cách giữ read-your-writes cho từng màn hình.
-- Biết vì sao routing DataSource cần `LazyConnectionDataSourceProxy`.
-- Mô tả được các bước failover và vì sao fencing chặn split-brain.
+- [ ] Replica scale đọc, không scale ghi.
+- [ ] Bán đồng bộ giảm mất dữ liệu khi failover, không sửa replication lag.
+- [ ] Ba bug do lag: mất lần ghi của mình, thời gian chạy lùi, quyết định sai.
+- [ ] Đọc để quyết định ghi luôn đi primary, kèm `UNIQUE` hoặc khoá.
+- [ ] Routing DataSource cần `LazyConnectionDataSourceProxy`.
+- [ ] Failover phải có fencing để chặn split-brain; replica không phải backup.
 
 ## Từ vựng tiếng Anh
 

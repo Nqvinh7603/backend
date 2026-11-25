@@ -1,6 +1,6 @@
 ---
 title: "Spring Cloud for microservices: Config, Eureka, LoadBalancer, Gateway and circuit breakers"
-description: "The Spring Cloud projects at interview depth, with a real lab on Spring Cloud 2025.1 / Boot 4.0.5: Config Server and refresh, Eureka with heartbeats and self-preservation, client-side load balancing, Spring Cloud Gateway (routes, predicates, filters, retry), circuit breakers, and when Kubernetes can replace Spring Cloud."
+description: "The Spring Cloud projects at interview depth, with a real lab on Spring Cloud 2025.1 / Boot 4.0.5: Config Server and refresh, Eureka with heartbeats and self-preservation, client-side load balancing, Gateway (routes, predicates, filters, retry), circuit breakers, and when Kubernetes can replace Spring Cloud."
 date: 2026-11-19
 area: spring
 level: senior
@@ -9,17 +9,17 @@ series: backend-advanced
 tags: [spring-cloud, eureka, api-gateway, config-server, service-discovery]
 ---
 
-This post walks through the Spring Cloud pieces that Java backend interviews ask about and, more importantly, how they break in real runs. Afterwards you can explain how a request travels through the gateway, discovery and the load balancer, why a dead instance keeps receiving requests, and when to drop Eureka for Kubernetes. Whether to split into microservices at all is covered in [service boundaries](/en/posts/microservices-ranh-gioi-service); timeouts, retries and circuit breakers have [their own post](/en/posts/timeout-retry-va-circuit-breaker).
+The Spring Cloud pieces Java backend interviews ask about, and how they break in real runs: why a dead instance keeps receiving requests, and when to drop Eureka for Kubernetes. Whether to split into microservices at all: [service boundaries](/en/posts/microservices-ranh-gioi-service); timeouts, retries and circuit breakers: [their own post](/en/posts/timeout-retry-va-circuit-breaker).
 
 :::summary
-- Spring Cloud is a **family of projects** on Spring Boot for distributed problems: Config (central configuration), Eureka (discovery), LoadBalancer (client-side balancing), Gateway (the front door), CircuitBreaker (fault tolerance). Versions follow a "release train": 2025.1 goes with Boot 4.0.
-- Eureka is a **directory**; it doesn't forward requests. It favours availability over accuracy (AP): its data can be tens of seconds stale.
-- Lab: an instance gets `kill -9` and the gateway keeps sending to it; over 200 seconds **98/194** requests failed, because Eureka entered **self-preservation** and never removed the instance.
-- With a `Retry=2` filter on the gateway: **40/40** requests succeeded even though the dead instance was still in the registry. Discovery always needs retries and timeouts alongside it.
-- The gateway does shared work only (routing, authentication, rate limiting), no business logic; the WebFlux version must never run blocking code.
+- Spring Cloud is a **family of projects** on Boot: Config, Eureka, LoadBalancer, Gateway, CircuitBreaker; release train 2025.1 goes with Boot 4.0.
+- Eureka is a **directory** that doesn't forward requests; it favours availability over accuracy (AP), data tens of seconds stale.
+- Lab: `kill -9` one instance, and over 200 seconds **98/194** requests fail because Eureka enters **self-preservation**.
+- Add `Retry=2` on the gateway: **40/40** succeed though the dead instance is still in the registry.
+- The gateway does shared work only (routing, auth, rate limiting); the WebFlux version must never run blocking code.
 - On Kubernetes, DNS + Services + ConfigMaps usually replace Eureka and Config Server; Gateway and circuit breakers stay useful.
 
-**Picture it:** Eureka is a phone directory reprinted every 30 seconds; LoadBalancer is the person picking a number from it; Gateway is the reception switchboard. The printed directory may still list people who have left, so callers must know to try another number when nobody picks up.
+**Picture it:** Eureka is a phone directory reprinted every 30 seconds; LoadBalancer picks a number from it; Gateway is reception. The directory may still list people who have left, so callers must know to try another number when nobody picks up.
 :::
 
 **At a glance:**
@@ -107,24 +107,31 @@ Spring Cloud puts infrastructure logic **inside** the Java app; Kubernetes puts 
 
 ## 1. What Spring Cloud solves
 
-**Key idea:** splitting one app into many services creates work a monolith never needed: finding each other's addresses, balancing load, managing configuration for dozens of services, a common front door, surviving slow neighbours. Each of these is a Spring Cloud project.
+**Key idea:** splitting services creates work a monolith never needed; each piece of that work is a Spring Cloud project.
 
 | Problem | Spring Cloud project | Usually on Kubernetes |
 | --- | --- | --- |
 | Central, per-environment configuration | Config Server/Client | ConfigMap, Secret, External Secrets |
-| Finding live instances | Eureka (or Consul, Zookeeper) | Service + internal DNS |
+| Finding live instances | Eureka (or Consul, Zookeeper) | Service + cluster DNS |
 | Balancing across instances | Spring Cloud LoadBalancer (client side) | kube-proxy / Service (server side) |
 | Front door, routing, authentication | Spring Cloud Gateway | Ingress, Gateway API, or still Spring Cloud Gateway |
-| Calling other services | OpenFeign, HTTP interface clients | The same |
 | Fault tolerance | Spring Cloud CircuitBreaker + Resilience4j | The same, or a service mesh |
+
+Spring Cloud ships as a **release train** (2025.0, 2025.1), each matching one Boot line; a mismatched train is the most common source of `ClassNotFoundException`.
+
+::::deep[Calling services, tracing and the old Netflix projects]
+| Problem | Spring Cloud project | Usually on Kubernetes |
+| --- | --- | --- |
+| Calling other services | OpenFeign, HTTP interface clients | The same |
 | Tracing | Micrometer Tracing (Sleuth ended with Boot 3) | OpenTelemetry |
 
-- **Release train**: Spring Cloud ships yearly trains (2025.0, 2025.1), each matching a Boot line. The lab here uses `spring-cloud-dependencies` 2025.1.0 with Boot 4.0.5. A train that doesn't match Boot is the most common source of `ClassNotFoundException`.
+- The lab in this post uses `spring-cloud-dependencies` 2025.1.0 with Boot 4.0.5.
 - The old Netflix projects are retired: Ribbon (replaced by LoadBalancer), Hystrix (replaced by Resilience4j), Zuul 1 (replaced by Gateway). Only Eureka is still maintained.
+::::
 
 ## 2. Config Server: central configuration and refresh
 
-**Key idea:** Config Server reads configuration files from Git (or Vault, JDBC) and serves them by `{application}/{profile}`; services fetch configuration **at startup** through `spring.config.import`. Changing configuration at runtime requires a deliberate refresh; it doesn't happen on its own.
+**Key idea:** Config Server serves config from Git by `{application}/{profile}`; services fetch it **at startup**, and changing it at runtime needs a deliberate refresh.
 
 ```properties
 # order service
@@ -134,37 +141,38 @@ spring.cloud.config.fail-fast=true        # without optional:, no config means n
 spring.cloud.config.retry.max-attempts=6
 ```
 
-- Since Boot 2.4, `spring.config.import` replaces `bootstrap.yml` (add `spring-cloud-starter-bootstrap` to keep the old way).
-- The Git repo holds `application.yml` (shared), `order-service.yml` and `order-service-prod.yml`; the more specific file wins.
-- **Refresh**: `@RefreshScope` beans (or `@ConfigurationProperties`) are rebuilt on `POST /actuator/refresh`; Spring Cloud Bus broadcasts refresh to every instance over Kafka/RabbitMQ. Not everything is refreshable: DataSources, ports and thread pools usually need a restart.
-- **Secrets**: never plain passwords in Git; use Config Server's `{cipher}...`, or better, Vault / a secret manager.
+| Task | How |
+| --- | --- |
+| Load config | `spring.config.import` (since Boot 2.4, replaces `bootstrap.yml`) |
+| Repo layout | `application.yml`, `order-service.yml`, `order-service-prod.yml`; the more specific file wins |
+| Refresh | `@RefreshScope` / `@ConfigurationProperties` beans rebuilt on `POST /actuator/refresh`; Spring Cloud Bus broadcasts to every instance |
+| Secrets | Never in plain text in Git: `{cipher}...` or better, Vault / a secret manager |
 
 :::pitfall[Config Server is a shared point of failure at startup]{level=senior}
-Services fetch configuration at startup. If Config Server (or the Git behind it) is down right when you deploy or autoscale, new instances can't start even though old ones keep running. Run several Config Server instances, configure retry and an explicit `fail-fast`, keep a local Git clone (`spring.cloud.config.server.git.basedir`), and consider `optional:` for non-essential configuration. Configuration changes need review like code, because one bad commit reaches every service in a single refresh.
+If Config Server (or the Git behind it) is down during a deploy or autoscale, new instances can't start. Run several copies, with retry and `fail-fast`, and cache the Git repo locally (`spring.cloud.config.server.git.basedir`).
 :::
+
+::::deep[Refresh, the old bootstrap and reviewing config]
+- To keep the old `bootstrap.yml` way, add `spring-cloud-starter-bootstrap`.
+- Config Server can read from Git, Vault or JDBC.
+- Spring Cloud Bus broadcasts refresh over Kafka/RabbitMQ. Not everything refreshes: DataSource, port and thread pools usually need a restart.
+- When Config Server is down, existing instances keep running fine; consider `optional:` for non-essential config.
+- Config changes need review like code: one bad commit spreads to every service in a single refresh.
+::::
 
 ## 3. Eureka: registration, heartbeats and stale data
 
-**Key idea:** each service registers itself with Eureka and sends a heartbeat every 30 seconds; callers download the list into a cache and refresh it periodically. Every layer caches, so the list a caller sees always lags reality.
+**Key idea:** services register themselves and send heartbeats; callers cache the list, so every layer lags behind reality.
 
-| Default setting | Meaning |
+| Default | Meaning |
 | --- | --- |
 | Heartbeat 30 s | `eureka.instance.lease-renewal-interval-in-seconds` |
 | Lease expiry 90 s | No heartbeat for 90 s and the instance counts as expired |
-| Eviction runs every 60 s | The server only removes expired instances on its next sweep |
+| Eviction every 60 s | The server removes expired instances on the next sweep |
 | Client registry fetch 30 s | `eureka.client.registry-fetch-interval-seconds` |
 | LoadBalancer cache 35 s | `spring.cloud.loadbalancer.cache.ttl` |
 
-Lab (a Eureka server, two `order-service` instances on ports 18091 and 18092, one gateway): after both had registered, the gateway still took about **30 seconds** to route its first request, then split evenly:
-
-```text
-order 1 from :18091
-order 2 from :18092
-order 3 from :18091
-order 4 from :18092
-```
-
-Then `kill -9` on instance 18092 (simulating a crash with no deregistration) and one call to the gateway per second for 200 seconds:
+Lab: Eureka, two `order-service` instances on ports 18091 and 18092, one gateway. `kill -9` on instance 18092, then one gateway call per second for 200 seconds:
 
 ```text
 ok=96 fail=98 last_failure_at=199s
@@ -173,18 +181,31 @@ Eureka UI: EMERGENCY! EUREKA MAY BE INCORRECTLY CLAIMING INSTANCES ARE UP WHEN T
 RENEWALS ARE LESSER THAN THRESHOLD AND HENCE THE INSTANCES ARE NOT BEING EXPIRED JUST TO BE SAFE.
 ```
 
-Half the requests failed for over three minutes, and Eureka **never** removed the dead instance because it had entered self-preservation.
+Half the requests failed for over three minutes; Eureka **never** removed the dead instance.
 
 :::til[Self-preservation: Eureka stops evicting instances when heartbeats drop]{level=senior}
-When received heartbeats fall below a threshold (85% of expected by default), Eureka assumes the **network** is the problem rather than every instance dying at once, so it stops evicting to avoid emptying the directory. That's the AP choice: better a list with dead instances than an empty list. In a small cluster, losing one of two instances drops heartbeats to 50%, so self-preservation kicks in at once, as in the lab. You can tune `eureka.server.enable-self-preservation` and `renewal-percent-threshold`, but the right fix is that callers always have a timeout plus retry to another instance.
+Below the heartbeat threshold (85% by default) Eureka assumes the **network** is broken and stops evicting so the directory doesn't empty out (AP). Lose one of two instances and you're at 50%, so it kicks in at once. The real fix: callers with timeout + retry to another instance.
 :::
 
-- **Graceful shutdown** (`SIGTERM`): the Eureka client deregisters before stopping, so only the caller-side cache lag remains (tens of seconds), not the crash case.
+::::deep[Lab warm-up, clean shutdown and health checks]
+After both had registered, the gateway still took about **30 seconds** to route its first request, then split evenly:
+
+```text
+order 1 from :18091
+order 2 from :18092
+order 3 from :18091
+order 4 from :18092
+```
+
+- `kill -9` simulates a crash: the instance gets no chance to deregister.
+- You can tune `eureka.server.enable-self-preservation` and `renewal-percent-threshold`, but that doesn't replace caller-side timeout + retry.
+- **Clean shutdown** (`SIGTERM`): the Eureka client deregisters before stopping, leaving only the caller's cache delay (tens of seconds).
 - By default Eureka doesn't check real health: an instance still sending heartbeats but returning 500s stays `UP`. Enable `eureka.client.healthcheck.enabled=true` to report Actuator's status.
+::::
 
 ## 4. Client-side load balancing and calling services
 
-**Key idea:** with Spring Cloud LoadBalancer the **caller** picks an instance from its cached list (round robin by default), with no load balancer in the middle. An HTTP client only understands service names when it's marked `@LoadBalanced`.
+**Key idea:** the **caller** picks an instance from its cached list (round robin by default); an HTTP client understands service names only with `@LoadBalanced`.
 
 ```java
 @Bean
@@ -196,20 +217,27 @@ String order = lbRestClient.build()
     .retrieve().body(String.class);
 ```
 
-- Without `@LoadBalanced`, `http://order-service` is resolved through DNS like any host and fails with `UnknownHostException`. This bites people copying old `RestTemplate` code.
-- In the gateway, `uri: lb://order-service` does the same thing.
-- **OpenFeign** (interfaces with `@FeignClient`) is in maintenance mode; Spring Framework 6+ has HTTP interface clients (`@HttpExchange`) that do the same job and are the better choice for new code.
-- Retry to another instance: `spring.cloud.loadbalancer.retry.enabled=true` (needs Spring Retry), or retry at the gateway as in section 5.
+Without `@LoadBalanced`, `http://order-service` is looked up in DNS like a normal host and fails with `UnknownHostException`. In the gateway, `uri: lb://order-service` does the same job.
 
 :::tradeoff[Client-side load balancing (Eureka + LoadBalancer) or server-side (a Kubernetes Service)]{level=senior}
-- **Client side**: the caller sees each instance, can choose by zone or weight, and retries precisely to another instance; no intermediate hop. But every client must be Java/Spring (or have an equivalent library), and cached data goes stale as the lab shows.
-- **Server side** (Service/kube-proxy, or a service mesh): language-agnostic, and Kubernetes removes a pod from the Service as soon as readiness fails; little configuration. But the caller can't tell which instance failed, and long-lived connections (HTTP/2, gRPC) balance poorly without a mesh.
-- Once you run on Kubernetes you usually drop Eureka and use Service names, keeping Spring Cloud for Gateway and circuit breakers.
+| | Client-side | Server-side (Service/kube-proxy, mesh) |
+| --- | --- | --- |
+| Strength | Sees each instance, picks by zone/weight, retries the right other instance, no extra hop | Language-agnostic, failed readiness removes the pod at once |
+| Weakness | Clients must be Java/Spring; stale cache as in the lab | Doesn't know which instance failed; HTTP/2, gRPC balance poorly without a mesh |
+
+Already on Kubernetes? Usually drop Eureka, keep Gateway and circuit breakers.
 :::
+
+::::deep[OpenFeign, HTTP interfaces and LoadBalancer retry]
+- `UnknownHostException` is a common error when copying old `RestTemplate` code.
+- **OpenFeign** (interfaces with `@FeignClient`) is in maintenance mode; Spring Framework 6+ has HTTP interface clients (`@HttpExchange`), preferred for new code.
+- Retrying on another instance: `spring.cloud.loadbalancer.retry.enabled=true` (needs Spring Retry) or retry at the gateway as in section 5.
+- Server-side needs less configuration; on Kubernetes, use Service names instead of Eureka.
+::::
 
 ## 5. Spring Cloud Gateway: routes, predicates, filters
 
-**Key idea:** the gateway receives every external request, uses **predicates** to pick a **route**, runs a chain of **filters** (rewrite paths, add headers, authenticate, rate limit, retry, circuit-break), then forwards to the target. It comes in two flavours: WebFlux (non-blocking, the long-standing default) and Server MVC (servlet-based, fine with virtual threads).
+**Key idea:** a **predicate** picks the **route**, a chain of **filters** processes the request, then it goes to the target; there's a WebFlux and a Server MVC version (which runs on virtual threads).
 
 ```properties
 spring.cloud.gateway.server.webflux.routes[0].id=orders
@@ -219,37 +247,46 @@ spring.cloud.gateway.server.webflux.routes[0].filters[0]=StripPrefix=1
 spring.cloud.gateway.server.webflux.routes[0].filters[1]=Retry=2
 ```
 
-The configuration prefix moved to `spring.cloud.gateway.server.webflux.*` in Spring Cloud 2025.0 (previously `spring.cloud.gateway.*`); older articles use the old prefix.
-
-Rerunning the lab with `Retry=2`, with the dead instance **still** in the registry:
+Rerunning the lab with `Retry=2`, the dead instance **still** in the registry:
 
 ```text
 with Retry=2: ok=40 fail=0
 order 8 from :18091 0.0037s
 ```
 
-By default the `Retry` filter retries on I/O errors (such as connection refused) or 5xx for GET; each attempt goes through the load balancer again, so round robin picks the live instance.
+Each attempt goes through the load balancer again, so round robin picks the live instance.
 
 | Filter / feature | Used to |
 | --- | --- |
 | `StripPrefix`, `RewritePath`, `PrefixPath` | Rewrite the path before forwarding |
-| `AddRequestHeader`, `RemoveRequestHeader` | Add a request id, strip internal headers |
-| `TokenRelay` | Pass the user's OAuth2 access token down to services |
 | `RequestRateLimiter` + Redis | Limit per user/IP ([rate limiting](/en/posts/rate-limiting-thuat-toan-va-redis)) |
-| `CircuitBreaker` + fallback URI | Open the circuit when the target keeps failing |
-| `Retry` | Retry transient failures, idempotent requests only |
+| `Retry` | Retry transient errors, idempotent requests only |
 
 :::pitfall[Blocking code in a WebFlux gateway]{level=senior}
-A WebFlux gateway runs on a few event-loop threads (about one per core). A custom filter that calls JDBC, `RestTemplate` or `Thread.sleep` blocks an event-loop thread, and a handful of such requests stalls the whole gateway, unrelated routes included. In WebFlux filters use only reactive APIs (`WebClient`, reactive Redis), or switch to Gateway Server MVC if the team writes blocking code. Don't put business logic or heavy aggregation in the gateway; it's a shared point of failure for every request.
+A WebFlux gateway runs on a few event-loop threads; a filter calling JDBC, `RestTemplate` or `Thread.sleep` lets a handful of requests freeze the whole gateway. Use reactive APIs (`WebClient`, reactive Redis) or switch to Gateway Server MVC.
 :::
 
 :::pitfall[Gateway retry for non-idempotent requests]{level=mid}
-`Retry` resends a request when no response arrives. For `POST /payments` the service may have charged the card before the connection dropped; resending charges twice. Restrict retries to GET (the filter's default) or to endpoints with an idempotency key ([idempotency](/en/posts/idempotency-trong-he-thong-phan-tan)), and don't retry at several layers at once.
+`POST /payments` may have charged the card before the connection dropped; resending charges twice. Retry only GET or endpoints with an idempotency key ([idempotency](/en/posts/idempotency-trong-he-thong-phan-tan)), and don't retry at several layers.
 :::
+
+::::deep[Config prefix, other filters and Retry]
+| Filter | Used to |
+| --- | --- |
+| `AddRequestHeader`, `RemoveRequestHeader` | Add a request id, strip internal headers |
+| `TokenRelay` | Pass the user's OAuth2 access token down to services |
+| `CircuitBreaker` + fallback URI | Open the circuit when the target keeps failing |
+
+- The prefix moved to `spring.cloud.gateway.server.webflux.*` in Spring Cloud 2025.0 (previously `spring.cloud.gateway.*`); older articles use the old prefix.
+- WebFlux has long been the default (non-blocking); Server MVC is the servlet version.
+- By default the `Retry` filter retries on I/O errors (such as connection refused) or 5xx for GET.
+- The event-loop thread count is roughly the core count; blocking code freezes even unrelated routes.
+- Don't put business logic or complex data aggregation in the gateway: it's the shared failure point of every request.
+::::
 
 ## 6. Circuit breakers in Spring Cloud
 
-**Key idea:** Spring Cloud CircuitBreaker is an abstraction (`CircuitBreakerFactory`), most often backed by Resilience4j. Use it around calls to other services so failures stop spreading early: with the circuit open you return the fallback immediately instead of waiting for a timeout.
+**Key idea:** `CircuitBreakerFactory` is an abstraction, usually backed by Resilience4j; an open circuit returns the fallback at once instead of waiting for a timeout.
 
 ```java
 String order = cbFactory.create("order-service").run(
@@ -257,22 +294,27 @@ String order = cbFactory.create("order-service").run(
     ex -> "order temporarily unavailable");
 ```
 
-- The annotation style `@CircuitBreaker(name = ..., fallbackMethod = ...)` comes from Resilience4j directly; it's proxy-based too, so it has the self-invocation trap ([Spring AOP](/en/posts/spring-aop-proxy-advice-va-bean-post-processor)).
-- Wrapping order, thresholds, bulkheads and fallbacks are covered in [timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker).
-- In the gateway: the filter `CircuitBreaker=name=orders,fallbackUri=forward:/fallback/orders`.
+In the gateway: the filter `CircuitBreaker=name=orders,fallbackUri=forward:/fallback/orders`.
+
+::::deep[Resilience4j annotations and thresholds]
+- The `@CircuitBreaker(name = ..., fallbackMethod = ...)` annotation is Resilience4j's own, proxy-based, so it hits the self-invocation trap ([Spring AOP](/en/posts/spring-aop-proxy-advice-va-bean-post-processor)).
+- Wrapper order, thresholds, bulkheads and fallbacks: [timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker).
+::::
 
 ## 7. When to use Spring Cloud, when to let Kubernetes handle it
 
-**Key idea:** Spring Cloud puts infrastructure logic **inside** the Java application; Kubernetes puts it **outside**. They aren't mutually exclusive, but don't run two discovery systems side by side.
+**Key idea:** Spring Cloud puts infrastructure logic **inside** the Java app, Kubernetes puts it **outside**; never run two discovery systems side by side.
 
 | Situation | Suggestion |
 | --- | --- |
 | VMs/bare metal, all Java | Eureka + Config Server + Gateway make sense |
-| Running on Kubernetes | Drop Eureka (use Service DNS), configure with ConfigMaps/Secrets; keep Gateway if you need Java routing logic, keep Resilience4j |
-| Many languages | Prefer solutions outside the app (Ingress, mesh, OpenTelemetry) |
-| Small team, few services | A modular monolith first; Spring Cloud is extra operational cost |
+| Kubernetes | Drop Eureka (use Service DNS), config via ConfigMap/Secret; keep Gateway if routing needs Java logic, keep Resilience4j |
+| Many languages | Prefer out-of-app solutions (Ingress, mesh, OpenTelemetry) |
+| Small team, few services | Modular monolith first; Spring Cloud is extra operational cost |
 
+::::deep[Spring Cloud Kubernetes]
 Spring Cloud Kubernetes lets you read ConfigMaps the way you'd read Config Server and use the Kubernetes API for discovery, if you want to keep Spring Cloud code when moving to a cluster.
+::::
 
 ## Exercises
 
@@ -341,13 +383,15 @@ A system has 12 services in dev/staging/prod, running on VMs. Requirements: no s
 - **Availability**: at least 2 Config Server instances behind a load balancer, clients with `fail-fast` + retry, and Config Server keeps a local Git clone so it can still serve when Git is down.
 ::::
 
+
 ## Remember
 
-- Name what each Spring Cloud project solves and its Kubernetes equivalent.
-- Explain why a dead instance keeps receiving requests: heartbeats, leases, self-preservation and the cache layers.
-- Know why `@LoadBalanced` is needed and what error you get without it.
-- Describe Gateway routes, predicates and filters, and why the WebFlux version must not run blocking code.
-- Know that gateway retries are only safe for idempotent requests.
+- [ ] What each Spring Cloud project solves, and its Kubernetes equivalent.
+- [ ] Dead instances still get requests: heartbeats, leases, self-preservation, cache layers.
+- [ ] Discovery always comes with caller-side timeout + retry.
+- [ ] Missing `@LoadBalanced` means `UnknownHostException`.
+- [ ] Gateway: routes, predicates, filters; WebFlux never runs blocking code.
+- [ ] Gateway retries are only safe for idempotent requests.
 
 ## Useful phrases for interviews
 

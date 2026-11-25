@@ -14,14 +14,14 @@ tags: [sharding, shard-key, consistent-hashing, resharding, snowflake-id]
 Partition trong một server đã có ở bài [JOIN và partition](/posts/join-algorithm-va-partition#7-partition-bảng). Bài này đi tiếp lên nhiều server: khi nào shard, chọn shard key ra sao qua bốn bài toán thật, và làm sao tăng số shard mà không phải dừng hệ thống.
 
 :::summary
-- Đừng shard nếu chưa có nút thắt. Gợi ý ngưỡng: ≥ 50M dòng thì partition, ≥ 200M dòng hoặc ≥ 3.000 TPS ghi thì nghĩ tới shard.
-- Shard key tốt: là thực thể gốc của truy vấn (để không phải đi nhiều shard), nhỏ, và nhiều giá trị khác nhau (chia đều).
+- Chưa có nút thắt thì đừng shard: ≥ 50M dòng thì partition, ≥ 200M dòng hoặc ≥ 3.000 TPS ghi mới nghĩ tới shard.
+- Shard key tốt: là thực thể gốc của truy vấn, nhỏ, nhiều giá trị khác nhau.
 - Range dễ hiểu nhưng tạo điểm nóng; hash chia đều nhưng mất truy vấn theo khoảng. Thường chọn hash.
 - `hash % N` làm gần như mọi key đổi chỗ khi N đổi; dùng logical shard hoặc consistent hashing.
-- Truy vấn không có shard key thành scatter-gather (hỏi mọi shard). Transaction và join xuyên shard gần như không có.
-- Bẫy số 1: shard sớm "cho chắc". Nếu làm, làm một lần cho vài năm: ví dụ 16 database × 64 logical shard.
+- Truy vấn không có shard key thành scatter-gather; transaction và join xuyên shard gần như không có.
+- Bẫy số 1: shard sớm "cho chắc". Đã làm thì làm một lần cho vài năm, ví dụ 16 database × 64 logical shard.
 
-**Hình dung:** shard như chia một thư viện ra nhiều toà nhà. Chọn quy tắc xếp sách (shard key) sai thì người đọc phải chạy qua mọi toà để tìm một cuốn.
+**Hình dung:** shard như chia thư viện ra nhiều toà nhà; xếp sách (shard key) sai thì người đọc phải chạy qua mọi toà để tìm một cuốn.
 :::
 
 ::::sheet
@@ -128,41 +128,43 @@ outbox, relay ran twice  : applied=1 then 0, An=990.00 Binh=1010.00 total=2000.0
 
 ## 1. Khi nào cần shard
 
-**Ý chính:** shard khi một node (kể cả đã có index tốt, cache, replica, partition) không chịu nổi **tải ghi** hoặc **dung lượng**. Đọc nhiều thì replica và cache thường đủ.
+**Ý chính:** shard khi một node đã có index, cache, replica, partition vẫn không chịu nổi **tải ghi** hoặc **dung lượng**.
 
-Ngưỡng gợi ý, không phải luật:
-
-| Tín hiệu | Ngưỡng tham khảo |
+| Tín hiệu (gợi ý, không phải luật) | Ngưỡng tham khảo |
 | --- | --- |
 | Số dòng một bảng | ≥ 50M: partition; ≥ 200M: cân nhắc shard |
 | Tải ghi | ≥ 3.000 TPS kéo dài |
-| Độ trễ | p99 của truy vấn phổ biến > 120 ms dù đã tối ưu |
+| Độ trễ | p99 truy vấn phổ biến > 120 ms dù đã tối ưu |
 | Bảo trì | VACUUM, tạo index, backup chạy hàng giờ |
 
-Sharding đổi lấy nhiều thứ: unique/foreign key toàn cục, transaction và join xuyên shard, index phụ toàn cục, định tuyến, rebalance. Danh sách đầy đủ trong bảng "Partition hay shard" ở [bài partition](/posts/join-algorithm-va-partition#7-partition-bảng).
+::::deep[Cái giá của sharding và ba cách làm]
+Đọc nhiều thì replica và cache thường đủ, chưa cần shard.
 
-:::tradeoff[Shard RDBMS, dùng middleware hay đổi sang hệ tự shard]{level=senior}
-- **Tự shard trong ứng dụng**: kiểm soát hoàn toàn, không thêm hạ tầng; nhưng mọi truy vấn phải mang shard key, resharding là dự án lớn.
-- **Middleware** (Vitess, Citus, ShardingSphere): định tuyến, resharding có công cụ; thêm một lớp phải vận hành và hiểu sâu.
-- **Hệ tự shard** (Cassandra, MongoDB, TiDB, DynamoDB): sharding là tính năng có sẵn; đổi lại phải chấp nhận mô hình dữ liệu và giới hạn của hệ đó.
-:::
+| Cách shard | Được | Mất |
+| --- | --- | --- |
+| Tự shard trong ứng dụng | Toàn quyền, không thêm hạ tầng | Mọi truy vấn phải mang shard key; resharding là dự án lớn |
+| Middleware (Vitess, Citus, ShardingSphere) | Có công cụ định tuyến, resharding | Thêm một lớp phải vận hành, hiểu sâu |
+| Hệ tự shard (Cassandra, MongoDB, TiDB, DynamoDB) | Sharding có sẵn | Chịu mô hình dữ liệu và giới hạn của hệ đó |
+
+Sharding đổi lấy nhiều thứ: unique/foreign key toàn cục, transaction và join xuyên shard, index phụ toàn cục, định tuyến, rebalance. Danh sách đầy đủ trong bảng "Partition hay shard" ở [bài partition](/posts/join-algorithm-va-partition#7-partition-bảng).
+::::
 
 ## 2. Range, hash và consistent hashing
 
-**Ý chính:** chiến lược shard quyết định hai thứ: dữ liệu có chia đều không, và truy vấn theo khoảng có còn rẻ không. Không chiến lược nào được cả hai.
+**Ý chính:** không chiến lược nào vừa chia đều vừa giữ truy vấn theo khoảng rẻ; hash là mặc định.
 
 | Chiến lược | Cách làm | Ưu | Nhược |
 | --- | --- | --- | --- |
-| Range | `created_at` 2024 → shard 0, 2025 → shard 1… | Đơn giản, khớp nghiệp vụ, truy vấn khoảng rẻ | Phải tinh chỉnh để đều; **điểm nóng** |
-| Hash | `hash(key) % N` | Chia đều cả dung lượng lẫn tải | Truy vấn khoảng phải hỏi mọi shard; vẫn có key nóng bất thường |
-| Directory | Bảng tra `key → shard` | Linh hoạt, di chuyển từng key | Bảng tra là điểm lỗi và nút thắt, phải cache |
+| Range | `created_at` 2024 → shard 0, 2025 → shard 1… | Truy vấn khoảng rẻ | **Điểm nóng** |
+| Hash | `hash(key) % N` | Chia đều | Khoảng phải hỏi mọi shard |
+| Directory | Bảng tra `key → shard` | Di chuyển từng key | Bảng tra là nút thắt, phải cache |
 
-Ví dụ điểm nóng của range: news feed partition bảng `post` theo `created_date`, 98% truy cập rơi vào partition mới nhất. Shard theo kiểu này thì một máy làm hết việc, các máy còn lại ngồi chơi.
+Thêm một shard (N → N+1) thì `hash % N` dời khoảng N/(N+1) số key. Hai cách sửa:
 
-Hash là lựa chọn mặc định, nhưng `hash % N` có lỗ hổng: thêm một shard (N → N+1) thì khoảng N/(N+1) số key đổi chỗ. Hai cách khắc phục:
-
-- **Logical shard**: chia sẵn rất nhiều shard logic (ví dụ 1.024), `hash % 1024` không bao giờ đổi; chỉ bản đồ "shard logic → server vật lý" thay đổi khi thêm máy. Redis Cluster làm đúng như vậy với 16.384 slot.
-- **Consistent hashing**: đặt server và key trên một vòng băm; key thuộc server gần nhất theo chiều kim đồng hồ. Thêm server chỉ lấy key từ một đoạn vòng, khoảng 1/N số key di chuyển. Dùng nhiều virtual node mỗi server để chia đều. Cassandra, DynamoDB dùng ý tưởng này.
+| Cách | Làm gì | Ai dùng |
+| --- | --- | --- |
+| **Logical shard** | `hash % 1024` không đổi, chỉ đổi bản đồ logic → vật lý | Redis Cluster (16.384 slot) |
+| **Consistent hashing** | Vòng băm; thêm server chỉ dời ~1/N key | Cassandra, DynamoDB |
 
 ```mermaid
 flowchart LR
@@ -175,39 +177,52 @@ flowchart LR
 ```
 
 :::pitfall[Hash vẫn có key nóng]{level=senior}
-Hash chia đều **key**, không chia đều **tải**. Một người nổi tiếng 100 triệu follower, một shop chiếm 30% đơn ngày sale: mọi request của key đó vẫn vào một shard. Cách xử lý: tách key nóng thành nhiều key con (`celeb:42#0..#15`), cache trước, hoặc cho key nóng một shard riêng qua directory.
+Hash chia đều **key**, không chia đều **tải**: người 100 triệu follower, shop chiếm 30% đơn ngày sale vẫn dồn vào một shard. Tách key con (`celeb:42#0..#15`), cache, hoặc shard riêng qua directory.
 :::
+
+::::deep[Điểm nóng của range và vòng băm]
+- Ví dụ điểm nóng: news feed partition bảng `post` theo `created_date`, 98% truy cập rơi vào partition mới nhất; shard kiểu này thì một máy làm hết việc, máy khác ngồi chơi.
+- Range đơn giản, khớp nghiệp vụ nhưng phải tinh chỉnh để đều; hash chia đều cả dung lượng lẫn tải nhưng vẫn có key nóng bất thường; directory linh hoạt nhưng bảng tra là điểm lỗi.
+- Logical shard: chia sẵn rất nhiều shard logic (ví dụ 1.024), chỉ bản đồ "shard logic → server vật lý" đổi khi thêm máy.
+- Consistent hashing: key thuộc server gần nhất theo chiều kim đồng hồ; server mới chỉ lấy key từ một đoạn vòng. Dùng nhiều virtual node mỗi server để chia đều.
+::::
 
 ## 3. Chọn shard key: ba tính chất
 
-**Ý chính:** liệt kê truy vấn phổ biến nhất trước, rồi chọn key mà truy vấn đó luôn có. Key tốt thoả càng nhiều càng tốt ba tính chất dưới.
+**Ý chính:** liệt kê truy vấn phổ biến nhất, rồi chọn key mà truy vấn đó luôn có.
 
-1. **Là thực thể gốc (reference entity)**: dữ liệu liên quan cùng nằm một shard, truy vấn chính không phải đi nhiều shard. Ví dụ đơn hàng và chi tiết đơn đều theo `user_id`.
-2. **Nhỏ**: key xuất hiện ở mọi bảng, mọi index, mọi lần định tuyến. `bigint` tốt hơn chuỗi dài.
-3. **Nhiều giá trị khác nhau (high cardinality)**: để chia đều. `country_code` chỉ có ~200 giá trị, Việt Nam chiếm hết thì một shard quá tải.
+| Tính chất | Vì sao | Ví dụ |
+| --- | --- | --- |
+| **Thực thể gốc** | Truy vấn chính nằm gọn một shard | Đơn và chi tiết đơn theo `user_id` |
+| **Nhỏ** | Có mặt ở mọi bảng, index | `bigint` hơn chuỗi dài |
+| **Nhiều giá trị** | Chia đều | `country_code` ~200 giá trị là tệ |
 
-Thêm một điều kiện thực tế: key **không đổi** theo thời gian. Shard theo `city_id` của user thì mỗi lần user chuyển nhà phải di chuyển dữ liệu.
+Thêm: key **không đổi** theo thời gian; shard theo `city_id` thì user chuyển nhà là phải dời dữ liệu.
+
+::::deep[Ba tính chất, nói kỹ hơn]
+- Thực thể gốc (reference entity): dữ liệu liên quan cùng nằm một shard, truy vấn chính không phải đi nhiều shard.
+- Nhỏ: key xuất hiện ở mọi bảng, mọi index, mọi lần định tuyến.
+- Nhiều giá trị khác nhau (high cardinality): `country_code` chỉ ~200 giá trị, Việt Nam chiếm hết thì một shard quá tải.
+::::
 
 ## 4. Bốn case study
 
-**Ý chính:** cùng một cách nghĩ (truy vấn chính → key → khoá chính) cho ra bốn lời giải khác nhau, kể cả lời giải "đừng shard".
+**Ý chính:** cùng cách nghĩ (truy vấn chính → key → khoá chính) cho bốn lời giải, kể cả "đừng shard".
 
 | Hệ thống / bảng | Truy vấn chính | Chiến lược, key | Khoá chính |
 | --- | --- | --- | --- |
 | E-commerce / `order` | Tạo đơn, lịch sử đơn của user, chi tiết đơn | `HASH(user_id)` | `(order_id, user_id)` |
-| Thanh toán / `transaction` | Tạo giao dịch, lịch sử cả bên nợ lẫn bên có, chi tiết | **Không shard** (tới khi buộc phải) | `transaction_id` |
-| Monitoring / `metric_log` | Ghi metric thiết bị theo thời điểm, xem lịch sử một thiết bị, xoá dữ liệu cũ | `HASH(device_id)` rồi `RANGE(timestamp)` lồng nhau, tốt hơn: time-series DB | `(device_id, timestamp)` |
-| Chat (Discord) / `message` | Gửi tin, xem lịch sử một kênh | `HASH(channel_id)` | `(channel_id, message_id)`, sắp theo `message_id` |
+| Thanh toán / `transaction` | Tạo giao dịch, lịch sử bên nợ lẫn bên có | **Không shard** (tới khi buộc phải) | `transaction_id` |
+| Monitoring / `metric_log` | Ghi metric, lịch sử một thiết bị, xoá dữ liệu cũ | `HASH(device_id)` rồi `RANGE(timestamp)`; tốt hơn: time-series DB | `(device_id, timestamp)` |
+| Chat (Discord) / `message` | Gửi tin, lịch sử một kênh | `HASH(channel_id)` | `(channel_id, message_id)`, sắp theo `message_id` |
 
-Vài điểm cần giải thích:
-
-- **Order**: "chi tiết đơn" chỉ có `order_id`. Cách hay là **nhúng shard key vào ID**: vài bit của `order_id` chứa shard logic của user, đọc ID là biết shard, không cần tra.
-- **Transaction**: một giao dịch thuộc **hai** tài khoản. Shard theo bên nợ thì lịch sử bên có phải hỏi mọi shard. Lúc cần shard thật, mô hình bút toán kép giúp: mỗi giao dịch sinh hai dòng `ledger_entry`, mỗi dòng shard theo `account_id` của chính nó, ghi bằng saga/outbox thay vì một transaction.
-- **Metric**: partition lồng nhau làm được nhưng khó vận hành; TimescaleDB làm sẵn việc này (xem [chọn database](/posts/chon-database-sql-nosql-newsql#5-time-series-và-search)).
+::::deep[Chi tiết case study và Snowflake ID]
+- **Order**: "chi tiết đơn" chỉ có `order_id`, nên **nhúng shard vào ID**: vài bit của `order_id` chứa shard logic của user, không cần tra.
+- **Transaction**: một giao dịch thuộc **hai** tài khoản; shard theo bên nợ thì lịch sử bên có phải hỏi mọi shard. Lúc buộc phải shard, dùng bút toán kép: mỗi giao dịch sinh hai dòng `ledger_entry`, mỗi dòng shard theo `account_id` của nó, ghi bằng saga/outbox thay vì một transaction.
+- **Metric**: partition lồng nhau làm được nhưng khó vận hành; TimescaleDB làm sẵn (xem [chọn database](/posts/chon-database-sql-nosql-newsql#5-time-series-và-search)).
 - **Discord**: sắp theo `message_id` chứ không theo `created_at`, vì `message_id` là Snowflake ID: tăng theo thời gian, duy nhất, không trùng khi hai tin cùng mili giây.
 
-::::deep[Snowflake ID và nhúng shard vào ID]
-Snowflake ID là số 64 bit: 1 bit dấu, 41 bit mili giây tính từ một mốc (đủ ~69 năm), 10 bit máy (1.024 máy), 12 bit số thứ tự (4.096 ID mỗi ms mỗi máy). Hệ quả:
+**Snowflake ID và nhúng shard vào ID.** Snowflake ID là số 64 bit: 1 bit dấu, 41 bit mili giây tính từ một mốc (đủ ~69 năm), 10 bit máy (1.024 máy), 12 bit số thứ tự (4.096 ID mỗi ms mỗi máy). Hệ quả:
 
 - Sắp theo ID ≈ sắp theo thời gian, nên một index `(channel_id, message_id)` vừa định vị kênh vừa phân trang theo thời gian.
 - Không cần điều phối giữa các máy để cấp ID.
@@ -236,36 +251,50 @@ long nextId(long logicalShard) {          // 0..1023
 
 ## 5. Truy vấn xuyên shard và định tuyến
 
-**Ý chính:** mọi truy vấn không mang shard key đều đắt. Thiết kế để truy vấn phổ biến luôn có key, và nhân bản dữ liệu cho truy vấn còn lại.
+**Ý chính:** truy vấn không mang shard key đều đắt; thiết kế để truy vấn phổ biến luôn có key, nhân bản dữ liệu cho phần còn lại.
 
-- **Định tuyến**: trong ứng dụng (một `ShardRouter` chọn `DataSource`, ví dụ `AbstractRoutingDataSource` của Spring), hoặc qua proxy (Vitess `vtgate`, ShardingSphere-Proxy).
-- **Scatter-gather**: hỏi mọi shard rồi gộp. Chấp nhận được cho tác vụ admin hiếm, không cho API người dùng: độ trễ bằng shard chậm nhất, tải nhân N.
-- **Index phụ toàn cục**: muốn tìm đơn theo `shop_id` khi shard theo `user_id` → duy trì bảng `order_by_shop` shard theo `shop_id`, cập nhật bất đồng bộ qua outbox/CDC. Hoặc đẩy sang Elasticsearch.
-- **Join**: chỉ join trong một shard (cùng key). Bảng nhỏ ít đổi (danh mục, cấu hình) thì **nhân bản** lên mọi shard.
-- **Phân trang toàn cục** (top 20 đơn mới nhất của cả hệ): lấy top 20 mỗi shard rồi gộp; đắt, nên thường đọc từ kho phân tích.
+| Nhu cầu | Cách làm |
+| --- | --- |
+| Đơn theo `shop_id` | Bảng `order_by_shop` qua outbox/CDC |
+| Join | Chỉ trong một shard; bảng nhỏ thì **nhân bản** |
+| Top 20 đơn toàn hệ | Top 20 mỗi shard rồi gộp, hoặc kho phân tích |
+
+Scatter-gather chỉ hợp tác vụ admin hiếm: độ trễ bằng shard chậm nhất, tải nhân N.
 
 :::pitfall[Unique toàn cục không còn được database đảm bảo]{level=mid}
-Unique `email` trên bảng `user` shard theo `user_id`: mỗi shard chỉ kiểm tra phần của nó, hai shard vẫn nhận cùng email. Cần một bảng tra `email → user_id` shard theo `email` (ghi trước, có unique), hoặc chọn `email` làm shard key của bảng tra đó.
+Bảng `user` shard theo `user_id`: mỗi shard chỉ kiểm phần của nó, hai shard vẫn nhận cùng `email`. Cần bảng tra `email → user_id` shard theo `email`, ghi trước, có unique.
 :::
+
+::::deep[Định tuyến và các cách khác]
+- Định tuyến trong app: một `ShardRouter` chọn `DataSource` (ví dụ `AbstractRoutingDataSource` của Spring); hoặc qua proxy (Vitess `vtgate`, ShardingSphere-Proxy).
+- `order_by_shop` là index phụ toàn cục, shard theo `shop_id`, cập nhật bất đồng bộ; hoặc đẩy sang Elasticsearch.
+- Bảng nhỏ ít đổi để nhân bản: danh mục, cấu hình. Phân trang toàn cục (top 20 đơn mới nhất của cả hệ) đắt.
+::::
 
 ## 6. Resharding không downtime
 
-**Ý chính:** làm một lần cho vài năm (logical shard nhiều, vật lý ít), để về sau resharding chỉ là di chuyển nguyên khối logical shard sang máy mới, không phải băm lại từng dòng.
+**Ý chính:** nhiều logical shard, ít máy vật lý; về sau chỉ chuyển nguyên khối logical shard, không băm lại từng dòng.
 
-Ví dụ khởi đầu: 1.024 logical shard trên 16 database vật lý (64 logical/DB). Khi một DB quá tải, chuyển một nửa logical shard của nó sang DB mới:
+Ví dụ: 1.024 logical shard trên 16 database (64 logical/DB). Một DB quá tải thì chuyển nửa số logical shard của nó sang DB mới:
 
-1. **Copy nền**: snapshot + bắt thay đổi (binlog/WAL, ví dụ Debezium hoặc VReplication của Vitess) để DB mới đuổi kịp.
-2. **Kiểm tra**: so số dòng và checksum từng logical shard.
-3. **Cutover**: chặn ghi vào các logical shard đó vài giây, chờ lag về 0, đổi bản đồ định tuyến, mở ghi.
-4. **Dọn dẹp**: giữ dữ liệu cũ một thời gian để quay lại, rồi xoá.
+| Bước | Làm gì |
+| --- | --- |
+| 1. Copy nền | Snapshot + CDC (binlog/WAL) |
+| 2. Kiểm tra | So số dòng, checksum |
+| 3. Cutover | Chặn ghi vài giây, lag về 0, đổi bản đồ |
+| 4. Dọn dẹp | Giữ dữ liệu cũ để quay lại, rồi xoá |
 
 :::tradeoff[Double-write từ ứng dụng hay copy bằng CDC]{level=senior}
-- **Double-write**: ứng dụng ghi cả chỗ cũ lẫn mới trong giai đoạn chuyển. Dễ hiểu, nhưng hai lần ghi không atomic, phải có job đối soát và dễ sót đường ghi.
-- **CDC** (đọc log thay đổi của DB): ứng dụng không đổi, không sót đường ghi; đổi lại cần hạ tầng CDC và một khoảnh khắc chặn ghi khi cutover.
-- Hệ có công cụ sẵn (Vitess `Reshard`, Citus `rebalance_table_shards`) thì dùng công cụ.
+- **Double-write**: dễ hiểu, nhưng hai lần ghi không atomic, cần job đối soát, dễ sót đường ghi.
+- **CDC**: app không đổi, không sót; cần hạ tầng CDC và lúc chặn ghi.
+- Có công cụ (Vitess `Reshard`, Citus `rebalance_table_shards`) thì dùng.
 :::
 
-Mỗi shard vật lý nên có primary + replica như một database bình thường. Đọc từ replica phải tính replication lag: luồng "vừa ghi xong đọc lại" (read-your-writes) nên đọc primary, hoặc ghim user vào primary vài giây sau khi ghi.
+::::deep[Công cụ CDC và replica trong mỗi shard]
+- CDC hay dùng: Debezium, VReplication của Vitess. Kiểm tra theo từng logical shard.
+- Double-write là ứng dụng ghi cả chỗ cũ lẫn mới trong giai đoạn chuyển; CDC là đọc log thay đổi của DB.
+- Mỗi shard vật lý nên có primary + replica như database thường. Đọc từ replica phải tính replication lag: luồng "vừa ghi xong đọc lại" (read-your-writes) nên đọc primary, hoặc ghim user vào primary vài giây sau khi ghi.
+::::
 
 ## Bài tập
 
@@ -283,11 +312,12 @@ Mỗi shard vật lý nên có primary + replica như một database bình thư�
 
 ## Ghi nhớ
 
-- Nói được các tín hiệu cho thấy cần shard và vì sao đọc nhiều thường chưa cần.
-- Giải thích được vì sao `hash % N` làm resharding đau, và logical shard / consistent hashing sửa thế nào.
-- Chọn được shard key cho order, transaction, metric, message và giải thích khoá chính.
-- Biết bốn cách xử lý truy vấn không có shard key.
-- Kể được các bước resharding không downtime.
+- [ ] Shard vì tải ghi hoặc dung lượng; đọc nhiều thì replica và cache trước.
+- [ ] `hash % N` làm resharding đau; logical shard hoặc consistent hashing sửa.
+- [ ] Shard key: thực thể gốc, nhỏ, nhiều giá trị, không đổi.
+- [ ] Thanh toán: chưa shard tới khi buộc phải; message: `(channel_id, message_id)`.
+- [ ] Truy vấn thiếu key: bảng phụ qua CDC, bảng tra, nhân bản, scatter-gather hiếm.
+- [ ] Resharding: copy nền, kiểm tra, cutover, dọn dẹp.
 
 ## Từ vựng tiếng Anh
 

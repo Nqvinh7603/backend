@@ -9,17 +9,17 @@ series: backend-fundamentals
 tags: [spring-boot, auto-configuration, configuration-properties, profiles, application-lifecycle]
 ---
 
-Add one dependency and your app suddenly has Tomcat, a DataSource or security; this post explains the mechanism so Spring Boot stops feeling like magic. Afterwards you can read the condition report, write an auto-configuration with tests, tell which configuration value wins, and know which startup phase your code runs in. Read the Spring Boot intro in [REST API and Spring Boot project structure](/en/posts/thiet-ke-rest-api-spring-boot) and [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection) first.
+Add one dependency and your app suddenly has Tomcat, a DataSource or security; this post opens up the mechanism. Afterwards you can read the condition report, write an auto-config with tests, tell which config value wins and which startup phase your code runs in. Read [REST API and Spring Boot project structure](/en/posts/thiet-ke-rest-api-spring-boot) and [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection) first.
 
 :::summary
-- Auto-configs are `@AutoConfiguration` classes listed in `META-INF/spring/...AutoConfiguration.imports` files; component scanning does **not** find them.
-- Each one has conditions (`@ConditionalOnClass`, `@ConditionalOnProperty`, `@ConditionalOnMissingBean`...). Declare your own bean and it backs off.
-- To learn why a bean exists or not: run with `--debug` (condition evaluation report) or check `/actuator/conditions`.
-- Precedence: command-line args > environment variables > profile-specific files > `application.properties`. In the same location, `.properties` beats `.yml`.
-- Group settings into `@ConfigurationProperties` (a record, validated) instead of scattering `@Value`: bad config kills the app at startup.
-- Trap #1: putting `@ConditionalOnMissingBean` in a regular `@Configuration` class; it depends on bean registration order and may not back off.
+- Auto-configs are `@AutoConfiguration` classes listed in `META-INF/spring/...AutoConfiguration.imports`; component scanning does **not** find them.
+- Each has conditions (`@ConditionalOnClass`, `@ConditionalOnProperty`, `@ConditionalOnMissingBean`...); declare your own bean and it backs off.
+- Why a bean exists or not: run with `--debug` (condition evaluation report) or check `/actuator/conditions`.
+- Precedence: command line > environment variables > profile files > `application.properties`; same location, `.properties` beats `.yml`.
+- Group settings into `@ConfigurationProperties` (a validated record) instead of scattering `@Value`: bad config fails at startup.
+- Trap #1: `@ConditionalOnMissingBean` in a regular `@Configuration` depends on scan order and may not back off.
 
-**Picture it:** auto-configuration is the meeting-room setup crew: if they see a projector (a library on the classpath) they plug in the cables, but if you brought your own cables (your bean) they leave it alone.
+**Picture it:** auto-configuration is the meeting-room setup crew: they see a projector (a library on the classpath) and plug in the cables, but if you brought your own cables (your bean) they leave it alone.
 :::
 
 ::::sheet
@@ -106,17 +106,11 @@ flowchart TD
 
 ## 1. How auto-configuration is found
 
-**Key idea:** `@SpringBootApplication` turns on `@EnableAutoConfiguration`, which reads the class list from every `AutoConfiguration.imports` file on the classpath and activates only the classes whose conditions match.
+**Key idea:** `@EnableAutoConfiguration` reads the class list from every jar's `AutoConfiguration.imports` file and activates only the classes whose conditions match.
 
-`@SpringBootApplication` is three annotations in one:
+Auto-configs don't live in your packages, so `@ComponentScan` can't see them; Boot reads the `.imports` files, orders them and evaluates each class's conditions.
 
-- `@SpringBootConfiguration`: this class is a configuration source.
-- `@ComponentScan`: scans this class's package **and its sub-packages** for `@Component`, `@Service`...
-- `@EnableAutoConfiguration`: loads auto-configuration.
-
-Auto-configs **don't** live in your packages, so the component scan can't see them. Each Spring Boot module ships a `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` file, one class name per line. Boot reads them all, orders them (`@AutoConfiguration(after = ...)`), then evaluates each class's conditions.
-
-The key point: auto-configs are processed **after** your configuration (they come in through a `DeferredImportSelector`, an import selector that runs last). So when an auto-config asks "is there a `DataSource` bean yet?", the bean you declared is already registered.
+Auto-configs run **after** your configuration, so when one asks "is there a `DataSource` yet?", your bean is already registered.
 
 ```mermaid
 flowchart LR
@@ -129,7 +123,15 @@ flowchart LR
   E -->|no| G[Skip]
 ```
 
-::::deep[Spring Boot 4: auto-configs split by module]
+::::deep[@SpringBootApplication, Spring Boot 4 and DevTools]
+| `@SpringBootApplication` combines | Does |
+| --- | --- |
+| `@SpringBootConfiguration` | This class is a configuration source |
+| `@ComponentScan` | Scans this package **and its sub-packages** for `@Component`, `@Service`... |
+| `@EnableAutoConfiguration` | Loads auto-configuration |
+
+Full path: `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, one file per Boot module, one class per line. Ordering between auto-configs uses `@AutoConfiguration(after = ...)`. Auto-configs come in through a `DeferredImportSelector`, an import selector that runs last.
+
 Spring Boot 4 broke the huge `spring-boot-autoconfigure` jar into many small modules per technology. For example `DataSourceAutoConfiguration` now lives in `org.springframework.boot.jdbc.autoconfigure` inside the `spring-boot-jdbc` jar (checked in the 4.0.3 jar). In practice:
 
 - Boot 3 code like `exclude = DataSourceAutoConfiguration.class` needs a new import on Boot 4.
@@ -138,45 +140,50 @@ Spring Boot 4 broke the huge `spring-boot-autoconfigure` jar into many small mod
 
 Starters decide **which libraries are on the classpath**, auto-config decides **which beans get created** from them.
 
-**DevTools** (`spring-boot-devtools`, runtime scope, optional) restarts the app automatically when classes change. It uses two classloaders: libraries sit in a fixed one, your code in one that gets recreated, so a restart is faster than a cold start. DevTools turns itself off under `java -jar` and never belongs in production.
+**DevTools** (`spring-boot-devtools`, runtime scope, optional) restarts the app when classes change. It uses two classloaders: libraries sit in a fixed one, your code in one that gets recreated, so a restart is faster than a cold start. DevTools turns itself off under `java -jar` and never belongs in production.
 ::::
 
 ## 2. Conditions and backing off
 
-**Key idea:** every auto-config is a `@Configuration` class guarded by conditions. The most common one is `@ConditionalOnMissingBean`: create the default bean only if you haven't created one.
+**Key idea:** an auto-config is a guarded `@Configuration`; `@ConditionalOnMissingBean` creates the default only if you haven't.
 
 | Condition | Active when | Example in Boot |
 | --- | --- | --- |
 | `@ConditionalOnClass` | a class is on the classpath | `DataSource` plus a JDBC driver present → set up a pool |
-| `@ConditionalOnMissingClass` | a class is **not** present | |
 | `@ConditionalOnBean` / `@ConditionalOnMissingBean` | a bean of that type exists / doesn't | declare your own `ObjectMapper` and Boot stops creating one |
 | `@ConditionalOnProperty` | a property has a given value | `spring.jpa.open-in-view` |
+
+| Override a default (light → heavy) | How |
+| --- | --- |
+| 1. Change a property (preferred) | `server.port=9090`, `spring.jackson.time-zone=UTC` |
+| 2. Declare a bean of the same type | The auto-config sees yours and backs off |
+| 3. Exclude the whole auto-config | `@SpringBootApplication(exclude = ...)` or `spring.autoconfigure.exclude` |
+
+Debug: `java -jar app.jar --debug` prints the condition evaluation report; with Actuator, check `/actuator/conditions`.
+
+::::deep[Other conditions and reading the condition report]
+| Condition | Active when | Example in Boot |
+| --- | --- | --- |
+| `@ConditionalOnMissingClass` | a class is **not** present | |
 | `@ConditionalOnWebApplication` | it's a web app (servlet/reactive) | `DispatcherServlet` setup |
 | `@ConditionalOnResource` | a file is on the classpath | |
 
-Three ways to override a default, from light to heavy:
+Turn the report on with `--debug` or `debug=true`. It lists "Positive matches" (switched on, and why) and "Negative matches" (not switched on, what was missing): the answer to every "why does/doesn't this bean exist" question.
 
-1. **Change a property**: `server.port=9090`, `spring.jackson.time-zone=UTC`. Prefer this.
-2. **Declare a bean of the same type**: the auto-config sees yours and backs off.
-3. **Exclude the whole auto-config**: `@SpringBootApplication(exclude = ...)` or the `spring.autoconfigure.exclude` property.
-
-**Reading the condition report.** Run `java -jar app.jar --debug` (or `debug=true`). The log prints the *condition evaluation report* with "Positive matches" (switched on, and why) and "Negative matches" (not switched on, what was missing). With Actuator, look at `/actuator/conditions`. That's the answer to every "why does/doesn't this bean exist" question.
+`@ConditionalOnMissingBean` is evaluated when bean definitions are registered; for auto-configs Boot guarantees they run after your configuration, but a `@Configuration` found by component scanning gets no such guarantee, so the condition may be checked before the "overriding" bean is registered.
+::::
 
 :::pitfall[@ConditionalOnMissingBean in a regular @Configuration class is a gamble]{level=mid}
-`@ConditionalOnMissingBean` is evaluated **when bean definitions are registered**, in the order classes are processed. For auto-configs, Boot guarantees they run after your configuration. For a regular `@Configuration` found by component scanning, that order isn't guaranteed: the condition may be checked before the "overriding" bean is registered, so both beans exist or the default wins.
+Registration order isn't guaranteed: both beans exist or the default wins.
 
-Rule: use `OnBean`/`OnMissingBean` conditions only in `@AutoConfiguration` classes registered through the `.imports` file.
+Use `OnBean`/`OnMissingBean` only in `@AutoConfiguration` classes registered through `.imports`.
 :::
 
 ## 3. Lab: writing your own auto-configuration
 
-**Key idea:** write an auto-config with Boot's own recipe (registered via `.imports`, guarded by conditions, able to back off) and test it with `ApplicationContextRunner` in milliseconds.
+**Key idea:** follow Boot's recipe (`.imports`, conditions, backing off) and test with `ApplicationContextRunner` in milliseconds.
 
-The task: the HR app needs audit logging (who did what to what). Provide a default `AuditLogger` that writes to SLF4J, but:
-
-- it can be switched off with `hr.audit.enabled=false`;
-- the prefix is configurable through `hr.audit.prefix`;
-- if the app declares its own `AuditLogger`, the default must disappear.
+The task: the HR app needs a default `AuditLogger` writing to SLF4J; switch it off with `hr.audit.enabled=false`, set the prefix via `hr.audit.prefix`, and if the app declares its own `AuditLogger` the default disappears.
 
 ```java
 @AutoConfiguration
@@ -202,7 +209,7 @@ Registered in `src/main/resources/META-INF/spring/org.springframework.boot.autoc
 dev.lab.hr.audit.AuditAutoConfiguration
 ```
 
-The test doesn't need `@SpringBootTest`. `ApplicationContextRunner` builds a tiny context per test:
+No `@SpringBootTest` needed; `ApplicationContextRunner` builds a tiny context per test:
 
 ```java
 private final ApplicationContextRunner runner = new ApplicationContextRunner()
@@ -223,9 +230,11 @@ void canBeSwitchedOffByProperty() {
 }
 ```
 
-Run on JDK 21 with Spring Boot 4.0.3: all three tests (default bean gets the prefix, backs off for a custom bean, switched off by property) pass, the whole class in about 30 ms. The full lab `mvn test`: 29 tests, 28 passed, 1 skipped (the Testcontainers test; this machine couldn't run Docker).
+Run on JDK 21, Spring Boot 4.0.3: all three tests pass, the whole class in about 30 ms.
 
-::::deep[What a senior would add to this auto-config]
+::::deep[Lab results and what a senior would add]
+The three tests: default bean gets the prefix, backs off for a custom bean, switched off by property. The full lab `mvn test`: 29 tests, 28 passed, 1 skipped (the Testcontainers test; this machine couldn't run Docker).
+
 - **Separate modules**: a real auto-config lives in its own `hr-audit-spring-boot-autoconfigure` jar, plus an empty starter that only declares dependencies. Apps just add the starter.
 - **Don't pin the concrete type**: `@ConditionalOnMissingBean(AuditLogger.class)` on the **interface**, so the app can swap in any implementation.
 - **`@ConditionalOnClass`** when the default needs an optional library (say Kafka): no library, the auto-config stays quiet instead of breaking the app.
@@ -235,31 +244,33 @@ Run on JDK 21 with Spring Boot 4.0.3: all three tests (default bean gets the pre
 
 ## 4. External configuration: which value wins
 
-**Key idea:** Spring Boot merges properties from many sources into one `Environment`. Higher-priority sources override lower ones; knowing this order solves 90% of "why isn't my config applied".
+**Key idea:** all property sources merge into one `Environment`, higher ones override lower; knowing the order solves 90% of "why isn't my config applied".
 
-Order from highest to lowest (simplified):
+| Priority | Source |
+| --- | --- |
+| 1 | Command line: `--server.port=9090` |
+| 2 | Environment variables: `SERVER_PORT=9090` |
+| 3 | Profile files: `application-prod.properties` (outside the jar beats inside) |
+| 4 | Common files: `application.properties` / `application.yml` (outside the jar beats inside) |
+| 5 | Defaults in code (`@DefaultValue`) |
 
-1. Command-line arguments: `--server.port=9090`.
-2. OS environment variables: `SERVER_PORT=9090`.
-3. Profile-specific files: `application-prod.properties` (outside the jar beats inside).
-4. Common files: `application.properties` / `application.yml` (outside the jar beats inside).
-5. Defaults in code (`@DefaultValue`).
-
-This is the "config lives in the environment" idea from the [twelve-factor app](/en/posts/twelve-factor-app): the same jar, different environment variables for dev, staging and prod.
-
-**Relaxed binding**: `app.jwt.access-ttl`, `app.jwt.accessTtl` and the environment variable `APP_JWT_ACCESSTTL` all point to the same property. For environment variables: replace `.` with `_`, drop `-`, upper-case it.
+**Relaxed binding:** `app.jwt.access-ttl`, `app.jwt.accessTtl` and `APP_JWT_ACCESSTTL` all point to one property.
 
 :::pitfall[Both application.properties and application.yml in the same folder]{level=mid}
-The lab hit exactly this: an earlier run left both an `application.yml` (refresh TTL 3 days) and an `application.properties` (7 days). The app got 7 days, because in the same location `.properties` **takes precedence over** `.yml`. No error, just a "strange" value.
+The lab had an `application.yml` (refresh TTL 3 days) and an `application.properties` (7 days); the app got 7 days because in the same location `.properties` wins. No error, just a "strange" value.
 
-Pick one format for the whole project and delete the other. When in doubt, check `/actuator/env` (mask secrets) to see which source a property came from.
+Pick one format and delete the other; `/actuator/env` shows which source a property came from.
 :::
+
+::::deep[Twelve-factor, relaxed binding and /actuator/env]
+- Same jar, different environment variables for dev, staging and prod: the "config lives in the environment" idea of the [twelve-factor app](/en/posts/twelve-factor-app).
+- Env var naming: `.` becomes `_`, drop `-`, upper-case.
+- `/actuator/env` exposes property values: mask secrets.
+::::
 
 ## 5. @ConfigurationProperties instead of scattered @Value
 
-**Key idea:** bind a group of properties into a typed, validated record. Bad config kills the app at startup with a clear message instead of failing at 2 a.m.
-
-The lab reads its JWT settings with a record:
+**Key idea:** bind a group of properties into a typed, validated record; bad config fails at startup instead of at 2 a.m.
 
 ```java
 @ConfigurationProperties(prefix = "app.jwt")
@@ -281,36 +292,51 @@ app.jwt.refresh-ttl=7d
 | Scope | one value | a structured group |
 | Types | basic conversions | `Duration` (`15m`), `DataSize` (`5MB`), lists, maps, nested records |
 | Validation | none | record constructor or `@Validated` + Bean Validation |
+
+`@Value` is fine for a single value; from three properties under one prefix, use a properties class.
+
+::::deep[Record constructor or @Validated, and other details]
+| | `@Value` | `@ConfigurationProperties` |
+| --- | --- | --- |
 | IDE hints | no | yes (with the configuration processor) |
 | Relaxed binding | limited | full |
 
-`@Value` is still fine for a single value, such as the CORS origins list in the lab's `SecurityConfig`. From three properties under one prefix upwards, use a properties class.
+The lab still uses `@Value` for the CORS origins list in `SecurityConfig`.
 
 :::tradeoff[Validate config in the record constructor or with @Validated]{level=mid}
-- **Record constructor** (the lab's way): no extra library, handles complex rules (the HS256 key must be at least 256 bits after Base64 decoding).
-- **`@Validated` + `@NotBlank`, `@Min`**: concise declarations, consistent messages, needs `spring-boot-starter-validation`.
+| Way | Strength |
+| --- | --- |
+| Record constructor (the lab's way) | No extra library, handles complex rules (HS256 key ≥ 256 bits after Base64 decoding) |
+| `@Validated` + `@NotBlank`, `@Min` | Concise, consistent messages; needs `spring-boot-starter-validation` |
 
-Both give the result that matters most: **fail fast** at startup. An error that waits for the first request is an error your users see.
+Both give **fail fast** at startup; an error that waits for the first request is one your users see.
 :::
+::::
 
 ## 6. Profiles
 
-**Key idea:** a profile is a label that switches groups of beans and config files on or off. Use it for differences between environments, not to store secrets.
+**Key idea:** a profile switches groups of beans and config files per environment; it is not a place for secrets.
 
-- **Activate**: `--spring.profiles.active=dev` or `SPRING_PROFILES_ACTIVE=dev`. Nothing active means the `default` profile.
-- **Profile-specific files**: `application-dev.properties` is loaded on top of `application.properties` and overrides it.
-- **Profile-specific beans**: the lab puts `@Profile("dev")` on `DevSeedData`, so sample data only appears in dev. Run: with `--spring.profiles.active=dev` the log shows `The following 1 profile is active: "dev"` and logging in with the seeded account returns 200.
-- **Profile groups**: `spring.profiles.group.prod=prod-db,prod-mq` so one name pulls in the whole group.
+| Task | How |
+| --- | --- |
+| Activate | `--spring.profiles.active=dev` or `SPRING_PROFILES_ACTIVE=dev`; nothing active means `default` |
+| Profile files | `application-dev.properties` loads on top of `application.properties` and overrides it |
+| Profile beans | `@Profile("dev")` on `DevSeedData`: sample data only in dev |
+| Profile groups | `spring.profiles.group.prod=prod-db,prod-mq` |
 
 :::pitfall[Production secrets in application-prod.properties]{level=mid}
-Profiles separate configuration, but `application-prod.properties` still sits in Git and inside the jar. Whoever can read the repo or the jar has the DB password.
-
-Read secrets from environment variables or a secret manager (Vault, AWS Secrets Manager, Kubernetes Secrets); the file only holds a placeholder: `spring.datasource.password=${DB_PASSWORD}`. The lab does this with `JWT_SECRET`; the default in the file is for dev only.
+That file sits in Git and inside the jar: whoever reads it has the DB password. Read secrets from environment variables or a secret manager; the file holds only `spring.datasource.password=${DB_PASSWORD}`.
 :::
+
+::::deep[Running the dev profile and where secrets live]
+- Run with `--spring.profiles.active=dev`: the log shows `The following 1 profile is active: "dev"` and logging in with the seeded account returns 200.
+- Common secret managers: Vault, AWS Secrets Manager, Kubernetes Secrets.
+- The lab reads `JWT_SECRET` from the environment; the default in the file is for dev only.
+::::
 
 ## 7. The startup lifecycle
 
-**Key idea:** `SpringApplication.run` goes through fixed phases: prepare the Environment, create the context, refresh it (create beans, start the web server), run runners, and only then report ready. Knowing the phase tells you where your code belongs.
+**Key idea:** `SpringApplication.run` goes through fixed phases; knowing the phase tells you where code belongs.
 
 ```mermaid
 flowchart TB
@@ -323,13 +349,13 @@ flowchart TB
   D -.failure.-> H["ApplicationFailedEvent + APPLICATION FAILED TO START"]
 ```
 
-Where code goes:
+| Work | Goes in |
+| --- | --- |
+| Initialising one bean | Constructor or `@PostConstruct`; don't call transactional services |
+| Needs the full context (seed data, cache warm-up) | `ApplicationRunner` / `CommandLineRunner`: runs **before** `ApplicationReadyEvent`, a throw stops startup |
+| Background work once ready | Listen for `ApplicationReadyEvent` |
 
-- **Initialising one bean**: the constructor or `@PostConstruct`. Don't call other transactional services here.
-- **Work that needs the full context** (seed data, cache warm-up): `ApplicationRunner` or `CommandLineRunner`. Runners run **before** `ApplicationReadyEvent`; a runner that throws stops the app from starting.
-- **Background work after the app is ready**: listen for `ApplicationReadyEvent`.
-
-**Graceful shutdown**: on SIGTERM the web server stops taking new requests, waits for in-flight ones within `spring.lifecycle.timeout-per-shutdown-phase` (30s by default), and only then destroys beans. Since Spring Boot 3.4 it's on by default. That's why you stop an app with `kill` (SIGTERM), not `kill -9` (see [common errors](/en/posts/loi-thuong-gap-spring-boot-va-cach-debug)).
+**Graceful shutdown:** on SIGTERM the server stops taking new requests, waits for in-flight ones within `spring.lifecycle.timeout-per-shutdown-phase` (30s by default), then destroys beans; on by default since Spring Boot 3.4. Stop apps with `kill`, not `kill -9` ([common errors](/en/posts/loi-thuong-gap-spring-boot-va-cach-debug)).
 
 ::::deep[Three ways to seed data, and a misconception about Flyway]
 | Way | Fits | Notes |
@@ -368,11 +394,12 @@ One more thing that often gets missed: `data.sql` plus `ddl-auto` without `defer
 
 ## Remember
 
-- Explain why component scanning doesn't find auto-configs, and where they're loaded from.
-- Know three ways to override a Boot default and how to read the condition report.
-- State the configuration precedence order, and what happens with both `.properties` and `.yml`.
-- Know when to use `@ConfigurationProperties` over `@Value`, and why failing fast matters.
-- Put code in the right place (constructor, runner, `ApplicationReadyEvent`) and explain graceful shutdown.
+- [ ] Auto-configs load from `.imports`, not component scan, and run after your beans.
+- [ ] Override a default: property → same-type bean → `exclude`; debug with the condition report.
+- [ ] Order: command line > env vars > profile file > common file; `.properties` beats `.yml`.
+- [ ] Three or more properties under one prefix: `@ConfigurationProperties`, fail fast at startup.
+- [ ] Secrets come from the environment, not from profile files.
+- [ ] Constructor for a bean, runner for full-context work, `ApplicationReadyEvent` for background work; SIGTERM for graceful shutdown.
 
 ## Useful phrases for interviews
 

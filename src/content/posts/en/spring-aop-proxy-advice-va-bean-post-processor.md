@@ -9,16 +9,17 @@ series: backend-fundamentals
 tags: [spring-aop, proxy, bean-post-processor, aspectj, pointcut]
 ---
 
-This post explains how `@Transactional`, `@Async`, `@Cacheable` or your own logging aspect actually run: who creates the proxy, when, and which advice goes first. Afterwards you can write a correct aspect, predict the order when several aspects match, and diagnose why an aspect "doesn't run". Read the proxy and bean lifecycle parts of [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection) first.
+`@Transactional`, `@Async`, `@Cacheable` and your own logging aspect all run through a proxy: this post covers who creates it, when, which advice goes first, and why an aspect "doesn't run". Read the proxy and bean lifecycle parts of [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection) first.
 
 :::summary
-- AOP pulls work that repeats in many places (logging, transactions, authorization, timing) into an **aspect**; Spring applies it through a **proxy** around the bean.
-- Spring AOP only intercepts **method calls that go through the proxy**: not `this.method()`, not `private`/`final`/`static` methods, constructors or fields.
-- Within one aspect: `@Around` (before) → `@Before` → method → `@AfterReturning`/`@AfterThrowing` → `@After` → `@Around` (after). Across aspects: the lower `@Order` wraps the outside.
-- A BFPP edits bean **definitions** before creation; a **BeanPostProcessor** (BPP) edits or replaces **instances** after creation: the proxy comes from `postProcessAfterInitialization` of `AnnotationAwareAspectJAutoProxyCreator`.
-- #1 trap: a bean injected into a BPP is created before the proxy creator, so it **loses** every aspect, with only one WARN line.
+- AOP pulls repeated work (logging, transactions, authorization, timing) into an **aspect**; Spring applies it through a **proxy**.
+- Only **calls through the proxy** are intercepted: not `this.method()`, `private`/`final`/`static` methods, constructors, fields.
+- One aspect: `@Around` → `@Before` → method → `@AfterReturning`/`@AfterThrowing` → `@After` → `@Around` (after).
+- Several aspects: the lower `@Order` wraps the outside; retry must sit outside `@Transactional`.
+- A BFPP edits bean **definitions**; a **BeanPostProcessor** (BPP) edits or replaces **instances**, the proxy comes from `postProcessAfterInitialization` of `AnnotationAwareAspectJAutoProxyCreator`.
+- #1 trap: a bean injected into a BPP is created early and **loses** every aspect, with only one WARN line.
 
-**Picture it:** the proxy is a receptionist outside an office: visitors who go through reception get logged, badge-checked and timed. People inside the office talking to each other never pass reception.
+**Picture it:** the proxy is a receptionist outside an office: visitors who pass reception get logged and badge-checked; people inside talking to each other never pass reception.
 :::
 
 **At a glance:**
@@ -110,19 +111,16 @@ A **BFPP** edits bean definitions before creation; a **BPP** edits or replaces i
 
 ## 1. Cross-cutting concerns and AOP vocabulary
 
-**Key idea:** a cross-cutting concern is work that isn't business logic but shows up in many methods. AOP collects it into an aspect, then says "where it runs" (pointcut) and "what runs" (advice).
-
-Without AOP every service method opens its own transaction, logs and times itself: code repeats, and changing one logging rule means editing a hundred places. AOP keeps business code clean and puts the rule in one place.
+**Key idea:** non-business work repeated across many methods goes into one aspect; the pointcut says "where", the advice says "what runs".
 
 | Term | Meaning (in Spring AOP) |
 | --- | --- |
-| Aspect | A class grouping pointcuts + advice, annotated `@Aspect` and registered as a bean |
-| Join point | A point you can hook into. Spring AOP has **one kind**: executing a method on a bean |
+| Aspect | An `@Aspect` class grouping pointcuts + advice, registered as a bean |
+| Join point | Spring AOP has **one kind**: executing a method on a bean |
 | Pointcut | An expression that selects join points, e.g. `execution(* com.shop.order..*(..))` |
-| Advice | Code that runs at a join point: `@Before`, `@After`, `@AfterReturning`, `@AfterThrowing`, `@Around` |
-| Target | The real object being wrapped |
-| Proxy | The object Spring puts in the context instead of the target |
-| Weaving | Attaching aspects to code. Spring AOP does it at runtime with proxies; AspectJ weaves bytecode |
+| Advice | `@Before`, `@After`, `@AfterReturning`, `@AfterThrowing`, `@Around` |
+| Target / Proxy | The real object / the object Spring puts in the context instead |
+| Weaving | Attaching aspects: Spring AOP at runtime with proxies, AspectJ into bytecode |
 
 ```java
 @Aspect
@@ -141,50 +139,59 @@ public class TimingAspect {
 }
 ```
 
-Spring Boot turns on `@EnableAspectJAutoProxy` when the AOP starter is present (`spring-boot-starter-aop`; renamed `spring-boot-starter-aspectj` in Boot 4), so you don't declare it yourself.
+Boot turns on `@EnableAspectJAutoProxy` when `spring-boot-starter-aop` is present (Boot 4: `spring-boot-starter-aspectj`).
 
 :::pitfall[`@Around` that forgets `return pjp.proceed()`]{level=mid}
-An `@Around` advice replaces the call entirely: if it never calls `proceed()` the real method doesn't run; if it calls it without `return`ing the result, the caller gets `null`. A method returning a primitive (`long`, `boolean`) even blows up with `AopInvocationException: Null return value from advice does not match primitive return type`. Declare the return type as `Object`, always `return pjp.proceed()`, and only catch exceptions when you really mean to change the outcome.
+Never call `proceed()` and the real method doesn't run; call it without `return` and the caller gets `null`. A primitive return type (`long`, `boolean`) even throws `AopInvocationException: Null return value from advice does not match primitive return type`.
 :::
+
+::::deep[Why AOP, and writing a safe `@Around`]
+- Without AOP every service method opens its own transaction, logs and times itself: changing one logging rule means editing a hundred places.
+- `@Around`: declare the return type as `Object`, always `return pjp.proceed()`, and only catch exceptions when you really mean to change the outcome.
+::::
 
 ## 2. Pointcuts: choosing the methods
 
-**Key idea:** a pointcut is a filter. The most common are `execution(...)` by package/signature, `@annotation(...)` by an annotation on the method, and `within`/`bean` by class or bean name; combine them with `&&`, `||`, `!`.
+**Key idea:** a pointcut is a filter: `execution(...)` by signature, `@annotation(...)` by annotation, `within`/`bean` by class or bean name; combine with `&&`, `||`, `!`.
 
 | Expression | Matches |
 | --- | --- |
-| `execution(public * com.shop.order.OrderService.*(..))` | Every public method of `OrderService` |
-| `execution(* com.shop..*Service.*(..))` | Every method of a class whose name ends in `Service` in `com.shop` and subpackages (`..`) |
+| `execution(* com.shop..*Service.*(..))` | Classes ending in `Service` in `com.shop` and subpackages (`..`) |
 | `@annotation(com.shop.Timed)` | Methods with `@Timed` |
 | `@within(org.springframework.stereotype.Service)` | Every method of a class annotated `@Service` |
-| `within(com.shop.payment..*)` | Every method of classes in the `payment` package |
 | `bean(*Controller)` | Beans whose name ends in `Controller` (Spring AOP only) |
+
+Keep pointcuts narrow: `execution(* *(..))` matches framework beans too, slowing startup and causing odd errors.
+
+::::deep[More expressions, `execution` syntax and the cost of matching]
+| Expression | Matches |
+| --- | --- |
+| `execution(public * com.shop.order.OrderService.*(..))` | Every public method of `OrderService` |
+| `within(com.shop.payment..*)` | Every method of classes in the `payment` package |
 | `args(id, ..) && execution(* find*(..))` | `find*` methods, binding the first argument to `id` |
 
 - Name a pointcut to reuse it: `@Pointcut("within(com.shop..service..*)") void serviceLayer() {}` then `@Before("serviceLayer() && @annotation(audited)")`.
 - Bind the annotation to an advice parameter to read its values: `@Around("@annotation(timed)") Object x(ProceedingJoinPoint p, Timed timed)`.
-- Keep pointcuts narrow and explicit: `execution(* *(..))` matches every bean, framework beans included, slowing startup and causing odd errors.
 
-::::deep[Full `execution` syntax and the cost of matching]
 Full form: `execution(modifiers? return-type declaring-type? method-name(params) throws?)`.
 
 - `*` is any part of a name; `..` in a package means "this package and below"; `(..)` is any parameters, `(*)` exactly one, `(String, ..)` a first parameter of type `String`.
 - Return type and method name are required; the rest is optional.
 
-Cost: Spring matches pointcuts **when it creates beans** (which beans need a proxy, which methods have advice) and caches the result per method, so there is almost no extra cost at call time. What costs is the number of proxied beans and the number of advices in the chain. `@annotation`/`within` pointcuts filter faster than wildcard `execution` everywhere because they rule classes out early.
+Cost: Spring matches pointcuts **when it creates beans** and caches the result per method, so there is almost no extra cost at call time. What costs is the number of proxied beans and advices in the chain. `@annotation`/`within` filter faster than wildcard `execution` because they rule classes out early.
 ::::
 
 ## 3. The five advice types and their order
 
-**Key idea:** within one aspect the order is `@Around` (before part) → `@Before` → method → `@AfterReturning` or `@AfterThrowing` → `@After` → `@Around` (after part). `@After` behaves like `finally`: it always runs.
+**Key idea:** `@After` behaves like `finally` and always runs; pick the **weakest advice that does the job**.
 
-| Advice | Runs when | Can change the result? | Use for |
-| --- | --- | --- | --- |
-| `@Before` | Before the method | No (it can only block by throwing) | Authorization checks, argument validation |
-| `@AfterReturning` | The method returns normally | No (can read `returning`) | Auditing results, success metrics |
-| `@AfterThrowing` | The method throws | Can't swallow it; can replace it by throwing another | Translating technical exceptions, error logging |
-| `@After` | Always (like `finally`) | No | Clean-up, releasing resources |
-| `@Around` | Wraps everything | Yes: whether to call, change arguments, change the result | Transactions, retry, caching, timing |
+| Advice | Runs when | Can change the result? |
+| --- | --- | --- |
+| `@Before` | Before the method | No, it can only block by throwing |
+| `@AfterReturning` | Normal return | No, can read `returning` |
+| `@AfterThrowing` | The method throws | Can't swallow it, can throw another |
+| `@After` | Always | No |
+| `@Around` | Wraps everything | Yes: whether to call, arguments, result |
 
 A real run on Spring 7.0.10 (one aspect with `@Around`, `@Before`, `@AfterReturning` and `@After`):
 
@@ -196,17 +203,21 @@ A real run on Spring 7.0.10 (one aspect with `@Around`, `@Before`, `@AfterReturn
   [2] timing around: after
 ```
 
-Pick the **weakest advice that does the job**: if you only need the result, use `@AfterReturning`, not `@Around` just to log. `@Around` can do the most, but it's easy to forget `proceed()` or swallow an exception.
-
 :::til[Since Spring 5.2.7, `@After` runs after `@AfterReturning` in the same aspect]{level=mid}
-Before 5.2.7, within one aspect `@After` could run before `@AfterReturning`, against the "finally runs last" intuition. Spring changed this to match AspectJ semantics: `@After` always runs after `@AfterReturning`/`@AfterThrowing` of the same aspect. Old docs and blog posts may print a different order.
+Before 5.2.7, `@After` could run before `@AfterReturning`; Spring changed it to match AspectJ. Old posts may print a different order.
 :::
+
+::::deep[What each advice type is for]
+- `@Before`: authorization checks, argument validation. `@AfterReturning`: auditing results, success metrics. `@AfterThrowing`: translating technical exceptions, error logging. `@After`: clean-up, releasing resources. `@Around`: transactions, retry, caching, timing.
+- If you only need the result, use `@AfterReturning`, not `@Around` just to log: `@Around` can do the most but it's easy to forget `proceed()` or swallow an exception.
+- Since 5.2.7, `@After` always runs after `@AfterReturning`/`@AfterThrowing` of the same aspect, matching "finally runs last".
+::::
 
 ## 4. Several aspects on one method: `@Order` and framework aspects
 
-**Key idea:** the aspect with the **lower** `@Order` (or `Ordered`) value has higher precedence: it goes in **first** and comes out **last**, so it wraps the outside. Without an explicit order, the order between two aspects is undefined.
+**Key idea:** the **lower** `@Order` (or `Ordered`) goes in first and out last, wrapping the outside; without one the order is undefined.
 
-Two aspects, `SecurityAspect` (`@Order(1)`) and `TimingAspect` (`@Order(2)`), on the same method:
+`SecurityAspect` (`@Order(1)`) and `TimingAspect` (`@Order(2)`) on the same method:
 
 ```text
   [1] security around: before placeOrder
@@ -216,21 +227,25 @@ Two aspects, `SecurityAspect` (`@Order(1)`) and `TimingAspect` (`@Order(2)`), on
   [1] security around: after
 ```
 
-Like nesting dolls: the lowest number is the outermost doll. Applied to framework aspects:
-
-- `@Transactional` and `@Cacheable` are advisors too, with default order `Ordered.LOWEST_PRECEDENCE`, so they're **innermost** if your aspect has any `@Order`. Change it with `@EnableTransactionManagement(order = ...)`.
-- A **retry** aspect must wrap **outside** the transaction: each attempt is a new transaction. If retry sits inside, the second attempt runs in a transaction already marked for rollback.
-- An authorization aspect belongs outermost, so a rejected request never opens a transaction or touches the cache.
+| Aspect | Where it belongs |
+| --- | --- |
+| `@Transactional`, `@Cacheable` | Default `Ordered.LOWEST_PRECEDENCE`: innermost; change with `@EnableTransactionManagement(order = ...)` |
+| Retry | **Outside** the transaction: each attempt gets a new one |
+| Authorization | Outermost: a rejected request never opens a transaction or touches the cache |
 
 :::pitfall[A retry aspect inside `@Transactional` makes the retry useless]{level=senior}
-A home-made `@Retryable` aspect has no `@Order`, and the service method is `@Transactional`. Both have the lowest precedence, so their order is undefined. When retry ends up inside, the first exception (a deadlock, say) has usually broken the transaction already. The reason: the database rolls back the deadlock victim, and the repository proxy (also `@Transactional`) marks it rollback-only. The next attempt runs on that broken transaction and commit throws `UnexpectedRollbackException`.
-
-Fix: give the retry aspect `@Order(Ordered.HIGHEST_PRECEDENCE)` or another small number, and prove it with a test that fails the first call.
+A home-made retry without `@Order` shares the lowest precedence with `@Transactional`, so the order is undefined. Inside, the next attempt runs on a broken transaction and commit throws `UnexpectedRollbackException`. Fix: `@Order(Ordered.HIGHEST_PRECEDENCE)` on retry, proven by a test that fails the first call.
 :::
+
+::::deep[Why the transaction is already broken when retry sits inside]
+- Like nesting dolls: the lowest `@Order` is the outermost doll.
+- Home-made `@Retryable` aspect, service method `@Transactional`: the first exception (a deadlock, say) has usually broken the transaction. The database rolls back the deadlock victim, and the repository proxy (also `@Transactional`) marks it rollback-only.
+- The second attempt runs in a transaction already marked for rollback. Any small `@Order` number works instead of `HIGHEST_PRECEDENCE`.
+::::
 
 ## 5. Proxies: JDK or CGLIB, and what a proxy can't intercept
 
-**Key idea:** a bean with an interface can be wrapped in a JDK dynamic proxy (implementing the same interface), a bean without one in CGLIB (a subclass generated at runtime). Spring Boot uses CGLIB for every bean by default (`spring.aop.proxy-target-class=true`).
+**Key idea:** a JDK dynamic proxy implements the same interface, CGLIB generates a subclass at runtime; Boot uses CGLIB for every bean (`spring.aop.proxy-target-class=true`).
 
 A run with `@EnableAspectJAutoProxy(proxyTargetClass = false)` (the plain Spring Framework default):
 
@@ -239,39 +254,48 @@ PaymentService -> $Proxy23 jdk=true
 OrderService   -> OrderService$$SpringCGLIB$$0 cglib=true
 ```
 
-- A JDK proxy only has the interface type: injecting by the concrete class (`PaymentServiceImpl`) fails with `BeanNotOfRequiredTypeException`. That's why Boot defaults to CGLIB.
-- CGLIB can't override `final`/`private`/`static` methods or extend a `final` class. Kotlin classes are `final` by default, so you need the `kotlin-spring` (all-open) plugin.
-- `bean.getClass() == OrderService.class` is always false for a proxied bean; use `AopUtils.getTargetClass(bean)`.
+| Trap | Result |
+| --- | --- |
+| JDK proxy, injected as `PaymentServiceImpl` | `BeanNotOfRequiredTypeException`; that's why Boot picks CGLIB |
+| `final`/`private`/`static` methods, `final` class | CGLIB can't override; Kotlin needs the `kotlin-spring` (all-open) plugin |
+| `bean.getClass() == OrderService.class` | Always false; use `AopUtils.getTargetClass(bean)` |
 
-The detailed JDK/CGLIB comparison is in [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection) (section 8).
-
-**Self-invocation**: `placeOrder()` calls `audit()` through `this`, so there's only one round of advice for `placeOrder` even though `audit` is `@Timed` too. Calling `order.audit()` from outside is what triggers advice for `audit`. That's how proxies work, not a bug.
+**Self-invocation**: `placeOrder()` calls `audit()` through `this`, so there's one round of advice for `placeOrder` and none for `audit` despite its `@Timed`; calling `order.audit()` from outside triggers it. That's how proxies work.
 
 :::tradeoff[Fixing self-invocation: split the bean, inject yourself, or AspectJ]{level=senior}
-- **Move the method to another bean** (cleanest): a clear design, easy to test. Costs one more class.
-- **Inject yourself** (`@Lazy OrderService self` or `ObjectProvider<OrderService>`) and call `self.audit()`: a quick fix that hides the design and tends to get deleted because it looks redundant.
-- **`AopContext.currentProxy()`** with `@EnableAspectJAutoProxy(exposeProxy = true)`: forces business code to know about AOP. Avoid.
-- **AspectJ weaving** (`@EnableTransactionManagement(mode = AdviceMode.ASPECTJ)` + load-time weaving): intercepts internal calls and private methods too, but needs an agent or build plugin and is harder to debug. Only worth it with many real cases.
+| Option | Trade-off |
+| --- | --- |
+| **Move the method to another bean** | Cleanest, easy to test; one more class |
+| **Inject yourself** `@Lazy OrderService self` or `ObjectProvider<OrderService>`, call `self.audit()` | Quick, but hides the design and gets deleted as redundant |
+| **`AopContext.currentProxy()`** + `@EnableAspectJAutoProxy(exposeProxy = true)` | Business code must know about AOP: avoid |
+| **AspectJ weaving** (`@EnableTransactionManagement(mode = AdviceMode.ASPECTJ)` + load-time weaving) | Intercepts internal calls and private methods; needs an agent/plugin, harder to debug |
 :::
+
+::::deep[Detailed JDK/CGLIB comparison]
+The detailed JDK/CGLIB comparison is in [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection) (section 8). AspectJ weaving is only worth it with many real self-invocation cases.
+::::
 
 ## 6. Spring AOP versus AspectJ
 
-**Key idea:** Spring AOP uses AspectJ's pointcut syntax but attaches aspects at runtime through proxies, only to beans and only to methods. AspectJ weaves into bytecode, so it can intercept almost anything, at the price of a weaving step.
+**Key idea:** Spring AOP borrows AspectJ's pointcut syntax but weaves at runtime, only beans and methods; AspectJ weaves bytecode and intercepts almost anything.
 
 | | Spring AOP | AspectJ |
 | --- | --- | --- |
 | Weaving | At runtime, via proxies | At compile time, after compile, or at class load (agent) |
-| Applies to | Spring beans | Any class, including ones you `new` yourself |
-| Join points | Execution of public/protected methods called through the proxy | Methods (private too), constructors, field reads/writes, static init |
+| Join points | Public/protected methods via the proxy | Methods (private too), constructors, fields, static init |
 | Self-invocation | Not intercepted | Intercepted |
-| Performance | One extra hop through the proxy and interceptor chain | Close to a direct call |
-| Complexity | Nothing extra | Needs `ajc` or `-javaagent`; IDE/debugging is harder |
+| Complexity | Nothing extra | Needs `ajc` or `-javaagent` |
 
-For business applications Spring AOP covers nearly every need. Note that `@Aspect` is an AspectJ annotation, and Spring needs `aspectjweaver` only to **parse** the pointcut syntax, not to weave.
+::::deep[AspectJ: scope, performance and `aspectjweaver`]
+- AspectJ applies to any class, including objects you `new` yourself; Spring AOP only to Spring beans.
+- Performance: Spring AOP adds one hop through the proxy and interceptor chain; AspectJ is close to a direct call. AspectJ makes IDE/debugging harder.
+- For business applications Spring AOP covers nearly every need.
+- `@Aspect` is an AspectJ annotation; Spring needs `aspectjweaver` only to **parse** the pointcut syntax, not to weave.
+::::
 
 ## 7. BeanPostProcessor and BeanFactoryPostProcessor
 
-**Key idea:** a `BeanFactoryPostProcessor` (BFPP) runs once, before any bean is created, and edits `BeanDefinition`s (the bean descriptions). A `BeanPostProcessor` (BPP) runs for **each** bean after creation and may return a different object (a proxy).
+**Key idea:** a `BeanFactoryPostProcessor` (BFPP) runs once before beans are created and edits `BeanDefinition`s; a `BeanPostProcessor` (BPP) runs for **each** bean after creation and may return a different object (a proxy).
 
 The real lifecycle order on Spring 7.0.10 (one BFPP, one custom BPP, a bean with every callback):
 
@@ -293,18 +317,23 @@ D3 destroy-method
 
 | | BeanFactoryPostProcessor | BeanPostProcessor |
 | --- | --- | --- |
-| When | After all definitions are loaded, before beans are created | Around each bean's initialization |
 | Works on | `BeanDefinition` | Instances |
-| Examples in Spring | `ConfigurationClassPostProcessor` (processes `@Configuration`, `@ComponentScan`, `@Bean`), `PropertySourcesPlaceholderConfigurer` (resolves `${...}`) | `AutowiredAnnotationBeanPostProcessor` (`@Autowired`, `@Value`), `CommonAnnotationBeanPostProcessor` (`@PostConstruct`, `@Resource`), the auto-proxy creator (AOP), `ConfigurationPropertiesBindingPostProcessor` |
+| Examples | `ConfigurationClassPostProcessor`, `PropertySourcesPlaceholderConfigurer` (resolves `${...}`) | `AutowiredAnnotationBeanPostProcessor`, `CommonAnnotationBeanPostProcessor`, the auto-proxy creator |
 | Declared via `@Bean` | Must be a `static` method | Should be a `static` method |
 
+:::pitfall[A bean injected into a BeanPostProcessor silently loses its aspects]{level=senior}
+BPPs are created **before** ordinary beans. A BPP (especially `PriorityOrdered`) that injects a service creates it before the AOP proxy creator, so it's never wrapped: `@Transactional`, `@Async` and your aspects silently stop. The only sign: `Bean 'auditService' ... is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying)`. Fix: declare BPPs `@Bean static`, don't inject business beans; if needed use `ObjectProvider<T>`.
+:::
+
+::::deep[Lifecycle details and code lab: BFPP, BPP and two aspects on Spring 7.0.10]
+- A BFPP runs after all definitions are loaded; a BPP runs around each bean's initialization.
+- `ConfigurationClassPostProcessor` processes `@Configuration`, `@ComponentScan`, `@Bean`. `AutowiredAnnotationBeanPostProcessor` handles `@Autowired`, `@Value`; `CommonAnnotationBeanPostProcessor` handles `@PostConstruct`, `@Resource`; plus `ConfigurationPropertiesBindingPostProcessor`.
 - `@Autowired` fields/setters are injected during populate (`postProcessProperties` of `AutowiredAnnotationBeanPostProcessor`), **before** any init callback.
-- `@PostConstruct` runs inside `postProcessBeforeInitialization` of `CommonAnnotationBeanPostProcessor`. That internal post-processor is re-registered at the end of the list, so your BPP sees the bean **before** `@PostConstruct` runs (line 4 before line 5).
-- Init order: `@PostConstruct` → `afterPropertiesSet()` → `init-method`. Destroy follows the same pattern: `@PreDestroy` → `destroy()` → `destroy-method`. Prototype beans get no destroy callback.
+- `@PostConstruct` runs inside `postProcessBeforeInitialization` of `CommonAnnotationBeanPostProcessor`. That post-processor is re-registered at the end of the list, so your BPP sees the bean **before** `@PostConstruct` runs (line 4 before line 5).
+- Init order: `@PostConstruct` → `afterPropertiesSet()` → `init-method`. Destroy: `@PreDestroy` → `destroy()` → `destroy-method`. Prototype beans get no destroy callback.
 - With several BPPs: the `PriorityOrdered` group first, then `Ordered`, then the rest.
 
-::::deep[Code lab: BFPP, BPP and two aspects on Spring 7.0.10]
-Run with JDK 21 and the jars `spring-context`, `spring-aop`, `spring-beans`, `spring-core`, `spring-expression` 7.0.10, `aspectjweaver` 1.9.25.1 and `jakarta.annotation-api` 3.0.0 on the classpath (no Spring Boot needed).
+The code lab runs with JDK 21 and the jars `spring-context`, `spring-aop`, `spring-beans`, `spring-core`, `spring-expression` 7.0.10, `aspectjweaver` 1.9.25.1 and `jakarta.annotation-api` 3.0.0 on the classpath (no Spring Boot needed).
 
 ```java
 @Retention(RetentionPolicy.RUNTIME) @Target(ElementType.METHOD) @interface Timed {}
@@ -380,23 +409,22 @@ result: placed, then audited
 Only one round of advice: `audit()` is called through `this` and bypasses the proxy.
 ::::
 
-:::pitfall[A bean injected into a BeanPostProcessor silently loses its aspects]{level=senior}
-BPPs are created **before** ordinary beans. If your BPP (especially a `PriorityOrdered` one) injects a service, that service is created early, before the AOP proxy creator is registered. It never gets wrapped: `@Transactional`, `@Async` and your aspects all silently stop working. The only sign is a WARN line at startup: `Bean 'auditService' ... is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying)`. Fix: declare BPPs with `@Bean static` methods and don't inject business beans into them; if you must, inject `ObjectProvider<T>` and fetch it when needed.
-:::
-
 ## 8. When to write a BPP, when to write an aspect
 
-**Key idea:** write an aspect to add logic around **method calls**; write a BPP to process **beans at creation time** (read your own annotation, register into a registry, wrap in your own proxy). Most business applications never need a BPP.
+**Key idea:** an aspect adds logic around **method calls**; a BPP processes **beans at creation time**. Most business applications never need a BPP.
 
 | Need | Choose |
 | --- | --- |
 | Logging, timing, auditing, retry around methods | An `@Around`/`@AfterReturning` aspect |
 | Initialization for **one** bean | `@PostConstruct` or an `ApplicationRunner` |
 | Every bean with your own `@KafkaHandler` must be registered in a registry | A BPP (`postProcessAfterInitialization`) |
-| Change values in bean definitions before creation (placeholders, swap class) | A BFPP |
+| Change bean definitions before creation (placeholders, swap class) | A BFPP |
 | Register extra beans from your own scan | `BeanDefinitionRegistryPostProcessor` or `ImportBeanDefinitionRegistrar` |
 
-Spring itself uses many design patterns around this machinery: Proxy (AOP), Template Method (`JdbcTemplate`, `TransactionTemplate`), Factory (`BeanFactory`, `FactoryBean`), Singleton (the default scope), Front Controller (`DispatcherServlet`), Adapter (`HandlerAdapter`), Observer (`ApplicationEvent`).
+::::deep[Design patterns Spring uses around this machinery]
+- A BPP is also how you read your own annotation or wrap beans in your own proxy.
+- Proxy (AOP), Template Method (`JdbcTemplate`, `TransactionTemplate`), Factory (`BeanFactory`, `FactoryBean`), Singleton (the default scope), Front Controller (`DispatcherServlet`), Adapter (`HandlerAdapter`), Observer (`ApplicationEvent`).
+::::
 
 ## Exercises
 
@@ -459,13 +487,15 @@ Fix:
 3. Add to your startup checklist: grep the log for `not eligible for getting processed by all BeanPostProcessors`.
 ::::
 
+
 ## Remember
 
-- Explain who creates the AOP proxy, at which lifecycle step, and why `this.method()` skips the aspect.
-- Write out the order of the five advice types in one aspect and the order between two aspects with `@Order`.
-- Know to put a retry aspect outside `@Transactional`, and how to test that.
-- Tell a BFPP from a BPP and name an example of each in Spring.
-- Recognise the "not eligible for auto-proxying" WARN and know how to fix it.
+- [ ] A BPP creates the AOP proxy in `postProcessAfterInitialization`; `this.method()` skips the aspect.
+- [ ] One aspect: `@Around` → `@Before` → method → `@AfterReturning` → `@After`.
+- [ ] The lower `@Order` wraps the outside: first in, last out.
+- [ ] Put retry outside `@Transactional`, prove it with a failing-first-call test.
+- [ ] A BFPP edits bean definitions, a BPP edits instances.
+- [ ] See the "not eligible for auto-proxying" WARN: don't inject business beans into a BPP.
 
 ## Useful phrases for interviews
 

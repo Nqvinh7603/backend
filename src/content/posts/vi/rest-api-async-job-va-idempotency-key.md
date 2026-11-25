@@ -1,6 +1,6 @@
 ---
 title: "REST API nâng cao: export bất đồng bộ, Idempotency-Key và tài liệu API"
-description: "Thiết kế REST API ở mức senior, phần 2: case study export file 500 MB bằng async job (polling, webhook có chữ ký, presigned URL), case study request thanh toán bị trùng với Idempotency-Key, response envelope với mã lỗi 6 chữ số, và cách viết tài liệu API cùng API map."
+description: "REST API ở mức senior, phần 2: export file 500 MB bằng async job (polling, webhook có chữ ký, presigned URL), chống thanh toán trùng bằng Idempotency-Key, response envelope với mã lỗi 6 chữ số, và cách viết tài liệu API cùng API map."
 date: 2026-11-18
 area: api-web
 level: senior
@@ -11,19 +11,17 @@ tags: [idempotency-key, async-job, webhook, response-envelope, api-documentation
 
 > Cụm bài **REST API nâng cao**: [1. Method idempotent, URL và phân trang](/posts/thiet-ke-rest-api-nang-cao) · **2. Async job, Idempotency-Key và tài liệu API**
 
-Bài này giải hai việc mà API đồng bộ "request vào, response ra" không làm nổi: thao tác mất vài phút (export file 500 MB) và thao tác không được chạy hai lần (thanh toán bị retry). Sau đó là response envelope với mã lỗi thống nhất và cách viết tài liệu API cho nhiều team dùng chung. Đọc xong, bạn thiết kế được async job và Idempotency-Key đầy đủ.
-
-Nên đọc trước: [phần 1](/posts/thiet-ke-rest-api-nang-cao) (safe và idempotent, phân trang), [Web và HTTP](/posts/web-va-rest-api) (status code như 202, 303, 409, 410).
+Hai việc API đồng bộ không làm nổi: thao tác mất vài phút (export 500 MB) và thao tác không được chạy hai lần (thanh toán bị retry); thêm envelope, mã lỗi và tài liệu API. Nên đọc trước [phần 1](/posts/thiet-ke-rest-api-nang-cao) và [Web và HTTP](/posts/web-va-rest-api) (status 202, 303, 409, 410).
 
 :::summary
-- Việc lâu hơn timeout của gateway (thường 60 giây) thành async job: `POST` trả `202` + `Location`, client hỏi trạng thái, tải kết quả qua presigned URL.
-- Worker đọc DB theo luồng (fetch size, cursor phía server), upload multipart: bộ nhớ không đổi dù file to cỡ nào.
-- Webhook phải ký HMAC trên raw body + timestamp; receiver dedupe theo `event_id`. API trạng thái luôn phải có để dự phòng.
-- UNIQUE constraint chưa phải idempotency: retry phải nhận lại **đúng response lần đầu**; cùng key khác body → `422`; đang xử lý → `409` hoặc chờ.
-- Mã lỗi 6 chữ số = HTTP status + số thứ tự nghiệp vụ; prefix luôn khớp status thật, kiểm bằng test.
-- Bẫy số 1: tạo job bằng `GET`. Crawler, prefetch, retry của proxy gọi lại GET thoải mái, mỗi lần là một job nặng mới.
+- Việc lâu hơn timeout gateway (thường 60 giây) thành async job: `202` + `Location`, hỏi trạng thái, tải qua presigned URL.
+- Worker đọc DB theo luồng, upload multipart: bộ nhớ không đổi dù file to cỡ nào.
+- Webhook ký HMAC trên raw body + timestamp; receiver dedupe theo `event_id`; vẫn giữ API trạng thái.
+- UNIQUE constraint chưa đủ: retry phải nhận **đúng response lần đầu**; khác body → `422`; đang xử lý → `409`.
+- Mã lỗi 6 chữ số = HTTP status + số thứ tự nghiệp vụ; prefix luôn khớp status thật.
+- Bẫy số 1: tạo job bằng `GET`; crawler, prefetch, proxy retry đều tạo job nặng mới.
 
-**Hình dung:** async job như gửi đồ ở tiệm giặt: đưa đồ, nhận phiếu (`202` + `Location`), lát quay lại hỏi bằng phiếu đó. Idempotency-Key là số phiếu: đưa lại cùng phiếu thì nhận lại đúng túi đồ cũ, không bị giặt lần hai.
+**Hình dung:** async job như tiệm giặt: đưa đồ, nhận phiếu (`202` + `Location`), quay lại hỏi bằng phiếu. Idempotency-Key là số phiếu: đưa lại cùng phiếu thì nhận đúng túi đồ cũ, không giặt lần hai.
 :::
 
 ::::sheet
@@ -101,34 +99,46 @@ Envelope `meta` + `data` cho mọi response cùng hình dạng. Mã 6 chữ số
 
 ## 1. Case study: export file 500 MB
 
-**Ý chính:** đừng làm export nặng trong một request đồng bộ. Tách thành "tạo job" và "lấy kết quả", worker xử lý theo luồng, file đi thẳng từ object storage tới client.
+**Ý chính:** tách thành "tạo job" và "lấy kết quả"; worker xử lý theo luồng, file đi thẳng từ object storage tới client.
 
 ### 1.1. Bài toán
 
-**Ý chính:** API đồng bộ cho việc vài phút sẽ dính timeout, hết bộ nhớ, chiếm tài nguyên và không làm tiếp được khi đứt mạng.
+Admin bấm "Xuất Excel", file khoảng 500 MB, tạo mất vài phút. Làm đồng bộ thì gãy bốn kiểu:
 
-Admin bấm "Xuất Excel" danh sách sản phẩm; với khách lớn, file khoảng 500 MB, tạo mất vài phút. Thiết kế đơn giản nhất: query, ghi file, trả file trong cùng request.
+| Kiểu gãy | Vì sao |
+| --- | --- |
+| **Timeout** | Client nhận `504`, server vẫn chạy; bấm lại thành hai job |
+| **OOM** | `findAll()` nạp cả kết quả vào `List`: vài GB heap |
+| **Giữ tài nguyên** | Thread và connection DB bị chiếm vài phút; pool cạn |
+| **Không retry được** | Đứt mạng phút thứ 4 là làm lại từ đầu |
 
-- **Timeout**: Nginx `proxy_read_timeout` mặc định 60 giây, AWS ALB idle timeout 60 giây, Cloudflare khoảng 100 giây. Client nhận `504` nhưng server vẫn chạy; người dùng bấm lại thành hai job nặng.
-- **OOM** (out of memory, hết heap): `findAll()` nạp cả kết quả vào `List`, persistence context của JPA giữ mọi entity, thư viện Excel giữ cả workbook. 500 MB dữ liệu thành vài GB heap.
-- **Giữ tài nguyên**: thread servlet và connection DB bị chiếm vài phút; vài người export cùng lúc là pool cạn.
-- **Không retry được**: đứt mạng ở phút thứ 4 là làm lại từ đầu.
+::::deep[Timeout mặc định và nguồn OOM]
+- OOM (out of memory, hết heap): 500 MB dữ liệu thành vài GB heap; vài người export cùng lúc là pool cạn; thread bị chiếm là thread servlet.
+- Nginx `proxy_read_timeout` mặc định 60 giây, AWS ALB idle timeout 60 giây, Cloudflare khoảng 100 giây.
+- Ngoài `List`, persistence context của JPA giữ mọi entity, thư viện Excel giữ cả workbook.
+::::
 
 ### 1.2. Thiết kế: async job
 
-**Ý chính:** `POST` tạo job trả `202 Accepted` + `Location`, `GET` hỏi trạng thái, `GET /result` chuyển hướng tới presigned URL (URL ký sẵn, hết hạn sau ít phút).
+| Bước | Request | Response |
+| --- | --- | --- |
+| 1 | `POST /v1/exports` | `202 Accepted`, `Location: /v1/jobs/001` |
+| 2 | `GET /v1/jobs/001` | `PROCESSING` + tiến độ, rồi `DONE` hoặc `FAILED` |
+| 3 | `GET /v1/jobs/001/result` | `302/303` tới **presigned URL** (S3, MinIO, GCS), hạn ví dụ 15 phút |
 
-1. `POST /v1/exports` body `{"type": "PRODUCTS", "filter": {"name": "pen"}}` → `202 Accepted`, header `Location: /v1/jobs/001`, body `{"job_id": "001", "status": "PENDING", "issued_at": 1763443200000}`.
-2. `GET /v1/jobs/001` → `{"status": "PROCESSING", "progress": 42}`, rồi `{"status": "DONE", "updated_at": ...}` hoặc `{"status": "FAILED", "error": {...}}`.
-3. `GET /v1/jobs/001/result` → `302/303` tới **presigned URL** của object storage (S3, MinIO, GCS), hạn ví dụ 15 phút. File không đi qua app server.
+File không đi qua app server. Worker đọc, ghi theo **luồng** (từng dòng rồi bỏ), nên bộ nhớ không đổi.
 
 :::pitfall[API tạo job không được là GET]{level=mid}
-Lỗi hay gặp: tạo job bằng `GET /products/jobs/export?name=pen`. GET phải safe: crawler, prefetch của trình duyệt, link preview trong Slack, retry tự động của proxy đều được gọi lại GET, mỗi lần là một job nặng mới. Tạo job là tạo resource: dùng `POST` trả `202 Accepted` + `Location`. Chống bấm hai lần bằng Idempotency-Key, hoặc dedupe theo (user, loại export, hash bộ lọc) khi job cũ còn chạy.
+`GET /products/jobs/export?name=pen`: crawler, prefetch, link preview trong Slack, retry của proxy gọi lại GET, mỗi lần một job mới. Dùng `POST`; chống bấm hai lần bằng Idempotency-Key hoặc dedupe theo (user, loại export, hash bộ lọc).
 :::
 
-Worker đọc và ghi theo **luồng** (stream: xử lý từng dòng rồi bỏ, không gom vào RAM), nên bộ nhớ không đổi dù file to cỡ nào.
+::::deep[Body mẫu, code worker export theo luồng và chi tiết theo từng DB]
+Body mẫu từng bước:
 
-::::deep[Code worker export theo luồng và chi tiết theo từng DB]
+- `POST /v1/exports` body `{"type": "PRODUCTS", "filter": {"name": "pen"}}` → body `{"job_id": "001", "status": "PENDING", "issued_at": 1763443200000}`.
+- `GET /v1/jobs/001` → `{"status": "PROCESSING", "progress": 42}`, rồi `{"status": "DONE", "updated_at": ...}` hoặc `{"status": "FAILED", "error": {...}}`.
+- Presigned URL là URL ký sẵn, hết hạn sau ít phút. GET phải safe, nên tạo job (tạo resource) là `POST`; dedupe theo bộ lọc chỉ khi job cũ còn chạy.
+
 ```java
 @Transactional(readOnly = true) // PostgreSQL: driver chỉ stream khi autocommit tắt
 public void runExport(ExportJob job, OutputStream out) {
@@ -156,7 +166,7 @@ public void runExport(ExportJob job, OutputStream out) {
 
 ### 1.3. Polling, webhook hay đẩy realtime
 
-**Ý chính:** polling (client hỏi định kỳ) đơn giản nhất; webhook (server gọi lại URL của client) tiết kiệm nhưng phức tạp; SSE/WebSocket cho UI cần tiến độ tức thì. Dù chọn gì, vẫn giữ API trạng thái.
+**Ý chính:** polling đơn giản nhất; webhook tiết kiệm nhưng phức tạp; SSE/WebSocket cho tiến độ tức thì. Luôn giữ API trạng thái.
 
 ```mermaid
 sequenceDiagram
@@ -180,7 +190,7 @@ sequenceDiagram
     C->>S: tải file trực tiếp
 ```
 
-Với webhook, client gửi `callback_url` khi tạo job (hoặc đăng ký trước). Xong việc, server gọi `POST callback_url` với `{"job_id": "001", "status": "DONE"}`. Thực tế hay kết hợp: webhook để báo, API trạng thái làm dự phòng khi webhook mất.
+Webhook: client gửi `callback_url` khi tạo job (hoặc đăng ký trước); xong việc, server gọi `POST callback_url` với `{"job_id": "001", "status": "DONE"}`.
 
 ::::deep[Bảng so sánh polling, webhook và SSE/WebSocket]
 :::tradeoff[Polling, webhook hay SSE/WebSocket cho job bất đồng bộ]{level=senior}
@@ -197,22 +207,27 @@ Thực tế hay kết hợp: webhook để báo, **API trạng thái vẫn phả
 
 ### 1.4. Các kiểu hỏng và cách xử lý
 
-**Ý chính:** job async hỏng theo bốn kiểu: worker chết, kết quả hết hạn, lộ kết quả cho người khác, quá tải. Mỗi kiểu có một cách chặn cụ thể.
+| Kiểu hỏng | Cách chặn |
+| --- | --- |
+| Worker chết, job kẹt `PROCESSING` | *Lease* `locked_until`; hết lease thì worker khác nhặt (`SELECT ... FOR UPDATE SKIP LOCKED`) |
+| Kết quả hết hạn | `GET /result` trả `410 Gone`, không phải `500` |
+| Phân quyền | `GET /jobs/{id}` kiểm tra job thuộc user; dùng UUID |
+| Quá tải | Giới hạn job mỗi user/tenant, vượt thì `429` |
 
-- **Worker chết giữa chừng**: job kẹt `PROCESSING`. Worker cầm job bằng *lease* (quyền giữ có hạn, `locked_until`), gia hạn định kỳ; hết lease thì worker khác nhặt lại (`SELECT ... FOR UPDATE SKIP LOCKED`, xem [transaction và locking](/posts/transaction-isolation-locking)). Quá số lần thử thì `FAILED`.
-- **Kết quả hết hạn**: lifecycle rule xoá file sau N ngày; `GET /result` trả `410 Gone`, không phải `500`.
-- **Phân quyền**: `GET /jobs/{id}` kiểm tra job thuộc user hiện tại. Id tăng dần dễ đoán: dùng UUID và vẫn kiểm tra quyền.
-- **Quá tải**: giới hạn job đồng thời mỗi user/tenant, vượt thì `429`.
+::::deep[Lease, hết hạn và phân quyền job]
+- Lease là quyền giữ có hạn, gia hạn định kỳ; quá số lần thử thì `FAILED`. SKIP LOCKED xem ở [transaction và locking](/posts/transaction-isolation-locking).
+- Lifecycle rule của object storage xoá file sau N ngày.
+- Id tăng dần dễ đoán: dùng UUID và vẫn kiểm tra quyền.
+::::
 
 :::pitfall[Webhook không có chữ ký ai cũng giả được]{level=senior}
-Callback URL là endpoint công khai: ai biết URL đều gửi được `{"payment": "SUCCESS"}`.
-
-- Bên gửi ký `HMAC-SHA256(secret, timestamp + "." + body)` vào header, ví dụ `Signature: t=1763443200,v1=<hex>`.
-- Bên nhận tính lại trên **raw body** (không parse rồi serialize lại), so bằng `MessageDigest.isEqual` (thời gian hằng), từ chối timestamp lệch quá 5 phút để chống replay (gửi lại request cũ).
-- Bên gửi retry với backoff khi không nhận `2xx`, nên bên nhận phải idempotent theo `event_id`, trả `2xx` nhanh rồi xử lý bất đồng bộ.
+Ai biết callback URL đều gửi được `{"payment": "SUCCESS"}`. Ký `HMAC-SHA256(secret, timestamp + "." + body)` vào header, ví dụ `Signature: t=1763443200,v1=<hex>`. Bên nhận tính lại trên **raw body**, so bằng `MessageDigest.isEqual`, từ chối timestamp lệch quá 5 phút, idempotent theo `event_id`.
 :::
 
 ::::deep[Code ký và xác minh chữ ký HMAC của webhook]
+- Tính lại trên raw body nghĩa là không parse rồi serialize lại; `MessageDigest.isEqual` so trong thời gian hằng; giới hạn timestamp chống replay (gửi lại request cũ).
+- Bên gửi retry với backoff khi không nhận `2xx`, nên bên nhận trả `2xx` nhanh rồi xử lý bất đồng bộ.
+
 ```java
 static String sign(byte[] secret, long ts, String body) throws Exception {
     Mac mac = Mac.getInstance("HmacSHA256");
@@ -238,22 +253,20 @@ static boolean verify(byte[] secret, String header, String rawBody, long nowEpoc
 
 ### 2.1. Bài toán
 
-**Ý chính:** client bị timeout không biết tiền đã trừ chưa nên retry; mỗi request trùng là tiền thật.
+`POST /payment-service/v1/payments` trừ tiền xong thì kết nối đứt, client timeout và retry. Hoặc người dùng bấm hai lần, hoặc kẻ tấn công replay.
 
-Client gọi `POST /payment-service/v1/payments`. Server trừ tiền xong thì kết nối đứt, client nhận timeout và retry. Hoặc người dùng bấm "Thanh toán" hai lần, hoặc kẻ tấn công bắt request và gửi lại (replay).
-
-Lời giải cơ bản: client sinh **Idempotency-Key** (UUID) cho mỗi *thao tác*, gửi trong header. Server lưu key vào cột có **UNIQUE constraint**; request thứ hai cùng key bị DB từ chối ("Duplicated!").
+Lời giải cơ bản: client gửi **Idempotency-Key** (UUID) mỗi *thao tác*; server lưu vào cột **UNIQUE**, request thứ hai bị từ chối ("Duplicated!").
 
 ### 2.2. Những gì lời giải cơ bản còn thiếu
 
-**Ý chính:** UNIQUE constraint chỉ chặn bản ghi thứ hai. API idempotent đầy đủ còn phải trả lời sáu câu dưới đây.
-
-1. **Retry nhận được gì?** Trả "Duplicated!" thì client tưởng thanh toán thất bại. Phải **lưu response lần đầu và trả lại y nguyên** (cùng status, cùng body).
-2. **Cùng key, khác body?** (client có bug dùng lại key) Lưu hash body; khác thì trả `422` (Stripe làm vậy), không trả kết quả giao dịch cũ.
-3. **Hai request cùng key tới cùng lúc?** Hoặc cho lần hai chờ (insert key trong cùng transaction, DB chặn ở unique index), hoặc trả `409 Conflict` để client thử lại sau.
-4. **Phạm vi key**: unique theo `(client_id, key)`, không toàn cục.
-5. **Hết hạn**: giữ key 24 giờ (Stripe) đến vài ngày, quá hạn thì job dọn dẹp xoá.
-6. **Lỗi nào thì lưu?** Lỗi validation (`400`) không lưu, để client sửa rồi gửi lại cùng key. Kết quả nghiệp vụ đã chốt (thành công, "không đủ số dư") thì lưu. Lỗi hạ tầng giữa chừng thì rollback cả key để retry chạy lại.
+| Câu hỏi | Cách làm |
+| --- | --- |
+| Retry nhận được gì? | **Response lần đầu, y nguyên**; "Duplicated!" làm client tưởng thất bại |
+| Cùng key, khác body? | Lưu hash body; khác thì `422` (Stripe làm vậy) |
+| Hai request cùng lúc? | Cho lần hai chờ ở unique index, hoặc `409 Conflict` |
+| Phạm vi key | Unique theo `(client_id, key)`, không toàn cục |
+| Hết hạn | Giữ 24 giờ (Stripe) đến vài ngày |
+| Lỗi nào thì lưu? | `400` không lưu; kết quả đã chốt thì lưu; lỗi hạ tầng thì rollback cả key |
 
 ```mermaid
 flowchart TD
@@ -264,11 +277,15 @@ flowchart TD
     B -- Có, COMPLETED --> I[Trả lại response đã lưu]
 ```
 
-Bài [Idempotency từ API đến Kafka và cổng thanh toán](/posts/idempotency-trong-he-thong-phan-tan) cài và chạy thử luồng này trên PostgreSQL (20 request trùng key cùng lúc chỉ tạo một giao dịch), kèm idempotency ở consumer Kafka và IPN cổng thanh toán.
+Bản cài chạy thử trên PostgreSQL có ở [Idempotency từ API đến Kafka và cổng thanh toán](/posts/idempotency-trong-he-thong-phan-tan).
 
-Key nên do client sinh (UUID cho mỗi thao tác, giữ nguyên khi retry), vì chỉ client biết hai request là cùng một ý định.
+::::deep[Chi tiết sáu câu và ba cách sinh key]
+- Key quá hạn thì job dọn dẹp xoá.
+- Khác body thường do client có bug dùng lại key; không trả kết quả giao dịch cũ.
+- Cho lần hai chờ: insert key trong cùng transaction, DB chặn ở unique index. `409` để client thử lại sau.
+- Lỗi validation không lưu để client sửa rồi gửi lại cùng key; "không đủ số dư" là kết quả đã chốt nên lưu; rollback key để retry chạy lại.
+- Bài liên kết chạy 20 request trùng key cùng lúc chỉ tạo một giao dịch, kèm idempotency ở consumer Kafka và IPN cổng thanh toán.
 
-::::deep[Ba cách sinh key: client, server suy ra, server cấp trước]
 :::tradeoff[Ai sinh idempotency key: client hay server]{level=senior}
 - **Client sinh** (UUID v4/v7 mỗi thao tác, giữ nguyên khi retry): đúng ý nghĩa nhất, vì chỉ client biết hai request là "cùng một ý định". Giá: client sinh key mới mỗi lần retry là mất tác dụng.
 - **Server suy ra từ nội dung** (hash user + số tiền + người nhận trong cửa sổ 1 phút): không cần client hợp tác, nhưng chặn nhầm hai giao dịch hợp lệ giống hệt (chuyển 100k cho mẹ hai lần trong một phút).
@@ -280,9 +297,7 @@ API thanh toán công khai thường bắt buộc header `Idempotency-Key` cho P
 
 ## 3. Response envelope và mã lỗi 6 chữ số
 
-**Ý chính:** envelope (lớp bọc chung `meta` + `data`) cho mọi response cùng một hình dạng. Mã lỗi 6 chữ số chỉ có ích khi 3 chữ số đầu luôn bằng HTTP status thật.
-
-Một template hay gặp:
+**Ý chính:** envelope `meta` + `data` cho mọi response cùng hình dạng; mã 6 chữ số chỉ có ích khi 3 chữ số đầu luôn bằng HTTP status thật.
 
 ```json
 {
@@ -298,30 +313,32 @@ Một template hay gặp:
 }
 ```
 
-Lỗi nghiệp vụ: `meta.code = "400001"`, `type = "INSUFFICIENT_DEBIT_AMOUNT"`, `data = null`. **Mã 6 chữ số = HTTP status (3 chữ số) + số thứ tự nghiệp vụ (3 chữ số)**: nhìn `404003` biết ngay nhóm "không tìm thấy". `type` là hằng số ổn định để client `switch`; `message` cho người đọc, có thể đổi.
+Lỗi: `meta.code = "400001"`, `type = "INSUFFICIENT_DEBIT_AMOUNT"`, `data = null`. `type` là hằng số để client `switch`; `message` cho người đọc.
 
 :::pitfall[Mã nghiệp vụ và HTTP status phải khớp nhau]{level=mid}
-Lỗi hay gặp: template ghi "Status Code: 401" cho lỗi mã `400001`, và có dòng mã `401000` mô tả "tài khoản ghi có bị khoá", không khớp tên `type`. Client xử lý theo status (retry, đăng xuất khi `401`) sẽ làm sai. Quy tắc: 3 chữ số đầu của `code` luôn bằng HTTP status thật; "tài khoản bị khoá" là `403` hoặc `422`, không phải `401` (401 là chưa xác thực). Kiểm bằng test tự động: assert status khớp prefix của `meta.code`.
+Template ghi "Status Code: 401" cho mã `400001`, hay `401000` cho "tài khoản ghi có bị khoá": client xử lý theo status (đăng xuất khi `401`) sẽ sai. 3 chữ số đầu của `code` luôn bằng HTTP status; khoá tài khoản là `403` hoặc `422`. Test assert status khớp prefix của `meta.code`.
 :::
 
+Envelope riêng hay Problem Details (RFC 9457): hệ thống đã có envelope thì giữ, chỉ cần status luôn đúng; hệ thống mới thì Problem Details cho lỗi.
+
+::::deep[Envelope hay Problem Details]
 :::tradeoff[Envelope meta/data riêng hay chuẩn RFC 9457 Problem Details]{level=senior}
-- **Envelope riêng**: cùng hình dạng, dễ thêm metadata chung (`request_id`, `service_id`, phân trang), mã nghiệp vụ chi tiết. Nhược: không chuẩn; client bóc `data` mọi chỗ; dễ trả `200` cho mọi thứ, hỏng retry, cache, monitoring theo status.
+- **Envelope riêng**: cùng hình dạng, dễ thêm metadata chung (`request_id`, `service_id`, phân trang), mã nghiệp vụ chi tiết; nhìn `404003` biết ngay nhóm "không tìm thấy". Nhược: không chuẩn; client bóc `data` mọi chỗ; dễ trả `200` cho mọi thứ, hỏng retry, cache, monitoring theo status.
 - **Problem Details** (`application/problem+json`, có sẵn `ProblemDetail` trong Spring 6): chuẩn, response thành công giữ nguyên resource. Mã nghiệp vụ đặt vào trường mở rộng (`"code": "400001"`).
-- Hệ thống đã có envelope thì giữ cho nhất quán, chỉ cần HTTP status luôn đúng. Hệ thống mới thì Problem Details cho lỗi ít tranh cãi hơn. Xem [xử lý lỗi Spring Boot](/posts/xu-ly-loi-spring-boot).
+- Hệ thống đã có envelope thì giữ cho nhất quán, chỉ cần HTTP status luôn đúng (401 là chưa xác thực). Hệ thống mới thì Problem Details cho lỗi ít tranh cãi hơn. Xem [xử lý lỗi Spring Boot](/posts/xu-ly-loi-spring-boot).
 :::
+::::
 
 ## 4. Viết tài liệu API
 
-**Ý chính:** tài liệu tốt mô tả rõ request/response, liệt kê mọi lỗi có thể xảy ra, có cURL chạy được; phần cơ học nên sinh tự động để không lệch với code.
+**Ý chính:** mô tả rõ request/response, liệt kê mọi lỗi, có cURL chạy được; phần cơ học sinh tự động để không lệch với code.
 
 ### 4.1. Tài liệu cho một endpoint
 
-**Ý chính:** mỗi endpoint cần spec chung, bảng field và bảng lỗi. Cột Description phải nói logic nghiệp vụ, format và ví dụ.
-
-- Bảng field: **Parameter | Type | Required | Default | Description**.
+- Bảng field: **Parameter | Type | Required | Default | Description**; Description nói nghiệp vụ, format, ví dụ.
 - Bảng lỗi: **HTTP status | code | type | description**, ví dụ `422 | 422001 | INSUFFICIENT_DEBIT_AMOUNT | Số dư tài khoản ghi nợ không đủ`.
 
-Template hay dính hai lỗi copy-paste (tham số phân trang trên một `POST`, cURL lấy từ API khác). Chống bằng OpenAPI và chạy cURL mẫu trong CI.
+Lỗi copy-paste (phân trang trên `POST`, cURL của API khác): chống bằng OpenAPI và chạy cURL mẫu trong CI.
 
 ::::deep[Template mẫu cho endpoint "Make payment" và lỗi copy-paste]
 | Mục | Nội dung |
@@ -343,12 +360,14 @@ Một template hay gặp có hai dấu vết copy-paste: tham số `page`/`size`
 
 ### 4.2. API map
 
-**Ý chính:** API map là mục lục trả lời "luồng này gọi API nào, theo thứ tự nào, ai chịu trách nhiệm", xếp theo luồng và theo resource.
+API map trả lời: luồng gọi API nào, thứ tự nào, ai chịu trách nhiệm.
 
-- **Theo luồng (flow)**: Flow ID, tên luồng (Payment, Get balance), thứ tự gọi, link spec từng API, PIC (person in charge, người chịu trách nhiệm).
-- **Theo resource**: Payment, Order, Account... mỗi resource liệt kê mọi endpoint của nó.
+| Xếp theo | Gồm |
+| --- | --- |
+| Luồng (flow) | Flow ID, tên luồng (Payment, Get balance), thứ tự gọi, link spec, PIC (người chịu trách nhiệm) |
+| Resource | Payment, Order, Account... mỗi resource liệt kê mọi endpoint |
 
-Bắt đầu bằng bảng tính; quy mô lớn thì dùng developer portal (Backstage) hay API catalog.
+Bắt đầu bằng bảng tính; quy mô lớn thì developer portal (Backstage) hay API catalog.
 
 ::::deep[Ví dụ API map và Spring REST Docs]
 | Flow | Bước | API | Service | PIC |
@@ -401,11 +420,12 @@ curl -X POST "https://$HOST/payment-service/v1/payments" \
 
 ## Ghi nhớ
 
-- Giải thích được vì sao export vài trăm MB phải là async job, và kể đủ bốn thứ gãy khi làm đồng bộ.
-- Vẽ được luồng `POST` → `202` + `Location` → polling → `303` presigned URL, và biết khi nào chọn webhook hay SSE.
-- Biết ký và xác minh webhook: HMAC trên raw body, timestamp chống replay, dedupe `event_id`.
-- Trả lời được sáu câu mà UNIQUE constraint chưa giải quyết cho Idempotency-Key.
-- Biết quy tắc mã lỗi 6 chữ số và khi nào chọn envelope riêng hay Problem Details.
+- [ ] Export vài trăm MB là async job; đồng bộ thì gãy vì timeout, OOM, giữ tài nguyên, không retry được.
+- [ ] Luồng `POST` → `202` + `Location` → polling → `303` presigned URL; webhook hay SSE khi cần.
+- [ ] Webhook: HMAC trên raw body, timestamp chống replay, dedupe `event_id`.
+- [ ] Idempotency-Key: trả lại response lần đầu, khác body `422`, đang chạy `409`, scope `(client_id, key)`.
+- [ ] Mã lỗi 6 chữ số: prefix luôn bằng HTTP status thật.
+- [ ] Hệ thống mới dùng Problem Details; tài liệu sinh từ OpenAPI, cURL chạy trong CI.
 
 ## Từ vựng tiếng Anh
 
