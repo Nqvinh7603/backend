@@ -1,6 +1,6 @@
 ---
 title: "Object-oriented programming: abstract classes, interfaces and initialization order"
-description: "Abstraction with abstract classes and interfaces (default, static and private methods, sealed types), default-method conflicts, static/instance/constructor initialization order and the overridable-call-in-constructor trap, plus Lab 06 and a hotel management exercise."
+description: "Abstract classes and interfaces (default, static, private, sealed), default-method conflicts, initialization order and the overridable-call-in-constructor trap, plus Lab 06 and a hotel management exercise."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -11,17 +11,18 @@ tags: [abstract-class, interface, default-method, sealed-interface, initializati
 
 > **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · **4. Abstract classes and interfaces** · [5. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
 
-When code depends on "what can be done" rather than "who does it", you can swap the implementation without touching the caller: that's **abstraction**, the foundation of dependency injection and of mocking in tests. Afterwards you can choose between an abstract class and an interface, resolve default-method conflicts, and answer "what does this code print?" questions about initialization order. Read [part 1](/en/posts/lap-trinh-huong-doi-tuong) (classes, constructors, `static`) and [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh) (inheritance, polymorphism) first.
+When code depends on "what can be done" rather than "who does it", you can swap the implementation without touching the caller: that's **abstraction**, the base of dependency injection and mocking. This post helps you choose between an abstract class and an interface, resolve default-method conflicts and predict initialization order. Read [part 1](/en/posts/lap-trinh-huong-doi-tuong) (classes, constructors, `static`) and [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh) (inheritance, polymorphism) first.
 
 :::summary
-- Abstract class: fields, constructors, methods with bodies; a class can `extend` only one. Use it when subclasses of one family share code and state.
-- Interface: a "what you can do" contract with no instance state; a class can `implement` many. Java 8 added `default`/`static` methods, Java 9 `private` ones.
-- Two interfaces with the same default method: the class must override it and can delegate with `A.super.method()`. A class method always beats a default.
-- Sealed interfaces (Java 17) restrict who may implement them, so the compiler checks that a `switch` covers every case.
-- Initialization order: static before instance, parent before child, initializers before the constructor body. The static part runs only once.
-- Trap #1: a parent constructor calls a method the subclass overrides, and the override reads subclass fields that are still `null`/`0`.
+- Abstract class: fields, constructors, methods with bodies; a class can `extend` only one.
+- Interface: a "what you can do" contract with no state; a class can `implement` many.
+- Java 8 gave interfaces `default`/`static` methods, Java 9 `private` ones.
+- Two clashing default methods: the class must override, delegating with `A.super.method()`.
+- Sealed interfaces (Java 17) let the compiler check a `switch` covers every case.
+- Initialization: static before instance, parent before child, initializers before the constructor body.
+- Trap #1: a parent constructor calls an override that reads child fields still `null`/`0`.
 
-**Picture it:** an interface is a power-socket standard, an abstract class is the shared chassis of one product line. Any device with the right plug fits the socket, but only machines from the same line share the chassis.
+**Picture it:** an interface is a power-socket standard; an abstract class is the shared chassis of one product line.
 :::
 
 ::::sheet
@@ -95,9 +96,9 @@ flowchart TD
 
 ## 1. Abstraction
 
-**Key idea:** abstraction keeps only the core behavior the caller needs and hides the implementation. Java has two tools: an abstract class for a family of classes that share code, and an interface for a capability that unrelated classes can have.
+**Key idea:** an abstract class serves a family of classes sharing code; an interface serves a capability that unrelated classes can have.
 
-An **abstract class** can mix abstract methods (no body) with implemented ones, and can have fields and constructors. You can't `new` it directly, and concrete subclasses must implement every abstract method. Its constructor still runs when a subclass is created, through the `super(...)` chain (constructor chaining: a child constructor calls the parent's first).
+An **abstract class** mixes abstract and implemented methods and has fields and constructors. You can't `new` it; its constructor runs through the `super(...)` chain when a subclass is created.
 
 ```java
 public abstract class Employee {
@@ -113,13 +114,15 @@ public abstract class Employee {
 }
 ```
 
-`payslip()` above is a **Template Method**: the parent fixes the skeleton of the algorithm (`final`) and subclasses fill in the missing step. A few rules that come up in interviews:
+`payslip()` is a **Template Method**: the parent fixes the skeleton (`final`), subclasses fill in the missing step.
 
-- A class with at least one abstract method must be declared `abstract`. The reverse isn't required: an abstract class may have no abstract methods at all, just to forbid direct `new`.
-- An abstract method has no body (it ends with `;`) and can't be `private`, `static` or `final`, since all three would stop subclasses from overriding it.
-- A subclass that doesn't implement every abstract method must itself be abstract.
+| Rule | Detail |
+| --- | --- |
+| Has an abstract method | Class must be `abstract`; the reverse isn't required |
+| Abstract method | No body (ends with `;`), can't be `private`, `static`, `final` |
+| Subclass misses one | It must be abstract too |
 
-An **interface** is a contract describing "what you can do", and a class can implement many of them. Interfaces are the right tool for defining a common type across **unrelated** classes (`Comparable`, `AutoCloseable`, `Runnable`).
+An **interface** is a "what you can do" contract, the right tool for a common type across **unrelated** classes (`Comparable`, `AutoCloseable`, `Runnable`).
 
 ```java
 public interface Notifier {
@@ -134,9 +137,7 @@ public interface Notifier {
 ```
 
 :::til[Interfaces can have `default`, `static` and `private` methods]{level=junior}
-**Common misconception:** "interfaces only contain abstract methods" was true only up to Java 7. Java 8 added `default` and `static` methods, and Java 9 added `private` methods. Interfaces still have **no instance state** (no regular fields) and no constructors.
-
-Default methods exist to **evolve** a published interface without breaking existing implementations: Java 8 added them so `Collection` could gain `stream()`.
+"Interfaces only contain abstract methods" was true only up to Java 7. Java 8 added `default` and `static`, Java 9 `private`. Still **no instance state** and no constructors.
 :::
 
 :::tradeoff[Abstract class vs interface]{level=junior}
@@ -148,12 +149,10 @@ Default methods exist to **evolve** a published interface without breaking exist
 | Inheritance | A class `extends` only one | A class `implements` many |
 | Member access | Anything | `public` by default |
 | Use it when | Subclasses of one family share code and state | Defining a capability or contract for unrelated classes |
-
-What they share: both express abstraction, both can be used as types (for variables and parameters), and neither can be instantiated directly.
 :::
 
 :::pitfall[Two interfaces with the same default method force the class to override it]{level=mid}
-When a class implements two interfaces with default methods of the same signature, the compiler reports `types A and B are incompatible` and makes the class override the method. Inside the override, call each interface's version with `A.super.method()`:
+The compiler reports `types A and B are incompatible` and forces an override; call each version with `A.super.method()`.
 
 ```java
 interface A { default String hello() { return "A"; } }
@@ -164,12 +163,12 @@ class C implements A, B {
 }
 ```
 
-When there's no conflict, precedence rules apply: a class method (including one inherited from a superclass) always beats an interface default ("class wins"), and a more specific interface beats its parent. That's how Java solves the "diamond problem" (inheriting the same thing through two branches, with no way to pick one) for behavior, while still not allowing multiple inheritance of state.
+With no conflict, a class method always beats a default ("class wins").
 :::
 
-On the backend, **interfaces win by a wide margin**. Code that depends on an interface (`PaymentGateway`) instead of a concrete class (`StripeGateway`) can swap implementations and mock them in tests. That is the foundation of [Dependency Injection](/en/posts/ioc-va-dependency-injection).
+On the backend **interfaces win by a wide margin**: depending on `PaymentGateway` instead of `StripeGateway` makes implementations swappable and mockable. That's the base of [Dependency Injection](/en/posts/ioc-va-dependency-injection).
 
-Java 17 added **sealed** interfaces and classes: only the classes listed in `permits` may implement them. So the compiler knows every case and checks that a `switch` handles them all (exhaustiveness):
+**Sealed** (Java 17): only classes listed in `permits` may implement, so the compiler checks a `switch` handles every case (exhaustiveness).
 
 ```java
 public sealed interface PaymentResult permits Success, Failure { }
@@ -182,16 +181,26 @@ String message = switch (result) {      // the compiler knows every case is hand
 };
 ```
 
+::::deep[Default-method precedence and what both share]
+- Both express abstraction, both can be used as types (variables, parameters), and neither can be instantiated directly.
+- An abstract class with no abstract methods is legal, just to forbid direct `new`. Abstract methods can't be `private`, `static` or `final` because all three would stop subclasses from overriding.
+- "Class wins" includes methods inherited from a superclass; a more specific interface beats its parent.
+- That's how Java solves the "diamond problem" (inheriting the same thing through two branches) for behavior, while still not allowing multiple inheritance of state.
+- Default methods exist to **evolve** a published interface without breaking existing implementations: Java 8 added them so `Collection` could gain `stream()`.
+::::
+
 ## 2. Initialization order
 
-**Key idea:** static before instance, parent before child, initializers before the constructor body. The static part runs only once, when the class is first loaded.
+**Key idea:** static before instance, parent before child, initializers before the constructor body; static runs only once.
 
-The first time you run `new Child()`, Java goes through these steps:
+The first `new Child()`:
 
-1. **Load and initialize the classes** (once per class): the parent class is initialized first, so `Parent`'s `static { }` blocks and static field initializers run, then `Child`'s, each in source order.
-2. **Allocate the object**: every field starts at its default value (`0`, `false`, `null`).
-3. **`Child`'s constructor calls `super(...)`** (explicitly or implicitly), so `Parent`'s part runs first: its field initializers and `{ }` blocks in source order, then the body of `Parent`'s constructor.
-4. Back in `Child`: its field initializers and `{ }` blocks, then the body of `Child`'s constructor.
+| Step | What runs |
+| --- | --- |
+| 1 | Load classes (once): `Parent`'s `static { }` blocks and static fields, then `Child`'s, in source order |
+| 2 | Allocate the object: fields start at defaults (`0`, `false`, `null`) |
+| 3 | `Child`'s constructor calls `super(...)`: `Parent`'s initializers, `{ }` blocks, then constructor body |
+| 4 | `Child`'s initializers, `{ }` blocks, then constructor body |
 
 ```java
 class Parent {
@@ -209,10 +218,8 @@ new Child();   // prints 1 → 6
 new Child();   // the second time prints only 3 → 6: the static part already ran
 ```
 
-Think of building a housing estate: the shared foundation (static) is poured once, then each house gets its lower floor (parent) before its upper floor (child).
-
 :::pitfall[Calling an overridable method from a constructor exposes uninitialized subclass fields]{level=senior}
-The parent's constructor runs **before** the subclass fields are assigned. If it calls a method the subclass overrides, dynamic dispatch (picking the method by the object's runtime type) still chooses the subclass version. That version reads its own fields while they still hold default values.
+The parent constructor runs **before** subclass fields are assigned, yet dynamic dispatch still picks the subclass override, which reads fields still at defaults.
 
 ```java
 class Parent {
@@ -228,10 +235,15 @@ class Child extends Parent {
 new Child();
 ```
 
-One confusing exception: a `final` primitive/String field initialized with a constant (`final int size = 42;`) does read as `42`, because the compiler inlined the constant.
-
-How to avoid it: call only `private`, `static` or `final` methods from a constructor; if setup depends on the subclass, use a factory method or a template method invoked *after* construction. This is an *Effective Java* rule, and it is also why `this` should never escape a constructor (registering listeners, starting threads).
+Fix: call only `private`, `static` or `final` methods from a constructor; subclass-dependent setup goes in a factory method invoked *after* construction.
 :::
+
+::::deep[The `final` constant exception and the Effective Java rule]
+- A `final` primitive/String field initialized with a constant (`final int size = 42;`) does read as `42`, because the compiler inlined the constant.
+- Dynamic dispatch picks the method by the object's runtime type. A template method invoked after construction also works instead of a factory method.
+- This is an *Effective Java* rule, and it's why `this` should never escape a constructor (registering listeners, starting threads).
+- Think of a housing estate: the shared foundation (static) is poured once, then each house gets its lower floor (parent) before the upper one (child). A second `new Child()` runs only the instance part.
+::::
 
 ## Exercises
 
@@ -239,7 +251,7 @@ All solutions were run on JDK 21.
 
 ### 1. A hotel management system
 
-Requirements: entities such as receptionists, housekeepers, managers, the hotel and its rooms; at least one abstract class, at least two interfaces, and at least one overridden and one overloaded method. Features: configure rooms, configure staff, assign rooms to a staff member, list the rooms a staff member looks after, and compute salary from the number of assigned rooms and a weight.
+**Task:** receptionists, housekeepers, managers, the hotel and its rooms; at least one abstract class, two interfaces, one overridden and one overloaded method. Features: configure rooms and staff, assign rooms to a staff member, list a staff member's rooms, compute salary from assigned rooms and a weight.
 
 ```mermaid
 classDiagram
@@ -370,13 +382,13 @@ Example: a housekeeper with a base salary of 6,000,000 who looks after one STAND
 
 Design points worth raising in an interview:
 
-- `Hotel.payroll()` has no `if` on the employee type at all, thanks to polymorphism. A new employee type means just a new class.
-- Only employees implementing `RoomAssignable` can be assigned rooms, so `Receptionist` isn't forced to carry a meaningless `assign` method. That is the **Interface Segregation Principle** (don't make a class depend on methods it doesn't use).
-- Money uses `BigDecimal`. In a real system, the salary rules would move into a separate `SalaryPolicy`, so they can change without touching the employee classes.
+- `Hotel.payroll()` has no `if` on the employee type thanks to polymorphism; a new type is just a new class.
+- Only `RoomAssignable` employees get rooms, so `Receptionist` carries no meaningless `assign`: the **Interface Segregation Principle**.
+- Money uses `BigDecimal`; a real system would move salary rules into a `SalaryPolicy`.
 
 ### 2. Lab 06: an abstract `Person` class and a `Trainable` interface
 
-**Task:** an abstract `Person` class has a name, an age, a constructor, getters/setters, a method that introduces the person ("My name is ..., I am ... years old.") and an abstract `work()` method. A `Trainable` interface has a method for attending training on a topic and a default method that thanks everyone after the session. Two subclasses, an engineer (with a specialty) and a manager (with a team size), both implement `Trainable` and print their own work and training lines. In `main`, build a `Person[]` holding both kinds, loop over it calling the introduction and `work()`, and if an element is `Trainable`, cast it and call the training method and the thank-you.
+**Task:** an abstract `Person` has a name, an age, a constructor, getters/setters, an introduction ("My name is ..., I am ... years old.") and an abstract `work()`. A `Trainable` interface has a method for attending training on a topic and a default thank-you method. An engineer (specialty) and a manager (team size) implement `Trainable`. In `main`, loop over a `Person[]` calling the introduction and `work()`; if an element is `Trainable`, cast it and call the training and thank-you.
 
 ::::deep[Solution to Lab 06: code, output and what to notice]
 ```java
@@ -493,19 +505,19 @@ What to notice:
 - In the loop, `introduce()`/`work()` are dynamic dispatch; `p instanceof Trainable t` (Java 16) combines the check and the cast, replacing `if (p instanceof Trainable) { Trainable t = (Trainable) p; ... }`.
 ::::
 
-What a senior reviewer would say about this solution:
+Review notes on this solution:
 
-- The `instanceof`-then-downcast (casting down to a subtype) is what the task asks for, to practice the syntax. Real code should take a `List<Trainable>` directly, or filter once at the boundary: `people.stream().filter(Trainable.class::isInstance).map(Trainable.class::cast)`. Scattered downcasts signal missing polymorphism (see [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh)).
-- Pairing topics with people through the index of a parallel array (`topics[i]`) breaks easily; put them together in a `record TrainingPlan(Person person, String topic)`.
-- Default methods are exactly the tool for **evolving** a published interface without breaking existing implementations; Java 8 added them so `Collection` could gain `stream()` without breaking every implementation out there.
+- The `instanceof`-then-downcast is what the task asks for, to practice syntax. Real code should take a `List<Trainable>` or filter once at the boundary: `people.stream().filter(Trainable.class::isInstance).map(Trainable.class::cast)`. Scattered downcasts signal missing polymorphism ([part 3](/en/posts/ke-thua-dong-goi-va-da-hinh)).
+- Pairing topics through a parallel array index (`topics[i]`) breaks easily; use a `record TrainingPlan(Person person, String topic)`.
 
 ## Remember
 
-- Explain when to pick an abstract class versus an interface, and why the backend uses interfaces more.
-- Know which kinds of methods interfaces gained in Java 8/9, and what interfaces still can't have.
-- Resolve two interfaces bringing the same default method, and state the "class wins" rule.
-- Write out what static blocks, instance blocks and constructors print when you call `new Child()` twice.
-- Explain why you shouldn't call an overridable method from a constructor, and what to do instead.
+- [ ] Abstract class: one family sharing code and state; interface: a shared capability.
+- [ ] Interfaces have `default`, `static` (Java 8), `private` (Java 9), but no state.
+- [ ] Clashing defaults: override and call `A.super.method()`; class wins.
+- [ ] Sealed + record + switch: the compiler checks every case.
+- [ ] Static before instance, parent before child; a second `new Child()` skips static.
+- [ ] Never call an overridable method from a constructor; use a factory method.
 
 ## Useful phrases for interviews
 

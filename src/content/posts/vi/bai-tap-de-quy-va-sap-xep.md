@@ -11,7 +11,7 @@ tags: [recursion, sorting, time-complexity, memoization, two-pointers]
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · **4. Đệ quy và sắp xếp** · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Bài này ôn nhanh sắp xếp, tìm kiếm, rồi tập trung vào đệ quy: độ phức tạp, memoization, khử đệ quy bằng stack. Đọc xong, bạn trả lời được các câu hỏi vặn ở phỏng vấn và làm được hai bài tập đi kèm. Nền tảng Big-O ở bài [Thuật toán cơ bản](/posts/thuat-toan-co-ban); nên tự làm bài tập trước rồi mới mở lời giải.
+Bài này ôn nhanh sắp xếp, tìm kiếm, rồi đi sâu vào đệ quy: độ phức tạp, memoization, khử đệ quy bằng stack. Nền tảng Big-O ở bài [Thuật toán cơ bản](/posts/thuat-toan-co-ban). Nên tự làm hai bài tập trước rồi mới mở lời giải.
 
 :::summary
 - Độ phức tạp hàm đệ quy: viết hệ thức truy hồi T(n), ví dụ T(n) = T(n/2) + O(1) cho O(log n).
@@ -108,10 +108,10 @@ Hai thuật toán khác nhau vì số nguyên thuỷ bằng nhau không phân bi
 
 ## 1. Ôn tập thuật toán
 
-**Ý chính:** nhớ thứ tự các lớp độ phức tạp và bảng sắp xếp bên dưới; merge sort và heap sort luôn O(n log n), quick sort xấu nhất O(n²).
+**Ý chính:** merge sort và heap sort luôn O(n log n), quick sort xấu nhất O(n²).
 
 - **Các lớp** (tốt đến tệ): O(1), O(log n), O(n), O(n log n), O(n²), O(2ⁿ), O(n!).
-- Có độ phức tạp **thời gian** và **không gian**, và ba trường hợp tốt nhất / trung bình / xấu nhất. Big-O thường nói về xấu nhất hoặc khấu hao (amortized — chi phí trung bình qua nhiều lần chạy).
+- Có độ phức tạp **thời gian** và **không gian**; ba trường hợp tốt nhất / trung bình / xấu nhất. Big-O thường nói về xấu nhất hoặc khấu hao (amortized: chi phí trung bình qua nhiều lần chạy).
 - **Ổn định** (stable): các phần tử có khoá bằng nhau giữ nguyên thứ tự ban đầu.
 
 | Thuật toán sắp xếp | Tốt nhất | Trung bình | Xấu nhất | Bộ nhớ thêm | Ổn định |
@@ -140,11 +140,11 @@ Hai thuật toán khác nhau vì số nguyên thuỷ bằng nhau không phân bi
 
 ## 2. Đệ quy dưới góc nhìn senior
 
-**Ý chính:** phỏng vấn hay hỏi ba điều: độ phức tạp, tối ưu khi bài toán con lặp lại, và tránh `StackOverflowError`.
+**Ý chính:** phỏng vấn hay hỏi ba điều: độ phức tạp, bài toán con lặp lại, và `StackOverflowError`.
 
 ### 2.1 Độ phức tạp của hàm đệ quy
 
-**Ý chính:** viết **hệ thức truy hồi** T(n) từ số lời gọi con và việc làm ở mỗi tầng, rồi khớp với một dạng quen thuộc. Hệ thức truy hồi là công thức thời gian theo chính nó với đầu vào nhỏ hơn.
+**Ý chính:** viết **hệ thức truy hồi** T(n) (thời gian tính theo chính nó với đầu vào nhỏ hơn) rồi khớp với dạng quen thuộc.
 
 | Hệ thức | Ví dụ | Thời gian | Độ sâu stack |
 | --- | --- | --- | --- |
@@ -154,23 +154,20 @@ Hai thuật toán khác nhau vì số nguyên thuỷ bằng nhau không phân bi
 | T(n) = T(n − 1) + O(n) | `reverseNaive` (tạo chuỗi mới mỗi tầng), selection sort đệ quy | O(n²) | O(n) |
 | T(n) = T(n − 1) + T(n − 2) + O(1) | Fibonacci đệ quy thuần | O(φⁿ) ≈ O(1,618ⁿ) | O(n) |
 
-Hai điều hay bị quên:
-
-- **Bộ nhớ của đệ quy gồm cả stack**, nên `sum(n)` tốn O(n) bộ nhớ dù không cấp phát gì.
-- Với chia để trị, cái quyết định là *số nhánh* × *kích thước mỗi nhánh*, không chỉ "có chia đôi".
+- **Bộ nhớ của đệ quy gồm cả stack**: `sum(n)` tốn O(n) bộ nhớ dù không cấp phát gì.
+- Chia để trị: cái quyết định là *số nhánh* × *kích thước mỗi nhánh*, không chỉ "có chia đôi".
 
 ### 2.2 Memoization: khi các bài toán con lặp lại
 
-**Ý chính:** bài toán con lặp lại thì nhớ kết quả (memoization), độ phức tạp sụp từ mũ xuống tuyến tính. Đó là gốc của quy hoạch động.
+**Ý chính:** bài toán con lặp lại thì nhớ kết quả, độ phức tạp sụp từ mũ xuống tuyến tính; đó là gốc của quy hoạch động.
 
-Fibonacci đệ quy thuần tính `fib(28)` hai lần, `fib(27)` ba lần, và cứ thế nhân lên (`fib(30)` tốn 2,7 triệu lời gọi). Giống làm bài mà không ghi nháp: câu nào cũng tính lại từ đầu.
+Fibonacci đệ quy thuần tính `fib(28)` hai lần, `fib(27)` ba lần, cứ thế nhân lên (`fib(30)` tốn 2,7 triệu lời gọi).
 
 | Cách viết | Thời gian | Bộ nhớ |
 | --- | --- | --- |
 | `fibNaive` | O(2ⁿ) | O(n) stack |
 | `fibMemo` (top-down) | O(n) | O(n) mảng + O(n) stack |
 | `fibIter` (bottom-up, hai biến) | O(n) | O(1), không stack |
-
 
 ::::deep[Code ba cách viết Fibonacci]
 ```java
@@ -201,13 +198,16 @@ static long fibIter(int n) {
 ```
 ::::
 
-Cùng hai cách đó áp cho bài khó hơn (đổi tiền, dãy con tăng dài nhất, LCS, knapsack) có ở [bài luyện phỏng vấn đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong). Với các bài đó, định nghĩa `dp[...]` bằng lời trước khi viết công thức.
+Bài khó hơn (đổi tiền, dãy con tăng dài nhất, LCS, knapsack) ở [bài đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong); định nghĩa `dp[...]` bằng lời trước khi viết công thức.
 
 :::tradeoff[Memoization (top-down) hay tabulation (bottom-up)]{level=mid}
-- **Memoization**: giữ dạng đệ quy, thêm bộ nhớ đệm. Dễ viết, chỉ tính trạng thái cần, nhưng tốn stack O(độ sâu), có thể tràn khi n lớn.
-- **Tabulation**: vòng lặp từ trường hợp nhỏ lên. Không dùng stack, thường rút gọn bộ nhớ, nhưng phải tự xác định thứ tự tính và có thể tính cả trạng thái không cần.
+| | Memoization | Tabulation |
+| --- | --- | --- |
+| Cách làm | Giữ đệ quy, thêm bộ nhớ đệm | Vòng lặp từ trường hợp nhỏ lên |
+| Được | Dễ viết, chỉ tính trạng thái cần | Không dùng stack, thường rút gọn được bộ nhớ |
+| Mất | Stack O(độ sâu), có thể tràn khi n lớn | Tự xác định thứ tự tính, có thể tính cả trạng thái không cần |
 
-Phỏng vấn: viết memoization trước cho đúng, rồi đề xuất chuyển sang tabulation khi n lớn.
+Phỏng vấn: viết memoization cho đúng trước, rồi đề xuất tabulation khi n lớn.
 :::
 
 :::pitfall[Gọi đệ quy bên trong HashMap.computeIfAbsent ném ConcurrentModificationException]{level=senior}
@@ -221,15 +221,15 @@ Dùng `get` rồi `put` tách rời, hoặc dùng mảng như `fibMemo`.
 
 ### 2.3 Khử đệ quy bằng stack tường minh
 
-**Ý chính:** khi độ sâu đệ quy phụ thuộc dữ liệu, đẩy "việc còn phải làm" vào một `ArrayDeque` trên heap và lặp đến khi rỗng. Java không tối ưu tail call, nên đây là cách chắc chắn.
+**Ý chính:** độ sâu phụ thuộc dữ liệu thì đẩy "việc còn phải làm" vào `ArrayDeque` trên heap; Java không tối ưu tail call.
 
-Dữ liệu có độ sâu tuỳ ý (cây danh mục, comment lồng nhau, đồ thị phụ thuộc) có thể làm sập service. Cây suy biến sâu 100.000 tầng làm bản đệ quy ném `StackOverflowError`, bản vòng lặp vẫn chạy.
+Cây danh mục, comment lồng nhau, đồ thị phụ thuộc có độ sâu tuỳ ý: cây suy biến sâu 100.000 tầng làm bản đệ quy ném `StackOverflowError`, bản vòng lặp vẫn chạy.
 
-Quy tắc chuyển đổi:
-
-- Mỗi lời gọi đệ quy thành một lần `push`; thân hàm thành phần xử lý sau `pop`.
-- Cần kết quả hậu tố (tính con xong mới tính cha): đẩy thêm một đánh dấu "đã thăm con", hoặc dùng hai stack.
-- Với đồ thị: thêm tập `visited`, nếu không dữ liệu có chu trình sẽ lặp vô tận dù đã khử đệ quy.
+| Đệ quy | Vòng lặp + stack |
+| --- | --- |
+| Mỗi lời gọi đệ quy | Một lần `push`; thân hàm là phần xử lý sau `pop` |
+| Kết quả hậu tố (con xong mới tới cha) | Đẩy thêm đánh dấu "đã thăm con", hoặc dùng hai stack |
+| Duyệt đồ thị | Thêm tập `visited`, không thì chu trình lặp vô tận |
 
 ::::deep[Code đếm cây danh mục: đệ quy và stack tường minh]
 ```java
@@ -350,10 +350,8 @@ public final class RecursionDrills {
 ```
 ::::
 
-Những điều cần biết khi dùng đệ quy trong Java:
-
 :::pitfall[Đệ quy sâu ném StackOverflowError và Java không tối ưu tail call]{level=mid}
-Mỗi lời gọi chiếm một **stack frame** (ô nhớ chứa tham số và biến cục bộ của lời gọi). Stack mặc định cỡ 512 KB–1 MB mỗi thread, nên đệ quy sâu vài chục nghìn tầng (`sum(100_000)`) ném `StackOverflowError`. Java **không** tối ưu đệ quy đuôi (tail call — lời gọi đệ quy là việc cuối cùng của hàm), nên viết dạng đó cũng không cứu được.
+Mỗi lời gọi chiếm một **stack frame** (tham số và biến cục bộ). Stack mặc định cỡ 512 KB–1 MB mỗi thread, nên vài chục nghìn tầng (`sum(100_000)`) là ném `StackOverflowError`. Java **không** tối ưu đệ quy đuôi (tail call: lời gọi đệ quy là việc cuối cùng của hàm), nên viết dạng đó cũng không cứu được.
 :::
 
 ::::deep[Thêm: tràn số long và chọn đệ quy hay vòng lặp]
@@ -411,11 +409,12 @@ public class MaxMinOrder {
 
 ## Ghi nhớ
 
-- Viết được hệ thức truy hồi cho lũy thừa nhanh, merge sort, Fibonacci đệ quy thuần và suy ra thời gian, độ sâu stack.
-- Giải thích được vì sao gọi `pow(x, n/2)` hai lần làm mất lợi thế O(log n).
-- Biết khi nào dùng memoization, khi nào chuyển sang tabulation, và vì sao không memoize bằng `computeIfAbsent`.
-- Chuyển được một hàm đệ quy duyệt cây sang vòng lặp với `ArrayDeque`, kể cả khi có chu trình.
-- Giải thích được vì sao `Arrays.sort` dùng thuật toán khác nhau cho `int[]` và `Object[]`.
+- [ ] Viết được T(n) cho lũy thừa nhanh, merge sort, Fibonacci thuần; suy ra thời gian và độ sâu stack.
+- [ ] Gọi `pow(x, n/2)` hai lần là mất lợi thế O(log n).
+- [ ] Bài toán con lặp: memoization trước, tabulation khi n lớn; không memoize bằng `computeIfAbsent`.
+- [ ] Độ sâu theo dữ liệu: vòng lặp + `ArrayDeque`, có chu trình thì thêm `visited`.
+- [ ] `Arrays.sort`: `int[]` dùng Dual-Pivot Quicksort, `Object[]` dùng TimSort ổn định.
+- [ ] `long` tràn im lặng: `Math.multiplyExact` hoặc `BigInteger`.
 
 ## Từ vựng tiếng Anh
 

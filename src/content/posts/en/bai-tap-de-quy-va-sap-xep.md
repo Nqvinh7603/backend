@@ -11,7 +11,7 @@ tags: [recursion, sorting, time-complexity, memoization, two-pointers]
 
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · **4. Recursion and sorting** · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-This post quickly reviews sorting and searching, then focuses on recursion: complexity, memoization, and replacing recursion with an explicit stack. Afterwards you can handle the usual interview follow-ups and solve the two exercises that come with it. Big-O basics are in [Basic algorithms](/en/posts/thuat-toan-co-ban); try the exercises yourself before opening the solutions.
+This post quickly reviews sorting and searching, then goes deep on recursion: complexity, memoization, and replacing recursion with an explicit stack. Big-O basics are in [Basic algorithms](/en/posts/thuat-toan-co-ban). Try the two exercises yourself before opening the solutions.
 
 :::summary
 - Complexity of a recursive function: write the recurrence T(n), e.g. T(n) = T(n/2) + O(1) gives O(log n).
@@ -108,10 +108,10 @@ Two different algorithms, because equal primitives are indistinguishable while e
 
 ## 1. Algorithms review
 
-**Key idea:** remember the order of the complexity classes and the sorting table below; merge sort and heap sort are always O(n log n), quick sort's worst case is O(n²).
+**Key idea:** merge sort and heap sort are always O(n log n); quick sort's worst case is O(n²).
 
 - **Classes** (best to worst): O(1), O(log n), O(n), O(n log n), O(n²), O(2ⁿ), O(n!).
-- There's **time** and **space** complexity, and best / average / worst cases. Big-O usually means the worst or amortised case (amortised: the average cost over many operations).
+- There's **time** and **space** complexity; best / average / worst cases. Big-O usually means the worst or amortised case (amortised: the average cost over many operations).
 - **Stable**: elements with equal keys keep their original order.
 
 | Sorting algorithm | Best | Average | Worst | Extra space | Stable |
@@ -140,11 +140,11 @@ Two different algorithms, because equal primitives are indistinguishable while e
 
 ## 2. Recursion, the senior view
 
-**Key idea:** interviews ask three things: the complexity, how to optimise when subproblems repeat, and how to avoid `StackOverflowError`.
+**Key idea:** interviews ask three things: complexity, repeated subproblems, and `StackOverflowError`.
 
 ### 2.1 The complexity of a recursive function
 
-**Key idea:** write the **recurrence** T(n) from the number of recursive calls and the work per level, then match it to a familiar shape. A recurrence expresses the running time in terms of itself on smaller input.
+**Key idea:** write the **recurrence** T(n) (running time in terms of itself on smaller input), then match it to a familiar shape.
 
 | Recurrence | Example | Time | Stack depth |
 | --- | --- | --- | --- |
@@ -154,16 +154,14 @@ Two different algorithms, because equal primitives are indistinguishable while e
 | T(n) = T(n − 1) + O(n) | `reverseNaive` (a new string per level), recursive selection sort | O(n²) | O(n) |
 | T(n) = T(n − 1) + T(n − 2) + O(1) | naive Fibonacci | O(φⁿ) ≈ O(1.618ⁿ) | O(n) |
 
-Two things people forget:
-
-- **Recursion's memory includes the stack**, so `sum(n)` uses O(n) memory without allocating anything.
-- For divide and conquer, what matters is *number of branches* × *size of each branch*, not just "it halves the input".
+- **Recursion's memory includes the stack**: `sum(n)` uses O(n) memory without allocating anything.
+- Divide and conquer: what matters is *number of branches* × *size of each branch*, not just "it halves the input".
 
 ### 2.2 Memoization: when subproblems repeat
 
-**Key idea:** when subproblems repeat, remember their results (memoization) and the complexity collapses from exponential to linear. That's the root of dynamic programming.
+**Key idea:** when subproblems repeat, remember their results and the complexity collapses from exponential to linear; that's the root of dynamic programming.
 
-Naive Fibonacci computes `fib(28)` twice, `fib(27)` three times, and so on (`fib(30)` takes 2.7 million calls). Like doing homework without scratch notes: every question is worked out from scratch.
+Naive Fibonacci computes `fib(28)` twice, `fib(27)` three times, and so on (`fib(30)` takes 2.7 million calls).
 
 | Version | Time | Memory |
 | --- | --- | --- |
@@ -201,13 +199,16 @@ static long fibIter(int n) {
 ```
 ::::
 
-The same two styles applied to harder problems (coin change, longest increasing subsequence, LCS, knapsack) are in the [graphs and dynamic programming interview post](/en/posts/do-thi-va-quy-hoach-dong). For those, define `dp[...]` in words before writing the formula.
+Harder problems (coin change, longest increasing subsequence, LCS, knapsack) are in the [graphs and dynamic programming post](/en/posts/do-thi-va-quy-hoach-dong); define `dp[...]` in words before writing the formula.
 
 :::tradeoff[Memoization (top-down) or tabulation (bottom-up)]{level=mid}
-- **Memoization**: keeps the recursive shape and adds a cache. Easy to write, computes only the states you need, but uses O(depth) stack and can overflow for large n.
-- **Tabulation**: a loop from the small cases up. No stack, often less memory, but you work out the evaluation order yourself and may compute states you never need.
+| | Memoization | Tabulation |
+| --- | --- | --- |
+| How | Keep the recursion, add a cache | A loop from the small cases up |
+| Gain | Easy to write, computes only the states you need | No stack, often less memory |
+| Cost | O(depth) stack, can overflow for large n | You work out the evaluation order, may compute states you never need |
 
-In an interview: write the memoized version first to get it right, then offer to convert it to tabulation for large n.
+In an interview: get the memoized version right first, then offer tabulation for large n.
 :::
 
 :::pitfall[Recursing inside HashMap.computeIfAbsent throws ConcurrentModificationException]{level=senior}
@@ -221,15 +222,15 @@ Use a separate `get` then `put`, or an array like `fibMemo`.
 
 ### 2.3 Replacing recursion with an explicit stack
 
-**Key idea:** when recursion depth depends on the data, push the "work still to do" onto an `ArrayDeque` on the heap and loop until it's empty. Java doesn't optimise tail calls, so this is the reliable fix.
+**Key idea:** when depth depends on the data, push the "work still to do" onto an `ArrayDeque` on the heap; Java doesn't optimise tail calls.
 
-Data of arbitrary depth (category trees, nested comments, dependency graphs) can take a service down. A degenerate tree 100,000 levels deep makes the recursive version throw `StackOverflowError`, while the loop keeps working.
+Category trees, nested comments and dependency graphs have arbitrary depth: a degenerate tree 100,000 levels deep makes the recursive version throw `StackOverflowError`, while the loop keeps working.
 
-The conversion rule:
-
-- Each recursive call becomes a `push`; the function body becomes the processing after a `pop`.
-- For post-order results (children before the parent): push an extra "children visited" marker, or use two stacks.
-- For graphs: add a `visited` set, otherwise cyclic data loops forever even without recursion.
+| Recursion | Loop + stack |
+| --- | --- |
+| Each recursive call | One `push`; the function body is the processing after a `pop` |
+| Post-order results (children before the parent) | Push an extra "children visited" marker, or use two stacks |
+| Graph traversal | Add a `visited` set, otherwise cycles loop forever |
 
 ::::deep[Code for counting a category tree: recursive and explicit stack]
 ```java
@@ -350,10 +351,8 @@ public final class RecursionDrills {
 ```
 ::::
 
-What to keep in mind with recursion in Java:
-
 :::pitfall[Deep recursion throws StackOverflowError and Java doesn't optimise tail calls]{level=mid}
-Each call takes a **stack frame** (the memory slot holding that call's parameters and local variables). The default stack is around 512 KB–1 MB per thread, so recursion a few tens of thousands of levels deep (`sum(100_000)`) throws `StackOverflowError`. Java does **not** optimise tail calls (a tail call is a recursive call that is the function's last action), so rewriting in that form won't save you.
+Each call takes a **stack frame** (its parameters and local variables). The default stack is around 512 KB–1 MB per thread, so a few tens of thousands of levels (`sum(100_000)`) throws `StackOverflowError`. Java does **not** optimise tail calls (a tail call is a recursive call that is the function's last action), so rewriting in that form won't save you.
 :::
 
 ::::deep[More: silent long overflow and choosing recursion or a loop]
@@ -411,11 +410,12 @@ public class MaxMinOrder {
 
 ## Remember
 
-- Can you write the recurrence for fast exponentiation, merge sort and naive Fibonacci, and derive time and stack depth?
-- Can you explain why calling `pow(x, n/2)` twice throws away the O(log n) advantage?
-- Do you know when to memoize, when to switch to tabulation, and why not to memoize with `computeIfAbsent`?
-- Can you turn a recursive tree walk into a loop with `ArrayDeque`, cycles included?
-- Can you explain why `Arrays.sort` uses different algorithms for `int[]` and `Object[]`?
+- [ ] Write T(n) for fast exponentiation, merge sort and naive Fibonacci; derive time and stack depth.
+- [ ] Calling `pow(x, n/2)` twice throws away the O(log n) advantage.
+- [ ] Repeated subproblems: memoize first, tabulate for large n; never memoize with `computeIfAbsent`.
+- [ ] Data-dependent depth: loop + `ArrayDeque`, plus `visited` when there are cycles.
+- [ ] `Arrays.sort`: Dual-Pivot Quicksort for `int[]`, stable TimSort for `Object[]`.
+- [ ] `long` overflows silently: `Math.multiplyExact` or `BigInteger`.
 
 ## Useful phrases for interviews
 

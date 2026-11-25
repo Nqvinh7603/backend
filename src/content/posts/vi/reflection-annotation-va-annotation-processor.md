@@ -133,7 +133,7 @@ Từ JDK 17, `String.class.getDeclaredField("value").setAccessible(true)` ném `
 Chữa: nâng thư viện; tạm thời `--add-opens java.base/java.lang=ALL-UNNAMED`.
 :::
 
-::::deep[Đọc thêm: chi tiết API reflection]
+::::deep[Chi tiết API reflection]
 - Một class chỉ có field `private` cho ra 9 method public (của `Object`) và 0 declared method.
 - `Class.newInstance()` deprecated từ JDK 9 vì nó ném lén checked exception của constructor; dùng `getDeclaredConstructor().newInstance()`.
 - Không có `setAccessible`, đọc field `private` của class khác ném `IllegalAccessException: class A cannot access a member of class Account with modifiers "private"`.
@@ -163,7 +163,7 @@ Chậm vì JIT khó inline, tham số bị boxing, mỗi lần gọi đều ki�
 Thấy `getDeclaredField` trong service thì tìm cách tĩnh: interface, `switch` trên sealed type, map key → lambda.
 :::
 
-::::deep[Đọc thêm: cách đo, JEP 416, chi phí ẩn]
+::::deep[Cách đo, JEP 416 và chi phí ẩn]
 - Reflection lúc chạy còn cần khai báo thêm cho GraalVM native image; sinh code thì IDE phải cấu hình đúng processor. Immutables cũng thuộc nhóm sinh code.
 - Tham số đi qua mảng `Object[]`, kiểm tra cả quyền lẫn kiểu ở mỗi lần gọi.
 - Số trên đo 50 triệu lần gọi, lấy vòng thứ ba, chỉ để thấy bậc độ lớn; số liệu nghiêm túc phải dùng JMH.
@@ -240,7 +240,7 @@ roles        -> [@Refl.Role("ADMIN"), @Refl.Role("OPS")]
 - **Không ai đọc nó**: cần aspect, `BeanPostProcessor`, filter hoặc processor.
 :::
 
-::::deep[Đọc thêm: Spring tìm annotation sâu hơn reflection thuần]
+::::deep[Spring tìm annotation sâu hơn reflection thuần]
 `AnnotatedElementUtils` / `MergedAnnotations` tìm cả annotation trên interface, lớp cha và meta-annotation (annotation đặt trên annotation khác). Nhờ đó `@RestController` (mang `@Controller` và `@ResponseBody`) hoạt động như cả hai. Code tự viết bằng reflection thuần không thấy những thứ này: annotation trên method của interface không tự hiện ở method implement.
 
 - Retention `CLASS` dùng cho một số annotation null-check, công cụ instrument bytecode; `SOURCE` còn có `@SuppressWarnings`; `RUNTIME` còn có `@Transactional`.
@@ -285,7 +285,7 @@ Không khai báo rõ thì class sinh ra không có, build lỗi `cannot find sym
 Chữa: khai báo trong `annotationProcessorPaths` của `maven-compiler-plugin` (hoặc `--processor-path`, `-proc:full`). Lombok, MapStruct, Hibernate metamodel đều cần.
 :::
 
-::::deep[Đọc thêm: chi tiết processor và JDK 21]
+::::deep[Chi tiết processor và JDK 21]
 - Đăng ký qua `META-INF/services` là cơ chế `ServiceLoader`. Maven tự thêm thư mục generated sources vào source path.
 - Spring Boot configuration processor cũng cần khai báo khi nâng JDK.
 - Ném exception trong processor làm `javac` in stack trace khó đọc; `Messager` cho lỗi chỉ đúng dòng.

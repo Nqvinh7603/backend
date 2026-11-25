@@ -11,18 +11,18 @@ tags: [left-join, group-by-having, window-functions, normalization, sargable]
 
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · **5. SQL exercises** · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-This post is a quick database review, then my solutions to 15 SQL questions on a library database; in several places I point out where a common answer goes wrong, and why. After working through it you can write joins and GROUP BY/HAVING correctly and spot three common traps: the LEFT JOIN, `COUNT`, and conditions that can't use an index. The full theory is in the [Databases](/en/posts/database) posts; the 9 questions on the E-Learning database (ratings, lesson progress, locked accounts) are in [part 6](/en/posts/bai-tap-sql-e-learning).
+A quick database review, then 15 SQL questions on a library database, showing where common answers go wrong. Afterwards you write joins and GROUP BY/HAVING correctly and spot three traps: the LEFT JOIN, `COUNT`, and conditions that can't use an index. Theory is in [Databases](/en/posts/database); 9 questions on the E-Learning database (ratings, lesson progress, locked accounts) are in [part 6](/en/posts/bai-tap-sql-e-learning).
 
 :::summary
 - Logical order of a SELECT: FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.
 - `WHERE` filters rows before grouping, `HAVING` filters groups after aggregation.
-- When the task says "including those with none", use a `LEFT JOIN` and count `COUNT(right_column)`, not `COUNT(*)`.
-- Trap #1: a right-table condition in `WHERE` turns a LEFT JOIN into an INNER JOIN. Put it in `ON`.
-- Don't wrap a column in a function (`DATE(col)`, `DATEDIFF`): write a range so the index can be used.
+- "Including those with none": `LEFT JOIN` and count `COUNT(right_column)`, not `COUNT(*)`.
+- Trap #1: a right-table condition in `WHERE` turns a LEFT JOIN into an INNER JOIN; put it in `ON`.
+- Don't wrap a column in a function (`DATE(col)`, `DATEDIFF`): write a range so the index works.
 - "Has ever had one" is an `EXISTS`: no duplicate rows, and it stops at the first match.
 - Trade-off: normalise to avoid update anomalies, denormalise deliberately for fast reads.
 
-**Picture it:** a SELECT is an assembly line: gather the materials (FROM/JOIN), discard some (WHERE), sort into baskets (GROUP BY), throw out the baskets that fail (HAVING), and only then label and order them.
+**Picture it:** a SELECT is an assembly line: gather (FROM/JOIN), discard (WHERE), sort into baskets (GROUP BY), drop failing baskets (HAVING), then label and order.
 :::
 
 ::::sheet
@@ -96,9 +96,9 @@ Wrapping a column in a function (`DATE(col)`, `DATEDIFF`) makes the condition **
 
 ## 1. Database review
 
-**Key idea:** the relationships in the ERD decide what you join through, the join type decides which rows survive, and the logical evaluation order explains why `WHERE` and `HAVING` differ. More in [Databases](/en/posts/database).
+**Key idea:** the ERD decides what you join through, the join type which rows survive, the logical order why `WHERE` differs from `HAVING` ([Databases](/en/posts/database)).
 
-An **ERD** (Entity Relationship Diagram) describes data with **entities** (they become tables), **attributes** (columns, including the primary key) and **relationships**. Each relationship has a **cardinality** (how many rows on one side match one row on the other):
+An **ERD** (Entity Relationship Diagram) has **entities** (tables), **attributes** (columns, including the primary key) and **relationships**. Each relationship has a **cardinality** (how many rows on one side match one on the other):
 
 | Cardinality | Example | Implementation |
 | --- | --- | --- |
@@ -120,10 +120,12 @@ flowchart LR
 
 **GROUP BY, HAVING and aggregate functions:**
 
-- Aggregate functions (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`) collapse many rows into one value.
-- `GROUP BY` splits rows into groups so you aggregate per group.
-- `WHERE` filters **rows before** grouping; `HAVING` filters **groups after** aggregation.
-- `COUNT(*)` counts rows, `COUNT(col)` skips NULLs. That decides the result of a LEFT JOIN.
+| Piece | What it does |
+| --- | --- |
+| `COUNT`, `SUM`, `AVG`, `MIN`, `MAX` | Collapse many rows into one value |
+| `GROUP BY` | Splits rows into groups to aggregate |
+| `WHERE` / `HAVING` | Filters **rows before** grouping / **groups after** aggregation |
+| `COUNT(*)` / `COUNT(col)` | Counts rows / skips NULLs: decides a LEFT JOIN's result |
 
 **The logical order of a SELECT:**
 
@@ -134,9 +136,9 @@ flowchart LR
 
 Consequences:
 
-- You can't use a SELECT alias in WHERE (it doesn't exist yet), but you can in ORDER BY.
-- MySQL relaxes the rules and allows aliases in HAVING. PostgreSQL and standard SQL don't.
-- This is the *logical* order; the optimiser may execute things differently as long as the result is the same.
+- A SELECT alias can't be used in WHERE (it doesn't exist yet), but can in ORDER BY.
+- MySQL allows aliases in HAVING; PostgreSQL and standard SQL don't.
+- This is the *logical* order; the optimiser may run it differently if the result is the same.
 
 **Normalisation** (splitting tables so every fact is stored in one place):
 
@@ -147,14 +149,14 @@ Consequences:
 | **3NF** | 2NF, and no **transitive dependencies** (non-key columns depending on other non-key columns) | `employee(id, dept_id, dept_name)`: `dept_name` depends on `dept_id` | split out a `department` table |
 
 :::tradeoff[Normalise or denormalise deliberately]{level=senior}
-Normalise to avoid update anomalies. **Denormalise deliberately** (pre-computed totals, price snapshots in orders, read models for reports) for fast reads, as long as you know who's responsible for keeping the copies in sync.
+Normalise to avoid update anomalies. **Denormalise deliberately** (pre-computed totals, price snapshots in orders, read models for reports) for fast reads, as long as you know who keeps the copies in sync.
 :::
 
 ## Exercises
 
 ### Exercise 1: SQL on a library database (15 questions)
 
-The task uses a library database: books, publishers, members (library cards), employees and loan invoices. I renamed things to snake_case and **added a `return_date` column**: the questions ask about "not yet returned" and "returned on time", which can't be answered correctly without a return date.
+A library database: books, publishers, members (library cards), employees, loan invoices. Names are snake_case and I **added a `return_date` column**, since the questions ask about "not yet returned" and "returned on time".
 
 ```sql
 publisher(pub_id PK, name, city)
@@ -193,7 +195,7 @@ GROUP BY p.pub_id, p.name;
 ::::
 
 :::pitfall[COUNT(*) after a LEFT JOIN counts an unmatched row as 1]{level=mid}
-When counting across a `LEFT JOIN` (say, books per publisher), use `COUNT(b.book_id)`, not `COUNT(*)`. A publisher with no books still produces one row (with NULLs on the right), so `COUNT(*)` counts it as 1.
+Counting across a `LEFT JOIN`, use `COUNT(b.book_id)`, not `COUNT(*)`. A publisher with no books still produces one row (NULLs on the right), so `COUNT(*)` gives 1.
 :::
 
 **Q3. Books priced above the average, with their publisher.**
@@ -341,7 +343,7 @@ WHERE i.return_date IS NULL
 ::::
 
 :::pitfall[Wrapping a column in a function makes the predicate non-sargable]{level=mid}
-Writing the condition as `due_date < (a constant)` instead of `DATEDIFF(NOW(), due_date) > 7` lets MySQL use an index on `due_date`. An expression that wraps the column is *non-sargable*: the database can't look it up in the index and has to evaluate the function on every row.
+Write `due_date < (a constant)` instead of `DATEDIFF(NOW(), due_date) > 7` so MySQL can use an index on `due_date`. Wrapping the column is *non-sargable*: the database evaluates the function on every row.
 :::
 
 **Q13. How many invoices each employee created today** (including employees with none).
@@ -359,7 +361,7 @@ GROUP BY e.emp_id, e.name;
 ::::
 
 :::pitfall[A WHERE condition on the right-hand table turns a LEFT JOIN into an INNER JOIN]{level=mid}
-The classic LEFT JOIN trap: putting a condition on the right-hand table (say, the invoice date) in `WHERE` removes the left-hand rows with no match (their right-hand columns are NULL). The result can never contain a 0. Conditions on the right-hand table belong in `ON`.
+Filtering the right-hand table (say, the invoice date) in `WHERE` removes left-hand rows with no match (right side NULL), so the result never contains a 0. That condition belongs in `ON`.
 
 Using the range `[today, tomorrow)` instead of `DATE(date_out) = CURDATE()` keeps the index usable (and is correct even if `date_out` is a DATETIME).
 :::
@@ -393,11 +395,12 @@ The task is ambiguous: the average of *all* books, or of *Hanoi* books? I took i
 
 ## Remember
 
-- Can recite the logical evaluation order of a SELECT and explain why an alias can't be used in `WHERE`.
-- Can explain why a right-table condition must go in `ON` when unmatched rows have to be kept.
-- Know when to use `COUNT(*)`, `COUNT(col)` and `COUNT(DISTINCT col)`.
-- Can spot a non-sargable condition and rewrite it as a range.
-- Know when to use `EXISTS` instead of `JOIN ... DISTINCT`, and `RANK` instead of two subqueries.
+- [ ] Logical order: FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY; aliases don't exist in `WHERE` yet.
+- [ ] To keep unmatched rows, right-table conditions go in `ON`.
+- [ ] `COUNT(*)` counts rows, `COUNT(col)` skips NULLs, `COUNT(DISTINCT col)` counts distinct values.
+- [ ] Don't wrap columns in functions; write a range and check with `EXPLAIN`.
+- [ ] "Has ever had one": `EXISTS` instead of `JOIN ... DISTINCT`.
+- [ ] Highest/lowest keeping ties: `RANK` instead of two subqueries.
 
 ## Useful phrases for interviews
 

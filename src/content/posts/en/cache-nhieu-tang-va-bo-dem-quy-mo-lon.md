@@ -14,14 +14,14 @@ tags: [caching, cdn, redis, counter, hyperloglog, bloom-filter]
 The posts on [cache-aside](/en/posts/cache-aside-va-invalidation) and [cache incidents](/en/posts/su-co-cache-avalanche-breakdown-penetration) cover one cache tier in front of a database. This post looks at the system level: which tiers caches live in, how much one Redis can take, and two counter case studies that come up a lot in interviews.
 
 :::summary
-- There's a cache at every tier: client, CDN, reverse proxy, in-service memory, shared cache (Redis), and the database's own buffers. The closer to the client, the cheaper, but the harder to invalidate.
-- Three jobs: speeding up reads, **buffering** (not the same as caching), and **sharing data** between instances.
-- One Redis: ~50K SET/s, ~80K GET/s, and keep each instance ≤ 32 GB. Beyond that, use Cluster.
-- Like/view counters: no `UPDATE ... SET count = count + 1` on the DB; use `HINCRBY` in Redis and flush to the DB in batches.
-- Unread broadcast counts: don't increment for 10 million users; each user keeps a pointer to "how far I've read".
-- Trap #1: believing single-threaded Redis means no races. Only **one command** is atomic; read-then-write from the client still races.
+- There's a cache at every tier, from the client to the database's buffers; closer to the client is cheaper but harder to invalidate.
+- Three jobs: faster reads, **buffering** (not caching), and **sharing data** between instances.
+- One Redis: ~50K SET/s, ~80K GET/s, keep it ≤ 32 GB per instance; beyond that, Cluster.
+- Like/view counters: no `UPDATE ... SET count = count + 1`; use `HINCRBY` and flush to the DB in batches.
+- Unread broadcasts: don't increment for 10 million users; each user keeps a "read up to here" pointer.
+- Trap #1: single-threaded Redis makes only **one command** atomic; client read-then-write still races.
 
-**Picture it:** multi-level caching is like a supply chain: the fridge at home (client), the corner shop (CDN), the district warehouse (Redis), the factory (database). The closer you get it from, the faster, but the harder it is to swap the goods everywhere.
+**Picture it:** the fridge at home (client), the corner shop (CDN), the district warehouse (Redis), the factory (database): the closer, the faster, but the harder to swap the goods everywhere.
 :::
 
 ::::sheet
@@ -92,7 +92,7 @@ Many "fast, low-memory" requirements have a **tailor-made** structure.
 
 ## 1. Where caches live
 
-**Key idea:** each tier caches a different kind of data and is invalidated differently. Pick the tier by asking "how stale can this data be, and who is allowed to see it?"
+**Key idea:** pick the tier by asking "how stale can this data be, and who is allowed to see it?"
 
 | Tier | What it caches | How it's refreshed | Notes |
 | --- | --- | --- | --- |
@@ -103,34 +103,46 @@ Many "fast, low-memory" requirements have a **tailor-made** structure.
 | Remote cache (Redis) | Query results, computed results, shared data | Cache-aside, TTL | Shared by all instances, costs ~0.5 ms of network |
 | Database | Buffer pool, page cache | Self-managed | MySQL 8.0 removed the query cache |
 
-Two common tricks:
-
-- **File names with a content hash** (`app.3f9a1c.js`) + a 1-year TTL: you never need to purge the CDN; new content means a new name.
-- **Local + remote (near cache)**: Caffeine in the JVM with a TTL of a few seconds in front of Redis, for extremely hot keys. The cost: each instance can be a few seconds stale.
-
 :::pitfall[Caching personal responses on the CDN]{level=mid}
-A response with user-specific data (cart, balance) that lacks `Cache-Control: private` or `no-store` can be stored by a CDN/proxy and served to someone else. By default, only cache publicly what is certainly the same for everyone, and set `Vary` correctly (for example by `Accept-Language`).
+A user-specific response (cart, balance) without `Cache-Control: private` or `no-store` can be served by a CDN/proxy to someone else. Only cache publicly what is the same for everyone, and set `Vary` correctly (for example by `Accept-Language`).
 :::
+
+::::deep[Hashed file names and near caches]
+- **File names with a content hash** (`app.3f9a1c.js`) + a 1-year TTL: new content means a new name, so you never need to purge the CDN.
+- **Near cache** (local + remote): Caffeine in the JVM with a TTL of a few seconds in front of Redis, for extremely hot keys. The cost: each instance can be a few seconds stale.
+::::
 
 ## 2. Three jobs and their cost
 
-**Key idea:** a cache isn't only for fast reads. It also works as a buffer and as a place to share data, and each role has its own risks.
+**Key idea:** a cache also works as a buffer and a place to share data, and each role has its own risks.
 
-- **Speeding up**: read from RAM instead of disk and recomputation.
-- **Buffering**: a place to hold data temporarily before passing it to another component, for example collecting counter increments and writing them to the DB in batches. A buffer is not a cache: data in a buffer **doesn't exist** anywhere else yet, so if you lose it, it's really gone. A message queue is a durable buffer.
-- **Sharing data**: instances share sessions, results or replies. For example, request-reply over Kafka uses Redis as a "reply pool" so whichever instance receives the reply can hand it to the instance that's waiting.
+| Job | Example | Risk |
+| --- | --- | --- |
+| Speeding up | Read from RAM instead of disk and recomputation | Drifts from the source |
+| Buffering | Collect counter increments, write to the DB in batches | Data **doesn't exist** anywhere else yet: lose it and it's gone |
+| Sharing data | Sessions, results, a "reply pool" for request-reply over Kafka | One more shared dependency |
 
-The shared costs: data inconsistent with the source, RAM, and network bandwidth (big values). Redis in particular: one thread processes commands, so a slow command (`KEYS`, values of several MB) blocks every client; Pub/Sub with a huge number of channels makes `UNSUBSCRIBE` CPU-heavy.
+Redis runs commands on one thread: a slow command (`KEYS`, values of several MB) blocks every client.
 
 :::tradeoff[A remote cache (Redis) or a replicated cache (Hazelcast) inside the service]{level=senior}
-- **Remote**: one shared source, large capacity, updated in one place; every read costs a network round-trip.
-- **Replicated cache** (each service keeps a read-only copy, for example Hazelcast synced from the service that owns the data): extremely fast reads, keeps working when the owning service is down, clear data ownership. But it doesn't fit large or frequently updated data, it's tricky to configure in containers, and service startup depends on the first sync.
-- Small reference data that rarely changes (categories, product descriptions for a wishlist service) → replicated. Everything else → remote.
+| | Remote | Replicated (read-only copy in each service) |
+| --- | --- | --- |
+| Gain | One shared source, large capacity, updated in one place | Extremely fast reads, works when the owning service is down |
+| Cost | A network round-trip per read | Doesn't fit large or frequently updated data |
+| Fits | Everything else | Small, rarely changing data (categories, product descriptions for a wishlist) |
 :::
+
+::::deep[The detailed cost of caches and replicated caches]
+- Shared costs: data inconsistent with the source, RAM, and network bandwidth for big values.
+- Redis Pub/Sub with a huge number of channels makes `UNSUBSCRIBE` CPU-heavy.
+- A message queue is a durable buffer.
+- Request-reply over Kafka: Redis is the "reply pool" so whichever instance receives the reply can hand it to the instance that's waiting.
+- A replicated cache (for example Hazelcast synced from the service that owns the data) keeps data ownership clear, but it's tricky to configure in containers and service startup depends on the first sync.
+::::
 
 ## 3. How much one Redis can take
 
-**Key idea:** use the numbers below to work out node counts in an interview, and remember the real limit is usually single-threaded CPU and value size, not RAM.
+**Key idea:** the real limit is usually single-threaded CPU and value size, not RAM.
 
 | Metric (one instance, ordinary hardware) | Reference value |
 | --- | --- |
@@ -140,28 +152,32 @@ The shared costs: data inconsistent with the source, RAM, and network bandwidth 
 | Recommended RAM | ≤ 32 GB (fork during snapshots, startup time and replica sync) |
 | Connections | `maxclients` defaults to 10,000, bounded by file descriptors |
 
-Pipelining (sending many commands in one go) pushes throughput to a few hundred thousand commands/s. Measure with `redis-benchmark` or k6 using real payloads. Redis Cluster splits keys into 16,384 slots across several masters; details in [Redis persistence, replication and Cluster](/en/posts/redis-persistence-replication-cluster).
+Pipelining pushes throughput to a few hundred thousand commands/s; measure with `redis-benchmark` or k6 using real payloads. Cluster splits keys into 16,384 slots ([Redis persistence, replication and Cluster](/en/posts/redis-persistence-replication-cluster)).
 
 ## 4. Case study: counters for a social network
 
-**Key idea:** counting likes/comments/shares/views on posts and followers of users at 1 million QPS: keep the counters in Redis, keep the source of truth for "who liked what" in the DB, and sync asynchronously.
+**Key idea:** counters live in Redis, "who liked what" lives in the DB as the source of truth, synced asynchronously.
 
-**Requirements.** Functional: like, comment, share and view counts for posts; post, follower and following counts for users. Non-functional: accurate (no double counting), fast, highly available, not lost on restart. Scale: 1 billion users, 200 million DAU, 1 million QPS.
+| Requirement | |
+| --- | --- |
+| Functional | Like, comment, share, view counts for posts; post, follower, following counts for users |
+| Non-functional | Accurate (no double counting), fast, highly available, not lost on restart |
+| Scale | 1 billion users, 200 million DAU, 1 million QPS: ~900K reads, ~100K writes |
+| Hot data | 500 million posts from the last 30 days × 4 counters |
 
-**Estimates.** Assume the 1M QPS is ~900K counter reads (each post on the feed shows 4 numbers) and ~100K writes (mostly views, fewer likes). Posts whose counters must stay hot: say 500 million posts from the last 30 days × 4 counters.
+**The simple design:** when a viral post gets 10,000 likes/s, `UPDATE post_count SET like_count = like_count + 1 WHERE post_id = ?` means 10,000 transactions fighting over **one row**; a node manages only a few hundred TPS of this kind.
 
-**The simple design: one `post_count` table.** A `SELECT` by `post_id` is fine, but `UPDATE post_count SET like_count = like_count + 1 WHERE post_id = ?` when a viral post gets 10,000 likes/s means 10,000 transactions fighting over **one row**: row locks queue up behind each other, and a node manages only a few hundred TPS of this kind. Two patches:
-
-- **Batching**: accumulate in memory, then `UPDATE ... + 37` every second. Fewer writes, but a service now holds state, and a crash loses what wasn't written.
-
-- **A queue in front of the DB**: likes go into Kafka, and a consumer batches and writes. More durable, but the displayed number lags by a few seconds.
+| Patch | Gain | Cost |
+| --- | --- | --- |
+| Batch in memory, `UPDATE ... + 37` every second | Fewer writes | The service holds state; a crash loses what wasn't written |
+| A queue (Kafka) in front of the DB, a consumer batches and writes | More durable | The displayed number lags by a few seconds |
 
 **A better answer: Redis as the counter.**
 
-- **Accurate**: `HINCRBY post:{id} like 1` is one atomic command, no race.
-- **Fast**: reads and writes in RAM; Cluster to spread 1M QPS (~15–20 masters at 50–80K commands/s, plus replicas for reads).
-- **Saves RAM**: use small hashes instead of a separate key per counter. Hashes with few fields are stored as a very compact listpack; grouping 1,000 posts into one hash (`cnt:{post_id / 1000}` with field `{post_id}:like`) cuts the per-key overhead.
-- **Large data**: old posts few people view go to a cold tier: Redis Enterprise auto-tiering (RAM + SSD) or Pika (Redis-protocol compatible, stores on disk with RocksDB), or keep them only in the DB and reload on demand.
+- **Accurate**: `HINCRBY post:{id} like 1` is one atomic command.
+- **Fast**: a Cluster of ~15–20 masters for 1M QPS (at 50–80K commands/s), plus replicas for reads.
+- **Saves RAM**: group counters into small hashes (listpack) instead of one key per counter.
+- **Old posts**: move to a cold tier, or keep only in the DB and reload on demand.
 
 ```mermaid
 flowchart LR
@@ -173,7 +189,7 @@ flowchart LR
 ```
 
 :::pitfall[A fast counter that counts wrong because of double likes]{level=senior}
-`HINCRBY` on every like tap means a double-click, a network retry or two devices will count twice. "Who liked which post" needs a source of truth with a unique constraint on `(post_id, user_id)`; only increment the counter when the insert actually creates a new row. Views don't need to be exact: use HyperLogLog if you need "unique viewers".
+`HINCRBY` on every tap means a double-click, a network retry or two devices count twice. Put a unique constraint on `(post_id, user_id)` in the DB and increment only when the insert creates a new row. Views needn't be exact: HyperLogLog if you need "unique viewers".
 :::
 
 ::::deep[Durability, hot keys and reconciliation]
@@ -181,34 +197,60 @@ flowchart LR
 - **Hot keys**: one viral post makes one slot hot. Split the counter into N sub-keys (`post:{id}:like#0..#15`), pick one at random on each write, and sum the N keys on read (or cache the total locally for a few seconds). Or batch increments in service memory for 100 ms before calling `HINCRBY`.
 - **Reconciliation**: a nightly job compares `count(*)` from `post_like` with the counter for a sample of posts and fixes any drift.
 - **Followers**: same model; a unique `follow(follower_id, followee_id)` table is the source of truth, and the counter lives in Redis.
+- **The `post_count` table**: a `SELECT` by `post_id` is fine; only the writes choke.
+- **Read estimate**: each post on the feed shows 4 numbers; writes are mostly views, fewer likes.
+- **Row locks**: `UPDATE`s on the same row queue up behind each other.
+- **Compact hashes**: hashes with few fields are stored as a listpack; grouping 1,000 posts into one hash (`cnt:{post_id / 1000}` with field `{post_id}:like`) cuts the per-key overhead (see Exercise 1 on the listpack threshold).
+- **Cold tier**: Redis Enterprise auto-tiering (RAM + SSD) or Pika (Redis-protocol compatible, stores on disk with RocksDB).
 ::::
 
 ## 5. Case study: unread broadcast notification counts
 
-**Key idea:** when a notification goes to everyone, don't increment 10 million counters; each user only stores "which notification I've read up to", and the unread count is computed when needed.
+**Key idea:** don't increment 10 million counters; each user stores "which notification I've read up to", and the unread count is computed on demand.
 
-**Requirements.** Show the number of unread broadcast notifications (promotions, system announcements); computed on the server, not the frontend. Accurate, low latency. 10 million users.
+Requirement: count unread broadcasts (promotions, system announcements) on the server, accurately, for 10 million users.
 
-- **Option 1, a counter for every user**: each broadcast does `INCR unread:{user}` for 10 million users. That's 10 million commands; at ~50K commands/s it takes ~200 s per broadcast (or a few seconds with pipelining and many nodes), and most users never even open the app.
-- **Option 2, a pointer per user**: broadcasts have increasing IDs (stored in a ZSET or a `broadcast` table). Each user stores `last_read_id`. Unread count = the number of broadcasts with `id > last_read_id` (`ZCOUNT broadcasts (last_read +inf`), or simply `latest_id − last_read_id` if the IDs are contiguous. When the user reads them all, move the pointer. The client fetches this number when the app opens or polls it periodically.
+| | Option 1: a counter for every user | Option 2: a pointer per user |
+| --- | --- | --- |
+| Write on broadcast | `INCR unread:{user}` × 10 million: ~200 s at ~50K commands/s | Add one broadcast with an increasing ID |
+| Read | `GET` | `ZCOUNT broadcasts (last_read +inf`, or `latest_id − last_read_id` |
+| Waste | Most users never open the app | One number per user, O(log n) per read |
 
-Option 2 costs one number per user and O(log n) per read. The only catch: targeted broadcasts (sent only to VIP users) need filtering by group, for example one broadcast ZSET per segment.
+::::deep[Pointer details]
+- Targeted broadcasts (sent only to VIP users) need filtering by group, for example one broadcast ZSET per segment.
+- The original requirement also asks for low latency; computed on the server, not the frontend.
+- Option 1 still takes a few seconds with pipelining and many nodes.
+- Broadcasts are stored in a ZSET or a `broadcast` table; each user stores `last_read_id`.
+- Unread count = the number of broadcasts with `id > last_read_id`; `latest_id − last_read_id` only works if the IDs are contiguous.
+- When the user reads them all, move the pointer. The client fetches this number when the app opens or polls it periodically.
+::::
 
 ## 6. Five small problems solved with Redis
 
-**Key idea:** many "fast, low-memory" requirements have a tailor-made Redis data structure; spotting the right one is half the answer.
+**Key idea:** spotting the right Redis structure is half the answer.
 
-| Problem | Structure | Key idea |
+| Problem | Structure | Why |
 | --- | --- | --- |
-| Read-compute-write races between many clients | Lua script (or `WATCH`/`MULTI`) | Lua runs atomically, simpler and faster than `WATCH` optimistic locking |
-| Scheduling a job (cancel an order after 15 minutes) | ZSET, score = run time | A worker runs `ZRANGEBYSCORE` to fetch due jobs; see the [ride auto-cancel case study](/en/posts/redis-cau-truc-du-lieu-thuc-te) |
-| Counting unique visitor IPs per day, error < 5% | HyperLogLog | 12 KB per counter regardless of element count, 0.81% standard error |
-| Tagging books by genre, finding books that are both "Fiction" and "Adventure" | Bitmap | One bitmap per genre indexed by `book_id`; intersect with `BITOP AND` |
-| A public "is this username taken?" API, without probing traffic hammering the DB | Bloom filter | "Not present" is certain; "present" may be slightly wrong, and only then ask the DB |
+| Read-compute-write races between many clients | Lua script (or `WATCH`/`MULTI`) | Lua runs atomically, leaner than `WATCH` optimistic locking |
+| Cancel an order after 15 minutes | ZSET, score = run time | A worker runs `ZRANGEBYSCORE` for due jobs ([ride auto-cancel](/en/posts/redis-cau-truc-du-lieu-thuc-te)) |
+| Unique visitor IPs per day, error < 5% | HyperLogLog | 12 KB per counter, 0.81% standard error |
+| Books that are both "Fiction" and "Adventure" | Bitmap | One bitmap per genre indexed by `book_id`, intersect with `BITOP AND` |
+| A public "is this username taken?" API | Bloom filter | "Not present" is certain; only "present" asks the DB |
 
 :::til[HyperLogLog counts billions of elements in just 12 KB]{level=mid}
-HLL hashes each element and tracks the longest run of leading zero bits across 16,384 buckets; the longer the run, the more distinct elements have passed through. The result is an estimate with ~0.81% error that stores no elements, so it can't answer "has this IP visited?" `PFMERGE` combines several days into a week.
+HLL only estimates (~0.81% error) and stores no elements, so it can't answer "has this IP visited?" `PFMERGE` combines several days into a week.
+
+How it works: hash each element and track the longest run of leading zero bits across 16,384 buckets; the longer the run, the more distinct elements have passed through.
 :::
+
+::::deep[Details of the five problems]
+- A Lua script is simpler and faster than `WATCH` optimistic locking.
+- A ZSET handles any kind of scheduled job; see the [ride auto-cancel case study](/en/posts/redis-cau-truc-du-lieu-thuc-te).
+- HyperLogLog stays at 12 KB regardless of element count.
+- Bitmaps are for tagging books by genre.
+- The Bloom filter keeps probing traffic for usernames off the DB; "present" may be slightly wrong.
+::::
+
 
 ## Exercises
 
@@ -225,11 +267,12 @@ HLL hashes each element and tracks the longest run of leading zero bits across 1
 
 ## Remember
 
-- Name the six cache tiers, what each caches and how it's refreshed.
-- Tell a cache from a buffer, and why losing a buffer means really losing data.
-- State the limits of one Redis and use them to work out node counts.
-- Design an accurate like counter: a unique source of truth in the DB, the counter in Redis, hot-key handling.
-- Explain the "read up to here" pointer for broadcast notifications.
+- [ ] Six cache tiers; closer to the client is cheaper and harder to invalidate.
+- [ ] A buffer isn't a cache: its data exists nowhere else, so losing it is final.
+- [ ] One Redis ~50K SET/s, ~80K GET/s, ≤ 32 GB; node count is usually set by CPU.
+- [ ] Like counter: unique `(post_id, user_id)` in the DB, `HINCRBY` in Redis, batched.
+- [ ] Hot keys: split into N sub-keys or batch increments for 100 ms.
+- [ ] Unread broadcasts: a `last_read_id` pointer, no fan-out of 10 million commands.
 
 ## Useful phrases for interviews
 

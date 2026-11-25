@@ -11,18 +11,18 @@ tags: [e-learning-schema, left-join, fan-out, window-functions, schema-review, c
 
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · **6. SQL on the E-Learning database**
 
-This post solves 9 SQL questions on the **real schema** of the E-Learning pet project (an online-course platform: teachers, courses, chapters, lessons, learners who enrol, rate and progress lesson by lesson), then reviews that schema like a pull request. The real schema shapes the answers a lot: teachers and admins are separate tables, ratings sit on the enrolment table, and progress uses `START/PROCESSING/DONE`. Read the review of joins, GROUP BY/HAVING and evaluation order in [part 5](/en/posts/bai-tap-sql-join-group-by) first, and write each query yourself before opening the solution.
+This post solves 9 SQL questions on the **real schema** of the E-Learning pet project (teachers, courses, chapters, lessons, learners who enrol, rate and progress lesson by lesson), then reviews that schema like a pull request. The real schema shapes the answers: teachers and admins are separate tables, ratings sit on the enrolment table, and progress uses `START/PROCESSING/DONE`. Review joins, GROUP BY/HAVING and evaluation order in [part 5](/en/posts/bai-tap-sql-join-group-by) first, and write each query yourself before opening the solution.
 
 :::summary
-- A rating belongs to the enrolment (`user_course`), not to `course`; per-lesson progress lives in `user_course_lesson`.
-- Fan-out: joining a parent down to its children repeats the parent rows; count parents with `COUNT(DISTINCT)` or aggregate each level in a CTE before joining.
-- Filters on the right-hand table of a LEFT JOIN go in `ON`; in `WHERE` they turn it into an INNER JOIN.
-- Percentages: filter numerator and denominator the same way, `NULLIF` against divide-by-zero, `100.0` to avoid integer division.
+- A rating belongs to the enrolment `user_course`, not to `course`; lesson progress lives in `user_course_lesson`.
+- Fan-out: joining down to children repeats parent rows; use `COUNT(DISTINCT)` or one CTE per level.
+- Filter the right-hand table of a LEFT JOIN in `ON`; in `WHERE` it becomes an INNER JOIN.
+- Percentages: same filter on numerator and denominator, `NULLIF` against divide-by-zero, `100.0` against integer division.
 - `LIMIT 5` cuts through ties; to keep them, use `DENSE_RANK`.
-- Trap #1: the redundant `course_id` in `user_course_lesson` can drift from `lesson → chapter → course` with no constraint to catch it.
-- Schema review: one `account` table with roles beats three account tables; statuses need `ENUM`/`CHECK`; MySQL silently ignores inline `REFERENCES`.
+- Trap #1: the redundant `course_id` in `user_course_lesson` can drift from `lesson → chapter → course`.
+- Review: one `account` + role, statuses as `ENUM`/`CHECK`, MySQL ignores inline `REFERENCES`.
 
-**Picture it:** `user_course` is an enrolment slip: the rating and the progress are written on each learner's slip, not on the course's cover page.
+**Picture it:** `user_course` is an enrolment slip: rating and progress go on each learner's slip, not on the course's cover page.
 :::
 
 **At a glance:**
@@ -108,9 +108,9 @@ The schema is fine for learning JOINs, but as a real PR it needs changes.
 
 ## 1. The pet project's E-Learning schema
 
-**Key idea:** learners, teachers and admins are three separate tables; the enrolment `user_course` holds the rating, and per-lesson progress lives in `user_course_lesson`. A lesson belongs to a course through its chapter (`lesson → chapter → course`); `lesson` has no `course_id`.
+**Key idea:** three separate account tables; the rating is on `user_course`, progress on `user_course_lesson`, and a lesson belongs to a course through its chapter.
 
-The schema below follows the system's physical diagram, with table names switched to snake_case and every column kept. The step-by-step ERD design for this system is in [Databases: ERD, joins, GROUP BY — Exercise 1](/en/posts/database-erd-join-group-by), and the ORM/JPA side of the same schema is in the [ORM and JPA](/en/posts/orm-va-jpa) series. This post sticks to SQL.
+The schema follows the physical diagram, with snake_case table names and every column kept; `lesson` has no `course_id`. The step-by-step ERD is in [Databases: ERD, joins, GROUP BY — Exercise 1](/en/posts/database-erd-join-group-by), the JPA side in the [ORM and JPA](/en/posts/orm-va-jpa) series.
 
 ```sql
 -- Learners (the User table in the diagram). Teachers and admins are SEPARATE tables, not roles.
@@ -143,24 +143,28 @@ Value conventions (from the notes on the diagram):
 | `status` on the "config" tables: user, admin, teacher, course, lesson | `ACTIVE`, `INACTIVE` |
 | `lesson.type` | `VIDEO`, `PDF`, `DOCX`, `SLIDE` |
 
-From the questions' wording to columns:
+| The question says | Column |
+| --- | --- |
+| "Completed lesson" | `user_course_lesson.status = 'DONE'` |
+| "Course rating" | `user_course.rating` |
+| "Locked account" | `user.status = 'INACTIVE'` |
+| "Course currently taught" | `course.status = 'ACTIVE'` |
 
-- "Completed lesson" → `user_course_lesson.status = 'DONE'`.
-- "Course rating" → `user_course.rating`.
-- "Locked account" → `user.status = 'INACTIVE'`.
-- "Course currently taught" → `course.status = 'ACTIVE'`.
-
-:::pitfall[A common E-Learning diagram has typos and contradicts itself on Teacher–Course]{level=junior}
-A common physical diagram says `Tearcher`, `tearcher_id`, `User_Course_Lession` and lesson type `SLICE`; they should be `Teacher`, `teacher_id`, `User_Course_Lesson` and `SLIDE`. Typos in names are not harmless: copied as-is into production, renaming means a migration with downtime or a period of supporting both names.
-
-The Chen diagram of the same system draws Course–Teacher as **N–M**, while the physical diagram has `course.teacher_id`, which is **1–N** (one teacher per course). The two levels of design must agree; if a course can have several instructors, you need a `course_teacher` join table.
+:::pitfall[A common diagram has typos and contradicts itself on Teacher–Course]{level=junior}
+It says `Tearcher`, `tearcher_id`, `User_Course_Lession`, `SLICE`; they should be `Teacher`, `teacher_id`, `User_Course_Lesson`, `SLIDE`. The Chen diagram draws Course–Teacher as **N–M**, the physical one has `course.teacher_id`, which is **1–N**; several instructors per course need a `course_teacher` join table.
 :::
+
+::::deep[Why name typos and relationship mismatches are worth fixing early]
+- Once a misspelled name is in production, renaming means a migration with downtime or a period of supporting both names.
+- The two levels of design (Chen and physical) must agree; 1–N means one teacher per course.
+- The value conventions in the table above come from the notes on the diagram.
+::::
 
 ## Exercises
 
 ### Exercise 1: nine queries
 
-I ran all nine queries on MySQL 8.4 against sample data (a locked learner, an INACTIVE course, hidden chapters and lessons, an empty course) and checked the results by hand.
+All nine queries ran on MySQL 8.4 against sample data (a locked learner, an INACTIVE course, hidden chapters and lessons, an empty course), with results checked by hand.
 
 **Q1. Top 5 highest-rated courses.**
 
@@ -186,7 +190,7 @@ A learner can enrol without rating, so the rating is nullable. `AVG` and `COUNT(
 ::::
 
 :::tradeoff[Ranking by average rating: a minimum count or a weighted average]{level=mid}
-Ranking by average rating puts a course with a single 5-star rating on top. A minimum count (`HAVING COUNT(uc.rating) >= 10`) is a product decision. Real platforms often use a weighted (Bayesian) average — it pulls the score of a course with few ratings towards the overall mean — to balance score against volume.
+A minimum count (`HAVING COUNT(uc.rating) >= 10`) is a product decision. Real platforms often use a weighted (Bayesian) average, which pulls the score of a course with few ratings towards the overall mean.
 :::
 
 **Q2. Top 5 learners enrolled in the most courses.**
@@ -247,7 +251,7 @@ Putting the chapter and lesson `status = 'ACTIVE'` filters in `WHERE` would drop
 ::::
 
 :::pitfall[Fan-out from joining down to a child table inflates COUNT]{level=mid}
-*Fan-out* (parent rows multiplied when you join down to a child table): joining `course → chapter → lesson` repeats each chapter once per lesson, so `COUNT(ch.id)` gives the number of lessons, not chapters. To count a parent after joining down to its children, use `COUNT(DISTINCT ch.id)`, or count each level in its own subquery/CTE and join the results.
+*Fan-out* (parent rows multiplied when you join down to a child table): `COUNT(ch.id)` gives lessons, not chapters. Use `COUNT(DISTINCT ch.id)`, or count each level in its own subquery/CTE and join the results.
 :::
 
 **Q4. The 5 lessons a learner completed most recently.**
@@ -269,8 +273,14 @@ LIMIT 5;
 ::::
 
 :::pitfall[updated_date is not the completion time]{level=mid}
-`updated_date` is when the row was **last modified**, not when it became DONE. A data-fix job, or a new column (say, seconds watched) being updated, silently breaks the "most recent" order. The column is also nullable, and MySQL sorts NULLs last under `ORDER BY ... DESC`. A business event that matters deserves its own column: `completed_at`, written once when the status flips to DONE.
+`updated_date` is when the row was **last modified**, not when it became DONE: one data-fix job and the "most recent" order is silently wrong. A business event that matters deserves its own `completed_at` column, written once.
 :::
+
+::::deep[More on updated_date]
+- A new column (say, seconds watched) being updated also changes `updated_date`.
+- The column is nullable, and MySQL sorts NULLs last under `ORDER BY ... DESC`.
+- `completed_at` is written only when the status flips to DONE.
+::::
 
 **Q5. For one course, how many lessons each learner has completed in each chapter** (learner name, course name, chapter name, lessons done in that chapter).
 
@@ -409,19 +419,20 @@ ORDER BY c.name, percent_done DESC;
 ::::
 
 :::pitfall[The redundant course_id in user_course_lesson can disagree with lesson → chapter → course]{level=senior}
-`user_course_lesson` has a foreign key `(user_id, course_id) → user_course` and `lesson_id → lesson`, but **nothing** guarantees that `lesson_id` belongs to that `course_id` (a lesson belongs to a course through `lesson.chapter_id → chapter.course_id`). One application bug can record progress on a Java lesson against a SQL enrolment, and every report that trusts `ucl.course_id` will be quietly wrong.
+The only foreign keys are `(user_id, course_id) → user_course` and `lesson_id → lesson`; **nothing** guarantees that `lesson_id` belongs to that `course_id` (a lesson belongs to a course through `lesson.chapter_id → chapter.course_id`). One bug can record progress on a Java lesson against a SQL enrolment, and every report that trusts `ucl.course_id` is quietly wrong.
 
-Options:
-
-- When computing, join back through `lesson → chapter` and check `ch.course_id = ucl.course_id` (as in Q9).
-- Validate in the service before writing.
-- Add `course_id` to `lesson` with a UNIQUE `(id, course_id)`, so a composite foreign key `(lesson_id, course_id) → lesson(id, course_id)` can enforce it.
+| How to block it | Where |
+| --- | --- |
+| Join back through `lesson → chapter`, check `ch.course_id = ucl.course_id` (as in Q9) | At query time |
+| Validate before writing | Service |
+| Add `course_id` to `lesson` with a UNIQUE `(id, course_id)`, use a composite foreign key `(lesson_id, course_id) → lesson(id, course_id)` | Database |
 :::
 
 ### Exercise 2: review the schema like a pull request
 
 **Task:** read the E-Learning schema from section 1 as if it were a design PR, list the problems and propose something better.
 
+::::deep[Solution to Exercise 2: the review comments]
 The schema is fine for practising joins, but as a real PR I would comment:
 
 1. **Three duplicated account tables.** `user`, `teacher` and `admin` all carry `username`, `password` and `status`. As a result, someone who both learns and teaches needs two accounts, `username` is only unique within each table, and login has to look in three places.
@@ -430,11 +441,15 @@ The schema is fine for practising joins, but as a real PR I would comment:
 4. **`rating` has no domain constraint** (`CHECK (rating BETWEEN 1 AND 5)`), **`password`** should be `password_hash`, and there is **no `completed_at`** for the single most important event in a learning system.
 5. **`order` is a keyword**, and there should be a `UNIQUE (chapter_id, position)` so two lessons can't share a slot.
 6. **`course.name varchar(50)`** is too short for real course titles.
+::::
 
 :::tradeoff[E-Learning accounts: separate user/teacher/admin tables or one account table with roles]{level=senior}
-**Three separate tables** (as in the schema above): each type gets its own columns without NULL-filled ones, and the foreign key `course.teacher_id → teacher` guarantees the instructor is a teacher. The cost: duplicated login columns, one person can't both learn and teach with one account, usernames can collide across tables, and login checks several places.
+| | Three separate tables (as above) | One `account` table + `role` |
+| --- | --- | --- |
+| Gain | Own columns per type, no NULL-filled ones; FK `course.teacher_id → teacher` guarantees the instructor is a teacher | Login, authorisation and account locking in one place, maps onto Spring Security |
+| Cost | Duplicated login columns, one person can't both learn and teach with one account, usernames collide across tables, login checks several places | A foreign key can't check "teacher_id must have the TEACHER role": check in the service or use a profile table |
 
-**One `account` table plus a `role`** (or an `account_role` table if a person can hold several roles): login, authorisation and account locking live in one place, which maps neatly onto Spring Security. The cost: a foreign key can't check "teacher_id must have the TEACHER role"; you check it in the service, or add a profile table such as `teacher_profile(account_id PK/FK, bio, ...)` for the foreign key to point at. Real systems usually go with the second option plus role-specific profile tables.
+Real systems usually go with the second option plus role-specific profile tables such as `teacher_profile(account_id PK/FK, bio, ...)` for the foreign key to point at; for several roles per person, use an `account_role` table.
 :::
 
 ::::deep[Solution: the proposed schema (MySQL 8.4 DDL)]
@@ -492,18 +507,23 @@ CREATE TABLE lesson_progress (            -- user_course_lesson
 ::::
 
 :::pitfall[MySQL ignores REFERENCES written inline in a column definition]{level=senior}
-If you write `teacher_id BIGINT NOT NULL REFERENCES account(id)` (an inline foreign key, as the SQL standard allows), MySQL 8.x, including 8.4 LTS, **parses it and throws it away**: no error, no constraint, and inserting a non-existent `teacher_id = 999` succeeds. I hit exactly this while test-running the E-Learning schema.
-
-PostgreSQL enforces inline REFERENCES normally, so a script ported from Postgres can lose its foreign keys without anyone noticing. In MySQL always declare them at table level: `FOREIGN KEY (teacher_id) REFERENCES account(id)`, then verify with `SHOW CREATE TABLE` or `information_schema.REFERENTIAL_CONSTRAINTS`.
+MySQL 8.x, including 8.4 LTS, **parses and throws away** `teacher_id BIGINT NOT NULL REFERENCES account(id)`: no error, no constraint, and inserting a non-existent `teacher_id = 999` succeeds. Always declare it at table level, `FOREIGN KEY (teacher_id) REFERENCES account(id)`, then verify with `SHOW CREATE TABLE` or `information_schema.REFERENTIAL_CONSTRAINTS`.
 :::
+
+::::deep[Inline REFERENCES: MySQL versus PostgreSQL]
+- An inline foreign key is standard SQL syntax; PostgreSQL enforces it normally.
+- So a script ported from Postgres to MySQL can lose its foreign keys without anyone noticing.
+- This showed up while test-running the E-Learning schema itself.
+::::
 
 ## Remember
 
-- Can you explain why the rating lives on `user_course`, and why "completed most recently" needs `completed_at` rather than `updated_date`?
-- Can you write a chapter-and-lesson count that doesn't fan out, and say why `DISTINCT` can't save you with `SUM`?
-- Do you know when a condition goes in `ON` versus `WHERE` with a LEFT JOIN, and can you write a completion percentage that never exceeds 100% or divides by zero?
-- Can you name the risk of the redundant `course_id` in the progress table and three ways to block it?
-- Can you review a schema: account tables, how statuses are stored, a column named `order`, inline foreign keys in MySQL?
+- [ ] The rating is on `user_course`: an attribute of the learner–course N–M link.
+- [ ] "Completed most recently" needs `completed_at`, not `updated_date`.
+- [ ] Counting parents after joining children: `COUNT(DISTINCT)` or CTEs; with `SUM`, `DISTINCT` can't save you.
+- [ ] LEFT JOIN filters on the right table go in `ON`; percentages never exceed 100%, with `NULLIF` and `100.0`.
+- [ ] The redundant `course_id` can drift: block it in the query, the service or with a composite FK.
+- [ ] Schema review: `account` + role, `ENUM`/`CHECK`, rename the `order` column, table-level FKs in MySQL.
 
 ## Useful phrases for interviews
 

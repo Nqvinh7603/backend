@@ -168,7 +168,7 @@ E1 - Connection is not available, request timed out after 505ms (total=2, active
 
 `active = total`: every connection is borrowed. Next question: who is holding them, and for how long.
 
-::::deep[Read more: the borrow method of ConcurrentBag in HikariCP 7.0.2]
+::::deep[The borrow method of ConcurrentBag in HikariCP 7.0.2]
 ```java
 public T borrow(long timeout, final TimeUnit timeUnit) throws InterruptedException {
    // 1. try connections this thread used recently (threadLocalList), CAS NOT_IN_USE -> IN_USE
@@ -217,7 +217,7 @@ If a box in the middle drops the connection first, the pool hands out a dead one
 Set it a few seconds below MySQL `wait_timeout`, PgBouncer `server_idle_timeout`, firewalls, AWS NAT Gateway/NLB (350 s idle); add `keepaliveTime` ~60 s.
 :::
 
-::::deep[Read more: minimum values and infrastructure limits]
+::::deep[Minimum values and infrastructure limits]
 - Minimums: `connectionTimeout` 250 ms, `maxLifetime` 30 s, `keepaliveTime` 30 s (and below `maxLifetime`), `leakDetectionThreshold` 2 s.
 - `minimumIdle` equal to `maximumPoolSize` means no connections are created when load spikes.
 - `maxLifetime` subtracts a random amount of up to 25% so connections don't all expire at once.
@@ -251,7 +251,7 @@ Once the DB is saturated, more connections only add contention: every query slow
 Only grow when `pending` is high **and** the DB has spare CPU. Too many instances: PgBouncer.
 :::
 
-::::deep[Read more: where the formula comes from]
+::::deep[Where the formula comes from]
 - The formula comes from HikariCP's "About Pool Sizing" wiki, originally from PostgreSQL; "disks" means effective spindles.
 - The experiment matches Little's Law: pool of 10, ~55 ms hold. Work in the system = arrival rate × time in system. 10 / 0.055 s ≈ 180 tasks/s, so 200 tasks need ~1.1 s; measured 1,112–1,167 ms.
 - The DB limit includes migrations too. A big pool only cuts app-side waiting while the DB still has headroom; the contention under saturation is CPU, locks and memory.
@@ -275,7 +275,7 @@ After `prepareThreshold` (5 by default) runs, pgjdbc switches to named statement
 Fix: PgBouncer 1.21+ with `max_prepared_statements` > 0, or `prepareThreshold=0` in the JDBC URL.
 :::
 
-::::deep[Read more: HikariCP in front of PgBouncer]
+::::deep[HikariCP in front of PgBouncer]
 - The next transaction may run on a different connection: that's the root of every failure above. Common `SET`s: `search_path`, `timezone`, `statement_timeout`. Advisory locks, temp tables and cursors only break when they outlive a transaction. `statement` mode forbids multi-statement transactions.
 - PgBouncer 1.21+ tracks prepared statements at the protocol level; current docs list `max_prepared_statements` defaulting to 200. SQL-level `PREPARE`/`EXECUTE` still breaks.
 - The app still keeps HikariCP in front of PgBouncer; then `maxLifetime` and keepalive must fit PgBouncer's `client_idle_timeout`.
@@ -309,7 +309,7 @@ Call out first, then open a short transaction to write (`TransactionTemplate` or
 Spring Boot defaults to `spring.jpa.open-in-view=true`: the connection can be held until the response is written. For APIs, set `false` and load everything in the service (fetch join, DTO projection).
 :::
 
-::::deep[Read more: two consistent steps and open-in-view]
+::::deep[Two consistent steps and open-in-view]
 - Ranges in the table are over 5 runs; "Max waiting" is the peak number of threads waiting for a connection.
 - A separate bean makes the `@Transactional` proxy apply (internal calls skip the proxy).
 - For two steps that must stay consistent, use an intermediate state, an idempotency key or an outbox: [distributed transactions, saga and outbox](/en/posts/distributed-transaction-saga-2pc-outbox).
@@ -324,7 +324,7 @@ Spring Boot defaults to `spring.jpa.open-in-view=true`: the connection can be he
 - A short `connectionTimeout` turns overload into fast errors (table above: 102 failures after ~500 ms).
 - JDK 21–23: waiting on I/O inside `synchronized` pins the carrier thread; JDK 24 (JEP 491) fixed it.
 
-::::deep[Read more: pinning and related posts]
+::::deep[Pinning and related posts]
 - The old limit was Tomcat's 200 threads; with virtual threads, `connectionTimeout` decides whether overload becomes waiting or errors.
 - Old drivers using `synchronized` around I/O can exhaust carrier threads on JDK 21–23.
 - Thread pools, virtual threads, `Semaphore`: [ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread). The epoll layer: [I/O models and epoll](/en/posts/io-model-epoll-va-file-descriptor).
@@ -342,7 +342,7 @@ Spring Boot defaults to `spring.jpa.open-in-view=true`: the connection can be he
 
 Tomcat 200 threads, Hikari 10: when the DB slows, 190 threads wait; fine if `connectionTimeout` is short.
 
-::::deep[Read more: per-client details, sharing clients]
+::::deep[Per-client details and sharing clients]
 - Apache (`PoolingHttpClientConnectionManager`): the 6th request to the same host waits for a lease; set `connectionRequestTimeout`.
 - OkHttp (`ConnectionPool`): concurrent requests are limited by the `Dispatcher`.
 - JDK `HttpClient`: idle connections kept 30 seconds; HTTP/2 multiplexes every request onto one connection.
@@ -366,7 +366,7 @@ Create an HTTP client once and share it ([the web and HTTP](/en/posts/web-va-res
 
 A rising `usage` p99 warns that the pool is about to run dry, before `pending` does.
 
-::::deep[Read more: usage and the exhausted-pool signature]
+::::deep[Usage and the exhausted-pool signature]
 - Prometheus turns dots into underscores (`hikaricp_connections_pending`).
 - `usage` is the most overlooked, though by Little's Law it decides, together with throughput, how many connections are busy.
 - A truly exhausted pool has the signature `active = max` with `pending` > 0, one of eight incident patterns in [incident handling and postmortems](/en/posts/xu-ly-su-co-va-postmortem).

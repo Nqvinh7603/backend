@@ -11,18 +11,18 @@ tags: [virtual-memory, page-cache, oom-killer, jvm-memory, false-sharing, cpu-ca
 
 > **Operating systems for backend engineers** series: [1. Kernel, processes and threads](/en/posts/he-dieu-hanh-kernel-process-thread) · **2. Virtual memory and the page cache** · [3. I/O models and epoll](/en/posts/io-model-epoll-va-file-descriptor)
 
-A Java pod gets `OOMKilled` while its heap is only half full; `free -m` shows 200 MB "free" and nobody cares; two threads incrementing two unrelated variables run three times slower. All three come from how the OS and the CPU manage memory. After this post you can explain each one, and size the memory limit for a Java service. Read [part 1](/en/posts/he-dieu-hanh-kernel-process-thread) (processes, kernel mode) first.
+A Java pod gets `OOMKilled` while its heap is only half full; `free -m` shows 200 MB "free" and nobody cares; two threads incrementing two unrelated variables run three times slower. This post explains all three, and how to size the memory limit for a Java service. Read [part 1](/en/posts/he-dieu-hanh-kernel-process-thread) (processes, kernel mode) first.
 
 :::summary
-- Every process has its own virtual address space; the MMU translates it to physical addresses through page tables, and the TLB caches the translations.
-- Memory is handed out lazily: only the first touch causes a page fault and real RAM. A large VSZ is fine; RSS is what matters.
-- Out of RAM: the kernel drops page cache, pushes pages to swap, and finally the OOM killer sends SIGKILL. In a container that's `OOMKilled`, exit 137, no heap dump.
-- A JVM's RSS = heap + metaspace + code cache + thread stacks + direct buffers + GC + malloc. The default heap is 25% of the limit; measure with NMT, then add 20–30%.
-- Low "free" RAM is normal: read `available`. In a container, alert on the working set, not on usage.
+- The MMU translates virtual addresses through page tables; the TLB caches the translations.
+- Lazy allocation: only the first touch brings real RAM. Watch RSS, not VSZ.
+- Out of RAM: drop page cache, swap, then the OOM killer (container: exit 137).
+- A JVM's RSS = heap + off-heap; the default heap is 25% of the limit, measure with NMT.
+- Low "free" RAM is normal: read `available`, and the working set in a container.
 - Trap #1: a JVM with swap. GC touches swapped-out heap and a 50 ms pause becomes seconds.
-- Cache coherence works per 64-byte cache line, so two hot variables on one line cause false sharing; only the Java Memory Model gives you "the other thread will see it".
+- Coherence works per 64-byte cache line: two hot variables on one line cause false sharing.
 
-**Picture it:** virtual memory is like hotel room numbers: every guest has their own "room 201" on paper, the front desk (MMU) looks up the ledger (page table) to find the real room, and a room is only prepared when the guest actually walks in.
+**Picture it:** every hotel guest has a "room 201" on paper; the front desk (MMU) looks up the ledger (page table) for the real room, and prepares it only when the guest walks in.
 :::
 
 ::::sheet
@@ -87,9 +87,9 @@ The kernel keeps file contents in RAM (**page cache**), so low "free" RAM is nor
 
 ## 1. Virtual memory
 
-**Key idea:** every process sees its own address space, as if it had the whole memory to itself. The MMU (the address translator inside the CPU) turns virtual addresses into physical ones on every access, using page tables the kernel builds.
+**Key idea:** the MMU inside the CPU translates virtual addresses to physical ones using page tables the kernel builds.
 
-Without virtual memory, process A writes `x = 1` at `0x2000`, process B writes `x = 2` at the same spot, and A reads back B's value. With it, the same address `0x2000` in A and B points to two different **frames** (physical page slots). Memory is split into **pages**, usually 4 KB.
+The same address `0x2000` in A and B points to two different **frames** (physical page slots). Memory is split into **pages**, usually 4 KB.
 
 ```mermaid
 flowchart LR
@@ -99,9 +99,8 @@ flowchart LR
   PTB --> F3[Physical frame 3]
 ```
 
-- Each page table entry has attribute bits: is it in RAM (present), writable, accessible from user mode, executable (NX). That lets the kernel block writes to code, running code from data, and user mode reading kernel memory.
-- The **TLB** (translation lookaside buffer) is a small CPU cache of recent translations, so the page table isn't walked on every access.
-- **Huge pages** (2 MB or 1 GB) cut the number of TLB entries needed by 512×.
+- Page table entry bits (present, writable, user mode, NX) block writes to code and running code from data.
+- The **TLB** (translation lookaside buffer) caches recent translations; **huge pages** (2 MB or 1 GB) cut the TLB entries needed by 512×.
 
 ::::deep[Multi-level page tables, TLB limits and transparent huge pages]
 On x86-64 the page table has 4 levels (5 on newer CPUs), so one translation can cost up to 4 memory reads. The TLB only has tens to a few thousand entries. With 4 KB pages, 64 TLB entries cover just 256 KB; an 8 GB heap accessed randomly misses the TLB constantly.
@@ -115,16 +114,20 @@ On x86-64 the page table has 4 levels (5 on newer CPUs), so one translation can 
 :::
 ::::
 
+::::deep[What happens without virtual memory]
+Process A writes `x = 1` at `0x2000`, process B writes `x = 2` at the same spot, and A reads back B's value. The attribute bits also stop user mode reading kernel memory. The TLB means the page table isn't walked on every access.
+::::
+
 ### Page faults
 
-**Key idea:** virtual memory is handed out lazily. `malloc` or `mmap` of 1 GB only reserves space; the first touch of a page with no frame makes the MMU raise a page fault, and the kernel assigns a frame and resumes.
+**Key idea:** `malloc` or `mmap` of 1 GB only reserves space; the first touch raises a page fault, and the kernel assigns a frame and resumes.
 
 | Kind | When | Cost |
 |---|---|---|
-| **Minor fault** | no disk: a fresh frame, or the page is already in the page cache | about a microsecond |
-| **Major fault** | disk read: a swapped-out page, or the first read of an mmap'd file | tens of µs (NVMe) to ms (HDD) |
+| **Minor fault** | no disk: a fresh frame, or the page is already cached | about a microsecond |
+| **Major fault** | disk read: a swapped-out page, or an mmap'd file read for the first time | tens of µs (NVMe) to ms (HDD) |
 
-Measure with `ps -o min_flt,maj_flt -p <pid>` or `pidstat -r`. Constant major faults on a service mean it's short on RAM.
+Measure with `ps -o min_flt,maj_flt -p <pid>` or `pidstat -r`. Constant major faults mean the service is short on RAM.
 
 ::::deep[Starting a JVM with no page faults on the heap]
 :::til[`-XX:+AlwaysPreTouch` pays the heap's page faults up front]{level=senior}
@@ -134,50 +137,56 @@ The heap only becomes real RAM when first touched, so latency is higher for the 
 
 ## 2. Needing more than RAM: overcommit, swap and the OOM killer
 
-**Key idea:** Linux lets processes ask for more than the RAM it has (overcommit), because most requested memory is never touched. When RAM really runs out, the kernel drops page cache, pushes pages to swap, and finally the OOM killer kills a process.
-
-You often hear "virtual memory = physical memory + swap". That's misleading.
+**Key idea:** Linux lets processes ask for more than RAM (overcommit); when RAM runs out, the kernel reclaims step by step up to the OOM killer.
 
 :::pitfall[Virtual memory is not "RAM plus swap"]{level=mid}
-On x86-64 each process has up to 128 TB of virtual addresses, far more than RAM plus swap. A JVM with `-Xmx1g` usually has a VSZ (virtual size) of several GB because it reserves space for the heap, metaspace, code cache and every thread's stack, but its RSS (memory actually in use) is a few hundred MB.
-
-What RAM plus swap really limits is memory that **has been touched and can't be dropped**. A virtual page can come from RAM, swap, or a file on disk (program code, mmap'd files). Don't panic over a big VSZ; watch RSS, and in a container the working set.
-
+An x86-64 process has up to 128 TB of virtual addresses; a JVM with `-Xmx1g` has a VSZ of several GB but an RSS of a few hundred MB. RAM plus swap only limits memory that **has been touched and can't be dropped**: watch RSS, or the working set in a container.
 :::
 
-`vm.overcommit_memory`: 0 is a heuristic guess (default), 1 always says yes, 2 is strict. When RAM runs out, the kernel **reclaims** roughly in this order:
+`vm.overcommit_memory`: 0 is a heuristic (default), 1 always says yes, 2 is strict. When RAM runs out, the kernel **reclaims** in this order:
 
-1. Drop clean **page cache** pages (they can be reread from disk) and write dirty pages back to disk.
-2. Push **anonymous** pages (heap, stack, no file behind them) to **swap** if there is any. `vm.swappiness` (default 60) tunes the balance between step 1 and step 2.
-3. If that still isn't enough, the **OOM killer** picks the process with the highest `oom_score` (roughly the one using the most RAM) and kills it with SIGKILL.
+| Step | What the kernel does |
+| --- | --- |
+| 1 | Drop clean **page cache**, write dirty pages back to disk |
+| 2 | Push **anonymous** pages (heap, stack) to **swap**; `vm.swappiness` (default 60) balances steps 1 and 2 |
+| 3 | The **OOM killer** SIGKILLs the process with the highest `oom_score` |
 
 :::pitfall[Swap and a garbage collector are the worst possible pair]{level=senior}
-Swap suits rarely used data, like the pages of a daemon that sleeps all day. A JVM heap is the opposite: every GC (especially a full GC or the marking phase) walks most of it. If part of the heap was swapped out, GC triggers thousands of major faults, a 50 ms pause becomes seconds, and the service looks hung while still alive.
-
-That's why JVM servers usually disable swap or set `vm.swappiness` very low, and Kubernetes runs nodes without swap by default. If you want headroom, put it in RAM and size the heap correctly.
+GC walks most of the heap, and touching swapped-out pages means thousands of major faults: a 50 ms pause becomes seconds. Disable swap or set `vm.swappiness` very low; Kubernetes runs nodes without swap by default.
 :::
 
-In a container the limit is the cgroup's `memory.max` (a cgroup is a group of processes the kernel limits together; Kubernetes' `resources.limits.memory`). Going over it runs the OOM killer **inside that cgroup**, and the pod shows `OOMKilled` with exit code 137.
+In a container the limit is the cgroup's `memory.max` (Kubernetes' `resources.limits.memory`). Going over runs the OOM killer **inside that cgroup**: the pod shows `OOMKilled`, exit code 137.
 
 | | `java.lang.OutOfMemoryError: Java heap space` | Container `OOMKilled` (exit 137) |
 |---|---|---|
 | Who detects it | the JVM: heap full after GC | the kernel: cgroup RSS over `memory.max` |
-| Stack trace, heap dump | yes (`-XX:+HeapDumpOnOutOfMemoryError`) | no: SIGKILL, the JVM can't react |
-| Typical cause | a heap leak, `-Xmx` too small | heap plus off-heap memory over the limit |
+| Heap dump | yes (`-XX:+HeapDumpOnOutOfMemoryError`) | no: SIGKILL |
+| Cause | a heap leak, `-Xmx` too small | heap + off-heap over the limit |
 | Fix | analyze the heap dump | shrink the heap relative to the limit, measure with NMT |
 
-Exit 137 is one of the "signatures" that let you recognise an incident pattern fast while on call; the table of eight common backend incident patterns is in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
+::::deep[Overcommit, swap and OOM in detail]
+- Full table: a JVM OOM has a stack trace; with SIGKILL the JVM can't react. The typical cause of `OOMKilled` is heap plus off-heap memory over the limit.
+- A JVM's VSZ is several GB because it reserves space for the heap, metaspace, code cache and every thread's stack.
+- The common line "virtual memory = physical memory + swap" is misleading: 128 TB is far more than RAM plus swap.
+- VSZ is virtual size; RSS is memory actually in use. A virtual page can come from RAM, swap, or a file on disk (program code, mmap'd files). Don't panic over a big VSZ.
+- Clean page cache can be reread from disk, so it can be dropped; anonymous pages have no file behind them. The highest `oom_score` is roughly the process using the most RAM.
+- Swap suits rarely used data, like the pages of a daemon that sleeps all day; a JVM heap is the opposite (especially a full GC or the marking phase). If you want headroom, put it in RAM and size the heap correctly.
+- A cgroup is a group of processes the kernel limits together.
+- Exit 137 is one of the "signatures" for recognising an incident pattern fast on call; the table of eight common backend incident patterns is in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
+::::
 
 ## 3. The JVM in a container: the heap is only one part
 
-**Key idea:** a JVM's RSS is the heap plus several off-heap regions, usually a few hundred MB. By default the JVM takes 25% of the memory limit as the max heap; to size it properly, measure with Native Memory Tracking (NMT).
+**Key idea:** RSS = heap + a few hundred MB off-heap; the default heap is 25% of the limit, measure with Native Memory Tracking (NMT).
 
-- **Heap** (`-Xmx`).
-- **Metaspace**: class metadata. A large Spring Boot app can use 100–200 MB.
-- **Code cache**: JIT-compiled code, up to 240 MB by default.
-- **Thread stacks**: each thread reserves 1 MB of virtual space and usually touches a few hundred KB.
-- **Direct buffers** (`ByteBuffer.allocateDirect`, Netty, the Kafka client) and mmap'd regions.
-- **GC data structures** (G1's remembered sets and card table: a few percent of the heap) and `malloc` memory (glibc arenas, native libraries).
+| Region | Notes |
+| --- | --- |
+| **Heap** (`-Xmx`) | |
+| **Metaspace** | Class metadata; a large Spring Boot app uses 100–200 MB |
+| **Code cache** | JIT-compiled code, up to 240 MB by default |
+| **Thread stacks** | 1 MB virtual reserved per thread, a few hundred KB touched |
+| **Direct buffers** | `ByteBuffer.allocateDirect`, Netty, the Kafka client; also mmap'd regions |
+| GC and `malloc` | G1's remembered sets and card table (a few percent of the heap); glibc arenas, native libraries |
 
 Verifying the 25% (`MaxRAMPercentage=25`) in a `-m 512m` container (JDK 21):
 
@@ -188,9 +197,7 @@ $ java -XX:MaxRAMPercentage=75 -XX:+PrintFlagsFinal -version | grep MaxHeapSize
    size_t MaxHeapSize = 402653184       # 384 MB
 ```
 
-Where to put this flag in the image, along with a multi-stage Dockerfile and how to read `OOMKilled`, is in [Docker for Spring Boot](/en/posts/docker-cho-spring-boot).
-
-In the NMT run below, the heap has committed only 8 MB but RSS is already 152 MB. What matters is **committed** and RSS; the nearly 2 GB reserved (address space only held) has nothing to do with the memory limit.
+In the NMT run below, the heap has committed 8 MB but RSS is already 152 MB. Read **committed** and RSS; the nearly 2 GB reserved is only held address space.
 
 ::::deep[NMT experiment: 64 MB of direct buffers and 200 threads in a 512 MB container]
 The test program has a 128 MB max heap, allocates 64 MB of direct buffers and starts 200 sleeping threads, in a `-m 512m` container:
@@ -214,19 +221,30 @@ Total: reserved=1967MB, committed=118MB
 ::::
 
 :::tradeoff[What fraction of the memory limit should the heap get]{level=senior}
-- **The default 25%** is safe but wasteful: a 2 GB pod gets a 512 MB heap and most of the RAM sits idle.
-- **`MaxRAMPercentage=75`** is a common choice for an ordinary web service: the other 25% covers metaspace, code cache, a few hundred threads and GC. It isn't enough when the app uses a lot of direct memory (Netty, gRPC, a Kafka client with big batches) or very many threads.
-- **A fixed `-Xmx`** (say `-Xmx1g` with a 1.5 GB limit) is clearer once you've measured, but you must change both places whenever the limit changes.
+| Option | When | Downside |
+| --- | --- | --- |
+| Default 25% | Safe | Wasteful: a 2 GB pod gets a 512 MB heap |
+| `MaxRAMPercentage=75` | Ordinary web service | Not enough with lots of direct memory or threads |
+| Fixed `-Xmx` (`-Xmx1g`, 1.5 GB limit) | Already measured | Changing the limit means editing two places |
 
-The right approach is to measure: run real load, look at RSS or the working set and NMT, and set the limit to what you measured plus 20–30%. Add `-XX:+ExitOnOutOfMemoryError` so the JVM dies and gets restarted instead of limping on after an OOM, and cap direct memory with `-XX:MaxDirectMemorySize` if the app uses a lot of it.
+Measure under real load (RSS/working set, NMT), limit = measurement + 20–30%. Add `-XX:+ExitOnOutOfMemoryError`, and `-XX:MaxDirectMemorySize` if direct memory is heavy.
 :::
+
+::::deep[Off-heap regions and JVM flags in detail]
+- Heavy direct memory: Netty, gRPC, a Kafka client with big batches.
+- With `MaxRAMPercentage=75` the other 25% covers metaspace, code cache, a few hundred threads and GC.
+- `-XX:+ExitOnOutOfMemoryError` makes the JVM die and get restarted instead of limping on after an OOM.
+- Where to put this flag in the image, a multi-stage Dockerfile and how to read `OOMKilled`: [Docker for Spring Boot](/en/posts/docker-cho-spring-boot).
+::::
 
 ## 4. The page cache and mmap
 
-**Key idea:** the kernel keeps file contents you just read or wrote in RAM (the page cache) so the next access skips the disk. That's why "free" RAM on Linux is almost always taken by the page cache, and that's a good thing.
+**Key idea:** the kernel keeps file contents in RAM, so "free" RAM is almost always page cache, and that's a good thing.
 
-- **Read:** the kernel reads from disk into the page cache, then copies into the application's buffer. Next time, if the page is still cached, no disk access.
-- **Write:** `write()` only modifies the page in the page cache and marks it dirty; the kernel writes it to disk a few seconds later, unless the application calls `fsync()`.
+| | What the kernel does |
+| --- | --- |
+| **Read** | Disk → page cache → application buffer; next time no disk access |
+| **Write** | `write()` modifies the cached page and marks it dirty; it reaches disk seconds later, unless you `fsync()` |
 
 ```text
 $ free -m
@@ -234,20 +252,15 @@ $ free -m
 Mem:           15890   6120    212     150        9558       9310
 ```
 
-The column to read is **available** (an estimate of memory that can be handed out, including droppable page cache), not **free**. This machine still has about 9 GB to use.
+Read **available** (including droppable page cache), not **free**: this machine still has about 9 GB.
 
-Storage systems lean on the page cache:
-
-- **PostgreSQL** sets `shared_buffers` to about 25% of RAM and leaves the rest to the OS page cache (`effective_cache_size` tells the planner so).
-- **Kafka** appends its log sequentially into the page cache and lets consumers read it back from there, barely touching the disk when consumers keep up (see [Why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben)). Consequence: don't give a Kafka broker's JVM a huge heap; RAM left to the page cache is worth more.
+PostgreSQL and Kafka lean on the page cache; that's why you shouldn't give a Kafka broker's JVM a huge heap.
 
 :::pitfall[The page cache counts toward a container's memory]{level=senior}
-In a cgroup, page cache read or written by processes in the container is charged to the container. A service writing logs or large files sees `container_memory_usage_bytes` creep up to the limit while the heap is flat, and people suspect a leak.
-
-The kernel reclaims clean page cache before an OOM kill, so the right number to alert on is the **working set** (`container_memory_working_set_bytes` = usage minus inactive file), which is also what the kubelet uses to decide on evictions. The scarier exceptions: dirty pages not yet written and `tmpfs` (`emptyDir` with `medium: Memory`) can't be dropped and can push a container to OOMKilled.
+A service writing large files sees `container_memory_usage_bytes` near the limit while the heap is flat, which looks like a leak. Alert on the **working set** (`container_memory_working_set_bytes` = usage minus inactive file), the number the kubelet uses for evictions. Dirty pages and `tmpfs` (`emptyDir` with `medium: Memory`) can't be dropped and can still cause OOMKilled.
 :::
 
-**mmap** maps a file straight into a process's address space: reading a byte array in memory is reading the file's page cache, with no `read` syscall and no copy. Java has `FileChannel.map()` returning a `MappedByteBuffer`.
+**mmap** maps a file into the address space: reading a byte array is reading the page cache, no `read` syscall, no copy. Java has `FileChannel.map()` returning a `MappedByteBuffer`.
 
 ::::deep[mmap in Kafka and Lucene, and the price you pay]
 Kafka mmaps its index files; Lucene (Elasticsearch, OpenSearch) mmaps its segments, which is why Elasticsearch requires `vm.max_map_count` of at least 262144.
@@ -255,15 +268,21 @@ Kafka mmaps its index files; Lucene (Elasticsearch, OpenSearch) mmaps its segmen
 The price: an I/O error on an mmap'd region shows up as `SIGBUS` rather than an `IOException`, and a page evicted from the cache causes a major fault right in the thread serving a request.
 ::::
 
+::::deep[The page cache in a cgroup, and Kafka]
+| System | How it uses the page cache |
+| --- | --- |
+| **PostgreSQL** | `shared_buffers` about 25% of RAM, the rest left to the OS (`effective_cache_size` tells the planner) |
+| **Kafka** | Appends the log sequentially into the page cache, consumers that keep up read it back from there ([Why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben)) |
+
+- In a cgroup, page cache read or written by the container's processes is charged to the container; the kernel reclaims clean page cache before an OOM kill.
+- Kafka barely touches the disk when consumers keep up; RAM left to the page cache is worth more than broker heap.
+::::
+
 ## 5. CPU caches and the memory model
 
-**Key idea:** RAM is about 100× slower than L1, so the CPU loads 64-byte cache lines and keeps copies per core. Another thread may not see a new value yet; the Java Memory Model defines when it is guaranteed to.
+**Key idea:** RAM is about 100× slower than L1, so each core keeps copies per cache line; the Java Memory Model defines when another thread is guaranteed to see a write.
 
-At the hardware level, the "memory model" is about the cache levels between the CPU and RAM: per-core L1 and L2, shared L3.
-
-A **cache line** is 64 bytes on x86 and most ARM servers (Apple M chips report 128 bytes). That's why scanning an array sequentially is fast: one load brings in 8 `long` elements and the prefetcher predicts the next step. Walking a `LinkedList` or a scattered object graph is a cache miss at every step.
-
-Hardware keeps the copies consistent with **cache coherence**, per cache line.
+Per-core L1 and L2, shared L3. A **cache line** is 64 bytes on x86 and most ARM servers: a sequential array scan loads 8 `long` elements at once, while a scattered `LinkedList` misses at every step. **Cache coherence** keeps copies consistent per line.
 
 ::::deep[Latency of each memory level, cache coherence and store buffers]
 | Level | Typical size | Approx. latency |
@@ -280,15 +299,23 @@ When several cores hold copies of the same cache line, they can see different va
 But to run fast, each core also has a **store buffer** (a queue of writes not yet in the cache), and both the CPU and the JIT may reorder instructions. So a thread may not yet see a value another thread just wrote.
 ::::
 
-The **Java Memory Model** defines when a write by one thread is guaranteed to be visible to another: `volatile`, `synchronized`, `final` and the classes in `java.util.concurrent` insert memory barriers (instructions that forbid reordering across them) to create happens-before edges (see [race conditions, volatile and deadlock](/en/posts/race-condition-volatile-deadlock)).
+**Java Memory Model**: `volatile`, `synchronized`, `final` and `java.util.concurrent` insert memory barriers (no reordering across them) to create happens-before edges ([race conditions, volatile and deadlock](/en/posts/race-condition-volatile-deadlock)).
+
+::::deep[The memory model at the hardware level]
+- At the hardware level, the "memory model" is about the cache levels between the CPU and RAM.
+- Sequential scans are also fast because the prefetcher predicts the next step.
+- Apple M chips report 128-byte cache lines.
+::::
 
 ### False sharing
 
-**Key idea:** coherence works per cache line, not per variable. Two threads writing different variables on the same line keep invalidating each other's copy, as slow as fighting over one shared variable.
+**Key idea:** two threads writing different variables on one cache line keep invalidating each other, as slow as fighting over one variable.
 
-It's like two people writing different sentences on the same sheet of paper: every time one writes, the other has to hand the sheet over. The fix: move the variables onto different lines with padding, or use `@Contended`.
+The fix: pad them onto different lines, or use `@Contended`.
 
 ::::deep[LongAdder and @Contended in the JDK]
+It's like two people writing different sentences on the same sheet of paper: every time one writes, the other has to hand the sheet over.
+
 :::til[`LongAdder` avoids false sharing with `@Contended`]{level=senior}
 `LongAdder` splits a counter into several cells (`Cell`); each thread adds to its own cell, and reading sums them all. The `Cell` class is annotated `@jdk.internal.vm.annotation.Contended`, so the JVM pads it (128 bytes by default) to keep cells off a shared cache line.
 
@@ -296,11 +323,12 @@ Application code can use the annotation too, but needs `--add-exports java.base/
 :::
 ::::
 
+
 ## Exercises
 
 ### Exercise 1: Sizing the memory limit for a Spring Boot service
 
-**Task.** A Spring Boot service (Tomcat, Hibernate, a Kafka client) under real load shows: about 400 MB of live heap data after a full GC; 160 MB of metaspace; about 250 threads; the Kafka client and WebClient's Netty together use about 100 MB of direct memory. Choose `-Xmx` and the container memory limit, and explain.
+**Task.** A Spring Boot service (Tomcat, Hibernate, a Kafka client) under real load: ~400 MB of live heap after a full GC, 160 MB of metaspace, ~250 threads, ~100 MB of direct memory from the Kafka client and WebClient's Netty. Choose `-Xmx` and the memory limit, and explain.
 
 ::::deep[Solution to Exercise 1: add up each part, get a 2 GiB limit]
 | Part | Estimate | Reason |
@@ -319,9 +347,7 @@ Add about 20%: limit **2 GiB**, `-Xmx1g` (or `MaxRAMPercentage=50`), request equ
 
 ### Exercise 2: Measuring false sharing
 
-**Task.** Write a program with two threads, each incrementing its own `volatile long` 200 million times. Compare the variables sitting next to each other with 56 bytes of padding between them.
-
-On real hardware (Apple M4) padding is about 3× faster; on a 2-vCPU VM there's almost no difference.
+**Task.** Two threads, each incrementing its own `volatile long` 200 million times. Compare adjacent variables with 56 bytes of padding between them. (Apple M4: padding is about 3× faster; a 2-vCPU VM shows almost no difference.)
 
 ::::deep[Solution to Exercise 2: code, numbers on an Apple M4 and a 2-vCPU VM]
 ```java
@@ -383,11 +409,12 @@ round 4: same line   716 ms | padded   728 ms
 
 ## Remember
 
-- Explain what the MMU, page tables and the TLB do, and how a minor fault differs from a major one.
-- Explain why a large VSZ is harmless, and the order in which the kernel reclaims memory before the OOM killer steps in.
-- Tell an `OutOfMemoryError` from `OOMKilled`, and explain why a JVM shouldn't use swap.
-- List the parts of RSS outside the heap and size the memory limit for a Java service.
-- Explain false sharing, and why `volatile` is still needed despite cache coherence.
+- [ ] The MMU translates through page tables, the TLB caches translations; minor faults skip the disk, major faults don't.
+- [ ] A big VSZ is harmless; reclaim order: page cache → swap → OOM killer.
+- [ ] `OutOfMemoryError` gives a heap dump; `OOMKilled` (exit 137) doesn't.
+- [ ] No swap for a JVM: GC touching swapped pages pauses for seconds.
+- [ ] Memory limit = heap + metaspace + code cache + stacks + direct + GC + malloc, plus 20–30%.
+- [ ] False sharing: hot writes on one cache line; coherence doesn't replace `volatile`.
 
 ## Useful phrases for interviews
 

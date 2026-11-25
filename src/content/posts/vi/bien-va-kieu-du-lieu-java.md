@@ -11,16 +11,17 @@ tags: [primitive-types, type-casting, wrapper-classes, autoboxing, integer-overf
 
 > Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · **3. Biến và kiểu dữ liệu** · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java)
 
-Chọn sai kiểu dữ liệu sinh ra những bug khó thấy nhất: tràn số không báo lỗi, tiền tính bằng `double` bị lệch, ép kiểu mất dữ liệu âm thầm. Đọc xong, bạn chọn được đúng kiểu, biết primitive và reference nằm đâu trong bộ nhớ, và ép kiểu mà không mất dữ liệu. Nên đọc trước [bài về JVM](/posts/java-co-ban) và [Hello World](/posts/hello-world-va-ba-loai-loi-java); hệ nhị phân và bù hai nằm ở bài tiếp theo, [toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java), cạnh các toán tử bit.
+Chọn sai kiểu dữ liệu sinh ra những bug khó thấy nhất: tràn số không báo lỗi, tiền tính bằng `double` bị lệch, ép kiểu mất dữ liệu âm thầm. Đọc xong, bạn chọn đúng kiểu, biết primitive và reference nằm đâu trong bộ nhớ, và ép kiểu không mất dữ liệu. Nên đọc trước [bài về JVM](/posts/java-co-ban) và [Hello World](/posts/hello-world-va-ba-loai-loi-java); hệ nhị phân và bù hai ở bài sau, [toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java).
 
 :::summary
-- 8 kiểu nguyên thuỷ: `byte, short, int, long, float, double, char, boolean`. `String` là class, không phải primitive.
-- Biến primitive chứa luôn giá trị; biến reference chỉ chứa địa chỉ của object trên heap.
-- Wrapper (`Integer`...) cho phép dùng với collection và `null`, đổi lại tốn bộ nhớ. Unboxing `null` ném `NullPointerException`.
-- Ép kiểu thu hẹp (`(int) 3.99`, `(byte) 200`) mất dữ liệu không cảnh báo. Dùng `Math.toIntExact` khi cần an toàn.
-- Bẫy số 1: tiền không dùng `double` (`0.1 + 0.2 = 0.30000000000000004`), dùng `BigDecimal` hoặc `long` theo đơn vị nhỏ nhất.
+- 8 kiểu nguyên thuỷ: `byte, short, int, long, float, double, char, boolean`; `String` là class.
+- Biến primitive chứa luôn giá trị; biến reference chỉ chứa địa chỉ object trên heap.
+- Wrapper (`Integer`...) dùng được với collection và `null`; unboxing `null` ném `NullPointerException`.
+- Ép kiểu thu hẹp (`(int) 3.99`, `(byte) 200`) mất dữ liệu không cảnh báo; dùng `Math.toIntExact`.
+- `char` là số 16 bit: `'7' - '0'` ra 7; literal bắt đầu bằng `0` là hệ 8.
+- Bẫy số 1: tiền không dùng `double` (`0.1 + 0.2 = 0.30000000000000004`); dùng `BigDecimal` hoặc `long`.
 
-**Hình dung:** kiểu dữ liệu là loại cốc. Rót sang cốc nhỏ hơn (ép kiểu thu hẹp) thì phần tràn ra mất luôn, và Java không báo gì.
+**Hình dung:** kiểu dữ liệu là loại cốc; rót sang cốc nhỏ hơn thì phần tràn mất luôn, Java không báo gì.
 :::
 
 ::::sheet
@@ -95,13 +96,11 @@ Hẹp sang rộng thì tự động (**widening**); rộng sang hẹp phải vi�
 
 ## 1. Biến và kiểu dữ liệu
 
-**Ý chính:** biến là một cái tên gắn với một vùng nhớ, giá trị trong đó đổi được khi chương trình chạy. Kiểu dữ liệu quyết định vùng nhớ lớn bao nhiêu và được làm phép toán gì.
-
-Giống phân loại hộp đựng: hộp đựng số nguyên khác hộp đựng chữ.
+**Ý chính:** kiểu quyết định vùng nhớ lớn bao nhiêu và làm được phép toán gì.
 
 ### 8 kiểu nguyên thuỷ
 
-**Ý chính:** 6 kiểu số (4 nguyên, 2 thực), `char` và `boolean`. Nhớ phạm vi của `int` (±2,1 tỷ) và độ chính xác của `float`/`double` là đủ cho phần lớn quyết định.
+**Ý chính:** nhớ phạm vi `int` (±2,1 tỷ) và độ chính xác `float`/`double` là đủ cho phần lớn quyết định.
 
 | Kiểu | Kích thước | Phạm vi / độ chính xác | Mặc định (khi là field) |
 | --- | --- | --- | --- |
@@ -114,23 +113,29 @@ Giống phân loại hộp đựng: hộp đựng số nguyên khác hộp đự
 | `char` | 16 bit | một đơn vị UTF-16, từ `'\u0000'` tới `'\uFFFF'` | `'\u0000'` |
 | `boolean` | không quy định | `true` / `false` | `false` |
 
-:::pitfall[Những hiểu lầm hay gặp về kiểu nguyên thuỷ]{level=junior}
-Mấy điểm hay bị hiểu chưa chính xác:
+`String` là class bất biến, không phải primitive ([wrapper, BigDecimal và String](/posts/wrapper-bigdecimal-va-string)).
 
-- `boolean` **không phải 1 bit**. Đặc tả JVM không quy định kích thước. HotSpot dùng 1 byte cho mỗi phần tử `boolean[]`, còn trên stack thì lưu như một `int`.
-- Giá trị mặc định chỉ có ở **field** và phần tử mảng. **Biến cục bộ không có giá trị mặc định**: dùng khi chưa gán thì không biên dịch được.
-- `'\u0000'` là ký tự NUL, không phải "ký tự rỗng". Java không có literal `''`.
-- `float`/`double` chính xác tới 6–7 / 15 **chữ số có nghĩa** (đếm từ chữ số khác 0 đầu tiên), không phải "chữ số thập phân": `0.123456789f` thành `0.12345679`, `1234.56789f` thành `1234.5679`.
-- Một `char` không luôn là một ký tự người đọc thấy. Emoji 😀 cần hai `char` (cặp surrogate — hai đơn vị UTF-16 ghép lại), nên `"😀".length() == 2`.
+:::pitfall[Những hiểu lầm hay gặp về kiểu nguyên thuỷ]{level=junior}
+- `boolean` **không phải 1 bit**: HotSpot dùng 1 byte cho mỗi phần tử `boolean[]`, trên stack lưu như `int`.
+- **Biến cục bộ không có giá trị mặc định**: dùng khi chưa gán thì không biên dịch được.
+- `"😀".length() == 2`: emoji cần hai `char` (cặp surrogate).
 :::
 
-`String` **không phải** kiểu nguyên thuỷ. Nó là class bất biến (immutable — tạo xong không sửa được), nói kỹ ở [bài wrapper, BigDecimal và String](/posts/wrapper-bigdecimal-va-string).
+::::deep[Chi tiết kiểu nguyên thuỷ]
+- 6 kiểu số (4 nguyên, 2 thực), cộng `char` và `boolean`.
+- Đặc tả JVM không quy định kích thước `boolean`.
+- Giá trị mặc định chỉ có ở **field** và phần tử mảng.
+- `'\u0000'` là ký tự NUL, không phải "ký tự rỗng". Java không có literal `''`.
+- `float`/`double` chính xác tới 6–7 / 15 **chữ số có nghĩa** (đếm từ chữ số khác 0 đầu tiên), không phải "chữ số thập phân": `0.123456789f` thành `0.12345679`, `1234.56789f` thành `1234.5679`.
+- Cặp surrogate là hai đơn vị UTF-16 ghép lại; một `char` không luôn là một ký tự người đọc thấy.
+- Immutable: tạo xong không sửa được.
+::::
 
-### Primitive và reference nằm ở đâu trong bộ nhớ
+### Primitive và reference trong bộ nhớ
 
-**Ý chính:** biến primitive cục bộ chứa luôn giá trị trên stack; biến reference chỉ chứa *địa chỉ* trỏ tới object trên heap.
+**Ý chính:** primitive cục bộ chứa giá trị trên stack; reference chỉ chứa *địa chỉ* object trên heap.
 
-Stack là vùng nhớ riêng của từng lời gọi method, tự dọn khi method kết thúc. Heap là vùng nhớ chung chứa object, do GC dọn.
+Stack riêng cho mỗi lời gọi method, tự dọn khi method kết thúc; heap chứa object, do GC dọn.
 
 ```mermaid
 flowchart LR
@@ -144,26 +149,22 @@ flowchart LR
   s --> o
 ```
 
-Nắm hình này thì hiểu vì sao truyền mảng vào hàm thì bị sửa, còn truyền `int` thì không (xem [bài vòng lặp và hàm](/posts/java-co-ban-phan-2)).
+Vì vậy truyền mảng vào hàm thì bị sửa, truyền `int` thì không ([vòng lặp và hàm](/posts/java-co-ban-phan-2)).
 
-### Vì sao Java tách primitive và reference
+### Vì sao tách primitive và reference
 
-**Ý chính:** vì hiệu năng. Một `int` là 4 byte nằm ngay trong biến, còn một object cần thêm header, một tham chiếu và một lần đọc bộ nhớ nữa.
+**Ý chính:** vì hiệu năng: `int` là 4 byte nằm ngay trong biến, object cần thêm header, tham chiếu và một lần đọc bộ nhớ.
 
-- **Kiểu tham chiếu** gồm `String`, `Object`, mảng (`int[]` cũng là object), collection (`List`, `Map`, `Set`) và mọi class bạn tự viết.
-- **Giá của object:** header khoảng 12–16 byte (thông tin JVM gắn vào mỗi object), cộng tham chiếu trỏ tới nó.
-- **Giá của primitive:** không có method, không nhận `null`, không dùng trực tiếp với generics.
+| | Primitive | Reference |
+| --- | --- | --- |
+| Gồm | 8 kiểu trên | `String`, `Object`, mảng (`int[]` cũng là object), `List`, `Map`, `Set`, class tự viết |
+| Giá | Không method, không `null`, không dùng trực tiếp với generics | Header khoảng 12–16 byte + tham chiếu |
 
 ### Wrapper class, boxing và unboxing
 
-**Ý chính:** mỗi primitive có một class "bọc" để dùng ở nơi chỉ nhận object. Compiler tự đổi qua lại (autoboxing / unboxing).
+**Ý chính:** mỗi primitive có class "bọc" để dùng ở nơi chỉ nhận object; compiler tự đổi qua lại.
 
-Các cặp: `byte → Byte`, `short → Short`, `int → Integer`, `long → Long`, `float → Float`, `double → Double`, `char → Character`, `boolean → Boolean`. Cần wrapper vì:
-
-
-- collection chỉ chứa object (`List<Integer>`, không có `List<int>`);
-- cần `null` để nói "không có giá trị" (cột nullable trong database);
-- wrapper có sẵn hàm tiện ích.
+Cần wrapper khi: collection chỉ chứa object (`List<Integer>`, không có `List<int>`), cần `null` (cột nullable), cần hàm tiện ích.
 
 ```java
 Integer boxed = 42;                    // autoboxing: compiler viết thành Integer.valueOf(42)
@@ -175,14 +176,18 @@ Boolean.parseBoolean("yes");           // false: chỉ "true" (không phân bi�
 ```
 
 :::pitfall[Unboxing một wrapper `null` ném `NullPointerException`]{level=junior}
-`Map<String, Integer> stock = new HashMap<>(); int q = stock.get("x");` ném `NullPointerException`: `get` trả `null` và compiler đã chèn `.intValue()`. Từ Java 14 thông báo nói rõ: `Cannot invoke "java.lang.Integer.intValue()" because the return value of "java.util.Map.get(Object)" is null`.
-
-Cách sửa: `getOrDefault("x", 0)`, hoặc giữ kiểu `Integer` rồi kiểm tra `null`. Cache của `Integer` và các bẫy khác của wrapper có ở [bài wrapper, BigDecimal và String](/posts/wrapper-bigdecimal-va-string).
+`Map<String, Integer> stock = new HashMap<>(); int q = stock.get("x");` ném NPE: `get` trả `null` và compiler đã chèn `.intValue()`. Sửa: `getOrDefault("x", 0)`, hoặc giữ `Integer` rồi kiểm tra `null`.
 :::
+
+::::deep[Tám cặp wrapper, thông báo NPE và cache của Integer]
+- Tám cặp: `byte → Byte`, `short → Short`, `int → Integer`, `long → Long`, `float → Float`, `double → Double`, `char → Character`, `boolean → Boolean`.
+- Từ Java 14 thông báo nói rõ: `Cannot invoke "java.lang.Integer.intValue()" because the return value of "java.util.Map.get(Object)" is null`.
+- Cache của `Integer` và các bẫy khác của wrapper có ở [bài wrapper, BigDecimal và String](/posts/wrapper-bigdecimal-va-string).
+::::
 
 ### Khai báo, khởi tạo, `var`, `final`
 
-**Ý chính:** khai báo là xin vùng nhớ, khởi tạo là đặt giá trị vào. `var` để compiler tự suy ra kiểu, `final` chỉ cho gán một lần.
+**Ý chính:** khai báo là xin vùng nhớ, khởi tạo là đặt giá trị; `var` để compiler suy kiểu, `final` chỉ cho gán một lần.
 
 ```java
 int quantity;            // khai báo: xin một vùng nhớ cho int
@@ -196,17 +201,15 @@ long population = 8_100_000_000L;  // phải có hậu tố L, nếu không sẽ
 float ratio = 0.75f;               // literal 0.75 mặc định là double, muốn float thì thêm f
 ```
 
-Như cái cốc: khai báo là lấy cốc rỗng đúng loại, khởi tạo là rót nước vào. Rót thứ không hợp (gán `"abc"` vào `int`) thì compiler báo lỗi ngay.
+Gán thứ không hợp (`"abc"` vào `int`) thì compiler báo lỗi ngay.
 
 :::tradeoff[Khi nào nên dùng `var`]{level=junior}
-`var` vẫn là kiểu tĩnh, chỉ không phải gõ tên kiểu. Dùng khi vế phải cho thấy rõ kiểu (`var users = new ArrayList<User>()`). Tránh khi vế phải là lời gọi hàm mà người đọc không đoán được kiểu trả về.
+`var` vẫn là kiểu tĩnh. Dùng khi vế phải rõ kiểu (`var users = new ArrayList<User>()`), tránh khi vế phải là lời gọi hàm khó đoán kiểu.
 :::
 
 ### Đặt tên
 
-**Ý chính:** có hai tầng. Quy tắc bắt buộc (sai thì không biên dịch) và quy ước (sai vẫn chạy, nhưng Checkstyle hay Sonar sẽ bắt).
-
-Quy ước của Java:
+**Ý chính:** sai quy tắc thì không biên dịch; sai quy ước vẫn chạy nhưng Checkstyle, Sonar bắt.
 
 | Loại | Quy ước | Ví dụ |
 | --- | --- | --- |
@@ -215,20 +218,20 @@ Quy ước của Java:
 | Hằng số (`static final`) | `UPPER_SNAKE_CASE` | `MAX_RETRY` |
 | Package | chữ thường, tên miền ngược | `com.vinhnq.billing` |
 
-`snake_case` hay được nêu như một cách đặt tên biến. Nó hợp lệ về cú pháp nhưng **không phải** quy ước của Java. Gặp `snake_case` trong code Java thường là tên cột database hoặc field JSON.
+`snake_case` hợp lệ nhưng **không phải** quy ước Java; thường là tên cột database hoặc field JSON.
 
-**Quy tắc bắt buộc:**
+**Quy tắc bắt buộc:** chỉ gồm chữ, số, `_`, `$`; không bắt đầu bằng số; không trùng từ khoá (`if`, `class`, `new`, `int`...) hay `true`, `false`, `null`; phân biệt hoa thường (`total` khác `Total`).
 
-- Chỉ gồm chữ cái, chữ số, `_` và `$`. `điểm` cũng hợp lệ (chữ Unicode) nhưng đừng dùng.
-- Không bắt đầu bằng chữ số.
-- Không trùng từ khoá (`if`, `class`, `new`, `int`...) hay literal `true`, `false`, `null`. Từ Java 9, một mình `_` cũng là từ khoá.
-- Phân biệt hoa thường: `total` và `Total` là hai biến khác nhau.
-
-Thử đoán: `abc`, `1abc`, `ab_c`, `_abc`, `$abc`, `ab-c`, `_123`, `$123`, `if`, `$if`. Chỉ `1abc` (bắt đầu bằng số), `ab-c` (`-` là toán tử trừ) và `if` (từ khoá) là sai; `$if` hợp lệ vì không còn là từ khoá. Hợp lệ chưa chắc nên dùng: `$` dành cho code do công cụ sinh ra, `_123` chẳng nói lên điều gì.
+::::deep[Chi tiết quy tắc đặt tên]
+- Thử đoán: `abc`, `1abc`, `ab_c`, `_abc`, `$abc`, `ab-c`, `_123`, `$123`, `if`, `$if`. Chỉ `1abc` (bắt đầu bằng số), `ab-c` (`-` là toán tử trừ) và `if` (từ khoá) sai.
+- `điểm` cũng hợp lệ (chữ Unicode) nhưng đừng dùng.
+- Từ Java 9, một mình `_` cũng là từ khoá.
+- `$if` hợp lệ vì không còn là từ khoá. Hợp lệ chưa chắc nên dùng: `$` dành cho code do công cụ sinh ra, `_123` chẳng nói lên điều gì.
+::::
 
 ### Ép kiểu (casting)
 
-**Ý chính:** từ kiểu hẹp sang rộng thì tự động (widening); từ rộng sang hẹp phải viết `(kiểu)` (narrowing) và có thể mất dữ liệu mà không cảnh báo.
+**Ý chính:** hẹp sang rộng thì tự động (widening); rộng sang hẹp phải viết `(kiểu)` (narrowing) và mất dữ liệu không cảnh báo.
 
 ```mermaid
 flowchart LR
@@ -236,8 +239,7 @@ flowchart LR
   char --> int
 ```
 
-- **Ngầm định (widening — mở rộng):** đi theo mũi tên, compiler tự làm. Riêng `int → float` và `long → float` tuy tự động nhưng **có thể mất độ chính xác**, vì `float` chỉ có khoảng 24 bit phần định trị.
-- **Tường minh (narrowing — thu hẹp):** đi ngược mũi tên, phải viết `(kiểu)`. Mất dữ liệu **không có cảnh báo nào**.
+`int → float` và `long → float` tự động nhưng **có thể mất độ chính xác**: `float` chỉ có khoảng 24 bit phần định trị.
 
 ```java
 long big = 123_456_789_123L;
@@ -259,14 +261,14 @@ int safe = Math.toIntExact(5_000_000_000L); // ném ArithmeticException thay vì
 ```
 
 :::pitfall[Ép kiểu thu hẹp và tính tiền bằng `double` mất dữ liệu âm thầm]{level=junior}
-Ở production, mọi chỗ ép `long` xuống `int` (id, size, đơn vị thời gian) nên dùng `Math.toIntExact`. Tiền thì **không dùng `double`**: dùng `BigDecimal` hoặc lưu số nguyên theo đơn vị nhỏ nhất (đồng, cent). `0.1 + 0.2` ra `0.30000000000000004`.
+Ép `long` xuống `int` (id, size, thời gian) thì dùng `Math.toIntExact`. Tiền **không dùng `double`** (`0.1 + 0.2` ra `0.30000000000000004`); dùng `BigDecimal` hoặc số nguyên theo đơn vị nhỏ nhất (đồng, cent).
 :::
 
 ### Ký tự cũng là số: ASCII, Unicode và các hệ cơ số
 
-**Ý chính:** máy chỉ lưu số, nên mỗi ký tự có một mã số. Trong Java `char` là số nguyên không dấu 16 bit, nên cộng trừ được như số.
+**Ý chính:** `char` là số nguyên không dấu 16 bit, nên cộng trừ được như số.
 
-**ASCII** là bảng mã 7 bit (mã 0–127) từ những năm 1960: chữ cái tiếng Anh, chữ số, dấu câu, ký tự điều khiển. Vài mốc nên nhớ:
+**ASCII** là bảng mã 7 bit (mã 0–127) từ những năm 1960:
 
 | Ký tự | Mã (hệ 10) | Hệ 16 | Ghi chú |
 | --- | --- | --- | --- |
@@ -291,10 +293,14 @@ System.out.println('A' + 'B');      // 131: cộng hai char ra int
 System.out.println("" + 'A' + 'B'); // AB
 ```
 
-Hay gặp câu "ép `char` sang `int` để lấy mã ASCII". Câu đó chỉ đúng với 128 ký tự đầu: `(int) 'Đ'` ra 272, không có trong bảng ASCII.
+"Ép `char` sang `int` ra mã ASCII" chỉ đúng với 128 ký tự đầu.
+
+:::pitfall[Literal số nguyên có số 0 ở đầu là hệ bát phân]{level=junior}
+`int code = 010;` in ra `8`; `int month = 09;` không biên dịch được vì 8 và 9 không phải chữ số hệ 8. Giá trị kiểu "mã" (tháng `08`, mã bưu chính, mã chi nhánh) nên lưu bằng `String`.
+:::
 
 ::::deep[Unicode, UTF-16, UTF-8 và literal ở bốn hệ cơ số]
-ASCII chỉ là 128 mã đầu của **Unicode**. Unicode gán mã (*code point*, viết dạng `U+0110` cho chữ Đ) cho hơn 150 000 ký tự của mọi hệ chữ viết.
+ASCII gồm chữ cái tiếng Anh, chữ số, dấu câu, ký tự điều khiển, và chỉ là 128 mã đầu của **Unicode**. Unicode gán mã (*code point*, viết dạng `U+0110` cho chữ Đ) cho hơn 150 000 ký tự của mọi hệ chữ viết.
 
 - Java lưu chuỗi theo **UTF-16**: một `char` là một *đơn vị mã UTF-16*, chứa được ký tự từ `U+0000` tới `U+FFFF`. Ký tự ngoài khoảng đó, như emoji, cần hai `char`.
 - Khi ghi file hay gửi qua mạng, chuỗi được mã hoá thành byte, thường là **UTF-8**. Trong UTF-8 ký tự ASCII vẫn chiếm đúng 1 byte, và đó là lý do UTF-8 thành chuẩn chung.
@@ -314,13 +320,10 @@ Integer.toBinaryString(65); // "1000001"
 ```
 
 Hex gặp nhiều nhất trong công việc, vì một chữ số hex ứng với đúng 4 bit: màu `0xFF8800`, mã lỗi, địa chỉ bộ nhớ trong log, giá trị hash, escape `\u0041` trong chuỗi.
+
+- Literal bắt đầu bằng `0` là hệ 8, nên `010` là 8 chứ không phải `10`. Số 0 ở đầu của "mã" có ý nghĩa, và bạn không bao giờ cộng trừ chúng.
+- `(int) 'Đ'` ra 272, không có trong bảng ASCII.
 ::::
-
-:::pitfall[Literal số nguyên có số 0 ở đầu là hệ bát phân]{level=junior}
-`int code = 010;` in ra `8`, không phải `10`, vì literal bắt đầu bằng `0` là hệ 8. `int month = 09;` thì không biên dịch được, vì 8 và 9 không phải chữ số hệ 8.
-
-Lỗi này hay gặp khi gõ tháng (`08`), mã bưu chính hay mã chi nhánh dưới dạng số. Giá trị kiểu "mã" nên lưu bằng `String`: số 0 ở đầu có ý nghĩa, và bạn không bao giờ cộng trừ chúng.
-:::
 
 ## Bài tập
 
@@ -328,10 +331,10 @@ Code đã chạy thử trên JDK 21.
 
 ### Nhóm 2: biến và kiểu dữ liệu
 
-- **2.1.** Giải phương trình bậc nhất `ax + b = 0`. Nhớ xét `a = 0`, chỗ hay bị quên.
+- **2.1.** Giải `ax + b = 0`; nhớ xét `a = 0`.
 - **2.2.** Đổi inch sang cm (1 inch = 2,54 cm).
-- **2.3.** Đổi độ C ↔ F. Input là đơn vị hiện tại kèm giá trị: `C 40` ra `104`, `F 10` ra `-12.2`.
-- **2.4.** Đổi số phút sang năm, ngày, giờ, phút (một năm = 365 ngày). 71 phút ra `0 năm, 0 ngày, 1 giờ, 11 phút`.
+- **2.3.** Đổi độ C ↔ F: `C 40` ra `104`, `F 10` ra `-12.2`.
+- **2.4.** Đổi phút sang năm, ngày, giờ, phút (năm = 365 ngày): 71 phút ra `0 năm, 0 ngày, 1 giờ, 11 phút`.
 - **2.5.** Tính giai thừa n!.
 
 ::::deep[Lời giải 2.1–2.5]
@@ -388,8 +391,8 @@ static long factorial(int n) {
 ::::
 
 - **2.7.** Đổi số nguyên dương nhỏ hơn 1000 sang số La Mã.
-- **2.8.** Ba số có phải ba cạnh tam giác không; nếu có thì là loại gì, chu vi và diện tích bao nhiêu.
-- **2.9.** Kiểm tra số hoàn thiện (perfect number): số bằng tổng các ước thực sự của nó, ví dụ 6 = 1 + 2 + 3.
+- **2.8.** Ba số có là ba cạnh tam giác không; nếu có thì loại gì, chu vi, diện tích.
+- **2.9.** Kiểm tra số hoàn thiện (bằng tổng các ước thực sự, ví dụ 6 = 1 + 2 + 3).
 - **2.10.** Giải phương trình bậc hai `ax² + bx + c = 0`.
 - **2.11.** Rút tiền với ít tờ nhất từ các mệnh giá 500, 200, 100, 20, 10, 5, 2, 1.
 
@@ -473,10 +476,10 @@ static java.util.Map<Integer, Integer> withdraw(int amount) {
 ::::
 
 :::tradeoff[Tham lam hay quy hoạch động khi đổi tiền]{level=mid}
-Tham lam (lấy tối đa tờ lớn nhất rồi mới xuống tờ nhỏ hơn) tối ưu với bộ 500, 200, 100, 20, 10, 5, 2, 1, vì đây là hệ mệnh giá "chuẩn" (canonical). Với bộ bất kỳ, ví dụ {1, 3, 4} và số tiền 6, tham lam cho 4+1+1 (3 tờ) trong khi tối ưu là 3+3 (2 tờ). Lúc đó phải dùng quy hoạch động.
+Tham lam (lấy tối đa tờ lớn nhất trước) tối ưu với bộ 500, 200, 100, 20, 10, 5, 2, 1 vì đây là hệ mệnh giá "chuẩn" (canonical). Với {1, 3, 4} và số tiền 6, tham lam cho 4+1+1 (3 tờ), tối ưu là 3+3 (2 tờ): phải dùng quy hoạch động.
 :::
 
-- **2.12. Lên đơn hàng**: nhập tên, giá, số lượng của 3 sản phẩm, tính giá trung bình và tổng tiền đơn hàng. Điểm chính: tiền dùng `BigDecimal`, và mọi giá trị đọc bằng `nextLine()` rồi tự parse để tránh lỗi trộn `nextInt` với `nextLine`.
+- **2.12. Lên đơn hàng**: nhập tên, giá, số lượng của 3 sản phẩm, tính giá trung bình và tổng tiền. Tiền dùng `BigDecimal`; đọc mọi giá trị bằng `nextLine()` rồi tự parse để tránh lỗi trộn `nextInt` với `nextLine`.
 
 ::::deep[Lời giải 2.12]
 ```java
@@ -574,11 +577,12 @@ Input `Eric`, `9,6`, `abc`, `4`, `-2`, `2.5`, `3` cho ra `"Eric" có điểm = 9
 
 ## Ghi nhớ
 
-- Kể được 8 kiểu nguyên thuỷ và giải thích vì sao `String` không nằm trong đó.
-- Vẽ được stack và heap cho một biến `int` và một biến `String`.
-- Giải thích được vì sao `int q = map.get("x")` có thể ném `NullPointerException`.
-- Biết khi nào ép kiểu mất dữ liệu (`(byte) 200`, `(int) 3.99`, `long → float`) và cách chặn bằng `Math.toIntExact`.
-- Biết vì sao tiền không dùng `double` và nên dùng gì thay.
+- [ ] 8 kiểu nguyên thuỷ; `String` là class bất biến.
+- [ ] Stack giữ `int` và tham chiếu; object `String` nằm trên heap.
+- [ ] `int q = map.get("x")` ném `NullPointerException` khi key không có.
+- [ ] `(byte) 200`, `(int) 3.99`, `long → float` mất dữ liệu; chặn bằng `Math.toIntExact`.
+- [ ] Tiền: `BigDecimal` hoặc `long` theo đơn vị nhỏ nhất, không `double`.
+- [ ] `010` là 8; mã có số 0 ở đầu lưu bằng `String`.
 
 ## Từ vựng tiếng Anh
 

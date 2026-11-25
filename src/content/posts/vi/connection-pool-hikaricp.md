@@ -168,7 +168,7 @@ E1 - Connection is not available, request timed out after 505ms (total=2, active
 
 `active = total`: mọi connection đang bị mượn. Hỏi tiếp: ai đang giữ, giữ bao lâu.
 
-::::deep[Đọc thêm: đoạn borrow của ConcurrentBag trong HikariCP 7.0.2]
+::::deep[Đoạn borrow của ConcurrentBag trong HikariCP 7.0.2]
 ```java
 public T borrow(long timeout, final TimeUnit timeUnit) throws InterruptedException {
    // 1. thử connection thread này vừa dùng (threadLocalList), CAS NOT_IN_USE -> IN_USE
@@ -218,7 +218,7 @@ Thiết bị giữa đường xoá connection trước thì pool đưa ra connec
 Đặt ngắn hơn vài giây so với MySQL `wait_timeout`, PgBouncer `server_idle_timeout`, firewall, NAT Gateway/NLB của AWS (350 s rảnh); thêm `keepaliveTime` ~60 s.
 :::
 
-::::deep[Đọc thêm: giá trị tối thiểu và giới hạn của hạ tầng]
+::::deep[Giá trị tối thiểu và giới hạn của hạ tầng]
 - Tối thiểu: `connectionTimeout` 250 ms, `maxLifetime` 30 s, `keepaliveTime` 30 s (và phải nhỏ hơn `maxLifetime`), `leakDetectionThreshold` 2 s.
 - `minimumIdle` bằng `maximumPoolSize` nghĩa là không phải tạo connection lúc tải vọt lên.
 - `maxLifetime` trừ ngẫu nhiên tới 25% để các connection không cùng hết tuổi một lúc.
@@ -252,7 +252,7 @@ DB bão hoà thì thêm connection chỉ tăng tranh chấp: mọi query cùng c
 Chỉ tăng khi `pending` cao **và** DB còn dư CPU. Quá nhiều instance: PgBouncer.
 :::
 
-::::deep[Đọc thêm: nguồn công thức]
+::::deep[Nguồn của công thức]
 - Công thức lấy từ wiki "About Pool Sizing" của HikariCP, gốc từ PostgreSQL; "số đĩa" là số đĩa hiệu dụng.
 - Thí nghiệm khớp Little's Law: pool 10, giữ ~55 ms. Số việc trong hệ thống = tốc độ đến × thời gian ở lại. 10 / 0,055 s ≈ 180 task/s nên 200 task cần ~1,1 s; đo được 1.112–1.167 ms.
 - Giới hạn DB tính cả migration. Pool to chỉ giảm chờ ở app khi DB còn rảnh; tranh chấp khi bão hoà là CPU, lock, bộ nhớ.
@@ -276,7 +276,7 @@ Sau `prepareThreshold` (mặc định 5) lần, pgjdbc dùng named statement; sa
 Chữa: PgBouncer 1.21+ với `max_prepared_statements` > 0, hoặc `prepareThreshold=0` trong JDBC URL.
 :::
 
-::::deep[Đọc thêm: HikariCP đứng trước PgBouncer]
+::::deep[HikariCP đứng trước PgBouncer]
 - Transaction sau có thể chạy trên connection khác: đó là gốc của mọi lỗi trên. `SET` hay dùng: `search_path`, `timezone`, `statement_timeout`. Advisory lock, bảng tạm, cursor chỉ hỏng khi sống qua nhiều transaction. Chế độ `statement` cấm transaction nhiều câu.
 - PgBouncer 1.21+ theo dõi prepared statement ở tầng protocol; tài liệu hiện tại ghi `max_prepared_statements` mặc định 200. `PREPARE`/`EXECUTE` viết bằng SQL thì vẫn hỏng.
 - Ứng dụng vẫn giữ HikariCP trước PgBouncer; khi đó `maxLifetime` và keepalive phải hợp với `client_idle_timeout` của PgBouncer.
@@ -310,7 +310,7 @@ Gọi ngoài trước, rồi mở transaction ngắn để ghi (`TransactionTemp
 Spring Boot mặc định `spring.jpa.open-in-view=true`: connection có thể bị giữ tới khi viết xong response. Với API, đặt `false`, tải đủ dữ liệu trong service (fetch join, DTO projection).
 :::
 
-::::deep[Đọc thêm: hai bước nhất quán và open-in-view]
+::::deep[Hai bước nhất quán và open-in-view]
 - Số đo trong bảng là khoảng của 5 lần chạy; "Chờ tối đa" là số thread chờ connection nhiều nhất.
 - Tách bean để proxy `@Transactional` có tác dụng (gọi nội bộ không qua proxy).
 - Cần hai bước nhất quán thì dùng trạng thái trung gian, idempotency key hoặc outbox: [distributed transaction, saga và outbox](/posts/distributed-transaction-saga-2pc-outbox).
@@ -325,7 +325,7 @@ Spring Boot mặc định `spring.jpa.open-in-view=true`: connection có thể b
 - `connectionTimeout` ngắn biến quá tải thành lỗi nhanh (bảng trên: 102 lỗi sau ~500 ms).
 - JDK 21–23: chờ I/O trong `synchronized` ghim carrier thread; JDK 24 (JEP 491) đã sửa.
 
-::::deep[Đọc thêm: pinning và bài liên quan]
+::::deep[Pinning và bài liên quan]
 - Giới hạn cũ là 200 thread Tomcat; với virtual thread, `connectionTimeout` quyết định quá tải thành chờ hay thành lỗi.
 - Driver cũ dùng `synchronized` quanh I/O có thể làm cạn carrier thread trên JDK 21–23.
 - Thread pool, virtual thread, `Semaphore`: [ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread). Tầng epoll: [I/O model và epoll](/posts/io-model-epoll-va-file-descriptor).
@@ -343,7 +343,7 @@ Spring Boot mặc định `spring.jpa.open-in-view=true`: connection có thể b
 
 Tomcat 200 thread, Hikari 10: DB chậm thì 190 thread đứng chờ; ổn nếu `connectionTimeout` ngắn.
 
-::::deep[Đọc thêm: chi tiết từng client, dùng chung client]
+::::deep[Chi tiết từng client và dùng chung client]
 - Apache (`PoolingHttpClientConnectionManager`): request thứ 6 tới cùng host chờ lease; đặt `connectionRequestTimeout`.
 - OkHttp (`ConnectionPool`): số request đồng thời giới hạn bởi `Dispatcher`.
 - JDK `HttpClient`: connection rảnh giữ 30 giây; HTTP/2 ghép mọi request lên một connection.
@@ -367,7 +367,7 @@ Tạo HTTP client một lần rồi dùng chung ([web và HTTP](/posts/web-va-re
 
 `usage` p99 tăng báo pool sắp cạn trước cả `pending`.
 
-::::deep[Đọc thêm: usage và chữ ký pool cạn]
+::::deep[Usage và dấu hiệu pool cạn]
 - Prometheus đổi dấu chấm thành gạch dưới (`hikaricp_connections_pending`).
 - `usage` hay bị bỏ qua nhất, dù theo Little's Law nó cùng throughput quyết định số connection bận.
 - Pool cạn thật có "chữ ký" `active = max` kèm `pending` > 0, một trong tám mẫu sự cố ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
