@@ -11,14 +11,16 @@ tags: [completablefuture, async, forkjoinpool, spring-async, structured-concurre
 
 > Cụm bài **Thread và concurrency trong Java**: [1. Tạo thread và vòng đời](/posts/thread-va-concurrency-co-ban) · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread) · **4. CompletableFuture**
 
-API dashboard gọi ba service: gọi lần lượt thì người dùng chờ tổng, gọi song song thì chỉ chờ cái chậm nhất. Bên dưới là cách làm việc đó bằng `CompletableFuture` cho đúng (executor, lỗi, timeout, trace id), và khi nào nên viết code blocking trên virtual thread thay vì chuỗi callback. Nên đọc trước [ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread); mọi số đo trong bài là từ JDK 21 trên máy 10 core của mình.
+API dashboard gọi ba service: gọi lần lượt thì người dùng chờ tổng, gọi song song thì chỉ chờ cái chậm nhất. Bài này làm việc đó bằng `CompletableFuture` cho đúng (executor, lỗi, timeout, trace id), và khi nào code blocking trên virtual thread gọn hơn. Nên đọc trước [ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread); mọi số đo trong bài là từ JDK 21 trên máy 10 core của mình.
 
 :::summary
-- `Future` chỉ có `get()` chặn; `CompletableFuture` (CF) nối bước (`thenApply`, `thenCompose`), gộp nhánh (`thenCombine`, `allOf`, `anyOf`), xử lý lỗi và timeout không chặn.
-- Bẫy số 1: `supplyAsync(...)` không truyền executor chạy trên common `ForkJoinPool` (core − 1 thread, chung cả JVM); 50 lệnh I/O 100 ms mất 620 ms.
-- Lỗi bọc trong `CompletionException` (`join()`) hoặc `ExecutionException` (`get()`): unwrap trước khi xét. `orTimeout` không dừng việc bên dưới: timeout thật đặt ở HTTP/JDBC client.
-- ThreadLocal (MDC, `SecurityContext`) không tự sang thread khác: bọc executor bằng `TaskDecorator`. `@Async` tự gọi trong cùng class thì chạy đồng bộ.
-- Trade-off: trên Java 21, virtual thread + code blocking thường dễ đọc hơn chuỗi CF mà nhanh ngang (508 ms so với 506 ms).
+- `CompletableFuture` (CF) nối bước, gộp nhánh, xử lý lỗi và timeout mà không chặn như `Future`.
+- Bẫy số 1: `supplyAsync(...)` thiếu executor chạy I/O trên common `ForkJoinPool`: 620 ms thay vì 103 ms.
+- `thenApply` đổi giá trị, `thenCompose` nối CF khác, `allOf` chờ mọi nhánh (không fail-fast).
+- Lỗi bị gói trong `CompletionException` (`join()`) hoặc `ExecutionException` (`get()`): unwrap trước.
+- `orTimeout` và `cancel(true)` không dừng việc bên dưới: timeout thật đặt ở HTTP/JDBC client.
+- MDC, `SecurityContext` không tự sang executor: bọc bằng `TaskDecorator`; `@Async` tự gọi thì chạy đồng bộ.
+- Java 21: virtual thread + code blocking dễ đọc hơn CF mà nhanh ngang (508 ms so với 506 ms).
 
 **Hình dung:** CF là phiếu hẹn ở quầy giặt đồ. Bạn không đứng chờ, mà dặn trước "giặt xong thì ủi, ủi xong thì gửi về nhà", và ghi luôn "quá 2 giờ thì báo tôi".
 :::
@@ -107,20 +109,19 @@ MDC, `SecurityContext` nằm trong `ThreadLocal`, không tự sang thread khác:
 
 ## 1. Future và CompletableFuture
 
-**Ý chính:** `Future` là "kết quả sẽ có", nhưng chỉ lấy được bằng cách chặn ở `get()`. `CompletableFuture` thêm hai thứ: tự hoàn thành được (`complete`), và đăng ký việc làm tiếp khi có kết quả (`thenApply`, `exceptionally`…).
+**Ý chính:** `Future` chỉ lấy kết quả bằng `get()` chặn; CF tự hoàn thành được (`complete`) và cho đăng ký bước tiếp theo (`thenApply`, `exceptionally`…).
 
 | | `Future` (Java 5) | `CompletableFuture` (Java 8+) |
 | --- | --- | --- |
 | Lấy kết quả | `get()` chặn, có bản có timeout | `join()`/`get()` chặn, hoặc callback không chặn |
 | Nối bước | không có | `thenApply`, `thenCompose`, `thenAccept`… |
-| Gộp nhiều | tự vòng lặp `get()` | `thenCombine`, `allOf`, `anyOf` |
 | Lỗi | `ExecutionException` khi `get()` | `exceptionally`, `handle`, `whenComplete` |
 | Timeout | chỉ ở `get(timeout)` | `orTimeout`, `completeOnTimeout` (Java 9) |
 | `cancel(true)` | interrupt thread đang chạy | **không** interrupt, chỉ đánh dấu huỷ |
 
-CF cài đặt cả `Future` và `CompletionStage` ("một bước trong chuỗi"). `HttpClient.sendAsync` của JDK, `@Async` của Spring và `KafkaTemplate.send` (Spring Kafka 3) đều trả CF. `Future` thuần và `Callable` có ở [phần 1 của cụm thread](/posts/thread-va-concurrency-co-ban).
-
 ::::deep[Các phương thức hay dùng, nhóm theo việc]
+`HttpClient.sendAsync` của JDK, `@Async` của Spring và `KafkaTemplate.send` (Spring Kafka 3) đều trả CF. CF cài đặt cả `Future` và `CompletionStage` ("một bước trong chuỗi"). Với `Future`, muốn gộp nhiều kết quả phải tự vòng lặp `get()`. `Future` thuần và `Callable` có ở [phần 1 của cụm thread](/posts/thread-va-concurrency-co-ban).
+
 - **Bắt đầu:** `supplyAsync(supplier, executor)` (có kết quả), `runAsync(runnable, executor)` (không kết quả), `completedFuture(v)`, `failedFuture(ex)` (Java 9).
 - **Đổi/tiêu thụ:** `thenApply(fn)`, `thenAccept(consumer)`, `thenRun(runnable)`.
 - **Nối CF khác:** `thenCompose(fn -> CF)`.
@@ -134,9 +135,7 @@ Mỗi `thenX` có ba dạng: `thenX(fn)`, `thenXAsync(fn)`, `thenXAsync(fn, exec
 
 ## 2. Chạy trên executor nào
 
-**Ý chính:** luôn truyền executor cho `supplyAsync`/`runAsync` và các bản `...Async`. Không truyền thì việc chạy trên common `ForkJoinPool`, pool chung của cả JVM, chỉ có số core − 1 thread và được thiết kế cho việc tính toán, không cho chờ I/O.
-
-Parallel stream và nhiều thư viện cũng dùng pool này, nên một lời gọi chặn làm mọi thứ xếp hàng.
+**Ý chính:** luôn truyền executor cho `supplyAsync`/`runAsync` và các bản `...Async`; mặc định là common `ForkJoinPool`: chung cả JVM, số core − 1 thread, dành cho tính toán chứ không cho chờ I/O.
 
 Đo trên máy 10 core (`commonPool parallelism = 9`), 50 lệnh "gọi I/O" mỗi lệnh `sleep(100)`:
 
@@ -147,10 +146,11 @@ Parallel stream và nhiều thư viện cũng dùng pool này, nên một lời 
 | virtual thread mỗi task | 103 ms, 105 ms | 50 lệnh chờ cùng lúc |
 
 :::pitfall[`supplyAsync` không truyền executor chạy I/O blocking trên common pool]{level=mid}
-`CompletableFuture.supplyAsync(() -> restClient.get()...)` trông vô hại nhưng chiếm một trong số ít thread của common pool suốt thời gian chờ mạng. Khi tải tăng, mọi CF và parallel stream khác trong JVM cùng nghẽn. Sửa: truyền executor riêng có giới hạn (hoặc virtual thread executor trên Java 21), đặt tên thread để đọc thread dump, và có metric cho hàng đợi của nó.
+`CompletableFuture.supplyAsync(() -> restClient.get()...)` giữ thread của common pool suốt lúc chờ mạng; tải tăng là mọi CF và parallel stream trong JVM cùng nghẽn. Sửa: executor riêng có giới hạn (hoặc virtual thread executor trên Java 21) kèm metric cho hàng đợi.
 :::
 
 ::::deep[Callback chạy trên thread nào, và vì sao đó là vấn đề]
+- Parallel stream và nhiều thư viện cũng dùng common pool, nên một lời gọi chặn ở đó làm mọi thứ xếp hàng. Đặt tên thread để đọc được thread dump.
 - `thenApply(fn)` (không `Async`) chạy trên thread vừa hoàn thành bước trước, hoặc ngay trên thread gọi nếu CF đã xong rồi. `thenApplyAsync(fn)` không truyền executor thì về common pool: trong thí nghiệm, bước này chạy trên `ForkJoinPool.commonPool-worker-1` dù bước trước chạy trên executor riêng.
 - Với HTTP client bất đồng bộ (JDK `HttpClient`, Netty), thread hoàn thành CF là thread I/O của client. Làm việc nặng trong `thenApply` ở đó là chặn event loop của client.
 - Callback không `Async` có thể chạy trên thread của **request gọi** nếu CF đã xong, nên thời gian chạy và ThreadLocal phụ thuộc vào thời điểm, khó tái hiện.
@@ -160,7 +160,15 @@ Parallel stream và nhiều thư viện cũng dùng pool này, nên một lời 
 
 ## 3. Ghép các bước: thenApply, thenCompose, thenCombine, allOf, anyOf
 
-**Ý chính:** chọn theo hình dạng phụ thuộc. Một bước đổi giá trị: `thenApply`. Bước sau cần gọi bất đồng bộ dựa trên kết quả bước trước: `thenCompose`. Nhiều nhánh độc lập: `thenCombine` (hai nhánh) hoặc `allOf` (nhiều nhánh). Lấy nhánh nhanh nhất: `anyOf`.
+**Ý chính:** chọn theo hình dạng phụ thuộc.
+
+| Phụ thuộc | Dùng |
+| --- | --- |
+| Đổi giá trị của một bước | `thenApply` |
+| Bước sau gọi async dựa trên kết quả trước | `thenCompose` |
+| Hai nhánh độc lập | `thenCombine` |
+| Nhiều nhánh độc lập | `allOf` |
+| Nhánh xong đầu quyết định (thành công hay lỗi) | `anyOf` |
 
 ```java
 CompletableFuture<User> user = supplyAsync(() -> userClient.get(id), io);
@@ -172,15 +180,19 @@ CompletableFuture.allOf(a, b, c).thenApply(v -> merge(a.join(), b.join(), c.join
 CompletableFuture.anyOf(primary, replica);                     // CF<Object>, phải ép kiểu
 ```
 
-Dùng `thenApply` với hàm trả về CF sẽ ra `CompletableFuture<CompletableFuture<T>>`, giống `map` thay vì `flatMap` trong Stream. `allOf` trả `CF<Void>`, nên lấy kết quả bằng `join()` từng CF trong callback: lúc đó chúng đã xong, `join()` không chặn.
-
 :::til[`allOf` không fail-fast]{level=mid}
-`allOf` chỉ hoàn thành khi **mọi** nhánh xong, kể cả khi một nhánh đã lỗi ngay từ đầu. Đo: một nhánh ném lỗi ngay, nhánh kia chạy 400 ms; `allOf(...).join()` ném lỗi sau **400 ms**, không phải 0 ms. Muốn dừng sớm phải tự viết (Bài tập 2) hoặc dùng structured concurrency (phần 8). `anyOf` thì ngược lại: nhánh đầu tiên xong, dù thành công hay lỗi, quyết định kết quả.
+Một nhánh ném lỗi ngay, nhánh kia chạy 400 ms: `allOf(...).join()` ném lỗi sau **400 ms**, không phải 0 ms. Muốn dừng sớm: Bài tập 2 hoặc structured concurrency (phần 8).
 :::
+
+::::deep[Bẫy kiểu trả về của thenApply và allOf]
+- `thenApply` với hàm trả CF sẽ ra `CompletableFuture<CompletableFuture<T>>`, như `map` thay vì `flatMap` trong Stream.
+- `allOf` trả `CF<Void>`: lấy kết quả bằng `join()` từng CF trong callback, lúc đó chúng đã xong nên `join()` không chặn.
+- `allOf` chỉ hoàn thành khi **mọi** nhánh xong, kể cả khi một nhánh đã lỗi ngay từ đầu.
+::::
 
 ## 4. Xử lý exception
 
-**Ý chính:** lỗi trong một bước bỏ qua các bước `thenX` phía sau và đi thẳng tới chỗ xử lý lỗi đầu tiên. Trên đường đi, nó được gói trong `CompletionException`, nên code bắt lỗi phải unwrap `getCause()` trước khi xét loại.
+**Ý chính:** lỗi bỏ qua các `thenX` phía sau, tới chỗ xử lý lỗi đầu tiên, thường bị gói trong `CompletionException`: unwrap `getCause()` trước khi xét loại.
 
 | Phương thức | Nhận gì | Trả gì | Dùng khi |
 | --- | --- | --- | --- |
@@ -200,7 +212,7 @@ C1 handle -> fallback
 C2 whenComplete vẫn ném tiếp: orders down
 ```
 
-Bài học từ B1–B3 (nền tảng ở [exception trong Java](/posts/exception-trong-java)): có gói hay không phụ thuộc vào lỗi sinh ra ở đâu. Đừng viết `if (ex instanceof TimeoutException)`; viết helper `unwrap` lột hết `CompletionException`/`ExecutionException` rồi mới so.
+B1–B3: có gói hay không tuỳ lỗi sinh ra ở đâu ([exception trong Java](/posts/exception-trong-java)), nên đừng viết `if (ex instanceof TimeoutException)` mà `unwrap` trước:
 
 ```java
 static Throwable unwrap(Throwable t) {
@@ -211,12 +223,12 @@ static Throwable unwrap(Throwable t) {
 ```
 
 :::pitfall[`whenComplete` không nuốt lỗi, `exceptionally` đặt sai chỗ thì nuốt quá nhiều]{level=mid}
-`whenComplete` chỉ "nhìn": lỗi vẫn đi tiếp tới người gọi (C2). Ngược lại, một `exceptionally(ex -> null)` đặt cuối chuỗi biến mọi lỗi, kể cả bug `NullPointerException`, thành `null` im lặng. Đặt fallback ngay sau đúng lời gọi có thể thất bại, chỉ cho loại lỗi mong đợi, và luôn log/đếm metric khi dùng fallback.
+`whenComplete` chỉ "nhìn": lỗi vẫn tới người gọi (C2). Còn `exceptionally(ex -> null)` cuối chuỗi biến cả bug `NullPointerException` thành `null` im lặng. Đặt fallback ngay sau lời gọi có thể lỗi, chỉ cho lỗi mong đợi, kèm log/metric.
 :::
 
 ## 5. Timeout và giới hạn của cancel
 
-**Ý chính:** `orTimeout(d)` hoàn thành CF bằng `TimeoutException` sau `d`; `completeOnTimeout(v, d)` hoàn thành bằng giá trị mặc định. Cả hai, và cả `cancel(true)`, **chỉ đổi trạng thái của CF**. Task bên dưới vẫn chạy và vẫn giữ thread.
+**Ý chính:** `orTimeout`, `completeOnTimeout` và `cancel(true)` **chỉ đổi trạng thái của CF**; task bên dưới vẫn chạy và vẫn giữ thread.
 
 ```text
 D1 orTimeout -> TimeoutException sau 306 ms
@@ -226,19 +238,29 @@ E2 task vẫn chạy xong? finished=true, interrupted=false
 E3 Future từ executor.submit(): interrupted=true
 ```
 
-Javadoc của `CompletableFuture.cancel` ghi rõ tham số `mayInterruptIfRunning` "không có tác dụng", vì CF không điều khiển việc chạy bằng interrupt. `Future` từ `executor.submit()` (một `FutureTask`) thì có interrupt (E3).
-
-- Timeout trên CF là **timeout cho người chờ**, không cho tài nguyên: 16 lời gọi treo trên pool 16 thread thì CF đã timeout nhưng thread vẫn bận.
-- Timeout bảo vệ tài nguyên đặt ở client: read timeout của HTTP client, query timeout của JDBC ([timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker)).
-- Muốn dừng thật: cờ huỷ trong task, `Future` từ `submit()`, hoặc structured concurrency.
+| Cơ chế | Dừng việc thật? |
+| --- | --- |
+| `orTimeout` / `completeOnTimeout` | Không: chỉ giải phóng người chờ |
+| `cancel(true)` trên CF | Không, chỉ đánh dấu huỷ |
+| `Future` từ `executor.submit()` (`FutureTask`) | Có, interrupt (E3) |
+| Read timeout HTTP client, query timeout JDBC | Có, bảo vệ tài nguyên |
 
 :::pitfall[`cancel(true)` trên CompletableFuture không dừng việc đang chạy]{level=senior}
-Code kiểu "timeout rồi `cancel(true)` cho chắc" tạo cảm giác an toàn giả. CF bị đánh dấu huỷ, các bước sau nhận `CancellationException`, nhưng thread vẫn đang chờ socket. Khi một downstream treo, thread pool cạn dần dù log toàn là "timeout, cancelled". Luôn có timeout ở tầng I/O, và đo số thread bận của executor.
+Bước sau nhận `CancellationException`, nhưng thread vẫn chờ socket: downstream treo thì pool cạn dần dù log ghi "timeout, cancelled". Luôn có timeout ở tầng I/O, và đo số thread bận của executor.
 :::
+
+::::deep[Vì sao cancel không interrupt, và cách dừng thật]
+- `orTimeout(d)` hoàn thành CF bằng `TimeoutException` sau `d`; `completeOnTimeout(v, d)` hoàn thành bằng giá trị mặc định. Đây là **timeout cho người chờ**, không cho tài nguyên.
+- Code kiểu "timeout rồi `cancel(true)` cho chắc" tạo cảm giác an toàn giả.
+- Javadoc của `CompletableFuture.cancel` ghi rõ tham số `mayInterruptIfRunning` "không có tác dụng", vì CF không điều khiển việc chạy bằng interrupt.
+- Ví dụ: 16 lời gọi treo trên pool 16 thread thì CF đã timeout nhưng thread vẫn bận.
+- Timeout bảo vệ tài nguyên: [timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
+- Muốn dừng thật: cờ huỷ trong task, `Future` từ `submit()`, hoặc structured concurrency.
+::::
 
 ## 6. Fan-out gọi nhiều service và gộp kết quả
 
-**Ý chính:** chạy các lời gọi độc lập song song thì thời gian ≈ lời gọi chậm nhất thay vì tổng. Thiết kế thật cần thêm ba thứ: executor có giới hạn, timeout cho từng nhánh, và quyết định nhánh nào bắt buộc, nhánh nào được phép thiếu (degrade).
+**Ý chính:** song song thì thời gian ≈ nhánh chậm nhất thay vì tổng; thiết kế thật cần executor có giới hạn, timeout từng nhánh, và chọn nhánh nào được phép thiếu (degrade).
 
 Đo với ba "service" giả 300 ms, 500 ms, 200 ms:
 
@@ -272,19 +294,24 @@ sequenceDiagram
   Note over API: allOf xong ở ~506 ms, gộp kết quả
 ```
 
-Ba quyết định thiết kế:
+| Quyết định | Ví dụ |
+| --- | --- |
+| Nhánh bắt buộc hay tuỳ chọn | Thiếu profile: lỗi; thiếu điểm thưởng: 0 kèm cờ `degraded` |
+| Ngân sách thời gian | Timeout nhánh < timeout API < timeout người gọi |
+| Sức chứa phía sau | 200 req/s × 3 nhánh = 600 lời gọi/s: bulkhead, [pool của HTTP client](/posts/connection-pool-hikaricp) đủ lớn |
 
-- **Nhánh bắt buộc và tuỳ chọn.** Thiếu profile thì trả lỗi; thiếu điểm thưởng thì trả 0 kèm cờ `degraded`.
-- **Ngân sách thời gian.** Timeout tổng của API lớn hơn timeout từng nhánh, nhỏ hơn timeout của người gọi.
-- **Sức chứa phía sau.** 200 req/s × 3 nhánh = 600 lời gọi/s. Cần bulkhead (giới hạn riêng mỗi downstream) để một service chậm không ăn hết thread của các nhánh khác, và pool connection của HTTP client đủ lớn ([pool của HTTP client](/posts/connection-pool-hikaricp)).
-
+::::deep[Trade-off của fan-out và bulkhead]
 :::tradeoff[Fan-out song song: nhanh hơn nhưng nhân tải và nhân cách hỏng]{level=senior}
-Song song giảm latency từ tổng xuống max, nhưng: tải lên downstream tăng đột biến cùng lúc, p99 của API bị kéo theo nhánh chậm nhất, và có nhiều cách thất bại một phần hơn. Chỉ fan-out khi các nhánh thực sự độc lập và latency là vấn đề đo được. Nếu một API gọi 10 service, xem lại ranh giới service hoặc dùng dữ liệu tổng hợp sẵn ([ranh giới microservice](/posts/microservices-ranh-gioi-service)).
+Latency giảm từ tổng xuống max, nhưng tải dồn lên downstream cùng lúc, p99 bị kéo theo nhánh chậm nhất, và có nhiều cách thất bại một phần hơn. Chỉ fan-out khi các nhánh thực sự độc lập và latency là vấn đề đo được.
 :::
+
+- Bulkhead (giới hạn riêng mỗi downstream) để một service chậm không ăn hết thread của các nhánh khác.
+- Nếu một API gọi 10 service, xem lại ranh giới service hoặc dùng dữ liệu tổng hợp sẵn ([ranh giới microservice](/posts/microservices-ranh-gioi-service)).
+::::
 
 ## 7. Context propagation và `@Async` của Spring
 
-**Ý chính:** MDC (trace id trong log), `SecurityContext` (user hiện tại) và transaction đều nằm trong `ThreadLocal` của thread request. Thread của executor không có chúng, nên code async phải mang theo bằng cách bọc executor. `@Async` thêm một bẫy riêng: nó là proxy, chỉ có tác dụng khi gọi từ bên ngoài bean.
+**Ý chính:** MDC (trace id), `SecurityContext` (user) và transaction nằm trong `ThreadLocal` của thread request; muốn sang executor phải bọc executor.
 
 Đo: đặt `MDC = "trace-abc"` ở thread gọi, rồi `runAsync`:
 
@@ -294,7 +321,7 @@ F2 có bọc      : traceId=trace-abc
 F3 thenApplyAsync không truyền executor -> ForkJoinPool.commonPool-worker-1 traceId=null
 ```
 
-F3: chỉ một bước `...Async` quên truyền executor là context rơi mất. Cách bọc:
+F3: chỉ một bước `...Async` quên executor là context rơi mất. Cách bọc:
 
 ```java
 Executor ctxExec = task -> {
@@ -309,28 +336,38 @@ Executor ctxExec = task -> {
 };
 ```
 
-Trong Spring, logic này là một `TaskDecorator` gắn vào `ThreadPoolTaskExecutor`. `SecurityContext` có sẵn `DelegatingSecurityContextAsyncTaskExecutor`; trace của OpenTelemetry có `Context.taskWrapping(executor)` (mục "Context bị mất ở đâu" trong [distributed tracing](/posts/distributed-tracing-opentelemetry)); Micrometer Context Propagation gom nhiều loại vào một `ContextSnapshot`.
+Trong Spring, logic này là một `TaskDecorator` gắn vào `ThreadPoolTaskExecutor`.
 
-**Bẫy của `@Async`** (cần `@EnableAsync`):
+`@Async` là proxy, chỉ có tác dụng khi gọi từ ngoài bean:
 
-- **Gọi trong cùng class** (`this.sendMail()`) đi thẳng vào object, không qua proxy, nên chạy **đồng bộ** mà không báo gì; cùng bẫy với `@Transactional` ([proxy trong Spring](/posts/ioc-va-dependency-injection)).
-- Method phải chặn được bởi proxy: không `private`, không `final`, gọi trên bean do Spring quản lý (không phải object tự `new`).
-- Trả `void` thì lỗi chỉ vào `AsyncUncaughtExceptionHandler` (mặc định log); trả `CompletableFuture<T>` để người gọi xử lý.
-- Transaction của người gọi **không** đi theo; `@Transactional` trên method async là transaction mới, không thấy dữ liệu chưa commit của người gọi.
+| Bẫy `@Async` (cần `@EnableAsync`) | Hậu quả |
+| --- | --- |
+| Gọi trong cùng class (`this.sendMail()`) | Chạy **đồng bộ**, không báo gì; như `@Transactional` ([proxy trong Spring](/posts/ioc-va-dependency-injection)) |
+| Method `private`, `final`, hoặc object tự `new` | Proxy không chặn được |
+| Trả `void` | Lỗi chỉ vào `AsyncUncaughtExceptionHandler`; nên trả `CompletableFuture<T>` |
+| Transaction của người gọi | **Không** đi theo; method async là transaction mới |
 
-::::deep[Executor mặc định của `@Async`]
+::::deep[Context có sẵn, executor mặc định và cách bắt lỗi `@Async` tự gọi]
+| Context | Có sẵn |
+| --- | --- |
+| `SecurityContext` | `DelegatingSecurityContextAsyncTaskExecutor` |
+| Trace OpenTelemetry | `Context.taskWrapping(executor)` (mục "Context bị mất ở đâu" trong [distributed tracing](/posts/distributed-tracing-opentelemetry)) |
+| Nhiều loại cùng lúc | Micrometer Context Propagation, một `ContextSnapshot` |
+
+:::pitfall[`@Async` gọi từ chính class của nó chạy đồng bộ]{level=mid}
+`OrderService.place()` gọi `this.notifyAsync()`: log vẫn in, nhưng API chậm thêm đúng thời gian gửi mail, và thread name là thread của Tomcat. Lý do: lời gọi nội bộ đi thẳng vào object, không qua proxy. Sửa: tách method sang bean khác rồi inject, hoặc dùng executor trực tiếp. Kiểm tra nhanh: log `Thread.currentThread().getName()` trong method async.
+:::
+
+- `@Async` trả `void`: lỗi vào `AsyncUncaughtExceptionHandler` (mặc định log); trả `CompletableFuture<T>` để người gọi xử lý.
+- `@Transactional` trên method async là transaction mới, không thấy dữ liệu chưa commit của người gọi.
 - Spring Boot tự tạo `applicationTaskExecutor` (`ThreadPoolTaskExecutor`, mặc định 8 thread core, hàng đợi không giới hạn, chỉnh bằng `spring.task.execution.*`). Đặt `queue-capacity` để quá tải hiện ra thành reject thay vì phình bộ nhớ.
 - Bật `spring.threads.virtual.enabled=true` (Boot 3.2+) thì dùng virtual thread.
 - Không có Spring Boot và không khai báo executor: Spring dùng `SimpleAsyncTaskExecutor`, tạo thread mới cho mỗi lần gọi, không giới hạn.
 ::::
 
-:::pitfall[`@Async` gọi từ chính class của nó chạy đồng bộ]{level=mid}
-`OrderService.place()` gọi `this.notifyAsync()` có `@Async`: log vẫn in, nhưng API chậm thêm đúng thời gian gửi mail, và thread name trong log là thread của Tomcat. Lý do: lời gọi nội bộ không đi qua proxy. Sửa: tách method sang bean khác và inject vào, hoặc dùng executor trực tiếp. Kiểm tra nhanh: log `Thread.currentThread().getName()` trong method async.
-:::
-
 ## 8. Virtual thread, code blocking và structured concurrency
 
-**Ý chính:** CF ra đời khi thread đắt nên phải "không chặn". Trên Java 21 thread ảo rẻ. Với code nghiệp vụ gọi I/O, cách đơn giản thường là mỗi nhánh một virtual thread, code blocking và `try/catch` bình thường. Cách này nhanh ngang CF (508 so với 506 ms) mà đọc như code tuần tự.
+**Ý chính:** trên Java 21, mỗi nhánh một virtual thread với code blocking và `try/catch` thường gọn hơn chuỗi CF mà nhanh ngang.
 
 ```java
 try (var vt = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -340,17 +377,13 @@ try (var vt = Executors.newVirtualThreadPerTaskExecutor()) {
 }
 ```
 
-Cấu hình virtual thread, pinning và giới hạn bằng semaphore đã có ở [ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread), mình không lặp lại ở đây.
+| Cách | Hợp khi | Giá |
+| --- | --- | --- |
+| Virtual thread + blocking | Code nghiệp vụ mới trên Java 21 | Vẫn giới hạn đồng thời theo downstream |
+| CF | API đã async (`HttpClient.sendAsync`, `KafkaTemplate.send`), cần timeout từng bước, còn Java 17 | Callback lồng, stack trace đứt, lỗi bị gói |
+| Reactive (WebFlux/Reactor) | Cả stack đã reactive, cần back-pressure | Không trộn với code blocking |
 
-:::tradeoff[Chuỗi CompletableFuture hay virtual thread + code blocking]{level=senior}
-- **Virtual thread + blocking:** dễ đọc, debug và stack trace bình thường, exception là exception thường, ThreadLocal trong cùng thread vẫn đúng. Cần Java 21, và vẫn phải giới hạn đồng thời theo downstream.
-- **CF:** hợp khi API bên dưới đã bất đồng bộ (`HttpClient.sendAsync`, `KafkaTemplate.send`), khi cần ghép/timeout theo từng bước, hoặc khi còn ở Java 17. Giá: callback lồng nhau, stack trace đứt, lỗi bị gói, context phải tự mang.
-- **Reactive (WebFlux/Reactor):** khi cả stack đã reactive và cần back-pressure theo luồng dữ liệu; không trộn với code blocking.
-
-Mặc định của mình cho code nghiệp vụ mới trên Java 21: virtual thread + blocking; CF ở rìa, nơi thư viện trả CF.
-:::
-
-**Structured concurrency** (preview, JEP 453 ở JDK 21) gom các task con vào một scope. Scope chỉ đóng khi mọi task con xong, và một task lỗi thì các task còn lại bị **huỷ thật** (interrupt). Đo với `ShutdownOnFailure`, nhánh `points` lỗi ở 100 ms:
+**Structured concurrency** (preview, JEP 453 ở JDK 21): một task con lỗi thì các task khác bị **huỷ thật** (interrupt), thứ `allOf` thiếu. Đo với `ShutdownOnFailure`, nhánh `points` lỗi ở 100 ms:
 
 ```text
 ok profile,orders,points sau 504 ms
@@ -359,9 +392,13 @@ ok profile,orders,points sau 504 ms
 lỗi: points down sau 102 ms
 ```
 
-Đây là fail-fast và huỷ thật mà `allOf` thiếu.
+::::deep[Vì sao virtual thread dễ hơn CF]
+CF ra đời khi thread đắt nên phải "không chặn"; trên Java 21 thread ảo rẻ, và nhanh ngang CF (508 so với 506 ms). Trade-off của CF: callback lồng nhau, stack trace đứt, lỗi bị gói, context phải tự mang; CF cũng hợp khi cần ghép theo từng bước. Code blocking đọc như code tuần tự: debug và stack trace bình thường, exception là exception thường, ThreadLocal trong cùng thread vẫn đúng. Cấu hình virtual thread, pinning và giới hạn bằng semaphore có ở [ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread). Mặc định của mình: virtual thread + blocking cho code nghiệp vụ; CF ở rìa, nơi thư viện trả CF.
+::::
 
 ::::deep[Code StructuredTaskScope trên JDK 21 và tình trạng API]
+Scope gom các task con lại và chỉ đóng khi mọi task con xong.
+
 ```java
 // java --enable-preview --source 21 Scope.java
 try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {
@@ -433,11 +470,12 @@ Ghi chú:
 
 ## Ghi nhớ
 
-- Giải thích được vì sao `supplyAsync` không truyền executor là nguy hiểm với I/O, và con số 620 ms so với 103 ms đến từ đâu.
-- Chọn đúng `thenApply`/`thenCompose`/`thenCombine`/`allOf`/`anyOf` theo hình dạng phụ thuộc.
-- Biết khi nào lỗi bị gói trong `CompletionException`, và vì sao phải unwrap.
-- Giải thích được vì sao `orTimeout` và `cancel(true)` không giải phóng thread, và timeout thật nằm ở đâu.
-- Mang được MDC/`SecurityContext` sang executor, và nhận ra `@Async` bị gọi nội bộ.
+- [ ] I/O luôn chạy trên executor riêng; giải thích được 620 ms so với 103 ms.
+- [ ] Chọn `thenApply`/`thenCompose`/`thenCombine`/`allOf`/`anyOf` theo hình dạng phụ thuộc.
+- [ ] Unwrap `CompletionException` trước khi xét loại lỗi.
+- [ ] `orTimeout` và `cancel(true)` không giải phóng thread; timeout thật ở HTTP/JDBC client.
+- [ ] Mang MDC/`SecurityContext` sang executor; nhận ra `@Async` bị gọi nội bộ.
+- [ ] Java 21: mặc định virtual thread + blocking; CF ở rìa, nơi thư viện trả CF.
 
 ## Từ vựng tiếng Anh
 

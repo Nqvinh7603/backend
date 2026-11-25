@@ -9,17 +9,17 @@ series: backend-fundamentals
 tags: [cte, recursive-cte, window-function, subquery, temporary-table]
 ---
 
-Reporting queries tend to have several steps: filter, aggregate, rank, compare with the previous period. This post compares four ways to split those steps (subqueries, CTEs, window functions, temporary tables): which reads well, which runs fast, and the traps that give wrong results without any error. Measured on PostgreSQL 16.14 and MySQL 8.4.11 with a 1-million-row `orders` table. Read [how SQL runs and execution plans](/en/posts/sql-chay-the-nao-va-execution-plan) and [the JOIN and GROUP BY exercises](/en/posts/bai-tap-sql-join-group-by) first.
+Reporting queries tend to have several steps: filter, aggregate, rank, compare with the previous period. This post compares four ways to split those steps (subqueries, CTEs, window functions, temporary tables) on readability, speed and the traps that give wrong results without any error, measured on PostgreSQL 16.14 and MySQL 8.4.11 with a 1-million-row `orders` table. Read [how SQL runs and execution plans](/en/posts/sql-chay-the-nao-va-execution-plan) and [the JOIN and GROUP BY exercises](/en/posts/bai-tap-sql-join-group-by) first.
 
 :::summary
-- A correlated subquery (one that references the outer query's row) re-runs for every outer row: 200,000 outer rows took 13.8 seconds; rewritten as a JOIN against a pre-aggregated table, 110 ms.
-- A CTE (`WITH`) names a step; it is **not** a temporary table. PostgreSQL 12+ inlines a CTE that's used once; forcing `MATERIALIZED` can be 500× slower.
-- `WITH RECURSIVE` walks a tree in one statement: 5,000 nodes in 8 ms versus 778 ms when Java sends 5,000 queries.
-- A cycle in the data makes a recursive CTE run forever on PostgreSQL. Stop it with a path array, `CYCLE` (PG 14+) or a depth limit. MySQL stops by itself after 1,000 iterations.
-- Window functions compute over a group while keeping every row. Trap #1: with `ORDER BY` the default frame is `RANGE`, so tied rows are summed together and the running total is wrong.
-- Temporary tables have real statistics and can be indexed, but PostgreSQL never `ANALYZE`s them for you, and they live per connection, which leaks easily through a connection pool.
+- A correlated subquery re-runs per outer row: 200,000 rows took 13.8 seconds; as a JOIN, 110 ms.
+- A CTE (`WITH`) names a step; it is **not** a temporary table. A misplaced `MATERIALIZED` can be 500× slower.
+- `WITH RECURSIVE` fetches a 5,000-node tree in 8 ms versus 778 ms when Java sends 5,000 queries.
+- A cycle in the data makes a recursive CTE run forever; stop it with a path, `CYCLE` (PG 14+) or a depth limit.
+- Window function trap: with `ORDER BY` the default frame is `RANGE`, so tied rows are summed together.
+- Temporary tables have real statistics and indexes, but you must `ANALYZE` them and they leak through connection pools.
 
-**Picture it:** a subquery is a note clipped into the middle of a sentence, a CTE is naming each step of a recipe, a window function is grading each student while still seeing the whole class's marks, and a temporary table is laying the prepped ingredients out on a separate tray.
+**Picture it:** a CTE is naming each step of a recipe, a window function is grading each student while still seeing the whole class's marks, and a temporary table is a tray of prepped ingredients.
 :::
 
 **At a glance:**
@@ -102,31 +102,33 @@ A **temporary table** holds real data and indexes; good for multi-step batches a
 
 ## 1. Subqueries: four shapes, and which one loops
 
-**Key idea:** a subquery is a `SELECT` nested inside another statement. The optimizer usually rewrites `IN`/`EXISTS` and subqueries in `FROM` into joins; a correlated scalar subquery in `SELECT` is re-run by PostgreSQL for every row.
+**Key idea:** scalar, `IN`/`EXISTS` and derived tables are usually computed once or turned into joins; a correlated scalar in `SELECT` re-runs per row.
 
-| Shape | Example | What the optimizer does |
-| --- | --- | --- |
-| Scalar (returns one value) | `WHERE amount > (SELECT avg(amount) FROM orders)` | computes it once |
-| `IN` / `EXISTS` | `WHERE EXISTS (SELECT 1 FROM payment p WHERE p.order_id = o.id)` | semi-join or anti-join (a join that only checks existence) |
-| Derived table (in `FROM`) | `FROM (SELECT customer_id, sum(amount) ...) t` | usually merged into the outer query |
-| Correlated scalar in `SELECT` | `(SELECT max(amount) FROM orders o2 WHERE o2.customer_id = o.customer_id)` | PostgreSQL: a `SubPlan` run **once per outer row** |
-
-Measured on PostgreSQL 16 (with an index on `customer_id`), fetching the customer's `max(amount)` for every order:
+PostgreSQL 16, index on `customer_id`, fetching the customer's `max(amount)` for every order:
 
 | Outer rows | Correlated subquery | JOIN against a per-customer aggregate |
 | --- | --- | --- |
 | 2,000 | 194 ms (`SubPlan`, loops=2000) | 104 ms |
 | 200,000 | **13,812 ms** (loops=200000) | **110 ms** |
 
-A correlated subquery isn't "always wrong". With few outer rows and a good index it's fine, but its cost grows linearly with the outer row count. The JOIN rewrite costs almost the same regardless, because it aggregates once.
+The correlated version grows linearly with outer rows; the JOIN stays almost flat because it aggregates once. With few outer rows and a good index, correlated is fine.
 
 :::til[NOT IN with a NULL returns nothing; NOT EXISTS doesn't have that problem]{level=mid}
-`WHERE x NOT IN (SELECT y FROM t)` returns no rows at all if `t.y` contains a single NULL, because `x <> NULL` is "unknown". Use `NOT EXISTS` or `LEFT JOIN ... WHERE t.y IS NULL`. Details in [the database basics post](/en/posts/database).
+`WHERE x NOT IN (SELECT y FROM t)` returns no rows at all if `t.y` contains a single NULL, because `x <> NULL` is "unknown". Use `NOT EXISTS` or `LEFT JOIN ... WHERE t.y IS NULL` ([the database basics post](/en/posts/database)).
 :::
+
+::::deep[The four subquery shapes and what the optimizer does]
+| Shape | Example | What the optimizer does |
+| --- | --- | --- |
+| Scalar (returns one value) | `WHERE amount > (SELECT avg(amount) FROM orders)` | computes it once |
+| `IN` / `EXISTS` | `WHERE EXISTS (SELECT 1 FROM payment p WHERE p.order_id = o.id)` | semi-join or anti-join (a join that only checks existence) |
+| Derived table (in `FROM`) | `FROM (SELECT customer_id, sum(amount) ...) t` | usually merged into the outer query |
+| Correlated scalar in `SELECT` | `(SELECT max(amount) FROM orders o2 WHERE o2.customer_id = o.customer_id)` | PostgreSQL: a `SubPlan` run **once per outer row** |
+::::
 
 ## 2. CTEs: naming a step, not a temporary table
 
-**Key idea:** a CTE lets you read a long query step by step. Whether it actually runs as a separate intermediate result (materialization) is the optimizer's call, and the two databases decide differently.
+**Key idea:** a CTE lets you read a long query step by step; whether it's materialized (run into a separate intermediate result) is the optimizer's call.
 
 ```sql
 WITH paid AS (
@@ -139,26 +141,26 @@ FROM customer c JOIN paid p ON p.customer_id = c.id
 WHERE p.total > 1000;
 ```
 
-**PostgreSQL 12+** inlines a CTE into the main query (like a subquery) when all three hold: it isn't recursive, it has no side effects (no `INSERT/UPDATE/DELETE`, no `VOLATILE` functions), and it's referenced **once**. Otherwise it materializes it: runs the whole CTE into memory or disk first, then reads from that. You can force either with `AS MATERIALIZED` or `AS NOT MATERIALIZED`.
+**PostgreSQL 12+** inlines a CTE when it isn't recursive, has no side effects (`INSERT/UPDATE/DELETE`, `VOLATILE` functions) and is referenced **once**; otherwise it materializes it. Force either with `AS MATERIALIZED` or `AS NOT MATERIALIZED`.
 
 | `WITH x AS (SELECT * FROM orders) SELECT * FROM x WHERE id = 5` | Plan | Time |
 | --- | --- | --- |
 | Default (inlined) | PK Index Scan | **0.17 ms** |
 | `AS MATERIALIZED` | Seq Scan over 1 million rows, then a filtering CTE Scan | **85 ms** |
 
-**MySQL 8** has the same two options: merge the CTE into the outer query, or materialize it into an internal temporary table. When it materializes, it may build a temporary index for the join (`Index lookup on b using <auto_key0>` in `EXPLAIN FORMAT=TREE`).
-
 :::pitfall[Referencing a CTE twice materializes it over the whole table]{level=senior}
-`WITH x AS (SELECT customer_id, sum(amount) ... GROUP BY customer_id) SELECT ... FROM x a JOIN x b ... WHERE a.customer_id = 7`: because `x` is used twice, PostgreSQL aggregates all 1 million rows before filtering for customer 7; the condition isn't pushed inside. If you only need a few customers, move the condition into the CTE, or write `NOT MATERIALIZED` and check the plan again.
+`WITH x AS (SELECT customer_id, sum(amount) ... GROUP BY customer_id) SELECT ... FROM x a JOIN x b ... WHERE a.customer_id = 7`: `x` is used twice, so PostgreSQL aggregates all 1 million rows before filtering for customer 7. Move the condition into the CTE, or write `NOT MATERIALIZED` and check the plan again.
 :::
 
-:::til[PostgreSQL before 12 always materialized CTEs]{level=mid}
-Before 12, a CTE was an "optimization fence": outer conditions were never pushed inside. Much old advice like "CTEs are slow, use subqueries" or "use a CTE to force execution order" comes from that. On current versions, if you want the fence you have to write `MATERIALIZED`.
-:::
+::::deep[CTEs on MySQL 8 and on PostgreSQL before 12]
+- Materializing means running the whole CTE into memory or disk first, then reading from that; when inlined, the CTE is treated like a subquery.
+- **MySQL 8** has the same two options: merge the CTE into the outer query, or materialize it into an internal temporary table. When it materializes, it may build a temporary index for the join (`Index lookup on b using <auto_key0>` in `EXPLAIN FORMAT=TREE`).
+- PostgreSQL before 12 always materialized CTEs: a CTE was an "optimization fence", outer conditions were never pushed inside. Old advice like "CTEs are slow, use subqueries" or "use a CTE to force execution order" comes from that. On current versions, if you want the fence you have to write `MATERIALIZED`.
+::::
 
 ## 3. Recursive CTEs: walking a tree in one statement
 
-**Key idea:** `WITH RECURSIVE` is an anchor (the starting rows) `UNION ALL` a recursive term (the table joined to the previous iteration's result). It repeats until an iteration produces no new rows.
+**Key idea:** an anchor (the starting rows) `UNION ALL` a recursive term (joined to the previous iteration's result), repeated until an iteration produces no new rows.
 
 ```sql
 WITH RECURSIVE tree AS (
@@ -177,19 +179,22 @@ SELECT id, depth, path FROM tree ORDER BY path;
 --  6 | 4 | Books > IT > Java > Spring
 ```
 
-Uses: category trees, org charts, nested comments, bills of materials, generating date series. The main win is **one round-trip**: fetching a 5,000-node subtree takes 8 ms, while Java sending one query per node takes 778 ms on the same machine (Exercise 1).
+Uses: category trees, org charts, nested comments, bills of materials, generating date series, all in **one round-trip** (numbers in Exercise 1).
 
 :::pitfall[A cycle in the data makes a recursive CTE never stop]{level=senior}
-One bad row (the root's `parent_id` pointing at one of its descendants) is enough for the recursive term to produce rows forever. PostgreSQL has no default limit: my query ran until `statement_timeout = 2s` killed it. Three ways to stop it:
+One bad `parent_id` (the root pointing at a descendant) makes the recursion produce rows forever; PostgreSQL has no default limit, and my query ran until `statement_timeout = 2s` killed it.
 
-- Carry a path array and skip nodes already visited: `WHERE n.id <> ALL (s.path)`.
-- PostgreSQL 14+: `CYCLE id SET is_cycle USING visited`. The row that loops back is flagged `is_cycle = true` and isn't expanded further.
-- A depth limit: `WHERE s.depth < 100`.
+| Guard | Syntax |
+| --- | --- |
+| Path array, skip visited nodes | `WHERE n.id <> ALL (s.path)` |
+| PostgreSQL 14+ | `CYCLE id SET is_cycle USING visited` (the looping row gets `is_cycle = true` and isn't expanded) |
+| Depth limit | `WHERE s.depth < 100` |
 
-MySQL stops at `cte_max_recursion_depth` (1,000 by default): `ERROR 3636 Recursive query aborted after 1001 iterations`. That limit keeps the query from hanging, but a genuinely deeper tree also fails.
+MySQL stops at `cte_max_recursion_depth` (1,000 by default): `ERROR 3636 Recursive query aborted after 1001 iterations`.
 :::
 
 ::::deep[UNION or UNION ALL, and other ways to store trees]
+- MySQL's 1,000 limit keeps the query from hanging, but a genuinely deeper tree also fails.
 - `UNION` (de-duplicating) can also stop a cycle, but only when the repeated row is **identical** to an earlier one. Add a `depth` or `path` column and every new row differs, so `UNION` no longer helps. A subtree count with only an `id` column and `UNION` stopped correctly at 6 rows.
 - For trees that are read a lot and rarely changed, there are other storage options:
   - **Materialized path**: store a string like `1/2/3/` and find a subtree with an indexed `LIKE '1/2/%'`.
@@ -200,20 +205,14 @@ MySQL stops at `cte_max_recursion_depth` (1,000 by default): `ERROR 3636 Recursi
 
 ## 4. Window functions: per-group values that keep every row
 
-**Key idea:** `GROUP BY` collapses many rows into one; a window function (`... OVER (...)`) computes over a "window" of related rows but still returns each row.
+**Key idea:** `GROUP BY` collapses rows; a window function (`... OVER (...)`) computes over a "window" of related rows and still returns each row.
 
-`OVER` has three parts:
+`OVER` has `PARTITION BY` (groups), `ORDER BY` (order within the group) and a frame (which rows count for the current row).
 
-- `PARTITION BY`: splits rows into groups (like `GROUP BY`, without collapsing).
-- `ORDER BY`: the order within the group, needed for ranking, running totals, `LAG`/`LEAD`.
-- The frame: which rows of the group count for the current row, for example `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` for a 7-day average.
-
-Common functions: ranking with `ROW_NUMBER`, `RANK`, `DENSE_RANK` (compared in [the JOIN and GROUP BY exercises](/en/posts/bai-tap-sql-join-group-by)); previous/next row with `LAG`, `LEAD`; running totals with `SUM(...) OVER (ORDER BY ...)`; `FIRST_VALUE`, `LAST_VALUE`.
-
-Window functions are evaluated **after** `WHERE`, `GROUP BY`, `HAVING` and **before** `ORDER BY`, `LIMIT`. That's why `WHERE row_number() OVER (...) <= 3` is not allowed; wrap it in a subquery or CTE and filter outside.
+Windows run **after** `WHERE`, `GROUP BY`, `HAVING`, **before** `ORDER BY`, `LIMIT`: `WHERE row_number() OVER (...) <= 3` isn't allowed, so wrap it and filter outside.
 
 :::pitfall[ORDER BY inside OVER defaults to a RANGE frame: tied rows are summed together]{level=mid}
-With `ORDER BY` and no explicit frame, the frame is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: every row with the **same sort value** counts as "the current row". Two orders on 2 Nov (20 and 30):
+With no explicit frame, the frame is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: rows with the **same sort value** all count as "the current row". Two orders on 2 Nov (20 and 30):
 
 | id | day | amount | `sum() OVER (ORDER BY day)` | with `ORDER BY day, id ROWS ...` | `last_value() OVER (ORDER BY day)` |
 | --- | --- | --- | --- | --- | --- |
@@ -222,17 +221,28 @@ With `ORDER BY` and no explicit frame, the frame is `RANGE BETWEEN UNBOUNDED PRE
 | 3 | 02 Nov | 30 | 60 | 60 | 30 |
 | 4 | 03 Nov | 5 | 65 | 65 | 5 |
 
-For a per-row running total, write `ROWS` and add a tiebreaker (`id`) to `ORDER BY`. `last_value` with the default frame only looks up to the current row, so it returns that row itself; for the group's last value write `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`.
+Per-row running total: write `ROWS` and add `id` to `ORDER BY`. The group's last value: `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`.
 :::
 
-**Top-N per group.** "Each customer's 3 largest orders" can be written two ways. Measured on 1 million orders, 10,001 customers, index on `(customer_id, amount DESC)`:
+**Top-N per group** ("each customer's 3 largest orders"), 1 million orders, 10,001 customers, index on `(customer_id, amount DESC)`:
 
 | Approach | Time |
 | --- | --- |
 | `row_number() OVER (PARTITION BY customer_id ORDER BY amount DESC)` then filter `rn <= 3` | 404 ms (reads all 1 million rows) |
 | `customer CROSS JOIN LATERAL (SELECT ... WHERE customer_id = c.id ORDER BY amount DESC LIMIT 3)` | **122 ms** (3 index rows per customer) |
 
-`LATERAL` (also in MySQL 8.0.14+) wins when there's a separate table of groups and an index in the right order. When ranking across all the data, or with very few groups, the window function is simpler.
+::::deep[The three parts of OVER, common functions and when LATERAL wins]
+| Part of `OVER` | What it does |
+| --- | --- |
+| `PARTITION BY` | splits rows into groups, like `GROUP BY` without collapsing |
+| `ORDER BY` | the order within the group; needed for ranking, running totals, `LAG`/`LEAD` |
+| The frame | which rows of the group count for the current row, for example `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` for a 7-day average |
+
+- Ranking with `ROW_NUMBER`, `RANK`, `DENSE_RANK` (compared in [the JOIN and GROUP BY exercises](/en/posts/bai-tap-sql-join-group-by)); previous/next row with `LAG`, `LEAD`; running totals with `SUM(...) OVER (ORDER BY ...)`; `FIRST_VALUE`, `LAST_VALUE`.
+- `last_value` with the default frame only looks up to the current row, so it returns that row itself (last column of the table above).
+- A running total needs a tiebreaker (`id`) in `ORDER BY` so tied rows get a deterministic order.
+- `LATERAL` (also in MySQL 8.0.14+) wins when there's a separate table of groups and an index in the right order. When ranking across all the data, or with very few groups, the window function is simpler.
+::::
 
 ::::deep[Deleting duplicates with ROW_NUMBER on PostgreSQL and MySQL]
 Keep the row with the smallest `id` for each email:
@@ -255,34 +265,41 @@ DELETE FROM app_user WHERE id IN (
 
 ## 5. Temporary tables: when to split the steps
 
-**Key idea:** a temporary table (`CREATE TEMP TABLE`) stores a real intermediate result that can be indexed and has real statistics. In exchange it lives per session (connection), and PostgreSQL doesn't gather statistics for it on its own.
+**Key idea:** a temporary table (`CREATE TEMP TABLE`) has real data, indexes and statistics, but it lives per session (connection).
 
-Use one when the intermediate result is **large**, **reused**, and the optimizer misjudges the row count of that intermediate step. Think report jobs, reconciliation, multi-step ETL. Not on an OLTP request path: each temp table creation writes to PostgreSQL's system catalog (`pg_class`, `pg_attribute`), and doing it thousands of times a minute bloats the catalog.
+Use one when the intermediate result is **large**, **reused**, and the optimizer misjudges its row count: report jobs, reconciliation, ETL. Not in an OLTP request: each creation writes to the catalog (`pg_class`, `pg_attribute`).
 
 :::tradeoff[Subquery, CTE or temporary table]{level=mid}
 | | Subquery / CTE | Temporary table |
 | --- | --- | --- |
-| Readability | CTEs are clearest; deeply nested subqueries are hard to read | several statements, order must be tracked |
-| Optimizer | sees the whole query, can push conditions inside | sees real data, but only after `ANALYZE` |
+| Optimizer | sees the whole query, pushes conditions inside | sees real data after `ANALYZE` |
 | Index on the intermediate result | no (MySQL may build an `auto_key`) | yes |
 | Reuse | within one statement | across statements in the same session |
-| Cost | nothing extra written | writes the data and the catalog |
-| Good for | queries inside a request | heavy multi-step batches and reports |
+| Good for | queries inside a request | heavy batches and reports |
 :::
 
 :::pitfall[PostgreSQL temp tables have no statistics until you ANALYZE them]{level=senior}
-Autovacuum can't touch temporary tables (they belong to the session that created them). I built `tmp_big` from 500,000 orders and filtered `customer_id = 7` (about 50 real rows): before `ANALYZE` the planner estimated **2,320** rows (`reltuples = -1`, a guess from the page count); after `ANALYZE`, **50**. Wrong estimates make later joins pick the wrong algorithm. Always `ANALYZE tmp_x` after loading it.
+`tmp_big` from 500,000 orders, filtered on `customer_id = 7` (about 50 real rows): before `ANALYZE` the planner estimated **2,320** rows, after it **50**. Always `ANALYZE tmp_x` after loading it.
 :::
 
 :::pitfall[Temp tables live per connection, and the pool keeps connections for a long time]{level=mid}
-With HikariCP, the "session" is the physical connection, which may live 30 minutes and serve thousands of requests. A temp table created in request A isn't dropped when A returns the connection, so request B may read stale data or hit "already exists". Create it inside a transaction with `ON COMMIT DROP`, or `DROP` it in `finally`. PgBouncer in transaction mode can't support temp tables that span transactions (see [HikariCP connection pool](/en/posts/connection-pool-hikaricp)). MySQL also refuses to use one `TEMPORARY` table twice in the same statement: `ERROR 1137 Can't reopen table`.
+With HikariCP, the "session" is the physical connection, which may live 30 minutes. Request A's temp table is still there when request B borrows the connection: stale data or "already exists". Use `ON COMMIT DROP` inside a transaction, or `DROP` it in `finally`.
 :::
+
+::::deep[Why statistics are missing, PgBouncer and MySQL's limit]
+- Autovacuum can't touch temporary tables because they belong to the session that created them. Before `ANALYZE`, `reltuples = -1`, so the planner guesses from the page count. Wrong estimates make later joins pick the wrong algorithm.
+- Readability: CTEs are clearest, deeply nested subqueries are hard to read; temp tables mean several statements whose order must be tracked.
+- Cost: subqueries/CTEs write nothing extra; temp tables write the data and the catalog.
+- Creating them thousands of times a minute bloats the system catalog.
+- PgBouncer in transaction mode can't support temp tables that span transactions (see [HikariCP connection pool](/en/posts/connection-pool-hikaricp)).
+- MySQL refuses to use one `TEMPORARY` table twice in the same statement: `ERROR 1137 Can't reopen table`.
+::::
 
 ## Exercises
 
 ### Exercise 1: Fetch a subtree with Java and with WITH RECURSIVE
 
-**Task:** a `node(id, parent_id)` table has 5,000 nodes. Write two ways to fetch every node under the root: (a) a Java BFS sending `SELECT id FROM node WHERE parent_id = ?` per node; (b) one `WITH RECURSIVE` statement. Count the SQL statements, time both, then add a cycle to the data and show that both still stop.
+**Task:** a `node(id, parent_id)` table has 5,000 nodes. Fetch every node under the root with (a) a Java BFS sending `SELECT id FROM node WHERE parent_id = ?` per node, and (b) one `WITH RECURSIVE` statement. Count the statements, time both, then add a cycle and show both still stop.
 
 ::::deep[Solution to Exercise 1: JDK 21, pgjdbc 42.7.7, PostgreSQL 16]
 ```java
@@ -343,7 +360,7 @@ Database and Java ran on the same machine, so the 778 ms is almost entirely the 
 
 ### Exercise 2: A revenue report with window functions
 
-**Task:** tables `ord(id, customer_id, day, amount)` and `app_user(id, email)`. Write: (a) revenue per day, the running total, and the change versus the previous day; (b) each customer's 2 largest orders, breaking ties by the smaller `id`; (c) delete duplicate emails, keeping the smallest `id`. The data has two orders on the same day with the same amount to catch frame mistakes.
+**Task:** tables `ord(id, customer_id, day, amount)` and `app_user(id, email)`. Write: (a) revenue per day, the running total, and the change versus the previous day; (b) each customer's 2 largest orders, ties broken by the smaller `id`; (c) delete duplicate emails, keeping the smallest `id`. The data has two orders on the same day with the same amount to catch frame mistakes.
 
 ::::deep[Solution to Exercise 2: three statements and their output on PostgreSQL 16]
 ```sql
@@ -386,11 +403,12 @@ Notes:
 
 ## Remember
 
-- Explain why a correlated subquery slows down with the number of outer rows, and rewrite it as a JOIN against a pre-aggregated table.
-- Know when PostgreSQL 12+ inlines a CTE, when it materializes it, and how to force either with `MATERIALIZED`/`NOT MATERIALIZED`.
-- Write a `WITH RECURSIVE` query with depth, path and a cycle guard; know MySQL's 1,000-iteration limit.
-- Spot the default `RANGE` frame and `last_value` traps; know when `LATERAL` beats `ROW_NUMBER` for top-N.
-- Know when to use a temporary table, why it needs `ANALYZE`, and why it's dangerous with a connection pool.
+- [ ] A correlated subquery slows down with the outer row count; rewrite it as a JOIN against a pre-aggregated table.
+- [ ] A CTE referenced twice gets materialized; force either way with `MATERIALIZED`/`NOT MATERIALIZED`.
+- [ ] Every `WITH RECURSIVE` gets a depth limit, a path or `CYCLE`; MySQL stops at 1,000 iterations.
+- [ ] Running totals need `ROWS` and a tiebreaker; watch for the default `RANGE` frame and `last_value`.
+- [ ] Top-N per group with an index in the right order: `LATERAL` beats `ROW_NUMBER`.
+- [ ] Temp tables: `ANALYZE` after loading, `ON COMMIT DROP` when going through a connection pool.
 
 ## Useful phrases for interviews
 

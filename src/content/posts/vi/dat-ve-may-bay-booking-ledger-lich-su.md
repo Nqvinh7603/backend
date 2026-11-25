@@ -11,20 +11,18 @@ tags: [line-items, double-entry-ledger, money-modeling, optimistic-locking, audi
 
 > Cụm bài **Thiết kế database đặt vé máy bay**: [1. Chuyến bay, ghế và overbooking](/posts/thiet-ke-database-dat-ve-may-bay) · [2. Giữ ghế khi đặt đồng thời](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) · **3. Booking, ledger và lịch sử**
 
-Hai phần trước lo "hàng hoá" (chuyến bay, ghế); phần này lo "đơn hàng và tiền". Đọc xong, bạn thiết kế được booking khứ hồi nhiều khách để tính tiền, hoàn một chiều và kiểm toán, một sổ cái ghi kép (double-entry) tự kiểm tra cân bằng, và mẫu `version` + `booking_history` của bản v2 để chống ghi đè và giữ lịch sử. Mọi DDL và kịch bản đã chạy trên PostgreSQL 16, kể cả các trường hợp phải thất bại.
-
-Nên đọc trước: [phần 1](/posts/thiet-ke-database-dat-ve-may-bay) cho bảng `flight`, `seat_availability`; [BigDecimal và tiền](/posts/wrapper-bigdecimal-va-string) nếu chưa quen việc không dùng `double` cho tiền.
+Phần này lo **đơn hàng và tiền**: booking khứ hồi nhiều khách, sổ cái ghi kép (double-entry) tự kiểm tra cân bằng, và mẫu `version` + `booking_history` của bản v2 để chống ghi đè. Mọi DDL và kịch bản đã chạy trên PostgreSQL 16. Nên đọc trước [phần 1](/posts/thiet-ke-database-dat-ve-may-bay) (bảng `flight`, `seat_availability`) và [BigDecimal và tiền](/posts/wrapper-bigdecimal-va-string) (vì sao không dùng `double`).
 
 :::summary
 - Booking = header + chiều bay (`booking_direction`) + dòng tiền (`booking_line`), như hoá đơn có line item.
-- Tiền lưu `bigint` theo đơn vị nhỏ nhất + mã tiền tệ; chốt quy tắc làm tròn VAT ở **một** chỗ.
-- `total_amount` trên header là phi chuẩn hoá có chủ đích: con số đã gửi sang cổng; canh bằng CHECK và truy vấn đối soát.
-- Sổ cái: mỗi giao dịch có ≥ 2 bút toán, tổng bằng 0, chỉ thêm không sửa. PostgreSQL ép cân bằng bằng constraint trigger trì hoãn tới COMMIT.
+- Tiền lưu `bigint` theo đơn vị nhỏ nhất + mã tiền tệ; quy tắc làm tròn VAT nằm ở **một** chỗ.
+- `total_amount` trên header là phi chuẩn hoá có chủ đích, canh bằng CHECK và truy vấn đối soát.
+- Sổ cái: mỗi giao dịch ≥ 2 bút toán, tổng bằng 0, chỉ thêm; constraint trigger trì hoãn ép lúc COMMIT.
 - Bảng `entry` nhiều dòng thay vì hai cột nợ/có, vì tiền về trừ phí có ba chân.
-- Khoá lạc quan: `UPDATE ... WHERE version = ?` + ghi history trong cùng transaction. Bẫy số 1: bulk UPDATE đi vòng `@Version` và history.
-- Khoá lạc quan hợp với booking (ít tranh chấp), không hợp với bộ đếm ghế (bão retry).
+- Khoá lạc quan: `UPDATE ... WHERE version = ?` + ghi history cùng transaction; bẫy: bulk UPDATE đi vòng `@Version`.
+- Khoá lạc quan hợp với booking, không hợp với bộ đếm ghế (bão retry).
 
-**Hình dung:** booking là tờ hoá đơn, sổ cái là cuốn sổ kế toán viết bằng mực: chỉ được viết thêm dòng, sai thì ghi dòng đảo, và mỗi trang luôn cộng ra 0.
+**Hình dung:** booking là tờ hoá đơn; sổ cái là cuốn sổ viết mực: chỉ viết thêm, sai thì ghi dòng đảo, mỗi trang cộng ra 0.
 :::
 
 ::::sheet
@@ -95,7 +93,7 @@ Nhiều nguồn cùng sửa booking (khách, IPN, job, tổng đài). Mỗi lầ
 
 ## 1. Booking không phải một dòng
 
-**Ý chính:** bản v1 nhét chuyến đi, chuyến về, số khách, số tiền vào một bảng `booking`. Bản v2 tách ba tầng để mỗi chiều có tiền, vé và trạng thái riêng.
+**Ý chính:** v1 nhét mọi thứ vào một bảng `booking`; v2 tách ba tầng để mỗi chiều có tiền, vé và trạng thái riêng.
 
 ```mermaid
 erDiagram
@@ -108,11 +106,11 @@ erDiagram
     PASSENGER ||--o{ TICKET : ""
 ```
 
-- **booking** (header): ai đặt, trạng thái, tổng tiền chụp lúc checkout, hạn thanh toán, version.
-- **booking_direction**: mỗi chiều một dòng (đi = `AWAY`, về = `RETURN`), trỏ tới chuyến bay, có tổng tiền chiều đó.
-- **booking_line**: dòng tiền của một chiều: tiền vé (đơn giá × số khách), phí, VAT.
-
-Nhờ vậy hoàn chiều về là tìm direction `RETURN`; báo cáo phí sân bay là cộng các dòng `FEE`; hoá đơn VAT đọc dòng `VAT`.
+| Bảng | Chứa gì | Dùng để |
+| --- | --- | --- |
+| **booking** (header) | Ai đặt, trạng thái, tổng tiền lúc checkout, hạn thanh toán, version | Danh sách, thanh toán |
+| **booking_direction** | Mỗi chiều một dòng (`AWAY`, `RETURN`), chuyến bay, tổng tiền | Hoàn chiều về: tìm `RETURN` |
+| **booking_line** | Tiền vé (đơn giá × số khách), phí, VAT | Báo cáo phí: cộng dòng `FEE`; hoá đơn đọc dòng `VAT` |
 
 ::::deep[DDL booking, booking_direction, booking_line và chỗ sửa so với bản v2]
 ```sql
@@ -181,22 +179,21 @@ Chọn `direction` khi chỉ bán một chiều và khứ hồi; chọn `leg_no`
 
 ### 1.1. Lưu tiền
 
-Tiền lưu bằng `bigint` theo **đơn vị nhỏ nhất của tiền tệ** (minor unit) kèm `currency`. VND theo ISO 4217 có 0 chữ số thập phân nên 1.500.000đ là `1500000`; USD thì lưu cent. Không dùng `float`/`double`; `numeric` cũng được nhưng số nguyên gọn hơn. Trong Java là `long`, hoặc `BigDecimal` khi nhân tỉ lệ.
+`bigint` theo **đơn vị nhỏ nhất** (minor unit) kèm `currency`: 1.500.000đ là `1500000`, USD lưu cent; không dùng `float`/`double`.
 
 :::pitfall[Tổng các dòng VAT đã làm tròn khác VAT của tổng]{level=senior}
-VAT 10% trên ba dòng 333.333đ: làm tròn từng dòng được 33.333 × 3 = 99.999đ, làm tròn VAT của tổng 999.999đ được 100.000đ. Lệch 1 đồng làm `total = ticket + fee + vat` không khớp tổng các dòng, và đối soát với cổng thanh toán, hoá đơn điện tử báo lệch hàng ngày.
-
-Cách sửa: chốt **một quy tắc** (VAT theo dòng hay theo tổng, làm tròn kiểu gì, dồn phần lệch vào dòng nào), viết ở **một chỗ** trong code, lưu kết quả đã làm tròn vào `booking_line`. Các dòng là nguồn sự thật; header chỉ là tổng, có CHECK và truy vấn đối soát.
+VAT 10% trên ba dòng 333.333đ: làm tròn từng dòng được 99.999đ, theo tổng được 100.000đ, đối soát lệch 1 đồng mỗi ngày. Chốt **một quy tắc** ở **một chỗ**, lưu kết quả đã làm tròn vào `booking_line`.
 :::
+
+::::deep[Minor unit, kiểu Java và chi tiết vụ lệch VAT]
+- VND theo ISO 4217 có 0 chữ số thập phân. `numeric` cũng được nhưng số nguyên gọn hơn. Trong Java là `long`, hoặc `BigDecimal` khi nhân tỉ lệ.
+- Vụ lệch: 33.333 × 3 = 99.999đ, còn VAT của tổng 999.999đ là 100.000đ. Lệch làm `total = ticket + fee + vat` không khớp tổng các dòng; đối soát với cổng thanh toán và hoá đơn điện tử báo lệch.
+- Quy tắc cần chốt: VAT theo dòng hay theo tổng, làm tròn kiểu gì, dồn phần lệch vào dòng nào. Các dòng là nguồn sự thật; header chỉ là tổng, có CHECK và truy vấn đối soát.
+::::
 
 ### 1.2. Lưu tổng tiền trên header: phi chuẩn hoá có chủ đích
 
-`booking.total_amount` tính được từ `booking_line`, nên lưu nó là vi phạm chuẩn hoá. Vẫn lưu vì:
-
-- Đó là **con số đã chốt lúc checkout**, đúng bằng số tiền gửi sang cổng thanh toán; không được đổi khi bảng giá đổi.
-- Danh sách booking và báo cáo đọc header mà không cần JOIN và cộng dồn.
-
-Cái giá là hai nguồn có thể lệch. Giảm rủi ro bằng một đoạn code duy nhất tạo booking (tính dòng rồi header trong cùng transaction), CHECK nội tại trên header, và truy vấn đối soát định kỳ:
+`booking.total_amount` tính được từ `booking_line` nhưng vẫn lưu: đó là **con số đã chốt lúc checkout**, gửi sang cổng, không đổi khi bảng giá đổi. Cái giá là hai nguồn có thể lệch, nên chạy đối soát định kỳ:
 
 ```sql
 SELECT b.booking_id, b.total_amount, sum(bl.subtotal_amount) AS lines_total
@@ -208,18 +205,27 @@ HAVING b.total_amount <> sum(bl.subtotal_amount);
 -- kỳ vọng: 0 dòng
 ```
 
-Khi nào nên phá chuẩn hoá nói chung: [Chuẩn hoá database](/posts/database-phan-2).
+::::deep[Giảm rủi ro hai nguồn lệch]
+Danh sách booking và báo cáo đọc header mà không cần JOIN và cộng dồn. Một đoạn code duy nhất tạo booking tính dòng rồi header trong cùng transaction; CHECK nội tại trên header ép `total_amount = ticket_amount + fee_amount + vat_amount - discount_amount`. Khi nào nên phá chuẩn hoá nói chung: [Chuẩn hoá database](/posts/database-phan-2).
+::::
 
 ## 2. Hành khách và vé
 
-**Ý chính:** `passenger` là người đi, không phải tài khoản; `ticket` là một khách trên một chiều. Vé lặp `flight_id` có chủ đích để một unique index chặn bán một ghế cho hai người.
+**Ý chính:** vé lặp `flight_id` có chủ đích để một unique index chặn bán một ghế cho hai người.
 
-- `passenger` là **người đi**, không phải tài khoản người dùng: một người có thể đặt hộ cả gia đình. Nối với booking qua bảng `booking_passenger`.
-- `ticket` có `UNIQUE (bd_id, passenger_id)`: mỗi khách một vé cho mỗi chiều. Số vé `char(13)` = 3 số mã hãng + 10 số sê-ri.
-- `ticket.flight_id` suy ra được qua `bd_id → booking_direction.flight_id`. Lặp lại để đặt **unique index một phần** (partial index, chỉ chứa dòng thoả điều kiện) `(flight_id, seat_code)` cho vé còn hiệu lực. Đó là lớp chặn cuối, kể cả khi code giữ ghế có bug.
-- Chạy thử: vé thứ hai cùng ghế bị từ chối; sau khi vé đầu chuyển `VOID`, ghế được xuất lại bình thường.
+| Bảng | Ý nghĩa | Ràng buộc chính |
+| --- | --- | --- |
+| `passenger` | **Người đi**, không phải tài khoản | Nối booking qua `booking_passenger` |
+| `ticket` | Một khách trên một chiều | `UNIQUE (bd_id, passenger_id)` |
+| `ticket.flight_id` | Lặp lại dù suy được từ `bd_id → booking_direction.flight_id` | **Unique index một phần** `(flight_id, seat_code)` cho vé còn hiệu lực |
+
+Đó là lớp chặn cuối khi code giữ ghế có bug.
 
 ::::deep[DDL passenger, booking_passenger, ticket]
+- Một người có thể đặt hộ cả gia đình.
+- Số vé `char(13)` = 3 số mã hãng + 10 số sê-ri.
+- Partial index chỉ chứa dòng thoả điều kiện. Chạy thử: vé thứ hai cùng ghế bị từ chối; sau khi vé đầu chuyển `VOID`, ghế được xuất lại bình thường.
+
 ```sql
 CREATE TABLE passenger (
   passenger_id  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -259,24 +265,20 @@ CREATE UNIQUE INDEX ticket_one_seat_idx ON ticket (flight_id, seat_code)
 ::::
 
 :::pitfall[Dữ liệu giấy tờ tuỳ thân của hành khách để nguyên văn trong bảng]{level=senior}
-Số CCCD, hộ chiếu, ngày sinh là dữ liệu cá nhân nhạy cảm (Nghị định 13/2023 ở Việt Nam, GDPR ở châu Âu). Để text thường thì mọi backup, replica báo cáo và log SQL chậm đều chứa chúng. Tối thiểu: mã hoá cột với khoá trong KMS, che khi log, tách quyền đọc, xoá hoặc ẩn danh sau một thời gian; cần tra cứu thì thêm cột hash có salt.
+Số CCCD, hộ chiếu, ngày sinh là dữ liệu nhạy cảm (Nghị định 13/2023, GDPR). Tối thiểu: mã hoá cột với khoá trong KMS, che khi log, tách quyền đọc.
 :::
+
+::::deep[Bảo vệ dữ liệu hành khách]
+Để text thường thì mọi backup, replica báo cáo và log SQL chậm đều chứa chúng. Ngoài mã hoá cột: xoá hoặc ẩn danh sau một thời gian; cần tra cứu thì thêm cột hash có salt. Nghị định 13/2023 áp dụng ở Việt Nam, GDPR ở châu Âu.
+::::
 
 ## 3. Tiền: giao dịch và sổ cái ghi kép
 
-**Ý chính:** v1 chỉ có bảng `transaction` với `amount`, `method`, `fee`. v2 thêm tài khoản nợ/có và bảng `entry` theo nguyên tắc ghi kép; đây là phần đáng học nhất của cả thiết kế.
+**Ý chính:** v1 chỉ có bảng `transaction` với `amount`, `method`, `fee`; v2 thêm bảng `entry` ghi kép.
 
 ### 3.1. Nguyên tắc
 
-Mọi chuyển động tiền là một **giao dịch** gồm ít nhất hai **bút toán** (entry) trên các **tài khoản**. Tổng bút toán của một giao dịch bằng 0 (quy ước: nợ dương, có âm). Không bao giờ sửa hay xoá bút toán; sai thì ghi một giao dịch đảo ngược. Số dư tài khoản là tổng bút toán của nó.
-
-| Tài khoản | Loại | Ý nghĩa |
-| --- | --- | --- |
-| `GATEWAY_CLEARING` | Tài sản | Tiền cổng thanh toán đang giữ hộ, chưa chuyển về ngân hàng |
-| `BANK` | Tài sản | Tiền trong tài khoản ngân hàng của hãng |
-| `CUSTOMER_PREPAID` | Nợ phải trả | Tiền khách trả cho chuyến chưa bay (doanh thu chưa thực hiện) |
-| `GATEWAY_FEE` | Chi phí | Phí cổng thanh toán |
-| `REVENUE` | Doanh thu | Ghi nhận khi chuyến bay đã bay |
+Mỗi **giao dịch** gồm ≥ 2 **bút toán** (entry), tổng bằng 0 (nợ dương, có âm). Không sửa hay xoá; sai thì ghi giao dịch đảo. Số dư là tổng bút toán.
 
 | Sự kiện | Bút toán |
 | --- | --- |
@@ -285,11 +287,21 @@ Mọi chuyển động tiền là một **giao dịch** gồm ít nhất hai **b
 | Hoàn chiều về 3.410.000đ | Nợ `CUSTOMER_PREPAID` 3.410.000 / Có `GATEWAY_CLEARING` 3.410.000 |
 | Chuyến bay đã bay | Nợ `CUSTOMER_PREPAID` / Có `REVENUE` |
 
-Dòng thứ hai là lý do cần bảng `entry` thay vì hai cột `debit_acc`, `credit_acc`: tiền về có **ba** chân (ngân hàng, phí, cổng). Hai cột chỉ diễn tả được giao dịch hai chân.
+Dòng thứ hai có **ba** chân (ngân hàng, phí, cổng), nên cần bảng `entry` thay vì hai cột `debit_acc`, `credit_acc`.
+
+::::deep[Năm tài khoản trong sổ cái]
+| Tài khoản | Loại | Ý nghĩa |
+| --- | --- | --- |
+| `GATEWAY_CLEARING` | Tài sản | Tiền cổng thanh toán đang giữ hộ, chưa chuyển về ngân hàng |
+| `BANK` | Tài sản | Tiền trong tài khoản ngân hàng của hãng |
+| `CUSTOMER_PREPAID` | Nợ phải trả | Tiền khách trả cho chuyến chưa bay (doanh thu chưa thực hiện) |
+| `GATEWAY_FEE` | Chi phí | Phí cổng thanh toán |
+| `REVENUE` | Doanh thu | Ghi nhận khi chuyến bay đã bay |
+::::
 
 ### 3.2. Schema và ràng buộc cân bằng
 
-Ba bảng: `account` (mã, loại, tiền tệ), `ledger_transaction` (loại, booking, `external_ref` có unique để một giao dịch cổng chỉ ghi sổ một lần) và `entry` (giao dịch, tài khoản, số tiền có dấu). Hai bất biến do DB ép:
+Ba bảng: `account`, `ledger_transaction` (`external_ref` unique: mỗi giao dịch cổng ghi sổ một lần) và `entry` (số tiền có dấu). DB ép hai bất biến:
 
 ```sql
 -- Tổng bút toán của mỗi giao dịch phải bằng 0, kiểm tra lúc COMMIT
@@ -314,11 +326,13 @@ CREATE TRIGGER entry_append_only BEFORE UPDATE OR DELETE ON entry
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
 ```
 
-Tên bảng là `ledger_transaction` chứ không phải `transaction` như bản v2: `TRANSACTION` là từ khoá SQL, và trong code "transaction" đã là transaction của DB. Trùng tên gây nhầm khi đọc log và review.
-
-Chạy thử: giao dịch chỉ có một bút toán +100 vẫn INSERT được nhưng **thất bại ở COMMIT**; `UPDATE entry` bị trigger chặn; ghi lại cùng `external_ref` bị unique từ chối.
+Chạy thử: giao dịch một bút toán +100 **thất bại ở COMMIT**; `UPDATE entry` bị chặn; trùng `external_ref` bị từ chối.
 
 ::::deep[Bảng ledger_transaction, entry, lệnh ghi thanh toán và kết quả chạy thử]
+`account` gồm mã, loại, tiền tệ; `ledger_transaction` gồm loại, booking, `external_ref`; `entry` gồm giao dịch, tài khoản, số tiền có dấu.
+
+Tên bảng là `ledger_transaction` chứ không phải `transaction` như bản v2: `TRANSACTION` là từ khoá SQL, và trong code "transaction" đã là transaction của DB. Trùng tên gây nhầm khi đọc log và review.
+
 ```sql
 CREATE TABLE ledger_transaction (
   txn_id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -362,31 +376,43 @@ Lỗi khi COMMIT giao dịch không cân: `ledger transaction 2 is not balanced`
 ::::
 
 :::til[Constraint trigger DEFERRABLE cho phép kiểm tra bất biến nhiều dòng lúc COMMIT]{level=senior}
-CHECK chỉ nhìn một dòng, nên không diễn tả được "tổng bút toán của giao dịch bằng 0". PostgreSQL có `CREATE CONSTRAINT TRIGGER ... DEFERRABLE INITIALLY DEFERRED`: trigger chỉ chạy lúc COMMIT, khi mọi bút toán đã chèn; tổng khác 0 thì COMMIT thất bại và cả transaction rollback.
-
-MySQL không có constraint hay trigger trì hoãn. Trên MySQL phải kiểm tra trong code trước khi commit (chèn mọi bút toán bằng một câu INSERT nhiều dòng) và chạy định kỳ truy vấn đối soát `GROUP BY txn_id HAVING sum(amount) <> 0`.
+CHECK chỉ nhìn một dòng; trigger trì hoãn chạy lúc COMMIT, khi mọi bút toán đã chèn, tổng khác 0 thì rollback cả transaction. MySQL không có, phải đối soát `GROUP BY txn_id HAVING sum(amount) <> 0`.
 :::
+
+Có phí hay chia tiền thì dùng bảng bút toán ngay từ đầu.
+
+::::deep[Chi tiết so sánh và cột kỹ thuật]
+Cú pháp PostgreSQL: `CREATE CONSTRAINT TRIGGER ... DEFERRABLE INITIALLY DEFERRED`.
 
 :::tradeoff[Hai cột nợ/có trên giao dịch hay bảng bút toán riêng]{level=senior}
-- **`debit_acc`, `credit_acc`, `amount` trên một dòng** (bảng `transaction` của v2): đơn giản, tự cân bằng theo cấu trúc; đủ cho ví điện tử chuyển tiền giữa hai người.
-- **Bảng `entry` nhiều dòng** (mục "Entry: double-entry" của v2): diễn tả được giao dịch nhiều chân (tiền về trừ phí, chia doanh thu cho đối tác, thuế), số dư là `sum(amount)` trên một bảng; nhưng phải tự đảm bảo cân bằng.
-- **Số dư lưu sẵn** trên `account`: đọc nhanh nhưng biến tài khoản phổ biến (như `GATEWAY_CLEARING`) thành dòng nóng giống bộ đếm ghế. Thường chỉ lưu sẵn cho tài khoản người dùng, còn tài khoản hệ thống tính theo kỳ.
+| Cách | Hợp khi | Giá phải trả |
+| --- | --- | --- |
+| `debit_acc`, `credit_acc`, `amount` một dòng | Ví chuyển tiền giữa hai người | Không diễn tả được nhiều chân |
+| Bảng `entry` nhiều dòng | Có phí, hoàn một phần, chia tiền | Phải tự đảm bảo cân bằng |
+| **Số dư lưu sẵn** trên `account` | Tài khoản người dùng | `GATEWAY_CLEARING` thành dòng nóng |
 
-Có phí, hoàn một phần hoặc chia tiền thì dùng bảng bút toán ngay từ đầu; chuyển đổi sau phải viết lại toàn bộ báo cáo.
+Có phí hay chia tiền thì dùng bảng bút toán ngay từ đầu; đổi sau phải viết lại toàn bộ báo cáo.
 :::
 
-Bảng `entry` chỉ thêm, nên không cần `updated_at` hay `version`; `booking` thì cần cả hai. Cột kỹ thuật nào hợp loại bảng nào, và table template áp lên chính schema này: [Quy trình data modeling và table template](/posts/quy-trinh-data-modeling-va-table-template).
+- MySQL không có constraint hay trigger trì hoãn: kiểm tra trong code trước khi commit (chèn mọi bút toán bằng một câu INSERT nhiều dòng) và chạy định kỳ truy vấn đối soát.
+- Hai cột (bảng `transaction` của v2): đơn giản, tự cân bằng theo cấu trúc.
+- Bảng `entry` (mục "Entry: double-entry" của v2): giao dịch nhiều chân như tiền về trừ phí, chia doanh thu cho đối tác, thuế; số dư là `sum(amount)` trên một bảng.
+- Số dư lưu sẵn đọc nhanh nhưng tài khoản phổ biến thành dòng nóng giống bộ đếm ghế; tài khoản hệ thống thường tính theo kỳ.
+- Bảng `entry` chỉ thêm, nên không cần `updated_at` hay `version`; `booking` thì cần cả hai. Cột kỹ thuật nào hợp loại bảng nào, và table template áp lên chính schema này: [Quy trình data modeling và table template](/posts/quy-trinh-data-modeling-va-table-template).
+::::
 
 ## 4. Khoá lạc quan và booking_history
 
-**Ý chính:** nhiều nguồn cùng sửa một booking, nên mỗi lần ghi kèm `WHERE version = <đã đọc>` và tăng version; 0 dòng bị ảnh hưởng nghĩa là có người ghi trước. Ảnh chụp mỗi version vào `booking_history` trong cùng transaction.
+**Ý chính:** mỗi lần ghi kèm `WHERE version = <đã đọc>`; 0 dòng đổi nghĩa là có người ghi trước.
 
-Nguồn ghi: khách (đổi thông tin hành khách), IPN của cổng thanh toán (tin báo kết quả, chuyển `PAID`), job hết hạn (`EXPIRED`), nhân viên tổng đài (huỷ). Không có version thì hai nguồn ghi cùng lúc làm một bên bị ghi đè âm thầm. Mẫu bốn bước trên sơ đồ v2:
+Khách, IPN (chuyển `PAID`), job hết hạn (`EXPIRED`) và tổng đài cùng sửa booking; không có version thì một bên bị ghi đè âm thầm.
 
-1. Đọc booking, thấy `version = 1`.
-2. Tính trạng thái mới với `version = 2`.
-3. Ghi có điều kiện: `UPDATE ... SET version = 2 WHERE booking_id = ? AND version = 1`. Không dòng nào đổi: đọc lại và quyết định lại, hoặc báo xung đột.
-4. Chèn ảnh chụp version 2 vào `booking_history`, **trong cùng transaction**.
+| Bước | Làm gì |
+| --- | --- |
+| 1 | Đọc booking, thấy `version = 1` |
+| 2 | Tính trạng thái mới với `version = 2` |
+| 3 | `UPDATE ... SET version = 2 WHERE booking_id = ? AND version = 1`; 0 dòng: đọc lại hoặc báo xung đột |
+| 4 | Chèn ảnh chụp version 2 vào `booking_history`, **cùng transaction** |
 
 ```sql
 CREATE TABLE booking_history (
@@ -412,7 +438,13 @@ INSERT INTO booking_history (booking_id, version, status, total_amount, paid_at,
 SELECT booking_id, version, status, total_amount, paid_at, to_jsonb(u), 'ipn:vnpay' FROM u;
 ```
 
-Chạy thử: booking tạo ở version 1 (history có version 1), IPN chuyển `PAID` version 2 (history có version 2). Một "người ghi chậm" còn cầm version 1 chạy `UPDATE ... WHERE version = 1` và nhận `UPDATE 0`. `UNIQUE (booking_id, version)` trên history thêm một lớp: hai lần ghi cùng version không thể cùng lọt.
+Chạy thử: IPN đưa booking lên version 2; "người ghi chậm" còn cầm version 1 nhận `UPDATE 0`.
+
+::::deep[Kết quả chạy thử chi tiết]
+Hệ thống (IPN) đọc lại rồi thử lại; người dùng sửa trên dữ liệu cũ thì trả 409.
+
+Booking tạo ở version 1 (history có version 1), IPN chuyển `PAID` version 2 (history có version 2). Người ghi chậm chạy `UPDATE ... WHERE version = 1` và nhận `UPDATE 0`. `UNIQUE (booking_id, version)` trên history thêm một lớp: hai lần ghi cùng version không thể cùng lọt.
+::::
 
 Với JPA trong Spring Boot 3, bước 1–3 là `@Version`:
 
@@ -438,17 +470,21 @@ class Booking {
 }
 ```
 
-Xung đột version làm Spring ném `ObjectOptimisticLockingFailureException`. Thao tác hệ thống (IPN): đọc lại và thử lại. Người dùng sửa trên dữ liệu cũ: trả `409 Conflict`. Đoạn Java chưa chạy; SQL tương đương đã chạy thử.
+Xung đột ném `ObjectOptimisticLockingFailureException`: IPN thì thử lại, người dùng thì nhận `409 Conflict`. Đoạn Java chưa chạy; SQL tương đương đã chạy thử.
 
 :::pitfall[Bulk UPDATE bằng JPQL hoặc SQL không tăng version và không ghi history]{level=senior}
-`@Version` chỉ có tác dụng khi entity đi qua persistence context. Câu `@Modifying @Query("update Booking b set b.status = 'EXPIRED' where ...")` của job hết hạn, hay script SQL sửa tay, cập nhật dòng mà **không tăng version** (trừ khi tự viết `version = version + 1`) và không đi qua code ghi `booking_history`.
-
-Hậu quả: request đang cầm version cũ vẫn ghi đè lên trạng thái job vừa đặt, và lịch sử có lỗ. Mọi bulk UPDATE trên bảng có version phải tự tăng version và tự ghi history, hoặc ghi history bằng trigger ở DB để không đường ghi nào lọt.
+`@Modifying @Query("update Booking b set b.status = 'EXPIRED' where ...")` hay script sửa tay đi vòng persistence context: **không tăng version**, không ghi `booking_history`. Tự viết `version = version + 1` và ghi history, hoặc dùng trigger ở DB.
 :::
 
 :::pitfall[Dùng khoá lạc quan cho bộ đếm ghế là tự tạo bão retry]{level=mid}
-Khoá lạc quan hợp với booking vì hai người cùng sửa một booking là hiếm. Áp `WHERE version = ?` cho bộ đếm ghế của chuyến đang cháy vé thì ngược lại: hàng trăm request cùng đọc version 57, một request thắng, số còn lại thử lại, rồi lại chỉ một thắng. Số retry tăng theo bình phương số người tranh, CPU và connection pool cạn trước khi bán hết vé. Dòng tranh chấp cao thì dùng UPDATE có điều kiện trên giá trị (`booked + q <= sell_limit`), không qua version (xem [phần 2](/posts/dat-ve-may-bay-giu-ghe-dong-thoi)).
+Hàng trăm request cùng đọc version 57, chỉ một thắng; retry tăng theo bình phương số người tranh. Dùng UPDATE có điều kiện `booked + q <= sell_limit` ([phần 2](/posts/dat-ve-may-bay-giu-ghe-dong-thoi)).
 :::
+
+::::deep[Vì sao booking hợp còn bộ đếm ghế thì không]
+`@Version` chỉ có tác dụng khi entity đi qua persistence context. Bulk UPDATE không tăng version thì request đang cầm version cũ vẫn ghi đè lên trạng thái job vừa đặt, và lịch sử có lỗ.
+
+Khoá lạc quan hợp với booking vì hai người cùng sửa một booking là hiếm. Với bộ đếm ghế của chuyến đang cháy vé, số còn lại thử lại, sau mỗi vòng lại chỉ một request thắng, nên CPU và connection pool cạn trước khi bán hết vé. Dòng tranh chấp cao thì không qua version. Với bulk UPDATE, ghi history bằng trigger giúp không đường ghi nào lọt.
+::::
 
 ::::deep[So sánh các cách ghi lịch sử: code, trigger, Envers, CDC, event sourcing]
 :::tradeoff[Ghi lịch sử ở đâu: code ứng dụng, trigger, Envers, CDC hay event sourcing]{level=senior}
@@ -466,7 +502,7 @@ Với booking, cách thực dụng là trigger (chạy thử: job hết hạn đ
 
 ## 5. Gộp lại: hai transaction của một lượt đặt vé
 
-**Ý chính:** một lượt đặt vé là hai transaction ngắn: TX1 lúc checkout, TX2 khi IPN báo đã trả. Việc ra ngoài (xuất vé, email) đi qua outbox sau commit.
+**Ý chính:** TX1 lúc checkout, TX2 khi IPN báo đã trả; xuất vé, email đi qua outbox.
 
 ```mermaid
 sequenceDiagram
@@ -486,22 +522,29 @@ sequenceDiagram
     S->>DB: outbox: xuất vé, gửi email (xử lý sau commit)
 ```
 
-- **TX1 (checkout)**: booking với `UNIQUE (user_id, request_id)`, hai direction, các line, giữ ghế cả hai chiều (cùng thành công hoặc cùng rollback), history v1. Chạy thử: giữ đủ 4 ghế cho 2 khách × 2 chiều, header 6.820.000 khớp tổng các dòng.
-- **TX2 (đã thanh toán)**: UPDATE có version và điều kiện trạng thái, history, ghế sang `BOOKED`, sổ cái; tất cả hoặc không gì cả.
+| Transaction | Gồm |
+| --- | --- |
+| **TX1 (checkout)** | Booking với `UNIQUE (user_id, request_id)`, hai direction, các line, giữ ghế cả hai chiều, history v1 |
+| **TX2 (đã thanh toán)** | UPDATE có version và điều kiện trạng thái, history, ghế sang `BOOKED`, sổ cái |
+
+::::deep[Kết quả chạy thử và outbox]
+- TX1: giữ ghế hai chiều cùng thành công hoặc cùng rollback. Chạy thử: giữ đủ 4 ghế cho 2 khách × 2 chiều, header 6.820.000 khớp tổng các dòng.
+- TX2: tất cả hoặc không gì cả.
 - Outbox (bảng ghi việc cần làm, xử lý sau commit) lo xuất vé và email, không nằm trong TX2. Luồng IPN, chữ ký và IPN tới muộn: [bài tích hợp cổng thanh toán](/posts/tich-hop-cong-thanh-toan-vnpay).
+::::
 
 ## 6. Index cho phần booking và tiền
 
-**Ý chính:** phần lớn là index cho khoá ngoại, vì PostgreSQL không tự tạo (xem [phần 1](/posts/thiet-ke-database-dat-ve-may-bay)); thêm vài index một phần cho job và ghế.
+**Ý chính:** phần lớn là index cho khoá ngoại, vì PostgreSQL không tự tạo (xem [phần 1](/posts/thiet-ke-database-dat-ve-may-bay)).
 
 | Truy vấn | Index |
 | --- | --- |
 | Booking của tôi, mới nhất trước | `booking (user_id, created_at DESC)` |
-| Job hết hạn booking chờ thanh toán | Partial `booking (expires_at) WHERE status = 'PENDING_PAYMENT'` |
-| Chiều bay, dòng tiền, vé của một booking | `booking_direction (booking_id)` (có sẵn nhờ `UNIQUE (booking_id, direction)`), `booking_line (bd_id)`, `ticket (booking_id)` |
+| Job hết hạn booking | Partial `booking (expires_at) WHERE status = 'PENDING_PAYMENT'` |
+| Chiều bay, dòng tiền, vé của booking | `booking_direction (booking_id)` (có sẵn nhờ `UNIQUE (booking_id, direction)`), `booking_line (bd_id)`, `ticket (booking_id)` |
 | Danh sách khách của một chuyến | `booking_direction (flight_id)`, `ticket (flight_id, seat_code)` một phần |
 | Sao kê tài khoản sổ cái | `entry (account_id, created_at)` |
-| Bút toán của một giao dịch, giao dịch của một booking | `entry (txn_id)`, `ledger_transaction (booking_id)` |
+| Bút toán của giao dịch, giao dịch của booking | `entry (txn_id)`, `ledger_transaction (booking_id)` |
 
 ## Bài tập
 
@@ -551,11 +594,12 @@ Chạy hằng ngày, kết quả khác rỗng thì cảnh báo. Đây là bản 
 
 ## Ghi nhớ
 
-- Giải thích được vì sao booking tách thành header, direction và line, và hoàn một chiều thì đổi những bảng nào.
-- Biết lưu tiền bằng kiểu gì, và vì sao VAT làm tròn theo dòng khác VAT của tổng.
-- Vẽ được bút toán cho thanh toán, chuyển tiền về trừ phí và hoàn tiền; nói được vì sao cần bảng `entry`.
-- Biết PostgreSQL ép "tổng bằng 0" thế nào, còn MySQL thì làm gì thay.
-- Biết khi nào khoá lạc quan hợp (booking) và khi nào gây hại (bộ đếm ghế, bulk UPDATE).
+- [ ] Vì sao booking tách header, direction, line; hoàn một chiều đổi những bảng nào.
+- [ ] Lưu tiền bằng kiểu gì; vì sao VAT theo dòng khác VAT của tổng.
+- [ ] Bút toán cho thanh toán, tiền về trừ phí, hoàn tiền; vì sao cần bảng `entry`.
+- [ ] PostgreSQL ép "tổng bằng 0" thế nào, MySQL làm gì thay.
+- [ ] Khoá lạc quan hợp với booking, gây hại với bộ đếm ghế và bulk UPDATE.
+- [ ] Vé lặp `flight_id` để chặn trùng ghế bằng index.
 
 ## Từ vựng tiếng Anh
 

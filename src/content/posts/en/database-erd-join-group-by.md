@@ -11,18 +11,18 @@ tags: [erd, foreign-key, join, group-by, sql-execution-order]
 
 > **Databases** series: [1. Tables and basic SQL](/en/posts/database) · **2. ERD, joins, GROUP BY** · [3. Normalization](/en/posts/database-phan-2) · [4. Library exercise](/en/posts/database-bai-tap-thu-vien) · [5. Indexes and query performance](/en/posts/database-phan-3) · [6. Transactions and locking](/en/posts/transaction-isolation-locking)
 
-[Post 1](/en/posts/database) worked with one table at a time, but real data lives in several related tables: a course has chapters, a learner enrols in many courses. This post goes from **design** (ERDs, 1-1/1-n/n-n relationships, foreign keys, `ON DELETE`) to **querying** (JOINs, GROUP BY/HAVING, the logical order a SELECT runs in), with four exercises on an online course platform. Read post 1 first if `CREATE TABLE`, primary keys and NULL aren't familiar yet; the dialect is MySQL 8 (InnoDB), and where PostgreSQL differs in a way that matters, I say so.
+Real data lives in several related tables, not one table at a time as in [post 1](/en/posts/database) (`CREATE TABLE`, primary keys, NULL). This post goes from **design** (ERDs, foreign keys, `ON DELETE`) to **querying** (JOINs, GROUP BY/HAVING, the logical order a SELECT runs in), with four exercises. The dialect is MySQL 8 (InnoDB); where PostgreSQL differs in a way that matters, I say so.
 
 :::summary
-- 1-1 = FK plus `UNIQUE`; 1-n = FK on the "many" side; n-n = junction table with a composite PK over both FKs.
-- `ON DELETE` blocks deleting a parent with children by default; `CASCADE` is handy, but one `DELETE` can spread across many tables.
-- INNER JOIN keeps rows that match on both sides; LEFT JOIN keeps every left row, with NULLs on the right when nothing matches.
-- #1 trap: a right-table condition in `WHERE` turns a LEFT JOIN into an INNER JOIN. Put it in `ON`.
-- `WHERE` filters rows before grouping, `HAVING` filters groups after. After a LEFT JOIN, count with `COUNT(right-table column)`, not `COUNT(*)`.
-- Logical order: FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT. That's why `WHERE` can't see aliases.
-- Joining two 1-n child tables at once multiplies rows (fan-out), and `SUM` with them. Aggregate each child first, then join.
+- 1-1 = FK plus `UNIQUE`; 1-n = FK on the "many" side; n-n = junction table, composite PK over both FKs.
+- `ON DELETE` blocks deleting a parent with children by default; `CASCADE` can spread across many tables.
+- INNER JOIN keeps rows matching on both sides; LEFT JOIN keeps every left row, NULLs when unmatched.
+- #1 trap: a right-table condition in `WHERE` turns a LEFT JOIN into an INNER JOIN; put it in `ON`.
+- `WHERE` filters rows, `HAVING` filters groups; after a LEFT JOIN count `COUNT(right-table column)`, not `COUNT(*)`.
+- Logical order: FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.
+- Joining two 1-n child tables at once multiplies rows (fan-out); aggregate each first, then join.
 
-**Picture it:** a JOIN is matching two lists on a shared code. A LEFT JOIN keeps the left list intact and leaves a blank next to anyone without a match.
+**Picture it:** a LEFT JOIN keeps the left list intact and leaves a blank next to anyone without a match.
 :::
 
 ::::sheet
@@ -95,15 +95,11 @@ flowchart TD
 
 ## 1. Modelling: the ERD
 
-**Key idea:** an ERD is a drawing of entities, attributes and relationships, made *before* you write `CREATE TABLE`. Each relationship on it later becomes a foreign key or a junction table.
+**Key idea:** draw the ERD *before* you write `CREATE TABLE`; each relationship on it becomes a foreign key or a junction table.
 
-An **ERD** (Entity-Relationship Diagram) has three building blocks:
+An **ERD** (Entity-Relationship Diagram) has **entities** (Student, Course, Teacher...), **attributes** (id, name, date of birth...) and **relationships** (1-1, 1-n, n-n).
 
-- **Entity:** a thing you need to store: Student, Course, Teacher...
-- **Attribute:** a property of an entity: id, name, date of birth...
-- **Relationship:** how entities connect: 1-1, 1-n, n-n.
-
-The running example is an online course platform, with the entities Teacher, Student, Course, Chapter, Lesson and Admin. Exercise 1 draws the full model.
+The running example is an online course platform, drawn in full in Exercise 1.
 
 ### 1.1. Three kinds of relationship
 
@@ -123,9 +119,7 @@ erDiagram
 
 ### 1.2. Relational databases, primary keys and foreign keys
 
-- **Relational database:** data is split into tables, each table is an entity, and tables are linked by keys.
-- **Primary key (PK):** uniquely identifies each row in a table.
-- **Foreign key (FK):** a column in one table that points to the PK (or a UNIQUE column) of another, the "common ground" that links two tables. The DBMS refuses an FK value that points to a non-existent row; that's **referential integrity**.
+A **foreign key (FK)** is a column that points to the PK (or a UNIQUE column) of another table. The DBMS refuses an FK value that points to a non-existent row: **referential integrity**.
 
 ```sql
 CREATE TABLE student (
@@ -165,23 +159,27 @@ CREATE TABLE student_subject (
 );
 ```
 
-**Common mistakes when you do it yourself:**
-
 :::pitfall[A 1-1 relationship needs `UNIQUE` on the foreign key, or it is really 1-n]{level=junior}
-Adding `student_id` as an FK on the card table **without `UNIQUE`** lets a student have many cards, so it's really 1-n. Technically the FK can go on either side, but put it on the *dependent* table (a card can't exist without a student) and always add `UNIQUE`.
+Without **`UNIQUE`** a student can still have many cards. Put the FK on the *dependent* table (the card), always with `UNIQUE`.
 :::
 
-- A common junction-table design uses an auto-increment `ID` as PK but **no `UNIQUE(student_id, subject_id)`**, so a student can enrol in the same subject twice. Use a composite PK as above, or keep the surrogate id (a generated id with no business meaning) and add a unique constraint.
-- Column order in a composite PK matters: `(student_id, subject_id)` is great for "subjects of student X". The reverse lookup "students of subject Y" needs an extra index on `(subject_id)`, like `idx_ss_subject`. MySQL creates an index for an FK automatically if none exists; **PostgreSQL doesn't**.
+| Junction-table trap | Fix |
+| --- | --- |
+| Auto-increment `ID` as PK, **no `UNIQUE(student_id, subject_id)`**: duplicate enrolments | Composite PK as above, or surrogate id + unique constraint |
+| Composite PK `(student_id, subject_id)` doesn't help "students of subject Y" | Add an index on `(subject_id)`, like `idx_ss_subject`; **PostgreSQL doesn't index FKs for you** |
 
-::::deep[Common DDL typos and the Student → Address relationship]
+::::deep[Foreign key details and common DDL mistakes]
+- Entities in the example: Teacher, Student, Course, Chapter, Lesson, Admin.
+- A relational database splits data into tables (each table an entity) linked by keys. A **primary key (PK)** uniquely identifies each row.
+- Adding `student_id` as an FK on the card table without `UNIQUE` makes it really 1-n.
+- The FK is the "common ground" that links two tables. Technically a 1-1 FK can go on either side; put it on the dependent table because a card can't exist without a student.
+- A surrogate id is a generated id with no business meaning.
+- Column order in a composite PK matters: `(student_id, subject_id)` is great for "subjects of student X". MySQL creates an index for an FK automatically if none exists; **PostgreSQL doesn't**.
 - Hand-written DDL often has typos (`create table chaper`, a trailing comma before `)`, a Course table with a `SUBJECT_ID` column, a Chapter table with `BOOK_ID`). Run it as-is and you'll get syntax errors.
 - A common way to implement a 1-1 Student → Address is `address_id` on student, again **without `UNIQUE`**, so it's really n-1. Sample data needs to be right too: putting Hanoi's Hà Đông district in Ho Chi Minh City is a small slip, but wrong sample data lets tests "pass" on meaningless data.
 ::::
 
 ### 1.3. `ON DELETE` and `ON UPDATE`
-
-Interviewers like to ask: what happens to child rows when a parent row is deleted?
 
 | Option | Behaviour |
 | --- | --- |
@@ -190,21 +188,22 @@ Interviewers like to ask: what happens to child rows when a parent row is delete
 | `SET NULL` | Set the children's FK to NULL |
 
 :::tradeoff[`ON DELETE CASCADE` vs `RESTRICT` on a foreign key]{level=mid}
-`CASCADE` is handy but dangerous: one `DELETE` can silently remove thousands of rows across three other tables. For important business data (orders, payments) I keep `RESTRICT` and handle deletion deliberately in code, or use soft delete ([post 5 of this series](/en/posts/database-phan-3)).
+With `CASCADE`, one `DELETE` can silently remove thousands of rows across three other tables. Orders, payments: keep `RESTRICT` and delete deliberately in code, or use soft delete ([post 5 of this series](/en/posts/database-phan-3)).
 :::
 
 ### 1.4. Two ways to draw an ERD: Chen and crow's foot
 
-ERDs are often drawn in **Chen notation** (rectangles, ellipses, diamonds). The mermaid diagrams in this blog use **crow's foot**, the default in MySQL Workbench and dbdiagram.io. Same model, different drawing.
+Interviews and schema design use **crow's foot** (like the mermaid diagrams in this blog); **Chen** (rectangles, ellipses, diamonds) you only need to read.
 
-::::deep[Chen vs crow's foot symbols side by side]
+::::deep[Chen and crow's foot notation: comparison and examples]
+Same model, different drawing. Chen suits conceptual analysis; crow's foot is compact, close to the actual tables, and the default in MySQL Workbench and dbdiagram.io.
+
 | Meaning | Chen | Crow's foot (mermaid in this blog) |
 | --- | --- | --- |
 | Entity | Rectangle | Box with the table name |
 | Attribute | Ellipse attached to the entity; key attributes are underlined | A line inside the box, marked `PK`/`FK` |
 | Relationship | Diamond with a verb: *study*, *teach*, *have*, *borrow* | A connecting line, with the verb as its label |
 | Cardinality | `1`, `N`, `M` written next to the line | Symbols at the line ends: `\|\|` exactly one, `\|o` zero or one, `}\|` one or many, `}o` zero or many |
-::::
 
 The library example (a student has one card, borrows many books and takes many subjects), redrawn in Chen style:
 
@@ -232,10 +231,11 @@ erDiagram
 :::tradeoff[Chen or crow's foot notation for an ERD]{level=junior}
 Chen suits **conceptual analysis**: it shows a relationship as a "verb" that can carry attributes, but the diagram balloons because every attribute is an ellipse. Crow's foot is compact, close to the **actual tables** (columns, PK/FK) and shows mandatory vs optional, so it's the default for schema design. Interviews mostly use crow's foot; being able to read Chen is enough.
 :::
+::::
 
 ## 2. JOINs: reading from several tables
 
-**Key idea:** a JOIN pairs up rows from two tables using the condition in `ON`. Pick the join type by asking "do I need to keep rows that don't match?"
+**Key idea:** pick the join type by asking "do I need to keep rows that don't match?"
 
 ```mermaid
 flowchart LR
@@ -268,7 +268,7 @@ FROM book b
 LEFT JOIN student s ON s.id = b.borrower_id;
 ```
 
-Results with sample data (An borrowed 2 books, Binh and Chi borrowed none, SICP is on the shelf):
+Sample data: An borrowed 2 books, Binh and Chi borrowed none, SICP is on the shelf.
 
 | Query | Result |
 | --- | --- |
@@ -276,29 +276,35 @@ Results with sample data (An borrowed 2 books, Binh and Chi borrowed none, SICP 
 | LEFT from student | (An, Clean Code), (An, DDIA), (Binh, NULL), (Chi, NULL) |
 | LEFT from book | (Clean Code, An), (DDIA, An), (SICP, NULL) |
 
-You often see RIGHT JOIN defined as "returns rows from the left table and matching rows from the right". That's wrong: a RIGHT JOIN keeps **every row of the right table**.
-
-Common stumbling points:
-
 :::pitfall[A right-table condition in `WHERE` turns a LEFT JOIN into an INNER JOIN]{level=mid}
-**With a LEFT JOIN, a condition in `ON` is not the same as one in `WHERE`.** `LEFT JOIN book b ON b.borrower_id = s.id AND b.year > 2020` keeps every student. `... WHERE b.year > 2020` drops students with no books (because `NULL > 2020` is UNKNOWN), silently turning the LEFT JOIN into an INNER JOIN.
+`LEFT JOIN book b ON b.borrower_id = s.id AND b.year > 2020` keeps every student. `... WHERE b.year > 2020` drops students with no books (because `NULL > 2020` is UNKNOWN), silently turning the LEFT JOIN into an INNER JOIN.
 :::
-
-- **`FULL OUTER JOIN`:** PostgreSQL has it, MySQL doesn't. In MySQL, emulate it with `LEFT JOIN ... UNION ... RIGHT JOIN`.
-- **`CROSS JOIN`** (Cartesian product, every pair of rows): N × M rows. Forget the join condition and that's what you get.
-- **Self join:** a table joined to itself, e.g. `employee e JOIN employee m ON e.manager_id = m.id`.
 
 :::pitfall[Joining two one-to-many relations at once multiplies aggregates (fan-out)]{level=mid}
-**Join fan-out:** a customer with 5 orders and 3 addresses, joined to both, gives 15 rows, so `SUM(order.total)` is tripled. Fix it by aggregating in a subquery first and joining afterwards.
+A customer with 5 orders and 3 addresses, joined to both, gives 15 rows: `SUM(order.total)` is tripled. Fix: aggregate in a subquery first, then join.
 :::
 
-MySQL mostly executes joins as **nested loop joins**: for each outer row, look up the inner table; with an index on the join column, each lookup is one B+tree descent. Since 8.0.18 MySQL also has a **hash join** for non-indexed joins, and PostgreSQL also has **merge joins**. This is why FK columns almost always need an index.
+FK columns almost always need an index, because MySQL mostly executes joins as **nested loop joins**.
 
-How these three algorithms run, what each needs in terms of indexes or memory, and when the planner picks which, with real PostgreSQL plans and a Java simulation, is in [How joins run: nested loop, hash join, merge join](/en/posts/join-algorithm-va-partition).
+::::deep[RIGHT, FULL, CROSS, self joins and join algorithms]
+A RIGHT JOIN keeps **every row of the right table**; the common definition "returns rows from the left table and matching rows from the right" is wrong.
+
+| Type | Notes |
+| --- | --- |
+| **`FULL OUTER JOIN`** | PostgreSQL has it, MySQL doesn't; emulate it with `LEFT JOIN ... UNION ... RIGHT JOIN` |
+| **`CROSS JOIN`** | Cartesian product (every pair of rows), N × M rows; forget the join condition and that's what you get |
+| **Self join** | A table joined to itself: `employee e JOIN employee m ON e.manager_id = m.id` |
+
+Nested loop join: for each outer row, look up the inner table; with an index on the join column, each lookup is one B+tree descent. Since 8.0.18 MySQL also has a **hash join** for non-indexed joins, and PostgreSQL also has **merge joins**.
+
+How the three algorithms run, what each needs in indexes or memory, and when the planner picks which (real PostgreSQL plans, a Java simulation): [How joins run: nested loop, hash join, merge join](/en/posts/join-algorithm-va-partition).
+::::
 
 ## 3. GROUP BY and HAVING
 
-**Key idea:** `GROUP BY` collapses rows with the same values into groups and computes aggregates (`COUNT`, `SUM`, `AVG`, `MAX`, `MIN`) per group. `WHERE` filters **rows** before grouping; `HAVING` filters **groups** by their aggregate results.
+**Key idea:** `WHERE` filters **rows** before grouping; `HAVING` filters **groups** by their aggregate results.
+
+`GROUP BY` collapses rows with the same values and computes `COUNT`, `SUM`, `AVG`, `MAX`, `MIN` per group.
 
 ```sql
 -- Count books per publishing city
@@ -323,27 +329,40 @@ HAVING SUM(total) > 10000000;
 
 A handy trick: `HAVING MIN(score) > 7` means "**every** row in the group satisfies it", while `HAVING MAX(score) > 7` means "**at least one** row does".
 
-**The golden rule of GROUP BY:** every column in `SELECT` must be in `GROUP BY`, inside an aggregate, or **functionally dependent** on a grouped column (its value is uniquely determined by that column). For example, grouping by the PK `teacher.id` lets you select `teacher.name`. MySQL 8 enables `ONLY_FULL_GROUP_BY` by default to enforce this; PostgreSQL also accepts the PK-dependency case.
+**Golden rule:** every column in `SELECT` must be in `GROUP BY`, inside an aggregate, or **functionally dependent** on a grouped column (grouping by the PK `teacher.id` lets you select `teacher.name`). MySQL 8 enables `ONLY_FULL_GROUP_BY` by default to enforce this.
 
 :::pitfall[`SELECT * ... GROUP BY age` is rejected by MySQL 8]{level=junior}
-GROUP BY is often illustrated with `select * from student` and then `group by age`, as if the result were one full row per age. MySQL 8 (`ONLY_FULL_GROUP_BY`) fails with error 1055, because `id`, `name`... are neither in `GROUP BY` nor functionally dependent on `age`. MySQL 5.6 and earlier run it but return values from an arbitrary row in each group, a classic source of bugs. Write it properly: `SELECT age, COUNT(*) FROM student GROUP BY age`, or to see the names in each group, `SELECT age, GROUP_CONCAT(name ORDER BY name) FROM student GROUP BY age` (PostgreSQL: `string_agg`).
+MySQL 8 fails with error 1055: `id`, `name`... are neither in `GROUP BY` nor functionally dependent on `age`. Write it properly: `SELECT age, COUNT(*) FROM student GROUP BY age`.
 :::
+
+::::deep[Functional dependency and GROUP BY in older MySQL]
+- Functionally dependent: its value is uniquely determined by the grouped column. PostgreSQL also accepts the PK-dependency case.
+- GROUP BY is often illustrated with `select * from student` and then `group by age`, as if the result were one full row per age. That's an error under `ONLY_FULL_GROUP_BY`.
+- MySQL 5.6 and earlier run it but return values from an arbitrary row in each group, a classic source of bugs.
+- To see the names in each group: `SELECT age, GROUP_CONCAT(name ORDER BY name) FROM student GROUP BY age` (PostgreSQL: `string_agg`).
+::::
 
 ## 4. The logical execution order of SELECT
 
-**Key idea:** we *write* `SELECT` first, but the DBMS *logically processes* `FROM` first and `SELECT` near the end. That order decides which clauses can see aliases and aggregates.
+**Key idea:** we *write* `SELECT` first, but the DBMS *logically processes* `FROM` first, so clauses that run before `SELECT` can't see aliases.
 
 ```mermaid
 flowchart LR
   A["1. FROM + JOIN"] --> B["2. WHERE"] --> C["3. GROUP BY"] --> D["4. HAVING"] --> E["5. SELECT<br/>(expressions, aliases, window functions)"] --> F["6. DISTINCT"] --> G["7. ORDER BY"] --> H["8. LIMIT / OFFSET"]
 ```
 
-- `WHERE` **can't** use an alias from `SELECT` or an aggregate, because SELECT hasn't run and groups don't exist yet. Filter on aggregates with `HAVING`.
-- `ORDER BY` can use aliases because it runs after `SELECT`.
-- `LIMIT` runs last: `LIMIT 10` doesn't make the grouping/sorting cheaper unless an index lets the engine stop early.
-- Dialects: MySQL allows aliases in `GROUP BY` and `HAVING`. PostgreSQL allows them in `GROUP BY`/`ORDER BY` but **not** in `HAVING`/`WHERE`. Repeat the expression in `HAVING` to stay portable.
+| Clause | Can use | Why |
+| --- | --- | --- |
+| `WHERE` | **No** aliases, no aggregates | SELECT hasn't run, groups don't exist yet; filter aggregates with `HAVING` |
+| `ORDER BY` | Aliases | Runs after `SELECT` |
+| `LIMIT` | — | Runs last: `LIMIT 10` doesn't make grouping/sorting cheaper unless an index lets the engine stop early |
 
-This is the **logical** order. The optimizer is free to change the **physical** order (push predicates down early, use an index to skip sorting) as long as the result is the same.
+This is the **logical** order; the optimizer may change the **physical** order as long as the result is the same.
+
+::::deep[Aliases by dialect and the physical order]
+- MySQL allows aliases in `GROUP BY` and `HAVING`. PostgreSQL allows them in `GROUP BY`/`ORDER BY` but **not** in `HAVING`/`WHERE`. Repeat the expression in `HAVING` to stay portable.
+- Changing the physical order means pushing predicates down early, using an index to skip sorting.
+::::
 
 ## Exercises
 
@@ -351,9 +370,9 @@ All solutions were run on MySQL 8.4.
 
 ### Exercise 1: ERD for an online course platform
 
-**Task:** design the database for an online course platform: learners enrol in courses and leave ratings and reviews; the platform manages teachers and courses. Go through four steps: identify entities, add attributes, define relationships, create the tables.
+**Task:** learners enrol in courses and leave ratings and reviews; the platform manages teachers and courses. Four steps: entities, attributes, relationships, tables.
 
-**Step 1, entities:** Teacher, Learner, Course, Chapter, Lesson, Admin. Plus two entities that "come out of" relationships: Enrollment (a learner in a course, with rating/review) and LessonProgress (progress per lesson).
+**Step 1, entities:** Teacher, Learner, Course, Chapter, Lesson, Admin, plus Enrollment (a learner in a course, with rating/review) and LessonProgress (progress per lesson), which come out of relationships.
 
 **Steps 2 and 3, attributes and relationships:**
 
@@ -406,13 +425,17 @@ erDiagram
   }
 ```
 
-Admin is a management role with no data relationship to courses, so it's left off the diagram. Real systems usually merge Admin/Teacher/Learner into one `user` table plus a `role` table.
+Admin is left off the diagram because it has no data relationship to courses. **Teacher–Course** is 1-n (`course.teacher_id`): each course has **one** responsible teacher.
 
-**Teacher and Course: 1-n or n-n?** At step 3 you could draw Teacher n-n Course, but the drills below and the e-learning design in the ORM posts use `course.teacher_id` (1-n). I went with 1-n because "each course has **one** responsible teacher" is the common rule.
+::::deep[Admin, and 1-n vs n-n for Teacher–Course]
+Admin is a management role; real systems usually merge Admin/Teacher/Learner into one `user` table plus a `role` table.
+
+At step 3 you could draw Teacher n-n Course, but the drills below and the e-learning design in the ORM posts use `course.teacher_id` (1-n).
 
 :::tradeoff[Teacher–Course: a `teacher_id` column (1-n) or a `course_teacher` table (n-n)]{level=mid}
 A `course.teacher_id NOT NULL` column (1-n) is simple, joins in one step, and the database guarantees exactly one teacher per course. If the business needs **co-teaching** (several teachers, lead/assistant roles, revenue sharing), switch to `course_teacher(course_id, teacher_id, role, revenue_share, PRIMARY KEY (course_id, teacher_id))`. The cost: every "teachers of this course" query needs one more join, and "exactly one lead teacher" is no longer a simple constraint (you need a conditional unique index or an application check). Ask first, because moving from 1-n to n-n later is a data migration.
 :::
+::::
 
 ::::deep[Exercise 1 solution, step 4: full DDL and design decisions]
 ```sql
@@ -528,14 +551,14 @@ The `idx_ss_subject (subject_id)` index stops this from scanning the whole junct
 Using the schema from Exercise 1. Sample data: 4 teachers (Quang teaches nothing), 6 courses (Kafka has no teacher yet), 3 learners.
 
 1. Number of courses assigned to each teacher.
-2. Same, with the teacher's id and name; only teachers with at least one course.
-3. Same as 3.2 but paginated, at most 2 rows per page, return page 2.
-4. Same as 3.2 but including teachers with no courses.
+2. Same, with the teacher's id and name; only teachers with at least 1 course.
+3. Same as 3.2, paginated at most 2 rows per page, return page 2.
+4. Same as 3.2, including teachers with no courses.
 5. Every learner with all the courses they've enrolled in.
 6. Average rating per course, only courses averaging ≥ 4.0.
 7. Learners, their courses, and each course's teacher.
-8. Learners, their courses, the chapters/lessons of those courses, and each learner's status per lesson.
-9. For each lesson: course/chapter/lesson info plus how many learners completed it, are in progress, and haven't started.
+8. Learners, their courses, those courses' chapters/lessons, and the status per lesson.
+9. For each lesson: course/chapter/lesson, how many learners completed it, are in progress, haven't started.
 
 ::::deep[Exercise 3.1–3.5 solutions: counting, pagination, LEFT JOIN]
 **3.1.**
@@ -682,11 +705,12 @@ MySQL lets you write the shorter `SUM(p.status = 'COMPLETED')`, but that returns
 
 ## Remember
 
-- Can you explain why 1-1 needs `UNIQUE` on the FK, and why an n-n junction table needs a composite PK plus an index on the second FK?
-- Do you know when to use `ON DELETE CASCADE` and when to keep `RESTRICT`?
-- Can you write a LEFT JOIN with `COUNT(right-table column)` that keeps zero-count rows, and say why right-table conditions belong in `ON`?
-- Can you recite the logical order of SELECT and work out which clauses can use an alias?
-- Can you spot fan-out when joining two 1-n child tables, and fix it by aggregating each child first?
+- [ ] 1-1 needs `UNIQUE` on the FK.
+- [ ] n-n junction table: composite PK + an index on the second FK.
+- [ ] Important data: `RESTRICT`, not `ON DELETE CASCADE`.
+- [ ] LEFT JOIN + `COUNT(right-table column)` keeps zero-count rows; right-table conditions go in `ON`.
+- [ ] The logical order of SELECT decides where aliases work.
+- [ ] Fan-out when joining two 1-n child tables: aggregate each first.
 
 ## Useful phrases for interviews
 

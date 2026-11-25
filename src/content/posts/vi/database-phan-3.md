@@ -1,6 +1,6 @@
 ---
 title: "Database: index, EXPLAIN, N+1, phân trang và soft delete"
-description: "Vì sao một câu SQL đúng vẫn chậm: B+tree, clustered và composite index, covering index, sargable, đọc EXPLAIN, bài toán N+1, phân trang keyset và cái giá của soft delete."
+description: "Vì sao một câu SQL đúng vẫn chậm: B+tree, clustered và composite index, covering index, sargable, đọc EXPLAIN, N+1, phân trang keyset và cái giá của soft delete."
 date: 2026-11-17
 area: database
 level: senior
@@ -11,14 +11,16 @@ tags: [b-tree-index, composite-index, covering-index, explain, keyset-pagination
 
 > Cụm bài **Database**: [1. Bảng và SQL cơ bản](/posts/database) · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · [3. Chuẩn hoá](/posts/database-phan-2) · [4. Bài tập thư viện](/posts/database-bai-tap-thu-vien) · **5. Index và hiệu năng truy vấn** · [6. Transaction và locking](/posts/transaction-isolation-locking)
 
-Bài này trả lời câu hỏi **vì sao một câu SQL đúng vẫn chậm, và sửa thế nào**. Đọc xong, bạn thiết kế được index, đọc được `EXPLAIN`, sửa N+1, phân trang keyset và biết cái giá của soft delete. Nên đọc trước [JOIN và GROUP BY](/posts/database-erd-join-group-by); phần đúng khi có nhiều request đồng thời nằm ở [Transaction, isolation level và locking](/posts/transaction-isolation-locking).
+Bài này trả lời **vì sao một câu SQL đúng vẫn chậm, và sửa thế nào**. Nên đọc trước [JOIN và GROUP BY](/posts/database-erd-join-group-by); chuyện đúng khi nhiều request đồng thời nằm ở [Transaction, isolation level và locking](/posts/transaction-isolation-locking).
 
 :::summary
 - Index là B+tree 3–4 tầng, lá nối nhau: tra bằng và range scan đều rẻ.
-- InnoDB: PK là clustered index (lá chứa cả dòng); secondary index chứa PK, nên PK phải ngắn và tăng dần.
-- Composite index: cột so sánh bằng trước, sort/range sau, theo prefix trái. Bẫy: bọc cột trong hàm/ép kiểu ngầm (`DATE(col)`) làm index vô dụng.
-- Đo bằng `EXPLAIN ANALYZE` (chạy thật; `EXPLAIN` chỉ ước lượng) trên dữ liệu cỡ production. N+1: sửa bằng JOIN FETCH, entity graph, batch fetching, DTO projection.
-- OFFSET nhảy trang được nhưng chậm dần; keyset nhanh đều, chỉ trước/sau. Soft delete giữ lịch sử nhưng mọi query phải lọc, unique vỡ.
+- InnoDB: PK là clustered index (lá chứa cả dòng); secondary index chứa PK, nên PK phải ngắn, tăng dần.
+- Composite index: cột so sánh bằng trước, sort/range sau, dùng theo prefix trái.
+- Bọc cột trong hàm hay ép kiểu ngầm (`DATE(col)`) làm index vô dụng.
+- Đo bằng `EXPLAIN ANALYZE` (chạy thật; `EXPLAIN` chỉ ước lượng) trên dữ liệu cỡ production.
+- N+1: sửa bằng JOIN FETCH, entity graph, batch fetching, DTO projection.
+- OFFSET chậm dần theo trang, keyset nhanh đều; soft delete bắt mọi query lọc, unique vỡ.
 
 **Hình dung:** index là mục lục cuối sách: có thì lật thẳng tới trang, không có thì đọc từng trang. Nhưng thêm trang mới là phải sửa cả mục lục.
 :::
@@ -118,7 +120,7 @@ keyset:    Index Scan using ledger_entry_account_created ... Buffers: shared hit
 - Keyset mất gì so với OFFSET?
 ::::
 
-Dialect: MySQL 8 với InnoDB. Các output `EXPLAIN` dưới đây là kết quả thật mình chạy trên MySQL 8.4 với bảng `orders` 50.000 dòng. Chỗ nào PostgreSQL khác đáng kể đều có ghi chú.
+Dialect: MySQL 8 với InnoDB; `EXPLAIN` chạy thật trên MySQL 8.4, bảng `orders` 50.000 dòng. PostgreSQL khác chỗ nào có ghi chú.
 
 ```sql
 CREATE TABLE orders (
@@ -134,17 +136,15 @@ CREATE TABLE orders (
 
 ## 1. Index
 
-**Ý chính:** index là một cấu trúc sắp xếp sẵn giúp tìm dòng trong O(log n) thay vì đọc cả bảng. Nó chỉ giúp khi thứ tự cột khớp với truy vấn và điều kiện không bọc cột trong hàm; đổi lại, ghi chậm hơn.
-
-Đi sâu hơn: [Index bên trong](/posts/index-ben-trong-b-tree-clustered-heap) (B-tree so với B+tree, clustered so với heap, chọn khoá chính, bloat, rebuild).
+**Ý chính:** index chỉ giúp khi thứ tự cột khớp truy vấn và cột không bị bọc trong hàm; đổi lại, ghi chậm hơn.
 
 ### 1.1. Khi không có index
 
-Không có index, tìm đơn của khách 42 phải đọc **mọi dòng** (full table scan): O(n). Index là cấu trúc dữ liệu phụ, sắp xếp sẵn theo một hoặc nhiều cột, tìm trong O(log n).
+Tìm đơn của khách 42 phải đọc **mọi dòng** (full table scan): O(n). Index sắp sẵn theo cột, tìm trong O(log n).
 
 ### 1.2. B+tree: cấu trúc bên dưới
 
-Hầu hết index trong MySQL (InnoDB) và PostgreSQL là **B+tree**:
+Hầu hết index trong InnoDB và PostgreSQL là **B+tree**: cao **3–4 tầng**, **chỉ lá chứa dữ liệu**, lá nối nhau nên range scan rẻ.
 
 ```mermaid
 flowchart TB
@@ -158,9 +158,12 @@ flowchart TB
   L2 -. "next" .-> L3
 ```
 
-- Mỗi node là một **page** (InnoDB mặc định 16 KB) chứa hàng trăm khoá. Nhờ fan-out (số nhánh con mỗi node) lớn, cây chỉ cao **3–4 tầng** dù có hàng trăm triệu dòng; các tầng trên thường nằm sẵn trong buffer pool (vùng RAM làm cache của DB).
-- **Chỉ lá chứa dữ liệu** (hoặc con trỏ), và các lá **nối thành danh sách liên kết**. Range scan (`BETWEEN`, `>`, `ORDER BY`) chỉ cần tìm điểm đầu rồi đi tuần tự theo lá.
+::::deep[Vì sao B+tree thấp, và vì sao không dùng hash hay cây nhị phân]
+- Mỗi node là một **page** (InnoDB mặc định 16 KB) chứa hàng trăm khoá. Nhờ fan-out (số nhánh con mỗi node) lớn, cây chỉ cao 3–4 tầng dù có hàng trăm triệu dòng; các tầng trên thường nằm sẵn trong buffer pool (vùng RAM làm cache của DB).
+- Lá chứa dữ liệu (hoặc con trỏ) và **nối thành danh sách liên kết**: range scan (`BETWEEN`, `>`, `ORDER BY`) chỉ cần tìm điểm đầu rồi đi tuần tự theo lá.
 - Hash tra bằng nhanh hơn nhưng không làm được range hay sort. Cây nhị phân quá cao, mỗi tầng một lần đọc đĩa.
+- Đi sâu hơn: [Index bên trong](/posts/index-ben-trong-b-tree-clustered-heap) (B-tree so với B+tree, clustered so với heap, chọn khoá chính, bloat, rebuild).
+::::
 
 ### 1.3. Clustered index và secondary index trong InnoDB
 
@@ -168,14 +171,19 @@ flowchart TB
 | --- | --- | --- |
 | Lá chứa gì | **Toàn bộ dòng** | Giá trị cột index **+ giá trị PK** |
 | Số lượng | Đúng 1 mỗi bảng | Nhiều |
-| Hệ quả | Dữ liệu sắp xếp vật lý theo PK | Tìm được rồi phải tra tiếp clustered index bằng PK để lấy cột còn lại |
+| Hệ quả | Dòng sắp vật lý theo PK | Phải tra tiếp clustered index bằng PK |
 
-Bước tra tiếp bằng PK gọi là **lookup về bảng** (bookmark lookup). Tìm 10.000 dòng qua secondary index là 10.000 lần nhảy ngẫu nhiên, nên optimizer đôi khi bỏ index và quét cả bảng.
+Đó là **lookup về bảng**: 10.000 dòng là 10.000 lần nhảy ngẫu nhiên, nên optimizer có khi quét cả bảng.
 
 :::pitfall[UUID v4 làm khoá chính làm chậm InnoDB]{level=senior}
-- PK nên **ngắn** (mọi secondary index đều chứa một bản sao PK) và **tăng dần** (insert vào cuối cây, không gây page split, tức tách một page đầy thành hai). UUID v4 ngẫu nhiên vi phạm cả hai.
-- PostgreSQL khác: bảng là một **heap** không sắp xếp, mọi index (kể cả PK) trỏ vào vị trí vật lý (TID). Không có clustered index thường trực; lệnh `CLUSTER` chỉ sắp xếp lại một lần.
+PK nên **ngắn** (mọi secondary index chứa bản sao) và **tăng dần** (không page split). UUID v4 vi phạm cả hai.
 :::
+
+::::deep[Bookmark lookup, page split và heap của PostgreSQL]
+- Bước tra tiếp bằng PK còn gọi là bookmark lookup.
+- Tăng dần nghĩa là insert vào cuối cây; page split là tách một page đầy thành hai.
+- PostgreSQL khác: bảng là một **heap** không sắp xếp, mọi index (kể cả PK) trỏ vào vị trí vật lý (TID). Không có clustered index thường trực; lệnh `CLUSTER` chỉ sắp xếp lại một lần.
+::::
 
 ### 1.4. Composite index và quy tắc leftmost prefix
 
@@ -189,11 +197,7 @@ Index `(customer_id, status, created_at)` sắp như danh bạ: theo `customer_i
 | `WHERE customer_id = ? AND created_at > ?` | Chỉ phần `customer_id` (bỏ qua `status` thì đứt chuỗi) |
 | `WHERE status = ?` | Không (thiếu cột đầu) |
 
-**Thứ tự cột khi thiết kế composite index:**
-
-1. Cột so sánh **bằng** (`=`, `IN`) đặt trước.
-2. Cột **sắp xếp** hoặc **range** (`>`, `BETWEEN`) đặt sau cùng. Sau một cột range, các cột phía sau không còn dùng để tìm được.
-3. Trong nhóm so sánh bằng, cột selectivity cao thường đặt trước, nhưng quan trọng hơn là **index phục vụ được nhiều truy vấn nhất** nhờ leftmost prefix.
+**Thứ tự cột:** so sánh **bằng** (`=`, `IN`) trước, **sort** hoặc **range** (`>`, `BETWEEN`) sau cùng. Sau một cột range, các cột phía sau không còn dùng để tìm.
 
 ::::deep[Kiểm chứng bằng EXPLAIN: key_len cho biết dùng mấy cột]
 ```sql
@@ -218,18 +222,21 @@ rows: 25    filtered: 50.00   Extra: Using index condition
 
 - `key_len: 8` = chỉ 8 byte của `customer_id` (BIGINT) dùng để tìm; `created_at` chỉ được lọc sau.
 - `key_len: 74` = 8 (BIGINT) + 66 (`VARCHAR(16)` utf8mb4: 16×4 + 2 byte độ dài), tức dùng cả hai cột.
+- Trong nhóm so sánh bằng, cột selectivity cao thường đặt trước, nhưng quan trọng hơn là **index phục vụ được nhiều truy vấn nhất** nhờ leftmost prefix.
 - Từ MySQL 8.0.13 có **index skip scan**: đôi khi dùng được index khi thiếu cột đầu, nếu cột đầu có rất ít giá trị khác nhau. Đừng thiết kế dựa vào nó.
 ::::
 
 ### 1.5. Covering index
 
-Nếu mọi cột câu truy vấn cần đều nằm trong index, DB **không cần quay về bảng**; `EXPLAIN` hiện `Using index`. Ví dụ `SELECT id, status, created_at` ở trên là covering, vì `id` là PK, có sẵn trong mọi secondary index của InnoDB.
+Mọi cột câu truy vấn cần đều nằm trong index thì DB **không quay về bảng**; `EXPLAIN` hiện `Using index`. `SELECT id, status, created_at` ở trên là covering vì `id` là PK, có sẵn trong mọi secondary index.
 
+::::deep[Index-only scan của PostgreSQL]
 PostgreSQL gọi là **index-only scan**, có `INCLUDE` để thêm cột không dùng để tìm: `CREATE INDEX ... ON orders (customer_id) INCLUDE (total)`. Nó còn phụ thuộc visibility map (bản đồ page nào chỉ chứa dòng ai cũng thấy), nên bảng ít được `VACUUM` vẫn phải đọc heap.
+::::
 
 ### 1.6. Selectivity: khi index vô dụng
 
-**Selectivity** (độ chọn lọc) = số giá trị khác nhau / tổng số dòng. `email` gần bằng 1, `status` 4 giá trị trên 50.000 dòng thì gần 0.
+**Selectivity** = số giá trị khác nhau / tổng số dòng: `email` gần 1, `status` (4 giá trị) gần 0. Cột ít giá trị thường bị optimizer bỏ qua.
 
 ```sql
 EXPLAIN SELECT * FROM orders WHERE status = 'PAID';
@@ -239,19 +246,19 @@ EXPLAIN SELECT * FROM orders WHERE status = 'PAID';
 type: ALL   key: NULL   rows: 50170   filtered: 10.00   Extra: Using where
 ```
 
-Không index nào bắt đầu bằng `status`: quét cả bảng.
-
-:::pitfall[Index trên cột ít giá trị thường bị optimizer bỏ qua]{level=mid}
-Kể cả có index `(status)`, lấy 25% bảng qua secondary index (12.500 lookup ngẫu nhiên) thường chậm hơn quét tuần tự, nên optimizer chọn full scan. Chỉ đáng index khi:
+::::deep[Khi nào index cột ít giá trị vẫn đáng, và statistics]
+Ví dụ trên: không index nào bắt đầu bằng `status` nên quét cả bảng. Kể cả có index `(status)`, lấy 25% bảng (12.500 lookup ngẫu nhiên) thường chậm hơn quét tuần tự, nên optimizer chọn full scan. Chỉ đáng index khi:
 
 - giá trị cần tìm hiếm (ví dụ `status = 'FAILED'` chiếm 0.1%), hoặc
 - nó là cột đầu của composite index phục vụ cả sort, hoặc
 - (Postgres) dùng **partial index**: `CREATE INDEX ... ON orders (created_at) WHERE status = 'FAILED'`.
-:::
 
 Optimizer ước lượng dựa trên **statistics** (thống kê phân bố dữ liệu); thống kê cũ (sau khi nạp dữ liệu lớn) làm plan sai. Cập nhật bằng `ANALYZE TABLE` (MySQL) hoặc `ANALYZE` (Postgres); MySQL 8 còn có histogram: `ANALYZE TABLE orders UPDATE HISTOGRAM ON status`.
+::::
 
 ### 1.7. Sargable: đừng bọc cột trong hàm
+
+Điều kiện **sargable** là điều kiện DB dùng được index để tìm.
 
 ```sql
 -- KHÔNG dùng được index trên created_at
@@ -264,70 +271,71 @@ WHERE created_at >= '2026-01-10' AND created_at < '2026-01-11';
 -- type: range, key: idx_orders_created, rows: 1440
 ```
 
-:::pitfall[Bọc cột trong hàm hoặc ép kiểu ngầm làm điều kiện không dùng được index]{level=mid}
-Điều kiện **sargable** (Search ARGument ABLE) là điều kiện DB dùng được index để tìm. Những thứ phá sargability:
+| Phá sargability | Ví dụ |
+| --- | --- |
+| Hàm trên cột | `DATE(col)`, `LOWER(col)`, `col + 1 = 5` |
+| Wildcard đầu | `LIKE '%abc'` |
+| Ép kiểu ngầm | Cột `VARCHAR` so với số: `WHERE phone = 0901...` |
+| `OR` giữa hai cột | Đôi khi cứu được bằng index merge, đừng trông chờ |
 
-- hàm trên cột: `DATE(col)`, `LOWER(col)`, `col + 1 = 5`;
-- `LIKE '%abc'` (wildcard đầu);
-- **ép kiểu ngầm**: cột `VARCHAR` so với số (`WHERE phone = 0901...`) khiến MySQL chuyển từng dòng sang số;
-- `OR` giữa hai cột khác nhau (đôi khi được cứu bằng index merge, đừng trông chờ).
-
-Cần lọc theo biểu thức thật thì dùng **functional index** (MySQL 8.0.13+): `CREATE INDEX idx ON t ((LOWER(email)))`. Postgres có expression index tương tự.
-:::
-
-::::deep[PostgreSQL: lọc theo ngày còn dính múi giờ của session]
-`WHERE created_at::date = '2024-06-10'` vừa không sargable vừa tính "ngày 10/06" theo `TimeZone` của session. App (UTC) và máy dev (giờ Việt Nam) sẽ ra hai kết quả khác nhau. Cách viết khoảng nửa mở có offset tường minh ở bài [Lưu ngày giờ trong PostgreSQL, MySQL và JSON](/posts/luu-ngay-gio-trong-database-va-json).
+::::deep[Functional index, và lọc theo ngày trên PostgreSQL]
+- Sargable viết tắt từ Search ARGument ABLE. Ép kiểu ngầm khiến MySQL chuyển từng dòng sang số.
+- Cần lọc theo biểu thức thật thì dùng **functional index** (MySQL 8.0.13+): `CREATE INDEX idx ON t ((LOWER(email)))`. Postgres có expression index tương tự.
+- PostgreSQL: `WHERE created_at::date = '2024-06-10'` vừa không sargable vừa tính "ngày 10/06" theo `TimeZone` của session. App (UTC) và máy dev (giờ Việt Nam) sẽ ra hai kết quả khác nhau. Cách viết khoảng nửa mở có offset tường minh ở bài [Lưu ngày giờ trong PostgreSQL, MySQL và JSON](/posts/luu-ngay-gio-trong-database-va-json).
 ::::
 
 ### 1.8. Cái giá của index
 
-- **Ghi chậm hơn:** mỗi `INSERT` cập nhật mọi index; mỗi `UPDATE` cột có index sửa index đó.
-- **Tốn bộ nhớ:** tranh buffer pool với dữ liệu.
-- **Index thừa:** `(a)` là thừa nếu đã có `(a, b)`.
-
-:::til[MySQL 8 có invisible index để gỡ index an toàn]{level=senior}
-`ALTER TABLE orders ALTER INDEX idx_x INVISIBLE`: optimizer bỏ qua index nhưng nó vẫn được duy trì. Query nào chậm đi thì bật lại ngay, không phải build lại. Tìm index không ai dùng bằng `sys.schema_unused_indexes` (MySQL) hoặc `pg_stat_user_indexes` (Postgres).
-:::
+| Giá | Vì sao |
+| --- | --- |
+| Ghi chậm hơn | Mỗi `INSERT` cập nhật mọi index; `UPDATE` cột có index sửa index đó |
+| Tốn bộ nhớ | Tranh buffer pool với dữ liệu |
+| Index thừa | `(a)` thừa nếu đã có `(a, b)` |
 
 :::pitfall[PostgreSQL không tự tạo index cho cột khoá ngoại (MySQL InnoDB thì có)]{level=mid}
-`FOREIGN KEY (customer_id) REFERENCES customers(id)` chỉ tạo ràng buộc. InnoDB bắt buộc cột FK có index và tự tạo nếu thiếu; PostgreSQL thì **không**, chỉ phía được tham chiếu (PK của `customers`) có index.
-
-Hậu quả ở PostgreSQL: "đơn của một khách" quét cả bảng, và mỗi lần xoá hoặc đổi khoá một dòng `customers`, DB quét `orders` để kiểm tra ràng buộc (kèm giữ khoá). Chuyển schema từ MySQL sang thì tự `CREATE INDEX` cho cột FK cần join hoặc xoá theo.
+Thiếu index thì xoá một dòng `customers` là quét `orders`. Tự `CREATE INDEX` cho cột FK cần join hoặc xoá theo.
 :::
 
-Luyện chọn index trên schema thật với [Thiết kế database đặt vé máy bay](/posts/thiet-ke-database-dat-ve-may-bay). Bài đó có bảng index cho từng truy vấn chính (tìm chuyến theo tuyến và ngày, sơ đồ ghế, đếm ghế trống bằng partial index) và bài tập.
+::::deep[Invisible index, tìm index thừa, chi tiết khoá ngoại]
+- MySQL 8 có invisible index để gỡ index an toàn: `ALTER TABLE orders ALTER INDEX idx_x INVISIBLE`. Optimizer bỏ qua index nhưng nó vẫn được duy trì; query nào chậm đi thì bật lại ngay, không phải build lại.
+- Tìm index không ai dùng bằng `sys.schema_unused_indexes` (MySQL) hoặc `pg_stat_user_indexes` (Postgres).
+- Ở PostgreSQL, "đơn của một khách" cũng quét cả bảng.
+- `FOREIGN KEY (customer_id) REFERENCES customers(id)` chỉ tạo ràng buộc. InnoDB bắt buộc cột FK có index và tự tạo nếu thiếu; PostgreSQL thì không, chỉ phía được tham chiếu (PK của `customers`) có index. Kiểm tra ràng buộc khi xoá hoặc đổi khoá còn kèm giữ khoá. Chuyển schema từ MySQL sang thì nhớ thêm index này.
+- Luyện chọn index trên schema thật với [Thiết kế database đặt vé máy bay](/posts/thiet-ke-database-dat-ve-may-bay): bảng index cho từng truy vấn chính (tìm chuyến theo tuyến và ngày, sơ đồ ghế, đếm ghế trống bằng partial index) và bài tập.
+::::
 
 ## 2. Đọc EXPLAIN
 
-**Ý chính:** nhìn `type` (cách truy cập), `key`/`key_len` (index nào, mấy cột) và `Extra` (có sort thêm, có bảng tạm không). `EXPLAIN` chỉ ước lượng; muốn biết thật thì `EXPLAIN ANALYZE`.
+**Ý chính:** nhìn `type`, `key`/`key_len` và `Extra`; `EXPLAIN` chỉ ước lượng, muốn số thật thì `EXPLAIN ANALYZE`.
 
 | Cột | Ý nghĩa |
 | --- | --- |
-| `type` | Cách truy cập, tốt đến tệ: `const` (tra PK/unique bằng hằng) → `eq_ref` (join theo PK/unique) → `ref` (tra index không unique) → `range` → `index` (quét toàn bộ index) → `ALL` (quét toàn bảng) |
-| `key` | Index thực sự được dùng (`possible_keys` chỉ là ứng viên) |
-| `key_len` | Số byte index được dùng, cho biết dùng mấy cột của composite index |
-| `rows` | **Ước lượng** số dòng phải đọc |
-| `filtered` | % dòng ước lượng còn lại sau điều kiện |
-| `Extra` | `Using index` (covering), `Using where`, `Using index condition` (ICP, lọc ngay trên index), `Using filesort` (phải sort), `Using temporary` (bảng tạm, thường do GROUP BY/DISTINCT) |
+| `type` | Tốt đến tệ: `const` → `eq_ref` → `ref` → `range` → `index` → `ALL` (quét toàn bảng) |
+| `key` | Index thực sự dùng (`possible_keys` chỉ là ứng viên) |
+| `key_len` | Số byte index được dùng: mấy cột của composite index |
+| `rows` / `filtered` | **Ước lượng** số dòng đọc / % còn lại |
+| `Extra` | `Using index` (covering), `Using filesort` (sort thêm), `Using temporary` |
 
-`EXPLAIN ANALYZE` (MySQL 8.0.18+) chạy thật và in thời gian, số dòng thực tế từng bước; PostgreSQL dùng `EXPLAIN (ANALYZE, BUFFERS)`. Cẩn thận: với `UPDATE`/`DELETE` là chạy thật, nên bọc trong transaction rồi rollback.
+| Bước tối ưu query chậm | Làm gì |
+| --- | --- |
+| 1 | Lấy query, tham số thật từ slow query log hoặc APM |
+| 2 | `EXPLAIN ANALYZE`: bước nào tốn, `rows` lệch xa thực tế? |
+| 3 | Lệch xa thì cập nhật statistics trước khi thêm index |
+| 4 | Kiểm tra sargable, thứ tự cột, covering |
+| 5 | Đo lại trên dữ liệu cỡ production |
 
-Quy trình tối ưu một query chậm:
-
-1. Lấy query và tham số thật từ slow query log hoặc APM (đừng đoán).
-2. `EXPLAIN ANALYZE`: bước nào tốn nhất, `rows` ước lượng lệch xa thực tế không.
-3. Lệch xa thì cập nhật statistics trước khi thêm index.
-4. Kiểm tra sargability, thứ tự cột index, khả năng covering.
-5. Đo lại trên dữ liệu cỡ production; "nhanh" trên 1.000 dòng chẳng chứng minh gì.
-
-::::deep[Đọc plan của PostgreSQL: hai bài nên đọc tiếp]
+::::deep[Chi tiết từng giá trị type, Extra và EXPLAIN ANALYZE]
+- `const`: tra PK/unique bằng hằng; `eq_ref`: join theo PK/unique; `ref`: tra index không unique; `index`: quét toàn bộ index.
+- `Using where`; `Using index condition` (ICP, lọc ngay trên index); `Using temporary` thường do GROUP BY/DISTINCT.
+- `EXPLAIN ANALYZE` (MySQL 8.0.18+) chạy thật và in thời gian, số dòng thực tế từng bước; PostgreSQL dùng `EXPLAIN (ANALYZE, BUFFERS)`. Với `UPDATE`/`DELETE` là chạy thật, nên bọc trong transaction rồi rollback.
+- Đừng đoán query chậm; "nhanh" trên 1.000 dòng chẳng chứng minh gì.
 - [SQL chạy thế nào và cách đọc execution plan](/posts/sql-chay-the-nao-va-execution-plan): planner chọn plan dựa vào đâu, các kiểu scan và từng node của `EXPLAIN (ANALYZE, BUFFERS)`.
 - [Lab index PostgreSQL trên dataset hãng bay](/posts/explain-analyze-postgres-thuc-hanh): chạy thật từng bước (B-tree, hash, `LIKE` và `pg_trgm`, thứ tự cột composite, `INCLUDE`) và so plan trước và sau khi thêm index.
 ::::
 
 ## 3. Bài toán N+1
 
-**Ý chính:** một query lấy N bản ghi, rồi lazy loading bắn thêm một query cho mỗi bản ghi: 1 + N query. Sửa bằng cách lấy dữ liệu liên quan có chủ đích trong một hoặc vài query.
+**Ý chính:** 1 query lấy N bản ghi, rồi lazy loading bắn thêm 1 query mỗi bản ghi; sửa bằng cách lấy dữ liệu liên quan có chủ đích.
 
 ```java
 // Lấy 100 đơn hàng
@@ -338,11 +346,7 @@ for (Order o : orders) {
 }
 ```
 
-Mỗi query 1 ms, cộng round-trip thì 101 query thành 100+ ms, connection bị giữ lâu hơn. ORM che giấu nên dễ lọt lên production.
-
-**Phát hiện:** log SQL ở dev (`spring.jpa.show-sql`, tốt hơn là `datasource-proxy`/p6spy để thấy tham số), `hibernate.generate_statistics`, hoặc test đếm số query cho endpoint quan trọng.
-
-**Sửa:**
+Mỗi query 1 ms, cộng round-trip thì 101 query thành 100+ ms. Phát hiện bằng `datasource-proxy`/p6spy, `hibernate.generate_statistics`, hoặc test đếm số query.
 
 ```java
 // 1. JOIN FETCH: một query duy nhất
@@ -369,9 +373,10 @@ List<OrderView> findViews(@Param("status") Status status);
 spring.jpa.properties.hibernate.default_batch_fetch_size=50
 ```
 
-Đừng dùng `FetchType.EAGER` để "sửa" N+1: để mọi association `LAZY` và fetch có chủ đích theo use case.
+Đừng dùng `FetchType.EAGER` để "sửa" N+1: để mọi association `LAZY`, fetch theo use case.
 
 ::::deep[Bẫy khi sửa N+1: phân trang collection, MultipleBagFetchException, EAGER]
+- 101 query còn giữ connection lâu hơn. ORM che giấu N+1 nên dễ lọt lên production. `spring.jpa.show-sql` cũng log được, nhưng `datasource-proxy`/p6spy thấy cả tham số.
 - `JOIN FETCH` một **collection** kèm phân trang: Hibernate không `LIMIT` được ở SQL (join nhân dòng), nên kéo hết về rồi phân trang trong bộ nhớ, kèm cảnh báo `HHH90003004` (Hibernate 6). Cách đúng: phân trang id trước, rồi fetch theo danh sách id; hoặc dùng batch fetching.
 - Fetch cùng lúc hai collection kiểu `List` (bag) gây `MultipleBagFetchException`. Đổi sang `Set` để né thì kết quả vẫn là tích Descartes. Tách thành nhiều query.
 - `FetchType.EAGER` sai hướng vì N+1 vẫn xảy ra với query JPQL, chỉ là lúc nào cũng xảy ra.
@@ -379,7 +384,7 @@ spring.jpa.properties.hibernate.default_batch_fetch_size=50
 
 ## 4. Phân trang: OFFSET và keyset
 
-**Ý chính:** OFFSET đọc rồi vứt N dòng nên trang càng sâu càng chậm. Keyset lấy các dòng **sau** dòng cuối trang trước theo khoá có index, nên trang nào cũng nhanh như nhau.
+**Ý chính:** OFFSET đọc rồi vứt N dòng; keyset lấy dòng **sau** con trỏ theo khoá có index, nên trang nào cũng nhanh.
 
 ### 4.1. OFFSET chậm dần theo số trang
 
@@ -392,7 +397,7 @@ SELECT * FROM orders ORDER BY id LIMIT 20 OFFSET 40000;
     -> Index scan on orders using PRIMARY  (rows=40020)
 ```
 
-Để trả 20 dòng, DB **đọc và bỏ đi 40.000 dòng**: chi phí tuyến tính theo offset. Có dòng được insert/xoá giữa hai lần gọi thì người dùng còn thấy **trùng hoặc sót** dòng.
+Trả 20 dòng mà **đọc và bỏ 40.000 dòng**; dữ liệu đổi giữa hai lần gọi thì **trùng hoặc sót**.
 
 ### 4.2. Keyset (cursor) pagination
 
@@ -410,11 +415,7 @@ ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
 
-Với index `(created_at, id)`, DB nhảy thẳng tới vị trí con trỏ và đọc đúng 20 dòng: **trang 1 hay trang 10.000 đều nhanh như nhau**. Giống kẹp đánh dấu sách: mở ngay chỗ đang đọc, không phải đếm lại từ trang đầu.
-
-:::til[MySQL không dùng range scan cho row value comparison `(a, b) < (?, ?)`]{level=senior}
-PostgreSQL viết gọn `WHERE (created_at, id) < (:c, :i)` (row value comparison) và dùng index tốt. MySQL 8.4 với cùng cú pháp cho `type: index`, `possible_keys: NULL`: đi dọc index, lọc từng dòng, con trỏ càng sâu càng chậm (trang đầu vẫn nhanh nhờ `LIMIT`). Dạng khai triển `created_at < :c OR (created_at = :c AND id < :i)` cho `type: range`; trên MySQL hãy viết dạng này.
-:::
+Với index `(created_at, id)`, **trang 1 hay trang 10.000 đều nhanh như nhau**. Con trỏ trả cho client là chuỗi `next_cursor`.
 
 :::tradeoff[OFFSET và keyset pagination]{level=senior}
 | | OFFSET | Keyset |
@@ -426,9 +427,13 @@ PostgreSQL viết gọn `WHERE (created_at, id) < (:c, :i)` (row value compariso
 | Hợp với | Admin table nhỏ, cần số trang | Feed, infinite scroll, API public, export lớn |
 :::
 
-Con trỏ thường mã hoá (base64 của `created_at|id`) thành chuỗi `next_cursor` để client không phụ thuộc cấu trúc bên trong.
-
-Trong Spring Data JPA, OFFSET là `Pageable` + `Page` (kèm một câu `COUNT(*)`), còn `Slice` lấy `size + 1` dòng để bỏ câu đếm: xem [bài phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification).
+::::deep[MySQL và row value comparison, cursor, Spring Data]
+- DB nhảy thẳng tới vị trí con trỏ và đọc đúng 20 dòng; chi phí OFFSET tuyến tính theo offset.
+- **MySQL không dùng range scan cho row value comparison `(a, b) < (?, ?)`.** PostgreSQL viết gọn `WHERE (created_at, id) < (:c, :i)` và dùng index tốt. MySQL 8.4 với cùng cú pháp cho `type: index`, `possible_keys: NULL`: đi dọc index, lọc từng dòng, con trỏ càng sâu càng chậm (trang đầu vẫn nhanh nhờ `LIMIT`). Dạng khai triển `created_at < :c OR (created_at = :c AND id < :i)` cho `type: range`; trên MySQL hãy viết dạng này.
+- Giống kẹp đánh dấu sách: mở ngay chỗ đang đọc, không đếm lại từ trang đầu.
+- Con trỏ thường là base64 của `created_at|id`, để client không phụ thuộc cấu trúc bên trong.
+- Spring Data JPA: OFFSET là `Pageable` + `Page` (kèm một câu `COUNT(*)`), còn `Slice` lấy `size + 1` dòng để bỏ câu đếm: xem [bài phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification).
+::::
 
 ::::deep[Nếu bắt buộc dùng OFFSET: deferred join, và cái giá của COUNT(*)]
 Mẹo **deferred join**: phân trang trên covering index chỉ lấy id, rồi join lại lấy cột đầy đủ cho 20 dòng.
@@ -448,20 +453,18 @@ DB vẫn phải bỏ qua 40.000 entry, chỉ là bỏ qua trên index gọn thay
 
 ## 5. Soft delete
 
-**Ý chính:** đánh dấu `deleted_at = NOW()` thay vì `DELETE`, rồi lọc `WHERE deleted_at IS NULL` ở mọi nơi. Khôi phục được, nhưng giá phải trả thường bị đánh giá thấp.
+**Ý chính:** đặt `deleted_at = NOW()` thay vì `DELETE`; khôi phục được nhưng giá thường bị đánh giá thấp.
 
-**Lợi ích:** khôi phục khi xoá nhầm; giữ lịch sử, audit; không vỡ FK của dữ liệu lịch sử (đơn cũ vẫn trỏ tới sản phẩm đã ngừng bán).
-
-**Cái giá:**
-
-1. **Mọi truy vấn phải nhớ lọc.** Quên một chỗ là dữ liệu đã xoá hiện lại. Hibernate có `@SQLRestriction("deleted_at is null")` (6.3+, thay `@Where` đã deprecated), `@SQLDelete` biến `delete` thành `update`, và `@SoftDelete` từ 6.4. Native query, báo cáo, tool BI vẫn phải tự lọc.
-2. **Unique bị vỡ** khi đăng ký lại cùng email (khối bên dưới).
-3. **Bảng và index phình** với dữ liệu chết. Index nên có `deleted_at` hoặc là partial index.
-4. **Pháp lý:** GDPR hay Luật Bảo vệ dữ liệu cá nhân 2025 của Việt Nam (trước đó là Nghị định 13/2023) có thể yêu cầu **xoá thật** dữ liệu cá nhân.
-5. **Cascade:** xoá mềm khách thì đơn hàng, địa chỉ ra sao? FK `ON DELETE` không còn giúp, phải tự viết logic.
+| Cái giá | Hệ quả |
+| --- | --- |
+| Mọi query phải lọc `WHERE deleted_at IS NULL` | Quên một chỗ là dữ liệu đã xoá hiện lại |
+| Unique vỡ | Đăng ký lại cùng email bị trùng |
+| Bảng, index phình | Index nên có `deleted_at` hoặc là partial index |
+| Pháp lý | Có thể bị yêu cầu **xoá thật** dữ liệu cá nhân |
+| Cascade | FK `ON DELETE` không còn giúp, phải tự viết logic |
 
 :::pitfall[Soft delete làm vỡ unique constraint khi đăng ký lại cùng email]{level=mid}
-Người dùng xoá tài khoản `a@x.com` rồi đăng ký lại sẽ trùng email. Sửa trong MySQL bằng generated column (đã chạy thử):
+Sửa trong MySQL bằng generated column (đã chạy thử):
 
 ```sql
 CREATE TABLE account_user (
@@ -476,21 +479,21 @@ CREATE TABLE account_user (
 Postgres: `CREATE UNIQUE INDEX ON account_user (email) WHERE deleted_at IS NULL`.
 :::
 
-:::tradeoff[Soft delete hay bảng archive, audit log, trạng thái nghiệp vụ]{level=senior}
-Các phương án thay thế:
-
-- **Bảng archive:** chuyển dòng đã xoá sang bảng khác; bảng chính luôn gọn, unique vẫn đúng.
-- **Audit log/event** cho mọi thay đổi, rồi xoá thật.
-- **Trạng thái nghiệp vụ** có ý nghĩa (`status = 'CANCELLED'`, `'DEACTIVATED'`) thay vì một cờ "đã xoá" chung chung.
-
-Quy tắc của mình: soft delete cho dữ liệu người dùng có thể muốn khôi phục trong ngắn hạn, kèm job xoá thật/archive sau N ngày.
-:::
+::::deep[Lợi ích, Hibernate hỗ trợ, pháp lý và phương án thay thế]
+- Người dùng xoá `a@x.com` rồi đăng ký lại sẽ trùng email.
+- **Lợi ích:** khôi phục khi xoá nhầm; giữ lịch sử, audit; không vỡ FK của dữ liệu lịch sử (đơn cũ vẫn trỏ tới sản phẩm đã ngừng bán).
+- **Hibernate:** `@SQLRestriction("deleted_at is null")` (6.3+, thay `@Where` đã deprecated), `@SQLDelete` biến `delete` thành `update`, và `@SoftDelete` từ 6.4. Native query, báo cáo, tool BI vẫn phải tự lọc.
+- **Pháp lý:** GDPR hay Luật Bảo vệ dữ liệu cá nhân 2025 của Việt Nam (trước đó là Nghị định 13/2023).
+- **Cascade:** xoá mềm khách thì đơn hàng, địa chỉ ra sao?
+- **Phương án thay thế:** bảng archive (chuyển dòng đã xoá sang bảng khác; bảng chính luôn gọn, unique vẫn đúng); audit log/event cho mọi thay đổi rồi xoá thật; trạng thái nghiệp vụ có ý nghĩa (`status = 'CANCELLED'`, `'DEACTIVATED'`) thay vì một cờ "đã xoá" chung chung.
+- Quy tắc của mình: soft delete cho dữ liệu người dùng có thể muốn khôi phục trong ngắn hạn, kèm job xoá thật/archive sau N ngày.
+::::
 
 ## Bài tập
 
 ### Bài 1: Thiết kế index cho màn hình "đơn hàng của tôi"
 
-**Đề:** API lấy 10 đơn mới nhất của một khách theo trạng thái: `WHERE customer_id = ? AND status = ? ORDER BY created_at DESC LIMIT 10`. Thiết kế index để không phải sort và không phải quay về bảng nếu chỉ cần `id, status, created_at`.
+**Đề:** `WHERE customer_id = ? AND status = ? ORDER BY created_at DESC LIMIT 10`; index nào để không sort, không quay về bảng nếu chỉ cần `id, status, created_at`?
 
 ::::deep[Lời giải bài 1]
 `(customer_id, status, created_at)`: hai cột so sánh bằng trước, cột sắp xếp sau cùng. `EXPLAIN` cho `type: ref`, `Extra: Backward index scan; Using index`:
@@ -526,7 +529,7 @@ Khoảng nửa mở `[đầu tháng, đầu tháng sau)` đúng với mọi đ�
 
 ### Bài 4: Email unique với soft delete
 
-**Đề:** bảng user có soft delete, người dùng xoá tài khoản rồi đăng ký lại bằng cùng email thì bị lỗi trùng. Sửa mà vẫn đảm bảo không có hai tài khoản *đang hoạt động* cùng email.
+**Đề:** xoá tài khoản rồi đăng ký lại cùng email bị lỗi trùng. Sửa mà vẫn cấm hai tài khoản *đang hoạt động* trùng email.
 
 ::::deep[Lời giải bài 4]
 Generated column `active_email` + unique (mục 5). Mình đã chạy thử: xoá mềm `a@x.com` rồi insert lại `a@x.com` thành công, bảng có hai dòng, chỉ một dòng active. Trên Postgres dùng partial unique index.
@@ -534,7 +537,7 @@ Generated column `active_email` + unique (mục 5). Mình đã chạy thử: xo�
 
 ### Bài 5: Đọc một EXPLAIN có `Using filesort`
 
-**Đề:** màn hình admin chạy `SELECT id, total, created_at FROM orders WHERE status = 'PAID' ORDER BY created_at DESC LIMIT 50` và `EXPLAIN` cho `type: ALL`, `Extra: Using where; Using filesort`. Giải thích từng phần và đề xuất sửa.
+**Đề:** `SELECT id, total, created_at FROM orders WHERE status = 'PAID' ORDER BY created_at DESC LIMIT 50` cho `type: ALL`, `Extra: Using where; Using filesort`. Giải thích, sửa.
 
 ::::deep[Lời giải bài 5]
 - `type: ALL`: quét cả bảng vì không có index nào bắt đầu bằng `status`.
@@ -547,11 +550,12 @@ Generated column `active_email` + unique (mục 5). Mình đã chạy thử: xo�
 
 ## Ghi nhớ
 
-- Giải thích được vì sao PK của InnoDB nên ngắn và tăng dần.
-- Cho một câu `WHERE ... ORDER BY`, xếp được thứ tự cột composite index và kiểm chứng bằng `key_len`, `Extra`.
-- Nhận ra điều kiện không sargable và viết lại thành khoảng nửa mở.
-- Biết bốn cách sửa N+1 và bẫy khi `JOIN FETCH` collection kèm phân trang.
-- Biết khi nào dùng OFFSET, khi nào keyset, và những gì soft delete bắt bạn phải xử lý.
+- [ ] Vì sao PK của InnoDB nên ngắn và tăng dần.
+- [ ] Xếp cột composite index cho `WHERE ... ORDER BY`, kiểm bằng `key_len`, `Extra`.
+- [ ] Viết lại điều kiện không sargable thành khoảng nửa mở.
+- [ ] `EXPLAIN ANALYZE` trên dữ liệu cỡ production trước khi thêm index.
+- [ ] Bốn cách sửa N+1, bẫy `JOIN FETCH` collection kèm phân trang.
+- [ ] Khi nào OFFSET, khi nào keyset; soft delete bắt xử lý những gì.
 
 ## Từ vựng tiếng Anh
 

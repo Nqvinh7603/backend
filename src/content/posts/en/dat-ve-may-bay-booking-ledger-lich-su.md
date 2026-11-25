@@ -11,20 +11,18 @@ tags: [line-items, double-entry-ledger, money-modeling, optimistic-locking, audi
 
 > **Airline booking database** series: [1. Flights, seats and overbooking](/en/posts/thiet-ke-database-dat-ve-may-bay) · [2. Holding seats under concurrency](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) · **3. Bookings, ledger and history**
 
-The previous two parts handled the "goods" (flights, seats); this one handles "the order and the money". By the end you can design a multi-passenger round-trip booking you can price, partially refund and audit, a double-entry ledger that checks its own balance, and v2's `version` + `booking_history` pattern that prevents lost writes and keeps history. Every DDL statement and scenario was run on PostgreSQL 16, including the cases that must fail.
-
-Read first: [part 1](/en/posts/thiet-ke-database-dat-ve-may-bay) for the `flight` and `seat_availability` tables; [BigDecimal and money](/en/posts/wrapper-bigdecimal-va-string) if you're not used to keeping `double` away from money.
+This part handles **the order and the money**: a multi-passenger round-trip booking, a double-entry ledger that checks its own balance, and v2's `version` + `booking_history` pattern that prevents lost writes. Every DDL statement and scenario was run on PostgreSQL 16. Read first: [part 1](/en/posts/thiet-ke-database-dat-ve-may-bay) (the `flight` and `seat_availability` tables) and [BigDecimal and money](/en/posts/wrapper-bigdecimal-va-string) (why not `double`).
 
 :::summary
 - Booking = header + directions (`booking_direction`) + money lines (`booking_line`), like an invoice with line items.
-- Money is a `bigint` in the minor unit plus a currency code; settle the VAT rounding rule in **one** place.
-- `total_amount` on the header is deliberate denormalization: the amount sent to the gateway, guarded by a CHECK and a reconciliation query.
-- Ledger: each transaction has ≥ 2 entries summing to zero, append-only. PostgreSQL enforces balance with a constraint trigger deferred to COMMIT.
+- Money is a `bigint` in the minor unit plus a currency code; the VAT rounding rule lives in **one** place.
+- `total_amount` on the header is deliberate denormalization, guarded by a CHECK and a reconciliation query.
+- Ledger: each transaction ≥ 2 entries summing to zero, append-only; a deferred constraint trigger enforces it at COMMIT.
 - A multi-row `entry` table instead of debit/credit columns, because a payout net of fees has three legs.
-- Optimistic locking: `UPDATE ... WHERE version = ?` + a history row in the same transaction. #1 trap: bulk UPDATEs bypass `@Version` and history.
-- Optimistic locking suits bookings (low contention), not the seat counter (retry storm).
+- Optimistic locking: `UPDATE ... WHERE version = ?` + a history row in the same transaction; trap: bulk UPDATEs bypass `@Version`.
+- Optimistic locking suits bookings, not the seat counter (retry storm).
 
-**Picture it:** the booking is an invoice, the ledger is an accounting book written in ink: you can only add lines, mistakes get a reversing line, and every page sums to zero.
+**Picture it:** the booking is an invoice; the ledger is a book written in ink: only add lines, fix mistakes with a reversing line, every page sums to zero.
 :::
 
 ::::sheet
@@ -95,7 +93,7 @@ Many sources edit a booking (customer, IPN, job, call centre). Every write carri
 
 ## 1. A booking is not one row
 
-**Key idea:** v1 crammed outbound flight, return flight, passenger count and amount into one `booking` table. v2 splits it into three levels so each direction has its own money, tickets and status.
+**Key idea:** v1 crammed everything into one `booking` table; v2 splits it into three levels so each direction has its own money, tickets and status.
 
 ```mermaid
 erDiagram
@@ -108,11 +106,11 @@ erDiagram
     PASSENGER ||--o{ TICKET : ""
 ```
 
-- **booking** (the header): who booked, status, the total snapshotted at checkout, payment deadline, version.
-- **booking_direction**: one row per direction (outbound = `AWAY`, return = `RETURN`), pointing at a flight, with that direction's subtotal.
-- **booking_line**: a direction's money lines: the fare (unit price × passengers), fees, VAT.
-
-So refunding the return leg means finding the `RETURN` direction; an airport-fee report sums the `FEE` lines; the VAT invoice reads the `VAT` line.
+| Table | Holds | Used for |
+| --- | --- | --- |
+| **booking** (the header) | Who booked, status, total at checkout, payment deadline, version | Lists, payment |
+| **booking_direction** | One row per direction (`AWAY`, `RETURN`), flight, subtotal | Refunding the return: find `RETURN` |
+| **booking_line** | Fare (unit price × passengers), fees, VAT | Fee report: sum `FEE` lines; invoice reads the `VAT` line |
 
 ::::deep[DDL for booking, booking_direction, booking_line and fixes to v2]
 ```sql
@@ -181,22 +179,21 @@ Choose `direction` when you sell only one-way and round trips; choose `leg_no` +
 
 ### 1.1. Storing money
 
-Money is a `bigint` in the **currency's minor unit** plus a `currency` column. VND has 0 decimal places under ISO 4217, so 1,500,000 VND is `1500000`; for USD you'd store cents. Never `float`/`double`; `numeric` works too, but integers are simpler. In Java that's `long`, or `BigDecimal` when you multiply by rates.
+A `bigint` in the **minor unit** plus a `currency` column: 1,500,000 VND is `1500000`, USD is stored in cents; never `float`/`double`.
 
 :::pitfall[The sum of rounded VAT lines differs from the VAT of the total]{level=senior}
-10% VAT on three lines of 333,333 VND: rounding each line gives 33,333 × 3 = 99,999, while rounding the VAT of the 999,999 total gives 100,000. That one dong makes `total = ticket + fee + vat` disagree with the sum of the lines, and reconciliation against the gateway and the e-invoice reports a mismatch every day.
-
-The fix: settle **one rule** (VAT per line or on the total, which rounding mode, which line absorbs the difference), implement it in **one place**, and store the rounded results in `booking_line`. The lines are the source of truth; the header is just their sum, guarded by a CHECK and a reconciliation query.
+10% VAT on three lines of 333,333 VND: rounding per line gives 99,999, rounding the total gives 100,000, and reconciliation is off by one dong every day. Settle **one rule** in **one place** and store the rounded results in `booking_line`.
 :::
+
+::::deep[Minor units, Java types and the VAT mismatch in detail]
+- VND has 0 decimal places under ISO 4217. `numeric` works too, but integers are simpler. In Java that's `long`, or `BigDecimal` when you multiply by rates.
+- The mismatch: 33,333 × 3 = 99,999, while the VAT of the 999,999 total is 100,000. It makes `total = ticket + fee + vat` disagree with the sum of the lines; reconciliation against the gateway and the e-invoice reports a mismatch.
+- The rule to settle: VAT per line or on the total, which rounding mode, which line absorbs the difference. The lines are the source of truth; the header is just their sum, guarded by a CHECK and a reconciliation query.
+::::
 
 ### 1.2. Storing the total on the header: deliberate denormalization
 
-`booking.total_amount` can be computed from `booking_line`, so storing it breaks normalization. Store it anyway because:
-
-- It's **the figure locked in at checkout**, exactly the amount sent to the payment gateway; it must not change when the price list changes.
-- Booking lists and reports read the header without joining and summing.
-
-The cost is two sources that can drift. Reduce the risk with a single code path that creates bookings (lines, then header, in one transaction), the header's internal CHECK, and a periodic reconciliation query:
+`booking.total_amount` can be computed from `booking_line` but is stored anyway: it's **the figure locked in at checkout**, sent to the gateway, unchanged when the price list changes. The cost is two sources that can drift, so run a periodic reconciliation:
 
 ```sql
 SELECT b.booking_id, b.total_amount, sum(bl.subtotal_amount) AS lines_total
@@ -208,18 +205,26 @@ HAVING b.total_amount <> sum(bl.subtotal_amount);
 -- expected: 0 rows
 ```
 
-When to break normalization in general: [Database normalization](/en/posts/database-phan-2).
+::::deep[Reducing the risk of drift]
+Booking lists and reports read the header without joining and summing. A single code path that creates bookings computes lines, then header, in one transaction; the header's internal CHECK enforces `total_amount = ticket_amount + fee_amount + vat_amount - discount_amount`. When to break normalization in general: [Database normalization](/en/posts/database-phan-2).
+::::
 
 ## 2. Passengers and tickets
 
-**Key idea:** `passenger` is the person travelling, not an account; a `ticket` is one passenger on one direction. The ticket repeats `flight_id` on purpose so a unique index can block selling one seat twice.
+**Key idea:** the ticket repeats `flight_id` on purpose so a unique index can block selling one seat twice.
 
-- `passenger` is **the person travelling**, not a user account: one person can book for the whole family. It links to bookings through `booking_passenger`.
-- `ticket` has `UNIQUE (bd_id, passenger_id)`: one ticket per passenger per direction. The `char(13)` ticket number is a 3-digit airline code + a 10-digit serial.
-- `ticket.flight_id` could be derived via `bd_id → booking_direction.flight_id`. It's repeated so you can put a **partial unique index** (one that only holds rows matching a condition) on `(flight_id, seat_code)` for active tickets. That's the last line of defence, even if the seat-holding code has a bug.
-- Tested: a second ticket for the same seat is rejected; once the first becomes `VOID`, the seat can be issued again normally.
+| Table | Meaning | Key constraint |
+| --- | --- | --- |
+| `passenger` | **The person travelling**, not an account | Linked to bookings via `booking_passenger` |
+| `ticket` | One passenger on one direction | `UNIQUE (bd_id, passenger_id)` |
+| `ticket.flight_id` | Repeated though derivable via `bd_id → booking_direction.flight_id` | **Partial unique index** on `(flight_id, seat_code)` for active tickets |
+
+It's the last line of defence when the seat-holding code has a bug.
 
 ::::deep[DDL for passenger, booking_passenger, ticket]
+- One person can book for the whole family.
+- The `char(13)` ticket number is a 3-digit airline code + a 10-digit serial.
+- A partial index only holds rows matching a condition. Tested: a second ticket for the same seat is rejected; once the first becomes `VOID`, the seat can be issued again normally.
 ```sql
 CREATE TABLE passenger (
   passenger_id  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -259,24 +264,20 @@ CREATE UNIQUE INDEX ticket_one_seat_idx ON ticket (flight_id, seat_code)
 ::::
 
 :::pitfall[Passengers' identity documents sitting in plain text]{level=senior}
-National ID and passport numbers and dates of birth are sensitive personal data (Decree 13/2023 in Vietnam, GDPR in Europe). Stored as plain text, they end up in every backup, reporting replica and slow-query log. At minimum: encrypt the column with keys in a KMS, mask it in logs, restrict read access, delete or anonymize it after a retention period; if you need lookups, add a salted hash column.
+National ID and passport numbers and dates of birth are sensitive data (Decree 13/2023, GDPR). At minimum: encrypt the column with keys in a KMS, mask it in logs, restrict read access.
 :::
+
+::::deep[Protecting passenger data]
+Stored as plain text, they end up in every backup, reporting replica and slow-query log. Beyond column encryption: delete or anonymize after a retention period; if you need lookups, add a salted hash column. Decree 13/2023 applies in Vietnam, GDPR in Europe.
+::::
 
 ## 3. Money: transactions and a double-entry ledger
 
-**Key idea:** v1 only had a `transaction` table with `amount`, `method` and `fee`. v2 adds debit/credit accounts and an `entry` table following double-entry rules; this is the most valuable part of the whole design.
+**Key idea:** v1 only had a `transaction` table with `amount`, `method` and `fee`; v2 adds a double-entry `entry` table.
 
 ### 3.1. The principle
 
-Every movement of money is a **transaction** made of at least two **entries** on **accounts**. A transaction's entries sum to zero (convention: debits positive, credits negative). Entries are never edited or deleted; mistakes are fixed with a reversing transaction. An account's balance is the sum of its entries.
-
-| Account | Type | Meaning |
-| --- | --- | --- |
-| `GATEWAY_CLEARING` | Asset | Money the payment gateway holds for us, not yet paid out to the bank |
-| `BANK` | Asset | Money in the airline's bank account |
-| `CUSTOMER_PREPAID` | Liability | Money customers paid for flights not yet flown (unearned revenue) |
-| `GATEWAY_FEE` | Expense | Payment gateway fees |
-| `REVENUE` | Revenue | Recognized once the flight has flown |
+Each **transaction** has ≥ 2 **entries** summing to zero (debits positive, credits negative). Never edit or delete; fix mistakes with a reversing transaction. A balance is the sum of entries.
 
 | Event | Entries |
 | --- | --- |
@@ -285,11 +286,21 @@ Every movement of money is a **transaction** made of at least two **entries** on
 | Refund of the return leg, 3,410,000 | Debit `CUSTOMER_PREPAID` 3,410,000 / Credit `GATEWAY_CLEARING` 3,410,000 |
 | Flight has flown | Debit `CUSTOMER_PREPAID` / Credit `REVENUE` |
 
-The second row is why you need an `entry` table instead of `debit_acc` and `credit_acc` columns: the payout has **three** legs (bank, fee, gateway). Two columns can only express two-legged transactions.
+The second row has **three** legs (bank, fee, gateway), so you need an `entry` table instead of `debit_acc` and `credit_acc` columns.
+
+::::deep[The five ledger accounts]
+| Account | Type | Meaning |
+| --- | --- | --- |
+| `GATEWAY_CLEARING` | Asset | Money the payment gateway holds for us, not yet paid out to the bank |
+| `BANK` | Asset | Money in the airline's bank account |
+| `CUSTOMER_PREPAID` | Liability | Money customers paid for flights not yet flown (unearned revenue) |
+| `GATEWAY_FEE` | Expense | Payment gateway fees |
+| `REVENUE` | Revenue | Recognized once the flight has flown |
+::::
 
 ### 3.2. Schema and the balance constraint
 
-Three tables: `account` (code, type, currency), `ledger_transaction` (type, booking, an `external_ref` with a unique constraint so a gateway transaction is booked only once) and `entry` (transaction, account, signed amount). Two invariants are enforced by the database:
+Three tables: `account`, `ledger_transaction` (unique `external_ref`: each gateway transaction is booked once) and `entry` (signed amount). The database enforces two invariants:
 
 ```sql
 -- The entries of each transaction must sum to zero, checked at COMMIT
@@ -314,11 +325,12 @@ CREATE TRIGGER entry_append_only BEFORE UPDATE OR DELETE ON entry
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
 ```
 
-The table is `ledger_transaction`, not `transaction` as in v2: `TRANSACTION` is an SQL keyword, and in code "transaction" already means a database transaction. The clash causes confusion in logs and reviews.
-
-Tested: a transaction with a single +100 entry still INSERTs but **fails at COMMIT**; `UPDATE entry` is blocked by the trigger; booking the same `external_ref` again is rejected by the unique constraint.
+Tested: a transaction with a single +100 entry **fails at COMMIT**; `UPDATE entry` is blocked; a duplicate `external_ref` is rejected.
 
 ::::deep[The ledger_transaction and entry tables, recording a payment, and test results]
+`account` holds code, type, currency; `ledger_transaction` holds type, booking, `external_ref`; `entry` holds transaction, account, signed amount. The single-entry transaction still INSERTs; only COMMIT fails.
+
+The table is `ledger_transaction`, not `transaction` as in v2: `TRANSACTION` is an SQL keyword, and in code "transaction" already means a database transaction. The clash causes confusion in logs and reviews.
 ```sql
 CREATE TABLE ledger_transaction (
   txn_id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -362,31 +374,43 @@ The error when an unbalanced transaction commits: `ledger transaction 2 is not b
 ::::
 
 :::til[A DEFERRABLE constraint trigger can check a multi-row invariant at COMMIT]{level=senior}
-A CHECK constraint only sees one row, so it can't express "a transaction's entries sum to zero". PostgreSQL has `CREATE CONSTRAINT TRIGGER ... DEFERRABLE INITIALLY DEFERRED`: the trigger only runs at COMMIT, once all entries are in; if the sum isn't zero, COMMIT fails and the whole transaction rolls back.
-
-MySQL has no deferred constraints or triggers. On MySQL you check in code before committing (insert all entries in one multi-row INSERT) and periodically run a reconciliation query `GROUP BY txn_id HAVING sum(amount) <> 0`.
+A CHECK only sees one row; a deferred trigger runs at COMMIT, once all entries are in, and a non-zero sum rolls back the whole transaction. MySQL has none, so you reconcile with `GROUP BY txn_id HAVING sum(amount) <> 0`.
 :::
 
+With fees or revenue splits, use an entries table from day one.
+
+::::deep[Comparison details and technical columns]
+PostgreSQL syntax: `CREATE CONSTRAINT TRIGGER ... DEFERRABLE INITIALLY DEFERRED`.
+
 :::tradeoff[Debit/credit columns on the transaction or a separate entries table]{level=senior}
-- **`debit_acc`, `credit_acc`, `amount` on one row** (v2's `transaction` table): simple, balanced by construction; good enough for a wallet moving money between two people.
-- **A multi-row `entry` table** (v2's "Entry: double-entry" item): expresses multi-legged transactions (payouts net of fees, revenue shares with partners, taxes), and a balance is `sum(amount)` over one table; but you have to guarantee balance yourself.
-- **Stored balances** on `account`: fast reads, but busy accounts (like `GATEWAY_CLEARING`) become a hot row just like the seat counter. Usually you store balances only for user accounts and compute system accounts per period.
+| Approach | Fits when | Cost |
+| --- | --- | --- |
+| `debit_acc`, `credit_acc`, `amount` on one row | A wallet moving money between two people | Can't express more legs |
+| A multi-row `entry` table | Fees, partial refunds, revenue splits | You guarantee balance yourself |
+| **Stored balances** on `account` | User accounts | `GATEWAY_CLEARING` becomes a hot row |
 
 With fees, partial refunds or revenue splits, use an entries table from day one; switching later means rewriting every report.
 :::
 
-The `entry` table is append-only, so it needs neither `updated_at` nor `version`; `booking` needs both. Which technical columns suit which kind of table, with the table template applied to this very schema: [The data modeling process and table templates](/en/posts/quy-trinh-data-modeling-va-table-template).
+- MySQL has no deferred constraints or triggers: check in code before committing (insert all entries in one multi-row INSERT) and periodically run a reconciliation query.
+- Two columns (v2's `transaction` table): simple, balanced by construction.
+- The `entry` table (v2's "Entry: double-entry" item): multi-legged transactions such as payouts net of fees, revenue shares with partners, taxes; a balance is `sum(amount)` over one table.
+- Stored balances give fast reads, but busy accounts become a hot row just like the seat counter; system accounts are usually computed per period.
+- The `entry` table is append-only, so it needs neither `updated_at` nor `version`; `booking` needs both. Which technical columns suit which kind of table, with the table template applied to this very schema: [The data modeling process and table templates](/en/posts/quy-trinh-data-modeling-va-table-template).
+::::
 
 ## 4. Optimistic locking and booking_history
 
-**Key idea:** several sources edit the same booking, so every write carries `WHERE version = <read value>` and bumps the version; zero rows affected means someone wrote first. A snapshot of each version goes into `booking_history` in the same transaction.
+**Key idea:** every write carries `WHERE version = <read value>`; zero rows changed means someone wrote first.
 
-The writers: the customer (editing passenger details), the gateway's IPN (its result notification, moving to `PAID`), the expiry job (`EXPIRED`), a call-centre agent (cancellation). Without a version, two simultaneous writes silently overwrite one another. The four-step pattern from v2's diagram:
+The customer, the IPN (moving to `PAID`), the expiry job (`EXPIRED`) and the call centre all edit bookings; without a version, one silently overwrites another.
 
-1. Read the booking and see `version = 1`.
-2. Compute the new state with `version = 2`.
-3. Write conditionally: `UPDATE ... SET version = 2 WHERE booking_id = ? AND version = 1`. No rows changed: re-read and decide again, or report a conflict.
-4. Insert a snapshot of version 2 into `booking_history`, **in the same transaction**.
+| Step | What |
+| --- | --- |
+| 1 | Read the booking and see `version = 1` |
+| 2 | Compute the new state with `version = 2` |
+| 3 | `UPDATE ... SET version = 2 WHERE booking_id = ? AND version = 1`; 0 rows: re-read or report a conflict |
+| 4 | Insert a snapshot of version 2 into `booking_history`, **same transaction** |
 
 ```sql
 CREATE TABLE booking_history (
@@ -412,7 +436,13 @@ INSERT INTO booking_history (booking_id, version, status, total_amount, paid_at,
 SELECT booking_id, version, status, total_amount, paid_at, to_jsonb(u), 'ipn:vnpay' FROM u;
 ```
 
-Tested: the booking is created at version 1 (history has version 1), the IPN moves it to `PAID` at version 2 (history has version 2). A "slow writer" still holding version 1 runs `UPDATE ... WHERE version = 1` and gets `UPDATE 0`. `UNIQUE (booking_id, version)` on the history adds a layer: two writes of the same version can't both get through.
+Tested: the IPN moves the booking to version 2; a "slow writer" still holding version 1 gets `UPDATE 0`.
+
+::::deep[Detailed test results]
+System operations (the IPN) re-read and retry; a user editing stale data gets a 409.
+
+The booking is created at version 1 (history has version 1), the IPN moves it to `PAID` at version 2 (history has version 2). The slow writer runs `UPDATE ... WHERE version = 1` and gets `UPDATE 0`. `UNIQUE (booking_id, version)` on the history adds a layer: two writes of the same version can't both get through.
+::::
 
 With JPA in Spring Boot 3, steps 1–3 are `@Version`:
 
@@ -438,17 +468,21 @@ class Booking {
 }
 ```
 
-A version conflict makes Spring throw `ObjectOptimisticLockingFailureException`. For system operations (the IPN): re-read and retry. For a user editing stale data: return `409 Conflict`. The Java wasn't run; the equivalent SQL was.
+A conflict throws `ObjectOptimisticLockingFailureException`: the IPN retries, the user gets `409 Conflict`. The Java wasn't run; the equivalent SQL was.
 
 :::pitfall[Bulk UPDATEs in JPQL or SQL don't bump the version or write history]{level=senior}
-`@Version` only works when the entity goes through the persistence context. An expiry job's `@Modifying @Query("update Booking b set b.status = 'EXPIRED' where ...")`, or a hand-written SQL fix-up script, updates rows **without bumping the version** (unless you write `version = version + 1` yourself) and bypasses the code that writes `booking_history`.
-
-The result: a request holding the old version can still overwrite the status the job just set, and the history has holes. Every bulk UPDATE on a versioned table must bump the version and write history itself, or history must come from a database trigger so no write path slips through.
+`@Modifying @Query("update Booking b set b.status = 'EXPIRED' where ...")` or a manual fix-up script bypasses the persistence context: **no version bump**, no `booking_history` row. Write `version = version + 1` and the history yourself, or use a database trigger.
 :::
 
 :::pitfall[Optimistic locking on the seat counter creates a retry storm]{level=mid}
-Optimistic locking suits bookings because two people editing the same booking is rare. Apply `WHERE version = ?` to the seat counter of a flight that's selling out and you get the opposite: hundreds of requests read version 57, one wins, the rest retry, and again only one wins. Retries grow with the square of the number of contenders, and CPU and the connection pool run out before the seats do. For highly contended rows, use a conditional UPDATE on the value (`booked + q <= sell_limit`), not a version (see [part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi)).
+Hundreds of requests read version 57 and only one wins; retries grow with the square of the contenders. Use a conditional UPDATE `booked + q <= sell_limit` ([part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi)).
 :::
+
+::::deep[Why bookings fit and the seat counter doesn't]
+`@Version` only works when the entity goes through the persistence context. A bulk UPDATE that skips the bump lets a request holding the old version overwrite the status the job just set, and the history has holes.
+
+Optimistic locking suits bookings because two people editing the same booking is rare. On the seat counter of a flight that's selling out, the rest retry and again only one wins, so CPU and the connection pool run out before the seats do. Highly contended rows don't go through a version. For bulk UPDATEs, writing history with a trigger means no write path slips through.
+::::
 
 ::::deep[Comparing ways to keep history: code, trigger, Envers, CDC, event sourcing]
 :::tradeoff[Where to write history: application code, a trigger, Envers, CDC or event sourcing]{level=senior}
@@ -466,7 +500,7 @@ For bookings, the pragmatic choices are a trigger (tested: the expiry job sets `
 
 ## 5. Putting it together: the two transactions of a booking
 
-**Key idea:** one booking is two short transactions: TX1 at checkout, TX2 when the IPN reports payment. Anything external (issuing tickets, email) goes through an outbox after commit.
+**Key idea:** TX1 at checkout, TX2 when the IPN reports payment; tickets and email go through an outbox.
 
 ```mermaid
 sequenceDiagram
@@ -486,22 +520,29 @@ sequenceDiagram
     S->>DB: outbox: issue tickets, send email (processed after commit)
 ```
 
-- **TX1 (checkout)**: a booking with `UNIQUE (user_id, request_id)`, two directions, the lines, seat holds for both directions (both succeed or both roll back), history v1. Tested: all 4 seats held for 2 passengers × 2 directions, and the 6,820,000 header matches the sum of the lines.
-- **TX2 (paid)**: UPDATE with version and status conditions, history, seats to `BOOKED`, ledger; all or nothing.
+| Transaction | Contains |
+| --- | --- |
+| **TX1 (checkout)** | A booking with `UNIQUE (user_id, request_id)`, two directions, the lines, seat holds for both directions, history v1 |
+| **TX2 (paid)** | UPDATE with version and status conditions, history, seats to `BOOKED`, ledger |
+
+::::deep[Test results and the outbox]
+- TX1: seat holds for both directions both succeed or both roll back. Tested: all 4 seats held for 2 passengers × 2 directions, and the 6,820,000 header matches the sum of the lines.
+- TX2: all or nothing.
 - The outbox (a table of work to do, processed after commit) handles ticket issuing and emails, outside TX2. The IPN flow, signatures and late IPNs: [the payment gateway integration post](/en/posts/tich-hop-cong-thanh-toan-vnpay).
+::::
 
 ## 6. Indexes for bookings and money
 
-**Key idea:** most of these are foreign-key indexes, because PostgreSQL doesn't create them (see [part 1](/en/posts/thiet-ke-database-dat-ve-may-bay)); plus a few partial indexes for the job and seats.
+**Key idea:** most of these are foreign-key indexes, because PostgreSQL doesn't create them (see [part 1](/en/posts/thiet-ke-database-dat-ve-may-bay)).
 
 | Query | Index |
 | --- | --- |
 | My bookings, newest first | `booking (user_id, created_at DESC)` |
-| Expiry job for pending-payment bookings | Partial `booking (expires_at) WHERE status = 'PENDING_PAYMENT'` |
+| Booking expiry job | Partial `booking (expires_at) WHERE status = 'PENDING_PAYMENT'` |
 | Directions, lines and tickets of a booking | `booking_direction (booking_id)` (already covered by `UNIQUE (booking_id, direction)`), `booking_line (bd_id)`, `ticket (booking_id)` |
 | Passenger list of a flight | `booking_direction (flight_id)`, partial `ticket (flight_id, seat_code)` |
 | Ledger account statement | `entry (account_id, created_at)` |
-| Entries of a transaction, transactions of a booking | `entry (txn_id)`, `ledger_transaction (booking_id)` |
+| Entries of a transaction, a booking's transactions | `entry (txn_id)`, `ledger_transaction (booking_id)` |
 
 ## Exercises
 
@@ -551,11 +592,12 @@ Task: implement `POST /bookings` for multi-passenger round trips with Spring Boo
 
 ## Remember
 
-- Can you explain why a booking splits into header, directions and lines, and which tables change when one direction is refunded?
-- Do you know which type to store money in, and why VAT rounded per line differs from VAT on the total?
-- Can you write the entries for a payment, a payout net of fees and a refund, and say why you need an `entry` table?
-- Do you know how PostgreSQL enforces "sums to zero", and what you do on MySQL instead?
-- Do you know when optimistic locking fits (bookings) and when it hurts (the seat counter, bulk UPDATEs)?
+- [ ] Why a booking splits into header, directions, lines; which tables change on a one-direction refund.
+- [ ] Which type stores money; why per-line VAT differs from VAT on the total.
+- [ ] Entries for a payment, a payout net of fees, a refund; why you need an `entry` table.
+- [ ] How PostgreSQL enforces "sums to zero", and what MySQL does instead.
+- [ ] Optimistic locking fits bookings, hurts the seat counter and bulk UPDATEs.
+- [ ] The ticket repeats `flight_id` so an index blocks double-selling a seat.
 
 ## Useful phrases for interviews
 

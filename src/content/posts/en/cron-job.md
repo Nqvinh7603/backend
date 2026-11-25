@@ -11,15 +11,15 @@ tags: [cron-expression, scheduled, shedlock, quartz, idempotency]
 
 > **Cron jobs** series: **1. Cron expressions and @Scheduled** · [2. Deleting old data safely](/en/posts/xoa-du-lieu-cu-an-toan)
 
-A lot of backend work has to **run on a schedule**: cleaning up old data, a summary email every morning, end-of-day payment reconciliation, refreshing caches. After this post you can write correct cron expressions for Unix, Spring and Quartz, and you'll know the traps `@Scheduled` springs on you in production. [Part 2](/en/posts/xoa-du-lieu-cu-an-toan) solves the cleanup problem end to end: deleting millions of rows in batches, backing up before deleting, partitioning, and the full exercise.
+Cleaning up old data, a morning summary email, end-of-day reconciliation, refreshing caches: all of it has to **run on a schedule**. This post helps you write correct cron expressions for Unix, Spring and Quartz and avoid the traps `@Scheduled` springs on you in production. [Part 2](/en/posts/xoa-du-lieu-cu-an-toan) solves the cleanup problem end to end: deleting millions of rows in batches, backing up before deleting, partitioning.
 
 :::summary
 - Three cron dialects: Unix has 5 fields, Spring 6 (adds seconds, **no year**), Quartz 6-7 and numbers **Sunday as 1**.
 - Use weekday names (`MON`, `FRI`), not numbers: `5L` means different days in Spring and Quartz.
-- `fixedRate` measures between starts, `fixedDelay` from the end of the previous run; with the default scheduler **neither overlaps**.
+- `fixedRate` measures between starts, `fixedDelay` from the end of the previous run; by default **neither overlaps**.
 - By default every `@Scheduled` shares **one thread**, exceptions are logged and swallowed, and a missed fire time is **lost**, not caught up.
-- Trap #1: deploy 3 pods and the job runs 3 times. Use ShedLock (or a Quartz cluster, a Kubernetes CronJob) and keep the job **idempotent** anyway.
-- Always set `zone`; in DST time zones a 02:30 job can be skipped or run twice.
+- Trap #1: 3 pods run the job 3 times. Use ShedLock (or a Quartz cluster, a Kubernetes CronJob) and keep the job **idempotent** anyway.
+- Always set `zone`; with DST a 02:30 job can be skipped or run twice.
 
 **Picture it:** `@Scheduled` is an alarm clock: it won't ring again for a time you missed, and put one in each of three rooms and all three ring.
 :::
@@ -92,41 +92,48 @@ sequenceDiagram
 
 ## 1. The problem
 
-**Key idea:** soft-deleted rows stay in the database forever, so we need a periodic job that backs up and then hard-deletes rows that have been `INACTIVE` for more than X months.
+**Key idea:** we need a periodic job that backs up and then hard-deletes rows that have been `INACTIVE` for more than X months.
 
-A **soft delete** means that when a user deletes something, we only set `status` to `INACTIVE` instead of removing the row. Tables keep growing: bigger indexes, slower queries, longer backups, more storage.
+A **soft delete** only sets `status` to `INACTIVE` instead of removing the row, so the data stays in the database forever: bigger indexes, slower queries, longer backups, more storage.
 
 ## 2. What a cron job is
 
-**Key idea:** a cron job is a task scheduled to run **periodically** or **at a specific time**. The name comes from `cron`, the Unix scheduling daemon (a background process).
+**Key idea:** a task that runs **periodically** or **at a specific time**; the name comes from `cron`, the Unix scheduling daemon (a background process).
 
-- **Automates repetitive work** (backups, emails, data syncs, cleanup): nobody has to remember to run it by hand. Two cleanup examples: removing files orphaned when the transaction rolls back after the write and purging expired refresh tokens nightly ([rotating refresh tokens](/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring)).
-- **On time and consistent**, as long as you handle the failure modes in section 5.
+Use it for backups, emails, data syncs and cleanup (removing files orphaned when the transaction rolls back after the write, or purging expired refresh tokens nightly, see [rotating refresh tokens](/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring)).
 
 ## 3. Cron expressions
 
-**Key idea:** there's no single cron standard. Unix, Spring and Quartz differ in the number of fields, how they number weekdays and how they combine day-of-month with day-of-week, so an expression can't be copied between them as is.
+**Key idea:** Unix, Spring and Quartz differ in the number of fields, how they number weekdays and how they combine day-of-month with day-of-week, so expressions don't copy between them.
 
 ### Three different "dialects"
 
 | | Unix crontab / Kubernetes CronJob | Spring `CronExpression` (5.3+) | Quartz |
 | --- | --- | --- | --- |
-| Number of fields | **5** | **6** | **6 or 7** |
-| Order | min hour day month weekday | **sec** min hour day month weekday | sec min hour day month weekday [year] |
-| Year field | No | **No** | Yes (optional) |
+| Number of fields | **5** | **6**, seconds first | **6 or 7**, optional year last |
 | Numeric day-of-week | 0-7 (0 and 7 = Sun) | 0-7 (0 and 7 = Sun), 1 = MON | **1-7 (1 = Sun)**, 2 = MON |
-| `?` | No | Yes (treated like `*`) | **Required** in exactly one of the two day fields |
-| `L`, `W`, `#` | No (standard cron) | **Yes** (since Spring 5.3) | Yes |
-| Both day-of-month and day-of-week set | **OR** (either matches) | **AND** (both must match) | Not allowed |
-| Macros like `@daily`, `@hourly` | Yes (+ `@reboot`) | Yes (`@yearly`, `@monthly`, `@weekly`, `@daily`, `@midnight`, `@hourly`) | No |
+| Day-of-month + day-of-week | **OR** (either matches) | **AND** (both must match) | Not allowed |
 
 :::pitfall[Cron expressions aren't portable between Unix, Spring and Quartz]{level=mid}
-1. **The same number can mean two different days.** `5L` in Spring is "last Friday of the month"; in Quartz it's "last **Thursday**". Use **names** (`MON`, `FRI`, `SAT`) so the dialect doesn't matter.
-2. **Copying between systems means translating.** crontab.guru only understands 5-field Unix syntax; paste a 6-field Spring expression in and you get the wrong answer. Cronmaker produces Quartz syntax.
-3. **Day and weekday combine differently.** Spring's `0 0 0 13 * FRI` is "midnight on **Friday the 13th**" (AND); Unix's `0 0 13 * 5` is "every 13th **and** every Friday" (OR).
+| Trap | Example |
+| --- | --- |
+| Same number, different day | `5L`: last Friday of the month in Spring, last **Thursday** in Quartz. Use **names** (`MON`, `FRI`, `SAT`) |
+| Single-dialect tools | crontab.guru only understands 5-field Unix syntax; Cronmaker produces Quartz syntax |
+| Day + weekday | Spring's `0 0 0 13 * FRI`: **Friday the 13th**; Unix's `0 0 13 * 5`: every 13th **and** every Friday |
 :::
 
-### The fields (Spring)
+::::deep[Field order, the `?`, `L`, `W`, `#` characters, macros and Spring's field table]
+| | Unix | Spring | Quartz |
+| --- | --- | --- | --- |
+| Year field | No | **No** | Yes (optional) |
+| Order | min hour day month weekday | **sec** min hour day month weekday | sec min hour day month weekday [year] |
+| `?` | No | Yes (treated like `*`) | **Required** in exactly one of the two day fields |
+| `L`, `W`, `#` | No (standard cron) | **Yes** (since Spring 5.3) | Yes |
+| Macros like `@daily`, `@hourly` | Yes (+ `@reboot`) | Yes (`@yearly`, `@monthly`, `@weekly`, `@daily`, `@midnight`, `@hourly`) | No |
+
+crontab.guru only understands 5-field Unix syntax: paste a 6-field Spring expression in and you get the wrong answer. Spring's `0 0 0 13 * FRI` fires at midnight.
+
+Spring's fields:
 
 | Position | Field | Values |
 | --- | --- | --- |
@@ -137,7 +144,8 @@ A **soft delete** means that when a user deletes something, we only set `status`
 | 5 | month | 1-12 or `JAN`-`DEC` |
 | 6 | day-of-week | 0-7 (0 and 7 are Sunday) or `SUN`-`SAT` |
 
-> Common misconception: the format is often given as `[second] minute hour day-of-month month day-of-week [year]` with day-of-week 0-6 (0 = Sunday), which mixes the three dialects. Spring: seconds are always there, **no year**, day-of-week takes 0-7. Quartz: 1-7, with 1 being Sunday.
+Common misconception: the format is often given as `[second] minute hour day-of-month month day-of-week [year]` with day-of-week 0-6 (0 = Sunday), which mixes the three dialects. Spring: seconds are always there, **no year**, day-of-week takes 0-7. Quartz: 1-7, with 1 being Sunday.
+::::
 
 ### Special characters
 
@@ -148,7 +156,7 @@ A **soft delete** means that when a user deletes something, we only set `status`
 | `,` | list | `MON,WED,FRI` |
 | `/` | increment: `start/step` | `5/15` in the minute field: minutes 5, 20, 35, 50 |
 | `?` | "don't care", only in the day fields | `0 0 0 15 5 ?`: midnight on May 15, any weekday |
-| `L`, `W`, `#` | last day, nearest weekday, nth weekday | `L`, `10W`, `SAT#3` (details below) |
+| `L`, `W`, `#` | last day, nearest weekday, nth weekday | `L`, `10W`, `SAT#3` |
 
 ::::deep[The L, W and # characters and their edge cases]
 | Character | Meaning | Example (Spring) |
@@ -180,9 +188,7 @@ On how trustworthy these tables are: I ran every expression through Spring 6.2's
 
 ### Verified examples (Spring)
 
-A few common ones: `0 0 0 * * *` (midnight every day), `0 0/5 * * * *` (every 5 minutes), `0 0 12 * * MON-FRI` (12:00 Mon-Fri), `0 0 0 1 * *` (midnight on the 1st of every month). The value `-` makes `@Scheduled` **disable** the job.
-
-A few commonly seen examples are wrong for Spring (a year field, or 7 fields); see the folded section below.
+Common ones: `0 0 0 * * *` (midnight every day), `0 0/5 * * * *` (every 5 minutes), `0 0 12 * * MON-FRI` (12:00 Mon-Fri), `0 0 0 1 * *` (the 1st of every month). `-` **disables** the job.
 
 ::::deep[20 verified expressions and the common broken ones]
 | Expression | Meaning |
@@ -221,7 +227,7 @@ A few commonly seen examples **don't work in Spring**:
 
 ## 4. `@Scheduled` in Spring Boot
 
-**Key idea:** turn on `@EnableScheduling`, then put `@Scheduled` on a `void`, no-argument method of a bean. Pick the schedule with `fixedRate`, `fixedDelay` or `cron`.
+**Key idea:** turn on `@EnableScheduling`, put `@Scheduled` on a `void`, no-argument method of a bean, and pick the schedule with `fixedRate`, `fixedDelay` or `cron`.
 
 ```java
 @SpringBootApplication
@@ -246,8 +252,6 @@ public class ReportJobs {
 }
 ```
 
-`initialDelay` waits before the first run; `zone` sets the time zone the cron is evaluated in (the server's by default).
-
 ::::deep[All the @Scheduled attributes]
 | Attribute | Meaning |
 | --- | --- |
@@ -263,25 +267,30 @@ public class ReportJobs {
 ### A correction about `fixedRate`
 
 :::pitfall[`fixedRate` runs don't overlap with the default scheduler]{level=mid}
-You often hear that `fixedRate` reruns "**regardless** of whether the previous run has finished". With the default scheduler that's **wrong**:
+"`fixedRate` reruns **regardless** of whether the previous run has finished" is **wrong**:
 
-- Spring Boot uses `ThreadPoolTaskScheduler` (backed by `ScheduledThreadPoolExecutor`) by default. Executions of the **same** fixed-rate task **never run concurrently**: if a run takes longer than the period, the next one just starts late, right after the previous one finishes.
-- For `cron`, Spring computes the next fire time **after the current run finishes**, so fire times missed while the job was running are **skipped**, not caught up.
-
-Overlap only happens when you cause it:
-
-- The method is also `@Async`: the scheduler hands the work to another executor and considers it "done".
-- Virtual threads are on (`spring.threads.virtual.enabled=true`, Boot 3.2+): Boot switches to `SimpleAsyncTaskScheduler`, which runs each fixed-rate or cron execution on **a new thread**, so runs **can overlap**. `fixedDelay` stays sequential.
+| Setup | Overlaps? |
+| --- | --- |
+| Default (`ThreadPoolTaskScheduler`) | No: `fixedRate` just starts late, `cron` **skips** missed fire times |
+| Method also `@Async` | **Yes** |
+| Virtual threads (`spring.threads.virtual.enabled=true`, Boot 3.2+) | **Yes** for `fixedRate`, `cron`; `fixedDelay` stays sequential |
 :::
+
+::::deep[Why fixedRate and cron don't overlap, and when they do]
+- Spring Boot uses `ThreadPoolTaskScheduler` (backed by `ScheduledThreadPoolExecutor`) by default. Executions of the **same** fixed-rate task **never run concurrently**: if a run takes longer than the period, the next one starts right after the previous one finishes.
+- For `cron`, Spring computes the next fire time **after the current run finishes**, so fire times missed while the job was running are skipped.
+- `@Async`: the scheduler hands the work to another executor and considers it "done".
+- Virtual threads: Boot switches to `SimpleAsyncTaskScheduler`, which runs each fixed-rate or cron execution on **a new thread**.
+::::
 
 ## 5. `@Scheduled` traps
 
-**Key idea:** `@Scheduled` is simple, but it keeps no state and knows nothing about clusters. You have to handle the thread pool, error monitoring, catch-up, duplicate runs across pods, idempotency and time zones yourself.
+**Key idea:** `@Scheduled` keeps no state and knows nothing about clusters; threads, errors, duplicate runs and time zones are on you.
 
 ### There's only one thread
 
 :::pitfall[All `@Scheduled` jobs share one thread by default]{level=mid}
-By default `spring.task.scheduling.pool.size=1`: **every** `@Scheduled` job shares **one** thread. A cleanup job that takes 40 minutes makes the every-minute OTP expiry job wait 40 minutes.
+By default `spring.task.scheduling.pool.size=1`: a cleanup job that takes 40 minutes makes the every-minute OTP expiry job wait 40 minutes.
 
 ```yaml
 spring:
@@ -295,26 +304,26 @@ spring:
         await-termination-period: 60s
 ```
 
-Heavy jobs should hand work off to a dedicated, bounded executor; the scheduler only keeps time.
+Heavy jobs should hand off to a dedicated, bounded executor; the scheduler only keeps time.
 :::
 
 ### Exceptions don't stop the job, but they're easy to miss
 
 :::pitfall[Exceptions in `@Scheduled` are logged and swallowed, so jobs fail silently]{level=mid}
-For repeating tasks, the default `ErrorHandler` **logs and swallows** exceptions; the next run still happens. Without metrics and alerts, the job can fail silently for weeks. Catch errors at the job boundary, log with context and emit metrics (Micrometer: since Spring 6.1, `@Scheduled` methods get observations automatically).
+The default `ErrorHandler` **logs and swallows** exceptions; the next run still happens, so without alerts a job can fail silently for weeks. Catch errors at the job boundary, log with context and emit metrics (since Spring 6.1, `@Scheduled` methods get Micrometer observations automatically).
 :::
 
 ### No catch-up
 
-If the app is being deployed, or is down, exactly at 00:00, that run is **lost**. For an every-minute job, who cares; for a job that runs **once a year** (like the exercise in [part 2](/en/posts/xoa-du-lieu-cu-an-toan#exercises)), you wait another year. Designing jobs as "run often + a data-driven condition" makes them self-healing (see [part 2](/en/posts/xoa-du-lieu-cu-an-toan)).
+If the app is being deployed, or is down, exactly at 00:00, that run is **lost**; a job that runs **once a year** ([the part 2 exercise](/en/posts/xoa-du-lieu-cu-an-toan#exercises)) waits another year. The fix: run often + a data-driven condition ([part 2](/en/posts/xoa-du-lieu-cu-an-toan)).
 
 ### Running on several instances
 
 :::pitfall[`@Scheduled` runs on every instance, so 3 pods means 3 runs]{level=senior}
-`@Scheduled` knows nothing about clusters. With 3 pods the job runs **3 times** at once: emails go out three times, reconciliation writes duplicates, deletes fight each other for locks. You need a distributed lock (ShedLock) or a cluster-aware scheduler, and the job still has to be idempotent.
+With 3 pods the job runs **3 times** at once: emails go out three times, reconciliation writes duplicates, deletes fight each other for locks.
 :::
 
-**ShedLock** is a library that uses a row in the database (or Redis, ZooKeeper) as a lock: the pod that manages to update the row runs the job, the others skip this run.
+**ShedLock** uses a row in the database (or Redis, ZooKeeper) as a lock: the pod that manages to update it runs, the others skip.
 
 ```mermaid
 sequenceDiagram
@@ -330,8 +339,10 @@ sequenceDiagram
   A->>L: release (lock_until = max(now, locked_at + lockAtLeastFor))
 ```
 
-- `lockAtMostFor`: the lock expires after this long if the pod dies mid-run. It must be **longer** than the job's real runtime, or another pod starts a parallel run.
-- `lockAtLeastFor`: hold the lock at least this long, so a very fast job isn't rerun for the same fire time by a pod whose clock is a few seconds off.
+| Setting | How to set it |
+| --- | --- |
+| `lockAtMostFor` | The lock expires if the pod dies mid-run; must be **longer** than the real runtime, or another pod starts a parallel run |
+| `lockAtLeastFor` | Minimum hold time, so a very fast job isn't rerun for the same fire time by a pod whose clock is a few seconds off |
 
 ::::deep[ShedLock configuration with JDBC]
 ```java
@@ -361,6 +372,18 @@ CREATE TABLE shedlock (
 ::::
 
 :::tradeoff[Preventing duplicate runs across instances: ShedLock, Quartz cluster, Kubernetes CronJob]{level=senior}
+| Approach | Gain | Cost |
+| --- | --- | --- |
+| **ShedLock** | Simple, enough for most cases | Only prevents concurrent runs; no catch-up, no work distribution |
+| Quartz cluster (JDBC JobStore) | A real distributed scheduler with misfire policies | Heavyweight, many tables |
+| Enable on 1 instance only | Nothing extra needed | Single point of failure |
+| Kubernetes CronJob | Fully separate from the app, `concurrencyPolicy: Forbid` | Only works when you run on Kubernetes |
+| Airflow, Temporal, JobRunr, db-scheduler | Stateful workflows, most powerful | One more system to operate |
+:::
+
+ShedLock only handles "one pod runs the job"; to share work across workers or retry each task, use a queue.
+
+::::deep[Duplicate-run approaches in detail, queues and Quartz clusters]
 | Approach | Idea | Trade-offs |
 | --- | --- | --- |
 | **ShedLock** | A lock in DB/Redis/ZooKeeper; whichever instance gets it runs the job | Simple, enough for most cases. It only guarantees "not at the same time"; it isn't a real distributed scheduler (no catch-up, no work distribution) |
@@ -368,17 +391,21 @@ CREATE TABLE shedlock (
 | Dedicated worker / enable on one instance only | Turn the job on via a property for one deployment | Single point of failure |
 | Kubernetes CronJob | The platform runs a container on a schedule | Fully separate from the app; has `concurrencyPolicy: Forbid`, `startingDeadlineSeconds`, `timeZone` |
 | External scheduler (Airflow, Temporal, JobRunr, db-scheduler) | Stateful workflows/queues | Most powerful, but one more system to operate |
-:::
 
-ShedLock only handles "one pod runs the job". When you need to share thousands of small tasks across workers, retry each one, or deliver one event to several consumers, use a queue: a job table with `FOR UPDATE SKIP LOCKED` or a message broker. [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon) compares the two and has the full table-as-queue version (leases, a sweeper, a dead-letter state). How a Quartz cluster claims triggers through a row lock, handles misfires and splits a large job into chunks is covered in [distributed job scheduling with a Quartz cluster](/en/posts/lap-lich-job-phan-tan-quartz-cluster).
+When you need to share thousands of small tasks across workers, retry each one, or deliver one event to several consumers, use a queue: a job table with `FOR UPDATE SKIP LOCKED` or a message broker. [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon) compares the two and has the full table-as-queue version (leases, a sweeper, a dead-letter state).
+
+How a Quartz cluster claims triggers through a row lock, handles misfires and splits a large job into chunks is covered in [distributed job scheduling with a Quartz cluster](/en/posts/lap-lich-job-phan-tan-quartz-cluster).
+::::
 
 ### Idempotency
 
-**Idempotent**: running it twice gives the same result as running it once. A lock doesn't eliminate duplicate runs (locks expire, retries, manual runs), so the job still needs this property:
+**Idempotent**: running it twice gives the same result as running it once. Locks still expire, and there are still retries and manual runs:
 
-- Delete by **condition** (`status = 'INACTIVE' AND updated_at < cutoff`), not by "the list of IDs computed yesterday".
-- Write results keyed by a natural key (`report_date`) with a UNIQUE constraint or an upsert.
-- For notifications, record a "sent" row keyed by (user, type, date) so later runs skip it.
+| Task | Idempotent way |
+| --- | --- |
+| Delete | By **condition** (`status = 'INACTIVE' AND updated_at < cutoff`), not by "the list of IDs computed yesterday" |
+| Write results | Keyed by a natural key (`report_date`) with a UNIQUE constraint or an upsert |
+| Notifications | Record a "sent" row keyed by (user, type, date); later runs skip it |
 
 ::::deep[A full example: releasing expired seat holds on 4 pods]
 Exercise 2 of [Airline booking: holding seats correctly when many people book at once](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi). A job releases expired seat holds every minute on 4 pods, in batches of 1,000 rows with `FOR UPDATE SKIP LOCKED`, so the pods split the work instead of blocking each other. The `status = 'HELD'` condition is re-checked after locking, so no seat is released twice.
@@ -386,24 +413,28 @@ Exercise 2 of [Airline booking: holding seats correctly when many people book at
 
 ### Time zones and daylight saving time
 
-Cron is evaluated in `zone`, which defaults to the JVM's time zone (often UTC in containers). `0 0 0 1 6 *` on a UTC server fires at **7 a.m.** Vietnam time. Always declare `zone = "Asia/Ho_Chi_Minh"` (or `"UTC"`); don't rely on the JVM.
+Cron is evaluated in `zone`, which defaults to the JVM's time zone (often UTC in containers): `0 0 0 1 6 *` on a UTC server fires at **7 a.m.** Vietnam time. Always declare `zone = "Asia/Ho_Chi_Minh"` (or `"UTC"`).
 
 :::pitfall[Daylight saving time makes a cron job skip a day or run twice]{level=senior}
-I tried the Spring cron `0 30 2 * * *` with `zone = "Europe/Berlin"` (which has **DST**, daylight saving time):
+Spring cron `0 30 2 * * *` with `zone = "Europe/Berlin"` (which has **DST**):
 
-- On the spring-forward day (2:00 jumps to 3:00), 02:30 doesn't exist, and Spring **skips** that day.
-- On the fall-back day (3:00 goes back to 2:00), 02:30 happens twice, Spring returns **both** times, and the job **runs twice**.
+| Day | 02:30 | Spring |
+| --- | --- | --- |
+| Spring forward (2:00 jumps to 3:00) | Doesn't exist | **Skips** that day |
+| Fall back (3:00 goes back to 2:00) | Happens twice | Returns **both** times, the job **runs twice** |
 
-`Asia/Ho_Chi_Minh` has no DST. If you serve several countries, avoid scheduling between 01:00 and 03:00 local time, or use UTC, and keep jobs idempotent.
+`Asia/Ho_Chi_Minh` has no DST. If you serve several countries, avoid 01:00–03:00 local time or use UTC.
 :::
 
+::::deep[Time zones of the JVM, the OS and the container]
+Don't rely on the JVM time zone. In DST time zones, keep jobs idempotent anyway.
+
 Why the JVM, the OS and the container can each carry a different time zone, and how DST makes a day 23 or 25 hours long: [Dates and times in the backend](/en/posts/datetime-timezone-cho-backend).
+::::
 
 ### Make it testable
 
-- Don't wait for the clock: move the logic into a service and test it normally.
-- Inject a `Clock` instead of calling `LocalDateTime.now()`, so you can test the "older than 6 months" condition.
-- Unit test the cron expression itself:
+Move the logic into a service so you don't wait for the clock; inject `Clock` instead of calling `LocalDateTime.now()` to test the "older than 6 months" condition; and unit test the cron expression itself:
 
 ```java
 @Test
@@ -416,11 +447,12 @@ void purgeRunsAtMidnightOnJuneFirst() {
 
 ## Remember
 
-- Can you write the same schedule for Unix, Spring and Quartz, and explain why `5L` is off by a day between Spring and Quartz?
-- Can you explain when `fixedRate` runs can overlap and when they can't?
-- Can you list the four default traps of `@Scheduled`: one thread, swallowed exceptions, no catch-up, running on every instance?
-- Do you know how to pick ShedLock's `lockAtMostFor`, and why the job must stay idempotent even with a lock?
-- Do you know how DST makes a 02:30 job skip or run twice, and how to avoid it?
+- [ ] Use weekday names, because `5L` is off by a day between Spring and Quartz.
+- [ ] `fixedRate` only overlaps with `@Async` or virtual threads.
+- [ ] Four default traps: one thread, swallowed exceptions, no catch-up, running on every instance.
+- [ ] `lockAtMostFor` longer than the real runtime; keep the job idempotent even with a lock.
+- [ ] Always set `zone`; DST makes a 02:30 job skip or run twice.
+- [ ] Unit test cron expressions with `CronExpression.next`.
 
 ## Useful phrases for interviews
 

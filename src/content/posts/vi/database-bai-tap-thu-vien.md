@@ -11,18 +11,18 @@ tags: [schema-design, partial-unique-index, check-constraint, sargable, semi-joi
 
 > Cụm bài **Database**: [1. Bảng và SQL cơ bản](/posts/database) · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · [3. Chuẩn hoá](/posts/database-phan-2) · **4. Bài tập thư viện** · [5. Index và hiệu năng truy vấn](/posts/database-phan-3) · [6. Transaction và locking](/posts/transaction-isolation-locking)
 
-Một bài tập lớn luyện lại ba bài đầu của cụm: [bảng và SQL cơ bản](/posts/database), [ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) và [chuẩn hoá](/posts/database-phan-2). Ta đi đúng trình tự làm thật: đọc đề, sửa chỗ đề thiếu, vẽ ERD, tạo bảng có ràng buộc, nạp dữ liệu mẫu, viết 30 câu truy vấn, rồi xem senior làm thêm gì trước khi lên production. Dialect: MySQL 8; mọi câu SQL đã chạy thử trên MySQL 8.4.
+Một bài tập lớn luyện lại [bảng và SQL cơ bản](/posts/database), [ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) và [chuẩn hoá](/posts/database-phan-2). Trình tự như làm thật: sửa đề, ERD, tạo bảng, dữ liệu mẫu, 30 câu truy vấn, rồi việc senior làm thêm trước production. Dialect: MySQL 8; mọi câu SQL đã chạy thử trên MySQL 8.4.
 
 :::summary
-- Trước khi code, kiểm tra mô hình có trả lời được câu hỏi nghiệp vụ không: đề thiếu cột ngày trả `returned_at`.
-- "Một cuốn chỉ một người mượn" nghĩa là tối đa **một phiếu đang mở**, không phải `UNIQUE(book_id)` (cả đời mượn một lần).
-- MySQL không có partial index: giả lập bằng generated column (NULL khi đã trả) + `UNIQUE`. PostgreSQL: `UNIQUE ... WHERE returned_at IS NULL`.
-- Ràng buộc trong DB (unique, CHECK, FK) chặn được race condition mà check-then-insert trong Java để lọt.
-- Truy vấn: `LEFT JOIN` + `COUNT(cột)` để hiện số 0; `EXISTS` không nhân dòng; điều kiện so cột trơn để dùng được index.
-- Trả sách bằng một `UPDATE ... WHERE returned_at IS NULL` (compare-and-set) để bấm hai lần vô hại.
+- Trước khi code, xem mô hình có trả lời được câu hỏi nghiệp vụ: đề thiếu `returned_at`.
+- "Một cuốn chỉ một người mượn" là tối đa **một phiếu đang mở**, không phải `UNIQUE(book_id)`.
+- MySQL không có partial index: generated column (NULL khi đã trả) + `UNIQUE`. PostgreSQL: `UNIQUE ... WHERE returned_at IS NULL`.
+- Ràng buộc trong DB chặn race condition mà check-then-insert trong Java để lọt.
+- Truy vấn: `LEFT JOIN` + `COUNT(cột)` để hiện số 0; `EXISTS` không nhân dòng; so cột trơn để dùng index.
+- Trả sách bằng một `UPDATE ... WHERE returned_at IS NULL` (compare-and-set): bấm hai lần vô hại.
 - Bẫy số 1: đề mơ hồ ("xoá", "không trễ hạn") thì hỏi lại, đừng đoán.
 
-**Hình dung:** ràng buộc trong database như ổ khoá ở cửa kho. Thủ thư nào nhớ kiểm tra cũng tốt, nhưng chỉ ổ khoá mới chặn được hai người cùng lúc lấy một cuốn sách.
+**Hình dung:** ràng buộc trong DB là ổ khoá cửa kho: chỉ nó chặn được hai người cùng lúc lấy một cuốn sách.
 :::
 
 ::::sheet
@@ -94,13 +94,13 @@ WHERE invoice_no = 1003
 
 ## 1. Đề bài
 
-**Ý chính:** thư viện quản lý thành viên, nhân viên, nhà xuất bản (NXB), sách và phiếu mượn. Mỗi lần mượn là một phiếu, do một nhân viên lập.
+**Ý chính:** thư viện quản lý thành viên, nhân viên, nhà xuất bản (NXB), sách và phiếu mượn; mỗi lần mượn là một phiếu do một nhân viên lập.
 
-Quy tắc:
-
-- Một thành viên mượn được nhiều sách. Tại một thời điểm, một cuốn sách chỉ nằm trong tay một thành viên.
-- Mỗi phiếu do đúng một nhân viên lập; một nhân viên lập nhiều phiếu.
-- Một NXB in nhiều sách; mỗi sách thuộc đúng một NXB.
+| Quan hệ | Quy tắc |
+| --- | --- |
+| Thành viên – sách | Một thành viên mượn được nhiều sách; tại một thời điểm, một cuốn chỉ nằm trong tay một thành viên |
+| Nhân viên – phiếu | Mỗi phiếu do đúng một nhân viên lập; một nhân viên lập nhiều phiếu |
+| NXB – sách | Một NXB in nhiều sách; mỗi sách thuộc đúng một NXB |
 
 ::::deep[Thuộc tính và ràng buộc chi tiết của đề]
 - Thành viên: mã thẻ (chuỗi ≤ 5 ký tự, khoá), họ, tên (≤ 15), địa chỉ (≤ 50), ngày sinh, giới tính (chỉ `M`/`F`), số điện thoại (≤ 15); tất cả bắt buộc.
@@ -112,24 +112,29 @@ Quy tắc:
 
 ## 2. Phân tích và sửa đề trước khi code
 
-**Ý chính:** đọc kỹ xem mô hình có trả lời được các câu hỏi nghiệp vụ không. Ở đây đề thiếu ngày trả, và quy tắc "một cuốn một người" rất dễ hiểu sai.
+**Ý chính:** đề thiếu ngày trả, và quy tắc "một cuốn một người" rất dễ hiểu sai.
 
-1. **Thiếu ngày trả thực tế.** Đề hỏi "sách chưa trả", "phiếu không trễ hạn", nhưng không có cột nào cho biết sách đã trả chưa. Mình thêm `returned_at DATETIME NULL` (NULL = chưa trả).
-2. **"Một cuốn sách chỉ được mượn bởi một thành viên".** Cách làm hay gặp là `UNIQUE(book_id)`, tức mỗi cuốn cả đời chỉ mượn được một lần. Ý đúng: tại một thời điểm chỉ có một phiếu *đang mở*.
+| # | Chỗ có vấn đề | Cách sửa |
+| --- | --- | --- |
+| 1 | Hỏi "sách chưa trả", "phiếu không trễ hạn" mà không có cột ngày trả | Thêm `returned_at DATETIME NULL` (NULL = chưa trả) |
+| 2 | `UNIQUE(book_id)`: mỗi cuốn cả đời chỉ mượn được một lần | Tại một thời điểm chỉ một phiếu *đang mở* mỗi cuốn |
+| 3 | Quan hệ "Book 1-1 Book_Invoice" | **Book 1-n Loan** (theo thời gian), tối đa một phiếu mở |
+| 4 | Ngày mượn, hạn trả để NULL; thiếu `CHECK (penalty >= 0)` | `NOT NULL` + CHECK |
+| 5 | Thể loại sách | `CHECK ... IN (...)` (MySQL ≥ 8.0.16), hoặc bảng `book_type` + FK |
 
+::::deep[Partial index, generated column và bảng tra cứu]
 :::til[MySQL không có partial index: giả lập bằng generated column + UNIQUE]{level=mid}
-**Partial index** là index chỉ chứa các dòng thoả một điều kiện. MySQL không có, nên mình dùng **generated column** (cột database tự tính từ cột khác): `open_book_id` bằng `book_id` khi chưa trả, `NULL` khi đã trả. Unique index của MySQL cho phép nhiều NULL, nên chỉ phiếu đang mở bị kiểm tra.
-
-PostgreSQL viết gọn hơn: `CREATE UNIQUE INDEX ... ON loan(book_id) WHERE returned_at IS NULL`.
+`open_book_id` bằng `book_id` khi chưa trả, `NULL` khi đã trả. Unique index của MySQL cho phép nhiều NULL, nên chỉ phiếu đang mở bị kiểm tra. PostgreSQL: `CREATE UNIQUE INDEX ... ON loan(book_id) WHERE returned_at IS NULL`.
 :::
 
-3. Vì thế quan hệ "Book 1-1 Book_Invoice" phải sửa thành **Book 1-n Loan** (theo thời gian), với tối đa một phiếu mở.
-4. Ngày mượn, hạn trả nên `NOT NULL`, và đừng quên `CHECK (penalty >= 0)` mà đề yêu cầu.
-5. Thể loại sách: `CHECK ... IN (...)` chạy được (MySQL ≥ 8.0.16). Nếu thể loại hay thay đổi, bảng tra cứu `book_type` + FK tốt hơn vì thêm thể loại không cần `ALTER TABLE`.
+- **Partial index** là index chỉ chứa các dòng thoả một điều kiện. MySQL không có, PostgreSQL có.
+- **Generated column** là cột database tự tính từ cột khác; ở đây `open_book_id` thay cho điều kiện `WHERE` của partial index.
+- Thể loại hay thay đổi thì bảng tra cứu `book_type` + FK tốt hơn `CHECK ... IN (...)`, vì thêm thể loại không cần `ALTER TABLE`.
+::::
 
 ## 3. ERD
 
-**Ý chính:** bốn quan hệ 1-n. Thành viên, nhân viên và sách đều nối tới phiếu mượn; NXB nối tới sách.
+**Ý chính:** bốn quan hệ 1-n: thành viên, nhân viên và sách nối tới phiếu mượn; NXB nối tới sách.
 
 ```mermaid
 erDiagram
@@ -180,7 +185,7 @@ erDiagram
 
 ## 4. Tạo bảng
 
-**Ý chính:** đưa mọi quy tắc của đề vào ràng buộc (`NOT NULL`, `CHECK`, FK, `UNIQUE`) để database tự giữ dữ liệu đúng, dù dữ liệu được ghi từ đâu.
+**Ý chính:** đưa mọi quy tắc của đề vào ràng buộc (`NOT NULL`, `CHECK`, FK, `UNIQUE`) để database tự giữ dữ liệu đúng, dù ghi từ đâu.
 
 ```sql
 CREATE TABLE member (
@@ -241,20 +246,20 @@ CREATE TABLE loan (
 ```
 
 :::pitfall[Check-then-insert ở tầng ứng dụng không chặn được hai lượt mượn đồng thời]{level=mid}
-Unique index `uq_loan_one_open_per_book` chặn ngay ở database việc cho mượn một cuốn đang có người giữ:
+Hai thủ thư cùng bấm "cho mượn": check-then-insert (kiểm tra rồi mới ghi) ở ứng dụng để lọt, còn `uq_loan_one_open_per_book` chặn ngay ở database:
 
 ```text
 ERROR 1062 (23000): Duplicate entry 'B0001' for key 'loan.uq_loan_one_open_per_book'
 ```
 
-Hai thủ thư cùng bấm "cho mượn" cùng lúc: check-then-insert (kiểm tra rồi mới ghi) ở tầng ứng dụng sẽ lọt, còn unique index thì không. Xem race condition ở [bài transaction và locking](/posts/transaction-isolation-locking).
+Race condition: xem [bài transaction và locking](/posts/transaction-isolation-locking).
 :::
 
 ## 5. Dữ liệu mẫu
 
-**Ý chính:** ngày mượn tính tương đối theo `NOW()`, nên kết quả "quá hạn", "hôm nay" luôn có nghĩa bất kể bạn chạy lúc nào.
+**Ý chính:** ngày mượn tính tương đối theo `NOW()`, nên "quá hạn", "hôm nay" luôn có nghĩa bất kể chạy lúc nào.
 
-Bộ dữ liệu có đủ các trường hợp: trả đúng hạn, trả trễ, đang quá hạn, chưa tới hạn, mượn hôm nay. M0004 chưa mượn lần nào; "Little Lantern" giá 8.5 đang được mượn.
+Có đủ trường hợp: trả đúng hạn, trả trễ, đang quá hạn, chưa tới hạn, mượn hôm nay. M0004 chưa mượn lần nào; "Little Lantern" giá 8.5 đang được mượn.
 
 ```sql
 INSERT INTO member VALUES
@@ -297,7 +302,7 @@ INSERT INTO loan (card_no, emp_id, book_id, date_out, due_date, returned_at) VAL
 
 ## 6. 30 câu truy vấn
 
-**Ý chính:** tự viết từng câu trước, rồi mở lời giải để so. Phần lớn chỉ luyện SELECT, JOIN, GROUP BY; cái đáng nhớ là vài bẫy về NULL, đếm số 0, index và ngày giờ.
+**Ý chính:** tự viết từng câu trước rồi mở lời giải để so; cái đáng nhớ là vài bẫy về NULL, đếm số 0, index và ngày giờ.
 
 1. Toàn bộ thông tin sách.
 2. Tên và địa chỉ của các thành viên nam.
@@ -330,12 +335,16 @@ INSERT INTO loan (card_no, emp_id, book_id, date_out, due_date, returned_at) VAL
 29. Sách có ít nhất một phiếu mượn và thuộc NXB ở Hà Nội, kèm số lần được mượn.
 30. Sách có giá thấp hơn giá trung bình toàn bộ và thuộc NXB ở Hà Nội.
 
-Những điểm đáng nhớ nhất trong lời giải:
+| Câu | Bẫy | Cách đúng |
+| --- | --- | --- |
+| 7, 26, 27 | Sách đã trả từ lâu vẫn bị tính quá hạn | Luôn kèm `returned_at IS NULL` |
+| 17, 19, 28 | Dòng không có phiếu biến mất | `LEFT JOIN` + `COUNT(cột của bảng phải)` để hiện số 0 |
+| 11 | `DELETE FROM book WHERE price < 10` lỗi FK | Hỏi "xoá" nghĩa là gì; thư viện nên soft delete |
+| 27 | `DATEDIFF(...) > 7` không **sargable** | `due_date < <hằng số>` |
+| 28 | `DATE(date_out) = CURRENT_DATE` | Điều kiện trong `ON`, khoảng nửa mở `[hôm nay, ngày mai)`, để ý timezone |
+| 21, 22, 30 | Đề mơ hồ | Chọn một cách hiểu và nói rõ, hoặc hỏi lại |
 
-- Câu 7, 26, 27: luôn có `returned_at IS NULL`, nếu không sách đã trả từ lâu vẫn bị tính là quá hạn.
-- Câu 17, 19, 28: `LEFT JOIN` + `COUNT(cột của bảng phải)` để dòng không có phiếu vẫn hiện số 0.
-- Câu 21, 22, 30: đề mơ hồ, phải chọn một cách hiểu và nói rõ (hoặc hỏi lại).
-
+::::deep[Xoá dòng có lịch sử, sargable và "hôm nay"]
 :::tradeoff[Xoá dòng đã có lịch sử: bỏ qua, xoá lịch sử hay soft delete]{level=mid}
 `DELETE FROM book WHERE price < 10` trơn sẽ **lỗi FK** nếu cuốn đó từng có phiếu mượn ("Little Lantern" giá 8.5 đang được mượn). Ba lựa chọn:
 
@@ -357,6 +366,7 @@ Câu 28 đếm phiếu mỗi nhân viên lập "hôm nay" bằng `employee LEFT 
 - Dùng khoảng nửa mở `[hôm nay, ngày mai)` thay vì `DATE(date_out) = CURRENT_DATE`, để index `(emp_id, date_out)` dùng được.
 - `CURRENT_DATE` lấy timezone của session MySQL. Server chạy UTC mà thư viện ở Việt Nam (UTC+7) thì 0h–7h sáng bị tính sang ngày hôm trước. Nên tính mốc ngày ở ứng dụng theo timezone nghiệp vụ rồi truyền vào làm tham số.
 :::
+::::
 
 ::::deep[Lời giải câu 1–10]
 **1. Toàn bộ thông tin sách.**
@@ -685,11 +695,11 @@ WHERE p.city = 'Hanoi'
 
 ## 7. Senior sẽ làm thêm gì trước khi lên production
 
-**Ý chính:** lời giải trên đúng với đề, nhưng hệ thống thật phải chịu được người dùng đồng thời và vài năm dữ liệu. Bốn điểm mình sẽ nêu khi review: trả sách nguyên tử, index cho truy vấn nóng, chọn khoá chính, và dữ liệu cũ.
+**Ý chính:** hệ thống thật phải chịu người dùng đồng thời và vài năm dữ liệu.
 
 ### 7.1. Trả sách và tính tiền phạt trong một câu lệnh
 
-Cách làm đơn giản: đọc phiếu lên Java, tính số ngày trễ, set `returnedAt`, `penalty`, rồi lưu. Hai thủ thư cùng bấm "trả sách" (hoặc một người bấm hai lần) sẽ chạy hai lần read-modify-write (đọc, sửa trong app, ghi lại). Gộp thành một `UPDATE` có điều kiện:
+Đọc phiếu lên Java, set `returnedAt`, `penalty` rồi lưu thì hai lần bấm "trả sách" chạy hai lần read-modify-write. Gộp thành một `UPDATE` có điều kiện:
 
 ```sql
 UPDATE loan
@@ -700,26 +710,38 @@ WHERE invoice_no = 1003
 ```
 
 :::pitfall[Trả sách hai lần: thiếu điều kiện `returned_at IS NULL` sẽ ghi đè ngày trả và tiền phạt]{level=mid}
-Thiếu `AND returned_at IS NULL`, lần bấm thứ hai vẫn chạy thành công: ghi đè ngày trả thật bằng thời điểm muộn hơn và cộng thêm tiền phạt.
-
-Có điều kiện đó, lệnh thành **compare-and-set** (chỉ ghi nếu dữ liệu vẫn đúng như mong đợi): lần đầu cập nhật 1 dòng, lần sau 0 dòng. Ứng dụng kiểm tra `executeUpdate()` trả về 0 để báo "phiếu đã được trả" thay vì lỗi chung chung. Thao tác "trả sách" nhờ vậy là idempotent (gọi nhiều lần cho cùng kết quả).
+Thiếu `AND returned_at IS NULL`, lần bấm thứ hai ghi đè ngày trả thật và cộng thêm tiền phạt. Có nó, lệnh là **compare-and-set**: lần đầu 1 dòng, lần sau 0 dòng.
 :::
+
+::::deep[Compare-and-set và idempotent]
+- Read-modify-write: đọc, sửa trong app, ghi lại; hai thủ thư cùng bấm (hoặc một người bấm hai lần) là ghi đè nhau.
+- **Compare-and-set**: chỉ ghi nếu dữ liệu vẫn đúng như mong đợi (ở đây: phiếu còn mở).
+- Ứng dụng kiểm tra `executeUpdate()` trả về 0 để báo "phiếu đã được trả" thay vì lỗi chung chung.
+- Nhờ vậy "trả sách" là idempotent: gọi nhiều lần cho cùng kết quả.
+::::
 
 ### 7.2. Index cho các truy vấn nóng
 
-Truy vấn chạy nhiều nhất trong thư viện thật: "phiếu đang quá hạn" (câu 7, 27), "sách thành viên X đang giữ" và "phiếu hôm nay" (câu 28). Index `idx_loan_emp_date (emp_id, date_out)` đã phục vụ câu 28. Cho truy vấn quá hạn, mình thêm:
+Truy vấn nóng: "phiếu quá hạn" (câu 7, 27), "sách thành viên X đang giữ", "phiếu hôm nay" (câu 28, đã có `idx_loan_emp_date (emp_id, date_out)`). Cho phiếu quá hạn:
 
 ```sql
 CREATE INDEX idx_loan_open_due ON loan (returned_at, due_date);
 ```
 
-- MySQL xử lý `returned_at IS NULL` như một phép so bằng trên cột đầu, nên `due_date < ?` vẫn range scan được trên cột thứ hai.
-- PostgreSQL gọn hơn: partial index `ON loan (due_date) WHERE returned_at IS NULL`, chỉ chứa phiếu đang mở nên nhỏ hơn rất nhiều.
+Kiểm tra bằng `EXPLAIN`: [bài index và hiệu năng truy vấn](/posts/database-phan-3).
 
-Cách đọc `EXPLAIN` để kiểm tra nằm ở [bài index và hiệu năng truy vấn](/posts/database-phan-3).
+::::deep[Index cho phiếu đang mở trên MySQL và PostgreSQL]
+| DB | Cách làm |
+| --- | --- |
+| MySQL | `returned_at IS NULL` là phép so bằng trên cột đầu, nên `due_date < ?` vẫn range scan trên cột thứ hai |
+| PostgreSQL | Partial index `ON loan (due_date) WHERE returned_at IS NULL`, chỉ chứa phiếu đang mở nên nhỏ hơn nhiều |
+::::
 
 ### 7.3. Khoá tự nhiên hay khoá thay thế
 
+Mã thẻ `VARCHAR(5)` là **khoá tự nhiên**, có ngày sẽ đổi. An toàn hơn: `id BIGINT AUTO_INCREMENT PRIMARY KEY` (**khoá thay thế**) + `UNIQUE (card_no)`.
+
+::::deep[Vì sao khoá tự nhiên rủi ro]
 :::tradeoff[`card_no` làm khoá chính hay thêm khoá thay thế `BIGINT`]{level=senior}
 Đề cho mã thẻ `VARCHAR(5)` làm khoá chính của `member`: đó là **khoá tự nhiên** (lấy từ dữ liệu nghiệp vụ). Lợi: không cần cột thừa, dữ liệu dễ đọc.
 
@@ -730,21 +752,25 @@ Hại:
 
 An toàn hơn: `id BIGINT AUTO_INCREMENT PRIMARY KEY` (**khoá thay thế**, không bao giờ đổi) cộng `UNIQUE (card_no)` để giữ ràng buộc nghiệp vụ. Chỉ giữ khoá tự nhiên khi nó thật sự bất biến (mã ISO quốc gia, mã tiền tệ).
 :::
+::::
 
 ### 7.4. Dữ liệu tăng theo thời gian
 
-Bảng `loan` chỉ thêm không bớt. Sau vài năm, phiếu đã đóng chiếm gần hết bảng nhưng hiếm khi được đọc. Hai hướng:
+Bảng `loan` chỉ thêm không bớt; phiếu đã đóng dần chiếm gần hết bảng mà hiếm khi được đọc.
 
-- Job chạy theo lô chuyển phiếu đã đóng quá N năm sang `loan_archive`.
-- Partition theo `date_out` để xoá cả partition cũ trong một lệnh. Nhưng MySQL không cho foreign key trên bảng partition, nên đây là quyết định có giá, cần cân nhắc từ lúc thiết kế.
+| Hướng | Giá phải trả |
+| --- | --- |
+| Job theo lô chuyển phiếu đóng quá N năm sang `loan_archive` | Thêm một job phải vận hành |
+| Partition theo `date_out`, xoá partition cũ một lệnh | MySQL không cho foreign key trên bảng partition; quyết từ lúc thiết kế |
 
 ## Ghi nhớ
 
-- Giải thích được vì sao `UNIQUE(book_id)` sai và cách giả lập partial unique index trên MySQL.
-- Biết vì sao ràng buộc trong DB vẫn cần dù đã validate ở Java (race condition, nhiều đường ghi).
-- Viết được truy vấn "mỗi X kèm số lượng" mà vẫn hiện số 0, và giải thích `WHERE` khác `HAVING`.
-- Biết viết điều kiện ngày sargable, khoảng nửa mở và để ý timezone.
-- Biết làm thao tác "trả sách" idempotent bằng `UPDATE ... WHERE returned_at IS NULL`.
+- [ ] Vì sao `UNIQUE(book_id)` sai; giả lập partial unique index trên MySQL.
+- [ ] Ràng buộc DB vẫn cần dù đã validate ở Java (race condition, nhiều đường ghi).
+- [ ] "Mỗi X kèm số lượng" vẫn hiện số 0; `WHERE` khác `HAVING`.
+- [ ] Điều kiện ngày sargable, khoảng nửa mở, để ý timezone.
+- [ ] "Trả sách" idempotent bằng `UPDATE ... WHERE returned_at IS NULL`.
+- [ ] Đề mơ hồ ("xoá", "không trễ hạn") thì hỏi lại.
 
 ## Từ vựng tiếng Anh
 
