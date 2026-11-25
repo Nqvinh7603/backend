@@ -1,6 +1,6 @@
 ---
 title: "Adapter và Factory: tích hợp cổng thanh toán và chọn đúng implementation"
-description: "Review một Adapter cho cổng thanh toán nhận VND (ép kiểu làm mất tiền lẻ, double cho tiền, tràn int) và viết lại với Money, sealed result và làm tròn theo tiền tệ. Sau đó phân biệt simple factory, Factory Method và Abstract Factory, registry bean trong Spring, và hai bẫy wiring: @RequiredArgsConstructor với field không final và inject theo class cha."
+description: "Review một Adapter cho cổng thanh toán nhận VND (ép kiểu mất tiền lẻ, double cho tiền, tràn int) và viết lại với Money, sealed result, làm tròn theo tiền tệ. Phân biệt simple factory, Factory Method, Abstract Factory, registry bean trong Spring, và hai bẫy wiring: @RequiredArgsConstructor với field không final, inject theo class cha."
 date: 2026-11-18
 area: oop-design
 level: mid
@@ -11,18 +11,17 @@ tags: [adapter-pattern, abstract-factory, money-rounding, lombok, spring-depende
 
 > Cụm bài **Design pattern qua refactor**: [1. Strategy](/posts/design-pattern-qua-refactor) · [2. Template Method và composition](/posts/template-method-va-composition) · [3. Observer và Spring event](/posts/observer-pattern-va-spring-event) · **4. Adapter và Factory**
 
-Khi tích hợp với bên ngoài, **Adapter** giữ chi tiết của SDK bên thứ ba khỏi code nghiệp vụ, còn **Factory** tạo hoặc chọn đúng implementation. Bài này review hai đoạn code mẫu hay gặp (một adapter đổi USD sang VND có bốn lỗi trong một dòng, một "factory" bị gọi nhầm tên và không được inject) rồi viết lại cho đúng (JDK 21, Lombok 1.18.42). Phần Spring dựa vào [IoC và Dependency Injection](/posts/ioc-va-dependency-injection); luồng đặt phòng ở mục 2 được giải thích ở [bài 2: Template Method](/posts/template-method-va-composition).
+Khi tích hợp với bên ngoài, **Adapter** giữ chi tiết SDK bên thứ ba khỏi code nghiệp vụ, còn **Factory** tạo hoặc chọn đúng implementation. Bài này review một adapter USD sang VND có bốn lỗi trong một dòng và một "factory" bị gọi nhầm tên, không được inject, rồi viết lại (JDK 21, Lombok 1.18.42). Nên đọc trước [IoC và Dependency Injection](/posts/ioc-va-dependency-injection) và [bài 2: Template Method](/posts/template-method-va-composition).
 
 :::summary
-- Adapter **dịch cả ngôn ngữ** của bên thứ ba sang của mình: kiểu, đơn vị, mã lỗi, exception. Không chỉ đổi tên method.
-- `(int) amount * 26000` ép kiểu trước khi nhân: 0,99 USD thành 0 đồng. Tiền dùng `BigDecimal` từ chuỗi hoặc `long` theo đơn vị nhỏ nhất.
-- Làm tròn theo số chữ số của tiền tệ, chỉ đổi tiền một lần và lưu tỷ giá trên giao dịch.
-- Ba thứ tên "factory": simple factory (chọn bằng `switch`/bảng tra), Factory Method (lớp con chọn), Abstract Factory (một họ object phải khớp nhau).
-- Trong Spring, code thường cần **chọn** bean (registry), không cần tạo object.
-- Bẫy số 1: `@RequiredArgsConstructor` chỉ inject field `final`. Quên `final` thì field là `null`, app vẫn khởi động, NPE ở request đầu tiên.
+- Adapter **dịch cả ngôn ngữ** bên thứ ba: kiểu, đơn vị, mã lỗi, exception.
+- `(int) amount * 26000` ép kiểu trước khi nhân: 0,99 USD thành 0 đồng.
+- Tiền dùng `BigDecimal` từ chuỗi hoặc `long` theo đơn vị nhỏ nhất; đổi tiền một lần.
+- Simple factory chọn bằng `switch`, Factory Method để lớp con chọn, Abstract Factory tạo một họ object.
+- Bẫy số 1: `@RequiredArgsConstructor` chỉ inject field `final`; quên thì NPE ở request đầu.
 - Timeout khi gọi cổng thanh toán là "chưa biết", không phải thất bại.
 
-**Hình dung:** adapter là ổ cắm chuyển đổi khi đi nước ngoài: thiết bị của bạn không đổi, ổ điện cũng không đổi, chỉ có cục chuyển ở giữa.
+**Hình dung:** adapter là ổ cắm chuyển đổi khi đi nước ngoài: thiết bị và ổ điện giữ nguyên, chỉ có cục chuyển ở giữa.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -103,13 +102,11 @@ Container đã tạo bean, code thường chỉ cần **chọn**. Ít loại th�
 
 ## 1. Adapter: tích hợp cổng thanh toán nhận VND
 
-**Ý chính:** Adapter chuyển interface của một class thành interface mà client cần, để cả hai bên không phải sửa. Adapter tốt còn đổi đơn vị, kiểu tiền và mã lỗi, nên chi tiết của SDK không lọt ra ngoài.
+**Ý chính:** Adapter đổi interface của SDK thành interface mình cần, kèm đổi đơn vị, kiểu tiền và mã lỗi.
 
 ### 1.1. v1 và v2 của repo
 
-`OrderService` tính tiền bằng USD, còn SDK thanh toán (không sửa được) nhận VND. Bản v1 gọi thẳng SDK với số USD: khách mua 12 USD bị trừ 12 đồng ("failed integration").
-
-Bản v2 thêm interface `PaymentGateway` (nhận USD) cho `OrderService` dùng, và `PaymentAdapter` implement nó: đổi USD sang VND rồi gọi SDK. `OrderService` không biết SDK tồn tại. Phần đổi tiền của repo:
+`OrderService` tính bằng USD, SDK (không sửa được) nhận VND; v1 gọi thẳng nên mua 12 USD bị trừ 12 đồng ("failed integration"). v2 thêm `PaymentGateway` và `PaymentAdapter` đổi USD sang VND, `OrderService` không biết SDK tồn tại.
 
 ```java
 private int convertToVND(double amount) {
@@ -118,8 +115,6 @@ private int convertToVND(double amount) {
 ```
 
 ### 1.2. Review adapter: bốn lỗi trong một dòng
-
-Chạy thử chính công thức đó:
 
 ```java
 static int buggyConvert(double usd) { return (int) usd * 26000; }
@@ -138,22 +133,29 @@ double 19.99*26000 = 519739.99999999994, cast to long = 519739
 ```
 
 :::pitfall[(int) amount * 26000 ép kiểu trước khi nhân nên mất phần lẻ]{level=mid}
-Ép kiểu có độ ưu tiên cao hơn phép nhân, nên đây là `((int) amount) * 26000`: 12,99 USD thành 12, khách trả thiếu 25.740đ; 0,99 USD thành **0 đồng**. Viết `(int) (amount * 26000)` vẫn còn hai lỗi: `int` tràn ở khoảng 82.600 USD (99.999 USD ra số âm), và cắt phần lẻ thay vì làm tròn. Test đổi tiền phải có số lẻ, số nhỏ hơn 1 và số lớn.
+Ép kiểu ưu tiên hơn phép nhân, nên đây là `((int) amount) * 26000`: 0,99 USD thành **0 đồng**. Viết `(int) (amount * 26000)` vẫn tràn `int` và cắt thay vì làm tròn.
 :::
 
 :::pitfall[double cho tiền: 19,99 × 26000 ra 519739,99999999994]{level=mid}
-`double` lưu số nhị phân nên 19,99 không chính xác; nhân rồi cắt ra 519.739 thay vì 519.740. Lệch một đồng mỗi giao dịch là lệch khi đối soát. Tiền dùng `BigDecimal` tạo từ **chuỗi** (`new BigDecimal("19.99")`, không phải `new BigDecimal(19.99)`) hoặc số nguyên theo đơn vị nhỏ nhất (cent, đồng), làm tròn bằng `setScale` với `RoundingMode` đã chốt.
+Nhân rồi cắt ra 519.739 thay vì 519.740. Dùng `BigDecimal` từ **chuỗi** (`new BigDecimal("19.99")`, không phải `new BigDecimal(19.99)`) hoặc `long` theo đơn vị nhỏ nhất, làm tròn bằng `setScale` với `RoundingMode` đã chốt.
 :::
 
-Ngoài phép tính còn ba lỗi thiết kế:
+| Lỗi thiết kế | Hậu quả |
+| --- | --- |
+| Tỷ giá 26.000 viết cứng | Sửa code khi tỷ giá đổi |
+| Adapter tự `new` SDK, `OrderServiceV2` tự `new` adapter | Không thay được khi test |
+| Trả nguyên chuỗi kết quả của SDK | Chi tiết bên thứ ba rò sang code mình |
 
-- Tỷ giá 26.000 viết cứng trong code.
-- Adapter tự `new` SDK, `OrderServiceV2` tự `new` adapter, nên không thay được khi test.
-- Adapter trả nguyên chuỗi kết quả của SDK, nên chi tiết bên thứ ba vẫn rò sang code của mình.
+::::deep[Con số của các lỗi đổi tiền]
+- 12,99 USD bị ép thành 12, khách trả thiếu 25.740đ.
+- `int` tràn ở khoảng 82.600 USD: 99.999 USD ra số âm.
+- `double` lưu số nhị phân nên 19,99 không chính xác. Lệch một đồng mỗi giao dịch là lệch khi đối soát.
+- Đơn vị nhỏ nhất là cent, đồng. Test đổi tiền phải có số lẻ, số nhỏ hơn 1 và số lớn.
+::::
 
 ### 1.3. Adapter làm đúng
 
-Adapter tốt **dịch toàn bộ ngôn ngữ** của bên thứ ba: tiền là `Money` (số + mã tiền tệ), kết quả là `Paid`/`Declined` thay vì mã `"00"`/`"51"`, tỷ giá đến từ `FxRates` được inject.
+Tiền là `Money` (số + mã tiền tệ), kết quả là `Paid`/`Declined` thay vì mã `"00"`/`"51"`, tỷ giá đến từ `FxRates` được inject.
 
 ```java
 // adaptee: SDK của bên thứ ba
@@ -226,49 +228,59 @@ Dòng cuối đến từ một `switch` trên `PaymentResult`. Vì interface là
 ::::
 
 :::til[Currency.getDefaultFractionDigits cho biết tiền tệ có bao nhiêu chữ số lẻ]{level=junior}
-`java.util.Currency` biết số chữ số thập phân chuẩn của mỗi mã ISO 4217: VND 0, JPY 0, USD 2, BHD (dinar Bahrain) 3. Dùng nó để kiểm tra input (`1.5 VND` là dữ liệu sai) và để làm tròn, thay vì viết cứng `setScale(2)`. Cổng thanh toán có thể có quy ước riêng (có cổng nhận số tiền nhân 100 kể cả với VND); adapter là nơi giữ quy ước đó.
+ISO 4217: VND 0, JPY 0, USD 2, BHD 3. Dùng nó kiểm tra input (`1.5 VND` là sai) và làm tròn, thay vì `setScale(2)`.
 :::
 
 :::tradeoff[Làm tròn khi đổi tiền: ai chịu phần lẻ]{level=senior}
-- **HALF_UP**: quen với người dùng, hay dùng khi hiển thị và thu tiền. Cộng nhiều dòng thì lệch có hệ thống lên trên.
-- **HALF_EVEN** (banker's rounding, làm tròn về số chẵn): trung bình không lệch, hay dùng trong kế toán và báo cáo tổng.
-- **DOWN/FLOOR**: không bao giờ thu quá số khách đồng ý, doanh nghiệp chịu phần lẻ.
+| Mode | Hợp với | Đặc điểm |
+| --- | --- | --- |
+| **HALF_UP** | Hiển thị, thu tiền | Cộng nhiều dòng lệch lên trên |
+| **HALF_EVEN** (banker's rounding) | Kế toán, báo cáo tổng | Trung bình không lệch |
+| **DOWN/FLOOR** | Không thu quá số khách đồng ý | Doanh nghiệp chịu phần lẻ |
 
-Quan trọng hơn chọn mode: đổi tiền **một lần**, lưu số tiền gốc, số đã đổi, tỷ giá và thời điểm lấy tỷ giá trên giao dịch. Hoàn tiền tính lại theo tỷ giá hôm nay là nguồn lệch kinh điển.
+Quan trọng hơn: đổi tiền **một lần**, lưu số gốc, số đã đổi, tỷ giá và thời điểm trên giao dịch.
 :::
+
+::::deep[Quy ước của cổng và hoàn tiền]
+- HALF_EVEN là làm tròn về số chẵn. `java.util.Currency` biết số chữ số lẻ của mỗi mã; BHD là dinar Bahrain.
+- Cổng thanh toán có thể có quy ước riêng (có cổng nhận số tiền nhân 100 kể cả với VND); adapter là nơi giữ quy ước đó.
+- HALF_UP quen với người dùng.
+- Hoàn tiền tính lại theo tỷ giá hôm nay là nguồn lệch kinh điển.
+- Bài clean code (link dưới) bàn cách test boundary mà không mock quá tay và dịch exception của SDK ngay tại boundary.
+::::
 
 ### 1.4. Adapter khác Facade, Decorator và anti-corruption layer thế nào
 
-| Pattern | Interface đầu ra so với thứ được bọc | Mục đích |
+| Pattern | Interface so với thứ được bọc | Mục đích |
 | --- | --- | --- |
-| Adapter | **khác**: đúng interface client cần | cho hai interface không khớp làm việc với nhau |
-| Facade | **đơn giản hơn**: gộp nhiều lời gọi thành vài method | giấu sự phức tạp của một subsystem |
-| Decorator | **giống hệt** | thêm hành vi (log, retry, cache) mà không đổi interface |
-| Proxy | **giống hệt** | kiểm soát truy cập (lazy, bảo mật, remote, transaction của Spring) |
-| Anti-corruption layer | một tập adapter + translator ở biên | giữ model của bounded context mình khỏi bị model bên ngoài "nhiễm" |
+| Adapter | **khác** | cho hai interface không khớp làm việc với nhau |
+| Facade | **đơn giản hơn** | giấu sự phức tạp của một subsystem |
+| Decorator | **giống hệt** | thêm hành vi (log, retry, cache) |
+| Proxy | **giống hệt** | kiểm soát truy cập (lazy, bảo mật, remote, transaction) |
+| Anti-corruption layer | tập adapter + translator ở biên | giữ model bounded context mình khỏi bị "nhiễm" |
 
 ::::deep[Object adapter hay class adapter]
 **Object adapter** giữ adaptee làm field (như ở trên). **Class adapter** kế thừa adaptee và implement target. Java chỉ cho kế thừa một class, và kế thừa SDK là phụ thuộc cả những gì mình không dùng, nên gần như luôn chọn object adapter.
 ::::
 
-Bọc SDK bên thứ ba sau interface của mình là một trường hợp của quy tắc boundary trong clean code; bài [Clean code: xử lý lỗi, boundary và refactor](/posts/clean-code-loi-boundary-va-refactor) bàn thêm cách test boundary đó mà không mock quá tay và cách dịch exception của SDK ngay tại đó.
+Bọc SDK sau interface của mình là quy tắc boundary trong [Clean code: xử lý lỗi, boundary và refactor](/posts/clean-code-loi-boundary-va-refactor).
 
 ## 2. Factory: ba thứ khác nhau cùng mang tên factory
 
-**Ý chính:** "factory" là tên của ba thứ: simple factory chọn implementation bằng `switch` hoặc bảng tra, Factory Method để lớp con chọn class, Abstract Factory tạo một họ object phải khớp nhau. Trong Spring, container đã tạo bean, nên code thường chỉ cần **chọn**.
+**Ý chính:** "factory" là ba thứ khác nhau; trong Spring container đã tạo bean, nên code thường chỉ cần **chọn**.
 
-[Bài 2](/posts/template-method-va-composition) đã cho thấy chuyện gọi nhầm tên: `BookingFactory` của luồng đặt phòng v2 có comment "Abstract Factory", nhưng chỉ chọn một trong ba service có sẵn theo loại chỗ ở.
+`BookingFactory` ở [bài 2](/posts/template-method-va-composition) ghi comment "Abstract Factory" nhưng chỉ chọn một trong ba service có sẵn theo loại chỗ ở.
 
 | | Simple factory | Factory Method | Abstract Factory |
 | --- | --- | --- | --- |
-| Hình dạng | một hàm/class có `switch` hoặc bảng tra | một method trừu tượng, lớp con cài | một interface có nhiều method tạo |
-| Tạo ra | một object trong nhiều loại | một object, loại do lớp con chọn | một **họ** object phải khớp nhau |
-| Cơ chế | điều kiện hoặc tra bảng | kế thừa | composition (truyền factory vào) |
-| Ví dụ | chọn booking service theo loại chỗ ở | `ReceiptSender` email/SMS | cổng thanh toán: URL builder + verifier |
+| Hình dạng | `switch` hoặc bảng tra | method trừu tượng, lớp con cài | interface nhiều method tạo |
+| Tạo ra | một object trong nhiều loại | một object, lớp con chọn loại | một **họ** object khớp nhau |
+| Cơ chế | điều kiện, tra bảng | kế thừa | composition |
+| Ví dụ | booking service theo loại chỗ | `ReceiptSender` email/SMS | URL builder + verifier của cổng |
 
 ### 2.1. Simple factory: một hàm chọn implementation
 
-Không phải pattern trong sách của GoF, nhưng hay gặp nhất. Đủ tốt khi ít loại và cùng module.
+Không có trong sách GoF nhưng hay gặp nhất; đủ tốt khi ít loại và cùng module.
 
 ```java
 static BookingHandler simpleFactory(ListingType type, BookingHandler apartment, BookingHandler villa, BookingHandler base) {
@@ -281,12 +293,12 @@ static BookingHandler simpleFactory(ListingType type, BookingHandler apartment, 
 ```
 
 :::pitfall[Nhánh default trong switch theo enum che mất loại mới]{level=mid}
-`BookingFactory` mẫu viết `case APARTMENT -> ...; case VILLA -> ...; default -> baseBookingService;`. Thêm `RESORT` vào enum thì code vẫn biên dịch, resort lặng lẽ đi luồng mặc định. Bỏ `default`: **switch expression** trên enum (Java 14+) bắt phủ hết hằng, nên quên factory là lỗi biên dịch `the switch expression does not cover all possible input values`. Chỉ giữ `default` khi "mọi loại khác đi luồng chung" là quyết định nghiệp vụ có ghi rõ.
+Mẫu viết `case APARTMENT -> ...; case VILLA -> ...; default -> baseBookingService;`: thêm `RESORT` thì resort lặng lẽ đi luồng mặc định. Bỏ `default`: switch expression trên enum (Java 14+) báo lỗi biên dịch `the switch expression does not cover all possible input values`. Chỉ giữ `default` khi đó là quyết định nghiệp vụ ghi rõ.
 :::
 
 ### 2.2. Registry: simple factory mà Spring lắp giúp
 
-Khi mỗi implementation là một bean: mỗi bean tự nói nó phục vụ loại nào (`type()`), inject cả danh sách, dựng bảng tra. Thiếu hoặc trùng là lỗi khi khởi động (fail fast).
+Mỗi bean khai báo `type()`, inject cả danh sách rồi dựng bảng tra; thiếu hoặc trùng là lỗi khởi động (fail fast).
 
 ```java
 static final class BookingHandlerRegistry {
@@ -312,15 +324,16 @@ startup: two handlers for VILLA
 ```
 
 :::tradeoff[Simple factory bằng switch hay registry Map từ loại tới bean]{level=mid}
-- **switch expression trên enum**: mọi lựa chọn ở một chỗ, compiler bắt phủ đủ. Nhưng factory phải inject mọi implementation, thêm loại là sửa factory.
-- **Registry từ `List<Handler>`**: thêm loại là thêm bean, factory không đổi; sai cấu hình là lỗi khởi động. Nhưng muốn biết ai xử lý loại X phải tìm class có `type()` trả về X.
-
-Dưới năm loại, ít đổi: switch. Nhiều loại, nhiều team, hoặc implementation ở module khác: registry.
+| | switch expression trên enum | Registry từ `List<Handler>` |
+| --- | --- | --- |
+| Được | Mọi lựa chọn một chỗ, compiler bắt phủ đủ | Thêm loại là thêm bean; sai cấu hình là lỗi khởi động |
+| Mất | Inject mọi implementation, thêm loại là sửa factory | Muốn biết ai xử lý loại X phải tìm `type()` |
+| Hợp khi | Dưới năm loại, ít đổi | Nhiều loại, nhiều team, implementation ở module khác |
 :::
 
 ### 2.3. Factory Method: lớp con quyết định tạo object nào
 
-Một method trừu tượng trả về object; **lớp con** chọn class cụ thể, lớp cha dùng object mà không biết nó là gì. Thực chất là Template Method có một bước là "tạo object", nên hai pattern hay đi cùng nhau.
+Method trừu tượng trả về object, **lớp con** chọn class cụ thể; thực chất là Template Method có bước "tạo object".
 
 ```java
 interface Receipt { String render(String bookingId); }
@@ -344,7 +357,7 @@ sent: Booking B-42 confirmed
 
 ### 2.4. Abstract Factory: một họ object phải khớp nhau
 
-Abstract Factory tạo **nhiều loại object liên quan** luôn cùng một họ. Ví dụ: mỗi cổng thanh toán cần một bộ dựng URL (ký bằng secret) và một bộ xác minh callback (kiểm chữ ký bằng **cùng** thuật toán và secret). Trộn URL builder của cổng A với verifier của cổng B là bug; một `PaymentProvider` trả cả hai thì không trộn được.
+Mỗi cổng cần URL builder và verifier callback dùng **cùng** thuật toán, secret; một `PaymentProvider` trả cả hai nên không trộn được cổng A với B.
 
 ::::deep[Code PaymentProvider với HMAC và so sánh thời gian hằng]
 ```java
@@ -380,14 +393,12 @@ verify tampered amount = false
 ::::
 
 :::pitfall[Gọi simple factory là Abstract Factory làm người đọc đi tìm một họ object không tồn tại]{level=mid}
-Tên pattern là tài liệu: thấy "Abstract Factory", người đọc đi tìm interface có nhiều method tạo và các họ implementation. `BookingFactory` của repo chỉ chọn một bean có sẵn, nên là simple factory hay selector; tên rõ hơn là `BookingServiceSelector` hoặc `BookingHandlerRegistry`. Nó cũng không "tạo" gì: Spring đã tạo bean.
+`BookingFactory` chỉ chọn bean có sẵn; tên rõ hơn là `BookingServiceSelector` hoặc `BookingHandlerRegistry`.
 :::
 
 ### 2.5. Spring đã là factory, và bẫy @RequiredArgsConstructor
 
-IoC container là một factory lớn: tạo bean, quyết định tạo bao nhiêu (scope), lắp dependency. Code của mình cần **chọn** bean (registry), hoặc tạo object theo dữ liệu runtime (`ObjectProvider<T>` hay một factory bean nhận tham số).
-
-Vì container lo lắp ráp, lỗi lắp ráp khó thấy khi đọc code. Luồng đặt phòng v2 có lỗi này ở ba class: `BookingV2Controller`, `BookingFactory`, `BaseBookingService` đều có `@RequiredArgsConstructor` nhưng các field dependency (hoặc phần lớn) **không `final`**:
+Container tạo bean, quyết định scope, lắp dependency; code mình chỉ **chọn** bean hoặc tạo theo dữ liệu runtime (`ObjectProvider<T>`, factory bean nhận tham số). Luồng đặt phòng v2: `BookingV2Controller`, `BookingFactory`, `BaseBookingService` có `@RequiredArgsConstructor` nhưng field dependency (hoặc phần lớn) **không `final`**:
 
 ```java
 @Service
@@ -415,39 +426,42 @@ NPE: Cannot invoke "FactoryDemo$PricingService.price(long)" because "this.pricin
 ::::
 
 :::pitfall[@RequiredArgsConstructor chỉ inject field final]{level=mid}
-Quên `final` thì field không có trong constructor, Spring không inject, app vẫn khởi động, và `NullPointerException` xuất hiện ở request đầu tiên dùng field đó. Phòng:
-
-- Luôn khai báo dependency là `private final`.
-- Bật cảnh báo IDE hoặc rule ArchUnit "field trong `@Service` phải final".
-- Có ít nhất một test khởi động context (`@SpringBootTest` hay test slice) gọi qua mỗi endpoint chính.
+Quên `final`: field không vào constructor, giữ `null`, app vẫn khởi động, `NullPointerException` ở request đầu tiên. Luôn khai báo dependency là `private final`.
 :::
-
-Sửa `final` xong sẽ lộ bẫy thứ hai: factory inject `BaseBookingService` theo **kiểu**, mà `ApartmentBookingService` và `VillaBookingService` là lớp con của nó và cũng là bean. Ba bean khớp kiểu.
 
 :::pitfall[Inject theo class cha khi các lớp con cũng là bean thì phải dựa vào tên tham số]{level=senior}
-Nhiều bean khớp kiểu thì Spring thử `@Primary`, `@Qualifier`, rồi so **tên tham số** constructor với tên bean (`baseBookingService`). Bước cuối chỉ chạy nếu class được biên dịch với cờ `-parameters`: Spring Framework 6.1 đã bỏ việc đọc tên từ debug info. Plugin Maven/Gradle của Spring Boot bật cờ này giúp bạn, nhưng module build theo cách khác sẽ gặp `NoUniqueBeanDefinitionException`. Đừng để wiring phụ thuộc tên biến: inject theo interface vào registry (mục 2.2), hoặc ghi `@Qualifier`.
+Sửa `final` xong, factory inject `BaseBookingService` theo **kiểu**, mà `ApartmentBookingService`, `VillaBookingService` cũng là bean khớp kiểu. Spring thử `@Primary`, `@Qualifier`, rồi so **tên tham số** với tên bean (`baseBookingService`), cần cờ `-parameters`. Đừng để wiring phụ thuộc tên biến: inject theo interface vào registry (mục 2.2) hoặc ghi `@Qualifier`.
 :::
+
+::::deep[Phòng bẫy wiring và cờ -parameters]
+- Bật cảnh báo IDE hoặc rule ArchUnit "field trong `@Service` phải final".
+- Có ít nhất một test khởi động context (`@SpringBootTest` hay test slice) gọi qua mỗi endpoint chính.
+
+Spring Framework 6.1 đã bỏ việc đọc tên tham số từ debug info. Plugin Maven/Gradle của Spring Boot bật `-parameters` giúp bạn, nhưng module build theo cách khác sẽ gặp `NoUniqueBeanDefinitionException` vì ba bean khớp kiểu.
+::::
 
 ### 2.6. Ba khái niệm hay bị lẫn: Dependency Inversion, IoC, DI
 
-- **Dependency Inversion** (chữ D trong SOLID): code phụ thuộc vào interface, không vào class cụ thể. Service phụ thuộc `PaymentGateway`, không phụ thuộc `LocalPayClient`; adapter ở mục 1 tồn tại để giữ hướng phụ thuộc này.
-- **Inversion of Control**: framework gọi code của mình, thay vì mình gọi thư viện ("đừng gọi chúng tôi, chúng tôi sẽ gọi bạn"). Template Method ở [bài 2](/posts/template-method-va-composition) là IoC ở mức một class; Spring là IoC ở mức cả ứng dụng.
-- **Dependency Injection**: một cách cụ thể để làm IoC cho việc tạo và lắp dependency: container ráp sẵn object (bean) rồi đưa cho bạn.
+| Khái niệm | Nghĩa | Ví dụ |
+| --- | --- | --- |
+| **Dependency Inversion** (D trong SOLID) | Phụ thuộc interface, không class cụ thể | `PaymentGateway`, không `LocalPayClient` |
+| **Inversion of Control** | Framework gọi code mình | Template Method ([bài 2](/posts/template-method-va-composition)), Spring |
+| **Dependency Injection** | Container ráp sẵn bean rồi đưa cho bạn | Spring container |
 
 ::::deep[Hai hình ảnh dễ nhớ: pizza và xe đạp]
+- Adapter ở mục 1 tồn tại để giữ hướng Dependency Inversion. IoC còn gọi là "đừng gọi chúng tôi, chúng tôi sẽ gọi bạn": Template Method là IoC ở mức một class, Spring ở mức cả ứng dụng.
+- Áp Dependency Inversion cho cả codebase: interface `PaymentGateway` nằm ở lõi nghiệp vụ, adapter VNPay nằm ở rìa và phụ thuộc hướng vào trong. [Kiến trúc codebase: layered, hexagonal, clean](/posts/kien-truc-layered-hexagonal-clean).
 - **Dependency Inversion**: ông chủ muốn ăn pizza. Không đảo ngược, ông chủ phụ thuộc trực tiếp vào từng loại pizza (thịt, chay, phô mai). Có đảo ngược, ông chủ chỉ phụ thuộc vào "nhân viên làm pizza" (một interface), và các loại pizza cụ thể implement interface đó.
 - **Dependency Injection**: tự lắp xe đạp là đi mua từng linh kiện ở từng cửa hàng rồi tự ráp, rất cực. Với DI, bạn đăng ký với một nhà máy (IoC container) loại xe mình muốn, nhà máy ráp xong (bean) và giao tận tay.
 ::::
 
-Áp Dependency Inversion cho cả codebase thì thành kiến trúc hexagonal hay clean: interface `PaymentGateway` nằm ở lõi nghiệp vụ, adapter VNPay nằm ở rìa và phụ thuộc hướng vào trong; xem [Kiến trúc codebase: layered, hexagonal, clean](/posts/kien-truc-layered-hexagonal-clean).
-
-Chi tiết về container, scope và các kiểu injection nằm ở bài [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
+Áp cho cả codebase là [kiến trúc hexagonal hay clean](/posts/kien-truc-layered-hexagonal-clean); container và scope ở [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
 
 ## Bài tập
 
 ### Bài 1: Adapter cho SDK ném exception, và timeout không phải là thất bại
 
-Đề: SDK ví điện tử có `debit(account, amount, idempotencyKey)` trả về mã giao dịch, ném `WalletDeclinedException` khi bị từ chối và `IOException` (kể cả `SocketTimeoutException`) khi lỗi mạng. Viết adapter về một port của mình với kết quả tường minh, và xử lý đúng trường hợp timeout.
+**Đề:** SDK ví có `debit(account, amount, idempotencyKey)` trả mã giao dịch, ném `WalletDeclinedException` khi bị từ chối, `IOException` (kể cả `SocketTimeoutException`) khi lỗi mạng. Viết adapter về port của mình với kết quả tường minh, xử lý đúng timeout.
 
 ::::deep[Lời giải Bài 1: kết quả Unknown cho timeout]
 ```java
@@ -489,7 +503,7 @@ Khi đọc response bị timeout, ví có thể **đã** trừ tiền. Coi là t
 
 ### Bài 2: Thêm một cổng thanh toán vào Abstract Factory
 
-Đề: thêm cổng thứ ba ký bằng HMAC-SHA256 và dùng tên tham số chữ ký khác. Cần sửa gì?
+**Đề:** thêm cổng thứ ba ký bằng HMAC-SHA256, dùng tên tham số chữ ký khác. Cần sửa gì?
 
 ::::deep[Lời giải Bài 2]
 Thêm một implementation `PaymentProvider` mới (ở demo chỉ là `new HmacProvider("otherpay", "HmacSHA256", secret)`; cổng có định dạng khác thì là một class riêng cài cả hai method). Code thanh toán không đổi vì chỉ nhận `PaymentProvider`. Kết hợp với registry ở mục 2.2 (key là mã cổng) để chọn provider theo đơn hàng. Secret lấy từ secret manager, không nằm trong code hay `application.yml` trong git.
@@ -497,11 +511,12 @@ Thêm một implementation `PaymentProvider` mới (ở demo chỉ là `new Hmac
 
 ## Ghi nhớ
 
-- Giải thích được vì sao `(int) amount * 26000` làm mất tiền, và ba lỗi còn lại trong dòng đó.
-- Biết một adapter tốt phải dịch những gì (kiểu, đơn vị, mã lỗi, exception) và vì sao timeout là "chưa biết".
-- Phân biệt được simple factory, Factory Method và Abstract Factory, mỗi cái kèm một ví dụ.
-- Biết khi nào dùng switch, khi nào dùng registry bean để chọn implementation.
-- Giải thích được hai bẫy wiring: `@RequiredArgsConstructor` với field không `final`, và inject theo class cha.
+- [ ] `(int) amount * 26000` ép trước khi nhân; tiền dùng `BigDecimal` từ chuỗi.
+- [ ] Adapter dịch kiểu, đơn vị, mã lỗi, exception; timeout là "chưa biết".
+- [ ] Làm tròn theo `Currency`, đổi tiền một lần, lưu tỷ giá trên giao dịch.
+- [ ] Simple factory, Factory Method, Abstract Factory: chọn, lớp con chọn, một họ.
+- [ ] Ít loại dùng switch không `default`; nhiều loại dùng registry bean.
+- [ ] Dependency luôn `private final`; đừng inject theo class cha.
 
 ## Từ vựng tiếng Anh
 

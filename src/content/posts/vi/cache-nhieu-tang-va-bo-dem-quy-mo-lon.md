@@ -11,17 +11,17 @@ tags: [caching, cdn, redis, counter, hyperloglog, bloom-filter]
 
 > Cụm bài **Cache trong system design**: **1. Cache nhiều tầng và bộ đếm** · [2. Rate limiting](/posts/rate-limiting-thuat-toan-va-redis)
 
-Các bài [cache-aside](/posts/cache-aside-va-invalidation) và [sự cố cache](/posts/su-co-cache-avalanche-breakdown-penetration) nói về một tầng cache trước database. Bài này nhìn ở mức hệ thống: cache nằm ở những tầng nào, một Redis chịu được bao nhiêu, và giải hai case study bộ đếm hay gặp trong phỏng vấn.
+Các bài [cache-aside](/posts/cache-aside-va-invalidation) và [sự cố cache](/posts/su-co-cache-avalanche-breakdown-penetration) nói về một tầng cache trước database. Bài này nhìn ở mức hệ thống: cache nằm ở tầng nào, một Redis chịu được bao nhiêu, và hai case study bộ đếm hay gặp khi phỏng vấn.
 
 :::summary
-- Cache có ở mọi tầng: client, CDN, reverse proxy, bộ nhớ trong service, cache dùng chung (Redis), và buffer của database. Tầng càng gần client càng rẻ nhưng càng khó xoá.
-- Ba công dụng: tăng tốc đọc, **đệm** (buffer, khác cache), và **chia sẻ dữ liệu** giữa các instance.
-- Một Redis: ~50K SET/s, ~80K GET/s, nên giữ ≤ 32 GB mỗi instance. Vượt thì Cluster.
-- Bộ đếm like/view: không `UPDATE ... SET count = count + 1` trên DB; dùng `HINCRBY` trong Redis, đẩy xuống DB theo lô.
-- Bộ đếm broadcast chưa đọc: không tăng cho 10 triệu user; mỗi user giữ một con trỏ "đã đọc tới đâu".
-- Bẫy số 1: tin rằng Redis đơn luồng là hết race. Chỉ **một lệnh** là atomic; đọc rồi ghi từ client vẫn race.
+- Cache có ở mọi tầng, từ client tới buffer của database; càng gần client càng rẻ nhưng càng khó xoá.
+- Ba công dụng: tăng tốc đọc, **đệm** (buffer, khác cache), **chia sẻ dữ liệu** giữa các instance.
+- Một Redis: ~50K SET/s, ~80K GET/s, nên ≤ 32 GB mỗi instance; vượt thì Cluster.
+- Bộ đếm like/view: không `UPDATE ... SET count = count + 1`; dùng `HINCRBY`, gom lô xuống DB.
+- Broadcast chưa đọc: không tăng cho 10 triệu user; mỗi user giữ con trỏ "đã đọc tới đâu".
+- Bẫy số 1: Redis đơn luồng chỉ làm **một lệnh** atomic; đọc rồi ghi từ client vẫn race.
 
-**Hình dung:** cache nhiều tầng như kho hàng: tủ lạnh ở nhà (client), cửa hàng đầu ngõ (CDN), kho quận (Redis), nhà máy (database). Lấy ở chỗ càng gần càng nhanh, nhưng đổi hàng ở mọi chỗ càng khó.
+**Hình dung:** tủ lạnh ở nhà (client), cửa hàng đầu ngõ (CDN), kho quận (Redis), nhà máy (database): càng gần càng nhanh, nhưng đổi hàng ở mọi chỗ càng khó.
 :::
 
 ::::sheet
@@ -92,7 +92,7 @@ Nhiều yêu cầu "nhanh, ít bộ nhớ" có cấu trúc **may đo** sẵn.
 
 ## 1. Cache nằm ở đâu
 
-**Ý chính:** mỗi tầng cache một loại dữ liệu khác nhau, với cách xoá khác nhau. Chọn tầng theo câu hỏi "dữ liệu này cũ bao lâu thì chấp nhận được, và ai được xem".
+**Ý chính:** chọn tầng theo câu hỏi "dữ liệu cũ bao lâu thì chấp nhận được, và ai được xem".
 
 | Tầng | Cache gì | Cách làm mới | Ghi chú |
 | --- | --- | --- | --- |
@@ -103,34 +103,46 @@ Nhiều yêu cầu "nhanh, ít bộ nhớ" có cấu trúc **may đo** sẵn.
 | Remote cache (Redis) | Kết quả truy vấn, kết quả tính, dữ liệu dùng chung | Cache-aside, TTL | Chung mọi instance, mất ~0,5 ms mạng |
 | Database | Buffer pool, page cache | Tự quản lý | MySQL 8.0 đã bỏ query cache |
 
-Hai mẹo hay dùng:
-
-- **Tên file có hash nội dung** (`app.3f9a1c.js`) + TTL 1 năm: không bao giờ cần purge CDN, đổi nội dung là đổi tên.
-- **Local + remote (near cache)**: Caffeine trong JVM với TTL vài giây trước Redis, dành cho key cực nóng. Đổi lại mỗi instance có thể cũ vài giây.
-
 :::pitfall[Cache response cá nhân ở CDN]{level=mid}
-Response có dữ liệu riêng của user (giỏ hàng, số dư) mà thiếu `Cache-Control: private` hoặc `no-store` có thể bị CDN/proxy lưu và trả cho người khác. Mặc định chỉ cache công khai những gì chắc chắn giống nhau với mọi người, và đặt `Vary` đúng (ví dụ theo `Accept-Language`).
+Response riêng của user (giỏ hàng, số dư) thiếu `Cache-Control: private` hoặc `no-store` có thể bị CDN/proxy trả cho người khác. Chỉ cache công khai thứ giống nhau với mọi người, và đặt `Vary` đúng (ví dụ theo `Accept-Language`).
 :::
+
+::::deep[Tên file có hash và near cache]
+- **Tên file có hash nội dung** (`app.3f9a1c.js`) + TTL 1 năm: đổi nội dung là đổi tên, không bao giờ cần purge CDN.
+- **Near cache** (local + remote): Caffeine trong JVM với TTL vài giây trước Redis, cho key cực nóng. Đổi lại mỗi instance có thể cũ vài giây.
+::::
 
 ## 2. Ba công dụng và cái giá
 
-**Ý chính:** cache không chỉ để đọc nhanh. Nó còn làm buffer và nơi chia sẻ dữ liệu, mỗi vai có rủi ro riêng.
+**Ý chính:** cache còn làm buffer và chỗ chia sẻ dữ liệu, mỗi vai có rủi ro riêng.
 
-- **Tăng tốc**: đọc từ RAM thay vì đĩa và tính toán lại.
-- **Buffer (đệm)**: chỗ giữ tạm dữ liệu trước khi chuyển sang thành phần khác, ví dụ gom bộ đếm rồi ghi DB theo lô. Buffer khác cache: dữ liệu trong buffer **chưa có** ở nơi khác, mất là mất thật. Message queue là một buffer bền.
-- **Chia sẻ dữ liệu**: các instance dùng chung session, kết quả, hoặc phản hồi. Ví dụ request-reply qua Kafka dùng Redis làm "bể phản hồi" để instance nào nhận reply cũng giao được cho instance đang chờ.
+| Công dụng | Ví dụ | Rủi ro |
+| --- | --- | --- |
+| Tăng tốc | Đọc từ RAM thay vì đĩa và tính lại | Lệch với nguồn |
+| Buffer (đệm) | Gom bộ đếm rồi ghi DB theo lô | Dữ liệu **chưa có** ở nơi khác: mất là mất thật |
+| Chia sẻ dữ liệu | Session, kết quả, "bể phản hồi" cho request-reply qua Kafka | Một phụ thuộc dùng chung |
 
-Cái giá chung: dữ liệu không nhất quán với nguồn, tốn RAM, tốn băng thông mạng (value to). Riêng Redis: một luồng xử lý lệnh nên lệnh chậm (`KEYS`, value vài MB) chặn mọi client; Pub/Sub với rất nhiều channel làm `UNSUBSCRIBE` tốn CPU.
+Riêng Redis xử lý lệnh trên một luồng: một lệnh chậm (`KEYS`, value vài MB) chặn mọi client.
 
 :::tradeoff[Remote cache (Redis) hay replicated cache (Hazelcast) trong service]{level=senior}
-- **Remote**: một nguồn dùng chung, dung lượng lớn, cập nhật một chỗ; mỗi lần đọc tốn một vòng mạng.
-- **Replicated cache** (mỗi service giữ bản sao read-only, ví dụ Hazelcast đồng bộ từ service sở hữu dữ liệu): đọc cực nhanh, vẫn chạy khi service sở hữu chết, quyền sở hữu dữ liệu rõ. Nhưng không hợp dữ liệu lớn hay cập nhật thường xuyên, cấu hình trong container khó, và service khởi động phụ thuộc lần đồng bộ đầu tiên.
-- Dữ liệu tham chiếu nhỏ, ít đổi (danh mục, mô tả sản phẩm cho service wishlist) → replicated. Còn lại → remote.
+| | Remote | Replicated (bản sao read-only trong mỗi service) |
+| --- | --- | --- |
+| Được | Một nguồn chung, dung lượng lớn, cập nhật một chỗ | Đọc cực nhanh, vẫn chạy khi service sở hữu chết |
+| Mất | Mỗi lần đọc một vòng mạng | Không hợp dữ liệu lớn hay đổi thường xuyên |
+| Hợp với | Còn lại | Dữ liệu nhỏ, ít đổi (danh mục, mô tả sản phẩm cho wishlist) |
 :::
+
+::::deep[Cái giá chi tiết của cache và replicated cache]
+- Cái giá chung: dữ liệu không nhất quán với nguồn, tốn RAM, tốn băng thông mạng khi value to.
+- Redis Pub/Sub với rất nhiều channel làm `UNSUBSCRIBE` tốn CPU.
+- Message queue là một buffer bền.
+- Request-reply qua Kafka: Redis làm "bể phản hồi" để instance nào nhận reply cũng giao được cho instance đang chờ.
+- Replicated cache (ví dụ Hazelcast đồng bộ từ service sở hữu dữ liệu) giữ quyền sở hữu dữ liệu rõ, nhưng cấu hình trong container khó và service khởi động phụ thuộc lần đồng bộ đầu tiên.
+::::
 
 ## 3. Một Redis chịu được bao nhiêu
 
-**Ý chính:** dùng các con số dưới để tính số node trong phỏng vấn, và nhớ rằng giới hạn thật thường là CPU một luồng và kích thước value, không phải RAM.
+**Ý chính:** giới hạn thật thường là CPU một luồng và kích thước value, không phải RAM.
 
 | Chỉ số (một instance, phần cứng thông thường) | Giá trị tham khảo |
 | --- | --- |
@@ -140,28 +152,32 @@ Cái giá chung: dữ liệu không nhất quán với nguồn, tốn RAM, tốn
 | RAM nên dùng | ≤ 32 GB (fork khi snapshot, thời gian khởi động và đồng bộ replica) |
 | Kết nối | `maxclients` mặc định 10.000, giới hạn bởi file descriptor |
 
-Pipeline (gửi nhiều lệnh một lượt) đẩy throughput lên vài trăm nghìn lệnh/s. Đo bằng `redis-benchmark` hoặc k6 với payload thật. Redis Cluster chia key vào 16.384 slot trên nhiều master; chi tiết ở [Redis persistence, replication và Cluster](/posts/redis-persistence-replication-cluster).
+Pipeline đẩy throughput lên vài trăm nghìn lệnh/s; đo bằng `redis-benchmark` hoặc k6 với payload thật. Cluster chia key vào 16.384 slot ([Redis persistence, replication và Cluster](/posts/redis-persistence-replication-cluster)).
 
 ## 4. Case study: bộ đếm cho mạng xã hội
 
-**Ý chính:** đếm like/comment/share/view của bài và follower của người dùng ở 1 triệu QPS: lưu bộ đếm trong Redis, nguồn sự thật cho "ai đã like" ở DB, đồng bộ bất đồng bộ.
+**Ý chính:** bộ đếm ở Redis, "ai đã like" ở DB làm nguồn sự thật, đồng bộ bất đồng bộ.
 
-**Yêu cầu.** Chức năng: số like, comment, share, view của bài; số bài, follower, following của người. Phi chức năng: chính xác (không đếm hai lần), nhanh, sẵn sàng cao, không mất khi restart. Quy mô: 1 tỷ user, 200 triệu DAU, 1 triệu QPS.
+| Yêu cầu | |
+| --- | --- |
+| Chức năng | Like, comment, share, view của bài; số bài, follower, following của người |
+| Phi chức năng | Chính xác (không đếm hai lần), nhanh, sẵn sàng cao, không mất khi restart |
+| Quy mô | 1 tỷ user, 200 triệu DAU, 1 triệu QPS: ~900K đọc, ~100K ghi |
+| Dữ liệu nóng | 500 triệu bài trong 30 ngày gần nhất × 4 bộ đếm |
 
-**Ước lượng.** Giả sử 1M QPS gồm ~900K đọc bộ đếm (mỗi bài hiện trên feed kèm 4 số) và ~100K ghi (view chiếm phần lớn, like ít hơn). Bài cần giữ bộ đếm nóng: giả sử 500 triệu bài trong 30 ngày gần nhất × 4 bộ đếm.
+**Thiết kế đơn giản:** bài viral nhận 10.000 like/s thì `UPDATE post_count SET like_count = like_count + 1 WHERE post_id = ?` là 10.000 transaction tranh **một dòng**; mỗi node chỉ vài trăm TPS loại này.
 
-**Thiết kế đơn giản: một bảng `post_count`.** `SELECT` theo `post_id` thì ổn, nhưng `UPDATE post_count SET like_count = like_count + 1 WHERE post_id = ?` khi một bài viral nhận 10.000 like/s là 10.000 transaction tranh **một dòng**: khoá dòng nối đuôi nhau, mỗi node chỉ vài trăm TPS loại này. Hai cách vá:
-
-- **Gom lô**: cộng dồn trong bộ nhớ rồi `UPDATE ... + 37` mỗi giây. Giảm số lần ghi nhưng một service phải giữ trạng thái, crash là mất phần chưa ghi.
-
-- **Queue trước DB**: like vào Kafka, consumer gom rồi ghi. Bền hơn, nhưng số hiển thị trễ vài giây.
+| Cách vá | Được | Mất |
+| --- | --- | --- |
+| Gom lô trong bộ nhớ, `UPDATE ... + 37` mỗi giây | Ít lần ghi | Service giữ trạng thái, crash là mất phần chưa ghi |
+| Queue (Kafka) trước DB, consumer gom rồi ghi | Bền hơn | Số hiển thị trễ vài giây |
 
 **Lời giải tốt hơn: Redis làm bộ đếm.**
 
-- **Chính xác**: `HINCRBY post:{id} like 1` là một lệnh atomic, không race.
-- **Nhanh**: đọc/ghi trong RAM; Cluster để chia tải 1M QPS (~15–20 master tính theo 50–80K lệnh/s, thêm replica cho đọc).
-- **Tiết kiệm RAM**: dùng hash nhỏ thay vì key riêng cho mỗi bộ đếm. Hash ít field được lưu dạng listpack rất gọn; gom 1.000 bài vào một hash (`cnt:{post_id / 1000}` với field `{post_id}:like`) giảm overhead mỗi key.
-- **Dữ liệu lớn**: bài cũ ít ai xem để ở tầng lạnh: Redis Enterprise auto-tiering (RAM + SSD) hoặc Pika (tương thích giao thức Redis, lưu trên đĩa bằng RocksDB), hoặc chỉ giữ ở DB và nạp lại khi cần.
+- **Chính xác**: `HINCRBY post:{id} like 1` là một lệnh atomic.
+- **Nhanh**: Cluster ~15–20 master cho 1M QPS (theo 50–80K lệnh/s), thêm replica cho đọc.
+- **Tiết kiệm RAM**: gom bộ đếm vào hash nhỏ (listpack) thay vì mỗi bộ đếm một key.
+- **Bài cũ**: để ở tầng lạnh hoặc chỉ giữ ở DB, nạp lại khi cần.
 
 ```mermaid
 flowchart LR
@@ -173,7 +189,7 @@ flowchart LR
 ```
 
 :::pitfall[Bộ đếm nhanh nhưng đếm sai vì like hai lần]{level=senior}
-`HINCRBY` mỗi lần bấm like thì double-click, retry mạng hay hai thiết bị sẽ đếm hai lần. "Ai đã like bài nào" phải có nguồn sự thật với ràng buộc unique `(post_id, user_id)`; chỉ tăng bộ đếm khi insert thật sự tạo dòng mới. View thì không cần chính xác tuyệt đối: dùng HyperLogLog nếu cần "người xem duy nhất".
+`HINCRBY` mỗi lần bấm thì double-click, retry mạng hay hai thiết bị đếm hai lần. Cần ràng buộc unique `(post_id, user_id)` ở DB; chỉ tăng khi insert tạo dòng mới. View không cần chính xác tuyệt đối: HyperLogLog nếu cần "người xem duy nhất".
 :::
 
 ::::deep[Bền vững, key nóng và đối soát]
@@ -181,34 +197,60 @@ flowchart LR
 - **Key nóng**: một bài viral làm một slot nóng. Chia bộ đếm thành N key con (`post:{id}:like#0..#15`), mỗi lần ghi chọn ngẫu nhiên một key, đọc thì cộng N key (hoặc cache tổng ở local vài giây). Hoặc gom tăng trong bộ nhớ service 100 ms rồi mới `HINCRBY`.
 - **Đối soát**: job hằng đêm so `count(*)` từ `post_like` với bộ đếm cho mẫu bài, sửa lệch.
 - **Follower**: cùng mô hình; bảng `follow(follower_id, followee_id)` unique là nguồn sự thật, bộ đếm trong Redis.
+- **Bảng `post_count`**: `SELECT` theo `post_id` thì ổn; chỉ phần ghi bị nghẽn.
+- **Ước lượng đọc**: mỗi bài hiện trên feed kèm 4 số; phần ghi chủ yếu là view, like ít hơn.
+- **Khoá dòng**: các `UPDATE` cùng dòng nối đuôi nhau chờ khoá.
+- **Hash gọn**: hash ít field lưu dạng listpack; gom 1.000 bài vào một hash (`cnt:{post_id / 1000}` với field `{post_id}:like`) giảm overhead mỗi key (xem Bài 1 về ngưỡng listpack).
+- **Tầng lạnh**: Redis Enterprise auto-tiering (RAM + SSD) hoặc Pika (tương thích giao thức Redis, lưu trên đĩa bằng RocksDB).
 ::::
 
 ## 5. Case study: bộ đếm thông báo broadcast chưa đọc
 
-**Ý chính:** khi một thông báo gửi cho mọi người, đừng tăng 10 triệu bộ đếm; mỗi user chỉ lưu "đã đọc tới thông báo nào", số chưa đọc tính ra lúc cần.
+**Ý chính:** đừng tăng 10 triệu bộ đếm; mỗi user lưu "đã đọc tới thông báo nào", số chưa đọc tính lúc cần.
 
-**Yêu cầu.** Hiển thị số thông báo broadcast (khuyến mãi, thông báo hệ thống) chưa đọc; tính ở server, không ở frontend. Chính xác, độ trễ thấp. 10 triệu user.
+Yêu cầu: đếm broadcast (khuyến mãi, thông báo hệ thống) chưa đọc ở server, chính xác, 10 triệu user.
 
-- **Cách 1, đếm cho mọi user**: mỗi broadcast `INCR unread:{user}` cho 10 triệu user. 10 triệu lệnh, ở ~50K lệnh/s mất ~200 s mỗi broadcast (hoặc vài giây với pipeline và nhiều node), và phần lớn user không hề mở app.
-- **Cách 2, con trỏ mỗi user**: broadcast có ID tăng dần (lưu trong một ZSET hay bảng `broadcast`). Mỗi user lưu `last_read_id`. Số chưa đọc = số broadcast có `id > last_read_id` (`ZCOUNT broadcasts (last_read +inf`), hoặc đơn giản `latest_id − last_read_id` nếu ID liên tục. Đọc hết thì cập nhật con trỏ. Client lấy số này khi mở app hoặc poll định kỳ.
+| | Cách 1: đếm cho mọi user | Cách 2: con trỏ mỗi user |
+| --- | --- | --- |
+| Ghi khi broadcast | `INCR unread:{user}` × 10 triệu: ~200 s ở ~50K lệnh/s | Thêm một broadcast có ID tăng dần |
+| Đọc | `GET` | `ZCOUNT broadcasts (last_read +inf`, hoặc `latest_id − last_read_id` |
+| Lãng phí | Phần lớn user không mở app | Một số mỗi user, O(log n) mỗi lần đọc |
 
-Cách 2 tốn một số mỗi user và O(log n) mỗi lần đọc. Chỉ cần lưu ý broadcast có đối tượng (chỉ gửi user VIP) thì phải lọc theo nhóm, ví dụ một ZSET broadcast cho mỗi phân khúc.
+::::deep[Chi tiết cách con trỏ]
+- Broadcast có đối tượng (chỉ gửi user VIP) thì lọc theo nhóm, ví dụ một ZSET broadcast cho mỗi phân khúc.
+- Yêu cầu gốc còn có độ trễ thấp; tính ở server, không ở frontend.
+- Cách 1 còn mất vài giây nếu dùng pipeline và nhiều node.
+- Broadcast lưu trong một ZSET hay bảng `broadcast`; mỗi user lưu `last_read_id`.
+- Số chưa đọc = số broadcast có `id > last_read_id`; `latest_id − last_read_id` chỉ đúng nếu ID liên tục.
+- Đọc hết thì cập nhật con trỏ. Client lấy số này khi mở app hoặc poll định kỳ.
+::::
 
 ## 6. Năm bài toán nhỏ giải bằng Redis
 
-**Ý chính:** nhiều yêu cầu "nhanh, ít bộ nhớ" có cấu trúc dữ liệu Redis may đo; nhận ra đúng cấu trúc là nửa lời giải.
+**Ý chính:** nhận ra đúng cấu trúc Redis là nửa lời giải.
 
-| Bài toán | Cấu trúc | Ý chính |
+| Bài toán | Cấu trúc | Vì sao |
 | --- | --- | --- |
-| Đọc-tính-ghi bị race từ nhiều client | Lua script (hoặc `WATCH`/`MULTI`) | Lua chạy atomic, đơn giản và nhanh hơn optimistic lock `WATCH` |
-| Hẹn giờ chạy một việc (huỷ đơn sau 15 phút) | ZSET, score = thời điểm chạy | Worker `ZRANGEBYSCORE` lấy việc tới hạn; xem [case study tự huỷ cuốc xe](/posts/redis-cau-truc-du-lieu-thuc-te) |
-| Đếm IP truy cập duy nhất mỗi ngày, sai số < 5% | HyperLogLog | 12 KB mỗi bộ đếm bất kể số phần tử, sai số chuẩn 0,81% |
-| Phân loại sách theo thể loại, tìm sách vừa "Fiction" vừa "Adventure" | Bitmap | Mỗi thể loại một bitmap theo `book_id`; giao bằng `BITOP AND` |
-| API công khai "username đã có chưa", chống dò đổ vào DB | Bloom filter | "Không có" là chắc chắn; "có" có thể sai nhẹ, khi đó mới hỏi DB |
+| Đọc-tính-ghi bị race từ nhiều client | Lua script (hoặc `WATCH`/`MULTI`) | Lua chạy atomic, gọn hơn optimistic lock `WATCH` |
+| Huỷ đơn sau 15 phút | ZSET, score = thời điểm chạy | Worker `ZRANGEBYSCORE` lấy việc tới hạn ([tự huỷ cuốc xe](/posts/redis-cau-truc-du-lieu-thuc-te)) |
+| Đếm IP duy nhất mỗi ngày, sai số < 5% | HyperLogLog | 12 KB mỗi bộ đếm, sai số chuẩn 0,81% |
+| Sách vừa "Fiction" vừa "Adventure" | Bitmap | Mỗi thể loại một bitmap theo `book_id`, giao bằng `BITOP AND` |
+| API công khai "username đã có chưa" | Bloom filter | "Không có" là chắc chắn; "có" mới hỏi DB |
 
 :::til[HyperLogLog đếm hàng tỷ phần tử chỉ với 12 KB]{level=mid}
-HLL băm mỗi phần tử, nhìn số bit 0 đứng đầu dài nhất trong 16.384 nhóm; chuỗi 0 càng dài thì càng nhiều phần tử khác nhau đã đi qua. Kết quả là ước lượng với sai số ~0,81%, không lưu phần tử nào, nên không trả lời được "IP này đã vào chưa". `PFMERGE` gộp nhiều ngày thành tuần.
+HLL chỉ ước lượng (sai số ~0,81%), không lưu phần tử nên không trả lời được "IP này đã vào chưa". `PFMERGE` gộp nhiều ngày thành tuần.
+
+Cách chạy: băm mỗi phần tử, nhìn chuỗi bit 0 đứng đầu dài nhất trong 16.384 nhóm; chuỗi càng dài thì càng nhiều phần tử khác nhau.
 :::
+
+::::deep[Chi tiết năm bài toán]
+- Lua script đơn giản và nhanh hơn optimistic lock `WATCH`.
+- ZSET dùng cho mọi kiểu hẹn giờ chạy một việc; xem [case study tự huỷ cuốc xe](/posts/redis-cau-truc-du-lieu-thuc-te).
+- HyperLogLog giữ 12 KB bất kể số phần tử.
+- Bitmap dùng để phân loại sách theo thể loại.
+- Bloom filter chống dò username đổ vào DB; "có" có thể sai nhẹ.
+::::
+
 
 ## Bài tập
 
@@ -225,11 +267,13 @@ HLL băm mỗi phần tử, nhìn số bit 0 đứng đầu dài nhất trong 16
 
 ## Ghi nhớ
 
-- Kể được sáu tầng cache, mỗi tầng cache gì và làm mới thế nào.
-- Phân biệt được cache và buffer, và biết vì sao buffer mất là mất thật.
-- Nói được con số giới hạn của một Redis và dùng nó để tính số node.
-- Thiết kế được bộ đếm like chính xác: nguồn sự thật unique ở DB, bộ đếm ở Redis, xử lý key nóng.
-- Giải thích được con trỏ "đã đọc tới đâu" cho thông báo broadcast.
+- [ ] Sáu tầng cache; càng gần client càng rẻ, càng khó xoá.
+- [ ] Buffer khác cache: dữ liệu chưa có ở nơi khác, mất là mất thật.
+- [ ] Một Redis ~50K SET/s, ~80K GET/s, ≤ 32 GB; số node thường do CPU quyết định.
+- [ ] Bộ đếm like: unique `(post_id, user_id)` ở DB, `HINCRBY` ở Redis, gom lô.
+- [ ] Key nóng: chia N key con hoặc gom tăng 100 ms.
+- [ ] Broadcast chưa đọc: con trỏ `last_read_id`, không fan-out 10 triệu lệnh.
+
 
 ## Từ vựng tiếng Anh
 

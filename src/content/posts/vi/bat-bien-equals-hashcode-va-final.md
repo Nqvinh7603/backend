@@ -11,15 +11,15 @@ tags: [immutability, record, equals-hashcode, final-keyword, defensive-copy]
 
 > Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · **2. Bất biến, equals/hashCode, final** · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
-Object có sửa được sau khi tạo không, khi nào hai object "bằng nhau", và `final` khoá cái gì? Đọc xong, bạn viết được class bất biến, override `equals`/`hashCode` đúng, và giải thích vì sao đổi một hằng số lại sinh bug ở service khác. Nên đọc [phần 1](/posts/lap-trinh-huong-doi-tuong) trước (class, constructor, `static`).
+Object có sửa được sau khi tạo không, khi nào hai object "bằng nhau", và `final` khoá cái gì? Đọc xong, bạn viết được class bất biến, override `equals`/`hashCode` đúng và hiểu vì sao đổi một hằng số lại sinh bug ở service khác. Nên đọc [phần 1](/posts/lap-trinh-huong-doi-tuong) trước (class, constructor, `static`).
 
 :::summary
-- Class bất biến: field `private final`, không setter, class `final`, copy phòng thủ field có thể sửa.
-- `record` (Java 16+) cho class bất biến trong một dòng, nhưng chỉ bất biến **nông**: vẫn phải `List.copyOf`.
-- Override `equals` thì **bắt buộc** override `hashCode`, nếu không `HashMap`/`HashSet` chạy sai.
+- Class bất biến: field `private final`, không setter, class `final`, copy phòng thủ.
+- `record` (Java 16+) chỉ bất biến **nông**: vẫn phải `List.copyOf`.
+- Override `equals` thì **bắt buộc** override `hashCode`, không thì `HashMap`/`HashSet` chạy sai.
 - `final` khoá **tham chiếu**, không khoá object: `final List` vẫn `add` được.
-- `static` và `final` là hai trục độc lập: "thuộc class hay object" và "gán lại được không".
-- Bẫy số 1: hằng `static final` kiểu nguyên thuỷ/`String` bị chép vào class dùng nó; không biên dịch lại thì nơi dùng vẫn thấy giá trị cũ.
+- `static` và `final` độc lập: "thuộc class hay object" và "gán lại được không".
+- Bẫy số 1: hằng `static final` nguyên thuỷ/`String` bị chép vào nơi dùng; không build lại thì vẫn thấy giá trị cũ.
 
 **Hình dung:** object bất biến như tờ hoá đơn đã in: muốn sửa thì in tờ mới, tờ cũ ai cầm cũng yên tâm.
 :::
@@ -135,7 +135,7 @@ Bỏ `final` ở `amount`, thêm `setAmount`, rồi sửa một `Money` đang l�
 
 ## 1. Class và object bất biến (immutable)
 
-**Ý chính:** object bất biến chỉ tạo và đọc được, không sửa được sau khi tạo; thao tác "sửa" trả về object mới. Nhờ vậy nó dùng chung giữa các thread mà không cần khoá.
+**Ý chính:** tạo xong chỉ đọc, "sửa" là trả object mới, nên dùng chung giữa các thread không cần khoá.
 
 1. Mọi field là `private final`.
 2. Không có setter hay method nào đổi trạng thái.
@@ -161,9 +161,9 @@ public final class Customer {
 }
 ```
 
-Lợi ích: **thread-safe** (nhiều thread dùng cùng lúc vẫn đúng) không cần khoá, làm key của `HashMap` an toàn vì hash không đổi, dễ suy luận và cache.
+Lợi ích: **thread-safe** không cần khoá, làm key `HashMap` an toàn vì hash không đổi, dễ suy luận và cache.
 
-Java 16+ có `record`: một dòng là có class bất biến kèm constructor, accessor, `equals`, `hashCode`, `toString`. Validation đặt trong **compact constructor** (constructor rút gọn, không cần lặp lại tham số):
+Java 16+ có `record`: một dòng là có constructor, accessor, `equals`, `hashCode`, `toString`. Validation đặt trong **compact constructor** (không lặp lại tham số):
 
 ```java
 public record Money(BigDecimal amount, String currency) {
@@ -173,10 +173,10 @@ public record Money(BigDecimal amount, String currency) {
 }
 ```
 
-Record làm DTO, ghép với sealed interface, và vì sao không dùng làm JPA entity có ở [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
+Record làm DTO, ghép với sealed interface, vì sao không làm JPA entity: [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
 
 :::pitfall[Record chỉ bất biến nông]{level=mid}
-Record chỉ bất biến *nông*: field không gán lại được, nhưng object bên trong vẫn sửa được. Record chứa `List` có thể sửa thì vẫn phải `List.copyOf` trong compact constructor.
+Field không gán lại được, nhưng object bên trong vẫn sửa được. Record chứa `List` thì vẫn phải `List.copyOf` trong compact constructor.
 :::
 
 ::::deep[Ví dụ Circle hay gặp chưa bất biến hoàn toàn]
@@ -185,7 +185,7 @@ Một ví dụ `Circle` hay gặp có `private double radius` và chỉ có gett
 
 ## 2. Các method của `Object`: `toString`, `equals`, `hashCode`
 
-**Ý chính:** mọi class kế thừa `java.lang.Object` nên đều có ba method này. Bản mặc định gần như vô dụng với value object, và `equals` với `hashCode` luôn phải override cùng nhau.
+**Ý chính:** mọi class kế thừa ba method này từ `java.lang.Object`; bản mặc định gần như vô dụng với value object; `equals` và `hashCode` luôn override cùng nhau.
 
 | Method | Mặc định | Nên override để |
 | --- | --- | --- |
@@ -193,11 +193,10 @@ Một ví dụ `Circle` hay gặp có `private double radius` và chỉ có gett
 | `equals()` | so địa chỉ, giống `==` | so theo nội dung với **value object** (`Money`, `Fraction`, `Email`) |
 | `hashCode()` | hash theo identity | khớp với `equals`: bằng nhau thì cùng hash |
 
-Hợp đồng của `equals`: phản xạ (`x.equals(x)`), đối xứng, bắc cầu, nhất quán (gọi nhiều lần cùng kết quả), và `x.equals(null) == false`. `toString()` được gọi tự động khi in object hoặc nối chuỗi.
-
+Hợp đồng của `equals`: phản xạ (`x.equals(x)`), đối xứng, bắc cầu, nhất quán, và `x.equals(null) == false`. `toString()` tự được gọi khi in object hoặc nối chuỗi.
 
 :::pitfall[Override `equals` mà không override `hashCode` làm hỏng `HashMap` và `HashSet`]{level=junior}
-**Override `equals` thì bắt buộc override `hashCode`**: hai object `equals` nhau phải cùng `hashCode`. Đây là câu phỏng vấn kinh điển. Vi phạm thì cho object vào `HashSet` rồi mà `contains` lại trả về `false`.
+Hai object `equals` nhau phải cùng `hashCode` (câu phỏng vấn kinh điển). Vi phạm thì object đã vào `HashSet` mà `contains` vẫn trả `false`.
 
 ```java
 public final class Point {
@@ -214,14 +213,14 @@ public final class Point {
 }
 ```
 
-Vì sao? `HashMap` dùng `hashCode` để tìm **bucket** (ngăn chứa) trước, rồi mới dùng `equals` để so trong ngăn đó. Hai object bằng nhau mà hash khác thì nằm ở hai ngăn khác và không bao giờ được so với nhau. Dùng `record` thì được sinh sẵn cả ba method đúng chuẩn.
+`HashMap` dùng `hashCode` tìm **bucket** trước, rồi mới `equals` trong bucket đó. Hash khác thì hai object nằm hai bucket, không bao giờ được so. `record` sinh sẵn cả ba method đúng chuẩn.
 :::
 
-JPA entity có vấn đề riêng (id chỉ có sau khi lưu, proxy của Hibernate), xem bài [ORM và JPA](/posts/orm-va-jpa).
+JPA entity có vấn đề riêng (id chỉ có sau khi lưu, proxy của Hibernate): xem [ORM và JPA](/posts/orm-va-jpa).
 
 ## 3. `final` đầy đủ
 
-**Ý chính:** `final` nghĩa là "không đổi được nữa"; cái gì bị khoá tuỳ chỗ đặt. Nó khoá tham chiếu, không khoá object được trỏ tới.
+**Ý chính:** khoá gì tuỳ chỗ đặt, và chỉ khoá tham chiếu, không khoá object.
 
 | Đặt ở | Ý nghĩa | Ví dụ |
 | --- | --- | --- |
@@ -231,7 +230,7 @@ JPA entity có vấn đề riêng (id chỉ có sau khi lưu, proxy của Hibern
 | Method | Lớp con không override được | `public final String payslip()` |
 | Class | Không ai kế thừa được | `final class String` |
 
-`final` và `static` **không đối lập** mà là hai trục độc lập: `static` = "thuộc class hay object" (tiết kiệm bộ nhớ chỉ là hệ quả), `final` = "gán lại được không". `static final` là tổ hợp hay gặp nhất: hằng của class.
+`static` = "thuộc class hay object" (tiết kiệm bộ nhớ chỉ là hệ quả), `final` = "gán lại được không". `static final` là tổ hợp hay gặp nhất: hằng của class.
 
 ::::deep[Ba điểm về final hay bị hỏi: effectively final, Java Memory Model, tham số]
 - Biến cục bộ dùng trong lambda hoặc anonymous class phải là `final` hoặc **effectively final** (không bị gán lại sau khi khởi tạo), dù không ghi chữ `final`.
@@ -240,8 +239,6 @@ JPA entity có vấn đề riêng (id chỉ có sau khi lưu, proxy của Hibern
 ::::
 
 :::pitfall[`final` trên biến tham chiếu không làm object bất biến]{level=junior}
-`final` chỉ khoá **tham chiếu**, không khoá **object** mà nó trỏ tới.
-
 ```java
 private final List<String> tags = new ArrayList<>();
 
@@ -249,13 +246,13 @@ tags.add("vip");               // OK: object ArrayList vẫn sửa được
 // tags = new ArrayList<>();   // lỗi biên dịch: không gán lại được tham chiếu
 ```
 
-Muốn nội dung không đổi thì dùng `List.copyOf(...)`, `List.of(...)` (gọi `add` ném `UnsupportedOperationException`), hoặc record có copy phòng thủ.
+Muốn nội dung không đổi: `List.copyOf(...)`, `List.of(...)` (gọi `add` ném `UnsupportedOperationException`), hoặc record có copy phòng thủ.
 :::
 
 :::til[Hằng `static final` kiểu nguyên thuỷ/String được inline sang class khác]{level=senior}
-Field `static final` kiểu nguyên thuỷ hoặc `String`, khởi tạo bằng biểu thức hằng (`static final int MAX = 10;`), là **compile-time constant** (hằng biết giá trị ngay lúc biên dịch). Compiler chép thẳng giá trị `10` vào bytecode của mọi class dùng `Config.MAX` (gọi là inline).
+`static final int MAX = 10;` (nguyên thuỷ hoặc `String`, khởi tạo bằng biểu thức hằng) là **compile-time constant**: compiler chép thẳng `10` vào bytecode của mọi class dùng `Config.MAX`.
 
-Hệ quả: sửa `MAX = 20` rồi chỉ build lại `Config` thì class khác **vẫn thấy 10** tới khi được biên dịch lại. Với thư viện dùng chung, giá trị có thể đổi thì đừng để ở dạng hằng public; dùng method (`static int max()`) hoặc kiểu không phải hằng (`Integer`, giá trị đọc từ config) để giá trị được đọc lúc chạy.
+Sửa `MAX = 20` mà chỉ build lại `Config` thì class khác **vẫn thấy 10**. Trong thư viện dùng chung, giá trị có thể đổi thì dùng method (`static int max()`) hoặc kiểu không phải hằng (`Integer`, đọc từ config) để đọc lúc chạy.
 :::
 
 ## Bài tập
@@ -347,11 +344,12 @@ Các quyết định thiết kế:
 
 ## Ghi nhớ
 
-- Kể được bốn bước viết một class bất biến, và vì sao record vẫn cần `List.copyOf`.
-- Giải thích được vì sao override `equals` mà quên `hashCode` làm `HashSet.contains` trả về `false`.
-- Phân biệt được `==` và `equals`, và biết khi nào `==` là đúng (kiểu nguyên thuỷ, enum).
-- Nói được `final` khoá gì ở từng vị trí, và vì sao `final List` vẫn thêm phần tử được.
-- Giải thích được vì sao đổi hằng `static final` trong thư viện mà service khác vẫn dùng giá trị cũ.
+- [ ] Bất biến: `private final`, không setter, class `final`, copy phòng thủ; record vẫn cần `List.copyOf`.
+- [ ] Quên `hashCode` thì `HashSet.contains` trả `false`.
+- [ ] `==` so identity, đúng cho kiểu nguyên thuỷ và enum; `equals` so nội dung.
+- [ ] `final List` vẫn `add` được: `final` chỉ cấm gán lại.
+- [ ] `toString` không in mật khẩu, token, số thẻ.
+- [ ] Hằng `static final` bị inline: đổi trong thư viện thì nơi dùng phải build lại.
 
 ## Từ vựng tiếng Anh
 

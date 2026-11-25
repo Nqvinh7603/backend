@@ -1,6 +1,6 @@
 ---
 title: "Lập trình hướng đối tượng: abstract class, interface và thứ tự khởi tạo"
-description: "Tính trừu tượng với abstract class và interface (default, static, private method, sealed), xung đột default method, thứ tự khởi tạo static/instance/constructor và bẫy gọi method override trong constructor, kèm Lab 06 và bài quản lý khách sạn."
+description: "Abstract class và interface (default, static, private, sealed), xung đột default method, thứ tự khởi tạo và bẫy gọi method override trong constructor, kèm Lab 06 và bài quản lý khách sạn."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -11,17 +11,18 @@ tags: [abstract-class, interface, default-method, sealed-interface, initializati
 
 > Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · **4. Abstract class, interface** · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
-Khi code phụ thuộc vào "làm được gì" thay vì "ai làm", ta thay được phần cài đặt mà không đụng tới phía gọi: đó là tính **trừu tượng**, nền tảng của dependency injection và của mock khi test. Đọc xong, bạn chọn đúng giữa abstract class và interface, xử lý được xung đột default method, và đoán đúng "đoạn code này in ra gì" khi hỏi về thứ tự khởi tạo. Nên đọc [phần 1](/posts/lap-trinh-huong-doi-tuong) (class, constructor, `static`) và [phần 3](/posts/ke-thua-dong-goi-va-da-hinh) (kế thừa, đa hình) trước.
+Code phụ thuộc vào "làm được gì" thay vì "ai làm" thì thay được cài đặt mà không đụng phía gọi: đó là **trừu tượng**, nền của dependency injection và mock khi test. Bài này giúp bạn chọn đúng abstract class hay interface, xử lý xung đột default method và đoán đúng thứ tự khởi tạo. Nên đọc trước [phần 1](/posts/lap-trinh-huong-doi-tuong) (class, constructor, `static`) và [phần 3](/posts/ke-thua-dong-goi-va-da-hinh) (kế thừa, đa hình).
 
 :::summary
-- Abstract class: có field, constructor, method có thân; chỉ `extends` được một. Dùng cho các lớp con cùng họ chia sẻ code và trạng thái.
-- Interface: hợp đồng "làm được gì", không có trạng thái instance; một class `implements` được nhiều. Từ Java 8 có `default`/`static`, Java 9 có `private` method.
-- Hai interface cùng default method: class bắt buộc override, gọi lại bằng `A.super.method()`. Method của class luôn thắng default.
-- Sealed interface (Java 17) giới hạn ai được cài đặt, nên `switch` được compiler kiểm tra đủ trường hợp.
-- Thứ tự khởi tạo: static trước instance, cha trước con, initializer trước thân constructor. Phần static chỉ chạy một lần.
-- Bẫy số 1: constructor cha gọi method bị lớp con override, bản override đọc field của con khi còn `null`/`0`.
+- Abstract class: có field, constructor, method có thân; chỉ `extends` được một.
+- Interface: hợp đồng "làm được gì", không trạng thái; `implements` được nhiều.
+- Java 8 thêm `default`/`static`, Java 9 thêm `private` method cho interface.
+- Hai default method trùng: class phải override, gọi lại bằng `A.super.method()`.
+- Sealed interface (Java 17) cho compiler kiểm tra `switch` đủ trường hợp.
+- Khởi tạo: static trước instance, cha trước con, initializer trước thân constructor.
+- Bẫy số 1: constructor cha gọi method override, field của con còn `null`/`0`.
 
-**Hình dung:** interface là tiêu chuẩn ổ cắm điện, abstract class là khung máy chung của một dòng sản phẩm. Thiết bị nào đúng phích cắm cũng dùng được ổ, còn chỉ máy cùng dòng mới chung được khung.
+**Hình dung:** interface là chuẩn ổ cắm điện, abstract class là khung máy chung của một dòng sản phẩm.
 :::
 
 ::::sheet
@@ -95,9 +96,9 @@ flowchart TD
 
 ## 1. Trừu tượng (abstraction)
 
-**Ý chính:** trừu tượng là chỉ giữ lại hành vi cốt lõi mà phía gọi cần và giấu chi tiết cài đặt. Java có hai công cụ: abstract class cho một họ lớp chia sẻ code, interface cho một khả năng mà nhiều class không liên quan cùng có.
+**Ý chính:** abstract class cho một họ lớp chia sẻ code, interface cho một khả năng mà nhiều class không liên quan cùng có.
 
-**Abstract class** chứa được cả method abstract (chưa có thân) lẫn method đã cài đặt, có field và constructor. Không `new` trực tiếp được, và lớp con cụ thể phải cài đặt mọi method abstract. Constructor của nó vẫn chạy khi tạo lớp con, qua chuỗi gọi `super(...)` (constructor chaining: constructor con gọi constructor cha trước).
+**Abstract class** có method abstract lẫn method đã cài đặt, có field và constructor. Không `new` trực tiếp được; constructor của nó chạy qua chuỗi `super(...)` khi tạo lớp con.
 
 ```java
 public abstract class Employee {
@@ -113,13 +114,15 @@ public abstract class Employee {
 }
 ```
 
-`payslip()` ở trên là **Template Method**: lớp cha giữ khung thuật toán cố định (`final`), lớp con chỉ điền bước còn thiếu. Vài quy tắc hay bị hỏi:
+`payslip()` là **Template Method**: lớp cha giữ khung cố định (`final`), lớp con điền bước còn thiếu.
 
-- Class có ít nhất một method abstract thì bắt buộc khai báo `abstract`. Chiều ngược lại không bắt buộc: abstract class có thể không có method abstract nào, chỉ để cấm `new` trực tiếp.
-- Method abstract không có thân (kết thúc bằng `;`) và không được là `private`, `static` hay `final`, vì cả ba đều khiến lớp con không override được.
-- Lớp con không cài đặt hết các method abstract thì chính nó cũng phải là abstract.
+| Quy tắc | Chi tiết |
+| --- | --- |
+| Có method abstract | Class bắt buộc `abstract`; ngược lại không bắt buộc |
+| Method abstract | Không thân (kết thúc bằng `;`), không được `private`, `static`, `final` |
+| Lớp con thiếu cài đặt | Chính nó cũng phải abstract |
 
-**Interface** là hợp đồng mô tả "làm được gì", và một class cài đặt được nhiều interface. Nó hợp để định nghĩa một kiểu chung cho những class **không liên quan** với nhau (`Comparable`, `AutoCloseable`, `Runnable`).
+**Interface** là hợp đồng "làm được gì", hợp để tạo kiểu chung cho các class **không liên quan** (`Comparable`, `AutoCloseable`, `Runnable`).
 
 ```java
 public interface Notifier {
@@ -134,9 +137,7 @@ public interface Notifier {
 ```
 
 :::til[Interface có thể có method `default`, `static` và `private`]{level=junior}
-**Hiểu lầm thường gặp:** "interface chỉ chứa abstract method" chỉ đúng tới Java 7. Từ Java 8, interface có `default` và `static` method; từ Java 9 có thêm `private` method. Interface vẫn **không có trạng thái của instance** (không có field thường) và không có constructor.
-
-Default method sinh ra để **tiến hoá** một interface đã public mà không làm vỡ class cài đặt cũ: Java 8 thêm nó để `Collection` có `stream()`.
+"Interface chỉ chứa abstract method" chỉ đúng tới Java 7. Java 8 thêm `default`, `static`; Java 9 thêm `private`. Vẫn **không có trạng thái instance** và không có constructor.
 :::
 
 :::tradeoff[Abstract class hay interface]{level=junior}
@@ -148,12 +149,10 @@ Default method sinh ra để **tiến hoá** một interface đã public mà kh�
 | Kế thừa | Một class chỉ `extends` được một | Một class `implements` được nhiều |
 | Access của thành viên | Tuỳ ý | Mặc định là `public` |
 | Dùng khi | Các lớp con cùng họ, chia sẻ code và trạng thái | Định nghĩa khả năng hoặc hợp đồng cho các class không liên quan |
-
-Điểm giống nhau: cả hai đều thể hiện tính trừu tượng, đều dùng làm kiểu dữ liệu (khai báo biến, tham số), và đều không `new` trực tiếp được.
 :::
 
 :::pitfall[Hai interface cùng default method: class cài đặt phải tự override]{level=mid}
-Class implement hai interface có default method cùng signature thì compiler báo `types A and B are incompatible` và buộc class override. Trong bản override, gọi lại bản của từng interface bằng `A.super.method()`:
+Compiler báo `types A and B are incompatible` và buộc class override; gọi lại từng bản bằng `A.super.method()`.
 
 ```java
 interface A { default String hello() { return "A"; } }
@@ -164,12 +163,12 @@ class C implements A, B {
 }
 ```
 
-Khi không xung đột thì có quy tắc ưu tiên: method của class (kể cả kế thừa từ lớp cha) luôn thắng default method ("class wins"), và interface con thắng interface cha. Đây là cách Java giải "vấn đề kim cương" (diamond problem: kế thừa cùng một thứ từ hai nhánh, không biết lấy bản nào) cho hành vi, mà vẫn không cho đa kế thừa trạng thái.
+Không xung đột thì method của class luôn thắng default ("class wins").
 :::
 
-Trong backend, **interface phổ biến hơn hẳn**. Code phụ thuộc vào interface (`PaymentGateway`) thay vì class cụ thể (`StripeGateway`), nên dễ thay cài đặt và dễ mock khi test. Đây là nền tảng của [Dependency Injection](/posts/ioc-va-dependency-injection).
+Backend dùng **interface nhiều hơn hẳn**: phụ thuộc `PaymentGateway` thay vì `StripeGateway` thì dễ thay cài đặt, dễ mock. Đây là nền của [Dependency Injection](/posts/ioc-va-dependency-injection).
 
-Java 17 có thêm **sealed** interface/class: chỉ những class liệt kê trong `permits` mới được cài đặt. Nhờ vậy compiler biết hết các trường hợp và kiểm tra `switch` đã xử lý đủ chưa (exhaustive):
+**Sealed** (Java 17): chỉ class trong `permits` được cài đặt, nên compiler kiểm tra `switch` đủ trường hợp (exhaustive).
 
 ```java
 public sealed interface PaymentResult permits Success, Failure { }
@@ -182,16 +181,26 @@ String message = switch (result) {      // compiler biết đã xử lý đủ t
 };
 ```
 
+::::deep[Quy tắc ưu tiên default method và điểm giống nhau]
+- Cả hai đều thể hiện trừu tượng, đều dùng làm kiểu dữ liệu (biến, tham số), đều không `new` trực tiếp được.
+- Abstract class không có method abstract nào vẫn hợp lệ, chỉ để cấm `new` trực tiếp. Method abstract bị cấm `private`, `static`, `final` vì cả ba khiến lớp con không override được.
+- "Class wins" tính cả method kế thừa từ lớp cha; interface con thắng interface cha.
+- Đây là cách Java giải "vấn đề kim cương" (diamond problem: kế thừa cùng một thứ từ hai nhánh) cho hành vi, mà vẫn không cho đa kế thừa trạng thái.
+- Default method sinh ra để **tiến hoá** interface đã public mà không làm vỡ class cài đặt cũ: Java 8 thêm nó để `Collection` có `stream()`.
+::::
+
 ## 2. Thứ tự khởi tạo
 
-**Ý chính:** static trước instance, cha trước con, initializer trước thân constructor. Phần static chỉ chạy một lần, khi class được nạp lần đầu.
+**Ý chính:** static trước instance, cha trước con, initializer trước thân constructor; static chỉ chạy một lần.
 
-Khi chạy `new Child()` lần đầu tiên, Java làm theo thứ tự sau:
+Lần đầu `new Child()`:
 
-1. **Nạp và khởi tạo class** (chỉ một lần cho mỗi class): khởi tạo lớp cha trước, nên chạy các khối `static { }` và gán field `static` của `Parent`, rồi tới của `Child`, theo thứ tự xuất hiện trong code.
-2. **Cấp phát object**: mọi field có giá trị mặc định (`0`, `false`, `null`).
-3. **Constructor của `Child` gọi `super(...)`** (tường minh hoặc ngầm định), nên phần của `Parent` chạy trước: các initializer của field và khối `{ }` của `Parent` theo thứ tự trong code, rồi tới thân constructor của `Parent`.
-4. Quay lại `Child`: initializer của field và khối `{ }` của `Child`, rồi thân constructor của `Child`.
+| Bước | Việc |
+| --- | --- |
+| 1 | Nạp class (một lần): `static { }` và field `static` của `Parent`, rồi `Child`, theo thứ tự trong code |
+| 2 | Cấp phát object: field mang giá trị mặc định (`0`, `false`, `null`) |
+| 3 | Constructor `Child` gọi `super(...)`: initializer, khối `{ }` rồi thân constructor của `Parent` |
+| 4 | Initializer, khối `{ }` rồi thân constructor của `Child` |
 
 ```java
 class Parent {
@@ -209,10 +218,8 @@ new Child();   // in 1 → 6
 new Child();   // lần hai chỉ in 3 → 6: phần static đã chạy rồi
 ```
 
-Giống xây nhà: móng chung của cả khu (static) đổ một lần, rồi mỗi căn xây tầng dưới (cha) trước tầng trên (con).
-
 :::pitfall[Gọi method có thể override trong constructor: lớp con thấy field chưa khởi tạo]{level=senior}
-Constructor của lớp cha chạy **trước** khi field của lớp con được gán. Nếu nó gọi một method mà lớp con override, dynamic dispatch (chọn method theo kiểu thật của object lúc chạy) vẫn chọn bản của lớp con. Bản đó đọc field của chính nó khi field còn giá trị mặc định.
+Constructor cha chạy **trước** khi field của con được gán, nhưng dynamic dispatch vẫn chọn bản override của con, nên bản đó đọc field còn giá trị mặc định.
 
 ```java
 class Parent {
@@ -228,10 +235,15 @@ class Child extends Parent {
 new Child();
 ```
 
-Một ngoại lệ dễ gây nhầm: field `final` kiểu nguyên thuỷ/String khởi tạo bằng hằng (`final int size = 42;`) lại đọc ra đúng `42`, vì compiler đã inline hằng đó.
-
-Cách tránh: constructor chỉ gọi method `private`, `static` hoặc `final`; cần bước khởi tạo phụ thuộc lớp con thì dùng factory method hoặc template method gọi *sau* khi tạo xong. Đây là quy tắc trong *Effective Java*, và cũng là lý do không nên để `this` lộ ra ngoài (đăng ký listener, bắt đầu thread) ngay trong constructor.
+Cách tránh: constructor chỉ gọi method `private`, `static`, `final`; bước phụ thuộc lớp con thì dùng factory method gọi *sau* khi tạo xong.
 :::
+
+::::deep[Ngoại lệ hằng `final` và quy tắc Effective Java]
+- Field `final` kiểu nguyên thuỷ/String khởi tạo bằng hằng (`final int size = 42;`) lại đọc ra đúng `42`, vì compiler đã inline hằng.
+- Dynamic dispatch: chọn method theo kiểu thật của object lúc chạy. Có thể dùng template method gọi sau khi tạo xong thay cho factory method.
+- Đây là quy tắc trong *Effective Java*, và là lý do không để `this` lộ ra (đăng ký listener, bắt đầu thread) ngay trong constructor.
+- Hình dung như xây nhà: móng chung cả khu (static) đổ một lần, mỗi căn xây tầng dưới (cha) trước tầng trên (con). Lần `new Child()` thứ hai chỉ chạy phần instance.
+::::
 
 ## Bài tập
 
@@ -239,7 +251,7 @@ Code đã chạy thử trên JDK 21.
 
 ### 1. Hệ thống quản lý khách sạn
 
-Yêu cầu: các đối tượng gồm lễ tân, lao công, quản lý, khách sạn, phòng...; dùng ít nhất 1 abstract class, ít nhất 2 interface, có override và overload ít nhất 1 method; tính năng gồm cấu hình phòng, cấu hình nhân viên, gán phòng cho nhân viên phụ trách, xem danh sách phòng của một nhân viên, tính lương dựa trên số phòng phụ trách và trọng số.
+**Đề:** lễ tân, lao công, quản lý, khách sạn, phòng...; ít nhất 1 abstract class, 2 interface, có override và overload ít nhất 1 method. Tính năng: cấu hình phòng, cấu hình nhân viên, gán phòng cho nhân viên, xem phòng của một nhân viên, tính lương theo số phòng phụ trách và trọng số.
 
 ```mermaid
 classDiagram
@@ -370,13 +382,13 @@ Ví dụ: lao công lương cơ bản 6 000 000, phụ trách một phòng STAND
 
 Điểm thiết kế đáng nói khi phỏng vấn:
 
-- `Hotel.payroll()` không có dòng `if` nào theo loại nhân viên, nhờ đa hình. Thêm loại nhân viên mới chỉ cần thêm class mới.
-- Chỉ nhân viên cài đặt `RoomAssignable` mới được gán phòng, nên `Receptionist` không phải mang một method `assign` vô nghĩa. Đây là **Interface Segregation Principle** (không bắt class phụ thuộc vào method nó không dùng).
-- Tiền dùng `BigDecimal`. Trong hệ thống thật, quy tắc tính lương nên tách ra một `SalaryPolicy` riêng để đổi quy tắc mà không sửa class nhân viên.
+- `Hotel.payroll()` không có `if` theo loại nhân viên nhờ đa hình; thêm loại mới chỉ cần thêm class.
+- Chỉ ai cài đặt `RoomAssignable` mới được gán phòng, nên `Receptionist` không mang `assign` vô nghĩa: **Interface Segregation Principle**.
+- Tiền dùng `BigDecimal`; hệ thống thật nên tách quy tắc lương ra `SalaryPolicy`.
 
 ### 2. Lab 06: abstract class `Person` và interface `Trainable`
 
-**Đề:** abstract class `Person` có tên, tuổi, constructor, getter/setter, một method tự giới thiệu ("My name is ..., I am ... years old.") và một method `work()` abstract. Interface `Trainable` có method tham gia đào tạo theo chủ đề và một default method gửi lời cảm ơn sau buổi đào tạo. Hai lớp con: kỹ sư (có chuyên môn) và quản lý (có quy mô nhóm), cả hai cài đặt `Trainable` và tự in câu mô tả công việc, câu tham gia đào tạo riêng. Trong `main`, tạo mảng `Person[]` chứa cả hai loại, duyệt mảng gọi giới thiệu và `work()`, rồi nếu phần tử là `Trainable` thì ép kiểu và gọi phần đào tạo cùng lời cảm ơn.
+**Đề:** abstract class `Person` có tên, tuổi, constructor, getter/setter, method tự giới thiệu ("My name is ..., I am ... years old.") và `work()` abstract. Interface `Trainable` có method tham gia đào tạo theo chủ đề và default method cảm ơn sau buổi đào tạo. Lớp con kỹ sư (chuyên môn) và quản lý (quy mô nhóm) cài đặt `Trainable`. Trong `main`, duyệt mảng `Person[]` gọi giới thiệu và `work()`; phần tử nào là `Trainable` thì ép kiểu, gọi đào tạo và lời cảm ơn.
 
 ::::deep[Lời giải Lab 06: code, output và những điểm cần thấy]
 ```java
@@ -493,19 +505,19 @@ Những điểm cần thấy:
 - Trong vòng lặp, `introduce()`/`work()` là đa hình động; `p instanceof Trainable t` (Java 16) gộp kiểm tra và ép kiểu, thay cho `if (p instanceof Trainable) { Trainable t = (Trainable) p; ... }`.
 ::::
 
-Góp ý của một senior cho lời giải trên:
+Góp ý cho lời giải:
 
-- `instanceof` rồi downcast (ép xuống kiểu con) ở đây là yêu cầu của đề để luyện cú pháp. Code thật nên nhận thẳng `List<Trainable>`, hoặc lọc một lần ở biên: `people.stream().filter(Trainable.class::isInstance).map(Trainable.class::cast)`. Downcast rải rác là dấu hiệu thiếu đa hình (xem [phần 3](/posts/ke-thua-dong-goi-va-da-hinh)).
-- Ghép chủ đề theo chỉ số của một mảng song song (`topics[i]`) rất dễ lệch; gom vào một `record TrainingPlan(Person person, String topic)`.
-- Default method là công cụ để **tiến hoá** một interface đã public mà không làm vỡ class cài đặt cũ; Java 8 thêm nó để `Collection` có `stream()` mà không phá mọi implementation có sẵn.
+- `instanceof` rồi downcast là yêu cầu của đề để luyện cú pháp. Code thật nên nhận thẳng `List<Trainable>` hoặc lọc một lần ở biên: `people.stream().filter(Trainable.class::isInstance).map(Trainable.class::cast)`. Downcast rải rác là dấu hiệu thiếu đa hình ([phần 3](/posts/ke-thua-dong-goi-va-da-hinh)).
+- Ghép chủ đề theo chỉ số mảng song song (`topics[i]`) dễ lệch; gom vào `record TrainingPlan(Person person, String topic)`.
 
 ## Ghi nhớ
 
-- Giải thích được khi nào chọn abstract class, khi nào chọn interface, và vì sao backend dùng interface nhiều hơn.
-- Biết interface có những loại method nào từ Java 8/9, và cái gì interface vẫn không có.
-- Xử lý được khi hai interface mang cùng default method, và nêu được quy tắc "class wins".
-- Viết lại được thứ tự in ra của static block, instance block và constructor khi `new Child()` hai lần.
-- Giải thích được vì sao không gọi method có thể override trong constructor, và cách thay thế.
+- [ ] Abstract class: cùng họ, chia sẻ code và trạng thái; interface: khả năng chung.
+- [ ] Interface có `default`, `static` (Java 8), `private` (Java 9), không có trạng thái.
+- [ ] Hai default method trùng: override, gọi `A.super.method()`; class wins.
+- [ ] Sealed + record + switch: compiler kiểm tra đủ trường hợp.
+- [ ] Static trước instance, cha trước con; `new Child()` lần hai bỏ phần static.
+- [ ] Không gọi method override được trong constructor; dùng factory method.
 
 ## Từ vựng tiếng Anh
 

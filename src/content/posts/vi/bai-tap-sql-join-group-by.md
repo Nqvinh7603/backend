@@ -11,18 +11,18 @@ tags: [left-join, group-by-having, window-functions, normalization, sargable]
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · **5. Bài tập SQL** · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Bài này ôn nhanh phần database rồi giải 15 câu SQL trên database thư viện; ở nhiều câu, mình chỉ ra lời giải hay gặp sai ở đâu, vì sao. Làm xong, bạn viết được JOIN, GROUP BY/HAVING đúng và nhận ra ba bẫy hay gặp: LEFT JOIN, `COUNT` và điều kiện không dùng được index. Lý thuyết đầy đủ ở các bài [Database](/posts/database); bộ 9 câu trên database E-Learning (rating, tiến độ học, tài khoản bị khoá) ở [phần 6](/posts/bai-tap-sql-e-learning).
+Ôn nhanh database rồi giải 15 câu SQL trên database thư viện, chỉ ra lời giải hay gặp sai ở đâu. Làm xong, bạn viết JOIN, GROUP BY/HAVING đúng và nhận ra ba bẫy: LEFT JOIN, `COUNT` và điều kiện không dùng được index. Lý thuyết ở [Database](/posts/database); 9 câu trên database E-Learning (rating, tiến độ học, tài khoản bị khoá) ở [phần 6](/posts/bai-tap-sql-e-learning).
 
 :::summary
 - Thứ tự logic của SELECT: FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.
 - `WHERE` lọc dòng trước khi nhóm, `HAVING` lọc nhóm sau khi tổng hợp.
-- Đề có chữ "kể cả … chưa có" thì dùng `LEFT JOIN` và đếm `COUNT(cột_bên_phải)`, không phải `COUNT(*)`.
-- Bẫy số 1: điều kiện trên bảng bên phải đặt trong `WHERE` biến LEFT JOIN thành INNER JOIN. Đặt nó trong `ON`.
-- Đừng bọc cột trong hàm (`DATE(col)`, `DATEDIFF`): viết thành khoảng giá trị để dùng được index.
+- "Kể cả … chưa có": `LEFT JOIN` và đếm `COUNT(cột_bên_phải)`, không phải `COUNT(*)`.
+- Bẫy số 1: điều kiện bảng bên phải đặt trong `WHERE` biến LEFT JOIN thành INNER JOIN; đặt trong `ON`.
+- Đừng bọc cột trong hàm (`DATE(col)`, `DATEDIFF`): viết thành khoảng để dùng được index.
 - "Đã từng có" dùng `EXISTS`: không sinh dòng trùng, dừng ở dòng khớp đầu tiên.
 - Đánh đổi: chuẩn hoá để tránh dị thường khi cập nhật, phi chuẩn hoá có chủ đích để đọc nhanh.
 
-**Hình dung:** câu SELECT là một dây chuyền: gom nguyên liệu (FROM/JOIN), loại bớt (WHERE), chia rổ (GROUP BY), bỏ rổ không đạt (HAVING), rồi mới dán nhãn và xếp thứ tự.
+**Hình dung:** SELECT là dây chuyền: gom (FROM/JOIN), loại bớt (WHERE), chia rổ (GROUP BY), bỏ rổ không đạt (HAVING), rồi dán nhãn và xếp.
 :::
 
 ::::sheet
@@ -96,9 +96,9 @@ Bọc cột trong hàm (`DATE(col)`, `DATEDIFF`) làm điều kiện **non-sarga
 
 ## 1. Ôn tập database
 
-**Ý chính:** quan hệ trong ERD quyết định join qua đâu, loại JOIN quyết định dòng nào được giữ, còn thứ tự thực thi logic giải thích vì sao `WHERE` và `HAVING` khác nhau. Chi tiết ở bài [Database](/posts/database).
+**Ý chính:** ERD quyết định join qua đâu, loại JOIN quyết định dòng nào giữ, thứ tự logic giải thích vì sao `WHERE` khác `HAVING` ([Database](/posts/database)).
 
-**ERD** (Entity Relationship Diagram) mô tả dữ liệu bằng **thực thể** (entity, sẽ thành bảng), **thuộc tính** (attribute, là cột, trong đó có khoá chính) và **quan hệ** (relationship). Mỗi quan hệ có **lực lượng** (cardinality — một bên ứng với bao nhiêu bên kia):
+**ERD** (Entity Relationship Diagram) gồm **thực thể** (thành bảng), **thuộc tính** (cột, có khoá chính) và **quan hệ**. Mỗi quan hệ có **cardinality** (một bên ứng với bao nhiêu bên kia):
 
 | Lực lượng | Ví dụ | Cài đặt |
 | --- | --- | --- |
@@ -120,10 +120,12 @@ flowchart LR
 
 **GROUP BY, HAVING, hàm tổng hợp:**
 
-- Hàm tổng hợp (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`) gộp nhiều dòng thành một giá trị.
-- `GROUP BY` chia dòng thành nhóm để tổng hợp theo từng nhóm.
-- `WHERE` lọc **dòng trước** khi nhóm; `HAVING` lọc **nhóm sau** khi tổng hợp.
-- `COUNT(*)` đếm dòng, `COUNT(col)` bỏ qua NULL. Điều này quyết định kết quả của LEFT JOIN.
+| Thành phần | Làm gì |
+| --- | --- |
+| `COUNT`, `SUM`, `AVG`, `MIN`, `MAX` | Gộp nhiều dòng thành một giá trị |
+| `GROUP BY` | Chia dòng thành nhóm để tổng hợp |
+| `WHERE` / `HAVING` | Lọc **dòng trước** khi nhóm / lọc **nhóm sau** khi tổng hợp |
+| `COUNT(*)` / `COUNT(col)` | Đếm dòng / bỏ qua NULL: quyết định kết quả LEFT JOIN |
 
 **Thứ tự thực thi logic của một câu SELECT:**
 
@@ -134,9 +136,9 @@ flowchart LR
 
 Hệ quả:
 
-- Không dùng được alias của SELECT trong WHERE (alias chưa tồn tại); dùng được trong ORDER BY.
-- MySQL nới lỏng, cho phép alias trong HAVING. PostgreSQL và chuẩn SQL thì không.
-- Đây là thứ tự *logic*; optimizer có thể thực thi khác miễn kết quả giống.
+- Alias của SELECT không dùng được trong WHERE (chưa tồn tại), dùng được trong ORDER BY.
+- MySQL cho alias trong HAVING; PostgreSQL và chuẩn SQL thì không.
+- Đây là thứ tự *logic*; optimizer có thể chạy khác miễn kết quả giống.
 
 **Chuẩn hoá** (tách bảng để mỗi sự thật chỉ lưu một nơi):
 
@@ -147,14 +149,14 @@ Hệ quả:
 | **3NF** | đạt 2NF và không có **phụ thuộc bắc cầu** (cột không khoá phụ thuộc vào cột không khoá khác) | `employee(id, dept_id, dept_name)`: `dept_name` phụ thuộc `dept_id` | tách bảng `department` |
 
 :::tradeoff[Chuẩn hoá hay phi chuẩn hoá có chủ đích]{level=senior}
-Chuẩn hoá để tránh dị thường khi cập nhật. **Phi chuẩn hoá có chủ đích** (lưu sẵn tổng, snapshot giá trong đơn hàng, bảng đọc cho báo cáo) để đọc nhanh, miễn là biết ai chịu trách nhiệm giữ dữ liệu đồng bộ.
+Chuẩn hoá tránh dị thường khi cập nhật. **Phi chuẩn hoá có chủ đích** (lưu sẵn tổng, snapshot giá trong đơn hàng, bảng đọc cho báo cáo) để đọc nhanh, miễn biết ai giữ dữ liệu đồng bộ.
 :::
 
 ## Bài tập
 
 ### Bài 1 — SQL trên cơ sở dữ liệu thư viện (15 câu)
 
-Đề cho một database thư viện: sách, nhà xuất bản, thành viên (thẻ thư viện), nhân viên và phiếu mượn. Mình đặt lại tên theo snake_case và **thêm cột `return_date`**: đề hỏi "chưa trả" và "trả không trễ hạn", không có ngày trả thì không trả lời đúng được.
+Database thư viện: sách, nhà xuất bản, thành viên (thẻ thư viện), nhân viên, phiếu mượn. Tên đặt lại theo snake_case và **thêm cột `return_date`**, vì đề hỏi "chưa trả" và "trả không trễ hạn".
 
 ```sql
 publisher(pub_id PK, name, city)
@@ -193,7 +195,7 @@ GROUP BY p.pub_id, p.name;
 ::::
 
 :::pitfall[COUNT(*) sau LEFT JOIN đếm cả dòng không khớp thành 1]{level=mid}
-Khi đếm qua `LEFT JOIN` (ví dụ số sách của mỗi nhà xuất bản), dùng `COUNT(b.book_id)` chứ không phải `COUNT(*)`. Nhà xuất bản không có sách vẫn có một dòng (bên phải NULL), nên `COUNT(*)` đếm thành 1.
+Đếm qua `LEFT JOIN` thì dùng `COUNT(b.book_id)`, không phải `COUNT(*)`. Nhà xuất bản không có sách vẫn có một dòng (bên phải NULL), nên `COUNT(*)` ra 1.
 :::
 
 **Câu 3. Sách có giá cao hơn giá trung bình, kèm nhà xuất bản.**
@@ -341,7 +343,7 @@ WHERE i.return_date IS NULL
 ::::
 
 :::pitfall[Bọc cột trong hàm khiến điều kiện non-sargable, không dùng được index]{level=mid}
-Viết điều kiện dưới dạng `due_date < (hằng số)` thay vì `DATEDIFF(NOW(), due_date) > 7` để MySQL dùng được index trên `due_date`. Biểu thức bọc cột là *non-sargable* — DB không tra được index mà phải tính hàm trên từng dòng.
+Viết `due_date < (hằng số)` thay vì `DATEDIFF(NOW(), due_date) > 7` để MySQL dùng được index trên `due_date`. Bọc cột trong hàm là *non-sargable*: DB phải tính hàm trên từng dòng.
 :::
 
 **Câu 13. Hôm nay mỗi nhân viên lập bao nhiêu phiếu** (kể cả nhân viên chưa lập phiếu nào).
@@ -359,7 +361,7 @@ GROUP BY e.emp_id, e.name;
 ::::
 
 :::pitfall[Điều kiện trên bảng bên phải đặt trong WHERE biến LEFT JOIN thành INNER JOIN]{level=mid}
-Bẫy LEFT JOIN kinh điển: đặt điều kiện lọc bảng bên phải (ví dụ ngày lập phiếu) trong `WHERE` khiến các dòng bên trái không khớp (cột bên phải NULL) bị loại. Kết quả không bao giờ có số 0. Điều kiện lọc bảng bên phải phải nằm trong `ON`.
+Lọc bảng bên phải (ví dụ ngày lập phiếu) trong `WHERE` loại mất dòng bên trái không khớp (bên phải NULL), nên kết quả không bao giờ có số 0. Điều kiện đó phải nằm trong `ON`.
 
 Dùng khoảng `[hôm nay, ngày mai)` thay vì `DATE(date_out) = CURDATE()` để dùng được index (và đúng cả khi `date_out` là DATETIME).
 :::
@@ -393,11 +395,12 @@ WHERE p.city = 'Hanoi'
 
 ## Ghi nhớ
 
-- Đọc được thứ tự thực thi logic của SELECT và giải thích vì sao alias không dùng được trong `WHERE`.
-- Giải thích được vì sao điều kiện bảng bên phải phải nằm trong `ON` khi cần giữ dòng không khớp.
-- Biết khi nào dùng `COUNT(*)`, `COUNT(col)`, `COUNT(DISTINCT col)`.
-- Nhận ra điều kiện non-sargable và viết lại thành khoảng giá trị.
-- Biết khi nào dùng `EXISTS` thay cho `JOIN ... DISTINCT`, và `RANK` thay cho hai subquery.
+- [ ] Thứ tự logic: FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY; alias chưa có ở `WHERE`.
+- [ ] Giữ dòng không khớp: điều kiện bảng bên phải nằm trong `ON`.
+- [ ] `COUNT(*)` đếm dòng, `COUNT(col)` bỏ NULL, `COUNT(DISTINCT col)` đếm giá trị khác nhau.
+- [ ] Không bọc cột trong hàm; viết thành khoảng và kiểm tra bằng `EXPLAIN`.
+- [ ] "Đã từng có": `EXISTS` thay cho `JOIN ... DISTINCT`.
+- [ ] Lớn nhất/nhỏ nhất giữ đồng hạng: `RANK` thay cho hai subquery.
 
 ## Từ vựng tiếng Anh
 

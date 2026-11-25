@@ -133,7 +133,7 @@ Since JDK 17, `String.class.getDeclaredField("value").setAccessible(true)` throw
 Fix: upgrade the library; `--add-opens java.base/java.lang=ALL-UNNAMED` only as a stopgap.
 :::
 
-::::deep[Read more: reflection API details]
+::::deep[Reflection API details]
 - A class with only a `private` field reports 9 public methods (from `Object`) and 0 declared methods.
 - `Class.newInstance()` is deprecated since JDK 9 because it sneakily rethrows the constructor's checked exceptions; use `getDeclaredConstructor().newInstance()`.
 - Without `setAccessible`, reading another class's `private` field throws `IllegalAccessException: class A cannot access a member of class Account with modifiers "private"`.
@@ -163,7 +163,7 @@ It's slower because the JIT struggles to inline, arguments get boxed, and every 
 If you see `getDeclaredField` in a service, look for a static alternative: an interface, a `switch` over a sealed type, a key → lambda map.
 :::
 
-::::deep[Read more: measurement, JEP 416, hidden costs]
+::::deep[Measurement, JEP 416 and hidden costs]
 - Run-time reflection also needs extra configuration for GraalVM native image; code generation needs the IDE set up for the processor. Immutables is in the code-generation camp too.
 - Arguments go through an `Object[]`; both access and type checks run on each call.
 - The numbers above come from 50 million calls, third round, only to show orders of magnitude; serious numbers need JMH.
@@ -240,7 +240,7 @@ roles        -> [@Refl.Role("ADMIN"), @Refl.Role("OPS")]
 - **Nobody reads it**: you need an aspect, a `BeanPostProcessor`, a filter or a processor.
 :::
 
-::::deep[Read more: Spring finds annotations that plain reflection misses]
+::::deep[Spring finds annotations that plain reflection misses]
 `AnnotatedElementUtils` / `MergedAnnotations` also find annotations on interfaces, superclasses and meta-annotations (annotations on other annotations). That's how `@RestController` (carrying `@Controller` and `@ResponseBody`) behaves as both. Plain reflection in your own code won't see these: an annotation on an interface method doesn't appear on the implementing method.
 
 - `CLASS` retention is used by some null-check annotations and instrumentation tools; `SOURCE` also covers `@SuppressWarnings`; `RUNTIME` also covers `@Transactional`.
@@ -285,7 +285,7 @@ Without an explicit declaration, the generated class is missing and the build fa
 Fix: declare processors in `annotationProcessorPaths` of `maven-compiler-plugin` (or `--processor-path`, `-proc:full`). Lombok, MapStruct and the Hibernate metamodel generator all need it.
 :::
 
-::::deep[Read more: processor details and JDK 21]
+::::deep[Processor details and JDK 21]
 - Registration via `META-INF/services` is the `ServiceLoader` mechanism. Maven adds the generated-sources directory to the source path itself.
 - The Spring Boot configuration processor also needs declaring when you upgrade the JDK.
 - Throwing from a processor makes `javac` print an unreadable stack trace; the `Messager` points at the exact line.

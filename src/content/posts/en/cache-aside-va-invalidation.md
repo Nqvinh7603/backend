@@ -11,18 +11,18 @@ tags: [cache-aside, write-around, cache-invalidation, race-condition, cdc, ttl]
 
 > **Caching** series: **1. Cache-aside and invalidation** · [2. Cache failures: avalanche, breakdown, penetration](/en/posts/su-co-cache-avalanche-breakdown-penetration) · [3. Reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review)
 
-Redis can take an API from 80 ms to 5 ms, and it brings a new kind of bug: you change your age from 33 to 34, refresh, still see 33, and only see the right value ten minutes later. This post answers: **when the data changes, how do we stop the cache from lying**, and if it does lie, for how long at most. Read [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking) first, since most of this post is about race conditions; how Redis stores data, expires keys, persists, replicates and shards is in the [Redis series](/en/posts/redis-ben-trong-vi-sao-nhanh).
+Redis can take an API from 80 ms to 5 ms, and bring a new bug: you change your age from 33 to 34, refresh, still see 33, and see the right value ten minutes later. This post answers: **when the data changes, how do we stop the cache from lying**, or for how long at most. Read [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking) first; Redis internals are in the [Redis series](/en/posts/redis-ben-trong-vi-sao-nhanh).
 
 :::summary
 - Hit rate 95% → 99%: latency drops 0.8 ms, database load drops **fivefold**.
-- The most popular combination: read with **cache-aside**, write with **write-around** (commit the DB, then **delete** the key), plus a TTL.
-- Writers **delete** the key rather than write a value: two writers can `SET` the cache in the opposite order to the DB.
-- Delete **after commit**, not inside `@Transactional`. Deleting first leaves the cache wrong for the whole DB write.
-- The surviving race (a slow reader putting the old value back) is very rare; close it with a TTL, double delete, version + tombstone or leases.
+- Most popular combination: read **cache-aside**, write **write-around** (commit the DB, then **delete** the key), plus a TTL.
+- Writers **delete** the key, never write a value: two writers can `SET` in the opposite order to the DB.
+- Delete **after commit**, not inside `@Transactional`; deleting first leaves the cache wrong for the whole DB write.
+- The surviving race (a slow reader restoring the old value) is very rare; close it with a TTL, double delete, version + tombstone or leases.
 - The DB and Redis share no transaction: the delete can fail, so you need retries, an outbox or CDC.
 - The #1 trap: filling the cache from a lagging replica brings the old value back even with the right order.
 
-**Picture it:** the cache is a sticky note on the desk and the database is the ledger. After you change the ledger, tear up the note; whoever needs it copies it again from the ledger. Don't write a new note yourself, because when two people write at once nobody knows which note is newer.
+**Picture it:** the cache is a sticky note and the database is the ledger: after changing the ledger, tear up the note; don't write a new one yourself.
 :::
 
 ::::sheet
@@ -159,11 +159,9 @@ Turn the listener into a plain `@EventListener` (it deletes inside the transacti
 
 ## 1. What a cache is and how to measure it
 
-**Key idea:** a cache holds data temporarily so it can be read again faster, and it only pays off for hot data. The main metric is the hit rate (the share of reads served by the cache).
+**Key idea:** a cache only pays off for hot data, and the main metric is the hit rate.
 
-A cache holds either a **copy** of source data (a `customer` row) or a **computed result** (today's order total, a search page). *The cache is the database's shield*: databases are expensive and hard to scale out, so the cache absorbs most reads. The price: **performance vs cost** and **performance vs consistency**.
-
-Hot data is the small slice that gets most of the reads (80/20). With hit rate `h`:
+With hit rate `h`:
 
 ```
 average latency ≈ t_cache + (1 − h) × t_db
@@ -177,15 +175,23 @@ Example with `t_cache = 1 ms`, `t_db = 20 ms`, 10,000 req/s:
 | 95% | 2 ms | 500 |
 | 99% | 1.2 ms | 100 |
 
-Latency barely moves, but database load drops fivefold. So when the hit rate falls (a deploy changes the key format, someone flushes the whole cache), the database dies first.
+Latency barely moves, database load drops fivefold. When the hit rate falls (a new key format, a flushed cache), the database dies first.
 
 :::til[A cache is not a buffer]{level=junior}
-A **cache** holds a copy so it can be **read many times**; losing it only makes things slower. A **buffer** temporarily holds data **on its way** to another component, like a queue: written once, taken out once (a log write buffer, a socket buffer, a Kafka producer batch). Losing a buffer means losing data.
+Losing a **cache** (a copy to **read many times**) only makes things slower; losing a **buffer** (data **on its way**) means losing data.
 :::
+
+::::deep[What a cache is for, and its price]
+- *The cache is the database's shield*: databases are expensive and hard to scale out, so the cache absorbs most reads.
+- The price: **performance vs cost** and **performance vs consistency**.
+- Hot data is the small slice that gets most of the reads (80/20).
+- A cache holds either a **copy** of source data (a `customer` row) or a **computed result** (today's order total, a search page).
+- A buffer works like a queue: written once, taken out once (a log write buffer, a socket buffer, a Kafka producer batch).
+::::
 
 ## 2. Where caches live
 
-**Key idea:** the same data can sit in four layers at once (client, CDN/proxy, app, Redis), each expiring in its own way. That's half the reason invalidation is hard.
+**Key idea:** the same data can sit in four layers at once, each expiring in its own way.
 
 ```mermaid
 flowchart LR
@@ -198,16 +204,19 @@ flowchart LR
   R -. miss .-> DB
 ```
 
-Nobody can purge a client's HTTP cache. MySQL dropped its *query cache* in 8.0 for the same reason: every write to a table had to invalidate every related result under a global mutex.
+Nobody can purge a client's HTTP cache. That's half the reason invalidation is hard.
+
+::::deep[Why MySQL dropped its query cache]
+MySQL dropped its *query cache* in 8.0 for the same reason: every write to a table had to invalidate every related result under a global mutex. The four layers: client, CDN/proxy, app, Redis.
+::::
 
 ## 3. Read strategies
 
-**Key idea:** with read-through the cache library loads on a miss; with cache-aside the app does all five steps itself. Cache-aside is the most common way to use Redis.
+**Key idea:** with cache-aside the app does all five steps itself; it's the most common way to use Redis.
 
-Before asking "how do we store it", ask "**how is the data accessed**": reads or writes.
-
-- **Read-through**: the app only talks to the cache; on a miss, the cache library calls a loader to read the database and stores the result (Caffeine's `LoadingCache`, or Spring's `@Cacheable` as seen from the app).
-- **Cache-aside (read-aside)**: the app reads the cache itself, and on a miss reads the database and writes the cache.
+| | Read-through | Cache-aside (read-aside) |
+| --- | --- | --- |
+| Who loads on a miss | The library calls a loader (Caffeine's `LoadingCache`, `@Cacheable`) | The app reads the DB and writes the cache |
 
 ```mermaid
 sequenceDiagram
@@ -222,10 +231,11 @@ sequenceDiagram
   A-->>A: 5. return result
 ```
 
-
-Cache-aside **tolerates a Redis failure** (fall back to the database, provided the client has a short timeout) and can cache **any data shape** (a DTO that joins three tables). The price: the logic lives in the app, and there is a **window of inconsistency** between reading the database and writing the cache (section 6).
+Cache-aside **tolerates a Redis failure** (with a short timeout) and caches **any data shape** (a DTO joining three tables), but has a **window of inconsistency** between the DB read and the cache write (section 6).
 
 ::::deep[Cache-aside code with Spring Boot 3 and the Redis client timeout trap]
+Read-through: the app only talks to the cache (Spring's `@Cacheable` as seen from the app). Before asking "how do we store it", ask "**how is the data accessed**": reads or writes. With cache-aside, the logic lives in the app.
+
 Catching cache errors yourself makes "tolerates cache failures" actually true:
 
 ```java
@@ -269,31 +279,39 @@ Cache-aside only survives a Redis failure if the failure is **fast**. If Redis h
 
 ## 4. Write strategies
 
-**Key idea:** write the cache together with the database (write-through), write the cache and flush the database later (write-back), or write the database and invalidate the cache (write-around). For business data, write-around + cache-aside is the sensible default.
-
-- **Write-back** returns immediately and flushes to the database later in batches; the name comes from CPUs (write to the cache, push to RAM later).
-- **Write-around** decouples the cache from storage and often invalidates asynchronously; data that's both written and read often keeps missing.
+**Key idea:** for business data, write-around + cache-aside is the sensible default.
 
 :::tradeoff[Write-through, write-back or write-around]{level=mid}
-- **Write-through**: when reading right after writing is common and must show the new value; one extra round-trip on writes. Two concurrent writers can still race.
-- **Write-back**: for data written very often where losing a little is fine (counters, likes, last-seen). Never for balances or orders.
-- **Write-around + cache-aside**: the default for business data, with the database as the source of truth. The cost: you own invalidation and accept milliseconds to seconds of stale data.
+| Strategy | How it writes | Fits | Cost |
+| --- | --- | --- | --- |
+| **Write-through** | Cache and DB together | Reads right after writes must see the new value | One extra round-trip |
+| **Write-back** | Cache first, flush the DB in batches | Counters, likes, last-seen | Never for balances or orders |
+| **Write-around** | DB, then invalidate the cache | Business data | You own invalidation, stale for ms to seconds |
 :::
+
+::::deep[More on write-back and write-around]
+- **Write-through**: two concurrent writers can still race.
+- **Write-back** fits data written very often where losing a little is fine; it returns immediately; the name comes from CPUs (write to the cache, push to RAM later).
+- **Write-around**: the database is the source of truth, accept milliseconds to seconds of stale data; it decouples the cache from storage and often invalidates asynchronously; data that's both written and read often keeps missing.
+::::
 
 ## 5. The common problem: inconsistency and invalidation
 
-**Key idea:** every strategy has moments when the cache says Age=26 while the database already says 27. The cure is cache invalidation (removing data that's no longer valid); it's hard because of timing, concurrency, data relationships and caches everywhere.
+**Key idea:** every strategy sometimes says Age=26 while the database says 27; the cure is cache invalidation.
 
-Four kinds of invalidation:
+| Kind of invalidation | How |
+| --- | --- |
+| **Time-based** | A TTL, the key expires on its own |
+| **Command-based** | After a write, the app updates or deletes the key |
+| **Event-based** | Listen for events, CDC, then delete |
+| **Group-based** | Drop a whole group of keys by tag or prefix |
 
-- **Time-based**: a TTL (time to live, how long a key survives), expiring on its own.
-- **Command-based**: after a write, the app updates or deletes the key.
-- **Event-based**: listen for change events (application events, CDC) and delete.
-- **Group-based**: drop a whole group of keys by tag or prefix.
-
-Besides timing (how long should the TTL be?) and races, there are **data relationships** (one `product` lives in its detail key, listing pages, search results) and **root causes that are hard to find**: the bug depends on exact timing and then heals itself when the TTL runs out.
+Hard because of timing, races, **data relationships** and **root causes that are hard to find** (they heal after the TTL).
 
 ::::deep[Group invalidation: KEYS, SCAN, tag sets and versioned namespaces]
+- Timing: how long should the TTL be? Data relationships: one `product` lives in its detail key, listing pages, search results. The bug depends on exact timing and then heals itself when the TTL runs out.
+- TTL means time to live.
+
 :::pitfall[Group invalidation with `KEYS prefix*` freezes Redis]{level=mid}
 `KEYS` walks the whole keyspace in one command on Redis's single command thread; with a few million keys, every other client is blocked for hundreds of milliseconds or more. Use `SCAN` in batches, a Set holding the group's keys (a tag set), or a **versioned namespace**: keys look like `shop:7:v{n}:page:3`, and "deleting" the whole group is just `INCR shop:7:ver`; nobody reads the old keys any more and they expire on their own.
 :::
@@ -301,9 +319,9 @@ Besides timing (how long should the TTL be?) and races, there are **data relatio
 
 ## 6. Case study: three attempts at fixing inconsistency
 
-**Key idea:** updating the cache lets two writers diverge; deleting doesn't. Against readers, "delete first" breaks often, while "commit the DB, then delete" only breaks in a very rare race, so that's the answer.
+**Key idea:** writers delete rather than update; "commit the DB, then delete" only breaks in a very rare race, so that's the answer.
 
-The read side is cache-aside; the write side is write-around, choosing between **update** (write the new value into the cache) and **delete** (remove the key). Every diagram below matches a small program that replays each interleaving against a `HashMap` "database" and a `HashMap` "cache".
+Writes are write-around: **update** (write the new value into the cache) or **delete** (remove the key)?
 
 ### Attempt 1: update the cache, before or after the database?
 
@@ -328,16 +346,16 @@ sequenceDiagram
 ```
 
 :::pitfall[Writing the new value into the cache after the database write still diverges with two writers]{level=mid}
-Whether you update the cache first or later, some interleaving breaks it (diagram above): updating later leaves the cache wrong until the TTL, updating first leaves the database wrong. Without a shared transaction, the order of operations across two systems isn't guaranteed; writers should delete the key, not write a value.
+Updating later leaves the cache wrong until the TTL, updating first leaves the database wrong: without a shared transaction, the order across two systems isn't guaranteed.
 :::
 
 ### Attempt 2: delete the cache
 
-Two writers each write the database and then delete the key, and any order works: the row lock serializes the two `UPDATE`s, the cache is empty, and the next read reloads. **A delete is idempotent (doing it twice equals doing it once) and carries no value.** But **readers** write to the cache too (step 4), so attempt 3 pits a writer against a reader with the combination **RA + DWA** (Read-Aside + Delete-Write-Around).
+Two writers, any order works: the row lock serializes the two `UPDATE`s, and **a delete carries no value**. But **readers** write to the cache too (step 4).
 
 ### Attempt 3: RA + DWA, a writer against a reader
 
-**Delete the cache first, then update the database:**
+**Delete first, then update the database:** wrong for the whole `UPDATE` and the transaction around it.
 
 ```mermaid
 sequenceDiagram
@@ -353,9 +371,7 @@ sequenceDiagram
   Note over C,D: cache=0 (stale), DB=1 — stale until the TTL
 ```
 
-The window is **wide**: the whole `UPDATE` and the transaction around it.
-
-**Update the database first, then delete the cache:**
+**Update the database first, then delete:** only breaks if the `UPDATE` + commit + `DEL` **fit between** the reader's database read and its `SET`.
 
 ```mermaid
 sequenceDiagram
@@ -371,20 +387,25 @@ sequenceDiagram
   Note over D,C: DB=1, cache=0 — still inconsistent
 ```
 
-Still inconsistent, but three conditions must hold: the key isn't cached, the reader reads the database before the writer commits, and the writer's `UPDATE` + commit + `DEL` all **fit between** the reader's database read and its `SET`. That gap is one Redis round-trip (under 1 ms), while a committed write (with an fsync of the redo log or WAL) takes much longer, so it's very rare.
-
 ### The answer
 
-**Update the database first, delete the cache afterwards**, plus a **reasonably short TTL** as a safety net for that rare race or a failed delete.
+**Update the database first, delete the cache afterwards**, plus a **reasonably short TTL** as a safety net.
 
 :::tradeoff[Delete the cache before or after the database write]{level=mid}
-- **Delete first, write the DB second**: the window is the whole database write (tens of ms). Almost certain to happen on a hot key.
-- **Commit the DB first, delete second**: only breaks if a whole database write fits in a reader's sub-millisecond gap. Rare, and bounded by the TTL.
-- Choose commit first, delete second, with a TTL. If even that rare window is unacceptable, add a double delete, versions or leases (section 7), or don't cache it.
+| | Delete first, write the DB second | Commit the DB first, delete second |
+| --- | --- | --- |
+| Window | The whole database write (tens of ms) | A reader's sub-millisecond gap |
+| On a hot key | Almost certain to happen | Rare, bounded by the TTL |
+
+If even that rare gap is unacceptable, add a double delete, versions or leases (section 7), or don't cache it.
 :::
 
 :::pitfall[Deleting the cache inside `@Transactional` deletes it before the commit]{level=mid}
-`repo.save(c); redis.delete(key);` inside a `@Transactional` method looks like "write the DB, then delete", but the `UPDATE` isn't committed when `delete` runs. A reader that misses then reloads the old value: exactly the "delete first" scenario. The delete must run **after commit**: `@TransactionalEventListener(phase = AFTER_COMMIT)`, `TransactionSynchronization.afterCommit`, or a transaction-aware cache manager (`RedisCacheManager.builder(f).transactionAware()`, which defers `put`/`evict` until after commit) if you use `@CacheEvict`.
+`repo.save(c); redis.delete(key);` runs `delete` before the `UPDATE` is committed. Delete **after commit**: `@TransactionalEventListener(phase = AFTER_COMMIT)`, `TransactionSynchronization.afterCommit`, or `RedisCacheManager.builder(f).transactionAware()` with `@CacheEvict`.
+:::
+
+:::pitfall[Loading from a replica on a miss can bring the old value back even with the right order]{level=senior}
+A **read replica** 200 ms behind returns the old value to a reader that misses right after the delete. Fixes: fill from the primary, a double delete delayed beyond the lag, or CDC reading from that same replica.
 :::
 
 ::::deep[Code for deleting the cache after commit with Spring]
@@ -409,19 +430,36 @@ void onChanged(CustomerChanged event) {
 ```
 ::::
 
-:::pitfall[Loading from a replica on a miss can bring the old value back even with the right order]{level=senior}
-If readers fill the cache from a **read replica**, "commit on the primary, then delete" isn't enough: a reader misses right after the delete, the replica is 200 ms behind and returns the old value, and it stays cached until the TTL. This happens whenever replication lag (how far the replica is behind) is longer than the gap between two requests. Fixes: fill the cache from the primary, a double delete with a delay longer than the lag, or CDC-driven invalidation that reads from that same replica.
-:::
+::::deep[Why the "commit first" race is rare, and other details]
+- Every diagram above matches a small program that replays each interleaving against a `HashMap` "database" and a `HashMap` "cache".
+- A delete is idempotent (doing it twice equals doing it once); the cache is empty after it and the next read reloads. Attempt 3 is the combination **RA + DWA** (Read-Aside + Delete-Write-Around); "delete first" has a **wide** window.
+- With "commit first", the writer must finish the whole `UPDATE` + commit + `DEL` inside that gap; the TTL also covers a failed delete.
+- Two writers writing values: writers should delete the key.
+- The "commit first, delete later" race needs three conditions: the key isn't cached, the reader reads the database before the writer commits, and the writer fits into the gap between the reader's database read and its `SET`. That gap is one Redis round-trip (under 1 ms), while a committed write (with an fsync of the redo log or WAL) takes much longer.
+- A transaction-aware cache manager defers `put`/`evict` until after commit. A reader that misses during an in-transaction delete reloads the old value.
+- The replica race happens whenever replication lag (how far the replica is behind) is longer than the gap between two requests; "commit on the primary, then delete" isn't enough.
+::::
 
 ## 7. Closing the remaining gap
 
-**Key idea:** three ways to close the "slow reader puts the old value back" race: a double delete only narrows the window; versions + tombstones and leases reject the old value deterministically.
+**Key idea:** a double delete only narrows the window; versions + tombstones and leases reject the old value deterministically.
 
-- **Delayed double delete**: delete right after commit, then again after a delay longer than one database read plus replication lag (a few hundred ms to a few seconds). Run the second delete through a delay queue or job, never `Thread.sleep` in the request.
-- **Version + tombstone**: each row has a `version` column that increments on every write. Instead of `DEL`, the writer leaves a short-lived tombstone (a "deleted" marker) saying "invalidated at version N"; a reader may only populate if the version it read is **not older**.
-- **Leases** (the "Scaling Memcache at Facebook" paper): on a miss, memcache hands out a **lease token**; a `SET` is only accepted with the token, and a `DELETE` in the meantime invalidates it. Redis has no built-in leases; tombstones plus versions are the closest imitation.
+:::tradeoff[Short TTL, double delete, versions or leases]{level=senior}
+| Approach | What it does | Cost |
+| --- | --- | --- |
+| **Short TTL only** | Bounds how long data is wrong; enough for display data | Still wrong within the TTL |
+| **Delayed double delete** | A second delete after a few hundred ms to a few seconds | A delay queue, not absolute |
+| **Version + tombstone** | Leave a tombstone "invalidated at version N"; only fill a version that's **not older** | A `version` column, fills via Lua |
+| **Leases** | A miss gets a **lease token**; `SET` needs it, `DELETE` invalidates it | Needs cache-server support |
+
+A balance used to approve a withdrawal: don't make the decision from the cache.
+:::
 
 ::::deep[Lua for version + tombstone, a test run and more on leases]
+- Double delete: the delay is longer than one database read plus replication lag; run the second delete through a delay queue or job, never `Thread.sleep` in the request. It covers slow readers and replication lag if the delay is long enough.
+- Versions: each row has a `version` column that increments on every write; instead of `DEL`, the writer leaves a short-lived tombstone (a "deleted" marker). This is deterministic.
+- Leases come from the "Scaling Memcache at Facebook" paper: memcache hands out a token on a miss. Redis has no built-in leases; tombstones plus versions are the closest imitation. Leases solve both stale sets and the thundering herd.
+
 The check and the write must be atomic, so use Lua:
 
 ```lua
@@ -446,23 +484,21 @@ fresh reader populate(v8) -> 1 {v=8, data={"age":34}}
 Memcache leases also rate-limit how often a token is issued per key, which stops the thundering herd (a crowd of requests hitting the database at once) when a hot key expires ([post 2](/en/posts/su-co-cache-avalanche-breakdown-penetration)).
 ::::
 
-:::tradeoff[Short TTL, double delete, versions or leases]{level=senior}
-- **Short TTL only**: simplest, bounds how long data can be wrong; enough for most display data.
-- **Delayed double delete**: adds a delay queue; covers slow readers and replication lag if the delay is long enough, but not absolutely.
-- **Version + tombstone (Lua)**: deterministic; needs a version column, and every cache fill must go through the script.
-- **Leases**: solve both stale sets and the thundering herd; need cache-server support or your own implementation.
-- Data that must never be stale (a balance used to approve a withdrawal): don't make the decision from the cache.
-:::
-
 ## 8. Problem 01: no atomicity between the database and the cache
 
-**Key idea:** if the `UPDATE` succeeds but the Redis `DEL` fails, the cache keeps the old value until the TTL. The delete has to be retried until it succeeds: retries, an outbox or CDC.
+**Key idea:** if the `UPDATE` succeeds but the `DEL` fails, the cache keeps the old value until the TTL; the delete must be retried until it succeeds.
 
-Customer X changes their age from 33 to 34 and complains that "it takes a while to show up", even though the system does things in the right order. The `DEL` **failed** (a timeout, a Redis failover, the pod killed halfway).
+A customer changes their age from 33 to 34, "it takes a while to show up": the `DEL` **failed** (a timeout, a Redis failover, the pod killed).
 
-- **Retry**: synchronously with backoff, or through a queue.
-- **Outbox**: write a `cache_invalidation(key)` row in the same transaction as the `UPDATE`; a job reads the outbox and deletes the keys.
-- **CDC** (change data capture, reading the database's change log via binlog/WAL): Debezium, Canal or your own consumer deletes the matching keys, including changes made by scripts or by an admin editing rows by hand.
+:::tradeoff[In-app retry, outbox or CDC to guarantee invalidation]{level=senior}
+| Approach | How | Gain | Cost |
+| --- | --- | --- | --- |
+| **Retry** | With backoff, or through a queue | No new infrastructure | Lost if the process dies before the delete |
+| **Outbox** | Write `cache_invalidation(key)` in the same transaction; a job deletes | Atomic, one table and one job | Every write path must write the outbox |
+| **CDC** | Debezium, Canal read the binlog/WAL and delete | Catches **every** change, even admin edits | Running Kafka, a few hundred ms of lag |
+
+Retry + TTL for ordinary data; CDC when several services or write paths touch cached data.
+:::
 
 ```mermaid
 flowchart LR
@@ -474,14 +510,11 @@ flowchart LR
   App -->|cache-aside read| R
 ```
 
-:::tradeoff[In-app retry, outbox or CDC to guarantee invalidation]{level=senior}
-- **In-app retry**: no new infrastructure; lost if the process dies between the commit and the delete, and every write path must remember to delete.
-- **Outbox**: atomic with the transaction, only needs a table and a job; every write path still has to write to the outbox.
-- **CDC**: catches **every** change, even outside the app, at least once, in log order. The cost: running Debezium/Kafka, a few hundred ms of extra lag, mapping table changes to derived keys.
-- Choose retry + TTL for ordinary data; outbox if you already have one for other events; CDC when several services or write paths touch cached data.
-:::
-
 ::::deep[Running CDC: PostgreSQL replication slots and MySQL binlogs]
+- CDC is change data capture, reading the database's change log; at least once, in log order, but you must map table changes to derived keys.
+- In-app retry: every write path must remember to delete; synchronously with backoff. Customer X hit this even though the system did things in the right order; a Redis failover, the pod killed halfway.
+- Outbox: a job reads the outbox and deletes the keys; fits if you already have one for other events. CDC also catches changes made by scripts; your own consumer works too; running Debezium/Kafka.
+
 :::pitfall[A forgotten PostgreSQL replication slot fills the disk]{level=senior}
 CDC on PostgreSQL reads the WAL through a **logical replication slot** (`wal_level = logical`, the `pgoutput` plugin). The slot retains all WAL the consumer hasn't confirmed; if the connector stops for a few days (or is deleted while the slot isn't), WAL piles up until the primary's disk is full. Monitor `pg_replication_slots` and set `max_slot_wal_keep_size` (PG 13+). MySQL has no slots: binlogs are purged after `binlog_expire_logs_seconds`, so the opposite risk applies: a connector that's down longer than the retention must re-snapshot. MySQL also needs `binlog_format = ROW`.
 :::
@@ -528,11 +561,12 @@ Fix: write the DB, publish an event, delete in `AFTER_COMMIT` with retries, put 
 
 ## Remember
 
-- Work out how much database load drops when the hit rate goes from 95% to 99%.
-- Explain why writers should delete the key instead of writing the new value.
-- Draw the "delete first" race and the "commit first, delete later" race, and say why the second is rare.
-- Know why deleting inside `@Transactional` is wrong and how to move it after commit.
-- Compare retry, outbox and CDC; and double delete, version + tombstone and leases.
+- [ ] Hit rate 95% → 99%: database load drops fivefold.
+- [ ] Writers delete the key, never `SET` the new value.
+- [ ] Commit the DB first, delete after, with a TTL; "delete first" is wrong for the whole DB write.
+- [ ] Deleting inside `@Transactional` happens before commit; use `AFTER_COMMIT`.
+- [ ] Filling from a lagging replica puts the old value back.
+- [ ] `DEL` can fail: retry, outbox or CDC; the rare gap: double delete, version + tombstone, leases.
 
 ## Useful phrases for interviews
 

@@ -11,18 +11,18 @@ tags: [e-learning-schema, left-join, fan-out, window-functions, schema-review, c
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · **6. SQL trên database E-Learning**
 
-Bài này giải 9 câu SQL trên **schema thật** của pet project E-Learning (khoá học online: giáo viên, khoá, chương, bài, học viên đăng ký, chấm điểm, tiến độ từng bài), rồi review schema đó như review một PR. Schema thật ảnh hưởng nhiều tới lời giải: giáo viên và admin là bảng riêng, rating nằm trên bảng đăng ký, tiến độ dùng `START/PROCESSING/DONE`. Nên đọc trước phần ôn JOIN, GROUP BY/HAVING và thứ tự thực thi ở [phần 5](/posts/bai-tap-sql-join-group-by), và tự viết từng câu trước khi mở lời giải.
+Bài này giải 9 câu SQL trên **schema thật** của pet project E-Learning (giáo viên, khoá, chương, bài, học viên đăng ký, chấm điểm, tiến độ từng bài) rồi review schema đó như review một PR. Schema thật quyết định lời giải: giáo viên và admin là bảng riêng, rating nằm trên bảng đăng ký, tiến độ dùng `START/PROCESSING/DONE`. Nên ôn JOIN, GROUP BY/HAVING và thứ tự thực thi ở [phần 5](/posts/bai-tap-sql-join-group-by), rồi tự viết từng câu trước khi mở lời giải.
 
 :::summary
-- Rating thuộc về lượt đăng ký (`user_course`), không thuộc `course`; tiến độ từng bài nằm ở `user_course_lesson`.
-- Fan-out: join cha xuống con làm dòng cha lặp lại; đếm cha bằng `COUNT(DISTINCT)` hoặc tổng hợp từng cấp trong CTE rồi mới ghép.
-- Điều kiện lọc bảng bên phải của LEFT JOIN đặt trong `ON`; đặt ở `WHERE` thì nó thành INNER JOIN.
-- Tỉ lệ %: tử và mẫu lọc cùng điều kiện, `NULLIF` chống chia 0, `100.0` tránh chia nguyên.
+- Rating thuộc lượt đăng ký `user_course`, không thuộc `course`; tiến độ bài ở `user_course_lesson`.
+- Fan-out: join xuống con làm dòng cha lặp lại; dùng `COUNT(DISTINCT)` hoặc CTE từng cấp.
+- Lọc bảng bên phải của LEFT JOIN ở `ON`; để ở `WHERE` là thành INNER JOIN.
+- Tỉ lệ %: tử và mẫu lọc giống nhau, `NULLIF` chống chia 0, `100.0` tránh chia nguyên.
 - `LIMIT 5` cắt ngang người đồng hạng; muốn giữ thì dùng `DENSE_RANK`.
-- Bẫy số 1: `course_id` dư thừa trong `user_course_lesson` có thể lệch với `lesson → chapter → course` mà không ràng buộc nào báo.
-- Review schema: một bảng `account` + role tốt hơn ba bảng tài khoản; trạng thái cần `ENUM`/`CHECK`; MySQL lặng lẽ bỏ qua `REFERENCES` inline.
+- Bẫy số 1: `course_id` dư thừa trong `user_course_lesson` có thể lệch với `lesson → chapter → course`.
+- Review: một `account` + role, trạng thái dùng `ENUM`/`CHECK`, MySQL bỏ qua `REFERENCES` inline.
 
-**Hình dung:** `user_course` như phiếu ghi danh: điểm đánh giá và tiến độ ghi lên phiếu của từng học viên, không ghi lên bìa khoá học.
+**Hình dung:** `user_course` là phiếu ghi danh: điểm và tiến độ ghi lên phiếu của từng học viên, không ghi lên bìa khoá học.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -108,9 +108,9 @@ Schema đủ để học JOIN, nhưng là PR thật thì có nhiều chỗ cần
 
 ## 1. Schema E-Learning của pet project
 
-**Ý chính:** người học, giáo viên, admin là ba bảng riêng; lượt đăng ký `user_course` giữ rating, tiến độ từng bài nằm ở `user_course_lesson`. Bài thuộc khoá qua chương (`lesson → chapter → course`), `lesson` không có `course_id`.
+**Ý chính:** ba bảng tài khoản riêng; rating ở `user_course`, tiến độ ở `user_course_lesson`, bài thuộc khoá qua chương.
 
-Schema dưới đây theo sơ đồ vật lý của hệ thống, tên bảng đổi sang snake_case, giữ nguyên các cột. Thiết kế ERD từng bước của hệ thống này ở [Database: ERD, JOIN, GROUP BY — Bài 1](/posts/database-erd-join-group-by); phía ORM/JPA của cùng schema ở cụm bài [ORM và JPA](/posts/orm-va-jpa). Ở đây chỉ bàn SQL.
+Schema theo sơ đồ vật lý, tên bảng đổi sang snake_case, giữ nguyên các cột; `lesson` không có `course_id`. Thiết kế ERD từng bước ở [Database: ERD, JOIN, GROUP BY — Bài 1](/posts/database-erd-join-group-by), phía JPA ở cụm [ORM và JPA](/posts/orm-va-jpa).
 
 ```sql
 -- Người học (bảng User trong sơ đồ). Giáo viên và admin là bảng RIÊNG, không phải role.
@@ -143,28 +143,32 @@ Quy ước giá trị (ghi chú trên sơ đồ):
 | `status` của các bảng "cấu hình": user, admin, teacher, course, lesson | `ACTIVE`, `INACTIVE` |
 | `lesson.type` | `VIDEO`, `PDF`, `DOCX`, `SLIDE` |
 
-Từ đề sang cột:
+| Đề nói | Cột |
+| --- | --- |
+| "Bài đã hoàn thành" | `user_course_lesson.status = 'DONE'` |
+| "Điểm đánh giá khoá học" | `user_course.rating` |
+| "Tài khoản bị khoá" | `user.status = 'INACTIVE'` |
+| "Khoá đang dạy" | `course.status = 'ACTIVE'` |
 
-- "Bài đã hoàn thành" → `user_course_lesson.status = 'DONE'`.
-- "Điểm đánh giá khoá học" → `user_course.rating`.
-- "Tài khoản bị khoá" → `user.status = 'INACTIVE'`.
-- "Khoá đang dạy" → `course.status = 'ACTIVE'`.
-
-:::pitfall[Sơ đồ E-Learning hay gặp có lỗi chính tả và mâu thuẫn quan hệ Teacher–Course]{level=junior}
-Một sơ đồ vật lý hay gặp ghi `Tearcher`, `tearcher_id`, `User_Course_Lession` và loại bài `SLICE`; đúng ra là `Teacher`, `teacher_id`, `User_Course_Lesson`, `SLIDE`. Lỗi tên không vô hại: gõ y nguyên lên production rồi thì đổi tên là một migration có downtime, hoặc phải chạy song song hai tên.
-
-Sơ đồ Chen của cùng hệ thống lại vẽ Course–Teacher là **N–M**, còn sơ đồ vật lý có `course.teacher_id`, tức **1–N** (mỗi khoá một giáo viên). Hai mức thiết kế phải khớp; nếu một khoá có nhiều giảng viên thì cần bảng nối `course_teacher`.
+:::pitfall[Sơ đồ hay gặp có lỗi chính tả và mâu thuẫn Teacher–Course]{level=junior}
+Sơ đồ ghi `Tearcher`, `tearcher_id`, `User_Course_Lession`, `SLICE`; đúng là `Teacher`, `teacher_id`, `User_Course_Lesson`, `SLIDE`. Sơ đồ Chen vẽ Course–Teacher **N–M**, sơ đồ vật lý có `course.teacher_id` là **1–N**; khoá nhiều giảng viên thì cần bảng nối `course_teacher`.
 :::
+
+::::deep[Vì sao lỗi tên và lệch quan hệ cần sửa sớm]
+- Tên sai đã lên production thì đổi tên là một migration có downtime, hoặc phải chạy song song hai tên.
+- Hai mức thiết kế (Chen và vật lý) phải khớp; 1–N nghĩa là mỗi khoá một giáo viên.
+- Quy ước giá trị trong bảng trên lấy từ ghi chú trên sơ đồ.
+::::
 
 ## Bài tập
 
 ### Bài 1 — Chín câu truy vấn
 
-Mình đã chạy cả 9 câu trên MySQL 8.4 với dữ liệu mẫu (có học viên bị khoá, khoá INACTIVE, chương và bài bị ẩn, khoá rỗng) và đối chiếu kết quả bằng tay.
+Cả 9 câu đã chạy trên MySQL 8.4 với dữ liệu mẫu (học viên bị khoá, khoá INACTIVE, chương và bài bị ẩn, khoá rỗng), kết quả đối chiếu bằng tay.
 
 **Câu 1. Top 5 khoá học có điểm đánh giá cao nhất.**
 
-Mấu chốt: rating nằm trên `user_course` và có thể NULL; cần ngưỡng số lượt đánh giá để khoá có một đánh giá 5 sao không đứng đầu.
+Mấu chốt: rating nằm trên `user_course`, có thể NULL; cần ngưỡng số lượt để khoá chỉ một đánh giá 5 sao không đứng đầu.
 
 ::::deep[Lời giải câu 1]
 ```sql
@@ -186,12 +190,12 @@ Học viên có thể đăng ký mà chưa chấm, nên rating NULL. `AVG` và `
 ::::
 
 :::tradeoff[Xếp hạng theo điểm trung bình: ngưỡng số lượt hay trung bình có trọng số]{level=mid}
-Xếp theo điểm trung bình thì khoá có đúng một đánh giá 5 sao sẽ đứng đầu. Ngưỡng tối thiểu (`HAVING COUNT(uc.rating) >= 10`) là một quyết định sản phẩm. Nền tảng thật thường dùng trung bình có trọng số (Bayesian average — kéo điểm của khoá ít lượt về gần điểm chung) để cân bằng điểm và số lượt.
+Ngưỡng tối thiểu (`HAVING COUNT(uc.rating) >= 10`) là quyết định sản phẩm. Nền tảng thật hay dùng trung bình có trọng số (Bayesian average: kéo điểm khoá ít lượt về gần điểm chung).
 :::
 
 **Câu 2. Top 5 học viên tham gia nhiều khoá nhất.**
 
-Mấu chốt: mọi dòng `user` đều là người học nên không cần lọc role; tên ở bảng 1–1 nên `LEFT JOIN`; đồng hạng thì dùng `DENSE_RANK`.
+Mấu chốt: mọi dòng `user` là người học, không cần lọc role; tên ở bảng 1–1 nên `LEFT JOIN`; đồng hạng dùng `DENSE_RANK`.
 
 ::::deep[Lời giải câu 2]
 ```sql
@@ -247,12 +251,12 @@ LIMIT 5;
 ::::
 
 :::pitfall[Fan-out khi join xuống bảng con làm COUNT bị nhân lên]{level=mid}
-*Fan-out* (dòng cha bị nhân bản khi join xuống bảng con): join `course → chapter → lesson` thì mỗi chương lặp lại theo số bài của nó, nên `COUNT(ch.id)` ra số bài chứ không phải số chương. Đếm bảng cha sau khi join xuống con phải dùng `COUNT(DISTINCT ch.id)`, hoặc đếm từng cấp trong subquery/CTE riêng rồi mới ghép.
+*Fan-out* (dòng cha bị nhân bản khi join xuống con): `COUNT(ch.id)` ra số bài, không phải số chương. Dùng `COUNT(DISTINCT ch.id)`, hoặc đếm từng cấp trong subquery/CTE rồi mới ghép.
 :::
 
 **Câu 4. 5 bài học mà một học viên hoàn thành gần nhất.**
 
-Mấu chốt: schema không có `completed_at`, nên chỉ lấy được `updated_date` của dòng DONE, và đó không hẳn là lúc hoàn thành.
+Mấu chốt: schema không có `completed_at`, chỉ có `updated_date` của dòng DONE, không hẳn là lúc hoàn thành.
 
 ::::deep[Lời giải câu 4]
 ```sql
@@ -269,8 +273,14 @@ LIMIT 5;
 ::::
 
 :::pitfall[updated_date không phải là thời điểm hoàn thành]{level=mid}
-`updated_date` là lúc **sửa dòng gần nhất**, không phải lúc chuyển sang DONE. Một job sửa dữ liệu, hay một cột mới (ví dụ số giây đã xem) được cập nhật lại, sẽ làm thứ tự "gần nhất" sai mà không ai báo lỗi. Cột này còn cho phép NULL, và `ORDER BY ... DESC` trong MySQL xếp NULL xuống cuối. Sự kiện nghiệp vụ quan trọng nên có cột riêng: `completed_at`, chỉ ghi một lần khi chuyển sang DONE.
+`updated_date` là lúc **sửa dòng gần nhất**, không phải lúc chuyển sang DONE: một job sửa dữ liệu là thứ tự "gần nhất" sai mà không ai báo. Sự kiện nghiệp vụ quan trọng cần cột riêng `completed_at`, ghi một lần.
 :::
+
+::::deep[Thêm về updated_date]
+- Một cột mới (ví dụ số giây đã xem) được cập nhật lại cũng làm đổi `updated_date`.
+- Cột này cho phép NULL, và `ORDER BY ... DESC` trong MySQL xếp NULL xuống cuối.
+- `completed_at` chỉ ghi khi chuyển sang DONE.
+::::
 
 **Câu 5. Trong một khoá học cụ thể, mỗi học viên đã hoàn thành bao nhiêu bài ở từng chương** (tên học viên, tên khoá, tên chương, số bài đã xong trong chương).
 
@@ -311,7 +321,7 @@ Phải quote: MySQL `` `order` ``, PostgreSQL `"order"`. ORM sinh SQL không quo
 
 **Câu 6. Các khoá học có học viên bị khoá tài khoản, và những học viên đó.**
 
-Mấu chốt: đề mơ hồ và gần trùng câu 8, nên mình hiểu câu này là bản **nhóm theo khoá** (mỗi khoá một dòng, kèm số và danh sách học viên bị khoá); câu 8 là bản chi tiết từng cặp.
+Mấu chốt: đề mơ hồ, gần trùng câu 8, nên hiểu câu này là bản **nhóm theo khoá** (mỗi khoá một dòng, kèm số và danh sách học viên bị khoá); câu 8 là bản chi tiết từng cặp.
 
 ::::deep[Lời giải câu 6]
 ```sql
@@ -337,7 +347,7 @@ Gặp đề mơ hồ khi làm thật thì hỏi lại người đặt yêu cầu
 
 **Câu 7. Top 5 giáo viên đang dạy nhiều khoá nhất.**
 
-Mấu chốt: "đang dạy" = khoá `ACTIVE` của giáo viên `ACTIVE`; đây là giả định nghiệp vụ, nên ghi rõ trong code review hoặc comment.
+Mấu chốt: "đang dạy" = khoá `ACTIVE` của giáo viên `ACTIVE`; đây là giả định nghiệp vụ, ghi rõ trong review hoặc comment.
 
 ::::deep[Lời giải câu 7]
 ```sql
@@ -409,19 +419,20 @@ ORDER BY c.name, percent_done DESC;
 ::::
 
 :::pitfall[Cột course_id dư thừa trong user_course_lesson có thể mâu thuẫn với lesson → chapter → course]{level=senior}
-`user_course_lesson` có khoá ngoại `(user_id, course_id) → user_course` và `lesson_id → lesson`, nhưng **không ràng buộc nào** bảo đảm `lesson_id` thuộc đúng `course_id` đó (bài thuộc khoá qua `lesson.chapter_id → chapter.course_id`). Một bug ở ứng dụng có thể ghi tiến độ bài của khoá Java vào lượt đăng ký khoá SQL, và mọi báo cáo chỉ đọc `ucl.course_id` sẽ sai lặng lẽ.
+Khoá ngoại chỉ có `(user_id, course_id) → user_course` và `lesson_id → lesson`; **không gì** bảo đảm `lesson_id` thuộc đúng `course_id` (bài thuộc khoá qua `lesson.chapter_id → chapter.course_id`). Một bug có thể ghi tiến độ bài khoá Java vào lượt đăng ký khoá SQL, và báo cáo đọc `ucl.course_id` sai lặng lẽ.
 
-Cách xử lý:
-
-- Khi tính, join lại `lesson → chapter` và so `ch.course_id = ucl.course_id` (như câu 9).
-- Kiểm tra ở service trước khi ghi.
-- Thêm `course_id` vào `lesson` cùng UNIQUE `(id, course_id)`, để dùng được khoá ngoại ghép `(lesson_id, course_id) → lesson(id, course_id)`.
+| Cách chặn | Ở đâu |
+| --- | --- |
+| Join lại `lesson → chapter`, so `ch.course_id = ucl.course_id` (như câu 9) | Lúc truy vấn |
+| Kiểm tra trước khi ghi | Service |
+| Thêm `course_id` vào `lesson` cùng UNIQUE `(id, course_id)`, dùng khoá ngoại ghép `(lesson_id, course_id) → lesson(id, course_id)` | Database |
 :::
 
 ### Bài 2 — Review schema như review một pull request
 
 **Yêu cầu:** đọc schema E-Learning ở mục 1 như một PR thiết kế, liệt kê vấn đề và đề xuất bản tốt hơn.
 
+::::deep[Lời giải Bài 2: các góp ý review]
 Schema đủ để học JOIN, nhưng nếu là PR thật, mình sẽ góp ý:
 
 1. **Ba bảng tài khoản trùng lặp.** `user`, `teacher`, `admin` đều có `username`, `password`, `status`. Hệ quả: người vừa học vừa dạy cần hai tài khoản; `username` chỉ unique trong từng bảng; đăng nhập phải tra ba nơi.
@@ -430,11 +441,15 @@ Schema đủ để học JOIN, nhưng nếu là PR thật, mình sẽ góp ý:
 4. **`rating` không có ràng buộc miền** (`CHECK (rating BETWEEN 1 AND 5)`), **`password`** nên là `password_hash`, và **không có `completed_at`** cho sự kiện quan trọng nhất của hệ thống học.
 5. **`order` là từ khoá**, và nên có `UNIQUE (chapter_id, position)` để hai bài không cùng vị trí.
 6. **`course.name varchar(50)`** quá ngắn cho tên khoá học thực tế.
+::::
 
 :::tradeoff[Tài khoản E-Learning: ba bảng user/teacher/admin riêng hay một bảng account có role]{level=senior}
-**Ba bảng riêng** (như schema trên): mỗi loại có cột riêng, không cần cột NULL; khoá ngoại `course.teacher_id → teacher` tự bảo đảm người dạy là giáo viên. Cái giá: trùng cột đăng nhập, một người không thể vừa học vừa dạy bằng một tài khoản, username có thể trùng giữa các bảng, đăng nhập phải tra nhiều nơi.
+| | Ba bảng riêng (như schema trên) | Một bảng `account` + `role` |
+| --- | --- | --- |
+| Được | Cột riêng từng loại, không cột NULL; FK `course.teacher_id → teacher` bảo đảm người dạy là giáo viên | Đăng nhập, phân quyền, khoá tài khoản ở một chỗ, khớp Spring Security |
+| Mất | Trùng cột đăng nhập, một người không vừa học vừa dạy bằng một tài khoản, username trùng giữa các bảng, đăng nhập tra nhiều nơi | FK không kiểm được "teacher_id phải có role TEACHER": kiểm ở service hoặc dùng bảng hồ sơ |
 
-**Một bảng `account` + `role`** (hoặc bảng `account_role` nếu một người có nhiều vai trò): đăng nhập, phân quyền, khoá tài khoản ở một chỗ, khớp với Spring Security. Cái giá: khoá ngoại không kiểm được "teacher_id phải có role TEACHER"; phải kiểm ở service, hoặc tách bảng hồ sơ `teacher_profile(account_id PK/FK, bio, ...)` để FK trỏ vào. Hệ thống thật thường chọn cách thứ hai kèm bảng hồ sơ theo vai trò.
+Hệ thống thật thường chọn cách thứ hai kèm bảng hồ sơ theo vai trò `teacher_profile(account_id PK/FK, bio, ...)` để FK trỏ vào; một người nhiều vai trò thì dùng bảng `account_role`.
 :::
 
 ::::deep[Lời giải: bản schema đề xuất (DDL MySQL 8.4)]
@@ -492,18 +507,23 @@ CREATE TABLE lesson_progress (            -- user_course_lesson
 ::::
 
 :::pitfall[MySQL bỏ qua REFERENCES viết ngay trong định nghĩa cột]{level=senior}
-Viết `teacher_id BIGINT NOT NULL REFERENCES account(id)` (khoá ngoại inline theo chuẩn SQL) thì MySQL 8.x, kể cả 8.4 LTS, **parse rồi bỏ qua**: không báo lỗi, không tạo constraint, insert `teacher_id = 999` không tồn tại vẫn thành công. Mình gặp đúng điều này khi chạy thử schema E-Learning.
-
-PostgreSQL thực thi inline REFERENCES bình thường, nên script copy từ Postgres sang rất dễ mất khoá ngoại mà không ai biết. Với MySQL luôn khai báo ở mức bảng: `FOREIGN KEY (teacher_id) REFERENCES account(id)`, rồi kiểm tra bằng `SHOW CREATE TABLE` hoặc `information_schema.REFERENTIAL_CONSTRAINTS`.
+MySQL 8.x, kể cả 8.4 LTS, **parse rồi bỏ qua** `teacher_id BIGINT NOT NULL REFERENCES account(id)`: không lỗi, không constraint, insert `teacher_id = 999` không tồn tại vẫn thành công. Luôn khai báo ở mức bảng `FOREIGN KEY (teacher_id) REFERENCES account(id)`, rồi kiểm tra bằng `SHOW CREATE TABLE` hoặc `information_schema.REFERENTIAL_CONSTRAINTS`.
 :::
+
+::::deep[REFERENCES inline: MySQL khác PostgreSQL]
+- Khoá ngoại inline là cú pháp chuẩn SQL; PostgreSQL thực thi bình thường.
+- Vì vậy script copy từ Postgres sang MySQL dễ mất khoá ngoại mà không ai biết.
+- Lỗi này lộ ra khi chạy thử chính schema E-Learning.
+::::
 
 ## Ghi nhớ
 
-- Giải thích được vì sao rating nằm trên `user_course`, và vì sao "hoàn thành gần nhất" cần `completed_at` thay vì `updated_date`.
-- Viết được câu đếm chương và bài không bị fan-out, và biết vì sao với `SUM` thì `DISTINCT` không cứu được.
-- Biết đặt điều kiện ở `ON` hay `WHERE` khi LEFT JOIN, và viết được câu % hoàn thành không vượt 100%, không chia cho 0.
-- Nêu được rủi ro của `course_id` dư thừa trong bảng tiến độ và ba cách chặn.
-- Review được một schema: bảng tài khoản, kiểu lưu trạng thái, cột tên `order`, khoá ngoại inline trong MySQL.
+- [ ] Rating ở `user_course`: thuộc tính của quan hệ N–M học viên và khoá.
+- [ ] "Hoàn thành gần nhất" cần `completed_at`, không dựa vào `updated_date`.
+- [ ] Đếm cha sau khi join con: `COUNT(DISTINCT)` hoặc CTE; với `SUM` thì `DISTINCT` không cứu được.
+- [ ] LEFT JOIN lọc bảng phải ở `ON`; tỉ lệ % không vượt 100%, có `NULLIF` và `100.0`.
+- [ ] `course_id` dư thừa có thể lệch: chặn ở truy vấn, service hoặc FK ghép.
+- [ ] Review schema: `account` + role, `ENUM`/`CHECK`, đổi cột `order`, FK mức bảng trong MySQL.
 
 ## Từ vựng tiếng Anh
 
