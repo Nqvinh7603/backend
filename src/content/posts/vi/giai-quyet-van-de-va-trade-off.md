@@ -11,13 +11,14 @@ tags: [problem-solving, root-cause-analysis, critical-thinking, five-whys, causa
 
 > Cụm bài **Giải quyết vấn đề và trade-off**: **1. Giải quyết vấn đề** · [2. Phân tích trade-off](/posts/phan-tich-trade-off-nhu-senior)
 
-Junior nhận ticket và làm nó chạy; senior nhận một *tình huống* ("khách than hệ thống chậm", "chi phí cloud tăng gấp đôi") và tự tìm vấn đề thật là gì, của ai. Phỏng vấn system design chấm điều này đầu tiên. Đọc xong, bạn định nghĩa được vấn đề, vẽ causal diagram, dùng 5 Whys, Seven-So-What và checklist review; phần 2, [Phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior), bàn cách chọn giữa các giải pháp.
+Junior nhận ticket và làm nó chạy; senior nhận một *tình huống* ("khách than hệ thống chậm", "chi phí cloud tăng gấp đôi") và tự tìm vấn đề thật là gì, của ai. Phỏng vấn system design chấm điều này đầu tiên; cách chọn giữa các giải pháp ở [Phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior).
 
 :::summary
 - Vấn đề = khoảng cách giữa thực tế **một stakeholder cảm nhận** và thực tế họ **kỳ vọng**.
-- Ba cách đóng khoảng cách: đổi thực tế (thường đắt nhất, như lắp thêm thang), đổi cảm nhận, điều chỉnh kỳ vọng.
-- Problem statement = một câu có stakeholder và con số. Bẫy số 1: mở đầu bằng tên công nghệ ("thêm Redis").
-- 5 Whys dừng ở thứ sửa được ở mức hệ thống, không dừng ở "lỗi do người"; kết hợp causal diagram để không sót nhánh.
+- Ba cách đóng: đổi thực tế (thường đắt nhất), đổi cảm nhận, điều chỉnh kỳ vọng.
+- Giải pháp rẻ nhất thường là san demand hoặc đổi perception, không phải thêm capacity.
+- Problem statement: một câu có stakeholder và con số, không mở đầu bằng tên công nghệ.
+- 5 Whys dừng ở thứ sửa được ở mức hệ thống, không dừng ở "lỗi do người".
 - Review hệ phân tán: order, duplication, relationship, direction, consistency.
 
 **Hình dung:** như bác sĩ: hỏi bệnh và chẩn đoán trước, kê thuốc sau; kê thuốc theo triệu chứng thì bệnh vẫn còn.
@@ -85,22 +86,17 @@ Review thiết kế dùng queue hay nhiều service bằng năm câu hỏi:
 - Tối ưu query backend khi thời gian thật nằm ở frontend.
 ::::
 
-
 ## 1. Vấn đề là gì
 
-**Ý chính:** vấn đề là khoảng cách giữa thực tế một stakeholder cảm nhận và thực tế họ kỳ vọng, nên có ba cách đóng khoảng cách chứ không phải một.
+**Ý chính:** vấn đề là khoảng cách giữa cảm nhận và kỳ vọng của một người cụ thể, nên có ba cách đóng chứ không phải một.
 
-Ba chữ quan trọng:
+Vấn đề luôn là *của ai đó*, và cảm nhận không phải thực tế khách quan: spinner trống quay 3 giây bị chê "chậm" dù API chỉ mất 800 ms.
 
-- **Stakeholder** (bên liên quan): vấn đề luôn là *của ai đó*. Team vận hành thấy "alert kêu suốt đêm", giám đốc tài chính thấy "hoá đơn AWS".
-- **Cảm nhận**: không phải thực tế khách quan. App bị chê "chậm" vì spinner trống quay 3 giây, trong khi API chỉ mất 800 ms.
-- **Kỳ vọng**: có thể hợp lý hoặc không. "Báo cáo phải realtime" đôi khi nghĩa là "trước 9 giờ sáng mỗi ngày".
-
-Ba cách đóng khoảng cách:
-
-1. **Đưa thực tế lại gần kỳ vọng**: nhanh hơn, rẻ hơn, ổn định hơn. Thường đắt nhất.
-2. **Thay đổi cảm nhận**: progress bar, kết quả từng phần, email "đang xử lý", dữ liệu cache có nhãn "cập nhật 2 phút trước".
-3. **Điều chỉnh kỳ vọng**: thương lượng SLA, làm rõ "realtime" là mấy giây, giải thích vì sao export 2 triệu dòng phải chạy nền.
+| Cách đóng khoảng cách | Ví dụ |
+| --- | --- |
+| 1. Đưa thực tế lại gần kỳ vọng (thường đắt nhất) | Nhanh hơn, rẻ hơn, ổn định hơn |
+| 2. Thay đổi cảm nhận | Progress bar, kết quả từng phần, cache có nhãn "cập nhật 2 phút trước" |
+| 3. Điều chỉnh kỳ vọng | Thương lượng SLA, export 2 triệu dòng chạy nền |
 
 ```mermaid
 flowchart LR
@@ -110,27 +106,41 @@ flowchart LR
   S3[3 · Điều chỉnh kỳ vọng] -.-> E
 ```
 
-Cách 2 và 3 không phải "lừa" người dùng: nhiều khoảng cách nằm ở thông tin chứ không ở hiệu năng.
+Cách 2 và 3 không phải "lừa" người dùng: nhiều khoảng cách nằm ở thông tin, không ở hiệu năng.
+
+::::deep[Ba chữ trong định nghĩa và thêm ví dụ]
+| Chữ quan trọng | Nghĩa | Ví dụ |
+| --- | --- | --- |
+| **Stakeholder** | Vấn đề luôn là *của ai đó* | Vận hành thấy "alert kêu suốt đêm", CFO thấy "hoá đơn AWS" |
+| **Cảm nhận** | Không phải thực tế khách quan | Spinner trống quay 3 giây dù API chỉ mất 800 ms |
+| **Kỳ vọng** | Có thể hợp lý hoặc không | "Realtime" đôi khi là "trước 9 giờ sáng" |
+
+- Đổi cảm nhận: gửi email "đang xử lý".
+- Điều chỉnh kỳ vọng: làm rõ "realtime" là mấy giây, giải thích vì sao export phải chạy nền.
+- "Báo cáo phải realtime" đôi khi nghĩa là "trước 9 giờ sáng mỗi ngày"; CFO ở đây là giám đốc tài chính.
+::::
 
 ## 2. Case study: thang máy giờ cao điểm
 
-**Ý chính:** toà nhà đông người, chỉ hai thang, sáng nào cũng quá tải, nhiều người chấm công muộn. Cách rẻ nhất hoá ra không phải lắp thêm thang.
+**Ý chính:** toà nhà hai thang, sáng nào cũng quá tải, nhiều người chấm công muộn; cách rẻ nhất không phải lắp thêm thang.
 
 ### 2.1 Vấn đề này của ai
 
-**Ý chính:** liệt kê stakeholder trước khi nghĩ giải pháp, vì người trả tiền và người dùng thường không phải một người.
-
-Ở đây: nhân viên (đi thang), ban quản lý (nhận phàn nàn), chủ toà nhà (trả tiền lắp thang), công ty thuê văn phòng (đặt giờ chấm công).
-
-Một bức tranh vui: bố mẹ (người mua) nhìn ngang thấy đồ chơi treo nôi rất đẹp, em bé (người dùng) nằm dưới chỉ thấy... đáy của chúng.
+Stakeholder: nhân viên (đi thang), ban quản lý (nhận phàn nàn), chủ toà nhà (trả tiền lắp thang), công ty thuê (đặt giờ chấm công).
 
 :::pitfall[Người trả tiền và người dùng có kỳ vọng khác nhau]{level=mid}
-Trong B2B, client (giám đốc, phòng mua sắm) cần báo cáo và kiểm soát; user (nhân viên dùng hằng ngày) cần thao tác nhanh. Bắt nhập thêm 5 trường cho báo cáo đẹp có thể làm user ghét sản phẩm. Hỏi trước: vấn đề của ai, ai đo thành công, ai trả tiền, ai chịu hậu quả; không trả lời được thì vấn đề chưa được định nghĩa.
+B2B: client (giám đốc, phòng mua sắm) cần báo cáo; user cần thao tác nhanh. Hỏi: của ai, ai đo thành công, ai trả tiền, ai chịu hậu quả.
 :::
+
+::::deep[Người mua khác người dùng]
+- Bức tranh vui: bố mẹ (người mua) nhìn ngang thấy đồ chơi treo nôi rất đẹp, em bé (người dùng) nằm dưới chỉ thấy... đáy của chúng.
+- Bắt user nhập thêm 5 trường cho báo cáo đẹp có thể làm họ ghét sản phẩm.
+- Không trả lời được bốn câu hỏi trên thì vấn đề chưa được định nghĩa.
+::::
 
 ### 2.2 Causal diagram
 
-**Ý chính:** causal diagram (sơ đồ nhân quả) phân rã triệu chứng thành nguyên nhân nối bằng VÀ/HOẶC. Các lá là giải pháp ứng viên để so chi phí.
+**Causal diagram** (sơ đồ nhân quả) phân rã triệu chứng thành nguyên nhân nối bằng VÀ/HOẶC; các lá là giải pháp để so chi phí.
 
 ```mermaid
 flowchart TD
@@ -146,40 +156,46 @@ flowchart TD
   N --> S4[Gương, TV tin tức ở sảnh]
 ```
 
+| Hướng | Tác động | Chi phí, thời gian | Trong phần mềm |
+| --- | --- | --- | --- |
+| Nâng cấp, lắp thêm thang | Capacity | Rất cao, tháng đến năm | Scale out, máy to hơn |
+| Giãn giờ chấm công (8:00–9:30) | Demand | Gần như 0, một tuần | Rate limit, queue san tải, batch lệch giờ, TTL jitter |
+| Gương, TV ở sảnh | Perception | Thấp, một ngày | Skeleton UI, `202 Accepted` kèm trạng thái job, optimistic UI |
+
+Thứ tự hay dùng: san demand trước, đổi perception phần còn lại, tăng capacity khi đã đo và hai cách kia không đủ.
+
+::::deep[Đọc sơ đồ và chọn hướng cho tải cao]
 Đọc: "bực bội" = *chờ lâu* **VÀ** *không có gì làm*; "chờ lâu" = *phục vụ chậm* **VÀ** *quá đông*; "phục vụ chậm" = *chạy chậm* **HOẶC** *quá ít thang*.
 
-| Hướng | Tác động vào | Chi phí | Thời gian |
-| --- | --- | --- | --- |
-| Nâng cấp thang | Capacity | Rất cao | Tháng |
-| Lắp thêm thang | Capacity | Rất cao, có khi không làm được | Tháng đến năm |
-| Giãn giờ chấm công (8:00–9:30) | Demand | Gần như 0 | Một tuần |
-| Gương, TV ở sảnh | Perception | Thấp | Một ngày |
-
-**Giải pháp rẻ nhất thường đến từ demand hoặc perception, không phải capacity.** Ánh xạ sang phần mềm:
-
-- *Thêm thang* = scale out, mua máy to hơn.
-- *Giãn giờ chấm công* = rate limiting, queue để san tải (load levelling), batch chạy lệch giờ, jitter cho TTL cache (thêm thời gian ngẫu nhiên để các key không hết hạn cùng lúc).
-- *Gương ở sảnh* = progress indicator, skeleton UI, trả `202 Accepted` kèm trạng thái job, optimistic UI.
-
 :::tradeoff[Tăng capacity, giảm demand hay đổi perception]{level=senior}
-- **Tăng capacity** (pod, replica, máy to): hiệu quả ngay, nhưng tốn tiền liên tục và chỉ dời giới hạn.
-- **San demand** (rate limit, queue, batch lệch giờ, cache, TTL jitter): rẻ, rất hợp tải gai nhọn; đổi lại độ trễ cao hơn hoặc một số request bị giới hạn.
-- **Đổi perception** (progress, `202 Accepted` + polling, dữ liệu cũ có nhãn thời gian): gần như miễn phí, vô dụng nếu người dùng cần kết quả ngay.
+| Hướng | Được | Mất |
+| --- | --- | --- |
+| **Tăng capacity** | Hiệu quả ngay | Tốn tiền liên tục, chỉ dời giới hạn |
+| **San demand** | Rẻ, rất hợp tải gai nhọn | Độ trễ cao hơn, một số request bị giới hạn |
+| **Đổi perception** | Gần như miễn phí | Vô dụng nếu người dùng cần kết quả ngay |
 
-Hỏi: tải cao liên tục hay vài phút mỗi ngày? Cần kết quả ngay hay chỉ cần biết đang xử lý? Thường kết hợp: san demand trước, đổi perception phần còn lại, tăng capacity khi đã đo và hai cách kia không đủ.
 :::
+
+- Lắp thêm thang có khi không làm được; nâng cấp thang mất vài tháng.
+- Load levelling: dùng queue để san tải. Perception còn có progress indicator.
+- TTL jitter: thêm thời gian ngẫu nhiên để các key không hết hạn cùng lúc.
+- Capacity là pod, replica, máy to. Demand gồm rate limit, queue, batch lệch giờ, cache, TTL jitter. Perception gồm progress, `202 Accepted` + polling, dữ liệu cũ có nhãn thời gian.
+- Câu cần hỏi: tải cao liên tục hay vài phút mỗi ngày? Người dùng cần kết quả ngay hay chỉ cần biết đang xử lý?
+::::
 
 ## 3. Quy trình giải quyết vấn đề
 
-**Ý chính:** bảy bước, từ định nghĩa có con số đến kiểm chứng bằng dữ liệu và trình bày. Đây là quy trình năm bước kiểu McKinsey cộng hai bước cuối kỹ sư hay quên.
+**Ý chính:** bảy bước, từ định nghĩa có con số đến kiểm chứng bằng dữ liệu và trình bày.
 
-1. **Định nghĩa vấn đề**: một câu, có stakeholder, có con số. "p99 của API tìm kiếm là 4 s vào 9–10 giờ sáng, mục tiêu dưới 800 ms" tốt hơn "tìm kiếm chậm".
-2. **Phân rã thành các issue**: dùng cây như causal diagram. Các nhánh nên MECE (không chồng lấn, không bỏ sót).
-3. **Loại issue không quan trọng**: 80/20, giữ nhánh có khả năng đóng góp phần lớn.
-4. **Phân tích và lập kế hoạch**: mỗi nhánh có giả thuyết gì, cần dữ liệu gì để kiểm, ai làm, bao lâu.
-5. **Thực hiện**: đo, thử nghiệm, làm PoC.
-6. **Kiểm chứng bằng dữ liệu**: số trước/sau, không phải "cảm giác".
-7. **Trình bày và chia sẻ**: ADR, postmortem, tin nhắn top-down.
+| # | Bước | Làm gì |
+| --- | --- | --- |
+| 1 | Định nghĩa | "p99 của API tìm kiếm là 4 s vào 9–10 giờ sáng, mục tiêu dưới 800 ms", không phải "tìm kiếm chậm" |
+| 2 | Phân rã | Cây như causal diagram, nhánh MECE |
+| 3 | Loại issue phụ | 80/20 |
+| 4 | Phân tích, kế hoạch | Giả thuyết, dữ liệu cần, ai làm, bao lâu |
+| 5 | Thực hiện | Đo, thử, làm PoC |
+| 6 | Kiểm chứng | Số trước/sau, không phải "cảm giác" |
+| 7 | Trình bày | ADR, postmortem, top-down |
 
 ```mermaid
 flowchart LR
@@ -192,40 +208,47 @@ flowchart LR
   F -- giả thuyết sai --> B
 ```
 
-Trong phỏng vấn system design, bước 1 chính là làm rõ yêu cầu: chọn tối đa ba functional requirement và biến tính từ thành con số. Chi tiết ở [Phỏng vấn system design: quy trình và yêu cầu](/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
+Trong phỏng vấn system design, bước 1 chính là làm rõ yêu cầu ([quy trình và yêu cầu](/posts/phong-van-system-design-quy-trinh-va-yeu-cau)).
+
+::::deep[Nguồn quy trình và bước 1 khi phỏng vấn]
+- Đây là quy trình năm bước kiểu McKinsey cộng hai bước cuối kỹ sư hay quên (kiểm chứng, trình bày).
+- MECE: không chồng lấn, không bỏ sót.
+- Khi phỏng vấn: chọn tối đa ba functional requirement và biến tính từ thành con số.
+::::
 
 ### 3.1 Checklist tư duy phản biện cho bước 1
 
-**Ý chính:** problem statement tốt trả lời được mục tiêu, phạm vi, ràng buộc, giả định và câu hỏi thật sau yêu cầu.
+Trả lời được: mục tiêu, phạm vi, ràng buộc, giả định, stakeholder, timeline, nỗ lực trước đây, và **câu hỏi thật**: người đòi "thêm Redis" thường muốn "trang chủ load dưới 1 giây".
 
+Bug "không tái hiện được" hay nằm ở **input ẩn** (config, giờ hệ thống, timezone của JVM, cache); sự cố lan rộng hay nằm ở **output ẩn** (log, event, email, side effect).
+
+::::deep[Chi tiết từng mục checklist]
 - **Mục tiêu**: thành công trông thế nào, đo bằng gì.
 - **Phạm vi**: cái gì trong, cái gì ngoài.
 - **Ràng buộc**: ngân sách, deadline, công nghệ bắt buộc, quy định.
 - **Giả định**: những gì đang coi là đúng mà chưa kiểm tra.
 - **Stakeholder** và **timeline**.
-- **Câu hỏi thật**: người yêu cầu "thêm Redis" thật ra muốn gì? Thường là "trang chủ load dưới 1 giây".
 - **Nỗ lực trước đây**: ai đã thử gì, vì sao không thành.
 - **Lăng kính mới**: nhìn từ phía người dùng, vận hành, chi phí.
 - **Nguyên nhân gốc**: triệu chứng hay nguyên nhân?
-
-Để ý **input ẩn** (config, giờ hệ thống, timezone của JVM, dữ liệu trong cache) và **output ẩn** (log, event, email, side effect lên hệ thống khác). Hãy vẽ chúng thành mũi tên nét đứt quanh Input → Processor → Output. Bug "không tái hiện được" hay nằm ở input ẩn; sự cố lan rộng hay nằm ở output ẩn.
+- Output ẩn gồm cả side effect lên hệ thống khác.
+- Vẽ input ẩn và output ẩn thành mũi tên nét đứt quanh Input → Processor → Output.
+::::
 
 ### 3.2 Ba cái bẫy thường gặp
 
-**Ý chính:** nhảy vào giải pháp quá sớm, giải sai vấn đề, và chỉ tìm đáp án trong "chiếc hộp" mình biết.
-
-**Nhảy vào giải pháp quá sớm.** Theo Kahneman, não có System 1 (nhanh, phản xạ) và System 2 (chậm, có chủ đích). Sự cố lúc 2 giờ sáng cần phản xạ (rollback trước, hỏi sau); thiết kế lại hệ thống cần chậm.
-
-:::pitfall[Nhảy vào giải pháp trước khi hiểu vấn đề]{level=mid}
-Dấu hiệu: câu đầu tiên trong cuộc họp là tên công nghệ ("dùng Kafka", "thêm Redis", "tách microservice"). Hậu quả: tối ưu thứ không phải nút thắt, thêm một hệ thống phải vận hành, vấn đề thật vẫn còn.
-
-Cách tránh: bắt buộc viết problem statement có con số và stakeholder trước khi bàn giải pháp. Với sự cố, tách "giảm thiệt hại ngay" (phản xạ, như rollback) khỏi "sửa tận gốc" (chậm, có dữ liệu).
-:::
-
-**Giải sai vấn đề.** Hai tuần tối ưu query, p99 từ 400 ms xuống 120 ms, người dùng vẫn than vì thời gian thật nằm ở 6 MB JavaScript. Cách tránh: đo từ góc người dùng trước.
+| Bẫy | Dấu hiệu | Cách tránh |
+| --- | --- | --- |
+| **Nhảy vào giải pháp sớm** | Câu đầu cuộc họp là tên công nghệ ("dùng Kafka", "tách microservice") | Viết problem statement trước |
+| **Giải sai vấn đề** | Tối ưu query p99 từ 400 ms xuống 120 ms, người dùng vẫn than vì 6 MB JavaScript | Đo từ góc người dùng trước |
+| **Không mở rộng vấn đề** | Team chỉ biết Java: mọi thứ thành "thêm một service Java" | Xét một index, cấu hình CDN, đổi quy trình, hoặc không làm gì |
 
 ::::deep[Boxing, cờ vua, bóng đá và các ví dụ tối ưu sai chỗ]
+Theo Kahneman, não có System 1 (nhanh, phản xạ) và System 2 (chậm, có chủ đích). Sự cố lúc 2 giờ sáng cần phản xạ (rollback trước, hỏi sau); thiết kế lại hệ thống cần chậm. Ví dụ "giải sai vấn đề" ở trên mất hai tuần tối ưu; dấu hiệu nhảy sớm còn có "thêm Redis".
+
 Có thể ví hai chế độ suy nghĩ như boxing và cờ vua, hay bóng đá: thoát pressing phải nhanh theo phản xạ, có khoảng trống rồi thì bình tĩnh chọn đường chuyền quyết định.
+
+Nhảy vào giải pháp sớm dẫn tới: tối ưu thứ không phải nút thắt, thêm một hệ thống phải vận hành, vấn đề thật vẫn còn. Với sự cố, tách "giảm thiệt hại ngay" (phản xạ, như rollback) khỏi "sửa tận gốc" (chậm, có dữ liệu).
 
 :::pitfall[Tối ưu đúng kỹ thuật cho sai vấn đề]{level=mid}
 Giải pháp xuất sắc về kỹ thuật vẫn có thể không đóng khoảng cách nào cho stakeholder:
@@ -238,41 +261,54 @@ Cách tránh: đo từ góc nhìn người dùng trước, bằng RUM (đo trên
 :::
 ::::
 
-**Không chịu mở rộng vấn đề.** Team chỉ biết Java thì mọi vấn đề đều thành "thêm một service Java". Đáp án đơn giản hơn thường nằm ngoài hộp: một index, cấu hình CDN, đổi quy trình nghiệp vụ, hoặc không làm gì.
-
 ## 4. Bộ công cụ
 
 **Ý chính:** 5 Whys tìm gốc, Cartesian doubt và Socratic questions thử giả định, 80/20 bỏ nhánh phụ, Seven-So-What lường hệ quả.
 
-| Công cụ | Dùng để | Câu hỏi mẫu |
-| --- | --- | --- |
-| 5 Whys | Tìm nguyên nhân gốc hoặc mục tiêu thật | "Vì sao?" lặp lại đến khi chạm thứ sửa được ở mức hệ thống |
-| Cartesian doubt | Nghi ngờ giả định | "Điều này chắc chắn đúng không? Bằng chứng ở đâu?" |
-| Socratic questions | Mở rộng hiểu biết, sửa giả định | "Nếu điều đó đúng thì điều gì khác cũng phải đúng?" |
-| 80/20 (Pareto) | Bỏ các issue không quan trọng | "20% nguyên nhân nào gây 80% thời gian chờ?" |
-| Seven-So-What | Đánh giá hệ quả của giải pháp | "Làm vậy thì sao? Rồi sao nữa?" lặp vài lần |
+| Công cụ | Câu hỏi mẫu |
+| --- | --- |
+| 5 Whys | "Vì sao?" lặp lại đến thứ sửa được ở mức hệ thống |
+| Cartesian doubt | "Chắc chắn đúng không? Bằng chứng đâu?" |
+| Socratic questions | "Nếu đúng thì điều gì khác cũng phải đúng?" |
+| 80/20 (Pareto) | "20% nguyên nhân nào gây 80% thời gian chờ?" |
+| Seven-So-What | "Làm vậy thì sao? Rồi sao nữa?" |
 
-### 4.1 Ví dụ 5 Whys trên một sự cố backend
+::::deep[Mỗi công cụ dùng để làm gì]
+| Công cụ | Dùng để |
+| --- | --- |
+| 5 Whys | Tìm nguyên nhân gốc hoặc mục tiêu thật |
+| Cartesian doubt | Nghi ngờ giả định |
+| Socratic questions | Mở rộng hiểu biết, sửa giả định |
+| 80/20 (Pareto) | Bỏ các issue không quan trọng |
+| Seven-So-What | Đánh giá hệ quả của giải pháp, hỏi lặp vài lần |
+::::
 
-**Ý chính:** khách bị trừ tiền hai lần; gốc là giả định sai lúc thiết kế ("client không retry"), không phải cổng thanh toán chậm.
+### 4.1 Ví dụ 5 Whys: khách bị trừ tiền hai lần
 
-1. Vì sao? Có hai bản ghi payment cho cùng một đơn.
-2. Vì sao hai bản ghi? Client gửi lại request sau khi timeout 10 giây.
-3. Vì sao timeout? Cổng thanh toán mất 12 giây lúc chậm.
-4. Vì sao request thứ hai tạo payment mới? API không có idempotency key, bảng payment không có unique constraint theo order.
-5. Vì sao không có? Thiết kế giả định "client không bao giờ retry".
+| Vì sao | Trả lời |
+| --- | --- |
+| 1 | Hai bản ghi payment cho một đơn |
+| 2 | Client gửi lại sau timeout 10 giây |
+| 3 | Cổng thanh toán mất 12 giây lúc chậm |
+| 4 | Không idempotency key, không unique constraint theo order |
+| 5 | Thiết kế giả định "client không bao giờ retry" |
 
-Sửa: Idempotency-Key + unique constraint (xem [Idempotency trong hệ thống phân tán](/posts/idempotency-trong-he-thong-phan-tan)), và thêm câu "retry thì sao?" vào checklist thiết kế mọi API ghi. Đặt 5 Whys vào một postmortem blameless đầy đủ (dòng thời gian, ảnh hưởng, action item có owner và hạn) có ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
+Sửa: Idempotency-Key + unique constraint ([Idempotency trong hệ thống phân tán](/posts/idempotency-trong-he-thong-phan-tan)); thêm "retry thì sao?" vào checklist mọi API ghi.
 
+::::deep[Gốc tốt và postmortem]
 :::pitfall[5 Whys dừng lại ở "lỗi do người"]{level=senior}
-Kết thúc bằng "vì dev A quên kiểm tra" là chưa đến gốc. Hỏi tiếp: vì sao hệ thống cho phép quên mà không ai phát hiện — thiếu test, constraint ở DB, checklist review hay alert? Gốc tốt sửa được ở mức hệ thống hoặc quy trình, để người sau không thể mắc lại. Sự cố thường có nhiều nhánh nguyên nhân, nên kết hợp 5 Whys với causal diagram.
+"Vì dev A quên kiểm tra" chưa phải gốc. Hỏi tiếp: vì sao hệ thống cho phép quên (thiếu test, constraint DB, checklist review, alert)?
 :::
+
+- Gốc của ví dụ là giả định sai lúc thiết kế, không phải cổng thanh toán chậm.
+- Sự cố thường nhiều nhánh nguyên nhân, nên kết hợp 5 Whys với causal diagram.
+- Gốc tốt sửa được ở mức hệ thống hoặc quy trình, để người sau không thể mắc lại.
+- Đặt 5 Whys vào một postmortem blameless đầy đủ (dòng thời gian, ảnh hưởng, action item có owner và hạn) có ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
+::::
 
 ### 4.2 Seven-So-What trên một giải pháp
 
-**Ý chính:** hỏi "rồi sao?" lặp lại trên một đề xuất để lộ ra hệ quả xấu trước khi làm.
-
-Đề xuất "thêm cache Redis cho API chi tiết sản phẩm" lộ ra: dữ liệu cũ, phải invalidate, thêm hệ thống vận hành, tải đổ về DB khi Redis chết.
+Hỏi "rồi sao?" lặp lại để lộ hệ quả xấu trước khi làm. "Thêm Redis cho API chi tiết sản phẩm" lộ ra: dữ liệu cũ, phải invalidate, thêm hệ thống vận hành, tải đổ về DB khi Redis chết. Chúng vào cột "harmful effects" của công thức ideality ([phần 2](/posts/phan-tich-trade-off-nhu-senior)).
 
 ::::deep[Chuỗi Seven-So-What đầy đủ cho đề xuất thêm Redis]
 - So what? Đọc nhanh hơn, DB nhẹ hơn.
@@ -282,13 +318,11 @@ Kết thúc bằng "vì dev A quên kiểm tra" là chưa đến gốc. Hỏi ti
 - So what? Redis chết thì toàn bộ tải đổ về DB đúng lúc cao điểm...
 ::::
 
-Các hệ quả này vào cột "harmful effects" khi chấm phương án bằng công thức ideality ([phần 2](/posts/phan-tich-trade-off-nhu-senior)).
-
 ### 4.3 Các framework khác và vài thói quen
 
-**Ý chính:** framework chỉ là khung; thói quen đáng giữ là nói top-down (kết luận trước) và lập luận từ first principles.
-
 ::::deep[Systems engineering, PDSA, TRIZ, pyramid principle, first principles và câu "của Einstein"]
+Framework chỉ là khung; thói quen đáng giữ là nói top-down (kết luận trước) và lập luận từ first principles.
+
 - **Systems engineering**, **PDSA** (Plan–Do–Study–Act, vòng lặp cải tiến liên tục), **TRIZ** (lý thuyết giải quyết vấn đề sáng tạo, [phần 2](/posts/phan-tich-trade-off-nhu-senior) dùng một số ý của nó). Không framework nào thay được luyện tập.
 - **Giao tiếp top-down** (pyramid principle): kết luận trước, lý do và dữ liệu sau. Người nghe nắm ý ngay; người nói buộc phải hiểu chính xác vấn đề và cắt phần thừa.
 - **First-principles thinking**: lập luận từ sự thật cơ bản (một ổ SSD làm được bao nhiêu IOPS, một round-trip mạng mất bao lâu) thay vì bắt chước "công ty X làm vậy".
@@ -306,21 +340,24 @@ Nhưng không có nguồn đáng tin nào trong bài viết hay thư từ của 
 
 ## 5. Checklist cho kỹ sư backend
 
-**Ý chính:** review thiết kế phân tán bằng năm câu (order, duplication, relationship, direction, consistency) và ba câu tư duy (misconception, assumption, expectation).
+**Ý chính:** review thiết kế phân tán bằng năm câu hỏi, rồi soát ba thứ trong đầu: misconception, assumption, expectation.
 
 | Mục | Câu hỏi | Ví dụ lỗi |
 | --- | --- | --- |
-| **Order** | Thứ tự có được đảm bảo không? Cần trong phạm vi nào? | `OrderCancelled` đến trước `OrderCreated` ở consumer vì khác partition |
-| **Duplication** | Message, request, job chạy hai lần thì sao? | Retry tạo hai payment; Kafka at-least-once xử lý trùng |
-| **Relationship** | Dữ liệu liên quan thế nào, ai sở hữu, xoá một bên thì bên kia ra sao? | Xoá user nhưng còn booking trỏ tới; hai service cùng ghi một bảng |
-| **Direction** | Ai gọi ai, phụ thuộc theo chiều nào? Có vòng không? | A gọi B, B lại gọi A lấy dữ liệu, tạo vòng timeout |
-| **Consistency** | Sync hay async? Chấp nhận lệch bao lâu? | Đọc replica ngay sau khi ghi primary, người dùng không thấy thay đổi của mình |
+| **Order** | Thứ tự có được đảm bảo, trong phạm vi nào? | `OrderCancelled` đến trước `OrderCreated` vì khác partition |
+| **Duplication** | Chạy hai lần thì sao? | Retry tạo hai payment; Kafka at-least-once xử lý trùng |
+| **Relationship** | Ai sở hữu dữ liệu, xoá một bên thì sao? | Xoá user còn booking trỏ tới; hai service cùng ghi một bảng |
+| **Direction** | Ai gọi ai, có vòng không? | A gọi B, B gọi lại A, tạo vòng timeout |
+| **Consistency** | Sync hay async, lệch bao lâu? | Đọc replica ngay sau ghi primary, không thấy thay đổi của mình |
 
-- **Misconception**: hiểu sai khái niệm (nghĩ `@Transactional` bao luôn việc gửi message Kafka).
-- **Assumption**: giả định không ai kiểm tra ("client không retry", "giờ server là giờ Việt Nam").
-- **Expectation**: kỳ vọng không được nói ra ("realtime", "không mất dữ liệu").
+Soát thêm **misconception** (nghĩ `@Transactional` bao luôn việc gửi Kafka), **assumption** ("client không retry") và **expectation** không nói ra ("realtime"). Dán năm câu vào template design doc hoặc PR description.
 
-Mẹo: dán năm câu vào template design doc hoặc PR description để bắt lỗi ở giai đoạn rẻ nhất. Câu Consistency dẫn thẳng tới CAP và PACELC (khi partition chọn C hay A, lúc bình thường chọn latency hay consistency), giải thích ở [Nguyên tắc thiết kế: CAP, scalability, performance, availability](/posts/nguyen-tac-scalability-performance-availability).
+::::deep[Ba thứ cần soát và CAP, PACELC]
+- **Misconception**: hiểu sai khái niệm. **Assumption**: giả định không ai kiểm ("giờ server là giờ Việt Nam"). **Expectation**: kỳ vọng không nói ra ("không mất dữ liệu").
+- Dán checklist vào design doc để bắt lỗi ở giai đoạn rẻ nhất. Order còn hỏi: cần thứ tự trong phạm vi nào? Relationship: dữ liệu liên quan thế nào?
+
+Câu Consistency dẫn thẳng tới CAP và PACELC (khi partition chọn C hay A, lúc bình thường chọn latency hay consistency), giải thích ở [Nguyên tắc thiết kế: CAP, scalability, performance, availability](/posts/nguyen-tac-scalability-performance-availability).
+::::
 
 ## Bài tập
 
@@ -376,11 +413,12 @@ Nguyên nhân gốc: giả định số instance không được ghi lại và k
 
 ## Ghi nhớ
 
-- Phát biểu được định nghĩa "vấn đề" và ba cách đóng khoảng cách, mỗi cách một ví dụ.
-- Vẽ được causal diagram cho một tình huống quá tải và xếp các lá vào capacity, demand, perception.
-- Viết được problem statement một câu có stakeholder và con số trước khi nhắc tên công nghệ.
-- Biết khi nào 5 Whys chưa đến gốc ("lỗi do người") và vì sao cần causal diagram đi kèm.
-- Nhớ năm câu review hệ phân tán: order, duplication, relationship, direction, consistency.
+- [ ] Vấn đề = khoảng cách cảm nhận và kỳ vọng; ba cách đóng.
+- [ ] Causal diagram: xếp lá vào capacity, demand, perception.
+- [ ] Problem statement có stakeholder và con số, trước tên công nghệ.
+- [ ] Đo từ góc người dùng trước khi tối ưu.
+- [ ] Sự cố: giảm thiệt hại trước, sửa gốc sau; 5 Whys không dừng ở "lỗi do người".
+- [ ] Review phân tán: order, duplication, relationship, direction, consistency.
 
 ## Từ vựng tiếng Anh
 

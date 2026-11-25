@@ -11,17 +11,17 @@ tags: [system-design, grpc, protobuf, rest, http2, serialization]
 
 > Cụm bài **Giao tiếp trong system design**: **1. Đường đi của một message, REST hay gRPC** · [2. Bất đồng bộ, realtime và case study phát hiện gian lận](/posts/giao-tiep-realtime-va-message-broker)
 
-Chọn cách giao tiếp giữa các thành phần là quyết định kiến trúc khó đổi nhất sau database. Bài này tách một lần gọi thành từng tầng để biết mỗi tầng quyết định điều gì, rồi đi vào hai lựa chọn đồng bộ hay gặp nhất: định dạng dữ liệu (JSON hay Protobuf) và giao thức giữa backend (REST hay gRPC).
+Cách các thành phần nói chuyện với nhau là quyết định kiến trúc khó đổi nhất sau database. Bài này tách một lần gọi thành từng tầng, rồi đi vào hai lựa chọn đồng bộ hay gặp nhất: JSON hay Protobuf, REST hay gRPC.
 
 :::summary
-- Năm điều cân nhắc: **delivery guarantee, tương thích khi đổi interface, hiệu năng, xử lý lỗi, bảo mật**. Trong thực tế, đừng đặt hiệu năng lên đầu.
-- Một message đi qua: logic → serialization → protocol → mô hình xử lý (threading) → network I/O, và ngược lại ở phía nhận.
-- Reactor pattern tách việc chờ I/O (event loop) khỏi việc tính toán (worker pool). Nó **không** phải Actor model như nhiều nơi vẫn ghi.
-- JSON dễ đọc, dễ tương thích; Protobuf nhỏ và nhanh nhưng cần schema. Luật vàng của Protobuf: **không bao giờ đổi số thứ tự hay kiểu của field đã có**.
-- REST cho API công khai và trình duyệt; gRPC cho service nội bộ cần nhanh, cần streaming, cần hợp đồng chặt.
-- Bẫy số 1: gRPC trên Kubernetes qua Service thường không cân bằng tải theo request, vì một connection HTTP/2 sống lâu bám vào một pod.
+- Năm điều cân nhắc: **delivery guarantee, tương thích, hiệu năng, xử lý lỗi, bảo mật**.
+- Message đi qua: logic → serialization → protocol → mô hình xử lý → network I/O.
+- Reactor tách chờ I/O khỏi tính toán; nó **không** phải Actor model.
+- Protobuf: **không bao giờ đổi số thứ tự hay kiểu của field đã có**.
+- REST cho API công khai; gRPC cho service nội bộ cần nhanh, streaming.
+- Bẫy số 1: gRPC qua Service của Kubernetes dồn vào một pod.
 
-**Hình dung:** gửi một kiện hàng: đóng gói (serialization), chọn hãng vận chuyển (protocol), nhân viên kho (threading), xe chở (network I/O). Mỗi khâu chậm hay hỏng đều làm kiện hàng trễ, nhưng vì những lý do khác nhau.
+**Hình dung:** gửi kiện hàng: đóng gói (serialization), hãng vận chuyển (protocol), nhân viên kho (threading), xe chở (network I/O).
 :::
 
 ::::sheet
@@ -93,19 +93,21 @@ REST hợp API công khai và trình duyệt; **gRPC** (HTTP/2 + Protobuf) hợp
 
 ## 1. Năm điều cần cân nhắc
 
-**Ý chính:** khi hai thành phần nói chuyện, hãy hỏi: message có tới được không (delivery guarantee), đổi interface có làm vỡ bên kia không (tương thích), nhanh và tiết kiệm tới đâu (hiệu năng), lỗi thì sao (xử lý lỗi), ai được nghe (bảo mật).
+**Ý chính:** hỏi năm câu trước khi chọn công nghệ, và hiệu năng không phải câu đầu tiên.
 
-- **Delivery guarantee:** gọi đồng bộ không retry là *at-most-once* (tối đa một lần, có thể mất). Có retry thành *at-least-once* (có thể trùng). Muốn hiệu quả như *exactly-once* thì bên nhận phải idempotent (xem [idempotency trong hệ phân tán](/posts/idempotency-trong-he-thong-phan-tan)).
-- **Tương thích:** client cũ và server mới phải sống chung trong lúc triển khai cuốn chiếu (rolling deploy).
-- **Hiệu năng, hiệu quả:** latency, throughput, CPU cho serialize, băng thông.
-- **Xử lý lỗi:** timeout, retry, mã lỗi rõ ràng, circuit breaker.
-- **Bảo mật:** TLS hoặc mTLS giữa service, xác thực, phân quyền.
+| Cân nhắc | Câu hỏi |
+| --- | --- |
+| **Delivery guarantee** | Không retry là *at-most-once* (có thể mất); có retry là *at-least-once* (có thể trùng); muốn như *exactly-once* thì bên nhận phải idempotent ([idempotency trong hệ phân tán](/posts/idempotency-trong-he-thong-phan-tan)) |
+| **Tương thích** | Client cũ và server mới sống chung được trong lúc rolling deploy? |
+| **Hiệu năng** | Latency, throughput, CPU cho serialize, băng thông |
+| **Xử lý lỗi** | Timeout, retry, mã lỗi rõ ràng, circuit breaker |
+| **Bảo mật** | TLS hoặc mTLS giữa service, xác thực, phân quyền |
 
-Điểm cần nhấn mạnh: **trong thực tế đừng đặt hiệu năng lên đầu.** Một giao thức nhanh hơn 20% mà đội không debug được thì là lựa chọn tồi.
+Một giao thức nhanh hơn 20% mà đội không debug được là lựa chọn tồi.
 
 ## 2. Đường đi của một message
 
-**Ý chính:** mỗi lần gọi đi qua cùng một chuỗi tầng ở hai phía, và mỗi tầng gánh một mối lo khác nhau. Khi chọn công nghệ, quyết định theo thứ tự: mô hình network I/O → mô hình xử lý → protocol → serialization.
+**Ý chính:** mỗi tầng gánh một mối lo; chọn theo thứ tự network I/O → mô hình xử lý → protocol → serialization.
 
 ```mermaid
 flowchart LR
@@ -133,47 +135,52 @@ flowchart LR
 | Mô hình xử lý | Hiệu năng | Thread-per-request, Reactor, virtual thread |
 | Network I/O | Hiệu quả | Blocking, non-blocking, multiplexing (epoll) |
 
-**Network I/O.** Năm mô hình I/O của Unix và epoll đã có bài riêng: [I/O model, epoll và file descriptor](/posts/io-model-epoll-va-file-descriptor). Điều cần nhớ ở đây: *multiplexing I/O* (một system call theo dõi nhiều kết nối) là nền của mọi server chịu tải cao.
+**Network I/O:** *multiplexing I/O* (một system call theo dõi nhiều kết nối) là nền của mọi server tải cao ([I/O model, epoll và file descriptor](/posts/io-model-epoll-va-file-descriptor)).
 
-**Mô hình xử lý.** Có hai kiểu chính:
+**Mô hình xử lý:**
 
-- **Thread-per-request (truyền thống):** mỗi request một thread, thread vừa đọc socket (blocking) vừa xử lý. Đơn giản, nhưng số thread bị giới hạn bởi pool, và nhiều thread thì tốn context switch.
-- **Reactor:** tách việc chờ I/O khỏi việc tính toán. *Main reactor* nhận kết nối mới; *sub reactor* (event loop) theo dõi đọc/ghi trên nhiều kết nối; việc decode, tính toán, encode được giao cho *worker pool*. Netty, Nginx, Redis đều theo kiểu này.
-
-Virtual thread của Java 21 là con đường thứ ba: viết code kiểu blocking, runtime tự multiplex lên epoll. Chi tiết Tomcat, Netty và virtual thread ở [bài I/O model](/posts/io-model-epoll-va-file-descriptor).
+| Mô hình | Cách chạy |
+| --- | --- |
+| Thread-per-request | Mỗi request một thread blocking; giới hạn bởi pool |
+| Reactor (Netty, Nginx, Redis) | Event loop theo dõi I/O, *worker pool* tính toán |
+| Virtual thread (Java 21) | Code blocking, runtime multiplex lên epoll |
 
 :::pitfall[Reactor pattern không phải Actor model]{level=senior}
-Hay gặp cách gọi "Reactor pattern (Actor model)". Đây là hai thứ khác nhau:
-
-- **Reactor:** một mẫu xử lý I/O. Event loop chờ sự kiện sẵn sàng trên nhiều kết nối và gọi handler tương ứng. Đơn vị là **kết nối và sự kiện I/O**.
-- **Actor model:** một mô hình lập trình đồng thời. Mỗi actor có trạng thái riêng và một hộp thư, chỉ giao tiếp bằng cách gửi message, xử lý từng message một (Akka, Erlang). Đơn vị là **actor và message nghiệp vụ**.
-
-Một hệ thống actor có thể chạy trên nền reactor, nhưng gọi chúng là một là sai. Nói nhầm trong phỏng vấn dễ bị hỏi vặn.
+Reactor là mẫu xử lý I/O trên nhiều **kết nối**. Actor là mô hình lập trình đồng thời: mỗi actor có hộp thư, xử lý từng **message** một (Akka, Erlang).
 :::
 
-**Protocol.** HTTP/2 mang lại bốn thứ so với HTTP/1.1: **multiplexing** (nhiều request trên một connection TCP), **nén header** (HPACK), **binary framing**, và server push. Bảng so sánh HTTP/1.1, 2, 3 đầy đủ ở bài [web và HTTP](/posts/web-va-rest-api).
+**Protocol:** HTTP/2 so với HTTP/1.1 có **multiplexing** (nhiều request trên một connection TCP), **nén header** (HPACK), **binary framing** và server push ([web và HTTP](/posts/web-va-rest-api)).
 
 :::til[HTTP/2 server push gần như đã chết]{level=mid}
-Server push hay được liệt kê như một ưu điểm. Thực tế Chrome đã gỡ nó từ bản 106 (năm 2022) vì ít trang dùng đúng và thường đẩy thừa dữ liệu. Muốn server chủ động gửi dữ liệu cho client, hãy dùng thứ khác: Server-Sent Events, WebSocket, hoặc gRPC server streaming. Thay cho push tài nguyên tĩnh, trình duyệt dùng `103 Early Hints`.
+Chrome gỡ từ bản 106 (năm 2022). Server chủ động gửi: Server-Sent Events, WebSocket, gRPC server streaming; tài nguyên tĩnh: `103 Early Hints`.
 :::
+
+::::deep[Thread, Reactor vs Actor và server push]
+- Reactor: *main reactor* nhận kết nối mới; *sub reactor* (event loop) theo dõi đọc/ghi trên nhiều kết nối; *worker pool* lo decode, tính toán, encode. Event loop chờ sự kiện sẵn sàng rồi gọi handler; actor có trạng thái riêng.
+- Thread-per-request: thread vừa đọc socket vừa xử lý; đơn giản, nhưng nhiều thread thì tốn context switch. Chi tiết Tomcat, Netty và virtual thread ở [bài I/O model](/posts/io-model-epoll-va-file-descriptor).
+- Hay gặp cách gọi "Reactor pattern (Actor model)". Đơn vị của Reactor là kết nối và sự kiện I/O; của Actor là actor và message, actor chỉ giao tiếp bằng gửi message. Một hệ thống actor có thể chạy trên nền reactor, nhưng gọi là một là sai; nói nhầm trong phỏng vấn dễ bị hỏi vặn.
+- Server push hay được liệt kê như ưu điểm, nhưng bị gỡ vì ít trang dùng đúng và thường đẩy thừa dữ liệu. Bảng so sánh HTTP/1.1, 2, 3 đầy đủ ở bài web và HTTP.
+::::
 
 ## 3. Serialization: JSON hay Protobuf
 
-**Ý chính:** JSON là text, đọc được, schema tuỳ chọn, tương thích dễ. Protobuf là binary, nhỏ và nhanh hơn nhiều, nhưng cần schema định nghĩa trước, khó debug, và có luật tương thích nghiêm ngặt.
+**Ý chính:** JSON dễ đọc, dễ tương thích; Protobuf nhỏ và nhanh hơn nhiều, đổi lại cần schema và luật tương thích nghiêm.
 
 | | JSON (text) | Protobuf (binary) |
 | --- | --- | --- |
-| Tương thích | Cao: thêm field thoải mái nếu bên đọc bỏ qua field lạ | Cao **nếu giữ luật**; đổi số thứ tự hay kiểu field là vỡ |
-| Độ phức tạp | Thấp, schema tuỳ chọn, đọc bằng mắt được | Cao hơn: cần file `.proto`, sinh code, khó debug |
+| Tương thích | Thêm field thoải mái nếu bên đọc bỏ qua field lạ | Cao **nếu giữ luật** |
+| Độ phức tạp | Thấp, schema tuỳ chọn, đọc bằng mắt được | Cần file `.proto`, sinh code, khó debug |
 | Hiệu năng | Chậm hơn, to hơn | Nhỏ hơn vài lần, parse nhanh hơn |
-| Khi nào dùng | Yêu cầu hiệu năng không quá cao, API công khai | Service nội bộ tải cao, message trong Kafka với schema registry |
+| Khi nào dùng | API công khai, hiệu năng không quá gắt | Service nội bộ tải cao, message Kafka có schema registry |
 
-Luật tương thích của Protobuf, tóm gọn:
+Trên đường truyền, field Protobuf được nhận diện bằng **số thứ tự**, không phải tên:
 
-- Trên đường truyền, field được nhận diện bằng **số thứ tự**, không phải tên. Đổi số = đổi nghĩa dữ liệu.
-- **Thêm** field mới với số mới: an toàn, bên cũ bỏ qua field lạ.
-- **Xoá** field: đánh dấu `reserved` cả số lẫn tên để không ai dùng lại.
-- **Đổi kiểu** field: hầu như luôn vỡ (vài cặp như `int32` và `int64` đọc được nhau nhưng có thể bị cắt số).
+| Thay đổi | Kết quả |
+| --- | --- |
+| Đổi số thứ tự | Đổi nghĩa dữ liệu |
+| **Thêm** field với số mới | An toàn, bên cũ bỏ qua field lạ |
+| **Xoá** field | Đánh dấu `reserved` cả số lẫn tên để không ai dùng lại |
+| **Đổi kiểu** field | Hầu như luôn vỡ (`int32` và `int64` đọc được nhau nhưng có thể bị cắt số) |
 
 ::::deep[Một thay đổi Protobuf an toàn và một thay đổi phá vỡ]
 Phiên bản 1:
@@ -208,40 +215,40 @@ Về phía JSON trong Spring Boot: `ObjectMapper` do Spring Boot cấu hình đ�
 
 ## 4. Giữa backend: REST hay gRPC
 
-**Ý chính:** REST tương thích với mọi thứ (trình duyệt, load balancer, mọi ngôn ngữ) và đủ nhanh cho đa số trường hợp. gRPC nhanh hơn nhờ HTTP/2 và Protobuf, có streaming và hợp đồng chặt, đổi lại cần sinh code và cân bằng tải khó hơn.
+**Ý chính:** REST hợp với mọi thứ và đủ nhanh cho đa số; gRPC nhanh hơn, có streaming, nhưng khó vận hành hơn.
 
 | | REST | gRPC |
 | --- | --- | --- |
-| Tương thích | Trình duyệt, load balancer, công cụ, mọi ngôn ngữ đều hiểu | Trình duyệt cần gRPC-Web và proxy; công cụ ít hơn |
-| Hiệu năng | Thường trên HTTP/1.1 với JSON | HTTP/2, Protobuf, gọi bất đồng bộ, streaming hai chiều |
-| Độ phức tạp | Thấp | Cần file `.proto`, sinh code, quản lý phiên bản schema |
-| Cân bằng tải | Load balancer L4 hay L7 đều được | Cần load balancer L7 hoặc cân bằng phía client |
-| Khi nào dùng | Yêu cầu hiệu năng không quá cao, API công khai | Service nội bộ tải cao, cần streaming, đa ngôn ngữ cần hợp đồng chặt |
+| Tương thích | Mọi trình duyệt, LB, công cụ | Trình duyệt cần gRPC-Web và proxy |
+| Hiệu năng | Thường HTTP/1.1 với JSON | HTTP/2, Protobuf, streaming hai chiều |
+| Độ phức tạp | Thấp | File `.proto`, sinh code |
+| Cân bằng tải | L4 hay L7 đều được | Cần L7 hoặc phía client |
 
-Một hướng giữa: **REST trên HTTP/2** (Spring Boot bật bằng `server.http2.enabled=true`) lấy được multiplexing và nén header mà không đổi cách lập trình.
+Hướng giữa: **REST trên HTTP/2** (`server.http2.enabled=true` trong Spring Boot) có multiplexing và nén header mà không đổi cách lập trình.
 
-:::tradeoff[gRPC nhanh hơn, nhưng cái giá nằm ở vận hành]{level=senior}
-gRPC thắng ở latency và CPU khi gọi nhiều, message nhỏ, và ở streaming. Cái giá:
-
-- Không curl được bằng tay; cần `grpcurl` và bật reflection.
-- Lỗi chỉ có khoảng 16 mã trạng thái (`UNAVAILABLE`, `DEADLINE_EXCEEDED`...), phải ánh xạ cẩn thận từ lỗi nghiệp vụ.
-- Load balancer, API gateway, WAF cũ có thể không hiểu HTTP/2 tới backend.
-- Đội cần quen quy trình sinh code và kiểm tra tương thích schema.
-
-Quy tắc của mình: REST ra ngoài và cho đa số service nội bộ; gRPC cho vài đường gọi nóng (hàng chục nghìn RPS) hoặc khi cần streaming.
-:::
+Quy tắc: REST ra ngoài và cho đa số service nội bộ; gRPC cho vài đường gọi nóng (hàng chục nghìn RPS) hoặc khi cần streaming.
 
 :::pitfall[gRPC trên Kubernetes dồn hết vào một pod]{level=senior}
-Service kiểu `ClusterIP` của Kubernetes cân bằng ở tầng 4, tức là theo **connection**. gRPC giữ một connection HTTP/2 sống lâu và ghép mọi request lên đó. Kết quả: mỗi pod client gắn chặt vào một pod server; scale server lên 10 pod, pod mới vẫn rảnh. L4 và L7 khác nhau thế nào, và idle timeout của LB hay NAT cắt connection sống lâu ra sao, có ở [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
+Service `ClusterIP` cân bằng ở tầng 4, theo **connection**; gRPC ghép mọi request lên một connection HTTP/2 sống lâu. Scale server lên 10 pod, pod mới vẫn rảnh.
 
-Cách sửa:
-
-- **Cân bằng phía client:** dùng headless Service (`clusterIP: None`) để DNS trả về IP của mọi pod, và cấu hình client gRPC dùng chính sách `round_robin`.
-- **Load balancer L7 hoặc service mesh** (Envoy, Linkerd, Istio) cân bằng theo từng request HTTP/2.
-- **Giới hạn tuổi connection** phía server (`MAX_CONNECTION_AGE`) để client định kỳ kết nối lại và rải đều.
-
-gRPC hay được giới thiệu là "hợp Kubernetes, có sẵn cân bằng tải phía client". Đúng là có sẵn, nhưng **phải bật**; mặc định thì không.
+| Cách sửa | Làm gì |
+| --- | --- |
+| Cân bằng phía client | Headless Service (`clusterIP: None`) + chính sách `round_robin` |
+| L7 hoặc service mesh | Envoy, Linkerd, Istio cân bằng theo từng request HTTP/2 |
+| Giới hạn tuổi connection | `MAX_CONNECTION_AGE` để client định kỳ kết nối lại |
 :::
+
+::::deep[Chi tiết cái giá của gRPC và cân bằng tải]
+:::tradeoff[gRPC nhanh hơn, nhưng cái giá nằm ở vận hành]{level=senior}
+Không curl được (cần `grpcurl` và bật reflection); chỉ khoảng 16 mã lỗi (`UNAVAILABLE`, `DEADLINE_EXCEEDED`...); LB, API gateway, WAF cũ có thể không hiểu HTTP/2 tới backend.
+:::
+
+- gRPC còn có gọi bất đồng bộ, quản lý phiên bản schema; ít công cụ hơn; hợp với đội đa ngôn ngữ cần hợp đồng chặt.
+- gRPC thắng ở latency và CPU khi gọi nhiều, message nhỏ, và ở streaming. Lỗi nghiệp vụ phải ánh xạ cẩn thận vào các mã trạng thái. Đội cần quen quy trình sinh code và kiểm tra tương thích schema.
+- Mỗi pod client gắn chặt vào một pod server. Headless Service làm DNS trả về IP của mọi pod.
+- gRPC hay được giới thiệu là "hợp Kubernetes, có sẵn cân bằng tải phía client". Đúng là có sẵn, nhưng **phải bật**; mặc định thì không.
+- L4 và L7 khác nhau thế nào, và idle timeout của LB hay NAT cắt connection sống lâu ra sao, có ở [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
+::::
 
 ::::deep[Deadline và lỗi khi gọi gRPC từ Java]
 gRPC truyền **deadline** (hạn chót tuyệt đối) qua mọi bước gọi, nên service phía sau biết còn bao nhiêu thời gian và tự bỏ việc khi hết hạn. Đây là cách làm "timeout theo ngân sách" mà REST phải tự xây bằng header.
@@ -294,11 +301,12 @@ Sửa: giữ `age` là `int32`, nếu cần chuỗi thì thêm field mới số 
 
 ## Ghi nhớ
 
-- Kể được năm điều cân nhắc khi chọn cách giao tiếp, và vì sao không đặt hiệu năng lên đầu.
-- Vẽ được đường đi của một message và nói mỗi tầng gánh mối lo gì.
-- Phân biệt được Reactor pattern với Actor model.
-- Nêu được luật tương thích của Protobuf: số thứ tự, thêm, xoá với `reserved`, đổi kiểu.
-- Giải thích được vì sao gRPC trên Kubernetes dồn tải vào một pod và ba cách sửa.
+- [ ] Năm điều cân nhắc; hiệu năng không đứng đầu.
+- [ ] Mỗi tầng trên đường đi của message gánh một mối lo.
+- [ ] Reactor là mẫu xử lý I/O, Actor là mô hình lập trình đồng thời.
+- [ ] Protobuf: không đổi số hay kiểu field; xoá thì `reserved`.
+- [ ] REST ra ngoài, gRPC cho đường gọi nội bộ nóng hoặc streaming.
+- [ ] gRPC trên Kubernetes: bật cân bằng theo request, nếu không sẽ dồn vào một pod.
 
 ## Từ vựng tiếng Anh
 

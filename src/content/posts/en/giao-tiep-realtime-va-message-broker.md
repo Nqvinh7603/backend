@@ -11,16 +11,17 @@ tags: [system-design, websocket, mqtt, kafka, rabbitmq, fraud-detection]
 
 > **Communication in system design** series: [1. A message's journey, REST or gRPC](/en/posts/giao-tiep-dong-bo-rest-grpc-http2) · **2. Async, real time and a fraud detection case study**
 
-Part 1 covered synchronous calls between backends. This part takes the other two directions: backends talking through a message broker, and servers pushing data to browsers or devices on their own. It ends with a fraud detection case study, where both styles of communication show up in one design.
+Part 1 covered synchronous calls between backends. This part takes the other two directions: backends talking through a message broker, and servers pushing data to clients. It ends with a fraud detection case study that uses both.
 
 :::summary
-- Kafka (**event streaming**): high throughput, keeps messages for replay, scales by partition. RabbitMQ (**message broker**): flexible routing, TTL, delays, deletes once processed.
-- Kafka **does** have exactly-once within Kafka (idempotent producer + transactions), which often gets left out.
-- Server-to-client push: polling < long polling < SSE (one-way) < WebSocket (two-way, stateful so hard to scale). Pick the simplest one that's enough.
-- Broadcasting to millions of devices: an MQTT broker with topics and QoS; browsers speak MQTT over WebSocket.
-- QUIC runs over UDP and retransmits its own packets, so one lost packet only blocks one stream.
+- Kafka (**event streaming**): high throughput, replayable, scales by partition. RabbitMQ: flexible routing, TTL, delay, deleted once acked.
+- Kafka **does** have exactly-once within Kafka (idempotent producer + transactions).
+- Server push: polling < long polling < SSE (one-way) < WebSocket (two-way, hard to scale).
+- Reaching millions of devices: MQTT with topics and QoS; browsers use MQTT over WebSocket.
+- QUIC over UDP retransmits its own packets, so one lost packet blocks only one stream.
+- Score fraud synchronously on a tight budget; learn and investigate asynchronously through Kafka.
 
-**Picture it:** Kafka is a diary anyone can reread from any page. RabbitMQ is a post office that sorts letters into the right boxes and throws the envelopes away. WebSocket is a phone call that stays open.
+**Picture it:** Kafka is a diary anyone can reread; RabbitMQ is a post office that sorts letters and throws the envelopes away; WebSocket is a phone call that stays open.
 :::
 
 ::::sheet
@@ -85,39 +86,43 @@ flowchart TD
 - Saying QUIC "retransmits lost TCP packets": QUIC runs on UDP.
 ::::
 
-
 ## 1. Async between backends: Kafka or RabbitMQ
 
-**Key idea:** both are message brokers, but they lean different ways. Kafka leans toward event streaming (high throughput, retention, acceptable latency), while RabbitMQ leans toward routing and queue features (routing keys, TTL, delays, RPC).
+**Key idea:** Kafka leans toward event streaming (throughput, retention); RabbitMQ leans toward routing and queue features.
 
 | | Kafka | RabbitMQ |
 | --- | --- | --- |
 | Delivery guarantee | At-most-once, at-least-once; exactly-once within Kafka | At-most-once, at-least-once (publisher confirms + acks) |
-| Throughput | Very high, scales with partition count (millions of messages/second per cluster) | An order of magnitude lower (tens to a few hundred thousand/second per cluster, depending on queue type) |
-| Latency | Sequential disk writes, consumers pull, typically a few ms | Keeps messages in RAM first, broker pushes, low latency at moderate load |
-| Routing | Topic and key only, no built-in filtering | Exchanges, routing keys, headers: flexible routing and filtering |
-| Retention | Kept by time or size, replayable | Deleted once processed (except RabbitMQ Streams) |
-| Other features | Large ecosystem: Connect, Streams, schema registry | Built-in dead lettering, TTL, delays, priorities, request-reply |
+| Throughput | Very high, scales by partition (millions of messages/second per cluster) | An order of magnitude lower (tens to a few hundred thousand/second per cluster) |
+| Routing | Topic and key only | Exchanges, routing keys, headers |
+| Retention | Replayable | Deleted once processed (except RabbitMQ Streams) |
+| Other features | Connect, Streams, schema registry | Dead letters, TTL, delay, priority, request-reply |
 
-Why you'd use a broker at all, the problems synchronous calls can't solve, and how to choose between database-as-queue, Redis, RabbitMQ and Kafka are in [message brokers and how to choose one](/en/posts/message-broker-va-cach-chon). Why Kafka is fast is in [why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben).
+Choosing a broker is in [message brokers and how to choose](/en/posts/message-broker-va-cach-chon); why Kafka is fast is in [why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben).
 
 :::pitfall[The usual Kafka vs RabbitMQ comparison misses two important points]{level=mid}
-- **Kafka has exactly-once.** The idempotent producer (on by default since Kafka 3.0) prevents duplicates on retry; transactions let you read, process, write and commit offsets as one unit. But only **within Kafka**: writing to a database or calling an external API still needs an idempotent consumer.
-- **RabbitMQ can keep messages now too.** RabbitMQ Streams (since 3.9) is an append-only, replayable log like Kafka. Quorum queues replace mirrored queues for durability.
-
-The commonly quoted throughput figures (Kafka ~10M, RabbitMQ ~500K messages/second) are orders of magnitude for a whole cluster under favourable conditions, not per-node numbers.
+- **Kafka has exactly-once**, but only **within Kafka**; writing to a database or calling an external API still needs an idempotent consumer.
+- **RabbitMQ can now keep messages too**: RabbitMQ Streams (since 3.9) is a replayable log.
 :::
+
+::::deep[Kafka exactly-once, RabbitMQ durability and throughput numbers]
+- The idempotent producer (on by default since Kafka 3.0) prevents duplicate writes on retry; transactions let you read, process, write and commit offsets as one unit.
+- RabbitMQ Streams is an append-only log you can reread like Kafka. Quorum queues replace mirrored queues for durability.
+- The commonly quoted numbers (Kafka ~10M, RabbitMQ ~500K messages/second) are orders of magnitude for a whole cluster under good conditions, not per node. RabbitMQ throughput also depends on the queue type.
+- Latency: Kafka writes sequentially to disk and consumers pull, usually a few ms; RabbitMQ holds messages in RAM first and the broker pushes, low latency at moderate load. Kafka retains by time or size.
+- Kafka doesn't filter messages for you; RabbitMQ routes and filters flexibly. The message broker post also covers the problems synchronous calls can't solve, and choosing between database-as-queue, Redis, RabbitMQ and Kafka.
+::::
 
 ## 2. Servers pushing data to clients
 
-**Key idea:** HTTP is client asks, server answers. For the server to notify on its own there are four ways, from simplest to most capable: polling, long polling, Server-Sent Events, WebSocket. Choose the simplest one that meets the need.
+**Key idea:** four ways from simplest to most capable; pick the simplest one that's enough.
 
-| Method | How it works | Fits | Weakness |
+| Approach | How it works | Fits | Weakness |
 | --- | --- | --- | --- |
-| Polling | Client asks every N seconds | Infrequent updates, delay acceptable | Wasted empty requests, up to N seconds late |
-| Long polling | Server holds the request until there's data or it times out | Notifications where SSE or WebSocket isn't available | A new request after every delivery |
-| SSE | One HTTP response kept open, the server writes events into it | One-way server → client: notifications, prices, progress | One-way; text only |
-| WebSocket | Upgrades HTTP into a two-way channel | Chat, games, collaboration, order books with order entry | Stateful, harder to scale and load-balance |
+| Polling | The client asks every N seconds | Infrequent updates | Empty requests, up to N seconds late |
+| Long polling | The server holds the request until there's data | When SSE and WebSocket aren't available | Reopen the request after each response |
+| SSE | One HTTP response that stays open | One-way: notifications, prices, progress | Text only |
+| WebSocket | Upgrades HTTP to a two-way channel | Chat, games, collaboration, placing orders | Stateful, harder to scale and load balance |
 
 ```mermaid
 flowchart LR
@@ -129,14 +134,18 @@ flowchart LR
   G2 --> C3[Client C]
 ```
 
-A common architecture: a **WebSocket gateway** layer that only holds connections, subscribes to Kafka or Redis pub/sub, and pushes to the right clients. Business services don't need to know which node a client is connected to.
+A **WebSocket gateway** layer only holds connections, listens to Kafka or Redis pub/sub, and pushes to the right client.
 
 :::tradeoff[SSE or WebSocket]{level=mid}
-- **SSE:** plain HTTP, passes through proxies, CDNs and load balancers easily; the browser reconnects on its own and sends `Last-Event-ID` to resume where it stopped. One-way and text only. Over HTTP/2, many SSE streams share one connection.
-- **WebSocket:** two-way, binary, tiny per-message overhead. But you handle reconnects, heartbeats and authentication yourself, and some proxies cut idle connections.
-
-If the client only **receives** (notifications, stock prices, job progress), choose SSE. If the client also **sends** continuously (chat, games), choose WebSocket.
+Clients only **receive** (notifications, stock prices, job progress): SSE. Clients also **send** constantly (chat, games): WebSocket.
 :::
+
+::::deep[SSE and WebSocket in detail]
+- **SSE:** plain HTTP, passes easily through proxies, CDNs and load balancers; the browser reconnects automatically and sends `Last-Event-ID` to resume where it stopped. One-way, text only. With HTTP/2, many SSE streams share one connection.
+- **WebSocket:** two-way, binary, tiny per-message overhead. But you handle reconnection, heartbeats and authentication yourself, and some proxies cut idle connections.
+- Long polling returns when there's data or on timeout; polling fits when lag is acceptable. HTTP is natively client asks, server answers.
+- Business services don't need to know which node a client is connected to.
+::::
 
 ::::deep[Scaling WebSocket to a million connections]
 - **Memory:** each connection costs buffers and state, typically 10–50 KB depending on the framework. 1 million connections × 20 KB ≈ 20 GB, spread over 10–20 gateway nodes.
@@ -149,64 +158,67 @@ If the client only **receives** (notifications, stock prices, job progress), cho
 
 ## 3. Broadcasting to many devices: MQTT and order books
 
-**Key idea:** when one event must reach thousands to millions of devices, use publish/subscribe through a broker, such as MQTT. Typical cases: switch on every IoT device, update the order book for everyone watching. Browsers speak MQTT over WebSocket.
+**Key idea:** when one event must reach millions of devices, use pub/sub through a broker such as MQTT.
 
-**MQTT** is a lightweight pub/sub protocol built for weak devices and flaky networks: clients subscribe to **topics** (e.g. `home/42/light`), and the broker (EMQX, Mosquitto, HiveMQ) delivers messages to every subscriber. The smallest header is only 2 bytes; it's asynchronous and supports broadcast.
+**MQTT**: lightweight pub/sub for weak devices; clients subscribe to **topics** (`home/42/light`), the broker (EMQX, Mosquitto, HiveMQ) delivers to every subscriber; the smallest header is 2 bytes.
 
 :::til[MQTT's three QoS levels and two often-forgotten features]{level=mid}
-- **QoS 0:** sent once, may be lost (at-most-once).
-- **QoS 1:** resent until acknowledged, may duplicate (at-least-once).
-- **QoS 2:** a four-step handshake, exactly once, the slowest.
+| QoS | Guarantee |
+| --- | --- |
+| 0 | Sent once, may be lost (at-most-once) |
+| 1 | Resent until acknowledged, may duplicate (at-least-once) |
+| 2 | Four-step handshake, exactly once (exactly-once), slowest |
 
-**Retained message:** the broker keeps a topic's last message, so a new subscriber immediately gets the current state. **Last will:** the broker publishes a message on its own when a client disconnects abnormally, used to report a device going offline.
+**Retained message:** a new subscriber immediately gets the topic's last message. **Last will:** the broker publishes a message when a client disconnects abnormally.
 :::
 
-An **order book** (an exchange's list of buy and sell orders) changes hundreds of times a second. Pushing the whole book every time is wasteful. The common approach:
+An **order book** updates hundreds of times a second, so don't push the whole book:
 
-1. The client loads a full **snapshot** with a sequence number.
-2. After that it only receives **diffs** (which price levels changed volume), each with an increasing sequence.
-3. On a sequence gap, it reloads the snapshot.
-4. The server **conflates** updates on a fixed beat, say every 100 ms, because human eyes can't read faster than that.
+1. The client loads a **snapshot** with a sequence number.
+2. After that it gets only **diffs** with increasing sequence numbers; on a gap, reload the snapshot.
+3. The server **conflates** updates, e.g. once every 100 ms.
+
+::::deep[More on MQTT and order books]
+- Typical cases: switch on every IoT device, update the order book for everyone watching; browsers speak MQTT over WebSocket.
+- MQTT is asynchronous and supports broadcast. Retained messages give new subscribers the current state; last will reports a device going offline.
+- A diff is which price levels changed volume. Conflate at 100 ms because human eyes can't read faster than that.
+::::
 
 ## 4. QUIC, stated correctly
 
-**Key idea:** QUIC runs over UDP, merges the transport and TLS 1.3 handshakes so connections start faster, and keeps streams independent so a lost packet doesn't block other streams. It underlies HTTP/3, and EMQX uses it for MQTT on mobile networks.
+**Key idea:** QUIC runs over UDP, merges the transport and TLS 1.3 handshakes, and keeps streams independent; it underlies HTTP/3.
 
-- **Performance:** fewer round trips to connect (1 RTT, reconnects can be 0-RTT). No TCP head-of-line blocking. Switching networks (Wi-Fi to 4G) keeps the connection thanks to connection IDs.
-- **Weaknesses:** UDP isn't as optimized by routers and operating systems as TCP (some corporate networks still block UDP); per-packet encryption costs more CPU.
+| | QUIC |
+| --- | --- |
+| Gains | 1 RTT to connect (reconnects can be 0-RTT); no TCP head-of-line blocking; switching Wi-Fi to 4G keeps the connection (connection ID) |
+| Costs | UDP is less optimised than TCP, some networks block it; per-packet encryption costs CPU |
 
 :::pitfall[QUIC doesn't "resend lost TCP packets"]{level=mid}
-You often see QUIC's reliability benefit described as "resending lost TCP packets". QUIC doesn't use TCP. It numbers its own packets, detects loss itself and resends **the affected stream's data** in new QUIC packets, right on top of UDP. Because retransmission is handled per stream, one lost packet only slows that stream, unlike TCP, which makes everything behind it wait.
+QUIC doesn't use TCP. It numbers its own packets and resends **the affected stream's data** right on UDP, so a lost packet slows only that stream.
 :::
 
-The HTTP/1.1, 2 and 3 comparison is in the [web and HTTP](/en/posts/web-va-rest-api) post.
+::::deep[QUIC in MQTT, and retransmission]
+- Routers and operating systems optimise TCP better than UDP; some corporate networks still block UDP.
+- EMQX uses QUIC for MQTT on mobile networks.
+- "Resends lost TCP packets" is a common line when listing QUIC's reliability. QUIC detects loss itself and resends in a new QUIC packet; TCP makes everything behind the loss wait.
+- The HTTP/1.1, 2 and 3 comparison table is in the [web and HTTP](/en/posts/web-va-rest-api) post.
+::::
 
 ## 5. Case study: a payment fraud detection system
 
-**Key idea:** score risk **synchronously** in the payment path with a tight time budget. Compute features, learn from feedback and run investigations **asynchronously** through Kafka. The hardest decision is whether to let payments through or block them when scoring fails.
-
-Below is a solution following the four steps.
+**Key idea:** score risk **synchronously** in the payment path, compute features and learn **asynchronously** through Kafka; the hardest question is allow or block when scoring fails.
 
 **Requirements.**
 
-- FRs (pick three):
-  - (1) score each transaction before charging and return allow, review or deny;
-  - (2) the risk team adds and edits rules without a deploy;
-  - (3) record feedback (chargebacks, reported stolen cards) to improve the model.
-- NFRs:
-  - scoring p99 < 100 ms (the whole payment flow has a ~1 second budget);
-  - 99.99% availability for the scoring API;
-  - never score one transaction twice with two different outcomes;
-  - new rules take effect within 1 minute.
+| FRs (pick three) | NFRs |
+| --- | --- |
+| Score risk before charging: allow, review, deny | p99 < 100 ms (the whole payment flow ~1 second) |
+| Edit rules without a deploy | 99.99% availability |
+| Record feedback (chargebacks, stolen cards) | Never score one transaction two ways; new rules live within 1 minute |
 
-**Estimation.** 50 million transactions/day → ~600 TPS on average, peak ×5 ≈ 3K TPS. Each scoring reads ~20 counters (card transactions in the last hour, distinct cards per device...) → ~60K Redis commands/second at peak, which a small Redis cluster handles. Events ~1 KB × 50 million = 50 GB/day, ~18 TB/year into the analytics store.
+**Estimation.** 50 million transactions/day → ~600 TPS, peak ×5 ≈ 3K TPS. Each scoring reads ~20 counters → ~60K Redis commands/second at peak. Events ~1 KB × 50 million = 50 GB/day, ~18 TB/year.
 
-**API.**
-
-- `POST /v1/risk/assessments` with `transaction_id`, `user_id`, `amount`, `currency`, `card_fingerprint`, `device_id`, `ip`, `merchant_id` → `{decision: ALLOW|REVIEW|DENY, score, reasons[]}`. Idempotent on `transaction_id`: calling again returns the same decision.
-- `POST /v1/risk/feedback` with `transaction_id`, `label` (FRAUD, LEGIT), `source` (chargeback, analyst).
-
-**Data model.** `risk_decision(transaction_id PK, score, decision, rule_hits jsonb, model_version, created_at)`; `rule(id, expression, action, priority, enabled, version)`; `label(transaction_id, label, source, created_at)`. Velocity counters live in Redis; full history lives in the analytics store.
+**API and data model.** `POST /v1/risk/assessments` returns `{decision: ALLOW|REVIEW|DENY, score, reasons[]}`, idempotent on `transaction_id`; `POST /v1/risk/feedback` records labels. Velocity counters live in Redis, decisions in PostgreSQL, history in the analytics store.
 
 ```mermaid
 flowchart LR
@@ -225,18 +237,31 @@ flowchart LR
 
 **Deep dives.**
 
-- **Keep the synchronous path as short as possible:** the Risk API only reads precomputed features from Redis, runs rules in memory and calls a model in the same process or on the same host. No analytics queries on this path.
-- **Velocity counters:** a stream processor (Kafka Streams, Flink) updates sliding-window counters after each transaction. The Risk API also increments the most important counters as it scores, because two fraudulent transactions 200 ms apart may arrive before the stream catches up.
-- **Hot-reloaded rules:** rules are stored in a versioned table; the Risk API reloads them every 30 seconds or on a "rules changed" event from Kafka. New rules run in "log only" (shadow) mode before they're allowed to block.
-- **Feedback loop:** chargebacks arrive weeks later, become labels, and are used to retrain the model offline. New models also run in shadow, then canary.
-- **REVIEW cases:** the transaction is held and goes into an investigation queue; the investigation's outcome also becomes a label.
+| Point | How |
+| --- | --- |
+| Short synchronous path | Precomputed features in Redis, rules in memory, model in the same process |
+| Velocity counters | A stream processor (Kafka Streams, Flink) updates them; the Risk API increments the key ones itself because two transactions 200 ms apart beat the stream |
+| Hot-reloaded rules | Versioned, reloaded every 30 seconds; shadow mode before blocking |
+| Feedback loop | Chargebacks arrive weeks later as labels; new models run shadow, then canary |
 
 :::tradeoff[When the Risk API fails or times out: allow or block]{level=senior}
-- **Fail-open (allow):** customers aren't affected and revenue holds, but fraudsters can exploit exactly the moment scoring is down.
-- **Fail-closed (block):** perfectly safe, but every legitimate transaction is refused too, losing revenue and trust.
-
-A common balance is **conditional fail-open**. On timeout, the Payment service applies a minimal fallback rule set that runs inside it (amount limits, a local deny list). Small transactions go through, large ones go to REVIEW or require extra authentication (OTP, 3-D Secure). Every transaction allowed this way is rescored asynchronously afterwards.
+**Fail-open** keeps revenue but fraudsters exploit the outage; **fail-closed** blocks legitimate payments too. The usual balance is **conditional fail-open**: minimal fallback rules (amount limits, a local deny list); small transactions pass, large ones go to REVIEW or OTP, 3-D Secure; everything is rescored asynchronously afterwards.
 :::
+
+::::deep[API, requirements, estimation and fail-open in detail]
+**Full API.**
+
+- `POST /v1/risk/assessments` with `transaction_id`, `user_id`, `amount`, `currency`, `card_fingerprint`, `device_id`, `ip`, `merchant_id` → `{decision: ALLOW|REVIEW|DENY, score, reasons[]}`. Idempotent on `transaction_id`: calling again returns the same decision.
+- `POST /v1/risk/feedback` with `transaction_id`, `label` (FRAUD, LEGIT), `source` (chargeback, analyst).
+
+**Data model.** `risk_decision(transaction_id PK, score, decision, rule_hits jsonb, model_version, created_at)`; `rule(id, expression, action, priority, enabled, version)`; `label(transaction_id, label, source, created_at)`. Velocity counters live in Redis; full history lives in the analytics store.
+
+- No analytics queries on the synchronous path; the model may be on the same host. Rules live in a versioned table and also reload on a "rules changed" event. Retraining is offline.
+- REVIEW: the transaction is held and queued for investigation; investigation outcomes become labels too.
+- Example counters: card transactions in the last hour, distinct cards per device. 60K commands/second is a small Redis cluster; 18 TB/year goes into the analytics store.
+- New rules run in "log only" (shadow) mode, and the Risk API gets "rules changed" events from Kafka.
+- Fail-open: customers are unaffected and revenue holds. Fail-closed: completely safe, but loses revenue and reputation. The fallback rules run inside the Payment service; every transaction allowed this way is rescored later.
+::::
 
 ::::deep[Velocity counters in Redis and how to present it in 45 minutes]
 Counting a card's transactions in the last hour with a sorted set (exact sliding window):
@@ -266,7 +291,7 @@ Splitting 45 minutes:
 Metrics to watch in production: block rate, REVIEW rate, fraud that slipped through (from chargebacks), Risk API p99, and how often fail-open kicks in. A sudden jump in block rate is usually a bad rule, not a fraud wave.
 ::::
 
-**Bottlenecks and failures.** Redis is the hottest dependency: run it as a cluster with replicas, give it a timeout of a few ms, and score with whatever features remain if some are missing. A slow model breaks the budget: cap its time and fall back to rules only when it's exceeded. A slow Kafka only makes features a few seconds stale; it never blocks payments.
+**Bottlenecks and failures.** Redis is the hottest dependency: a cluster with replicas, a few-ms timeout, score with the remaining features if some are missing. A slow model: cap its time, fall back to rules only. A slow Kafka only makes features a few seconds stale.
 
 ## Exercises
 
@@ -286,11 +311,12 @@ Metrics to watch in production: block rate, REVIEW rate, fraud that slipped thro
 
 ## Remember
 
-- Compare Kafka and RabbitMQ on delivery guarantees, throughput, routing and retention, and know where Kafka's exactly-once applies.
-- Choose between polling, long polling, SSE and WebSocket for a situation and justify it.
-- Explain MQTT's three QoS levels and how to push an order book with a snapshot plus diffs.
-- Say correctly how QUIC removes head-of-line blocking.
-- Present the fraud detection case study: the synchronous path, the asynchronous path, and conditional fail-open.
+- [ ] Kafka vs RabbitMQ: delivery guarantee, throughput, routing, retention.
+- [ ] Kafka's exactly-once holds only within Kafka.
+- [ ] Pick polling, long polling, SSE or WebSocket by need; the simplest that's enough.
+- [ ] MQTT has three QoS levels; order books push a snapshot plus diffs.
+- [ ] QUIC retransmits per stream, so no head-of-line blocking.
+- [ ] Fraud detection: short sync path, async path, conditional fail-open.
 
 ## Useful phrases for interviews
 

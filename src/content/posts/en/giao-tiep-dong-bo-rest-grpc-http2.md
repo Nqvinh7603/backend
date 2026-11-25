@@ -11,17 +11,17 @@ tags: [system-design, grpc, protobuf, rest, http2, serialization]
 
 > **Communication in system design** series: **1. A message's journey, REST or gRPC** · [2. Async, real time and a fraud detection case study](/en/posts/giao-tiep-realtime-va-message-broker)
 
-How components talk to each other is the hardest architectural decision to change after the database. This post breaks one call into layers to show what each layer decides, then covers the two most common synchronous choices: the data format (JSON or Protobuf) and the backend protocol (REST or gRPC).
+How components talk to each other is the hardest architectural decision to change after the database. This post breaks one call into layers, then covers the two most common synchronous choices: JSON or Protobuf, REST or gRPC.
 
 :::summary
-- Five things to weigh: **delivery guarantee, compatibility when interfaces change, performance, error handling, security**. In practice, don't put performance first.
-- A message travels: logic → serialization → protocol → handling pattern (threading) → network I/O, and back up on the receiving side.
-- The Reactor pattern separates waiting on I/O (event loop) from computing (worker pool). It is **not** the Actor model, despite the common label.
-- JSON is readable and easy to evolve; Protobuf is small and fast but needs a schema. Protobuf's golden rule: **never change the number or type of an existing field**.
-- REST for public APIs and browsers; gRPC for internal services that need speed, streaming or a strict contract.
-- Trap #1: gRPC behind a Kubernetes Service often isn't balanced per request, because one long-lived HTTP/2 connection sticks to one pod.
+- Five things to weigh: **delivery guarantee, compatibility, performance, error handling, security**.
+- A message travels: logic → serialization → protocol → handling pattern → network I/O.
+- The Reactor pattern separates waiting on I/O from computing; it is **not** the Actor model.
+- Protobuf: **never change the number or type of an existing field**.
+- REST for public APIs; gRPC for internal services that need speed or streaming.
+- Trap #1: gRPC behind a Kubernetes Service piles onto one pod.
 
-**Picture it:** shipping a parcel: packing (serialization), the carrier (protocol), warehouse staff (threading), the truck (network I/O). A slow or broken step anywhere delays the parcel, but for different reasons.
+**Picture it:** shipping a parcel: packing (serialization), the carrier (protocol), warehouse staff (threading), the truck (network I/O).
 :::
 
 ::::sheet
@@ -93,19 +93,21 @@ REST fits public APIs and browsers; **gRPC** (HTTP/2 + Protobuf) fits busy inter
 
 ## 1. Five things to weigh
 
-**Key idea:** when two components talk, ask: will the message arrive (delivery guarantee), will changing the interface break the other side (compatibility), how fast and frugal is it (performance), what happens on failure (error handling), who can listen in (security).
+**Key idea:** ask five questions before picking a technology, and performance isn't the first one.
 
-- **Delivery guarantee:** a synchronous call without retries is *at-most-once* (may be lost). With retries it becomes *at-least-once* (may be duplicated). Effectively *exactly-once* requires an idempotent receiver (see [idempotency in distributed systems](/en/posts/idempotency-trong-he-thong-phan-tan)).
-- **Compatibility:** old clients and new servers must coexist during a rolling deploy.
-- **Performance, efficiency:** latency, throughput, CPU spent serializing, bandwidth.
-- **Error handling:** timeouts, retries, clear error codes, circuit breakers.
-- **Security:** TLS or mTLS between services, authentication, authorization.
+| Concern | Question |
+| --- | --- |
+| **Delivery guarantee** | No retries is *at-most-once* (may be lost); with retries it's *at-least-once* (may be duplicated); effectively *exactly-once* needs an idempotent receiver ([idempotency in distributed systems](/en/posts/idempotency-trong-he-thong-phan-tan)) |
+| **Compatibility** | Can old clients and new servers coexist during a rolling deploy? |
+| **Performance** | Latency, throughput, CPU spent serializing, bandwidth |
+| **Error handling** | Timeouts, retries, clear error codes, circuit breakers |
+| **Security** | TLS or mTLS between services, authentication, authorization |
 
-Worth stressing: **in practice, don't put performance first.** A protocol 20% faster that the team can't debug is a bad choice.
+A protocol 20% faster that the team can't debug is a bad choice.
 
 ## 2. A message's journey
 
-**Key idea:** every call passes through the same chain of layers on both sides, and each layer carries a different concern. When choosing technology, decide in this order: network I/O model → handling pattern → protocol → serialization.
+**Key idea:** each layer carries one concern; decide in the order network I/O → handling pattern → protocol → serialization.
 
 ```mermaid
 flowchart LR
@@ -133,47 +135,52 @@ flowchart LR
 | Handling pattern | Performance | Thread-per-request, Reactor, virtual threads |
 | Network I/O | Efficiency | Blocking, non-blocking, multiplexing (epoll) |
 
-**Network I/O.** The five Unix I/O models and epoll have their own post: [I/O models, epoll and file descriptors](/en/posts/io-model-epoll-va-file-descriptor). What matters here: *multiplexing I/O* (one system call watching many connections) underlies every high-load server.
+**Network I/O:** *multiplexing I/O* (one system call watching many connections) underlies every high-load server ([I/O models, epoll and file descriptors](/en/posts/io-model-epoll-va-file-descriptor)).
 
-**Handling pattern.** Two main kinds:
+**Handling pattern:**
 
-- **Thread-per-request (traditional):** one thread per request, which both reads the socket (blocking) and processes it. Simple, but the thread count is capped by the pool, and many threads cost context switches.
-- **Reactor:** separates waiting on I/O from computing. A *main reactor* accepts new connections; *sub reactors* (event loops) watch reads and writes on many connections; decoding, computing and encoding go to a *worker pool*. Netty, Nginx and Redis all follow this shape.
-
-Java 21 virtual threads are a third path: write blocking-style code and let the runtime multiplex it onto epoll. Details on Tomcat, Netty and virtual threads are in the [I/O model post](/en/posts/io-model-epoll-va-file-descriptor).
+| Pattern | How it runs |
+| --- | --- |
+| Thread-per-request | One blocking thread per request; capped by the pool |
+| Reactor (Netty, Nginx, Redis) | Event loops watch I/O, a *worker pool* computes |
+| Virtual threads (Java 21) | Blocking-style code, the runtime multiplexes onto epoll |
 
 :::pitfall[The Reactor pattern is not the Actor model]{level=senior}
-You often see the label "Reactor pattern (Actor model)". They're two different things:
-
-- **Reactor:** an I/O handling pattern. An event loop waits for readiness events on many connections and dispatches handlers. The unit is **a connection and an I/O event**.
-- **Actor model:** a concurrency programming model. Each actor has private state and a mailbox, communicates only by sending messages, and processes one message at a time (Akka, Erlang). The unit is **an actor and a business message**.
-
-An actor system can run on top of a reactor, but calling them the same is wrong. Mixing them up in an interview invites a follow-up challenge.
+Reactor is an I/O handling pattern over many **connections**. The Actor model is a concurrency programming model: each actor has a mailbox and processes one **message** at a time (Akka, Erlang).
 :::
 
-**Protocol.** HTTP/2 brings four things over HTTP/1.1: **multiplexing** (many requests over one TCP connection), **header compression** (HPACK), **binary framing**, and server push. The full HTTP/1.1, 2, 3 comparison is in the [web and HTTP](/en/posts/web-va-rest-api) post.
+**Protocol:** over HTTP/1.1, HTTP/2 adds **multiplexing** (many requests over one TCP connection), **header compression** (HPACK), **binary framing** and server push ([web and HTTP](/en/posts/web-va-rest-api)).
 
 :::til[HTTP/2 server push is practically dead]{level=mid}
-Server push is often listed as a benefit. In reality Chrome removed it in version 106 (2022), because few sites used it well and it often pushed unneeded data. When the server needs to send data on its own, use something else: Server-Sent Events, WebSocket, or gRPC server streaming. For static assets, browsers use `103 Early Hints` instead of push.
+Chrome removed it in version 106 (2022). For server-initiated data: Server-Sent Events, WebSocket, gRPC server streaming; for static assets: `103 Early Hints`.
 :::
+
+::::deep[Threads, Reactor vs Actor, and server push]
+- Reactor: a *main reactor* accepts new connections; *sub reactors* (event loops) watch reads and writes on many connections; a *worker pool* handles decoding, computing and encoding. An event loop waits for readiness events and dispatches handlers; an actor has private state.
+- Thread-per-request: the thread both reads the socket and processes the request; simple, but many threads cost context switches. Details on Tomcat, Netty and virtual threads are in the [I/O model post](/en/posts/io-model-epoll-va-file-descriptor).
+- You often see the label "Reactor pattern (Actor model)". The Reactor's unit is a connection and an I/O event; the actor's is an actor and a business message, and actors communicate only by sending messages. An actor system can run on top of a reactor, but calling them the same is wrong; mixing them up in an interview invites a follow-up challenge.
+- Server push is often listed as a benefit, but was removed because few sites used it well and it often pushed unneeded data. The full HTTP/1.1, 2, 3 comparison is in the web and HTTP post.
+::::
 
 ## 3. Serialization: JSON or Protobuf
 
-**Key idea:** JSON is text, readable, schema optional, easy to evolve. Protobuf is binary, much smaller and faster, but needs a predefined schema, is hard to debug, and has strict compatibility rules.
+**Key idea:** JSON is readable and easy to evolve; Protobuf is much smaller and faster, at the price of a schema and strict compatibility rules.
 
 | | JSON (text) | Protobuf (binary) |
 | --- | --- | --- |
-| Compatibility | High: add fields freely if readers ignore unknown ones | High **if you follow the rules**; changing a field's number or type breaks it |
-| Complexity | Low, optional schema, human-readable | Higher: `.proto` files, code generation, hard to debug |
+| Compatibility | Add fields freely if readers ignore unknown ones | High **if you follow the rules** |
+| Complexity | Low, optional schema, human-readable | `.proto` files, code generation, hard to debug |
 | Performance | Slower, bigger | Several times smaller, faster to parse |
-| When to use | Performance needs aren't extreme, public APIs | High-load internal services, Kafka messages with a schema registry |
+| When to use | Public APIs, moderate performance needs | High-load internal services, Kafka messages with a schema registry |
 
-Protobuf's compatibility rules in short:
+On the wire, a Protobuf field is identified by its **number**, not its name:
 
-- On the wire, a field is identified by its **number**, not its name. Changing the number changes the data's meaning.
-- **Adding** a new field with a new number: safe, old readers skip unknown fields.
-- **Removing** a field: mark both its number and name `reserved` so nobody reuses them.
-- **Changing** a field's type: almost always breaks (a few pairs such as `int32` and `int64` can read each other but may truncate).
+| Change | Result |
+| --- | --- |
+| Change the number | Changes the data's meaning |
+| **Add** a field with a new number | Safe, old readers skip unknown fields |
+| **Remove** a field | Mark both number and name `reserved` so nobody reuses them |
+| **Change** a field's type | Almost always breaks (`int32` and `int64` can read each other but may truncate) |
 
 ::::deep[A safe Protobuf change and a breaking one]
 Version 1:
@@ -208,40 +215,40 @@ On the JSON side in Spring Boot: the `ObjectMapper` Spring Boot configures has `
 
 ## 4. Between backends: REST or gRPC
 
-**Key idea:** REST works with everything (browsers, load balancers, every language) and is fast enough for most cases. gRPC is faster thanks to HTTP/2 and Protobuf, has streaming and a strict contract, at the cost of code generation and harder load balancing.
+**Key idea:** REST works with everything and is fast enough for most cases; gRPC is faster and streams, but is harder to operate.
 
 | | REST | gRPC |
 | --- | --- | --- |
-| Compatibility | Browsers, load balancers, tools, every language understand it | Browsers need gRPC-Web and a proxy; fewer tools |
-| Performance | Usually HTTP/1.1 with JSON | HTTP/2, Protobuf, async calls, bidirectional streaming |
-| Complexity | Low | `.proto` files, code generation, schema versioning |
-| Load balancing | L4 or L7 load balancers both work | Needs an L7 load balancer or client-side balancing |
-| When to use | Performance needs aren't extreme, public APIs | High-load internal services, streaming, polyglot teams needing a strict contract |
+| Compatibility | Every browser, LB, tool | Browsers need gRPC-Web and a proxy |
+| Performance | Usually HTTP/1.1 with JSON | HTTP/2, Protobuf, bidirectional streaming |
+| Complexity | Low | `.proto` files, code generation |
+| Load balancing | L4 or L7 both work | Needs L7 or client-side |
 
-A middle path: **REST over HTTP/2** (in Spring Boot, `server.http2.enabled=true`) gets multiplexing and header compression without changing how you program.
+A middle path: **REST over HTTP/2** (`server.http2.enabled=true` in Spring Boot) gets multiplexing and header compression without changing how you program.
 
-:::tradeoff[gRPC is faster, but the price is paid in operations]{level=senior}
-gRPC wins on latency and CPU for frequent calls with small messages, and on streaming. The price:
-
-- You can't curl it by hand; you need `grpcurl` with reflection enabled.
-- Errors have only about 16 status codes (`UNAVAILABLE`, `DEADLINE_EXCEEDED`...), so business errors need careful mapping.
-- Older load balancers, API gateways and WAFs may not speak HTTP/2 to the backend.
-- The team must get used to code generation and schema compatibility checks.
-
-My rule: REST at the edge and for most internal services; gRPC for a few hot call paths (tens of thousands of RPS) or when streaming is needed.
-:::
+The rule: REST at the edge and for most internal services; gRPC for a few hot call paths (tens of thousands of RPS) or when streaming is needed.
 
 :::pitfall[gRPC on Kubernetes piles everything onto one pod]{level=senior}
-A Kubernetes `ClusterIP` Service balances at layer 4, i.e. per **connection**. gRPC keeps one long-lived HTTP/2 connection and multiplexes every request over it. Result: each client pod sticks to one server pod; scale the server to 10 pods and the new ones sit idle. How L4 and L7 differ, and how LB or NAT idle timeouts cut long-lived connections, is in [Networking for backend engineers](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
+A `ClusterIP` Service balances at layer 4, per **connection**; gRPC multiplexes every request over one long-lived HTTP/2 connection. Scale the server to 10 pods and the new ones sit idle.
 
-Fixes:
-
-- **Client-side balancing:** use a headless Service (`clusterIP: None`) so DNS returns every pod's IP, and configure the gRPC client with the `round_robin` policy.
-- **An L7 load balancer or service mesh** (Envoy, Linkerd, Istio) balances per HTTP/2 request.
-- **Cap connection age** on the server (`MAX_CONNECTION_AGE`) so clients reconnect periodically and spread out.
-
-gRPC is often pitched as "Kubernetes-friendly with built-in client load balancing". It is built in, but you **have to enable it**; by default it's off.
+| Fix | How |
+| --- | --- |
+| Client-side balancing | Headless Service (`clusterIP: None`) + the `round_robin` policy |
+| L7 or service mesh | Envoy, Linkerd, Istio balance per HTTP/2 request |
+| Cap connection age | `MAX_CONNECTION_AGE` so clients reconnect periodically |
 :::
+
+::::deep[gRPC's operational costs and load balancing in detail]
+:::tradeoff[gRPC is faster, but the price is paid in operations]{level=senior}
+You can't curl it (you need `grpcurl` with reflection enabled); only about 16 status codes (`UNAVAILABLE`, `DEADLINE_EXCEEDED`...); older LBs, API gateways and WAFs may not speak HTTP/2 to the backend.
+:::
+
+- gRPC also offers async calls and schema versioning; it has fewer tools; it suits polyglot teams needing a strict contract.
+- gRPC wins on latency and CPU for frequent calls with small messages, and on streaming. Business errors need careful mapping onto status codes. The team must get used to code generation and schema compatibility checks.
+- Each client pod sticks to one server pod. A headless Service makes DNS return every pod's IP.
+- gRPC is often pitched as "Kubernetes-friendly with built-in client load balancing". It is built in, but you **have to enable it**; by default it's off.
+- How L4 and L7 differ, and how LB or NAT idle timeouts cut long-lived connections, is in [Networking for backend engineers](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
+::::
 
 ::::deep[Deadlines and errors when calling gRPC from Java]
 gRPC propagates a **deadline** (an absolute cutoff) through every hop, so downstream services know how much time is left and give up when it's gone. That's the "timeout budget" REST has to build by hand with headers.
@@ -294,11 +301,12 @@ Fix: keep `age` as `int32` and add a new field 5 if a string is needed; remove `
 
 ## Remember
 
-- List the five things to weigh when choosing how components communicate, and why performance isn't first.
-- Draw a message's journey and say which concern each layer carries.
-- Tell the Reactor pattern from the Actor model.
-- State Protobuf's compatibility rules: field numbers, adding, removing with `reserved`, changing types.
-- Explain why gRPC on Kubernetes piles load onto one pod, and three ways to fix it.
+- [ ] Five things to weigh; performance doesn't come first.
+- [ ] Each layer on a message's journey carries one concern.
+- [ ] Reactor is an I/O pattern; Actor is a concurrency model.
+- [ ] Protobuf: never change a field's number or type; reserve removed ones.
+- [ ] REST at the edge, gRPC for hot internal paths or streaming.
+- [ ] gRPC on Kubernetes: enable per-request balancing or it piles onto one pod.
 
 ## Useful phrases for interviews
 

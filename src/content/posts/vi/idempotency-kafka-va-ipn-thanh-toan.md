@@ -11,9 +11,7 @@ tags: [idempotent-consumer, kafka-producer, payment-ipn, transactional-outbox, r
 
 > Cụm bài **Idempotency**: [1. Khái niệm, API và database](/posts/idempotency-trong-he-thong-phan-tan) · **2. Kafka và IPN cổng thanh toán**
 
-[Phần 1](/posts/idempotency-trong-he-thong-phan-tan) đã giải thích vì sao mọi kênh là at-least-once, và cách khử trùng ở tầng API và database. Phần này áp dụng cùng ý tưởng cho hai chỗ trùng hay gặp nhất trên production: Kafka giao lại message, và cổng thanh toán gọi lại callback. Đọc xong, bạn viết được consumer và handler IPN chạy lặp vô hại.
-
-Nên đọc trước: [phần 1](/posts/idempotency-trong-he-thong-phan-tan), và [transaction và locking](/posts/transaction-isolation-locking) cho conditional update.
+[Phần 1](/posts/idempotency-trong-he-thong-phan-tan) đã giải thích vì sao mọi kênh là at-least-once, và cách khử trùng ở tầng API và database. Phần này áp dụng cùng ý tưởng cho hai chỗ trùng hay gặp nhất trên production: Kafka giao lại message, và cổng thanh toán gọi lại callback. Conditional update dùng ở đây có ở [transaction và locking](/posts/transaction-isolation-locking).
 
 :::summary
 - Consumer khử trùng bằng bảng `processed_message`: INSERT `ON CONFLICT DO NOTHING` **cùng transaction** với thay đổi nghiệp vụ, commit offset sau.
@@ -102,11 +100,7 @@ Kiểm theo thứ tự, rồi cập nhật bằng **conditional update** theo st
 
 **Ý chính:** consumer at-least-once có thể nhận lại cùng message, nên ghi dấu "đã xử lý" vào DB trong cùng transaction với nghiệp vụ. Message tới lại sẽ đụng khoá chính và bị bỏ qua.
 
-Thứ tự: nhận message → xử lý → commit offset (vị trí đã đọc tới trong partition). Message bị giao lại khi:
-
-- Crash sau khi xử lý, trước khi commit offset.
-- Rebalance (Kafka chia lại partition giữa các consumer trong group) giữa chừng.
-- Producer gửi trùng: outbox publish lại, hoặc ứng dụng tự retry.
+Thứ tự: nhận message → xử lý → commit offset (vị trí đã đọc tới trong partition). Message bị giao lại khi crash sau xử lý mà trước commit offset, khi rebalance (chia lại partition trong group) giữa chừng, hoặc khi producer gửi trùng (outbox publish lại, ứng dụng tự retry).
 
 ```sql
 CREATE TABLE processed_message (
@@ -134,13 +128,13 @@ public void onFundTransfer(FundTransferEvent event) {
 // INSERT dedupe đụng khoá, bỏ qua. Không bao giờ ghi notification hai lần.
 ```
 
-Hai việc còn lại:
-
-- **Thứ tự**: message cũ có thể tới sau message mới (retry, nhiều partition). Lưu `version` hoặc `event_time` trên bản ghi đích, chỉ cập nhật khi mới hơn: `UPDATE ... WHERE id = ? AND version < ?`.
-- **Dọn dẹp**: giữ `processed_message` lâu hơn retention của topic + thời gian replay tối đa, rồi xoá theo lô hoặc partition theo ngày.
+| Việc còn lại | Cách làm |
+| --- | --- |
+| **Thứ tự** (message cũ tới sau message mới) | Lưu `version` hoặc `event_time`, chỉ cập nhật khi mới hơn: `UPDATE ... WHERE id = ? AND version < ?` |
+| **Dọn dẹp** | Giữ `processed_message` lâu hơn retention của topic + thời gian replay tối đa, xoá theo lô hoặc partition theo ngày |
 
 :::pitfall[Dedupe theo message_id không chặn được trùng do producer sinh message mới]{level=senior}
-Khoá `(consumer_group, message_id)` chỉ chống **cùng một message** được giao lại. Producer retry ở tầng ứng dụng (try/catch rồi gọi lại, outbox publish lại khi đã gửi nhưng chưa kịp đánh dấu) mà mỗi lần sinh UUID mới thì consumer thấy hai message khác nhau và xử lý cả hai. Dùng khoá nghiệp vụ ổn định khi có (`transaction_id`, `order_id + event_type`), hoặc sinh `message_id` một lần, lưu cùng bản ghi outbox để lần publish lại dùng đúng id cũ.
+Khoá `(consumer_group, message_id)` chỉ chống **cùng một message** giao lại. Producer retry ở tầng ứng dụng (try/catch, outbox publish lại khi chưa kịp đánh dấu) mà sinh UUID mới thì consumer thấy hai message khác nhau. Dùng khoá nghiệp vụ ổn định (`transaction_id`, `order_id + event_type`), hoặc sinh `message_id` một lần, lưu cùng bản ghi outbox.
 :::
 
 ::::deep[Side effect ra ngoài DB: ba cách xử lý]
@@ -156,23 +150,20 @@ Gửi email, push notification, gọi API đối tác không vào được trans
 
 **Ý chính:** `enable.idempotence=true` cho broker nhận ra batch bị producer gửi lại khi ack bị mất, nhờ PID và sequence number. Nó chỉ chống trùng do retry nội bộ của client, không thay được dedupe ở consumer.
 
-Vấn đề: broker ghi xong batch nhưng ack mất, producer retry, broker ghi **hai lần**. Cách idempotence giải quyết:
+Vấn đề: broker ghi xong batch nhưng ack mất, producer retry, broker ghi **hai lần**. Mỗi producer có **Producer ID** (PID) và epoch (số thế hệ), mỗi batch tới một partition mang **sequence number** tăng dần. Broker nhớ sequence cuối của mỗi (PID, partition): batch đã thấy thì bỏ (vẫn ack thành công), batch nhảy cóc thì báo lỗi thay vì ghi lệch thứ tự.
 
-- Mỗi producer nhận một **Producer ID** (PID) và epoch (số thế hệ của producer); mỗi batch tới một partition mang **sequence number** tăng dần.
-- Broker nhớ sequence cuối của mỗi (PID, partition): batch có sequence đã thấy thì bỏ (vẫn trả ack thành công); batch nhảy cóc sequence thì báo lỗi thay vì ghi lệch thứ tự.
-- Điều kiện: `acks=all`, `retries > 0`, `max.in.flight.requests.per.connection ≤ 5` (số request chưa có ack trên một connection).
-- Từ Kafka 3.0, idempotence **bật mặc định** ở producer.
+Điều kiện: `acks=all`, `retries > 0`, `max.in.flight.requests.per.connection ≤ 5` (số request chưa có ack trên một connection); từ Kafka 3.0 **bật mặc định**.
 
-Phạm vi của nó hẹp hơn nhiều người nghĩ:
-
-- Chỉ trong một **phiên** producer: restart là có PID mới; muốn bền qua restart phải dùng `transactional.id`.
-- Chỉ chống **retry nội bộ của client**. Ứng dụng tự gọi `send()` hai lần (try/catch, outbox publish lại) là hai message khác nhau.
-- Không nói gì về phía consumer.
+| Giới hạn | Vì sao |
+| --- | --- |
+| Chỉ trong một **phiên** producer | Restart là PID mới; muốn bền qua restart dùng `transactional.id` |
+| Chỉ chống **retry nội bộ của client** | Ứng dụng tự gọi `send()` hai lần là hai message khác nhau |
+| Không nói gì về consumer | Consumer vẫn phải dedupe |
 
 `transactional.id` chạy thế nào bên trong (coordinator, control marker, fencing) có ở [bài producer bên trong](/posts/kafka-producer-ben-trong).
 
 :::pitfall[Đặt acks=1 là âm thầm tắt idempotent producer]{level=senior}
-Idempotence bật mặc định từ Kafka 3.0, nhưng đặt `acks=1` (hoặc `retries=0`, `max.in.flight > 5`) mà không đặt `enable.idempotence` thì producer lặng lẽ tắt nó. Còn đặt rõ `enable.idempotence=true` cùng `acks=1` thì producer báo `ConfigException` khi khởi động. Nên luôn ghi rõ `enable.idempotence=true` và `acks=all` cho dữ liệu quan trọng, để xung đột lộ ra ngay.
+Đặt `acks=1` (hoặc `retries=0`, `max.in.flight > 5`) mà không đặt `enable.idempotence` thì producer lặng lẽ tắt nó; đặt rõ `enable.idempotence=true` cùng `acks=1` thì báo `ConfigException` khi khởi động. Luôn ghi rõ `enable.idempotence=true` và `acks=all` để xung đột lộ ra ngay.
 :::
 
 ::::deep[Vì sao là 5, lỗi của service ví mẫu, và vì sao outbox publish lại]
@@ -194,9 +185,7 @@ Với mỗi (producer ID, partition), broker giữ metadata của **5 batch gầ
 
 ### 3.1. Luồng
 
-Mục này chỉ bàn phần idempotent. Toàn bộ luồng tích hợp (tạo URL, ký và kiểm chữ ký HMAC, mã phản hồi) có ở bài [Tích hợp cổng thanh toán kiểu VNPay](/posts/tich-hop-cong-thanh-toan-vnpay).
-
-Với cổng kiểu redirect (VNPay và tương tự), backend tạo đơn `PENDING_PAYMENT` và trả URL đã ký. Người dùng trả tiền trên trang của cổng, rồi kết quả về theo **hai đường**:
+Với cổng kiểu redirect (VNPay và tương tự), backend tạo đơn `PENDING_PAYMENT` và trả URL đã ký; người dùng trả tiền trên trang của cổng, rồi kết quả về theo **hai đường**. Luồng tích hợp đầy đủ (tạo URL, ký HMAC, mã phản hồi) ở [Tích hợp cổng thanh toán kiểu VNPay](/posts/tich-hop-cong-thanh-toan-vnpay).
 
 ```mermaid
 sequenceDiagram
@@ -214,8 +203,10 @@ sequenceDiagram
     BE-->>FE: trạng thái trong DB
 ```
 
-- **IPN** (Instant Payment Notification): cổng gọi thẳng backend, là **nguồn sự thật**. Không nhận được phản hồi đúng định dạng thì cổng gửi lại.
-- **Return URL**: trình duyệt quay về, chỉ để hiển thị. Tham số sửa được, tab có thể bị đóng, nên frontend phải hỏi backend trạng thái thật.
+| Đường | Vai trò |
+| --- | --- |
+| **IPN** (Instant Payment Notification) | Cổng gọi thẳng backend, **nguồn sự thật**; không nhận phản hồi đúng định dạng thì gửi lại |
+| **Return URL** | Trình duyệt quay về, chỉ để hiển thị; tham số sửa được, tab có thể bị đóng, nên frontend hỏi backend trạng thái thật |
 
 ### 3.2. Handler IPN idempotent
 
@@ -237,17 +228,22 @@ public IpnReply ipn(@RequestParam Map<String, String> params) {
 }
 ```
 
-1. **Xác minh chữ ký và số tiền** trước khi tin bất kỳ tham số nào. So số tiền theo đơn vị nhỏ nhất (cổng kiểu VNPay gửi số tiền đã nhân 100).
-2. **State machine** (tập trạng thái và bước chuyển được phép): chỉ chuyển từ `PENDING_PAYMENT`; trạng thái cuối (`PAID`, `FAILED`, `EXPIRED`) không bị ghi đè. Conditional update làm trọng tài khi hai IPN tới cùng lúc.
-3. **Mã phản hồi** đúng spec của cổng cho từng trường hợp (đã xác nhận, sai chữ ký, sai số tiền, không thấy đơn); cổng dựa vào đó để quyết định gửi lại. Lần gửi lại nhận "đã xác nhận", không phải lỗi, không thì cổng gửi mãi.
-4. **Unique constraint trên mã giao dịch của cổng** trong bảng payment/ledger: lớp chặn cuối nếu code có lỗi.
-5. **IPN không bao giờ tới**: job đối soát định kỳ gọi API truy vấn giao dịch của cổng cho đơn `PENDING_PAYMENT` quá N phút. Quá hạn thanh toán thì chuyển `EXPIRED` và nhả các đêm/ghế đang giữ.
+| # | Bước | Chi tiết |
+| --- | --- | --- |
+| 1 | **Chữ ký và số tiền** trước mọi tham số | So theo đơn vị nhỏ nhất (cổng kiểu VNPay gửi số tiền đã nhân 100) |
+| 2 | **State machine** | Chỉ chuyển từ `PENDING_PAYMENT`; `PAID`, `FAILED`, `EXPIRED` không bị ghi đè; conditional update làm trọng tài khi hai IPN tới cùng lúc |
+| 3 | **Mã phản hồi** đúng spec | Lần gửi lại nhận "đã xác nhận", không phải lỗi, không thì cổng gửi mãi |
+| 4 | **Unique mã giao dịch của cổng** | Trong bảng payment/ledger: lớp chặn cuối |
+| 5 | **IPN không tới** | Job đối soát gọi API truy vấn của cổng cho đơn `PENDING_PAYMENT` quá N phút; quá hạn thì `EXPIRED`, nhả đêm/ghế đang giữ |
 
 :::tradeoff[Tin IPN, tin return URL hay chủ động hỏi cổng]{level=senior}
-- **Return URL**: nhanh nhất nhưng đi qua trình duyệt, sửa được, có thể không tới. Chỉ để hiển thị.
-- **IPN**: server-to-server, có chữ ký, được gửi lại; nguồn sự thật chính. Có thể trễ, trùng, hoặc mất hẳn khi endpoint của bạn chết lâu.
-- **Chủ động truy vấn** (query transaction API): chắc chắn nhất, dùng cho đối soát và IPN quá hạn. Tốn request, bị giới hạn tần suất, không thay IPN cho mọi đơn.
-Thiết kế đúng dùng cả ba: IPN cập nhật trạng thái, return URL kích hoạt frontend hỏi backend, job đối soát vá các đơn bị lỡ.
+| Nguồn | Được | Mất |
+| --- | --- | --- |
+| **Return URL** | Nhanh nhất | Qua trình duyệt, sửa được, có thể không tới |
+| **IPN** | Server-to-server, có chữ ký, được gửi lại | Có thể trễ, trùng, mất hẳn khi endpoint chết lâu |
+| **Chủ động truy vấn** (query transaction API) | Chắc chắn nhất, cho đối soát | Tốn request, bị giới hạn tần suất |
+
+Dùng cả ba: IPN cập nhật trạng thái, return URL kích hoạt frontend hỏi backend, job đối soát vá đơn bị lỡ.
 :::
 
 ## 4. Lưu gì, trả gì, giữ bao lâu
@@ -284,11 +280,12 @@ Sửa: `acks=all`, `enable.idempotence=true`, `max.in.flight=5`, key = `account_
 
 ## Ghi nhớ
 
-- Giải thích được vì sao dedupe phải cùng transaction với nghiệp vụ, và commit offset lúc nào.
-- Biết khi nào dedupe theo `message_id` thất bại, và vì sao khoá nghiệp vụ tốt hơn.
-- Nêu được cơ chế PID + sequence, ba điều kiện cấu hình, và ba giới hạn của idempotent producer.
-- Vẽ được hai đường báo kết quả của cổng thanh toán và nói đường nào là nguồn sự thật.
-- Liệt kê được các bước của handler IPN, kể cả khi IPN không tới.
+- [ ] Dedupe cùng transaction với nghiệp vụ, commit offset sau.
+- [ ] Dedupe theo `message_id` thua khi producer sinh id mới; dùng khoá nghiệp vụ.
+- [ ] Idempotent producer: PID + sequence, `acks=all`, `max.in.flight ≤ 5`, chỉ trong một phiên.
+- [ ] `acks=1` không ghi rõ `enable.idempotence` là tắt âm thầm.
+- [ ] IPN là nguồn sự thật, return URL chỉ để hiển thị, job đối soát vá đơn lỡ.
+- [ ] Handler IPN: chữ ký → số tiền → chỉ chuyển từ `PENDING_PAYMENT`, lần gửi lại trả "đã xác nhận".
 
 ## Từ vựng tiếng Anh
 

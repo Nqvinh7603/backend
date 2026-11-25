@@ -117,13 +117,15 @@ public class Greeting {
 }
 ```
 
-- `public class Greeting`: một file có tối đa một class `public`, và tên file phải trùng tên class đó (`Greeting.java`).
-- `public static void main(String[] args)`: điểm bắt đầu chương trình. Phải là `static` vì JVM gọi nó khi chưa có object nào được tạo.
-- `print` in liền, `println` in xong thì xuống dòng. Chuỗi đặt trong `"..."`, mỗi câu lệnh kết thúc bằng `;`.
-- Comment: `//` cho một dòng, `/* ... */` cho nhiều dòng, `/** ... */` là Javadoc.
-- Toán tử số học `+ - * / %`. **Bẫy đầu tiên:** hai số nguyên chia nhau thì phần lẻ bị cắt bỏ: `7 / 2 == 3`. Chỉ cần một vế là số thực thì kết quả là số thực: `7.0 / 2 == 3.5`.
+| Phần | Ý nghĩa |
+| --- | --- |
+| `public class Greeting` | Một file có tối đa một class `public`, tên file trùng tên class (`Greeting.java`) |
+| `public static void main(String[] args)` | Điểm bắt đầu; `static` vì JVM gọi nó khi chưa có object nào |
+| `print` / `println` | In liền / in xong xuống dòng; chuỗi trong `"..."`, câu lệnh kết thúc bằng `;` |
+| Comment | `//` một dòng, `/* ... */` nhiều dòng, `/** ... */` là Javadoc |
+| `+ - * / %` | **Bẫy đầu tiên:** hai số nguyên chia nhau thì cắt phần lẻ, `7 / 2 == 3`; một vế số thực thì `7.0 / 2 == 3.5` |
 
-Tự biên dịch và chạy bằng dòng lệnh một lần để thấy việc IDE đang làm hộ. **Bytecode** là mã trung gian mà JVM (máy ảo Java) hiểu, không phải mã máy của CPU.
+Tự biên dịch bằng dòng lệnh một lần để thấy việc IDE làm hộ. **Bytecode** là mã trung gian JVM hiểu, không phải mã máy của CPU.
 
 ```bash
 mkdir -p ~/code/java-core && cd ~/code/java-core   # đường dẫn không dấu, không khoảng trắng cho đỡ rắc rối
@@ -134,7 +136,7 @@ javap -c Greeting          # xem bytecode mà javac sinh ra
 ```
 
 :::pitfall[`java Greeting.class` báo không tìm thấy class]{level=junior}
-Lệnh `java` nhận **tên class** (hoặc tên file `.java` từ Java 11), không nhận đường dẫn tới file `.class`. Gõ `java Greeting.class` sẽ báo `Could not find or load main class Greeting.class`, vì JVM đi tìm class tên `class` trong package `Greeting`.
+`java` nhận **tên class** (hoặc file `.java` từ Java 11), không nhận file `.class`. `java Greeting.class` báo `Could not find or load main class Greeting.class`, vì JVM đi tìm class tên `class` trong package `Greeting`.
 
 Nếu class nằm trong package `com.vinhnq.demo` thì đứng ở thư mục gốc chứa `com/` và chạy `java com.vinhnq.demo.Greeting`, hoặc chỉ classpath bằng `java -cp out com.vinhnq.demo.Greeting`.
 :::
@@ -153,7 +155,7 @@ Từ Java 25, một chương trình nhỏ có thể viết gọn thành `void ma
 | Lỗi runtime (exception) | Lúc chạy | `1 / 0` ném `ArithmeticException`, truy cập `null` ném `NullPointerException` |
 | Lỗi logic | Không có báo lỗi nào, chỉ ra kết quả sai | Dùng `/` của số nguyên khi tính trung bình |
 
-**Exception** là đối tượng lỗi mà chương trình "ném" ra khi gặp tình huống không xử lý được lúc chạy. Cách phòng lỗi logic là viết unit test và kiểm tra cả các trường hợp biên.
+**Exception** là đối tượng lỗi chương trình "ném" ra lúc chạy. Lỗi logic chỉ phòng được bằng unit test, kể cả trường hợp biên.
 
 :::pitfall[`1 / 0` ném lỗi còn `1.0 / 0` ra `Infinity`]{level=junior}
 Chia số nguyên `1 / 0` ném exception, còn `1.0 / 0` cho ra `Infinity` và `0.0 / 0` cho ra `NaN`. Số thực tuân theo chuẩn IEEE 754 (chuẩn chung về số dấu phẩy động) nên không ném lỗi.
@@ -324,11 +326,12 @@ Senior sẽ làm thêm:
 
 ## Ghi nhớ
 
-- Giải thích được vì sao `main` phải là `public static void main(String[] args)`.
-- Biết `javac` và `java` nhận gì, và vì sao `java Greeting.class` báo lỗi.
-- Phân biệt được ba loại lỗi và vì sao lỗi logic nguy hiểm nhất.
-- Đoán đúng kết quả của `7 / 2`, `1.0 / 0` và `1_000_000 * 1_000_001`, và biết cách sửa.
-- Biết vì sao không so hai `double` bằng `==`.
+- [ ] `main` là `public static void main(String[] args)` vì JVM gọi khi chưa có object.
+- [ ] `javac` nhận file `.java`, `java` nhận tên class; `java Greeting.class` báo lỗi.
+- [ ] Ba loại lỗi; lỗi logic nguy hiểm nhất vì không báo gì.
+- [ ] `7 / 2 == 3`: một vế số thực mới ra số thực.
+- [ ] `1_000_000 * 1_000_001` tràn số: dùng `long` hoặc `Math.multiplyExact`; `1.0 / 0` ra `Infinity`.
+- [ ] Không so hai `double` bằng `==`, so bằng ngưỡng.
 
 ## Từ vựng tiếng Anh
 

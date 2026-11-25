@@ -11,17 +11,17 @@ tags: [spring-boot, jpa, transaction, idempotency, e-commerce]
 
 > Cụm bài **Spring MVC từ đầu đến cuối**: [1. DispatcherServlet và view](/posts/spring-mvc-dispatcherservlet-va-view) · **2. Giỏ hàng và đặt hàng** · [3. Phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification)
 
-Giỏ hàng trông đơn giản, nhưng là nơi một web bán hàng dễ mất tiền nhất: tổng sai, bán quá số hàng trong kho, khách bấm "Đặt hàng" hai lần ra hai đơn. Bài này dựng module giỏ hàng và đặt hàng bằng Spring Boot 3 và JPA, sửa các lỗi hay gặp trong bản làm theo hướng dẫn cơ bản. Đọc xong, bạn thiết kế được mô hình dữ liệu và viết được hàm đặt hàng đúng khi nhiều người mua cùng lúc.
+Giỏ hàng là nơi web bán hàng dễ mất tiền nhất: tổng sai, bán quá số hàng trong kho, bấm "Đặt hàng" hai lần ra hai đơn. Bài này dựng module giỏ hàng và đặt hàng bằng Spring Boot 3 và JPA, đúng khi nhiều người mua cùng lúc.
 
 :::summary
-- Bốn bảng: `cart` (1-1 với user), `cart_item` (unique `cart_id, product_id`), `orders`, `order_line`. `order` là từ khoá SQL, nên đặt tên bảng `orders`.
-- Thêm cùng sản phẩm hai lần thì **cộng số lượng** vào dòng cũ, không thêm dòng mới. Số trên icon giỏ hàng là **giá trị tính ra**, không lưu thành cột.
-- Dòng đơn hàng **chụp lại** tên và giá lúc đặt. Giá sản phẩm đổi sau đó không làm đổi đơn cũ.
+- Bốn bảng: `cart` (1-1 với user), `cart_item` (unique `cart_id, product_id`), `orders`, `order_line`; `order` là từ khoá SQL.
+- Thêm cùng sản phẩm hai lần thì **cộng số lượng**; số trên icon giỏ là **giá trị tính ra**, không lưu cột.
+- Dòng đơn **chụp lại** tên và giá lúc đặt; giá đổi sau đó không làm đổi đơn cũ.
 - Tiền dùng `BigDecimal`, tổng đơn = tổng các dòng, tính một chỗ.
-- Đặt hàng = **một transaction**: kiểm `requestId` (chống bấm hai lần), trừ kho bằng `UPDATE ... WHERE stock >= :qty`, tạo đơn, xoá giỏ. Một bước lỗi thì rollback hết.
-- Bẫy số 1: `@Modifying(clearAutomatically = true)` xoá persistence context giữa chừng, thay đổi trên giỏ đã nạp bị mất mà không báo lỗi.
+- Đặt hàng = **một transaction**: kiểm `requestId`, trừ kho bằng `UPDATE ... WHERE stock >= :qty`, tạo đơn, xoá giỏ.
+- Bẫy số 1: `@Modifying(clearAutomatically = true)` detach giỏ đã nạp, thay đổi mất mà không báo lỗi.
 
-**Hình dung:** giỏ hàng là tờ nháp khách tự sửa thoải mái; đơn hàng là hoá đơn đã in, có giá cố định, và chỉ được in khi kho thật sự còn hàng.
+**Hình dung:** giỏ hàng là tờ nháp khách tự sửa; đơn hàng là hoá đơn đã in, giá cố định, chỉ in khi kho còn hàng.
 :::
 
 ::::sheet
@@ -96,7 +96,7 @@ flowchart TD
 
 ## 1. Mô hình dữ liệu: giỏ, đơn và ảnh chụp giá
 
-**Ý chính:** giỏ hàng chứa **tham chiếu** tới sản phẩm (giá luôn là giá hiện tại); đơn hàng chứa **bản sao** tên và giá tại lúc đặt. Hai thứ trông giống nhau nhưng khác vai trò.
+**Ý chính:** giỏ chứa **tham chiếu** tới sản phẩm (giá hiện tại); đơn chứa **bản sao** tên và giá lúc đặt.
 
 ```mermaid
 erDiagram
@@ -132,11 +132,17 @@ erDiagram
 | `orders` | unique `(user_id, request_id)` | chống tạo hai đơn từ một lần bấm |
 | `order_line` | `product_name`, `unit_price` not null | ảnh chụp lúc đặt, dùng cho hoá đơn và đối soát |
 
-Bản cơ bản để cột `price` trong dòng giỏ hàng. Giá đó cũ ngay khi admin đổi giá, và khách thấy một giá, trả một giá khác. Giỏ chỉ nên giữ số lượng; giá lấy từ sản phẩm lúc hiển thị và **chốt** lúc đặt hàng. Quan hệ `@OneToOne`, `@OneToMany(mappedBy)` và owning side xem ở bài [quan hệ JPA](/posts/jpa-quan-he-va-persistence-context).
+Giỏ chỉ giữ số lượng; giá lấy từ sản phẩm lúc hiển thị và **chốt** lúc đặt hàng. Để cột `price` trong dòng giỏ thì khách thấy một giá, trả một giá khác.
 
 :::pitfall[`order` là từ khoá SQL, entity Order cần tên bảng khác]{level=junior}
-Entity tên `Order` thì Hibernate tạo bảng `order`, và câu `select ... from order` báo lỗi cú pháp vì `ORDER` là từ khoá (`ORDER BY`). Cách sửa: `@Table(name = "orders")`. Lab đặt tên class là `ShopOrder` để khỏi trùng `Sort.Order` của Spring Data. Đừng bật quote mọi identifier chỉ vì một bảng.
+Entity `Order` tạo bảng `order`, và `select ... from order` lỗi cú pháp vì `ORDER BY`. Sửa: `@Table(name = "orders")`.
 :::
+
+::::deep[Giá trong giỏ, tên class ShopOrder và quan hệ JPA]
+- Bản cơ bản để cột `price` trong dòng giỏ hàng; giá đó cũ ngay khi admin đổi giá.
+- Lab đặt tên class là `ShopOrder` để khỏi trùng `Sort.Order` của Spring Data. Đừng bật quote mọi identifier chỉ vì một bảng.
+- Quan hệ `@OneToOne`, `@OneToMany(mappedBy)` và owning side xem ở bài [quan hệ JPA](/posts/jpa-quan-he-va-persistence-context).
+::::
 
 ::::deep[Code entity Cart, CartItem, ShopOrder, OrderLine]
 ```java
@@ -184,9 +190,9 @@ public class ShopOrder {
 
 ## 2. Thêm vào giỏ: gộp dòng ngay trong entity
 
-**Ý chính:** logic "đã có sản phẩm này chưa" nằm trong `Cart.add`, không rải ở controller. Số hiển thị trên icon giỏ là `totalQuantity()` tính từ các dòng.
+**Ý chính:** "đã có sản phẩm này chưa" nằm trong `Cart.add`, không rải ở controller.
 
-Request thêm vào giỏ chỉ gửi `productId` và `quantity` (mặc định 1). User id lấy từ principal đã đăng nhập, **không** lấy từ form: tin `userId` do client gửi là để người khác thêm hàng vào giỏ của mình. Service chạy trong một transaction: tìm giỏ (chưa có thì tạo), nạp sản phẩm, gọi `cart.add`.
+Request chỉ gửi `productId` và `quantity` (mặc định 1). User id lấy từ principal, **không** từ form, nếu không người khác thêm được hàng vào giỏ của mình.
 
 ```java
 @Transactional
@@ -198,19 +204,15 @@ public int add(Long userId, Long productId, int qty) {
 }
 ```
 
-Không cần gọi `save` ở cuối: `cart` là entity đang được quản lý (managed), Hibernate tự phát hiện thay đổi (dirty checking) và flush khi commit.
+Không cần `save` ở cuối: `cart` đang managed, Hibernate tự phát hiện thay đổi (dirty checking) và flush khi commit.
 
-:::pitfall[Thêm cùng sản phẩm hai lần tạo ra hai dòng]{level=junior}
-Bản cơ bản mỗi lần bấm "Thêm" là tạo một dòng chi tiết mới, nên giỏ có hai dòng cùng một chiếc laptop. Sửa đúng chỗ là trong aggregate (`Cart.add` cộng số lượng vào dòng cũ), và thêm unique `(cart_id, product_id)` để DB từ chối nếu code nào đó lách qua. Test `addingSameProductTwiceIncrementsQuantity` thêm 1 rồi 2, kiểm còn đúng một dòng với số lượng 3.
-:::
+| Bẫy | Sửa |
+| --- | --- |
+| Thêm cùng sản phẩm hai lần ra hai dòng | `Cart.add` cộng vào dòng cũ + unique `(cart_id, product_id)` |
+| Lưu cột tổng số lượng rồi tự cộng trừ | Tính `totalQuantity()` từ các dòng mỗi khi cần |
+| Xoá dòng theo id gửi lên (IDOR) | Nạp **giỏ của user hiện tại** rồi `cart.remove(itemId)` |
 
-:::pitfall[Lưu cột tổng số lượng trong bảng cart rồi tự cộng trừ]{level=mid}
-Bản cơ bản giữ cột `sum` trong `cart`, mỗi lần thêm thì `+1`, xoá thì `-1`, rồi chép thêm vào session. Đó là ba bản của cùng một con số. Chỉ cần một nhánh code quên cập nhật (thêm số lượng 2, xoá một dòng có số lượng 3, đặt hàng) là chúng lệch nhau. Tính `totalQuantity()` từ các dòng mỗi khi cần; giỏ vài chục dòng thì chi phí không đáng kể. Nếu thật sự cần cột tổng, cập nhật nó trong cùng transaction và cùng một method với thay đổi dòng.
-:::
-
-Xoá một dòng: form POST tới `/cart/items/{itemId}/delete` kèm CSRF token. Service nạp **giỏ của user hiện tại** rồi `cart.remove(itemId)`, nên một `itemId` thuộc giỏ người khác không xoá được gì. Bản cơ bản tìm cart detail theo id gửi lên rồi xoá thẳng, ai đoán được id là xoá được dòng của người khác (lỗi IDOR, insecure direct object reference: truy cập đối tượng chỉ bằng id mà không kiểm quyền sở hữu).
-
-Thêm vào giỏ bằng AJAX (không tải lại trang) vẫn phải gửi CSRF token, lần này trong header. Thymeleaf in token ra thẻ meta, JavaScript đọc và gắn vào `fetch`.
+AJAX vẫn phải gửi CSRF token, lần này trong header: Thymeleaf in token ra thẻ meta, JavaScript gắn vào `fetch`.
 
 ```javascript
 const token = document.querySelector('meta[name="_csrf"]').content;
@@ -219,31 +221,57 @@ await fetch('/cart/items', { method: 'POST', headers: { [header]: token },
                              body: new URLSearchParams({ productId: 42, quantity: 1 }) });
 ```
 
-## 3. Giỏ trong session hay trong database
-
-**Ý chính:** giỏ trong DB sống qua nhiều thiết bị và lần đăng nhập; giỏ trong session nhẹ và cho khách chưa đăng nhập dùng. Web thật thường kết hợp: khách vãng lai dùng session hoặc cookie, đăng nhập thì gộp vào giỏ DB.
-
-:::tradeoff[Giỏ hàng trong session hay trong database]{level=mid}
-- **Session**: không cần bảng, khách chưa đăng nhập vẫn dùng được. Nhưng mất khi session hết hạn, không thấy trên điện thoại khác, làm session to (mỗi request phải đọc nó), và không thống kê được "bỏ giỏ".
-- **Database**: bền, đồng bộ giữa thiết bị, làm được email nhắc giỏ bỏ dở. Nhưng mỗi thao tác là một lần ghi DB, và cần dọn giỏ rác.
-- **Kết hợp**: giỏ khách vãng lai giữ trong session hoặc một bảng có khoá là cookie ẩn danh. Lúc đăng nhập, gộp từng dòng vào giỏ DB bằng chính `Cart.add` (cộng số lượng nếu trùng), rồi xoá giỏ tạm.
+::::deep[Chi tiết ba bẫy khi thêm và xoá dòng giỏ]
+:::pitfall[Thêm cùng sản phẩm hai lần tạo ra hai dòng]{level=junior}
+Bản cơ bản mỗi lần bấm "Thêm" là tạo một dòng chi tiết mới, nên giỏ có hai dòng cùng một chiếc laptop. Sửa đúng chỗ là trong aggregate (`Cart.add` cộng số lượng vào dòng cũ), và thêm unique `(cart_id, product_id)` để DB từ chối nếu code nào đó lách qua. Test `addingSameProductTwiceIncrementsQuantity` thêm 1 rồi 2, kiểm còn đúng một dòng với số lượng 3.
 :::
 
-Dù chọn cách nào, session chỉ nên giữ **id** hoặc vài con số nhỏ, không giữ entity JPA. Entity trong session bị detach, lazy load hỏng, và phải `Serializable` nếu session lưu ra Redis hay JDBC.
+:::pitfall[Lưu cột tổng số lượng trong bảng cart rồi tự cộng trừ]{level=mid}
+Bản cơ bản giữ cột `sum` trong `cart`, mỗi lần thêm thì `+1`, xoá thì `-1`, rồi chép thêm vào session. Đó là ba bản của cùng một con số. Chỉ cần một nhánh code quên cập nhật (thêm số lượng 2, xoá một dòng có số lượng 3, đặt hàng) là chúng lệch nhau. Tính `totalQuantity()` từ các dòng mỗi khi cần; giỏ vài chục dòng thì chi phí không đáng kể. Nếu thật sự cần cột tổng, cập nhật nó trong cùng transaction và cùng một method với thay đổi dòng.
+:::
+
+- Service chạy trong một transaction: tìm giỏ (chưa có thì tạo), nạp sản phẩm, gọi `cart.add`. Số trên icon giỏ là `totalQuantity()`.
+- Xoá một dòng: form POST tới `/cart/items/{itemId}/delete` kèm CSRF token. Một `itemId` thuộc giỏ người khác không xoá được gì. Bản cơ bản tìm cart detail theo id gửi lên rồi xoá thẳng, ai đoán được id là xoá được dòng của người khác (IDOR, insecure direct object reference: truy cập đối tượng chỉ bằng id mà không kiểm quyền sở hữu).
+- AJAX: thêm vào giỏ không tải lại trang.
+::::
+
+## 3. Giỏ trong session hay trong database
+
+**Ý chính:** web thật thường kết hợp: khách vãng lai dùng session hoặc cookie, đăng nhập thì gộp vào giỏ DB.
+
+:::tradeoff[Giỏ hàng trong session hay trong database]{level=mid}
+| | Được | Mất |
+| --- | --- | --- |
+| **Session** | Không cần bảng, khách chưa đăng nhập dùng được | Mất khi hết hạn, không sang thiết bị khác, session to, không thống kê "bỏ giỏ" |
+| **Database** | Bền, đồng bộ thiết bị, email nhắc giỏ bỏ dở | Mỗi thao tác một lần ghi, cần dọn giỏ rác |
+| **Kết hợp** | Lúc đăng nhập gộp từng dòng bằng `Cart.add` rồi xoá giỏ tạm | Thêm một bước gộp |
+:::
+
+Session chỉ giữ **id** hoặc vài con số nhỏ, không giữ entity JPA: entity bị detach, lazy load hỏng, và phải `Serializable` nếu session lưu ra Redis hay JDBC.
+
+::::deep[Giỏ khách vãng lai]
+- Session to thì mỗi request phải đọc nó.
+- Giỏ khách vãng lai giữ trong session hoặc một bảng có khoá là cookie ẩn danh; gộp thì cộng số lượng nếu trùng.
+- Giỏ DB sống qua nhiều thiết bị và lần đăng nhập; giỏ session nhẹ.
+::::
 
 ## 4. Tiền: BigDecimal và tổng tính từ các dòng
 
-**Ý chính:** giá và tổng dùng `BigDecimal` với cột `DECIMAL`; tổng đơn = tổng `unitPrice × quantity` của các dòng, tính ở một method duy nhất (`ShopOrder.addLine`).
-
-Bản cơ bản dùng `double` cho giá, và có lỗi tổng đơn lưu sai: vòng cộng tiền bỏ quên số lượng, sửa lại thành `sum += price * quantity`. Lỗi đó đến từ việc tính tổng ở service, tách khỏi nơi tạo dòng. Khi tổng được cộng ngay trong `addLine`, không có đường nào tạo dòng mà quên cộng tiền.
+**Ý chính:** giá và tổng dùng `BigDecimal` với cột `DECIMAL`; tổng đơn được cộng ngay trong `ShopOrder.addLine`, nên không có đường nào tạo dòng mà quên cộng tiền.
 
 :::pitfall[Tính tiền bằng double]{level=junior}
-`double` lưu số nhị phân, nên `0.1 + 0.2` ra `0.30000000000000004`. Với tiền đồng chẵn, sai số chưa lộ ngay, nhưng sẽ lộ khi có giảm giá phần trăm, thuế hay tiền ngoại tệ. Dùng `BigDecimal` tạo từ chuỗi hoặc `valueOf`, so sánh bằng `compareTo` (không dùng `equals`, vì `equals` coi `2.0` khác `2.00`), cột `DECIMAL(precision, scale)`. Chi tiết ở bài [BigDecimal và String](/posts/wrapper-bigdecimal-va-string).
+`0.1 + 0.2` ra `0.30000000000000004`. Dùng `BigDecimal` tạo từ chuỗi hoặc `valueOf`, so sánh bằng `compareTo` (`equals` coi `2.0` khác `2.00`), cột `DECIMAL(precision, scale)`.
 :::
+
+::::deep[Lỗi tổng đơn của bản cơ bản và sai số double]
+- Bản cơ bản dùng `double` cho giá, và có lỗi tổng đơn lưu sai: vòng cộng tiền bỏ quên số lượng, sửa thành `sum += price * quantity`. Lỗi đến từ việc tính tổng ở service, tách khỏi nơi tạo dòng.
+- Tổng đơn = tổng `unitPrice × quantity` của các dòng.
+- `double` lưu số nhị phân. Với tiền đồng chẵn sai số chưa lộ ngay, nhưng sẽ lộ khi có giảm giá phần trăm, thuế hay ngoại tệ. Chi tiết ở bài [BigDecimal và String](/posts/wrapper-bigdecimal-va-string).
+::::
 
 ## 5. Đặt hàng trong một transaction
 
-**Ý chính:** đặt hàng gồm bốn bước phải thành công cùng nhau: kiểm trùng, trừ kho, tạo đơn, xoá giỏ. Đặt cả bốn trong một `@Transactional`, trừ kho bằng một câu `UPDATE` có điều kiện để hai người không cùng mua được món cuối cùng.
+**Ý chính:** kiểm trùng, trừ kho, tạo đơn, xoá giỏ phải thành công cùng nhau trong một `@Transactional`; trừ kho bằng `UPDATE` có điều kiện.
 
 ```mermaid
 sequenceDiagram
@@ -265,26 +293,32 @@ sequenceDiagram
     C-->>U: 302 /orders/thanks
 ```
 
-Ba quyết định trong luồng này:
+| Quyết định | Cách làm |
+| --- | --- |
+| **requestId** | UUID sinh khi mở checkout, để trong hidden input; bấm hai lần thì request sau trả lại đơn cũ ([idempotency](/posts/idempotency-trong-he-thong-phan-tan)) |
+| **Trừ kho nguyên tử** | `UPDATE ... WHERE stock >= :qty`: DB vừa kiểm vừa trừ, khoá dòng; 0 dòng là hết hàng |
+| **Rollback** | Ném `OutOfStockException` (unchecked): kho các dòng trước được trả, không có đơn, giỏ nguyên |
 
-- **requestId**: sinh UUID khi mở trang checkout, đặt trong hidden input. Bấm "Đặt hàng" hai lần thì cả hai request mang cùng requestId; request thứ hai tìm thấy đơn cũ và trả lại nó. Unique `(user_id, request_id)` bắt trường hợp hai request chạy song song đúng lúc. Lý thuyết đầy đủ ở bài [idempotency](/posts/idempotency-trong-he-thong-phan-tan).
-- **Trừ kho nguyên tử**: `UPDATE ... WHERE stock >= :qty` để DB vừa kiểm vừa trừ trong một bước, khoá dòng trong lúc làm. Trả về 0 dòng nghĩa là không đủ hàng. Bản cơ bản không trừ kho (chính tác giả nhận đây là thiếu sót).
-- **Rollback**: ném `OutOfStockException` (unchecked) thì Spring rollback cả transaction: kho của các dòng trước được trả lại, đơn không được tạo, giỏ còn nguyên.
-
-Sau khi đặt xong, controller redirect sang trang cảm ơn (mẫu Post/Redirect/Get, xem [phần 1](/posts/spring-mvc-dispatcherservlet-va-view)), nên F5 không gửi lại form.
+Đặt xong thì redirect sang trang cảm ơn (Post/Redirect/Get, [phần 1](/posts/spring-mvc-dispatcherservlet-va-view)), nên F5 không gửi lại form.
 
 :::tradeoff[Trừ kho: UPDATE có điều kiện, optimistic hay pessimistic lock]{level=senior}
-- **UPDATE có điều kiện** (lab dùng): một câu SQL, không đọc trước, không retry. Hợp khi quy tắc gói được trong `WHERE` (còn đủ hàng).
-- **Optimistic** (`@Version`): đọc, kiểm trong Java, ghi kèm version; xung đột thì retry. Hợp khi quy tắc phức tạp, ít tranh chấp. Hàng hot thì retry liên tục.
-- **Pessimistic** (`SELECT ... FOR UPDATE`): khoá dòng từ lúc đọc. Đơn giản để suy luận nhưng giữ khoá lâu hơn, dễ deadlock khi một đơn khoá nhiều sản phẩm theo thứ tự khác nhau (nên khoá theo `product_id` tăng dần).
-- Đo trên bài toán đặt vé ở bài [optimistic và pessimistic locking](/posts/optimistic-va-pessimistic-locking); giữ chỗ có hạn (giữ hàng 15 phút khi thanh toán online) ở bài [giữ ghế đồng thời](/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
+| Cách | Hợp khi | Giá |
+| --- | --- | --- |
+| **UPDATE có điều kiện** (lab) | Quy tắc gói được trong `WHERE` | Không đọc trước, không retry |
+| **Optimistic** (`@Version`) | Quy tắc phức tạp, ít tranh chấp | Hàng hot thì retry liên tục |
+| **Pessimistic** (`SELECT ... FOR UPDATE`) | Cần suy luận đơn giản | Giữ khoá lâu, dễ deadlock; khoá theo `product_id` tăng dần |
 :::
 
 :::pitfall[clearAutomatically xoá mất thay đổi của entity đã nạp trước đó]{level=senior}
-Lần chạy đầu của lab, câu trừ kho được khai báo `@Modifying(clearAutomatically = true, flushAutomatically = true)`. Test đặt hàng báo giỏ vẫn còn 3 món sau khi đặt. Nguyên nhân: `clearAutomatically` gọi `EntityManager.clear()` sau câu `UPDATE`, mọi entity đang quản lý bị **detach**, kể cả `Cart` nạp ở đầu method. `cart.clear()` phía sau sửa một object không còn được theo dõi, nên không có câu `DELETE` nào chạy và không có lỗi nào báo.
-
-Sửa: bỏ `clearAutomatically`, chỉ giữ `flushAutomatically` (flush thay đổi đang chờ trước câu bulk). Đổi lại, entity `Product` trong context còn giữ `stock` cũ; ở đây chỉ dùng tên và giá nên không sao. Nếu cần số tồn mới, gọi `entityManager.refresh(product)`. Bulk update với `@Modifying` xem thêm ở [JPA phần 2](/posts/orm-va-jpa-phan-2).
+`clearAutomatically` gọi `EntityManager.clear()` sau câu `UPDATE`, nên `Cart` nạp ở đầu method bị **detach**; `cart.clear()` sau đó không sinh `DELETE` nào. Sửa: chỉ giữ `flushAutomatically`.
 :::
+
+::::deep[requestId, cách trừ kho và chi tiết bẫy clearAutomatically]
+- Unique `(user_id, request_id)` bắt trường hợp hai request chạy song song đúng lúc. Bản cơ bản không trừ kho (chính tác giả nhận đây là thiếu sót).
+- Optimistic: đọc, kiểm trong Java, ghi kèm version; xung đột thì retry. Pessimistic: khoá dòng từ lúc đọc; deadlock khi một đơn khoá nhiều sản phẩm theo thứ tự khác nhau.
+- Đo trên bài toán đặt vé ở bài [optimistic và pessimistic locking](/posts/optimistic-va-pessimistic-locking); giữ chỗ có hạn (giữ hàng 15 phút khi thanh toán online) ở bài [giữ ghế đồng thời](/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
+- Lần chạy đầu của lab khai báo `@Modifying(clearAutomatically = true, flushAutomatically = true)`; test báo giỏ vẫn còn 3 món sau khi đặt, không có lỗi nào. `flushAutomatically` flush thay đổi đang chờ trước câu bulk. Đổi lại, `Product` trong context giữ `stock` cũ; ở đây chỉ dùng tên và giá nên không sao. Cần số tồn mới thì gọi `entityManager.refresh(product)`. Bulk update với `@Modifying` ở [JPA phần 2](/posts/orm-va-jpa-phan-2).
+::::
 
 ::::deep[Code OrderService, câu trừ kho và các test đặt hàng]
 ```java
@@ -336,12 +370,16 @@ Tính đúng của test race đến từ DB (khoá dòng khi update), không t�
 ::::
 
 :::til[Unique constraint là lưới an toàn cuối cùng]{level=mid}
-Kiểm "đã có đơn với requestId này chưa" rồi mới insert là check-then-act: hai request song song có thể cùng thấy "chưa có". Unique `(user_id, request_id)` làm request thứ hai lỗi `DataIntegrityViolationException` khi insert thay vì tạo đơn trùng. Bắt lỗi đó ở controller rồi đọc lại đơn đã có là đủ. Tương tự, unique `(cart_id, product_id)` chặn hai dòng trùng khi hai tab cùng thêm một sản phẩm.
+"Kiểm rồi mới insert" là check-then-act: hai request song song có thể cùng thấy "chưa có". Unique `(user_id, request_id)` làm request thứ hai lỗi `DataIntegrityViolationException`; bắt ở controller rồi đọc lại đơn đã có.
 :::
+
+::::deep[Unique cho dòng giỏ]
+Tương tự, unique `(cart_id, product_id)` chặn hai dòng trùng khi hai tab cùng thêm một sản phẩm.
+::::
 
 ## 6. Trạng thái đơn, trang quản trị và lịch sử mua
 
-**Ý chính:** trạng thái đơn là một máy trạng thái nhỏ: mỗi trạng thái chỉ được sang vài trạng thái kế tiếp. Trang admin phân trang trên `orders` không fetch kèm dòng; trang lịch sử của một user nạp đơn và dòng trong một câu.
+**Ý chính:** trạng thái đơn là máy trạng thái nhỏ; trang admin phân trang không fetch dòng, trang lịch sử nạp đơn và dòng trong một câu.
 
 ```mermaid
 stateDiagram-v2
@@ -355,13 +393,19 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-`OrderStatus.canMoveTo(next)` dùng `switch` trên enum; `ShopOrder.changeStatus` ném lỗi nếu chuyển không hợp lệ. Admin chọn trạng thái trong dropdown cũng không đưa được đơn đã giao về "chờ xác nhận". Huỷ đơn đã trừ kho thì nhớ cộng kho lại trong cùng transaction. Admin không tạo đơn hộ khách; trang chi tiết chỉ đọc đơn và các dòng.
+`OrderStatus.canMoveTo(next)` dùng `switch` trên enum; `ShopOrder.changeStatus` ném lỗi nếu chuyển không hợp lệ. Huỷ đơn đã trừ kho thì cộng kho lại trong cùng transaction.
 
-Lịch sử mua của user: `@EntityGraph(attributePaths = "lines")` trên `findByUserIdOrderByIdDesc` cho Hibernate sinh **một** câu `left join order_line`, thay vì 1 câu lấy đơn + N câu lấy dòng (N+1, xem [bài N+1](/posts/jpa-persistence-context-va-n-plus-1)). Với `spring.jpa.open-in-view=false`, thiếu graph này thì view đụng `order.lines` sẽ ném `LazyInitializationException`; test `historyLoadsLinesOutsideTransaction` kiểm đúng điều đó.
+Lịch sử mua: `@EntityGraph(attributePaths = "lines")` trên `findByUserIdOrderByIdDesc` sinh **một** câu `left join order_line` thay vì N+1 ([bài N+1](/posts/jpa-persistence-context-va-n-plus-1)).
 
 :::pitfall[Phân trang danh sách đơn kèm fetch collection]{level=senior}
-Thêm `@EntityGraph(attributePaths = "lines")` vào một query **có `Pageable`** thì SQL không còn `LIMIT` được nữa (một đơn ra nhiều dòng join). Hibernate 6 cảnh báo `HHH90003004: firstResult/maxResults specified with collection fetch; applying in memory`: nó tải **mọi** đơn khớp điều kiện vào RAM rồi cắt trang. Trang admin vẫn chạy với dữ liệu test, rồi sập khi có trăm nghìn đơn. Cách làm: phân trang trên `orders` không fetch dòng (bảng admin chỉ cần tổng và trạng thái), hoặc lấy trang id trước rồi nạp dòng bằng `where order_id in (...)`. Phân trang chi tiết ở [phần 3](/posts/phan-trang-va-loc-dong-jpa-specification).
+`@EntityGraph` trên query **có `Pageable`** làm Hibernate 6 cảnh báo `HHH90003004: firstResult/maxResults specified with collection fetch; applying in memory`: tải **mọi** đơn vào RAM rồi mới cắt trang. Phân trang trên `orders` không fetch dòng, hoặc lấy trang id trước rồi nạp dòng bằng `where order_id in (...)`.
 :::
+
+::::deep[Admin, open-in-view và phân trang]
+- Admin chọn trạng thái trong dropdown cũng không đưa được đơn đã giao về "chờ xác nhận". Admin không tạo đơn hộ khách; trang chi tiết chỉ đọc đơn và các dòng.
+- N+1: 1 câu lấy đơn + N câu lấy dòng. Với `spring.jpa.open-in-view=false`, thiếu graph thì view đụng `order.lines` ném `LazyInitializationException`; test `historyLoadsLinesOutsideTransaction` kiểm đúng điều đó.
+- Fetch collection kèm phân trang: SQL không còn `LIMIT` được (một đơn ra nhiều dòng join). Trang admin chạy với dữ liệu test rồi sập khi có trăm nghìn đơn; bảng admin chỉ cần tổng và trạng thái. Phân trang chi tiết ở [phần 3](/posts/phan-trang-va-loc-dong-jpa-specification).
+::::
 
 ## Bài tập
 
@@ -419,11 +463,12 @@ Một senior sẽ làm thêm:
 
 ## Ghi nhớ
 
-- Giải thích được vì sao dòng đơn hàng chụp lại tên và giá, còn dòng giỏ thì không.
-- Viết được hàm đặt hàng: kiểm requestId, trừ kho bằng `UPDATE` có điều kiện, tạo đơn, xoá giỏ trong một transaction.
-- Biết vì sao không lưu cột tổng số lượng và không tính tiền bằng `double`.
-- Kể được hai bẫy JPA trong module này: `clearAutomatically` làm detach giỏ, và phân trang kèm fetch collection.
-- Biết khi nào giữ giỏ trong session, khi nào trong DB, và cách gộp giỏ khi đăng nhập.
+- [ ] Dòng đơn chụp tên và giá; dòng giỏ thì không.
+- [ ] Đặt hàng: requestId, `UPDATE` có điều kiện, tạo đơn, xoá giỏ trong một transaction.
+- [ ] Không lưu cột tổng số lượng, không tính tiền bằng `double`.
+- [ ] `clearAutomatically` detach giỏ đã nạp; chỉ dùng `flushAutomatically`.
+- [ ] Không phân trang kèm fetch collection.
+- [ ] Giỏ khách vãng lai ở session, đăng nhập thì gộp vào giỏ DB.
 
 ## Từ vựng tiếng Anh
 

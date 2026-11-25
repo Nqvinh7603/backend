@@ -11,18 +11,18 @@ tags: [branching-strategy, merge-vs-rebase, merge-conflict, reflog, git-bisect, 
 
 > Cụm bài **Git**: [1. Commit và object model](/posts/git) · **2. Branching, merge, rebase và PR**
 
-[Phần 1](/posts/git) đã nói commit là snapshot, branch chỉ là con trỏ tới commit, HEAD trỏ tới branch hiện tại. Phần này dùng nền đó cho làm việc nhóm: gộp branch, conflict, merge hay rebase, hoàn tác, chiến lược branching, reflog và Pull Request. Đọc xong, bạn biết lệnh nào an toàn trên nhánh chung và lệnh nào chỉ dùng trên nhánh riêng.
+[Phần 1](/posts/git) đã nói commit là snapshot, branch chỉ là con trỏ tới commit. Phần này dùng nền đó cho làm việc nhóm: merge, conflict, rebase, hoàn tác, chiến lược branching, reflog và Pull Request, kèm lệnh nào an toàn trên nhánh chung.
 
 :::summary
-- Fast-forward chỉ dời con trỏ; khi cả hai nhánh có commit mới, Git tạo merge commit có hai cha. `--no-ff` ép tạo merge commit.
-- Resolve conflict xong phải build và chạy test: sạch cú pháp vẫn có thể sai logic.
-- Merge giữ lịch sử thật; rebase cho lịch sử thẳng nhưng tạo commit mới (hash mới).
-- Bẫy số 1: rebase commit đã push lên nhánh người khác đang dùng. Nếu phải đẩy lại nhánh riêng, dùng `--force-with-lease`.
-- Trên nhánh chung, hoàn tác bằng `revert` (thêm commit ngược), không dùng `reset` (viết lại lịch sử).
-- Git Flow hợp sản phẩm nhiều phiên bản song song; trunk-based hợp dịch vụ deploy liên tục, đổi lại cần CI và feature flag.
-- Reflog cứu được gần như mọi commit "đã mất", trừ thay đổi chưa từng commit hay stage.
+- Fast-forward chỉ dời con trỏ; hai nhánh cùng đi tiếp thì có merge commit hai cha.
+- Resolve conflict xong phải build và chạy test.
+- Merge giữ lịch sử thật; rebase cho lịch sử thẳng bằng commit mới.
+- Bẫy số 1: rebase commit người khác đang dùng; nhánh riêng thì `--force-with-lease`.
+- Nhánh chung hoàn tác bằng `revert`, không `reset`.
+- Git Flow cho nhiều phiên bản song song; trunk-based cho deploy liên tục.
+- Reflog cứu gần như mọi commit "đã mất", trừ thay đổi chưa commit hay stage.
 
-**Hình dung:** branch là bookmark trong một cuốn sổ chung. Merge viết thêm một trang "gộp hai mạch", rebase chép lại các trang của bạn ra sau trang mới nhất, còn reflog là lịch sử trình duyệt ghi mọi lần bạn lật trang.
+**Hình dung:** branch là bookmark; merge thêm trang "gộp hai mạch", rebase chép trang của bạn ra sau trang mới nhất.
 :::
 
 ::::sheet
@@ -86,12 +86,9 @@ Chọn theo cách bạn **release**. Nhiều phiên bản song song thì Git Flo
 - Mong reflog cứu thay đổi chưa từng commit hay stage.
 ::::
 
-
 ## 1. Branching
 
-**Ý chính:** branch cho mỗi người một ngữ cảnh riêng để làm song song, xong việc thì gộp lại. Vì branch chỉ là con trỏ, tạo và xoá branch gần như không tốn gì.
-
-Ví dụ: Dev A làm Hotel, Dev B làm Room, cùng commit trên một dòng phát triển, nên code lỗi của A làm hỏng luôn phần của B.
+**Ý chính:** mỗi người một ngữ cảnh riêng để làm song song; branch chỉ là con trỏ nên tạo, xoá gần như miễn phí.
 
 ```mermaid
 gitGraph
@@ -120,39 +117,32 @@ git branch -d feature/hotel       # xoá branch đã merge
 ```
 
 :::til[Git 2.23 tách `git checkout` thành `git switch` và `git restore`]{level=junior}
-`git checkout` làm quá nhiều việc: đổi branch, khôi phục file, và detached HEAD (HEAD trỏ thẳng vào commit thay vì vào branch). Git 2.23 tách ra `git switch` (đổi branch) và `git restore` (khôi phục file). `checkout` vẫn chạy được, nhưng nên quen cả hai.
+`checkout` vừa đổi branch, vừa khôi phục file, vừa vào detached HEAD; giờ có `git switch` (đổi branch) và `git restore` (khôi phục file).
 :::
 
-### Đặt tên branch
-
-**Ý chính:** đặt tên theo loại việc, khớp commit type: `feature/`, `fix/`, `refactor/`, `chore/`, `docs/`, thường kèm mã ticket như `feature/BK-123-search-by-city`.
-
-Tách branch từ đâu (release gần nhất, `develop` hay `main`) tuỳ chiến lược branching — xem mục 4.
-
-### Fast-forward và merge commit
-
-**Ý chính:** nếu nhánh đích đứng yên, Git chỉ dời con trỏ; nếu cả hai cùng đi tiếp, Git tạo một commit gộp.
+**Đặt tên** theo loại việc, khớp commit type: `feature/`, `fix/`, `refactor/`, `chore/`, `docs/`, kèm mã ticket như `feature/BK-123-search-by-city`. Tách từ đâu tuỳ chiến lược (mục 4).
 
 :::tradeoff[Fast-forward vs merge commit (`--no-ff`)]{level=mid}
-Khi bạn `git merge feature/x` vào `main`:
-
-- `main` chưa có commit mới kể từ lúc tách: Git dời con trỏ `main` lên đầu `feature/x`. Đó là **fast-forward**, không có commit mới.
-- Cả hai đều có commit mới: Git tìm **merge base** (tổ tiên chung gần nhất), làm *three-way merge* (so mỗi bên với merge base để biết ai đổi gì) và tạo **merge commit** có hai cha.
+| Khi `git merge feature/x` vào `main`, mà `main`... | Git làm gì |
+| --- | --- |
+| Chưa có commit mới | **Fast-forward**: dời con trỏ, không có commit mới |
+| Có commit mới | Tìm **merge base**, *three-way merge*, tạo **merge commit** hai cha |
 
 `git merge --no-ff` ép luôn tạo merge commit để giữ dấu vết "đây là một feature".
 :::
 
+::::deep[Detached HEAD và three-way merge]
+- Không có branch, Dev A (Hotel) và Dev B (Room) commit chung một dòng, nên code lỗi của A làm hỏng phần của B.
+- Detached HEAD: HEAD trỏ thẳng vào commit thay vì vào branch. `checkout` vẫn chạy được, nhưng nên quen cả hai lệnh mới.
+- Merge base là tổ tiên chung gần nhất; three-way merge so mỗi bên với merge base để biết ai đổi gì.
+- Tách branch từ release gần nhất, `develop` hay `main` tuỳ chiến lược branching.
+::::
+
 ## 2. Merge conflict
 
-**Ý chính:** conflict là lúc Git không tự quyết được nên lấy bên nào, nên bạn phải sửa tay. Sửa xong vẫn phải build và chạy test.
+**Ý chính:** Git không tự quyết được thì bạn sửa tay; sửa xong vẫn phải build và chạy test.
 
-Ba trường hợp điển hình:
-
-- Hai nhánh cùng sửa **cùng một vùng dòng** trong cùng file.
-- Một nhánh **sửa** file X, nhánh kia **xoá** file X (*modify/delete conflict*).
-- Hai nhánh đổi tên một file thành hai tên khác nhau (*rename/rename*).
-
-Git đánh dấu chỗ xung đột ngay trong file:
+Conflict hay gặp nhất: hai nhánh sửa **cùng một vùng dòng**.
 
 ```java
 public BigDecimal totalPrice(Booking b) {
@@ -164,25 +154,27 @@ public BigDecimal totalPrice(Booking b) {
 }
 ```
 
-Các bước giải quyết:
-
-1. Mở file bị conflict (`git status` liệt kê là "both modified").
-2. Giữ bên hiện tại, giữ bên kia, hoặc **kết hợp** cả hai. Kết hợp thường đúng nhất: ví dụ trên cần cả discount.
-3. **Xoá hết các dấu** `<<<<<<<`, `=======`, `>>>>>>>`.
-4. `git add <file>` rồi `git commit` (hoặc `git rebase --continue` nếu đang rebase).
+| # | Bước |
+| --- | --- |
+| 1 | Mở file "both modified" trong `git status` |
+| 2 | Giữ một bên hoặc **kết hợp** (ví dụ trên cần cả discount) |
+| 3 | **Xoá hết các dấu** `<<<<<<<`, `=======`, `>>>>>>>` |
+| 4 | `git add <file>` rồi `git commit` (hoặc `git rebase --continue`) |
 
 :::pitfall[Conflict đã resolve sạch vẫn có thể sai logic]{level=junior}
-**Build và chạy test sau khi resolve merge conflict.** Conflict "sạch" về cú pháp vẫn có thể sai về logic, ví dụ gọi một hàm mà nhánh kia đã đổi chữ ký.
+Ví dụ gọi một hàm mà nhánh kia đã đổi chữ ký. **Build và chạy test sau khi resolve merge conflict.**
 :::
 
 :::pitfall[Khi rebase, "ours" và "theirs" bị đảo ngược]{level=mid}
-`git checkout --ours file` / `--theirs file` lấy nguyên một bên. **Lưu ý:** khi rebase, hai chữ này bị đảo: ours là nhánh bạn đang rebase lên, theirs là commit của bạn đang được chép lại.
+Với `git checkout --ours file` / `--theirs file` khi rebase: ours là nhánh bạn rebase lên, theirs là commit của bạn đang được chép lại.
 :::
 
-- `git merge --abort` / `git rebase --abort` quay về trạng thái trước khi bắt đầu.
-- **Phòng hơn chữa**: branch sống ngắn, đưa `main` vào thường xuyên, tách refactor lớn ra PR riêng, thống nhất formatter để không conflict vì khoảng trắng.
+`git merge --abort` / `git rebase --abort` quay về như trước. Phòng hơn chữa: branch sống ngắn, đưa `main` vào thường xuyên, tách refactor lớn ra PR riêng, thống nhất formatter.
 
-::::deep[Công cụ hỗ trợ resolve: zdiff3 và rerere]
+::::deep[Các loại conflict, zdiff3 và rerere]
+- Ngoài cùng vùng dòng: một nhánh sửa file X, nhánh kia xoá X (*modify/delete conflict*); hai nhánh đổi tên một file thành hai tên khác nhau (*rename/rename*).
+- `--ours` / `--theirs` lấy nguyên một bên. Formatter thống nhất để không conflict vì khoảng trắng.
+
 :::til[`merge.conflictstyle zdiff3` hiện cả nội dung gốc khi conflict]{level=mid}
 Bật `git config --global merge.conflictstyle zdiff3` để conflict marker hiện cả **nội dung gốc** ở merge base (tổ tiên chung) bên cạnh hai phía. Nhờ đó biết mỗi bên đã đổi gì so với ban đầu.
 :::
@@ -192,7 +184,7 @@ Bật `git config --global merge.conflictstyle zdiff3` để conflict marker hi�
 
 ## 3. Merge vs rebase
 
-**Ý chính:** cả hai đều đưa thay đổi của nhánh này vào nhánh kia. Merge giữ lịch sử như đã xảy ra; rebase viết lại commit của bạn để lịch sử thẳng — chỉ làm thế với commit chưa ai dùng.
+**Ý chính:** merge giữ lịch sử như đã xảy ra; rebase viết lại commit để lịch sử thẳng, chỉ làm với commit chưa ai dùng.
 
 ```bash
 # Đang ở feature/coupon, main đã có commit mới
@@ -215,35 +207,35 @@ gitGraph
 ```
 
 :::tradeoff[Merge vs rebase]{level=mid}
-Rebase nhánh feature (`X`, `Y`) lên `main` (`A - B - C`) cho lịch sử thẳng: `A - B - C - X' - Y'`. Dấu phẩy nghĩa là `X'` và `Y'` là **commit mới** với hash mới, vì cha của chúng đã đổi.
+Rebase `X`, `Y` lên `A - B - C` cho `A - B - C - X' - Y'`: `X'`, `Y'` là **commit mới** vì cha đã đổi.
 
 | | Merge | Rebase |
 | --- | --- | --- |
-| Lịch sử | Giữ đúng như đã xảy ra; có merge commit | Thẳng, như thể code được viết tuần tự |
+| Lịch sử | Giữ đúng như đã xảy ra; có merge commit | Thẳng, như viết tuần tự |
 | Viết lại commit | Không | Có (hash mới) |
-| An toàn với nhánh đã chia sẻ | An toàn | **Nguy hiểm** — người khác đang dựa trên commit cũ |
-| Resolve conflict | Một lần cho cả nhánh | Có thể phải resolve ở từng commit |
+| Nhánh đã chia sẻ | An toàn | **Nguy hiểm** |
+| Resolve conflict | Một lần cho cả nhánh | Có thể ở từng commit |
 | `git bisect`, `git log` | Rối hơn khi nhiều merge | Gọn |
-| Truy vết "feature này vào lúc nào" | Rõ nhờ merge commit | Mất, trừ khi dùng `--no-ff` khi merge cuối |
+| "Feature vào lúc nào" | Rõ nhờ merge commit | Mất, trừ khi dùng `--no-ff` khi merge cuối |
 :::
 
 :::pitfall[Rebase commit đã chia sẻ làm hỏng nhánh của người khác]{level=mid}
-**Quy tắc vàng:** *không rebase những commit đã push lên nhánh mà người khác đang dùng.* Rebase nhánh feature của riêng bạn thì thoải mái. Nếu đã push nó, đẩy lại bằng `git push --force-with-lease` (không phải `--force`): lệnh này từ chối ghi đè nếu remote có commit bạn chưa thấy.
+**Không rebase commit đã push lên nhánh người khác đang dùng.** Đẩy lại nhánh riêng bằng `git push --force-with-lease` (không phải `--force`): nó từ chối ghi đè nếu remote có commit bạn chưa thấy.
 :::
 
-Cách làm mình thấy hiệu quả ở các team:
+Nhịp làm hay dùng: đang làm thì `git pull --rebase`, trước PR thì `git rebase -i main`, merge PR bằng *merge commit*, *squash and merge* hoặc *rebase and merge*.
 
-- Trong lúc làm: `git pull --rebase` để cập nhật nhánh feature cá nhân.
-- Trước khi mở PR: `git rebase -i main` để gộp, sửa commit cho sạch.
-- Khi merge PR: *merge commit*, *squash and merge* (gộp cả PR thành một commit — phổ biến nhất với trunk-based), hoặc *rebase and merge*.
+| Lệnh | Làm gì |
+| --- | --- |
+| **Squash** | Gộp commit (`git rebase -i HEAD~4`, `pick` thành `squash` hoặc `fixup`) |
+| **Cherry-pick** | Chép một commit sang nhánh khác; hợp cho hotfix |
+| **Revert** | Commit ngược, an toàn trên `main` |
 
-### Interactive rebase, squash, cherry-pick, revert
-
-**Ý chính:** interactive rebase dọn commit trên nhánh riêng; cherry-pick chép một commit sang nhánh khác; revert hoàn tác bằng commit mới, an toàn trên `main`.
-
-- **Squash**: gộp nhiều commit thành một (`git rebase -i HEAD~4`, đổi `pick` thành `squash` hoặc `fixup`).
-- **Cherry-pick**: áp thay đổi của một commit lên nhánh khác, tạo commit mới với hash khác. Hợp cho hotfix, không nên là cách tích hợp chính vì sinh commit trùng nội dung ở hai nhánh.
-- **Revert**: thêm commit ngược lại, không viết lại lịch sử. Đây là cách đúng để hoàn tác trên `main`.
+::::deep[Rebase người khác đang dùng và cherry-pick]
+- Lý do: người khác đang dựa trên commit cũ. Rebase nhánh feature của riêng bạn thì thoải mái.
+- Squash and merge gộp cả PR thành một commit, phổ biến nhất với trunk-based. `git pull --rebase` dùng để cập nhật nhánh feature cá nhân; `rebase -i` để gộp, sửa commit cho sạch.
+- Cherry-pick không nên là cách tích hợp chính vì sinh commit trùng nội dung ở hai nhánh.
+::::
 
 ::::deep[Lệnh chi tiết: rebase -i, fixup/autosquash, cherry-pick -x, revert merge commit]
 Lệnh chi tiết cho ba khái niệm trên:
@@ -269,8 +261,6 @@ git revert -m 1 <merge-commit>    # revert một merge commit, giữ cha thứ n
 
 ### reset — ba chế độ
 
-**Ý chính:** `reset` kéo con trỏ branch lùi lại, ba chế độ khác nhau ở chỗ thay đổi còn nằm đâu. Vì viết lại lịch sử, chỉ dùng trên nhánh riêng.
-
 :::tradeoff[reset vs revert để hoàn tác commit]{level=mid}
 ```bash
 git reset --soft HEAD~1    # bỏ commit cuối, thay đổi vẫn nằm trong staging
@@ -278,22 +268,21 @@ git reset --mixed HEAD~1   # (mặc định) bỏ commit, thay đổi về worki
 git reset --hard HEAD~1    # bỏ commit VÀ xoá thay đổi — cẩn thận
 ```
 
-`reset` di chuyển con trỏ branch, nên là viết lại lịch sử. `git revert <hash>` thì tạo commit mới đảo ngược thay đổi, không viết lại lịch sử. Trên nhánh chung, dùng `revert`.
+`reset` dời con trỏ branch, tức viết lại lịch sử; `git revert <hash>` tạo commit mới đảo ngược. Trên nhánh chung, dùng `revert`.
 :::
 
 ## 4. Chiến lược branching: Git Flow vs trunk-based
 
-**Ý chính:** chọn theo cách bạn release. Phải duy trì nhiều phiên bản song song thì Git Flow; deploy liên tục với CI tốt thì trunk-based.
+**Ý chính:** chọn theo cách release: nhiều phiên bản song song thì Git Flow, deploy liên tục với CI tốt thì trunk-based.
 
 :::tradeoff[Git Flow vs GitHub Flow vs trunk-based development]{level=senior}
 | | Git Flow | GitHub Flow | Trunk-based development |
 | --- | --- | --- | --- |
 | Nhánh sống lâu | `main`, `develop` | `main` | `main` (trunk) |
-| Nhánh tạm | `feature/*`, `release/*`, `hotfix/*` | `feature/*` | Nhánh rất ngắn (< 1–2 ngày) hoặc commit thẳng |
-| Release | Cắt `release/x.y` từ `develop`, ổn định rồi merge vào `main` + tag | Merge vào `main` là deploy | `main` luôn deploy được; release từ trunk hoặc nhánh release cắt ra |
-| Tính năng dở dang | Nằm trên feature branch dài ngày | Nằm trên feature branch | Ẩn sau **feature flag** (công tắc bật/tắt tính năng lúc chạy) |
-| Hợp với | Sản phẩm có phiên bản (mobile app, thư viện, phần mềm on-premise), nhiều version hỗ trợ song song | Web app nhỏ/vừa, deploy thường xuyên | Team có CI/CD mạnh, test tự động tốt, deploy nhiều lần/ngày |
-| Rủi ro | Branch dài → merge hell, tích hợp muộn | Cần CI tốt | Cần kỷ luật: test, feature flag, review nhanh |
+| Nhánh tạm | `feature/*`, `release/*`, `hotfix/*` | `feature/*` | Rất ngắn (< 1–2 ngày) hoặc commit thẳng |
+| Release | Cắt `release/x.y` từ `develop`, merge vào `main` + tag | Merge vào `main` là deploy | `main` luôn deploy được |
+| Tính năng dở | Feature branch dài ngày | Feature branch | Ẩn sau **feature flag** |
+| Hợp với | Mobile app, thư viện, on-premise, nhiều version | Web app nhỏ/vừa | CI/CD mạnh, deploy nhiều lần/ngày |
 :::
 
 ```mermaid
@@ -316,15 +305,21 @@ gitGraph
   merge release/1.1
 ```
 
-Lời khuyên "tách branch từ release gần nhất" đúng với Git Flow hay mô hình release branch. Với trunk-based, bạn luôn tách từ `main` mới nhất. Pipeline đi kèm trunk-based (CI trên PR, merge vào `main` là lên staging, release bằng tag) có ở [CI/CD cho backend](/posts/ci-cd-pipeline-cho-backend).
+Hỏi: *deploy bao lâu một lần? hỗ trợ nhiều version cùng lúc không? test có đủ tin để `main` luôn xanh?* Pipeline trunk-based ở [CI/CD cho backend](/posts/ci-cd-pipeline-cho-backend).
 
-Góc nhìn senior: nghiên cứu DORA (sách *Accelerate*) cho thấy team hiệu suất cao thường dùng branch ngắn và tích hợp liên tục. Git Flow không "sai", nhưng chi phí của nó (merge muộn, conflict lớn, release chậm) chỉ đáng khi phải duy trì nhiều phiên bản. Khi chọn, hỏi ba câu: *deploy bao lâu một lần? có phải hỗ trợ nhiều version cùng lúc không? test tự động có đủ tin để `main` luôn xanh không?*
+::::deep[DORA và chi phí của Git Flow]
+- Rủi ro: Git Flow có branch dài nên merge hell, tích hợp muộn; GitHub Flow cần CI tốt; trunk-based cần kỷ luật test, feature flag, review nhanh.
+- Feature flag là công tắc bật/tắt tính năng lúc chạy. Trunk-based release từ trunk hoặc nhánh release cắt ra. Git Flow ổn định nhánh release rồi mới merge.
+- "Tách branch từ release gần nhất" đúng với Git Flow hay mô hình release branch; trunk-based luôn tách từ `main` mới nhất.
+- Nghiên cứu DORA (sách *Accelerate*): team hiệu suất cao thường dùng branch ngắn và tích hợp liên tục. Git Flow không "sai", nhưng chi phí (merge muộn, conflict lớn, release chậm) chỉ đáng khi phải duy trì nhiều phiên bản.
+- Pipeline trunk-based: CI trên PR, merge vào `main` là lên staging, release bằng tag.
+::::
 
 ## 5. Reflog: phao cứu sinh
 
-**Ý chính:** Git ghi lại mọi lần HEAD và branch di chuyển, nên commit "mất" vì `reset --hard`, xoá nhầm branch hay rebase hỏng gần như luôn tìm lại được.
+**Ý chính:** Git ghi mọi lần HEAD và branch di chuyển, nên commit "mất" vì `reset --hard`, xoá nhầm branch hay rebase hỏng gần như luôn tìm lại được.
 
-Reflog chỉ nằm trên máy bạn, mặc định giữ mục còn truy cập được khoảng 90 ngày, mục không còn truy cập được 30 ngày. Giống lịch sử trình duyệt: tab đã đóng vẫn mở lại được.
+Reflog chỉ nằm trên máy bạn, giữ mục còn truy cập được khoảng 90 ngày, mục không còn truy cập được 30 ngày.
 
 ```bash
 git reflog
@@ -341,10 +336,10 @@ git branch feature/coupon <hash>   # khôi phục branch đã xoá
 ```
 
 :::pitfall[Reflog không cứu được thay đổi chưa từng commit]{level=mid}
-Reflog **không** cứu được thay đổi chưa từng commit hoặc stage: file chỉ nằm trong working directory mà bị `reset --hard` là mất. Thay đổi đã `git add` thì còn blob "lơ lửng", tìm bằng `git fsck --lost-found`. Bài học: commit sớm, commit thường trên nhánh của mình, dọn sau bằng rebase.
+File chỉ nằm trong working directory mà bị `reset --hard` là mất. Đã `git add` thì còn blob, tìm bằng `git fsck --lost-found`. Commit sớm, dọn sau bằng rebase.
 :::
 
-Một công cụ nữa đáng biết: `git bisect` tìm commit gây bug bằng tìm kiếm nhị phân — mỗi bước loại một nửa số commit.
+`git bisect` tìm commit gây bug bằng tìm kiếm nhị phân, mỗi bước loại một nửa số commit.
 
 ```bash
 git bisect start
@@ -354,9 +349,13 @@ git bisect run ./mvnw -q test -Dtest=BookingPriceTest   # tự động chạy te
 git bisect reset
 ```
 
+::::deep[Reflog như lịch sử trình duyệt]
+Reflog giống lịch sử trình duyệt: tab đã đóng vẫn mở lại được. Mặc định giữ như trên. Blob của thay đổi đã stage là blob "lơ lửng". Commit thường trên nhánh của mình.
+::::
+
 ## 6. Quy trình code review với Pull Request
 
-**Ý chính:** mọi thay đổi vào `main` đi qua một PR nhỏ, có CI xanh và ít nhất một người duyệt. Reviewer ưu tiên thiết kế và tính đúng, để style cho máy lo.
+**Ý chính:** mọi thay đổi vào `main` đi qua một PR nhỏ, CI xanh, ít nhất một người duyệt; reviewer lo thiết kế và tính đúng, style để máy lo.
 
 ```mermaid
 sequenceDiagram
@@ -477,11 +476,12 @@ git reset --hard HEAD@{1}                            # cứu lại
 
 ## Ghi nhớ
 
-- Giải thích được khi nào merge là fast-forward, khi nào Git tạo merge commit, và `--no-ff` để làm gì.
-- Biết khi nào rebase an toàn, khi nào không, và vì sao dùng `--force-with-lease` thay cho `--force`.
-- Chọn được giữa `reset` và `revert`, và nói được ba chế độ của `reset`.
-- Lập luận được Git Flow hay trunk-based cho một team dựa trên tần suất deploy, số version và độ tin của test.
-- Biết cứu commit bằng reflog và giới hạn của nó, và tìm commit gây bug bằng `git bisect`.
+- [ ] Fast-forward khi nhánh đích đứng yên; `--no-ff` ép merge commit.
+- [ ] Resolve conflict xong thì build và chạy test.
+- [ ] Rebase chỉ trên nhánh riêng; đẩy lại bằng `--force-with-lease`.
+- [ ] Nhánh chung dùng `revert`; `reset` có ba chế độ soft, mixed, hard.
+- [ ] Chọn Git Flow hay trunk-based theo tần suất deploy, số version, độ tin của test.
+- [ ] Reflog cứu commit đã mất, không cứu thay đổi chưa commit; `git bisect` tìm commit gây bug.
 
 ## Từ vựng tiếng Anh
 
