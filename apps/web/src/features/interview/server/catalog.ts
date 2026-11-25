@@ -1,142 +1,214 @@
 import "server-only";
+import fs from "node:fs/promises";
+import path from "node:path";
+import matter from "gray-matter";
 import { cacheLife } from "next/cache";
-import { getPostsWithBody } from "@/features/posts/server/content";
+import { getPosts } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
+import { questionCardId } from "@/features/progress/question-ids";
 import { localePath, type Locale } from "@/lib/i18n";
-import { AREAS, areaNames, type Area } from "@shared/lib/taxonomy";
 import type { QuestionCard } from "../deck";
-import { extractInterviews, splitAnswer, uniqueSlugs, type QuestionLevel } from "./parse";
+import { compareQuestions, isLevel, splitSections, type QuestionLevel } from "./parse";
 
-// Ba tầng như sách hỏi đáp: Chủ đề (khu vực trong taxonomy) → Bộ (một bài viết) → Câu hỏi (một khối :::interview).
-// Mỗi câu có URL riêng: /interview/<chủ đề>/<bài>/<slug câu>/.
+// Bộ câu hỏi phỏng vấn riêng, không rút từ bài viết: src/content/interview/<vi|en>/<chủ đề>/<slug>.md,
+// mỗi chủ đề có _index.md (tên, mô tả, thứ tự). Hai tầng: Chủ đề → Câu hỏi, mỗi câu một URL /interview/<chủ đề>/<slug>/.
+// Trong image Docker, INTERVIEW_DIR trỏ tới bản chép kèm theo.
+const INTERVIEW_DIR = process.env.INTERVIEW_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), "../../src/content/interview");
 
-export type CatalogQuestion = { id: string; slug: string; title: string; level?: QuestionLevel };
-export type CatalogSet = { slug: string; title: string; description: string; level?: QuestionLevel; questions: CatalogQuestion[] };
-export type CatalogTopic = { id: Area; title: string; sets: CatalogSet[]; questionCount: number };
-type FullQuestion = CatalogQuestion & { markdown: string };
-type FullSet = Omit<CatalogSet, "questions"> & { questions: FullQuestion[] };
-type FullTopic = Omit<CatalogTopic, "sets"> & { sets: FullSet[] };
+export type LevelCounts = Record<QuestionLevel, number>;
+export type QuestionBrief = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[] };
+export type TopicSummary = { id: string; title: string; description: string; questionCount: number; levels: LevelCounts };
+export type CatalogTopic = TopicSummary & { questions: QuestionBrief[] };
+type FullQuestion = QuestionBrief & { topic: string; order: number; posts: string[]; related: string[]; markdown: string };
+type FullTopic = Omit<TopicSummary, "questionCount" | "levels"> & { order: number; questions: FullQuestion[] };
 
-const LEVEL_ORDER: Record<string, number> = { junior: 0, mid: 1, senior: 2 };
-const built = new WeakMap<object, FullTopic[]>();
+// Đọc cả thư mục một lần mỗi tiến trình (giống bài viết): giá trị lớn (kèm Markdown) không đi qua "use cache",
+// vì mục cache bị chép vào dữ liệu prerender của từng trang gọi tới. Các hàm cache bên dưới chỉ trả phần nhỏ.
+const parsed = new Map<Locale, Promise<FullTopic[]>>();
+const parsedAt = new Map<Locale, number>();
 
-// Bản đầy đủ (kèm Markdown đáp án), chỉ dùng bên trong các hàm cache bên dưới; nhớ theo bộ bài đã đọc.
-async function fullCatalog(locale: Locale): Promise<FullTopic[]> {
-  const posts = await getPostsWithBody(locale);
-  const cached = built.get(posts);
-  if (cached) return cached;
-  const topics = AREAS.map((area) => {
-    const sets: FullSet[] = posts
-      .filter((post) => post.area === area)
-      .map((post) => {
-        const parsed = extractInterviews(post.body);
-        const slugs = uniqueSlugs(parsed.map((question) => question.title));
-        return { slug: post.slug, title: post.title, description: post.description, level: post.level, questions: parsed.map((question, index) => ({ ...question, slug: slugs[index] })) };
-      })
-      .filter((set) => set.questions.length > 0)
-      .sort((a, b) => (LEVEL_ORDER[a.level ?? "mid"] ?? 1) - (LEVEL_ORDER[b.level ?? "mid"] ?? 1) || a.title.localeCompare(b.title, locale));
-    return { id: area, title: areaNames[area][locale], sets, questionCount: sets.reduce((sum, set) => sum + set.questions.length, 0) };
-  }).filter((topic) => topic.sets.length > 0);
-  built.set(posts, topics);
-  return topics;
+function readLocale(locale: Locale): Promise<FullTopic[]> {
+  const isStale = process.env.NODE_ENV !== "production" && Date.now() - (parsedAt.get(locale) ?? 0) > 2000;
+  let pending = parsed.get(locale);
+  if (!pending || isStale) {
+    pending = parseLocale(locale);
+    parsed.set(locale, pending);
+    parsedAt.set(locale, Date.now());
+    pending.catch(() => parsed.delete(locale));
+  }
+  return pending;
 }
 
-// Mục lục Phỏng vấn (không có đáp án): chủ đề → bộ → tiêu đề câu.
-export async function getInterviewCatalog(locale: Locale): Promise<CatalogTopic[]> {
+async function parseLocale(locale: Locale): Promise<FullTopic[]> {
+  const root = path.join(/*turbopackIgnore: true*/ INTERVIEW_DIR, locale);
+  const dirs = (await fs.readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  const topics = await Promise.all(
+    dirs.map(async (id): Promise<FullTopic> => {
+      const dir = path.join(/*turbopackIgnore: true*/ root, id);
+      const files = await fs.readdir(dir);
+      const index = files.includes("_index.md") ? matter(await fs.readFile(path.join(/*turbopackIgnore: true*/ dir, "_index.md"), "utf8")).data : {};
+      const questions = await Promise.all(
+        files
+          .filter((file) => /^[^_].*\.md$/.test(file))
+          .map(async (file): Promise<FullQuestion> => {
+            const slug = file.replace(/\.md$/, "");
+            const { data, content } = matter(await fs.readFile(path.join(/*turbopackIgnore: true*/ dir, file), "utf8"));
+            return {
+              id: questionCardId(slug),
+              slug,
+              topic: id,
+              title: String(data.title ?? slug),
+              level: isLevel(data.level) ? data.level : "mid",
+              order: Number.isFinite(data.order) ? Number(data.order) : 9999,
+              tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
+              posts: Array.isArray(data.posts) ? data.posts.map(String) : [],
+              related: Array.isArray(data.related) ? data.related.map(String) : [],
+              markdown: content,
+            };
+          }),
+      );
+      return { id, title: String(index.title ?? id), description: String(index.description ?? ""), order: Number(index.order ?? 999), questions: questions.sort(compareQuestions) };
+    }),
+  );
+  return topics.filter((topic) => topic.questions.length > 0).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+}
+
+const brief = ({ id, slug, title, level, tags }: FullQuestion): QuestionBrief => ({ id, slug, title, level, tags });
+
+function countLevels(questions: { level: QuestionLevel }[]): LevelCounts {
+  const counts: LevelCounts = { junior: 0, mid: 0, senior: 0 };
+  for (const question of questions) counts[question.level]++;
+  return counts;
+}
+
+function summary(topic: FullTopic): TopicSummary {
+  return { id: topic.id, title: topic.title, description: topic.description, questionCount: topic.questions.length, levels: countLevels(topic.questions) };
+}
+
+export function questionHref(locale: Locale, topic: string, question?: string) {
+  return localePath(locale, `/interview/${topic}/${question ? `${question}/` : ""}`);
+}
+
+// Tóm tắt các chủ đề (không có câu hỏi): trang Phỏng vấn, Phỏng vấn thử, Ôn lại.
+export async function getTopicSummaries(locale: Locale): Promise<TopicSummary[]> {
   "use cache";
   cacheLife("max");
-  return (await fullCatalog(locale)).map((topic) => ({ ...topic, sets: topic.sets.map((set) => ({ ...set, questions: set.questions.map(({ id, slug, title, level }) => ({ id, slug, title, level })) })) }));
+  return (await readLocale(locale)).map(summary);
+}
+
+// Slug câu theo chủ đề, để trang Phỏng vấn tô tiến độ từng chủ đề (id = "kb-" + slug, ghép ở trình duyệt cho gọn).
+export async function getTopicSlugs(locale: Locale): Promise<Record<string, string[]>> {
+  "use cache";
+  cacheLife("max");
+  return Object.fromEntries((await readLocale(locale)).map((topic) => [topic.id, topic.questions.map((question) => question.slug)]));
+}
+
+// Một chủ đề kèm danh sách câu (không đáp án).
+export async function getTopic(locale: Locale, topicId: string): Promise<CatalogTopic | undefined> {
+  "use cache";
+  cacheLife("max");
+  const topic = (await readLocale(locale)).find((item) => item.id === topicId);
+  return topic && { ...summary(topic), questions: topic.questions.map(brief) };
 }
 
 // Chỉ tên các chủ đề (cho ô tìm kiếm ở layout: layout chạy trên mọi trang nên chỉ được đọc thứ thật nhỏ).
 export async function getInterviewTopics(locale: Locale): Promise<{ id: string; title: string }[]> {
   "use cache";
   cacheLife("max");
-  return (await fullCatalog(locale)).map((topic) => ({ id: topic.id, title: topic.title }));
+  return (await readLocale(locale)).map((topic) => ({ id: topic.id, title: topic.title }));
 }
 
-export function questionHref(locale: Locale, topic: string, set: string, question?: string) {
-  return localePath(locale, `/interview/${topic}/${set}/${question ? `${question}/` : ""}`);
-}
-
-export async function findSet(locale: Locale, topicId: string, setSlug: string) {
-  const topic = (await getInterviewCatalog(locale)).find((item) => item.id === topicId);
-  const set = topic?.sets.find((item) => item.slug === setSlug);
-  return topic && set ? { topic, set } : undefined;
-}
-
-// Bản nhẹ của mọi câu (không đáp án) cho Ôn lại và Phỏng vấn thử. Một câu có ở hai bài thì giữ một (lịch ôn tính theo id).
+// Bản nhẹ của mọi câu (không đáp án) cho Ôn lại, Phỏng vấn thử, chỉ mục tìm kiếm và trang Đã lưu.
 export async function getQuestionDeck(locale: Locale): Promise<QuestionCard[]> {
   "use cache";
   cacheLife("max");
-  const seen = new Set<string>();
-  const cards: QuestionCard[] = [];
-  for (const topic of await getInterviewCatalog(locale)) {
-    for (const set of topic.sets) {
-      for (const question of set.questions) {
-        if (seen.has(question.id)) continue;
-        seen.add(question.id);
-        cards.push({ id: question.id, title: question.title, level: question.level, area: topic.id, post: set.slug, href: questionHref(locale, topic.id, set.slug, question.slug) });
-      }
-    }
-  }
-  return cards;
-}
-
-export type RenderedAnswer = { short?: string; details: string };
-
-type Brief = { id: string; slug: string; title: string; level?: QuestionLevel };
-export type QuestionPageData = {
-  topic: { id: string; title: string };
-  set: { slug: string; title: string };
-  items: Brief[];
-  index: number;
-  question: Brief;
-  answer: RenderedAnswer;
-  nextSet?: { slug: string; title: string };
-};
-
-// Dữ liệu một trang câu hỏi, gói nhỏ: danh sách câu của bộ (không đáp án) và đáp án của đúng câu này.
-// Trang câu hỏi render theo yêu cầu (không prerender ~3.000 trang lúc build), kết quả cache theo từng câu.
-export async function getQuestionPage(locale: Locale, topicId: string, setSlug: string, questionSlug: string): Promise<QuestionPageData | undefined> {
-  "use cache";
-  cacheLife("max");
-  const topic = (await fullCatalog(locale)).find((item) => item.id === topicId);
-  const setIndex = topic?.sets.findIndex((item) => item.slug === setSlug) ?? -1;
-  const set = topic?.sets[setIndex];
-  const index = set?.questions.findIndex((item) => item.slug === questionSlug) ?? -1;
-  if (!topic || !set || index === -1) return undefined;
-  const brief = ({ id, slug, title, level }: FullQuestion): Brief => ({ id, slug, title, level });
-  const next = topic.sets[setIndex + 1];
-  return {
-    topic: { id: topic.id, title: topic.title },
-    set: { slug: set.slug, title: set.title },
-    items: set.questions.map(brief),
-    index,
-    question: brief(set.questions[index]),
-    answer: await renderAnswer(set.questions[index].markdown),
-    nextSet: next && { slug: next.slug, title: next.title },
-  };
-}
-
-export async function renderAnswer(markdown: string): Promise<RenderedAnswer> {
-  const { short, details } = splitAnswer(markdown);
-  const [shortHtml, detailsHtml] = await Promise.all([short ? renderMarkdown(short) : undefined, details ? renderMarkdown(details) : undefined]);
-  return { short: shortHtml?.html, details: detailsHtml?.html ?? "" };
-}
-
-// Đáp án (HTML) của mọi câu trong một bài, theo id; Ôn lại và Phỏng vấn thử tải khi mở câu của bài đó.
-export async function getSetAnswers(locale: Locale, postSlug: string): Promise<Record<string, RenderedAnswer>> {
-  "use cache";
-  cacheLife("max");
-  const post = (await getPostsWithBody(locale)).find((item) => item.slug === postSlug);
-  if (!post) return {};
-  const entries = await Promise.all(extractInterviews(post.body).map(async (question) => [question.id, await renderAnswer(question.markdown)] as const));
-  return Object.fromEntries(entries);
+  return (await readLocale(locale)).flatMap((topic) => topic.questions.map((question) => ({ id: question.id, title: question.title, level: question.level, topic: topic.id, href: questionHref(locale, topic.id, question.slug) })));
 }
 
 export async function interviewTotal(locale: Locale): Promise<number> {
   "use cache";
   cacheLife("max");
-  return (await getQuestionDeck(locale)).length;
+  return (await readLocale(locale)).reduce((sum, topic) => sum + topic.questions.length, 0);
+}
+
+export type RenderedAnswer = { short: string; details: string; tips: string };
+
+export async function renderAnswer(markdown: string): Promise<RenderedAnswer> {
+  const sections = splitSections(markdown);
+  const html = async (text: string) => (text ? (await renderMarkdown(text)).html : "");
+  const [short, details, tips] = await Promise.all([html(sections.short), html(sections.details), html(sections.tips)]);
+  return { short, details, tips };
+}
+
+type Link = { title: string; href: string };
+export type QuestionPageData = {
+  topic: { id: string; title: string };
+  items: QuestionBrief[];
+  index: number;
+  question: QuestionBrief;
+  answer: RenderedAnswer;
+  related: Link[];
+  posts: Link[];
+  nextTopic?: { id: string; title: string };
+};
+
+// Dữ liệu một trang câu hỏi, gói nhỏ: danh sách câu của chủ đề (không đáp án) và đáp án của đúng câu này.
+// Trang câu hỏi render theo yêu cầu (không prerender hàng trăm trang lúc build), kết quả cache theo từng câu.
+export async function getQuestionPage(locale: Locale, topicId: string, questionSlug: string): Promise<QuestionPageData | undefined> {
+  "use cache";
+  cacheLife("max");
+  const topics = await readLocale(locale);
+  const topicIndex = topics.findIndex((item) => item.id === topicId);
+  const topic = topics[topicIndex];
+  const index = topic?.questions.findIndex((item) => item.slug === questionSlug) ?? -1;
+  if (!topic || index === -1) return undefined;
+  const question = topic.questions[index];
+  const bySlug = new Map(topics.flatMap((item) => item.questions.map((entry) => [entry.slug, entry] as const)));
+  const postTitles = new Map((await getPosts(locale)).map((post) => [post.slug, post.title]));
+  const next = topics[topicIndex + 1];
+  return {
+    topic: { id: topic.id, title: topic.title },
+    items: topic.questions.map(brief),
+    index,
+    question: brief(question),
+    answer: await renderAnswer(question.markdown),
+    related: question.related.flatMap((slug) => {
+      const entry = bySlug.get(slug);
+      return entry ? [{ title: entry.title, href: questionHref(locale, entry.topic, entry.slug) }] : [];
+    }),
+    posts: question.posts.flatMap((slug) => {
+      const title = postTitles.get(slug);
+      return title ? [{ title, href: localePath(locale, `/posts/${slug}/`) }] : [];
+    }),
+    nextTopic: next && { id: next.id, title: next.title },
+  };
+}
+
+// Đáp án (HTML) của mọi câu trong một chủ đề, theo id; Ôn lại và Phỏng vấn thử tải khi mở câu của chủ đề đó.
+export async function getTopicAnswers(locale: Locale, topicId: string): Promise<Record<string, RenderedAnswer>> {
+  "use cache";
+  cacheLife("max");
+  const topic = (await readLocale(locale)).find((item) => item.id === topicId);
+  if (!topic) return {};
+  return Object.fromEntries(await Promise.all(topic.questions.map(async (question) => [question.id, await renderAnswer(question.markdown)] as const)));
+}
+
+export type PostInterviewLinks = { topics: { id: string; title: string; href: string }[]; questions: (Link & { level: QuestionLevel })[] };
+
+// Khối "Ôn câu hỏi phỏng vấn về chủ đề này" cuối bài: câu hỏi ghi bài này trong `posts`, chủ đề của chúng.
+export async function getPostInterviewLinks(locale: Locale, postSlug: string, limit = 6): Promise<PostInterviewLinks> {
+  "use cache";
+  cacheLife("max");
+  const topics = await readLocale(locale);
+  const matches = topics.flatMap((topic) => topic.questions.filter((question) => question.posts.includes(postSlug)).map((question) => ({ topic, question })));
+  // Câu ghi bài này đầu tiên trong `posts` (bài chính) lên trước.
+  matches.sort((a, b) => a.question.posts.indexOf(postSlug) - b.question.posts.indexOf(postSlug));
+  const topicIds = [...new Set(matches.map((match) => match.topic.id))];
+  return {
+    topics: topicIds.map((id) => {
+      const topic = topics.find((item) => item.id === id)!;
+      return { id, title: topic.title, href: questionHref(locale, id) };
+    }),
+    questions: matches.slice(0, limit).map(({ topic, question }) => ({ title: question.title, href: questionHref(locale, topic.id, question.slug), level: question.level })),
+  };
 }

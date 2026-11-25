@@ -7,12 +7,12 @@ import { AnswerHtml } from "./answer-html";
 import type { Locale } from "@/lib/i18n";
 import { loadAnswers, type Answer, type QuestionCard } from "./deck";
 
-// Phần dùng chung của Ôn lại và Phỏng vấn thử: đáp án tải theo bài, nhóm nút chọn một, ô chọn.
+// Phần dùng chung của Ôn lại và Phỏng vấn thử: đáp án tải theo chủ đề, nhóm nút chọn một, ô chọn.
 
 // Đáp án của câu: undefined = đang tải, null = câu không có đáp án.
 export function useAnswer(locale: Locale, card: QuestionCard | undefined): Answer | null | undefined {
   const [answers, setAnswers] = useState<{ slug: string; map: Record<string, Answer> } | null>(null);
-  const slug = card?.post;
+  const slug = card?.topic;
   useEffect(() => {
     if (!slug) return;
     let isCancelled = false;
@@ -23,22 +23,22 @@ export function useAnswer(locale: Locale, card: QuestionCard | undefined): Answe
       isCancelled = true;
     };
   }, [locale, slug]);
-  if (!card || answers?.slug !== card.post) return undefined;
+  if (!card || answers?.slug !== card.topic) return undefined;
   return answers.map[card.id] ?? null;
 }
 
 // Tải trước đáp án của thẻ kế tiếp để lật là thấy ngay.
 export function usePrefetchAnswer(locale: Locale, card: QuestionCard | undefined) {
-  const slug = card?.post;
+  const slug = card?.topic;
   useEffect(() => {
     if (slug) void loadAnswers(locale, slug);
   }, [locale, slug]);
 }
 
-export function AnswerBody({ answer, loadingLabel, emptyLabel, shortLabel }: { answer: Answer | null | undefined; loadingLabel: string; emptyLabel: string; shortLabel: string }) {
+export function AnswerBody({ answer, loadingLabel, emptyLabel, shortLabel, tipsLabel }: { answer: Answer | null | undefined; loadingLabel: string; emptyLabel: string; shortLabel: string; tipsLabel?: string }) {
   if (answer === undefined) return <p className="text-[15px] text-muted-foreground">{loadingLabel}</p>;
   if (!answer || (!answer.short && !answer.details)) return <p className="text-[15px] text-muted-foreground">{emptyLabel}</p>;
-  return <AnswerHtml short={answer.short} details={answer.details} shortLabel={shortLabel} />;
+  return <AnswerHtml answer={answer} labels={{ short: shortLabel, tips: tipsLabel }} />;
 }
 
 // Nhóm nút chọn một (loại thẻ, cấp độ): một khối viền vuông liền, mục đang chọn tô màu nhấn, không phải dãy pill.

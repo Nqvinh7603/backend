@@ -40,8 +40,8 @@ describe("progress overview", () => {
     expect(result.posts).toEqual({ read: 2, total: 4 });
   });
 
-  it("Given interview cards, other cards and mock scores, When summarised, Then only interview cards count and due ones are counted", () => {
-    const cards = { "interview-1": { box: 1, due: NOW - 1 }, "interview-2": { box: 2, due: NOW + DAY_MS }, "post-x": { box: 1, due: 0 } };
+  it("Given interview cards, other cards and mock scores, When summarised, Then only current interview-question cards count (legacy ids awaiting migration do not) and due ones are counted", () => {
+    const cards = { "kb-1": { box: 1, due: NOW - 1 }, "kb-2": { box: 2, due: NOW + DAY_MS }, "interview-legacy": { box: 1, due: 0 }, "post-x": { box: 1, due: 0 } };
     const result = overview(store({ cards, interview: { q1: { score: 4, at: 1 }, q2: { score: 3, at: 2 } } }), catalog, NOW);
     expect(result.questions).toEqual({ learned: 2, total: 10, due: 1 });
     expect(result.mock).toEqual({ count: 2, average: 3.5 });

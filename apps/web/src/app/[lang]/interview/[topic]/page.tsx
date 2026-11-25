@@ -1,59 +1,75 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageBody, PageHeader } from "@/components/page-header";
-import { LearnedCount } from "@/features/interview/learn-button";
-import { getInterviewCatalog, questionHref } from "@/features/interview/server/catalog";
+import { PageBody } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import { getInterviewTopics, getTopic, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
-import { LevelMeter } from "@/features/posts/components/level-meter";
-import { getStrings, isLocale, localePath } from "@/lib/i18n";
+import { TopicIcon } from "@/features/interview/topic-icon";
+import { TopicQuestions } from "@/features/interview/topic-questions";
+import { isLocale, localePath } from "@/lib/i18n";
 
 export async function generateStaticParams({ params }: { params: { lang: string } }) {
   if (!isLocale(params.lang)) return [];
-  return (await getInterviewCatalog(params.lang)).map((topic) => ({ topic: topic.id }));
+  return (await getInterviewTopics(params.lang)).map((topic) => ({ topic: topic.id }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/interview/[topic]">): Promise<Metadata> {
   const { lang, topic: id } = await params;
   if (!isLocale(lang)) return {};
-  const topic = (await getInterviewCatalog(lang)).find((item) => item.id === id);
-  return topic ? { title: `${topic.title}: ${interviewStrings(lang).hub.title}` } : {};
+  const topic = await getTopic(lang, id);
+  return topic ? { title: `${topic.title}: ${interviewStrings(lang).hub.title}`, description: topic.description } : {};
 }
 
-// Phỏng vấn, tầng 2: các bộ câu (mỗi bộ là một bài) của một chủ đề, Junior trước.
+// Phỏng vấn, tầng 2: một chủ đề. Đầu trang có icon, mô tả, số câu theo cấp độ; dưới là danh sách câu lọc được.
 export default async function TopicPage({ params }: PageProps<"/[lang]/interview/[topic]">) {
   const { lang, topic: id } = await params;
   if (!isLocale(lang)) notFound();
-  const topic = (await getInterviewCatalog(lang)).find((item) => item.id === id);
+  const topic = await getTopic(lang, id);
   if (!topic) notFound();
-  const text = interviewStrings(lang).hub;
-  const levels = getStrings(lang).levels;
+  const strings = interviewStrings(lang);
+  const text = strings.hub;
+  const levels = { junior: strings.levels.junior, mid: strings.levels.mid, senior: strings.levels.senior };
+  const items = topic.questions.map((question) => ({ ...question, href: questionHref(lang, topic.id, question.slug) }));
 
   return (
-    <PageBody className="max-w-[52rem]">
+    <PageBody className="max-w-[56rem]">
       <Link href={localePath(lang, "/interview/")} className="inline-flex h-8 items-center gap-1.5 text-[14px] font-medium text-primary underline-offset-4 hover:underline">
         <ArrowLeft className="size-4" />
         {text.all}
       </Link>
-      <PageHeader className="mt-3" title={topic.title} lead={`${text.sets(topic.sets.length)}, ${text.questionCount(topic.questionCount)}`} />
-      <ol className="mt-6 border-t border-border">
-        {topic.sets.map((set) => (
-          <li key={set.slug} className="border-b border-border">
-            <Link href={questionHref(lang, topic.id, set.slug)} className="group grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-6 py-4 transition-colors hover:bg-item-hover sm:px-2">
-              <span className="min-w-0">
-                <span className="block text-[16px] leading-6 font-semibold text-foreground group-hover:text-primary">{set.title}</span>
-                <span className="mt-1 line-clamp-2 block text-[14px] leading-[22px] text-muted-foreground">{set.description}</span>
-                {set.level && <LevelMeter level={set.level} label={levels[set.level]} className="mt-2" />}
-              </span>
-              <span className="flex items-baseline gap-1 whitespace-nowrap">
-                <LearnedCount ids={set.questions.map((question) => question.id)} className="text-[14px] font-semibold text-foreground tabular-nums" />
-                <span className="text-[13px] text-muted-foreground">{text.questionCount(set.questions.length).replace(/^\d+\s*/, "")}</span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ol>
+      <header className="mt-3 border border-border bg-card">
+        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:p-6">
+          <TopicIcon topic={topic.id} className="size-14 [&_svg]:size-7" />
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[28px] leading-9 font-bold tracking-[-0.02em] text-foreground">{topic.title}</h1>
+            <p className="mt-1.5 max-w-prose text-[15px] leading-6 text-muted-foreground">{topic.description}</p>
+          </div>
+          {items[0] && (
+            <Button asChild className="shrink-0 max-sm:w-full">
+              <Link href={items[0].href}>
+                {text.startTopic}
+                <ArrowRight />
+              </Link>
+            </Button>
+          )}
+        </div>
+        <dl className="grid grid-cols-4 border-t border-border">
+          {[
+            { label: text.topicStats.questions, value: topic.questionCount },
+            { label: levels.junior, value: topic.levels.junior },
+            { label: levels.mid, value: topic.levels.mid },
+            { label: levels.senior, value: topic.levels.senior },
+          ].map((stat, index) => (
+            <div key={stat.label} className={index ? "border-l border-border px-4 py-3 sm:px-6" : "px-4 py-3 sm:px-6"}>
+              <dt className="text-[12px] font-medium text-muted-foreground">{stat.label}</dt>
+              <dd className={index ? "mt-0.5 text-[18px] font-bold text-foreground tabular-nums" : "mt-0.5 text-[18px] font-bold text-primary tabular-nums"}>{stat.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </header>
+      <TopicQuestions items={items} labels={{ filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, levels }} />
     </PageBody>
   );
 }
