@@ -122,6 +122,9 @@
 /* Sơ đồ Mermaid: vẽ ở trình duyệt (components/mermaid-diagrams.tsx), trong khung kẻ tóc như một hình. */
 .prose .diagram { display: flex; justify-content: center; padding: 1.25em; overflow-x: auto; background: var(--card); border: 1px solid var(--border); }
 .prose .diagram svg { max-width: 100%; height: auto; }
+/* Đo chữ lệch (font tải chậm, trình duyệt chặn đo font) thì chữ tràn ra ngoài ô một chút thay vì bị cắt mất. */
+.prose .diagram foreignObject { overflow: visible; }
+.prose .diagram :is(.nodeLabel, .edgeLabel) p { margin: 0; }
 .prose pre.mermaid-source { visibility: hidden; min-height: 8rem; }
 /* Nền tối: ép màu sơ đồ theo token, kể cả khi sơ đồ vừa được vẽ bằng bảng màu sáng (đổi theme giữa chừng). */
 .dark .prose .diagram :is(.nodeLabel, .edgeLabel, .cluster-label, .label, span, p) { color: var(--foreground) !important; }
