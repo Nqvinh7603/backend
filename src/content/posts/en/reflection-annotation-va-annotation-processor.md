@@ -1,6 +1,6 @@
 ---
 title: "Reflection, annotations and annotation processors: how Java frameworks read your code"
-description: "The reflection API (Class, Field, Method, setAccessible), its real cost and the module system's limits, dynamic proxies, annotations with @Retention, @Target, @Inherited, @Repeatable, annotation processors that generate code at compile time, how Lombok differs from MapStruct, and when to choose run time or compile time."
+description: "The reflection API and its cost, setAccessible's limits since JDK 17, dynamic proxies, @Retention and @Inherited, annotation processors that generate code at compile time, how Lombok differs from MapStruct, and choosing run time or compile time."
 date: 2026-11-19
 area: java-core
 level: senior
@@ -9,17 +9,17 @@ series: backend-advanced
 tags: [reflection, annotation, annotation-processor, dynamic-proxy, lombok]
 ---
 
-Spring finds `@Service`, Hibernate reads `@Entity`, JUnit runs `@Test`, Lombok generates getters: all of it rests on two mechanisms, reading code at run time (reflection) and reading code at compile time (annotation processing). This post has you write both yourself, understand what they cost, and answer "why does my annotation do nothing". It helps to know [how classes are loaded](/en/posts/jvm-vung-nho-va-classloader) first.
+Spring finds `@Service`, Hibernate reads `@Entity`, Lombok generates getters: all of it rests on reading code at run time (reflection) or at compile time (annotation processing). This post has you write both and answer "why does my annotation do nothing". It helps to know [how classes are loaded](/en/posts/jvm-vung-nho-va-classloader) first.
 
 :::summary
-- Reflection goes through the `Class` object: list fields, methods, constructors, read annotations, call methods and change fields at run time.
-- `setAccessible(true)` gets past `private` in your own code, but since JDK 17 it can't reach inside the JDK (`InaccessibleObjectException`) without `--add-opens`.
-- Reflection is slower than a direct call because the JIT struggles to inline, arguments are boxed and checks run; frameworks compensate by looking things up once and caching the `Method`, or by generating code.
-- Annotations are just data. Reflection only sees `@Retention(RUNTIME)`; `CLASS` (the default) and `SOURCE` are invisible to it.
-- An annotation processor runs inside `javac`, reads `SOURCE` annotations and **generates new files**; it can't modify existing classes (Lombok can only because it uses javac's internal APIs).
-- Trap #1: `@Inherited` only works for annotations on a **superclass**, not on interfaces, methods or fields.
+- Reflection starts from the `Class` object: read, write and call fields and methods at run time.
+- `setAccessible(true)` gets past `private`, but since JDK 17 it can't reach inside the JDK.
+- Reflection is slow on hot paths; frameworks look things up once and cache.
+- Annotations are just data; reflection only sees `@Retention(RUNTIME)`.
+- A processor runs inside `javac` and **generates new files**; it can't modify existing classes (except Lombok).
+- Trap #1: `@Inherited` only follows the **superclass**.
 
-**Picture it:** an annotation is a sticky note on the code. Reflection is someone reading the notes while the machine runs; an annotation processor reads them while the book is being printed and prints a few extra appendix pages. A note stuck on with "until printing" glue (`SOURCE`) is never seen by the run-time reader.
+**Picture it:** an annotation is a sticky note on the code: reflection reads it at run time, a processor reads it while the book is printed and adds appendix pages.
 :::
 
 **At a glance:**
@@ -105,7 +105,7 @@ flowchart TD
 
 ## 1. Reflection: reading and calling code at run time
 
-**Key idea:** every loaded class has a `Class` object; from it you get `Field`, `Method`, `Constructor`, `Annotation` and read, write or invoke them without knowing the type at compile time. That's how a framework works with classes you wrote long after the framework was compiled.
+**Key idea:** from `Class` you get `Field`, `Method`, `Constructor` and use them without knowing the type at compile time.
 
 ```java
 Class<?> type = Class.forName("com.acme.booking.Booking");    // or Booking.class, obj.getClass()
@@ -119,40 +119,60 @@ status.setAccessible(true);                                  // get past private
 status.set(booking, "CANCELLED");
 ```
 
-- `getMethods()`/`getFields()`: **public** members, including those inherited from superclasses and `Object`. `getDeclaredMethods()`/`getDeclaredFields()`: every member declared **in that class itself**, `private` included, nothing from superclasses. A class with only a `private` field reports 9 public methods (from `Object`) and 0 declared methods.
-- `getDeclaredMethods()` has no guaranteed order; don't rely on declaration order.
-- Exceptions thrown by the invoked method are wrapped in `InvocationTargetException`; the real cause is in `getCause()`.
-- `Class.newInstance()` is deprecated since JDK 9 (it sneakily rethrows the constructor's checked exceptions); use `getDeclaredConstructor().newInstance()`.
+| API | Returns |
+| --- | --- |
+| `getMethods()` / `getFields()` | **public**, inherited included |
+| `getDeclaredMethods()` / `getDeclaredFields()` | `private` too, but only from **the class itself** |
+
+- Exceptions from the invoked method are wrapped in `InvocationTargetException`; the real one is `getCause()`.
+- `getDeclaredMethods()` has no guaranteed order.
 
 :::pitfall[`setAccessible(true)` no longer opens everything]{level=senior}
-Reading another class's `private` field without `setAccessible` throws `IllegalAccessException: class A cannot access a member of class Account with modifiers "private"`. With `setAccessible(true)` it works, **for code in the unnamed module** (the ordinary classpath).
+Since JDK 17, `String.class.getDeclaredField("value").setAccessible(true)` throws `InaccessibleObjectException`. Old libraries relying on this trick break on JDK upgrades.
 
-Since JDK 16 the JDK is strongly encapsulated, and JDK 17 removed the `--illegal-access` flag: `String.class.getDeclaredField("value").setAccessible(true)` throws `InaccessibleObjectException`. Old libraries that relied on this trick (some Lombok, Mockito and serializer versions) break on JDK upgrades; the right fix is upgrading the library, with `--add-opens java.base/java.lang=ALL-UNNAMED` only as a stopgap. In your own modules, a package must be `opens` for frameworks to reflect into it.
+Fix: upgrade the library; `--add-opens java.base/java.lang=ALL-UNNAMED` only as a stopgap.
 :::
 
-### The cost of reflection
+::::deep[Read more: reflection API details]
+- A class with only a `private` field reports 9 public methods (from `Object`) and 0 declared methods.
+- `Class.newInstance()` is deprecated since JDK 9 because it sneakily rethrows the constructor's checked exceptions; use `getDeclaredConstructor().newInstance()`.
+- Without `setAccessible`, reading another class's `private` field throws `IllegalAccessException: class A cannot access a member of class Account with modifiers "private"`.
+- JDK 16 turned on strong encapsulation; JDK 17 removed the `--illegal-access` flag. Some old Lombok, Mockito and serializer versions broke because of it.
+- In your own modules, a package must be `opens` for frameworks to reflect into it.
+::::
 
-**Key idea:** slower than a direct call on a hot path, but fast enough for what frameworks do: look metadata up once at startup, cache it, then call many times.
+## 2. The cost of reflection
 
-Rough measurement on JDK 21 (50 million calls, third round, only to show orders of magnitude; serious numbers need JMH):
+**Key idea:** slow on a hot path, but fast enough if you look things up once at startup and cache.
 
-| Call style | ns/call |
+| Call style (JDK 21, rough) | ns/call |
 | --- | --- |
 | Direct `acc.withdraw(1)` | ~0.02 (the JIT nearly removes it) |
 | `Method.invoke` (cached `Method`) | ~3.5 |
 | `MethodHandle.invokeExact` | ~1.5 |
 
-Why it's slower: the JIT struggles to inline through `invoke`, arguments go through an `Object[]` and get boxed, and access and type checks run on each call. The expensive part is usually not `invoke` but the **lookup** (`getMethod`, scanning annotations on thousands of classes), which is why Spring scans at startup and caches. Since JDK 18 (JEP 416), core reflection is reimplemented on top of method handles.
+It's slower because the JIT struggles to inline, arguments get boxed, and every call runs access checks. The expensive part is the **lookup** (`getMethod`, scanning annotations), so Spring scans once at startup.
 
 :::tradeoff[Reflection at run time or code generation at compile time]{level=senior}
-- **Run-time reflection** (Spring, Hibernate, Jackson): flexible, no extra build step, works with dynamically loaded classes. Cost: slower startup (scanning, creating proxies), configuration errors only appear at run time, extra configuration for GraalVM native image.
-- **Compile-time generation** (MapStruct, Dagger, Micronaut, Immutables): errors appear at build time, generated code reads and debugs like hand-written code, fast startup, native-image friendly. Cost: an annotation processor in the build, the IDE must be set up correctly, less flexible for things only known at run time.
-- In business code there's almost never a reason to use reflection directly; if you see `getDeclaredField` in a service, ask whether a static alternative exists (an interface, a `switch` over a sealed type, a map from key to lambda).
+| | Run-time reflection | Compile-time generation |
+| --- | --- | --- |
+| Examples | Spring, Hibernate, Jackson | MapStruct, Dagger, Micronaut |
+| Gain | Flexible, works with dynamically loaded classes | Errors at build time, debuggable, fast startup, native image |
+| Cost | Slower startup, errors only at run time | Extra build step, less flexible |
+
+If you see `getDeclaredField` in a service, look for a static alternative: an interface, a `switch` over a sealed type, a key → lambda map.
 :::
 
-## 2. Dynamic proxies: a stand-in in front of the real object
+::::deep[Read more: measurement, JEP 416, hidden costs]
+- Run-time reflection also needs extra configuration for GraalVM native image; code generation needs the IDE set up for the processor. Immutables is in the code-generation camp too.
+- Arguments go through an `Object[]`; both access and type checks run on each call.
+- The numbers above come from 50 million calls, third round, only to show orders of magnitude; serious numbers need JMH.
+- Since JDK 18 (JEP 416), core reflection is reimplemented on top of method handles.
+::::
 
-**Key idea:** `java.lang.reflect.Proxy` creates at run time a class implementing the interfaces you pass, and every call lands in one `InvocationHandler`. This is the foundation of AOP: transactions, caching, retries and logging wrapped around a method without changing it.
+## 3. Dynamic proxies: a stand-in in front of the real object
+
+**Key idea:** `Proxy` creates at run time a class implementing an interface, and every call lands in an `InvocationHandler`: the base of transactions, caching, retries.
 
 ```java
 interface Payment { String pay(int amount); }
@@ -174,12 +194,16 @@ System.out.println(logged.pay(50) + " / class " + logged.getClass().getName());
 paid 50 / class $Proxy7
 ```
 
-- A JDK proxy only works with **interfaces**. To proxy a class, Spring uses CGLIB (a subclass generated at run time); Spring Boot proxies by class by default. Consequence: `final` or `private` methods aren't wrapped.
-- Calls from inside the object (`this.other()`) don't go through the proxy, so `@Transactional` on an internally called method has no effect. Proxies in Spring are covered in [IoC and DI](/en/posts/ioc-va-dependency-injection).
+| | JDK proxy | CGLIB |
+| --- | --- | --- |
+| Can proxy | Interfaces only | Classes (subclass generated at run time); Spring Boot's default |
+| Can't wrap | Methods outside the interface | `final`, `private` methods |
 
-## 3. Annotations: data attached to code
+`this.other()` skips the proxy, so `@Transactional` on an internally called method has no effect ([IoC and DI](/en/posts/ioc-va-dependency-injection)).
 
-**Key idea:** an annotation does nothing by itself; it's data that a compiler, tool or framework reads and then decides what to do. The two most important meta-annotations: `@Target` (where it may go) and `@Retention` (how long it survives).
+## 4. Annotations: data attached to code
+
+**Key idea:** an annotation does nothing by itself; `@Target` says where it goes, `@Retention` how long it lives.
 
 ```java
 @Retention(RetentionPolicy.RUNTIME)       // readable by reflection at run time
@@ -192,17 +216,15 @@ public @interface Audit {
 
 | `@Retention` | In the `.class`? | Visible to reflection? | Used for |
 | --- | --- | --- | --- |
-| `SOURCE` | no | no | compiler and annotation processors only: `@Override`, `@SuppressWarnings`, Lombok |
-| `CLASS` (default when omitted) | yes | **no** | bytecode tools (some null-check annotations, instrumentation tools) |
-| `RUNTIME` | yes | yes | frameworks: `@Service`, `@Entity`, `@Test`, `@Transactional` |
+| `SOURCE` | no | no | `@Override`, Lombok |
+| `CLASS` (default) | yes | **no** | bytecode tools |
+| `RUNTIME` | yes | yes | `@Service`, `@Entity`, `@Test` |
 
-Other meta-annotations:
-
-- `@Inherited`: a subclass "sees" an annotation placed on its superclass when queried with `isAnnotationPresent`.
-- `@Repeatable(Container.class)`: allows the same annotation several times; read with `getAnnotationsByType`. Real Spring examples: `@PropertySource`, `@ComponentScan`, `@Sql`.
-- `@Documented`: the annotation shows up in the Javadoc of the annotated element.
-
-A run on JDK 21:
+| Meta-annotation | Effect |
+| --- | --- |
+| `@Inherited` | A subclass sees its superclass's annotation |
+| `@Repeatable(Container.class)` | Use it several times, read with `getAnnotationsByType` |
+| `@Documented` | Shows up in Javadoc |
 
 ```text
 @Audit       -> @Refl.Audit("WARN")
@@ -213,16 +235,22 @@ roles        -> [@Refl.Role("ADMIN"), @Refl.Role("OPS")]
 ```
 
 :::pitfall[A custom annotation "does nothing": three usual causes]{level=mid}
-- **Missing `@Retention(RUNTIME)`**: the default is `CLASS`, reflection returns `null`, the framework acts as if it weren't there. No error is reported.
-- **Trusting `@Inherited`** for methods, fields or interfaces: it only applies to annotations on classes, following the superclass chain. An annotation on an interface method doesn't automatically appear on the implementing method under plain reflection.
-- **Nobody reads it**: annotations don't run. Something has to process them: an aspect, a `BeanPostProcessor`, a filter, or a compile-time processor.
-
-Spring helps with the second point: `AnnotatedElementUtils`/`MergedAnnotations` also find annotations on interfaces, superclasses and meta-annotations (annotations placed on other annotations). That's how `@RestController` (annotated with `@Controller` and `@ResponseBody`) behaves as both. Your own code using plain reflection won't see these.
+- **Missing `@Retention(RUNTIME)`**: the default is `CLASS`, reflection returns `null`, no error.
+- **Trusting `@Inherited`** for methods, fields or interfaces.
+- **Nobody reads it**: you need an aspect, a `BeanPostProcessor`, a filter or a processor.
 :::
 
-## 4. Annotation processors: generating code at compile time
+::::deep[Read more: Spring finds annotations that plain reflection misses]
+`AnnotatedElementUtils` / `MergedAnnotations` also find annotations on interfaces, superclasses and meta-annotations (annotations on other annotations). That's how `@RestController` (carrying `@Controller` and `@ResponseBody`) behaves as both. Plain reflection in your own code won't see these: an annotation on an interface method doesn't appear on the implementing method.
 
-**Key idea:** an annotation processor is a `javac` plugin. It receives the elements (classes, methods, fields) carrying the annotations it registered for, checks them, and writes new files (`.java` or resources) through the `Filer`; `javac` compiles the generated files in the next round. It cannot modify existing classes.
+- `CLASS` retention is used by some null-check annotations and instrumentation tools; `SOURCE` also covers `@SuppressWarnings`; `RUNTIME` also covers `@Transactional`.
+- `@Repeatable` in Spring: `@PropertySource`, `@ComponentScan`, `@Sql`. `@Inherited` works when queried with `isAnnotationPresent`.
+- The output above is from a run on JDK 21.
+::::
+
+## 5. Annotation processors: generating code at compile time
+
+**Key idea:** a processor is a `javac` plugin: it reads annotations, checks them, writes new files through the `Filer`, and can't modify existing classes.
 
 ```java
 @SupportedAnnotationTypes("demo.apt.GenerateToString")
@@ -244,17 +272,26 @@ public class ToStringProcessor extends AbstractProcessor {
 }
 ```
 
-- **Registration**: a `META-INF/services/javax.annotation.processing.Processor` file containing the processor's class name (the `ServiceLoader` mechanism), or name it explicitly with `-processor`.
-- **Output**: Maven writes generated files to `target/generated-sources/annotations` and adds that directory to the source path; IDEs mark it as generated sources. Don't commit generated code.
-- **Report errors** with the `Messager`, attached to the right element, not by throwing (an exception makes `javac` print an unreadable stack trace).
-- **Rounds**: a processor may be called several times; code generated in one round can carry annotations to process in the next. Don't assume other classes exist in the first round.
+| Task | How |
+| --- | --- |
+| Register | `META-INF/services/javax.annotation.processing.Processor`, or `-processor` |
+| Output | `target/generated-sources/annotations`; don't commit it |
+| Report errors | `Messager` attached to the element, not exceptions |
+| Rounds | Generated files compile in the next round; don't assume other classes exist in round one |
 
 :::pitfall[Since JDK 23, processors on the classpath no longer run by themselves]{level=senior}
-`javac` used to find and run every processor on the classpath (JDK 21 only prints the warning "A future release of javac may disable annotation processing..."). Since JDK 23, by default it **doesn't run** them unless processors are declared explicitly. Running the same command on JDK 25: the generated class is missing and the build fails with `cannot find symbol`.
+Without an explicit declaration, the generated class is missing and the build fails with `cannot find symbol`.
 
-The right setup for every version: declare processors in `annotationProcessorPaths` of `maven-compiler-plugin` (or `--processor-path`, or `-proc:full` to keep the old behaviour). Lombok, MapStruct, the Hibernate metamodel generator and the Spring Boot configuration processor all need this when you upgrade the JDK.
+Fix: declare processors in `annotationProcessorPaths` of `maven-compiler-plugin` (or `--processor-path`, `-proc:full`). Lombok, MapStruct and the Hibernate metamodel generator all need it.
 :::
 
+::::deep[Read more: processor details and JDK 21]
+- Registration via `META-INF/services` is the `ServiceLoader` mechanism. Maven adds the generated-sources directory to the source path itself.
+- The Spring Boot configuration processor also needs declaring when you upgrade the JDK.
+- Throwing from a processor makes `javac` print an unreadable stack trace; the `Messager` points at the exact line.
+- JDK 21 still runs classpath processors, only printing "A future release of javac may disable annotation processing...". The same command on JDK 25 generates nothing.
+- IDEs mark the generated-sources directory separately.
+::::
 ::::deep[How Lombok differs from an ordinary annotation processor]
 - Standard processors (MapStruct, AutoValue, Immutables) only **add new files**: `BookingMapperImpl.java` sits in `generated-sources`, you can open it and set breakpoints in it.
 - Lombok **modifies the syntax tree (AST)** of the very class being compiled to insert getters, builders and constructors. The annotation processing spec doesn't allow that; Lombok manages it by using internal APIs of `javac` (and of the Eclipse compiler). Consequence: whenever the JDK's internals change, Lombok needs a new release; IDEs need a plugin to "simulate" methods that aren't in the source (IntelliJ bundles the Lombok plugin since 2020.3).
@@ -266,7 +303,7 @@ The right setup for every version: declare processors in `annotationProcessorPat
 
 ### Exercise 1: a tiny test runner
 
-**Task:** write `MiniRunner.run(Class<?>)` that finds methods annotated with your own `@Test` and `@BeforeEach`, creates **a new instance per test**, runs `@BeforeEach` and then the test, supports `@Test(expected = X.class)`, prints PASS/FAIL and a summary. Try it on a test class with one passing test, one expecting an exception and one failing test.
+**Task:** write `MiniRunner.run(Class<?>)`: find methods with your own `@Test`, `@BeforeEach`, **a new instance per test**, support `@Test(expected = X.class)`, print PASS/FAIL. Try one passing test, one expecting an exception, one failing.
 
 ::::deep[Solution to Exercise 1]
 ```java
@@ -339,7 +376,7 @@ Three things real JUnit also does: a new instance per test (so one test can't di
 
 ### Exercise 2: a processor that generates `toString`
 
-**Task:** write an annotation `@GenerateToString` (`SOURCE`, classes only) and a processor that generates a class `XxxStrings` with `static String of(Xxx o)` printing the class name and its non-`static` fields. Putting the annotation on an interface must give a compile error on the exact line. Check that the annotation is gone from the `.class`.
+**Task:** write `@GenerateToString` (`SOURCE`, classes only) and a processor generating `XxxStrings.of(Xxx o)` that prints the class name and non-`static` fields. On an interface it must give a compile error on the exact line; the annotation must be gone from the `.class`.
 
 ::::deep[Solution to Exercise 2]
 ```java
@@ -443,11 +480,12 @@ Putting `@GenerateToString` on an interface gives `error: @GenerateToString is o
 
 ## Remember
 
-- Tell `getMethods` from `getDeclaredMethods`, and know why `setAccessible` fails on JDK classes.
-- Explain where reflection is slow and how frameworks reduce that cost.
-- Know that JDK proxies need interfaces, CGLIB works with classes, and why internal calls skip the proxy.
-- Pick the right `@Retention`, and know the limits of `@Inherited`.
-- Write a minimal annotation processor and configure it to run on JDK 23+.
+- [ ] `getMethods`: public + inherited; `getDeclaredMethods`: private too, this class only.
+- [ ] JDK 17+: `setAccessible` can't reach into the JDK; `--add-opens` as a stopgap.
+- [ ] Reflection's cost is in the lookup: look up once, cache.
+- [ ] JDK proxy for interfaces, CGLIB for classes; `this.method()` skips the proxy.
+- [ ] Annotations read by frameworks need `RUNTIME`; `@Inherited` only follows the superclass.
+- [ ] JDK 23+: declare processors in `annotationProcessorPaths`.
 
 ## Useful phrases for interviews
 
