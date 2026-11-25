@@ -6,8 +6,10 @@ import { notFound } from "next/navigation";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { MermaidDiagrams } from "@/features/posts/components/mermaid-diagrams";
 import { ReadingTracker } from "@/features/posts/components/reading-tracker";
-import { TechCover } from "@/features/posts/components/tech-cover";
-import { postCoverFamily } from "@/features/posts/tech-logos";
+import { PostMini, StageBadge } from "@/features/posts/components/post-card";
+import { PostCover } from "@/features/posts/components/post-cover";
+import { postCoverSrc, postOgImage } from "@/features/posts/cover-src";
+import { relatedPosts } from "@/features/posts/related";
 import { TableOfContents } from "@/features/posts/components/table-of-contents";
 import { PostContributions } from "@/features/contribute/post-contributions";
 import { getPost, getPosts, getSlugs } from "@/features/posts/server/content";
@@ -31,7 +33,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/posts/[slu
   if (!post) return {};
   // Thẻ OG/Twitter để link chia sẻ hiện ảnh bìa (URL tuyệt đối), tiêu đề, mô tả.
   const url = absoluteUrl(localePath(lang, `/posts/${slug}/`));
-  const image = { url: absoluteUrl(`/covers/${postCoverFamily(slug, post.tags, stageOfPost(slug)?.id)}.webp`), width: 1200, height: 600, alt: post.title };
+  const image = { url: absoluteUrl(postOgImage(lang, slug)), width: 1200, height: 630, alt: post.title, type: "image/png" };
   return {
     title: post.title,
     description: post.description,
@@ -50,21 +52,24 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
   const { html, headings } = await renderMarkdown(post.body);
   const stage = stageOfPost(slug);
   const nextSlug = nextPostOnRoadmap(slug)?.slug;
-  const next = nextSlug ? (await getPosts(lang)).find((item) => item.slug === nextSlug) : undefined;
+  const posts = await getPosts(lang);
+  const next = nextSlug ? posts.find((item) => item.slug === nextSlug) : undefined;
+  const related = relatedPosts(post, posts, (item) => stageOfPost(item)?.id, 4).map(({ slug: relatedSlug, title, minutes }) => ({ slug: relatedSlug, title, minutes }));
+  const relatedTitle = strings.web.relatedPosts;
   const shareUrl = absoluteUrl(localePath(lang, `/posts/${slug}/`));
 
   return (
     <article className="px-4 py-8 sm:px-8 lg:py-10">
-      <div className="mx-auto grid max-w-[1100px] gap-12 xl:grid-cols-[minmax(0,1fr)_15rem] 2xl:gap-16">
+      <div className="mx-auto grid max-w-[1140px] gap-12 xl:grid-cols-[minmax(0,1fr)_17rem] 2xl:gap-16">
         <div className="mx-auto w-full min-w-0 max-w-[70ch] xl:mx-0">
           <header>
-            <TechCover family={postCoverFamily(slug, post.tags, stage?.id)} className="aspect-[12/5] border border-border" priority />
+            <PostCover src={postCoverSrc(lang, slug)} className="aspect-[40/21] border border-border" priority />
             {stage && (
-              <MemberLink href={localePath(lang, `/roadmap/#${stage.id}`)} className="mt-5 inline-flex h-9 items-center text-[14px] font-medium text-primary underline-offset-4 hover:underline">
-                {stage.title[lang]}
+              <MemberLink href={localePath(lang, `/roadmap/#${stage.id}`)} className="mt-6 inline-flex underline-offset-4 hover:underline">
+                <StageBadge stageId={stage.id} label={stage.title[lang]} className="hover:text-foreground" />
               </MemberLink>
             )}
-            <h1 className="mt-2 text-[28px] leading-9 font-bold tracking-[-0.02em] text-balance text-foreground">{post.title}</h1>
+            <h1 className="mt-3 text-[28px] leading-9 font-bold tracking-[-0.02em] text-balance text-foreground">{post.title}</h1>
             <p className="mt-3 text-[16px] leading-[26px] text-muted-foreground">{post.description}</p>
             <div className="mt-5 flex items-center gap-4 border-t border-border pt-3">
               <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-muted-foreground sm:gap-x-6">
@@ -89,6 +94,18 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
           </div>
           <div className="prose mt-8" data-reading dangerouslySetInnerHTML={{ __html: html }} />
           <PostContributions locale={lang} slug={slug} levels={strings.levels} />
+          {related.length > 0 && (
+            <section className="mt-14 xl:hidden" aria-labelledby="related-bottom">
+              <h2 id="related-bottom" className="text-[17px] font-semibold text-foreground">
+                {relatedTitle}
+              </h2>
+              <div className="mt-2 grid gap-x-6 border-t border-border sm:grid-cols-2">
+                {related.map((item) => (
+                  <PostMini key={item.slug} post={item} locale={lang} />
+                ))}
+              </div>
+            </section>
+          )}
           {next && (
             <Link href={localePath(lang, `/posts/${next.slug}/`)} className="group mt-14 flex items-center justify-between gap-6 border-y border-border py-6 transition-colors hover:bg-item-hover sm:px-4">
               <span className="min-w-0">
@@ -100,8 +117,20 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
           )}
         </div>
         <aside className="hidden xl:block">
-          <div className="sticky top-20">
+          <div className="scrollbar-clean sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-10 overflow-y-auto pb-6">
             <TableOfContents headings={headings} title={strings.web.onThisPage} />
+            {related.length > 0 && (
+              <section aria-labelledby="related-aside">
+                <h2 id="related-aside" className="text-[14px] font-semibold text-foreground">
+                  {relatedTitle}
+                </h2>
+                <div className="mt-1 divide-y divide-border">
+                  {related.map((item) => (
+                    <PostMini key={item.slug} post={item} locale={lang} />
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
         </aside>
       </div>

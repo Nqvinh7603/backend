@@ -7,6 +7,7 @@ level: mid
 kind: practice
 series: backend-fundamentals
 tags: [overbooking, idempotency-key, conditional-update, testcontainers, archunit, n-plus-1]
+coverIcon: "springboot"
 ---
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · **2. API và chống overbooking** · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)

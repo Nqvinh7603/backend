@@ -1,5 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { PostCover } from "@/features/posts/components/post-cover";
+import { postCoverSrc } from "@/features/posts/cover-src";
 import type { PostMeta } from "@/features/posts/server/content";
 import { localePath, type Locale } from "@/lib/i18n";
 import type { RoadmapStage } from "./stages";
@@ -21,6 +23,7 @@ export function StageNodes({ stage, posts, locale, emptyLabel }: { stage: Roadma
                 {nodePosts.map((post) => (
                   <li key={post.slug}>
                     <Link href={localePath(locale, `/posts/${post.slug}/`)} className="group -mx-2 flex min-h-10 items-center gap-3 px-2 py-1.5 text-[15px] leading-6 text-foreground/85 transition-colors hover:bg-item-hover hover:text-foreground">
+                      <PostCover src={postCoverSrc(locale, post.slug)} className="w-16 shrink-0 border border-border" />
                       <span className="flex-1 leading-snug">{post.title}</span>
                       <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{post.minutes}′</span>
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />

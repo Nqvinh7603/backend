@@ -44,6 +44,7 @@
     "unist-util-visit": "^5.2.0"
   },
   "devDependencies": {
+    "@fontsource/inter": "^5.3.0",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
@@ -52,6 +53,7 @@
     "dependency-cruiser": "^18.9.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "opentype.js": "^2.0.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^3.2.7"
