@@ -93,7 +93,7 @@ Auth errors happen inside filters, so **`@RestControllerAdvice` never sees them*
 
 ## 1. The filter chain for a stateless API
 
-**Key idea:** Spring Security is a series of servlet filters running before the `DispatcherServlet`. For an API you declare a dedicated chain for `/api/**`: no session, no CSRF, bearer-token authentication.
+**Key idea:** an API gets its own chain for `/api/**`: no session, no CSRF, bearer-token authentication.
 
 ```mermaid
 flowchart LR
@@ -106,12 +106,14 @@ flowchart LR
   A -.missing permission.-> P403[403 via AccessDeniedHandler]
 ```
 
-- **`BearerTokenAuthenticationFilter`**: takes the token from the header, calls the `JwtDecoder`, puts an `Authentication` into the `SecurityContext`.
-- **`ExceptionTranslationFilter`**: catches exceptions from the filters after it. Not authenticated → 401; authenticated but not allowed → 403.
-- **`AuthorizationFilter`**: checks the `authorizeHttpRequests` rules through an `AuthorizationManager`.
+| Filter | Job |
+| --- | --- |
+| **`BearerTokenAuthenticationFilter`** | Takes the token from the header, calls the `JwtDecoder`, puts an `Authentication` into the `SecurityContext` |
+| **`ExceptionTranslationFilter`** | Catches exceptions from later filters: not authenticated → 401, not allowed → 403 |
+| **`AuthorizationFilter`** | Checks the `authorizeHttpRequests` rules through an `AuthorizationManager` |
 
 :::pitfall[FilterSecurityInterceptor is a thing of the past]{level=mid}
-Many older guides describe the authorization step as `FilterSecurityInterceptor`. Since Spring Security 6, `authorizeHttpRequests` uses **`AuthorizationFilter`** with an `AuthorizationManager`; `FilterSecurityInterceptor` only remains for the old (deprecated) `authorizeRequests`. When you read debug logs or write custom rules, look for the new names.
+Since Spring Security 6 the authorization step is **`AuthorizationFilter`**; look for the new name in debug logs.
 :::
 
 The lab's real configuration (CORS and beans further down):
@@ -139,16 +141,18 @@ SecurityFilterChain api(HttpSecurity http, PermissionAuthorizationManager permis
 ```
 
 :::tradeoff[Disabling CSRF: when it is safe]{level=senior}
-CSRF abuses the browser **sending cookies automatically**. An access token in the `Authorization` header is never sent automatically, so turning CSRF off for this chain is reasonable.
-
-The `/auth/refresh` endpoint, however, takes the refresh token from a cookie. There the defences are `SameSite=Strict`, a narrow `Path` and CORS limited to the SPA's origin (part 2). If you ever move the access token into a cookie, turn CSRF back on or check `Origin`.
+Safe because the browser never sends the `Authorization` header automatically. Move the access token into a cookie and you must turn CSRF back on or check `Origin`.
 :::
 
-The final `anyRequest().denyAll()` is deny-by-default: a new endpoint whose rule you forgot returns 403 instead of being wide open.
+::::deep[FilterSecurityInterceptor, CSRF and deny-by-default]
+- Many older guides describe the authorization step as `FilterSecurityInterceptor`; it only remains for the old (deprecated) `authorizeRequests`. Use the new names when writing custom rules too.
+- CSRF abuses the browser **sending cookies automatically**. The `/auth/refresh` endpoint takes the refresh token from a cookie; there the defences are `SameSite=Strict`, a narrow `Path` and CORS limited to the SPA's origin (part 2).
+- The final `anyRequest().denyAll()` is deny-by-default: a new endpoint whose rule you forgot returns 403 instead of being wide open.
+::::
 
 ## 2. Resource server, authorization server or an external IdP
 
-**Key idea:** a resource server only **validates** tokens; an authorization server **issues** them under the OAuth2 standard. A single API can issue its own HS256 JWTs; with many services, SSO or MFA, use an IdP (Keycloak, Auth0, Cognito) with RS256 + JWKS.
+**Key idea:** a resource server only **validates** tokens, an authorization server **issues** them; a single API can issue its own HS256 JWTs, many services should use an IdP with RS256 + JWKS.
 
 | Option | Fits when | Cost |
 | --- | --- | --- |
@@ -156,17 +160,19 @@ The final `anyRequest().denyAll()` is deny-by-default: a new endpoint whose rule
 | Spring Authorization Server | You must be an OAuth2 provider for third parties | Lots of code and flows, hard to operate |
 | External IdP (Keycloak...) | Many services, SSO, MFA, social login | One more system; the API only needs `issuer-uri` |
 
-With HS256, whoever holds the secret can **sign** tokens. Once two or more services verify tokens, move to asymmetric keys (RS256/ES256): the IdP keeps the private key, services fetch public keys from the JWKS. JWKS setup and the `aud` check are in [section 7 of the authentication post](/en/posts/xac-thuc-session-cookie-va-jwt).
-
 :::pitfall[A JWT is signed, not encrypted]{level=junior}
-You often read that JWTs are "encrypted with HS256/RS256", with decoding called "decryption". Wrong: a JWS is **signed**; header and payload are just Base64url that anyone can read. The signature prevents **tampering**, not **reading**. So never put passwords, card numbers or personal data into claims.
+Header and payload are just Base64url anyone can read; the signature prevents **tampering**, not **reading**. Never put passwords, card numbers or personal data into claims.
 :::
 
-Don't hand-write a `OncePerRequestFilter` that parses JWTs like many tutorials do: the `spring-boot-starter-security-oauth2-resource-server` starter already extracts the header, verifies the signature and `exp`/`nbf`, and answers 401 with an RFC 6750 `WWW-Authenticate` header.
+::::deep[HS256 or asymmetric keys, and why not to write your own filter]
+- Example IdPs: Keycloak, Auth0, Cognito. With HS256, whoever holds the secret can **sign** tokens. From two services on: RS256/ES256, the IdP keeps the private key, services fetch public keys from the JWKS. JWKS setup and the `aud` check are in [section 7 of the authentication post](/en/posts/xac-thuc-session-cookie-va-jwt).
+- You often read that JWTs are "encrypted with HS256/RS256", with decoding called "decryption". Wrong: a JWS is **signed**.
+- Don't hand-write a `OncePerRequestFilter` that parses JWTs: the `spring-boot-starter-security-oauth2-resource-server` starter already extracts the header, verifies the signature and `exp`/`nbf`, and answers 401 with an RFC 6750 `WWW-Authenticate` header.
+::::
 
 ## 3. Storing passwords and loading users
 
-**Key idea:** use `DelegatingPasswordEncoder` (hashes prefixed with `{bcrypt}`) so you can switch algorithms later without breaking old hashes; the `UserDetailsService` loads a user by email and fails exactly like a wrong password.
+**Key idea:** `DelegatingPasswordEncoder` (`{bcrypt}` prefix) lets you switch algorithms later without breaking old hashes; a wrong email fails exactly like a wrong password.
 
 ```java
 @Bean
@@ -175,9 +181,6 @@ PasswordEncoder passwordEncoder() {
     return PasswordEncoderFactories.createDelegatingPasswordEncoder();
 }
 ```
-
-- BCrypt only reads the first **72 bytes** of a password. The DTO caps it with `@Size(max = 72)` so users don't think the rest matters.
-- Why BCrypt/Argon2 and which cost: see [storing passwords and encrypting personal data](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan).
 
 ```java
 @Override
@@ -192,11 +195,16 @@ public UserDetails loadUserByUsername(String email) {
 }
 ```
 
-`DaoAuthenticationProvider` already hides `UsernameNotFoundException` behind `BadCredentialsException` by default, so attackers can't probe which emails exist. Keep the exception message neutral anyway, in case someone logs it.
+BCrypt only reads the first **72 bytes**, so the DTO caps it with `@Size(max = 72)`.
+
+::::deep[BCrypt and hiding which emails exist]
+- The cap stops users thinking the rest matters. Why BCrypt/Argon2 and which cost: [storing passwords and encrypting personal data](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan).
+- The `UserDetailsService` loads a user by email. `DaoAuthenticationProvider` hides `UsernameNotFoundException` behind `BadCredentialsException` by default, so attackers can't probe which emails exist. Keep the exception message neutral anyway, in case someone logs it.
+::::
 
 ## 4. The login endpoint: AuthenticationManager, then sign a JWT
 
-**Key idea:** the controller never compares passwords itself; it hands email + password to the `AuthenticationManager`, gets back an authenticated `Authentication`, then asks the `JwtService` to sign an access token.
+**Key idea:** the controller never compares passwords: it hands them to the `AuthenticationManager`, gets an authenticated `Authentication`, then the `JwtService` signs an access token.
 
 ```mermaid
 sequenceDiagram
@@ -224,7 +232,7 @@ public ResponseEntity<ApiResponse<TokenResponse>> login(@Valid @RequestBody Logi
 }
 ```
 
-The `AuthenticationManager` bean is declared explicitly, because Boot doesn't expose one for controllers to inject:
+Boot doesn't expose an `AuthenticationManager` for controllers, so declare it explicitly:
 
 ```java
 @Bean
@@ -235,21 +243,23 @@ AuthenticationManager authenticationManager(UserDetailsService uds, PasswordEnco
 }
 ```
 
-A wrong password throws `BadCredentialsException`; an `@ExceptionHandler` in the controller turns it into a 401 ProblemDetail "Invalid email or password". That handler works because the error happens **inside** the controller, not in a filter.
-
 :::til[Spring Security 7 adds FACTOR_* authorities]{level=senior}
-Since Security 7 (Boot 4), each way of authenticating adds a "factor" authority: password login gets `FACTOR_PASSWORD`, a request carrying a bearer token gets `FACTOR_BEARER`. They are the building blocks for MFA: a rule can require two factors.
-
-The practical consequence: if you dump `getAuthorities()` straight into the `roles` claim, the token contains `FACTOR_PASSWORD` and every permission based on that list is off. The lab filters for `ROLE_` only.
+Password login gets `FACTOR_PASSWORD`, a bearer token gets `FACTOR_BEARER`. Dump `getAuthorities()` into the `roles` claim and the token carries `FACTOR_PASSWORD`; keep only `ROLE_`.
 :::
 
 :::pitfall[authentication.getEmail() does not exist]{level=junior}
-A common sample prompt tells the AI to use `authentication.getEmail()` as the subject. `Authentication` has no such method; the identity is **`getName()`** (here, the email, because `UserDetails` uses email as username). Code generated from that prompt won't compile, or worse, the AI "fixes" it by casting the principal arbitrarily.
+The identity is **`getName()`** (here, the email). A prompt telling the AI to use `authentication.getEmail()` yields code that won't compile.
 :::
+
+::::deep[Login errors, FACTOR_* and getEmail]
+- A wrong password throws `BadCredentialsException`; an `@ExceptionHandler` in the controller turns it into a 401 ProblemDetail "Invalid email or password". It works because the error happens **inside** the controller, not in a filter.
+- Since Security 7 (Boot 4), each way of authenticating adds a "factor" authority, the building block for MFA: a rule can require two factors. A token carrying `FACTOR_PASSWORD` throws off every permission based on that list.
+- `getName()` is the email because `UserDetails` uses email as username. Worse than a compile error: the AI "fixes" it by casting the principal arbitrarily.
+::::
 
 ## 5. Signing and verifying tokens
 
-**Key idea:** encoder and decoder share one `SecretKey` of at least 256 bits read from an environment variable; the decoder must pin HS256 and check `iss`, never trusting the algorithm written in the token header.
+**Key idea:** encoder and decoder share one `SecretKey` of at least 256 bits from an environment variable; the decoder pins HS256, checks `iss`, and never trusts the header's `alg`.
 
 ```java
 public String issueAccessToken(String email, Collection<String> roles) {
@@ -299,15 +309,17 @@ app.jwt.refresh-ttl=7d
 `JwtProperties` is a `record` with `@ConfigurationProperties(prefix = "app.jwt")`, `Duration` for TTLs, and it throws at startup if the secret is missing: an app that refuses to start beats one running with an empty secret.
 ::::
 
-Three things the decoder must do, which the lab checks with a test (a token with its last two characters changed → 401):
+| The decoder must | Blocks |
+| --- | --- |
+| **Pin the algorithm** | Algorithm swapping (RS256 → HS256 with the public key as secret, or `alg: none`) |
+| **Check `iss`** (and `aud` once several APIs exist) | Tokens from another system |
+| **Use a long enough key** (HMAC-SHA256 ≥ 256 bits) | A secret like "123456" brute-forced offline from one token |
 
-- **Pin the algorithm**: blocks algorithm swapping (RS256 → HS256 with the public key as secret, or `alg: none`).
-- **Check `iss`** (and `aud` once several APIs exist): a token from another system is useless here.
-- **Use a long enough key**: HMAC-SHA256 needs ≥ 256 bits; a secret like "123456" can be brute-forced offline from any single token.
+The lab checks this with a test: a token with its last two characters changed → 401.
 
 ## 6. From a `roles` claim to `ROLE_xxx`
 
-**Key idea:** by default the resource server reads the `scope`/`scp` claim and creates `SCOPE_xxx` authorities. Our tokens carry `roles`, so a `JwtAuthenticationConverter` is needed to get `ROLE_xxx` for `hasRole`.
+**Key idea:** by default the `scope`/`scp` claim becomes `SCOPE_xxx`; tokens carrying `roles` need a `JwtAuthenticationConverter` for `hasRole` to work.
 
 ```java
 static JwtAuthenticationConverter jwtAuthenticationConverter() {
@@ -321,14 +333,17 @@ static JwtAuthenticationConverter jwtAuthenticationConverter() {
 ```
 
 :::pitfall[Stuffing roles into the scope claim]{level=mid}
-Many examples use `"scope": "ADMIN USER"` to ride on the default configuration. It works, but mixes two concepts. An OAuth2 **scope** is what a user **delegates to a client** (this app may read your calendar). A **role** is what the user may do in the system. Once you move to a real IdP, tokens carry both, and `SCOPE_ADMIN` gets confused with real scopes. Use a dedicated claim (`roles`) from day one.
+A **scope** is what a user delegates to a client; a **role** is what the user may do. Use a dedicated `roles` claim from day one.
 :::
 
-Don't put the full permission list into the token: it bloats, and a permission change waits for the token to expire. The lab keeps only coarse roles; permissions are looked up on the server ([part 2](/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring)).
+::::deep[Scopes vs roles, permissions stay out of the token]
+- Many examples use `"scope": "ADMIN USER"` to ride on the default configuration: it works but mixes concepts (scope: this app may read your calendar). With a real IdP tokens carry both, and `SCOPE_ADMIN` gets confused with real scopes.
+- Don't put the full permission list into the token: it bloats, and a permission change waits for the token to expire. The lab keeps only coarse roles; permissions are looked up on the server ([part 2](/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring)).
+::::
 
 ## 7. 401 and 403 as JSON
 
-**Key idea:** authentication and URL-level authorization errors are raised in filters, before the `DispatcherServlet`, so `@RestControllerAdvice` never sees them. Write an `AuthenticationEntryPoint` (401) and an `AccessDeniedHandler` (403) that return the same ProblemDetail format.
+**Key idea:** URL-level errors are raised in filters, before the `DispatcherServlet`, so `@RestControllerAdvice` never sees them; an `AuthenticationEntryPoint` (401) and an `AccessDeniedHandler` (403) return ProblemDetail.
 
 ```java
 @Override
@@ -343,13 +358,16 @@ public void handle(HttpServletRequest req, HttpServletResponse res, AccessDenied
 }
 ```
 
-Register the handler on **both** `oauth2ResourceServer(...)` and `exceptionHandling(...)`: the first catches bad tokens, the second catches requests with no token at all. The lab's test confirms: no token → 401, `WWW-Authenticate: Bearer`, content type `application/problem+json`. The API's shared error format and ProblemDetail: see [error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot).
+Register the handler on **both** `oauth2ResourceServer(...)` (bad tokens) and `exceptionHandling(...)` (no token).
 
-Don't put the precise reason (expired, bad signature) into the 401 body: server logs are enough, the client only needs to know it should refresh or log in again.
+::::deep[401 test and body contents]
+- The lab's test: no token → 401, `WWW-Authenticate: Bearer`, content type `application/problem+json`. Shared error format and ProblemDetail: [error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot).
+- Don't put the reason (expired, bad signature) into the 401 body: server logs are enough, the client only needs to know whether to refresh or log in again.
+::::
 
 ## 8. CORS for an SPA and where the access token lives
 
-**Key idea:** an SPA on another origin needs CORS for that exact origin, the `Authorization` header allowed and `allowCredentials(true)` (to send the refresh cookie). The access token lives in JavaScript **memory**, not in `localStorage`.
+**Key idea:** CORS for the exact origin, the `Authorization` header allowed and `allowCredentials(true)` (to send the refresh cookie); the access token lives in JS **memory**.
 
 ```java
 CorsConfiguration cfg = new CorsConfiguration();
@@ -360,19 +378,27 @@ cfg.setAllowCredentials(true);
 cfg.setMaxAge(3600L);
 ```
 
-`.cors(Customizer.withDefaults())` in the chain lets the `OPTIONS` preflight be answered **before** a token is demanded. Without it the browser reports a CORS error while Postman still works (explained in [web and HTTP](/en/posts/web-va-rest-api)).
+`.cors(Customizer.withDefaults())` in the chain lets the `OPTIONS` preflight through **before** a token is demanded.
 
 :::pitfall[Keeping the access token in localStorage]{level=mid}
-Many login-flow diagrams end with "client saves the token to localStorage", often right after advising against it. A single XSS bug lets a script read `localStorage` and ship the token away. The balanced approach: a 15-minute access token in a JS variable (lost on reload, so call `/refresh`), the refresh token in an `HttpOnly` cookie JS can't read. XSS can still call the API as the user while the page is open, but can't carry the token elsewhere.
+A single XSS bug lets a script read `localStorage` and ship the token away. Keep a 15-minute access token in a JS variable, the refresh token in an `HttpOnly` cookie.
 :::
+
+::::deep[Preflight and where tokens live]
+- Without `.cors(...)` the browser reports a CORS error while Postman still works (explained in [web and HTTP](/en/posts/web-va-rest-api)).
+- Many login-flow diagrams end with "client saves the token to localStorage", often right after advising against it.
+- The token is lost on reload, so call `/refresh`; JS can't read the `HttpOnly` cookie. XSS can still call the API as the user while the page is open, but can't carry the token elsewhere.
+::::
 
 ## 9. The lab: what was run
 
-**Key idea:** the HR API lab (Spring Boot 4.0.3, JDK 21, H2) runs 29 tests with `mvn test`: 28 pass, 1 skipped (the Testcontainers PostgreSQL test; this machine had no running Docker engine).
+**Key idea:** the HR API lab (Spring Boot 4.0.3, JDK 21, H2) runs `mvn test`: 29 tests, 28 pass, 1 skipped (Testcontainers PostgreSQL; no running Docker engine on this machine).
 
-- App started with the `dev` profile: `POST /api/v1/auth/login` returned 200 with `Set-Cookie: refresh_token=...; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict`.
-- `GET /api/v1/users/1` without a token → 401, `WWW-Authenticate: Bearer`.
-- Integration tests (`@SpringBootTest` + MockMvc): wrong password → 401, tampered token → 401, token from login can call the API.
+| Check | Result |
+| --- | --- |
+| `POST /api/v1/auth/login` (`dev` profile) | 200 with `Set-Cookie: refresh_token=...; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict` |
+| `GET /api/v1/users/1` without a token | 401, `WWW-Authenticate: Bearer` |
+| Integration tests (`@SpringBootTest` + MockMvc) | Wrong password, tampered token → 401; token from login can call the API |
 
 ::::deep[What a senior would change in this lab]
 - **Many services**: move to RS256/ES256 with JWKS and rotate keys by `kid`; HS256 forces every service to hold a key that can sign tokens.
@@ -385,12 +411,12 @@ Many login-flow diagrams end with "client saves the token to localStorage", ofte
 
 ## Remember
 
-- Draw the filter order from request to controller, and point at where 401 and where 403 are produced.
-- Explain why disabling CSRF is safe for a bearer-header chain, and when it stops being safe.
-- Know the three things a `JwtDecoder` must check and why HS256 is a poor fit for many services.
-- Configure a `JwtAuthenticationConverter` so `hasRole` works with a `roles` claim.
-- Explain why `@RestControllerAdvice` cannot catch filter-level 401/403 errors.
-
+- [ ] Draw the filter order from request to controller and point at where 401 and 403 come from.
+- [ ] Disabling CSRF is safe only while the token travels in a header.
+- [ ] A `JwtDecoder` checks three things: pinned algorithm, `iss`, a long enough key.
+- [ ] HS256 is a poor fit for many services: use an IdP with RS256 + JWKS.
+- [ ] A `JwtAuthenticationConverter` makes `hasRole` work with a `roles` claim.
+- [ ] `@RestControllerAdvice` can't catch filter-level 401/403.
 ## Useful phrases for interviews
 
 - "Every API request goes through the security filter chain before it reaches a controller."

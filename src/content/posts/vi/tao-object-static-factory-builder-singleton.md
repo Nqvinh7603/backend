@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [static-factory, builder-pattern, singleton, object-creation, effective-java]
 ---
 
-Constructor là cách tạo object đầu tiên ai cũng học, nhưng code backend thật dùng nhiều thứ khác: `List.of`, `Instant.now()`, builder của DTO, bean singleton. Bài này là bộ quy tắc mình dùng khi thiết kế cách tạo và huỷ object, kèm thí nghiệm chứng minh vì sao singleton "chuẩn" vẫn bị phá. Nên đọc trước [class, constructor và static](/posts/lap-trinh-huong-doi-tuong) và [object bất biến](/posts/bat-bien-equals-hashcode-va-final).
+Code backend thật tạo object bằng nhiều thứ ngoài constructor: `List.of`, `Instant.now()`, builder của DTO, bean singleton. Bài này là bộ quy tắc mình dùng khi tạo và huỷ object, kèm thí nghiệm cho thấy vì sao singleton "chuẩn" vẫn bị phá. Nên đọc trước [class, constructor và static](/posts/lap-trinh-huong-doi-tuong) và [object bất biến](/posts/bat-bien-equals-hashcode-va-final).
 
 :::summary
 - Static factory (`of`, `from`, `valueOf`) có tên, trả được object cache hoặc lớp con ẩn; đổi lại khó kế thừa, khó tìm trong tài liệu.
@@ -102,7 +102,7 @@ Tạo object rẻ, chỉ lo ở **hot path**. Quên bỏ tham chiếu mới là 
 
 ## 1. Static factory method thay cho constructor
 
-**Ý chính:** một method `static` trả về instance của class. So với constructor, nó có tên, không bắt buộc tạo object mới, và được trả về bất kỳ lớp con nào. JDK dùng khắp nơi: `List.of`, `Integer.valueOf`, `Optional.empty`, `EnumSet.noneOf`, `Duration.ofSeconds`.
+**Ý chính:** method `static` trả về instance: có tên, không bắt buộc tạo mới, trả được lớp con bất kỳ.
 
 ```java
 public final class Money {
@@ -124,14 +124,22 @@ public final class Money {
 }
 ```
 
-Bốn lợi thế:
+| Lợi thế | Ví dụ |
+| --- | --- |
+| Có tên | `Money.vnd(150_000)`, `Money.parse("150000 VND")` |
+| Không bắt buộc tạo mới | `Integer.valueOf(100)` trả object cache (-128..127) |
+| Trả lớp con ẩn | `EnumSet.noneOf` trả `RegularEnumSet` hoặc `JumboEnumSet` |
+| Lớp trả về có thể chưa tồn tại lúc viết API | `DriverManager.getConnection` |
 
-- **Có tên**: `Money.vnd(150_000)` và `Money.parse("150000 VND")` đọc là hiểu; hai constructor cùng nhận một `String` thì không thể khai báo cả hai.
-- **Không bắt buộc tạo mới**: `Integer.valueOf(100)` trả object cache sẵn (-128..127), `Boolean.valueOf` chỉ có hai object. Class bất biến hưởng lợi nhiều nhất.
-- **Trả lớp con ẩn**: `EnumSet.noneOf` trả `RegularEnumSet` (≤ 64 hằng, một `long`) hoặc `JumboEnumSet`; `List.of` trả các class nội bộ khác nhau theo số phần tử. Người gọi chỉ biết interface, JDK đổi cài đặt mà không ai phải sửa code.
-- **Lớp trả về có thể chưa tồn tại lúc viết API**: `DriverManager.getConnection` trả `Connection` của driver được nạp lúc chạy (ý tưởng service provider).
+Quy ước tên: `from` (chuyển kiểu), `of` (gom tham số), `valueOf`, `getInstance`/`instance` (có thể dùng chung), `create`/`newInstance` (luôn mới), `getXxx`/`newXxx` khi nằm ở class khác (`Files.newBufferedReader`).
 
-Quy ước tên hay gặp: `from` (chuyển kiểu, một tham số), `of` (gom nhiều tham số), `valueOf`, `getInstance`/`instance` (có thể trả object dùng chung), `create`/`newInstance` (luôn mới), `getXxx`/`newXxx` khi method nằm ở class khác (`Files.newBufferedReader`).
+::::deep[Chi tiết bốn lợi thế; static factory hay constructor]
+JDK dùng khắp nơi: `List.of`, `Integer.valueOf`, `Optional.empty`, `EnumSet.noneOf`, `Duration.ofSeconds`.
+
+- **Có tên**: hai constructor cùng nhận một `String` thì không thể khai báo cả hai.
+- **Không bắt buộc tạo mới**: `Boolean.valueOf` chỉ có hai object. Class bất biến hưởng lợi nhiều nhất.
+- **Trả lớp con ẩn**: `RegularEnumSet` (≤ 64 hằng, một `long`); `List.of` trả các class nội bộ khác nhau theo số phần tử. Người gọi chỉ biết interface, JDK đổi cài đặt mà không ai phải sửa code.
+- **Lớp chưa tồn tại**: `DriverManager.getConnection` trả `Connection` của driver được nạp lúc chạy (ý tưởng service provider).
 
 :::tradeoff[Static factory hay constructor public]{level=mid}
 - **Static factory** thắng khi:
@@ -142,15 +150,16 @@ Quy ước tên hay gặp: `from` (chuyển kiểu, một tham số), `of` (gom 
 - **Constructor** thắng khi: class đơn giản, cần cho framework dùng (JPA cần constructor không tham số, Jackson mặc định dùng constructor), hoặc class được thiết kế để kế thừa. Class chỉ có constructor `private` thì không có lớp con; với class bất biến thì đó lại là điều tốt.
 - Nhược điểm nhỏ: static factory không nổi bật trong Javadoc như constructor; dùng tên theo quy ước để người đọc đoán được.
 :::
+::::
 
 ## 2. Builder cho object nhiều tham số tuỳ chọn
 
-**Ý chính:** từ khoảng bốn tham số trở lên, nhiều cái tuỳ chọn hoặc dễ nhầm thứ tự, thì dùng builder. Tham số bắt buộc vào lúc tạo builder, tham số tuỳ chọn qua method có tên; `build()` kiểm tra mọi ràng buộc rồi tạo object bất biến.
+**Ý chính:** từ khoảng bốn tham số, nhiều cái tuỳ chọn: bắt buộc vào lúc tạo builder, tuỳ chọn qua method có tên, `build()` kiểm tra ràng buộc rồi tạo object bất biến.
 
-Hai cách cũ đều có vấn đề:
-
-- **Telescoping constructor** (chuỗi constructor thêm dần tham số): `new FlightSearch("HAN", "SGN", d, null, 2, 1, BUSINESS)` không ai đọc ra `2` và `1` là gì; đổi chỗ hai `int` vẫn biên dịch được.
-- **JavaBeans** (constructor rỗng + setter): object tồn tại ở trạng thái dở dang giữa các lần gọi setter, không bất biến được, và ràng buộc giữa các field không có chỗ để kiểm tra.
+| Cách cũ | Vấn đề |
+| --- | --- |
+| Telescoping constructor | `new FlightSearch("HAN", "SGN", d, null, 2, 1, BUSINESS)`: không ai đọc ra `2` và `1`; đổi chỗ hai `int` vẫn biên dịch |
+| JavaBeans (constructor rỗng + setter) | Object dở dang giữa các setter, không bất biến, không có chỗ kiểm tra ràng buộc giữa field |
 
 ```java
 FlightSearch search = FlightSearch.builder("HAN", "DAD", LocalDate.of(2026, 12, 20))   // bắt buộc
@@ -161,15 +170,21 @@ FlightSearch search = FlightSearch.builder("HAN", "DAD", LocalDate.of(2026, 12, 
         .build();                                          // kiểm tra ràng buộc, rồi tạo object bất biến
 ```
 
-Builder thường là static nested class của chính class đó (lý do ở [nested class](/posts/nested-class-va-lambda)). Lombok `@Builder` sinh phần lặp, nhưng nhớ: nó không tự kiểm tra ràng buộc và không phân biệt tham số bắt buộc; ràng buộc vẫn phải viết tay (trong constructor hoặc method `build()` tuỳ biến).
+Lombok `@Builder` sinh phần lặp nhưng **không** tự kiểm tra ràng buộc, không phân biệt tham số bắt buộc.
 
 :::til[Record với vài field thì không cần builder]{level=mid}
-Record cho bạn constructor chuẩn, `equals`, `hashCode`, `toString`; kiểm tra đặt trong compact constructor. Với 2–4 field có nghĩa rõ, `new DateRange(from, to)` hoặc static factory `DateRange.of(from, to)` đủ tốt. Builder đáng công khi số tham số tuỳ chọn lớn hoặc object được dựng từng bước (từ query param, từ nhiều nguồn). Record và cách kiểm tra trong compact constructor ở [Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
+Với 2–4 field có nghĩa rõ, `new DateRange(from, to)` hoặc `DateRange.of(from, to)` là đủ.
 :::
+
+::::deep[Builder lồng, Lombok và record]
+Builder thường là static nested class của chính class đó (lý do ở [nested class](/posts/nested-class-va-lambda)). Với Lombok, ràng buộc vẫn phải viết tay (trong constructor hoặc method `build()` tuỳ biến).
+
+Record cho bạn constructor chuẩn, `equals`, `hashCode`, `toString`; kiểm tra đặt trong compact constructor. Builder đáng công khi số tham số tuỳ chọn lớn hoặc object được dựng từng bước (từ query param, từ nhiều nguồn). Record và cách kiểm tra trong compact constructor ở [Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
+::::
 
 ## 3. Utility class: chặn việc tạo instance
 
-**Ý chính:** class chỉ chứa method `static` (kiểu `Collections`, `Objects`) không nên tạo được instance. Cách đúng: constructor `private` ném `AssertionError`; đánh dấu `abstract` là sai vì vẫn kế thừa được và gợi ý sai rằng class được thiết kế để kế thừa.
+**Ý chính:** class chỉ có method `static` (kiểu `Collections`, `Objects`) dùng constructor `private` ném `AssertionError`; `abstract` là sai vì vẫn kế thừa được.
 
 ```java
 public final class Slugs {
@@ -180,11 +195,15 @@ public final class Slugs {
 }
 ```
 
-Trong backend, cân nhắc trước khi tạo utility class: logic có trạng thái hoặc cần mock trong test (gọi API, đọc giờ hệ thống) nên là bean được inject, không phải `static`. `Clock` inject được tốt hơn `LocalDate.now()` rải khắp code (xem [ngày giờ trong backend](/posts/datetime-timezone-cho-backend)).
+Logic có trạng thái hoặc cần mock trong test (gọi API, đọc giờ hệ thống) nên là bean được inject, không phải `static`.
+
+::::deep[Khi nào không nên làm utility class]
+Đánh dấu `abstract` còn gợi ý sai rằng class được thiết kế để kế thừa. `Clock` inject được tốt hơn `LocalDate.now()` rải khắp code (xem [ngày giờ trong backend](/posts/datetime-timezone-cho-backend)).
+::::
 
 ## 4. Năm cách viết singleton
 
-**Ý chính:** singleton là class chỉ có một instance trong một phạm vi. Trong ứng dụng Spring, phạm vi đó là container và cách đúng là bean scope singleton. Ngoài container, chọn giữa field `static final` (eager), holder idiom (lazy, không lock) và enum một hằng (chống reflection và serialization).
+**Ý chính:** trong Spring, dùng bean scope singleton; ngoài container, chọn giữa `static final` (eager), holder idiom (lazy, không lock) và enum một hằng (chống reflection, serialization).
 
 | Cách | Lazy? | Thread-safe? | Chống reflection/serialization? | Ghi chú |
 | --- | --- | --- | --- | --- |
@@ -193,8 +212,6 @@ Trong backend, cân nhắc trước khi tạo utility class: logic có trạng t
 | Holder idiom | có | có, không lock | không | dựa trên khởi tạo class lười |
 | Double-checked locking + `volatile` | có | có nếu đủ `volatile` | không | dài, dễ viết sai; hiếm khi cần |
 | Enum một hằng | không | có | **có** | không kế thừa class khác được |
-
-Holder idiom: class lồng `Holder` chỉ được khởi tạo khi `get()` được gọi lần đầu, và JVM đảm bảo khởi tạo class chạy đúng một lần dưới lock (xem [vòng đời class](/posts/jvm-vung-nho-va-classloader)).
 
 ```java
 public final class Lazy {
@@ -212,6 +229,9 @@ holder idiom:
                                 ← get() lần hai: không in gì
 ```
 
+::::deep[Holder idiom, DCL và singleton tự viết hay bean Spring]
+Holder idiom: class lồng `Holder` chỉ được khởi tạo khi `get()` được gọi lần đầu, và JVM đảm bảo khởi tạo class chạy đúng một lần dưới lock (xem [vòng đời class](/posts/jvm-vung-nho-va-classloader)).
+
 Double-checked locking và vì sao thiếu `volatile` thì vỡ nằm ở [race condition, volatile và deadlock](/posts/race-condition-volatile-deadlock); enum singleton đầy đủ ở [enum ở production](/posts/enum-trong-database-va-api).
 
 :::tradeoff[Singleton tự viết hay bean Spring]{level=mid}
@@ -219,10 +239,11 @@ Double-checked locking và vì sao thiếu `volatile` thì vỡ nằm ở [race 
 - **Bean scope singleton**: một instance mỗi container, được inject qua constructor nên nhìn thấy và mock được, container lo vòng đời (`@PostConstruct`, shutdown). Lưu ý: "singleton" của Spring là một instance **mỗi container và mỗi định nghĩa bean**, không phải mỗi JVM; hai `ApplicationContext` là hai instance.
 - Cả hai đều dùng chung giữa các thread: field có trạng thái thay đổi phải thread-safe hoặc không có.
 :::
+::::
 
 ## 5. Bốn cách phá singleton và cách chống
 
-**Ý chính:** "constructor `private` + một field `static`" chỉ chặn được `new` từ bên ngoài. Reflection gọi được constructor `private`, deserialize tạo object mới không qua constructor, `clone()` chép object, và hai ClassLoader cho hai bản class với hai field `static`.
+**Ý chính:** "constructor `private` + field `static`" chỉ chặn `new` từ bên ngoài; enum chống được ba cách đầu vì chính JVM từ chối.
 
 Thí nghiệm trên JDK 21 với `Registry` (singleton viết tay, cố tình `implements Serializable, Cloneable`), `SafeRegistry` (có phòng thủ) và một enum:
 
@@ -244,24 +265,36 @@ enum serialize: true
 | Nhiều ClassLoader | class được định danh bằng tên + loader, mỗi loader có field `static` riêng | đặt class singleton ở loader cha dùng chung; hoặc chấp nhận "một mỗi loader" |
 
 :::pitfall[Cờ kiểm tra trong constructor không phải phòng thủ tuyệt đối]{level=senior}
+Reflection gán lại được cờ; "chỉ một instance" thật thì đặt ở database sequence hoặc khoá phân tán.
+:::
+
+::::deep[Vì sao cờ không đủ và enum mạnh hơn]
 `SafeRegistry` ném exception khi constructor chạy lần hai, nhưng kẻ có reflection cũng có thể dùng reflection gán lại cờ `created = false` rồi gọi tiếp, hoặc dùng `sun.misc.Unsafe.allocateInstance` tạo object mà không chạy constructor. Phòng thủ bằng code chỉ chặn được dùng nhầm, không chặn được người cố tình có toàn quyền trong JVM.
 
-Enum mạnh hơn vì chính JVM từ chối: `Constructor.newInstance` trên enum ném `IllegalArgumentException`, và deserialize enum luôn tra theo tên ra đúng hằng có sẵn. Nếu "chỉ một instance" là yêu cầu nghiệp vụ thật (ví dụ một bộ phát số thứ tự), hãy đặt bảo đảm ở nơi có thẩm quyền: database sequence, khoá phân tán. Đừng đặt nó vào một object trong JVM. Service chạy nhiều pod thì đằng nào cũng có nhiều JVM.
-:::
+Enum mạnh hơn vì chính JVM từ chối: `Constructor.newInstance` trên enum ném `IllegalArgumentException`, và deserialize enum luôn tra theo tên ra đúng hằng có sẵn. Nếu "chỉ một instance" là yêu cầu nghiệp vụ thật (ví dụ một bộ phát số thứ tự), đừng đặt nó vào một object trong JVM. Service chạy nhiều pod thì đằng nào cũng có nhiều JVM.
+::::
 
 ## 6. Tránh object thừa và reference lỗi thời
 
-**Ý chính:** tạo object trong Java rẻ (TLAB, GC thế hệ), nên chỉ lo ở hot path và với object đắt. Ngược lại, quên bỏ tham chiếu tới object không cần là memory leak thật.
+**Ý chính:** tạo object trong Java rẻ (TLAB, GC thế hệ), chỉ lo ở hot path; quên bỏ tham chiếu mới là memory leak thật.
 
-Những chỗ đáng sửa:
+| Chỗ đáng sửa | Cách sửa |
+| --- | --- |
+| Boxing trong vòng lặp: 200 triệu số, `Long sum` 302 ms, `long sum` 54 ms (JDK 21) | Primitive, primitive stream (`mapToLong`) |
+| `Pattern.compile`, `ObjectMapper` dựng lại mỗi lần | Dựng một lần, giữ trong field `static final` hoặc bean |
+| `new String("x")`, `new Boolean(true)` | Literal và `valueOf` |
 
-- **Boxing trong vòng lặp**: cộng dồn 200 triệu số bằng `Long sum` mất 302 ms, bằng `long sum` mất 54 ms (JDK 21), kèm 39 lần GC chỉ để dọn `Long`. Dùng primitive và primitive stream (`mapToLong`).
-- **Object đắt dựng lại mỗi lần**: `Pattern.compile` (hoặc `String.matches`, gọi `compile` mỗi lần) trong method được gọi liên tục; `ObjectMapper` tạo mới mỗi request. Dựng một lần, giữ trong field `static final` hoặc bean.
-- **`new String("x")`, `new Boolean(true)`**: vô nghĩa với kiểu bất biến; dùng literal và `valueOf`.
+:::pitfall[Mảng tự quản lý quên gán null cho phần tử đã bỏ là memory leak]{level=mid}
+Stack tự viết phải gán `items[size] = null` khi pop, không thì GC không dọn được.
+:::
+
+::::deep[Object thừa, object pool và stack tự viết làm rò bộ nhớ]
+- Boxing kèm 39 lần GC chỉ để dọn `Long`.
+- `String.matches` gọi `compile` mỗi lần; tránh trong method được gọi liên tục. `ObjectMapper` đừng tạo mới mỗi request.
+- `new String("x")` vô nghĩa với kiểu bất biến.
 
 Đừng làm: object pool tự viết cho object nhẹ (pool làm GC khó hơn và thêm lỗi đồng bộ). Pool chỉ đáng với thứ thật sự đắt hoặc có giới hạn bên ngoài: connection database ([HikariCP](/posts/connection-pool-hikaricp)), thread.
 
-::::deep[Reference lỗi thời: stack tự viết làm rò bộ nhớ]
 Khi class tự quản lý bộ nhớ của nó (mảng nội bộ, cache, danh sách listener), GC không biết phần tử nào "đã bỏ":
 
 ```java
@@ -286,16 +319,16 @@ Không có dòng gán `null`, stack từng có một triệu phần tử rồi p
 
 ## 7. Huỷ và chép object: try-with-resources, Cleaner, copy constructor
 
-**Ý chính:** tài nguyên ngoài heap (file, socket, connection, lock) phải được đóng chủ động bằng try-with-resources. `finalize()` deprecated để xoá (JDK 18); `Cleaner` chỉ là lưới an toàn khi người dùng quên đóng. Để chép object, dùng copy constructor hoặc copy factory thay vì `clone()`.
+**Ý chính:** tài nguyên ngoài heap đóng bằng try-with-resources; `Cleaner` chỉ là lưới an toàn; chép object bằng copy constructor, không `clone()`.
 
-- **`finalize()`** không biết khi nào chạy (có thể không bao giờ), chạy trên thread lạ, làm object sống thêm một chu kỳ GC và từng là lỗ hổng bảo mật (finalizer attack). Đừng viết mới.
-- **`Cleaner`** (JDK 9): đăng ký một hành động dọn chạy khi object không còn reachable. Dùng làm phương án dự phòng trong `close()` của class bọc tài nguyên native, không thay cho `close()`.
-- **try-with-resources** với `AutoCloseable`: đóng theo thứ tự ngược, giữ suppressed exception (chi tiết ở [exception trong Java](/posts/exception-trong-java)).
+| Cơ chế | Dùng thế nào |
+| --- | --- |
+| try-with-resources với `AutoCloseable` | Cách chính: đóng theo thứ tự ngược, giữ suppressed exception |
+| `Cleaner` (JDK 9) | Dự phòng trong `close()` khi người dùng quên đóng |
+| `finalize()` | Deprecated để xoá (JDK 18): đừng viết mới |
 
 :::pitfall[`clone()` và `Cloneable` là thiết kế lỗi, đừng dùng cho class mới]{level=mid}
-`Cloneable` là marker interface không có method `clone`; `Object.clone()` là `protected`, trả `Object`, ném checked exception và chép **nông** (field tham chiếu vẫn trỏ chung). Field `final` trỏ tới object mutable thì không thể deep copy trong `clone()`. Lớp con phải tự nhớ gọi `super.clone()`.
-
-Thay bằng:
+`Object.clone()` chép **nông** và không deep copy được field `final`; dùng copy constructor hoặc copy factory.
 
 ```java
 public Itinerary(Itinerary other) {                 // copy constructor
@@ -304,10 +337,15 @@ public Itinerary(Itinerary other) {                 // copy constructor
 }
 public static Itinerary copyOf(Itinerary other) { return new Itinerary(other); }   // copy factory
 ```
-
-Ngoại lệ chấp nhận được: `array.clone()` với mảng (nhanh, đúng, chép nông theo phần tử). Class bất biến thì không cần chép gì cả.
 :::
 
+::::deep[Vì sao bỏ finalize và clone]
+- Tài nguyên ngoài heap: file, socket, connection, lock. Chi tiết try-with-resources ở [exception trong Java](/posts/exception-trong-java).
+- **`finalize()`** không biết khi nào chạy (có thể không bao giờ), chạy trên thread lạ, làm object sống thêm một chu kỳ GC và từng là lỗ hổng bảo mật (finalizer attack).
+- **`Cleaner`** đăng ký một hành động dọn chạy khi object không còn reachable; dùng trong class bọc tài nguyên native, không thay cho `close()`.
+- `Cloneable` là marker interface không có method `clone`; `Object.clone()` là `protected`, trả `Object`, ném checked exception; field tham chiếu vẫn trỏ chung. Field `final` trỏ tới object mutable thì không thể deep copy trong `clone()`. Lớp con phải tự nhớ gọi `super.clone()`.
+- Ngoại lệ chấp nhận được: `array.clone()` với mảng (nhanh, đúng, chép nông theo phần tử). Class bất biến thì không cần chép gì cả.
+::::
 ## Bài tập
 
 ### Bài 1: builder cho tìm kiếm chuyến bay
@@ -490,11 +528,12 @@ Hai điểm tinh ý: exception từ constructor đi qua reflection bị bọc tr
 
 ## Ghi nhớ
 
-- Kể được bốn lợi thế của static factory method và quy ước đặt tên của nó.
-- Biết khi nào builder đáng công hơn constructor hoặc record, và kiểm tra ràng buộc nằm ở đâu.
-- So được năm cách viết singleton, và giải thích vì sao trong Spring nên dùng bean.
-- Nêu được bốn cách phá singleton và cách chống từng cách.
-- Giải thích được vì sao không dùng `finalize` và `clone`, và thay bằng gì.
+- [ ] Static factory: có tên, trả object cache, trả lớp con ẩn; đặt tên theo quy ước.
+- [ ] Builder khi nhiều tham số tuỳ chọn; ràng buộc kiểm tra trong `build()`; record vài field thì không cần.
+- [ ] Utility class: constructor `private` ném `AssertionError`.
+- [ ] Singleton trong Spring là bean; ngoài Spring dùng holder idiom hoặc enum.
+- [ ] Bốn cách phá singleton: reflection, serialization, clone, nhiều ClassLoader.
+- [ ] Không `finalize`, không `clone`: dùng try-with-resources và copy constructor.
 
 ## Từ vựng tiếng Anh
 

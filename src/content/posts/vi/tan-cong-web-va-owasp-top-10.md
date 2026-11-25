@@ -11,7 +11,7 @@ tags: [owasp-top-10, sql-injection, xss, csrf, ddos, spring-security]
 
 > Cụm bài **Bảo mật backend**: [1. Encoding, hash, mã hoá và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so) · [2. Lưu mật khẩu và mã hoá dữ liệu cá nhân](/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · **3. Tấn công web và OWASP Top 10** · [4. Xác thực: session, cookie và JWT](/posts/xac-thuc-session-cookie-va-jwt) · [5. Phân quyền, SSO và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2)
 
-Phần lớn lỗ hổng web đến từ chỗ code **tin nhầm**: tin input chỉ là dữ liệu (SQL injection, XSS), tin cookie là người dùng chủ động gửi (CSRF), tin không ai đứng giữa (MITM), tin traffic luôn bình thường (DDoS). Đọc xong, bạn giải thích được cơ chế và cách phòng năm kiểu tấn công này, ánh xạ OWASP Top 10 sang Spring Security 6 và review được một controller có lỗ hổng. Nên đọc [phần 1](/posts/ma-hoa-hash-va-chu-ky-so) trước về HMAC và TLS (code JDBC đã chạy với JDK 21 trên H2; cấu hình Spring Security 6 chưa chạy trong ứng dụng thật).
+Phần lớn lỗ hổng web đến từ chỗ code **tin nhầm**: tin input chỉ là dữ liệu (SQL injection, XSS), tin cookie là người dùng chủ động gửi (CSRF), tin không ai đứng giữa (MITM), tin traffic luôn bình thường (DDoS). Bài này đi qua cách phòng từng kiểu, OWASP Top 10 trong Spring Security 6 và một case study. Nên đọc [phần 1](/posts/ma-hoa-hash-va-chu-ky-so) trước (code JDBC chạy với JDK 21 trên H2; cấu hình Spring Security 6 chưa chạy trong ứng dụng thật).
 
 :::summary
 - Chữ ký không chống replay: phải ký cả timestamp + nonce.
@@ -95,31 +95,33 @@ DDoS chỉ **giảm nhẹ** được: L3/L4 giao nhà cung cấp scrubbing, L7 t
 
 ## 1. Man-in-the-middle
 
-**Ý chính:** TLS chống người đứng giữa nếu client kiểm chứng chỉ. Giữa hai backend, câu hỏi thật là "ai đang gọi tôi, nội dung có bị sửa qua proxy không": dùng mTLS hoặc ký request, kèm chống replay.
+**Ý chính:** TLS chống người đứng giữa nếu client kiểm chứng chỉ; giữa hai backend dùng mTLS hoặc ký request, kèm chống replay.
 
 ### 1.1. Cơ chế và HTTPS bảo vệ tới đâu
 
-Kẻ tấn công đứng giữa (Wi-Fi công cộng, DNS bị đầu độc, proxy) đọc hoặc sửa traffic. Hay gặp câu giữa hai backend thì "HTTPS hoàn toàn không an toàn"; câu này nói quá. Rủi ro thật:
-
-- Code **tắt kiểm chứng chỉ**.
-- TLS **kết thúc ở giữa**: load balancer, gateway giải mã rồi chuyển tiếp.
-- TLS chỉ xác thực **server**, không biết client là ai.
+Rủi ro thật khi đã có HTTPS: code **tắt kiểm chứng chỉ**; TLS **kết thúc ở giữa** (load balancer, gateway giải mã rồi chuyển tiếp); TLS chỉ xác thực **server**, không biết client là ai.
 
 ### 1.2. Giữa hai backend: mTLS hay ký request
 
-- **mTLS** (mutual TLS — client cũng trình chứng chỉ).
-- **Ký request**: HMAC hoặc chữ ký số trên chuỗi chuẩn hoá (method, path, timestamp, nonce, body), như cổng thanh toán VNPay ([bài tích hợp VNPay](/posts/tich-hop-cong-thanh-toan-vnpay)).
+**mTLS** (client cũng trình chứng chỉ) hoặc **ký request** bằng HMAC trên method, path, timestamp, nonce, body, như [VNPay](/posts/tich-hop-cong-thanh-toan-vnpay).
 
 ### 1.3. Chống replay
 
-Replay (phát lại) là bắt một request hợp lệ rồi gửi lại y nguyên; chữ ký **không** chặn được. Hay gặp đề xuất dùng "request id"; chưa đủ, vì server phải nhớ mọi id mãi mãi.
+Chữ ký **không** chặn được request hợp lệ bị gửi lại y nguyên. Ký cả **timestamp** (từ chối lệch quá 5 phút) và **nonce** (chỉ cần nhớ nonce đã thấy **trong cửa sổ đó**).
 
-Cách chuẩn, ký cả hai:
+:::pitfall[Ghi nonce trước khi kiểm chữ ký cho phép kẻ tấn công đốt nonce của người khác]{level=senior}
+Thứ tự đúng: kiểm timestamp (rẻ), kiểm chữ ký bằng so sánh thời gian hằng, rồi mới ghi nonce bằng thao tác nguyên tử (`putIfAbsent`, `SET NX`).
+:::
 
-- **Timestamp**: từ chối request lệch quá một cửa sổ (5 phút).
-- **Nonce** (số dùng một lần): chỉ cần nhớ nonce đã thấy **trong cửa sổ đó**.
+::::deep[mTLS hay ký request, hàm verify và bốn ca chạy]
+Kẻ tấn công đứng giữa (Wi-Fi công cộng, DNS bị đầu độc, proxy) đọc hoặc sửa traffic. Hay gặp câu giữa hai backend thì "HTTPS hoàn toàn không an toàn"; câu này nói quá, rủi ro thật là ba điểm ở trên.
 
-::::deep[So sánh mTLS với ký request, code hàm verify và bốn ca chạy]
+Ký request có thể dùng HMAC hoặc chữ ký số trên chuỗi chuẩn hoá.
+
+Replay (phát lại) là bắt một request hợp lệ rồi gửi lại y nguyên. Hay gặp đề xuất dùng "request id"; chưa đủ, vì server phải nhớ mọi id mãi mãi. Timestamp giới hạn cửa sổ, nonce (số dùng một lần) chặn trong cửa sổ.
+
+Ghi nonce trước khi kiểm chữ ký thì kẻ tấn công gửi request rác mang nonce client thật sắp dùng, và request thật bị từ chối.
+
 :::tradeoff[mTLS hay ký request bằng HMAC cho API giữa hai backend]{level=senior}
 - **mTLS**: không sửa code nghiệp vụ, khoá riêng không rời client, thu hồi qua CA. Nhưng chỉ bảo vệ **từng chặng** TLS: qua load balancer kết thúc TLS thì app phải tin header do proxy gắn. Vận hành CA và xoay chứng chỉ tốn công.
 - **Ký request**: chữ ký đi cùng nội dung từ đầu tới cuối, sống sót qua proxy, lưu được làm bằng chứng. Đổi lại phải thống nhất cách chuẩn hoá chuỗi ký và tự chống replay.
@@ -141,34 +143,19 @@ String verify(String method, String path, long ts, String nonce, String body, St
 Chạy thử: request đầu `ACCEPT`, gửi lại `replayed nonce`, sửa số tiền `bad signature`, gửi sau 10 phút `stale timestamp`. Nhiều instance thì kho nonce dùng Redis `SET nonce 1 NX EX 600`.
 ::::
 
-:::pitfall[Ghi nonce trước khi kiểm chữ ký cho phép kẻ tấn công đốt nonce của người khác]{level=senior}
-Ghi nonce trước khi kiểm chữ ký thì kẻ tấn công gửi request rác mang nonce client thật sắp dùng, và request thật bị từ chối. Thứ tự đúng: kiểm timestamp (rẻ), kiểm chữ ký bằng so sánh thời gian hằng, rồi mới ghi nonce bằng thao tác nguyên tử (`putIfAbsent`, `SET NX`).
-:::
-
 ## 2. SQL injection
 
-**Ý chính:** dữ liệu bị trộn vào chuỗi SQL nên parser hiểu nó thành code. Phòng chính là bind tham số; chỗ không bind được (tên cột, `ORDER BY`) dùng whitelist.
+**Ý chính:** dữ liệu trộn vào chuỗi SQL nên parser hiểu thành code; bind tham số, chỗ không bind được (tên cột, `ORDER BY`) dùng whitelist.
 
-### 2.1. Cơ chế
+Username `' OR 1=1 --`: nháy đóng chuỗi, `OR 1=1` luôn đúng, `--` comment phần kiểm password. Trên H2 với 4 user: ghép chuỗi đếm 4 dòng (đăng nhập được), `PreparedStatement` đếm 0.
 
-Ví dụ kinh điển: màn đăng nhập ghép username và password vào câu SQL. Nhập username `' OR 1=1 --`:
-
-- dấu nháy đóng chuỗi;
-- `OR 1=1` luôn đúng;
-- `--` biến phần kiểm password thành comment.
-
-Trên H2 với 4 user: ghép chuỗi đếm 4 dòng (đăng nhập được), `PreparedStatement` đếm 0. Ngoài ra còn `UNION SELECT` đọc bảng khác, blind injection dò từng bit qua thời gian phản hồi.
-
-### 2.2. Phòng thủ chính: tách code và dữ liệu
-
-`PreparedStatement` gửi câu SQL có `?` và giá trị **riêng rẽ**: database parse câu trước, giá trị chỉ là dữ liệu. Như mẫu đơn in sẵn: viết gì vào ô trống cũng không sửa được mẫu.
-
-- **Đã bind sẵn**: `JdbcTemplate` với `?`, `NamedParameterJdbcTemplate`, JPQL `:param`, Criteria API, derived query.
-- **Vẫn bị injection** khi ghép chuỗi vào JPQL, native query, `ORDER BY`, tên cột, kể cả giá trị đọc từ DB. Stored procedure cũng vậy nếu bên trong ghép chuỗi thành dynamic SQL.
-- Lớp phụ: tài khoản DB quyền tối thiểu, không trả lỗi SQL thô.
+| Đã bind sẵn | Vẫn bị injection |
+| --- | --- |
+| `JdbcTemplate` với `?`, `NamedParameterJdbcTemplate` | Ghép chuỗi vào JPQL, native query |
+| JPQL `:param`, Criteria API, derived query | `ORDER BY`, tên cột, kể cả giá trị đọc từ DB |
 
 :::pitfall[Tên cột và chiều sắp xếp không bind được bằng tham số]{level=mid}
-`?` chỉ thay **giá trị**, không thay định danh (tên cột, bảng) hay từ khoá (`ASC`/`DESC`). Nên `sort` hay bị ghép thẳng vào `ORDER BY`: chỗ injection sống lâu nhất trong code "đã dùng PreparedStatement hết". Cách đúng: whitelist (`name` → `username`, `created` → `created_at`), giá trị lạ trả 400, chiều sắp xếp chỉ nhận hai giá trị.
+`?` chỉ thay **giá trị**, không thay định danh hay từ khoá (`ASC`/`DESC`): whitelist `sort`, giá trị lạ trả 400.
 :::
 
 ```java
@@ -181,7 +168,13 @@ static String orderBy(String sort, String dir) {
 }
 ```
 
-::::deep[Phòng thủ bổ sung và chỗ injection khó thấy: second-order, LIKE, ORDER BY]
+::::deep[Cơ chế, phòng thủ bổ sung và chỗ injection khó thấy]
+Ngoài vượt đăng nhập còn `UNION SELECT` đọc bảng khác, blind injection dò từng bit qua thời gian phản hồi.
+
+`PreparedStatement` gửi câu SQL có `?` và giá trị **riêng rẽ**: database parse câu trước, giá trị chỉ là dữ liệu. Như mẫu đơn in sẵn: viết gì vào ô trống cũng không sửa được mẫu. Stored procedure cũng bị injection nếu bên trong ghép chuỗi thành dynamic SQL.
+
+`sort` hay bị ghép thẳng vào `ORDER BY`: chỗ injection sống lâu nhất trong code "đã dùng PreparedStatement hết". Whitelist: `name` → `username`, `created` → `created_at`; chiều sắp xếp chỉ nhận hai giá trị.
+
 Phòng thủ bổ sung:
 
 - Validate input theo whitelist (Bean Validation), chỉ là lớp phụ.
@@ -202,25 +195,13 @@ Username `admin'--` được lưu an toàn bằng `PreparedStatement`. Vài thá
 
 ## 3. XSS (cross-site scripting)
 
-**Ý chính:** XSS là injection vào trình duyệt: trang tin cậy trả về script của kẻ tấn công. Phòng chính là encode theo ngữ cảnh lúc xuất; CSP là lớp thứ hai.
+**Ý chính:** XSS là injection vào trình duyệt; phòng chính là encode theo ngữ cảnh lúc xuất, CSP là lớp thứ hai.
 
-### 3.1. Cơ chế
-
-Ba biến thể:
-
-- **Stored**: lưu trong DB, hiện cho mọi người xem. Nguy hiểm nhất.
-- **Reflected**: nằm trong tham số URL, được phản chiếu vào trang.
-- **DOM-based**: JavaScript phía client gán dữ liệu vào `innerHTML`.
-
-Hay nghe nói mục tiêu là trộm session cookie. Chưa đủ: script chạy với quyền của origin, **làm được mọi thứ người dùng làm**, đọc được token trong `localStorage`.
+Ba biến thể: **stored** (trong DB, nguy hiểm nhất), **reflected** (tham số URL), **DOM-based** (`innerHTML` phía client). Script chạy với quyền của origin: **làm được mọi thứ người dùng làm**.
 
 :::pitfall[Cookie HttpOnly không chặn được XSS, chỉ chặn việc đọc cookie]{level=mid}
-`HttpOnly` giấu session cookie khỏi `document.cookie`. Nhưng script vẫn gọi `fetch('/api/transfer', {method: 'POST', credentials: 'include'})` và trình duyệt tự gắn cookie. Vẫn nên bật (tốt hơn token trong `localStorage`), nhưng phòng XSS phải là output encoding và CSP.
+Script vẫn gọi `fetch('/api/transfer', {method: 'POST', credentials: 'include'})` và trình duyệt tự gắn cookie.
 :::
-
-### 3.2. Phòng thủ chính: encode theo ngữ cảnh khi xuất
-
-Không "lọc ký tự nguy hiểm lúc nhập": lúc nhập chưa biết dữ liệu sẽ nằm trong HTML, JavaScript hay URL.
 
 | Ngữ cảnh | Ví dụ | Encode |
 | --- | --- | --- |
@@ -228,30 +209,31 @@ Không "lọc ký tự nguy hiểm lúc nhập": lúc nhập chưa biết dữ l
 | JavaScript | `<script>var x = '${v}'</script>` | tránh hẳn, truyền qua `data-*` hoặc JSON |
 | URL | `<a href="${url}">` | `URLEncoder` cho giá trị, cấm scheme `javascript:` |
 
-- Thymeleaf `th:text` escape sẵn, `th:utext` thì không. React escape trừ `dangerouslySetInnerHTML`.
-- HTML do người dùng soạn phải qua **sanitizer theo allowlist** (OWASP Java HTML Sanitizer, jsoup `Safelist`).
-- File upload cũng là kênh tấn công: file HTML/SVG mở cùng origin thành XSS, tên file gốc ghép vào đường dẫn thành path traversal.
-
-### 3.3. Content Security Policy
-
-CSP (Content Security Policy) là header báo trình duyệt script nào được chạy. Nó hay được mô tả là danh sách URL được phép: kiểu cũ. Nên dùng **strict CSP** dựa trên nonce:
+Thymeleaf `th:text` escape sẵn, `th:utext` thì không. HTML do người dùng soạn phải qua **sanitizer theo allowlist**. Lớp hai là **strict CSP** dựa trên nonce:
 
 ```text
 Content-Security-Policy: script-src 'nonce-R4nd0mPerResponse' 'strict-dynamic'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
 ```
 
-Mỗi response sinh nonce mới, gắn vào header và thuộc tính `nonce` của thẻ `<script>` hợp lệ; script kẻ tấn công chèn không có nonce nên không chạy.
+::::deep[Encode lúc xuất, file upload và CSP nonce]
+Không "lọc ký tự nguy hiểm lúc nhập": lúc nhập chưa biết dữ liệu sẽ nằm trong HTML, JavaScript hay URL. Hay nghe nói mục tiêu XSS là trộm session cookie; chưa đủ, vì script làm được mọi thứ người dùng làm, đọc được token trong `localStorage`. Stored lưu trong DB và hiện cho mọi người xem; reflected nằm trong tham số URL, được phản chiếu vào trang; DOM-based là JavaScript phía client gán dữ liệu vào `innerHTML`.
+
+- `HttpOnly` giấu session cookie khỏi `document.cookie`. Vẫn nên bật (tốt hơn token trong `localStorage`), nhưng phòng XSS phải là output encoding và CSP.
+- React escape trừ `dangerouslySetInnerHTML`.
+- Sanitizer: OWASP Java HTML Sanitizer, jsoup `Safelist`.
+- File upload cũng là kênh tấn công: file HTML/SVG mở cùng origin thành XSS, tên file gốc ghép vào đường dẫn thành path traversal.
+
+CSP (Content Security Policy) là header báo trình duyệt script nào được chạy. Kiểu cũ là danh sách URL được phép. Strict CSP: mỗi response sinh nonce mới, gắn vào header và thuộc tính `nonce` của thẻ `<script>` hợp lệ; script kẻ tấn công chèn không có nonce nên không chạy.
 
 :::tradeoff[CSP allowlist theo domain hay strict CSP dựa trên nonce]{level=senior}
 - **Allowlist theo domain**: dễ viết, nhưng bị vượt qua nếu domain được phép có JSONP hay thư viện có gadget.
 - **Nonce + `strict-dynamic`**: chặn mọi script inline không nonce. Đổi lại phải sinh nonce mỗi response; trang tĩnh cache trên CDN dùng hash `'sha256-...'`.
 :::
+::::
 
 ## 4. CSRF (cross-site request forgery)
 
-**Ý chính:** trình duyệt tự gắn cookie vào mọi request tới một domain, bất kể trang nào tạo request; CSRF lợi dụng điều đó. Phòng chính là CSRF token, SameSite là lớp phụ.
-
-### 4.1. Cơ chế
+**Ý chính:** trình duyệt tự gắn cookie vào mọi request tới domain, bất kể trang nào tạo request; phòng chính là CSRF token, SameSite là lớp phụ.
 
 ```mermaid
 sequenceDiagram
@@ -265,21 +247,29 @@ sequenceDiagram
     B-->>V: Chuyển tiền thành công
 ```
 
-- Không đọc được response, chỉ cần request **có tác dụng phụ**.
-- Chỉ thành công khi xác thực bằng thứ trình duyệt tự gửi (cookie, Basic auth); `Authorization: Bearer` do JavaScript gắn thì trang khác không giả được.
+Chỉ thành công khi xác thực bằng thứ trình duyệt tự gửi (cookie, Basic auth); `Authorization: Bearer` do JavaScript gắn thì trang khác không giả được.
 
-### 4.2. Phòng thủ
+| Phòng thủ | Tác dụng |
+| --- | --- |
+| GET không thay đổi trạng thái | `GET /delete?id=5` mà xoá dữ liệu thì một thẻ `<img>` là đủ |
+| SameSite `Lax` / `Strict` | `Lax` không gửi cookie trong POST khác site; `Strict` chặn cả khi bấm link |
+| CSRF token | Trang độc không đọc được token |
 
-- **GET không thay đổi trạng thái** (còn gọi là "stateless GET"): nếu `GET /delete?id=5` xoá dữ liệu, một thẻ `<img>` là đủ.
-- **SameSite cookie**: `Lax` (mặc định Chrome) không gửi cookie trong POST từ site khác; `Strict` chặn cả khi bấm link.
-- **CSRF token**: gắn với session (synchronizer), hoặc nằm trong cookie và gửi lại trong header (double-submit). Trang độc không đọc được token.
-- **Lớp phụ**: kiểm header `Origin`; hỏi lại mật khẩu/OTP cho thao tác nhạy cảm.
+Spring Security 6 bật CSRF mặc định cho POST, PUT, PATCH, DELETE.
 
-### 4.3. Spring Security 6 và CSRF
+:::pitfall[Tắt CSRF trong khi vẫn đăng nhập bằng session cookie]{level=mid}
+`csrf.disable()` chỉ đúng khi API **thuần bearer token**; trình duyệt còn tự gửi thứ gì để xác thực thì giữ CSRF bật.
+:::
 
-CSRF bật mặc định cho POST, PUT, PATCH, DELETE. Từ bản 6, token được nạp **trễ** và che bằng XOR (chống BREACH), nên cấu hình SPA khác bản 5. Với form server-side, `th:action` của Thymeleaf tự chèn token ẩn.
+::::deep[Chi tiết phòng thủ CSRF, SameSite so với token, cấu hình SPA]
+- Kẻ tấn công không đọc được response, chỉ cần request **có tác dụng phụ**.
+- "GET không thay đổi trạng thái" còn gọi là "stateless GET". `Lax` là mặc định Chrome.
+- CSRF token gắn với session (synchronizer), hoặc nằm trong cookie và gửi lại trong header (double-submit).
+- Lớp phụ: kiểm header `Origin`; hỏi lại mật khẩu/OTP cho thao tác nhạy cảm.
+- Từ bản 6, token được nạp **trễ** và che bằng XOR (chống BREACH), nên cấu hình SPA khác bản 5.
+- Với form server-side, `th:action` của Thymeleaf tự chèn token ẩn.
+- `csrf.disable()` có trong nhiều tutorial. Còn dùng `formLogin` hoặc JWT trong cookie thì trình duyệt tự gắn cookie và CSRF quay lại.
 
-::::deep[SameSite so với CSRF token, và cấu hình CSRF cho SPA]
 :::tradeoff[Chỉ dựa vào SameSite hay vẫn dùng CSRF token]{level=senior}
 - **Chỉ SameSite=Lax**: không cần code thêm, chặn phần lớn CSRF kiểu form POST. Nhưng "site" tính theo eTLD+1: `evil.example.com` và `app.example.com` là **cùng site**, nên subdomain bị chiếm vẫn gửi được cookie; GET có tác dụng phụ vẫn lộ; WebView cũ có thể không hỗ trợ đúng.
 - **CSRF token**: chặn cả tấn công cùng site, không phụ thuộc trình duyệt. Đổi lại SPA phải lấy token và gắn vào header.
@@ -300,31 +290,29 @@ SecurityFilterChain web(HttpSecurity http) throws Exception {
 Vì token nạp trễ, SPA cần một request đầu (ví dụ `GET /api/csrf` nhận tham số `CsrfToken`) để Spring sinh cookie.
 ::::
 
-:::pitfall[Tắt CSRF trong khi vẫn đăng nhập bằng session cookie]{level=mid}
-`csrf.disable()` trong nhiều tutorial chỉ đúng khi API **thuần bearer token**. Còn dùng `formLogin` hoặc JWT trong cookie thì trình duyệt tự gắn cookie và CSRF quay lại. Câu hỏi kiểm tra: "trình duyệt có tự gửi thứ gì để xác thực không?". Có thì giữ CSRF bật.
-:::
-
 ## 5. DDoS và rate limiting
 
-**Ý chính:** DDoS dùng botnet (máy, điện thoại, camera IoT bị chiếm) gửi traffic từ hàng nghìn IP. Chỉ giảm nhẹ được; tầng mạng giao nhà cung cấp, tầng ứng dụng tự lo.
+**Ý chính:** DDoS chỉ giảm nhẹ được; tầng mạng giao nhà cung cấp, tầng ứng dụng tự lo.
 
 | Tầng | Kiểu tấn công | Ai lo |
 | --- | --- | --- |
 | Mạng (L3/L4) | flood, khuếch đại, Gbps tới Tbps | scrubbing (Cloudflare, AWS Shield); blackhole routing thì dịch vụ ngừng hẳn |
 | Ứng dụng (L7) | HTTP trông hợp lệ vào endpoint đắt (tìm kiếm, export, đăng nhập) | backend |
 
-Phòng L7:
+Phòng L7: CDN cache nội dung công khai, rate limit (`429` kèm `Retry-After`), giới hạn mọi thứ client điều khiển, timeout và bulkhead.
 
-- **CDN cache** nội dung công khai.
-- **Rate limiting** ở Nginx (`limit_req`) và trong app (Bucket4j, Resilience4j, Redis), token bucket hoặc sliding window, trả `429` kèm `Retry-After` (so sánh năm thuật toán và token bucket trên Redis ở [bài rate limiting](/posts/rate-limiting-thuat-toan-va-redis)).
-- **Giới hạn mọi thứ client điều khiển**: body, `size` phân trang, độ dài chuỗi tìm kiếm.
-- **Endpoint đăng nhập**: rate limit trước khi băm mật khẩu, vì mỗi lần băm cố ý tốn ~100 ms CPU.
-- **Timeout và bulkhead** (chia tài nguyên thành ngăn riêng) để một endpoint bị dội không ăn hết thread ([web và REST API](/posts/web-va-rest-api)).
-
-::::deep[Endpoint đăng nhập là mục tiêu DoS rẻ; rate limit theo IP hay theo user]
 :::pitfall[Endpoint đăng nhập là mục tiêu DoS rẻ nhất vì băm mật khẩu cố ý chậm]{level=senior}
-Bcrypt hay Argon2 được chỉnh để mỗi lần băm tốn cỡ 100 ms CPU (chống dò offline), nên 100 request đăng nhập rác mỗi giây ăn trọn 10 core. Phòng: rate limit theo IP **và** username trước khi băm, CAPTCHA sau vài lần sai, pool thread riêng cho xác thực. Vẫn băm hash giả khi user không tồn tại, để thời gian phản hồi không lộ user có thật.
+Mỗi lần băm cố ý tốn ~100 ms CPU: rate limit theo IP **và** username **trước khi** băm.
 :::
+
+::::deep[Botnet, đăng nhập và rate limit theo IP hay theo user]
+DDoS dùng botnet (máy, điện thoại, camera IoT bị chiếm) gửi traffic từ hàng nghìn IP.
+
+- Rate limiting ở Nginx (`limit_req`) và trong app (Bucket4j, Resilience4j, Redis), token bucket hoặc sliding window: so sánh năm thuật toán và token bucket trên Redis ở [bài rate limiting](/posts/rate-limiting-thuat-toan-va-redis).
+- Giới hạn input: body, `size` phân trang, độ dài chuỗi tìm kiếm.
+- Bulkhead (chia tài nguyên thành ngăn riêng) để một endpoint bị dội không ăn hết thread ([web và REST API](/posts/web-va-rest-api)).
+
+Bcrypt hay Argon2 được chỉnh để mỗi lần băm tốn cỡ 100 ms CPU (chống dò offline), nên 100 request đăng nhập rác mỗi giây ăn trọn 10 core. Phòng thêm: CAPTCHA sau vài lần sai, pool thread riêng cho xác thực. Vẫn băm hash giả khi user không tồn tại, để thời gian phản hồi không lộ user có thật.
 
 :::tradeoff[Rate limit theo IP hay theo người dùng/API key]{level=mid}
 - **Theo IP**: áp được cho request chưa xác thực, làm ngay ở Nginx. Nhưng nhiều người sau một NAT (công ty, CGNAT di động) bị chặn oan, còn botnet chia nhỏ qua hàng chục nghìn IP.
@@ -335,11 +323,15 @@ Bcrypt hay Argon2 được chỉnh để mỗi lần băm tốn cỡ 100 ms CPU 
 
 ## 6. OWASP Top 10 ánh xạ sang Java/Spring
 
-**Ý chính:** OWASP Top 10 xếp hạng mười nhóm rủi ro web phổ biến; phỏng vấn hay hỏi. Bản 2021 mở đầu bằng Broken Access Control, Cryptographic Failures, Injection.
+**Ý chính:** OWASP Top 10 xếp hạng mười nhóm rủi ro web phổ biến; bản 2021 mở đầu bằng Broken Access Control, Cryptographic Failures, Injection.
 
-Cách nhớ cho Spring: A01 kiểm quyền sở hữu, A03 bind tham số, A05 đừng lộ actuator, A06 quét dependency trong CI, A10 whitelist host. Một lỗi kiểm soát truy cập hay gặp là mass assignment: bind thẳng request vào entity nên client gửi thêm `role=ADMIN` là được ghi; chặn bằng form DTO.
+:::til[OWASP Top 10 là tài liệu nâng nhận thức, ASVS mới là chuẩn kiểm tra]{level=mid}
+"Xong Top 10" không có nghĩa là an toàn; **ASVS** (Application Security Verification Standard) mới là danh sách yêu cầu kiểm tra được.
+:::
 
-::::deep[Bảng đầy đủ OWASP Top 10 (2021) và kiểm soát trong Java/Spring]
+::::deep[Bảng đầy đủ OWASP Top 10 (2021), bản 2025 và ASVS]
+Cách nhớ cho Spring: A01 kiểm quyền sở hữu, A03 bind tham số, A05 đừng lộ actuator, A06 quét dependency trong CI, A10 whitelist host.
+
 | Mục (2021) | Kiểm soát trong Java/Spring |
 | --- | --- |
 | A01 Broken Access Control | Deny-by-default, `@PreAuthorize`, kiểm **quyền sở hữu** trong service ([phần 5](/posts/phan-quyen-rbac-sso-va-oauth2)) |
@@ -352,19 +344,22 @@ Cách nhớ cho Spring: A01 kiểm quyền sở hữu, A03 bind tham số, A05 �
 | A08 Software and Data Integrity Failures | Không dùng Java serialization với dữ liệu ngoài, ký artifact |
 | A09 Security Logging and Monitoring Failures | Log sự kiện xác thực và từ chối quyền, cảnh báo, không log secret |
 | A10 Server-Side Request Forgery | Whitelist host, chặn IP nội bộ sau khi resolve DNS |
-::::
+
+Một lỗi kiểm soát truy cập hay gặp là mass assignment: bind thẳng request vào entity nên client gửi thêm `role=ADMIN` là được ghi; chặn bằng form DTO.
 
 Bản 2025 đã ra: theo mình nắm được, Broken Access Control vẫn đứng đầu (gộp cả SSRF) và chuỗi cung ứng phần mềm có mục riêng; đối chiếu owasp.org trước khi trích dẫn.
 
-:::til[OWASP Top 10 là tài liệu nâng nhận thức, ASVS mới là chuẩn kiểm tra]{level=mid}
-"Xong Top 10" không có nghĩa là an toàn. Danh sách yêu cầu kiểm tra được là **ASVS** (Application Security Verification Standard): ba mức, vài trăm yêu cầu như "mọi truy vấn tham số hoá", "cookie phiên có Secure và HttpOnly".
-:::
+ASVS có ba mức, vài trăm yêu cầu như "mọi truy vấn tham số hoá", "cookie phiên có Secure và HttpOnly".
+::::
 
 ## 7. Spring Security 6: cấu hình nền
 
-**Ý chính:** Spring Security 6 (Spring Boot 3) xoá `WebSecurityConfigurerAdapter`, cấu hình bằng bean `SecurityFilterChain` với lambda DSL. Mặc định đã khá an toàn, việc chính là **đừng tắt** chúng.
+**Ý chính:** Spring Security 6 (Spring Boot 3) xoá `WebSecurityConfigurerAdapter`, cấu hình bằng bean `SecurityFilterChain` với lambda DSL; mặc định đã khá an toàn, việc chính là **đừng tắt**.
 
-Mặc định đã bật: CSRF, `nosniff`, `X-Frame-Options: DENY`, `Cache-Control: no-store`, HSTS trên HTTPS, đổi session id sau đăng nhập. Tự thêm: deny-by-default (luật khớp đầu tiên thắng), CSP, HSTS cho subdomain.
+| Mặc định đã bật | Tự thêm |
+| --- | --- |
+| CSRF, `nosniff`, `X-Frame-Options: DENY`, `Cache-Control: no-store` | Deny-by-default (luật khớp đầu tiên thắng) |
+| HSTS trên HTTPS, đổi session id sau đăng nhập | CSP, HSTS cho subdomain |
 
 ::::deep[Cấu hình SecurityFilterChain đầy đủ]
 ```java
@@ -397,9 +392,7 @@ class SecurityConfig {
 
 ## 8. Case study: review một controller có ba lỗ hổng
 
-**Ý chính:** một controller nhỏ có cả SQL injection, stored XSS và CSRF, ghép lại thành sâu XSS tự lan. Gốc: gỡ hoặc bỏ qua cơ chế bảo vệ.
-
-Trang bình luận, đăng nhập bằng `formLogin` (session cookie):
+**Ý chính:** trang bình luận (`formLogin`, session cookie) có cả SQL injection, stored XSS và CSRF, ghép lại thành sâu XSS tự lan.
 
 ```java
 @GetMapping("/products/{id}/comments")
@@ -420,9 +413,12 @@ String list(@PathVariable long id, @RequestParam(defaultValue = "created_at") St
 Thêm CSP nonce và `@Size(max = 2000)`.
 
 :::pitfall[Sửa lỗi bảo mật theo triệu chứng: tắt CSRF vì gặp 403]{level=mid}
-Request AJAX bị 403 nghĩa là CSRF đang **hoạt động đúng**; người sửa gỡ nó thay vì gắn token. Mẫu này lặp lại: tắt kiểm chứng chỉ vì lỗi PKIX, CORS `*` vì lỗi preflight. Mọi dòng tắt cơ chế bảo vệ phải có lý do kỹ thuật cụ thể, và nên bị luật static analysis chặn.
+403 nghĩa là CSRF đang **hoạt động đúng**: gắn token, đừng gỡ cơ chế bảo vệ.
 :::
 
+::::deep[Mẫu "tắt bảo vệ vì gặp lỗi"]
+Gốc của cả ba lỗ hổng: gỡ hoặc bỏ qua cơ chế bảo vệ. Mẫu này lặp lại: tắt kiểm chứng chỉ vì lỗi PKIX, CORS `*` vì lỗi preflight. Mọi dòng tắt cơ chế bảo vệ phải có lý do kỹ thuật cụ thể, và nên bị luật static analysis chặn.
+::::
 ## Bài tập
 
 ### Bài 1: Endpoint tìm kiếm user an toàn
@@ -459,11 +455,12 @@ Lời giải là hàm `verify` ở mục 1.3; bốn ca chạy cho đúng `ACCEPT
 
 ## Ghi nhớ
 
-- Giải thích được vì sao chữ ký không chống replay, và thứ tự kiểm timestamp → chữ ký → nonce.
-- Chỉ ra được chỗ SQL injection còn sống dù đã dùng `PreparedStatement`.
-- Phân biệt được XSS và CSRF, và vì sao `HttpOnly` không chặn XSS.
-- Biết khi nào được tắt CSRF.
-- Kể được các lớp phòng DDoS L3/L4 và L7, và vì sao endpoint đăng nhập là mục tiêu rẻ.
+- [ ] Chống replay: kiểm timestamp → chữ ký → nonce.
+- [ ] Đã dùng `PreparedStatement` vẫn phải whitelist `ORDER BY`, tên cột.
+- [ ] `HttpOnly` không chặn XSS; encode lúc xuất + CSP nonce.
+- [ ] Chỉ tắt CSRF khi thuần bearer token.
+- [ ] DDoS: L3/L4 giao nhà cung cấp; L7 rate limit trước khi băm mật khẩu.
+- [ ] OWASP Top 10 nâng nhận thức; ASVS là chuẩn kiểm tra.
 
 ## Từ vựng tiếng Anh
 

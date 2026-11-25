@@ -93,7 +93,7 @@ Lỗi xác thực sinh ra trong filter, nên **`@RestControllerAdvice` không th
 
 ## 1. Filter chain cho API stateless
 
-**Ý chính:** Spring Security là một dãy servlet filter chạy trước `DispatcherServlet`. Với API, bạn khai báo một chain riêng cho `/api/**`, không session, không CSRF, xác thực bằng bearer token.
+**Ý chính:** API có chain riêng cho `/api/**`: không session, không CSRF, xác thực bằng bearer token.
 
 ```mermaid
 flowchart LR
@@ -106,12 +106,14 @@ flowchart LR
   A -.thiếu quyền.-> P403[403 qua AccessDeniedHandler]
 ```
 
-- **`BearerTokenAuthenticationFilter`**: lấy token từ header, gọi `JwtDecoder`, đặt `Authentication` vào `SecurityContext`.
-- **`ExceptionTranslationFilter`**: bắt exception của các filter sau nó. Chưa xác thực → 401, đã xác thực mà thiếu quyền → 403.
-- **`AuthorizationFilter`**: kiểm quy tắc `authorizeHttpRequests` bằng `AuthorizationManager`.
+| Filter | Việc |
+| --- | --- |
+| **`BearerTokenAuthenticationFilter`** | Lấy token từ header, gọi `JwtDecoder`, đặt `Authentication` vào `SecurityContext` |
+| **`ExceptionTranslationFilter`** | Bắt exception của filter sau: chưa xác thực → 401, thiếu quyền → 403 |
+| **`AuthorizationFilter`** | Kiểm quy tắc `authorizeHttpRequests` bằng `AuthorizationManager` |
 
 :::pitfall[FilterSecurityInterceptor đã là chuyện cũ]{level=mid}
-Nhiều hướng dẫn cũ tả bước kiểm quyền bằng `FilterSecurityInterceptor`. Từ Spring Security 6, `authorizeHttpRequests` dùng **`AuthorizationFilter`** với `AuthorizationManager`; `FilterSecurityInterceptor` chỉ còn cho cấu hình cũ `authorizeRequests` (đã deprecated). Khi đọc log debug hay viết quy tắc tuỳ biến, tìm đúng tên mới.
+Từ Spring Security 6, bước kiểm quyền là **`AuthorizationFilter`**; tìm đúng tên mới khi đọc log debug.
 :::
 
 Cấu hình thật của lab (rút phần CORS và bean xuống dưới):
@@ -139,16 +141,18 @@ SecurityFilterChain api(HttpSecurity http, PermissionAuthorizationManager permis
 ```
 
 :::tradeoff[Tắt CSRF: an toàn khi nào]{level=senior}
-CSRF lợi dụng việc trình duyệt **tự gửi cookie**. Access token trong header `Authorization` thì trình duyệt không tự gửi, nên tắt CSRF cho chain này là hợp lý.
-
-Nhưng endpoint `/auth/refresh` nhận refresh token qua cookie. Ở đó phòng thủ là `SameSite=Strict`, `Path` hẹp và CORS chỉ cho origin của SPA (phần 2). Nếu sau này đổi access token sang cookie, phải bật lại CSRF hoặc kiểm `Origin`.
+An toàn vì trình duyệt không tự gửi header `Authorization`. Đổi access token sang cookie thì phải bật lại CSRF hoặc kiểm `Origin`.
 :::
 
-`anyRequest().denyAll()` ở cuối là quy tắc "cấm mặc định": endpoint mới quên khai báo quyền sẽ trả 403 thay vì mở toang.
+::::deep[FilterSecurityInterceptor, CSRF và deny-by-default]
+- Nhiều hướng dẫn cũ tả bước kiểm quyền bằng `FilterSecurityInterceptor`; nó chỉ còn cho cấu hình cũ `authorizeRequests` (đã deprecated). Cũng tìm đúng tên khi viết quy tắc tuỳ biến.
+- CSRF lợi dụng việc trình duyệt **tự gửi cookie**. Endpoint `/auth/refresh` nhận refresh token qua cookie; ở đó phòng thủ là `SameSite=Strict`, `Path` hẹp và CORS chỉ cho origin của SPA (phần 2).
+- `anyRequest().denyAll()` ở cuối là quy tắc "cấm mặc định": endpoint mới quên khai báo quyền trả 403 thay vì mở toang.
+::::
 
 ## 2. Resource server, authorization server hay IdP ngoài
 
-**Ý chính:** resource server chỉ **kiểm** token; authorization server **phát** token theo chuẩn OAuth2. API đơn lẻ tự phát JWT HS256 là đủ; nhiều service hoặc cần SSO, MFA thì dùng IdP (Keycloak, Auth0, Cognito) với RS256 + JWKS.
+**Ý chính:** resource server chỉ **kiểm** token, authorization server **phát** token; API đơn lẻ tự phát HS256 là đủ, nhiều service thì dùng IdP với RS256 + JWKS.
 
 | Lựa chọn | Hợp khi | Cái giá |
 | --- | --- | --- |
@@ -156,17 +160,19 @@ Nhưng endpoint `/auth/refresh` nhận refresh token qua cookie. Ở đó phòng
 | Spring Authorization Server | Bạn phải là nhà cung cấp OAuth2 cho bên thứ ba | Nhiều code, nhiều luồng, khó vận hành |
 | IdP ngoài (Keycloak...) | Nhiều service, SSO, MFA, social login | Thêm một hệ thống; API chỉ cần `issuer-uri` |
 
-Với HS256, ai giữ secret là **ký được** token. Có từ hai service trở lên thì chuyển sang khoá bất đối xứng (RS256/ES256): IdP giữ private key, service chỉ tải public key qua JWKS. Cấu hình JWKS và kiểm `aud` đã có ở [mục 7 bài xác thực](/posts/xac-thuc-session-cookie-va-jwt).
-
 :::pitfall[JWT được ký, không được mã hoá]{level=junior}
-Hay gặp câu JWT "được mã hoá bằng HS256/RS256", và bước decode bị gọi là "giải mã". Sai: JWS được **ký**; header và payload chỉ là Base64url, ai cũng đọc được. Chữ ký chống **sửa**, không chống **đọc**. Vì vậy không đặt mật khẩu, số thẻ hay dữ liệu cá nhân vào claim.
+Header và payload chỉ là Base64url, ai cũng đọc được; chữ ký chống **sửa**, không chống **đọc**. Không đặt mật khẩu, số thẻ, dữ liệu cá nhân vào claim.
 :::
 
-Đừng tự viết `OncePerRequestFilter` đọc JWT như nhiều tutorial: dùng starter `spring-boot-starter-security-oauth2-resource-server`, bạn được sẵn việc tách header, kiểm chữ ký, `exp`/`nbf`, và lỗi 401 kèm header `WWW-Authenticate` đúng RFC 6750.
+::::deep[HS256 hay khoá bất đối xứng, và vì sao không tự viết filter]
+- IdP ví dụ: Keycloak, Auth0, Cognito. Với HS256, ai giữ secret là **ký được** token. Từ hai service trở lên: RS256/ES256, IdP giữ private key, service chỉ tải public key qua JWKS. Cấu hình JWKS và kiểm `aud` ở [mục 7 bài xác thực](/posts/xac-thuc-session-cookie-va-jwt).
+- Hay gặp câu JWT "được mã hoá bằng HS256/RS256", decode bị gọi là "giải mã". Sai: JWS được **ký**.
+- Đừng tự viết `OncePerRequestFilter` đọc JWT: starter `spring-boot-starter-security-oauth2-resource-server` cho sẵn việc tách header, kiểm chữ ký, `exp`/`nbf`, và 401 kèm `WWW-Authenticate` đúng RFC 6750.
+::::
 
 ## 3. Lưu mật khẩu và nạp user
 
-**Ý chính:** dùng `DelegatingPasswordEncoder` (hash có tiền tố `{bcrypt}`) để sau này đổi thuật toán mà không vỡ hash cũ; `UserDetailsService` nạp user theo email và báo lỗi giống hệt khi sai mật khẩu.
+**Ý chính:** `DelegatingPasswordEncoder` (tiền tố `{bcrypt}`) cho đổi thuật toán sau này mà không vỡ hash cũ; sai email hay sai mật khẩu báo lỗi giống hệt.
 
 ```java
 @Bean
@@ -175,9 +181,6 @@ PasswordEncoder passwordEncoder() {
     return PasswordEncoderFactories.createDelegatingPasswordEncoder();
 }
 ```
-
-- BCrypt chỉ đọc **72 byte** đầu của mật khẩu. DTO giới hạn `@Size(max = 72)` để người dùng không tưởng phần sau có tác dụng.
-- Lý do chọn BCrypt/Argon2, cost bao nhiêu: xem [lưu mật khẩu và mã hoá dữ liệu cá nhân](/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan).
 
 ```java
 @Override
@@ -192,11 +195,16 @@ public UserDetails loadUserByUsername(String email) {
 }
 ```
 
-`DaoAuthenticationProvider` mặc định đã ẩn `UsernameNotFoundException` thành `BadCredentialsException`, nên kẻ tấn công không dò được email nào tồn tại. Thông điệp trong exception vẫn nên trung tính, phòng khi ai đó log nó ra.
+BCrypt chỉ đọc **72 byte** đầu, nên DTO giới hạn `@Size(max = 72)`.
+
+::::deep[BCrypt và ẩn email tồn tại]
+- Giới hạn 72 để người dùng không tưởng phần sau có tác dụng. Chọn BCrypt/Argon2, cost bao nhiêu: [lưu mật khẩu và mã hoá dữ liệu cá nhân](/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan).
+- `UserDetailsService` nạp user theo email. `DaoAuthenticationProvider` mặc định ẩn `UsernameNotFoundException` thành `BadCredentialsException`, nên không dò được email nào tồn tại. Thông điệp exception vẫn nên trung tính, phòng khi bị log ra.
+::::
 
 ## 4. Endpoint đăng nhập: AuthenticationManager rồi ký JWT
 
-**Ý chính:** controller không tự so mật khẩu; nó đưa email + mật khẩu cho `AuthenticationManager`, nhận về `Authentication` đã xác thực, rồi gọi `JwtService` ký access token.
+**Ý chính:** controller không tự so mật khẩu: đưa cho `AuthenticationManager`, nhận `Authentication` đã xác thực, rồi `JwtService` ký access token.
 
 ```mermaid
 sequenceDiagram
@@ -224,7 +232,7 @@ public ResponseEntity<ApiResponse<TokenResponse>> login(@Valid @RequestBody Logi
 }
 ```
 
-Bean `AuthenticationManager` khai báo tường minh, vì Boot không tự expose nó ra cho controller:
+Boot không tự expose `AuthenticationManager` cho controller, nên khai báo tường minh:
 
 ```java
 @Bean
@@ -235,21 +243,23 @@ AuthenticationManager authenticationManager(UserDetailsService uds, PasswordEnco
 }
 ```
 
-Sai mật khẩu ném `BadCredentialsException`; một `@ExceptionHandler` trong controller đổi nó thành 401 ProblemDetail "Invalid email or password". Handler này chạy được vì lỗi xảy ra **trong** controller, không phải trong filter.
-
 :::til[Spring Security 7 gắn thêm authority FACTOR_*]{level=senior}
-Từ Security 7 (Boot 4), mỗi cách xác thực thêm một authority "yếu tố": đăng nhập mật khẩu có `FACTOR_PASSWORD`, request mang bearer token có `FACTOR_BEARER`. Chúng là nền cho MFA: quy tắc có thể đòi đủ hai yếu tố.
-
-Hệ quả thực tế: nếu bạn ném nguyên `getAuthorities()` vào claim `roles`, token sẽ chứa `FACTOR_PASSWORD` và mọi quyền dựa trên danh sách đó sai lệch. Lab lọc chỉ lấy `ROLE_`.
+Đăng nhập mật khẩu có `FACTOR_PASSWORD`, bearer token có `FACTOR_BEARER`. Ném nguyên `getAuthorities()` vào claim `roles` là token lẫn `FACTOR_PASSWORD`; chỉ lấy `ROLE_`.
 :::
 
 :::pitfall[authentication.getEmail() không tồn tại]{level=junior}
-Một prompt mẫu hay gặp bảo AI dùng `authentication.getEmail()` làm subject. `Authentication` không có method đó; danh tính là **`getName()`** (ở đây chính là email, vì `UserDetails` dùng email làm username). Code AI sinh ra theo prompt sẽ không compile, hoặc tệ hơn, AI "chữa" bằng cách ép kiểu principal tuỳ tiện.
+Danh tính là **`getName()`** (ở đây là email). Prompt bảo AI dùng `authentication.getEmail()` cho code không compile.
 :::
+
+::::deep[Lỗi đăng nhập, FACTOR_* và getEmail]
+- Sai mật khẩu ném `BadCredentialsException`; một `@ExceptionHandler` trong controller đổi thành 401 ProblemDetail "Invalid email or password". Chạy được vì lỗi xảy ra **trong** controller, không phải trong filter.
+- Từ Security 7 (Boot 4), mỗi cách xác thực thêm một authority "yếu tố", là nền cho MFA: quy tắc có thể đòi đủ hai yếu tố. Token lẫn `FACTOR_PASSWORD` làm mọi quyền dựa trên danh sách đó sai lệch.
+- `getName()` là email vì `UserDetails` dùng email làm username. Tệ hơn compile lỗi: AI "chữa" bằng cách ép kiểu principal tuỳ tiện.
+::::
 
 ## 5. Ký và kiểm token
 
-**Ý chính:** encoder và decoder dùng chung một `SecretKey` ≥ 256 bit lấy từ biến môi trường; decoder phải cố định HS256 và kiểm `iss`, không tin thuật toán ghi trong header token.
+**Ý chính:** encoder và decoder dùng chung một `SecretKey` ≥ 256 bit từ biến môi trường; decoder cố định HS256, kiểm `iss`, không tin `alg` trong header.
 
 ```java
 public String issueAccessToken(String email, Collection<String> roles) {
@@ -299,15 +309,17 @@ app.jwt.refresh-ttl=7d
 `JwtProperties` là `record` có `@ConfigurationProperties(prefix = "app.jwt")`, kiểu `Duration` cho TTL, và ném lỗi lúc khởi động nếu thiếu secret: app không lên còn hơn lên với secret rỗng.
 ::::
 
-Ba điều decoder phải làm, và lab đã kiểm bằng test (token bị sửa hai ký tự cuối → 401):
+| Decoder phải | Chống gì |
+| --- | --- |
+| **Cố định thuật toán** | Đổi `alg` (RS256 → HS256 dùng public key làm secret, hoặc `alg: none`) |
+| **Kiểm `iss`** (và `aud` khi nhiều API) | Token của hệ khác |
+| **Khoá đủ dài** (HMAC-SHA256 ≥ 256 bit) | Secret kiểu "123456" brute-force offline từ một token |
 
-- **Cố định thuật toán**: chống tấn công đổi `alg` (RS256 → HS256 dùng public key làm secret, hoặc `alg: none`).
-- **Kiểm `iss`** (và `aud` khi có nhiều API): token của hệ khác không dùng được ở đây.
-- **Khoá đủ dài**: HMAC-SHA256 cần ≥ 256 bit; secret kiểu "123456" brute-force được offline từ một token bất kỳ.
+Lab kiểm bằng test: token bị sửa hai ký tự cuối → 401.
 
 ## 6. Từ claim `roles` sang `ROLE_xxx`
 
-**Ý chính:** resource server mặc định đọc claim `scope`/`scp` và tạo authority `SCOPE_xxx`. Token của mình mang `roles`, nên phải cấu hình `JwtAuthenticationConverter` để có `ROLE_xxx` cho `hasRole`.
+**Ý chính:** mặc định claim `scope`/`scp` thành `SCOPE_xxx`; token mang `roles` thì cần `JwtAuthenticationConverter` để `hasRole` chạy.
 
 ```java
 static JwtAuthenticationConverter jwtAuthenticationConverter() {
@@ -321,14 +333,17 @@ static JwtAuthenticationConverter jwtAuthenticationConverter() {
 ```
 
 :::pitfall[Nhét role vào claim scope]{level=mid}
-Nhiều ví dụ ghi `"scope": "ADMIN USER"` để ăn theo cấu hình mặc định. Chạy được, nhưng lẫn hai khái niệm. **Scope** trong OAuth2 là quyền người dùng **uỷ cho một client** (app này được đọc lịch của bạn). **Role** là việc người dùng được làm gì trong hệ thống. Khi sau này chuyển sang IdP thật, token sẽ có cả hai, và `SCOPE_ADMIN` sẽ lẫn với scope thật. Dùng claim riêng (`roles`) ngay từ đầu.
+**Scope** là quyền người dùng uỷ cho một client; **role** là việc người dùng được làm. Dùng claim riêng `roles` ngay từ đầu.
 :::
 
-Không đặt cả danh sách permission vào token: token phình to, và đổi quyền phải chờ token hết hạn. Lab chỉ để role thô; permission tra ở server ([phần 2](/posts/refresh-token-xoay-vong-va-phan-quyen-spring)).
+::::deep[Scope và role, permission không vào token]
+- Nhiều ví dụ ghi `"scope": "ADMIN USER"` để ăn theo cấu hình mặc định: chạy được nhưng lẫn khái niệm (scope: app này được đọc lịch của bạn). Chuyển sang IdP thật, token có cả hai, `SCOPE_ADMIN` lẫn với scope thật.
+- Không đặt cả danh sách permission vào token: token phình to, đổi quyền phải chờ token hết hạn. Lab chỉ để role thô; permission tra ở server ([phần 2](/posts/refresh-token-xoay-vong-va-phan-quyen-spring)).
+::::
 
 ## 7. 401 và 403 dạng JSON
 
-**Ý chính:** lỗi xác thực và phân quyền ở tầng URL sinh ra trong filter, trước `DispatcherServlet`, nên `@RestControllerAdvice` không bao giờ thấy chúng. Viết `AuthenticationEntryPoint` (401) và `AccessDeniedHandler` (403) để trả cùng format ProblemDetail.
+**Ý chính:** lỗi ở tầng URL sinh trong filter, trước `DispatcherServlet`, nên `@RestControllerAdvice` không thấy; `AuthenticationEntryPoint` (401) và `AccessDeniedHandler` (403) trả ProblemDetail.
 
 ```java
 @Override
@@ -343,13 +358,16 @@ public void handle(HttpServletRequest req, HttpServletResponse res, AccessDenied
 }
 ```
 
-Gắn handler vào **cả** `oauth2ResourceServer(...)` lẫn `exceptionHandling(...)`: cái đầu bắt token sai, cái sau bắt request không có token. Test trong lab khẳng định: không token → 401, có `WWW-Authenticate: Bearer`, content type `application/problem+json`. Format lỗi chung của API và ProblemDetail: xem [xử lý lỗi Spring Boot](/posts/xu-ly-loi-spring-boot).
+Gắn handler vào **cả** `oauth2ResourceServer(...)` (token sai) lẫn `exceptionHandling(...)` (không có token).
 
-Không đưa chi tiết lý do (hết hạn, sai chữ ký) vào body 401: log ở server là đủ, client chỉ cần biết phải refresh hay đăng nhập lại.
+::::deep[Test 401 và nội dung body]
+- Test trong lab: không token → 401, có `WWW-Authenticate: Bearer`, content type `application/problem+json`. Format lỗi chung và ProblemDetail: [xử lý lỗi Spring Boot](/posts/xu-ly-loi-spring-boot).
+- Không đưa lý do (hết hạn, sai chữ ký) vào body 401: log ở server là đủ, client chỉ cần biết refresh hay đăng nhập lại.
+::::
 
 ## 8. CORS cho SPA và chỗ giữ access token
 
-**Ý chính:** SPA ở origin khác cần CORS cho đúng origin, cho phép header `Authorization` và `allowCredentials(true)` (để gửi cookie refresh). Access token giữ trong **bộ nhớ** JavaScript, không trong `localStorage`.
+**Ý chính:** CORS đúng origin, cho header `Authorization` và `allowCredentials(true)` (gửi cookie refresh); access token giữ trong **bộ nhớ** JS.
 
 ```java
 CorsConfiguration cfg = new CorsConfiguration();
@@ -360,19 +378,27 @@ cfg.setAllowCredentials(true);
 cfg.setMaxAge(3600L);
 ```
 
-`.cors(Customizer.withDefaults())` trong chain làm preflight `OPTIONS` được trả lời **trước** khi bị đòi token. Thiếu dòng này, trình duyệt báo lỗi CORS dù Postman vẫn gọi được (giải thích ở [bài web và HTTP](/posts/web-va-rest-api)).
+`.cors(Customizer.withDefaults())` trong chain cho preflight `OPTIONS` qua **trước** khi bị đòi token.
 
 :::pitfall[Lưu access token vào localStorage]{level=mid}
-Nhiều sơ đồ luồng đăng nhập kết thúc bằng "client lưu token vào localStorage", nhiều khi ngay sau phần khuyên không làm vậy. Một lỗi XSS là script đọc được `localStorage` và gửi token đi. Cách cân bằng: access token sống 15 phút trong biến JS (mất khi F5 thì gọi `/refresh`), refresh token trong cookie `HttpOnly` mà JS không đọc được. XSS vẫn gọi API thay người dùng được khi họ còn mở trang, nhưng không mang token đi dùng chỗ khác.
+Một lỗi XSS là script đọc `localStorage` và gửi token đi. Access token 15 phút trong biến JS, refresh token trong cookie `HttpOnly`.
 :::
+
+::::deep[Preflight và chỗ giữ token]
+- Thiếu `.cors(...)`, trình duyệt báo lỗi CORS dù Postman vẫn gọi được (giải thích ở [bài web và HTTP](/posts/web-va-rest-api)).
+- Nhiều sơ đồ đăng nhập kết thúc bằng "client lưu token vào localStorage", nhiều khi ngay sau phần khuyên không làm vậy.
+- Mất token khi F5 thì gọi `/refresh`; JS không đọc được cookie `HttpOnly`. XSS vẫn gọi API thay người dùng khi họ còn mở trang, nhưng không mang token đi dùng chỗ khác.
+::::
 
 ## 9. Lab: đã chạy gì
 
-**Ý chính:** lab HR API (Spring Boot 4.0.3, JDK 21, H2) chạy `mvn test` được 29 test: 28 qua, 1 bỏ qua (test Testcontainers PostgreSQL, máy không có Docker engine chạy được).
+**Ý chính:** lab HR API (Spring Boot 4.0.3, JDK 21, H2) chạy `mvn test`: 29 test, 28 qua, 1 bỏ qua (Testcontainers PostgreSQL, máy không có Docker engine).
 
-- Chạy app với profile `dev`: `POST /api/v1/auth/login` trả 200 kèm `Set-Cookie: refresh_token=...; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict`.
-- `GET /api/v1/users/1` không token → 401, `WWW-Authenticate: Bearer`.
-- Test tích hợp (`@SpringBootTest` + MockMvc): sai mật khẩu → 401, token bị sửa → 401, token lấy từ login gọi được API.
+| Kiểm | Kết quả |
+| --- | --- |
+| `POST /api/v1/auth/login` (profile `dev`) | 200 kèm `Set-Cookie: refresh_token=...; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict` |
+| `GET /api/v1/users/1` không token | 401, `WWW-Authenticate: Bearer` |
+| Test tích hợp (`@SpringBootTest` + MockMvc) | Sai mật khẩu, token bị sửa → 401; token từ login gọi được API |
 
 ::::deep[Senior sẽ làm khác gì ở lab này]
 - **Nhiều service**: chuyển sang RS256/ES256 với JWKS, xoay khoá theo `kid`; HS256 buộc mọi service giữ secret ký được token.
@@ -385,12 +411,12 @@ Nhiều sơ đồ luồng đăng nhập kết thúc bằng "client lưu token v�
 
 ## Ghi nhớ
 
-- Vẽ được thứ tự filter từ request tới controller, và chỉ ra chỗ sinh 401, chỗ sinh 403.
-- Giải thích được vì sao tắt CSRF an toàn cho chain dùng bearer header, và khi nào không còn an toàn.
-- Biết ba điều `JwtDecoder` phải kiểm và vì sao HS256 không hợp cho nhiều service.
-- Cấu hình được `JwtAuthenticationConverter` để `hasRole` hoạt động với claim `roles`.
-- Giải thích được vì sao `@RestControllerAdvice` không bắt được lỗi 401/403 ở tầng filter.
-
+- [ ] Vẽ được thứ tự filter từ request tới controller, chỉ ra chỗ sinh 401 và 403.
+- [ ] Tắt CSRF an toàn chỉ khi token đi trong header.
+- [ ] `JwtDecoder` kiểm ba điều: thuật toán cố định, `iss`, khoá đủ dài.
+- [ ] HS256 không hợp cho nhiều service: dùng IdP với RS256 + JWKS.
+- [ ] `JwtAuthenticationConverter` để `hasRole` chạy với claim `roles`.
+- [ ] `@RestControllerAdvice` không bắt 401/403 ở tầng filter.
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

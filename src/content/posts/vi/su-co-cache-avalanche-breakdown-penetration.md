@@ -11,7 +11,7 @@ tags: [cache-avalanche, cache-stampede, cache-penetration, bloom-filter, hot-key
 
 > Cụm bài **Cache**: [1. Cache-aside và invalidation](/posts/cache-aside-va-invalidation) · **2. Sự cố cache: avalanche, breakdown, penetration** · [3. Review code distributed lock bằng Redis](/posts/redis-distributed-lock-review)
 
-[Bài 1](/posts/cache-aside-va-invalidation) nói về chuyện cache **sai**; bài này nói về chuyện cache **không đỡ được tải**, nên request đổ thẳng xuống DB và DB sập dù code không có bug. Đọc xong, bạn nhận ra sáu sự cố, biết cách chữa và chọn được eviction policy. Nên đọc trước bài 1 (cache-aside, TTL); Redis bên trong (expire, replication, Cluster) ở [cụm bài Redis](/posts/redis-ben-trong-vi-sao-nhanh).
+[Bài 1](/posts/cache-aside-va-invalidation) nói về chuyện cache **sai**; bài này nói về chuyện cache **không đỡ được tải**, nên request đổ thẳng xuống DB và DB sập dù code không có bug. Bạn sẽ nhận ra sáu sự cố, biết cách chữa và chọn được eviction policy. Nên đọc trước bài 1 (cache-aside, TTL); Redis bên trong có ở [cụm bài Redis](/posts/redis-ben-trong-vi-sao-nhanh).
 
 :::summary
 - Hit rate 99% nghĩa là DB chỉ được thiết kế cho 1% tải: mất cache là sự cố, không phải chậm đi.
@@ -118,9 +118,7 @@ Tạo 4 `BalanceQueryService` (giả lập 4 instance) chung Redis và DB, chia 
 
 ## 1. Cache avalanche: cache sập khi đang tải cao
 
-**Ý chính:** cache chết đúng lúc tải cao thì DB thiết kế cho 1–5% tải nhận 100% và sập theo. Chữa bằng ba lớp: cache có HA, bảo vệ DB, và phục hồi cache trước khi mở lại traffic.
-
-Nguyên nhân: node chết, sai config, mạng phân mảnh. Pool DB cạn, request timeout, client retry làm tải tăng thêm. Cache sống lại thì **rỗng**, nên DB vẫn bị dội đến khi cache nạp lại.
+**Ý chính:** cache chết lúc tải cao thì DB thiết kế cho 1–5% tải nhận 100% và sập theo.
 
 ```mermaid
 flowchart LR
@@ -131,21 +129,30 @@ flowchart LR
   DB -.-> X[connection pool cạn,<br/>timeout, sập]
 ```
 
-- **Cache có HA** (high availability, vẫn chạy khi một node chết): Redis Sentinel (primary + replica, tự failover) hoặc Redis Cluster (shard + replica). Node chết chỉ mất một phần keyspace hoặc vài giây failover.
-- **Bảo vệ DB**: rate limit hoặc **bulkhead** (vách ngăn: giới hạn query cache-miss đồng thời xuống DB). **Circuit breaker** quanh lời gọi Redis: đang lỗi thì báo lỗi ngay, không chờ timeout. Phần không quan trọng thì degrade (lỗi nhanh hoặc dữ liệu mặc định).
-- **Phục hồi cache**: bật persistence (RDB snapshot, AOF) để node khởi động lại có sẵn dữ liệu; **warm-up** (nạp sẵn) key nóng trước khi mở traffic; thêm local cache L1 đỡ phần nóng nhất lúc Redis vắng mặt.
-
-Trong lúc sự cố đang diễn ra, ai điều phối, báo tin thế nào và giảm thiệt hại ra sao trước khi tìm gốc có ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
+| Lớp | Cách làm |
+| --- | --- |
+| Cache có HA | Redis Sentinel hoặc Redis Cluster: node chết chỉ mất một phần keyspace hoặc vài giây failover |
+| Bảo vệ DB | Rate limit, **bulkhead** giới hạn query cache-miss, **circuit breaker** quanh Redis |
+| Phục hồi cache | Persistence (RDB, AOF), **warm-up** key nóng, local cache L1 |
 
 :::pitfall[Cache khởi động lại rỗng có thể giết DB lần hai]{level=senior}
-Khởi động lại Redis rồi mở traffic ngay: cache rỗng, hit rate 0%, toàn bộ tải dội xuống DB vừa hồi phục, DB sập lần nữa. Trước khi mở lại: nạp từ RDB/AOF, warm-up key nóng (lấy danh sách từ metric hoặc log truy cập), và mở traffic từ từ (canary, tăng dần phần trăm) trong khi bulkhead giới hạn query cache-miss xuống DB.
+Mở traffic ngay sau khi Redis khởi động lại: hit rate 0%, DB vừa hồi phục sập lần nữa. Nạp RDB/AOF, warm-up, rồi mở traffic từ từ.
 :::
+
+::::deep[Nguyên nhân, chi tiết từng lớp và quy trình mở lại traffic]
+- Nguyên nhân: node chết, sai config, mạng phân mảnh. Pool DB cạn, request timeout, client retry làm tải tăng thêm. Cache sống lại thì **rỗng**, nên DB vẫn bị dội đến khi cache nạp lại.
+- HA (high availability, vẫn chạy khi một node chết): Sentinel là primary + replica, tự failover; Cluster là shard + replica.
+- Bulkhead là vách ngăn: giới hạn query cache-miss đồng thời xuống DB. Circuit breaker: Redis đang lỗi thì báo lỗi ngay, không chờ timeout. Phần không quan trọng thì degrade (lỗi nhanh hoặc dữ liệu mặc định).
+- RDB snapshot, AOF để node khởi động lại có sẵn dữ liệu; warm-up là nạp sẵn key nóng trước khi mở traffic; local cache L1 đỡ phần nóng nhất lúc Redis vắng mặt.
+- Mở lại traffic: lấy danh sách key nóng từ metric hoặc log truy cập; mở từ từ (canary, tăng dần phần trăm) trong khi bulkhead giới hạn query cache-miss xuống DB.
+- Ai điều phối, báo tin thế nào và giảm thiệt hại ra sao trước khi tìm gốc có ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
+::::
 
 ## 2. Cache avalanche: hàng loạt key hết hạn cùng lúc
 
-**Ý chính:** không cần cache chết, chỉ cần rất nhiều key hết hạn cùng một giây. Chữa bằng **jitter**: cộng một độ lệch ngẫu nhiên vào TTL để thời điểm hết hạn trải đều.
+**Ý chính:** chỉ cần rất nhiều key hết hạn cùng một giây; **jitter** cộng độ lệch ngẫu nhiên vào TTL để hết hạn trải đều.
 
-Ví dụ: job warm-up nạp 1 triệu key lúc 00:00 với cùng `TTL = 3600`, nên đúng 01:00 cả triệu key cùng biến mất. Hoặc deploy xoá cache, mọi key nạp lại trong vài phút, rồi hết hạn cùng nhau mãi về sau.
+Ví dụ: warm-up 1 triệu key lúc 00:00 với cùng `TTL = 3600`, đúng 01:00 cả triệu key cùng biến mất.
 
 ```java
 static long ttlWithJitter(long baseSeconds, double jitterRatio) {
@@ -156,6 +163,8 @@ static long ttlWithJitter(long baseSeconds, double jitterRatio) {
 ```
 
 ::::deep[Jitter với Spring Cache trên Redis: `TtlFunction` và bẫy `sync = true`]
+Một nguồn khác: deploy xoá cache, mọi key nạp lại trong vài phút, rồi hết hạn cùng nhau mãi về sau.
+
 Từ Spring Data Redis 3.2, có thể tính TTL theo từng entry bằng `TtlFunction`:
 
 ```java
@@ -172,21 +181,21 @@ Trong Spring Data Redis 3.4, `RedisCache.put` truyền value thật vào `TtlFun
 
 ## 3. Cache breakdown: key nóng hết hạn
 
-**Ý chính:** chỉ **một** key, nhưng là key nóng; lúc nó hết hạn, hàng nghìn request cùng miss và **cùng** chạy query nạp lại. Chữa bằng cách để chỉ một request nạp (mutex, single-flight) hoặc không cho key nóng hết hạn (refresh nền).
+**Ý chính:** **một** key nóng hết hạn, hàng nghìn request cùng miss và **cùng** nạp lại (cache stampede); để chỉ một request nạp, hoặc đừng cho key hết hạn.
 
-Key nóng: trang chủ, sản phẩm flash sale, config. Query 200 ms nhân 2.000 bản là đủ làm DB quá tải. Tên khác: **cache stampede**, **thundering herd** (đàn request cùng lao vào một chỗ). Mình đo trên Caffeine với 100 virtual thread cùng miss một key, loader giả lập query 200 ms:
+Đo trên Caffeine, 100 virtual thread cùng miss một key, loader giả lập query 200 ms:
 
 ```
 naive check-then-put, 100 threads: DB calls = 100
 cache.get(key, loader), 100 threads: DB calls = 1
 ```
 
-Bốn cách chữa:
-
-- **(a) Không TTL, refresh nền.** Key nóng không hết hạn (hoặc TTL rất dài); job định kỳ đọc DB và ghi đè **trước khi** giá trị cũ, nên không bao giờ miss.
-- **(b) Mutex: chỉ một request nạp.** Request miss thử lấy khoá `SET lock:key token NX PX 3000`. Ai lấy được thì đọc DB và nạp; người khác chờ ngắn rồi đọc lại, hoặc trả giá trị cũ (cách viết khoá đúng ở [bài 3](/posts/redis-distributed-lock-review)).
-- **(c) Single-flight trong JVM.** Gộp các miss đồng thời trên cùng key trong một instance thành **một** lần nạp. Caffeine làm sẵn: `cache.get(key, loader)` chỉ chạy một loader mỗi key; `refreshAfterWrite` nạp lại bất đồng bộ trong khi vẫn trả giá trị cũ (stale-while-revalidate: trả bản cũ, làm mới ở nền).
-- **(d) Hết hạn sớm theo xác suất (XFetch).** Mỗi request tự "tung xúc xắc" để nạp sớm, xác suất tăng dần khi gần hết hạn, nên thường chỉ vài request nạp mà không cần khoá.
+| Cách | Làm gì | Cái giá |
+| --- | --- | --- |
+| (a) Không TTL, refresh nền | Job ghi đè key nóng trước khi cũ, không bao giờ miss | Phải biết trước key nào nóng |
+| (b) Mutex trên Redis | `SET lock:key token NX PX 3000`, ai lấy được thì nạp | Người khác chờ hoặc nhận dữ liệu cũ |
+| (c) Single-flight trong JVM | `cache.get(key, loader)` của Caffeine: một loader mỗi key | Theo instance: 50 pod là 50 lần nạp |
+| (d) XFetch | Request tự "tung xúc xắc" nạp sớm khi gần hết hạn | Lưu `delta` và thời điểm hết hạn cạnh value |
 
 ```mermaid
 flowchart LR
@@ -196,7 +205,22 @@ flowchart LR
   App -->|write-around| DB
 ```
 
-::::deep[Tự viết single-flight và công thức XFetch]
+:::tradeoff[Refresh nền, mutex, single-flight hay hết hạn sớm theo xác suất]{level=senior}
+Thường kết hợp: single-flight luôn bật, cộng refresh nền hoặc mutex cho vài key thật sự nóng.
+:::
+
+:::pitfall[`@Cacheable(sync = true)` không chống stampede giữa các instance]{level=senior}
+Với Caffeine nó chỉ single-flight trong một JVM; với `RedisCacheManager` nó không khoá theo key. Key nóng trên nhiều pod: tự làm mutex theo key hoặc refresh nền.
+:::
+
+::::deep[Chi tiết bốn cách, single-flight tự viết, XFetch và sync = true]
+- Key nóng: trang chủ, sản phẩm flash sale, config. Query 200 ms nhân 2.000 bản là đủ làm DB quá tải. Tên khác: **thundering herd** (đàn request cùng lao vào một chỗ).
+- (a) hợp tập key nóng nhỏ, ổn định (trang chủ, config); tốn một job. Key không hết hạn (hoặc TTL rất dài).
+- (b) chặn trên **toàn cluster**; người không lấy được khoá chờ ngắn rồi đọc lại hoặc trả giá trị cũ; mỗi miss thêm một round-trip lấy khoá. Cách viết khoá đúng ở [bài 3](/posts/redis-distributed-lock-review).
+- (c) Caffeine `get(key, loader)` gộp các miss đồng thời trên cùng key trong một instance thành **một** lần nạp; không cần hạ tầng, gần như miễn phí; `refreshAfterWrite` nạp lại bất đồng bộ trong khi vẫn trả giá trị cũ (stale-while-revalidate: trả bản cũ, làm mới ở nền).
+- (d) không khoá, không chờ; xác suất tăng dần khi gần hết hạn, nên thường chỉ vài request nạp sớm.
+- `sync = true` chỉ nghĩa là "gọi `cache.get(key, loader)`"; chống stampede hay không là việc của cache bên dưới. `RedisCacheManager` (Spring Data Redis 3.x): writer mặc định (non-locking) không đồng bộ gì; writer có khoá (`RedisCacheWriter.lockingRedisCacheWriter`) khoá theo **tên cache** (`<cacheName>~lock`), tuần tự hoá mọi lần ghi vào cache đó chứ không theo key.
+
 Single-flight: các thread khác chờ chung một `CompletableFuture`.
 
 ```java
@@ -225,29 +249,32 @@ final class SingleFlight<K, V> {
 XFetch: request nạp lại sớm nếu `now − delta × beta × ln(random()) ≥ expiry`, với `delta` là thời gian nạp lần trước. Vì `ln(random())` âm, vế trái lớn hơn `now` một lượng ngẫu nhiên, càng gần `expiry` càng dễ vượt.
 ::::
 
-:::tradeoff[Refresh nền, mutex, single-flight hay hết hạn sớm theo xác suất]{level=senior}
-- **Không TTL + refresh nền**: không bao giờ miss; tốn một job và phải biết trước key nào nóng. Hợp tập key nóng nhỏ, ổn định (trang chủ, config).
-- **Mutex trên Redis**: chặn trên **toàn cluster**; nhưng request khác chờ hoặc nhận dữ liệu cũ, và mỗi miss thêm một round-trip lấy khoá.
-- **Single-flight trong JVM** (Caffeine `get(key, loader)`): không cần hạ tầng, gần như miễn phí; nhưng theo instance, 50 pod vẫn là 50 lần nạp.
-- **XFetch**: không khoá, không chờ; vài request nạp sớm, phải lưu `delta` và thời điểm hết hạn cạnh value.
-- Thường kết hợp: single-flight luôn bật, cộng refresh nền hoặc mutex cho vài key thật sự nóng.
-:::
-
-:::pitfall[`@Cacheable(sync = true)` không chống stampede giữa các instance]{level=senior}
-`sync = true` chỉ nghĩa là "gọi `cache.get(key, loader)`"; chống stampede hay không là việc của cache bên dưới. Caffeine: single-flight theo key, nhưng chỉ trong một JVM. `RedisCacheManager` (Spring Data Redis 3.x): writer mặc định (non-locking) không đồng bộ gì; writer có khoá (`RedisCacheWriter.lockingRedisCacheWriter`) khoá theo **tên cache** (`<cacheName>~lock`), tuần tự hoá mọi lần ghi vào cache đó chứ không theo key. Key nóng trên nhiều pod: tự làm mutex theo key hoặc refresh nền.
-:::
-
 ## 4. Cache penetration: key không tồn tại
 
-**Ý chính:** request hỏi thứ không có ở cả cache lẫn DB thì cache-aside không bao giờ nạp, nên lần nào cũng đi xuyên xuống DB. Chữa bằng validate, cache giá trị rỗng TTL ngắn, và Bloom filter.
+**Ý chính:** thứ không có ở cả cache lẫn DB thì cache-aside không bao giờ nạp, lần nào cũng xuyên xuống DB.
 
-Ví dụ: `GET /products/-1`, id ngẫu nhiên do bot sinh, sản phẩm đã xoá. Gửi id ngẫu nhiên là đi xuyên qua cache (vì thế gọi là "penetration").
+Ví dụ: `GET /products/-1`, id ngẫu nhiên do bot sinh, sản phẩm đã xoá.
 
-1. **Cache giá trị rỗng**: DB không thấy thì vẫn ghi một giá trị đặc biệt (`""`, `0`, `NullValue`) với **TTL ngắn** (30–60 giây), để không chiếm bộ nhớ lâu và bản ghi tạo sau sớm được thấy.
-2. **Validate request**: từ chối id sai định dạng, âm, vượt khoảng, chữ ký không hợp lệ ngay ở API, trước khi chạm cache.
-3. **Bloom filter**: cấu trúc xác suất (mảng bit + k hàm băm) trả lời "**chắc chắn không có**" hoặc "**có thể có**". Không có false negative, có false positive theo tỉ lệ chọn trước. Đặt trước cache: "chắc chắn không có" thì trả 404 luôn. 1 triệu id với 1% false positive chỉ tốn ~1,14 MB.
+| Cách | Làm gì | Cái giá |
+| --- | --- | --- |
+| Validate | Từ chối id sai định dạng, âm, vượt khoảng ngay ở API | Chỉ chặn rác rõ ràng |
+| Cache giá trị rỗng | Ghi `""`, `0`, `NullValue` với **TTL ngắn** (30–60 giây) | Mỗi id rác chiếm một key |
+| Bloom filter | "**Chắc chắn không có**" thì trả 404 luôn; 1 triệu id, 1% sai: ~1,14 MB | Không xoá được, ~1% rác vẫn lọt |
 
-::::deep[Tính kích thước Bloom filter và số đo thực tế]
+:::tradeoff[Cache giá trị rỗng hay Bloom filter]{level=senior}
+Thường dùng cả ba: validate chặn rác rõ ràng, Bloom filter chặn id ngẫu nhiên, cache rỗng TTL ngắn đỡ phần lọt.
+:::
+
+:::pitfall[`disableCachingNullValues()` mở cửa cho penetration]{level=senior}
+Kèm `unless = "#result == null"` thì **mọi id không tồn tại đều xuống DB mỗi lần**; cho cache null TTL ngắn hoặc chặn bằng Bloom filter.
+:::
+
+::::deep[Bloom filter: công thức, số đo, và chi tiết hai cách chữa]
+- Gửi id ngẫu nhiên là đi xuyên qua cache, vì thế gọi là "penetration". Validate cả chữ ký không hợp lệ, trước khi chạm cache.
+- Cache rỗng TTL ngắn để không chiếm bộ nhớ lâu và bản ghi tạo sau sớm được thấy. Nhưng 10 triệu id khác nhau là 10 triệu key rác, và id đầu tiên mỗi loại vẫn xuống DB.
+- Bloom filter là cấu trúc xác suất (mảng bit + k hàm băm), không có false negative, có false positive theo tỉ lệ chọn trước, đặt trước cache. Nó chặn cả tập id ngẫu nhiên với bộ nhớ cố định, nhưng phải nạp đủ từ DB, cập nhật khi thêm bản ghi, **không xoá được** phần tử (cần counting Bloom filter hoặc định kỳ xây lại).
+- `disableCachingNullValues()` hay gặp trong cấu hình mẫu `RedisCacheConfiguration...disableCachingNullValues()`: method `@Cacheable` trả `null` làm `RedisCache.put` ném `IllegalArgumentException` ("does not allow 'null' values"), nên người ta thêm `unless`. Endpoint nhận id tuỳ ý: cho cache null (Spring lưu sentinel `NullValue`) TTL ngắn, hoặc chặn bằng Bloom filter/validate.
+
 Với `n` phần tử và tỉ lệ false positive `p`: số bit `m = −n·ln p / (ln 2)²`, số hàm băm `k = (m/n)·ln 2`. Mình cài một Bloom filter đơn giản bằng `BitSet` với 1 triệu id và `p = 1%`, rồi thử 1 triệu id không tồn tại:
 
 ```
@@ -257,21 +284,11 @@ bloom m=9585059 bits (1.14 MB), k=7, false positive rate=0.0101, no false negati
 1,14 MB cho 1 triệu id: rẻ hơn nhiều so với cache 1 triệu key rỗng. Trên Redis, module RedisBloom (`BF.RESERVE`, `BF.ADD`, `BF.EXISTS`) có sẵn trong Redis Stack và Redis 8; trong JVM có Guava `BloomFilter`. Một chỗ áp dụng điển hình: chặn bot quét mã ngẫu nhiên trong [Thiết kế URL shortener](/posts/thiet-ke-url-shortener), với Bloom filter chứa mọi mã đã cấp.
 ::::
 
-:::tradeoff[Cache giá trị rỗng hay Bloom filter]{level=senior}
-- **Cache giá trị rỗng**: đơn giản, tự đúng khi dữ liệu được tạo sau (hết TTL ngắn là thấy). Nhưng mỗi id rác chiếm một key: 10 triệu id khác nhau là 10 triệu key rác, và id đầu tiên mỗi loại vẫn xuống DB.
-- **Bloom filter**: chặn cả tập id ngẫu nhiên với bộ nhớ cố định. Nhưng phải nạp đủ từ DB, cập nhật khi thêm bản ghi, **không xoá được** phần tử (cần counting Bloom filter hoặc định kỳ xây lại), và ~1% request rác vẫn lọt.
-- Thường dùng cả ba: validate chặn rác rõ ràng, Bloom filter chặn id ngẫu nhiên, cache rỗng TTL ngắn đỡ phần lọt.
-:::
-
-:::pitfall[`disableCachingNullValues()` mở cửa cho penetration]{level=senior}
-Một cấu hình Redis cache mẫu hay gặp dùng `RedisCacheConfiguration...disableCachingNullValues()`. Method `@Cacheable` trả `null` khi đó làm `RedisCache.put` ném `IllegalArgumentException` ("does not allow 'null' values"), nên người ta thêm `unless = "#result == null"`, và **mọi id không tồn tại đều xuống DB mỗi lần**. Endpoint nhận id tuỳ ý: cho cache null (Spring lưu sentinel `NullValue`) TTL ngắn, hoặc chặn bằng Bloom filter/validate.
-:::
-
 ## 5. Hot key: vài key dồn vào một node
 
-**Ý chính:** Redis Cluster đặt mỗi key trên đúng một node, nên key nóng làm một node quá tải trong khi node khác rảnh, và thêm node không giúp. Chữa bằng local cache TTL ngắn hoặc nhân bản key.
+**Ý chính:** mỗi key nằm trên đúng một node, nên key nóng làm một node quá tải và thêm node không giúp.
 
-Cluster chia key vào 16.384 slot (`CRC16(key) mod 16384`), mỗi slot trên một node. `product:34` và `product:88` nhận 80% traffic và cùng ở node 1 thì node 1 quá tải.
+Cluster chia key vào 16.384 slot (`CRC16(key) mod 16384`); `product:34` và `product:88` nhận 80% traffic cùng ở node 1.
 
 ```mermaid
 flowchart LR
@@ -280,10 +297,13 @@ flowchart LR
   App -->|10%| N3[Node 3]
 ```
 
-- **Nhân bản key nóng**: lưu `product:34#1` … `product:34#N` (suffix khác nhau rơi vào slot khác nhau); client đọc một suffix ngẫu nhiên. Đổi lại, invalidate phải xoá **cả N bản**.
-- **Local cache**: giữ key nóng trong Caffeine ở từng instance, TTL 1–5 giây: Redis chỉ nhận vài request/giây mỗi pod cho key đó.
+| Cách chữa | Làm gì | Cái giá |
+| --- | --- | --- |
+| Local cache | Caffeine ở từng instance, TTL 1–5 giây | Dữ liệu cũ vài giây |
+| Nhân bản key | `product:34#1` … `product:34#N` rơi vào slot khác nhau, đọc suffix ngẫu nhiên | Invalidate phải xoá **cả N bản** |
 
 ::::deep[Đọc từ replica, cách phát hiện hot key, client-side caching của Redis 6]
+- Local cache: Redis chỉ nhận vài request/giây mỗi pod cho key đó. Mỗi slot nằm trên một node.
 - **Đọc từ replica**: `ReadFrom.REPLICA_PREFERRED` trong Lettuce. Nhiều cấu hình mẫu chọn `ReadFrom.UPSTREAM` (chỉ đọc primary) để tránh dữ liệu trễ, đổi lại không trải được tải đọc.
 
 Phát hiện: `redis-cli --hotkeys` (cần policy LFU) hoặc metric phía client theo key; tránh `MONITOR` trên production.
@@ -295,21 +315,25 @@ Từ Redis 6, client bật `CLIENT TRACKING` (giao thức RESP3): Redis nhớ cl
 
 ## 6. Big key: value quá to
 
-**Ý chính:** một value vài MB làm chậm chính nó và mọi lệnh khác, vì Redis chạy lệnh trên một thread. Chữa bằng chia nhỏ, nén, hoặc đưa dữ liệu lớn sang kho khác.
+**Ý chính:** value vài MB làm chậm mọi lệnh khác, vì Redis chạy lệnh trên một thread.
 
-Đa số value 1–2 KB, nhưng `product:34` chứa 5 MB (review nhúng thẳng vào JSON). Hậu quả:
+Đa số value 1–2 KB, nhưng `product:34` chứa 5 MB (review nhúng vào JSON): đọc mất hàng chục ms, 1.000 đọc/giây × 5 MB = 5 GB/s vượt card mạng.
 
-- **Timeout**: đọc 5 MB mất hàng chục ms, lệnh khác xếp hàng sau nó.
-- **Băng thông**: 1.000 đọc/giây × 5 MB = 5 GB/s, vượt card mạng.
+Chữa: **chia nhỏ** (`product:34:reviews:page:1`), **nén** (gzip, zstd, Snappy), file lớn để ở S3 hoặc CDN.
+
+:::pitfall[`DEL` một big key chặn Redis; dùng `UNLINK`]{level=senior}
+`DEL` hàng triệu phần tử giải phóng bộ nhớ đồng bộ, chặn Redis hàng trăm ms đến vài giây; `UNLINK` (Redis 4+) giải phóng ở thread nền.
+:::
+
+::::deep[Hậu quả khác, cách tìm big key, lazyfree và bảng tổng hợp sáu sự cố]
+- **Timeout**: lệnh khác xếp hàng sau lệnh đọc 5 MB.
 - **Sửa một phần là ghi lại cả value**: thêm một review là gửi lại 5 MB.
 - **Nạp lại chậm** khi bị evict hoặc hết hạn.
-
-Cách chữa: **chia nhỏ** (hash field theo phần, hoặc `product:34:reviews:page:1`), **nén** (gzip, zstd, Snappy), và **chọn đúng kho**: file lớn để ở object storage (S3) hoặc CDN, cache chỉ giữ đường dẫn.
-
-::::deep[Chữa thêm, cách tìm big key và bảng tổng hợp sáu sự cố]
+- Chia nhỏ còn có thể theo hash field; **chọn đúng kho**: object storage (S3) hoặc CDN, cache chỉ giữ đường dẫn.
 - **TTL dài hơn** để ít phải nạp lại.
 - **Giới hạn** big key: review code, cảnh báo khi value vượt ngưỡng (ví dụ 100 KB).
 - Tìm big key: `redis-cli --bigkeys` (theo số phần tử) và `--memkeys` (theo bộ nhớ, dùng `MEMORY USAGE`); cả hai dùng `SCAN` nên an toàn hơn `KEYS`.
+- `DEL` một hash/list chạy trên thread chính; `UNLINK` gỡ key khỏi keyspace ngay. Bật thêm `lazyfree-lazy-eviction`, `lazyfree-lazy-expire`, `lazyfree-lazy-user-del` để eviction, hết hạn và `DEL` cũng giải phóng ở nền (Redis 6.2+ có `lazyfree-lazy-user-flush` cho `FLUSHALL`).
 
 **Bảng tổng hợp sáu sự cố:**
 
@@ -323,13 +347,9 @@ Cách chữa: **chia nhỏ** (hash field theo phần, hoặc `product:34:reviews
 | Big key | value vài MB làm timeout và nghẽn mạng | nén, chia nhỏ, chọn kho khác |
 ::::
 
-:::pitfall[`DEL` một big key chặn Redis; dùng `UNLINK`]{level=senior}
-`DEL` một hash/list hàng triệu phần tử giải phóng bộ nhớ **đồng bộ** trên thread chính, chặn Redis hàng trăm ms đến vài giây. `UNLINK` (Redis 4+) gỡ key khỏi keyspace ngay rồi giải phóng ở thread nền. Bật thêm `lazyfree-lazy-eviction`, `lazyfree-lazy-expire`, `lazyfree-lazy-user-del` để eviction, hết hạn và `DEL` cũng giải phóng ở nền (Redis 6.2+ có `lazyfree-lazy-user-flush` cho `FLUSHALL`).
-:::
-
 ## 7. Hết bộ nhớ: chính sách thay thế
 
-**Ý chính:** khi đạt `maxmemory`, Redis làm theo `maxmemory-policy`; mặc định `noeviction` từ chối ghi. Redis dùng thuần làm cache thì chọn `allkeys-lru` hoặc `allkeys-lfu`.
+**Ý chính:** đạt `maxmemory` thì Redis làm theo `maxmemory-policy`; mặc định `noeviction` từ chối ghi. Redis thuần cache chọn `allkeys-lru` hoặc `allkeys-lfu`.
 
 | Policy | Hành vi |
 | --- | --- |
@@ -339,21 +359,22 @@ Cách chữa: **chia nhỏ** (hash field theo phần, hoặc `product:34:reviews
 | `allkeys-random` / `volatile-random` | bỏ ngẫu nhiên |
 | `volatile-ttl` | bỏ key sắp hết hạn nhất |
 
-- **LRU** (Least Recently Used, bỏ thứ lâu nhất chưa đọc): hợp khi thứ vừa đọc dễ được đọc tiếp.
-- **LFU** (Least Frequently Used, bỏ thứ ít được đọc nhất): hợp thứ nổi tiếng lâu dài như tweet hot, không bị một lần quét dữ liệu cũ đẩy ra.
+LRU hợp khi thứ vừa đọc dễ được đọc tiếp; LFU hợp thứ nổi tiếng lâu dài; flash sale thì nạp sẵn allowlist.
+
+:::pitfall[`volatile-*` với key không có TTL dẫn đến lỗi OOM]{level=senior}
+`volatile-*` chỉ evict key **có TTL**; phần lớn key không TTL thì mọi lệnh ghi trả `OOM command not allowed`. Tách Redis làm kho dữ liệu ra instance riêng với `noeviction`.
+:::
+
+::::deep[LRU/LFU, W-TinyLFU, allowlist và chi tiết bẫy volatile]
+- **LRU** (Least Recently Used, bỏ thứ lâu nhất chưa đọc). **LFU** (Least Frequently Used, bỏ thứ ít được đọc nhất): hợp như tweet hot, không bị một lần quét dữ liệu cũ đẩy ra.
 - **W-TinyLFU** (Caffeine): kết hợp hai cái trên, hit rate thường gần tối ưu.
 - **Allowlist nạp sẵn** (flash sale): nạp trước danh sách sản phẩm, không TTL, không bị evict, thay vì hy vọng LRU đoán đúng.
-
-::::deep[LRU/LFU xấp xỉ của Redis, W-TinyLFU và chỗ đặt allowlist]
 - Redis làm **LRU xấp xỉ**: lấy mẫu `maxmemory-samples` (mặc định 5) key rồi bỏ cái cũ nhất, không giữ danh sách liên kết toàn cục.
 - LFU của Redis dùng bộ đếm logarit 8 bit có suy giảm theo thời gian (`lfu-decay-time`), để thứ từng nóng không ở mãi.
 - **W-TinyLFU** của Caffeine: một cửa sổ LRU nhỏ cho key mới, một vùng chính chia probation/protected, và một bộ đếm tần suất dạng sketch quyết định key mới có được **nhận vào** hay không. Nhờ vậy một đợt quét không làm trôi key nóng.
 - Allowlist nạp sẵn nên để ở instance/DB riêng hoặc local cache, để không bị eviction của cache chung đụng tới.
+- Bẫy `volatile-*`: key không TTL thường là session quên `EX`, key nóng "không hết hạn". Redis không có gì để bỏ, hành xử như `noeviction`: cache-aside không nạp được, hit rate sụp. Redis thuần cache dùng `allkeys-lru`/`allkeys-lfu`; Redis làm kho dữ liệu (session, khoá, hàng đợi) tách riêng.
 ::::
-
-:::pitfall[`volatile-*` với key không có TTL dẫn đến lỗi OOM]{level=senior}
-`volatile-*` chỉ evict key **có TTL**. Phần lớn key không có TTL (session quên `EX`, key nóng "không hết hạn") thì Redis không có gì để bỏ, hành xử như `noeviction`: mọi lệnh ghi trả `OOM command not allowed`, cache-aside không nạp được, hit rate sụp. Redis thuần cache dùng `allkeys-lru`/`allkeys-lfu`; Redis làm kho dữ liệu (session, khoá, hàng đợi) tách ra instance riêng với `noeviction`.
-:::
 
 ## Bài tập
 
@@ -382,11 +403,12 @@ Bài tập local cache (sân bay với Caffeine) nằm ở [bài 3](/posts/redis
 
 ## Ghi nhớ
 
-- Phân biệt được avalanche, breakdown và penetration, và kể được cách chữa chính cho từng cái.
-- Giải thích được vì sao cache khởi động lại rỗng có thể làm DB sập lần hai, và quy trình mở lại traffic.
-- Biết khi nào chọn refresh nền, mutex, single-flight hay XFetch, và vì sao `@Cacheable(sync = true)` không đủ trên nhiều pod.
-- Giải thích được vì sao thêm node không chữa hot key, và cách chữa.
-- Chọn được `maxmemory-policy` cho Redis thuần cache và biết bẫy `volatile-*` với key không TTL.
+- [ ] Phân biệt avalanche (nhiều key), breakdown (một key nóng), penetration (key không tồn tại).
+- [ ] Cache khởi động lại rỗng: warm-up và mở traffic từ từ, kẻo DB sập lần hai.
+- [ ] TTL luôn có jitter.
+- [ ] Single-flight luôn bật; `@Cacheable(sync = true)` không đủ trên nhiều pod.
+- [ ] Thêm node không chữa hot key: dùng local cache hoặc nhân bản key.
+- [ ] Redis thuần cache dùng `allkeys-lru`/`allkeys-lfu`, coi chừng `volatile-*` với key không TTL.
 
 ## Từ vựng tiếng Anh
 

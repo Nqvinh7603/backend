@@ -11,18 +11,17 @@ tags: [template-method, composition-over-inheritance, hook-method, spring-transa
 
 > **Design patterns through refactoring** series: [1. Strategy](/en/posts/design-pattern-qua-refactor) · **2. Template Method and composition** · [3. Observer and Spring events](/en/posts/observer-pattern-va-spring-event) · [4. Adapter and Factory](/en/posts/adapter-va-factory-pattern)
 
-[The previous post](/en/posts/design-pattern-qua-refactor) used Strategy to untangle a repeated `if/else`; this one deals with a related smell: several flows with **the same order of steps** that differ in only a few of them. The example is versions v0, v1 and v2 of an Airbnb-style booking flow (Spring Boot 3, PostgreSQL) from a sample codebase, rewritten in plain Java for JDK 21. Afterwards you can write a safe Template Method, avoid three traps inside Spring, and tell when to switch to composition.
-
-Read first: [Abstract classes and interfaces](/en/posts/abstract-class-va-interface).
+Strategy in [the previous post](/en/posts/design-pattern-qua-refactor) untangled a repeated `if/else`; this one handles several flows with **the same order of steps** that differ in a few. The example is v0, v1 and v2 of an Airbnb-style booking flow (Spring Boot 3, PostgreSQL), rewritten in plain Java for JDK 21. Read first: [Abstract classes and interfaces](/en/posts/abstract-class-va-interface).
 
 :::summary
-- Template Method: the parent keeps **the order of steps** in one fixed method; subclasses change **the content** of a few steps.
-- Three rules: the template is `final`, invariant steps are `private`, and `abstract` steps (mandatory) are kept apart from hooks (optional, empty by default).
+- Template Method: the parent keeps **the order of steps** in one fixed method; subclasses change **the content** of a few.
+- Three rules: a `final` template, `private` invariant steps, `abstract` steps (mandatory) kept apart from hooks (optional).
 - Trap #1: overriding a step and forgetting `super` silently drops the parent's check.
-- In Spring: `@Transactional` on a step is ignored (self-invocation); `@SneakyThrows` lets a checked exception skip rollback; constructor injection is repeated in every subclass.
-- Composition: a variant is a list of rules and listeners wired per type; pick it once variants **combine** or subclasses override over half the steps.
+- In Spring: `@Transactional` on a step is ignored; `@SneakyThrows` commits a failed transaction.
+- Constructor injection has to be repeated in every subclass.
+- Composition: a variant is a list of rules and listeners; pick it once variants **combine** or subclasses override over half the steps.
 
-**Picture it:** Template Method is a pre-printed form with fixed sections where each department fills in only its own boxes. Composition is a deck of rule cards, and each listing type draws the cards it needs.
+**Picture it:** Template Method is a pre-printed form where each department fills in its own boxes. Composition is a deck of rule cards; each listing type draws the cards it needs.
 :::
 
 ::::sheet
@@ -94,29 +93,32 @@ flowchart TD
 
 ## 1. v0: one transactional method does everything
 
-**Key idea:** v0 is one `@Transactional` method that runs seven steps top to bottom. With a single kind of listing that's fine: you read it once and you get it.
+**Key idea:** one `@Transactional` method runs seven steps top to bottom; fine for a single kind of listing.
 
-The `homestay_availability` table has one row **per night** per homestay (price and status for that night). The seven steps:
+| # | Step |
+| --- | --- |
+| 1 | Validate the request (dates, guests) |
+| 2 | Validate the homestay: exists, `ACTIVE`, within capacity |
+| 3 | No more than 365 nights |
+| 4 | Load and **lock** the free nights; any missing means `HOMESTAY_BUSY` |
+| 5 | Compute the price |
+| 6 | Build the booking, mark nights `BOOKED` |
+| 7 | Send an email |
 
-1. Validate the request: check-in not in the past, check-in not after check-out, more than 0 guests.
-2. Validate the homestay: it exists, it's `ACTIVE`, guests don't exceed capacity.
-3. No more than 365 nights.
-4. Load and **lock** the free availability rows in the date range (`@Lock(PESSIMISTIC_WRITE)`, i.e. `SELECT ... FOR UPDATE`); if any night is missing, answer `HOMESTAY_BUSY`.
-5. Compute the price (sum of nightly prices, minus the long-stay discount).
-6. Build the booking, mark the nights `BOOKED`, save.
-7. Send an email (just a log line in the sample).
+Splitting it into well-named steps, each function at one level of abstraction, is a [clean code](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) technique before it is a pattern.
 
-Split v0 into well-named steps, with each function staying at one level of abstraction. That is a clean code technique before it is a pattern; see [Clean code: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
-
-::::deep[A note on the row locking in step 4]
-The locking deserves its own post: two overlapping bookings wait for each other on `FOR UPDATE`. Add `ORDER BY date` so two overlapping ranges don't lock rows in different orders and deadlock; see [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking).
+::::deep[The seven steps and row locking in detail]
+- The `homestay_availability` table has one row **per night** per homestay (price and status for that night).
+- Step 1: check-in not in the past, check-in not after check-out, more than 0 guests.
+- Step 4 uses `@Lock(PESSIMISTIC_WRITE)`, i.e. `SELECT ... FOR UPDATE`. Two overlapping bookings wait for each other on `FOR UPDATE`; add `ORDER BY date` so two overlapping ranges don't lock rows in different orders and deadlock. See [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking).
+- Step 5: sum of nightly prices, minus the long-stay discount. Step 7 is just a log line in the sample.
 ::::
 
 ## 2. v1: split into steps, but `if` on the type starts to spread
 
-**Key idea:** v1 splits v0 into `protected` methods, but each new listing type is handled with an `if` on the type in several steps. That's the "switch on type" smell.
+**Key idea:** v1 splits the steps but handles each new type with an `if` on the type in several steps: the "switch on type" smell.
 
-New requirement: apartments sit inside buildings. Before holding the nights we must check the building is open. After booking we must notify building management. Version v1 splits v0 into `validateRequest`, `validateHomestay`, `checkAvailability`, `buildBooking`, `sendNotifications`, and adds this to two of them:
+Apartments sit inside buildings: before holding the nights we must check the building is open, and after booking notify building management. v1 splits out `validateRequest`, `validateHomestay`, `checkAvailability`, `buildBooking`, `sendNotifications`, and adds this to two of them:
 
 ```java
 if (ListingType.of(homestay.getType()) == ListingType.APARTMENT) {
@@ -124,18 +126,18 @@ if (ListingType.of(homestay.getType()) == ListingType.APARTMENT) {
 }
 ```
 
-One question about the type shows up in several steps. A third type (a resort that needs a deposit, a villa that needs the owner's confirmation) will add a branch to **every** one of those steps. Each time, you edit a class that every type depends on.
+A third type (a resort that needs a deposit, a villa that needs the owner's confirmation) adds a branch to **every** one of those steps, each time editing a class every type depends on.
 
 ## 3. v2: Template Method
 
-**Key idea:** Template Method keeps **the order of steps** in the parent inside one fixed method (the template), and subclasses change only **the content** of some steps. Three rules make it safe: a `final` template, `private` invariant steps, and abstract steps kept apart from hooks.
+**Key idea:** the parent keeps the order of steps in the template; subclasses change only the content of some steps.
 
-The repo's v2:
-
-- `BaseBookingService.execute` is the skeleton; the empty `postProcess` method is a hook (an optional extension point).
-- `ApartmentBookingService` overrides the availability check, the notification step and the hook (publishing an event to Kafka).
-- `VillaBookingService` overrides nothing.
-- `BookingFactory` picks the service by listing type.
+| Class | Role |
+| --- | --- |
+| `BaseBookingService.execute` | The skeleton; the empty `postProcess` is a hook |
+| `ApartmentBookingService` | Overrides the availability check, notifications, and the hook (publishing an event to Kafka) |
+| `VillaBookingService` | Overrides nothing |
+| `BookingFactory` | Picks the service by listing type |
 
 ```mermaid
 classDiagram
@@ -229,28 +231,29 @@ villa via default:          OK [nights locked for homestay 2, email guest]
 too many guests:            FAIL GUESTS_INVALID
 ```
 
-Three rules that keep Template Method safe:
 
-- **The template method is `final`.** If a subclass can override `book`, it can skip validation. (The sample leaves `execute` non-final.)
-- **Invariant steps are `private`.** Only open up (`protected`) the steps that are genuinely allowed to differ.
-- **Separate abstract steps from hooks.** A step every subclass *must* implement is `abstract`; a hook is an empty default a subclass *may* implement (`afterBooked` here). It's the Hollywood principle at class level: the parent calls the child, not the other way round.
+Three rules that keep it safe (the Hollywood principle: the parent calls the child, not the other way round):
 
-::::deep[Abstract or hook: what each choice costs]
+| Rule | Why |
+| --- | --- |
+| `final` template | If a subclass can override `book`, it can skip validation (the sample leaves `execute` non-final) |
+| `private` invariant steps | Only open up (`protected`) steps genuinely allowed to differ |
+| Abstract apart from hooks | Abstract: a subclass *must* implement it; a hook is an empty default it *may* implement (`afterBooked`) |
+
+:::pitfall[Overriding a step without calling super silently drops a check]{level=mid}
+Forget `super.step()` and it still compiles, the subclass's tests still pass, and the parent's check (the guest limit) disappears. Prevention: the mandatory part is a `private` step; subclasses override only an **additional** hook (`checkExtraRules`).
+:::
+
+::::deep[Abstract or hook, and the constructor trap]
 :::tradeoff[An abstract step or a hook with a default]{level=mid}
 - **Abstract**: every subclass has to decide, so nobody can "forget". Adding a new abstract step breaks compilation of every existing subclass: both a benefit (nothing missed) and a cost (edit N classes). A subclass that needs nothing still has to write an empty method, as `VillaBookingService` would.
 - **A hook with a default**: subclasses implement it only when needed, and adding a hook breaks nobody. The price: a subclass that needed custom behaviour but forgot to override silently runs the default.
 
 Use abstract for decisions every type **must** answer for itself (how fees are computed, how a booking is confirmed); use hooks for optional extensions (an extra notification, publishing an event).
 :::
-::::
 
-:::pitfall[Overriding a step without calling super silently drops a check]{level=mid}
-Subclasses often "extend" a step by adding logic and calling `super.step()`. Forget the `super` line and the code still compiles, the subclass's tests still pass if they only cover the added part, and the parent's check (say, the guest limit) quietly disappears.
+Subclasses often "extend" a step by adding logic and calling `super.step()`; a forgotten `super` only slips through when the tests cover just the added part.
 
-Prevention: move the mandatory part into a `private` step the template always calls, and give subclasses an **additional** hook (`checkExtraRules`) to override instead.
-:::
-
-::::deep[The constructor trap: a parent calling a method the subclass overrides]
 :::pitfall[Calling an overridable method from a constructor]{level=mid}
 A parent constructor runs **before** the subclass's fields are assigned. If it calls a method the subclass overrides, that method sees the subclass's fields as `null` (or 0):
 
@@ -272,30 +275,36 @@ Even a `final` field reads as `null`. Never call template steps from a construct
 
 ## 4. Template Method inside Spring: where it breaks
 
-**Key idea:** putting the hierarchy into Spring creates three bugs the UML doesn't show. Constructor injection is repeated in every subclass, `@SneakyThrows` commits a failed transaction, and `@Transactional` on a step is ignored.
+**Key idea:** putting the hierarchy into Spring creates three bugs the UML doesn't show.
 
-**Constructor injection and inheritance don't get along.** `BaseBookingService` needs five dependencies (two repositories, `HomestayService`, `PricingService`, a mapper). With constructor injection, **every** subclass has to redeclare a constructor taking all five and call `super(...)`; Lombok can't generate a `super` call with arguments. The sample sidesteps this by leaving the fields non-`final` and keeping `@RequiredArgsConstructor`, so Spring injects nothing and the first request hits a `NullPointerException`.
+| Bug | Effect | Fix |
+| --- | --- | --- |
+| Constructor injection + inheritance | Every subclass redeclares a constructor with all dependencies; the sample sidesteps it and hits a `NullPointerException` | Composition, or accept the repetition |
+| `@SneakyThrows` + `@Transactional` | Checked exception: the transaction **commits** despite the failure | Drop `@SneakyThrows`, or `rollbackFor = Exception.class` |
+| `@Transactional` on a step | Ignored (self-invocation) | Move the step to another bean |
 
-::::deep[Why @RequiredArgsConstructor generates an empty constructor: checked with Lombok 1.18.42]
-Lombok only puts `final` fields in the constructor, so with no `final` fields the generated constructor has **no parameters**. I checked this with Lombok 1.18.42:
+:::pitfall[@Transactional on a template step does nothing when the template calls it]{level=senior}
+The template calls `this.step()`, straight on the object, bypassing the proxy. `REQUIRES_NEW` on a step is **silently ignored**. Need its own transaction: move the step to another bean or use a `TransactionTemplate`.
+:::
+
+::::deep[The three bugs in detail, checked with Lombok 1.18.42]
+**Constructor injection.** `BaseBookingService` needs five dependencies (two repositories, `HomestayService`, `PricingService`, a mapper). With constructor injection, **every** subclass has to redeclare a constructor taking all five and call `super(...)`; Lombok can't generate a `super` call with arguments. The sample sidesteps this by leaving the fields non-`final` and keeping `@RequiredArgsConstructor`, so Spring injects nothing and the first request hits a `NullPointerException`.
+
+Lombok only puts `final` fields in the constructor, so with no `final` fields the generated constructor has **no parameters**. Checked with Lombok 1.18.42:
 
 - A class with one `final` field and one plain field: the constructor takes only the `final` one.
 - A class with no `final` fields: an empty constructor.
 
 The full analysis (and how to review it) is in [part 4: Adapter and Factory](/en/posts/adapter-va-factory-pattern) and in the [worked review of the booking flow](/en/posts/code-review-bat-dong-va-review-mau).
+
+**Rollback.** `execute` has `@SneakyThrows` and `jakarta.transaction`'s `@Transactional`. By default both Spring and JTA roll back only on `RuntimeException` or `Error`. A checked exception "sneaked" out through `@SneakyThrows` is still checked. With JTA, declare `rollbackOn = Exception.class`.
+
+**Self-invocation.** Spring applies transactions through a proxy (an object wrapped around the bean). Example: `@Transactional(propagation = REQUIRES_NEW)` on `postProcess` to "write the audit log in its own transaction": the step runs inside `execute`'s transaction, or with no transaction if `execute` has none.
 ::::
-
-**Rollback with `@SneakyThrows`.** `execute` has `@SneakyThrows` and `jakarta.transaction`'s `@Transactional`. By default both Spring and JTA roll back only on `RuntimeException` or `Error`. A checked exception "sneaked" out through `@SneakyThrows` is still checked, so the transaction **commits** even though the method failed. Fix: drop `@SneakyThrows`, or declare `rollbackFor = Exception.class` (Spring) / `rollbackOn = Exception.class` (JTA).
-
-:::pitfall[@Transactional on a template step does nothing when the template calls it]{level=senior}
-Spring applies transactions through a proxy (an object wrapped around the bean). The template calls its steps as `this.step()`, straight on the object, bypassing the proxy. So `@Transactional(propagation = REQUIRES_NEW)` on `postProcess` to "write the audit log in its own transaction" is **silently ignored**: the step runs inside `execute`'s transaction, or with no transaction if `execute` has none.
-
-If a step needs its own transaction: move it to another bean and inject it, or use a `TransactionTemplate` inside that step.
-:::
 
 ## 5. Choosing between Template Method and composition
 
-**Key idea:** with Template Method a variant is a **subclass**; with composition a variant is **a list of rules and listeners** wired per type. Composition wins once variants start combining.
+**Key idea:** with composition a variant is **a list of rules and listeners** wired per type; it wins once variants combine.
 
 The same behaviour as section 3, written with composition:
 
@@ -341,7 +350,7 @@ composition, apartment:     OK [nights locked for homestay 3, email guest, email
 startup check: no policy for APARTMENT
 ```
 
-The constructor checks that every type has a policy, so missing configuration fails **at startup**, not when a guest clicks "book".
+The constructor checks that every type has a policy, so missing configuration fails **at startup**, not when a guest books.
 
 | Criterion | Template Method | Composition (Strategy/rules) |
 | --- | --- | --- |
@@ -351,18 +360,20 @@ The constructor checks that every type has a policy, so missing configuration fa
 | Whole flow visible in one place | yes | read the wiring |
 | Constructor injection in Spring | repeated in every subclass | each rule declares its own |
 
+A pragmatic rule: two or three types, Template Method; move to composition once variants **combine** or subclasses override more than half the steps.
+
+::::deep[The trade-off in detail]
 :::tradeoff[Template Method or composition (rules and listeners)]{level=senior}
 - **Template Method**: one place shows the whole flow, few types; good when the skeleton is stable and a few variants differ in a few steps. The price: subclasses depend on the parent's details (fragile base class: a change in the parent breaks subclasses). Each variant has only **one** parent, so "apartment + corporate guest + long stay" leads to a subclass explosion. Constructor injection is repeated in every subclass.
 - **Composition**: each rule is small, tested alone, combined freely per type or per configuration; a new rule is a new bean. The price: the order of the flow no longer lives in one place (you read the wiring), and too many tiny rules get hard to trace while debugging.
-
-A pragmatic rule: start with Template Method when there are two or three types; move to composition once variants start **combining** or subclasses override more than half the steps.
 :::
+::::
 
 ## 6. The factory picks the subclass
 
-**Key idea:** a `BookingFactory` loads the homestay and `switch`es on its type to pick the subclass. Its comment says "Abstract Factory", but it's really a simple factory.
+**Key idea:** `BookingFactory` `switch`es on the type to pick the subclass; its comment says "Abstract Factory", but it's really a simple factory.
 
-The factory has two bugs worth learning from: a `default` branch that hides new types, and dependencies that never get injected. The analysis is in [part 4: Adapter and Factory](/en/posts/adapter-va-factory-pattern).
+Two bugs worth learning from: a `default` branch that hides new types, and dependencies that never get injected. Analysis in [part 4: Adapter and Factory](/en/posts/adapter-va-factory-pattern).
 
 ## Exercises
 
@@ -416,11 +427,12 @@ The guest-capacity check (inside the parent's `checkAvailability`) is skipped fo
 
 ## Remember
 
-- Explain how Template Method differs from Strategy (inheritance or composition, chosen at compile time or at runtime).
-- State the three rules that keep Template Method safe, and why a forgotten `super` is a silent bug.
-- Know when to use an abstract step and when to use a hook.
-- Explain why `@Transactional` on a step is ignored and why `@SneakyThrows` lets a failed transaction commit.
-- Know which signs tell you to move from Template Method to composition.
+- [ ] Tell Template Method (inheritance, chosen at compile time) from Strategy (composed objects, chosen at runtime).
+- [ ] State the three safety rules: `final` template, `private` invariant steps, abstract kept apart from hooks.
+- [ ] Explain why a forgotten `super` is a silent bug and how an additional hook prevents it.
+- [ ] Explain why `@Transactional` on a step is ignored.
+- [ ] Explain why `@SneakyThrows` lets a failed transaction commit.
+- [ ] Spot when to move to composition: variants combine, over half the steps overridden.
 
 ## Useful phrases for interviews
 

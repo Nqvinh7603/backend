@@ -11,7 +11,7 @@ tags: [execution-plan, explain-analyze, query-planner, index-only-scan, bitmap-s
 
 > Cụm bài **Tối ưu truy vấn**: **1. SQL chạy thế nào và đọc execution plan** · [2. Lab index PostgreSQL trên dataset hãng bay](/posts/explain-analyze-postgres-thuc-hanh) · [3. Thuật toán JOIN và partition](/posts/join-algorithm-va-partition)
 
-Một câu SQL đúng có thể chạy 0,5 ms hoặc 900 ms tuỳ vào **cách database quyết định thực thi nó**, và quyết định đó nằm trong execution plan. Đọc xong, bạn đọc được một plan PostgreSQL, tìm ra node tốn nhất và biết câu nào trên production đáng tối ưu. Nên đọc trước [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3) (B+tree, clustered/secondary, composite, covering, sargable, `EXPLAIN` của MySQL); bài đó dùng MySQL, cụm này dùng **PostgreSQL 16**.
+Một câu SQL đúng có thể chạy 0,5 ms hoặc 900 ms tuỳ vào **cách database quyết định thực thi nó**, và quyết định đó nằm trong execution plan. Bài này giúp bạn đọc plan PostgreSQL, tìm node tốn nhất và chọn câu đáng tối ưu. Nên đọc trước [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3) (B+tree, covering, sargable, `EXPLAIN` của MySQL); cụm này dùng **PostgreSQL 16**.
 
 :::summary
 - Planner chọn plan rẻ nhất theo **ước lượng số dòng** từ statistics. Statistics cũ thì plan tệ.
@@ -122,19 +122,25 @@ Lọc bằng `(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN ...`: `
 
 ## 1. Tối ưu truy vấn có hai hướng
 
-**Ý chính:** tối ưu trực tiếp là đổi query hoặc index; tối ưu gián tiếp là đổi dữ liệu hoặc cách truy cập. Luôn thử trực tiếp trước.
+**Ý chính:** trực tiếp là đổi query hoặc index; gián tiếp là đổi dữ liệu hoặc cách truy cập.
 
-Hướng gián tiếp gồm: archive dữ liệu cũ, denormalize, partition, cache, read replica, chống phân mảnh (`VACUUM`, `OPTIMIZE TABLE`).
+| Hướng | Gồm | Cái giá |
+| --- | --- | --- |
+| Trực tiếp | Viết lại query, thêm index | Mỗi index làm chậm ghi, tốn dung lượng |
+| Gián tiếp | Archive, partition, cache, read replica, chống phân mảnh (`VACUUM`, `OPTIMIZE TABLE`) | Đổi kiến trúc, thêm thành phần vận hành |
 
 :::tradeoff[Tối ưu trực tiếp trước, gián tiếp sau]{level=mid}
-- **Trực tiếp** (viết lại query, thêm index): phạm vi nhỏ, dễ đo, dễ rollback, thường chỉ là một migration. Cái giá: mỗi index làm chậm ghi và tốn dung lượng.
-- **Gián tiếp** (archive, partition, cache, replica): giải quyết được khi chính lượng dữ liệu là vấn đề. Cái giá: đổi kiến trúc, thêm thành phần phải vận hành, thường kéo theo bài toán nhất quán dữ liệu.
-- Quy tắc: thử trực tiếp trước và đo bằng `EXPLAIN ANALYZE`. Chỉ leo lên gián tiếp khi plan đã tốt mà vẫn chậm vì dữ liệu quá lớn hoặc tải quá cao.
+Đo bằng `EXPLAIN ANALYZE`; chỉ sang gián tiếp khi plan đã tốt mà vẫn chậm vì dữ liệu hay tải quá lớn.
 :::
+
+::::deep[Vì sao trực tiếp đi trước]
+- Trực tiếp: phạm vi nhỏ, dễ đo, dễ rollback, thường chỉ là một migration.
+- Gián tiếp còn gồm denormalize; thêm thành phần phải vận hành. Nó giải quyết được khi chính lượng dữ liệu là vấn đề, nhưng thường kéo theo bài toán nhất quán dữ liệu.
+::::
 
 ## 2. Một câu SQL đi qua những bước nào
 
-**Ý chính:** câu SQL đi qua connection → parser → analyzer/rewriter → planner → executor → tầng lưu trữ. Planner là nơi quyết định nhanh hay chậm.
+**Ý chính:** planner là nơi quyết định câu SQL nhanh hay chậm.
 
 ```mermaid
 flowchart LR
@@ -148,19 +154,17 @@ flowchart LR
   E -.-> T["Transaction / lock<br/>MVCC, WAL"]
 ```
 
-1. **Connection**: PostgreSQL tạo một **process** cho mỗi kết nối, nên mở kết nối rất đắt. Vì thế luôn cần pool (HikariCP phía Spring Boot, PgBouncer phía database).
-2. **Parser** kiểm cú pháp, ra parse tree. **Analyzer/Rewriter** tra catalog xem bảng, cột, kiểu có tồn tại, thay view bằng định nghĩa của nó, áp row-level security.
-3. **Planner** liệt kê các cách chạy (scan kiểu gì, join thứ tự nào, thuật toán nào), ước lượng chi phí từ **statistics** và chọn cách rẻ nhất. Các plan bị loại bạn không bao giờ thấy.
-4. **Executor** chạy cây plan theo kiểu "kéo": node cha xin dòng từ node con.
-5. **Access methods + buffer manager** đọc page 8 KB từ `shared_buffers` (vùng cache của PostgreSQL), thiếu thì đọc từ OS/đĩa. Ghi đi qua WAL (log ghi trước khi ghi dữ liệu); MVCC (giữ nhiều phiên bản của một dòng) và lock manager giữ ACID.
+- **Connection**: mỗi kết nối một **process**, nên luôn cần pool.
+- **Planner**: ước lượng chi phí từ **statistics**, chọn plan rẻ nhất.
+- **Executor** chạy cây plan kiểu "kéo"; page 8 KB đọc từ `shared_buffers`, thiếu thì từ đĩa.
+- Bảng PostgreSQL là **heap**, index trỏ về bằng TID; InnoDB lưu bảng **trong clustered index theo PK**.
 
-Khác biệt quan trọng khi đọc plan:
-
-- PostgreSQL lưu bảng dạng **heap**: các dòng nằm không theo thứ tự, mọi index trỏ về heap bằng địa chỉ dòng (TID).
-- InnoDB lưu bảng **trong clustered index theo PK**; secondary index chứa giá trị PK.
-
-::::deep[MySQL: server layer, storage engine và query cache đã bị bỏ]
-MySQL cùng ý tưởng nhưng tách **server layer** (connector → parser → preprocessor → optimizer → executor) khỏi **storage engine** (InnoDB...).
+::::deep[Chi tiết từng bước và MySQL]
+- Mở kết nối rất đắt vì mỗi kết nối là một process: pool bằng HikariCP phía Spring Boot, PgBouncer phía database.
+- Parser kiểm cú pháp, ra parse tree; Analyzer/Rewriter tra catalog, mở view, áp row-level security. Executor: node cha xin dòng từ node con. Heap: dòng không theo thứ tự, TID là địa chỉ dòng. Planner liệt kê các cách chạy: chọn scan kiểu gì, join thứ tự nào, thuật toán nào; các plan bị loại bạn không bao giờ thấy.
+- `shared_buffers` là vùng cache của PostgreSQL. Ghi đi qua WAL (log ghi trước khi ghi dữ liệu); MVCC (giữ nhiều phiên bản của một dòng) và lock manager giữ ACID.
+- InnoDB: secondary index chứa giá trị PK.
+- MySQL cùng ý tưởng nhưng tách **server layer** (connector → parser → preprocessor → optimizer → executor) khỏi **storage engine** (InnoDB...).
 
 :::pitfall[MySQL 8.0 đã bỏ hẳn query cache]{level=mid}
 Nhiều sơ đồ kiến trúc MySQL cũ vẽ bước "query cache" trước parser: câu SQL giống hệt câu đã chạy thì trả kết quả có sẵn.
@@ -174,55 +178,52 @@ Nhiều sơ đồ kiến trúc MySQL cũ vẽ bước "query cache" trước par
 
 ## 3. Thứ tự logic của các mệnh đề
 
-**Ý chính:** về mặt logic, `FROM` chạy đầu và `SELECT` chạy gần cuối. Đây không phải thứ tự vật lý: planner được đổi thứ tự, miễn kết quả giống hệt.
+**Ý chính:** về logic `FROM` chạy đầu, `SELECT` gần cuối; plan là thứ tự vật lý, planner được đổi miễn kết quả giống hệt.
 
 ```mermaid
 flowchart LR
   F["FROM / JOIN"] --> ON["ON"] --> W["WHERE"] --> G["GROUP BY"] --> H["HAVING"] --> S["SELECT"] --> D["DISTINCT"] --> O["ORDER BY"] --> L["LIMIT"]
 ```
 
-- Alias đặt ở `SELECT` **không dùng được trong `WHERE`** vì lúc đó `SELECT` chưa chạy; dùng được ở `ORDER BY`.
-- `WHERE` lọc dòng trước khi gom nhóm, `HAVING` lọc nhóm sau khi gom.
-- `LIMIT` chạy cuối, nên `ORDER BY ... LIMIT 10` vẫn phải có thứ tự trước khi cắt.
-
-Planner được đẩy điều kiện xuống lúc scan, đổi thứ tự join, dùng index để khỏi sort. Execution plan chính là thứ tự vật lý.
+| Hệ quả | Vì sao |
+| --- | --- |
+| Alias của `SELECT` **không dùng được trong `WHERE`**, được ở `ORDER BY` | `SELECT` chưa chạy |
+| `WHERE` lọc dòng, `HAVING` lọc nhóm | Trước và sau khi gom nhóm |
+| `ORDER BY ... LIMIT 10` phải sort trước khi cắt | `LIMIT` chạy cuối |
 
 :::pitfall[Đặt điều kiện lọc dòng vào HAVING làm database gom nhóm thừa]{level=junior}
-`SELECT book_ref, count(*) FROM tickets GROUP BY book_ref HAVING book_ref LIKE 'A%'` vẫn đúng kết quả. Nhưng theo thứ tự logic, toàn bộ 3,1 triệu vé được gom nhóm rồi mới bỏ phần lớn nhóm.
-
-PostgreSQL thường tự đẩy điều kiện không chứa hàm tổng hợp xuống dưới, nhưng không phải database nào, câu nào cũng được. Điều kiện trên cột thường đặt ở `WHERE`; `HAVING` dành cho điều kiện trên kết quả tổng hợp như `count(*) > 3`.
+Lọc cột thường ở `HAVING` thì cả 3,1 triệu vé bị gom nhóm rồi mới bỏ; đặt ở `WHERE`, để `HAVING` cho điều kiện như `count(*) > 3`.
 :::
+
+::::deep[Planner đổi thứ tự vật lý và ví dụ HAVING]
+- Planner được đẩy điều kiện xuống lúc scan, đổi thứ tự join, dùng index để khỏi sort.
+- `SELECT book_ref, count(*) FROM tickets GROUP BY book_ref HAVING book_ref LIKE 'A%'` vẫn đúng kết quả nhưng gom nhóm thừa.
+- PostgreSQL thường tự đẩy điều kiện không chứa hàm tổng hợp xuống dưới, nhưng không phải database nào, câu nào cũng được.
+::::
 
 ## 4. Planner chọn plan dựa vào đâu
 
-**Ý chính:** PostgreSQL dùng cost-based optimizer: chi phí = đơn giá × số lượng. Số lượng (mỗi bước trả bao nhiêu dòng) lấy từ statistics, nên statistics sai thì plan sai.
+**Ý chính:** chi phí = đơn giá × số dòng; số dòng lấy từ statistics, nên statistics sai thì plan sai.
 
-Đơn giá tính bằng đơn vị trừu tượng:
-
-| Tham số | Mặc định | Ý nghĩa |
+| Đơn giá | Mặc định | Ý nghĩa |
 | --- | --- | --- |
 | `seq_page_cost` | 1 | đọc một page tuần tự |
 | `random_page_cost` | 4 | đọc một page ngẫu nhiên |
 | `cpu_tuple_cost` | 0.01 | xử lý một dòng (còn vài đơn giá CPU nhỏ hơn) |
 
-Statistics do `ANALYZE` (hoặc autovacuum, tiến trình dọn dẹp tự động) thu thập vào `pg_stats`:
-
-- `n_distinct`: số giá trị khác nhau.
-- MCV: các giá trị phổ biến nhất.
-- Histogram: phân bố các giá trị còn lại.
-- `correlation`: thứ tự vật lý của dòng khớp thứ tự giá trị đến đâu.
+`ANALYZE` (hoặc autovacuum) ghi statistics vào `pg_stats`: `n_distinct`, MCV, histogram, `correlation`.
 
 :::pitfall[Statistics cũ làm planner chọn plan tệ]{level=mid}
-Sau khi import hàng triệu dòng hoặc xoá hàng loạt, autovacuum có thể chưa kịp `ANALYZE`. Planner tin bảng có 1.000 dòng trong khi thực tế 5 triệu, rồi chọn nested loop (với mỗi dòng bên này, tra một lần bên kia) với hàng triệu vòng lặp.
-
-Dấu hiệu: `rows=` ước lượng lệch thực tế hàng chục, hàng trăm lần. Cách xử lý:
-
-- Chạy `ANALYZE ten_bang` ngay cuối các job load lớn.
-- Tăng statistics target (`ALTER TABLE ... ALTER COLUMN ... SET STATISTICS 1000`) cho cột phân bố lệch.
-- Dùng `CREATE STATISTICS` khi hai cột tương quan (ví dụ `city` và `zip_code`), vì mặc định planner coi các cột độc lập và nhân xác suất.
+Sau import lớn, planner tin bảng có 1.000 dòng trong khi thực tế 5 triệu và chọn nested loop hàng triệu vòng. Chạy `ANALYZE ten_bang` cuối mọi job load lớn.
 :::
 
-::::deep[Xem correlation trong pg_stats và chuyện hạ random_page_cost trên SSD]
+::::deep[pg_stats, sửa ước lượng và random_page_cost trên SSD]
+- PostgreSQL dùng cost-based optimizer; đơn giá tính bằng đơn vị trừu tượng. Autovacuum là tiến trình dọn dẹp tự động.
+- `n_distinct`: số giá trị khác nhau. MCV: các giá trị phổ biến nhất. Histogram: phân bố các giá trị còn lại. `correlation`: thứ tự vật lý của dòng khớp thứ tự giá trị đến đâu.
+- Statistics cũ xảy ra sau import hàng triệu dòng hoặc xoá hàng loạt, khi autovacuum chưa kịp `ANALYZE`. Nested loop: với mỗi dòng bên này, tra một lần bên kia. Dấu hiệu: `rows=` ước lượng lệch thực tế hàng chục, hàng trăm lần.
+- Cột phân bố lệch: tăng statistics target (`ALTER TABLE ... ALTER COLUMN ... SET STATISTICS 1000`).
+- Hai cột tương quan (ví dụ `city` và `zip_code`): `CREATE STATISTICS`, vì mặc định planner coi các cột độc lập và nhân xác suất.
+
 ```sql
 SELECT attname, n_distinct, correlation FROM pg_stats
 WHERE tablename = 'bookings0' AND attname = 'book_date';
@@ -241,7 +242,7 @@ WHERE tablename = 'bookings0' AND attname = 'book_date';
 
 ## 5. EXPLAIN và các option
 
-**Ý chính:** `EXPLAIN` chỉ in plan dự kiến; thêm `ANALYZE` thì câu lệnh chạy thật và có số đo thực tế; thêm `BUFFERS` thì biết đọc bao nhiêu page từ cache, bao nhiêu từ đĩa.
+**Ý chính:** `EXPLAIN` in plan dự kiến; `ANALYZE` chạy thật có số đo; `BUFFERS` cho biết bao nhiêu page từ cache, bao nhiêu từ đĩa.
 
 ```sql
 EXPLAIN SELECT ...;                                 -- chỉ ước lượng, không chạy
@@ -250,25 +251,25 @@ EXPLAIN (ANALYZE, BUFFERS) SELECT ...;              -- thêm số page đọc t�
 EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT ...; -- trường có tên, đưa vào tool như explain.dalibo.com
 ```
 
-- `FORMAT YAML/JSON` dễ đọc cho người mới vì mỗi con số có tên trường (`Startup Cost`, `Plan Rows`, `Actual Loops`...).
-- Từ PostgreSQL 18, `EXPLAIN ANALYZE` tự kèm `BUFFERS`.
-- Với plan hàng triệu dòng, `TIMING OFF` giảm overhead đo giờ mà vẫn giữ số dòng.
-
-Mọi plan trong bài là output thật mình chạy trong Docker trên một dataset mô phỏng hãng bay: 2,1 triệu `bookings`, 3,1 triệu `tickets` (cách tạo ở [bài 2](/posts/explain-analyze-postgres-thuc-hanh)). Thời gian trên máy bạn sẽ khác; tỉ lệ giữa các phương án mới là thứ đáng nhớ.
+Plan trong bài là output thật trên dataset hãng bay (2,1 triệu `bookings`, 3,1 triệu `tickets`); nhớ tỉ lệ, không nhớ thời gian.
 
 :::pitfall[EXPLAIN ANALYZE chạy thật câu lệnh, kể cả UPDATE và DELETE]{level=mid}
-`EXPLAIN ANALYZE DELETE FROM bookings WHERE book_date < '2017-01-01'` **xoá dữ liệu thật**. Muốn xem plan thực tế của câu ghi mà không đổi dữ liệu, bọc trong transaction:
+`EXPLAIN ANALYZE DELETE FROM bookings WHERE book_date < '2017-01-01'` **xoá dữ liệu thật**; bọc trong transaction rồi rollback:
 
 ```sql
 BEGIN;
 EXPLAIN (ANALYZE, BUFFERS) DELETE FROM bookings WHERE book_date < '2017-01-01';
 ROLLBACK;
 ```
-
-Dù rollback, câu lệnh vẫn giữ lock lúc chạy, sinh WAL và dead tuple (dòng chết chờ dọn), trigger vẫn chạy. Trên production, làm với bản sao dữ liệu hoặc lúc thấp điểm.
 :::
 
-::::deep[Prepared statement và generic plan: query đột nhiên chậm dù không ai đổi gì]
+::::deep[Option của EXPLAIN, rollback vẫn tốn gì, generic plan]
+- `FORMAT YAML/JSON` dễ đọc cho người mới vì mỗi con số có tên trường (`Startup Cost`, `Plan Rows`, `Actual Loops`...).
+- Từ PostgreSQL 18, `EXPLAIN ANALYZE` tự kèm `BUFFERS`.
+- Với plan hàng triệu dòng, `TIMING OFF` giảm overhead đo giờ mà vẫn giữ số dòng.
+- Dataset chạy trong Docker, cách tạo ở [bài 2](/posts/explain-analyze-postgres-thuc-hanh); thời gian trên máy bạn sẽ khác.
+- Dù rollback, câu lệnh vẫn giữ lock lúc chạy, sinh WAL và dead tuple (dòng chết chờ dọn), trigger vẫn chạy. Trên production, làm với bản sao dữ liệu hoặc lúc thấp điểm.
+
 :::til[Prepared statement có thể đổi sang generic plan sau 5 lần chạy]{level=senior}
 - JDBC driver của PostgreSQL chuyển `PreparedStatement` sang server-side prepare sau `prepareThreshold` lần (mặc định 5).
 - Phía server, sau 5 lần dùng custom plan (tính theo giá trị tham số cụ thể), PostgreSQL có thể chuyển sang **generic plan** dùng chung cho mọi giá trị, nếu thấy chi phí trung bình không tệ hơn.
@@ -280,34 +281,29 @@ Dù rollback, câu lệnh vẫn giữ lock lúc chạy, sinh WAL và dead tuple 
 
 ## 6. Các kiểu scan
 
-**Ý chính:** scan là cách lấy dòng từ một bảng. Cần phần lớn bảng thì Seq Scan rẻ nhất, cần ít dòng thì Index Scan, lượng dòng vừa thì Bitmap; Index Only Scan khỏi đọc bảng nhưng phụ thuộc VACUUM.
+**Ý chính:** cần phần lớn bảng thì Seq Scan rẻ nhất, ít dòng thì Index Scan, lượng vừa thì Bitmap.
 
-| Kiểu scan | Làm gì | Hợp khi | Cái giá |
+| Kiểu scan | Hợp khi | Cái giá | Đo trên dataset |
 | --- | --- | --- | --- |
-| Seq Scan / Parallel Seq Scan | đọc mọi page theo thứ tự vật lý, kiểm điều kiện từng dòng; bảng lớn thì chia cho nhiều worker | cần phần lớn bảng, hoặc bảng nhỏ | đọc cả bảng dù chỉ cần 1 dòng |
-| Index Scan | đi xuống B-tree, với **mỗi** entry khớp nhảy sang heap lấy dòng | ít dòng, hoặc cần thứ tự index | mỗi dòng một lần đọc ngẫu nhiên |
-| Index Only Scan | trả kết quả từ index khi index chứa đủ mọi cột cần | covering index trên bảng đã VACUUM | vẫn đọc heap nếu page chưa all-visible |
-| Bitmap Index Scan + Bitmap Heap Scan | đánh dấu các page heap có thể chứa dòng khớp vào bitmap, rồi đọc **theo thứ tự vật lý**, mỗi page một lần | lượng dòng vừa, kết hợp nhiều index (`BitmapAnd`/`BitmapOr`) | mất thứ tự index, `ORDER BY` phải sort lại |
+| Seq Scan / Parallel Seq Scan | Cần phần lớn bảng, bảng nhỏ | Đọc cả bảng dù chỉ cần 1 dòng | Tìm 1 vé không index: gần 30.000 page, 98 ms |
+| Index Scan | Ít dòng, cần thứ tự index | Mỗi dòng một lần đọc ngẫu nhiên | Cùng việc đó: 4 page, khoảng 0,5 ms |
+| Index Only Scan | Covering index, bảng đã VACUUM | Vẫn đọc heap nếu page chưa all-visible | |
+| Bitmap Index Scan + Bitmap Heap Scan | Lượng dòng vừa, kết hợp nhiều index (`BitmapAnd`/`BitmapOr`) | Mất thứ tự index, `ORDER BY` phải sort lại | 5.404 booking một ngày: 4.458 page, 17 ms |
 
-Số đo trên dataset hãng bay:
-
-- **Seq Scan** tìm một vé trên bảng không index: gần 30.000 page, bỏ 3,1 triệu dòng, 98 ms.
-- **Index Scan** cho cùng việc đó: 4 page (ba tầng B-tree + một page heap), khoảng 0,5 ms.
-- **Bitmap Heap Scan** lấy 5.404 booking của một ngày: 4.458 page heap, 17 ms.
-
-Seq scan không xấu: nó đọc tuần tự và không nhảy qua lại giữa index và bảng. Trong plan, phân biệt `Index Cond` (điều kiện dùng để đi trong index) với `Filter` (kiểm sau khi đã lấy dòng).
-
-Index Only Scan có một điều kiện ngầm. Index của PostgreSQL không lưu thông tin MVCC, nên executor phải hỏi **visibility map** (bản đồ ghi page nào mọi transaction đều thấy hết, gọi là all-visible). Page chưa all-visible thì vẫn phải đọc heap, đếm ở `Heap Fetches`.
+`Index Cond` dùng để đi trong index; `Filter` kiểm sau khi đã lấy dòng.
 
 :::pitfall[Index Only Scan vẫn đọc heap nếu visibility map chưa được cập nhật]{level=senior}
-Thấy `Index Only Scan` chưa có nghĩa là không chạm bảng; hãy nhìn `Heap Fetches`.
-
-- Thử nghiệm trên `bookings0`: cùng một plan đọc 1.820 page ngay sau khi update 5.404 dòng, và chỉ 58 page sau `VACUUM` (nhanh gần 10 lần).
-- `VACUUM` là thứ đánh dấu page all-visible.
-- Bảng ghi nhiều mà dựa vào covering index thì chỉnh autovacuum riêng cho bảng đó: `autovacuum_vacuum_scale_factor` nhỏ lại; PostgreSQL 13+ có `autovacuum_vacuum_insert_scale_factor` cho bảng chủ yếu insert.
+Thấy `Index Only Scan` chưa chắc khỏi chạm bảng: nhìn `Heap Fetches`; trên `bookings0`, 1.820 page sau update, 58 page sau `VACUUM`.
 :::
 
-::::deep[Output thật của bốn kiểu scan, Recheck Cond và bitmap lossy]
+::::deep[Cách từng scan chạy, visibility map và output thật]
+- Seq Scan đọc mọi page theo thứ tự vật lý, kiểm điều kiện từng dòng; bảng lớn thì chia cho nhiều worker. Nó không xấu: đọc tuần tự, không nhảy qua lại giữa index và bảng.
+- Index Scan đi xuống B-tree, với **mỗi** entry khớp nhảy sang heap lấy dòng; 4 page là ba tầng B-tree + một page heap.
+- Index Only Scan trả kết quả từ index khi index chứa đủ mọi cột cần.
+- Bitmap đánh dấu các page heap có thể chứa dòng khớp vào bitmap, rồi đọc **theo thứ tự vật lý**, mỗi page một lần.
+- Index của PostgreSQL không lưu thông tin MVCC, nên executor phải hỏi **visibility map** (bản đồ ghi page nào mọi transaction đều thấy hết, gọi là all-visible). Page chưa all-visible thì vẫn đọc heap, đếm ở `Heap Fetches`.
+- `VACUUM` là thứ đánh dấu page all-visible; sau `VACUUM` nhanh gần 10 lần. Bảng ghi nhiều mà dựa vào covering index thì chỉnh autovacuum riêng: `autovacuum_vacuum_scale_factor` nhỏ lại; PostgreSQL 13+ có `autovacuum_vacuum_insert_scale_factor` cho bảng chủ yếu insert.
+
 **Seq Scan**: tìm một vé trên bảng không có index. 1.033.333 dòng bị bỏ × 3 tiến trình = 3,1 triệu dòng.
 
 ```text
@@ -354,9 +350,7 @@ Bitmap Heap Scan on bookings0  (actual time=0.608..17.179 rows=5404 loops=1)
 
 ## 7. Đọc một execution plan
 
-**Ý chính:** plan là một cây; node thụt sâu nhất chạy trước và trả dòng lên cha. Đọc từ trong ra ngoài, và luôn nhân `actual time` với `loops` trước khi kết luận node nào tốn nhất.
-
-Với mỗi node, hỏi ba câu: lấy dữ liệu bằng cách nào, ước lượng bao nhiêu dòng, thực tế bao nhiêu.
+**Ý chính:** node thụt sâu nhất chạy trước; đọc từ trong ra ngoài và nhân `actual time` với `loops` trước khi kết luận.
 
 ```sql
 EXPLAIN (ANALYZE, BUFFERS)
@@ -380,29 +374,28 @@ Gather  (cost=1000.43..27693.57 rows=53 width=21) (actual time=1.280..54.726 row
 Execution Time: 54.745 ms
 ```
 
-1. `Parallel Seq Scan on bookings`: ba tiến trình (`loops=3`), mỗi tiến trình bỏ ~700.000 dòng để tìm ~12 dòng, chiếm gần hết 13.400 page. Bảng `bookings` không có index trên `book_date`.
-2. `Index Scan on tickets` chạy **37 lần**, mỗi lần ~0,03 ms nhờ index trên `tickets.book_ref`.
-3. `Nested Loop` ghép hai phía, `Gather` gom kết quả từ worker.
+| Node | Đọc ra |
+| --- | --- |
+| `Parallel Seq Scan on bookings` | `loops=3`, mỗi tiến trình bỏ ~700.000 dòng để tìm ~12; gần hết 13.400 page |
+| `Index Scan on tickets` | Chạy **37 lần**, mỗi lần ~0,03 ms: đã ổn |
+| `Nested Loop`, `Gather` | Ghép hai phía, gom kết quả từ worker |
 
-Kết luận: index `bookings(book_date)` là thứ có tác dụng; phía `tickets` đã ổn.
+Kết luận: thiếu index `bookings(book_date)`.
 
 :::pitfall[actual time và rows trong plan là số của MỘT vòng lặp]{level=mid}
-Node `Index Scan ... (actual time=0.031..0.032 rows=1 loops=37)` không tốn 0,032 ms mà khoảng 0,032 × 37 ≈ 1,2 ms, và trả tổng ~37 dòng chứ không phải 1.
-
-- Trong nested loop có `loops=100000`, một con số "0,01 ms" trông vô hại thực ra là 1 giây.
-- Với node song song, `loops` gồm cả leader lẫn worker.
-- Khi tìm node tốn nhất, luôn nhân `actual time` với `loops` (explain.dalibo.com làm giúp phép nhân này).
+Không phải 0,032 ms mà ≈ 0,032 × 37 ≈ 1,2 ms; với `loops=100000`, "0,01 ms" là 1 giây.
 :::
 
-Checklist khi đọc plan:
+**Checklist:** node tốn nhất sau khi nhân `loops` · `rows` lệch trên 10 lần · `Filter` lẽ ra là `Index Cond` · `temp written`, `Heap Fetches` lớn.
 
-1. Node nào tốn nhất sau khi nhân `loops`?
-2. `rows` ước lượng lệch thực tế bao nhiêu lần? Trên 10 lần ở node dưới thường giải thích vì sao node trên chọn sai thuật toán.
-3. Điều kiện nào nằm ở `Filter` mà lẽ ra nên ở `Index Cond`?
-4. Có Sort/Hash với `temp written`, có `Heap Fetches` lớn không?
-5. Lần chạy thứ hai có nhanh hẳn không (`read` thành `hit`)? Nếu có, câu hỏi thật là dữ liệu nóng có vừa RAM không.
+::::deep[Giải thích checklist và bảng tra các trường]
+- Node `Index Scan ... (actual time=0.031..0.032 rows=1 loops=37)` trả tổng ~37 dòng chứ không phải 1.
+- Với mỗi node, hỏi: lấy dữ liệu bằng cách nào, ước lượng bao nhiêu dòng, thực tế bao nhiêu.
+- Index trên `tickets.book_ref` làm phía `tickets` nhanh; `bookings` không có index trên `book_date`.
+- Với node song song, `loops` gồm cả leader lẫn worker. explain.dalibo.com làm giúp phép nhân `loops`.
+- `rows` lệch trên 10 lần ở node dưới thường giải thích vì sao node trên chọn sai thuật toán.
+- Sort/Hash có `temp written` là tràn đĩa. Lần chạy thứ hai nhanh hẳn (`read` thành `hit`) thì câu hỏi thật là dữ liệu nóng có vừa RAM không.
 
-::::deep[Bảng tra: ý nghĩa từng trường trong plan]
 | Trường | Ý nghĩa |
 | --- | --- |
 | `cost=0.43..8.45` | Startup cost (trước dòng đầu tiên; Sort có startup cao) .. total cost, **đã gồm node con** |
@@ -416,9 +409,7 @@ Checklist khi đọc plan:
 
 ## 8. Tìm câu query nào đáng tối ưu
 
-**Ý chính:** xếp hạng theo **tổng thời gian**, không theo lần chạy chậm nhất. Một câu chạy 5.000 lần mỗi phút mất 20 ms đáng tối ưu hơn một câu chạy mỗi ngày một lần mất 2 giây.
-
-`pg_stat_statements` gom thống kê theo câu lệnh đã chuẩn hoá (hằng số thành `$1`):
+**Ý chính:** xếp hạng theo **tổng thời gian**: câu 20 ms chạy 5.000 lần mỗi phút đáng sửa hơn câu 2 giây chạy mỗi ngày một lần.
 
 ```sql
 -- postgresql.conf: shared_preload_libraries = 'pg_stat_statements' (cần restart)
@@ -434,16 +425,14 @@ LIMIT 10;
 ```
 
 :::pitfall[Đừng tin SQL do ORM sinh ra khi chưa xem plan của nó]{level=mid}
-Ba ví dụ với Spring Data JPA:
-
-- `findByEmailIgnoreCase` sinh `lower(email) = lower(?)`, làm mất index thường trên `email`. Sửa bằng expression index `lower(email)` hoặc kiểu `citext`.
-- `@ManyToOne(fetch = EAGER)` kéo theo join thừa.
-- `Page<T>` chạy thêm một câu `count(*)` cho mỗi trang. `Slice<T>` bỏ được câu count.
-
-Cách làm: bật log SQL ở dev (logger `org.hibernate.SQL`), lấy câu SQL thật kèm tham số, chạy `EXPLAIN (ANALYZE, BUFFERS)` trên dữ liệu cỡ production, và thêm test đếm số query cho luồng quan trọng.
+`findByEmailIgnoreCase` sinh `lower(email) = lower(?)` và mất index trên `email`; lấy SQL thật rồi `EXPLAIN (ANALYZE, BUFFERS)` trên dữ liệu cỡ production.
 :::
 
-::::deep[Các nguồn khác để tìm query chậm: log, auto_explain, MySQL, Hibernate]
+::::deep[Bẫy ORM khác và các nguồn tìm query chậm]
+- `pg_stat_statements` gom thống kê theo câu lệnh đã chuẩn hoá (hằng số thành `$1`).
+- Sửa `lower(email)` bằng expression index `lower(email)` hoặc kiểu `citext`.
+- `@ManyToOne(fetch = EAGER)` kéo theo join thừa. `Page<T>` chạy thêm một câu `count(*)` cho mỗi trang; `Slice<T>` bỏ được câu count.
+- Bật log SQL ở dev (logger `org.hibernate.SQL`) để lấy câu SQL kèm tham số; thêm test đếm số query cho luồng quan trọng.
 - `log_min_duration_statement = 500ms` ghi log câu chậm kèm tham số.
 - Extension `auto_explain` ghi luôn **plan** của câu chậm. Quý vì plan lúc sự cố có thể khác plan bạn chạy lại sau.
 - MySQL có slow query log và `sys.statements_with_runtimes_in_95th_percentile`.
@@ -452,30 +441,35 @@ Cách làm: bật log SQL ở dev (logger `org.hibernate.SQL`), lấy câu SQL t
 
 ## 9. Case study: API chậm dần sau một đợt import
 
-**Ý chính:** khi query chậm đột ngột sau một đợt load dữ liệu mà không có deploy, nghi statistics cũ trước. `ANALYZE` để cầm máu, rồi sửa dữ liệu để vấn đề không quay lại.
+**Ý chính:** query chậm đột ngột sau đợt load dữ liệu mà không có deploy thì nghi statistics cũ trước.
 
-**Bối cảnh** (kịch bản minh hoạ dựa trên một kiểu sự cố hay gặp). API "lịch sử đặt chỗ của khách" có p95 khoảng 40 ms (95% request nhanh hơn mức này). Sau khi import 3 triệu booking từ hệ thống cũ, p95 lên 2,5 giây; không có deploy nào. Ràng buộc: không downtime, sửa trong ngày.
-
-**Điều tra.**
-
-- `pg_stat_statements`: câu `... WHERE t.passenger_id = $1 ORDER BY b.book_date DESC LIMIT 20` đứng đầu theo tổng thời gian, mean từ 3 ms lên 1.800 ms.
-- Plan từ `auto_explain`: node `tickets` ước lượng `rows=1` nhưng thực tế `rows=48000`. Hệ thống cũ ghi `'0000 000000'` cho mọi khách không khai báo giấy tờ.
-- Tin rằng chỉ có 1 dòng, planner chọn nested loop rồi sort; thực tế là 48.000 vòng lặp.
-- `pg_stat_user_tables.last_autoanalyze` của `tickets` có từ trước đợt import.
-
-**Lựa chọn và quyết định.** Ép plan (tắt nested loop, hint) tác dụng tức thì nhưng ảnh hưởng mọi câu khác và che giấu vấn đề dữ liệu. Thêm index mới chưa chắc được chọn khi ước lượng vẫn sai. Đội chọn:
-
-1. Chạy `ANALYZE tickets` ngay (vài giây, không chặn ghi) để cầm máu.
-2. Migration đổi giá trị placeholder thành `NULL`.
-3. Thêm `ANALYZE` vào cuối job import.
-4. Cảnh báo khi `mean_exec_time` của top query tăng gấp 3 so với tuần trước.
+| Giai đoạn | Chi tiết |
+| --- | --- |
+| Triệu chứng | p95 từ 40 ms lên 2,5 giây sau import 3 triệu booking |
+| Manh mối | mean 3 ms lên 1.800 ms; `tickets` đoán `rows=1`, thực tế `rows=48000` |
+| Gốc | Dữ liệu cũ ghi `'0000 000000'` cho khách không khai giấy tờ |
+| Xử lý | `ANALYZE tickets`, placeholder thành `NULL`, `ANALYZE` cuối job import |
 
 :::tradeoff[Sửa statistics, ép plan hay sửa dữ liệu khi planner ước lượng sai]{level=senior}
-- **`ANALYZE`**: rẻ, an toàn, là phản xạ đầu tiên khi `rows` ước lượng lệch xa thực tế sau batch load. Không sửa được ước lượng sai do tương quan giữa các cột hay giá trị lệch cực đoan.
-- **`CREATE STATISTICS` / tăng statistics target**: sửa ước lượng cho cột tương quan hoặc lệch; `ANALYZE` chậm hơn một chút.
-- **Ép plan** (`enable_nestloop = off`, `pg_hint_plan`, hint MySQL): thuốc giảm đau tạm thời, thành nợ kỹ thuật khi dữ liệu đổi.
-- **Sửa dữ liệu hoặc query** (bỏ placeholder, tách đường đi cho giá trị "nóng"): tốn công nhất nhưng là cách duy nhất làm vấn đề không quay lại.
+`ANALYZE` là phản xạ đầu; ép plan chỉ là thuốc giảm đau; sửa dữ liệu hoặc query mới làm vấn đề không quay lại.
 :::
+
+::::deep[Diễn biến điều tra và so sánh các cách chữa]
+API "lịch sử đặt chỗ của khách", số liệu từ `pg_stat_statements`, có cảnh báo sau khi sửa. Kịch bản minh hoạ dựa trên một kiểu sự cố hay gặp. p95: 95% request nhanh hơn mức này. Ràng buộc: không downtime, sửa trong ngày.
+
+- Câu đứng đầu theo tổng thời gian: `... WHERE t.passenger_id = $1 ORDER BY b.book_date DESC LIMIT 20`. Plan lấy từ `auto_explain`.
+- Tin chỉ có 1 dòng, planner chọn nested loop rồi sort; thực tế 48.000 vòng lặp.
+- `pg_stat_user_tables.last_autoanalyze` của `tickets` có từ trước đợt import.
+- Ép plan (tắt nested loop, hint) tác dụng tức thì nhưng ảnh hưởng mọi câu khác và che giấu vấn đề dữ liệu. Thêm index mới chưa chắc được chọn khi ước lượng vẫn sai.
+- Đội chọn: (1) `ANALYZE tickets` ngay, vài giây, không chặn ghi; (2) migration đổi placeholder thành `NULL`; (3) thêm `ANALYZE` cuối job import; (4) cảnh báo khi `mean_exec_time` của top query tăng gấp 3 so với tuần trước.
+
+| Cách | Khi nào, cái giá |
+| --- | --- |
+| **`ANALYZE`** | Rẻ, an toàn, khi `rows` lệch xa sau batch load. Không sửa được ước lượng sai do tương quan cột hay giá trị lệch cực đoan |
+| **`CREATE STATISTICS` / tăng statistics target** | Sửa ước lượng cho cột tương quan hoặc lệch; `ANALYZE` chậm hơn một chút |
+| **Ép plan** (`enable_nestloop = off`, `pg_hint_plan`, hint MySQL) | Tạm thời, thành nợ kỹ thuật khi dữ liệu đổi |
+| **Sửa dữ liệu hoặc query** (bỏ placeholder, tách đường đi cho giá trị "nóng") | Tốn công nhất, nhưng là cách duy nhất làm vấn đề không quay lại |
+::::
 
 ## Bài tập
 
@@ -505,11 +499,12 @@ Cách làm: bật log SQL ở dev (logger `org.hibernate.SQL`), lấy câu SQL t
 
 ## Ghi nhớ
 
-- Kể được các bước một câu SQL đi qua, và planner dựa vào gì để chọn plan.
-- Giải thích được vì sao alias của `SELECT` không dùng được trong `WHERE`, và vì sao plan vật lý vẫn được phép khác thứ tự logic.
-- Biết khi nào planner chọn Seq Scan, Index Scan, Index Only Scan, Bitmap Heap Scan, và vì sao `Heap Fetches` cao là dấu hiệu thiếu VACUUM.
-- Đọc được một plan: tìm node tốn nhất sau khi nhân `loops`, so `rows` ước lượng với thực tế.
-- Biết phản xạ đầu tiên khi query chậm sau một đợt import, và vì sao không ép plan.
+- [ ] Kể được các bước một câu SQL đi qua và planner dựa vào statistics để chọn plan.
+- [ ] Giải thích được vì sao alias của `SELECT` không dùng được trong `WHERE`.
+- [ ] Biết khi nào planner chọn Seq Scan, Index Scan, Index Only Scan, Bitmap Heap Scan.
+- [ ] `Heap Fetches` cao ở Index Only Scan là dấu hiệu thiếu VACUUM.
+- [ ] Đọc plan: nhân `loops`, so `rows` ước lượng với thực tế.
+- [ ] Query chậm sau đợt import: `ANALYZE` trước, không ép plan.
 
 ## Từ vựng tiếng Anh
 
