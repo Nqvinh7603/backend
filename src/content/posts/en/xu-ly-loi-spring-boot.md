@@ -571,21 +571,21 @@ public class BankApp {
 The three cases from the task, run on JDK 21 (`java BankApp.java`):
 
 ```text
-Username: hoidanit
+Username: vinhnq
 Password: 123456
 Initial balance: 5000
 Amount to withdraw: 3000
 Withdrawal successful. Remaining balance: 2000.0
 Transaction finished.
 
-Username: hoidanit
+Username: vinhnq
 Password: 123
 Initial balance: 5000
 Amount to withdraw: 3000
 WeakPasswordException: Password must be at least 6 characters long.
 Transaction finished.
 
-Username: hoidanit
+Username: vinhnq
 Password: 123456
 Initial balance: 2000
 Amount to withdraw: 3000

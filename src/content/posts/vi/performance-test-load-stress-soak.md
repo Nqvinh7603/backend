@@ -395,7 +395,7 @@ public class ProductSimulation extends Simulation {
 - **Warm-up:** bỏ vài phút đầu, nhưng đo riêng cold start ([deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary), autoscale).
 
 :::pitfall[Bộ tạo tải là bottleneck chứ không phải server]{level=mid}
-Server rảnh, throughput không tăng, k6 báo `dropped_iterations`. Chạy máy riêng, theo dõi CPU, chia nhiều máy, thử endpoint rỗng để biết trần của công cụ.
+Server rảnh, throughput không tăng, k6 báo `dropped_iterations`. Chạy máy riêng, theo dõi CPU, chia nhiều máy, thử endpoint rỗng để biết giới hạn của chính công cụ.
 :::
 
 ::::deep[Chi tiết môi trường, dữ liệu, warm-up]
