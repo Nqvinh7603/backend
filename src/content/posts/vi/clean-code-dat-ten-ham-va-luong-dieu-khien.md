@@ -1,6 +1,6 @@
 ---
 title: "Clean code: vì sao, đặt tên, hàm và luồng điều khiển"
-description: "Clean code nhìn từ góc chi phí thay đổi: ba triệu chứng của độ phức tạp theo Ousterhout, cách đặt tên, viết hàm nhỏ và có một việc, thiết kế class theo SRP/OCP bằng sealed interface, giữ một mức trừu tượng, guard clause và giảm cognitive complexity."
+description: "Clean code nhìn từ chi phí thay đổi: ba triệu chứng của độ phức tạp theo Ousterhout, đặt tên, hàm làm một việc, SRP/OCP bằng sealed interface, một mức trừu tượng, guard clause và cognitive complexity."
 date: 2026-11-18
 area: oop-design
 level: mid
@@ -11,18 +11,18 @@ tags: [clean-code, naming, guard-clause, cognitive-complexity, single-responsibi
 
 > Cụm bài **Clean code**: **1. Đặt tên, hàm và luồng điều khiển** · [2. Xử lý lỗi, boundary và refactor](/posts/clean-code-loi-boundary-va-refactor)
 
-Ai cũng nhận ra code đẹp khi thấy nó; khó là biến cảm nhận đó thành quy tắc cả team dùng được, và biết khi nào **không** nên theo. Bài này đi từ lý do kinh tế, qua gốc của code bẩn (độ phức tạp), tới đặt tên, hàm, class và luồng điều khiển. [Bài 2](/posts/clean-code-loi-boundary-va-refactor) nói về xử lý lỗi, boundary, test và một buổi refactor trọn vẹn.
+Khó không phải nhận ra code đẹp mà là biến cảm nhận đó thành quy tắc cả team dùng được, và biết khi nào **không** nên theo. Bài này đi từ chi phí, qua độ phức tạp, tới đặt tên, hàm, class và luồng điều khiển; [bài 2](/posts/clean-code-loi-boundary-va-refactor) nói về lỗi, boundary và refactor.
 
 :::summary
-- Clean code = code **dễ hiểu** và **dễ thay đổi**. Code bẩn chỉ rẻ hơn vài tuần đầu, sau đó chi phí mỗi thay đổi tăng gần hàm mũ.
-- Độ phức tạp (Ousterhout) có ba triệu chứng: change amplification, cognitive load, unknown unknowns (tệ nhất). Gốc: phụ thuộc và mơ hồ.
-- Tên theo câu hỏi mà giá trị trả lời (`hasScope`, không phải `checkScope`). Một khái niệm một từ.
-- Hàm làm một việc, theo CQS (hoặc đổi trạng thái, hoặc trả lời). Ngoại lệ: thao tác nguyên tử như `putIfAbsent`.
-- DRY là về tri thức, không về ký tự. Bẫy số 1: gộp quá sớm sinh abstraction sai đầy cờ boolean; dùng rule of three.
+- Clean code = **dễ hiểu** và **dễ thay đổi**; code bẩn chỉ rẻ vài tuần đầu.
+- Độ phức tạp sinh từ phụ thuộc và mơ hồ; triệu chứng tệ nhất là unknown unknowns.
+- Đặt tên theo câu hỏi mà giá trị trả lời (`hasScope`, không phải `checkScope`).
+- Hàm làm một việc, theo CQS; trừ thao tác nguyên tử như `putIfAbsent`.
+- DRY là về tri thức, không về ký tự; gộp sớm sinh abstraction sai.
 - Thêm biến thể bằng class anh em (`sealed interface` + `record`), không kế thừa class cũ.
-- Guard clause làm phẳng luồng; ném exception theo domain, không ném `RuntimeException` chung chung.
+- Guard clause làm phẳng luồng và ném exception theo domain, không ném `RuntimeException`.
 
-**Hình dung:** code như bếp dùng chung: dọn ngay sau mỗi lần nấu tốn vài phút, để dồn thì bữa nào cũng phải dọn trước.
+**Hình dung:** bếp dùng chung: dọn ngay tốn vài phút, để dồn thì bữa nào cũng phải dọn trước.
 :::
 
 ::::sheet
@@ -100,18 +100,14 @@ return new Booking(user.id(), seat.number());
 
 ## 1. Vì sao cần clean code
 
-**Ý chính:** vì chi phí thay đổi. Code nhanh và bẩn rẻ hơn vài tuần đầu, rồi mỗi tính năng tốn công hơn và dễ làm vỡ chỗ khác hơn; đó là gốc chung của nhiều bug và ra thị trường chậm.
+**Ý chính:** vì chi phí thay đổi: code sạch tăng gần tuyến tính, code bẩn gần hàm mũ, hai đường cắt nhau sau vài tuần.
 
-Chi phí code sạch tăng gần tuyến tính, code bẩn gần hàm mũ; hai đường cắt nhau sau vài tuần, không phải vài năm. Brian Foote và Joseph Yoder: nếu bạn nghĩ kiến trúc tốt là đắt, hãy thử kiến trúc tồi.
-
-Cụ thể hoá thành bốn chữ "-able":
-
-- **Readable**: người mới đọc hiểu một hàm mà không phải hỏi tác giả.
-- **Maintainable**: sửa một quy tắc nghiệp vụ chỉ đụng một chỗ.
-- **Testable**: test được logic mà không cần database, Kafka hay đồng hồ thật.
-- **Scalable** (theo nghĩa codebase): thêm người, thêm tính năng mà tốc độ không giảm.
-
-Mục tiêu cuối, như kiến trúc sạch của Robert C. Martin, là **giảm công sức con người** để xây và bảo trì hệ thống; clean code chỉ là phương tiện.
+| Chữ "-able" | Nghĩa |
+| --- | --- |
+| **Readable** | người mới hiểu một hàm mà không phải hỏi tác giả |
+| **Maintainable** | sửa một quy tắc nghiệp vụ chỉ đụng một chỗ |
+| **Testable** | test logic không cần database, Kafka hay đồng hồ thật |
+| **Scalable** (codebase) | thêm người, thêm tính năng mà tốc độ không giảm |
 
 ::::deep[Khi clean code đụng hiệu năng hoặc deadline]
 :::tradeoff[Clean code, hiệu năng và tốc độ ra thị trường]{level=mid}
@@ -121,11 +117,15 @@ Mục tiêu cuối, như kiến trúc sạch của Robert C. Martin, là **giả
 :::
 ::::
 
+::::deep[Kinh tế của code bẩn]
+- Code nhanh và bẩn rẻ hơn vài tuần đầu, rồi mỗi tính năng tốn công hơn và dễ làm vỡ chỗ khác hơn; đó là gốc chung của nhiều bug và ra thị trường chậm. Hai đường chi phí cắt nhau sau vài tuần, không phải vài năm.
+- Brian Foote và Joseph Yoder: nếu bạn nghĩ kiến trúc tốt là đắt, hãy thử kiến trúc tồi.
+- Mục tiêu cuối, như kiến trúc sạch của Robert C. Martin, là **giảm công sức con người** để xây và bảo trì hệ thống; clean code chỉ là phương tiện.
+::::
+
 ## 2. Code bẩn từ đâu ra: độ phức tạp
 
-**Ý chính:** theo John Ousterhout (*A Philosophy of Software Design*), độ phức tạp là bất cứ thứ gì làm code khó hiểu hoặc khó sửa. Nó sinh từ phụ thuộc và sự mơ hồ, và lộ ra qua ba triệu chứng.
-
-Gốc thứ hai là chủ quan: **thiếu cảm nhận cái đẹp** (không hỏi "vì sao", không đọc code).
+**Ý chính:** độ phức tạp sinh từ phụ thuộc và mơ hồ, lộ ra qua ba triệu chứng.
 
 ```mermaid
 graph TD
@@ -143,23 +143,36 @@ graph TD
 
 | | Nghĩa | Ví dụ |
 | --- | --- | --- |
-| **Phụ thuộc** (nguyên nhân) | một đoạn code không hiểu hay sửa được độc lập | ngưỡng miễn phí vận chuyển `500_000` viết cứng ở controller, service tính giá và template email |
-| **Mơ hồ** (nguyên nhân) | thông tin quan trọng không hiển nhiên | field `status` kiểu `int`, không ai nhớ `3` là gì |
-| **Change amplification** | thay đổi đơn giản phải sửa nhiều nơi | đổi ngưỡng phải sửa ba file |
-| **Cognitive load** (gánh nặng nhận thức) | phải nhớ quá nhiều mới sửa an toàn | thứ tự gọi hàm, cờ nào bật ở đâu, field nào null được |
-| **Unknown unknowns** | không biết mình cần biết gì (tệ nhất) | hai tuần sau mới thấy chỗ thứ tư dùng hằng số cũ |
+| **Phụ thuộc** (nguyên nhân) | không sửa được độc lập | ngưỡng `500_000` viết cứng ở ba nơi |
+| **Mơ hồ** (nguyên nhân) | thông tin quan trọng bị giấu | `status` kiểu `int`, không ai nhớ `3` là gì |
+| **Change amplification** | sửa đơn giản đụng nhiều nơi | đổi ngưỡng sửa ba file |
+| **Cognitive load** | phải nhớ quá nhiều mới sửa an toàn | thứ tự gọi, cờ nào bật, field nào null |
+| **Unknown unknowns** | không biết mình cần biết gì | hai tuần sau mới thấy chỗ thứ tư |
 
 :::pitfall[Thiếu nhất quán sinh ra unknown unknowns]{level=mid}
-Một khái niệm làm hai cách (nửa codebase dùng `BigDecimal` cho tiền, nửa `double`; nửa `findBy`, nửa `getBy` khác ngữ nghĩa) thì không suy từ chỗ này ra chỗ khác được; chỗ nào quên kiểm tra là có bug. Quy tắc: trong một codebase, **nhất quán quan trọng hơn "đúng nhất"**. Đổi quy ước thì đổi hết hoặc ghi rõ ranh giới.
+Nửa dùng `BigDecimal` cho tiền, nửa `double`; nửa `findBy`, nửa `getBy`. Trong một codebase, **nhất quán quan trọng hơn "đúng nhất"**.
 :::
+
+::::deep[Định nghĩa của Ousterhout và gốc chủ quan]
+- John Ousterhout (*A Philosophy of Software Design*): độ phức tạp là bất cứ thứ gì làm code khó hiểu hoặc khó sửa. Phụ thuộc nghĩa là một đoạn code không hiểu hay sửa được độc lập.
+- Gốc thứ hai là chủ quan: **thiếu cảm nhận cái đẹp** (không hỏi "vì sao", không đọc code).
+- Ví dụ ngưỡng: `500_000` viết cứng ở controller, service tính giá và template email; ví dụ unknown unknowns: chỗ thứ tư dùng hằng số cũ. Cognitive load (gánh nặng nhận thức): thứ tự gọi hàm, cờ nào bật ở đâu, field nào null được.
+- Một khái niệm làm hai cách thì không suy từ chỗ này ra chỗ khác được; khi `findBy` và `getBy` khác ngữ nghĩa, chỗ nào quên kiểm tra là có bug. Đổi quy ước thì đổi hết hoặc ghi rõ ranh giới.
+::::
 
 ## 3. Luyện clean code thế nào
 
-**Ý chính:** luyện theo hai hướng của định nghĩa. Dễ hiểu: đặt tên, quy ước, format, code review, static analysis (Checkstyle, Sonar, Error Prone). Dễ thay đổi: nguyên tắc thiết kế, design pattern, unit test, refactor.
+**Ý chính:** luyện theo hai vế của định nghĩa, và đừng thiết kế quá mức cần.
 
-**KISS** có hai vế: chia bài toán đủ nhỏ để hiểu, và **không over-engineering** (thiết kế quá mức cần). Một interface với đúng một implementation "để sau này mở rộng" thường không bao giờ hoàn vốn. Robert C. Martin: nếu Open-Closed là *mục tiêu* thì Dependency Inversion là *cơ chế chính*. OCP qua Strategy ở bài [design pattern qua refactor](/posts/design-pattern-qua-refactor), DIP ở bài [IoC và DI](/posts/ioc-va-dependency-injection); bài này chỉ áp SRP và OCP ở mức class.
+| Vế | Luyện bằng |
+| --- | --- |
+| Dễ hiểu | đặt tên, quy ước, format, code review, static analysis (Checkstyle, Sonar, Error Prone) |
+| Dễ thay đổi | nguyên tắc thiết kế, design pattern, unit test, refactor |
 
-::::deep[Cách luyện và trình tự viết code đề xuất]
+**KISS**: chia bài toán đủ nhỏ, và **không over-engineering**: interface có đúng một implementation "để sau này mở rộng" hiếm khi hoàn vốn.
+
+::::deep[Cách luyện, trình tự viết code, OCP và DIP]
+- Robert C. Martin: nếu Open-Closed là *mục tiêu* thì Dependency Inversion là *cơ chế chính*. OCP qua Strategy ở bài [design pattern qua refactor](/posts/design-pattern-qua-refactor), DIP ở bài [IoC và DI](/posts/ioc-va-dependency-injection); bài này chỉ áp SRP và OCP ở mức class.
 - **Đọc** code tốt (Spring Framework, Kafka client, Guava; ví dụ class `KafkaProducerMetrics` đọc một lượt là hiểu) và sách để có cảm nhận cái đẹp.
 - **Kỷ luật nhưng thực dụng.**
 - **Thực hành** với độ phức tạp thật: hiểu domain, sửa triệu chứng ngay khi thấy, refactor thường xuyên, pair programming.
@@ -175,30 +188,41 @@ Trình tự viết code:
 
 ## 4. Đặt tên
 
-**Ý chính:** tên là tài liệu duy nhất ai đọc code cũng đọc (Phil Karlton: hai việc khó nhất là invalidate cache và đặt tên). Tên tốt nói vai trò hoặc hành động, phân biệt bằng thuộc tính, và dùng một từ cho một khái niệm.
+**Ý chính:** tên nói vai trò hoặc hành động, phân biệt bằng thuộc tính, một từ cho một khái niệm.
 
-- **Có nghĩa**: class là danh từ chỉ vai trò (`DiscountCalculator`, không phải `DiscountManager`), method là động từ (`reserveSeat`).
-- **Phân biệt bằng thuộc tính**: `Cache` với `LocalCache`, `RemoteCache`; `CacheImpl` hay `ICache` không nói khác gì.
-- **Tránh tên mơ hồ**: `data`, `info`, `tmp`, `msg1`/`msg2` (có lẽ là `requestMessage`/`replyMessage`).
-- **Đọc thành tiếng được**: `generationTimestamp`, không phải `genymdhms`.
-- **Không tiền tố kiểu**: `strName`, `listUsers` thành sai khi kiểu đổi. Viết `users`, `ordersById`.
-- **Nhất quán từ vựng**: repository dùng `find` thì chỗ khác đừng `get` hay `fetch` cùng ý.
+| Quy tắc | Tồi | Tốt |
+| --- | --- | --- |
+| Class là danh từ chỉ vai trò, method là động từ | `DiscountManager` | `DiscountCalculator`, `reserveSeat` |
+| Phân biệt bằng thuộc tính | `CacheImpl`, `ICache` | `Cache` với `LocalCache`, `RemoteCache` |
+| Tránh tên mơ hồ | `data`, `info`, `tmp`, `msg1`/`msg2` | `requestMessage`/`replyMessage` |
+| Đọc thành tiếng được | `genymdhms` | `generationTimestamp` |
+| Không tiền tố kiểu | `strName`, `listUsers` | `users`, `ordersById` |
+| Nhất quán từ vựng | `find` ở repository, `get`/`fetch` chỗ khác | chỉ `find` |
 
 ### Ví dụ: `scope` và `isScope`
 
-**Ý chính:** hay gặp lời khuyên `boolean isScope = checkScope();` là đúng, `boolean scope = ...` là sai. `is` giúp đọc ra boolean, nhưng vẫn chưa nói scope **cái gì** và `true` nghĩa là **gì**.
+`boolean isScope = checkScope();` hay được khen hơn `boolean scope = ...`, nhưng vẫn chưa nói scope **cái gì**, `true` nghĩa là **gì**.
 
 :::pitfall[Method `checkX()` trả boolean không nói `true` nghĩa là gì]{level=mid}
-`checkScope()` có thể là "kiểm tra rồi ném exception", "true nếu hợp lệ" hoặc "true nếu có vấn đề"; người gọi phải mở code ra đọc. Đặt tên theo câu hỏi: `boolean withinScope = isWithinTokenScope(requiredScope);` hoặc `hasScope(token, "orders:write")`. Dành `check`/`validate` cho method trả `void` và ném exception khi vi phạm.
+Đặt theo câu hỏi: `boolean withinScope = isWithinTokenScope(requiredScope);` hoặc `hasScope(token, "orders:write")`. Dành `check`/`validate` cho method trả `void` và ném exception khi vi phạm.
 :::
+
+::::deep[Vì sao tên quan trọng]
+- Tên là tài liệu duy nhất ai đọc code cũng đọc. Phil Karlton: hai việc khó nhất là invalidate cache và đặt tên.
+- `CacheImpl` hay `ICache` không nói khác gì so với `Cache`.
+- Tiền tố kiểu thành sai khi kiểu đổi; `msg1`/`msg2` có lẽ là `requestMessage`/`replyMessage`.
+- `checkScope()` có thể là "kiểm tra rồi ném exception", "true nếu hợp lệ" hoặc "true nếu có vấn đề"; người gọi phải mở code ra đọc. `is` chỉ giúp đọc ra boolean.
+::::
 
 ## 5. Hàm
 
-**Ý chính:** hàm đọc từ trên xuống như kể chuyện, làm một việc, không vừa đổi trạng thái vừa trả lời. Con số "40 dòng, 3 tham số" chỉ là heuristic.
+**Ý chính:** hàm đọc từ trên xuống như kể chuyện, làm một việc, không vừa đổi trạng thái vừa trả lời.
 
-- **Stepdown rule**: hàm cấp cao ở trên, hàm nó gọi nằm ngay dưới; người đọc dừng ở mức chi tiết mình cần.
-- **Làm một việc** = một lý do để thay đổi. Không có side effect bất ngờ: `isValidPassword` không được tiện tay tạo session.
-- **CQS** (Command Query Separation): method hoặc *làm* (command, trả `void`), hoặc *trả lời* (query, không đổi trạng thái), không cả hai.
+| Quy tắc | Nghĩa |
+| --- | --- |
+| **Stepdown rule** | hàm cấp cao ở trên, hàm nó gọi nằm ngay dưới |
+| **Làm một việc** | một lý do để đổi; `isValidPassword` không tạo session |
+| **CQS** (Command Query Separation) | hoặc *làm* (command, trả `void`), hoặc *trả lời* (query, không đổi trạng thái) |
 
 ```java
 // Vi phạm CQS: tên nghe như query nhưng lại trừ kho
@@ -223,32 +247,44 @@ void reserve(String sku, int qty) {
 }
 ```
 
-`reserve` vẫn tự kiểm tra lại, vì hai thread có thể cùng thấy `hasStock` trả `true`. Cũng vì thế `Map.putIfAbsent`, `AtomicInteger.incrementAndGet`, `Queue.poll` cố ý gộp query và command: tách ra là có race condition giữa lúc hỏi và lúc làm. CQS là quy tắc cho code nghiệp vụ, không cho primitive đồng thời.
+`reserve` vẫn kiểm tra lại vì hai thread có thể cùng thấy `hasStock` trả `true`. `Map.putIfAbsent`, `AtomicInteger.incrementAndGet`, `Queue.poll` cố ý gộp hai việc để tránh race.
 
-- **Nhỏ**: quy tắc hay gặp là khoảng 40 dòng, một `switch`, tối đa 3 tham số. Hàm 60 dòng tuần tự không lồng có thể dễ đọc hơn năm hàm 12 dòng nhảy qua lại. Dấu hiệu thật cần tách: comment `// bước 2` chia khúc, hoặc lồng sâu. Hơn 3 tham số thì gom thành `record`.
-- **Ưu tiên hàm thuần** (cùng input cùng output, không đọc đồng hồ, không gọi database): test bằng một `assertEquals`, chạy song song an toàn. Mẫu: "lõi thuần, vỏ có I/O".
-- **Tránh lồng sâu**, cả `if` lẫn callback (mục 8).
-- **DRY** là về **tri thức**, không về **ký tự**: hai đoạn giống nhau nhưng đổi vì hai lý do khác nhau thì không phải trùng lặp.
+| Quy tắc | Ghi chú |
+| --- | --- |
+| **Nhỏ** | ~40 dòng, một `switch`, ≤ 3 tham số, hơn thì gom `record` |
+| **Ưu tiên hàm thuần** | cùng input cùng output; mẫu "lõi thuần, vỏ có I/O" |
+| **Tránh lồng sâu** | cả `if` lẫn callback (mục 8) |
+| **DRY** | về **tri thức**, không về **ký tự** |
 
 :::tradeoff[DRY và abstraction sai]{level=senior}
-- **Gộp sớm**: hai nơi gọi về sau cần khác nhau, hàm chung mọc cờ boolean và nhánh `if (isForAdmin)`, thành abstraction sai không ai dám sửa. Sandi Metz: trùng lặp rẻ hơn nhiều so với abstraction sai.
-- **Rule of three**: lần hai thấy trùng thì ghi nhận, lần ba mới gộp, khi đủ ví dụ để thấy phần chung thật.
-- **Luôn gộp ngay**: hằng số và quy tắc nghiệp vụ (ngưỡng vận chuyển, công thức thuế), vì để lặp là change amplification chắc chắn.
+- **Gộp sớm**: hàm chung mọc cờ boolean, nhánh `if (isForAdmin)`.
+- **Rule of three**: lần ba mới gộp, khi thấy phần chung thật.
+- **Luôn gộp ngay**: hằng số và quy tắc nghiệp vụ (ngưỡng vận chuyển, công thức thuế).
 :::
+
+::::deep[Kích thước hàm, hàm thuần và DRY]
+- Stepdown rule cho người đọc dừng ở mức chi tiết mình cần. Không có side effect bất ngờ.
+- Tách query và command của primitive đồng thời là có race condition giữa lúc hỏi và lúc làm; CQS không dành cho primitive đồng thời.
+- "40 dòng, tối đa 3 tham số" chỉ là heuristic: hàm 60 dòng tuần tự không lồng có thể dễ đọc hơn năm hàm 12 dòng nhảy qua lại. Dấu hiệu thật cần tách: comment `// bước 2` chia khúc, hoặc lồng sâu.
+- Hàm thuần không đọc đồng hồ, không gọi database: test bằng một `assertEquals`, chạy song song an toàn.
+- Hai đoạn giống nhau nhưng đổi vì hai lý do khác nhau thì không phải trùng lặp.
+- Gộp sớm hỏng vì hai nơi gọi về sau cần khác nhau, thành abstraction sai không ai dám sửa. Sandi Metz: trùng lặp rẻ hơn nhiều so với abstraction sai.
+- Rule of three: lần hai thấy trùng thì ghi nhận. Hằng số nghiệp vụ gộp ngay vì để lặp là change amplification chắc chắn.
+::::
 
 ## 6. Class
 
-**Ý chính:** class nhỏ, một trách nhiệm; thử đặt tên là cách kiểm tra rẻ nhất. Thêm biến thể mới bằng class anh em, không bằng kế thừa class cũ.
+**Ý chính:** class một trách nhiệm (thử đặt tên là biết); biến thể mới là class anh em.
 
-**SRP qua cái tên.** Tên tự nhiên nhất là `OrderManager`, `OrderHelper` hoặc cần chữ "And" thì class ôm nhiều việc. Lấy ví dụ class `A` (hằng số `DOMAIN`, `PORT`, field `static String name` thay đổi được, `method1()` đến `method4()`) không đặt được tên tốt vì không có trách nhiệm rõ.
+**SRP qua cái tên:** tên tự nhiên nhất là `OrderManager`, `OrderHelper` hoặc cần chữ "And" thì class ôm nhiều việc.
 
-**Open-Closed: tổ chức để đón thay đổi.** Ví dụ: class `A` đang sinh `SELECT`, giờ cần sinh `UPDATE`; cách giải hay gặp là `B extends A`.
+**Open-Closed:** class `A` đang sinh `SELECT`, giờ cần sinh `UPDATE`; cách giải hay gặp là `B extends A`.
 
 :::pitfall[Thêm loại câu lệnh SQL bằng cách cho class mới kế thừa class cũ]{level=mid}
-`UpdateGenerator extends SelectGenerator` nói "bộ sinh UPDATE **là một** bộ sinh SELECT": sai nghĩa và phá Liskov Substitution, vì chỗ nhận `SelectGenerator` giờ có thể nhận object sinh `UPDATE`. Class con còn thừa hưởng thứ của SELECT (cột, `ORDER BY`, `LIMIT`). Ví dụ gốc trong *Clean Code* của Robert C. Martin là lớp cha trừu tượng `Sql` với các class **anh em** `SelectSql`, `UpdateSql`, `InsertSql`: thêm loại câu lệnh là thêm một class anh em, không sửa class cũ.
+`UpdateGenerator extends SelectGenerator` nói "UPDATE **là một** SELECT": sai nghĩa, phá Liskov Substitution. *Clean Code* dùng lớp cha `Sql` với class **anh em** `SelectSql`, `UpdateSql`, `InsertSql`.
 :::
 
-Trong Java 21, cách gọn nhất là `sealed interface` (interface chỉ cho phép một danh sách class cài đặt cố định) cộng `record`:
+Java 21 gọn nhất là `sealed interface` (chỉ cho một danh sách class cài đặt cố định) cộng `record`:
 
 ```java
 sealed interface SqlStatement permits Select, Update {
@@ -277,7 +313,14 @@ record Update(String table, Map<String, String> assignments, String where) imple
 }
 ```
 
-`Update` tự từ chối thiếu `WHERE` trong compact constructor. Rẽ nhánh theo loại thì dùng `switch (statement) { case Select s -> ...; case Update u -> ...; }`, không cần `default`. Thêm `Delete` thì compiler báo lỗi ở mọi `switch` chưa xử lý: change amplification có compiler chỉ đường, thay vì unknown unknowns.
+Thêm `Delete` thì compiler chỉ ra mọi `switch` chưa xử lý, thay vì unknown unknowns.
+
+::::deep[Class A, Liskov và switch theo pattern]
+- Ví dụ class `A` (hằng số `DOMAIN`, `PORT`, field `static String name` thay đổi được, `method1()` đến `method4()`) không đặt được tên tốt vì không có trách nhiệm rõ.
+- Phá Liskov vì chỗ nhận `SelectGenerator` giờ có thể nhận object sinh `UPDATE`. Class con còn thừa hưởng thứ của SELECT (cột, `ORDER BY`, `LIMIT`).
+- Thêm `Delete` là change amplification có compiler chỉ đường. Ví dụ gốc trong *Clean Code* của Robert C. Martin: `Sql` là lớp cha trừu tượng; thêm loại câu lệnh là thêm một class anh em, không sửa class cũ.
+- `Update` tự từ chối thiếu `WHERE` trong compact constructor. Rẽ nhánh theo loại thì dùng `switch (statement) { case Select s -> ...; case Update u -> ...; }`, không cần `default`.
+::::
 
 ::::deep[Sealed hay interface mở: expression problem]
 :::tradeoff[Sealed interface hay interface mở cho các biến thể]{level=senior}
@@ -289,9 +332,9 @@ record Update(String table, Map<String, String> assignments, String where) imple
 
 ## 7. Giữ một mức trừu tượng trong mỗi hàm
 
-**Ý chính:** mọi câu lệnh trong một hàm nên ở cùng một mức trừu tượng (SLAP, Single Level of Abstraction Principle). Hàm chính nói bằng ngôn ngữ nghiệp vụ, chi tiết kỹ thuật nằm một tầng dưới.
+**Ý chính:** mọi câu lệnh trong hàm cùng một mức trừu tượng (SLAP, Single Level of Abstraction Principle).
 
-Lấy ví dụ hàm `createPizza` dài: tạo đế, chọn topping theo loại, vòng lặp chờ lò đủ nóng, nướng, đóng hộp, cắt bánh, tất cả một khối. Sau refactor, hàm chính còn ba bước:
+Hàm `createPizza` dài (tạo đế, chọn topping theo loại, chờ lò đủ nóng, nướng, đóng hộp, cắt bánh) sau refactor còn ba bước:
 
 ```java
 static Pizza createPizza(Order order) {
@@ -308,7 +351,7 @@ static Pizza prepare(Order order) {
 }
 ```
 
-Nhiệt độ và vòng chờ lò nằm trong `bake`. Giống mục lục sách: ghi tên chương, không chép nội dung chương vào.
+Nhiệt độ và vòng chờ lò nằm trong `bake`, như mục lục chỉ ghi tên chương.
 
 ## 8. Làm phẳng luồng điều khiển
 
@@ -316,9 +359,7 @@ Nhiệt độ và vòng chờ lò nằm trong `bake`. Giống mục lục sách:
 
 ### Guard clause: xử lý trường hợp biên trước
 
-**Ý chính:** guard clause là kiểm tra ở đầu hàm rồi return hoặc ném exception ngay, thay cho chuỗi `if / else if / else` giấu happy path trong `else`.
-
-Ví dụ hàm `createBooking` bằng Java:
+Kiểm tra ở đầu hàm rồi return hoặc ném ngay, thay chuỗi `if / else if / else` giấu happy path trong `else`.
 
 ```java
 // Trước: happy path bị đẩy vào else, lỗi chỉ được in ra rồi trả null
@@ -342,14 +383,17 @@ public Booking createBooking(User user, Seat seat) {
 ```
 
 :::pitfall[Guard clause ném `RuntimeException` chung chung thì người gọi không xử lý được]{level=mid}
-Một bản "sau" hay gặp ném `new RuntimeException("User is not active")`. Luồng phẳng, nhưng người gọi (hay `@RestControllerAdvice`) không phân biệt lỗi nghiệp vụ với bug, nên không trả được 409 cho "ghế đã đặt", 500 cho lỗi thật. Dùng exception theo domain (`SeatAlreadyBookedException`) mang dữ liệu có cấu trúc. Thêm nữa: `== false`, `== true` với boolean là thừa và dễ gõ nhầm thành `=`; viết `!user.active()`.
+Ném `new RuntimeException("User is not active")` thì `@RestControllerAdvice` không phân biệt lỗi nghiệp vụ với bug, không trả được 409. Dùng exception theo domain (`SeatAlreadyBookedException`).
 :::
+
+::::deep[Mã lỗi và so sánh boolean]
+- Bản "sau" hay gặp ném `RuntimeException`. Exception theo domain mang dữ liệu có cấu trúc. Exception chung chung làm mất ranh giới: 409 cho "ghế đã đặt", 500 cho lỗi thật. Luồng vẫn phẳng, nhưng người gọi không xử lý được.
+- `== false`, `== true` với boolean là thừa và dễ gõ nhầm thành `=`; viết `!user.active()`.
+::::
 
 ### Giảm số cấu trúc người đọc phải giữ trong đầu
 
-**Ý chính:** tách phần rẽ nhánh ra hàm phụ có tên. Tổng không giảm nhiều, nhưng **mỗi chỗ** người đọc nhìn vào nhỏ hơn.
-
-Hai kỹ thuật nữa: tách điều kiện dài thành method có tên (`isEligibleForRefund(order)`), thay chuỗi `if / else if` trên một biến bằng `switch` biểu thức. Refactor luồng điều khiển nên luôn kèm phép so sánh tự động cũ với mới.
+Tách rẽ nhánh ra hàm phụ có tên: tổng không giảm, nhưng **mỗi chỗ** nhìn vào nhỏ hơn. Điều kiện dài thành method có tên (`isEligibleForRefund(order)`); chuỗi `if / else if` trên một biến thành `switch` biểu thức.
 
 ::::deep[Ví dụ từ Google Testing Blog: vòng lặp phòng khách sạn]
 Theo bài "Write Clean Code to Reduce Cognitive Load" (Google Testing Blog, 2023): vòng `while` chứa `if / else if` và một `if` có `break` (5 cấu trúc, 9 cạnh) khó nhớ hơn vòng lặp gọi một hàm phụ (3 cấu trúc, 5 cạnh) cộng hàm phụ (2 cấu trúc, 4 cạnh). Ví dụ tương tự:
@@ -387,10 +431,18 @@ static Optional<String> comfortAction(Room room) {
 ```
 
 Mình chạy hai phiên bản trên 2.000 bộ phòng sinh ngẫu nhiên và so sánh: giống nhau hoàn toàn.
+
+Refactor luồng điều khiển nên luôn kèm phép so sánh tự động cũ với mới.
 ::::
 
 :::til[Cognitive complexity khác cyclomatic complexity]{level=mid}
-**Cyclomatic complexity** (McCabe, 1976) đếm số đường đi độc lập: mỗi `if`, `case`, `&&` cộng một. Nó ước **số test cần có**, nhưng chấm `switch` 10 nhánh phẳng ngang 10 `if` lồng nhau. **Cognitive complexity** (SonarSource, 2017) đo **độ khó đọc**: mỗi cấu trúc cộng một, **cộng thêm theo độ sâu lồng**; `else if` và chuỗi `&&` cùng loại chỉ tính một lần. Rule `java:S3776` của Sonar mặc định cảnh báo khi vượt 15; đặt ngưỡng này trong CI biến "đừng lồng sâu" thành kiểm tra tự động.
+| | Cyclomatic (McCabe, 1976) | Cognitive (SonarSource, 2017) |
+| --- | --- | --- |
+| Đếm | đường đi độc lập: mỗi `if`, `case`, `&&` +1 | mỗi cấu trúc +1, **cộng thêm theo độ sâu lồng** |
+| Đo | **số test cần có** | **độ khó đọc** |
+| Lưu ý | `switch` 10 nhánh phẳng = 10 `if` lồng | `else if`, chuỗi `&&` tính một lần |
+
+Rule `java:S3776` của Sonar cảnh báo khi vượt 15; đặt trong CI để "đừng lồng sâu" thành kiểm tra tự động.
 :::
 
 ## Bài tập
@@ -473,11 +525,12 @@ Có **một thay đổi hành vi có chủ đích**: giỏ null giờ ném `Null
 
 ## Ghi nhớ
 
-- Giải thích được vì sao code bẩn chỉ rẻ trong vài tuần đầu, và bốn chữ "-able".
-- Kể được ba triệu chứng của độ phức tạp và vì sao thiếu nhất quán sinh ra unknown unknowns.
-- Biết đặt tên boolean theo câu hỏi, và vì sao `checkX()` trả boolean là tên tồi.
-- Giải thích được CQS và vì sao `putIfAbsent` cố ý vi phạm nó.
-- Biết khi nào gộp code trùng (rule of three, hằng số gộp ngay) và khi nào dùng `sealed interface` thay vì kế thừa.
+- [ ] Code bẩn chỉ rẻ vài tuần đầu; clean code để giảm chi phí thay đổi.
+- [ ] Ba triệu chứng: change amplification, cognitive load, unknown unknowns; nhất quán hơn "đúng nhất".
+- [ ] Đặt tên boolean theo câu hỏi; `checkX()` trả boolean là tên tồi.
+- [ ] CQS cho code nghiệp vụ; `putIfAbsent` cố ý gộp hai việc để tránh race.
+- [ ] DRY là tri thức: rule of three, hằng số nghiệp vụ gộp ngay.
+- [ ] Biến thể mới là class anh em (`sealed interface`); guard clause ném exception theo domain.
 
 ## Từ vựng tiếng Anh
 

@@ -1,6 +1,6 @@
 ---
 title: "Clean code: why it matters, naming, functions and control flow"
-description: "Clean code seen as the cost of change: Ousterhout's three symptoms of complexity, naming, small single-purpose functions, SRP/OCP class design with sealed interfaces, one level of abstraction per function, guard clauses and lower cognitive complexity."
+description: "Clean code as the cost of change: Ousterhout's three symptoms of complexity, naming, single-purpose functions, SRP/OCP with sealed interfaces, one level of abstraction, guard clauses and cognitive complexity."
 date: 2026-11-18
 area: oop-design
 level: mid
@@ -11,18 +11,18 @@ tags: [clean-code, naming, guard-clause, cognitive-complexity, single-responsibi
 
 > **Clean code** series: **1. Naming, functions and control flow** · [2. Error handling, boundaries and refactoring](/en/posts/clean-code-loi-boundary-va-refactor)
 
-Everyone recognises clean code when they see it; the hard part is turning that gut feeling into rules a whole team can apply, and knowing when **not** to follow them. This post goes from the economics, through where messy code comes from (complexity), to naming, functions, classes and control flow. [Part 2](/en/posts/clean-code-loi-boundary-va-refactor) covers error handling, boundaries, tests and a full refactoring session.
+The hard part is not recognising clean code but turning that gut feeling into rules a whole team can apply, and knowing when **not** to follow them. This post goes from cost, through complexity, to naming, functions, classes and control flow; [part 2](/en/posts/clean-code-loi-boundary-va-refactor) covers errors, boundaries and refactoring.
 
 :::summary
-- Clean code = code that is **easy to understand** and **easy to change**. Dirty code is only cheaper for the first few weeks; then the cost per change grows almost exponentially.
-- Complexity (Ousterhout) has three symptoms: change amplification, cognitive load, unknown unknowns (the worst). Causes: dependencies and obscurity.
-- Name things after the question the value answers (`hasScope`, not `checkScope`). One word per concept.
-- A function does one thing and follows CQS (either change state or answer). Exception: atomic operations like `putIfAbsent`.
-- DRY is about knowledge, not characters. #1 trap: merging too early creates a wrong abstraction full of boolean flags; use the rule of three.
+- Clean code = **easy to understand** and **easy to change**; dirty code is only cheaper for a few weeks.
+- Complexity comes from dependencies and obscurity; its worst symptom is unknown unknowns.
+- Name things after the question the value answers (`hasScope`, not `checkScope`).
+- A function does one thing and follows CQS, except atomic operations like `putIfAbsent`.
+- DRY is about knowledge, not characters; merging too early creates a wrong abstraction.
 - Add variants as sibling classes (`sealed interface` + `record`), not by subclassing the old class.
-- Guard clauses flatten the flow; throw domain exceptions, not a generic `RuntimeException`.
+- Guard clauses flatten the flow and throw domain exceptions, not a generic `RuntimeException`.
 
-**Picture it:** code is a shared kitchen: cleaning up after each meal takes minutes, letting it pile up means every meal starts with cleaning.
+**Picture it:** a shared kitchen: cleaning up right away takes minutes, letting it pile up means every meal starts with cleaning.
 :::
 
 ::::sheet
@@ -100,18 +100,14 @@ return new Booking(user.id(), seat.number());
 
 ## 1. Why clean code
 
-**Key idea:** because of the cost of change. Quick-and-dirty code is cheaper for a few weeks, then every feature costs more and breaks more things nearby; that is the shared root of too many bugs and slow time to market.
+**Key idea:** the cost of change: clean code grows close to linearly, dirty code almost exponentially, and the curves cross after weeks.
 
-The cost of clean code grows close to linearly, dirty code almost exponentially; the curves cross after weeks, not years. Brian Foote and Joseph Yoder: if you think good architecture is expensive, try bad architecture.
-
-In concrete terms, four "-ables":
-
-- **Readable**: a newcomer understands a function without asking the author.
-- **Maintainable**: changing one business rule touches one place.
-- **Testable**: the logic can be tested without a database, Kafka or a real clock.
-- **Scalable** (as a codebase): adding people and features does not slow everyone down.
-
-The end goal, as in Robert C. Martin's clean architecture, is to **minimise the human effort** needed to build and maintain the system; clean code is only a means.
+| The "-ables" | Meaning |
+| --- | --- |
+| **Readable** | a newcomer understands a function without asking the author |
+| **Maintainable** | changing one business rule touches one place |
+| **Testable** | logic can be tested without a database, Kafka or a real clock |
+| **Scalable** (as a codebase) | adding people and features does not slow everyone down |
 
 ::::deep[When clean code meets performance or deadlines]
 :::tradeoff[Clean code, performance and time to market]{level=mid}
@@ -121,11 +117,15 @@ The end goal, as in Robert C. Martin's clean architecture, is to **minimise the 
 :::
 ::::
 
+::::deep[The economics of dirty code]
+- Quick-and-dirty code is cheaper for a few weeks, then every feature costs more and breaks more things nearby; that is the shared root of too many bugs and slow time to market. The cost curves cross after weeks, not years.
+- Brian Foote and Joseph Yoder: if you think good architecture is expensive, try bad architecture.
+- The end goal, as in Robert C. Martin's clean architecture, is to **minimise the human effort** needed to build and maintain the system; clean code is only a means.
+::::
+
 ## 2. Where messy code comes from: complexity
 
-**Key idea:** for John Ousterhout (*A Philosophy of Software Design*), complexity is anything that makes code hard to understand or modify. It comes from dependencies and obscurity, and shows up as three symptoms.
-
-The second root is subjective: a **missing sense of beauty** (not asking "why", not reading code).
+**Key idea:** complexity comes from dependencies and obscurity, and shows up as three symptoms.
 
 ```mermaid
 graph TD
@@ -143,23 +143,36 @@ graph TD
 
 | | Meaning | Example |
 | --- | --- | --- |
-| **Dependencies** (cause) | code can't be understood or changed in isolation | the free-shipping threshold `500_000` hard-coded in a controller, the pricing service and an email template |
-| **Obscurity** (cause) | important information is not obvious | a `status` field of type `int`; nobody remembers what `3` means |
-| **Change amplification** | a simple change needs edits in many places | changing the threshold means editing three files |
-| **Cognitive load** | you must hold too much in your head to change safely | call order, which flag is set where, which field can be null |
-| **Unknown unknowns** | you don't know what you need to know (the worst) | two weeks later you find a fourth place using the old constant |
+| **Dependencies** (cause) | can't be changed in isolation | threshold `500_000` hard-coded in three places |
+| **Obscurity** (cause) | important information is hidden | `status` of type `int`; nobody remembers what `3` means |
+| **Change amplification** | a simple change touches many places | changing the threshold edits three files |
+| **Cognitive load** | too much to hold in your head to change safely | call order, which flag is set, which field can be null |
+| **Unknown unknowns** | you don't know what you need to know | two weeks later you find a fourth place |
 
 :::pitfall[Inconsistency breeds unknown unknowns]{level=mid}
-When one concept is handled two ways (half the codebase uses `BigDecimal` for money, half `double`; half `findBy`, half `getBy` with different semantics), readers can't reason from one place to another; every case they forget to check is a bug. Rule: inside one codebase, **consistency beats "most correct"**. To change a convention, change it everywhere or draw a clear boundary.
+Half uses `BigDecimal` for money, half `double`; half `findBy`, half `getBy`. Inside one codebase, **consistency beats "most correct"**.
 :::
+
+::::deep[Ousterhout's definition and the subjective root]
+- John Ousterhout (*A Philosophy of Software Design*): complexity is anything that makes code hard to understand or modify. Dependencies means code can't be understood or changed in isolation.
+- The second root is subjective: a **missing sense of beauty** (not asking "why", not reading code).
+- Threshold example: `500_000` hard-coded in a controller, the pricing service and an email template; unknown unknowns example: a fourth place using the old constant. Cognitive load: call order, which flag is set where, which field can be null.
+- When one concept is handled two ways, readers can't reason from one place to another; when `findBy` and `getBy` have different semantics, every case they forget to check is a bug. To change a convention, change it everywhere or draw a clear boundary.
+::::
 
 ## 3. How to practise
 
-**Key idea:** practise along the two halves of the definition. Easy to understand: naming, conventions, formatting, code review, static analysis (Checkstyle, Sonar, Error Prone). Easy to change: design principles, design patterns, unit tests, refactoring.
+**Key idea:** practise along the two halves of the definition, and don't build more than you need.
 
-**KISS** has two halves: break the problem into pieces small enough to understand, and **don't over-engineer** (build more than you need). An interface with a single implementation "for future extension" rarely pays for itself. Robert C. Martin: if Open-Closed is the *goal*, Dependency Inversion is the *primary mechanism*. OCP through Strategy is in [design patterns through refactoring](/en/posts/design-pattern-qua-refactor), DIP in [IoC and DI](/en/posts/ioc-va-dependency-injection); this post only applies SRP and OCP at class level.
+| Half | Practise with |
+| --- | --- |
+| Easy to understand | naming, conventions, formatting, code review, static analysis (Checkstyle, Sonar, Error Prone) |
+| Easy to change | design principles, design patterns, unit tests, refactoring |
 
-::::deep[How to practise, and a suggested coding routine]
+**KISS**: break the problem into small pieces, and **don't over-engineer**: an interface with a single implementation "for future extension" rarely pays for itself.
+
+::::deep[Practice, a coding routine, OCP and DIP]
+- Robert C. Martin: if Open-Closed is the *goal*, Dependency Inversion is the *primary mechanism*. OCP through Strategy is in [design patterns through refactoring](/en/posts/design-pattern-qua-refactor), DIP in [IoC and DI](/en/posts/ioc-va-dependency-injection); this post only applies SRP and OCP at class level.
 - **Read** good code (Spring Framework, the Kafka client, Guava; the `KafkaProducerMetrics` class reads in one pass) and books to build a sense of beauty.
 - **Be disciplined but pragmatic.**
 - **Practise** on real complexity: learn the domain, fix symptoms as soon as you see them, refactor often, pair program.
@@ -175,30 +188,41 @@ The coding routine:
 
 ## 4. Naming
 
-**Key idea:** names are the only documentation every reader actually reads (Phil Karlton: the two hard things are cache invalidation and naming). Good names state a role or an action, distinguish by attribute, and use one word per concept.
+**Key idea:** names state a role or an action, distinguish by attribute, and use one word per concept.
 
-- **Meaningful**: classes are nouns describing a role (`DiscountCalculator`, not `DiscountManager`), methods are verbs (`reserveSeat`).
-- **Distinguish by attribute**: `Cache` with `LocalCache`, `RemoteCache`; `CacheImpl` or `ICache` says nothing about the difference.
-- **Avoid vague names**: `data`, `info`, `tmp`, `msg1`/`msg2` (probably `requestMessage`/`replyMessage`).
-- **Pronounceable**: `generationTimestamp`, not `genymdhms`.
-- **No type prefixes**: `strName`, `listUsers` become lies when the type changes. Write `users`, `ordersById`.
-- **Consistent vocabulary**: if repositories use `find`, don't use `get` or `fetch` elsewhere for the same thing.
+| Rule | Poor | Good |
+| --- | --- | --- |
+| Classes are role nouns, methods are verbs | `DiscountManager` | `DiscountCalculator`, `reserveSeat` |
+| Distinguish by attribute | `CacheImpl`, `ICache` | `Cache` with `LocalCache`, `RemoteCache` |
+| Avoid vague names | `data`, `info`, `tmp`, `msg1`/`msg2` | `requestMessage`/`replyMessage` |
+| Pronounceable | `genymdhms` | `generationTimestamp` |
+| No type prefixes | `strName`, `listUsers` | `users`, `ordersById` |
+| Consistent vocabulary | `find` in repositories, `get`/`fetch` elsewhere | only `find` |
 
 ### Example: `scope` vs `isScope`
 
-**Key idea:** a common rule calls `boolean isScope = checkScope();` good and `boolean scope = ...` bad. `is` tells you it's a boolean, but still not scope of **what**, or what `true` **means**.
+`boolean isScope = checkScope();` is often praised over `boolean scope = ...`, but it still doesn't say scope of **what**, or what `true` **means**.
 
 :::pitfall[A boolean `checkX()` method doesn't say what `true` means]{level=mid}
-`checkScope()` could mean "validate and throw", "true if valid" or "true if there is a problem"; callers have to open the code. Name it after the question: `boolean withinScope = isWithinTokenScope(requiredScope);` or `hasScope(token, "orders:write")`. Keep `check`/`validate` for methods that return `void` and throw on violation.
+Name it after the question: `boolean withinScope = isWithinTokenScope(requiredScope);` or `hasScope(token, "orders:write")`. Keep `check`/`validate` for methods that return `void` and throw on violation.
 :::
+
+::::deep[Why names matter]
+- Names are the only documentation every reader actually reads. Phil Karlton: the two hard things are cache invalidation and naming.
+- `CacheImpl` or `ICache` says nothing about the difference from `Cache`.
+- Type prefixes become lies when the type changes; `msg1`/`msg2` are probably `requestMessage`/`replyMessage`.
+- `checkScope()` could mean "validate and throw", "true if valid" or "true if there is a problem"; callers have to open the code. `is` only tells you it's a boolean.
+::::
 
 ## 5. Functions
 
-**Key idea:** a function reads top to bottom like a story, does one thing, and never both changes state and answers. "40 lines, 3 parameters" is only a heuristic.
+**Key idea:** a function reads top to bottom like a story, does one thing, and never both changes state and answers.
 
-- **Stepdown rule**: high-level functions first, the functions they call right below; readers stop at the detail level they need.
-- **Do one thing** = one reason to change. No surprising side effects: `isValidPassword` must not quietly create a session.
-- **CQS** (Command Query Separation): a method either *does* something (a command, returns `void`) or *answers* something (a query, changes no state), never both.
+| Rule | Meaning |
+| --- | --- |
+| **Stepdown rule** | high-level functions first, the functions they call right below |
+| **Do one thing** | one reason to change; `isValidPassword` doesn't create a session |
+| **CQS** (Command Query Separation) | either *does* (a command, returns `void`) or *answers* (a query, changes no state) |
 
 ```java
 // Breaks CQS: sounds like a query but decrements stock
@@ -223,32 +247,44 @@ void reserve(String sku, int qty) {
 }
 ```
 
-`reserve` still re-checks, because two threads can both see `hasStock` return `true`. That is also why `Map.putIfAbsent`, `AtomicInteger.incrementAndGet` and `Queue.poll` deliberately combine query and command: splitting them creates a race between asking and acting. CQS is a rule for business code, not for concurrency primitives.
+`reserve` still re-checks, because two threads can both see `hasStock` return `true`. `Map.putIfAbsent`, `AtomicInteger.incrementAndGet` and `Queue.poll` deliberately combine both to avoid races.
 
-- **Small**: the usual rule is about 40 lines, one `switch`, at most 3 parameters. A 60-line sequential function with no nesting can be easier to read than five 12-line functions that jump around. Real signals to split: `// step 2` comments carving the body into chunks, or deep nesting. More than 3 parameters usually want a `record`.
-- **Prefer pure functions** (same input, same output, no clock, no database): one-line `assertEquals` tests, safe in parallel. The shape: "functional core, imperative shell".
-- **Avoid deep nesting**, of both `if`s and callbacks (section 8).
-- **DRY** is about **knowledge**, not **characters**: two identical snippets that change for different reasons are not duplication.
+| Rule | Note |
+| --- | --- |
+| **Small** | ~40 lines, one `switch`, ≤ 3 parameters, more wants a `record` |
+| **Prefer pure functions** | same input, same output; "functional core, imperative shell" |
+| **Avoid deep nesting** | of both `if`s and callbacks (section 8) |
+| **DRY** | about **knowledge**, not **characters** |
 
 :::tradeoff[DRY and the wrong abstraction]{level=senior}
-- **Merge early**: later the two callers need different things, the shared function grows boolean flags and `if (isForAdmin)` branches, and becomes a wrong abstraction nobody dares touch. Sandi Metz: duplication is far cheaper than the wrong abstraction.
-- **Rule of three**: note the duplication the second time, merge on the third, when you have enough examples to see what is truly shared.
-- **Always merge immediately**: constants and business rules (shipping threshold, tax formula), because duplicating them is guaranteed change amplification.
+- **Merge early**: the shared function grows boolean flags and `if (isForAdmin)` branches.
+- **Rule of three**: merge on the third occurrence, when you see what is truly shared.
+- **Always merge immediately**: constants and business rules (shipping threshold, tax formula).
 :::
+
+::::deep[Function size, pure functions and DRY]
+- The stepdown rule lets readers stop at the detail level they need. No surprising side effects.
+- Splitting query and command in a concurrency primitive creates a race between asking and acting; CQS is a rule for business code, not for concurrency primitives.
+- "40 lines, at most 3 parameters" is only a heuristic: a 60-line sequential function with no nesting can be easier to read than five 12-line functions that jump around. Real signals to split: `// step 2` comments carving the body into chunks, or deep nesting.
+- Pure functions read no clock and call no database: one-line `assertEquals` tests, safe in parallel.
+- Two identical snippets that change for different reasons are not duplication.
+- Merging early fails because the two callers later need different things, leaving a wrong abstraction nobody dares touch. Sandi Metz: duplication is far cheaper than the wrong abstraction.
+- Rule of three: note the duplication the second time. Business constants merge immediately because duplicating them is guaranteed change amplification.
+::::
 
 ## 6. Classes
 
-**Key idea:** small classes with one responsibility; trying to name the class is the cheapest test. Add new variants as sibling classes, not by subclassing the old one.
+**Key idea:** one responsibility per class (try naming it); new variants are sibling classes.
 
-**SRP through the name.** If the most natural name is `OrderManager`, `OrderHelper` or needs an "And", the class does too much. Take a class `A` (constants `DOMAIN`, `PORT`, a mutable `static String name` field, `method1()` to `method4()`) can't get a good name because it has no clear responsibility.
+**SRP through the name:** if the most natural name is `OrderManager`, `OrderHelper` or needs an "And", the class does too much.
 
-**Open-Closed: organising for change.** Example: class `A` generates `SELECT` statements, now we need `UPDATE`; the obvious solution is `B extends A`.
+**Open-Closed:** class `A` generates `SELECT` statements, now we need `UPDATE`; the obvious solution is `B extends A`.
 
 :::pitfall[Adding a SQL statement type by subclassing the existing generator]{level=mid}
-`UpdateGenerator extends SelectGenerator` says "an UPDATE generator **is a** SELECT generator": wrong in meaning and a Liskov Substitution violation, because anything that accepts a `SelectGenerator` can now receive an object that emits `UPDATE`. The subclass also inherits SELECT-only things (columns, `ORDER BY`, `LIMIT`). The original example in Robert C. Martin's *Clean Code* is an abstract `Sql` base class with **sibling** subclasses `SelectSql`, `UpdateSql`, `InsertSql`: a new statement type is a new sibling, and existing classes stay untouched.
+`UpdateGenerator extends SelectGenerator` says "an UPDATE **is a** SELECT": wrong in meaning, and a Liskov Substitution violation. *Clean Code* uses a base class `Sql` with **sibling** classes `SelectSql`, `UpdateSql`, `InsertSql`.
 :::
 
-In Java 21 the most compact way is a `sealed interface` (an interface that allows only a fixed list of implementing classes) plus `record`s:
+In Java 21 the most compact way is a `sealed interface` (only a fixed list of implementing classes) plus `record`s:
 
 ```java
 sealed interface SqlStatement permits Select, Update {
@@ -277,7 +313,14 @@ record Update(String table, Map<String, String> assignments, String where) imple
 }
 ```
 
-`Update` rejects a missing `WHERE` in its own compact constructor. To branch on the type, use `switch (statement) { case Select s -> ...; case Update u -> ...; }` with no `default`. Add `Delete` and the compiler flags every `switch` that doesn't handle it: change amplification with the compiler as your guide, instead of unknown unknowns.
+Add `Delete` and the compiler points at every `switch` that doesn't handle it, instead of unknown unknowns.
+
+::::deep[Class A, Liskov and pattern-matching switch]
+- A class `A` (constants `DOMAIN`, `PORT`, a mutable `static String name` field, `method1()` to `method4()`) can't get a good name because it has no clear responsibility.
+- It breaks Liskov because anything that accepts a `SelectGenerator` can now receive an object that emits `UPDATE`. The subclass also inherits SELECT-only things (columns, `ORDER BY`, `LIMIT`).
+- Adding `Delete` is change amplification with the compiler as your guide. The original example in Robert C. Martin's *Clean Code*: `Sql` is an abstract base class; a new statement type is a new sibling, and existing classes stay untouched.
+- `Update` rejects a missing `WHERE` in its own compact constructor. To branch on the type, use `switch (statement) { case Select s -> ...; case Update u -> ...; }` with no `default`.
+::::
 
 ::::deep[Sealed or open interface: the expression problem]
 :::tradeoff[Sealed interface or open interface for variants]{level=senior}
@@ -289,9 +332,9 @@ record Update(String table, Map<String, String> assignments, String where) imple
 
 ## 7. One level of abstraction per function
 
-**Key idea:** every statement in a function should sit at the same level of abstraction (SLAP, Single Level of Abstraction Principle). The main function speaks the business language; technical detail lives one level down.
+**Key idea:** every statement in a function sits at the same level of abstraction (SLAP, Single Level of Abstraction Principle).
 
-Take a long `createPizza` function: make the base, choose toppings by kind, loop until the oven is hot, bake, box, slice, all in one block. After refactoring, the main function has three steps:
+A long `createPizza` function (make the base, choose toppings by kind, wait for the oven, bake, box, slice) shrinks to three steps:
 
 ```java
 static Pizza createPizza(Order order) {
@@ -308,7 +351,7 @@ static Pizza prepare(Order order) {
 }
 ```
 
-Oven temperatures and the wait loop live in `bake`. Like a book's table of contents: it lists chapter titles, not the chapters' text.
+Oven temperatures and the wait loop live in `bake`, like a table of contents that lists only chapter titles.
 
 ## 8. Flattening control flow
 
@@ -316,9 +359,7 @@ Oven temperatures and the wait loop live in `bake`. Like a book's table of conte
 
 ### Guard clauses: handle the edge cases first
 
-**Key idea:** a guard clause checks an edge case at the top and returns or throws immediately, replacing an `if / else if / else` chain that hides the happy path in the `else`.
-
-A `createBooking` example in Java:
+Check at the top and return or throw immediately, instead of an `if / else if / else` chain that hides the happy path in the `else`.
 
 ```java
 // Before: happy path pushed into else, errors only printed, then null returned
@@ -342,14 +383,17 @@ public Booking createBooking(User user, Seat seat) {
 ```
 
 :::pitfall[Guard clauses that throw a generic `RuntimeException` leave callers helpless]{level=mid}
-A common "after" version throws `new RuntimeException("User is not active")`. The flow is flat, but the caller (or a `@RestControllerAdvice`) can't tell a business rule violation from a bug, so it can't return 409 for "seat already booked" and 500 for a real failure. Use domain exceptions (`SeatAlreadyBookedException`) that carry structured data. Also: `== false` or `== true` on a boolean is redundant and one typo away from `=`; write `!user.active()`.
+Throw `new RuntimeException("User is not active")` and a `@RestControllerAdvice` can't tell a business rule violation from a bug, so it can't return 409. Use domain exceptions (`SeatAlreadyBookedException`).
 :::
+
+::::deep[Status codes and boolean comparisons]
+- A common "after" version throws `RuntimeException`. Domain exceptions carry structured data. A generic exception erases the line between 409 for "seat already booked" and 500 for a real failure. The flow is flat, but callers can't handle it.
+- `== false` or `== true` on a boolean is redundant and one typo away from `=`; write `!user.active()`.
+::::
 
 ### Fewer structures for the reader to hold
 
-**Key idea:** move branching into a named helper. The total barely shrinks, but **each place** the reader looks at is smaller.
-
-Two more techniques: extract long conditions into named methods (`isEligibleForRefund(order)`), and replace an `if / else if` chain on one variable with a `switch` expression. Control-flow refactors should always come with an automated old-vs-new comparison.
+Move branching into a named helper: the total barely shrinks, but **each place** you look at is smaller. Extract long conditions into named methods (`isEligibleForRefund(order)`); replace an `if / else if` chain on one variable with a `switch` expression.
 
 ::::deep[The Google Testing Blog example: a hotel-room loop]
 From "Write Clean Code to Reduce Cognitive Load" (Google Testing Blog, 2023): a `while` loop holding an `if / else if` plus an `if` with a `break` (5 structures, 9 edges) is harder to retain than a loop that calls one helper (3 structures, 5 edges) plus the helper itself (2 structures, 4 edges). A similar example:
@@ -387,10 +431,18 @@ static Optional<String> comfortAction(Room room) {
 ```
 
 I ran both versions on 2,000 randomly generated sets of rooms and compared the output: identical.
+
+Control-flow refactors should always come with an automated old-vs-new comparison.
 ::::
 
 :::til[Cognitive complexity is not cyclomatic complexity]{level=mid}
-**Cyclomatic complexity** (McCabe, 1976) counts independent paths: each `if`, `case` and `&&` adds one. It estimates **how many tests you need**, but scores a flat 10-branch `switch` the same as 10 nested `if`s. **Cognitive complexity** (SonarSource, 2017) measures **how hard code is to read**: each structure adds one, **plus an extra increment per nesting level**, while `else if` and a run of the same boolean operator count once. Sonar's rule `java:S3776` flags methods above 15 by default; putting that threshold in CI turns "don't nest deeply" into an automated check.
+| | Cyclomatic (McCabe, 1976) | Cognitive (SonarSource, 2017) |
+| --- | --- | --- |
+| Counts | independent paths: each `if`, `case`, `&&` +1 | each structure +1, **plus an extra increment per nesting level** |
+| Measures | **how many tests you need** | **how hard code is to read** |
+| Note | a flat 10-branch `switch` = 10 nested `if`s | `else if` and a run of `&&` count once |
+
+Sonar's rule `java:S3776` flags methods above 15; putting it in CI turns "don't nest deeply" into an automated check.
 :::
 
 ## Exercises
@@ -473,11 +525,12 @@ There is **one deliberate behaviour change**: a null cart now throws `NullPointe
 
 ## Remember
 
-- Explain why dirty code is only cheaper for the first few weeks, and name the four "-ables".
-- Name the three symptoms of complexity and explain why inconsistency breeds unknown unknowns.
-- Name a boolean after its question, and say why a boolean `checkX()` is a bad name.
-- Explain CQS and why `putIfAbsent` breaks it on purpose.
-- Know when to merge duplicates (rule of three, constants immediately) and when to use a `sealed interface` instead of inheritance.
+- [ ] Dirty code is only cheaper for a few weeks; clean code keeps the cost of change low.
+- [ ] Three symptoms: change amplification, cognitive load, unknown unknowns; consistency beats "most correct".
+- [ ] Name a boolean after its question; a boolean `checkX()` is a bad name.
+- [ ] CQS is for business code; `putIfAbsent` combines both on purpose to avoid races.
+- [ ] DRY is about knowledge: rule of three, business constants merge immediately.
+- [ ] New variants are sibling classes (`sealed interface`); guard clauses throw domain exceptions.
 
 ## Useful phrases for interviews
 

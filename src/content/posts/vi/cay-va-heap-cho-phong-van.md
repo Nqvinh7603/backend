@@ -1,6 +1,6 @@
 ---
 title: "Luyện phỏng vấn: cây nhị phân, BST và heap trong Java"
-description: "Chín bài phỏng vấn kiểu LeetCode về cây và heap: duyệt cây đệ quy và bằng stack, BFS theo tầng, kiểm tra BST, LCA, chiều cao và đường kính, top-K, gộp K danh sách, median của luồng số bằng hai heap, và TreeMap như một BST cân bằng. Mỗi bài có ý tưởng, code Java 21 đã chạy thử, độ phức tạp và edge case."
+description: "Chín bài phỏng vấn kiểu LeetCode về cây và heap: duyệt cây đệ quy và bằng stack, BFS theo tầng, kiểm tra BST, LCA, chiều cao và đường kính, top-K, gộp K danh sách, median bằng hai heap và TreeMap. Code Java 21 đã chạy thử, kèm độ phức tạp và edge case."
 date: 2026-11-18
 area: dsa
 level: mid
@@ -11,16 +11,17 @@ tags: [binary-tree, bst, heap, priority-queue, top-k, treemap]
 
 > Cụm bài **Luyện phỏng vấn thuật toán**: **1. Cây và heap** · [2. Đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong)
 
-Chín bài phỏng vấn hay gặp về cây nhị phân, cây tìm kiếm nhị phân (BST) và heap. Mỗi bài có đề ngắn gọn, cách nhận dạng, lời giải Java 21 đã chạy thử, độ phức tạp và edge case. Đọc xong, bạn nhìn đề là biết nên đệ quy, BFS hay dùng `PriorityQueue`. Nên đọc trước: [đệ quy và call stack](/posts/de-quy-va-tim-kiem-nhi-phan), [stack và queue](/posts/cau-truc-du-lieu), [TreeMap và Comparator](/posts/treemap-comparator-va-iterator).
+Chín bài phỏng vấn hay gặp về cây nhị phân, cây tìm kiếm nhị phân (BST) và heap, có lời giải Java 21 đã chạy thử. Nên đọc trước: [đệ quy và call stack](/posts/de-quy-va-tim-kiem-nhi-phan), [stack và queue](/posts/cau-truc-du-lieu), [TreeMap và Comparator](/posts/treemap-comparator-va-iterator).
 
 :::summary
-- Bài cây hay là đệ quy "hỏi hai con rồi gộp" (chiều cao, đường kính, LCA), O(n); "theo tầng", "gần gốc nhất" thì dùng BFS.
-- BST: duyệt inorder ra dãy tăng. Kiểm tra BST phải truyền **khoảng (min, max)** xuống, không chỉ so với con trực tiếp.
-- `PriorityQueue` mặc định là **min-heap**; max-heap dùng `Comparator.reverseOrder()`. `offer`/`poll` O(log n), `peek` O(1).
-- Top-K lớn nhất: giữ min-heap kích thước K, O(n log K). Median của luồng: hai heap lệch nhau tối đa 1 phần tử.
-- Bẫy số 1: đệ quy trên cây lệch (sâu n) làm tràn stack; comparator viết `b - a` bị tràn số.
+- Bài cây: đệ quy "hỏi hai con rồi gộp" (chiều cao, đường kính, LCA), O(n); "theo tầng" thì BFS.
+- BST: inorder ra dãy tăng; kiểm tra phải truyền **khoảng (min, max)** xuống.
+- `PriorityQueue` mặc định là **min-heap**; max-heap dùng `Comparator.reverseOrder()`.
+- Top-K lớn nhất: min-heap kích thước K, O(n log K).
+- Median của luồng số: hai heap lệch nhau tối đa 1 phần tử.
+- Bẫy số 1: đệ quy trên cây lệch tràn stack; comparator `b - a` tràn số.
 
-**Hình dung:** cây là sơ đồ tổ chức công ty: muốn biết điều gì về cả phòng, sếp hỏi hai trưởng nhóm rồi gộp câu trả lời. Heap là quầy cấp cứu: ai nặng nhất được gọi trước, không cần xếp cả hàng theo thứ tự.
+**Hình dung:** cây là sơ đồ tổ chức, sếp hỏi hai trưởng nhóm rồi gộp; heap là phòng cấp cứu, ca nặng nhất vào trước.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -107,9 +108,9 @@ Giữ **min-heap kích thước K** để lấy K số lớn nhất: gốc là s
 
 ## 1. Cây nhị phân: duyệt và đệ quy
 
-**Ý chính:** bốn cách duyệt (preorder, inorder, postorder, level order) và một khuôn đệ quy dùng cho gần hết các bài. Viết được cả bản dùng stack, vì người phỏng vấn hay hỏi tiếp "bỏ đệ quy đi".
+**Ý chính:** bốn cách duyệt và một khuôn đệ quy giải gần hết các bài.
 
-Cây nhị phân: mỗi nút có tối đa hai con, `left` và `right`. Các bài dưới dùng chung class nút này:
+Các bài dùng chung class nút này:
 
 ```java
 class TreeNode {
@@ -128,9 +129,9 @@ class TreeNode {
 
 ### 1.1. Duyệt inorder và preorder (tương tự LeetCode 94, 144)
 
-**Đề:** cho gốc của một cây nhị phân, trả về danh sách giá trị theo thứ tự inorder (và preorder). Làm cả bản không đệ quy.
+**Đề:** trả về giá trị theo inorder (và preorder), làm cả bản không đệ quy.
 
-**Ý tưởng:** bản đệ quy chép định nghĩa. Bản lặp thay call stack bằng `ArrayDeque` (xem [vì sao không dùng `Stack`](/posts/java-collections-ben-trong-jdk)): inorder đi trái hết cỡ, lấy ra, rẽ phải; preorder đẩy con phải trước để con trái ra trước.
+**Ý tưởng:** thay call stack bằng `ArrayDeque` ([vì sao không dùng `Stack`](/posts/java-collections-ben-trong-jdk)). Inorder đi trái hết cỡ, lấy ra, rẽ phải.
 
 ::::deep[Lời giải inorder bằng ArrayDeque]
 
@@ -242,22 +243,28 @@ public class Main {
 }
 ```
 
-Postorder bằng stack khó hơn một chút. Mẹo nhanh: chạy preorder kiểu "gốc, phải, trái" rồi đảo ngược kết quả.
+Bản đệ quy chỉ chép lại định nghĩa. Postorder bằng stack khó hơn một chút. Preorder bản lặp đẩy con phải trước để con trái ra trước. Mẹo nhanh cho postorder: chạy preorder kiểu "gốc, phải, trái" rồi đảo ngược kết quả. Người phỏng vấn hay hỏi tiếp "bỏ đệ quy đi", nên cần thuộc bản lặp.
 ::::
 
-**Độ phức tạp:** O(n) thời gian, O(h) bộ nhớ với h là chiều cao cây: O(log n) nếu cây cân bằng, O(n) nếu cây lệch.
-
-**Edge case:** cây rỗng; cây lệch hẳn một phía.
+::::deep[Độ phức tạp và edge case]
+**Độ phức tạp:** O(n) thời gian, O(h) bộ nhớ (h là chiều cao: O(log n) khi cân bằng, O(n) khi lệch). **Edge case:** cây rỗng; cây lệch hẳn một phía.
+::::
 
 :::pitfall[Đệ quy trên cây lệch làm tràn stack]{level=mid}
-Cây không cân bằng có thể sâu bằng số nút. Mình đo trên JDK 21, stack mặc định: `maxDepth` đệ quy chạy được cây lệch 10.000 nút nhưng ném `StackOverflowError` ở 100.000 nút. Cây do người dùng tạo (danh mục, comment) thì dùng bản lặp. Xem thêm [call stack của JVM](/posts/de-quy-va-tim-kiem-nhi-phan) và [cách khử đệ quy](/posts/bai-tap-de-quy-va-sap-xep).
+Đo trên JDK 21: `maxDepth` đệ quy chạy được cây lệch 10.000 nút nhưng ném `StackOverflowError` ở 100.000 nút. Cây do người dùng tạo thì dùng bản lặp.
 :::
+
+::::deep[Cây lệch trong thực tế]
+- Cây không cân bằng có thể sâu bằng số nút; số đo trên dùng stack mặc định của JVM.
+- Cây do người dùng tạo hay lệch: danh mục, comment lồng nhau.
+- Xem thêm [call stack của JVM](/posts/de-quy-va-tim-kiem-nhi-phan) và [cách khử đệ quy](/posts/bai-tap-de-quy-va-sap-xep).
+::::
 
 ### 1.2. Duyệt theo tầng (tương tự LeetCode 102)
 
-**Đề:** trả về giá trị các nút theo từng tầng, mỗi tầng là một danh sách, từ trái sang phải.
+**Đề:** trả giá trị các nút theo từng tầng, mỗi tầng một danh sách.
 
-**Ý tưởng:** BFS với queue. Mẹo quan trọng: đọc `queue.size()` **trước** vòng for, đó chính là số nút của tầng hiện tại.
+**Ý tưởng:** BFS; đọc `queue.size()` **trước** vòng for là ra số nút của tầng hiện tại.
 
 ::::deep[Lời giải duyệt theo tầng]
 
@@ -311,17 +318,18 @@ public class Main {
 }
 ```
 
+Độ rộng lớn nhất cỡ n/2 nằm ở tầng cuối của cây đầy đủ. Cùng khuôn: nhìn cây từ bên phải, duyệt zigzag, độ sâu nhỏ nhất. Thứ tự trong tầng là từ trái sang phải.
 ::::
 
-**Độ phức tạp:** O(n) thời gian, O(w) bộ nhớ với w là độ rộng lớn nhất (cỡ n/2 ở tầng cuối cây đầy đủ).
-
-**Edge case:** cây rỗng; cây lệch. Cùng khuôn: nhìn cây từ bên phải, duyệt zigzag, độ sâu nhỏ nhất.
+::::deep[Độ phức tạp và edge case]
+**Độ phức tạp:** O(n) thời gian, O(w) bộ nhớ, w là độ rộng lớn nhất. **Edge case:** cây rỗng; cây lệch.
+::::
 
 ### 1.3. Chiều cao và đường kính (tương tự LeetCode 104, 543)
 
-**Đề:** tính chiều cao của cây (số nút trên đường dài nhất từ gốc tới lá), và đường kính (số cạnh của đường dài nhất giữa hai nút bất kỳ).
+**Đề:** tính chiều cao (số nút trên đường dài nhất từ gốc tới lá) và đường kính (số cạnh của đường dài nhất giữa hai nút).
 
-**Ý tưởng:** khuôn "hỏi hai con rồi gộp". Đường dài nhất **đi qua** một nút dài `height(trái) + height(phải)` cạnh; tính chiều cao từ dưới lên và cập nhật kỷ lục trên đường đi, chỉ một lần duyệt.
+**Ý tưởng:** đường dài nhất **qua** một nút dài `height(trái) + height(phải)` cạnh; cập nhật kỷ lục ngay khi tính chiều cao.
 
 ::::deep[Lời giải chiều cao và đường kính]
 
@@ -378,23 +386,24 @@ public class Main {
 }
 ```
 
+Đây là khuôn "hỏi hai con rồi gộp": tính chiều cao từ dưới lên, chỉ một lần duyệt. Gọi `maxDepth` riêng cho từng nút thì thành O(n²) với cây lệch.
 ::::
 
-**Độ phức tạp:** O(n) thời gian, O(h) bộ nhớ. Gọi `maxDepth` riêng cho từng nút thì thành O(n²) với cây lệch.
-
-**Edge case:** đường kính **không nhất thiết đi qua gốc**; cây một nút có đường kính 0.
+::::deep[Độ phức tạp và edge case]
+**Độ phức tạp:** O(n) thời gian, O(h) bộ nhớ. **Edge case:** đường kính **không nhất thiết đi qua gốc**; cây một nút có đường kính 0.
+::::
 
 ## 2. Cây tìm kiếm nhị phân (BST)
 
-**Ý chính:** BST là cây mà mọi nút bên trái nhỏ hơn, mọi nút bên phải lớn hơn **cả cây con**, không chỉ con trực tiếp. Tính chất này cho inorder ra dãy tăng và cho phép bỏ một nửa cây ở mỗi bước, như tìm kiếm nhị phân.
+**Ý chính:** trái nhỏ hơn, phải lớn hơn **cả cây con**, nên inorder ra dãy tăng.
 
-Tìm, thêm, xoá trên BST tốn O(h): O(log n) khi cân bằng, O(n) khi lệch (thêm một dãy đã sắp xếp là ra "danh sách liên kết"). Vì vậy thư viện dùng cây **tự cân bằng**: `TreeMap` là cây đỏ đen (red-black tree).
+Mỗi bước bỏ được nửa cây: tìm, thêm, xoá tốn O(h): O(log n) khi cân bằng, O(n) khi lệch. Vì vậy `TreeMap` là cây đỏ đen (red-black tree) **tự cân bằng**.
 
 ### 2.1. Kiểm tra một cây có phải BST (tương tự LeetCode 98)
 
-**Đề:** cho một cây nhị phân, kiểm tra nó có phải BST hợp lệ với giá trị không trùng.
+**Đề:** kiểm tra một cây nhị phân có phải BST hợp lệ (giá trị không trùng).
 
-**Ý tưởng:** mỗi nút phải nằm trong khoảng mở `(low, high)` do tổ tiên đặt ra. Sang trái thì cận trên thành giá trị nút; sang phải thì cận dưới thành giá trị đó. Cận kiểu `long` để xử đúng nút mang `Integer.MIN_VALUE`/`MAX_VALUE`.
+**Ý tưởng:** mỗi nút nằm trong khoảng mở `(low, high)` do tổ tiên đặt; cận kiểu `long` để xử đúng `Integer.MIN_VALUE`/`MAX_VALUE`.
 
 ```java
 import java.util.*;
@@ -438,19 +447,26 @@ public class Main {
 }
 ```
 
-**Độ phức tạp:** O(n) thời gian, O(h) bộ nhớ. Cách khác: duyệt inorder, kiểm tra dãy tăng ngặt.
-
-**Edge case:** cây rỗng là BST; giá trị trùng là không hợp lệ; giá trị biên của `int`.
+::::deep[Độ phức tạp và edge case]
+**Độ phức tạp:** O(n) thời gian, O(h) bộ nhớ. **Edge case:** cây rỗng là BST; giá trị trùng là không hợp lệ; giá trị biên của `int`.
+::::
 
 :::pitfall[Kiểm tra BST chỉ so với con trực tiếp là sai]{level=mid}
-Cây gốc `5`, con trái `4`, con phải `6`, và `6` có con trái `3`. Mọi cặp cha con đều đúng thứ tự, nhưng `3` nằm trong cây con **phải** của `5` nên đây không phải BST. Lời giải so `left.val < node.val < right.val` trả `true`, sai.
+Gốc `5`, trái `4`, phải `6`, `6` có con trái `3`: cặp cha con nào cũng đúng nhưng `3` nằm trong cây con **phải** của `5`.
 :::
+
+::::deep[BST lệch và cách kiểm tra khác]
+- Thêm một dãy đã sắp xếp vào BST thường là ra "danh sách liên kết", O(n) mỗi thao tác.
+- Sang trái thì cận trên thành giá trị nút, sang phải thì cận dưới thành giá trị đó.
+- Lời giải chỉ so `left.val < node.val < right.val` vẫn trả `true` với cây ở trên.
+- Cách kiểm tra khác: duyệt inorder, kiểm tra dãy tăng ngặt.
+::::
 
 ### 2.2. Tổ tiên chung gần nhất (tương tự LeetCode 236, 235)
 
-**Đề:** cho hai nút `p`, `q` trong cây, tìm tổ tiên chung thấp nhất (LCA, lowest common ancestor). Đó là nút sâu nhất có cả `p` và `q` trong cây con của nó (một nút được tính là tổ tiên của chính nó).
+**Đề:** tìm tổ tiên chung thấp nhất (LCA) của `p`, `q`: nút sâu nhất có cả hai trong cây con.
 
-**Ý tưởng với cây thường:** hỏi hai con. Cả hai bên đều thấy một nút thì nút hiện tại là điểm rẽ, chính là LCA; chỉ một bên thấy thì đẩy kết quả bên đó lên.
+**Ý tưởng với cây thường:** hỏi hai con; cả hai bên đều thấy thì nút hiện tại là LCA, một bên thấy thì đẩy kết quả đó lên.
 
 ```java
 import java.util.*;
@@ -493,7 +509,7 @@ public class Main {
 }
 ```
 
-**Ý tưởng với BST:** cả hai giá trị nhỏ hơn nút thì đi trái, cả hai lớn hơn thì đi phải, còn lại là điểm rẽ.
+**Ý tưởng với BST:** cả hai nhỏ hơn nút thì sang trái, cả hai lớn hơn thì sang phải, còn lại là điểm rẽ.
 
 ```java
 import java.util.*;
@@ -536,15 +552,19 @@ public class Main {
 }
 ```
 
-**Độ phức tạp:** cây thường O(n) thời gian, O(h) stack; BST O(h) thời gian, O(1) bộ nhớ.
+::::deep[Độ phức tạp và edge case]
+**Độ phức tạp:** cây thường O(n) thời gian, O(h) stack; BST O(h) thời gian, O(1) bộ nhớ. **Edge case:** `p` là tổ tiên của `q` (trả `p`).
+::::
 
-**Edge case:** `p` là tổ tiên của `q` (trả `p`); lời giải giả định cả hai nút có trong cây, nếu không chắc thì phải đếm số nút tìm thấy.
+::::deep[Khi p, q có thể không có trong cây]
+LCA là lowest common ancestor; một nút được tính là tổ tiên của chính nó. Lời giải giả định cả hai nút có trong cây. Nếu không chắc thì phải đếm số nút tìm thấy, chỉ trả LCA khi đếm đủ 2.
+::::
 
 ## 3. Heap và `PriorityQueue`
 
-**Ý chính:** heap là cây nhị phân gần đầy đủ, cha luôn nhỏ hơn (min-heap) hoặc lớn hơn (max-heap) các con, lưu trong một mảng. Xem phần tử nhỏ nhất O(1), thêm/lấy O(log n): rẻ hơn giữ cả dãy luôn sắp xếp.
+**Ý chính:** heap là cây gần đầy đủ lưu trong mảng, cha luôn nhỏ hơn (min-heap) hoặc lớn hơn (max-heap) con.
 
-Trong mảng, nút `i` có con ở `2i + 1`, `2i + 2`, cha ở `(i - 1) / 2`. Thêm thì đặt cuối mảng rồi "nổi lên"; lấy gốc thì đưa phần tử cuối lên gốc rồi "chìm xuống". Xây heap từ n phần tử có sẵn tốn O(n).
+Nút `i` có con ở `2i + 1`, `2i + 2`, cha ở `(i - 1) / 2`. Xem gốc O(1), thêm/lấy O(log n).
 
 | Việc | Cách viết Java |
 | --- | --- |
@@ -554,19 +574,27 @@ Trong mảng, nút `i` có con ở `2i + 1`, `2i + 2`, cha ở `(i - 1) / 2`. Th
 | Thêm, lấy, xem | `offer` O(log n), `poll` O(log n), `peek` O(1) |
 | Xoá phần tử bất kỳ | `remove(o)` O(n): tránh dùng trong vòng lặp |
 
+::::deep[Heap trong mảng]
+- Thêm: đặt cuối mảng rồi "nổi lên". Lấy gốc: đưa phần tử cuối lên gốc rồi "chìm xuống".
+- Xây heap từ n phần tử có sẵn tốn O(n).
+- Heap rẻ hơn giữ cả dãy luôn sắp xếp khi chỉ cần phần tử nhỏ nhất.
+- Comparator trừ tràn số: `Integer.MIN_VALUE - 1` thành số dương. Ngoài `reverseOrder()` và `Integer.compare`, dùng được `Comparator.comparingInt(...)`.
+- Các bẫy comparator khác ở bài [Merge sort, Quick sort](/posts/thuat-toan-co-ban-phan-2).
+::::
+
 :::pitfall[Comparator viết bằng phép trừ bị tràn số]{level=mid}
-`(a, b) -> b - a` để tạo max-heap trông gọn nhưng sai khi các số trái dấu và lớn: `Integer.MIN_VALUE - 1` tràn thành số dương, heap xếp nhầm mà không báo lỗi. Dùng `Comparator.reverseOrder()`, `Integer.compare(b, a)` hoặc `Comparator.comparingInt(...)`. Các bẫy comparator khác ở bài [Merge sort, Quick sort](/posts/thuat-toan-co-ban-phan-2).
+`(a, b) -> b - a` tràn số khi các số lớn trái dấu, heap xếp nhầm mà không báo lỗi. Dùng `Comparator.reverseOrder()` hoặc `Integer.compare(b, a)`.
 :::
 
 :::til[Duyệt PriorityQueue không ra thứ tự đã sắp xếp]{level=junior}
-`for (x : pq)`, `pq.toString()` hay `pq.stream()` đi theo thứ tự trong mảng heap, không theo thứ tự ưu tiên; chỉ `poll()` lần lượt mới đúng thứ tự. Mình thử thêm 5, 4, 3, 2, 1 vào min-heap rồi in: ra `[1, 2, 4, 5, 3]`.
+`for (x : pq)`, `pq.toString()`, `pq.stream()` đi theo thứ tự mảng heap: thêm 5, 4, 3, 2, 1 rồi in ra `[1, 2, 4, 5, 3]`. Chỉ `poll()` lần lượt mới đúng thứ tự.
 :::
 
 ### 3.1. Phần tử lớn thứ K và top-K phổ biến nhất (tương tự LeetCode 215, 347)
 
-**Đề:** (a) cho mảng số, tìm phần tử lớn thứ k (tính cả trùng lặp). (b) cho mảng số, trả về k giá trị xuất hiện nhiều nhất.
+**Đề:** (a) phần tử lớn thứ k (tính cả trùng lặp); (b) k giá trị xuất hiện nhiều nhất.
 
-**Ý tưởng:** giữ **min-heap kích thước k**. Gốc heap là số nhỏ nhất trong k số lớn nhất đã thấy, gặp số lớn hơn thì gốc bị đẩy ra. Nghe ngược nhưng đúng: thứ cần vứt đi là cái nhỏ nhất.
+**Ý tưởng:** giữ **min-heap kích thước k**; gốc là số cần vứt đi khi gặp số lớn hơn.
 
 ```java
 import java.util.*;
@@ -627,26 +655,28 @@ public class Main {
 }
 ```
 
-Độ phức tạp O(n + m log k) với m là số giá trị khác nhau. Có cách O(n) bằng bucket sort: mảng `List[]` đánh chỉ số theo tần suất (tần suất không vượt quá n), rồi đi từ cuối về.
+Độ phức tạp O(n + m log k) với m là số giá trị khác nhau. Gốc min-heap là số nhỏ nhất trong k số lớn nhất đã thấy. Heap K chạy được trên luồng không biết trước độ dài; sort thì chỉ một dòng code. Có cách O(n) bằng bucket sort: mảng `List[]` đánh chỉ số theo tần suất (tần suất không vượt quá n), rồi đi từ cuối về.
 ::::
 
-**Độ phức tạp:** O(n log k) thời gian, O(k) bộ nhớ.
-
-**Edge case:** `k = n` (trả số nhỏ nhất); có trùng lặp; `k` lớn hơn số phần tử.
+::::deep[Độ phức tạp và edge case]
+**Độ phức tạp:** O(n log k) thời gian, O(k) bộ nhớ. **Edge case:** `k = n` (trả số nhỏ nhất); có trùng lặp; `k` lớn hơn số phần tử.
+::::
 
 :::tradeoff[Heap kích thước K hay sort toàn bộ]{level=mid}
-- **Heap K**: O(n log K), O(K) bộ nhớ, chạy được trên **luồng dữ liệu** không biết trước độ dài. Chọn khi K nhỏ hơn n nhiều.
-- **Sort**: O(n log n), cần cả dữ liệu trong RAM, nhưng một dòng code và có đủ thứ tự.
-- **Quickselect**: trung bình O(n), xấu nhất O(n²), làm xáo trộn mảng.
+| Cách | Chi phí | Chọn khi |
+| --- | --- | --- |
+| **Heap K** | O(n log K), O(K) bộ nhớ | K nhỏ hơn n nhiều, hoặc dữ liệu là **luồng** |
+| **Sort** | O(n log n), cả dữ liệu trong RAM | Cần đủ thứ tự |
+| **Quickselect** | Trung bình O(n), xấu nhất O(n²) | Chấp nhận xáo trộn mảng |
 
-Dữ liệu ở database thì để `ORDER BY ... LIMIT K` có index làm (xem [sort ở database hay ở ứng dụng](/posts/thuat-toan-co-ban-phan-2)).
+Dữ liệu ở database: để `ORDER BY ... LIMIT K` có index làm ([sort ở database hay ở ứng dụng](/posts/thuat-toan-co-ban-phan-2)).
 :::
 
 ### 3.2. Gộp K danh sách đã sắp xếp (tương tự LeetCode 23)
 
-**Đề:** cho k danh sách liên kết, mỗi danh sách đã tăng dần, gộp thành một danh sách tăng dần.
+**Đề:** gộp k danh sách liên kết đã tăng dần thành một danh sách tăng dần.
 
-**Ý tưởng:** heap chứa nút đầu của mỗi danh sách. Lấy nút nhỏ nhất ra nối vào kết quả, rồi đẩy nút kế tiếp của nó vào heap; heap không bao giờ quá k phần tử. Đây là bước "gộp k đường" của [external sort](/posts/thuat-toan-co-ban-phan-2).
+**Ý tưởng:** heap giữ nút đầu mỗi danh sách; lấy nút nhỏ nhất ra, đẩy nút kế của nó vào. Đây là bước "gộp k đường" của [external sort](/posts/thuat-toan-co-ban-phan-2).
 
 ::::deep[Lời giải gộp K danh sách]
 
@@ -695,17 +725,18 @@ public class Main {
 }
 ```
 
+Heap không bao giờ quá k phần tử, nên bộ nhớ O(k).
 ::::
 
-**Độ phức tạp:** O(N log k) với N là tổng số nút; O(k) bộ nhớ.
-
-**Edge case:** mảng rỗng; phần tử `null` trong mảng (`offer(null)` ném `NullPointerException`); chỉ một danh sách.
+::::deep[Độ phức tạp và edge case]
+**Độ phức tạp:** O(N log k), N là tổng số nút; O(k) bộ nhớ. **Edge case:** mảng rỗng; phần tử `null` (`offer(null)` ném `NullPointerException`); chỉ một danh sách.
+::::
 
 ### 3.3. Median của một luồng số (tương tự LeetCode 295)
 
-**Đề:** thiết kế class nhận số lần lượt (`addNum`) và trả median (số ở giữa) của tất cả số đã nhận bất cứ lúc nào (`findMedian`).
+**Đề:** class nhận số lần lượt (`addNum`) và trả median của mọi số đã nhận bất cứ lúc nào (`findMedian`).
 
-**Ý tưởng:** nửa nhỏ để trong **max-heap** `low`, nửa lớn trong **min-heap** `high`. Giữ hai điều kiện: mọi số trong `low` ≤ mọi số trong `high`, và `low` nhiều hơn `high` tối đa một phần tử. Median nằm ở hai gốc.
+**Ý tưởng:** nửa nhỏ trong **max-heap** `low`, nửa lớn trong **min-heap** `high`; `low` hơn `high` tối đa một phần tử, median nằm ở hai gốc.
 
 ::::deep[Lời giải MedianFinder và kiểm chứng ngẫu nhiên]
 ```java
@@ -745,22 +776,24 @@ public class Main {
 }
 ```
 
-Mẹo "luôn đi qua `low` rồi đẩy lên `high`" giúp không phải viết nhánh if so sánh `num` với hai gốc: điều kiện thứ tự giữa hai nửa tự đúng. Mình kiểm chứng bằng cách thêm 2.000 số ngẫu nhiên trong khoảng [-1000, 1000] và sau mỗi lần thêm so với median tính bằng sort: khớp hết.
+Hai điều kiện cần giữ: mọi số trong `low` ≤ mọi số trong `high`, và `low` nhiều hơn `high` tối đa một phần tử. Mẹo "luôn đi qua `low` rồi đẩy lên `high`" giúp không phải viết nhánh if so sánh `num` với hai gốc: điều kiện thứ tự giữa hai nửa tự đúng. Mình kiểm chứng bằng cách thêm 2.000 số ngẫu nhiên trong khoảng [-1000, 1000] và sau mỗi lần thêm so với median tính bằng sort: khớp hết.
 ::::
 
-**Độ phức tạp:** `addNum` O(log n), `findMedian` O(1), bộ nhớ O(n).
-
-**Edge case:** cộng hai số lớn bị tràn: ép sang `long` trước khi cộng; gọi `findMedian` khi chưa có số nào.
+::::deep[Độ phức tạp và edge case]
+**Độ phức tạp:** `addNum` O(log n), `findMedian` O(1), bộ nhớ O(n). **Edge case:** cộng hai số lớn thì ép sang `long` trước; gọi `findMedian` khi chưa có số nào.
+::::
 
 ## 4. `TreeMap`: BST cân bằng có sẵn
 
-**Ý chính:** cần "phần tử gần nhất ≤ x hoặc ≥ x" trên một tập đang thay đổi thì dùng `TreeMap`/`TreeSet`: mọi thao tác O(log n), có sẵn `floorKey`, `ceilingKey`, `headMap`, `tailMap`. API chi tiết ở bài [TreeMap, Comparator và Iterator](/posts/treemap-comparator-va-iterator).
+**Ý chính:** cần "gần nhất ≤ x hoặc ≥ x" trên tập đang thay đổi thì dùng `TreeMap`/`TreeSet`, mọi thao tác O(log n).
+
+Có sẵn `floorKey`, `ceilingKey`, `headMap`, `tailMap` ([TreeMap, Comparator và Iterator](/posts/treemap-comparator-va-iterator)).
 
 ### 4.1. Lịch đặt phòng không chồng giờ (tương tự LeetCode 729)
 
-**Đề:** thiết kế lịch nhận yêu cầu đặt khoảng `[start, end)`. Nhận nếu khoảng không chồng lên khoảng nào đã đặt, ngược lại từ chối.
+**Đề:** nhận yêu cầu đặt khoảng `[start, end)` nếu không chồng lên khoảng nào đã đặt.
 
-**Ý tưởng:** lưu `start → end` trong `TreeMap`. Khoảng mới chỉ có thể đụng **hai** hàng xóm: khoảng bắt đầu ngay trước (`floorEntry`) và ngay sau (`ceilingKey`).
+**Ý tưởng:** lưu `start → end` trong `TreeMap`; khoảng mới chỉ có thể đụng **hai** hàng xóm: `floorEntry` (ngay trước) và `ceilingKey` (ngay sau).
 
 ```java
 import java.util.*;
@@ -794,16 +827,22 @@ public class Main {
 }
 ```
 
-**Độ phức tạp:** O(log n) mỗi lần đặt (danh sách thường: O(n)).
-
-**Edge case:** khoảng chạm mép (`[10, 20)` rồi `[20, 30)`) là hợp lệ vì `end` không tính; khoảng nằm gọn bên trong một khoảng đã có.
+::::deep[Độ phức tạp và edge case]
+**Độ phức tạp:** O(log n) mỗi lần đặt (danh sách thường: O(n)). **Edge case:** chạm mép (`[10, 20)` rồi `[20, 30)`) hợp lệ vì `end` không tính; khoảng nằm gọn bên trong.
+::::
 
 :::tradeoff[TreeMap hay PriorityQueue khi cần phần tử nhỏ nhất]{level=senior}
-- **`PriorityQueue`**: chỉ biết phần tử nhỏ nhất, `peek` O(1), mảng liền nên thân thiện cache, cho phép trùng. Xoá phần tử bất kỳ O(n).
-- **`TreeMap`/`TreeSet`**: biết nhỏ nhất, lớn nhất, "gần x nhất"; xoá bất kỳ O(log n). Đổi lại mỗi phần tử là một object nút, và `TreeSet` không giữ trùng (đếm bằng `TreeMap<K, Integer>`).
-
-Ví dụ: hàng đợi job theo giờ chạy là heap (`DelayQueue`); sổ lệnh mua bán cần giá lân cận là `TreeMap`.
+| | **`PriorityQueue`** | **`TreeMap`/`TreeSet`** |
+| --- | --- | --- |
+| Biết gì | Chỉ nhỏ nhất, `peek` O(1) | Nhỏ nhất, lớn nhất, "gần x nhất" |
+| Xoá phần tử bất kỳ | O(n) | O(log n) |
+| Trùng | Cho phép | `TreeSet` không giữ (đếm bằng `TreeMap<K, Integer>`) |
+| Ví dụ | Hàng đợi job theo giờ chạy (`DelayQueue`) | Sổ lệnh mua bán cần giá lân cận |
 :::
+
+::::deep[Bộ nhớ của PriorityQueue và TreeMap]
+`PriorityQueue` là mảng liền nên thân thiện cache; `TreeMap` tốn một object nút cho mỗi phần tử.
+::::
 
 ## Bài tập
 
@@ -914,11 +953,12 @@ Các test chính, trên cây BST đầy đủ `4 / 2 6 / 1 3 5 7` và một cây
 
 ## Ghi nhớ
 
-- Viết được khuôn "hỏi hai con rồi gộp" và áp vào chiều cao, đường kính, LCA.
-- Viết được inorder bằng stack và level order bằng queue.
-- Giải thích được vì sao kiểm tra BST phải truyền khoảng `(low, high)`.
-- Biết vì sao top-K lớn nhất dùng **min**-heap kích thước K, và độ phức tạp O(n log K).
-- Biết khi nào chọn `TreeMap` thay vì `PriorityQueue`.
+- [ ] Khuôn "hỏi hai con rồi gộp": chiều cao, đường kính, LCA.
+- [ ] Inorder bằng stack, level order bằng queue.
+- [ ] Kiểm tra BST bằng khoảng `(low, high)`.
+- [ ] Top-K lớn nhất: **min**-heap kích thước K, O(n log K).
+- [ ] Median luồng số: hai heap, không tràn số.
+- [ ] Khi nào `TreeMap`, khi nào `PriorityQueue`.
 
 ## Từ vựng tiếng Anh
 

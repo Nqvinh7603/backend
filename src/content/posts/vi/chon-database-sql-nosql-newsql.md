@@ -11,16 +11,17 @@ tags: [database-selection, nosql, newsql, columnar, time-series, contention]
 
 > Cụm bài **Dữ liệu trong system design**: **1. Chọn database** · [2. Sharding: shard key và resharding](/posts/sharding-chon-shard-key-va-resharding)
 
-Trong vòng system design, câu "dùng database gì" thường bị trả lời bằng tên sản phẩm yêu thích. Bài này đưa ra một quy trình: ước lượng tải, biết giới hạn của một node quan hệ, rồi chọn họ database theo hình dạng dữ liệu, truy vấn và mức tranh chấp. Phần index, partition một node đã có ở [JOIN và partition](/posts/join-algorithm-va-partition).
+Trong vòng system design, câu "dùng database gì" hay bị trả lời bằng tên sản phẩm yêu thích. Bài này đi theo quy trình: ước lượng tải, biết giới hạn của một node quan hệ, rồi chọn họ database theo hình dạng dữ liệu, truy vấn và mức tranh chấp. Index và partition trên một node có ở [JOIN và partition](/posts/join-algorithm-va-partition).
 
 :::summary
-- Giới hạn của một node quan hệ tầm trung: ~20K QPS đọc, ~1.000 TPS ghi, ~200 TPS khi tranh một dòng; khi đó đổi database không cứu được.
-- Bảng to: leo thang từ query, index, archive, cache, replica rồi mới partition, shard, đổi database.
-- RDBMS khó scale ngang vì: consistency mạnh, join trong một máy, ghi B+tree là random I/O, không tự shard.
-- NoSQL đổi consistency và truy vấn linh hoạt lấy khả năng ghi và scale: key-value, document, wide-column, graph, time-series.
-- Columnar (ClickHouse) cho báo cáo quét nhiều dòng ít cột; time-series (TimescaleDB) cho metric theo thời gian.
+- Một node quan hệ tầm trung: ~20K QPS đọc, ~1.000 TPS ghi, ~200 TPS khi tranh một dòng.
+- Bảng to: query, index, archive, cache, replica rồi mới partition, shard, đổi database.
+- RDBMS khó scale ngang: consistency mạnh, join trong một máy, ghi B+tree random I/O, không tự shard.
+- NoSQL đổi consistency và truy vấn linh hoạt lấy khả năng ghi và scale.
+- Columnar (ClickHouse) cho báo cáo quét nhiều dòng ít cột; time-series (TimescaleDB) cho metric.
+- Tranh chấp cao là giới hạn của bài toán: đổi database không cứu được.
 
-**Hình dung:** chọn database giống chọn xe. Xe tải (RDBMS) chở được mọi thứ nhưng chậm khi đông, xe máy (key-value) luồn nhanh nhưng chỉ chở một kiện. Xe bồn (columnar) chỉ chở một loại hàng nhưng chở rất nhiều.
+**Hình dung:** xe tải (RDBMS) chở mọi thứ nhưng chậm khi đông, xe máy (key-value) luồn nhanh nhưng chở một kiện, xe bồn (columnar) chở một loại hàng nhưng rất nhiều.
 :::
 
 ::::sheet
@@ -89,47 +90,54 @@ Tranh chấp cao là giới hạn của bài toán, không của database. **Sha
 
 ## 1. Giới hạn của một database quan hệ
 
-**Ý chính:** trước khi nói tới NoSQL hay sharding, hãy biết một node PostgreSQL/MySQL chịu được bao nhiêu. Phần lớn hệ thống không vượt giới hạn này.
-
-Con số để ước lượng (thô, phụ thuộc phần cứng và truy vấn):
+**Ý chính:** biết một node PostgreSQL/MySQL chịu bao nhiêu trước khi nói tới NoSQL; phần lớn hệ thống không vượt.
 
 | Cấu hình | QPS đọc theo khoá | TPS ghi, ít tranh chấp | TPS ghi, nhiều tranh chấp |
 | --- | --- | --- | --- |
 | Máy tầm trung, bản DB mới | ~20.000 | ~1.000 | ~200 |
 | Cloud 4 core, 8 GB, MySQL 5.7 | ~10.000 | ~500 | thấp hơn nữa |
 
-Ở đây **TPS** là transaction nghiệp vụ nhiều câu lệnh kiểu TPC-C (đơn hàng, thanh toán), không phải một câu `INSERT`. **Contention** (tranh chấp) là nhiều transaction cùng cần khoá một dòng, ví dụ cùng trừ tồn kho một sản phẩm hot.
-
-Cách dùng trong phỏng vấn: tính peak QPS/TPS từ yêu cầu, chia cho mức tối đa của một node, ra số node hoặc biết ngay "một node đủ". Ví dụ 50 triệu đơn/ngày ≈ 580 đơn/s trung bình, peak ×5 ≈ 2.900 TPS: vượt một node, cần chia ghi.
+Lấy peak TPS chia cho mức tối đa để ra số node. Ví dụ 50 triệu đơn/ngày ≈ 580 đơn/s, peak ×5 ≈ 2.900 TPS: vượt một node, cần chia ghi.
 
 :::pitfall[Lấy số benchmark làm giới hạn thật]{level=mid}
-pgbench hay sysbench trên câu lệnh đơn giản cho ra hàng chục nghìn TPS, nhưng transaction thật có 5–10 câu, index phụ, trigger và tranh chấp. Dùng con số thô ở trên để ước lượng, rồi đo bằng tải thật (k6, Gatling) trước khi kết luận cần scale.
+pgbench, sysbench cho hàng chục nghìn TPS trên câu lệnh đơn giản; transaction thật có 5–10 câu, index phụ, trigger và tranh chấp. Đo bằng tải thật (k6, Gatling) trước khi kết luận cần scale.
 :::
 
-**Bảng to thì làm gì:** đo trước (kích thước, tỉ lệ đọc/ghi, truy vấn chính). Sau đó leo từng bậc: viết lại query → index → archive dữ liệu cũ → cache → tận dụng song song (parallel query, nhiều worker) → primary-replica → partition/shard → database khác. Chi tiết từng bậc và một case study ở [JOIN và partition](/posts/join-algorithm-va-partition#8-case-study-một-bảng-quá-lớn-thì-làm-gì).
+**Bảng to:** đo trước, rồi leo từng bậc: query → index → archive → cache → song song → primary-replica → partition/shard → database khác ([case study](/posts/join-algorithm-va-partition#8-case-study-một-bảng-quá-lớn-thì-làm-gì)).
+
+::::deep[TPS, contention và các bậc cho bảng to]
+- Con số thô, phụ thuộc phần cứng và truy vấn. **TPS** ở đây là transaction nghiệp vụ nhiều câu lệnh kiểu TPC-C (đơn hàng, thanh toán), không phải một câu `INSERT`.
+- **Contention** (tranh chấp): nhiều transaction cùng cần khoá một dòng, ví dụ cùng trừ tồn kho một sản phẩm hot.
+- Trong phỏng vấn, phép chia peak QPS/TPS cho mức tối đa cũng cho biết ngay "một node đủ".
+- Đo trước gồm: kích thước, tỉ lệ đọc/ghi, truy vấn chính. "Song song" là parallel query, nhiều worker; "query" là viết lại query.
+::::
 
 ## 2. Vì sao RDBMS khó scale ngang
 
-**Ý chính:** RDBMS được thiết kế cho một máy với consistency mạnh; scale ngang phải tự làm và mất đúng những thứ làm nó dễ dùng (join, transaction).
+**Ý chính:** RDBMS thiết kế cho một máy với consistency mạnh; scale ngang phải tự làm và mất join, transaction.
 
-| Lý do | Giải thích ngắn |
+| Lý do | Vì sao |
 | --- | --- |
-| Consistency mạnh | Mỗi commit phải được mọi người đọc sau thấy ngay; trải qua nhiều máy thì cần đồng thuận, rất đắt. |
-| Thiết kế nguyên khối | Join, foreign key, transaction giả định mọi dữ liệu ở một chỗ. Chia ra là mất. |
-| Random I/O khi ghi | Mỗi insert phải tìm đúng lá B+tree (của PK và mọi index phụ) rồi sửa trang, tức nhiều lần đọc/ghi ngẫu nhiên. |
-| Không tự shard | Chia dữ liệu, định tuyến, rebalance đều do ứng dụng hoặc middleware (Vitess, Citus). |
+| Consistency mạnh | Commit phải thấy ngay ở mọi nơi; nhiều máy thì cần đồng thuận, rất đắt |
+| Thiết kế nguyên khối | Join, foreign key, transaction giả định dữ liệu ở một chỗ |
+| Random I/O khi ghi | Mỗi insert tìm lá B+tree của PK và mọi index phụ rồi sửa trang |
+| Không tự shard | Chia, định tuyến, rebalance do ứng dụng hoặc Vitess, Citus |
 
-NoSQL đi hướng ngược lại: phân tán từ đầu và có sẵn auto-sharding (MongoDB, Cassandra). Nhiều hệ dùng **LSM-tree** (ghi vào bộ nhớ và log tuần tự, sau đó gộp file theo lô) để biến ghi ngẫu nhiên thành ghi tuần tự.
+NoSQL phân tán từ đầu, có auto-sharding (MongoDB, Cassandra); nhiều hệ dùng **LSM-tree** để biến ghi ngẫu nhiên thành ghi tuần tự.
+
+::::deep[LSM-tree và random vs sequential I/O]
+LSM-tree ghi vào bộ nhớ và log tuần tự, sau đó gộp file theo lô.
 
 :::til[Random I/O và sequential I/O chênh nhau hàng chục tới hàng nghìn lần]{level=mid}
 Trên HDD, đọc ngẫu nhiên tốn một lần quay đĩa (~10 ms), đọc tuần tự gần như miễn phí. SSD thu hẹp khoảng cách nhưng ghi tuần tự vẫn nhanh hơn nhiều và ít mòn hơn. Vì thế WAL, Kafka và LSM-tree đều "chỉ nối vào cuối".
 :::
+::::
 
 ## 3. Năm họ NoSQL, NewSQL và cách chấm điểm
 
-**Ý chính:** chấm mỗi họ theo cùng các tiêu chí (dễ học, dễ mô hình hoá, throughput, availability, consistency, hệ sinh thái, thiên đọc hay ghi) rồi chọn theo tiêu chí bài toán cần nhất.
+**Ý chính:** chấm mọi họ theo cùng tiêu chí rồi chọn theo tiêu chí bài toán cần nhất.
 
-Thang 1–5 sao, theo đánh giá phổ biến (mang tính định hướng, không tuyệt đối):
+Thang 1–5 sao, mang tính định hướng:
 
 | Họ | Ví dụ | Dễ mô hình | Throughput | Availability | Consistency | Thiên về |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -141,19 +149,23 @@ Thang 1–5 sao, theo đánh giá phổ biến (mang tính định hướng, kh�
 | Time-series | TimescaleDB, InfluxDB | 2 | 4 | 2 | 3 | ghi |
 | NewSQL | TiDB, CockroachDB | 3 | 3 | 3 | cao | cân bằng |
 
-Khi nào nghĩ tới NoSQL: cần throughput đọc/ghi cao, cần scale ngang dễ, **không** cần consistency mạnh giữa các bản ghi, và không cần chức năng đặc biệt của SQL (join phức tạp, ràng buộc). Hai lựa chọn hay gặp:
-
-- **MongoDB** khi mô hình dữ liệu linh hoạt và vẫn cần truy vấn phong phú: thông tin thiết bị IoT, catalog sản phẩm nhiều thuộc tính.
-- **ScyllaDB/Cassandra** khi cần ghi rất nhiều và truy vấn theo khoá đã biết trước: tin nhắn, bài đăng, timeline.
-
-**NewSQL** (TiDB, CockroachDB) giữ SQL và transaction ACID nhưng tự shard và tự nhân bản bằng Raft (thuật toán đồng thuận: đa số node đồng ý thì mới commit). Cái giá: chưa đủ ANSI SQL, độ trễ mỗi transaction cao hơn một node vì phải đồng thuận, OLAP còn yếu (TiDB bù bằng TiFlash). **Middleware** (Vitess cho MySQL, Citus cho PostgreSQL) giữ database quen thuộc nhưng thêm một lớp phải vận hành.
-
 :::tradeoff[RDBMS + sharding tự làm, NewSQL hay NoSQL]{level=senior}
-- **RDBMS tự shard**: giữ SQL, đội đã quen; nhưng định tuyến, resharding, transaction xuyên shard là việc của bạn.
-- **NewSQL**: transaction xuyên shard có sẵn, scale gần tuyến tính khi ít tranh chấp; đổi lại độ trễ cao hơn (1–2 vòng đồng thuận) và đội phải học vận hành hệ mới.
-- **NoSQL**: throughput và availability tốt nhất, nhưng phải thiết kế bảng theo truy vấn (query-first) và chấp nhận eventual consistency.
-- Chọn theo câu hỏi: "Có cần transaction nhiều bản ghi không?" Không → NoSQL. Có, và dữ liệu vượt một node → NewSQL hoặc middleware.
+| Hướng | Được | Mất |
+| --- | --- | --- |
+| **RDBMS tự shard** | Giữ SQL, đội đã quen | Định tuyến, resharding, transaction xuyên shard là việc của bạn |
+| **NewSQL** (TiDB, CockroachDB) | ACID xuyên shard, tự shard bằng Raft | Độ trễ 1–2 vòng đồng thuận, hệ mới phải học |
+| **NoSQL** | Throughput, availability tốt nhất | Thiết kế bảng theo truy vấn (query-first), eventual consistency |
+
+Hỏi: "Có cần transaction nhiều bản ghi không?" Không → NoSQL. Có, vượt một node → NewSQL hoặc middleware.
 :::
+
+::::deep[Khi nào NoSQL, giới hạn của NewSQL và middleware]
+- Tiêu chí chấm đầy đủ: dễ học, dễ mô hình hoá, throughput, availability, consistency, hệ sinh thái, thiên đọc hay ghi; theo đánh giá phổ biến, không tuyệt đối.
+- Nghĩ tới NoSQL khi: cần throughput đọc/ghi cao, scale ngang dễ, **không** cần consistency mạnh giữa các bản ghi, không cần chức năng đặc biệt của SQL (join phức tạp, ràng buộc).
+- **MongoDB**: mô hình linh hoạt mà vẫn cần truy vấn phong phú (thiết bị IoT, catalog nhiều thuộc tính). **ScyllaDB/Cassandra**: ghi rất nhiều, truy vấn theo khoá biết trước (tin nhắn, bài đăng, timeline).
+- **NewSQL** dùng Raft: đa số node đồng ý mới commit. Cái giá: chưa đủ ANSI SQL, độ trễ mỗi transaction cao hơn một node, OLAP còn yếu (TiDB bù bằng TiFlash). Scale gần tuyến tính khi ít tranh chấp.
+- **Middleware** (Vitess cho MySQL, Citus cho PostgreSQL) giữ database quen thuộc nhưng thêm một lớp phải vận hành.
+::::
 
 ::::deep[CAP, PACELC và vì sao tam giác "chọn hai" dễ gây hiểu nhầm]
 Tam giác CAP hay vẽ MySQL ở cạnh CA, MongoDB/HBase ở CP, Cassandra/DynamoDB ở AP. Thực tế:
@@ -183,62 +195,78 @@ flowchart TD
 
 ## 4. Columnar storage cho báo cáo
 
-**Ý chính:** OLAP (phân tích: quét hàng triệu dòng, chỉ cần vài cột) chạy nhanh khi dữ liệu lưu theo **cột** thay vì theo dòng, vì chỉ đọc cột cần và nén rất tốt.
+**Ý chính:** OLAP quét hàng triệu dòng nhưng ít cột; lưu theo **cột** thì chỉ đọc cột cần và nén rất tốt.
 
-Lưu theo dòng: một trang chứa các dòng đầy đủ. Lưu theo cột: mỗi cột là một file riêng, giá trị thứ *i* của mọi file thuộc cùng dòng *i*. Câu `SELECT sum(net_price) FROM fact_sales WHERE date_key = 140102` chỉ đọc hai file cột thay vì cả bảng 20 cột.
+Mỗi cột là một file riêng: `SELECT sum(net_price) FROM fact_sales WHERE date_key = 140102` chỉ đọc hai file cột thay vì cả bảng 20 cột.
 
-Hai kỹ thuật làm nó nhanh:
+| Kỹ thuật | Làm gì |
+| --- | --- |
+| Bitmap theo giá trị | `WHERE product_sk IN (29, 30, 74)` = OR ba bitmap rồi đếm bit (popcount) |
+| Run-length encoding (RLE) | Bitmap thưa nén thành "9 số 0, 1 số 1, còn lại 0" |
 
-- **Bitmap theo giá trị**: cột ít giá trị khác nhau (low cardinality) như `product_sk` có một bitmap cho mỗi giá trị (bit thứ *i* = 1 nếu dòng *i* có giá trị đó). `WHERE product_sk IN (29, 30, 74)` là OR ba bitmap rồi đếm số bit 1, CPU làm việc này bằng lệnh popcount, cực nhanh.
-- **Run-length encoding** (RLE): bitmap thưa được nén thành "9 số 0, 1 số 1, phần còn lại 0" → tiết kiệm dung lượng nhiều lần.
-
-Cái giá: sửa một dòng giữa dữ liệu đã nén rất khó. Cách giải: ghi vào bộ nhớ trước (giống memtable của LSM), rồi gộp theo lô xuống đĩa. ClickHouse khuyên **insert theo lô lớn** (hàng nghìn tới trăm nghìn dòng mỗi lần), không insert từng dòng.
+Cái giá: sửa một dòng giữa dữ liệu đã nén rất khó. ClickHouse khuyên **insert theo lô lớn**, không từng dòng.
 
 :::pitfall[Dùng ClickHouse như database giao dịch]{level=senior}
-Insert từng dòng tạo hàng nghìn "part" nhỏ, merge không theo kịp và bị lỗi *too many parts*. `UPDATE/DELETE` là mutation chạy nền, viết lại cả part. Đặt ClickHouse sau một hàng đợi (Kafka) hoặc buffer để gom lô, và giữ nguồn sự thật ở OLTP.
+Insert từng dòng tạo hàng nghìn "part" nhỏ, merge không kịp: lỗi *too many parts*. Đặt ClickHouse sau Kafka hoặc buffer để gom lô; nguồn sự thật giữ ở OLTP.
 :::
+
+::::deep[Lưu theo cột chi tiết]
+- Lưu theo dòng: một trang chứa các dòng đầy đủ. Lưu theo cột: giá trị thứ *i* của mọi file cột thuộc cùng dòng *i*.
+- Bitmap dùng cho cột low cardinality như `product_sk`: mỗi giá trị một bitmap, bit thứ *i* = 1 nếu dòng *i* có giá trị đó. CPU đếm bit 1 bằng lệnh popcount, cực nhanh. RLE tiết kiệm dung lượng nhiều lần.
+- Cách giải bài toán update: ghi vào bộ nhớ trước (giống memtable của LSM), rồi gộp theo lô xuống đĩa. Lô ClickHouse cỡ hàng nghìn tới trăm nghìn dòng mỗi lần.
+- `UPDATE/DELETE` trong ClickHouse là mutation chạy nền, viết lại cả part.
+::::
 
 ## 5. Time-series và search
 
-**Ý chính:** dữ liệu gắn thời gian, chỉ thêm vào, xoá theo tuổi (metric, log thiết bị) hợp với time-series database; tìm theo nội dung văn bản hợp với search engine.
+**Ý chính:** dữ liệu gắn thời gian, chỉ thêm vào, xoá theo tuổi hợp với time-series; tìm theo văn bản hợp với search engine.
 
-**TimescaleDB** là extension của PostgreSQL. Bạn tạo một **hypertable**, nó tự chia thành nhiều bảng con (**chunk**) theo khoảng thời gian (ví dụ 1 ngày) và tuỳ chọn theo không gian (`device_id`). Lợi ích:
+**TimescaleDB** (extension của PostgreSQL) chia **hypertable** thành **chunk** theo thời gian (ví dụ 1 ngày), tuỳ chọn theo `device_id`.
 
-- Insert luôn rơi vào chunk mới nhất, index nhỏ, vừa RAM.
-- Xoá dữ liệu cũ = drop chunk (tức thì), không `DELETE` từng dòng.
-- Nén chunk cũ theo cột, có continuous aggregate (bảng tổng hợp tự cập nhật).
+| Lợi ích | Vì sao |
+| --- | --- |
+| Insert nhanh | Luôn rơi vào chunk mới nhất, index nhỏ, vừa RAM |
+| Xoá cũ tức thì | Drop chunk, không `DELETE` từng dòng |
+| Nén, tổng hợp | Nén chunk cũ theo cột; continuous aggregate tự cập nhật |
 
-Mẹo tăng tốc ghi cho workload nặng ghi: gom lô trong bộ nhớ, commit theo lô, ghi song song nhiều worker. Cân nhắc thêm `synchronous_commit = off` (commit trả về trước khi WAL xuống đĩa): khi crash mất tối đa vài trăm ms dữ liệu, nhưng không hỏng dữ liệu. Chỉ dùng cho dữ liệu chấp nhận mất một ít như metric.
-
-**Elasticsearch** nhanh nhờ inverted index (từ → danh sách tài liệu), chạy song song trên nhiều shard/segment, dựa vào filesystem cache, và chấm điểm liên quan để dừng sớm. Chi tiết ở [Elasticsearch indexing cơ bản](/posts/elasticsearch-indexing-co-ban).
+**Elasticsearch** nhanh nhờ inverted index (từ → danh sách tài liệu), xem [Elasticsearch indexing cơ bản](/posts/elasticsearch-indexing-co-ban).
 
 :::tradeoff[TimescaleDB hay InfluxDB/Prometheus]{level=mid}
-- **TimescaleDB**: vẫn là PostgreSQL (SQL, join với bảng thiết bị, backup quen thuộc); throughput ghi thấp hơn hệ chuyên dụng.
-- **InfluxDB/Prometheus**: ghi và nén metric rất tốt, ngôn ngữ truy vấn riêng, join với dữ liệu nghiệp vụ khó.
-- Metric hạ tầng → Prometheus. Dữ liệu IoT cần join với thông tin nghiệp vụ → TimescaleDB.
+| | TimescaleDB | InfluxDB/Prometheus |
+| --- | --- | --- |
+| Mạnh | Vẫn là PostgreSQL: SQL, join bảng thiết bị, backup quen | Ghi và nén metric rất tốt |
+| Yếu | Throughput ghi thấp hơn hệ chuyên dụng | Ngôn ngữ riêng, khó join dữ liệu nghiệp vụ |
+| Dùng cho | IoT cần join nghiệp vụ | Metric hạ tầng (Prometheus) |
 :::
+
+::::deep[Tăng tốc ghi time-series và vì sao Elasticsearch nhanh]
+- Workload nặng ghi: gom lô trong bộ nhớ, commit theo lô, ghi song song nhiều worker.
+- `synchronous_commit = off`: commit trả về trước khi WAL xuống đĩa; crash mất tối đa vài trăm ms dữ liệu nhưng không hỏng dữ liệu. Chỉ dùng cho dữ liệu chấp nhận mất một ít như metric.
+- Elasticsearch còn chạy song song trên nhiều shard/segment, dựa vào filesystem cache, và chấm điểm liên quan để dừng sớm.
+::::
 
 ## 6. Chọn theo mức tranh chấp
 
-**Ý chính:** cùng là "cần consistency mạnh", lời giải khác nhau tuỳ request có tranh cùng một dòng hay không. Tranh chấp cao là giới hạn của bài toán, không phải của database.
+**Ý chính:** cùng "cần consistency mạnh", lời giải khác hẳn tuỳ request có tranh cùng một dòng hay không.
 
-| Tình huống | Gợi ý |
+| Đồng thời / tranh chấp | Gợi ý |
 | --- | --- |
-| Consistency mạnh + đồng thời cao + **ít** tranh chấp (mỗi user sửa dữ liệu của mình) | NewSQL (TiDB) hoặc shard RDBMS: chia ra nhiều node là tăng TPS gần tuyến tính. |
-| Consistency mạnh + đồng thời vừa + **nhiều** tranh chấp (ví dụ giữ ghế, trừ kho) | Một node RDBMS + optimistic lock / conditional update, giữ transaction ngắn. Xem [optimistic và pessimistic locking](/posts/optimistic-va-pessimistic-locking). |
-| Consistency mạnh + đồng thời **rất cao** + nhiều tranh chấp (flash sale) | Đổi cách làm: trừ kho trong Redis bằng Lua, xếp hàng qua queue, chia nhỏ tồn kho thành nhiều "bucket", rồi ghi DB bất đồng bộ. |
+| Cao / **ít** (mỗi user sửa dữ liệu của mình) | NewSQL (TiDB) hoặc shard RDBMS: TPS tăng gần tuyến tính |
+| Vừa / **nhiều** (giữ ghế, trừ kho) | Một node + [optimistic lock](/posts/optimistic-va-pessimistic-locking) / conditional update, transaction ngắn |
+| **Rất cao** / nhiều (flash sale) | Trừ kho bằng Redis Lua, queue, chia "bucket", ghi DB bất đồng bộ |
 
 :::pitfall[Shard để cứu một dòng nóng]{level=senior}
-Mọi request flash sale đều cập nhật dòng `product_id = 42`. Shard theo `product_id` thì dòng đó vẫn nằm trên **một** shard, TPS không đổi. Phải giảm tranh chấp ở tầng thiết kế: tách tồn kho thành N dòng con, gom request trong bộ nhớ, hoặc dùng Redis làm cổng chặn trước.
+Mọi request flash sale cập nhật dòng `product_id = 42`; shard theo `product_id` thì dòng đó vẫn nằm trên **một** shard. Phải giảm tranh chấp từ thiết kế: tách tồn kho thành N dòng con, gom request trong bộ nhớ, hoặc dùng Redis chặn trước.
 :::
 
 ## Ghi nhớ
 
-- Nói được giới hạn ước lượng của một node quan hệ (QPS, TPS ít/nhiều tranh chấp) và dùng nó để ước lượng số node.
-- Giải thích được bốn lý do RDBMS khó scale ngang và LSM-tree giúp NoSQL ghi nhanh thế nào.
-- Chọn được họ database cho: tin nhắn chat, catalog sản phẩm, báo cáo doanh thu, metric thiết bị, tìm kiếm sản phẩm.
-- Giải thích được vì sao columnar nhanh cho OLAP mà chậm cho update.
-- Phân biệt được ba tình huống theo mức tranh chấp và lời giải cho mỗi cái.
+- [ ] Giới hạn một node: ~20K QPS đọc, ~1.000 / ~200 TPS ghi; chia peak ra số node.
+- [ ] Bảng to: query, index, archive, cache, replica trước khi shard.
+- [ ] Bốn lý do RDBMS khó scale ngang; LSM-tree giúp NoSQL ghi nhanh.
+- [ ] Chọn họ cho: chat, catalog, báo cáo doanh thu, metric thiết bị, tìm kiếm sản phẩm.
+- [ ] Columnar nhanh cho OLAP, chậm cho update; ClickHouse insert theo lô.
+- [ ] Ba tình huống tranh chấp và lời giải; shard không cứu dòng nóng.
 
 ## Từ vựng tiếng Anh
 

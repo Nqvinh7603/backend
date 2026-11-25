@@ -11,17 +11,15 @@ tags: [code-review, pull-request, review-comments, static-analysis, archunit]
 
 > **Code review** series: **1. Goals, process and writing comments** · [2. Resolving disagreements and worked reviews](/en/posts/code-review-bat-dong-va-review-mau)
 
-Review usually fails in one of two ways: as a formality (approving a 1,500-line PR in two minutes) or as a battlefield (thirty comments about naming, a week-long argument). This post collects what it takes for review to be useful: goals, a checklist, the process, PR size, writing comments, and tooling. [Part 2](/en/posts/code-review-bat-dong-va-review-mau) covers handling disagreements, plus two worked reviews of real code.
-
-Related: [Git and commit conventions](/en/posts/git) for the author's side; [Clean code: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) for what a reviewer looks at when judging readability.
+Review usually fails in one of two ways: as a formality (approving a 1,500-line PR in two minutes) or as a battlefield (thirty comments about naming, a week-long argument). This post covers goals, a checklist, the process, PR size, writing comments and tooling. [Part 2](/en/posts/code-review-bat-dong-va-review-mau) covers handling disagreements, plus two worked reviews of real code.
 
 :::summary
-- Two goals: quality control (product and codebase) and growing people. Side effect: knowledge spreads, the bus factor goes up.
-- Reading order: PR description → tests → design files (interfaces, entities, migrations) → details. Don't read only the diff.
-- Small PRs get real reviews. Google: ~100 lines is reasonable, 1,000 is too large. The 400-line figure comes from SmartBear's study at Cisco, not Google.
+- Two goals: quality control and growing people; as a side effect, the bus factor goes up.
+- Read the PR description → tests → design files → details. Don't read only the diff.
+- Small PRs get real reviews. Google: ~100 lines is reasonable, 1,000 is too large; 400 lines is SmartBear's study at Cisco.
 - Label every comment: `TODO` blocks the merge; `NIT`, `OPTIONAL`, `FYI` don't.
 - Comment on the code, not the person; explain why and offer an alternative.
-- Whatever a machine can check goes in CI (formatting, lint, ArchUnit, secrets); humans focus on design and behaviour.
+- Whatever a machine can check goes in CI (formatting, lint, ArchUnit, secrets); humans handle design and behaviour.
 - The #1 trap: unlabelled comments turn every matter of taste into a merge condition.
 
 **Picture it:** review is like an editor reading a manuscript: the spell-checker handles typos, while the human asks "is the story right and easy to follow?"
@@ -96,28 +94,44 @@ Comment on the **code**, not the person; explain why and offer an alternative. *
 
 ## 1. What review is for
 
-**Key idea:** to control quality and to let people on the team learn from each other. Review doesn't replace tests, and it isn't the place to impose personal taste.
+**Key idea:** to control quality and let people on the team learn from each other; it doesn't replace tests or impose personal taste.
 
-1. **Quality control**, at two levels:
-   - **Product**: bugs, security holes, behaviour that doesn't match the requirement.
-   - **Codebase**: design, maintainability, consistency. Tests don't measure these, but they decide how fast the team moves six months from now.
-2. **Growing people.** Hard skills: the reviewer learns code they didn't know, the author learns better ways to do things. Soft skills: the author practises presenting a change, the reviewer practises giving feedback people actually want to hear.
+| Goal | Covers |
+| --- | --- |
+| Product quality | Bugs, security holes, behaviour that doesn't match the requirement |
+| Codebase quality | Design, maintainability, consistency: tests don't measure these |
+| Growing people | Reviewer and author learn from each other |
 
-A side effect: **knowledge spreads**. Every piece of code has at least two people who understand it, so one person's holiday doesn't stall the team (a higher "bus factor" — how many people the team can lose before the project stalls). Finding every bug is the job of tests and CI. Using review to teach newcomers (ask before telling, explain why, two or three key lessons per PR) is covered in the [mentoring post](/en/posts/mentoring-cho-senior-engineer).
+A side effect: **knowledge spreads**, every piece of code has at least two people who understand it (a higher "bus factor"). Finding every bug is the job of tests and CI.
 
 :::tradeoff[Review before merge, after merge, or pair programming]{level=senior}
-- **Before merge** (the GitHub/GitLab default): stops problems before they reach main and leaves a written discussion. The price: waiting time, and an easy bottleneck.
-- **After merge** (for small changes in high-trust teams with feature flags and fast rollback): never blocks, but problems are already on main, possibly in production.
-- **Pair/mob programming**: continuous review while writing, instant feedback, but two people for one task and no written record.
+| Approach | Gain | Cost |
+| --- | --- | --- |
+| **Before merge** (the GitHub/GitLab default) | Stops problems early, leaves a written discussion | Waiting time, a bottleneck |
+| **After merge** | Never blocks | Problems may already be in production |
+| **Pair/mob programming** | Instant feedback | Two people for one task, no written record |
 
-Many teams mix them: pairing for hard parts or new joiners; review before merge for anything touching money, security or schemas; "merge then review" for docs and small config changes.
+Many teams mix them: pairing for hard parts, review before merge for money, security, schemas.
 :::
+
+::::deep[Bus factor, soft skills and review as teaching]
+- Bus factor: how many people the team can lose before the project stalls. With two people per piece of code, one person's holiday doesn't stall the team.
+- Hard skills are learning code and better ways to do things; soft skills are the author presenting a change and the reviewer giving feedback people actually want to hear.
+- The codebase decides how fast the team moves six months from now. The reviewer learns code they didn't know, the author learns better ways to do things.
+- The full mix: pairing for hard parts or new joiners; review before merge for anything touching money, security or schemas; "merge then review" for docs and small config changes.
+- Review after merge suits small changes in high-trust teams with feature flags and fast rollback.
+- Using review to teach newcomers (ask before telling, explain why, two or three key lessons per PR) is covered in the [mentoring post](/en/posts/mentoring-cho-senior-engineer).
+::::
 
 ## 2. What to review: a checklist
 
-**Key idea:** the checklist has seven items: functionality, design, readability, consistency, tests, documentation, and **calling out good things**. For backends, add concurrency/transactions, failures and timeouts, security, performance, data compatibility, and observability.
+**Key idea:** seven general items plus six for backends, read in the right order.
 
-Reading order matters just as much: the **PR description** (the goal) → the **tests** (the intended behaviour) → the **design-heavy files** (interfaces, entities, migrations) → the details. Reading in GitHub's file order pulls you into details before you understand the whole.
+| General | Add for backends |
+| --- | --- |
+| Functionality, design, readability, consistency, tests, documentation, **calling out good things** | Concurrency/transactions, failures and timeouts, security, performance, data compatibility, observability |
+
+Reading order: the **PR description** (the goal) → the **tests** (the intended behaviour) → the **design-heavy files** (interfaces, entities, migrations) → the details.
 
 ::::deep[The full Java/Spring checklist, with questions and examples]
 | Aspect | Questions | Backend example |
@@ -138,22 +152,20 @@ Reading order matters just as much: the **PR description** (the goal) → the **
 ::::
 
 :::pitfall[Reading only the diff misses bugs in the code that didn't change]{level=mid}
-A diff doesn't show the places that **should have changed with it**:
-
-- changing what a method returns without looking at its callers;
-- adding an enum value without checking every `switch` on that enum;
-- adding a column with no migration; changing an entity without updating the DTO and API docs.
-
-When a change touches a public method or a shared type, open the IDE (or the review tool's "find usages") and check the call sites.
+A diff doesn't show the places that **should have changed with it**: callers when a return value changes, every `switch` when an enum gains a value, a migration for a new column, the DTO and API docs for a changed entity. Open the IDE ("find usages") and check the call sites.
 :::
+
+::::deep[Reading order and readability]
+- Reading in GitHub's file order pulls you into details before you understand the whole.
+- The review tool has "find usages" too; use it when a change touches a public method or a shared type.
+- What a reviewer looks at when judging readability: [Clean code: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+::::
 
 ## 3. The process
 
-**Key idea:** minor change → asynchronous peer review on the MR; major change → a group review session. The author carries most of the responsibility: self-review, write the description, assign reviewers only once CI is green. The same holds for code an AI agent wrote: the author verifies it before asking for review.
+**Key idea:** the author carries most of the responsibility; small changes get peer review, big ones group review.
 
-Peer review needs one (or two) reviewers. Group review: the author walks the people affected through the design and the risky parts. For architectural changes, get a design doc approved **before** writing code, so the code review doesn't turn into a design debate.
-
-A compact review flow:
+Peer review: asynchronous on the MR, one (or two) reviewers. Group review: the author walks the team through the design and the risky parts. For architectural changes, get a design doc approved **before** writing code.
 
 ```mermaid
 flowchart TD
@@ -172,11 +184,7 @@ flowchart TD
   H -- no --> J[Reviewer approves, merge]
 ```
 
-**The author:**
-
-- Re-reads the diff first. Most trivial issues (forgotten debug logs, stray files) get caught here.
-- Writes a description: why, what changed, how it was tested, risks and rollback (template below).
-- Assigns reviewers only once CI is green: nobody should read code that doesn't compile.
+**The author:** re-reads the diff first, writes a description (why, what changed, how it was tested, risks and rollback), and assigns reviewers only once CI is green.
 
 ```markdown
 ## Why
@@ -194,43 +202,65 @@ Bookings get duplicated when clients retry (ticket BOOK-142).
 - Existing data had 12 duplicate request_ids: merged in V41. Rollback: drop the index; old code still works.
 ```
 
-**The reviewer:** reads with the checklist and answers **quickly**. Google sets one business day as the upper bound for the first response; many teams aim for a few hours. Slow reviews push authors onto other work, force a context reload later, and encourage big PRs ("I'll be waiting anyway").
+**The reviewer:** reads with the checklist and answers **quickly**. Google sets one business day as the upper bound for the first response; many teams aim for a few hours.
+
+::::deep[Why self-review, green CI and fast responses]
+- Approving the design doc first keeps the code review from turning into a design debate. Group review is for the people affected.
+- Self-review catches most trivial issues: forgotten debug logs, stray files.
+- Nobody should read code that doesn't compile.
+- The same holds for code an AI agent wrote: the author verifies it before asking for review.
+- Slow reviews push authors onto other work, force a context reload later, and encourage big PRs ("I'll be waiting anyway").
+- The author's side: [Git and commit conventions](/en/posts/git).
+::::
 
 ## 4. Change size
 
-**Key idea:** small changes get reviewed faster and more carefully, and end up as better code. You often hear "Google: about 250 lines, keep it under 400": the idea is right, but the figures are misattributed.
+**Key idea:** small changes get reviewed faster and more carefully, and end up as better code; "Google: about 250 lines, keep it under 400" is misattributed.
 
 :::pitfall[The "Google 250 lines" figure is misattributed]{level=mid}
-- **Google** (eng-practices, "small CLs"): about **100 lines** is usually reasonable, **1,000 lines** usually too large, at the reviewer's discretion.
-- **200–400 lines** comes from a SmartBear study at Cisco: defect detection drops noticeably once a review goes beyond ~400 lines, an inspection rate of ~500 lines per hour, or 60–90 minutes.
+| Source | What it says |
+| --- | --- |
+| **Google** (eng-practices, "small CLs") | About **100 lines** is usually reasonable, **1,000 lines** usually too large, at the reviewer's discretion |
+| **SmartBear at Cisco** | **200–400 lines**: defect detection drops noticeably beyond ~400 lines, an inspection rate of ~500 lines per hour, or 60–90 minutes |
 
-Both reach the same conclusion: smaller is better. When you quote them in team docs, cite the right source.
+Both conclude that smaller is better; when you quote them, cite the right source.
 :::
 
-Ways to split a big change:
-
-- **Separate refactoring from behaviour changes.** PR 1 renames, moves files, extracts methods (old tests still green); PR 2 adds the logic. PR 1 is quick to review: reviewers only check "nothing changed".
-- **Stacked PRs**: PR 2 is based on PR 1's branch, each reviewed separately.
-- **Feature flags**: merge parts while switched off, turn on when complete.
-- **Migrations on their own, using expand/contract**: add the new column (expand), deploy code that writes both, backfill, switch reads to the new column, and only then drop the old one (contract). One PR per step.
-- **Generated changes** (reformatting the repo, generated code, library upgrades) in their own PR, called out in the description.
+| Split | How |
+| --- | --- |
+| Separate refactoring from behaviour | PR 1 renames, moves files; PR 2 adds the logic |
+| Stacked PRs | PR 2 is based on PR 1's branch |
+| Feature flags | Merge parts while switched off |
+| Migrations via expand/contract | One PR per step |
+| Generated changes | Reformatting, generated code, library upgrades: their own PR |
 
 :::tradeoff[One big PR or a stack of small ones]{level=mid}
-- **One big PR**: the whole picture at once, no branches to juggle. But reviews get slow and shallow, risk lands in one merge, and partial rollback is hard.
-- **Many small PRs**: each gets a careful 15–30 minute review, merges early, conflicts stay small. The cost: rebasing the stack when the first PR changes, and reviewers can lose the big picture.
+| | One big PR | Many small PRs |
+| --- | --- | --- |
+| Gain | The whole picture at once, no branches to juggle | Each gets a careful 15–30 minute review, merges early, small conflicts |
+| Cost | Slow, shallow reviews, risk lands in one merge, partial rollback is hard | Rebasing the stack when the first PR changes, reviewers can lose the big picture |
 
 Middle ground: one design doc or issue stating where it's heading, then a stack of small PRs pointing back to it.
 :::
 
+::::deep[Splitting in detail]
+- A refactoring PR is quick to review: reviewers only check "nothing changed"; it covers renames, moved files, extracted methods.
+- Stacked PRs: each reviewed separately. Feature flags: turn on when complete. Separating refactoring: old tests still green.
+- Generated changes cover reformatting the repo, generated code, library upgrades; call them out in the description.
+- Full expand/contract: add the new column (expand), deploy code that writes both, backfill, switch reads to the new column, and only then drop the old one (contract).
+::::
+
 ## 5. Attitude and how to write comments
 
-**Key idea:** three principles: **be polite**, **contribute** (offer a better way, not just point out what's wrong), **educate rather than criticise**. And label every comment so the author knows which ones block the merge.
+**Key idea:** be polite, contribute, educate rather than criticise; label every comment.
 
-- Comment on the **code**, not the **person**: "what happens if this gets `null`?" rather than "didn't you think about null?".
-- **Explain why**, with a link if there is one (docs, an article, an old bug).
-- **Offer an alternative**, ideally as a code suggestion (GitHub/GitLab let the author apply it with one click).
-- **Ask when unsure**: "my understanding is X, is that right?" often surfaces information the reviewer didn't have.
-- **Praise specifically**: not a courtesy, it tells the author what to keep doing.
+| Principle | Example |
+| --- | --- |
+| On the **code**, not the **person** | "what happens if this gets `null`?", not "didn't you think about null?" |
+| **Explain why** | Link the docs or an old bug |
+| **Offer an alternative** | A code suggestion the author applies with one click |
+| **Ask when unsure** | "my understanding is X, is that right?" |
+| **Praise specifically** | So the author knows what to keep doing |
 
 | Label | Meaning | Blocks merge? |
 | --- | --- | --- |
@@ -257,25 +287,31 @@ The four common labels map roughly: TODO → `issue (blocking)`, NIT → `nitpic
 ::::
 
 :::pitfall[Unlabelled comments turn every suggestion into a merge condition]{level=mid}
-Without labels, authors (especially new ones) assume every comment must be addressed, including matters of taste. PRs get held for extra rounds over things that don't matter, and reviewers can't tell whether an ignored comment was rejected or missed.
-
-The fix: label every comment; approve with "LGTM, a few NITs up to you" when only non-blocking ones remain; the author replies to each comment (done, or why not).
+Authors (especially new ones) fix matters of taste too, and PRs get held for extra rounds. When only non-blocking comments remain, approve with "LGTM, a few NITs up to you".
 :::
+
+::::deep[Contributing and replying to comments]
+- The link can be docs, an article, an old bug. Code suggestions are a GitHub/GitLab feature. Specific praise is not a courtesy.
+- "Contribute" means offering a better way, not just pointing out what's wrong.
+- Asking when unsure often surfaces information the reviewer didn't have.
+- Without labels, reviewers can't tell whether an ignored comment was rejected or missed.
+- The author replies to each comment: done, or why not.
+::::
 
 ## 6. Tooling: let machines say what machines can say
 
-**Key idea:** anything a machine can check goes in CI, so humans can focus on design and behaviour. Block the merge on checks that are fast and certain; only warn on checks that need judgement.
+**Key idea:** anything a machine can check goes in CI; block on checks that are fast and certain, warn on checks that need judgement.
 
 | Kind (Spring Boot repo) | Tools |
 | --- | --- |
-| Formatting | Spotless with google-java-format or palantir-java-format, run in CI. Nobody comments on whitespace again. |
-| Lint, static analysis | Checkstyle (conventions), Error Prone (wrong-type comparisons, ignored return values), SpotBugs and PMD (nulls, unclosed resources, broken synchronisation), SonarQube for aggregation and a quality gate |
+| Formatting | Spotless (google-java-format, palantir-java-format) |
+| Lint, static analysis | Checkstyle, Error Prone, SpotBugs, PMD; SonarQube for aggregation and a quality gate |
 | Architecture | ArchUnit: dependency rules written as tests |
-| Dependencies, secrets | Dependabot or Renovate for upgrades; OWASP Dependency-Check or the platform's scanner for CVEs; gitleaks to stop committed secrets |
-| Tests, coverage | JaCoCo; coverage on the changed lines (diff coverage) is more useful than one number for the whole repo |
-| Platform | `CODEOWNERS` to auto-assign reviewers by directory; branch protection (no direct pushes, green CI, N approvals); a PR description template |
+| Dependencies, secrets | Dependabot/Renovate, OWASP Dependency-Check, gitleaks |
+| Tests, coverage | JaCoCo, diff coverage |
+| Platform | `CODEOWNERS` to auto-assign reviewers; branch protection; a PR description template |
 
-An ArchUnit example: controllers don't call repositories, plus a rule that catches exactly the bug in the worked review in [part 2](/en/posts/code-review-bat-dong-va-review-mau) (needs the `archunit-junit5` dependency; not run for this post):
+ArchUnit catches exactly the bug in the worked review in [part 2](/en/posts/code-review-bat-dong-va-review-mau), and keeps controllers off repositories (needs the `archunit-junit5` dependency; not run for this post):
 
 ```java
 @AnalyzeClasses(packages = "com.example.booking")
@@ -294,14 +330,24 @@ class ArchitectureTest {
 }
 ```
 
-Once the team has picked an architecture (layered, hexagonal, clean), write its dependency rules as ArchUnit tests instead of relying on reviewers' eyes; sample rules for each style are in [Codebase architecture](/en/posts/kien-truc-layered-hexagonal-clean).
-
 :::tradeoff[How much should machines block a merge?]{level=senior}
-- **Block a lot** (formatting, lint, tests, minimum coverage, a quality gate): nobody nags about trivia. But slow or flaky checks make people hate CI and look for ways around it; a hard coverage threshold (say 90%) breeds empty tests just to hit the number.
-- **Block little, warn a lot**: flexible, but warnings that don't block get ignored over time.
+| | Block a lot | Block little, warn a lot |
+| --- | --- | --- |
+| Gain | Nobody nags about trivia | Flexible |
+| Cost | Slow or flaky checks make people hate CI; a hard coverage threshold (say 90%) breeds empty tests | Warnings that don't block get ignored |
 
-In practice: block what's fast and certain (build, tests, formatting, secrets), warn on what needs judgement (code smells, diff coverage), and fix flaky checks immediately instead of rerunning until green.
+Block build, tests, formatting, secrets; warn on code smells and diff coverage; fix flaky checks immediately.
 :::
+
+::::deep[What each tool catches, and rules for the team's architecture]
+- Spotless runs in CI: nobody comments on whitespace again.
+- Checkstyle: conventions. Error Prone: wrong-type comparisons, ignored return values. SpotBugs and PMD: nulls, unclosed resources, broken synchronisation.
+- Dependabot or Renovate for upgrades; OWASP Dependency-Check or the platform's scanner for CVEs; gitleaks to stop committed secrets.
+- Diff coverage (coverage on the changed lines) is more useful than one number for the whole repo.
+- `CODEOWNERS` assigns reviewers by directory. Branch protection: no direct pushes, green CI, N approvals.
+- Blocking a lot means formatting, lint, tests, minimum coverage, a quality gate. Flaky checks: fix them instead of rerunning until green.
+- Once the team has picked an architecture (layered, hexagonal, clean), write its dependency rules as ArchUnit tests instead of relying on reviewers' eyes; sample rules for each style are in [Codebase architecture](/en/posts/kien-truc-layered-hexagonal-clean).
+::::
 
 ## Exercises
 
@@ -361,11 +407,12 @@ PR (4) onwards point back to the parent issue. Each PR stays under roughly 300 m
 
 ## Remember
 
-- Can name the two goals of review and one thing review is **not** for.
-- Know the order to read a PR in, and why reading only the diff isn't enough.
-- Can cite the PR-size figures correctly: Google (100 / 1,000 lines) and SmartBear at Cisco (~400 lines, 60–90 minutes).
-- Can write a labelled comment with the consequence and the fix; know which labels block the merge.
-- Know which checks to put in CI as blocking and which only as warnings.
+- [ ] Two goals: quality and people; review doesn't replace tests.
+- [ ] Read description → tests → design → details; open the call sites too.
+- [ ] Google: 100 / 1,000 lines; SmartBear at Cisco: ~400 lines, 60–90 minutes.
+- [ ] Split PRs: separate refactoring, stacked PRs, feature flags, expand/contract.
+- [ ] Every comment has a label, a consequence and a fix; only `TODO` blocks the merge.
+- [ ] CI blocks on fast, certain checks; fix flaky checks immediately.
 
 ## Useful phrases for interviews
 

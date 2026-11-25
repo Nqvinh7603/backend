@@ -11,18 +11,18 @@ tags: [code-review, disagree-and-commit, adr, timeout, spring-boot]
 
 > Cụm bài **Code review**: [1. Mục tiêu, quy trình và cách viết comment](/posts/code-review-hieu-qua) · **2. Giải quyết bất đồng và review mẫu**
 
-[Bài 1](/posts/code-review-hieu-qua) nói về mục tiêu, checklist, quy trình và comment có nhãn (TODO chặn merge; NIT, OPTIONAL, FYI không chặn). Bài này trả lời hai câu khó hơn: làm gì khi reviewer và tác giả không đồng ý, và một buổi review thật trông ra sao. Hai review mẫu dùng hai đoạn code (luồng đặt phòng homestay bằng Spring Boot 3, distributed lock bằng Redis).
+[Bài 1](/posts/code-review-hieu-qua) nói về mục tiêu, checklist, quy trình và comment có nhãn (TODO chặn merge; NIT, OPTIONAL, FYI không chặn). Bài này trả lời hai câu khó hơn: làm gì khi reviewer và tác giả không đồng ý, và một buổi review thật trông ra sao. Code mẫu: luồng đặt phòng homestay bằng Spring Boot 3 và distributed lock bằng Redis.
 
 :::summary
-- Bất đồng: nghe và tóm lại ý bên kia → viết ưu nhược → xác lập bối cảnh → đo/PoC → đưa ra nhóm, leo thang → disagree and commit + ADR.
-- Quy tắc thực dụng: sau hai vòng comment cùng một điểm, nói chuyện trực tiếp 15 phút rồi ghi kết luận vào MR.
-- Định luật Little: thread bận = tốc độ request × thời gian chờ. 200 thread Tomcat, chờ 5 giây → chỉ 40 request/giây là hết.
-- Timeout nghiệp vụ phải riêng, đặt theo SLA; không mượn timeout của Redis hay hạ tầng.
+- Bất đồng: tóm lại ý bên kia → ưu nhược → bối cảnh → đo/PoC → leo thang → disagree and commit + ADR.
+- Hai vòng comment cùng một điểm thì nói trực tiếp 15 phút, ghi kết luận vào MR.
+- Định luật Little: thread bận = tốc độ request × thời gian chờ. 200 thread Tomcat, chờ 5 giây → 40 request/giây là hết.
+- Timeout nghiệp vụ riêng, đặt theo SLA; không mượn timeout của Redis hay hạ tầng.
 - Hết giờ thì fail-open hay fail-closed phải quyết có chủ ý; tiền thường fail-closed.
 - Comment TODO tốt luôn có hậu quả cụ thể và cách sửa.
-- Bẫy số 1 trong review mẫu: field không `final` với `@RequiredArgsConstructor` → không được inject, NPE ở request đầu tiên.
+- Bẫy số 1: field không `final` với `@RequiredArgsConstructor` → không được inject, NPE ở request đầu tiên.
 
-**Hình dung:** tranh luận trong review giống hai người chỉ đường cãi nhau: thay vì cãi tiếp, mở bản đồ (đo), hỏi người dẫn đoàn (leo thang), rồi cả đoàn đi chung một đường và ghi lại vì sao chọn.
+**Hình dung:** hai người chỉ đường cãi nhau thì mở bản đồ (đo), hỏi người dẫn đoàn (leo thang), rồi cả đoàn đi chung một đường.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -103,52 +103,71 @@ nhân tay.
 
 ## 1. Giải quyết bất đồng
 
-**Ý chính:** bất đồng là bình thường; cần một quy trình để đi từ ý kiến sang dữ kiện, rồi tới một quyết định cả nhóm làm theo. Dưới đây là các bước, kèm cách làm cụ thể.
+**Ý chính:** đi từ ý kiến sang dữ kiện, rồi tới một quyết định cả nhóm làm theo.
 
-1. **Nghe cả hai phía.** Mỗi bên tóm tắt lập luận của bên kia cho đến khi bên kia đồng ý "đúng, đó là ý mình".
-2. **Phân tích ưu nhược** của từng phương án, viết ra, không chỉ nói.
-3. **Xác lập bối cảnh**: team đang ưu tiên thuộc tính nào (đúng hạn, độ tin cậy, chi phí, dễ bảo trì)? Cùng một lựa chọn có thể đúng ở dự án này, sai ở dự án khác.
-4. **Chọn phương án hợp bối cảnh**, không phải phương án "đẹp nhất".
-5. **Làm PoC hoặc đo** khi tranh luận xoay quanh một giả định kiểm chứng được (hiệu năng, độ phức tạp). PoC (proof of concept) là bản thử nhỏ để kiểm chứng giả định.
-6. **Đưa ra cả nhóm**, rồi leo thang nếu cần: tech lead hoặc solution architect, sau đó head of engineering.
-7. **Disagree and commit**: khi đã quyết, người không đồng ý vẫn làm theo hết sức. Quyết định được ghi thành ADR (Architecture Decision Record, văn bản ngắn ghi quyết định và lý do) cùng điều kiện để xem lại.
+| # | Bước | Làm gì |
+| --- | --- | --- |
+| 1 | Nghe cả hai phía | Mỗi bên tóm lại ý bên kia đến khi bên kia nói "đúng, ý mình là vậy" |
+| 2 | Viết ưu nhược | Viết ra cho từng phương án, không chỉ nói |
+| 3 | Xác lập bối cảnh | Team đang ưu tiên gì: đúng hạn, độ tin cậy, chi phí, dễ bảo trì |
+| 4 | Chọn theo bối cảnh | Phương án hợp bối cảnh, không phải phương án "đẹp nhất" |
+| 5 | Làm PoC hoặc đo | Khi tranh luận xoay quanh giả định kiểm chứng được (hiệu năng, độ phức tạp) |
+| 6 | Đưa ra nhóm, leo thang | Tech lead hoặc solution architect, rồi head of engineering |
+| 7 | Disagree and commit | Người không đồng ý vẫn làm hết sức; ghi ADR kèm điều kiện xem lại |
 
-Quy tắc thực dụng: sau **hai vòng** comment qua lại cùng một điểm, chuyển sang nói chuyện trực tiếp 15 phút, rồi ghi kết luận vào MR cho người đọc sau. Khi người bất đồng là junior bạn đang kèm, [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer) bàn cách tách khẩu vị khỏi nguyên tắc, hỏi lý do của họ trước và không thắng bằng chức danh.
+Sau **hai vòng** comment cùng một điểm, nói chuyện trực tiếp 15 phút rồi ghi kết luận vào MR cho người đọc sau.
+
+::::deep[Thuật ngữ và khi người bất đồng là junior]
+- Cùng một lựa chọn có thể đúng ở dự án này, sai ở dự án khác, nên bối cảnh đi trước lựa chọn.
+- PoC (proof of concept) là bản thử nhỏ để kiểm chứng giả định.
+- ADR (Architecture Decision Record) là văn bản ngắn ghi quyết định và lý do.
+- Khi người bất đồng là junior bạn đang kèm, [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer) bàn cách tách khẩu vị khỏi nguyên tắc, hỏi lý do của họ trước và không thắng bằng chức danh.
+::::
 
 ### Case study: chờ kết quả kiểm tra gian lận đến 5 phút
 
-**Ý chính:** một endpoint đồng bộ chờ tới 5 phút làm cạn thread của cả service chỉ với dưới một request mỗi giây. Đo bằng định luật Little thay vì cãi, rồi tách một timeout nghiệp vụ 2–3 giây, hết giờ thì fail-closed.
+**Ý chính:** đo bằng định luật Little thay vì cãi, rồi tách timeout nghiệp vụ 2–3 giây, hết giờ thì fail-closed.
 
-Một PR trong dịch vụ ví điện tử thêm endpoint thanh toán đồng bộ. Service gửi command lên Kafka cho dịch vụ chống gian lận, rồi hỏi Redis lặp lại (ngủ giữa các lần, thời gian chờ tăng dần) cho tới khi có kết quả hoặc hết giờ. Thời gian chờ tối đa lấy từ timeout của **Redis**, đang đặt 300.000 ms.
+Một PR trong dịch vụ ví điện tử thêm endpoint thanh toán đồng bộ: gửi command lên Kafka cho dịch vụ chống gian lận, rồi hỏi Redis lặp lại tới khi có kết quả. Thời gian chờ tối đa lấy từ timeout của **Redis**, đang đặt 300.000 ms.
 
-- **Reviewer** (TODO): một request có thể giữ thread của Tomcat tới 5 phút.
-- **Tác giả**: dịch vụ chống gian lận đôi khi chậm, và nghiệp vụ cần câu trả lời trước khi trả kết quả cho khách.
+Reviewer (TODO): một request có thể giữ thread Tomcat tới 5 phút. Tác giả: dịch vụ chống gian lận đôi khi chậm, và nghiệp vụ cần câu trả lời trước khi trả kết quả cho khách.
 
-Đi theo các bước:
-
-- **Bối cảnh**: endpoint nằm trên luồng thanh toán, mục tiêu p99 dưới 2 giây. Ưu tiên hiện tại là "không bao giờ duyệt giao dịch gian lận" hơn "luôn trả lời nhanh".
-- **Đo thay vì tranh luận**: định luật Little nói số việc đang xử lý = tốc độ đến × thời gian xử lý. Tomcat mặc định có 200 worker thread; mỗi request chờ 5 giây thì 40 request/giây là dùng hết, và mọi endpoint khác (kể cả health check) bắt đầu timeout. Chờ 5 phút thì chưa tới một request/giây đã đủ. Load test ngắn trên staging cho thấy đúng hiện tượng này.
-- **Phương án**: (a) timeout nghiệp vụ riêng 2–3 giây, hết giờ trả `PENDING_REVIEW` (fail-closed: chưa chắc thì không duyệt); (b) API bất đồng bộ: trả `202 Accepted` kèm id, client hỏi trạng thái hoặc nhận webhook; (c) dùng `ReplyingKafkaTemplate` của Spring thay vì tự hỏi Redis; (d) gọi thẳng HTTP sang dịch vụ chống gian lận nếu thật sự cần đồng bộ.
-- **Quyết định**: (a) ngay trong PR này, (b) là việc tiếp theo. Ghi ADR "Timeout của kiểm tra gian lận và hành vi khi hết giờ": con số, lý do fail-closed, điều kiện xem lại (ví dụ p99 dịch vụ chống gian lận dưới 300 ms). Bản ADR đầy đủ ở Bài tập 2.
+| Bước | Trong case này |
+| --- | --- |
+| Bối cảnh | Luồng thanh toán, mục tiêu p99 dưới 2 giây; ưu tiên "không bao giờ duyệt giao dịch gian lận" hơn "luôn trả lời nhanh" |
+| Đo | 200 worker thread Tomcat: chờ 5 giây thì 40 request/giây là hết, cả health check cũng timeout; chờ 5 phút thì chưa tới một request/giây |
+| Phương án | (a) timeout nghiệp vụ 2–3 giây, hết giờ trả `PENDING_REVIEW`; (b) API bất đồng bộ trả `202 Accepted` kèm id; (c) `ReplyingKafkaTemplate`; (d) gọi thẳng HTTP |
+| Quyết định | (a) ngay trong PR này, (b) là việc tiếp theo; ghi ADR (bản đầy đủ ở Bài tập 2) |
 
 :::tradeoff[Hết thời gian chờ kiểm tra gian lận: fail-open hay fail-closed]{level=senior}
-- **Fail-open** (hết giờ coi như hợp lệ, duyệt): khách không bị chặn khi dịch vụ phụ chậm, không mất doanh thu. Đổi lại, kẻ gian chỉ cần làm dịch vụ chống gian lận chậm đi (hoặc chờ lúc nó quá tải) là qua.
-- **Fail-closed** (hết giờ chưa duyệt, chuyển `PENDING_REVIEW` hoặc từ chối): an toàn về tiền, nhưng khách thật bị chờ hoặc từ chối oan. Cần luồng xử lý tiếp: duyệt bất đồng bộ khi kết quả đến, hoặc người kiểm tra.
+| | Fail-open: hết giờ coi như hợp lệ, duyệt | Fail-closed: hết giờ chuyển `PENDING_REVIEW` hoặc từ chối |
+| --- | --- | --- |
+| Được | Khách không bị chặn, không mất doanh thu | An toàn về tiền |
+| Mất | Kẻ gian chỉ cần làm dịch vụ chống gian lận chậm đi là qua | Khách thật bị chờ hoặc từ chối oan; cần luồng xử lý tiếp |
+| Hợp với | Tính năng phụ (gợi ý, cá nhân hoá) | Giao dịch tài chính |
 
-Giao dịch tài chính thường fail-closed; tính năng phụ (gợi ý, cá nhân hoá) thường fail-open. Quan trọng nhất là quyết định có chủ ý và ghi lại, không để code mặc định trả `null` rồi caller tự hiểu.
+Quyết có chủ ý và ghi lại, đừng để code mặc định trả `null` rồi caller tự hiểu.
 :::
 
 :::pitfall[Timeout nghiệp vụ lấy từ timeout của hạ tầng]{level=senior}
-`spring.redis.timeout` là thời gian chờ **một lệnh Redis**, để bảo vệ kết nối; thời gian chờ kết quả nghiệp vụ là cam kết với người dùng. Trộn hai thứ thì ai đó tăng timeout Redis vì mạng chập chờn sẽ vô tình làm request thanh toán giữ thread lâu hơn hàng trăm lần.
-
-Mỗi lời gọi chờ đợi cần timeout nghiệp vụ riêng, đặt theo SLA, có tên rõ (`payment.fraud-check.timeout=2s`). Hành vi khi hết giờ (fail-open hay fail-closed) phải được quyết định và ghi lại, không để mặc định là `null`.
+`spring.redis.timeout` là thời gian chờ **một lệnh Redis**; ai đó tăng nó vì mạng chập chờn sẽ vô tình làm request thanh toán giữ thread lâu hơn hàng trăm lần. Mỗi lời gọi chờ cần timeout nghiệp vụ riêng, có tên rõ: `payment.fraud-check.timeout=2s`.
 :::
+
+::::deep[Chi tiết case study: polling, load test và các phương án]
+- Tomcat mặc định có 200 worker thread; mọi endpoint khác của service đều timeout khi hết thread.
+- Polling: ngủ giữa các lần hỏi Redis, thời gian chờ tăng dần, tới khi có kết quả hoặc hết giờ.
+- Định luật Little: số việc đang xử lý = tốc độ đến × thời gian xử lý. Load test ngắn trên staging cho thấy đúng hiện tượng cạn thread.
+- (a) là fail-closed: chưa chắc thì không duyệt. (b) client hỏi trạng thái hoặc nhận webhook. (c) là `ReplyingKafkaTemplate` của Spring thay vì tự hỏi Redis. (d) chỉ khi thật sự cần đồng bộ.
+- ADR "Timeout của kiểm tra gian lận và hành vi khi hết giờ": con số, lý do fail-closed, điều kiện xem lại (ví dụ p99 dịch vụ chống gian lận dưới 300 ms).
+- `spring.redis.timeout` bảo vệ kết nối; thời gian chờ kết quả nghiệp vụ là cam kết với người dùng.
+- Fail-open: kẻ gian cũng có thể chờ lúc dịch vụ chống gian lận quá tải. Fail-closed cần luồng xử lý tiếp: duyệt bất đồng bộ khi kết quả đến, hoặc người kiểm tra.
+::::
 
 ## 2. Review mẫu 1: luồng đặt phòng v2
 
-**Ý chính:** sáu lỗi chặn merge (TODO) nằm ở những chỗ code chạy "có vẻ đúng": dependency không được inject, retry tạo booking trùng, side effect trước commit, checked exception làm transaction vẫn commit, khoá dòng không thứ tự, và "hôm nay" theo múi giờ JVM.
+**Ý chính:** sáu lỗi chặn merge (TODO) nằm ở những chỗ code chạy "có vẻ đúng".
 
-Code của dự án đặt homestay mẫu (Spring Boot 3, PostgreSQL), bản dùng Template Method (phân tích pattern ở [bài Template Method và composition](/posts/template-method-va-composition)). Chỉ trích những dòng cần cho comment.
+Dự án đặt homestay mẫu (Spring Boot 3, PostgreSQL), bản dùng [Template Method](/posts/template-method-va-composition); chỉ trích dòng cần cho comment.
 
 ```java
 // BookingV2Controller
@@ -200,16 +219,29 @@ if (checkinDate.isBefore(currentDate) || checkinDate.isAfter(checkoutDate)) { ..
 List<HomestayAvailability> findAndLockHomestayAvailability(...);
 ```
 
-Cộng thêm: bảng `booking` có cột `request_id text not null` nhưng **không** có ràng buộc UNIQUE; `DiscountService` trả tiền giảm âm (`subtotal × -0.05`); `PricingService` có hai overload `calculate` giống hệt nhau, một bản nhận `homestay` nhưng không dùng.
+Cộng thêm: bảng `booking` có cột `request_id text not null` nhưng **không** có ràng buộc UNIQUE; `DiscountService` trả tiền giảm âm (`subtotal × -0.05`); `PricingService` có hai overload `calculate` giống hệt nhau.
 
-Các comment chặn merge, theo mức độ:
+Sáu comment chặn merge, theo mức độ:
 
-1. **TODO** (`BookingV2Controller`, `BookingFactory`, `BaseBookingService`): field dependency không `final`, nên `@RequiredArgsConstructor` không đưa chúng vào constructor (kiểm tra với Lombok 1.18.42: class không có field `final` nào nhận constructor rỗng). Spring không inject, app vẫn khởi động, request đầu tiên vào `/api/v2/bookings` gặp NPE (NullPointerException) ở `bookingFactory.build`. Đề nghị `private final` cho mọi dependency, một test `@SpringBootTest` gọi endpoint này, và luật ArchUnit ở [bài 1, mục 6](/posts/code-review-hieu-qua).
-2. **TODO** (schema `booking.request_id`): không có UNIQUE nên client retry (mạng chập, bấm hai lần) tạo hai booking. Đề nghị `UNIQUE (request_id)` (tạo index `CONCURRENTLY` trên bảng đang chạy), gặp trùng thì trả booking đã có. Chi tiết ở [Idempotency trong hệ thống phân tán](/posts/idempotency-trong-he-thong-phan-tan).
-3. **TODO** (`execute`, `postProcess`): gửi email và phát event Kafka **bên trong** transaction. Commit thất bại thì khách đã nhận email cho booking không tồn tại; chuyển sang gửi sau commit thì crash giữa chừng làm mất event. Đề nghị outbox cho Kafka, `@TransactionalEventListener(AFTER_COMMIT)` cho email (xem [Observer và Spring event](/posts/observer-pattern-va-spring-event)).
-4. **TODO** (`@SneakyThrows` + `jakarta.transaction.Transactional`): mặc định chỉ rollback với unchecked exception. Checked exception ném lén qua `@SneakyThrows` làm transaction **commit** dù method thất bại. Đề nghị bỏ `@SneakyThrows`, hoặc `rollbackOn = Exception.class`.
-5. **TODO** (query khoá đêm): thiếu `ORDER BY ha.date`. Hai booking chồng một phần khoảng ngày có thể khoá dòng theo thứ tự khác nhau và deadlock; Postgres huỷ một bên với `deadlock detected`, người dùng thấy 500. Thêm `ORDER BY` để mọi transaction khoá cùng thứ tự (xem [Transaction, isolation level và locking](/posts/transaction-isolation-locking)).
-6. **TODO** (`validateRequest`): `LocalDate.now()` dùng múi giờ mặc định của JVM. Server chạy UTC thì từ 0h đến 7h sáng giờ Việt Nam, "hôm nay" của server vẫn là hôm qua, và hệ thống nhận check-in ngày đã qua. Đề nghị inject `Clock` và tính hôm nay theo múi giờ của homestay.
+| # | Chỗ | Vấn đề → hậu quả | Đề nghị |
+| --- | --- | --- | --- |
+| 1 | `BookingV2Controller`, `BookingFactory`, `BaseBookingService` | Field không `final`, `@RequiredArgsConstructor` bỏ qua: request đầu vào `/api/v2/bookings` NPE ở `bookingFactory.build` | `private final`, test `@SpringBootTest`, luật ArchUnit ([bài 1, mục 6](/posts/code-review-hieu-qua)) |
+| 2 | `booking.request_id` | Không UNIQUE: retry tạo hai booking | `UNIQUE (request_id)`, trùng thì trả booking cũ ([Idempotency](/posts/idempotency-trong-he-thong-phan-tan)) |
+| 3 | `execute`, `postProcess` | Email, Kafka gửi **trong** transaction: commit lỗi vẫn có email | Outbox, `@TransactionalEventListener(AFTER_COMMIT)` ([Spring event](/posts/observer-pattern-va-spring-event)) |
+| 4 | `@SneakyThrows` + `jakarta.transaction.Transactional` | Checked exception không rollback: transaction vẫn **commit** | Bỏ `@SneakyThrows`, hoặc `rollbackOn = Exception.class` |
+| 5 | Query khoá đêm | Thiếu `ORDER BY ha.date`: khoá khác thứ tự, deadlock, lỗi 500 | Thêm `ORDER BY` ([locking](/posts/transaction-isolation-locking)) |
+| 6 | `validateRequest` | `LocalDate.now()` theo múi giờ JVM: nhận check-in ngày đã qua | Inject `Clock`, tính theo múi giờ homestay |
+
+::::deep[Chi tiết sáu comment TODO]
+1. App vẫn khởi động. Kiểm tra với Lombok 1.18.42: class không có field `final` nào nhận constructor rỗng, nên Spring không inject gì. NPE là NullPointerException.
+2. Client retry do mạng chập hoặc bấm hai lần. Trên bảng đang chạy, tạo index `CONCURRENTLY`.
+3. Commit thất bại thì khách đã nhận email cho booking không tồn tại. Chuyển sang gửi sau commit thì crash giữa chừng làm mất event, nên event Kafka cần outbox.
+4. Mặc định chỉ rollback với unchecked exception; checked exception ném lén qua `@SneakyThrows` thì commit dù method thất bại. Đây là `jakarta.transaction.Transactional`, không phải annotation của Spring; thuộc tính là `rollbackOn`.
+5. Hai booking chồng một phần khoảng ngày có thể khoá dòng theo thứ tự khác nhau. Postgres huỷ một bên với `deadlock detected`. `ORDER BY` làm mọi transaction khoá cùng thứ tự.
+6. Server chạy UTC thì từ 0h đến 7h sáng giờ Việt Nam, "hôm nay" của server vẫn là hôm qua.
+- `ZoneId.systemDefault()` thường là UTC trong container. Nghiệp vụ gắn địa điểm: ngày nhận phòng, ngày giao hàng, hạn thanh toán.
+- `PricingService`: một overload nhận `homestay` nhưng không dùng.
+::::
 
 ::::deep[Các comment không chặn merge: QUESTION, OPTIONAL, NIT, FYI, PRAISE]
 - **QUESTION** (query khoá đêm): `SELECT new HomestayAvailability(...)` là constructor expression (JPQL tạo object mới từ các cột), nên kết quả không phải entity được persistence context quản lý. Vậy `saveAll(aDays)` sẽ `merge` từng dòng (thêm một SELECT mỗi đêm), và mình chưa chắc Hibernate có gắn `FOR UPDATE` cho dạng query này không. Bạn đã xem SQL log chưa? Nếu không cần constructor expression, `SELECT ha FROM HomestayAvailability ha ... ORDER BY ha.date` vừa được khoá vừa được dirty checking (Hibernate tự phát hiện field đổi và ghi lại).
@@ -221,9 +253,9 @@ Các comment chặn merge, theo mức độ:
 ::::
 
 :::pitfall[LocalDate.now() lấy múi giờ của JVM, không phải múi giờ của nghiệp vụ]{level=mid}
-`LocalDate.now()` không tham số dùng `ZoneId.systemDefault()`: thường là UTC trong container, nhưng có thể khác giữa máy dev, CI và production. Nghiệp vụ gắn với địa điểm (ngày nhận phòng, ngày giao hàng, hạn thanh toán) phải tính "hôm nay" theo múi giờ nơi đó: `LocalDate.now(clock.withZone(homestay.zone()))`.
+`LocalDate.now()` dùng `ZoneId.systemDefault()`, khác nhau giữa máy dev, CI và production. Nghiệp vụ gắn địa điểm tính "hôm nay" theo múi giờ nơi đó: `LocalDate.now(clock.withZone(homestay.zone()))`.
 
-Inject `Clock` (bean `Clock.systemUTC()` trong production, `Clock.fixed(...)` trong test) còn giúp test các case quanh nửa đêm mà không phụ thuộc giờ chạy test.
+Inject `Clock` (`Clock.systemUTC()` ở production, `Clock.fixed(...)` trong test) để test được quanh nửa đêm.
 :::
 
 ::::deep[Vì sao side effect phải ra khỏi transaction]
@@ -298,18 +330,27 @@ PASS check-in 2026-11-30 rejected: it is already Dec 1 in Vietnam
 
 ## 3. Review mẫu 2: distributed lock bằng Redis
 
-**Ý chính:** mỗi comment TODO nêu **hậu quả cụ thể** ("khoá 30 giây thành 8 tiếng") và **cách sửa**, để tác giả không phải đoán reviewer muốn gì.
+**Ý chính:** mỗi comment TODO nêu **hậu quả cụ thể** và **cách sửa**, để tác giả không phải đoán.
 
-Cùng codebase có một service khoá phân tán bằng Redis. Phân tích đầy đủ và bản viết lại ở bài [Review code distributed lock bằng Redis](/posts/redis-distributed-lock-review); ở đây chỉ là cách viết comment:
+Phân tích đầy đủ và bản viết lại ở [Review code distributed lock bằng Redis](/posts/redis-distributed-lock-review); ở đây chỉ là cách viết comment.
 
 | Nhãn | Comment |
 | --- | --- |
-| TODO | Giá trị khoá là hằng số `1` và `unlock` là `DEL` không điều kiện: client có khoá đã hết hạn có thể xoá khoá của client khác. Dùng token ngẫu nhiên cho mỗi lần lấy khoá và script Lua so token rồi mới xoá. |
-| TODO | TTL bị nhân 1000 hai lần (lúc khởi tạo và trong `lock`), khoá 30 giây thành khoá 8 tiếng. Ghi đơn vị trong kiểu dữ liệu (`Duration`) thay vì nhân tay. |
-| TODO | Tên property trong YAML và trong code không khớp, app không khởi động nếu thiếu property. Dùng `@ConfigurationProperties` có validate. |
-| TODO | Lấy nhiều khoá song song không theo thứ tự: hai request có tập khoá giao nhau có thể mỗi bên giữ một phần rồi cùng retry mãi (livelock: hai bên vẫn chạy nhưng không ai tiến được). Sắp xếp key và lấy tuần tự. |
-| QUESTION | `unlock` chạy bất đồng bộ trên một `newCachedThreadPool` không giới hạn: caller trả về trước khi khoá được nhả, có chủ ý không? |
-| FYI | Khoá trên một Redis node không an toàn khi failover (replication bất đồng bộ). Nếu khoá bảo vệ tính đúng của dữ liệu, cần fencing token (số tăng dần mà storage dùng để từ chối người giữ khoá cũ) hoặc khoá của database. |
+| TODO | Giá trị khoá là hằng số `1`, `unlock` là `DEL` không điều kiện: client hết hạn xoá khoá của người khác. Dùng token ngẫu nhiên và script Lua so token rồi mới xoá. |
+| TODO | TTL bị nhân 1000 hai lần (khởi tạo và trong `lock`): khoá 30 giây thành 8 tiếng. Dùng `Duration` thay vì nhân tay. |
+| TODO | Tên property trong YAML và code không khớp, app không khởi động. Dùng `@ConfigurationProperties` có validate. |
+| TODO | Lấy nhiều khoá song song không thứ tự: hai request giao nhau retry mãi (livelock). Sắp xếp key, lấy tuần tự. |
+| QUESTION | `unlock` chạy bất đồng bộ trên `newCachedThreadPool` không giới hạn, caller trả về trước khi nhả khoá: có chủ ý không? |
+| FYI | Khoá trên một Redis node không an toàn khi failover. Khoá bảo vệ tính đúng của dữ liệu thì cần fencing token hoặc khoá database. |
+
+::::deep[Thuật ngữ: livelock và fencing token]
+- Client có khoá đã hết hạn có thể xoá khoá của client khác; token ngẫu nhiên sinh mới cho mỗi lần lấy khoá. Ghi đơn vị trong kiểu dữ liệu thay vì nhân tay.
+- App không khởi động nếu thiếu property.
+- Hai request có tập khoá giao nhau: mỗi bên giữ một phần rồi cùng retry mãi.
+- Failover không an toàn vì replication bất đồng bộ.
+- Livelock: hai bên vẫn chạy nhưng không ai tiến được.
+- Fencing token: số tăng dần mà storage dùng để từ chối người giữ khoá cũ.
+::::
 
 ## Bài tập
 
@@ -404,11 +445,12 @@ spring.redis.timeout (300 s). Mục tiêu p99 của endpoint là 2 s; Tomcat có
 
 ## Ghi nhớ
 
-- Kể được các bước đi từ bất đồng đến quyết định, và khi nào chuyển từ comment sang nói chuyện trực tiếp.
-- Dùng được định luật Little để tính một endpoint chờ lâu làm cạn thread pool ở bao nhiêu request/giây.
-- Giải thích được vì sao timeout nghiệp vụ phải tách khỏi timeout hạ tầng, và chọn fail-open hay fail-closed thế nào.
-- Nhận ra được các bẫy Spring trong review mẫu: field không `final`, `@SneakyThrows` với `@Transactional`, side effect trước commit, `LocalDate.now()`.
-- Viết được một comment TODO có hậu quả cụ thể và cách sửa.
+- [ ] Bất đồng: nghe, viết ưu nhược, xác lập bối cảnh, đo, leo thang, disagree and commit + ADR.
+- [ ] Hai vòng comment cùng một điểm: nói trực tiếp 15 phút, ghi kết luận vào MR.
+- [ ] Định luật Little: thread bận = tốc độ request × thời gian chờ; tính được lúc thread pool cạn.
+- [ ] Timeout nghiệp vụ tách khỏi timeout hạ tầng; fail-open hay fail-closed quyết có chủ ý.
+- [ ] Bẫy Spring: field không `final`, `@SneakyThrows` với `@Transactional`, side effect trước commit, `LocalDate.now()`.
+- [ ] Comment TODO luôn có hậu quả cụ thể và cách sửa.
 
 ## Từ vựng tiếng Anh
 

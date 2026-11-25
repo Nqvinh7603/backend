@@ -11,7 +11,7 @@ tags: [kafka, producer-config, consumer-config, offset-commit, spring-kafka, dur
 
 > Cụm bài **Kafka và message broker**: [1. Message broker: 4 bài toán của request-response và cách chọn broker](/posts/message-broker-va-cach-chon) · [2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication](/posts/kafka-vi-sao-nhanh-va-ben) · **3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability**
 
-Không bộ tham số Kafka nào tối đa được cùng lúc throughput, latency, durability và availability. Bài này chỉ cách xếp hạng bốn mục tiêu, rồi chọn giá trị cho producer, consumer, topic, broker, Spring Boot 3, kèm lab 3 broker để kiểm chứng. Nên đọc trước [bài 2](/posts/kafka-vi-sao-nhanh-va-ben) để hiểu ISR, `acks`, batching.
+Không bộ tham số Kafka nào tối đa được cùng lúc throughput, latency, durability và availability. Bài này chỉ cách xếp hạng bốn mục tiêu rồi chọn giá trị cho producer, consumer, topic, broker và Spring Boot 3. Nên đọc trước [bài 2](/posts/kafka-vi-sao-nhanh-va-ben) để hiểu ISR, `acks`, batching.
 
 :::summary
 - Hỏi "ưu tiên gì" trước "`linger.ms` bao nhiêu". Tài chính: durability đầu; ingestion: throughput đầu.
@@ -104,39 +104,39 @@ Hai luồng chung cluster có thể cần cấu hình ngược nhau. Đặt **m�
 
 ## 1. Xếp hạng mục tiêu trước khi chạm vào tham số
 
-**Ý chính:** bốn mục tiêu kéo tham số theo các hướng khác nhau, nên phải xếp hạng chúng theo nghiệp vụ của từng luồng dữ liệu rồi mới chọn giá trị.
+**Ý chính:** bốn mục tiêu kéo tham số theo các hướng khác nhau; xếp hạng theo nghiệp vụ từng luồng rồi mới chọn giá trị.
 
 | Mục tiêu | Nghĩa | Tham số kéo về phía nó |
 | --- | --- | --- |
 | **Throughput** | Bao nhiêu MB hoặc message mỗi giây | `linger.ms` lớn, `batch.size` lớn, nén, `acks=1`, nhiều partition |
 | **Latency** | Một message đi từ producer tới consumer mất bao lâu | `linger.ms=0`, không nén hoặc nén nhẹ, `fetch.min.bytes=1` |
 | **Durability** | Record đã ACK không bao giờ mất | `acks=all`, RF=3, `min.insync.replicas=2`, idempotence, tắt unclean election |
-| **Availability** | Hệ thống vẫn nhận ghi/đọc khi có node chết | min ISR thấp, bật unclean election, phát hiện lỗi nhanh (`session.timeout.ms` nhỏ) |
+| **Availability** | Vẫn nhận ghi/đọc khi có node chết | min ISR thấp, bật unclean election, `session.timeout.ms` nhỏ |
 
-**ISR** (in-sync replicas): các replica đang bắt kịp leader. **Unclean election**: cho replica tụt lại lên làm leader. **Idempotence**: producer gắn số thứ tự để broker bỏ bản trùng khi retry.
+**ISR**: các replica đang bắt kịp leader. **Unclean election**: cho replica tụt lại lên làm leader. **Idempotence**: producer đánh số batch để broker bỏ bản trùng khi retry.
 
-Hai ví dụ:
+| Hệ thống | Thứ tự ưu tiên | Vì sao |
+| --- | --- | --- |
+| Tài chính | durability > availability > latency > throughput | Thà ngừng nhận vài giây còn hơn mất giao dịch đã báo thành công |
+| Nạp data warehouse | throughput > availability > durability > latency | Hàng trăm nghìn event/giây, mất vài event hay trễ vài phút không sao |
 
-- **Tài chính**: durability > availability > latency > throughput. Thà ngừng nhận giao dịch vài giây còn hơn mất một giao dịch đã báo thành công.
-- **Nạp data warehouse**: throughput > availability > durability > latency. Hàng trăm nghìn event/giây, mất vài event hay trễ vài phút không sao.
-
-Thứ tự có thể đổi: luồng ingestion lúc đầu chỉ cho báo cáo, sau dùng tính hoa hồng thì durability lên đầu.
-
+::::deep[Durability đối đầu availability, mặc định theo phiên bản]
 :::tradeoff[Durability và availability kéo ngược nhau ở `min.insync.replicas` và unclean election]{level=senior}
 - **Durability**: `min.insync.replicas=2` (RF=3) và `unclean.leader.election.enable=false`. ISR co còn 1, hoặc chỉ còn replica chưa bắt kịp, thì partition **ngừng nhận ghi** hoặc ngừng hẳn, nhưng không mất record đã ACK.
 - **Availability**: `min.insync.replicas=1` và cho unclean election. Gần như luôn ghi được, nhưng record đã ACK có thể chỉ nằm trên một máy, và mất khi replica tụt lại lên làm leader.
 - Không có giá trị "đúng" chung. Hỏi nghiệp vụ: mất một record thiệt bao nhiêu, ngừng ghi một phút thiệt bao nhiêu.
 :::
 
-Trước khi đọc bảng:
-
+- Thứ tự có thể đổi: luồng ingestion lúc đầu chỉ cho báo cáo, sau dùng tính hoa hồng thì durability lên đầu.
 - **Mặc định đổi theo phiên bản client**: từ 3.0 producer mặc định `acks=all`, `enable.idempotence=true`; từ 4.0 `linger.ms=5`; client 2.x vẫn `acks=1`. Đặt tường minh và cập nhật client đều.
 - **Mức throughput**: thấp dưới 10K message/giây, vừa 10K–100K, cao 100K–1M.
-- Giá trị dưới đây là **điểm xuất phát**: benchmark, monitor, tune.
+- Giá trị trong các bảng là **điểm xuất phát**: benchmark, monitor, tune.
+- Availability còn nhờ phát hiện lỗi nhanh (`session.timeout.ms` nhỏ).
+::::
 
 ## 2. Producer
 
-**Ý chính:** producer quyết định phần lớn trade-off: `acks` và idempotence cho durability, `linger.ms`, `batch.size` và nén cho throughput hay latency.
+**Ý chính:** `acks` và idempotence quyết định durability; `linger.ms`, `batch.size` và nén quyết định throughput hay latency.
 
 | Tham số | Throughput | Latency | Durability |
 | --- | --- | --- | --- |
@@ -146,7 +146,7 @@ Trước khi đọc bảng:
 | `batch.size` | 32768–65536 | 16384 | 16384 |
 | `compression.type` | `zstd` | `none` hoặc `lz4` | `lz4` |
 
-`linger.ms` là thời gian producer chờ gom thêm record vào batch; batch đầy thì gửi ngay.
+`linger.ms` là thời gian chờ gom thêm record vào batch; batch đầy thì gửi ngay. `KafkaTemplate.send()` bất đồng bộ: bắt lỗi trong `whenComplete`, không phải `try/catch`.
 
 ::::deep[Bảng producer đầy đủ và bẫy `delivery.timeout.ms`]
 | Tham số | Throughput | Latency | Durability | Ghi chú |
@@ -166,29 +166,45 @@ Muốn báo lỗi nhanh, nhiều người đặt `delivery.timeout.ms=30000`. V�
 
 Muốn timeout ngắn thì giảm cả hai, ví dụ `request.timeout.ms=10000`, `delivery.timeout.ms=15000`. `delivery.timeout.ms` giới hạn cả lần gửi lẫn mọi lần retry.
 :::
-::::
 
 Cấu hình durability chỉ có ích nếu code thấy được lỗi gửi:
 
 - `KafkaTemplate.send()` bất đồng bộ: lỗi (hết `delivery.timeout.ms`, `NotEnoughReplicasException`) nằm trong `CompletableFuture`, `try/catch` quanh `send()` không bắt được; xử lý trong `whenComplete`.
 - Event đi kèm ghi DB thì `acks=all` không cứu được dual write (ghi hai nơi, một nơi có thể hỏng): cần transactional outbox.
+::::
 
 ## 3. Consumer
 
-**Ý chính:** quyết định quan trọng nhất ở consumer là commit offset lúc nào; sau đó là `group.id` riêng mỗi service và assignor cooperative để rebalance không dừng cả group.
+**Ý chính:** quyết định quan trọng nhất là commit offset lúc nào; sau đó là `group.id` riêng mỗi service và assignor cooperative.
 
-**Offset** là vị trí consumer group đã đọc tới trong một partition. **Rebalance** là lúc group chia lại partition giữa các consumer (khi có consumer vào, ra hoặc chết).
+**Offset**: vị trí group đã đọc tới trong một partition. **Rebalance**: group chia lại partition khi có consumer vào, ra hoặc chết.
 
 - `group.id` riêng theo service (ví dụ `wallet-balance`): hai service chung group sẽ **chia nhau** message.
 - `enable.auto.commit=false` cho dữ liệu quan trọng (gợi ý hay gặp là `true`).
 - `auto.offset.reset` chỉ áp dụng khi group **chưa có offset đã commit** hoặc offset đã hết hạn.
 - `max.poll.interval.ms` (mặc định 5 phút): xử lý một batch lâu hơn thì bị đá khỏi group.
 
+:::pitfall[Auto-commit có thể vừa mất vừa trùng message]{level=senior}
+Auto-commit commit offset **của các record `poll` đã trả về**, mỗi `auto.commit.interval.ms` (5 giây).
+
+| Cách xử lý | Crash thì |
+| --- | --- |
+| Đồng bộ trong vòng lặp poll | Xử lý lại tối đa 5 giây dữ liệu (**trùng**) |
+| Đẩy sang thread pool rồi `poll` tiếp | Offset đã commit trước khi xử lý xong: **mất** |
+
+Thanh toán: tắt auto-commit, commit sau khi ghi idempotent.
+:::
+
+| Rebalance | Cách chạy | Hệ quả |
+| --- | --- | --- |
+| **Eager** (`RangeAssignor`, `RoundRobinAssignor`) | Mọi consumer thu hồi toàn bộ partition | Cả group dừng |
+| **Cooperative** (`CooperativeStickyAssignor`) | Chỉ thu hồi partition phải chuyển chủ, hai vòng | Phần còn lại vẫn chạy |
+
 ::::deep[Bảng consumer đầy đủ, kiểm chứng `auto.offset.reset` và giao thức KIP-848]
 | Tham số | Gợi ý | Ghi chú |
 | --- | --- | --- |
 | `group.id` | Tên cụ thể theo service, ví dụ `wallet-balance` | Hai service dùng chung group sẽ **chia nhau** message thay vì mỗi bên nhận đủ |
-| `enable.auto.commit` | Hay được gợi ý `true`; dữ liệu quan trọng nên `false` và commit sau khi xử lý | Xem pitfall bên dưới |
+| `enable.auto.commit` | Hay được gợi ý `true`; dữ liệu quan trọng nên `false` và commit sau khi xử lý | Xem pitfall ở trên |
 | `auto.offset.reset` | `latest` hoặc `earliest` | Chỉ áp dụng khi group **chưa có offset đã commit** hoặc offset đã hết hạn |
 | `partition.assignment.strategy` | `CooperativeStickyAssignor` | Rebalance từng phần, không dừng cả group |
 | `fetch.min.bytes` | 1 (latency) / 50.000 (throughput) | Đi kèm `fetch.max.wait.ms` (mặc định 500 ms) |
@@ -198,36 +214,27 @@ Cấu hình durability chỉ có ích nếu code thấy được lỗi gửi:
 
 Kiểm chứng `auto.offset.reset` trên lab: topic `payments` đã có 12 record. Group mới với `latest` đọc 0 record cũ, group mới với `earliest` đọc đủ 12. Consumer ở mục 5 chạy lần hai với `earliest` xử lý 0 record, vì group đã có offset commit nên `auto.offset.reset` không còn tác dụng.
 
+Auto-commit (`enable.auto.commit=true`) commit trong lần `poll` kế tiếp hoặc khi đóng. Ngoài cách tự commit, có thể để container Spring Kafka commit.
+
+Eager là mặc định cũ, kiểu "stop-the-world": dừng cả consumer không liên quan. Cooperative ít gián đoạn hơn nhiều khi rolling deploy hay autoscale, đổi lại mất hai vòng. Chuyển từ eager sang cooperative trên group đang chạy cần hai lần rolling deploy (lần 1 khai báo cả hai assignor, lần 2 bỏ assignor cũ).
+
 :::til[Kafka 4.0 có giao thức consumer group mới (KIP-848)]{level=senior}
 Từ Kafka 4.0, giao thức rebalance mới đã GA: đặt `group.protocol=consumer` ở client (broker cũng phải 4.0+). Việc gán partition chuyển về broker, rebalance tăng dần mặc định, không còn rào đồng bộ toàn group. Assignor chọn bằng `group.remote.assignor`, còn `partition.assignment.strategy` không dùng nữa. Với client 4.1, đặt `session.timeout.ms`, `heartbeat.interval.ms` hay `partition.assignment.strategy` cùng `group.protocol=consumer` thì consumer ném `ConfigException` lúc khởi động ([kiểm chứng ở bài consumer group](/posts/kafka-consumer-group-rebalance-va-liveness)). Cluster và client đều 4.x thì nên thử cách này trước khi tinh chỉnh assignor cũ.
 :::
 ::::
 
-:::pitfall[Auto-commit có thể vừa mất vừa trùng message]{level=senior}
-Với `enable.auto.commit=true`, client commit offset **của các record đã trả về từ `poll`**, mỗi `auto.commit.interval.ms` (5 giây), trong lần `poll` kế tiếp hoặc khi đóng.
-
-- Xử lý đồng bộ trong vòng lặp poll: at-least-once, crash thì xử lý lại tối đa 5 giây dữ liệu (**trùng**).
-- Đẩy record sang thread pool hay hàng đợi nội bộ rồi `poll` tiếp: offset được commit trước khi xử lý xong, crash là **mất** những record đó.
-
-Thanh toán: tắt auto-commit, commit sau khi xử lý (ghi idempotent), hoặc để container Spring Kafka commit.
-:::
-
-:::tradeoff[Eager rebalance hay cooperative rebalance]{level=senior}
-- **Eager** (`RangeAssignor`, `RoundRobinAssignor`, mặc định cũ): mỗi lần rebalance, mọi consumer **thu hồi toàn bộ** partition rồi nhận lại. Cả group dừng ("stop-the-world"), kể cả consumer không liên quan.
-- **Cooperative** (`CooperativeStickyAssignor`): chỉ thu hồi partition phải chuyển chủ, qua hai vòng; phần còn lại vẫn chạy. Ít gián đoạn hơn nhiều khi rolling deploy hay autoscale, đổi lại mất hai vòng.
-- Chuyển từ eager sang cooperative trên group đang chạy cần hai lần rolling deploy (lần 1 khai báo cả hai assignor, lần 2 bỏ assignor cũ).
-:::
-
 ## 4. Topic và broker
 
-**Ý chính:** đặt RF=3, `min.insync.replicas=2`, tắt tự tạo topic làm mặc định an toàn; số partition là đánh đổi giữa thứ tự và throughput.
+**Ý chính:** RF=3, `min.insync.replicas=2`, tắt tự tạo topic là mặc định an toàn; số partition đánh đổi thứ tự lấy throughput.
 
 - `replication.factor=3`: chịu được một broker chết. `min.insync.replicas=2`: đi cùng `acks=all`.
 - `unclean.leader.election.enable`: `false` cho durability, `true` cho availability; ghi đè được theo topic.
 - `auto.create.topics.enable=false`: gõ nhầm tên không tự tạo topic 1 partition, RF 1.
 - `offsets.retention.minutes` khoảng 1 tháng (mặc định 7 ngày): group nghỉ lâu hơn sẽ mất offset.
 
-::::deep[Bảng topic và broker đầy đủ, bẫy offset hết hạn]
+Partition: 1 partition cho thứ tự toàn cục nhưng chỉ một consumer làm việc; nhiều partition thì thứ tự chỉ còn **theo key**, thường là đủ.
+
+::::deep[Bảng topic và broker đầy đủ, bẫy offset hết hạn, chọn số partition]
 | Phạm vi | Tham số | Gợi ý | Lý do |
 | --- | --- | --- | --- |
 | Topic | `partitions` | 1 nếu cần thứ tự toàn cục; nhiều hơn để tăng throughput | Xem công thức ở bài 2 |
@@ -245,19 +252,19 @@ Thanh toán: tắt auto-commit, commit sau khi xử lý (ghi idempotent), hoặc
 :::pitfall[Group nghỉ lâu hơn `offsets.retention.minutes` mất offset và đọc lại hoặc bỏ qua dữ liệu]{level=mid}
 Offset của một group không còn consumer nào bị xoá sau `offsets.retention.minutes` (mặc định 7 ngày). Job batch chạy mỗi tháng, hay service tắt hai tuần, khi chạy lại sẽ áp dụng `auto.offset.reset`: `earliest` xử lý lại cả retention, `latest` âm thầm bỏ qua mọi thứ trong lúc nghỉ. Tăng `offsets.retention.minutes` (gợi ý hay gặp: khoảng 1 tháng) và theo dõi các group không hoạt động.
 :::
-::::
 
 :::tradeoff[Một partition để có thứ tự toàn cục, hay nhiều partition để có throughput]{level=senior}
 - **1 partition**: mọi record có một thứ tự duy nhất, nhưng chỉ một consumer trong group làm việc và throughput bị giới hạn bởi một broker.
 - **Nhiều partition**: song song, throughput cao, thứ tự chỉ còn **theo key**. Hầu hết nghiệp vụ chỉ cần thứ tự theo thực thể (tài khoản, đơn hàng), nên chọn key đúng là đủ.
 - Chỉ chọn 1 partition khi cần thứ tự toàn cục và tải nhỏ (ví dụ luồng lệnh cấu hình), đừng chọn "cho chắc".
 :::
+::::
 
 ## 5. Spring Boot 3: cấu hình trong `application.yml`
 
-**Ý chính:** Spring Boot ánh xạ `spring.kafka.*` vào client. Container Spring Kafka commit offset thay auto-commit, và cần error handler có DLT để message lỗi không biến mất.
+**Ý chính:** container Spring Kafka commit offset thay auto-commit; cần error handler có DLT để message lỗi không biến mất.
 
-Ví dụ cho một service ví ưu tiên durability:
+Ví dụ cho một service ví ưu tiên durability (Spring Boot ánh xạ `spring.kafka.*` vào client):
 
 ```yaml
 spring:
@@ -284,7 +291,7 @@ spring:
       concurrency: 3          # 3 consumer trong 1 instance; tổng consumer không nên vượt số partition
 ```
 
-**DLT** (dead letter topic) là topic chứa message xử lý thất bại sau khi hết retry, để xem lại sau thay vì chặn cả luồng.
+**DLT** (dead letter topic): nơi chứa message vẫn lỗi sau khi hết retry. Thiếu nó, `DefaultErrorHandler` retry 9 lần rồi **bỏ** record.
 
 ::::deep[Listener, error handler có DLT và consumer Java thuần đã chạy]
 ```java
@@ -336,24 +343,23 @@ try {
     consumer.close();
 }
 ```
-::::
 
 :::pitfall[Trong Spring Kafka, `enable.auto.commit` mặc định là false và container commit]{level=mid}
 Tài liệu chung khuyên `enable.auto.commit=true`, nhưng Spring Kafka (từ 2.3) tự đặt `false` nếu không khai báo. Container commit theo `AckMode` (mặc định `BATCH`: commit khi listener xử lý xong cả batch của một lần `poll`). Bật auto-commit là quay về commit theo thời gian, mất quyền kiểm soát.
 
 Bẫy thứ hai: `DefaultErrorHandler` mặc định retry 9 lần không chờ rồi **log và bỏ qua** record. Thiếu `DeadLetterPublishingRecoverer` thì message lỗi biến mất.
 :::
+::::
 
 ## 6. Case study: hai cấu hình cho hai hệ thống
 
-**Ý chính:** hai luồng chung cluster có thể cần cấu hình gần như ngược nhau; xếp hạng riêng từng luồng rồi mới điền bảng.
+**Ý chính:** hai luồng chung cluster có thể cần cấu hình gần như ngược nhau.
 
-**Bối cảnh.** (A) giao dịch ví, khoảng 2.000 message/giây, đã báo thành công thì không được mất. (B) clickstream, 150.000 event/giây lúc cao điểm, cho phân tích, chấp nhận mất vài event và trễ vài phút.
-
-**Xếp hạng.** (A) durability > availability > latency > throughput. (B) throughput > availability > durability > latency.
+(A) giao dịch ví, ~2.000 message/giây, không được mất. (B) clickstream, 150.000 event/giây lúc cao điểm, chấp nhận mất vài event và trễ vài phút.
 
 | | (A) Giao dịch ví | (B) Clickstream |
 | --- | --- | --- |
+| Xếp hạng | durability > availability > latency > throughput | throughput > availability > durability > latency |
 | Producer `acks` | `all` | `1` |
 | `enable.idempotence` | `true` | `false` (đi kèm `acks=1`; chấp nhận trùng hiếm) |
 | `linger.ms` / `batch.size` | 5 / 16 KB | 50 / 128 KB |
@@ -364,32 +370,45 @@ Bẫy thứ hai: `DefaultErrorHandler` mặc định retry 9 lần không chờ 
 | Consumer commit | Tắt auto-commit, commit sau khi ghi DB idempotent | Auto-commit hoặc commit theo batch |
 | `fetch.min.bytes` | 1 | 100.000 |
 | Retention | 30 ngày (đối soát, replay) | 3 ngày |
+| Rủi ro | Hai broker chết thì ngừng ghi: cảnh báo `UnderMinIsrPartitionCount > 0` | Bầu leader unclean có thể mất record |
+| Ngưỡng **consumer lag** | Vài giây | Vài phút |
 
-**Rủi ro và cách theo dõi.**
-
-- (A) ngừng nhận ghi nếu hai broker cùng chết. Đó là lựa chọn có chủ đích, nên cần cảnh báo `UnderMinIsrPartitionCount > 0` và runbook.
-- (B) có thể mất record khi bầu leader unclean, nên số liệu phân tích có thể lệch nhẹ.
-- Cả hai theo dõi **consumer lag** (số message consumer còn chưa đọc kịp): (A) ngưỡng vài giây, (B) vài phút.
+::::deep[Rủi ro, consumer lag và một cấu hình cho mọi topic]
+- (A) ngừng nhận ghi khi hai broker cùng chết là lựa chọn có chủ đích, nên cần cảnh báo và runbook.
+- (B) mất record khi bầu leader unclean nên số liệu phân tích có thể lệch nhẹ.
+- **Consumer lag**: số message consumer còn chưa đọc kịp.
 
 :::pitfall[Một cấu hình chung cho mọi topic là cấu hình sai cho ít nhất một topic]{level=mid}
 Mặc định broker theo luồng giao dịch (min ISR 2, tắt unclean) làm clickstream ngừng nhận khi có sự cố; theo clickstream thì giao dịch có thể mất. Đặt mặc định an toàn ở broker, ghi đè theo topic (`kafka-configs --alter --entity-type topics`) cho luồng ưu tiên throughput, producer cấu hình riêng từng luồng. Ghi lý do từng giá trị vào tài liệu thiết kế để người sau không "tối ưu" nhầm.
 :::
+::::
 
 ## 7. Benchmark, monitor, tune
 
-**Ý chính:** đọc bảng không ra giá trị tối ưu; đo với dữ liệu thật, theo dõi đúng chỉ số, đổi một tham số mỗi lần.
+**Ý chính:** đo với dữ liệu thật, theo dõi đúng chỉ số, đổi một tham số mỗi lần.
 
-1. **Benchmark** với kích thước message thật: `kafka-producer-perf-test --topic t --num-records 1000000 --record-size 1024 --throughput -1 --producer-props acks=all linger.ms=10` và `kafka-consumer-perf-test`. Đo p99 latency, không chỉ throughput trung bình.
-2. **Monitor**: consumer lag theo group/partition; `UnderReplicatedPartitions`, `UnderMinIsrPartitionCount`, `OfflinePartitionsCount`; request latency (`RequestMetrics` produce/fetch); producer `record-error-rate`, `request-latency-avg`, `batch-size-avg`, `compression-rate-avg`; số rebalance.
-3. **Tune** một tham số mỗi lần, ghi lại kết quả.
+| Bước | Làm gì |
+| --- | --- |
+| 1. Benchmark | `kafka-producer-perf-test`, `kafka-consumer-perf-test` với kích thước message thật; đo p99 latency |
+| 2. Monitor | Consumer lag, `UnderMinIsrPartitionCount`, `OfflinePartitionsCount`, `record-error-rate`, số rebalance |
+| 3. Tune | Một tham số mỗi lần, ghi lại kết quả |
+
+::::deep[Lệnh benchmark và danh sách metric]
+- Lệnh: `kafka-producer-perf-test --topic t --num-records 1000000 --record-size 1024 --throughput -1 --producer-props acks=all linger.ms=10`. Đo p99 latency, không chỉ throughput trung bình.
+- Broker: `UnderReplicatedPartitions`, `UnderMinIsrPartitionCount`, `OfflinePartitionsCount`; request latency (`RequestMetrics` produce/fetch).
+- Producer: `record-error-rate`, `request-latency-avg`, `batch-size-avg`, `compression-rate-avg`.
+- Consumer lag theo group/partition.
+::::
 
 ## 8. Lab: cluster 3 broker KRaft bằng docker compose
 
-**Ý chính:** dựng 3 broker KRaft (Kafka tự quản metadata, không cần ZooKeeper), dừng một broker để thấy ISR co lại và `acks` cùng min ISR quyết định có ghi được không.
+**Ý chính:** dựng 3 broker KRaft (không cần ZooKeeper), dừng một broker để thấy ISR co lại và `acks` cùng min ISR quyết định có ghi được không.
 
-Docker compose dựng và xoá cluster nhanh, cô lập tài nguyên, chạy được ở mọi máy. File mình viết đã chạy với image `confluentinc/cp-kafka:7.5.3`, mỗi node vừa là broker vừa là controller (production nên tách controller riêng).
+Image `confluentinc/cp-kafka:7.5.3`, mỗi node vừa là broker vừa là controller (production nên tách controller riêng).
 
 ::::deep[File docker compose và các lệnh chạy lab]
+KRaft: Kafka tự quản metadata. Docker compose dựng và xoá cluster nhanh, cô lập tài nguyên, chạy được ở mọi máy.
+
 Lặp lại khối `kafka1` cho `kafka2` và `kafka3`, đổi `KAFKA_NODE_ID`, `container_name`, hostname và cổng 19093, 19094:
 
 ```yaml
@@ -461,11 +480,12 @@ Kết quả là at-least-once delivery cộng consumer idempotent, tức tác d�
 
 ## Ghi nhớ
 
-- Xếp hạng được bốn mục tiêu cho một luồng cụ thể và nói giá trị `acks`, min ISR, `linger.ms`, nén, unclean election tương ứng.
-- Giải thích được vì sao durability và availability kéo ngược nhau ở `min.insync.replicas` và unclean election.
-- Biết khi nào auto-commit làm mất message, khi nào làm trùng, và cách commit an toàn cho thanh toán.
-- Phân biệt được eager và cooperative rebalance, và biết KIP-848 thay đổi gì ở Kafka 4.0.
-- Biết vì sao nên đặt mặc định an toàn ở broker rồi ghi đè theo topic, và theo dõi những chỉ số nào.
+- [ ] Xếp hạng bốn mục tiêu cho từng luồng trước khi chọn `acks`, min ISR, `linger.ms`, nén, unclean election.
+- [ ] Durability và availability kéo ngược nhau ở `min.insync.replicas` và unclean election.
+- [ ] Auto-commit trùng khi xử lý đồng bộ, mất khi xử lý bất đồng bộ; commit sau khi ghi idempotent.
+- [ ] Eager dừng cả group, cooperative chỉ chuyển partition cần chuyển; KIP-848 ở Kafka 4.0.
+- [ ] Mặc định an toàn ở broker, ghi đè theo topic; đặt tường minh vì mặc định đổi theo phiên bản.
+- [ ] Spring Kafka cần error handler có DLT; benchmark, monitor lag, đổi một tham số mỗi lần.
 
 ## Từ vựng tiếng Anh
 

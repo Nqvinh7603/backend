@@ -9,16 +9,17 @@ series: backend-advanced
 tags: [ci-cd, github-actions, testcontainers, flyway, docker, devops]
 ---
 
-Pipeline CI/CD là con đường duy nhất từ commit tới production; nó chậm, thiếu kiểm tra hay lộ secret thì cả team chịu. Bài này dựng một workflow GitHub Actions hoàn chỉnh cho service Spring Boot và giải thích từng quyết định: test ở đâu, tag image thế nào, migration chạy lúc nào, rollback ra sao. Nên đọc trước bài [Docker cho Spring Boot](/posts/docker-cho-spring-boot) và [12-Factor App](/posts/twelve-factor-app).
+Pipeline CI/CD là con đường duy nhất từ commit tới production; nó chậm, thiếu kiểm tra hay lộ secret thì cả team chịu. Bài này dựng một workflow GitHub Actions cho service Spring Boot và giải thích từng quyết định: test ở đâu, tag image thế nào, migration chạy lúc nào, rollback ra sao. Nên đọc trước [Docker cho Spring Boot](/posts/docker-cho-spring-boot) và [12-Factor App](/posts/twelve-factor-app).
 
 :::summary
-- CI: mọi commit được build và test tự động. Continuous delivery: luôn có bản deploy được, bấm nút lên production. Continuous deployment: không cần nút.
-- **Build một lần, promote nhiều lần**: image build từ `main` một lần, staging và production chạy đúng digest đó, không build lại.
-- Thứ tự bước theo "rẻ và hay hỏng trước": compile, unit test, Testcontainers, static analysis, image, quét lỗ hổng, deploy.
-- Secret: ưu tiên OIDC (credential ngắn hạn) thay vì key dài hạn; `permissions` tối thiểu; ghim action bên thứ ba theo commit SHA.
-- Migration chạy trước rollout, tương thích ngược (expand → contract). Bẫy số 1: rollback (deploy lại digest cũ) không rollback database; schema chỉ đi tiến.
+- CI build, test mọi commit; delivery bấm nút lên production; deployment không cần nút.
+- **Build một lần, promote nhiều lần**: staging và production chạy đúng digest build từ `main`.
+- Bước rẻ, hay hỏng đứng trước: compile, unit test, Testcontainers, static analysis, image, quét, deploy.
+- Secret: OIDC thay key dài hạn, `permissions` tối thiểu, ghim action bên thứ ba theo commit SHA.
+- Migration chạy trước rollout và tương thích ngược (expand → contract).
+- Bẫy số 1: rollback code (deploy lại digest cũ) không rollback database; schema chỉ đi tiến.
 
-**Hình dung:** pipeline giống dây chuyền kiểm định ở nhà máy. Mỗi trạm loại hàng lỗi càng sớm càng rẻ. Sản phẩm đã qua kiểm định được dán tem rồi chuyển đi, không ai làm lại một chiếc mới ở cửa hàng.
+**Hình dung:** dây chuyền kiểm định: loại hàng lỗi càng sớm càng rẻ; hàng đạt được dán tem rồi chuyển đi, không ai làm lại chiếc mới ở cửa hàng.
 :::
 
 ::::sheet
@@ -91,25 +92,32 @@ Flyway chạy **trước** rollout và phải tương thích ngược (**expand 
 
 ## 1. CI, continuous delivery và continuous deployment
 
-**Ý chính:** ba khái niệm nối tiếp nhau. CI trả lời "code này có hỏng gì không", continuous delivery trả lời "bản này có sẵn sàng phát hành không", continuous deployment bỏ luôn bước người bấm nút.
+**Ý chính:** CI hỏi "code có hỏng không", delivery hỏi "phát hành được chưa", deployment bỏ luôn nút bấm.
 
 | | Continuous integration | Continuous delivery | Continuous deployment |
 | --- | --- | --- | --- |
-| Tự động tới đâu | build + test mỗi commit, merge vào trunk thường xuyên | tới staging, production chờ người duyệt | tới production |
-| Điều kiện | test tự động đủ tin | deploy lặp lại được, có môi trường giống production | test, monitoring, rollback tự động rất tốt; feature flag |
-| Hay hợp với | mọi team | đa số team backend | sản phẩm web nhiều deploy mỗi ngày |
-
-Đo "pipeline tốt" bằng bốn chỉ số DORA: tần suất deploy, lead time từ commit tới production, tỉ lệ deploy gây sự cố, thời gian khôi phục.
+| Tự động tới | build + test mỗi commit | staging; production chờ duyệt | production |
+| Cần | test tự động đủ tin | deploy lặp lại được, môi trường giống production | test, monitoring, rollback tự động; feature flag |
+| Hợp với | mọi team | đa số team backend | web deploy nhiều lần mỗi ngày |
 
 :::tradeoff[Continuous delivery hay continuous deployment]{level=senior}
-- **Delivery (có nút duyệt)**: người chọn thời điểm (tránh giờ cao điểm), hợp ngành có kiểm soát như ngân hàng, thanh toán. Đổi lại, thay đổi dồn thành bản lớn hơn, mỗi lần deploy rủi ro hơn.
-- **Deployment (không nút)**: mỗi merge là một thay đổi nhỏ, dễ tìm lỗi, lead time ngắn. Đổi lại, cần test và giám sát đủ mạnh để máy tự quyết, và feature flag để tách "deploy" khỏi "bật tính năng".
-- Hay gặp: tự động tới staging, production qua bước duyệt, rồi bớt dần bước duyệt khi chỉ số DORA đủ tốt.
+| | Delivery (có nút duyệt) | Deployment (không nút) |
+| --- | --- | --- |
+| Được | Chọn thời điểm; hợp ngân hàng, thanh toán | Thay đổi nhỏ, dễ tìm lỗi |
+| Mất | Thay đổi dồn thành bản lớn, rủi ro hơn | Cần test, giám sát mạnh, feature flag |
 :::
+
+::::deep[DORA và feature flag]
+- Đo pipeline bằng bốn chỉ số DORA: tần suất deploy, lead time, tỉ lệ deploy gây sự cố, thời gian khôi phục.
+- Lead time tính từ commit tới production. CI còn gồm merge vào trunk thường xuyên.
+- Hay gặp: tự động tới staging, production qua bước duyệt, bớt dần duyệt khi DORA đủ tốt.
+- Delivery cho người chọn thời điểm để tránh giờ cao điểm; hợp ngành có kiểm soát.
+- Deployment cần test và giám sát đủ mạnh để máy tự quyết; feature flag tách "deploy" khỏi "bật tính năng".
+::::
 
 ## 2. Hình dạng một pipeline
 
-**Ý chính:** PR chỉ chạy build và test; merge vào `main` thì thêm build image và deploy staging; tạo tag `v1.4.0` thì promote đúng image đó lên production. Mỗi bước rẻ, hay hỏng đứng trước để báo lỗi sớm.
+**Ý chính:** PR chỉ build và test; merge vào `main` thêm image và staging; tag `v1.4.0` promote đúng image đó lên production.
 
 ```mermaid
 flowchart LR
@@ -118,11 +126,11 @@ flowchart LR
   TAG["Tag v1.4.0"] --> PRO["promote: gắn tag 1.4.0 cho digest đã có"] --> APP{"Duyệt production"} --> PROD["deploy production"]
 ```
 
-"Build một lần" là yếu tố V của [12-factor](/posts/twelve-factor-app): thứ chạy ở production đúng là thứ đã test. Image build từ `main` mang tag `sha-<commit>`; tag release chỉ thêm nhãn `1.4.0` cho cùng digest.
+"Build một lần" là yếu tố V của [12-factor](/posts/twelve-factor-app): image từ `main` mang tag `sha-<commit>`, release chỉ thêm nhãn `1.4.0` cho cùng digest.
 
 ## 3. Workflow đầy đủ
 
-**Ý chính:** hai file: `ci-cd.yml` điều phối build, image và promote; `deploy.yml` là reusable workflow dùng chung cho staging và production. Cả hai đã qua `actionlint` (kèm shellcheck); chưa chạy thật vì cần repo, registry và cluster.
+**Ý chính:** `ci-cd.yml` lo build, image, promote; `deploy.yml` là reusable workflow cho cả hai môi trường. Đã qua `actionlint`, chưa chạy thật.
 
 ::::deep[ci-cd.yml, deploy.yml và Dockerfile.ci]
 `.github/workflows/ci-cd.yml`:
@@ -346,33 +354,50 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 Giả định: POM gắn Checkstyle, SpotBugs, JaCoCo (kèm ngưỡng coverage) vào phase `verify`. Deployment Kubernetes tên `orders-service` có container `app`. Environment `staging` và `production` đã tạo trong GitHub; `production` có required reviewer và chỉ cho tag `v*`. Mình đã kiểm `extract --layers` với jar đổi tên thành `app.jar` (layer `application` chứa đúng `app.jar`). Version action lấy từ release mới nhất trên GitHub ngày 18/11/2026.
 ::::
 
-Điểm đáng chú ý:
+| Chỗ đáng chú ý | Vì sao |
+| --- | --- |
+| `permissions: contents: read` | Chỉ job đẩy image thêm `packages: write` |
+| `concurrency` | PR: huỷ lần chạy cũ; deploy: xếp hàng, không huỷ giữa chừng |
+| Quét **trước** push | Image lỗi nặng không có tag `sha-<commit>` để promote |
+| `promote` | Không build lại: tìm digest theo commit của tag |
+| Rollback | Chỉ chạy khi rollout đã chạy |
 
-- `permissions: contents: read` cho cả workflow; chỉ job đẩy image xin thêm `packages: write`.
-- `concurrency`: push mới vào PR huỷ lần chạy cũ; deploy cùng môi trường thì xếp hàng, không huỷ giữa chừng.
-- Image được quét **trước** khi push, nên image có lỗ hổng nghiêm trọng không bao giờ có tag `sha-<commit>` để promote.
-- `promote` không build, không test lại mà tìm digest theo commit của tag. Tag trên commit chưa qua pipeline `main` thì lỗi, đúng như mong muốn.
-- Rollback chỉ chạy khi bước rollout đã chạy.
+::::deep[Kiểm workflow thế nào]
+- `actionlint` chạy kèm shellcheck. Chưa chạy thật vì cần repo, registry và cluster.
+- `permissions: contents: read` đặt cho cả workflow.
+- Push mới vào PR huỷ lần chạy cũ; deploy cùng môi trường thì xếp hàng.
+- `promote` không test lại; tag trên commit chưa qua pipeline `main` thì lỗi, đúng như mong muốn.
+::::
 
 ## 4. Build và test: cache Maven, unit test, Testcontainers
 
-**Ý chính:** một lệnh `./mvnw verify` chạy cả unit test (Surefire) và integration test (Failsafe). Runner Ubuntu của GitHub có sẵn Docker nên Testcontainers chạy được mà không cấu hình gì; cache `~/.m2` để không tải lại dependency mỗi lần.
+**Ý chính:** `./mvnw verify` chạy cả unit test lẫn integration test; runner Ubuntu có sẵn Docker cho Testcontainers.
 
-- **Surefire** chạy `*Test` ở phase `test`; **Failsafe** chạy `*IT` ở `integration-test` và báo lỗi ở `verify`. Unit test báo lỗi sớm, test chậm nằm riêng.
-- Testcontainers: cách viết và giữ context nhanh ở bài [test Spring Boot và Testcontainers](/posts/test-spring-boot-slice-va-testcontainers). Flyway chạy migration lên container mỗi lần test, nên migration hỏng là CI đỏ trước khi tới staging.
-- `cache: maven` lưu `~/.m2/repository` theo hash của các `pom.xml`; `-B -ntp` cho log gọn (không in tiến trình tải).
+| Thành phần | Làm gì |
+| --- | --- |
+| **Surefire** | `*Test` ở phase `test`, báo lỗi sớm |
+| **Failsafe** | `*IT` ở `integration-test`, báo lỗi ở `verify` |
+| Testcontainers + Flyway | Migration hỏng thì CI đỏ ([cách viết](/posts/test-spring-boot-slice-va-testcontainers)) |
+| `cache: maven` | Lưu `~/.m2/repository` theo hash `pom.xml`; `-B -ntp` log gọn |
 
 :::pitfall[Cache Maven chứa SNAPSHOT cũ hoặc phình mãi]{level=mid}
-Key cache chỉ đổi khi POM đổi. Dependency `-SNAPSHOT` của team khác đổi hằng ngày nhưng cache vẫn trả bản cũ (Maven chỉ kiểm theo `updatePolicy`): CI xanh, máy dev đỏ. Cache cũng phình dần. Cách giảm: hạn chế SNAPSHOT ở service deploy được, `-U` khi cần ép cập nhật, chỉ `main` ghi cache (`cache-read-only` ở PR).
+Key cache chỉ đổi khi POM đổi, nên `-SNAPSHOT` mới của team khác không tới CI. Giảm: hạn chế SNAPSHOT, `-U` khi cần, chỉ `main` ghi cache (`cache-read-only` ở PR).
 :::
 
 :::til[Workflow chạy trên pull_request từ fork không có secrets]{level=junior}
-Với `pull_request` từ fork, GitHub không truyền secrets và `GITHUB_TOKEN` chỉ đọc, nên job test đừng phụ thuộc secret (Testcontainers rất hợp: mọi thứ chạy trên runner). Đừng "sửa" bằng `pull_request_target`: nó chạy với secrets của repo, và nếu checkout rồi build code của PR thì code lạ chạy cùng secrets đó.
+`GITHUB_TOKEN` chỉ đọc. Đừng "sửa" bằng `pull_request_target`: nó chạy với secrets của repo.
 :::
+
+::::deep[Cache Maven và PR từ fork]
+- Testcontainers chạy được mà không cấu hình gì; Flyway chạy migration lên container mỗi lần test. Test chậm nằm riêng ở Failsafe. `-ntp` tắt in tiến trình tải; cache để khỏi tải lại dependency mỗi lần.
+- Maven chỉ kiểm SNAPSHOT theo `updatePolicy`, nên có lúc CI xanh, máy dev đỏ. Cache cũng phình dần.
+- Job test đừng phụ thuộc secret; Testcontainers rất hợp vì mọi thứ chạy trên runner.
+- `pull_request_target` nguy hiểm khi checkout rồi build code của PR: code lạ chạy cùng secrets.
+::::
 
 ## 5. Static analysis và quality gate
 
-**Ý chính:** quality gate là luật "không qua thì không merge": test xanh, không lỗi static analysis mới, coverage code mới đủ ngưỡng, không lỗ hổng nghiêm trọng. Gắn vào **required status check** của branch protection để không ai bỏ qua.
+**Ý chính:** không qua gate thì không merge; gắn vào **required status check** của branch protection.
 
 | Kiểm tra | Công cụ hay gặp | Chạy ở đâu |
 | --- | --- | --- |
@@ -382,76 +407,130 @@ Với `pull_request` từ fork, GitHub không truyền secrets và `GITHUB_TOKEN
 | Lỗ hổng image | Trivy, Grype | trước khi push image |
 
 :::tradeoff[Quality gate chặn hay chỉ cảnh báo]{level=mid}
-- **Chặn** (build đỏ): chất lượng không trôi. Đổi lại, luật quá gắt khiến team tắt cả gate, hoặc bị chặn bởi CVE chưa có bản vá.
-- **Cảnh báo**: không cản việc, nhưng nhanh chóng bị lờ đi.
-- Cách cân: chặn trên **code mới** (không bắt sửa cả codebase cũ), chặn lỗ hổng `CRITICAL`/`HIGH` **đã có bản vá** (`ignore-unfixed`), còn lại xử lý theo lịch.
+| | Chặn (build đỏ) | Cảnh báo |
+| --- | --- | --- |
+| Được | Chất lượng không trôi | Không cản việc |
+| Mất | Luật gắt thì team tắt gate | Nhanh chóng bị lờ |
+
+Cách cân: chặn trên **code mới** và `CRITICAL`/`HIGH` **đã có bản vá** (`ignore-unfixed`).
 :::
+
+::::deep[Quality gate gồm gì]
+Test xanh, không lỗi static analysis mới, coverage code mới đủ ngưỡng, không lỗ hổng nghiêm trọng. Chặn trên code mới để không bắt sửa cả codebase cũ; gắn required status check để không ai bỏ qua. Luật quá gắt còn làm team kẹt vì CVE chưa có bản vá; phần không chặn thì xử lý theo lịch.
+::::
 
 ## 6. Image: tag, version và promote qua các môi trường
 
-**Ý chính:** mỗi image có một tag bất biến theo commit (`sha-<commit>`), bản release có thêm tag SemVer (`1.4.0`), và deploy luôn tham chiếu **digest**. Promote là gắn thêm nhãn cho digest đã có, không build lại.
+**Ý chính:** tag bất biến `sha-<commit>`, release thêm SemVer `1.4.0`, deploy luôn theo **digest**; promote chỉ gắn nhãn, không build lại.
 
-- Tag release theo SemVer khớp Git tag `v1.4.0`; không deploy `latest` ([bài Docker](/posts/docker-cho-spring-boot)), bật tag immutability ở registry nếu có.
-- Config theo môi trường nằm ngoài image (biến môi trường, Secret, ConfigMap): cùng image, khác config.
+- Tag SemVer khớp Git tag `v1.4.0`; không deploy `latest` ([bài Docker](/posts/docker-cho-spring-boot)), bật tag immutability ở registry.
+- Config nằm ngoài image: cùng image, khác config.
 
 :::pitfall[Build lại image cho từng môi trường]{level=mid}
-Ba job `build-dev`, `build-staging`, `build-prod` mỗi job lại `./mvnw package` và `docker build`. Ba image khác nhau (SNAPSHOT, version range, base image tag trôi), nên thứ chạy production chưa từng được test, và rollback không biết bám vào đâu. Sửa: build một lần, deploy theo digest, môi trường chỉ khác config.
+`build-dev`, `build-staging`, `build-prod` cho ba image khác nhau: production chạy thứ chưa từng test. Sửa: build một lần, deploy theo digest.
 :::
+
+::::deep[Vì sao build lại cho ra image khác]
+- Mỗi job lại `./mvnw package` và `docker build`; khác nhau do SNAPSHOT, version range, base image tag trôi.
+- Config theo môi trường: biến môi trường, Secret, ConfigMap. Môi trường chỉ khác config.
+- Tag immutability: bật nếu registry có.
+- Build lại còn làm rollback không biết bám vào đâu.
+::::
 
 ## 7. Secrets trong CI
 
-**Ý chính:** secret nằm trong GitHub Secrets (tốt nhất là environment secrets) và job chỉ có quyền tối thiểu. Với cloud thì dùng **OIDC**: GitHub cấp token ngắn hạn, cloud đổi ra credential tạm, không còn key dài hạn nào để lộ.
+**Ý chính:** environment secrets, quyền tối thiểu; với cloud dùng **OIDC** thay key dài hạn.
 
-- **Environment secrets**: secret của `production` chỉ job có `environment: production` đọc được, sau khi người duyệt đồng ý.
-- **OIDC**: thêm `permissions: id-token: write`; cloud (AWS, GCP, Azure) tin token có claim đúng repo, đúng environment. Không còn access key sống nhiều năm trong settings.
-- GitHub che secret trong log, nhưng không che bản đã biến đổi (base64, cắt chuỗi). Đừng `echo` secret.
-- Không truyền secret qua tham số dòng lệnh (lộ trong danh sách process); workflow trên dùng biến môi trường `FLYWAY_*`. File secret như kubeconfig thì `chmod 600`.
+| Cách | Làm gì |
+| --- | --- |
+| **Environment secrets** | Chỉ job `environment: production` đọc, sau khi được duyệt |
+| **OIDC** | `permissions: id-token: write`; cloud tin token đúng repo, environment |
+| Log | Bản base64 hay cắt chuỗi không được che: đừng `echo` |
+| Truyền vào lệnh | Biến môi trường `FLYWAY_*`, không qua tham số; kubeconfig `chmod 600` |
 
 :::pitfall[Dùng action bên thứ ba theo tag có thể bị đổi]{level=senior}
-`uses: some-org/some-action@v3` trỏ tới một tag, và chủ repo (hoặc kẻ chiếm tài khoản) dời tag sang commit khác được. Tháng 3/2025, tag của `tj-actions/changed-files` bị dời sang commit độc hại in secrets ra log của rất nhiều repo. Cách phòng: ghim action bên thứ ba theo **commit SHA đầy đủ**, để Dependabot cập nhật SHA, giới hạn `permissions`, chỉ cho phép action đã duyệt. Workflow trong bài dùng tag cho dễ đọc; repo thật nên ghim SHA.
+Tag dời được: tháng 3/2025, tag của `tj-actions/changed-files` bị dời sang commit độc hại in secrets ra log của rất nhiều repo. Ghim theo **commit SHA đầy đủ**, để Dependabot cập nhật.
 :::
+
+::::deep[OIDC, tham số dòng lệnh và ghim action]
+- OIDC: GitHub cấp token ngắn hạn, cloud (AWS, GCP, Azure) đổi ra credential tạm; không còn access key sống nhiều năm trong settings.
+- GitHub che secret trong log, nhưng không che bản đã biến đổi. Tham số dòng lệnh lộ trong danh sách process.
+- Secret `production` chỉ đọc được sau khi người duyệt đồng ý; token có claim đúng repo, đúng environment.
+- `uses: some-org/some-action@v3` trỏ tới một tag mà chủ repo (hoặc kẻ chiếm tài khoản) dời được. Phòng thêm: giới hạn `permissions`, chỉ cho phép action đã duyệt. Workflow trong bài dùng tag cho dễ đọc; repo thật nên ghim SHA.
+::::
 
 ## 8. Migration database trong pipeline (Flyway)
 
-**Ý chính:** migration được kiểm ở CI (Testcontainers chạy Flyway lên DB thật) và chạy ở bước riêng **trước** rollout với tài khoản có quyền DDL. Migration luôn tương thích ngược để code cũ vẫn chạy trên schema mới.
+**Ý chính:** kiểm ở CI, chạy bước riêng **trước** rollout bằng tài khoản DDL, luôn tương thích ngược.
 
-- Tương thích ngược vì lúc rolling update, pod cũ và mới cùng chạy trên schema mới; rollback thì code cũ chạy trên schema mới. Đổi tên, xoá cột phải tách qua nhiều release (bài tập 2).
-- Lúc app khởi động hay bước riêng: so sánh ở [12-factor](/posts/twelve-factor-app). Workflow trên chọn bước riêng; DB chỉ vào được từ mạng nội bộ thì dùng self-hosted runner trong VPC hoặc chạy Flyway thành Kubernetes Job.
-- Tài khoản app chỉ cần đọc ghi dữ liệu; chỉ tài khoản migration có quyền DDL.
-- Migration dài (index trên bảng lớn): `CREATE INDEX CONCURRENTLY` trên PostgreSQL, DDL online trên MySQL ([bài DDL online](/posts/json-ddl-online-kieu-du-lieu-va-view)).
+- Code cũ chạy trên schema mới (rolling update, rollback): đổi tên, xoá cột tách nhiều release (bài tập 2).
+- Bước riêng thay vì lúc app khởi động ([12-factor](/posts/twelve-factor-app)); tài khoản app chỉ đọc ghi.
+- Bảng lớn: `CREATE INDEX CONCURRENTLY` (PostgreSQL), [DDL online](/posts/json-ddl-online-kieu-du-lieu-va-view) (MySQL).
 
 :::pitfall[Sửa file migration đã chạy ở môi trường khác]{level=mid}
-`V7__add_status.sql` đã chạy ở staging, rồi ai đó sửa file cho "đúng hơn". Flyway lưu checksum mỗi migration trong `flyway_schema_history`, nên lần sau báo `Migration checksum mismatch` và dừng; tệ hơn, môi trường mới có schema khác môi trường cũ. Luật: migration đã merge là bất biến, muốn sửa thì viết `V8__...`.
+Sửa `V7__add_status.sql` đã chạy ở staging thì Flyway (checksum trong `flyway_schema_history`) báo `Migration checksum mismatch` và dừng. Muốn sửa thì viết `V8__...`.
 :::
+
+::::deep[Chạy Flyway ở đâu]
+- Testcontainers chạy Flyway lên DB thật ở CI.
+- Pod cũ và mới cùng chạy trên schema mới lúc rolling update; rollback thì code cũ chạy trên schema mới.
+- DB chỉ vào được từ mạng nội bộ: self-hosted runner trong VPC hoặc chạy Flyway thành Kubernetes Job. Chỉ tài khoản migration có quyền DDL.
+- Sửa migration đã chạy còn tệ hơn: môi trường mới có schema khác môi trường cũ. Luật: migration đã merge là bất biến.
+- Index trên bảng lớn là migration dài.
+::::
 
 ## 9. Branching và release
 
-**Ý chính:** pipeline trên hợp với trunk-based: PR nhỏ sống vài giờ tới một ngày, merge vào `main` là lên staging, release bằng tag. Git Flow cần thêm pipeline cho `develop` và `release/*`, và feedback chậm hơn.
+**Ý chính:** pipeline này hợp trunk-based: PR nhỏ sống vài giờ tới một ngày, merge là lên staging, release bằng tag.
 
-- So sánh các mô hình ở [bài branching](/posts/git-branching-merge-rebase); ở đây chỉ hệ quả cho CI.
-- Trunk-based cần **feature flag**: code chưa xong vẫn merge, tắt bằng cờ; deploy không đồng nghĩa phát hành tính năng.
+- Trunk-based cần **feature flag**: deploy không đồng nghĩa phát hành tính năng.
 - Branch protection cho `main`: bắt buộc PR, required status check `build-test`, ít nhất một review.
-- Hotfix: sửa trên `main`, tag `v1.4.1`; phải vá bản cũ thì cắt nhánh release từ tag cũ.
+- Hotfix: sửa trên `main`, tag `v1.4.1`.
+
+::::deep[Git Flow và vá bản cũ]
+- Git Flow cần thêm pipeline cho `develop` và `release/*`, feedback chậm hơn. So sánh các mô hình ở [bài branching](/posts/git-branching-merge-rebase).
+- Feature flag cho code chưa xong vẫn merge, tắt bằng cờ.
+- Phải vá bản cũ thì cắt nhánh release từ tag cũ.
+::::
 
 ## 10. Deploy và rollback
 
-**Ý chính:** deploy là đổi digest mà Deployment đang chạy và chờ rollout xong; rollback là chạy lại digest trước đó. Database không rollback theo, nên schema phải tương thích với cả hai phiên bản code.
+**Ý chính:** deploy là đổi digest và chờ rollout; rollback chạy lại digest cũ, database không lùi theo.
 
-- Rolling, blue-green, canary và readiness probe thuộc [bài về chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary); workflow này chỉ gọi `kubectl set image` và `rollout status`.
-- Rollback tự động khi rollout hay smoke test lỗi (`rollout undo`); rollback tay bằng cách chạy lại `deploy.yml` với digest cũ, hoặc `git revert` commit cấu hình nếu dùng GitOps (Argo CD, Flux).
-- Lỗi logic đã lên production: tắt feature flag nhanh hơn rollback.
-- Migration lỗi: viết migration mới để sửa (forward fix); Flyway Community không có undo.
+| Tình huống | Xử lý |
+| --- | --- |
+| Rollout, smoke test lỗi | Tự động `rollout undo` |
+| Quay về bản cũ | Chạy lại `deploy.yml` với digest cũ; GitOps (Argo CD, Flux) thì `git revert` |
+| Lỗi logic trên production | Tắt feature flag, nhanh hơn rollback |
+| Migration lỗi | Forward fix; Flyway Community không có undo |
+
+Workflow chỉ gọi `kubectl set image` và `rollout status`; rolling, canary ở [chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary).
+
+::::deep[Rollback và chiến lược deploy]
+- Rollback tay: chạy lại `deploy.yml` với digest cũ; GitOps thì revert commit cấu hình.
+- Schema phải tương thích với cả hai phiên bản code vì database không rollback theo.
+- Rolling, blue-green, canary và readiness probe nằm ở bài chiến lược deploy.
+::::
 
 ## 11. Pipeline nhanh hơn
 
-**Ý chính:** mục tiêu hay gặp là PR có kết quả trong khoảng 10 phút. Đo thời gian từng step trước, rồi cắt phần lớn nhất.
+**Ý chính:** PR có kết quả trong ~10 phút; đo từng step, cắt phần lớn nhất.
 
-- Cache: `~/.m2` qua `setup-java`, layer image qua `type=gha`.
-- Fail fast: unit test trước Testcontainers; `concurrency` huỷ lần chạy cũ.
-- Song song: static analysis và test thành job riêng; Surefire `forkCount`.
-- Testcontainers: một container cho cả suite, giữ Spring context cache, tránh `@DirtiesContext`.
-- Bỏ việc thừa: không chạy test hai lần (Maven rồi Dockerfile); lọc `paths` khi chỉ sửa tài liệu.
-- `timeout-minutes` cho mọi job để job treo không giữ runner hàng giờ.
+| Cách | Cụ thể |
+| --- | --- |
+| Cache | `~/.m2` qua `setup-java`, layer image qua `type=gha` |
+| Fail fast | Unit test trước Testcontainers; `concurrency` huỷ lần chạy cũ |
+| Song song | Static analysis job riêng; Surefire `forkCount` |
+| Testcontainers | Một container cả suite, giữ context cache, tránh `@DirtiesContext` |
+| Bỏ việc thừa | Không test hai lần (Maven rồi Dockerfile); lọc `paths` |
+| Timeout | `timeout-minutes` cho mọi job |
+
+::::deep[Chi tiết tăng tốc]
+- Testcontainers: giữ Spring context cache giữa các class test.
+- Lọc `paths` khi chỉ sửa tài liệu.
+- `timeout-minutes` để job treo không giữ runner hàng giờ.
+::::
+
 
 ## Bài tập
 
@@ -518,11 +597,13 @@ Chưa chạy: máy mình không có PostgreSQL và Docker không chạy, nên c�
 
 ## Ghi nhớ
 
-- Giải thích được CI, continuous delivery và continuous deployment khác nhau ở đâu, và khi nào chọn có nút duyệt.
-- Vẽ lại được pipeline: PR, `main`, tag; biết bước nào chạy ở đâu và vì sao image chỉ build một lần.
-- Biết giữ secret: environment secrets, OIDC, `permissions` tối thiểu, ghim action theo SHA.
-- Viết được chuỗi migration expand → contract và giải thích vì sao rollback code không rollback database.
-- Kể được ít nhất năm cách làm pipeline nhanh hơn, và đo trước khi tối ưu.
+- [ ] CI, delivery, deployment khác nhau; khi nào cần nút duyệt.
+- [ ] Pipeline: PR, `main`, tag; image chỉ build một lần, deploy theo digest.
+- [ ] Secret: environment secrets, OIDC, `permissions` tối thiểu, ghim action theo SHA.
+- [ ] Migration trước rollout, expand → contract; rollback không lùi database.
+- [ ] Quality gate chặn trên code mới, gắn required status check.
+- [ ] Đo trước khi tối ưu; năm cách làm pipeline nhanh hơn.
+
 
 ## Từ vựng tiếng Anh
 
