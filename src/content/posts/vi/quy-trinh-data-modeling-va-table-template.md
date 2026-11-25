@@ -11,20 +11,17 @@ tags: [data-modeling, access-patterns, foreign-key, denormalization, audit-colum
 
 > Cụm bài **Data modeling**: **1. Quy trình data modeling** · [2. Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view) · [3. Case study đa ngôn ngữ, sắp xếp, lịch và báo cáo](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich)
 
-Schema là thứ khó sửa nhất của backend: code sai thì deploy lại, schema sai thì phải migrate hàng trăm triệu dòng khi hệ thống vẫn chạy. Bài này là nửa đầu quy trình: bắt đầu từ truy vấn, phân loại bảng, chuẩn hoá hay không, giữ hay bỏ khoá ngoại, đặt cột tham chiếu và table template. [Phần 2](/posts/json-ddl-online-kieu-du-lieu-va-view) nói về cột JSON, đổi schema không downtime, kiểu dữ liệu và view; [phần 3](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich) áp dụng tất cả vào sáu bài toán cụ thể.
-
-Nên đọc trước: [chuẩn hoá 1NF–5NF](/posts/database-phan-2) cho lý thuyết dạng chuẩn, [index và EXPLAIN](/posts/database-phan-3) cho composite index. Số đo chạy thật trên PostgreSQL 16 và MySQL 8.4 (Docker, laptop Apple Silicon), chỉ để so tỉ lệ, không phải benchmark.
+Schema là thứ khó sửa nhất của backend: code sai thì deploy lại, schema sai thì phải migrate hàng trăm triệu dòng khi hệ thống vẫn chạy. Bài này là nửa đầu quy trình; [phần 3](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich) áp tất cả vào sáu bài toán. Nên đọc trước [chuẩn hoá 1NF–5NF](/posts/database-phan-2) và [index và EXPLAIN](/posts/database-phan-3); số đo chạy trên PostgreSQL 16 và MySQL 8.4 (Docker, laptop Apple Silicon), chỉ để so tỉ lệ.
 
 :::summary
-- Viết danh sách truy vấn (tần suất, mục tiêu p95) **trước** khi vẽ bảng; đó là tiêu chí nghiệm thu của schema.
+- Danh sách truy vấn (tần suất, p95) có **trước** bảng: đó là tiêu chí nghiệm thu schema.
 - Bốn loại bảng: entity (có vòng đời), relation (N–M), support (dữ liệu phụ 1–N), config (danh mục ít đổi).
-- Chuẩn hoá làm nền, phi chuẩn hoá có chủ đích khi truy vấn nóng lọc ở bảng A, sắp ở bảng B: 125.000 buffer → 23.
-- Mặc định giữ khoá ngoại trong cùng database và service; bỏ khi khác shard/service, dùng gh-ost, hoặc tranh khoá.
-- Bẫy số 1: InnoDB insert dòng con khoá `S` dòng cha, chặn mọi `UPDATE` vào dòng cha; PostgreSQL thì không.
-- Cột tham chiếu 1–1 đặt ở entity sinh sau (`payment_txn.order_id` + `UNIQUE`).
-- Entity table có cột kỹ thuật `version`, `created_*`, `updated_*`; bảng chỉ thêm (sổ cái) bỏ `updated_*` và `version`.
+- Phi chuẩn hoá khi truy vấn nóng lọc ở bảng A, sắp ở bảng B: 125.000 buffer → 23.
+- Mặc định giữ khoá ngoại; bỏ khi khác shard/service, dùng gh-ost, hoặc tranh khoá.
+- Bẫy số 1: InnoDB insert dòng con khoá `S` dòng cha, chặn mọi `UPDATE` vào nó; PostgreSQL thì không.
+- Entity có `version`, `created_*`, `updated_*`; sổ cái chỉ thêm bỏ `updated_*` và `version`.
 
-**Hình dung:** thiết kế schema như xây kho hàng: biết trước hàng nào lấy nhiều nhất thì mới đặt kệ đúng chỗ, xây xong rồi dời kệ rất đắt.
+**Hình dung:** như xây kho hàng: biết hàng nào lấy nhiều nhất mới đặt kệ đúng chỗ; xây xong dời kệ rất đắt.
 :::
 
 ::::sheet
@@ -94,42 +91,39 @@ updated_by text NOT NULL
 
 ## 1. Quy trình: bắt đầu từ access pattern, không phải từ bảng
 
-**Ý chính:** liệt kê truy vấn và lệnh ghi chính (kèm tần suất, độ trễ mong muốn) trước, rồi mới gom trường thành bảng. Bảng vẽ trước truy vấn trông hợp lý nhưng chưa chắc trả lời nhanh câu hỏi quan trọng nhất.
+**Ý chính:** liệt kê truy vấn và lệnh ghi chính kèm tần suất, độ trễ trước; gom trường thành bảng sau.
 
-**Access pattern** là cách dữ liệu được đọc và ghi: truy vấn nào, lọc gì, sắp gì, bao nhiêu lần mỗi giây. Ba giai đoạn, theo đúng thứ tự:
-
-1. **Phân tích**: yêu cầu, **danh sách access pattern**, schema hiện có (nếu sửa hệ thống cũ), danh sách trường sơ bộ.
-2. **Mô hình hoá**: gom trường thành bảng, tinh chỉnh, chọn khoá và quan hệ.
-3. **Toàn vẹn dữ liệu**: review, chuẩn hoá đến đâu, phi chuẩn hoá chỗ nào.
-
-Sai lầm phổ biến: nhảy thẳng vào bước 2, mở công cụ vẽ ERD kéo ra mười cái hộp.
+| Giai đoạn | Làm gì |
+| --- | --- |
+| 1. Phân tích | Yêu cầu, **danh sách access pattern**, schema hiện có, trường sơ bộ |
+| 2. Mô hình hoá | Gom trường thành bảng, tinh chỉnh, chọn khoá và quan hệ |
+| 3. Toàn vẹn dữ liệu | Review, chuẩn hoá đến đâu, phi chuẩn hoá chỗ nào |
 
 ### Ví dụ: nền tảng blog nhiều tác giả
 
 | # | Truy vấn | Tần suất | Mục tiêu |
 | --- | --- | --- | --- |
-| Q1 | Feed: 20 bài mới nhất của tác giả thuộc một quốc gia | 300 req/s | p95 < 50 ms |
+| Q1 | Feed: 20 bài mới nhất của tác giả ở một quốc gia | 300 req/s | p95 < 50 ms |
 | Q2 | Chi tiết bài viết kèm số bình luận | 1.000 req/s | p95 < 20 ms |
-| Q3 | Dashboard tác giả: các bài của tôi, mới nhất trước | 20 req/s | p95 < 200 ms |
+| Q3 | Dashboard tác giả: bài của tôi, mới nhất trước | 20 req/s | p95 < 200 ms |
 | W1 | Đăng bài | 5 req/s | p95 < 300 ms |
 | W2 | Thêm bình luận | 50 req/s | p95 < 100 ms |
 
-Trường sơ bộ tự gom thành nhóm (tác giả, bài viết, bình luận), thành bảng. Bảng truy vấn còn lộ hai điều ERD không thấy:
+ERD không thấy: Q1 lọc theo **tác giả**, sắp theo **bài viết** (mục 3); Q2 đọc gấp 20 lần W2 ghi (cần cột đếm).
 
-- Q1 lọc theo **tác giả** nhưng sắp theo **bài viết**: dấu hiệu cần phi chuẩn hoá (số đo ở mục 3).
-- Q2 đọc gấp 20 lần W2 ghi: đáng có một cột đếm bình luận.
-
+::::deep[Vẽ ERD trước truy vấn thì sai ở đâu]
 :::pitfall[Vẽ ERD trước khi liệt kê truy vấn thì schema chỉ đúng về mặt hình thức]{level=mid}
-ERD chuẩn 3NF vẫn có thể không phục vụ được truy vấn quan trọng nhất, như feed Q1: không index nào phục vụ trọn. Danh sách truy vấn kèm tần suất và mục tiêu độ trễ (300 req/s, p95 < 50 ms) là tiêu chí nghiệm thu cho schema và đầu vào để chọn index.
+ERD chuẩn 3NF vẫn có thể không phục vụ được truy vấn quan trọng nhất, như feed Q1: không index nào phục vụ trọn. Danh sách truy vấn kèm tần suất và mục tiêu độ trễ (300 req/s, p95 < 50 ms) là tiêu chí nghiệm thu schema và đầu vào để chọn index.
 :::
+
+Bảng vẽ trước truy vấn trông hợp lý nhưng chưa chắc trả lời nhanh câu hỏi quan trọng nhất. Sai lầm phổ biến: nhảy thẳng vào bước 2 (nếu sửa hệ thống cũ, bước 1 còn gồm schema hiện có), mở công cụ vẽ ERD kéo ra mười cái hộp. Khi đã có danh sách truy vấn, trường sơ bộ tự gom thành nhóm (tác giả, bài viết, bình luận), thành bảng.
+::::
 
 ## 2. Entity, ERD và bốn loại bảng
 
-**Ý chính:** entity là thứ có danh tính và vòng đời; mọi bảng còn lại là relation, support hoặc config. Biết bảng thuộc loại nào thì biết nó cần cột gì.
+**Ý chính:** entity có danh tính và vòng đời; bảng còn lại là relation, support hoặc config, và loại bảng quyết định cột cần có.
 
-**Entity** có **danh tính** (id không đổi suốt đời) và **vòng đời** (thường là cột `status`). Bài viết là entity: được tạo, đăng, ẩn, xoá. Quốc gia trong danh mục không có vòng đời đáng kể; nó là dữ liệu cấu hình.
-
-Coi `status` là **máy trạng thái** (tập trạng thái cố định, bước chuyển được phép), không phải chuỗi tự do:
+Bài viết là entity: được tạo, đăng, ẩn, xoá. `status` là **máy trạng thái**, không phải chuỗi tự do:
 
 ```mermaid
 stateDiagram-v2
@@ -142,28 +136,24 @@ stateDiagram-v2
   DELETED --> [*]
 ```
 
+| Loại bảng | Ví dụ | Đặc điểm |
+| --- | --- | --- |
+| Entity: đối tượng nghiệp vụ có vòng đời | `author`, `post`, `booking` | `status`, `version`, cột audit: template đầy đủ (mục 5) |
+| Relation: nối N–M | `post_tag (post_id, tag_id)` | Khoá chính ghép, thường không có id riêng; chỉ cần `created_at` |
+| Support: dữ liệu phụ, tách vì 1–N hoặc vì lớn | `post_revision`, `author_address` | Có khoá ngoại về entity cha |
+| Config: danh mục ít đổi | `country`, `currency`, `system_config` | Đọc nhiều, cache ở app, thường khoá tự nhiên (`country_code char(2)`) |
+
+::::deep[Danh tính, máy trạng thái và ký pháp ERD]
+- `status` là máy trạng thái: tập trạng thái cố định, bước chuyển được phép.
+- **Danh tính** là id không đổi suốt đời; **vòng đời** thường là cột `status`. Quốc gia trong danh mục không có vòng đời đáng kể nên là dữ liệu cấu hình.
 - Database giữ tập giá trị hợp lệ: `CHECK (status IN (...))` hoặc enum, xem [enum trong database và API](/posts/enum-trong-database-va-api).
 - Bước chuyển hợp lệ thường kiểm ở tầng domain, kèm điều kiện `UPDATE ... WHERE status = 'DRAFT'` để hai request đồng thời không cùng chuyển.
-
-ERD (sơ đồ entity và quan hệ) hay được vẽ bằng ký pháp Chen (hộp, hình thoi, oval; sinh viên N–M lớp học, lớp N–1 giáo viên). Ký pháp crow's foot (Mermaid `erDiagram`) gọn và gần bảng hơn.
-
-| Loại bảng | Vai trò | Ví dụ | Đặc điểm |
-| --- | --- | --- | --- |
-| Entity | Đối tượng nghiệp vụ có vòng đời | `author`, `post`, `booking` | Có `status`, `version`, cột audit |
-| Relation | Nối quan hệ N–M | `post_tag (post_id, tag_id)` | Khoá chính ghép, thường không có id riêng |
-| Support | Dữ liệu phụ của một entity, tách ra vì 1–N hoặc vì lớn | `post_revision`, `author_address` | Có khoá ngoại về entity cha |
-| Config | Danh mục ít đổi | `country`, `currency`, `system_config` | Đọc nhiều, cache được, thường khoá tự nhiên |
-
-Quy ước: entity dùng template đầy đủ (mục 5), relation chỉ cần `created_at`, config dùng khoá tự nhiên (`country_code char(2)`) và cache ở app.
+- ERD (sơ đồ entity và quan hệ) hay được vẽ bằng ký pháp Chen (hộp, hình thoi, oval; sinh viên N–M lớp học, lớp N–1 giáo viên). Ký pháp crow's foot (Mermaid `erDiagram`) gọn và gần bảng hơn.
+::::
 
 ## 3. Chuẩn hoá hay phi chuẩn hoá: một khung quyết định
 
-**Ý chính:** chuẩn hoá làm nền, rồi phi chuẩn hoá có chủ đích ở chỗ đo được, điển hình là khi truy vấn nóng lọc ở một bảng nhưng sắp ở bảng khác. Cái giá là phải tự giữ dữ liệu dư thừa nhất quán.
-
-Lý thuyết dạng chuẩn ở [bài chuẩn hoá](/posts/database-phan-2). Hai mặt cần nhớ:
-
-- **Chuẩn hoá** (tách bảng lớn thành bảng nhỏ có quan hệ): ít trùng lặp, toàn vẹn tốt; nhưng phải JOIN, và có truy vấn **không index nào phục vụ trọn**.
-- **Phi chuẩn hoá** (gộp bảng, chép dữ liệu dư thừa): đọc nhanh, index được tổ hợp cột của hai bảng; nhưng tốn chỗ, tự giữ nhất quán.
+**Ý chính:** chuẩn hoá làm nền; phi chuẩn hoá có chủ đích ở chỗ đo được, điển hình khi truy vấn nóng lọc ở bảng này, sắp ở bảng khác.
 
 Với Q1 (100.000 tác giả, 2 triệu bài, `SG` chỉ 0,1% tác giả), cùng một câu SQL:
 
@@ -171,11 +161,26 @@ Với Q1 (100.000 tác giả, 2 triệu bài, `SG` chỉ 0,1% tác giả), cùng
 | --- | --- | --- | --- |
 | JOIN `post`–`author`, lọc ở `author` | `VN` (60% tác giả) | đọc 32 bài | 0,2 ms |
 | JOIN `post`–`author`, lọc ở `author` | `SG` (0,1%) | 125.000 (≈41.000 bài) | **63 ms** |
-| Cột `post.author_country` + index `(author_country, created_at)` | `SG` | **23** | 0,074 ms |
+| `post.author_country` + index `(author_country, created_at)` | `SG` | **23** | 0,074 ms |
 
-Cái giá: tác giả đổi quốc gia thì phải cập nhật mọi bài của họ.
+Chuẩn hoá phải JOIN nên có truy vấn **không index nào phục vụ trọn**. Phi chuẩn hoá thì tác giả đổi quốc gia phải sửa mọi bài; chỉ làm khi dữ liệu nguồn ít đổi, có một cơ chế đồng bộ duy nhất và job đối soát. Lý thuyết dạng chuẩn ở [bài chuẩn hoá](/posts/database-phan-2).
 
-::::deep[Câu SQL và kế hoạch thực thi của hai cách]
+### Giữ cột đếm nhất quán
+
+Cột đếm (`comment_count`) phải cập nhật nguyên tử trong SQL; đọc lên app cộng một rồi ghi lại sẽ mất cập nhật:
+
+| Cách | Nhất quán | Chi phí |
+| --- | --- | --- |
+| Cùng transaction: `SET comment_count = comment_count + 1` | Mạnh | Mọi chỗ ghi phải nhớ; dòng hot bị tranh khoá |
+| Trigger trong database | Mạnh | Logic ẩn, khó debug (bài tập 2) |
+| Event bất đồng bộ (outbox, Kafka) | Cuối cùng | Có độ trễ; cần idempotency và đối soát |
+
+::::deep[Kế hoạch thực thi, điều kiện phi chuẩn hoá và lỗi mất cập nhật]
+| | Chuẩn hoá (tách bảng lớn thành bảng nhỏ có quan hệ) | Phi chuẩn hoá (chép dữ liệu dư thừa) |
+| --- | --- | --- |
+| Được | Ít trùng lặp, toàn vẹn tốt | Đọc nhanh, index được tổ hợp cột của hai bảng |
+| Mất | Phải JOIN; có truy vấn **không index nào phục vụ trọn** | Tốn chỗ, tự giữ nhất quán |
+
 ```sql
 -- Chuẩn hoá: lọc ở author, sắp xếp ở post
 SELECT p.post_id, p.title
@@ -193,51 +198,29 @@ ORDER BY created_at DESC LIMIT 20;
 -- Index Scan Backward using post_country_created_idx
 -- Buffers: 23, Execution Time: 0.074 ms
 ```
-::::
 
 :::tradeoff[Chuẩn hoá hay thêm cột dư thừa để phục vụ một truy vấn nóng]{level=senior}
 - **Giữ chuẩn hoá** khi truy vấn không nóng, lọc và sắp cùng bảng, hoặc dữ liệu nguồn hay đổi.
 - **Thêm cột dư thừa** khi truy vấn nóng lọc ở bảng A, sắp ở bảng B: chỉ khi hai cột cùng bảng mới có composite index phục vụ trọn (PostgreSQL 16, 2 triệu bài: 63 ms xuống 0,07 ms).
 - Điều kiện an toàn: dữ liệu nguồn ít đổi, một cơ chế đồng bộ duy nhất (cùng transaction, trigger hoặc event), job đối soát định kỳ.
-- Kết luận đúng: chuẩn hoá làm nền, phi chuẩn hoá vài chỗ đo được.
 :::
 
-### Giữ cột đếm nhất quán
-
-**Ý chính:** cột đếm (`comment_count`) cập nhật nguyên tử trong SQL, qua cùng transaction, trigger hoặc event; không đọc lên app cộng một rồi ghi lại.
-
-| Cách | Nhất quán | Chi phí |
-| --- | --- | --- |
-| Cùng transaction: `SET comment_count = comment_count + 1` | Mạnh | Mọi chỗ ghi phải nhớ; dòng hot bị tranh khoá |
-| Trigger trong database | Mạnh | Logic ẩn, khó debug (bài tập 2) |
-| Event bất đồng bộ (outbox, Kafka) | Cuối cùng | Có độ trễ; cần idempotency và đối soát |
+Kết luận đúng: chuẩn hoá làm nền, phi chuẩn hoá vài chỗ đo được.
 
 :::pitfall[Đọc số đếm lên Java, cộng một rồi ghi lại sẽ mất cập nhật]{level=mid}
-`post.setCommentCount(post.getCommentCount() + 1); repository.save(post)`: hai request cùng đọc 10, cùng ghi 11, mất một lượt. Dùng `SET comment_count = comment_count + 1` để database khoá dòng, hoặc `@Version` để một request thất bại và thử lại.
+`post.setCommentCount(post.getCommentCount() + 1); repository.save(post)`: hai request cùng đọc 10, cùng ghi 11, mất một lượt. Dùng `SET comment_count = comment_count + 1` hoặc `@Version`.
 :::
+::::
 
 ## 4. Khoá ngoại: giữ hay bỏ
 
-**Ý chính:** mặc định giữ khoá ngoại khi các bảng cùng database và service. Chi phí thật không phải lần kiểm tra mà là **khoá trên dòng cha**, nặng hơn hẳn ở InnoDB.
+**Ý chính:** mặc định giữ khoá ngoại khi cùng database và service; chi phí thật là **khoá trên dòng cha**, nặng hơn hẳn ở InnoDB.
 
-Hay gặp quan điểm: **bỏ ràng buộc khoá ngoại, kiểm tra ở tầng ứng dụng**. Quan điểm này phổ biến ở công ty dùng MySQL sharding, nhưng không nên áp mặc định: ba trong bốn lý do thường nêu không còn đúng.
-
-::::deep[Bốn lý do bỏ FK thường nêu và phản biện]
-| Lý do thường nêu | Thực tế |
-| --- | --- |
-| Database phải kiểm khoá cha mỗi lần ghi bảng con | Chỉ là một lần tra index khoá chính bảng cha, thường nằm sẵn trong RAM |
-| Ứng dụng phải phân tích exception để biết lý do lỗi | Spring đã dịch thành `DataIntegrityViolationException` có tên constraint |
-| Backup/restore phải theo thứ tự | `pg_dump`, `mysqldump` đã lo |
-| Schema phức tạp hơn | Đúng, nhưng đổi lại không bao giờ có dòng mồ côi |
-::::
-
-Có một ý đúng cần nhớ: **khoá ngoại (constraint) khác cột tham chiếu**; bỏ constraint thì cột `customer_id` vẫn còn và vẫn cần index.
+Ba trong bốn lý do "bỏ FK, kiểm ở ứng dụng" thường nêu (phổ biến ở công ty dùng MySQL sharding) đã sai. Bỏ constraint thì cột `customer_id` vẫn cần index.
 
 ### Khoá trên dòng cha: PostgreSQL và InnoDB khác nhau
 
-**Ý chính:** khi có dòng con mới chưa commit, PostgreSQL chỉ chặn xoá hoặc đổi khoá của dòng cha; InnoDB chặn **mọi** `UPDATE` vào dòng cha.
-
-Phiên A insert đơn hàng của khách 1, chưa commit; phiên B thao tác trên dòng khách 1 (`lock_timeout = 1s`):
+Phiên A insert đơn của khách 1, chưa commit; phiên B (`lock_timeout = 1s`):
 
 | Thao tác của phiên B | PostgreSQL 16 | MySQL 8.4 (InnoDB) |
 | --- | --- | --- |
@@ -246,37 +229,20 @@ Phiên A insert đơn hàng của khách 1, chưa commit; phiên B thao tác tr�
 | `UPDATE customer SET id = 10` | Bị chặn | Bị chặn |
 
 :::pitfall[Trong InnoDB, insert bảng con chặn cả UPDATE không liên quan trên dòng cha]{level=senior}
-Insert hoặc update dòng con có khoá ngoại làm InnoDB đặt khoá `S,REC_NOT_GAP` (shared lock trên đúng bản ghi, không khoá khoảng trống, thấy trong `performance_schema.data_locks`) lên bản ghi cha tới hết transaction. Mọi `UPDATE` vào dòng cha, kể cả cột không liên quan như `last_login_at`, phải chờ (MySQL 8.4: lỗi 1205 sau `innodb_lock_wait_timeout`). Dòng cha nóng (merchant nhận hàng nghìn đơn mỗi phút) thành nguồn chờ khoá và deadlock. PostgreSQL chỉ khoá `FOR KEY SHARE`, xung đột với đổi hoặc xoá khoá.
+InnoDB khoá `S,REC_NOT_GAP` bản ghi cha tới hết transaction: mọi `UPDATE` vào cha, kể cả `last_login_at`, phải chờ. Merchant nhận hàng nghìn đơn mỗi phút thành nguồn chờ khoá và deadlock.
 :::
 
-### Kiểm tra ở ứng dụng có race condition
-
-**Ý chính:** `SELECT` xem cha có không rồi `INSERT` để lọt dòng mồ côi khi cha bị xoá ở giữa. Muốn đúng phải khoá dòng cha (`SELECT ... FOR SHARE`), tức tự viết lại thứ FK làm sẵn.
-
-**Dòng mồ côi** là dòng con trỏ tới một dòng cha không còn tồn tại.
-
-::::deep[Thí nghiệm race condition: có FK và không có FK]
-Trên PostgreSQL, bảng đơn hàng **không có FK**:
-
-1. Phiên A `BEGIN`, thấy khách 2 tồn tại, ngủ 2 giây.
-2. Trong lúc đó phiên B xoá khách 2 và commit.
-3. Phiên A insert đơn hàng cho khách 2 và commit thành công: một đơn hàng mồ côi.
-
-Làm lại với bảng **có FK**: phiên B xoá được (A chưa insert), nhưng lệnh insert của A bị từ chối với `violates foreign key constraint`.
-::::
-
 :::tradeoff[Giữ ràng buộc khoá ngoại hay kiểm tra ở tầng ứng dụng]{level=senior}
-- **Giữ FK** khi các bảng cùng database và cùng service: không dòng mồ côi kể cả khi có bug, script tay hay race. Nhớ index cột khoá ngoại (PostgreSQL không tự tạo).
-- **Bỏ FK** khi cha con ở hai shard, database hay service (không thể có FK), khi cần migrate online bằng gh-ost (không hỗ trợ bảng có FK), hoặc khi khoá dòng cha của InnoDB gây tranh chấp đo được.
-- Bỏ thì phải bù: kiểm tra có khoá (`SELECT ... FOR SHARE`), hoặc job tìm dòng mồ côi và cảnh báo khi khác 0.
-- Cẩn thận `ON DELETE CASCADE`: một lệnh xoá có thể kéo hàng triệu dòng trong một transaction; dữ liệu lớn thì soft delete hoặc xoá theo batch ([xoá dữ liệu cũ an toàn](/posts/xoa-du-lieu-cu-an-toan)).
+| | Khi nào |
+| --- | --- |
+| **Giữ FK** | Cùng database, cùng service; nhớ index cột FK |
+| **Bỏ FK** | Khác shard, database, service; dùng gh-ost; khoá dòng cha gây tranh chấp đo được |
+| Bỏ thì bù | `SELECT` rồi `INSERT` lọt **dòng mồ côi** (con trỏ tới cha đã xoá) khi có race: dùng `SELECT ... FOR SHARE` hoặc job tìm dòng mồ côi |
 :::
 
 ### Cột tham chiếu đặt ở bảng nào
 
-**Ý chính:** với quan hệ 1–1, **entity sinh ra sau giữ tham chiếu tới entity sinh ra trước**, kèm `UNIQUE` để giữ 1–1.
-
-Bài toán: **đặt hàng** tạo một order rồi một giao dịch thanh toán; **quyên góp** chỉ tạo giao dịch, không có order. Order và giao dịch quan hệ 1–1. Câu trả lời: đặt `order_id` trong bảng giao dịch.
+Với 1–1, **entity sinh sau giữ tham chiếu tới entity sinh trước**, kèm `UNIQUE`. **Đặt hàng** tạo order rồi giao dịch; **quyên góp** chỉ tạo giao dịch; vậy `order_id` nằm ở bảng giao dịch.
 
 ```sql
 CREATE TABLE orders (
@@ -299,13 +265,44 @@ CREATE TABLE payment_txn (
 );
 ```
 
-- Khi tạo order, giao dịch chưa có; đặt `txn_id` trong `orders` buộc insert cột rỗng rồi update lại.
-- Thêm loại giao dịch mới (nạp ví, hoàn tiền) không đụng tới `orders`: đó là ý "tốt cho khả năng mở rộng".
+::::deep[Lý do bỏ FK, khoá dòng cha, race condition và cột tham chiếu]
+Bốn lý do bỏ FK thường nêu và phản biện:
+
+| Lý do thường nêu | Thực tế |
+| --- | --- |
+| Database phải kiểm khoá cha mỗi lần ghi bảng con | Chỉ là một lần tra index khoá chính bảng cha, thường nằm sẵn trong RAM |
+| Ứng dụng phải phân tích exception để biết lý do lỗi | Spring đã dịch thành `DataIntegrityViolationException` có tên constraint |
+| Backup/restore phải theo thứ tự | `pg_dump`, `mysqldump` đã lo |
+| Schema phức tạp hơn | Đúng, nhưng đổi lại không bao giờ có dòng mồ côi |
+
+Khoá dòng cha: khi có dòng con mới chưa commit, PostgreSQL chỉ chặn xoá hoặc đổi khoá của dòng cha; InnoDB chặn **mọi** `UPDATE` vào dòng cha. `S,REC_NOT_GAP` là shared lock trên đúng bản ghi, không khoá khoảng trống, thấy trong `performance_schema.data_locks`; MySQL 8.4 trả lỗi 1205 sau `innodb_lock_wait_timeout`. PostgreSQL chỉ khoá `FOR KEY SHARE`, chỉ xung đột với đổi hoặc xoá khoá.
+
+Thí nghiệm race condition trên PostgreSQL, bảng đơn hàng **không có FK**:
+
+1. Phiên A `BEGIN`, thấy khách 2 tồn tại, ngủ 2 giây.
+2. Trong lúc đó phiên B xoá khách 2 và commit.
+3. Phiên A insert đơn hàng cho khách 2 và commit thành công: một đơn hàng mồ côi.
+
+Làm lại với bảng **có FK**: phiên B xoá được (A chưa insert), nhưng lệnh insert của A bị từ chối với `violates foreign key constraint`.
+
+Chi tiết bảng giữ hay bỏ FK:
+
+- Giữ FK: không dòng mồ côi kể cả khi có bug, script tay hay race. PostgreSQL không tự tạo index cho cột khoá ngoại.
+- Bỏ FK: cha con ở hai shard, database hay service thì không thể có FK; gh-ost không hỗ trợ bảng có FK. Job tìm dòng mồ côi cảnh báo khi khác 0.
+- Cẩn thận `ON DELETE CASCADE`: một lệnh xoá có thể kéo hàng triệu dòng trong một transaction; dữ liệu lớn thì soft delete hoặc xoá theo batch ([xoá dữ liệu cũ an toàn](/posts/xoa-du-lieu-cu-an-toan)).
+
+Cột tham chiếu 1–1:
+
+- Tạo order lúc giao dịch chưa có; đặt `txn_id` trong `orders` buộc insert cột rỗng rồi update lại.
+- Thêm loại giao dịch mới (nạp ví, hoàn tiền) không đụng tới `orders`: "tốt cho khả năng mở rộng".
 - Bỏ `UNIQUE (order_id)` là thành 1–N (thanh toán nhiều lần) mà không đổi cột.
+
+Kiểm tra ở ứng dụng mà muốn đúng thì phải khoá dòng cha, tức tự viết lại thứ FK làm sẵn.
+::::
 
 ## 5. Table template: cột nghiệp vụ và cột kỹ thuật
 
-**Ý chính:** entity table có cột nghiệp vụ (id, cột riêng, `status`, `data` JSON) và cột kỹ thuật (`version`, `created_at/by`, `updated_at/by`). Mỗi cột kỹ thuật làm một việc; bảng không cần việc đó thì bỏ cột đó.
+**Ý chính:** entity có cột nghiệp vụ (id, cột riêng, `status`, `data` JSON) và cột kỹ thuật (`version`, `created_at/by`, `updated_at/by`), mỗi cột một việc; không cần việc nào thì bỏ cột đó.
 
 ```sql
 CREATE TABLE app_user (
@@ -327,17 +324,23 @@ CREATE TABLE app_user (
 
 | Cột | Để làm gì |
 | --- | --- |
-| `version` | Khoá lạc quan: `WHERE id = ? AND version = ?`, 0 dòng nghĩa là có người sửa trước |
+| `version` | Khoá lạc quan: `WHERE id = ? AND version = ?`, 0 dòng là có người sửa trước |
 | `created_at` | Sắp xếp, phân trang keyset, partition theo thời gian |
-| `created_by`, `updated_by` | Ai (người dùng, admin, service, job) đã tạo, sửa |
+| `created_by`, `updated_by` | Ai (người dùng, admin, service, job) tạo, sửa |
 | `updated_at` | Đồng bộ tăng dần sang hệ khác (CDC, search index) |
 
+Bảng chỉ thêm (sổ cái, log sự kiện) không cần `updated_at`, `version`.
+
+:::til[Spring Data auditing cần cả @EnableJpaAuditing lẫn AuditorAware]{level=mid}
+`@CreatedDate`, `@LastModifiedDate` cần `@EntityListeners(AuditingEntityListener.class)` và `@EnableJpaAuditing`; `@CreatedBy`, `@LastModifiedBy` cần thêm bean `AuditorAware<T>`. Thiếu mảnh nào thì cột `null` không báo lỗi; `UPDATE` viết tay (không qua `EntityManager`) bỏ qua `updated_at`.
+:::
+
+::::deep[Chi tiết cột kỹ thuật và code Spring Boot 3]
 - Đừng dùng `age SMALLINT`; lưu `birth_date` đúng hơn vì tuổi đổi mỗi năm.
 - MySQL có `ON UPDATE CURRENT_TIMESTAMP(3)` cho `updated_at`; PostgreSQL cần trigger `BEFORE UPDATE` (bài tập 1) hoặc ORM.
-- Bảng chỉ thêm (sổ cái, log sự kiện) không cần `updated_at`, `version`; bảng relation chỉ cần `created_at`.
 - Cột `data` JSON có giới hạn riêng ([phần 2](/posts/json-ddl-online-kieu-du-lieu-va-view)). Soft delete (`deleted_at`) là quyết định riêng, có giá với unique index và mọi truy vấn ([soft delete](/posts/database-phan-3)).
+- Thiếu mảnh auditing thì cột `null` tới khi `NOT NULL` bắt được. `UPDATE` viết tay là `@Modifying @Query` hoặc JDBC; trigger ở database là lưới an toàn tốt.
 
-::::deep[Code Spring Boot 3: AuditableEntity và AuditorAware]
 JPA và Spring Data lo phần lớn cột kỹ thuật:
 
 ```java
@@ -379,17 +382,13 @@ class AuditConfig {
 ```
 ::::
 
-:::til[Spring Data auditing cần cả @EnableJpaAuditing lẫn AuditorAware]{level=mid}
-`@CreatedDate`, `@LastModifiedDate` chỉ được điền khi entity có `@EntityListeners(AuditingEntityListener.class)` và ứng dụng bật `@EnableJpaAuditing`; `@CreatedBy`, `@LastModifiedBy` cần thêm bean `AuditorAware<T>`. Thiếu mảnh nào thì cột vẫn `null` mà không báo lỗi, tới khi `NOT NULL` bắt được. Auditing chỉ chạy qua `EntityManager`: `UPDATE` viết tay (`@Modifying @Query`, JDBC) không cập nhật `updated_at`, nên trigger ở database là lưới an toàn tốt.
-:::
-
 ## 6. Ngoài quan hệ: mô hình NoSQL cũng bắt đầu từ access pattern
 
 **Ý chính:** với key-value hay document store, truy vấn không thiết kế trước thì gần như không trả lời được; bảng access pattern ở mục 1 chính là schema.
 
-Database quan hệ cho chuẩn hoá trước, thêm index sau, vì SQL trả lời được truy vấn bất kỳ; DynamoDB, Cassandra, MongoDB thì không.
-
 ::::deep[Cassandra, DynamoDB và MongoDB mô hình hoá theo truy vấn thế nào]
+SQL trả lời được truy vấn bất kỳ nên database quan hệ cho chuẩn hoá trước, thêm index sau; DynamoDB, Cassandra, MongoDB thì không.
+
 - **Cassandra, DynamoDB**: mỗi truy vấn chính thường có một bảng (hoặc index) với partition key và sort key chọn đúng cho nó; dữ liệu được nhân bản giữa các bảng. "Single-table design" của DynamoDB đặt nhiều loại entity vào một bảng, phân biệt bằng tiền tố khoá (`AUTHOR#42`, `POST#2026-11-18#981`) để một lần đọc lấy được cả cụm.
 - **MongoDB**: nhúng (embed) dữ liệu luôn đọc cùng nhau và có giới hạn số lượng (địa chỉ của user); tham chiếu (reference) dữ liệu tăng không giới hạn (bình luận của bài viral).
 ::::
@@ -503,11 +502,12 @@ Mọi bình luận của một bài khoá cùng một dòng `article`. Bài vira
 
 ## Ghi nhớ
 
-- Giải thích được vì sao phải viết danh sách access pattern (tần suất, p95) trước khi vẽ ERD.
-- Phân loại được một bảng vào entity, relation, support hay config, và biết mỗi loại cần cột kỹ thuật nào.
-- Biết khi nào thêm cột dư thừa (lọc bảng A, sắp bảng B) và ba điều kiện để làm an toàn.
-- So sánh được khoá dòng cha khi insert dòng con ở InnoDB và PostgreSQL, và khi nào bỏ FK.
-- Biết đặt cột tham chiếu 1–1 ở bảng nào và vì sao sổ cái không cần `updated_*`, `version`.
+- [ ] Danh sách access pattern (tần suất, p95) có trước ERD.
+- [ ] Biết bảng là entity, relation, support hay config, và cần cột kỹ thuật nào.
+- [ ] Cột dư thừa khi lọc bảng A, sắp bảng B, kèm ba điều kiện an toàn.
+- [ ] InnoDB khoá `S` dòng cha khi insert dòng con; PostgreSQL chỉ `FOR KEY SHARE`.
+- [ ] Mặc định giữ FK; bỏ khi khác shard, service, hoặc dùng gh-ost.
+- [ ] Tham chiếu 1–1 ở bảng sinh sau; sổ cái không cần `updated_*`, `version`.
 
 ## Từ vựng tiếng Anh
 

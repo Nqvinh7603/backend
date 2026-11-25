@@ -11,7 +11,7 @@ tags: [race-condition, synchronized, atomic, volatile, happens-before, deadlock]
 
 > **Threads and concurrency in Java** series: [1. Creating threads and the lifecycle](/en/posts/thread-va-concurrency-co-ban) · **2. Race conditions, volatile, deadlocks** · [3. ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread) · [4. CompletableFuture](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
-When threads **share data**, three bugs show up: a counter drifts, one thread never sees another thread's change, and two threads wait for each other forever. After this post you can fix all three and find a deadlock in a thread dump. Read [part 1](/en/posts/thread-va-concurrency-co-ban) first, especially the `BLOCKED` state and `join()`; every demo was run on JDK 21.
+When threads **share data**, three bugs show up: a counter drifts, one thread never sees another thread's change, and two threads wait for each other forever. Read [part 1](/en/posts/thread-va-concurrency-co-ban) first, especially the `BLOCKED` state and `join()`; every demo was run on JDK 21.
 
 :::summary
 - `count++` is three steps (read, add, write); 4 threads × 1 million increments end at ~1.25 million.
@@ -118,7 +118,7 @@ Add mode `SENDER_FIRST`: lock the sender, `Thread.yield()`, then lock the receiv
 
 ## 1. Race conditions: several threads updating one variable
 
-**Key idea:** `count++` isn't one step but a read, an add and a write. When two threads interleave, increments get lost; fix it with a lock, CAS or a striped counter.
+**Key idea:** `count++` is a read, an add and a write; when two threads interleave, increments get lost.
 
 ::::deep[Demo: four ways to count with 4 threads]
 
@@ -174,48 +174,42 @@ public class RaceCondition {
 
 ::::
 
-Almost 70% of the increments vanished because two threads both read 10, both compute 11, both write 11. A **race condition** is when the result depends on how the threads happen to interleave. (The [Java basics](/en/posts/java-co-ban) post mentions that `i++` isn't atomic; this is the full demo.)
+Almost 70% of the increments vanished: two threads both read 10, both write 11. A **race condition** is when the result depends on how the threads interleave.
 
-Two shapes of race you'll see all the time:
-- **Read-modify-write**: `count++`, `balance -= amount`, `map.put(k, map.get(k) + 1)`.
-- **Check-then-act**: `if (stock > 0) stock--`, `if (!map.containsKey(k)) map.put(k, v)`, "check that the username is free, then insert". Between the check and the act, another thread has changed the state.
+| Shape of race | Example |
+| --- | --- |
+| **Read-modify-write** | `count++`, `balance -= amount`, `map.put(k, map.get(k) + 1)` |
+| **Check-then-act** | `if (stock > 0) stock--`, `if (!map.containsKey(k)) map.put(k, v)`, check the username is free, then insert |
 
-Races aren't limited to one JVM. A cache and a database share no transaction, so a writer deleting a cache key while a slow reader refills it with the old value is also check-then-act. [Cache-aside and keeping the cache consistent with the database](/en/posts/cache-aside-va-invalidation) walks through each of those interleavings and how to close the gap (delete after commit, TTL, versions, leases).
+| Fix | Mechanism | Fits |
+| --- | --- | --- |
+| `synchronized` | Every object has a **monitor**; only one thread gets in, the others go `BLOCKED` | Several variables, check-then-act |
+| `AtomicInteger` | **Compare-and-swap (CAS)**: "if it's still 10, write 11; otherwise retry"; nobody blocks | One variable |
+| `LongAdder` | Splits the counter into cells, reading sums them | Lots of threads adding (metrics) |
 
-The same read-modify-write bug hides in side-effecting lambdas under `parallel()`: in the [lambdas and Stream API post](/en/posts/lambda-va-stream-api), 100,000 elements added to an outside list came out as 21,630.
-
-The three fixes in the demo:
-
-- **`synchronized`**: every object has a **monitor** (a hidden lock attached to the object). Only one thread at a time can be inside a `synchronized` block on the same monitor; the others go `BLOCKED`. A `static synchronized` method locks on `RaceCondition.class`, an instance method on `this`. The lock is **reentrant**: the holder can enter again.
-- **`AtomicInteger`**: uses the CPU's **compare-and-swap (CAS)** instruction: "if the value is still 10, write 11; otherwise report failure so I can retry". Nobody blocks.
-- **`LongAdder`**: splits the counter into cells, each thread adds to its own cell, and reading sums them. Fastest when many threads write (metrics, rate counters), but `sum()` isn't an atomic snapshot.
-
-::::deep[LongAdder, @Contended and false sharing]
-`LongAdder`'s cells are marked `@Contended` so they don't share a cache line (the 64-byte block a CPU loads at once). If two cells shared a line, every write by one core would force the other core to reload the whole block: that's **false sharing**, two unrelated variables slowing each other down several times over. The numbers are in [Virtual memory, page cache and the JVM](/en/posts/bo-nho-ao-page-cache-va-jvm). The LMAX Disruptor pads its sequences onto separate cache lines for the same reason.
-::::
-
-:::tradeoff[`synchronized` vs `AtomicInteger` vs `LongAdder` for shared state]{level=mid}
-- **`synchronized` (or `ReentrantLock`)**: protects **several variables at once** and whole check-then-act sequences. Simple and readable. The cost: threads wait for each other under heavy contention, and holding a lock across an I/O call slows everything down with it.
-- **`AtomicInteger`/`AtomicLong`/`AtomicReference`**: lock-free thanks to CAS, very fast for **one variable**. Check-then-act has to be written as a CAS loop (`compareAndSet`, `updateAndGet`). You can't combine two atomics into one atomic operation.
-- **`LongAdder`**: fastest when lots of threads **add**, at the cost of more memory and a non-atomic total. Great for metrics, wrong for "if there's stock left, take one".
-
-Order of preference:
-
-1. Don't share state (per-thread data or immutable objects).
-2. One variable: use an atomic.
-3. Several variables or complex logic: use a lock.
-4. State that must be correct across app instances: use a lock or constraint in the **database**, because a JVM lock means nothing across two pods.
-:::
+Order of preference: don't share state → atomic → lock → lock or constraint in the **database** when running several instances, because a JVM lock means nothing across two pods.
 
 :::pitfall[`synchronized` and `ReentrantLock` don't exclude each other]{level=mid}
-`synchronized (account)` uses the object's hidden monitor; `account.lock.lock()` uses a separate `ReentrantLock` object. The two know nothing about each other, so if two transfer paths use different styles, two threads still modify `balance` at the same time. While writing the demo, mixing the two styles over 100,000 transfers between 5 accounts turned a total of 5,000 into 6,051.
+`synchronized (account)` uses the object's hidden monitor; `account.lock.lock()` uses a separate `ReentrantLock`. Mixing the two styles over 100,000 transfers between 5 accounts turned a total of 5,000 into 6,051.
 
-A piece of state must be guarded by **exactly one** lock, and every read and write (reads included) has to go through it. Document which lock guards which field.
+A piece of state must be guarded by **exactly one** lock, and every read and write has to go through it.
 :::
+
+::::deep[Races outside the JVM, monitors and the three fixes compared]
+- The [Java basics](/en/posts/java-co-ban) post mentions that `i++` isn't atomic; the demo above is the full version.
+- Races aren't limited to one JVM: a writer deleting a cache key while a slow reader refills it with the old value is also check-then-act, because cache and database share no transaction. [Cache-aside and keeping the cache consistent with the database](/en/posts/cache-aside-va-invalidation) walks through each interleaving and how to close the gap (delete after commit, TTL, versions, leases).
+- Side-effecting lambdas under `parallel()` hit read-modify-write too: in the [lambdas and Stream API post](/en/posts/lambda-va-stream-api), 100,000 elements added to an outside list came out as 21,630.
+- A monitor is a hidden lock attached to the object. `static synchronized` locks on `RaceCondition.class`, an instance method on `this`. The lock is **reentrant**: the holder can enter again.
+- `synchronized` (or `ReentrantLock`) is simple and readable; the cost is threads waiting for each other under heavy contention, and holding a lock across an I/O call slows everything down with it.
+- `AtomicInteger`/`AtomicLong`/`AtomicReference` are lock-free; check-then-act has to be a CAS loop (`compareAndSet`, `updateAndGet`). You can't combine two atomics into one atomic operation.
+- `LongAdder` costs more memory and `sum()` isn't an atomic snapshot: great for metrics and rate counters, wrong for "if there's stock left, take one".
+- `LongAdder`'s cells are marked `@Contended` so they don't share a cache line (the 64-byte block a CPU loads at once). Sharing a line, every write by one core forces the other core to reload the whole block: **false sharing**, two unrelated variables slowing each other down several times over. The numbers are in [Virtual memory, page cache and the JVM](/en/posts/bo-nho-ao-page-cache-va-jvm); the LMAX Disruptor pads its sequences onto separate cache lines for the same reason.
+- The first step of the order of preference: per-thread data or immutable objects. Document which lock guards which field, reads included.
+::::
 
 ## 2. Visibility, `volatile` and happens-before
 
-**Key idea:** without synchronization, one thread can write and the other may never see it. `volatile` (or a lock) creates a happens-before relationship that guarantees visibility.
+**Key idea:** without synchronization, one thread can write and the other may never see it; `volatile` or a lock creates happens-before to guarantee visibility.
 
 ```java
 public class Visibility {
@@ -245,31 +239,34 @@ public class Visibility {
 //                   worker alive after 3s? false
 ```
 
-Without `volatile`, the JIT (the runtime compiler) may assume `running` never changes inside the loop and hoist the read out, turning the loop into `while (true)`. CPUs also have per-core caches and store buffers. The **Java Memory Model (JMM)** only guarantees that one thread sees another's write if there's a **happens-before** relationship between the two actions. "A happens-before B" means everything A wrote is visible to B.
-
-The happens-before rules you'll use most:
+Without `volatile`, the JIT may hoist the read of `running` out of the loop, turning it into `while (true)`. The **Java Memory Model (JMM)** only guarantees thread B sees A's write when there's **happens-before**: everything A wrote is visible to B.
 
 | Rule | Meaning |
 | --- | --- |
-| Program order | Within one thread, an earlier statement happens-before a later one |
-| Monitor | Unlocking a monitor happens-before every later lock of the **same** monitor |
-| `volatile` | A write to a volatile variable happens-before every later read of it |
-| `Thread.start()` | Everything before `t.start()` is visible inside thread `t` |
-| `Thread.join()` | Everything thread `t` did is visible after `t.join()` returns |
-| Executors, `Future` | Submitting a task happens-before it runs; the task finishing happens-before `future.get()` returns |
+| Program order | Within one thread, an earlier statement hb a later one |
+| Monitor | `unlock` happens-before every later `lock` of the **same** monitor |
+| `volatile` | A write happens-before every later read of that variable |
+| `Thread.start()` | Everything before `t.start()` is visible inside `t` |
+| `Thread.join()` | Everything `t` did is visible after `t.join()` returns |
+| Executors, `Future` | Submitting a task hb it running; the task finishing hb `future.get()` returning |
 | Transitivity | If A hb B and B hb C, then A hb C |
 
-Thanks to transitivity, `volatile` also "carries" ordinary variables: thread A writes `config = ...` and then the volatile `ready = true`; if thread B sees `ready == true`, it's guaranteed to see the new `config`. That's how `java.util.concurrent` classes publish data safely.
+Thanks to transitivity: A writes `config = ...` then the volatile `ready = true`; if B sees `ready == true`, it's guaranteed to see the new `config`.
 
 :::pitfall[`volatile` guarantees visibility, not atomicity]{level=mid}
-`volatile` does two things: every write becomes visible to other threads right away, and the compiler/CPU can't reorder instructions across that read or write. It does **not** make `count++` atomic: a `volatile int count` still loses increments, because read-add-write is still three steps that can interleave.
-
-Use `volatile` for **single-writer status flags** (`running`, `shutdownRequested`) or to publish a reference to an immutable object. For counters or check-then-act, use `AtomicXxx` or a lock. Double-checked locking for a singleton also **requires** `volatile` on the instance field; otherwise another thread can see a half-constructed object.
+A `volatile int count` still loses increments, because read-add-write is still three steps. Use `volatile` for **single-writer flags** (`running`, `shutdownRequested`) or to publish a reference to an immutable object; counters use `AtomicXxx` or a lock.
 :::
+
+::::deep[JIT, CPU caches and double-checked locking]
+- The JIT is the runtime compiler; it may assume `running` never changes inside the loop. CPUs also have per-core caches and store buffers.
+- `volatile` does two things: every write becomes visible to other threads right away, and the compiler/CPU can't reorder instructions across that read or write.
+- `java.util.concurrent` classes publish data safely the same way: plain writes first, a volatile write after.
+- Double-checked locking for a singleton **requires** `volatile` on the instance field; otherwise another thread can see a half-constructed object.
+::::
 
 ## 3. Deadlocks
 
-**Key idea:** a deadlock is threads holding locks and waiting for each other's locks in a cycle, with nobody letting go. Breaking one of the four Coffman conditions prevents it, usually by locking in a fixed order.
+**Key idea:** threads hold locks and wait for each other's locks in a cycle; break one Coffman condition, usually by locking in a fixed order.
 
 ::::deep[Demo: two threads locking in opposite order]
 
@@ -329,23 +326,26 @@ flowchart LR
   R -. waits for .-> O
 ```
 
-The four Coffman conditions; remove any one and there's no deadlock:
-- **Mutual exclusion**: a lock has a single owner.
-- **Hold and wait**: holding one lock while waiting for another.
-- **No preemption**: nobody can take a lock away from another thread.
-- **Circular wait**: A waits for B, B waits for A.
+| Coffman condition (remove one and there's no deadlock) | Meaning |
+| --- | --- |
+| **Mutual exclusion** | A lock has a single owner |
+| **Hold and wait** | Holding one lock while waiting for another |
+| **No preemption** | Nobody can take a lock away from another thread |
+| **Circular wait** | A waits for B, B waits for A |
 
 ### Detecting it
 
-**Key idea:** a thread dump (`jstack`, `jcmd Thread.print`) prints "Found one Java-level deadlock" with the threads, the locks and the lines of code.
+| Tool | Shows |
+| --- | --- |
+| `jstack <pid>`, `jcmd <pid> Thread.print` | "Found one Java-level deadlock" with threads, locks, lines of code |
+| `ThreadMXBean.findDeadlockedThreads()` | As in the demo; hook it into a health check or monitoring job |
+| 2–3 thread dumps a few seconds apart | Deadlock (nothing moves) vs heavy lock contention (slow progress) |
 
-- `jstack <pid>` or `jcmd <pid> Thread.print`: shows which thread holds and waits for which lock.
-- In code: `ThreadMXBean.findDeadlockedThreads()` (as in the demo), which you can hook into a health check or a monitoring job.
-- Symptoms in the wild: CPU near zero while requests hang, and the number of `BLOCKED` threads keeps growing. Take two or three thread dumps a few seconds apart to tell a deadlock (nothing moves) from heavy lock contention (slow progress).
+::::deep[Symptoms in the wild, database deadlocks and the demo's thread dump]
+- A thread dump (`jstack`, `jcmd Thread.print`) prints "Found one Java-level deadlock" with the threads, the locks and the lines of code.
+- Symptoms: CPU near zero while requests hang, and the number of `BLOCKED` threads keeps growing.
+- **Database** deadlocks (two transactions locking rows in opposite order) are detected by the database, which aborts one transaction; prevention is identical: update rows in a fixed order.
 
-**Database** deadlocks (two transactions locking rows in opposite order) are detected by the database, which aborts one transaction; prevention is identical: update rows in a fixed order.
-
-::::deep[Thread dump of the deadlock demo]
 ```text
 Found one Java-level deadlock:
 =============================
@@ -365,7 +365,7 @@ Found one Java-level deadlock:
 
 ### Preventing it
 
-**Key idea:** take locks in one global order (breaks "circular wait"), or use `tryLock` with a timeout, then release everything and retry (breaks "hold and wait").
+Take locks in one global order (breaks "circular wait"), or `tryLock` with a timeout, then release everything and retry (breaks "hold and wait").
 
 ```java
 // Option 1: always lock in one global order (here: ascending id)
@@ -410,13 +410,20 @@ static boolean transferTryLock(Account from, Account to, long amount) throws Int
 Both versions ran 100,000 random transfers between 5 accounts on 8 threads: no hang, and the total stayed at 5,000 (full code in Exercise 2).
 
 :::tradeoff[Fixed lock ordering vs `tryLock` with a timeout to avoid deadlocks]{level=mid}
-- **Lock ordering**: every place that needs several locks takes them in the same order (by id, by table name...). Simple, no runtime cost, works with `synchronized`. Hard when locks have no natural order, or when a library you don't control takes locks.
-- **`tryLock(timeout)`** (`ReentrantLock`): tolerates any acquisition order and can report an error instead of hanging forever. The cost is longer code, `unlock` in `finally`, and a risk of **livelock** (both threads keep backing off and retrying in lockstep), so you need a random backoff.
+| | Lock ordering | `tryLock(timeout)` (`ReentrantLock`) |
+| --- | --- | --- |
+| Gain | Simple, no runtime cost, works with `synchronized` | Tolerates any order, reports an error instead of hanging forever |
+| Lose | Hard when locks have no natural order or live in a library | Longer code, `unlock` in `finally`, risk of **livelock**, so you need random backoff |
 
-Better still: design so you don't need several locks at once (keep related state in one place, hold locks briefly, never do I/O or call unknown callbacks while holding a lock).
+Better still: design so you don't need several locks at once.
 :::
 
-The four Coffman conditions apply in exactly the same way to database locks. The post on [optimistic or pessimistic locking](/en/posts/optimistic-va-pessimistic-locking) shows how to break each one with InnoDB: lock in id order, take all locks in one statement, the deadlock detector. `synchronized` only locks within one JVM, so it can't protect data shared in a database when you run several instances.
+::::deep[Designing with fewer locks, and database locks]
+- Lock ordering: every place that needs several locks takes them in the same order (by id, by table name...). Livelock is both threads backing off and retrying in lockstep forever.
+- Fewer locks: keep related state in one place, hold locks briefly, never do I/O or call unknown callbacks while holding a lock.
+- The four Coffman conditions apply in exactly the same way to database locks. [Optimistic or pessimistic locking](/en/posts/optimistic-va-pessimistic-locking) shows how to break each one with InnoDB: lock in id order, take all locks in one statement, the deadlock detector.
+- `synchronized` only locks within one JVM, so it can't protect data shared in a database when you run several instances.
+::::
 
 ## Exercises
 
@@ -529,11 +536,12 @@ To see the deadlock for yourself, change `transferOrdered` to lock `from` then `
 
 ## Remember
 
-- Explain why `count++` loses increments, and the two shapes of race: read-modify-write and check-then-act.
-- Know when to pick `synchronized`, `AtomicInteger` or `LongAdder`, and when it has to move down to the database.
-- Explain why a `while (running)` loop hangs without `volatile`, and name 4–5 happens-before relationships.
-- Name the four Coffman conditions and the two ways to break them: lock ordering, `tryLock` + backoff.
-- Read a thread dump to tell a deadlock from heavy lock contention.
+- [ ] Explain why `count++` loses increments; tell read-modify-write from check-then-act.
+- [ ] Pick `synchronized`, `AtomicInteger`, `LongAdder`, or move it down to the database with several instances.
+- [ ] One piece of state, exactly one lock.
+- [ ] Explain why `while (running)` hangs without `volatile`; name 4–5 happens-before relationships.
+- [ ] Name the four Coffman conditions and two ways to break them: lock ordering, `tryLock` + backoff.
+- [ ] Read a thread dump to tell a deadlock from heavy lock contention.
 
 ## Useful phrases for interviews
 

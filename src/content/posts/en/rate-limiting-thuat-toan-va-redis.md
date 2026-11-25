@@ -11,13 +11,13 @@ tags: [rate-limiting, token-bucket, redis, lua, api-gateway]
 
 > **Caching in system design** series: [1. Multi-level cache and counters](/en/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon) · **2. Rate limiting**
 
-Rate limiting caps how many requests a "subject" (user, API key, IP) may send in a period of time, to stop abuse and protect the systems behind it. This post compares five algorithms on the same example, builds a distributed token bucket on Redis, and answers the question "which algorithm should I pick?"
+Rate limiting caps how many requests a "subject" (user, API key, IP) may send in a period of time, to stop abuse and protect the systems behind it. This post compares five algorithms on the same example and builds a distributed token bucket on Redis.
 
 :::summary
 - Fixed window is the simplest, but lets through twice the limit at the boundary between two windows.
 - Sliding window counter estimates with a weighted average of two windows: more accurate, still only 2 counters.
 - Leaky bucket queues requests and drains them at a steady rate: smooth output, but requests have to wait.
-- Token bucket only stores "how many tokens are left, and when was it last updated": little memory, low latency, controlled bursts. It's usually the default.
+- Token bucket stores only two numbers: little memory, low latency, controlled bursts; the default pick.
 - Distributed: one Lua script on Redis to read-compute-write atomically; fetch tokens in batches to save a round-trip per request.
 - Trap #1: not deciding up front what to do when Redis dies (fail-open or fail-closed).
 
@@ -126,25 +126,27 @@ Drop the Lua and do the same algorithm as separate commands from Java: `ZCARD`, 
 
 ## 1. Where to put the rate limiter, and what to limit by
 
-**Key idea:** the closer to the edge, the cheaper (API gateway, Nginx), but business limits (pricing plan, API type) need to live in the gateway or inside the service.
+**Key idea:** the closer to the edge, the cheaper, but business limits (pricing plan, API type) belong in the gateway or the service.
 
-- **By subject**: API key, user id, IP (for requests that aren't logged in), or a combination (user + endpoint).
-- **By layer**: Nginx `limit_req` does coarse blocking by IP; the gateway (Spring Cloud Gateway, Kong) limits by API key and plan; the service limits expensive actions (sending an OTP: 3 times per 10 minutes).
-- **Response**: `429 Too Many Requests` with `Retry-After`, plus headers showing the remaining quota (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`) so clients can throttle themselves.
+| Aspect | Options |
+| --- | --- |
+| By subject | API key, user id, IP (requests not logged in), or a combination (user + endpoint) |
+| By layer | Nginx `limit_req` blocks coarsely by IP; the gateway (Spring Cloud Gateway, Kong) by API key and plan; the service for expensive actions (OTP: 3 times per 10 minutes) |
+| Response | `429 Too Many Requests` with `Retry-After`, quota headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`) so clients can throttle themselves |
 
 The running example in this post: **a limit of 10 requests/minute per API key**.
 
 ## 2. Five algorithms
 
-**Key idea:** the algorithms differ in three ways: how they handle bursts at the boundary, how much memory they need per key, and whether requests have to wait.
+**Key idea:** they differ in bursts at the boundary, memory per key, and whether requests have to wait.
 
 ### 2.1. Fixed window counter
 
-One counter per minute, `rl:{key}:{minute}`; `INCR` it, and if it's > 10, reject; the key expires after 60 s. Cheap and easy, but a client that sends 10 requests at 00:59 and 10 at 01:00 gets **20 requests through in 2 seconds**.
+One counter per minute, `rl:{key}:{minute}`; `INCR`, > 10 means reject; the key expires after 60 s. Cheap, but sending 10 requests at 00:59 and 10 at 01:00 lets **20 requests through in 2 seconds**.
 
 ### 2.2. Sliding window log
 
-Store the timestamp of every request in a ZSET; on each request, remove entries older than 60 s and count. Perfectly accurate, but memory grows with the number of requests (10 timestamps per key; with a limit of 10,000/minute that's 10,000 elements per key).
+Store the timestamp of every request in a ZSET; on each request, remove entries older than 60 s and count. Perfectly accurate, but memory grows with request count (10 timestamps per key; with a limit of 10,000/minute that's 10,000 elements per key).
 
 ### 2.3. Sliding window counter
 
@@ -158,11 +160,11 @@ At second 18 of the current minute (30% of the way in), with 8 requests in the p
 
 ### 2.4. Leaky bucket
 
-Requests go into a fixed-size queue; a worker takes them out at a fixed rate (10/minute). When the queue is full, reject. The output is very even, which fits when the backend can only handle a fixed rate (for example a third-party API). The downside: requests **wait** in the queue, so latency goes up; a message queue is a natural way to build it.
+Requests go into a fixed-size queue; a worker drains it at a fixed rate (10/minute); a full queue rejects. Output is very even, which fits a backend that only handles a fixed rate (a third-party API). Downside: requests **wait**, so latency goes up; usually built on a message queue.
 
 ### 2.5. Token bucket
 
-A "bucket" holds at most `capacity` tokens and is refilled at `rate` tokens per second. Each request takes one token; with no tokens left, reject. You only store **two numbers**: tokens left and the time of the last refill; when a request comes in, you top up tokens for the time that has passed.
+The bucket holds at most `capacity` tokens, refilled at `rate` tokens per second; each request takes one, none left means reject. You store only **two numbers**: tokens left and the last refill time; a request tops up tokens for the time that has passed.
 
 | | Fixed window | Sliding log | Sliding counter | Leaky bucket | Token bucket |
 | --- | --- | --- | --- | --- | --- |
@@ -185,9 +187,9 @@ Every window-based algorithm only limits the **total** inside the window: 10 req
 
 ## 3. A distributed token bucket on Redis
 
-**Key idea:** many gateway instances must share one bucket, so the state lives in Redis. Reading, computing and writing must happen inside one Lua script so there's no race.
+**Key idea:** many gateways share one bucket, so state lives in Redis; read, compute and write happen in one Lua script so there's no race.
 
-If the client `GET`s the token count, computes in Java and then `SET`s it, two instances can both read "1 token left" and both allow the request. Lua runs atomically on Redis (Redis executes commands one at a time), so it solves this. `WATCH/MULTI` (Redis's optimistic locking) also works, but you have to retry on conflict; Lua is simpler and faster.
+`GET` the token count, compute in Java, then `SET`, and two instances can both read "1 token left" and both allow. Lua runs atomically because Redis executes commands one at a time. `WATCH/MULTI` (Redis's optimistic locking) also works but must retry on conflict; Lua is simpler and faster.
 
 ```lua
 -- KEYS[1] = rl:{apiKey}   ARGV: rate (tokens/s), capacity, now_ms, requested
@@ -203,9 +205,12 @@ redis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate * 1000) + 1000)
 return { allowed and 1 or 0, tostring(tokens) }
 ```
 
-Note: take `now` from Redis (`redis.call('TIME')`) rather than from the caller, so clock skew between instances doesn't break the math.
+Take `now` from Redis (`redis.call('TIME')`), not from the caller, so clock skew between instances doesn't break the math.
 
-Memory estimate: each key is a small hash of ~100 bytes. 10 million active API keys ≈ 1 GB, which fits one Redis. Load: 200K requests/s through the gateway means 200K script calls/s, more than one node can do (~50–80K commands/s), so use Redis Cluster; keys are per API key, so they spread evenly across slots.
+| Estimate | Numbers |
+| --- | --- |
+| Memory | ~100 bytes/key; 10 million active API keys ≈ 1 GB, fits one Redis |
+| Load | 200K requests/s = 200K script calls/s, more than one node (~50–80K commands/s): use Redis Cluster; keys per API key spread evenly across slots |
 
 ::::deep[Fetching tokens in batches and local limits]
 One round-trip to Redis per request adds ~0.5–2 ms, and Redis load equals gateway load. Ways to cut it:
@@ -227,7 +232,7 @@ Decide in advance, based on what the limit is for:
 
 ## 4. Designing it in an interview
 
-**Key idea:** present it in this order: requirements (what to limit by, how accurate), algorithm, where state lives, the request path, and failures.
+**Key idea:** present requirements (what to limit by, how accurate), algorithm, where state lives, request path, failures, in that order.
 
 ```mermaid
 flowchart LR
@@ -261,11 +266,12 @@ Things worth saying without being asked:
 
 ## Remember
 
-- Explain why fixed window lets through double at the boundary, and how the sliding window counter estimates.
-- Compare leaky bucket and token bucket: which one makes requests wait, which one allows bursts.
-- Write the core of the token bucket Lua script and explain why it has to run inside Redis.
-- Know two ways to cut round-trips to Redis and what they cost.
-- Decide fail-open or fail-closed for each kind of endpoint.
+- [ ] Explain why fixed window lets through double at the boundary, and how the sliding window counter estimates.
+- [ ] Compare leaky bucket and token bucket: which one makes requests wait, which one allows bursts.
+- [ ] Write the core of the token bucket Lua script and explain why it has to run inside Redis.
+- [ ] Take `now` from Redis `TIME`, not from the caller.
+- [ ] Know two ways to cut round-trips to Redis and what they cost.
+- [ ] Decide fail-open or fail-closed for each kind of endpoint.
 
 ## Useful phrases for interviews
 

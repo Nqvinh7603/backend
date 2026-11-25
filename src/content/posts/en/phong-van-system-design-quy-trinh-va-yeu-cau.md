@@ -9,7 +9,7 @@ series: system-design
 tags: [system-design, interview, requirements, non-functional-requirements, trade-off]
 ---
 
-A system design round doesn't grade how many boxes you draw; it grades how you get from a vague prompt to a design with reasons. This post is the frame for that: four steps, how to ask about functional and non-functional requirements, and how to judge your own design. The posts on [estimation](/en/posts/uoc-luong-back-of-the-envelope) and [scalability, performance and availability principles](/en/posts/nguyen-tac-scalability-performance-availability) build on it.
+A system design round doesn't grade how many boxes you draw; it grades how you get from a vague prompt to a design with reasons. This post is the frame: four steps, how to ask about functional and non-functional requirements, how to judge your own design. Continue with [estimation](/en/posts/uoc-luong-back-of-the-envelope) and [scalability, performance and availability principles](/en/posts/nguyen-tac-scalability-performance-availability).
 
 :::summary
 - System design = problem solving + computer science. Interviews start from scratch; real life is bounded by time, money and people.
@@ -120,7 +120,7 @@ Write a test for "top-up must be fast": there is nothing to assert, the same 90 
 
 ## 1. What system design is, and how interviews differ from real life
 
-**Key idea:** system design is the process of defining a system's structure and operation so it meets its requirements. Architecture is its strategic layer; design is the tactical layer for each specific problem.
+**Key idea:** architecture is the strategic layer of the whole system; design is the tactical layer for each specific problem.
 
 | | Architecture | Design |
 | --- | --- | --- |
@@ -128,14 +128,14 @@ Write a test for "top-up must be fast": there is nothing to assert, the same 90 
 | Goal | Meet FRs and NFRs, steer the whole development effort | Meet FRs and NFRs, produce a detailed plan to build |
 | Scope | Global: architectural style, communication style (sync, async), NFR-heavy | Local: one function or problem, picking data structures and technology |
 
-A short way to remember it: architecture is the overall design.
+| | Interview | Real life |
+| --- | --- | --- |
+| Starting point | From zero, resources assumed sufficient | Time, cost, team skills, legacy systems |
+| Graded on | Reasoning | Operability: a "beautiful" design the team can't operate is a bad design |
 
-Interviews and reality differ in two ways:
+::::deep[Definition and knowledge map: what to learn first]
+System design is the process of defining a system's structure and operation so it meets its requirements. A short way to remember it: architecture is the overall design. Real life also has side effects nobody foresaw.
 
-- **Interviews** usually build from zero with resources assumed sufficient. You're graded on reasoning.
-- **Reality** is bounded by time, cost, team skills and legacy systems, plus side effects nobody foresaw. A "beautiful" design the team can't operate is a bad design.
-
-::::deep[The knowledge map: what to learn first]
 Knowledge can be split into three layers:
 
 - **High level** (feeds system design directly): architecture, architectural patterns, DDD, communication (REST, RPC, message brokers), problem solving.
@@ -149,16 +149,18 @@ Learning follows a U shape: start from the abstract concept, go down to hands-on
 
 ## 2. What the interviewer grades
 
-**Key idea:** four things: how you solve problems, how solid your fundamentals are, how you communicate, and (bonus) product sense. The final diagram is only evidence for those four.
+**Key idea:** the four things below; the final design is only evidence for them.
 
-- **Problem solving:** how you clarify the prompt and how you analyse the problem and the options.
-- **Solid fundamentals:** when asked "why", you answer with data structures, I/O and networking, not "company X uses it too".
-- **Communication:** you lead proactively, state your assumptions, present in order, and pick up the interviewer's hints.
-- **Product sense:** you know which feature makes money and what users actually need.
+| Criterion | Shown by |
+| --- | --- |
+| Problem solving | Clarifying the prompt, analysing the problem and the options |
+| Solid fundamentals | Answering "why" with data structures, I/O, networking, not "company X uses it too" |
+| Communication | Leading proactively, stating assumptions, presenting in order, picking up hints |
+| Product sense (bonus) | Knowing which feature makes money and what users actually need |
 
 ## 3. Four steps and how to split 45 minutes
 
-**Key idea:** follow four fixed steps so you don't get lost and so the interviewer sees you have a process. There is no "final" design: a decision during the deep dive can force you to revise the high-level design.
+**Key idea:** follow four fixed steps so you don't get lost; the deep dive can force you to revise the high-level design.
 
 ```mermaid
 flowchart LR
@@ -177,31 +179,35 @@ flowchart LR
 | Wrap-up | Summary, remaining bottlenecks, how it would evolve | 2–3 min |
 
 :::pitfall[Jumping to solutions before understanding the problem]{level=junior}
-Opening with "I'll use Kafka and Redis" is a bad signal. You don't yet know whether the system is read-heavy or write-heavy, whether it needs real time, or whether losing a record matters. Principle 1: **understand the problem first, don't jump to solutions**. Two minutes of good questions save twenty minutes of drawing the wrong thing.
+Opening with "I'll use Kafka and Redis" is a bad signal: you don't yet know whether the system is read-heavy or write-heavy, whether it needs real time, or whether losing a record matters. Principle 1: **understand the problem first, don't jump to solutions**. Two minutes of good questions save twenty minutes of drawing the wrong thing.
 :::
 
 ## 4. Understanding the problem: expectation and reality
 
-**Key idea:** a problem is the gap between perceived reality and stakeholders' expectations. To understand it, clarify both ends: the expectation (requirements) and the reality (existing system, constraints, assumptions).
+**Key idea:** a problem is the gap between reality and expectation, so clarify both ends ([problem solving like a senior](/en/posts/giai-quyet-van-de-va-trade-off)).
 
-That definition is unpacked in the post on [problem solving like a senior](/en/posts/giai-quyet-van-de-va-trade-off). In a system design round it becomes a checklist:
+| Clarify | Ask about |
+| --- | --- |
+| Expectation | FRs, NFRs, stakeholders (who uses it, who pays, who runs it), timeline |
+| Reality | Existing infrastructure, budget, deadline, team skills |
+| Assumptions | Principle 2: separate **assumptions** from **facts**; say them aloud, write them on the board to be corrected |
 
-- **Expectation:** functional requirements, non-functional requirements, stakeholders (who uses it, who pays, who runs it), timeline.
-- **Reality:** existing infrastructure, budget, deadline, team skills. Interviews usually build from scratch, so this is often skipped, but one sentence like "I'll assume a greenfield build and a team that knows Java and PostgreSQL" earns points.
-- **Explicit assumptions:** principle 2 is to separate **opinions or assumptions** from **facts**. Say assumptions out loud and write them on the board so the interviewer can correct them.
+Interviews usually build from scratch, so reality is often skipped; one sentence like "I'll assume a greenfield build and a team that knows Java and PostgreSQL" earns points.
 
 ## 5. Functional requirements: pick at most three
 
-**Key idea:** a functional requirement (FR) is something the system does for its users. A real system has dozens, but in 45 minutes you solve **at most three**: what directly solves the customer's problem and what directly makes money.
+**Key idea:** 45 minutes covers **at most three** FRs: what directly solves the customer's problem and what directly makes money.
 
-Two questions to filter the key FRs:
+| Filter question | Airbnb |
+| --- | --- |
+| Which feature directly solves the customer's problem? | Searching homestays by location |
+| Which feature directly makes the business money? | Booking |
 
-1. Which feature **directly solves the customer's problem**? Airbnb: searching homestays by location.
-2. Which feature **directly makes the business money**? Airbnb: booking.
-
-Write each FR as a sentence with three parts: **actor** (who), **activity** (does what), **work object** (on what). Example: "A patient (actor) schedules (activity) an appointment (object) with a doctor (actor)." A complete sentence exposes the entities for the data model and the endpoints for the API.
+Write each FR with **actor, activity, work object**: "A patient (actor) schedules (activity) an appointment (object) with a doctor (actor)." A complete sentence exposes the entities for the data model and the endpoints for the API.
 
 ::::deep[Questions to clarify functional requirements]
+A functional requirement (FR) is something the system does for its users; a real system has dozens.
+
 - **Data flow, domain story:** where does the data go? Booking: guest searches → views → holds → pays → host confirms.
 - **The most frequent query:** which information is read the most? The answer sets the access pattern, which in turn sets indexes, caching and how data is split.
 - **Flexibility:** is the search radius configurable? Filters by price or amenities?
@@ -214,7 +220,7 @@ Write each FR as a sentence with three parts: **actor** (who), **activity** (doe
 
 ## 6. Non-functional requirements: turn adjectives into numbers
 
-**Key idea:** a non-functional requirement (NFR) is a property that affects how the system runs and feels, not tied to one feature. "Fast" and "stable" aren't requirements yet; "p99 < 200 ms at 10K QPS" is.
+**Key idea:** "fast" and "stable" aren't requirements yet; "p99 < 200 ms at 10K QPS" is.
 
 | NFR | Type | Question that yields a number |
 | --- | --- | --- |
@@ -225,29 +231,35 @@ Write each FR as a sentence with three parts: **actor** (who), **activity** (doe
 | Maintainability | Structural | How long to ship a feature? How many teams change it? |
 | Security | Cross-cutting | Must sensitive data be encrypted at rest? Who may see what? |
 
-Three groups of questions produce the numbers you'll use for estimation:
+Key NFRs are what **ruins the user experience** (Airbnb: search must be fast → performance; a bank: must not be wrong → reliability) or **blocks business growth** (an e-commerce platform with many products, merchants and payment methods → scalability).
+
+:::til[Availability and reliability are not the same]{level=mid}
+Availability asks "is it answering?"; reliability asks "is it doing the **right** thing, even when something fails?". An API that always returns 200 but occasionally charges twice is available but not reliable. Money systems would rather return a 503 than write a wrong ledger entry.
+:::
+
+:::tradeoff[The NFR priority order is not fixed]{level=senior}
+A commonly suggested order is scalability → reliability → (security) → performance → availability, shifting over a product's life. I read it as the order for a growing product, not a law.
+
+| System | Comes first |
+| --- | --- |
+| Money systems, exchanges | Reliability, security: better to pause matching for a few seconds than to match wrongly |
+| Social feed | Availability, latency above consistency |
+| Early-stage startup | Speed of shipping, cost above scalability |
+
+State the NFR order and every later trade-off has a reason.
+:::
+
+::::deep[Questions that yield numbers, and a homestay booking example]
+A non-functional requirement (NFR) is a property that affects how the system runs and feels, not tied to one feature. Three groups of questions produce the numbers you'll use for estimation:
 
 - **Load:** total users, DAU (daily active users), average actions per user per day.
 - **Throughput:** QPS (queries per second), TPS (transactions per second), read:write ratio.
 - **Storage:** is history kept, for how long (retention), size of one record, growth rate (say +20% customers a year), is compression allowed.
 
-How to find the key NFRs: **what ruins the user experience** (Airbnb: search must be fast → performance; a bank: must not be wrong → reliability) and **what blocks business growth** (an e-commerce platform with many products, merchants and payment methods → scalability).
+Social feed: nobody sues over seeing a post a few seconds late. The NFR order is what breaks the tie when you're stuck between two options.
 
-:::til[Availability and reliability are not the same]{level=mid}
-Availability asks "is the system answering?". Reliability asks "is it doing the **right** thing, even when something fails?". An API that always returns 200 but occasionally charges twice is available but not reliable. For money systems reliability comes first: better to return a 503 than to write a wrong ledger entry.
-:::
+Example NFRs with numbers for a homestay booking system:
 
-:::tradeoff[The NFR priority order is not fixed]{level=senior}
-A commonly suggested default order is scalability → reliability → (security) → performance → availability, and it shifts over a product's life. I read it as the order for a growing product, not a law.
-
-- **Money systems, exchanges:** reliability and security first. Better to pause matching for a few seconds than to match wrongly.
-- **Social feed:** availability and latency above consistency. Nobody sues over seeing a post a few seconds late.
-- **Early-stage startup:** speed of shipping and cost above scalability.
-
-The NFR order is what breaks the tie when you're stuck between two options. Stating it out loud is the fastest way to give every later trade-off a reason.
-:::
-
-::::deep[Example: NFRs with numbers for a homestay booking system]
 - 50 million users, 5 million DAU, 10 searches per user per day → 50 million searches/day ≈ 600 QPS on average; peak hours 3–5× ≈ 3K QPS.
 - Bookings: 200K/day ≈ 2–3 TPS, but **never sell the same night twice** (reliability, strong consistency on the booking path).
 - Search: p99 < 300 ms. Results a few seconds behind the latest price are fine (eventual consistency on the read path).
@@ -259,17 +271,25 @@ Notice that one system has **two sets of NFRs** for two paths. Splitting the rea
 
 ## 7. Judging a design before writing code
 
-**Key idea:** the necessary condition is meeting the FRs, NFRs and constraints and explaining it clearly. The sufficient condition is **evidence** from fundamentals for each choice, found by asking "why" all the way down.
+**Key idea:** the necessary condition is meeting the requirements; the sufficient condition is mechanism-level **evidence** for each choice, found by asking "why" all the way down.
 
-- **Necessary:** meets both FRs and NFRs; satisfies constraints (timeline, cost, team skills); documented and explainable.
-- **Sufficient:** strong evidence. Example requirement "find values X from 34 to 88": a B+Tree keeps its leaves sorted, finding one end of the range costs O(log N), then you scan M adjacent entries, O(log N + M) in total. It's hard to find a better structure for range queries, so choosing a B-Tree index has a reason (see [indexes from the inside](/en/posts/index-ben-trong-b-tree-clustered-heap)).
-- **Scalability:** can the design keep going when load grows 10×, and which part breaks first?
+| Level | What to check |
+| --- | --- |
+| Necessary | Meets both FRs and NFRs; satisfies constraints (timeline, cost, team skills); documented and explainable |
+| Sufficient | Strong evidence from fundamentals |
+| Scalability | Can it keep going at 10× load, and which part breaks first? |
 
-Principle 3 is **trade-off**: know each option's limits and be able to answer "why this and not that". There's a separate post on how to talk about it: [analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
+Example "find values X from 34 to 88": a B+Tree keeps its leaves sorted, finding the range start costs O(log N), then you scan M entries, O(log N + M) in total. So choosing a B-Tree index has a reason ([indexes from the inside](/en/posts/index-ben-trong-b-tree-clustered-heap)).
+
+Principle 3 is **trade-off**: know each option's limits and answer "why this and not that" ([analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior)).
 
 :::pitfall[Justifying with "big companies use it"]{level=mid}
 "Netflix uses Cassandra so I'll use Cassandra" isn't evidence: their load, team and requirements differ from yours. Evidence is a mechanism: "the data is write-heavy, accessed by key, eventual consistency is fine, so an LSM tree with sequential writes fits better than a B-Tree". If you can't state the mechanism, pick the familiar technology and say that's the reason.
 :::
+
+::::deep[Why the B+Tree is strong evidence]
+For range queries it's hard to find a better structure than a B+Tree: the leaves are sorted, so you search once for one end of the range, then scan M adjacent entries.
+::::
 
 ## Exercises
 
@@ -319,11 +339,12 @@ Unlike exercise 2, correctness beats availability here. Food delivery can reassi
 
 ## Remember
 
-- Name the four steps of a system design round and how to split 45 minutes across them.
-- Explain why you pick at most three FRs, and the two questions for picking them.
-- Turn "the system must be fast and stable" into concrete numbers.
-- Tell availability from reliability, and know when reliability comes first.
-- Give mechanism-level evidence for a choice instead of "company X uses it".
+- [ ] Name the four steps and how to split 45 minutes across them.
+- [ ] Pick at most three FRs with two questions: solves the customer's pain, makes money.
+- [ ] Write each FR with actor, activity, work object.
+- [ ] Turn "fast and stable" into concrete numbers.
+- [ ] Tell availability from reliability, and know when reliability comes first.
+- [ ] Give mechanism-level evidence, not "company X uses it".
 
 ## Useful phrases for interviews
 

@@ -11,7 +11,7 @@ tags: [redis-data-structures, redis-hash, sorted-set, delay-queue, redis-streams
 
 > **Redis** series: [1. Redis internals: why it is fast](/en/posts/redis-ben-trong-vi-sao-nhanh) · [2. Persistence, replication, Sentinel and Cluster](/en/posts/redis-persistence-replication-cluster) · **3. Choosing data structures for real problems**
 
-Most Redis code in Java projects only ever calls `opsForValue().set(key, json)`, throwing away the main reason to choose Redis: data structures whose commands run atomically on the server. After this post you'll know when to use each type, where its limits are, and how to design a delay queue that auto-cancels ride requests. Encodings and O(N) commands are in [part 1](/en/posts/redis-ben-trong-vi-sao-nhanh); hash tags and Cluster are in [part 2](/en/posts/redis-persistence-replication-cluster). All commands were tried on Redis 7.4.
+Most Redis code in Java projects only ever calls `opsForValue().set(key, json)`, throwing away the main reason to choose Redis: data structures whose commands run atomically on the server. This post covers when to use each type, where its limits are, and how to design a delay queue that auto-cancels ride requests (commands tried on Redis 7.4). Encodings and O(N) commands are in [part 1](/en/posts/redis-ben-trong-vi-sao-nhanh); hash tags and Cluster are in [part 2](/en/posts/redis-persistence-replication-cluster).
 
 :::summary
 - The right structure = one round-trip instead of five, and no race condition.
@@ -106,13 +106,7 @@ Few round trips, no long work on the server, and every key with a controlled siz
 
 ## 1. The opening question: a hash or a JSON string?
 
-**Key idea:** if you often read or update individual fields, use a hash, because each update is one atomic command (it runs as a whole, nobody can cut in halfway). If you always read/write the whole object, a JSON string is simpler.
-
-Take a user object `{uid, username, email, age}` and three needs:
-
-- C1: read only `username` (shown in the header, called very often).
-- C2: update only `age`.
-- C3: fetch the whole object.
+**Key idea:** if you often update individual fields, use a hash (each update is one atomic command); if you always read/write the whole object, use a JSON string.
 
 ```bash
 # Option A: a JSON string
@@ -124,39 +118,43 @@ HSET user:1 uid 1 username vinh email vinh@example.com age 33
 
 | Need | JSON string | Hash |
 | --- | --- | --- |
-| C1 read username | `GET` the whole string, parse it in the app | `HGET user:1 username`, only a few bytes on the wire |
-| C2 update age | `GET`, parse, modify, `SET` back: 2 round-trips and a **race** | `HSET user:1 age 34`: one atomic command |
-| C3 fetch everything | `GET`: one command, deserialize straight into an object | `HGETALL`, map the fields onto an object |
+| C1 read `username` | `GET` the whole string, parse it in the app | `HGET user:1 username` |
+| C2 update `age` | `GET`, modify, `SET`: 2 round-trips and a **race** | `HSET user:1 age 34`: atomic |
+| C3 fetch everything | `GET`: one command | `HGETALL` |
 | Memory (measured) | 136 bytes | 112 bytes (listpack) |
 
-C2 matters most. A round-trip is one send-and-receive over the network; between JSON's two round-trips another request can cut in, and the later write wipes out the other one's change. With a hash, each `HSET` only touches its own field.
-
 :::tradeoff[Storing an object as a hash or as a JSON string]{level=mid}
-- **Hash**: when you often read or update **individual fields** (C1, C2), several writers change different fields, or you need counters on a field (`HINCRBY`). Small hashes are also more compact thanks to listpack. Limits: only one level, values are strings, no nested objects.
-- **JSON string**: when you always read/write **the whole object** (C3 dominates), the object is deeply nested, or it is a cached copy of an already serialized response. A single `SET ... EX` writes and sets the TTL atomically.
-- **RedisJSON** (a module, included in Redis Stack and Redis 8): stores structured JSON, `JSON.SET user:1 $.age 34` updates one path, `JSON.GET user:1 $.username` reads one. The best of both, at the cost of depending on a module.
-- For the three needs above, pick a hash; if C3 made up 99% of calls and the object were nested, pick JSON.
+- **Hash**: read/update **individual fields**, several writers changing different fields, counters on a field (`HINCRBY`). Only one level, no nested objects.
+- **JSON string**: always read/write **the whole object**, deeply nested objects, a cached copy of a serialized response.
 :::
 
 :::pitfall[Caching an object as JSON and then updating one field with read-modify-write loses updates]{level=mid}
-`GET` → parse → change `age` → `SET` is not atomic. Two instances changing two different fields (one `age`, the other `email`) overwrite each other (a lost update), and the bug only shows up under load.
-
-- If it is a cache: don't update it, **delete the key** after writing to the database so the next read reloads it (see [cache-aside](/en/posts/cache-aside-va-invalidation)).
-- If Redis is the primary store: a hash with a per-field `HSET`, `WATCH/MULTI/EXEC`, or a Lua script so the read-modify-write runs atomically on the server.
+`GET` → parse → change `age` → `SET`: two instances changing `age` and `email` overwrite each other. For a cache, **delete the key** after writing to the database ([cache-aside](/en/posts/cache-aside-va-invalidation)); for a primary store, use a per-field `HSET`.
 :::
+
+::::deep[The user object's three needs, RedisJSON, and when to pick JSON]
+- The object `{uid, username, email, age}` has three needs: C1 reads only `username` (shown in the header, called very often), C2 updates only `age`, C3 fetches the whole object.
+- A hash sends only a few bytes for C1; for C3, JSON deserializes straight into an object, while a hash must map the fields onto an object. With a hash, each `HSET` only touches its own field.
+- C2 matters most: between JSON's two round-trips another request can cut in, and the later write wipes out the other one's change. A round-trip is one send-and-receive over the network. Atomic means it runs as a whole and nobody can cut in halfway.
+- Small hashes are also more compact thanks to listpack; hash values are strings.
+- JSON string: a single `SET ... EX` writes and sets the TTL atomically.
+- **RedisJSON** (a module, included in Redis Stack and Redis 8): stores structured JSON, `JSON.SET user:1 $.age 34` updates one path, `JSON.GET user:1 $.username` reads one. The best of both, at the cost of depending on a module.
+- For the three needs above, pick a hash; if C3 made up 99% of calls and the object were nested, pick JSON.
+- The lost update only shows up under load. For a cache, delete the key so the next read reloads it instead of updating it; `WATCH/MULTI/EXEC` or a Lua script makes the read-modify-write run atomically on the server.
+::::
 
 ## 2. String
 
-**Key idea:** strings fit serialized caches, counters, sessions and locks. The common trap: combining two separate commands (`INCR` then `EXPIRE`) and assuming they're atomic.
+**Key idea:** caches, counters, sessions, locks; the common trap is `INCR` then `EXPIRE` as two separate commands.
 
-Strings are implemented with SDS, Redis's own string type: binary safe, O(1) length, no overflow on append (see part 1). The limit is 512 MB, but keep values under 10 KB.
+| Used for | How |
+| --- | --- |
+| Caching objects, responses | Already serialized (JSON, protobuf, compressed) |
+| Counters | Atomic `INCR`, `INCRBY`, `INCRBYFLOAT` |
+| Shared sessions | Across several instances |
+| Distributed locks | `SET key token NX PX ttl`: read [the lock review post](/en/posts/redis-distributed-lock-review) first |
 
-- **Caching objects or responses** that are already serialized (JSON, protobuf, compressed).
-- **Counters**: atomic `INCR`, `INCRBY`, `INCRBYFLOAT`. View counts, API call counts, generating increasing IDs.
-- **Sessions shared** across several instances (Spring Session uses a hash, but the idea is the same).
-- **Distributed locks**: `SET key token NX PX ttl`. There are many traps; read [the lock review post](/en/posts/redis-distributed-lock-review) before writing your own.
-
-Example: a fixed-window rate limiter, at most 100 requests per minute per user:
+A fixed-window rate limiter, 100 requests per minute per user:
 
 ```bash
 INCR rl:u1:202611181030       # returns 1 on the first request of the minute
@@ -164,44 +162,25 @@ EXPIRE rl:u1:202611181030 60  # the app only calls this when INCR returned 1
 ```
 
 :::pitfall[`INCR` followed by a separate `EXPIRE` can create a key that never expires]{level=mid}
-If the app dies or loses its connection between `INCR` and `EXPIRE`, the counter key lives forever without a TTL. A per-minute rate limiter then blocks the user permanently once they hit 100; with per-day keys, memory slowly leaks. Three atomic options:
-
-- Send both inside one `MULTI/EXEC` (or a transactional pipeline).
-- A Lua script: `local c = redis.call('INCR', KEYS[1]) if c == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end return c`.
-- Since Redis 7: `EXPIRE key ttl NX` (set only if there is no TTL yet); sending it in the same transaction is enough.
+If the app dies between the two, the counter lives forever: the user is blocked permanently once they hit 100. Combine them with `MULTI/EXEC`, a Lua script, or since Redis 7 `EXPIRE key ttl NX` in the same transaction.
 :::
+
+::::deep[SDS, size limits and three atomic options]
+- Strings are implemented with SDS, Redis's own string type: binary safe, O(1) length, no overflow on append (see part 1). The limit is 512 MB, but keep values under 10 KB.
+- Counters serve view counts, API call counts, generating increasing IDs. Spring Session uses a hash, but the idea is the same. Locks have many traps; don't write your own before reading the review post.
+- `INCR`/`EXPIRE` split: the app dies **or loses its connection** between the two; with per-day keys, memory slowly leaks. Three atomic options:
+  - Send both inside one `MULTI/EXEC` (or a transactional pipeline).
+  - A Lua script: `local c = redis.call('INCR', KEYS[1]) if c == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end return c`.
+  - Since Redis 7: `EXPIRE key ttl NX` (set only if there is no TTL yet); sending it in the same transaction is enough.
+::::
 
 ## 3. List
 
-**Key idea:** lists fit recent-items lists and simple queues. They have no ack (confirmation that processing finished) and no multiple consumer groups; if you need those, use a Stream.
+**Key idea:** lists fit recent-items lists and simple queues; with no ack and no multiple consumer groups, use a Stream when you need those.
 
-A list keeps elements in insertion order. Push/pop at both ends is O(1) (`LPUSH`, `RPUSH`, `LPOP`, `RPOP`), range reads use `LRANGE`. Underneath it is a quicklist (a linked list of listpacks).
+Both ends are O(1) (`LPUSH`, `RPUSH`, `LPOP`, `RPOP`), range reads use `LRANGE`. `BRPOP` removes the element before processing: a consumer that dies loses the message.
 
-- **Recent-items lists**: the 10 newest posts with `LPUSH` + `LTRIM 0 9`; simple timelines.
-- **Queues**: the producer does `LPUSH`, the consumer does `BRPOP` (blocking until an element arrives).
-
-`BRPOP` removes the element before the app processes it, so a consumer that dies halfway loses the message.
-
-::::deep[A list as a queue: four limits and the reliable-queue fix]
-The limits, stated more precisely:
-
-- **At most 2³² − 1 elements**: rarely a real problem; a list that big became a big key long before.
-- **No multiple consumer groups**: a popped element is gone and only one consumer receives it. If two services (sending email, updating statistics) both need the same event, you have to push it into two lists yourself.
-- **No ack**: if a consumer dies right after `BRPOP`, the message is lost.
-- **Weak ordering with several consumers**: the list keeps its order, but with three parallel consumers the order in which they **finish** is no longer guaranteed.
-
-:::pitfall[Crashing right after `BRPOP` loses the message forever]{level=mid}
-`BRPOP` removes the element from the list before the app processes it. If the instance is killed, redeployed or runs out of memory in between, the job vanishes and nobody knows.
-
-The classic fix is a **reliable queue**: `BLMOVE queue processing RIGHT LEFT` atomically moves the element into a `processing` list, and you only `LREM processing 1 <job>` after processing succeeds. A cleanup job pushes back elements that have sat in `processing` too long. But that is reimplementing half a message broker; since Redis 5, use a **Stream** instead.
-:::
-::::
-
-A **Stream** (Redis 5) is an append-only log with increasing IDs. It fixes the list's limits with three things:
-
-- **Consumer groups**: each group receives every message, and consumers within a group share them.
-- **A pending entries list**: remembers messages delivered but not yet `XACK`-ed.
-- **`XAUTOCLAIM`**: another consumer can take over abandoned messages.
+A **Stream** (Redis 5) is an append-only log with increasing IDs, adding consumer groups, a pending entries list (messages not yet `XACK`-ed) and **`XAUTOCLAIM`** to take over abandoned messages.
 
 ```bash
 XADD orders * id o1 amount 250000          # producer
@@ -212,20 +191,35 @@ XPENDING orders billing                    # delivered but not yet acked
 ```
 
 :::tradeoff[A list, a Stream or a real message broker]{level=mid}
-- **List**: a simple queue with one group of consumers, where losing a few jobs on a crash is fine (resending a marketing email). The lightest option.
-- **Stream**: you need acks, several consumer groups, replaying recent history, at moderate volume, and you already run Redis. Limits: the data lives in RAM (you must `XTRIM`/`MAXLEN`), and durability is only as good as Redis's persistence and asynchronous replication.
-- **Kafka, RabbitMQ**: high volume, long retention on disk, acknowledged messages are never lost, and an ecosystem (connectors, schema registry). See [choosing a message broker](/en/posts/message-broker-va-cach-chon).
+| Pick | When |
+| --- | --- |
+| List | A simple queue, one consumer group, losing a few jobs on a crash is fine |
+| Stream | You need acks, several consumer groups, moderate volume, Redis already running |
+| Kafka, RabbitMQ | High volume, long retention on disk, nothing may be lost ([choosing a message broker](/en/posts/message-broker-va-cach-chon)) |
 :::
+
+::::deep[A list as a queue: four limits, the reliable-queue fix, and Stream's limits]
+A list keeps elements in insertion order; underneath it is a quicklist (a linked list of listpacks). Recent-items lists: the 10 newest posts with `LPUSH` + `LTRIM 0 9`; simple timelines. Queues: the producer does `LPUSH`, the consumer does `BRPOP` (blocking until an element arrives).
+
+The limits, stated more precisely:
+
+- **At most 2³² − 1 elements**: rarely a real problem; a list that big became a big key long before.
+- **No multiple consumer groups**: a popped element is gone and only one consumer receives it. If two services (sending email, updating statistics) both need the same event, you have to push it into two lists yourself.
+- **No ack** (confirmation that processing finished): if a consumer dies right after `BRPOP`, the message is lost.
+- **Weak ordering with several consumers**: the list keeps its order, but with three parallel consumers the order in which they **finish** is no longer guaranteed.
+
+:::pitfall[Crashing right after `BRPOP` loses the message forever]{level=mid}
+`BRPOP` removes the element from the list before the app processes it. If the instance is killed, redeployed or runs out of memory in between, the job vanishes and nobody knows.
+
+The classic fix is a **reliable queue**: `BLMOVE queue processing RIGHT LEFT` atomically moves the element into a `processing` list, and you only `LREM processing 1 <job>` after processing succeeds. A cleanup job pushes back elements that have sat in `processing` too long. But that is reimplementing half a message broker; since Redis 5, use a **Stream** instead.
+:::
+
+Stream: each consumer group receives every message, and consumers within a group share them; recent history can be replayed. Limits: the data lives in RAM (you must `XTRIM`/`MAXLEN`), and durability is only as good as Redis's persistence and asynchronous replication. A list is the lightest option (for example resending a marketing email). Kafka and RabbitMQ fit when acknowledged messages must never be lost and you need an ecosystem (connectors, schema registry).
+::::
 
 ## 4. Hash
 
-**Key idea:** a hash is a field → value map inside one key. Every operation on a field is one atomic command, which makes it a great fit for shopping carts.
-
-The encoding (how Redis stores it underneath) is listpack when small and hashtable when large. Three main uses:
-
-- Objects read or updated per field (section 1).
-- Grouped counters: `HINCRBY stats:2026-11-18 api_calls 1`.
-- **Shopping carts**: a hash `cart:{userId}`, fields are product IDs, values are quantities.
+**Key idea:** a field → value map, every field operation atomic: a good fit for a shopping cart `cart:{userId}`.
 
 | Operation | Command |
 | --- | --- |
@@ -238,7 +232,9 @@ The encoding (how Redis stores it underneath) is listpack when small and hashtab
 
 It stays correct even if the user clicks "add" in two tabs at the same time, with no lock needed.
 
-::::deep[A cart in a real implementation: TTL, prices, negative quantities, hash tags]
+::::deep[Other uses of hashes, and a cart in a real implementation: TTL, prices, negative quantities, hash tags]
+- The encoding (how Redis stores it underneath) is listpack when small and hashtable when large.
+- Uses: objects read or updated per field (section 1); grouped counters `HINCRBY stats:2026-11-18 api_calls 1`; carts with product IDs as fields and quantities as values.
 - **Set a TTL on the whole cart** (`EXPIRE cart:{u1} 2592000`, 30 days) and extend it on every change, so abandoned carts clean themselves up.
 - **Don't store prices in the cart**. Read prices from the catalogue when displaying and recompute them at checkout, otherwise users keep an old price forever.
 - `HINCRBY` with a negative number can bring the quantity to 0 or below. You need a Lua script "decrement, and delete the field if ≤ 0" to keep the invariant.
@@ -247,38 +243,31 @@ It stays correct even if the user clicks "add" in two tabs at the same time, wit
 
 ## 5. Set
 
-**Key idea:** a set is an unordered collection of unique members, good for likes, deduplication and set operations. Set operations on large sets block the main thread.
+**Key idea:** unordered unique members: likes, deduplication, set operations; large sets block the main thread.
 
-The encoding is `intset` when it holds only small integers, `listpack` when small, and `hashtable` when large.
-
-- **Deduplication**: `SADD` returns 1 for a new member and 0 if it already exists. Counting unique users who viewed a post today, marking messages as processed.
-- **Likes**: `SADD likes:post:9 u1`, `SISMEMBER` to check whether someone liked it, `SCARD` to count.
-- **Set operations**: mutual friends with `SINTER followers:a followers:b`, suggestions with `SDIFF`, merging with `SUNION`. Since 7.0, `SINTERCARD 2 f:a f:b LIMIT 100` only counts, without returning the whole set.
-- **Random picks**: `SRANDMEMBER`, `SPOP` for lucky draws.
-
-Limits: at most 2³² − 1 members. `SINTER` is O(N × M) in the worst case (N: size of the smallest set, M: number of sets); `SUNION`/`SDIFF` are O(total number of members). Two sets with a million members each mean hundreds of ms of blocking the main thread.
+| Problem | Command |
+| --- | --- |
+| Deduplication | `SADD` returns 1 if new, 0 if already there |
+| Likes | `SADD likes:post:9 u1`, `SISMEMBER`, `SCARD` |
+| Mutual friends | `SINTER followers:a followers:b`; count only: `SINTERCARD 2 f:a f:b LIMIT 100` (7.0) |
+| Lucky draws | `SRANDMEMBER`, `SPOP` |
 
 :::pitfall[`SINTER` on two follower sets with a million members blocks Redis for everyone]{level=mid}
-Computing "mutual friends" for a celebrity account with `SINTER` runs on the single command thread, and the result (possibly hundreds of thousands of members) still has to go over the network. Meanwhile every other small `GET` waits.
-
-- Only count, with `SINTERCARD ... LIMIT`.
-- Cap the input (only the 1,000 most recent followers).
-- Run it on a replica dedicated to analytics, or precompute and cache the result.
-- For estimates (counting millions of unique users): HyperLogLog, 12 KB for any size, 0.81% error.
+Two sets with a million members each mean hundreds of ms of blocking the main thread. Only count (`SINTERCARD ... LIMIT`), cap the input, or precompute and cache.
 :::
+
+::::deep[Encodings, complexity, and avoiding a blocking SINTER]
+- The encoding is `intset` when it holds only small integers, `listpack` when small, and `hashtable` when large.
+- Deduplication: counting unique users who viewed a post today, marking messages as processed. Suggestions with `SDIFF`, merging with `SUNION`.
+- Limits: at most 2³² − 1 members. `SINTER` is O(N × M) in the worst case (N: size of the smallest set, M: number of sets); `SUNION`/`SDIFF` are O(total number of members).
+- Computing "mutual friends" for a celebrity account with `SINTER` runs on the single command thread, and the result (possibly hundreds of thousands of members) still has to go over the network.
+- Cap the input: only the 1,000 most recent followers. A replica dedicated to analytics.
+- For estimates (counting millions of unique users): HyperLogLog, 12 KB for any size, 0.81% error.
+::::
 
 ## 6. Sorted set (ZSET)
 
-**Key idea:** each member has a score and the set is always ordered by score, so fetching the top N or "everything due before now" is cheap.
-
-The score is a 64-bit floating point number. Underneath it is a skiplist + dict (a listpack when small); a skiplist is a multi-level linked list that gives O(log N) search. Reading by rank range or score range is O(log N + M).
-
-Uses:
-
-- Leaderboards, top N, priority queues.
-- **Delay queues**: the score is the due time (section 8).
-- Sliding-window rate limiters: the score is each request's timestamp, `ZREMRANGEBYSCORE` drops old requests, `ZCARD` counts.
-- Secondary indexes by time.
+**Key idea:** each member has a score and the set is always ordered by score, so the top N or "everything due before now" is cheap.
 
 ```bash
 ZINCRBY lb:2026-11 50 alice          # add points
@@ -287,9 +276,13 @@ ZREVRANK lb:2026-11 alice            # my rank (0-based)
 ZSCORE lb:2026-11 alice
 ```
 
-Members with the same score are ordered lexicographically by member, not by who got there first. To tie-break (decide between equals) by time you have to pack a timestamp into the score, and keep the score below 2⁵³.
+Equal scores are ordered lexicographically by member, not by who got there first. To tie-break by time, pack a timestamp into the score and keep it below 2⁵³.
 
-::::deep[Tie-breaking equal scores: test results and the 2⁵³ double limit]
+::::deep[What's underneath, uses, tie-breaking equal scores and the 2⁵³ double limit]
+- The score is a 64-bit floating point number. Underneath it is a skiplist + dict (a listpack when small); a skiplist is a multi-level linked list that gives O(log N) search. Reading by rank range or score range is O(log N + M).
+- Uses: leaderboards, top N, priority queues; **delay queues** (the score is the due time, section 8); sliding-window rate limiters (the score is each request's timestamp, `ZREMRANGEBYSCORE` drops old requests, `ZCARD` counts); secondary indexes by time.
+- A tie-break is the rule that decides between equals.
+
 I tried it with `alice 1500, bob 1500, carol 1800`: `ZREVRANGE` returned `carol, bob, alice`; bob's `ZREVRANK` was 1 and alice's was 2. Two players with the same score are ordered by **reverse** lexicographic order of their names.
 
 :::pitfall[On equal scores a ZSET orders by name, and packing a timestamp into the score can exceed double precision]{level=mid}
@@ -303,8 +296,16 @@ What to do: work out the points limit up front, use a coarser time unit, or keep
 
 ## 7. Less common types worth knowing
 
-**Key idea:** besides the five main types there are a few specialised ones; knowing their names and the problems they solve is enough.
+**Key idea:** beyond the five main types (and Stream in section 3), knowing the name and the problem is enough.
 
+| Type | Used for |
+| --- | --- |
+| Bitmap | Flags per contiguous numeric ID, check-ins |
+| HyperLogLog | Approximate unique counts, 12 KB |
+| Geo | Radius search |
+| Bitfield | Many small counters in one string |
+
+::::deep[Example commands for each type]
 | Type | Used for | Example |
 | --- | --- | --- |
 | Bitmap | flags per contiguous numeric ID, daily check-ins | `SETBIT login:2026-11-18 34 1`, `BITCOUNT` |
@@ -312,24 +313,23 @@ What to do: work out the points limit up front, use a coarser time unit, or keep
 | Geo | radius search | `GEOADD`, `GEOSEARCH ... BYRADIUS 2 km` |
 | Stream | log/queue with consumer groups and acks | section 3 |
 | Bitfield | many small counters inside one string | `BITFIELD` |
+::::
 
 ## 8. Case study: auto-cancel a ride after 10 minutes
 
-**Key idea:** use a ZSET with the `orderId` as member and the expiry time as score. Workers must "claim" (take ownership of) items atomically, and the cancel in the database must be conditional, because Redis is not the source of truth.
+**Key idea:** a ZSET with `orderId` as member and the expiry time as score; workers must claim atomically, and the cancel in the database must be conditional.
 
 ### 8.1. The problem
 
-A customer requests a ride; if no driver accepts it within 10 minutes, the system cancels it automatically and says "no drivers are available right now". Constraints:
-
-- A few thousand rides per minute at peak; cancelling a few seconds late is acceptable.
-- **Never cancel twice** (two notifications, two refunds) and **never miss** a ride.
-- The service runs on several instances.
+No driver within 10 minutes means auto-cancel; a few thousand rides per minute, several instances, **never cancel twice**, **never miss** one.
 
 ### 8.2. The options
 
-This post picks a ZSET: fast, and shared between instances. The price is handling atomic claiming, crashes and idempotency (running many times has the same effect as running once) yourself. If the load allows it, a database scan is simpler and worth considering first.
+Pick a ZSET: fast and shared between instances; if the load allows it, a database scan is simpler and worth considering first.
 
-::::deep[Comparing 5 ways to build a delay queue, and the final choice]
+::::deep[Detailed constraints, comparing 5 ways to build a delay queue, and the final choice]
+A customer requests a ride; if no driver accepts it within 10 minutes, the system cancels it automatically and says "no drivers are available right now". Cancelling a few seconds late is acceptable. Cancelling twice means two notifications, two refunds. The price of a ZSET is handling atomic claiming (taking ownership), crashes and idempotency (running many times has the same effect as running once) yourself.
+
 | Approach | Pros | Cons |
 | --- | --- | --- |
 | Scan the database every second `WHERE status = 'WAITING' AND created_at < now() - 10 minutes` | Simple, a single source of truth | Constant database load, needs an index, several instances scanning at once need locking (`SKIP LOCKED`) |
@@ -353,7 +353,7 @@ ZADD order:pending-timeout 1794976290000 order-o1   # score = now + 10 minutes (
 ZREM order:pending-timeout order-o1                 # a driver accepted: remove from the queue
 ```
 
-Each instance runs a worker loop: fetch the rides with score ≤ now and cancel them. The first version everyone thinks of:
+The worker fetches rides with score ≤ now and cancels them. The first version everyone thinks of:
 
 ```java
 List<String> due = redis.zrangeByScore(KEY, "-inf", now, 0, 50); // 1. read the due rides
@@ -361,14 +361,14 @@ redis.zrem(KEY, due.toArray(String[]::new));                     // 2. delete th
 due.forEach(this::cancelOrder);                                  // 3. cancel them
 ```
 
-Steps 1 and 2 are separate: four workers that all read before anyone deletes get the same list. Measured with 2,000 rides expiring over 1 second, 4 workers, Jedis 5.2 on Redis 7.4:
+Four workers that all read before anyone deletes get the same list. Measured with 2,000 rides expiring over 1 second, 4 workers, Jedis 5.2 on Redis 7.4:
 
 ```text
 naive  processed=2000 distinct, duplicates=784, left=0
 atomic processed=2000 distinct, duplicates=0, left=0
 ```
 
-**784 rides were cancelled more than once.** The `atomic` version combines the read and the delete into one Lua script that runs atomically on the server:
+**784 rides were cancelled more than once.** The `atomic` version combines the read and the delete into one Lua script:
 
 ```java
 static final String CLAIM = """
@@ -383,23 +383,26 @@ List<String> claimDue(long nowMs, int batch) {
 }
 ```
 
-Two other ways without Lua:
+:::pitfall[Reading and then deleting from a ZSET in two separate commands makes several workers process the same items]{level=mid}
+Claim atomically with Lua, or only process the elements for which your own `ZREM` returned 1.
+:::
 
+::::deep[Two ways to claim without Lua]
 - After `ZRANGEBYSCORE`, call `ZREM` for **each** member and only process the members for which `ZREM` returned 1 (whoever manages to delete it owns it). Correct, but one round-trip per ride.
 - `ZPOPMIN` is also atomic, but it takes elements that aren't due yet unless you check the score.
-
-:::pitfall[Reading and then deleting from a ZSET in two separate commands makes several workers process the same items]{level=mid}
-`ZRANGEBYSCORE` followed by a `ZREM` whose result you don't check is check-then-act (checking, then acting, in two separate steps). A test with 4 workers and 2,000 elements produced 784 elements processed more than once. Claim atomically: a Lua script that reads and deletes in one command, or only process the elements for which your own `ZREM` returned 1.
-:::
+- `ZRANGEBYSCORE` followed by a `ZREM` whose result you don't check is check-then-act: checking, then acting, in two separate steps. A test with 4 workers and 2,000 elements produced 784 elements processed more than once.
+::::
 
 ### 8.4. What can still go wrong
 
-An atomic claim only stops duplicate processing. The two biggest remaining holes:
+| Hole | Fix |
+| --- | --- |
+| 1. Crash after claiming: the ride stays `WAITING` forever | Visibility timeout: move to a `processing` ZSET (score = now + 60 seconds); or scan the database every 5 minutes for rides `WAITING` longer than 11 minutes |
+| 2. A driver accepts just as the worker cancels | The database is the source of truth: `UPDATE ride SET status = 'CANCELLED' WHERE id = ? AND status = 'WAITING'`; zero rows means skip |
 
-1. **A worker crashes after claiming, before cancelling**: the element has already left the ZSET and the ride stays `WAITING` forever. Fix it with a visibility timeout: the claim moves the element into a `processing` ZSET with score = now + 60 seconds instead of deleting it. Only `ZREM processing` once done; a job pushes back overdue elements. Or keep an infrequent database scan (every 5 minutes) for rides `WAITING` longer than 11 minutes.
-2. **A driver accepts the ride just as the worker cancels it**: the accepting thread's `ZREM` races with the worker's claim. The database must be the source of truth, and the cancel must be conditional: `UPDATE ride SET status = 'CANCELLED' WHERE id = ? AND status = 'WAITING'`. Zero affected rows means the driver accepted first, so skip it. The accept statement has the opposite condition, so the handler is **idempotent** even if it runs twice.
+::::deep[The two holes in detail, and four more failure points: duplicate notifications, clock skew, losing Redis data, a giant ZSET]
+An atomic claim only stops duplicate processing. For hole 1, the element has already left the ZSET; the claim moves it into `processing` instead of deleting it, only `ZREM processing` once done, and a job pushes back overdue elements. For hole 2, the accepting thread's `ZREM` races with the worker's claim; zero affected rows means the driver accepted first. The accept statement has the opposite condition, so the handler is **idempotent** even if it runs twice.
 
-::::deep[Four more failure points: duplicate notifications, clock skew, losing Redis data, a giant ZSET]
 3. **Notifications sent twice**: send only after the `UPDATE` succeeds (1 affected row), ideally through an outbox so it isn't lost if you crash halfway.
 4. **Clock skew between instances**: workers compare scores with their own machine's clock. A skew of a few hundred ms only makes cancellations slightly early or late; for large skews, use Redis's `TIME` as the shared reference.
 5. **Losing Redis data** (an asynchronous failover, an accidental flush): the database safety-net scan from point 1 covers this case too. This is why Redis shouldn't be the only place that knows "which rides need cancelling".
@@ -412,13 +415,19 @@ When timers are reset constantly (a million devices sending heartbeats, ~333K re
 
 **Key idea:** few round-trips, no long jobs on the server, and every key with a controlled size and TTL.
 
-- **Cut round-trips**: `MGET`/`MSET`, `HMGET`, and **pipelining** (sending many commands without waiting for each reply). 100 sequential `GET`s with a 0.5 ms RTT take 50 ms; one pipeline takes about 1 ms. A pipeline isn't atomic; if you need atomicity, use `MULTI/EXEC` or Lua.
-- **Don't run long jobs on the server**: Lua scripts with big loops, O(N) commands on large collections (section 5, [part 1](/en/posts/redis-ben-trong-vi-sao-nhanh)).
-- **Short TTLs for caches, and spread them** with jitter so keys don't expire all at once ([cache failures](/en/posts/su-co-cache-avalanche-breakdown-penetration)).
-- **Avoid big keys**: a string over 10 KB or a collection over 5,000 members is already worth a second look. Find them with `redis-cli --bigkeys`, `--memkeys`, `MEMORY USAGE`; delete them with `UNLINK` instead of `DEL` ([the big key section](/en/posts/su-co-cache-avalanche-breakdown-penetration)).
-- **Know one node's ceiling**: roughly 50K SET/s and 80K GET/s without pipelining, and keep each instance ≤ 32 GB; the numbers and a 1-million-QPS counter case study are in [Caching in system design: cache tiers and large-scale counters](/en/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
+| Habit | How |
+| --- | --- |
+| Cut round-trips | `MGET`/`MSET`, `HMGET`, **pipelining**: 100 sequential `GET`s with a 0.5 ms RTT take 50 ms, one pipeline about 1 ms |
+| No long jobs | Big Lua loops, O(N) commands ([part 1](/en/posts/redis-ben-trong-vi-sao-nhanh)) |
+| Cache TTLs | Short, spread with jitter ([cache failures](/en/posts/su-co-cache-avalanche-breakdown-penetration)) |
+| Avoid big keys | Strings > 10 KB, collections > 5,000 members; delete with `UNLINK` |
+| Know a node's ceiling | ~50K SET/s, 80K GET/s without pipelining; ≤ 32 GB per instance |
 
-::::deep[Four more habits and a complexity table for common commands]
+::::deep[Habit details and a complexity table for common commands]
+- O(N) commands on large collections: see section 5.
+- Pipelining means sending many commands without waiting for each reply. A pipeline isn't atomic; if you need atomicity, use `MULTI/EXEC` or Lua.
+- Find big keys with `redis-cli --bigkeys`, `--memkeys`, `MEMORY USAGE`; delete them with `UNLINK` instead of `DEL` ([the big key section](/en/posts/su-co-cache-avalanche-breakdown-penetration)).
+- The node-ceiling numbers and a 1-million-QPS counter case study are in [Caching in system design: cache tiers and large-scale counters](/en/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
 - **Choose the right structure** instead of stuffing everything into a JSON string.
 - **Hash tags** for groups of keys you need to operate on together in Cluster ([part 2](/en/posts/redis-persistence-replication-cluster)).
 - **Know a command's complexity** before using it; the Redis docs state it for every command.
@@ -464,11 +473,12 @@ The code uses Jedis, `SET NX PX` + unlocking with a token-comparing Lua script; 
 
 ## Remember
 
-- Explain why read-modify-write on a JSON string loses updates, while `HSET` doesn't.
-- Know when a List is enough for a queue, and when you need a Stream or a real broker.
-- Write an atomic claim for a ZSET delay queue, and remember the 784/2,000 number.
-- Name the two holes left after an atomic claim (a crash after claiming, a race with the driver) and how to close them.
-- Know which commands are O(N) or worse, and why they block every client.
+- [ ] Update fields with `HSET`, not read-modify-write on a JSON string.
+- [ ] Combine `INCR` and `EXPIRE` into one atomic operation.
+- [ ] Know when a List is enough, and when you need a Stream or a real broker.
+- [ ] Claim atomically for a ZSET delay queue (784/2,000 otherwise).
+- [ ] Close the two holes after a claim: a crash after claiming, a race with the driver.
+- [ ] Know which commands are O(N) or worse and why they block every client.
 
 ## Useful phrases for interviews
 

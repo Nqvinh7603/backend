@@ -11,15 +11,15 @@ tags: [redis-persistence, aof, rdb, redis-replication, redis-sentinel, redis-clu
 
 > **Redis** series: [1. Redis internals: why it is fast](/en/posts/redis-ben-trong-vi-sao-nhanh) · **2. Persistence, replication, Sentinel and Cluster** · [3. Choosing data structures for real problems](/en/posts/redis-cau-truc-du-lieu-thuc-te)
 
-Redis runs in RAM, so it has to answer three questions: **what survives a restart** (persistence), **what happens when the machine dies** (replication, failover), and **how to split once one machine isn't enough** (Cluster). After reading, you can say what each setup loses, why, and pick a deployment mode. Read [part 1](/en/posts/redis-ben-trong-vi-sao-nhanh) first if the single-threaded event loop and the role of `fork()` aren't clear yet.
+Redis runs in RAM, so it has to answer three questions: **what survives a restart** (persistence), **what happens when the machine dies** (replication, failover), and **how to split once one machine isn't enough** (Cluster). Read [part 1](/en/posts/redis-ben-trong-vi-sao-nhanh) first if the single-threaded event loop and the role of `fork()` aren't clear yet.
 
 :::summary
 - RDB = a full snapshot via `fork()`: fast to reload, but you lose every change since the last snapshot.
-- AOF `everysec` (the default) loses at most ~1 second when **the whole machine** dies; if only the process dies, nothing already `write()`-ten is lost.
+- AOF `everysec` (the default) loses at most ~1 second when **the whole machine** dies; a dead process loses nothing already `write()`-ten.
 - Hybrid (default since 5.0): an RDB-format base plus an AOF tail, fast to load and loses little.
-- Replication is **asynchronous**: a write acknowledged with "OK" can vanish on failover. `WAIT` and `min-replicas-to-write` only narrow the window.
-- Sentinel: a quorum marks the master down, but electing a leader needs a **majority**, so run at least 3 sentinels.
-- Cluster: 16,384 slots, `CRC16(key) mod 16384`; multi-key commands only work within one slot, grouped with a hash tag `{...}`.
+- Replication is **asynchronous**: an "OK" can still vanish on failover; `WAIT`, `min-replicas-to-write` only narrow the risk.
+- Sentinel: a quorum marks the master down, electing a leader needs a **majority**, so run at least 3 sentinels.
+- Cluster: 16,384 slots, `CRC16(key) mod 16384`; multi-key commands need one slot, grouped with a hash tag `{...}`.
 - #1 trap: `fork()` on a large instance blocks the main thread for hundreds of ms and can trigger the OOM killer. No mode makes Redis a lossless store.
 
 **Picture it:** RDB is a photo of the whole room, AOF is a diary of every action; a replica is someone copying the diary, but always a few lines behind.
@@ -97,15 +97,11 @@ The keyspace is split into **16,384 slots** by `CRC16(key) mod 16384`; each mast
 
 ## 1. Persistence: RDB, AOF and hybrid
 
-**Key idea:** RDB snapshots the whole dataset periodically (loses minutes), AOF logs every command (loses ~1 second), hybrid combines both. Choose by the role Redis plays.
+**Key idea:** RDB snapshots the whole dataset periodically (loses minutes), AOF logs every command (loses ~1 second), hybrid combines both; choose by the role Redis plays.
 
 ### 1.1. RDB: a full snapshot
 
-**Key idea:** `BGSAVE` calls `fork()` so a child process writes the snapshot while the parent keeps serving; the price is that every snapshot is a heavy `fork()`.
-
-- `SAVE`: the main thread writes the file itself and **blocks every command** until it finishes. Almost never used in production.
-- `BGSAVE`: the child writes the snapshot from its copy of memory while the parent keeps accepting commands.
-- Automatic snapshots follow `save`; the Redis 7 default is `save 3600 1 300 100 60 10000` (≥1 change in 1 hour, 100 in 5 minutes, or 10,000 in 1 minute).
+`BGSAVE` calls `fork()` so a child process writes the snapshot while the parent keeps accepting commands; `SAVE` **blocks every command**, so it's almost never used.
 
 ```mermaid
 flowchart LR
@@ -115,21 +111,24 @@ flowchart LR
   F -->|atomic rename| R[dump.rdb]
 ```
 
-**Copy-on-write** — parent and child share memory pages, and only pages the parent modifies after the fork get copied. The more writes during a snapshot, the more memory grows; in the worst case it nearly doubles.
-
-Pros: compact files, fast reloads (a sequential read, no replaying of commands), handy for backups and moving data. Cons: **you lose every change since the last snapshot** (possibly several minutes).
+**Copy-on-write**: only pages the parent modifies after the fork get copied; in the worst case memory nearly doubles. Fast to reload, but **you lose every change since the last snapshot**.
 
 :::pitfall[`fork()` on a large instance blocks the main thread, and copy-on-write can trigger the OOM killer]{level=senior}
-`fork()` copies the page table on the main thread, around 10–20 ms per GB on a virtual machine: a 50 GB instance stalls for hundreds of ms on every `BGSAVE` or AOF rewrite. While the child writes, every page the parent modifies gets copied; with `maxmemory` close to the machine's RAM, the OOM killer may kill Redis.
-
-- Monitor `latest_fork_usec` in `INFO persistence`.
-- Disable Transparent Huge Pages (they make copy-on-write copy whole 2 MB pages).
-- Leave 30–50% of RAM free and keep each instance moderately sized (a few tens of GB or less).
+`fork()` copies the page table on the main thread, around 10–20 ms per GB: a 50 GB instance stalls for hundreds of ms; with `maxmemory` close to the machine's RAM, the OOM killer may kill Redis. Monitor `latest_fork_usec`, disable Transparent Huge Pages, leave 30–50% of RAM free.
 :::
+
+::::deep[The save schedule, RDB's strengths and taming fork]
+- `SAVE`: the main thread writes the file itself until it finishes; not for production. Automatic snapshots follow `save`, the Redis 7 default being `save 3600 1 300 100 60 10000`: snapshot on ≥1 change in 1 hour, 100 in 5 minutes, or 10,000 in 1 minute.
+- `BGSAVE`: the child writes the snapshot from its copy of memory. Parent and child share memory pages; the more writes during a snapshot, the more memory grows. RDB can lose several minutes of data.
+- `fork()` copies the page table.
+- RDB's strengths: compact files, a sequential read on reload with no replaying of commands, handy for backups and moving data.
+- 10–20 ms per GB is the figure on a virtual machine; the stall happens on every `BGSAVE` or AOF rewrite. While the child writes, every page the parent modifies gets copied.
+- `latest_fork_usec` is in `INFO persistence`. Transparent Huge Pages make copy-on-write copy whole 2 MB pages. Keep each instance moderately sized (a few tens of GB or less).
+::::
 
 ### 1.2. AOF: logging every command
 
-**Key idea:** AOF (append-only file — a file you only ever add to the end of) logs every write command, in the order **execute first, log afterwards**. `appendfsync` decides how much you lose when the machine dies.
+AOF (append-only file) logs every write command, **execute first, log afterwards**; `appendfsync` decides how much you lose.
 
 ```mermaid
 flowchart LR
@@ -139,17 +138,19 @@ flowchart LR
   OS -->|fsync per appendfsync| DISK[(Disk)]
 ```
 
-| `appendfsync` | Meaning | Maximum loss when the machine dies |
-| --- | --- | --- |
-| `always` | fsync after every event loop iteration that had writes | almost nothing (a few commands from the current iteration) |
-| `everysec` (default) | fsync once per second on a background thread | ~1 second, up to 2 seconds if the disk is slow |
-| `no` | let the OS flush on its own (often ~30 seconds on Linux) | tens of seconds |
+| `appendfsync` | Maximum loss when the machine dies |
+| --- | --- |
+| `always` | Almost nothing (a few commands from the current iteration) |
+| `everysec` (default) | ~1 second, up to 2 seconds if the disk is slow |
+| `no` | Tens of seconds |
 
-If **the Redis process dies** (killed, crashed), data already `write()`-ten to the page cache survives and the OS flushes it. Only when **the whole machine dies** (power loss, kernel panic) is the un-`fsync`-ed part lost.
-
-Cons: larger files than RDB, slower reloads (commands are replayed), and `always` or a congested disk can slow down the main thread.
+If the process dies, data already `write()`-ten survives in the page cache; only when **the whole machine dies** is the un-`fsync`-ed part lost.
 
 ::::deep[Why log after executing, AOF rewrite, multi-part AOF and when a slow disk blocks the main thread]
+- AOF is a file you only ever add to the end of. `always`: fsync after every event loop iteration that had writes. `everysec`: fsync once per second on a background thread. `no`: let the OS flush on its own (often ~30 seconds on Linux).
+- The Redis process dies (killed, crashed): the OS still flushes the page cache. The whole machine dies: power loss, kernel panic.
+- AOF's cons: larger files than RDB, slower reloads (commands are replayed), and `always` or a congested disk can slow down the main thread.
+
 Logging **after** execution has two benefits: no need to validate a command's syntax first (a bad command is rejected when it runs, so it never reaches the log), and logging doesn't slow down the command itself. The cost: if Redis dies between running a command and logging it, that command is lost.
 
 The AOF keeps growing, so Redis **rewrites** it periodically (`BGREWRITEAOF`, triggered automatically by `auto-aof-rewrite-percentage 100` and `auto-aof-rewrite-min-size 64mb`): a child process writes the current state as the fewest possible commands (1,000 `INCR`s become a single `SET`).
@@ -165,26 +166,28 @@ Put the AOF on a dedicated disk, consider `no-appendfsync-on-rewrite yes` (accep
 
 ### 1.3. Hybrid: RDB at the head, AOF at the tail
 
-**Key idea:** when the AOF is rewritten, the base is written in **RDB format** and new commands are appended in AOF format. It loads almost as fast as RDB and loses as little as AOF.
-
-`aof-use-rdb-preamble` arrived in Redis 4.0 and has been on by default since 5.0. On startup Redis loads the RDB part, then replays the remaining commands. The downsides: the file is no longer human-readable (the head is binary), and Redis before 4.0 can't read it; the second hardly matters today.
+When the AOF is rewritten, the base is written in **RDB format** and new commands are appended in AOF format (`aof-use-rdb-preamble`, on by default since 5.0).
 
 :::tradeoff[Choose the persistence mode based on Redis's role]{level=senior}
-- **Pure cache** (reload from the database if lost): turn both off (`save ""`, `appendonly no`), or keep infrequent RDB snapshots so a restart doesn't start with a "cold cache".
-- **Losing a few minutes is acceptable** (recomputable leaderboards, statistics): RDB.
-- **Needs durability** (sessions, queues, rate-limit counters, locks): AOF `everysec` + hybrid, plus periodic RDB snapshots for off-site backups. At most ~1 second lost when the whole machine dies.
-- **Not a single write may be lost**: Redis is the wrong tool. Even with `appendfsync always`, replication is still asynchronous, so a failover can lose data (section 2). Use a database with synchronous commits, or MemoryDB (which writes a multi-AZ log before replying).
+- **Pure cache**: turn both off (`save ""`, `appendonly no`) or keep infrequent RDB snapshots.
+- **Losing a few minutes is acceptable**: RDB.
+- **Needs durability** (sessions, queues, locks): AOF `everysec` + hybrid, plus RDB for backups.
+- **Not a single write may be lost**: Redis is the wrong tool, since replication is still asynchronous (section 2).
 :::
+
+::::deep[Hybrid's downsides and each role in detail]
+- `aof-use-rdb-preamble` arrived in Redis 4.0. It loads almost as fast as RDB and loses as little as AOF. On startup Redis loads the RDB part, then replays the remaining commands. The downsides: the file is no longer human-readable (the head is binary), and Redis before 4.0 can't read it; the second hardly matters today.
+- Pure cache: reload from the database if lost; infrequent RDB so a restart doesn't start with a "cold cache". Losing minutes is fine for recomputable leaderboards, statistics. Durability also covers rate-limit counters; RDB snapshots go to off-site backups; at most ~1 second lost when the whole machine dies.
+- Not a single write may be lost: even with `appendfsync always`, a failover can lose data. Use a database with synchronous commits, or MemoryDB (which writes a multi-AZ log before replying).
+::::
 
 ## 2. Replication
 
-**Key idea:** one master accepts every write and streams it asynchronously to replicas. You gain read scaling and a hot standby; you lose consistency and may lose writes on failover.
+**Key idea:** the master streams writes **asynchronously** to replicas: you gain read scaling and a hot standby, and in exchange may lose writes on failover.
 
 ### 2.1. How it works
 
-**Key idea:** a replica asks to sync with `PSYNC`; the first time or when far behind it gets a full sync (a whole RDB), after a short disconnect a partial sync from the backlog.
-
-Replication by itself doesn't fail over; promoting a replica is the job of Sentinel or Cluster.
+A replica syncs with `PSYNC`: the first time or when far behind it gets a full sync (a whole RDB), after a short disconnect a partial sync from the backlog. Failing over is the job of Sentinel or Cluster.
 
 ::::deep[PSYNC steps, full sync, partial sync and the 1 MB backlog trap]
 1. The replica (formerly called a slave, renamed in 5.0) connects and sends `PSYNC <replid> <offset>`.
@@ -201,7 +204,7 @@ If the commands accumulated during the full sync exceed `client-output-buffer-li
 
 ### 2.2. Asynchronous means data can be lost
 
-**Key idea:** the master replies "OK" **before** the replica receives the command. If the master dies right then and a replica takes over, the write is gone, even though the client saw it succeed.
+The master replies "OK" **before** the replica receives the command; if the master dies right then, the write is gone even though the client saw it succeed.
 
 ```mermaid
 sequenceDiagram
@@ -218,22 +221,30 @@ sequenceDiagram
 
 Two tools reduce the risk rather than remove it:
 
-- `WAIT numreplicas timeout`: the client blocks until the previous writes are acknowledged by at least N replicas. "Nearly synchronous", but an acknowledgement means received, not necessarily fsynced; on timeout the write has still been applied on the master.
-- `min-replicas-to-write N` + `min-replicas-max-lag S`: the master **refuses writes** if fewer than N replicas have a lag of ≤ S seconds. This bounds the window of lost writes when the master is isolated (**split brain** — two nodes both believing they are the master).
+| Tool | What it does |
+| --- | --- |
+| `WAIT numreplicas timeout` | Blocks until at least N replicas have received the writes (not necessarily fsynced) |
+| `min-replicas-to-write N` + `min-replicas-max-lag S` | The master **refuses writes** if fewer than N replicas lag ≤ S seconds |
+
+::::deep[The limits of WAIT and min-replicas]
+- `WAIT` makes a write "nearly synchronous": the client blocks until the previous writes are acknowledged by N replicas. On timeout the write has still been applied on the master.
+- `min-replicas-to-write` bounds the window of lost writes when the master is isolated (**split brain**: two nodes both believing they are the master).
+::::
 
 ### 2.3. Reading from replicas
 
-**Key idea:** reading from replicas spreads the read load, but you may see data a few ms to a few seconds old.
-
-Fine for data that tolerates lag (product catalogues, leaderboards); wrong for **read-your-writes** (reading back what you just wrote), such as a profile that was just edited. In Lettuce you choose with `ReadFrom.REPLICA_PREFERRED` or `ReadFrom.UPSTREAM`.
+Replicas may be a few ms to a few seconds behind: fine for product catalogues, leaderboards; wrong for **read-your-writes** (reading back what you just wrote). In Lettuce you choose with `ReadFrom.REPLICA_PREFERRED` or `ReadFrom.UPSTREAM`.
 
 ## 3. Sentinel: automatic failover
 
-**Key idea:** sentinels are separate processes (usually 3 or 5, on different machines) that monitor the master, promote a replica when it dies, and tell clients where the current master is.
+**Key idea:** separate processes (usually 3 or 5, on different machines) monitor the master, promote a replica when it dies, and tell clients where the current master is.
 
-1. **Monitoring** the master and replicas with `PING`.
-2. **Automatic failover**: after `down-after-milliseconds` without a reply, a sentinel marks the master **SDOWN** (subjectively down — "I think it's dead"). When a **quorum** agrees, it becomes **ODOWN** (objectively down). The sentinels elect a **leader** (which needs an absolute majority, Raft-style); the leader promotes the best replica.
-3. **Service discovery**: clients don't hard-code the master but ask `SENTINEL get-master-addr-by-name mymaster`. Lettuce and Jedis support this out of the box and switch automatically on failover.
+| Step | What happens |
+| --- | --- |
+| **SDOWN** | A sentinel gets no `PING` reply for `down-after-milliseconds` |
+| **ODOWN** | A **quorum** agrees the master is down |
+| Electing a **leader** | Needs an absolute majority (Raft-style); the leader promotes the best replica |
+| Service discovery | Clients ask `SENTINEL get-master-addr-by-name mymaster` |
 
 ```mermaid
 flowchart TB
@@ -246,25 +257,27 @@ flowchart TB
   APP -->|reads, writes| M
 ```
 
-A new master is up within seconds to tens of seconds. Cons: still **asynchronous** (a failover can lose writes), more processes to operate, and every write still goes to **a single master**, so neither writes nor capacity scale.
-
-::::deep[Which replica the leader promotes]
-Priority order: `replica-priority`, then the largest replication offset (the freshest data), then the smallest run ID. The leader sends `REPLICAOF NO ONE` to the chosen replica, then reconfigures the remaining replicas to follow the new master.
-::::
+A new master is up within seconds to tens of seconds; every write still goes to **a single master**.
 
 :::pitfall[Two sentinels are never enough for a safe failover]{level=senior}
-Electing a leader needs a **majority** of live sentinels, not just the quorum. With 2 sentinels, losing one machine (often the very machine running the master and one sentinel) leaves 1/2, which is not a majority: no failover, exactly when you need it most. Run at least 3 sentinels on 3 independent machines (or 3 availability zones).
-
-An old master cut off from the network but still alive keeps accepting writes from clients on its side, and those writes are lost when it rejoins as a replica; set `min-replicas-to-write 1` so it stops on its own.
+Electing a leader needs a **majority** of live sentinels, not just the quorum: with 2 sentinels, losing one machine leaves 1/2, so no failover. Run at least 3 sentinels on 3 independent machines; `min-replicas-to-write 1` makes an isolated old master stop accepting writes.
 :::
+
+::::deep[SDOWN, ODOWN, which replica the leader promotes, and the isolated old master]
+- SDOWN is subjectively down ("I think it's dead"), ODOWN is objectively down. Lettuce and Jedis support service discovery out of the box and switch automatically on failover.
+- Clients don't hard-code the master. Other cons of Sentinel: still asynchronous (a failover can lose writes), more processes to operate, neither writes nor capacity scale. No failover, exactly when you need it most.
+- Priority order when choosing a replica: `replica-priority`, then the largest replication offset (the freshest data), then the smallest run ID. The leader sends `REPLICAOF NO ONE` to the chosen replica, then reconfigures the remaining replicas to follow the new master.
+- The lost machine is often the very one running the master and one sentinel. The 3 machines can be 3 availability zones.
+- An old master cut off from the network but still alive keeps accepting writes from clients on its side, and those writes are lost when it rejoins as a replica.
+::::
 
 ## 4. Redis Cluster: spreading data over several masters
 
-**Key idea:** Cluster splits the keyspace across several masters, each with its own replicas, and fails over without Sentinel. In exchange, multi-key commands only work when every key is in the same slot.
+**Key idea:** the keyspace is split across several masters, each with replicas, failing over without Sentinel; in exchange, multi-key commands need every key in the same slot.
 
 ### 4.1. Hash slots
 
-**Key idea:** there are **16,384 hash slots**; a key belongs to slot `CRC16(key) mod 16384`, and each master owns a set of slots.
+There are **16,384 hash slots**; a key belongs to slot `CRC16(key) mod 16384`, and each master owns a set of slots.
 
 ```mermaid
 flowchart TB
@@ -276,9 +289,11 @@ flowchart TB
   M3 --> S3[Replica 3]
 ```
 
-Nodes talk over the **cluster bus** (data port + 10000) using **gossip** — each node tells a few others who is alive and who owns which slots, and the news spreads through the cluster. When a majority of masters sees a master silent for longer than `cluster-node-timeout`, one of its replicas stands for election and takes over.
+Nodes exchange state over the **cluster bus** (data port + 10000) using **gossip**; when a master stays silent past `cluster-node-timeout`, one of its replicas takes over.
 
-::::deep[Why 16,384 slots, and why slots instead of consistent hashing]
+::::deep[Gossip, why 16,384 slots, and why slots instead of consistent hashing]
+A majority of masters must see the master as silent before its replica stands for election. **Gossip**: each node tells a few others who is alive and who owns which slots, and the news spreads through the cluster.
+
 **Why 16,384 and not 65,536** (CRC16 yields up to 65,536 values)? Every heartbeat packet carries a bitmap of the sender's slots: 16,384 bits = 2 KB, 65,536 bits = 8 KB, too heavy for packets sent constantly. Cluster is designed for at most ~1,000 masters, for which 16,384 slots is fine-grained enough.
 
 **Why slots and not consistent hashing?** Slots let you **move individual slots** explicitly (resharding, rebalancing), and "which slot lives where" is a small table that every node and client can cache.
@@ -286,20 +301,22 @@ Nodes talk over the **cluster bus** (data port + 10000) using **gossip** — eac
 
 ### 4.2. How the client finds the right node: MOVED and ASK
 
-**Key idea:** a client can send to any node; a node that doesn't own the slot answers with a redirect. MOVED = the slot has moved for good (update the table), ASK = the slot is mid-migration (redirect this request only).
+A node that doesn't own the slot answers with a redirect:
 
-- `-MOVED 3999 10.0.0.2:6379`: the client **updates its slot table** and retries. Good clients (Lettuce, Jedis `JedisCluster`) load the slot table at startup with `CLUSTER SHARDS` and hit the right node from the start.
-- `-ASK 3999 10.0.0.3:6379`: this key is already on the new node. The client sends `ASKING` followed by the command to the new node **once**, without updating its table.
+| Reply | Meaning | What the client does |
+| --- | --- | --- |
+| `-MOVED 3999 10.0.0.2:6379` | The slot has moved for good | **Updates its slot table** and retries |
+| `-ASK 3999 10.0.0.3:6379` | The slot is mid-migration | Sends `ASKING` then the command to the new node **once** |
+
+Lettuce and Jedis `JedisCluster` load the slot table at startup with `CLUSTER SHARDS`, so they hit the right node from the start.
 
 ### 4.3. Multi-key commands and hash tags
 
-**Key idea:** a command touching several keys only works when every key is in the same slot. A **hash tag** — a non-empty `{...}` part of the key — means only that part is hashed, so related keys land in the same slot.
-
-Affected commands: `MGET`, `SUNION`, `RENAME`, `MULTI` transactions, Lua scripts. Across slots Redis returns `CROSSSLOT Keys in request don't hash to the same slot`.
-
-Example: `user_profile:34` and `user_session:34` land in slots 11933 and 12053 (possibly two nodes), so `MGET` on both fails. Add the `{34}` tag and both land in slot 9745.
+`MGET`, `SUNION`, `RENAME`, `MULTI`, Lua only work when every key is in the same slot, otherwise you get `CROSSSLOT Keys in request don't hash to the same slot`. A **hash tag** `{...}` hashes only the part inside the braces: `user_profile:34` (slot 11933) and `user_session:34` (12053) both land in slot 9745 once tagged `{34}`.
 
 ::::deep[The slot hash function in Java, and the too-coarse hash tag trap]
+A client can send to any node; with `ASK`, this key is already on the new node and the client doesn't update its table. A hash tag is a non-empty `{...}` part; without it the two keys above may sit on two nodes, so `MGET` on both fails. `MULTI` transactions and Lua scripts are limited the same way.
+
 :::pitfall[A hash tag that is too coarse piles all the data into one slot]{level=senior}
 A hash tag is for **grouping a few related keys**, not for making multi-key commands convenient. Tagging by something with a huge number of keys (`{tenant:big-customer}`, `{2026-11-18}`) puts millions of keys and all their traffic into **one slot on one node**: that node runs out of memory and gets overloaded while the others sit idle, and a slot can't be split. Choose tags at the level of one entity (one user, one cart, one flight); if you need to group by something large, redesign so you don't need multi-key commands.
 :::
@@ -330,19 +347,29 @@ user_session:{34}    -> 9745
 
 ### 4.4. What Cluster doesn't allow
 
-**Key idea:** adding masters scales reads, writes and capacity, but you give up a few features of single-node Redis.
+It scales reads, writes and capacity, but there's only database 0 (no `SELECT`), multi-key commands only within one slot, `KEYS`/`SCAN` only per node, and pub/sub is broadcast to every node (since 7.0 there is **sharded pub/sub**, `SPUBLISH`).
 
-- Only database 0, no `SELECT`.
-- Multi-key commands, transactions and Lua only within one slot.
-- `KEYS`/`SCAN` only per node; to walk the whole keyspace you iterate over every master.
-- Pub/sub messages are normally broadcast to every node (since 7.0 there is **sharded pub/sub**, `SPUBLISH`, scoped to a slot).
+::::deep[Other operational limits of Cluster]
+- You give up a few features of single-node Redis; transactions and Lua are also limited to one slot; `SPUBLISH` is scoped to a slot.
+- To walk the whole keyspace you iterate `SCAN` over every master.
 - The client must support cluster mode; some old libraries and proxies don't.
-
-Other cons: still asynchronous (writes lost on failover), more complex operations (resharding, slot rebalancing).
+- Still asynchronous (writes lost on failover), more complex operations (resharding, slot rebalancing).
+::::
 
 ## 5. Choosing a deployment mode
 
-**Key idea:** Cluster is often recommended by default; I think you should choose by need. If the data fits on one machine, Sentinel is usually enough. How to judge "fits on one machine" (commands per second, the ~32 GB per-instance limit) and where Redis sits among the cache tiers is in [Caching in system design: cache tiers and large-scale counters](/en/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
+**Key idea:** choose by need rather than defaulting to Cluster: if the data fits on one machine, Sentinel is usually enough.
+
+| Mode | When |
+| --- | --- |
+| Single node (optionally with RDB) | Dev, secondary caches; no HA |
+| Master + replica, manual failover | Hot standby, read scaling, a few minutes of downtime is fine |
+| Sentinel | Data fits on one machine (a few tens of GB), automatic failover needed |
+| Cluster | Data or write load outgrows one node, or you want `fork()` to be fast |
+| Managed (ElastiCache, Memorystore, Azure Cache) | Removes most of the operations work |
+
+::::deep[The detailed trade-off between modes]
+Cluster is often recommended by default; I think you should choose by need. How to judge "fits on one machine" (commands per second, the ~32 GB per-instance limit) and where Redis sits among the cache tiers is in [Caching in system design: cache tiers and large-scale counters](/en/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
 
 :::tradeoff[Single node, master-replica, Sentinel or Cluster]{level=senior}
 - **Single node** (optionally with RDB): dev, secondary caches where loss doesn't matter. Cheapest, no HA.
@@ -352,6 +379,7 @@ Other cons: still asynchronous (writes lost on failover), more complex operation
 - **Managed** (ElastiCache, Memorystore, Azure Cache): removes most of the operations work, but you still need the concepts above to choose a configuration and make sense of incidents.
 - No mode turns Redis into a **lossless** store: replication is always asynchronous.
 :::
+::::
 
 ## Exercises
 
@@ -377,11 +405,12 @@ At the same time, raise `client-output-buffer-limit replica` so a full sync (if 
 
 ## Remember
 
-- Say how much data each setup (RDB, AOF `always`/`everysec`/`no`, hybrid) loses when the process dies and when the whole machine dies.
-- Explain why `fork()` blocks the main thread and inflates memory, and how to mitigate it.
-- Explain why a write acknowledged with "OK" can still vanish on failover, and how far `WAIT`/`min-replicas-to-write` help.
-- Know why you need at least 3 sentinels, and how a quorum differs from a majority.
-- Tell MOVED from ASK, use hash tags, and know when to pick Sentinel over Cluster.
+- [ ] Say how much RDB, AOF `always`/`everysec`/`no` and hybrid lose when the process dies and when the whole machine dies.
+- [ ] `fork()` blocks the main thread and inflates memory; know how to mitigate it.
+- [ ] A write acknowledged with "OK" can still vanish on failover; `WAIT`/`min-replicas-to-write` only narrow the risk.
+- [ ] You need at least 3 sentinels; a quorum is not a majority.
+- [ ] Tell MOVED from ASK, and use hash tags at the level of one entity.
+- [ ] Fits on one machine: Sentinel; outgrows it: Cluster.
 
 ## Useful phrases for interviews
 

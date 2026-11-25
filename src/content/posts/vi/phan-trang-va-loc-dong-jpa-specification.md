@@ -11,13 +11,13 @@ tags: [spring-data-jpa, pagination, specification, criteria-api, spring-mvc]
 
 > Cụm bài **Spring MVC từ đầu đến cuối**: [1. DispatcherServlet và view](/posts/spring-mvc-dispatcherservlet-va-view) · [2. Giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) · **3. Phân trang và lọc động**
 
-Trang danh sách sản phẩm của một shop phải làm hai việc: chỉ lấy một trang dữ liệu, và lọc theo bất kỳ tổ hợp tiêu chí nào người dùng tick. Bài này làm cả hai bằng Spring Data JPA: `Pageable` cho phân trang, `Specification` cho điều kiện `WHERE` động. Đọc xong, bạn viết được trang `/products?factory=APPLE,DELL&price=10-15-trieu&page=2&sort=price,desc` không lỗi 400, không SQL injection qua tham số sort, không tải cả bảng vào RAM.
+Trang danh sách sản phẩm phải chỉ lấy một trang dữ liệu, và lọc theo bất kỳ tổ hợp tiêu chí nào người dùng tick. Bài này dùng `Pageable` cho phân trang và `Specification` cho điều kiện `WHERE` động. Đích đến: trang `/products?factory=APPLE,DELL&price=10-15-trieu&page=2&sort=price,desc` không lỗi 400, không SQL injection qua tham số sort, không tải cả bảng vào RAM.
 
 :::summary
-- Controller nhận `Pageable` (`page` đếm **từ 0**, `size`, `sort`); repository trả `Page<T>` = dữ liệu trang + tổng số dòng. Chặn `size` bằng `max-page-size`.
-- `Page` chạy thêm một câu `count(*)`; `Slice` chỉ lấy `size + 1` dòng để biết còn trang sau không, rẻ hơn cho "xem thêm".
+- Controller nhận `Pageable` (`page` đếm **từ 0**, `size`, `sort`); repository trả `Page<T>`. Chặn `size` bằng `max-page-size`.
+- `Page` chạy thêm `count(*)`; `Slice` chỉ lấy `size + 1` dòng, rẻ hơn cho nút "xem thêm".
 - `Specification<T>` là một mảnh `WHERE` (một `Predicate`); ghép bằng `Specification.allOf(...)`, mảnh `null` bị bỏ qua.
-- Nhiều khoảng giá phải **OR với nhau** trước, rồi mới AND với hãng và mục đích: `(r1 OR r2) AND factory IN (...)`.
+- Nhiều khoảng giá phải **OR với nhau** trước, rồi mới AND: `(r1 OR r2) AND factory IN (...)`.
 - Bẫy số 1: `sort` và giá trị lọc đi thẳng từ URL. Chỉ nhận cột trong danh sách trắng và khoảng giá có trong enum.
 
 **Hình dung:** `Pageable` là số trang và số dòng mỗi trang của một cuốn danh bạ; `Specification` là những tấm lọc trong suốt chồng lên nhau, tấm nào không dùng thì rút ra.
@@ -103,19 +103,24 @@ where p.factory in (?, ?)
 
 ## 1. Vì sao phân trang, và OFFSET/LIMIT làm gì
 
-**Ý chính:** lấy cả bảng ra để hiển thị 12 sản phẩm thì tốn RAM, băng thông và thời gian, càng nhiều dữ liệu càng chậm. Phân trang lấy đúng một trang bằng `LIMIT` (số dòng) và `OFFSET` (bỏ qua bao nhiêu dòng).
+**Ý chính:** đừng tải cả bảng để hiện 12 sản phẩm; lấy một trang bằng `LIMIT` (số dòng) và `OFFSET` (số dòng bỏ qua).
 
-Trang `n` (đếm từ 1), mỗi trang `size` dòng: `OFFSET = (n - 1) × size`. Trang 1 bỏ 0 dòng, trang 3 với size 10 bỏ 20 dòng. Hibernate 6 trên H2 sinh `offset ? rows fetch first ? rows only`, trên MySQL/PostgreSQL là `limit ? offset ?`.
-
-Thông tin trang nằm trong **query string** (phần sau dấu `?` của URL, các cặp `khoá=giá trị` nối bằng `&`). Nhờ vậy trang có link riêng: bookmark, chia sẻ, bấm Back đều đúng.
+Trang `n` (đếm từ 1): `OFFSET = (n - 1) × size`. Trang nằm trong query string nên bookmark và Back đều đúng.
 
 :::pitfall[OFFSET lớn vẫn phải đọc qua mọi dòng bị bỏ]{level=mid}
-`OFFSET 100000 LIMIT 12` không nhảy thẳng tới dòng 100.001: DB vẫn đọc và vứt 100.000 dòng đầu. Trang sâu càng chậm, và nếu có dòng mới chèn vào giữa hai lần bấm thì trang sau lặp lại một dòng của trang trước. Với feed vô hạn hay API xuất dữ liệu, dùng keyset pagination (`WHERE id < :lastId ORDER BY id DESC LIMIT 12`), đo và giải thích ở [database phần 3](/posts/database-phan-3). Trang sản phẩm có số trang thì OFFSET vẫn ổn, vì ít ai bấm tới trang 500.
+`OFFSET 100000 LIMIT 12` vẫn đọc rồi vứt 100.000 dòng đầu; dòng mới chèn giữa hai lần bấm làm trang sau lặp một dòng. Feed vô hạn hay API xuất dữ liệu: dùng keyset pagination (`WHERE id < :lastId ORDER BY id DESC LIMIT 12`). Trang có số trang thì OFFSET vẫn ổn.
 :::
+
+::::deep[SQL phân trang Hibernate sinh và keyset]
+- Trang 3 với size 10 bỏ 20 dòng; chia sẻ link cũng đúng trang. Hibernate 6 trên H2 sinh `offset ? rows fetch first ? rows only`, trên MySQL/PostgreSQL là `limit ? offset ?`. Trang 1 bỏ 0 dòng.
+- Tải cả bảng tốn RAM, băng thông và thời gian, càng nhiều dữ liệu càng chậm.
+- Query string là phần sau dấu `?` của URL, các cặp `khoá=giá trị` nối bằng `&`; nhờ vậy mỗi trang có link riêng.
+- `OFFSET 100000` không nhảy thẳng tới dòng 100.001; trang sâu càng chậm. Keyset được đo và giải thích ở [database phần 3](/posts/database-phan-3). Trang sản phẩm vẫn dùng OFFSET được vì ít ai bấm tới trang 500.
+::::
 
 ## 2. Pageable, Page và Slice trong Spring Data
 
-**Ý chính:** cho repository kế thừa `JpaRepository` (đã có `PagingAndSortingRepository`), truyền `Pageable` vào `findAll`, nhận `Page<T>`. Controller không cần tự đọc `page` bằng `@RequestParam`: khai báo tham số `Pageable` là Spring tự dựng.
+**Ý chính:** repository kế thừa `JpaRepository` (đã có `PagingAndSortingRepository`); controller khai báo tham số `Pageable` là Spring tự dựng, `findAll` trả `Page<T>`.
 
 ```java
 @GetMapping({"/", "/products"})
@@ -126,19 +131,21 @@ String list(@ModelAttribute("filter") ProductFilter filter,
 }
 ```
 
-| Kiểu | Chạy những câu SQL nào | Dùng khi |
+| Kiểu | SQL chạy | Dùng khi |
 | --- | --- | --- |
-| `Page<T>` | câu lấy trang + `select count(*)` | cần tổng số trang, thanh số trang 1 2 3 ... |
-| `Slice<T>` | một câu lấy `size + 1` dòng | nút "xem thêm", cuộn vô hạn: chỉ cần biết còn trang sau |
-| `List<T>` + `Pageable` | chỉ câu lấy trang | tự lo phần điều hướng |
+| `Page<T>` | lấy trang + `select count(*)` | cần thanh số trang 1 2 3 ... |
+| `Slice<T>` | một câu lấy `size + 1` dòng | nút "xem thêm", cuộn vô hạn |
+| `List<T>` + `Pageable` | chỉ câu lấy trang | tự lo điều hướng |
 
-`Page` cho view: `getContent()` (các dòng), `getNumber()` (trang hiện tại, từ 0), `getTotalPages()`, `hasNext()`, `hasPrevious()`. Từ đó view in nút trước/sau và tô `active` cho trang hiện tại.
+View dùng `getContent()`, `getNumber()` (từ 0), `getTotalPages()`, `hasNext()`, `hasPrevious()`.
 
 :::pitfall[@RequestParam int page bắt buộc làm trang lỗi 400]{level=junior}
-Bản cơ bản viết `@RequestParam("page") int page`. Bấm menu dẫn tới `/admin/product` (không có `?page=`) là lỗi `400 Required parameter 'page' is not present`. Sửa tạm là `@RequestParam(defaultValue = "1")`, nhưng `?page=abc` vẫn 400, và `?page=0` hay `?page=-5` tạo `PageRequest` lỗi. Nhận `Pageable` thì Spring tự lo: thiếu tham số dùng mặc định của `@PageableDefault`, giá trị không phải số thì bỏ qua. Test `pageParamOptionalOneBasedAndCapped` gửi `page=abc` và vẫn nhận 200.
+`@RequestParam("page") int page`: thiếu `?page=` là `400 Required parameter 'page' is not present`. `@RequestParam(defaultValue = "1")` vẫn hỏng với `?page=abc` hay `?page=0`. Nhận `Pageable` thì thiếu tham số dùng `@PageableDefault`, giá trị không phải số thì bỏ qua.
 :::
 
 ::::deep[Cấu hình one-indexed, max-page-size và cách Spring bỏ bớt câu count]
+Thêm về bẫy `@RequestParam`: bấm menu dẫn tới `/admin/product` (không có `?page=`) là gặp lỗi 400; `?page=-5` tạo `PageRequest` lỗi. Test `pageParamOptionalOneBasedAndCapped` gửi `page=abc` và vẫn nhận 200. `getContent()` là các dòng; từ `Page` view in nút trước/sau và tô `active` cho trang hiện tại. `Slice` chỉ cần biết còn trang sau.
+
 ```properties
 spring.data.web.pageable.one-indexed-parameters=true   # URL ?page=1 là trang đầu
 spring.data.web.pageable.max-page-size=50              # ?size=100000 bị hạ xuống 50
@@ -156,7 +163,7 @@ Lỗi giao diện khi bảng rỗng: vòng lặp in số trang từ 1 tới `tot
 
 ## 3. Sort an toàn và link giữ nguyên filter
 
-**Ý chính:** `?sort=price,desc` được Spring đổi thành `Sort` cho bạn, nghĩa là người dùng chọn được cột để `ORDER BY`. Lọc cột bằng danh sách trắng trước khi truyền xuống repository.
+**Ý chính:** `?sort=price,desc` cho người dùng chọn cột `ORDER BY`, nên lọc cột bằng danh sách trắng trước khi xuống repository.
 
 ```java
 private static final Set<String> SORTABLE = Set.of("price", "name", "id");
@@ -167,16 +174,28 @@ static Pageable safeSort(Pageable p) {
 }
 ```
 
-Spring Data không nối chuỗi `sort` vào SQL thô, nên đây không phải SQL injection cổ điển. Nhưng cột lạ (`?sort=passwordHash`) hoặc ném `PropertyReferenceException` thành lỗi 500, hoặc cho người ngoài sắp xếp theo một trường nhạy cảm để dò dữ liệu. Danh sách trắng chặn cả hai, và luôn có một cột duy nhất (`id`) cuối cùng để thứ tự giữa các trang ổn định.
+Cột lạ (`?sort=passwordHash`) hoặc ném `PropertyReferenceException` thành 500, hoặc cho người ngoài dò trường nhạy cảm. Luôn có `id` cuối để thứ tự giữa các trang ổn định.
 
-Link sang trang khác phải **giữ nguyên filter**. Link chỉ có `?page=3` là người dùng mất các ô đã tick. Trong Thymeleaf, `@{/products(page=${i}, factory=${filter.factory}, price=${filter.price}, sort=${param.sort})}` dựng lại query string; giá trị null bị bỏ. Đổi filter thì quay về trang 1.
+Link sang trang khác phải **giữ nguyên filter**; đổi filter thì về trang 1. Thymeleaf: `@{/products(page=${i}, factory=${filter.factory}, price=${filter.price}, sort=${param.sort})}`.
 
-URL có `%2C` thay cho dấu phẩy là bình thường: trình duyệt mã hoá ký tự đặc biệt (percent-encoding), Spring giải mã trước khi bind.
+::::deep[Sort không phải SQL injection cổ điển, và percent-encoding]
+- Spring Data đổi `sort` thành `Sort` và không nối chuỗi vào SQL thô, nên đây không phải SQL injection cổ điển. Danh sách trắng chặn cả lỗi 500 lẫn việc dò dữ liệu.
+- Link chỉ có `?page=3` là người dùng mất các ô đã tick. Biểu thức Thymeleaf trên dựng lại query string; giá trị null bị bỏ.
+- URL có `%2C` thay cho dấu phẩy là bình thường: trình duyệt mã hoá ký tự đặc biệt (percent-encoding), Spring giải mã trước khi bind.
+::::
 
 ## 4. Các cách viết truy vấn lọc
 
-**Ý chính:** query method và JPQL hợp với điều kiện cố định. Khi số điều kiện thay đổi theo những gì người dùng tick, cần dựng `WHERE` lúc chạy: Criteria API, Specification (Criteria gói gọn), hoặc QueryDSL.
+**Ý chính:** query method và JPQL hợp với điều kiện cố định; số điều kiện đổi theo ô người dùng tick thì cần dựng `WHERE` lúc chạy.
 
+| Cách | Hợp khi |
+| --- | --- |
+| Query method, `@Query` JPQL | Điều kiện cố định |
+| Criteria API | Dựng động hoàn toàn, nhưng dài |
+| **Specification** | Lọc động trên một entity |
+| QueryDSL | Nhiều query động, type-safe |
+
+::::deep[Bảng đầy đủ và Specification trong bài JPA trước]
 | Cách | Ví dụ | Hợp khi | Vướng ở đâu |
 | --- | --- | --- | --- |
 | Query method | `findByFactoryInAndPriceBetween` | 1-2 điều kiện cố định | 3 tiêu chí tuỳ chọn là 2³ = 8 method |
@@ -185,13 +204,14 @@ URL có `%2C` thay cho dấu phẩy là bình thường: trình duyệt mã hoá
 | **Specification** | `allOf(factoryIn(f), priceAtLeast(min))` | lọc động trên một entity | join phức tạp và projection thì vụng |
 | QueryDSL | `product.factory.in(f).and(...)` | nhiều query động, type-safe | thêm thư viện và bước sinh code |
 
-`orm-va-jpa-phan-2` đã có ví dụ Specification ngắn và so JPQL với native query ([JPA phần 2](/posts/orm-va-jpa-phan-2)). Phần còn lại của bài giải bài lọc sản phẩm.
+Specification là Criteria gói gọn thành từng mảnh. `orm-va-jpa-phan-2` đã có ví dụ Specification ngắn và so JPQL với native query ([JPA phần 2](/posts/orm-va-jpa-phan-2)).
+::::
 
 ## 5. Specification và JPA metamodel
 
-**Ý chính:** `Specification<T>` là một hàm `(root, query, cb) -> Predicate`. `root` là entity đang truy vấn, `cb` (CriteriaBuilder) tạo điều kiện, `query` dùng khi cần sửa cả câu (distinct, group by). Repository kế thừa thêm `JpaSpecificationExecutor<T>` để có `findAll(spec, pageable)`.
+**Ý chính:** `Specification<T>` là hàm `(root, query, cb) -> Predicate`; repository kế thừa thêm `JpaSpecificationExecutor<T>` để có `findAll(spec, pageable)`.
 
-`Predicate` ở đây là `jakarta.persistence.criteria.Predicate` (một biểu thức `WHERE`), không phải `java.util.function.Predicate` (hàm trả `boolean` chạy trong Java). Cùng tên, khác hoàn toàn: cái đầu chạy trong database.
+`Predicate` ở đây là `jakarta.persistence.criteria.Predicate` (biểu thức `WHERE` chạy trong DB), không phải `java.util.function.Predicate`.
 
 ```java
 public static Specification<Product> factoryIn(Collection<String> factories) {
@@ -211,13 +231,18 @@ Specification<Product> spec = Specification.allOf(
 return products.findAll(spec, pageable);
 ```
 
-`Product_` là **metamodel**: class được annotation processor sinh lúc compile, có field type-safe cho từng thuộc tính (`Product_.price` là `SingularAttribute<Product, BigDecimal>`). Đổi tên field `price` thì code lọc lỗi compile, thay vì `root.get("price")` lỗi lúc chạy.
+`Product_` là **metamodel** sinh lúc compile: đổi tên field `price` thì code lọc lỗi compile, thay vì `root.get("price")` lỗi lúc chạy.
 
 :::pitfall[Khai báo hibernate-jpamodelgen như một dependency có version cứng]{level=mid}
-Bản cơ bản thêm `hibernate-jpamodelgen:6.4.1.Final` vào `<dependencies>` với `scope provided`. Version cứng sẽ lệch với Hibernate mà Spring Boot quản lý, và trên một số cấu hình IDE processor không chạy nên không thấy `Product_`. Cách gọn: khai báo trong `annotationProcessorPaths` của `maven-compiler-plugin`, version lấy từ `${hibernate.version}` mà Boot parent cung cấp. Từ Hibernate 6.3, artifact mới tên `hibernate-processor`; `hibernate-jpamodelgen` vẫn được phát hành để tương thích.
+Đừng thêm `hibernate-jpamodelgen:6.4.1.Final` vào `<dependencies>`: version cứng lệch với Hibernate của Spring Boot, và có IDE không chạy processor nên không thấy `Product_`. Khai báo trong `annotationProcessorPaths` với `${hibernate.version}`.
 :::
 
 ::::deep[pom.xml cho metamodel và nhóm Specification đầy đủ của lab]
+- `root` là entity đang truy vấn, `cb` (CriteriaBuilder) tạo điều kiện, `query` dùng khi cần sửa cả câu (distinct, group by).
+- `java.util.function.Predicate` là hàm trả `boolean` chạy trong Java; cùng tên, khác hoàn toàn.
+- `Product_` do annotation processor sinh, có field type-safe cho từng thuộc tính (`Product_.price` là `SingularAttribute<Product, BigDecimal>`).
+- Bản cơ bản khai báo jpamodelgen với `scope provided`. `annotationProcessorPaths` nằm trong `maven-compiler-plugin`, `${hibernate.version}` do Boot parent cung cấp. Từ Hibernate 6.3, artifact mới tên `hibernate-processor`; `hibernate-jpamodelgen` vẫn được phát hành để tương thích.
+
 ```xml
 <plugin>
   <groupId>org.apache.maven.plugins</groupId>
@@ -265,7 +290,7 @@ public final class ProductSpecs {
 
 ## 6. Lab: lọc sản phẩm theo hãng, mục đích và khoảng giá
 
-**Ý chính:** gom query string vào một record `ProductFilter`, đổi slug khoảng giá thành enum trong danh sách trắng, mỗi tiêu chí là một Specification, ghép bằng `allOf`. Các khoảng giá OR với nhau trong **một** Specification nên dấu ngoặc luôn đúng.
+**Ý chính:** gom query string vào record `ProductFilter`, đổi slug khoảng giá thành enum, mỗi tiêu chí một Specification, ghép bằng `allOf`; các khoảng giá OR trong **một** Specification nên dấu ngoặc luôn đúng.
 
 Đề bài: trang `/products` hỗ trợ
 
@@ -293,7 +318,7 @@ public enum PriceRange {
 }
 ```
 
-SQL Hibernate sinh cho `?price=10-15-trieu,tren-20-trieu&factory=APPLE,ASUS` (lấy từ log khi chạy test):
+SQL Hibernate sinh cho `?price=10-15-trieu,tren-20-trieu&factory=APPLE,ASUS`:
 
 ```sql
 select ... from product p1_0
@@ -301,24 +326,33 @@ where p1_0.factory in (?,?) and (p1_0.price between ? and ? or p1_0.price>=?)
 order by p1_0.id offset ? rows fetch first ? rows only
 ```
 
-Dấu ngoặc quanh hai khoảng giá là điều quan trọng nhất. Nếu mỗi khoảng là một Specification riêng rồi ghép bằng `.or()` vào chuỗi `.and()`, thứ tự ghép sẽ quyết định kết quả. Khi đó dễ ra `factory IN (...) AND r1 OR r2`, tức là mọi sản phẩm trên 20 triệu của **mọi** hãng.
+Dấu ngoặc quanh hai khoảng giá là điều quan trọng nhất. Mỗi khoảng một Specification rồi nối `.or()` vào chuỗi `.and()` dễ ra `factory IN (...) AND r1 OR r2`: mọi sản phẩm trên 20 triệu của **mọi** hãng.
 
 Test `filterByFactoryListAndPriceRanges` (đều qua):
-- `factory=APPLE,DELL` ra MacBook và Dell;
-- hai khoảng giá ra MacBook (25 triệu) và Dell (12 triệu);
-- thêm `factory=APPLE,ASUS` chỉ còn MacBook;
-- `minPrice=16000000&sort=price,desc` ra MacBook rồi Asus;
-- slug lạ `khong-ton-tai` bị bỏ qua, chỉ còn lọc theo `q=tuf`.
+
+| Query | Kết quả |
+| --- | --- |
+| `factory=APPLE,DELL` | MacBook và Dell |
+| Hai khoảng giá | MacBook (25 triệu) và Dell (12 triệu) |
+| Thêm `factory=APPLE,ASUS` | Chỉ MacBook |
+| `minPrice=16000000&sort=price,desc` | MacBook rồi Asus |
+| Slug lạ `khong-ton-tai` | Bị bỏ, chỉ còn lọc `q=tuf` |
 
 :::pitfall[Parse khoảng giá từ chuỗi URL bằng split và parseInt]{level=mid}
-Bản cơ bản dùng slug kiểu `10-toi-15-trieu`, `16-toi-20trieu` rồi cắt chuỗi lấy số. Slug không đều (thiếu dấu gạch) là lỗi parse; khoảng 15–16 triệu bị hở; và ai cũng gửi được `1-toi-999999999999-trieu`. Coi slug là **khoá** tra trong enum: slug lạ thì bỏ, khoảng giá do server định nghĩa. URL vẫn đẹp cho SEO, còn dữ liệu đầu vào là tập hữu hạn.
+Slug kiểu `10-toi-15-trieu`, `16-toi-20trieu` cắt chuỗi lấy số thì lỗi parse khi slug lệch, hở khoảng 15–16 triệu, và ai cũng gửi được `1-toi-999999999999-trieu`. Coi slug là **khoá** tra trong enum: slug lạ thì bỏ.
 :::
 
 :::pitfall[LIKE '%từ khoá%' không dùng được index B-tree]{level=mid}
-`lower(name) like '%tuf%'` có wildcard ở đầu, nên DB không dùng được index B-tree trên `name` và phải quét cả bảng. Vài nghìn sản phẩm thì không sao; vài triệu dòng thì cần full-text index, trigram (`pg_trgm` với GIN) hoặc Elasticsearch ([bài indexing](/posts/elasticsearch-indexing-co-ban)). Thêm nữa: lab không escape `%` và `_` trong từ khoá, nên `q=%` khớp mọi dòng. Escape chúng, hoặc dùng `cb.like(expr, pattern, '\\')` với pattern đã escape.
+`lower(name) like '%tuf%'` có wildcard ở đầu nên phải quét cả bảng. Vài triệu dòng thì cần full-text index, trigram (`pg_trgm` với GIN) hoặc Elasticsearch. Lab chưa escape `%` và `_`, nên `q=%` khớp mọi dòng.
 :::
 
 ::::deep[Count query, fetch join và DISTINCT khi Specification có join]
+Thêm về hai bẫy trên:
+
+- SQL lấy từ log khi chạy test. Thứ tự nối `.or()`/`.and()` quyết định kết quả.
+- Slug là khoá thì khoảng giá do server định nghĩa: URL vẫn đẹp cho SEO, còn dữ liệu đầu vào là tập hữu hạn. Slug không đều là kiểu thiếu dấu gạch.
+- LIKE: DB không dùng được index B-tree trên `name`; vài nghìn sản phẩm thì không sao. Xem [bài indexing](/posts/elasticsearch-indexing-co-ban). Escape `%` và `_`, hoặc dùng `cb.like(expr, pattern, '\\')` với pattern đã escape.
+
 Khi lọc theo một bảng con (ví dụ sản phẩm có ít nhất một đánh giá 5 sao), Specification phải join:
 
 ```java
@@ -342,11 +376,12 @@ Ba điểm cần biết:
 
 ## Ghi nhớ
 
-- Giải thích được vì sao nhận `Pageable` tốt hơn `@RequestParam int page`, và page đếm từ 0 hay 1 ở đâu.
-- Biết khi nào dùng `Page`, khi nào dùng `Slice`, và khi nào phải chuyển sang keyset.
-- Viết được Specification cho `IN`, khoảng giá OR, so sánh, và ghép bằng `allOf` với mảnh `null`.
-- Kể được ba đầu vào từ URL phải giới hạn: `size`, `sort`, giá trị lọc (enum hoặc danh sách trắng).
-- Nhận ra bẫy LIKE có `%` ở đầu, và bẫy fetch join khi có phân trang.
+- [ ] Nhận `Pageable` thay cho `@RequestParam int page`; bên trong page đếm từ 0.
+- [ ] `Page` khi cần tổng số trang, `Slice` cho "xem thêm", keyset cho trang sâu.
+- [ ] Mỗi tiêu chí một Specification trả `null` khi trống, ghép bằng `allOf`.
+- [ ] Khoảng giá OR trong một Specification để dấu ngoặc đúng.
+- [ ] Chặn ba đầu vào từ URL: `size`, `sort`, giá trị lọc.
+- [ ] Cẩn thận LIKE có `%` ở đầu và fetch join khi phân trang.
 
 ## Từ vựng tiếng Anh
 

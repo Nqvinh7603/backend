@@ -11,7 +11,7 @@ tags: [redis, event-loop, io-multiplexing, redis-encoding, key-expiration, memca
 
 > Cụm bài **Redis**: **1. Redis bên trong: vì sao nhanh** · [2. Persistence, replication, Sentinel và Cluster](/posts/redis-persistence-replication-cluster) · [3. Chọn cấu trúc dữ liệu cho bài toán thật](/posts/redis-cau-truc-du-lieu-thuc-te)
 
-"Redis đơn luồng thì sao nhanh được?" gần như luôn có trong phỏng vấn backend, và "vì chạy trên RAM" chỉ được nửa điểm. Bài này giải thích nửa còn lại: event loop, cách lưu key, cách dọn key hết hạn, và vì sao một lệnh `KEYS *` có thể làm cả hệ thống đứng hình. Đây là phần 1; [phần 2](/posts/redis-persistence-replication-cluster) nói về độ bền và mở rộng (RDB, AOF, replication, Sentinel, Cluster), phần 3 về chọn cấu trúc dữ liệu, còn sự cố cache (avalanche, hot key, big key, eviction) có ở [bài sự cố cache](/posts/su-co-cache-avalanche-breakdown-penetration).
+"Redis đơn luồng thì sao nhanh được?" gần như luôn có trong phỏng vấn backend, và "vì chạy trên RAM" chỉ được nửa điểm. Bài này nói nửa còn lại: event loop, cách lưu key, cách dọn key hết hạn, và vì sao một lệnh `KEYS *` có thể làm cả hệ thống đứng hình. Độ bền và mở rộng ở [phần 2](/posts/redis-persistence-replication-cluster); sự cố cache (avalanche, hot key, big key, eviction) ở [bài sự cố cache](/posts/su-co-cache-avalanche-breakdown-penetration).
 
 :::summary
 - Nút thắt của Redis là mạng và bộ nhớ, không phải CPU: một `GET` tốn vài trăm ns CPU, một vòng mạng tốn 100–500 µs.
@@ -93,27 +93,26 @@ Số liệu trong bài đo trên Redis 7.4 chạy bằng Docker, cấu hình m�
 
 ## 1. Redis là gì, và khác Memcached ở đâu
 
-**Ý chính:** Redis là kho key-value nằm trong RAM, mà value có **kiểu** và có lệnh chạy ngay trên server. Memcached chỉ lưu chuỗi byte, đa luồng, không persistence và không replication sẵn.
-
-Kiểu value gồm string, list, hash, set, sorted set, stream, bitmap, HyperLogLog, geo. Muốn thêm một phần tử vào list thì gửi `RPUSH`, không phải kéo cả list về app. Ngoài ra có transaction (`MULTI/EXEC`), script Lua và function, pub/sub, persistence, replication, cluster, và chính sách eviction (bỏ bớt key) khi đầy bộ nhớ.
+**Ý chính:** value có **kiểu** và lệnh chạy ngay trên server; Memcached chỉ lưu chuỗi byte.
 
 | | Redis | Memcached |
 | --- | --- | --- |
-| Mô hình thực thi lệnh | Một luồng chạy lệnh (thêm luồng I/O tuỳ chọn từ bản 6) | Đa luồng |
-| Kiểu dữ liệu | Nhiều kiểu, thao tác trên server | Chỉ chuỗi byte |
-| Persistence | RDB, AOF | Không |
-| Replication, failover | Có (replica, Sentinel, Cluster) | Không có sẵn |
-| Chia dữ liệu nhiều node | Redis Cluster (server biết slot) | Client tự băm (consistent hashing) |
+| Thực thi lệnh | Một luồng (thêm luồng I/O tuỳ chọn từ bản 6) | Đa luồng |
+| Persistence, failover | RDB, AOF; replica, Sentinel, Cluster | Không có sẵn |
+| Chia nhiều node | Redis Cluster (server biết slot) | Client tự băm (consistent hashing) |
 | Giới hạn value | 512 MB cho string | Mặc định 1 MB mỗi item |
-| Tính năng thêm | Lua, transaction, pub/sub, stream | Gần như không |
 
 :::tradeoff[Redis hay Memcached cho cache]{level=mid}
-- **Memcached**: cache chuỗi byte, value nhỏ, muốn tận dụng nhiều core trên một máy, chấp nhận mất sạch khi restart. Đơn giản, ít thứ để cấu hình sai.
-- **Redis**: cần cấu trúc dữ liệu (đếm, xếp hạng, hàng đợi, set), replica và failover, persistence, hoặc một công cụ cho nhiều việc. Đổi lại phải hiểu eviction, persistence, chế độ cluster.
-- Đội Java/Spring thường chọn Redis vì Spring Data Redis, Spring Cache, Redisson đều sẵn. Chọn Memcached ngày nay thường vì hệ thống cũ đã dùng nó.
+- **Memcached**: cache chuỗi byte nhỏ, muốn tận dụng nhiều core một máy, chấp nhận mất sạch khi restart.
+- **Redis**: cần cấu trúc dữ liệu, replica, failover, persistence; đổi lại phải hiểu eviction và cluster.
 :::
 
-::::deep[Hai hiểu lầm hay gặp: "Memcached không có cluster" và "Redis quá 16 GB thì chậm"]
+::::deep[Tính năng Redis, chọn Redis hay Memcached, và hai hiểu lầm hay gặp]
+- Thêm một phần tử vào list thì gửi `RPUSH`, không kéo cả list về app.
+- Kiểu value gồm string, list, hash, set, sorted set, stream, bitmap, HyperLogLog, geo. Ngoài ra có transaction (`MULTI/EXEC`), script Lua và function, pub/sub, persistence, replication, cluster, và chính sách eviction (bỏ bớt key) khi đầy bộ nhớ. Memcached gần như không có tính năng thêm.
+- Memcached đơn giản, ít thứ để cấu hình sai. Redis hợp khi cần đếm, xếp hạng, hàng đợi, set, hoặc một công cụ cho nhiều việc.
+- Đội Java/Spring thường chọn Redis vì Spring Data Redis, Spring Cache, Redisson đều sẵn. Chọn Memcached ngày nay thường vì hệ thống cũ đã dùng nó.
+
 :::pitfall[Hay gặp câu "Memcached không có cluster" và "Redis quá 16 GB thì chậm": cả hai đều cần sửa]{level=mid}
 Memcached không có cluster **phía server**, nhưng từ lâu được chia nhiều node bằng consistent hashing ở client; Facebook chạy nó trên hàng nghìn server. "Không có cluster" chỉ nghĩa là không có replication và failover sẵn, không phải "không mở rộng được".
 
@@ -129,30 +128,24 @@ Vì vậy người ta chia thành nhiều shard vừa phải, chứ không phả
 
 ## 2. Vì sao Redis nhanh
 
-**Ý chính:** dữ liệu ở RAM, một luồng chạy lệnh nên không cần lock, một event loop theo dõi hàng chục nghìn socket, và cấu trúc dữ liệu được tối ưu. Cái giá: mọi lệnh xếp hàng nối tiếp, nên một lệnh chậm làm chậm tất cả.
+**Ý chính:** RAM, một luồng không lock, một event loop cho mọi socket; cái giá là một lệnh chậm làm chậm tất cả.
 
 ### 2.1. Nút thắt không phải là CPU
 
-Một `GET` trên hash table trong RAM tốn vài trăm nano giây CPU. Một vòng request qua mạng trong cùng data center tốn 100–500 micro giây. Nên phần lớn thời gian nằm ở **mạng** và **syscall đọc/ghi socket**, không phải ở chạy lệnh.
-
-Khi Redis chạm giới hạn, thường là vì:
-
-- **Bộ nhớ**: dữ liệu không vừa RAM, phải evict hoặc lỗi OOM.
-- **Băng thông mạng**: value to nhân số lượt đọc vượt card mạng (big key).
-- **Một lệnh chậm chặn tất cả**: lệnh O(N) trên tập lớn, script Lua dài.
-
-CPU chỉ thành nút thắt khi rất nhiều kết nối gửi lệnh nhỏ. Lúc đó phần tốn CPU lại là đọc/ghi socket, đúng thứ io-threads ở bản 6 sinh ra để gánh.
+`GET` trong RAM tốn vài trăm nano giây CPU, một vòng mạng trong data center 100–500 micro giây: thời gian nằm ở **mạng** và **syscall socket**.
 
 ### 2.2. Bốn lý do
 
-1. **Dữ liệu ở RAM**: không có disk seek trên đường đọc. Persistence (nếu bật) chạy ở tiến trình con hoặc ghi nối đuôi.
-2. **Một luồng chạy lệnh**: không lock, không context switch (CPU đổi qua lại giữa các luồng), không race condition bên trong server. Mỗi lệnh tự nguyên tử, nên `INCR` an toàn mà không cần gì thêm.
-3. **I/O multiplexing**: một luồng theo dõi nhiều socket cùng lúc bằng `epoll` (Linux) hoặc `kqueue` (macOS/BSD), chỉ xử lý socket đã có dữ liệu.
-4. **Cấu trúc dữ liệu tối ưu**: tập nhỏ lưu nén liên tục (listpack, intset), tập lớn dùng hash table, skiplist. Xem mục 3.
+| Lý do | Được gì |
+| --- | --- |
+| Dữ liệu ở RAM | Không disk seek trên đường đọc |
+| Một luồng chạy lệnh | Không lock, không context switch; `INCR` an toàn sẵn |
+| I/O multiplexing | `epoll` (Linux) / `kqueue` (macOS/BSD): chỉ xử lý socket có dữ liệu |
+| Cấu trúc tối ưu | listpack, intset khi nhỏ; hash table, skiplist khi lớn (mục 3) |
 
 ### 2.3. Event loop trông như thế nào
 
-**Event loop** là vòng lặp vô tận: hỏi kernel "socket nào sẵn sàng", rồi xử lý từng cái. Giống người phục vụ chỉ đến bàn nào giơ tay, thay vì đứng chờ ở từng bàn.
+Hỏi kernel "socket nào sẵn sàng" rồi xử lý từng cái, như người phục vụ chỉ đến bàn giơ tay.
 
 ```mermaid
 flowchart LR
@@ -167,26 +160,37 @@ flowchart LR
   T --> E
 ```
 
-Cuối mỗi vòng là việc định kỳ `serverCron`, chạy với tần suất `hz` (mặc định 10 lần/giây): xoá key hết hạn chủ động, resize hash table, thống kê. Vì chỉ một luồng chạy lệnh, một lệnh mất 200 ms là 200 ms mọi client khác đứng chờ.
+Một lệnh mất 200 ms là 200 ms mọi client khác đứng chờ.
 
 :::pitfall[Một lệnh O(N) trên tập lớn chặn toàn bộ Redis, không chỉ client gọi nó]{level=mid}
-`KEYS *`, `SMEMBERS` set triệu phần tử, `HGETALL` hash khổng lồ, `SUNION` hai tập lớn, `LRANGE 0 -1`, `FLUSHALL` đồng bộ, hay script Lua lặp lâu đều chạy trên luồng duy nhất. Trong lúc đó mọi request khác (kể cả `GET` nhỏ) phải chờ, p99 của cả hệ thống nhảy vọt và client có thể timeout hàng loạt.
+`KEYS *`, `SMEMBERS` set triệu phần tử, `HGETALL` hash khổng lồ, `SUNION` hai tập lớn, `LRANGE 0 -1`, `FLUSHALL` đồng bộ, script Lua lặp lâu: mọi request khác (kể cả `GET` nhỏ) phải chờ, p99 nhảy vọt, client timeout hàng loạt.
 
-Cách tránh: duyệt từng phần bằng `SCAN`/`HSCAN`/`SSCAN`, chặn lệnh nguy hiểm bằng ACL (`-@dangerous`), theo dõi `SLOWLOG GET` và `LATENCY DOCTOR`.
+Cách tránh: `SCAN`/`HSCAN`/`SSCAN`, chặn bằng ACL (`-@dangerous`), theo dõi `SLOWLOG GET` và `LATENCY DOCTOR`.
 :::
 
 ### 2.4. "Đơn luồng" chính xác là gì
 
-Hay gặp câu "sau bản 6.0 Redis không còn đơn luồng". Ý đúng, nhưng khi phỏng vấn cần nói chính xác:
+| Thành phần | Luồng nào |
+| --- | --- |
+| Thực thi lệnh | **Một luồng**, kể cả Redis 7; đây là thứ đảm bảo nguyên tử |
+| io-threads (6.0) | Tuỳ chọn, mặc định tắt (`io-threads 1`); chỉ đọc/parse request, ghi reply |
+| Persistence | **Tiến trình con**: `BGSAVE`, rewrite AOF gọi `fork()` ([phần 2](/posts/redis-persistence-replication-cluster)) |
 
-- **Thực thi lệnh vẫn đơn luồng**, kể cả ở Redis 7. Đây là thứ đảm bảo mỗi lệnh nguyên tử.
-- **io-threads** (6.0) là tuỳ chọn, mặc định tắt (`io-threads 1`). Bật lên thì thêm luồng đọc/parse request và ghi reply, còn chạy lệnh vẫn ở luồng chính.
-- **Persistence dùng tiến trình con, không phải luồng**: `BGSAVE` và rewrite AOF gọi `fork()`. Chi tiết ở [phần 2](/posts/redis-persistence-replication-cluster).
+Muốn nhiều core cho chạy lệnh: nhiều instance trên một máy (mỗi instance một shard) hoặc Redis Cluster.
 
-Muốn dùng nhiều core cho chạy lệnh thì chạy nhiều instance trên một máy (mỗi instance một shard) hoặc dùng Redis Cluster.
+::::deep[Giới hạn thật, luồng nền bio, io-threads và chuyện giấy phép Redis/Valkey]
+| Redis chạm giới hạn vì | Ví dụ |
+| --- | --- |
+| Bộ nhớ | Không vừa RAM: evict hoặc OOM |
+| Băng thông mạng | Value to × số lượt đọc (big key) |
+| Một lệnh chậm | Lệnh O(N) trên tập lớn, script Lua dài |
 
-::::deep[Luồng nền bio, io-threads chi tiết và chuyện giấy phép Redis/Valkey]
-Câu đầy đủ hay gặp: "luồng chính chạy lệnh, các luồng khác lo persistence và network I/O". Phần "persistence" cần sửa như trên. Thêm vài chi tiết:
+- CPU chỉ thành nút thắt khi rất nhiều kết nối gửi lệnh nhỏ. Lúc đó phần tốn CPU lại là đọc/ghi socket, đúng thứ io-threads ở bản 6 sinh ra để gánh.
+- Persistence (nếu bật) chạy ở tiến trình con hoặc ghi nối đuôi, nên không có disk seek trên đường đọc.
+- Một luồng nghĩa là không race condition bên trong server; mỗi lệnh tự nguyên tử.
+- Cuối mỗi vòng event loop là việc định kỳ `serverCron`, chạy với tần suất `hz` (mặc định 10 lần/giây): xoá key hết hạn chủ động, resize hash table, thống kê.
+
+Hay gặp câu "sau bản 6.0 Redis không còn đơn luồng" hoặc "luồng chính chạy lệnh, các luồng khác lo persistence và network I/O". Ý đúng một phần; phần "persistence" cần sửa như bảng trên. Thêm vài chi tiết:
 
 - **Luồng nền (bio)** có từ trước bản 6 rất lâu: đóng file, `fsync` AOF, giải phóng bộ nhớ của key bị xoá bằng `UNLINK` (lazyfree).
 - **io-threads** có ích khi rất nhiều kết nối và CPU luồng chính bị syscall ăn hết. Redis 8 làm lại cơ chế này để tận dụng nhiều core tốt hơn.
@@ -200,14 +204,11 @@ Người dùng thông thường gần như không bị ảnh hưởng. Nhưng kh
 
 ## 3. Redis lưu dữ liệu thế nào
 
-**Ý chính:** keyspace là một hash table (key → value) cộng một dict `expires` cho key có TTL. Mỗi value có **kiểu** và **encoding** (cách lưu bên dưới); tập nhỏ được lưu nén, lớn lên thì Redis tự chuyển sang cấu trúc nhanh hơn nhưng tốn bộ nhớ hơn.
+**Ý chính:** keyspace là hash table; mỗi value có kiểu và encoding, nhỏ thì nén, lớn thì chuyển.
 
 ### 3.1. Keyspace là một hash table
 
-Mỗi database của Redis (mặc định 16, số 0–15; Cluster chỉ dùng số 0) có:
-
-- một **dict** chính: key → value,
-- một **dict `expires`**: key → thời điểm hết hạn (ms), chỉ chứa key có TTL.
+Mỗi database (mặc định 16, số 0–15; Cluster chỉ dùng số 0) có một **dict** chính (key → value) và một **dict `expires`** (key → thời điểm hết hạn, ms) chỉ chứa key có TTL.
 
 ```mermaid
 flowchart LR
@@ -218,30 +219,30 @@ flowchart LR
   EX --> T1[1735689600000]
 ```
 
-Tra key là O(1) trung bình. Value là một `redisObject` mang kiểu (string, list, hash...) và encoding. Một kiểu có thể có nhiều encoding.
-
-Hash table **rehash dần dần**: khi mở rộng, Redis giữ hai bảng song song, mỗi lệnh chuyển vài bucket sang bảng mới. Nhờ vậy không có lần resize nào dừng cả server, như khi một `HashMap` Java khổng lồ resize.
+Tra key O(1) trung bình; hash table **rehash dần dần** nên không lần resize nào dừng server.
 
 ### 3.2. Encoding: nhỏ thì nén, lớn thì chuyển
 
-**listpack** là một mảng byte liên tục, các phần tử nối nhau, không con trỏ. Tìm một field là quét O(N), nhưng với N nhỏ và dữ liệu nằm gọn trong cache CPU thì nhanh hơn hash table và tốn ít bộ nhớ hơn nhiều. Giống một tờ giấy ghi danh sách ngắn: đọc lướt còn nhanh hơn tra mục lục.
-
-Mình đo một hash 512 field (vẫn listpack) và 513 field (đã sang hashtable), cùng nội dung ngắn:
+**listpack** là mảng byte liên tục, không con trỏ: quét O(N), nhưng N nhỏ nằm gọn trong cache CPU nên nhanh và rất gọn.
 
 ```text
 512 field, listpack  -> MEMORY USAGE = 5,168 byte
 513 field, hashtable -> MEMORY USAGE = 28,816 byte
 ```
 
-Thêm **một** field làm bộ nhớ tăng **5,6 lần**. Vì vậy mẹo cổ điển vẫn hiệu quả: thay vì 10 triệu key `user:{id}:status`, gom thành các hash nhỏ `user:status:{id / 1000}` mỗi hash ≤ 512 field. Mỗi key top-level tốn thêm overhead của dict entry, `redisObject` và chuỗi key, nên gom lại tiết kiệm rất nhiều.
+Thêm **một** field, bộ nhớ tăng **5,6 lần**. Mẹo: thay 10 triệu key `user:{id}:status` bằng hash `user:status:{id / 1000}` mỗi hash ≤ 512 field.
 
 :::pitfall[Một field dài hơn 64 byte làm cả hash chuyển sang hashtable]{level=mid}
-Ngưỡng listpack có hai điều kiện: số phần tử **và** độ dài mỗi value. Chỉ một field 65 byte (một mô tả dài, một JSON nhỏ) là cả hash chuyển sang `hashtable`, và không bao giờ tự quay lại listpack kể cả khi xoá field đó.
-
-Nếu tính dung lượng dựa trên "hash nhỏ thì nén", hãy kiểm tra bằng `OBJECT ENCODING` và `MEMORY USAGE` trên dữ liệu thật, và đừng nhét value dài vào hash dùng để tiết kiệm bộ nhớ.
+Ngưỡng có hai điều kiện: số phần tử **và** độ dài mỗi value. Một field 65 byte là cả hash thành `hashtable`, không bao giờ tự quay lại kể cả khi xoá field đó. Kiểm tra bằng `OBJECT ENCODING` và `MEMORY USAGE` trên dữ liệu thật.
 :::
 
-::::deep[Bảng encoding và ngưỡng mặc định của Redis 7.4, và ziplist cũ]
+::::deep[redisObject, rehash dần, và bảng encoding Redis 7.4]
+- Value là một `redisObject` mang kiểu (string, list, hash...) và encoding; một kiểu có thể có nhiều encoding.
+- Rehash dần: khi mở rộng, Redis giữ hai bảng song song, mỗi lệnh chuyển vài bucket sang bảng mới, không như khi một `HashMap` Java khổng lồ resize.
+- listpack giống một tờ giấy ghi danh sách ngắn: đọc lướt còn nhanh hơn tra mục lục. Số đo trên là hash 512 field (vẫn listpack) so với 513 field (đã sang hashtable), cùng nội dung ngắn.
+- Gom key tiết kiệm vì mỗi key top-level tốn thêm overhead của dict entry, `redisObject` và chuỗi key.
+- Ví dụ field dài: một mô tả dài, một JSON nhỏ. Đừng nhét value dài vào hash dùng để tiết kiệm bộ nhớ.
+
 Bảng dưới là những gì `OBJECT ENCODING` trả về trên Redis 7.4. Ngưỡng đọc bằng `CONFIG GET` trên image Docker không kèm file cấu hình; `redis.conf` hay dịch vụ managed có thể đặt khác, nên hãy kiểm tra trên instance của bạn.
 
 | Kiểu | Khi nhỏ | Khi lớn | Ngưỡng mặc định (7.4) |
@@ -255,15 +256,10 @@ Bảng dưới là những gì `OBJECT ENCODING` trả về trên Redis 7.4. Ng�
 Bản trước 7.0 dùng `ziplist`. Nó có lỗi "cascade update": sửa một phần tử có thể phải sửa dây chuyền các phần tử sau. listpack thay nó.
 ::::
 
-### 3.3. SDS: chuỗi của Redis
+### 3.3. SDS và skiplist (3.4)
 
-Redis không dùng chuỗi C kết thúc bằng `\0` mà dùng **SDS (Simple Dynamic String)**: một header chứa độ dài đã dùng và dung lượng đã cấp, theo sau là các byte. Nhờ vậy string **binary safe** (lưu được mọi byte, kể cả `0`) và lấy độ dài O(1).
-
-### 3.4. Skiplist cho sorted set
-
-Sorted set lớn dùng **hai** cấu trúc cùng lúc: một dict (member → score) để `ZSCORE` O(1), và một **skiplist** sắp theo score để `ZRANGE`, `ZRANK` O(log N).
-
-**Skiplist** là danh sách liên kết có nhiều tầng "đường cao tốc": tầng dưới chứa mọi phần tử theo thứ tự, mỗi tầng trên chứa một phần ngẫu nhiên của tầng dưới. Tìm kiếm đi từ tầng cao nhất, nhảy xa nhất có thể rồi xuống tầng.
+- **SDS (Simple Dynamic String)** thay chuỗi C kết thúc bằng `\0`: header chứa độ dài và dung lượng, nên **binary safe** (lưu được cả byte `0`) và lấy độ dài O(1).
+- Sorted set lớn dùng **hai** cấu trúc: dict (member → score) cho `ZSCORE` O(1), và **skiplist** theo score cho `ZRANGE`, `ZRANK` O(log N).
 
 ```text
 tầng 2:  1 ----------------- 9 ----------------- 31
@@ -272,6 +268,8 @@ tầng 0:  1 - 2 -- 4 -- 6 -- 9 - 13 - 18 - 25 -- 31
 ```
 
 ::::deep[SDS và skiplist từ bên trong, và skiplist so với cây cân bằng]
+**Skiplist** là danh sách liên kết có nhiều tầng "đường cao tốc": tầng dưới chứa mọi phần tử theo thứ tự, mỗi tầng trên chứa một phần ngẫu nhiên của tầng dưới. Tìm kiếm đi từ tầng cao nhất, nhảy xa nhất có thể rồi xuống tầng.
+
 **SDS chi tiết:**
 
 - **Binary safe**: lưu được byte `0`, nên string chứa được ảnh, protobuf, dữ liệu nén.
@@ -291,27 +289,31 @@ tầng 0:  1 - 2 -- 4 -- 6 -- 9 - 13 - 18 - 25 -- 31
 
 ## 4. Key hết hạn bị xoá như thế nào
 
-**Ý chính:** Redis không xoá key đúng lúc hết hạn. Nó xoá **thụ động** khi có lệnh chạm vào key, và **chủ động** bằng một vòng lấy mẫu chạy 10 lần/giây, để key không ai đọc cũng không chiếm RAM mãi.
+**Ý chính:** không xoá đúng lúc hết hạn: xoá thụ động khi bị chạm, chủ động bằng vòng lấy mẫu 10 lần/giây.
 
-### 4.1. Kiểm tra hết hạn
+`SET k v EX 60` ghi `k` vào dict chính và `k → now + 60000` vào `expires`. Lệnh chạm `k` thì Redis tra `expires`: quá hạn thì xoá và trả `nil`.
 
-`SET k v EX 60` ghi `k` vào dict chính và `k → now + 60000` vào `expires`. Khi một lệnh chạm vào `k`, Redis tra `expires`:
+| Cách | Làm gì | Hạn chế |
+| --- | --- | --- |
+| Thụ động (lazy) | Xoá khi có lệnh chạm key | Không xoá được key không ai đọc |
+| Chủ động (active) | `activeExpireCycle` lấy nhóm 20 key có TTL, xoá key hết hạn; > 25% hết hạn thì lặp | Tốn CPU |
 
-- không có: key không có TTL, đọc bình thường;
-- có, đã quá hạn: xoá rồi trả về như thể không tồn tại (`nil`);
-- có, chưa đến hạn: đọc bình thường.
+Ổn định, key đã hết hạn còn trong RAM dao động quanh 25%. Dọn mạnh hơn: tăng `active-expire-effort` (1–10, mặc định 1).
 
-Nếu chỉ dựa vào lần đọc, key "chết" mà không ai đọc sẽ chiếm RAM mãi. Vì vậy Redis kết hợp hai cách.
+:::pitfall[Hàng loạt key cùng TTL hết hạn cùng lúc làm vòng expire chiếm CPU và latency tăng]{level=mid}
+Nạp 1 triệu key lúc 0h cùng `EX 3600` thì 1h tất cả cùng hết hạn: vòng chủ động chạy liên tục, mỗi `DEL` sinh lệnh replication, latency tăng đúng lúc cache trống (cache avalanche).
 
-### 4.2. Xoá thụ động (lazy) và xoá chủ động (active)
+Sửa: jitter TTL (`3600 + random(0..300)`), bật `lazyfree-lazy-expire`. Xem [bài sự cố cache](/posts/su-co-cache-avalanche-breakdown-penetration).
+:::
 
-- **Thụ động**: xoá khi có người chạm vào. Rẻ, nhưng không bao giờ xoá được key không ai đọc.
-- **Chủ động**: mỗi vòng cron, hàm `activeExpireCycle` lấy một nhóm key có TTL (mặc định 20), xoá key đã hết hạn. Nếu hơn 25% nhóm đã hết hạn thì lặp lại, nếu không thì chờ vòng sau.
+::::deep[activeExpireCycle chi tiết, thí nghiệm 20.000 key, replica và hai hiểu lầm hay gặp]
+**4.1. Kiểm tra hết hạn.**
 
-Hệ quả: ở trạng thái ổn định, tỷ lệ key đã hết hạn mà còn nằm trong RAM dao động quanh 25%. Muốn dọn mạnh hơn thì tăng `active-expire-effort` (1–10, mặc định 1), đổi lấy CPU.
+Tra `expires`: không có thì key không TTL, đọc bình thường; có và đã quá hạn thì xoá rồi trả về như thể không tồn tại (`nil`); có, chưa đến hạn thì đọc bình thường. Nếu chỉ dựa vào lần đọc, key "chết" mà không ai đọc sẽ chiếm RAM mãi, nên Redis kết hợp hai cách.
 
-::::deep[activeExpireCycle chi tiết, thí nghiệm 20.000 key và hai hiểu lầm hay gặp]
-Các bước của vòng chủ động:
+**4.2. Xoá thụ động (lazy) và xoá chủ động (active).**
+
+Các bước của vòng chủ động (chạy mỗi vòng cron):
 
 1. Lấy một nhóm key có TTL (mặc định 20 key) từ `expires`.
 2. Xoá những key đã hết hạn trong nhóm.
@@ -325,35 +327,40 @@ Redis lưu thời điểm hết hạn trong một **dict** (`expires`), không p
 
 Xoá thụ động mặc định là **đồng bộ** trên luồng chính; chỉ bất đồng bộ khi bật `lazyfree-lazy-expire yes` (mặc định `no` ở 7.4). Với value to, bật lazyfree để việc giải phóng bộ nhớ chạy ở luồng nền.
 :::
-::::
 
-### 4.3. Hết hạn trên replica và khi khởi động lại
+**4.3. Hết hạn trên replica và khi khởi động lại.**
 
 - **Replica không tự xoá key hết hạn.** Master xoá key thì sinh lệnh `DEL` và ghi vào stream replication, AOF; replica chờ lệnh đó. Từ 3.2, đọc trên replica một key đã quá hạn thì nhận `nil` dù chưa xoá, nên client không thấy dữ liệu cũ; nhưng bộ nhớ chỉ được giải phóng khi `DEL` tới.
 - **TTL là thời điểm tuyệt đối** (unix ms): master bỏ qua key đã quá hạn khi nạp RDB, và chỉnh đồng hồ hệ thống làm key hết hạn sớm hay muộn tương ứng.
 
-:::pitfall[Hàng loạt key cùng TTL hết hạn cùng lúc làm vòng expire chiếm CPU và latency tăng]{level=mid}
-Nạp 1 triệu key lúc 0h với cùng `EX 3600` thì 1h tất cả cùng hết hạn. Vòng chủ động thấy hơn 25% mẫu đã hết hạn nên chạy liên tục tới giới hạn thời gian; mỗi `DEL` sinh lệnh replication và có thể giải phóng bộ nhớ đồng bộ. Latency tăng đúng lúc cache trống và DB bị dồn tải (cache avalanche).
-
-Cách sửa: rải TTL bằng jitter (`3600 + random(0..300)`), bật `lazyfree-lazy-expire`. Xem thêm [bài sự cố cache](/posts/su-co-cache-avalanche-breakdown-penetration).
-:::
+Avalanche: vòng chủ động thấy hơn 25% mẫu đã hết hạn nên chạy liên tục tới giới hạn thời gian; mỗi `DEL` có thể giải phóng bộ nhớ đồng bộ. Latency tăng đúng lúc DB bị dồn tải.
+::::
 
 ## 5. Khi bộ nhớ đầy
 
-**Ý chính:** chạm `maxmemory` thì Redis làm theo `maxmemory-policy`. Mặc định `noeviction` từ chối lệnh ghi (lỗi `OOM command not allowed`), đọc vẫn được; các policy khác bỏ bớt key theo random, TTL, LRU hoặc LFU.
+**Ý chính:** chạm `maxmemory` thì làm theo `maxmemory-policy`; mặc định `noeviction` từ chối ghi (`OOM command not allowed`), đọc vẫn được.
 
-- Mỗi nhóm có bản `allkeys-*` (xét mọi key) và `volatile-*` (chỉ key có TTL). Nhóm TTL bỏ key sắp hết hạn trước.
-- LRU (bỏ key lâu không dùng nhất) của Redis là **xấp xỉ**: lấy mẫu `maxmemory-samples` (mặc định 5) key rồi bỏ key cũ nhất, không giữ danh sách liên kết toàn cục.
-- LFU (bỏ key ít dùng nhất) dùng bộ đếm logarit 8 bit, giảm dần theo thời gian.
-
-Bảng đầy đủ, so sánh với W-TinyLFU của Caffeine, và bẫy `volatile-*` với key không TTL có ở [bài sự cố cache, mục 7](/posts/su-co-cache-avalanche-breakdown-penetration).
+| Policy | Bỏ key nào |
+| --- | --- |
+| `allkeys-*` / `volatile-*` | Mọi key / chỉ key có TTL (nhóm TTL bỏ key sắp hết hạn trước) |
+| LRU | **Xấp xỉ**: lấy mẫu `maxmemory-samples` (mặc định 5) key, bỏ key cũ nhất |
+| LFU | Bộ đếm logarit 8 bit, giảm dần theo thời gian |
 
 :::tradeoff[Chọn maxmemory-policy theo vai trò của instance]{level=mid}
-- **Redis thuần cache**: `allkeys-lru` (truy cập theo thời gian gần) hoặc `allkeys-lfu` (có tập key nổi tiếng lâu dài, hay bị quét qua). Mất key chỉ là cache miss.
-- **Redis giữ dữ liệu không được mất** (session, khoá, hàng đợi, bộ đếm hạn mức): `noeviction` và giám sát bộ nhớ. Thà lỗi ghi rõ ràng còn hơn âm thầm mất một khoá hay một job.
-- **Trộn cả hai trên một instance**: tránh. Nếu buộc phải trộn, dùng `volatile-lru` và đảm bảo **mọi** key cache có TTL còn key dữ liệu thì không. Dễ vỡ, vì chỉ cần một đoạn code quên TTL.
-- Có persistence thì đặt `maxmemory` thấp hơn RAM máy khoảng 25–40%, chừa chỗ cho copy-on-write khi `fork()`.
+- **Cache thuần**: `allkeys-lru` hoặc `allkeys-lfu`; mất key chỉ là cache miss.
+- **Dữ liệu không được mất** (session, khoá, hàng đợi, bộ đếm hạn mức): `noeviction` và giám sát bộ nhớ.
+- **Trộn**: tránh; buộc thì `volatile-lru`, mọi key cache có TTL còn key dữ liệu thì không.
 :::
+
+::::deep[Chi tiết policy, trộn instance và copy-on-write]
+- Các policy khác bỏ bớt key theo random, TTL, LRU hoặc LFU; mỗi nhóm có bản `allkeys-*` (xét mọi key) và `volatile-*` (chỉ key có TTL).
+- LRU (bỏ key lâu không dùng nhất) của Redis không giữ danh sách liên kết toàn cục. LFU là bỏ key ít dùng nhất.
+- `allkeys-lru` hợp truy cập theo thời gian gần; `allkeys-lfu` hợp khi có tập key nổi tiếng lâu dài, hay bị quét qua.
+- Dữ liệu không được mất: thà lỗi ghi rõ ràng còn hơn âm thầm mất một khoá hay một job.
+- Trộn bằng `volatile-lru` dễ vỡ, vì chỉ cần một đoạn code quên TTL.
+- Có persistence thì đặt `maxmemory` thấp hơn RAM máy khoảng 25–40%, chừa chỗ cho copy-on-write khi `fork()`.
+- Bảng đầy đủ, so sánh với W-TinyLFU của Caffeine, và bẫy `volatile-*` với key không TTL có ở [bài sự cố cache, mục 7](/posts/su-co-cache-avalanche-breakdown-penetration).
+::::
 
 ## Bài tập
 
@@ -384,11 +391,12 @@ Bật `LATENCY MONITOR` (`CONFIG SET latency-monitor-threshold 10`) rồi `LATEN
 
 ## Ghi nhớ
 
-- Giải thích được vì sao nút thắt của Redis là mạng và bộ nhớ, không phải CPU.
-- Nói chính xác được cái gì đơn luồng (chạy lệnh) và cái gì không (io-threads, luồng bio, `fork()`).
-- Biết vì sao một lệnh O(N) làm chậm mọi client, và dùng gì thay `KEYS *`.
-- Giải thích được encoding listpack và vì sao vượt ngưỡng làm bộ nhớ tăng vọt.
-- Mô tả được hai cách xoá key hết hạn và biết khi nào chọn `allkeys-*` hay `noeviction`.
+- [ ] Giải thích được vì sao nút thắt của Redis là mạng và bộ nhớ, không phải CPU.
+- [ ] Nói chính xác cái gì đơn luồng (chạy lệnh) và cái gì không (io-threads, luồng bio, `fork()`).
+- [ ] Biết vì sao một lệnh O(N) làm chậm mọi client, và dùng `SCAN` thay `KEYS *`.
+- [ ] Giải thích được listpack và vì sao vượt ngưỡng làm bộ nhớ tăng vọt.
+- [ ] Mô tả được hai cách xoá key hết hạn, và rải TTL bằng jitter.
+- [ ] Biết khi nào chọn `allkeys-*` hay `noeviction`.
 
 ## Từ vựng tiếng Anh
 
