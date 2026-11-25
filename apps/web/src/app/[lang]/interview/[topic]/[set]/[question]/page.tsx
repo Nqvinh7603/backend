@@ -9,6 +9,7 @@ import { getInterviewCatalog, getQuestionPage, questionHref } from "@/features/i
 import { interviewStrings } from "@/features/interview/strings";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { MermaidDiagrams } from "@/features/posts/components/mermaid-diagrams";
+import { SaveButton } from "@/features/me/save-button";
 import { ShareButton } from "@/features/share/share-button";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
@@ -66,6 +67,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
         <h1 className="mt-2 text-[24px] leading-8 font-bold tracking-[-0.015em] text-balance text-foreground sm:text-[28px] sm:leading-9">{question.title}</h1>
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
           <LearnButton id={question.id} labels={{ markLearned: text.markLearned, learned: text.learned }} />
+          <SaveButton locale={lang} kind="question" id={question.id} />
           <ShareButton locale={lang} url={shareUrl} title={question.title} description={set.title} />
         </div>
         <div className="mt-6 border-t border-border pt-6">

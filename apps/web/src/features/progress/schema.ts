@@ -12,6 +12,9 @@ export type CardSchedule = { box: number; due: number; at?: number };
 export type DayLog = { cards: number; topics: number; code: number; interviews?: number; done?: string[] };
 // Điểm tự chấm 1–5 của câu phỏng vấn thử gần nhất.
 export type InterviewScore = { score: number; at: number };
+// Một mục "Đã lưu" (bài hay câu hỏi), khoá "post:<slug>" / "question:<id>". `at` là lần bấm sau cùng; `off` = đã bỏ lưu.
+// Bỏ lưu vẫn giữ mục (tombstone) để khi gộp hai máy, lần bỏ lưu không bị bên còn giữ bản cũ hồi sinh.
+export type SavedMark = { at: number; off?: true };
 
 export type Store = {
   version: 1;
@@ -26,6 +29,7 @@ export type Store = {
   labs?: Record<string, number[]>;
   solved?: Record<string, number>;
   interview?: Record<string, InterviewScore>;
+  saved?: Record<string, SavedMark>;
 };
 
 export function emptyStore(): Store {
@@ -42,6 +46,6 @@ export function emptyDay(): DayLog {
 }
 
 export function isEmptyStore(store: Store) {
-  const sizes = [store.nodes, store.reading, store.cards, store.days, store.learned, store.labs, store.solved, store.interview].map((map) => Object.keys(map ?? {}).length);
+  const sizes = [store.nodes, store.reading, store.cards, store.days, store.learned, store.labs, store.solved, store.interview, store.saved].map((map) => Object.keys(map ?? {}).length);
   return sizes.every((size) => size === 0) && !store.plan;
 }

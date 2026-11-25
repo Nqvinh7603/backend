@@ -131,6 +131,15 @@ export function setLearned(slug: string, learned: boolean, now = Date.now()) {
   if (learned) logActivity("topics", slug, now);
 }
 
+// Lưu / bỏ lưu một bài hay câu hỏi (khoá xem savedKey ở features/me/saved.ts). Bỏ lưu để lại tombstone cho việc gộp.
+export function setSaved(key: string, saved: boolean, now = Date.now()) {
+  const mark = getProgress().saved?.[key];
+  if (saved === Boolean(mark && !mark.off)) return;
+  updateProgress((draft) => {
+    (draft.saved ??= {})[key] = saved ? { at: now } : { at: now, off: true };
+  });
+}
+
 export function saveReading(slug: string, percent: number, now = Date.now()) {
   updateProgress((draft) => {
     const previous = draft.reading[slug]?.percent ?? 0;
