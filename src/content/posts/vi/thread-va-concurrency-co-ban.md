@@ -9,14 +9,12 @@ series: backend-fundamentals
 tags: [thread-lifecycle, runnable, callable, start-vs-run, interrupt]
 ---
 
-> Cụm bài **Thread và concurrency trong Java**: **1. Tạo thread và vòng đời** · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread) · [4. CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo)
-
-Tomcat, HikariCP, `@Scheduled`, Kafka consumer đều chạy trên **thread**; khi số đếm lệch, app treo hay người A thấy dữ liệu của người B, người hiểu thread mới tìm ra nguyên nhân. Đọc xong, bạn tạo được thread bằng `Thread`/`Runnable`/`Callable`, đọc được sáu trạng thái và dừng thread đúng cách bằng `interrupt`. Cần biết Java cơ bản và [exception](/posts/exception-trong-java); [phần 2](/posts/race-condition-volatile-deadlock) nói về race condition, `volatile`, deadlock, [phần 3](/posts/executorservice-va-virtual-thread) về thread pool, virtual thread, `ThreadLocal` (demo chạy trên JDK 21).
+Tomcat, HikariCP, `@Scheduled`, Kafka consumer đều chạy trên **thread**; khi số đếm lệch, app treo hay người A thấy dữ liệu của người B, người hiểu thread mới tìm ra nguyên nhân. Cần biết Java cơ bản và [exception](/posts/exception-trong-java); [phần 2](/posts/race-condition-volatile-deadlock) nói về race condition, `volatile`, deadlock, [phần 3](/posts/executorservice-va-virtual-thread) về thread pool, virtual thread, `ThreadLocal` (demo chạy trên JDK 21).
 
 :::summary
 - Process có vùng nhớ riêng; các thread trong process chung heap, mỗi thread có stack riêng.
 - Concurrency = nhiều việc dở dang cùng lúc (cấu trúc); parallelism = chạy thật cùng lúc trên nhiều core (thực thi).
-- Thread giúp nhiều nhất với việc I/O bound; với CPU bound, thêm thread quá số core chỉ thêm context switch.
+- Thread giúp nhiều nhất với việc I/O bound; CPU bound thì thêm thread quá số core chỉ thêm context switch.
 - Viết task là `Runnable`/`Callable`, để executor chọn thread; `Callable` trả kết quả qua `Future`.
 - `run()` gọi thẳng không tạo thread mới; `start()` chỉ gọi được một lần.
 - 6 trạng thái: NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED; không có RUNNING.
@@ -93,9 +91,7 @@ Không có cách an toàn để giết thread. `interrupt()` chỉ bật **cờ*
 
 ## 1. Process, thread, concurrency và parallelism
 
-**Ý chính:** process là chương trình đang chạy với bộ nhớ riêng; thread là luồng thực thi bên trong process, chung heap, và là đơn vị hệ điều hành lập lịch lên CPU.
-
-Mỗi thread có **stack riêng** (biến local, frame của method) và program counter riêng. Cách OS quản lý process, thread và context switch (chuyển CPU từ thread này sang thread khác): xem [Hệ điều hành cho backend: kernel, system call, process và thread](/posts/he-dieu-hanh-kernel-process-thread).
+**Ý chính:** thread là luồng thực thi bên trong process, chung heap, có stack và program counter riêng, và là đơn vị OS lập lịch lên CPU.
 
 | | Process | Thread |
 | --- | --- | --- |
@@ -104,30 +100,28 @@ Mỗi thread có **stack riêng** (biến local, frame của method) và program
 | Giao tiếp | IPC: socket, pipe, file | Đọc/ghi chung object trên heap |
 | Một cái chết | Process khác không sao | Exception chưa bắt chỉ giết thread đó, nhưng dữ liệu chung bị hỏng thì cả process chịu |
 
-Ví dụ "vừa nghe nhạc, vừa lướt web, vừa tải file" thật ra là ba **process**. Ví dụ đúng cho thread: trong **một** JVM, mỗi request HTTP do một thread của Tomcat xử lý.
+**Concurrency** là chuyện **cấu trúc** (nhiều việc dở dang, có thể xen kẽ trên một core); **parallelism** là chuyện **thực thi** (chạy thật cùng lúc trên nhiều core). Server 2 core phục vụ 200 request: concurrency cao, parallelism tối đa là 2.
 
-- **Concurrency** (đồng thời): nhiều việc *đang dở dang* cùng lúc, có thể xen kẽ trên một core. Là chuyện **cấu trúc**.
-- **Parallelism** (song song): nhiều việc *thực sự chạy cùng thời điểm* trên nhiều core. Là chuyện **thực thi**.
+| Loại việc | Thread có giúp? |
+| --- | --- |
+| I/O bound (DB, HTTP, file) | Có: thread chủ yếu ngồi chờ; phổ biến nhất ở backend |
+| CPU bound (nén ảnh, mã hoá) | Không quá số core, chỉ tốn context switch |
+| Giữ phản hồi | Tách việc chậm khỏi thread phải luôn rảnh (request thread, event loop Netty) |
 
-Server 2 core phục vụ 200 request cùng lúc: concurrency cao, parallelism tối đa là 2.
-
-### Khi nào thread giúp được
-
-- **I/O bound** (gọi DB, HTTP, đọc file): thread chủ yếu ngồi chờ, nhiều thread giữ CPU không rảnh. Trường hợp phổ biến nhất ở backend.
-- **CPU bound** (nén ảnh, mã hoá): thread luôn bận; thêm thread quá số core không nhanh hơn, chỉ tốn context switch.
-- **Giữ phản hồi**: tách việc chậm (gửi email, xuất báo cáo) khỏi thread phải luôn rảnh, như thread xử lý request hay event loop của Netty.
-
-Cái giá: race condition (dữ liệu chung bị tranh chấp), deadlock (chờ nhau mãi), lỗi khó tái hiện vì phụ thuộc thời điểm; [phần 2](/posts/race-condition-volatile-deadlock) xoay quanh ba thứ đó.
+Cái giá: race condition, deadlock, lỗi khó tái hiện vì phụ thuộc thời điểm ([phần 2](/posts/race-condition-volatile-deadlock)).
 
 ::::deep[Thêm ví dụ thread và các thread có sẵn trong JVM]
 - Ví dụ thread trong trình duyệt: trong **một** trình duyệt, một thread vẽ giao diện, một thread tải ảnh, một thread chạy JavaScript.
 - Giữ phản hồi ngoài backend: thread giao diện của app desktop/Android phải luôn rảnh, nên việc chậm chạy ở thread khác.
 - Mỗi chương trình Java khởi động với ít nhất thread `main` chạy method `main`, kèm vài thread nền của JVM (GC, JIT compiler, Finalizer, Signal Dispatcher).
+- Cách OS quản lý process, thread và context switch (chuyển CPU từ thread này sang thread khác): [Hệ điều hành cho backend: kernel, system call, process và thread](/posts/he-dieu-hanh-kernel-process-thread).
+- Ví dụ "vừa nghe nhạc, vừa lướt web, vừa tải file" thật ra là ba **process**. Ví dụ đúng cho thread: trong **một** JVM, mỗi request HTTP do một thread của Tomcat xử lý.
+- I/O bound: nhiều thread giữ CPU không rảnh. Gửi email, xuất báo cáo là việc chậm điển hình. Race condition là dữ liệu chung bị tranh chấp, deadlock là chờ nhau mãi.
 ::::
 
 ## 2. Tạo thread: Thread, Runnable, Callable
 
-**Ý chính:** tách "việc cần làm" (`Runnable`, hoặc `Callable` nếu cần kết quả) khỏi "người làm" (`Thread` hay executor), và chỉ `start()` mới thật sự tạo thread mới.
+**Ý chính:** tách "việc cần làm" (`Runnable`, hoặc `Callable` nếu cần kết quả) khỏi "người làm" (`Thread` hay executor); chỉ `start()` mới tạo thread mới.
 
 ### `extends Thread` và `implements Runnable`
 
@@ -151,10 +145,7 @@ new Thread(sendEmail, "mailer").start();
 
 ### Hai thread chạy xen kẽ
 
-Các bước: class `implements Runnable`, override `run()`, truyền object vào constructor của `Thread`, gọi `start()`. Demo bên dưới cho thấy:
-
-- `main` in dòng của nó trước cả hai thread, vì `start()` trả về ngay, không chờ `run()` xong.
-- Thứ tự giữa hai thread do bộ lập lịch của OS quyết định (`resize 3` in trước `download 3` dù `download` start trước). Đừng dựa vào nó; muốn chờ thì dùng `join()` (mục 4).
+`main` in dòng của nó trước cả hai thread vì `start()` trả về ngay. Thứ tự giữa hai thread do OS quyết định; muốn chờ thì dùng `join()` (mục 4).
 
 ::::deep[Demo hai thread đếm ngược xen kẽ và output]
 Hai việc đếm ngược trên hai thread, mỗi vòng nghỉ bằng `Thread.sleep` để thấy chúng xen kẽ:
@@ -209,11 +200,13 @@ download 1 on t-download
 resize 1 on t-resize
 both done
 ```
+
+Các bước: class `implements Runnable`, override `run()`, truyền object vào constructor của `Thread`, gọi `start()`. `start()` không chờ `run()` xong. Trong output, `resize 3` in trước `download 3` dù `download` start trước: đừng dựa vào thứ tự.
 ::::
 
 ### `Callable` và `Future`: khi cần kết quả
 
-`Runnable.run()` không trả giá trị, không ném checked exception. `Callable<V>.call()` trả `V` và được `throws Exception`. Callable không truyền thẳng vào `new Thread(...)` được; đưa cho `ExecutorService` ([phần 3](/posts/executorservice-va-virtual-thread)) để nhận `Future<V>`:
+`Callable<V>.call()` trả `V` và được `throws Exception`; đưa cho `ExecutorService` ([phần 3](/posts/executorservice-va-virtual-thread)) để nhận `Future<V>`:
 
 ```java
 import java.util.concurrent.*;
@@ -246,17 +239,18 @@ public class CallableDemo {
 // task failed: java.lang.IllegalStateException: upstream down
 ```
 
-- `get()` chặn tới khi có kết quả; ở production luôn dùng bản có timeout.
-- Lỗi trong task được gói vào `ExecutionException`, lỗi gốc ở `getCause()`.
-- `cancel(true)` interrupt thread đang chạy task (chỉ dừng thật nếu task tôn trọng interrupt, mục 4).
-- Ghép nhiều bước bất đồng bộ thì dùng `CompletableFuture`; `Future` thuần chỉ có `get()` chặn. Cách nối bước, gộp kết quả, xử lý lỗi và timeout của nó có ở [phần 4](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
+- `get()` chặn tới khi có kết quả; production luôn dùng bản có timeout.
+- Lỗi trong task gói vào `ExecutionException`, lỗi gốc ở `getCause()`.
+- `cancel(true)` interrupt thread chạy task (chỉ dừng nếu task tôn trọng interrupt).
 
 :::tradeoff[`extends Thread` vs `Runnable` vs `Callable`]{level=junior}
-- **`extends Thread`**: gộp việc cần làm với cơ chế chạy. Mất quyền kế thừa class khác, không hợp thread pool, mỗi lần chạy một thread mới. Gần như không dùng.
-- **`Runnable`**: chỉ mô tả việc, không kết quả, không checked exception. Chạy bằng `new Thread(r)`, `executor.execute(r)`, virtual thread. Hợp cho việc fire-and-forget.
-- **`Callable<V>`**: như Runnable nhưng trả kết quả và được ném checked exception; nộp qua `ExecutorService.submit` để lấy `Future<V>`.
+| | Đặc điểm | Dùng khi |
+| --- | --- | --- |
+| `extends Thread` | Gộp việc với cơ chế chạy, mất quyền kế thừa, không hợp thread pool | Gần như không dùng |
+| `Runnable` | Không kết quả, không checked exception | Fire-and-forget: `new Thread(r)`, `executor.execute(r)`, virtual thread |
+| `Callable<V>` | Trả kết quả, được ném checked exception | `ExecutorService.submit` để lấy `Future<V>` |
 
-Quy tắc: viết task là `Runnable`/`Callable`, để `ExecutorService` (hoặc framework) chọn thread. Code production hiếm khi gọi `new Thread()` trực tiếp.
+Code production hiếm khi gọi `new Thread()` trực tiếp.
 :::
 
 ### `start()` và `run()`
@@ -284,14 +278,20 @@ public class StartVsRun {
 ```
 
 :::pitfall[Gọi `run()` thay vì `start()` không tạo thread mới]{level=junior}
-`thread.run()` chỉ là gọi method: code chạy **trên thread hiện tại**, tuần tự. Chỉ `thread.start()` mới yêu cầu JVM tạo OS thread mới rồi gọi `run()` trên đó. Lỗi này im lặng: kết quả vẫn đúng, chỉ chậm và mất song song; dấu hiệu là `Thread.currentThread().getName()` trong task in ra `main` hoặc tên thread gọi.
-
-Một object `Thread` chỉ `start()` được **một lần**; lần hai ném `IllegalThreadStateException`, kể cả khi thread đã xong. Muốn chạy lại thì tạo thread mới, tốt hơn là nộp task vào executor.
+`thread.run()` chạy **trên thread hiện tại**, tuần tự: kết quả vẫn đúng, chỉ mất song song; dấu hiệu là `Thread.currentThread().getName()` in ra `main`. `start()` lần hai ném `IllegalThreadStateException`, kể cả khi thread đã xong.
 :::
+
+::::deep[Thêm về Runnable, Callable và start]
+- `Runnable.run()` không trả giá trị, không ném checked exception. Callable không truyền thẳng vào `new Thread(...)` được.
+- Ghép nhiều bước bất đồng bộ thì dùng `CompletableFuture`; `Future` thuần chỉ có `get()` chặn. Cách nối bước, gộp kết quả, xử lý lỗi và timeout ở [phần 4](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
+- `extends Thread`: mỗi lần chạy một thread mới. Quy tắc: viết task là `Runnable`/`Callable`, để `ExecutorService` (hoặc framework) chọn thread.
+- Chỉ `thread.start()` mới yêu cầu JVM tạo OS thread mới rồi gọi `run()` trên đó. Lỗi gọi `run()` im lặng, chỉ chậm; tên thread in ra có thể là tên thread gọi.
+- Một object `Thread` chỉ `start()` được **một lần**; muốn chạy lại thì tạo thread mới, tốt hơn là nộp task vào executor.
+::::
 
 ## 3. Vòng đời: 6 trạng thái của thread
 
-**Ý chính:** `Thread.getState()` trả một trong 6 giá trị; điểm hay bị hỏi là không có RUNNING, I/O vẫn là RUNNABLE, và BLOCKED chỉ dành cho `synchronized`.
+**Ý chính:** không có RUNNING, I/O vẫn là RUNNABLE, BLOCKED chỉ dành cho `synchronized`.
 
 | Trạng thái | Nghĩa | Vào bằng cách nào |
 | --- | --- | --- |
@@ -316,9 +316,7 @@ stateDiagram-v2
   TERMINATED --> [*]
 ```
 
-- Java **không** có trạng thái "RUNNING" riêng: đang chạy trên CPU hay xếp hàng chờ CPU đều là `RUNNABLE`.
-- Thread **chặn trên I/O** (đọc socket, file) vẫn báo `RUNNABLE`, vì với JVM nó đang ở native code. Xem thread dump đừng nghĩ "RUNNABLE = đang đốt CPU".
-- `BLOCKED` chỉ dành cho `synchronized`. Thread chờ `ReentrantLock` hiện `WAITING` (lock dùng `LockSupport.park`).
+Thread chặn trên I/O (socket, file) báo `RUNNABLE` vì đang ở native code: xem thread dump đừng nghĩ "RUNNABLE = đang đốt CPU". Thread chờ `ReentrantLock` hiện `WAITING`.
 
 ::::deep[Demo tạo đủ cả 6 trạng thái và bẫy đọc trạng thái]
 ```java
@@ -378,27 +376,29 @@ Nhiều ví dụ gọi `t.start()` rồi in `t.getState()` và ghi "RUNNABLE". K
 
 Tương tự, `Thread.sleep(100)` "cho chắc thread kia đã tới chỗ X" chỉ ổn trong demo. Trong test và code thật, đồng bộ bằng công cụ có ngữ nghĩa rõ: `CountDownLatch`, `join()`, `Future.get()`.
 :::
+
+- Đang chạy trên CPU hay xếp hàng chờ CPU đều là `RUNNABLE`. `Thread.getState()` trả một trong 6 giá trị. `ReentrantLock` chờ bằng `LockSupport.park`.
 ::::
 
 ## 4. Điều khiển thread: `sleep`, `join`, `interrupt`
 
-**Ý chính:** `sleep` tạm dừng thread hiện tại, `join` chờ thread khác xong; muốn dừng một thread thì chỉ có `interrupt()`, và thread kia phải tự hợp tác.
+**Ý chính:** `sleep` tạm dừng thread hiện tại, `join` chờ thread khác xong; dừng thread chỉ có `interrupt()`, và thread kia phải tự hợp tác.
 
-- `Thread.sleep(ms)`: **không nhả** lock đang giữ.
-- `t.join()` / `t.join(ms)`: ngoài việc chờ, còn bảo đảm mọi thứ `t` đã ghi đều nhìn thấy được sau khi `join` trả về (happens-before, xem [phần 2](/posts/race-condition-volatile-deadlock)).
-- `obj.wait()` / `obj.notifyAll()`: chờ/đánh thức cấp thấp, phải giữ monitor của `obj`; `wait()` **nhả** monitor khi chờ. Code mới dùng `BlockingQueue`, `CountDownLatch`, `CompletableFuture`.
+| Method | Điểm cần nhớ |
+| --- | --- |
+| `Thread.sleep(ms)` | **Không nhả** lock đang giữ |
+| `t.join()` / `t.join(ms)` | Sau khi trả về, mọi thứ `t` ghi đều thấy được (happens-before, [phần 2](/posts/race-condition-volatile-deadlock)) |
+| `obj.wait()` / `obj.notifyAll()` | Phải giữ monitor; `wait()` **nhả** monitor; code mới dùng `BlockingQueue`, `CountDownLatch`, `CompletableFuture` |
 
 ### Interrupt: cách duy nhất để dừng thread một cách lịch sự
 
-Java không có cách an toàn để "giết" thread: `Thread.stop()` đã bị khoá hẳn vì có thể bỏ dở giữa chừng và làm hỏng dữ liệu. Thay vào đó là **hợp tác**: A gọi `b.interrupt()` để bật **cờ interrupt** của B; B tự kiểm tra cờ và tự dừng.
+`Thread.stop()` đã bị khoá hẳn vì có thể làm hỏng dữ liệu. A gọi `b.interrupt()` để bật **cờ interrupt** của B; B tự kiểm tra và tự dừng.
 
 | B đang làm gì | Chuyện gì xảy ra |
 | --- | --- |
 | Chặn trong `sleep`, `wait`, `join`, `BlockingQueue.take/poll`... | Method ném `InterruptedException` **và xoá cờ** |
 | Đang tính toán | Không gì cả, tới khi B tự kiểm tra `Thread.currentThread().isInterrupted()` |
 | I/O cổ điển trên socket (`InputStream.read`) | Không phản ứng; phải đóng socket hoặc đặt timeout |
-
-Mẫu worker làm đúng:
 
 ```java
 import java.util.concurrent.*;
@@ -436,14 +436,15 @@ public class Interruption {
 ```
 
 :::pitfall[Bắt `InterruptedException` rồi chỉ `printStackTrace()` là nuốt mất yêu cầu dừng]{level=mid}
-Khi `sleep`/`wait`/`poll` ném `InterruptedException`, JVM đã **xoá cờ interrupt**. `catch` chỉ log rồi đi tiếp thì tín hiệu "hãy dừng" mất: vòng `while (!isInterrupted())` chạy tiếp, `shutdownNow()` không dừng được task, app tắt chậm hoặc treo.
-
-Chỉ có hai cách đúng:
-1. Khai báo `throws InterruptedException`, để caller quyết định.
-2. Không ném tiếp được (ví dụ trong `Runnable.run()`): gọi `Thread.currentThread().interrupt()` để **bật lại cờ**, rồi thoát khỏi việc đang làm.
-
-Tuyệt đối không bọc thành `RuntimeException` mà không bật lại cờ.
+JVM đã **xoá cờ** khi ném exception; chỉ log rồi đi tiếp thì `shutdownNow()` không dừng được task, app tắt chậm hoặc treo. Hai cách đúng: khai báo `throws InterruptedException`, hoặc gọi `Thread.currentThread().interrupt()` để **bật lại cờ** rồi thoát.
 :::
+
+::::deep[Thêm về interrupt]
+- Java không có cách an toàn để "giết" thread: `Thread.stop()` có thể bỏ dở giữa chừng. Thay vào đó là **hợp tác**.
+- Khi `sleep`/`wait`/`poll` ném `InterruptedException`, `catch` chỉ log rồi đi tiếp là tín hiệu "hãy dừng" mất. Nuốt cờ thì vòng `while (!isInterrupted())` chạy tiếp. Cách 1 để caller quyết định; cách 2 dùng khi không ném tiếp được (ví dụ trong `Runnable.run()`).
+- Tuyệt đối không bọc thành `RuntimeException` mà không bật lại cờ.
+- `wait()`/`notifyAll()` là chờ/đánh thức cấp thấp trên monitor của `obj`.
+::::
 
 ## Bài tập
 
@@ -457,11 +458,12 @@ Chính là demo `StartVsRun` ở mục 2. `run()` in `main`; `start()` in `worke
 
 ## Ghi nhớ
 
-- Giải thích được process và thread khác nhau ở bộ nhớ, chi phí tạo, cách giao tiếp.
-- Phân biệt được concurrency với parallelism, biết khi nào thêm thread vô ích.
-- Nói được vì sao `run()` không tạo thread mới và vì sao `start()` lần hai ném exception.
-- Kể được 6 trạng thái và vì sao thread chờ I/O vẫn là RUNNABLE.
-- Biết hai cách xử lý đúng `InterruptedException`.
+- [ ] Process và thread khác nhau ở bộ nhớ, chi phí tạo, cách giao tiếp.
+- [ ] Concurrency khác parallelism; khi nào thêm thread vô ích.
+- [ ] Vì sao `run()` không tạo thread mới, vì sao `start()` lần hai ném exception.
+- [ ] 6 trạng thái; vì sao thread chờ I/O vẫn là RUNNABLE.
+- [ ] Hai cách xử lý đúng `InterruptedException`.
+- [ ] Viết task là `Runnable`/`Callable`, để executor chọn thread.
 
 ## Từ vựng tiếng Anh
 

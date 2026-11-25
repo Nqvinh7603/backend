@@ -9,20 +9,16 @@ series: backend-fundamentals
 tags: [rest-api, pagination, api-versioning, problem-details, http-caching, layered-architecture]
 ---
 
-> **Web and REST APIs** series: [1. The web and HTTP](/en/posts/web-va-rest-api) · **2. REST API design and Spring Boot**
-
-This post moves up from HTTP semantics (safe and idempotent methods, status codes, see [part 1](/en/posts/web-va-rest-api)) to API design. Afterwards you can choose URLs, pagination, versioning, an error format and caching for a production API, pick between REST, gRPC and GraphQL, and lay out the layers of a Spring Boot project. The exercises at the end bootstrap the pet project.
+From HTTP semantics ([part 1](/en/posts/web-va-rest-api)) up to API design: URLs, pagination, versioning, errors, caching, choosing REST/gRPC/GraphQL and layering a Spring Boot project. The exercises at the end bootstrap the pet project.
 
 :::summary
-- Spring Boot = Spring + auto-configuration + starters/BOM + an embedded server. You can still override every default.
-- REST is an architectural style with six constraints; most "REST" APIs stop at Richardson level 2, and almost nobody does HATEOAS.
-- URLs: plural nouns, kebab-case, a `/v1`. JSON naming (snake_case or camelCase) just has to be consistent.
-- Offset pagination slows down on deep pages and duplicates/skips items; cursor (keyset) pagination is stable but can't jump to a page.
-- Where the version lives matters less than the compatibility policy: adding a field is compatible, renaming/removing/retyping is breaking.
+- Spring Boot = Spring + auto-configuration + starters/BOM + an embedded server; every default can be overridden.
+- REST has six constraints; most "REST" APIs stop at Richardson level 2, and almost nobody does HATEOAS.
+- URLs: plural nouns, kebab-case, a `/v1`; JSON naming just has to be consistent.
+- Offset slows down on deep pages and duplicates/skips items; a cursor is stable but can't jump to a page.
+- The compatibility policy matters more than where the version lives: renaming/removing/retyping is breaking.
 - Errors follow RFC 9457 Problem Details; ETag + `If-Match` is optimistic locking over HTTP.
-- Trap #1: returning entities straight from the API (leaked fields, lazy loading, the DB schema becomes the contract). Always go through DTOs.
-
-**Picture it:** an API is a restaurant menu: guests order by the names on the menu (URL + method) without knowing how the kitchen (controller → service → repository) cooks, and a menu change has to be announced in advance (versioning).
+- Trap #1: returning entities straight from the API instead of DTOs.
 :::
 
 ::::sheet
@@ -129,23 +125,15 @@ Switch to `offset`: fetch page 1 (`limit=2&offset=0`), insert a transfer, fetch 
 
 ## 1. Meet Spring Boot
 
-**Key idea:** Spring Boot doesn't replace Spring; it runs Spring underneath, configures itself from the libraries on the classpath, pins library versions and embeds a web server so `java -jar` is enough.
+**Key idea:** Spring Boot runs Spring underneath, configures itself from the classpath, pins versions and embeds a web server.
 
 ### 1.1. Library vs framework
 
-- **Library**: packaged, reusable code. You decide when to call it (Jackson, Guava, Apache Commons).
-- **Framework**: libraries plus rules you have to follow. The core difference is **Inversion of Control**: the framework calls your code. You write a `@GetMapping` method and Spring decides when to invoke it ("Don't call us, we'll call you").
-
-More on IoC in [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection).
+You call a **library** (Jackson, Guava, Apache Commons); a **framework** calls your code (**Inversion of Control**): write a `@GetMapping` and Spring decides when to invoke it. See [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection).
 
 ### 1.2. Spring and Spring Boot
 
-"Classic" Spring meant a lot of configuration: XML, declaring the DispatcherServlet and DataSource by hand, deploying a WAR to an external Tomcat, and picking library versions that happen to work together. Spring Boot removes that grind:
-
-- **Auto-configuration**: if a library is on the classpath and you haven't defined the bean yourself, Boot creates it.
-- **No more dependency conflicts**: starters group dependencies by purpose, the BOM pins versions.
-- **Embedded server**: `java -jar app.jar` and you're running.
-- **Production readiness**: Actuator for health checks and metrics.
+"Classic" Spring meant XML, declaring the DispatcherServlet and DataSource by hand, deploying a WAR to an external Tomcat, and picking library versions that work together. Boot adds auto-configuration, starters/BOM pinning versions, an embedded server (`java -jar app.jar`), Actuator.
 
 ::::deep[Spring Boot underneath: what actually drives each feature]
 | Feature | What actually does it |
@@ -156,32 +144,32 @@ More on IoC in [IoC and Dependency Injection](/en/posts/ioc-va-dependency-inject
 | Production readiness | Actuator: health checks, metrics, info |
 
 Debugging tip: run with `--debug` to print the *condition evaluation report* and see which auto-configurations kicked in and why. How auto-configuration is discovered and switched on, plus the startup lifecycle: [Spring Boot from the inside](/en/posts/spring-boot-auto-configuration-va-vong-doi).
+
+- A library is packaged, reusable code you decide when to call. A framework is libraries plus rules you have to follow; the core difference is IoC ("Don't call us, we'll call you").
 ::::
 
 ## 2. REST
 
-**Key idea:** REST is an architectural style, not a protocol: the system is a set of resources with URLs, and clients exchange representations (JSON) through standard HTTP methods. A production API also needs consistent URLs, pagination, versioning, error format and caching.
+**Key idea:** REST isn't a protocol: resources have URLs, and clients exchange representations (JSON) through standard HTTP methods.
 
 ### 2.1. What is an API
 
-An **API** (Application Programming Interface) is a contract between two pieces of software: how to call it (protocol, address), what to send, what comes back and how errors look. Think of a TV remote: you press a button without knowing the circuitry.
+An **API** is a contract between two pieces of software: how to call it, what to send, what comes back, how errors look.
 
 ### 2.2. What is REST
 
-**REST** (Representational State Transfer) is an **architectural style** described by Roy Fielding in 2000. The system is modelled as **resources** (data or functionality), each identified by a URL. Clients manipulate them by exchanging **representations** (JSON, XML...) through a small, uniform set of operations. The goals: simplicity, low overhead, scalability.
+**REST** is an architectural style described by Roy Fielding in 2000.
 
 ### 2.3. The six REST constraints
 
-1. **Client-Server**: separate the UI from storage and processing so each side evolves on its own.
-2. **Stateless**: each request carries everything the server needs (token, parameters); the server keeps no client session between requests. That lets you add instances behind a load balancer without sticky sessions (pinning a client to one instance).
-3. **Cacheable**: a response says whether it can be cached and for how long, e.g. `Cache-Control: max-age=3600`.
-4. **Uniform Interface**: every resource is accessed the same way: identified by a URI, manipulated through representations, with self-descriptive messages (method, content type, status) and HATEOAS (responses link to the next possible actions).
-5. **Layered System**: the client can't tell whether it's talking to the origin server or to a CDN, load balancer or API gateway in between.
-6. **Code on Demand** (the only optional constraint): the server may send code for the client to run, such as JavaScript.
+**Client-Server**, **Stateless** (each request carries everything needed), **Cacheable**, **Uniform Interface**, **Layered System**, and **Code on Demand** (the only optional one).
 
-"Stateless" is about *conversation* state; business state still lives in the database. It doesn't force JWTs on you either: sessions kept in Redis scale horizontally too. The two are compared, with JWT pitfalls such as revocation and refresh tokens, in [Authentication: session cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt).
+Most "REST" APIs stop at level 2 of the **Richardson Maturity Model** (proper methods and status codes); very few do HATEOAS.
 
-Most "REST" APIs stop at level 2 of the **Richardson Maturity Model**; very few do HATEOAS. Say so in an interview.
+::::deep[More on APIs, REST, statelessness and Richardson]
+- An API is like a TV remote: you press a button without knowing the circuitry. REST (Representational State Transfer) models the system as **resources** (data or functionality), each identified by a URL; clients exchange **representations** (JSON, XML...) through a small, uniform set of operations. The goals: simplicity, low overhead, scalability.
+- Client-Server: separate the UI from storage and processing so each side evolves on its own. Stateless: token and parameters travel in the request, the server keeps no client session between requests, so you can add instances behind a load balancer without sticky sessions (pinning a client to one instance). Cacheable: a response says whether it can be cached and for how long, e.g. `Cache-Control: max-age=3600`. Uniform Interface: every resource is accessed the same way, identified by a URI, manipulated through representations; self-descriptive messages carry method, content type, status; HATEOAS means responses link to the next possible actions. Layered System: the client can't tell whether it's talking to the origin server or to a CDN, load balancer or API gateway. Code on Demand: the server may send code for the client to run, such as JavaScript.
+- "Stateless" is about *conversation* state; business state still lives in the database. It doesn't force JWTs: sessions in Redis scale horizontally too. The comparison and JWT pitfalls (revocation, refresh tokens) are in [Authentication: session cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt). Say the level-2 point out loud in an interview.
 
 | Level | What it means |
 | --- | --- |
@@ -189,10 +177,9 @@ Most "REST" APIs stop at level 2 of the **Richardson Maturity Model**; very few 
 | 1 | Multiple resources with their own URLs |
 | 2 | Proper HTTP methods and status codes |
 | 3 | Hypermedia (HATEOAS) |
+::::
 
 ### 2.4. REST APIs and URL anatomy
-
-A REST API is a set of endpoints (URLs) that applies REST over HTTP.
 
 ```
 https://api.example.com:8443/api/v1/courses?category=java&page=0&size=20#reviews
@@ -200,41 +187,36 @@ https://api.example.com:8443/api/v1/courses?category=java&page=0&size=20#reviews
 scheme      domain      port      path               query                fragment
 ```
 
-- **Scheme**: the protocol, `http` or `https`.
-- **Domain (host)**: a name instead of an IP; DNS resolves it.
-- **Port**: omitted means 80 (http) or 443 (https).
-- **Path**: where the resource lives.
-- **Query parameters**: optional extras (filtering, sorting, pagination).
-
 :::til[The URL fragment is never sent to the server]{level=junior}
-The fragment (the part after `#`) points to a part of the resource. **It is never sent to the server**; the browser handles it.
+The part after `#` points to a part of the resource; the browser handles it and **never sends it to the server**.
 :::
 
 ### 2.5. JSON
 
-JSON is a text format for structured data (objects, arrays, strings, numbers, booleans, null). Alternatives: XML, YAML, or binary formats such as Protobuf and Avro. REST APIs usually declare JSON with `Content-Type: application/json` and `Accept: application/json`.
+Instants are RFC 3339 strings in UTC, plain dates are `"2023-10-01"`.
 
 :::pitfall[A long id above 2^53 gets rounded in JavaScript]{level=mid}
-JavaScript numbers are 64-bit doubles, so a `long` id above 2^53 gets rounded in the frontend. Serialize Snowflake-style ids as strings. For money, use `BigDecimal` or an integer amount in the smallest unit (cents), never `double`.
+JavaScript numbers are 64-bit doubles: serialize Snowflake-style `long` ids as strings. For money, use `BigDecimal` or an integer amount in the smallest unit, never `double`.
 :::
 
-Dates and times need a convention too: instants as RFC 3339 strings in UTC (`"2023-09-25T09:20:52.342Z"`), plain dates as `"2023-10-01"`, and never let Jackson turn a `LocalDate` into the array `[2023,10,1]`. Real Jackson output for each configuration, plus the traps when reading an `OffsetDateTime`, is in [Storing dates and times in PostgreSQL, MySQL and JSON](/en/posts/luu-ngay-gio-trong-database-va-json).
+::::deep[URL and JSON details]
+- A REST API is a set of endpoints (URLs) that applies REST over HTTP. The scheme is `http` or `https`; the domain (host) is a name instead of an IP, resolved by DNS; an omitted port means 80 (http) or 443 (https); the path is where the resource lives; query parameters are optional extras (filtering, sorting, pagination).
+- JSON is a text format for objects, arrays, strings, numbers, booleans, null. Alternatives: XML, YAML, or binary formats such as Protobuf and Avro. REST APIs declare JSON with `Content-Type: application/json` and `Accept: application/json`. Money in cents.
+- Dates: e.g. `"2023-09-25T09:20:52.342Z"`; never let Jackson turn a `LocalDate` into the array `[2023,10,1]`. Real Jackson output for each configuration, plus the traps when reading an `OffsetDateTime`, is in [Storing dates and times in PostgreSQL, MySQL and JSON](/en/posts/luu-ngay-gio-trong-database-va-json).
+::::
 
 ### 2.6. URL conventions
 
-- **Nouns, not verbs**: the HTTP method is already the verb. `POST /orders`, not `POST /createOrder`.
-- **Plural nouns**: `/users`, `/users/34`. The collection and its items share one root.
-- **Version it**: `/api/v1/...`.
-- **kebab-case in paths** (also called "slug-case"): `/course-categories`. URLs can be case-sensitive, so lowercase with hyphens is safest.
-- **snake_case in JSON bodies**: *this post's convention*, not a REST rule. Google and many Java shops use camelCase; Stripe and GitHub use snake_case. What matters is **consistency across the whole system**. Jackson: `spring.jackson.property-naming-strategy=SNAKE_CASE`.
+Plural nouns (`POST /orders`, not `POST /createOrder`; `/users/34`), a `/api/v1/...`, kebab-case in paths (`/course-categories`), consistent JSON naming (this post uses snake_case). A non-CRUD action becomes a sub-resource: `POST /v1/orders/145/cancel`. For sorting, use `sort=price,-name`, not `+price`.
 
 :::tradeoff[Soft delete with DELETE or PATCH a status]{level=mid}
-Using `DELETE /users/34` to *disable* a user (a soft delete) is fine if, from the client's point of view, the resource disappears (a later GET returns 404). If disabled users must still be readable, `PATCH /users/34` with `{"status": "DISABLED"}` is more honest.
+`DELETE /users/34` if the resource "disappears" for the client (a later GET returns 404); if disabled users must stay readable, `PATCH /users/34` with `{"status": "DISABLED"}`.
 :::
 
-A non-CRUD action becomes a sub-resource: `POST /v1/orders/145/cancel`. For sorting, use `sort=price,-name`, not `+price`.
-
 ::::deep[URL examples and two common bugs in sort examples]
+- The HTTP method is already the verb. The collection and its items share one root (`/users`). kebab-case is also called "slug-case"; URLs can be case-sensitive, so lowercase with hyphens is safest.
+- snake_case in JSON bodies is *this post's convention*, not a REST rule. Google and many Java shops use camelCase; Stripe and GitHub use snake_case. Jackson: `spring.jackson.property-naming-strategy=SNAKE_CASE`.
+
 | Action | Request |
 | --- | --- |
 | Create an order | `POST /order-service/v1/orders` |
@@ -254,12 +236,12 @@ A second bug: `/users?sort=+price,-name?offset=0&limit=10` contains **two `?`**.
 ### 2.7. Pagination
 
 :::tradeoff[Offset vs cursor (keyset) pagination]{level=senior}
-The two common styles are `page/size` and `offset/limit`; both are **offset pagination** and translate to `LIMIT 10 OFFSET 1000` in SQL. The problems:
-
-- The database still reads and throws away the first 1000 rows, so deep pages get slower and slower.
-- Rows inserted or deleted between two calls cause items to be duplicated or skipped.
-
-**Cursor (keyset) pagination** remembers where the previous page ended:
+| | Offset (`LIMIT 10 OFFSET 1000`) | Cursor/keyset |
+| --- | --- | --- |
+| Jump to any page | Yes | No |
+| Deep-page performance | Degrades | Stable |
+| Stable while data changes | Duplicates/skips | Stable |
+| Good fit | Small admin tables | Feeds, infinite scroll, public APIs |
 
 ```sql
 -- Next page after the last item with (created_at, id) = ('2026-11-01 10:00', 981)
@@ -270,23 +252,26 @@ ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
 
-With an index on `(created_at, id)` every page is equally fast; the price is that you can't jump straight to "page 37". The response returns a `next_cursor` (often base64 of the last values) for the client to send back.
-
-| | Offset | Cursor/keyset |
-| --- | --- | --- |
-| Jump to any page | Yes | No |
-| Deep-page performance | Degrades | Stable |
-| Stable while data changes | Duplicates/skips | Stable |
-| Good fit | Small admin tables | Feeds, infinite scroll, public APIs |
-
-Always **cap `size`** (say, 100) so a client can't pull the whole table.
+Always **cap `size`** (say, 100).
 :::
 
-[Advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao) takes this further at scale: the conditions a cursor needs to be correct and tamper-proof, the deferred join for when you must use `OFFSET`, whitelisting sort fields, and a strict definition of safe and idempotent for each method.
+::::deep[Pagination details]
+- `page/size` and `offset/limit` are both **offset pagination**: the database still reads and throws away the first 1000 rows; rows inserted or deleted between two calls cause items to be duplicated or skipped.
+- A cursor remembers where the previous page ended. With an index on `(created_at, id)` every page is equally fast. The response returns a `next_cursor` (often base64 of the last values) for the client to send back. Capping `size` stops a client pulling the whole table.
+- [Advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao) takes this further at scale: the conditions a cursor needs to be correct and tamper-proof, the deferred join for when you must use `OFFSET`, whitelisting sort fields, and a strict definition of safe and idempotent for each method.
+::::
 
 ### 2.8. Versioning
 
 :::tradeoff[API versioning: URI, header, media type or query]{level=senior}
+URI (`/api/v1/users`) is the most common: obvious, easy to route and cache. The **compatibility policy** matters more: adding fields/endpoints is compatible; renaming, removing, retyping or changing meaning is breaking; retire versions with the `Deprecation` and `Sunset` headers.
+:::
+
+:::til[Spring Framework 7 has built-in API versioning]{level=mid}
+Spring Framework 7 / Spring Boot 4 add first-class versioning (`@GetMapping(version = "1.1")` plus a path/header/media-type strategy). Before that you rolled your own with path prefixes.
+:::
+
+::::deep[Four ways to version]
 | Approach | Example | Pros | Cons |
 | --- | --- | --- | --- |
 | URI | `/api/v1/users` | Obvious, easy to route and cache | "Not pure REST": one resource, two URIs |
@@ -294,20 +279,12 @@ Always **cap `size`** (say, 100) so a client can't pull the whole table.
 | Media type | `Accept: application/vnd.example.v2+json` | Closest to the spirit of HTTP | Complex, rarely used |
 | Query | `?version=2` | Simple | Easily confused with filters |
 
-URI versioning is the most common choice and the one this post uses. The **compatibility policy** matters more:
-
-- Adding fields or endpoints: compatible (clients must ignore unknown fields).
-- Renaming, removing, retyping or changing meaning: a breaking change, needs a new version.
-- Retiring an old version: announce it with the `Deprecation` and `Sunset` headers.
-:::
-
-:::til[Spring Framework 7 has built-in API versioning]{level=mid}
-Spring Framework 7 / Spring Boot 4 add first-class versioning (`@GetMapping(version = "1.1")` plus a path/header/media-type strategy). Before that you rolled your own with path prefixes.
-:::
+URI versioning is the one this post uses. Adding fields means clients must ignore unknown fields; a breaking change needs a new version.
+::::
 
 ### 2.9. A consistent error format
 
-Don't let every controller invent its own error shape. **RFC 9457 Problem Details** (which replaces RFC 7807) defines an error body served as `Content-Type: application/problem+json`:
+**RFC 9457 Problem Details** (which replaces RFC 7807), served as `Content-Type: application/problem+json`:
 
 ```json
 {
@@ -319,8 +296,6 @@ Don't let every controller invent its own error shape. **RFC 9457 Problem Detail
   "trace_id": "a1b2c3d4"
 }
 ```
-
-Spring 6+ ships `ProblemDetail` and `ErrorResponseException`:
 
 ```java
 @RestControllerAdvice
@@ -346,15 +321,16 @@ public class ApiExceptionHandler {
 }
 ```
 
-Never put stack traces or SQL in a response; that's free reconnaissance for an attacker. Log the details server-side and return a `trace_id` to look them up.
+Log the details server-side; the response only carries a `trace_id`.
 
 ### 2.10. Caching with HTTP headers
 
-- `Cache-Control: max-age=3600`: may be cached for 3600 seconds.
-- `no-cache`: may be stored but **must be revalidated** with the server before use. `no-store`: **must not be stored at all** (sensitive data).
-- `private` (browser only) vs `public` (CDNs and proxies too). Anything user-specific must be `private` or `no-store`.
-- **ETag + If-None-Match**: an ETag is a "version number" for a response. The server sends `ETag: "v7"`, next time the client sends `If-None-Match: "v7"`; if nothing changed, the server answers `304 Not Modified` with no body.
-- **ETag + If-Match** for writes: the client sends a `PUT` with `If-Match: "v7"`; if someone else already moved it to v8, the server answers `412 Precondition Failed`. That's **optimistic locking over HTTP**, and it maps onto JPA's `@Version` (see [ORM and JPA](/en/posts/orm-va-jpa)).
+| Header | Meaning |
+| --- | --- |
+| `no-cache` / `no-store` | May be stored but **must be revalidated** / **must not be stored** |
+| `private` / `public` | Browser only / CDNs too |
+| ETag + `If-None-Match` | Unchanged means `304 Not Modified` |
+| ETag + `If-Match` on writes | Changed by someone else means `412 Precondition Failed`: **optimistic locking over HTTP** |
 
 ```java
 @GetMapping("/v1/courses/{id}")
@@ -368,16 +344,20 @@ ResponseEntity<CourseResponse> get(@PathVariable long id) {
 ```
 
 :::pitfall[ShallowEtagHeaderFilter doesn't save CPU or database work]{level=senior}
-Spring's `ShallowEtagHeaderFilter` derives the ETag from a hash of the body. It saves bandwidth but **not** CPU or database work, because the server still builds the whole response before hashing it.
+It hashes the body after the response is fully built: it saves bandwidth, **not** CPU or database work.
 :::
+
+::::deep[More on errors and caching]
+- Never put stack traces or SQL in a response. Don't let every controller invent its own error shape. Spring 6+ ships `ProblemDetail` and `ErrorResponseException`. Stack traces or SQL in a response are free reconnaissance for an attacker.
+- Anything user-specific must be `private` or `no-store`. `Cache-Control: max-age=3600`: may be cached for 3600 seconds. `no-store` is for sensitive data. `public` means CDNs and proxies too.
+- An ETag is a "version number" for a response: the server sends `ETag: "v7"`, next time the client sends `If-None-Match: "v7"`; unchanged means 304 with no body.
+- On writes: the client sends a `PUT` with `If-Match: "v7"`; if someone already moved it to v8, it's 412. It maps onto JPA's `@Version` (see [ORM and JPA](/en/posts/orm-va-jpa)).
+- Spring's `ShallowEtagHeaderFilter` derives the ETag from a hash of the body.
+::::
 
 ## 3. REST vs SOAP, gRPC and GraphQL
 
 **Key idea:** REST for public APIs and frontends; gRPC for internal services that need speed; GraphQL when many client types need different data; SOAP when you're forced to integrate with a legacy system.
-
-- **SOAP**: an XML messaging protocol with strict standards (WSDL); heavy, and hard to cache because everything is POST.
-- **gRPC**: RPC over HTTP/2 with Protobuf (binary) and bidirectional streaming, but browsers need gRPC-Web or a proxy.
-- **GraphQL**: one endpoint where clients pick their fields, avoiding over/under-fetching (getting too much or too little data), but hard to cache and prone to N+1 in resolvers.
 
 ::::deep[Full comparison table: REST, SOAP, gRPC, GraphQL]
 | | REST | SOAP | gRPC | GraphQL |
@@ -393,12 +373,12 @@ Spring's `ShallowEtagHeaderFilter` derives the ETag from a hash of the body. It 
 ::::
 
 :::tradeoff[When to pick REST, gRPC, GraphQL or SOAP]{level=senior}
-**REST for public APIs and frontends**, **gRPC for performance-sensitive internal services**, **GraphQL when many client types need different shapes of data** (often as a Backend-for-Frontend), **SOAP when you have to integrate with something that already speaks it**.
+SOAP is heavy and hard to cache because everything is POST; gRPC (HTTP/2 + Protobuf) needs gRPC-Web or a proxy for browsers; GraphQL avoids over/under-fetching (getting too much or too little data) but is hard to cache, prone to N+1 in resolvers, and often used as a Backend-for-Frontend.
 :::
 
 ## 4. Spring Boot project structure
 
-**Key idea:** split controller → service → repository, one job per layer, and expose only DTOs. As the project grows, consider packaging by feature and enforcing dependency rules with a tool.
+**Key idea:** controller → service → repository, one job per layer, expose only DTOs.
 
 ### 4.1. Layers
 
@@ -410,13 +390,17 @@ flowchart LR
   RP -->|SQL| DB[(Database)]
 ```
 
-- **Controller**: receives requests, validates input, calls the service, returns the response. No business logic.
-- **DTO** (Data Transfer Object): carries data between layers and to the outside world. Java 17+ `record`s keep DTOs compact.
-- **Service**: business logic, transaction boundaries (`@Transactional`).
-- **Repository**: queries and data manipulation.
-- **Entity**: a class mapped to a table.
+DTOs (Java 17+ `record`s) are the only thing that leaves; the service holds `@Transactional`. Don't return entities: you'd leak sensitive fields (password hashes), hit lazy-loading errors and infinite loops when serializing bidirectional relationships, and tie the API to the database schema.
 
-Don't return entities directly: you'd leak sensitive fields (password hashes), hit lazy-loading errors and infinite loops when serializing bidirectional relationships, and tie your API to the database schema.
+::::deep[What each layer does]
+| Part | Job |
+| --- | --- |
+| Controller | Receives requests, validates input, calls the service, returns the response; no business logic |
+| DTO | Carries data between layers and to the outside world |
+| Service | Business logic, transaction boundaries |
+| Repository | Queries and data manipulation |
+| Entity | A class mapped to a table |
+::::
 
 ### 4.2. Supporting packages
 
@@ -434,7 +418,7 @@ Besides the main layers there are `model`, `util`, `constant`, `exception`, `con
 ::::
 
 :::tradeoff[Package-by-layer vs package-by-feature]{level=mid}
-The above is **package-by-layer**. As a project grows, many teams move to **package-by-feature**: `course/`, `enrollment/`, `payment/`, each with its own controller, service and repository. Related code stays together, and `package-private` hides internals. Enforce layer rules (a controller must not call a repository directly) with ArchUnit or Spring Modulith instead of relying on code review.
+As projects grow, many teams move from layers to **package-by-feature** (`course/`, `enrollment/`, `payment/`), each with its own controller, service and repository: related code stays together, `package-private` hides internals. Enforce layer rules (a controller must not call a repository directly) with ArchUnit or Spring Modulith instead of relying on code review.
 :::
 
 ## Exercises
@@ -594,11 +578,12 @@ Delete the `.gitkeep` once a package has real Java files in it.
 
 ## Remember
 
-- Explain what Spring Boot adds to Spring, and how to see which auto-configurations were applied.
-- Name the six REST constraints and why "stateless" doesn't mean the app has no database.
-- Know when to use offset vs cursor pagination, and write the keyset SQL.
-- Tell a compatible change from a breaking one, and how to retire an old version.
-- Explain `no-cache` vs `no-store`, and how an ETag serves both 304s and optimistic locking.
+- [ ] What Spring Boot adds to Spring; see enabled auto-config with `--debug`.
+- [ ] The six REST constraints; "stateless" still has a database.
+- [ ] Offset or cursor; write the keyset SQL.
+- [ ] Which changes are breaking; how to retire an old version.
+- [ ] `no-cache` vs `no-store`; ETag for both 304s and optimistic locking.
+- [ ] Never return entities directly; always go through DTOs.
 
 ## Useful phrases for interviews
 

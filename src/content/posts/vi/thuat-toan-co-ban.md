@@ -9,18 +9,16 @@ series: backend-fundamentals
 tags: [big-o, time-complexity, insertion-sort, bubble-sort, selection-sort, stable-sort]
 ---
 
-> Cụm bài **Thuật toán cơ bản**: **1. Big-O và sắp xếp O(n²)** · [2. Đệ quy và tìm kiếm nhị phân](/posts/de-quy-va-tim-kiem-nhi-phan) · [3. Merge sort, quick sort](/posts/thuat-toan-co-ban-phan-2)
-
-Hai đoạn code cùng đúng có thể chênh nhau từ vài mili giây tới cả tiếng với một triệu bản ghi. Đọc xong, bạn đọc được Big-O từ code, ước lượng được code có chạy kịp không, và nắm ba thuật toán sắp xếp insertion, bubble, selection. Không cần đọc gì trước; [phần 2](/posts/de-quy-va-tim-kiem-nhi-phan) là đệ quy, tìm kiếm nhị phân và vài bài kinh điển, [phần 3](/posts/thuat-toan-co-ban-phan-2) là merge sort, quick sort và cách Java thực sự sắp xếp, còn cấu trúc dữ liệu nằm ở [Cấu trúc dữ liệu](/posts/cau-truc-du-lieu).
+Hai đoạn code cùng đúng có thể chênh nhau từ vài mili giây tới cả tiếng với một triệu bản ghi. Bài này đọc Big-O từ code, ước lượng chạy kịp không, và đi qua ba thuật toán sắp xếp cơ bản. [Phần 2](/posts/de-quy-va-tim-kiem-nhi-phan) là đệ quy và tìm kiếm nhị phân, [phần 3](/posts/thuat-toan-co-ban-phan-2) là merge sort, quick sort và cách Java sắp xếp; cấu trúc dữ liệu ở [Cấu trúc dữ liệu](/posts/cau-truc-du-lieu).
 
 :::summary
 - Big-O là cận trên của tốc độ tăng chi phí theo `n`: bỏ hằng số, chỉ giữ số hạng tăng nhanh nhất.
-- Đọc từ code: khối nối tiếp thì **cộng**, khối lồng nhau thì **nhân**, vòng chạy số lần cố định là hằng số, mỗi bước chia đôi là O(log n).
-- Phép thử nhân đôi: `n` gấp đôi thì O(n) gấp đôi, O(n²) gấp bốn, O(log n) chỉ thêm một bước.
+- Đọc từ code: nối tiếp thì **cộng**, lồng nhau thì **nhân**, vòng số lần cố định là hằng số, chia đôi mỗi bước là O(log n).
+- Phép thử nhân đôi: `n` gấp đôi thì O(n) gấp đôi, O(n²) gấp bốn, O(log n) thêm một bước.
 - Java làm khoảng 10⁸ phép đơn giản mỗi giây: O(n²) với `n = 10⁶` mất cỡ 3 tiếng.
-- Insertion và bubble sort là stable; selection sort không stable nhưng chỉ swap tối đa n - 1 lần.
+- Insertion và bubble sort stable; selection sort không stable nhưng chỉ swap tối đa n - 1 lần.
 - Chọn một trong ba thì chọn insertion sort: gần O(n) với dữ liệu gần sắp xếp, JDK dùng nó cho đoạn ngắn.
-- Bẫy số 1: selection sort viết sai so với `a[i]` thay vì `a[min]`, nên sắp xếp sai.
+- Bẫy số 1: selection sort so với `a[i]` thay vì `a[min]`, nên sắp xếp sai.
 
 **Hình dung:** Big-O giống hỏi "thêm khách thì bếp vất vả thêm bao nhiêu", không phải "nấu một món mất mấy phút".
 :::
@@ -99,34 +97,27 @@ Cần chọn thì chọn **insertion sort**: gần O(n) với dữ liệu gần 
 
 ## 1. Độ phức tạp của thuật toán
 
-**Ý chính:** độ phức tạp đo chi phí tăng thế nào khi đầu vào `n` lớn lên, bằng cách đếm số bước chứ không đo giây. Big-O là cách viết gọn tốc độ tăng đó.
+**Ý chính:** đếm số bước chứ không đo giây, vì giây phụ thuộc máy, JIT, dữ liệu; Big-O viết gọn tốc độ tăng của số bước.
 
 ### 1.1. Khái niệm
 
-Không đo bằng giây vì kết quả phụ thuộc máy, JIT, dữ liệu. Có hai loại:
-
-- **Time complexity** (độ phức tạp thời gian): số phép tính cơ bản, đếm qua số vòng lặp, số lần so sánh, số lần gán...
-- **Space complexity** (độ phức tạp không gian): lượng bộ nhớ thuật toán cấp phát thêm.
-
-Hay gặp định nghĩa space "không tính input và output". Cách đếm đó gọi chính xác là **auxiliary space** (bộ nhớ phụ). Khi bị hỏi "space complexity", nên hỏi lại hoặc nói rõ mình tính auxiliary space. Ví dụ merge sort cần O(n) bộ nhớ phụ, insertion sort chỉ cần O(1).
+**Time complexity** đếm phép tính cơ bản (vòng lặp, so sánh, gán); **space complexity** đếm bộ nhớ cấp phát thêm. Định nghĩa space "không tính input và output" thật ra là **auxiliary space**: merge sort cần O(n), insertion sort chỉ O(1).
 
 ### 1.2. Ký hiệu Big-O
 
-**Ý chính:** `O(f(n))` nghĩa là với `n` đủ lớn, chi phí không vượt quá `c · f(n)` với một hằng số `c` nào đó. Hai quy tắc: bỏ hằng số, chỉ giữ số hạng tăng nhanh nhất.
-
-- **Bỏ hằng số:** `3n + 5` thành `O(n)`; `n²/2` thành `O(n²)`.
-- **Giữ số hạng lớn nhất:** `n² + 100n + 7` thành `O(n²)`.
+`O(f(n))`: với `n` đủ lớn, chi phí không vượt `c · f(n)`. **Bỏ hằng số** (`3n + 5` thành `O(n)`, `n²/2` thành `O(n²)`) và **giữ số hạng lớn nhất** (`n² + 100n + 7` thành `O(n²)`).
 
 ::::deep[Ω, Θ, best/average/worst case và amortized]
 Hai ký hiệu hay bị hỏi kèm: **Ω (Omega)** là cận dưới, **Θ (Theta)** là cận chặt (vừa trên vừa dưới). Ngoài đời mọi người nói "Big-O" nhưng ý là Θ của trường hợp xấu nhất.
 
 - **Best / average / worst case**: chi phí của một lần chạy với các loại đầu vào. Insertion sort tốt nhất O(n) khi mảng đã sắp xếp, xấu nhất O(n²) khi mảng ngược.
 - **Amortized** (khấu hao): chi phí trung bình qua một chuỗi thao tác. `ArrayList.add` là O(1) amortized dù thỉnh thoảng phải resize.
+- Khi bị hỏi "space complexity", nên hỏi lại hoặc nói rõ mình tính auxiliary space.
 ::::
 
 ### 1.3. Ví dụ xác định Big-O
 
-**Ý chính:** mỗi phép gán là O(1); khối chạy nối tiếp thì cộng, khối lồng nhau thì nhân, rồi bỏ hằng số.
+Mỗi phép gán là O(1); rồi cộng, nhân, bỏ hằng số.
 
 | Dạng code | Tính | Kết quả |
 | --- | --- | --- |
@@ -137,9 +128,7 @@ Hai ký hiệu hay bị hỏi kèm: **Ω (Omega)** là cận dưới, **Θ (Thet
 | 5. Vòng 10 lần, nối tiếp vòng `20·n` lần | `10c + 20cn` | O(n) |
 | 6. Mỗi bước bỏ một nửa | `n / 2^k = 1` nên `k = log₂ n` | O(log n) |
 
-O(1) gọi là **hằng số**: thời gian không phụ thuộc kích thước đầu vào. Công thức cần nhớ: `1 + 2 + ... + n = n(n+1)/2`.
-
-Cơ số của log không quan trọng trong Big-O vì `log₂ n = log₁₀ n / log₁₀ 2`, chỉ khác một hằng số.
+Nhớ `1 + 2 + ... + n = n(n+1)/2`. Cơ số log không quan trọng: `log₂ n = log₁₀ n / log₁₀ 2`, chỉ khác hằng số.
 
 ::::deep[Code của 6 ví dụ và hai cách minh hoạ O(log n)]
 
@@ -200,29 +189,32 @@ static long powerOfTwoExponent(long a, int k) {
 ```
 
 Bài tập 1 ở [phần 2 về đệ quy](/posts/de-quy-va-tim-kiem-nhi-phan) có cách tính `xⁿ` cho `n` bất kỳ.
+
+O(1) gọi là **hằng số**: thời gian không phụ thuộc kích thước đầu vào.
 ::::
 
 ### 1.4. So sánh các mức độ phức tạp
 
-**Ý chính:** O(n log n) là ngưỡng thường chấp nhận được với `n = 10⁶`; O(n²) chỉ ổn tới khoảng `n = 10⁴`; hàm mũ và giai thừa chỉ chạy nổi với `n` rất nhỏ.
+O(n log n) chấp nhận được với `n = 10⁶`; O(n²) chỉ ổn tới khoảng `n = 10⁴`.
 
-| Big-O | Tên | n = 10³ | n = 10⁶ | Ví dụ |
-| --- | --- | --- | --- | --- |
-| O(1) | hằng số | 1 | 1 | truy cập `a[i]`, `HashMap.get` trung bình |
-| O(log n) | logarit | ~10 | ~20 | tìm kiếm nhị phân, thao tác trên `TreeMap` |
-| O(n) | tuyến tính | 10³ | 10⁶ | duyệt mảng, tìm kiếm tuyến tính |
-| O(n log n) | tuyến tính-logarit | ~10⁴ | ~2·10⁷ | merge sort, `Arrays.sort` |
-| O(n²) | bình phương | 10⁶ | 10¹² | bubble/insertion/selection sort |
-| O(n³) | bậc ba | 10⁹ (vài giây) | 10¹⁸, không khả thi | ba vòng lặp lồng nhau, nhân hai ma trận n×n theo cách thông thường, Floyd–Warshall |
-| O(2ⁿ) | hàm mũ | không khả thi | không khả thi | Fibonacci đệ quy thuần, duyệt mọi tập con |
-| O(n!) | giai thừa | không khả thi | không khả thi | duyệt mọi hoán vị |
+| Big-O | Tên | n = 10³ | n = 10⁶ |
+| --- | --- | --- | --- |
+| O(1) | hằng số | 1 | 1 |
+| O(log n) | logarit | ~10 | ~20 |
+| O(n) | tuyến tính | 10³ | 10⁶ |
+| O(n log n) | tuyến tính-logarit | ~10⁴ | ~2·10⁷ |
+| O(n²) | bình phương | 10⁶ | 10¹² |
+| O(n³) | bậc ba | 10⁹ (vài giây) | 10¹⁸, không khả thi |
+| O(2ⁿ) | hàm mũ | không khả thi | không khả thi |
+| O(n!) | giai thừa | không khả thi | không khả thi |
 
 :::til[Java làm được khoảng 10⁸ phép tính đơn giản mỗi giây]{level=junior}
-Với `n = 10⁶`, O(n²) là 10¹² phép, khoảng 3 tiếng; O(n log n) chỉ cỡ 0,2 giây. Ước lượng nhanh như vậy giúp loại ngay một hướng giải khi phỏng vấn.
+`n = 10⁶`: O(n²) là 10¹² phép, khoảng 3 tiếng; O(n log n) chỉ cỡ 0,2 giây. Ước lượng vậy loại ngay một hướng giải khi phỏng vấn.
 :::
 
-**Phép thử nhân đôi.** Hỏi: *dữ liệu tăng gấp đôi thì chi phí tăng bao nhiêu?*
+**Phép thử nhân đôi:** `n` gấp đôi thì O(log n) thêm **một bước**, O(n) gấp đôi, O(n²) gấp **bốn**, O(2ⁿ) **bình phương**. Đo thật mà thời gian tăng khoảng 4 lần thì gần như chắc có vòng lồng O(n²).
 
+::::deep[Bảng phép thử nhân đôi và nhóm O(n³), O(2ⁿ), O(n!)]
 | Big-O | Khi `n` gấp đôi, chi phí... | Ví dụ với `n` từ 1 000 lên 2 000 |
 | --- | --- | --- |
 | O(1) | không đổi | 1 → 1 |
@@ -232,21 +224,28 @@ Với `n = 10⁶`, O(n²) là 10¹² phép, khoảng 3 tiếng; O(n log n) chỉ
 | O(n²) | gấp **bốn** | 10⁶ → 4·10⁶ |
 | O(2ⁿ) | **bình phương** (2²ⁿ = (2ⁿ)²) | không khả thi ngay từ đầu |
 
-Dùng được cả khi đo thật: chạy với `n` và `2n`, thời gian tăng khoảng 4 lần thì gần như chắc có một vòng lặp lồng O(n²) đâu đó.
+Ví dụ từng mức:
 
-::::deep[Ghi chú về nhóm O(n³), O(2ⁿ), O(n!)]
+- O(1): truy cập `a[i]`, `HashMap.get` trung bình.
+- O(log n): tìm kiếm nhị phân, thao tác trên `TreeMap`.
+- O(n): duyệt mảng, tìm kiếm tuyến tính.
+- O(n log n): merge sort, `Arrays.sort`.
+- O(n²): bubble/insertion/selection sort.
+- O(n³): ba vòng lặp lồng nhau, nhân hai ma trận n×n theo cách thông thường, Floyd–Warshall.
+- O(2ⁿ): Fibonacci đệ quy thuần, duyệt mọi tập con.
+- O(n!): duyệt mọi hoán vị.
+
+Phép thử nhân đôi hỏi: dữ liệu gấp đôi thì chi phí tăng bao nhiêu? Đo thật: chạy với `n` và `2n`.
+
 - Ở `n = 10³`, O(n³) còn chạy được trong vài giây, nhưng `n` lên 10⁴ là thành 10¹², vài tiếng.
 - O(2ⁿ) thường gặp ở thuật toán quay lui (backtracking) không cắt nhánh; O(n!) ở bài sinh mọi hoán vị. Cả hai chỉ chạy nổi với `n` rất nhỏ: cỡ 20–25 cho 2ⁿ, cỡ 10–12 cho n!.
 ::::
 
 ## 2. Các thuật toán sắp xếp cơ bản
 
-**Ý chính:** ba thuật toán đều O(n²), khác nhau ở trường hợp tốt nhất, tính stable và số lần swap. Học chúng để có chiến lược giải bài và hiểu `sort` của thư viện, không phải để dùng thay `Arrays.sort`.
+**Ý chính:** cả ba đều O(n²), khác nhau ở trường hợp tốt nhất, tính stable và số lần swap; học để có chiến lược giải bài, không phải để thay `Arrays.sort`.
 
-Hai khái niệm cần biết trước:
-
-- **Stable (ổn định):** hai phần tử có khoá bằng nhau giữ nguyên thứ tự tương đối như ban đầu.
-- **In-place (tại chỗ):** chỉ cần O(1) bộ nhớ phụ.
+**Stable**: phần tử khoá bằng nhau giữ thứ tự ban đầu. **In-place**: chỉ cần O(1) bộ nhớ phụ.
 
 ::::deep[Vì sao phải học sắp xếp khi đã có `Arrays.sort`]
 Có ba lý do:
@@ -260,7 +259,7 @@ Lý do thứ tư cho người làm backend: hiểu **stable** và **in-place** g
 
 ### 2.1. Insertion sort (sắp xếp chèn)
 
-**Ý chính:** giữ đoạn đầu mảng luôn đã sắp xếp; mỗi bước lấy phần tử kế tiếp và chèn vào đúng chỗ trong đoạn đó, giống xếp bài khi bốc từng lá.
+Giữ đoạn đầu mảng luôn đã sắp xếp, mỗi bước chèn phần tử kế tiếp vào đúng chỗ, như xếp bài khi bốc từng lá.
 
 ```java
 static void insertionSort(int[] a) {
@@ -276,9 +275,7 @@ static void insertionSort(int[] a) {
 }
 ```
 
-- Độ phức tạp: xấu nhất / trung bình **O(n²)**, tốt nhất **O(n)** khi mảng gần như đã sắp xếp (vòng `while` gần như không chạy).
-- Stable, in-place, **online** (sắp xếp được khi dữ liệu đến từng phần tử).
-- Rất nhanh với mảng nhỏ vì ít overhead. Vì vậy thuật toán sắp xếp của JDK chuyển sang insertion sort cho các đoạn ngắn vài chục phần tử.
+Xấu nhất / trung bình **O(n²)**, tốt nhất **O(n)** khi gần sắp xếp. Stable, in-place, **online** (sắp được khi dữ liệu đến từng phần tử). JDK chuyển sang insertion sort cho đoạn ngắn vài chục phần tử.
 
 ::::deep[Các bước insertion sort và ví dụ chạy tay `[5, 2, 4, 1]`]
 1. Với `i` từ 1 đến `n-1`, đặt `current = a[i]`. Lúc này `a[0..i-1]` đã sắp xếp.
@@ -290,15 +287,13 @@ static void insertionSort(int[] a) {
 | 1 | 2 | `[2, 5, 4, 1]` |
 | 2 | 4 | `[2, 4, 5, 1]` |
 | 3 | 1 | `[1, 2, 4, 5]` |
+
+- Tốt nhất O(n) vì vòng `while` gần như không chạy. Rất nhanh với mảng nhỏ vì ít overhead.
 ::::
 
 ### 2.2. Bubble sort (sắp xếp nổi bọt)
 
-**Ý chính:** so từng cặp **kề nhau** và đổi chỗ nếu bên trái lớn hơn; sau mỗi lượt, phần tử lớn nhất còn lại "nổi" về cuối đoạn chưa sắp xếp.
-
-::::deep[Đánh chỉ số cho bubble sort cho đúng]
-Hay gặp cách mô tả chỉ số hơi lẫn ("tại lần lặp k = 0..n, tìm được phần tử lớn thứ n và đẩy xuống vị trí n - i"). Chính xác là: sau lượt thứ `k` (đếm từ 0), phần tử lớn thứ `k+1` đã nằm đúng ở vị trí `n-1-k`, nên lượt sau chỉ cần đi tới `n-2-k`.
-::::
+So từng cặp **kề nhau**, đổi chỗ nếu bên trái lớn hơn; sau mỗi lượt phần tử lớn nhất còn lại "nổi" về cuối.
 
 ```java
 static void bubbleSort(int[] a) {
@@ -315,13 +310,15 @@ static void bubbleSort(int[] a) {
 }
 ```
 
-- Độ phức tạp: **O(n²)**; nhờ cờ `swapped`, tốt nhất **O(n)**.
-- Stable, in-place.
-- Gần như không dùng trong thực tế: số lần swap nhiều nhất trong ba thuật toán.
+**O(n²)**, nhờ cờ `swapped` tốt nhất **O(n)**; stable, in-place. Swap nhiều nhất trong ba, gần như không dùng thực tế.
+
+::::deep[Đánh chỉ số cho bubble sort cho đúng]
+Hay gặp cách mô tả chỉ số hơi lẫn ("tại lần lặp k = 0..n, tìm được phần tử lớn thứ n và đẩy xuống vị trí n - i"). Chính xác là: sau lượt thứ `k` (đếm từ 0), phần tử lớn thứ `k+1` đã nằm đúng ở vị trí `n-1-k`, nên lượt sau chỉ cần đi tới `n-2-k`.
+::::
 
 ### 2.3. Selection sort (sắp xếp chọn)
 
-**Ý chính:** tìm phần tử nhỏ nhất đưa về vị trí đầu, tìm nhỏ nhất trong phần còn lại đưa về vị trí thứ hai, cứ thế tiếp tục.
+Tìm phần tử nhỏ nhất đưa về đầu, tìm nhỏ nhất trong phần còn lại đưa về vị trí thứ hai, cứ thế.
 
 ```java
 static void selectionSort(int[] a) {
@@ -336,17 +333,17 @@ static void selectionSort(int[] a) {
 }
 ```
 
-- Độ phức tạp: **luôn O(n²)** phép so sánh, kể cả khi mảng đã sắp xếp.
-- In-place nhưng **không stable**: phép swap đường dài có thể nhảy một phần tử qua phần tử bằng nó. Ví dụ `[2a, 2b, 1]`: swap `2a` với `1` cho `[1, 2b, 2a]`.
-- Điểm mạnh duy nhất: tối đa **n - 1 lần swap**, có ích khi thao tác ghi rất đắt.
+**Luôn O(n²)** so sánh; in-place nhưng **không stable** (`[2a, 2b, 1]`: swap `2a` với `1` cho `[1, 2b, 2a]`). Điểm mạnh duy nhất: tối đa **n - 1 lần swap**.
 
 :::pitfall[Selection sort phải so với `a[min]`, không phải `a[i]`]{level=junior}
-Một lỗi hay gặp khi viết selection sort: `if (a[j] < a[i]) min = j;`. Khi đó `min` không phải vị trí nhỏ nhất, mà là vị trí **cuối cùng** có giá trị nhỏ hơn `a[i]`.
-
-Ví dụ `[3, 1, 2]`: với `i = 0`, cả 1 và 2 đều nhỏ hơn 3 nên `min` dừng ở index 2; swap cho `[2, 1, 3]`; với `i = 1` không còn gì nhỏ hơn 1. Kết quả `[2, 1, 3]`, **chưa được sắp xếp**.
-
-Code ở trên đã đúng (`a[j] < a[min]`); gặp code viết `a[i]` thì sửa dòng này. Cách bắt lỗi: test mảng nhỏ có nhiều phần tử nhỏ hơn phần tử đầu, so kết quả với `Arrays.sort`.
+`if (a[j] < a[i]) min = j;` cho `min` là vị trí **cuối cùng** nhỏ hơn `a[i]`: `[3, 1, 2]` ra `[2, 1, 3]`, **chưa được sắp xếp**. Code ở trên đã đúng (`a[j] < a[min]`).
 :::
+
+::::deep[Thêm về selection sort]
+- Swap đường dài có thể nhảy một phần tử qua phần tử bằng nó. Ít swap có ích khi thao tác ghi rất đắt.
+- Phản ví dụ chi tiết: với `i = 0`, cả 1 và 2 đều nhỏ hơn 3 nên `min` dừng ở index 2; swap cho `[2, 1, 3]`; với `i = 1` không còn gì nhỏ hơn 1.
+- Gặp code viết `a[i]` thì sửa dòng này. Cách bắt lỗi: test mảng nhỏ có nhiều phần tử nhỏ hơn phần tử đầu, so kết quả với `Arrays.sort`.
+::::
 
 ### 2.4. So sánh ba thuật toán
 
@@ -359,9 +356,7 @@ Code ở trên đã đúng (`a[j] < a[min]`); gặp code viết `a[i]` thì sử
 | Bubble (có cờ) | O(n) | O(n²) | O(n²) | O(1) | Có | O(n²) |
 | Selection | O(n²) | O(n²) | O(n²) | O(1) | Không | O(n) |
 
-- **Insertion sort**: stable, gần O(n) với dữ liệu gần như đã sắp xếp, overhead rất thấp với mảng nhỏ.
-- **Selection sort**: chỉ đáng dùng khi ghi rất đắt, vì swap tối đa n - 1 lần.
-- **Bubble sort**: swap nhiều nhất, gần như không bao giờ là lựa chọn đúng.
+Insertion: overhead rất thấp với mảng nhỏ. Selection: swap tối đa n - 1 lần. Bubble: swap nhiều nhất.
 :::
 
 ## Xem minh hoạ trực quan
@@ -412,11 +407,12 @@ O(n log n) do bước sort, hai con trỏ chỉ O(n). Với `n ≤ 1000` thì t�
 
 ## Ghi nhớ
 
-- Đọc được Big-O của một đoạn code có vòng lồng, vòng nối tiếp và vòng chia đôi.
-- Nói được thời gian thay đổi thế nào khi `n` gấp đôi, và dùng 10⁸ phép/giây để ước lượng.
-- Phân biệt được worst case, average case và amortized (ví dụ `ArrayList.add`).
-- Giải thích được vì sao selection sort không stable và vì sao insertion sort vẫn có trong JDK.
-- Chỉ ra được lỗi `a[i]` thay vì `a[min]` bằng phản ví dụ `[3, 1, 2]`.
+- [ ] Đọc Big-O của code có vòng lồng, vòng nối tiếp, vòng chia đôi.
+- [ ] Thời gian đổi thế nào khi `n` gấp đôi; dùng 10⁸ phép/giây để ước lượng.
+- [ ] Worst case, average case và amortized (ví dụ `ArrayList.add`).
+- [ ] Vì sao selection sort không stable, vì sao insertion sort vẫn có trong JDK.
+- [ ] Lỗi `a[i]` thay vì `a[min]` với phản ví dụ `[3, 1, 2]`.
+- [ ] Nói rõ mình tính auxiliary space khi bị hỏi space complexity.
 
 ## Từ vựng tiếng Anh
 

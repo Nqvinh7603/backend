@@ -9,20 +9,16 @@ series: backend-fundamentals
 tags: [merge-sort, quicksort, timsort, dual-pivot-quicksort, comparator, external-sort]
 ---
 
-> Cụm bài **Thuật toán cơ bản**: [1. Big-O và sắp xếp O(n²)](/posts/thuat-toan-co-ban) · [2. Đệ quy và tìm kiếm nhị phân](/posts/de-quy-va-tim-kiem-nhi-phan) · **3. Merge sort, quick sort**
-
-Với một triệu phần tử, các thuật toán O(n²) ở [phần 1](/posts/thuat-toan-co-ban) cần khoảng 10¹² phép tính, chạy cả tiếng. Bài này dùng **chia để trị** (divide and conquer: chia bài toán nhỏ ra, giải bằng [đệ quy](/posts/de-quy-va-tim-kiem-nhi-phan), rồi kết hợp) để đưa về **O(n log n)** với merge sort và quick sort. Đọc xong, bạn biết `Arrays.sort`/`Collections.sort` thực sự dùng thuật toán gì và tránh được các bẫy khi viết `Comparator`.
+Một triệu phần tử với thuật toán O(n²) ở [phần 1](/posts/thuat-toan-co-ban) cần khoảng 10¹² phép tính, chạy cả tiếng. **Chia để trị** (chia nhỏ, giải bằng [đệ quy](/posts/de-quy-va-tim-kiem-nhi-phan), rồi kết hợp) đưa về **O(n log n)**; rồi tới `Arrays.sort` và bẫy `Comparator`.
 
 :::summary
-- Merge sort: chia đôi, sort từng nửa, gộp. O(n log n) mọi trường hợp, stable, tốn O(n) bộ nhớ phụ.
-- Quick sort: chọn pivot, phân hoạch, đệ quy hai bên. In-place, thường nhanh nhất trên thực tế, không stable.
-- Bẫy số 1 của quick sort: pivot cố định trên mảng đã sắp xếp, hoặc Lomuto trên mảng toàn phần tử trùng, đều ra O(n²).
-- Chống worst case: pivot ngẫu nhiên, phân hoạch 3 đường, đệ quy vào nửa nhỏ, introsort (chuyển sang heap sort).
+- Merge sort: O(n log n) mọi trường hợp, stable, tốn O(n) bộ nhớ phụ.
+- Quick sort: in-place, thường nhanh nhất, không stable.
+- Bẫy số 1: pivot cố định trên mảng đã sắp xếp, hoặc Lomuto trên mảng toàn phần tử trùng: O(n²).
+- Chống worst case: pivot ngẫu nhiên, phân hoạch 3 đường, đệ quy vào nửa nhỏ, introsort.
 - Sort dựa trên so sánh cần ít nhất Ω(n log n); counting/radix sort vượt qua vì không so sánh.
-- Java: primitive dùng Dual-Pivot Quicksort (không cần stable), object dùng TimSort (stable, O(n) khi đã sắp xếp).
-- Comparator: đừng dùng `a - b` (tràn số); vi phạm contract làm TimSort ném `IllegalArgumentException`. Ở backend, sort ở nơi dữ liệu nằm.
-
-**Hình dung:** merge sort như gộp hai chồng bài đã xếp, mỗi lần lật lá nhỏ hơn; quick sort như xếp hàng quanh một bạn làm mốc, thấp hơn đứng trái, cao hơn đứng phải.
+- Java: primitive dùng Dual-Pivot Quicksort, object dùng TimSort (stable, O(n) khi đã sắp xếp).
+- Comparator: đừng dùng `a - b` (tràn số); vi phạm contract làm TimSort ném `IllegalArgumentException`.
 :::
 
 ::::sheet
@@ -102,13 +98,11 @@ orders.sort(Comparator
 
 ## 1. Merge sort
 
-**Ý chính:** sắp xếp từng nửa rồi gộp hai nửa đã có thứ tự bằng hai con trỏ. Phần việc nặng nằm ở bước gộp; đổi lại thời gian luôn là O(n log n) và thuật toán stable.
+**Ý chính:** sắp từng nửa rồi gộp bằng hai con trỏ; luôn O(n log n), stable.
 
 ### 1.1. Ý tưởng
 
-1. Chia đôi danh sách.
-2. Sắp xếp từng nửa bằng đệ quy. Base case là đoạn 0 hoặc 1 phần tử, vốn đã có thứ tự.
-3. Gộp hai nửa đã sắp xếp thành một.
+Chia đôi, sort từng nửa bằng đệ quy (base case: đoạn 0 hoặc 1 phần tử), rồi gộp.
 
 ```mermaid
 flowchart TD
@@ -131,9 +125,7 @@ flowchart TD
 
 ### 1.2. Bước gộp (merge)
 
-Hai con trỏ `i`, `j` đứng ở đầu mỗi nửa. Mỗi bước lấy phần tử nhỏ hơn đưa vào kết quả rồi tiến con trỏ đó; một nửa hết thì chép nốt nửa kia. Mỗi phần tử được đụng một lần, nên gộp `n` phần tử tốn O(n).
-
-Ví dụ gộp `[3, 27, 38, 43]` và `[9, 10, 82]`: lấy 3, 9, 10, 27, 38, 43; nửa trái hết thì chép nốt 82.
+Hai con trỏ `i`, `j` ở đầu mỗi nửa, mỗi bước lấy phần tử nhỏ hơn: O(n). Gộp `[3, 27, 38, 43]` và `[9, 10, 82]`: 3, 9, 10, 27, 38, 43, rồi 82.
 
 ### 1.3. Code
 
@@ -165,15 +157,11 @@ private static void merge(int[] a, int[] buf, int lo, int mid, int hi) {
 }
 ```
 
-Ba chi tiết là điểm cộng khi phỏng vấn:
-
-- **Cấp phát buffer một lần.** Tạo mảng tạm mới ở mỗi lần gộp sinh ra O(n log n) rác cho GC.
-- **Bỏ qua bước gộp** khi `a[mid] <= a[mid + 1]`: mảng đã sắp xếp chỉ tốn O(n).
-- **So sánh bằng `<=`** để khi bằng nhau thì lấy bên trái trước. Đó là thứ làm merge sort **stable** (giữ nguyên thứ tự của các phần tử bằng nhau).
+Điểm cộng khi phỏng vấn: cấp phát buffer **một lần** (tránh O(n log n) rác cho GC), bỏ gộp khi `a[mid] <= a[mid + 1]` (mảng đã sắp chỉ O(n)), và so sánh bằng `<=` để bằng nhau lấy bên trái trước, thứ làm merge sort **stable**.
 
 ### 1.4. Độ phức tạp
 
-`T(n) = 2·T(n/2) + c·n`: hai bài con một nửa, cộng chi phí gộp tuyến tính. Cây đệ quy có **log₂ n tầng**, mỗi tầng tổng độ dài các đoạn cần gộp là `n`, nên tổng là **O(n log n)**.
+`T(n) = 2·T(n/2) + c·n`: cây đệ quy **log₂ n tầng**, mỗi tầng gộp tổng `n` phần tử, nên **O(n log n)**.
 
 ```mermaid
 flowchart TD
@@ -183,6 +171,15 @@ flowchart TD
   LD --> LK["Tầng log n: n đoạn 1 phần tử"]
 ```
 
+### 1.5. Merge sort ngoài sách vở
+
+Linked list không cần buffer O(n); hai nửa độc lập nên dễ song song (mục 4.3).
+
+:::til[Database dùng external merge sort khi `ORDER BY` tràn bộ nhớ sort]{level=senior}
+Dữ liệu lớn hơn RAM: sort từng khối vừa bộ nhớ, ghi đĩa, rồi **gộp k đường** bằng `PriorityQueue`. Kết quả `ORDER BY` không vừa `work_mem` (PostgreSQL) hoặc `sort_buffer_size` (MySQL) thì `EXPLAIN ANALYZE` hiện "external merge".
+:::
+
+::::deep[Thêm về merge sort]
 | | Merge sort |
 | --- | --- |
 | Tốt nhất / trung bình / xấu nhất | O(n log n) cả ba (bản có kiểm tra `a[mid] <= a[mid+1]` đạt O(n) khi đã sắp xếp) |
@@ -190,26 +187,19 @@ flowchart TD
 | Stable | Có |
 | In-place | Không (với mảng) |
 
-### 1.5. Merge sort ngoài sách vở
-
-- **Linked list:** không cần truy cập ngẫu nhiên, gộp chỉ là nối lại con trỏ nên không cần buffer O(n). Ví dụ điển hình: bài "Sort List" trên LeetCode.
-- **Song song hoá:** hai nửa độc lập nên dễ chạy song song; `Arrays.parallelSort` dựa trên ý này (mục 4.3).
-
-:::til[Database dùng external merge sort khi `ORDER BY` tràn bộ nhớ sort]{level=senior}
-**External sort** dùng khi dữ liệu lớn hơn RAM, ví dụ file log 100 GB. Chia thành các khối vừa bộ nhớ, sort từng khối, ghi ra đĩa, rồi **gộp k đường** (k-way merge) bằng một `PriorityQueue` chứa phần tử đầu của mỗi khối.
-
-Database làm đúng như vậy khi kết quả `ORDER BY` không vừa `work_mem` (PostgreSQL) hoặc `sort_buffer_size` (MySQL): `EXPLAIN ANALYZE` hiện "external merge".
-:::
+- Bước gộp: tiến con trỏ vừa lấy; một nửa hết thì chép nốt nửa kia. Stable nghĩa là giữ nguyên thứ tự của các phần tử bằng nhau. Mỗi phần tử được đụng một lần khi gộp, nên gộp `n` phần tử tốn O(n).
+- `T(n)` là hai bài con một nửa cộng chi phí gộp tuyến tính.
+- Linked list: không cần truy cập ngẫu nhiên, gộp chỉ là nối lại con trỏ; ví dụ điển hình là bài "Sort List" trên LeetCode. `Arrays.parallelSort` dựa trên ý song song hoá.
+- External sort ví dụ cho file log 100 GB; `PriorityQueue` chứa phần tử đầu của mỗi khối (k-way merge).
+::::
 
 ## 2. Quick sort
 
-**Ý chính:** chọn một pivot (phần tử chốt), dồn phần tử nhỏ hơn sang trái, lớn hơn sang phải, rồi đệ quy hai bên. Nhanh và in-place, nhưng pivot tệ làm nó rơi vào O(n²), nên cái cần học là cách chống worst case.
+**Ý chính:** nhanh và in-place, nhưng pivot tệ làm nó O(n²); cái cần học là cách chống worst case.
 
 ### 2.1. Ý tưởng
 
-1. Chọn **pivot** X.
-2. **Phân hoạch (partition):** nhỏ hơn X sang trái, lớn hơn X sang phải. X giờ nằm đúng vị trí K của nó trong mảng đã sắp xếp.
-3. Đệ quy đoạn trái K và đoạn phải K. Không cần bước gộp.
+Chọn **pivot** X, **phân hoạch** (nhỏ hơn X sang trái, lớn hơn sang phải, X nằm đúng vị trí K), rồi đệ quy hai bên K. Không cần bước gộp.
 
 ```mermaid
 flowchart TD
@@ -223,7 +213,7 @@ flowchart TD
 
 ### 2.2. Code: Lomuto partition + pivot ngẫu nhiên
 
-Lomuto partition: một con trỏ quét từ trái sang, gặp phần tử nhỏ hơn pivot thì dồn về đầu đoạn.
+Lomuto: một con trỏ quét từ trái, gặp phần tử nhỏ hơn pivot thì dồn về đầu đoạn.
 
 ```java
 static void quickSort(int[] a) {
@@ -264,22 +254,22 @@ private static void swap(int[] a, int i, int j) {
 
 ### 2.3. Độ phức tạp và worst case
 
-Pivot chia mảng tương đối cân thì có log n tầng, mỗi tầng O(n): trung bình **O(n log n)** như merge sort. Ý này hay bị nói lướt, nhưng phỏng vấn senior chắc chắn hỏi: **làm sao tránh worst case?**
+Pivot chia tương đối cân thì log n tầng, mỗi tầng O(n): trung bình **O(n log n)**. Câu senior hay hỏi: **làm sao tránh worst case?**
 
 :::pitfall[Quick sort với pivot cố định suy biến O(n²) trên mảng đã sắp xếp]{level=mid}
-Nếu lần nào pivot cũng là phần tử **nhỏ nhất hoặc lớn nhất**, mỗi lần chỉ bớt một phần tử: `n + (n-1) + ... + 1 = O(n²)`. Kinh điển: luôn lấy phần tử đầu hoặc cuối làm pivot trên mảng **đã sắp xếp**. Dữ liệu thật hay đã sắp xếp một phần (ID tăng dần, timestamp...).
+Lấy đầu/cuối làm pivot trên mảng **đã sắp xếp** (ID tăng dần, timestamp): `n + (n-1) + ... + 1 = O(n²)`.
 :::
 
 | Vấn đề | Cách xử lý |
 | --- | --- |
-| Pivot tệ trên dữ liệu đã sắp xếp | **Pivot ngẫu nhiên** (worst case còn nhưng xác suất cực nhỏ) hoặc **median-of-three** (trung vị của đầu, giữa, cuối) |
-| Nhiều phần tử trùng nhau | **Phân hoạch 3 đường** (Dutch national flag): `< pivot`, `= pivot`, `> pivot`; đoạn bằng pivot khỏi sort tiếp |
-| Stack đệ quy sâu O(n) khi chia lệch | **Đệ quy vào nửa nhỏ**, lặp với nửa lớn: độ sâu luôn ≤ log₂ n |
-| Kẻ tấn công cố tình tạo input xấu | **Introsort**: vượt độ sâu ~2·log n thì chuyển sang heap sort, đảm bảo O(n log n) |
-| Đoạn nhỏ, overhead đệ quy lớn | Dưới vài chục phần tử thì chuyển sang **insertion sort** |
+| Pivot tệ trên dữ liệu đã sắp xếp | **Pivot ngẫu nhiên** hoặc **median-of-three** |
+| Nhiều phần tử trùng nhau | **Phân hoạch 3 đường**: `< pivot`, `= pivot`, `> pivot` |
+| Stack đệ quy sâu O(n) | **Đệ quy vào nửa nhỏ**: độ sâu ≤ log₂ n |
+| Input xấu cố tình | **Introsort**: vượt độ sâu ~2·log n thì sang heap sort |
+| Đoạn nhỏ | Dưới vài chục phần tử thì **insertion sort** |
 
 :::pitfall[Lomuto partition suy biến O(n²) khi mọi phần tử bằng nhau]{level=mid}
-Kể cả với pivot ngẫu nhiên, Lomuto trên mảng **toàn phần tử bằng nhau** vẫn O(n²), vì mọi phần tử dồn về một phía. Phân hoạch 3 đường sửa được:
+Kể cả pivot ngẫu nhiên. Phân hoạch 3 đường sửa được:
 
 ```java
 static void quickSort3Way(int[] a, int lo, int hi) {
@@ -297,7 +287,13 @@ static void quickSort3Way(int[] a, int lo, int hi) {
 }
 ```
 
-Với một triệu phần tử giống hệt nhau, bản này chạy một lượt O(n) là xong (mình đã thử).
+Một triệu phần tử giống hệt nhau: một lượt O(n) là xong (mình đã thử).
+:::
+
+### 2.4. Tính chất
+
+:::tradeoff[Quick sort vs merge sort trên thực tế]{level=mid}
+Quick sort (bộ nhớ phụ O(log n)) thường **nhanh hơn**: tại chỗ, thân thiện cache, hằng số nhỏ. Merge sort khi cần stable, thời gian đảm bảo, linked list hoặc external sort.
 :::
 
 ::::deep[Hoare partition so với Lomuto]
@@ -306,9 +302,8 @@ Với một triệu phần tử giống hệt nhau, bản này chạy một lư�
 
 Lomuto dễ viết và dễ chứng minh đúng hơn, nhưng suy biến khi có nhiều phần tử trùng.
 :::
-::::
 
-### 2.4. Tính chất
+- Bảng tính chất:
 
 | | Quick sort |
 | --- | --- |
@@ -318,38 +313,49 @@ Lomuto dễ viết và dễ chứng minh đúng hơn, nhưng suy biến khi có 
 | Stable | Không |
 | In-place | Có |
 
-:::tradeoff[Quick sort vs merge sort trên thực tế]{level=mid}
-Cùng O(n log n) nhưng quick sort thường **nhanh hơn** trên thực tế: sắp xếp tại chỗ, không chép qua lại buffer, vòng lặp quét tuần tự thân thiện với cache, hằng số nhỏ. Đổi lại nó không stable và có worst case O(n²).
-
-Merge sort tốn O(n) bộ nhớ phụ nhưng stable và đảm bảo O(n log n). Chọn nó khi cần stable, cần thời gian đảm bảo, hoặc sort linked list / external sort.
-:::
+- Pivot ngẫu nhiên: worst case còn nhưng xác suất cực nhỏ. Median-of-three là trung vị của đầu, giữa, cuối. Phân hoạch 3 đường còn gọi Dutch national flag; đoạn bằng pivot khỏi sort tiếp. Đệ quy vào nửa nhỏ, lặp với nửa lớn. Introsort đảm bảo O(n log n); insertion sort tránh overhead đệ quy lớn.
+- Pivot X sau phân hoạch nằm đúng vị trí K của nó trong mảng đã sắp xếp. Ý "trung bình O(n log n)" hay bị nói lướt.
+- Lomuto trên mảng toàn phần tử bằng nhau: mọi phần tử dồn về một phía.
+- Kinh điển: pivot luôn là phần tử nhỏ nhất hoặc lớn nhất. Pivot nhỏ nhất/lớn nhất thì mỗi lần chỉ bớt một phần tử. Dữ liệu thật hay đã sắp xếp một phần.
+- Quick sort quét tuần tự nên thân thiện cache; nó không stable và có worst case O(n²). Quick sort nhanh hơn còn vì không chép qua lại buffer. Merge sort tốn O(n) bộ nhớ phụ nhưng đảm bảo O(n log n).
+::::
 
 ## 3. So sánh các thuật toán sắp xếp
 
-**Ý chính:** không có thuật toán sắp xếp dựa trên so sánh nào nhanh hơn Ω(n log n) ở trường hợp xấu nhất. Chọn thuật toán là chọn giữa stable, bộ nhớ phụ và độ ổn định của thời gian chạy.
+**Ý chính:** sort dựa trên so sánh không nhanh hơn Ω(n log n) ở worst case; chọn là cân stable, bộ nhớ phụ, độ ổn định.
 
-| Thuật toán | Tốt nhất | Trung bình | Xấu nhất | Bộ nhớ phụ | Stable | Ghi chú |
-| --- | --- | --- | --- | --- | --- | --- |
-| Bubble | O(n) | O(n²) | O(n²) | O(1) | Có | Chỉ để học |
-| Selection | O(n²) | O(n²) | O(n²) | O(1) | Không | Ít swap nhất |
-| Insertion | O(n) | O(n²) | O(n²) | O(1) | Có | Tốt cho mảng nhỏ / gần sắp xếp |
-| Merge | O(n log n) | O(n log n) | O(n log n) | O(n) | Có | Đảm bảo thời gian, external sort |
-| Quick | O(n log n) | O(n log n) | O(n²) | O(log n) | Không | Nhanh nhất trên thực tế |
-| Heap | O(n log n) | O(n log n) | O(n log n) | O(1) | Không | Đảm bảo + in-place, nhưng không thân thiện cache |
-| Counting / Radix | O(n + k) | O(n + k) | O(n + k) | O(n + k) | Có | Chỉ cho khoá nguyên trong miền nhỏ |
-| TimSort | O(n) | O(n log n) | O(n log n) | O(n) | Có | Mặc định cho object trong Java, Python |
+| Thuật toán | Tốt nhất | Trung bình | Xấu nhất | Bộ nhớ phụ | Stable |
+| --- | --- | --- | --- | --- | --- |
+| Bubble | O(n) | O(n²) | O(n²) | O(1) | Có |
+| Selection | O(n²) | O(n²) | O(n²) | O(1) | Không |
+| Insertion | O(n) | O(n²) | O(n²) | O(1) | Có |
+| Merge | O(n log n) | O(n log n) | O(n log n) | O(n) | Có |
+| Quick | O(n log n) | O(n log n) | O(n²) | O(log n) | Không |
+| Heap | O(n log n) | O(n log n) | O(n log n) | O(1) | Không |
+| Counting / Radix | O(n + k) | O(n + k) | O(n + k) | O(n + k) | Có |
+| TimSort | O(n) | O(n log n) | O(n log n) | O(n) | Có |
 
-**Vì sao là Ω(n log n):** có `n!` hoán vị, mỗi phép so sánh cho 1 bit thông tin, nên cần ít nhất `log₂(n!) ≈ n log₂ n` phép so sánh. Counting sort và radix sort "phá" được giới hạn này vì chúng dùng thẳng giá trị khoá làm chỉ số mảng, không so sánh.
+**Vì sao Ω(n log n):** `n!` hoán vị, mỗi so sánh cho 1 bit, nên cần ít nhất `log₂(n!) ≈ n log₂ n` phép so sánh; counting/radix sort không so sánh.
+
+::::deep[Ghi chú từng thuật toán]
+- Counting sort và radix sort "phá" được giới hạn vì dùng thẳng giá trị khoá làm chỉ số mảng.
+- Bubble: chỉ để học.
+- Selection: ít swap nhất.
+- Insertion: tốt cho mảng nhỏ / gần sắp xếp.
+- Merge: đảm bảo thời gian, external sort.
+- Quick: nhanh nhất trên thực tế.
+- Heap: đảm bảo + in-place, nhưng không thân thiện cache.
+- Counting / Radix: chỉ cho khoá nguyên trong miền nhỏ.
+- TimSort: mặc định cho object trong Java, Python.
+::::
 
 ## 4. Java thực sự sắp xếp như thế nào
 
-**Ý chính:** `Arrays.sort` với mảng primitive dùng Dual-Pivot Quicksort; với object (`Arrays.sort(Object[])`, `Collections.sort`, `List.sort`) dùng TimSort. Lý do: primitive không cần stable, object thì cần. Đây là phần đáng giá nhất cho phỏng vấn Java.
+**Ý chính:** mảng primitive dùng Dual-Pivot Quicksort; object (`Arrays.sort(Object[])`, `Collections.sort`, `List.sort`) dùng TimSort, vì object cần stable.
 
 ### 4.1. `Arrays.sort` với mảng primitive: Dual-Pivot Quicksort
 
-- Từ **Java 7**, `Arrays.sort(int[])` (và `long[]`, `double[]`...) dùng **Dual-Pivot Quicksort** của Vladimir Yaroslavskiy. Nó chọn **hai** pivot `P1 ≤ P2`, chia mảng làm ba phần `< P1`, `P1..P2`, `> P2`. Nhanh hơn quick sort một pivot, chủ yếu vì ít lần đọc bộ nhớ hơn.
-- Từ **Java 14** worst case được đảm bảo O(n log n) (chi tiết trong khối gấp bên dưới).
-- **Không stable**, nhưng với primitive điều đó không quan trọng: hai số `5` giống hệt nhau, không ai phân biệt được cái nào đứng trước.
+Từ **Java 7**, `Arrays.sort(int[])` (và `long[]`, `double[]`...) chọn **hai** pivot `P1 ≤ P2`, chia ba phần `< P1`, `P1..P2`, `> P2`; từ **Java 14** worst case O(n log n). **Không stable**, nhưng hai số `5` bằng nhau không phân biệt được.
 
 ::::deep[Java 14 viết lại Dual-Pivot Quicksort]
 :::til[`Arrays.sort` cho primitive được viết lại ở Java 14 với worst case O(n log n)]{level=senior}
@@ -361,22 +367,16 @@ Từ **Java 14** (JDK-8226297), Dual-Pivot Quicksort trong `Arrays.sort(int[])` 
 
 Với `byte[]`, `char[]`, `short[]` đủ lớn thì dùng **counting sort**.
 :::
+
+- Dual-Pivot Quicksort là của Vladimir Yaroslavskiy; nhanh hơn quick sort một pivot chủ yếu vì ít lần đọc bộ nhớ hơn.
 ::::
 
 ### 4.2. `Arrays.sort(Object[])`, `Collections.sort`, `List.sort`: TimSort
 
-**TimSort** (Java dùng từ **Java 7**, mượn từ Python của Tim Peters) là thuật toán lai giữa merge sort và insertion sort:
-
-1. Quét mảng tìm các **run**: đoạn đã tăng dần sẵn (đoạn giảm dần thì đảo lại).
-2. Run ngắn hơn **minrun** (JDK khoảng 16 tới 32; Python 32 tới 64) thì kéo dài bằng **binary insertion sort**.
-3. **Gộp** các run theo quy tắc trên một stack để luôn cân bằng. Khi một run liên tục "thắng" thì dùng **galloping** (tìm theo bước nhảy mũ 1, 2, 4, 8...).
-
-Kết quả: **stable**, tốt nhất **O(n)** với dữ liệu đã sắp xếp, xấu nhất **O(n log n)**, bộ nhớ phụ tối đa n/2 tham chiếu.
+**TimSort** (từ **Java 7**, mượn từ Python của Tim Peters) tìm các **run** đã tăng dần sẵn, kéo dài run ngắn bằng **binary insertion sort**, rồi **gộp** trên stack (có **galloping**): **stable**, tốt nhất **O(n)**, xấu nhất **O(n log n)**, bộ nhớ phụ tối đa n/2 tham chiếu.
 
 :::tradeoff[Vì sao Java sort primitive bằng quick sort nhưng object bằng TimSort]{level=mid}
-Object có danh tính và nhiều trường, nên **phải stable**. Sắp xếp đơn hàng theo khách hàng sau khi đã sắp xếp theo số tiền, bạn muốn trong cùng khách hàng thứ tự theo số tiền vẫn giữ.
-
-Primitive dùng quick sort: nhanh, in-place, không stable nhưng hai giá trị bằng nhau không phân biệt được. Object dùng TimSort: stable, đổi lại tốn tới n/2 tham chiếu bộ nhớ phụ.
+Object phải **stable**: sắp đơn theo khách hàng sau khi đã sắp theo số tiền thì thứ tự số tiền trong từng khách vẫn giữ. Primitive bằng nhau không phân biệt được nên quick sort là đủ.
 :::
 
 ```java
@@ -394,15 +394,20 @@ orders.sort(Comparator.comparing(Order::customer));    // lần 2: theo khách h
 orders.sort(Comparator.comparing(Order::customer).thenComparingInt(Order::amount));
 ```
 
-- `List.of(...)` là bất biến nên `sort` ném `UnsupportedOperationException`; vì vậy ví dụ trên bọc trong `new ArrayList<>(...)`.
-
 :::til[`Collections.sort` trên `LinkedList` vẫn là O(n log n)]{level=mid}
-`Collections.sort(list)` chỉ gọi `list.sort(null)`. `ArrayList.sort` sắp xếp thẳng trên mảng bên trong. `List.sort` mặc định chép ra mảng, sort, rồi ghi ngược lại qua `ListIterator`, nên sort `LinkedList` vẫn O(n log n), không phải thảm hoạ.
+`List.sort` mặc định chép ra mảng, sort, rồi ghi ngược qua `ListIterator`, nên sort `LinkedList` vẫn O(n log n).
 :::
+
+::::deep[Thêm về TimSort]
+- Bước 1: đoạn giảm dần thì đảo lại. Bước 2: run ngắn hơn **minrun** (JDK khoảng 16 tới 32; Python 32 tới 64). Bước 3: gộp để luôn cân bằng; run liên tục "thắng" thì galloping (bước nhảy 1, 2, 4, 8...).
+- `List.of(...)` bất biến nên `sort` ném `UnsupportedOperationException`; vì vậy ví dụ bọc trong `new ArrayList<>(...)`.
+- Galloping là tìm theo bước nhảy mũ. Object có danh tính và nhiều trường. TimSort đổi stable lấy tới n/2 tham chiếu bộ nhớ phụ.
+- Quick sort cho primitive vì nhanh, in-place. `Collections.sort(list)` chỉ gọi `list.sort(null)`; `ArrayList.sort` sắp thẳng trên mảng bên trong. Sort `LinkedList` không phải thảm hoạ.
+::::
 
 ### 4.3. `Arrays.parallelSort`
 
-Chỉ có lợi với mảng lớn khi máy còn core rảnh; trong web service nó tranh tài nguyên với cả ứng dụng.
+Chỉ lợi với mảng lớn khi còn core rảnh; trong web service nó tranh tài nguyên với cả app.
 
 ::::deep[Ngưỡng song song và ForkJoin common pool]
 :::pitfall[`Arrays.parallelSort` dùng chung ForkJoin common pool với cả ứng dụng]{level=senior}
@@ -415,8 +420,6 @@ Common pool được **chia sẻ** với `parallelStream` và `CompletableFuture
 ### 4.4. Bẫy khi viết Comparator
 
 :::pitfall[Comparator `(x, y) -> x - y` sai khi phép trừ tràn số]{level=mid}
-**Bẫy 1: so sánh bằng phép trừ.**
-
 ```java
 Comparator<Integer> bad = (x, y) -> x - y;          // SAI khi có số âm lớn
 bad.compare(Integer.MIN_VALUE, 1);                  // ra 2147483647: báo MIN_VALUE > 1 !
@@ -427,26 +430,33 @@ Comparator<Integer> good = Integer::compare;        // hoặc Comparator.natural
 :::
 
 :::pitfall[Comparator vi phạm contract làm TimSort ném `IllegalArgumentException`]{level=senior}
-**Bẫy 2: vi phạm contract.** Comparator phải đối xứng (`sgn(compare(a,b)) == -sgn(compare(b,a))`), bắc cầu, và không đổi kết quả trong lúc sort. Ví dụ vi phạm: so sánh theo giá trị random, theo thời gian hiện tại, hay so sánh `double` có `NaN` bằng `<`/`>`.
-
-Khi đó TimSort có thể ném `IllegalArgumentException: Comparison method violates its general contract!`. Lỗi thường **chỉ lộ ra trên production** với dữ liệu đủ lớn: TimSort chỉ phát hiện mâu thuẫn ở vài nhánh của bước gộp, và các nhánh đó chỉ chạy khi run đủ dài.
+Comparator phải đối xứng, bắc cầu, ổn định; vi phạm thì gặp `IllegalArgumentException: Comparison method violates its general contract!`, thường **chỉ trên production**.
 :::
 
 :::pitfall[Comparator thứ tự tự nhiên ném `NullPointerException` khi gặp `null`]{level=junior}
-**Bẫy 3: `null`.** Comparator tự nhiên ném `NullPointerException` khi gặp `null`. Dùng `Comparator.nullsFirst(...)` hoặc `nullsLast(...)`.
+Dùng `Comparator.nullsFirst(...)` hoặc `nullsLast(...)`.
 :::
 
 :::pitfall[`BigDecimal.compareTo` không nhất quán với `equals`]{level=mid}
-**Bẫy 4: `compareTo` không nhất quán với `equals`.** `new BigDecimal("1.0")` và `new BigDecimal("1.00")` có `compareTo == 0` nhưng `equals == false`. `TreeSet` chỉ giữ một; `HashSet` giữ cả hai.
+`new BigDecimal("1.0")` và `new BigDecimal("1.00")`: `compareTo == 0` nhưng `equals == false`; `TreeSet` giữ một, `HashSet` giữ cả hai.
 :::
+
+::::deep[Chi tiết các bẫy Comparator]
+- Comparator không được đổi kết quả trong lúc sort; TimSort "có thể" ném lỗi. Bẫy 1 là so sánh bằng phép trừ. Bẫy 3 là `null`. Bẫy 4 là `compareTo` không nhất quán với `equals`.
+- Đối xứng nghĩa là `sgn(compare(a,b)) == -sgn(compare(b,a))`. Ví dụ vi phạm: so sánh theo giá trị random, theo thời gian hiện tại, hay so sánh `double` có `NaN` bằng `<`/`>`.
+- Lỗi contract lộ ra với dữ liệu đủ lớn: TimSort chỉ phát hiện mâu thuẫn ở vài nhánh của bước gộp, và các nhánh đó chỉ chạy khi run đủ dài.
+::::
 
 ### 4.5. Sort ở database hay ở ứng dụng?
 
 :::tradeoff[Sort ở database hay ở ứng dụng]{level=mid}
-Quy tắc thực tế: **sort ở nơi dữ liệu nằm**. `ORDER BY created_at DESC LIMIT 20` có index trên `created_at` thì database chỉ đọc 20 dòng theo thứ tự index, không sort gì cả. Kéo 1 triệu dòng lên ứng dụng để `list.sort(...)` tốn mạng, tốn heap, tạo áp lực GC.
-
-Chỉ sort ở ứng dụng khi dữ liệu đã sẵn trong bộ nhớ, hoặc thứ tự phụ thuộc logic không viết được bằng SQL. Cần "top K" trong luồng dữ liệu lớn thì dùng `PriorityQueue` kích thước K, O(n log K), thay vì sort toàn bộ. Top-K, gộp K danh sách đã sắp xếp và median của luồng bằng hai heap được luyện kỹ ở [bài luyện phỏng vấn cây và heap](/posts/cay-va-heap-cho-phong-van).
+**Sort ở nơi dữ liệu nằm**: `ORDER BY created_at DESC LIMIT 20` có index trên `created_at` chỉ đọc 20 dòng; kéo 1 triệu dòng lên để `list.sort(...)` tốn mạng, heap, GC. Top K: `PriorityQueue` kích thước K, O(n log K).
 :::
+
+::::deep[Khi nào sort ở ứng dụng]
+- "Top K" là trong luồng dữ liệu lớn; DB đọc 20 dòng theo thứ tự index. Chỉ sort ở ứng dụng khi dữ liệu đã sẵn trong bộ nhớ, hoặc thứ tự phụ thuộc logic không viết được bằng SQL. Có index thì DB không sort gì cả.
+- `PriorityQueue` thay vì sort toàn bộ. Top-K, gộp K danh sách đã sắp xếp và median của luồng bằng hai heap được luyện kỹ ở [bài luyện phỏng vấn cây và heap](/posts/cay-va-heap-cho-phong-van).
+::::
 
 ## Xem minh hoạ trực quan
 
@@ -529,11 +539,12 @@ Muốn đảo **chỉ** khoá lương, dùng `thenComparing(keyExtractor, Compar
 
 ## Ghi nhớ
 
-- Giải thích được vì sao merge sort luôn O(n log n) bằng cây đệ quy, và chi tiết nào làm nó stable.
-- Kể được các trường hợp quick sort rơi vào O(n²) và cách chống từng trường hợp.
-- Giải thích được giới hạn Ω(n log n) và vì sao counting sort vượt qua được.
-- Biết `Arrays.sort` dùng thuật toán gì cho primitive và cho object, và vì sao khác nhau.
-- Nhận ra được comparator nguy hiểm (`a - b`, vi phạm contract, `null`) và biết khi nào nên sort ở database.
+- [ ] Merge sort luôn O(n log n); chi tiết nào làm nó stable.
+- [ ] Khi nào quick sort rơi vào O(n²), chống thế nào.
+- [ ] Giới hạn Ω(n log n); vì sao counting sort vượt qua.
+- [ ] `Arrays.sort` cho primitive khác object ra sao, vì sao.
+- [ ] Comparator nguy hiểm: `a - b`, vi phạm contract, `null`.
+- [ ] Sort ở nơi dữ liệu nằm.
 
 ## Từ vựng tiếng Anh
 
