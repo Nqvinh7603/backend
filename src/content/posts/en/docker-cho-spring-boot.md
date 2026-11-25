@@ -1,6 +1,6 @@
 ---
 title: "Docker for Spring Boot: images, multi-stage Dockerfiles, the JVM in a container and Compose"
-description: "What a container is (namespaces, cgroups), layers and the build cache, a multi-stage Dockerfile with layered jars or buildpacks, choosing a JRE, distroless or Alpine base image, JVM memory, non-root users, PID 1 and graceful shutdown, healthchecks, Docker Compose for local development and image vulnerability scanning."
+description: "What a container is (namespaces, cgroups), layers and the build cache, a multi-stage Dockerfile with layered jars, choosing a base image, JVM memory, non-root users, PID 1 and graceful shutdown, healthchecks, Docker Compose for local development and image vulnerability scanning."
 date: 2026-11-18
 area: devops-tooling
 level: mid
@@ -9,17 +9,17 @@ series: backend-advanced
 tags: [docker, container, dockerfile, spring-boot, docker-compose, jvm]
 ---
 
-Interviews love the places where Java containers break: a 1 GB image that takes 8 minutes to build, pods that get `OOMKilled`, requests cut off on every deploy. This post goes from what a container is to a production Dockerfile for Spring Boot and a `compose.yaml` for local development. The kernel side is covered in the posts on the [operating system](/en/posts/he-dieu-hanh-kernel-process-thread) and on [virtual memory and the JVM](/en/posts/bo-nho-ao-page-cache-va-jvm); here we only wire it into the Dockerfile.
+Interviews love the places where Java containers break: a 1 GB image that takes 8 minutes to build, pods that get `OOMKilled`, requests cut off on every deploy. This post goes from what a container is to a production Dockerfile for Spring Boot and a `compose.yaml` for local development. The kernel side is in the posts on the [operating system](/en/posts/he-dieu-hanh-kernel-process-thread) and on [virtual memory and the JVM](/en/posts/bo-nho-ao-page-cache-va-jvm).
 
 :::summary
-- A container is an **ordinary Linux process**: namespaces limit what it sees, cgroups limit what it uses. It shares the host kernel, unlike a VM.
-- An image is a stack of read-only layers; change one and every layer after it rebuilds. Put what rarely changes (JRE, dependencies) first, code last.
-- Spring Boot: build in a separate stage and split the jar into 4 layers (`extract --layers`); a code change ships a few-KB `application` layer instead of a 22 MB fat jar.
-- Base image: a JRE on Debian/Ubuntu is the safe default; distroless is small with few CVEs but has no shell; Alpine uses musl, so watch native libraries.
-- JVM: set `-XX:MaxRAMPercentage` (often 75) instead of a hard `-Xmx`; `OOMKilled` (137) is the kernel, `OutOfMemoryError` is a full heap.
-- Trap #1: a shell-form `ENTRYPOINT` keeps SIGTERM from reaching Java, so every deploy cuts requests off. Use exec form and a non-root user.
+- A container is an **ordinary Linux process**: namespaces limit what it sees, cgroups what it uses; it shares the host kernel.
+- An image is a stack of read-only layers; put what rarely changes (JRE, dependencies) first, code last.
+- Build in a separate stage and split the jar with `extract --layers`: a code change ships a few KB, not a 22 MB fat jar.
+- Default base image: a JRE on Debian/Ubuntu; distroless has no shell; Alpine uses musl.
+- JVM: set `-XX:MaxRAMPercentage` (often 75) instead of a hard `-Xmx`; `OOMKilled` (137) is the kernel.
+- Trap #1: a shell-form `ENTRYPOINT` keeps SIGTERM from reaching Java, so deploys cut requests.
 
-**Picture it:** a container is a hotel room: same building (kernel), but each room has its own lock, its own electricity meter, and only sees its own things.
+**Picture it:** a container is a hotel room: same building (kernel), but its own lock, its own electricity meter, and it only sees its own things.
 :::
 
 ::::sheet
@@ -100,21 +100,16 @@ flowchart TD
 
 ## 1. What a container is: an isolated process, not a virtual machine
 
-**Key idea:** a container is a process (or group of processes) that the kernel shows a private world through **namespaces**, and whose CPU and RAM it limits through **cgroups**. There is no second kernel, so it starts in milliseconds.
-
-A namespace is how the kernel gives a group of processes its own copy of a system resource:
+**Key idea:** the kernel gives a process a private world through **namespaces** and limits CPU and RAM through **cgroups**; there is no second kernel.
 
 | Namespace | What the container gets its own copy of |
 | --- | --- |
 | `pid` | process tree; the app is PID 1 |
 | `net` | network interfaces, IP, ports, routes |
 | `mnt` | directory tree (the image's file system) |
-| `uts` | hostname |
-| `ipc` | shared memory, semaphores |
 | `user` | UIDs (root inside can be an unprivileged user outside) |
-| `cgroup` | sees only its own cgroup |
 
-A cgroup (control group) limits and accounts resources for the whole group: `memory.max`, `cpu.max`, `pids.max`. How CPU quota causes throttling is in the [operating system post](/en/posts/he-dieu-hanh-kernel-process-thread); how exceeding `memory.max` triggers the OOM killer is in the [virtual memory post](/en/posts/bo-nho-ao-page-cache-va-jvm).
+A cgroup limits and accounts resources for the whole group: `memory.max`, `cpu.max`, `pids.max`.
 
 ```mermaid
 flowchart LR
@@ -129,35 +124,53 @@ flowchart LR
 ```
 
 :::tradeoff[Container or virtual machine]{level=mid}
-- **Container**: light, fast to start, many per host. The price is weaker isolation: a kernel bug or loose config (`--privileged`, mounting `docker.sock`) can lead to escaping to the host.
-- **VM**: its own kernel, a strong security boundary. The price is RAM and slow startup.
-- In practice you use both: Kubernetes runs containers on VMs; for strong isolation use a sandbox like gVisor or Kata Containers.
+| | Container | Virtual machine |
+| --- | --- | --- |
+| Gain | Light, fast start, many per host | Own kernel, strong security boundary |
+| Cost | Weaker isolation: `--privileged`, mounting `docker.sock` can lead to escaping to the host | RAM, slow startup |
+
+In practice you use both: Kubernetes runs containers on VMs; for strong isolation use gVisor or Kata Containers.
 :::
 
+::::deep[Other namespaces, cgroups and Docker Desktop]
+- Other namespaces: `uts` (own hostname), `ipc` (shared memory, semaphores), `cgroup` (sees only its own cgroup).
+- How CPU quota causes throttling is in the [operating system post](/en/posts/he-dieu-hanh-kernel-process-thread); how exceeding `memory.max` triggers the OOM killer is in the [virtual memory post](/en/posts/bo-nho-ao-page-cache-va-jvm).
+
 :::til[Docker on macOS and Windows runs inside a Linux VM]{level=junior}
-Namespaces and cgroups are Linux kernel features, so Docker Desktop starts a small Linux VM to run containers. Consequences: bind mounts from a Mac are slower, and an image built on an ARM Mac is `arm64` and won't run on an `amd64` server unless you build multi-platform (`docker buildx build --platform linux/amd64,linux/arm64`).
+Namespaces and cgroups are Linux kernel features, so Docker Desktop starts a small Linux VM. Consequences: bind mounts from a Mac are slower, and an image built on an ARM Mac is `arm64` and won't run on an `amd64` server unless you build multi-platform (`docker buildx build --platform linux/amd64,linux/arm64`).
 :::
+::::
 
 ## 2. Images and layers: why instruction order decides build speed
 
-**Key idea:** each `RUN`, `COPY` and `ADD` creates a read-only layer on top of the `FROM` image; Docker reuses a layer when the instruction and its input files haven't changed. Once one layer changes, every layer after it rebuilds, so what rarely changes goes first.
+**Key idea:** once a layer changes, every layer after it rebuilds, so what rarely changes goes first.
 
-- **Image** = layers + config (`ENTRYPOINT`, `ENV`, `USER`). Layers are shared between images and only missing ones are pulled.
-- **Container** = image + one writable layer on top (overlayfs). Removing the container drops that layer; data you need must live in a volume.
-- The **cache key** of `COPY` is file content, of `RUN` the command string (so `RUN apt-get update` won't rerun when new packages appear).
-- **`.dockerignore`** keeps `target/` and `.git` out of the build context: faster builds, no leaked sensitive files.
+| Concept | What it is |
+| --- | --- |
+| Image | Read-only layers + config (`ENTRYPOINT`, `ENV`, `USER`) |
+| Container | Image + one writable layer (overlayfs); removed with the container, so keep data in a volume |
+| Cache key | `COPY`: file content; `RUN`: the command string |
+| `.dockerignore` | Keeps `target/` and `.git` out of the build context |
 
 :::pitfall[Copying all the source before downloading dependencies]{level=mid}
 ```dockerfile
 COPY . .
 RUN ./mvnw package
 ```
-Change one Java line and `COPY . .` changes, every later layer reruns, and Maven downloads every dependency on every build. Split it: `COPY pom.xml` and `.mvn/`, then `RUN ./mvnw dependency:go-offline`, and only then `COPY src`. With BuildKit, add `RUN --mount=type=cache,target=/root/.m2` so the Maven repository survives across builds without ending up in the image.
+Change one Java line and Maven downloads every dependency again. Split it: `COPY pom.xml` and `.mvn/`, `RUN ./mvnw dependency:go-offline`, and only then `COPY src`.
 :::
+
+::::deep[Layer caching in detail]
+- Each `RUN`, `COPY` and `ADD` creates a layer on top of the `FROM` image; Docker reuses a layer when the instruction and its input files haven't changed.
+- Layers are shared between images and only missing ones are pulled.
+- Because the `RUN` cache key is the command string, `RUN apt-get update` won't rerun when new packages appear.
+- `.dockerignore` gives faster builds and no leaked sensitive files.
+- With BuildKit, `RUN --mount=type=cache,target=/root/.m2` keeps the Maven repository across builds without putting it in the image.
+::::
 
 ## 3. A multi-stage Dockerfile for Spring Boot
 
-**Key idea:** the first stage has the JDK and Maven to build; the last stage has only a JRE and the layered output. The runtime image carries no compiler, no source and no `.m2` repository.
+**Key idea:** the first stage has the JDK and Maven to build; the last has only a JRE and the layered jar.
 
 ```dockerfile
 # syntax=docker/dockerfile:1
@@ -183,20 +196,23 @@ EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 ```
 
-`extract --layers` (Spring Boot 3.3+) splits the jar into four directories by how often they change: `dependencies`, `spring-boot-loader`, `snapshot-dependencies`, `application`; each `COPY` is one layer. With the Spring Boot 4.0.9 app I tried: `dependencies` is 21 MB, `application` 4 KB, so a code change ships a 4 KB layer.
-
-In CI the `build` stage is usually replaced by the existing Maven step, and the Dockerfile just copies the tested jar ([CI/CD post](/en/posts/ci-cd-pipeline-cho-backend)). Set `<finalName>app</finalName>` in the POM for a tidy jar name.
+`extract --layers` (Spring Boot 3.3+) splits the jar into `dependencies`, `spring-boot-loader`, `snapshot-dependencies`, `application`. Measured on Spring Boot 4.0.9: `dependencies` 21 MB, `application` 4 KB.
 
 :::tradeoff[Hand-written Dockerfile, buildpacks or Jib]{level=senior}
-- **Hand-written Dockerfile**: full control, readable by everyone. The price: the team maintains best practices and patches the base image itself.
-- **Buildpacks** (`./mvnw spring-boot:build-image`, using Paketo): no Dockerfile, layering done for you, non-root, and a memory calculator that derives `-Xmx` from the limit. The price: needs a Docker daemon, harder to customise.
-- **Jib** (Google's Maven plugin): builds and pushes without a Docker daemon, great for CI. The price: no arbitrary `RUN`.
-- Need control: Dockerfile. Want the least to maintain: buildpacks or Jib.
+| Option | Gain | Cost |
+| --- | --- | --- |
+| Hand-written Dockerfile | Full control, readable | Team maintains best practices and patches the base image |
+| Buildpacks (`./mvnw spring-boot:build-image`, Paketo) | Layering, non-root, a memory calculator that derives `-Xmx` | Needs a Docker daemon, harder to customise |
+| Jib (Google's Maven plugin) | No Docker daemon, great for CI | No arbitrary `RUN` |
 :::
+
+::::deep[The build stage in CI]
+In CI the `build` stage is usually replaced by the existing Maven step, and the Dockerfile just copies the tested jar ([CI/CD post](/en/posts/ci-cd-pipeline-cho-backend)). Set `<finalName>app</finalName>` in the POM for a tidy jar name. The runtime image carries no compiler, source or `.m2` repository. Need control: Dockerfile; want the least to maintain: buildpacks or Jib.
+::::
 
 ## 4. Choosing a base image: JRE, distroless or Alpine
 
-**Key idea:** the base image decides size, how many vulnerabilities you patch, and how you debug. The safe default is a JRE on Debian/Ubuntu; distroless for a small attack surface; Alpine only once you've verified the app on musl.
+**Key idea:** default to a JRE on Debian/Ubuntu; distroless for a small attack surface; Alpine only once verified on musl.
 
 | Base image | Compressed size (amd64, Docker Hub) | Shell | Notes |
 | --- | --- | --- | --- |
@@ -205,53 +221,64 @@ In CI the `build` stage is usually replaced by the existing Maven step, and the 
 | `eclipse-temurin:21-jre-alpine` | 74 MB | yes (`ash`) | musl libc |
 | `gcr.io/distroless/java21-debian12` | small, estimated close to Alpine | **no** | glibc, `:nonroot` tag runs as UID 65532 |
 
-Sizes are from Docker Hub on 18 Nov 2026; distroless isn't on Docker Hub, so it's only an estimate.
-
 :::pitfall[Alpine uses musl, not glibc]{level=senior}
-Alpine is small because it uses musl libc instead of glibc. The JDK has musl builds, so pure Java runs, but:
-
-- Java libraries with native parts (some versions of snappy-java, zstd-jni, RocksDB, Netty tcnative) may only ship `.so` files built for glibc and fail with `UnsatisfiedLinkError` at runtime.
-- musl's DNS resolver differs from glibc (handling of `search`/`ndots`; older musl versions don't retry over TCP for large DNS answers), causing odd resolution failures in Kubernetes.
-- musl's memory allocator can be slower under heavily threaded load.
-
-The few dozen MB saved are rarely worth it. For small and few CVEs, choose distroless (still glibc).
+Libraries with native parts (snappy-java, zstd-jni, RocksDB, Netty tcnative) may ship `.so` files for glibc only: `UnsatisfiedLinkError`. musl's DNS resolver also differs, causing odd resolution failures in Kubernetes. For small images pick distroless (still glibc).
 :::
+
+::::deep[musl and distroless details]
+- Sizes are from Docker Hub on 18 Nov 2026; distroless isn't on Docker Hub, so it's an estimate.
+- The JDK has musl builds, so pure Java runs; the native issue hits only some versions of those libraries.
+- musl DNS: different handling of `search`/`ndots`; older musl versions don't retry over TCP for large DNS answers.
+- musl's memory allocator can be slower under heavily threaded load. The few dozen MB saved are rarely worth it.
 
 :::til[Distroless has no shell, so everything must be exec form]{level=mid}
-A distroless image holds only the JRE, CA certificates and a few system files: no `sh`, no `curl`, no package manager. So `ENTRYPOINT ["sh", "-c", ...]` and `HEALTHCHECK CMD curl ...` can't run. The `java21` image already sets `ENTRYPOINT ["/usr/bin/java", "-jar"]`, so you only add `CMD ["app.jar"]`. Debug with the `:debug` tag (it has busybox) or with `kubectl debug`, which attaches a temporary container with tools to the pod.
+Distroless holds only the JRE, CA certificates and a few system files: no `sh`, no `curl`, no package manager. `ENTRYPOINT ["sh", "-c", ...]` and `HEALTHCHECK CMD curl ...` can't run. The `java21` image already sets `ENTRYPOINT ["/usr/bin/java", "-jar"]`, so you only add `CMD ["app.jar"]`. Debug with the `:debug` tag (it has busybox) or `kubectl debug`, which attaches a temporary container to the pod.
 :::
+::::
 
 ## 5. The JVM in a container: getting memory right
 
-**Key idea:** the JVM reads the memory limit from the cgroup and by default takes 25% as max heap. Set `-XX:MaxRAMPercentage=75` for a typical web service, leaving 25% for metaspace, thread stacks and direct buffers; the exact number must be measured.
+**Key idea:** the JVM takes 25% of the cgroup limit as heap by default; set `-XX:MaxRAMPercentage=75` for a typical web service, then measure.
 
-The non-heap areas, the NMT experiment and how to pick the percentage are in the [virtual memory, page cache and JVM post](/en/posts/bo-nho-ao-page-cache-va-jvm). What's specific to the Dockerfile:
-
-- Set flags via **`JAVA_TOOL_OPTIONS`**: the JVM reads it by itself, so no shell is needed to expand `$JAVA_OPTS` and the `ENTRYPOINT` stays in exec form.
-- Add **`-XX:+ExitOnOutOfMemoryError`** so the JVM dies cleanly when the heap is full and gets restarted, instead of limping on.
-- **`OutOfMemoryError`** is thrown by the JVM and leaves a stack trace; **`OOMKilled`, exit code 137** is the kernel killing the process because RSS exceeded `memory.max`, and the log says nothing.
+| Flag / symptom | Meaning |
+| --- | --- |
+| `JAVA_TOOL_OPTIONS` | Read by the JVM itself; no shell to expand `$JAVA_OPTS`, exec form kept |
+| `-XX:+ExitOnOutOfMemoryError` | Die cleanly on a full heap and get restarted |
+| `OutOfMemoryError` | Thrown by the JVM, leaves a stack trace |
+| `OOMKilled`, exit code 137 | Kernel kill because RSS exceeded `memory.max`; the log says nothing |
 
 :::pitfall[Setting -Xmx equal to the memory limit]{level=mid}
-`-Xmx1g` with `memory: 1Gi` sounds reasonable, but the JVM needs a few hundred MB outside the heap. As the heap fills, RSS crosses the limit and the kernel kills the container (137) before any `OutOfMemoryError`: the pod restarts periodically and the log just stops. Fix: use `MaxRAMPercentage`, or keep `-Xmx` below the limit by a margin measured with NMT.
+`-Xmx1g` with `memory: 1Gi`: the JVM needs a few hundred MB outside the heap, RSS crosses the limit, and the kernel kills it (137) before any `OutOfMemoryError`. Use `MaxRAMPercentage`, or keep `-Xmx` below the limit by a margin measured with NMT.
 :::
+
+::::deep[Off-heap memory]
+The remaining 25% covers metaspace, thread stacks and direct buffers; the exact number must be measured. The non-heap areas, the NMT experiment and how to pick the percentage are in the [virtual memory, page cache and JVM post](/en/posts/bo-nho-ao-page-cache-va-jvm). Symptom of `-Xmx` at the limit: the pod restarts periodically and the log just stops.
+::::
 
 ## 6. Running safely and stopping cleanly: non-root, PID 1, healthchecks
 
-**Key idea:** run as a normal user, make Java PID 1 with an exec-form `ENTRYPOINT`, and enable `server.shutdown=graceful`. Docker's healthcheck is useful with Compose; Kubernetes ignores it and uses its own probes.
+**Key idea:** run as a normal user, make Java PID 1 with exec form, and enable `server.shutdown=graceful`.
 
-- **Non-root**: `USER app` as in the Dockerfile in section 3.
-- **PID 1 and signals**: `docker stop` and Kubernetes send SIGTERM to PID 1, wait (Docker 10 seconds by default, Kubernetes 30), then SIGKILL. Shell form `ENTRYPOINT java -jar app.jar` makes `sh` PID 1 and it swallows SIGTERM; the mechanism is in the [operating system post](/en/posts/he-dieu-hanh-kernel-process-thread).
-- **Graceful shutdown**: I sent SIGTERM while the app was serving a 5-second request: that request still returned 200 and new requests were refused immediately (exercise 2).
-
-**Healthcheck.** `HEALTHCHECK` tells Docker whether the container is healthy (every 30 seconds by default, 3 failures means `unhealthy`) and fits Compose (`condition: service_healthy`). Kubernetes **ignores** it and calls probes on `/actuator/health/liveness` and `/actuator/health/readiness`; probe configuration and rollout strategies belong to [the post on deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
+| Concern | How |
+| --- | --- |
+| Non-root | `USER app` as in the Dockerfile in section 3 |
+| PID 1 | Shell form `ENTRYPOINT java -jar app.jar` makes `sh` PID 1 and it swallows SIGTERM |
+| Graceful shutdown | SIGTERM during a 5-second request: it still returns 200, new requests are refused |
+| Healthcheck | `HEALTHCHECK` for Compose; Kubernetes **ignores** it and uses probes |
 
 :::pitfall[A HEALTHCHECK that calls curl in an image without curl]{level=junior}
-`HEALTHCHECK CMD curl -f http://localhost:8080/actuator/health` fails silently if the image has no `curl` (distroless certainly doesn't): the container is `unhealthy` while the app works fine. Check with `docker inspect --format '{{json .State.Health}}'`. Without tools, leave it to Kubernetes probes.
+`HEALTHCHECK CMD curl -f http://localhost:8080/actuator/health` fails silently without `curl` (distroless certainly lacks it): the container is `unhealthy` while the app works. Check with `docker inspect --format '{{json .State.Health}}'`.
 :::
+
+::::deep[Grace periods and probes]
+- `docker stop` and Kubernetes send SIGTERM, wait (Docker 10 seconds by default, Kubernetes 30), then SIGKILL. The signal mechanism is in the [operating system post](/en/posts/he-dieu-hanh-kernel-process-thread). The graceful shutdown run is exercise 2.
+- `HEALTHCHECK` runs every 30 seconds by default, 3 failures means `unhealthy`; Compose uses it via `condition: service_healthy`.
+- Kubernetes calls probes on `/actuator/health/liveness` and `/actuator/health/readiness`; probe configuration and rollout are in [the post on deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary). Without tools in the image, leave it to Kubernetes probes.
+::::
 
 ## 7. Docker Compose for local development
 
-**Key idea:** one `compose.yaml` starts PostgreSQL and Redis at the production versions, waits until they're ready, then starts the app. The whole team gets the same environment with one `docker compose up`.
+**Key idea:** one `compose.yaml` starts PostgreSQL and Redis at production versions, waits until they're ready, then starts the app.
 
 ```yaml
 services:
@@ -290,19 +317,31 @@ volumes:
   pgdata:
 ```
 
-- On the Compose network, services reach each other by **service name** (`postgres`), not `localhost`.
+- Services reach each other by **service name** (`postgres`), not `localhost`.
 - `depends_on` without `condition` only waits for the container to **start**, not for PostgreSQL to accept connections.
+
+::::deep[Profiles and secrets]
+- The whole team gets the same environment with one `docker compose up`.
 - `profiles: [full]`: by default only infrastructure starts and developers run the app from the IDE. With the `spring-boot-docker-compose` dependency (Spring Boot 3.1+), the app runs `docker compose up` itself and wires the datasource.
 - These passwords are for laptops only; production reads secrets from the environment ([12-factor](/en/posts/twelve-factor-app)).
+::::
 
 ## 8. Image size, tags and vulnerability scanning
 
-**Key idea:** small images pull fast and have fewer packages to patch. Use immutable tags (version or commit SHA), never deploy `latest`, and scan for vulnerabilities in CI before the image is used.
+**Key idea:** use immutable tags, never deploy `latest`, and scan in CI.
 
-- **Smaller**: multi-stage, JRE instead of JDK, `apt-get install` and cache cleanup in the same `RUN` (deleting in a later layer doesn't shrink the image).
-- **Tags**: `latest` is just the default tag name, not "newest", and it can be overwritten. Deploy `orders:1.4.2` or `orders:sha-a1b2c3`; safest is by digest `orders@sha256:...`, which is tied to content.
-- **Scanning**: Trivy, Grype or Docker Scout compare the image's packages against CVE databases; CI blocks fixable `CRITICAL`/`HIGH` findings. Export an SBOM (bill of materials) to find quickly which images a new CVE hits.
-- **Rebuild regularly** even without code changes, to pick up JRE and OS patches.
+| Concern | How |
+| --- | --- |
+| Smaller | Multi-stage, JRE instead of JDK, `apt-get install` and cache cleanup in the same `RUN` |
+| Tags | `orders:1.4.2`, `orders:sha-a1b2c3`; safest is the digest `orders@sha256:...` |
+| Scanning | Trivy, Grype, Docker Scout; CI blocks fixable `CRITICAL`/`HIGH` |
+| Rebuild regularly | Pick up JRE and OS patches even without code changes |
+
+::::deep[Why these rules]
+- Small images pull fast and have fewer packages to patch. Deleting files in a later layer doesn't shrink the image.
+- `latest` is just the default tag name, not "newest", and can be overwritten; a digest is tied to content.
+- Scanners compare the image's packages against CVE databases. Export an SBOM (bill of materials) to find quickly which images a new CVE hits.
+::::
 
 ## Exercises
 
@@ -387,11 +426,12 @@ Explanation: outside a container, `kill` goes straight to the JVM, so this alway
 
 ## Remember
 
-- Explain how a container differs from a VM: namespaces isolate, cgroups limit, one shared kernel.
-- Write a multi-stage Dockerfile for Spring Boot, and explain why `COPY` order and layered jars make builds and deploys fast.
-- Know when to pick JRE, distroless or Alpine, and why musl can bite.
-- Tell `OOMKilled` from `OutOfMemoryError`, and set `MaxRAMPercentage` via `JAVA_TOOL_OPTIONS`.
-- Verify graceful shutdown: exec form, non-root, `server.shutdown=graceful`, and which healthcheck belongs to Compose and which to Kubernetes.
+- [ ] Container vs VM: namespaces isolate, cgroups limit, one shared kernel.
+- [ ] Multi-stage Dockerfile; `COPY` dependencies before code; layered jars.
+- [ ] Base image: JRE by default, distroless has no shell, Alpine uses musl.
+- [ ] `OOMKilled` (137) is not `OutOfMemoryError`; `MaxRAMPercentage` via `JAVA_TOOL_OPTIONS`.
+- [ ] Exec-form `ENTRYPOINT`, non-root, `server.shutdown=graceful`.
+- [ ] `HEALTHCHECK` for Compose, probes for Kubernetes; deploy immutable tags.
 
 ## Useful phrases for interviews
 

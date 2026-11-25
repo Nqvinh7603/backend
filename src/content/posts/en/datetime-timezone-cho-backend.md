@@ -11,13 +11,13 @@ tags: [timezone, java-time, iso-8601, dst, epoch]
 
 > **Dates and times in the backend** series: **1. Epoch, time zones and java.time** · [2. Storing them in databases and JSON](/en/posts/luu-ngay-gio-trong-database-va-json)
 
-Date and time bugs tend to pass on a developer laptop and then fail by seven hours on a UTC server, charge a guest one night short on a DST change day, or show an order created in the year 55705 when a mobile app sends epoch milliseconds. This post (part 1) covers the model and the code: epoch, UTC and time zones, standard formats, choosing `java.time` types (JDK 21), the JVM's time zone, and a booking case study. Part 2, [Storing dates and times in databases and JSON](/en/posts/luu-ngay-gio-trong-database-va-json), covers PostgreSQL `timestamptz`, MySQL `DATETIME`/`TIMESTAMP`, JDBC/Hibernate and Jackson; every Java output shown here is real output on JDK 21.
+Date and time bugs tend to pass on a developer laptop and then fail by seven hours on a UTC server, charge a guest one night short on a DST change day, or show an order created in the year 55705 when a mobile app sends epoch milliseconds. This part 1 covers epoch, time zones, formats, `java.time` (JDK 21, real output) and a booking case study. Part 2, [Storing dates and times in databases and JSON](/en/posts/luu-ngay-gio-trong-database-va-json), covers PostgreSQL `timestamptz`, MySQL `DATETIME`/`TIMESTAMP`, JDBC/Hibernate and Jackson.
 
 :::summary
 - An epoch value is just a number with no time zone. State the unit: JS/Java use milliseconds, Unix/JWT use seconds.
-- An offset (`+07:00`) is the difference at one moment; only an IANA zone id (`Europe/Paris`) carries the DST rules. Store the zone id.
+- An offset (`+07:00`) is the difference at one moment; only an IANA zone id (`Europe/Paris`) carries the DST rules.
 - With DST a day can be 23 or 25 hours long: `plusDays(1)` isn't `plus(Duration.ofHours(24))`.
-- Pick the type by meaning: `Instant` for moments, `LocalDate` for calendar dates, local time plus `ZoneId` for future appointments.
+- `Instant` for moments, `LocalDate` for calendar dates, local time plus `ZoneId` for future appointments.
 - JVM, database session and container run in UTC; calendar maths passes an explicit `ZoneId`; inject a `Clock`.
 - Trap #1: argument-less `LocalDate.now()` gives the server's "today", not the user's or the homestay's.
 
@@ -103,20 +103,16 @@ static boolean isPast(LocalDate checkin,
 
 ## 1. How computers store time
 
-**Key idea:** time is stored as the seconds (or milliseconds) since 1970-01-01T00:00:00Z. The number is the same everywhere; bugs usually come from mixing up units and from 32-bit types.
+**Key idea:** time is the seconds (or milliseconds) since 1970-01-01T00:00:00Z, the same everywhere; bugs come from mixing up units and from 32-bit types.
 
 ### 1.1 Unix timestamps (epoch)
 
-**Key idea:** `1695718262` is a single moment for the whole world, even though Hanoi reads 15:51 and London 09:51. Mixing up seconds and milliseconds is a classic bug.
-
-The **epoch** (the reference point) is 1970-01-01T00:00:00Z. No time zone, no calendar, just a number.
+`1695718262` is a single moment for the whole world, even though Hanoi reads 15:51 and London 09:51.
 
 | Unit | Example | Digits (today) | Who uses it |
 | --- | --- | --- | --- |
-| Seconds | `1695718262` | 10 | Unix `time_t`, JWT (`exp`, `iat`), many REST APIs |
-| Milliseconds | `1695718262342` | 13 | JavaScript `Date.now()`, Java `System.currentTimeMillis()`, Kafka record timestamps |
-
-Real output when you read one as the other:
+| Seconds | `1695718262` | 10 | Unix `time_t`, JWT, many REST APIs |
+| Milliseconds | `1695718262342` | 13 | JS `Date.now()`, `System.currentTimeMillis()`, Kafka |
 
 ```java
 Instant.ofEpochSecond(1695718262342L); // +55705-03-04T18:39:02Z  (ms read as seconds)
@@ -124,12 +120,14 @@ Instant.ofEpochMilli(1695718262L);     // 1970-01-20T15:01:58.262Z (seconds read
 ```
 
 :::pitfall[Epoch seconds and epoch milliseconds get mixed up]{level=junior}
-Reading milliseconds as seconds gives the year 55705; reading seconds as milliseconds gives 20 January 1970. The most common version: setting a JWT `exp` (`exp`, `iat`, `nbf` are in seconds) to `System.currentTimeMillis() + 3600_000`, so the token "expires" tens of thousands of years from now.
-
-- Put the unit in the field name: `expiresAtEpochSeconds`, `createdAtMs`.
-- Use `Instant` in code rather than `long`; prefer ISO 8601 strings in APIs.
-- If you must accept both, check the magnitude: below 10^11 is seconds (10^11 seconds is the year 5138, while 10^11 ms is only 1973).
+The most common version: a JWT `exp` (in seconds) set to `System.currentTimeMillis() + 3600_000`, so the token "expires" tens of thousands of years from now. Put the unit in the field name (`expiresAtEpochSeconds`, `createdAtMs`) and use `Instant` in code rather than `long`.
 :::
+
+::::deep[Telling epoch units apart]
+- Reading milliseconds as seconds gives the year 55705; reading seconds as milliseconds gives 20 January 1970.
+- JWT: `exp`, `iat`, `nbf` are all in seconds. Milliseconds also come from JavaScript `Date.now()`, Java `System.currentTimeMillis()` and Kafka record timestamps.
+- Prefer ISO 8601 strings in APIs. If you must accept both, check the magnitude: below 10^11 is seconds (10^11 seconds is the year 5138, while 10^11 ms is only 1973).
+::::
 
 ::::deep[Why 1970, leap seconds and Y2038]
 **Why 1970?** Unix was created in the late sixties and early seventies, and a round date close to that was picked. There's no deeper reason.
@@ -156,29 +154,32 @@ Java's `Instant` uses a `long`, so it's unaffected. But Y2038 lives on in:
 - 32-bit firmware, embedded devices and old file formats.
 
 A 15-year loan taken out in 2024 already has a maturity date after 2038.
-::::
 
-Incidentally, plenty of material gets it backwards that MySQL's `DATETIME` "depends on the time zone". It's `TIMESTAMP` that is converted using the session `time_zone`, demonstrated in [Evolving a schema: data types](/en/posts/json-ddl-online-kieu-du-lieu-va-view).
+Plenty of material gets it backwards that MySQL's `DATETIME` "depends on the time zone". It's `TIMESTAMP` that is converted using the session `time_zone`, demonstrated in [Evolving a schema: data types](/en/posts/json-ddl-online-kieu-du-lieu-va-view).
+::::
 
 ## 2. UTC, GMT and time zones
 
-**Key idea:** UTC is the time standard, and every time zone is an offset from it (Vietnam is UTC+7). Governments set and change the rules, so you rely on the IANA database rather than your memory.
+**Key idea:** every time zone is an offset from UTC (Vietnam is UTC+7); governments set and change the rules, so you rely on the IANA tz database rather than your memory.
 
-**UTC** (Coordinated Universal Time) is based on atomic clocks and adjusted with leap seconds. You often see "UTC = GMT = offset 0": the offsets match, but **GMT** is a *time zone* (UK civil time in winter), while UTC is a *time standard*. London is on BST (UTC+1) in summer, so don't write "GMT" when you mean "UTC", and don't use `Europe/London` when you mean "no offset".
+UTC is a *time standard*, GMT a *time zone* (UK winter time): don't use `Europe/London` when you mean "no offset".
 
-Time zones keep 7 a.m. in the morning everywhere. The price: one moment has many representations, and the rules keep changing (Mexico dropped daylight saving time at the end of 2022, Kazakhstan moved to a single UTC+5 zone in March 2024). The **IANA tz database** (tzdata) records all of that history and is updated several times a year.
+::::deep[UTC, GMT and changing time zone rules]
+- Don't write "GMT" when you mean "UTC"; the offsets match but they're different concepts.
+- **UTC** (Coordinated Universal Time) is based on atomic clocks and adjusted with leap seconds. London is on BST (UTC+1) in summer, so "UTC = GMT = offset 0" is only half true.
+- Time zones keep 7 a.m. in the morning everywhere. The price: one moment has many representations, and the rules keep changing (Mexico dropped daylight saving time at the end of 2022, Kazakhstan moved to a single UTC+5 zone in March 2024).
+- The **IANA tz database** (tzdata) records all of that history and is updated several times a year.
+::::
 
 ### 2.1 An offset is not a zone id
-
-**Key idea:** an offset tells you the difference *at one instant*; a zone id tells you the *rules* at every instant. You can't derive the rules from an offset.
 
 | Concept | Example | What it tells you |
 | --- | --- | --- |
 | Offset | `+07:00`, `-08:00`, `Z` | How far from UTC *at one instant* |
-| Zone id (IANA) | `Asia/Ho_Chi_Minh`, `Europe/Paris` | The *rules*: which offset applies when, including daylight saving time (DST) and history |
-| Abbreviation | `ICT`, `CST`, `IST` | Ambiguous: is `CST` US Central, China or Cuba? Never store or parse these |
+| Zone id (IANA) | `Asia/Ho_Chi_Minh`, `Europe/Paris` | The *rules*: which offset applies when, including DST and history |
+| Abbreviation | `ICT`, `CST`, `IST` | Ambiguous (`CST`: US Central, China or Cuba?); never store or parse |
 
-Paris is `+01:00` in winter and `+02:00` in summer. Store only `+01:00` and you can't know Paris's offset six months from now.
+Paris is `+01:00` in winter and `+02:00` in summer: store only `+01:00` and you can't know Paris's offset six months from now.
 
 ::::deep[Two rare zone id traps: Etc/GMT's inverted sign and Asia/Ho_Chi_Minh's history]
 :::pitfall[`Etc/GMT+7` is UTC−7, not UTC+7]{level=mid}
@@ -196,12 +197,10 @@ According to tzdata, southern Vietnam used UTC+8 until mid-1975: `ZonedDateTime.
 
 ### 2.2 DST: a day isn't always 24 hours long
 
-**Key idea:** in regions with daylight saving time (DST), each year has one 23-hour day and one 25-hour day. So some local times don't exist, some happen twice, and "add one day" isn't "add 24 hours".
-
-- **Gap**: clocks jump from 02:00 to 03:00, so 02:30 on 31 March 2024 never happened in Paris.
-- **Overlap**: clocks fall back from 03:00 to 02:00, so 02:30 on 27 October 2024 happened in Paris at `+02:00` and again at `+01:00`.
-
-`java.time` handles both deterministically (real output):
+| Event | Clocks | Paris example |
+| --- | --- | --- |
+| **Gap** | Jump from 02:00 to 03:00 | 02:30 on 31 March 2024 never happened |
+| **Overlap** | Fall back from 03:00 to 02:00 | 02:30 on 27 October 2024 happened at `+02:00` and again at `+01:00` |
 
 ```java
 ZoneId paris = ZoneId.of("Europe/Paris");
@@ -218,20 +217,24 @@ before.plus(Duration.ofHours(24));  // 2024-03-31T10:00+02:00[Europe/Paris]
 Duration.between(before, before.plusDays(1)).toHours(); // 23
 ```
 
-:::tradeoff[Add "one day" or add "24 hours"]{level=mid}
-- `plusDays(1)` / `Period`: keeps the local clock time (09:00 the next day is still 09:00). Right for appointments, daily reminders, opening hours, "expires at the end of tomorrow".
-- `plus(Duration.ofHours(24))` / `Duration`: exactly 86,400 seconds pass. Right for TTLs, timeouts, tokens that expire after 24 hours, time-window rate limits.
+| Add | Meaning | Use for |
+| --- | --- | --- |
+| `plusDays(1)` / `Period` | Keeps the local clock time (09:00 stays 09:00) | Appointments, daily reminders, "expires at the end of tomorrow" |
+| `plus(Duration.ofHours(24))` / `Duration` | Exactly 86,400 seconds | TTLs, timeouts, 24-hour tokens, rate limits |
 
-Rule of thumb: anything people think about in calendar terms uses `Period` on `LocalDate`/`ZonedDateTime`; anything a machine measures as a duration uses `Duration` on `Instant`. `Instant` has no calendar day, so `Instant.plus(1, DAYS)` is always 24 hours. Vietnam has no DST, so this bug only shows up once you have users or assets in other countries.
-:::
+Recurring events ("9 a.m. Monday in Berlin") store an RRULE, the local time and the zone id, not instants exactly 7×24 hours apart: [Data modeling case studies](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
 
-Weekly recurring events are where DST bites hardest. "9 a.m. Monday in Berlin" has to stay at 9 local time across the switch, so you store an RRULE, the local time and the zone id rather than instants exactly 7×24 hours apart; the table design is in [Data modeling case studies](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
+::::deep[The Period vs Duration rule]
+- In regions with daylight saving time (DST), each year has one 23-hour day and one 25-hour day; `java.time` handles gaps and overlaps deterministically.
+- Anything people think about in calendar terms uses `Period` on `LocalDate`/`ZonedDateTime`; anything a machine measures as a duration uses `Duration` on `Instant`. `Instant` has no calendar day, so `Instant.plus(1, DAYS)` is always 24 hours.
+- Vietnam has no DST, so this bug only shows up once you have users or assets in other countries. A recurring event has to stay at 9 local time across the switch.
+::::
 
 ## 3. Formats: ISO 8601, RFC 3339 and friends
 
-**Key idea:** JSON APIs use RFC 3339 (ISO 8601 with full date, time and offset required), for example `2023-09-25T09:20:52.342Z`. Local display formats are for the UI only.
+**Key idea:** JSON APIs use RFC 3339 (ISO 8601 with full date, time and offset), for example `2023-09-25T09:20:52.342Z`; local display formats are for the UI only.
 
-HTTP headers (`Date`, `Expires`) use RFC 1123 (`Mon, 25 Sep 2023 09:20:52 GMT`), and email uses RFC 2822/5322. Never use `Date#toString` for anything.
+HTTP headers (`Date`, `Expires`) use RFC 1123, email uses RFC 2822/5322; never use `Date#toString`.
 
 ::::deep[The full table of date-time formats and where they're used]
 | Standard | Example | Where it's used |
@@ -244,7 +247,7 @@ HTTP headers (`Date`, `Expires`) use RFC 1123 (`Mon, 25 Sep 2023 09:20:52 GMT`),
 | `java.util.Date#toString` | `Tue Sep 26 15:51:02 ICT 2023` | Nothing: depends on the JVM time zone, ambiguous abbreviations |
 ::::
 
-`2023-09-25T16:20:52+07:00` and `2023-09-25T09:20:52Z` are **the same moment**; `Z` (Zulu) means `+00:00`. In Java, `equals` isn't `isEqual` (real output):
+`2023-09-25T16:20:52+07:00` and `2023-09-25T09:20:52Z` are **the same moment** (`Z`, Zulu, means `+00:00`); in Java `equals` isn't `isEqual`:
 
 ```java
 OffsetDateTime a = OffsetDateTime.parse("2023-09-25T16:20:52+07:00");
@@ -255,40 +258,52 @@ Instant.parse("2023-09-25T16:20:52+07:00"); // 2023-09-25T09:20:52Z (JDK 12+ acc
 LocalDateTime.parse("2023-09-25T09:20:52Z"); // DateTimeParseException: unparsed text found at index 19
 ```
 
-A formatting trap: in `DateTimeFormatter`, `YYYY` is the **week-based year** (the year of the ISO week), not the year. Formatting `LocalDate.of(2024, 12, 30)` with `"YYYY-MM-dd"` gives `2025-12-30`. Use `yyyy` (or `uuuu`) and `dd` (`DD` is the day of the year); better still, use built-in formatters such as `DateTimeFormatter.ISO_OFFSET_DATE_TIME`.
+:::pitfall[`YYYY` in `DateTimeFormatter` is the week-based year]{level=mid}
+Formatting `LocalDate.of(2024, 12, 30)` with `"YYYY-MM-dd"` gives `2025-12-30`. Use `yyyy` (or `uuuu`) and `dd` (`DD` is the day of the year), or better, `DateTimeFormatter.ISO_OFFSET_DATE_TIME`.
+:::
+
+::::deep[Week-based year]
+`YYYY` is the year of the ISO week, not the calendar year; the last few days of December can belong to week 1 of the next year. Prefer built-in formatters over hand-written patterns.
+::::
 
 ## 4. Choosing the right java.time type
 
-**Key idea:** choose the type by **what the data means**: a moment, a calendar date, or a wall-clock time in a region. New code uses `java.time` (JSR-310, since Java 8), not `Date`/`Calendar`.
-
-The legacy API (`java.util.Date`, `Calendar`, `SimpleDateFormat`) is mutable, `SimpleDateFormat` isn't thread-safe, months start at 0, and `Date` is really an instant whose `toString` prints in the JVM's time zone.
+**Key idea:** choose the type by **what the data means**: a moment, a calendar date, or a wall-clock time in a region; new code uses `java.time` (JSR-310, since Java 8).
 
 | Type | Meaning | Example data |
 | --- | --- | --- |
-| `Instant` | A point on the global timeline (UTC) | `created_at`, payment time, logs, events |
-| `OffsetDateTime` | An instant plus the offset at that moment | Values received from an API with an offset; writing `timestamptz` via JDBC |
-| `ZonedDateTime` | An instant plus a zone id (with DST rules) | Calendar maths in a region: "9 a.m. tomorrow in Paris" |
-| `LocalDateTime` | A wall-clock date and time that belongs to **no** region | A future appointment (alongside a zone id column), scheduled opening times |
-| `LocalDate` | A calendar date | Birth date, check-in date, pay period, public holiday |
-| `LocalTime` | A time of day | Opening time 08:00 |
-| `Duration` / `Period` | Machine-measured length / calendar-based amount | A 30-second timeout / a one-month extension |
-| `ZoneId` | Time zone rules | The user's or the property's time zone |
+| `Instant` | Point on the timeline (UTC) | `created_at`, payments, logs |
+| `OffsetDateTime` | Instant + offset | From an API with an offset, JDBC for `timestamptz` |
+| `ZonedDateTime` | Instant + zone id | "9 a.m. tomorrow in Paris" |
+| `LocalDateTime` | Wall-clock time in **no** region | Future appointment (plus a zone id column) |
+| `LocalDate` | Calendar date | Birth date, check-in |
+| `LocalTime` | Time of day | Opening time 08:00 |
+| `Duration` / `Period` | Length / calendar amount | A 30-second timeout / a one-month extension |
+| `ZoneId` | Time zone rules | The user's or homestay's zone |
 
-A question that helps: *"If the user flies to another country, should this value change?"* A payment time doesn't (Instant). A birth date doesn't either, but it isn't a moment (LocalDate). "Alarm at 7 a.m." travels with the person (LocalTime plus the user's current zone).
+Ask: *"If the user flies to another country, should this value change?"* "Alarm at 7 a.m." travels with the person (LocalTime plus the user's current zone).
+
+::::deep[Choosing types: more examples and why to drop Date, Calendar]
+- A payment time doesn't change when you fly (Instant). A birth date doesn't either, but it isn't a moment (LocalDate).
+- More examples: `Instant` for events; `ZonedDateTime` for calendar maths in a region (with DST rules); `LocalDateTime` for scheduled opening times; `LocalDate` for pay periods and public holidays.
+- The legacy API (`java.util.Date`, `Calendar`, `SimpleDateFormat`) is mutable, `SimpleDateFormat` isn't thread-safe, months start at 0, and `Date` is really an instant whose `toString` prints in the JVM's time zone.
+::::
 
 ### 4.1 Zone ids: use `ZoneId.of`, not `TimeZone.getTimeZone`
 
-**Key idea:** `ZoneId.of` fails fast on a bad id; `TimeZone.getTimeZone` silently returns GMT.
-
 :::pitfall[`TimeZone.getTimeZone` silently returns GMT for an unknown id]{level=mid}
-`TimeZone.getTimeZone("Asia/Hanoi")` (not a tzdata id; the right one is `Asia/Ho_Chi_Minh`) silently returns `GMT`, so every time is off by seven hours with no exception. `ZoneId.of("Asia/Hanoi")` throws `ZoneRulesException: Unknown time-zone ID` straight away (JDK 21).
-
-`ZoneId.of("CST")` also throws because the abbreviation is ambiguous; it only works if you pass `ZoneId.SHORT_IDS`, and then `CST` becomes `America/Chicago`, which may not be what you meant. Always use a full IANA id, validate zone ids from clients against `ZoneId.getAvailableZoneIds()`, and never parse abbreviations.
+`TimeZone.getTimeZone("Asia/Hanoi")` (the right id is `Asia/Ho_Chi_Minh`) silently returns `GMT`, so every time is off by seven hours. `ZoneId.of("Asia/Hanoi")` throws `ZoneRulesException: Unknown time-zone ID` straight away (JDK 21).
 :::
+
+::::deep[Abbreviations and validating zone ids]
+- `Asia/Hanoi` isn't a tzdata id.
+- `ZoneId.of("CST")` also throws because the abbreviation is ambiguous; it only works if you pass `ZoneId.SHORT_IDS`, and then `CST` becomes `America/Chicago`, which may not be what you meant.
+- Always use a full IANA id, validate zone ids from clients against `ZoneId.getAvailableZoneIds()`, and never parse abbreviations.
+::::
 
 ### 4.2 Inject a `Clock` instead of calling `now()` everywhere
 
-**Key idea:** argument-less `now()` is a hidden input (the JVM's clock and time zone). Inject a `Clock` so the code doesn't depend on the environment and tests can hit every edge case.
+Argument-less `now()` is a hidden input; inject a `Clock` so tests can hit the edge times.
 
 ```java
 @Configuration
@@ -309,11 +324,26 @@ Clock fixed = Clock.fixed(Instant.parse("2024-06-09T17:30:00Z"), ZoneOffset.UTC)
 
 ## 5. The JVM, the OS and the container
 
-**Key idea:** the JVM has its own default time zone and its own copy of tzdata, which can differ from the OS and the database. The safe path: everything runs in UTC, and calendar maths passes an explicit `ZoneId`.
+**Key idea:** the JVM has its own default time zone and tzdata, which can differ from the OS and the database; safest is everything in UTC, with calendar maths passing an explicit `ZoneId`.
 
-The JVM picks its default zone (`ZoneId.systemDefault()`) at startup from `user.timezone`, then the `TZ` variable, then `/etc/localtime`. So **it can differ from the OS time zone** you see when you SSH in, and from the database's.
+The JVM picks its default zone (`ZoneId.systemDefault()`) from `user.timezone`, then `TZ`, then `/etc/localtime`; `LocalDate.now()` and `Date#toString` depend on it.
 
-Things that depend on the JVM default: `LocalDate.now()`, `Date#toString`, a `SimpleDateFormat` without a zone, Jackson with `java.util.Date`, and PgJDBC (the driver sends the JVM zone as the PostgreSQL session `TimeZone`; part 2 explains why that matters).
+| Setup | Gain | Cost |
+| --- | --- | --- |
+| **JVM in UTC** (`-Duser.timezone=UTC`, `TZ=UTC`) | Consistent across environments, bugs surface early | Logs seven hours off; `now()` wrong between midnight and 7 a.m. Vietnam time |
+| **Local time** (`Asia/Ho_Chi_Minh`) | Readable logs, "today" matches Vietnamese users | Breaks once you have users abroad |
+
+Recommendation: everything in UTC, logs in ISO 8601 with `Z`, never call `TimeZone.setDefault`. Jobs on Vietnam time: `@Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")` ([Cron jobs](/en/posts/cron-job)).
+
+::::deep[JVM in UTC: details and job times]
+- Also dependent on the JVM zone: a `SimpleDateFormat` without a zone, Jackson with `java.util.Date`, PgJDBC.
+- The JVM can differ from the OS time zone you see when you SSH in, and from the database's. PgJDBC sends the JVM zone as the PostgreSQL session `TimeZone`; part 2 explains why that matters.
+- `eclipse-temurin` images already default to UTC. JVM in UTC: logs, `Instant`s and default conversions are consistent; "works on my machine" bugs show up early if developers run in UTC too. The cost: code that uses argument-less `now()` for the user's "today" is wrong.
+- Local time is only right while every user is in one zone; services configured differently drift apart in ways that are hard to track down.
+- `TimeZone.setDefault` is global state. `@Scheduled` with `zone` runs on Vietnam time even if the JVM is in UTC. The database session should be UTC too.
+- Calendar calculations pass the user's or asset's `ZoneId`. Changing `TimeZone.setDefault` at runtime affects other threads.
+- In zones with DST, avoid scheduling jobs between 01:00 and 03:00, since those times may not exist or may happen twice.
+::::
 
 ::::deep[The JDK ships its own tzdata: where to update time zone rules]
 The JDK ships **its own copy of tzdata** (the `tzdb.dat` file inside the JDK) and doesn't read the OS's. When a country changes its rules, you need a JDK update (patch releases usually include new tzdata) or Oracle's TZUpdater tool; updating the OS isn't enough.
@@ -321,22 +351,11 @@ The JDK ships **its own copy of tzdata** (the `tzdb.dat` file inside the JDK) an
 PostgreSQL may use the OS tzdata or its bundled copy, depending on how it was built. Three places (JVM, OS, database) can be running three different versions of the rules.
 ::::
 
-:::tradeoff[Run the JVM in UTC or in local time]{level=mid}
-- **JVM in UTC** (`-Duser.timezone=UTC` or `TZ=UTC` in the container; `eclipse-temurin` images already default to UTC): logs, `Instant`s and default conversions are consistent across environments, and "works on my machine" bugs show up early if developers run in UTC too. The cost: logs are seven hours off from Vietnam time, and code that uses argument-less `now()` for the user's "today" is wrong between midnight and 7 a.m. Vietnam time.
-- **JVM in local time** (`Asia/Ho_Chi_Minh`): readable logs, and "today" matches Vietnamese users. But it's only right while every user is in one zone; it breaks when you expand abroad, and services configured differently drift apart in ways that are hard to track down.
-
-Recommendation: JVM, database session and container all in UTC; calendar calculations pass the user's or asset's `ZoneId`; logs use ISO 8601 with `Z`. Don't call `TimeZone.setDefault`: it's global state, and changing it at runtime affects other threads.
-:::
-
-With Spring, `@Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")` runs a job on Vietnam time even if the JVM is in UTC (see [Cron jobs](/en/posts/cron-job)). In zones with DST, avoid scheduling jobs between 01:00 and 03:00, since those times may not exist or may happen twice.
-
 ## 6. Case study: "today" and the number of nights in a booking
 
-**Key idea:** a homestay booking sample uses `LocalDate.now()` to reject check-ins in the past. That only works while the server, the guest and the homestay share a time zone; with a UTC server it breaks.
+**Key idea:** a booking's "today" is the date in **the homestay's time zone**; code using `LocalDate.now()` only works while the server, guest and homestay share a time zone.
 
 ### 6.1 Whose "today"?
-
-**Key idea:** a booking's "today" is the date in **the homestay's time zone**, not the server's.
 
 ```java
 // Bug: "today" is the JVM's date, not the homestay's
@@ -349,10 +368,10 @@ UTC server, real results:
 
 | Scenario | UTC time | `isPastBuggy` | Should be |
 | --- | --- | --- | --- |
-| Da Lat homestay. 00:30 on 10 June Vietnam time, guest books check-in on 9 June (yesterday) | 2024-06-09T17:30Z | `false` (allowed) | Past, must reject |
-| Los Angeles homestay. 17:30 on 9 June LA time, guest books check-in on 9 June (today) | 2024-06-10T00:30Z | `true` (rejected) | Today, must allow |
+| Da Lat, 00:30 on 10 June Vietnam time, check-in 9 June | 2024-06-09T17:30Z | `false` (allowed) | Past, must reject |
+| Los Angeles, 17:30 on 9 June LA time, check-in 9 June | 2024-06-10T00:30Z | `true` (rejected) | Today, must allow |
 
-The fix: each homestay stores a `ZoneId` (a `time_zone text` column, e.g. `Asia/Ho_Chi_Minh`). For the two scenarios above, `isPast` returns `true` and `false` respectively, with no change to the server's time zone.
+The fix: each homestay stores a `ZoneId` (a `time_zone text` column, e.g. `Asia/Ho_Chi_Minh`); `isPast` returns `true` then `false`.
 
 ```java
 record Homestay(String name, ZoneId zone) {}
@@ -363,14 +382,16 @@ static boolean isPast(LocalDate checkin, Homestay h, Clock clock) {
 ```
 
 :::pitfall[`LocalDate.now()` gives "today" in the server's time zone]{level=mid}
-With the server in UTC, its "today" is wrong for Vietnamese users for seven hours every day (midnight to 7 a.m. Vietnam time). The result: it accepts bookings for nights that have passed, rejects valid bookings in zones further west, and closes the daily report on the wrong date.
-
-The fix: decide whose "today" it is (the user's, the shop's, the homestay's), store that entity's `ZoneId`, and call `LocalDate.now(clock.withZone(zone))` with an injected `Clock`. Test with `Clock.fixed` at 00:30 and 23:30 local time.
+With the server in UTC, "today" is wrong from midnight to 7 a.m. Vietnam time. Decide whose "today" it is, store that entity's `ZoneId`, call `LocalDate.now(clock.withZone(zone))`; test with `Clock.fixed` at 00:30 and 23:30 local time.
 :::
+
+::::deep[What a wrong "today" breaks]
+In the Da Lat case the guest books yesterday's check-in; in Los Angeles, today's. For Vietnamese users a UTC server's "today" is wrong for seven hours every day. No change to the server's time zone is needed. The result of the bug: it accepts bookings for nights that have passed, rejects valid bookings in zones further west, and closes the daily report on the wrong date. "Whose" can be the user's, the shop's or the homestay's; the `Clock` is injected.
+::::
 
 ### 6.2 The number of nights
 
-**Key idea:** nights are a calendar concept, so compute them with `ChronoUnit.DAYS.between` on `LocalDate`, not from a `Duration` between two moments.
+Nights are a calendar concept: `ChronoUnit.DAYS.between` on `LocalDate`, not a `Duration`.
 
 ```java
 static long nights(LocalDate checkin, LocalDate checkout) {
@@ -378,7 +399,7 @@ static long nights(LocalDate checkin, LocalDate checkout) {
 }
 ```
 
-A common wrong variant computes from moments (check-in 14:00, check-out 12:00) and calls `Duration#toDays`, so the guest gets a night for free.
+Computing 14:00 to 12:00 and calling `Duration#toDays` gives the guest a free night.
 
 ::::deep[Why nightsBuggy loses nights, and the half-open convention]
 ```java
@@ -419,11 +440,11 @@ America/Los_Angeles -> 2023-09-25T17:15:52-07:00
 ```
 
 California is still on *the previous day*. The same conversion in January does give `+01:00` and `-08:00`. That's exactly why you must not hard-code offsets: an offset is the result of applying the rules at a moment, not a fixed property of a city.
-::::
 
 :::pitfall[A fixed offset for a city is wrong half the year]{level=junior}
 `ZoneOffset.ofHours(1)` for Paris or `-08:00` for California is only right in winter; during summer time (roughly March to October/November) it's an hour off. Convert with IANA zone ids (`Europe/Paris`, `America/Los_Angeles`) through `ZonedDateTime` and let `java.time` apply the DST rules and any historical rule changes. Use a fixed offset only when the data really is an offset (an ISO string from a client, say), not when you know the city's name.
 :::
+::::
 
 ### Exercise 2: Check-in date and nights, with tests
 
@@ -475,11 +496,12 @@ This is a stopgap. A senior engineer would also version the API to accept RFC 33
 
 ## Remember
 
-- Explain why an epoch value doesn't depend on the time zone, and spot seconds-vs-milliseconds mix-ups from the magnitude.
-- Tell offsets, zone ids and abbreviations apart; know why future appointments need a stored zone id.
-- Know when to use `plusDays(1)`/`Period` and when `Duration`, and why they differ on a DST change day.
-- Pick the right `java.time` type for a moment, a birth date and an appointment; know how injecting a `Clock` makes code testable.
-- Explain "whose today?" in the booking case and why nights are computed on `LocalDate`.
+- [ ] An epoch value has no time zone; spot seconds-vs-milliseconds mix-ups from the magnitude.
+- [ ] Tell offsets, zone ids and abbreviations apart; future appointments store local time plus zone id.
+- [ ] `plusDays(1)`/`Period` for calendars, `Duration` for lengths; they differ on a DST change day.
+- [ ] Pick `Instant`, `LocalDate`, `LocalDateTime` + `ZoneId` by meaning; inject a `Clock`.
+- [ ] JVM, database and container run in UTC; `ZoneId.of` instead of `TimeZone.getTimeZone`.
+- [ ] "Today" is in the homestay's zone; nights are computed on `LocalDate`, half-open interval.
 
 ## Useful phrases for interviews
 
