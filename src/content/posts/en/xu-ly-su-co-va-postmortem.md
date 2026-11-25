@@ -9,16 +9,17 @@ series: backend-advanced
 tags: [incident-response, postmortem, on-call, sre, debugging]
 ---
 
-At 2 a.m. the API returns 503 and five people open dashboards at once, each chasing their own theory, while nobody tells customers anything. This post is the process that avoids that scene: who does what, what comes first, the order to debug in, how to write a postmortem so the failure doesn't repeat. It also covers eight backend incident patterns you will meet.
+At 2 a.m. the API returns 503, five people open dashboards at once, each chasing their own theory, and nobody tells customers. This post is the process that avoids that scene: who does what, the order to debug in, how to write a postmortem so the failure doesn't repeat.
 
 :::summary
-- Lifecycle: detect → triage (SEV) → **mitigate** → resolve the root cause → learn. Mitigate before hunting for the root cause.
-- Three separate roles: the incident commander coordinates (and doesn't debug), comms handles updates, ops does the technical work.
-- Debug in order: what just changed → metrics (where, since when) → logs (what error) → traces (which step is slow).
-- Incident signatures: an exhausted pool shows `active = max` with waiters; OOMKilled is exit 137; a full disk `du` can't explain is a deleted-but-open file.
-- A blameless postmortem asks "what let this happen", not "who did it". Action items have an owner and due date; prefer eliminating or auto-blocking.
+- Lifecycle: detect → triage → **mitigate** → resolve → learn.
+- Mitigate before hunting the cause: if it broke after a change, roll back first.
+- Three roles: the incident commander coordinates (doesn't debug), comms handles updates, ops does the technical work.
+- Debug: what just changed → metrics (where, since when) → logs (what error) → traces (which step is slow).
+- Signatures: an exhausted pool is `active = max` with waiters; OOMKilled is exit 137.
+- A blameless postmortem asks "what let this happen", not "who did it"; action items have an owner and due date.
 
-**Picture it:** a fire crew: the commander stands back and watches the whole scene, one person handles communication, the rest fight the fire; finding out what started it happens after the fire is out.
+**Picture it:** a fire crew: the commander stands back and watches the whole scene, one person handles communication, the rest fight the fire; finding the cause happens after the fire is out.
 :::
 
 **At a glance:**
@@ -113,67 +114,100 @@ Ask "**what let** this happen", not "who did it". **Action items** have an owner
 
 ## 1. The lifecycle of an incident
 
-**Key idea:** an incident goes through five stages, each answering one question. Skip one and the incident lasts longer or comes back.
+**Key idea:** five stages, each answering one question; skip one and the incident lasts longer or comes back.
 
 | Stage | Question | Output |
 | --- | --- | --- |
-| Detect | What are users experiencing? | an alert or report, an incident channel |
-| Triage | How bad, who is affected? | a SEV level, an assigned IC |
-| Mitigate | How do we stop the errors **now**? | service restored, root cause maybe unknown |
-| Resolve | How do we fix the cause? | a fix, cleanup of bad data |
+| Detect | What are users experiencing? | alert, incident channel |
+| Triage | How bad, who is affected? | SEV level, IC |
+| Mitigate | How do we stop the errors **now**? | service restored |
+| Resolve | How do we fix the cause? | a fix, data cleanup |
 | Learn | Why did the system allow it? | postmortem, action items |
 
-Two numbers people use: **MTTD** (failure starts → detected) and **MTTR** (→ recovered). Users reporting before the alert fires means a bad MTTD, and that by itself is an action item.
+Measure with **MTTD** (time to detect) and **MTTR** (time to recover). Users reporting before the alert fires means a bad MTTD, and that by itself is an action item.
+
+::::deep[Each stage's output in detail]
+- Detect: an alert or a user report, then an incident channel is opened.
+- Triage: pick a SEV level and assign an IC.
+- Mitigate: service restored, root cause maybe still unknown.
+- Resolve: a fix and cleanup of bad data.
+::::
 
 ## 2. Severity levels (SEV)
 
-**Key idea:** the SEV decides who gets paged, who gets told and how often updates go out. Every company defines its own; what matters is that the criteria are written in terms of user impact, so the on-call engineer doesn't have to deliberate at 2 a.m.
-
-An example (my own, adjust per company):
+**Key idea:** the SEV decides who gets paged and how often updates go out; the criteria are written in terms of user impact.
 
 | Level | Criteria | Response |
 | --- | --- | --- |
-| SEV1 | Core feature down for most users, money lost, data leaked | IC + on-call of every involved team, updates every 30 min, leadership informed |
-| SEV2 | Core feature partly broken, a workaround exists | On-call + IC, hourly updates |
-| SEV3 | Secondary feature broken, few users affected | On-call handles it during working hours |
-| SEV4 | Nobody affected yet (risk, early warning) | Ticket |
+| SEV1 | Core feature down, money lost, data leaked | IC + on-call of every team, every 30 min |
+| SEV2 | Core feature partly broken | On-call + IC, hourly |
+| SEV3 | Secondary feature broken | Working hours |
+| SEV4 | Nobody affected yet | Ticket |
 
 :::til[Declaring high and downgrading is cheaper than declaring low and upgrading]{level=mid}
-When unsure, pick the higher level: downgrading SEV2 to SEV3 costs a few messages. Declaring SEV3 for what is really a SEV1 loses the first 30 minutes, exactly when damage is greatest, because there aren't enough people and nobody tells customers.
+Downgrading SEV2 to SEV3 costs a few messages; declaring SEV3 for a real SEV1 loses the first 30 minutes, when damage is greatest.
 :::
+
+::::deep[Notes on the SEV table]
+- Criteria follow user impact so the on-call engineer doesn't have to deliberate at 2 a.m.; the SEV also decides who gets told.
+- The table is my own example; every company defines its own and adjusts it.
+- SEV1: core feature down for most users; leadership is informed too. SEV2 usually has a workaround; SEV3 affects few users. SEV4 is a risk or early warning.
+- Declaring low loses the first 30 minutes because there aren't enough people and nobody tells customers.
+::::
 
 ## 3. Roles during an incident
 
-**Key idea:** separate the coordinator from the people fixing. One person debugging, answering the boss and updating the status page does all three badly. The model comes from the Incident Command System used by emergency services and was popularised for software by Google's SRE book.
+**Key idea:** separate the coordinator from the people fixing; one person doing both does both badly.
 
-- **Incident commander (IC):** assigns roles, picks the mitigation, decides on rollback, pulls in more people, declares the end. The IC does **not** type debugging commands; if they have to jump in, they hand the IC role to someone else explicitly.
-- **Comms:** internal and customer updates on schedule, keeping questions out of the technical channel.
-- **Ops / subject-matter experts:** the technical work, checking with the IC before risky actions.
-- **Scribe:** keeps the timeline, the main raw material of the postmortem. In a small incident one person wears several hats, but still says "I'm the IC".
+| Role | Does what |
+| --- | --- |
+| **Incident commander (IC)** | Coordinates, decides on rollback, pulls in people; does **not** debug |
+| **Comms** | Internal and customer updates on schedule |
+| **Ops / subject-matter experts** | Technical work, checking with the IC before risky actions |
+| **Scribe** | Keeps the timeline for the postmortem |
 
 :::pitfall[Everyone debugging, nobody coordinating]{level=senior}
-Two people restart the same service, one rolls back while another deploys a fix, nobody tells customers. The result: the incident runs longer and nobody can reconstruct what happened. Rule: every production change during an incident needs the IC's go-ahead and is logged in the incident channel.
+Two people restart the same service, one rolls back while another deploys a fix. Every production change needs the IC's go-ahead and is logged in the incident channel.
 :::
+
+::::deep[Where the model comes from, and small incidents]
+- One person debugging, answering the boss and updating the status page does all three badly.
+- The model comes from the Incident Command System used by emergency services and was popularised for software by Google's SRE book.
+- If the IC has to jump in and debug, they hand the IC role to someone else explicitly.
+- The IC also assigns roles, picks the mitigation and declares the end. Overlapping changes make the incident run longer and nobody can reconstruct what happened.
+- Comms keeps questions out of the technical channel. The scribe's timeline is the main raw material of the postmortem.
+- In a small incident one person wears several hats, but still says "I'm the IC". Nobody telling customers is another common result.
+::::
 
 ## 4. Mitigate first, find the cause later
 
-**Key idea:** the first job is that users stop failing, not that we understand why. If the failure started right after a change, reverse the change before investigating.
+**Key idea:** the first job is that users stop failing, not that we understand why; if it started after a change, reverse the change first.
 
-| Option | When | Caveat |
-| --- | --- | --- |
-| Roll back deploy/config | failure started after a change | migrations must be backward compatible ([expand/contract](/en/posts/chien-luoc-deploy-rolling-blue-green-canary)) |
-| Turn off the feature flag | a new feature is failing | fastest if a kill switch exists |
-| Scale out | real load increase, resources short | useless if the bottleneck is the DB or a downstream |
-| Shed load | overload, one abusive client | rate limits, disable secondary features, fail fast with 503 ([rate limiting](/en/posts/rate-limiting-thuat-toan-va-redis)) |
-| Fail over / drain a node | one node or one zone broken | the rest must have enough capacity |
+| Option | When |
+| --- | --- |
+| Roll back deploy/config | failure started after a change |
+| Turn off the feature flag | a new feature is failing; fastest if a kill switch exists |
+| Scale out | real load increase; useless if the DB is the bottleneck |
+| Shed load | overload, one abusive client |
+| Fail over / drain a node | one node or one zone broken |
 
 :::tradeoff[Roll back or fix forward]{level=senior}
-A rollback is fast and already tested (the old version ran fine yesterday), so it's the default. Fix forward only fits when rollback is unsafe (a migration dropped a column, data was written in a new format) or the fix is tiny and certain. The cost is a rushed deploy, a shallow review, and a good chance of a second incident. So every deploy should be revertible with one button.
+A rollback is fast and already tested, so it's the default. Fix forward only when rollback is unsafe or the fix is tiny and certain; the cost is a rushed deploy and a good chance of a second incident.
 :::
+
+::::deep[Mitigation and fix-forward details]
+- Rollback needs backward-compatible migrations ([expand/contract](/en/posts/chien-luoc-deploy-rolling-blue-green-canary)).
+- Scale out fits when resources are really short; it's also useless if a downstream is the bottleneck.
+- Shedding load: rate limits, disable secondary features, fail fast with 503 ([rate limiting](/en/posts/rate-limiting-thuat-toan-va-redis)).
+- Failover only works if the rest has enough capacity.
+- A rollback is "already tested" because the old version ran fine yesterday.
+- Rollback is unsafe when a migration dropped a column or data was written in a new format. Fix forward usually comes with a shallow review.
+- So every deploy should be revertible with one button.
+::::
 
 ## 5. Communicating during an incident
 
-**Key idea:** people outside need three things: what users are experiencing, what we're doing, when the next update comes. Update on the promised schedule even when there's "nothing new", because silence reads as nobody working on it.
+**Key idea:** people outside need three things: what users are experiencing, what we're doing, when the next update comes; silence reads as nobody working on it.
 
 ```text
 [SEV2] Card payments partly failing - INVESTIGATING
@@ -187,11 +221,11 @@ Errors back to normal since 14:38 after the rollback. Impact 14:05–14:38,
 no double charges. Next: reconciliation, postmortem within 5 working days.
 ```
 
-The customer status page talks about impact and timing, not internal service names.
+Update on schedule even when there's "nothing new"; the status page covers impact and timing, not internal service names.
 
 ## 6. Debugging production step by step
 
-**Key idea:** go from broad to narrow. Ask what just changed; then metrics tell you **where and since when**, logs tell you **what error**, traces tell you **which step is slow**.
+**Key idea:** broad to narrow: recent changes, metrics (**where and since when**), logs (**what error**), traces (**which step is slow**).
 
 ```mermaid
 flowchart TD
@@ -204,11 +238,7 @@ flowchart TD
   F --> G["One hypothesis, one check"]
 ```
 
-1. **Recent changes:** deploys, config, flags, migrations, unusual traffic, downstreams.
-2. **Metrics:** **RED** (Rate, Errors, Duration) per endpoint, then **USE** (Utilization, Saturation, Errors) per resource. Look for what changed at the same moment as the symptom.
-3. **Logs:** filter by time window, group by exception type, read the last `Caused by` ([reading logs and stack traces](/en/posts/loi-thuong-gap-spring-boot-va-cach-debug)).
-4. **Traces:** a few slow or failed traces, see which span takes the time: query, downstream, or waiting for the pool ([distributed tracing](/en/posts/distributed-tracing-opentelemetry)).
-5. **Hypothesis:** write one sentence ("the pool is exhausted because the new query is slow") and one way to check it. Don't try three changes at once.
+Don't try three changes at once: one hypothesis at a time.
 
 ::::deep[Handy commands for a Java service on Kubernetes]
 ```bash
@@ -221,42 +251,52 @@ kubectl exec <pod> -- df -h
 curl -s localhost:8080/actuator/metrics/hikaricp.connections.pending
 ```
 Take 2–3 thread dumps a few seconds apart: threads stuck in the same place across dumps are the bottleneck. Save evidence **before** restarting. These commands were not run for this post (no cluster on the machine I wrote it on).
+
+| # | Step | What to do |
+| --- | --- | --- |
+| 1 | Recent changes | deploys, config, flags, migrations, unusual traffic, downstreams |
+| 2 | Metrics | **RED** (Rate, Errors, Duration) per endpoint, then **USE** (Utilization, Saturation, Errors) per resource; look for what changed at the same moment as the symptom |
+| 3 | Logs | filter by time window, group by exception type, read the last `Caused by` ([reading logs and stack traces](/en/posts/loi-thuong-gap-spring-boot-va-cach-debug)) |
+| 4 | Traces | a few slow or failed traces: which span takes the time, query, downstream, or waiting for the pool ([distributed tracing](/en/posts/distributed-tracing-opentelemetry)) |
+| 5 | Hypothesis | one sentence ("the pool is exhausted because the new query is slow") and one way to check it |
 ::::
 
 ## 7. Eight common backend incident patterns
 
-**Key idea:** most backend incidents fall into a few familiar patterns; recognise the signal and you know the first action.
+**Key idea:** most incidents fall into a few familiar patterns; recognise the signal and you know the first action.
 
-| Pattern | Signal | First action | Root fix |
-| --- | --- | --- | --- |
-| Connection pool exhausted | `Connection is not available`; `active = max`, `pending > 0` | find what holds connections long; roll back if after a deploy | faster queries, no HTTP calls inside transactions ([HikariCP](/en/posts/connection-pool-hikaricp)) |
-| Slow query after deploy | p99 and DB CPU jump at deploy time | roll back | check the plan before merging ([EXPLAIN](/en/posts/explain-analyze-postgres-thuc-hanh)) |
-| Cache stampede | hot key expires, DB spikes with cache misses | restore the cache, cap load on the DB | single-flight, jittered TTLs ([cache incidents](/en/posts/su-co-cache-avalanche-breakdown-penetration)) |
-| Retry storm | calls to a downstream are many times real traffic | cut retries, open the circuit breaker | retry at one layer, backoff + jitter, budgets ([retries](/en/posts/timeout-retry-va-circuit-breaker)) |
-| Memory leak / OOMKilled | heap after GC keeps rising; `OOMKilled`, exit 137 | heap dump, then restart, raise the limit temporarily | find what holds references ([JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm)) |
-| Disk full | `No space left on device` | clean old logs, `lsof +L1` | log rotation, alert at 80% |
-| Certificate expiry | TLS errors everywhere at one exact moment | renew and reload | automatic renewal + alert 30 days ahead ([TLS](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls)) |
-| Clock / time-zone bug | failures at midnight, month end; numbers off by 7 hours | stop the bad job, repair data | store `Instant`, inject a `Clock` ([time zones](/en/posts/datetime-timezone-cho-backend)) |
-
-::::deep[Each pattern in detail: telling them apart and collecting evidence]
-- **Exhausted pool:** tell "pool too small" from "connections held too long". If `hikaricp.connections.usage` (hold time) rises, the problem is queries or transactions, and raising `maximumPoolSize` just pushes more load onto the DB. `leakDetectionThreshold` logs the stack trace of whoever borrowed for too long.
-- **Slow query:** a new query without an index, N+1 ([N+1](/en/posts/jpa-persistence-context-va-n-plus-1)), a plan change after statistics updated, or one long-open transaction slowing every read ([MVCC](/en/posts/transaction-ben-trong-mvcc-undo-log)).
-- **Retry storm:** three layers, each doing 1 call + 3 retries, turn one request into up to 4 × 4 × 4 = 64 calls on the last layer, right when it's weakest.
-- **OOM comes in two kinds.** The JVM running out of heap throws `OutOfMemoryError`; with `-XX:+ExitOnOutOfMemoryError` the process exits with code 3 (I ran an unbounded "cache" with `-Xmx64m`: `Terminating due to java.lang.OutOfMemoryError: Java heap space`, exit=3). The cgroup killing a container for exceeding its memory limit is SIGKILL, code 128 + 9 = **137** (tried `kill -9` on a process: exit=137), with no stack trace. It's usually caused by off-heap memory (metaspace, thread stacks, direct buffers).
-- **Full disk:** `df` full while `du` finds nothing means a file was `rm`ed but is still open; truncate it or restart the process. Also check `df -i` (out of inodes).
-- **Certificates:** `openssl s_client -connect host:443 -servername host </dev/null | openssl x509 -noout -enddate`; add `-checkend 2592000` to get exit code 0/1 for "at least 30 days left" (run against example.com). Under CA/Browser Forum ballot SC-081, the maximum lifetime of public TLS certificates shrinks in steps (200 days from March 2026, 47 days from 2029), so manual renewal stops being viable. Don't forget internal certificates (mTLS, truststores).
-- **Time:** the failures follow the clock, not the traffic. `LocalDate.now()` in a UTC container returns "yesterday" for Vietnamese users before 7 a.m.; jobs run twice or get skipped on daylight-saving changes.
-::::
+| Pattern | Signal | First action |
+| --- | --- | --- |
+| Connection pool exhausted | `Connection is not available`; `active = max`, `pending > 0` | find what holds connections long; roll back if after a deploy |
+| Slow query after deploy | p99 and DB CPU jump at deploy time | roll back |
+| Cache stampede | hot key expires, DB spikes | restore the cache, cap load on the DB |
+| Retry storm | calls to a downstream are many times real traffic | cut retries, open the circuit breaker |
+| Memory leak / OOMKilled | heap after GC keeps rising; `OOMKilled`, exit 137 | heap dump, then restart |
+| Disk full | `No space left on device` | clean old logs, `lsof +L1` |
+| Certificate expiry | TLS errors everywhere at once | renew and reload |
+| Clock / time-zone bug | failures at midnight, month end | stop the bad job, repair data |
 
 :::pitfall[Restarting before collecting evidence]{level=mid}
-A restart is a valid mitigation, but it wipes the heap, thread dumps and pool state, and the incident comes back with nobody knowing why. With several pods, take one failing pod out of the load balancer, grab thread dumps, a heap dump and logs, then restart the rest.
+A restart wipes the heap, thread dumps and pool state. Take one failing pod out of the load balancer, collect evidence, then restart the rest.
 :::
+
+::::deep[Each pattern in detail: telling them apart and collecting evidence]
+- **Exhausted pool:** tell "pool too small" from "connections held too long". If `hikaricp.connections.usage` (hold time) rises, the problem is queries or transactions, and raising `maximumPoolSize` just pushes more load onto the DB. `leakDetectionThreshold` logs the stack trace of whoever borrowed for too long. Root fix: faster queries, no HTTP calls inside transactions ([HikariCP](/en/posts/connection-pool-hikaricp)).
+- **Slow query:** a new query without an index, N+1 ([N+1](/en/posts/jpa-persistence-context-va-n-plus-1)), a plan change after statistics updated, or one long-open transaction slowing every read ([MVCC](/en/posts/transaction-ben-trong-mvcc-undo-log)). Root fix: check the plan before merging ([EXPLAIN](/en/posts/explain-analyze-postgres-thuc-hanh)).
+- **Cache stampede:** the DB spikes together with cache misses. Root fix: single-flight, jittered TTLs ([cache incidents](/en/posts/su-co-cache-avalanche-breakdown-penetration)).
+- **Retry storm:** three layers, each doing 1 call + 3 retries, turn one request into up to 4 × 4 × 4 = 64 calls on the last layer, right when it's weakest. Root fix: retry at one layer, backoff + jitter, budgets ([retries](/en/posts/timeout-retry-va-circuit-breaker)).
+- **OOM comes in two kinds.** The JVM running out of heap throws `OutOfMemoryError`; with `-XX:+ExitOnOutOfMemoryError` the process exits with code 3 (I ran an unbounded "cache" with `-Xmx64m`: `Terminating due to java.lang.OutOfMemoryError: Java heap space`, exit=3). The cgroup killing a container for exceeding its memory limit is SIGKILL, code 128 + 9 = **137** (tried `kill -9` on a process: exit=137), with no stack trace. It's usually caused by off-heap memory (metaspace, thread stacks, direct buffers). You can raise the limit temporarily after taking the heap dump. Root fix: find what holds references ([JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm)).
+- **Full disk:** `df` full while `du` finds nothing means a file was `rm`ed but is still open; truncate it or restart the process. Also check `df -i` (out of inodes). Root fix: log rotation, alert at 80%.
+- **Certificates:** `openssl s_client -connect host:443 -servername host </dev/null | openssl x509 -noout -enddate`; add `-checkend 2592000` to get exit code 0/1 for "at least 30 days left" (run against example.com). Under CA/Browser Forum ballot SC-081, the maximum lifetime of public TLS certificates shrinks in steps (200 days from March 2026, 47 days from 2029), so manual renewal stops being viable. Don't forget internal certificates (mTLS, truststores). Root fix: automatic renewal + alert 30 days ahead ([TLS](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls)).
+- **Time:** the failures follow the clock, not the traffic. `LocalDate.now()` in a UTC container returns "yesterday" for Vietnamese users before 7 a.m.; jobs run twice or get skipped on daylight-saving changes. A common symptom: numbers off by 7 hours. Root fix: store `Instant`, inject a `Clock` ([time zones](/en/posts/datetime-timezone-cho-backend)).
+- **Restart** is still a valid mitigation, but a hasty restart means the incident comes back with nobody knowing why. With several pods, grab thread dumps, a heap dump and logs from the pod you pulled out.
+::::
 
 ## 8. Blameless postmortems
 
-**Key idea:** a postmortem records what happened, why the system allowed it, and what will stop it recurring. "Blameless" assumes people did what was reasonable with the information they had; the question is which process or tool let the mistake through.
+**Key idea:** record what happened, why the system allowed it, and what will stop it recurring; ask which process or tool let the mistake through.
 
-If telling the truth gets you punished, people hide details. "Engineer A ran the wrong command" fixes nothing; "a production delete runs without confirmation" can be fixed. Write one for every SEV1/SEV2 and for near misses.
+"Engineer A ran the wrong command" fixes nothing; "a production delete runs without confirmation" can be fixed. Write one for every SEV1/SEV2 and for near misses.
 
 ```markdown
 # Postmortem: <title> (SEV<n>, <date>)
@@ -269,7 +309,14 @@ If telling the truth gets you punished, people hide details. "Engineer A ran the
 ## Action items    task | type | owner | due | ticket
 ```
 
-The "got lucky" section matters: "luckily it happened during office hours" is a gap waiting for next time. Dig for causes with 5 Whys and a causal diagram as in the [problem-solving post](/en/posts/giai-quyet-van-de-va-trade-off); there are usually **several** contributing factors, not a single "root cause".
+The "got lucky" section matters: "luckily it happened during office hours" is a gap waiting for next time. There are usually **several** contributing factors, not a single "root cause" ([problem-solving post](/en/posts/giai-quyet-van-de-va-trade-off)).
+
+::::deep[Why blameless]
+- "Blameless" assumes people did what was reasonable with the information they had.
+- If telling the truth gets you punished, people hide details.
+- A near miss is something that almost became a major incident.
+- Dig for causes with 5 Whys and a causal diagram as in the problem-solving post.
+::::
 
 ::::deep[Example postmortem (hypothetical, illustrative numbers)]
 **Postmortem: order API returned 503 after a deploy (SEV2)**
@@ -309,7 +356,9 @@ The "got lucky" section matters: "luckily it happened during office hours" is a 
 
 ## 9. Action items that actually prevent recurrence
 
-**Key idea:** a good action item changes the system, not people's promises. Priority: eliminate the possibility → block it automatically → detect it faster → reduce the damage → documentation and training. Each one has an owner, a due date, a ticket, and is tracked until done.
+**Key idea:** a good action item changes the system, not people's promises.
+
+Priority: eliminate → block automatically → detect sooner → reduce the damage → documentation and training.
 
 | Weak action item | Good action item |
 | --- | --- |
@@ -317,20 +366,37 @@ The "got lucky" section matters: "luckily it happened during office hours" is a 
 | "Improve monitoring" | "Alert when `hikaricp.connections.pending > 0` for 2 minutes" |
 | "Keep an eye on certificates" | "Daily job runs `openssl -checkend` for every domain, alerts under 30 days" |
 
-Fifteen action items usually means none get done: pick the 3–5 with the biggest impact and track the completion rate. An incident that recurs because an action item wasn't done is a broken process, not bad luck.
+Fifteen action items usually means none get done: pick the 3–5 that matter most.
 
 :::pitfall[The "people will be more careful" action item]{level=senior}
-"Remind the team to double-check before deploying" changes nothing: next time someone else, more tired, more rushed, makes the same mistake. A human error that reached production means an automated guard is missing. Use "training" only when there's no technical option.
+"Remind the team to double-check" changes nothing; a human error that reached production means an automated guard is missing.
 :::
+
+::::deep[Tracking action items]
+- Track the completion rate; pick by biggest impact.
+- Each one has an owner, a due date, a ticket, and is tracked until done.
+- An incident that recurs because an action item wasn't done is a broken process, not bad luck.
+- Next time someone else, more tired, more rushed, makes the same mistake; that's why "remind the team to double-check before deploying" is useless. Use "training" only when there's no technical option.
+::::
 
 ## 10. Sustainable on-call
 
-**Key idea:** on-call only lasts when alerts are few and trustworthy. Every alert should mean "users are or will soon be affected and someone must act now"; alerts that need no action teach people to ignore alerts.
+**Key idea:** on-call only lasts when alerts are few and trustworthy; alerts that need no action teach people to ignore alerts.
 
-- **Alert on symptoms** (errors, latency against the SLO), not on causes ("CPU > 80%").
-- **One runbook per alert:** what it means, which dashboard, first action, when to escalate. An alert that fires and nobody acts on gets a new threshold or gets deleted.
-- **Cap the load:** Google's SRE book targets at most about 2 incidents per 12-hour shift; if you exceed that regularly, invest in reliability instead of adding people to the rotation.
-- **Handovers** (open incidents, risky changes coming), and **the right to mitigate** (roll back, flip a flag) without asking permission at 2 a.m.
+| Principle | In practice |
+| --- | --- |
+| Alert on symptoms | errors, latency against the SLO, not "CPU > 80%" |
+| One runbook per alert | meaning, dashboard, first action, when to escalate |
+| Cap the load | at most about 2 incidents per 12-hour shift |
+| Right to mitigate | roll back, flip a flag without asking permission |
+
+::::deep[On-call details]
+- Every alert should mean "users are or will soon be affected and someone must act now".
+- The right to mitigate means not asking permission at 2 a.m.
+- An alert that fires and nobody acts on gets a new threshold or gets deleted.
+- The 2-incidents-per-shift target comes from Google's SRE book; if you exceed it regularly, invest in reliability instead of adding people to the rotation.
+- Clear handovers, covering open incidents and risky changes coming.
+::::
 
 ## Exercises
 
@@ -362,11 +428,12 @@ Fifteen action items usually means none get done: pick the 3–5 with the bigges
 
 ## Remember
 
-- Can you name the five stages of the incident lifecycle and the output of each?
-- Explain why the IC doesn't debug, and why you mitigate before finding the cause.
-- Know the debugging order: recent changes → metrics → logs → traces, and collect evidence before restarting.
-- Recognise the signals of the eight patterns, especially an exhausted pool vs a small pool, and a JVM OOM vs OOMKilled.
-- Write an action item with an owner, a due date, of the "eliminate" or "block automatically" kind.
+- [ ] Name the five stages of the incident lifecycle and the output of each.
+- [ ] Explain why the IC doesn't debug.
+- [ ] Mitigate first, find the cause later; when unsure, declare a higher SEV.
+- [ ] Debug in order: recent changes → metrics → logs → traces; collect evidence before restarting.
+- [ ] Tell an exhausted pool from a small pool, and a JVM OOM from OOMKilled.
+- [ ] Write action items with an owner, a due date, of the "eliminate" or "block automatically" kind.
 
 ## Useful phrases for interviews
 

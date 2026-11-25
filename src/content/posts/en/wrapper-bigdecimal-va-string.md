@@ -11,18 +11,18 @@ tags: [wrapper-class, autoboxing, biginteger, bigdecimal, stringbuilder]
 
 > **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · **5. Wrappers, BigDecimal, String**
 
-This post covers three groups of "foundation" classes that a Java backend uses every day and often gets wrong: wrapper classes, `BigInteger`/`BigDecimal`, and `String`/`StringBuilder`. Afterwards you'll avoid the `==` trap, `null` unboxing, wrong money math and O(n²) concatenation. Read [part 2 on immutable objects](/en/posts/bat-bien-equals-hashcode-va-final) first.
+Three groups of "foundation" classes a Java backend uses every day and often gets wrong: wrapper classes, `BigInteger`/`BigDecimal`, and `String`/`StringBuilder`. This post helps you avoid the `==` trap, `null` unboxing, wrong money math and O(n²) concatenation. Read [part 2 on immutable objects](/en/posts/bat-bien-equals-hashcode-va-final) first.
 
 :::summary
-- Wrappers (`Integer`, `Long`...) box a primitive so it works in generics and can be `null`. Wrappers are immutable and `final`.
-- `Integer.valueOf` caches -128..127, so `==` only works "by accident" in that range. Always compare wrappers with `equals`.
-- Unboxing `null` throws `NullPointerException`. `new Integer(..)` is deprecated for removal: use `valueOf` or autoboxing.
-- Money uses `BigDecimal` built from a `String`, every division with a scale + `RoundingMode`, comparison with `compareTo`.
+- Wrappers (`Integer`, `Long`...) box a primitive for generics and `null`; immutable and `final`.
+- `Integer.valueOf` caches -128..127, so `==` only works by accident; always use `equals`.
+- Unboxing `null` throws `NullPointerException`; `new Integer(..)` is deprecated for removal, use `valueOf`.
+- Money: `BigDecimal` from a `String`, divide with a scale + `RoundingMode`, compare with `compareTo`.
 - `BigInteger.mod` is never negative; `remainder` keeps the dividend's sign (like `%`).
-- `String` is immutable; concatenating in a loop is O(n²), so use `StringBuilder` or `String.join`.
-- Trap #1: `new BigDecimal(0.1)` gives `0.1000000000000000055...`, and `2.0.equals(2.00)` is `false`.
+- `String` is immutable; concatenating in a loop is O(n²), use `StringBuilder` or `String.join`.
+- Trap #1: `new BigDecimal(0.1)` gives `0.1000000000000000055...`; `2.0.equals(2.00)` is `false`.
 
-**Picture it:** a wrapper is a box holding a number. Two boxes with the same number aren't necessarily the same box (`==`), and opening an empty box (`null`) blows up.
+**Picture it:** a wrapper is a box holding a number: two equal-looking boxes aren't necessarily the same box (`==`), and opening an empty box (`null`) blows up.
 :::
 
 **At a glance:**
@@ -110,9 +110,9 @@ flowchart TD
 
 ## 1. Wrapper classes
 
-**Key idea:** primitives aren't objects, so each primitive has a wrapper class for places that need an object. The compiler converts between them for you (autoboxing), and that automation causes three traps: `==`, unboxing `null`, and the cost of creating objects.
+**Key idea:** autoboxing is convenient but causes three traps: `==`, unboxing `null`, and the cost of creating objects.
 
-Places that need an object where a primitive won't fit: generics (`List<int>` is illegal), `null` values, utility methods.
+Wrappers go where a primitive won't fit: generics (`List<int>` is illegal), `null` values, utility methods. Wrappers are **immutable** and `final`.
 
 | Primitive | Wrapper | | Primitive | Wrapper |
 | --- | --- | --- | --- | --- |
@@ -121,10 +121,7 @@ Places that need an object where a primitive won't fit: generics (`List<int>` is
 | `int` | `Integer` | | `char` | `Character` |
 | `long` | `Long` | | `boolean` | `Boolean` |
 
-A mapping table you often see is wrong: it has no `int` row and maps `long → Integer`. The correct pairs are `int → Integer` and `long → Long`, as in the table above.
-
-- Wrappers are **immutable** and `final`.
-- **Autoboxing / unboxing** (the compiler converting `int ↔ Integer`): `Integer c = a + b;` works because `a` and `b` are unboxed to `int`, added, and the result is boxed back.
+**Autoboxing / unboxing**: the compiler converts `int ↔ Integer`. `Integer c = a + b;` works because `a` and `b` are unboxed, added, and the result is boxed back.
 
 ```java
 Integer a = 1, b = 2;
@@ -140,29 +137,28 @@ Double.compare(0.1 + 0.2, 0.3);          // 1
 ```
 
 :::pitfall[Wrapper `==`, `null` unboxing and boxing cost bite in production]{level=mid}
-1. **`==` on wrappers:** `Integer.valueOf` caches -128 to 127. `Integer x = 127, y = 127; x == y` is `true`, with 128 it's `false`. Always use `equals`.
-2. **Unboxing `null` throws `NullPointerException`:** `Integer count = map.get("x"); int c = count;` blows up if the key is missing. `Integer` values from JPA or JSON can be `null`.
-3. **Cost:** `Long sum = 0L; for (...) sum += i;` creates millions of `Long` objects. In hot loops, use primitives, `IntStream`, or a primitive-collections library.
+1. **`==`:** the cache covers -128 to 127, so `Integer x = 127, y = 127; x == y` is `true`, with 128 it's `false`. Use `equals`.
+2. **Unboxing `null`:** `Integer count = map.get("x"); int c = count;` throws `NullPointerException` if the key is missing; `Integer` values from JPA or JSON can be `null`.
+3. **Cost:** `Long sum = 0L; for (...) sum += i;` creates millions of `Long` objects; in hot loops use primitives or `IntStream`.
 :::
 
 :::pitfall[`list.remove(1)` on a `List<Integer>` removes by index, not by value]{level=junior}
-An overloading trap with autoboxing: `list.remove(1)` removes the element **at index** 1, while `list.remove(Integer.valueOf(1))` removes **the value** 1.
+To remove **the value** 1, call `list.remove(Integer.valueOf(1))`.
 :::
 
 :::pitfall[`new Integer(...)` is deprecated for removal: use `Integer.valueOf` or autoboxing]{level=mid}
-A common presentation treats `Integer x = new Integer(2)` as equivalent to `Integer x = 2`, and `int i = new Integer(1)` as equivalent to `int i = 1`. Two corrections:
-
-- Every wrapper constructor (`new Integer(..)`, `new Long(..)`, `new Double(..)`, `new Boolean(..)`...) has been `@Deprecated` since Java 9 and `forRemoval = true` since Java 16 (JEP 390). New code uses `Integer.valueOf(..)` or autoboxing, which reuse cached objects for -128 to 127.
-- The two forms aren't equivalent: `new Integer(2) == new Integer(2)` is `false` (always a new object), while `Integer.valueOf(2) == Integer.valueOf(2)` is `true` (the same cached object). Either way, always compare wrappers with `equals`.
+Every wrapper constructor has been `@Deprecated` since Java 9 and `forRemoval = true` since Java 16 (JEP 390). `new Integer(2) == new Integer(2)` is `false`, `Integer.valueOf(2) == Integer.valueOf(2)` is `true` (the same cached object).
 :::
 
 ### The shared API of the numeric wrappers
 
-**Key idea:** the numeric wrappers (`Byte`, `Short`, `Integer`, `Long`, `Float`, `Double`) all extend `java.lang.Number` and implement `Comparable`, so they share one set of methods: `MIN_VALUE`/`MAX_VALUE`, `xxxValue()`, `compare`, `valueOf`/`parseXxx`. Radix overloads exist only on the **integral** wrappers.
+**Key idea:** the numeric wrappers extend `java.lang.Number` and implement `Comparable`, so they share `MIN_VALUE`/`MAX_VALUE`, `xxxValue()`, `compare`, `valueOf`/`parseXxx`.
 
-Two common mix-ups: `Double.MIN_VALUE` is the smallest **positive** value, and narrowing (`byteValue()`, `intValue()`) truncates bits or drops the fraction without any error.
+Common mix-ups: `Double.MIN_VALUE` is the smallest **positive** value; `byteValue()`, `intValue()` truncate bits or drop the fraction without any error.
 
-::::deep[Numeric-wrapper API table, radix overloads and the Integer cache]
+::::deep[Numeric-wrapper API, radix, cache and old constructors]
+The numeric wrappers: `Byte`, `Short`, `Integer`, `Long`, `Float`, `Double`. Radix overloads exist only on the **integral** wrappers.
+
 | Group | Methods | Notes |
 | --- | --- | --- |
 | Constants | `MIN_VALUE`, `MAX_VALUE` | For `Float`/`Double`, `MIN_VALUE` is the smallest **positive** value (`4.9E-324`), not the most negative one. The most negative is `-Double.MAX_VALUE`. |
@@ -187,15 +183,24 @@ A commonly seen UML of `Integer` and `Double` lists `Double.valueOf(String, int 
 :::til[The `Integer` cache can be widened with `-XX:AutoBoxCacheMax`]{level=senior}
 The JLS only requires caching -128 to 127. On HotSpot, `-XX:AutoBoxCacheMax=<n>` raises the cache's upper bound for `Integer` only (`Long`, `Short` and `Byte` stay at -128..127). One more reason never to rely on `==` for wrappers: the result can change with a JVM flag.
 :::
+
+**A mapping table that's often wrong:** it has no `int` row and maps `long → Integer`. The correct pairs are `int → Integer` and `long → Long`.
+
+**Old constructors:** a common presentation treats `Integer x = new Integer(2)` as equivalent to `Integer x = 2`, and `int i = new Integer(1)` as equivalent to `int i = 1`. They aren't: `new` always creates a new object. The deprecation covers every wrapper (`new Integer(..)`, `new Long(..)`, `new Double(..)`, `new Boolean(..)`...); `Integer.valueOf(..)` and autoboxing reuse cached objects for -128 to 127. Either way, always compare wrappers with `equals`.
+
+Besides `IntStream`, hot loops can use a primitive-collections library.
 ::::
 
 ## 2. BigInteger and BigDecimal
 
-**Key idea:** a `long` tops out around 9.2 × 10¹⁸ and a `double` isn't exact. For huge integers use `BigInteger`; for exact decimals (money) use `BigDecimal`.
+**Key idea:** a `long` tops out around 9.2 × 10¹⁸ and a `double` isn't exact: huge integers use `BigInteger`, money uses `BigDecimal`.
 
-- **`BigInteger`**: integers of arbitrary size, bounded only by memory. Used in cryptography (RSA), large factorials, very large IDs.
-- **`BigDecimal`**: a `BigInteger` (the unscaled value, the integer inside) plus a `scale` (digits after the decimal point). It is **the standard for money**.
-- Both are immutable; arithmetic goes through methods (`add`, `subtract`, `multiply`, `divide`, `remainder`/`mod`, `pow`), and you must reassign the result.
+| Class | Inside | Used for |
+| --- | --- | --- |
+| **`BigInteger`** | Integers of arbitrary size, bounded only by memory | Cryptography (RSA), large factorials, very large IDs |
+| **`BigDecimal`** | Unscaled value (`BigInteger`) + `scale` (digits after the decimal point) | **The standard for money** |
+
+Both are immutable: `add`, `subtract`, `multiply`, `divide`, `remainder`/`mod`, `pow` return a new object, so you must reassign the result.
 
 ```java
 BigInteger big = BigInteger.TWO.pow(100);                 // 1267650600228229401496703205376
@@ -212,12 +217,8 @@ total = total.add(new BigDecimal("0.03"));                 // 60.00 (reassign: i
 ```
 
 :::pitfall[`BigInteger.remainder` keeps the dividend's sign, while `mod` is never negative]{level=mid}
-`remainder` behaves like `%`: `-7 remainder 5` is `-2`. `mod` is mathematical modulo, always in `[0, m)`: `-7 mod 5` is `3` (like `Math.floorMod(-7, 5)`). A negative modulus throws `ArithmeticException: BigInteger: modulus not positive`.
-
-When you compute a ring index or a shard number from a value that might be negative, use `mod`.
+`-7 remainder 5` is `-2` (like `%`); `-7 mod 5` is `3`, always in `[0, m)` (like `Math.floorMod(-7, 5)`). For a shard number or ring index from a value that might be negative: use `mod`.
 :::
-
-`BigDecimal` pitfalls that come up in senior interviews:
 
 :::pitfall[`BigDecimal`: `double` constructor, `equals` vs `compareTo`, division without a scale]{level=senior}
 ```java
@@ -232,29 +233,38 @@ BigDecimal.ONE.divide(new BigDecimal("3"));                    // ArithmeticExce
 BigDecimal.ONE.divide(new BigDecimal("3"), 4, RoundingMode.HALF_UP);   // 0.3333
 ```
 
-- Build from a `String` or use `valueOf`; **never use the `double` constructor**.
-- Every division needs an explicit scale and `RoundingMode` (or a `MathContext`).
-- Compare values with `compareTo`. A consequence: as `HashMap`/`HashSet` keys, `2.0` and `2.00` are different keys; normalize with `stripTrailingZeros()` first.
+Build from a `String` or use `valueOf`, **never the `double` constructor**; every division needs an explicit scale and `RoundingMode` (or a `MathContext`); compare values with `compareTo`.
 :::
 
 :::tradeoff[Money: `HALF_UP` vs `HALF_EVEN`, `BigDecimal` vs `long` in the smallest unit]{level=senior}
-- Rounding follows the business: `HALF_UP` is everyday rounding, `HALF_EVEN` (banker's rounding) reduces cumulative bias when aggregating many values. The database column is something like `NUMERIC(19, 4)`, **never `FLOAT`**.
-- `BigDecimal` is exact but slower and verbose. A `long` in the smallest unit (cents, đồng) is faster, but you handle rounding and currency yourself.
+| Choice | When |
+| --- | --- |
+| `HALF_UP` | Everyday rounding |
+| `HALF_EVEN` (banker's rounding) | Aggregating many values: reduces cumulative bias |
+| `BigDecimal` | Exact, but slower and verbose |
+| `long` in the smallest unit (cents, đồng) | Faster, but you handle rounding and currency yourself |
+
+The database column is something like `NUMERIC(19, 4)`, **never `FLOAT`**.
 :::
 
-Picking the `RoundingMode` isn't enough; you also have to decide **where** to round. 10% VAT on three lines of 333,333 VND: rounding the VAT per line and adding gives 99,999 VND, rounding the VAT of the total gives 100,000 VND. [Airline booking: a double-entry ledger and change history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) (the "sum of rounded VAT lines differs from the VAT on the total" pitfall) explains why that one-dong difference makes reconciliation fail every day, and how to settle on a single rounding rule.
+You also have to decide **where** to round: 10% VAT on three lines of 333,333 VND, rounding per line and adding gives 99,999 VND, rounding the VAT of the total gives 100,000 VND.
 
-In a Spring app: [the cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring) keeps money in `BigDecimal`, snapshots the price on each order line at checkout and computes the order total from the lines in exactly one place.
+::::deep[Rounding money and BigDecimal in real systems]
+- A negative modulus throws `ArithmeticException: BigInteger: modulus not positive`.
+- A consequence of `equals` comparing the scale: as `HashMap`/`HashSet` keys, `2.0` and `2.00` are different keys; normalize with `stripTrailingZeros()` first.
+- [Airline booking: a double-entry ledger and change history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) (the "sum of rounded VAT lines differs from the VAT on the total" pitfall) explains why that one-dong difference makes reconciliation fail every day, and how to settle on a single rounding rule.
+- In a Spring app: [the cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring) keeps money in `BigDecimal`, snapshots the price on each order line at checkout and computes the order total from the lines in exactly one place.
+::::
 
 ## 3. String, StringBuilder (and StringBuffer)
 
-**Key idea:** `String` is immutable: every "modifying" method (`concat`, `replace`, `toUpperCase`, `substring`...) returns a new string. When you modify many times, as when building a string in a loop, use `StringBuilder`, a string you can change in place.
+**Key idea:** every "modifying" `String` method (`concat`, `replace`, `toUpperCase`, `substring`...) returns a new string; to modify many times, use `StringBuilder`.
 
-Why `String` is immutable:
-
-- **The string pool** (identical literals share one object): sharing is only safe if nobody can change a string.
-- **Security:** file paths, URLs and class names can't be altered after they've been passed around.
-- **Thread safety** and a **cached hash**, which make strings excellent `HashMap` keys.
+| Why `String` is immutable | Reason |
+| --- | --- |
+| **The string pool** | Identical literals share one object; only safe if nobody can change it |
+| **Security** | File paths, URLs and class names can't be altered after being passed around |
+| **Thread safety**, a **cached hash** | Strings make excellent `HashMap` keys |
 
 ```java
 String s1 = "hi";
@@ -266,7 +276,7 @@ s1.equals(s3);     // true: always compare strings with equals
 s1 == s3.intern(); // true: intern() returns the pooled copy
 ```
 
-**`StringBuilder`**: `append`, `insert`, `delete`, `deleteCharAt`, `replace`, `reverse` and `setCharAt` modify an internal character array in place, which grows automatically. Methods return the same `sb`, so calls chain.
+**`StringBuilder`** modifies an internal character array in place; methods return the same `sb`, so calls chain.
 
 ```java
 StringBuilder sb = new StringBuilder("abc");
@@ -286,7 +296,7 @@ hello.replace(2, 100, "!");      // "Hi!": an end past the length is clamped to 
 | Thread-safe | Yes (immutable) | No | Yes (`synchronized` methods) |
 | Use it for | Almost everything | Building strings in loops | Legacy code; rarely needed |
 
-`+` in a single expression is fine; the compiler already optimizes it (since Java 9 via `invokedynamic` and `StringConcatFactory`). Concatenating **in a loop** creates a new `String` and copies the old content on every iteration, which is O(n²):
+`+` in a single expression is already optimized by the compiler; concatenating **in a loop** creates a new `String` and copies on every iteration, which is O(n²):
 
 ```java
 String csv = "";
@@ -303,6 +313,9 @@ String joined = String.join(",", ids);           // the cleanest option for this
 :::til[Compact strings (Java 9) and a heap-resident string pool]{level=mid}
 Since Java 9, *compact strings* store Latin-1-only strings with one byte per character instead of two, which noticeably shrinks the heap. The string pool lives on the heap (since Java 7), so it's garbage-collected like everything else. Methods worth knowing: `isBlank`, `strip`, `repeat`, `lines` (Java 11), text blocks `"""` (Java 15), and `formatted` (Java 15).
 :::
+
+- `StringBuilder` methods: `append`, `insert`, `delete`, `deleteCharAt`, `replace`, `reverse`, `setCharAt`; the internal array grows automatically.
+- `+` in a single expression: since Java 9 the compiler uses `invokedynamic` and `StringConcatFactory`.
 ::::
 
 ## Exercises
@@ -359,11 +372,12 @@ System.out.println(new BigDecimal("1.10").stripTrailingZeros().toPlainString());
 
 ## Remember
 
-- Explain why `Integer a = 127, b = 127; a == b` is `true` but `false` with 128.
-- Know where `null` unboxing can happen (maps, JPA, JSON) and why `new Integer(..)` was deprecated.
-- Write a correct `BigDecimal` division and explain how `equals` differs from `compareTo`.
-- Tell `BigInteger.mod` from `remainder`, and know which one to use for a shard index.
-- Explain why concatenating in a loop is O(n²) and when `+` is still fine.
+- [ ] Explain why `Integer a = 127, b = 127; a == b` is `true` but `false` with 128.
+- [ ] Know where `null` unboxing can happen (maps, JPA, JSON) and why `new Integer(..)` was deprecated.
+- [ ] Write a correct `BigDecimal` division; explain how `equals` differs from `compareTo`.
+- [ ] Tell `BigInteger.mod` from `remainder`; know which one to use for a shard index.
+- [ ] Choose `HALF_UP` or `HALF_EVEN`, and round per line or on the total.
+- [ ] Explain why concatenating in a loop is O(n²) and when `+` is still fine.
 
 ## Useful phrases for interviews
 

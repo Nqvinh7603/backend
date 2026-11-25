@@ -11,16 +11,16 @@ tags: [custom-exception, restcontrolleradvice, problem-detail, bean-validation, 
 
 > **Exceptions and error handling** series: [1. Exceptions in Java](/en/posts/exception-trong-java) · **2. Custom exceptions and error handling in Spring Boot**
 
-[Part 1](/en/posts/exception-trong-java) covered exceptions in core Java. In a real application the question becomes: which exception describes this business error, **where** do you catch it, and what do you send back to the client. After this post you can design custom exceptions with error codes, centralize handling in `@RestControllerAdvice`, return `ProblemDetail`, and validate DTOs with Bean Validation.
+[Part 1](/en/posts/exception-trong-java) covered exceptions in core Java. This post answers: which exception describes a business error, **where** you catch it, and what the client gets back; that is, custom exceptions with error codes, `@RestControllerAdvice`, `ProblemDetail` and Bean Validation.
 
 :::summary
-- Business errors are **unchecked** exceptions carrying a stable **error code** (an enum with HTTP status + default message).
-- Controllers don't try-catch; one `@RestControllerAdvice` maps exceptions to HTTP status, body and log level.
-- Return errors as `ProblemDetail` (RFC 9457): `type`, `title`, `status`, `detail` + `code`, `traceId`, `errors`.
-- Never send stack traces, SQL or system exception messages to clients. Details go to logs; the client gets a traceId.
+- Business errors are **unchecked** exceptions carrying a stable **error code** (an enum with HTTP status + message).
+- Controllers don't try-catch; one `@RestControllerAdvice` maps exceptions to status, body and log level.
+- Return `ProblemDetail` (RFC 9457): `type`, `title`, `status`, `detail` + `code`, `traceId`, `errors`.
+- Never send stack traces, SQL or system exception messages; details go to logs, the client gets a traceId.
 - Errors from filters/Spring Security never reach `@ControllerAdvice`: use `AuthenticationEntryPoint`, `AccessDeniedHandler`.
 - Most Bean Validation constraints treat null as valid; add `@NotNull`/`@NotBlank`.
-- #1 trap: `@Transactional` **still commits** on a checked exception; and check-then-insert is a race, the UNIQUE constraint is the real guard.
+- #1 trap: `@Transactional` **still commits** on a checked exception; check-then-insert is a race, the UNIQUE constraint is the real guard.
 
 **Picture it:** controllers are front-desk staff who just pass complaints upstairs; `@RestControllerAdvice` is the single customer-care office that answers them all with the same template.
 :::
@@ -95,10 +95,12 @@ The DTO checks form with **Bean Validation**, the service checks business rules,
 
 ## 1. Custom exceptions
 
-**Key idea:** separate business errors (thrown on purpose by your code) from system errors, using one unchecked base exception that carries an error code from an enum.
+**Key idea:** one unchecked base exception carrying an error code from an enum, separating business errors from system errors.
 
-- **System exceptions**: thrown by the platform, frameworks or libraries (DB timeouts, NPEs, I/O failures).
-- **Business/custom exceptions**: thrown deliberately by your logic (email already registered, insufficient balance, order already cancelled).
+| Kind | Thrown by | Examples |
+| --- | --- | --- |
+| **System exceptions** | The platform, frameworks, libraries | DB timeouts, NPEs, I/O failures |
+| **Business/custom exceptions** | Your logic, deliberately | Email already registered, insufficient balance, order already cancelled |
 
 The error code must be **stable**: clients branch on it, while messages may change or get translated.
 
@@ -138,33 +140,29 @@ public class BusinessException extends RuntimeException {
 ```
 
 :::pitfall[A custom `message` field in an exception makes `getMessage()` return null]{level=mid}
-A pattern you'll see in tutorials: declaring `private String message;` inside the exception class and assigning to it. That field **shadows** `Throwable`'s own `detailMessage`. Unless you also override `getMessage()`, it returns `null` and your logs have no message. Call `super(message)` instead.
+`private String message;` **shadows** `Throwable`'s own `detailMessage`, so `getMessage()` returns `null`. Call `super(message)` instead.
 :::
 
 :::tradeoff[Should custom exceptions be checked or unchecked]{level=mid}
-Make them **unchecked**. Business errors are usually handled in one central place (a global handler), and the layers in between do nothing with them. Checked exceptions force every layer to declare `throws`, adding noise with no value.
+Make them **unchecked**: business errors are handled in one place (a global handler); checked exceptions force every layer to declare `throws` with no added value.
 :::
-
-The code-design side of this question (why checked exceptions break Open-Closed, wrapping library exceptions at the boundary with their `cause`) is in [Clean code: error handling, boundaries and refactoring](/en/posts/clean-code-loi-boundary-va-refactor).
-
-::::deep[Two details when writing your own exceptions: cause and serialVersionUID]
-- Add a constructor that takes a `Throwable cause` (`super(message, cause)`). When you wrap an infrastructure failure (`SQLException`, `IOException`), the cause keeps the original stack trace. Without it the log tells you where it was thrown but not why.
-- IDEs often warn about a missing `serialVersionUID`, because `Throwable` implements `Serializable`. Modern applications almost never send exceptions through Java serialization (API errors go out as JSON). Declaring `private static final long serialVersionUID = 1L;` or turning the warning off is all you need.
-::::
-
-### Gotcha: `@Transactional` and checked exceptions
 
 :::pitfall[`@Transactional` still commits when the method throws a checked exception]{level=mid}
-By default, Spring only **rolls back** on `RuntimeException` or `Error`. If a `@Transactional` method throws a checked exception, the transaction still **commits**. Use unchecked exceptions, or declare `@Transactional(rollbackFor = Exception.class)`. This comes up in interviews all the time.
+By default, Spring only **rolls back** on `RuntimeException` or `Error`. Use unchecked exceptions, or `@Transactional(rollbackFor = Exception.class)`.
 :::
 
-A rollback can only undo what lives in the database. A "save then publish" method (`repo.save(order); kafkaTemplate.send(...)`) can still drift: if the commit succeeds and the publish fails, other services never learn the order exists; if the publish goes out and the transaction rolls back, they learn about an order that doesn't exist. The fix with a transactional outbox is in the "dual write" pitfall of [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon).
+::::deep[Shadowed message, cause, serialVersionUID and rollback outside the database]
+- A pattern you'll see in tutorials is declaring `private String message;` inside the exception class and assigning to it. Unless you also override `getMessage()`, your logs have no message.
+- The layers in between do nothing with business errors, so checked exceptions are just noise. The code-design side of this question (why checked exceptions break Open-Closed, wrapping library exceptions at the boundary with their `cause`) is in [Clean code: error handling, boundaries and refactoring](/en/posts/clean-code-loi-boundary-va-refactor).
+- Add a constructor that takes a `Throwable cause` (`super(message, cause)`). When you wrap an infrastructure failure (`SQLException`, `IOException`), the cause keeps the original stack trace. Without it the log tells you where it was thrown but not why.
+- IDEs often warn about a missing `serialVersionUID`, because `Throwable` implements `Serializable`. Modern applications almost never send exceptions through Java serialization (API errors go out as JSON). Declaring `private static final long serialVersionUID = 1L;` or turning the warning off is all you need.
+- Checked exceptions not rolling back comes up in interviews all the time.
+- A rollback can only undo what lives in the database. A "save then publish" method (`repo.save(order); kafkaTemplate.send(...)`) can still drift: if the commit succeeds and the publish fails, other services never learn the order exists; if the publish goes out and the transaction rolls back, they learn about an order that doesn't exist. The fix with a transactional outbox is in the "dual write" pitfall of [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon).
+::::
 
 ## 2. Exceptions in Spring Boot
 
-**Key idea:** controllers and services just throw; one `@RestControllerAdvice` class catches everything and returns the same `ProblemDetail` format, logged at the right level.
-
-The path a request takes through `DispatcherServlet`, where exceptions from handlers are passed to `@ControllerAdvice`, is in [Spring MVC: DispatcherServlet, controllers and views](/en/posts/spring-mvc-dispatcherservlet-va-view).
+**Key idea:** controllers and services just throw; one `@RestControllerAdvice` catches everything and returns the same `ProblemDetail` format, logged at the right level.
 
 ### The problem with try-catch everywhere
 
@@ -182,12 +180,11 @@ public ResponseEntity<?> create(@RequestBody CreateUserRequest req) {
 }
 ```
 
-Multiply that by 50 endpoints: duplicated code, everyone invents their own error format, logging gets forgotten, details leak.
+Multiply that by 50 endpoints: duplicated code, everyone's own format, forgotten logging, leaked details.
 
 ### `@ControllerAdvice` and `@ExceptionHandler`
 
-- `@ExceptionHandler(X.class)`: a method that handles exceptions of type `X` (and its subclasses).
-- `@ControllerAdvice`: a class whose handlers apply to **all** controllers. `@RestControllerAdvice` = `@ControllerAdvice` + `@ResponseBody`.
+`@ExceptionHandler(X.class)` handles `X` and its subclasses; `@ControllerAdvice` holds handlers that apply to **all** controllers (`@RestControllerAdvice` = `@ControllerAdvice` + `@ResponseBody`).
 
 ```mermaid
 flowchart LR
@@ -201,15 +198,19 @@ flowchart LR
   Adv -- ProblemDetail JSON --> C
 ```
 
-How a handler is chosen:
+| Handler choice order | Rule |
+| --- | --- |
+| 1 | Handlers in the controller win over advice handlers |
+| 2 | Several advice classes: `@Order` decides |
+| 3 | Within a class: the **closest match** in the inheritance tree, not declaration order |
 
-1. Handlers in the controller itself win over advice handlers.
-2. With several advice classes, `@Order` decides.
-3. Within a class, the handler whose type is the **closest match** in the inheritance tree wins (declaration order doesn't matter).
+::::deep[The request path through DispatcherServlet]
+The path a request takes through `DispatcherServlet`, where exceptions from handlers are passed to `@ControllerAdvice`, is in [Spring MVC: DispatcherServlet, controllers and views](/en/posts/spring-mvc-dispatcherservlet-va-view).
+::::
 
 ### ProblemDetail (RFC 9457)
 
-Since Spring 6 / Boot 3, Spring supports `ProblemDetail` out of the box: the standard error format from RFC 9457 (which supersedes RFC 7807), served as `application/problem+json`.
+Since Spring 6 / Boot 3, `ProblemDetail` is built in (RFC 9457 supersedes RFC 7807), served as `application/problem+json`.
 
 ```json
 {
@@ -223,9 +224,7 @@ Since Spring 6 / Boot 3, Spring supports `ProblemDetail` out of the box: the sta
 }
 ```
 
-Standard members: `type`, `title`, `status`, `detail`, `instance`. Extension members like `code`, `traceId` and `errors` are allowed.
-
-Set `spring.mvc.problemdetails.enabled=true` so Spring MVC's built-in exceptions (wrong method, missing parameter, malformed JSON body...) render as `ProblemDetail` automatically. Or extend `ResponseEntityExceptionHandler` yourself, like the handler below with three layers: business errors, validation errors, safety net.
+Standard members: `type`, `title`, `status`, `detail`, `instance`; you can add `code`, `traceId`, `errors`. The handler below has three layers: business errors, validation errors, safety net.
 
 ```java
 @RestControllerAdvice
@@ -269,21 +268,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 }
 ```
 
-This net catches `Exception`, not `Error`: an `OutOfMemoryError` still flies past it. When a pod is `OOMKilled`, the kernel kills the process with SIGKILL, so no handler and no log line gets to run. How the two differ and how to size a JVM container's memory limit is in [Virtual memory, page cache and the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm).
-
 :::pitfall[A catch-all `@ExceptionHandler(Exception.class)` turns 403 into 500]{level=mid}
-`@PreAuthorize` throws `AccessDeniedException` inside the controller call, so the `Exception` net swallows it and returns 500. Add dedicated handlers that re-throw (`throw ex`) `AccessDeniedException` and `AuthenticationException` so Spring Security answers 403/401. Conversely, 401/403 raised in the filter chain (missing token, URL rules) never reach `@ControllerAdvice` at all. The lab hit exactly this in [common Spring Boot errors](/en/posts/loi-thuong-gap-spring-boot-va-cach-debug).
+`@PreAuthorize` throws `AccessDeniedException` inside the controller call, and the `Exception` net swallows it and returns 500. Add handlers that re-throw (`throw ex`) `AccessDeniedException` and `AuthenticationException`.
 :::
+
+::::deep[problemdetails.enabled, Error vs OOMKilled, 401/403 from the filter chain]
+- Set `spring.mvc.problemdetails.enabled=true` so Spring MVC's built-in exceptions (wrong method, missing parameter, malformed JSON body...) render as `ProblemDetail` automatically. Or extend `ResponseEntityExceptionHandler` yourself, as above.
+- This net catches `Exception`, not `Error`: an `OutOfMemoryError` still flies past it. When a pod is `OOMKilled`, the kernel kills the process with SIGKILL, so no handler and no log line gets to run. How the two differ and how to size a JVM container's memory limit is in [Virtual memory, page cache and the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm).
+- Re-throwing lets Spring Security answer 403/401. Conversely, 401/403 raised in the filter chain (missing token, URL rules) never reach `@ControllerAdvice` at all. The lab hit exactly this in [common Spring Boot errors](/en/posts/loi-thuong-gap-spring-boot-va-cach-debug).
+::::
 
 ### Designing the error response
 
-- **No internal details for the client**: no stack traces, SQL, class names, or raw messages from system exceptions. That's free reconnaissance for an attacker (library versions, table structure). Details go to logs; the client gets a safe message plus a **traceId** to correlate.
-- **A stable error code** (`code`) so web and mobile clients branch on logic, not on message strings.
-- **One format for the whole system**, including filter and Spring Security errors. Anything failing before `DispatcherServlet` never reaches `@ControllerAdvice`; handle it with an `AuthenticationEntryPoint`, `AccessDeniedHandler` or the `/error` page.
-- **Log at the right level**: 4xx are usually the client's fault, WARN/INFO is enough; 5xx get ERROR with a stack trace and should trigger alerts.
-- Spring Boot defaults to `server.error.include-stacktrace=never` and `include-message=never`. Don't turn them on in production.
+| Principle | What to do |
+| --- | --- |
+| **No internal details** | No stack traces, SQL, class names; the client gets a safe message + a **traceId** |
+| **A stable error code** | `code` so web and mobile clients branch on logic, not message strings |
+| **One format** | Including filter/Spring Security errors: `AuthenticationEntryPoint`, `AccessDeniedHandler`, the `/error` page |
+| **Right log level** | 4xx: WARN/INFO; 5xx: ERROR with a stack trace and alerts |
 
-**Semantically correct HTTP status:**
+Spring Boot defaults to `server.error.include-stacktrace=never` and `include-message=never`; don't turn them on in production.
 
 | Status | When |
 | --- | --- |
@@ -295,29 +299,29 @@ This net catches `Exception`, not `Error`: an `OutOfMemoryError` still flies pas
 | 429 | rate limited |
 | 500 / 503 | server error / a dependency is down |
 
-Leaking error details falls under A05 Security Misconfiguration in the OWASP Top 10; how the other items map to Spring Security is in [Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10).
-
-::::deep[The traceId in the response must match logs and tracing]
-A `traceId` only helps if it matches the id in your logs and your tracing system. With the OpenTelemetry Java agent, `trace_id` is already in the MDC (the key-value map attached to the logging thread), so the handler just reads it or takes it from `Span.current()` instead of generating its own UUID.
-
-How the trace id travels between services in the `traceparent` header, and how to print it in logs, is covered in [Distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry).
+::::deep[Why no internal details, and the traceId matching logs and tracing]
+- Stack traces, SQL and raw messages from system exceptions are free reconnaissance for an attacker (library versions, table structure). Details go to logs for correlation.
+- Anything failing before `DispatcherServlet` never reaches `@ControllerAdvice`. 4xx are usually the client's fault.
+- Leaking error details falls under A05 Security Misconfiguration in the OWASP Top 10; how the other items map to Spring Security is in [Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10).
+- A `traceId` only helps if it matches the id in your logs and your tracing system. With the OpenTelemetry Java agent, `trace_id` is already in the MDC (the key-value map attached to the logging thread), so the handler just reads it or takes it from `Span.current()` instead of generating its own UUID.
+- How the trace id travels between services in the `traceparent` header, and how to print it in logs, is covered in [Distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry).
 ::::
 
 ## 3. DTO validation
 
-**Key idea:** validate at several levels: format on the DTO with Bean Validation, business rules in the service, and database constraints as the last guard. Let validation errors escape to the global handler instead of handling them in each controller.
+**Key idea:** format on the DTO with Bean Validation, business rules in the service, database constraints as the last guard; let validation errors escape to the global handler.
 
+| Level | Checks |
+| --- | --- |
+| **Boundary (DTO)** | Format, with annotations |
+| **Service** | Business rules (is the username taken?) |
+| **Database** | NOT NULL, UNIQUE, FK, CHECK |
+
+::::deep[Record DTOs and responsibilities per layer]
 Record DTOs, custom constraints and normalizing before the uniqueness check are in [DTOs, responses and validation for a REST API](/en/posts/dto-response-va-validation-rest-spring).
 
-Three levels of validation:
+The layers of a Spring Boot project:
 
-- **Boundary (DTO)**: format checks with annotations.
-- **Service**: business rules (is the username taken?).
-- **Database**: NOT NULL, UNIQUE, FK, CHECK as the last line of defense.
-
-### The layers of a Spring Boot project
-
-::::deep[Responsibilities per layer: Controller, DTO, Service, Repository, Entity]
 | Layer | Responsibility |
 | --- | --- |
 | Controller | Receives requests, maps endpoints, converts DTOs, calls services |
@@ -336,11 +340,26 @@ Three levels of validation:
 </dependency>
 ```
 
-This starter brings in Hibernate Validator (the implementation of Jakarta Bean Validation, the standard set of annotations for declaring validity rules). Since Spring Boot 2.3 it is **no longer** included in `spring-boot-starter-web`, so add it explicitly.
+Since Spring Boot 2.3 this starter is **no longer** included in `spring-boot-starter-web`. Most used: `@NotNull`, `@NotBlank`, `@Size`, `@Min`/`@Max`, `@Email`, `@Pattern`, `@Past`, and `@Valid` for nested objects.
 
-The ones you'll use most: `@NotNull`, `@NotBlank`, `@Size`, `@Min`/`@Max`, `@Email`, `@Pattern`, `@Past`, and `@Valid` to cascade into nested objects.
+:::pitfall[Most Bean Validation constraints treat null as valid]{level=junior}
+`@Size(min = 10) String password` happily accepts `null`. Combine with `@NotNull`/`@NotBlank` when the field is required.
+:::
 
-::::deep[Full table of Bean Validation annotations]
+```java
+public record CreateUserRequest(
+        @NotBlank @Size(max = 50) String username,
+        @NotBlank @Size(min = 10, max = 72) String password,   // bcrypt only uses the first 72 bytes
+        @NotBlank @Email String email,
+        @NotNull @Past LocalDate birthDate,
+        @Valid @NotNull AddressDto address,
+        @Size(max = 5) List<@NotBlank String> tags                // validate each element
+) {}
+```
+
+::::deep[Full table of Bean Validation annotations and ReDoS with @Pattern]
+The starter brings in Hibernate Validator (the implementation of Jakarta Bean Validation, the standard set of annotations for declaring validity rules). Constraints that treat null as valid include `@Size`, `@Email`, `@Min`, `@Pattern`...
+
 | Annotation | Checks |
 | --- | --- |
 | `@NotNull` | not null |
@@ -356,28 +375,13 @@ The ones you'll use most: `@NotNull`, `@NotBlank`, `@Size`, `@Min`/`@Max`, `@Ema
 | `@Past`, `@PastOrPresent`, `@Future`, `@FutureOrPresent` | date/time relative to now |
 | `@AssertTrue`, `@AssertFalse` | boolean value |
 | `@Valid` | cascade validation into **nested objects** |
-::::
-
-:::pitfall[Most Bean Validation constraints treat null as valid]{level=junior}
-Most constraints (`@Size`, `@Email`, `@Min`, `@Pattern`...) treat **null as valid**. `@Size(min = 10) String password` happily accepts `null`. Combine with `@NotNull`/`@NotBlank` when the field is required.
-:::
 
 `@Pattern` runs `java.util.regex` on user input, and Java regexes have no timeout: an ambiguous pattern is a ReDoS hole (a regex that runs for ages on crafted input). An `@Size` next to it doesn't help, because Bean Validation doesn't guarantee constraint order.
-
-```java
-public record CreateUserRequest(
-        @NotBlank @Size(max = 50) String username,
-        @NotBlank @Size(min = 10, max = 72) String password,   // bcrypt only uses the first 72 bytes
-        @NotBlank @Email String email,
-        @NotNull @Past LocalDate birthDate,
-        @Valid @NotNull AddressDto address,
-        @Size(max = 5) List<@NotBlank String> tags                // validate each element
-) {}
-```
+::::
 
 ### Two ways to handle validation failures
 
-**Option 1: a `BindingResult` parameter right after the validated parameter.** When it's present, Spring **does not throw**; the controller deals with the errors itself.
+**Option 1:** a `BindingResult` parameter right after the validated parameter; Spring **does not throw**, the controller deals with the errors itself.
 
 ```java
 @PostMapping("/users")
@@ -393,23 +397,23 @@ public ResponseEntity<?> create(@Valid @RequestBody CreateUserRequest req, Bindi
 }
 ```
 
-**Option 2: let the exception escape to the global handler** (override `handleMethodArgumentNotValid` as in section 2).
+**Option 2:** let the exception escape to the global handler (override `handleMethodArgumentNotValid` as in section 2).
 
 :::tradeoff[`BindingResult` in the controller vs a global exception handler for validation errors]{level=mid}
-**`BindingResult`:** per-endpoint customization, but repeated in every endpoint, the same problem as try-catch everywhere.
+**`BindingResult`:** per-endpoint customization, but repeated in every endpoint like try-catch.
 
-**Global handler:** lean controllers, one consistent error format. This should be your default.
+**Global handler:** lean controllers, one consistent format; your default.
 :::
 
 :::pitfall[Declaring `@ExceptionHandler(MethodArgumentNotValidException)` while extending `ResponseEntityExceptionHandler` fails as ambiguous]{level=mid}
-A common tip is to catch `BindException`. More precisely, `@Valid @RequestBody` makes Spring throw **`MethodArgumentNotValidException`**; since Spring 5.3 it extends `BindException`, so a `BindException` handler still catches it.
-
-But if you extend `ResponseEntityExceptionHandler`, the base class already handles `MethodArgumentNotValidException`. Declaring another `@ExceptionHandler` for the same type fails at startup with "Ambiguous @ExceptionHandler". Override `handleMethodArgumentNotValid` instead.
+The base class already handles this exception; declaring another fails at startup with "Ambiguous @ExceptionHandler". Override `handleMethodArgumentNotValid` instead.
 :::
 
-### Validating `@PathVariable` and `@RequestParam`
+::::deep[BindException and MethodArgumentNotValidException]
+A common tip is to catch `BindException`. More precisely, `@Valid @RequestBody` makes Spring throw **`MethodArgumentNotValidException`**; since Spring 5.3 it extends `BindException`, so a `BindException` handler still catches it.
+::::
 
-Put the constraints directly on the parameters:
+### Validating `@PathVariable` and `@RequestParam`
 
 ```java
 @GetMapping("/users/{id}")
@@ -417,18 +421,20 @@ public UserResponse get(@PathVariable @Positive long id,
                         @RequestParam(defaultValue = "20") @Max(100) int size) { ... }
 ```
 
-How this works depends on the version, so "same as DTOs" isn't the whole story:
-
 | Version | Requirement | Exception on failure | Default response |
 | --- | --- | --- | --- |
-| Spring 6.0 and earlier | `@Validated` on the controller class (method validation through an AOP proxy) | `ConstraintViolationException` | **500** unless you handle it |
-| Spring 6.1+ (Boot 3.2+) | Built-in method validation, no `@Validated` needed | `HandlerMethodValidationException` | 400 |
+| Spring 6.0 and earlier | `@Validated` on the controller class (AOP proxy) | `ConstraintViolationException` | **500** unless you handle it |
+| Spring 6.1+ (Boot 3.2+) | Built-in, no `@Validated` needed | `HandlerMethodValidationException` | 400 |
 
-On the older setup, remember to add a handler that maps `ConstraintViolationException` to 400.
+On the older setup, add a handler mapping `ConstraintViolationException` to 400.
+
+::::deep[Parameter constraints differ by version]
+Put the constraints directly on the parameters. How this works depends on the version, so "same as DTOs" isn't the whole story; Spring 6.0 and earlier do method validation through an AOP proxy.
+::::
 
 ### Manual validation
 
-Only write validation by hand when the library can't do it: you need to call another system, or look something up in the database (username already taken).
+Only write it by hand when the library can't: calling another system, or a database lookup.
 
 ```java
 @Transactional
@@ -445,15 +451,19 @@ public UserResponse create(CreateUserRequest req) {
 }
 ```
 
-Two things a senior engineer should spot:
-
 :::pitfall[Checking "does it exist?" before inserting is a race condition]{level=senior}
-**Check-then-act is a race condition**: two simultaneous requests both see `existsByUsername = false` and both insert. You need a **UNIQUE constraint** in the database and must map the violation (`DataIntegrityViolationException`) to 409. The `exists` check is only there to fail early with a nice message.
+Two requests both see `existsByUsername = false` and both insert. You need a **UNIQUE constraint** and must map `DataIntegrityViolationException` to 409; the `exists` check only fails early.
 :::
 
-- `@Valid` on a parameter of a **service method** does nothing by itself. The service class needs `@Validated` so Spring wraps it in a proxy that performs method validation (throwing `ConstraintViolationException`). Since it's a proxy, internal calls (`this.create(...)`) bypass validation.
+:::pitfall[`@Valid` on a service method does nothing by itself]{level=senior}
+The service class needs `@Validated` so Spring wraps it in a proxy; internal calls (`this.create(...)`) bypass validation.
+:::
 
-You can also write your own constraints (an annotation meta-annotated with `@Constraint` plus a `ConstraintValidator` implementation) for reusable rules like `@StrongPassword` or `@VietnamPhone`, or class-level rules such as "`endDate` must be after `startDate`".
+::::deep[Method validation in services and custom constraints]
+- Check-then-act is a race condition: two simultaneous requests both pass the check.
+- `@Valid` on a parameter of a **service method** throws `ConstraintViolationException` on failure.
+- You can also write your own constraints (an annotation meta-annotated with `@Constraint` plus a `ConstraintValidator` implementation) for reusable rules like `@StrongPassword` or `@VietnamPhone`, or class-level rules such as "`endDate` must be after `startDate`".
+::::
 
 ## Exercises
 
@@ -634,11 +644,12 @@ Once you've done both, you'll see why option 2 wins: lean controllers and one co
 
 ## Remember
 
-- Explain why business errors should be unchecked and carry a stable error code.
-- Know which exceptions make `@Transactional` roll back, and how to change the default.
-- Trace an exception's path from the service to `@RestControllerAdvice`, and name the errors that never take that path.
-- List the fields of a `ProblemDetail` and the things you never send to a client.
-- Explain why `existsByUsername` followed by an insert isn't enough, and what the real guard is.
+- [ ] Business errors are unchecked and carry a stable error code.
+- [ ] `@Transactional` only rolls back on `RuntimeException`/`Error`; change it with `rollbackFor`.
+- [ ] Exceptions travel from the service to `@RestControllerAdvice`; filter/Spring Security errors don't.
+- [ ] The members of `ProblemDetail`, and what never goes to the client.
+- [ ] Constraints treat null as valid; add `@NotNull`/`@NotBlank`.
+- [ ] `existsByUsername` then insert is a race; the UNIQUE constraint is the real guard.
 
 ## Useful phrases for interviews
 
