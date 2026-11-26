@@ -68,25 +68,66 @@
   --radius-2xl: 0px;
   --radius-3xl: 0px;
   --radius-4xl: 0px;
+
+  /* Thang chữ theo javabuilder.online (chủ dự án chốt 26/11/2026): chữ đậm nhạt rõ, menu 14/500, nhãn nhỏ in hoa đậm.
+     Mỗi cỡ mang sẵn line-height (và weight, letter-spacing khi cố định); muốn đậm hơn thì thêm font-* sau. */
+  --text-display: 48px;          /* tên trang / hero từ sm */
+  --text-display--line-height: 60px;
+  --text-display--font-weight: 900;
+  --text-display--letter-spacing: -0.025em;
+  --text-title: 32px;            /* tên trang ở điện thoại, tên bài */
+  --text-title--line-height: 40px;
+  --text-title--font-weight: 900;
+  --text-title--letter-spacing: -0.02em;
+  --text-stat: 24px;             /* số lớn trên thẻ */
+  --text-stat--line-height: 32px;
+  --text-stat--font-weight: 900;
+  --text-lead: 16px;             /* câu mô tả dưới tên trang */
+  --text-lead--line-height: 26px;
+  --text-item: 16px;             /* tên thẻ, tên dòng trong danh sách */
+  --text-item--line-height: 22px;
+  --text-item--font-weight: 700;
+  --text-desc: 14px;             /* mô tả thẻ */
+  --text-desc--line-height: 22.75px;
+  --text-nav: 14px;              /* mục menu, tab */
+  --text-nav--line-height: 19.25px;
+  --text-nav--font-weight: 500;
+  --text-ui: 14px;               /* nút, ô nhập, chữ điều khiển */
+  --text-ui--line-height: 20px;
+  --text-small: 12px;            /* mô tả trên card bài viết */
+  --text-small--line-height: 19.5px;
+  --text-meta: 12px;             /* ngày, số đếm, phút đọc */
+  --text-meta--line-height: 16px;
+  --text-tag: 11px;              /* tag, chip */
+  --text-tag--line-height: 16.5px;
+  --text-tag--font-weight: 500;
+  --text-label: 11px;            /* nhãn nhóm IN HOA (MENU CHÍNH, chặng) — dùng kèm `uppercase` */
+  --text-label--line-height: 16.5px;
+  --text-label--font-weight: 800;
+  --text-label--letter-spacing: 0.05em;
+  --text-caption: 10px;          /* chú thích dưới số (CÂU HỎI) — dùng kèm `uppercase` */
+  --text-caption--line-height: 15px;
+  --text-caption--font-weight: 700;
+  --text-caption--letter-spacing: 0.05em;
 }
 
 :root {
   --radius: 0px;
   --background: #fafbfc;
-  --foreground: #131a2b;
+  --foreground: #0f172a;
   --card: #ffffff;
-  --card-foreground: #131a2b;
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #131a2b;
+  --popover-foreground: #0f172a;
   --primary: #1e40af;
   --primary-foreground: #ffffff;
   --primary-light: #eaf0fd;
   --secondary: #eff1f5;
-  --secondary-foreground: #131a2b;
+  --secondary-foreground: #0f172a;
   --muted: #f1f3f6;
-  --muted-foreground: #576074;
+  --muted-foreground: #606d82; /* slate-500 (#64748b) sẫm thêm chút để đạt 4.5:1 cả trên nền --muted, --item-hover, --primary-light */
   --accent: #eff1f5;
-  --accent-foreground: #131a2b;
+  --accent-foreground: #0f172a;
   --destructive: #e11d48;
   --border: #e3e6ec;
   --border-strong: #cdd2dc;
@@ -98,7 +139,7 @@
   --warning: #b45309;
   --warning-bg: #fef3c7;
   --sidebar: #fafbfc;
-  --sidebar-foreground: #131a2b;
+  --sidebar-foreground: #0f172a;
   --sidebar-primary: #1e40af;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #eaf0fd;
@@ -135,7 +176,7 @@
   --secondary: rgb(255 255 255 / 0.07);
   --secondary-foreground: #e6eaf3;
   --muted: rgb(255 255 255 / 0.045);
-  --muted-foreground: #9aa3b6;
+  --muted-foreground: #94a3b8;
   --accent: rgb(255 255 255 / 0.07);
   --accent-foreground: #e6eaf3;
   --destructive: #fb7185;

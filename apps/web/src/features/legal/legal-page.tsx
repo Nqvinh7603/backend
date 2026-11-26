@@ -6,7 +6,7 @@ export function LegalPage({ doc, html }: { doc: LegalDoc; html: string }) {
   return (
     <PageBody className="max-w-[70ch]">
       <PageHeader title={doc.title} lead={doc.lead}>
-        <p className="mt-2 text-[13px] text-muted-foreground">{doc.updated}</p>
+        <p className="mt-2 text-meta text-muted-foreground">{doc.updated}</p>
       </PageHeader>
       <div className="prose mt-6" dangerouslySetInnerHTML={{ __html: html }} />
     </PageBody>

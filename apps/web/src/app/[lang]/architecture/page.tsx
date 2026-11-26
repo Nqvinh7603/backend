@@ -31,22 +31,22 @@ export default async function ArchitecturePage({ params }: PageProps<"/[lang]/ar
         {orderedFlows.map((flow, index) => (
           <li key={flow.id} className="border-b border-border">
             <Link href={localePath(lang, `/architecture/${flow.id}/`)} className="group grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 py-5 transition-colors hover:bg-item-hover sm:grid-cols-[2.5rem_minmax(0,1fr)] sm:px-2">
-              <span className="text-[15px] leading-7 font-semibold text-muted-foreground tabular-nums group-hover:text-primary">{String(index + 1).padStart(2, "0")}</span>
+              <span className="text-ui leading-7 font-semibold text-muted-foreground tabular-nums group-hover:text-primary">{String(index + 1).padStart(2, "0")}</span>
               <span className="min-w-0">
-                <span className="block text-[17px] leading-7 font-semibold text-foreground group-hover:text-primary">{flow.title[lang]}</span>
-                <span className="mt-0.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-muted-foreground">
+                <span className="block text-item text-foreground group-hover:text-primary">{flow.title[lang]}</span>
+                <span className="mt-0.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-meta text-muted-foreground">
                   <LevelMeter level={flow.level} label={text.level[flow.level]} />
                   <span>{archCategories[flow.category][lang]}</span>
                   <span className="tabular-nums">{text.stepCount(flow.steps.length)}</span>
                 </span>
                 <ol className="mt-3 grid gap-1.5">
                   {flow.steps.slice(0, PREVIEW_STEPS).map((step, number) => (
-                    <li key={number} className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-baseline gap-x-2 text-[14px] leading-[22px] text-foreground/80">
+                    <li key={number} className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-baseline gap-x-2 text-[14px] leading-[22px] text-foreground">
                       <span className="flex size-5 items-center justify-center border border-border-strong text-[11px] font-semibold text-muted-foreground tabular-nums">{number + 1}</span>
                       <span className="min-w-0">{step.text[lang]}</span>
                     </li>
                   ))}
-                  {flow.steps.length > PREVIEW_STEPS && <li className="pl-8 text-[13px] text-muted-foreground">{text.moreSteps(flow.steps.length - PREVIEW_STEPS)}</li>}
+                  {flow.steps.length > PREVIEW_STEPS && <li className="pl-8 text-meta text-muted-foreground">{text.moreSteps(flow.steps.length - PREVIEW_STEPS)}</li>}
                 </ol>
               </span>
             </Link>

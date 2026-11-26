@@ -36,7 +36,7 @@ export function TopicQuestions({ items, labels }: { items: TopicQuestion[]; labe
           <div className="h-1 flex-1 bg-border" aria-hidden="true">
             <div className="h-full bg-primary transition-[width]" style={{ width: `${items.length ? (learnedCount / items.length) * 100 : 0}%` }} />
           </div>
-          <span className="text-[13px] text-muted-foreground tabular-nums">
+          <span className="text-meta text-muted-foreground tabular-nums">
             {labels.learned} {learnedCount}/{items.length}
           </span>
         </div>
@@ -47,11 +47,11 @@ export function TopicQuestions({ items, labels }: { items: TopicQuestion[]; labe
             <Link href={item.href} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-4 transition-colors hover:bg-item-hover sm:px-2">
               <span className="pt-0.5 text-[14px] text-muted-foreground tabular-nums">{number}.</span>
               <span className="min-w-0">
-                <span className="block text-[16px] leading-6 font-semibold text-pretty text-foreground group-hover:text-primary">{item.title}</span>
+                <span className="block text-item text-pretty text-foreground group-hover:text-primary">{item.title}</span>
                 <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <span className={cn("inline-flex h-6 items-center border px-2 text-[12px] font-medium", item.level === "senior" ? "border-primary/40 text-primary" : "border-border text-foreground/80")}>{labels.levels[item.level]}</span>
+                  <span className={cn("inline-flex h-6 items-center border px-2 text-meta font-medium", item.level === "senior" ? "border-primary/40 text-primary" : "border-border text-foreground")}>{labels.levels[item.level]}</span>
                   {item.tags.slice(0, 3).map((tag) => (
-                    <span key={tag} className="text-[12px] text-muted-foreground">
+                    <span key={tag} className="text-meta text-muted-foreground">
                       #{tag}
                     </span>
                   ))}
@@ -64,7 +64,7 @@ export function TopicQuestions({ items, labels }: { items: TopicQuestion[]; labe
             </Link>
           </li>
         ))}
-        {visible.length === 0 && <li className="py-6 text-[15px] text-muted-foreground">{labels.empty}</li>}
+        {visible.length === 0 && <li className="py-6 text-ui text-muted-foreground">{labels.empty}</li>}
       </ol>
     </div>
   );

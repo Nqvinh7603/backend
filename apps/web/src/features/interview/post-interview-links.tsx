@@ -12,14 +12,14 @@ export function PostInterviewLinks({ locale, links }: { locale: Locale; links: L
   const text = interviewStrings(locale).post;
   return (
     <section aria-labelledby="post-interview-links" className="mt-12 border border-border bg-card px-5 py-5 sm:px-6">
-      <h2 id="post-interview-links" className="flex items-center gap-2 text-[17px] leading-7 font-semibold text-foreground">
+      <h2 id="post-interview-links" className="flex items-center gap-2 text-item text-foreground">
         <MessageCircleQuestion className="size-5 text-primary" aria-hidden="true" />
         {text.title}
       </h2>
       <ul className="mt-3 border-t border-border">
         {links.questions.map((question) => (
           <li key={question.href} className="border-b border-border">
-            <MemberLink href={question.href} className="group flex items-start justify-between gap-4 py-2.5 text-[15px] leading-[22px] text-foreground hover:text-primary">
+            <MemberLink href={question.href} className="group flex items-start justify-between gap-4 py-2.5 text-ui leading-[22px] text-foreground hover:text-primary">
               {question.title}
               <ArrowRight className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
             </MemberLink>
@@ -28,7 +28,7 @@ export function PostInterviewLinks({ locale, links }: { locale: Locale; links: L
       </ul>
       <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[14px]">
         {links.topics.map((topic) => (
-          <MemberLink key={topic.id} href={topic.href} className="font-medium text-primary underline-offset-4 hover:underline">
+          <MemberLink key={topic.id} href={topic.href} className="font-semibold text-primary underline-offset-4 hover:underline">
             {text.allIn(topic.title)}
           </MemberLink>
         ))}

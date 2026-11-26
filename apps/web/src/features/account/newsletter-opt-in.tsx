@@ -11,7 +11,7 @@ export function NewsletterOptIn({ locale, id, checked, disabled, onChange }: { l
     <div className="flex items-start gap-3">
       <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={(value) => onChange(value === true)} aria-describedby={`${id}-hint`} className="mt-0.5" />
       <div className="flex flex-col gap-0.5 text-left">
-        <label htmlFor={id} className="cursor-pointer text-[15px] leading-6 font-medium text-foreground">
+        <label htmlFor={id} className="cursor-pointer text-ui leading-6 font-medium text-foreground">
           {text.optIn}
         </label>
         <p id={`${id}-hint`} className="text-sm leading-5 text-muted-foreground">

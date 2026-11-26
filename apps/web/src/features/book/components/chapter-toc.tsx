@@ -49,7 +49,7 @@ export function ChapterToc({ chapters, currentId, title, tocHref, chapterHref }:
                   href={chapterHref[chapter.id]}
                   aria-current={isCurrent ? "page" : undefined}
                   title={chapter.title}
-                  className={cn("flex gap-2 px-2 py-1.5 text-[14px]", isCurrent ? "bg-primary-light font-medium text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
+                  className={cn("flex gap-2 px-2 py-1.5 text-[14px]", isCurrent ? "bg-primary-light font-semibold text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
                 >
                   <span className="w-4 shrink-0 text-right tabular-nums">{chapter.number}</span>
                   <span className="min-w-0 truncate">{chapter.title}</span>
@@ -68,7 +68,7 @@ export function ChapterToc({ chapters, currentId, title, tocHref, chapterHref }:
                                 href={`#post-${post.slug}`}
                                 data-toc-post={post.slug}
                                 title={post.title}
-                                className={cn("block truncate py-1 pr-2 pl-4 text-[14px] leading-snug hover:text-foreground", active === post.slug ? "font-medium text-primary" : "text-muted-foreground")}
+                                className={cn("block truncate py-1 pr-2 pl-4 text-[14px] leading-snug hover:text-foreground", active === post.slug ? "font-semibold text-primary" : "text-muted-foreground")}
                               >
                                 {shortTitle(post.title)}
                               </a>

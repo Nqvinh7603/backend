@@ -45,33 +45,33 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
           <span className="flex items-center gap-4">
             <PostCover src={postCoverSrc(locale, reading[0])} className="w-24 shrink-0 border border-border max-sm:hidden" />
             <span className="min-w-0">
-              <span className="block text-[16px] leading-6 font-medium text-foreground">{postTitles[reading[0]]}</span>
+              <span className="block text-item text-foreground">{postTitles[reading[0]]}</span>
               <span className="mt-2 flex items-center gap-3">
                 <span className="h-1 w-32 bg-border" aria-hidden="true">
                   <span className="block h-full bg-primary" style={{ width: `${Math.round(reading[1].percent)}%` }} />
                 </span>
-                <span className="text-[13px] text-muted-foreground tabular-nums">{text.percent(Math.round(reading[1].percent))}</span>
+                <span className="text-meta text-muted-foreground tabular-nums">{text.percent(Math.round(reading[1].percent))}</span>
               </span>
             </span>
           </span>
         ) : (
-          <span className="block text-[15px] leading-6 text-muted-foreground">{text.readingEmpty}</span>
+          <span className="block text-desc text-muted-foreground">{text.readingEmpty}</span>
         )}
       </Row>
       <Row title={text.review} href={localePath(locale, "/interview/review/")} action={text.reviewAction}>
-        <span className="block text-[16px] leading-6 font-medium text-foreground tabular-nums">{isHydrated ? text.due(due) : "–"}</span>
-        <span className="mt-0.5 block text-[14px] text-muted-foreground tabular-nums">{text.unseen(unseen)}</span>
+        <span className="block text-item text-foreground tabular-nums">{isHydrated ? text.due(due) : "–"}</span>
+        <span className="mt-1 block text-desc text-muted-foreground tabular-nums">{text.unseen(unseen)}</span>
       </Row>
       <Row title={text.lab} href={lab ? localePath(locale, `/project/${lab.slug}/`) : localePath(locale, "/project/")} action={text.labAction}>
         {lab && isHydrated ? (
           <>
-            <span className="block text-[16px] leading-6 font-medium text-foreground">{lab.title}</span>
-            <span className="mt-0.5 line-clamp-2 block text-[14px] leading-[22px] text-muted-foreground">
+            <span className="block text-item text-foreground">{lab.title}</span>
+            <span className="mt-1 line-clamp-2 block text-desc text-muted-foreground">
               <span className="tabular-nums">{text.labStep(stepIndex + 1, lab.steps.length)}</span>: {lab.steps[stepIndex]}
             </span>
           </>
         ) : (
-          <span className="block text-[15px] leading-6 text-muted-foreground">{isHydrated ? text.labDone : "–"}</span>
+          <span className="block text-desc text-muted-foreground">{isHydrated ? text.labDone : "–"}</span>
         )}
       </Row>
     </ol>
@@ -82,9 +82,9 @@ function Row({ title, href, action, children }: { title: string; href: string; a
   return (
     <li className="border-b border-border">
       <MemberLink href={href} className="group grid gap-x-8 gap-y-1 py-5 transition-colors hover:bg-item-hover sm:grid-cols-[11rem_minmax(0,1fr)_auto] sm:items-center sm:px-3">
-        <span className="text-[14px] font-semibold text-muted-foreground">{title}</span>
+        <span className="text-label text-foreground uppercase">{title}</span>
         <span className="min-w-0">{children}</span>
-        <span className="mt-2 inline-flex items-center gap-1.5 text-[15px] font-medium text-primary sm:mt-0">
+        <span className="mt-2 inline-flex items-center gap-1.5 text-ui font-semibold text-primary sm:mt-0">
           {action}
           <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
         </span>

@@ -32,19 +32,19 @@ export function PostContributions({ locale, slug, levels }: { locale: Locale; sl
     <section className="mt-14">
       {questions.length > 0 && (
         <>
-          <h2 className="border-t border-border pt-8 text-[22px] leading-8 font-bold tracking-[-0.015em] text-foreground">{text.community}</h2>
+          <h2 className="border-t border-border pt-8 text-[22px] leading-8 font-extrabold tracking-[-0.015em] text-foreground">{text.community}</h2>
           <ul className="mt-4 divide-y divide-border border-y border-border">
             {questions.map((question) => (
               <li key={question.id} className="py-5">
-                <p className="text-[17px] leading-7 font-semibold text-foreground">{question.title}</p>
-                {question.body && <p className="mt-1.5 text-[15px] leading-7 whitespace-pre-line text-muted-foreground">{question.body}</p>}
+                <p className="text-item text-foreground">{question.title}</p>
+                {question.body && <p className="mt-1.5 text-desc whitespace-pre-line text-muted-foreground">{question.body}</p>}
                 {question.answer && (
                   <details className="group mt-3">
-                    <summary className="cursor-pointer text-[15px] font-medium text-primary">{text.showAnswer}</summary>
-                    <p className="mt-2 bg-muted p-4 text-[15px] leading-7 whitespace-pre-line text-foreground/85">{question.answer}</p>
+                    <summary className="cursor-pointer text-ui font-semibold text-primary">{text.showAnswer}</summary>
+                    <p className="mt-2 bg-muted p-4 text-desc whitespace-pre-line text-foreground">{question.answer}</p>
                   </details>
                 )}
-                {question.authorName && <p className="mt-3 text-[13px] text-muted-foreground">{text.by(question.authorName)}</p>}
+                {question.authorName && <p className="mt-3 text-meta text-muted-foreground">{text.by(question.authorName)}</p>}
               </li>
             ))}
           </ul>
@@ -110,7 +110,7 @@ function ContributeDialog({ locale, slug, levels }: { locale: Locale; slug: stri
           <form onSubmit={submit} className="flex flex-col gap-4">
             <div role="radiogroup" aria-label={text.type} className="grid grid-cols-2 gap-2">
               {(["QUESTION", "FEEDBACK"] as Kind[]).map((value) => (
-                <button key={value} type="button" role="radio" aria-checked={kind === value} onClick={() => setKind(value)} className={cn("h-11 cursor-pointer border px-3 text-[15px] font-medium transition-colors", kind === value ? "border-primary bg-primary-light text-primary" : "border-border-strong text-foreground hover:bg-item-hover")}>
+                <button key={value} type="button" role="radio" aria-checked={kind === value} onClick={() => setKind(value)} className={cn("h-11 cursor-pointer border px-3 text-ui font-medium transition-colors", kind === value ? "border-primary bg-primary-light text-primary" : "border-border-strong text-foreground hover:bg-item-hover")}>
                   {value === "QUESTION" ? text.question : text.feedback}
                 </button>
               ))}

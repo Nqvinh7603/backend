@@ -23,7 +23,7 @@ export function TableOfContents({ headings, title, variant = "aside" }: { headin
             className={cn(
               "block truncate py-1 text-[14px] leading-snug transition-colors hover:text-foreground",
               heading.depth === 3 && "pl-3",
-              active === heading.id ? "font-medium text-primary" : "text-muted-foreground",
+              active === heading.id ? "font-semibold text-primary" : "text-muted-foreground",
             )}
           >
             {heading.text}
@@ -36,7 +36,7 @@ export function TableOfContents({ headings, title, variant = "aside" }: { headin
   if (variant === "inline") {
     return (
       <details className="group border-y border-border">
-        <summary className="flex h-12 cursor-pointer list-none items-center justify-between text-[15px] font-semibold text-foreground [&::-webkit-details-marker]:hidden">
+        <summary className="flex h-12 cursor-pointer list-none items-center justify-between text-ui font-semibold text-foreground [&::-webkit-details-marker]:hidden">
           {title}
           <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
         </summary>
@@ -49,7 +49,7 @@ export function TableOfContents({ headings, title, variant = "aside" }: { headin
 
   return (
     <nav aria-label={title}>
-      <p className="text-[14px] font-semibold text-foreground">{title}</p>
+      <p className="text-label text-foreground uppercase">{title}</p>
       <div className="mt-3 h-1 bg-muted" aria-hidden="true">
         <div className="h-1 bg-primary transition-[width] duration-150" style={{ width: `${Math.round(progress * 100)}%` }} />
       </div>

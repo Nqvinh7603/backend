@@ -47,12 +47,12 @@ export default async function BookChapterPage({ params }: PageProps<"/[lang]/boo
         </aside>
 
         <article className="min-w-0 max-w-[50rem]">
-          <Link href={tocHref} className="inline-flex h-9 items-center gap-1.5 text-[14px] font-medium text-primary underline-offset-4 hover:underline">
+          <Link href={tocHref} className="inline-flex h-9 items-center gap-1.5 text-[14px] font-semibold text-primary underline-offset-4 hover:underline">
             <ArrowLeft className="size-4" />
             {strings.web.menu.book}
           </Link>
           <p className="mt-5 text-[14px] text-muted-foreground tabular-nums">{text.chapterOf(chapter.number, chapters.length)}</p>
-          <h1 className="mt-1 text-[28px] leading-9 font-bold tracking-[-0.02em] text-balance text-foreground">{chapter.title}</h1>
+          <h1 className="mt-1 text-[28px] leading-9 font-black tracking-[-0.02em] sm:text-title sm:leading-10 text-balance text-foreground">{chapter.title}</h1>
           <p className="mt-2 text-[16px] leading-[26px] text-muted-foreground">{chapter.goal}</p>
           <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[14px] text-muted-foreground">
             <LevelMeter level={chapter.level} label={strings.levels[chapter.level]} className="text-[14px]" />
@@ -61,11 +61,11 @@ export default async function BookChapterPage({ params }: PageProps<"/[lang]/boo
 
           {/* Màn hẹp không có cột mục lục: một danh sách gập sẵn để nhảy tới bài. */}
           <details className="group mt-6 border-y border-border lg:hidden">
-            <summary className="flex h-12 cursor-pointer list-none items-center justify-between text-[15px] font-semibold text-foreground [&::-webkit-details-marker]:hidden">
+            <summary className="flex h-12 cursor-pointer list-none items-center justify-between text-ui font-semibold text-foreground [&::-webkit-details-marker]:hidden">
               {text.inChapter}
               <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
             </summary>
-            <ol className="grid gap-3 pb-4 text-[15px]">
+            <ol className="grid gap-3 pb-4 text-ui">
               {chapter.nodes.map((node) => (
                 <li key={node.id}>
                   <a href={`#${node.id}`} className="font-medium text-foreground hover:text-primary">
@@ -87,7 +87,7 @@ export default async function BookChapterPage({ params }: PageProps<"/[lang]/boo
 
           {chapter.nodes.map((node) => (
             <section key={node.id} id={node.id} className="mt-14 scroll-mt-20">
-              <h2 className="text-[14px] font-semibold text-muted-foreground">{node.title}</h2>
+              <h2 className="text-label text-foreground uppercase">{node.title}</h2>
               <div className="mt-2 grid">
                 {node.posts.map((post) => sheets[post.slug] && <SummarySheet key={post.slug} locale={lang} post={post} sheet={sheets[post.slug]} />)}
               </div>
@@ -115,7 +115,7 @@ function ChapterLink({ href, label, title, direction }: { href: string; label: s
         {label}
         {isNext && <ArrowRight className="size-4" />}
       </span>
-      <span className="mt-1 block text-[17px] font-semibold text-foreground group-hover:text-primary">{title}</span>
+      <span className="mt-1 block text-item text-foreground group-hover:text-primary">{title}</span>
     </Link>
   );
 }

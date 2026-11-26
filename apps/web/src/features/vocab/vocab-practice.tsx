@@ -97,14 +97,14 @@ export function VocabPractice({ locale, stages }: { locale: Locale; stages: Stag
 
   return (
     <div className="mt-6">
-      <p className="text-[15px] leading-6 text-muted-foreground">{text.practice.lead}</p>
+      <p className="text-desc text-muted-foreground">{text.practice.lead}</p>
       <section className="mt-5 border border-border bg-card p-5 sm:p-6" aria-label={text.tabs.practice}>
         <StageSelect text={text} value={stage} onChange={setStage} stages={stages} />
         <dl className="mt-5 grid grid-cols-3 divide-x divide-border border-y border-border">
           {stats.map((stat) => (
             <div key={stat.label} className="px-3 py-3 first:pl-0">
-              <dt className="text-[13px] text-muted-foreground">{stat.label}</dt>
-              <dd className={cn("text-[24px] leading-8 font-bold tabular-nums", stat.isAccent ? "text-primary" : "text-foreground")}>{isHydrated ? stat.value.toLocaleString(locale) : "–"}</dd>
+              <dt className="text-caption text-muted-foreground uppercase">{stat.label}</dt>
+              <dd className={cn("text-stat tabular-nums", stat.isAccent ? "text-primary" : "text-foreground")}>{isHydrated ? stat.value.toLocaleString(locale) : "–"}</dd>
             </div>
           ))}
         </dl>
@@ -112,7 +112,7 @@ export function VocabPractice({ locale, stages }: { locale: Locale; stages: Stag
           <Layers className="size-5" />
           {text.practice.start(startCount)}
         </Button>
-        {isHydrated && startCount === 0 ? <p className="mt-3 text-[14px] text-muted-foreground">{text.practice.nothing}</p> : <p className="mt-3 text-[13px] text-muted-foreground">{text.practice.order}</p>}
+        {isHydrated && startCount === 0 ? <p className="mt-3 text-ui text-muted-foreground">{text.practice.nothing}</p> : <p className="mt-3 text-meta text-muted-foreground">{text.practice.order}</p>}
         <SyncLine text={text} className="mt-4 border-t border-border pt-4" />
       </section>
     </div>
@@ -125,7 +125,7 @@ function SyncLine({ text, className }: { text: VocabStrings; className?: string 
   if (!isHydrated) return null;
   const Icon = { local: HardDrive, syncing: LoaderCircle, synced: CloudCheck, error: CloudOff }[status];
   return (
-    <p className={cn("flex items-start gap-2 text-[13px] text-muted-foreground", className)} role="status">
+    <p className={cn("flex items-start gap-2 text-meta text-muted-foreground", className)} role="status">
       <Icon className={cn("mt-0.5 size-3.5 shrink-0", status === "syncing" && "animate-spin motion-reduce:animate-none", status === "synced" && "text-success", status === "error" && "text-warning")} />
       {text.sync[status]}
     </p>
@@ -176,24 +176,24 @@ function SessionView({ locale, text, titles, session, setSession, onExit, onRest
           {t.exit}
         </Button>
         <Progress value={total ? (Math.min(session.index, total) / total) * 100 : 0} className="h-1 flex-1 rounded-none" aria-label={t.progress(session.index, total)} />
-        <span className="w-12 text-right text-[14px] font-medium text-muted-foreground tabular-nums">{t.progress(Math.min(session.index, total), total)}</span>
+        <span className="w-12 text-right text-ui font-medium text-muted-foreground tabular-nums">{t.progress(Math.min(session.index, total), total)}</span>
       </div>
 
       {current ? (
         <article className="mt-5 border border-border bg-card p-5 sm:p-7" aria-live="polite">
-          <p className="text-[13px] text-muted-foreground">{schedule ? t.boxOf(Math.min(schedule.box, BOX_DAYS.length), BOX_DAYS.length) : t.newCard}</p>
-          <h2 className="mt-1 text-[24px] leading-8 font-bold break-words text-foreground sm:text-[28px] sm:leading-9" lang="en">
+          <p className="text-meta text-muted-foreground">{schedule ? t.boxOf(Math.min(schedule.box, BOX_DAYS.length), BOX_DAYS.length) : t.newCard}</p>
+          <h2 className="mt-1 text-[24px] leading-8 font-extrabold break-words text-foreground sm:text-[28px] sm:leading-9" lang="en">
             {current.term}
           </h2>
-          {current.ipa && <p className="mt-1 text-[15px] text-muted-foreground">{current.ipa}</p>}
+          {current.ipa && <p className="mt-1 text-ui text-muted-foreground">{current.ipa}</p>}
           {session.isRevealed ? (
             <>
               <div className="mt-5 border-t border-border pt-5">
-                <p className="text-[16px] leading-[26px] text-foreground/85">
+                <p className="text-[16px] leading-[26px] text-foreground">
                   <InlineText text={meaningLine(current)} />
                 </p>
                 {current.examples.slice(0, 2).map((example) => (
-                  <p key={example} className="mt-2 text-[15px] leading-6 text-muted-foreground" lang="en">
+                  <p key={example} className="mt-2 text-desc text-muted-foreground" lang="en">
                     <InlineText text={example} />
                   </p>
                 ))}
@@ -221,17 +221,17 @@ function SessionView({ locale, text, titles, session, setSession, onExit, onRest
         </article>
       ) : (
         <section className="mt-5 border border-border bg-card p-6 sm:p-7" aria-labelledby="vocab-finished">
-          <h2 id="vocab-finished" className="text-[24px] leading-8 font-bold text-foreground">
+          <h2 id="vocab-finished" className="text-[24px] leading-8 font-extrabold text-foreground">
             {t.finished}
           </h2>
-          <p className="mt-2 text-[28px] leading-9 font-bold text-primary tabular-nums">{t.score(session.known, total)}</p>
-          {session.isPractice && <p className="mt-2 text-[15px] text-muted-foreground">{t.practiceDone}</p>}
+          <p className="mt-2 text-[28px] leading-9 font-black text-primary tabular-nums">{t.score(session.known, total)}</p>
+          {session.isPractice && <p className="mt-2 text-ui text-muted-foreground">{t.practiceDone}</p>}
           {session.missed.length > 0 && (
             <div className="mt-5 border-t border-border pt-4">
-              <h3 className="text-[14px] font-semibold text-foreground">{t.missedTitle}</h3>
+              <h3 className="text-ui font-bold text-foreground">{t.missedTitle}</h3>
               <ul className="mt-2 divide-y divide-border border-y border-border">
                 {session.missed.map((card) => (
-                  <li key={card.cardId} className="py-2 text-[15px] leading-6">
+                  <li key={card.cardId} className="py-2 text-ui leading-6">
                     <span className="font-semibold text-foreground" lang="en">
                       {card.term}
                     </span>

@@ -50,12 +50,12 @@ export function SourceLine({ locale, text, posts, titles, className }: { locale:
   if (!shown.length) return null;
   const rest = posts.filter((slug) => titles[slug]).length - shown.length;
   return (
-    <p className={cn("text-[13px] leading-5 text-muted-foreground", className)}>
+    <p className={cn("text-meta text-muted-foreground", className)}>
       {text.from}{" "}
       {shown.map((slug, index) => (
         <span key={slug}>
           {index > 0 && ", "}
-          <Link href={localePath(locale, `/posts/${slug}/`)} prefetch={false} className="text-foreground/80 underline decoration-border-strong underline-offset-3 hover:text-primary hover:decoration-primary">
+          <Link href={localePath(locale, `/posts/${slug}/`)} prefetch={false} className="text-foreground underline decoration-border-strong underline-offset-3 hover:text-primary hover:decoration-primary">
             {titles[slug]}
           </Link>
         </span>
@@ -66,5 +66,5 @@ export function SourceLine({ locale, text, posts, titles, className }: { locale:
 }
 
 export function StatusLine({ children }: { children: string }) {
-  return <p className="border-y border-border py-6 text-[15px] text-muted-foreground" role="status">{children}</p>;
+  return <p className="border-y border-border py-6 text-ui text-muted-foreground" role="status">{children}</p>;
 }

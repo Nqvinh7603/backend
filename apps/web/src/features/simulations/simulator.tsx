@@ -248,7 +248,7 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
             <Button variant="ghost" size="icon" onClick={() => jump(0)} aria-label={text.restart} title={text.restart}>
               <RotateCcw />
             </Button>
-            <ul className="ml-auto hidden flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground md:flex">
+            <ul className="ml-auto hidden flex-wrap gap-x-4 gap-y-1 text-meta text-muted-foreground md:flex">
               <Legend tone="ok" label={text.legendOk} />
               <Legend tone="fail" label={text.legendFail} />
               <Legend tone="async" label={text.legendAsync} />
@@ -260,7 +260,7 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
         </div>
 
         <div className="min-w-0 border-t border-border p-4 xl:border-t-0 xl:border-l">
-          <h3 className="px-1 text-[14px] font-semibold text-foreground">{text.steps}</h3>
+          <h3 className="px-1 text-ui font-bold text-foreground">{text.steps}</h3>
           <ol className="mt-2 grid gap-1">
             {flow.steps.map((item, index) => {
               const state = index < current ? "done" : index === current ? "current" : "todo";
@@ -272,14 +272,14 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
                     onClick={() => jump(index)}
                     aria-current={state === "current" ? "step" : undefined}
                     className={cn(
-                      "flex w-full cursor-pointer items-start gap-3 px-2 py-2 text-left text-[15px] leading-snug transition-colors",
+                      "flex w-full cursor-pointer items-start gap-3 px-2 py-2 text-left text-ui leading-snug transition-colors",
                       state === "current" ? "bg-primary-light font-medium text-foreground" : "hover:bg-item-hover",
-                      state === "done" && "text-foreground/80",
+                      state === "done" && "text-foreground",
                       state === "todo" && "text-muted-foreground",
                     )}
                   >
                     <span
-                      className={cn("mt-px flex size-6 shrink-0 items-center justify-center text-[12px] font-semibold tabular-nums", state === "current" ? "text-white" : "border border-border-strong")}
+                      className={cn("mt-px flex size-6 shrink-0 items-center justify-center text-meta font-semibold tabular-nums", state === "current" ? "text-white" : "border border-border-strong")}
                       style={state === "current" ? { background: itemTone === "ok" ? "var(--primary)" : TONE_COLOR[itemTone], color: itemTone === "ok" ? "var(--primary-foreground)" : "#fff" } : state === "done" ? { color: TONE_COLOR[itemTone] } : undefined}
                     >
                       {index + 1}
@@ -290,13 +290,13 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
               );
             })}
           </ol>
-          <p className="mt-3 hidden px-1 text-[13px] text-muted-foreground lg:block">{text.keys}</p>
+          <p className="mt-3 hidden px-1 text-meta text-muted-foreground lg:block">{text.keys}</p>
         </div>
       </div>
 
       <div className="border-t border-border">
         <p className="flex h-9 items-center border-b border-white/8 bg-terminal px-4 font-mono text-[11px] text-slate-400">{text.log}</p>
-        <ol ref={logBox} className="scrollbar-clean flex h-44 flex-col gap-1.5 overflow-y-auto bg-terminal px-4 py-3 font-mono text-[12px] leading-5 text-slate-300" aria-hidden="true">
+        <ol ref={logBox} className="scrollbar-clean flex h-44 flex-col gap-1.5 overflow-y-auto bg-terminal px-4 py-3 font-mono text-meta leading-5 text-slate-300" aria-hidden="true">
           {logCount === 0 && <li className="text-slate-400">{text.logEmpty}</li>}
           {flow.steps.slice(0, logCount).map((item, index) => {
             const color = TONE_COLOR[toneOf(item)];
@@ -314,9 +314,9 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
       </div>
 
       <footer className="border-t border-border px-4 py-5 sm:px-6">
-        <h3 className="text-[14px] font-semibold text-foreground">{text.takeaway}</h3>
-        <p className="mt-1 max-w-3xl text-[16px] leading-7 text-foreground/85">{flow.takeaway[locale]}</p>
-        <Link href={postHref} className="mt-2 inline-flex min-h-9 items-center gap-1.5 text-[15px] font-semibold text-primary underline-offset-4 hover:underline">
+        <h3 className="text-ui font-bold text-foreground">{text.takeaway}</h3>
+        <p className="mt-1 max-w-3xl text-[16px] leading-7 text-foreground">{flow.takeaway[locale]}</p>
+        <Link href={postHref} className="mt-2 inline-flex min-h-9 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           {postTitle ? `${text.readPost}: ${postTitle}` : text.readPost}
           <ArrowRight className="size-4 shrink-0" />
         </Link>
@@ -342,9 +342,9 @@ function FlowNode({ node, locale, tone, isActive, pulseKey }: { node: PlacedNode
           <path d={icon.logo.path} fill={isDarkBrand(icon.logo.hex) ? "var(--foreground)" : `#${icon.logo.hex}`} />
         </svg>
       ) : (
-        <icon.Icon x={14} y={14} width={24} height={24} strokeWidth={1.75} className="text-foreground/80" aria-hidden="true" />
+        <icon.Icon x={14} y={14} width={24} height={24} strokeWidth={1.75} className="text-foreground" aria-hidden="true" />
       )}
-      <text x={NODE / 2} y={NODE + 17} textAnchor="middle" className="sim-label fill-foreground text-[12.5px] font-semibold">
+      <text x={NODE / 2} y={NODE + 17} textAnchor="middle" className="sim-label fill-foreground text-meta font-semibold">
         {node.label[locale]}
       </text>
       {node.sub && (

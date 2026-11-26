@@ -7,7 +7,7 @@ export type LinkTab = { href: string; label: string; isActive: boolean; isLocked
 
 type LinkLike = ComponentType<React.ComponentProps<typeof Link>>;
 
-// Thanh tab dạng link (mỗi tab là một trang, có URL riêng): chữ 15px, gạch chân màu nhấn ở tab đang xem, kẻ tóc dưới.
+// Thanh tab dạng link (mỗi tab là một trang, có URL riêng): chữ 14px (đậm 600 ở tab đang xem), gạch chân màu nhấn ở tab đang xem, kẻ tóc dưới.
 // `linkAs`: component link thay cho next/link (vd. MemberLink để khách không prefetch trang cần đăng nhập).
 export function LinkTabs({ tabs, label, className, linkAs: Anchor = Link }: { tabs: LinkTab[]; label: string; className?: string; linkAs?: LinkLike }) {
   return (
@@ -18,8 +18,8 @@ export function LinkTabs({ tabs, label, className, linkAs: Anchor = Link }: { ta
           href={tab.href}
           aria-current={tab.isActive ? "page" : undefined}
           className={cn(
-            "-mb-px flex h-11 shrink-0 items-center gap-1.5 border-b-2 text-[15px] whitespace-nowrap transition-colors",
-            tab.isActive ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+            "-mb-px flex h-11 shrink-0 items-center gap-1.5 border-b-2 text-ui font-medium whitespace-nowrap transition-colors",
+            tab.isActive ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
           )}
         >
           {tab.label}

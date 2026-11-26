@@ -13,7 +13,7 @@ export function VocabHeader({ locale, active, terms, phrases }: { locale: Locale
   return (
     <>
       <PageHeader title={text.title} lead={text.lead}>
-        <p className="mt-1 text-[14px] text-muted-foreground tabular-nums">{text.count(terms, phrases)}</p>
+        <p className="mt-1 text-ui text-muted-foreground tabular-nums">{text.count(terms, phrases)}</p>
       </PageHeader>
       <LinkTabs className="mt-6" label={text.title} tabs={(Object.keys(PATHS) as VocabTab[]).map((key) => ({ href: localePath(locale, PATHS[key]), label: text.tabs[key], isActive: key === active }))} />
     </>

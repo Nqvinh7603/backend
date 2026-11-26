@@ -40,14 +40,14 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
           labels={{ search: text.search, questions: text.questionsLabel, details: text.details, noTopic: text.noTopic, matching: text.matchingQuestions, learned: text.topicStats.learned, levels: { junior: strings.levels.junior, mid: strings.levels.mid, senior: strings.levels.senior } }}
           hero={
             <>
-          <p className="inline-flex h-7 items-center gap-1.5 border border-primary/30 bg-primary-light px-2.5 text-[13px] font-medium text-primary">
+          <p className="inline-flex h-7 items-center gap-1.5 border border-primary/30 bg-primary-light px-2.5 text-meta font-semibold text-primary">
             <Sparkles className="size-3.5" aria-hidden="true" />
             {text.pill}
           </p>
-          <h1 className="mt-4 text-[32px] leading-10 font-bold tracking-[-0.02em] text-foreground sm:text-[40px] sm:leading-[48px]">
+          <h1 className="mt-4 text-title text-foreground sm:text-display">
             {text.heroTitle[0]} <span className="text-primary">{text.heroTitle[1]}</span>
           </h1>
-          <p className="mx-auto mt-3 max-w-2xl text-[15px] leading-6 text-pretty text-muted-foreground sm:text-[16px] sm:leading-[26px]">{text.heroLead}</p>
+          <p className="mx-auto mt-3 max-w-2xl text-lead text-pretty text-muted-foreground">{text.heroLead}</p>
           <dl className="mx-auto mt-7 grid max-w-md grid-cols-3 border border-border bg-card">
             {stats.map(({ icon: Icon, value, label }, index) => (
               <div key={label} className={index ? "border-l border-border px-3 py-3" : "px-3 py-3"}>
@@ -55,8 +55,8 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
                 <dd className="flex items-center justify-center gap-2.5">
                   <Icon className="size-5 shrink-0 text-primary max-sm:hidden" aria-hidden="true" />
                   <span className="text-left">
-                    <span className="block text-[18px] leading-6 font-bold text-foreground tabular-nums">{value}</span>
-                    <span className="block text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase" aria-hidden="true">
+                    <span className="block text-[16px] leading-6 font-black text-foreground tabular-nums">{value}</span>
+                    <span className="block text-caption text-muted-foreground uppercase" aria-hidden="true">
                       {label}
                     </span>
                   </span>

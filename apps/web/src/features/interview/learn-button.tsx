@@ -14,7 +14,7 @@ export function LearnButton({ id, labels }: { id: string; labels: { markLearned:
   const isDone = isHydrated && isLearned(store.cards, id);
   if (isDone) {
     return (
-      <span className="inline-flex h-10 items-center gap-1.5 text-[15px] font-medium text-success" role="status">
+      <span className="inline-flex h-10 items-center gap-1.5 text-ui font-medium text-success" role="status">
         <Check className="size-4" />
         {labels.learned}
       </span>

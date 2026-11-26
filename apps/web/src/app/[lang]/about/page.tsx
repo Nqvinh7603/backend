@@ -29,9 +29,9 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         {/* Cột danh tính dính bên trái: ảnh, tên, vai trò, liên kết luôn trong tầm tay khi đọc kinh nghiệm. */}
         <aside className="lg:sticky lg:top-20 lg:self-start">
           <Image src={profile.avatar} alt={profile.name[lang]} width={128} height={128} priority className="size-28 border border-border object-cover" />
-          <h1 className="mt-5 text-[28px] leading-9 font-bold tracking-[-0.02em] text-foreground">{profile.name[lang]}</h1>
+          <h1 className="mt-5 text-[28px] leading-9 font-black tracking-[-0.02em] sm:text-title sm:leading-10 text-foreground">{profile.name[lang]}</h1>
           <p className="mt-1.5 text-[16px] font-medium text-foreground">{profile.title[lang]}</p>
-          <p className="mt-1 flex items-center gap-1.5 text-[15px] text-muted-foreground">
+          <p className="mt-1 flex items-center gap-1.5 text-ui text-muted-foreground">
             <MapPin className="size-4" />
             {profile.location[lang]}
           </p>
@@ -50,28 +50,28 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         </aside>
 
         <div className="min-w-0">
-          <p className="max-w-3xl text-[19px] leading-8 text-foreground/90">{profile.bio[lang]}</p>
+          <p className="max-w-3xl text-[19px] leading-8 text-foreground">{profile.bio[lang]}</p>
 
           <dl className="mt-10 grid grid-cols-2 border-y border-border sm:grid-cols-4">
             {profile.stats.map((stat, index) => (
               <div key={stat.value + stat.label.en} className={`py-5 sm:px-5 sm:first:pl-0 ${index % 2 ? "pl-5" : ""} sm:border-l sm:border-border sm:first:border-l-0`}>
                 <dt className="sr-only">{stat.label[lang]}</dt>
-                <dd className="text-[30px] leading-9 font-bold tracking-tight text-foreground tabular-nums">{stat.value}</dd>
+                <dd className="text-[30px] leading-9 font-black tracking-tight text-foreground tabular-nums">{stat.value}</dd>
                 <dd className="mt-1 text-[14px] text-muted-foreground">{stat.label[lang]}</dd>
               </div>
             ))}
           </dl>
 
           <section className="mt-14">
-            <h2 className="text-[24px] leading-8 font-bold tracking-[-0.015em] text-foreground">{text.projects}</h2>
-            <p className="mt-1 text-[15px] text-muted-foreground">{text.projectsBody}</p>
+            <h2 className="text-[24px] leading-8 font-extrabold tracking-[-0.015em] text-foreground">{text.projects}</h2>
+            <p className="mt-1 text-ui text-muted-foreground">{text.projectsBody}</p>
             <div className="mt-5 border-t border-border">
               {profile.projects.map((project) => (
                 <article key={project.name} className="grid gap-4 border-b border-border py-6 md:grid-cols-[minmax(0,1fr)_auto]">
                   <div className="min-w-0">
                     <h3 className="text-[19px] font-semibold text-foreground">{project.name}</h3>
                     <p className="mt-0.5 flex flex-wrap gap-x-4 text-[14px] text-muted-foreground">
-                      <span className="font-medium text-foreground/80">{project.company}</span>
+                      <span className="font-medium text-foreground">{project.company}</span>
                       <span>{project.role[lang]}</span>
                       {"team" in project && project.team ? <span>{text.team(project.team)}</span> : null}
                     </p>
@@ -83,14 +83,14 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
                         </a>
                       )}
                     </p>
-                    <p className="mt-1.5 text-[15px] leading-7 text-muted-foreground">{project.work[lang]}</p>
+                    <p className="mt-1.5 text-desc text-muted-foreground">{project.work[lang]}</p>
                     {project.posts.length > 0 && (
                       <>
                         <p className="mt-4 text-[14px] font-medium text-muted-foreground">{text.related}</p>
                         <ul className="mt-1 flex flex-col">
                           {project.posts.flatMap((slug) => posts.get(slug) ?? []).map((post) => (
                             <li key={post.slug}>
-                              <Link href={localePath(lang, `/posts/${post.slug}/`)} className="flex min-h-9 items-center text-[15px] font-medium text-primary underline-offset-4 hover:underline">
+                              <Link href={localePath(lang, `/posts/${post.slug}/`)} className="flex min-h-9 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
                                 {post.title}
                               </Link>
                             </li>
@@ -106,15 +106,15 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
           </section>
 
           <section className="mt-14">
-            <h2 className="text-[24px] leading-8 font-bold tracking-[-0.015em] text-foreground">{text.experience}</h2>
+            <h2 className="text-[24px] leading-8 font-extrabold tracking-[-0.015em] text-foreground">{text.experience}</h2>
             <ol className="mt-5 border-t border-border">
               {profile.experience.map((job) => (
                 <li key={job.company} className="grid gap-x-6 gap-y-1 border-b border-border py-5 sm:grid-cols-[9rem_minmax(0,1fr)]">
                   <p className="text-[14px] text-muted-foreground tabular-nums">{job.period.endsWith("–") ? `${job.period} ${text.present}` : job.period}</p>
                   <div>
-                    <h3 className="text-[17px] font-semibold text-foreground">{job.company}</h3>
-                    <p className="text-[15px] text-foreground/80">{job.role[lang]}</p>
-                    <p className="mt-1 text-[15px] leading-7 text-muted-foreground">{job.note[lang]}</p>
+                    <h3 className="text-item text-foreground">{job.company}</h3>
+                    <p className="text-ui text-foreground">{job.role[lang]}</p>
+                    <p className="mt-1 text-desc text-muted-foreground">{job.note[lang]}</p>
                   </div>
                 </li>
               ))}
@@ -123,33 +123,33 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
 
           <div className="mt-14 grid gap-12 md:grid-cols-2">
             <section>
-              <h2 className="text-[24px] leading-8 font-bold tracking-[-0.015em] text-foreground">{text.skills}</h2>
+              <h2 className="text-[24px] leading-8 font-extrabold tracking-[-0.015em] text-foreground">{text.skills}</h2>
               <dl className="mt-5 border-t border-border">
                 {profile.skills.map((skill) => (
                   <div key={skill.group.en} className="border-b border-border py-3.5">
                     <dt className="text-[14px] font-semibold text-foreground">{skill.group[lang]}</dt>
-                    <dd className="mt-1 text-[15px] leading-7 text-muted-foreground">{skill.items.join(", ")}</dd>
+                    <dd className="mt-1 text-desc text-muted-foreground">{skill.items.join(", ")}</dd>
                   </div>
                 ))}
               </dl>
             </section>
             <section>
-              <h2 className="text-[24px] leading-8 font-bold tracking-[-0.015em] text-foreground">{text.education}</h2>
+              <h2 className="text-[24px] leading-8 font-extrabold tracking-[-0.015em] text-foreground">{text.education}</h2>
               <ul className="mt-5 border-t border-border">
                 {profile.education.map((item) => (
                   <li key={item.period} className="border-b border-border py-3.5">
                     <p className="text-[14px] text-muted-foreground tabular-nums">{item.period}</p>
-                    <p className="text-[15px] font-semibold text-foreground">{item.title[lang]}</p>
+                    <p className="text-ui font-semibold text-foreground">{item.title[lang]}</p>
                   </li>
                 ))}
               </ul>
-              <h3 className="mt-8 text-[15px] font-semibold text-foreground">{text.openSource}</h3>
-              <p className="mt-1 text-[15px] leading-7 text-muted-foreground">{profile.openSource[lang]}</p>
+              <h3 className="mt-8 text-ui font-semibold text-foreground">{text.openSource}</h3>
+              <p className="mt-1 text-desc text-muted-foreground">{profile.openSource[lang]}</p>
             </section>
           </div>
 
           <section className="mt-14 border-t border-border pt-6" aria-labelledby="references">
-            <h2 id="references" className="text-[14px] font-semibold text-muted-foreground">
+            <h2 id="references" className="text-label text-foreground uppercase">
               {text.references}
             </h2>
             <p className="mt-1 max-w-[70ch] text-[14px] leading-6 text-muted-foreground">{profile.references[lang]}</p>

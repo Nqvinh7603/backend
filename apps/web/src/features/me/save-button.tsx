@@ -29,7 +29,7 @@ export function SaveButton({ locale, kind, id, compact, className }: { locale: L
       title={isOn ? text.unsaveLabel : text.saveLabel}
       disabled={!isHydrated}
       onClick={() => setSaved(key, !isOn)}
-      className={cn("h-9 gap-1.5 px-2.5 text-[14px] font-medium text-muted-foreground hover:text-foreground", isOn && "text-primary hover:text-primary", className)}
+      className={cn("h-9 gap-1.5 px-2.5 text-ui font-semibold text-muted-foreground hover:text-foreground", isOn && "text-primary hover:text-primary", className)}
     >
       <Bookmark className={cn("size-4", isOn && "fill-current")} />
       <span className={cn(compact && "max-sm:sr-only")}>{isOn ? text.saved : text.save}</span>

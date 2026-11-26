@@ -65,28 +65,28 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
   return (
     <ReaderLayout locale={lang} topic={topic} items={items} current={question.slug}>
       <article>
-        <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[14px] text-muted-foreground">
+        <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-meta font-medium text-muted-foreground">
           <span className="tabular-nums">{text.questionOf(index + 1, items.length)}</span>
-          <LevelMeter level={question.level} label={strings.levels[question.level]} className="text-[14px]" />
+          <LevelMeter level={question.level} label={strings.levels[question.level]} className="text-meta" />
         </p>
-        <h1 className="mt-2 text-[24px] leading-8 font-bold tracking-[-0.015em] text-balance text-foreground sm:text-[28px] sm:leading-9">{question.title}</h1>
+        <h1 className="mt-2 text-[24px] leading-8 font-extrabold tracking-[-0.015em] text-balance text-foreground sm:text-[28px] sm:leading-9">{question.title}</h1>
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
           <LearnButton id={question.id} labels={{ markLearned: text.markLearned, learned: text.learned }} />
           <SaveButton locale={lang} kind="question" id={question.id} />
           <ShareButton locale={lang} url={shareUrl} title={question.title} description={topic.title} />
         </div>
         <div className="mt-6 border-t border-border pt-6">
-          {hasAnswer ? <AnswerHtml answer={answer} labels={{ short: text.short, details: text.details, tips: text.tips }} /> : <p className="text-[15px] text-muted-foreground">{text.noAnswer}</p>}
+          {hasAnswer ? <AnswerHtml answer={answer} labels={{ short: text.short, details: text.details, tips: text.tips }} /> : <p className="text-ui text-muted-foreground">{text.noAnswer}</p>}
         </div>
         {(data.related.length > 0 || data.posts.length > 0) && (
           <div className="mt-8 grid gap-6 sm:grid-cols-2">
             {data.related.length > 0 && (
               <section>
-                <h2 className="text-[13px] font-semibold text-muted-foreground">{text.relatedQuestions}</h2>
+                <h2 className="text-meta font-semibold text-muted-foreground">{text.relatedQuestions}</h2>
                 <ul className="mt-2 border-t border-border">
                   {data.related.map((link) => (
                     <li key={link.href} className="border-b border-border">
-                      <Link href={link.href} className="block py-2.5 text-[15px] leading-[22px] text-foreground hover:text-primary">
+                      <Link href={link.href} className="block py-2.5 text-ui leading-[22px] text-foreground hover:text-primary">
                         {link.title}
                       </Link>
                     </li>
@@ -96,11 +96,11 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
             )}
             {data.posts.length > 0 && (
               <section>
-                <h2 className="text-[13px] font-semibold text-muted-foreground">{text.relatedPosts}</h2>
+                <h2 className="text-meta font-semibold text-muted-foreground">{text.relatedPosts}</h2>
                 <ul className="mt-2 border-t border-border">
                   {data.posts.map((link) => (
                     <li key={link.href} className="border-b border-border">
-                      <Link href={link.href} className="flex items-start gap-2 py-2.5 text-[15px] leading-[22px] text-foreground hover:text-primary">
+                      <Link href={link.href} className="flex items-start gap-2 py-2.5 text-ui leading-[22px] text-foreground hover:text-primary">
                         <BookOpen className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                         {link.title}
                       </Link>
@@ -114,22 +114,22 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
         <nav aria-label={text.list} className="mt-8 grid grid-cols-2 border-y border-border">
           {prev ? (
             <Link href={href(prev.slug)} rel="prev" className="group flex flex-col gap-0.5 py-4 pr-4 transition-colors hover:bg-item-hover sm:px-3">
-              <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+              <span className="flex items-center gap-1.5 text-meta text-muted-foreground">
                 <ArrowLeft className="size-3.5" />
                 {text.prev}
               </span>
-              <span className="line-clamp-2 text-[15px] font-medium text-foreground group-hover:text-primary">{prev.title}</span>
+              <span className="line-clamp-2 text-ui font-medium text-foreground group-hover:text-primary">{prev.title}</span>
             </Link>
           ) : (
             <span />
           )}
           {next || nextTopic ? (
             <Link href={next ? href(next.slug) : questionHref(lang, nextTopic!.id)} rel="next" className="group flex flex-col items-end gap-0.5 border-l border-border py-4 pl-4 text-right transition-colors hover:bg-item-hover sm:px-3">
-              <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+              <span className="flex items-center gap-1.5 text-meta text-muted-foreground">
                 {next ? text.next : text.nextTopic}
                 <ArrowRight className="size-3.5" />
               </span>
-              <span className="line-clamp-2 text-[15px] font-medium text-foreground group-hover:text-primary">{next ? next.title : nextTopic!.title}</span>
+              <span className="line-clamp-2 text-ui font-medium text-foreground group-hover:text-primary">{next ? next.title : nextTopic!.title}</span>
             </Link>
           ) : (
             <span />

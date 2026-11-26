@@ -1,12 +1,17 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-// Đầu trang dùng chung: tên trang 28/36 (h1 duy nhất), một câu 15px nói trang để làm gì, chỗ cho nút hay số liệu.
-export function PageHeader({ title, lead, children, className }: { title: string; lead?: string; children?: ReactNode; className?: string }) {
+// Đầu trang dùng chung (thang chữ theo javabuilder, 26/11/2026): nhãn nhỏ 12/600 màu nhấn (tuỳ chọn),
+// tên trang 32/40 ở điện thoại và 48/60 900 từ lg (h1 duy nhất; `accent` là phần cuối tô màu nhấn), câu mô tả 16/26 xám.
+export function PageHeader({ title, accent, eyebrow, lead, children, className }: { title: string; accent?: string; eyebrow?: string; lead?: string; children?: ReactNode; className?: string }) {
   return (
     <header className={cn("max-w-3xl", className)}>
-      <h1 className="text-[28px] leading-9 font-bold tracking-[-0.02em] text-balance text-foreground">{title}</h1>
-      {lead && <p className="mt-2 text-[15px] leading-6 text-muted-foreground">{lead}</p>}
+      {eyebrow && <p className="mb-2 text-meta font-semibold text-primary">{eyebrow}</p>}
+      <h1 className="text-title text-balance text-foreground lg:text-display">
+        {title}
+        {accent && <span className="text-primary"> {accent}</span>}
+      </h1>
+      {lead && <p className="mt-3 text-lead text-muted-foreground">{lead}</p>}
       {children}
     </header>
   );

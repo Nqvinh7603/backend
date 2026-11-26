@@ -46,7 +46,7 @@ export function InviteAccept({ locale, token }: { locale: Locale; token: string 
       <h1 className={heading}>{text.invite.title}</h1>
       <p className="mt-2 text-[16px] leading-7 break-words text-muted-foreground">{text.invite.body(roleLabel(text, state.invite.role, state.invite.roleName), state.invite.email)}</p>
       {isMismatch && (
-        <p role="alert" className="mt-6 flex items-start gap-2.5 bg-destructive/10 px-3.5 py-3 text-[15px] leading-6 text-destructive">
+        <p role="alert" className="mt-6 flex items-start gap-2.5 bg-destructive/10 px-3.5 py-3 text-ui leading-6 text-destructive">
           <TriangleAlert className="mt-1 size-4 shrink-0" />
           {text.invite.mismatch}
         </p>
@@ -55,7 +55,7 @@ export function InviteAccept({ locale, token }: { locale: Locale; token: string 
         <NewsletterOptIn locale={locale} id="invite-notify" checked={notifyNewPosts} onChange={setNotifyNewPosts} />
       </div>
       {/* /api/auth/login là route của Spring Boot chuyển sang Google: phải tải hẳn trang. */}
-      <a href={`/api/auth/login?invite=${encodeURIComponent(token)}${notifyNewPosts ? `&${optInQuery(true, locale)}` : ""}`} className="mt-6 flex h-12 items-center justify-center gap-3 border border-border-strong bg-card text-[15px] font-semibold text-foreground transition-colors hover:bg-item-hover">
+      <a href={`/api/auth/login?invite=${encodeURIComponent(token)}${notifyNewPosts ? `&${optInQuery(true, locale)}` : ""}`} className="mt-6 flex h-12 items-center justify-center gap-3 border border-border-strong bg-card text-ui font-semibold text-foreground transition-colors hover:bg-item-hover">
         <GoogleMark className="size-5" />
         {text.invite.accept}
       </a>
