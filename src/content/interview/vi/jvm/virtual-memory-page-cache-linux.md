@@ -1,6 +1,7 @@
 ---
 title: "Bộ nhớ ảo, page fault và page cache là gì? free báo còn ít RAM có đáng lo không?"
 level: junior
+access: pro
 order: 10
 tags: [virtual-memory, page-cache, linux]
 posts: [bo-nho-ao-page-cache-va-jvm, io-model-epoll-va-file-descriptor]

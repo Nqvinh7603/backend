@@ -1,6 +1,7 @@
 ---
 title: "Tìm và xoá dòng trùng, giữ lại một dòng, rồi chặn trùng về sau thế nào?"
 level: mid
+access: pro
 order: 190
 tags: [sql-interview, data-cleanup, constraints]
 posts: [bai-tap-sql-join-group-by]

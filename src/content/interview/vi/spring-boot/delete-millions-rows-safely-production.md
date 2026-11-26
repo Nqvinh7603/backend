@@ -1,6 +1,7 @@
 ---
 title: "Bạn xoá 50 triệu dòng dữ liệu cũ khỏi một bảng production đang chạy như thế nào?"
 level: senior
+access: pro
 order: 320
 tags: [data-cleanup, batch, soft-delete, database]
 posts: [xoa-du-lieu-cu-an-toan]

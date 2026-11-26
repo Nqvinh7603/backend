@@ -1,6 +1,7 @@
 ---
 title: "Two beans implement the same interface. How do you inject the one you want?"
 level: mid
+access: free
 order: 40
 tags: [di, qualifier, bean]
 posts: [ioc-va-dependency-injection]

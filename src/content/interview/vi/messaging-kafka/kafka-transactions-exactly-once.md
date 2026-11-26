@@ -1,6 +1,7 @@
 ---
 title: "Kafka transaction và exactly-once chạy thế nào bên dưới, và vì sao consumer ghi DB vẫn phải idempotent?"
 level: senior
+access: pro
 order: 200
 tags: [kafka, transactions, exactly-once]
 posts: [kafka-producer-ben-trong, idempotency-kafka-va-ipn-thanh-toan, kafka-dual-write-exactly-once-va-thu-tu]

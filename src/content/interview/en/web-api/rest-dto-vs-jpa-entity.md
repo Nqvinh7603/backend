@@ -1,6 +1,7 @@
 ---
 title: "Why shouldn't a controller return JPA entities directly?"
 level: junior
+access: free
 order: 70
 tags: [dto, jpa, spring, layering]
 posts: [dto-response-va-validation-rest-spring, thiet-ke-rest-api-spring-boot, pet-project-api-va-trien-khai]

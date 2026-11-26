@@ -1,6 +1,7 @@
 ---
 title: "Thiết kế error response cho hệ thống nhiều service thế nào, và vì sao không trả stack trace cho client?"
 level: senior
+access: pro
 order: 180
 tags: [error-handling, problem-details, api-design, security]
 posts: [xu-ly-loi-spring-boot]

@@ -1,6 +1,7 @@
 ---
 title: "Class, object và constructor trong Java khác nhau thế nào?"
 level: junior
+access: free
 order: 10
 tags: [oop, constructor, class]
 posts: [lap-trinh-huong-doi-tuong]

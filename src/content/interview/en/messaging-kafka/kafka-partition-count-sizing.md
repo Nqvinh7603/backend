@@ -1,6 +1,7 @@
 ---
 title: "How do you choose the partition count for a new topic, and should you just create lots of partitions to be safe?"
 level: senior
+access: pro
 order: 220
 tags: [kafka, partitions, capacity-planning]
 posts: [cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]

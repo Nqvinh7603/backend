@@ -1,6 +1,7 @@
 ---
 title: "Observer pattern giải quyết vấn đề gì? Viết publisher cần tránh những bẫy nào?"
 level: mid
+access: pro
 order: 220
 tags: [observer, behavioral-pattern, concurrency]
 posts: [observer-pattern-va-spring-event]

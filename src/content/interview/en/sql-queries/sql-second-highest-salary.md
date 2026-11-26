@@ -1,6 +1,7 @@
 ---
 title: "Write SQL for the second (or Nth) highest salary, handling ties and returning NULL if none?"
 level: mid
+access: free
 order: 170
 tags: [sql-interview, window-function]
 posts: [bai-tap-sql-join-group-by]

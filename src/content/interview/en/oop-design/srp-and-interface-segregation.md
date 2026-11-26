@@ -1,6 +1,7 @@
 ---
 title: "What is a responsibility in SRP, how do you spot a violation, and how does ISP differ?"
 level: mid
+access: free
 order: 110
 tags: [solid, srp, isp]
 posts: [solid-voi-vi-du-java, clean-code-dat-ten-ham-va-luong-dieu-khien]

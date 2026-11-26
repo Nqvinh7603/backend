@@ -1,6 +1,7 @@
 ---
 title: "What is the difference between IoC and Dependency Injection? What are a bean and the ApplicationContext?"
 level: junior
+access: free
 order: 10
 tags: [ioc, di, bean]
 posts: [ioc-va-dependency-injection]

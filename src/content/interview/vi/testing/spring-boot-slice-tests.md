@@ -1,6 +1,7 @@
 ---
 title: "@WebMvcTest, @DataJpaTest khác @SpringBootTest thế nào, và @MockitoBean khác @Mock ra sao?"
 level: mid
+access: pro
 order: 40
 tags: [spring-boot, slice-test, mockito]
 posts: [test-spring-boot-slice-va-testcontainers]

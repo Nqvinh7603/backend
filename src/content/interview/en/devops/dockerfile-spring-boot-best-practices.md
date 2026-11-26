@@ -1,6 +1,7 @@
 ---
 title: "How do you write a Dockerfile for Spring Boot that is small, builds fast and is secure?"
 level: mid
+access: pro
 order: 110
 tags: [docker, spring-boot, image]
 posts: [docker-cho-spring-boot]

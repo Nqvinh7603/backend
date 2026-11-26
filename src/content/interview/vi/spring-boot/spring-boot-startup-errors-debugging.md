@@ -1,6 +1,7 @@
 ---
 title: "Ứng dụng Spring Boot không khởi động hoặc lỗi chỉ xảy ra trên staging: bạn điều tra thế nào?"
 level: mid
+access: pro
 order: 300
 tags: [debugging, startup, troubleshooting]
 posts: [loi-thuong-gap-spring-boot-va-cach-debug, gio-hang-va-dat-hang-spring]

@@ -1,6 +1,7 @@
 ---
 title: "What are the common Java operator traps: integer division, %, a++ vs ++a, && vs &, bitwise operators?"
 level: junior
+access: free
 order: 50
 tags: [operators, basics]
 posts: [toan-tu-va-re-nhanh-java, hello-world-va-ba-loai-loi-java]

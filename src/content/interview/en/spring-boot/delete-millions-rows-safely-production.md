@@ -1,6 +1,7 @@
 ---
 title: "How would you delete 50 million old rows from a live production table?"
 level: senior
+access: pro
 order: 320
 tags: [data-cleanup, batch, soft-delete, database]
 posts: [xoa-du-lieu-cu-an-toan]

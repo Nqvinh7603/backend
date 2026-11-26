@@ -1,0 +1,58 @@
+// Dạng dữ liệu Pro mà Spring Boot trả (apps/api, gói pro). Chỉ kiểu, không gọi mạng: dùng được ở cả server lẫn client.
+export type Tier = "MEMBER" | "PRO";
+export type PlanPromo = { priceVnd: number; remaining: number; endsAt?: string | null };
+export type ProPlan = { code: string; name: string; priceVnd: number; months: number; promo?: PlanPromo | null };
+export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+export type ProRequest = { id: number; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decisionNote?: string | null };
+export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
+export type ProOrder = {
+  code: string;
+  plan: string;
+  planName?: string;
+  amountVnd: number;
+  regularPriceVnd?: number;
+  promo?: boolean;
+  months: number;
+  status: OrderStatus;
+  createdAt: string;
+  expiresAt: string;
+  claimedAt?: string | null;
+  qrPayload?: string | null;
+  accountName?: string;
+  memo?: string;
+};
+export type ProStatus = {
+  tier: Tier;
+  bypass: boolean;
+  entitlement?: { source: "MANUAL" | "INVITE" | "PAYMENT"; startsAt?: string; expiresAt?: string | null } | null;
+  request?: ProRequest | null;
+  plans: ProPlan[];
+  paymentsEnabled: boolean;
+  order?: ProOrder | null;
+};
+
+// 79000 → "79.000đ" (cả hai ngôn ngữ: giá bằng đồng, viết kiểu Việt Nam).
+export function formatVnd(amount: number) {
+  return `${new Intl.NumberFormat("vi-VN").format(amount)}đ`;
+}
+
+// Giá đang áp cho gói: giá ưu đãi khi còn suất và chưa hết hạn, ngược lại giá thường.
+export function effectivePrice(plan: ProPlan, now = Date.now()) {
+  const promo = plan.promo;
+  const isActive = Boolean(promo && promo.remaining > 0 && (!promo.endsAt || Date.parse(promo.endsAt) > now));
+  return { price: isActive ? promo!.priceVnd : plan.priceVnd, regular: plan.priceVnd, isPromo: isActive, remaining: isActive ? promo!.remaining : 0 };
+}
+
+// Giá thấp nhất mỗi tháng để ghi trên nút "Mở khoá Pro" (vd. "từ 16.583đ/tháng" thì khó đọc: làm tròn xuống nghìn).
+export function cheapestPlan(plans: ProPlan[]) {
+  return [...plans].sort((a, b) => effectivePrice(a).price - effectivePrice(b).price)[0];
+}
+
+const LINKEDIN_GITHUB = /^https?:\/\/(www\.)?(linkedin\.com|github\.com)\/[^\s]{1,250}$/i;
+
+// Form "Xin mở Pro": mục tiêu và link hồ sơ đều không bắt buộc, gộp lại tối đa 500 ký tự (API kiểm lại).
+export function validateRequest(goal: string, profileUrl: string): "too_long" | "bad_url" | null {
+  if (goal.length + profileUrl.length > 500) return "too_long";
+  if (profileUrl.trim() && !LINKEDIN_GITHUB.test(profileUrl.trim())) return "bad_url";
+  return null;
+}

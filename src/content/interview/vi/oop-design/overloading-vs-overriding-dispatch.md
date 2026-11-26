@@ -1,6 +1,7 @@
 ---
 title: "Overloading và overriding khác nhau thế nào? JVM chọn method để gọi ra sao?"
 level: mid
+access: pro
 order: 50
 tags: [oop, polymorphism, jvm]
 posts: [ke-thua-dong-goi-va-da-hinh]

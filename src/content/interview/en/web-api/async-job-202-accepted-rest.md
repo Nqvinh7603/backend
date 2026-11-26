@@ -1,6 +1,7 @@
 ---
 title: "How do you design an API for long-running work like exporting a file of several hundred MB?"
 level: senior
+access: pro
 order: 170
 tags: [async, rest, api-design, webhook]
 posts: [rest-api-async-job-va-idempotency-key]

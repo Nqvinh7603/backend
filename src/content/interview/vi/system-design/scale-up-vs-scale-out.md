@@ -1,6 +1,7 @@
 ---
 title: "Scale up và scale out khác nhau thế nào? Khi nào chọn cái nào?"
 level: junior
+access: free
 order: 80
 tags: [scalability]
 posts: [nguyen-tac-scalability-performance-availability]

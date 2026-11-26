@@ -1,6 +1,7 @@
 ---
 title: "CAS là gì? Các class Atomic hoạt động thế nào và khác volatile ở đâu?"
 level: mid
+access: free
 order: 70
 tags: [cas, atomic, lock-free]
 posts: [race-condition-volatile-deadlock]

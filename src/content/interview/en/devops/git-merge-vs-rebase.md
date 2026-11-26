@@ -1,6 +1,7 @@
 ---
 title: "How do merge and rebase differ? When should you squash, and when is force pushing safe?"
 level: mid
+access: free
 order: 20
 tags: [git, merge, rebase]
 posts: [git-branching-merge-rebase]

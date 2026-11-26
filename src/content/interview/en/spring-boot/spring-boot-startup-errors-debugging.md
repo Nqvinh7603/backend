@@ -1,6 +1,7 @@
 ---
 title: "A Spring Boot app fails to start, or a bug happens only on staging. How do you investigate?"
 level: mid
+access: pro
 order: 300
 tags: [debugging, startup, troubleshooting]
 posts: [loi-thuong-gap-spring-boot-va-cach-debug, gio-hang-va-dat-hang-spring]

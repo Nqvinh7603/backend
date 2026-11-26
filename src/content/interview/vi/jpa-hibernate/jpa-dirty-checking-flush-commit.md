@@ -1,6 +1,7 @@
 ---
 title: "Dirty checking là gì? Flush khác commit thế nào?"
 level: mid
+access: free
 order: 50
 tags: [dirty-checking, flush, transaction]
 posts: [jpa-persistence-context-va-n-plus-1, orm-va-jpa-phan-2]

@@ -1,6 +1,7 @@
 ---
 title: "Static nested class, inner class, local class và anonymous class khác nhau thế nào?"
 level: junior
+access: free
 order: 150
 tags: [nested-class, oop]
 posts: [nested-class-va-lambda]

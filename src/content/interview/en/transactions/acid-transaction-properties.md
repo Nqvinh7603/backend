@@ -1,6 +1,7 @@
 ---
 title: "What is ACID? How does a database guarantee atomicity and durability?"
 level: junior
+access: free
 order: 10
 tags: [acid, wal, redo-log]
 posts: [transaction-isolation-locking, transaction-ben-trong-mvcc-undo-log]

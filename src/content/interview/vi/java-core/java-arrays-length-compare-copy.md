@@ -1,6 +1,7 @@
 ---
 title: "Mảng trong Java: length, length() và size() khác gì nhau? Copy nông là gì, mảng 2D lưu thế nào?"
 level: mid
+access: free
 order: 110
 tags: [arrays, memory]
 posts: [mang-va-chuoi-java]

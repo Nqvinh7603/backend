@@ -1,6 +1,7 @@
 ---
 title: "Lưu cây danh mục trong database và lấy toàn bộ cây con thế nào?"
 level: mid
+access: free
 order: 220
 tags: [cte, recursive, hierarchy]
 posts: [cte-de-quy-window-function-va-bang-tam]

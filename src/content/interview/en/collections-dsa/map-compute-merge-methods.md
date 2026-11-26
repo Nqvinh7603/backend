@@ -1,6 +1,7 @@
 ---
 title: "How do getOrDefault, putIfAbsent, computeIfAbsent and merge differ?"
 level: mid
+access: free
 order: 140
 tags: [collections, map, java8]
 posts: [java-collections-list-set-map]

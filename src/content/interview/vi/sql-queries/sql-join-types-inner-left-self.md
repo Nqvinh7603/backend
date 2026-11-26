@@ -1,6 +1,7 @@
 ---
 title: "Có những loại JOIN nào? INNER JOIN khác LEFT JOIN, và UNION khác JOIN ra sao?"
 level: junior
+access: free
 order: 100
 tags: [join, sql-basics]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by]

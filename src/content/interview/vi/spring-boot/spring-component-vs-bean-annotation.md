@@ -1,6 +1,7 @@
 ---
 title: "@Component, @Service, @Repository và @Bean khác nhau thế nào? @Configuration khác gì @Component?"
 level: junior
+access: free
 order: 20
 tags: [bean, annotation, configuration]
 posts: [ioc-va-dependency-injection]

@@ -1,6 +1,7 @@
 ---
 title: "Một API đột nhiên chậm, bạn điều tra phần SQL thế nào?"
 level: mid
+access: pro
 order: 420
 tags: [performance, troubleshooting, explain]
 posts: [database-phan-3, sql-chay-the-nao-va-execution-plan]

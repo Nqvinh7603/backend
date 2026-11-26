@@ -1,6 +1,7 @@
 ---
 title: "How does KafkaProducer.send() work internally: async sends, batching, linger.ms, compression and timeouts?"
 level: mid
+access: pro
 order: 100
 tags: [kafka, producer, batching]
 posts: [kafka-producer-ben-trong, cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]

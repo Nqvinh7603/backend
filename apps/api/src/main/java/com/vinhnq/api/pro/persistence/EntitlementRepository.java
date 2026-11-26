@@ -1,0 +1,124 @@
+package com.vinhnq.api.pro.persistence;
+
+import com.vinhnq.api.pro.domain.AdminMember;
+import com.vinhnq.api.pro.domain.Entitlement;
+import com.vinhnq.api.pro.domain.EntitlementSource;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** Entitlements; every per-user read uses {@code entitlement_user_ix}. */
+@Repository
+public class EntitlementRepository {
+
+	/** Per-user advisory lock namespace (comments 0x0C0C, contributions 0x0C0B). */
+	private static final long LOCK_NAMESPACE = 0x0C0D_0000_0000_0000L;
+
+	private static final String COLUMNS = "x.id, x.user_id, x.source, x.starts_at, x.expires_at, x.granted_by, x.note, x.order_id, x.created_at, x.revoked_at";
+
+	private final JdbcClient jdbc;
+
+	EntitlementRepository(JdbcClient jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	/** Serializes Pro changes, view counting and orders of one user across API instances (ends at commit). */
+	public void lockUser(long userId) {
+		jdbc.sql("select pg_advisory_xact_lock(:key)").param("key", LOCK_NAMESPACE | userId).query((rs, n) -> 1).list();
+	}
+
+	public long insert(long userId, EntitlementSource source, Instant startsAt, Instant expiresAt, Long grantedBy,
+			String note, Long orderId) {
+		return jdbc.sql("""
+				insert into entitlement (user_id, source, starts_at, expires_at, granted_by, note, order_id)
+				values (:userId, :source, :startsAt, cast(:expiresAt as timestamptz), cast(:grantedBy as bigint), cast(:note as varchar), cast(:orderId as bigint))
+				returning id
+				""")
+			.param("userId", userId)
+			.param("source", source.name())
+			.param("startsAt", Rows.ts(startsAt))
+			.param("expiresAt", Rows.ts(expiresAt))
+			.param("grantedBy", grantedBy)
+			.param("note", note)
+			.param("orderId", orderId)
+			.query(Long.class)
+			.single();
+	}
+
+	/** Not revoked and not yet ended (current or future), soonest start first. */
+	public List<Entitlement> liveFor(long userId, Instant now) {
+		return jdbc.sql("select " + COLUMNS + " from entitlement x where x.user_id = :userId and x.revoked_at is null"
+				+ " and (x.expires_at is null or x.expires_at > :now) order by x.starts_at, x.id")
+			.param("userId", userId)
+			.param("now", Rows.ts(now))
+			.query(EntitlementRepository::entitlement)
+			.list();
+	}
+
+	public Optional<Entitlement> findByOrder(long orderId) {
+		return jdbc.sql("select " + COLUMNS + " from entitlement x where x.order_id = :orderId")
+			.param("orderId", orderId)
+			.query(EntitlementRepository::entitlement)
+			.optional();
+	}
+
+	/** @return how many live entitlements were revoked */
+	public int revokeLive(long userId, Instant now, Long by, String reason) {
+		return jdbc.sql("""
+				update entitlement set revoked_at = :now, revoked_by = cast(:by as bigint), revoke_reason = cast(:reason as varchar)
+				where user_id = :userId and revoked_at is null and (expires_at is null or expires_at > :now)
+				""")
+			.param("now", Rows.ts(now))
+			.param("by", by)
+			.param("reason", reason)
+			.param("userId", userId)
+			.update();
+	}
+
+	/** Entitlements live now (one row per entitlement), newest first, optional email search. */
+	public List<AdminMember> activePage(String q, Long before, Instant now, int limit) {
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + ", g.email as granted_email"
+				+ " from entitlement x" + Rows.USER_JOIN + " left join app_user g on g.id = x.granted_by"
+				+ " where x.revoked_at is null and x.starts_at <= :now and (x.expires_at is null or x.expires_at > :now)"
+				+ " and (cast(:before as bigint) is null or x.id < cast(:before as bigint))"
+				+ " and (cast(:q as varchar) is null or lower(u.email) like cast(:q as varchar))"
+				+ " order by x.id desc limit :limit")
+			.param("now", Rows.ts(now))
+			.param("before", before)
+			.param("q", Rows.like(q))
+			.param("limit", limit)
+			.query((rs, n) -> new AdminMember(entitlement(rs, n), Rows.user(rs), rs.getString("granted_email")))
+			.list();
+	}
+
+	/** Live entitlements ending within the window whose holder was not told yet. */
+	public List<Entitlement> expiringBetween(Instant from, Instant to, int limit) {
+		return jdbc.sql("select " + COLUMNS + " from entitlement x where x.revoked_at is null"
+				+ " and x.expiry_notified_at is null and x.expires_at > :from and x.expires_at <= :to"
+				+ " order by x.expires_at limit :limit")
+			.param("from", Rows.ts(from))
+			.param("to", Rows.ts(to))
+			.param("limit", limit)
+			.query(EntitlementRepository::entitlement)
+			.list();
+	}
+
+	public boolean markNotified(long id, Instant at) {
+		return jdbc.sql("update entitlement set expiry_notified_at = :at where id = :id and expiry_notified_at is null")
+			.param("at", Rows.ts(at))
+			.param("id", id)
+			.update() == 1;
+	}
+
+	static Entitlement entitlement(ResultSet rs, int n) throws SQLException {
+		return new Entitlement(rs.getLong("id"), rs.getLong("user_id"), EntitlementSource.valueOf(rs.getString("source")),
+				Rows.instant(rs, "starts_at"), Rows.instant(rs, "expires_at"), Rows.nullableLong(rs, "granted_by"),
+				rs.getString("note"), Rows.nullableLong(rs, "order_id"), Rows.instant(rs, "created_at"),
+				Rows.instant(rs, "revoked_at"));
+	}
+
+}

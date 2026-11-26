@@ -1,6 +1,7 @@
 ---
 title: "Một unit test tốt trông như thế nào với AAA và JUnit 5?"
 level: junior
+access: free
 order: 10
 tags: [unit-test, junit5]
 posts: [unit-test-junit-5-va-mockito]

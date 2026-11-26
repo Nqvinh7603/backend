@@ -1,6 +1,7 @@
 ---
 title: "Một service thỉnh thoảng làm cả database chậm vài phút rồi tự hết. Bạn điều tra và đặt timeout thế nào?"
 level: senior
+access: pro
 order: 170
 tags: [incident, timeout, long-transaction, batch]
 posts: [transaction-gay-hai-va-cach-tim]

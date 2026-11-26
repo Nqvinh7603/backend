@@ -1,6 +1,7 @@
 ---
 title: "Deadlock là gì, phát hiện và phòng tránh thế nào? Livelock, starvation khác gì?"
 level: mid
+access: free
 order: 80
 tags: [deadlock, lock, thread-dump]
 posts: [race-condition-volatile-deadlock]

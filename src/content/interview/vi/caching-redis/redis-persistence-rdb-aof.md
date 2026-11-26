@@ -1,6 +1,7 @@
 ---
 title: "RDB và AOF khác nhau thế nào, và Redis có dùng làm kho dữ liệu chính được không?"
 level: mid
+access: pro
 order: 110
 tags: [redis, persistence, rdb, aof]
 posts: [redis-persistence-replication-cluster, redis-cau-truc-du-lieu-thuc-te]

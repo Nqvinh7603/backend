@@ -1,6 +1,7 @@
 ---
 title: "How do you prevent replay on webhooks/partner APIs and rotate signing secrets without downtime?"
 level: senior
+access: pro
 order: 200
 tags: [webhook, replay-attack, key-rotation, hmac]
 posts: [tan-cong-web-va-owasp-top-10, ma-hoa-hash-va-chu-ky-so]

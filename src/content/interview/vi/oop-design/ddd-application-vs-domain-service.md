@@ -1,6 +1,7 @@
 ---
 title: "Application service khác domain service thế nào? Repository interface nên đặt ở đâu?"
 level: mid
+access: free
 order: 320
 tags: [ddd, service, repository]
 posts: [ddd-va-cau-truc-package]

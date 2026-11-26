@@ -1,6 +1,7 @@
 ---
 title: "Vì sao nên dùng enum thay cho hằng String? Enum có constructor không, parse enum từ input thế nào?"
 level: junior
+access: free
 order: 140
 tags: [enum, types]
 posts: [enum-va-nested-class]

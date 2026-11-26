@@ -1,6 +1,7 @@
 ---
 title: "How do you onboard a new developer onto the team?"
 level: mid
+access: pro
 order: 60
 tags: [onboarding, mentoring]
 posts: [mentoring-cho-senior-engineer]

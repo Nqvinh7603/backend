@@ -1,6 +1,7 @@
 ---
 title: "What ordering does Kafka guarantee, and how do you make an order's events get processed in order end to end?"
 level: mid
+access: pro
 order: 140
 tags: [kafka, ordering]
 posts: [kafka-dual-write-exactly-once-va-thu-tu, kafka-vi-sao-nhanh-va-ben]

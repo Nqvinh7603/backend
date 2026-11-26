@@ -1,6 +1,7 @@
 ---
 title: "What is the difference between scaling up and scaling out? When do you choose each?"
 level: junior
+access: free
 order: 80
 tags: [scalability]
 posts: [nguyen-tac-scalability-performance-availability]

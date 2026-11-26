@@ -6,9 +6,15 @@ import java.util.Set;
 /**
  * Admin table filters. {@code status}: published, hidden, members, scheduled, featured or overridden (has any
  * override row). All filters are on the shared (both-language) status; language rows are shown per item.
+ * {@code access} (free | pro) keeps questions with that effective (shared) access.
  */
 public record ContentQuery(String text, ContentType type, String group, String status, String lang, ContentSort sort,
-		ContentCursor cursor, int size) {
+		ContentCursor cursor, int size, Access access) {
+
+	public ContentQuery(String text, ContentType type, String group, String status, String lang, ContentSort sort,
+			ContentCursor cursor, int size) {
+		this(text, type, group, status, lang, sort, cursor, size, null);
+	}
 
 	public static final int MAX_SIZE = 100;
 

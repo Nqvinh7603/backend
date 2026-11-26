@@ -1,6 +1,7 @@
 ---
 title: "What is TIME_WAIT, and what causes do you suspect when logs show \"Connection reset by peer\"?"
 level: mid
+access: pro
 order: 150
 tags: [tcp, networking, troubleshooting]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls]

@@ -1,6 +1,7 @@
 ---
 title: "Bạn xác định ranh giới microservice thế nào, và vì sao mỗi service nên có database riêng?"
 level: mid
+access: free
 order: 20
 tags: [microservices, ddd, bounded-context, database]
 posts: [microservices-ranh-gioi-service]

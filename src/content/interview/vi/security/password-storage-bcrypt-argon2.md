@@ -1,6 +1,7 @@
 ---
 title: "Lưu mật khẩu thế nào cho đúng? Vì sao không dùng SHA-256 hay mã hoá?"
 level: junior
+access: free
 order: 30
 tags: [password, hashing, bcrypt, argon2]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]

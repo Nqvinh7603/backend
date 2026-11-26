@@ -1,0 +1,170 @@
+package com.vinhnq.api.pro.web;
+
+import com.vinhnq.api.pro.application.EntitlementService;
+import com.vinhnq.api.pro.application.PaymentService;
+import com.vinhnq.api.pro.application.PaymentService.PlanOffer;
+import com.vinhnq.api.pro.application.ProRequestService;
+import com.vinhnq.api.pro.domain.PaymentOrder;
+import com.vinhnq.api.pro.domain.Plan;
+import com.vinhnq.api.pro.domain.ProStatus;
+import com.vinhnq.api.pro.domain.Promo;
+import com.vinhnq.api.pro.web.Views.OrderBody;
+import com.vinhnq.api.pro.web.Views.RequestBody;
+import com.vinhnq.api.shared.domain.NotFoundException;
+import com.vinhnq.api.shared.security.SessionUser;
+import com.vinhnq.api.user.application.CurrentUser;
+import com.vinhnq.api.user.domain.AppUser;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The signed-in member's side of Pro: status, the free request, and VietQR orders. */
+@RestController
+@Tag(name = "Pro", description = "Pro status, requests and payments of the signed-in user")
+@RequestMapping("/api/pro")
+class ProController {
+
+	private final CurrentUser currentUser;
+
+	private final EntitlementService entitlements;
+
+	private final ProRequestService requests;
+
+	private final PaymentService payments;
+
+	ProController(CurrentUser currentUser, EntitlementService entitlements, ProRequestService requests,
+			PaymentService payments) {
+		this.currentUser = currentUser;
+		this.entitlements = entitlements;
+		this.requests = requests;
+		this.payments = payments;
+	}
+
+	record EntitlementBody(String source, Instant expiresAt) {
+	}
+
+	record PromoBody(int priceVnd, int remaining, LocalDate endsAt) {
+
+		static PromoBody of(Promo promo) {
+			return new PromoBody(promo.priceVnd(), promo.remaining(), promo.endsOn());
+		}
+
+	}
+
+	record PlanBody(String code, String name, int priceVnd, int months, PromoBody promo) {
+	}
+
+	record StatusResponse(String tier, boolean bypass, EntitlementBody entitlement, RequestBody request,
+			List<PlanBody> plans, boolean paymentsEnabled, OrderBody order) {
+	}
+
+	@GetMapping("/status")
+	ResponseEntity<StatusResponse> status(@AuthenticationPrincipal SessionUser principal,
+			@RequestParam(required = false) String locale,
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+		String lang = Views.locale(locale, acceptLanguage);
+		AppUser user = currentUser.of(principal);
+		ProStatus status = entitlements.status(user.id());
+		List<PlanOffer> offers = payments.offers();
+		LocalDate today = payments.today();
+		List<PlanBody> plans = offers.stream().map(o -> planBody(o, lang, today)).toList();
+		Map<String, Plan> byCode = offers.stream().map(PlanOffer::plan).collect(Collectors.toMap(Plan::code, Function.identity()));
+		OrderBody order = payments.current(user.id()).map(o -> OrderBody.of(o, byCode.get(o.planCode()), lang, payments)).orElse(null);
+		EntitlementBody entitlement = status.source() == null ? null
+				: new EntitlementBody(status.source().name(), status.expiresAt());
+		return noStore(new StatusResponse(status.tier().name(), status.bypass(), entitlement,
+				requests.latest(user.id()).map(RequestBody::of).orElse(null), plans, payments.paymentsEnabled(), order));
+	}
+
+	private static PlanBody planBody(PlanOffer offer, String lang, LocalDate today) {
+		Plan p = offer.plan();
+		PromoBody promo = offer.activePromo(today).map(PromoBody::of).orElse(null);
+		return new PlanBody(p.code(), p.name(lang), p.priceVnd(), p.months(), promo);
+	}
+
+	record NewRequest(@Size(max = 500) String goal, @Size(max = 300) String profileUrl,
+			@Pattern(regexp = "vi|en") String locale) {
+	}
+
+	@PostMapping("/requests")
+	@ResponseStatus(HttpStatus.CREATED)
+	RequestBody request(@AuthenticationPrincipal SessionUser principal,
+			@Valid @org.springframework.web.bind.annotation.RequestBody(required = false) NewRequest body) {
+		NewRequest b = body == null ? new NewRequest(null, null, null) : body;
+		AppUser user = currentUser.of(principal);
+		return RequestBody.of(requests.submit(user, b.goal(), b.profileUrl(), b.locale() == null ? user.locale() : b.locale()));
+	}
+
+	@DeleteMapping("/requests/current")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void cancelRequest(@AuthenticationPrincipal SessionUser principal) {
+		requests.cancel(currentUser.of(principal));
+	}
+
+	record NewOrder(String plan, @Pattern(regexp = "vi|en") String locale) {
+	}
+
+	@PostMapping("/orders")
+	ResponseEntity<OrderBody> order(@AuthenticationPrincipal SessionUser principal,
+			@Valid @org.springframework.web.bind.annotation.RequestBody NewOrder body,
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+		PaymentService.Created created = payments.createOrder(currentUser.of(principal), body.plan());
+		OrderBody view = view(created.order(), Views.locale(body.locale(), acceptLanguage));
+		return ResponseEntity.status(created.isNew() ? HttpStatus.CREATED : HttpStatus.OK)
+			.header(HttpHeaders.CACHE_CONTROL, "no-store")
+			.body(view);
+	}
+
+	@GetMapping("/orders/current")
+	ResponseEntity<OrderBody> current(@AuthenticationPrincipal SessionUser principal,
+			@RequestParam(required = false) String locale,
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+		PaymentOrder order = payments.current(currentUser.of(principal).id())
+			.orElseThrow(() -> new NotFoundException("No open order"));
+		return noStore(view(order, Views.locale(locale, acceptLanguage)));
+	}
+
+	@PostMapping("/orders/{code}/claim")
+	OrderBody claim(@AuthenticationPrincipal SessionUser principal, @PathVariable String code,
+			@RequestParam(required = false) String locale,
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+		return view(payments.claim(currentUser.of(principal), code), Views.locale(locale, acceptLanguage));
+	}
+
+	@PostMapping("/orders/{code}/cancel")
+	OrderBody cancel(@AuthenticationPrincipal SessionUser principal, @PathVariable String code,
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+		return view(payments.cancelOwn(currentUser.of(principal), code), Views.locale(null, acceptLanguage));
+	}
+
+	private OrderBody view(PaymentOrder order, String lang) {
+		Plan plan = payments.offers().stream().map(PlanOffer::plan).filter(p -> p.code().equals(order.planCode()))
+			.findFirst().orElse(null);
+		return OrderBody.of(order, plan, lang, payments);
+	}
+
+	private static <T> ResponseEntity<T> noStore(T body) {
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(body);
+	}
+
+}

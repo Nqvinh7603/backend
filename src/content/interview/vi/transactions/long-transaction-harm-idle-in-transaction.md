@@ -1,6 +1,7 @@
 ---
 title: "Vì sao transaction dài gây hại? \"Idle in transaction\" và autocommit liên quan thế nào?"
 level: mid
+access: pro
 order: 160
 tags: [long-transaction, autocommit, connection-pool]
 posts: [transaction-gay-hai-va-cach-tim, transaction-ben-trong-mvcc-undo-log, orm-va-jpa]

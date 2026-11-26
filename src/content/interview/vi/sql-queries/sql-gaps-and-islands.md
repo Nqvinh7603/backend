@@ -1,6 +1,7 @@
 ---
 title: "Tìm các chuỗi ngày đăng nhập liên tiếp của mỗi user (bài gaps and islands) thế nào?"
 level: senior
+access: pro
 order: 230
 tags: [sql-interview, window-function]
 posts: [cte-de-quy-window-function-va-bang-tam]

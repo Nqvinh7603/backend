@@ -1,6 +1,7 @@
 ---
 title: "How do liveness and readiness probes differ? Why can a slow database make every pod restart in a loop?"
 level: mid
+access: pro
 order: 200
 tags: [actuator, kubernetes, health-check]
 posts: [spring-boot-actuator-va-giam-sat-production]

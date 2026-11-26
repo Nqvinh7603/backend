@@ -1,6 +1,7 @@
 ---
 title: "What is Liskov Substitution? Why is Square extends Rectangle wrong, and what are other violations?"
 level: mid
+access: free
 order: 130
 tags: [solid, lsp, inheritance]
 posts: [solid-voi-vi-du-java, ke-thua-dong-goi-va-da-hinh]

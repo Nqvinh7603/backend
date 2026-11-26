@@ -1,6 +1,7 @@
 ---
 title: "How do a servlet filter and a HandlerInterceptor differ? Does an exception in a filter reach @ControllerAdvice?"
 level: mid
+access: pro
 order: 160
 tags: [filter, interceptor, spring-security, error-handling]
 posts: [spring-mvc-dispatcherservlet-va-view, xu-ly-loi-spring-boot, loi-thuong-gap-spring-boot-va-cach-debug]

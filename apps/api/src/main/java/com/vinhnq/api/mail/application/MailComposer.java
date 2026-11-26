@@ -74,6 +74,36 @@ public class MailComposer {
 				rendered.text(), oneClickUrl);
 	}
 
+	/**
+	 * A one-button notice (Pro tier mails): copy under {@code <prefix>.*} ({@code subject, preheader, heading, body,
+	 * cta, note, reason}), each formatted with {@code args}. {@code path} is a site path ({@code /me/}); the English
+	 * prefix is added for EN. {@code extraLines} (already localized or user text, escaped by the template) follow
+	 * the body. A null {@code name} skips the greeting.
+	 */
+	public MailMessage notice(String kind, String prefix, MailLocale locale, String to, String name, String path,
+			List<String> extraLines, Object... args) {
+		Map<String, Object> model = common(locale, m(prefix + ".subject", locale, args),
+				m(prefix + ".preheader", locale, args), m(prefix + ".reason", locale, args));
+		List<String> lines = new java.util.ArrayList<>();
+		if (name != null) {
+			lines.add(greeting(locale, name));
+		}
+		lines.add(m(prefix + ".body", locale, args));
+		lines.addAll(extraLines);
+		model.put("heading", m(prefix + ".heading", locale, args));
+		model.put("lines", lines);
+		model.put("url", baseUrl + (locale == MailLocale.EN ? "/en" : "") + path);
+		model.put("label", m(prefix + ".cta", locale, args));
+		model.put("note", m(prefix + ".note", locale, args));
+		MailRenderer.Rendered rendered = renderer.render("action", locale, model);
+		return new MailMessage(kind, to, (String) model.get("subject"), rendered.html(), rendered.text());
+	}
+
+	/** A localized line of copy (for lines passed to {@link #notice}). */
+	public String text(String key, MailLocale locale, Object... args) {
+		return m(key, locale, args);
+	}
+
 	/** The account page where the newsletter can be switched on and off. */
 	public String settingsUrl(MailLocale locale) {
 		return baseUrl + (locale == MailLocale.EN ? "/en" : "") + "/me/";

@@ -1,6 +1,7 @@
 ---
 title: "Where should a SPA store tokens, and which flags should a session cookie have?"
 level: mid
+access: free
 order: 70
 tags: [cookie, spa, token-storage]
 posts: [xac-thuc-session-cookie-va-jwt]

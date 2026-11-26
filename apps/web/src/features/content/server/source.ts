@@ -76,7 +76,7 @@ export function sourceItems(): Promise<SourceItem[]> {
   return cached.items;
 }
 
-export type CatalogEntry = { type: ContentType; slug: string; titleVi?: string; titleEn?: string; group: string; groupLabel: string; date?: string; status?: string; featured: boolean; publishAt?: string };
+export type CatalogEntry = { type: ContentType; slug: string; titleVi?: string; titleEn?: string; group: string; groupLabel: string; date?: string; status?: string; featured: boolean; publishAt?: string; access?: string };
 
 // Danh mục gửi cho API (bảng quản trị lọc và phân trang bằng SQL): một dòng mỗi mục, gộp hai ngôn ngữ.
 // Trạng thái frontmatter lấy theo bản tiếng Việt, không có thì bản tiếng Anh.
@@ -85,7 +85,7 @@ export function toCatalog(items: SourceItem[]): { hash: string; entries: Catalog
   const ordered = [...items].sort((a, b) => (a.lang === b.lang ? 0 : a.lang === "vi" ? -1 : 1));
   for (const item of ordered) {
     const key = `${item.type}:${item.slug}`;
-    const entry = byKey.get(key) ?? { type: item.type, slug: item.slug, group: item.group, groupLabel: item.groupLabel, date: item.date, status: item.frontmatter.status ?? undefined, featured: Boolean(item.frontmatter.featured), publishAt: item.frontmatter.publishAt ?? undefined };
+    const entry = byKey.get(key) ?? { type: item.type, slug: item.slug, group: item.group, groupLabel: item.groupLabel, date: item.date, status: item.frontmatter.status ?? undefined, featured: Boolean(item.frontmatter.featured), publishAt: item.frontmatter.publishAt ?? undefined, ...(item.type === "question" ? { access: item.frontmatter.access ?? "pro" } : {}) };
     if (item.lang === "vi") entry.titleVi = item.title;
     else entry.titleEn = item.title;
     byKey.set(key, entry);

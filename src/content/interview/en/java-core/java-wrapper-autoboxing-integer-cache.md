@@ -1,6 +1,7 @@
 ---
 title: "What are wrapper classes and autoboxing? Why is a == b false for Integer a = 128, b = 128?"
 level: junior
+access: free
 order: 80
 tags: [wrapper, autoboxing]
 posts: [wrapper-bigdecimal-va-string, bien-va-kieu-du-lieu-java, toan-tu-va-re-nhanh-java]

@@ -1,6 +1,7 @@
 ---
 title: "What problem does try-with-resources solve? What is a suppressed exception?"
 level: mid
+access: free
 order: 260
 tags: [exceptions, resources]
 posts: [exception-trong-java]

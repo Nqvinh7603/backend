@@ -1,6 +1,7 @@
 ---
 title: "Integration test với database: khi nào dùng H2, khi nào dùng Testcontainers, và có nên dùng @Transactional để rollback?"
 level: mid
+access: pro
 order: 50
 tags: [testcontainers, integration-test, database]
 posts: [test-spring-boot-slice-va-testcontainers]

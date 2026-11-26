@@ -1,6 +1,7 @@
 ---
 title: "Spring Cloud gồm những thành phần nào, và đổi cấu hình lúc chạy cho nhiều service thế nào cho an toàn?"
 level: mid
+access: pro
 order: 60
 tags: [spring-cloud, config-server, configuration]
 posts: [spring-cloud-config-discovery-gateway]

@@ -1,6 +1,7 @@
 ---
 title: "Thiết kế job xử lý hàng triệu bản ghi trên nhiều worker thế nào, và lease hết hạn giữa chừng thì sao?"
 level: senior
+access: pro
 order: 200
 tags: [batch, lease, fencing, scheduling]
 posts: [lap-lich-job-phan-tan-quartz-cluster]

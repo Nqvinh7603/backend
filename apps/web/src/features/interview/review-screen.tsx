@@ -11,6 +11,8 @@ import { dayLog, gradeCard, logActivity, streak } from "@/features/progress/stor
 import { refreshNow, useHydrated, useNow, useProgress, useSyncStatus } from "@/features/progress/use-progress";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { isProUser, useCurrentUser } from "@/features/auth/current-user";
+import { proStrings } from "@/features/pro/strings";
 import { AnswerBody, FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./card-parts";
 import type { QuestionCard, QuestionLevel, TopicOption } from "./deck";
 import { interviewStrings, type InterviewStrings } from "./strings";
@@ -30,7 +32,10 @@ export function ReviewScreen({ locale, questions, topics }: { locale: Locale; qu
   const [session, setSession] = useState<Session | null>(null);
   const now = useNow();
 
-  const matching = useMemo(() => questions.filter((item) => (filters.level === "all" || item.level === filters.level) && (filters.area === "all" || item.topic === filters.area)), [questions, filters]);
+  const { user } = useCurrentUser();
+  const canReadPro = isProUser(user);
+  // Chưa có Pro: hàng ôn chỉ gồm câu free (câu pro cần đáp án đầy đủ, chỉ có ở Pro).
+  const matching = useMemo(() => questions.filter((item) => (canReadPro || item.access === "free") && (filters.level === "all" || item.level === filters.level) && (filters.area === "all" || item.topic === filters.area)), [questions, filters, canReadPro]);
 
   // Chồng câu theo hộp Leitner (chỉ để hiển thị; lịch ôn vẫn do leitner.ts quyết).
   const piles = useMemo<Pile[]>(() => {
@@ -142,7 +147,9 @@ export function SyncLine({ text, className }: { text: Pick<InterviewStrings, "sy
 
 function SessionView({ locale, text, session, setSession, onExit, onRestart }: { locale: Locale; text: InterviewStrings; session: Session; setSession: (session: Session) => void; onExit: () => void; onRestart: () => void }) {
   const current = session.queue[session.index];
-  const answer = useAnswer(locale, current);
+  const { user } = useCurrentUser();
+  // Câu pro chỉ tải khi lật thẻ (mỗi câu pro mới trong ngày tính vào hạn mức), và chỉ khi tài khoản có Pro.
+  const answer = useAnswer(locale, current, isProUser(user) && session.isRevealed);
   usePrefetchAnswer(locale, session.queue[session.index + 1]);
   const total = session.queue.length;
 
@@ -190,8 +197,8 @@ function SessionView({ locale, text, session, setSession, onExit, onRestart }: {
           {session.isRevealed ? (
             <>
               <div className="mt-5 border-t border-border pt-5">
-                <AnswerBody answer={answer} loadingLabel={text.loadingAnswer} emptyLabel={text.reader.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} />
-                <Link href={current.href} className="mt-4 inline-flex h-9 items-center gap-1 text-ui font-semibold text-primary underline-offset-4 hover:underline">
+                <AnswerBody locale={locale} answer={answer} isPro={current.access === "pro"} limitLabel={proStrings(locale).limitInline} lockVariant="review" loadingLabel={text.loadingAnswer} emptyLabel={text.reader.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} />
+                <Link href={current.href} prefetch={false} className="mt-4 inline-flex h-9 items-center gap-1 text-ui font-semibold text-primary underline-offset-4 hover:underline">
                   {text.source}
                   <ArrowRight className="size-3.5" />
                 </Link>
@@ -251,7 +258,7 @@ function Finished({ text, session, onRetry, onRestart, onExit }: { text: Intervi
           <ul className="mt-2 space-y-1.5 text-ui">
             {session.missed.map((item) => (
               <li key={item.id}>
-                <Link href={item.href} className="text-primary hover:underline">
+                <Link href={item.href} prefetch={false} className="text-primary hover:underline">
                   {item.title}
                 </Link>
               </li>

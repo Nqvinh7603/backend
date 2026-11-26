@@ -1,6 +1,7 @@
 ---
 title: "volatile bảo đảm gì? Happens-before và safe publication là gì?"
 level: senior
+access: pro
 order: 140
 tags: [jmm, volatile, happens-before]
 posts: [race-condition-volatile-deadlock]

@@ -1,6 +1,7 @@
 ---
 title: "Cấu hình Nginx upstream cho production: keepalive, buffering, retry và DNS cần lưu ý gì?"
 level: senior
+access: pro
 order: 220
 tags: [nginx, load-balancing, performance]
 posts: [reverse-proxy-nginx-routing]

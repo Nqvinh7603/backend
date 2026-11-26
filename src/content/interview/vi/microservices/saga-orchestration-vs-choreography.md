@@ -1,6 +1,7 @@
 ---
 title: "Saga là gì? Orchestration hay choreography, và compensation khác rollback thế nào?"
 level: senior
+access: pro
 order: 170
 tags: [saga, distributed-transaction, compensation]
 posts: [distributed-transaction-saga-2pc-outbox]

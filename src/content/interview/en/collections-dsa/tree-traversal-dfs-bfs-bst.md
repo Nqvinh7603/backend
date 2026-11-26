@@ -1,6 +1,7 @@
 ---
 title: "How do DFS and BFS on a tree differ, and why does an inorder traversal of a BST come out sorted?"
 level: junior
+access: free
 order: 110
 tags: [tree, dfs, bfs, bst]
 posts: [cay-va-heap-cho-phong-van]

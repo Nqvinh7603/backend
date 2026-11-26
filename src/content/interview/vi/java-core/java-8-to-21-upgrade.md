@@ -1,6 +1,7 @@
 ---
 title: "Bạn dẫn dắt việc nâng một service từ Java 8 lên Java 21 thế nào?"
 level: senior
+access: pro
 order: 1170
 tags: [java-21, migration, jpms]
 posts: [java-17-21-record-sealed-pattern-matching, reflection-annotation-va-annotation-processor]

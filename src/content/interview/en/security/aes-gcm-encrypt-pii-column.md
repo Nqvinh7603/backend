@@ -1,6 +1,7 @@
 ---
 title: "What do you watch out for when encrypting a PII column such as a national ID with AES in Java?"
 level: mid
+access: pro
 order: 150
 tags: [encryption, aes-gcm, pii, kms]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]

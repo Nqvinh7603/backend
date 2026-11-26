@@ -1,6 +1,7 @@
 ---
 title: "Why do chat apps use WebSocket instead of polling, and how do you avoid showing a resent message twice?"
 level: mid
+access: pro
 order: 190
 tags: [chat, websocket, idempotency]
 posts: [thiet-ke-he-thong-chat-discord]

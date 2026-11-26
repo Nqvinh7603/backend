@@ -1,6 +1,7 @@
 ---
 title: "How do point-to-point queues differ from pub/sub, push from pull, and events from commands?"
 level: junior
+access: free
 order: 20
 tags: [queue, pub-sub, messaging-patterns]
 posts: [message-broker-va-cach-chon]

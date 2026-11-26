@@ -1,6 +1,7 @@
 ---
 title: "Reverse proxy khác forward proxy thế nào? Backend sau proxy lấy đúng IP client và scheme ra sao?"
 level: junior
+access: free
 order: 90
 tags: [nginx, reverse-proxy, networking]
 posts: [reverse-proxy-nginx-routing]

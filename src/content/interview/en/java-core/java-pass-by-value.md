@@ -1,6 +1,7 @@
 ---
 title: "Is Java pass-by-value or pass-by-reference?"
 level: junior
+access: free
 order: 70
 tags: [methods, memory]
 posts: [java-co-ban-phan-2, pet-project-thuc-hanh-phan-2]

@@ -1,6 +1,7 @@
 ---
 title: "How does an offset differ from a ZoneId? Why is plusDays(1) different from adding 24 hours?"
 level: mid
+access: pro
 order: 1120
 tags: [datetime, timezone, dst]
 posts: [datetime-timezone-cho-backend]

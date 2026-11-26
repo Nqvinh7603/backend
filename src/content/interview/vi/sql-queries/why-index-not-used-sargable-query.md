@@ -1,6 +1,7 @@
 ---
 title: "Vì sao có index mà truy vấn vẫn Seq Scan? Seq Scan có phải luôn xấu?"
 level: junior
+access: free
 order: 310
 tags: [index, query-optimization, explain]
 posts: [explain-analyze-postgres-thuc-hanh, sql-chay-the-nao-va-execution-plan, bai-tap-sql-join-group-by]

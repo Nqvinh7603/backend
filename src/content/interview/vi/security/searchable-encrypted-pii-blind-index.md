@@ -1,6 +1,7 @@
 ---
 title: "Thiết kế lưu số điện thoại khách hàng đã mã hoá mà vẫn tìm kiếm được thế nào?"
 level: senior
+access: pro
 order: 210
 tags: [encryption, blind-index, pii, kms]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]

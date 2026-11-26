@@ -1,6 +1,7 @@
 ---
 title: "News feed: celebrity 100 triệu follower đăng bài thì sao, và làm sao đọc feed dưới 100 ms?"
 level: senior
+access: pro
 order: 220
 tags: [news-feed, fan-out, redis, counters]
 posts: [thiet-ke-news-feed-threads]

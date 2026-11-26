@@ -1,6 +1,7 @@
 ---
 title: "What is a deadlock, and how do you detect and prevent it? How do livelock and starvation differ?"
 level: mid
+access: free
 order: 80
 tags: [deadlock, lock, thread-dump]
 posts: [race-condition-volatile-deadlock]

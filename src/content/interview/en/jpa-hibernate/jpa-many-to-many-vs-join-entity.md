@@ -1,6 +1,7 @@
 ---
 title: "When do you use @ManyToMany, and when do you promote the join table to its own entity?"
 level: mid
+access: pro
 order: 80
 tags: [relationships, many-to-many, composite-key]
 posts: [jpa-quan-he-va-persistence-context, jpa-anh-xa-e-learning-va-json]

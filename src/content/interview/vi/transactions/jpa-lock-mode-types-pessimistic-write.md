@@ -1,6 +1,7 @@
 ---
 title: "JPA có những LockModeType nào? Đã có isolation level cao hay distributed lock thì còn cần chúng không?"
 level: senior
+access: pro
 order: 100
 tags: [jpa, lock-mode, distributed-lock]
 posts: [optimistic-va-pessimistic-locking]

@@ -1,6 +1,7 @@
 ---
 title: "Khi nào chọn NoSQL hay NewSQL thay vì PostgreSQL/MySQL?"
 level: mid
+access: pro
 order: 1160
 tags: [nosql, newsql, database-choice]
 posts: [chon-database-sql-nosql-newsql]

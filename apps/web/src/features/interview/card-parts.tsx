@@ -5,16 +5,23 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { AnswerHtml } from "./answer-html";
 import type { Locale } from "@/lib/i18n";
-import { loadAnswers, type Answer, type QuestionCard } from "./deck";
+import { ProLockPanel } from "@/features/pro/lock-panel";
+import { ProtectedAnswer } from "@/features/pro/protected-answer";
+import { loadAnswers, loadProAnswer, type Answer, type ProAnswerResult, type QuestionCard } from "./deck";
 
 // Phần dùng chung của Ôn lại và Phỏng vấn thử: đáp án tải theo chủ đề, nhóm nút chọn một, ô chọn.
 
-// Đáp án của câu: undefined = đang tải, null = câu không có đáp án.
-export function useAnswer(locale: Locale, card: QuestionCard | undefined): Answer | null | undefined {
+// Đáp án của câu: undefined = đang tải, null = câu không có đáp án, "locked" = câu pro mà chưa có Pro,
+// "limit" = hết lượt câu pro hôm nay. Câu free lấy từ JSON chủ đề (chỉ có câu free); câu pro tải từng câu (sau cổng Pro).
+export type CardAnswer = ProAnswerResult | undefined;
+
+export function useAnswer(locale: Locale, card: QuestionCard | undefined, canReadPro: boolean): CardAnswer {
   const [answers, setAnswers] = useState<{ slug: string; map: Record<string, Answer> } | null>(null);
+  const [pro, setPro] = useState<{ id: string; result: ProAnswerResult } | null>(null);
   const slug = card?.topic;
+  const isPro = card?.access === "pro";
   useEffect(() => {
-    if (!slug) return;
+    if (!slug || isPro) return;
     let isCancelled = false;
     loadAnswers(locale, slug).then((map) => {
       if (!isCancelled) setAnswers({ slug, map });
@@ -22,23 +29,41 @@ export function useAnswer(locale: Locale, card: QuestionCard | undefined): Answe
     return () => {
       isCancelled = true;
     };
-  }, [locale, slug]);
-  if (!card || answers?.slug !== card.topic) return undefined;
+  }, [locale, slug, isPro]);
+  useEffect(() => {
+    if (!card || !isPro || !canReadPro) return;
+    let isCancelled = false;
+    loadProAnswer(locale, card).then((result) => {
+      if (!isCancelled) setPro({ id: card.id, result });
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [locale, card, isPro, canReadPro]);
+  if (!card) return undefined;
+  if (isPro) {
+    if (!canReadPro) return "locked";
+    return pro?.id === card.id ? pro.result : undefined;
+  }
+  if (answers?.slug !== card.topic) return undefined;
   return answers.map[card.id] ?? null;
 }
 
-// Tải trước đáp án của thẻ kế tiếp để lật là thấy ngay.
+// Tải trước đáp án của thẻ kế tiếp để lật là thấy ngay; chỉ câu free (câu pro tính vào hạn mức, chỉ tải khi mở thật).
 export function usePrefetchAnswer(locale: Locale, card: QuestionCard | undefined) {
-  const slug = card?.topic;
+  const slug = card?.access === "free" ? card.topic : undefined;
   useEffect(() => {
     if (slug) void loadAnswers(locale, slug);
   }, [locale, slug]);
 }
 
-export function AnswerBody({ answer, loadingLabel, emptyLabel, shortLabel, tipsLabel }: { answer: Answer | null | undefined; loadingLabel: string; emptyLabel: string; shortLabel: string; tipsLabel?: string }) {
+export function AnswerBody({ locale, answer, isPro, loadingLabel, emptyLabel, limitLabel, shortLabel, tipsLabel, lockVariant = "review" }: { locale: Locale; answer: CardAnswer; isPro?: boolean; loadingLabel: string; emptyLabel: string; limitLabel: string; shortLabel: string; tipsLabel?: string; lockVariant?: "review" | "mock" }) {
   if (answer === undefined) return <p className="text-ui text-muted-foreground">{loadingLabel}</p>;
+  if (answer === "locked") return <ProLockPanel locale={locale} variant={lockVariant} />;
+  if (answer === "limit") return <p className="text-ui text-muted-foreground">{limitLabel}</p>;
   if (!answer || (!answer.short && !answer.details)) return <p className="text-ui text-muted-foreground">{emptyLabel}</p>;
-  return <AnswerHtml answer={answer} labels={{ short: shortLabel, tips: tipsLabel }} />;
+  const body = <AnswerHtml answer={answer} labels={{ short: shortLabel, tips: tipsLabel }} />;
+  return isPro ? <ProtectedAnswer locale={locale}>{body}</ProtectedAnswer> : body;
 }
 
 // Nhóm nút chọn một (loại thẻ, cấp độ): một khối viền vuông liền, mục đang chọn tô màu nhấn, không phải dãy pill.

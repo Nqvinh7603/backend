@@ -1,6 +1,7 @@
 ---
 title: "Liveness và readiness probe khác nhau thế nào? Vì sao DB chậm có thể làm cả cụm pod restart liên tục?"
 level: mid
+access: pro
 order: 200
 tags: [actuator, kubernetes, health-check]
 posts: [spring-boot-actuator-va-giam-sat-production]

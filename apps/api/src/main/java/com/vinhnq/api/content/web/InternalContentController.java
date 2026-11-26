@@ -1,6 +1,7 @@
 package com.vinhnq.api.content.web;
 
 import com.vinhnq.api.content.application.ContentStatusService;
+import com.vinhnq.api.content.domain.Access;
 import com.vinhnq.api.content.domain.CatalogItem;
 import com.vinhnq.api.content.domain.ContentKey;
 import com.vinhnq.api.content.domain.ContentType;
@@ -50,7 +51,8 @@ class InternalContentController {
 			.body(new SnapshotResponse(snapshot.version(), snapshot.catalogHash(),
 					snapshot.items().stream()
 						.map(o -> new ItemResponse(o.type().key(), o.slug(), o.lang(),
-								o.status() == null ? null : o.status().key(), o.featured(), o.publishAt()))
+								o.status() == null ? null : o.status().key(), o.featured(), o.publishAt(),
+								o.access() == null ? null : o.access().key()))
 						.toList()));
 	}
 
@@ -64,7 +66,8 @@ class InternalContentController {
 	record SnapshotResponse(String version, String catalogHash, List<ItemResponse> items) {
 	}
 
-	record ItemResponse(String type, String slug, String lang, String status, Boolean featured, Instant publishAt) {
+	record ItemResponse(String type, String slug, String lang, String status, Boolean featured, Instant publishAt,
+			String access) {
 	}
 
 	record CatalogRequest(@NotBlank @Size(max = 64) String hash,
@@ -73,11 +76,12 @@ class InternalContentController {
 
 	record CatalogEntry(@NotBlank String type, @NotBlank @Size(max = 200) String slug, @Size(max = 300) String titleVi,
 			@Size(max = 300) String titleEn, @Size(max = 64) String group, @Size(max = 200) String groupLabel,
-			Instant date, String status, boolean featured, Instant publishAt) {
+			Instant date, String status, boolean featured, Instant publishAt, String access) {
 
 		CatalogItem toDomain() {
 			return new CatalogItem(new ContentKey(ContentType.fromKey(type), slug), titleVi, titleEn, group, groupLabel,
-					date, status == null || status.isBlank() ? null : Visibility.fromKey(status), featured, publishAt);
+					date, status == null || status.isBlank() ? null : Visibility.fromKey(status), featured, publishAt,
+					access == null || access.isBlank() ? null : Access.fromKey(access));
 		}
 
 	}

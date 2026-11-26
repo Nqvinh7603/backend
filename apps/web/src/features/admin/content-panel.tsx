@@ -13,14 +13,14 @@ import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { ContentDialog } from "./content-dialog";
 import { contentStrings, type ContentStrings } from "./content-strings";
-import { rowStatusMap, type ContentGroup, type ContentPage, type ContentRow, type ContentStatusChange } from "./content-types";
+import { rowAccess, rowStatusMap, type ContentGroup, type ContentPage, type ContentRow, type ContentStatusChange } from "./content-types";
 import { errorMessage } from "./use-resource";
 
 const PAGE_SIZE = 50;
 const ALL = "all";
 
-type Filters = { query: string; type: string; group: string; status: string; lang: string; sort: string };
-const EMPTY_FILTERS: Filters = { query: "", type: ALL, group: ALL, status: ALL, lang: ALL, sort: "newest" };
+type Filters = { query: string; type: string; group: string; status: string; lang: string; access: string; sort: string };
+const EMPTY_FILTERS: Filters = { query: "", type: ALL, group: ALL, status: ALL, lang: ALL, access: ALL, sort: "newest" };
 
 export const rowKey = (row: Pick<ContentRow, "type" | "slug">) => `${row.type}:${row.slug}`;
 
@@ -43,7 +43,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
   const load = useCallback(async () => {
     const params = new URLSearchParams({ size: String(PAGE_SIZE), sort: filters.sort });
     if (filters.query.trim()) params.set("query", filters.query.trim());
-    for (const key of ["type", "group", "status", "lang"] as const) if (filters[key] !== ALL) params.set(key, filters[key]);
+    for (const key of ["type", "group", "status", "lang", "access"] as const) if (filters[key] !== ALL) params.set(key, filters[key]);
     if (cursor) params.set("cursor", cursor);
     try {
       setPage(await api<ContentPage>(`/admin/content?${params}`));
@@ -63,7 +63,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
   }, []);
 
   function update(change: Partial<Filters>) {
-    setFilters((previous) => ({ ...previous, ...change, ...(change.type ? { group: ALL } : {}) }));
+    setFilters((previous) => ({ ...previous, ...change, ...(change.type ? { group: ALL, ...(change.type === "post" ? { access: ALL } : {}) } : {}) }));
     setCursors([undefined]);
   }
 
@@ -91,6 +91,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
   const visibleGroups = groups.filter((group) => filters.type === ALL || group.type === filters.type);
   const selection = [...selected.values()];
   const onlyPosts = selection.every((row) => row.type === "post");
+  const onlyQuestions = selection.every((row) => row.type === "question");
 
   function toggle(row: ContentRow, isChecked: boolean) {
     setSelected((previous) => {
@@ -122,6 +123,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
         <FilterSelect label={text.columns.type} value={filters.type} onChange={(type) => update({ type })} options={[[ALL, text.allTypes], ["post", text.types.post], ["question", text.types.question]]} className="w-36" />
         <FilterSelect label={text.columns.group} value={filters.group} onChange={(group) => update({ group })} options={[[ALL, text.allGroups], ...visibleGroups.map((group) => [group.key, `${group.label} (${group.count})`] as [string, string])]} className="w-52" />
         <FilterSelect label={text.columns.status} value={filters.status} onChange={(status) => update({ status })} options={[[ALL, text.allStatus], ...Object.entries(text.statusFilters)]} className="w-40" />
+        {filters.type !== "post" && <FilterSelect label={text.columns.access} value={filters.access} onChange={(access) => update({ access })} options={[[ALL, text.allAccess], ["free", text.access.free], ["pro", text.access.pro]]} className="w-40" />}
         <FilterSelect label="Language" value={filters.lang} onChange={(lang) => update({ lang })} options={[[ALL, text.allLangs], ["vi", text.langs.vi], ["en", text.langs.en]]} className="w-48" />
         <FilterSelect label="Sort" value={filters.sort} onChange={(sort) => update({ sort })} options={Object.entries(text.sorts)} className="w-32" />
         {page && <span className="text-meta text-muted-foreground tabular-nums sm:ml-auto">{text.count(page.total)}</span>}
@@ -149,6 +151,16 @@ export function ContentPanel({ locale }: { locale: Locale }) {
               </Button>
             </>
           )}
+          {onlyQuestions && (
+            <>
+              <Button size="sm" variant="outline" disabled={isBusy} onClick={() => apply({ access: "free" }, selection)}>
+                {text.bulk.free}
+              </Button>
+              <Button size="sm" variant="outline" disabled={isBusy} onClick={() => apply({ access: "pro" }, selection)}>
+                {text.bulk.pro}
+              </Button>
+            </>
+          )}
           <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => apply("reset", selection)}>
             {text.bulk.reset}
           </Button>
@@ -170,7 +182,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
       )}
 
       <div className="border border-border bg-card">
-        <Table className="min-w-[60rem]">
+        <Table className="min-w-[66rem]">
           <TableHeader>
             <TableRow>
               <TableHead className="w-10 pl-5">
@@ -180,6 +192,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
               <TableHead className="text-label text-muted-foreground">{text.columns.type}</TableHead>
               <TableHead className="text-label text-muted-foreground">{text.columns.group}</TableHead>
               <TableHead className="text-label text-muted-foreground">{text.columns.status}</TableHead>
+              <TableHead className="text-label text-muted-foreground">{text.columns.access}</TableHead>
               <TableHead className="text-label text-muted-foreground">{text.columns.updated}</TableHead>
               <TableHead className="pr-5" />
             </TableRow>
@@ -187,7 +200,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
           <TableBody>
             {page && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-ui text-muted-foreground">
+                <TableCell colSpan={8} className="py-10 text-center text-ui text-muted-foreground">
                   {page.total === 0 && filters === EMPTY_FILTERS ? text.notSynced : text.empty}
                 </TableCell>
               </TableRow>
@@ -259,6 +272,7 @@ function ContentTableRow({ row, locale, text, isSelected, onToggle, onEdit }: { 
   const main = resolved[langs[0]]!;
   const other = langs[1] && resolved[langs[1]]!.status !== main.status ? { lang: langs[1], status: resolved[langs[1]]!.status } : null;
   const title = row.titleVi ?? row.titleEn ?? row.slug;
+  const access = row.type === "question" ? rowAccess(row) : null;
   const isFromMarkdown = !row.shared && Object.keys(row.languages).length === 0;
   const updated = [row.shared, ...Object.values(row.languages)].filter(Boolean).sort((a, b) => (b!.updatedAt ?? "").localeCompare(a!.updatedAt ?? ""))[0];
 
@@ -288,6 +302,16 @@ function ContentTableRow({ row, locale, text, isSelected, onToggle, onEdit }: { 
           {isFromMarkdown && text.fromMarkdown}
           {other && text.langOverride(other.lang, text.status[other.status])}
         </span>
+      </TableCell>
+      <TableCell className="align-top">
+        {access ? (
+          <>
+            <span className={cn("text-ui font-semibold", access.effective === "pro" ? "text-primary" : "text-foreground")}>{text.access[access.effective]}</span>
+            {access.isOverridden && <span className="block text-meta text-muted-foreground">{text.accessOverridden}</span>}
+          </>
+        ) : (
+          <span className="text-meta text-muted-foreground">—</span>
+        )}
       </TableCell>
       <TableCell className="align-top text-meta text-muted-foreground tabular-nums">
         {updated?.updatedAt ? (

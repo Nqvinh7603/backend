@@ -1,6 +1,7 @@
 ---
 title: "Why does a query still do a Seq Scan despite an index, and is a Seq Scan always bad?"
 level: junior
+access: free
 order: 310
 tags: [index, query-optimization, explain]
 posts: [explain-analyze-postgres-thuc-hanh, sql-chay-the-nao-va-execution-plan, bai-tap-sql-join-group-by]

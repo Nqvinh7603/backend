@@ -1,6 +1,7 @@
 ---
 title: "N+1 query là gì? Phát hiện và xử lý thế nào?"
 level: senior
+access: free
 order: 140
 tags: [n-plus-one, performance, fetching]
 posts: [jpa-persistence-context-va-n-plus-1]

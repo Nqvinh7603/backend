@@ -1,6 +1,7 @@
 ---
 title: "Vì sao không nên trả entity JPA trực tiếp từ controller?"
 level: junior
+access: free
 order: 70
 tags: [dto, jpa, spring, layering]
 posts: [dto-response-va-validation-rest-spring, thiet-ke-rest-api-spring-boot, pet-project-api-va-trien-khai]

@@ -1,6 +1,7 @@
 ---
 title: "Thiết kế hệ thống thông báo cho 16 triệu tin mỗi ngày qua push, SMS và email?"
 level: senior
+access: pro
 order: 230
 tags: [classic-design, notification, queue, idempotency]
 posts: [thiet-ke-he-thong-thong-bao]

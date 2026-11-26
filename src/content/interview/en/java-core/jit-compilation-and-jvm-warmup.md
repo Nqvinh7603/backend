@@ -1,6 +1,7 @@
 ---
 title: "What is the JIT, and how does it affect benchmarks and freshly started services?"
 level: senior
+access: pro
 order: 350
 tags: [jit, jvm, performance]
 posts: [java-co-ban]

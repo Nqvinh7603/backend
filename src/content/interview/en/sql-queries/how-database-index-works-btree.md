@@ -1,6 +1,7 @@
 ---
 title: "What is an index, why does it speed up queries, and why do databases use B+trees?"
 level: junior
+access: free
 order: 300
 tags: [index, b-tree]
 posts: [database-phan-3, index-ben-trong-b-tree-clustered-heap]

@@ -1,6 +1,7 @@
 ---
 title: "Cài đặt quan hệ nhiều-nhiều thế nào? Đọc ký hiệu crow's foot trong ERD ra sao?"
 level: junior
+access: free
 order: 60
 tags: [erd, schema-design, relationships]
 posts: [database-erd-join-group-by, bai-tap-sql-e-learning]

@@ -1,6 +1,7 @@
 ---
 title: "Primary key khác unique key thế nào? Key khác index ra sao?"
 level: junior
+access: free
 order: 30
 tags: [keys, constraints, index]
 posts: [index-ben-trong-b-tree-clustered-heap, database]

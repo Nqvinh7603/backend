@@ -1,6 +1,7 @@
 ---
 title: "3NF khác BCNF thế nào? 4NF và 5NF có ý nghĩa thực tế gì?"
 level: mid
+access: free
 order: 70
 tags: [normalization, schema-design]
 posts: [database-phan-2]

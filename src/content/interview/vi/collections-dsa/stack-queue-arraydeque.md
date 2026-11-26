@@ -1,6 +1,7 @@
 ---
 title: "Stack và Queue khác nhau thế nào, và vì sao nên dùng ArrayDeque trong Java?"
 level: junior
+access: free
 order: 30
 tags: [collections, stack, queue]
 posts: [cau-truc-du-lieu, java-collections-ben-trong-jdk]

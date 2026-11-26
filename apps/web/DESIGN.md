@@ -137,3 +137,12 @@ Trang chủ, Lộ trình, Bài viết, Thư viện (lọc trên URL), Sách tóm
 - **JSON-LD** (lib/structured-data.ts, in bằng `<JsonLd>`): TechArticle + BreadcrumbList ở bài, WebSite + SearchAction (`/posts/?q=`) ở trang chủ, Person ở Giới thiệu (tác giả bài vẫn là Person, nhà phát hành `publisher` của bài và WebSite là Organization "SteelReed" kèm logo `icons/icon-512.png`), DefinedTermSet ở Từ vựng.
 - **Ai được lập chỉ mục:** `isIndexable()` trong `features/access/gate.ts` (bỏ mục cần đăng nhập, màn xác thực, `NOINDEX_PREFIXES`). Sitemap và robots.txt cùng đọc danh sách ở đó.
 - **Sitemap dạng chỉ mục:** `/sitemap.xml` liệt kê `/sitemaps/<nguồn>-<lang>-<n>.xml`, mỗi file tối đa 5.000 URL. Nguồn (bài viết, từ vựng, phỏng vấn, phần học, trang tĩnh) ở `features/seo/server/sources.ts`, đọc từ dữ liệu; mục cần đăng nhập tự bị lọc, mở khoá là tự vào sitemap. Trang tĩnh mới dưới `app/[lang]` mà công khai phải có trong menu, LEGAL_PATHS hoặc tab Từ vựng, không thì `static-pages.test.ts` báo.
+
+## Pro (26/11/2026)
+
+- Truy cập theo từng câu, không theo cấp: frontmatter `access: free | pro` (tiêu chí ở `src/content/interview/README.md`), ghi đè ở tab Nội dung. Chữ mời / giá không bao giờ nhắc Junior / Mid / Senior: nói "câu hỏi chuyên sâu", "bí kíp".
+- Câu pro với người chưa có Pro: trang khoá (tên câu, chủ đề, cấp, danh sách câu) + `ProLockPanel` thay chỗ đáp án: nhãn Pro màu nhấn có ổ khoá, tiêu đề 18/600, vì sao khoá, 4 quyền lợi (dấu ✓ xanh), nút chính "Mở khoá Pro" + giá thấp nhất (giá ưu đãi đậm, giá thường gạch, dòng "Ưu đãi ra mắt — còn N suất" màu nhấn), dải dưới nền muted với lối "Xin mở Pro miễn phí". Góc vuông, viền 1px như mọi thẻ.
+- Danh sách câu: câu pro có ổ khoá 12px xám sau tiêu đề (cả với Pro, để biết câu nào tính vào hạn mức ngày).
+- Đáp án câu pro (chỉ Pro / quản trị thấy): watermark chéo email + ngày, chữ xám ~16% độ đậm trên ô 340×190, không bắt chuột, giữ khi in; không bôi đen / chuột phải / chép, thử thì toast "Nội dung được bảo vệ" ở đáy giữa. Nút "Chép" của khối code vẫn chạy, thêm dòng nguồn `// SteelReed · <email>`. Câu free, bài viết, từ vựng: không có gì trong số này.
+- Thanh toán `/me/pro`: hai thẻ gói chọn một (viền nhấn khi chọn), rồi khung QR (nền trắng cả ở giao diện tối để quét được) bên trái, bên phải ba dòng chép được: chủ tài khoản, số tiền, nội dung chuyển khoản (mono, đậm, giãn chữ); ba bước đánh số; "Tôi đã chuyển khoản" là nút chính.
+- Hết hạn mức ngày: trang 429 nhỏ do proxy trả (cùng kiểu trang 404 / 503), nói giờ mở lại theo giờ Việt Nam.

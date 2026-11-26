@@ -1,6 +1,7 @@
 ---
 title: "What is CAS? How do the Atomic classes work, and how do they differ from volatile?"
 level: mid
+access: free
 order: 70
 tags: [cas, atomic, lock-free]
 posts: [race-condition-volatile-deadlock]

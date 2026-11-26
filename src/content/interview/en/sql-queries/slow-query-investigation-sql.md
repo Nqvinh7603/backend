@@ -1,6 +1,7 @@
 ---
 title: "An API suddenly became slow — how do you investigate the SQL side?"
 level: mid
+access: pro
 order: 420
 tags: [performance, troubleshooting, explain]
 posts: [database-phan-3, sql-chay-the-nao-va-execution-plan]

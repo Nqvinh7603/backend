@@ -1,6 +1,7 @@
 ---
 title: "How would you split a monolith running in production into microservices, step by step?"
 level: senior
+access: pro
 order: 230
 tags: [microservices, migration, strangler-fig]
 posts: [microservices-ranh-gioi-service]

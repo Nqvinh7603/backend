@@ -1,6 +1,7 @@
 ---
 title: "Vì sao cần refresh token, và thiết kế refresh token xoay vòng có phát hiện dùng lại thế nào?"
 level: mid
+access: pro
 order: 80
 tags: [refresh-token, jwt, token-rotation]
 posts: [refresh-token-xoay-vong-va-phan-quyen-spring, xac-thuc-session-cookie-va-jwt]

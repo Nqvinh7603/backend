@@ -1,6 +1,7 @@
 ---
 title: "Vì sao OFFSET lớn chậm và thay bằng gì?"
 level: mid
+access: free
 order: 440
 tags: [pagination, performance, index]
 posts: [database-phan-3]

@@ -7,6 +7,8 @@ import { Progress } from "@/components/ui/progress";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { scoreInterview } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
+import { isProUser, useCurrentUser } from "@/features/auth/current-user";
+import { proStrings } from "@/features/pro/strings";
 import { AnswerBody, FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./card-parts";
 import type { QuestionCard, QuestionLevel, TopicOption } from "./deck";
 import { SyncLine } from "./review-screen";
@@ -164,7 +166,9 @@ function formatClock(ms: number) {
 function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer }: { locale: Locale; text: InterviewStrings; session: Session; setSession: (session: Session) => void; topicTitles: Record<string, string>; hasTimer: boolean }) {
   const current = session.questions[session.index];
   const total = session.questions.length;
-  const answer = useAnswer(locale, current);
+  const { user } = useCurrentUser();
+  // Câu pro chỉ tải khi lật thẻ (mỗi câu pro mới trong ngày tính vào hạn mức), và chỉ khi tài khoản có Pro.
+  const answer = useAnswer(locale, current, isProUser(user) && session.isRevealed);
   usePrefetchAnswer(locale, session.questions[session.index + 1]);
   const score = session.scores[current.id];
   const isLast = session.index === total - 1;
@@ -229,7 +233,7 @@ function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer
             <>
               <div className="mt-6 border-t border-border pt-5">
                 <h3 className="mb-3 text-sm font-semibold text-foreground">{text.modelAnswer}</h3>
-                <AnswerBody answer={answer} loadingLabel={text.loadingAnswer} emptyLabel={text.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} />
+                <AnswerBody locale={locale} answer={answer} isPro={current.access === "pro"} limitLabel={proStrings(locale).limitInline} lockVariant="mock" loadingLabel={text.loadingAnswer} emptyLabel={text.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} />
                 <p className="mt-4 text-sm">
                   <a href={current.href} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
                     {text.source}

@@ -1,6 +1,7 @@
 ---
 title: "A list page with LIKE search and pagination gets slow on a large table. How do you fix it?"
 level: senior
+access: pro
 order: 280
 tags: [performance, pagination, search, index]
 posts: [phan-trang-va-loc-dong-jpa-specification]

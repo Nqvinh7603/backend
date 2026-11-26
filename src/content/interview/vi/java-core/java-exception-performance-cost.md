@@ -1,6 +1,7 @@
 ---
 title: "Exception trong Java có tốn chi phí không? Bạn tối ưu thế nào?"
 level: senior
+access: pro
 order: 310
 tags: [exceptions, performance]
 posts: [exception-trong-java]

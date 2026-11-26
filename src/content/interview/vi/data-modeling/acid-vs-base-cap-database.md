@@ -1,6 +1,7 @@
 ---
 title: "ACID khác BASE thế nào, CAP nói gì và vì sao \"MySQL là CA\" là cách nói sai?"
 level: senior
+access: pro
 order: 1230
 tags: [acid, cap, consistency, distributed-db]
 posts: [chon-database-sql-nosql-newsql]

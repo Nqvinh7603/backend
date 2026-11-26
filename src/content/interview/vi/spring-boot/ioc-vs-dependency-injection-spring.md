@@ -1,6 +1,7 @@
 ---
 title: "IoC và Dependency Injection khác nhau thế nào? Bean và ApplicationContext là gì?"
 level: junior
+access: free
 order: 10
 tags: [ioc, di, bean]
 posts: [ioc-va-dependency-injection]

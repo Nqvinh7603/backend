@@ -1,6 +1,7 @@
 ---
 title: "Design a notification system for 16 million messages a day over push, SMS and email?"
 level: senior
+access: pro
 order: 230
 tags: [classic-design, notification, queue, idempotency]
 posts: [thiet-ke-he-thong-thong-bao]

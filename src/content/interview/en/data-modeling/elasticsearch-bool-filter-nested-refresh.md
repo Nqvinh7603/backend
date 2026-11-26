@@ -1,6 +1,7 @@
 ---
 title: "In Elasticsearch, how do must and filter differ, when do you use nested, and why isn't a new document searchable immediately?"
 level: mid
+access: pro
 order: 1180
 tags: [elasticsearch, query, mapping]
 posts: [elasticsearch-indexing-co-ban]

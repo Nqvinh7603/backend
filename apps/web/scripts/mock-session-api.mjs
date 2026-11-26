@@ -5,7 +5,11 @@
 //   GET  /api/internal/content/status   bản đồ trạng thái nội dung (cần X-Content-Token = CONTENT_TOKEN, mặc định "check-gate")
 //   PUT  /api/internal/content/catalog  nhận danh mục Markdown (chỉ nhớ hash)
 //   POST /__mock/content    đặt các dòng trạng thái [{type, slug, lang, status, featured, publishAt}] (version tăng)
-//   Phiên "valid-admin-…" có quyền content.manage (xem trước mục ẩn).
+//   Phiên "valid-admin-…" có quyền content.manage (xem trước mục ẩn) và bypass Pro; "valid-pro-…" là Pro;
+//   "valid-limit-…" là Pro đã hết hạn mức câu pro hôm nay; mọi phiên "valid-…" khác là MEMBER.
+//   POST /api/internal/pro/views  ghi lượt xem câu pro (cần X-Content-Token): 200 Pro, 429 daily_limit, 403 pro_required
+//   GET  /__mock/views            các lượt đã ghi (check-gate kiểm proxy có ghi trước khi trả trang)
+//   GET  /api/pro/status          gói, giá (kèm ưu đãi), thanh toán đang mở
 // Chạy: node scripts/mock-session-api.mjs [port]   (mặc định 4790)
 import http from "node:http";
 
@@ -27,12 +31,18 @@ function sessionOf(request) {
   return match?.[1];
 }
 const isValid = (session) => Boolean(session) && (session === "e2e" || session.startsWith("valid-"));
+const tierOf = (session) => (session.startsWith("valid-admin") || session.startsWith("valid-pro") || session.startsWith("valid-limit") ? "PRO" : "MEMBER");
+const views = [];
 
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://mock");
   if (url.pathname === "/__mock/content") {
     content = { ...content, revision: content.revision + 1, items: JSON.parse((await readBody(request)) || "[]") };
     response.writeHead(204).end();
+    return;
+  }
+  if (url.pathname === "/__mock/views") {
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(views));
     return;
   }
   if (url.pathname === "/__mock/down" || url.pathname === "/__mock/up") {
@@ -66,12 +76,53 @@ const server = http.createServer(async (request, response) => {
   }
   const session = sessionOf(request);
   if (url.pathname === "/api/auth/session") {
-    response.writeHead(isValid(session) ? 204 : 401, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(isValid(session) ? undefined : '{"error":"unauthenticated"}');
+    if (!isValid(session)) {
+      response.writeHead(401, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end('{"error":"unauthenticated"}');
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ tier: tierOf(session), bypass: session.startsWith("valid-admin") }));
+    return;
+  }
+  if (url.pathname === "/api/internal/pro/views" && request.method === "POST") {
+    const body = JSON.parse((await readBody(request)) || "{}");
+    if (request.headers["x-content-token"] !== contentToken || !isValid(session)) {
+      response.writeHead(401, { "Content-Type": "application/json" }).end('{"error":"unauthenticated"}');
+      return;
+    }
+    if (tierOf(session) !== "PRO") {
+      response.writeHead(403, { "Content-Type": "application/json" }).end('{"error":"pro_required"}');
+      return;
+    }
+    if (session.startsWith("valid-limit")) {
+      response.writeHead(429, { "Content-Type": "application/json", "Retry-After": "3600" }).end(JSON.stringify({ error: "daily_limit", resetAt: new Date(Date.now() + 3_600_000).toISOString() }));
+      return;
+    }
+    views.push({ session, ...body });
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ allowed: true, count: views.length, limit: 60 }));
+    return;
+  }
+  if (url.pathname === "/api/pro/status" && isValid(session)) {
+    const tier = tierOf(session);
+    response.writeHead(200, { "Content-Type": "application/json" }).end(
+      JSON.stringify({
+        tier,
+        bypass: session.startsWith("valid-admin"),
+        entitlement: tier === "PRO" ? { source: "MANUAL", startsAt: new Date().toISOString(), expiresAt: null } : null,
+        request: null,
+        paymentsEnabled: true,
+        order: null,
+        plans: [
+          { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 100, endsAt: null } },
+          { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, promo: null },
+        ],
+      }),
+    );
     return;
   }
   if (url.pathname === "/api/me" && isValid(session)) {
     const isAdmin = session.startsWith("valid-admin");
-    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ id: 1, email: "member@example.com", name: "Member", role: isAdmin ? { key: "ADMIN", name: "Admin", rank: 80 } : { key: "MEMBER", name: "Member", rank: 10 }, permissions: isAdmin ? ["content.manage"] : [] }));
+    const tier = tierOf(session);
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ id: 1, email: tier === "PRO" ? "pro@example.com" : "member@example.com", name: tier === "PRO" ? "Pro" : "Member", role: isAdmin ? { key: "ADMIN", name: "Admin", rank: 80 } : { key: "MEMBER", name: "Member", rank: 10 }, permissions: isAdmin ? ["content.manage", "members.approve"] : [], tier, bypass: isAdmin, proExpiresAt: null }));
     return;
   }
   response.writeHead(401, { "Content-Type": "application/json" }).end('{"error":"unauthenticated"}');

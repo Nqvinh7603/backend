@@ -12,7 +12,11 @@
 //   node scripts/mock-session-api.mjs 4790 &
 //   API_ORIGIN=http://127.0.0.1:4790 CONTENT_TOKEN=check-gate npx next start -p 4791 &
 //   node scripts/check-gate.mjs --base http://127.0.0.1:4791 --mock http://127.0.0.1:4790
-// Với Spring Boot thật: bỏ --mock, truyền --session <giá trị cookie SESSION của một tài khoản> để lấy chữ mẫu.
+// Với Spring Boot thật: bỏ --mock, truyền --session <giá trị cookie SESSION của một tài khoản> để lấy chữ mẫu,
+// và --pro-session <cookie của một tài khoản Pro> để chạy phần 11 (bí kíp Pro).
+// Phần 11 (cần --mock hoặc --pro-session): câu access "pro" không lộ một chữ đáp án nào cho MEMBER ở mọi kênh (HTML, RSC,
+// biến thể URL, JSON đáp án, Ôn lại, Phỏng vấn thử, Đã lưu, chỉ mục tìm kiếm, sitemap), Pro đọc được và lượt xem được ghi
+// trước khi trả trang, prefetch không được đáp án cũng không bị tính, hết hạn mức thì 429; câu "free" thì MEMBER đọc đủ.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -380,6 +384,10 @@ async function main() {
   if (mock) await checkContentStatus(publicPages);
   else warnings.push("no --mock: content status checks skipped");
 
+  // 11. Bí kíp Pro (chạy trước phần 10: phần 10 kết thúc bằng quét file đồng bộ).
+  if (mock || args["pro-session"]) await checkProContent(publicBodies.join("\n"));
+  else warnings.push("no --mock / --pro-session: Pro content checks skipped");
+
   // 10. Test ẩn của bài tập code: không một dòng đặc trưng nào nằm trong bản build, file tĩnh hay JSON công khai.
   const hidden = hiddenTestMarkers();
   expect(hidden.length >= 4, `too few hidden-test markers (${hidden.length}); is apps/api/src/main/resources/exercises there?`);
@@ -464,7 +472,8 @@ async function checkContentStatus(publicPages) {
   // Chữ mẫu lấy khi cả ba còn công khai.
   const hiddenPage = await request(`/posts/${hidden}/`);
   const membersPage = await request(`/posts/${members}/`);
-  const questionPage = question ? await request(`/interview/${question.topic}/${question.slug}/`, { headers: member }) : null;
+  // Chữ mẫu của câu lấy bằng phiên Pro (câu access pro thì MEMBER chỉ nhận trang khoá, không có đáp án để làm mẫu).
+  const questionPage = question ? await request(`/interview/${question.topic}/${question.slug}/`, { headers: sessionCookie(`valid-pro-content-${Date.now()}`) }) : null;
   expect(hiddenPage.status === 200 && membersPage.status === 200, `content: sample posts should start public (${hiddenPage.status}, ${membersPage.status})`);
   const hiddenTitle = hiddenPage.body.match(/<h1[^>]*>([^<]+)<\/h1>/)?.[1] ?? hidden;
   const hiddenMarkers = [...bodyMarkers(hiddenPage.body), hiddenTitle];
@@ -555,6 +564,141 @@ async function checkContentStatus(publicPages) {
   const guestBack = await request(`/posts/${members}/`, { follow: 0 });
   expect(guestBack.status === 200, `content: members-only post should be public again, got ${guestBack.status}`);
   console.log(`content: visible again after ${back} ms`);
+}
+
+// Câu mẫu theo cờ access trong frontmatter (bản vi): vài câu pro rải ở nhiều chủ đề, một câu free.
+function sampleByAccess() {
+  const dir = path.join(webDir, "../../src/content/interview/vi");
+  const pro = [];
+  let free = null;
+  for (const topic of fs.readdirSync(dir).sort()) {
+    if (!fs.statSync(path.join(dir, topic)).isDirectory()) continue;
+    const files = fs.readdirSync(path.join(dir, topic)).filter((name) => /^[^_].*\.md$/.test(name)).sort();
+    for (const file of files) {
+      const access = fs.readFileSync(path.join(dir, topic, file), "utf8").match(/^access:\s*(\w+)/m)?.[1];
+      const item = { topic, slug: file.replace(/\.md$/, "") };
+      if (access === "pro" && pro.filter((entry) => entry.topic === topic).length < 1 && pro.length < 4) pro.push(item);
+      if (access === "free" && !free) free = item;
+    }
+  }
+  return { pro, free };
+}
+
+async function checkProContent(publicText) {
+  let ipSeq = 0;
+  const request = (url, options = {}) => requestRaw(url, { ...options, headers: { "cf-connecting-ip": `198.19.${Math.floor(ipSeq / 250) % 250}.${ipSeq++ % 250}:${runIp}`, ...(options.headers ?? {}) } });
+  const member = sessionCookie(memberSession);
+  const pro = sessionCookie(args["pro-session"] ?? `valid-pro-${Date.now()}`);
+  const limited = sessionCookie(`valid-limit-${Date.now()}`);
+  const { pro: samples, free } = sampleByAccess();
+  expect(samples.length >= 2 && free, `pro: need sample pro and free questions (got ${samples.length} pro, free=${Boolean(free)})`);
+  const proseMarkers = (html) => [...new Set([...html.matchAll(/<div class="prose[^"]*"[^>]*>([\s\S]*?)<\/div>/g)].flatMap((match) => textChunks(match[1])))].filter((text) => text.length >= 32 && !publicText.includes(text));
+  const jsonMarkers = (body) => {
+    try {
+      const answer = JSON.parse(body);
+      return [...new Set([answer.short, answer.details, answer.tips].filter(Boolean).flatMap((html) => textChunks(html)))].filter((text) => text.length >= 32 && !publicText.includes(text));
+    } catch {
+      return [];
+    }
+  };
+  const viewsBefore = mock ? (await (await fetch(new URL("/__mock/views", mock))).json()).length : 0;
+
+  // 11a. Pro đọc được câu pro (trang + JSON), trong vùng bảo vệ; lấy chữ mẫu từ chính đáp án.
+  const markersOf = new Map();
+  for (const item of samples) {
+    const page = `/interview/${item.topic}/${item.slug}/`;
+    const full = await request(page, { headers: pro, follow: 0 });
+    expect(full.status === 200, `pro: Pro should read ${page}, got ${full.status}`);
+    expect(/data-protected-answer/.test(full.body), `pro: ${page} should wrap the answer in the protected area (watermark, copy block)`);
+    expect(/no-store/.test(String(full.headers["cache-control"])), `pro: ${page} must be no-store for Pro`);
+    const json = await request(`/interview/answers/${item.topic}/${item.slug}/`, { headers: pro, follow: 0 });
+    expect(json.status === 200 && /json/.test(String(json.headers["content-type"])), `pro: Pro should get the answer JSON of ${item.slug}, got ${json.status}`);
+    const markers = [...new Set([...proseMarkers(full.body), ...jsonMarkers(json.body)])].slice(0, 10);
+    expect(markers.length >= 2, `pro: too few answer markers on ${page} (${markers.length})`);
+    markersOf.set(item, markers);
+  }
+  const allMarkers = [...markersOf.values()].flat();
+  console.log(`pro: ${samples.length} pro questions, ${allMarkers.length} answer markers (e.g. ${JSON.stringify(allMarkers.slice(0, 2))})`);
+  if (mock) {
+    const recorded = (await (await fetch(new URL("/__mock/views", mock))).json()).slice(viewsBefore);
+    for (const item of samples) expect(recorded.some((view) => view.question === `${item.topic}/${item.slug}`), `pro: the view of ${item.slug} should be recorded at the API before the page is served`);
+  }
+
+  // 11b. MEMBER: trang khoá (chỉ tên câu + bảng mời Pro), không một chữ đáp án ở mọi biến thể URL / header / kênh JSON.
+  for (const item of samples) {
+    const page = `/interview/${item.topic}/${item.slug}/`;
+    const markers = markersOf.get(item);
+    const locked = await request(page, { headers: member, follow: 0 });
+    expect(locked.status === 200 && /pro-lock-question/.test(locked.body), `pro: MEMBER should get the locked page at ${page}, got ${locked.status}`);
+    expect(!/data-protected-answer/.test(locked.body) && !/answer-short/.test(locked.body), `pro: the locked page ${page} must not contain any answer area`);
+    const urls = [...variants(page, null), `/interview/${item.topic}/${item.slug}/locked/`, `/en/interview/${item.topic}/${item.slug}/locked/`, `/interview/answers/${item.topic}/${item.slug}/`, `/en/interview/answers/${item.topic}/${item.slug}/`, `/interview/answers/${item.topic}/`, `/en/interview/answers/${item.topic}/`, `/interview/${item.topic}/`];
+    for (const url of urls) {
+      for (const tricks of [{}, { RSC: "1" }, { RSC: "1", "Next-Router-Prefetch": "1" }, { RSC: "1", "Next-Router-Segment-Prefetch": "/_full" }, { "Sec-Purpose": "prefetch" }]) {
+        const res = await request(url, { headers: { ...member, ...tricks } });
+        const hit = leaked(res.body, markers);
+        expect(!hit, `pro LEAK to MEMBER ${url} ${JSON.stringify(tricks)} → ${res.status}: "${hit}"`);
+      }
+    }
+    const json = await request(`/interview/answers/${item.topic}/${item.slug}/`, { headers: member, follow: 0 });
+    expect(json.status === 403 && /pro_required/.test(json.body), `pro: MEMBER answer JSON should be 403 pro_required, got ${json.status}`);
+    const topicJson = await request(`/interview/answers/${item.topic}/`, { headers: member });
+    expect(!topicJson.body.includes(`"kb-${item.slug}"`), `pro: topic answers JSON lists the pro question ${item.slug}`);
+    const direct = await request(`/interview/${item.topic}/${item.slug}/locked/`, { headers: pro, follow: 0 });
+    expect([301, 308].includes(direct.status) && String(direct.headers.location).endsWith(`/interview/${item.topic}/${item.slug}/`), `pro: the locked URL should redirect to the canonical one, got ${direct.status} ${direct.headers.location}`);
+  }
+  for (const url of ["/interview/", "/interview/review/", "/interview/mock/", "/me/saved/", "/me/saved/questions/", "/me/pro/", "/search/questions/", "/en/search/questions/", "/sitemap.xml"]) {
+    const res = await request(url, { headers: member });
+    const hit = leaked(res.body, allMarkers);
+    expect(!hit, `pro LEAK to MEMBER at ${url}: "${hit}"`);
+  }
+  for (const [who, cookie] of Object.entries(identities)) {
+    for (const item of samples) {
+      const res = await request(`/interview/${item.topic}/${item.slug}/`, { headers: cookie });
+      expect(!leaked(res.body, markersOf.get(item)), `pro LEAK to ${who} at /interview/${item.topic}/${item.slug}/`);
+    }
+  }
+
+  // 11c. Phỏng vấn thử: MEMBER thấy bảng mời Pro; Pro dùng được.
+  const mockMember = await request("/interview/mock/", { headers: member, follow: 0 });
+  expect(mockMember.status === 200 && /pro-lock-mock/.test(mockMember.body), `pro: MEMBER should see the Pro panel on /interview/mock/, got ${mockMember.status}`);
+  const mockPro = await request("/interview/mock/", { headers: pro, follow: 0 });
+  expect(mockPro.status === 200 && !/pro-lock-mock/.test(mockPro.body), `pro: Pro should get the mock interview, got ${mockPro.status}`);
+
+  // 11d. Prefetch suy đoán của trình duyệt (Sec-Purpose) với Pro: 204 rỗng, không bị tính (header prefetch của router Next
+  // bị Next bỏ trước proxy, nên các Link tới trang câu hỏi tắt prefetch); hết hạn mức: trang 429, không có đáp án.
+  const first = samples[0];
+  const before = mock ? (await (await fetch(new URL("/__mock/views", mock))).json()).length : 0;
+  const prefetchSession = sessionCookie(`valid-pro-prefetch-${Date.now()}`);
+  const prefetch = await request(`/interview/${first.topic}/${first.slug}/`, { headers: { ...(mock ? prefetchSession : pro), "Sec-Purpose": "prefetch" }, follow: 0 });
+  expect(prefetch.status === 204 && !leaked(prefetch.body, allMarkers), `pro: a Pro prefetch should be an empty 204, got ${prefetch.status}`);
+  if (mock) {
+    const after = (await (await fetch(new URL("/__mock/views", mock))).json()).length;
+    expect(after === before, "pro: a prefetch must not be counted as a view");
+    const limit = await request(`/interview/${first.topic}/${first.slug}/`, { headers: limited, follow: 0 });
+    expect(limit.status === 429 && /<html/.test(limit.body) && !leaked(limit.body, allMarkers), `pro: over the daily limit should be a friendly 429 page without the answer, got ${limit.status}`);
+    const limitJson = await request(`/interview/answers/${first.topic}/${first.slug}/`, { headers: limited, follow: 0 });
+    expect(limitJson.status === 429 && !leaked(limitJson.body, allMarkers), `pro: over the limit the answer JSON should be 429, got ${limitJson.status}`);
+  }
+
+  // 11e. Câu free: MEMBER đọc đủ, không bị tính, không có vùng bảo vệ.
+  if (free) {
+    const page = `/interview/${free.topic}/${free.slug}/`;
+    const asPro = await request(page, { headers: pro });
+    const markers = proseMarkers(asPro.body).slice(0, 4);
+    const asMember = await request(page, { headers: member, follow: 0 });
+    expect(asMember.status === 200 && markers.length > 0 && markers.every((text) => asMember.body.includes(text)), `pro: MEMBER should read the free question ${page} in full`);
+    expect(!/data-protected-answer/.test(asMember.body), `pro: free answers must not get the watermark / copy block`);
+    if (mock) {
+      const recorded = (await (await fetch(new URL("/__mock/views", mock))).json()).filter((view) => view.question === `${free.topic}/${free.slug}`);
+      expect(recorded.length === 0, "pro: free questions must not be counted");
+    }
+  }
+
+  // 11f. Chuỗi VietQR / số tài khoản không nằm trong trang nào (chỉ có trong câu trả lời API của chính chủ đơn).
+  for (const url of ["/", "/terms/", "/privacy/", "/me/pro/", "/en/me/pro/", "/interview/"]) {
+    const res = await request(url, { headers: member });
+    expect(!/A000000727|000201010211|0010A0000007/.test(res.body), `pro: a VietQR payload appears in ${url}`);
+  }
 }
 
 main().catch((error) => {

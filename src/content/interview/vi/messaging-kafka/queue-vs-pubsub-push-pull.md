@@ -1,6 +1,7 @@
 ---
 title: "Queue (point-to-point) và pub/sub khác nhau thế nào? Push và pull? Event, command khác nhau ra sao?"
 level: junior
+access: free
 order: 20
 tags: [queue, pub-sub, messaging-patterns]
 posts: [message-broker-va-cach-chon]

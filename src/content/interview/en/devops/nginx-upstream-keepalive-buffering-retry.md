@@ -1,6 +1,7 @@
 ---
 title: "Configuring Nginx upstreams for production: what matters for keepalive, buffering, retries and DNS?"
 level: senior
+access: pro
 order: 220
 tags: [nginx, load-balancing, performance]
 posts: [reverse-proxy-nginx-routing]

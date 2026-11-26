@@ -1,6 +1,7 @@
 ---
 title: "How do readiness, liveness and startup probes differ? How do you configure them for Spring Boot?"
 level: junior
+access: pro
 order: 80
 tags: [kubernetes, probes, actuator]
 posts: [chien-luoc-deploy-rolling-blue-green-canary, kubernetes-cho-backend-dev]

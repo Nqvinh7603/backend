@@ -1,6 +1,7 @@
 ---
 title: "Optimistic và pessimistic locking khác nhau thế nào? Khi nào dùng cái nào?"
 level: mid
+access: pro
 order: 80
 tags: [optimistic-locking, pessimistic-locking, concurrency]
 posts: [optimistic-va-pessimistic-locking, transaction-isolation-locking, orm-va-jpa-phan-2]

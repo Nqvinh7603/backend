@@ -1,6 +1,7 @@
 ---
 title: "Functional interface là gì? Lambda và method reference dùng khi nào?"
 level: junior
+access: free
 order: 1010
 tags: [lambda, functional-interface]
 posts: [lambda-va-stream-api]

@@ -1,6 +1,7 @@
 ---
 title: "Đo và giảm độ phức tạp của code thế nào? DRY có phải lúc nào cũng đúng?"
 level: mid
+access: pro
 order: 250
 tags: [clean-code, complexity, dry]
 posts: [clean-code-dat-ten-ham-va-luong-dieu-khien]

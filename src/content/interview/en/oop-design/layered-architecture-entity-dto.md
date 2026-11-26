@@ -1,6 +1,7 @@
 ---
 title: "What is layered architecture, and why shouldn't you return JPA entities directly from an API?"
 level: junior
+access: free
 order: 280
 tags: [architecture, layered, dto]
 posts: [kien-truc-layered-hexagonal-clean, ddd-va-cau-truc-package]

@@ -1,6 +1,7 @@
 ---
 title: "Wrapper class và autoboxing là gì? Vì sao Integer a = 128, b = 128 thì a == b lại false?"
 level: junior
+access: free
 order: 80
 tags: [wrapper, autoboxing]
 posts: [wrapper-bigdecimal-va-string, bien-va-kieu-du-lieu-java, toan-tu-va-re-nhanh-java]

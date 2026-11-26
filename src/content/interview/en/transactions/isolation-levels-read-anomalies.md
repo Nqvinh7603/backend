@@ -1,6 +1,7 @@
 ---
 title: "Which anomalies does each isolation level prevent: dirty, non-repeatable and phantom reads?"
 level: junior
+access: free
 order: 20
 tags: [isolation, anomalies, mysql, postgresql]
 posts: [transaction-isolation-locking, transaction-gay-hai-va-cach-tim]

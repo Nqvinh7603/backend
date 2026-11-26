@@ -1,6 +1,7 @@
 ---
 title: "What problem does the Observer pattern solve, and what pitfalls must a publisher avoid?"
 level: mid
+access: pro
 order: 220
 tags: [observer, behavioral-pattern, concurrency]
 posts: [observer-pattern-va-spring-event]

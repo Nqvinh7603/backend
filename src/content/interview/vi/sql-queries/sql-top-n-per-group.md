@@ -1,6 +1,7 @@
 ---
 title: "Lấy 3 đơn mới nhất của mỗi khách hàng (top-N mỗi nhóm) thế nào?"
 level: mid
+access: free
 order: 180
 tags: [sql-interview, window-function, lateral]
 posts: [cte-de-quy-window-function-va-bang-tam]

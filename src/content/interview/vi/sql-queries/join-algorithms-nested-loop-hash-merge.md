@@ -1,6 +1,7 @@
 ---
 title: "Database có những thuật toán join nào (nested loop, hash, merge), và khi nào dùng cái nào?"
 level: mid
+access: pro
 order: 500
 tags: [join, query-execution, explain]
 posts: [join-algorithm-va-partition, database-erd-join-group-by]

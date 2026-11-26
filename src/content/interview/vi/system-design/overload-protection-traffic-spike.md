@@ -1,6 +1,7 @@
 ---
 title: "Traffic sắp tăng gấp 10 lần đợt sale, bạn chuẩn bị và chống quá tải thế nào?"
 level: senior
+access: pro
 order: 140
 tags: [scalability, resilience, load-shedding]
 posts: [nguyen-tac-scalability-performance-availability, giai-quyet-van-de-va-trade-off]

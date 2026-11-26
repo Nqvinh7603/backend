@@ -1,6 +1,7 @@
 ---
 title: "What are the NULL pitfalls in SQL, and why can NOT IN return nothing?"
 level: mid
+access: free
 order: 140
 tags: [null, sql-basics]
 posts: [database, bai-tap-sql-e-learning]

@@ -1,6 +1,7 @@
 ---
 title: "Derived query, @Query/JPQL và @Modifying trong Spring Data JPA dùng khi nào?"
 level: mid
+access: free
 order: 120
 tags: [spring-data-jpa, jpql, query]
 posts: [orm-va-jpa-phan-2, orm-va-jpa]

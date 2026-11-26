@@ -1,6 +1,7 @@
 ---
 title: "How do you design a schema for multi-language content?"
 level: junior
+access: free
 order: 1050
 tags: [data-modeling, i18n]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich]

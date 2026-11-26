@@ -1,6 +1,7 @@
 ---
 title: "To filter by another table, use EXISTS, IN or JOIN? Are correlated subqueries always slow?"
 level: mid
+access: pro
 order: 160
 tags: [subquery, join, performance]
 posts: [join-algorithm-va-partition, cte-de-quy-window-function-va-bang-tam]

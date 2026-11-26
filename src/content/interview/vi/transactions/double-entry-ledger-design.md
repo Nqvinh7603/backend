@@ -1,6 +1,7 @@
 ---
 title: "Thiết kế sổ cái ghi kép (double-entry ledger) cho hệ thống thanh toán/đặt vé thế nào?"
 level: senior
+access: pro
 order: 180
 tags: [ledger, money, data-modeling]
 posts: [dat-ve-may-bay-booking-ledger-lich-su]

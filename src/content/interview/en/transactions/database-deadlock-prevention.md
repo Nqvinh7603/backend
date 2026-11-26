@@ -1,6 +1,7 @@
 ---
 title: "What is a database deadlock, and how do you prevent and handle it?"
 level: mid
+access: pro
 order: 70
 tags: [deadlock, locking]
 posts: [transaction-isolation-locking, dat-ve-may-bay-giu-ghe-dong-thoi, optimistic-va-pessimistic-locking]

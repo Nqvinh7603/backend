@@ -1,6 +1,7 @@
 ---
 title: "Tách một monolith đang chạy production sang microservices, bạn làm từng bước thế nào?"
 level: senior
+access: pro
 order: 230
 tags: [microservices, migration, strangler-fig]
 posts: [microservices-ranh-gioi-service]

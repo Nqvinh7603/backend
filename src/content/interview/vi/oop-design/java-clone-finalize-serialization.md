@@ -1,6 +1,7 @@
 ---
 title: "Vì sao nên tránh clone(), finalize() và Java serialization? Dùng gì thay?"
 level: mid
+access: free
 order: 170
 tags: [java, object-lifecycle, serialization]
 posts: [tao-object-static-factory-builder-singleton]

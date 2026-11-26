@@ -1,6 +1,7 @@
 ---
 title: "final, finally và finalize khác nhau thế nào? finally có luôn chạy không?"
 level: junior
+access: free
 order: 120
 tags: [final, exceptions]
 posts: [exception-trong-java, bat-bien-equals-hashcode-va-final]

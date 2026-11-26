@@ -1,6 +1,7 @@
 ---
 title: "How do you know which NFR matters most? How does an e-wallet differ from a social network?"
 level: mid
+access: pro
 order: 30
 tags: [nfr, requirements, trade-off]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau]

@@ -1,6 +1,7 @@
 ---
 title: "Which date-time format should an API return, and where do Jackson/JDBC get dates wrong?"
 level: mid
+access: pro
 order: 1090
 tags: [date-time, jackson, api]
 posts: [luu-ngay-gio-trong-database-va-json]

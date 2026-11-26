@@ -1,6 +1,7 @@
 ---
 title: "HTTP và HTTPS khác nhau thế nào, TLS handshake diễn ra ra sao?"
 level: junior
+access: free
 order: 20
 tags: [https, tls, security]
 posts: [web-va-rest-api, mang-may-tinh-cho-backend-tcp-dns-tls]

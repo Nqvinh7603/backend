@@ -1,6 +1,7 @@
 ---
 title: "What is primary–replica replication, and what bugs does replication lag cause?"
 level: junior
+access: pro
 order: 1020
 tags: [replication, replica-lag]
 posts: [replication-primary-replica-va-tach-doc-ghi]

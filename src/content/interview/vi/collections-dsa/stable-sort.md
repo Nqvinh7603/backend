@@ -1,6 +1,7 @@
 ---
 title: "Thuật toán sắp xếp ổn định (stable) là gì, và khi nào điều đó quan trọng?"
 level: junior
+access: free
 order: 90
 tags: [sorting, algorithms]
 posts: [thuat-toan-co-ban, bai-tap-de-quy-va-sap-xep]

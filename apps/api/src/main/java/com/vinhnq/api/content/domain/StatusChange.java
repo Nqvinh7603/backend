@@ -9,7 +9,7 @@ import java.util.Map;
 
 /** The same change applied to many items (bulk action) in one language scope. */
 public record StatusChange(List<ContentKey> items, String lang, Field<Visibility> status, Field<Boolean> featured,
-		Field<Instant> publishAt) {
+		Field<Instant> publishAt, Field<Access> access) {
 
 	public static final int MAX_ITEMS = 200;
 
@@ -19,11 +19,17 @@ public record StatusChange(List<ContentKey> items, String lang, Field<Visibility
 		status = status == null ? Field.keep() : status;
 		featured = featured == null ? Field.keep() : featured;
 		publishAt = publishAt == null ? Field.keep() : publishAt;
-		ContentRules.check(items, status, featured, publishAt);
+		access = access == null ? Field.keep() : access;
+		ContentRules.check(items, status, featured, publishAt, access);
+	}
+
+	public StatusChange(List<ContentKey> items, String lang, Field<Visibility> status, Field<Boolean> featured,
+			Field<Instant> publishAt) {
+		this(items, lang, status, featured, publishAt, Field.keep());
 	}
 
 	public boolean isEmpty() {
-		return !status.present() && !featured.present() && !publishAt.present();
+		return !status.present() && !featured.present() && !publishAt.present() && !access.present();
 	}
 
 	/** What the audit row records: only the fields this change touched ("inherit" for cleared ones). */
@@ -38,6 +44,9 @@ public record StatusChange(List<ContentKey> items, String lang, Field<Visibility
 		}
 		if (publishAt.present()) {
 			detail.put("publishAt", publishAt.value() == null ? "inherit" : publishAt.value().toString());
+		}
+		if (access.present()) {
+			detail.put("access", access.value() == null ? "inherit" : access.value().key());
 		}
 		return detail;
 	}

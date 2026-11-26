@@ -15,7 +15,7 @@ const map = toStatusMap({
 
 describe("resolveStatus", () => {
   it("given no override or frontmatter, when resolving, then published and not featured", () => {
-    expect(resolveStatus(EMPTY_STATUS_MAP, "post", "x", "vi", {}, NOW)).toEqual({ status: "published", featured: false, publishAt: undefined, scheduled: false });
+    expect(resolveStatus(EMPTY_STATUS_MAP, "post", "x", "vi", {}, NOW)).toEqual({ status: "published", featured: false, publishAt: undefined, scheduled: false, access: "free" });
   });
 
   it("given a shared hidden row and an English override, when resolving each language, then the language row wins field by field", () => {
@@ -62,4 +62,28 @@ it("duePublishCount grows as schedules fall due", () => {
 
 it("featuredFirst keeps the order of the rest", () => {
   expect(featuredFirst([{ id: 1 }, { id: 2, featured: true }, { id: 3 }]).map((item) => item.id)).toEqual([2, 1, 3]);
+});
+
+describe("question access", () => {
+  const NOW_ = Date.parse("2026-11-26T00:00:00Z");
+  it("given no frontmatter access and no override, then pro (fail closed)", () => {
+    expect(resolveStatus(EMPTY_STATUS_MAP, "question", "q", "vi", {}, NOW_).access).toBe("pro");
+  });
+
+  it("given frontmatter access free, then free; a shared override wins; a language row wins over shared", () => {
+    expect(resolveStatus(EMPTY_STATUS_MAP, "question", "q", "vi", frontmatterStatus({ access: "free" }), NOW_).access).toBe("free");
+    const map = toStatusMap({ version: "1", items: [{ type: "question", slug: "q", lang: "*", access: "pro" }, { type: "question", slug: "q", lang: "en", access: "free" }] });
+    expect(resolveStatus(map, "question", "q", "vi", { access: "free" }, NOW_).access).toBe("pro");
+    expect(resolveStatus(map, "question", "q", "en", { access: "pro" }, NOW_).access).toBe("free");
+  });
+
+  it("given a typo in frontmatter or a bad override value, then ignored", () => {
+    expect(frontmatterStatus({ access: "FREE" }).access).toBeUndefined();
+    const map = toStatusMap({ version: "1", items: [{ type: "question", slug: "q", lang: "*", access: "open" as never }] });
+    expect(resolveStatus(map, "question", "q", "vi", { access: "free" }, NOW_).access).toBe("free");
+  });
+
+  it("posts are always free (the field does not apply)", () => {
+    expect(resolveStatus(EMPTY_STATUS_MAP, "post", "p", "vi", { access: "pro" }, NOW_).access).toBe("free");
+  });
 });

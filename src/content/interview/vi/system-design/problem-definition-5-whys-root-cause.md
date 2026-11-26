@@ -1,6 +1,7 @@
 ---
 title: "Bạn định nghĩa vấn đề và tìm nguyên nhân gốc thế nào (5 Whys, causal diagram)?"
 level: junior
+access: free
 order: 40
 tags: [problem-solving, root-cause]
 posts: [giai-quyet-van-de-va-trade-off]

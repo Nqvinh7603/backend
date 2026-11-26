@@ -1,6 +1,7 @@
 ---
 title: "How do you handle a design disagreement with a colleague? What does disagree and commit mean?"
 level: senior
+access: pro
 order: 40
 tags: [disagreement, communication, trade-off]
 posts: [code-review-bat-dong-va-review-mau, mentoring-cho-senior-engineer]

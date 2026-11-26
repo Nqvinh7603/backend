@@ -1,6 +1,7 @@
 ---
 title: "How do HashSet/HashMap, LinkedHashSet/LinkedHashMap and TreeSet/TreeMap differ, and which do you pick?"
 level: junior
+access: free
 order: 50
 tags: [collections, set, map]
 posts: [java-collections-list-set-map, treemap-comparator-va-iterator, cay-va-heap-cho-phong-van]

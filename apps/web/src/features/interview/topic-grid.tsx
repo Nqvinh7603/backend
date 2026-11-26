@@ -70,7 +70,7 @@ export function TopicGrid({ locale, topics, icons, labels, hero }: { locale: Loc
             <ul className="mt-2 border-y border-border">
               {questionHits.map((hit) => (
                 <li key={hit.href} className="border-b border-border last:border-b-0">
-                  <Link href={hit.href} className="group flex items-center justify-between gap-4 px-1 py-3 text-ui font-medium text-foreground hover:bg-item-hover sm:px-3">
+                  <Link href={hit.href} prefetch={false} className="group flex items-center justify-between gap-4 px-1 py-3 text-ui font-medium text-foreground hover:bg-item-hover sm:px-3">
                     <span className="min-w-0 group-hover:text-primary">{hit.title}</span>
                     <ArrowRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
                   </Link>

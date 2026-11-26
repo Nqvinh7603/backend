@@ -1,6 +1,7 @@
 ---
 title: "Why is Redis fast despite being single-threaded, and is Redis 6+ still single-threaded?"
 level: junior
+access: free
 order: 30
 tags: [redis, performance, threading]
 posts: [redis-ben-trong-vi-sao-nhanh, cache-nhieu-tang-va-bo-dem-quy-mo-lon]

@@ -1,6 +1,7 @@
 ---
 title: "Graceful shutdown trong Spring Boot hoạt động thế nào và cần gì để deploy không rớt request?"
 level: senior
+access: pro
 order: 210
 tags: [graceful-shutdown, deployment, kubernetes]
 posts: [spring-boot-auto-configuration-va-vong-doi]

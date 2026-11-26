@@ -1,6 +1,7 @@
 ---
 title: "How do views and materialized views differ, and what should you watch when using views for access control?"
 level: mid
+access: pro
 order: 1100
 tags: [view, materialized-view, postgresql, mysql]
 posts: [json-ddl-online-kieu-du-lieu-va-view]

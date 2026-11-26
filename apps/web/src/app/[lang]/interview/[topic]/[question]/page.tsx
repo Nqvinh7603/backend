@@ -11,6 +11,7 @@ import { ReaderLayout } from "@/features/interview/reader";
 import { getInterviewTopics, getQuestionPage, getTopic, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
 import { SaveButton } from "@/features/me/save-button";
+import { ProtectedAnswer } from "@/features/pro/protected-answer";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { ShareButton } from "@/features/share/share-button";
 import { isLocale } from "@/lib/i18n";
@@ -46,6 +47,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview/
   };
 }
 
+// Câu access "pro": proxy.ts chỉ trả trang này cho Pro / quản trị (người khác nhận trang khoá ./locked), sau khi đã ghi lượt xem;
+// đáp án được bọc watermark + chặn chép. Câu "free": như cũ, không bọc.
 // Phỏng vấn, tầng 3: một câu hỏi có URL riêng. Trả lời ngắn, giải thích sâu, mẹo trả lời; câu liên quan, bài đọc thêm, câu trước / câu tiếp.
 export default async function QuestionPage({ params }: PageProps<"/[lang]/interview/[topic]/[question]">) {
   const { lang, topic: topicId, question: questionSlug } = await params;
@@ -57,7 +60,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
   const text = strings.reader;
   const href = (slug: string) => questionHref(lang, topic.id, slug);
   // Chỉ id, slug, tên, cấp xuống trình duyệt (không tag): gói RSC của trang nhỏ.
-  const items = data.items.map(({ id, slug, title, level }) => ({ id, slug, title, level, href: href(slug) }));
+  const items = data.items.map(({ id, slug, title, level, access }) => ({ id, slug, title, level, access, href: href(slug) }));
   const prev = data.items[index - 1];
   const next = data.items[index + 1];
   const shareUrl = absoluteUrl(href(question.slug));
@@ -80,7 +83,17 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
           <CommentCount locale={lang} target={commentTarget("question", question.id)} />
         </div>
         <div className="mt-6 border-t border-border pt-6">
-          {hasAnswer ? <AnswerHtml answer={answer} labels={{ short: text.short, details: text.details, tips: text.tips }} /> : <p className="text-ui text-muted-foreground">{text.noAnswer}</p>}
+          {hasAnswer ? (
+            question.access === "pro" ? (
+              <ProtectedAnswer locale={lang}>
+                <AnswerHtml answer={answer} labels={{ short: text.short, details: text.details, tips: text.tips }} />
+              </ProtectedAnswer>
+            ) : (
+              <AnswerHtml answer={answer} labels={{ short: text.short, details: text.details, tips: text.tips }} />
+            )
+          ) : (
+            <p className="text-ui text-muted-foreground">{text.noAnswer}</p>
+          )}
         </div>
         {(data.related.length > 0 || data.posts.length > 0) && (
           <div className="mt-8 grid gap-6 sm:grid-cols-2">
@@ -90,7 +103,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
                 <ul className="mt-2 border-t border-border">
                   {data.related.map((link) => (
                     <li key={link.href} className="border-b border-border">
-                      <Link href={link.href} className="block py-2.5 text-ui leading-[22px] text-foreground hover:text-primary">
+                      <Link href={link.href} prefetch={false} className="block py-2.5 text-ui leading-[22px] text-foreground hover:text-primary">
                         {link.title}
                       </Link>
                     </li>
@@ -117,7 +130,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
         )}
         <nav aria-label={text.list} className="mt-8 grid grid-cols-2 border-y border-border">
           {prev ? (
-            <Link href={href(prev.slug)} rel="prev" className="group flex flex-col gap-0.5 py-4 pr-4 transition-colors hover:bg-item-hover sm:px-3">
+            <Link href={href(prev.slug)} prefetch={false} rel="prev" className="group flex flex-col gap-0.5 py-4 pr-4 transition-colors hover:bg-item-hover sm:px-3">
               <span className="flex items-center gap-1.5 text-meta text-muted-foreground">
                 <ArrowLeft className="size-3.5" />
                 {text.prev}
@@ -128,7 +141,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
             <span />
           )}
           {next || nextTopic ? (
-            <Link href={next ? href(next.slug) : questionHref(lang, nextTopic!.id)} rel="next" className="group flex flex-col items-end gap-0.5 border-l border-border py-4 pl-4 text-right transition-colors hover:bg-item-hover sm:px-3">
+            <Link href={next ? href(next.slug) : questionHref(lang, nextTopic!.id)} prefetch={false} rel="next" className="group flex flex-col items-end gap-0.5 border-l border-border py-4 pl-4 text-right transition-colors hover:bg-item-hover sm:px-3">
               <span className="flex items-center gap-1.5 text-meta text-muted-foreground">
                 {next ? text.next : text.nextTopic}
                 <ArrowRight className="size-3.5" />

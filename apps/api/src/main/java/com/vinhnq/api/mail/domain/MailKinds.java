@@ -11,6 +11,22 @@ public final class MailKinds {
 
 	public static final String NEW_POST = "new_post";
 
+	public static final String PRO_REQUEST_ADMIN = "pro_request_admin";
+
+	public static final String PRO_PAYMENT_CLAIMED = "pro_payment_claimed";
+
+	public static final String PRO_DIGEST = "pro_digest";
+
+	public static final String PRO_APPROVED = "pro_approved";
+
+	public static final String PRO_REJECTED = "pro_rejected";
+
+	public static final String PRO_REVOKED = "pro_revoked";
+
+	public static final String PRO_EXPIRING = "pro_expiring";
+
+	public static final String PRO_PAYMENT_CONFIRMED = "pro_payment_confirmed";
+
 	private MailKinds() {
 	}
 

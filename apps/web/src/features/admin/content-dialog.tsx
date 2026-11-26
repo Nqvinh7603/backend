@@ -10,7 +10,7 @@ import { api } from "@/features/api/client";
 import { VISIBILITIES, type Visibility } from "@/features/content/status";
 import type { Locale } from "@/lib/i18n";
 import { contentStrings } from "./content-strings";
-import type { ContentRow, ContentStatusChange } from "./content-types";
+import { ACCESSES, rowAccess, type Access, type ContentRow, type ContentStatusChange } from "./content-types";
 import { errorMessage } from "./use-resource";
 
 const INHERIT = "inherit";
@@ -28,6 +28,8 @@ export function ContentDialog({ locale, row, onClose, onSaved }: { locale: Local
   const [status, setStatus] = useState<string>(row.shared?.status ?? INHERIT);
   const [featured, setFeatured] = useState<string>(row.shared?.featured == null ? INHERIT : row.shared.featured ? "on" : "off");
   const [publishAt, setPublishAt] = useState(toLocalInput(row.shared?.publishAt));
+  const access0 = rowAccess(row);
+  const [access, setAccess] = useState<string>(access0.override ?? INHERIT);
   const [vi, setVi] = useState<string>(row.languages.vi?.status ?? INHERIT);
   const [en, setEn] = useState<string>(row.languages.en?.status ?? INHERIT);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +48,8 @@ export function ContentDialog({ locale, row, onClose, onSaved }: { locale: Local
     const items = [{ type: row.type, slug: row.slug }];
     const shared: ContentStatusChange = { status: status as Visibility | "inherit", publishAt: publishAt ? new Date(publishAt).toISOString() : INHERIT };
     if (row.type === "post") shared.featured = featured === INHERIT ? INHERIT : featured === "on";
+    // Quyền truy cập đi cùng lệnh đổi trạng thái chung (lang "*"), y như status / featured; chỉ gửi khi đổi.
+    if (row.type === "question" && access !== (access0.override ?? INHERIT)) shared.access = access as Access | "inherit";
     try {
       await api("/admin/content/status", { method: "PUT", body: { items, ...shared } });
       for (const [lang, value, before] of [["vi", vi, row.languages.vi?.status ?? INHERIT], ["en", en, row.languages.en?.status ?? INHERIT]] as const) {
@@ -78,6 +82,11 @@ export function ContentDialog({ locale, row, onClose, onSaved }: { locale: Local
           {row.type === "post" && (
             <Field label={text.featuredLabel}>
               <Choice value={featured} onChange={setFeatured} options={Object.entries(text.featuredOptions)} label={text.featuredLabel} />
+            </Field>
+          )}
+          {row.type === "question" && (
+            <Field label={text.accessLabel} hint={text.accessHint}>
+              <Choice value={access} onChange={setAccess} options={[[INHERIT, text.accessDefault(text.access[access0.fm])], ...ACCESSES.map((value) => [value, text.access[value]])]} label={text.accessLabel} />
             </Field>
           )}
           <Field label={text.publishAt} hint={text.publishAtHint} htmlFor="content-publish-at">

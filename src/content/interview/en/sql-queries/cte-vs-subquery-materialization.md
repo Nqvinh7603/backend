@@ -1,6 +1,7 @@
 ---
 title: "How does a CTE differ from a subquery, and why can a CTE make a query much slower?"
 level: mid
+access: pro
 order: 210
 tags: [cte, subquery, performance]
 posts: [cte-de-quy-window-function-va-bang-tam]

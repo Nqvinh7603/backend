@@ -1,6 +1,7 @@
 ---
 title: "Khi nào chọn gRPC hoặc GraphQL thay vì REST?"
 level: senior
+access: pro
 order: 200
 tags: [grpc, graphql, rest, protobuf]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, thiet-ke-rest-api-spring-boot, thiet-ke-rest-api-nang-cao]

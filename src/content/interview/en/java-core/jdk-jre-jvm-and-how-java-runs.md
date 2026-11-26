@@ -1,6 +1,7 @@
 ---
 title: "What is the difference between JDK, JRE and JVM? How does a Java program go from source to main?"
 level: junior
+access: free
 order: 10
 tags: [jvm, jdk, basics]
 posts: [java-co-ban, hello-world-va-ba-loai-loi-java]

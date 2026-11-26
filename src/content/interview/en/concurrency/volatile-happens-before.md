@@ -1,6 +1,7 @@
 ---
 title: "What does volatile guarantee? What are happens-before and safe publication?"
 level: senior
+access: pro
 order: 140
 tags: [jmm, volatile, happens-before]
 posts: [race-condition-volatile-deadlock]

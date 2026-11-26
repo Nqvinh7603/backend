@@ -44,7 +44,7 @@ export function TopicQuestions({ items, labels }: { items: TopicQuestion[]; labe
       <ol className="mt-4 border-t border-border">
         {visible.map(({ item, number, isDone }) => (
           <li key={item.slug} className="border-b border-border">
-            <Link href={item.href} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-4 transition-colors hover:bg-item-hover sm:px-2">
+            <Link href={item.href} prefetch={false} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-4 transition-colors hover:bg-item-hover sm:px-2">
               <span className="pt-0.5 text-ui text-muted-foreground tabular-nums">{number}.</span>
               <span className="min-w-0">
                 <span className="block text-item text-pretty text-foreground group-hover:text-primary">{item.title}</span>

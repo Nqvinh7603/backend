@@ -1,6 +1,7 @@
 ---
 title: "How do open and closed workload models differ in load testing, and what is coordinated omission?"
 level: mid
+access: pro
 order: 100
 tags: [load-test, workload-model, latency]
 posts: [performance-test-load-stress-soak]

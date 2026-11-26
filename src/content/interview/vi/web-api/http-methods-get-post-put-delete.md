@@ -1,6 +1,7 @@
 ---
 title: "Các HTTP method GET, POST, PUT, PATCH, DELETE dùng khi nào?"
 level: junior
+access: free
 order: 30
 tags: [http, rest, methods]
 posts: [web-va-rest-api, pet-project-api-va-trien-khai, rest-api-async-job-va-idempotency-key]

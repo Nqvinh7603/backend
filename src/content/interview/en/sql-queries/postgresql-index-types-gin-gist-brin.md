@@ -1,6 +1,7 @@
 ---
 title: "Besides B-tree, what index types does PostgreSQL offer (Hash, GIN, GiST, BRIN), and when?"
 level: senior
+access: pro
 order: 350
 tags: [index, postgresql]
 posts: [explain-analyze-postgres-thuc-hanh]

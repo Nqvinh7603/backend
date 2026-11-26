@@ -1,6 +1,7 @@
 ---
 title: "Container khác máy ảo thế nào?"
 level: junior
+access: free
 order: 40
 tags: [docker, container]
 posts: [docker-cho-spring-boot]

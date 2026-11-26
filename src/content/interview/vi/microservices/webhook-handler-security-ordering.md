@@ -1,6 +1,7 @@
 ---
 title: "Webhook khác polling thế nào, và handler webhook cần chống trùng, giả mạo, lệch thứ tự ra sao?"
 level: mid
+access: pro
 order: 120
 tags: [webhook, integration, idempotency, security]
 posts: [tich-hop-api-ben-thu-ba]

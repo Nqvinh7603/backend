@@ -1,6 +1,7 @@
 ---
 title: "How do the rate limiting algorithms fixed window, sliding window, token bucket and leaky bucket differ?"
 level: mid
+access: free
 order: 130
 tags: [rate-limiting, algorithms]
 posts: [rate-limiting-thuat-toan-va-redis]

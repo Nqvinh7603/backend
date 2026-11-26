@@ -1,6 +1,7 @@
 ---
 title: "How does graceful shutdown work in Spring Boot, and what do you need for deploys that drop no requests?"
 level: senior
+access: pro
 order: 210
 tags: [graceful-shutdown, deployment, kubernetes]
 posts: [spring-boot-auto-configuration-va-vong-doi]

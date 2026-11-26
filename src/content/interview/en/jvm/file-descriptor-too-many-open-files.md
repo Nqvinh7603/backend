@@ -1,6 +1,7 @@
 ---
 title: "What is a file descriptor? How do you investigate \"Too many open files\" at 3 a.m.?"
 level: junior
+access: pro
 order: 20
 tags: [file-descriptor, linux, troubleshooting]
 posts: [io-model-epoll-va-file-descriptor]

@@ -1,6 +1,7 @@
 ---
 title: "Những lỗi nào khi viết Comparator gây bug, như (a, b) -> a - b hay lỗi violates its general contract?"
 level: mid
+access: pro
 order: 160
 tags: [comparator, sorting, treeset]
 posts: [thuat-toan-co-ban-phan-2, treemap-comparator-va-iterator]

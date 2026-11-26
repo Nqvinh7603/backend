@@ -1,6 +1,7 @@
 ---
 title: "How should you handle InterruptedException correctly?"
 level: mid
+access: free
 order: 100
 tags: [interrupt, thread, cancellation]
 posts: [thread-va-concurrency-co-ban]

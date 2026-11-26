@@ -15,6 +15,8 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -65,10 +67,11 @@ class AdminInviteController {
 			@Valid @RequestBody CreateInviteRequest body,
 			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
 		CreatedInvite created = invites.create(currentUser.of(principal), body.email(),
-				roles.resolve(body.roleId(), body.role()), MailLocale.resolve(body.locale(), acceptLanguage));
+				roles.resolve(body.roleId(), body.role()), MailLocale.resolve(body.locale(), acceptLanguage),
+				Boolean.TRUE.equals(body.pro()), body.proDays());
 		Invite invite = created.invite();
 		return new CreatedInviteResponse(invite.id(), invite.email(), invite.role().key(), invite.role().name(),
-				invite.expiresAt(), created.link());
+				invite.expiresAt(), created.link(), invite.grantPro(), invite.proDays());
 	}
 
 	@GetMapping
@@ -101,23 +104,23 @@ class AdminInviteController {
 	 * default from Accept-Language, else Vietnamese.
 	 */
 	record CreateInviteRequest(@NotBlank @Email @Size(max = 320) String email, String role, Long roleId,
-			@Pattern(regexp = "vi|en") String locale) {
+			@Pattern(regexp = "vi|en") String locale, Boolean pro, @Min(1) @Max(3650) Integer proDays) {
 	}
 
 	record CreatedInviteResponse(UUID id, String email, String role, String roleName, Instant expiresAt,
-			String link) {
+			String link, boolean pro, Integer proDays) {
 	}
 
 	record InviteResponse(UUID id, String email, String role, String roleName, InviteStatus status, long invitedBy,
 			String invitedByEmail, Instant createdAt, Instant expiresAt, Instant acceptedAt, Long acceptedBy,
-			Instant revokedAt) {
+			Instant revokedAt, boolean pro, Integer proDays) {
 
 		static InviteResponse from(InviteListItem item, Instant now) {
 			Invite i = item.invite();
 			return new InviteResponse(i.id(), i.email(), i.role() == null ? null : i.role().key(),
 					i.role() == null ? null : i.role().name(), i.status(now), i.invitedBy(),
 					item.invitedByEmail(), i.createdAt(), i.expiresAt(), i.acceptedAt(), i.acceptedBy(),
-					i.revokedAt());
+					i.revokedAt(), i.grantPro(), i.proDays());
 		}
 
 	}

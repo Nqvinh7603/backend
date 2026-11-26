@@ -11,10 +11,14 @@ public final class ContentRules {
 	}
 
 	static void check(List<ContentKey> items, Field<Visibility> status, Field<Boolean> featured,
-			Field<Instant> publishAt) {
+			Field<Instant> publishAt, Field<Access> access) {
 		StatusChange.requireItems(items);
-		if (!status.present() && !featured.present() && !publishAt.present()) {
+		if (!status.present() && !featured.present() && !publishAt.present() && !access.present()) {
 			throw new InvalidInputException("Nothing to change");
+		}
+		// Free / Pro is about interview answers; posts are members-only or public through their status.
+		if (access.present() && items.stream().anyMatch(k -> k.type() != ContentType.QUESTION)) {
+			throw new InvalidInputException("Only questions have an access level (free or pro)");
 		}
 		// Only posts are listed as "featured" (home, library); questions have no such place.
 		if (Boolean.TRUE.equals(featured.value()) && items.stream().anyMatch(k -> k.type() != ContentType.POST)) {
@@ -24,6 +28,11 @@ public final class ContentRules {
 		if (status.value() == Visibility.HIDDEN && publishAt.value() != null) {
 			throw new InvalidInputException("A hidden item cannot be scheduled; choose published or members-only");
 		}
+	}
+
+	/** Effective access of a question: override, else frontmatter, else pro. */
+	public static Access effectiveAccess(Access override, Access frontmatter) {
+		return override != null ? override : frontmatter != null ? frontmatter : Access.DEFAULT;
 	}
 
 	/** Effective status at {@code now}: a future publish time hides the item until then. */

@@ -1,6 +1,7 @@
 ---
 title: "Strategy pattern là gì? Trong Spring bạn chọn strategy theo request thế nào?"
 level: junior
+access: free
 order: 200
 tags: [strategy, behavioral-pattern, spring]
 posts: [design-pattern-qua-refactor]

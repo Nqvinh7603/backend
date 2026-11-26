@@ -68,3 +68,20 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const text = response.status === 204 ? "" : await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }
+
+// Pro (admin): /api/admin/pro/** (quyền members.approve). Mọi danh sách phân trang con trỏ {items, nextCursor}.
+export type ProUser = { id: number; email: string; name?: string; avatarUrl?: string; rank: number };
+export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+export type ProRequest = { id: number; user: ProUser; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decidedByEmail?: string | null; decisionNote?: string | null };
+export type EntitlementSource = "MANUAL" | "INVITE" | "PAYMENT";
+export type ProMember = { id: number; user: ProUser; source: EntitlementSource; startsAt: string; expiresAt?: string | null; grantedByEmail?: string | null; note?: string | null; createdAt: string };
+export type QuestionView = { question: string; level?: string; day: string; firstAt: string; lastAt?: string | null; hits: number; country?: string | null; ipHash?: string | null; sessionHash?: string | null };
+export type ProAlertKind = "LIMIT_HIT" | "MULTI_COUNTRY" | "MULTI_SESSION" | "BURST";
+export type ProAlert = { id: number; user: ProUser; kind: ProAlertKind; day: string; detail?: unknown; createdAt: string; acknowledgedAt?: string | null };
+export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
+export type PaymentOrder = { id: number; code: string; user: ProUser; plan: string; amountVnd: number; months: number; status: OrderStatus; promo?: boolean; createdAt: string; expiresAt: string; claimedAt?: string | null; confirmedAt?: string | null; cancelReason?: string | null };
+export type ProPlan = { code: string; nameVi: string; nameEn: string; priceVnd: number; months: number; active: boolean };
+export type ProPromo = { planCode: string; priceVnd: number; cap: number; endsAt?: string | null; active: boolean; confirmedCount: number; remaining: number };
+export type CursorPage<T> = { items: T[]; nextCursor?: string | null };
+// Lời mời có thể kèm Pro (proDays null = không hết hạn).
+export type ProInvite = Invite & { pro?: boolean; proDays?: number | null };

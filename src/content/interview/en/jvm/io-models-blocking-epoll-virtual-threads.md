@@ -1,6 +1,7 @@
 ---
 title: "Blocking, non-blocking, multiplexed and async I/O: what's the difference? Why does epoll scale better than select?"
 level: mid
+access: pro
 order: 60
 tags: [io, epoll, nio, virtual-threads]
 posts: [io-model-epoll-va-file-descriptor]

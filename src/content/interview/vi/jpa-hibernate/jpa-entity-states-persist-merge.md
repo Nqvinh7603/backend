@@ -1,6 +1,7 @@
 ---
 title: "Entity JPA có những trạng thái nào? persist và merge khác nhau thế nào?"
 level: mid
+access: pro
 order: 40
 tags: [entity-lifecycle, persist, merge]
 posts: [jpa-persistence-context-va-n-plus-1, orm-va-jpa, jpa-anh-xa-e-learning-va-json]

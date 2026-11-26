@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_PREFIXES, hasFileSuffix, isGatedRequest, NEXT_COOKIE, normalizeGatePath, safeNext, SESSION_COOKIE } from "@/features/access/gate";
-import { errorPage } from "@/features/access/server/pages";
+import { classifyProRoute, isPrefetch, type ProRoute } from "@/features/access/pro-gate";
+import { errorPage, limitPage } from "@/features/access/server/pages";
 import { clientIp, createSlidingWindow } from "@/features/access/server/rate-limit";
-import { createSessionChecker } from "@/features/access/server/session-check";
+import { createSessionChecker, type SessionInfo } from "@/features/access/server/session-check";
+import { createViewRecorder } from "@/features/access/server/view-record";
 import { contentApi, fetchSnapshot } from "@/features/content/server/api";
 import { contentTarget, createPreviewAccess } from "@/features/content/server/preview-access";
 import { sourceItems } from "@/features/content/server/source";
@@ -12,6 +14,7 @@ import { mayBeLegacyInterviewPath, resolveLegacyInterviewPath } from "@/features
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
 const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
 const guestViews = createSlidingWindow({ limit: Number(process.env.GUEST_PAGE_LIMIT ?? 120), windowMs: 10 * 60_000 });
+const recordView = createViewRecorder({ origin: process.env.API_ORIGIN ?? "http://localhost:8080", token: contentApi().token });
 const canPreview = createPreviewAccess({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
 // Trạng thái bài / câu hỏi (features/content): mỗi tiến trình tự theo dõi version ở API và tự làm mới cache của mình.
 const selfOrigin = process.env.SELF_ORIGIN ?? `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
@@ -63,7 +66,8 @@ export async function proxy(request: NextRequest) {
 
   // URL phỏng vấn cũ (ba tầng khu vực/bài/câu trước khi tách bộ câu hỏi, chủ đề đã tách): 301 sang URL mới trước cổng
   // đăng nhập, để khách cũng tới đúng địa chỉ mới (rồi mới bị mời đăng nhập như thường).
-  if (mayBeLegacyInterviewPath(pathname)) {
+  // …/<slug>/locked/ (trang khoá gõ thẳng) cũng ba tầng nhưng không phải URL cũ: proxy đưa nó về URL chuẩn ở dưới.
+  if (mayBeLegacyInterviewPath(pathname) && classifyProRoute(normalized)?.kind !== "locked") {
     const target = await resolveLegacyInterviewPath(pathname);
     if (target) return NextResponse.redirect(new URL(`${target}${request.nextUrl.search}`, request.url), 301);
   }
@@ -78,8 +82,10 @@ export async function proxy(request: NextRequest) {
   }
 
   // Phần học và luyện cần một phiên thật: hỏi API (có nhớ vài giây) trước khi trả HTML hay RSC.
+  let session: SessionInfo | null = null;
   if (isGated) {
-    const state = await checkSession(sessionId);
+    session = await checkSession.info(sessionId);
+    const state = session.state;
     if (state === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
     if (state === "invalid") {
       const url = request.nextUrl.clone();
@@ -109,11 +115,48 @@ export async function proxy(request: NextRequest) {
     url.pathname = pathname.slice(3) || "/";
     return NextResponse.redirect(url, 308);
   }
+  // Bí kíp Pro: chọn bản đầy đủ hay bản xem trước theo hạng của phiên (đã kiểm ở trên), sau khi URL đã chuẩn (dấu / cuối).
+  const pro = session?.state === "valid" ? classifyProRoute(normalized) : null;
+  let rewriteTo: string | null = null;
+  if (pro && session) {
+    const decision = await gatePro(request, pro, session, sessionId!, locale);
+    if (decision instanceof Response) return decision;
+    rewriteTo = decision;
+  }
   const url = request.nextUrl.clone();
-  url.pathname = `/vi${pathname}`;
-  const response = isEnglish ? NextResponse.next() : NextResponse.rewrite(url);
+  url.pathname = rewriteTo ?? `/vi${pathname}`;
+  const response = rewriteTo || !isEnglish ? NextResponse.rewrite(url) : NextResponse.next();
   if (isGated || isPreview) for (const [name, value] of Object.entries(MEMBER_HEADERS)) response.headers.set(name, value);
   return response;
+}
+
+const PRO_REQUIRED = { "Content-Type": "application/json", ...MEMBER_HEADERS };
+
+// Trả Response (chặn / chuyển hướng), đường dẫn route để viết lại ngầm (bản khoá), hoặc null (trả route thường).
+//   chưa Pro + câu pro             → /<lang>/interview/<chủ đề>/<slug>/locked/ (cùng URL trên thanh địa chỉ)
+//   chưa Pro + đáp án JSON câu pro → 403 pro_required; chưa Pro + Phỏng vấn thử → /<lang>/interview/mock/locked/
+//   Pro (không bypass) + câu pro   → prefetch: 204 rỗng; mở thật: ghi lượt xem ở API trước (hạn mức ngày), rồi mới trả
+// Câu free: ai đăng nhập cũng nhận bản đầy đủ, không đếm.
+async function gatePro(request: NextRequest, pro: ProRoute, session: SessionInfo, sessionId: string, locale: "vi" | "en"): Promise<Response | string | null> {
+  const isPro = session.tier === "PRO" || session.bypass === true;
+  if (pro.kind === "locked") {
+    return NextResponse.redirect(new URL(`${locale === "en" ? "/en" : ""}/interview/${pro.topic}/${pro.slug}/${request.nextUrl.search}`, request.url), 308);
+  }
+  if (pro.kind === "mock") return isPro ? null : `/${locale}/interview/mock/locked/`;
+  // Cờ truy cập đã tính (frontmatter + ghi đè ở trang quản trị, làm mới vài giây một lần); câu lạ coi như pro.
+  const { access } = await contentWatcher.resolve("question", pro.slug, locale);
+  if (access === "free") return null;
+  const locked = pro.kind === "question" ? `/${locale}/interview/${pro.topic}/${pro.slug}/locked/` : null;
+  const denied = () => (locked ?? NextResponse.json({ error: "pro_required" }, { status: 403, headers: PRO_REQUIRED }));
+  if (!isPro) return denied();
+  if (session.bypass) return null;
+  if (isPrefetch(request.headers)) return new NextResponse(null, { status: 204, headers: MEMBER_HEADERS });
+  const decision = await recordView(sessionId, { question: `${pro.topic}/${pro.slug}`, ip: clientIp(request.headers), country: request.headers.get("cf-ipcountry"), userAgent: request.headers.get("user-agent") });
+  if (decision.kind === "allowed") return null;
+  if (decision.kind === "pro_required") return denied();
+  if (decision.kind === "limit") return pro.kind === "question" ? limitPage(locale, decision.resetAt) : NextResponse.json({ error: "daily_limit", resetAt: decision.resetAt }, { status: 429, headers: PRO_REQUIRED });
+  if (decision.kind === "invalid") return NextResponse.redirect(new URL(locale === "en" ? "/en/login/" : "/login/", request.url), { status: 307, headers: MEMBER_HEADERS });
+  return errorPage(503, locale, { "Retry-After": "5" });
 }
 
 // Khách: mỗi IP 120 lượt xem trang / 10 phút. Request do trình duyệt tự gọi bằng fetch (prefetch, chuyển trang phía client:

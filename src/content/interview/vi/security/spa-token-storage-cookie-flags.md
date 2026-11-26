@@ -1,6 +1,7 @@
 ---
 title: "SPA nên lưu token ở đâu, và cookie phiên cần đặt những cờ nào?"
 level: mid
+access: free
 order: 70
 tags: [cookie, spa, token-storage]
 posts: [xac-thuc-session-cookie-va-jwt]

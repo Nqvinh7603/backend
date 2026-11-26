@@ -1,6 +1,7 @@
 ---
 title: "Java có những kiểu nguyên thuỷ nào? Giá trị mặc định của biến và phần tử mảng là gì?"
 level: junior
+access: free
 order: 30
 tags: [primitives, types]
 posts: [bien-va-kieu-du-lieu-java, mang-va-chuoi-java]

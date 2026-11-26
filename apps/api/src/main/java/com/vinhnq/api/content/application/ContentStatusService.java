@@ -1,6 +1,7 @@
 package com.vinhnq.api.content.application;
 
 import com.vinhnq.api.audit.application.AuditService;
+import com.vinhnq.api.content.domain.Access;
 import com.vinhnq.api.content.domain.CatalogItem;
 import com.vinhnq.api.content.domain.ContentKey;
 import com.vinhnq.api.content.domain.ContentPage;
@@ -112,15 +113,16 @@ public class ContentStatusService {
 			Visibility status = change.status().applyTo(current == null ? null : current.status());
 			Boolean featured = change.featured().applyTo(current == null ? null : current.featured());
 			Instant publishAt = change.publishAt().applyTo(current == null ? null : current.publishAt());
+			Access access = change.access().applyTo(current == null ? null : current.access());
 			if (status == Visibility.HIDDEN && publishAt != null) {
 				// Hiding an item drops its schedule: "hidden until X" is what a schedule already means.
 				publishAt = null;
 			}
-			if (status == null && featured == null && publishAt == null) {
+			if (status == null && featured == null && publishAt == null && access == null) {
 				content.delete(key, change.lang());
 			}
 			else {
-				content.upsert(key, change.lang(), status, featured, publishAt, actor.userId());
+				content.upsert(key, change.lang(), status, featured, publishAt, access, actor.userId());
 			}
 			audit.record(actor.userId(), "content.status.set", key.target(), change.auditDetail());
 		}

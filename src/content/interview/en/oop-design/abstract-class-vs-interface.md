@@ -1,6 +1,7 @@
 ---
 title: "Abstract class vs interface: what is the difference and when do you use each?"
 level: mid
+access: free
 order: 70
 tags: [oop, interface, abstract-class]
 posts: [abstract-class-va-interface]

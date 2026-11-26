@@ -1,6 +1,7 @@
 ---
 title: "Bounded context là gì? Hai bounded context giao tiếp thế nào mà không dính chặt?"
 level: senior
+access: pro
 order: 330
 tags: [ddd, bounded-context, integration]
 posts: [ddd-va-cau-truc-package]

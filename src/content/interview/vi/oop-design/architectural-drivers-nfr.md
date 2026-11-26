@@ -1,6 +1,7 @@
 ---
 title: "Architectural driver là gì? Functional và non-functional requirement khác nhau thế nào?"
 level: mid
+access: pro
 order: 360
 tags: [architecture, requirements, nfr]
 posts: [kien-truc-phan-mem-thuc-dung-architectural-driver]

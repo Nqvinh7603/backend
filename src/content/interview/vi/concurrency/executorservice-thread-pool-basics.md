@@ -1,6 +1,7 @@
 ---
 title: "Vì sao dùng thread pool thay vì new Thread()? Executor, ExecutorService và ThreadPoolExecutor khác nhau ra sao?"
 level: junior
+access: pro
 order: 40
 tags: [executor, thread-pool]
 posts: [executorservice-va-virtual-thread]

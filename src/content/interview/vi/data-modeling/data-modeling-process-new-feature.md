@@ -1,6 +1,7 @@
 ---
 title: "Bạn bắt đầu thiết kế schema cho một tính năng mới thế nào?"
 level: mid
+access: pro
 order: 1070
 tags: [data-modeling, normalization, schema]
 posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay]

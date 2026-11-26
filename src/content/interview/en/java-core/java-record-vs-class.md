@@ -1,6 +1,7 @@
 ---
 title: "What is a record, how does it differ from a normal class, and can it be a JPA entity?"
 level: junior
+access: free
 order: 1030
 tags: [record, java-17, jpa]
 posts: [java-17-21-record-sealed-pattern-matching]

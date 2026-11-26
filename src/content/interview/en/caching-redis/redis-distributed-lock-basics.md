@@ -1,6 +1,7 @@
 ---
 title: "How do you implement a basic Redis distributed lock correctly?"
 level: mid
+access: pro
 order: 120
 tags: [distributed-lock, redis]
 posts: [redis-distributed-lock-review]

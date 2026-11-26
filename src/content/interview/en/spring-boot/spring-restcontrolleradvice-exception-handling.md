@@ -1,6 +1,7 @@
 ---
 title: "Why handle errors with @RestControllerAdvice instead of try-catch in every controller?"
 level: junior
+access: free
 order: 170
 tags: [error-handling, controller-advice, validation]
 posts: [xu-ly-loi-spring-boot]

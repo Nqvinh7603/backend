@@ -1,6 +1,7 @@
 ---
 title: "What is reflection, what do frameworks use it for, and what are its downsides?"
 level: mid
+access: pro
 order: 1100
 tags: [reflection, framework]
 posts: [reflection-annotation-va-annotation-processor]

@@ -1,6 +1,7 @@
 ---
 title: "In what order does Nginx match locations, and what changes when proxy_pass has a trailing slash?"
 level: mid
+access: free
 order: 150
 tags: [nginx, routing]
 posts: [reverse-proxy-nginx-routing]

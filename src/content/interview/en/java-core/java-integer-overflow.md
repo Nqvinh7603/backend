@@ -1,6 +1,7 @@
 ---
 title: "How does integer overflow work in Java, and does it throw an exception? How do you prevent it?"
 level: mid
+access: pro
 order: 200
 tags: [overflow, numbers]
 posts: [hello-world-va-ba-loai-loi-java, bien-va-kieu-du-lieu-java]

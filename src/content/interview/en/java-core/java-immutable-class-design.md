@@ -1,6 +1,7 @@
 ---
 title: "How do you write an immutable class? Is a record fully immutable?"
 level: mid
+access: free
 order: 250
 tags: [immutability, record, design]
 posts: [bat-bien-equals-hashcode-va-final]

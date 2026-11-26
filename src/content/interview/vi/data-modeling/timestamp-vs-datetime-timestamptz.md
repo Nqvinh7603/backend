@@ -1,6 +1,7 @@
 ---
 title: "Lưu thời điểm trong DB thế nào: TIMESTAMP, DATETIME hay timestamptz?"
 level: junior
+access: pro
 order: 1010
 tags: [date-time, timezone, data-types]
 posts: [luu-ngay-gio-trong-database-va-json, json-ddl-online-kieu-du-lieu-va-view]

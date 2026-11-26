@@ -3,14 +3,17 @@
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, type AdminRole, type Invite } from "@/features/api/client";
+import { api, type AdminRole, type ProInvite } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { assignableRoles, type Actor } from "./rbac";
+import { parseProDays } from "./pro-format";
+import { proStrings } from "./pro-strings";
+import { assignableRoles, has, type Actor } from "./rbac";
 import { adminStrings, roleLabel } from "./strings";
 import { errorMessage, useResource } from "./use-resource";
 
@@ -20,12 +23,17 @@ const STATUSES: Status[] = ["pending", "accepted", "revoked", "expired"];
 // Mời người dùng: email + vai trò → link dùng một lần, hạn 7 ngày. Chỉ mời được với vai trò xếp dưới mình (server kiểm lại).
 export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: Actor; roles: AdminRole[] }) {
   const text = adminStrings(locale);
+  const proText = proStrings(locale);
+  // Kèm Pro: chỉ người có members.approve (server kiểm lại). Ô số ngày để trống = Pro không hết hạn.
+  const canGrantPro = has(actor, "members.approve");
+  const [withPro, setWithPro] = useState(false);
+  const [proDays, setProDays] = useState("");
   const options = assignableRoles(actor, roles);
   const [email, setEmail] = useState("");
   const [pickedRoleId, setRoleId] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("pending");
-  const { data: invites = [], error: loadError, reload } = useResource<Invite[]>(`/admin/invites?status=${status}`);
-  const [created, setCreated] = useState<Invite | null>(null);
+  const { data: invites = [], error: loadError, reload } = useResource<ProInvite[]>(`/admin/invites?status=${status}`);
+  const [created, setCreated] = useState<ProInvite | null>(null);
   const [isCopied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Mặc định là vai trò thấp nhất (thường là Thành viên) để lỡ tay bấm gửi cũng không cấp quyền rộng.
@@ -33,9 +41,17 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
 
   async function create(event: React.FormEvent) {
     event.preventDefault();
+    const days = parseProDays(proDays);
+    if (withPro && !days.ok) {
+      setError(proText.inviteProInvalid);
+      return;
+    }
+    const pro = canGrantPro && withPro ? { pro: true, proDays: days.ok ? days.days : null } : {};
     try {
-      setCreated(await api<Invite>("/admin/invites", { method: "POST", body: { email: email.trim(), roleId: Number(roleId) } }));
+      setCreated(await api<ProInvite>("/admin/invites", { method: "POST", body: { email: email.trim(), roleId: Number(roleId), ...pro } }));
       setEmail("");
+      setWithPro(false);
+      setProDays("");
       setCopied(false);
       setError(null);
       reload();
@@ -44,7 +60,7 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
     }
   }
 
-  async function revoke(invite: Invite) {
+  async function revoke(invite: ProInvite) {
     try {
       await api(`/admin/invites/${invite.id}`, { method: "DELETE" });
       setError(null);
@@ -79,6 +95,20 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
             </SelectContent>
           </Select>
         </div>
+        {canGrantPro && (
+          <div className="flex flex-col gap-2">
+            <label className="flex items-center gap-2 text-ui text-foreground">
+              <Checkbox checked={withPro} onCheckedChange={(value) => setWithPro(value === true)} />
+              {proText.invitePro}
+            </label>
+            {withPro && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="invite-pro-days">{proText.inviteProDays}</Label>
+                <Input id="invite-pro-days" type="number" inputMode="numeric" min={1} max={3650} value={proDays} onChange={(event) => setProDays(event.target.value)} className="h-11 tabular-nums md:h-10" />
+              </div>
+            )}
+          </div>
+        )}
         <p className="text-xs leading-5 text-muted-foreground">{text.invites.hint}</p>
         <Button type="submit" className="h-11 md:h-10" disabled={!roleId}>
           {text.invites.send}
@@ -134,7 +164,10 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
               )}
               {invites.map((invite) => (
                 <TableRow key={invite.id}>
-                  <TableCell className="pl-5 text-sm font-medium">{invite.email}</TableCell>
+                  <TableCell className="pl-5 text-sm font-medium">
+                    {invite.email}
+                    {invite.pro && <span className="ml-2 bg-primary-light px-1.5 py-0.5 text-meta font-semibold text-primary">{proText.proDaysBadge(invite.proDays)}</span>}
+                  </TableCell>
                   <TableCell className="text-sm">{roleLabel(text, invite.role, invite.roleName)}</TableCell>
                   <TableCell className="text-sm text-muted-foreground tabular-nums">{dateFormat.format(new Date(invite.expiresAt))}</TableCell>
                   <TableCell className="pr-5 text-right">

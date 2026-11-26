@@ -1,6 +1,7 @@
 ---
 title: "What are a Pod, a Deployment and a Service in Kubernetes? How do you expose a service outside the cluster?"
 level: junior
+access: free
 order: 70
 tags: [kubernetes, pod, service]
 posts: [kubernetes-cho-backend-dev]

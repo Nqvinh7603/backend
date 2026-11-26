@@ -1,6 +1,7 @@
 ---
 title: "CI, continuous delivery, continuous deployment khác nhau thế nào? Pipeline cho Spring Boot gồm những bước nào?"
 level: junior
+access: free
 order: 50
 tags: [ci-cd, pipeline]
 posts: [ci-cd-pipeline-cho-backend, git]

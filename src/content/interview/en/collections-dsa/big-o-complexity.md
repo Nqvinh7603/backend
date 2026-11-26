@@ -1,6 +1,7 @@
 ---
 title: "What is Big-O, why do we drop constants, and when does Big-O mislead you?"
 level: junior
+access: free
 order: 10
 tags: [big-o, complexity]
 posts: [thuat-toan-co-ban, cau-truc-du-lieu]

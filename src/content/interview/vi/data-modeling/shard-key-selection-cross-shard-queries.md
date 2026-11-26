@@ -1,6 +1,7 @@
 ---
 title: "Chọn shard key thế nào, và xử lý truy vấn không đi theo shard key ra sao?"
 level: senior
+access: pro
 order: 1260
 tags: [sharding, shard-key, data-modeling]
 posts: [sharding-chon-shard-key-va-resharding]

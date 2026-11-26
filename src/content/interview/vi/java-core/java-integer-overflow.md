@@ -1,6 +1,7 @@
 ---
 title: "Tràn số nguyên trong Java xảy ra thế nào, có ném exception không? Phòng tránh ra sao?"
 level: mid
+access: pro
 order: 200
 tags: [overflow, numbers]
 posts: [hello-world-va-ba-loai-loi-java, bien-va-kieu-du-lieu-java]

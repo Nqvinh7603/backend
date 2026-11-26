@@ -1,6 +1,7 @@
 ---
 title: "Lỗi biên dịch, lỗi runtime và lỗi logic khác nhau thế nào? Loại nào nguy hiểm nhất?"
 level: junior
+access: free
 order: 20
 tags: [errors, basics]
 posts: [hello-world-va-ba-loai-loi-java]

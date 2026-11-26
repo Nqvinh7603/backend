@@ -32,3 +32,21 @@ export function errorPage(status: 404 | 429 | 503, locale: Locale, headers: Reco
     headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", ...headers },
   });
 }
+
+// Pro đã mở đủ số câu pro (bí kíp) khác nhau của hôm nay (API đếm, hạn mức PRO_DAILY_LIMIT): báo nhẹ nhàng, mở lại sau nửa đêm giờ Việt Nam.
+const limitCopy = {
+  vi: { title: "Hôm nay bạn đã đọc đủ số câu", body: "Mỗi tài khoản Pro mở được một số câu chuyên sâu khác nhau mỗi ngày, để bí kíp không bị chép hàng loạt. Những câu đã mở hôm nay vẫn đọc lại được. Lượt mới mở lại lúc", fallback: "0 giờ (giờ Việt Nam)", action: "Về mục Phỏng vấn", href: "/interview/" },
+  en: { title: "You have read today's quota", body: "Each Pro account can open a set number of different in-depth questions per day, so the playbook cannot be copied wholesale. Questions you already opened today stay readable. New views open at", fallback: "midnight (Vietnam time)", action: "Back to Interview", href: "/en/interview/" },
+} as const;
+
+export function limitPage(locale: Locale, resetAt?: string) {
+  const text = limitCopy[locale];
+  const reset = resetAt && !Number.isNaN(Date.parse(resetAt)) ? new Date(resetAt) : null;
+  const when = reset ? `${new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }).format(reset)} (${locale === "vi" ? "giờ Việt Nam" : "Vietnam time"})` : text.fallback;
+  const retryAfter = reset ? Math.max(60, Math.ceil((reset.getTime() - Date.now()) / 1000)) : 3600;
+  const html = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${text.title}</title><style>${style}</style></head><body><main><p class="code">Pro</p><h1>${text.title}</h1><p>${text.body} <strong>${when}</strong>.</p><a href="${text.href}">${text.action}</a></main></body></html>`;
+  return new Response(html, {
+    status: 429,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Retry-After": String(retryAfter) },
+  });
+}

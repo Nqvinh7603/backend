@@ -1,6 +1,7 @@
 ---
 title: "How do you find and delete duplicate rows, keep one, and prevent duplicates afterwards?"
 level: mid
+access: pro
 order: 190
 tags: [sql-interview, data-cleanup, constraints]
 posts: [bai-tap-sql-join-group-by]

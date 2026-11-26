@@ -1,6 +1,7 @@
 ---
 title: "Hot key, big key và lệnh chậm làm tăng p99 của Redis: bạn phát hiện và xử lý thế nào?"
 level: senior
+access: pro
 order: 170
 tags: [redis, latency, hot-key, big-key]
 posts: [su-co-cache-avalanche-breakdown-penetration, redis-ben-trong-vi-sao-nhanh]

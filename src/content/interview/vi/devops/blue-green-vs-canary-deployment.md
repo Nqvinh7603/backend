@@ -1,6 +1,7 @@
 ---
 title: "Rolling, blue-green và canary khác nhau thế nào? Feature flag giúp gì cho deploy?"
 level: mid
+access: pro
 order: 170
 tags: [deployment, canary, blue-green, feature-flag]
 posts: [chien-luoc-deploy-rolling-blue-green-canary]

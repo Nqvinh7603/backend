@@ -1,0 +1,353 @@
+package com.vinhnq.api.pro.application;
+
+import com.vinhnq.api.audit.application.AuditService;
+import com.vinhnq.api.pro.domain.AdminOrder;
+import com.vinhnq.api.pro.domain.KeysetPage;
+import com.vinhnq.api.pro.domain.MemoCode;
+import com.vinhnq.api.pro.domain.OrderStatus;
+import com.vinhnq.api.pro.domain.PaymentOrder;
+import com.vinhnq.api.pro.domain.Plan;
+import com.vinhnq.api.pro.domain.ProException;
+import com.vinhnq.api.pro.domain.ProRules;
+import com.vinhnq.api.pro.domain.Promo;
+import com.vinhnq.api.pro.domain.VietQrPayload;
+import com.vinhnq.api.pro.persistence.EntitlementRepository;
+import com.vinhnq.api.pro.persistence.PaymentRepository;
+import com.vinhnq.api.rbac.domain.Actor;
+import com.vinhnq.api.rbac.domain.Permission;
+import com.vinhnq.api.rbac.domain.RbacPolicy;
+import com.vinhnq.api.shared.domain.ConflictException;
+import com.vinhnq.api.shared.domain.InvalidInputException;
+import com.vinhnq.api.shared.domain.NotFoundException;
+import com.vinhnq.api.user.application.UserService;
+import com.vinhnq.api.user.domain.AppUser;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Paid Pro over VietQR with manual confirmation: a member creates an order (memo code, fixed amount, 24 h), pays
+ * by scanning the dynamic QR, says "I've paid", and an admin confirms once the money is in, which grants a PAYMENT
+ * entitlement that extends any current Pro period.
+ */
+@Service
+public class PaymentService implements PaymentConfirmation {
+
+	private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
+
+	private final PaymentRepository payments;
+
+	private final EntitlementRepository locks;
+
+	private final EntitlementService entitlements;
+
+	private final UserService users;
+
+	private final AuditService audit;
+
+	private final ProMails mails;
+
+	private final ProProperties properties;
+
+	private final SecureRandom random = new SecureRandom();
+
+	private final String basePayload;
+
+	PaymentService(PaymentRepository payments, EntitlementRepository locks, EntitlementService entitlements,
+			UserService users, AuditService audit, ProMails mails, ProProperties properties) {
+		this.payments = payments;
+		this.locks = locks;
+		this.entitlements = entitlements;
+		this.users = users;
+		this.audit = audit;
+		this.mails = mails;
+		this.properties = properties;
+		this.basePayload = validBase(properties.vietqrBasePayload());
+	}
+
+	private static String validBase(String payload) {
+		if (payload == null) {
+			log.info("VIETQR_BASE_PAYLOAD is not set: Pro checkout is closed");
+			return null;
+		}
+		try {
+			VietQrPayload.parse(payload);
+			return payload;
+		}
+		catch (IllegalArgumentException ex) {
+			log.warn("VIETQR_BASE_PAYLOAD is not a valid VietQR payload ({}): Pro checkout is closed", ex.getMessage());
+			return null;
+		}
+	}
+
+	public boolean paymentsEnabled() {
+		return basePayload != null;
+	}
+
+	public String accountName() {
+		return properties.vietqrAccountName();
+	}
+
+	/** The QR payload of an open order; null when the order is closed or payments are off. */
+	public String qrPayload(PaymentOrder order) {
+		if (basePayload == null || !order.status().isOpen()) {
+			return null;
+		}
+		return VietQrPayload.forOrder(basePayload, order.amountVnd(), order.code());
+	}
+
+	public record PlanOffer(Plan plan, Promo promo) {
+
+		/** The promo for this plan, when it applies today. */
+		public Optional<Promo> activePromo(LocalDate today) {
+			return promo != null && promo.appliesTo(plan.code(), today) ? Optional.of(promo) : Optional.empty();
+		}
+
+	}
+
+	@Transactional(readOnly = true)
+	public List<PlanOffer> offers() {
+		Promo promo = payments.promo();
+		return payments.plans().stream().filter(Plan::active).map(p -> new PlanOffer(p, promo)).toList();
+	}
+
+	public LocalDate today() {
+		return LocalDate.now(properties.dayZone());
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<PaymentOrder> current(long userId) {
+		return payments.openFor(userId).filter(o -> o.status() != OrderStatus.PENDING || o.expiresAt().isAfter(Instant.now()));
+	}
+
+	public record Created(PaymentOrder order, boolean isNew) {
+	}
+
+	@Transactional
+	public Created createOrder(AppUser user, String planCode) {
+		if (entitlements.status(user.id()).bypass()) {
+			throw new ProException(409, "already_pro", "Your role already sees every Pro answer");
+		}
+		if (!paymentsEnabled()) {
+			throw new ProException(503, "payments_disabled", "Payments are closed for now");
+		}
+		Plan plan = payments.plan(planCode == null ? "" : planCode)
+			.filter(Plan::active)
+			.orElseThrow(() -> new InvalidInputException("Unknown plan " + planCode));
+		locks.lockUser(user.id());
+		Instant now = Instant.now();
+		payments.expireDue(now);
+		Optional<PaymentOrder> open = payments.openFor(user.id());
+		if (open.isPresent()) {
+			PaymentOrder existing = open.get();
+			if (existing.status() == OrderStatus.PAID_CLAIMED) {
+				throw new ProException(409, "order_open", "Your last order is waiting for confirmation");
+			}
+			if (existing.planCode().equals(plan.code())) {
+				return new Created(existing, false);
+			}
+			payments.cancel(existing.id(), user.id(), "replaced", now);
+		}
+		payments.lockPromo();
+		Promo promo = payments.promo();
+		boolean isPromo = promo.appliesTo(plan.code(), today());
+		int amount = isPromo ? promo.priceVnd() : plan.priceVnd();
+		Instant expiresAt = now.plus(properties.orderTtl());
+		for (int attempt = 0; attempt < 10; attempt++) {
+			String code = MemoCode.generate(random);
+			Optional<Long> id = payments.insertOrder(code, user.id(), plan.code(), amount, plan.priceVnd(),
+					plan.months(), isPromo, expiresAt);
+			if (id.isPresent()) {
+				return new Created(payments.findByCode(code).orElseThrow(), true);
+			}
+		}
+		throw new IllegalStateException("Could not allocate an order code");
+	}
+
+	@Transactional
+	public PaymentOrder claim(AppUser user, String code) {
+		PaymentOrder order = owned(user, code);
+		if (order.status() == OrderStatus.PAID_CLAIMED) {
+			return order;
+		}
+		if (order.status() != OrderStatus.PENDING || !order.expiresAt().isAfter(Instant.now())) {
+			throw new ProException(409, "not_open", "This order is no longer open");
+		}
+		payments.claim(order.id(), Instant.now());
+		mails.claimed(user, order, payments.plan(order.planCode()).orElse(null));
+		return payments.findByCode(order.code()).orElseThrow();
+	}
+
+	@Transactional
+	public PaymentOrder cancelOwn(AppUser user, String code) {
+		PaymentOrder order = owned(user, code);
+		if (order.status() == OrderStatus.CANCELLED) {
+			return order;
+		}
+		if (order.status() != OrderStatus.PENDING) {
+			throw new ProException(409, "not_open", "Only an unpaid order can be cancelled");
+		}
+		payments.cancel(order.id(), user.id(), "cancelled by member", Instant.now());
+		return payments.findByCode(order.code()).orElseThrow();
+	}
+
+	private PaymentOrder owned(AppUser user, String code) {
+		return (MemoCode.isWellFormed(code) ? payments.findByCode(code) : Optional.<PaymentOrder>empty())
+			.filter(o -> o.userId() == user.id())
+			.orElseThrow(() -> new NotFoundException("No order " + code));
+	}
+
+	// --- admin ----------------------------------------------------------------------------------------------
+
+	@Transactional(readOnly = true)
+	public KeysetPage<AdminOrder> page(Actor actor, OrderStatus status, String q, String cursor) {
+		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		return KeysetPage.of(payments.page(status, q, KeysetPage.idCursor(cursor), KeysetPage.SIZE + 1),
+				KeysetPage.SIZE, o -> o.order().id());
+	}
+
+	/** Idempotent: confirming a confirmed order returns it unchanged. */
+	@Transactional
+	public PaymentOrder confirm(Actor actor, String code) {
+		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		return confirm(code, actor.userId(), null).order();
+	}
+
+	private record Confirmed(PaymentOrder order, boolean changed) {
+	}
+
+	private Confirmed confirm(String code, Long by, String providerRef) {
+		PaymentOrder order = payments.lockByCode(code).orElseThrow(() -> new NotFoundException("No order " + code));
+		if (order.status() == OrderStatus.CONFIRMED) {
+			return new Confirmed(order, false);
+		}
+		if (order.status() == OrderStatus.CANCELLED) {
+			throw new ConflictException("A cancelled order cannot be confirmed");
+		}
+		Instant now = Instant.now();
+		payments.confirm(order.id(), by, providerRef, now);
+		Instant end = entitlements.grantPayment(order.userId(), order.months(), order.id(), by, "order " + order.code());
+		Map<String, Object> detail = new HashMap<>();
+		detail.put("user", order.userId());
+		detail.put("amountVnd", order.amountVnd());
+		detail.put("plan", order.planCode());
+		if (providerRef != null) {
+			detail.put("providerRef", providerRef);
+		}
+		audit.record(by, "pro.order.confirm", "payment_order:" + order.code(), detail);
+		PaymentOrder confirmed = payments.findByCode(code).orElseThrow();
+		mails.paid(users.requireById(order.userId()), confirmed, payments.plan(order.planCode()).orElse(null), end);
+		return new Confirmed(confirmed, true);
+	}
+
+	@Transactional
+	public PaymentOrder cancel(Actor actor, String code, String rawReason) {
+		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		String reason = ProRules.note(rawReason);
+		if (reason == null) {
+			throw new InvalidInputException("reason is required");
+		}
+		PaymentOrder order = payments.lockByCode(code).orElseThrow(() -> new NotFoundException("No order " + code));
+		if (!order.status().isOpen()) {
+			throw new ConflictException("Only an open order can be cancelled");
+		}
+		payments.cancel(order.id(), actor.userId(), reason, Instant.now());
+		audit.record(actor.userId(), "pro.order.cancel", "payment_order:" + code,
+				Map.of("user", order.userId(), "reason", reason));
+		return payments.findByCode(code).orElseThrow();
+	}
+
+	@Transactional(readOnly = true)
+	public List<Plan> plans(Actor actor) {
+		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		return payments.plans();
+	}
+
+	@Transactional
+	public Plan updatePlan(Actor actor, String code, String nameVi, String nameEn, int priceVnd, int months,
+			boolean active) {
+		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		Plan.validate(nameVi, nameEn, priceVnd, months);
+		if (!payments.updatePlan(code, nameVi.strip(), nameEn.strip(), priceVnd, months, active, actor.userId())) {
+			throw new NotFoundException("No plan " + code);
+		}
+		audit.record(actor.userId(), "pro.plan.update", "pro_plan:" + code,
+				Map.of("priceVnd", priceVnd, "months", months, "active", active));
+		return payments.plan(code).orElseThrow();
+	}
+
+	@Transactional(readOnly = true)
+	public Promo promo(Actor actor) {
+		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		return payments.promo();
+	}
+
+	@Transactional
+	public Promo updatePromo(Actor actor, String planCode, int priceVnd, int cap, LocalDate endsOn, boolean active) {
+		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		if (planCode == null || payments.plan(planCode).isEmpty()) {
+			throw new InvalidInputException("Unknown plan " + planCode);
+		}
+		if (priceVnd < Plan.MIN_PRICE || priceVnd > Plan.MAX_PRICE) {
+			throw new InvalidInputException("priceVnd must be between " + Plan.MIN_PRICE + " and " + Plan.MAX_PRICE);
+		}
+		if (cap < 0 || cap > 1_000_000) {
+			throw new InvalidInputException("cap must be between 0 and 1000000");
+		}
+		payments.updatePromo(planCode, priceVnd, cap, endsOn, active, actor.userId());
+		Map<String, Object> detail = new HashMap<>();
+		detail.put("plan", planCode);
+		detail.put("priceVnd", priceVnd);
+		detail.put("cap", cap);
+		detail.put("active", active);
+		if (endsOn != null) {
+			detail.put("endsOn", endsOn.toString());
+		}
+		audit.record(actor.userId(), "pro.promo.update", "pro_promo:1", detail);
+		return payments.promo();
+	}
+
+	// --- jobs and reconciliation ----------------------------------------------------------------------------
+
+	@Transactional
+	public int expireDue() {
+		return payments.expireDue(Instant.now());
+	}
+
+	@Override
+	@Transactional
+	public Result confirmTransfer(String memo, long amountVnd, String providerRef) {
+		if (providerRef != null && payments.findByProviderRef(providerRef).isPresent()) {
+			return Result.DUPLICATE;
+		}
+		String code = memo == null ? "" : findCode(memo);
+		Optional<PaymentOrder> order = MemoCode.isWellFormed(code) ? payments.findByCode(code) : Optional.empty();
+		if (order.isEmpty() || order.get().amountVnd() != amountVnd) {
+			log.warn("Unmatched transfer {} ({} VND, memo '{}')", providerRef, amountVnd, memo);
+			return Result.UNMATCHED;
+		}
+		if (order.get().status() == OrderStatus.CONFIRMED) {
+			return Result.DUPLICATE;
+		}
+		if (order.get().status() == OrderStatus.CANCELLED) {
+			return Result.UNMATCHED;
+		}
+		return confirm(code, null, providerRef).changed() ? Result.CONFIRMED : Result.DUPLICATE;
+	}
+
+	/** Banks prepend / append their own text to the memo: find our code anywhere in it. */
+	static String findCode(String memo) {
+		java.util.regex.Matcher m = java.util.regex.Pattern.compile("SR[" + MemoCode.ALPHABET + "]{5}")
+			.matcher(memo.toUpperCase(java.util.Locale.ROOT));
+		return m.find() ? m.group() : "";
+	}
+
+}

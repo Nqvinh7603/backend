@@ -1,6 +1,7 @@
 ---
 title: "Viết singleton thread-safe thế nào, phá nó ra sao, và singleton của Spring khác gì?"
 level: mid
+access: free
 order: 160
 tags: [singleton, creational-pattern, spring, concurrency]
 posts: [tao-object-static-factory-builder-singleton, enum-trong-database-va-api]

@@ -1,6 +1,7 @@
 ---
 title: "Open model và closed model trong load test khác nhau thế nào, và coordinated omission là gì?"
 level: mid
+access: pro
 order: 100
 tags: [load-test, workload-model, latency]
 posts: [performance-test-load-stress-soak]

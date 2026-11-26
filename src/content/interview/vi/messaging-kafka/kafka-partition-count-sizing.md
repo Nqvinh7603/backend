@@ -1,6 +1,7 @@
 ---
 title: "Bạn chọn số partition cho một topic mới thế nào, và có nên tạo thật nhiều partition cho chắc không?"
 level: senior
+access: pro
 order: 220
 tags: [kafka, partitions, capacity-planning]
 posts: [cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]

@@ -1,6 +1,7 @@
 ---
 title: "Ép kiểu ngầm định và tường minh khác nhau thế nào? Vì sao s = s + 1 lỗi còn s += 1 thì không?"
 level: junior
+access: free
 order: 40
 tags: [types, casting]
 posts: [bien-va-kieu-du-lieu-java, toan-tu-va-re-nhanh-java]

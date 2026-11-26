@@ -1,6 +1,7 @@
 ---
 title: "How do Future and CompletableFuture differ? When do you use thenApply, thenCompose and thenApplyAsync?"
 level: mid
+access: pro
 order: 120
 tags: [completablefuture, async]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo, executorservice-va-virtual-thread]

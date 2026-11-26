@@ -1,6 +1,7 @@
 ---
 title: "Why prefer constructor injection? How does Spring handle circular dependencies?"
 level: mid
+access: free
 order: 30
 tags: [di, constructor-injection, circular-dependency]
 posts: [ioc-va-dependency-injection]

@@ -1,6 +1,7 @@
 ---
 title: "Generics are erased, so how does Jackson know to deserialize into a List<User>?"
 level: senior
+access: pro
 order: 1130
 tags: [generics, type-erasure, jackson, reflection]
 posts: [generics-type-erasure]

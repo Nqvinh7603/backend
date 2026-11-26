@@ -1,6 +1,7 @@
 ---
 title: "What is a message broker, what problems does it solve, and what does adding one cost you?"
 level: junior
+access: free
 order: 10
 tags: [message-broker, async, architecture]
 posts: [message-broker-va-cach-chon]

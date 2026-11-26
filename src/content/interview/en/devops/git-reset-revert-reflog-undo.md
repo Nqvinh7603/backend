@@ -1,6 +1,7 @@
 ---
 title: "How do you undo changes in Git: how do reset, revert, amend and reflog differ?"
 level: mid
+access: free
 order: 30
 tags: [git, reset, revert]
 posts: [git-branching-merge-rebase, git]

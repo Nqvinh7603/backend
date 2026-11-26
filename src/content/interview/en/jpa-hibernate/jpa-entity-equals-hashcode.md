@@ -1,6 +1,7 @@
 ---
 title: "How do you implement equals/hashCode for a JPA entity?"
 level: senior
+access: pro
 order: 160
 tags: [equals-hashcode, entity, identity]
 posts: [orm-va-jpa]

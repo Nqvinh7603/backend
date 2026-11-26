@@ -1,6 +1,7 @@
 ---
 title: "Property trong application.properties bị ghi đè bởi giá trị khác thì kiểm tra gì? Nên dùng @Value hay @ConfigurationProperties?"
 level: mid
+access: pro
 order: 90
 tags: [configuration, properties, profiles]
 posts: [spring-boot-auto-configuration-va-vong-doi]

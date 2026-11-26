@@ -1,6 +1,7 @@
 ---
 title: "How do you schedule jobs with @Scheduled in Spring? How do cron, fixedRate and fixedDelay differ?"
 level: junior
+access: free
 order: 230
 tags: [scheduling, cron, scheduled]
 posts: [cron-job]

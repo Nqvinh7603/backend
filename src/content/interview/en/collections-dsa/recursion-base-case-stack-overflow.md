@@ -1,6 +1,7 @@
 ---
 title: "What is a recursion base case, and why can recursive code cause StackOverflowError in production?"
 level: junior
+access: free
 order: 70
 tags: [recursion, jvm, stack]
 posts: [de-quy-va-tim-kiem-nhi-phan, bai-tap-de-quy-va-sap-xep]

@@ -1,6 +1,7 @@
 ---
 title: "Khi nào dùng static factory method, khi nào dùng Builder thay cho constructor?"
 level: mid
+access: free
 order: 150
 tags: [creational-pattern, builder, static-factory]
 posts: [tao-object-static-factory-builder-singleton]

@@ -1,6 +1,7 @@
 ---
 title: "Cài distributed lock bằng Redis thế nào cho đúng ở mức cơ bản?"
 level: mid
+access: pro
 order: 120
 tags: [distributed-lock, redis]
 posts: [redis-distributed-lock-review]

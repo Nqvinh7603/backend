@@ -1,6 +1,7 @@
 ---
 title: "Persistence context và first-level cache của JPA là gì? Khác second-level cache thế nào?"
 level: junior
+access: pro
 order: 30
 tags: [persistence-context, cache, entitymanager]
 posts: [jpa-persistence-context-va-n-plus-1]

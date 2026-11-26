@@ -1,6 +1,7 @@
 ---
 title: "View và materialized view khác nhau thế nào, dùng view làm lớp phân quyền cần chú ý gì?"
 level: mid
+access: pro
 order: 1100
 tags: [view, materialized-view, postgresql, mysql]
 posts: [json-ddl-online-kieu-du-lieu-va-view]

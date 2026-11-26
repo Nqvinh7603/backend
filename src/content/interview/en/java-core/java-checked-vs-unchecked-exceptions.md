@@ -1,6 +1,7 @@
 ---
 title: "What is the difference between checked and unchecked exceptions? Which class should a custom exception extend?"
 level: junior
+access: free
 order: 130
 tags: [exceptions, error-handling]
 posts: [exception-trong-java]

@@ -1,6 +1,7 @@
 ---
 title: "Cập nhật bộ đếm và thống kê click thế nào cho đúng và nhanh?"
 level: mid
+access: pro
 order: 1110
 tags: [counter, lost-update, aggregation, hyperloglog]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich, quy-trinh-data-modeling-va-table-template]

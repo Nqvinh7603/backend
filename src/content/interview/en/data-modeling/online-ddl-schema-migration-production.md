@@ -1,6 +1,7 @@
 ---
 title: "Why can an \"online\" ALTER still stall production, and how do you migrate schemas safely?"
 level: senior
+access: pro
 order: 1210
 tags: [ddl, migration, metadata-lock, zero-downtime]
 posts: [json-ddl-online-kieu-du-lieu-va-view]

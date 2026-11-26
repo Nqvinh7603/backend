@@ -1,6 +1,7 @@
 ---
 title: "JPA có những chiến lược kế thừa nào? @MappedSuperclass khác gì?"
 level: mid
+access: free
 order: 90
 tags: [inheritance, mapping]
 posts: [jpa-quan-he-va-persistence-context]

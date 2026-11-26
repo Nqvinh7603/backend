@@ -1,6 +1,7 @@
 ---
 title: "API pagination: how do offset and cursor differ, and when do you use each?"
 level: mid
+access: pro
 order: 100
 tags: [pagination, rest, sql, performance]
 posts: [thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]

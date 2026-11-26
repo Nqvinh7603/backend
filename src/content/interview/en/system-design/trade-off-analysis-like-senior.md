@@ -1,6 +1,7 @@
 ---
 title: "What is a trade-off, and how do you analyse trade-offs like a senior engineer?"
 level: mid
+access: pro
 order: 120
 tags: [trade-off, decision-making]
 posts: [phan-tich-trade-off-nhu-senior, giai-quyet-van-de-va-trade-off]

@@ -1,6 +1,7 @@
 ---
 title: "What is the difference between compile-time, runtime and logic errors? Which is the most dangerous?"
 level: junior
+access: free
 order: 20
 tags: [errors, basics]
 posts: [hello-world-va-ba-loai-loi-java]

@@ -1,6 +1,7 @@
 ---
 title: "How do authentication and authorization differ, and what about 401 vs 403?"
 level: junior
+access: free
 order: 10
 tags: [authentication, authorization, http-status]
 posts: [xac-thuc-session-cookie-va-jwt, phan-quyen-rbac-sso-va-oauth2, spring-security-rest-jwt-resource-server]

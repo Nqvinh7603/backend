@@ -1,6 +1,7 @@
 ---
 title: "How do you use Optional properly? How does orElse differ from orElseGet?"
 level: mid
+access: free
 order: 1070
 tags: [optional, api-design]
 posts: [lambda-va-stream-api]

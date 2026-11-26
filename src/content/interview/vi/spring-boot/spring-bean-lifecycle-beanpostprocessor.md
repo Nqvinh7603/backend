@@ -1,6 +1,7 @@
 ---
 title: "Vòng đời một bean gồm những bước nào? BeanPostProcessor và BeanFactoryPostProcessor khác nhau thế nào?"
 level: mid
+access: free
 order: 60
 tags: [bean-lifecycle, beanpostprocessor, startup]
 posts: [ioc-va-dependency-injection, spring-aop-proxy-advice-va-bean-post-processor, spring-boot-auto-configuration-va-vong-doi]

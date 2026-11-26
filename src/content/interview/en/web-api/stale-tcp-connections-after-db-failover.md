@@ -1,6 +1,7 @@
 ---
 title: "Why does a Java service keep failing for minutes after DB failover, or hang 15 minutes on the first query after a quiet night?"
 level: senior
+access: pro
 order: 220
 tags: [tcp, connection-pool, dns, troubleshooting]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls]

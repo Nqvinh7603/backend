@@ -1,6 +1,7 @@
 ---
 title: "Hai senior trong team bất đồng Kafka hay RabbitMQ. Bạn xử lý thế nào và review thiết kế queue ra sao?"
 level: senior
+access: pro
 order: 160
 tags: [trade-off, messaging, decision-making]
 posts: [phan-tich-trade-off-nhu-senior, giai-quyet-van-de-va-trade-off]

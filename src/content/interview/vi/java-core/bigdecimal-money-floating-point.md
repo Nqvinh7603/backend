@@ -1,6 +1,7 @@
 ---
 title: "Vì sao 0.1 + 0.2 != 0.3 và không dùng double để tính tiền? Dùng BigDecimal thế nào cho đúng?"
 level: mid
+access: free
 order: 230
 tags: [bigdecimal, money, floating-point]
 posts: [wrapper-bigdecimal-va-string, bien-va-kieu-du-lieu-java, hello-world-va-ba-loai-loi-java]

@@ -1,6 +1,7 @@
 ---
 title: "Git lưu dữ liệu thế nào? Commit, branch, staging area và HEAD thực chất là gì?"
 level: junior
+access: free
 order: 10
 tags: [git, internals]
 posts: [git, git-branching-merge-rebase]

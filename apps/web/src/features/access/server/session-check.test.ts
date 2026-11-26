@@ -71,3 +71,35 @@ describe("session check against the API", () => {
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 });
+
+describe("session tier", () => {
+  const json = (body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } }));
+
+  it("given the API answers 200 with tier PRO, when asked for info, then PRO", async () => {
+    const check = createSessionChecker({ origin: "http://api", fetch: json({ tier: "PRO", bypass: false }) });
+    expect(await check.info("abc")).toEqual({ state: "valid", tier: "PRO", bypass: false });
+  });
+
+  it("given an admin, when asked, then bypass is carried", async () => {
+    const check = createSessionChecker({ origin: "http://api", fetch: json({ tier: "PRO", bypass: true }) });
+    expect((await check.info("abc")).bypass).toBe(true);
+  });
+
+  it.each([{ tier: "pro" }, { tier: "GOD" }, {}, "nonsense"])("given an unexpected body %j, then MEMBER (never upgraded by guess)", async (body) => {
+    const check = createSessionChecker({ origin: "http://api", fetch: json(body) });
+    expect(await check.info("abc")).toMatchObject({ state: "valid", tier: "MEMBER" });
+  });
+
+  it("given an old API answering 204, then MEMBER", async () => {
+    const check = createSessionChecker({ origin: "http://api", fetch: api(204) });
+    expect(await check.info("abc")).toEqual({ state: "valid", tier: "MEMBER", bypass: false });
+  });
+
+  it("given state and info for one session, then one API call serves both", async () => {
+    const fetch = json({ tier: "PRO" });
+    const check = createSessionChecker({ origin: "http://api", fetch });
+    expect(await check("abc")).toBe("valid");
+    expect((await check.info("abc")).tier).toBe("PRO");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});

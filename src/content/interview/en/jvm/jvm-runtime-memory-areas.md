@@ -1,6 +1,7 @@
 ---
 title: "What memory areas does the JVM have? Where do static variables live?"
 level: mid
+access: free
 order: 30
 tags: [jvm-memory, heap, metaspace]
 posts: [jvm-vung-nho-va-classloader]

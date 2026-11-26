@@ -1,6 +1,7 @@
 ---
 title: "Khi nào service gọi nhau đồng bộ, khi nào bất đồng bộ qua message?"
 level: mid
+access: free
 order: 30
 tags: [microservices, messaging, cqrs]
 posts: [microservices-ranh-gioi-service, tich-hop-api-ben-thu-ba]

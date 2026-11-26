@@ -18,7 +18,8 @@ public enum Permission {
 	ANALYTICS_READ("analytics.read", "Read analytics (reserved)"),
 	NEWSLETTER_SEND("newsletter.send", "Email subscribers about new posts"),
 	COMMENTS_MODERATE("comments.moderate", "Review reported comments and ban commenters"),
-	CONTENT_MANAGE("content.manage", "Publish, hide or feature posts and questions");
+	CONTENT_MANAGE("content.manage", "Publish, hide or feature posts and questions"),
+	MEMBERS_APPROVE("members.approve", "Approve Pro requests, grant or revoke Pro, confirm payments");
 
 	/** Spring Security authority prefix: {@code PERM_users.read}. */
 	public static final String AUTHORITY_PREFIX = "PERM_";
