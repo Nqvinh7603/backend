@@ -2,6 +2,18 @@
 // Phỏng vấn, Mô phỏng, Bài tập và phần của tôi cần đăng nhập. /review (cũ) chuyển sang /interview/review nên vẫn chặn.
 // Dùng chung cho proxy.ts (chặn ở server, trước khi trả HTML) và sidebar (hiện ổ khoá), để hai nơi không lệch nhau.
 export const GATED_PREFIXES = ["/roadmap", "/book", "/review", "/interview", "/architecture", "/project", "/me", "/admin"] as const;
+// Màn xác thực: không tính vào hạn mức khách (proxy.ts), không lập chỉ mục.
+export const AUTH_PREFIXES = ["/login", "/signup", "/forgot-password", "/reset-password", "/invite"] as const;
+// Công khai nhưng không đáng lập chỉ mục: màn thao tác (huỷ đăng ký, ôn thẻ; trang có meta noindex) và dữ liệu JSON
+// cho trình duyệt (DATA_PREFIXES, robots.txt chặn hẳn). /tags (308 sang Thư viện) để ngỏ cho máy tìm kiếm đi theo chuyển hướng.
+export const DATA_PREFIXES = ["/search", "/vocab/data"] as const;
+export const NOINDEX_PREFIXES = ["/unsubscribe", "/vocab/practice", ...DATA_PREFIXES] as const;
+
+// Máy tìm kiếm được lập chỉ mục trang này không (path đã bỏ /en): sitemap, robots.txt và meta robots cùng đọc từ đây.
+export function isIndexable(path: string) {
+  const matches = (prefix: string) => path === prefix || path === `${prefix}/` || path.startsWith(`${prefix}/`);
+  return !isGated(path) && !AUTH_PREFIXES.some(matches) && !NOINDEX_PREFIXES.some(matches);
+}
 
 // Cookie phiên do Spring Boot đặt (httpOnly). Proxy hỏi lại API (GET /api/auth/session) trước khi trả trang cần đăng nhập.
 export const SESSION_COOKIE = "SESSION";

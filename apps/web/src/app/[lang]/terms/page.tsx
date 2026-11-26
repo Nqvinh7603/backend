@@ -3,14 +3,14 @@ import { notFound } from "next/navigation";
 import { legalDoc, LEGAL_PATHS } from "@/features/legal/content";
 import { LegalPage } from "@/features/legal/legal-page";
 import { renderMarkdown } from "@/features/posts/server/markdown";
-import { isLocale } from "@/lib/i18n";
-import { pageAlternates } from "@/lib/seo";
+import { getStrings, isLocale } from "@/lib/i18n";
+import { pageMetadata } from "@/lib/seo";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/terms">): Promise<Metadata> {
   const { lang } = await params;
   if (!isLocale(lang)) return {};
   const doc = legalDoc(lang, "terms");
-  return { title: doc.title, description: doc.lead, alternates: pageAlternates(lang, LEGAL_PATHS.terms) };
+  return pageMetadata({ locale: lang, path: LEGAL_PATHS.terms, title: doc.title, description: doc.lead, siteName: getStrings(lang).siteTitle });
 }
 
 // Công khai, dựng sẵn lúc build (không đọc cookie hay header).

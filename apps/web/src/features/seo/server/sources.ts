@@ -1,0 +1,73 @@
+import "server-only";
+import { getTopicSlugs } from "@/features/interview/server/catalog";
+import { getAllLabs } from "@/features/labs/server/labs";
+import { getPosts } from "@/features/posts/server/content";
+import { orderedFlows } from "@/features/simulations/layout";
+import { VOCAB_PATHS } from "@/features/vocab/paths";
+import type { Locale } from "@/lib/i18n";
+import { stages } from "@shared/data/roadmap";
+import type { SitemapSource } from "../sitemap";
+import { STATIC_PAGE_PATHS } from "../static-pages";
+
+// Nguồn của sitemap, mỗi nguồn một file con (theo ngôn ngữ). Danh sách URL lấy từ dữ liệu (bài viết, bộ câu hỏi, bài tập,
+// menu, tab), không viết tay. Mục cần đăng nhập vẫn khai báo ở đây: sitemap.ts lọc bằng isIndexable, nên mở khoá mục nào
+// thì URL của mục đó tự vào sitemap.
+
+// Ngày bài mới nhất: lastmod của các trang tổng hợp từ bài viết (trang chủ, thư viện, từ vựng).
+async function newestPost(locale: Locale) {
+  const posts = await getPosts(locale);
+  return posts.reduce<string | undefined>((max, post) => {
+    const value = post.updated ?? post.date;
+    return !max || value > max ? value : max;
+  }, undefined);
+}
+
+const posts: SitemapSource = {
+  name: "posts",
+  entries: async (locale) => (await getPosts(locale)).map((post) => ({ path: `/posts/${post.slug}/`, lastmod: post.updated ?? post.date })),
+};
+
+const interview: SitemapSource = {
+  name: "interview",
+  entries: async (locale) => {
+    const topics = await getTopicSlugs(locale);
+    return [{ path: "/interview/" }, ...Object.entries(topics).flatMap(([topic, slugs]) => [{ path: `/interview/${topic}/` }, ...slugs.map((slug) => ({ path: `/interview/${topic}/${slug}/` }))])];
+  },
+};
+
+const vocab: SitemapSource = {
+  name: "vocab",
+  entries: async (locale) => {
+    const lastmod = await newestPost(locale);
+    return Object.values(VOCAB_PATHS).map((path) => ({ path, lastmod }));
+  },
+};
+
+// Lộ trình, sách, mô phỏng, bài tập: hiện đều cần đăng nhập nên bị lọc; giữ nguồn để mở khoá là có sitemap.
+const learning: SitemapSource = {
+  name: "learning",
+  entries: async (locale) => {
+    const labs = await getAllLabs(locale);
+    return [
+      { path: "/roadmap/" },
+      { path: "/book/" },
+      ...stages.map((stage) => ({ path: `/book/${stage.id}/` })),
+      { path: "/architecture/" },
+      ...orderedFlows.map((flow) => ({ path: `/architecture/${flow.id}/` })),
+      { path: "/project/" },
+      ...labs.map((lab) => ({ path: `/project/${lab.slug}/` })),
+    ];
+  },
+};
+
+// Trang tĩnh: các mục menu chính (vi = path gốc), trang tác giả, điều khoản. Mục menu cần đăng nhập tự bị lọc.
+const pages: SitemapSource = {
+  name: "pages",
+  entries: async (locale) => {
+    const lastmod = await newestPost(locale);
+    return STATIC_PAGE_PATHS.map((path) => ({ path, lastmod: path === "/" || path === "/posts/" ? lastmod : undefined }));
+  },
+};
+
+// Thứ tự = thứ tự trong /sitemap.xml; nguồn đứng trước giữ path trùng (Từ vựng ở menu thuộc file vocab, không thuộc pages).
+export const sitemapSources: SitemapSource[] = [posts, vocab, interview, learning, pages];

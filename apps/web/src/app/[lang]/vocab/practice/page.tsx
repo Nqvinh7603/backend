@@ -5,13 +5,16 @@ import { getVocabSummary, vocabStageOptions } from "@/features/vocab/server/voca
 import { vocabStrings } from "@/features/vocab/strings";
 import { VocabPractice } from "@/features/vocab/vocab-practice";
 import { VocabHeader } from "@/features/vocab/vocab-header";
-import { isLocale } from "@/lib/i18n";
+import { getStrings, isLocale } from "@/lib/i18n";
+import { pageMetadata } from "@/lib/seo";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/vocab/practice">): Promise<Metadata> {
   const { lang } = await params;
   if (!isLocale(lang)) return {};
   const text = vocabStrings(lang);
-  return { title: `${text.tabs.practice}: ${text.title}`, description: text.lead };
+  // Màn ôn thẻ (nội dung tải phía trình duyệt): không lập chỉ mục, nhưng vẫn cho máy tìm kiếm đi theo link.
+  const meta = pageMetadata({ locale: lang, path: "/vocab/practice/", title: `${text.tabs.practice}: ${text.title}`, description: text.practice.lead, siteName: getStrings(lang).siteTitle });
+  return { ...meta, robots: { index: false, follow: true } };
 }
 
 // Từ vựng, Ôn tập: thẻ thuật ngữ theo hộp Leitner (khoá vocab-<term> trong kho tiến độ).

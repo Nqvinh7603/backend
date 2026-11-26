@@ -106,7 +106,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
           <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={labels.nav.menu} onClick={() => setDrawerOpen(true)}>
             <Menu />
           </Button>
-          <Link href={locale === "vi" ? "/" : "/en/"} className="flex items-center gap-2 font-bold lg:hidden">
+          <Link href={locale === "vi" ? "/" : "/en/"} className="flex items-center gap-2 font-bold lg:hidden" aria-label={labels.siteTitle}>
             <BrandBadge size="sm" />
             <span className="truncate max-sm:hidden">{labels.siteTitle}</span>
           </Link>
