@@ -1,0 +1,164 @@
+package com.vinhnq.api.coderun.persistence;
+
+import com.vinhnq.api.coderun.domain.CodeJob;
+import com.vinhnq.api.coderun.domain.GradedRun;
+import com.vinhnq.api.coderun.domain.NewJob;
+import com.vinhnq.api.coderun.domain.RawRun;
+import com.vinhnq.api.coderun.domain.RunMode;
+import com.vinhnq.api.coderun.domain.RunStatus;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * code_job is the queue shared with every runner host (they claim with FOR UPDATE SKIP LOCKED, see
+ * apps/runner). The API inserts, counts for rate limits, grades and cleans up; it never claims.
+ */
+@Repository
+public class CodeJobRepository {
+
+	/** Namespace of the per-user advisory lock (contributions use their own). */
+	private static final long LOCK_NAMESPACE = 0x434F44454A4F42L << 8;
+
+	private final JdbcClient jdbc;
+
+	private final JsonMapper json;
+
+	CodeJobRepository(JdbcClient jdbc, JsonMapper json) {
+		this.jdbc = jdbc;
+		this.json = json;
+	}
+
+	/** Serialises run requests of one user for the rest of the transaction, on every API replica. */
+	public void lockUser(long userId) {
+		jdbc.sql("select 1 from (select pg_advisory_xact_lock(:key)) as locked").param("key", LOCK_NAMESPACE ^ userId)
+			.query(Integer.class)
+			.single();
+	}
+
+	public record Usage(long lastMinute, long lastDay, long active, Instant oldestInMinute, Instant oldestInDay) {
+	}
+
+	public Usage usage(long userId) {
+		return jdbc.sql("""
+				select count(*) filter (where created_at > now() - interval '1 minute') as last_minute,
+				       count(*) as last_day,
+				       count(*) filter (where status in ('QUEUED', 'RUNNING')) as active,
+				       min(created_at) filter (where created_at > now() - interval '1 minute') as oldest_minute,
+				       min(created_at) as oldest_day
+				from code_job where user_id = :userId and created_at > now() - interval '24 hours'
+				""").param("userId", userId).query((rs, n) -> new Usage(rs.getLong(1), rs.getLong(2), rs.getLong(3),
+				instant(rs.getTimestamp(4)), instant(rs.getTimestamp(5)))).single();
+	}
+
+	public long queued() {
+		return jdbc.sql("select count(*) from code_job where status = 'QUEUED'").query(Long.class).single();
+	}
+
+	/** Sum of sandbox slots of runners seen within {@code within}: 0 means nobody would run a new job. */
+	public long onlineSlots(Duration within) {
+		return jdbc.sql("select coalesce(sum(slots), 0) from code_runner where seen_at > now() - make_interval(secs => :secs)")
+			.param("secs", within.toSeconds())
+			.query(Long.class)
+			.single();
+	}
+
+	/** Insert and wake the runners (NOTIFY is delivered when the transaction commits). */
+	public void insert(NewJob job) {
+		jdbc.sql("""
+				insert into code_job (id, user_id, exercise, mode, source, inputs, time_ms, memory_mb, output_bytes)
+				values (:id, :userId, :exercise, :mode, :source, :inputs, :timeMs, :memoryMb, :outputBytes)
+				""")
+			.param("id", job.id())
+			.param("userId", job.userId())
+			.param("exercise", job.exercise())
+			.param("mode", job.mode().name())
+			.param("source", job.source())
+			.param("inputs", job.inputs().toArray(String[]::new))
+			.param("timeMs", job.timeMs())
+			.param("memoryMb", job.memoryMb())
+			.param("outputBytes", job.outputBytes())
+			.update();
+		jdbc.sql("select pg_notify('code_job', '')").query((rs, n) -> 1).list();
+	}
+
+	public Optional<CodeJob> find(UUID id, long userId) {
+		return jdbc.sql("""
+				select id, user_id, exercise, mode, status, result::text, graded::text, error, created_at, finished_at
+				from code_job where id = :id and user_id = :userId
+				""").param("id", id).param("userId", userId).query(this::job).optional();
+	}
+
+	/** Jobs ahead of this one in the queue (0 = next). */
+	public long position(UUID id) {
+		return jdbc.sql("""
+				select count(*) from code_job q, code_job me
+				where me.id = :id and q.status = 'QUEUED' and q.created_at < me.created_at
+				""").param("id", id).query(Long.class).single();
+	}
+
+	public void saveGraded(UUID id, GradedRun graded) {
+		jdbc.sql("update code_job set graded = cast(:graded as jsonb) where id = :id and graded is null")
+			.param("graded", json.writeValueAsString(graded))
+			.param("id", id)
+			.update();
+	}
+
+	public void markSolved(long userId, String exercise, UUID jobId) {
+		jdbc.sql("""
+				insert into code_solved (user_id, exercise, job_id) values (:userId, :exercise, :jobId)
+				on conflict (user_id, exercise) do nothing
+				""").param("userId", userId).param("exercise", exercise).param("jobId", jobId).update();
+	}
+
+	public Set<String> solved(long userId) {
+		return Set.copyOf(jdbc.sql("select exercise from code_solved where user_id = :userId")
+			.param("userId", userId)
+			.query(String.class)
+			.list());
+	}
+
+	/** Runner died mid-job (lease ran out) or nobody claimed the job in time. */
+	public int failAbandoned(Duration queueTimeout) {
+		int lost = jdbc.sql("""
+				update code_job set status = 'FAILED', error = 'runner lost', finished_at = now(), lease_until = null
+				where status = 'RUNNING' and lease_until < now()
+				""").update();
+		int stale = jdbc.sql("""
+				update code_job set status = 'FAILED', error = 'no runner picked the job up', finished_at = now()
+				where status = 'QUEUED' and created_at < now() - make_interval(secs => :secs)
+				""").param("secs", queueTimeout.toSeconds()).update();
+		return lost + stale;
+	}
+
+	public int purge(Duration retention) {
+		int jobs = jdbc.sql("delete from code_job where created_at < now() - make_interval(secs => :secs)")
+			.param("secs", retention.toSeconds())
+			.update();
+		jdbc.sql("delete from code_runner where seen_at < now() - interval '1 day'").update();
+		return jobs;
+	}
+
+	private CodeJob job(ResultSet rs, int row) throws SQLException {
+		String raw = rs.getString("result");
+		String graded = rs.getString("graded");
+		return new CodeJob(rs.getObject("id", UUID.class), rs.getLong("user_id"), rs.getString("exercise"),
+				RunMode.valueOf(rs.getString("mode")), RunStatus.valueOf(rs.getString("status")),
+				raw == null ? null : json.readValue(raw, RawRun.class),
+				graded == null ? null : json.readValue(graded, GradedRun.class), rs.getString("error"),
+				instant(rs.getTimestamp("created_at")), instant(rs.getTimestamp("finished_at")));
+	}
+
+	private static Instant instant(Timestamp timestamp) {
+		return timestamp == null ? null : timestamp.toInstant();
+	}
+
+}

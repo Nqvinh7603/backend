@@ -1,0 +1,19 @@
+/* Màu cú pháp Java trong editor (class tok-* của @lezer/highlight classHighlighter), sáng/tối theo .dark của site. */
+.coderun-editor .tok-keyword, .coderun-editor .tok-operatorKeyword, .coderun-editor .tok-modifier { color: #1e40af; font-weight: 500; }
+.coderun-editor .tok-string, .coderun-editor .tok-string2 { color: #0f766e; }
+.coderun-editor .tok-number, .coderun-editor .tok-bool, .coderun-editor .tok-atom { color: #b45309; }
+.coderun-editor .tok-comment { color: #6b7280; font-style: italic; }
+.coderun-editor .tok-typeName, .coderun-editor .tok-className { color: #0369a1; }
+.coderun-editor .tok-meta, .coderun-editor .tok-annotation { color: #9d174d; }
+.coderun-editor .tok-invalid { color: var(--destructive); }
+.dark .coderun-editor .tok-keyword, .dark .coderun-editor .tok-operatorKeyword, .dark .coderun-editor .tok-modifier { color: #93c5fd; }
+.dark .coderun-editor .tok-string, .dark .coderun-editor .tok-string2 { color: #5eead4; }
+.dark .coderun-editor .tok-number, .dark .coderun-editor .tok-bool, .dark .coderun-editor .tok-atom { color: #fbbf24; }
+.dark .coderun-editor .tok-comment { color: #94a3b8; }
+.dark .coderun-editor .tok-typeName, .dark .coderun-editor .tok-className { color: #7dd3fc; }
+.dark .coderun-editor .tok-meta, .dark .coderun-editor .tok-annotation { color: #f9a8d4; }
+
+/* Vạch chờ chạy: một đoạn trượt qua lại; tắt khi giảm chuyển động. */
+.coderun-progress > span { display: block; width: 30%; height: 100%; background: var(--primary); animation: coderun-slide 1.2s ease-in-out infinite; }
+@keyframes coderun-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .coderun-progress > span { animation: none; width: 100%; opacity: 0.4; } }

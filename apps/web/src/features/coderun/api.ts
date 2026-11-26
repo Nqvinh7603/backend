@@ -1,0 +1,24 @@
+"use client";
+
+import { api } from "@/features/api/client";
+import type { Locale } from "@/lib/i18n";
+
+// Bài tập chạy được (Spring Boot /api/code): phần công khai của bài, xếp hàng một lần chạy, hỏi kết quả.
+// Test ẩn không bao giờ tới trình duyệt: API chỉ trả số lượng và kết quả từng test ẩn.
+export type Example = { input: string; output: string };
+export type CodeExercise = { slug: string; title: string; statement: string; starter: string; examples: Example[]; hiddenTests: number; timeLimitMs: number; memoryMb: number; solved: boolean };
+export type RunMode = "RUN" | "SUBMIT";
+export type RunStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+export type Verdict = "PASSED" | "WRONG_ANSWER" | "TIME_LIMIT" | "MEMORY_LIMIT" | "OUTPUT_LIMIT" | "RUNTIME_ERROR" | "NOT_RUN";
+export type Diagnostic = { line: number; severity: "error" | "warning"; message: string };
+export type GradedTest = { index: number; hidden: boolean; verdict: Verdict; timeMs: number; memoryKb: number; input: string | null; expected: string | null; stdout: string | null; stderr: string | null };
+export type GradedRun = { compiled: boolean; diagnostics: Diagnostic[]; compileOutput: string; tests: GradedTest[]; passed: number; total: number; accepted: boolean };
+export type Run = { id: string; exercise: string; mode: RunMode; status: RunStatus; queuePosition: number; error: string | null; result: GradedRun | null };
+
+export const fetchExercise = (slug: string, locale: Locale) => api<CodeExercise>(`/code/exercises/${encodeURIComponent(slug)}?locale=${locale}`);
+
+export const startRun = (exercise: string, mode: RunMode, source: string) => api<Run>("/code/runs", { method: "POST", body: { exercise, mode, source } });
+
+export const fetchRun = (id: string) => api<Run>(`/code/runs/${encodeURIComponent(id)}`);
+
+export const isFinished = (run: Run) => run.status === "DONE" || run.status === "FAILED";

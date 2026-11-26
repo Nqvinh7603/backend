@@ -1,0 +1,6 @@
+OK #1
+REJECTED InsufficientFunds missing 0.01
+REJECTED UnknownAccount X
+REJECTED UnknownAccount X
+OK #2
+A=0.00 B=0.00 C=100.00

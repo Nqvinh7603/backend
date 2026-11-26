@@ -1,0 +1,83 @@
+# Một máy runner thêm (không phải VPS chính): runner + 2 sandbox, nối vào Postgres của VPS qua mạng riêng (WireGuard/Tailscale).
+# Hướng dẫn: apps/runner/README.md ("Scaling: a second runner host"). Cùng cờ hardening với infra/compose.yml.
+#   docker compose -p sob-runner --env-file runner.env -f infra/compose.runner-host.yml up -d
+# runner.env: RUNNER_TAG, SANDBOX_TAG, RUNNER_ID (duy nhất), DB_URL, RUNNER_DB_USER, RUNNER_DB_PASSWORD, tuỳ chọn SANDBOX_RUNTIME=runsc.
+name: sob-runner
+
+x-sandbox: &sandbox
+  image: ghcr.io/nqvinh7603/sob-sandbox:${SANDBOX_TAG:?missing}
+  runtime: ${SANDBOX_RUNTIME:-runc}
+  restart: always
+  network_mode: none
+  read_only: true
+  user: "0:1500"
+  cap_drop: [ALL]
+  cap_add: [SETUID, SETGID, KILL]
+  security_opt: ["no-new-privileges:true"]
+  ipc: private
+  shm_size: 1m
+  pids_limit: 160
+  mem_limit: 320m
+  memswap_limit: 320m
+  cpus: 0.5
+  cpu_shares: 256
+  ulimits:
+    core: 0
+    nofile: { soft: 256, hard: 256 }
+  stop_grace_period: 2s
+  logging:
+    driver: json-file
+    options: { max-size: "1m", max-file: "2" }
+
+services:
+  runner:
+    image: ghcr.io/nqvinh7603/sob-runner:${RUNNER_TAG:?missing}
+    restart: unless-stopped
+    environment:
+      DB_URL: ${DB_URL:?missing}
+      DB_USER: ${RUNNER_DB_USER:?missing}
+      DB_PASSWORD: ${RUNNER_DB_PASSWORD:?missing}
+      RUNNER_ID: ${RUNNER_ID:?missing}
+      SLOT_DIRS: ${RUNNER_SLOTS:-/sandbox/1,/sandbox/2}
+    user: "1501:1500"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.25
+    stop_grace_period: 30s
+    volumes:
+      - { type: volume, source: sandbox-1-io, target: /sandbox/1, volume: { nocopy: true } }
+      - { type: volume, source: sandbox-2-io, target: /sandbox/2, volume: { nocopy: true } }
+
+  sandbox-1:
+    <<: *sandbox
+    environment:
+      JOB_UID: "61001"
+    tmpfs:
+      - /work:size=8m,mode=0755,noexec,nosuid,nodev
+      - /scratch:size=16m,uid=61001,gid=61001,mode=0700,noexec,nosuid,nodev
+      - /tmp:size=2m,mode=1777,noexec,nosuid,nodev
+    volumes:
+      - { type: volume, source: sandbox-1-io, target: /io, volume: { nocopy: true } }
+
+  sandbox-2:
+    <<: *sandbox
+    environment:
+      JOB_UID: "61002"
+    tmpfs:
+      - /work:size=8m,mode=0755,noexec,nosuid,nodev
+      - /scratch:size=16m,uid=61002,gid=61002,mode=0700,noexec,nosuid,nodev
+      - /tmp:size=2m,mode=1777,noexec,nosuid,nodev
+    volumes:
+      - { type: volume, source: sandbox-2-io, target: /io, volume: { nocopy: true } }
+
+volumes:
+  sandbox-1-io:
+    driver: local
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=8m,uid=0,gid=1500,mode=2770" }
+  sandbox-2-io:
+    driver: local
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=8m,uid=0,gid=1500,mode=2770" }

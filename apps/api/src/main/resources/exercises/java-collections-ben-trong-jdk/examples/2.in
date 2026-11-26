@@ -1,0 +1,6 @@
+add X 5
+add X 0
+find X
+removeEmpty
+find X
+removeEmpty

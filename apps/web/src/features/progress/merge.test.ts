@@ -65,6 +65,14 @@ describe("mergeStores", () => {
     expect(merged.saved).toEqual({ "post:a": { at: 10 }, "question:q": { at: 20 } });
   });
 
+  it("Given code edited on two devices, When merged either way, Then the later edit wins and solved keeps the earliest set", () => {
+    const here = store({ code: { lab: { source: "new", at: 20 } }, solved: { lab: 5 } });
+    const there = store({ code: { lab: { source: "old", at: 10 }, other: { source: "x", at: 1 } } });
+    expect(mergeStores(here, there).code).toEqual({ lab: { source: "new", at: 20 }, other: { source: "x", at: 1 } });
+    expect(mergeStores(there, here).code?.lab).toEqual({ source: "new", at: 20 });
+    expect(mergeStores(there, here).solved).toEqual({ lab: 5 });
+  });
+
   it("Given an item unsaved on one device after it was saved on the other, When merged either way, Then it stays unsaved (no resurrection)", () => {
     const unsavedHere = store({ saved: { "post:a": { at: 50, off: true } } });
     const stillSavedThere = store({ saved: { "post:a": { at: 10 } } });

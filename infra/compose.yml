@@ -1,11 +1,43 @@
 # SteelReed (Next.js + Spring Boot + Postgres) trên VPS, ra Internet qua Cloudflare Tunnel (không mở port nào).
 # Chạy: docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml up -d
-# Biến trong ~/sob/.env (không commit): WEB_TAG, API_TAG (mỗi app một tag, CI chỉ đổi tag của app vừa build), IMAGE_TAG (tag mặc định), POSTGRES_PASSWORD, TUNNEL_TOKEN, APP_BASE_URL,
-#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OWNER_EMAILS, MAIL_USERNAME, MAIL_PASSWORD,
+# Biến trong ~/sob/.env (không commit): WEB_TAG, API_TAG, RUNNER_TAG, SANDBOX_TAG (mỗi app một tag, CI chỉ đổi tag của app vừa
+#   build), IMAGE_TAG (tag mặc định), POSTGRES_PASSWORD, TUNNEL_TOKEN, APP_BASE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OWNER_EMAILS,
+#   MAIL_USERNAME, MAIL_PASSWORD,
 #   CONTENT_TOKEN (khoá chung web ↔ api cho trạng thái nội dung; bước deploy tự sinh nếu chưa có),
-#   CF_ZONE_ID, CF_PURGE_TOKEN (xoá cache Cloudflare khi đổi trạng thái nội dung; token chỉ cần quyền Zone.Cache Purge).
-# VPS 2 GB dùng chung với dự án khác: mỗi container có trần RAM.
+#   CF_ZONE_ID, CF_PURGE_TOKEN (xoá cache Cloudflare khi đổi trạng thái nội dung; token chỉ cần quyền Zone.Cache Purge),
+#   RUNNER_DB_USER/RUNNER_DB_PASSWORD (role sob_runner; bước deploy tự tạo lần đầu, không dùng user của app).
+#   Tuỳ chọn: SANDBOX_RUNTIME=runsc (gVisor); slot sandbox thứ hai: COMPOSE_PROFILES=runner-slot-2 và
+#   RUNNER_SLOTS=/sandbox/1,/sandbox/2 (mặc định một slot: VPS 1 vCPU / 2 GB dùng chung với game-mamnon).
+# VPS 2 GB dùng chung với dự án khác: mỗi container có trần RAM, CPU và số tiến trình.
 name: sob
+
+# Sandbox chạy bài nộp Java (apps/sandbox, thiết kế ở apps/runner/README.md): mỗi container chạy MỘT bài rồi thoát, Docker dựng
+# lại bản sạch. Không mạng, rootfs chỉ đọc, tmpfs nhỏ noexec, mã người dùng chạy uid 61001/61002 không capability; PID 1 (worker)
+# chỉ giữ SETUID/SETGID/KILL để hạ quyền. Không container nào trong stack có Docker socket.
+x-sandbox: &sandbox
+  image: ghcr.io/nqvinh7603/sob-sandbox:${SANDBOX_TAG:-${IMAGE_TAG:?missing}}
+  runtime: ${SANDBOX_RUNTIME:-runc}
+  restart: always
+  network_mode: none
+  read_only: true
+  user: "0:1500"
+  cap_drop: [ALL]
+  cap_add: [SETUID, SETGID, KILL]
+  security_opt: ["no-new-privileges:true"]
+  ipc: private
+  shm_size: 1m
+  pids_limit: 160
+  mem_limit: 320m
+  memswap_limit: 320m
+  cpus: 0.5
+  cpu_shares: 256 # khi tranh CPU, mọi service khác (kể cả game-mamnon, mặc định 1024) được ưu tiên
+  ulimits:
+    core: 0
+    nofile: { soft: 256, hard: 256 }
+  stop_grace_period: 2s
+  logging:
+    driver: json-file
+    options: { max-size: "1m", max-file: "2" }
 
 services:
   db:
@@ -63,6 +95,59 @@ services:
       CONTENT_TOKEN: ${CONTENT_TOKEN:-}
     mem_limit: 256m
 
+  # Lấy job từ Postgres (FOR UPDATE SKIP LOCKED) và chuyển cho các sandbox qua thư mục tmpfs; không chạy mã người dùng.
+  # Thêm máy runner khác: apps/runner/README.md ("Thêm một máy runner").
+  runner:
+    image: ghcr.io/nqvinh7603/sob-runner:${RUNNER_TAG:-${IMAGE_TAG:?missing}}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/backend
+      # Role riêng, quyền tối thiểu (apps/runner/runner-role.sql), không bao giờ là user của app.
+      DB_USER: ${RUNNER_DB_USER:?missing}
+      DB_PASSWORD: ${RUNNER_DB_PASSWORD:?missing}
+      RUNNER_ID: ${RUNNER_ID:-vps-1}
+      # Một slot mặc định; bật slot 2: COMPOSE_PROFILES=runner-slot-2 + RUNNER_SLOTS=/sandbox/1,/sandbox/2 trong ~/sob/.env.
+      SLOT_DIRS: ${RUNNER_SLOTS:-/sandbox/1}
+    user: "1501:1500"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.25
+    stop_grace_period: 30s
+    volumes:
+      - { type: volume, source: sandbox-1-io, target: /sandbox/1, volume: { nocopy: true } }
+      - { type: volume, source: sandbox-2-io, target: /sandbox/2, volume: { nocopy: true } }
+
+  sandbox-1:
+    <<: *sandbox
+    environment:
+      JOB_UID: "61001"
+    tmpfs:
+      - /work:size=8m,mode=0755,noexec,nosuid,nodev
+      - /scratch:size=16m,uid=61001,gid=61001,mode=0700,noexec,nosuid,nodev
+      - /tmp:size=2m,mode=1777,noexec,nosuid,nodev
+    volumes:
+      - { type: volume, source: sandbox-1-io, target: /io, volume: { nocopy: true } }
+
+  # Slot thứ hai: chỉ chạy khi bật profile (COMPOSE_PROFILES=runner-slot-2) và runner có /sandbox/2 trong RUNNER_SLOTS.
+  sandbox-2:
+    <<: *sandbox
+    profiles: ["runner-slot-2"]
+    environment:
+      JOB_UID: "61002"
+    tmpfs:
+      - /work:size=8m,mode=0755,noexec,nosuid,nodev
+      - /scratch:size=16m,uid=61002,gid=61002,mode=0700,noexec,nosuid,nodev
+      - /tmp:size=2m,mode=1777,noexec,nosuid,nodev
+    volumes:
+      - { type: volume, source: sandbox-2-io, target: /io, volume: { nocopy: true } }
+
   tunnel:
     image: cloudflare/cloudflared:2026.10.1
     restart: unless-stopped
@@ -75,3 +160,10 @@ services:
 
 volumes:
   db-data:
+  # Kênh duy nhất giữa runner và một sandbox: tmpfs 8 MB, root:1500 2770 (uid của bài nộp không vào được).
+  sandbox-1-io:
+    driver: local
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=8m,uid=0,gid=1500,mode=2770" }
+  sandbox-2-io:
+    driver: local
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=8m,uid=0,gid=1500,mode=2770" }

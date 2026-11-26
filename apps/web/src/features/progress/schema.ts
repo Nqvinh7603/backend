@@ -15,6 +15,8 @@ export type InterviewScore = { score: number; at: number };
 // Một mục "Đã lưu" (bài hay câu hỏi), khoá "post:<slug>" / "question:<id>". `at` là lần bấm sau cùng; `off` = đã bỏ lưu.
 // Bỏ lưu vẫn giữ mục (tombstone) để khi gộp hai máy, lần bỏ lưu không bị bên còn giữ bản cũ hồi sinh.
 export type SavedMark = { at: number; off?: true };
+// Code đang viết của một bài tập chạy được (khoá = slug bài tập), `at` là lần sửa sau cùng. Bài đã nộp đúng nằm ở `solved`.
+export type CodeDraft = { source: string; at: number };
 
 export type Store = {
   version: 1;
@@ -27,7 +29,9 @@ export type Store = {
   // Lúc đổi kế hoạch (mới), để gộp hai máy giữ kế hoạch đổi sau cùng.
   planAt?: number;
   labs?: Record<string, number[]>;
+  // Bài tập code đã nộp đúng: slug → lúc nộp (ms).
   solved?: Record<string, number>;
+  code?: Record<string, CodeDraft>;
   interview?: Record<string, InterviewScore>;
   saved?: Record<string, SavedMark>;
 };
@@ -46,6 +50,6 @@ export function emptyDay(): DayLog {
 }
 
 export function isEmptyStore(store: Store) {
-  const sizes = [store.nodes, store.reading, store.cards, store.days, store.learned, store.labs, store.solved, store.interview, store.saved].map((map) => Object.keys(map ?? {}).length);
+  const sizes = [store.nodes, store.reading, store.cards, store.days, store.learned, store.labs, store.solved, store.interview, store.saved, store.code].map((map) => Object.keys(map ?? {}).length);
   return sizes.every((size) => size === 0) && !store.plan;
 }

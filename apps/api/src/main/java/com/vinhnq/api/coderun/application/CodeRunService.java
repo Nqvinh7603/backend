@@ -1,0 +1,133 @@
+package com.vinhnq.api.coderun.application;
+
+import com.vinhnq.api.coderun.domain.CodeJob;
+import com.vinhnq.api.coderun.domain.CodeRunException;
+import com.vinhnq.api.coderun.domain.Exercise;
+import com.vinhnq.api.coderun.domain.GradedRun;
+import com.vinhnq.api.coderun.domain.Grader;
+import com.vinhnq.api.coderun.domain.NewJob;
+import com.vinhnq.api.coderun.domain.RunMode;
+import com.vinhnq.api.coderun.domain.RunStatus;
+import com.vinhnq.api.coderun.domain.TestCase;
+import com.vinhnq.api.coderun.persistence.CodeJobRepository;
+import com.vinhnq.api.shared.domain.InvalidInputException;
+import com.vinhnq.api.shared.domain.NotFoundException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Queues runs and grades them. Every limit is checked in Postgres under a per-user advisory lock, so they hold
+ * with any number of API replicas; runners on any host pick jobs up from the same table.
+ */
+@Service
+public class CodeRunService {
+
+	private final ExerciseCatalog catalog;
+
+	private final CodeJobRepository jobs;
+
+	private final CodeRunProperties limits;
+
+	CodeRunService(ExerciseCatalog catalog, CodeJobRepository jobs, CodeRunProperties limits) {
+		this.catalog = catalog;
+		this.jobs = jobs;
+		this.limits = limits;
+	}
+
+	public Exercise exercise(String slug) {
+		return catalog.find(slug).orElseThrow(() -> new NotFoundException("No runnable exercise " + slug));
+	}
+
+	public List<Exercise> exercises() {
+		return catalog.all();
+	}
+
+	@Transactional(readOnly = true)
+	public Set<String> solved(long userId) {
+		return jobs.solved(userId);
+	}
+
+	@Transactional
+	public CodeJob submit(long userId, String slug, RunMode mode, String source) {
+		Exercise exercise = exercise(slug);
+		if (source == null || source.isBlank()) {
+			throw new InvalidInputException("source is empty");
+		}
+		if (source.getBytes(StandardCharsets.UTF_8).length > limits.maxSource().toBytes()) {
+			throw new InvalidInputException("source is larger than " + limits.maxSource().toKilobytes() + " KB");
+		}
+		jobs.lockUser(userId);
+		CodeJobRepository.Usage usage = jobs.usage(userId);
+		if (usage.active() > 0) {
+			throw new CodeRunException.RateLimited("busy", "Your previous run is still in progress", 2);
+		}
+		if (usage.lastMinute() >= limits.perMinute()) {
+			throw new CodeRunException.RateLimited("per_minute", "At most " + limits.perMinute() + " runs per minute",
+					secondsUntil(usage.oldestInMinute(), Duration.ofMinutes(1)));
+		}
+		if (usage.lastDay() >= limits.perDay()) {
+			throw new CodeRunException.RateLimited("per_day", "At most " + limits.perDay() + " runs per 24 hours",
+					secondsUntil(usage.oldestInDay(), Duration.ofDays(1)));
+		}
+		long slots = jobs.onlineSlots(limits.runnerTimeout());
+		if (slots == 0) {
+			throw new CodeRunException.RunnerUnavailable();
+		}
+		long queued = jobs.queued();
+		if (queued >= limits.maxQueued()) {
+			// Roughly: the queue drains at one job per slot every ~10 s.
+			throw new CodeRunException.RateLimited("queue_full", "Too many runs are waiting, try again shortly",
+					Math.max(5, 10 * queued / slots));
+		}
+		List<String> inputs = exercise.testsFor(mode).stream().map(TestCase::input).toList();
+		NewJob job = new NewJob(UUID.randomUUID(), userId, slug, mode, source, inputs, exercise.timeLimitMs(),
+				exercise.memoryMb(), (int) limits.outputBytes().toBytes());
+		jobs.insert(job);
+		return jobs.find(job.id(), userId).orElseThrow();
+	}
+
+	public record RunView(CodeJob job, long position, GradedRun graded) {
+	}
+
+	/** Grades on first read after the runner is done (idempotent), and marks a fully passed submission solved. */
+	@Transactional
+	public RunView get(long userId, UUID id) {
+		CodeJob job = jobs.find(id, userId).orElseThrow(() -> new NotFoundException("No run " + id));
+		if (job.status() == RunStatus.QUEUED) {
+			return new RunView(job, jobs.position(id), null);
+		}
+		if (job.status() != RunStatus.DONE || job.raw() == null) {
+			return new RunView(job, 0, null);
+		}
+		GradedRun graded = job.graded();
+		if (graded == null) {
+			Exercise exercise = exercise(job.exercise());
+			graded = Grader.grade(exercise.testsFor(job.mode()), job.raw());
+			jobs.saveGraded(id, graded);
+			if (job.mode() == RunMode.SUBMIT && graded.accepted()) {
+				jobs.markSolved(userId, job.exercise(), id);
+			}
+		}
+		return new RunView(job, 0, graded);
+	}
+
+	@Transactional
+	public void housekeeping() {
+		jobs.failAbandoned(limits.queueTimeout());
+		jobs.purge(limits.retention());
+	}
+
+	private static long secondsUntil(Instant oldest, Duration window) {
+		if (oldest == null) {
+			return 1;
+		}
+		return Math.max(1, Duration.between(Instant.now(), oldest.plus(window)).toSeconds() + 1);
+	}
+
+}
