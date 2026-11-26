@@ -10,6 +10,8 @@ export type LibraryPost = {
   level?: "junior" | "mid" | "senior";
   minutes: number;
   date: string;
+  // Bài nổi bật (đặt ở tab Nội dung của quản trị) lên đầu khi xếp "mới nhất".
+  featured?: boolean;
 };
 
 export const SORTS = ["newest", "shortest"] as const;
@@ -74,7 +76,7 @@ export function applyFilters(posts: LibraryPost[], filters: LibraryFilters): Lib
   });
   return filters.sort === "shortest"
     ? [...matches].sort((a, b) => a.minutes - b.minutes || b.date.localeCompare(a.date))
-    : [...matches].sort((a, b) => b.date.localeCompare(a.date));
+    : [...matches].sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || b.date.localeCompare(a.date));
 }
 
 // Tag trong bộ lọc: chỉ tag có từ hai bài trở lên (tag một bài tìm bằng ô tìm kiếm), nhiều bài xếp trước.

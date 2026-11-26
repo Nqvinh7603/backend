@@ -14,6 +14,7 @@ import { CommentCount, CommentSection } from "@/features/comments/comment-sectio
 import { commentTarget } from "@/features/comments/types";
 import { PostContributions } from "@/features/contribute/post-contributions";
 import { PostInterviewLinks } from "@/features/interview/post-interview-links";
+import { ContentPreviewBanner } from "@/features/content/preview-banner";
 import { getPostInterviewLinks } from "@/features/interview/server/catalog";
 import { getPost, getPosts, getSlugs } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
@@ -83,6 +84,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
       <div className="mx-auto grid max-w-[1140px] gap-12 xl:grid-cols-[minmax(0,1fr)_17rem] 2xl:gap-16">
         <div className="mx-auto w-full min-w-0 max-w-[70ch] xl:mx-0">
           <header>
+            <ContentPreviewBanner locale={lang} type="post" slug={slug} />
             <PostCover src={postCoverSrc(lang, slug)} className="aspect-[40/21] border border-border" priority />
             {stage && (
               <MemberLink href={localePath(lang, `/roadmap/#${stage.id}`)} className="mt-6 inline-flex underline-offset-4 hover:underline">

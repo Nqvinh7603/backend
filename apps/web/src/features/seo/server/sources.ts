@@ -24,7 +24,8 @@ async function newestPost(locale: Locale) {
 
 const posts: SitemapSource = {
   name: "posts",
-  entries: async (locale) => (await getPosts(locale)).map((post) => ({ path: `/posts/${post.slug}/`, lastmod: post.updated ?? post.date })),
+  // getPosts đã bỏ bài ẩn; bài chỉ cho thành viên (features/content) cũng không vào sitemap.
+  entries: async (locale) => (await getPosts(locale)).filter((post) => post.status !== "members").map((post) => ({ path: `/posts/${post.slug}/`, lastmod: post.updated ?? post.date })),
 };
 
 const interview: SitemapSource = {

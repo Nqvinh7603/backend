@@ -1,8 +1,13 @@
-// Trang lỗi nhỏ do proxy trả thẳng (không qua React): 429 khi khách mở quá nhiều trang, 503 khi không kiểm được phiên.
+// Trang lỗi nhỏ do proxy trả thẳng (không qua React): 404 cho mục đang ẩn, 429 khi khách mở quá nhiều trang, 503 khi không kiểm được phiên.
 // Cùng màu và góc vuông với site (DESIGN.md), tự đổi sáng / tối theo hệ điều hành.
 type Locale = "vi" | "en";
 
 const copy = {
+  // Bài / câu hỏi đang ẩn (features/content): trả như trang không tồn tại, không nói là đang ẩn.
+  404: {
+    vi: { title: "Không tìm thấy trang", body: "Trang này không có hoặc đã được gỡ. Xem các bài khác trong Thư viện.", action: "Mở Thư viện", href: "/posts/" },
+    en: { title: "Page not found", body: "This page does not exist or has been taken down. Browse the other posts in the library.", action: "Open the library", href: "/en/posts/" },
+  },
   429: {
     vi: { title: "Bạn đang mở trang hơi nhanh", body: "Để giữ site nhẹ cho mọi người, khách chưa đăng nhập mở được một số trang nhất định trong 10 phút. Thử lại sau ít phút, hoặc đăng nhập để đọc không giới hạn.", action: "Đăng nhập", href: "/login/" },
     en: { title: "You are opening pages a little fast", body: "To keep the site fast for everyone, guests can open a limited number of pages every 10 minutes. Try again in a few minutes, or sign in to read without limits.", action: "Sign in", href: "/en/login/" },
@@ -19,7 +24,7 @@ const style = `:root{--bg:#fafbfc;--fg:#131a2b;--muted:#576074;--border:#cdd2dc;
 main{max-width:26rem}.code{font:13px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}h1{margin:12px 0 8px;font-size:24px;line-height:32px;font-weight:700;letter-spacing:-.015em}
 p{margin:0;color:var(--muted)}a{display:inline-flex;align-items:center;height:40px;margin-top:24px;padding:0 16px;background:var(--primary);color:var(--on-primary);text-decoration:none;font-weight:600;font-size:15px}`;
 
-export function errorPage(status: 429 | 503, locale: Locale, headers: Record<string, string> = {}) {
+export function errorPage(status: 404 | 429 | 503, locale: Locale, headers: Record<string, string> = {}) {
   const text = copy[status][locale];
   const html = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${text.title}</title><style>${style}</style></head><body><main><p class="code">${status}</p><h1>${text.title}</h1><p>${text.body}</p><a href="${text.href}">${text.action}</a></main></body></html>`;
   return new Response(html, {

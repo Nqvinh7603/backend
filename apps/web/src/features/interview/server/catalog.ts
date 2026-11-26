@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
 import { cacheLife } from "next/cache";
+import { visibilitySets } from "@/features/content/server/visibility";
 import { getPosts } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
 import { questionCardId } from "@/features/progress/question-ids";
@@ -73,6 +74,14 @@ async function parseLocale(locale: Locale): Promise<FullTopic[]> {
   return topics.filter((topic) => topic.questions.length > 0).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
 
+// Bộ câu hỏi đã bỏ câu ẩn (trạng thái ở features/content); chủ đề không còn câu nào thì bỏ luôn.
+// Câu "chỉ thành viên" giữ nguyên: cả mục Phỏng vấn đã cần đăng nhập.
+async function visibleTopics(locale: Locale): Promise<FullTopic[]> {
+  const [topics, vis] = await Promise.all([readLocale(locale), visibilitySets("question", locale)]);
+  if (!vis.hidden.size) return topics;
+  return topics.map((topic) => ({ ...topic, questions: topic.questions.filter((question) => !vis.hidden.has(question.slug)) })).filter((topic) => topic.questions.length > 0);
+}
+
 const brief = ({ id, slug, title, level, tags }: FullQuestion): QuestionBrief => ({ id, slug, title, level, tags });
 
 function countLevels(questions: { level: QuestionLevel }[]): LevelCounts {
@@ -93,21 +102,21 @@ export function questionHref(locale: Locale, topic: string, question?: string) {
 export async function getTopicSummaries(locale: Locale): Promise<TopicSummary[]> {
   "use cache";
   cacheLife("max");
-  return (await readLocale(locale)).map(summary);
+  return (await visibleTopics(locale)).map(summary);
 }
 
 // Slug câu theo chủ đề, để trang Phỏng vấn tô tiến độ từng chủ đề (id = "kb-" + slug, ghép ở trình duyệt cho gọn).
 export async function getTopicSlugs(locale: Locale): Promise<Record<string, string[]>> {
   "use cache";
   cacheLife("max");
-  return Object.fromEntries((await readLocale(locale)).map((topic) => [topic.id, topic.questions.map((question) => question.slug)]));
+  return Object.fromEntries((await visibleTopics(locale)).map((topic) => [topic.id, topic.questions.map((question) => question.slug)]));
 }
 
 // Một chủ đề kèm danh sách câu (không đáp án).
 export async function getTopic(locale: Locale, topicId: string): Promise<CatalogTopic | undefined> {
   "use cache";
   cacheLife("max");
-  const topic = (await readLocale(locale)).find((item) => item.id === topicId);
+  const topic = (await visibleTopics(locale)).find((item) => item.id === topicId);
   return topic && { ...summary(topic), questions: topic.questions.map(brief) };
 }
 
@@ -115,20 +124,20 @@ export async function getTopic(locale: Locale, topicId: string): Promise<Catalog
 export async function getInterviewTopics(locale: Locale): Promise<{ id: string; title: string }[]> {
   "use cache";
   cacheLife("max");
-  return (await readLocale(locale)).map((topic) => ({ id: topic.id, title: topic.title }));
+  return (await visibleTopics(locale)).map((topic) => ({ id: topic.id, title: topic.title }));
 }
 
 // Bản nhẹ của mọi câu (không đáp án) cho Ôn lại, Phỏng vấn thử, chỉ mục tìm kiếm và trang Đã lưu.
 export async function getQuestionDeck(locale: Locale): Promise<QuestionCard[]> {
   "use cache";
   cacheLife("max");
-  return (await readLocale(locale)).flatMap((topic) => topic.questions.map((question) => ({ id: question.id, title: question.title, level: question.level, topic: topic.id, href: questionHref(locale, topic.id, question.slug) })));
+  return (await visibleTopics(locale)).flatMap((topic) => topic.questions.map((question) => ({ id: question.id, title: question.title, level: question.level, topic: topic.id, href: questionHref(locale, topic.id, question.slug) })));
 }
 
 export async function interviewTotal(locale: Locale): Promise<number> {
   "use cache";
   cacheLife("max");
-  return (await readLocale(locale)).reduce((sum, topic) => sum + topic.questions.length, 0);
+  return (await visibleTopics(locale)).reduce((sum, topic) => sum + topic.questions.length, 0);
 }
 
 export type RenderedAnswer = { short: string; details: string; tips: string };
@@ -157,7 +166,9 @@ export type QuestionPageData = {
 export async function getQuestionPage(locale: Locale, topicId: string, questionSlug: string): Promise<QuestionPageData | undefined> {
   "use cache";
   cacheLife("max");
-  const topics = await readLocale(locale);
+  // Câu ẩn vẫn dựng được (proxy chỉ cho quản trị xem trước); danh sách câu bên cạnh và câu liên quan bỏ câu ẩn khác.
+  const [all, vis] = await Promise.all([readLocale(locale), visibilitySets("question", locale)]);
+  const topics = all.map((item) => ({ ...item, questions: item.questions.filter((entry) => entry.slug === questionSlug || !vis.hidden.has(entry.slug)) })).filter((item) => item.questions.length > 0);
   const topicIndex = topics.findIndex((item) => item.id === topicId);
   const topic = topics[topicIndex];
   const index = topic?.questions.findIndex((item) => item.slug === questionSlug) ?? -1;
@@ -188,7 +199,7 @@ export async function getQuestionPage(locale: Locale, topicId: string, questionS
 export async function getTopicAnswers(locale: Locale, topicId: string): Promise<Record<string, RenderedAnswer>> {
   "use cache";
   cacheLife("max");
-  const topic = (await readLocale(locale)).find((item) => item.id === topicId);
+  const topic = (await visibleTopics(locale)).find((item) => item.id === topicId);
   if (!topic) return {};
   return Object.fromEntries(await Promise.all(topic.questions.map(async (question) => [question.id, await renderAnswer(question.markdown)] as const)));
 }
@@ -199,7 +210,7 @@ export type PostInterviewLinks = { topics: { id: string; title: string; href: st
 export async function getPostInterviewLinks(locale: Locale, postSlug: string, limit = 6): Promise<PostInterviewLinks> {
   "use cache";
   cacheLife("max");
-  const topics = await readLocale(locale);
+  const topics = await visibleTopics(locale);
   const matches = topics.flatMap((topic) => topic.questions.filter((question) => question.posts.includes(postSlug)).map((question) => ({ topic, question })));
   // Câu ghi bài này đầu tiên trong `posts` (bài chính) lên trước.
   matches.sort((a, b) => a.question.posts.indexOf(postSlug) - b.question.posts.indexOf(postSlug));

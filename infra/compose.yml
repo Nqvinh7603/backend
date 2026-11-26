@@ -1,7 +1,9 @@
 # SteelReed (Next.js + Spring Boot + Postgres) trên VPS, ra Internet qua Cloudflare Tunnel (không mở port nào).
 # Chạy: docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml up -d
 # Biến trong ~/sob/.env (không commit): WEB_TAG, API_TAG (mỗi app một tag, CI chỉ đổi tag của app vừa build), IMAGE_TAG (tag mặc định), POSTGRES_PASSWORD, TUNNEL_TOKEN, APP_BASE_URL,
-#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OWNER_EMAILS, MAIL_USERNAME, MAIL_PASSWORD.
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OWNER_EMAILS, MAIL_USERNAME, MAIL_PASSWORD,
+#   CONTENT_TOKEN (khoá chung web ↔ api cho trạng thái nội dung; bước deploy tự sinh nếu chưa có),
+#   CF_ZONE_ID, CF_PURGE_TOKEN (xoá cache Cloudflare khi đổi trạng thái nội dung; token chỉ cần quyền Zone.Cache Purge).
 # VPS 2 GB dùng chung với dự án khác: mỗi container có trần RAM.
 name: sob
 
@@ -43,6 +45,11 @@ services:
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       COOKIE_SECURE: "true"
+      CONTENT_TOKEN: ${CONTENT_TOKEN:-}
+      # Đổi trạng thái bài (tab Nội dung) thì xoá các URL liên quan khỏi cache Cloudflare (hàng đợi trong Postgres,
+      # thử lại khi lỗi). Thiếu một trong hai thì bỏ qua và ghi cảnh báo.
+      CF_ZONE_ID: ${CF_ZONE_ID:-}
+      CF_PURGE_TOKEN: ${CF_PURGE_TOKEN:-}
     mem_limit: 512m
 
   web:
@@ -52,6 +59,8 @@ services:
       - api
     environment:
       API_ORIGIN: http://api:8080
+      # Trạng thái bài / câu hỏi (tab Nội dung): web hỏi /api/internal/content/status bằng khoá này. Thiếu thì theo frontmatter.
+      CONTENT_TOKEN: ${CONTENT_TOKEN:-}
     mem_limit: 256m
 
   tunnel:

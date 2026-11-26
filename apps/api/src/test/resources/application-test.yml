@@ -9,8 +9,13 @@ COOKIE_SECURE: false
 OWNER_EMAILS: "owner@example.com, Second.Owner@Example.com, third.owner@example.com, pw.owner@example.com"
 MAIL_USERNAME: sender@example.com
 METRICS_TOKEN: test-metrics-token
+CONTENT_TOKEN: test-content-token
 app:
   mail:
     poll-interval: 1h # tests drive the outbox explicitly
   leaderboard:
     cron: "-" # tests rebuild the leaderboard explicitly
+  cdn:
+    poll-interval: 1h # tests drive the purge outbox and the schedule check explicitly
+    schedule-interval: 1h
+    delay: 0s

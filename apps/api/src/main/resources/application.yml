@@ -120,9 +120,15 @@ app:
     max-mails-per-window: 3
   limits:
     max-body: ${MAX_REQUEST_BODY:64KB}
-    large-body-paths: /api/progress
+    large-body-paths: /api/progress,/api/internal/content/catalog
   observability:
     metrics-token: ${METRICS_TOKEN:}
     docs-public: ${API_DOCS_PUBLIC:false}
+  cdn:
+    zone-id: ${CF_ZONE_ID:}
+    purge-token: ${CF_PURGE_TOKEN:} # blank: content status changes do not purge Cloudflare (warning logged)
+    delay: ${CDN_PURGE_DELAY:10s}
+  internal:
+    content-token: ${CONTENT_TOKEN:} # shared with the web app for /api/internal/** (status map, catalog sync)
   newsletter:
     secret: ${NEWSLETTER_SECRET:} # HMAC key of unsubscribe links; empty = derived from GOOGLE_CLIENT_SECRET

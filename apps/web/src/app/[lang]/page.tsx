@@ -8,6 +8,7 @@ import { TodayBoard } from "@/features/home/today";
 import { interviewTotal } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { PostCard } from "@/features/posts/components/post-card";
+import { featuredFirst } from "@/features/content/status";
 import { getPosts } from "@/features/posts/server/content";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -54,7 +55,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
           </Link>
         </div>
         <ul className="mt-4 grid gap-5 md:grid-cols-3">
-          {posts.slice(0, 3).map((post, index) => (
+          {featuredFirst(posts).slice(0, 3).map((post, index) => (
             <li key={post.slug}>
               {/* Bìa card đầu thường lọt vào màn hình đầu trên điện thoại (thành LCP): tải sớm, không lazy. */}
               <PostCard post={post} locale={lang} priority={index === 0} />

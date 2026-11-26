@@ -164,6 +164,8 @@ jobs:
           set_tag() { grep -q "^$1=" ~/sob/.env && sed -i "s/^$1=.*/$1=$TAG/" ~/sob/.env || echo "$1=$TAG" >> ~/sob/.env; }
           [ "$WEB_BUILT" = "true" ] && set_tag WEB_TAG
           [ "$API_BUILT" = "true" ] && set_tag API_TAG
+          # Khoá chung web ↔ api cho trạng thái nội dung (tab Nội dung): sinh một lần, giữ nguyên các lần sau.
+          grep -q "^CONTENT_TOKEN=." ~/sob/.env || echo "CONTENT_TOKEN=$(openssl rand -hex 32)" >> ~/sob/.env
           docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml pull web api
           docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml up -d --remove-orphans
           # Ổ VPS chỉ 20 GB: mỗi lần deploy xoá mọi image sob-* không còn container nào dùng (rollback thì kéo lại từ GHCR).

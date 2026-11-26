@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife } from "next/cache";
+import { visibilitySets } from "@/features/content/server/visibility";
 import { getPostsWithBody } from "@/features/posts/server/content";
 import { coverTheme, DEFAULT_THEME } from "@/features/posts/covers";
 import { stageOfPost, stages } from "@/features/roadmap/stages";
@@ -21,20 +22,25 @@ export function vocabStageOptions(locale: Locale): StageOption[] {
 // Bộ từ vựng gom từ mọi bài (bảng thuật ngữ ở bài tiếng Việt, câu mẫu ở bài tiếng Anh), dựng một lần mỗi tiến trình.
 // Cả bộ (~570 KB) chỉ route JSON /vocab/data/ gọi (cache để route được dựng tĩnh lúc build); các trang chỉ lấy số đếm
 // (getVocabSummary), để mục cache lớn không bị chép vào dữ liệu prerender của trang.
-let built: Promise<{ terms: VocabTerm[]; phrases: VocabPhrase[] }> | null = null;
+// Nhớ theo tập bài đang ẩn: ẩn hay hiện lại một bài thì dựng lại bộ (bài ẩn không làm nguồn từ vựng).
+let built: { key: string; data: Promise<{ terms: VocabTerm[]; phrases: VocabPhrase[] }> } | null = null;
 
-function buildAll() {
-  built ??= (async () => {
+async function buildAll() {
+  const [vi, en] = await Promise.all([visibilitySets("post", "vi"), visibilitySets("post", "en")]);
+  const key = `${vi.version}#${en.version}`;
+  if (built?.key === key) return built.data;
+  const data = (async () => {
     const [vi, en] = await Promise.all([getPostsWithBody("vi"), getPostsWithBody("en")]);
     const sources = [...vi, ...en].map((post) => ({ slug: post.slug, body: post.body })).sort((a, b) => orderOf(a.slug) - orderOf(b.slug) || a.slug.localeCompare(b.slug));
     const { terms, phrases, issues } = buildVocab(sources, (slug) => stageOfPost(slug)?.id);
     if (issues.length) console.warn(`[vocab] ${issues.length} irregular entries skipped:\n  ${issues.slice(0, 20).join("\n  ")}`);
     return { terms, phrases };
   })();
-  built.catch(() => {
-    built = null;
+  built = { key, data };
+  data.catch(() => {
+    if (built?.data === data) built = null;
   });
-  return built;
+  return data;
 }
 
 export async function getVocabData(locale: Locale): Promise<VocabData> {
