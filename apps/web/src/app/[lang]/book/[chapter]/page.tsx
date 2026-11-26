@@ -9,7 +9,6 @@ import { shortTitle } from "@/features/book/format";
 import { getBookChapters, getChapterSheets } from "@/features/book/server/book";
 import { bookStrings } from "@/features/book/strings";
 import { LevelMeter } from "@/features/posts/components/level-meter";
-import { MermaidDiagrams } from "@/features/posts/components/mermaid-diagrams";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
 
 export async function generateStaticParams({ params }: { params: { lang: string } }) {
@@ -100,7 +99,6 @@ export default async function BookChapterPage({ params }: PageProps<"/[lang]/boo
           </nav>
         </article>
       </div>
-      <MermaidDiagrams />
       <SaveReadingPosition chapter={chapter.id} />
     </div>
   );

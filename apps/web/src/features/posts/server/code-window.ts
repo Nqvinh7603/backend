@@ -5,7 +5,7 @@ import { visit } from "unist-util-visit";
 // Khối code thành một "cửa sổ": thanh trên có ba chấm, tên ngôn ngữ (hoặc tên file từ ```lang title="…"),
 // nút Chép bên phải; thân là <pre> của rehype-pretty-code (giữ hai theme sáng/tối), dòng dài cuộn ngang trong thân.
 // Chữ của nút có cả hai thứ tiếng, CSS hiện theo :lang của trang; bấm chép do components/code-copy.tsx xử lý.
-// Sơ đồ mermaid không qua rehype-pretty-code nên không thành cửa sổ.
+// Sơ đồ mermaid đã thành SVG (remarkMermaid) trước rehype-pretty-code nên không thành cửa sổ.
 
 const LANGUAGE_NAMES: Record<string, string> = {
   js: "JS", javascript: "JS", jsx: "JSX", ts: "TS", typescript: "TS", tsx: "TSX",

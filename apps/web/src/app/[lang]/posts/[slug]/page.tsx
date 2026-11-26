@@ -4,7 +4,6 @@ import Link from "next/link";
 import { MemberLink } from "@/features/access/member-link";
 import { notFound } from "next/navigation";
 import { LevelMeter } from "@/features/posts/components/level-meter";
-import { MermaidDiagrams } from "@/features/posts/components/mermaid-diagrams";
 import { ReadingTracker } from "@/features/posts/components/reading-tracker";
 import { PostMini, StageBadge } from "@/features/posts/components/post-card";
 import { PostCover } from "@/features/posts/components/post-cover";
@@ -141,7 +140,6 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
           </div>
         </aside>
       </div>
-      <MermaidDiagrams />
       <ReadingTracker slug={slug} />
     </article>
   );

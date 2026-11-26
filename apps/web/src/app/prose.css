@@ -119,21 +119,28 @@
 .prose details.callout > summary::-webkit-details-marker { display: none; }
 .prose details.callout > .callout-body { margin: 0; padding: 1.25rem; border-top: 1px solid var(--border); }
 
-/* Sơ đồ Mermaid: vẽ ở trình duyệt (components/mermaid-diagrams.tsx), trong khung kẻ tóc như một hình. */
+/* Sơ đồ Mermaid: SVG vẽ sẵn lúc build (scripts/build-diagrams.mjs), chữ là <text> SVG thuần nên không phụ thuộc
+   trình duyệt đo font. Trong khung kẻ tóc như một hình; không phóng to quá cỡ tự nhiên (--dg-w), co lại cho vừa cột,
+   nhưng ở điện thoại giữ tối thiểu 36rem để chữ còn đọc được (cuộn ngang). */
 .prose .diagram { display: flex; justify-content: center; padding: 1.25em; overflow-x: auto; background: var(--card); border: 1px solid var(--border); }
-.prose .diagram svg { max-width: 100%; height: auto; }
-/* Đo chữ lệch (font tải chậm, trình duyệt chặn đo font) thì chữ tràn ra ngoài ô một chút thay vì bị cắt mất. */
-.prose .diagram foreignObject { overflow: visible; }
-.prose .diagram :is(.nodeLabel, .edgeLabel) p { margin: 0; }
-.prose pre.mermaid-source { visibility: hidden; min-height: 8rem; }
-/* Nền tối: ép màu sơ đồ theo token, kể cả khi sơ đồ vừa được vẽ bằng bảng màu sáng (đổi theme giữa chừng). */
-.dark .prose .diagram :is(.nodeLabel, .edgeLabel, .cluster-label, .label, span, p) { color: var(--foreground) !important; }
-.dark .prose .diagram :is(text, tspan) { fill: var(--foreground) !important; }
-.dark .prose .diagram :is(.node rect, .node polygon, .node circle, .node path, .actor, .note) { fill: #14213d !important; stroke: #60a5fa !important; }
-.dark .prose .diagram .cluster rect { fill: var(--card) !important; stroke: var(--border-strong) !important; }
-.dark .prose .diagram :is(.edgeLabel, .edgeLabel *, .labelBkg) { background-color: var(--card) !important; }
-.dark .prose .diagram .edgeLabel rect { fill: var(--card) !important; }
-.dark .prose .diagram :is(.flowchart-link, .messageLine0, .messageLine1, line, .relation) { stroke: #9aa3b6 !important; }
+.prose .diagram svg { display: block; flex: none; width: 100%; max-width: var(--dg-w, 100%); min-width: min(var(--dg-w, 100%), 36rem); height: auto; }
+@media (min-width: 640px) { .prose .diagram svg { flex: 0 1 auto; min-width: 0; } }
+.prose .diagram-missing { justify-content: flex-start; }
+.prose .diagram-missing pre { margin: 0; white-space: pre-wrap; font-size: 0.85em; }
+/* Màu của sơ đồ là biến --dg-* (mặc định là bảng sáng, ghi sẵn trong SVG); nền tối chỉ đổi biến, cộng vài màu
+   Mermaid tự suy ra từ bảng sáng (chữ, nền nhãn mũi tên, đường nối) nên phải ép. */
+.dark .prose .diagram {
+  --dg-node: #14213d; --dg-text: #e6eaf3; --dg-border: #60a5fa; --dg-line: #9aa3b6; --dg-secondary: #161c29;
+  --dg-surface: var(--card); --dg-cluster: #0b0f19; --dg-cluster-border: #3a4254; --dg-note: #2a2614;
+}
+.dark .prose .diagram :is(text, tspan) { fill: var(--dg-text) !important; }
+.dark .prose .diagram :is(.node rect, .node polygon, .node circle, .node ellipse, .node path, rect.actor, .note, .er.entityBox, .entityBox) { fill: var(--dg-node) !important; stroke: var(--dg-border) !important; }
+.dark .prose .diagram .cluster rect { fill: var(--dg-cluster) !important; stroke: var(--dg-cluster-border) !important; }
+.dark .prose .diagram :is(.edgeLabel rect, .labelBkg, .label-container rect) { fill: var(--card) !important; }
+/* gitGraph: nhãn nhánh và nhãn commit nằm trên nền màu nhạt; nền tối thì nền nhãn tối, viền theo màu nhánh. */
+.dark .prose .diagram .branchLabelBkg { fill: var(--dg-node) !important; stroke: var(--dg-border) !important; }
+.dark .prose .diagram .commit-label-bkg { fill: var(--card) !important; opacity: 1 !important; }
+.dark .prose .diagram :is(.flowchart-link, .messageLine0, .messageLine1, .relation, .actor-line, .transition) { stroke: var(--dg-line) !important; }
 
 /* Điện thoại: dòng code dài xuống dòng thay vì cuộn ngang mà không có dấu hiệu còn chữ bên phải. */
 @media (max-width: 639px) {
