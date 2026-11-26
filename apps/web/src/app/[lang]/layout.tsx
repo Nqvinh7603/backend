@@ -19,6 +19,8 @@ const appFont = Inter({ variable: "--font-app", subsets: ["latin", "vietnamese"]
 // Chữ code chỉ xuất hiện dưới màn hình đầu: không preload, để băng thông lúc đầu dành cho HTML, CSS, Inter và ảnh bìa (LCP).
 const codeFont = JetBrains_Mono({ variable: "--font-code", subsets: ["latin", "vietnamese"], display: "swap", preload: false });
 
+const ICON_VERSION = 2;
+
 export function generateStaticParams() {
   return locales.map((lang) => ({ lang }));
 }
@@ -34,7 +36,8 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
     twitter: { card: "summary_large_image" },
     title: { default: strings.siteTitle, template: `%s · ${strings.siteTitle}` },
     description: strings.web.tagline,
-    icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/favicon.svg", type: "image/svg+xml" }], apple: "/apple-touch-icon.png" },
+    // ?v=: trình duyệt giữ favicon rất lâu; đổi số khi đổi logo để mọi người tải bản mới (SteelReed, 26/11/2026).
+    icons: { icon: [{ url: `/favicon.ico?v=${ICON_VERSION}`, sizes: "any" }, { url: `/favicon.svg?v=${ICON_VERSION}`, type: "image/svg+xml" }], apple: `/apple-touch-icon.png?v=${ICON_VERSION}` },
     manifest: "/manifest.webmanifest",
   };
 }
