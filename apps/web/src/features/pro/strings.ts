@@ -66,7 +66,7 @@ const strings = {
       unlimited: "Tài khoản của bạn đã có Pro không giới hạn thời gian.",
       bypass: "Bạn là quản trị viên: đã xem được toàn bộ nội dung.",
       qrAlt: (amount: string, memo: string) => `Mã VietQR chuyển ${amount}, nội dung ${memo}`,
-      errors: { order_open: "Bạn đã báo chuyển khoản cho một đơn khác; chờ xác nhận trước khi tạo đơn mới.", payments_disabled: "Thanh toán đang tạm đóng.", generic: "Chưa tạo được đơn, thử lại sau ít phút." },
+      errors: { order_open: "Bạn đã báo chuyển khoản cho một đơn khác; chờ xác nhận trước khi tạo đơn mới.", payments_disabled: "Thanh toán đang tạm đóng.", invalid_input: "Gói này không còn bán, tải lại trang để chọn gói khác.", unauthorized: "Phiên đăng nhập đã hết, đăng nhập lại rồi thử tiếp.", forbidden: "Phiên làm việc đã cũ, tải lại trang rồi thử tiếp.", generic: "Chưa tạo được đơn, thử lại sau ít phút." },
       terms: "Xem điều khoản thanh toán và hoàn tiền",
     },
     account: {
@@ -144,7 +144,7 @@ const strings = {
       unlimited: "Your account already has Pro with no end date.",
       bypass: "You are an administrator: all content is already open to you.",
       qrAlt: (amount: string, memo: string) => `VietQR code to transfer ${amount} with message ${memo}`,
-      errors: { order_open: "You reported a payment for another order; wait for it to be confirmed first.", payments_disabled: "Payments are paused.", generic: "Could not create the order; try again in a few minutes." },
+      errors: { order_open: "You reported a payment for another order; wait for it to be confirmed first.", payments_disabled: "Payments are paused.", invalid_input: "This plan is no longer offered; reload to pick another.", unauthorized: "Your session expired; sign in again and retry.", forbidden: "This page is out of date; reload and retry.", generic: "Could not create the order; try again in a few minutes." },
       terms: "Payment and refund terms",
     },
     account: {
