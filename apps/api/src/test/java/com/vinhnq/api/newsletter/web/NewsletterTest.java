@@ -209,7 +209,7 @@ class NewsletterTest extends IntegrationTestSupport {
 		String token = tokenOf(lastMailTo(reader.email()));
 		String signature = token.substring(token.lastIndexOf('.') + 1);
 
-		for (String bad : List.of("v1." + other.id() + "." + signature, token.substring(0, token.length() - 1) + "A",
+		for (String bad : List.of("v1." + other.id() + "." + signature, token.substring(0, token.length() - 1) + (token.endsWith("A") ? "B" : "A"),
 				"garbage", "")) {
 			mvc.perform(post("/api/newsletter/unsubscribe").param("token", bad))
 				.andExpect(status().isBadRequest())
