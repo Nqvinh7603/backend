@@ -10,7 +10,9 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/leaderboar
   const { lang } = await params;
   if (!isLocale(lang)) return {};
   const text = profileStrings(lang).board;
-  return { title: text.title, description: text.lead, alternates: pageAlternates(lang, "/leaderboard/") };
+  // noindex, follow: bảng đổi 15 phút một lần và dựng phía trình duyệt (HTML tĩnh không có dòng nào), nội dung mỏng cho
+  // máy tìm kiếm. Hồ sơ công khai tự lập chỉ mục được ở /u/<tên>.
+  return { title: text.title, description: text.lead, alternates: pageAlternates(lang, "/leaderboard/"), robots: { index: false, follow: true } };
 }
 
 // Bảng xếp hạng: trang tĩnh, bảng tải phía trình duyệt từ /api/leaderboard (API tính sẵn bằng job 15 phút một lần).

@@ -128,7 +128,7 @@ class SecurityConfig {
 	CsrfTokenRepository csrfTokenRepository(AppProperties app) {
 		CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
 		repository.setCookieCustomizer(c -> c.path("/").secure(app.cookieSecure()).sameSite("Lax"));
-		return repository;
+		return CacheablePublicReads.withoutCookieOnCacheableReads(repository);
 	}
 
 }

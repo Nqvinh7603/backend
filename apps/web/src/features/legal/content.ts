@@ -76,9 +76,9 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 
 ## Hồ sơ công khai và Bảng xếp hạng
 
-- Hồ sơ học **mặc định riêng tư**. Chỉ khi bạn tự chọn tên người dùng và bật **Công khai hồ sơ** ở trang [Tiến độ](/me/), trang \`/u/<tên>\` mới mở cho mọi người: tên, ảnh đại diện, ngày tham gia, chuỗi ngày học, số câu phỏng vấn đã học, số chặng xong, số thuật ngữ đã ôn và hoạt động 14 ngày gần đây. Email và nội dung chi tiết của tiến độ không bao giờ hiện ra.
+- Hồ sơ học **mặc định riêng tư**. Chỉ khi bạn tự chọn tên người dùng và bật **Công khai hồ sơ** ở trang [Tiến độ](/me/), trang \`/u/<tên>\` mới mở cho mọi người: tên, ảnh đại diện, ngày tham gia, chuỗi ngày học, số câu phỏng vấn đã học, số chặng xong, số thuật ngữ đã ôn và hoạt động 14 ngày gần đây. Email và nội dung chi tiết của tiến độ không bao giờ hiện ra. Trang hồ sơ công khai có thể được máy tìm kiếm (Google…) lập chỉ mục; tắt công khai thì trang thành "không tìm thấy" và rơi khỏi kết quả tìm kiếm sau một thời gian.
 - Các số này do máy chủ tính từ tiến độ đã đồng bộ, lưu tạm trong bảng số liệu và tính lại vài phút một lần.
-- Chỉ hồ sơ công khai mới có mặt trên [Bảng xếp hạng](/leaderboard/) (theo tuần và mọi lúc, theo chuỗi ngày và số câu hỏi), tính lại 15 phút một lần. Tắt công khai thì trang hồ sơ trả "không tìm thấy" và tên bạn rời bảng ngay; số liệu đã tính bị xoá ở lần tính sau.
+- Chỉ hồ sơ công khai mới có mặt trên [Bảng xếp hạng](/leaderboard/) của SteelReed (theo tuần và mọi lúc, theo chuỗi ngày và số câu hỏi), tính lại 15 phút một lần; trang bảng không cho máy tìm kiếm lập chỉ mục. Tắt công khai thì trang hồ sơ trả "không tìm thấy" và tên bạn rời bảng ngay; số liệu đã tính bị xoá ở lần tính sau.
 
 ## Máy chủ và bên thứ ba
 
@@ -170,9 +170,9 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 
 ## Public profile and leaderboard
 
-- Your learning profile is **private by default**. Only when you choose a username and turn on **Make my profile public** on the [Progress](/en/me/) page does \`/u/<name>\` open to everyone: your name, profile picture, join date, day streak, interview questions learned, stages completed, terms reviewed and the last 14 days of activity. Your email and the details of your progress are never shown.
+- Your learning profile is **private by default**. Only when you choose a username and turn on **Make my profile public** on the [Progress](/en/me/) page does \`/u/<name>\` open to everyone: your name, profile picture, join date, day streak, interview questions learned, stages completed, terms reviewed and the last 14 days of activity. Your email and the details of your progress are never shown. A public profile page may be indexed by search engines (Google…); make it private and the page answers "not found" and drops out of search results over time.
 - The server computes these numbers from your synced progress, keeps them in a stats table and recomputes them every few minutes.
-- Only public profiles appear on the [Leaderboard](/en/leaderboard/) (weekly and all time, by streak and by questions), recomputed every 15 minutes. Turn the profile back to private and the page answers "not found" and you leave the boards at once; the computed numbers are deleted on the next run.
+- Only public profiles appear on the SteelReed [Leaderboard](/en/leaderboard/) (weekly and all time, by streak and by questions), recomputed every 15 minutes; the board itself is not indexed by search engines. Turn the profile back to private and the page answers "not found" and you leave the boards at once; the computed numbers are deleted on the next run.
 
 ## Hosting and third parties
 
@@ -236,7 +236,7 @@ Bạn giữ quyền với góp ý và câu hỏi mình gửi. Khi gửi, bạn c
 
 ## Quy tắc cộng đồng
 
-Bình luận, câu hỏi và góp ý là để cùng học. Khi viết, bạn đồng ý:
+Bình luận, câu hỏi và góp ý trên SteelReed là để cùng học. Khi viết, bạn đồng ý:
 
 - **Không spam:** không quảng cáo, không rải link (tối đa 2 link mỗi bình luận), không link rút gọn, không mời vào nhóm chat, không đăng lại một nội dung nhiều lần.
 - **Không thù ghét, xúc phạm hay quấy rối:** không công kích người khác vì giới tính, dân tộc, tôn giáo, xu hướng tính dục, khuyết tật hay bất kỳ đặc điểm nào; không doạ dẫm, không bôi nhọ.
@@ -300,7 +300,7 @@ You keep the rights to the feedback and questions you send. By sending them, you
 
 ## Community rules
 
-Comments, questions and feedback are here so we can learn together. When you write, you agree to:
+Comments, questions and feedback on SteelReed are here so we can learn together. When you write, you agree to:
 
 - **No spam:** no ads, no link dumping (at most 2 links per comment), no link shorteners, no invitations to chat groups, no posting the same thing over and over.
 - **No hate, abuse or harassment:** do not attack anyone for their gender, ethnicity, religion, sexual orientation, disability or any other trait; no threats, no defamation.

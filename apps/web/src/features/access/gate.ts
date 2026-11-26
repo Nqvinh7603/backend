@@ -7,7 +7,8 @@ export const AUTH_PREFIXES = ["/login", "/signup", "/forgot-password", "/reset-p
 // Công khai nhưng không đáng lập chỉ mục: màn thao tác (huỷ đăng ký, ôn thẻ; trang có meta noindex) và dữ liệu JSON
 // cho trình duyệt (DATA_PREFIXES, robots.txt chặn hẳn). /tags (308 sang Thư viện) để ngỏ cho máy tìm kiếm đi theo chuyển hướng.
 export const DATA_PREFIXES = ["/search", "/vocab/data"] as const;
-export const NOINDEX_PREFIXES = ["/unsubscribe", "/vocab/practice", ...DATA_PREFIXES] as const;
+// /leaderboard: đổi 15 phút một lần, dựng phía trình duyệt (meta noindex, follow). /u/<tên> (hồ sơ công khai) thì lập chỉ mục.
+export const NOINDEX_PREFIXES = ["/unsubscribe", "/vocab/practice", "/leaderboard", ...DATA_PREFIXES] as const;
 
 // Máy tìm kiếm được lập chỉ mục trang này không (path đã bỏ /en): sitemap, robots.txt và meta robots cùng đọc từ đây.
 export function isIndexable(path: string) {

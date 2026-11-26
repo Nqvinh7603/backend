@@ -62,6 +62,24 @@ class CommentsTest extends CommentSupport {
 	}
 
 	@Test
+	void givenGuest_whenReadingCacheablePublicEndpoints_thenNoCookieIsSetSoACdnCanCacheThem() throws Exception {
+		for (String path : new String[] { "/api/comments?target=" + target, "/api/comments/count?target=" + target,
+				"/api/leaderboard", "/api/profiles/nobody-here" }) {
+			mvc.perform(get(path)).andExpect(header().doesNotExist("Set-Cookie"));
+		}
+		mvc.perform(get("/api/questions").param("postSlug", "x")).andExpect(header().exists("Set-Cookie"));
+		mvc.perform(get("/api/comments").param("target", target).cookie(new jakarta.servlet.http.Cookie("SESSION", "x")))
+			.andExpect(header().exists("Set-Cookie"));
+	}
+
+	@Test
+	void givenWriteWithoutCsrfToken_whenPosting_then403() throws Exception {
+		mvc.perform(post("/api/comments").with(signedInAs(alice))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"target\":\"" + target + "\",\"body\":\"hi\"}")).andExpect(status().isForbidden());
+	}
+
+	@Test
 	void givenSignedInReader_whenReadingThread_thenResponseIsPrivate() throws Exception {
 		thread(bob, target).andExpect(status().isOk())
 			.andExpect(header().string("Cache-Control", containsString("no-store")));
