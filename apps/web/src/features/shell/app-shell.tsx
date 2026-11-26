@@ -253,7 +253,7 @@ function BottomBar({ groups, current, moreLabel, label, onMore }: { groups: NavG
   const isMoreActive = Boolean(current) && !items.some((item) => item.key === current);
   const cell = "flex flex-col items-center justify-center gap-0.5 text-meta font-medium";
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label={label}>
+    <nav className="shell-bottom-bar fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label={label}>
       {items.map((item) => {
         const Icon = item.icon;
         const isActive = item.key === current;

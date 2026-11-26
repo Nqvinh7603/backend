@@ -1,12 +1,11 @@
 "use client";
 
-import { ArrowLeft, Check, ListFilter, ListOrdered, Lock, Search } from "lucide-react";
+import { ArrowLeft, Check, ListFilter, Lock, Search } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { slugify } from "@/lib/slug";
 import { cn } from "@/lib/utils";
@@ -20,28 +19,27 @@ export type ListItem = { id: string; slug: string; title: string; level: Questio
 
 const LEVEL_ORDER: QuestionLevel[] = ["junior", "mid", "senior"];
 
-// Cột trái của trình đọc câu hỏi: tên chủ đề, "28 câu · 3 đã học" + vạch tiến độ, ô tìm + nút lọc (Chưa học),
-// danh sách chia nhóm theo cấp (nhãn 12/600 xám, số câu đẩy phải), dòng 14/20 400 màu chữ menu (72%) để cột lùi sau đáp án.
-// Câu chưa học không có dấu; ✓ đã học, ● đang xem. Từ lg là cột dính 300px tự cuộn, mỗi câu một dòng (cắt …, `title` để xem đủ),
-// riêng câu đang xem xuống được 2 dòng; màn hẹp là nút "Danh sách câu" mở cùng danh sách trong sheet trái, mỗi câu 2 dòng.
-export function QuestionList({ locale, items, current, topic }: { locale: Locale; items: ListItem[]; current?: string; topic: { title: string; href: string } }) {
+// Danh sách câu của chủ đề trong ngăn kéo trái của trình đọc (focus-reader.tsx): tên chủ đề, "28 câu · 3 đã học" + vạch tiến độ,
+// ô tìm + nút lọc (Chưa học), danh sách chia nhóm theo cấp (nhãn 12/600 xám, số câu đẩy phải), dòng 14/20 400 màu chữ menu.
+// Câu chưa học không có dấu; ✓ đã học, ● đang xem; câu pro có ổ khoá. Từ sm mỗi câu một dòng (cắt …, `title` xem đủ),
+// câu đang xem và màn điện thoại xuống được 2 dòng. Mở ra thì câu đang xem nằm giữa vùng cuộn; chọn câu thì gọi onSelect (đóng ngăn kéo).
+export function QuestionList({ locale, items, current, topic, onSelect }: { locale: Locale; items: ListItem[]; current?: string; topic: { title: string; href: string }; onSelect?: () => void }) {
   const strings = interviewStrings(locale);
   const labels = { ...strings.reader, levels: strings.levels };
   const store = useProgress();
   const isHydrated = useHydrated();
   const [query, setQuery] = useState("");
   const [onlyNew, setOnlyNew] = useState(false);
-  const [isSheetOpen, setSheetOpen] = useState(false);
   const learnedOf = (id: string) => isHydrated && isLearned(store.cards, id);
   const learned = items.filter((item) => learnedOf(item.id)).length;
   const needle = slugify(query);
   const visible = items.filter((item) => (!needle || slugify(item.title).includes(needle)) && (!onlyNew || !learnedOf(item.id)));
   const groups = LEVEL_ORDER.map((level) => ({ level, rows: visible.filter((item) => item.level === level) })).filter((group) => group.rows.length > 0);
 
-  const panel = (inSheet: boolean) => (
+  return (
     <Panel
-      inSheet={inSheet}
       topic={topic}
+      onSelect={onSelect}
       summary={labels.summary(items.length, learned)}
       percent={items.length ? (learned / items.length) * 100 : 0}
       controls={
@@ -74,7 +72,7 @@ export function QuestionList({ locale, items, current, topic }: { locale: Locale
           </h3>
           <ul>
             {group.rows.map((item) => (
-              <Row key={item.slug} item={item} isCurrent={item.slug === current} isDone={learnedOf(item.id)} isCompact={!inSheet} onSelect={inSheet ? () => setSheetOpen(false) : undefined} />
+              <Row key={item.slug} item={item} isCurrent={item.slug === current} isDone={learnedOf(item.id)} onSelect={onSelect} />
             ))}
           </ul>
         </section>
@@ -82,43 +80,11 @@ export function QuestionList({ locale, items, current, topic }: { locale: Locale
       {groups.length === 0 && <p className="px-3 py-4 text-ui text-muted-foreground">{labels.empty}</p>}
     </Panel>
   );
-
-  return (
-    <>
-      <div className="flex items-center justify-between gap-3 lg:hidden">
-        <Link href={topic.href} className="inline-flex h-8 min-w-0 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-          <ArrowLeft className="size-4 shrink-0" />
-          <span className="truncate">{topic.title}</span>
-        </Link>
-        <Button variant="outline" size="sm" onClick={() => setSheetOpen(true)} aria-haspopup="dialog" className="shrink-0">
-          <ListOrdered />
-          {labels.openList}
-        </Button>
-      </div>
-      <Sheet open={isSheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent
-          side="left"
-          className="w-[min(20rem,88vw)] gap-0 bg-background p-0 [&>button]:top-2 [&>button]:right-2"
-          // Không tự focus ô tìm (điện thoại sẽ bật bàn phím che danh sách): focus câu đang xem.
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            (event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>("[aria-current=page]")?.focus({ preventScroll: true });
-          }}
-        >
-          <SheetTitle className="sr-only">{labels.list}</SheetTitle>
-          {isSheetOpen && panel(true)}
-        </SheetContent>
-      </Sheet>
-      <aside aria-label={labels.list} className="hidden min-w-0 lg:block">
-        {panel(false)}
-      </aside>
-    </>
-  );
 }
 
-function Panel({ inSheet, topic, summary, percent, controls, children }: { inSheet: boolean; topic: { title: string; href: string }; summary: string; percent: number; controls: ReactNode; children: ReactNode }) {
+function Panel({ topic, summary, percent, controls, onSelect, children }: { topic: { title: string; href: string }; summary: string; percent: number; controls: ReactNode; onSelect?: () => void; children: ReactNode }) {
   const listRef = useRef<HTMLDivElement>(null);
-  // Đưa câu đang xem vào giữa vùng cuộn của cột (chỉ cuộn cột, không cuộn trang).
+  // Đưa câu đang xem vào giữa vùng cuộn của danh sách (chỉ cuộn danh sách, không cuộn trang).
   useEffect(() => {
     const list = listRef.current;
     const row = list?.querySelector<HTMLElement>("[aria-current=page]");
@@ -127,30 +93,30 @@ function Panel({ inSheet, topic, summary, percent, controls, children }: { inShe
     if (top < list.scrollTop || top + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top - list.clientHeight / 2 + row.offsetHeight / 2;
   }, []);
   return (
-    <div className={cn("flex min-h-0 flex-col", inSheet ? "h-full pt-3" : "sticky top-20 max-h-[calc(100dvh-6.5rem)]")}>
-      <div className={cn("shrink-0", inSheet ? "px-4 pr-12" : "")}>
-        <Link href={topic.href} className="inline-flex min-h-8 max-w-full items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
+    <div className="flex h-full min-h-0 flex-col pt-3">
+      <div className="shrink-0 px-4 pr-12">
+        <Link href={topic.href} onClick={onSelect} className="inline-flex min-h-8 max-w-full items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           <ArrowLeft className="size-4 shrink-0" />
           <span className="truncate">{topic.title}</span>
         </Link>
       </div>
-      <div className={cn("mt-2 shrink-0", inSheet && "px-4")}>
+      <div className="mt-2 shrink-0 px-4">
         <p className="text-meta text-muted-foreground tabular-nums">{summary}</p>
         <div className="mt-1.5 h-0.5 bg-border" aria-hidden="true">
           <div className="h-full bg-primary transition-[width]" style={{ width: `${percent}%` }} />
         </div>
         <div className="mt-4">{controls}</div>
       </div>
-      <div ref={listRef} className={cn("relative mt-3 min-h-0 flex-1 overflow-y-auto border-t border-border py-3", inSheet && "px-1")}>
+      <div ref={listRef} className="relative mt-3 min-h-0 flex-1 overflow-y-auto border-t border-border px-1 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {children}
       </div>
     </div>
   );
 }
 
-function Row({ item, isCurrent, isDone, isCompact, onSelect }: { item: ListItem; isCurrent: boolean; isDone: boolean; isCompact: boolean; onSelect?: () => void }) {
-  // Cột lg: một dòng (34px), câu đang xem 2 dòng; sheet ở điện thoại: 2 dòng như cũ.
-  const clamp = isCompact && !isCurrent ? "truncate" : "line-clamp-2";
+function Row({ item, isCurrent, isDone, onSelect }: { item: ListItem; isCurrent: boolean; isDone: boolean; onSelect?: () => void }) {
+  // Từ sm: một dòng (34px), câu đang xem 2 dòng; điện thoại: 2 dòng.
+  const clamp = isCurrent ? "line-clamp-2" : "line-clamp-2 sm:line-clamp-1";
   return (
     <li>
       <Link
@@ -158,10 +124,9 @@ function Row({ item, isCurrent, isDone, isCompact, onSelect }: { item: ListItem;
         prefetch={false}
         onClick={onSelect}
         aria-current={isCurrent ? "page" : undefined}
-        title={isCompact && !isCurrent ? item.title : undefined}
+        title={isCurrent ? undefined : item.title}
         className={cn(
-          "relative grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2.5 pr-2 pl-3 text-nav transition-colors",
-          isCompact ? "py-[7px]" : "py-1.5",
+          "relative grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2.5 py-1.5 pr-2 pl-3 text-nav transition-colors sm:py-[7px]",
           isCurrent ? "bg-item-hover font-medium text-foreground before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary" : "text-nav-foreground hover:bg-item-hover hover:text-foreground",
         )}
       >

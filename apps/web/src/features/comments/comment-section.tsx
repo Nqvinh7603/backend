@@ -59,7 +59,8 @@ export function CommentSection({ locale, target }: { locale: Locale; target: str
 }
 
 // Số bình luận ở đầu bài / câu hỏi: một GET nhỏ (đọc một dòng đếm ở API), bấm thì nhảy xuống khung bình luận.
-export function CommentCount({ locale, target, className }: { locale: Locale; target: string; className?: string }) {
+// `withLabel`: "Bình luận N" cạnh nút Lưu / Chia sẻ (trang câu hỏi); điện thoại chỉ icon + số như cũ.
+export function CommentCount({ locale, target, className, withLabel }: { locale: Locale; target: string; className?: string; withLabel?: boolean }) {
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
     let isCancelled = false;
@@ -75,7 +76,8 @@ export function CommentCount({ locale, target, className }: { locale: Locale; ta
   return (
     <a href={`#${COMMENTS_ANCHOR}`} className={className ?? "inline-flex h-9 items-center gap-1.5 px-2.5 text-meta font-medium text-muted-foreground tabular-nums transition-colors hover:bg-item-hover hover:text-foreground"} aria-label={text.count(count ?? 0)}>
       <MessageSquare className="size-4" />
-      {count ?? "–"}
+      {withLabel && <span className="max-sm:hidden">{text.title}</span>}
+      <span className="tabular-nums">{count ?? "–"}</span>
     </a>
   );
 }
