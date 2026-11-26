@@ -20,7 +20,7 @@ WORKDIR /repo/apps/web
 ARG API_ORIGIN=http://api:8080
 ENV API_ORIGIN=$API_ORIGIN
 # Tên miền công khai (canonical, sitemap, og:image…), ghi vào trang lúc build: apps/web/src/lib/seo.ts.
-ARG SITE_URL=https://backend.vinhnq.com
+ARG SITE_URL=https://steelreed.com
 ENV SITE_URL=$SITE_URL
 RUN npm run build
 

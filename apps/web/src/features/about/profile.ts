@@ -17,7 +17,7 @@ export const profile = {
     cv: { vi: "https://portfolio.vinhnq.com/NguyenQuangVinh_CV_VI.pdf", en: "https://portfolio.vinhnq.com/NguyenQuangVinh_CV_EN.pdf" } as Text,
     github: "https://github.com/Nqvinh7603",
     linkedin: "https://linkedin.com/in/nqvinh76",
-    email: "contact@vinhnq.com",
+    email: "contact@steelreed.com",
   },
   stats: [
     { value: "3", label: { vi: "năm làm backend", en: "years in backend" } },

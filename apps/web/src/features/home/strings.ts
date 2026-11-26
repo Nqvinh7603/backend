@@ -1,10 +1,11 @@
 import type { Locale } from "@/lib/i18n";
 
-// Chữ của trang Hôm nay.
+// Chữ của trang Hôm nay. Tên trang và câu dẫn là thông điệp chính của SteelReed (chủ dự án chốt 26/11/2026);
+// số câu hỏi đếm từ bộ câu phỏng vấn lúc build (interviewTotal), không ghi cứng.
 const strings = {
   vi: {
-    title: "Hôm nay",
-    lead: "Ôn phỏng vấn Java backend từ Junior tới Senior: đọc bài, trả lời câu hỏi, tự tay làm ví điện tử MiniWallet.",
+    title: "Hiểu tận gốc Java backend. Trả lời phỏng vấn tự tin.",
+    lead: (questions: number) => `Bài viết đi thẳng vào bản chất, ${questions} câu hỏi phỏng vấn ôn theo lịch nhắc, dự án thật để tự tay làm. Miễn phí, tiếng Việt và tiếng Anh.`,
     reading: "Đọc tiếp",
     readingEmpty: "Chưa đọc dở bài nào. Bắt đầu từ chặng đầu của lộ trình.",
     readingStart: "Mở lộ trình",
@@ -20,8 +21,8 @@ const strings = {
     signIn: "Đăng nhập để lưu tiến độ trên mọi máy.",
   },
   en: {
-    title: "Today",
-    lead: "Java backend interview prep from Junior to Senior: read the posts, answer the questions, build the MiniWallet e-wallet yourself.",
+    title: "Understand Java backend at the root. Answer interviews with confidence.",
+    lead: (questions: number) => `Focused articles, ${questions} interview questions with spaced repetition, and a real project to build. Free, in English and Vietnamese.`,
     reading: "Continue reading",
     readingEmpty: "Nothing half-read yet. Start with the first stage of the roadmap.",
     readingStart: "Open the roadmap",

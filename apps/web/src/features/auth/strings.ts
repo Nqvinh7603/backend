@@ -70,9 +70,9 @@ const strings = {
     dismiss: "Đóng",
     brand: {
       name: "SteelReed",
-      value: "Ôn phỏng vấn Java backend, từ Junior tới Senior.",
+      value: "Đọc đến đâu, chắc đến đó.",
       benefits: ["Lộ trình tám chặng, học theo đúng thứ tự", "Câu hỏi phỏng vấn cho từng bài, ôn lại theo lịch", "Mô phỏng hệ thống chạy thật và bài tập MiniWallet"],
-      copyright: "© 2026 Nguyễn Quang Vinh",
+      copyright: "© 2026 SteelReed.",
     },
   },
   en: {
@@ -142,9 +142,9 @@ const strings = {
     dismiss: "Dismiss",
     brand: {
       name: "SteelReed",
-      value: "Prepare for Java backend interviews, from junior to senior.",
+      value: "Read your way to a steel-solid backend.",
       benefits: ["An eight-stage roadmap, in the right order", "Interview questions for every post, reviewed on a schedule", "Live system simulations and MiniWallet exercises"],
-      copyright: "© 2026 Nguyen Quang Vinh",
+      copyright: "© 2026 SteelReed.",
     },
   },
 };

@@ -1,4 +1,4 @@
-# api — Spring Boot 4.2 / Java 25 backend for backend.vinhnq.com
+# api — Spring Boot 4.2 / Java 25 backend for steelreed.com
 
 Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password sign-in (HttpOnly `SESSION` cookie in Postgres), progress sync, RBAC admin, contributions, mail outbox. Layout `<feature>.{web,application,domain,persistence}` (auth, credentials, mail, rbac, user, invite, settings, audit, progress, contribution) + `shared`, enforced by `ArchitectureTest`.
 
@@ -11,7 +11,7 @@ Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password si
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | — | Postgres (JDBC URL); Flyway uses the same values on its own connection |
 | `DB_POOL_SIZE` | `5` | Hikari max connections (1 vCPU box: ~2×cores+1) |
 | `DB_STATEMENT_TIMEOUT` | `5s` | server-side `statement_timeout` for the app pool |
-| `APP_BASE_URL` | — | public origin, e.g. `https://backend.vinhnq.com` (links, CORS, OAuth redirect) |
+| `APP_BASE_URL` | — | public origin, e.g. `https://steelreed.com` (links, CORS, OAuth redirect) |
 | `COOKIE_SECURE` | `true` | Secure flag on cookies; also enables HSTS |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | — | OAuth client; redirect URI `${APP_BASE_URL}/api/auth/oauth2/code/google` |
 | `OWNER_EMAILS` | empty | comma list; a verified login with one of them becomes OWNER |
