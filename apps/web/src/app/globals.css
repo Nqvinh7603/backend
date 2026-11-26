@@ -271,6 +271,10 @@ html[data-sidebar="collapsed"] .shell-sidebar .shell-text { display: none; }
 html[data-sidebar="collapsed"] .shell-sidebar a { justify-content: center; }
 html[data-sidebar="collapsed"] .shell-sidebar .shell-toggle { position: absolute; top: 4.5rem; left: 50%; translate: -50% 0; }
 html[data-sidebar="collapsed"] .shell-sidebar nav { padding-top: 3.5rem; }
+/* Trình đọc câu hỏi (features/interview/focus-reader.tsx) có thanh dưới riêng (câu trước, đã học, câu sau): ẩn thanh tab đáy của app
+   ở điện thoại để không chồng hai thanh; menu vẫn mở được bằng nút ☰ trên header. */
+body:has([data-focus-reader]) .shell-bottom-bar { display: none; }
+body:has([data-focus-reader]) .shell-content > footer { padding-bottom: 1.25rem; }
 
 /* Khung "Hình N": hình minh hoạ, mô phỏng, sơ đồ nằm trong khung kẻ tóc, nhãn nhỏ ở hai góc trên. */
 @utility figure-frame {

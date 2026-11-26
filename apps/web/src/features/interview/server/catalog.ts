@@ -162,6 +162,8 @@ export type QuestionPageData = {
   index: number;
   question: QuestionBrief;
   answer: RenderedAnswer;
+  // Phút đọc của đáp án (220 chữ / phút như bài viết), cho dòng meta trên tên câu.
+  minutes: number;
   related: Link[];
   posts: Link[];
   nextTopic?: { id: string; title: string };
@@ -191,6 +193,7 @@ export async function getQuestionPage(locale: Locale, topicId: string, questionS
     index,
     question: brief(question),
     answer: await renderAnswer(question.markdown),
+    minutes: Math.max(1, Math.round(question.markdown.split(/\s+/).filter(Boolean).length / 220)),
     related: question.related.flatMap((slug) => {
       const entry = bySlug.get(slug);
       return entry ? [{ title: entry.title, href: questionHref(locale, entry.topic, entry.slug) }] : [];
@@ -223,17 +226,20 @@ export async function getQuestionAnswer(locale: Locale, topicId: string, questio
   return question && renderAnswer(question.markdown);
 }
 
-export type QuestionLockedData = Omit<QuestionPageData, "answer" | "related" | "posts" | "nextTopic">;
+export type QuestionLockedData = Omit<QuestionPageData, "answer" | "minutes" | "related" | "posts">;
 
 // Trang khoá của câu pro cho người chưa có Pro: tên câu, chủ đề, cấp và danh sách câu của chủ đề (chỉ tên).
 // Không đọc tới phần đáp án nào: không có chữ nào của Markdown câu hỏi trong dữ liệu trả về.
 export async function getQuestionLocked(locale: Locale, topicId: string, questionSlug: string): Promise<QuestionLockedData | undefined> {
   "use cache";
   cacheLife("max");
-  const topic = (await visibleTopics(locale)).find((item) => item.id === topicId);
+  const topics = await visibleTopics(locale);
+  const topicIndex = topics.findIndex((item) => item.id === topicId);
+  const topic = topics[topicIndex];
   const index = topic?.questions.findIndex((item) => item.slug === questionSlug) ?? -1;
   if (!topic || index === -1) return undefined;
-  return { topic: { id: topic.id, title: topic.title }, items: topic.questions.map(brief), index, question: brief(topic.questions[index]) };
+  const next = topics[topicIndex + 1];
+  return { topic: { id: topic.id, title: topic.title }, items: topic.questions.map(brief), index, question: brief(topic.questions[index]), nextTopic: next && { id: next.id, title: next.title } };
 }
 
 export type PostInterviewLinks = { topics: { id: string; title: string; href: string }[]; questions: (Link & { level: QuestionLevel })[] };

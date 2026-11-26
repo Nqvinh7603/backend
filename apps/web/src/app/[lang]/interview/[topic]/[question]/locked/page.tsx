@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getInterviewTopics, getQuestionLocked, getTopic } from "@/features/interview/server/catalog";
-import { interviewStrings } from "@/features/interview/strings";
-import { ReaderLayout } from "@/features/interview/reader";
-import { LevelMeter } from "@/features/posts/components/level-meter";
+import { FocusReader } from "@/features/interview/focus-reader";
+import { QuestionHeader } from "@/features/interview/question-header";
+import { getInterviewTopics, getQuestionLocked, getTopic, questionHref } from "@/features/interview/server/catalog";
 import { ProLockPanel } from "@/features/pro/lock-panel";
 import { isLocale } from "@/lib/i18n";
+import { absoluteUrl } from "@/lib/seo";
 
 // Trang khoá của câu pro (bí kíp) cho người chưa có Pro. proxy.ts viết lại ngầm URL câu hỏi sang đây, nên thanh địa chỉ
 // vẫn là /interview/<chủ đề>/<slug>/; gõ thẳng /locked/ thì proxy đưa về URL chuẩn. Trang chỉ có tên câu, chủ đề,
-// danh sách câu của chủ đề và bảng mời Pro: không một chữ nào của đáp án (getQuestionLocked không đọc tới Markdown).
+// danh sách câu của chủ đề và bảng mời Pro, trong cùng khung trình đọc Focus (thanh trên, ngăn danh sách, thanh dưới chỉ có câu trước / sau): không một chữ nào của đáp án (getQuestionLocked không đọc tới Markdown).
 export const ensureStatic = "navigation";
 
 export async function generateStaticParams({ params }: { params: { lang: string } }) {
@@ -32,22 +32,27 @@ export default async function LockedQuestionPage({ params }: PageProps<"/[lang]/
   const data = await getQuestionLocked(lang, topicId, questionSlug);
   if (!data) notFound();
   const { topic, index, question } = data;
-  const strings = interviewStrings(lang);
-  const href = (slug: string) => `${lang === "en" ? "/en" : ""}/interview/${topic.id}/${slug}/`;
+  const href = (slug: string) => questionHref(lang, topic.id, slug);
   const items = data.items.map(({ id, slug, title, level, access }) => ({ id, slug, title, level, access, href: href(slug) }));
+  const prev = data.items[index - 1];
+  const next = data.items[index + 1];
+  const nextTopic = next ? undefined : data.nextTopic;
   return (
-    <ReaderLayout locale={lang} topic={topic} items={items} current={question.slug}>
+    <FocusReader
+      locale={lang}
+      topic={topic}
+      items={items}
+      current={question.slug}
+      index={index}
+      prev={prev && { href: href(prev.slug), title: prev.title }}
+      next={next ? { href: href(next.slug), title: next.title } : nextTopic && { href: questionHref(lang, nextTopic.id), title: nextTopic.title, isTopic: true }}
+    >
       <article>
-        <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-meta font-medium text-muted-foreground">
-          <span className="tabular-nums">{strings.reader.questionOf(index + 1, items.length)}</span>
-          <LevelMeter level={question.level} label={strings.levels[question.level]} className="text-meta" />
-        </p>
-        <h1 className="mt-2 text-title-sm text-balance text-foreground sm:text-title">{question.title}</h1>
-        <p className="mt-2 text-ui text-muted-foreground">{topic.title}</p>
-        <div className="mt-6 border-t border-border pt-6">
+        <QuestionHeader locale={lang} question={question} share={{ url: absoluteUrl(href(question.slug)), description: topic.title }} />
+        <div className="mt-10">
           <ProLockPanel locale={lang} variant="question" />
         </div>
       </article>
-    </ReaderLayout>
+    </FocusReader>
   );
 }
