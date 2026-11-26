@@ -175,7 +175,7 @@ static class DataSyncManagerV0 {
 }
 ```
 
-Với tập biến thể đóng, sealed interface + `switch` theo pattern, hoặc guard clause, đôi khi đủ và đơn giản hơn: xem [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+Với tập biến thể đóng, sealed interface + `switch` theo pattern, hoặc guard clause, đôi khi đủ và đơn giản hơn: xem [Code dễ đọc cho người và AI: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
 
 ::::deep[Guard clause và SRP/OCP]
 Guard clause: xử lý trường hợp biên rồi return sớm. Bài clean code ở trên nói thêm SRP/OCP ở mức class.

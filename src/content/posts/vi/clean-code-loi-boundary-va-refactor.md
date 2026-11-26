@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [clean-code, refactoring, characterization-test, checked-exception, anti-corruption-layer]
 ---
 
-> Cụm bài **Clean code**: [1. Đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) · **2. Xử lý lỗi, boundary và refactor**
+> Cụm bài **Clean code**: [1. Code dễ đọc cho người và AI](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) · **2. Xử lý lỗi, boundary và refactor**
 
 Sau [bài 1](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien), bài này đi vào chỗ code sạch hay gãy nhất: xử lý lỗi, boundary, test và refactor code cũ không đổi hành vi. Cuối bài là một buổi refactor hàm checkout legacy có golden master test.
 

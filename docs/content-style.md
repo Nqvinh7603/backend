@@ -4,6 +4,8 @@ Mục tiêu: đọc xong phần Nhớ nhanh là nhớ được ý chính; đọc
 
 ## Khung bài
 
+Bài mới và bài viết lại theo khung **"Vấn đề trước, thời AI"**: xem [src/content/posts/README.md](../src/content/posts/README.md) (Thẻ 5 phút, Vấn đề thật, Vì sao, Mô hình tư duy, Trong Java, Làm việc với AI, Bài tập thời AI). Bảng dưới là khung cũ, vẫn áp dụng cho các bài chưa viết lại.
+
 | Phần | Quy tắc |
 | --- | --- |
 | Frontmatter | Giữ nguyên `title`, `description`, `area`, `level`, `kind`, `series`, `tags`. `title` nêu câu hỏi bài trả lời hoặc thứ bài so sánh: "Cache-aside, write-around và bài toán lệch dữ liệu cache–DB". |

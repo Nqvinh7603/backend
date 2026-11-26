@@ -175,7 +175,7 @@ static class DataSyncManagerV0 {
 }
 ```
 
-For a closed set of variants, a sealed interface with a pattern-matching `switch`, or guard clauses, are sometimes enough and simpler: see [Clean code: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+For a closed set of variants, a sealed interface with a pattern-matching `switch`, or guard clauses, are sometimes enough and simpler: see [Code that humans and AI can read: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
 
 ::::deep[Guard clauses and SRP/OCP]
 Guard clause: handle the edge case and return early. The clean code post also covers SRP/OCP at the class level.

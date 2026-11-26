@@ -158,7 +158,7 @@ A diff doesn't show the places that **should have changed with it**: callers whe
 ::::deep[Reading order and readability]
 - Reading in GitHub's file order pulls you into details before you understand the whole.
 - The review tool has "find usages" too; use it when a change touches a public method or a shared type.
-- What a reviewer looks at when judging readability: [Clean code: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+- What a reviewer looks at when judging readability: [Code that humans and AI can read: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
 ::::
 
 ## 3. The process
