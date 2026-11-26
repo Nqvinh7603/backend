@@ -184,3 +184,14 @@ jobs:
           docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml ps
           docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml logs --tail 50 api web
           exit 1
+      # Cloudflare cache HTML của trang công khai (Cache Rule trên zone steelreed.com); bản mới lên thì xoá cache
+      # để không ai nhận HTML cũ trỏ tới các file _next đã bị xoá. Token chỉ có quyền Cache Purge + Zone Read.
+      - name: Purge Cloudflare cache
+        if: needs.web.result == 'success'
+        env:
+          CF_PURGE_TOKEN: ${{ secrets.CF_PURGE_TOKEN }}
+          CF_ZONE_ID: b738a17226442fdb653df94d2bf51104
+        run: |
+          curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/purge_cache" \
+            -H "Authorization: Bearer $CF_PURGE_TOKEN" -H "Content-Type: application/json" \
+            --data '{"purge_everything":true}' | grep -q '"success":true' && echo "cache purged"
