@@ -12,3 +12,5 @@ METRICS_TOKEN: test-metrics-token
 app:
   mail:
     poll-interval: 1h # tests drive the outbox explicitly
+  leaderboard:
+    cron: "-" # tests rebuild the leaderboard explicitly

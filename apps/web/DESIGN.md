@@ -116,6 +116,12 @@ Khối "Nhớ nhanh" (tóm tắt đầu bài) là nền nhạt, icon đánh dấ
 ## Màn đã dựng
 Trang chủ, Lộ trình, Bài viết, Thư viện (lọc trên URL), Sách tóm tắt + chương, Ôn thẻ (Leitner), Phỏng vấn thử, Mô phỏng hệ thống (12 luồng), Về tác giả, Đăng nhập / Đăng ký / Quên và đặt lại mật khẩu, Quản trị (người dùng, lời mời, đóng góp, vai trò, bản tin, cài đặt, nhật ký), Nhận lời mời, Hủy nhận email (/unsubscribe), Từ vựng (thuật ngữ, câu mẫu, ôn thẻ), Điều khoản sử dụng (/terms) và Quyền riêng tư (/privacy): công khai, dựng sẵn, nội dung ở `features/legal/content.ts` (viết theo đúng những gì code làm; đổi cookie, bảng hay thời hạn lưu thì sửa trang và ngày cập nhật), link ở chân trang. Còn giữ chỗ (dùng `ComingSoon`): Dự án MiniWallet, Tiến độ, Đã lưu.
 
+## Cộng đồng (thêm 26/11/2026)
+- **Bình luận** cuối bài viết và cuối câu hỏi phỏng vấn (`features/comments`): tiêu đề "N bình luận" kẻ trên, ô viết một khung kẻ tóc, danh sách là dòng kẻ (`divide-y`), trả lời một tầng lùi vào `pl-11` (không viền trái màu). Avatar tròn 32px, tên đậm 14px, giờ tương đối `text-meta`. Hành động (Trả lời, Sửa, Xoá, Báo cáo) là nút chữ nhỏ có icon, không pill. Luồng tải khi cuộn gần tới (trang vẫn tĩnh); số bình luận ở hàng nút đầu bài. Markdown tập con dựng thẳng thành React (`markdown.tsx`), chữ 15px (`.comment-body` trong `prose.css`).
+- **Hồ sơ công khai** `/u/<tên>` (mặc định riêng tư, bật ở /me): avatar 80px + tên `text-title`, bốn ô số trong lưới kẻ tóc (`text-stat` màu nhấn + nhãn `text-caption` IN HOA), dải 14 ô vuông hoạt động, tiến độ theo chặng là dòng kẻ có vạch mảnh. Ảnh chia sẻ là mẫu tĩnh `public/og/profile-<lang>.png`.
+- **Bảng xếp hạng** `/leaderboard/` (mục trong nhóm Của tôi, không cần đăng nhập để xem): hai nhóm nút (Tuần này | Mọi lúc, Chuỗi ngày | Câu hỏi) trong một khung, bảng phẳng ba cột, hạng 1–3 màu nhấn, "Xem thêm" theo con trỏ.
+- **Quản trị → Bình luận** (quyền `comments.moderate`): Bị báo cáo | Đang ẩn | Bị chặn, dòng kẻ, nút Giữ lại / Xoá / Chặn bình luận (tắt khi tác giả xếp hạng ngang hoặc trên mình).
+
 ## Email
 - Spring Boot dựng mọi thư từ một layout (`apps/api/src/main/resources/templates/mail/`): bảng 600px, CSS inline, logo PNG `public/email/logo@2x.png`, một nút navy góc vuông (ô bảng, không VML), link dự phòng, chân thư nói vì sao nhận thư. Có `color-scheme` + `prefers-color-scheme` cho Apple Mail/Outlook.com; Gmail tự đảo màu.
 - Ảnh trong thư là PNG/JPEG ở `public/email/` (`node scripts/build-email-assets.mjs`): email không hiện SVG, Outlook cho Windows không hiện WebP. Không dùng ảnh chứa chữ.

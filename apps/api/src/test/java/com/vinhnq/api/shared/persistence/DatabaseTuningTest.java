@@ -39,6 +39,16 @@ class DatabaseTuningTest extends IntegrationTestSupport {
 			mail outbox due rows                         | select id from mail_outbox where status = 'PENDING' and next_attempt_at <= now() order by next_attempt_at, id limit 10           | mail_outbox_due_ix
 			login failures per email                     | select count(*) from login_attempt where email = 'a@example.com' and not success and at > now() - interval '15 minutes'          | login_attempt_email_ix
 			login failures per IP                        | select count(*) from login_attempt where ip = '1.2.3.4' and not success and at > now() - interval '15 minutes'                   | login_attempt_ip_ix
+			comment thread page (keyset)                 | select id from comment where target_type = 'POST' and target_key = 'x' and parent_id is null and id < 1000 order by id desc limit 21 | comment_thread_ix
+			comment replies of a page of parents         | select id from comment where parent_id in (1, 2, 3) order by id                                      | comment_replies_ix
+			comment rate limit (per author)              | select count(*) from comment where author_id = 1 and created_at > now() - interval '1 hour'          | comment_author_created_ix
+			moderation queue (reported)                  | select id from comment where report_count > 0 and status <> 'DELETED' and id < 1000 order by id desc limit 21 | comment_moderation_ix
+			moderation queue (hidden)                    | select id from comment where status = 'HIDDEN' order by id desc limit 21                              | comment_hidden_ix
+			comment count of a thread                    | select visible from comment_count where target_type = 'POST' and target_key = 'x'                    | comment_count_pkey
+			comment bans keyset page                     | select user_id from comment_ban order by created_at desc, user_id desc limit 21                      | comment_ban_created_ix
+			public profile by username                   | select id from app_user where username = 'abc'                                                      | app_user_username_uq
+			public profiles for the leaderboard job      | select id from app_user where profile_public and status = 'ACTIVE' and id > 0 order by id limit 200 | app_user_public_profiles_ix
+			leaderboard page (keyset on position)        | select user_id from leaderboard_entry where period = 'WEEK' and metric = 'STREAK' and position > 20 order by position limit 21 | leaderboard_entry_pkey
 			sessions of a user (sign out everywhere)     | select primary_id from spring_session where principal_name = '42'                                                                | spring_session_ix3
 			""")
 	void givenHotQuery_whenPlanned_thenAnIndexServesIt(String name, String sql, String expectedIndex) {

@@ -1,5 +1,7 @@
 package com.vinhnq.api.progress.persistence;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -8,6 +10,11 @@ import org.springframework.data.repository.Repository;
 interface UserProgressJpaRepository extends Repository<UserProgressEntity, Long> {
 
 	Optional<UserProgressEntity> findByUserId(long userId);
+
+	List<UserProgressEntity> findByUserIdIn(Collection<Long> userIds);
+
+	@Query(nativeQuery = true, value = "select version from user_progress where user_id = :userId")
+	Optional<Long> findVersion(long userId);
 
 	/** First save: succeeds only if no row exists yet (base version 0). */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)

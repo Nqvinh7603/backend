@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AdminRole } from "../api/client";
-import { ADMIN_PERMISSIONS, assignableRoles, canChangeUserRole, canChangeUserStatus, canDeleteRole, canEditRole, maxGrantableRank, validateDraft, visibleTabs, type Actor } from "./rbac";
+import { ADMIN_PERMISSIONS, assignableRoles, canModerateAuthor, canChangeUserRole, canChangeUserStatus, canDeleteRole, canEditRole, maxGrantableRank, validateDraft, visibleTabs, type Actor } from "./rbac";
 
 const ALL = ["users.read", "users.manage", "roles.assign", "roles.manage", "invites.manage", "contributions.review", "settings.manage", "audit.read", "content.edit", "analytics.read", "newsletter.send"];
 const role = (key: string, rank: number, permissions: string[], system = true, members = 0): AdminRole => ({ id: rank, key, name: key, rank, system, permissions, members });
@@ -33,7 +33,7 @@ describe("visibleTabs", () => {
     expect(visibleTabs({ id: 9, role: "MEMBER", permissions: [] })).toEqual([]);
   });
   it("ADMIN_PERMISSIONS covers exactly the tab permissions", () => {
-    expect([...ADMIN_PERMISSIONS].sort()).toEqual(["audit.read", "contributions.review", "invites.manage", "newsletter.send", "roles.assign", "roles.manage", "settings.manage", "users.read"]);
+    expect([...ADMIN_PERMISSIONS].sort()).toEqual(["audit.read", "comments.moderate", "contributions.review", "invites.manage", "newsletter.send", "roles.assign", "roles.manage", "settings.manage", "users.read"]);
   });
 });
 
@@ -106,5 +106,21 @@ describe("validateDraft", () => {
   });
   it("Ignores the key on edit and the rank when locked", () => {
     expect(validateDraft({ key: "", name: "Admin", rank: 80 }, { ...options, isCreate: false, rankLocked: true })).toEqual({});
+  });
+});
+
+describe("comment moderation (mirrors ModerationPolicy)", () => {
+  const editor = { id: 5, role: "EDITOR", roleRank: 50, permissions: ["comments.moderate"] };
+  it("Given an editor, Then only authors ranked below them and never themselves", () => {
+    expect(canModerateAuthor(editor, { id: 9, rank: 10 })).toBe(true);
+    expect(canModerateAuthor(editor, { id: 9, rank: 50 })).toBe(false);
+    expect(canModerateAuthor(editor, { id: 9, rank: 80 })).toBe(false);
+    expect(canModerateAuthor(editor, { id: 5, rank: 10 })).toBe(false);
+    expect(canModerateAuthor({ ...editor, permissions: [] }, { id: 9, rank: 10 })).toBe(false);
+  });
+
+  it("Given comments.moderate, Then the Comments admin tab shows", () => {
+    expect(visibleTabs(editor)).toContain("comments");
+    expect(ADMIN_PERMISSIONS).toContain("comments.moderate");
   });
 });

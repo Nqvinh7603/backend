@@ -148,3 +148,15 @@
 @media (max-width: 639px) {
   .prose pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
+
+/* Bình luận: markdown tập con (features/comments/markdown.tsx), chữ nhỏ hơn thân bài. */
+.comment-body { color: var(--foreground); font-size: 0.9375rem; line-height: 1.6; overflow-wrap: anywhere; }
+.comment-body > * + * { margin-top: 0.6em; }
+.comment-body a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.comment-body code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.86em; background: var(--muted); padding: 0.1em 0.3em; }
+.comment-body pre { background: var(--muted); border: 1px solid var(--border); padding: 0.75rem 0.9rem; overflow-x: auto; font-size: 0.86em; line-height: 1.55; }
+.comment-body pre code { background: none; padding: 0; font-size: inherit; }
+.comment-body ul { list-style: disc; padding-left: 1.25rem; }
+.comment-body ol { list-style: decimal; padding-left: 1.25rem; }
+.comment-body blockquote { color: var(--muted-foreground); border-left: 1px solid var(--border-strong); padding-left: 0.75rem; }
+.comment-body hr { border-color: var(--border); }

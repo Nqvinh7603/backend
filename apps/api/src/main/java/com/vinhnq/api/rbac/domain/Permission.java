@@ -16,7 +16,8 @@ public enum Permission {
 	AUDIT_READ("audit.read", "Read the audit log"),
 	CONTENT_EDIT("content.edit", "Edit content (reserved)"),
 	ANALYTICS_READ("analytics.read", "Read analytics (reserved)"),
-	NEWSLETTER_SEND("newsletter.send", "Email subscribers about new posts");
+	NEWSLETTER_SEND("newsletter.send", "Email subscribers about new posts"),
+	COMMENTS_MODERATE("comments.moderate", "Review reported comments and ban commenters");
 
 	/** Spring Security authority prefix: {@code PERM_users.read}. */
 	public static final String AUTHORITY_PREFIX = "PERM_";

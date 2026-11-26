@@ -40,3 +40,19 @@ describe("legal pages", () => {
     expect(legalLabels("vi").consent.join("")).toContain("Khi tạo tài khoản, bạn đồng ý với");
   });
 });
+
+describe("community sections", () => {
+  it("Given the privacy page, Then it covers comments, reports, opt-in public profiles and the leaderboard in both languages", () => {
+    const vi = legalDoc("vi", "privacy").body;
+    const en = legalDoc("en", "privacy").body;
+    for (const text of ["## Bình luận", "Báo cáo", "mặc định riêng tư", "/leaderboard/", "/u/<tên>"]) expect(vi).toContain(text);
+    for (const text of ["## Comments", "Report", "private by default", "/en/leaderboard/", "/u/<name>"]) expect(en).toContain(text);
+  });
+
+  it("Given the terms, Then they carry community rules saying the owner may remove content", () => {
+    expect(legalDoc("vi", "terms").body).toContain("## Quy tắc cộng đồng");
+    expect(legalDoc("vi", "terms").body).toContain("Người vận hành có thể gỡ bất kỳ nội dung nào");
+    expect(legalDoc("en", "terms").body).toContain("## Community rules");
+    expect(legalDoc("en", "terms").body).toContain("The operator may remove any content");
+  });
+});

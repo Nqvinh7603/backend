@@ -1,4 +1,4 @@
-import { Bookmark, Code2, Languages, LibraryBig, Map, MessagesSquare, Network, ShieldCheck, Sun, TrendingUp, type LucideIcon } from "lucide-react";
+import { Bookmark, Code2, Languages, LibraryBig, Map, MessagesSquare, Network, ShieldCheck, Sun, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
 import { ADMIN_PERMISSIONS } from "@/features/admin/rbac";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
 
@@ -46,6 +46,7 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
       items: [
         { key: "progress", label: menu.progress, href: href("/me/"), icon: TrendingUp, match: ["/me"], requiresAuth: true },
         { key: "saved", label: menu.saved, href: href("/me/saved/"), icon: Bookmark, match: ["/me/saved"], requiresAuth: true },
+        { key: "leaderboard", label: menu.leaderboard, href: href("/leaderboard/"), icon: Trophy, match: ["/leaderboard", "/u"] },
       ],
     },
     {

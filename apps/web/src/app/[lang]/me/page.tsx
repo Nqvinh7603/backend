@@ -5,6 +5,7 @@ import { EmailSettings } from "@/features/account/email-settings";
 import { interviewTotal } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { ProgressOverview } from "@/features/me/progress-overview";
+import { ProfileSettings } from "@/features/profile/profile-settings";
 import { meStrings } from "@/features/me/strings";
 import { getPosts } from "@/features/posts/server/content";
 import { stages } from "@/features/roadmap/stages";
@@ -37,6 +38,7 @@ export default async function ProgressPage({ params }: PageProps<"/[lang]/me">) 
         <PageHeader title={getStrings(lang).web.menu.progress} lead={meStrings(lang).progress.lead} />
         <ProgressOverview locale={lang} catalog={catalog} />
       </PageBody>
+      <ProfileSettings locale={lang} />
       <EmailSettings locale={lang} />
     </>
   );

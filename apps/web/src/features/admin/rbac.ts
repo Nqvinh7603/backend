@@ -22,6 +22,7 @@ export const ADMIN_TABS = [
   { key: "contributions", permissions: ["contributions.review"] },
   { key: "roles", permissions: ["roles.manage", "roles.assign"] },
   { key: "newsletter", permissions: ["newsletter.send"] },
+  { key: "comments", permissions: ["comments.moderate"] },
   { key: "settings", permissions: ["settings.manage"] },
   { key: "audit", permissions: ["audit.read"] },
 ] as const;
@@ -99,4 +100,9 @@ export function validateDraft(draft: { key: string; name: string; rank: number }
   if (!draft.name.trim()) errors.name = "required";
   if (!options.rankLocked && (!Number.isInteger(draft.rank) || draft.rank < 0 || draft.rank > options.maxRank)) errors.rank = "tooHigh";
   return errors;
+}
+
+// Kiểm duyệt bình luận (ModerationPolicy ở API): cần comments.moderate, không phải chính mình, tác giả xếp hạng dưới mình.
+export function canModerateAuthor(actor: Actor, author: { id: number; rank: number }) {
+  return has(actor, "comments.moderate") && author.id !== actor.id && author.rank < rankOf(actor);
 }
