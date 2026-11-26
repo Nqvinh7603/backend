@@ -17,7 +17,7 @@ class OpenApiConfig {
 	@Bean
 	OpenAPI openApi(AppProperties app) {
 		return new OpenAPI()
-			.info(new Info().title("Sổ ôn Backend API")
+			.info(new Info().title("SteelReed API")
 				.version("v1")
 				.description("""
 						Same-origin BFF API. Sign in with Google (`GET /api/auth/login`) or email + password; the \

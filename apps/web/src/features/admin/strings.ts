@@ -160,7 +160,7 @@ const strings = {
       state: { sending: "Đang gửi", done: "Xong", partial: "Xong, có lỗi" },
     },
     invite: {
-      title: "Bạn được mời vào Sổ ôn Backend",
+      title: "Bạn được mời vào SteelReed",
       body: (role: string, email: string) => `Lời mời với vai trò ${role}, dành cho ${email}.`,
       accept: "Đăng nhập Google để nhận lời mời",
       mustMatch: "Hãy đăng nhập bằng đúng tài khoản Google của email trên.",
@@ -348,7 +348,7 @@ const strings = {
       state: { sending: "Sending", done: "Done", partial: "Done, with errors" },
     },
     invite: {
-      title: "You're invited to Backend Notebook",
+      title: "You're invited to SteelReed",
       body: (role: string, email: string) => `An invite as ${role}, for ${email}.`,
       accept: "Sign in with Google to accept",
       mustMatch: "Sign in with the Google account for the email above.",

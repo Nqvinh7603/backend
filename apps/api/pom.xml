@@ -12,7 +12,7 @@
 	<artifactId>api</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>api</name>
-	<description>Backend API for Sổ ôn Backend: Google sign-in (BFF) and progress sync</description>
+	<description>Backend API for SteelReed: Google sign-in (BFF) and progress sync</description>
 	<properties>
 		<java.version>25</java.version>
 		<archunit.version>1.5.1</archunit.version>

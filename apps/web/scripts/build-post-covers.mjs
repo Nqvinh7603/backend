@@ -28,7 +28,9 @@ const PUBLIC = join(ROOT, "public");
 const W = 1200;
 const H = 630;
 const LOCALES = ["vi", "en"];
-const BRAND = { vi: "Sổ ôn Backend", en: "Backend Notebook" };
+const BRAND = { vi: "SteelReed", en: "SteelReed" };
+// Dấu SteelReed (giống LOGO_PATHS trong src/features/brand/logo.tsx), lưới 24.
+const LOGO_PATHS = ["M4 4h13v3.5H7.5v2.75H11v3.5H4z", "M13 10.25h7V20H7v-3.5h9.5v-2.75H13z"];
 const only = process.argv[2];
 
 // ---------- Font: Inter, ba bộ con (latin, latin-ext, vietnamese); ký tự nào lấy ở bộ có nó ----------
@@ -226,8 +228,8 @@ function renderCover({ text, label, icon, theme, brand }) {
   }
 
   // Thương hiệu, góc dưới trái.
-  parts.push(`<rect x="${TEXT_X}" y="530" width="28" height="28" fill="#ffffff"/><path d="M${TEXT_X + 8} ${537}h12v6h-12zM${TEXT_X + 8} ${545}h12v6h-12z" fill="${theme.bg}"/>`);
-  parts.push(textRun(defs, brand, TEXT_X + 42, 552, 22, 600, "#ffffff", 0.86));
+  parts.push(`<rect x="${TEXT_X}" y="530" width="28" height="28" fill="#ffffff"/><g transform="translate(${TEXT_X} 530) scale(1.1667)" fill="${theme.bg}">${LOGO_PATHS.map((d) => `<path d="${d}"/>`).join("")}</g>`);
+  parts.push(textRun(defs, brand, TEXT_X + 42, 552, 22, 800, "#ffffff", 0.9));
 
   // Ô logo: vuông trắng, bóng cứng lệch 14px (không bóng mờ).
   const tile = 300;

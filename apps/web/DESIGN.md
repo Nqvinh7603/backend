@@ -1,4 +1,4 @@
-# DESIGN.md — Sổ ôn Backend (apps/web)
+# DESIGN.md — SteelReed (apps/web)
 
 Đọc trước khi dựng màn mới. Lời chủ dự án thắng mọi mặc định của skill (evon ui-ux, frontend-design).
 
@@ -7,6 +7,14 @@
 - **Cho ai:** người học backend từ Junior tới Senior, mở hằng ngày, chủ yếu đọc và luyện (đoán từ nội dung).
 - **Việc chính:** đọc bài theo lộ trình; luyện câu hỏi phỏng vấn (đọc, ôn lại, phỏng vấn thử); chạy mô phỏng hệ thống; tự tay làm bài tập MiniWallet.
 - **Khác biệt:** mô phỏng hệ thống chạy thật (request qua gateway, cache, DB, Kafka) và bài rút từ dự án thật của tác giả.
+
+## Brand: SteelReed (chủ dự án chốt 26/11/2026)
+- **Tên:** SteelReed (vi và en như nhau; trước là "Sổ ôn Backend" / "Backend Notebook"). Nghĩa: steel = nền vững; reed ≈ read, cọng sậy uốn mà không gãy. Tên miền chưa đổi (việc sau: steelreed.com).
+- **Tagline:** EN "Read your way to a steel-solid backend." / VI "Đọc đến đâu, chắc đến đó."
+- **Logo "Channel S":** hai thanh thép uốn ghép thành chữ S vuông, khe cắt ở thanh giữa là mối hàn. Lưới 24, vẽ trong 4–20, không nét nào mảnh hơn 2 đơn vị (rõ ở 16px), một màu `currentColor`. Một nguồn path: `LOGO_PATHS` trong `features/brand/logo.tsx`; script chép lại đúng path đó.
+- **Ô logo:** vuông, nền navy phẳng `#1e40af` (tối `#2563eb`), dấu trắng; không gradient, không bóng (`.brand-mark`).
+- **Tài sản tĩnh** (`scripts/build-brand-assets.mjs`): `favicon.svg` (ô bo 6/32), `favicon.ico` (16/32/48), `apple-touch-icon.png`, `icons/icon-192|512.png`, `icons/maskable-512.png` (dấu trong vùng an toàn 80%), `email/logo@2x.png`, `brand/steelreed-lockup(-dark).svg` (chữ "SteelReed" Inter 800 đã đổi thành nét). Trong app tên là chữ Inter thật; ở ảnh tĩnh (bìa, icon) chữ đã đổi thành nét. Email giữ tên là chữ HTML (ảnh bị chặn mặc định ở nhiều ứng dụng thư).
+- **Bìa bài:** góc dưới trái là ô trắng 28px + dấu màu chặng + "SteelReed" Inter 800 (`build-post-covers.mjs`).
 
 ## Hướng thị giác: "bản vẽ kỹ thuật" (đổi 24/11/2026)
 Chủ dự án: bản cũ "nặc mùi AI", "không tinh giản", muốn "góc cạnh", tham khảo kỷ luật của portfolio.khoipn.com (không chép).
@@ -20,7 +28,9 @@ Chủ dự án: bản cũ "nặc mùi AI", "không tinh giản", muốn "góc c�
 - **Cấm (mùi AI):** vạch màu đầu card, pill khắp nơi, viền trái màu dày cho khối chú thích, chuỗi meta nối bằng `·`, card bo góc giống hệt nhau cùng một bóng mờ, gradient trang trí. Không chữ nhấn màu gạch chân trong tiêu đề, không nhãn HOT/NEW.
 
 ## Token
-- **Màu nhấn:** navy `#1e40af` (tối `#60a5fa`). Chủ dự án không thích tím. Logo: ô vuông gradient `#1e3a8a → #2563eb`, chữ B ghép từ hai khối server.
+- **Màu nhấn:** navy `#1e40af` (tối `#60a5fa`). Chủ dự án không thích tím.
+- **Amber brand (`--brand-accent`, bảng màu Forged 26/11/2026):** `#b45309` (5.0:1 trên card trắng) / tối `#f59e0b`, class `text-brand-accent`. Dùng hiếm: số chuỗi ngày ở Tiến độ. Không cho link, chữ thân, nút. Trùng giá trị với `--warning` nên đừng đặt cạnh cảnh báo.
+- **Nền trung tính:** giữ bộ hiện tại (bảng Forged gần như trùng; không đổi để khỏi đụng đợt soát chữ chạy song song).
 - **Nền:** sáng `#fafbfc` / bề mặt `#ffffff` / chữ `#0f172a` (đủ đậm, không làm mờ) / phụ `#606d82` (slate-500 sẫm thêm chút để ≥ 4.5:1 cả trên `--muted`) / kẻ `#e3e6ec`, đậm `#cdd2dc`. Tối `#0b0f19` / `#10151f` / `#e6eaf3` / `#94a3b8` (≥ 6.6:1).
 - **Tín hiệu mô phỏng:** `--signal-ok`, `--signal-warn`, `--signal-event`; nền nhật ký `--terminal`.
 - **Font:** Inter (một họ), code JetBrains Mono.

@@ -4,8 +4,8 @@ import type { MetadataRoute } from "next";
 // Màu lấy từ token (globals.css): nền sáng --background, thanh tiêu đề navy của logo. Không có service worker.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Sổ ôn Backend",
-    short_name: "Sổ ôn",
+    name: "SteelReed",
+    short_name: "SteelReed",
     description: "Ôn phỏng vấn Java backend mỗi ngày: lộ trình, bài viết, câu hỏi phỏng vấn, mô phỏng và bài tập.",
     lang: "vi",
     id: "/",
@@ -13,7 +13,7 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     background_color: "#fafbfc",
-    theme_color: "#1e3a8a",
+    theme_color: "#1e40af",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

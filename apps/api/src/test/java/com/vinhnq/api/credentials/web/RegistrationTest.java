@@ -33,7 +33,7 @@ class RegistrationTest extends PasswordAuthSupport {
 
 		SentMail mail = lastMailTo(email);
 		assertThat(mail.from()).isEqualTo("sender@example.com");
-		assertThat(mail.fromName()).isEqualTo("Sổ ôn Backend");
+		assertThat(mail.fromName()).isEqualTo("SteelReed");
 		assertThat(mail.subject()).startsWith("Xác nhận email");
 		assertThat(mail.html()).contains(VERIFY_LINK).contains("Nguyen Van A");
 		assertThat(tokenIn(mail, VERIFY_LINK)).isNotBlank();

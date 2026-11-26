@@ -56,7 +56,7 @@ class MailOutboxTest extends IntegrationTestSupport {
 		assertThat(mailbox.sentTo(to)).hasSize(1).first().satisfies(m -> {
 			assertThat(m.text()).contains("plain body");
 			assertThat(m.html()).contains("<b>html body</b>");
-			assertThat(m.fromName()).isEqualTo("Sổ ôn Backend");
+			assertThat(m.fromName()).isEqualTo("SteelReed");
 		});
 		assertThat(row(to).get("status")).isEqualTo("SENT");
 	}
@@ -139,7 +139,7 @@ class MailOutboxTest extends IntegrationTestSupport {
 
 		var sent = lastMailTo(email);
 
-		assertThat(sent.subject()).isEqualTo("You're invited to Sổ ôn Backend");
+		assertThat(sent.subject()).isEqualTo("You're invited to SteelReed");
 		assertThat(sent.text()).contains(created.link()).contains("as Editor");
 	}
 
