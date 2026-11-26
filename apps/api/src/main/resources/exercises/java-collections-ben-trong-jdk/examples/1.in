@@ -1,0 +1,7 @@
+add A 100
+add B 0
+find A
+find C
+size
+removeEmpty
+size

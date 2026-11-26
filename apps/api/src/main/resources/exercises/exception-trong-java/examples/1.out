@@ -1,0 +1,5 @@
+OK #1
+REJECTED InsufficientFunds missing 4300.00
+REJECTED SameAccount
+REJECTED InvalidAmount
+A=700.00 B=300.00

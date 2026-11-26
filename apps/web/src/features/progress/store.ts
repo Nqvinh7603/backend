@@ -182,6 +182,25 @@ export function setLabStep(slug: string, index: number, done: boolean) {
   });
 }
 
+// Code của bài tập chạy được: giữ bản sau cùng (cắt ở 20 KB để kho tiến độ không phình). Không đổi thì không ghi.
+export const MAX_SAVED_CODE = 20_000;
+
+export function saveCode(slug: string, source: string, now = Date.now()) {
+  const trimmed = source.slice(0, MAX_SAVED_CODE);
+  if (getProgress().code?.[slug]?.source === trimmed) return;
+  updateProgress((draft) => {
+    (draft.code ??= {})[slug] = { source: trimmed, at: now };
+  });
+}
+
+// Bài nộp qua hết test: ghi lần đầu, không ghi đè.
+export function markSolved(slug: string, now = Date.now()) {
+  if (getProgress().solved?.[slug]) return;
+  updateProgress((draft) => {
+    (draft.solved ??= {})[slug] = now;
+  });
+}
+
 const DEFAULT_PLAN: Plan = { perDay: 1, scope: "core" };
 
 export function planOf(store: Store = getProgress()): Plan {

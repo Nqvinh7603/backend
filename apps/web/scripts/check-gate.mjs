@@ -5,6 +5,8 @@
 // Có --mock thì kiểm thêm trạng thái nội dung (features/content): một bài và một câu hỏi bị ẩn, một bài chỉ cho thành viên
 // được đặt qua API giả lúc server đang chạy; trong vài giây chúng phải 404 / bị chặn ở mọi biến thể URL và biến mất khỏi
 // mọi danh sách (trang chủ, Thư viện, chỉ mục tìm kiếm, sitemap, RSS, từ vựng…), rồi hiện lại khi bỏ ẩn. Không build lại.
+// Test ẩn của bài tập code (apps/api/src/main/resources/exercises/*/hidden) không có trong bất cứ file nào của bản build
+// (.next, public) hay JSON công khai: chúng chỉ sống trong API.
 //
 // Chạy (API giả cho /api/auth/session):
 //   node scripts/mock-session-api.mjs 4790 &
@@ -168,6 +170,39 @@ function variants(page, buildId) {
   }
   if (buildId) list.add(`/_next/data/${buildId}/vi${bare}.json`).add(`/_next/data/${buildId}${bare}.json`);
   return [...list];
+}
+
+// Dòng đặc trưng của test ẩn (input và output): dài ≥ 14 ký tự và không có trong phần công khai của bài (đề, code mẫu, ví dụ).
+function hiddenTestMarkers() {
+  const root = path.join(webDir, "../api/src/main/resources/exercises");
+  if (!fs.existsSync(root)) return [];
+  const markers = new Set();
+  for (const slug of fs.readdirSync(root)) {
+    const dir = path.join(root, slug);
+    if (!fs.statSync(dir).isDirectory()) continue;
+    const publicText = walk(dir).filter((file) => !file.includes(`${path.sep}hidden${path.sep}`)).map((file) => fs.readFileSync(file, "utf8")).join("\n");
+    for (const file of walk(path.join(dir, "hidden"))) {
+      const lines = fs.readFileSync(file, "utf8").split("\n").map((line) => line.trim());
+      // Dòng dài (vd. danh sách tài khoản) thêm cả 40 ký tự đầu, để lộ một phần cũng bị bắt.
+      for (const line of lines.filter((item) => item.length >= 14 && !publicText.includes(item)).slice(0, 6)) {
+        markers.add(line);
+        if (line.length > 60 && !publicText.includes(line.slice(0, 40))) markers.add(line.slice(0, 40));
+      }
+    }
+  }
+  return [...markers];
+}
+
+function walk(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isSymbolicLink()) continue;
+    if (entry.isDirectory()) out.push(...walk(full));
+    else out.push(full);
+  }
+  return out;
 }
 
 function leaked(body, markers) {
@@ -344,6 +379,30 @@ async function main() {
   // 9. Trạng thái nội dung (cần --mock): ẩn / chỉ thành viên đổi lúc đang chạy, có hiệu lực trong vài giây.
   if (mock) await checkContentStatus(publicPages);
   else warnings.push("no --mock: content status checks skipped");
+
+  // 10. Test ẩn của bài tập code: không một dòng đặc trưng nào nằm trong bản build, file tĩnh hay JSON công khai.
+  const hidden = hiddenTestMarkers();
+  expect(hidden.length >= 4, `too few hidden-test markers (${hidden.length}); is apps/api/src/main/resources/exercises there?`);
+  for (const url of ["/search/questions/", "/vocab/data/", "/project/", "/project/bat-bien-equals-hashcode-va-final/"]) {
+    for (const cookie of [{}, sessionCookie(memberSession)]) {
+      const res = await request(url, { headers: cookie });
+      const hit = leaked(res.body, hidden);
+      expect(!hit, `LEAK hidden test data at ${url}: "${hit}"`);
+    }
+  }
+  // Quét file sau cùng: đọc đồng bộ lâu, socket keep-alive của các request trên sẽ bị server đóng.
+  let scanned = 0;
+  for (const dir of [path.join(webDir, ".next"), path.join(webDir, "public")]) {
+    for (const file of walk(dir)) {
+      if (/[\\/]cache[\\/]/.test(file) || fs.statSync(file).size > 20_000_000) continue;
+      scanned++;
+      const body = fs.readFileSync(file, "utf8");
+      const hit = leaked(body, hidden);
+      expect(!hit, `LEAK hidden test data in ${path.relative(webDir, file)}: "${hit}"`);
+      expect(!/exercises\/[a-z0-9-]+\/hidden\//.test(body), `hidden test path referenced in ${path.relative(webDir, file)}`);
+    }
+  }
+  console.log(`hidden-test markers: ${hidden.length}, build files scanned: ${scanned}`);
 
   report();
 }

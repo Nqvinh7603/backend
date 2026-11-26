@@ -130,5 +130,14 @@ app:
     delay: ${CDN_PURGE_DELAY:10s}
   internal:
     content-token: ${CONTENT_TOKEN:} # shared with the web app for /api/internal/** (status map, catalog sync)
+  code-runner:
+    per-minute: ${CODE_RUNS_PER_MINUTE:10}
+    per-day: ${CODE_RUNS_PER_DAY:200}
+    max-queued: ${CODE_MAX_QUEUED:20} # global, all users; above it a new run gets 429 + Retry-After
+    runner-timeout: 30s # a runner is online if its heartbeat is this recent
+    queue-timeout: 3m
+    max-source: 32KB
+    output-bytes: 64KB
+    retention: 30d
   newsletter:
     secret: ${NEWSLETTER_SECRET:} # HMAC key of unsubscribe links; empty = derived from GOOGLE_CLIENT_SECRET

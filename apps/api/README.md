@@ -1,6 +1,6 @@
 # api — Spring Boot 4.2 / Java 25 backend for steelreed.com
 
-Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password sign-in (HttpOnly `SESSION` cookie in Postgres), progress sync, RBAC admin, contributions, mail outbox. Layout `<feature>.{web,application,domain,persistence}` (auth, credentials, mail, rbac, user, invite, settings, audit, progress, contribution) + `shared`, enforced by `ArchitectureTest`.
+Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password sign-in (HttpOnly `SESSION` cookie in Postgres), progress sync, RBAC admin, contributions, mail outbox, runnable Java exercises (`coderun`: queue + grading; execution in `apps/runner` + `apps/sandbox`, design in `apps/runner/README.md`). Layout `<feature>.{web,application,domain,persistence}` (auth, credentials, mail, rbac, user, invite, settings, audit, progress, contribution, coderun) + `shared`, enforced by `ArchitectureTest`.
 
 **Run locally:** Postgres on :5432 (db/user/pass `backend`), then `GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… mvn spring-boot:run -Dspring-boot.run.profiles=local` (plain logs, public `/api/docs`). `mvn spring-boot:test-run` uses a throwaway Testcontainers Postgres instead.
 **Test:** `mvn verify` (needs Docker; non-default socket: set `DOCKER_HOST` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`). **Image:** `docker build -t sob-api apps/api`.
@@ -23,6 +23,7 @@ Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password si
 | `METRICS_TOKEN` | empty | bearer for scraping Prometheus through the proxy |
 | `API_DOCS_ENABLED`, `API_DOCS_PUBLIC` | `true`, `false` | serve OpenAPI; skip the ADMIN/OWNER check (local only) |
 | `LOG_FORMAT` | `ecs` | structured console logs (`ecs`, `logstash`, `gelf`; empty = plain text) |
+| `CODE_RUNS_PER_MINUTE`, `CODE_RUNS_PER_DAY`, `CODE_MAX_QUEUED` | `10`, `200`, `20` | code runner limits, checked in Postgres (hold across replicas); over them 429 + `Retry-After` |
 | `MAX_REQUEST_BODY` | `64KB` | body limit (progress has its own 512 KB limit) |
 | `SHUTDOWN_TIMEOUT` | `20s` | graceful shutdown window |
 | `JAVA_TOOL_OPTIONS` | `-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k` | set in the image |

@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CodeExercise } from "@/features/coderun/code-exercise";
 import { LabChecklist } from "@/features/labs/lab-progress";
 import { getAllLabs, getLabPhases, getRenderedLab } from "@/features/labs/server/labs";
 import { labStrings } from "@/features/labs/strings";
@@ -61,6 +62,9 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
         <div className="mt-8">
           <LabChecklist locale={lang} slug={lab.slug} steps={rendered.steps} />
         </div>
+
+        {/* Bài có bản chạy được (đề, test ở Spring Boot) thì hiện editor; không có thì khối này không vẽ gì. */}
+        <CodeExercise locale={lang} slug={lab.slug} />
 
         {rendered.expected && <LabSection title={text.expected} html={rendered.expected} />}
         {rendered.breakIt && <LabSection title={text.breakIt} html={rendered.breakIt} />}

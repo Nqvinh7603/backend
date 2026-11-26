@@ -1,6 +1,6 @@
 name: Platform
 
-# Nền tảng (apps/web Next.js + apps/api Spring Boot).
+# Nền tảng (apps/web Next.js + apps/api Spring Boot + apps/runner/apps/sandbox chạy bài tập code).
 # - Chỉ build app có thay đổi (paths-filter); app còn lại giữ image đang chạy.
 # - Mỗi app build và test một lần trên máy GitHub; Docker chỉ đóng gói kết quả (Dockerfile.ci), không build lại.
 # - Push lên main: đẩy image lên GHCR, runner trên VPS đổi tag của app vừa build rồi docker compose up.
@@ -31,6 +31,7 @@ jobs:
     outputs:
       web: ${{ steps.filter.outputs.web == 'true' || github.event_name == 'workflow_dispatch' }}
       api: ${{ steps.filter.outputs.api == 'true' || github.event_name == 'workflow_dispatch' }}
+      runner: ${{ steps.filter.outputs.runner == 'true' || github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -46,6 +47,12 @@ jobs:
               - ".github/workflows/platform.yml"
             api:
               - "apps/api/**"
+              - ".github/workflows/platform.yml"
+            # Test của runner dựng schema từ migration của API và chạy bài độc hại trong image sandbox.
+            runner:
+              - "apps/runner/**"
+              - "apps/sandbox/**"
+              - "apps/api/src/main/resources/db/migration/**"
               - ".github/workflows/platform.yml"
 
   web:
@@ -141,36 +148,102 @@ jobs:
           push: ${{ env.PUSH == 'true' }}
           tags: ghcr.io/nqvinh7603/sob-api:${{ env.TAG }}
 
+  # Runner (lấy job từ Postgres) + sandbox (container dùng một lần chạy bài nộp). verify chạy cả *IT: dựng image sandbox
+  # với đúng cờ hardening của compose và nộp các bài độc hại (vòng lặp vô hạn, fork bomb, 2 GB, mạng, ghi 1 GB, đọc file máy).
+  runner:
+    needs: changes
+    if: needs.changes.outputs.runner == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/runner
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      - run: ./mvnw -B -q verify
+      - uses: docker/login-action@v4
+        if: env.PUSH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: apps/runner/target
+          file: apps/runner/Dockerfile.ci
+          push: ${{ env.PUSH == 'true' }}
+          tags: ghcr.io/nqvinh7603/sob-runner:${{ env.TAG }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: apps/sandbox
+          file: apps/sandbox/Dockerfile
+          push: ${{ env.PUSH == 'true' }}
+          tags: ghcr.io/nqvinh7603/sob-sandbox:${{ env.TAG }}
+
   deploy:
-    needs: [changes, web, api]
+    needs: [changes, web, api, runner]
     # Chạy khi ít nhất một app vừa build xong và không job nào lỗi (job bị bỏ qua vì không đổi là bình thường).
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-      && (needs.web.result == 'success' || needs.api.result == 'success')
+      && (needs.web.result == 'success' || needs.api.result == 'success' || needs.runner.result == 'success')
     runs-on: [self-hosted, vps]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: infra
+          # apps/runner: runner-role.sql (role DB của runner, áp mỗi lần deploy).
+          sparse-checkout: |
+            infra
+            apps/runner
       - name: Pull and start
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WEB_BUILT: ${{ needs.web.result == 'success' }}
           API_BUILT: ${{ needs.api.result == 'success' }}
+          RUNNER_BUILT: ${{ needs.runner.result == 'success' }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           set_tag() { grep -q "^$1=" ~/sob/.env && sed -i "s/^$1=.*/$1=$TAG/" ~/sob/.env || echo "$1=$TAG" >> ~/sob/.env; }
           [ "$WEB_BUILT" = "true" ] && set_tag WEB_TAG
           [ "$API_BUILT" = "true" ] && set_tag API_TAG
+          if [ "$RUNNER_BUILT" = "true" ]; then set_tag RUNNER_TAG; set_tag SANDBOX_TAG; fi
           # Khoá chung web ↔ api cho trạng thái nội dung (tab Nội dung): sinh một lần, giữ nguyên các lần sau.
           grep -q "^CONTENT_TOKEN=." ~/sob/.env || echo "CONTENT_TOKEN=$(openssl rand -hex 32)" >> ~/sob/.env
-          docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml pull web api
-          docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml up -d --remove-orphans
+          # Runner dùng role riêng sob_runner, không bao giờ dùng user của app. Lần đầu: sinh mật khẩu ngẫu nhiên, ghi vào ~/sob/.env
+          # (không in ra log). compose bắt buộc hai biến này nên bước này phải chạy trước mọi lệnh compose.
+          if ! grep -q '^RUNNER_DB_PASSWORD=.' ~/sob/.env; then
+            kept=$(grep -v -e '^RUNNER_DB_USER=' -e '^RUNNER_DB_PASSWORD=' ~/sob/.env || true)
+            printf '%s\n' "$kept" > ~/sob/.env
+            ( umask 077; printf 'RUNNER_DB_USER=sob_runner\nRUNNER_DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> ~/sob/.env )
+            echo "generated runner database credentials"
+          fi
+          compose() { docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml "$@"; }
+          # Mọi service đang bật (kể cả profile runner-slot-2 nếu COMPOSE_PROFILES có); image đã có thì không tải lại.
+          compose pull --quiet
+          # Lên mọi thứ trừ runner; đợi API chạy xong Flyway (bảng code_job) rồi mới cấp quyền cho role và bật runner.
+          compose up -d --remove-orphans --scale runner=0
+          for i in $(seq 1 60); do
+            compose exec -T api wget -qO- http://127.0.0.1:8080/api/actuator/health 2>/dev/null | grep -q UP && break
+            sleep 3
+          done
+          # Idempotent: tạo role nếu chưa có, cấp quyền, đặt mật khẩu từ ~/sob/.env. Mật khẩu chỉ đi qua stdin, mọi output bị nuốt.
+          runner_pw=$(grep '^RUNNER_DB_PASSWORD=' ~/sob/.env | tail -1 | cut -d= -f2-)
+          if ! { cat apps/runner/runner-role.sql; printf "alter role sob_runner login password '%s';\n" "$runner_pw"; } \
+              | compose exec -T db psql -q -v ON_ERROR_STOP=1 -U backend -d backend >/dev/null 2>&1; then
+            echo "::error::could not apply apps/runner/runner-role.sql"; exit 1
+          fi
+          unset runner_pw
+          echo "runner role applied"
+          compose up -d --remove-orphans
           # Ổ VPS chỉ 20 GB: mỗi lần deploy xoá mọi image sob-* không còn container nào dùng (rollback thì kéo lại từ GHCR).
           used=$(docker ps -a --format '{{.Image}}')
-          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '/sob-(web|api):' | while read -r img; do
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '/sob-(web|api|runner|sandbox):' | while read -r img; do
             echo "$used" | grep -qx "$img" || docker rmi "$img" >/dev/null || true
           done
           docker image prune -f
@@ -186,6 +259,17 @@ jobs:
           docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml ps
           docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml logs --tail 50 api web
           exit 1
+      # Bài tập code: runner phải gửi heartbeat (bảng code_runner); thiếu thì chỉ cảnh báo, site vẫn chạy (API trả 503 cho lệnh chạy).
+      - name: Runner heartbeat
+        run: |
+          for i in $(seq 1 20); do
+            n=$(docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml exec -T db psql -U backend -d backend -tAc \
+              "select count(*) from code_runner where seen_at > now() - interval '1 minute'" 2>/dev/null || echo 0)
+            [ "${n:-0}" -ge 1 ] && { echo "runners online: $n"; exit 0; }
+            sleep 3
+          done
+          echo "::warning::no code runner heartbeat yet"
+          docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml logs --tail 30 runner sandbox-1
       # Cloudflare cache HTML của trang công khai (Cache Rule trên zone steelreed.com); bản mới lên thì xoá cache
       # để không ai nhận HTML cũ trỏ tới các file _next đã bị xoá. Token chỉ có quyền Cache Purge + Zone Read.
       - name: Purge Cloudflare cache
