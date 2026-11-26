@@ -8,14 +8,17 @@ import com.vinhnq.api.content.domain.ContentQuery;
 import com.vinhnq.api.content.domain.ContentRow;
 import com.vinhnq.api.content.domain.GroupFacet;
 import com.vinhnq.api.content.domain.Lang;
+import com.vinhnq.api.content.domain.PurgeUrls;
 import com.vinhnq.api.content.domain.StatusChange;
 import com.vinhnq.api.content.domain.StatusOverride;
 import com.vinhnq.api.content.domain.StatusSnapshot;
 import com.vinhnq.api.content.domain.Visibility;
+import com.vinhnq.api.content.persistence.CdnPurgeRepository;
 import com.vinhnq.api.content.persistence.ContentRepository;
 import com.vinhnq.api.rbac.domain.Actor;
 import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.rbac.domain.RbacPolicy;
+import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
 import java.time.Instant;
@@ -43,9 +46,19 @@ public class ContentStatusService {
 
 	private final AuditService audit;
 
-	ContentStatusService(ContentRepository content, AuditService audit) {
+	private final CdnPurgeRepository purges;
+
+	private final CdnProperties cdn;
+
+	private final String baseUrl;
+
+	ContentStatusService(ContentRepository content, AuditService audit, CdnPurgeRepository purges, CdnProperties cdn,
+			AppProperties app) {
 		this.content = content;
 		this.audit = audit;
+		this.purges = purges;
+		this.cdn = cdn;
+		this.baseUrl = app.baseUrl();
 	}
 
 	/** Version = revision (bumped by every edit) + number of schedules already due (grows as time passes). */
@@ -112,6 +125,7 @@ public class ContentStatusService {
 			audit.record(actor.userId(), "content.status.set", key.target(), change.auditDetail());
 		}
 		content.bumpRevision();
+		enqueuePurge(change.items());
 		return change.items().size();
 	}
 
@@ -133,7 +147,32 @@ public class ContentStatusService {
 			audit.record(actor.userId(), "content.status.reset", key.target(), detail);
 		}
 		content.bumpRevision();
+		enqueuePurge(keys);
 		return deleted;
+	}
+
+	/**
+	 * Cloudflare keeps public pages for guests: queue the item's URLs and the lists showing it, in this transaction,
+	 * to be purged after {@code app.cdn.delay} (by then every web instance has revalidated).
+	 */
+	private void enqueuePurge(List<ContentKey> keys) {
+		List<String> urls = PurgeUrls.forItems(baseUrl, keys, PurgeUrls.libraryPages(content.countPosts()));
+		if (!urls.isEmpty()) {
+			purges.enqueue(urls, Instant.now().plus(cdn.delay()));
+		}
+	}
+
+	/** Scheduled publishes that fell due since the last check purge like an edit; returns how many items. */
+	@Transactional
+	public int enqueueDueSchedules() {
+		Instant now = Instant.now();
+		Instant since = content.lockScheduleCheck();
+		List<ContentKey> due = content.publishedBetween(since, now);
+		if (!due.isEmpty()) {
+			enqueuePurge(due);
+		}
+		content.scheduleChecked(now);
+		return due.size();
 	}
 
 	/** The web app pushes its Markdown catalog when the stored hash differs; same hash is a no-op. */

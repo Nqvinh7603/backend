@@ -61,3 +61,20 @@ create table content_state (
     catalog_at   timestamptz
 );
 insert into content_state (id) values (1);
+
+-- Cloudflare caches public HTML for guests (edge TTL up to 30 days), so a status change must also purge the URLs
+-- that show the item. Outbox: rows are written in the same transaction as the change and sent after not_before
+-- (a short delay so every web instance has revalidated first; otherwise the edge would re-cache the stale page).
+-- One row per URL: enqueueing a URL that is already waiting only pushes its time back.
+create table cdn_purge (
+    id          bigint generated always as identity primary key,
+    url         varchar(1000) not null constraint cdn_purge_url_uq unique,
+    not_before  timestamptz   not null,
+    attempts    int           not null default 0,
+    last_error  varchar(1000),
+    created_at  timestamptz   not null default now()
+);
+create index cdn_purge_due_ix on cdn_purge (not_before);
+
+-- Scheduled publishes also purge: a job enqueues items whose publish time fell in (schedule_checked_at, now].
+alter table content_state add column schedule_checked_at timestamptz not null default now();

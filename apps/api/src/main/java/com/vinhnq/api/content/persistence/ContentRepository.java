@@ -70,6 +70,33 @@ public class ContentRepository {
 			.single();
 	}
 
+	/** Locks the state row (one schedule check at a time) and returns when schedules were last checked. */
+	public Instant lockScheduleCheck() {
+		return jdbc.sql("select schedule_checked_at from content_state where id = 1 for update")
+			.query((rs, n) -> rs.getTimestamp(1).toInstant())
+			.single();
+	}
+
+	public void scheduleChecked(Instant at) {
+		jdbc.sql("update content_state set schedule_checked_at = :at where id = 1").param("at", Timestamp.from(at)).update();
+	}
+
+	/** Items with an override or frontmatter publish time in (from, to]. */
+	public List<ContentKey> publishedBetween(Instant from, Instant to) {
+		return jdbc.sql("""
+				select content_type, slug from content_status where publish_at > :from and publish_at <= :to
+				union
+				select content_type, slug from content_item where fm_publish_at > :from and fm_publish_at <= :to""")
+			.param("from", Timestamp.from(from))
+			.param("to", Timestamp.from(to))
+			.query((rs, n) -> new ContentKey(ContentType.fromKey(rs.getString(1)), rs.getString(2)))
+			.list();
+	}
+
+	public long countPosts() {
+		return jdbc.sql("select count(*) from content_item where content_type = 'post'").query(Long.class).single();
+	}
+
 	// --- overrides -----------------------------------------------------------------------------------------
 
 	public List<StatusOverride> allOverrides() {

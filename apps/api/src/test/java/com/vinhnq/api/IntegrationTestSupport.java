@@ -33,7 +33,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 @AutoConfigureMockMvc
 @AutoConfigureMetrics
 @ActiveProfiles("test")
-@Import({ TestcontainersConfiguration.class, FakeMailConfiguration.class })
+@Import({ TestcontainersConfiguration.class, FakeMailConfiguration.class, FakeCdnConfiguration.class })
 public abstract class IntegrationTestSupport {
 
 	@Autowired

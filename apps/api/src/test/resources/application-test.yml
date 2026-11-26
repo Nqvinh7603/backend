@@ -15,3 +15,7 @@ app:
     poll-interval: 1h # tests drive the outbox explicitly
   leaderboard:
     cron: "-" # tests rebuild the leaderboard explicitly
+  cdn:
+    poll-interval: 1h # tests drive the purge outbox and the schedule check explicitly
+    schedule-interval: 1h
+    delay: 0s

@@ -10,7 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.vinhnq.api.FakeCdnConfiguration;
 import com.vinhnq.api.IntegrationTestSupport;
+import com.vinhnq.api.content.application.CdnPurgeDispatcher;
+import com.vinhnq.api.content.application.ContentStatusService;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
 import java.time.Instant;
@@ -19,6 +22,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -38,6 +42,8 @@ class ContentStatusTest extends IntegrationTestSupport {
 	/** Three posts (two stages, one English-less) and one question, under slugs unique to this test. */
 	@BeforeEach
 	void catalog() throws Exception {
+		jdbc.update("delete from cdn_purge");
+		cdn.reset();
 		String run = UUID.randomUUID().toString().substring(0, 6);
 		a = "alpha-" + run;
 		b = "beta-" + run;
@@ -217,6 +223,86 @@ class ContentStatusTest extends IntegrationTestSupport {
 		pushCatalog(body).andExpect(jsonPath("$.changed").value(false));
 		pushCatalog("{\"hash\":\"h2\",\"items\":[" + item("post", a, "A", null, "x", "X", null, null) + ","
 				+ item("post", a, "A", null, "x", "X", null, null) + "]}").andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void givenStatusChange_whenOutboxRuns_thenItemAndListUrlsArePurgedInBatchesOfThirty() throws Exception {
+		drainPurges();
+		change(existingUser(SystemRole.OWNER), "{\"items\":[" + ref("post", a) + "," + ref("question", q) + "],\"status\":\"hidden\"}")
+			.andExpect(status().isOk());
+		assertThat(cdn.calls()).as("the admin request never calls Cloudflare itself").isEmpty();
+
+		drainPurges();
+		String base = "http://localhost:3000";
+		assertThat(cdn.purged()).contains(base + "/posts/" + a + "/", base + "/en/posts/" + a + "/", base + "/", base + "/en/",
+				base + "/posts/", base + "/en/posts/", base + "/sitemap.xml", base + "/sitemaps/posts-vi-1.xml",
+				base + "/vocab/", base + "/search/questions/", base + "/sitemaps/interview-en-1.xml");
+		assertThat(cdn.calls()).allSatisfy(call -> assertThat(call).hasSizeLessThanOrEqualTo(30));
+		assertThat(cdn.purged()).doesNotHaveDuplicates();
+		assertThat(purgeRows()).isZero();
+	}
+
+	@Test
+	void givenCloudflareFails_whenPurging_thenRowsRetryWithBackoffAndSucceedLater() throws Exception {
+		drainPurges();
+		change(existingUser(SystemRole.OWNER), "{\"items\":[" + ref("post", b) + "],\"status\":\"members\"}").andExpect(status().isOk());
+		cdn.failNext(1);
+		purgeDispatcher.purgeDue();
+		assertThat(cdn.calls()).isEmpty();
+		assertThat(jdbc.queryForObject("select min(attempts) from cdn_purge", Integer.class)).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select bool_and(not_before > now()) from cdn_purge", Boolean.class)).isTrue();
+
+		jdbc.update("update cdn_purge set not_before = now()");
+		drainPurges();
+		assertThat(cdn.purged()).contains("http://localhost:3000/posts/" + b + "/");
+		assertThat(purgeRows()).isZero();
+	}
+
+	@Test
+	void givenNoCloudflareConfig_whenPurging_thenRowsAreDroppedWithoutCalls() throws Exception {
+		drainPurges();
+		change(existingUser(SystemRole.OWNER), "{\"items\":[" + ref("post", c) + "],\"status\":\"published\"}").andExpect(status().isOk());
+		cdn.enabled(false);
+		drainPurges();
+		assertThat(cdn.calls()).isEmpty();
+		assertThat(purgeRows()).isZero();
+	}
+
+	@Test
+	void givenScheduledPublishFallsDue_whenCheckRuns_thenItsUrlsArePurgedOnce() throws Exception {
+		drainPurges();
+		String at = Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS).toString();
+		change(existingUser(SystemRole.OWNER), "{\"items\":[" + ref("post", c) + "],\"status\":\"published\",\"publishAt\":\"" + at + "\"}")
+			.andExpect(status().isOk());
+		drainPurges();
+		jdbc.update("update content_state set schedule_checked_at = now() - interval '1 minute'");
+		jdbc.update("update content_status set publish_at = now() - interval '10 seconds' where slug = ?", c);
+
+		assertThat(contentService.enqueueDueSchedules()).isGreaterThanOrEqualTo(1);
+		assertThat(contentService.enqueueDueSchedules()).as("checked once").isZero();
+		drainPurges();
+		assertThat(cdn.purged()).contains("http://localhost:3000/posts/" + c + "/", "http://localhost:3000/posts/");
+	}
+
+	@Autowired
+	private FakeCdnConfiguration.FakeCdn cdn;
+
+	@Autowired
+	private CdnPurgeDispatcher purgeDispatcher;
+
+	@Autowired
+	private ContentStatusService contentService;
+
+	/** Sends everything due, then forgets what was sent so the test sees only its own purges afterwards. */
+	private void drainPurges() {
+		jdbc.update("update cdn_purge set not_before = now() where not_before > now() and attempts = 0");
+		while (purgeDispatcher.purgeDue() > 0) {
+			// drain
+		}
+	}
+
+	private int purgeRows() {
+		return jdbc.queryForObject("select count(*) from cdn_purge", Integer.class);
 	}
 
 	private ResultActions change(AppUser actor, String json) throws Exception {

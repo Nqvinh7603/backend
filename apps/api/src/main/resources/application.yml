@@ -124,6 +124,10 @@ app:
   observability:
     metrics-token: ${METRICS_TOKEN:}
     docs-public: ${API_DOCS_PUBLIC:false}
+  cdn:
+    zone-id: ${CF_ZONE_ID:}
+    purge-token: ${CF_PURGE_TOKEN:} # blank: content status changes do not purge Cloudflare (warning logged)
+    delay: ${CDN_PURGE_DELAY:10s}
   internal:
     content-token: ${CONTENT_TOKEN:} # shared with the web app for /api/internal/** (status map, catalog sync)
   newsletter:
