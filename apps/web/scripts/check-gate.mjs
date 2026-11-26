@@ -177,7 +177,7 @@ async function main() {
   console.log(`gated prefixes: ${prefixes.join(" ")}\ngated pages: ${pages.length}`);
 
   // 1. Chữ mẫu: đoạn chữ chỉ có ở trang cần đăng nhập (không xuất hiện ở các trang công khai).
-  const publicPages = ["/", "/en/", "/posts/", "/en/posts/", "/about/", "/en/about/", "/login/", "/en/login/", "/signup/", "/forgot-password/", "/reset-password/", "/unsubscribe/", "/terms/", "/en/terms/", "/privacy/", "/en/privacy/"];
+  const publicPages = ["/", "/en/", "/posts/", "/en/posts/", "/about/", "/en/about/", "/login/", "/en/login/", "/signup/", "/forgot-password/", "/reset-password/", "/unsubscribe/", "/terms/", "/en/terms/", "/privacy/", "/en/privacy/", "/vocab/", "/en/vocab/", "/vocab/phrases/", "/vocab/practice/", "/en/vocab/practice/"];
   const publicBodies = [];
   for (const page of publicPages) {
     const res = await request(page);

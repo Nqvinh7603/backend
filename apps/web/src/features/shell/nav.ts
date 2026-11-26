@@ -1,4 +1,4 @@
-import { Bookmark, Code2, LibraryBig, Map, MessagesSquare, Network, ShieldCheck, Sun, TrendingUp, type LucideIcon } from "lucide-react";
+import { Bookmark, Code2, Languages, LibraryBig, Map, MessagesSquare, Network, ShieldCheck, Sun, TrendingUp, type LucideIcon } from "lucide-react";
 import { ADMIN_PERMISSIONS } from "@/features/admin/rbac";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
 
@@ -21,7 +21,8 @@ export type NavItem = {
 };
 export type NavGroup = { key: "main" | "mine" | "admin"; label?: string; items: NavItem[] };
 
-// Menu sáu mục theo việc người dùng đến làm (chủ dự án chốt 24/11/2026: "rối, không cô đọng"), rồi hai nhóm phụ:
+// Menu bảy mục theo việc người dùng đến làm (chủ dự án chốt 24/11/2026: "rối, không cô đọng"; Từ vựng thêm 26/11 theo yêu cầu
+// chủ dự án, ngoại lệ của luật "không thêm mục menu cho một loại nội dung"), rồi hai nhóm phụ:
 // Của tôi (tiến độ, đã lưu) và Quản trị (chỉ hiện với vai trò được phép). Sách tóm tắt nằm trong Bài viết ("Đọc theo chương"),
 // Ôn thẻ thành chế độ Ôn lại trong Phỏng vấn.
 export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
@@ -36,6 +37,7 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         { key: "interview", label: menu.interview, href: href("/interview/"), icon: MessagesSquare, match: ["/interview", "/review"], inBottomBar: true },
         { key: "simulations", label: menu.simulations, href: href("/architecture/"), icon: Network, match: ["/architecture"] },
         { key: "exercises", label: menu.exercises, href: href("/project/"), icon: Code2, match: ["/project"] },
+        { key: "vocab", label: menu.vocab, href: href("/vocab/"), icon: Languages, match: ["/vocab"] },
       ],
     },
     {
