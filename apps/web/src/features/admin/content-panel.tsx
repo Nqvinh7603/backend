@@ -176,11 +176,11 @@ export function ContentPanel({ locale }: { locale: Locale }) {
               <TableHead className="w-10 pl-5">
                 <Checkbox checked={allOnPage} onCheckedChange={(value) => togglePage(value === true)} aria-label={text.selectPage} />
               </TableHead>
-              <TableHead className="text-label uppercase">{text.columns.title}</TableHead>
-              <TableHead className="text-label uppercase">{text.columns.type}</TableHead>
-              <TableHead className="text-label uppercase">{text.columns.group}</TableHead>
-              <TableHead className="text-label uppercase">{text.columns.status}</TableHead>
-              <TableHead className="text-label uppercase">{text.columns.updated}</TableHead>
+              <TableHead className="text-label text-muted-foreground">{text.columns.title}</TableHead>
+              <TableHead className="text-label text-muted-foreground">{text.columns.type}</TableHead>
+              <TableHead className="text-label text-muted-foreground">{text.columns.group}</TableHead>
+              <TableHead className="text-label text-muted-foreground">{text.columns.status}</TableHead>
+              <TableHead className="text-label text-muted-foreground">{text.columns.updated}</TableHead>
               <TableHead className="pr-5" />
             </TableRow>
           </TableHeader>

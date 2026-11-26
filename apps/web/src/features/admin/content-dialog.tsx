@@ -91,7 +91,7 @@ export function ContentDialog({ locale, row, onClose, onSaved }: { locale: Local
             </div>
           </Field>
           <fieldset className="border-t border-border pt-4">
-            <legend className="pr-2 text-label text-muted-foreground uppercase">{text.perLanguage}</legend>
+            <legend className="pr-2 text-label text-muted-foreground">{text.perLanguage}</legend>
             <div className="mt-2 grid gap-4 sm:grid-cols-2">
               {row.titleVi && (
                 <Field label={text.languageNames.vi}>
