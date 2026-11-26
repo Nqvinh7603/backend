@@ -16,6 +16,10 @@ import { absoluteUrl } from "@/lib/seo";
 
 // Hàng trăm trang câu hỏi (cần đăng nhập, noindex) không prerender lúc build: mỗi trang render lần đầu khi có người mở,
 // rồi cache theo câu (getQuestionPage). Cache Components bắt buộc trả ít nhất một tham số, nên dựng sẵn đúng một câu.
+// Chủ đề / câu không có trong danh sách dựng sẵn: chờ bản render tĩnh xong rồi mới trả (thay vì gửi khung dự phòng 200 trước),
+// nên notFound() thành HTTP 404 thật. Trang hoàn toàn tĩnh (dữ liệu "use cache"), lần sau phục vụ thẳng từ cache.
+export const ensureStatic = "navigation";
+
 export async function generateStaticParams({ params }: { params: { lang: string } }) {
   if (!isLocale(params.lang)) return [];
   const first = (await getInterviewTopics(params.lang))[0];

@@ -4,7 +4,8 @@ import matter from "gray-matter";
 import { describe, expect, it } from "vitest";
 import overrides from "./cover-overrides.json";
 
-// Bài mới mà quên chạy scripts/build-post-covers.mjs thì card và og:image trỏ vào file không có: chặn ở đây.
+// Card và og:image của mọi bài phải trỏ vào file có thật. CI vẽ bìa (scripts/build-post-covers.mjs) ngay trước bước test,
+// nên ở CI test này bắt bài mà script không vẽ được bìa; ở máy, nó nhắc chạy script sau khi thêm bài.
 const root = path.join(__dirname, "../../..");
 const content = path.join(root, "../../src/content/posts");
 const custom: Record<string, string> = overrides;

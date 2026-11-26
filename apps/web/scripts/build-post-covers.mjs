@@ -1,5 +1,6 @@
 // Vẽ ảnh bìa riêng cho từng bài (vi + en) và cho từng chặng lộ trình.
 // Chạy: node scripts/build-post-covers.mjs [slug]   (sau khi thêm/sửa bài, đổi tiêu đề hay coverIcon)
+// CI (job web của platform.yml) chạy bản đầy đủ trước test và next build, nên bìa chưa commit vẫn vào image.
 //
 // Ra:
 //   public/covers/posts/<lang>/<slug>.svg   bìa 1200×630 cho card và đầu bài (chữ đã đổi thành nét: hiển thị giống nhau mọi máy)
