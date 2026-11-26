@@ -32,7 +32,7 @@ export function PostContributions({ locale, slug, levels }: { locale: Locale; sl
     <section className="mt-14">
       {questions.length > 0 && (
         <>
-          <h2 className="border-t border-border pt-8 text-[22px] leading-8 font-extrabold tracking-[-0.015em] text-foreground">{text.community}</h2>
+          <h2 className="border-t border-border pt-8 text-heading text-foreground">{text.community}</h2>
           <ul className="mt-4 divide-y divide-border border-y border-border">
             {questions.map((question) => (
               <li key={question.id} className="py-5">
@@ -146,7 +146,7 @@ function ContributeDialog({ locale, slug, levels }: { locale: Locale; slug: stri
                 </div>
               </>
             )}
-            {result && <p className={cn("px-3 py-2.5 text-[14px]", result.ok ? "bg-success-bg text-success" : "bg-destructive/10 text-destructive")}>{result.message}</p>}
+            {result && <p className={cn("px-3 py-2.5 text-ui", result.ok ? "bg-success-bg text-success" : "bg-destructive/10 text-destructive")}>{result.message}</p>}
             <Button type="submit" disabled={isSending} className="h-11 md:h-10">
               {text.send}
             </Button>

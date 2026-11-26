@@ -37,7 +37,7 @@ export function ChapterToc({ chapters, currentId, title, tocHref, chapterHref }:
   return (
     <div ref={boxRef} className="scrollbar-clean sticky top-20 max-h-[calc(100vh-6.5rem)] overflow-x-hidden overflow-y-auto overscroll-contain pr-2 pb-4">
       <nav aria-label={title} className="text-sm">
-        <Link href={tocHref} className="text-[14px] font-semibold text-foreground hover:text-primary">
+        <Link href={tocHref} className="text-ui font-semibold text-foreground hover:text-primary">
           {title}
         </Link>
         <ol className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-0.5">
@@ -49,7 +49,7 @@ export function ChapterToc({ chapters, currentId, title, tocHref, chapterHref }:
                   href={chapterHref[chapter.id]}
                   aria-current={isCurrent ? "page" : undefined}
                   title={chapter.title}
-                  className={cn("flex gap-2 px-2 py-1.5 text-[14px]", isCurrent ? "bg-primary-light font-semibold text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
+                  className={cn("flex gap-2 px-2 py-1.5 text-ui", isCurrent ? "bg-primary-light font-semibold text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
                 >
                   <span className="w-4 shrink-0 text-right tabular-nums">{chapter.number}</span>
                   <span className="min-w-0 truncate">{chapter.title}</span>
@@ -58,7 +58,7 @@ export function ChapterToc({ chapters, currentId, title, tocHref, chapterHref }:
                   <ol className="mt-1 mb-2 ml-[1.1rem] grid grid-cols-[minmax(0,1fr)] gap-1 border-l border-border pl-3">
                     {chapter.nodes.map((node) => (
                       <li key={node.id}>
-                        <a href={`#${node.id}`} title={node.title} className="block truncate px-2 py-1 text-[14px] text-foreground hover:bg-item-hover">
+                        <a href={`#${node.id}`} title={node.title} className="block truncate px-2 py-1 text-ui text-foreground hover:bg-item-hover">
                           {node.title}
                         </a>
                         <ol className="grid grid-cols-[minmax(0,1fr)]">
@@ -68,7 +68,7 @@ export function ChapterToc({ chapters, currentId, title, tocHref, chapterHref }:
                                 href={`#post-${post.slug}`}
                                 data-toc-post={post.slug}
                                 title={post.title}
-                                className={cn("block truncate py-1 pr-2 pl-4 text-[14px] leading-snug hover:text-foreground", active === post.slug ? "font-semibold text-primary" : "text-muted-foreground")}
+                                className={cn("block truncate py-1 pr-2 pl-4 text-ui leading-snug hover:text-foreground", active === post.slug ? "font-semibold text-primary" : "text-muted-foreground")}
                               >
                                 {shortTitle(post.title)}
                               </a>

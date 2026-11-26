@@ -103,12 +103,12 @@ export function VocabPractice({ locale, stages }: { locale: Locale; stages: Stag
         <dl className="mt-5 grid grid-cols-3 divide-x divide-border border-y border-border">
           {stats.map((stat) => (
             <div key={stat.label} className="px-3 py-3 first:pl-0">
-              <dt className="text-caption text-muted-foreground uppercase">{stat.label}</dt>
+              <dt className="text-caption text-muted-foreground">{stat.label}</dt>
               <dd className={cn("text-stat tabular-nums", stat.isAccent ? "text-primary" : "text-foreground")}>{isHydrated ? stat.value.toLocaleString(locale) : "–"}</dd>
             </div>
           ))}
         </dl>
-        <Button size="lg" className="mt-5 h-12 w-full text-[16px] font-semibold" disabled={!isHydrated || startCount === 0} onClick={start}>
+        <Button size="lg" className="mt-5 h-12 w-full text-lead font-semibold" disabled={!isHydrated || startCount === 0} onClick={start}>
           <Layers className="size-5" />
           {text.practice.start(startCount)}
         </Button>
@@ -182,14 +182,14 @@ function SessionView({ locale, text, titles, session, setSession, onExit, onRest
       {current ? (
         <article className="mt-5 border border-border bg-card p-5 sm:p-7" aria-live="polite">
           <p className="text-meta text-muted-foreground">{schedule ? t.boxOf(Math.min(schedule.box, BOX_DAYS.length), BOX_DAYS.length) : t.newCard}</p>
-          <h2 className="mt-1 text-[24px] leading-8 font-extrabold break-words text-foreground sm:text-[28px] sm:leading-9" lang="en">
+          <h2 className="mt-1 text-heading break-words text-foreground sm:text-title-sm" lang="en">
             {current.term}
           </h2>
           {current.ipa && <p className="mt-1 text-ui text-muted-foreground">{current.ipa}</p>}
           {session.isRevealed ? (
             <>
               <div className="mt-5 border-t border-border pt-5">
-                <p className="text-[16px] leading-[26px] text-foreground">
+                <p className="text-lead text-foreground">
                   <InlineText text={meaningLine(current)} />
                 </p>
                 {current.examples.slice(0, 2).map((example) => (
@@ -200,12 +200,12 @@ function SessionView({ locale, text, titles, session, setSession, onExit, onRest
                 <SourceLine locale={locale} text={text} posts={current.posts} titles={titles} className="mt-3" />
               </div>
               <div className="mt-5 grid grid-cols-2 gap-3">
-                <Button variant="outline" size="lg" className="h-12 text-[16px] font-semibold" onClick={() => grade(false)}>
+                <Button variant="outline" size="lg" className="h-12 text-lead font-semibold" onClick={() => grade(false)}>
                   <RotateCcw className="size-4" />
                   {t.forgot}
                   <Kbd>1</Kbd>
                 </Button>
-                <Button size="lg" className="h-12 text-[16px] font-semibold" onClick={() => grade(true)}>
+                <Button size="lg" className="h-12 text-lead font-semibold" onClick={() => grade(true)}>
                   <Check className="size-4" />
                   {t.gotIt}
                   <Kbd inverted>2</Kbd>
@@ -221,10 +221,10 @@ function SessionView({ locale, text, titles, session, setSession, onExit, onRest
         </article>
       ) : (
         <section className="mt-5 border border-border bg-card p-6 sm:p-7" aria-labelledby="vocab-finished">
-          <h2 id="vocab-finished" className="text-[24px] leading-8 font-extrabold text-foreground">
+          <h2 id="vocab-finished" className="text-heading text-foreground">
             {t.finished}
           </h2>
-          <p className="mt-2 text-[28px] leading-9 font-black text-primary tabular-nums">{t.score(session.known, total)}</p>
+          <p className="mt-2 text-title text-primary tabular-nums">{t.score(session.known, total)}</p>
           {session.isPractice && <p className="mt-2 text-ui text-muted-foreground">{t.practiceDone}</p>}
           {session.missed.length > 0 && (
             <div className="mt-5 border-t border-border pt-4">
@@ -263,6 +263,6 @@ function SessionView({ locale, text, titles, session, setSession, onExit, onRest
 }
 
 function Kbd({ children, inverted }: { children: string; inverted?: boolean }) {
-  return <kbd className={cn("ml-1 hidden px-1.5 py-0.5 font-sans text-[11px] font-medium sm:inline", inverted ? "bg-primary-foreground/15 text-primary-foreground" : "bg-muted text-muted-foreground")}>{children}</kbd>;
+  return <kbd className={cn("ml-1 hidden px-1.5 py-0.5 font-sans text-meta font-medium sm:inline", inverted ? "bg-primary-foreground/15 text-primary-foreground" : "bg-muted text-muted-foreground")}>{children}</kbd>;
 }
 

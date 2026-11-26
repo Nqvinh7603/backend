@@ -123,10 +123,10 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
         <footer className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-border px-4 py-5 pb-24 text-meta text-muted-foreground sm:px-8 lg:pb-5">
           <p className="min-w-0 flex-1 basis-80">{COPYRIGHT[locale]}</p>
           <nav aria-label={legalLabels(locale).nav} className="flex gap-4">
-            <Link href={localePath(locale, LEGAL_PATHS.terms)} className="underline-offset-4 hover:text-foreground hover:underline">
+            <Link href={localePath(locale, LEGAL_PATHS.terms)} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {legalLabels(locale).terms}
             </Link>
-            <Link href={localePath(locale, LEGAL_PATHS.privacy)} className="underline-offset-4 hover:text-foreground hover:underline">
+            <Link href={localePath(locale, LEGAL_PATHS.privacy)} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {legalLabels(locale).privacy}
             </Link>
           </nav>
@@ -193,7 +193,7 @@ function SidebarGroups({ groups, current, labels }: { groups: NavGroup[]; curren
   );
 }
 
-// Nhóm có nhãn nhỏ in hoa đậm (11px 800, theo javabuilder 26/11/2026), bấm để thu gọn; nhóm chứa trang đang xem luôn mở lúc tải trang.
+// Nhóm có nhãn nhỏ chữ thường (12/16 600 xám, thang SteelReed 26/11/2026), bấm để thu gọn; nhóm chứa trang đang xem luôn mở lúc tải trang.
 function CollapsibleGroup({ group, label, hasCurrent, children }: { group: NavGroup; label: string; hasCurrent: boolean; children: ReactNode }) {
   const [isOpen, setOpen] = useState(true);
   const id = `nav-group-${group.key}`;
@@ -204,7 +204,7 @@ function CollapsibleGroup({ group, label, hasCurrent, children }: { group: NavGr
         aria-expanded={isOpen || hasCurrent}
         aria-controls={id}
         onClick={() => setOpen(!isOpen)}
-        className="shell-text flex h-8 w-full cursor-pointer items-center px-3 text-label text-foreground uppercase transition-colors hover:text-primary"
+        className="shell-text flex h-8 w-full cursor-pointer items-center px-3 text-label text-muted-foreground transition-colors hover:text-foreground"
       >
         {label}
         <ChevronDown className={cn("ml-auto size-4 transition-transform duration-200 motion-reduce:transition-none", !(isOpen || hasCurrent) && "-rotate-90")} />
@@ -224,8 +224,8 @@ function SidebarLink({ item, isActive, isLocked }: { item: NavItem; isActive: bo
       title={item.label}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex h-9 items-center gap-3 px-3 text-nav text-foreground transition-colors",
-        isActive ? "bg-primary-light font-semibold text-primary" : "hover:bg-item-hover hover:text-foreground [&>svg]:text-muted-foreground",
+        "flex h-9 items-center gap-3 px-3 text-nav transition-colors",
+        isActive ? "bg-primary-light font-medium text-sidebar-accent-foreground" : "text-nav-foreground hover:bg-item-hover hover:text-foreground [&>svg]:text-muted-foreground",
       )}
     >
       <Icon className="size-[17px] shrink-0" />
@@ -243,7 +243,7 @@ function AboutLink({ locale, label, isActive }: { locale: Locale; label: string;
         href={locale === "vi" ? "/about/" : "/en/about/"}
         aria-current={isActive ? "page" : undefined}
         title={label}
-        className={cn("flex h-10 items-center gap-3 px-2 text-nav transition-colors", isActive ? "bg-primary-light font-semibold text-primary" : "text-foreground hover:bg-item-hover")}
+        className={cn("flex h-10 items-center gap-3 px-2 text-nav transition-colors", isActive ? "bg-primary-light font-medium text-sidebar-accent-foreground" : "text-nav-foreground hover:bg-item-hover hover:text-foreground")}
       >
         <Image src="/about/avatar.webp" alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
         <span className="shell-text truncate">{label}</span>

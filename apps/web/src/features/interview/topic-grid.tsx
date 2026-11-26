@@ -66,7 +66,7 @@ export function TopicGrid({ locale, topics, icons, labels, hero }: { locale: Loc
       <div className="mt-8">
         {questionHits.length > 0 && (
           <section aria-label={labels.matching} className="mb-8">
-            <h2 className="text-label text-foreground uppercase">{labels.matching}</h2>
+            <h2 className="text-label text-muted-foreground">{labels.matching}</h2>
             <ul className="mt-2 border-y border-border">
               {questionHits.map((hit) => (
                 <li key={hit.href} className="border-b border-border last:border-b-0">
@@ -92,7 +92,7 @@ export function TopicGrid({ locale, topics, icons, labels, hero }: { locale: Loc
                     {icons[topic.id]}
                     <span className="text-right">
                       <span className="block text-stat text-primary tabular-nums">{topic.questionCount}</span>
-                      <span className="block text-caption text-muted-foreground uppercase">{labels.questions}</span>
+                      <span className="block text-caption text-muted-foreground">{labels.questions}</span>
                     </span>
                   </div>
                   <h3 className="mt-4 text-item text-foreground group-hover:text-primary">{topic.title}</h3>

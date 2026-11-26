@@ -20,8 +20,9 @@ export type ListItem = { id: string; slug: string; title: string; level: Questio
 const LEVEL_ORDER: QuestionLevel[] = ["junior", "mid", "senior"];
 
 // Cột trái của trình đọc câu hỏi: tên chủ đề, "28 câu · 3 đã học" + vạch tiến độ, ô tìm + nút lọc (Chưa học),
-// danh sách chia nhóm theo cấp, mỗi dòng một dấu trạng thái (○ chưa học, ✓ đã học, ● đang xem).
-// Từ lg là cột dính 300px tự cuộn; màn hẹp là nút "Danh sách câu" mở cùng danh sách trong sheet trái.
+// danh sách chia nhóm theo cấp (nhãn 12/600 xám, số câu đẩy phải), dòng 14/20 400 màu chữ menu (72%) để cột lùi sau đáp án.
+// Câu chưa học không có dấu; ✓ đã học, ● đang xem. Từ lg là cột dính 300px tự cuộn, mỗi câu một dòng (cắt …, `title` để xem đủ),
+// riêng câu đang xem xuống được 2 dòng; màn hẹp là nút "Danh sách câu" mở cùng danh sách trong sheet trái, mỗi câu 2 dòng.
 export function QuestionList({ locale, items, current, topic }: { locale: Locale; items: ListItem[]; current?: string; topic: { title: string; href: string } }) {
   const strings = interviewStrings(locale);
   const labels = { ...strings.reader, levels: strings.levels };
@@ -46,7 +47,7 @@ export function QuestionList({ locale, items, current, topic }: { locale: Locale
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={labels.search} aria-label={labels.search} className="h-10 bg-card pl-9 text-[14px]" />
+            <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={labels.search} aria-label={labels.search} className="h-10 bg-card pl-9 text-ui" />
           </div>
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
@@ -56,7 +57,7 @@ export function QuestionList({ locale, items, current, topic }: { locale: Locale
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto min-w-44 rounded-none border border-border p-1">
-              <DropdownMenuCheckboxItem checked={onlyNew} onCheckedChange={(value) => setOnlyNew(value === true)} className="rounded-none py-1.5 text-[14px]">
+              <DropdownMenuCheckboxItem checked={onlyNew} onCheckedChange={(value) => setOnlyNew(value === true)} className="rounded-none py-1.5 text-ui">
                 {labels.filterNew}
               </DropdownMenuCheckboxItem>
             </DropdownMenuContent>
@@ -65,25 +66,26 @@ export function QuestionList({ locale, items, current, topic }: { locale: Locale
       }
     >
       {groups.map((group) => (
-        <section key={group.level} aria-label={labels.levels[group.level]} className="pt-3 first:pt-0">
-          <h3 className="px-3 pb-1 text-label text-foreground uppercase">
-            {labels.levels[group.level]} · {group.rows.length}
+        <section key={group.level} aria-label={labels.levels[group.level]} className="pt-4 first:pt-0">
+          <h3 className="flex items-baseline justify-between gap-3 px-3 pb-1.5 text-label text-muted-foreground">
+            {labels.levels[group.level]}
+            <span className="tabular-nums">{group.rows.length}</span>
           </h3>
           <ul>
             {group.rows.map((item) => (
-              <Row key={item.slug} item={item} isCurrent={item.slug === current} isDone={learnedOf(item.id)} onSelect={inSheet ? () => setSheetOpen(false) : undefined} />
+              <Row key={item.slug} item={item} isCurrent={item.slug === current} isDone={learnedOf(item.id)} isCompact={!inSheet} onSelect={inSheet ? () => setSheetOpen(false) : undefined} />
             ))}
           </ul>
         </section>
       ))}
-      {groups.length === 0 && <p className="px-3 py-4 text-[14px] text-muted-foreground">{labels.empty}</p>}
+      {groups.length === 0 && <p className="px-3 py-4 text-ui text-muted-foreground">{labels.empty}</p>}
     </Panel>
   );
 
   return (
     <>
       <div className="flex items-center justify-between gap-3 lg:hidden">
-        <Link href={topic.href} className="inline-flex h-8 min-w-0 items-center gap-1.5 text-[14px] font-semibold text-primary underline-offset-4 hover:underline">
+        <Link href={topic.href} className="inline-flex h-8 min-w-0 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           <ArrowLeft className="size-4 shrink-0" />
           <span className="truncate">{topic.title}</span>
         </Link>
@@ -126,7 +128,7 @@ function Panel({ inSheet, topic, summary, percent, controls, children }: { inShe
   return (
     <div className={cn("flex min-h-0 flex-col", inSheet ? "h-full pt-3" : "sticky top-20 max-h-[calc(100dvh-6.5rem)]")}>
       <div className={cn("shrink-0", inSheet ? "px-4 pr-12" : "")}>
-        <Link href={topic.href} className="inline-flex min-h-8 max-w-full items-center gap-1.5 text-[14px] font-semibold text-primary underline-offset-4 hover:underline">
+        <Link href={topic.href} className="inline-flex min-h-8 max-w-full items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           <ArrowLeft className="size-4 shrink-0" />
           <span className="truncate">{topic.title}</span>
         </Link>
@@ -145,28 +147,33 @@ function Panel({ inSheet, topic, summary, percent, controls, children }: { inShe
   );
 }
 
-function Row({ item, isCurrent, isDone, onSelect }: { item: ListItem; isCurrent: boolean; isDone: boolean; onSelect?: () => void }) {
+function Row({ item, isCurrent, isDone, isCompact, onSelect }: { item: ListItem; isCurrent: boolean; isDone: boolean; isCompact: boolean; onSelect?: () => void }) {
+  // Cột lg: một dòng (34px), câu đang xem 2 dòng; sheet ở điện thoại: 2 dòng như cũ.
+  const clamp = isCompact && !isCurrent ? "truncate" : "line-clamp-2";
   return (
     <li>
       <Link
         href={item.href}
         onClick={onSelect}
         aria-current={isCurrent ? "page" : undefined}
+        title={isCompact && !isCurrent ? item.title : undefined}
         className={cn(
-          "relative grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2.5 py-1.5 pr-2 pl-3 text-ui font-medium transition-colors",
-          isCurrent ? "bg-item-hover font-semibold text-primary before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary" : "text-foreground hover:bg-item-hover hover:text-primary",
+          "relative grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2.5 pr-2 pl-3 text-nav transition-colors",
+          isCompact ? "py-[7px]" : "py-1.5",
+          isCurrent ? "bg-item-hover font-medium text-foreground before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary" : "text-nav-foreground hover:bg-item-hover hover:text-foreground",
         )}
       >
         <Marker isCurrent={isCurrent} isDone={isDone} />
-        <span className="line-clamp-2 min-w-0">{item.title}</span>
+        <span className={cn(clamp, "min-w-0")}>{item.title}</span>
       </Link>
     </li>
   );
 }
 
-// ○ chưa học, ✓ đã học, ● đang xem (đang xem mà đã học thì vẫn là dấu tích, để nút "Đánh dấu đã học" thấy ngay ở đây).
+// Câu chưa học để trống (bỏ vòng rỗng cho cột đỡ rối); ✓ đã học, ● đang xem
+// (đang xem mà đã học thì vẫn là dấu tích, để nút "Đánh dấu đã học" thấy ngay ở đây).
 function Marker({ isCurrent, isDone }: { isCurrent: boolean; isDone: boolean }) {
   if (isDone) return <Check className="mt-[3px] size-3.5 text-success" strokeWidth={2.5} aria-label="✓" />;
   if (isCurrent) return <span className="mt-[6px] ml-[3px] size-2 rounded-full bg-primary" aria-hidden="true" />;
-  return <span className="mt-[5px] ml-[2px] size-2.5 rounded-full border border-border-strong" aria-hidden="true" />;
+  return <span aria-hidden="true" />;
 }

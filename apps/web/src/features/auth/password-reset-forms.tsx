@@ -43,7 +43,7 @@ export function ForgotPasswordForm({ locale }: { locale: Locale }) {
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-5">
       <TextField label={text.fields.email} type="email" name="email" autoComplete="email" inputMode="email" autoFocus placeholder={text.fields.emailPlaceholder} value={email} onChange={(event) => setEmail(event.target.value)} error={error} />
-      <Button type="submit" disabled={isSending} className="h-12 text-[16px] font-semibold">
+      <Button type="submit" disabled={isSending} className="h-12 text-lead font-semibold">
         {isSending ? text.forgot.submitting : text.forgot.submit}
       </Button>
     </form>
@@ -86,7 +86,7 @@ export function ResetPasswordForm({ locale }: { locale: Locale }) {
         <FormNotice tone="success" icon={<CircleCheck />} title={text.results.resetDoneTitle}>
           {text.results.resetDoneBody}
         </FormNotice>
-        <Button asChild className="h-12 text-[16px] font-semibold">
+        <Button asChild className="h-12 text-lead font-semibold">
           <Link href={localePath(locale, "/login/")}>{text.results.toLogin}</Link>
         </Button>
       </div>
@@ -98,7 +98,7 @@ export function ResetPasswordForm({ locale }: { locale: Locale }) {
         <FormNotice tone="info" icon={<Link2Off />} title={token ? text.results.resetInvalidTitle : undefined}>
           {token ? text.results.resetInvalidBody : text.results.missingToken}
         </FormNotice>
-        <Button asChild className="h-12 text-[16px] font-semibold">
+        <Button asChild className="h-12 text-lead font-semibold">
           <Link href={localePath(locale, "/forgot-password/")}>{text.results.requestNew}</Link>
         </Button>
       </div>
@@ -112,7 +112,7 @@ export function ResetPasswordForm({ locale }: { locale: Locale }) {
         </FormNotice>
       )}
       <PasswordField label={text.fields.newPassword} name="new-password" autoComplete="new-password" autoFocus placeholder={text.fields.newPasswordPlaceholder} value={password} onChange={(event) => setPassword(event.target.value)} hint={text.fields.passwordHint} error={error} showLabel={text.fields.show} hideLabel={text.fields.hide} />
-      <Button type="submit" disabled={isSending} className="h-12 text-[16px] font-semibold">
+      <Button type="submit" disabled={isSending} className="h-12 text-lead font-semibold">
         {isSending ? text.reset.submitting : text.reset.submit}
       </Button>
     </form>

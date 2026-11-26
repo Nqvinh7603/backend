@@ -53,7 +53,7 @@ export function InterviewScreen({ locale, questions, topicTitles, areas }: { loc
     );
   }
 
-  const select = "inline-flex w-auto align-middle text-[16px] sm:w-auto";
+  const select = "inline-flex w-auto align-middle text-lead sm:w-auto";
   return (
     <div className="mt-6">
       <section className="max-w-3xl border border-border bg-card p-5 sm:p-7" aria-labelledby="setup-title">
@@ -61,14 +61,14 @@ export function InterviewScreen({ locale, questions, topicTitles, areas }: { loc
           {text.setup}
         </h2>
         {/* Thiết lập viết thành một câu: đọc lên là biết buổi phỏng vấn sẽ ra sao. */}
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 text-item text-foreground sm:text-[18px]">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 text-item text-foreground sm:text-subhead">
           <span>{text.sentence.ask}</span>
           <FilterSelect label={text.length} value={setup.length} className={select} options={LENGTHS.map((value) => ({ value, label: text.questions(Number(value)) }))} onChange={(length) => setSetup({ ...setup, length: length as Setup["length"] })} />
           <FilterSelect label={text.level} value={setup.level} className={select} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setSetup({ ...setup, level: level as Setup["level"] })} />
           <span>{text.sentence.about}</span>
           <FilterSelect label={text.area} value={setup.area} className={select} options={[{ value: "all", label: text.allAreas }, ...areas.map((area) => ({ value: area.id, label: area.label }))]} onChange={(area) => setSetup({ ...setup, area })} />
         </div>
-        <div className="mt-3 text-item text-foreground sm:text-[18px]">
+        <div className="mt-3 text-item text-foreground sm:text-subhead">
           <label className="inline-flex cursor-pointer items-center gap-3">
             <span>{text.sentence.timer}</span>
             <input type="checkbox" role="switch" className="peer sr-only" checked={setup.hasTimer} onChange={(event) => setSetup({ ...setup, hasTimer: event.target.checked })} />
@@ -79,7 +79,7 @@ export function InterviewScreen({ locale, questions, topicTitles, areas }: { loc
         </div>
         <p className="mt-2 text-ui text-muted-foreground">{text.timerHint}</p>
         <div className="mt-7 flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center">
-          <Button size="lg" className="h-12 px-6 text-[16px] font-semibold" disabled={!isHydrated || candidates.length === 0} onClick={start}>
+          <Button size="lg" className="h-12 px-6 text-lead font-semibold" disabled={!isHydrated || candidates.length === 0} onClick={start}>
             <Mic className="size-5" />
             {text.start}
           </Button>
@@ -220,7 +220,7 @@ function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer
 
         <article className={cn(card, "mt-6 p-5 sm:p-8")}>
           {current.level && <LevelMeter level={current.level} label={text.levels[current.level]} />}
-          <h2 className="mt-3 text-[20px] leading-8 font-bold text-balance text-foreground sm:text-[24px]">{current.title}</h2>
+          <h2 className="mt-3 text-subhead font-bold text-balance text-foreground sm:text-heading">{current.title}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{topicTitles[current.topic]}</p>
 
           {hasTimer && !session.isRevealed && <TalkTimer key={current.id} text={text} />}
@@ -263,14 +263,14 @@ function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer
                     );
                   })}
                 </div>
-                <Button size="lg" className="mt-5 h-12 w-full text-[16px] font-semibold" disabled={!score} onClick={next}>
+                <Button size="lg" className="mt-5 h-12 w-full text-lead font-semibold" disabled={!score} onClick={next}>
                   {isLast ? text.finish : text.next}
                   <ArrowRight className="size-4" />
                 </Button>
               </div>
             </>
           ) : (
-            <Button size="lg" className="mt-6 h-12 w-full text-[16px] font-semibold" onClick={reveal}>
+            <Button size="lg" className="mt-6 h-12 w-full text-lead font-semibold" onClick={reveal}>
               {text.reveal}
             </Button>
           )}
@@ -289,12 +289,12 @@ function Summary({ text, session, onRestart, onBack }: { text: InterviewStrings;
   return (
     <div className="mt-6">
       <section className={cn(card, "mx-auto max-w-2xl p-6 sm:p-8")} aria-labelledby="summary-title">
-        <h2 id="summary-title" className="text-[24px] leading-8 font-extrabold tracking-[-0.015em] text-foreground">
+        <h2 id="summary-title" className="text-heading text-foreground">
           {text.summary}
         </h2>
         {answered.length ? (
           <>
-            <p className="mt-3 text-[32px] leading-10 font-black text-primary tabular-nums">{text.average(average.toFixed(1))}</p>
+            <p className="mt-3 text-title text-primary tabular-nums">{text.average(average.toFixed(1))}</p>
             <p className="mt-3 text-base text-muted-foreground">{text.summaryBody(answered.length)}</p>
             <ScoreList title={text.weak} items={weak} scores={session.scores} text={text} />
             <ScoreList title={text.strong} items={strong} scores={session.scores} text={text} />

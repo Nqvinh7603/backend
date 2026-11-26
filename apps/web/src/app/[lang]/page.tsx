@@ -45,10 +45,10 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       <TodayBoard locale={lang} postTitles={postTitles} labs={labs.map((lab) => ({ slug: lab.slug, title: lab.title, steps: lab.steps }))} questionTotal={questionTotal} />
       <section className="mt-12" aria-labelledby="latest-posts">
         <div className="flex items-baseline justify-between gap-4">
-          <h2 id="latest-posts" className="text-[20px] leading-7 font-extrabold tracking-[-0.015em] text-foreground">
+          <h2 id="latest-posts" className="text-subhead text-foreground">
             {web.latestTitle}
           </h2>
-          <Link href={localePath(lang, "/posts/")} className="group inline-flex items-center gap-1.5 text-ui font-semibold text-primary">
+          <Link href={localePath(lang, "/posts/")} className="group inline-flex min-h-6 items-center gap-1.5 text-ui font-semibold text-primary">
             {web.seeLibrary}
             <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
           </Link>

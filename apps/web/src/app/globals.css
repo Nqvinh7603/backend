@@ -28,6 +28,7 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-nav-foreground: var(--nav-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -71,46 +72,54 @@
   --radius-3xl: 0px;
   --radius-4xl: 0px;
 
-  /* Thang chữ theo javabuilder.online (chủ dự án chốt 26/11/2026): chữ đậm nhạt rõ, menu 14/500, nhãn nhỏ in hoa đậm.
-     Mỗi cỡ mang sẵn line-height (và weight, letter-spacing khi cố định); muốn đậm hơn thì thêm font-* sau. */
-  --text-display: 48px;          /* tên trang / hero từ sm */
-  --text-display--line-height: 60px;
-  --text-display--font-weight: 900;
-  --text-display--letter-spacing: -0.025em;
-  --text-title: 32px;            /* tên trang ở điện thoại, tên bài */
-  --text-title--line-height: 40px;
-  --text-title--font-weight: 900;
-  --text-title--letter-spacing: -0.02em;
-  --text-stat: 24px;             /* số lớn trên thẻ */
+  /* Thang chữ riêng của SteelReed (chủ dự án chốt 26/11/2026): Inter một họ, bậc 12 · 14 · 16 · 18 · 24 · 30 · 40,
+     chỉ bốn weight 400/500/600/700, không nhãn IN HOA. Mỗi cỡ mang sẵn line-height (và weight, letter-spacing khi cố định);
+     muốn đậm hơn thì thêm font-* sau. Không viết cỡ px tay (`text-[14px]`): lint chặn, xem DESIGN.md. */
+  --text-display: 40px;          /* hero trang hub (Thư viện, Phỏng vấn) từ lg */
+  --text-display--line-height: 48px;
+  --text-display--font-weight: 700;
+  --text-display--letter-spacing: -0.02em;
+  --text-title: 30px;            /* tên trang, tên bài từ sm; số lớn kết quả phiên */
+  --text-title--line-height: 38px;
+  --text-title--font-weight: 700;
+  --text-title--letter-spacing: -0.015em;
+  --text-title-sm: 26px;         /* tên trang, tên bài ở điện thoại */
+  --text-title-sm--line-height: 34px;
+  --text-title-sm--font-weight: 700;
+  --text-title-sm--letter-spacing: -0.01em;
+  --text-heading: 24px;          /* tiêu đề mục trong trang (Dự án, Kinh nghiệm, Cộng đồng) */
+  --text-heading--line-height: 32px;
+  --text-heading--font-weight: 700;
+  --text-heading--letter-spacing: -0.01em;
+  --text-stat: 24px;             /* số lớn trên thẻ, dùng kèm tabular-nums */
   --text-stat--line-height: 32px;
-  --text-stat--font-weight: 900;
-  --text-lead: 16px;             /* câu mô tả dưới tên trang */
+  --text-stat--font-weight: 700;
+  --text-subhead: 18px;          /* tiêu đề khối: Bài mới, tên chặng, mục đáp án, chữ cái từ vựng */
+  --text-subhead--line-height: 28px;
+  --text-subhead--font-weight: 600;
+  --text-lead: 16px;             /* câu mô tả dưới tên trang, đoạn 16px, nút lớn */
   --text-lead--line-height: 26px;
   --text-item: 16px;             /* tên thẻ, tên dòng trong danh sách */
-  --text-item--line-height: 22px;
-  --text-item--font-weight: 700;
-  --text-desc: 14px;             /* mô tả thẻ */
-  --text-desc--line-height: 22.75px;
-  --text-nav: 14px;              /* mục menu, tab */
-  --text-nav--line-height: 19.25px;
-  --text-nav--font-weight: 500;
-  --text-ui: 14px;               /* nút, ô nhập, chữ điều khiển */
+  --text-item--line-height: 24px;
+  --text-item--font-weight: 600;
+  --text-desc: 14px;             /* mô tả thẻ, đoạn 14px */
+  --text-desc--line-height: 22px;
+  --text-nav: 14px;              /* mục menu, dòng danh sách câu (màu text-nav-foreground) */
+  --text-nav--line-height: 20px;
+  --text-nav--font-weight: 400;
+  --text-ui: 14px;               /* nút, ô nhập, tab, chữ điều khiển */
   --text-ui--line-height: 20px;
-  --text-small: 12px;            /* mô tả trên card bài viết */
-  --text-small--line-height: 19.5px;
   --text-meta: 12px;             /* ngày, số đếm, phút đọc */
   --text-meta--line-height: 16px;
-  --text-tag: 11px;              /* tag, chip */
-  --text-tag--line-height: 16.5px;
+  --text-tag: 12px;              /* tag, chip */
+  --text-tag--line-height: 16px;
   --text-tag--font-weight: 500;
-  --text-label: 11px;            /* nhãn nhóm IN HOA (MENU CHÍNH, chặng) — dùng kèm `uppercase` */
-  --text-label--line-height: 16.5px;
-  --text-label--font-weight: 800;
-  --text-label--letter-spacing: 0.05em;
-  --text-caption: 10px;          /* chú thích dưới số (CÂU HỎI) — dùng kèm `uppercase` */
-  --text-caption--line-height: 15px;
-  --text-caption--font-weight: 700;
-  --text-caption--letter-spacing: 0.05em;
+  --text-label: 12px;            /* nhãn nhóm, đầu cột bảng, Mục lục: chữ thường, kèm text-muted-foreground */
+  --text-label--line-height: 16px;
+  --text-label--font-weight: 600;
+  --text-caption: 12px;          /* chú thích dưới số (câu hỏi, bài viết): chữ thường, muted */
+  --text-caption--line-height: 16px;
+  --text-caption--font-weight: 500;
 }
 
 :root {
@@ -128,6 +137,8 @@
   --secondary: #eff1f5;
   --secondary-foreground: #0f172a;
   --muted: #f1f3f6;
+  /* Chữ menu và dòng danh sách (sidebar, danh sách câu): 72% chữ, lùi sau thân bài (85%, prose.css). #515765, 7.0:1. */
+  --nav-foreground: color-mix(in srgb, var(--foreground) 72%, var(--background));
   --muted-foreground: #606d82; /* slate-500 (#64748b) sẫm thêm chút để đạt 4.5:1 cả trên nền --muted, --item-hover, --primary-light */
   --accent: #eff1f5;
   --accent-foreground: #0f172a;
@@ -180,6 +191,7 @@
   --secondary: rgb(255 255 255 / 0.07);
   --secondary-foreground: #e6eaf3;
   --muted: rgb(255 255 255 / 0.045);
+  --nav-foreground: color-mix(in srgb, var(--foreground) 72%, var(--background)); /* #a9adb6, 8.5:1 */
   --muted-foreground: #94a3b8;
   --accent: rgb(255 255 255 / 0.07);
   --accent-foreground: #e6eaf3;
@@ -198,7 +210,7 @@
   --sidebar-primary: #60a5fa;
   --sidebar-primary-foreground: #0b0f19;
   --sidebar-accent: rgb(96 165 250 / 0.13);
-  --sidebar-accent-foreground: #93c5fd;
+  --sidebar-accent-foreground: #93c5fd; /* chữ mục sidebar đang xem: 8.6:1 trên nền nhấn (--primary chỉ 6.3:1) */
   --sidebar-border: rgb(170 182 210 / 0.13);
   --sidebar-ring: #60a5fa;
   --signal-ok: #4ade80;
@@ -268,7 +280,7 @@ html[data-sidebar="collapsed"] .shell-sidebar nav { padding-top: 3.5rem; }
 }
 @utility figure-label {
   font-family: var(--font-code), ui-monospace, monospace;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   color: var(--muted-foreground);
 }

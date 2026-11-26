@@ -13,19 +13,20 @@ export function AnswerHtml({ answer, labels }: { answer: Sections; labels: Label
     <div>
       {short && (
         <section className="bg-muted px-5 py-4" aria-label={labels.short}>
-          <p className="text-label text-foreground uppercase">{labels.short}</p>
+          {/* eslint-disable-next-line steelreed/no-arbitrary-text-size -- nhãn trong khung 13/20, cùng cỡ nhãn "Trả lời ngắn" của prose.css */}
+          <p className="text-[13px] leading-5 font-semibold text-muted-foreground">{labels.short}</p>
           <div className="prose answer-short mt-1 max-w-none" dangerouslySetInnerHTML={{ __html: short }} />
         </section>
       )}
       {details && (
-        <section className={cn(short && "mt-7")}>
-          {labels.details && <h2 className="text-label text-foreground uppercase">{labels.details}</h2>}
+        <section className={cn(short && "mt-8")}>
+          {labels.details && <h2 className="text-subhead text-foreground">{labels.details}</h2>}
           <div className={cn("prose max-w-none", labels.details && "mt-2")} dangerouslySetInnerHTML={{ __html: details }} />
         </section>
       )}
       {tips && labels.tips && (
         <section className="mt-8 border border-border bg-card px-5 py-4" aria-label={labels.tips}>
-          <h2 className="flex items-center gap-2 text-label text-foreground uppercase">
+          <h2 className="flex items-center gap-2 text-subhead text-foreground">
             <Lightbulb className="size-4 text-primary" aria-hidden="true" />
             {labels.tips}
           </h2>

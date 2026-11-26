@@ -82,7 +82,7 @@ function Row({ title, href, action, children }: { title: string; href: string; a
   return (
     <li className="border-b border-border">
       <MemberLink href={href} className="group grid gap-x-8 gap-y-1 py-5 transition-colors hover:bg-item-hover sm:grid-cols-[11rem_minmax(0,1fr)_auto] sm:items-center sm:px-3">
-        <span className="text-label text-foreground uppercase">{title}</span>
+        <span className="text-label text-muted-foreground">{title}</span>
         <span className="min-w-0">{children}</span>
         <span className="mt-2 inline-flex items-center gap-1.5 text-ui font-semibold text-primary sm:mt-0">
           {action}

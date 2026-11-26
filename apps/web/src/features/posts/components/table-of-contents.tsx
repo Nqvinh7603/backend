@@ -21,7 +21,7 @@ export function TableOfContents({ headings, title, variant = "aside" }: { headin
             aria-current={active === heading.id ? "location" : undefined}
             title={heading.text}
             className={cn(
-              "block truncate py-1 text-[14px] leading-snug transition-colors hover:text-foreground",
+              "block truncate py-1 text-ui leading-snug transition-colors hover:text-foreground",
               heading.depth === 3 && "pl-3",
               active === heading.id ? "font-semibold text-primary" : "text-muted-foreground",
             )}
@@ -49,7 +49,7 @@ export function TableOfContents({ headings, title, variant = "aside" }: { headin
 
   return (
     <nav aria-label={title}>
-      <p className="text-label text-foreground uppercase">{title}</p>
+      <p className="text-label text-muted-foreground">{title}</p>
       <div className="mt-3 h-1 bg-muted" aria-hidden="true">
         <div className="h-1 bg-primary transition-[width] duration-150" style={{ width: `${Math.round(progress * 100)}%` }} />
       </div>

@@ -82,7 +82,7 @@ export function LoginForm({ locale }: { locale: Locale }) {
             </Link>
           }
         />
-        <Button type="submit" disabled={isSending} className="h-12 text-[16px] font-semibold">
+        <Button type="submit" disabled={isSending} className="h-12 text-lead font-semibold">
           {isSending ? text.login.submitting : text.login.submit}
         </Button>
       </form>

@@ -39,7 +39,7 @@ export default async function TopicPage({ params }: PageProps<"/[lang]/interview
 
   return (
     <PageBody className="max-w-[56rem]">
-      <Link href={localePath(lang, "/interview/")} className="inline-flex h-8 items-center gap-1.5 text-[14px] font-semibold text-primary underline-offset-4 hover:underline">
+      <Link href={localePath(lang, "/interview/")} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
         <ArrowLeft className="size-4" />
         {text.all}
       </Link>
@@ -47,7 +47,7 @@ export default async function TopicPage({ params }: PageProps<"/[lang]/interview
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:p-6">
           <TopicIcon topic={topic.id} className="size-14 [&_svg]:size-7" />
           <div className="min-w-0 flex-1">
-            <h1 className="text-[28px] leading-9 font-black tracking-[-0.02em] sm:text-title sm:leading-10 text-foreground">{topic.title}</h1>
+            <h1 className="text-title-sm sm:text-title text-foreground">{topic.title}</h1>
             <p className="mt-1.5 max-w-prose text-desc text-muted-foreground">{topic.description}</p>
           </div>
           {items[0] && (
@@ -68,7 +68,7 @@ export default async function TopicPage({ params }: PageProps<"/[lang]/interview
           ].map((stat, index) => (
             <div key={stat.label} className={index ? "border-l border-border px-4 py-3 sm:px-6" : "px-4 py-3 sm:px-6"}>
               <dt className="text-meta font-medium text-muted-foreground">{stat.label}</dt>
-              <dd className={index ? "mt-0.5 text-[18px] font-bold text-foreground tabular-nums" : "mt-0.5 text-[18px] font-bold text-primary tabular-nums"}>{stat.value}</dd>
+              <dd className={index ? "mt-0.5 text-subhead font-bold text-foreground tabular-nums" : "mt-0.5 text-subhead font-bold text-primary tabular-nums"}>{stat.value}</dd>
             </div>
           ))}
         </dl>

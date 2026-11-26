@@ -295,7 +295,7 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
       </div>
 
       <div className="border-t border-border">
-        <p className="flex h-9 items-center border-b border-white/8 bg-terminal px-4 font-mono text-[11px] text-slate-400">{text.log}</p>
+        <p className="flex h-9 items-center border-b border-white/8 bg-terminal px-4 font-mono text-meta text-slate-400">{text.log}</p>
         <ol ref={logBox} className="scrollbar-clean flex h-44 flex-col gap-1.5 overflow-y-auto bg-terminal px-4 py-3 font-mono text-meta leading-5 text-slate-300" aria-hidden="true">
           {logCount === 0 && <li className="text-slate-400">{text.logEmpty}</li>}
           {flow.steps.slice(0, logCount).map((item, index) => {
@@ -315,7 +315,7 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
 
       <footer className="border-t border-border px-4 py-5 sm:px-6">
         <h3 className="text-ui font-bold text-foreground">{text.takeaway}</h3>
-        <p className="mt-1 max-w-3xl text-[16px] leading-7 text-foreground">{flow.takeaway[locale]}</p>
+        <p className="mt-1 max-w-3xl text-lead text-foreground">{flow.takeaway[locale]}</p>
         <Link href={postHref} className="mt-2 inline-flex min-h-9 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           {postTitle ? `${text.readPost}: ${postTitle}` : text.readPost}
           <ArrowRight className="size-4 shrink-0" />
@@ -348,7 +348,7 @@ function FlowNode({ node, locale, tone, isActive, pulseKey }: { node: PlacedNode
         {node.label[locale]}
       </text>
       {node.sub && (
-        <text x={NODE / 2} y={NODE + 32} textAnchor="middle" className="sim-label fill-muted-foreground text-[11px]">
+        <text x={NODE / 2} y={NODE + 32} textAnchor="middle" className="sim-label fill-muted-foreground text-meta">
           {node.sub}
         </text>
       )}
@@ -361,7 +361,7 @@ function StepBadge({ x, y, tone, index }: { x: number; y: number; tone: Tone; in
   return (
     <g transform={`translate(${x} ${y})`} aria-hidden="true">
       <circle r="11" fill={tone === "ok" ? "var(--primary)" : TONE_COLOR[tone]} className="stroke-background" strokeWidth="3" />
-      <text y="4" textAnchor="middle" className="fill-white text-[11px] font-bold tabular-nums">
+      <text y="4" textAnchor="middle" className="fill-white text-meta font-bold tabular-nums">
         {index}
       </text>
     </g>
@@ -372,11 +372,11 @@ function StepBadge({ x, y, tone, index }: { x: number; y: number; tone: Tone; in
 function EdgeNumbers({ x, y, numbers }: { x: number; y: number; numbers: number[] }) {
   if (!numbers.length) return null;
   const label = numbers.join(", ");
-  const width = 8 + label.length * 6.4;
+  const width = 8 + label.length * 7;
   return (
     <g transform={`translate(${x} ${y})`} aria-hidden="true">
       <rect x={-width / 2} y={-9} width={width} height={18} className="fill-background stroke-border-strong dark:stroke-white/15" strokeWidth="1" />
-      <text y="4" textAnchor="middle" className="fill-muted-foreground text-[11px] font-semibold tabular-nums">
+      <text y="4" textAnchor="middle" className="fill-muted-foreground text-meta font-semibold tabular-nums">
         {label}
       </text>
     </g>

@@ -26,7 +26,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
     return (
       <div className="mt-8 border-t border-border pt-6">
         <h2 className="text-item text-foreground">{text.emptyTitle}</h2>
-        <p className="mt-2 max-w-prose text-[16px] leading-7 text-muted-foreground">{text.emptyBody}</p>
+        <p className="mt-2 max-w-prose text-lead text-muted-foreground">{text.emptyBody}</p>
         <div className="mt-5 flex flex-wrap gap-3">
           <Button asChild variant="outline">
             <MemberLink href={href("/roadmap/")}>
@@ -75,7 +75,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
         <ul className="mt-3 grid gap-x-8 gap-y-2.5 sm:grid-cols-2">
           {data.stages.map((stage) => (
             <li key={stage.id} className="min-w-0">
-              <div className="flex items-baseline justify-between gap-3 text-[14px]">
+              <div className="flex items-baseline justify-between gap-3 text-ui">
                 <span className="truncate text-foreground">{stage.title}</span>
                 <span className="shrink-0 text-muted-foreground tabular-nums">
                   {stage.read}/{stage.total}
@@ -98,7 +98,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
 
       <Section title={text.labs} href={href("/project/")} action={text.open}>
         <p className="text-item text-foreground tabular-nums">{text.labsSummary(data.labs.done, data.labs.total)}</p>
-        {data.labs.doing > 0 && <p className="mt-0.5 text-[14px] text-muted-foreground tabular-nums">{text.labsDoing(data.labs.doing)}</p>}
+        {data.labs.doing > 0 && <p className="mt-0.5 text-ui text-muted-foreground tabular-nums">{text.labsDoing(data.labs.doing)}</p>}
         <Bar value={data.labs.done} total={data.labs.total} className="mt-3" />
       </Section>
     </div>
@@ -109,9 +109,9 @@ function Section({ title, href, action, children }: { title: string; href?: stri
   return (
     <section className="border-b border-border py-5 sm:px-3">
       <div className="mb-3 flex items-center justify-between gap-4">
-        <h2 className="text-label text-foreground uppercase">{title}</h2>
+        <h2 className="text-label text-muted-foreground">{title}</h2>
         {href && action && (
-          <MemberLink href={href} className="group inline-flex items-center gap-1 text-[14px] font-semibold text-primary">
+          <MemberLink href={href} className="group inline-flex items-center gap-1 text-ui font-semibold text-primary">
             {action}
             <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
           </MemberLink>
@@ -126,7 +126,7 @@ function Stat({ label, value, isSmall, className }: { label: string; value: stri
   return (
     <div className={cn("min-w-0", className)}>
       <dt className="text-meta text-muted-foreground">{label}</dt>
-      <dd className={cn("mt-0.5 font-semibold text-foreground tabular-nums", isSmall ? "text-ui leading-6" : "text-[20px] leading-7")}>{value}</dd>
+      <dd className={cn("mt-0.5 font-bold text-foreground tabular-nums", isSmall ? "text-ui leading-6" : "text-subhead")}>{value}</dd>
     </div>
   );
 }

@@ -88,7 +88,7 @@ export function SignupForm({ locale }: { locale: Locale }) {
         <TextField label={text.fields.email} type="email" name="email" autoComplete="email" inputMode="email" placeholder={text.fields.emailPlaceholder} value={email} onChange={(event) => setEmail(event.target.value)} error={errors.email} />
         <PasswordField label={text.fields.password} name="password" autoComplete="new-password" placeholder={text.fields.newPasswordPlaceholder} value={password} onChange={(event) => setPassword(event.target.value)} hint={text.fields.passwordHint} error={errors.password} showLabel={text.fields.show} hideLabel={text.fields.hide} />
         <NewsletterOptIn locale={locale} id="signup-notify" checked={notifyNewPosts} onChange={setNotifyNewPosts} />
-        <Button type="submit" disabled={isSending} className="h-12 text-[16px] font-semibold">
+        <Button type="submit" disabled={isSending} className="h-12 text-lead font-semibold">
           {isSending ? text.signup.submitting : text.signup.submit}
         </Button>
       </form>

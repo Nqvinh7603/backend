@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; error?: string; aside?: ReactNode };
 
 const inputClass =
-  "h-12 w-full min-w-0 border border-input bg-card px-3.5 text-[16px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25 aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive/20";
+  "h-12 w-full min-w-0 border border-input bg-card px-3.5 text-lead text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25 aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive/20";
 
 export function TextField({ label, hint, error, aside, className, ...input }: FieldProps) {
   const id = useId();
@@ -58,14 +58,14 @@ export function PasswordField({ label, hint, error, aside, showLabel, hideLabel,
 function FieldNote({ id, hint, error }: { id: string; hint?: string; error?: string }) {
   if (error)
     return (
-      <p id={id} className="flex items-start gap-1.5 text-[14px] leading-5 text-destructive">
+      <p id={id} className="flex items-start gap-1.5 text-ui text-destructive">
         <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
         {error}
       </p>
     );
   if (hint)
     return (
-      <p id={id} className="text-[14px] leading-5 text-muted-foreground">
+      <p id={id} className="text-ui text-muted-foreground">
         {hint}
       </p>
     );

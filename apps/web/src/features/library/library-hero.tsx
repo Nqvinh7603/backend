@@ -17,12 +17,12 @@ export function LibraryHero({ locale, title, covers, posts, topics, hours }: Pro
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--border-strong)_1px,transparent_1px)] [background-size:16px_16px] opacity-60 [mask-image:linear-gradient(to_left,black,transparent_70%)]" aria-hidden="true" />
       <div className="relative grid items-center gap-8 p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem] xl:p-10">
         <div className="min-w-0">
-          <h1 className="text-title text-foreground lg:text-display">{title}</h1>
+          <h1 className="text-title-sm text-foreground sm:text-title lg:text-display">{title}</h1>
           <p className="mt-3 max-w-[38rem] text-lead text-muted-foreground">{text.lead}</p>
           <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4">
             {stats.map((stat) => (
               <div key={stat.label} className="flex flex-col-reverse">
-                <dt className="mt-0.5 text-caption text-muted-foreground uppercase">{stat.label}</dt>
+                <dt className="mt-0.5 text-caption text-muted-foreground">{stat.label}</dt>
                 <dd className="text-stat text-primary tabular-nums">{stat.value}</dd>
               </div>
             ))}

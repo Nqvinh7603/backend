@@ -115,7 +115,7 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
       {!isLast && <span className="absolute top-12 bottom-0 left-4 w-px bg-border" aria-hidden="true" />}
       <span
         className={cn(
-          "absolute top-4 left-0 flex size-8 items-center justify-center bg-(--stage) text-[14px] font-semibold text-white tabular-nums dark:outline dark:outline-1 dark:outline-white/15",
+          "absolute top-4 left-0 flex size-8 items-center justify-center bg-(--stage) text-ui font-semibold text-white tabular-nums dark:outline dark:outline-1 dark:outline-white/15",
           isCurrent && "outline-2 outline-offset-2 outline-primary dark:outline-2 dark:outline-primary",
         )}
         aria-hidden="true"
@@ -126,11 +126,11 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
         <CollapsibleTrigger className="group w-full cursor-pointer py-4 text-left">
           <span className="flex items-start gap-3">
             <span className="min-w-0 flex-1">
-              <span className="block text-label text-muted-foreground uppercase tabular-nums">
+              <span className="block text-label text-muted-foreground tabular-nums">
                 {text.stage(number)}
                 {status && <span className={cn("ml-3", progress.status === "done" ? "text-signal-ok" : "text-primary")}>{status}</span>}
               </span>
-              <span className="mt-1 block text-[18px] leading-7 font-extrabold tracking-[-0.01em] text-foreground group-hover:text-primary">{stage.title}</span>
+              <span className="mt-1 block text-subhead text-foreground group-hover:text-primary">{stage.title}</span>
               <span className="mt-0.5 block text-desc text-muted-foreground">{stage.goal}</span>
             </span>
             <ChevronDown className="mt-6 size-5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
@@ -146,7 +146,7 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
         <CollapsibleContent className="pb-5">
           {groups.map((group) => (
             <section key={group.title} className="mt-3 first:mt-0">
-              <h3 className="py-1.5 text-label text-foreground uppercase">{group.title}</h3>
+              <h3 className="py-1.5 text-label text-muted-foreground">{group.title}</h3>
               <ul>
                 {group.posts.map((post) => {
                   const read = isRead(post.slug);
@@ -176,12 +176,12 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
           ))}
           {stage.exercises.length > 0 && (
             <div className="mt-4 border-t border-border pt-4 text-ui">
-              <p className="text-label text-foreground uppercase">{text.exercises}</p>
+              <p className="text-label text-muted-foreground">{text.exercises}</p>
               <ul className="mt-1.5 flex flex-col gap-1">
                 {stage.exercises.map((exercise) => (
                   <li key={exercise.href} className="flex gap-2">
                     <span className="w-5 shrink-0 text-muted-foreground tabular-nums">{String(exercise.number).padStart(2, "0")}</span>
-                    <Link href={exercise.href} className="font-semibold text-primary underline-offset-4 hover:underline">
+                    <Link href={exercise.href} className="inline-flex min-h-6 items-center font-semibold text-primary underline-offset-4 hover:underline">
                       {exercise.title}
                     </Link>
                   </li>
@@ -193,7 +193,7 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
             <p className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-border pt-4 text-ui">
               <span className="text-muted-foreground">{text.practice}:</span>
               {stage.topics.map((topic) => (
-                <Link key={topic.href} href={topic.href} className="font-semibold text-primary underline-offset-4 hover:underline">
+                <Link key={topic.href} href={topic.href} className="inline-flex min-h-6 items-center font-semibold text-primary underline-offset-4 hover:underline">
                   {topic.title}
                 </Link>
               ))}

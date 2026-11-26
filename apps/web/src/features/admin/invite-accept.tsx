@@ -23,13 +23,13 @@ export function InviteAccept({ locale, token }: { locale: Locale; token: string 
   }, [token]);
 
   const isMismatch = searchParams.get("error") === "email_mismatch";
-  const heading = "text-[28px] leading-9 font-bold tracking-[-0.025em] text-foreground sm:text-[30px]";
+  const heading = "text-title-sm text-foreground sm:text-title";
 
   if (state.isInvalid) {
     return (
       <div>
         <h1 className={heading}>{text.invite.invalid}</h1>
-        <p className="mt-2 text-[16px] leading-7 text-muted-foreground">{text.invite.invalidBody}</p>
+        <p className="mt-2 text-lead text-muted-foreground">{text.invite.invalidBody}</p>
       </div>
     );
   }
@@ -44,7 +44,7 @@ export function InviteAccept({ locale, token }: { locale: Locale; token: string 
   return (
     <div>
       <h1 className={heading}>{text.invite.title}</h1>
-      <p className="mt-2 text-[16px] leading-7 break-words text-muted-foreground">{text.invite.body(roleLabel(text, state.invite.role, state.invite.roleName), state.invite.email)}</p>
+      <p className="mt-2 text-lead break-words text-muted-foreground">{text.invite.body(roleLabel(text, state.invite.role, state.invite.roleName), state.invite.email)}</p>
       {isMismatch && (
         <p role="alert" className="mt-6 flex items-start gap-2.5 bg-destructive/10 px-3.5 py-3 text-ui leading-6 text-destructive">
           <TriangleAlert className="mt-1 size-4 shrink-0" />
@@ -59,7 +59,7 @@ export function InviteAccept({ locale, token }: { locale: Locale; token: string 
         <GoogleMark className="size-5" />
         {text.invite.accept}
       </a>
-      <p className="mt-3 text-[14px] leading-6 text-muted-foreground">{text.invite.mustMatch}</p>
+      <p className="mt-3 text-desc text-muted-foreground">{text.invite.mustMatch}</p>
     </div>
   );
 }

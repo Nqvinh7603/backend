@@ -50,14 +50,14 @@ export function PhraseBrowser({ locale, stages }: { locale: Locale; stages: Stag
           ) : (
             groups.map((group) => (
               <section key={group.stage.id} aria-labelledby={`stage-${group.stage.id}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_1600px]">
-                <h2 id={`stage-${group.stage.id}`} className="mt-6 flex items-center gap-2 text-[18px] leading-7 font-extrabold text-foreground">
+                <h2 id={`stage-${group.stage.id}`} className="mt-6 flex items-center gap-2 text-subhead text-foreground">
                   <span className="size-2.5 shrink-0" style={{ backgroundColor: group.stage.color }} aria-hidden="true" />
                   {group.stage.label}
                 </h2>
                 <ul className="mt-2 divide-y divide-border border-y border-border">
                   {group.phrases.map((phrase) => (
                     <li key={phrase.id} className="py-3.5">
-                      <p className="text-[16px] leading-[26px] text-foreground" lang="en">
+                      <p className="text-lead text-foreground" lang="en">
                         <InlineText text={phrase.text} />
                       </p>
                       <SourceLine locale={locale} text={text} posts={phrase.posts} titles={data.posts} className="mt-1" />

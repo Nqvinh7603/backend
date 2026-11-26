@@ -44,7 +44,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
             <Sparkles className="size-3.5" aria-hidden="true" />
             {text.pill}
           </p>
-          <h1 className="mt-4 text-title text-foreground sm:text-display">
+          <h1 className="mt-4 text-title-sm text-foreground sm:text-title lg:text-display">
             {text.heroTitle[0]} <span className="text-primary">{text.heroTitle[1]}</span>
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-lead text-pretty text-muted-foreground">{text.heroLead}</p>
@@ -55,8 +55,8 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
                 <dd className="flex items-center justify-center gap-2.5">
                   <Icon className="size-5 shrink-0 text-primary max-sm:hidden" aria-hidden="true" />
                   <span className="text-left">
-                    <span className="block text-[16px] leading-6 font-black text-foreground tabular-nums">{value}</span>
-                    <span className="block text-caption text-muted-foreground uppercase" aria-hidden="true">
+                    <span className="block text-item font-bold text-foreground tabular-nums">{value}</span>
+                    <span className="block text-caption text-muted-foreground" aria-hidden="true">
                       {label}
                     </span>
                   </span>

@@ -18,12 +18,12 @@ export function SummarySheet({ locale, post, sheet }: { locale: Locale; post: Bo
   const hasQuiz = sheet.interview.some((item) => item.answer);
   return (
     <section id={`post-${post.slug}`} data-book-post={post.slug} className="scroll-mt-20 border-t border-border py-8">
-      <h3 className="text-[22px] leading-8 font-extrabold tracking-[-0.015em] text-balance text-foreground">
+      <h3 className="text-heading text-balance text-foreground">
         <Link href={href} className="underline-offset-4 hover:text-primary hover:underline">
           {post.title}
         </Link>
       </h3>
-      {post.isCore && <p className="mt-1 text-[14px] font-semibold text-primary">{text.core}</p>}
+      {post.isCore && <p className="mt-1 text-ui font-semibold text-primary">{text.core}</p>}
 
       {sheet.sections.length > 0 && (
         <ol className="mt-6 grid gap-7">
@@ -34,7 +34,7 @@ export function SummarySheet({ locale, post, sheet }: { locale: Locale; post: Bo
               </span>
               <div className="min-w-0">
                 <h4 className="pt-0.5 text-item text-foreground">{section.title}</h4>
-                {section.lead && <div className={cn("mt-1 text-[16px] leading-7 text-muted-foreground [&_code]:font-mono [&_code]:text-[0.85em] [&_strong]:font-semibold [&_strong]:text-foreground", inlineClass)} dangerouslySetInnerHTML={{ __html: section.lead }} />}
+                {section.lead && <div className={cn("mt-1 text-lead text-muted-foreground [&_code]:font-mono [&_code]:text-[0.85em] [&_strong]:font-semibold [&_strong]:text-foreground", inlineClass)} dangerouslySetInnerHTML={{ __html: section.lead }} />}
                 {section.visual && <div className={visualClass} dangerouslySetInnerHTML={{ __html: section.visual }} />}
               </div>
             </li>
@@ -77,7 +77,7 @@ export function SummarySheet({ locale, post, sheet }: { locale: Locale; post: Bo
       )}
 
       <p className="mt-5 flex justify-end">
-        <Link href={href} className="inline-flex h-9 items-center gap-1 text-[14px] font-semibold text-primary underline-offset-4 hover:underline">
+        <Link href={href} className="inline-flex h-9 items-center gap-1 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           {text.readPost}
           <ArrowUpRight className="size-4" />
         </Link>

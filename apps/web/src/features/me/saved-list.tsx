@@ -72,7 +72,7 @@ export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: 
     return (
       <div className="mt-8 border-t border-border pt-6">
         <h2 className="text-item text-foreground">{text.emptyTitle}</h2>
-        <p className="mt-2 max-w-prose text-[16px] leading-7 text-muted-foreground">{text.emptyBody}</p>
+        <p className="mt-2 max-w-prose text-lead text-muted-foreground">{text.emptyBody}</p>
         <div className="mt-5 flex flex-wrap gap-3">
           <Button asChild variant="outline">
             <Link href={localePath(locale, "/posts/")}>
@@ -100,7 +100,7 @@ export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: 
           onChange={setFilter}
           options={(["all", "post", "question"] as const).map((value) => ({ value, label: text.filters[value] }))}
         />
-        <span className="text-[14px] text-muted-foreground tabular-nums">{text.count(visible.length)}</span>
+        <span className="text-ui text-muted-foreground tabular-nums">{text.count(visible.length)}</span>
       </div>
       {visible.length === 0 ? (
         <p className="mt-4 border-t border-border pt-6 text-ui text-muted-foreground">{text.emptyFilter}</p>
@@ -110,10 +110,10 @@ export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: 
             <li key={`${row.kind}:${row.id}`} className="flex items-center gap-2 border-b border-border">
               <MemberLink href={row.href} className="group min-w-0 flex-1 py-4 transition-colors hover:bg-item-hover sm:px-3">
                 <span className="block text-item text-foreground group-hover:text-primary">{row.title}</span>
-                <span className="mt-1 block text-[14px] text-muted-foreground tabular-nums">
+                <span className="mt-1 block text-ui text-muted-foreground tabular-nums">
                   {text.kind[row.kind]} · {text.savedOn(formatSavedDate(row.at, locale))}
                 </span>
-                {row.context && <span className="mt-0.5 block truncate text-[14px] text-muted-foreground">{row.context}</span>}
+                {row.context && <span className="mt-0.5 block truncate text-ui text-muted-foreground">{row.context}</span>}
               </MemberLink>
               <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground hover:text-foreground" aria-label={text.removeLabel(row.title)} title={text.remove} onClick={() => setSaved(savedKey(row.kind, row.id), false)}>
                 <X />
