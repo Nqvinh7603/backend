@@ -85,6 +85,8 @@ jobs:
       - run: npx next build
         env:
           API_ORIGIN: http://api:8080
+          # Domain công khai: canonical, sitemap, og:image, hreflang đều lấy từ đây (apps/web/src/lib/seo.ts).
+          SITE_URL: https://steelreed.com
           NODE_OPTIONS: --max-old-space-size=6144
       - name: Assemble image context
         run: |
