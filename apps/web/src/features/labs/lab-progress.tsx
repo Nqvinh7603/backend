@@ -26,7 +26,7 @@ export function LabChecklist({ locale, slug, steps }: { locale: Locale; slug: st
   return (
     <section aria-labelledby="lab-steps">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="lab-steps" className="text-[18px] leading-7 font-semibold text-foreground">
+        <h2 id="lab-steps" className="text-[18px] leading-7 font-bold text-foreground">
           {text.checklist}
         </h2>
         <span className="text-[14px] text-muted-foreground tabular-nums">{format(done.size, steps.length)}</span>

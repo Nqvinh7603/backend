@@ -59,18 +59,18 @@ export function TopicGrid({ locale, topics, icons, labels, hero }: { locale: Loc
         {hero}
         <div className="relative mx-auto mt-6 max-w-xl">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={labels.search} aria-label={labels.search} className="h-12 bg-card pl-10 text-[15px]" />
+          <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={labels.search} aria-label={labels.search} className="h-12 bg-card pl-10 text-ui" />
         </div>
       </section>
 
       <div className="mt-8">
         {questionHits.length > 0 && (
           <section aria-label={labels.matching} className="mb-8">
-            <h2 className="text-[13px] font-semibold text-muted-foreground">{labels.matching}</h2>
+            <h2 className="text-label text-foreground uppercase">{labels.matching}</h2>
             <ul className="mt-2 border-y border-border">
               {questionHits.map((hit) => (
                 <li key={hit.href} className="border-b border-border last:border-b-0">
-                  <Link href={hit.href} className="group flex items-center justify-between gap-4 px-1 py-3 text-[15px] text-foreground hover:bg-item-hover sm:px-3">
+                  <Link href={hit.href} className="group flex items-center justify-between gap-4 px-1 py-3 text-ui font-medium text-foreground hover:bg-item-hover sm:px-3">
                     <span className="min-w-0 group-hover:text-primary">{hit.title}</span>
                     <ArrowRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
                   </Link>
@@ -80,7 +80,7 @@ export function TopicGrid({ locale, topics, icons, labels, hero }: { locale: Loc
           </section>
         )}
 
-        {visibleTopics.length === 0 && questionHits.length === 0 && <p className="py-10 text-center text-[15px] text-muted-foreground">{labels.noTopic}</p>}
+        {visibleTopics.length === 0 && questionHits.length === 0 && <p className="py-10 text-center text-ui text-muted-foreground">{labels.noTopic}</p>}
 
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {visibleTopics.map((topic) => {
@@ -91,15 +91,15 @@ export function TopicGrid({ locale, topics, icons, labels, hero }: { locale: Loc
                   <div className="flex items-start justify-between gap-4">
                     {icons[topic.id]}
                     <span className="text-right">
-                      <span className="block text-[28px] leading-8 font-bold text-primary tabular-nums">{topic.questionCount}</span>
-                      <span className="block text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">{labels.questions}</span>
+                      <span className="block text-stat text-primary tabular-nums">{topic.questionCount}</span>
+                      <span className="block text-caption text-muted-foreground uppercase">{labels.questions}</span>
                     </span>
                   </div>
-                  <h3 className="mt-4 text-[18px] leading-7 font-bold text-foreground group-hover:text-primary">{topic.title}</h3>
-                  <p className="mt-1 line-clamp-2 min-h-11 text-[14px] leading-[22px] text-muted-foreground">{topic.description}</p>
+                  <h3 className="mt-4 text-item text-foreground group-hover:text-primary">{topic.title}</h3>
+                  <p className="mt-1.5 line-clamp-2 min-h-[45.5px] text-desc text-muted-foreground">{topic.description}</p>
                   <div className="mt-4 flex flex-wrap gap-1.5">
                     {LEVELS.filter((level) => topic.levels[level] > 0).map((level) => (
-                      <span key={level} title={`${labels.levels[level]}: ${topic.levels[level]} ${labels.questions}`} className="inline-flex h-6 items-center gap-1.5 border border-border px-2 text-[12px] font-medium text-foreground/80">
+                      <span key={level} title={`${labels.levels[level]}: ${topic.levels[level]} ${labels.questions}`} className="inline-flex h-6 items-center gap-1.5 border border-border px-2 text-tag text-foreground">
                         {labels.levels[level]}
                         <span className="text-muted-foreground tabular-nums">{topic.levels[level]}</span>
                       </span>
@@ -110,13 +110,13 @@ export function TopicGrid({ locale, topics, icons, labels, hero }: { locale: Loc
                       <div className="h-1 flex-1 bg-border" aria-hidden="true">
                         <div className="h-full bg-primary" style={{ width: `${(learned / topic.questionCount) * 100}%` }} />
                       </div>
-                      <span className="text-[12px] text-muted-foreground tabular-nums">
+                      <span className="text-meta text-muted-foreground tabular-nums">
                         {learned}/{topic.questionCount}
                       </span>
                     </div>
                   )}
                   <div className={cn("mt-auto pt-4")}>
-                    <div className="flex items-center justify-between border-t border-border pt-3 text-[14px] font-semibold text-primary">
+                    <div className="flex items-center justify-between border-t border-border pt-3 text-ui font-semibold text-primary">
                       {labels.details}
                       <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                     </div>

@@ -36,8 +36,8 @@ export function usePrefetchAnswer(locale: Locale, card: QuestionCard | undefined
 }
 
 export function AnswerBody({ answer, loadingLabel, emptyLabel, shortLabel, tipsLabel }: { answer: Answer | null | undefined; loadingLabel: string; emptyLabel: string; shortLabel: string; tipsLabel?: string }) {
-  if (answer === undefined) return <p className="text-[15px] text-muted-foreground">{loadingLabel}</p>;
-  if (!answer || (!answer.short && !answer.details)) return <p className="text-[15px] text-muted-foreground">{emptyLabel}</p>;
+  if (answer === undefined) return <p className="text-ui text-muted-foreground">{loadingLabel}</p>;
+  if (!answer || (!answer.short && !answer.details)) return <p className="text-ui text-muted-foreground">{emptyLabel}</p>;
   return <AnswerHtml answer={answer} labels={{ short: shortLabel, tips: tipsLabel }} />;
 }
 
@@ -55,7 +55,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
             aria-checked={isActive}
             onClick={() => onChange(option.value)}
             className={cn(
-              "h-9 shrink-0 cursor-pointer px-3 text-[14px] font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              "h-9 shrink-0 cursor-pointer px-3 text-ui font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
               isActive ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
             )}
           >

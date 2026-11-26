@@ -80,7 +80,7 @@ export function ReviewScreen({ locale, questions, topics }: { locale: Locale; qu
 
       <section className="mt-5 grid border border-border bg-card lg:grid-cols-[minmax(0,1fr)_16rem]" aria-labelledby="boxes-title">
         <div className="min-w-0 p-5 sm:p-6">
-          <h2 id="boxes-title" className="text-[16px] font-semibold text-foreground">
+          <h2 id="boxes-title" className="text-item text-foreground">
             {text.review.boxesTitle}
           </h2>
           <LeitnerBoxes text={text} piles={piles} isHydrated={isHydrated} />
@@ -91,10 +91,10 @@ export function ReviewScreen({ locale, questions, topics }: { locale: Locale; qu
           {isHydrated && startCount === 0 && <p className="mt-3 text-[14px] text-muted-foreground">{text.review.nothing}</p>}
         </div>
         <aside className="border-t border-border p-5 sm:p-6 lg:border-t-0 lg:border-l">
-          <h2 className="text-[15px] font-semibold text-foreground">{text.review.today}</h2>
-          <p className="mt-2 text-[32px] leading-10 font-bold text-foreground tabular-nums">{isHydrated ? today.cards : "–"}</p>
+          <h2 className="text-ui font-semibold text-foreground">{text.review.today}</h2>
+          <p className="mt-2 text-[32px] leading-10 font-black text-foreground tabular-nums">{isHydrated ? today.cards : "–"}</p>
           <p className="text-[14px] text-muted-foreground">{text.review.answeredToday}</p>
-          <p className="mt-4 text-[15px] text-foreground">{text.review.streak(isHydrated ? days : 0)}</p>
+          <p className="mt-4 text-ui text-foreground">{text.review.streak(isHydrated ? days : 0)}</p>
           <SyncLine text={text} className="mt-4 border-t border-border pt-4" />
         </aside>
       </section>
@@ -118,8 +118,8 @@ function LeitnerBoxes({ text, piles, isHydrated }: { text: InterviewStrings; pil
               </div>
             </div>
             <p className="mt-2 text-[18px] leading-7 font-bold text-foreground tabular-nums">{isHydrated ? pile.total : "–"}</p>
-            <p className="text-[13px] text-muted-foreground">{pile.label}</p>
-            {isHydrated && pile.due > 0 && <p className="text-[13px] font-medium text-primary">{text.review.dueOf(pile.due)}</p>}
+            <p className="text-meta text-muted-foreground">{pile.label}</p>
+            {isHydrated && pile.due > 0 && <p className="text-meta font-semibold text-primary">{text.review.dueOf(pile.due)}</p>}
           </li>
         );
       })}
@@ -133,7 +133,7 @@ export function SyncLine({ text, className }: { text: Pick<InterviewStrings, "sy
   if (!isHydrated) return null;
   const Icon = { local: HardDrive, syncing: LoaderCircle, synced: CloudCheck, error: CloudOff }[status];
   return (
-    <p className={cn("flex items-start gap-2 text-[13px] text-muted-foreground", className)} role="status">
+    <p className={cn("flex items-start gap-2 text-meta text-muted-foreground", className)} role="status">
       <Icon className={cn("mt-0.5 size-3.5 shrink-0", status === "syncing" && "animate-spin motion-reduce:animate-none", status === "synced" && "text-success", status === "error" && "text-warning")} />
       {text.sync[status]}
     </p>
@@ -191,7 +191,7 @@ function SessionView({ locale, text, session, setSession, onExit, onRestart }: {
             <>
               <div className="mt-5 border-t border-border pt-5">
                 <AnswerBody answer={answer} loadingLabel={text.loadingAnswer} emptyLabel={text.reader.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} />
-                <Link href={current.href} className="mt-4 inline-flex h-9 items-center gap-1 text-[14px] font-medium text-primary underline-offset-4 hover:underline">
+                <Link href={current.href} className="mt-4 inline-flex h-9 items-center gap-1 text-[14px] font-semibold text-primary underline-offset-4 hover:underline">
                   {text.source}
                   <ArrowRight className="size-3.5" />
                 </Link>
@@ -242,13 +242,13 @@ function Finished({ text, session, onRetry, onRestart, onExit }: { text: Intervi
       <h2 id="finished-title" className="text-[24px] leading-8 font-bold text-foreground">
         {text.review.finished}
       </h2>
-      <p className="mt-2 text-[32px] leading-10 font-bold text-primary tabular-nums">{text.review.score(session.known, total)}</p>
-      <p className="mt-2 text-[15px] text-muted-foreground">{session.isPractice ? text.review.practiceDone : text.review.finishedBody(total)}</p>
+      <p className="mt-2 text-[32px] leading-10 font-black text-primary tabular-nums">{text.review.score(session.known, total)}</p>
+      <p className="mt-2 text-ui text-muted-foreground">{session.isPractice ? text.review.practiceDone : text.review.finishedBody(total)}</p>
       {days > 0 && <p className="mt-2 text-[14px] font-medium text-foreground">{text.review.streak(days)}</p>}
       {session.missed.length > 0 && (
         <div className="mt-5 border-t border-border pt-4">
-          <h3 className="text-[14px] font-semibold text-foreground">{text.review.missedTitle}</h3>
-          <ul className="mt-2 space-y-1.5 text-[15px]">
+          <h3 className="text-ui font-bold text-foreground">{text.review.missedTitle}</h3>
+          <ul className="mt-2 space-y-1.5 text-ui">
             {session.missed.map((item) => (
               <li key={item.id}>
                 <Link href={item.href} className="text-primary hover:underline">

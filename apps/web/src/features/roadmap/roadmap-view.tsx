@@ -34,8 +34,8 @@ export function RoadmapView({ locale, stages }: { locale: Locale; stages: PathSt
     <>
       <section className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-5 border-y border-border py-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
         <div className="min-w-0">
-          <p className="text-[16px] leading-6 font-semibold text-foreground tabular-nums">{isHydrated ? text.summary(progress.read, progress.total) : text.summary(0, progress.total)}</p>
-          <p className="mt-0.5 min-h-[22px] text-[14px] leading-[22px] text-muted-foreground">
+          <p className="text-item text-foreground tabular-nums">{isHydrated ? text.summary(progress.read, progress.total) : text.summary(0, progress.total)}</p>
+          <p className="mt-1 min-h-[22px] text-desc text-muted-foreground">
             {isHydrated && (currentIndex >= 0 ? (progress.read ? text.summaryAt : text.summaryStart)(currentIndex + 1, stages[currentIndex].title) : text.summaryDone)}
           </p>
           <ol className="mt-3 flex gap-[3px]" aria-hidden="true">
@@ -126,12 +126,12 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
         <CollapsibleTrigger className="group w-full cursor-pointer py-4 text-left">
           <span className="flex items-start gap-3">
             <span className="min-w-0 flex-1">
-              <span className="block text-[13px] text-muted-foreground tabular-nums">
+              <span className="block text-label text-muted-foreground uppercase tabular-nums">
                 {text.stage(number)}
-                {status && <span className={cn("ml-3 font-medium", progress.status === "done" ? "text-signal-ok" : "text-primary")}>{status}</span>}
+                {status && <span className={cn("ml-3", progress.status === "done" ? "text-signal-ok" : "text-primary")}>{status}</span>}
               </span>
-              <span className="mt-0.5 block text-[18px] leading-7 font-semibold text-foreground group-hover:text-primary">{stage.title}</span>
-              <span className="mt-0.5 block text-[15px] leading-6 text-muted-foreground">{stage.goal}</span>
+              <span className="mt-1 block text-[18px] leading-7 font-extrabold tracking-[-0.01em] text-foreground group-hover:text-primary">{stage.title}</span>
+              <span className="mt-0.5 block text-desc text-muted-foreground">{stage.goal}</span>
             </span>
             <ChevronDown className="mt-6 size-5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
           </span>
@@ -140,13 +140,13 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
             <span className="h-1 flex-1 bg-border" aria-hidden="true">
               <span className="block h-full bg-primary" style={{ width: `${progress.total ? (progress.read / progress.total) * 100 : 0}%` }} />
             </span>
-            <span className="w-16 shrink-0 text-right text-[13px] text-muted-foreground tabular-nums">{isHydrated ? text.count(progress.read, progress.total) : text.count(0, progress.total)}</span>
+            <span className="w-16 shrink-0 text-right text-meta text-muted-foreground tabular-nums">{isHydrated ? text.count(progress.read, progress.total) : text.count(0, progress.total)}</span>
           </span>
         </CollapsibleTrigger>
         <CollapsibleContent className="pb-5">
           {groups.map((group) => (
             <section key={group.title} className="mt-3 first:mt-0">
-              <h3 className="py-1.5 text-[14px] font-semibold text-muted-foreground">{group.title}</h3>
+              <h3 className="py-1.5 text-label text-foreground uppercase">{group.title}</h3>
               <ul>
                 {group.posts.map((post) => {
                   const read = isRead(post.slug);
@@ -162,11 +162,11 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
                           <span className="sr-only">{read ? text.read : ""}</span>
                         </span>
                         <PostCover src={postCoverSrc(locale, post.slug)} className="w-16 shrink-0 border border-border max-sm:hidden" />
-                        <span className={cn("min-w-0 flex-1 text-[15px] leading-6", read ? "text-muted-foreground" : "text-foreground", "group-hover/row:text-primary")}>
+                        <span className={cn("min-w-0 flex-1 text-ui leading-6 font-medium", read ? "text-muted-foreground" : "text-foreground", "group-hover/row:text-primary")}>
                           {post.title}
-                          {isNext && <span className="ml-2 text-[13px] font-medium whitespace-nowrap text-primary">{text.next}</span>}
+                          {isNext && <span className="ml-2 text-meta font-semibold whitespace-nowrap text-primary">{text.next}</span>}
                         </span>
-                        <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{text.minutes(post.minutes)}</span>
+                        <span className="shrink-0 text-meta text-muted-foreground tabular-nums">{text.minutes(post.minutes)}</span>
                       </Link>
                     </li>
                   );
@@ -175,13 +175,13 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
             </section>
           ))}
           {stage.exercises.length > 0 && (
-            <div className="mt-4 border-t border-border pt-4 text-[14px]">
-              <p className="text-muted-foreground">{text.exercises}:</p>
+            <div className="mt-4 border-t border-border pt-4 text-ui">
+              <p className="text-label text-foreground uppercase">{text.exercises}</p>
               <ul className="mt-1.5 flex flex-col gap-1">
                 {stage.exercises.map((exercise) => (
                   <li key={exercise.href} className="flex gap-2">
                     <span className="w-5 shrink-0 text-muted-foreground tabular-nums">{String(exercise.number).padStart(2, "0")}</span>
-                    <Link href={exercise.href} className="font-medium text-primary underline-offset-4 hover:underline">
+                    <Link href={exercise.href} className="font-semibold text-primary underline-offset-4 hover:underline">
                       {exercise.title}
                     </Link>
                   </li>
@@ -190,10 +190,10 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
             </div>
           )}
           {stage.topics.length > 0 && (
-            <p className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-border pt-4 text-[14px]">
+            <p className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-border pt-4 text-ui">
               <span className="text-muted-foreground">{text.practice}:</span>
               {stage.topics.map((topic) => (
-                <Link key={topic.href} href={topic.href} className="font-medium text-primary underline-offset-4 hover:underline">
+                <Link key={topic.href} href={topic.href} className="font-semibold text-primary underline-offset-4 hover:underline">
                   {topic.title}
                 </Link>
               ))}

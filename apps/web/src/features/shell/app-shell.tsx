@@ -61,7 +61,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
     return (
       <div className="min-h-dvh">
         <header className="flex h-14 items-center gap-2 border-b border-border px-4 sm:px-6">
-          <Link href={locale === "vi" ? "/" : "/en/"} className="flex h-10 items-center gap-1.5 px-2 text-[14px] font-medium text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground">
+          <Link href={locale === "vi" ? "/" : "/en/"} className="flex h-10 items-center gap-1.5 px-2 text-ui font-semibold text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground">
             <ArrowLeft className="size-4" />
             {labels.siteTitle}
           </Link>
@@ -88,7 +88,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
       <Sheet open={isDrawerOpen} onOpenChange={setDrawerOpen}>
         <SheetContent side="left" className="w-72 gap-0 bg-background p-0 [&>button]:sr-only">
           <SheetTitle className="sr-only">{labels.nav.mobile}</SheetTitle>
-          <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-4 text-[15px] font-semibold tracking-tight">
+          <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-4 text-ui font-bold tracking-tight">
             <BrandBadge />
             <span className="truncate">{labels.siteTitle}</span>
           </div>
@@ -106,7 +106,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
           <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={labels.nav.menu} onClick={() => setDrawerOpen(true)}>
             <Menu />
           </Button>
-          <Link href={locale === "vi" ? "/" : "/en/"} className="flex items-center gap-2 font-semibold lg:hidden">
+          <Link href={locale === "vi" ? "/" : "/en/"} className="flex items-center gap-2 font-bold lg:hidden">
             <BrandBadge size="sm" />
             <span className="truncate max-sm:hidden">{labels.siteTitle}</span>
           </Link>
@@ -120,7 +120,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
         <main id="main" className="flex-1">
           {children}
         </main>
-        <footer className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-border px-4 py-5 pb-24 text-[13px] leading-5 text-muted-foreground sm:px-8 lg:pb-5">
+        <footer className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-border px-4 py-5 pb-24 text-meta text-muted-foreground sm:px-8 lg:pb-5">
           <p className="min-w-0 flex-1 basis-80">{COPYRIGHT[locale]}</p>
           <nav aria-label={legalLabels(locale).nav} className="flex gap-4">
             <Link href={localePath(locale, LEGAL_PATHS.terms)} className="underline-offset-4 hover:text-foreground hover:underline">
@@ -155,9 +155,9 @@ function SidebarHeader({ locale, labels }: { locale: Locale; labels: ShellLabels
 
   return (
     <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
-      <Link href={locale === "vi" ? "/" : "/en/"} className="flex min-w-0 flex-1 items-center gap-2.5 font-semibold" title={labels.siteTitle}>
+      <Link href={locale === "vi" ? "/" : "/en/"} className="flex min-w-0 flex-1 items-center gap-2.5 font-bold" title={labels.siteTitle}>
         <BrandBadge />
-        <span className="shell-text truncate text-[15px] font-semibold tracking-tight">{labels.siteTitle}</span>
+        <span className="shell-text truncate text-ui font-bold tracking-tight">{labels.siteTitle}</span>
       </Link>
       <Button variant="ghost" size="icon" className="shell-toggle text-muted-foreground" aria-label={isCollapsed ? labels.nav.expand : labels.nav.collapse} aria-pressed={isCollapsed} onClick={toggle}>
         <PanelLeft />
@@ -193,7 +193,7 @@ function SidebarGroups({ groups, current, labels }: { groups: NavGroup[]; curren
   );
 }
 
-// Nhóm có nhãn chữ thường xám, bấm để thu gọn; nhóm chứa trang đang xem luôn mở lúc tải trang.
+// Nhóm có nhãn nhỏ in hoa đậm (11px 800, theo javabuilder 26/11/2026), bấm để thu gọn; nhóm chứa trang đang xem luôn mở lúc tải trang.
 function CollapsibleGroup({ group, label, hasCurrent, children }: { group: NavGroup; label: string; hasCurrent: boolean; children: ReactNode }) {
   const [isOpen, setOpen] = useState(true);
   const id = `nav-group-${group.key}`;
@@ -204,7 +204,7 @@ function CollapsibleGroup({ group, label, hasCurrent, children }: { group: NavGr
         aria-expanded={isOpen || hasCurrent}
         aria-controls={id}
         onClick={() => setOpen(!isOpen)}
-        className="shell-text flex h-8 w-full cursor-pointer items-center px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+        className="shell-text flex h-8 w-full cursor-pointer items-center px-3 text-label text-foreground uppercase transition-colors hover:text-primary"
       >
         {label}
         <ChevronDown className={cn("ml-auto size-4 transition-transform duration-200 motion-reduce:transition-none", !(isOpen || hasCurrent) && "-rotate-90")} />
@@ -224,8 +224,8 @@ function SidebarLink({ item, isActive, isLocked }: { item: NavItem; isActive: bo
       title={item.label}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex h-9 items-center gap-3 px-3 text-[15px] text-foreground/85 transition-colors",
-        isActive ? "bg-primary-light font-medium text-primary" : "hover:bg-item-hover hover:text-foreground [&>svg]:text-muted-foreground",
+        "flex h-9 items-center gap-3 px-3 text-nav text-foreground transition-colors",
+        isActive ? "bg-primary-light font-semibold text-primary" : "hover:bg-item-hover hover:text-foreground [&>svg]:text-muted-foreground",
       )}
     >
       <Icon className="size-[17px] shrink-0" />
@@ -243,7 +243,7 @@ function AboutLink({ locale, label, isActive }: { locale: Locale; label: string;
         href={locale === "vi" ? "/about/" : "/en/about/"}
         aria-current={isActive ? "page" : undefined}
         title={label}
-        className={cn("flex h-10 items-center gap-3 px-2 text-[14px] transition-colors", isActive ? "bg-primary-light font-medium text-primary" : "text-foreground/85 hover:bg-item-hover")}
+        className={cn("flex h-10 items-center gap-3 px-2 text-nav transition-colors", isActive ? "bg-primary-light font-semibold text-primary" : "text-foreground hover:bg-item-hover")}
       >
         <Image src="/about/avatar.webp" alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
         <span className="shell-text truncate">{label}</span>
@@ -255,7 +255,7 @@ function AboutLink({ locale, label, isActive }: { locale: Locale; label: string;
 function SignInPrompt({ text, action, href }: { text: string; action: string; href: string }) {
   return (
     <div className="shell-text mx-1 border-t border-border pt-3">
-      <p className="px-2 text-[14px] leading-6 text-muted-foreground">{text}</p>
+      <p className="px-2 text-desc text-muted-foreground">{text}</p>
       <Button asChild size="sm" variant="outline" className="mt-3 w-full">
         <a href={href}>
           <LogIn />
@@ -269,20 +269,20 @@ function SignInPrompt({ text, action, href }: { text: string; action: string; hr
 function BottomBar({ groups, current, moreLabel, label, onMore }: { groups: NavGroup[]; current?: string; moreLabel: string; label: string; onMore: () => void }) {
   const items = groups.flatMap((group) => group.items).filter((item) => item.inBottomBar);
   const isMoreActive = Boolean(current) && !items.some((item) => item.key === current);
-  const cell = "flex flex-col items-center justify-center gap-0.5 text-[12px]";
+  const cell = "flex flex-col items-center justify-center gap-0.5 text-meta font-medium";
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label={label}>
       {items.map((item) => {
         const Icon = item.icon;
         const isActive = item.key === current;
         return (
-          <MemberLink key={item.key} href={item.href} aria-current={isActive ? "page" : undefined} className={cn(cell, isActive ? "font-medium text-primary" : "text-muted-foreground")}>
+          <MemberLink key={item.key} href={item.href} aria-current={isActive ? "page" : undefined} className={cn(cell, isActive ? "font-semibold text-primary" : "text-foreground")}>
             <Icon className="size-5" />
             {item.short ?? item.label}
           </MemberLink>
         );
       })}
-      <button type="button" onClick={onMore} className={cn(cell, "cursor-pointer", isMoreActive ? "font-medium text-primary" : "text-muted-foreground")}>
+      <button type="button" onClick={onMore} className={cn(cell, "cursor-pointer", isMoreActive ? "font-semibold text-primary" : "text-foreground")}>
         <Ellipsis className="size-5" />
         {moreLabel}
       </button>

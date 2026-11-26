@@ -103,7 +103,7 @@ export function LibraryView({ locale, posts, cards, options, filters = emptyFilt
       </div>
 
       <div ref={resultsRef} className="mt-4 flex min-h-8 scroll-mt-20 items-center gap-3">
-        <p className="text-[14px] text-muted-foreground tabular-nums" aria-live="polite">
+        <p className="text-ui text-muted-foreground tabular-nums" aria-live="polite">
           {pageData.pageCount > 1 ? (
             <>
               <span className="sm:hidden">{text.count(shown.length, posts.length)}</span>
@@ -132,8 +132,8 @@ export function LibraryView({ locale, posts, cards, options, filters = emptyFilt
       ) : (
         <div className="flex flex-col items-start py-12">
           <SearchX className="size-6 text-muted-foreground" />
-          <h2 className="mt-4 text-[17px] font-semibold text-foreground">{text.emptyTitle}</h2>
-          <p className="mt-1 text-[15px] text-muted-foreground">{text.emptyBody}</p>
+          <h2 className="mt-4 text-item text-foreground">{text.emptyTitle}</h2>
+          <p className="mt-1 text-ui text-muted-foreground">{text.emptyBody}</p>
           <Button variant="outline" onClick={clear} className="mt-5">
             {text.clear}
           </Button>
@@ -157,7 +157,7 @@ function FilterSelect({ label, value, allLabel, items, onValueChange, className 
           <SelectItem key={item.value} value={item.value}>
             <span className="flex w-full items-center justify-between gap-4">
               {item.label}
-              <span className="text-[13px] text-muted-foreground tabular-nums">{item.count}</span>
+              <span className="text-meta text-muted-foreground tabular-nums">{item.count}</span>
             </span>
           </SelectItem>
         ))}
@@ -171,7 +171,7 @@ type PagerProps = { text: LibraryStrings; page: number; pageCount: number; hrefF
 // Phân trang (evon small-controls): ‹ 1 2 3 4 5 … 7 ›, ô vuông h-10, trang đang xem nền secondary; mũi tên ở hai đầu bị khoá nhưng giữ chỗ.
 // Dưới sm: ‹ 2 / 7 ›. Mọi ô là <a href> thật để chia sẻ và mở tab mới.
 function Pager({ text, page, pageCount, hrefFor, onPick }: PagerProps) {
-  const cell = "inline-flex h-10 min-w-10 items-center justify-center px-2 text-[15px] font-medium tabular-nums transition-colors";
+  const cell = "inline-flex h-10 min-w-10 items-center justify-center px-2 text-ui font-medium tabular-nums transition-colors";
   const arrow = (target: number, label: string, icon: ReactNode) =>
     target < 1 || target > pageCount ? (
       <span aria-disabled="true" aria-label={label} className={cn(cell, "text-muted-foreground/40")}>
@@ -199,7 +199,7 @@ function Pager({ text, page, pageCount, hrefFor, onPick }: PagerProps) {
               onClick={onPick(item)}
               aria-label={text.pageLabel(item)}
               aria-current={item === page ? "page" : undefined}
-              className={cn(cell, item === page ? "bg-secondary text-foreground" : "text-foreground/75 hover:bg-item-hover hover:text-foreground")}
+              className={cn(cell, item === page ? "bg-secondary text-foreground" : "text-foreground hover:bg-item-hover hover:text-foreground")}
             >
               {item}
             </a>

@@ -43,12 +43,12 @@ export function NewsletterPanel({ locale, posts }: { locale: Locale; posts: News
       <dl className="grid border border-border bg-card sm:grid-cols-2 sm:divide-x sm:divide-border max-sm:divide-y max-sm:divide-border">
         <div className="p-5">
           <dt className="text-sm text-muted-foreground">{text.subscribers}</dt>
-          <dd className="mt-1 text-[28px] leading-9 font-bold text-foreground tabular-nums">{summary.data ? subscribers : "—"}</dd>
+          <dd className="mt-1 text-stat text-foreground tabular-nums">{summary.data ? subscribers : "—"}</dd>
           <dd className="mt-1 text-xs leading-5 text-muted-foreground">{text.subscribersHint}</dd>
         </div>
         <div className="p-5">
           <dt className="text-sm text-muted-foreground">{text.quota}</dt>
-          <dd className="mt-1 text-[28px] leading-9 font-bold text-foreground tabular-nums">{summary.data ? text.quotaValue(summary.data.remainingToday, summary.data.dailyCap) : "—"}</dd>
+          <dd className="mt-1 text-stat text-foreground tabular-nums">{summary.data ? text.quotaValue(summary.data.remainingToday, summary.data.dailyCap) : "—"}</dd>
           <dd className="mt-1 text-xs leading-5 text-muted-foreground">{text.quotaHint}</dd>
         </div>
       </dl>

@@ -37,7 +37,7 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-10">
       <article className="mx-auto max-w-[44rem]">
-        <Link href={localePath(lang, "/project/")} className="inline-flex h-8 items-center gap-1.5 text-[14px] font-medium text-primary underline-offset-4 hover:underline">
+        <Link href={localePath(lang, "/project/")} className="inline-flex h-8 items-center gap-1.5 text-[14px] font-semibold text-primary underline-offset-4 hover:underline">
           <ArrowLeft className="size-4" />
           {text.all}
         </Link>
@@ -45,14 +45,14 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
           <span className="tabular-nums">{text.labOf(lab.number, labs.length)}</span>
           {phase && <span>{`${text.phase(phase.number)}: ${phase.title}`}</span>}
         </p>
-        <h1 className="mt-1 text-[28px] leading-9 font-bold tracking-[-0.02em] text-balance text-foreground">{lab.title}</h1>
+        <h1 className="mt-1 text-[28px] leading-9 font-black tracking-[-0.02em] sm:text-title sm:leading-10 text-balance text-foreground">{lab.title}</h1>
 
         <section className="mt-6 bg-muted px-5 py-4" aria-label={text.task}>
-          <p className="text-[13px] font-semibold text-muted-foreground">{text.task}</p>
+          <p className="text-meta font-semibold text-muted-foreground">{text.task}</p>
           <div className="prose mt-1 max-w-none" dangerouslySetInnerHTML={{ __html: rendered.task }} />
           {rendered.writeYourself && (
             <>
-              <p className="mt-3 text-[13px] font-semibold text-muted-foreground">{text.writeYourself}</p>
+              <p className="mt-3 text-meta font-semibold text-muted-foreground">{text.writeYourself}</p>
               <div className="prose mt-1 max-w-none" dangerouslySetInnerHTML={{ __html: rendered.writeYourself }} />
             </>
           )}
@@ -66,7 +66,7 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
         {rendered.breakIt && <LabSection title={text.breakIt} html={rendered.breakIt} />}
         {rendered.questions.length > 0 && (
           <section className="mt-8" aria-labelledby="lab-questions">
-            <h2 id="lab-questions" className="text-[18px] leading-7 font-semibold text-foreground">
+            <h2 id="lab-questions" className="text-[18px] leading-7 font-bold text-foreground">
               {text.questions}
             </h2>
             <ol className="mt-3 border-t border-border">
@@ -80,7 +80,7 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
           </section>
         )}
 
-        <Link href={localePath(lang, `/posts/${lab.slug}/`)} className="mt-8 inline-flex h-9 items-center gap-1.5 text-[15px] font-medium text-primary underline-offset-4 hover:underline">
+        <Link href={localePath(lang, `/posts/${lab.slug}/`)} className="mt-8 inline-flex h-9 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           {text.source}
           <ArrowRight className="size-4" />
         </Link>
@@ -88,22 +88,22 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
         <nav aria-label={text.all} className="mt-8 grid grid-cols-2 border-y border-border">
           {prev ? (
             <Link href={href(prev.slug)} rel="prev" className="group flex flex-col gap-0.5 py-4 pr-4 transition-colors hover:bg-item-hover sm:px-3">
-              <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+              <span className="flex items-center gap-1.5 text-meta text-muted-foreground">
                 <ArrowLeft className="size-3.5" />
                 {text.prev}
               </span>
-              <span className="line-clamp-2 text-[15px] font-medium text-foreground group-hover:text-primary">{prev.title}</span>
+              <span className="line-clamp-2 text-ui font-medium text-foreground group-hover:text-primary">{prev.title}</span>
             </Link>
           ) : (
             <span />
           )}
           {next ? (
             <Link href={href(next.slug)} rel="next" className="group flex flex-col items-end gap-0.5 border-l border-border py-4 pl-4 text-right transition-colors hover:bg-item-hover sm:px-3">
-              <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+              <span className="flex items-center gap-1.5 text-meta text-muted-foreground">
                 {text.next}
                 <ArrowRight className="size-3.5" />
               </span>
-              <span className="line-clamp-2 text-[15px] font-medium text-foreground group-hover:text-primary">{next.title}</span>
+              <span className="line-clamp-2 text-ui font-medium text-foreground group-hover:text-primary">{next.title}</span>
             </Link>
           ) : (
             <span />
@@ -117,7 +117,7 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
 function LabSection({ title, html }: { title: string; html: string }) {
   return (
     <section className="mt-8">
-      <h2 className="text-[18px] leading-7 font-semibold text-foreground">{title}</h2>
+      <h2 className="text-[18px] leading-7 font-bold text-foreground">{title}</h2>
       <div className="prose mt-3 max-w-none" dangerouslySetInnerHTML={{ __html: html }} />
     </section>
   );

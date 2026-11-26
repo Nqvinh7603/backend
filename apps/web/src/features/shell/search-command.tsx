@@ -59,7 +59,7 @@ export function SearchCommand({ items, moreUrl, placeholder, label }: { items: S
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hidden h-9 w-72 cursor-pointer items-center gap-2 border border-border bg-card px-3 text-[14px] text-muted-foreground transition-colors hover:bg-item-hover md:flex"
+        className="hidden h-9 w-72 cursor-pointer items-center gap-2 border border-border bg-card px-3 text-ui text-muted-foreground transition-colors hover:bg-item-hover md:flex"
       >
         <Search className="size-4" />
         <span className="flex-1 text-left">{placeholder}</span>

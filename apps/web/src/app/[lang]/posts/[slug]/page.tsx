@@ -75,10 +75,10 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
                 <StageBadge stageId={stage.id} label={stage.title[lang]} className="hover:text-foreground" />
               </MemberLink>
             )}
-            <h1 className="mt-3 text-[28px] leading-9 font-bold tracking-[-0.02em] text-balance text-foreground">{post.title}</h1>
-            <p className="mt-3 text-[16px] leading-[26px] text-muted-foreground">{post.description}</p>
+            <h1 className="mt-3 text-[28px] leading-9 font-black tracking-[-0.02em] sm:text-title sm:leading-10 text-balance text-foreground">{post.title}</h1>
+            <p className="mt-3 text-lead text-muted-foreground">{post.description}</p>
             <div className="mt-5 flex items-center gap-4 border-t border-border pt-3">
-              <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-muted-foreground sm:gap-x-6">
+              <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-meta font-medium text-muted-foreground sm:gap-x-6">
                 <span className="flex items-center gap-1.5">
                   <CalendarDays className="size-4" />
                   {formatDate(new Date(post.updated ?? post.date), lang)}
@@ -87,7 +87,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
                   <Clock className="size-4" />
                   {strings.web.minutes(post.minutes)}
                 </span>
-                {post.level && <LevelMeter level={post.level} label={strings.levels[post.level]} className="text-[14px]" />}
+                {post.level && <LevelMeter level={post.level} label={strings.levels[post.level]} className="text-meta font-medium" />}
               </p>
               <div className="-mr-2.5 flex shrink-0 items-center">
                 <SaveButton locale={lang} kind="post" id={slug} compact />
@@ -103,7 +103,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
           <PostContributions locale={lang} slug={slug} levels={strings.levels} />
           {related.length > 0 && (
             <section className="mt-14 xl:hidden" aria-labelledby="related-bottom">
-              <h2 id="related-bottom" className="text-[17px] font-semibold text-foreground">
+              <h2 id="related-bottom" className="text-item text-foreground">
                 {relatedTitle}
               </h2>
               <div className="mt-2 grid gap-x-6 border-t border-border sm:grid-cols-2">
@@ -116,8 +116,8 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
           {next && (
             <Link href={localePath(lang, `/posts/${next.slug}/`)} className="group mt-14 flex items-center justify-between gap-6 border-y border-border py-6 transition-colors hover:bg-item-hover sm:px-4">
               <span className="min-w-0">
-                <span className="block text-[14px] text-muted-foreground">{strings.web.readNext}</span>
-                <span className="mt-1 block text-[17px] leading-7 font-semibold text-foreground group-hover:text-primary">{next.title}</span>
+                <span className="block text-label text-muted-foreground uppercase">{strings.web.readNext}</span>
+                <span className="mt-1 block text-item text-foreground group-hover:text-primary">{next.title}</span>
               </span>
               <ArrowRight className="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-0.5" />
             </Link>
@@ -128,7 +128,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
             <TableOfContents headings={headings} title={strings.web.onThisPage} />
             {related.length > 0 && (
               <section aria-labelledby="related-aside">
-                <h2 id="related-aside" className="text-[14px] font-semibold text-foreground">
+                <h2 id="related-aside" className="text-label text-foreground uppercase">
                   {relatedTitle}
                 </h2>
                 <div className="mt-1 divide-y divide-border">

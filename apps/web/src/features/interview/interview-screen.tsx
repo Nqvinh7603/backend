@@ -61,14 +61,14 @@ export function InterviewScreen({ locale, questions, topicTitles, areas }: { loc
           {text.setup}
         </h2>
         {/* Thiết lập viết thành một câu: đọc lên là biết buổi phỏng vấn sẽ ra sao. */}
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 text-[17px] leading-10 font-semibold text-foreground sm:text-[18px]">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 text-item text-foreground sm:text-[18px]">
           <span>{text.sentence.ask}</span>
           <FilterSelect label={text.length} value={setup.length} className={select} options={LENGTHS.map((value) => ({ value, label: text.questions(Number(value)) }))} onChange={(length) => setSetup({ ...setup, length: length as Setup["length"] })} />
           <FilterSelect label={text.level} value={setup.level} className={select} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setSetup({ ...setup, level: level as Setup["level"] })} />
           <span>{text.sentence.about}</span>
           <FilterSelect label={text.area} value={setup.area} className={select} options={[{ value: "all", label: text.allAreas }, ...areas.map((area) => ({ value: area.id, label: area.label }))]} onChange={(area) => setSetup({ ...setup, area })} />
         </div>
-        <div className="mt-3 text-[17px] leading-10 font-semibold text-foreground sm:text-[18px]">
+        <div className="mt-3 text-item text-foreground sm:text-[18px]">
           <label className="inline-flex cursor-pointer items-center gap-3">
             <span>{text.sentence.timer}</span>
             <input type="checkbox" role="switch" className="peer sr-only" checked={setup.hasTimer} onChange={(event) => setSetup({ ...setup, hasTimer: event.target.checked })} />
@@ -77,13 +77,13 @@ export function InterviewScreen({ locale, questions, topicTitles, areas }: { loc
             </span>
           </label>
         </div>
-        <p className="mt-2 text-[15px] text-muted-foreground">{text.timerHint}</p>
+        <p className="mt-2 text-ui text-muted-foreground">{text.timerHint}</p>
         <div className="mt-7 flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center">
           <Button size="lg" className="h-12 px-6 text-[16px] font-semibold" disabled={!isHydrated || candidates.length === 0} onClick={start}>
             <Mic className="size-5" />
             {text.start}
           </Button>
-          <p className="text-[15px] text-muted-foreground">{candidates.length ? text.available(candidates.length) : text.none}</p>
+          <p className="text-ui text-muted-foreground">{candidates.length ? text.available(candidates.length) : text.none}</p>
         </div>
         <SyncLine text={text} className="mt-5 border-t border-border pt-4" />
       </section>
@@ -231,7 +231,7 @@ function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer
                 <h3 className="mb-3 text-sm font-semibold text-foreground">{text.modelAnswer}</h3>
                 <AnswerBody answer={answer} loadingLabel={text.loadingAnswer} emptyLabel={text.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} />
                 <p className="mt-4 text-sm">
-                  <a href={current.href} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                  <a href={current.href} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
                     {text.source}
                     <ArrowRight className="size-3.5" />
                   </a>
@@ -258,7 +258,7 @@ function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer
                         )}
                       >
                         <span className="text-lg font-bold tabular-nums">{value}</span>
-                        <span className={cn("mt-0.5 text-[12px] leading-tight", isActive ? "text-primary-foreground/85" : "text-muted-foreground")}>{label}</span>
+                        <span className={cn("mt-0.5 text-meta leading-tight", isActive ? "text-primary-foreground/85" : "text-muted-foreground")}>{label}</span>
                       </button>
                     );
                   })}
@@ -289,12 +289,12 @@ function Summary({ text, session, onRestart, onBack }: { text: InterviewStrings;
   return (
     <div className="mt-6">
       <section className={cn(card, "mx-auto max-w-2xl p-6 sm:p-8")} aria-labelledby="summary-title">
-        <h2 id="summary-title" className="text-[24px] leading-8 font-bold tracking-[-0.015em] text-foreground">
+        <h2 id="summary-title" className="text-[24px] leading-8 font-extrabold tracking-[-0.015em] text-foreground">
           {text.summary}
         </h2>
         {answered.length ? (
           <>
-            <p className="mt-3 text-[32px] leading-10 font-bold text-primary tabular-nums">{text.average(average.toFixed(1))}</p>
+            <p className="mt-3 text-[32px] leading-10 font-black text-primary tabular-nums">{text.average(average.toFixed(1))}</p>
             <p className="mt-3 text-base text-muted-foreground">{text.summaryBody(answered.length)}</p>
             <ScoreList title={text.weak} items={weak} scores={session.scores} text={text} />
             <ScoreList title={text.strong} items={strong} scores={session.scores} text={text} />

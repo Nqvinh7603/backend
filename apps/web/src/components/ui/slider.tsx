@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 import { Slider as SliderPrimitive } from "radix-ui"
 
 // Thanh trượt một nút: rãnh kẻ tóc 2px, phần đã chọn màu primary, nút vuông 16px.

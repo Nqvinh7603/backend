@@ -34,7 +34,7 @@ export function EmailSettings({ locale }: { locale: Locale }) {
   return (
     <section className="px-4 pb-12 sm:px-8">
       <div className="mx-auto max-w-[44rem] border border-border bg-card p-5">
-        <h2 className="mb-4 text-[17px] font-semibold text-foreground">{text.settings.title}</h2>
+        <h2 className="mb-4 text-item text-foreground">{text.settings.title}</h2>
         <NewsletterOptIn locale={locale} id="settings-notify" checked={checked} disabled={state.isSaving} onChange={change} />
         {state.message && (
           <p role={state.isError ? "alert" : "status"} className={state.isError ? "mt-3 text-sm text-destructive" : "mt-3 text-sm text-success"}>

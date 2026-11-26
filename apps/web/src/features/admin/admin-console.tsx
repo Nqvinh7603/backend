@@ -19,7 +19,7 @@ import { useScrollFade } from "./use-scroll-fade";
 import { UsersPanel } from "./users-panel";
 
 // Tab gạch chân: khung focus mặc định (viền + ring 3px) bị thanh cuộn ngang cắt trên dưới, chỉ còn hai vạch dọc. Focus bàn phím hiện bằng gạch chân.
-const TAB_CLASS = "h-11 flex-none rounded-none border-0 px-0 text-[15px] after:bottom-0! focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-none focus-visible:text-foreground focus-visible:after:opacity-100";
+const TAB_CLASS = "h-11 flex-none rounded-none border-0 px-0 text-ui font-semibold after:bottom-0! focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-none focus-visible:text-foreground focus-visible:after:opacity-100";
 
 // Khu quản trị: mỗi tab hiện theo quyền chi tiết của người đang xem (rbac.ts, ADMIN_TABS), không theo tên vai trò.
 // Quyền thật do Spring Boot kiểm, ở đây chỉ để không bày tab vô dụng.
@@ -39,7 +39,7 @@ export function AdminConsole({ locale, newsletterPosts = [] }: { locale: Locale;
     return (
       <div className="flex max-w-xl items-start gap-3 border border-border bg-card p-5">
         <ShieldAlert className="mt-0.5 size-5 shrink-0 text-warning" />
-        <p className="text-[15px] text-foreground">{user ? text.forbidden : text.signInFirst}</p>
+        <p className="text-ui text-foreground">{user ? text.forbidden : text.signInFirst}</p>
       </div>
     );
   }

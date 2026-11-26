@@ -36,16 +36,16 @@ export default async function BookPage({ params }: PageProps<"/[lang]/book">) {
         </div>
       </div>
 
-      <h2 className="mt-10 text-[14px] font-semibold text-muted-foreground">{text.toc}</h2>
+      <h2 className="mt-10 text-label text-foreground uppercase">{text.toc}</h2>
       <ol className="mt-3 border-y border-border">
         {chapters.map((chapter) => (
           <li key={chapter.id} className="border-b border-border last:border-b-0">
             <Link href={chapterHref(chapter.id)} className="group grid grid-cols-[2.5rem_minmax(0,1fr)] items-baseline gap-x-4 py-5 transition-colors hover:bg-item-hover sm:grid-cols-[3rem_minmax(0,1fr)_auto] sm:px-3">
-              <span className="text-[20px] leading-7 font-semibold text-muted-foreground tabular-nums group-hover:text-primary">{chapter.number}</span>
+              <span className="text-[20px] leading-7 font-extrabold text-muted-foreground tabular-nums group-hover:text-primary">{chapter.number}</span>
               <span className="min-w-0">
-                <span className="block text-[17px] leading-7 font-semibold text-foreground group-hover:text-primary">{chapter.title}</span>
-                <span className="mt-1 block text-[15px] leading-6 text-muted-foreground">{chapter.goal}</span>
-                <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground sm:hidden">
+                <span className="block text-item text-foreground group-hover:text-primary">{chapter.title}</span>
+                <span className="mt-1 block text-desc text-muted-foreground">{chapter.goal}</span>
+                <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground sm:hidden">
                   <LevelMeter level={chapter.level} label={strings.levels[chapter.level]} />
                   <span className="tabular-nums">{text.posts(chapter.postCount)}</span>
                 </span>

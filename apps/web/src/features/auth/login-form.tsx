@@ -77,7 +77,7 @@ export function LoginForm({ locale }: { locale: Locale }) {
           showLabel={text.fields.show}
           hideLabel={text.fields.hide}
           aside={
-            <Link href={`${localePath(locale, "/forgot-password/")}${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ""}`} className="absolute -top-1 right-0 inline-flex h-8 items-center text-[15px] text-foreground underline-offset-4 hover:underline">
+            <Link href={`${localePath(locale, "/forgot-password/")}${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ""}`} className="absolute -top-1 right-0 inline-flex h-8 items-center text-ui text-foreground underline-offset-4 hover:underline">
               {text.fields.forgot}
             </Link>
           }

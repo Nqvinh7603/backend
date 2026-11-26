@@ -16,14 +16,30 @@ Chủ dự án: bản cũ "nặc mùi AI", "không tinh giản", muốn "góc c�
 - **Khối code là cửa sổ** (chủ dự án chốt 24/11): thanh trên có ba chấm nhạt, tên ngôn ngữ viết hoa ngắn (JAVA, YAML, BASH…) hoặc tên file từ `title="…"`, nút Chép / Đã chép bên phải (`features/posts/server/code-window.ts`, `components/code-copy.tsx`). Mermaid không thành cửa sổ.
 - **Khung hình:** sơ đồ, mô phỏng, code nằm trong khung kẻ tóc, nhãn nhỏ ở góc (`figure-frame`, `figure-label`, chữ mono chỉ ở đây và trong nhật ký).
 - **Một chỗ táo bạo mỗi màn:** lộ trình là đường ray tám ô vuông màu chặng (đổi 25/11/2026); Ôn lại (Phỏng vấn) là chồng câu năm hộp Leitner dựng lên; mô phỏng là gói tin chạy trên sơ đồ. Hôm nay không có màn trình diễn: chỉ ba việc (đổi 24/11/2026). Màn đăng nhập không có chỗ táo bạo (chủ dự án 25/11: sơ đồ "bấm nút thì chuyện gì xảy ra" thiếu chuyên nghiệp). Mọi chuyển động tắt khi `prefers-reduced-motion`.
-- **Cấm (mùi AI):** vạch màu đầu card, pill khắp nơi, viền trái màu dày cho khối chú thích, nhãn IN HOA trên tiêu đề, chuỗi meta nối bằng `·`, card bo góc giống hệt nhau cùng một bóng mờ, gradient trang trí. Không chữ nhấn màu gạch chân trong tiêu đề, không nhãn HOT/NEW.
+- **Cấm (mùi AI):** vạch màu đầu card, pill khắp nơi, viền trái màu dày cho khối chú thích, chuỗi meta nối bằng `·`, card bo góc giống hệt nhau cùng một bóng mờ, gradient trang trí. Không chữ nhấn màu gạch chân trong tiêu đề, không nhãn HOT/NEW.
 
 ## Token
 - **Màu nhấn:** navy `#1e40af` (tối `#60a5fa`). Chủ dự án không thích tím. Logo: ô vuông gradient `#1e3a8a → #2563eb`, chữ B ghép từ hai khối server.
-- **Nền:** sáng `#fafbfc` / bề mặt `#ffffff` / chữ `#131a2b` / phụ `#576074` / kẻ `#e3e6ec`, đậm `#cdd2dc`. Tối `#0b0f19` / `#10151f` / `#e6eaf3` / `#9aa3b6`.
+- **Nền:** sáng `#fafbfc` / bề mặt `#ffffff` / chữ `#0f172a` (đủ đậm, không làm mờ) / phụ `#606d82` (slate-500 sẫm thêm chút để ≥ 4.5:1 cả trên `--muted`) / kẻ `#e3e6ec`, đậm `#cdd2dc`. Tối `#0b0f19` / `#10151f` / `#e6eaf3` / `#94a3b8` (≥ 6.6:1).
 - **Tín hiệu mô phỏng:** `--signal-ok`, `--signal-warn`, `--signal-event`; nền nhật ký `--terminal`.
 - **Font:** Inter (một họ), code JetBrains Mono.
-- **Thang chữ (đổi 24/11/2026, chủ dự án: "chữ khó đọc, chữ to không đẹp"):** tên trang 28/36 w700 ở mọi khổ (kể cả tên bài, tên câu hỏi trên desktop; câu hỏi 24/32 ở điện thoại); hero, nếu có, không quá 40/48; H2 trong bài 24/32 w700; H3 18/28 w600; thân bài và đáp án 16/26 ở mọi khổ, màu chữ 85% (tương phản ≥ 7:1); cột đọc ~70ch (`max-w-[70ch]` ở khung trang, cột câu hỏi 44rem); chữ UI và mô tả 15; meta 13–14; menu 15. Code trong dòng 0.84em, không đậm, không ligature. Chữ menu không lớn hơn chữ nội dung.
+- **Thang chữ (đổi 26/11/2026, chủ dự án: "chữ bên javabuilder in đậm nhạt các kiểu, menu chữ cũng phải giống vậy; style font size đậm nhạt phải giống luôn"):** theo javabuilder.online (bạn chủ dự án, được phép chép kiểu). Thay luật 24/11 cũ, kể cả "không nhãn IN HOA" và "chữ menu không lớn hơn chữ nội dung". Token cỡ chữ ở `@theme` (`globals.css`, `--text-*`, mang sẵn line-height/weight/letter-spacing), khai trong `cn` (`src/lib/utils.ts`, `TEXT_SIZES`) để không bị gộp nhầm với màu:
+  | Class | Cỡ / dòng, độ đậm | Dùng cho |
+  | --- | --- | --- |
+  | `text-display` | 48/60 900, -0.025em | tên trang / hero từ lg (PageHeader, Thư viện, Phỏng vấn); phần cuối tô màu nhấn khi có (`accent`) |
+  | `text-title` | 32/40 900, -0.02em | tên trang ở điện thoại; tên bài, chương, bài tập, chủ đề từ sm (28/36 900 ở điện thoại) |
+  | `text-stat` | 24/32 900 | số lớn trên thẻ (màu nhấn) |
+  | `text-lead` | 16/26 | câu mô tả dưới tên trang, xám |
+  | `text-item` | 16/22 700 | tên thẻ, tên dòng trong danh sách |
+  | `text-desc` | 14/22.75 | mô tả thẻ, xám |
+  | `text-nav` | 14/19.25 500 | mục menu (đang xem 600 màu nhấn), chữ chính đậm, không mờ |
+  | `text-ui` | 14/20 | nút (600), tab (500, đang xem 600), ô nhập, bộ lọc, "Hiển thị x / y" |
+  | `text-small` | 12/19.5 | mô tả trên card bài viết |
+  | `text-meta` | 12/16 (400–500) | ngày, phút đọc, số đếm |
+  | `text-tag` | 11/16.5 500 | tag, chip cấp độ, chặng trên card |
+  | `text-label` + `uppercase` | 11/16.5 800, 0.05em | nhãn nhóm menu (CỦA TÔI), nhóm trong danh sách (JUNIOR · 1, CHẶNG 1), đầu cột bảng, Mục lục, nhãn hàng ở Hôm nay |
+  | `text-caption` + `uppercase` | 10/15 700, 0.05em | chú thích dưới số (CÂU HỎI, BÀI VIẾT) |
+  Nút: 14/20 600 (lớn 15). Link hành động ("Xem chi tiết", "Mở thư viện"): 600 màu nhấn. Thân bài và đáp án giữ 16/26, màu chữ 85% (`prose.css`); H2 trong bài 24/32 800, H3 18/28 700; câu hỏi 24/32 → 28/36 800. Ô nhập 16px ở điện thoại (tránh iOS phóng to), 14 từ md. Code trong dòng 0.84em, không đậm, không ligature.
 - **Nút:** `h-10` mặc định, `h-11` lớn, `h-12` cho hành động chính của màn (Ôn N thẻ, Bắt đầu phỏng vấn). Outline: viền `border-strong`, rê chỉ đổi nền `item-hover`.
 - **Dark mode:** có, mặc định sáng. Token ở `src/app/globals.css`; đổi brand ở `--primary` (`:root` và `.dark`) cùng `.brand-mark`.
 
@@ -48,9 +64,9 @@ Khối "Nhớ nhanh" (tóm tắt đầu bài) là nền nhạt, icon đánh dấ
 - Bìa theo họ cũ (`public/covers/families/`, `scripts/build-covers.mjs`) chỉ còn cho ảnh trong email bản tin.
 
 ## Khung app
-- Sidebar 16rem cùng nền trang, kẻ phải; thu gọn được thành 4.5rem (lưu localStorage). **Bảy mục không nhãn nhóm** (đổi 24/11/2026, thêm Từ vựng 26/11): Hôm nay `/`, Lộ trình `/roadmap/`, Bài viết `/posts/` (tab Thư viện | Đọc theo chương = `/book/`), Phỏng vấn `/interview/` (tab Chủ đề | Ôn lại | Phỏng vấn thử), Mô phỏng `/architecture/`, Bài tập `/project/`, Từ vựng `/vocab/` (tab Thuật ngữ | Câu mẫu | Ôn tập, icon `Languages`). Sau đó nhóm Của tôi (Tiến độ, Đã lưu) và Quản trị (hiện khi người dùng có ít nhất một quyền quản trị, `ADMIN_PERMISSIONS` trong `features/admin/rbac.ts`; từng tab trong khu quản trị cũng theo quyền), nhãn nhóm chữ thường 13px; mục đang xem `bg-primary-light text-primary`. Không thêm mục menu mới cho một loại nội dung: thêm thành tab trong mục có sẵn. Ngoại lệ duy nhất là Từ vựng (chủ dự án yêu cầu mục riêng, 26/11/2026).
+- Sidebar 16rem cùng nền trang, kẻ phải; thu gọn được thành 4.5rem (lưu localStorage). **Bảy mục không nhãn nhóm** (đổi 24/11/2026, thêm Từ vựng 26/11): Hôm nay `/`, Lộ trình `/roadmap/`, Bài viết `/posts/` (tab Thư viện | Đọc theo chương = `/book/`), Phỏng vấn `/interview/` (tab Chủ đề | Ôn lại | Phỏng vấn thử), Mô phỏng `/architecture/`, Bài tập `/project/`, Từ vựng `/vocab/` (tab Thuật ngữ | Câu mẫu | Ôn tập, icon `Languages`). Sau đó nhóm Của tôi (Tiến độ, Đã lưu) và Quản trị (hiện khi người dùng có ít nhất một quyền quản trị, `ADMIN_PERMISSIONS` trong `features/admin/rbac.ts`; từng tab trong khu quản trị cũng theo quyền), nhãn nhóm `text-label` in hoa (11px 800); mục 14px 500 chữ đậm đủ, mục đang xem `bg-primary-light text-primary` 600. Không thêm mục menu mới cho một loại nội dung: thêm thành tab trong mục có sẵn. Ngoại lệ duy nhất là Từ vựng (chủ dự án yêu cầu mục riêng, 26/11/2026).
 - Header 56px, kẻ dưới. Điện thoại: menu trượt trái (500/350ms, lớp phủ `bg-black/15`), thanh dưới 4 mục (Hôm nay, Lộ trình, Bài viết, Phỏng vấn) + Thêm (mở menu trượt: Mô phỏng, Bài tập, Từ vựng, Của tôi…).
-- Tab trong trang: `LinkTabs` (`src/components/link-tabs.tsx`), mỗi tab một URL, gạch chân 2px màu nhấn, chữ 15px.
+- Tab trong trang: `LinkTabs` (`src/components/link-tabs.tsx`), mỗi tab một URL, gạch chân 2px màu nhấn, chữ 14px 500 (đang xem 600).
 - Cài như app: `src/app/manifest.ts` (standalone, navy), `public/favicon.ico`, `public/apple-touch-icon.png`.
 - Đầu trang dùng chung: `PageHeader`, `PageBody` (`src/components/page-header.tsx`).
 

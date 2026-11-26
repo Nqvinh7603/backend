@@ -17,7 +17,7 @@ export function TextField({ label, hint, error, aside, className, ...input }: Fi
   const noteId = `${id}-note`;
   return (
     <div className={cn("relative flex flex-col gap-2", className)}>
-      <label htmlFor={id} className="w-fit cursor-pointer text-[15px] font-medium text-foreground">
+      <label htmlFor={id} className="w-fit cursor-pointer text-ui font-medium text-foreground">
         {label}
       </label>
       <input id={id} aria-invalid={error ? true : undefined} aria-describedby={error || hint ? noteId : undefined} className={inputClass} {...input} />
@@ -34,7 +34,7 @@ export function PasswordField({ label, hint, error, aside, showLabel, hideLabel,
   const [isVisible, setVisible] = useState(false);
   return (
     <div className={cn("relative flex flex-col gap-2", className)}>
-      <label htmlFor={id} className="w-fit cursor-pointer text-[15px] font-medium text-foreground">
+      <label htmlFor={id} className="w-fit cursor-pointer text-ui font-medium text-foreground">
         {label}
       </label>
       <div className="relative">
@@ -75,11 +75,11 @@ function FieldNote({ id, hint, error }: { id: string; hint?: string; error?: str
 // Khối kết quả trong form: lỗi chung (đỏ), báo tin (trung tính), xong (xanh). Không viền trái dày: nền nhạt + icon.
 export function FormNotice({ tone, title, children, icon }: { tone: "error" | "info" | "success"; title?: string; children?: ReactNode; icon: ReactNode }) {
   return (
-    <div role={tone === "error" ? "alert" : "status"} className={cn("flex items-start gap-3 px-4 py-3.5 text-[15px] leading-6", tone === "error" ? "bg-destructive/10 text-destructive" : tone === "success" ? "bg-success-bg text-foreground" : "bg-muted text-foreground")}>
+    <div role={tone === "error" ? "alert" : "status"} className={cn("flex items-start gap-3 px-4 py-3.5 text-ui leading-6", tone === "error" ? "bg-destructive/10 text-destructive" : tone === "success" ? "bg-success-bg text-foreground" : "bg-muted text-foreground")}>
       <span className={cn("mt-1 shrink-0 [&>svg]:size-4", tone === "success" && "text-success", tone === "info" && "text-primary")}>{icon}</span>
       <div className="min-w-0">
         {title && <p className="font-semibold">{title}</p>}
-        {children && <div className={cn(title && "mt-0.5", tone !== "error" && "text-foreground/85")}>{children}</div>}
+        {children && <div className={cn(title && "mt-0.5", tone !== "error" && "text-foreground")}>{children}</div>}
       </div>
     </div>
   );

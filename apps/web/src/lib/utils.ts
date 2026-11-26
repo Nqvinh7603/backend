@@ -1,1 +1,7 @@
-export { cn } from "cn"
+import { createCn } from "cn/config";
+
+// Cỡ chữ riêng của thang chữ (--text-* trong globals.css): khai cho bộ gộp class biết đây là cỡ chữ,
+// nếu không `text-nav text-primary` bị coi là hai màu và mất cỡ chữ.
+export const TEXT_SIZES = ["display", "title", "stat", "lead", "item", "desc", "nav", "ui", "small", "meta", "tag", "label", "caption"] as const;
+
+export const cn = createCn({ extend: { classGroups: { "font-size": [{ text: [...TEXT_SIZES] }] } } });

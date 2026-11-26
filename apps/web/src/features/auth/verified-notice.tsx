@@ -17,7 +17,7 @@ export function VerifiedNotice({ message, dismissLabel }: { message: string; dis
     window.history.replaceState(window.history.state, "", url);
   };
   return (
-    <div role="status" className="mb-8 flex items-center gap-3 border border-success/30 bg-success-bg px-4 py-3 text-[15px] text-foreground">
+    <div role="status" className="mb-8 flex items-center gap-3 border border-success/30 bg-success-bg px-4 py-3 text-ui text-foreground">
       <CircleCheck className="size-[18px] shrink-0 text-success" aria-hidden="true" />
       <p className="min-w-0 flex-1">{message}</p>
       <button type="button" onClick={dismiss} aria-label={dismissLabel} className="-mr-2 flex size-9 shrink-0 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground">

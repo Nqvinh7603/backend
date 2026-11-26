@@ -11,7 +11,7 @@ export function LanguageSwitch({ locale, label }: { locale: Locale; label: strin
   const target = otherLocale(locale);
   const href = target === "vi" ? path : `/en${path === "/" ? "/" : path}`;
   return (
-    <a href={href} hrefLang={target} lang={target} aria-label={label} className="flex h-10 items-center px-3 text-[14px] font-medium text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground">
+    <a href={href} hrefLang={target} lang={target} aria-label={label} className="flex h-10 items-center px-3 text-ui font-semibold text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground">
       {target.toUpperCase()}
     </a>
   );

@@ -57,9 +57,9 @@ export function ContributionsPanel({ locale }: { locale: Locale }) {
               {item.authorName && <span>{item.authorName}</span>}
             </p>
             <h3 className="text-base font-bold text-foreground">{item.title}</h3>
-            {item.body && <p className="text-sm leading-6 whitespace-pre-line text-foreground/85">{item.body}</p>}
+            {item.body && <p className="text-sm leading-6 whitespace-pre-line text-foreground">{item.body}</p>}
             {item.answer && (
-              <div className="bg-muted p-3 text-sm leading-6 whitespace-pre-line text-foreground/85">
+              <div className="bg-muted p-3 text-sm leading-6 whitespace-pre-line text-foreground">
                 <p className="mb-1 text-xs font-medium text-muted-foreground">{text.contributions.answer}</p>
                 {item.answer}
               </div>

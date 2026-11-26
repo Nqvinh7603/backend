@@ -1,13 +1,13 @@
 /* Thân bài viết: HTML sinh từ Markdown (features/posts/server/markdown.ts).
    Chủ dự án 24/11/2026 ("chữ khó đọc, chữ to không đẹp"): thân 16/26 ở mọi khổ, chữ 85% màu chữ (tương phản ≥ 7:1),
-   H2 24/32 700, H3 18/28 600; cột đọc ~70ch do khung trang đặt (không đặt max-width ở đây để khối đáp án dùng lại được).
+   H2 24/32 800, H3 18/28 700 (đậm hơn từ 26/11/2026, theo javabuilder); cột đọc ~70ch do khung trang đặt (không đặt max-width ở đây để khối đáp án dùng lại được).
    Không bóng, không bo góc, không vạch màu dày: khối đặc biệt tách bằng nền nhạt hoặc kẻ tóc, loại khối nói bằng icon + nhãn chữ thường. */
 .prose { color: color-mix(in srgb, var(--foreground) 85%, var(--background)); font-size: 1rem; line-height: 1.625; overflow-wrap: break-word; text-wrap: pretty; }
 .prose.prose-sm { font-size: 0.9375rem; line-height: 1.6; }
 .prose > * + * { margin-top: 1em; }
 .prose :is(h2, h3) { color: var(--foreground); letter-spacing: -0.01em; scroll-margin-top: 80px; text-wrap: balance; }
-.prose h2 { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 1.5rem; line-height: 2rem; font-weight: 700; }
-.prose h3 { margin-top: 1.75rem; font-size: 1.125rem; line-height: 1.75rem; font-weight: 600; }
+.prose h2 { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 1.5rem; line-height: 2rem; font-weight: 800; }
+.prose h3 { margin-top: 1.75rem; font-size: 1.125rem; line-height: 1.75rem; font-weight: 700; }
 .prose :is(h2, h3) + * { margin-top: 0.75rem; }
 .prose :is(h2, h3) > a { color: inherit; text-decoration: none; }
 .prose a { color: var(--primary); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--primary) 40%, transparent); text-underline-offset: 4px; }

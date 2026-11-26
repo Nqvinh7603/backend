@@ -66,7 +66,7 @@ export function QuestionList({ locale, items, current, topic }: { locale: Locale
     >
       {groups.map((group) => (
         <section key={group.level} aria-label={labels.levels[group.level]} className="pt-3 first:pt-0">
-          <h3 className="px-3 pb-1 text-[13px] leading-5 font-normal text-muted-foreground">
+          <h3 className="px-3 pb-1 text-label text-foreground uppercase">
             {labels.levels[group.level]} · {group.rows.length}
           </h3>
           <ul>
@@ -83,7 +83,7 @@ export function QuestionList({ locale, items, current, topic }: { locale: Locale
   return (
     <>
       <div className="flex items-center justify-between gap-3 lg:hidden">
-        <Link href={topic.href} className="inline-flex h-8 min-w-0 items-center gap-1.5 text-[14px] font-medium text-primary underline-offset-4 hover:underline">
+        <Link href={topic.href} className="inline-flex h-8 min-w-0 items-center gap-1.5 text-[14px] font-semibold text-primary underline-offset-4 hover:underline">
           <ArrowLeft className="size-4 shrink-0" />
           <span className="truncate">{topic.title}</span>
         </Link>
@@ -126,13 +126,13 @@ function Panel({ inSheet, topic, summary, percent, controls, children }: { inShe
   return (
     <div className={cn("flex min-h-0 flex-col", inSheet ? "h-full pt-3" : "sticky top-20 max-h-[calc(100dvh-6.5rem)]")}>
       <div className={cn("shrink-0", inSheet ? "px-4 pr-12" : "")}>
-        <Link href={topic.href} className="inline-flex min-h-8 max-w-full items-center gap-1.5 text-[14px] font-medium text-primary underline-offset-4 hover:underline">
+        <Link href={topic.href} className="inline-flex min-h-8 max-w-full items-center gap-1.5 text-[14px] font-semibold text-primary underline-offset-4 hover:underline">
           <ArrowLeft className="size-4 shrink-0" />
           <span className="truncate">{topic.title}</span>
         </Link>
       </div>
       <div className={cn("mt-2 shrink-0", inSheet && "px-4")}>
-        <p className="text-[13px] leading-5 text-muted-foreground tabular-nums">{summary}</p>
+        <p className="text-meta text-muted-foreground tabular-nums">{summary}</p>
         <div className="mt-1.5 h-0.5 bg-border" aria-hidden="true">
           <div className="h-full bg-primary transition-[width]" style={{ width: `${percent}%` }} />
         </div>
@@ -153,8 +153,8 @@ function Row({ item, isCurrent, isDone, onSelect }: { item: ListItem; isCurrent:
         onClick={onSelect}
         aria-current={isCurrent ? "page" : undefined}
         className={cn(
-          "relative grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2.5 py-1.5 pr-2 pl-3 text-[14px] leading-5 transition-colors",
-          isCurrent ? "bg-item-hover font-medium text-foreground before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
+          "relative grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2.5 py-1.5 pr-2 pl-3 text-ui font-medium transition-colors",
+          isCurrent ? "bg-item-hover font-semibold text-primary before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary" : "text-foreground hover:bg-item-hover hover:text-primary",
         )}
       >
         <Marker isCurrent={isCurrent} isDone={isDone} />

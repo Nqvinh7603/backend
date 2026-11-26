@@ -74,7 +74,7 @@ export function ShareButton({ locale, url, title, description, compact, classNam
   return (
     <DropdownMenu open={isOpen} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className={cn("h-9 gap-1.5 px-2.5 text-[14px] font-medium text-muted-foreground hover:text-foreground", className)}>
+        <Button variant="ghost" size="sm" className={cn("h-9 gap-1.5 px-2.5 text-ui font-semibold text-muted-foreground hover:text-foreground", className)}>
           <Share2 className="size-4" />
           <span className={cn(compact && "max-sm:sr-only")}>{text.share}</span>
         </Button>
