@@ -182,60 +182,6 @@ Chỉ đánh dấu khi `poll()` thì một ô có thể bị `offer` nhiều l�
 Độ sâu đệ quy bằng số ô đất. JDK 21, stack mặc định, lưới toàn đất: 100×100 chạy, 300×300 ném `StackOverflowError`, 1000×1000 chỉ chạy với `-Xss64m`; bản BFS chạy 1000×1000 bình thường.
 :::
 
-### 1.2. Đường ngắn nhất trong ma trận nhị phân (tương tự LeetCode 1091)
-
-**Đề:** lưới n×n gồm 0 (đi được), 1 (chặn); tìm số ô trên đường ngắn nhất từ góc trên trái tới góc dưới phải, đi 8 hướng, không có thì trả -1.
-
-**Ý tưởng:** mọi bước cùng giá nên **BFS theo tầng**: lần đầu chạm đích là ngắn nhất.
-
-::::deep[Lời giải BFS trên lưới 8 hướng]
-```java
-import java.util.*;
-
-public class Main {
-    static int shortestPathBinaryMatrix(int[][] grid) {
-        int n = grid.length;
-        if (grid[0][0] == 1 || grid[n - 1][n - 1] == 1) return -1;
-        Deque<int[]> queue = new ArrayDeque<>();
-        queue.offer(new int[]{0, 0});
-        grid[0][0] = 1;                                     // visited
-        for (int dist = 1; !queue.isEmpty(); dist++) {
-            for (int size = queue.size(); size > 0; size--) {
-                int[] cell = queue.poll();
-                if (cell[0] == n - 1 && cell[1] == n - 1) return dist;
-                for (int dr = -1; dr <= 1; dr++) {
-                    for (int dc = -1; dc <= 1; dc++) {
-                        int r = cell[0] + dr, c = cell[1] + dc;
-                        if (r >= 0 && r < n && c >= 0 && c < n && grid[r][c] == 0) {
-                            grid[r][c] = 1;
-                            queue.offer(new int[]{r, c});
-                        }
-                    }
-                }
-            }
-        }
-        return -1;
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(2, shortestPathBinaryMatrix(new int[][]{{0, 1}, {1, 0}}));
-        check(4, shortestPathBinaryMatrix(new int[][]{{0, 0, 0}, {1, 1, 0}, {1, 1, 0}}));
-        check(-1, shortestPathBinaryMatrix(new int[][]{{1, 0, 0}, {1, 1, 0}, {1, 1, 0}}));
-        check(1, shortestPathBinaryMatrix(new int[][]{{0}}));
-    }
-}
-```
-
-**Edge case:** ô đầu hoặc cuối bị chặn; lưới 1×1 (đáp án 1).
-::::
-
-**Độ phức tạp:** O(n²) thời gian và bộ nhớ.
-
 ## 2. Topological sort: thứ tự có phụ thuộc
 
 **Ý chính:** xếp đỉnh đồ thị có hướng sao cho mọi cạnh `u → v` có `u` đứng trước `v`; chỉ làm được khi **không có chu trình** (DAG), nên cũng dùng để phát hiện chu trình.
@@ -448,41 +394,6 @@ Quy trình: định nghĩa `dp[...]` bằng một câu → công thức chuyển
 | Knapsack 0/1 | `dp[c]`: giá trị lớn nhất, sức chứa c | `max(dp[c], dp[c - w] + v)`, c giảm dần |
 | Edit distance | `dp[i][j]`: số phép sửa `a[0..i)` thành `b[0..j)` | khớp: chéo; không: `1 + min` ba ô |
 
-### 5.1. Leo cầu thang (tương tự LeetCode 70)
-
-**Đề:** mỗi bước leo 1 hoặc 2 bậc; có bao nhiêu cách leo tới bậc n?
-
-**Ý tưởng:** bước cuối là 1 bậc (từ n-1) hoặc 2 bậc (từ n-2), nên đây là Fibonacci; chỉ giữ hai số gần nhất.
-
-```java
-import java.util.*;
-
-public class Main {
-    static int climbStairs(int n) {
-        int prev = 1, cur = 1;                 // ways(0), ways(1)
-        for (int i = 2; i <= n; i++) {
-            int next = prev + cur;
-            prev = cur;
-            cur = next;
-        }
-        return cur;
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(1, climbStairs(1));
-        check(8, climbStairs(5));
-        check(1836311903, climbStairs(45));
-    }
-}
-```
-
-**Độ phức tạp:** O(n), O(1) bộ nhớ. **Edge case:** n = 1; n = 45 vừa `int` (1.836.311.903), lớn hơn cần `long`.
-
 ### 5.2. Đổi tiền ít đồng nhất (tương tự LeetCode 322)
 
 **Đề:** cho các mệnh giá (dùng không giới hạn) và `amount`, tìm số đồng ít nhất để ra đúng số tiền, hoặc -1.
@@ -566,6 +477,96 @@ Tham lam chọn đồng lớn nhất trước chỉ đúng với vài hệ mện
 :::pitfall[Tham lam chọn đồng lớn nhất trước không cho đáp án ít đồng nhất]{level=mid}
 `{1, 3, 4}`, số tiền 6: tham lam ra `4 + 1 + 1` (3 đồng), đáp án đúng là `3 + 3` (2 đồng). Đưa phản ví dụ này khi giải thích vì sao cần DP.
 :::
+
+:::::deep[Thêm bài luyện đồ thị và quy hoạch động]
+### 1.2. Đường ngắn nhất trong ma trận nhị phân (tương tự LeetCode 1091)
+
+**Đề:** lưới n×n gồm 0 (đi được), 1 (chặn); tìm số ô trên đường ngắn nhất từ góc trên trái tới góc dưới phải, đi 8 hướng, không có thì trả -1.
+
+**Ý tưởng:** mọi bước cùng giá nên **BFS theo tầng**: lần đầu chạm đích là ngắn nhất.
+
+::::deep[Lời giải BFS trên lưới 8 hướng]
+```java
+import java.util.*;
+
+public class Main {
+    static int shortestPathBinaryMatrix(int[][] grid) {
+        int n = grid.length;
+        if (grid[0][0] == 1 || grid[n - 1][n - 1] == 1) return -1;
+        Deque<int[]> queue = new ArrayDeque<>();
+        queue.offer(new int[]{0, 0});
+        grid[0][0] = 1;                                     // visited
+        for (int dist = 1; !queue.isEmpty(); dist++) {
+            for (int size = queue.size(); size > 0; size--) {
+                int[] cell = queue.poll();
+                if (cell[0] == n - 1 && cell[1] == n - 1) return dist;
+                for (int dr = -1; dr <= 1; dr++) {
+                    for (int dc = -1; dc <= 1; dc++) {
+                        int r = cell[0] + dr, c = cell[1] + dc;
+                        if (r >= 0 && r < n && c >= 0 && c < n && grid[r][c] == 0) {
+                            grid[r][c] = 1;
+                            queue.offer(new int[]{r, c});
+                        }
+                    }
+                }
+            }
+        }
+        return -1;
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(2, shortestPathBinaryMatrix(new int[][]{{0, 1}, {1, 0}}));
+        check(4, shortestPathBinaryMatrix(new int[][]{{0, 0, 0}, {1, 1, 0}, {1, 1, 0}}));
+        check(-1, shortestPathBinaryMatrix(new int[][]{{1, 0, 0}, {1, 1, 0}, {1, 1, 0}}));
+        check(1, shortestPathBinaryMatrix(new int[][]{{0}}));
+    }
+}
+```
+
+**Edge case:** ô đầu hoặc cuối bị chặn; lưới 1×1 (đáp án 1).
+::::
+
+**Độ phức tạp:** O(n²) thời gian và bộ nhớ.
+
+### 5.1. Leo cầu thang (tương tự LeetCode 70)
+
+**Đề:** mỗi bước leo 1 hoặc 2 bậc; có bao nhiêu cách leo tới bậc n?
+
+**Ý tưởng:** bước cuối là 1 bậc (từ n-1) hoặc 2 bậc (từ n-2), nên đây là Fibonacci; chỉ giữ hai số gần nhất.
+
+```java
+import java.util.*;
+
+public class Main {
+    static int climbStairs(int n) {
+        int prev = 1, cur = 1;                 // ways(0), ways(1)
+        for (int i = 2; i <= n; i++) {
+            int next = prev + cur;
+            prev = cur;
+            cur = next;
+        }
+        return cur;
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(1, climbStairs(1));
+        check(8, climbStairs(5));
+        check(1836311903, climbStairs(45));
+    }
+}
+```
+
+**Độ phức tạp:** O(n), O(1) bộ nhớ. **Edge case:** n = 1; n = 45 vừa `int` (1.836.311.903), lớn hơn cần `long`.
 
 ### 5.3. Dãy con tăng dài nhất (tương tự LeetCode 300)
 
@@ -798,6 +799,7 @@ Kết quả test: `horse → ros` = 3, `intention → execution` = 5, `"" → ab
 ::::
 
 **Độ phức tạp:** O(m·n) thời gian, bộ nhớ rút được về O(n). Dùng trong gợi ý sửa chính tả, tìm kiếm mờ.
+:::::
 
 ## 6. Bảng nhận dạng pattern
 

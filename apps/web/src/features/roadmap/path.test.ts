@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pathProgress, stagePosts, type PathStage } from "./path";
 
 const post = (slug: string) => ({ slug, title: slug.toUpperCase(), minutes: 5 });
-const stage = (id: string, groups: string[][]): PathStage => ({ id, title: id, goal: "", level: "junior", levelLabel: "Junior", color: "#000", topics: [], groups: groups.map((slugs, index) => ({ title: `g${index}`, posts: slugs.map(post) })) });
+const stage = (id: string, groups: string[][]): PathStage => ({ id, title: id, goal: "", level: "junior", levelLabel: "Junior", color: "#000", topics: [], exercises: [], groups: groups.map((slugs, index) => ({ title: `g${index}`, posts: slugs.map(post) })) });
 
 const stages = [stage("s1", [["a", "b"], ["b", "c"]]), stage("s2", [["d"], ["c", "e"]])];
 const readOf = (...slugs: string[]) => (slug: string) => slugs.includes(slug);

@@ -11,9 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { CurrentUserProvider, useCurrentUser } from "@/features/auth/current-user";
 import { BrandBadge } from "@/features/brand/logo";
+import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { useProgressSync } from "@/features/progress/use-progress";
 import { cn } from "@/lib/utils";
-import type { Locale, Strings } from "@/lib/i18n";
+import { localePath, type Locale, type Strings } from "@/lib/i18n";
 import { LanguageSwitch } from "./language-switch";
 import { activeKey, navGroups, stripLocale, type MenuLabels, type NavGroup, type NavItem } from "./nav";
 import { SearchCommand, type SearchItem } from "./search-command";
@@ -119,8 +120,16 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
         <main id="main" className="flex-1">
           {children}
         </main>
-        <footer className="border-t border-border px-4 py-5 pb-24 text-[13px] leading-5 text-muted-foreground sm:px-8 lg:pb-5">
-          {COPYRIGHT[locale]}
+        <footer className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-border px-4 py-5 pb-24 text-[13px] leading-5 text-muted-foreground sm:px-8 lg:pb-5">
+          <p className="min-w-0 flex-1 basis-80">{COPYRIGHT[locale]}</p>
+          <nav aria-label={legalLabels(locale).nav} className="flex gap-4">
+            <Link href={localePath(locale, LEGAL_PATHS.terms)} className="underline-offset-4 hover:text-foreground hover:underline">
+              {legalLabels(locale).terms}
+            </Link>
+            <Link href={localePath(locale, LEGAL_PATHS.privacy)} className="underline-offset-4 hover:text-foreground hover:underline">
+              {legalLabels(locale).privacy}
+            </Link>
+          </nav>
         </footer>
       </div>
 

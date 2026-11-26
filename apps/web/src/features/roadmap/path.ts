@@ -2,7 +2,8 @@
 export type PathPost = { slug: string; title: string; minutes: number };
 export type PathGroup = { title: string; posts: PathPost[] };
 export type PathTopic = { title: string; href: string };
-export type PathStage = { id: string; title: string; goal: string; level: "junior" | "mid" | "senior"; levelLabel: string; color: string; groups: PathGroup[]; topics: PathTopic[] };
+export type PathExercise = { title: string; href: string; number: number };
+export type PathStage = { id: string; title: string; goal: string; level: "junior" | "mid" | "senior"; levelLabel: string; color: string; groups: PathGroup[]; topics: PathTopic[]; exercises: PathExercise[] };
 
 export type StageStatus = "todo" | "doing" | "done";
 export type StageProgress = { id: string; read: number; total: number; status: StageStatus };
