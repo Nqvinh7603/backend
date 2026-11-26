@@ -101,7 +101,7 @@ export function ProfileSettings({ locale }: { locale: Locale }) {
           )}
         </div>
         {message && (
-          <p role={message.ok ? "status" : "alert"} className={message.ok ? "text-sm text-success" : "text-sm text-destructive"}>
+          <p role={message.ok ? "status" : "alert"} className={message.ok ? "text-ui text-success" : "text-ui text-destructive"}>
             {message.text}
           </p>
         )}

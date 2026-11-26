@@ -40,7 +40,7 @@ export function CommentSection({ locale, target }: { locale: Locale; target: str
   return (
     <section ref={ref} id={COMMENTS_ANCHOR} className="mt-14 scroll-mt-20 border-t border-border pt-8" aria-labelledby="comments-title">
       <div className="mb-4 flex items-baseline justify-between gap-4">
-        <h2 id="comments-title" className="text-[22px] leading-8 font-extrabold tracking-[-0.015em] text-foreground">
+        <h2 id="comments-title" className="text-heading text-foreground">
           {count === null ? text.title : text.count(count)}
         </h2>
         <a href={RULES_HREF[locale]} className="text-meta font-medium text-muted-foreground hover:text-primary">

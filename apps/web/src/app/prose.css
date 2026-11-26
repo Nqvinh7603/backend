@@ -149,8 +149,8 @@
   .prose pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 
-/* Bình luận: markdown tập con (features/comments/markdown.tsx), chữ nhỏ hơn thân bài. */
-.comment-body { color: var(--foreground); font-size: 0.9375rem; line-height: 1.6; overflow-wrap: anywhere; }
+/* Bình luận: markdown tập con (features/comments/markdown.tsx), 14/22 như text-desc. */
+.comment-body { color: var(--foreground); font-size: 0.875rem; line-height: 1.375rem; overflow-wrap: anywhere; }
 .comment-body > * + * { margin-top: 0.6em; }
 .comment-body a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 .comment-body code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.86em; background: var(--muted); padding: 0.1em 0.3em; }

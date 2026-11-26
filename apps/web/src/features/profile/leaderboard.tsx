@@ -71,14 +71,14 @@ export function Leaderboard({ locale }: { locale: Locale }) {
       ) : (
         <table className="w-full border-y border-border text-left">
           <thead>
-            <tr className="border-b border-border text-label text-muted-foreground uppercase">
-              <th scope="col" className="w-16 py-2.5 font-extrabold">
+            <tr className="border-b border-border text-label text-muted-foreground">
+              <th scope="col" className="w-16 py-2.5">
                 {text.columns.rank}
               </th>
-              <th scope="col" className="py-2.5 font-extrabold">
+              <th scope="col" className="py-2.5">
                 {text.columns.learner}
               </th>
-              <th scope="col" className="py-2.5 text-right font-extrabold">
+              <th scope="col" className="py-2.5 text-right">
                 {text.columns.value[`${period}${metric}`]}
               </th>
             </tr>

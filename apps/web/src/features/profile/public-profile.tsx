@@ -39,7 +39,7 @@ export function PublicProfileView({ locale, profile, summary }: { locale: Locale
       <dl className="grid grid-cols-2 border-t border-l border-border lg:grid-cols-4">
         {tiles.map(({ icon: Icon, label, value, note }) => (
           <div key={label} className="flex flex-col gap-1 border-r border-b border-border p-4 sm:p-5">
-            <dt className="flex items-center gap-2 text-caption text-muted-foreground uppercase">
+            <dt className="flex items-center gap-2 text-caption text-muted-foreground">
               <Icon className="size-3.5" aria-hidden="true" />
               {label}
             </dt>
@@ -50,7 +50,7 @@ export function PublicProfileView({ locale, profile, summary }: { locale: Locale
       </dl>
 
       <section aria-labelledby="activity-title">
-        <h2 id="activity-title" className="text-label text-foreground uppercase">
+        <h2 id="activity-title" className="text-subhead text-foreground">
           {text.activity}
         </h2>
         <ol className="mt-3 grid grid-cols-14 gap-1" aria-label={text.activity}>
@@ -68,7 +68,7 @@ export function PublicProfileView({ locale, profile, summary }: { locale: Locale
       </section>
 
       <section aria-labelledby="stages-title">
-        <h2 id="stages-title" className="text-label text-foreground uppercase">
+        <h2 id="stages-title" className="text-subhead text-foreground">
           {text.stageList}
         </h2>
         <ul className="mt-3 divide-y divide-border border-y border-border">

@@ -86,7 +86,7 @@ export function CommentsPanel({ locale, actor }: { locale: Locale; actor: Actor 
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2" role="tablist">
         {(Object.keys(text.filters) as Filter[]).map((item) => (
-          <button key={item} type="button" role="tab" aria-selected={item === filter} onClick={() => setFilter(item)} className={cn("h-9 cursor-pointer px-3.5 text-sm font-medium transition-colors", item === filter ? "bg-primary-light text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}>
+          <button key={item} type="button" role="tab" aria-selected={item === filter} onClick={() => setFilter(item)} className={cn("h-9 cursor-pointer px-3.5 text-ui font-medium transition-colors", item === filter ? "bg-primary-light text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}>
             {text.filters[item]}
           </button>
         ))}
@@ -161,8 +161,8 @@ function Queue({ locale, actor, filter }: { locale: Locale; actor: Actor; filter
 
   return (
     <>
-      {list.error && <p className="text-sm text-destructive">{list.error}</p>}
-      {list.items?.length === 0 && <p className="border border-border bg-card p-8 text-center text-sm text-muted-foreground">{text.emptyQueue}</p>}
+      {list.error && <p className="text-ui text-destructive">{list.error}</p>}
+      {list.items?.length === 0 && <p className="border border-border bg-card p-8 text-center text-ui text-muted-foreground">{text.emptyQueue}</p>}
       {list.items && list.items.length > 0 && (
         <ul className="divide-y divide-border border-y border-border">
           {list.items.map((item) => {
@@ -240,8 +240,8 @@ function BanList({ locale, actor }: { locale: Locale; actor: Actor }) {
 
   return (
     <>
-      {list.error && <p className="text-sm text-destructive">{list.error}</p>}
-      {list.items?.length === 0 && <p className="border border-border bg-card p-8 text-center text-sm text-muted-foreground">{text.emptyBans}</p>}
+      {list.error && <p className="text-ui text-destructive">{list.error}</p>}
+      {list.items?.length === 0 && <p className="border border-border bg-card p-8 text-center text-ui text-muted-foreground">{text.emptyBans}</p>}
       {list.items && list.items.length > 0 && (
         <ul className="divide-y divide-border border-y border-border">
           {list.items.map((item) => (
