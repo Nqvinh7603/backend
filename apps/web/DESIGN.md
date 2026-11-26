@@ -4,13 +4,15 @@
 
 ## Brief
 - **Sản phẩm:** nền tảng ôn phỏng vấn Java backend, công khai phần đọc, đăng nhập Google để lưu tiến độ và mở phần luyện (người dùng nói).
-- **Cho ai:** người học backend từ Junior tới Senior, mở hằng ngày, chủ yếu đọc và luyện (đoán từ nội dung).
+- **Cho ai:** lập trình viên Java chuẩn bị phỏng vấn backend, mở hằng ngày, chủ yếu đọc và luyện (đoán từ nội dung).
 - **Việc chính:** đọc bài theo lộ trình; luyện câu hỏi phỏng vấn (đọc, ôn lại, phỏng vấn thử); chạy mô phỏng hệ thống; tự tay làm bài tập MiniWallet.
 - **Khác biệt:** mô phỏng hệ thống chạy thật (request qua gateway, cache, DB, Kafka) và bài rút từ dự án thật của tác giả.
 
 ## Brand: SteelReed (chủ dự án chốt 26/11/2026)
-- **Tên:** SteelReed (vi và en như nhau; trước là "Sổ ôn Backend" / "Backend Notebook"). Nghĩa: steel = nền vững; reed ≈ read, cọng sậy uốn mà không gãy. Tên miền chưa đổi (việc sau: steelreed.com).
-- **Tagline:** EN "Read your way to a steel-solid backend." / VI "Đọc đến đâu, chắc đến đó."
+- **Tên:** SteelReed (vi và en như nhau; trước là "Sổ ôn Backend" / "Backend Notebook"). Nghĩa: steel = nền vững; reed ≈ read, cọng sậy uốn mà không gãy. Tên miền https://steelreed.com.
+- **Tagline:** EN "Read your way to a steel-solid backend." / VI "Đọc đến đâu, chắc đến đó." Hiện ở dải trái màn đăng nhập, mô tả manifest và mô tả mặc định (meta, og) (`web.tagline` trong `lib/i18n.ts`).
+- **Thông điệp chính** (chủ dự án chốt 26/11/2026, tên trang + câu dẫn của Hôm nay, `features/home/strings.ts`): VI "Hiểu tận gốc Java backend. Trả lời phỏng vấn tự tin." / EN "Understand Java backend at the root. Answer interviews with confidence."; câu dẫn mang số câu phỏng vấn đếm lúc build. Không dùng sáo ngữ "từ Junior tới Senior" trong tiêu đề, câu dẫn, mô tả (cấp độ vẫn là bộ lọc, nhãn trong tính năng).
+- **Thương hiệu trước, tác giả kín đáo:** không khối tác giả ở sidebar; link "Giới thiệu / About" ở chân trang cạnh Điều khoản, Quyền riêng tư; © 2026 SteelReed. Liên hệ: contact@steelreed.com (`profile.links.email`).
 - **Logo "Channel S":** hai thanh thép uốn ghép thành chữ S vuông, khe cắt ở thanh giữa là mối hàn. Lưới 24, vẽ trong 4–20, không nét nào mảnh hơn 2 đơn vị (rõ ở 16px), một màu `currentColor`. Một nguồn path: `LOGO_PATHS` trong `features/brand/logo.tsx`; script chép lại đúng path đó.
 - **Ô logo:** vuông, nền navy phẳng `#1e40af` (tối `#2563eb`), dấu trắng; không gradient, không bóng (`.brand-mark`).
 - **Tài sản tĩnh** (`scripts/build-brand-assets.mjs`): `favicon.svg` (ô bo 6/32), `favicon.ico` (16/32/48), `apple-touch-icon.png`, `icons/icon-192|512.png`, `icons/maskable-512.png` (dấu trong vùng an toàn 80%), `email/logo@2x.png`, `brand/steelreed-lockup(-dark).svg` (chữ "SteelReed" Inter 800 đã đổi thành nét). Trong app tên là chữ Inter thật; ở ảnh tĩnh (bìa, icon) chữ đã đổi thành nét. Email giữ tên là chữ HTML (ảnh bị chặn mặc định ở nhiều ứng dụng thư).
@@ -38,7 +40,7 @@ Chủ dự án: bản cũ "nặc mùi AI", "không tinh giản", muốn "góc c�
   | Class | Cỡ / dòng, độ đậm | Dùng cho |
   | --- | --- | --- |
   | `text-display` | 40/48 700, -0.02em | hero trang hub từ lg: Bài viết (Thư viện, Đọc theo chương), Phỏng vấn (`PageHeader isHub`); phần cuối tô màu nhấn khi có (`accent`) |
-  | `text-title` | 30/38 700, -0.015em | tên trang, tên bài, chương, bài tập, chủ đề, câu hỏi từ sm (trang làm việc: Hôm nay, Lộ trình, Tiến độ, Từ vựng, pháp lý, Về tác giả không lên display); số kết quả phiên ôn |
+  | `text-title` | 30/38 700, -0.015em | tên trang, tên bài, chương, bài tập, chủ đề, câu hỏi từ sm (trang làm việc: Hôm nay, Lộ trình, Tiến độ, Từ vựng, pháp lý, Giới thiệu không lên display); số kết quả phiên ôn |
   | `text-title-sm` | 26/34 700, -0.01em | các tên trang trên ở điện thoại: `text-title-sm sm:text-title` |
   | `text-heading` | 24/32 700, -0.01em | tiêu đề mục trong trang (Dự án, Kinh nghiệm, Cộng đồng, kết thúc phiên) |
   | `text-stat` | 24/32 700 | số lớn trên thẻ, kèm `tabular-nums` |
@@ -101,7 +103,7 @@ Khối "Nhớ nhanh" (tóm tắt đầu bài) là nền nhạt, icon đánh dấ
 | Bài tập | Theo chặng MiniWallet, dòng kẻ, "n/m bước" bên phải; trang bài: nhiệm vụ, các bước để tick, kết quả phải thấy, thử phá, ba câu agent hỏi | tick lưu ở `labs[slug]` như bản cũ |
 | Phỏng vấn thử | A: thiết lập là một câu | bắt đầu nhanh, đọc là hiểu buổi phỏng vấn |
 | Mô phỏng | B: kiểu debugger | chữ của bước nằm cạnh gói đang chạy |
-| Về tác giả | A: cột danh tính dính trái | CV, GitHub luôn trong tầm tay |
+| Giới thiệu | Đổi 26/11/2026: một cột 52rem nói về SteelReed (là gì, cho ai, năm bước học, khác ở đâu, miễn phí), cuối trang "Người xây dựng" (ảnh nhỏ, tên, vai trò, kinh nghiệm, link CV/GitHub) rồi Nguồn tham khảo | chủ dự án: thương hiệu trước, tác giả kín đáo |
 | Đăng nhập / Đăng ký | B: form một cột bên phải, từ lg thêm dải thương hiệu tĩnh bên trái (đổi 25/11) | chủ dự án thấy sơ đồ + giải thích kỹ thuật thiếu chuyên nghiệp; Google lên đầu, rồi "hoặc", rồi email + mật khẩu |
 | Quản trị | A: tab gạch dưới + bảng phẳng | bảng cần bề ngang |
 | Từ vựng | Đầu trang gọn (tên, một câu, số thuật ngữ và câu mẫu) + ba tab URL: Thuật ngữ `/vocab/` (ô tìm + chọn chặng, dòng kẻ nhóm A–Z, từ lg có dải chữ cái dính để nhảy; mỗi dòng: thuật ngữ đậm + phiên âm bên trái, nghĩa bên phải, tối đa hai câu ví dụ chữ nhạt, "Từ bài: …"), Câu mẫu `/vocab/phrases/` (câu nói nguyên văn nhóm theo chặng, ô vuông màu chặng ở tiêu đề nhóm), Ôn tập `/vocab/practice/` (thẻ Leitner: thuật ngữ → Xem nghĩa → Chưa nhớ / Nhớ, khoá `vocab-<term>` trong `cards`) | rút từ mục từ vựng cuối bài lúc build (`features/vocab/parse.ts`): bài vi là bảng thuật ngữ, bài en là danh sách câu mẫu; thuật ngữ trùng gộp theo slug. Cả bộ là JSON tĩnh `/vocab/data/` tải phía trình duyệt, trang chỉ nhận số đếm; công khai như bài viết |
@@ -114,7 +116,7 @@ Khối "Nhớ nhanh" (tóm tắt đầu bài) là nền nhạt, icon đánh dấ
 - Luồng: /login → /forgot-password (202 trung tính) → thư → /reset-password/?token= (204 xong, 410 xin liên kết mới); /signup → 202 "kiểm tra hộp thư" → thư → /?login=verified (băng xanh ở trang chủ).
 
 ## Màn đã dựng
-Trang chủ, Lộ trình, Bài viết, Thư viện (lọc trên URL), Sách tóm tắt + chương, Ôn thẻ (Leitner), Phỏng vấn thử, Mô phỏng hệ thống (12 luồng), Về tác giả, Đăng nhập / Đăng ký / Quên và đặt lại mật khẩu, Quản trị (người dùng, lời mời, đóng góp, vai trò, bản tin, cài đặt, nhật ký), Nhận lời mời, Hủy nhận email (/unsubscribe), Từ vựng (thuật ngữ, câu mẫu, ôn thẻ), Điều khoản sử dụng (/terms) và Quyền riêng tư (/privacy): công khai, dựng sẵn, nội dung ở `features/legal/content.ts` (viết theo đúng những gì code làm; đổi cookie, bảng hay thời hạn lưu thì sửa trang và ngày cập nhật), link ở chân trang. Còn giữ chỗ (dùng `ComingSoon`): Dự án MiniWallet, Tiến độ, Đã lưu.
+Trang chủ, Lộ trình, Bài viết, Thư viện (lọc trên URL), Sách tóm tắt + chương, Ôn thẻ (Leitner), Phỏng vấn thử, Mô phỏng hệ thống (12 luồng), Giới thiệu, Đăng nhập / Đăng ký / Quên và đặt lại mật khẩu, Quản trị (người dùng, lời mời, đóng góp, vai trò, bản tin, cài đặt, nhật ký), Nhận lời mời, Hủy nhận email (/unsubscribe), Từ vựng (thuật ngữ, câu mẫu, ôn thẻ), Điều khoản sử dụng (/terms) và Quyền riêng tư (/privacy): công khai, dựng sẵn, nội dung ở `features/legal/content.ts` (viết theo đúng những gì code làm; đổi cookie, bảng hay thời hạn lưu thì sửa trang và ngày cập nhật), link ở chân trang. Còn giữ chỗ (dùng `ComingSoon`): Dự án MiniWallet, Tiến độ, Đã lưu.
 
 ## Email
 - Spring Boot dựng mọi thư từ một layout (`apps/api/src/main/resources/templates/mail/`): bảng 600px, CSS inline, logo PNG `public/email/logo@2x.png`, một nút navy góc vuông (ô bảng, không VML), link dự phòng, chân thư nói vì sao nhận thư. Có `color-scheme` + `prefers-color-scheme` cho Apple Mail/Outlook.com; Gmail tự đảo màu.
@@ -122,8 +124,8 @@ Trang chủ, Lộ trình, Bài viết, Thư viện (lọc trên URL), Sách tóm
 - Ô "Nhận email khi có bài mới" luôn bỏ trống mặc định (đăng ký, nhận lời mời, /me).
 
 ## SEO và tên miền (26/11/2026)
-- **Một biến cho tên miền:** `SITE_URL` (mặc định `https://backend.vinhnq.com`), đọc trong `src/lib/seo.ts` lúc `next build`. Mọi URL tuyệt đối (canonical, hreflang, og:url, og:image, JSON-LD, sitemap, robots, link chia sẻ, tên miền trong trang Quyền riêng tư) dựng từ đây. Đổi tên miền = đặt `SITE_URL` lúc build rồi build lại (CI: workflow platform, hiện `https://steelreed.com`, biến repo `SITE_URL` ghi đè được; Docker: `--build-arg SITE_URL=…`); đổi lúc chạy không có tác dụng vì trang dựng sẵn.
+- **Một biến cho tên miền:** `SITE_URL` (mặc định `https://steelreed.com`), đọc trong `src/lib/seo.ts` lúc `next build`. Mọi URL tuyệt đối (canonical, hreflang, og:url, og:image, JSON-LD, sitemap, robots, link chia sẻ, tên miền trong trang Quyền riêng tư) dựng từ đây. Đổi tên miền = đặt `SITE_URL` lúc build rồi build lại (CI: workflow platform, hiện `https://steelreed.com`, biến repo `SITE_URL` ghi đè được; Docker: `--build-arg SITE_URL=…`); đổi lúc chạy không có tác dụng vì trang dựng sẵn.
 - **Trang công khai** khai metadata bằng `pageMetadata()` (lib/seo.ts): title theo mẫu `%s · Tên site` (trang chủ dùng tiêu đề riêng), mô tả ≤ 160 ký tự, canonical, hreflang vi/en/x-default (x-default = bản tiếng Việt), og:locale + og:locale:alternate, ảnh 1200×630 PNG (bìa bài, hoặc `covers/og/<lang>/_site.png`), Twitter `summary_large_image`.
-- **JSON-LD** (lib/structured-data.ts, in bằng `<JsonLd>`): TechArticle + BreadcrumbList ở bài, WebSite + SearchAction (`/posts/?q=`) ở trang chủ, Person ở Về tác giả, DefinedTermSet ở Từ vựng.
+- **JSON-LD** (lib/structured-data.ts, in bằng `<JsonLd>`): TechArticle + BreadcrumbList ở bài, WebSite + SearchAction (`/posts/?q=`) ở trang chủ, Person ở Giới thiệu (tác giả bài vẫn là Person, nhà phát hành `publisher` của bài và WebSite là Organization "SteelReed" kèm logo `icons/icon-512.png`), DefinedTermSet ở Từ vựng.
 - **Ai được lập chỉ mục:** `isIndexable()` trong `features/access/gate.ts` (bỏ mục cần đăng nhập, màn xác thực, `NOINDEX_PREFIXES`). Sitemap và robots.txt cùng đọc danh sách ở đó.
 - **Sitemap dạng chỉ mục:** `/sitemap.xml` liệt kê `/sitemaps/<nguồn>-<lang>-<n>.xml`, mỗi file tối đa 5.000 URL. Nguồn (bài viết, từ vựng, phỏng vấn, phần học, trang tĩnh) ở `features/seo/server/sources.ts`, đọc từ dữ liệu; mục cần đăng nhập tự bị lọc, mở khoá là tự vào sitemap. Trang tĩnh mới dưới `app/[lang]` mà công khai phải có trong menu, LEGAL_PATHS hoặc tab Từ vựng, không thì `static-pages.test.ts` báo.

@@ -18,7 +18,7 @@ const post = {
   tags: ["redis", "cache"],
   image: "/covers/og/en/redis-cache.png",
   author: "Nguyen Quang Vinh",
-  siteName: "Backend Notebook",
+  siteName: "SteelReed",
 };
 
 describe("JSON-LD bài viết", () => {
@@ -37,6 +37,8 @@ describe("JSON-LD bài viết", () => {
     expect(data.image.url).toBe(`${SITE_URL}/covers/og/en/redis-cache.png`);
     expect(data.author).toMatchObject({ "@type": "Person", name: post.author });
     expect(absolute(data.author.url)).toBe(true);
+    expect(data.publisher).toMatchObject({ "@type": "Organization", name: "SteelReed", url: `${SITE_URL}/` });
+    expect(data.publisher.logo).toMatchObject({ "@type": "ImageObject", url: `${SITE_URL}/icons/icon-512.png`, width: 512, height: 512 });
     expect(data.keywords).toBe("redis, cache");
   });
 
@@ -65,8 +67,10 @@ describe("JSON-LD khác", () => {
   });
 
   it("Given trang chủ, When dựng WebSite, Then có SearchAction với biến search_term_string khớp query-input", () => {
-    const data = ld(websiteJsonLd("vi", { name: "Sổ ôn Backend", description: "Mô tả", author: "Nguyễn Quang Vinh" }));
+    const data = ld(websiteJsonLd("vi", { name: "SteelReed", description: "Mô tả" }));
     expect(data["@type"]).toBe("WebSite");
+    expect(data.name).toBe("SteelReed");
+    expect(data.publisher).toMatchObject({ "@type": "Organization", name: "SteelReed" });
     expect(data.url).toBe(`${SITE_URL}/`);
     expect(data.potentialAction["@type"]).toBe("SearchAction");
     expect(data.potentialAction.target.urlTemplate).toBe(`${SITE_URL}/posts/?q={search_term_string}`);

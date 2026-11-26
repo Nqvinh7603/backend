@@ -11,7 +11,22 @@ const CONTEXT = "https://schema.org";
 export const ids = {
   website: (locale: Locale) => `${absoluteUrl(localePath(locale, "/"))}#website`,
   author: () => `${SITE_URL}/about/#person`,
+  organization: () => `${SITE_URL}/#organization`,
 };
+
+// Logo vuông PNG cho Organization (Google cần ảnh raster, cạnh ≥ 112px).
+export const ORGANIZATION_LOGO = { path: "/icons/icon-512.png", size: 512 };
+
+// Nhà phát hành là thương hiệu SteelReed (tên site), không phải cá nhân tác giả.
+export function organization(name: string): Thing {
+  return {
+    "@type": "Organization",
+    "@id": ids.organization(),
+    name,
+    url: `${SITE_URL}/`,
+    logo: { "@type": "ImageObject", url: absoluteUrl(ORGANIZATION_LOGO.path), width: ORGANIZATION_LOGO.size, height: ORGANIZATION_LOGO.size },
+  };
+}
 
 export type Author = { name: string; jobTitle?: string; image?: string; sameAs?: string[]; description?: string };
 
@@ -29,8 +44,8 @@ export function personJsonLd(locale: Locale, author: Author): Thing {
   };
 }
 
-// Trang chủ: WebSite kèm SearchAction (ô tìm của Thư viện đọc ?q=).
-export function websiteJsonLd(locale: Locale, site: { name: string; description: string; author: string }): Thing {
+// Trang chủ: WebSite (tên SteelReed, nhà phát hành là Organization) kèm SearchAction (ô tìm của Thư viện đọc ?q=).
+export function websiteJsonLd(locale: Locale, site: { name: string; description: string }): Thing {
   return {
     "@context": CONTEXT,
     "@type": "WebSite",
@@ -39,7 +54,7 @@ export function websiteJsonLd(locale: Locale, site: { name: string; description:
     name: site.name,
     description: clampDescription(site.description),
     inLanguage: LANGUAGE_TAGS[locale],
-    author: { "@type": "Person", "@id": ids.author(), name: site.author },
+    publisher: organization(site.name),
     potentialAction: {
       "@type": "SearchAction",
       target: { "@type": "EntryPoint", urlTemplate: `${absoluteUrl(localePath(locale, "/posts/"))}?q={search_term_string}` },
@@ -78,7 +93,7 @@ export function articleJsonLd(post: ArticleInput): Thing {
     inLanguage: LANGUAGE_TAGS[post.locale],
     ...(post.tags.length > 0 && { keywords: post.tags.join(", ") }),
     author: { "@type": "Person", "@id": ids.author(), name: post.author, url: absoluteUrl(localePath(post.locale, "/about/")) },
-    publisher: { "@type": "Person", "@id": ids.author(), name: post.author },
+    publisher: organization(post.siteName),
     isPartOf: { "@type": "WebSite", "@id": ids.website(post.locale), name: post.siteName, url: absoluteUrl(localePath(post.locale, "/")) },
   };
 }

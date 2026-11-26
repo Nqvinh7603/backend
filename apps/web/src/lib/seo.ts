@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { localePath, locales, type Locale } from "./i18n";
 
 // Địa chỉ công khai của site, MỘT chỗ duy nhất: canonical, hreflang, og:url, og:image, sitemap, robots, JSON-LD, link chia sẻ
-// đều dựng từ đây. Đổi tên miền (vd. sang https://steelreed.com) = đặt biến môi trường SITE_URL lúc `next build`
+// đều dựng từ đây. Đổi tên miền = đặt biến môi trường SITE_URL lúc `next build`
 // (CI: biến repo `SITE_URL`, Docker: `--build-arg SITE_URL=…`). Trang dựng sẵn lúc build, nên đổi lúc chạy không có tác dụng.
-const DEFAULT_SITE_URL = "https://backend.vinhnq.com";
+const DEFAULT_SITE_URL = "https://steelreed.com";
 export const SITE_URL = normalizeOrigin(process.env.SITE_URL || DEFAULT_SITE_URL);
-// Tên miền trần (không giao thức), cho chữ hiển thị như "Sổ ôn Backend (backend.vinhnq.com)".
+// Tên miền trần (không giao thức), cho chữ hiển thị như "SteelReed (steelreed.com)".
 export const SITE_HOST = new URL(SITE_URL).host;
 
 export function normalizeOrigin(value: string) {

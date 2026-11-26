@@ -1,4 +1,4 @@
-# backend.vinhnq.com — SteelReed
+# SteelReed (steelreed.com)
 
 Sổ tay kỹ thuật cá nhân. Astro trên Cloudflare Workers.
 

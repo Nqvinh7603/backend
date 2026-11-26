@@ -10,7 +10,7 @@ export type LegalKind = "terms" | "privacy";
 export type LegalDoc = { title: string; lead: string; updated: string; body: string };
 
 export const LEGAL_PATHS: Record<LegalKind, string> = { terms: "/terms/", privacy: "/privacy/" };
-// Địa chỉ liên hệ công khai ở trang Về tác giả: xin xoá tài khoản, bản sao dữ liệu, câu hỏi về điều khoản.
+// Địa chỉ liên hệ công khai ở trang Giới thiệu: xin xoá tài khoản, bản sao dữ liệu, câu hỏi về điều khoản.
 export const CONTACT_EMAIL = profile.links.email;
 
 // Tên site theo ngôn ngữ (bản tiếng Anh không mang tên tiếng Việt).
@@ -24,7 +24,7 @@ ${SITE_NAME.vi} (${SITE_HOST}) là site ôn phỏng vấn Java backend, miễn p
 
 ## Khi bạn chỉ đọc
 
-- Đọc bài viết, thư viện và trang tác giả không cần tài khoản.
+- Đọc bài viết, thư viện và trang Giới thiệu không cần tài khoản.
 - Site không dùng công cụ phân tích hay thống kê lượt xem, không quảng cáo, không gắn mã theo dõi của bên thứ ba.
 - Tiến độ (bài đã đọc, thẻ ôn, mục đã lưu…) nằm trong trình duyệt của bạn, ở localStorage với khoá \`vinhnq-progress\`. Khi chưa đăng nhập, dữ liệu này không rời máy bạn.
 - Để chống lạm dụng, máy chủ đếm số trang mỗi địa chỉ IP xem trong 10 phút. Bộ đếm chỉ nằm trong bộ nhớ, không ghi xuống đĩa.
@@ -104,7 +104,7 @@ ${SITE_NAME.en} (${SITE_HOST}) is a free Java backend interview-prep site run by
 
 ## When you only read
 
-- Posts, the library and the author page need no account.
+- Posts, the library and the About page need no account.
 - The site uses no analytics or page-view tracking, no ads and no third-party tracking code.
 - Your progress (posts read, review cards, saved items…) lives in your browser, in localStorage under the key \`vinhnq-progress\`. While you are signed out, it never leaves your device.
 - To prevent abuse, the server counts how many pages each IP address views in a 10-minute window. The counter lives in memory only and is never written to disk.

@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "SteelReed",
     short_name: "SteelReed",
-    description: "Ôn phỏng vấn Java backend mỗi ngày: lộ trình, bài viết, câu hỏi phỏng vấn, mô phỏng và bài tập.",
+    description: "Đọc đến đâu, chắc đến đó.",
     lang: "vi",
     id: "/",
     start_url: "/",

@@ -16,17 +16,16 @@ import { getStrings, isLocale, localePath } from "@/lib/i18n";
 import { pageMetadata } from "@/lib/seo";
 import { websiteJsonLd } from "@/lib/structured-data";
 import { JsonLd } from "@/components/json-ld";
-import { profile } from "@/features/about/profile";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
   const { lang } = await params;
   if (!isLocale(lang)) return {};
   const strings = getStrings(lang);
   // Trang chủ: tên site + việc site làm (không theo mẫu "%s · Tên site"), mô tả là câu dẫn của Hôm nay.
-  return pageMetadata({ locale: lang, path: "/", title: `${strings.siteTitle} · ${strings.web.hero.eyebrow}`, absoluteTitle: true, description: todayStrings(lang).lead, siteName: strings.siteTitle });
+  return pageMetadata({ locale: lang, path: "/", title: `${strings.siteTitle} · ${strings.web.hero.eyebrow}`, absoluteTitle: true, description: todayStrings(lang).lead(await interviewTotal(lang)), siteName: strings.siteTitle });
 }
 
-// Hôm nay: một bảng ba việc (đọc tiếp, câu cần ôn, bước bài tập hôm nay), không có gì khác.
+// Hôm nay: thông điệp chính của site (tên trang + câu dẫn) rồi một bảng ba việc (đọc tiếp, câu cần ôn, bước bài tập hôm nay), không có gì khác.
 export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -34,14 +33,15 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const [posts, labs, questionTotal] = await Promise.all([getPosts(lang), getAllLabs(lang), interviewTotal(lang)]);
   const postTitles = Object.fromEntries(posts.map((post) => [post.slug, post.title]));
   const web = getStrings(lang).web;
+  const lead = text.lead(questionTotal);
 
   return (
     <PageBody className="max-w-[52rem]">
-      <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: text.lead, author: profile.name[lang] })} />
+      <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: lead })} />
       <Suspense>
         <VerifiedNotice message={authStrings(lang).verified} dismissLabel={authStrings(lang).dismiss} />
       </Suspense>
-      <PageHeader title={text.title} lead={text.lead} />
+      <PageHeader title={text.title} lead={lead} />
       <TodayBoard locale={lang} postTitles={postTitles} labs={labs.map((lab) => ({ slug: lab.slug, title: lab.title, steps: lab.steps }))} questionTotal={questionTotal} />
       <section className="mt-12" aria-labelledby="latest-posts">
         <div className="flex items-baseline justify-between gap-4">

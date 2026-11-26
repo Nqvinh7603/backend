@@ -30,10 +30,10 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
   return {
     metadataBase: new URL(SITE_URL),
     // Mặc định cho trang không tự khai báo (trang công khai dùng pageMetadata trong lib/seo.ts, khai báo đủ bộ).
-    openGraph: { siteName: strings.siteTitle, type: "website", locale: OG_LOCALES[lang], alternateLocale: [OG_LOCALES[lang === "vi" ? "en" : "vi"]], images: [{ url: absoluteUrl(siteOgImage(lang)), width: 1200, height: 630, type: "image/png" }] },
+    openGraph: { siteName: strings.siteTitle, description: strings.web.tagline, type: "website", locale: OG_LOCALES[lang], alternateLocale: [OG_LOCALES[lang === "vi" ? "en" : "vi"]], images: [{ url: absoluteUrl(siteOgImage(lang)), width: 1200, height: 630, type: "image/png" }] },
     twitter: { card: "summary_large_image" },
     title: { default: strings.siteTitle, template: `%s · ${strings.siteTitle}` },
-    description: strings.siteDescription,
+    description: strings.web.tagline,
     icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/favicon.svg", type: "image/svg+xml" }], apple: "/apple-touch-icon.png" },
     manifest: "/manifest.webmanifest",
   };

@@ -5,10 +5,10 @@ const strings = {
   vi: {
     hub: {
       title: "Phỏng vấn",
-      lead: "Bộ câu hỏi phỏng vấn Java backend theo chủ đề, từ Junior tới Senior. Mỗi câu có trả lời ngắn, giải thích sâu và mẹo trả lời.",
+      lead: "Câu hỏi phỏng vấn Java backend chia theo chủ đề. Mỗi câu có trả lời ngắn, giải thích sâu và mẹo trả lời.",
       pill: "Luyện phỏng vấn",
       heroTitle: ["Ôn tập", "Phỏng vấn"] as [string, string],
-      heroLead: "Bộ câu hỏi phỏng vấn Java backend từ Junior tới Senior, chia theo chủ đề. Mỗi câu có câu trả lời ngắn để nói trong 30 giây, phần giải thích sâu và mẹo trả lời khi bị hỏi vặn.",
+      heroLead: "Câu hỏi phỏng vấn Java backend chia theo chủ đề. Mỗi câu có câu trả lời ngắn nói gọn trong 30 giây, phần giải thích sâu và mẹo đỡ câu hỏi vặn.",
       stats: { questions: "câu hỏi", topics: "chủ đề", levels: "cấp độ" },
       search: "Tìm chủ đề hoặc câu hỏi…",
       questionsLabel: "câu hỏi",
@@ -118,10 +118,10 @@ const strings = {
   en: {
     hub: {
       title: "Interview",
-      lead: "Java backend interview questions by topic, from Junior to Senior. Each comes with a short answer, a deep dive, and tips.",
+      lead: "Java backend interview questions, grouped by topic. Each comes with a short answer, a deep dive, and tips.",
       pill: "Interview practice",
       heroTitle: ["Interview", "Prep"] as [string, string],
-      heroLead: "Java backend interview questions from Junior to Senior, split by topic. Every question has a 30-second answer, a deep dive, and tips for the follow-ups.",
+      heroLead: "Java backend interview questions, grouped by topic. Every question has a 30-second answer, a deep dive, and tips for the follow-ups.",
       stats: { questions: "questions", topics: "topics", levels: "levels" },
       search: "Search topics or questions…",
       questionsLabel: "questions",

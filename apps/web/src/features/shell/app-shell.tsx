@@ -3,7 +3,6 @@
 import { ArrowLeft, ChevronDown, Ellipsis, LockKeyhole, LogIn, Menu, PanelLeft } from "lucide-react";
 import { isGated } from "@/features/access/gate";
 import { MemberLink } from "@/features/access/member-link";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
@@ -33,9 +32,10 @@ function subscribeSidebarAttribute(onChange: () => void) {
   return () => observer.disconnect();
 }
 const COPYRIGHT: Record<Locale, string> = {
-  vi: "© 2026 Nguyễn Quang Vinh. Nội dung thuộc bản quyền tác giả; khi trích dẫn, xin ghi nguồn kèm liên kết.",
-  en: "© 2026 Nguyen Quang Vinh. All rights reserved; when quoting, please credit and link to the source.",
+  vi: "© 2026 SteelReed. Khi trích dẫn nội dung, xin ghi nguồn SteelReed kèm liên kết.",
+  en: "© 2026 SteelReed. When quoting, please credit SteelReed and link to the source.",
 };
+const FOOTER_NAV: Record<Locale, string> = { vi: "Liên kết chân trang", en: "Footer links" };
 const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
 // Khung app "bản vẽ kỹ thuật": sidebar cùng nền với trang, ngăn bằng một đường kẻ tóc (thu gọn được từ lg),
@@ -82,7 +82,6 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
         <nav className="flex-1 overflow-y-auto px-3 py-3">
           <SidebarGroups groups={groups} current={current} labels={labels} />
         </nav>
-        <AboutLink locale={locale} label={labels.menu.about} isActive={pathname.startsWith("/about")} />
       </aside>
 
       <Sheet open={isDrawerOpen} onOpenChange={setDrawerOpen}>
@@ -95,9 +94,6 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
           <nav className="overflow-y-auto px-3 py-3" onClick={(event) => (event.target as HTMLElement).closest("a") && setDrawerOpen(false)}>
             <SidebarGroups groups={groups} current={current} labels={labels} />
           </nav>
-          <div className="mt-auto" onClick={() => setDrawerOpen(false)}>
-            <AboutLink locale={locale} label={labels.menu.about} isActive={pathname.startsWith("/about")} />
-          </div>
         </SheetContent>
       </Sheet>
 
@@ -122,7 +118,10 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
         </main>
         <footer className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-border px-4 py-5 pb-24 text-meta text-muted-foreground sm:px-8 lg:pb-5">
           <p className="min-w-0 flex-1 basis-80">{COPYRIGHT[locale]}</p>
-          <nav aria-label={legalLabels(locale).nav} className="flex gap-4">
+          <nav aria-label={FOOTER_NAV[locale]} className="flex gap-4">
+            <Link href={localePath(locale, "/about/")} aria-current={pathname.startsWith("/about") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
+              {labels.menu.about}
+            </Link>
             <Link href={localePath(locale, LEGAL_PATHS.terms)} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {legalLabels(locale).terms}
             </Link>
@@ -232,23 +231,6 @@ function SidebarLink({ item, isActive, isLocked }: { item: NavItem; isActive: bo
       <span className="shell-text flex-1 truncate">{item.label}</span>
       {isLocked && <LockKeyhole className="shell-text size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
     </MemberLink>
-  );
-}
-
-// Chân sidebar: lối vào trang tác giả, có ảnh đại diện cho người đọc biết ai viết.
-function AboutLink({ locale, label, isActive }: { locale: Locale; label: string; isActive: boolean }) {
-  return (
-    <div className="shrink-0 border-t border-border p-3">
-      <Link
-        href={locale === "vi" ? "/about/" : "/en/about/"}
-        aria-current={isActive ? "page" : undefined}
-        title={label}
-        className={cn("flex h-10 items-center gap-3 px-2 text-nav transition-colors", isActive ? "bg-primary-light font-medium text-sidebar-accent-foreground" : "text-nav-foreground hover:bg-item-hover hover:text-foreground")}
-      >
-        <Image src="/about/avatar.webp" alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
-        <span className="shell-text truncate">{label}</span>
-      </Link>
-    </div>
   );
 }
 
