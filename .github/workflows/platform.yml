@@ -73,6 +73,10 @@ jobs:
       # Bìa bài viết (public/covers, ~20 s) vẽ lại ở mỗi lần chạy, PR lẫn main: bài mới không cần commit bìa mà image
       # vẫn có bìa (bước đóng gói chép public/ sau build). Test covers-present chạy sau bước này để chắc mọi bài đều có bìa.
       - run: node scripts/build-post-covers.mjs
+      # Sơ đồ Mermaid vẽ sẵn thành SVG (public/diagrams, đã commit; khoá theo nội dung). Thường mọi sơ đồ đã có file
+      # nên bước này chỉ kiểm (~2 s, không mở trình duyệt); có sơ đồ mới chưa commit thì cài Chromium và vẽ (~30 s).
+      # Test diagrams-present chạy sau bước này để chắc mọi sơ đồ đều có SVG.
+      - run: node scripts/build-diagrams.mjs --check || (npx playwright install --with-deps --only-shell chromium && node scripts/build-diagrams.mjs)
       - run: npm run typecheck
       - run: npm run check:arch
       - run: npm run test --if-present

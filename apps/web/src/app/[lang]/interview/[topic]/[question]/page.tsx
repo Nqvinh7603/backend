@@ -9,7 +9,6 @@ import { getInterviewTopics, getQuestionPage, getTopic, questionHref } from "@/f
 import { interviewStrings } from "@/features/interview/strings";
 import { SaveButton } from "@/features/me/save-button";
 import { LevelMeter } from "@/features/posts/components/level-meter";
-import { MermaidDiagrams } from "@/features/posts/components/mermaid-diagrams";
 import { ShareButton } from "@/features/share/share-button";
 import { isLocale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
@@ -136,7 +135,6 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
           )}
         </nav>
       </article>
-      <MermaidDiagrams />
     </ReaderLayout>
   );
 }
