@@ -1,7 +1,8 @@
 "use client";
 
 import { Ban, RotateCcw, Trash2, UserCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api } from "@/features/api/client";
 import { CommentMarkdown } from "@/features/comments/markdown";
@@ -9,6 +10,8 @@ import { relativeTime } from "@/features/comments/strings";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { canModerateAuthor, type Actor } from "./rbac";
+import { ListState } from "./pro-panel";
+import { useCursorList } from "./use-cursor-list";
 import { errorMessage } from "./use-resource";
 
 type Filter = "REPORTED" | "HIDDEN" | "BANS";
@@ -26,7 +29,6 @@ type QueueItem = {
   createdAt: string;
 };
 type BanItem = { userId: number; name?: string; email?: string; reason?: string; createdAt: string };
-type CursorPage<T> = { items: T[]; nextCursor?: string | null };
 
 const strings = {
   vi: {
@@ -42,6 +44,7 @@ const strings = {
     banReason: "Lý do chặn (không bắt buộc)",
     confirmDelete: "Xoá bình luận này?",
     emptyQueue: "Không có bình luận nào cần xem.",
+    done: "Đã xử lý.",
     emptyBans: "Chưa chặn ai.",
     more: "Xem thêm",
     open: "Mở",
@@ -61,6 +64,7 @@ const strings = {
     banReason: "Ban reason (optional)",
     confirmDelete: "Delete this comment?",
     emptyQueue: "Nothing to review.",
+    done: "Done.",
     emptyBans: "Nobody is banned.",
     more: "Show more",
     open: "Open",
@@ -96,46 +100,6 @@ export function CommentsPanel({ locale, actor }: { locale: Locale; actor: Actor 
   );
 }
 
-// Danh sách phân trang con trỏ: trang đầu tải khi mở (setState chỉ trong callback của promise), "Xem thêm" nối tiếp.
-function useCursorList<T>(path: (cursor: string | null) => string) {
-  const first = path(null);
-  const [items, setItems] = useState<T[] | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setLoading] = useState(false);
-
-  useEffect(() => {
-    let isCancelled = false;
-    api<CursorPage<T>>(first).then(
-      (page) => {
-        if (isCancelled) return;
-        setItems(page.items);
-        setCursor(page.nextCursor ?? null);
-      },
-      (cause: unknown) => !isCancelled && setError(errorMessage(cause)),
-    );
-    return () => {
-      isCancelled = true;
-    };
-  }, [first]);
-
-  async function more() {
-    if (!cursor) return;
-    setLoading(true);
-    try {
-      const page = await api<CursorPage<T>>(path(cursor));
-      setItems((previous) => [...(previous ?? []), ...page.items]);
-      setCursor(page.nextCursor ?? null);
-      setError(null);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setLoading(false);
-    }
-  }
-  return { items, cursor, error, setError, isLoading, more, setItems };
-}
-
 function Queue({ locale, actor, filter }: { locale: Locale; actor: Actor; filter: "REPORTED" | "HIDDEN" }) {
   const text = strings[locale];
   const list = useCursorList<QueueItem>((cursor) => `/admin/comments?filter=${filter}${cursor ? `&cursor=${cursor}` : ""}`);
@@ -151,18 +115,19 @@ function Queue({ locale, actor, filter }: { locale: Locale; actor: Actor; filter
         const reason = window.prompt(text.banReason) ?? undefined;
         await api(`/admin/comment-bans/${item.author.id}`, { method: "PUT", body: { reason } });
         list.setItems((items) => items?.map((entry) => (entry.author.id === item.author.id ? { ...entry, author: { ...entry.author, banned: true } } : entry)) ?? null);
+        toast.success(text.done);
         return;
       }
       list.setItems((items) => items?.filter((entry) => entry.id !== item.id) ?? null);
+      toast.success(text.done);
     } catch (cause) {
-      list.setError(errorMessage(cause));
+      toast.error(errorMessage(cause));
     }
   }
 
   return (
     <>
-      {list.error && <p className="text-ui text-destructive">{list.error}</p>}
-      {list.items?.length === 0 && <p className="border border-border bg-card p-8 text-center text-ui text-muted-foreground">{text.emptyQueue}</p>}
+      <ListState locale={locale} onRetry={list.reload} error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyQueue} loading="" />
       {list.items && list.items.length > 0 && (
         <ul className="divide-y divide-border border-y border-border">
           {list.items.map((item) => {
@@ -233,15 +198,15 @@ function BanList({ locale, actor }: { locale: Locale; actor: Actor }) {
     try {
       await api(`/admin/comment-bans/${item.userId}`, { method: "DELETE" });
       list.setItems((items) => items?.filter((entry) => entry.userId !== item.userId) ?? null);
+      toast.success(text.done);
     } catch (cause) {
-      list.setError(errorMessage(cause));
+      toast.error(errorMessage(cause));
     }
   }
 
   return (
     <>
-      {list.error && <p className="text-ui text-destructive">{list.error}</p>}
-      {list.items?.length === 0 && <p className="border border-border bg-card p-8 text-center text-ui text-muted-foreground">{text.emptyBans}</p>}
+      <ListState locale={locale} onRetry={list.reload} error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyBans} loading="" />
       {list.items && list.items.length > 0 && (
         <ul className="divide-y divide-border border-y border-border">
           {list.items.map((item) => (

@@ -27,14 +27,14 @@ export function UserMenu({ labels }: { labels: UserMenuLabels }) {
     <DropdownMenu>
       <DropdownMenuTrigger className="ml-1 cursor-pointer rounded-full">
         <Avatar className="size-9">
-          {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
+          {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />}
           <AvatarFallback>{initials}</AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuLabel className="flex flex-col">
-          <span className="truncate font-medium">{user.name}</span>
-          <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
+          <span className="truncate font-medium" title={user.name ?? undefined}>{user.name}</span>
+          <span className="truncate text-xs font-normal text-muted-foreground" title={user.email}>{user.email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => void signOut()}>

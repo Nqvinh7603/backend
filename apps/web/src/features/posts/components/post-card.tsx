@@ -21,7 +21,7 @@ export function PostCard({ post, locale, priority, className }: { post: CardPost
       <PostCover src={postCoverSrc(locale, post.slug)} priority={priority} className="border-b border-border" />
       <span className="flex flex-1 flex-col p-4 sm:p-5">
         {stage && <StageBadge stageId={stage.id} label={stage.title[locale].replace(/^\d+\.\s*/, "")} />}
-        <span className="mt-3 line-clamp-2 text-item text-foreground underline-offset-4 group-hover:text-primary">{post.title}</span>
+        <span className="mt-3 line-clamp-2 text-item text-foreground underline-offset-4 group-hover:text-primary" title={post.title}>{post.title}</span>
         <span className="mt-1.5 line-clamp-2 text-desc text-muted-foreground">{post.description}</span>
         {post.tags.length > 0 && (
           <span className="mt-3 flex h-4 flex-wrap gap-x-3 overflow-hidden text-tag text-muted-foreground">
@@ -62,7 +62,7 @@ export function PostMini({ post, locale }: { post: Pick<PostMeta, "slug" | "titl
     <Link href={localePath(locale, `/posts/${post.slug}/`)} className="group grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-3 py-3">
       <PostCover src={postCoverSrc(locale, post.slug)} className="border border-border" />
       <span className="min-w-0">
-        <span className="line-clamp-2 text-ui font-bold text-foreground group-hover:text-primary">{post.title}</span>
+        <span className="line-clamp-2 text-ui font-bold text-foreground group-hover:text-primary" title={post.title}>{post.title}</span>
         <span className="mt-1 block text-meta text-muted-foreground tabular-nums">{strings.web.minutes(post.minutes)}</span>
       </span>
     </Link>

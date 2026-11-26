@@ -12,6 +12,7 @@ import { orderedFlows } from "@/features/simulations/layout";
 import { AppShell, type ShellLabels } from "@/features/shell/app-shell";
 import type { SearchItem } from "@/features/shell/search-command";
 import { ThemeProvider } from "@/features/shell/theme-provider";
+import { Toaster } from "@/components/ui/sonner";
 import { getStrings, isLocale, localePath, locales, type Locale } from "@/lib/i18n";
 import { absoluteUrl, OG_LOCALES, siteOgImage, SITE_URL } from "@/lib/seo";
 import "../globals.css";
@@ -72,6 +73,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
           </AppShell>
           <CodeCopy label={strings.web.copyCode} labelId={CODE_COPY_LABEL_ID} />
           <MediaZoom labels={strings.web.zoom} />
+          {/* Thông báo thành công / thất bại của mọi thao tác (polish-checklist.md, mục 4). Đứng trên thanh tab dưới (điện thoại, máy tính bảng). */}
+          <Toaster position="bottom-right" offset={{ bottom: 80 }} mobileOffset={{ bottom: 76 }} closeButton />
         </ThemeProvider>
       </body>
     </html>

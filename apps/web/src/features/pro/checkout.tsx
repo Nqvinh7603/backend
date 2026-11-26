@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/features/api/client";
+import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { CopyField } from "./copy-field";
@@ -15,7 +16,7 @@ import { effectivePrice, formatVnd, type ProOrder } from "./types";
 import { useProStatus } from "./use-pro-status";
 
 const formatDate = (locale: Locale, iso: string, withTime = false) =>
-  new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(new Date(iso));
+  new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(new Date(iso));
 
 // Trang /me/pro: chọn gói → tạo đơn (mã nội dung chuyển khoản riêng, hết hạn sau 24 giờ) → VietQR động (số tiền + nội dung
 // điền sẵn) kèm chủ tài khoản, số tiền, nội dung để chép → "Tôi đã chuyển khoản" → chờ chủ site xác nhận.

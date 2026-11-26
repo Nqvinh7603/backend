@@ -15,6 +15,7 @@ import { DateField, FormDialog, RevokeDialog, TextField, ViewHistoryDialog } fro
 import { dateParam, formatDate, formatVnd, withQuery } from "./pro-format";
 import { proStrings, type ProStrings } from "./pro-strings";
 import { canManagePro, type Actor } from "./rbac";
+import { LoadError, TableSkeleton } from "./list-states";
 import { useCursorList } from "./use-cursor-list";
 import { errorMessage, useResource } from "./use-resource";
 
@@ -75,21 +76,25 @@ function SearchBox({ text, onSearch }: { text: ProStrings; onSearch: (query: str
 export function UserCell({ user }: { user: ProUser }) {
   return (
     <div className="min-w-0">
-      <p className="truncate text-ui font-semibold text-foreground">{user.name ?? user.email}</p>
-      {user.name && <p className="truncate text-meta text-muted-foreground">{user.email}</p>}
+      <p className="truncate text-ui font-semibold text-foreground" title={user.name ?? user.email}>{user.name ?? user.email}</p>
+      {user.name && <p className="truncate text-meta text-muted-foreground" title={user.email}>{user.email}</p>}
     </div>
   );
 }
 
-export function ListState({ error, isEmpty, isLoading, empty, loading }: { error: string | null; isEmpty: boolean; isLoading: boolean; empty: string; loading: string }) {
+// Lỗi có Thử lại, đang tải là khung chờ dạng dòng (list-states.tsx), rỗng là một ô có lời nhắn.
+export function ListState({ locale, error, isEmpty, isLoading, empty, loading, onRetry }: { locale: Locale; error: string | null; isEmpty: boolean; isLoading: boolean; empty: string; loading: string; onRetry?: () => void }) {
   return (
     <>
-      {error && (
-        <p role="alert" className="text-ui text-destructive">
-          {error}
-        </p>
+      {error && <LoadError locale={locale} message={error} onRetry={onRetry} />}
+      {isLoading && !error && (
+        <>
+          <span className="sr-only" role="status">
+            {loading}
+          </span>
+          <TableSkeleton rows={4} />
+        </>
       )}
-      {isLoading && !error && <p className="text-ui text-muted-foreground">{loading}</p>}
       {isEmpty && <p className="border border-border bg-card p-8 text-center text-ui text-muted-foreground">{empty}</p>}
     </>
   );
@@ -117,7 +122,7 @@ function RequestsSection({ locale, actor }: { locale: Locale; actor: Actor }) {
         <FilterButtons items={REQUEST_FILTERS} value={status} onChange={setStatus} label={(item) => text.requestStatus[item]} />
         <SearchBox text={text} onSearch={setQuery} />
       </div>
-      <ListState error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyRequests} loading={text.loading} />
+      <ListState locale={locale} onRetry={list.reload} error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyRequests} loading={text.loading} />
       {list.items && list.items.length > 0 && (
         <ul className="divide-y divide-border border-y border-border">
           {list.items.map((request) => {
@@ -237,7 +242,7 @@ function MembersSection({ locale, actor }: { locale: Locale; actor: Actor }) {
         <Button onClick={() => setDialog({ kind: "grant" })}>{text.grant}</Button>
       </div>
       {notice && <p className="bg-success-bg px-4 py-3 text-ui text-success">{notice}</p>}
-      <ListState error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyMembers} loading={text.loading} />
+      <ListState locale={locale} onRetry={list.reload} error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyMembers} loading={text.loading} />
       {list.items && list.items.length > 0 && (
         <div className="overflow-x-auto border border-border bg-card">
           <Table>
@@ -257,7 +262,7 @@ function MembersSection({ locale, actor }: { locale: Locale; actor: Actor }) {
                   <TableRow key={member.id}>
                     <TableCell className="max-w-72 pl-5">
                       <UserCell user={member.user} />
-                      {member.note && <p className="truncate text-meta text-muted-foreground">“{member.note}”</p>}
+                      {member.note && <p className="truncate text-meta text-muted-foreground" title={member.note}>“{member.note}”</p>}
                     </TableCell>
                     <TableCell className="text-meta tabular-nums">
                       {formatDate(locale, member.startsAt)}
@@ -352,7 +357,7 @@ function OrdersSection({ locale }: { locale: Locale }) {
         <FilterButtons items={ORDER_FILTERS} value={status} onChange={setStatus} label={(item) => text.orderStatus[item]} />
         <SearchBox text={text} onSearch={setQuery} />
       </div>
-      <ListState error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyOrders} loading={text.loading} />
+      <ListState locale={locale} onRetry={list.reload} error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyOrders} loading={text.loading} />
       {list.items && list.items.length > 0 && (
         <div className="overflow-x-auto border border-border bg-card">
           <Table>

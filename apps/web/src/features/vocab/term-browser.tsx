@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { memo, useMemo } from "react";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { InlineText } from "./inline-text";
@@ -8,22 +8,22 @@ import { letterOf, meaningLine, searchKey, type VocabTerm } from "./parse";
 import { stagesOf, type StageOption } from "./stage-option";
 import { vocabStrings, type VocabStrings } from "./strings";
 import { useVocabData } from "./use-vocab-data";
-import { ALL_STAGES, SourceLine, StatusLine, VocabFilters } from "./vocab-controls";
+import { useVocabFilters } from "./use-vocab-filters";
+import { ALL_STAGES, SourceLine, VocabEmpty, VocabError, VocabFilters, VocabSkeleton } from "./vocab-controls";
 
 const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
 
 // Thuật ngữ xếp A–Z, mỗi chữ cái một nhóm; từ lg có dải chữ cái dính trên đầu danh sách để nhảy nhanh.
+// Tìm và chặng nằm trong URL (?q=&stage=); lọc chạy một lần mỗi khi ngừng gõ, dòng là memo nên chỉ dòng mới vào mới vẽ.
 export function TermBrowser({ locale, stages }: { locale: Locale; stages: StageOption[] }) {
   const text = vocabStrings(locale);
-  const { data, isError } = useVocabData(locale);
-  const [query, setQuery] = useState("");
-  const [stage, setStage] = useState(ALL_STAGES);
-  const deferredQuery = useDeferredValue(query);
+  const { data, isError, retry } = useVocabData(locale);
+  const { query, stage, search, setStage, isFiltered, clear } = useVocabFilters();
 
   const indexed = useMemo(() => (data?.terms ?? []).map((term) => ({ term, name: searchKey(term.term), meaning: searchKey(term.meanings.join(" ")), example: searchKey(term.examples.join(" ")) })), [data]);
   // Không tìm: nhóm A–Z. Đang tìm: một danh sách xếp theo độ khớp (tên bắt đầu bằng chữ tìm, tên chứa, nghĩa chứa, ví dụ chứa).
   const groups = useMemo(() => {
-    const needle = searchKey(deferredQuery.trim());
+    const needle = searchKey(query.trim());
     const ranked: [VocabTerm, number][] = [];
     for (const { term, name, meaning, example } of indexed) {
       if (stage !== ALL_STAGES && !stagesOf(term).includes(stage)) continue;
@@ -37,23 +37,23 @@ export function TermBrowser({ locale, stages }: { locale: Locale; stages: StageO
       map.set(letter, [...(map.get(letter) ?? []), term]);
     }
     return LETTERS.filter((letter) => map.has(letter)).map((letter) => ({ letter, terms: map.get(letter)! }));
-  }, [indexed, deferredQuery, stage]);
+  }, [indexed, query, stage]);
   const count = groups.reduce((sum, group) => sum + group.terms.length, 0);
 
   return (
     <div className="mt-6">
-      <VocabFilters text={text} query={query} onQuery={setQuery} placeholder={text.search} stage={stage} onStage={setStage} stages={stages} />
+      <VocabFilters text={text} search={search} placeholder={text.search} stage={stage} onStage={setStage} stages={stages} />
       {isError ? (
-        <StatusLine>{text.loadError}</StatusLine>
+        <VocabError text={text} onRetry={retry} />
       ) : !data ? (
-        <StatusLine>{text.loading}</StatusLine>
+        <VocabSkeleton label={text.loading} />
       ) : (
         <>
           <div className="sticky top-14 z-10 mt-5 flex items-center justify-between gap-4 border-b border-border bg-background py-2">
-            <p className="text-ui text-muted-foreground tabular-nums" role="status">
+            <p className="text-ui text-muted-foreground tabular-nums" aria-live="polite">
               {text.termCount(count)}
             </p>
-            <nav aria-label={text.letters} className={cn("hidden flex-wrap justify-end", !deferredQuery.trim() && "lg:flex")}>
+            <nav aria-label={text.letters} className={cn("hidden flex-wrap justify-end", !query.trim() && "lg:flex")}>
               {LETTERS.map((letter) => {
                 const isPresent = groups.some((group) => group.letter === letter);
                 return isPresent ? (
@@ -69,7 +69,7 @@ export function TermBrowser({ locale, stages }: { locale: Locale; stages: StageO
             </nav>
           </div>
           {count === 0 ? (
-            <p className="border-b border-border py-6 text-ui text-muted-foreground">{text.noTerms}</p>
+            <VocabEmpty message={text.noTerms} text={text} onClear={isFiltered ? clear : undefined} />
           ) : (
             groups.map((group) => (
               <section key={group.letter || "results"} id={group.letter ? `letter-${group.letter}` : undefined} aria-labelledby={group.letter ? `letter-title-${group.letter}` : undefined} className="scroll-mt-28 [content-visibility:auto] [contain-intrinsic-size:auto_1200px]">
@@ -92,7 +92,8 @@ export function TermBrowser({ locale, stages }: { locale: Locale; stages: StageO
   );
 }
 
-function TermRow({ locale, text, term, titles }: { locale: Locale; text: VocabStrings; term: VocabTerm; titles: Record<string, string> }) {
+// memo: lọc lại chỉ gắn / gỡ dòng, không vẽ lại 1.200 dòng đang đứng yên.
+const TermRow = memo(function TermRow({ locale, text, term, titles }: { locale: Locale; text: VocabStrings; term: VocabTerm; titles: Record<string, string> }) {
   return (
     <li className="grid gap-x-6 gap-y-1 py-3.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
       <div className="min-w-0">
@@ -114,4 +115,4 @@ function TermRow({ locale, text, term, titles }: { locale: Locale; text: VocabSt
       </div>
     </li>
   );
-}
+});

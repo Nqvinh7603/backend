@@ -3,6 +3,8 @@ import type { Locale } from "@/lib/i18n";
 const vi = {
   settings: {
     title: "Hồ sơ học công khai",
+    loadFailed: "Chưa tải được cài đặt hồ sơ.",
+    retry: "Thử lại",
     lead: "Mặc định riêng tư. Bật lên thì ai có link cũng xem được tên, ảnh đại diện, chuỗi ngày học và số câu đã học của bạn, và bạn có mặt trên Bảng xếp hạng.",
     username: "Tên người dùng",
     usernameHint: "3–30 ký tự: chữ thường, số, - hoặc _. Link hồ sơ: /u/<tên>.",
@@ -48,12 +50,16 @@ const vi = {
     join: "Muốn có tên trên bảng? Bật hồ sơ công khai ở trang Tiến độ.",
     joinLink: "Mở Tiến độ",
     failed: "Không tải được bảng xếp hạng.",
+    retry: "Thử lại",
+    startLearning: "Học vài câu để lên bảng",
   },
 };
 
 const en: typeof vi = {
   settings: {
     title: "Public learning profile",
+    loadFailed: "Couldn't load your profile settings.",
+    retry: "Try again",
     lead: "Private by default. Turn it on and anyone with the link can see your name, picture, streak and questions learned, and you appear on the Leaderboard.",
     username: "Username",
     usernameHint: "3–30 characters: lowercase letters, digits, - or _. Profile link: /u/<name>.",
@@ -99,6 +105,8 @@ const en: typeof vi = {
     join: "Want your name here? Make your profile public on the Progress page.",
     joinLink: "Open Progress",
     failed: "Could not load the leaderboard.",
+    retry: "Try again",
+    startLearning: "Learn a few questions to get on the board",
   },
 };
 

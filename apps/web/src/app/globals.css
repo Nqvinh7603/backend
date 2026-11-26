@@ -227,6 +227,12 @@
   * {
     @apply border-border;
   }
+  /* Vòng focus bàn phím chung (polish-checklist.md, mục 4) cho link / nút tự vẽ không có ring riêng.
+     Component nào có outline-none + ring của mình (shadcn) thì utility đè lên lớp base này. */
+  :where(a, button, summary, [role="tab"], [role="radio"], [role="option"], [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   /* Không đặt scroll-padding trên <html>: phần tử dính trong header bị coi là "khuất" và trình duyệt tự cuộn.
      Đích nhảy tới (tiêu đề, chặng, mục sách) tự khai scroll-margin. */
   html {

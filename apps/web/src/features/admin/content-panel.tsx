@@ -1,16 +1,20 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Search, Star } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Star } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/features/api/client";
 import { resolveStatus, type ContentLang, type Resolved } from "@/features/content/status";
 import type { Locale } from "@/lib/i18n";
+import { useUrlParams } from "@/lib/url-state";
+import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
+import { LoadError, TableSkeleton } from "./list-states";
 import { ContentDialog } from "./content-dialog";
 import { contentStrings, type ContentStrings } from "./content-strings";
 import { rowAccess, rowStatusMap, type ContentGroup, type ContentPage, type ContentRow, type ContentStatusChange } from "./content-types";
@@ -28,9 +32,23 @@ export const rowKey = (row: Pick<ContentRow, "type" | "slug">) => `${row.type}:$
 // "Trang sau" đi theo con trỏ, "Trang trước" quay lại con trỏ đã đi qua). Đổi hàng loạt cho các mục đã chọn.
 export function ContentPanel({ locale }: { locale: Locale }) {
   const text = contentStrings(locale);
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   // Con trỏ của từng trang đã mở: [undefined (trang 1), con trỏ trang 2, …].
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  // Bộ lọc trong URL (?tab=content&q=&type=&group=&status=&lang=&access=&sort=): tải lại, chia sẻ link, Back đều giữ.
+  const [params, setParams] = useUrlParams();
+  const filters = useMemo<Filters>(() => {
+    const read = (key: keyof Filters) => params.get(key === "query" ? "q" : key) || EMPTY_FILTERS[key];
+    return { query: read("query"), type: read("type"), group: read("group"), status: read("status"), lang: read("lang"), access: read("access"), sort: read("sort") };
+  }, [params]);
+  const search = useSearchField(filters.query, (q, mode) => setParams({ q }, mode));
+  // Bộ lọc đổi (kể cả bằng Back / Forward) thì về trang 1: con trỏ cũ thuộc về danh sách khác.
+  const filterKey = JSON.stringify(filters);
+  const [seenKey, setSeenKey] = useState(filterKey);
+  if (filterKey !== seenKey) {
+    setSeenKey(filterKey);
+    setCursors([undefined]);
+  }
+  const latest = useRef(0);
   const [page, setPage] = useState<ContentPage | null>(null);
   const [groups, setGroups] = useState<ContentGroup[]>([]);
   const [selected, setSelected] = useState<Map<string, ContentRow>>(new Map());
@@ -40,31 +58,32 @@ export function ContentPanel({ locale }: { locale: Locale }) {
   const [isBusy, setBusy] = useState(false);
   const cursor = cursors[cursors.length - 1];
 
-  const load = useCallback(async () => {
-    const params = new URLSearchParams({ size: String(PAGE_SIZE), sort: filters.sort });
-    if (filters.query.trim()) params.set("query", filters.query.trim());
-    for (const key of ["type", "group", "status", "lang", "access"] as const) if (filters[key] !== ALL) params.set(key, filters[key]);
-    if (cursor) params.set("cursor", cursor);
-    try {
-      setPage(await api<ContentPage>(`/admin/content?${params}`));
-      setError(null);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    }
-  }, [filters, cursor]);
-
+  // Ô tìm đã debounce ở useSearchField, ô chọn gọi ngay. Số thứ tự: câu trả lời về trễ của bộ lọc cũ không đè bộ lọc mới.
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((value) => value + 1), []);
   useEffect(() => {
-    const timer = setTimeout(load, 250);
-    return () => clearTimeout(timer);
-  }, [load]);
+    const request = new URLSearchParams({ size: String(PAGE_SIZE), sort: filters.sort });
+    if (filters.query.trim()) request.set("query", filters.query.trim());
+    for (const key of ["type", "group", "status", "lang", "access"] as const) if (filters[key] !== ALL) request.set(key, filters[key]);
+    if (cursor) request.set("cursor", cursor);
+    const id = ++latest.current;
+    api<ContentPage>(`/admin/content?${request}`).then(
+      (result) => {
+        if (id !== latest.current) return;
+        setPage(result);
+        setError(null);
+      },
+      (cause: unknown) => id === latest.current && setError(errorMessage(cause)),
+    );
+  }, [filters, cursor, version]);
 
   useEffect(() => {
     api<ContentGroup[]>("/admin/content/groups").then(setGroups, () => setGroups([]));
   }, []);
 
-  function update(change: Partial<Filters>) {
-    setFilters((previous) => ({ ...previous, ...change, ...(change.type ? { group: ALL, ...(change.type === "post" ? { access: ALL } : {}) } : {}) }));
-    setCursors([undefined]);
+  function update(change: Partial<Omit<Filters, "query">>) {
+    const next = { ...change, ...(change.type ? { group: ALL, ...(change.type === "post" ? { access: ALL } : {}) } : {}) };
+    setParams(next, "push", { type: ALL, group: ALL, status: ALL, lang: ALL, access: ALL, sort: EMPTY_FILTERS.sort });
   }
 
   async function apply(change: ContentStatusChange | "reset", rows: ContentRow[]) {
@@ -75,8 +94,9 @@ export function ContentPanel({ locale }: { locale: Locale }) {
       const items = rows.map(({ type, slug }) => ({ type, slug }));
       const result = change === "reset" ? await api<{ changed: number }>("/admin/content/status/reset", { method: "POST", body: { items } }) : await api<{ changed: number }>("/admin/content/status", { method: "PUT", body: { items, ...change } });
       setNotice(text.bulkDone(change === "reset" ? rows.length : result.changed));
+      toast.success(text.bulkDone(change === "reset" ? rows.length : result.changed));
       setSelected(new Map());
-      await load();
+      reload();
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -116,17 +136,18 @@ export function ContentPanel({ locale }: { locale: Locale }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={filters.query} onChange={(event) => update({ query: event.target.value })} placeholder={text.search} aria-label={text.search} className="pl-9" />
-        </div>
+        <SearchInput {...search.inputProps} placeholder={text.search} aria-label={text.search} clearLabel={text.clearSearch} className="w-full sm:max-w-xs" />
         <FilterSelect label={text.columns.type} value={filters.type} onChange={(type) => update({ type })} options={[[ALL, text.allTypes], ["post", text.types.post], ["question", text.types.question]]} className="w-36" />
         <FilterSelect label={text.columns.group} value={filters.group} onChange={(group) => update({ group })} options={[[ALL, text.allGroups], ...visibleGroups.map((group) => [group.key, `${group.label} (${group.count})`] as [string, string])]} className="w-52" />
         <FilterSelect label={text.columns.status} value={filters.status} onChange={(status) => update({ status })} options={[[ALL, text.allStatus], ...Object.entries(text.statusFilters)]} className="w-40" />
         {filters.type !== "post" && <FilterSelect label={text.columns.access} value={filters.access} onChange={(access) => update({ access })} options={[[ALL, text.allAccess], ["free", text.access.free], ["pro", text.access.pro]]} className="w-40" />}
         <FilterSelect label="Language" value={filters.lang} onChange={(lang) => update({ lang })} options={[[ALL, text.allLangs], ["vi", text.langs.vi], ["en", text.langs.en]]} className="w-48" />
         <FilterSelect label="Sort" value={filters.sort} onChange={(sort) => update({ sort })} options={Object.entries(text.sorts)} className="w-32" />
-        {page && <span className="text-meta text-muted-foreground tabular-nums sm:ml-auto">{text.count(page.total)}</span>}
+        {page && (
+          <span className="text-meta text-muted-foreground tabular-nums sm:ml-auto" aria-live="polite">
+            {text.count(page.total)}
+          </span>
+        )}
       </div>
 
       {selection.length > 0 && (
@@ -170,18 +191,15 @@ export function ContentPanel({ locale }: { locale: Locale }) {
         </div>
       )}
 
-      {error && (
-        <p role="alert" className="bg-destructive/10 px-4 py-3 text-ui text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <LoadError locale={locale} message={error} onRetry={reload} />}
       {notice && (
         <p role="status" className="bg-success-bg px-4 py-3 text-ui text-success">
           {notice}
         </p>
       )}
 
-      <div className="border border-border bg-card">
+      {!page && !error && <TableSkeleton rows={8} />}
+      <div className={cn("border border-border bg-card", !page && "hidden")}>
         <Table className="min-w-[66rem]">
           <TableHeader>
             <TableRow>
@@ -234,7 +252,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
           onSaved={async () => {
             setEditing(null);
             setNotice(text.bulkDone(1));
-            await load();
+            reload();
           }}
         />
       )}
@@ -262,7 +280,7 @@ function FilterSelect({ label, value, onChange, options, className }: { label: s
 const DOT: Record<Resolved["status"], string> = { published: "bg-success", hidden: "bg-muted-foreground", members: "bg-primary" };
 
 export function formatWhen(locale: Locale, iso: string) {
-  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
 }
 
 function ContentTableRow({ row, locale, text, isSelected, onToggle, onEdit }: { row: ContentRow; locale: Locale; text: ContentStrings; isSelected: boolean; onToggle: (isChecked: boolean) => void; onEdit: () => void }) {
@@ -284,7 +302,7 @@ function ContentTableRow({ row, locale, text, isSelected, onToggle, onEdit }: { 
       <TableCell className="max-w-[26rem] align-top">
         <span className="flex items-start gap-1.5">
           {main.featured && <Star className="mt-0.5 size-3.5 shrink-0 fill-current text-warning" aria-label={text.columns.featured} />}
-          <span className="line-clamp-2 text-ui font-semibold whitespace-normal text-foreground">{title}</span>
+          <span className="line-clamp-2 text-ui font-semibold whitespace-normal text-foreground" title={title}>{title}</span>
         </span>
         <span className="mt-0.5 flex flex-wrap gap-x-3 text-meta text-muted-foreground">
           <span className="font-mono">{row.slug}</span>
@@ -317,7 +335,7 @@ function ContentTableRow({ row, locale, text, isSelected, onToggle, onEdit }: { 
         {updated?.updatedAt ? (
           <>
             {formatWhen(locale, updated.updatedAt)}
-            {updated.updatedBy && <span className="block truncate">{updated.updatedBy}</span>}
+            {updated.updatedBy && <span className="block truncate" title={updated.updatedBy}>{updated.updatedBy}</span>}
           </>
         ) : (
           "—"

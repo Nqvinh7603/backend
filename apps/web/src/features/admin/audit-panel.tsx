@@ -17,7 +17,7 @@ export function AuditPanel({ locale }: { locale: Locale }) {
       .catch(() => setEntries([]));
   }, []);
 
-  const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+  const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" });
 
   return (
     <div className="overflow-x-auto border border-border bg-card">

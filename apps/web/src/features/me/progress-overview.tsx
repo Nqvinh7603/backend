@@ -46,7 +46,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
   }
 
   const data = overview(store, catalog, now);
-  const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { day: "numeric", month: "short" });
+  const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { day: "numeric", month: "short" });
 
   return (
     <div className="mt-8 border-t border-border">
@@ -76,7 +76,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
           {data.stages.map((stage) => (
             <li key={stage.id} className="min-w-0">
               <div className="flex items-baseline justify-between gap-3 text-ui">
-                <span className="truncate text-foreground">{stage.title}</span>
+                <span className="truncate text-foreground" title={stage.title}>{stage.title}</span>
                 <span className="shrink-0 text-muted-foreground tabular-nums">
                   {stage.read}/{stage.total}
                 </span>
@@ -91,7 +91,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
         <dl className="grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-3">
           <Stat label={text.learned} value={`${data.questions.learned}/${data.questions.total}`} />
           <Stat label={text.due} value={String(data.questions.due)} />
-          <Stat label={text.mock} value={text.mockSummary(data.mock.count, data.mock.average.toLocaleString(locale === "vi" ? "vi-VN" : "en-GB", { maximumFractionDigits: 1 }))} isSmall className="col-span-2 sm:col-span-1" />
+          <Stat label={text.mock} value={text.mockSummary(data.mock.count, data.mock.average.toLocaleString(locale === "vi" ? "vi-VN" : "en-US", { maximumFractionDigits: 1 }))} isSmall className="col-span-2 sm:col-span-1" />
         </dl>
         <Bar value={data.questions.learned} total={data.questions.total} className="mt-3" />
       </Section>

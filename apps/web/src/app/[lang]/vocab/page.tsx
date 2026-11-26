@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { PageBody } from "@/components/page-header";
 import { getVocabSummary, vocabStageOptions } from "@/features/vocab/server/vocab";
 import { vocabStrings } from "@/features/vocab/strings";
 import { TermBrowser } from "@/features/vocab/term-browser";
+import { VocabFallback } from "@/features/vocab/vocab-controls";
 import { VocabHeader } from "@/features/vocab/vocab-header";
 import { getStrings, isLocale } from "@/lib/i18n";
 import { pageMetadata } from "@/lib/seo";
@@ -27,7 +29,9 @@ export default async function VocabTermsPage({ params }: PageProps<"/[lang]/voca
     <PageBody className="max-w-[60rem]">
       <JsonLd data={definedTermSetJsonLd(lang, { name: vocabStrings(lang).title, description: vocabStrings(lang).lead, path: "/vocab/" })} />
       <VocabHeader locale={lang} active="terms" terms={summary.terms} phrases={summary.phrases} />
-      <TermBrowser locale={lang} stages={vocabStageOptions(lang)} />
+      <Suspense fallback={<VocabFallback locale={lang} kind="terms" stages={vocabStageOptions(lang)} />}>
+        <TermBrowser locale={lang} stages={vocabStageOptions(lang)} />
+      </Suspense>
     </PageBody>
   );
 }

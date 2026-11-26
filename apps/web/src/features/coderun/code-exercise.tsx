@@ -4,6 +4,7 @@ import { Check, CircleAlert, Clock, LoaderCircle, Play, RotateCcw, Send, X } fro
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/features/api/client";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { ProLockPanel } from "@/features/pro/lock-panel";
@@ -31,6 +32,7 @@ type Notice = { tone: "info" | "error"; text: string } | null;
 export function CodeExercise({ locale, slug }: { locale: Locale; slug: string }) {
   const text = codeStrings(locale);
   const [exercise, setExercise] = useState<Exercise | null | "missing" | "error">(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     fetchExercise(slug, locale)
@@ -39,7 +41,7 @@ export function CodeExercise({ locale, slug }: { locale: Locale; slug: string })
     return () => {
       alive = false;
     };
-  }, [slug, locale]);
+  }, [slug, locale, attempt]);
 
   if (exercise === "missing") return null;
   return (
@@ -47,8 +49,24 @@ export function CodeExercise({ locale, slug }: { locale: Locale; slug: string })
       <h2 id="code-heading" className="text-subhead text-foreground">
         {text.heading}
       </h2>
-      {exercise === null && <p className="mt-3 text-desc text-muted-foreground">{text.loading}</p>}
-      {exercise === "error" && <p className="mt-3 text-desc text-destructive">{text.unavailable}</p>}
+      {exercise === null && (
+        // Khung chờ đúng chỗ của đề + editor (18rem), để phần dưới không bị đẩy khi bài tải xong.
+        <div className="mt-3 flex flex-col gap-3" role="status" aria-busy="true">
+          <span className="sr-only">{text.loading}</span>
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-4 w-1/2" />
+          <Skeleton className="h-[18rem] w-full" />
+        </div>
+      )}
+      {exercise === "error" && (
+        <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3">
+          <p className="text-desc text-destructive">{text.unavailable}</p>
+          <Button variant="outline" size="sm" onClick={() => (setExercise(null), setAttempt((value) => value + 1))}>
+            <RotateCcw />
+            {text.retry}
+          </Button>
+        </div>
+      )}
       {exercise && typeof exercise === "object" && <Workbench locale={locale} exercise={exercise} />}
     </section>
   );
@@ -205,7 +223,7 @@ function Workbench({ locale, exercise }: { locale: Locale; exercise: Exercise })
               </p>
             </div>
           )}
-          {notice && <p className={cn("border-t border-border px-3 py-2.5 text-ui", notice.tone === "error" ? "bg-destructive/5 text-destructive" : "bg-warning-bg text-warning")}>{notice.text}</p>}
+          {notice && <p role={notice.tone === "error" ? "alert" : "status"} className={cn("border-t border-border px-3 py-2.5 text-ui", notice.tone === "error" ? "bg-destructive/5 text-destructive" : "bg-warning-bg text-warning")}>{notice.text}</p>}
         </div>
       </div>
 

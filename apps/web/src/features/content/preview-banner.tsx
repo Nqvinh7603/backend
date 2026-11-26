@@ -31,7 +31,7 @@ export function ContentPreviewBanner({ locale, type, slug }: { locale: Locale; t
 
   if (!isManager || !resolved || resolved.status === "published") return null;
   const text = contentStrings(locale).preview;
-  const when = resolved.publishAt ? new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(resolved.publishAt)) : "";
+  const when = resolved.publishAt ? new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(resolved.publishAt)) : "";
   const message = resolved.scheduled ? text.scheduled(when) : resolved.status === "hidden" ? text.hidden : text.members;
   const Icon = resolved.status === "members" ? Lock : EyeOff;
   return (

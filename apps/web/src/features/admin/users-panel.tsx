@@ -1,15 +1,18 @@
 "use client";
 
-import { Search } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type AdminRole, type AdminUser, type Page, type UserStatus } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
+import { useUrlParams } from "@/lib/url-state";
+import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
+import { LoadError, TableSkeleton } from "./list-states";
 import { assignableRoles, byRankDesc, canChangeUserRole, canChangeUserStatus, type Actor } from "./rbac";
 import { adminStrings, roleLabel } from "./strings";
 import { errorMessage } from "./use-resource";
@@ -18,49 +21,57 @@ import { errorMessage } from "./use-resource";
 export function UsersPanel({ locale, actor, roles }: { locale: Locale; actor: Actor; roles: AdminRole[] }) {
   const text = adminStrings(locale);
   const options = assignableRoles(actor, roles);
-  const [query, setQuery] = useState("");
-  const [role, setRole] = useState<string>("all");
-  const [status, setStatus] = useState<string>("all");
+  // Bộ lọc trong URL (?tab=users&q=&role=&status=); ô tìm ghi sau khi ngừng gõ, đổi ô chọn là gọi API ngay.
+  const [params, setParams] = useUrlParams();
+  const query = params.get("q") ?? "";
+  const role = params.get("role") || "all";
+  const status = params.get("status") || "all";
+  const search = useSearchField(query, (q, mode) => setParams({ q }, mode));
   const [page, setPage] = useState<Page<AdminUser> | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    const params = new URLSearchParams({ size: "50" });
-    if (query.trim()) params.set("query", query.trim());
-    if (role !== "all") params.set("role", role);
-    if (status !== "all") params.set("status", status);
-    try {
-      setPage(await api<Page<AdminUser>>(`/admin/users?${params}`));
-      setError(null);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    }
-  }, [query, role, status]);
+  const [version, setVersion] = useState(0);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  // Mỗi lần tải có số thứ tự: câu trả lời về trễ của bộ lọc cũ không đè kết quả của bộ lọc mới.
+  const latest = useRef(0);
 
   useEffect(() => {
-    const timer = setTimeout(load, 250);
-    return () => clearTimeout(timer);
-  }, [load]);
+    const request = new URLSearchParams({ size: "50" });
+    if (query.trim()) request.set("query", query.trim());
+    if (role !== "all") request.set("role", role);
+    if (status !== "all") request.set("status", status);
+    const id = ++latest.current;
+    api<Page<AdminUser>>(`/admin/users?${request}`).then(
+      (result) => {
+        if (id !== latest.current) return;
+        setPage(result);
+        setError(null);
+      },
+      (cause: unknown) => id === latest.current && setError(errorMessage(cause)),
+    );
+  }, [query, role, status, version]);
+  const reload = () => setVersion((value) => value + 1);
 
   async function update(user: AdminUser, change: { roleId?: number; status?: UserStatus }) {
+    if (busyId !== null) return;
+    setBusyId(user.id);
     try {
       await api(`/admin/users/${user.id}`, { method: "PATCH", body: change });
-      await load();
+      toast.success(text.saved);
+      reload();
     } catch (cause) {
-      setError(errorMessage(cause));
+      toast.error(errorMessage(cause));
+    } finally {
+      setBusyId(null);
     }
   }
 
-  const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+  const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" });
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-sm">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={text.users.search} className="pl-9" />
-        </div>
-        <Select value={role} onValueChange={setRole}>
+        <SearchInput {...search.inputProps} placeholder={text.users.search} aria-label={text.users.search} clearLabel={text.clearSearch} className="w-full max-w-sm" />
+        <Select value={role} onValueChange={(value) => setParams({ role: value }, "push", { role: "all" })}>
           <SelectTrigger aria-label={text.users.role} className="h-10 w-44 bg-card">
             <SelectValue />
           </SelectTrigger>
@@ -73,7 +84,7 @@ export function UsersPanel({ locale, actor, roles }: { locale: Locale; actor: Ac
             ))}
           </SelectContent>
         </Select>
-        <Select value={status} onValueChange={setStatus}>
+        <Select value={status} onValueChange={(value) => setParams({ status: value }, "push", { status: "all" })}>
           <SelectTrigger aria-label={text.users.status} className="h-10 w-44 bg-card">
             <SelectValue />
           </SelectTrigger>
@@ -83,15 +94,17 @@ export function UsersPanel({ locale, actor, roles }: { locale: Locale; actor: Ac
             <SelectItem value="DISABLED">{text.status.DISABLED}</SelectItem>
           </SelectContent>
         </Select>
-        {page && <span className="ml-auto text-sm text-muted-foreground">{text.users.count(page.total)}</span>}
+        {page && (
+          <span className="ml-auto text-sm text-muted-foreground tabular-nums" aria-live="polite">
+            {text.users.count(page.total)}
+          </span>
+        )}
       </div>
 
-      {error && (
-        <p role="alert" className="bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <LoadError locale={locale} message={error} onRetry={reload} />}
 
+      {!page && !error && <TableSkeleton />}
+      {page && (
       <div className="overflow-x-auto border border-border bg-card">
         <Table>
           <TableHeader>
@@ -121,21 +134,21 @@ export function UsersPanel({ locale, actor, roles }: { locale: Locale; actor: Ac
                   <TableCell className="pl-5">
                     <div className="flex items-center gap-3">
                       <Avatar className="size-9">
-                        {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
+                        {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />}
                         <AvatarFallback>{(user.name ?? user.email).slice(0, 1).toUpperCase()}</AvatarFallback>
                       </Avatar>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-foreground">
+                        <p className="truncate text-sm font-medium text-foreground" title={user.name ?? user.email}>
                           {user.name ?? user.email}
                           {isSelf && <span className="ml-2 text-xs font-normal text-muted-foreground">({text.users.you})</span>}
                         </p>
-                        <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                        <p className="truncate text-xs text-muted-foreground" title={user.email}>{user.email}</p>
                       </div>
                     </div>
                   </TableCell>
                   <TableCell>
                     {canSetRole ? (
-                      <Select value={String(user.roleId)} onValueChange={(value) => update(user, { roleId: Number(value) })}>
+                      <Select value={String(user.roleId)} disabled={busyId === user.id} onValueChange={(value) => update(user, { roleId: Number(value) })}>
                         <SelectTrigger aria-label={`${text.users.role}: ${user.name ?? user.email}`} className="h-9 w-44 md:h-9">
                           <SelectValue />
                         </SelectTrigger>
@@ -170,6 +183,8 @@ export function UsersPanel({ locale, actor, roles }: { locale: Locale; actor: Ac
                         variant="ghost"
                         size="sm"
                         className={cn("", user.status === "ACTIVE" && "bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300")}
+                        disabled={busyId === user.id}
+                        aria-busy={busyId === user.id}
                         onClick={() => update(user, { status: user.status === "ACTIVE" ? "DISABLED" : "ACTIVE" })}
                       >
                         {user.status === "ACTIVE" ? text.users.disable : text.users.enable}
@@ -182,6 +197,7 @@ export function UsersPanel({ locale, actor, roles }: { locale: Locale; actor: Ac
           </TableBody>
         </Table>
       </div>
+      )}
     </div>
   );
 }

@@ -1,17 +1,19 @@
 "use client";
 
 import { BriefcaseBusiness, Check, Link2, Mail, Share2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { toast } from "sonner";
 import { siFacebook, siX } from "simple-icons";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { Locale } from "@/lib/i18n";
+import { useCopy } from "@/lib/use-copy";
 import { cn } from "@/lib/utils";
 import { shareTargets, type ShareTarget } from "./share-links";
 
 const strings = {
-  vi: { share: "Chia sẻ", copy: "Sao chép liên kết", copied: "Đã chép", email: "Email" },
-  en: { share: "Share", copy: "Copy link", copied: "Copied", email: "Email" },
+  vi: { share: "Chia sẻ", copy: "Sao chép liên kết", copied: "Đã chép", copyFailed: "Trình duyệt chặn chép. Hãy chép từ thanh địa chỉ.", email: "Email" },
+  en: { share: "Share", copy: "Copy link", copied: "Copied", copyFailed: "Your browser blocked copying. Copy it from the address bar.", email: "Email" },
 };
 
 function BrandIcon({ path }: { path: string }) {
@@ -37,9 +39,7 @@ const labels: Record<ShareTarget["key"], string> = { facebook: "Facebook", linke
 export function ShareButton({ locale, url, title, description, compact, className }: { locale: Locale; url: string; title: string; description?: string; compact?: boolean; className?: string }) {
   const text = strings[locale];
   const [isOpen, setOpen] = useState(false);
-  const [isCopied, setCopied] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const { isCopied, copy } = useCopy();
 
   function onOpenChange(next: boolean) {
     const canShareNatively = typeof navigator.share === "function" && matchMedia("(pointer: coarse)").matches;
@@ -48,27 +48,6 @@ export function ShareButton({ locale, url, title, description, compact, classNam
       return;
     }
     setOpen(next);
-  }
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      // Không có quyền clipboard (http, trình duyệt cũ): chép qua ô nhập tạm.
-      const field = document.createElement("textarea");
-      field.value = url;
-      field.setAttribute("readonly", "");
-      field.style.position = "fixed";
-      field.style.opacity = "0";
-      document.body.append(field);
-      field.select();
-      const isCopied = document.execCommand("copy");
-      field.remove();
-      if (!isCopied) return;
-    }
-    setCopied(true);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCopied(false), 2000);
   }
 
   return (
@@ -83,7 +62,7 @@ export function ShareButton({ locale, url, title, description, compact, classNam
         <DropdownMenuItem
           onSelect={(event) => {
             event.preventDefault();
-            void copy();
+            void copy(url).then((isOk) => !isOk && toast.error(text.copyFailed));
           }}
         >
           {isCopied ? <Check className="text-success" /> : <Link2 />}

@@ -1,12 +1,14 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Search, SearchX, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, SearchX, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Locale } from "@/lib/i18n";
+import type { HistoryMode } from "@/lib/url-state";
+import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
 import { applyFilters, emptyFilters, hasActiveFilters, pageWindow, paginate, popularTags, readFilters, writeFilters, type LibraryFilters, type LibraryPost, type Sort } from "./filters";
 import { libraryStrings, type LibraryStrings } from "./strings";
@@ -20,27 +22,30 @@ export type LibraryOptions = {
 
 type Props = { locale: Locale; posts: LibraryPost[]; cards: Record<string, ReactNode>; options: LibraryOptions };
 
-// Bộ lọc đọc và ghi query string. Đổi bộ lọc bằng history.replaceState: Next đồng bộ useSearchParams mà không tải lại trang tĩnh.
+// Bộ lọc đọc và ghi query string (lib/url-state.ts): đổi bộ lọc, sắp xếp, sang trang là một bước Back được (pushState);
+// ô tìm ghi sau khi ngừng gõ ~220 ms (lib/use-search-field.ts), lần đầu push, các lần sau trong cùng lượt gõ thì replace.
 export function LibraryBrowser(props: Props) {
   const searchParams = useSearchParams();
   const filters = readFilters(searchParams);
-  // Ô tìm kiếm giữ chữ riêng để gõ không bị giật; URL cập nhật theo từng phím.
-  const [query, setQuery] = useState(filters.q);
-
-  const update = (next: Partial<LibraryFilters>) => {
-    // Đổi bộ lọc hay ô tìm thì về trang 1; chỉ bấm số trang mới giữ trang.
-    const merged = { ...filters, q: query, page: 1, ...next };
-    if (next.q !== undefined) setQuery(next.q);
-    // Sang trang khác là một bước lùi được (nút Back về trang trước); đổi bộ lọc thì thay tại chỗ như trước.
-    const isPaging = Object.keys(next).length === 1 && next.page !== undefined;
-    window.history[isPaging ? "pushState" : "replaceState"](null, "", `${window.location.pathname}${writeFilters(merged)}`);
+  const write = (next: LibraryFilters, mode: HistoryMode) => {
+    const search = writeFilters(next);
+    if (search === window.location.search) return;
+    window.history[mode === "push" ? "pushState" : "replaceState"](null, "", `${window.location.pathname}${search}`);
   };
+  // Đổi bộ lọc hay ô tìm thì về trang 1; chỉ bấm số trang mới giữ trang.
+  const update = (next: Partial<LibraryFilters>) => write({ ...filters, page: 1, ...next }, "push");
+  const search = useSearchField(filters.q, (q, mode) => write({ ...readFilters(new URLSearchParams(window.location.search)), q, page: 1 }, mode));
 
-  return <LibraryView {...props} filters={{ ...filters, q: query }} onChange={update} />;
+  return <LibraryView {...props} filters={filters} search={search.inputProps} onChange={update} />;
 }
 
+type SearchProps = ReturnType<typeof useSearchField>["inputProps"];
+
 // Phần hiển thị, dùng cả làm khung tĩnh (chưa có query string) trong lúc trình duyệt chưa chạy JS.
-export function LibraryView({ locale, posts, cards, options, filters = emptyFilters, onChange }: Props & { filters?: LibraryFilters; onChange?: (next: Partial<LibraryFilters>) => void }) {
+export function LibraryView({ locale, posts, cards, options, filters: current = emptyFilters, search, onChange }: Props & { filters?: LibraryFilters; search?: SearchProps; onChange?: (next: Partial<LibraryFilters>) => void }) {
+  // Khoá theo giá trị, không theo object: lọc 100+ bài chỉ chạy lại khi bộ lọc thật sự đổi, không theo từng lần render.
+  const { q, area, level, tag, sort, page } = current;
+  const filters = useMemo(() => ({ q, area, level, tag, sort, page }), [q, area, level, tag, sort, page]);
   const text = libraryStrings(locale);
   const shown = useMemo(() => applyFilters(posts, filters), [posts, filters]);
   const pageData = paginate(shown, filters.page);
@@ -66,21 +71,11 @@ export function LibraryView({ locale, posts, cards, options, filters = emptyFilt
   return (
     <div className="mt-6">
       <div className="flex flex-col gap-3 border border-border bg-card p-3 lg:flex-row lg:items-center">
-        <div className="relative shrink-0 lg:min-w-56 lg:flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input
-            type="search"
-            value={filters.q}
-            readOnly={!onChange}
-            onChange={(event) => onChange?.({ q: event.target.value })}
-            placeholder={text.search}
-            aria-label={text.searchLabel}
-            className="pr-10 pl-9 [&::-webkit-search-cancel-button]:appearance-none"
-          />
-          {filters.q && onChange && (
-            <button type="button" onClick={() => onChange({ q: "" })} aria-label={text.clear} className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground">
-              <X className="size-4" />
-            </button>
+        <div className="shrink-0 lg:min-w-56 lg:flex-1">
+          {search ? (
+            <SearchInput {...search} placeholder={text.search} aria-label={text.searchLabel} clearLabel={text.clearSearch} />
+          ) : (
+            <SearchInput value="" onValueChange={() => {}} onClear={() => {}} readOnly placeholder={text.search} aria-label={text.searchLabel} clearLabel={text.clearSearch} />
           )}
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:flex-nowrap">

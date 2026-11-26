@@ -146,3 +146,6 @@ Trang chủ, Lộ trình, Bài viết, Thư viện (lọc trên URL), Sách tóm
 - Đáp án câu pro (chỉ Pro / quản trị thấy): watermark chéo email + ngày, chữ xám ~16% độ đậm trên ô 340×190, không bắt chuột, giữ khi in; không bôi đen / chuột phải / chép, thử thì toast "Nội dung được bảo vệ" ở đáy giữa. Nút "Chép" của khối code vẫn chạy, thêm dòng nguồn `// SteelReed · <email>`. Câu free, bài viết, từ vựng: không có gì trong số này.
 - Thanh toán `/me/pro`: hai thẻ gói chọn một (viền nhấn khi chọn), rồi khung QR (nền trắng cả ở giao diện tối để quét được) bên trái, bên phải ba dòng chép được: chủ tài khoản, số tiền, nội dung chuyển khoản (mono, đậm, giãn chữ); ba bước đánh số; "Tôi đã chuyển khoản" là nút chính.
 - Hết hạn mức ngày: trang 429 nhỏ do proxy trả (cùng kiểu trang 404 / 503), nói giờ mở lại theo giờ Việt Nam.
+
+## Độ chau chuốt (27/11/2026)
+Mọi ô tìm, bộ lọc, tab, phân trang, form, nút đi qua `docs/polish-checklist.md` trước khi ra: debounce + URL state, khung chờ / rỗng / lỗi có Thử lại, nút có trạng thái chờ + toast, ⌘K, ngày số vi-VN / en-US. Bảng phát hiện của lượt đầu nằm cuối file đó.
