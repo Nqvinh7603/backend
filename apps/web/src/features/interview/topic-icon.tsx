@@ -1,4 +1,4 @@
-import { Boxes, Braces, Cpu, Globe, Layers, ListTree, MessagesSquare, Network, Repeat2, Workflow, type LucideIcon } from "lucide-react";
+import { Boxes, Braces, Cpu, DatabaseZap, Globe, Layers, ListTree, MessagesSquare, Network, Repeat2, Workflow, type LucideIcon } from "lucide-react";
 import { coverTheme } from "@/features/posts/covers";
 import { logoByKey } from "@/features/posts/tech-logos";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,8 @@ const STAGE: Record<string, string> = {
   testing: "spring",
   "web-api": "spring",
   security: "spring",
-  "database-sql": "database",
+  "sql-queries": "database",
+  "data-modeling": "database",
   "jpa-hibernate": "database",
   transactions: "database",
   "caching-redis": "database",
@@ -29,7 +30,7 @@ const STAGE: Record<string, string> = {
 
 const BRAND: Record<string, string> = {
   "spring-boot": "springboot",
-  "database-sql": "postgresql",
+  "sql-queries": "postgresql",
   "jpa-hibernate": "hibernate",
   "caching-redis": "redis",
   "messaging-kafka": "kafka",
@@ -45,6 +46,7 @@ const LINE: Record<string, LucideIcon> = {
   "collections-dsa": ListTree,
   concurrency: Workflow,
   "web-api": Globe,
+  "data-modeling": DatabaseZap,
   transactions: Repeat2,
   microservices: Network,
   "system-design": Layers,

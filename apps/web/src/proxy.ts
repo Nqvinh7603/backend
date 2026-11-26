@@ -3,6 +3,7 @@ import { hasFileSuffix, isGatedRequest, NEXT_COOKIE, normalizeGatePath, safeNext
 import { errorPage } from "@/features/access/server/pages";
 import { clientIp, createSlidingWindow } from "@/features/access/server/rate-limit";
 import { createSessionChecker } from "@/features/access/server/session-check";
+import { mayBeLegacyInterviewPath, resolveLegacyInterviewPath } from "@/features/interview/legacy-redirects";
 
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
 const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
@@ -26,6 +27,13 @@ export async function proxy(request: NextRequest) {
   // trình duyệt không bao giờ gọi kiểu này (RSC đi qua ?_rsc= trên URL trang), nên chặn hẳn thay vì đoán.
   if (isGated && hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
   if (pathname.startsWith("/_next/") || hasFileSuffix(pathname)) return NextResponse.next();
+
+  // URL phỏng vấn cũ (ba tầng khu vực/bài/câu trước khi tách bộ câu hỏi, chủ đề đã tách): 301 sang URL mới trước cổng
+  // đăng nhập, để khách cũng tới đúng địa chỉ mới (rồi mới bị mời đăng nhập như thường).
+  if (mayBeLegacyInterviewPath(pathname)) {
+    const target = await resolveLegacyInterviewPath(pathname);
+    if (target) return NextResponse.redirect(new URL(`${target}${request.nextUrl.search}`, request.url), 301);
+  }
 
   // Spring Boot trả lỗi đăng nhập về /?login=<mã>; hiện lỗi đó ở trang đăng nhập (trừ login=verified: đã vào được).
   const loginCode = request.nextUrl.searchParams.get("login");

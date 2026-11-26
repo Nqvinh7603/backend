@@ -70,6 +70,9 @@ jobs:
           path: apps/web/.next/cache
           key: next-${{ hashFiles('apps/web/package-lock.json') }}-${{ hashFiles('apps/web/src/**', 'src/content/**', 'src/data/**') }}
           restore-keys: next-${{ hashFiles('apps/web/package-lock.json') }}-
+      # Bìa bài viết (public/covers, ~20 s) vẽ lại ở mỗi lần chạy, PR lẫn main: bài mới không cần commit bìa mà image
+      # vẫn có bìa (bước đóng gói chép public/ sau build). Test covers-present chạy sau bước này để chắc mọi bài đều có bìa.
+      - run: node scripts/build-post-covers.mjs
       - run: npm run typecheck
       - run: npm run check:arch
       - run: npm run test --if-present

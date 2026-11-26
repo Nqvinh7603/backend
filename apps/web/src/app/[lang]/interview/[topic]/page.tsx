@@ -10,6 +10,10 @@ import { TopicIcon } from "@/features/interview/topic-icon";
 import { TopicQuestions } from "@/features/interview/topic-questions";
 import { isLocale, localePath } from "@/lib/i18n";
 
+// Chủ đề / câu không có trong danh sách dựng sẵn: chờ bản render tĩnh xong rồi mới trả (thay vì gửi khung dự phòng 200 trước),
+// nên notFound() thành HTTP 404 thật. Trang hoàn toàn tĩnh (dữ liệu "use cache"), lần sau phục vụ thẳng từ cache.
+export const ensureStatic = "navigation";
+
 export async function generateStaticParams({ params }: { params: { lang: string } }) {
   if (!isLocale(params.lang)) return [];
   return (await getInterviewTopics(params.lang)).map((topic) => ({ topic: topic.id }));
