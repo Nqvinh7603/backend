@@ -133,9 +133,8 @@ public class PaymentService implements PaymentConfirmation {
 
 	@Transactional
 	public Created createOrder(AppUser user, String planCode) {
-		if (entitlements.status(user.id()).bypass()) {
-			throw new ProException(409, "already_pro", "Your role already sees every Pro answer");
-		}
+		// Quản trị viên đã xem được mọi nội dung Pro nhưng vẫn được tạo đơn để thử trang thanh toán (rồi huỷ).
+		// Ưu đãi chỉ trừ suất khi đơn được xác nhận, nên đơn thử không làm mất suất.
 		if (!paymentsEnabled()) {
 			throw new ProException(503, "payments_disabled", "Payments are closed for now");
 		}

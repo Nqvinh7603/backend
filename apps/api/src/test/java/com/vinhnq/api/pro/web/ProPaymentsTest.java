@@ -76,8 +76,8 @@ class ProPaymentsTest extends ProSupport {
 		assertThat(jdbc.queryForObject("select status from payment_order where code = ?", String.class, code)).isEqualTo("CANCELLED");
 
 		order(member, "NOPE").andExpect(status().isBadRequest());
-		order(existingUser(SystemRole.ADMIN), "PRO_3M").andExpect(status().isConflict())
-			.andExpect(jsonPath("$.error").value("already_pro"));
+		// Admins may create a test order to preview checkout.
+		order(existingUser(SystemRole.ADMIN), "PRO_3M").andExpect(status().isCreated());
 	}
 
 	@Test
