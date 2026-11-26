@@ -74,7 +74,7 @@ export function TermBrowser({ locale, stages }: { locale: Locale; stages: StageO
             groups.map((group) => (
               <section key={group.letter || "results"} id={group.letter ? `letter-${group.letter}` : undefined} aria-labelledby={group.letter ? `letter-title-${group.letter}` : undefined} className="scroll-mt-28 [content-visibility:auto] [contain-intrinsic-size:auto_1200px]">
                 {group.letter && (
-                  <h2 id={`letter-title-${group.letter}`} className="mt-6 text-[18px] leading-7 font-extrabold text-foreground">
+                  <h2 id={`letter-title-${group.letter}`} className="mt-6 text-subhead text-foreground">
                     {group.letter}
                   </h2>
                 )}
@@ -102,7 +102,7 @@ function TermRow({ locale, text, term, titles }: { locale: Locale; text: VocabSt
         {term.ipa && <p className="text-meta text-muted-foreground">{term.ipa}</p>}
       </div>
       <div className="min-w-0">
-        <p className="text-[16px] leading-[26px] text-foreground">
+        <p className="text-lead text-foreground">
           <InlineText text={meaningLine(term)} />
         </p>
         {term.examples.slice(0, 2).map((example) => (

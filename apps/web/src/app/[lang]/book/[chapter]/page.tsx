@@ -46,15 +46,15 @@ export default async function BookChapterPage({ params }: PageProps<"/[lang]/boo
         </aside>
 
         <article className="min-w-0 max-w-[50rem]">
-          <Link href={tocHref} className="inline-flex h-9 items-center gap-1.5 text-[14px] font-semibold text-primary underline-offset-4 hover:underline">
+          <Link href={tocHref} className="inline-flex h-9 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
             <ArrowLeft className="size-4" />
             {strings.web.menu.book}
           </Link>
-          <p className="mt-5 text-[14px] text-muted-foreground tabular-nums">{text.chapterOf(chapter.number, chapters.length)}</p>
-          <h1 className="mt-1 text-[28px] leading-9 font-black tracking-[-0.02em] sm:text-title sm:leading-10 text-balance text-foreground">{chapter.title}</h1>
-          <p className="mt-2 text-[16px] leading-[26px] text-muted-foreground">{chapter.goal}</p>
-          <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[14px] text-muted-foreground">
-            <LevelMeter level={chapter.level} label={strings.levels[chapter.level]} className="text-[14px]" />
+          <p className="mt-5 text-ui text-muted-foreground tabular-nums">{text.chapterOf(chapter.number, chapters.length)}</p>
+          <h1 className="mt-1 text-title-sm sm:text-title text-balance text-foreground">{chapter.title}</h1>
+          <p className="mt-2 text-lead text-muted-foreground">{chapter.goal}</p>
+          <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-ui text-muted-foreground">
+            <LevelMeter level={chapter.level} label={strings.levels[chapter.level]} className="text-ui" />
             <span className="tabular-nums">{text.posts(chapter.postCount)}</span>
           </p>
 
@@ -86,7 +86,7 @@ export default async function BookChapterPage({ params }: PageProps<"/[lang]/boo
 
           {chapter.nodes.map((node) => (
             <section key={node.id} id={node.id} className="mt-14 scroll-mt-20">
-              <h2 className="text-label text-foreground uppercase">{node.title}</h2>
+              <h2 className="text-label text-muted-foreground">{node.title}</h2>
               <div className="mt-2 grid">
                 {node.posts.map((post) => sheets[post.slug] && <SummarySheet key={post.slug} locale={lang} post={post} sheet={sheets[post.slug]} />)}
               </div>
@@ -108,7 +108,7 @@ function ChapterLink({ href, label, title, direction }: { href: string; label: s
   const isNext = direction === "next";
   return (
     <Link href={href} className={`group block py-5 transition-colors hover:bg-item-hover sm:px-4 ${isNext ? "border-t border-border sm:border-t-0 sm:text-right" : ""}`}>
-      <span className={`flex items-center gap-1.5 text-[14px] text-muted-foreground ${isNext ? "sm:justify-end" : ""}`}>
+      <span className={`flex items-center gap-1.5 text-ui text-muted-foreground ${isNext ? "sm:justify-end" : ""}`}>
         {!isNext && <ArrowLeft className="size-4" />}
         {label}
         {isNext && <ArrowRight className="size-4" />}

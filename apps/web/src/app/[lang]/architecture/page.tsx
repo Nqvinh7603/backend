@@ -41,8 +41,8 @@ export default async function ArchitecturePage({ params }: PageProps<"/[lang]/ar
                 </span>
                 <ol className="mt-3 grid gap-1.5">
                   {flow.steps.slice(0, PREVIEW_STEPS).map((step, number) => (
-                    <li key={number} className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-baseline gap-x-2 text-[14px] leading-[22px] text-foreground">
-                      <span className="flex size-5 items-center justify-center border border-border-strong text-[11px] font-semibold text-muted-foreground tabular-nums">{number + 1}</span>
+                    <li key={number} className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-baseline gap-x-2 text-desc text-foreground">
+                      <span className="flex size-5 items-center justify-center border border-border-strong text-meta font-semibold text-muted-foreground tabular-nums">{number + 1}</span>
                       <span className="min-w-0">{step.text[lang]}</span>
                     </li>
                   ))}

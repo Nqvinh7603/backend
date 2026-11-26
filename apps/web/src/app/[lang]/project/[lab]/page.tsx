@@ -37,15 +37,15 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-10">
       <article className="mx-auto max-w-[44rem]">
-        <Link href={localePath(lang, "/project/")} className="inline-flex h-8 items-center gap-1.5 text-[14px] font-semibold text-primary underline-offset-4 hover:underline">
+        <Link href={localePath(lang, "/project/")} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           <ArrowLeft className="size-4" />
           {text.all}
         </Link>
-        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-muted-foreground">
+        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-ui text-muted-foreground">
           <span className="tabular-nums">{text.labOf(lab.number, labs.length)}</span>
           {phase && <span>{`${text.phase(phase.number)}: ${phase.title}`}</span>}
         </p>
-        <h1 className="mt-1 text-[28px] leading-9 font-black tracking-[-0.02em] sm:text-title sm:leading-10 text-balance text-foreground">{lab.title}</h1>
+        <h1 className="mt-1 text-title-sm sm:text-title text-balance text-foreground">{lab.title}</h1>
 
         <section className="mt-6 bg-muted px-5 py-4" aria-label={text.task}>
           <p className="text-meta font-semibold text-muted-foreground">{text.task}</p>
@@ -66,13 +66,13 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
         {rendered.breakIt && <LabSection title={text.breakIt} html={rendered.breakIt} />}
         {rendered.questions.length > 0 && (
           <section className="mt-8" aria-labelledby="lab-questions">
-            <h2 id="lab-questions" className="text-[18px] leading-7 font-bold text-foreground">
+            <h2 id="lab-questions" className="text-subhead text-foreground">
               {text.questions}
             </h2>
             <ol className="mt-3 border-t border-border">
               {rendered.questions.map((question, number) => (
                 <li key={number} className="grid grid-cols-[1.75rem_minmax(0,1fr)] border-b border-border py-3 sm:px-2">
-                  <span className="text-[14px] leading-[26px] text-muted-foreground tabular-nums">{number + 1}.</span>
+                  <span className="text-ui leading-[26px] text-muted-foreground tabular-nums">{number + 1}.</span>
                   <div className="prose max-w-none" dangerouslySetInnerHTML={{ __html: question }} />
                 </li>
               ))}
@@ -117,7 +117,7 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
 function LabSection({ title, html }: { title: string; html: string }) {
   return (
     <section className="mt-8">
-      <h2 className="text-[18px] leading-7 font-bold text-foreground">{title}</h2>
+      <h2 className="text-subhead text-foreground">{title}</h2>
       <div className="prose mt-3 max-w-none" dangerouslySetInnerHTML={{ __html: html }} />
     </section>
   );

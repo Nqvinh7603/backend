@@ -26,9 +26,9 @@ export function PostInterviewLinks({ locale, links }: { locale: Locale; links: L
           </li>
         ))}
       </ul>
-      <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[14px]">
+      <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-ui">
         {links.topics.map((topic) => (
-          <MemberLink key={topic.id} href={topic.href} className="font-semibold text-primary underline-offset-4 hover:underline">
+          <MemberLink key={topic.id} href={topic.href} className="inline-flex min-h-6 items-center font-semibold text-primary underline-offset-4 hover:underline">
             {text.allIn(topic.title)}
           </MemberLink>
         ))}

@@ -27,21 +27,21 @@ export default async function BookPage({ params }: PageProps<"/[lang]/book">) {
 
   return (
     <PageBody className="max-w-[56rem]">
-      <PageHeader title={strings.web.menu.posts} lead={text.body} />
+      <PageHeader title={strings.web.menu.posts} lead={text.body} isHub />
       <PostsTabs locale={lang} active="book" />
       <div>
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
           {chapters.length > 0 && <ResumeButton start={{ href: chapterHref(chapters[0].id), label: text.start }} resume={resume} />}
-          <span className="text-[14px] text-muted-foreground tabular-nums">{text.stats(chapters.length, postTotal)}</span>
+          <span className="text-ui text-muted-foreground tabular-nums">{text.stats(chapters.length, postTotal)}</span>
         </div>
       </div>
 
-      <h2 className="mt-10 text-label text-foreground uppercase">{text.toc}</h2>
+      <h2 className="mt-10 text-label text-muted-foreground">{text.toc}</h2>
       <ol className="mt-3 border-y border-border">
         {chapters.map((chapter) => (
           <li key={chapter.id} className="border-b border-border last:border-b-0">
             <Link href={chapterHref(chapter.id)} className="group grid grid-cols-[2.5rem_minmax(0,1fr)] items-baseline gap-x-4 py-5 transition-colors hover:bg-item-hover sm:grid-cols-[3rem_minmax(0,1fr)_auto] sm:px-3">
-              <span className="text-[20px] leading-7 font-extrabold text-muted-foreground tabular-nums group-hover:text-primary">{chapter.number}</span>
+              <span className="text-subhead font-bold text-muted-foreground tabular-nums group-hover:text-primary">{chapter.number}</span>
               <span className="min-w-0">
                 <span className="block text-item text-foreground group-hover:text-primary">{chapter.title}</span>
                 <span className="mt-1 block text-desc text-muted-foreground">{chapter.goal}</span>
@@ -50,7 +50,7 @@ export default async function BookPage({ params }: PageProps<"/[lang]/book">) {
                   <span className="tabular-nums">{text.posts(chapter.postCount)}</span>
                 </span>
               </span>
-              <span className="hidden flex-col items-end gap-1.5 text-[14px] text-muted-foreground sm:flex">
+              <span className="hidden flex-col items-end gap-1.5 text-ui text-muted-foreground sm:flex">
                 <span className="tabular-nums">{text.posts(chapter.postCount)}</span>
                 <LevelMeter level={chapter.level} label={strings.levels[chapter.level]} />
               </span>

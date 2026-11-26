@@ -23,7 +23,7 @@ export function InterviewHeader({ locale, active, lead }: { locale: Locale; acti
   const text = interviewStrings(locale).hub;
   return (
     <>
-      <PageHeader title={text.title} lead={lead ?? text.lead} />
+      <PageHeader title={text.title} lead={lead ?? text.lead} isHub />
       <InterviewTabs locale={locale} active={active} className="mt-6" />
     </>
   );

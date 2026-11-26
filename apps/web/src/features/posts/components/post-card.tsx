@@ -22,9 +22,9 @@ export function PostCard({ post, locale, priority, className }: { post: CardPost
       <span className="flex flex-1 flex-col p-4 sm:p-5">
         {stage && <StageBadge stageId={stage.id} label={stage.title[locale].replace(/^\d+\.\s*/, "")} />}
         <span className="mt-3 line-clamp-2 text-item text-foreground underline-offset-4 group-hover:text-primary">{post.title}</span>
-        <span className="mt-1.5 line-clamp-2 text-small text-muted-foreground">{post.description}</span>
+        <span className="mt-1.5 line-clamp-2 text-desc text-muted-foreground">{post.description}</span>
         {post.tags.length > 0 && (
-          <span className="mt-3 flex h-[16.5px] flex-wrap gap-x-3 overflow-hidden text-tag text-muted-foreground">
+          <span className="mt-3 flex h-4 flex-wrap gap-x-3 overflow-hidden text-tag text-muted-foreground">
             {post.tags.slice(0, 3).map((tag) => (
               <span key={tag}>#{tag}</span>
             ))}

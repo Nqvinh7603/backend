@@ -87,7 +87,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
                 <StageBadge stageId={stage.id} label={stage.title[lang]} className="hover:text-foreground" />
               </MemberLink>
             )}
-            <h1 className="mt-3 text-[28px] leading-9 font-black tracking-[-0.02em] sm:text-title sm:leading-10 text-balance text-foreground">{post.title}</h1>
+            <h1 className="mt-3 text-title-sm sm:text-title text-balance text-foreground">{post.title}</h1>
             <p className="mt-3 text-lead text-muted-foreground">{post.description}</p>
             <div className="mt-5 flex items-center gap-4 border-t border-border pt-3">
               <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-meta font-medium text-muted-foreground sm:gap-x-6">
@@ -128,7 +128,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
           {next && (
             <Link href={localePath(lang, `/posts/${next.slug}/`)} className="group mt-14 flex items-center justify-between gap-6 border-y border-border py-6 transition-colors hover:bg-item-hover sm:px-4">
               <span className="min-w-0">
-                <span className="block text-label text-muted-foreground uppercase">{strings.web.readNext}</span>
+                <span className="block text-label text-muted-foreground">{strings.web.readNext}</span>
                 <span className="mt-1 block text-item text-foreground group-hover:text-primary">{next.title}</span>
               </span>
               <ArrowRight className="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-0.5" />
@@ -140,7 +140,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
             <TableOfContents headings={headings} title={strings.web.onThisPage} />
             {related.length > 0 && (
               <section aria-labelledby="related-aside">
-                <h2 id="related-aside" className="text-label text-foreground uppercase">
+                <h2 id="related-aside" className="text-label text-muted-foreground">
                   {relatedTitle}
                 </h2>
                 <div className="mt-1 divide-y divide-border">

@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-// Đầu trang dùng chung (thang chữ theo javabuilder, 26/11/2026): nhãn nhỏ 12/600 màu nhấn (tuỳ chọn),
-// tên trang 32/40 ở điện thoại và 48/60 900 từ lg (h1 duy nhất; `accent` là phần cuối tô màu nhấn), câu mô tả 16/26 xám.
-export function PageHeader({ title, accent, eyebrow, lead, children, className }: { title: string; accent?: string; eyebrow?: string; lead?: string; children?: ReactNode; className?: string }) {
+// Đầu trang dùng chung (thang SteelReed, 26/11/2026): nhãn nhỏ 12/600 màu nhấn (tuỳ chọn), tên trang (h1 duy nhất;
+// `accent` là phần cuối tô màu nhấn) 26/34 ở điện thoại, 30/38 700 từ sm; trang hub (`isHub`: Bài viết, Phỏng vấn) lên 40/48 từ lg.
+// Trang làm việc (Hôm nay, Lộ trình, Tiến độ, pháp lý…) không dùng cỡ hub. Câu mô tả 16/26 xám.
+export function PageHeader({ title, accent, eyebrow, lead, isHub, children, className }: { title: string; accent?: string; eyebrow?: string; lead?: string; isHub?: boolean; children?: ReactNode; className?: string }) {
   return (
     <header className={cn("max-w-3xl", className)}>
       {eyebrow && <p className="mb-2 text-meta font-semibold text-primary">{eyebrow}</p>}
-      <h1 className="text-title text-balance text-foreground lg:text-display">
+      <h1 className={cn("text-title-sm text-balance text-foreground sm:text-title", isHub && "lg:text-display")}>
         {title}
         {accent && <span className="text-primary"> {accent}</span>}
       </h1>

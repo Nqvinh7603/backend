@@ -68,7 +68,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
           <span className="tabular-nums">{text.questionOf(index + 1, items.length)}</span>
           <LevelMeter level={question.level} label={strings.levels[question.level]} className="text-meta" />
         </p>
-        <h1 className="mt-2 text-[24px] leading-8 font-extrabold tracking-[-0.015em] text-balance text-foreground sm:text-[28px] sm:leading-9">{question.title}</h1>
+        <h1 className="mt-2 text-title-sm text-balance text-foreground sm:text-title">{question.title}</h1>
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
           <LearnButton id={question.id} labels={{ markLearned: text.markLearned, learned: text.learned }} />
           <SaveButton locale={lang} kind="question" id={question.id} />

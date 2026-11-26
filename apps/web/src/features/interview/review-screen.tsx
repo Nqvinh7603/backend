@@ -84,16 +84,16 @@ export function ReviewScreen({ locale, questions, topics }: { locale: Locale; qu
             {text.review.boxesTitle}
           </h2>
           <LeitnerBoxes text={text} piles={piles} isHydrated={isHydrated} />
-          <Button size="lg" className="mt-6 h-12 w-full text-[16px] font-semibold" disabled={!isHydrated || startCount === 0} onClick={start}>
+          <Button size="lg" className="mt-6 h-12 w-full text-lead font-semibold" disabled={!isHydrated || startCount === 0} onClick={start}>
             <Layers className="size-5" />
             {text.review.start(startCount)}
           </Button>
-          {isHydrated && startCount === 0 && <p className="mt-3 text-[14px] text-muted-foreground">{text.review.nothing}</p>}
+          {isHydrated && startCount === 0 && <p className="mt-3 text-ui text-muted-foreground">{text.review.nothing}</p>}
         </div>
         <aside className="border-t border-border p-5 sm:p-6 lg:border-t-0 lg:border-l">
           <h2 className="text-ui font-semibold text-foreground">{text.review.today}</h2>
-          <p className="mt-2 text-[32px] leading-10 font-black text-foreground tabular-nums">{isHydrated ? today.cards : "–"}</p>
-          <p className="text-[14px] text-muted-foreground">{text.review.answeredToday}</p>
+          <p className="mt-2 text-title text-foreground tabular-nums">{isHydrated ? today.cards : "–"}</p>
+          <p className="text-ui text-muted-foreground">{text.review.answeredToday}</p>
           <p className="mt-4 text-ui text-foreground">{text.review.streak(isHydrated ? days : 0)}</p>
           <SyncLine text={text} className="mt-4 border-t border-border pt-4" />
         </aside>
@@ -117,7 +117,7 @@ function LeitnerBoxes({ text, piles, isHydrated }: { text: InterviewStrings; pil
                 {dueShare > 0 && <div className="absolute inset-x-0 bottom-0 bg-primary/85" style={{ height: `${dueShare * 100}%` }} />}
               </div>
             </div>
-            <p className="mt-2 text-[18px] leading-7 font-bold text-foreground tabular-nums">{isHydrated ? pile.total : "–"}</p>
+            <p className="mt-2 text-subhead font-bold text-foreground tabular-nums">{isHydrated ? pile.total : "–"}</p>
             <p className="text-meta text-muted-foreground">{pile.label}</p>
             {isHydrated && pile.due > 0 && <p className="text-meta font-semibold text-primary">{text.review.dueOf(pile.due)}</p>}
           </li>
@@ -180,29 +180,29 @@ function SessionView({ locale, text, session, setSession, onExit, onRestart }: {
           {text.exit}
         </Button>
         <Progress value={total ? (Math.min(session.index, total) / total) * 100 : 0} className="h-1 flex-1 rounded-none" aria-label={text.review.progress(session.index, total)} />
-        <span className="w-12 text-right text-[14px] font-medium text-muted-foreground tabular-nums">{text.review.progress(Math.min(session.index, total), total)}</span>
+        <span className="w-12 text-right text-ui font-medium text-muted-foreground tabular-nums">{text.review.progress(Math.min(session.index, total), total)}</span>
       </div>
 
       {current ? (
         <article className="mt-5 border border-border bg-card p-5 sm:p-7" aria-live="polite">
           {current.level && <LevelMeter level={current.level} label={text.levels[current.level]} />}
-          <h2 className="mt-2 text-[20px] leading-8 font-bold text-balance text-foreground sm:text-[24px] sm:leading-8">{current.title}</h2>
+          <h2 className="mt-2 text-subhead font-bold text-balance text-foreground sm:text-heading">{current.title}</h2>
           {session.isRevealed ? (
             <>
               <div className="mt-5 border-t border-border pt-5">
                 <AnswerBody answer={answer} loadingLabel={text.loadingAnswer} emptyLabel={text.reader.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} />
-                <Link href={current.href} className="mt-4 inline-flex h-9 items-center gap-1 text-[14px] font-semibold text-primary underline-offset-4 hover:underline">
+                <Link href={current.href} className="mt-4 inline-flex h-9 items-center gap-1 text-ui font-semibold text-primary underline-offset-4 hover:underline">
                   {text.source}
                   <ArrowRight className="size-3.5" />
                 </Link>
               </div>
               <div className="mt-5 grid grid-cols-2 gap-3">
-                <Button variant="outline" size="lg" className="h-12 text-[16px] font-semibold" onClick={() => grade(false)}>
+                <Button variant="outline" size="lg" className="h-12 text-lead font-semibold" onClick={() => grade(false)}>
                   <RotateCcw className="size-4" />
                   {text.review.forgot}
                   <Kbd>1</Kbd>
                 </Button>
-                <Button size="lg" className="h-12 text-[16px] font-semibold" onClick={() => grade(true)}>
+                <Button size="lg" className="h-12 text-lead font-semibold" onClick={() => grade(true)}>
                   <Check className="size-4" />
                   {text.review.gotIt}
                   <Kbd inverted>2</Kbd>
@@ -230,7 +230,7 @@ function SessionView({ locale, text, session, setSession, onExit, onRestart }: {
 }
 
 function Kbd({ children, inverted }: { children: string; inverted?: boolean }) {
-  return <kbd className={cn("ml-1 hidden px-1.5 py-0.5 font-sans text-[11px] font-medium sm:inline", inverted ? "bg-primary-foreground/15 text-primary-foreground" : "bg-muted text-muted-foreground")}>{children}</kbd>;
+  return <kbd className={cn("ml-1 hidden px-1.5 py-0.5 font-sans text-meta font-medium sm:inline", inverted ? "bg-primary-foreground/15 text-primary-foreground" : "bg-muted text-muted-foreground")}>{children}</kbd>;
 }
 
 function Finished({ text, session, onRetry, onRestart, onExit }: { text: InterviewStrings; session: Session; onRetry: () => void; onRestart: () => void; onExit: () => void }) {
@@ -239,12 +239,12 @@ function Finished({ text, session, onRetry, onRestart, onExit }: { text: Intervi
   const days = streak(store);
   return (
     <section className="mt-5 border border-border bg-card p-6 sm:p-7" aria-labelledby="finished-title">
-      <h2 id="finished-title" className="text-[24px] leading-8 font-bold text-foreground">
+      <h2 id="finished-title" className="text-heading text-foreground">
         {text.review.finished}
       </h2>
-      <p className="mt-2 text-[32px] leading-10 font-black text-primary tabular-nums">{text.review.score(session.known, total)}</p>
+      <p className="mt-2 text-title text-primary tabular-nums">{text.review.score(session.known, total)}</p>
       <p className="mt-2 text-ui text-muted-foreground">{session.isPractice ? text.review.practiceDone : text.review.finishedBody(total)}</p>
-      {days > 0 && <p className="mt-2 text-[14px] font-medium text-foreground">{text.review.streak(days)}</p>}
+      {days > 0 && <p className="mt-2 text-ui font-medium text-foreground">{text.review.streak(days)}</p>}
       {session.missed.length > 0 && (
         <div className="mt-5 border-t border-border pt-4">
           <h3 className="text-ui font-bold text-foreground">{text.review.missedTitle}</h3>
