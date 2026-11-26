@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AdminRole } from "../api/client";
 import { ADMIN_PERMISSIONS, assignableRoles, canModerateAuthor, canChangeUserRole, canChangeUserStatus, canDeleteRole, canEditRole, maxGrantableRank, validateDraft, visibleTabs, type Actor } from "./rbac";
 
-const ALL = ["users.read", "users.manage", "roles.assign", "roles.manage", "invites.manage", "contributions.review", "settings.manage", "audit.read", "content.edit", "analytics.read", "newsletter.send"];
+const ALL = ["users.read", "users.manage", "roles.assign", "roles.manage", "invites.manage", "contributions.review", "settings.manage", "audit.read", "content.edit", "analytics.read", "newsletter.send", "content.manage"];
 const role = (key: string, rank: number, permissions: string[], system = true, members = 0): AdminRole => ({ id: rank, key, name: key, rank, system, permissions, members });
 const roles = [
   role("OWNER", 100, ALL),
@@ -17,7 +17,7 @@ const reviewer: Actor = { id: 3, role: "REVIEWER", roleRank: 30, permissions: ["
 
 describe("visibleTabs", () => {
   it("Given an owner, Then every tab is visible", () => {
-    expect(visibleTabs(owner)).toEqual(["users", "invites", "contributions", "roles", "newsletter", "settings", "audit"]);
+    expect(visibleTabs(owner)).toEqual(["users", "invites", "contributions", "roles", "content", "newsletter", "settings", "audit"]);
   });
   it("Given a custom role with only contributions.review, Then only Contributions", () => {
     expect(visibleTabs(reviewer)).toEqual(["contributions"]);
@@ -33,7 +33,7 @@ describe("visibleTabs", () => {
     expect(visibleTabs({ id: 9, role: "MEMBER", permissions: [] })).toEqual([]);
   });
   it("ADMIN_PERMISSIONS covers exactly the tab permissions", () => {
-    expect([...ADMIN_PERMISSIONS].sort()).toEqual(["audit.read", "comments.moderate", "contributions.review", "invites.manage", "newsletter.send", "roles.assign", "roles.manage", "settings.manage", "users.read"]);
+    expect([...ADMIN_PERMISSIONS].sort()).toEqual(["audit.read", "comments.moderate", "content.manage", "contributions.review", "invites.manage", "newsletter.send", "roles.assign", "roles.manage", "settings.manage", "users.read"]);
   });
 });
 

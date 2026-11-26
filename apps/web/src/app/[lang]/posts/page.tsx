@@ -10,6 +10,7 @@ import { PageBody } from "@/components/page-header";
 import { PostCard } from "@/features/posts/components/post-card";
 import { PostsTabs } from "@/features/posts/components/posts-tabs";
 import { postCoverSrc } from "@/features/posts/cover-src";
+import { featuredFirst } from "@/features/content/status";
 import { getPosts } from "@/features/posts/server/content";
 import { stages } from "@/features/roadmap/stages";
 import { getStrings, isLocale } from "@/lib/i18n";
@@ -29,8 +30,8 @@ export default async function LibraryPage({ params }: PageProps<"/[lang]/posts">
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const strings = getStrings(lang);
-  const all = await getPosts(lang);
-  const posts: LibraryPost[] = all.map(({ slug, title, description, tags, area, level, minutes, date }) => ({ slug, title, description, tags, area, level, minutes, date }));
+  const all = featuredFirst(await getPosts(lang));
+  const posts: LibraryPost[] = all.map(({ slug, title, description, tags, area, level, minutes, date, featured }) => ({ slug, title, description, tags, area, level, minutes, date, featured }));
   // Sáu card đầu (hai hàng trên desktop) tải ngay; còn lại tải lười.
   const cards = Object.fromEntries(all.map((post, index) => [post.slug, <PostCard key={post.slug} post={post} locale={lang} priority={index < 3} />]));
   const options: LibraryOptions = {

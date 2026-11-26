@@ -7,6 +7,7 @@ import { useCurrentUser } from "@/features/auth/current-user";
 import type { Locale } from "@/lib/i18n";
 import { AuditPanel } from "./audit-panel";
 import { CommentsPanel } from "./comments-panel";
+import { ContentPanel } from "./content-panel";
 import { ContributionsPanel } from "./contributions-panel";
 import { InvitesPanel } from "./invites-panel";
 import type { NewsletterPost } from "./newsletter";
@@ -51,6 +52,7 @@ export function AdminConsole({ locale, newsletterPosts = [] }: { locale: Locale;
     invites: () => <InvitesPanel locale={locale} actor={user} roles={roleList} />,
     contributions: () => <ContributionsPanel locale={locale} />,
     roles: () => <RolesPanel locale={locale} actor={user} roles={roles.data} permissions={permissions.data ?? []} error={roles.error ?? permissions.error} onChanged={roles.reload} />,
+    content: () => <ContentPanel locale={locale} />,
     newsletter: () => <NewsletterPanel locale={locale} posts={newsletterPosts} />,
     comments: () => <CommentsPanel locale={locale} actor={user} />,
     settings: () => <SettingsPanel locale={locale} />,

@@ -2,10 +2,13 @@
 // khách không cookie, cookie giả (SESSION=x), header nội bộ của Next, mọi biến thể URL (/en, /vi, hoa thường, %xx, //,
 // .rsc, .html, .segments, .txt, .json, ?_rsc=, RSC: 1, prefetch), file tĩnh, chunk JS của trang công khai,
 // sitemap/robots/RSS, thư mục content/ và rate limit cho khách. Không có đoạn chữ nào của trang cần đăng nhập được lộ ra.
+// Có --mock thì kiểm thêm trạng thái nội dung (features/content): một bài và một câu hỏi bị ẩn, một bài chỉ cho thành viên
+// được đặt qua API giả lúc server đang chạy; trong vài giây chúng phải 404 / bị chặn ở mọi biến thể URL và biến mất khỏi
+// mọi danh sách (trang chủ, Thư viện, chỉ mục tìm kiếm, sitemap, RSS, từ vựng…), rồi hiện lại khi bỏ ẩn. Không build lại.
 //
 // Chạy (API giả cho /api/auth/session):
 //   node scripts/mock-session-api.mjs 4790 &
-//   API_ORIGIN=http://127.0.0.1:4790 npx next start -p 4791 &
+//   API_ORIGIN=http://127.0.0.1:4790 CONTENT_TOKEN=check-gate npx next start -p 4791 &
 //   node scripts/check-gate.mjs --base http://127.0.0.1:4791 --mock http://127.0.0.1:4790
 // Với Spring Boot thật: bỏ --mock, truyền --session <giá trị cookie SESSION của một tài khoản> để lấy chữ mẫu.
 import fs from "node:fs";
@@ -41,6 +44,7 @@ const expect = (condition, message) => {
 };
 
 // http.request thay vì fetch: giữ nguyên đường dẫn thô (//, %72, ..) không bị chuẩn hoá trước khi tới server.
+const requestRaw = (...args) => request(...args);
 function request(rawPath, { method = "GET", headers = {}, follow = 5 } = {}) {
   return new Promise((resolve, reject) => {
     const req = http.request({ host: base.hostname, port: base.port, method, path: rawPath, headers: { "User-Agent": "check-gate", "cf-connecting-ip": runIp, ...headers } }, (res) => {
@@ -171,6 +175,11 @@ function leaked(body, markers) {
 }
 
 async function main() {
+  if (args["only-content"]) {
+    if (!mock) throw new Error("--only-content needs --mock");
+    await checkContentStatus(["/", "/en/", "/posts/", "/en/posts/", "/about/", "/vocab/"]);
+    return report();
+  }
   const prefixes = gatedPrefixes();
   const pages = gatedPages(prefixes);
   const buildId = fs.existsSync(path.join(webDir, ".next/BUILD_ID")) ? fs.readFileSync(path.join(webDir, ".next/BUILD_ID"), "utf8").trim() : null;
@@ -331,6 +340,15 @@ async function main() {
     expect(fake.status === 429, `fake cookie should not bypass the guest limit, got ${fake.status}`);
   }
 
+
+  // 9. Trạng thái nội dung (cần --mock): ẩn / chỉ thành viên đổi lúc đang chạy, có hiệu lực trong vài giây.
+  if (mock) await checkContentStatus(publicPages);
+  else warnings.push("no --mock: content status checks skipped");
+
+  report();
+}
+
+function report() {
   for (const warning of warnings) console.log(`warn: ${warning}`);
   if (failures.length) {
     console.log(`\nFAIL ${failures.length}/${checks} checks`);
@@ -338,6 +356,146 @@ async function main() {
     process.exit(1);
   }
   console.log(`\nPASS ${checks} checks, no gated text leaked`);
+}
+
+const adminSession = "valid-admin-check-gate";
+
+async function setContent(items) {
+  const res = await fetch(new URL("/__mock/content", mock), { method: "POST", body: JSON.stringify(items) });
+  if (!res.ok && res.status !== 204) throw new Error(`mock content ${res.status}`);
+}
+
+// Đợi tới khi điều kiện đúng (proxy hỏi API mỗi ~3 s, danh sách dựng lại ở lần mở kế tiếp); trả số ms đã đợi hoặc -1.
+async function waitFor(condition, timeoutMs = 20_000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (await condition()) return Date.now() - started;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return -1;
+}
+
+function postFiles() {
+  return fs.readdirSync(path.join(webDir, "../../src/content/posts/vi")).filter((file) => /^[^_].*\.mdx?$/.test(file)).sort();
+}
+
+function sampleQuestion() {
+  const dir = path.join(webDir, "../../src/content/interview/vi");
+  for (const topic of fs.readdirSync(dir).sort()) {
+    if (!fs.statSync(path.join(dir, topic)).isDirectory()) continue;
+    const file = fs.readdirSync(path.join(dir, topic)).filter((name) => /^[^_].*\.md$/.test(name)).sort()[1];
+    if (file) return { topic, slug: file.replace(/\.md$/, "") };
+  }
+  return null;
+}
+
+async function checkContentStatus(publicPages) {
+  // Mỗi request một IP riêng: phần này cần mã trạng thái thật, không được dính hạn mức khách của các phần trên.
+  let ipSeq = 0;
+  const request = (url, options = {}) => requestRaw(url, { ...options, headers: { "cf-connecting-ip": `198.18.${Math.floor(ipSeq / 250) % 250}.${ipSeq++ % 250}:${runIp}`, ...(options.headers ?? {}) } });
+  const files = postFiles();
+  // Bài thứ 3 và 4 theo tên (bài thứ 1 là bài công khai mẫu ở trên), câu hỏi thứ 2 của chủ đề đầu.
+  const hidden = files[2].replace(/\.mdx?$/, "");
+  const members = files[3].replace(/\.mdx?$/, "");
+  const question = sampleQuestion();
+  const member = sessionCookie(memberSession);
+  const admin = sessionCookie(adminSession);
+  const bodyMarkers = (html) => [...new Set(textChunks(html.match(/<div class="prose[\s\S]*?<\/div>/)?.[0] ?? html))].filter((text) => text.length >= 40).slice(0, 6);
+
+  // Chữ mẫu lấy khi cả ba còn công khai.
+  const hiddenPage = await request(`/posts/${hidden}/`);
+  const membersPage = await request(`/posts/${members}/`);
+  const questionPage = question ? await request(`/interview/${question.topic}/${question.slug}/`, { headers: member }) : null;
+  expect(hiddenPage.status === 200 && membersPage.status === 200, `content: sample posts should start public (${hiddenPage.status}, ${membersPage.status})`);
+  const hiddenTitle = hiddenPage.body.match(/<h1[^>]*>([^<]+)<\/h1>/)?.[1] ?? hidden;
+  const hiddenMarkers = [...bodyMarkers(hiddenPage.body), hiddenTitle];
+  const membersMarkers = bodyMarkers(membersPage.body);
+  const questionTitle = questionPage?.body.match(/<h1[^>]*>([^<]+)<\/h1>/)?.[1];
+  // Chỉ tiêu đề và đáp án: khung đọc bên cạnh liệt kê cả các câu khác của chủ đề.
+  const questionMarkers = questionPage ? [...bodyMarkers(questionPage.body).slice(0, 4), ...(questionTitle ? [questionTitle] : [])] : [];
+  console.log(`content: hidden=${hidden} members=${members} question=${question?.slug} (${hiddenMarkers.length}/${membersMarkers.length}/${questionMarkers.length} markers)`);
+
+  await setContent([
+    { type: "post", slug: hidden, lang: "*", status: "hidden" },
+    { type: "post", slug: members, lang: "*", status: "members" },
+    ...(question ? [{ type: "question", slug: question.slug, lang: "*", status: "hidden" }] : []),
+  ]);
+  const toHidden = await waitFor(async () => (await request(`/posts/${hidden}/`, { follow: 0 })).status === 404);
+  expect(toHidden >= 0, "content: hidden post should 404 within 20 s");
+  const listsUpdated = await waitFor(async () => !(await request("/posts/")).body.includes(`/posts/${hidden}/`));
+  expect(listsUpdated >= 0, "content: hidden post should leave the library within 20 s");
+  console.log(`content: hidden → 404 after ${toHidden} ms, library updated after ${listsUpdated} ms (no rebuild)`);
+
+  // 9a. Bài ẩn: 404 ở mọi biến thể URL cho mọi danh tính trừ người có content.manage.
+  const who = { ...identities, member };
+  for (const url of variants(`/posts/${hidden}/`, null)) {
+    for (const [name, cookie] of Object.entries(who)) {
+      const res = await request(url, { headers: cookie });
+      const hit = leaked(res.body, hiddenMarkers);
+      expect(!hit, `content LEAK hidden post to ${name} at ${url} → ${res.status}: "${hit}"`);
+    }
+  }
+  const preview = await request(`/posts/${hidden}/`, { headers: admin });
+  expect(preview.status === 200 && leaked(preview.body, hiddenMarkers), `content: content manager should preview the hidden post, got ${preview.status}`);
+  expect(/no-store/.test(String(preview.headers["cache-control"])) && /noindex/.test(String(preview.headers["x-robots-tag"])), "content: preview must be no-store + noindex");
+
+  // 9b. Danh sách và chỉ mục: không còn bài / câu ẩn (trang công khai, trang thành viên, JSON, sitemap, RSS).
+  const listUrls = [...publicPages, "/search/questions/", "/en/search/questions/", "/vocab/data/", "/en/vocab/data/", "/sitemap.xml", "/rss.xml", "/feed.xml", "/en/rss.xml"];
+  const memberLists = ["/roadmap/", "/book/", "/interview/", "/interview/review/", "/me/saved/", ...(question ? [`/interview/${question.topic}/`] : [])];
+  for (const url of [...listUrls, ...memberLists]) {
+    const res = await request(url, { headers: memberLists.includes(url) ? member : {} });
+    expect(!res.body.includes(`/posts/${hidden}/`) && !leaked(res.body, hiddenMarkers), `content LEAK hidden post listed at ${url}`);
+    if (question) expect(!res.body.includes(`/${question.slug}/`) && !leaked(res.body, questionMarkers), `content LEAK hidden question listed at ${url}`);
+  }
+  // Sitemap: chỉ mục + mọi file con (/sitemaps/…): không bài ẩn, không bài chỉ cho thành viên.
+  const sitemap = await request("/sitemap.xml");
+  const sitemapFiles = sitemap.status === 200 ? [...sitemap.body.matchAll(/<loc>[^<]*?(\/sitemaps\/[^<]+)<\/loc>/g)].map((match) => match[1]) : [];
+  for (const file of sitemapFiles) {
+    const res = await request(file);
+    expect(!res.body.includes(`/posts/${hidden}/`) && !res.body.includes(`/posts/${members}/`), `content: hidden or members-only post in ${file}`);
+    if (question) expect(!res.body.includes(`/${question.slug}/`), `content: hidden question in ${file}`);
+  }
+  if (sitemap.status === 200) expect(sitemapFiles.length > 0, "content: sitemap index lists no files");
+
+  // 9c. Câu hỏi ẩn: 404 cho thành viên, xem trước được với content.manage.
+  if (question) {
+    for (const [name, cookie] of Object.entries({ member, guest: {} })) {
+      for (const url of [`/interview/${question.topic}/${question.slug}/`, `/en/interview/${question.topic}/${question.slug}/`, `/interview/${question.topic}/${question.slug}.rsc`, `/interview/${question.topic}/${question.slug}/?_rsc=x`]) {
+        const res = await request(url, { headers: cookie });
+        expect(!leaked(res.body, questionMarkers), `content LEAK hidden question to ${name} at ${url} → ${res.status}`);
+      }
+    }
+    const res = await request(`/interview/${question.topic}/${question.slug}/`, { headers: member, follow: 0 });
+    expect(res.status === 404, `content: hidden question should 404 for members, got ${res.status}`);
+    const adminView = await request(`/interview/${question.topic}/${question.slug}/`, { headers: admin, follow: 0 });
+    expect(adminView.status === 200, `content: content manager should preview the hidden question, got ${adminView.status}`);
+  }
+
+  // 9d. Bài chỉ cho thành viên: khách sang đăng nhập, thành viên đọc được (no-store, noindex), thân bài không lộ ở đâu khác.
+  const guestMembers = await request(`/posts/${members}/`, { follow: 0 });
+  expect(guestMembers.status === 307 && /\/login\//.test(String(guestMembers.headers.location)), `content: members-only post should send guests to login, got ${guestMembers.status}`);
+  for (const url of variants(`/posts/${members}/`, null)) {
+    for (const [name, cookie] of Object.entries(identities)) {
+      const res = await request(url, { headers: cookie });
+      const hit = leaked(res.body, membersMarkers);
+      expect(!hit, `content LEAK members-only post to ${name} at ${url} → ${res.status}: "${hit}"`);
+    }
+  }
+  const memberView = await request(`/posts/${members}/`, { headers: member, follow: 0 });
+  expect(memberView.status === 200 && /no-store/.test(String(memberView.headers["cache-control"])) && /noindex/.test(String(memberView.headers["x-robots-tag"])), `content: member should read the members-only post (no-store, noindex), got ${memberView.status}`);
+  for (const url of listUrls) {
+    const res = await request(url);
+    const hit = leaked(res.body, membersMarkers);
+    expect(!hit, `content LEAK members-only body at ${url}: "${hit}"`);
+  }
+
+  // 9e. Bỏ ẩn: trang và danh sách hiện lại, vẫn không build lại.
+  await setContent([]);
+  const back = await waitFor(async () => (await request(`/posts/${hidden}/`, { follow: 0 })).status === 200 && (await request("/posts/")).body.includes(`/posts/${hidden}/`));
+  expect(back >= 0, "content: post should be visible again within 20 s after un-hiding");
+  const guestBack = await request(`/posts/${members}/`, { follow: 0 });
+  expect(guestBack.status === 200, `content: members-only post should be public again, got ${guestBack.status}`);
+  console.log(`content: visible again after ${back} ms`);
 }
 
 main().catch((error) => {

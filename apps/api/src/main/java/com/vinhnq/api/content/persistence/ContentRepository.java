@@ -1,0 +1,326 @@
+package com.vinhnq.api.content.persistence;
+
+import com.vinhnq.api.content.domain.CatalogItem;
+import com.vinhnq.api.content.domain.ContentCursor;
+import com.vinhnq.api.content.domain.ContentKey;
+import com.vinhnq.api.content.domain.ContentPage;
+import com.vinhnq.api.content.domain.ContentQuery;
+import com.vinhnq.api.content.domain.ContentRow;
+import com.vinhnq.api.content.domain.ContentSort;
+import com.vinhnq.api.content.domain.ContentType;
+import com.vinhnq.api.content.domain.GroupFacet;
+import com.vinhnq.api.content.domain.Lang;
+import com.vinhnq.api.content.domain.StatusOverride;
+import com.vinhnq.api.content.domain.Visibility;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Plain SQL (JdbcClient) rather than JPA: the admin table is a keyset query with optional filters over a join, and
+ * the catalog sync is one batch. Every order has a matching index on {@code content_item}.
+ */
+@Repository
+public class ContentRepository {
+
+	/** Shared (both-language) effective values, as the filters see them. */
+	private static final String EFF_STATUS = "coalesce(s.status, i.fm_status, 'published')";
+
+	private static final String EFF_PUBLISH = "coalesce(s.publish_at, i.fm_publish_at)";
+
+	private final JdbcClient jdbc;
+
+	private final NamedParameterJdbcTemplate batch;
+
+	ContentRepository(JdbcClient jdbc, NamedParameterJdbcTemplate batch) {
+		this.jdbc = jdbc;
+		this.batch = batch;
+	}
+
+	// --- state ---------------------------------------------------------------------------------------------
+
+	public void bumpRevision() {
+		jdbc.sql("update content_state set revision = revision + 1 where id = 1").update();
+	}
+
+	public record State(long revision, String catalogHash, long due) {
+	}
+
+	/** {@code due}: overrides whose publish time has passed; it grows by itself as time goes by. */
+	public State state(Instant now) {
+		return jdbc.sql("""
+				select revision, catalog_hash,
+				       (select count(*) from content_status where publish_at <= :now) +
+				       (select count(*) from content_item where fm_publish_at <= :now) as due
+				from content_state where id = 1""")
+			.param("now", Timestamp.from(now))
+			.query((rs, n) -> new State(rs.getLong("revision"), rs.getString("catalog_hash"), rs.getLong("due")))
+			.single();
+	}
+
+	// --- overrides -----------------------------------------------------------------------------------------
+
+	public List<StatusOverride> allOverrides() {
+		return jdbc.sql("select s.*, null as email from content_status s order by s.content_type, s.slug, s.lang")
+			.query(ContentRepository::override)
+			.list();
+	}
+
+	public List<StatusOverride> overridesOf(ContentKey key) {
+		return jdbc.sql("""
+				select s.*, u.email from content_status s left join app_user u on u.id = s.updated_by
+				where s.content_type = :type and s.slug = :slug order by s.lang""")
+			.param("type", key.type().key())
+			.param("slug", key.slug())
+			.query(ContentRepository::override)
+			.list();
+	}
+
+	public Optional<StatusOverride> find(ContentKey key, String lang) {
+		return jdbc.sql("select s.*, null as email from content_status s where content_type = :type and slug = :slug and lang = :lang")
+			.param("type", key.type().key())
+			.param("slug", key.slug())
+			.param("lang", lang)
+			.query(ContentRepository::override)
+			.optional();
+	}
+
+	/** Row lock so two admins changing the same item do not lose each other's fields. */
+	public void lock(ContentKey key) {
+		jdbc.sql("select pg_advisory_xact_lock(hashtext(:k))").param("k", key.target()).query((rs, n) -> 1).list();
+	}
+
+	public void upsert(ContentKey key, String lang, Visibility status, Boolean featured, Instant publishAt,
+			long actorId) {
+		jdbc.sql("""
+				insert into content_status (content_type, slug, lang, status, featured, publish_at, updated_by, updated_at)
+				values (:type, :slug, :lang, :status, :featured, :publishAt, :actor, now())
+				on conflict (content_type, slug, lang) do update set status = excluded.status,
+				    featured = excluded.featured, publish_at = excluded.publish_at,
+				    updated_by = excluded.updated_by, updated_at = now()""")
+			.param("type", key.type().key())
+			.param("slug", key.slug())
+			.param("lang", lang)
+			.param("status", status == null ? null : status.key())
+			.param("featured", featured)
+			.param("publishAt", publishAt == null ? null : Timestamp.from(publishAt))
+			.param("actor", actorId)
+			.update();
+	}
+
+	/** Deletes the override rows of {@code key} in {@code lang}, or in every language when {@code lang} is null. */
+	public int delete(ContentKey key, String lang) {
+		return jdbc.sql("delete from content_status where content_type = :type and slug = :slug and (:lang::text is null or lang = :lang)")
+			.param("type", key.type().key())
+			.param("slug", key.slug())
+			.param("lang", lang)
+			.update();
+	}
+
+	// --- catalog -------------------------------------------------------------------------------------------
+
+	public Set<ContentKey> existing(List<ContentKey> keys) {
+		if (keys.isEmpty()) {
+			return Set.of();
+		}
+		List<String> targets = keys.stream().map(ContentKey::target).toList();
+		return new HashSet<>(jdbc.sql("select content_type, slug from content_item where content_type || ':' || slug in (:targets)")
+			.param("targets", targets)
+			.query((rs, n) -> new ContentKey(ContentType.fromKey(rs.getString(1)), rs.getString(2)))
+			.list());
+	}
+
+	/** Replaces the whole catalog (about a thousand rows) in the caller's transaction. */
+	public void replaceCatalog(String hash, List<CatalogItem> items) {
+		jdbc.sql("delete from content_item").update();
+		MapSqlParameterSource[] rows = items.stream().map(ContentRepository::catalogParams).toArray(MapSqlParameterSource[]::new);
+		batch.batchUpdate("""
+				insert into content_item (content_type, slug, title_vi, title_en, group_key, group_label, sort_date,
+				    sort_title, fm_status, fm_featured, fm_publish_at)
+				values (:type, :slug, :titleVi, :titleEn, :group, :groupLabel, :date, :sortTitle, :fmStatus, :fmFeatured,
+				    :fmPublishAt)""", rows);
+		jdbc.sql("update content_state set catalog_hash = :hash, catalog_at = now() where id = 1").param("hash", hash).update();
+	}
+
+	public Optional<CatalogItem> findItem(ContentKey key) {
+		return jdbc.sql("select * from content_item where content_type = :type and slug = :slug")
+			.param("type", key.type().key())
+			.param("slug", key.slug())
+			.query((rs, n) -> catalogItem(rs))
+			.optional();
+	}
+
+	public List<GroupFacet> groups() {
+		return jdbc.sql("""
+				select content_type, group_key, min(group_label) as label, count(*) as n from content_item
+				group by content_type, group_key order by content_type, min(group_label)""")
+			.query((rs, n) -> new GroupFacet(ContentType.fromKey(rs.getString(1)), rs.getString(2), rs.getString(3), rs.getLong(4)))
+			.list();
+	}
+
+	// --- admin table ---------------------------------------------------------------------------------------
+
+	public ContentPage page(ContentQuery query, Instant now) {
+		MapSqlParameterSource params = new MapSqlParameterSource().addValue("now", Timestamp.from(now));
+		String where = filters(query, params);
+		long total = batch.queryForObject("select count(*) from content_item i left join content_status s on s.content_type = i.content_type and s.slug = i.slug and s.lang = '*' where "
+				+ where, params, Long.class);
+
+		String keyset = "";
+		ContentCursor cursor = query.cursor();
+		if (cursor != null) {
+			params.addValue("cType", cursor.type().key()).addValue("cSlug", cursor.slug());
+			switch (query.sort()) {
+				case NEWEST -> {
+					params.addValue("cValue", Timestamp.from(cursor.date()));
+					keyset = " and (i.sort_date, i.content_type, i.slug) < (:cValue, :cType, :cSlug)";
+				}
+				case OLDEST -> {
+					params.addValue("cValue", Timestamp.from(cursor.date()));
+					keyset = " and (i.sort_date, i.content_type, i.slug) > (:cValue, :cType, :cSlug)";
+				}
+				case TITLE -> {
+					params.addValue("cValue", cursor.value());
+					keyset = " and (i.sort_title, i.content_type, i.slug) > (:cValue, :cType, :cSlug)";
+				}
+			}
+		}
+		String order = switch (query.sort()) {
+			case NEWEST -> "i.sort_date desc, i.content_type desc, i.slug desc";
+			case OLDEST -> "i.sort_date, i.content_type, i.slug";
+			case TITLE -> "i.sort_title, i.content_type, i.slug";
+		};
+		params.addValue("limit", query.size() + 1);
+		List<Object[]> rows = batch.query("""
+				select i.*, s.content_type as s_type, s.status as s_status, s.featured as s_featured,
+				       s.publish_at as s_publish_at, s.updated_at as s_updated_at, u.email as s_email
+				from content_item i
+				left join content_status s on s.content_type = i.content_type and s.slug = i.slug and s.lang = '*'
+				left join app_user u on u.id = s.updated_by
+				where """ + " " + where + keyset + " order by " + order + " limit :limit", params, (rs, n) -> {
+			CatalogItem item = catalogItem(rs);
+			StatusOverride shared = rs.getString("s_type") == null ? null
+					: new StatusOverride(item.key().type(), item.key().slug(), Lang.BOTH, visibility(rs.getString("s_status")),
+							(Boolean) rs.getObject("s_featured"), instant(rs, "s_publish_at"), instant(rs, "s_updated_at"),
+							rs.getString("s_email"));
+			return new Object[] { item, shared };
+		});
+
+		boolean hasMore = rows.size() > query.size();
+		List<Object[]> page = hasMore ? rows.subList(0, query.size()) : rows;
+		Map<String, Map<String, StatusOverride>> languages = languageOverrides(
+				page.stream().map(r -> ((CatalogItem) r[0]).key().target()).toList());
+		List<ContentRow> items = new ArrayList<>();
+		for (Object[] row : page) {
+			CatalogItem item = (CatalogItem) row[0];
+			items.add(new ContentRow(item, (StatusOverride) row[1], languages.getOrDefault(item.key().target(), Map.of())));
+		}
+		ContentCursor next = null;
+		if (hasMore) {
+			CatalogItem last = items.getLast().item();
+			next = ContentCursor.after(query.sort(), last.date(), last.sortTitle(), last.key());
+		}
+		return new ContentPage(items, next, total);
+	}
+
+	private static String filters(ContentQuery query, MapSqlParameterSource params) {
+		List<String> where = new ArrayList<>(List.of("true"));
+		if (query.type() != null) {
+			where.add("i.content_type = :type");
+			params.addValue("type", query.type().key());
+		}
+		if (query.group() != null) {
+			where.add("i.group_key = :group");
+			params.addValue("group", query.group());
+		}
+		if (query.text() != null) {
+			where.add("(i.sort_title like :text escape '\\' or lower(coalesce(i.title_en, '')) like :text escape '\\' or i.slug like :text escape '\\')");
+			params.addValue("text", "%" + query.text().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+		}
+		if ("vi".equals(query.lang())) {
+			where.add("i.title_vi is not null");
+		}
+		else if ("en".equals(query.lang())) {
+			where.add("i.title_en is not null");
+		}
+		if (query.status() != null) {
+			where.add(switch (query.status()) {
+				case "hidden" -> EFF_STATUS + " = 'hidden'";
+				case "scheduled" -> EFF_STATUS + " <> 'hidden' and " + EFF_PUBLISH + " > :now";
+				case "featured" -> "coalesce(s.featured, i.fm_featured)";
+				case "overridden" -> "exists (select 1 from content_status x where x.content_type = i.content_type and x.slug = i.slug)";
+				default -> {
+					params.addValue("status", query.status());
+					yield EFF_STATUS + " = :status and (" + EFF_PUBLISH + " is null or " + EFF_PUBLISH + " <= :now)";
+				}
+			});
+		}
+		return String.join(" and ", where);
+	}
+
+	private Map<String, Map<String, StatusOverride>> languageOverrides(List<String> targets) {
+		if (targets.isEmpty()) {
+			return Map.of();
+		}
+		Map<String, Map<String, StatusOverride>> result = new HashMap<>();
+		jdbc.sql("""
+				select s.*, u.email from content_status s left join app_user u on u.id = s.updated_by
+				where s.lang <> '*' and s.content_type || ':' || s.slug in (:targets)""")
+			.param("targets", targets)
+			.query(ContentRepository::override)
+			.list()
+			.forEach(o -> result.computeIfAbsent(o.type().key() + ":" + o.slug(), k -> new HashMap<>()).put(o.lang(), o));
+		return result;
+	}
+
+	// --- mapping -------------------------------------------------------------------------------------------
+
+	private static MapSqlParameterSource catalogParams(CatalogItem item) {
+		return new MapSqlParameterSource().addValue("type", item.key().type().key())
+			.addValue("slug", item.key().slug())
+			.addValue("titleVi", item.titleVi())
+			.addValue("titleEn", item.titleEn())
+			.addValue("group", item.group())
+			.addValue("groupLabel", item.groupLabel())
+			.addValue("date", Timestamp.from(item.date()))
+			.addValue("sortTitle", item.sortTitle())
+			.addValue("fmStatus", item.fmStatus() == null ? null : item.fmStatus().key())
+			.addValue("fmFeatured", item.fmFeatured())
+			.addValue("fmPublishAt", item.fmPublishAt() == null ? null : Timestamp.from(item.fmPublishAt()));
+	}
+
+	private static CatalogItem catalogItem(ResultSet rs) throws SQLException {
+		return new CatalogItem(new ContentKey(ContentType.fromKey(rs.getString("content_type")), rs.getString("slug")),
+				rs.getString("title_vi"), rs.getString("title_en"), rs.getString("group_key"), rs.getString("group_label"),
+				instant(rs, "sort_date"), visibility(rs.getString("fm_status")), rs.getBoolean("fm_featured"),
+				instant(rs, "fm_publish_at"));
+	}
+
+	private static StatusOverride override(ResultSet rs, int rowNum) throws SQLException {
+		return new StatusOverride(ContentType.fromKey(rs.getString("content_type")), rs.getString("slug"),
+				rs.getString("lang"), visibility(rs.getString("status")), (Boolean) rs.getObject("featured"),
+				instant(rs, "publish_at"), instant(rs, "updated_at"), rs.getString("email"));
+	}
+
+	private static Visibility visibility(String key) {
+		return key == null ? null : Visibility.fromKey(key);
+	}
+
+	private static Instant instant(ResultSet rs, String column) throws SQLException {
+		Timestamp value = rs.getTimestamp(column);
+		return value == null ? null : value.toInstant();
+	}
+
+}

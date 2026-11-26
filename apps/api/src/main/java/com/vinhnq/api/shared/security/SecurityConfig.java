@@ -1,6 +1,7 @@
 package com.vinhnq.api.shared.security;
 
 import com.vinhnq.api.shared.config.AppProperties;
+import com.vinhnq.api.shared.config.InternalProperties;
 import com.vinhnq.api.shared.config.ObservabilityProperties;
 import com.vinhnq.api.shared.error.ProblemWriter;
 import jakarta.servlet.DispatcherType;
@@ -56,10 +57,13 @@ class SecurityConfig {
 	/** Unsubscribe links: the signed token is the credential, and mail apps POST without our CSRF cookie. */
 	private static final String[] TOKEN_PATHS = { "/api/newsletter/unsubscribe", "/api/newsletter/resubscribe" };
 
+	/** Web app → API calls, authorized by the shared CONTENT_TOKEN (never by a session, so no CSRF). */
+	private static final String INTERNAL_PATHS = "/api/internal/**";
+
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationSuccessHandler loginSuccess,
 			AccountLookup accounts, CsrfTokenRepository csrfTokens, ProblemWriter problems, AppProperties app,
-			ObservabilityProperties observability) {
+			ObservabilityProperties observability, InternalProperties internal) {
 		http.authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ERROR)
 			.permitAll()
 			.requestMatchers("/api/actuator/prometheus")
@@ -70,13 +74,15 @@ class SecurityConfig {
 			.permitAll()
 			.requestMatchers(TOKEN_PATHS)
 			.permitAll()
+			.requestMatchers(INTERNAL_PATHS)
+			.access(new InternalAccess(internal))
 			.requestMatchers(DOCS_PATHS)
 			.access(observability.docsPublic() ? (auth, ctx) -> new AuthorizationDecision(true)
 					: AuthorityAuthorizationManager.hasAnyRole("ADMIN", "OWNER"))
 			.anyRequest()
 			.authenticated())
 			.cors(Customizer.withDefaults())
-			.csrf(c -> c.spa().csrfTokenRepository(csrfTokens).ignoringRequestMatchers(TOKEN_PATHS))
+			.csrf(c -> c.spa().csrfTokenRepository(csrfTokens).ignoringRequestMatchers(TOKEN_PATHS).ignoringRequestMatchers(INTERNAL_PATHS))
 			.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
 			.addFilterBefore(new AccountStatusFilter(accounts), AuthorizationFilter.class)
 			.headers(h -> securityHeaders(h, app))

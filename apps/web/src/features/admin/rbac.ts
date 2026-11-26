@@ -21,6 +21,7 @@ export const ADMIN_TABS = [
   { key: "invites", permissions: ["invites.manage"] },
   { key: "contributions", permissions: ["contributions.review"] },
   { key: "roles", permissions: ["roles.manage", "roles.assign"] },
+  { key: "content", permissions: ["content.manage"] },
   { key: "newsletter", permissions: ["newsletter.send"] },
   { key: "comments", permissions: ["comments.moderate"] },
   { key: "settings", permissions: ["settings.manage"] },

@@ -1,3 +1,4 @@
+import { ContentPreviewBanner } from "@/features/content/preview-banner";
 import { ArrowLeft, ArrowRight, BookOpen } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -66,6 +67,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
   return (
     <ReaderLayout locale={lang} topic={topic} items={items} current={question.slug}>
       <article>
+        <ContentPreviewBanner locale={lang} type="question" slug={question.slug} />
         <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-meta font-medium text-muted-foreground">
           <span className="tabular-nums">{text.questionOf(index + 1, items.length)}</span>
           <LevelMeter level={question.level} label={strings.levels[question.level]} className="text-meta" />

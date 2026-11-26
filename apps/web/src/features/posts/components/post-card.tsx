@@ -1,4 +1,4 @@
-import { Clock } from "lucide-react";
+import { Clock, Lock } from "lucide-react";
 import Link from "next/link";
 import type { PostMeta } from "@/features/posts/server/content";
 import { stageOfPost } from "@/features/roadmap/stages";
@@ -9,7 +9,7 @@ import { coverTheme } from "../covers";
 import { LevelMeter } from "./level-meter";
 import { PostCover } from "./post-cover";
 
-type CardPost = Pick<PostMeta, "slug" | "title" | "description" | "tags" | "level" | "minutes">;
+type CardPost = Pick<PostMeta, "slug" | "title" | "description" | "tags" | "level" | "minutes" | "status">;
 
 // Card bài viết cho lưới (Thư viện, Hôm nay): bìa 16:9, chặng, tiêu đề 2 dòng, mô tả 2 dòng, tối đa 3 tag, phút đọc và cấp độ.
 // Khung kẻ tóc, không bóng; rê chuột chỉ đậm viền và phóng nhẹ bìa.
@@ -35,6 +35,8 @@ export function PostCard({ post, locale, priority, className }: { post: CardPost
           <span className="flex items-center gap-1.5 tabular-nums">
             <Clock className="size-3.5" aria-hidden="true" />
             {strings.web.minutes(post.minutes)}
+            {/* Bài chỉ cho thành viên: ổ khoá như mục cần đăng nhập ở sidebar; mở ra thì proxy mời đăng nhập. */}
+            {post.status === "members" && <Lock className="ml-1.5 size-3.5" aria-label={locale === "vi" ? "Cần đăng nhập" : "Sign-in required"} />}
           </span>
           {post.level && <LevelMeter level={post.level} label={strings.levels[post.level]} />}
         </span>

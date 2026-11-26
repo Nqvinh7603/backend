@@ -4,7 +4,7 @@ import type { Locale } from "@/lib/i18n";
 const strings = {
   vi: {
     title: "Quản trị",
-    tabs: { users: "Người dùng", invites: "Lời mời", contributions: "Đóng góp", roles: "Vai trò", newsletter: "Bản tin", comments: "Bình luận", settings: "Cài đặt", audit: "Nhật ký" },
+    tabs: { users: "Người dùng", invites: "Lời mời", contributions: "Đóng góp", roles: "Vai trò", content: "Nội dung", newsletter: "Bản tin", comments: "Bình luận", settings: "Cài đặt", audit: "Nhật ký" },
     forbidden: "Tài khoản của bạn chưa có quyền quản trị nào. Nhờ quản trị viên cấp quyền nếu bạn cần vào khu này.",
     signInFirst: "Đăng nhập để vào khu quản trị.",
     roles: { OWNER: "Chủ sở hữu", ADMIN: "Quản trị viên", EDITOR: "Biên tập viên", MEMBER: "Thành viên" } as Record<string, string>,
@@ -66,6 +66,7 @@ const strings = {
       "analytics.read": "Xem số liệu (dành sẵn)",
       "newsletter.send": "Gửi email bài mới cho người đăng ký",
       "comments.moderate": "Kiểm duyệt bình luận bị báo cáo, chặn người bình luận",
+      "content.manage": "Đăng, ẩn, đặt nổi bật bài viết và câu hỏi",
     } as Record<string, string>,
     status: { ACTIVE: "Đang hoạt động", DISABLED: "Đã khoá" },
     users: {
@@ -193,7 +194,7 @@ const strings = {
   },
   en: {
     title: "Admin",
-    tabs: { users: "Users", invites: "Invites", contributions: "Contributions", roles: "Roles", newsletter: "Newsletter", comments: "Comments", settings: "Settings", audit: "Audit log" },
+    tabs: { users: "Users", invites: "Invites", contributions: "Contributions", roles: "Roles", content: "Content", newsletter: "Newsletter", comments: "Comments", settings: "Settings", audit: "Audit log" },
     forbidden: "Your account has no admin permissions yet. Ask an admin to grant you one if you need this area.",
     signInFirst: "Sign in to open the admin area.",
     roles: { OWNER: "Owner", ADMIN: "Admin", EDITOR: "Editor", MEMBER: "Member" } as Record<string, string>,
@@ -251,6 +252,7 @@ const strings = {
       "contributions.review": "Review reader contributions",
       "settings.manage": "Change site settings",
       "audit.read": "Read the audit log",
+      "content.manage": "Publish, hide or feature posts and questions",
       "content.edit": "Edit content (reserved)",
       "analytics.read": "Read analytics (reserved)",
       "newsletter.send": "Email subscribers about new posts",

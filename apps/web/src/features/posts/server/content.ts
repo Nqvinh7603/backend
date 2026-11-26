@@ -3,6 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
 import { cacheLife } from "next/cache";
+import { visibilitySets } from "@/features/content/server/visibility";
+import type { Visibility } from "@/features/content/status";
 import type { Locale } from "@shared/lib/i18n";
 import { stripVocabMarkdown } from "./vocab";
 
@@ -24,6 +26,9 @@ export type PostMeta = {
   series?: string;
   tags: string[];
   minutes: number;
+  // Trạng thái hiển thị đã tính (frontmatter + quản trị, features/content): "members" là bài cần đăng nhập.
+  status?: Visibility;
+  featured?: boolean;
 };
 export type Post = PostMeta & { body: string };
 
@@ -85,26 +90,31 @@ function toMeta(post: Post): PostMeta {
   return meta as PostMeta;
 }
 
+// Bài hiện trong danh sách: bỏ bài ẩn (hay chưa tới giờ đăng), kèm trạng thái và cờ nổi bật.
 export async function getPosts(locale: Locale): Promise<PostMeta[]> {
   "use cache";
   cacheLife("max");
-  return (await readLocale(locale)).map(toMeta);
+  const [posts, vis] = await Promise.all([readLocale(locale), visibilitySets("post", locale)]);
+  return posts.filter((post) => !vis.hidden.has(post.slug)).map((post) => ({ ...toMeta(post), status: vis.members.has(post.slug) ? "members" : "published", featured: vis.featured.has(post.slug) }));
 }
 
+// Một bài bất kể trạng thái: trang bài dựng sẵn cả bài ẩn, proxy.ts mới là nơi chặn (404, hay xem trước cho quản trị).
 export async function getPost(locale: Locale, slug: string): Promise<Post | undefined> {
   "use cache";
   cacheLife("max");
   return (await readLocale(locale)).find((post) => post.slug === slug);
 }
 
-// Mọi bài kèm thân Markdown (vài MB) cho các hàm gom nội dung nhiều bài (Đọc theo chương, Phỏng vấn, Bài tập).
+// Mọi bài hiện được kèm thân Markdown (vài MB) cho các hàm gom nội dung nhiều bài (Đọc theo chương, Bài tập, Từ vựng).
 // Cố ý KHÔNG "use cache": mục cache của Cache Components được chép vào dữ liệu prerender của từng trang gọi tới,
 // và một giá trị cỡ này nhân với ~1.200 trang làm build hết bộ nhớ. Bộ nhớ đệm trong tiến trình (readLocale) là đủ;
-// hàm gọi nó tự cache phần kết quả nhỏ của mình.
-export function getPostsWithBody(locale: Locale): Promise<Post[]> {
-  return readLocale(locale);
+// hàm gọi nó tự cache phần kết quả nhỏ của mình (và nhận tag "content-status" qua visibilitySets).
+export async function getPostsWithBody(locale: Locale): Promise<Post[]> {
+  const [posts, vis] = await Promise.all([readLocale(locale), visibilitySets("post", locale)]);
+  return vis.hidden.size ? posts.filter((post) => !vis.hidden.has(post.slug)) : posts;
 }
 
+// Mọi slug (kể cả bài ẩn): generateStaticParams dựng sẵn cả bài ẩn để bật lại là có ngay, không cần build.
 export async function getSlugs(locale: Locale): Promise<string[]> {
-  return (await getPosts(locale)).map((post) => post.slug);
+  return (await readLocale(locale)).map((post) => post.slug);
 }

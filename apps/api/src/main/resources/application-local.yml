@@ -7,3 +7,4 @@ APP_BASE_URL: http://localhost:3000
 COOKIE_SECURE: false
 LOG_FORMAT: "" # plain-text console logs locally
 API_DOCS_PUBLIC: true
+CONTENT_TOKEN: local-content-token # same default as apps/web in development
