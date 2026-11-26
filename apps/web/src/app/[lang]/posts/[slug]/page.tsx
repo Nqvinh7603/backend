@@ -23,6 +23,10 @@ import { getStrings, isLocale, localePath } from "@/lib/i18n";
 import { formatDate } from "@shared/lib/i18n";
 import { absoluteUrl, pageAlternates } from "@/lib/seo";
 
+// Slug không có trong danh sách dựng sẵn: chờ bản render xong rồi mới trả, để notFound() thành HTTP 404 thật
+// (không gửi khung dự phòng 200 trước).
+export const ensureStatic = "navigation";
+
 export async function generateStaticParams({ params }: { params: { lang: string } }) {
   if (!isLocale(params.lang)) return [];
   return (await getSlugs(params.lang)).map((slug) => ({ slug }));

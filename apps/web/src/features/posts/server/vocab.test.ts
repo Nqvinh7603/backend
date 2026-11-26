@@ -1,5 +1,6 @@
 import type { Root } from "mdast";
 import rehypeStringify from "rehype-stringify";
+import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
@@ -11,6 +12,7 @@ const strip = (markdown: string) =>
   String(
     unified()
       .use(remarkParse)
+      .use(remarkGfm)
       .use(() => (tree: Root) => {
         stripVocabSections(tree);
       })
@@ -19,15 +21,14 @@ const strip = (markdown: string) =>
       .processSync(markdown),
   ).trim();
 
-const vi = ["## Câu hỏi phỏng vấn", "Hỏi.", "", "## Từ vựng tiếng Anh", "", "| Term | Nghĩa |", "| --- | --- |", "| heap | vùng nhớ |", "", "### Ghi chú", "Vẫn thuộc mục từ vựng.", "", "---", "", "Ghi chép dựa trên khoá học."].join("\n");
+const vi = ["## Câu hỏi phỏng vấn", "Hỏi.", "", "## Từ vựng tiếng Anh", "", "| Term | Nghĩa |", "| --- | --- |", "| heap | vùng nhớ |", "", "---", "", "Ghi chép dựa trên khoá học."].join("\n");
 
 describe("stripVocabSections", () => {
-  it("drops the Vietnamese vocabulary section, including its sub-headings, and keeps the source line after ---", () => {
+  it("drops the Vietnamese vocabulary table and keeps the source line after ---", () => {
     const out = strip(vi);
     expect(out).toContain("Câu hỏi phỏng vấn");
     expect(out).not.toContain("Từ vựng");
     expect(out).not.toContain("heap");
-    expect(out).not.toContain("Ghi chú");
     expect(out).toContain("Ghi chép dựa trên khoá học.");
   });
 
@@ -42,6 +43,12 @@ describe("stripVocabSections", () => {
     expect(strip("Intro.\n\n## Useful phrases for interviews\n\n- a\n- b")).toBe("<p>Intro.</p>");
   });
 
+  it("keeps a plain paragraph right after the table (Next up link, book note)", () => {
+    const out = strip("## Từ vựng tiếng Anh\n\n| Term | Nghĩa |\n| --- | --- |\n| heap | vùng nhớ |\n\nTiếp theo: [bài 2](/posts/b2).");
+    expect(out).not.toContain("heap");
+    expect(out).toContain("Tiếp theo:");
+  });
+
   it("leaves other headings and H3 sections with similar words alone", () => {
     const text = "## Từ vựng cơ bản của Java\n\nGiữ.\n\n### Từ vựng tiếng Anh\n\nGiữ luôn.";
     expect(strip(text)).toContain("Giữ luôn.");
@@ -53,5 +60,10 @@ describe("stripVocabMarkdown", () => {
   it("removes the same lines from raw Markdown and ignores headings inside code fences", () => {
     const out = stripVocabMarkdown(["Intro", "```md", "## Từ vựng tiếng Anh", "```", "## Từ vựng tiếng Anh", "| a | b |", "---", "Nguồn"].join("\n"));
     expect(out).toBe(["Intro", "```md", "## Từ vựng tiếng Anh", "```", "---", "Nguồn"].join("\n"));
+  });
+
+  it("stops at the first plain paragraph after the list", () => {
+    const out = stripVocabMarkdown(["## Useful phrases for interviews", "", "- \"say this\"", "  continued", "", "Next up: [part 2](/en/posts/b2)."].join("\n"));
+    expect(out).toBe("Next up: [part 2](/en/posts/b2).");
   });
 });
