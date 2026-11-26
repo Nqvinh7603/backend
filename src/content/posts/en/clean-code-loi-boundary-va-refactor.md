@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [clean-code, refactoring, characterization-test, checked-exception, anti-corruption-layer]
 ---
 
-> **Clean code** series: [1. Naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) · **2. Error handling, boundaries and refactoring**
+> **Clean code** series: [1. Code that humans and AI can read](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) · **2. Error handling, boundaries and refactoring**
 
 After [part 1](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien), this part goes where clean code breaks most often: error paths, boundaries, tests, and refactoring legacy code without changing behaviour. It ends with a refactor of a legacy checkout function behind a golden master test.
 

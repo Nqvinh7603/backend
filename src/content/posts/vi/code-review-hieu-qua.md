@@ -158,7 +158,7 @@ Diff không cho thấy chỗ **lẽ ra phải đổi theo**: chỗ gọi khi đ�
 ::::deep[Thứ tự đọc và độ dễ đọc]
 - Đọc theo thứ tự file GitHub sắp dễ sa vào chi tiết trước khi hiểu tổng thể.
 - "Find usages" cũng có trên nền tảng review; dùng khi thay đổi chạm method public hay kiểu dữ liệu dùng chung.
-- Những gì reviewer nhìn vào khi đánh giá độ dễ đọc: [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+- Những gì reviewer nhìn vào khi đánh giá độ dễ đọc: [Code dễ đọc cho người và AI: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
 ::::
 
 ## 3. Quy trình
