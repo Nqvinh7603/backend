@@ -19,6 +19,9 @@ WORKDIR /repo/apps/web
 # Luật chuyển tiếp /api/* của Next được ghi lúc build, nên địa chỉ API phải có ở đây (tên service trong compose).
 ARG API_ORIGIN=http://api:8080
 ENV API_ORIGIN=$API_ORIGIN
+# Tên miền công khai (canonical, sitemap, og:image…), ghi vào trang lúc build: apps/web/src/lib/seo.ts.
+ARG SITE_URL=https://backend.vinhnq.com
+ENV SITE_URL=$SITE_URL
 RUN npm run build
 
 FROM node:26-alpine AS run

@@ -6,6 +6,7 @@
 //   public/covers/posts/<lang>/<slug>.svg   bìa 1200×630 cho card và đầu bài (chữ đã đổi thành nét: hiển thị giống nhau mọi máy)
 //   public/covers/og/<lang>/<slug>.png      cùng bìa dạng PNG cho og:image (LinkedIn, Facebook không đọc SVG)
 //   public/covers/stages/<lang>/<id>.svg    bìa chặng (trang Lộ trình)
+//   public/covers/og/<lang>/_site.png       ảnh chia sẻ chung của site (trang chủ, thư viện, từ vựng…)
 //   src/features/posts/cover-overrides.json slug → ảnh tự làm
 // Ảnh tự làm: đặt public/covers/<slug>.(png|jpg|webp); script dùng nó cho card và cắt 1200×630 cho og:image.
 //
@@ -31,6 +32,11 @@ const LOCALES = ["vi", "en"];
 const BRAND = { vi: "SteelReed", en: "SteelReed" };
 // Dấu SteelReed (giống LOGO_PATHS trong src/features/brand/logo.tsx), lưới 24.
 const LOGO_PATHS = ["M4 4h13v3.5H7.5v2.75H11v3.5H4z", "M13 10.25h7V20H7v-3.5h9.5v-2.75H13z"];
+// Ảnh chia sẻ chung của site (og:image cho trang không có bìa riêng): public/covers/og/<lang>/_site.png (lib/seo.ts siteOgImage).
+const SITE_COVER = {
+  vi: { label: "Java backend", main: "Ôn phỏng vấn Java backend", sub: "Từ Junior lên Senior, mỗi ngày một chút" },
+  en: { label: "Java backend", main: "Java backend interview prep", sub: "From Junior to Senior, a little every day" },
+};
 const only = process.argv[2];
 
 // ---------- Font: Inter, ba bộ con (latin, latin-ext, vietnamese); ký tự nào lấy ở bộ có nó ----------
@@ -301,6 +307,11 @@ for (const locale of LOCALES) {
       const svg = renderCover({ text: { main: stage.title[locale].replace(/^\d+\.\s*/, ""), sub: stage.goal[locale] }, label: locale === "vi" ? `Chặng ${stages.indexOf(stage) + 1}` : `Stage ${stages.indexOf(stage) + 1}`, icon: await loadIcon(stageCoverIcon(stage.id)), theme: coverTheme(stage.id), brand: BRAND[locale] });
       await write(svg, join(PUBLIC, "covers/stages", locale, `${stage.id}.svg`));
     }
+    const site = SITE_COVER[locale];
+    const siteSvg = renderCover({ text: { main: site.main, sub: site.sub }, label: site.label, icon: await loadIcon("lucide:book-open"), theme: coverTheme(undefined), brand: BRAND[locale] });
+    const sitePng = join(PUBLIC, "covers/og", locale, "_site.png");
+    mkdirSync(dirname(sitePng), { recursive: true });
+    await sharp(Buffer.from(siteSvg)).png({ palette: true, quality: 90, compressionLevel: 9, effort: 10 }).toFile(sitePng);
   }
 }
 if (!only) writeFileSync(join(ROOT, "src/features/posts/cover-overrides.json"), `${JSON.stringify(overrides, null, 2)}\n`);

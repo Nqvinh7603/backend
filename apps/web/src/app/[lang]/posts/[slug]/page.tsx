@@ -20,7 +20,10 @@ import { SaveButton } from "@/features/me/save-button";
 import { ShareButton } from "@/features/share/share-button";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
 import { formatDate } from "@shared/lib/i18n";
-import { absoluteUrl, pageAlternates } from "@/lib/seo";
+import { absoluteUrl, pageMetadata } from "@/lib/seo";
+import { articleJsonLd, breadcrumbJsonLd } from "@/lib/structured-data";
+import { JsonLd } from "@/components/json-ld";
+import { profile } from "@/features/about/profile";
 
 // Slug không có trong danh sách dựng sẵn: chờ bản render xong rồi mới trả, để notFound() thành HTTP 404 thật
 // (không gửi khung dự phòng 200 trước).
@@ -36,16 +39,16 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/posts/[slu
   if (!isLocale(lang)) return {};
   const post = await getPost(lang, slug);
   if (!post) return {};
-  // Thẻ OG/Twitter để link chia sẻ hiện ảnh bìa (URL tuyệt đối), tiêu đề, mô tả.
-  const url = absoluteUrl(localePath(lang, `/posts/${slug}/`));
-  const image = { url: absoluteUrl(postOgImage(lang, slug)), width: 1200, height: 630, alt: post.title, type: "image/png" };
-  return {
+  // Thẻ OG/Twitter để link chia sẻ hiện ảnh bìa PNG 1200×630, tiêu đề, mô tả; og:type article kèm ngày và tác giả.
+  return pageMetadata({
+    locale: lang,
+    path: `/posts/${slug}/`,
     title: post.title,
     description: post.description,
-    alternates: pageAlternates(lang, `/posts/${slug}/`),
-    openGraph: { type: "article", url, title: post.title, description: post.description, images: [image], publishedTime: post.date, modifiedTime: post.updated ?? post.date, locale: lang === "vi" ? "vi_VN" : "en_US" },
-    twitter: { card: "summary_large_image", title: post.title, description: post.description, images: [image.url] },
-  };
+    siteName: getStrings(lang).siteTitle,
+    image: { url: postOgImage(lang, slug), alt: post.title },
+    article: { publishedTime: post.date, modifiedTime: post.updated ?? post.date, authors: [absoluteUrl(localePath(lang, "/about/"))], tags: post.tags },
+  });
 }
 
 export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slug]">) {
@@ -65,6 +68,16 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
 
   return (
     <article className="px-4 py-8 sm:px-8 lg:py-10">
+      <JsonLd
+        data={[
+          articleJsonLd({ locale: lang, slug, title: post.title, description: post.description, date: post.date, updated: post.updated, tags: post.tags, image: postOgImage(lang, slug), author: profile.name[lang], siteName: strings.siteTitle }),
+          breadcrumbJsonLd(lang, [
+            { name: strings.siteTitle, path: "/" },
+            { name: strings.web.menu.posts, path: "/posts/" },
+            { name: post.title, path: `/posts/${slug}/` },
+          ]),
+        ]}
+      />
       <div className="mx-auto grid max-w-[1140px] gap-12 xl:grid-cols-[minmax(0,1fr)_17rem] 2xl:gap-16">
         <div className="mx-auto w-full min-w-0 max-w-[70ch] xl:mx-0">
           <header>

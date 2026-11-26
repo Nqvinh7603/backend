@@ -1,0 +1,113 @@
+import { localePath, type Locale } from "./i18n";
+import { absoluteUrl, clampDescription, LANGUAGE_TAGS, SITE_URL } from "./seo";
+
+// JSON-LD (schema.org) cho máy tìm kiếm. Hàm thuần, trả object; <JsonLd> (components/json-ld.tsx) in ra thẻ script.
+// Kiểm hình dạng ở structured-data.test.ts. Mọi URL tuyệt đối, dựng từ SITE_URL.
+
+type Thing = Record<string, unknown>;
+const CONTEXT = "https://schema.org";
+
+// @id cố định để các khối trỏ nhau (bài viết → tác giả, → website) thay vì lặp lại.
+export const ids = {
+  website: (locale: Locale) => `${absoluteUrl(localePath(locale, "/"))}#website`,
+  author: () => `${SITE_URL}/about/#person`,
+};
+
+export type Author = { name: string; jobTitle?: string; image?: string; sameAs?: string[]; description?: string };
+
+export function personJsonLd(locale: Locale, author: Author): Thing {
+  return {
+    "@context": CONTEXT,
+    "@type": "Person",
+    "@id": ids.author(),
+    name: author.name,
+    url: absoluteUrl(localePath(locale, "/about/")),
+    ...(author.jobTitle && { jobTitle: author.jobTitle }),
+    ...(author.description && { description: clampDescription(author.description, 300) }),
+    ...(author.image && { image: absoluteUrl(author.image) }),
+    ...(author.sameAs?.length && { sameAs: author.sameAs }),
+  };
+}
+
+// Trang chủ: WebSite kèm SearchAction (ô tìm của Thư viện đọc ?q=).
+export function websiteJsonLd(locale: Locale, site: { name: string; description: string; author: string }): Thing {
+  return {
+    "@context": CONTEXT,
+    "@type": "WebSite",
+    "@id": ids.website(locale),
+    url: absoluteUrl(localePath(locale, "/")),
+    name: site.name,
+    description: clampDescription(site.description),
+    inLanguage: LANGUAGE_TAGS[locale],
+    author: { "@type": "Person", "@id": ids.author(), name: site.author },
+    potentialAction: {
+      "@type": "SearchAction",
+      target: { "@type": "EntryPoint", urlTemplate: `${absoluteUrl(localePath(locale, "/posts/"))}?q={search_term_string}` },
+      "query-input": "required name=search_term_string",
+    },
+  };
+}
+
+export type ArticleInput = {
+  locale: Locale;
+  slug: string;
+  title: string;
+  description: string;
+  date: string;
+  updated?: string;
+  tags: string[];
+  image: string;
+  author: string;
+  siteName: string;
+};
+
+// Bài viết: TechArticle (bài kỹ thuật, có cấp độ độc giả ngầm hiểu qua nội dung).
+export function articleJsonLd(post: ArticleInput): Thing {
+  const url = absoluteUrl(localePath(post.locale, `/posts/${post.slug}/`));
+  return {
+    "@context": CONTEXT,
+    "@type": "TechArticle",
+    "@id": `${url}#article`,
+    mainEntityOfPage: { "@type": "WebPage", "@id": url },
+    url,
+    headline: post.title.length > 110 ? `${post.title.slice(0, 109)}…` : post.title,
+    description: clampDescription(post.description),
+    image: { "@type": "ImageObject", url: absoluteUrl(post.image), width: 1200, height: 630 },
+    datePublished: post.date,
+    dateModified: post.updated ?? post.date,
+    inLanguage: LANGUAGE_TAGS[post.locale],
+    ...(post.tags.length > 0 && { keywords: post.tags.join(", ") }),
+    author: { "@type": "Person", "@id": ids.author(), name: post.author, url: absoluteUrl(localePath(post.locale, "/about/")) },
+    publisher: { "@type": "Person", "@id": ids.author(), name: post.author },
+    isPartOf: { "@type": "WebSite", "@id": ids.website(post.locale), name: post.siteName, url: absoluteUrl(localePath(post.locale, "/")) },
+  };
+}
+
+// Đường dẫn vụn bánh mì: path không có /en (hàm tự thêm theo locale).
+export function breadcrumbJsonLd(locale: Locale, items: { name: string; path: string }[]): Thing {
+  return {
+    "@context": CONTEXT,
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, index) => ({ "@type": "ListItem", position: index + 1, name: item.name, item: absoluteUrl(localePath(locale, item.path)) })),
+  };
+}
+
+// Từ vựng: một DefinedTermSet mô tả bộ thuật ngữ (không liệt kê từng từ: cả bộ vài trăm KB, tải phía trình duyệt).
+export function definedTermSetJsonLd(locale: Locale, set: { name: string; description: string; path: string; terms?: { name: string; description: string }[] }): Thing {
+  const url = absoluteUrl(localePath(locale, set.path));
+  return {
+    "@context": CONTEXT,
+    "@type": "DefinedTermSet",
+    "@id": `${url}#terms`,
+    url,
+    name: set.name,
+    description: clampDescription(set.description),
+    inLanguage: LANGUAGE_TAGS[locale],
+    ...(set.terms?.length && { hasDefinedTerm: set.terms.map((term) => ({ "@type": "DefinedTerm", name: term.name, description: term.description, inDefinedTermSet: `${url}#terms` })) }),
+  };
+}
+
+// Chuỗi an toàn để nhúng vào <script type="application/ld+json">: không để "</script>" hay "<!--" đóng thẻ sớm.
+export function serializeJsonLd(data: Thing | Thing[]) {
+  return JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+}

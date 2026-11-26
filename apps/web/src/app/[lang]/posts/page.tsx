@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { pageAlternates } from "@/lib/seo";
+import { pageMetadata } from "@/lib/seo";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import type { LibraryPost } from "@/features/library/filters";
@@ -17,7 +17,10 @@ import { AREAS, areaNames } from "@shared/lib/taxonomy";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/posts">): Promise<Metadata> {
   const { lang } = await params;
-  return isLocale(lang) ? { title: getStrings(lang).web.menu.posts, description: libraryStrings(lang).lead, alternates: pageAlternates(lang, "/posts/") } : {};
+  if (!isLocale(lang)) return {};
+  const strings = getStrings(lang);
+  // Bộ lọc và trang (?q=, ?tag=, ?page=) chạy ở trình duyệt trên cùng một HTML, nên canonical luôn là /posts/.
+  return pageMetadata({ locale: lang, path: "/posts/", title: strings.web.menu.posts, description: libraryStrings(lang).lead, siteName: strings.siteTitle });
 }
 
 // Thư viện: đầu trang có ảnh bìa và số liệu, thanh lọc gọn, lưới card 3/2/1 cột. Trang tĩnh: card dựng sẵn trên server,

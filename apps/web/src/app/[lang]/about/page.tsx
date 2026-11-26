@@ -1,5 +1,8 @@
 import { BriefcaseBusiness, Download, Globe, Mail, MapPin } from "lucide-react";
-import { pageAlternates } from "@/lib/seo";
+import { pageMetadata } from "@/lib/seo";
+import { personJsonLd } from "@/lib/structured-data";
+import { JsonLd } from "@/components/json-ld";
+import { siteAuthor } from "@/features/seo/author";
 import { siGithub } from "simple-icons";
 import type { Metadata } from "next";
 import Image from "next/image";
@@ -13,7 +16,9 @@ import { getStrings, isLocale, localePath } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/about">): Promise<Metadata> {
   const { lang } = await params;
-  return isLocale(lang) ? { title: getStrings(lang).web.menu.about, description: profile.bio[lang], alternates: pageAlternates(lang, "/about/") } : {};
+  if (!isLocale(lang)) return {};
+  const strings = getStrings(lang);
+  return pageMetadata({ locale: lang, path: "/about/", title: `${profile.name[lang]}: ${profile.title[lang]}`, description: profile.bio[lang], siteName: strings.siteTitle });
 }
 
 export default async function AboutPage({ params }: PageProps<"/[lang]/about">) {
@@ -25,6 +30,7 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
 
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-12">
+      <JsonLd data={personJsonLd(lang, siteAuthor(lang))} />
       <div className="mx-auto grid max-w-[1140px] gap-10 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-14">
         {/* Cột danh tính dính bên trái: ảnh, tên, vai trò, liên kết luôn trong tầm tay khi đọc kinh nghiệm. */}
         <aside className="lg:sticky lg:top-20 lg:self-start">

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { hasFileSuffix, isGatedRequest, NEXT_COOKIE, normalizeGatePath, safeNext, SESSION_COOKIE } from "@/features/access/gate";
+import { AUTH_PREFIXES, hasFileSuffix, isGatedRequest, NEXT_COOKIE, normalizeGatePath, safeNext, SESSION_COOKIE } from "@/features/access/gate";
 import { errorPage } from "@/features/access/server/pages";
 import { clientIp, createSlidingWindow } from "@/features/access/server/rate-limit";
 import { createSessionChecker } from "@/features/access/server/session-check";
@@ -8,8 +8,6 @@ import { mayBeLegacyInterviewPath, resolveLegacyInterviewPath } from "@/features
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
 const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
 const guestViews = createSlidingWindow({ limit: Number(process.env.GUEST_PAGE_LIMIT ?? 120), windowMs: 10 * 60_000 });
-
-const AUTH_PREFIXES = ["/login", "/signup", "/forgot-password", "/reset-password", "/invite"];
 
 // Trang cần đăng nhập: không cho máy tìm kiếm lập chỉ mục, không cho CDN hay trình duyệt dùng chung bản lưu.
 const MEMBER_HEADERS = { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store" };

@@ -34,6 +34,10 @@ const icon = (paths: string[], className: string): Element => ({
   children: paths.map((d) => ({ type: "element", tagName: "path", properties: { d }, children: [] })),
 });
 
+// Tên đọc cho trình đọc màn hình: một thẻ ẩn duy nhất mỗi trang, đúng ngôn ngữ trang (<CodeCopy label>), để HTML bài
+// không phụ thuộc ngôn ngữ (renderMarkdown dùng chung bộ nhớ đệm cho mọi trang).
+export const CODE_COPY_LABEL_ID = "code-copy-label";
+
 export function rehypeCodeWindow() {
   return (tree: Root) => {
     visit(tree, "element", (node: Element) => {
@@ -56,12 +60,11 @@ export function rehypeCodeWindow() {
         [
           icon(["M8 4h10a2 2 0 0 1 2 2v12", "M4 8h10a2 2 0 0 1 2 2v10H6a2 2 0 0 1-2-2z"], "code-copy-idle"),
           icon(["M20 6 9 17l-5-5"], "code-copy-done"),
-          el("span", ["code-copy-idle", "copy-vi"], [text("Chép")]),
-          el("span", ["code-copy-idle", "copy-en"], [text("Copy")]),
-          el("span", ["code-copy-done", "copy-vi"], [text("Đã chép")]),
-          el("span", ["code-copy-done", "copy-en"], [text("Copied")]),
+          // Chữ nút do CSS vẽ theo :lang (prose.css): HTML không chứa chữ của ngôn ngữ kia, máy tìm kiếm không đọc nhầm.
+          el("span", ["code-copy-text", "code-copy-idle"], []),
+          el("span", ["code-copy-text", "code-copy-done"], []),
         ],
-        { type: "button", dataCodeCopy: "" },
+        { type: "button", dataCodeCopy: "", ariaLabelledBy: CODE_COPY_LABEL_ID },
       );
 
       const bar = el("div", ["code-bar"], [el("span", ["code-dots"], [el("span", []), el("span", []), el("span", [])], { ariaHidden: "true" }), el("span", ["code-label"], label), button]);

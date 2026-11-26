@@ -1,5 +1,6 @@
 import { profile } from "@/features/about/profile";
-import type { Locale } from "@/lib/i18n";
+import { getStrings, type Locale } from "@/lib/i18n";
+import { SITE_HOST } from "@/lib/seo";
 
 // Điều khoản sử dụng và Quyền riêng tư, viết theo đúng những gì code đang làm (apps/api, apps/web).
 // Đổi cách thu, lưu hay xoá dữ liệu (bảng mới, cookie mới, thời hạn mới) thì sửa trang này và ngày cập nhật cùng lúc.
@@ -12,12 +13,14 @@ export const LEGAL_PATHS: Record<LegalKind, string> = { terms: "/terms/", privac
 // Địa chỉ liên hệ công khai ở trang Về tác giả: xin xoá tài khoản, bản sao dữ liệu, câu hỏi về điều khoản.
 export const CONTACT_EMAIL = profile.links.email;
 
+// Tên site theo ngôn ngữ (bản tiếng Anh không mang tên tiếng Việt).
+const SITE_NAME = { vi: getStrings("vi").siteTitle, en: getStrings("en").siteTitle };
 const UPDATED = { vi: "Cập nhật: 26/11/2026", en: "Updated: 26 November 2026" };
 
 const privacyVi = `
 ## Ai vận hành site
 
-SteelReed (backend.vinhnq.com) là site ôn phỏng vấn Java backend, miễn phí, do một cá nhân là Nguyễn Quang Vinh vận hành tại Việt Nam. Câu hỏi về dữ liệu của bạn, gửi tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
+${SITE_NAME.vi} (${SITE_HOST}) là site ôn phỏng vấn Java backend, miễn phí, do một cá nhân là Nguyễn Quang Vinh vận hành tại Việt Nam. Câu hỏi về dữ liệu của bạn, gửi tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
 
 ## Khi bạn chỉ đọc
 
@@ -97,7 +100,7 @@ Khi cách xử lý dữ liệu thay đổi, trang này và ngày cập nhật �
 const privacyEn = `
 ## Who runs this site
 
-SteelReed (backend.vinhnq.com) is a free Java backend interview-prep site run by one person, Nguyen Quang Vinh, in Vietnam. Send questions about your data to [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
+${SITE_NAME.en} (${SITE_HOST}) is a free Java backend interview-prep site run by one person, Nguyen Quang Vinh, in Vietnam. Send questions about your data to [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
 
 ## When you only read
 
@@ -177,7 +180,7 @@ When the way data is handled changes, this page and the date above change with i
 const termsVi = `
 ## Site này là gì
 
-SteelReed là site cá nhân, miễn phí, giúp ôn phỏng vấn Java backend: bài viết, lộ trình, câu hỏi phỏng vấn, mô phỏng hệ thống và bài tập. Site do Nguyễn Quang Vinh vận hành. Khi dùng site, bạn đồng ý với các điều dưới đây.
+${SITE_NAME.vi} là site cá nhân, miễn phí, giúp ôn phỏng vấn Java backend: bài viết, lộ trình, câu hỏi phỏng vấn, mô phỏng hệ thống và bài tập. Site do Nguyễn Quang Vinh vận hành. Khi dùng site, bạn đồng ý với các điều dưới đây.
 
 ## Tài khoản
 
@@ -229,7 +232,7 @@ Bạn ngừng dùng site bất cứ lúc nào, và có thể xin xoá tài kho�
 const termsEn = `
 ## What this site is
 
-SteelReed is a free, personal site for Java backend interview prep: posts, a roadmap, interview questions, system simulations and exercises. It is run by Nguyen Quang Vinh. By using the site, you agree to the terms below.
+${SITE_NAME.en} is a free, personal site for Java backend interview prep: posts, a roadmap, interview questions, system simulations and exercises. It is run by Nguyen Quang Vinh. By using the site, you agree to the terms below.
 
 ## Accounts
 

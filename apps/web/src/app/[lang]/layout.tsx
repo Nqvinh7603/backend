@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
 import { CodeCopy } from "@/features/posts/components/code-copy";
+import { CODE_COPY_LABEL_ID } from "@/features/posts/server/code-window";
 import { getInterviewTopics } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { getPosts } from "@/features/posts/server/content";
@@ -11,11 +12,12 @@ import { AppShell, type ShellLabels } from "@/features/shell/app-shell";
 import type { SearchItem } from "@/features/shell/search-command";
 import { ThemeProvider } from "@/features/shell/theme-provider";
 import { getStrings, isLocale, localePath, locales, type Locale } from "@/lib/i18n";
-import { SITE_URL } from "@/lib/seo";
+import { absoluteUrl, OG_LOCALES, siteOgImage, SITE_URL } from "@/lib/seo";
 import "../globals.css";
 
 const appFont = Inter({ variable: "--font-app", subsets: ["latin", "vietnamese"], display: "swap" });
-const codeFont = JetBrains_Mono({ variable: "--font-code", subsets: ["latin", "vietnamese"], display: "swap" });
+// Chữ code chỉ xuất hiện dưới màn hình đầu: không preload, để băng thông lúc đầu dành cho HTML, CSS, Inter và ảnh bìa (LCP).
+const codeFont = JetBrains_Mono({ variable: "--font-code", subsets: ["latin", "vietnamese"], display: "swap", preload: false });
 
 export function generateStaticParams() {
   return locales.map((lang) => ({ lang }));
@@ -27,7 +29,9 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
   const strings = getStrings(lang);
   return {
     metadataBase: new URL(SITE_URL),
-    openGraph: { siteName: strings.siteTitle },
+    // Mặc định cho trang không tự khai báo (trang công khai dùng pageMetadata trong lib/seo.ts, khai báo đủ bộ).
+    openGraph: { siteName: strings.siteTitle, type: "website", locale: OG_LOCALES[lang], alternateLocale: [OG_LOCALES[lang === "vi" ? "en" : "vi"]], images: [{ url: absoluteUrl(siteOgImage(lang)), width: 1200, height: 630, type: "image/png" }] },
+    twitter: { card: "summary_large_image" },
     title: { default: strings.siteTitle, template: `%s · ${strings.siteTitle}` },
     description: strings.siteDescription,
     icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/favicon.svg", type: "image/svg+xml" }], apple: "/apple-touch-icon.png" },
@@ -62,7 +66,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
           <AppShell locale={lang} labels={labels} searchItems={searchItems} searchMoreUrl={localePath(lang, "/search/questions/")}>
             {children}
           </AppShell>
-          <CodeCopy />
+          <CodeCopy label={strings.web.copyCode} labelId={CODE_COPY_LABEL_ID} />
         </ThemeProvider>
       </body>
     </html>

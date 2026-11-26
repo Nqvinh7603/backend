@@ -13,11 +13,17 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
-import { pageAlternates } from "@/lib/seo";
+import { pageMetadata } from "@/lib/seo";
+import { websiteJsonLd } from "@/lib/structured-data";
+import { JsonLd } from "@/components/json-ld";
+import { profile } from "@/features/about/profile";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
   const { lang } = await params;
-  return isLocale(lang) ? { alternates: pageAlternates(lang, "/") } : {};
+  if (!isLocale(lang)) return {};
+  const strings = getStrings(lang);
+  // Trang chủ: tên site + việc site làm (không theo mẫu "%s · Tên site"), mô tả là câu dẫn của Hôm nay.
+  return pageMetadata({ locale: lang, path: "/", title: `${strings.siteTitle} · ${strings.web.hero.eyebrow}`, absoluteTitle: true, description: todayStrings(lang).lead, siteName: strings.siteTitle });
 }
 
 // Hôm nay: một bảng ba việc (đọc tiếp, câu cần ôn, bước bài tập hôm nay), không có gì khác.
@@ -31,6 +37,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
 
   return (
     <PageBody className="max-w-[52rem]">
+      <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: text.lead, author: profile.name[lang] })} />
       <Suspense>
         <VerifiedNotice message={authStrings(lang).verified} dismissLabel={authStrings(lang).dismiss} />
       </Suspense>
@@ -47,9 +54,10 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
           </Link>
         </div>
         <ul className="mt-4 grid gap-5 md:grid-cols-3">
-          {posts.slice(0, 3).map((post) => (
+          {posts.slice(0, 3).map((post, index) => (
             <li key={post.slug}>
-              <PostCard post={post} locale={lang} />
+              {/* Bìa card đầu thường lọt vào màn hình đầu trên điện thoại (thành LCP): tải sớm, không lazy. */}
+              <PostCard post={post} locale={lang} priority={index === 0} />
             </li>
           ))}
         </ul>

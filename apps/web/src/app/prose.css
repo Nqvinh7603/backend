@@ -51,9 +51,11 @@
 .prose .code-copy .code-copy-done, .prose .code-copy.is-copied .code-copy-idle { display: none; }
 .prose .code-copy.is-copied .code-copy-done { display: inline; }
 .prose .code-copy.is-copied svg.code-copy-done { display: block; }
-.prose .code-copy .copy-en, :lang(en) .prose .code-copy .copy-vi { display: none !important; }
-:lang(en) .prose .code-copy .copy-en:not(.code-copy-done), :lang(en) .prose .code-copy.is-copied .copy-en.code-copy-done { display: inline !important; }
-:lang(en) .prose .code-copy.is-copied .copy-en.code-copy-idle { display: none !important; }
+/* Chữ nút theo ngôn ngữ trang, vẽ bằng CSS (code-window.ts để trống): bản tiếng Anh không mang chữ tiếng Việt trong HTML. */
+.prose .code-copy-text.code-copy-idle::after { content: "Chép"; }
+.prose .code-copy-text.code-copy-done::after { content: "Đã chép"; }
+:lang(en) .prose .code-copy-text.code-copy-idle::after { content: "Copy"; }
+:lang(en) .prose .code-copy-text.code-copy-done::after { content: "Copied"; }
 .prose pre code span { color: var(--shiki-light); }
 .dark .prose pre code span { color: var(--shiki-dark); }
 

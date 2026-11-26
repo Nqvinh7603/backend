@@ -5,13 +5,14 @@ import { getVocabSummary, vocabStageOptions } from "@/features/vocab/server/voca
 import { vocabStrings } from "@/features/vocab/strings";
 import { PhraseBrowser } from "@/features/vocab/phrase-browser";
 import { VocabHeader } from "@/features/vocab/vocab-header";
-import { isLocale } from "@/lib/i18n";
+import { getStrings, isLocale } from "@/lib/i18n";
+import { pageMetadata } from "@/lib/seo";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/vocab/phrases">): Promise<Metadata> {
   const { lang } = await params;
   if (!isLocale(lang)) return {};
   const text = vocabStrings(lang);
-  return { title: `${text.tabs.phrases}: ${text.title}`, description: text.lead };
+  return pageMetadata({ locale: lang, path: "/vocab/phrases/", title: `${text.tabs.phrases}: ${text.title}`, description: text.phrasesLead, siteName: getStrings(lang).siteTitle });
 }
 
 // Từ vựng, Câu mẫu: câu nói nguyên văn khi phỏng vấn, nhóm theo chặng.
