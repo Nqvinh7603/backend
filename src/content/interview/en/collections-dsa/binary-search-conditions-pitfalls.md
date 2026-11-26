@@ -1,6 +1,7 @@
 ---
 title: "What do you need before you can use binary search, and what are the usual implementation bugs?"
 level: junior
+access: free
 order: 80
 tags: [algorithms, binary-search]
 posts: [de-quy-va-tim-kiem-nhi-phan]

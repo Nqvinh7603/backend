@@ -1,6 +1,7 @@
 ---
 title: "When do you use derived queries, @Query/JPQL and @Modifying in Spring Data JPA?"
 level: mid
+access: free
 order: 120
 tags: [spring-data-jpa, jpql, query]
 posts: [orm-va-jpa-phan-2, orm-va-jpa]

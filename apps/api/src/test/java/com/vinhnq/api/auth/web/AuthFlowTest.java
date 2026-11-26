@@ -83,11 +83,11 @@ class AuthFlowTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenSignedIn_whenGetSession_then204NoBody() throws Exception {
+	void givenSignedIn_whenGetSession_then200WithTierNotCacheable() throws Exception {
 		mvc.perform(get("/api/auth/session").with(signedInAs(existingUser())))
-			.andExpect(status().isNoContent())
+			.andExpect(status().isOk())
 			.andExpect(header().string("Cache-Control", "no-store"))
-			.andExpect(content().string(""));
+			.andExpect(content().json("{\"tier\":\"MEMBER\",\"bypass\":false}"));
 	}
 
 	@Test

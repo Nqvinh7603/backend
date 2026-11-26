@@ -1,6 +1,7 @@
 ---
 title: "What is the difference between implicit and explicit casting? Why does s = s + 1 fail but s += 1 compile?"
 level: junior
+access: free
 order: 40
 tags: [types, casting]
 posts: [bien-va-kieu-du-lieu-java, toan-tu-va-re-nhanh-java]

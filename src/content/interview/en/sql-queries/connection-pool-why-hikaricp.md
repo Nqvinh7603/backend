@@ -1,6 +1,7 @@
 ---
 title: "Why do applications need a connection pool, and what are HikariCP maxLifetime/keepaliveTime for?"
 level: junior
+access: pro
 order: 1030
 tags: [connection-pool, hikaricp]
 posts: [connection-pool-hikaricp]

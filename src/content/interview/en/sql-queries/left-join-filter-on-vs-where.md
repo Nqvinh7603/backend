@@ -1,6 +1,7 @@
 ---
 title: "Does it matter whether a condition goes in ON or WHERE, and why does a WHERE filter break a LEFT JOIN?"
 level: mid
+access: free
 order: 120
 tags: [join, outer-join]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by, join-algorithm-va-partition]

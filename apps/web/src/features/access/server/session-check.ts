@@ -6,6 +6,9 @@ import { createHash } from "node:crypto";
 //   invalid      401/403: không có phiên, phiên hết hạn hoặc tài khoản bị khoá → đi đăng nhập
 //   unavailable  API không trả lời kịp hoặc lỗi 5xx → không trả nội dung (fail closed), hiện trang báo lỗi
 export type SessionState = "valid" | "invalid" | "unavailable";
+// Hạng của phiên hợp lệ (API tính ở server, xem features/access/pro-gate.ts): MEMBER hay PRO; bypass = quản trị có quyền xem hết.
+export type Tier = "MEMBER" | "PRO";
+export type SessionInfo = { state: SessionState; tier?: Tier; bypass?: boolean };
 
 type Options = {
   origin: string;
@@ -18,10 +21,10 @@ type Options = {
 };
 
 export function createSessionChecker({ origin, fetch: doFetch = fetch, now = Date.now, ttlMs = 5_000, maxEntries = 1_000, timeoutMs = 1_500 }: Options) {
-  const cache = new Map<string, { state: SessionState; expiresAt: number }>();
-  const inFlight = new Map<string, Promise<SessionState>>();
+  const cache = new Map<string, { info: SessionInfo; expiresAt: number }>();
+  const inFlight = new Map<string, Promise<SessionInfo>>();
 
-  async function ask(sessionId: string): Promise<SessionState> {
+  async function ask(sessionId: string): Promise<SessionInfo> {
     try {
       const response = await doFetch(`${origin}/api/auth/session`, {
         headers: { Cookie: `SESSION=${sessionId}`, Accept: "application/json" },
@@ -29,36 +32,45 @@ export function createSessionChecker({ origin, fetch: doFetch = fetch, now = Dat
         redirect: "manual",
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (response.status === 204 || response.status === 200) return "valid";
-      if (response.status === 401 || response.status === 403) return "invalid";
-      return "unavailable";
+      // 200 {tier, bypass}; 204 (API cũ) = thành viên thường. Thân lạ cũng chỉ là MEMBER: không bao giờ đoán lên PRO.
+      if (response.status === 204) return { state: "valid", tier: "MEMBER", bypass: false };
+      if (response.status === 200) {
+        const body = (await response.json().catch(() => null)) as { tier?: unknown; bypass?: unknown } | null;
+        return { state: "valid", tier: body?.tier === "PRO" ? "PRO" : "MEMBER", bypass: body?.bypass === true };
+      }
+      if (response.status === 401 || response.status === 403) return { state: "invalid" };
+      return { state: "unavailable" };
     } catch {
-      return "unavailable";
+      return { state: "unavailable" };
     }
   }
 
-  function remember(key: string, state: SessionState) {
+  function remember(key: string, info: SessionInfo) {
     // Lỗi tạm thời không nhớ: lần sau hỏi lại ngay.
-    if (state === "unavailable") return;
+    if (info.state === "unavailable") return;
     cache.delete(key);
-    cache.set(key, { state, expiresAt: now() + ttlMs });
+    cache.set(key, { info, expiresAt: now() + ttlMs });
     while (cache.size > maxEntries) cache.delete(cache.keys().next().value!);
   }
 
-  return async function check(sessionId: string | undefined): Promise<SessionState> {
-    if (!sessionId) return "invalid";
+  async function info(sessionId: string | undefined): Promise<SessionInfo> {
+    if (!sessionId) return { state: "invalid" };
     const key = createHash("sha256").update(sessionId).digest("base64url");
     const hit = cache.get(key);
-    if (hit && hit.expiresAt > now()) return hit.state;
+    if (hit && hit.expiresAt > now()) return hit.info;
     if (hit) cache.delete(key);
     const pending = inFlight.get(key);
     if (pending) return pending;
-    const promise = ask(sessionId).then((state) => {
-      remember(key, state);
+    const promise = ask(sessionId).then((result) => {
+      remember(key, result);
       inFlight.delete(key);
-      return state;
+      return result;
     });
     inFlight.set(key, promise);
     return promise;
-  };
+  }
+
+  // check(id) → trạng thái (như trước); check.info(id) → kèm hạng, dùng chung bộ nhớ đệm.
+  const check = async (sessionId: string | undefined): Promise<SessionState> => (await info(sessionId)).state;
+  return Object.assign(check, { info });
 }

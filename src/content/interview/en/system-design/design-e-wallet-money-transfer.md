@@ -1,6 +1,7 @@
 ---
 title: "Design an e-wallet money transfer that never loses money or debits twice?"
 level: senior
+access: pro
 order: 240
 tags: [classic-design, e-wallet, transaction, idempotency]
 posts: [du-an-miniwallet-vi-dien-tu]

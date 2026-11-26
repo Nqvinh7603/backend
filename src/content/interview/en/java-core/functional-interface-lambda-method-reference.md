@@ -1,6 +1,7 @@
 ---
 title: "What is a functional interface? When do you use a lambda versus a method reference?"
 level: junior
+access: free
 order: 1010
 tags: [lambda, functional-interface]
 posts: [lambda-va-stream-api]

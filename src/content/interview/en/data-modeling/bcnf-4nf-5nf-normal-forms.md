@@ -1,6 +1,7 @@
 ---
 title: "How does 3NF differ from BCNF, and do 4NF and 5NF matter in practice?"
 level: mid
+access: free
 order: 70
 tags: [normalization, schema-design]
 posts: [database-phan-2]

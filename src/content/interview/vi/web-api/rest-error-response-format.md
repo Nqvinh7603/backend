@@ -1,6 +1,7 @@
 ---
 title: "Thiết kế format response lỗi thống nhất cho hệ thống nhiều service thế nào?"
 level: senior
+access: pro
 order: 180
 tags: [error-handling, rest, api-design]
 posts: [thiet-ke-rest-api-spring-boot, rest-api-async-job-va-idempotency-key, dto-response-va-validation-rest-spring]

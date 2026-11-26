@@ -1,6 +1,7 @@
 ---
 title: "What is the difference between final, finally and finalize? Does finally always run?"
 level: junior
+access: free
 order: 120
 tags: [final, exceptions]
 posts: [exception-trong-java, bat-bien-equals-hashcode-va-final]

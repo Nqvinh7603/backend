@@ -1,6 +1,7 @@
 ---
 title: "What is CORS, and why does Postman reach the API while the browser reports a CORS error?"
 level: mid
+access: free
 order: 120
 tags: [cors, browser, security, http]
 posts: [web-va-rest-api]

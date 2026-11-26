@@ -1,6 +1,7 @@
 ---
 title: "How do L4 and L7 load balancers differ, and why do new pods get no traffic when you scale a gRPC service?"
 level: mid
+access: pro
 order: 160
 tags: [load-balancer, networking, grpc, kubernetes]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls, giao-tiep-dong-bo-rest-grpc-http2]

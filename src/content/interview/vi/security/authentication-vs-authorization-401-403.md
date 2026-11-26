@@ -1,6 +1,7 @@
 ---
 title: "Authentication khác authorization thế nào? 401 và 403 khác nhau ra sao?"
 level: junior
+access: free
 order: 10
 tags: [authentication, authorization, http-status]
 posts: [xac-thuc-session-cookie-va-jwt, phan-quyen-rbac-sso-va-oauth2, spring-security-rest-jwt-resource-server]

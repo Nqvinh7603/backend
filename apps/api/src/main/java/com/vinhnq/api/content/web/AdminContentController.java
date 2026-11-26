@@ -1,7 +1,9 @@
 package com.vinhnq.api.content.web;
 
 import com.vinhnq.api.content.application.ContentStatusService;
+import com.vinhnq.api.content.domain.Access;
 import com.vinhnq.api.content.domain.ContentCursor;
+import com.vinhnq.api.content.domain.ContentRules;
 import com.vinhnq.api.content.domain.ContentKey;
 import com.vinhnq.api.content.domain.ContentPage;
 import com.vinhnq.api.content.domain.ContentQuery;
@@ -61,9 +63,10 @@ class AdminContentController {
 			@RequestParam(required = false) String type, @RequestParam(required = false) String group,
 			@RequestParam(required = false) String status, @RequestParam(required = false) String lang,
 			@RequestParam(required = false) String sort, @RequestParam(required = false) String cursor,
-			@RequestParam(defaultValue = "50") int size) {
+			@RequestParam(defaultValue = "50") int size, @RequestParam(required = false) String access) {
 		ContentQuery q = new ContentQuery(query, type == null || type.isBlank() ? null : ContentType.fromKey(type), group,
-				status, lang, ContentSort.fromKey(sort), ContentCursor.decode(cursor), size);
+				status, lang, ContentSort.fromKey(sort), ContentCursor.decode(cursor), size,
+				access == null || access.isBlank() ? null : Access.fromKey(access));
 		ContentPage page = content.page(currentUser.actor(principal), q);
 		return new PageResponse(page.items().stream().map(RowResponse::from).toList(),
 				page.next() == null ? null : page.next().encode(), page.total());
@@ -100,13 +103,21 @@ class AdminContentController {
 
 	/**
 	 * Fields left out are kept. {@code status}: published | hidden | members | inherit; {@code featured}: true | false |
-	 * "inherit"; {@code publishAt}: ISO-8601 instant, or "inherit" / "" to drop the schedule.
+	 * "inherit"; {@code publishAt}: ISO-8601 instant, or "inherit" / "" to drop the schedule; {@code access}
+	 * (questions only): free | pro | inherit.
 	 */
 	record ChangeRequest(@NotNull @Size(min = 1, max = StatusChange.MAX_ITEMS) List<@Valid ItemRef> items, String lang,
-			String status, Object featured, String publishAt) {
+			String status, Object featured, String publishAt, String access) {
 
 		StatusChange toDomain() {
-			return new StatusChange(keys(items), lang, statusField(), featuredField(), publishField());
+			return new StatusChange(keys(items), lang, statusField(), featuredField(), publishField(), accessField());
+		}
+
+		private Field<Access> accessField() {
+			if (access == null) {
+				return Field.keep();
+			}
+			return "inherit".equals(access) ? Field.inherit() : Field.set(Access.fromKey(access));
 		}
 
 		private Field<Visibility> statusField() {
@@ -168,33 +179,43 @@ class AdminContentController {
 
 	}
 
-	record OverrideResponse(String lang, String status, Boolean featured, Instant publishAt, Instant updatedAt,
-			String updatedBy) {
+	record OverrideResponse(String lang, String status, Boolean featured, Instant publishAt, String access,
+			Instant updatedAt, String updatedBy) {
 
 		static OverrideResponse from(StatusOverride o) {
 			return o == null ? null
 					: new OverrideResponse(o.lang(), o.status() == null ? null : o.status().key(), o.featured(),
-							o.publishAt(), o.updatedAt(), o.updatedByEmail());
+							o.publishAt(), o.access() == null ? null : o.access().key(), o.updatedAt(),
+							o.updatedByEmail());
 		}
 
 	}
 
-	record Frontmatter(String status, boolean featured, Instant publishAt) {
+	record Frontmatter(String status, boolean featured, Instant publishAt, String access) {
 	}
 
+	/**
+	 * {@code fmAccess}, {@code access} (shared override) and {@code effectiveAccess} are null for posts; a question
+	 * with no value anywhere is effectively pro.
+	 */
 	record RowResponse(String type, String slug, String titleVi, String titleEn, String group, String groupLabel,
-			Instant date, Frontmatter frontmatter, OverrideResponse shared, Map<String, OverrideResponse> languages) {
+			Instant date, Frontmatter frontmatter, OverrideResponse shared, Map<String, OverrideResponse> languages,
+			String fmAccess, String access, String effectiveAccess) {
 
 		static RowResponse from(ContentRow row) {
 			var item = row.item();
+			boolean question = item.key().type() == ContentType.QUESTION;
+			Access override = row.shared() == null ? null : row.shared().access();
 			return new RowResponse(item.key().type().key(), item.key().slug(), item.titleVi(), item.titleEn(), item.group(),
 					item.groupLabel(), item.date(),
 					new Frontmatter(item.fmStatus() == null ? null : item.fmStatus().key(), item.fmFeatured(),
-							item.fmPublishAt()),
+							item.fmPublishAt(), item.fmAccess() == null ? null : item.fmAccess().key()),
 					OverrideResponse.from(row.shared()), row.languages()
 						.entrySet()
 						.stream()
-						.collect(Collectors.toMap(Map.Entry::getKey, e -> OverrideResponse.from(e.getValue()))));
+						.collect(Collectors.toMap(Map.Entry::getKey, e -> OverrideResponse.from(e.getValue()))),
+					item.fmAccess() == null ? null : item.fmAccess().key(), override == null ? null : override.key(),
+					question ? ContentRules.effectiveAccess(override, item.fmAccess()).key() : null);
 		}
 
 	}

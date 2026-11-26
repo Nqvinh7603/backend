@@ -1,6 +1,7 @@
 ---
 title: "Vì sao không nên dùng ddl-auto=update ở production? Quản lý schema thế nào?"
 level: junior
+access: pro
 order: 20
 tags: [schema, migration, flyway]
 posts: [orm-va-jpa, jpa-anh-xa-e-learning-va-json]

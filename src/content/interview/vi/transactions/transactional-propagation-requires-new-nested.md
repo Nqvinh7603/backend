@@ -1,6 +1,7 @@
 ---
 title: "Các kiểu propagation của @Transactional là gì? REQUIRES_NEW khác NESTED thế nào?"
 level: senior
+access: pro
 order: 150
 tags: [spring, transactional, propagation]
 posts: [orm-va-jpa-phan-2]

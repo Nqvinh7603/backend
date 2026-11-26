@@ -5,15 +5,22 @@
 export type ContentType = "post" | "question";
 export type Visibility = "published" | "hidden" | "members";
 export type ContentLang = "vi" | "en";
-export type StatusFields = { status?: Visibility | null; featured?: boolean | null; publishAt?: string | null };
+// Truy cập của câu phỏng vấn: free = kiến thức phổ biến (thành viên nào cũng đọc đủ), pro = bí kíp (chỉ Pro).
+// Câu không ghi access trong frontmatter và không có ghi đè: pro (đóng cửa khi nghi ngờ). Bài viết không dùng trường này.
+export type Access = "free" | "pro";
+export type StatusFields = { status?: Visibility | null; featured?: boolean | null; publishAt?: string | null; access?: Access | null };
 export type OverrideRow = StatusFields & { type: ContentType; slug: string; lang: "*" | ContentLang };
 // Bản đồ trạng thái từ API: chỉ những mục đã bị đổi (nhỏ). `ok: false` nghĩa là chưa lấy được (API sập, lúc build).
 export type StatusMap = { version: string; catalogHash?: string | null; ok: boolean; items: Record<string, StatusFields> };
-export type Resolved = { status: Visibility; featured: boolean; publishAt?: string; scheduled: boolean };
+export type Resolved = { status: Visibility; featured: boolean; publishAt?: string; scheduled: boolean; access: Access };
 
 export const VISIBILITIES: Visibility[] = ["published", "hidden", "members"];
 export const CONTENT_STATUS_TAG = "content-status";
 export const EMPTY_STATUS_MAP: StatusMap = { version: "none", ok: false, items: {} };
+
+export function isAccess(value: unknown): value is Access {
+  return value === "free" || value === "pro";
+}
 
 export function isVisibility(value: unknown): value is Visibility {
   return value === "published" || value === "hidden" || value === "members";
@@ -25,7 +32,7 @@ export function statusKey(type: ContentType, slug: string, lang: "*" | ContentLa
 
 export function toStatusMap(snapshot: { version: string; catalogHash?: string | null; items: OverrideRow[] }): StatusMap {
   const items: Record<string, StatusFields> = {};
-  for (const row of snapshot.items) items[statusKey(row.type, row.slug, row.lang)] = { status: row.status ?? null, featured: row.featured ?? null, publishAt: row.publishAt ?? null };
+  for (const row of snapshot.items) items[statusKey(row.type, row.slug, row.lang)] = { status: row.status ?? null, featured: row.featured ?? null, publishAt: row.publishAt ?? null, access: isAccess(row.access) ? row.access : null };
   return { version: snapshot.version, catalogHash: snapshot.catalogHash, ok: true, items };
 }
 
@@ -37,6 +44,7 @@ export function frontmatterStatus(data: Record<string, unknown>): StatusFields {
   if (data.featured === true) fields.featured = true;
   const at = data.publishAt instanceof Date ? data.publishAt : typeof data.publishAt === "string" ? new Date(data.publishAt) : null;
   if (at && !Number.isNaN(at.getTime())) fields.publishAt = at.toISOString();
+  if (isAccess(data.access)) fields.access = data.access;
   return fields;
 }
 
@@ -55,7 +63,8 @@ export function resolveStatus(map: StatusMap, type: ContentType, slug: string, l
   const featured = type === "post" && Boolean(pick("featured", own, shared, frontmatter));
   const publishAt = status === "hidden" ? undefined : pick("publishAt", own, shared, frontmatter);
   const scheduled = Boolean(publishAt && Date.parse(publishAt) > now);
-  return { status: scheduled ? "hidden" : status, featured, publishAt: publishAt ?? undefined, scheduled };
+  const access: Access = type === "question" ? (pick("access", own, shared, frontmatter) ?? "pro") : "free";
+  return { status: scheduled ? "hidden" : status, featured, publishAt: publishAt ?? undefined, scheduled, access };
 }
 
 // Danh sách (thư viện, trang chủ, lộ trình, tìm kiếm, sitemap…) bỏ mục ẩn; mục chỉ cho thành viên vẫn hiện (có ổ khoá).

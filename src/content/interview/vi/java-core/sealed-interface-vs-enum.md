@@ -1,6 +1,7 @@
 ---
 title: "Khi nào chọn sealed interface cộng record thay vì enum? Refactor chuỗi if/else theo \"loại\" thế nào?"
 level: senior
+access: pro
 order: 330
 tags: [sealed, enum, refactoring]
 posts: [enum-va-nested-class, toan-tu-va-re-nhanh-java, abstract-class-va-interface]

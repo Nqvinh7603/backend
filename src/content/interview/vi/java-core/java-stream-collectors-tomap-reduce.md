@@ -1,6 +1,7 @@
 ---
 title: "Collectors.toMap gặp key trùng thì sao? reduce và collect, toList() khác nhau thế nào?"
 level: mid
+access: pro
 order: 1080
 tags: [stream, collectors]
 posts: [lambda-va-stream-api]

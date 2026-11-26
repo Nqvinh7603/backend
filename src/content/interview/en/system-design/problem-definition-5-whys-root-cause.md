@@ -1,6 +1,7 @@
 ---
 title: "How do you define a problem and find its root cause (5 Whys, causal diagram)?"
 level: junior
+access: free
 order: 40
 tags: [problem-solving, root-cause]
 posts: [giai-quyet-van-de-va-trade-off]

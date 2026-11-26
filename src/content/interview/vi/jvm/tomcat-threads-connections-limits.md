@@ -1,6 +1,7 @@
 ---
 title: "Tomcat mặc định 200 thread: request thứ 201 và kết nối thứ 9.000 gặp chuyện gì?"
 level: senior
+access: pro
 order: 110
 tags: [tomcat, thread-pool, connections, virtual-threads]
 posts: [io-model-epoll-va-file-descriptor]

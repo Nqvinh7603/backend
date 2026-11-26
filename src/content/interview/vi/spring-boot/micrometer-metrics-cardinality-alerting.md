@@ -1,6 +1,7 @@
 ---
 title: "Counter, Gauge, Timer trong Micrometer khác nhau thế nào? Đặt metric và cảnh báo cho một API thanh toán ra sao?"
 level: mid
+access: pro
 order: 220
 tags: [micrometer, metrics, alerting, observability]
 posts: [spring-boot-actuator-va-giam-sat-production, xoa-du-lieu-cu-an-toan]

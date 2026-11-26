@@ -1,6 +1,7 @@
 ---
 title: "For database integration tests, when do you use H2 vs Testcontainers, and should you roll back with @Transactional?"
 level: mid
+access: pro
 order: 50
 tags: [testcontainers, integration-test, database]
 posts: [test-spring-boot-slice-va-testcontainers]

@@ -1,6 +1,7 @@
 ---
 title: "Khi nào đưa thuộc tính vào cột JSON, khi nào tách thành cột hoặc bảng thật?"
 level: senior
+access: pro
 order: 1190
 tags: [json, jsonb, schema, gin-index]
 posts: [json-ddl-online-kieu-du-lieu-va-view, data-modeling-case-study-da-ngon-ngu-sap-xep-lich]

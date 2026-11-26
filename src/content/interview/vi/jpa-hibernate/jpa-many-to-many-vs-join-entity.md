@@ -1,6 +1,7 @@
 ---
 title: "Khi nào dùng @ManyToMany, khi nào tách bảng trung gian thành entity riêng?"
 level: mid
+access: pro
 order: 80
 tags: [relationships, many-to-many, composite-key]
 posts: [jpa-quan-he-va-persistence-context, jpa-anh-xa-e-learning-va-json]

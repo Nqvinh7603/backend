@@ -1,6 +1,7 @@
 ---
 title: "Checked và unchecked exception khác nhau thế nào? Tự tạo exception thì kế thừa lớp nào?"
 level: junior
+access: free
 order: 130
 tags: [exceptions, error-handling]
 posts: [exception-trong-java]

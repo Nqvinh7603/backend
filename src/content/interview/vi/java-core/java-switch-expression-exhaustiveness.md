@@ -1,6 +1,7 @@
 ---
 title: "Switch expression (Java 14+) hơn switch cổ điển ở đâu? Thêm hằng mới vào enum thì chuyện gì xảy ra?"
 level: mid
+access: free
 order: 270
 tags: [switch, enum, java-21]
 posts: [toan-tu-va-re-nhanh-java, enum-va-nested-class]

@@ -1,6 +1,7 @@
 ---
 title: "Những cạm bẫy của @Transactional: self-invocation, checked exception, readOnly và timeout?"
 level: mid
+access: free
 order: 140
 tags: [spring, transactional, aop]
 posts: [orm-va-jpa-phan-2, ioc-va-dependency-injection, spring-aop-proxy-advice-va-bean-post-processor]

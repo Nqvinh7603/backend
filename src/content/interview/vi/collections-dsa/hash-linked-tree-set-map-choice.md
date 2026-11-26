@@ -1,6 +1,7 @@
 ---
 title: "HashSet/HashMap, LinkedHashSet/LinkedHashMap và TreeSet/TreeMap khác nhau thế nào, chọn cái nào?"
 level: junior
+access: free
 order: 50
 tags: [collections, set, map]
 posts: [java-collections-list-set-map, treemap-comparator-va-iterator, cay-va-heap-cho-phong-van]

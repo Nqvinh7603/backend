@@ -1,6 +1,7 @@
 ---
 title: "Mười phút đầu của vòng system design, bạn làm gì với một đề bài mơ hồ?"
 level: junior
+access: free
 order: 20
 tags: [interview-process, requirements]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau, pet-project-thuc-hanh]

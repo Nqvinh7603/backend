@@ -1,6 +1,7 @@
 ---
 title: "How do you define microservice boundaries, and why should each service own its database?"
 level: mid
+access: free
 order: 20
 tags: [microservices, ddd, bounded-context, database]
 posts: [microservices-ranh-gioi-service]

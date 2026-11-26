@@ -6,6 +6,9 @@
 #   CONTENT_TOKEN (khoá chung web ↔ api cho trạng thái nội dung; bước deploy tự sinh nếu chưa có),
 #   CF_ZONE_ID, CF_PURGE_TOKEN (xoá cache Cloudflare khi đổi trạng thái nội dung; token chỉ cần quyền Zone.Cache Purge),
 #   RUNNER_DB_USER/RUNNER_DB_PASSWORD (role sob_runner; bước deploy tự tạo lần đầu, không dùng user của app).
+#   Pro: VIETQR_BASE_PAYLOAD (chuỗi VietQR tĩnh của tài khoản nhận tiền; trống = thanh toán tạm đóng), VIETQR_ACCOUNT_NAME,
+#   ADMIN_NOTIFY_EMAIL (mặc định contact@steelreed.com), PRO_DAILY_LIMIT (60), PRO_HASH_SECRET (trống = suy từ CONTENT_TOKEN),
+#   PAYMENT_WEBHOOK_ENABLED / PAYMENT_WEBHOOK_SECRET (đối soát tự động SePay/Casso, mặc định tắt).
 #   Tuỳ chọn: SANDBOX_RUNTIME=runsc (gVisor); slot sandbox thứ hai: COMPOSE_PROFILES=runner-slot-2 và
 #   RUNNER_SLOTS=/sandbox/1,/sandbox/2 (mặc định một slot: VPS 1 vCPU / 2 GB dùng chung với game-mamnon).
 # VPS 2 GB dùng chung với dự án khác: mỗi container có trần RAM, CPU và số tiến trình.
@@ -78,6 +81,13 @@ services:
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       COOKIE_SECURE: "true"
       CONTENT_TOKEN: ${CONTENT_TOKEN:-}
+      VIETQR_BASE_PAYLOAD: ${VIETQR_BASE_PAYLOAD:-}
+      VIETQR_ACCOUNT_NAME: ${VIETQR_ACCOUNT_NAME:-NGUYEN QUANG VINH}
+      ADMIN_NOTIFY_EMAIL: ${ADMIN_NOTIFY_EMAIL:-contact@steelreed.com}
+      PRO_DAILY_LIMIT: ${PRO_DAILY_LIMIT:-60}
+      PRO_HASH_SECRET: ${PRO_HASH_SECRET:-}
+      PAYMENT_WEBHOOK_ENABLED: ${PAYMENT_WEBHOOK_ENABLED:-false}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       # Đổi trạng thái bài (tab Nội dung) thì xoá các URL liên quan khỏi cache Cloudflare (hàng đợi trong Postgres,
       # thử lại khi lỗi). Thiếu một trong hai thì bỏ qua và ghi cảnh báo.
       CF_ZONE_ID: ${CF_ZONE_ID:-}

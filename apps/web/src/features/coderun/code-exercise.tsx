@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/features/api/client";
+import { isProUser, useCurrentUser } from "@/features/auth/current-user";
+import { ProLockPanel } from "@/features/pro/lock-panel";
 import { markSolved, saveCode } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import type { Locale } from "@/lib/i18n";
@@ -64,6 +66,9 @@ function Workbench({ locale, exercise }: { locale: Locale; exercise: Exercise })
   const [busy, setBusy] = useState<RunMode | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const alive = useRef(true);
+  // Chạy / nộp bài là phần của Pro (API trả 403 pro_required); đọc đề, viết code và lưu nháp thì ai cũng được.
+  const { user } = useCurrentUser();
+  const canRun = isProUser(user);
 
   // Code ban đầu: bản đã lưu (sau khi đọc kho tiến độ), không thì code mẫu.
   if (source === null && isHydrated) setSource(saved ?? exercise.starter);
@@ -168,21 +173,26 @@ function Workbench({ locale, exercise }: { locale: Locale; exercise: Exercise })
         {source === null ? (
           <div className="min-h-[18rem]" aria-hidden="true" />
         ) : (
-          <JavaEditor ref={editor} initialValue={source} onChange={setSource} onRun={() => void execute("RUN")} diagnostics={diagnostics} label={`${exercise.title}: Main.java`} />
+          <JavaEditor ref={editor} initialValue={source} onChange={setSource} onRun={() => canRun && void execute("RUN")} diagnostics={diagnostics} label={`${exercise.title}: Main.java`} />
         )}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2.5">
           <span className="hidden text-meta text-muted-foreground sm:inline">{text.shortcut}</span>
           <div className="ml-auto flex gap-2">
-            <Button type="button" variant="outline" onClick={() => void execute("RUN")} disabled={busy !== null || source === null}>
+            <Button type="button" variant="outline" onClick={() => void execute("RUN")} disabled={!canRun || busy !== null || source === null}>
               {busy === "RUN" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <Play />}
               {text.run}
             </Button>
-            <Button type="button" onClick={() => void execute("SUBMIT")} disabled={busy !== null || source === null}>
+            <Button type="button" onClick={() => void execute("SUBMIT")} disabled={!canRun || busy !== null || source === null}>
               {busy === "SUBMIT" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <Send />}
               {text.submit}
             </Button>
           </div>
         </div>
+        {!canRun && (
+          <div className="border-t border-border p-3">
+            <ProLockPanel locale={locale} variant="runner" />
+          </div>
+        )}
         <div aria-live="polite">
           {pending && (
             <div className="border-t border-border">

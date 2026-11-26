@@ -1,6 +1,7 @@
 ---
 title: "How do you use a heap or PriorityQueue for top K, merging K lists and a running median?"
 level: mid
+access: pro
 order: 180
 tags: [heap, priority-queue, top-k]
 posts: [cay-va-heap-cho-phong-van, thuat-toan-co-ban-phan-2]

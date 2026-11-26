@@ -1,6 +1,7 @@
 ---
 title: "synchronized và ReentrantLock khác nhau thế nào? Khi nào dùng ReadWriteLock hay StampedLock?"
 level: mid
+access: free
 order: 60
 tags: [lock, reentrantlock, synchronized]
 posts: [race-condition-volatile-deadlock]

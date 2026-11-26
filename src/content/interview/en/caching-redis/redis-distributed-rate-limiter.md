@@ -1,6 +1,7 @@
 ---
 title: "How would you design a Redis-backed distributed rate limiter for an API gateway at hundreds of thousands of requests per second?"
 level: senior
+access: pro
 order: 200
 tags: [rate-limiting, redis, system-design]
 posts: [rate-limiting-thuat-toan-va-redis]

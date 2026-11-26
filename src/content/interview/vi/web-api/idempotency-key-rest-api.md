@@ -1,6 +1,7 @@
 ---
 title: "Làm sao để client retry POST tạo đơn hàng mà không tạo trùng (idempotency key)?"
 level: mid
+access: pro
 order: 140
 tags: [idempotency, rest, reliability]
 posts: [web-va-rest-api, pet-project-api-va-trien-khai, rest-api-async-job-va-idempotency-key]

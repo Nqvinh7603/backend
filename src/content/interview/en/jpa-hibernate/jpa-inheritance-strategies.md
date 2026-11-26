@@ -1,6 +1,7 @@
 ---
 title: "What inheritance strategies does JPA offer, and how does @MappedSuperclass differ?"
 level: mid
+access: free
 order: 90
 tags: [inheritance, mapping]
 posts: [jpa-quan-he-va-persistence-context]

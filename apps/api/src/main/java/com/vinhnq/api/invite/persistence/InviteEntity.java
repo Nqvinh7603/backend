@@ -57,12 +57,19 @@ class InviteEntity {
 	@Column(name = "revoked_at")
 	private Instant revokedAt;
 
+	@Column(name = "grant_pro")
+	private boolean grantPro;
+
+	@Column(name = "pro_days")
+	private Integer proDays;
+
 	protected InviteEntity() {
 	}
 
 	Invite toDomain() {
 		RoleSummary role = roleId == null ? null : new RoleSummary(roleId, roleKey, roleName, roleRank);
-		return new Invite(id, email, role, invitedBy, createdAt, expiresAt, acceptedAt, acceptedBy, revokedAt);
+		return new Invite(id, email, role, invitedBy, createdAt, expiresAt, acceptedAt, acceptedBy, revokedAt,
+				grantPro, proDays);
 	}
 
 }

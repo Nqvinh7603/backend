@@ -1,6 +1,7 @@
 ---
 title: "What are entities, value objects and aggregates in DDD, and how do you draw aggregate boundaries?"
 level: mid
+access: free
 order: 310
 tags: [ddd, aggregate, value-object]
 posts: [ddd-va-cau-truc-package]

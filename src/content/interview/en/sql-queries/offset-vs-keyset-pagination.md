@@ -1,6 +1,7 @@
 ---
 title: "Why is a large OFFSET slow, and what do you use instead?"
 level: mid
+access: free
 order: 440
 tags: [pagination, performance, index]
 posts: [database-phan-3]

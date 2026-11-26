@@ -1,6 +1,7 @@
 ---
 title: "What LockModeTypes does JPA offer? Do you still need them with a high isolation level or a distributed lock?"
 level: senior
+access: pro
 order: 100
 tags: [jpa, lock-mode, distributed-lock]
 posts: [optimistic-va-pessimistic-locking]

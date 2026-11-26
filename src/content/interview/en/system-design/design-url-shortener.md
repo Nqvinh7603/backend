@@ -1,6 +1,7 @@
 ---
 title: "Design a URL shortener for 10 million new links per day?"
 level: mid
+access: pro
 order: 170
 tags: [classic-design, url-shortener, caching]
 posts: [thiet-ke-url-shortener, uoc-luong-back-of-the-envelope]

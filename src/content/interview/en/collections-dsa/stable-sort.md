@@ -1,6 +1,7 @@
 ---
 title: "What is a stable sort, and when does it matter?"
 level: junior
+access: free
 order: 90
 tags: [sorting, algorithms]
 posts: [thuat-toan-co-ban, bai-tap-de-quy-va-sap-xep]

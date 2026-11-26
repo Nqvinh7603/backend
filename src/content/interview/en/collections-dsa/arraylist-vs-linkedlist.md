@@ -1,6 +1,7 @@
 ---
 title: "How do ArrayList and LinkedList differ, and when do you use each?"
 level: junior
+access: free
 order: 20
 tags: [collections, list]
 posts: [java-collections-ben-trong-jdk, cau-truc-du-lieu, java-collections-list-set-map]

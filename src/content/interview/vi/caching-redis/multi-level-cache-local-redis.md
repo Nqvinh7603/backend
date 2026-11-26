@@ -1,6 +1,7 @@
 ---
 title: "Khi nào dùng local cache trong JVM thay vì (hoặc cùng với) Redis?"
 level: senior
+access: pro
 order: 150
 tags: [local-cache, caffeine, multi-level-cache]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]

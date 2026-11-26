@@ -1,6 +1,7 @@
 ---
 title: "What JOIN types are there, how does INNER differ from LEFT JOIN, and UNION from JOIN?"
 level: junior
+access: free
 order: 100
 tags: [join, sql-basics]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by]

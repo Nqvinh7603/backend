@@ -1,6 +1,7 @@
 ---
 title: "Template Method là gì, khác Strategy ở đâu? Hook method là gì?"
 level: junior
+access: free
 order: 210
 tags: [template-method, behavioral-pattern, inheritance]
 posts: [template-method-va-composition]

@@ -1,6 +1,7 @@
 ---
 title: "Thiết kế schema đặt vé máy bay: lưu ghế, overbooking và index tìm chuyến thế nào?"
 level: mid
+access: pro
 order: 1130
 tags: [booking, data-modeling, index]
 posts: [thiet-ke-database-dat-ve-may-bay]

@@ -1,6 +1,7 @@
 ---
 title: "How do COUNT(*), COUNT(col) and COUNT(DISTINCT col) differ, especially after a LEFT JOIN?"
 level: mid
+access: free
 order: 130
 tags: [aggregation, null, join]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by, database-bai-tap-thu-vien]

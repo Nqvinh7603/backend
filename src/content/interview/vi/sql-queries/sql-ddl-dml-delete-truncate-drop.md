@@ -1,6 +1,7 @@
 ---
 title: "DDL, DML, DCL, TCL là gì? DELETE, TRUNCATE và DROP khác nhau thế nào?"
 level: junior
+access: free
 order: 10
 tags: [sql-basics, ddl]
 posts: [database, bai-tap-sql-e-learning]

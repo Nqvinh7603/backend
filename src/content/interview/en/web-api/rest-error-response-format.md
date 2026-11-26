@@ -1,6 +1,7 @@
 ---
 title: "How do you design a consistent error response format across many services?"
 level: senior
+access: pro
 order: 180
 tags: [error-handling, rest, api-design]
 posts: [thiet-ke-rest-api-spring-boot, rest-api-async-job-va-idempotency-key, dto-response-va-validation-rest-spring]

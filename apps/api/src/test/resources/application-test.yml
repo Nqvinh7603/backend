@@ -19,3 +19,16 @@ app:
     poll-interval: 1h # tests drive the purge outbox and the schedule check explicitly
     schedule-interval: 1h
     delay: 0s
+  pro:
+    # Synthetic VietQR (fake account 0123456789 at BIN 971025): never a real payload in the repo.
+    vietqr-base-payload: "00020101021138540010A00000072701240006971025011001234567890208QRIBFTTA53037045802VN63043846"
+    webhook-enabled: true
+    webhook-secret: test-webhook-secret
+    daily-limit: 5
+    burst-count: 3
+    alert-max-countries: 1
+    alert-max-sessions: 2
+    expire-cron: "-"
+    retention-cron: "-"
+    expiring-cron: "-"
+    digest-cron: "-"

@@ -1,6 +1,7 @@
 ---
 title: "What values does @Retention have? How does an annotation processor (like Lombok) differ from reflection?"
 level: mid
+access: pro
 order: 1110
 tags: [annotation, annotation-processor, lombok]
 posts: [reflection-annotation-va-annotation-processor]

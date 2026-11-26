@@ -1,6 +1,7 @@
 ---
 title: "A Spring Boot pod is in CrashLoopBackOff or restarts with exit code 137. How do you investigate?"
 level: senior
+access: pro
 order: 200
 tags: [kubernetes, debugging, jvm, oom]
 posts: [kubernetes-cho-backend-dev, docker-cho-spring-boot]

@@ -24,6 +24,8 @@ export const ADMIN_TABS = [
   { key: "content", permissions: ["content.manage"] },
   { key: "newsletter", permissions: ["newsletter.send"] },
   { key: "comments", permissions: ["comments.moderate"] },
+  { key: "pro", permissions: ["members.approve"] },
+  { key: "alerts", permissions: ["members.approve"] },
   { key: "settings", permissions: ["settings.manage"] },
   { key: "audit", permissions: ["audit.read"] },
 ] as const;
@@ -106,4 +108,9 @@ export function validateDraft(draft: { key: string; name: string; rank: number }
 // Kiểm duyệt bình luận (ModerationPolicy ở API): cần comments.moderate, không phải chính mình, tác giả xếp hạng dưới mình.
 export function canModerateAuthor(actor: Actor, author: { id: number; rank: number }) {
   return has(actor, "comments.moderate") && author.id !== actor.id && author.rank < rankOf(actor);
+}
+
+// Pro (ProPolicy ở API): cần members.approve, không phải chính mình, người kia xếp hạng dưới mình.
+export function canManagePro(actor: Actor, user: { id: number; rank: number }) {
+  return has(actor, "members.approve") && user.id !== actor.id && user.rank < rankOf(actor);
 }

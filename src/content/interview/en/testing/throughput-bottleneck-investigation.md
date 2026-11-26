@@ -1,6 +1,7 @@
 ---
 title: "Throughput stops at 800 req/s while the service's CPU is at 40%. How do you investigate?"
 level: senior
+access: pro
 order: 110
 tags: [performance, bottleneck, troubleshooting]
 posts: [performance-test-load-stress-soak]

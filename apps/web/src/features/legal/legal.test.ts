@@ -56,3 +56,20 @@ describe("community sections", () => {
     expect(legalDoc("en", "terms").body).toContain("The operator may remove any content");
   });
 });
+
+describe("Pro sections", () => {
+  it("Given both languages, Then privacy covers requests, orders, the view log with its 90-day retention, and the watermark", () => {
+    const vi = legalDoc("vi", "privacy").body;
+    const en = legalDoc("en", "privacy").body;
+    for (const text of ["## Pro", "Xin mở Pro", "cf-ipcountry", "90 ngày", "60 câu Pro khác nhau", "tối đa 5 năm", "VietQR"]) expect(vi).toContain(text);
+    for (const body of [vi, en]) expect(body).not.toMatch(/junior|mid\b|senior/i);
+    for (const text of ["## Pro", "Request Pro", "cf-ipcountry", "90 days", "60 different Pro questions", "at most 5 years", "VietQR"]) expect(en).toContain(text);
+  });
+
+  it("Given both languages, Then the terms state prices, the 24-hour order expiry and the 7-day refund contact", () => {
+    const vi = legalDoc("vi", "terms").body;
+    const en = legalDoc("en", "terms").body;
+    for (const text of ["79.000đ", "199.000đ", "49.000đ", "24 giờ", "7 ngày", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(vi).toContain(text);
+    for (const text of ["79,000 VND", "199,000 VND", "49,000 VND", "24 hours", "7 days", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(en).toContain(text);
+  });
+});

@@ -1,6 +1,7 @@
 ---
 title: "How do window functions differ from GROUP BY, and ROW_NUMBER from RANK and DENSE_RANK?"
 level: junior
+access: free
 order: 200
 tags: [window-function, aggregation]
 posts: [cte-de-quy-window-function-va-bang-tam, bai-tap-sql-join-group-by]

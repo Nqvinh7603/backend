@@ -1,6 +1,7 @@
 ---
 title: "\"Favor composition over inheritance\" nghĩa là gì? Cho ví dụ kế thừa gây hại?"
 level: senior
+access: free
 order: 90
 tags: [oop, composition, inheritance]
 posts: [ke-thua-dong-goi-va-da-hinh, template-method-va-composition, clean-code-dat-ten-ham-va-luong-dieu-khien]

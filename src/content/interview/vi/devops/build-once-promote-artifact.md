@@ -1,6 +1,7 @@
 ---
 title: "Vì sao nên build image một lần rồi promote qua các môi trường? Build, release, run khác nhau thế nào?"
 level: mid
+access: free
 order: 130
 tags: [ci-cd, artifact, twelve-factor]
 posts: [ci-cd-pipeline-cho-backend, twelve-factor-app]

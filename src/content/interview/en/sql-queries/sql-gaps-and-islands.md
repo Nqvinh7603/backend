@@ -1,6 +1,7 @@
 ---
 title: "How do you find each user's streaks of consecutive login days (gaps and islands)?"
 level: senior
+access: pro
 order: 230
 tags: [sql-interview, window-function]
 posts: [cte-de-quy-window-function-va-bang-tam]

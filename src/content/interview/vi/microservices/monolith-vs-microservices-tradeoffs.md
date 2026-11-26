@@ -1,6 +1,7 @@
 ---
 title: "Monolith và microservices khác nhau thế nào, khi nào nên tách?"
 level: junior
+access: free
 order: 10
 tags: [microservices, monolith, architecture]
 posts: [microservices-ranh-gioi-service]

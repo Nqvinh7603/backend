@@ -1,6 +1,7 @@
 ---
 title: "JOIN gây fan-out làm SUM/COUNT sai là gì, và xử lý thế nào?"
 level: mid
+access: pro
 order: 150
 tags: [join, aggregation]
 posts: [database-erd-join-group-by, bai-tap-sql-e-learning]

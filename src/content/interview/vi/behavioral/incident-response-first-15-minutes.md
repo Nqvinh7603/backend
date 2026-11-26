@@ -1,6 +1,7 @@
 ---
 title: "API trả 5xx tăng đột biến. Bạn làm gì trong 15 phút đầu?"
 level: senior
+access: pro
 order: 110
 tags: [incident, on-call, rollback]
 posts: [xu-ly-su-co-va-postmortem]

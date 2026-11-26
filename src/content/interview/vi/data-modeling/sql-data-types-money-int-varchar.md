@@ -1,6 +1,7 @@
 ---
 title: "Chọn kiểu dữ liệu cột thế nào: tiền, INT(11), VARCHAR hay TEXT?"
 level: junior
+access: free
 order: 1000
 tags: [data-types, schema]
 posts: [json-ddl-online-kieu-du-lieu-va-view]

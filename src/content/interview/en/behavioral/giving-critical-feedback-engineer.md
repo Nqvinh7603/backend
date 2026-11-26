@@ -1,6 +1,7 @@
 ---
 title: "How do you give critical feedback to a colleague, even when the mistake is serious?"
 level: mid
+access: pro
 order: 50
 tags: [feedback, communication, mentoring]
 posts: [mentoring-cho-senior-engineer, code-review-bat-dong-va-review-mau]

@@ -1,6 +1,7 @@
 ---
 title: "Kể về một pet project bạn thiết kế end-to-end: chọn đề tài, kiến trúc và vì sao không làm microservices ngay?"
 level: mid
+access: pro
 order: 250
 tags: [pet-project, architecture, monolith]
 posts: [du-an-miniwallet-vi-dien-tu, pet-project-thuc-hanh]

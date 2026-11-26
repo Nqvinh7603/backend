@@ -1,7 +1,8 @@
 import { getInterviewTopics, getTopicAnswers } from "@/features/interview/server/catalog";
 import { isLocale, locales } from "@/lib/i18n";
 
-// Đáp án các câu của một chủ đề (JSON tĩnh, dựng lúc build). Ôn lại / Phỏng vấn thử tải khi mở câu của chủ đề đó.
+// Đáp án các câu FREE của một chủ đề (JSON tĩnh, dựng lúc build): thành viên nào cũng tải được, nên không có câu
+// pro nào. Câu pro tải từng câu qua answers/<chủ đề>/<slug>/ (chỉ Pro, có hạn mức ngày).
 export async function generateStaticParams() {
   const all = await Promise.all(locales.map(async (lang) => (await getInterviewTopics(lang)).map((topic) => ({ lang, topic: topic.id }))));
   return all.flat();

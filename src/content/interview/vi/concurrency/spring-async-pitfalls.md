@@ -1,6 +1,7 @@
 ---
 title: "@Async trong Spring có những bẫy nào? Vì sao method @Async vẫn chạy đồng bộ?"
 level: mid
+access: pro
 order: 130
 tags: [spring, async, proxy]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]

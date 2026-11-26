@@ -1,6 +1,7 @@
 ---
 title: "What are cache avalanche and cache breakdown (hot key expiry), and how do you handle them?"
 level: mid
+access: pro
 order: 70
 tags: [cache-avalanche, cache-stampede, resilience]
 posts: [su-co-cache-avalanche-breakdown-penetration]

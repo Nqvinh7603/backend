@@ -1,0 +1,147 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { ApiError, api } from "@/features/api/client";
+import { localePath, type Locale } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { CopyField } from "./copy-field";
+import { PriceTag } from "./price-tag";
+import { QrCode } from "./qr-code";
+import { ProRequestForm } from "./request-form";
+import { proStrings } from "./strings";
+import { effectivePrice, formatVnd, type ProOrder } from "./types";
+import { useProStatus } from "./use-pro-status";
+
+const formatDate = (locale: Locale, iso: string, withTime = false) =>
+  new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(new Date(iso));
+
+// Trang /me/pro: chọn gói → tạo đơn (mã nội dung chuyển khoản riêng, hết hạn sau 24 giờ) → VietQR động (số tiền + nội dung
+// điền sẵn) kèm chủ tài khoản, số tiền, nội dung để chép → "Tôi đã chuyển khoản" → chờ chủ site xác nhận.
+// Chuỗi VietQR chỉ có trong câu trả lời của API cho chính chủ đơn (đã đăng nhập), không nằm trong HTML dựng sẵn.
+export function ProCheckout({ locale }: { locale: Locale }) {
+  const text = proStrings(locale);
+  const t = text.checkout;
+  const { status, error, setStatus } = useProStatus(locale);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [state, setState] = useState<{ isBusy: boolean; error?: string }>({ isBusy: false });
+
+  if (error) return <p className="text-ui text-destructive">{error}</p>;
+  if (!status) return <div className="h-64 animate-pulse border border-border bg-card" />;
+  const order = status.order;
+  const setOrder = (next: ProOrder | null) => setStatus({ ...status, order: next });
+  const plan = selected ?? status.plans[0]?.code;
+
+  async function run(action: () => Promise<void>) {
+    setState({ isBusy: true });
+    try {
+      await action();
+      setState({ isBusy: false });
+    } catch (cause) {
+      const code = cause instanceof ApiError ? cause.code : undefined;
+      setState({ isBusy: false, error: code && code in t.errors ? t.errors[code as keyof typeof t.errors] : t.errors.generic });
+    }
+  }
+
+  const header = status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatDate(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
+
+  return (
+    <div className="grid gap-6">
+      {header && <p className="border border-border bg-muted px-4 py-3 text-ui text-foreground">{header}</p>}
+      {!status.paymentsEnabled && !order ? (
+        <section className="border border-border bg-card p-5">
+          <h2 className="text-item text-foreground">{t.closed}</h2>
+          <p className="mt-1 text-ui text-muted-foreground">{t.closedBody}</p>
+        </section>
+      ) : order && (order.status === "PENDING" || order.status === "PAID_CLAIMED") ? (
+        <section aria-labelledby="pro-pay" className="border border-border bg-card">
+          <div className="grid gap-6 p-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:p-6">
+            <div className="flex flex-col items-center gap-2">
+              {order.qrPayload && <QrCode payload={order.qrPayload} label={t.qrAlt(formatVnd(order.amountVnd), order.memo ?? order.code)} />}
+              <p className="text-meta text-muted-foreground">VietQR · Napas 247</p>
+            </div>
+            <div className="min-w-0">
+              <h2 id="pro-pay" className="text-subhead text-foreground">
+                {t.payTitle}
+              </h2>
+              <p className="mt-1 text-ui text-muted-foreground">
+                {order.planName ?? order.plan} · {text.perMonths(order.months)}
+              </p>
+              <div className="mt-3">
+                {order.accountName && <CopyField label={t.accountName} value={order.accountName} copyLabel={t.copy} copiedLabel={t.copied} />}
+                <CopyField label={t.amount} value={formatVnd(order.amountVnd)} copyValue={String(order.amountVnd)} copyLabel={t.copy} copiedLabel={t.copied} />
+                <CopyField label={t.memo} value={order.memo ?? order.code} copyLabel={t.copy} copiedLabel={t.copied} hint={t.memoHint} emphasize />
+              </div>
+            </div>
+          </div>
+          <ol className="grid gap-1.5 border-t border-border px-5 py-4 text-ui text-foreground sm:px-6">
+            {t.steps.map((step, index) => (
+              <li key={step} className="flex gap-2">
+                <span className="font-semibold text-primary tabular-nums">{index + 1}.</span>
+                {step}
+              </li>
+            ))}
+          </ol>
+          <div className="flex flex-wrap items-center gap-3 border-t border-border px-5 py-4 sm:px-6">
+            {order.status === "PAID_CLAIMED" ? (
+              <p role="status" className="text-ui font-medium text-success">
+                {t.claimed}
+              </p>
+            ) : (
+              <>
+                <Button disabled={state.isBusy} onClick={() => run(async () => setOrder(await api<ProOrder>(`/pro/orders/${order.code}/claim?locale=${locale}`, { method: "POST" })))}>
+                  {state.isBusy ? t.claiming : t.claim}
+                </Button>
+                <Button variant="outline" disabled={state.isBusy} onClick={() => run(async () => (await api(`/pro/orders/${order.code}/cancel`, { method: "POST" }), setOrder(null)))}>
+                  {t.cancel}
+                </Button>
+                <span className="text-meta text-muted-foreground">{t.expires(formatDate(locale, order.expiresAt, true))}</span>
+              </>
+            )}
+          </div>
+        </section>
+      ) : (
+        <section aria-labelledby="pro-plans" className="border border-border bg-card p-5 sm:p-6">
+          <h2 id="pro-plans" className="text-subhead text-foreground">
+            {t.choose}
+          </h2>
+          <div role="radiogroup" aria-labelledby="pro-plans" className="mt-4 grid gap-3 sm:grid-cols-2">
+            {status.plans.map((item) => {
+              const price = effectivePrice(item);
+              const isActive = item.code === plan;
+              return (
+                <button
+                  key={item.code}
+                  type="button"
+                  role="radio"
+                  aria-checked={isActive}
+                  onClick={() => setSelected(item.code)}
+                  className={cn("cursor-pointer border p-4 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50", isActive ? "border-primary bg-primary/5" : "border-border hover:bg-item-hover")}
+                >
+                  <span className="block text-item text-foreground">{item.name}</span>
+                  <PriceTag locale={locale} plan={item} className="mt-1 block text-ui" />
+                  <span className="mt-1 block text-meta text-muted-foreground">{t.perMonth(formatVnd(Math.round(price.price / item.months / 1000) * 1000))}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <Button disabled={state.isBusy || !plan} onClick={() => run(async () => setOrder(await api<ProOrder>("/pro/orders", { method: "POST", body: { plan, locale } })))}>
+              {state.isBusy ? t.creating : t.createOrder}
+            </Button>
+            <Link href={localePath(locale, "/terms/")} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
+              {t.terms}
+            </Link>
+          </div>
+        </section>
+      )}
+      {state.error && (
+        <p role="alert" className="text-ui text-destructive">
+          {state.error}
+        </p>
+      )}
+      {!status.bypass && !status.entitlement && <ProRequestForm locale={locale} request={status.request} onChanged={(request) => setStatus({ ...status, request })} />}
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 ---
 title: "You changed a public static final constant in a shared library and redeployed it, but another service still uses the old value. Why?"
 level: senior
+access: pro
 order: 300
 tags: [static, final, compilation]
 posts: [bat-bien-equals-hashcode-va-final]

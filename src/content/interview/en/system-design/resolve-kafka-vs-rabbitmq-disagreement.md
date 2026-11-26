@@ -1,6 +1,7 @@
 ---
 title: "Two seniors on your team disagree on Kafka vs RabbitMQ. How do you resolve it and review a queue design?"
 level: senior
+access: pro
 order: 160
 tags: [trade-off, messaging, decision-making]
 posts: [phan-tich-trade-off-nhu-senior, giai-quyet-van-de-va-trade-off]

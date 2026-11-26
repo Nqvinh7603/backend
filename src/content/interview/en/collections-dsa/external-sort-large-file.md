@@ -1,6 +1,7 @@
 ---
 title: "How do you sort a 100 GB file on a machine with only 8 GB of RAM?"
 level: senior
+access: pro
 order: 250
 tags: [sorting, external-sort, big-data]
 posts: [thuat-toan-co-ban-phan-2]

@@ -1,6 +1,7 @@
 ---
 title: "Đổi giá trị một hằng public static final trong thư viện dùng chung, deploy lại, nhưng service khác vẫn dùng giá trị cũ. Vì sao?"
 level: senior
+access: pro
 order: 300
 tags: [static, final, compilation]
 posts: [bat-bien-equals-hashcode-va-final]

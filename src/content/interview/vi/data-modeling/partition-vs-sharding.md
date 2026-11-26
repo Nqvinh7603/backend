@@ -1,6 +1,7 @@
 ---
 title: "Partition khác sharding thế nào, khi nào thêm replica không đủ và phải shard?"
 level: mid
+access: free
 order: 1170
 tags: [sharding, partitioning, scaling]
 posts: [sharding-chon-shard-key-va-resharding, replication-primary-replica-va-tach-doc-ghi]

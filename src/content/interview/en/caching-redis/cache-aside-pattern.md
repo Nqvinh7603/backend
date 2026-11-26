@@ -1,6 +1,7 @@
 ---
 title: "How does cache-aside work, and why does cache hit rate matter?"
 level: junior
+access: free
 order: 10
 tags: [cache-aside, hit-rate]
 posts: [cache-aside-va-invalidation]

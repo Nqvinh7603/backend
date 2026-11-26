@@ -1,6 +1,7 @@
 ---
 title: "@EventListener vs @TransactionalEventListener: what's the difference, and when do you use Kafka instead?"
 level: mid
+access: pro
 order: 230
 tags: [spring, events, transaction, kafka]
 posts: [observer-pattern-va-spring-event]

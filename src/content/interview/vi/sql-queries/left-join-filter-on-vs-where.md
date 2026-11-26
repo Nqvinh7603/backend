@@ -1,6 +1,7 @@
 ---
 title: "Đặt điều kiện ở ON hay WHERE có khác nhau không? Vì sao lọc bảng phải trong WHERE làm hỏng LEFT JOIN?"
 level: mid
+access: free
 order: 120
 tags: [join, outer-join]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by, join-algorithm-va-partition]

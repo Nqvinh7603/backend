@@ -1,6 +1,7 @@
 ---
 title: "How do you design seat holds/booking so a seat is never sold twice under concurrency?"
 level: senior
+access: pro
 order: 130
 tags: [booking, concurrency, system-design]
 posts: [dat-ve-may-bay-giu-ghe-dong-thoi, orm-va-jpa-phan-2]

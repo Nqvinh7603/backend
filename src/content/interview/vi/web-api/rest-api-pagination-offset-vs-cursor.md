@@ -1,6 +1,7 @@
 ---
 title: "Phân trang API: offset và cursor khác nhau thế nào, khi nào dùng cái nào?"
 level: mid
+access: pro
 order: 100
 tags: [pagination, rest, sql, performance]
 posts: [thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]

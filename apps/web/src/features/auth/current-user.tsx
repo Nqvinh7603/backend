@@ -19,7 +19,15 @@ export type CurrentUser = {
   // Đăng ký nhận email bài mới (bản tin) và ngôn ngữ của các thư hệ thống tự gửi.
   notifyNewPosts?: boolean;
   locale?: "vi" | "en";
+  // Hạng tính ở server: MEMBER hoặc PRO; bypass = quản trị xem được mọi thứ. Chỉ để vẽ giao diện: cổng thật ở proxy + API.
+  tier?: "MEMBER" | "PRO";
+  bypass?: boolean;
+  proExpiresAt?: string | null;
 };
+
+export function isProUser(user: CurrentUser | null) {
+  return Boolean(user && (user.tier === "PRO" || user.bypass));
+}
 
 type MeResponse = Omit<CurrentUser, "role" | "permissions"> & { role?: string | { key: string; name?: string; rank?: number }; permissions?: string[] };
 

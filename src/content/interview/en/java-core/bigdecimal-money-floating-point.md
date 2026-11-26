@@ -1,6 +1,7 @@
 ---
 title: "Why is 0.1 + 0.2 != 0.3, and why not use double for money? How do you use BigDecimal correctly?"
 level: mid
+access: free
 order: 230
 tags: [bigdecimal, money, floating-point]
 posts: [wrapper-bigdecimal-va-string, bien-va-kieu-du-lieu-java, hello-world-va-ba-loai-loi-java]

@@ -1,6 +1,7 @@
 ---
 title: "What is the logical processing order of a SELECT, and why can't WHERE use a SELECT alias?"
 level: junior
+access: free
 order: 90
 tags: [sql-basics, query-execution]
 posts: [database-erd-join-group-by, sql-chay-the-nao-va-execution-plan]

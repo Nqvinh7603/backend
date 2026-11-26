@@ -1,6 +1,7 @@
 ---
 title: "What is the difference between String, StringBuilder and StringBuffer? Why is + concatenation in a loop slow?"
 level: mid
+access: free
 order: 220
 tags: [string, performance]
 posts: [wrapper-bigdecimal-va-string, mang-va-chuoi-java]

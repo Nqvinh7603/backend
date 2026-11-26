@@ -1,6 +1,7 @@
 ---
 title: "At-most-once, at-least-once và exactly-once nghĩa là gì?"
 level: junior
+access: free
 order: 30
 tags: [delivery-semantics, reliability]
 posts: [message-broker-va-cach-chon]

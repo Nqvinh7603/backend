@@ -1,6 +1,7 @@
 ---
 title: "What is a covering index, and how do Index Scan, Index Only Scan and Bitmap Heap Scan differ?"
 level: mid
+access: free
 order: 330
 tags: [index, covering-index, explain]
 posts: [database-phan-3, explain-analyze-postgres-thuc-hanh, sql-chay-the-nao-va-execution-plan]

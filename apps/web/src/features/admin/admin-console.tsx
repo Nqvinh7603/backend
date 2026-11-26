@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { AdminRole, PermissionInfo } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import type { Locale } from "@/lib/i18n";
+import { AlertsPanel } from "./alerts-panel";
 import { AuditPanel } from "./audit-panel";
 import { CommentsPanel } from "./comments-panel";
 import { ContentPanel } from "./content-panel";
@@ -12,6 +13,7 @@ import { ContributionsPanel } from "./contributions-panel";
 import { InvitesPanel } from "./invites-panel";
 import type { NewsletterPost } from "./newsletter";
 import { NewsletterPanel } from "./newsletter-panel";
+import { ProPanel } from "./pro-panel";
 import { has, visibleTabs, type AdminTab } from "./rbac";
 import { RolesPanel } from "./roles-panel";
 import { SettingsPanel } from "./settings-panel";
@@ -55,6 +57,8 @@ export function AdminConsole({ locale, newsletterPosts = [] }: { locale: Locale;
     content: () => <ContentPanel locale={locale} />,
     newsletter: () => <NewsletterPanel locale={locale} posts={newsletterPosts} />,
     comments: () => <CommentsPanel locale={locale} actor={user} />,
+    pro: () => <ProPanel locale={locale} actor={user} />,
+    alerts: () => <AlertsPanel locale={locale} actor={user} />,
     settings: () => <SettingsPanel locale={locale} />,
     audit: () => <AuditPanel locale={locale} />,
   };

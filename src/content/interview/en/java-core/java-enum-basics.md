@@ -1,6 +1,7 @@
 ---
 title: "Why use an enum instead of String constants? Does an enum have a constructor, and how do you parse one from input?"
 level: junior
+access: free
 order: 140
 tags: [enum, types]
 posts: [enum-va-nested-class]

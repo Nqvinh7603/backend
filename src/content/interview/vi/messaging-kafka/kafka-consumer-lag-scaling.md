@@ -1,6 +1,7 @@
 ---
 title: "Consumer lag là gì, đo thế nào, và khi lag tăng bạn có thêm consumer ngay không?"
 level: mid
+access: pro
 order: 150
 tags: [kafka, consumer-lag, monitoring]
 posts: [kafka-so-partition-lag-va-tac-vu-dai, cau-hinh-kafka-theo-muc-tieu]

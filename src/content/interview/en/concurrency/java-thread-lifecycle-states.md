@@ -1,6 +1,7 @@
 ---
 title: "What states can a Java thread be in? How does start() differ from run()?"
 level: junior
+access: free
 order: 20
 tags: [thread, lifecycle]
 posts: [thread-va-concurrency-co-ban]

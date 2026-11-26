@@ -1,6 +1,7 @@
 ---
 title: "Circuit breaker và bulkhead hoạt động thế nào để chặn sự cố dây chuyền?"
 level: mid
+access: pro
 order: 80
 tags: [resilience, circuit-breaker, bulkhead, resilience4j]
 posts: [timeout-retry-va-circuit-breaker]

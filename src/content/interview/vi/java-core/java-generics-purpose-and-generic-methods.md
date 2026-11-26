@@ -1,6 +1,7 @@
 ---
 title: "Generics giải quyết vấn đề gì? Generic class và generic method khác nhau thế nào?"
 level: junior
+access: free
 order: 1000
 tags: [generics, type-safety]
 posts: [generics-trong-java]

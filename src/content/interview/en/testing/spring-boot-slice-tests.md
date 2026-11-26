@@ -1,6 +1,7 @@
 ---
 title: "How do @WebMvcTest and @DataJpaTest differ from @SpringBootTest, and @MockitoBean from @Mock?"
 level: mid
+access: pro
 order: 40
 tags: [spring-boot, slice-test, mockito]
 posts: [test-spring-boot-slice-va-testcontainers]

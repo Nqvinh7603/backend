@@ -1,6 +1,7 @@
 ---
 title: "Lọc theo bảng khác nên dùng EXISTS, IN hay JOIN? Correlated subquery có luôn chậm không?"
 level: mid
+access: pro
 order: 160
 tags: [subquery, join, performance]
 posts: [join-algorithm-va-partition, cte-de-quy-window-function-va-bang-tam]

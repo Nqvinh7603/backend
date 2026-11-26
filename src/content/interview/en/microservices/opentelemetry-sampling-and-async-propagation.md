@@ -1,6 +1,7 @@
 ---
 title: "With OpenTelemetry, do you choose head or tail sampling, how do you keep traces across Kafka, and how do you control cost?"
 level: senior
+access: pro
 order: 210
 tags: [opentelemetry, sampling, tracing, kafka]
 posts: [distributed-tracing-opentelemetry]

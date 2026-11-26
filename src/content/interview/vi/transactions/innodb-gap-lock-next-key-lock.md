@@ -1,6 +1,7 @@
 ---
 title: "Gap lock và next-key lock là gì? InnoDB chặn phantom ở REPEATABLE READ thế nào?"
 level: mid
+access: pro
 order: 60
 tags: [innodb, gap-lock, next-key-lock, phantom]
 posts: [innodb-lock-va-data-locks, transaction-isolation-locking]

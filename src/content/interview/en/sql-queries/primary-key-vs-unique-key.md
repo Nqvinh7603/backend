@@ -1,6 +1,7 @@
 ---
 title: "How does a primary key differ from a unique key, and a key from an index?"
 level: junior
+access: free
 order: 30
 tags: [keys, constraints, index]
 posts: [index-ben-trong-b-tree-clustered-heap, database]

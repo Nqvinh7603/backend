@@ -54,8 +54,12 @@ class SecurityConfig {
 	/** API responses never render HTML; Swagger UI (under /api/docs) needs scripts, so it is exempt. */
 	private static final String API_CSP = "default-src 'none'; frame-ancestors 'none'";
 
-	/** Unsubscribe links: the signed token is the credential, and mail apps POST without our CSRF cookie. */
-	private static final String[] TOKEN_PATHS = { "/api/newsletter/unsubscribe", "/api/newsletter/resubscribe" };
+	/**
+	 * Unsubscribe links: the signed token is the credential, and mail apps POST without our CSRF cookie. The payment
+	 * webhook is authenticated by its HMAC signature (and 404 unless enabled).
+	 */
+	private static final String[] TOKEN_PATHS = { "/api/newsletter/unsubscribe", "/api/newsletter/resubscribe",
+			"/api/payments/webhook" };
 
 	/** Web app → API calls, authorized by the shared CONTENT_TOKEN (never by a session, so no CSRF). */
 	private static final String INTERNAL_PATHS = "/api/internal/**";

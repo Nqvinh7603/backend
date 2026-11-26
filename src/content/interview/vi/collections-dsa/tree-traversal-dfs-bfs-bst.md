@@ -1,6 +1,7 @@
 ---
 title: "DFS và BFS trên cây khác nhau thế nào, và vì sao duyệt inorder của BST ra dãy tăng?"
 level: junior
+access: free
 order: 110
 tags: [tree, dfs, bfs, bst]
 posts: [cay-va-heap-cho-phong-van]

@@ -1,6 +1,7 @@
 ---
 title: "Vì sao List<Integer> không phải List<Number>? PECS là gì?"
 level: mid
+access: free
 order: 1050
 tags: [generics, wildcard, pecs]
 posts: [generics-wildcard-va-pecs, generics-trong-java]

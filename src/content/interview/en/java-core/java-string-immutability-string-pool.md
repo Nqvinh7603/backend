@@ -1,6 +1,7 @@
 ---
 title: "Why is String immutable? What is the string pool, and how many objects does new String(\"abc\") create?"
 level: junior
+access: free
 order: 100
 tags: [string, immutability, memory]
 posts: [wrapper-bigdecimal-va-string]

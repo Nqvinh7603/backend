@@ -1,6 +1,7 @@
 ---
 title: "Audit columns, soft delete and triggers: how do you use them correctly?"
 level: mid
+access: pro
 order: 1080
 tags: [data-modeling, soft-delete, audit, trigger]
 posts: [quy-trinh-data-modeling-va-table-template]

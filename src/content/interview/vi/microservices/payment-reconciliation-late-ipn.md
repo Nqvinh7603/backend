@@ -1,6 +1,7 @@
 ---
 title: "Thiết kế đối soát thanh toán thế nào, và xử lý IPN tới muộn sau khi đơn đã hết hạn ra sao?"
 level: senior
+access: pro
 order: 220
 tags: [payment, reconciliation, ledger, ipn]
 posts: [thanh-toan-ipn-muon-va-doi-soat, tich-hop-cong-thanh-toan-vnpay]

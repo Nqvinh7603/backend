@@ -1,6 +1,7 @@
 ---
 title: "How does service discovery work? How does Eureka differ from a Kubernetes Service?"
 level: mid
+access: pro
 order: 40
 tags: [service-discovery, eureka, kubernetes, spring-cloud]
 posts: [microservices-ranh-gioi-service, spring-cloud-config-discovery-gateway]

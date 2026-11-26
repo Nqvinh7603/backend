@@ -1,5 +1,6 @@
 package com.vinhnq.api.content.persistence;
 
+import com.vinhnq.api.content.domain.Access;
 import com.vinhnq.api.content.domain.CatalogItem;
 import com.vinhnq.api.content.domain.ContentCursor;
 import com.vinhnq.api.content.domain.ContentKey;
@@ -130,12 +131,12 @@ public class ContentRepository {
 	}
 
 	public void upsert(ContentKey key, String lang, Visibility status, Boolean featured, Instant publishAt,
-			long actorId) {
+			Access access, long actorId) {
 		jdbc.sql("""
-				insert into content_status (content_type, slug, lang, status, featured, publish_at, updated_by, updated_at)
-				values (:type, :slug, :lang, :status, :featured, :publishAt, :actor, now())
+				insert into content_status (content_type, slug, lang, status, featured, publish_at, access, updated_by, updated_at)
+				values (:type, :slug, :lang, :status, :featured, :publishAt, :access, :actor, now())
 				on conflict (content_type, slug, lang) do update set status = excluded.status,
-				    featured = excluded.featured, publish_at = excluded.publish_at,
+				    featured = excluded.featured, publish_at = excluded.publish_at, access = excluded.access,
 				    updated_by = excluded.updated_by, updated_at = now()""")
 			.param("type", key.type().key())
 			.param("slug", key.slug())
@@ -143,6 +144,7 @@ public class ContentRepository {
 			.param("status", status == null ? null : status.key())
 			.param("featured", featured)
 			.param("publishAt", publishAt == null ? null : Timestamp.from(publishAt))
+			.param("access", access == null ? null : access.key())
 			.param("actor", actorId)
 			.update();
 	}
@@ -175,9 +177,9 @@ public class ContentRepository {
 		MapSqlParameterSource[] rows = items.stream().map(ContentRepository::catalogParams).toArray(MapSqlParameterSource[]::new);
 		batch.batchUpdate("""
 				insert into content_item (content_type, slug, title_vi, title_en, group_key, group_label, sort_date,
-				    sort_title, fm_status, fm_featured, fm_publish_at)
+				    sort_title, fm_status, fm_featured, fm_publish_at, fm_access)
 				values (:type, :slug, :titleVi, :titleEn, :group, :groupLabel, :date, :sortTitle, :fmStatus, :fmFeatured,
-				    :fmPublishAt)""", rows);
+				    :fmPublishAt, :fmAccess)""", rows);
 		jdbc.sql("update content_state set catalog_hash = :hash, catalog_at = now() where id = 1").param("hash", hash).update();
 	}
 
@@ -232,7 +234,7 @@ public class ContentRepository {
 		params.addValue("limit", query.size() + 1);
 		List<Object[]> rows = batch.query("""
 				select i.*, s.content_type as s_type, s.status as s_status, s.featured as s_featured,
-				       s.publish_at as s_publish_at, s.updated_at as s_updated_at, u.email as s_email
+				       s.publish_at as s_publish_at, s.access as s_access, s.updated_at as s_updated_at, u.email as s_email
 				from content_item i
 				left join content_status s on s.content_type = i.content_type and s.slug = i.slug and s.lang = '*'
 				left join app_user u on u.id = s.updated_by
@@ -240,7 +242,8 @@ public class ContentRepository {
 			CatalogItem item = catalogItem(rs);
 			StatusOverride shared = rs.getString("s_type") == null ? null
 					: new StatusOverride(item.key().type(), item.key().slug(), Lang.BOTH, visibility(rs.getString("s_status")),
-							(Boolean) rs.getObject("s_featured"), instant(rs, "s_publish_at"), instant(rs, "s_updated_at"),
+							(Boolean) rs.getObject("s_featured"), instant(rs, "s_publish_at"), access(rs.getString("s_access")),
+							instant(rs, "s_updated_at"),
 							rs.getString("s_email"));
 			return new Object[] { item, shared };
 		});
@@ -281,6 +284,10 @@ public class ContentRepository {
 		}
 		else if ("en".equals(query.lang())) {
 			where.add("i.title_en is not null");
+		}
+		if (query.access() != null) {
+			where.add("i.content_type = 'question' and coalesce(s.access, i.fm_access, 'pro') = :access");
+			params.addValue("access", query.access().key());
 		}
 		if (query.status() != null) {
 			where.add(switch (query.status()) {
@@ -325,20 +332,25 @@ public class ContentRepository {
 			.addValue("sortTitle", item.sortTitle())
 			.addValue("fmStatus", item.fmStatus() == null ? null : item.fmStatus().key())
 			.addValue("fmFeatured", item.fmFeatured())
-			.addValue("fmPublishAt", item.fmPublishAt() == null ? null : Timestamp.from(item.fmPublishAt()));
+			.addValue("fmPublishAt", item.fmPublishAt() == null ? null : Timestamp.from(item.fmPublishAt()))
+			.addValue("fmAccess", item.fmAccess() == null ? null : item.fmAccess().key());
 	}
 
 	private static CatalogItem catalogItem(ResultSet rs) throws SQLException {
 		return new CatalogItem(new ContentKey(ContentType.fromKey(rs.getString("content_type")), rs.getString("slug")),
 				rs.getString("title_vi"), rs.getString("title_en"), rs.getString("group_key"), rs.getString("group_label"),
 				instant(rs, "sort_date"), visibility(rs.getString("fm_status")), rs.getBoolean("fm_featured"),
-				instant(rs, "fm_publish_at"));
+				instant(rs, "fm_publish_at"), access(rs.getString("fm_access")));
 	}
 
 	private static StatusOverride override(ResultSet rs, int rowNum) throws SQLException {
 		return new StatusOverride(ContentType.fromKey(rs.getString("content_type")), rs.getString("slug"),
 				rs.getString("lang"), visibility(rs.getString("status")), (Boolean) rs.getObject("featured"),
-				instant(rs, "publish_at"), instant(rs, "updated_at"), rs.getString("email"));
+				instant(rs, "publish_at"), access(rs.getString("access")), instant(rs, "updated_at"), rs.getString("email"));
+	}
+
+	private static Access access(String key) {
+		return key == null ? null : Access.fromKey(key);
 	}
 
 	private static Visibility visibility(String key) {

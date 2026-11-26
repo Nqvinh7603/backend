@@ -1,6 +1,7 @@
 ---
 title: "What is the difference between static nested, inner, local and anonymous classes?"
 level: junior
+access: free
 order: 150
 tags: [nested-class, oop]
 posts: [nested-class-va-lambda]

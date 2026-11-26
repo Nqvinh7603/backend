@@ -1,6 +1,7 @@
 ---
 title: "How do HTTP and HTTPS differ, and how does the TLS handshake work?"
 level: junior
+access: free
 order: 20
 tags: [https, tls, security]
 posts: [web-va-rest-api, mang-may-tinh-cho-backend-tcp-dns-tls]

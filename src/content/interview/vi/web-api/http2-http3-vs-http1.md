@@ -1,6 +1,7 @@
 ---
 title: "HTTP/2 cải thiện gì so với HTTP/1.1, và HTTP/3 giải quyết thêm vấn đề gì?"
 level: mid
+access: free
 order: 130
 tags: [http2, http3, performance, protocol]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, web-va-rest-api]

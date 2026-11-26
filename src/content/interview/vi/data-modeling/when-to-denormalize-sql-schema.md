@@ -1,6 +1,7 @@
 ---
 title: "Khi nào bạn chủ động phi chuẩn hoá, và làm sao giữ dữ liệu dư thừa luôn đúng?"
 level: senior
+access: pro
 order: 80
 tags: [denormalization, schema-design, performance]
 posts: [database-phan-2, bai-tap-sql-e-learning, bai-tap-sql-join-group-by]

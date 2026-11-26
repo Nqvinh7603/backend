@@ -20,12 +20,12 @@ const UPDATED = { vi: "Cập nhật: 26/11/2026", en: "Updated: 26 November 2026
 const privacyVi = `
 ## Ai vận hành site
 
-${SITE_NAME.vi} (${SITE_HOST}) là site ôn phỏng vấn Java backend, miễn phí, do một cá nhân là Nguyễn Quang Vinh vận hành tại Việt Nam. Câu hỏi về dữ liệu của bạn, gửi tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
+${SITE_NAME.vi} (${SITE_HOST}) là site ôn phỏng vấn Java backend do một cá nhân là Nguyễn Quang Vinh vận hành tại Việt Nam. Câu hỏi về dữ liệu của bạn, gửi tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
 
 ## Khi bạn chỉ đọc
 
 - Đọc bài viết, thư viện và trang Giới thiệu không cần tài khoản.
-- Site không dùng công cụ phân tích hay thống kê lượt xem, không quảng cáo, không gắn mã theo dõi của bên thứ ba.
+- Site không dùng công cụ phân tích hay thống kê lượt xem, không quảng cáo, không gắn mã theo dõi của bên thứ ba. Ngoại lệ duy nhất là nhật ký xem đáp án Pro, nói ở mục [Pro](#pro) bên dưới.
 - Tiến độ (bài đã đọc, thẻ ôn, mục đã lưu…) nằm trong trình duyệt của bạn, ở localStorage với khoá \`vinhnq-progress\`. Khi chưa đăng nhập, dữ liệu này không rời máy bạn.
 - Để chống lạm dụng, máy chủ đếm số trang mỗi địa chỉ IP xem trong 10 phút. Bộ đếm chỉ nằm trong bộ nhớ, không ghi xuống đĩa.
 
@@ -40,6 +40,23 @@ Dữ liệu này chỉ dùng để đăng nhập, lưu tiến độ và gửi nh
 ## Tiến độ học
 
 Khi bạn đăng nhập, dữ liệu trong \`vinhnq-progress\` được đồng bộ lên máy chủ để học tiếp trên máy khác: bài đã đọc và đọc tới đâu, lịch ôn thẻ, câu phỏng vấn đã học, điểm tự chấm khi phỏng vấn thử, bước bài tập đã tick, mục đã lưu, kế hoạch học và số việc đã làm mỗi ngày.
+
+## Pro
+
+Tài khoản có ba mức: **khách** (chưa đăng nhập), **thành viên** (mọi tài khoản) và **Pro**. Mỗi câu hỏi phỏng vấn được đánh dấu **miễn phí** hoặc **Pro**. Câu miễn phí (kiến thức phổ biến) hiện đầy đủ đáp án cho mọi thành viên. Câu Pro là bí kíp riêng của người vận hành (tình huống, kinh nghiệm dự án thật, số đo thực tế, đánh đổi, câu hỏi nối tiếp khó, bài thiết kế hệ thống): người chưa có Pro chỉ thấy tiêu đề và chủ đề. Đáp án câu Pro, phỏng vấn thử và chạy code bài tập cần Pro; ôn thẻ thì ai cũng ôn được câu miễn phí, câu Pro chỉ dành cho Pro. Quản trị viên có quyền tương ứng xem được tất cả.
+
+**Xin mở Pro (miễn phí).** Bạn có thể gửi yêu cầu kèm mục tiêu và link LinkedIn hay GitHub (đều không bắt buộc, tối đa 500 ký tự). Người vận hành đọc và duyệt bằng tay. Mỗi tài khoản chỉ có một yêu cầu đang chờ, và số lần gửi mỗi ngày có giới hạn. Site lưu nội dung yêu cầu, link, trạng thái, ghi chú khi duyệt hay từ chối, ai duyệt và các mốc thời gian. Pro cũng có thể được quản trị viên tặng trực tiếp hoặc đi kèm lời mời.
+
+**Mua Pro.** Khi bạn tạo đơn, site lưu mã đơn (cũng là nội dung chuyển khoản), gói, số tiền, trạng thái, các mốc thời gian (tạo, báo đã chuyển, xác nhận, huỷ) và người xác nhận. Bạn chuyển khoản trong ứng dụng ngân hàng hoặc MoMo của mình bằng mã VietQR; site không thu, không thấy và không lưu thẻ, số tài khoản hay mật khẩu ngân hàng của bạn. Đơn được giữ chừng nào còn cần cho việc đối soát, kế toán và giải quyết khiếu nại, tối đa 5 năm. Quyền Pro (nguồn, ngày bắt đầu, ngày hết hạn, người cấp, ghi chú) được giữ cùng tài khoản.
+
+**Nhật ký xem đáp án Pro.** Mỗi khi bạn mở đáp án của một câu Pro, máy chủ ghi: tài khoản, câu hỏi, ngày và giờ, mã băm có khoá của địa chỉ IP, quốc gia do Cloudflare báo (\`cf-ipcountry\`), mã băm của trình duyệt (user-agent) và của phiên đăng nhập. Site không lưu IP gốc. Nhật ký dùng để:
+
+- tính giới hạn **60 câu Pro khác nhau mỗi ngày** (mở lại câu đã xem trong ngày không tính thêm; đếm lại từ 0 giờ theo giờ Việt Nam);
+- phát hiện dùng chung tài khoản hay tải nội dung hàng loạt (nhiều quốc gia hay nhiều phiên trong một ngày, mở quá nhiều câu trong vài phút). Khi có dấu hiệu, quản trị viên nhận cảnh báo, xem được lịch sử xem của tài khoản đó và có thể thu hồi Pro.
+
+Nhật ký tự xoá sau 90 ngày.
+
+**Dấu bảo vệ.** Vùng đáp án câu Pro hiện mờ email của người đang xem và ngày xem, cả khi in. Trong vùng này không bôi đen và chép chữ được; khối code vẫn chép được bằng nút Chép, và đoạn chép kèm một dòng ghi nguồn có email của bạn.
 
 ## Cookie và bộ nhớ trình duyệt
 
@@ -59,6 +76,7 @@ Cloudflare, nơi mọi lượt truy cập đi qua, có thể đặt thêm cookie
 ## Email
 
 - **Thư về tài khoản:** xác nhận email, đặt lại mật khẩu, lời mời tham gia. Những thư này luôn được gửi khi bạn yêu cầu.
+- **Thư về Pro:** yêu cầu Pro được duyệt hay bị từ chối, Pro bị thu hồi, Pro sắp hết hạn (7 ngày trước) và xác nhận đã nhận tiền. Khi bạn gửi yêu cầu Pro hay báo đã chuyển khoản, người vận hành nhận một thư kèm email của bạn.
 - **Thư báo bài mới:** chỉ khi bạn tự bật (ô này luôn để trống sẵn). Mỗi thư có link hủy nhận, và hỗ trợ hủy một chạm theo chuẩn RFC 8058 ngay trong ứng dụng email. Bạn cũng tắt được ở trang [Tiến độ](/me/).
 - Thư đi qua máy chủ gửi thư của Gmail (Google). Bản sao mỗi thư nằm trong hàng đợi gửi 30 ngày rồi bị xoá.
 
@@ -93,7 +111,9 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 - Lượt đăng nhập bằng mật khẩu (email, địa chỉ IP, đúng hay sai): xoá sau 1 ngày. Dùng để chặn đoán mật khẩu.
 - Mã trong link xác nhận và đặt lại mật khẩu: chỉ lưu dạng băm, xoá 7 ngày sau khi hết hạn.
 - Thư đã gửi: 30 ngày.
-- Thao tác quản trị (đổi vai trò, khoá tài khoản, duyệt đóng góp…) được ghi nhật ký để kiểm tra lại khi cần.
+- Yêu cầu Pro và quyền Pro: cùng thời gian với tài khoản. Đơn thanh toán: chừng nào còn cần cho kế toán và khiếu nại, tối đa 5 năm.
+- Nhật ký xem đáp án Pro: 90 ngày.
+- Thao tác quản trị (đổi vai trò, duyệt hay thu hồi Pro, xác nhận đơn, khoá tài khoản, duyệt đóng góp…) được ghi nhật ký để kiểm tra lại khi cần.
 
 ## Quyền của bạn
 
@@ -114,12 +134,12 @@ Khi cách xử lý dữ liệu thay đổi, trang này và ngày cập nhật �
 const privacyEn = `
 ## Who runs this site
 
-${SITE_NAME.en} (${SITE_HOST}) is a free Java backend interview-prep site run by one person, Nguyen Quang Vinh, in Vietnam. Send questions about your data to [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
+${SITE_NAME.en} (${SITE_HOST}) is a Java backend interview-prep site run by one person, Nguyen Quang Vinh, in Vietnam. Send questions about your data to [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
 
 ## When you only read
 
 - Posts, the library and the About page need no account.
-- The site uses no analytics or page-view tracking, no ads and no third-party tracking code.
+- The site uses no analytics or page-view tracking, no ads and no third-party tracking code. The one exception is the Pro answer view log described under [Pro](#pro) below.
 - Your progress (posts read, review cards, saved items…) lives in your browser, in localStorage under the key \`vinhnq-progress\`. While you are signed out, it never leaves your device.
 - To prevent abuse, the server counts how many pages each IP address views in a 10-minute window. The counter lives in memory only and is never written to disk.
 
@@ -134,6 +154,23 @@ This data is used only to sign you in, save your progress and send the emails be
 ## Learning progress
 
 When you are signed in, the data in \`vinhnq-progress\` syncs to the server so you can continue on another device: posts read and how far, the review-card schedule, interview questions learned, self-scores from mock interviews, exercise steps ticked, saved items, your study plan and a daily activity count.
+
+## Pro
+
+Accounts come in three tiers: **guest** (signed out), **member** (any account) and **Pro**. Each interview question is marked **free** or **Pro**. Free questions (common knowledge) show the full answer to every member. Pro questions are the operator's own playbook (scenarios, real-project experience, measured numbers, trade-offs, tricky follow-ups, system-design cases): without Pro you see only the title and topic. Pro answers, mock interviews and running exercise code need Pro; card review covers free questions for everyone and Pro questions for Pro members. Admins with the matching permission can see everything.
+
+**Request Pro (free).** You can send a request with a goal and a LinkedIn or GitHub link (both optional, 500 characters at most). The operator reads and decides by hand. Each account has at most one pending request, and the number of requests per day is limited. The site stores the request text, the link, its status, the note given on approval or rejection, who decided and the timestamps. Pro can also be gifted directly by an admin or come with an invitation.
+
+**Buy Pro.** When you create an order, the site stores the order code (which is also the transfer memo), the plan, the amount, the status, the timestamps (created, marked as paid, confirmed, cancelled) and who confirmed it. You pay in your own banking app or MoMo with a VietQR code; the site never collects, sees or stores your card, account number or banking password. Orders are kept as long as needed for reconciliation, accounting and disputes, at most 5 years. Your Pro entitlement (source, start date, end date, who granted it, note) is kept with your account.
+
+**Pro answer view log.** Each time you open the answer of a Pro question, the server records: your account, the question, the day and time, a keyed hash of your IP address, the country reported by Cloudflare (\`cf-ipcountry\`), a hash of your browser's user-agent and a hash of your session. The raw IP is not stored. The log is used to:
+
+- enforce the limit of **60 different Pro questions per day** (reopening a question you already viewed that day does not count again; the count resets at midnight Vietnam time);
+- detect shared accounts or bulk downloading (several countries or sessions in one day, many questions within a few minutes). When that happens, an admin is alerted, can see that account's view history and may revoke Pro.
+
+The log is deleted automatically after 90 days.
+
+**Protection marks.** Pro answer areas show a faint overlay of the viewer's email and the date, also when printed. Text in these areas cannot be selected or copied; code blocks can still be copied with the Copy button, and the copied code carries a source line with your email.
 
 ## Cookies and browser storage
 
@@ -153,6 +190,7 @@ Cloudflare, which every request passes through, may set its own technical cookie
 ## Email
 
 - **Account emails:** email confirmation, password reset and invitations. These are sent whenever you ask for them.
+- **Pro emails:** your Pro request approved or rejected, Pro revoked, Pro expiring (7 days before) and payment confirmed. When you request Pro or mark an order as paid, the operator gets an email with your address.
 - **New-post emails:** only if you opt in (the box is always unticked). Every email has an unsubscribe link and supports RFC 8058 one-click unsubscribe from your mail app. You can also turn it off on the [Progress](/en/me/) page.
 - Mail goes out through Gmail's mail servers (Google). A copy of each email stays in the send queue for 30 days, then is deleted.
 
@@ -187,7 +225,9 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 - Password sign-in attempts (email, IP address, success or failure): deleted after 1 day. They are used to block password guessing.
 - Codes in confirmation and password-reset links: stored only as hashes, deleted 7 days after they expire.
 - Sent emails: 30 days.
-- Admin actions (role changes, disabling accounts, reviewing contributions…) are logged so they can be checked later.
+- Pro requests and entitlements: as long as the account. Payment orders: as long as needed for accounting and disputes, at most 5 years.
+- Pro answer view log: 90 days.
+- Admin actions (role changes, approving or revoking Pro, confirming orders, disabling accounts, reviewing contributions…) are logged so they can be checked later.
 
 ## Your rights
 
@@ -208,19 +248,30 @@ When the way data is handled changes, this page and the date above change with i
 const termsVi = `
 ## Site này là gì
 
-${SITE_NAME.vi} là site cá nhân, miễn phí, giúp ôn phỏng vấn Java backend: bài viết, lộ trình, câu hỏi phỏng vấn, mô phỏng hệ thống và bài tập. Site do Nguyễn Quang Vinh vận hành. Khi dùng site, bạn đồng ý với các điều dưới đây.
+${SITE_NAME.vi} là site cá nhân giúp ôn phỏng vấn Java backend: bài viết, lộ trình, câu hỏi phỏng vấn, mô phỏng hệ thống và bài tập. Site do Nguyễn Quang Vinh vận hành. Khi dùng site, bạn đồng ý với các điều dưới đây.
 
 ## Tài khoản
 
-- Phần đọc mở cho mọi người; lộ trình, phỏng vấn, mô phỏng và bài tập cần đăng nhập (miễn phí).
+- Phần đọc mở cho mọi người; lộ trình, phỏng vấn, mô phỏng và bài tập cần đăng nhập (miễn phí). Một số phần cần Pro (xem dưới).
 - Mỗi người một tài khoản, dùng email thật của bạn. Giữ mật khẩu cho riêng mình.
 - Có lúc site chỉ nhận người được mời.
 - Người vận hành có thể khoá tài khoản dùng site sai mục đích (xem dưới).
 
+## Pro
+
+- Mỗi câu hỏi phỏng vấn là **miễn phí** (đáp án đầy đủ cho mọi thành viên) hoặc **Pro** (chưa có Pro chỉ thấy tiêu đề và chủ đề). Đáp án câu Pro, phỏng vấn thử, chạy code bài tập và ôn thẻ câu Pro cần **Pro**.
+- Có Pro bằng ba cách: gửi **Xin mở Pro** (miễn phí, người vận hành duyệt bằng tay, có thể từ chối mà không cần nêu lý do), được quản trị viên tặng hay kèm lời mời, hoặc mua.
+- **Giá:** gói 3 tháng 79.000đ, gói 12 tháng 199.000đ. Ưu đãi ra mắt: gói 3 tháng 49.000đ cho 100 đơn trả tiền đầu tiên được xác nhận. Giá có thể đổi; đơn đã tạo giữ nguyên giá lúc tạo.
+- **Thanh toán:** chuyển khoản qua mã VietQR (mọi ứng dụng ngân hàng hoặc MoMo) tới tài khoản NGUYEN QUANG VINH, ghi đúng mã đơn ở nội dung chuyển khoản. Đơn chưa trả hết hạn sau 24 giờ. Pro bắt đầu sau khi người vận hành xác nhận đã nhận tiền (bằng tay, thường trong ngày); đang có Pro thì thời hạn được cộng nối tiếp.
+- **Hoàn tiền:** gửi email tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) trong 7 ngày kể từ khi thanh toán; mỗi trường hợp được xem xét riêng. Chuyển sai số tiền hay sai nội dung cũng liên hệ địa chỉ này.
+- **Pro là của riêng bạn:** không cho người khác dùng chung tài khoản, không tải hàng loạt, chép lại hay đăng lại đáp án ở nơi khác. Mỗi ngày mở được tối đa 60 câu Pro khác nhau. Đáp án câu Pro hiện mờ email của bạn và chặn chép chữ, để truy được nguồn khi nội dung bị đăng lại.
+- Site ghi nhật ký xem đáp án Pro như ở trang [Quyền riêng tư](/privacy/). Khi có dấu hiệu dùng chung hay tải hàng loạt, người vận hành có thể thu hồi Pro; thu hồi vì lạm dụng thì không hoàn tiền.
+- Site gửi email khi yêu cầu Pro được duyệt hay bị từ chối, khi Pro bị thu hồi, 7 ngày trước khi Pro hết hạn và khi xác nhận đã nhận tiền.
+
 ## Dùng site cho đúng
 
 - Không tấn công, dò lỗ hổng hay làm quá tải site.
-- Không tải hàng loạt nội dung bằng công cụ tự động. Site giới hạn số trang khách xem trong một khoảng thời gian.
+- Không tải hàng loạt nội dung bằng công cụ tự động. Site giới hạn số trang khách xem trong một khoảng thời gian, và số câu Pro mỗi ngày.
 - Không gửi đóng góp rác, quảng cáo, hoặc nội dung vi phạm pháp luật hay quyền của người khác.
 
 ## Bản quyền nội dung
@@ -272,19 +323,30 @@ Bạn ngừng dùng site bất cứ lúc nào, và có thể xin xoá tài kho�
 const termsEn = `
 ## What this site is
 
-${SITE_NAME.en} is a free, personal site for Java backend interview prep: posts, a roadmap, interview questions, system simulations and exercises. It is run by Nguyen Quang Vinh. By using the site, you agree to the terms below.
+${SITE_NAME.en} is a personal site for Java backend interview prep: posts, a roadmap, interview questions, system simulations and exercises. It is run by Nguyen Quang Vinh. By using the site, you agree to the terms below.
 
 ## Accounts
 
-- Reading is open to everyone; the roadmap, interview practice, simulations and exercises need a (free) account.
+- Reading is open to everyone; the roadmap, interview practice, simulations and exercises need a (free) account. Some parts need Pro (see below).
 - One account per person, with your real email. Keep your password to yourself.
 - At times the site only accepts invited people.
 - The operator may disable accounts that misuse the site (see below).
 
+## Pro
+
+- Each interview question is either **free** (full answer for every member) or **Pro** (without Pro you see only the title and topic). Pro answers, mock interviews, running exercise code and reviewing Pro cards need **Pro**.
+- You get Pro in one of three ways: send a **Request Pro** (free; the operator decides by hand and may decline without giving a reason), receive it from an admin or with an invitation, or buy it.
+- **Prices:** 3 months for 79,000 VND, 12 months for 199,000 VND. Launch offer: 3 months for 49,000 VND for the first 100 confirmed paid orders. Prices may change; an order keeps the price it was created with.
+- **Payment:** bank transfer with a VietQR code (any banking app or MoMo) to the account NGUYEN QUANG VINH, with the order code exactly as the transfer memo. Unpaid orders expire after 24 hours. Pro starts once the operator confirms the money arrived (by hand, usually the same day); if you already have Pro, the new period is added on top.
+- **Refunds:** email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) within 7 days of paying; each case is handled individually. Use the same address if you sent the wrong amount or memo.
+- **Pro is personal:** do not share your account, bulk-download, copy or republish answers elsewhere. You can open at most 60 different Pro questions per day. Pro answers carry a faint overlay of your email and block text copying, so republished content can be traced.
+- The site keeps a Pro answer view log as described in the [Privacy policy](/en/privacy/). When there are signs of account sharing or bulk downloading, the operator may revoke Pro; Pro revoked for abuse is not refunded.
+- The site emails you when your Pro request is approved or rejected, when Pro is revoked, 7 days before Pro expires and when a payment is confirmed.
+
 ## Fair use
 
 - Do not attack, probe for vulnerabilities or overload the site.
-- Do not bulk-download content with automated tools. The site limits how many pages guests can view in a period of time.
+- Do not bulk-download content with automated tools. The site limits how many pages guests can view in a period of time, and how many Pro answers each account opens per day.
 - Do not send spam, ads, or content that breaks the law or other people's rights as contributions.
 
 ## Content copyright
@@ -335,11 +397,11 @@ These terms are governed by Vietnamese law. When they change, the date above cha
 
 const docs: Record<Locale, Record<LegalKind, LegalDoc>> = {
   vi: {
-    terms: { title: "Điều khoản sử dụng", lead: "Những điều cần biết khi dùng site và tài khoản.", updated: UPDATED.vi, body: termsVi },
+    terms: { title: "Điều khoản sử dụng", lead: "Những điều cần biết khi dùng site, tài khoản và Pro.", updated: UPDATED.vi, body: termsVi },
     privacy: { title: "Quyền riêng tư", lead: "Site lưu gì về bạn, để làm gì, giữ bao lâu và cách xin xoá.", updated: UPDATED.vi, body: privacyVi },
   },
   en: {
-    terms: { title: "Terms of use", lead: "What to know when using the site and your account.", updated: UPDATED.en, body: termsEn },
+    terms: { title: "Terms of use", lead: "What to know when using the site, your account and Pro.", updated: UPDATED.en, body: termsEn },
     privacy: { title: "Privacy policy", lead: "What the site stores about you, why, for how long, and how to have it deleted.", updated: UPDATED.en, body: privacyEn },
   },
 };

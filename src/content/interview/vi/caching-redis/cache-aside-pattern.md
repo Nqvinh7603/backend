@@ -1,6 +1,7 @@
 ---
 title: "Cache-aside hoạt động thế nào và vì sao cache hit rate quan trọng?"
 level: junior
+access: free
 order: 10
 tags: [cache-aside, hit-rate]
 posts: [cache-aside-va-invalidation]

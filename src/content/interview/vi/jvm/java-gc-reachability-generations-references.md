@@ -1,6 +1,7 @@
 ---
 title: "GC xác định object nào là rác thế nào? Vì sao heap chia young/old và các loại reference khác nhau ra sao?"
 level: mid
+access: free
 order: 50
 tags: [gc, heap, reference]
 posts: [garbage-collector-g1-zgc-va-oom]

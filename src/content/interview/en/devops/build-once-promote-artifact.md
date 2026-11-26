@@ -1,6 +1,7 @@
 ---
 title: "Why build an image once and promote it across environments? How do build, release and run differ?"
 level: mid
+access: free
 order: 130
 tags: [ci-cd, artifact, twelve-factor]
 posts: [ci-cd-pipeline-cho-backend, twelve-factor-app]

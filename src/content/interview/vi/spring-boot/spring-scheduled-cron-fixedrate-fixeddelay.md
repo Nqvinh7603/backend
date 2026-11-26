@@ -1,6 +1,7 @@
 ---
 title: "Lập lịch job trong Spring bằng @Scheduled thế nào? cron, fixedRate và fixedDelay khác nhau ra sao?"
 level: junior
+access: free
 order: 230
 tags: [scheduling, cron, scheduled]
 posts: [cron-job]

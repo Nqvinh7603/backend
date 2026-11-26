@@ -1,6 +1,7 @@
 ---
 title: "Walk me through a pet project you designed end-to-end: the topic, the architecture, and why not microservices from day one?"
 level: mid
+access: pro
 order: 250
 tags: [pet-project, architecture, monolith]
 posts: [du-an-miniwallet-vi-dien-tu, pet-project-thuc-hanh]

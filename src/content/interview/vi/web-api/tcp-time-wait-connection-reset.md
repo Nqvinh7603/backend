@@ -1,6 +1,7 @@
 ---
 title: "TIME_WAIT là gì, và log báo \"Connection reset by peer\" thì bạn nghi những nguyên nhân nào?"
 level: mid
+access: pro
 order: 150
 tags: [tcp, networking, troubleshooting]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls]

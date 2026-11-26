@@ -1,6 +1,7 @@
 ---
 title: "URL shortener: làm sao để mã không đoán được, mỗi long URL chỉ một mã, và sống sót khi bộ cấp số chết?"
 level: senior
+access: pro
 order: 180
 tags: [url-shortener, id-generation, concurrency]
 posts: [thiet-ke-url-shortener]

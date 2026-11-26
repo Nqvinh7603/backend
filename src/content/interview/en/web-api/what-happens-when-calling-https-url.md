@@ -1,6 +1,7 @@
 ---
 title: "What happens when your service calls https://api.example.com/orders?"
 level: junior
+access: free
 order: 10
 tags: [http, dns, tcp, tls]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls, web-va-rest-api]

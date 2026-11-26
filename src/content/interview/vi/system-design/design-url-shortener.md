@@ -1,6 +1,7 @@
 ---
 title: "Thiết kế dịch vụ rút gọn link (URL shortener) cho 10 triệu link mới mỗi ngày?"
 level: mid
+access: pro
 order: 170
 tags: [classic-design, url-shortener, caching]
 posts: [thiet-ke-url-shortener, uoc-luong-back-of-the-envelope]

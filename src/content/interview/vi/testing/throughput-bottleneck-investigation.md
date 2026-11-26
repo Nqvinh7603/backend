@@ -1,6 +1,7 @@
 ---
 title: "Throughput dừng ở 800 req/s trong khi CPU của service chỉ 40%, bạn điều tra thế nào?"
 level: senior
+access: pro
 order: 110
 tags: [performance, bottleneck, troubleshooting]
 posts: [performance-test-load-stress-soak]

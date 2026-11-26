@@ -1,6 +1,7 @@
 ---
 title: "Adapter pattern là gì, khác Facade, Decorator và anti-corruption layer thế nào?"
 level: mid
+access: pro
 order: 190
 tags: [adapter, structural-pattern, integration]
 posts: [adapter-va-factory-pattern, clean-code-loi-boundary-va-refactor]

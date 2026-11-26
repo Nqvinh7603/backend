@@ -1,6 +1,7 @@
 ---
 title: "Viết SQL lấy mức lương cao thứ 2 (hay thứ N), tính cả đồng hạng, không có thì trả NULL?"
 level: mid
+access: free
 order: 170
 tags: [sql-interview, window-function]
 posts: [bai-tap-sql-join-group-by]

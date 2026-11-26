@@ -1,6 +1,7 @@
 ---
 title: "How do you store customer phone numbers encrypted yet still searchable?"
 level: senior
+access: pro
 order: 210
 tags: [encryption, blind-index, pii, kms]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]

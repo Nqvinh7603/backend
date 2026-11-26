@@ -1,6 +1,7 @@
 ---
 title: "Deadlock trong database là gì? Bạn phòng tránh và xử lý thế nào?"
 level: mid
+access: pro
 order: 70
 tags: [deadlock, locking]
 posts: [transaction-isolation-locking, dat-ve-may-bay-giu-ghe-dong-thoi, optimistic-va-pessimistic-locking]

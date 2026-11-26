@@ -1,6 +1,7 @@
 ---
 title: "SOLID là gì và vì sao cần nó trong công việc hằng ngày?"
 level: junior
+access: free
 order: 100
 tags: [solid, design-principles]
 posts: [solid-voi-vi-du-java]

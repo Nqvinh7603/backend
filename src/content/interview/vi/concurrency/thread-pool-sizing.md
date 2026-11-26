@@ -1,6 +1,7 @@
 ---
 title: "Bạn chọn số thread và cấu hình cho một thread pool ở production như thế nào?"
 level: mid
+access: pro
 order: 110
 tags: [thread-pool, performance, capacity]
 posts: [executorservice-va-virtual-thread, he-dieu-hanh-kernel-process-thread]

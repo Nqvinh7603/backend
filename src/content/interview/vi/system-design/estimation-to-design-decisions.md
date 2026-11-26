@@ -1,6 +1,7 @@
 ---
 title: "Ước lượng xong 30K QPS đọc, bạn ra quyết định thiết kế gì tiếp theo?"
 level: senior
+access: pro
 order: 70
 tags: [estimation, caching, scalability]
 posts: [uoc-luong-back-of-the-envelope]

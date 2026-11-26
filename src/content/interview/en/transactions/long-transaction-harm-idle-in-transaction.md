@@ -1,6 +1,7 @@
 ---
 title: "Why are long transactions harmful? How do \"idle in transaction\" and autocommit relate?"
 level: mid
+access: pro
 order: 160
 tags: [long-transaction, autocommit, connection-pool]
 posts: [transaction-gay-hai-va-cach-tim, transaction-ben-trong-mvcc-undo-log, orm-va-jpa]

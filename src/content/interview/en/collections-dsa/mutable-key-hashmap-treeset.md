@@ -1,6 +1,7 @@
 ---
 title: "What happens if you mutate an object used as a HashMap key or stored in a TreeSet?"
 level: senior
+access: pro
 order: 230
 tags: [collections, immutability, hashmap]
 posts: [java-collections-ben-trong-jdk, treemap-comparator-va-iterator]

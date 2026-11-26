@@ -1,6 +1,7 @@
 ---
 title: "Type erasure là gì và gây ra những hạn chế nào?"
 level: mid
+access: free
 order: 1060
 tags: [generics, type-erasure]
 posts: [generics-type-erasure]

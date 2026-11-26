@@ -1,6 +1,7 @@
 ---
 title: "What are the ISR, high watermark and unclean leader election, and why is Kafka durable without fsync before ACK?"
 level: senior
+access: pro
 order: 190
 tags: [kafka, isr, durability, replication]
 posts: [kafka-vi-sao-nhanh-va-ben, cau-hinh-kafka-theo-muc-tieu]

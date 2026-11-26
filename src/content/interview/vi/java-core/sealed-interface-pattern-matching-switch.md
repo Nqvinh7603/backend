@@ -1,6 +1,7 @@
 ---
 title: "Sealed interface và pattern matching cho switch (Java 21) giải quyết vấn đề gì?"
 level: mid
+access: free
 order: 1090
 tags: [sealed, pattern-matching, java-21]
 posts: [java-17-21-record-sealed-pattern-matching]

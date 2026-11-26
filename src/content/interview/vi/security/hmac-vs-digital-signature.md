@@ -1,6 +1,7 @@
 ---
 title: "HMAC khác hash thường và chữ ký số thế nào, và vì sao đã có HTTPS vẫn cần ký request?"
 level: mid
+access: free
 order: 140
 tags: [hmac, digital-signature, tls]
 posts: [ma-hoa-hash-va-chu-ky-so]

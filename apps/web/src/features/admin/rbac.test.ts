@@ -33,7 +33,7 @@ describe("visibleTabs", () => {
     expect(visibleTabs({ id: 9, role: "MEMBER", permissions: [] })).toEqual([]);
   });
   it("ADMIN_PERMISSIONS covers exactly the tab permissions", () => {
-    expect([...ADMIN_PERMISSIONS].sort()).toEqual(["audit.read", "comments.moderate", "content.manage", "contributions.review", "invites.manage", "newsletter.send", "roles.assign", "roles.manage", "settings.manage", "users.read"]);
+    expect([...ADMIN_PERMISSIONS].sort()).toEqual(["audit.read", "comments.moderate", "content.manage", "contributions.review", "invites.manage", "members.approve", "newsletter.send", "roles.assign", "roles.manage", "settings.manage", "users.read"]);
   });
 });
 

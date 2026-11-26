@@ -1,6 +1,7 @@
 ---
 title: "CTE khác subquery thế nào? Vì sao một CTE có thể làm truy vấn chậm hẳn đi?"
 level: mid
+access: pro
 order: 210
 tags: [cte, subquery, performance]
 posts: [cte-de-quy-window-function-va-bang-tam]

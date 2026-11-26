@@ -1,6 +1,7 @@
 ---
 title: "What is idempotency and why do distributed systems need it?"
 level: junior
+access: free
 order: 90
 tags: [idempotency, delivery-semantics, distributed-systems]
 posts: [idempotency-trong-he-thong-phan-tan]

@@ -1,6 +1,7 @@
 ---
 title: "ACID là gì? Database đảm bảo atomicity và durability bằng cách nào?"
 level: junior
+access: free
 order: 10
 tags: [acid, wal, redo-log]
 posts: [transaction-isolation-locking, transaction-ben-trong-mvcc-undo-log]

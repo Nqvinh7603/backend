@@ -1,6 +1,7 @@
 ---
 title: "How do you build a queue on Redis: List, Sorted Set, Pub/Sub, Streams, or should you move to Kafka?"
 level: mid
+access: pro
 order: 100
 tags: [redis, queue, streams]
 posts: [redis-cau-truc-du-lieu-thuc-te]

@@ -1,6 +1,7 @@
 ---
 title: "How does HashMap work internally in Java 8+?"
 level: mid
+access: free
 order: 130
 tags: [collections, hashmap, internals]
 posts: [java-collections-ben-trong-jdk]

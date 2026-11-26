@@ -1,6 +1,7 @@
 ---
 title: "Thiết kế data model cho hệ thống đặt phòng: tồn kho theo đêm, giá chốt, tiền và coupon?"
 level: mid
+access: pro
 order: 260
 tags: [pet-project, data-model, booking]
 posts: [pet-project-thuc-hanh]

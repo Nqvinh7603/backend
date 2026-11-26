@@ -1,6 +1,7 @@
 ---
 title: "Lỗi \"Connection is not available, request timed out after 30000ms\" nghĩa là gì, bạn xử lý thế nào?"
 level: mid
+access: pro
 order: 1140
 tags: [connection-pool, hikaricp, troubleshooting]
 posts: [connection-pool-hikaricp]

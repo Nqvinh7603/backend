@@ -1,6 +1,7 @@
 ---
 title: "Spring Security filter chain hoạt động thế nào, và vì sao @RestControllerAdvice không bắt được lỗi token?"
 level: mid
+access: pro
 order: 120
 tags: [spring-security, filter-chain, jwt]
 posts: [spring-security-rest-jwt-resource-server, refresh-token-xoay-vong-va-phan-quyen-spring]

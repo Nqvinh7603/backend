@@ -1,6 +1,7 @@
 ---
 title: "What is the Open/Closed Principle? Is it always good, and how does it relate to Dependency Inversion?"
 level: mid
+access: free
 order: 120
 tags: [solid, ocp, strategy]
 posts: [solid-voi-vi-du-java, design-pattern-qua-refactor]

@@ -1,6 +1,7 @@
 ---
 title: "Git Flow hay trunk-based development? Chọn chiến lược branching cho team thế nào?"
 level: mid
+access: free
 order: 120
 tags: [git, branching, trunk-based]
 posts: [git-branching-merge-rebase, ci-cd-pipeline-cho-backend, git]

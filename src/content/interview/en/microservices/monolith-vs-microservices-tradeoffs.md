@@ -1,6 +1,7 @@
 ---
 title: "How do a monolith and microservices differ, and when should you split?"
 level: junior
+access: free
 order: 10
 tags: [microservices, monolith, architecture]
 posts: [microservices-ranh-gioi-service]

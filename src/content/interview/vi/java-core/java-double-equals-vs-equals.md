@@ -1,6 +1,7 @@
 ---
 title: "== và equals khác nhau thế nào? So sánh chuỗi, mảng và enum ra sao cho đúng?"
 level: junior
+access: free
 order: 90
 tags: [equality, string, arrays]
 posts: [bat-bien-equals-hashcode-va-final, mang-va-chuoi-java]

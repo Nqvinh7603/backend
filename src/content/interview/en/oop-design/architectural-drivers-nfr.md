@@ -1,6 +1,7 @@
 ---
 title: "What are architectural drivers, and how do functional and non-functional requirements differ?"
 level: mid
+access: pro
 order: 360
 tags: [architecture, requirements, nfr]
 posts: [kien-truc-phan-mem-thuc-dung-architectural-driver]

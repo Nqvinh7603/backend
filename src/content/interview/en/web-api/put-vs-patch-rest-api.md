@@ -1,6 +1,7 @@
 ---
 title: "How do PUT and PATCH differ, and how does that affect DTO design?"
 level: junior
+access: free
 order: 60
 tags: [rest, http, dto]
 posts: [web-va-rest-api, dto-response-va-validation-rest-spring]

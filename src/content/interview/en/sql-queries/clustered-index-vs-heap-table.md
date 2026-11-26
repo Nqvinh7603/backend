@@ -1,6 +1,7 @@
 ---
 title: "What is a clustered index, and how do InnoDB and PostgreSQL storage models affect index design?"
 level: mid
+access: pro
 order: 340
 tags: [index, innodb, postgresql, storage]
 posts: [index-ben-trong-b-tree-clustered-heap]

@@ -1,6 +1,7 @@
 ---
 title: "The PM wants the MVP a month early and the business sees architecture as waste: how do you respond?"
 level: senior
+access: pro
 order: 370
 tags: [architecture, trade-off, communication]
 posts: [kien-truc-phan-mem-thuc-dung-architectural-driver]

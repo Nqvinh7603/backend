@@ -1,6 +1,7 @@
 ---
 title: "API trả ngày giờ định dạng nào, và Jackson/JDBC hay làm sai ngày giờ ở đâu?"
 level: mid
+access: pro
 order: 1090
 tags: [date-time, jackson, api]
 posts: [luu-ngay-gio-trong-database-va-json]

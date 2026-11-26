@@ -1,6 +1,7 @@
 ---
 title: "Làm sao viết một class bất biến? Record có bất biến hoàn toàn không?"
 level: mid
+access: free
 order: 250
 tags: [immutability, record, design]
 posts: [bat-bien-equals-hashcode-va-final]

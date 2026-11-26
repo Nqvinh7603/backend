@@ -1,6 +1,7 @@
 ---
 title: "How does Dependency Inversion differ from Dependency Injection? Does every bean need an interface?"
 level: mid
+access: free
 order: 140
 tags: [solid, dip, dependency-injection, spring]
 posts: [solid-voi-vi-du-java, kien-truc-layered-hexagonal-clean]

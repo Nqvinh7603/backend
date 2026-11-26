@@ -1,6 +1,7 @@
 ---
 title: "What's in the OWASP Top 10, and how do you apply it to a Spring Boot project?"
 level: mid
+access: free
 order: 160
 tags: [owasp, ssrf, spring-boot]
 posts: [tan-cong-web-va-owasp-top-10]

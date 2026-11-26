@@ -1,6 +1,7 @@
 ---
 title: "What is the test pyramid, when should you unit-test a method, and when should you mock external dependencies?"
 level: mid
+access: free
 order: 30
 tags: [test-pyramid, unit-test, integration-test]
 posts: [unit-test-junit-5-va-mockito]

@@ -1,6 +1,7 @@
 ---
 title: "Kể về một lần bạn mentor một người. Làm sao bạn biết mentoring có hiệu quả?"
 level: senior
+access: pro
 order: 70
 tags: [mentoring, star, growth]
 posts: [mentoring-cho-senior-engineer]

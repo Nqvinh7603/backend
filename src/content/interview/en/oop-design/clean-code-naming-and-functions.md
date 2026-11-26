@@ -1,6 +1,7 @@
 ---
 title: "What is clean code, and how should you name things, write functions and use comments?"
 level: junior
+access: free
 order: 240
 tags: [clean-code, naming, readability]
 posts: [clean-code-dat-ten-ham-va-luong-dieu-khien, clean-code-loi-boundary-va-refactor]

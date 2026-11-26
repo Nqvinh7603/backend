@@ -1,6 +1,7 @@
 ---
 title: "Làm sao thuyết phục người phỏng vấn (hoặc stakeholder) rằng thiết kế của bạn tốt khi chưa có dòng code nào?"
 level: senior
+access: pro
 order: 150
 tags: [interview-process, trade-off, communication]
 posts: [phan-tich-trade-off-nhu-senior, phong-van-system-design-quy-trinh-va-yeu-cau, giai-quyet-van-de-va-trade-off]

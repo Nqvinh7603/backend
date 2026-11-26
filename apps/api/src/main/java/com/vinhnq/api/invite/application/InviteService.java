@@ -19,7 +19,14 @@ import com.vinhnq.api.shared.domain.GoneException;
 import com.vinhnq.api.shared.domain.NotFoundException;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
+import com.vinhnq.api.pro.application.EntitlementService;
+import com.vinhnq.api.pro.domain.EntitlementSource;
+import com.vinhnq.api.rbac.domain.Actor;
+import com.vinhnq.api.rbac.domain.Permission;
+import com.vinhnq.api.shared.domain.InvalidInputException;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -45,8 +52,11 @@ public class InviteService {
 
 	private final AppProperties app;
 
+	private final EntitlementService entitlements;
+
 	InviteService(InviteRepository invites, UserService users, AuditService audit, MailService mail,
-			MailComposer composer, RoleService roles, AppProperties app) {
+			MailComposer composer, RoleService roles, AppProperties app, EntitlementService entitlements) {
+		this.entitlements = entitlements;
 		this.invites = invites;
 		this.users = users;
 		this.audit = audit;
@@ -62,21 +72,41 @@ public class InviteService {
 		return create(actor, rawEmail, roles.resolve(null, roleKey), MailLocale.VI);
 	}
 
+	@Transactional
+	public CreatedInvite create(AppUser actor, String rawEmail, RoleDefinition role, MailLocale locale) {
+		return create(actor, rawEmail, role, locale, false, null);
+	}
+
 	/**
 	 * Same rank rules as assigning the role directly; replaces any pending invite for the same email and emails the
 	 * link to the invitee.
 	 */
 	@Transactional
-	public CreatedInvite create(AppUser actor, String rawEmail, RoleDefinition role, MailLocale locale) {
-		RbacPolicy.checkCanAssign(users.actorOf(actor), role);
+	public CreatedInvite create(AppUser actor, String rawEmail, RoleDefinition role, MailLocale locale,
+			boolean grantPro, Integer proDays) {
+		Actor inviter = users.actorOf(actor);
+		RbacPolicy.checkCanAssign(inviter, role);
+		if (grantPro) {
+			RbacPolicy.require(inviter, Permission.MEMBERS_APPROVE);
+			if (proDays != null && (proDays < 1 || proDays > 3650)) {
+				throw new InvalidInputException("proDays must be between 1 and 3650");
+			}
+		}
 		String email = normalize(rawEmail);
 		if (users.existsActiveWithEmail(email)) {
 			throw new ConflictException("A user with this email already exists");
 		}
 		revokePendingFor(actor, email);
 		InviteToken token = InviteToken.generate();
-		Invite invite = invites.insert(email, role.id(), token, actor.id(), Invite.TTL);
-		audit.record(actor.id(), "invite.create", target(invite.id()), Map.of("email", email, "role", role.key()));
+		Invite invite = invites.insert(email, role.id(), token, actor.id(), Invite.TTL, grantPro, proDays);
+		Map<String, Object> detail = new HashMap<>();
+		detail.put("email", email);
+		detail.put("role", role.key());
+		if (grantPro) {
+			detail.put("pro", true);
+			detail.put("proDays", proDays == null ? "unlimited" : proDays);
+		}
+		audit.record(actor.id(), "invite.create", target(invite.id()), detail);
 		String link = app.baseUrl() + "/invite/" + token.value();
 		mail.enqueue(composer.invite(locale, email, actor.name(), role.name(), link, Invite.TTL));
 		return new CreatedInvite(invite, token, link);
@@ -129,6 +159,11 @@ public class InviteService {
 		}
 		audit.record(user.id(), "invite.accept", target(invite.id()), Map.of("email", invite.email(), "role",
 				invite.role().key()));
+		if (invite.grantPro()) {
+			Instant end = invite.proDays() == null ? null : Instant.now().plus(Duration.ofDays(invite.proDays()));
+			entitlements.grant(user.id(), EntitlementSource.INVITE, null, end, invite.invitedBy(),
+					"invite " + invite.id(), null);
+		}
 		return users.raiseRole(user, roles.require(invite.role().id()));
 	}
 

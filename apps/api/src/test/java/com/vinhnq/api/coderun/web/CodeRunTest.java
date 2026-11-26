@@ -55,6 +55,13 @@ class CodeRunTest extends IntegrationTestSupport {
 		jdbc.update("update code_job set status = 'FAILED' where status in ('QUEUED', 'RUNNING')");
 	}
 
+	/** Running code is part of Pro: the runs below are made by a member with an active entitlement. */
+	AppUser proUser() {
+		AppUser user = existingUser();
+		jdbc.update("insert into entitlement (user_id, source, note) values (?, 'MANUAL', 'code runner test')", user.id());
+		return user;
+	}
+
 	Exercise exercise() {
 		return catalog.find(SLUG).orElseThrow();
 	}
@@ -105,6 +112,17 @@ class CodeRunTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void members_without_pro_read_the_exercise_but_cannot_run_it() throws Exception {
+		AppUser member = existingUser();
+		mvc.perform(get("/api/code/exercises/" + SLUG).with(signedInAs(member))).andExpect(status().isOk());
+		submit(member, "RUN", exercise().starter()).andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("pro_required"));
+		mvc.perform(get("/api/code/runs/" + UUID.randomUUID()).with(signedInAs(member)))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("pro_required"));
+	}
+
+	@Test
 	void exercise_view_has_examples_but_no_hidden_test_data() throws Exception {
 		AppUser user = existingUser();
 		String body = mvc.perform(get("/api/code/exercises/" + SLUG).param("locale", "en").with(signedInAs(user)))
@@ -130,7 +148,7 @@ class CodeRunTest extends IntegrationTestSupport {
 
 	@Test
 	void run_queues_example_inputs_only_and_submit_adds_hidden_inputs_but_never_outputs() throws Exception {
-		AppUser user = existingUser();
+		AppUser user = proUser();
 		UUID run = queued(user, "RUN");
 		List<String> runInputs = List.of((String[]) jdbc.queryForObject("select inputs from code_job where id = ?",
 				(rs, n) -> rs.getArray(1).getArray(), run));
@@ -150,7 +168,7 @@ class CodeRunTest extends IntegrationTestSupport {
 
 	@Test
 	void accepted_submission_is_graded_once_marks_solved_and_hides_hidden_tests() throws Exception {
-		AppUser user = existingUser();
+		AppUser user = proUser();
 		UUID id = queued(user, "SUBMIT");
 		JsonNode waiting = poll(user, id);
 		assertThat(waiting.get("status").asString()).isEqualTo("QUEUED");
@@ -184,7 +202,7 @@ class CodeRunTest extends IntegrationTestSupport {
 
 	@Test
 	void wrong_answer_and_compile_errors_are_reported() throws Exception {
-		AppUser user = existingUser();
+		AppUser user = proUser();
 		UUID wrong = queued(user, "RUN");
 		finish(wrong, List.of("0\n", exercise().examples().get(1).expected()), true, "");
 		JsonNode graded = poll(user, wrong).get("result");
@@ -205,14 +223,14 @@ class CodeRunTest extends IntegrationTestSupport {
 
 	@Test
 	void runs_of_someone_else_are_not_found() throws Exception {
-		AppUser owner = existingUser();
+		AppUser owner = proUser();
 		UUID id = queued(owner, "RUN");
-		mvc.perform(get("/api/code/runs/" + id).with(signedInAs(existingUser()))).andExpect(status().isNotFound());
+		mvc.perform(get("/api/code/runs/" + id).with(signedInAs(proUser()))).andExpect(status().isNotFound());
 	}
 
 	@Test
 	void one_run_at_a_time_then_per_minute_and_per_day_limits_with_retry_after() throws Exception {
-		AppUser user = existingUser();
+		AppUser user = proUser();
 		queued(user, "RUN");
 		submit(user, "RUN", "class Main {}").andExpect(status().isTooManyRequests())
 			.andExpect(jsonPath("$.reason").value("busy"))
@@ -224,7 +242,7 @@ class CodeRunTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.reason").value("per_minute"))
 			.andExpect(header().string("Retry-After", org.hamcrest.Matchers.matchesRegex("[1-9][0-9]?")));
 
-		AppUser heavy = existingUser();
+		AppUser heavy = proUser();
 		insertFinished(heavy, 200, "now() - interval '2 hours'");
 		submit(heavy, "RUN", "class Main {}").andExpect(status().isTooManyRequests())
 			.andExpect(jsonPath("$.reason").value("per_day"));
@@ -233,22 +251,22 @@ class CodeRunTest extends IntegrationTestSupport {
 	@Test
 	void a_full_global_queue_gets_429_and_no_runner_gets_503() throws Exception {
 		for (int i = 0; i < 20; i++) {
-			queued(existingUser(), "RUN");
+			queued(proUser(), "RUN");
 		}
-		submit(existingUser(), "RUN", "class Main {}").andExpect(status().isTooManyRequests())
+		submit(proUser(), "RUN", "class Main {}").andExpect(status().isTooManyRequests())
 			.andExpect(jsonPath("$.reason").value("queue_full"))
 			.andExpect(header().exists("Retry-After"));
 		cleanUp();
 
 		jdbc.update("update code_runner set seen_at = now() - interval '5 minutes'");
-		submit(existingUser(), "RUN", "class Main {}").andExpect(status().isServiceUnavailable())
+		submit(proUser(), "RUN", "class Main {}").andExpect(status().isServiceUnavailable())
 			.andExpect(jsonPath("$.error").value("runner_unavailable"))
 			.andExpect(header().string("Retry-After", "30"));
 	}
 
 	@Test
 	void oversized_or_empty_source_and_unknown_exercise_are_rejected() throws Exception {
-		AppUser user = existingUser();
+		AppUser user = proUser();
 		submit(user, "RUN", " ").andExpect(status().isBadRequest());
 		submit(user, "RUN", "x".repeat(33 * 1024)).andExpect(status().isBadRequest());
 		mvc.perform(post("/api/code/runs").with(signedInAs(user))
@@ -259,7 +277,7 @@ class CodeRunTest extends IntegrationTestSupport {
 
 	@Test
 	void housekeeping_fails_jobs_whose_runner_vanished() throws Exception {
-		AppUser user = existingUser();
+		AppUser user = proUser();
 		UUID id = queued(user, "RUN");
 		jdbc.update("update code_job set status = 'RUNNING', runner_id = 'gone', lease_until = now() - interval '1 second' where id = ?", id);
 		runs.housekeeping();

@@ -1,6 +1,7 @@
 ---
 title: "Describe how an inner class or lambda can cause a memory leak in a backend, and how you would find it?"
 level: senior
+access: pro
 order: 340
 tags: [memory-leak, lambda, troubleshooting]
 posts: [nested-class-va-lambda]

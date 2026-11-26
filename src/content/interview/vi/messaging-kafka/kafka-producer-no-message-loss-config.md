@@ -1,6 +1,7 @@
 ---
 title: "acks=0/1/all, retries và idempotent producer: cấu hình thế nào để Kafka không mất và không trùng message?"
 level: mid
+access: free
 order: 110
 tags: [kafka, producer, acks, idempotence]
 posts: [kafka-vi-sao-nhanh-va-ben, kafka-dual-write-exactly-once-va-thu-tu, cau-hinh-kafka-theo-muc-tieu]

@@ -1,6 +1,7 @@
 ---
 title: "How do you implement a many-to-many relationship, and how do you read crow's foot ERD notation?"
 level: junior
+access: free
 order: 60
 tags: [erd, schema-design, relationships]
 posts: [database-erd-join-group-by, bai-tap-sql-e-learning]

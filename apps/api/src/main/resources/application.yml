@@ -141,3 +141,20 @@ app:
     retention: 30d
   newsletter:
     secret: ${NEWSLETTER_SECRET:} # HMAC key of unsubscribe links; empty = derived from GOOGLE_CLIENT_SECRET
+  pro:
+    admin-notify-email: ${ADMIN_NOTIFY_EMAIL:contact@steelreed.com}
+    daily-limit: ${PRO_DAILY_LIMIT:60} # distinct full Pro answers per member per local day
+    day-zone: Asia/Ho_Chi_Minh
+    alert-max-countries: 2 # alert when one day's views come from more countries
+    alert-max-sessions: 4 # ... or more sessions
+    burst-count: 20 # alert when more distinct questions are opened within burst-window
+    burst-window: 5m
+    view-retention: 90d
+    hash-secret: ${PRO_HASH_SECRET:} # HMAC key of ip / user-agent / session hashes; empty = derived from CONTENT_TOKEN
+    requests-per-day: 3
+    vietqr-base-payload: ${VIETQR_BASE_PAYLOAD:} # the owner's static VietQR string; empty = checkout closed
+    vietqr-account-name: ${VIETQR_ACCOUNT_NAME:NGUYEN QUANG VINH}
+    order-ttl: 24h
+    claim-reminder-age: 2h
+    webhook-enabled: ${PAYMENT_WEBHOOK_ENABLED:false}
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}

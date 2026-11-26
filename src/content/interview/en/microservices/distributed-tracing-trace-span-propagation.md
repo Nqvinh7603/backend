@@ -1,6 +1,7 @@
 ---
 title: "How does distributed tracing work: traces, spans, and how context propagates between services?"
 level: junior
+access: pro
 order: 100
 tags: [observability, tracing, opentelemetry]
 posts: [distributed-tracing-opentelemetry]

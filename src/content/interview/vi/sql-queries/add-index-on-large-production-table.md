@@ -1,6 +1,7 @@
 ---
 title: "Bạn quyết định và thêm một index (kể cả unique) lên bảng 200 triệu dòng đang chạy production thế nào?"
 level: senior
+access: pro
 order: 370
 tags: [index, production, migration]
 posts: [explain-analyze-postgres-thuc-hanh, index-ben-trong-b-tree-clustered-heap]

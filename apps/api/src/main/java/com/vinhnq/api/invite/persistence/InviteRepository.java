@@ -24,9 +24,10 @@ public class InviteRepository {
 	}
 
 	/** Expiry is computed by the database from its own clock, like {@code created_at}. */
-	public Invite insert(String email, long roleId, InviteToken token, long invitedBy, Duration ttl) {
+	public Invite insert(String email, long roleId, InviteToken token, long invitedBy, Duration ttl, boolean grantPro,
+			Integer proDays) {
 		UUID id = UUID.randomUUID();
-		jpa.insert(id, email, roleId, token.hash(), invitedBy, ttl.toSeconds());
+		jpa.insert(id, email, roleId, token.hash(), invitedBy, ttl.toSeconds(), grantPro, grantPro ? proDays : null);
 		return findById(id).orElseThrow();
 	}
 

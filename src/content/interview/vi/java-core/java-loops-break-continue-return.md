@@ -1,6 +1,7 @@
 ---
 title: "while, do-while và for khác nhau thế nào? break, continue, return và System.exit khác nhau ra sao?"
 level: junior
+access: free
 order: 60
 tags: [control-flow, loops]
 posts: [java-co-ban-phan-2]

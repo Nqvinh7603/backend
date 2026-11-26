@@ -1,6 +1,7 @@
 ---
 title: "How do you design payment reconciliation, and handle an IPN that arrives after the order expired?"
 level: senior
+access: pro
 order: 220
 tags: [payment, reconciliation, ledger, ipn]
 posts: [thanh-toan-ipn-muon-va-doi-soat, tich-hop-cong-thanh-toan-vnpay]

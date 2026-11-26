@@ -1,0 +1,209 @@
+package com.vinhnq.api.pro.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.vinhnq.api.pro.application.PaymentService;
+import com.vinhnq.api.pro.domain.VietQrPayload;
+import com.vinhnq.api.rbac.domain.SystemRole;
+import com.vinhnq.api.user.domain.AppUser;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.Map;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
+
+/** VietQR orders: create, claim, admin confirm (PAYMENT entitlement), promo, expiry, webhook. */
+class ProPaymentsTest extends ProSupport {
+
+	@Autowired
+	PaymentService payments;
+
+	/** The promo is global; these tests start with it off unless they turn it on. */
+	@BeforeEach
+	void promoOff() {
+		jdbc.update("update pro_promo set active = false, plan_code = 'PRO_3M', price_vnd = 49000, cap = 100, ends_on = null");
+		jdbc.update("update pro_plan set price_vnd = 79000, months = 3, active = true where code = 'PRO_3M'");
+		jdbc.update("update pro_plan set price_vnd = 199000, months = 12, active = true where code = 'PRO_12M'");
+	}
+
+	@AfterEach
+	void promoDefault() {
+		jdbc.update("update pro_promo set active = true");
+	}
+
+	private ResultActions order(AppUser user, String plan) throws Exception {
+		return postJson(user, "/api/pro/orders", "{\"plan\":\"" + plan + "\"}");
+	}
+
+	@Test
+	void givenMember_whenOrdering_thenDynamicQrWithAmountAndMemo_andSamePlanReturnsTheSameOrder() throws Exception {
+		AppUser member = existingUser();
+		ResultActions created = order(member, "PRO_3M").andExpect(status().isCreated())
+			.andExpect(jsonPath("$.status").value("PENDING"))
+			.andExpect(jsonPath("$.amountVnd").value(79000))
+			.andExpect(jsonPath("$.regularPriceVnd").value(79000))
+			.andExpect(jsonPath("$.promo").value(false))
+			.andExpect(jsonPath("$.accountName").value("NGUYEN QUANG VINH"));
+		String code = read(created, "$.code");
+		assertThat(code).matches("SR[2-9A-HJKMNP-Z]{5}");
+		Map<String, String> tags = VietQrPayload.parse(read(created, "$.qrPayload"));
+		assertThat(tags.get("54")).isEqualTo("79000");
+		assertThat(VietQrPayload.tlv(tags.get("62")).get("08")).isEqualTo(code);
+		Instant expires = Instant.parse(read(created, "$.expiresAt"));
+		assertThat(expires).isBetween(Instant.now().plus(Duration.ofHours(23)), Instant.now().plus(Duration.ofHours(25)));
+
+		order(member, "PRO_3M").andExpect(status().isOk()).andExpect(jsonPath("$.code").value(code));
+		getAs(member, "/api/pro/orders/current").andExpect(jsonPath("$.code").value(code));
+		getAs(member, "/api/pro/status").andExpect(jsonPath("$.paymentsEnabled").value(true))
+			.andExpect(jsonPath("$.order.code").value(code))
+			.andExpect(jsonPath("$.plans[0].code").value("PRO_3M"))
+			.andExpect(jsonPath("$.plans[1].priceVnd").value(199000));
+
+		String other = read(order(member, "PRO_12M").andExpect(status().isCreated()).andExpect(jsonPath("$.amountVnd").value(199000)), "$.code");
+		assertThat(other).isNotEqualTo(code);
+		assertThat(jdbc.queryForObject("select status from payment_order where code = ?", String.class, code)).isEqualTo("CANCELLED");
+
+		order(member, "NOPE").andExpect(status().isBadRequest());
+		order(existingUser(SystemRole.ADMIN), "PRO_3M").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.error").value("already_pro"));
+	}
+
+	@Test
+	void givenClaimedOrder_whenAdminConfirmsTwice_thenOnePaymentEntitlement_userMailed_andRenewalExtends() throws Exception {
+		AppUser member = existingUser();
+		String code = read(order(member, "PRO_3M"), "$.code");
+		int adminMails = mailbox.sentTo("contact@steelreed.com").size();
+		postJson(member, "/api/pro/orders/" + code + "/claim", "").andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("PAID_CLAIMED"));
+		postJson(member, "/api/pro/orders/" + code + "/claim", "").andExpect(status().isOk());
+		deliverMail();
+		assertThat(mailbox.sentTo("contact@steelreed.com")).hasSize(adminMails + 1);
+		postJson(existingUser(), "/api/pro/orders/" + code + "/claim", "").andExpect(status().isNotFound());
+		order(member, "PRO_12M").andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("order_open"));
+		postJson(member, "/api/pro/orders/" + code + "/cancel", "").andExpect(status().isConflict());
+
+		AppUser admin = admin();
+		getAs(admin, "/api/admin/pro/orders?status=PAID_CLAIMED&q=" + code).andExpect(jsonPath("$.items[0].code").value(code))
+			.andExpect(jsonPath("$.items[0].user.email").value(member.email()));
+		postJson(admin, "/api/admin/pro/orders/" + code + "/confirm", "").andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("CONFIRMED"));
+		postJson(admin, "/api/admin/pro/orders/" + code + "/confirm", "").andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("CONFIRMED"));
+		assertThat(jdbc.queryForObject("select count(*) from entitlement where user_id = ? and source = 'PAYMENT'",
+				Integer.class, member.id())).isEqualTo(1);
+		assertThat(auditRows("pro.order.confirm", "payment_order:" + code)).isEqualTo(1);
+		assertThat(lastMailTo(member.email()).subject()).contains("Pro 3");
+		Instant firstEnd = Instant.parse(read(getAs(member, "/api/me").andExpect(jsonPath("$.tier").value("PRO")), "$.proExpiresAt"));
+		assertThat(firstEnd).isBetween(Instant.now().plus(Duration.ofDays(88)), Instant.now().plus(Duration.ofDays(93)));
+
+		String renewal = read(order(member, "PRO_12M").andExpect(status().isCreated()), "$.code");
+		postJson(admin, "/api/admin/pro/orders/" + renewal + "/confirm", "").andExpect(status().isOk());
+		Instant secondEnd = Instant.parse(read(getAs(member, "/api/me"), "$.proExpiresAt"));
+		assertThat(secondEnd).isBetween(firstEnd.plus(Duration.ofDays(364)), firstEnd.plus(Duration.ofDays(367)));
+	}
+
+	@Test
+	void givenOpenOrders_whenCancelledOrExpired_thenClosedAndNoQr() throws Exception {
+		AppUser member = existingUser();
+		String code = read(order(member, "PRO_3M"), "$.code");
+		postJson(member, "/api/pro/orders/" + code + "/cancel", "").andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("CANCELLED"))
+			.andExpect(jsonPath("$.qrPayload").doesNotExist());
+		getAs(member, "/api/pro/orders/current").andExpect(status().isNotFound());
+
+		String second = read(order(member, "PRO_3M"), "$.code");
+		jdbc.update("update payment_order set expires_at = now() - interval '1 minute' where code = ?", second);
+		assertThat(payments.expireDue()).isGreaterThanOrEqualTo(1);
+		assertThat(jdbc.queryForObject("select status from payment_order where code = ?", String.class, second)).isEqualTo("EXPIRED");
+		postJson(member, "/api/pro/orders/" + second + "/claim", "").andExpect(status().isConflict());
+
+		AppUser admin = admin();
+		String third = read(order(member, "PRO_3M"), "$.code");
+		postJson(admin, "/api/admin/pro/orders/" + third + "/cancel", "{\"reason\":\"\"}").andExpect(status().isBadRequest());
+		postJson(admin, "/api/admin/pro/orders/" + third + "/cancel", "{\"reason\":\"duplicate\"}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("CANCELLED"));
+		postJson(admin, "/api/admin/pro/orders/" + third + "/confirm", "").andExpect(status().isConflict());
+		assertThat(auditRows("pro.order.cancel", "payment_order:" + third)).isEqualTo(1);
+	}
+
+	@Test
+	void givenPromoWithCapOne_thenFirstOrderGetsPromo_untilOneIsConfirmed_andExistingOrderKeepsItsPrice() throws Exception {
+		AppUser admin = admin();
+		mvc.perform(put("/api/admin/pro/promo").with(signedInAs(admin)).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"planCode\":\"PRO_3M\",\"priceVnd\":49000,\"cap\":"
+					+ (confirmedPromos() + 1) + ",\"endsAt\":null,\"active\":true}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.remaining").value(1));
+		assertThat(auditRows("pro.promo.update", "pro_promo:1")).isGreaterThanOrEqualTo(1);
+
+		AppUser first = existingUser();
+		AppUser second = existingUser();
+		getAs(first, "/api/pro/status").andExpect(jsonPath("$.plans[0].promo.priceVnd").value(49000))
+			.andExpect(jsonPath("$.plans[1].promo").doesNotExist());
+		String a = read(order(first, "PRO_3M").andExpect(jsonPath("$.amountVnd").value(49000)).andExpect(jsonPath("$.promo").value(true)), "$.code");
+		String b = read(order(second, "PRO_3M").andExpect(jsonPath("$.amountVnd").value(49000)), "$.code");
+		postJson(admin, "/api/admin/pro/orders/" + a + "/confirm", "").andExpect(status().isOk());
+
+		AppUser third = existingUser();
+		order(third, "PRO_3M").andExpect(jsonPath("$.amountVnd").value(79000)).andExpect(jsonPath("$.promo").value(false));
+		getAs(third, "/api/pro/status").andExpect(jsonPath("$.plans[0].promo").doesNotExist());
+		getAs(second, "/api/pro/orders/current").andExpect(jsonPath("$.code").value(b)).andExpect(jsonPath("$.amountVnd").value(49000));
+		getAs(admin, "/api/admin/pro/promo").andExpect(jsonPath("$.remaining").value(0));
+	}
+
+	@Test
+	void givenAdmin_whenEditingPlans_thenNewOrdersUseTheNewPrice_andValidated() throws Exception {
+		AppUser admin = admin();
+		getAs(admin, "/api/admin/pro/plans").andExpect(jsonPath("$[0].code").value("PRO_3M"))
+			.andExpect(jsonPath("$[0].nameVi").isNotEmpty());
+		String body = "{\"nameVi\":\"Pro 3 tháng\",\"nameEn\":\"Pro 3 months\",\"priceVnd\":%d,\"months\":3,\"active\":true}";
+		mvc.perform(put("/api/admin/pro/plans/PRO_3M").with(signedInAs(admin)).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+			.content(body.formatted(500))).andExpect(status().isBadRequest());
+		mvc.perform(put("/api/admin/pro/plans/PRO_3M").with(signedInAs(admin)).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+			.content(body.formatted(89000))).andExpect(status().isOk()).andExpect(jsonPath("$.priceVnd").value(89000));
+		order(existingUser(), "PRO_3M").andExpect(jsonPath("$.amountVnd").value(89000));
+		assertThat(auditRows("pro.plan.update", "pro_plan:PRO_3M")).isGreaterThanOrEqualTo(1);
+	}
+
+	@Test
+	void givenWebhook_whenUnsignedOrWrong_then401_andSignedMatchConfirmsOnce() throws Exception {
+		AppUser member = existingUser();
+		String code = read(order(member, "PRO_3M"), "$.code");
+		String body = "{\"memo\":\"CT " + code + " FT2611\",\"amountVnd\":79000,\"providerRef\":\"tx-" + code + "\"}";
+		mvc.perform(post("/api/payments/webhook").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isUnauthorized());
+		mvc.perform(post("/api/payments/webhook").header("X-Signature", "00").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isUnauthorized());
+		String wrongAmount = body.replace("79000", "1000");
+		mvc.perform(post("/api/payments/webhook").header("X-Signature", sign(wrongAmount)).contentType(MediaType.APPLICATION_JSON).content(wrongAmount))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("UNMATCHED"));
+		mvc.perform(post("/api/payments/webhook").header("X-Signature", sign(body)).contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("CONFIRMED"));
+		mvc.perform(post("/api/payments/webhook").header("X-Signature", sign(body)).contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("DUPLICATE"));
+		getAs(member, "/api/me").andExpect(jsonPath("$.tier").value("PRO")).andExpect(jsonPath("$.proSource").value("PAYMENT"));
+	}
+
+	private int confirmedPromos() {
+		return jdbc.queryForObject("select count(*) from payment_order where promo and status = 'CONFIRMED' and plan_code = 'PRO_3M'", Integer.class);
+	}
+
+	private static String sign(String body) throws Exception {
+		Mac mac = Mac.getInstance("HmacSHA256");
+		mac.init(new SecretKeySpec("test-webhook-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+		return HexFormat.of().formatHex(mac.doFinal(body.getBytes(StandardCharsets.UTF_8)));
+	}
+
+}

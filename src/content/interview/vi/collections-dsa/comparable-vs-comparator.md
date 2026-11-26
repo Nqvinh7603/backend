@@ -1,6 +1,7 @@
 ---
 title: "Comparable và Comparator khác nhau thế nào, khi nào dùng cái nào?"
 level: junior
+access: free
 order: 60
 tags: [collections, sorting, comparator]
 posts: [treemap-comparator-va-iterator]

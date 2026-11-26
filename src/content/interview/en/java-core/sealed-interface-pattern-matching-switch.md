@@ -1,6 +1,7 @@
 ---
 title: "What problem do sealed interfaces and pattern matching for switch (Java 21) solve?"
 level: mid
+access: free
 order: 1090
 tags: [sealed, pattern-matching, java-21]
 posts: [java-17-21-record-sealed-pattern-matching]

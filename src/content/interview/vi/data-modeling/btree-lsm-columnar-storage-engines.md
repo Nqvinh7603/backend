@@ -1,6 +1,7 @@
 ---
 title: "B-tree, LSM-tree và columnar storage khác nhau thế nào, khi nào chọn cái nào?"
 level: senior
+access: pro
 order: 1240
 tags: [storage-engine, lsm-tree, b-tree, columnar]
 posts: [chon-database-sql-nosql-newsql]

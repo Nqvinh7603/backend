@@ -1,6 +1,7 @@
 ---
 title: "LazyInitializationException xảy ra khi nào? Open-session-in-view là gì và vì sao nên tắt?"
 level: mid
+access: free
 order: 130
 tags: [lazy-loading, osiv, spring-boot]
 posts: [jpa-persistence-context-va-n-plus-1, orm-va-jpa-phan-2, loi-thuong-gap-spring-boot-va-cach-debug]

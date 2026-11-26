@@ -1,6 +1,7 @@
 ---
 title: "How do all log lines of a request share one traceId, even across @Async, and how do you log requests safely?"
 level: mid
+access: pro
 order: 160
 tags: [logging, tracing, mdc]
 posts: [logging-tap-trung-elk-va-structured-log]

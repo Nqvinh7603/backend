@@ -291,3 +291,15 @@ html[data-sidebar="collapsed"] .shell-sidebar nav { padding-top: 3.5rem; }
   .pile-rise { transform-origin: bottom center; animation: pile-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 }
 @keyframes pile-rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+/* Watermark của đáp án câu pro (features/pro/protected-answer.tsx): in ra giấy / PDF cũng giữ (trình duyệt mặc định bỏ ảnh nền khi in). */
+.pro-watermark {
+  background-repeat: repeat;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+@media print {
+  .pro-watermark {
+    display: block !important;
+  }
+}

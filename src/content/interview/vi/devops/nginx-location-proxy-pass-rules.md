@@ -1,6 +1,7 @@
 ---
 title: "Nginx chọn location theo thứ tự nào, và proxy_pass có hay không có dấu / cuối khác nhau gì?"
 level: mid
+access: free
 order: 150
 tags: [nginx, routing]
 posts: [reverse-proxy-nginx-routing]

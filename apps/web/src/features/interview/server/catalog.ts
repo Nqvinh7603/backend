@@ -17,10 +17,12 @@ import { compareQuestions, isLevel, splitSections, type QuestionLevel } from "./
 const INTERVIEW_DIR = process.env.INTERVIEW_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), "../../src/content/interview");
 
 export type LevelCounts = Record<QuestionLevel, number>;
-export type QuestionBrief = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[] };
+import type { Access } from "@/features/content/status";
+// access: free (mọi thành viên đọc đủ) | pro (bí kíp, chỉ Pro); đã tính cả ghi đè ở trang quản trị.
+export type QuestionBrief = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; access: Access };
 export type TopicSummary = { id: string; title: string; description: string; questionCount: number; levels: LevelCounts };
 export type CatalogTopic = TopicSummary & { questions: QuestionBrief[] };
-type FullQuestion = QuestionBrief & { topic: string; order: number; posts: string[]; related: string[]; markdown: string };
+type FullQuestion = Omit<QuestionBrief, "access"> & { topic: string; order: number; posts: string[]; related: string[]; markdown: string };
 type FullTopic = Omit<TopicSummary, "questionCount" | "levels"> & { order: number; questions: FullQuestion[] };
 
 // Đọc cả thư mục một lần mỗi tiến trình (giống bài viết): giá trị lớn (kèm Markdown) không đi qua "use cache",
@@ -76,13 +78,17 @@ async function parseLocale(locale: Locale): Promise<FullTopic[]> {
 
 // Bộ câu hỏi đã bỏ câu ẩn (trạng thái ở features/content); chủ đề không còn câu nào thì bỏ luôn.
 // Câu "chỉ thành viên" giữ nguyên: cả mục Phỏng vấn đã cần đăng nhập.
-async function visibleTopics(locale: Locale): Promise<FullTopic[]> {
+type AccessedQuestion = FullQuestion & { access: Access };
+type AccessedTopic = Omit<FullTopic, "questions"> & { questions: AccessedQuestion[] };
+
+async function visibleTopics(locale: Locale): Promise<AccessedTopic[]> {
   const [topics, vis] = await Promise.all([readLocale(locale), visibilitySets("question", locale)]);
-  if (!vis.hidden.size) return topics;
-  return topics.map((topic) => ({ ...topic, questions: topic.questions.filter((question) => !vis.hidden.has(question.slug)) })).filter((topic) => topic.questions.length > 0);
+  return topics
+    .map((topic) => ({ ...topic, questions: topic.questions.filter((question) => !vis.hidden.has(question.slug)).map((question) => ({ ...question, access: vis.pro.has(question.slug) ? ("pro" as const) : ("free" as const) })) }))
+    .filter((topic) => topic.questions.length > 0);
 }
 
-const brief = ({ id, slug, title, level, tags }: FullQuestion): QuestionBrief => ({ id, slug, title, level, tags });
+const brief = ({ id, slug, title, level, tags, access }: AccessedQuestion): QuestionBrief => ({ id, slug, title, level, tags, access });
 
 function countLevels(questions: { level: QuestionLevel }[]): LevelCounts {
   const counts: LevelCounts = { junior: 0, mid: 0, senior: 0 };
@@ -90,7 +96,7 @@ function countLevels(questions: { level: QuestionLevel }[]): LevelCounts {
   return counts;
 }
 
-function summary(topic: FullTopic): TopicSummary {
+function summary(topic: AccessedTopic): TopicSummary {
   return { id: topic.id, title: topic.title, description: topic.description, questionCount: topic.questions.length, levels: countLevels(topic.questions) };
 }
 
@@ -131,7 +137,7 @@ export async function getInterviewTopics(locale: Locale): Promise<{ id: string; 
 export async function getQuestionDeck(locale: Locale): Promise<QuestionCard[]> {
   "use cache";
   cacheLife("max");
-  return (await visibleTopics(locale)).flatMap((topic) => topic.questions.map((question) => ({ id: question.id, title: question.title, level: question.level, topic: topic.id, href: questionHref(locale, topic.id, question.slug) })));
+  return (await visibleTopics(locale)).flatMap((topic) => topic.questions.map((question) => ({ id: question.id, title: question.title, level: question.level, access: question.access, topic: topic.id, href: questionHref(locale, topic.id, question.slug) })));
 }
 
 export async function interviewTotal(locale: Locale): Promise<number> {
@@ -168,7 +174,9 @@ export async function getQuestionPage(locale: Locale, topicId: string, questionS
   cacheLife("max");
   // Câu ẩn vẫn dựng được (proxy chỉ cho quản trị xem trước); danh sách câu bên cạnh và câu liên quan bỏ câu ẩn khác.
   const [all, vis] = await Promise.all([readLocale(locale), visibilitySets("question", locale)]);
-  const topics = all.map((item) => ({ ...item, questions: item.questions.filter((entry) => entry.slug === questionSlug || !vis.hidden.has(entry.slug)) })).filter((item) => item.questions.length > 0);
+  const topics = all
+    .map((item) => ({ ...item, questions: item.questions.filter((entry) => entry.slug === questionSlug || !vis.hidden.has(entry.slug)).map((entry) => ({ ...entry, access: vis.pro.has(entry.slug) ? ("pro" as const) : ("free" as const) })) }))
+    .filter((item) => item.questions.length > 0);
   const topicIndex = topics.findIndex((item) => item.id === topicId);
   const topic = topics[topicIndex];
   const index = topic?.questions.findIndex((item) => item.slug === questionSlug) ?? -1;
@@ -195,13 +203,37 @@ export async function getQuestionPage(locale: Locale, topicId: string, questionS
   };
 }
 
-// Đáp án (HTML) của mọi câu trong một chủ đề, theo id; Ôn lại và Phỏng vấn thử tải khi mở câu của chủ đề đó.
+// Đáp án (HTML) các câu FREE của một chủ đề, theo id: Ôn lại tải khi mở câu của chủ đề đó. Câu pro không bao giờ
+// nằm trong JSON này (thành viên thường tải được nó); đáp án câu pro đi qua getQuestionAnswer, từng câu một,
+// sau cổng Pro + hạn mức ngày ở proxy.ts.
 export async function getTopicAnswers(locale: Locale, topicId: string): Promise<Record<string, RenderedAnswer>> {
   "use cache";
   cacheLife("max");
   const topic = (await visibleTopics(locale)).find((item) => item.id === topicId);
   if (!topic) return {};
-  return Object.fromEntries(await Promise.all(topic.questions.map(async (question) => [question.id, await renderAnswer(question.markdown)] as const)));
+  const free = topic.questions.filter((question) => question.access === "free");
+  return Object.fromEntries(await Promise.all(free.map(async (question) => [question.id, await renderAnswer(question.markdown)] as const)));
+}
+
+// Đáp án đầy đủ của một câu: route /interview/answers/<chủ đề>/<slug>/, proxy chỉ cho Pro với câu pro.
+export async function getQuestionAnswer(locale: Locale, topicId: string, questionSlug: string): Promise<RenderedAnswer | undefined> {
+  "use cache";
+  cacheLife("max");
+  const question = (await visibleTopics(locale)).find((item) => item.id === topicId)?.questions.find((item) => item.slug === questionSlug);
+  return question && renderAnswer(question.markdown);
+}
+
+export type QuestionLockedData = Omit<QuestionPageData, "answer" | "related" | "posts" | "nextTopic">;
+
+// Trang khoá của câu pro cho người chưa có Pro: tên câu, chủ đề, cấp và danh sách câu của chủ đề (chỉ tên).
+// Không đọc tới phần đáp án nào: không có chữ nào của Markdown câu hỏi trong dữ liệu trả về.
+export async function getQuestionLocked(locale: Locale, topicId: string, questionSlug: string): Promise<QuestionLockedData | undefined> {
+  "use cache";
+  cacheLife("max");
+  const topic = (await visibleTopics(locale)).find((item) => item.id === topicId);
+  const index = topic?.questions.findIndex((item) => item.slug === questionSlug) ?? -1;
+  if (!topic || index === -1) return undefined;
+  return { topic: { id: topic.id, title: topic.title }, items: topic.questions.map(brief), index, question: brief(topic.questions[index]) };
 }
 
 export type PostInterviewLinks = { topics: { id: string; title: string; href: string }[]; questions: (Link & { level: QuestionLevel })[] };

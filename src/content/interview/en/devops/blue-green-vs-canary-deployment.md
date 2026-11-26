@@ -1,6 +1,7 @@
 ---
 title: "How do rolling, blue-green and canary deployments differ? How do feature flags help deployments?"
 level: mid
+access: pro
 order: 170
 tags: [deployment, canary, blue-green, feature-flag]
 posts: [chien-luoc-deploy-rolling-blue-green-canary]

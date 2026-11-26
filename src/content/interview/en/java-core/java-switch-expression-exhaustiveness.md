@@ -1,6 +1,7 @@
 ---
 title: "How are switch expressions (Java 14+) better than the classic switch? What happens when you add a new enum constant?"
 level: mid
+access: free
 order: 270
 tags: [switch, enum, java-21]
 posts: [toan-tu-va-re-nhanh-java, enum-va-nested-class]

@@ -1,6 +1,7 @@
 ---
 title: "How do you convince an interviewer (or stakeholders) your design is good before writing any code?"
 level: senior
+access: pro
 order: 150
 tags: [interview-process, trade-off, communication]
 posts: [phan-tich-trade-off-nhu-senior, phong-van-system-design-quy-trinh-va-yeu-cau, giai-quyet-van-de-va-trade-off]

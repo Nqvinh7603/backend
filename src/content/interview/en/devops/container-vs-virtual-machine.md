@@ -1,6 +1,7 @@
 ---
 title: "How is a container different from a virtual machine?"
 level: junior
+access: free
 order: 40
 tags: [docker, container]
 posts: [docker-cho-spring-boot]

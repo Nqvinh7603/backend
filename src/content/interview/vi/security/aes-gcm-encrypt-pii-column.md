@@ -1,6 +1,7 @@
 ---
 title: "Mã hoá một cột PII như số CCCD bằng AES trong Java cần chú ý gì?"
 level: mid
+access: pro
 order: 150
 tags: [encryption, aes-gcm, pii, kms]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]

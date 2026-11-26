@@ -1,6 +1,7 @@
 ---
 title: "What primitive types does Java have? What are the default values of variables and array elements?"
 level: junior
+access: free
 order: 30
 tags: [primitives, types]
 posts: [bien-va-kieu-du-lieu-java, mang-va-chuoi-java]

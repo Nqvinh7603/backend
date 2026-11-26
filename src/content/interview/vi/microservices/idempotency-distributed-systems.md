@@ -1,6 +1,7 @@
 ---
 title: "Idempotency là gì và vì sao hệ thống phân tán cần nó?"
 level: junior
+access: free
 order: 90
 tags: [idempotency, delivery-semantics, distributed-systems]
 posts: [idempotency-trong-he-thong-phan-tan]

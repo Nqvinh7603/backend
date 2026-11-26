@@ -2,7 +2,8 @@ import type { Locale } from "@/lib/i18n";
 
 // Dạng câu hỏi gửi xuống trình duyệt (không có đáp án) cho Ôn lại và Phỏng vấn thử.
 export type QuestionLevel = "junior" | "mid" | "senior";
-export type QuestionCard = { id: string; title: string; level: QuestionLevel; topic: string; href: string };
+// access: free (đáp án trong JSON chủ đề, ai cũng tải được) | pro (đáp án tải từng câu, chỉ Pro).
+export type QuestionCard = { id: string; title: string; level: QuestionLevel; access: "free" | "pro"; topic: string; href: string };
 export type TopicOption = { id: string; label: string };
 export type Answer = { short: string; details: string; tips: string };
 
@@ -25,6 +26,32 @@ export function loadAnswers(locale: Locale, topic: string) {
       if (!Object.keys(answers).length) answerCache.delete(key);
     });
     answerCache.set(key, pending);
+  }
+  return pending;
+}
+
+// Đáp án một câu pro: tải riêng từng câu (proxy.ts chỉ cho Pro, mỗi câu mới trong ngày tính vào hạn mức).
+// "locked": chưa có Pro (403 pro_required); "limit": hết lượt hôm nay (429 daily_limit).
+export type ProAnswerResult = Answer | "locked" | "limit" | null;
+const proAnswerCache = new Map<string, Promise<ProAnswerResult>>();
+
+export function loadProAnswer(locale: Locale, card: QuestionCard): Promise<ProAnswerResult> {
+  const slug = card.href.split("/").filter(Boolean).pop() ?? "";
+  const key = `${locale}/${card.topic}/${slug}`;
+  let pending = proAnswerCache.get(key);
+  if (!pending) {
+    pending = fetch(`${locale === "en" ? "/en" : ""}/interview/answers/${card.topic}/${slug}/`, { credentials: "same-origin" })
+      .then(async (response): Promise<ProAnswerResult> => {
+        if (response.ok) return (await response.json()) as Answer;
+        if (response.status === 403) return "locked";
+        if (response.status === 429) return "limit";
+        return null;
+      })
+      .catch(() => null);
+    pending.then((result) => {
+      if (result === null || result === "limit") proAnswerCache.delete(key);
+    });
+    proAnswerCache.set(key, pending);
   }
   return pending;
 }

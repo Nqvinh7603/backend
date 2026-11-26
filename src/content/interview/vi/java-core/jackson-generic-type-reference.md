@@ -1,6 +1,7 @@
 ---
 title: "Generics đã bị erase, vậy Jackson làm sao biết phải deserialize thành List<User>?"
 level: senior
+access: pro
 order: 1130
 tags: [generics, type-erasure, jackson, reflection]
 posts: [generics-type-erasure]

@@ -1,6 +1,7 @@
 ---
 title: "JIT là gì và ảnh hưởng thế nào tới benchmark hoặc lúc service mới khởi động?"
 level: senior
+access: pro
 order: 350
 tags: [jit, jvm, performance]
 posts: [java-co-ban]

@@ -1,6 +1,7 @@
 ---
 title: "How do JPA, Hibernate, JdbcTemplate and MyBatis differ? When do you pick each?"
 level: junior
+access: free
 order: 10
 tags: [orm, jdbc, hibernate]
 posts: [orm-va-jpa]

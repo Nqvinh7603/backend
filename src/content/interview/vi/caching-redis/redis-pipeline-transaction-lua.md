@@ -1,6 +1,7 @@
 ---
 title: "Pipeline, MULTI/EXEC và Lua script trong Redis khác nhau thế nào?"
 level: mid
+access: free
 order: 90
 tags: [redis, pipeline, lua, atomicity]
 posts: [redis-cau-truc-du-lieu-thuc-te]

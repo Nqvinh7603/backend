@@ -1,6 +1,7 @@
 ---
 title: "Which status codes should a REST API return for create, delete, auth failures and server errors?"
 level: junior
+access: free
 order: 40
 tags: [http, status-code, rest]
 posts: [web-va-rest-api, dto-response-va-validation-rest-spring, thiet-ke-rest-api-spring-boot]

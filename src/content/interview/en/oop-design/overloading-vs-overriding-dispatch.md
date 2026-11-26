@@ -1,6 +1,7 @@
 ---
 title: "Overloading vs overriding: how does the JVM decide which method to call?"
 level: mid
+access: pro
 order: 50
 tags: [oop, polymorphism, jvm]
 posts: [ke-thua-dong-goi-va-da-hinh]

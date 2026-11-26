@@ -1,6 +1,7 @@
 ---
 title: "Thiết kế bộ đếm like/view cho hàng triệu QPS thế nào?"
 level: senior
+access: pro
 order: 160
 tags: [counter, system-design, write-back]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]

@@ -1,6 +1,7 @@
 ---
 title: "Hợp đồng equals và hashCode là gì? Vì sao override equals thì phải override hashCode?"
 level: mid
+access: pro
 order: 240
 tags: [equals, hashcode, collections]
 posts: [bat-bien-equals-hashcode-va-final, java-collections-list-set-map, pet-project-thuc-hanh-phan-2]

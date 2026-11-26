@@ -1,6 +1,7 @@
 ---
 title: "How do you store enums in the database and expose them in a REST API so they can evolve safely?"
 level: senior
+access: pro
 order: 380
 tags: [enum, database, api, jackson]
 posts: [enum-trong-database-va-api]

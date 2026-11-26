@@ -1,0 +1,231 @@
+package com.vinhnq.api.pro.persistence;
+
+import com.vinhnq.api.pro.domain.AdminOrder;
+import com.vinhnq.api.pro.domain.OrderStatus;
+import com.vinhnq.api.pro.domain.PaymentOrder;
+import com.vinhnq.api.pro.domain.Plan;
+import com.vinhnq.api.pro.domain.Promo;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** Plans, the launch promo and payment orders. */
+@Repository
+public class PaymentRepository {
+
+	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref";
+
+	private final JdbcClient jdbc;
+
+	PaymentRepository(JdbcClient jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	// --- plans and promo ------------------------------------------------------------------------------------
+
+	public List<Plan> plans() {
+		return jdbc.sql("select code, name_vi, name_en, price_vnd, months, active from pro_plan order by sort_order, code")
+			.query(PaymentRepository::plan)
+			.list();
+	}
+
+	public Optional<Plan> plan(String code) {
+		return jdbc.sql("select code, name_vi, name_en, price_vnd, months, active from pro_plan where code = :code")
+			.param("code", code)
+			.query(PaymentRepository::plan)
+			.optional();
+	}
+
+	public boolean updatePlan(String code, String nameVi, String nameEn, int priceVnd, int months, boolean active,
+			long by) {
+		return jdbc.sql("""
+				update pro_plan set name_vi = :nameVi, name_en = :nameEn, price_vnd = :price, months = :months,
+				  active = :active, updated_at = now(), updated_by = :by
+				where code = :code
+				""")
+			.param("nameVi", nameVi)
+			.param("nameEn", nameEn)
+			.param("price", priceVnd)
+			.param("months", months)
+			.param("active", active)
+			.param("by", by)
+			.param("code", code)
+			.update() == 1;
+	}
+
+	/** The promo with the number of confirmed promo orders on its plan. */
+	public Promo promo() {
+		return jdbc.sql("""
+				select p.plan_code, p.price_vnd, p.cap, p.ends_on, p.active,
+				  (select count(*) from payment_order o where o.promo and o.status = 'CONFIRMED' and o.plan_code = p.plan_code) as confirmed
+				from pro_promo p where p.id = 1
+				""")
+			.query((rs, n) -> new Promo(rs.getString("plan_code"), rs.getInt("price_vnd"), rs.getInt("cap"),
+					Rows.date(rs, "ends_on"), rs.getBoolean("active"), rs.getInt("confirmed")))
+			.single();
+	}
+
+	/** Locks the promo row so concurrent orders cannot overshoot the cap check. */
+	public void lockPromo() {
+		jdbc.sql("select 1 from pro_promo where id = 1 for update").query((rs, n) -> 1).list();
+	}
+
+	public void updatePromo(String planCode, int priceVnd, int cap, LocalDate endsOn, boolean active, long by) {
+		jdbc.sql("""
+				update pro_promo set plan_code = :plan, price_vnd = :price, cap = :cap, ends_on = cast(:endsOn as date),
+				  active = :active, updated_at = now(), updated_by = :by
+				where id = 1
+				""")
+			.param("plan", planCode)
+			.param("price", priceVnd)
+			.param("cap", cap)
+			.param("endsOn", endsOn)
+			.param("active", active)
+			.param("by", by)
+			.update();
+	}
+
+	// --- orders ---------------------------------------------------------------------------------------------
+
+	/** @return false when the code is taken (caller retries with another code) */
+	public Optional<Long> insertOrder(String code, long userId, String planCode, int amountVnd, int regularVnd,
+			int months, boolean promo, Instant expiresAt) {
+		return jdbc.sql("""
+				insert into payment_order (code, user_id, plan_code, amount_vnd, regular_vnd, months, promo, expires_at)
+				values (:code, :userId, :plan, :amount, :regular, :months, :promo, :expiresAt)
+				on conflict (code) do nothing returning id
+				""")
+			.param("code", code)
+			.param("userId", userId)
+			.param("plan", planCode)
+			.param("amount", amountVnd)
+			.param("regular", regularVnd)
+			.param("months", months)
+			.param("promo", promo)
+			.param("expiresAt", Rows.ts(expiresAt))
+			.query(Long.class)
+			.optional();
+	}
+
+	public Optional<PaymentOrder> openFor(long userId) {
+		return jdbc.sql("select " + COLUMNS + " from payment_order x where x.user_id = :userId and x.status in ('PENDING', 'PAID_CLAIMED')")
+			.param("userId", userId)
+			.query(PaymentRepository::order)
+			.optional();
+	}
+
+	public Optional<PaymentOrder> findByCode(String code) {
+		return jdbc.sql("select " + COLUMNS + " from payment_order x where x.code = :code")
+			.param("code", code)
+			.query(PaymentRepository::order)
+			.optional();
+	}
+
+	public Optional<PaymentOrder> lockByCode(String code) {
+		return jdbc.sql("select " + COLUMNS + " from payment_order x where x.code = :code for update")
+			.param("code", code)
+			.query(PaymentRepository::order)
+			.optional();
+	}
+
+	public boolean claim(long id, Instant at) {
+		return jdbc.sql("update payment_order set status = 'PAID_CLAIMED', claimed_at = :at where id = :id and status = 'PENDING'")
+			.param("at", Rows.ts(at))
+			.param("id", id)
+			.update() == 1;
+	}
+
+	public boolean cancel(long id, Long by, String reason, Instant at) {
+		return jdbc.sql("""
+				update payment_order set status = 'CANCELLED', cancelled_at = :at, cancelled_by = cast(:by as bigint),
+				  cancel_reason = cast(:reason as varchar)
+				where id = :id and status in ('PENDING', 'PAID_CLAIMED')
+				""")
+			.param("at", Rows.ts(at))
+			.param("by", by)
+			.param("reason", reason)
+			.param("id", id)
+			.update() == 1;
+	}
+
+	/** Open (or expired: money may arrive late) → CONFIRMED. */
+	public boolean confirm(long id, Long by, String providerRef, Instant at) {
+		return jdbc.sql("""
+				update payment_order set status = 'CONFIRMED', confirmed_at = :at, confirmed_by = cast(:by as bigint),
+				  provider_ref = cast(:ref as varchar)
+				where id = :id and status in ('PENDING', 'PAID_CLAIMED', 'EXPIRED')
+				""")
+			.param("at", Rows.ts(at))
+			.param("by", by)
+			.param("ref", providerRef)
+			.param("id", id)
+			.update() == 1;
+	}
+
+	public Optional<PaymentOrder> findByProviderRef(String providerRef) {
+		return jdbc.sql("select " + COLUMNS + " from payment_order x where x.provider_ref = :ref")
+			.param("ref", providerRef)
+			.query(PaymentRepository::order)
+			.optional();
+	}
+
+	public int expireDue(Instant now) {
+		return jdbc.sql("update payment_order set status = 'EXPIRED' where status = 'PENDING' and expires_at <= :now")
+			.param("now", Rows.ts(now))
+			.update();
+	}
+
+	/** PAID_CLAIMED longer than the reminder age and not yet in a digest. */
+	public List<AdminOrder> staleClaims(Instant claimedBefore, int limit) {
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + " from payment_order x" + Rows.USER_JOIN
+				+ " where x.status = 'PAID_CLAIMED' and x.claimed_at <= :before and x.reminded_at is null order by x.id limit :limit")
+			.param("before", Rows.ts(claimedBefore))
+			.param("limit", limit)
+			.query((rs, n) -> new AdminOrder(order(rs, n), Rows.user(rs)))
+			.list();
+	}
+
+	public void markReminded(List<Long> ids, Instant at) {
+		if (!ids.isEmpty()) {
+			jdbc.sql("update payment_order set reminded_at = :at where id in (:ids)")
+				.param("at", Rows.ts(at))
+				.param("ids", ids)
+				.update();
+		}
+	}
+
+	public List<AdminOrder> page(OrderStatus status, String q, Long before, int limit) {
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + " from payment_order x" + Rows.USER_JOIN
+				+ " where (cast(:status as varchar) is null or x.status = cast(:status as varchar))"
+				+ " and (cast(:before as bigint) is null or x.id < cast(:before as bigint))"
+				+ " and (cast(:q as varchar) is null or lower(u.email) like cast(:q as varchar) or x.code = upper(cast(:raw as varchar)))"
+				+ " order by x.id desc limit :limit")
+			.param("status", status == null ? null : status.name())
+			.param("before", before)
+			.param("q", Rows.like(q))
+			.param("raw", q == null ? null : q.strip())
+			.param("limit", limit)
+			.query((rs, n) -> new AdminOrder(order(rs, n), Rows.user(rs)))
+			.list();
+	}
+
+	static Plan plan(ResultSet rs, int n) throws SQLException {
+		return new Plan(rs.getString("code"), rs.getString("name_vi"), rs.getString("name_en"), rs.getInt("price_vnd"),
+				rs.getInt("months"), rs.getBoolean("active"));
+	}
+
+	static PaymentOrder order(ResultSet rs, int n) throws SQLException {
+		return new PaymentOrder(rs.getLong("id"), rs.getString("code"), rs.getLong("user_id"), rs.getString("plan_code"),
+				rs.getInt("amount_vnd"), rs.getInt("regular_vnd"), rs.getInt("months"), rs.getBoolean("promo"),
+				OrderStatus.valueOf(rs.getString("status")), Rows.instant(rs, "created_at"),
+				Rows.instant(rs, "expires_at"), Rows.instant(rs, "claimed_at"), Rows.instant(rs, "confirmed_at"),
+				Rows.nullableLong(rs, "confirmed_by"), Rows.instant(rs, "cancelled_at"), rs.getString("cancel_reason"),
+				rs.getString("provider_ref"));
+	}
+
+}

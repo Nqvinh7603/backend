@@ -1,6 +1,7 @@
 ---
 title: "Vì sao không nên trả entity JPA thẳng ra API? Dùng DTO và projection thế nào?"
 level: junior
+access: free
 order: 110
 tags: [dto, projection, jackson]
 posts: [jpa-anh-xa-e-learning-va-json, jpa-persistence-context-va-n-plus-1]

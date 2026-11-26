@@ -1,6 +1,7 @@
 ---
 title: "You estimated 30K read QPS. What design decisions come next?"
 level: senior
+access: pro
 order: 70
 tags: [estimation, caching, scalability]
 posts: [uoc-luong-back-of-the-envelope]

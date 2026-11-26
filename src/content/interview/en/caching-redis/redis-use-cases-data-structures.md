@@ -1,6 +1,7 @@
 ---
 title: "What are Redis's main data types, and what problem does each one solve?"
 level: junior
+access: free
 order: 20
 tags: [redis, data-structures]
 posts: [redis-cau-truc-du-lieu-thuc-te, redis-ben-trong-vi-sao-nhanh]

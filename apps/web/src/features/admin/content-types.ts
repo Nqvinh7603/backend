@@ -1,7 +1,12 @@
 import { statusKey, type ContentType, type StatusFields, type StatusMap, type Visibility } from "@/features/content/status";
 
+export type Access = "free" | "pro";
+export const ACCESSES: Access[] = ["free", "pro"];
+// Câu không ghi `access:` trong frontmatter và API chưa trả giá trị hiệu lực: coi là Pro (đóng khi không chắc).
+export const DEFAULT_ACCESS: Access = "pro";
+
 // Hình dạng JSON của /api/admin/content (Spring Boot, AdminContentController).
-export type ContentOverride = { lang: "*" | "vi" | "en"; status?: Visibility | null; featured?: boolean | null; publishAt?: string | null; updatedAt?: string; updatedBy?: string | null };
+export type ContentOverride = { lang: "*" | "vi" | "en"; status?: Visibility | null; access?: Access | null; featured?: boolean | null; publishAt?: string | null; updatedAt?: string; updatedBy?: string | null };
 export type ContentRow = {
   type: ContentType;
   slug: string;
@@ -10,14 +15,19 @@ export type ContentRow = {
   group: string;
   groupLabel: string;
   date?: string;
-  frontmatter: { status?: Visibility | null; featured: boolean; publishAt?: string | null };
+  frontmatter: { status?: Visibility | null; featured: boolean; publishAt?: string | null; access?: Access | null };
+  // Quyền truy cập câu hỏi (free | pro): theo frontmatter `access:`, chỉnh đè được ở đây. API có thể trả thẳng ba trường này.
+  fmAccess?: Access | null;
+  access?: Access | null;
+  effectiveAccess?: Access | null;
   shared?: ContentOverride | null;
   languages: Partial<Record<"vi" | "en", ContentOverride>>;
 };
 export type ContentPage = { items: ContentRow[]; next?: string | null; total: number };
 export type ContentGroup = { type: ContentType; key: string; label: string; count: number };
 // Thân PUT /api/admin/content/status (ngoài danh sách mục): trường bỏ trống giữ nguyên, "inherit" về theo Markdown.
-export type ContentStatusChange = { lang?: "*" | "vi" | "en"; status?: Visibility | "inherit"; featured?: boolean | "inherit"; publishAt?: string };
+// access (chỉ câu hỏi, dùng chung hai ngôn ngữ): "free" | "pro" | "inherit" (về theo frontmatter), như status / featured.
+export type ContentStatusChange = { lang?: "*" | "vi" | "en"; status?: Visibility | "inherit"; featured?: boolean | "inherit"; publishAt?: string; access?: Access | "inherit" };
 
 // Bản đồ trạng thái của một dòng, để giao diện tính trạng thái hiệu lực bằng đúng hàm của server (features/content/status).
 export function rowStatusMap(row: ContentRow): StatusMap {
@@ -29,4 +39,12 @@ export function rowStatusMap(row: ContentRow): StatusMap {
   add(row.languages.vi);
   add(row.languages.en);
   return { version: "row", ok: true, items };
+}
+
+// Quyền truy cập của một câu hỏi: frontmatter, chỉnh đè (null = theo frontmatter) và giá trị hiệu lực.
+export function rowAccess(row: ContentRow): { fm: Access; override: Access | null; effective: Access; isOverridden: boolean } {
+  const fm = row.fmAccess ?? row.frontmatter.access ?? DEFAULT_ACCESS;
+  const override = row.access ?? row.shared?.access ?? null;
+  const effective = row.effectiveAccess ?? override ?? fm;
+  return { fm, override, effective, isOverridden: override !== null };
 }

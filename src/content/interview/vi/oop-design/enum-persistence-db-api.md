@@ -1,6 +1,7 @@
 ---
 title: "Lưu enum xuống database và trả qua REST API thế nào để tiến hoá an toàn?"
 level: senior
+access: pro
 order: 380
 tags: [enum, database, api, jackson]
 posts: [enum-trong-database-va-api]

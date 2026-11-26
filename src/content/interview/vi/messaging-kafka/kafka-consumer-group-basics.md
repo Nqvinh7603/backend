@@ -1,6 +1,7 @@
 ---
 title: "Consumer group trong Kafka hoạt động thế nào và khi nào xảy ra rebalance?"
 level: junior
+access: free
 order: 70
 tags: [kafka, consumer-group, rebalance]
 posts: [kafka-consumer-group-rebalance-va-liveness, kafka-vi-sao-nhanh-va-ben, cau-hinh-kafka-theo-muc-tieu]

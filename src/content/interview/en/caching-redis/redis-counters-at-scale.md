@@ -1,6 +1,7 @@
 ---
 title: "How would you design a like/view counter for millions of QPS?"
 level: senior
+access: pro
 order: 160
 tags: [counter, system-design, write-back]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]

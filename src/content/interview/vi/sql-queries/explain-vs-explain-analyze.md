@@ -1,6 +1,7 @@
 ---
 title: "EXPLAIN và EXPLAIN ANALYZE khác nhau thế nào, và đọc một execution plan ra sao?"
 level: junior
+access: free
 order: 400
 tags: [explain, query-execution]
 posts: [sql-chay-the-nao-va-execution-plan, database-phan-3]

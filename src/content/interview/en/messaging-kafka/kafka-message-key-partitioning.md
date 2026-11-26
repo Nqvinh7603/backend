@@ -1,6 +1,7 @@
 ---
 title: "How does Kafka choose a record's partition, and what goes wrong when you change a live topic's partition count?"
 level: junior
+access: pro
 order: 60
 tags: [kafka, partitioning, message-key]
 posts: [kafka-producer-ben-trong, kafka-vi-sao-nhanh-va-ben, kafka-so-partition-lag-va-tac-vu-dai]

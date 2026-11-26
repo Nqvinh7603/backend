@@ -1,6 +1,7 @@
 ---
 title: "Trade-off là gì và bạn phân tích trade-off như một senior thế nào?"
 level: mid
+access: pro
 order: 120
 tags: [trade-off, decision-making]
 posts: [phan-tich-trade-off-nhu-senior, giai-quyet-van-de-va-trade-off]

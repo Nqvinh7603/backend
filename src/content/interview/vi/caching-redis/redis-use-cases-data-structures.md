@@ -1,6 +1,7 @@
 ---
 title: "Redis có những kiểu dữ liệu chính nào và mỗi kiểu dùng cho bài toán gì?"
 level: junior
+access: free
 order: 20
 tags: [redis, data-structures]
 posts: [redis-cau-truc-du-lieu-thuc-te, redis-ben-trong-vi-sao-nhanh]

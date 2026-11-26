@@ -1,6 +1,7 @@
 ---
 title: "Why is a big gap between estimated and actual rows the key plan signal, and should you disable enable_seqscan?"
 level: mid
+access: pro
 order: 410
 tags: [explain, statistics, query-optimization]
 posts: [sql-chay-the-nao-va-execution-plan]

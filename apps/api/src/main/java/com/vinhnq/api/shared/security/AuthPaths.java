@@ -7,7 +7,7 @@ public final class AuthPaths {
 
 	public static final String LOGOUT = "/api/auth/logout";
 
-	/** 204 when the SESSION cookie belongs to an active user, 401 otherwise; the web proxy gates pages on it. */
+	/** 200 with the tier when the SESSION cookie belongs to an active user, 401 otherwise; the web proxy gates pages on it. */
 	public static final String SESSION = "/api/auth/session";
 
 	public static final String REGISTER = "/api/auth/register";

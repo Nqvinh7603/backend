@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, ListFilter, ListOrdered, Search } from "lucide-react";
+import { ArrowLeft, Check, ListFilter, ListOrdered, Lock, Search } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,8 @@ import { isLearned, type QuestionLevel } from "./deck";
 import { interviewStrings } from "./strings";
 
 // Chỉ những gì danh sách cần (không tag, không đáp án): trang câu hỏi gửi cả chủ đề xuống trình duyệt.
-export type ListItem = { id: string; slug: string; title: string; level: QuestionLevel; href: string };
+// access "pro": câu bí kíp, hiện ổ khoá nhỏ (đáp án chỉ mở cho Pro; Pro vẫn thấy khoá để biết câu nào tính vào hạn mức ngày).
+export type ListItem = { id: string; slug: string; title: string; level: QuestionLevel; access?: "free" | "pro"; href: string };
 
 const LEVEL_ORDER: QuestionLevel[] = ["junior", "mid", "senior"];
 
@@ -154,6 +155,7 @@ function Row({ item, isCurrent, isDone, isCompact, onSelect }: { item: ListItem;
     <li>
       <Link
         href={item.href}
+        prefetch={false}
         onClick={onSelect}
         aria-current={isCurrent ? "page" : undefined}
         title={isCompact && !isCurrent ? item.title : undefined}
@@ -164,7 +166,10 @@ function Row({ item, isCurrent, isDone, isCompact, onSelect }: { item: ListItem;
         )}
       >
         <Marker isCurrent={isCurrent} isDone={isDone} />
-        <span className={cn(clamp, "min-w-0")}>{item.title}</span>
+        <span className={cn(clamp, "min-w-0")}>
+          {item.access === "pro" && <Lock className="mr-1.5 inline size-3 -translate-y-px text-muted-foreground" aria-label="Pro" />}
+          {item.title}
+        </span>
       </Link>
     </li>
   );

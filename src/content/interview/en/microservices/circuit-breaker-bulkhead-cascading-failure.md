@@ -1,6 +1,7 @@
 ---
 title: "How do circuit breakers and bulkheads stop cascading failures?"
 level: mid
+access: pro
 order: 80
 tags: [resilience, circuit-breaker, bulkhead, resilience4j]
 posts: [timeout-retry-va-circuit-breaker]

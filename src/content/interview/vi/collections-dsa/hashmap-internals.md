@@ -1,6 +1,7 @@
 ---
 title: "HashMap trong Java 8+ hoạt động bên trong như thế nào?"
 level: mid
+access: free
 order: 130
 tags: [collections, hashmap, internals]
 posts: [java-collections-ben-trong-jdk]

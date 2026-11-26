@@ -1,6 +1,7 @@
 ---
 title: "JVM chia bộ nhớ thành những vùng nào? Biến static nằm ở đâu?"
 level: mid
+access: free
 order: 30
 tags: [jvm-memory, heap, metaspace]
 posts: [jvm-vung-nho-va-classloader]

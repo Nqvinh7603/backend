@@ -5,6 +5,7 @@ import com.vinhnq.api.coderun.domain.CodeJob;
 import com.vinhnq.api.coderun.domain.Exercise;
 import com.vinhnq.api.coderun.domain.GradedRun;
 import com.vinhnq.api.coderun.domain.RunMode;
+import com.vinhnq.api.pro.application.ProAccess;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -28,7 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Runnable Java exercises for signed-in members: public part of an exercise, queue a run, poll its result. */
+/** Runnable Java exercises: any member reads the public part of an exercise; queuing and polling runs needs Pro. */
 @RestController
 @Tag(name = "Code runner", description = "Java exercises run in throwaway sandbox containers")
 @RequestMapping("/api/code")
@@ -38,7 +39,10 @@ class CodeRunController {
 
 	private final CurrentUser currentUser;
 
-	CodeRunController(CodeRunService runs, CurrentUser currentUser) {
+	private final ProAccess pro;
+
+	CodeRunController(CodeRunService runs, CurrentUser currentUser, ProAccess pro) {
+		this.pro = pro;
 		this.runs = runs;
 		this.currentUser = currentUser;
 	}
@@ -96,6 +100,7 @@ class CodeRunController {
 	@Operation(summary = "Queue a run (RUN = examples, SUBMIT = all tests); 429 + Retry-After over the limits")
 	@PostMapping("/runs")
 	ResponseEntity<RunResponse> submit(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody RunRequest body) {
+		pro.requirePro(principal); // running code is part of Pro (403 pro_required); reading the exercise is not
 		long userId = currentUser.of(principal).id();
 		CodeJob job = runs.submit(userId, body.exercise(), body.mode(), body.source());
 		return ResponseEntity.accepted()
@@ -105,6 +110,7 @@ class CodeRunController {
 
 	@GetMapping("/runs/{id}")
 	ResponseEntity<RunResponse> run(@AuthenticationPrincipal SessionUser principal, @PathVariable UUID id) {
+		pro.requirePro(principal);
 		RunResponse response = RunResponse.of(runs.get(currentUser.of(principal).id(), id));
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
 	}

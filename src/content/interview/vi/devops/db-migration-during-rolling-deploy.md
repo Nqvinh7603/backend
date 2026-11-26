@@ -1,6 +1,7 @@
 ---
 title: "Thay đổi schema thế nào để deploy không downtime, chạy migration ở đâu và rollback ra sao?"
 level: senior
+access: pro
 order: 190
 tags: [deployment, database, migration, flyway]
 posts: [chien-luoc-deploy-rolling-blue-green-canary, ci-cd-pipeline-cho-backend, twelve-factor-app]
