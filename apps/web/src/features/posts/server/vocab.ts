@@ -2,7 +2,8 @@ import type { Heading, Root, RootContent } from "mdast";
 
 // Mục "Từ vựng tiếng Anh" / "Useful phrases for interviews" cuối mỗi bài sẽ có menu riêng; trong bài thì bỏ hẳn
 // (không render, không vào mục lục). Không sửa file Markdown: cắt ngay trên cây mdast lúc render.
-// Cắt từ tiêu đề H2 đó tới H2 (hoặc H1) kế tiếp, tới vạch ngang `---` (dòng ghi nguồn cuối bài giữ lại) hoặc hết bài.
+// Chỉ cắt tiêu đề và khối nội dung ngay sau nó (bảng, danh sách, khối gập `::::deep`). Gặp đoạn văn, tiêu đề hay
+// vạch ngang đầu tiên thì dừng: dòng "Tiếp theo: …", giới thiệu sách, ghi nguồn cuối bài vẫn hiện.
 export const VOCAB_HEADING = /^(từ vựng tiếng anh|useful phrases for interviews)\s*$/i;
 
 function headingText(node: Heading): string {
@@ -14,6 +15,8 @@ export function isVocabHeading(node: RootContent) {
   return node.type === "heading" && node.depth === 2 && VOCAB_HEADING.test(headingText(node));
 }
 
+const VOCAB_BODY = new Set(["table", "list", "containerDirective"]);
+
 export function stripVocabSections(tree: Root) {
   const kept: RootContent[] = [];
   let isSkipping = false;
@@ -22,7 +25,7 @@ export function stripVocabSections(tree: Root) {
       isSkipping = true;
       continue;
     }
-    if (isSkipping && ((node.type === "heading" && node.depth <= 2) || node.type === "thematicBreak")) isSkipping = false;
+    if (isSkipping && !VOCAB_BODY.has(node.type)) isSkipping = false;
     if (!isSkipping) kept.push(node);
   }
   tree.children = kept;
@@ -42,6 +45,7 @@ export function stripVocabMarkdown(markdown: string) {
   const kept: string[] = [];
   let fence: string | null = null;
   let isSkipping = false;
+  let directiveDepth = 0;
   for (const line of lines) {
     if (!fence && /^(```|~~~)/.test(line)) fence = line.slice(0, 3);
     else if (fence && line.startsWith(fence)) fence = null;
@@ -50,7 +54,13 @@ export function stripVocabMarkdown(markdown: string) {
         isSkipping = true;
         continue;
       }
-      if (isSkipping && (/^#{1,2}\s/.test(line) || /^(---|\*\*\*|___)\s*$/.test(line))) isSkipping = false;
+      if (isSkipping) {
+        if (/^:{3,}\S/.test(line)) directiveDepth += 1;
+        else if (/^:{3,}\s*$/.test(line)) directiveDepth = Math.max(0, directiveDepth - 1);
+        // Thân mục từ vựng: dòng trống, dòng bảng, mục danh sách, dòng thụt lề (nối mục danh sách), hoặc trong khối gập.
+        const isBody = directiveDepth > 0 || /^:{3,}/.test(line) || line.trim() === "" || /^\s*\|/.test(line) || /^\s*([-*+]|\d+[.)])\s/.test(line) || /^\s+\S/.test(line);
+        if (!isBody) isSkipping = false;
+      }
     }
     if (!isSkipping) kept.push(line);
   }
