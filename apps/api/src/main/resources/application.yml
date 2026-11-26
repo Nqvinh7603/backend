@@ -108,7 +108,7 @@ app:
   owner-emails: ${OWNER_EMAILS:}
   mail:
     from: ${MAIL_USERNAME:}
-    from-name: Sổ ôn Backend
+    from-name: SteelReed
     poll-interval: ${MAIL_POLL_INTERVAL:5s}
     batch-size: 10
     max-attempts: 8

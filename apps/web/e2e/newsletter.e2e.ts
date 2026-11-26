@@ -3,7 +3,7 @@ import { ALL_PERMISSIONS, mockApi, users, type Me } from "./mock-api";
 
 // Tab Bản tin với API giả: danh sách bài thật của web, xem trước trong iframe, gửi có xác nhận, lịch sử.
 const sender: Me = { ...users.owner, permissions: [...ALL_PERMISSIONS, "newsletter.send"] };
-const PREVIEW_HTML = `<!doctype html><html lang="vi"><body><h1>Bài mới trên Sổ ôn Backend</h1><a href="#">Đọc bài</a></body></html>`;
+const PREVIEW_HTML = `<!doctype html><html lang="vi"><body><h1>Bài mới trên SteelReed</h1><a href="#">Đọc bài</a></body></html>`;
 
 type Sent = { slug: string; coverPath: string | null; copies: { vi: { title: string; path: string }; en?: { path: string } } };
 
@@ -59,7 +59,7 @@ test("Given a post, When previewing, Then the rendered email shows in a sandboxe
   await expect(dialog).toContainText("Tiêu đề thư: Bài mới: X");
   const frame = dialog.locator("iframe");
   await expect(frame).toHaveAttribute("sandbox", "");
-  await expect(page.frameLocator("iframe").getByRole("heading")).toHaveText("Bài mới trên Sổ ôn Backend");
+  await expect(page.frameLocator("iframe").getByRole("heading")).toHaveText("Bài mới trên SteelReed");
 });
 
 test("Given no subscribers, Then sending is disabled with a reason", async ({ page, baseURL }) => {

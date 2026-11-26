@@ -50,7 +50,7 @@ class MetricsAndDocsAccessTest extends IntegrationTestSupport {
 		mvc.perform(get("/api/docs/openapi.json").with(signedInAs(existingUser(SystemRole.ADMIN))))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.openapi").exists())
-			.andExpect(jsonPath("$.info.title").value("Sổ ôn Backend API"))
+			.andExpect(jsonPath("$.info.title").value("SteelReed API"))
 			.andExpect(jsonPath("$.paths['/api/progress'].put.summary").exists())
 			.andExpect(jsonPath("$.tags[*].name").value(org.hamcrest.Matchers.hasItems("Progress", "Admin: roles",
 					"Auth")))

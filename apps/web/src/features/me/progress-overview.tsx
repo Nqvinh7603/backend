@@ -53,7 +53,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
       <Section title={text.streak}>
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
           <div>
-            <p className="text-stat text-foreground tabular-nums">{text.days(data.streak)}</p>
+            <p className="text-stat text-brand-accent tabular-nums">{text.days(data.streak)}</p>
             <p className="mt-1 text-ui text-muted-foreground tabular-nums">
               <span className="font-medium text-foreground">{text.today}:</span> {text.todayParts(data.today.cards, data.today.topics, data.today.interviews)}
             </p>

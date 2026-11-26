@@ -24,7 +24,7 @@ export const languageNames: Record<Locale, string> = { vi: "Tiếng Việt", en:
 
 const strings = {
   vi: {
-    siteTitle: "Sổ ôn Backend",
+    siteTitle: "SteelReed",
     siteDescription: "Ghi chép mỗi ngày về system design, Java và các công nghệ backend của Nguyễn Quang Vinh.",
     nav: { home: "Hôm nay", roadmap: "Lộ trình", project: "Dự án", cheatsheet: "Tóm tắt", review: "Ôn tập", book: "Sách", posts: "Bài viết", topics: "Chủ đề", main: "Điều hướng chính", mobile: "Điều hướng di động", skip: "Đến nội dung chính", language: "Read in English", theme: "Đổi giao diện", menu: "Mở menu", search: "Tìm kiếm", closeSearch: "Đóng", streak: "Chuỗi ngày học liên tiếp", architecture: "Kiến trúc", sectionMain: "Menu chính", sectionMine: "Của tôi", collapse: "Thu gọn menu", expand: "Mở rộng menu", newBadge: "Mới", streakUnit: "ngày liên tiếp", streakEmpty: "Chưa có chuỗi ngày học", studyNow: "Học hôm nay", searchHint: "Tìm bài, thẻ…" },
     kinds: { tradeoff: "Đánh đổi", pitfall: "Lỗi dễ mắc", interview: "Câu hỏi phỏng vấn", til: "Điều mới biết" },
@@ -252,7 +252,7 @@ const strings = {
     notFound: "Không tìm thấy trang này.",
   },
   en: {
-    siteTitle: "Backend Notebook",
+    siteTitle: "SteelReed",
     siteDescription: "Daily notes on system design, Java and backend technology by Nguyen Quang Vinh.",
     nav: { home: "Today", roadmap: "Roadmap", project: "Project", cheatsheet: "Cheat sheet", review: "Review", book: "Book", posts: "Posts", topics: "Topics", main: "Main", mobile: "Mobile", skip: "Skip to content", language: "Đọc bằng tiếng Việt", theme: "Toggle theme", menu: "Open menu", search: "Search", closeSearch: "Close", streak: "Study streak", architecture: "Architecture", sectionMain: "Main menu", sectionMine: "Yours", collapse: "Collapse menu", expand: "Expand menu", newBadge: "New", streakUnit: "day streak", streakEmpty: "No streak yet", studyNow: "Study today", searchHint: "Search posts, cards…" },
     kinds: { tradeoff: "Trade-off", pitfall: "Common pitfall", interview: "Interview question", til: "Good to know" },

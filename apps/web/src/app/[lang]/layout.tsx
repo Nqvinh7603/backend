@@ -35,7 +35,7 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
   };
 }
 
-export const viewport: Viewport = { themeColor: "#1e3a8a" };
+export const viewport: Viewport = { themeColor: "#1e40af" };
 
 // Đọc lựa chọn thu gọn sidebar trước khi vẽ để không nháy.
 const sidebarScript = `try{if(localStorage.getItem("sidebar")==="collapsed")document.documentElement.dataset.sidebar="collapsed"}catch(e){}`;

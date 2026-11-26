@@ -37,7 +37,7 @@ class MailComposerTest {
 		snapshot("verify-email.vi", m);
 
 		assertThat(m.kind()).isEqualTo(MailKinds.VERIFY_EMAIL);
-		assertThat(m.subject()).isEqualTo("Xác nhận email cho Sổ ôn Backend");
+		assertThat(m.subject()).isEqualTo("Xác nhận email cho SteelReed");
 		assertThat(m.html()).startsWith("<!DOCTYPE html>")
 			.contains("<html lang=\"vi\"")
 			.contains("<meta charset=\"utf-8\">")
@@ -74,10 +74,10 @@ class MailComposerTest {
 		snapshot("invite.en", invite);
 
 		assertThat(verify.html()).contains("<html lang=\"en\"").contains("Hi there,").contains("expires in 24 hours");
-		assertThat(reset.subject()).isEqualTo("Reset your Sổ ôn Backend password");
+		assertThat(reset.subject()).isEqualTo("Reset your SteelReed password");
 		assertThat(reset.html()).contains("Choose a new password").contains("expires in 30 minutes");
-		assertThat(invite.subject()).isEqualTo("You're invited to Sổ ôn Backend");
-		assertThat(invite.html()).contains("Vinh invited you to join Sổ ôn Backend as Editor.")
+		assertThat(invite.subject()).isEqualTo("You're invited to SteelReed");
+		assertThat(invite.html()).contains("Vinh invited you to join SteelReed as Editor.")
 			.contains("expires in 7 days")
 			.contains("because Vinh invited this address");
 		assertThat(invite.text()).contains("as Editor").contains(BASE + "/invite/x");
@@ -93,8 +93,8 @@ class MailComposerTest {
 		snapshot("invite.vi", invite);
 
 		assertThat(reset.html()).contains("Đặt lại mật khẩu").contains("hết hạn sau 30 phút");
-		assertThat(invite.subject()).isEqualTo("Lời mời tham gia Sổ ôn Backend");
-		assertThat(invite.html()).contains("Quản trị viên mời bạn tham gia Sổ ôn Backend với vai trò Biên tập viên.");
+		assertThat(invite.subject()).isEqualTo("Lời mời tham gia SteelReed");
+		assertThat(invite.html()).contains("Quản trị viên mời bạn tham gia SteelReed với vai trò Biên tập viên.");
 	}
 
 	@Test
@@ -124,7 +124,7 @@ class MailComposerTest {
 		assertThat(vi.subject()).isEqualTo("Bài mới: Kafka: exactly-once có thật không?");
 		assertThat(vi.html()).contains("src=\"" + BASE + "/email/covers/kafka.jpg\"")
 			.contains("src=\"" + BASE + "/email/covers/kafka-dark.jpg\"")
-			.contains("Bài mới trên Sổ ôn Backend")
+			.contains("Bài mới trên SteelReed")
 			.contains(">Đọc bài</a>")
 			.contains("href=\"" + BASE + "/posts/kafka-eos/\"")
 			.contains("href=\"" + BASE + "/unsubscribe/?token=t\"")

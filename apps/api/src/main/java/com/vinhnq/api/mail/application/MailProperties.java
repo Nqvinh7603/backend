@@ -26,7 +26,7 @@ public record MailProperties(String from, @NotBlank String fromName, @NotNull Du
 	public static final int DEFAULT_BULK_DAILY_CAP = 400;
 
 	public MailProperties {
-		fromName = fromName == null ? "Sổ ôn Backend" : fromName;
+		fromName = fromName == null ? "SteelReed" : fromName;
 		pollInterval = pollInterval == null ? Duration.ofSeconds(5) : pollInterval;
 		batchSize = batchSize == 0 ? 10 : batchSize;
 		maxAttempts = maxAttempts == 0 ? 8 : maxAttempts;

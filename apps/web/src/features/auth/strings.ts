@@ -69,7 +69,7 @@ const strings = {
     verified: "Đã xác nhận email. Bạn đã đăng nhập.",
     dismiss: "Đóng",
     brand: {
-      name: "Sổ ôn Backend",
+      name: "SteelReed",
       value: "Ôn phỏng vấn Java backend, từ Junior tới Senior.",
       benefits: ["Lộ trình tám chặng, học theo đúng thứ tự", "Câu hỏi phỏng vấn cho từng bài, ôn lại theo lịch", "Mô phỏng hệ thống chạy thật và bài tập MiniWallet"],
       copyright: "© 2026 Nguyễn Quang Vinh",
@@ -141,7 +141,7 @@ const strings = {
     verified: "Email confirmed. You're signed in.",
     dismiss: "Dismiss",
     brand: {
-      name: "Backend Notebook",
+      name: "SteelReed",
       value: "Prepare for Java backend interviews, from junior to senior.",
       benefits: ["An eight-stage roadmap, in the right order", "Interview questions for every post, reviewed on a schedule", "Live system simulations and MiniWallet exercises"],
       copyright: "© 2026 Nguyen Quang Vinh",
