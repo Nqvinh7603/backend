@@ -2,6 +2,8 @@ import { ArrowLeft, ArrowRight, BookOpen } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CommentCount, CommentSection } from "@/features/comments/comment-section";
+import { commentTarget } from "@/features/comments/types";
 import { AnswerHtml } from "@/features/interview/answer-html";
 import { LearnButton } from "@/features/interview/learn-button";
 import { ReaderLayout } from "@/features/interview/reader";
@@ -73,6 +75,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
           <LearnButton id={question.id} labels={{ markLearned: text.markLearned, learned: text.learned }} />
           <SaveButton locale={lang} kind="question" id={question.id} />
           <ShareButton locale={lang} url={shareUrl} title={question.title} description={topic.title} />
+          <CommentCount locale={lang} target={commentTarget("question", question.id)} />
         </div>
         <div className="mt-6 border-t border-border pt-6">
           {hasAnswer ? <AnswerHtml answer={answer} labels={{ short: text.short, details: text.details, tips: text.tips }} /> : <p className="text-ui text-muted-foreground">{text.noAnswer}</p>}
@@ -134,6 +137,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
             <span />
           )}
         </nav>
+        <CommentSection locale={lang} target={commentTarget("question", question.id)} />
       </article>
     </ReaderLayout>
   );

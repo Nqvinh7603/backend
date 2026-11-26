@@ -57,7 +57,7 @@ class AdminAccessTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.role.key").value("EDITOR"))
 			.andExpect(jsonPath("$.role.name").value("Editor"))
 			.andExpect(jsonPath("$.role.rank").value(50))
-			.andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.containsInAnyOrder("contributions.review",
+			.andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.containsInAnyOrder("contributions.review", "comments.moderate",
 					"content.edit")))
 			.andExpect(jsonPath("$.status").value("ACTIVE"))
 			.andExpect(jsonPath("$.hasGoogle").value(true))

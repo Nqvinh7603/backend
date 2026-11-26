@@ -45,7 +45,8 @@ class SecurityConfig {
 			"/api/actuator/info", AuthPaths.LOGIN, AuthPaths.REGISTER, AuthPaths.VERIFY, AuthPaths.VERIFY_RESEND,
 			AuthPaths.PASSWORD_FORGOT, AuthPaths.PASSWORD_RESET };
 
-	private static final String[] PUBLIC_GET_PATHS = { "/api/invites/*", "/api/questions" };
+	private static final String[] PUBLIC_GET_PATHS = { "/api/invites/*", "/api/questions", "/api/comments",
+			"/api/comments/count", "/api/comments/*/replies", "/api/leaderboard", "/api/profiles/*" };
 
 	private static final String[] DOCS_PATHS = { "/api/docs", "/api/docs/**" };
 
@@ -127,7 +128,7 @@ class SecurityConfig {
 	CsrfTokenRepository csrfTokenRepository(AppProperties app) {
 		CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
 		repository.setCookieCustomizer(c -> c.path("/").secure(app.cookieSecure()).sameSite("Lax"));
-		return repository;
+		return CacheablePublicReads.withoutCookieOnCacheableReads(repository);
 	}
 
 }

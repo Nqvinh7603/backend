@@ -10,6 +10,8 @@ import { PostCover } from "@/features/posts/components/post-cover";
 import { postCoverSrc, postOgImage } from "@/features/posts/cover-src";
 import { relatedPosts } from "@/features/posts/related";
 import { TableOfContents } from "@/features/posts/components/table-of-contents";
+import { CommentCount, CommentSection } from "@/features/comments/comment-section";
+import { commentTarget } from "@/features/comments/types";
 import { PostContributions } from "@/features/contribute/post-contributions";
 import { PostInterviewLinks } from "@/features/interview/post-interview-links";
 import { getPostInterviewLinks } from "@/features/interview/server/catalog";
@@ -102,6 +104,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
                 {post.level && <LevelMeter level={post.level} label={strings.levels[post.level]} className="text-meta font-medium" />}
               </p>
               <div className="-mr-2.5 flex shrink-0 items-center">
+                <CommentCount locale={lang} target={commentTarget("post", slug)} />
                 <SaveButton locale={lang} kind="post" id={slug} compact />
                 <ShareButton locale={lang} url={shareUrl} title={post.title} description={post.description} compact />
               </div>
@@ -113,6 +116,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
           <div className="prose mt-8" data-reading dangerouslySetInnerHTML={{ __html: html }} />
           <PostInterviewLinks locale={lang} links={interviewLinks} />
           <PostContributions locale={lang} slug={slug} levels={strings.levels} />
+          <CommentSection locale={lang} target={commentTarget("post", slug)} />
           {related.length > 0 && (
             <section className="mt-14 xl:hidden" aria-labelledby="related-bottom">
               <h2 id="related-bottom" className="text-item text-foreground">

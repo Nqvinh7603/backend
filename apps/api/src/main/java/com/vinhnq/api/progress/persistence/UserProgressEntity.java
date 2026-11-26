@@ -31,6 +31,10 @@ class UserProgressEntity {
 	protected UserProgressEntity() {
 	}
 
+	long userId() {
+		return userId;
+	}
+
 	Progress toDomain() {
 		return new Progress(version, data, updatedAt);
 	}

@@ -66,6 +66,20 @@ Cloudflare, nơi mọi lượt truy cập đi qua, có thể đặt thêm cookie
 
 Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng tài khoản của bạn. Câu hỏi được duyệt sẽ hiện công khai dưới bài, kèm tên bạn.
 
+## Bình luận
+
+- Viết bình luận dưới bài viết và câu hỏi phỏng vấn cần đăng nhập. Bình luận hiện ngay, kèm tên (chữ đầu tiên của họ tên), ảnh đại diện và thời điểm đăng. Bình luận dưới bài viết ai cũng đọc được; dưới câu hỏi phỏng vấn thì chỉ người đã đăng nhập.
+- Site lưu nội dung bình luận, bài hay câu hỏi nó thuộc về, thời điểm đăng và sửa. Để chống spam, site đếm số bình luận mỗi tài khoản gửi trong 20 giây và trong một giờ.
+- Khi bạn bấm **Báo cáo**, site lưu tài khoản của bạn, lý do và ghi chú kèm bình luận đó. Người bị báo cáo không thấy ai báo cáo. Bình luận có 3 người báo cáo sẽ tạm ẩn để quản trị xem lại.
+- Quản trị viên (người có quyền kiểm duyệt) xem được email của người viết bình luận bị báo cáo, có thể giữ lại, xoá bình luận, hoặc chặn tài khoản không cho bình luận nữa. Mọi quyết định đều ghi nhật ký.
+- Bạn sửa được bình luận của mình trong 15 phút và xoá bất cứ lúc nào. Bình luận đã xoá bị xoá nội dung ngay, chỉ còn dòng "đã bị xoá" nếu nó có trả lời.
+
+## Hồ sơ công khai và Bảng xếp hạng
+
+- Hồ sơ học **mặc định riêng tư**. Chỉ khi bạn tự chọn tên người dùng và bật **Công khai hồ sơ** ở trang [Tiến độ](/me/), trang \`/u/<tên>\` mới mở cho mọi người: tên, ảnh đại diện, ngày tham gia, chuỗi ngày học, số câu phỏng vấn đã học, số chặng xong, số thuật ngữ đã ôn và hoạt động 14 ngày gần đây. Email và nội dung chi tiết của tiến độ không bao giờ hiện ra. Trang hồ sơ công khai có thể được máy tìm kiếm (Google…) lập chỉ mục; tắt công khai thì trang thành "không tìm thấy" và rơi khỏi kết quả tìm kiếm sau một thời gian.
+- Các số này do máy chủ tính từ tiến độ đã đồng bộ, lưu tạm trong bảng số liệu và tính lại vài phút một lần.
+- Chỉ hồ sơ công khai mới có mặt trên [Bảng xếp hạng](/leaderboard/) của SteelReed (theo tuần và mọi lúc, theo chuỗi ngày và số câu hỏi), tính lại 15 phút một lần; trang bảng không cho máy tìm kiếm lập chỉ mục. Tắt công khai thì trang hồ sơ trả "không tìm thấy" và tên bạn rời bảng ngay; số liệu đã tính bị xoá ở lần tính sau.
+
 ## Máy chủ và bên thứ ba
 
 - Site chạy trên một máy chủ ảo (VPS): Next.js, Spring Boot và cơ sở dữ liệu PostgreSQL. Máy chủ không mở cổng ra Internet, mà nhận truy cập qua Cloudflare Tunnel.
@@ -74,7 +88,7 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 
 ## Lưu bao lâu
 
-- Tài khoản, tiến độ và đóng góp: tới khi bạn xin xoá.
+- Tài khoản, tiến độ, đóng góp và bình luận: tới khi bạn xin xoá (bình luận thì bạn tự xoá được). Báo cáo bình luận: cùng thời gian với bình luận đó.
 - Phiên đăng nhập: hết hạn sau 30 ngày không dùng.
 - Lượt đăng nhập bằng mật khẩu (email, địa chỉ IP, đúng hay sai): xoá sau 1 ngày. Dùng để chặn đoán mật khẩu.
 - Mã trong link xác nhận và đặt lại mật khẩu: chỉ lưu dạng băm, xoá 7 ngày sau khi hết hạn.
@@ -85,7 +99,7 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 
 - **Xem và mang đi:** tiến độ nằm sẵn trong trình duyệt của bạn. Muốn bản sao mọi dữ liệu site giữ về bạn, gửi email cho người vận hành.
 - **Sửa:** bật hay tắt email bài mới ở trang [Tiến độ](/me/). Muốn đổi tên hay email, gửi email cho người vận hành.
-- **Xoá tài khoản:** site chưa có nút tự xoá. Gửi email từ chính địa chỉ của tài khoản tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}): tài khoản sẽ bị xoá cùng tiến độ, đóng góp và phiên đăng nhập. Tiến độ trong trình duyệt thì bạn tự xoá bằng cách xoá dữ liệu site.
+- **Xoá tài khoản:** site chưa có nút tự xoá. Gửi email từ chính địa chỉ của tài khoản tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}): tài khoản sẽ bị xoá cùng tiến độ, đóng góp, bình luận và phiên đăng nhập. Tiến độ trong trình duyệt thì bạn tự xoá bằng cách xoá dữ liệu site.
 - Bạn có thể rút lại sự đồng ý bất cứ lúc nào bằng cách hủy nhận email hoặc xin xoá tài khoản.
 
 ## Luật áp dụng
@@ -146,6 +160,20 @@ Cloudflare, which every request passes through, may set its own technical cookie
 
 Feedback and questions you suggest at the end of a post are stored with your account. Accepted questions are shown publicly under the post, with your name.
 
+## Comments
+
+- Writing comments under posts and interview questions needs an account. Comments appear right away with your name (the first word of it), profile picture and the time posted. Comments under posts are readable by anyone; under interview questions only by signed-in members.
+- The site stores the comment, the post or question it belongs to, and when it was posted and edited. To fight spam, it counts how many comments each account sends within 20 seconds and within an hour.
+- When you press **Report**, the site stores your account, the reason and any note with that comment. The author never sees who reported them. A comment reported by 3 people is hidden until a moderator reviews it.
+- Moderators (accounts with the moderation permission) can see the email of the author of a reported comment, keep or delete it, or stop an account from commenting. Every decision is logged.
+- You can edit your own comment for 15 minutes and delete it at any time. A deleted comment loses its text at once; only a "deleted" line stays if it has replies.
+
+## Public profile and leaderboard
+
+- Your learning profile is **private by default**. Only when you choose a username and turn on **Make my profile public** on the [Progress](/en/me/) page does \`/u/<name>\` open to everyone: your name, profile picture, join date, day streak, interview questions learned, stages completed, terms reviewed and the last 14 days of activity. Your email and the details of your progress are never shown. A public profile page may be indexed by search engines (Google…); make it private and the page answers "not found" and drops out of search results over time.
+- The server computes these numbers from your synced progress, keeps them in a stats table and recomputes them every few minutes.
+- Only public profiles appear on the SteelReed [Leaderboard](/en/leaderboard/) (weekly and all time, by streak and by questions), recomputed every 15 minutes; the board itself is not indexed by search engines. Turn the profile back to private and the page answers "not found" and you leave the boards at once; the computed numbers are deleted on the next run.
+
 ## Hosting and third parties
 
 - The site runs on one virtual private server (VPS): Next.js, Spring Boot and a PostgreSQL database. The server opens no ports to the Internet; traffic reaches it through a Cloudflare Tunnel.
@@ -154,7 +182,7 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 
 ## How long data is kept
 
-- Account, progress and contributions: until you ask for deletion.
+- Account, progress, contributions and comments: until you ask for deletion (you can delete comments yourself). Comment reports: as long as the comment.
 - Sign-in sessions: end after 30 days without use.
 - Password sign-in attempts (email, IP address, success or failure): deleted after 1 day. They are used to block password guessing.
 - Codes in confirmation and password-reset links: stored only as hashes, deleted 7 days after they expire.
@@ -165,7 +193,7 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 
 - **See and take your data:** your progress is already in your browser. For a copy of everything the site holds about you, email the operator.
 - **Correct it:** turn new-post emails on or off on the [Progress](/en/me/) page. To change your name or email, email the operator.
-- **Delete your account:** there is no self-service delete button yet. Email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) from the account's own address: the account is deleted together with its progress, contributions and sessions. Progress kept in your browser you can clear yourself by clearing the site's data.
+- **Delete your account:** there is no self-service delete button yet. Email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) from the account's own address: the account is deleted together with its progress, contributions, comments and sessions. Progress kept in your browser you can clear yourself by clearing the site's data.
 - You can withdraw consent at any time by unsubscribing or asking for your account to be deleted.
 
 ## Applicable law
@@ -204,7 +232,19 @@ ${SITE_NAME.vi} là site cá nhân, miễn phí, giúp ôn phỏng vấn Java ba
 
 ## Đóng góp của bạn
 
-Bạn giữ quyền với góp ý và câu hỏi mình gửi. Khi gửi, bạn cho phép site hiển thị công khai câu hỏi được duyệt dưới bài, kèm tên bạn. Người vận hành có quyền không duyệt hoặc gỡ bất kỳ đóng góp nào.
+Bạn giữ quyền với góp ý và câu hỏi mình gửi. Khi gửi, bạn cho phép site hiển thị công khai câu hỏi được duyệt dưới bài, kèm tên bạn. Bình luận cũng vậy: bạn giữ quyền với bình luận của mình và cho phép site hiển thị nó dưới bài hay câu hỏi. Người vận hành có quyền không duyệt hoặc gỡ bất kỳ đóng góp nào.
+
+## Quy tắc cộng đồng
+
+Bình luận, câu hỏi và góp ý trên SteelReed là để cùng học. Khi viết, bạn đồng ý:
+
+- **Không spam:** không quảng cáo, không rải link (tối đa 2 link mỗi bình luận), không link rút gọn, không mời vào nhóm chat, không đăng lại một nội dung nhiều lần.
+- **Không thù ghét, xúc phạm hay quấy rối:** không công kích người khác vì giới tính, dân tộc, tôn giáo, xu hướng tính dục, khuyết tật hay bất kỳ đặc điểm nào; không doạ dẫm, không bôi nhọ.
+- **Không đăng thông tin riêng** của người khác, mã bí mật, mật khẩu hay khoá API (kể cả của chính bạn).
+- **Không vi phạm pháp luật** hay bản quyền: đừng dán nguyên bài của người khác, trích ngắn và ghi nguồn.
+- Đúng chủ đề, góp ý vào ý chứ không vào người.
+
+Site giới hạn tốc độ bình luận (một bình luận mỗi 20 giây, tối đa 10 bình luận mỗi giờ). Bình luận bị 3 người báo cáo sẽ tạm ẩn chờ xem lại. **Người vận hành có thể gỡ bất kỳ nội dung nào** và chặn tài khoản không cho bình luận khi vi phạm các quy tắc trên, không cần báo trước. Thấy bình luận vi phạm, hãy bấm **Báo cáo**.
 
 ## Không bảo đảm
 
@@ -256,7 +296,19 @@ ${SITE_NAME.en} is a free, personal site for Java backend interview prep: posts,
 
 ## Your contributions
 
-You keep the rights to the feedback and questions you send. By sending them, you let the site show accepted questions publicly under the post, with your name. The operator may decline or remove any contribution.
+You keep the rights to the feedback and questions you send. By sending them, you let the site show accepted questions publicly under the post, with your name. The same goes for comments: you keep the rights to your comments and let the site show them under the post or question. The operator may decline or remove any contribution.
+
+## Community rules
+
+Comments, questions and feedback on SteelReed are here so we can learn together. When you write, you agree to:
+
+- **No spam:** no ads, no link dumping (at most 2 links per comment), no link shorteners, no invitations to chat groups, no posting the same thing over and over.
+- **No hate, abuse or harassment:** do not attack anyone for their gender, ethnicity, religion, sexual orientation, disability or any other trait; no threats, no defamation.
+- **No private information** about others, and no secrets, passwords or API keys (your own included).
+- **Nothing illegal or infringing:** do not paste other people's work wholesale; quote briefly and credit the source.
+- Stay on topic, and argue with ideas, not people.
+
+The site rate-limits comments (one every 20 seconds, at most 10 per hour). A comment reported by 3 people is hidden until it is reviewed. **The operator may remove any content** and stop an account from commenting when these rules are broken, without notice. If you see a comment that breaks them, press **Report**.
 
 ## No warranty
 

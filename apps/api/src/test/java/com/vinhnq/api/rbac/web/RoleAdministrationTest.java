@@ -52,7 +52,7 @@ class RoleAdministrationTest extends RbacSupport {
 			.andExpect(jsonPath("$[0].permissions.length()").value(Permission.values().length))
 			.andExpect(jsonPath("$[?(@.key == 'ADMIN')].rank").value(80))
 			.andExpect(jsonPath("$[?(@.key == 'EDITOR')].permissions[*]",
-					containsInAnyOrder("contributions.review", "content.edit")))
+					containsInAnyOrder("contributions.review", "content.edit", "comments.moderate")))
 			.andExpect(jsonPath("$[?(@.key == 'MEMBER')].permissions.length()").value(0))
 			.andExpect(jsonPath("$[?(@.key == 'EDITOR')].system").value(true))
 			.andExpect(jsonPath("$[?(@.key == 'EDITOR')].members").value(org.hamcrest.Matchers.everyItem(
@@ -150,9 +150,9 @@ class RoleAdministrationTest extends RbacSupport {
 		patchRole(owner, roleId(SystemRole.ADMIN), "{\"rank\":90}").andExpect(status().isForbidden());
 
 		patchRole(owner, roleId(SystemRole.EDITOR),
-				"{\"permissions\":[\"contributions.review\",\"content.edit\",\"analytics.read\"]}")
+				"{\"permissions\":[\"contributions.review\",\"content.edit\",\"comments.moderate\",\"analytics.read\"]}")
 			.andExpect(status().isOk());
-		patchRole(owner, roleId(SystemRole.EDITOR), "{\"permissions\":[\"contributions.review\",\"content.edit\"]}")
+		patchRole(owner, roleId(SystemRole.EDITOR), "{\"permissions\":[\"contributions.review\",\"content.edit\",\"comments.moderate\"]}")
 			.andExpect(status().isOk());
 	}
 
