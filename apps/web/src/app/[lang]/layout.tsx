@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
 import { CodeCopy } from "@/features/posts/components/code-copy";
+import { MediaZoom } from "@/features/posts/components/media-zoom";
 import { CODE_COPY_LABEL_ID } from "@/features/posts/server/code-window";
 import { getInterviewTopics } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
@@ -67,6 +68,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             {children}
           </AppShell>
           <CodeCopy label={strings.web.copyCode} labelId={CODE_COPY_LABEL_ID} />
+          <MediaZoom labels={strings.web.zoom} />
         </ThemeProvider>
       </body>
     </html>

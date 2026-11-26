@@ -14,6 +14,7 @@ import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import { visit } from "unist-util-visit";
 import { rehypeCodeWindow } from "./code-window";
+import { diagramKey } from "../diagram-key";
 import { readDiagramSvg } from "./diagrams";
 import { slugify } from "@/lib/slug";
 import { remarkStripVocab } from "./vocab";
@@ -82,7 +83,9 @@ function remarkBlocks() {
   };
 }
 
-// Khối ```mermaid thành SVG vẽ sẵn lúc build (scripts/build-diagrams.mjs), nằm thẳng trong <figure class="diagram">.
+// Khối ```mermaid thành SVG vẽ sẵn lúc build (scripts/build-diagrams.mjs), nằm trong <figure class="diagram"> (data-diagram là khoá
+// file public/diagrams/<khoá>.svg, nút "Mở trong tab mới" của khung phóng to dùng); khung cuộn ngang .diagram-scroll nằm bên trong
+// để nhãn Phóng to và vệt mờ mép phải đứng yên khi cuộn.
 // Chưa có SVG (sơ đồ mới, chưa chạy script): hiện mã nguồn trong khung để trang vẫn dựng được; test diagrams-present
 // (chạy ở CI sau bước vẽ) báo sơ đồ thiếu.
 function remarkMermaid() {
@@ -91,7 +94,7 @@ function remarkMermaid() {
       if (node.lang !== "mermaid" || !parent || index === undefined) return;
       const svg = readDiagramSvg(node.value);
       const value = svg
-        ? `<figure class="diagram">${svg}</figure>`
+        ? `<figure class="diagram" data-diagram="${diagramKey(node.value)}"><div class="diagram-scroll">${svg}</div></figure>`
         : `<figure class="diagram diagram-missing"><pre>${escapeHtml(node.value)}</pre></figure>`;
       parent.children[index] = { type: "html", value };
     });
