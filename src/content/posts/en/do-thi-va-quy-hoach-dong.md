@@ -182,60 +182,6 @@ If you only mark a cell on `poll()`, the same cell can be `offer`ed many times f
 The recursion is as deep as the number of land cells. JDK 21, default stack, all-land grids: 100×100 runs, 300×300 throws `StackOverflowError`, 1000×1000 only runs with `-Xss64m`; the BFS version handles 1000×1000 fine.
 :::
 
-### 1.2. Shortest path in a binary matrix (similar to LeetCode 1091)
-
-**Problem:** an n×n grid of 0 (open) and 1 (blocked); find the number of cells on the shortest path from the top-left to the bottom-right corner, moving in 8 directions, or -1 if there is none.
-
-**Idea:** every step costs the same, so **BFS by levels**: the first time you reach the target is the shortest.
-
-::::deep[Solution: BFS on an 8-direction grid]
-```java
-import java.util.*;
-
-public class Main {
-    static int shortestPathBinaryMatrix(int[][] grid) {
-        int n = grid.length;
-        if (grid[0][0] == 1 || grid[n - 1][n - 1] == 1) return -1;
-        Deque<int[]> queue = new ArrayDeque<>();
-        queue.offer(new int[]{0, 0});
-        grid[0][0] = 1;                                     // visited
-        for (int dist = 1; !queue.isEmpty(); dist++) {
-            for (int size = queue.size(); size > 0; size--) {
-                int[] cell = queue.poll();
-                if (cell[0] == n - 1 && cell[1] == n - 1) return dist;
-                for (int dr = -1; dr <= 1; dr++) {
-                    for (int dc = -1; dc <= 1; dc++) {
-                        int r = cell[0] + dr, c = cell[1] + dc;
-                        if (r >= 0 && r < n && c >= 0 && c < n && grid[r][c] == 0) {
-                            grid[r][c] = 1;
-                            queue.offer(new int[]{r, c});
-                        }
-                    }
-                }
-            }
-        }
-        return -1;
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(2, shortestPathBinaryMatrix(new int[][]{{0, 1}, {1, 0}}));
-        check(4, shortestPathBinaryMatrix(new int[][]{{0, 0, 0}, {1, 1, 0}, {1, 1, 0}}));
-        check(-1, shortestPathBinaryMatrix(new int[][]{{1, 0, 0}, {1, 1, 0}, {1, 1, 0}}));
-        check(1, shortestPathBinaryMatrix(new int[][]{{0}}));
-    }
-}
-```
-
-**Edge cases:** start or end blocked; a 1×1 grid (answer 1).
-::::
-
-**Complexity:** O(n²) time and space.
-
 ## 2. Topological sort: ordering with dependencies
 
 **Key idea:** order a directed graph's nodes so that for every edge `u → v`, `u` comes before `v`; it only works with **no cycle** (a DAG), so it doubles as cycle detection.
@@ -447,41 +393,6 @@ A **top-down memo** is easy to write; a **bottom-up table** can't overflow the s
 | 0/1 knapsack | `dp[c]`: best value with capacity c | `max(dp[c], dp[c - w] + v)`, c descending |
 | Edit distance | `dp[i][j]`: edits turning `a[0..i)` into `b[0..j)` | match: diagonal; else: `1 + min` of three cells |
 
-### 5.1. Climbing stairs (similar to LeetCode 70)
-
-**Problem:** each move climbs 1 or 2 steps; how many ways are there to reach step n?
-
-**Idea:** the last move is 1 step (from n-1) or 2 steps (from n-2), so this is Fibonacci; keep only the last two numbers.
-
-```java
-import java.util.*;
-
-public class Main {
-    static int climbStairs(int n) {
-        int prev = 1, cur = 1;                 // ways(0), ways(1)
-        for (int i = 2; i <= n; i++) {
-            int next = prev + cur;
-            prev = cur;
-            cur = next;
-        }
-        return cur;
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(1, climbStairs(1));
-        check(8, climbStairs(5));
-        check(1836311903, climbStairs(45));
-    }
-}
-```
-
-**Complexity:** O(n), O(1) space. **Edge cases:** n = 1; n = 45 still fits an `int` (1,836,311,903), beyond that you need `long`.
-
 ### 5.2. Coin change, fewest coins (similar to LeetCode 322)
 
 **Problem:** given coin denominations (unlimited supply) and an `amount`, find the fewest coins that make exactly that amount, or -1.
@@ -565,6 +476,96 @@ Greedy largest-coin-first only works for a few special coin systems.
 :::pitfall[Greedy largest-coin-first does not give the fewest coins]{level=mid}
 `{1, 3, 4}`, amount 6: greedy gives `4 + 1 + 1` (3 coins), but the answer is `3 + 3` (2 coins). Bring up this counterexample when explaining why you need DP.
 :::
+
+:::::deep[More graph and dynamic programming practice]
+### 1.2. Shortest path in a binary matrix (similar to LeetCode 1091)
+
+**Problem:** an n×n grid of 0 (open) and 1 (blocked); find the number of cells on the shortest path from the top-left to the bottom-right corner, moving in 8 directions, or -1 if there is none.
+
+**Idea:** every step costs the same, so **BFS by levels**: the first time you reach the target is the shortest.
+
+::::deep[Solution: BFS on an 8-direction grid]
+```java
+import java.util.*;
+
+public class Main {
+    static int shortestPathBinaryMatrix(int[][] grid) {
+        int n = grid.length;
+        if (grid[0][0] == 1 || grid[n - 1][n - 1] == 1) return -1;
+        Deque<int[]> queue = new ArrayDeque<>();
+        queue.offer(new int[]{0, 0});
+        grid[0][0] = 1;                                     // visited
+        for (int dist = 1; !queue.isEmpty(); dist++) {
+            for (int size = queue.size(); size > 0; size--) {
+                int[] cell = queue.poll();
+                if (cell[0] == n - 1 && cell[1] == n - 1) return dist;
+                for (int dr = -1; dr <= 1; dr++) {
+                    for (int dc = -1; dc <= 1; dc++) {
+                        int r = cell[0] + dr, c = cell[1] + dc;
+                        if (r >= 0 && r < n && c >= 0 && c < n && grid[r][c] == 0) {
+                            grid[r][c] = 1;
+                            queue.offer(new int[]{r, c});
+                        }
+                    }
+                }
+            }
+        }
+        return -1;
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(2, shortestPathBinaryMatrix(new int[][]{{0, 1}, {1, 0}}));
+        check(4, shortestPathBinaryMatrix(new int[][]{{0, 0, 0}, {1, 1, 0}, {1, 1, 0}}));
+        check(-1, shortestPathBinaryMatrix(new int[][]{{1, 0, 0}, {1, 1, 0}, {1, 1, 0}}));
+        check(1, shortestPathBinaryMatrix(new int[][]{{0}}));
+    }
+}
+```
+
+**Edge cases:** start or end blocked; a 1×1 grid (answer 1).
+::::
+
+**Complexity:** O(n²) time and space.
+
+### 5.1. Climbing stairs (similar to LeetCode 70)
+
+**Problem:** each move climbs 1 or 2 steps; how many ways are there to reach step n?
+
+**Idea:** the last move is 1 step (from n-1) or 2 steps (from n-2), so this is Fibonacci; keep only the last two numbers.
+
+```java
+import java.util.*;
+
+public class Main {
+    static int climbStairs(int n) {
+        int prev = 1, cur = 1;                 // ways(0), ways(1)
+        for (int i = 2; i <= n; i++) {
+            int next = prev + cur;
+            prev = cur;
+            cur = next;
+        }
+        return cur;
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(1, climbStairs(1));
+        check(8, climbStairs(5));
+        check(1836311903, climbStairs(45));
+    }
+}
+```
+
+**Complexity:** O(n), O(1) space. **Edge cases:** n = 1; n = 45 still fits an `int` (1,836,311,903), beyond that you need `long`.
 
 ### 5.3. Longest increasing subsequence (similar to LeetCode 300)
 
@@ -797,6 +798,7 @@ Test results: `horse → ros` = 3, `intention → execution` = 5, `"" → abc` =
 ::::
 
 **Complexity:** O(m·n) time, memory can drop to O(n). Used in spelling suggestions and fuzzy search.
+:::::
 
 ## 6. Pattern cheat table
 

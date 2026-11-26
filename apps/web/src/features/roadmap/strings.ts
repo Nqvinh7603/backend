@@ -18,6 +18,7 @@ const strings = {
     read: "Đã đọc",
     minutes: (count: number) => `${count} phút`,
     practice: "Luyện phỏng vấn",
+    exercises: "Bài tập của chặng",
   },
   en: {
     lead: "Eight stages from Java basics to senior skills. Go in order: each stage builds on the ones before.",
@@ -35,6 +36,7 @@ const strings = {
     read: "Read",
     minutes: (count: number) => `${count} min`,
     practice: "Interview practice",
+    exercises: "Stage exercises",
   },
 };
 

@@ -174,6 +174,21 @@ function StageItem({ locale, stage, number, progress, isHydrated, isCurrent, isL
               </ul>
             </section>
           ))}
+          {stage.exercises.length > 0 && (
+            <div className="mt-4 border-t border-border pt-4 text-[14px]">
+              <p className="text-muted-foreground">{text.exercises}:</p>
+              <ul className="mt-1.5 flex flex-col gap-1">
+                {stage.exercises.map((exercise) => (
+                  <li key={exercise.href} className="flex gap-2">
+                    <span className="w-5 shrink-0 text-muted-foreground tabular-nums">{String(exercise.number).padStart(2, "0")}</span>
+                    <Link href={exercise.href} className="font-medium text-primary underline-offset-4 hover:underline">
+                      {exercise.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {stage.topics.length > 0 && (
             <p className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-border pt-4 text-[14px]">
               <span className="text-muted-foreground">{text.practice}:</span>

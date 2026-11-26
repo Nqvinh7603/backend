@@ -2,14 +2,16 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { getInterviewTopics, questionHref } from "@/features/interview/server/catalog";
+import { getAllLabs } from "@/features/labs/server/labs";
 import { coverTheme } from "@/features/posts/covers";
 import { getPosts } from "@/features/posts/server/content";
 import type { PathStage } from "@/features/roadmap/path";
+import { exercisesByStage } from "@/features/roadmap/exercises";
 import { RoadmapView } from "@/features/roadmap/roadmap-view";
 import { STAGE_INTERVIEW_TOPICS } from "@/features/roadmap/interview-topics";
 import { stages } from "@/features/roadmap/stages";
 import { roadmapStrings } from "@/features/roadmap/strings";
-import { getStrings, isLocale, type Locale } from "@/lib/i18n";
+import { getStrings, isLocale, localePath, type Locale } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/roadmap">): Promise<Metadata> {
   const { lang } = await params;
@@ -33,7 +35,8 @@ export default async function RoadmapPage({ params }: PageProps<"/[lang]/roadmap
 }
 
 async function roadmapPath(locale: Locale): Promise<PathStage[]> {
-  const [posts, topics] = await Promise.all([getPosts(locale), getInterviewTopics(locale)]);
+  const [posts, topics, labs] = await Promise.all([getPosts(locale), getInterviewTopics(locale), getAllLabs(locale)]);
+  const exercises = exercisesByStage(labs);
   const levels = getStrings(locale).levels;
   const bySlug = new Map(posts.map((post) => [post.slug, post]));
   const topicTitle = new Map(topics.map((topic) => [topic.id, topic.title]));
@@ -55,5 +58,6 @@ async function roadmapPath(locale: Locale): Promise<PathStage[]> {
       const title = topicTitle.get(id);
       return title ? [{ title, href: questionHref(locale, id) }] : [];
     }),
+    exercises: (exercises.get(stage.id) ?? []).map((lab) => ({ title: lab.title, number: lab.number, href: localePath(locale, `/project/${lab.slug}/`) })),
   }));
 }

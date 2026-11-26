@@ -2,6 +2,7 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BrandBadge } from "@/features/brand/logo";
+import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { localePath, type Locale } from "@/lib/i18n";
 import { authStrings } from "./strings";
 
@@ -65,6 +66,27 @@ export function SwitchLink({ text, link, href }: { text: string; link: string; h
       <Link href={href} className="font-semibold text-primary underline-offset-4 hover:underline">
         {link}
       </Link>
+    </>
+  );
+}
+
+// Dòng nhỏ cuối màn đăng nhập / đăng ký: tài khoản dùng vào việc gì, rồi link Điều khoản và Quyền riêng tư.
+// Đăng nhập Google lần đầu cũng tạo tài khoản, nên màn đăng nhập dùng cùng câu.
+export function LegalNote({ locale }: { locale: Locale }) {
+  const labels = legalLabels(locale);
+  const [before, between, after] = labels.consent;
+  const link = "font-medium text-foreground underline underline-offset-4 hover:text-primary";
+  return (
+    <>
+      {authStrings(locale).terms} {before}
+      <Link href={localePath(locale, LEGAL_PATHS.terms)} className={link}>
+        {labels.terms}
+      </Link>
+      {between}
+      <Link href={localePath(locale, LEGAL_PATHS.privacy)} className={link}>
+        {labels.privacy}
+      </Link>
+      {after}
     </>
   );
 }

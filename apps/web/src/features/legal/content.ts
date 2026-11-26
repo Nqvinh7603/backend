@@ -1,0 +1,304 @@
+import { profile } from "@/features/about/profile";
+import type { Locale } from "@/lib/i18n";
+
+// Điều khoản sử dụng và Quyền riêng tư, viết theo đúng những gì code đang làm (apps/api, apps/web).
+// Đổi cách thu, lưu hay xoá dữ liệu (bảng mới, cookie mới, thời hạn mới) thì sửa trang này và ngày cập nhật cùng lúc.
+// Markdown được dựng bằng renderMarkdown (cùng prose với bài viết) ở route.
+
+export type LegalKind = "terms" | "privacy";
+export type LegalDoc = { title: string; lead: string; updated: string; body: string };
+
+export const LEGAL_PATHS: Record<LegalKind, string> = { terms: "/terms/", privacy: "/privacy/" };
+// Địa chỉ liên hệ công khai ở trang Về tác giả: xin xoá tài khoản, bản sao dữ liệu, câu hỏi về điều khoản.
+export const CONTACT_EMAIL = profile.links.email;
+
+const UPDATED = { vi: "Cập nhật: 26/11/2026", en: "Updated: 26 November 2026" };
+
+const privacyVi = `
+## Ai vận hành site
+
+Sổ ôn Backend (backend.vinhnq.com) là site ôn phỏng vấn Java backend, miễn phí, do một cá nhân là Nguyễn Quang Vinh vận hành tại Việt Nam. Câu hỏi về dữ liệu của bạn, gửi tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
+
+## Khi bạn chỉ đọc
+
+- Đọc bài viết, thư viện và trang tác giả không cần tài khoản.
+- Site không dùng công cụ phân tích hay thống kê lượt xem, không quảng cáo, không gắn mã theo dõi của bên thứ ba.
+- Tiến độ (bài đã đọc, thẻ ôn, mục đã lưu…) nằm trong trình duyệt của bạn, ở localStorage với khoá \`vinhnq-progress\`. Khi chưa đăng nhập, dữ liệu này không rời máy bạn.
+- Để chống lạm dụng, máy chủ đếm số trang mỗi địa chỉ IP xem trong 10 phút. Bộ đếm chỉ nằm trong bộ nhớ, không ghi xuống đĩa.
+
+## Khi bạn tạo tài khoản
+
+- **Đăng nhập Google:** site nhận từ Google mã định danh tài khoản, email, tên và địa chỉ ảnh đại diện. Site không đọc Gmail, Drive hay danh bạ của bạn.
+- **Email và mật khẩu:** site lưu email, họ tên và mật khẩu đã băm bằng bcrypt. Không ai, kể cả người vận hành, đọc được mật khẩu gốc.
+- Kèm theo tài khoản: thời điểm tạo, lần đăng nhập gần nhất, vai trò, trạng thái (đang dùng hay bị khoá), ngôn ngữ và lựa chọn nhận email bài mới.
+
+Dữ liệu này chỉ dùng để đăng nhập, lưu tiến độ và gửi những email nói ở dưới. Site không bán, không cho thuê, không chia sẻ dữ liệu của bạn để quảng cáo.
+
+## Tiến độ học
+
+Khi bạn đăng nhập, dữ liệu trong \`vinhnq-progress\` được đồng bộ lên máy chủ để học tiếp trên máy khác: bài đã đọc và đọc tới đâu, lịch ôn thẻ, câu phỏng vấn đã học, điểm tự chấm khi phỏng vấn thử, bước bài tập đã tick, mục đã lưu, kế hoạch học và số việc đã làm mỗi ngày.
+
+## Cookie và bộ nhớ trình duyệt
+
+Site chỉ dùng cookie cần cho đăng nhập và bảo mật, không dùng cookie quảng cáo.
+
+| Tên | Để làm gì |
+| --- | --- |
+| \`SESSION\` | Giữ bạn đăng nhập. HttpOnly, nên mã JavaScript không đọc được. Phiên hết hạn sau 30 ngày không dùng. |
+| \`XSRF-TOKEN\` | Chống giả mạo yêu cầu (CSRF) khi bạn gửi form. |
+| \`sob_next\` | Nhớ trang bạn định mở trước khi đi đăng nhập Google, tự hết hạn sau 10 phút. |
+| localStorage \`vinhnq-progress\` | Tiến độ học. |
+| localStorage \`book-reading\` | Chương sách đang đọc dở và vị trí cuộn. |
+| localStorage \`theme\`, \`sidebar\` | Giao diện sáng hay tối, menu bên đang thu gọn hay mở. |
+
+Cloudflare, nơi mọi lượt truy cập đi qua, có thể đặt thêm cookie kỹ thuật của họ để chống bot.
+
+## Email
+
+- **Thư về tài khoản:** xác nhận email, đặt lại mật khẩu, lời mời tham gia. Những thư này luôn được gửi khi bạn yêu cầu.
+- **Thư báo bài mới:** chỉ khi bạn tự bật (ô này luôn để trống sẵn). Mỗi thư có link hủy nhận, và hỗ trợ hủy một chạm theo chuẩn RFC 8058 ngay trong ứng dụng email. Bạn cũng tắt được ở trang [Tiến độ](/me/).
+- Thư đi qua máy chủ gửi thư của Gmail (Google). Bản sao mỗi thư nằm trong hàng đợi gửi 30 ngày rồi bị xoá.
+
+## Đóng góp
+
+Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng tài khoản của bạn. Câu hỏi được duyệt sẽ hiện công khai dưới bài, kèm tên bạn.
+
+## Máy chủ và bên thứ ba
+
+- Site chạy trên một máy chủ ảo (VPS): Next.js, Spring Boot và cơ sở dữ liệu PostgreSQL. Máy chủ không mở cổng ra Internet, mà nhận truy cập qua Cloudflare Tunnel.
+- **Cloudflare** đứng trước site (CDN, chống tấn công), nên xử lý địa chỉ IP và thông tin của mọi lượt truy cập theo chính sách của Cloudflare.
+- **Google** xử lý việc đăng nhập Google và gửi email. Ảnh đại diện Google của bạn được tải thẳng từ máy chủ của Google.
+
+## Lưu bao lâu
+
+- Tài khoản, tiến độ và đóng góp: tới khi bạn xin xoá.
+- Phiên đăng nhập: hết hạn sau 30 ngày không dùng.
+- Lượt đăng nhập bằng mật khẩu (email, địa chỉ IP, đúng hay sai): xoá sau 1 ngày. Dùng để chặn đoán mật khẩu.
+- Mã trong link xác nhận và đặt lại mật khẩu: chỉ lưu dạng băm, xoá 7 ngày sau khi hết hạn.
+- Thư đã gửi: 30 ngày.
+- Thao tác quản trị (đổi vai trò, khoá tài khoản, duyệt đóng góp…) được ghi nhật ký để kiểm tra lại khi cần.
+
+## Quyền của bạn
+
+- **Xem và mang đi:** tiến độ nằm sẵn trong trình duyệt của bạn. Muốn bản sao mọi dữ liệu site giữ về bạn, gửi email cho người vận hành.
+- **Sửa:** bật hay tắt email bài mới ở trang [Tiến độ](/me/). Muốn đổi tên hay email, gửi email cho người vận hành.
+- **Xoá tài khoản:** site chưa có nút tự xoá. Gửi email từ chính địa chỉ của tài khoản tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}): tài khoản sẽ bị xoá cùng tiến độ, đóng góp và phiên đăng nhập. Tiến độ trong trình duyệt thì bạn tự xoá bằng cách xoá dữ liệu site.
+- Bạn có thể rút lại sự đồng ý bất cứ lúc nào bằng cách hủy nhận email hoặc xin xoá tài khoản.
+
+## Luật áp dụng
+
+Site xử lý dữ liệu cá nhân theo pháp luật Việt Nam về bảo vệ dữ liệu cá nhân, trong đó có Nghị định 13/2023/NĐ-CP. Đây là site cá nhân nhỏ, trang này mô tả đúng những gì site đang làm, không phải tư vấn pháp lý.
+
+## Thay đổi
+
+Khi cách xử lý dữ liệu thay đổi, trang này và ngày cập nhật ở trên đổi theo. Xem thêm [Điều khoản sử dụng](/terms/).
+`;
+
+const privacyEn = `
+## Who runs this site
+
+Sổ ôn Backend (backend.vinhnq.com) is a free Java backend interview-prep site run by one person, Nguyen Quang Vinh, in Vietnam. Send questions about your data to [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}).
+
+## When you only read
+
+- Posts, the library and the author page need no account.
+- The site uses no analytics or page-view tracking, no ads and no third-party tracking code.
+- Your progress (posts read, review cards, saved items…) lives in your browser, in localStorage under the key \`vinhnq-progress\`. While you are signed out, it never leaves your device.
+- To prevent abuse, the server counts how many pages each IP address views in a 10-minute window. The counter lives in memory only and is never written to disk.
+
+## When you create an account
+
+- **Sign in with Google:** the site receives your Google account ID, email, name and profile picture URL. It cannot read your Gmail, Drive or contacts.
+- **Email and password:** the site stores your email, name and a bcrypt hash of your password. Nobody, the operator included, can read the original password.
+- Alongside the account: when it was created, your last sign-in, your role, its status (active or disabled), your language and whether you want new-post emails.
+
+This data is used only to sign you in, save your progress and send the emails below. It is never sold, rented or shared for advertising.
+
+## Learning progress
+
+When you are signed in, the data in \`vinhnq-progress\` syncs to the server so you can continue on another device: posts read and how far, the review-card schedule, interview questions learned, self-scores from mock interviews, exercise steps ticked, saved items, your study plan and a daily activity count.
+
+## Cookies and browser storage
+
+The site only uses cookies needed for signing in and security, no advertising cookies.
+
+| Name | What it is for |
+| --- | --- |
+| \`SESSION\` | Keeps you signed in. HttpOnly, so JavaScript cannot read it. The session ends after 30 days without use. |
+| \`XSRF-TOKEN\` | Protects forms against cross-site request forgery (CSRF). |
+| \`sob_next\` | Remembers the page you were opening before signing in with Google; expires after 10 minutes. |
+| localStorage \`vinhnq-progress\` | Learning progress. |
+| localStorage \`book-reading\` | The book chapter you are reading and your scroll position. |
+| localStorage \`theme\`, \`sidebar\` | Light or dark theme, and whether the side menu is collapsed. |
+
+Cloudflare, which every request passes through, may set its own technical cookies to fight bots.
+
+## Email
+
+- **Account emails:** email confirmation, password reset and invitations. These are sent whenever you ask for them.
+- **New-post emails:** only if you opt in (the box is always unticked). Every email has an unsubscribe link and supports RFC 8058 one-click unsubscribe from your mail app. You can also turn it off on the [Progress](/en/me/) page.
+- Mail goes out through Gmail's mail servers (Google). A copy of each email stays in the send queue for 30 days, then is deleted.
+
+## Contributions
+
+Feedback and questions you suggest at the end of a post are stored with your account. Accepted questions are shown publicly under the post, with your name.
+
+## Hosting and third parties
+
+- The site runs on one virtual private server (VPS): Next.js, Spring Boot and a PostgreSQL database. The server opens no ports to the Internet; traffic reaches it through a Cloudflare Tunnel.
+- **Cloudflare** sits in front of the site (CDN, attack protection), so it processes the IP address and request details of every visit under Cloudflare's own policies.
+- **Google** handles Google sign-in and sends email. Your Google profile picture loads directly from Google's servers.
+
+## How long data is kept
+
+- Account, progress and contributions: until you ask for deletion.
+- Sign-in sessions: end after 30 days without use.
+- Password sign-in attempts (email, IP address, success or failure): deleted after 1 day. They are used to block password guessing.
+- Codes in confirmation and password-reset links: stored only as hashes, deleted 7 days after they expire.
+- Sent emails: 30 days.
+- Admin actions (role changes, disabling accounts, reviewing contributions…) are logged so they can be checked later.
+
+## Your rights
+
+- **See and take your data:** your progress is already in your browser. For a copy of everything the site holds about you, email the operator.
+- **Correct it:** turn new-post emails on or off on the [Progress](/en/me/) page. To change your name or email, email the operator.
+- **Delete your account:** there is no self-service delete button yet. Email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) from the account's own address: the account is deleted together with its progress, contributions and sessions. Progress kept in your browser you can clear yourself by clearing the site's data.
+- You can withdraw consent at any time by unsubscribing or asking for your account to be deleted.
+
+## Applicable law
+
+The site handles personal data under Vietnamese personal data protection law, including Decree 13/2023/ND-CP. This is a small personal site; this page describes what the site actually does and is not legal advice.
+
+## Changes
+
+When the way data is handled changes, this page and the date above change with it. See also the [Terms of use](/en/terms/).
+`;
+
+const termsVi = `
+## Site này là gì
+
+Sổ ôn Backend là site cá nhân, miễn phí, giúp ôn phỏng vấn Java backend: bài viết, lộ trình, câu hỏi phỏng vấn, mô phỏng hệ thống và bài tập. Site do Nguyễn Quang Vinh vận hành. Khi dùng site, bạn đồng ý với các điều dưới đây.
+
+## Tài khoản
+
+- Phần đọc mở cho mọi người; lộ trình, phỏng vấn, mô phỏng và bài tập cần đăng nhập (miễn phí).
+- Mỗi người một tài khoản, dùng email thật của bạn. Giữ mật khẩu cho riêng mình.
+- Có lúc site chỉ nhận người được mời.
+- Người vận hành có thể khoá tài khoản dùng site sai mục đích (xem dưới).
+
+## Dùng site cho đúng
+
+- Không tấn công, dò lỗ hổng hay làm quá tải site.
+- Không tải hàng loạt nội dung bằng công cụ tự động. Site giới hạn số trang khách xem trong một khoảng thời gian.
+- Không gửi đóng góp rác, quảng cáo, hoặc nội dung vi phạm pháp luật hay quyền của người khác.
+
+## Bản quyền nội dung
+
+- Bài viết, câu hỏi và đáp án, sơ đồ, mô phỏng và bài tập trên site thuộc bản quyền tác giả.
+- Khi trích dẫn, xin ghi nguồn kèm liên kết tới trang gốc. Không chép lại toàn bộ hay phần lớn nội dung để đăng nơi khác hoặc bán.
+- Đoạn code trong bài, bạn dùng thoải mái để học và làm bài tập.
+- Tên và logo công nghệ (Java, Spring, Kafka…) thuộc chủ sở hữu của chúng.
+
+## Đóng góp của bạn
+
+Bạn giữ quyền với góp ý và câu hỏi mình gửi. Khi gửi, bạn cho phép site hiển thị công khai câu hỏi được duyệt dưới bài, kèm tên bạn. Người vận hành có quyền không duyệt hoặc gỡ bất kỳ đóng góp nào.
+
+## Không bảo đảm
+
+- Nội dung viết để học, dựa trên kinh nghiệm và tài liệu của tác giả. Nội dung có thể sai, thiếu, hoặc lỗi thời khi thư viện và phiên bản thay đổi.
+- Site không bảo đảm bạn đậu phỏng vấn. Hãy tự kiểm tra trước khi đưa code hay cấu hình vào hệ thống thật.
+- Site có thể tạm dừng, thay đổi hoặc ngừng hẳn mà không báo trước. Trong phạm vi pháp luật cho phép, người vận hành không chịu trách nhiệm cho thiệt hại phát sinh từ việc dùng site.
+
+## Liên kết ngoài
+
+Bài viết có link tới site khác. Site không kiểm soát và không chịu trách nhiệm cho nội dung ở đó.
+
+## Ngừng dùng
+
+Bạn ngừng dùng site bất cứ lúc nào, và có thể xin xoá tài khoản như ở trang [Quyền riêng tư](/privacy/).
+
+## Luật áp dụng và thay đổi
+
+Điều khoản này theo pháp luật Việt Nam. Khi điều khoản thay đổi, ngày cập nhật ở trên đổi theo; tiếp tục dùng site nghĩa là bạn đồng ý với bản mới.
+
+## Liên hệ
+
+[${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL})
+`;
+
+const termsEn = `
+## What this site is
+
+Sổ ôn Backend is a free, personal site for Java backend interview prep: posts, a roadmap, interview questions, system simulations and exercises. It is run by Nguyen Quang Vinh. By using the site, you agree to the terms below.
+
+## Accounts
+
+- Reading is open to everyone; the roadmap, interview practice, simulations and exercises need a (free) account.
+- One account per person, with your real email. Keep your password to yourself.
+- At times the site only accepts invited people.
+- The operator may disable accounts that misuse the site (see below).
+
+## Fair use
+
+- Do not attack, probe for vulnerabilities or overload the site.
+- Do not bulk-download content with automated tools. The site limits how many pages guests can view in a period of time.
+- Do not send spam, ads, or content that breaks the law or other people's rights as contributions.
+
+## Content copyright
+
+- Posts, questions and answers, diagrams, simulations and exercises on the site are the author's copyright.
+- When quoting, please credit and link to the original page. Do not republish or sell all or most of the content elsewhere.
+- Code snippets in posts are yours to use freely for learning and exercises.
+- Technology names and logos (Java, Spring, Kafka…) belong to their owners.
+
+## Your contributions
+
+You keep the rights to the feedback and questions you send. By sending them, you let the site show accepted questions publicly under the post, with your name. The operator may decline or remove any contribution.
+
+## No warranty
+
+- Content is written for learning, from the author's experience and sources. It can be wrong, incomplete or out of date as libraries and versions change.
+- The site does not guarantee that you will pass an interview. Check things yourself before putting code or configuration into a real system.
+- The site may pause, change or shut down without notice. To the extent the law allows, the operator is not liable for damage arising from using the site.
+
+## External links
+
+Posts link to other sites. This site does not control and is not responsible for their content.
+
+## Stopping
+
+You can stop using the site at any time, and ask for your account to be deleted as described on the [Privacy policy](/en/privacy/) page.
+
+## Governing law and changes
+
+These terms are governed by Vietnamese law. When they change, the date above changes too; continuing to use the site means you accept the new version.
+
+## Contact
+
+[${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL})
+`;
+
+const docs: Record<Locale, Record<LegalKind, LegalDoc>> = {
+  vi: {
+    terms: { title: "Điều khoản sử dụng", lead: "Những điều cần biết khi dùng site và tài khoản.", updated: UPDATED.vi, body: termsVi },
+    privacy: { title: "Quyền riêng tư", lead: "Site lưu gì về bạn, để làm gì, giữ bao lâu và cách xin xoá.", updated: UPDATED.vi, body: privacyVi },
+  },
+  en: {
+    terms: { title: "Terms of use", lead: "What to know when using the site and your account.", updated: UPDATED.en, body: termsEn },
+    privacy: { title: "Privacy policy", lead: "What the site stores about you, why, for how long, and how to have it deleted.", updated: UPDATED.en, body: privacyEn },
+  },
+};
+
+export function legalDoc(locale: Locale, kind: LegalKind): LegalDoc {
+  return docs[locale][kind];
+}
+
+// Nhãn ngắn cho link ở chân trang và dòng nhỏ ở màn đăng nhập / đăng ký.
+const labels = {
+  vi: { nav: "Pháp lý", terms: "Điều khoản", privacy: "Quyền riêng tư", consent: ["Khi tạo tài khoản, bạn đồng ý với ", " và ", "."] },
+  en: { nav: "Legal", terms: "Terms", privacy: "Privacy", consent: ["By creating an account, you agree to the ", " and ", "."] },
+} satisfies Record<Locale, { nav: string; terms: string; privacy: string; consent: [string, string, string] }>;
+
+export function legalLabels(locale: Locale) {
+  return labels[locale];
+}

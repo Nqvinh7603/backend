@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AuthError } from "@/features/auth/auth-error";
-import { AuthScreen, SwitchLink } from "@/features/auth/auth-screen";
+import { AuthScreen, LegalNote, SwitchLink } from "@/features/auth/auth-screen";
 import { LockedNotice } from "@/features/auth/locked-notice";
 import { LoginForm } from "@/features/auth/login-form";
 import { authStrings } from "@/features/auth/strings";
@@ -23,7 +23,7 @@ export default async function LoginPage({ params }: PageProps<"/[lang]/login">) 
       title={text.login.title}
       lead={text.login.lead}
       footer={<SwitchLink text={text.login.switchText} link={text.login.switchLink} href={localePath(lang, "/signup/")} />}
-      note={text.terms}
+      note={<LegalNote locale={lang} />}
     >
       <Suspense>
         <div className="mb-6 flex flex-col gap-4 empty:hidden">
