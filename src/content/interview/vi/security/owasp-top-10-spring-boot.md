@@ -10,24 +10,24 @@ related: [idor-object-level-authorization, sql-injection-prevention-java, xss-vs
 
 ## Trả lời ngắn
 
-OWASP Top 10 là danh sách các nhóm rủi ro web phổ biến nhất, không phải checklist đầy đủ. Bản 2021 đứng đầu là Broken Access Control, tiếp theo Cryptographic Failures, Injection, Insecure Design, Security Misconfiguration, Vulnerable Components, Authentication Failures, Integrity Failures, Logging Failures và SSRF. Trong Spring Boot, mỗi mục ánh xạ vào một thói quen cụ thể: kiểm ownership, parameterized query, cấu hình Actuator, quét dependency.
+OWASP Top 10 là danh sách các nhóm rủi ro web phổ biến nhất, không phải checklist đầy đủ. Bản hiện hành là **2025** (thay bản 2021): Broken Access Control vẫn đứng đầu, tiếp theo Security Misconfiguration, Software Supply Chain Failures, Cryptographic Failures, Injection, Insecure Design, Authentication Failures, Software or Data Integrity Failures, Security Logging and Alerting Failures và mục mới Mishandling of Exceptional Conditions. Trong Spring Boot, mỗi mục ánh xạ vào một thói quen cụ thể: kiểm ownership, parameterized query, cấu hình Actuator, quét dependency.
 
 ## Giải thích sâu
 
-| 2021 | Áp dụng trong Spring Boot |
+| 2025 (vị trí 2021) | Áp dụng trong Spring Boot |
 |---|---|
-| A01 Broken Access Control | Deny-by-default, `@PreAuthorize`, kiểm owner trong query (IDOR) |
-| A02 Cryptographic Failures | TLS, Argon2/bcrypt, AES-GCM, secret trong Vault/KMS |
-| A03 Injection | `PreparedStatement`, JPA parameter, whitelist `ORDER BY`; XSS nằm ở đây |
-| A04 Insecure Design | Threat modeling, rate limit luồng nhạy cảm (OTP, reset password) |
-| A05 Misconfiguration | Chỉ expose `health`, `info` của Actuator; tắt stack trace trong lỗi; CORS whitelist |
-| A06 Vulnerable Components | Dependabot/Renovate, OWASP Dependency-Check, SBOM |
-| A07 Authentication Failures | MFA, khoá theo số lần sai, session fixation, JWT validation đúng |
-| A08 Integrity Failures | Không deserialize dữ liệu không tin cậy; ký artifact, pin CI action |
-| A09 Logging Failures | Log sự kiện đăng nhập/từ chối quyền, không log token/PII, có alert |
-| A10 SSRF | Kiểm URL do user cung cấp |
+| A01 Broken Access Control (A01; gộp SSRF, trước là A10) | Deny-by-default, `@PreAuthorize`, kiểm owner trong query (IDOR), kiểm URL do user cung cấp |
+| A02 Security Misconfiguration (A05) | Chỉ expose `health`, `info` của Actuator; tắt stack trace trong lỗi; CORS whitelist |
+| A03 Software Supply Chain Failures (mở rộng A06 Vulnerable Components) | Dependabot/Renovate, OWASP Dependency-Check, SBOM, pin CI action |
+| A04 Cryptographic Failures (A02) | TLS, Argon2/bcrypt, AES-GCM, secret trong Vault/KMS |
+| A05 Injection (A03) | `PreparedStatement`, JPA parameter, whitelist `ORDER BY`; XSS nằm ở đây |
+| A06 Insecure Design (A04) | Threat modeling, rate limit luồng nhạy cảm (OTP, reset password) |
+| A07 Authentication Failures (A07) | MFA, khoá theo số lần sai, session fixation, JWT validation đúng |
+| A08 Software or Data Integrity Failures (A08) | Không deserialize dữ liệu không tin cậy; ký artifact |
+| A09 Security Logging and Alerting Failures (A09) | Log sự kiện đăng nhập/từ chối quyền, không log token/PII, có alert |
+| A10 Mishandling of Exceptional Conditions (mới) | Lỗi thì đóng (fail closed): exception trong bước kiểm quyền không được cho request đi tiếp; handler lỗi chung không lộ chi tiết |
 
-Bản 2025 sắp xếp lại: Security Misconfiguration lên #2, thêm Software Supply Chain Failures và Mishandling of Exceptional Conditions; SSRF gộp vào Broken Access Control.
+So với 2021: Security Misconfiguration lên #2, thêm Software Supply Chain Failures và Mishandling of Exceptional Conditions; SSRF gộp vào Broken Access Control. Nguồn: [top10.owasp.org/2025](https://top10.owasp.org/2025).
 
 ### SSRF
 
@@ -39,7 +39,7 @@ Không giải ở tầng ứng dụng một mình: CDN/WAF lớp 3–7, rate lim
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
-- Nối tiếp: "Mục nào hay gặp nhất trong dự án thật?" → A01 (IDOR) và A05 (Actuator, CORS, secret trong repo).
+- Nối tiếp: "Mục nào hay gặp nhất trong dự án thật?" → A01 (IDOR) và A02 (Actuator, CORS, secret trong repo).
 - Ý ghi điểm: gắn từng mục với công cụ trong pipeline — SAST, DAST (ZAP), SCA — thay vì chỉ đọc danh sách.
-- Nhắc OWASP API Security Top 10 (BOLA, mass assignment) sát với backend REST hơn.
+- Nhắc OWASP API Security Top 10 (BOLA, mass assignment) sát với backend REST hơn; app có gọi LLM thì có thêm OWASP Top 10 for LLM Applications (đứng đầu là prompt injection).
 - **Hiểu lầm thường gặp:** "Qua hết OWASP Top 10 là an toàn" — nó là mức tối thiểu để nhận thức, không phải tiêu chuẩn kiểm định (dùng ASVS cho việc đó).

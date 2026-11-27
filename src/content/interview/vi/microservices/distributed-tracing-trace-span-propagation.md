@@ -25,7 +25,7 @@ traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 
 ### OpenTelemetry Java agent và Collector
 
-- Agent chèn bytecode lúc load class, tự tạo span cho Spring MVC, JDBC, Kafka, HTTP client; tự propagate qua header và executor; đưa `trace_id` vào MDC; export qua OTLP. Cấu hình bằng `OTEL_*`. Đổi lại: khởi động chậm hơn, không chạy với native image (dùng Micrometer Tracing hoặc starter).
+- Agent chèn bytecode lúc load class, tự tạo span cho Spring MVC, JDBC, Kafka, HTTP client; tự propagate qua header và executor; đưa `trace_id` vào MDC; export qua OTLP. Cấu hình bằng `OTEL_*`. Đổi lại: khởi động chậm hơn, không chạy với native image (dùng starter của OTel, hoặc `spring-boot-starter-opentelemetry` của Spring Boot 4; chỉ chọn một cách).
 - Collector nhận dữ liệu, lo batch, retry, lọc dữ liệu nhạy cảm, sampling, định tuyến tới một hay nhiều backend; đổi backend không cần deploy lại service.
 
 ### Từ báo lỗi của người dùng tới nguyên nhân

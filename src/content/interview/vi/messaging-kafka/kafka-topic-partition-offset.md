@@ -39,5 +39,5 @@ Consumer chưa đọc mà message đã hết retention thì mất; khi đó `aut
 
 - Hỏi tiếp: replay dữ liệu thế nào? Reset offset của group (`kafka-consumer-groups --reset-offsets --to-datetime`).
 - Ý Senior: retention nên đủ dài để bù sự cố consumer dài nhất có thể (ví dụ một kỳ nghỉ cuối tuần).
-- Kafka 3.6+ có tiered storage để giữ lâu trên object storage.
+- Tiered storage (early access từ Kafka 3.6, sẵn sàng cho production từ 3.9) giữ dữ liệu lâu trên object storage.
 - **Hiểu lầm thường gặp:** Kafka xoá message khi consumer đã đọc như một queue. Đọc không làm thay đổi log.

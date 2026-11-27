@@ -30,7 +30,7 @@ The 5-second figure is a strong hint: it is usually a default timeout (connect t
 | Cost | Low (aggregated) | Medium (needs sampling) | High (per line) |
 | Alerting | Primary | Rare | Limited |
 
-Link all three with the traceId and exemplars (metric points tagged with a sample traceId), and use OpenTelemetry as the common collection standard. Spring Boot 3: Micrometer for metrics and tracing, exported via OTLP.
+Link all three with the traceId and exemplars (metric points tagged with a sample traceId), and use OpenTelemetry as the common collection standard. Spring Boot 3 and 4: Micrometer for metrics and tracing, exported via OTLP; Spring Boot 4 bundles it as `spring-boot-starter-opentelemetry`.
 
 ## Tips & follow-ups
 

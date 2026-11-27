@@ -17,7 +17,7 @@ Secret không bao giờ nằm trong code hay image. Trong pipeline: lưu theo en
 ### Pipeline và supply chain
 
 - **OIDC:** job xin token có chữ ký từ GitHub, cloud đổi lấy credential sống vài phút, giới hạn theo repo/branch/environment. Không còn access key để lộ.
-- **Action bên thứ ba:** pin theo commit SHA chứ không theo tag (tag bị dời được, như vụ `tj-actions/changed-files` năm 2025), đặt `permissions:` tối thiểu (`contents: read`), không truyền secret vào job chạy code từ PR fork, tách job build (không secret) và job deploy (có secret, cần duyệt).
+- **Action bên thứ ba:** pin theo commit SHA chứ không theo tag (tag bị dời được, như vụ `tj-actions/changed-files` năm 2025 và `aquasecurity/trivy-action` tháng 3/2026, khi 76 trên 77 tag bị dời sang mã đánh cắp secret), đặt `permissions:` tối thiểu (`contents: read`), không truyền secret vào job chạy code từ PR fork, tách job build (không secret) và job deploy (có secret, cần duyệt).
 - Secret bị mask trong log nhưng mask không chống được code độc cố ý gửi ra ngoài.
 
 ### Vì sao Kubernetes Secret chưa đủ

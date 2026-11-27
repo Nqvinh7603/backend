@@ -10,7 +10,7 @@ related: [logging-levels-stdout-structured, centralized-logging-elk-architecture
 
 ## Trả lời ngắn
 
-Đặt traceId vào MDC (Mapped Diagnostic Context, lưu theo thread) ở đầu request và in nó trong pattern hoặc JSON log. Spring Boot 3 với Micrometer Tracing làm sẵn: lấy hoặc sinh trace context theo chuẩn W3C `traceparent`, đưa `traceId`/`spanId` vào MDC và lan truyền qua `RestClient`, `WebClient`, Kafka. Vì MDC gắn với thread, khi sang thread khác (`@Async`, executor) phải dùng `TaskDecorator` hoặc context propagation để copy context.
+Đặt traceId vào MDC (Mapped Diagnostic Context, lưu theo thread) ở đầu request và in nó trong pattern hoặc JSON log. Spring Boot 3 (Actuator + Micrometer Tracing) và Spring Boot 4 (`spring-boot-starter-opentelemetry`) làm sẵn: lấy hoặc sinh trace context theo chuẩn W3C `traceparent`, đưa `traceId`/`spanId` vào MDC và lan truyền qua `RestClient`, `WebClient`, Kafka. Vì MDC gắn với thread, khi sang thread khác (`@Async`, executor) phải dùng `TaskDecorator` hoặc context propagation để copy context.
 
 ## Giải thích sâu
 

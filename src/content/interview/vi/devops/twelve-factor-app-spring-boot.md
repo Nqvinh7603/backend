@@ -32,5 +32,6 @@ DB, Redis, Kafka gắn vào qua URL và có thể chậm hay chết bất kỳ l
 
 - Hỏi tiếp: "Thêm `@Scheduled` vào service 6 replica thì sao?" — job chạy 6 lần; dùng ShedLock, Kubernetes CronJob hoặc worker riêng, và job phải idempotent.
 - Ý ghi điểm khi được hỏi phần lỗi thời: config nay gồm cả secret mount file và secret manager có xoay vòng; "log là stream" mở rộng thành telemetry (log, metric, trace); thiếu health check, bảo mật giữa service, API contract.
+- Yếu tố nào còn đáng nói năm 2026: Kubernetes gần như lo sẵn II, VII, VIII và một nửa V (image, Service, Deployment/HPA, rollout undo); config và secret (III), không trạng thái (VI), tắt êm (IX), log ra stdout (XI) vẫn là việc của ứng dụng. Heroku mở mã nguồn 12-factor tháng 11/2024, cộng đồng viết lại vài trang yếu tố trong 2025, nhưng vẫn là 12 yếu tố.
 - Factor "disposability" nối thẳng tới graceful shutdown và probe trên Kubernetes.
 - **Hiểu lầm thường gặp:** 12-factor là chuyện của Heroku, không liên quan Kubernetes; thực tế Kubernetes giả định đúng các nguyên tắc này.

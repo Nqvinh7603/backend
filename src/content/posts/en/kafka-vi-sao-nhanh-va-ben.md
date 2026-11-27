@@ -1,6 +1,6 @@
 ---
 title: "Why Kafka is fast and durable: the log, zero-copy, batching and replication"
-description: "Kafka isn't 'fast' in the low-latency sense; it's built for throughput: an append-only log with sequential I/O, zero-copy, writes to the page cache without fsync, cheap consumers thanks to offsets, client-side batching and compression, partitions and consumer groups. Then durability: replication, ISR, the high watermark, acks, min.insync.replicas and unclean leader election."
+description: "Kafka isn't 'fast' in the low-latency sense; it's built for throughput: an append-only log with sequential I/O, zero-copy, writes to the page cache without fsync, cheap consumers thanks to offsets, client-side batching and compression, partitions and consumer groups. Then durability: replication, ISR, the high watermark, acks, min.insync.replicas, unclean leader election and ELR on Kafka 4.x (KRaft only); plus how to review producer config an AI wrote."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -11,17 +11,22 @@ tags: [kafka, zero-copy, replication, in-sync-replicas, partitioning, consumer-g
 
 > **Kafka and message brokers** series: [1. Message brokers: four problems with request-response and how to choose a broker](/en/posts/message-broker-va-cach-chon) · **2. Why Kafka is fast and durable: the log, zero-copy, batching and replication** · [3. Tuning Kafka for your goal: throughput, latency, durability, availability](/en/posts/cau-hinh-kafka-theo-muc-tieu)
 
-"Kafka is fast" means **very high throughput** (hundreds of MB/s per broker), not the lowest latency. This post walks through the design decisions behind that number, then the part that often gets skipped: **why Kafka is durable**. Read [post 1 on message brokers](/en/posts/message-broker-va-cach-chon) first.
-
 :::summary
+```mermaid
+flowchart LR
+  P["Producer: batch, compress, key"] --> L["Leader: append to page cache"]
+  L --> F["Followers pull: ISR"]
+  F --> HW["High watermark moves, ACK"]
+  L -->|"sendfile"| C["Consumers read by offset"]
+```
+
 - Kafka trades a few ms of latency for throughput: it batches, waits `linger.ms`, compresses whole batches.
 - Brokers are fast thanks to an append-only log, zero-copy `sendfile`, page-cache writes without fsync, offsets only.
-- The partition is the unit of parallelism; ordering holds **only within a partition**, same key same partition.
-- Adding partitions moves keys (per-key ordering breaks), and you can't shrink back.
+- The partition is the unit of parallelism; ordering holds **only within a partition**; adding partitions moves keys, and you can't shrink.
 - Durability comes from replication: `replication.factor=3` + `min.insync.replicas=2` + `acks=all` on **every** producer.
 - Trap #1: `acks=1` ignores `min.insync.replicas`; with too small an ISR the app only sees `TimeoutException`.
 
-**Picture it:** an append-only notebook copied into three rooms; readers only remember their page, and if one room burns two copies remain.
+**Read on if:** you have to explain "no fsync, so why is it durable?", pick a partition count, or review producer config an AI wrote for a money flow.
 :::
 
 ::::sheet
@@ -137,18 +142,13 @@ Killing only (step 3) lost nothing for either `acks`: followers on the same mach
 - Another run gave 23,618 records/s for the first row: how do you measure so you can trust it?
 ::::
 
-The experiments here ran on a 3-broker KRaft cluster (Confluent Platform 7.5, i.e. Kafka 3.5) with the Java client `kafka-clients` 4.1.
+## 1. The real problem
 
-## 1. Kafka in one picture
+An `acks=1` producer sends 300,000 messages at 20,000/s; both followers fall 3 seconds behind, then the leader is killed. Reading the topic back: **60,640 acknowledged messages are gone**, and the producer reported no error. The same scenario with `acks=all`: 0 lost.
 
-**Key idea:** a topic splits into partitions; each partition is an append-only log copied to several brokers; consumers only remember an offset.
+## 2. Why Kafka is fast and still durable
 
-| Concept | What it is |
-| --- | --- |
-| **Partition** | An **append-only log** of one **topic**; every record has an increasing **offset** |
-| **Replication** | The **leader** takes writes and serves reads; **followers** pull from the leader |
-| **Producer** / **consumer group** | Producers pick the partition; consumers in a group split partitions and track their own offsets |
-| **KRaft** | A **controller quorum** manages metadata with Raft; Kafka 4.0 dropped ZooKeeper entirely |
+**Key idea:** the broker does as little as possible (append, bytes straight to the network, no fsync); durability doesn't come from the disk but from copying a record to several machines before the ack.
 
 ```mermaid
 flowchart LR
@@ -165,27 +165,34 @@ flowchart LR
   P2 --> C2[Consumer 2, group G]
 ```
 
-::::deep[Topics, offsets and how records get cleaned up]
+| Design decision | What you get | What it costs |
+| --- | --- | --- |
+| Append-only log, sequential I/O | The disk stops being the bottleneck | No editing or deleting single records |
+| Zero-copy `sendfile` | No copy through user space | Lost with TLS or broker-side recompression |
+| Page-cache writes, no fsync | The ack doesn't wait for the disk | A single broker losing power loses data |
+| Client-side batching, compression | Fewer requests, less bandwidth | A few ms of extra latency |
+| Replication, ISR, `acks=all` | Losing a machine loses no records | Too few replicas stops writes |
+
+"Kafka is fast" means **very high throughput** (hundreds of MB/s per broker), not the lowest latency. The ideas aren't Kafka-only: Pulsar, Redpanda and NATS JetStream also build on an append-only log copied to several nodes. Read [post 1 on message brokers](/en/posts/message-broker-va-cach-chon) first.
+
+::::deep[Kafka in one picture: partitions, replication, KRaft, how records get cleaned up]
+| Concept | What it is |
+| --- | --- |
+| **Partition** | An **append-only log** of one **topic**; every record has an increasing **offset** |
+| **Replication** | The **leader** takes writes and serves reads; **followers** pull from the leader |
+| **Producer** / **consumer group** | Producers pick the partition; consumers in a group split partitions and track their own offsets |
+| **KRaft** | A **controller quorum** manages metadata with Raft; Kafka 4.0 dropped ZooKeeper entirely |
+
 - A topic is a named stream of events; the offset is an increasing sequence number within the partition. Each partition has copies on several **brokers**.
 - Records are never modified and never deleted on read; they're only cleaned up by retention (time, size) or compaction (keep the latest record per key).
 - The metadata the controller manages covers topics, partitions, leaders and the ISR.
+- Since Kafka 4.0 there's only KRaft: no ZooKeeper mode, and old clusters must migrate to KRaft on 3.x before upgrading. The controller quorum can add and remove nodes while running (dynamic quorum, KIP-853, since 3.9).
+- Kafka optimises for throughput, not latency: if you need sub-1 ms p99 per message, Kafka isn't the natural choice. Typical end-to-end latency is a few ms to a few tens of ms, which is fine for most systems.
 ::::
 
-## 2. Kafka optimises for throughput, not latency
-
-**Key idea:** Kafka **trades a little latency for throughput**; if you need sub-1 ms p99 per message, Kafka isn't the natural choice.
-
-Typical end-to-end latency is a few ms to a few tens of ms, which is fine for most systems.
-
-## 3. Broker side
-
-**Key idea:** the broker does as little as possible: appends sequentially, sends bytes straight from the page cache to the network, skips fsync, never deletes on read.
-
-### 3.1. Sequential I/O on an append-only log
-
+::::deep[Broker 1: sequential I/O, segments, indexes and tiered storage]
 "Disks are slow" is only true for **random access**. Kafka only appends and reads sequentially from an offset: no B-tree, no in-place updates.
 
-::::deep[Segments, indexes and how fast sequential I/O is]
 Sequential reads and writes are much faster, and the OS optimises them further (read-ahead, which reads the next chunk early, and coalescing many writes into one). A figure you often see is 3–4× faster; in practice HDDs can differ by hundreds of times (no head seeks), SSDs less but still significantly.
 
 Each partition is a directory of **segments**. Only the active segment is appended to; when it's big enough (`segment.bytes`, 1 GB by default) or old enough, it's rolled and a new one starts. Each segment has three files (as seen inside the lab container):
@@ -200,10 +207,10 @@ Each partition is a directory of **segments**. Only the active segment is append
 - Write: append to the end of `.log`.
 - Read: look up the byte position in `.index` (a sparse index, binary-searched), then read sequentially.
 - Retention: delete whole old segment files, not individual records.
+- **Tiered storage** (KIP-405, production-ready since Kafka 3.9): closed segments are shipped to object storage such as S3, and the broker disk keeps only the tail. Long retention gets cheaper, but rereading old data is slower than reading from the page cache.
 ::::
 
-### 3.2. Zero-copy
-
+::::deep[Broker 2: zero-copy, and why the broker wants a large page cache]
 Kafka uses `sendfile` (in Java, `FileChannel.transferTo`): data goes straight from the page cache to the NIC, without copying through user space. That works because batches sit on disk in **exactly the format** sent over the wire.
 
 ```mermaid
@@ -222,17 +229,15 @@ flowchart LR
 With TLS, budget extra broker CPU; keep the topic at `compression.type=producer`.
 :::
 
-::::deep[Zero-copy in detail, and why the broker wants a large page cache]
 - The usual way costs four copies and four context switches: disk → page cache (kernel) → application buffer (user space) → socket buffer (kernel) → NIC. With zero-copy the broker doesn't decode or rebuild records.
-- Recompression happens when the topic's `compression.type` differs from the producer's codec (say the producer sends lz4 and the topic forces zstd), or messages must be converted for old clients. Broker CPU rises noticeably with TLS.
+- Recompression happens when the topic's `compression.type` differs from the producer's codec (say the producer sends lz4 and the topic forces zstd). On Kafka 3.x there was one more case: converting messages for old clients (down-conversion). Kafka 4.0 dropped message formats v0/v1 and down-conversion (KIP-724, KIP-896), so that case is gone. Broker CPU rises noticeably with TLS.
 
 :::til[Java has zero-copy built in via `FileChannel.transferTo`]{level=mid}
 On Linux the JDK implements `FileChannel.transferTo(position, count, socketChannel)` with the `sendfile` syscall, so an ordinary Java application can send a file without copying it through the heap. Kafka uses exactly this API to serve fetch requests on unencrypted connections. It's also why Kafka wants a large **page cache** (RAM outside the JVM heap), while the broker heap itself usually needs only about 6 GB.
 :::
 ::::
 
-### 3.3. Writing to the page cache, without fsync
-
+::::deep[Broker 3: writing to the page cache, without fsync]
 The broker **acks once the record is in the page cache, without calling `fsync`**; the OS flushes later. `log.flush.interval.messages` and `log.flush.interval.ms` default to never flushing explicitly.
 
 ```mermaid
@@ -247,9 +252,8 @@ sequenceDiagram
   OS--)D: flush later (by the OS)
 ```
 
-With a single broker this is **unsafe**: lose power before the flush and you lose acknowledged data. Kafka gets durability from **replication** (section 6).
+With a single broker this is **unsafe**: lose power before the flush and you lose acknowledged data. Kafka gets durability from **replication** (section 3).
 
-::::deep[Should you force fsync? And how the page cache behaves]
 The page cache is RAM the OS uses to buffer files; `fsync` forces it to disk right now. A record only counts as committed once it's in the memory of **several brokers**; three machines in three racks losing power at once is far rarer.
 
 :::pitfall[Setting `log.flush.interval.messages=1` "for durability" is usually the wrong lever]{level=senior}
@@ -259,11 +263,9 @@ An fsync after every message makes I/O synchronous and throughput collapses, yet
 How the page cache works ("free" RAM isn't wasted; page cache is charged to the container, so a broker's `container_memory_usage_bytes` creeps up without a leak): see [Virtual memory, page cache and the JVM](/en/posts/bo-nho-ao-page-cache-va-jvm). The path a `write()` takes to disk, how far apart sequential and random I/O are, and what an fsync costs: see [I/O models: blocking, epoll and file descriptors](/en/posts/io-model-epoll-va-file-descriptor).
 ::::
 
-### 3.4. Cheap consumers: keep messages, store only offsets
-
+::::deep[Broker 4: cheap consumers, keep messages, store only offsets]
 Kafka doesn't delete on read: each group stores only **the next offset per partition** in `__consumer_offsets`. So an extra group is almost free, consumers can **rewind**, and a slow consumer doesn't slow the broker.
 
-::::deep[Why storing only offsets is cheap]
 - Traditional queues delete messages once consumers ack them: the I/O jumps around (random I/O) and the broker tracks per-message state.
 - `__consumer_offsets` is a compacted internal topic.
 - Ten groups reading the same topic are still sequential reads, usually served from the page cache.
@@ -271,11 +273,8 @@ Kafka doesn't delete on read: each group stores only **the next offset per parti
 - A slow consumer doesn't affect the broker because the data stays until retention removes it.
 ::::
 
-## 4. Client side
-
-**Key idea:** the bottleneck is usually the **network and the request count**, not the disk; clients batch, compress and pick partitions themselves.
-
-### 4.1. Batching
+::::deep[Client side: batching, compression, picking a partition]
+The bottleneck is usually the **network and the request count**, not the disk; clients batch, compress and pick partitions themselves.
 
 10,000 records sent one by one are 10,000 round trips; in batches of 500 they're 20 requests. The producer groups records per partition (`batch.size`, 16 KB by default) and waits up to `linger.ms`; Kafka 4.0 changed the `linger.ms` default from 0 to 5 ms (KIP-1030).
 
@@ -284,23 +283,15 @@ Kafka doesn't delete on read: each group stores only **the next offset per parti
 - `linger.ms` of 5–20 ms: fuller batches, better compression, noticeably higher throughput; each record waits a few ms more. A batch that reaches `batch.size` goes out at once, so under heavy load it costs almost no latency.
 :::
 
-::::deep[Consumer-side batching and values per goal]
 - `linger.ms=0` sends as soon as the I/O thread is free, costing more CPU and network per record. Linger only matters when traffic is light; waiting a few ms gives better throughput at almost no latency cost.
 - Throughput-first ingestion: larger linger, 32–64 KB `batch.size`. Interactive flows that care about latency: small linger. Post 3 has a table of values per goal.
 - Consumers fetch in batches too (`fetch.min.bytes`, `max.poll.records`).
 - Measured `linger.ms` and compression numbers on Kafka 4.3 are in [the producer internals post](/en/posts/kafka-producer-ben-trong).
-::::
-
-### 4.2. Batch compression
 
 Compressing a **whole batch** of structurally similar JSON often gives 3–10×; batches are compressed at the producer, stored as-is on the broker, decompressed at the consumer. Common codecs: `lz4` (balanced) or `zstd` (best ratio, more CPU).
 
-::::deep[Compression: where it pays and the other codecs]
 - Compressing small records one by one compresses badly. You win three times: less network bandwidth, less disk space, less disk I/O.
 - Besides `lz4` and `zstd` there's `snappy`, and `gzip` (slow, rarely used).
-::::
-
-### 4.3. Smart clients, simple brokers
 
 The client batches, compresses, **hashes keys to pick partitions**, retries and sends straight to the leader; the broker just appends.
 
@@ -309,7 +300,6 @@ The client batches, compresses, **hashes keys to pick partitions**, retries and 
 | With a **key** | `partition = toPositive(murmur2(keyBytes)) % numPartitions`: same key, always the same partition |
 | Without a key | Sticky partitioning (KIP-480, uniform sticky in KIP-794 since Kafka 3.3): stick to one partition until the batch is full |
 
-::::deep[The murmur2 experiment, and what adding partitions does]
 The client also computes checksums and fetches metadata to find each leader; the broker only appends and reads sequentially, so it can serve a lot of clients. Same key, same partition, so one account's events stay in order. Sticky partitioning gives bigger batches than spraying records round-robin.
 
 I reimplemented murmur2 and compared it with the partitions the broker actually returned for 6 keys on a 6-partition topic: all 6 matched, and resending the same key always hit the same partition. The key `acc-1` lands in partition 3 with 6 partitions, but recomputing with 8 partitions gives 5.
@@ -321,11 +311,23 @@ How to avoid it: provision partitions for the next 1–2 years. If you must grow
 :::
 ::::
 
-## 5. Parallelism: partitions and consumer groups
+## 3. Mental model
 
-**Key idea:** within a group (same `group.id`), each partition belongs to one consumer, so useful consumers top out at the partition count.
+**Key idea:** for each topic, ask "how many machines hold an acked record" and "how many brokers can die before writes stop". Then pick `acks`, min ISR, unclean election and the partition count from the answers.
 
-Partitions spread write load across brokers, allow horizontal scaling, and are the unit of replication.
+| Choice | Use when | Don't use when |
+| --- | --- | --- |
+| `acks=all` + RF 3 + `min.insync.replicas=2` | money, orders, ledgers | only one service sets it while another stays on `acks=1` |
+| `acks=1` | logs, metrics that tolerate loss | data you've told a user "succeeded" |
+| `min.insync.replicas=3` with RF 3 | almost never | you need rolling restarts without stopping writes |
+| Unclean election on | clickstream, metrics | payments, ledgers |
+| Forced fsync (`log.flush.interval.messages=1`) | a single broker, regulations demand it | a multi-broker cluster that already replicates |
+| Adding partitions later | topics without keys | you need per-key ordering |
+
+Picture it: an append-only notebook copied into three rooms; readers only remember their page, and if one room burns two copies remain.
+
+::::deep[Partitions and consumer groups: parallelism and the price of many partitions]
+Within a group (same `group.id`), each partition belongs to one consumer, so useful consumers top out at the partition count. Partitions spread write load across brokers, allow horizontal scaling, and are the unit of replication.
 
 ```mermaid
 flowchart LR
@@ -350,22 +352,17 @@ A sixth consumer reading a 5-partition topic sits idle. If one account's events 
 - **Price**: more open files, slower replication, longer rebalances; and **you can't shrink**. Typically a few dozen partitions for an important topic ([partition count and lag](/en/posts/kafka-so-partition-lag-va-tac-vu-dai)).
 :::
 
-::::deep[Rebalances and the price of many partitions]
 - A **rebalance** is the group redistributing partitions: when a consumer joins, leaves or dies (no heartbeat within `session.timeout.ms`, or no `poll` within `max.poll.interval.ms`).
 - Leader elections after a broker failure take longer too.
 - Each partition means open segment and index files on the broker. Followers replicate more, and commits slow down when many partitions sit between one pair of brokers.
 - The producer keeps a batch per partition, so more memory and smaller batches.
 - Growing breaks per-key ordering. Size for future load: a few dozen, not thousands. The linked post has the detailed sizing and how to move to a new topic when you need fewer.
 - One consumer can own several partitions. There's no global order. In the diagram: consumer 1 gets P0 and P1, consumer 2 gets P2 and P3, consumer 3 gets P4.
+- Kafka 4.2 adds production-ready share groups (KIP-932): several consumers read one partition and ack record by record, lifting the "one consumer per partition" cap but giving up ordering. Details in [post 3](/en/posts/cau-hinh-kafka-theo-muc-tieu).
 ::::
 
-## 6. Why Kafka is durable: replication, ISR, acks
-
-**Key idea:** a record is only acked once enough replicas have it; you need all three: `replication.factor=3`, `min.insync.replicas=2`, `acks=all`.
-
-### 6.1. Leaders, followers and the ISR
-
-Producers write only to the **leader**; **followers** pull new records with fetch requests, like a consumer.
+::::deep[Replication: leaders, followers, the ISR, the high watermark, acks]
+A record is only acked once enough replicas have it; you need all three: `replication.factor=3`, `min.insync.replicas=2`, `acks=all`. Producers write only to the **leader**; **followers** pull new records with fetch requests, like a consumer.
 
 | Concept | Meaning |
 | --- | --- |
@@ -390,8 +387,6 @@ sequenceDiagram
   L-->>P: ACK
 ```
 
-### 6.2. `acks` and `min.insync.replicas`
-
 | `acks` | Leader acks when | Data is lost when |
 | --- | --- | --- |
 | `0` | Never waits | Any network or broker failure |
@@ -404,31 +399,23 @@ If the ISR shrinks to just the leader, `acks=all` is no safer than `acks=1`. `mi
 The broker only checks the ISR size for `acks=all` requests. A service still on `acks=1` gets no protection: you need `acks=all` on **every** producer writing to the topic.
 :::
 
-::::deep[The under-ISR experiment and what the app actually sees]
-Each partition has `replication.factor` copies (usually 3). Followers keep sending fetch requests to the leader.
-
-The 3-broker lab with broker 3 stopped: topic `strict` (`min.insync.replicas=3`, 2 replicas in the ISR) still accepted writes from an `acks=1` producer.
-
-| Topic | RF | `min.insync.replicas` | ISR left | `acks=all` | `acks=1` |
-| --- | --- | --- | --- | --- | --- |
-| `payments` | 3 | 2 | 2 | Write succeeds | Write succeeds |
-| `strict` | 3 | 3 | 2 | **Fails** after `delivery.timeout.ms` | Write succeeds |
-
-What follows is based on the Kafka documentation. While it waits for followers, an `acks=all` request sits in the broker's "purgatory", timed by a hierarchical timing wheel. With `acks=0` the producer doesn't expect a response. `min.insync.replicas` is set on the topic/broker.
-
-:::pitfall[The application sees `TimeoutException`, not `NotEnoughReplicasException`]{level=senior}
-`NotEnoughReplicasException` is retriable, so the Java producer keeps retrying until `delivery.timeout.ms` runs out (2 minutes by default). In the experiment the callback got `TimeoutException: Expiring 1 record(s) ... ms has passed since batch creation`, not the root cause, so dashboards show "timeouts" and people blame the network. To see the real error: watch broker metrics (`UnderMinIsrPartitionCount`, `UnderReplicatedPartitions`) and producer WARN logs. Set `delivery.timeout.ms` from your SLA rather than leaving the default.
-:::
-::::
-
 :::tradeoff[RF=3 with `min.insync.replicas` of 2 or 3]{level=senior}
 - `min.insync.replicas=2`: survives **one** broker failure and keeps writing; acked records live on at least 2 machines. The standard for important data.
 - `min.insync.replicas=3`: one broker failing or lagging, even during a rolling restart, stops writes.
 - `min.insync.replicas=1`: writes always succeed, but a record may live on one machine. To survive two nodes: RF 5, min ISR 3.
 :::
 
-### 6.3. Unclean leader election
+Losing brokers with an RF=3 topic and an `acks=all` producer:
 
+| | `min.insync.replicas=1` | `min.insync.replicas=2` | `min.insync.replicas=3` |
+| --- | --- | --- | --- |
+| 1 broker down | Writes succeed | Writes succeed | **Writes fail** |
+| 2 brokers down | Writes succeed, but records live on one machine | Writes fail | Writes fail |
+
+A record acknowledged with `acks=all` lives on every replica in the ISR at that moment, so it's only lost if all of them are lost before flushing, or if unclean leader election is enabled. With min ISR 1 after two brokers die, losing the last machine loses data. (With KRaft controllers co-located on the same 3 nodes, losing 2 nodes also loses the controller quorum, so no new leader can be elected; production clusters should run dedicated controllers.)
+::::
+
+::::deep[Unclean leader election and Eligible Leader Replicas (Kafka 4.x)]
 When a leader dies, the controller picks a new one **from the ISR**, so no committed record is lost. If every ISR replica is dead, you have to choose:
 
 :::tradeoff[`unclean.leader.election.enable`: durability or availability]{level=senior}
@@ -436,24 +423,16 @@ When a leader dies, the controller picks a new one **from the ISR**, so no commi
 - `true`: promote an out-of-sync replica now; records it lacked are **lost forever**. For logs, metrics, clickstream.
 :::
 
-### 6.4. The idempotent producer: no duplicates, no reordering on retry
-
-Retries cause **duplicates** (the leader wrote the batch but the ack got lost) and **reordering** (`max.in.flight.requests.per.connection` > 1, batch 1 fails and is retried after batch 2). `enable.idempotence=true` (the default since Kafka 3.0, together with `acks=all`) fixes both: each batch carries a **producer id** and a per-partition **sequence number**, and the broker drops duplicates and rejects out-of-order batches.
-
-It only deduplicates **within one producer session**; across sessions you need a `transactional.id`. `send` is asynchronous: `try/catch` won't catch broker errors, only the callback or `future.get()` sees them.
-
-::::deep[Reordering without idempotence, and a sample Java producer for payment events]
 Unclean leader election: `false` suits orders too; with `true` consumers may see offsets go backwards. Set it as a broker default and override it per topic.
 
-Idempotence limit: `max.in.flight.requests.per.connection` ≤ 5. `send` returns a `Future<RecordMetadata>`.
+**Eligible Leader Replicas (ELR, KIP-966)**: available since Kafka 4.0, on by default for new clusters since 4.1. Under a "strict" min ISR the high watermark can't advance while the ISR is smaller than min ISR. ELR records the replicas that left the ISR at that point but still hold all committed data, so they're safe to elect. The controller picks leaders in the order ISR → ELR → last known leader, so you reach for unclean election less often. With ELR on, the broker-level `min.insync.replicas` is dropped: set it at cluster level or per topic.
+::::
 
-Idempotent: doing it many times has the effect of doing it once. A restarted producer gets a new id. `send` only puts the record in a buffer. How transactions work inside (coordinator, control markers, LSO, fencing) is in [the producer internals post](/en/posts/kafka-producer-ben-trong).
+## 4. In Java
 
-:::pitfall[Retries without idempotence reorder records]{level=senior}
-With `enable.idempotence=false`, `retries` > 0 and `max.in.flight.requests.per.connection` > 1: batch A sent first fails transiently, batch B sent later succeeds, then A is retried and lands **after** B in the log. For a "top-up" followed by a "withdrawal" on the same account, the consumer sees them in the wrong order. Don't disable idempotence (some old configs or frameworks that override `acks=1` silently disable it); if you must, set `max.in.flight.requests.per.connection=1`.
-:::
+**Key idea:** the producer decides most of the durability; set `acks`, idempotence and timeouts explicitly, and always read the outcome in the callback.
 
-A producer for payment events, keyed by account id to keep per-account order, handling the outcome in a callback (run against the lab: three records with the same key landed in partition 1, offsets 2, 3 and 4):
+A producer for payment events, keyed by account id to keep per-account order, with the outcome handled in a callback. Run against the lab: three records with the same key landed in partition 1, offsets 2, 3 and 4.
 
 ```java
 var props = new Properties();
@@ -475,37 +454,93 @@ try (var producer = new KafkaProducer<String, String>(props)) {
     });
 }
 ```
+
+The experiments here ran on a 3-broker KRaft cluster (Confluent Platform 7.5, i.e. Kafka 3.5) with the Java client `kafka-clients` 4.1. The ISR, `acks` and idempotence mechanics are unchanged on 4.x.
+
+Other stacks: librdkafka clients (Go, .NET, Python) have the same `acks` and `enable.idempotence`; KafkaJS (Node.js) enables `idempotent` when creating the producer and sets `acks` on each `send`. In every client `send` is asynchronous: errors only show up in the callback or promise.
+
+::::deep[The idempotent producer: no duplicates, no reordering on retry]
+Retries cause **duplicates** (the leader wrote the batch but the ack got lost) and **reordering** (`max.in.flight.requests.per.connection` > 1, batch 1 fails and is retried after batch 2). `enable.idempotence=true` (the default since Kafka 3.0, together with `acks=all`) fixes both: each batch carries a **producer id** and a per-partition **sequence number**, and the broker drops duplicates and rejects out-of-order batches.
+
+It only deduplicates **within one producer session**; across sessions you need a `transactional.id`. `send` is asynchronous: `try/catch` won't catch broker errors, only the callback or `future.get()` sees them.
+
+Idempotence limit: `max.in.flight.requests.per.connection` ≤ 5. `send` returns a `Future<RecordMetadata>`.
+
+Idempotent: doing it many times has the effect of doing it once. A restarted producer gets a new id. `send` only puts the record in a buffer. How transactions work inside (coordinator, control markers, LSO, fencing) is in [the producer internals post](/en/posts/kafka-producer-ben-trong).
+
+:::pitfall[Retries without idempotence reorder records]{level=senior}
+With `enable.idempotence=false`, `retries` > 0 and `max.in.flight.requests.per.connection` > 1: batch A sent first fails transiently, batch B sent later succeeds, then A is retried and lands **after** B in the log. For a "top-up" followed by a "withdrawal" on the same account, the consumer sees them in the wrong order. Don't disable idempotence (some old configs or frameworks that override `acks=1` silently disable it); if you must, set `max.in.flight.requests.per.connection=1`.
+:::
 ::::
 
-## Exercises
+::::deep[The under-ISR experiment and what the app actually sees]
+Each partition has `replication.factor` copies (usually 3). Followers keep sending fetch requests to the leader.
 
-### Exercise 1: How many partitions?
+The 3-broker lab with broker 3 stopped: topic `strict` (`min.insync.replicas=3`, 2 replicas in the ISR) still accepted writes from an `acks=1` producer.
 
-Topic `clickstream` needs 600 MB/s at peak. One producer writes about 100 MB/s into a single partition, and one consumer processes 30 MB/s. Load is expected to double within 2 years. Pick a partition count.
+| Topic | RF | `min.insync.replicas` | ISR left | `acks=all` | `acks=1` |
+| --- | --- | --- | --- | --- | --- |
+| `payments` | 3 | 2 | 2 | Write succeeds | Write succeeds |
+| `strict` | 3 | 3 | 2 | **Fails** after `delivery.timeout.ms` | Write succeeds |
+
+What follows is based on the Kafka documentation. While it waits for followers, an `acks=all` request sits in the broker's "purgatory", timed by a hierarchical timing wheel. With `acks=0` the producer doesn't expect a response. `min.insync.replicas` is set on the topic/broker.
+
+:::pitfall[The application sees `TimeoutException`, not `NotEnoughReplicasException`]{level=senior}
+`NotEnoughReplicasException` is retriable, so the Java producer keeps retrying until `delivery.timeout.ms` runs out (2 minutes by default). In the experiment the callback got `TimeoutException: Expiring 1 record(s) ... ms has passed since batch creation`, not the root cause, so dashboards show "timeouts" and people blame the network. To see the real error: watch broker metrics (`UnderMinIsrPartitionCount`, `UnderReplicatedPartitions`) and producer WARN logs. Set `delivery.timeout.ms` from your SLA rather than leaving the default.
+:::
+::::
+
+## 5. Working with AI
+
+**Key idea:** AI tends to "add durability" in the wrong places (fsync, endless retries) and forgets that durability belongs to the topic and to every producer together.
+
+**Hand to the AI:** a `ProducerBench` that measures several configs, a `docker pause`/`docker kill` script for brokers, and a program that reads the topic back to count lost and duplicated messages. Also boiling `kafka-topics --describe` down to a leader/ISR table.
+
+**Check yourself in AI-written code:**
+
+- [ ] Every producer writing to an important topic uses `acks=all`; no service is on `acks=1` "for speed".
+- [ ] The topic has RF 3 and `min.insync.replicas=2` (check with `kafka-topics --describe`, don't trust the description).
+- [ ] `enable.idempotence` isn't disabled; if it must be, `max.in.flight.requests.per.connection=1`.
+- [ ] No `log.flush.interval.messages=1` or forced fsync "for durability".
+- [ ] Send errors are handled in the callback, not with a `try/catch` around `send`.
+- [ ] Every event that must stay ordered relative to the others uses the same key.
+- [ ] Adding partitions to a keyed topic comes with a plan to keep ordering (drain first, or a new topic).
+
+**Sample prompt:**
+
+```text
+Topic payments: RF 3, 12 partitions, a Kafka 4.3 cluster, 3 brokers with co-located controllers. Here is the producer config of the 3 services writing to it.
+1. For each service, on how many machines at minimum does an acked record live? What if 1 or 2 brokers die?
+2. Point out every setting that voids min.insync.replicas or silently disables idempotence.
+3. Which events can be processed out of order, and why?
+4. Write a docker pause/kill scenario that proves each point, with the expected lost and duplicate counts.
+Don't change the config until I agree.
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** train judgment: review AI-written config, choose between two proposals, read an ordering incident.
+
+### Exercise 1: Review the AI's "more durability" PR
+
+An AI opens a PR for the wallet service described as "fully durable, still fast": broker `log.flush.interval.messages=1`; producer `acks=1`, `retries=10`, `max.in.flight.requests.per.connection=5`; topic `min.insync.replicas=2`. Find the bugs and propose the right config.
 
 ::::deep[Solution to Exercise 1]
-Today: max(600/100, 600/30) = max(6, 20) = 20 partitions, with consumers as the limit. With double the load in 2 years: 1,200/30 = 40. Since you can't shrink and growing breaks per-key ordering, go with about 40–48 partitions from the start (48 divides by 2, 3, 4, 6, 8 and 12, which makes balancing consumers easy). Start with about 20 consumers and scale towards 48 as needed.
+- `log.flush.interval.messages=1`: an fsync per message, throughput collapses and a dead broker disk still isn't covered. Drop it; durability comes from replication.
+- `acks=1`: `min.insync.replicas=2` has no effect, and a leader dying before followers copy loses data (in the lab: 60,640 messages). Change to `acks=all`.
+- `acks=1` with idempotence left at its default makes the client silently disable idempotence; together with `retries` and 5 in-flight requests, a "top-up" and a "withdrawal" can be reordered. With `acks=all` and idempotence on, up to 5 in-flight requests keep their order.
+- `retries=10`: leave `retries` at its default and bound it with `delivery.timeout.ms` from your SLA.
 ::::
 
-### Exercise 2: Losing brokers
+### Exercise 2: Choose between two partition-count proposals
 
-The topic has RF=3. For each setting: when **one** broker dies, can an `acks=all` producer still write? What about **two**? Can acknowledged records be lost?
-
-| | `min.insync.replicas=1` | `min.insync.replicas=2` | `min.insync.replicas=3` |
-| --- | --- | --- | --- |
-| 1 broker down | | | |
-| 2 brokers down | | | |
+Topic `clickstream` needs 600 MB/s at peak. One producer writes about 100 MB/s into a single partition, and one consumer processes 30 MB/s. Load is expected to double within 2 years. The AI proposes 20 partitions, "enough, we can add more later"; a colleague proposes 48. Choose and explain.
 
 ::::deep[Solution to Exercise 2]
-| | `min.insync.replicas=1` | `min.insync.replicas=2` | `min.insync.replicas=3` |
-| --- | --- | --- | --- |
-| 1 broker down | Writes succeed | Writes succeed | **Writes fail** |
-| 2 brokers down | Writes succeed, but records live on one machine | Writes fail | Writes fail |
-
-A record acknowledged with `acks=all` lives on every replica in the ISR at that moment, so it's only lost if all of them are lost before flushing, or if unclean leader election is enabled. With min ISR 1 after two brokers die, losing the last machine loses data. (With KRaft controllers co-located on the same 3 nodes, losing 2 nodes also loses the controller quorum, so no new leader can be elected; production clusters should run dedicated controllers.)
+Today: max(600/100, 600/30) = max(6, 20) = 20 partitions, with consumers as the limit. With double the load in 2 years: 1,200/30 = 40. Since you can't shrink and growing breaks per-key ordering, go with about 40–48 partitions from the start (48 divides by 2, 3, 4, 6, 8 and 12, which makes balancing consumers easy). Start with about 20 consumers and scale towards 48 as needed. "Add more later" only holds when the topic has no keys.
 ::::
 
-### Exercise 3: Keeping per-account order
+### Exercise 3: Read the `REFUND` before `PAYMENT` incident
 
 A wallet service publishes `TOPUP`, `PAYMENT` and `REFUND` events to a 12-partition topic `wallet-transactions`. The balance consumer sometimes sees a `REFUND` before the `PAYMENT` it refunds. Find likely causes and fixes.
 
@@ -520,14 +555,24 @@ Common causes:
 Fix: use **the same key for every event that must stay ordered relative to the others**, here `account_id`, since per-account order is what the balance needs; keep `enable.idempotence=true`; a consumer that wants parallelism within a partition must parallelise by key, not by record.
 ::::
 
+::::deep[References]
+- [Kafka: upgrade notes 4.0–4.4](https://kafka.apache.org/44/getting-started/upgrade/) (KRaft only, `message.format.version` removed, KIP-896, ELR on by default since 4.1).
+- [Apache Kafka 4.0.0 release announcement](https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/) (ZooKeeper removed, message formats v0/v1 removed).
+- [KIP-724: Drop support for message formats v0 and v1](https://cwiki.apache.org/confluence/display/KAFKA/KIP-724:+Drop+support+for+message+formats+v0+and+v1) (no more down-conversion).
+- [Kafka 4.4: Eligible Leader Replicas](https://kafka.apache.org/44/operations/eligible-leader-replicas/).
+- [Kafka 4.4: producer configs](https://kafka.apache.org/44/configuration/producer-configs/) (`linger.ms` changed from 0 to 5 in 4.0).
+- [Apache Kafka 3.9.0 release announcement](https://kafka.apache.org/blog/2024/11/06/apache-kafka-3.9.0-release-announcement/) (tiered storage production-ready, dynamic KRaft quorum).
+::::
+
 ## Remember
 
 - [ ] "Fast" means throughput; `linger.ms` trades latency for it.
 - [ ] The four broker-side reasons, and when zero-copy is disabled.
 - [ ] Why adding partitions breaks per-key ordering; size partitions up front.
 - [ ] The three settings against data loss; `acks=1` voids `min.insync.replicas`.
-- [ ] Tell the ISR, the high watermark and unclean leader election apart.
+- [ ] Tell the ISR, the high watermark and unclean leader election apart; know what ELR does on Kafka 4.x.
 - [ ] How the idempotent producer stops duplicates and reordering: producer id + sequence.
+- [ ] Review AI-written producer config with the checklist in section 5, and ask for a broker-kill scenario as proof.
 
 ## Useful phrases for interviews
 

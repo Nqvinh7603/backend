@@ -10,7 +10,7 @@ related: [rbac-abac-permission-checks, authentication-vs-authorization-401-403, 
 
 ## Trả lời ngắn
 
-Đó là IDOR (Insecure Direct Object Reference), hay BOLA trong OWASP API Top 10 — thuộc nhóm Broken Access Control, đứng số 1 OWASP 2021. Endpoint đã kiểm "được gọi API này" (`hasAuthority('orders:read')`) nhưng thiếu kiểm "bản ghi này có thuộc về bạn không". Sửa bằng cách luôn ràng buộc truy vấn theo danh tính người gọi lấy từ token, không bao giờ tin ID từ client.
+Đó là IDOR (Insecure Direct Object Reference), hay BOLA trong OWASP API Top 10 — thuộc nhóm Broken Access Control, đứng số 1 OWASP Top 10 cả bản 2021 lẫn 2025. Endpoint đã kiểm "được gọi API này" (`hasAuthority('orders:read')`) nhưng thiếu kiểm "bản ghi này có thuộc về bạn không". Sửa bằng cách luôn ràng buộc truy vấn theo danh tính người gọi lấy từ token, không bao giờ tin ID từ client.
 
 ## Giải thích sâu
 

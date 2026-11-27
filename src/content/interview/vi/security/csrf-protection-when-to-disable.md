@@ -26,7 +26,7 @@ http.csrf(csrf -> csrf
     .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()));
 ```
 
-JS đọc cookie `XSRF-TOKEN` và gửi header `X-XSRF-TOKEN` (double-submit). Spring Security 6.x có `csrf.spa()` gói sẵn cấu hình này. Kết hợp `SameSite=Lax` và kiểm header `Origin` làm lớp thứ hai.
+JS đọc cookie `XSRF-TOKEN` và gửi header `X-XSRF-TOKEN` (double-submit). Từ Spring Security 7 (Spring Boot 4) có `csrf.spa()` gói sẵn cấu hình này; bản 6 phải tự ráp repository và request handler. Kết hợp `SameSite=Lax` và kiểm header `Origin` làm lớp thứ hai.
 
 ### Review PR: tắt CSRF + CORS `*` + `th:utext`
 

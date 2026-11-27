@@ -26,7 +26,7 @@ http.csrf(csrf -> csrf
     .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()));
 ```
 
-JS reads the `XSRF-TOKEN` cookie and sends an `X-XSRF-TOKEN` header (double-submit). Spring Security 6.x offers `csrf.spa()` to package this config. Add `SameSite=Lax` and an `Origin` header check as a second layer.
+JS reads the `XSRF-TOKEN` cookie and sends an `X-XSRF-TOKEN` header (double-submit). Since Spring Security 7 (Spring Boot 4), `csrf.spa()` packages this config; on 6 you wire the repository and request handler yourself. Add `SameSite=Lax` and an `Origin` header check as a second layer.
 
 ### Reviewing a PR: CSRF off + CORS `*` + `th:utext`
 

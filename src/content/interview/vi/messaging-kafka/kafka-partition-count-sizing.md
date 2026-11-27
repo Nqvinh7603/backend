@@ -28,7 +28,7 @@ Nếu muốn ít partition hơn, hãy tăng song song bên trong consumer theo k
 ### Cái giá của quá nhiều partition
 
 - Mỗi partition × RF là các replica có segment, index, file handle trên broker.
-- Failover broker phải bầu leader cho mọi partition của nó; KRaft nhanh hơn ZooKeeper nhiều nhưng vẫn tỉ lệ.
+- Failover broker phải bầu leader cho mọi partition của nó; KRaft (từ Kafka 4.0 là chế độ duy nhất) nhanh hơn chế độ ZooKeeper cũ nhiều nhưng vẫn tỉ lệ.
 - Producer chia batch theo partition: càng nhiều partition, batch càng nhỏ, nén kém, memory buffer tăng.
 - Rebalance và assignment lớn hơn; consumer giữ nhiều fetch session.
 - Hướng dẫn chung: vài nghìn partition (tính cả replica) mỗi broker là thoải mái; KRaft cho phép cluster tới hàng trăm nghìn hoặc triệu partition, nhưng đó là giới hạn chứ không phải mục tiêu.

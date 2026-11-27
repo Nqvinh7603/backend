@@ -23,7 +23,7 @@ RDB là snapshot nhị phân toàn bộ dữ liệu theo chu kỳ: file gọn, k
 
 `BGSAVE` có chặn Redis không? Lệnh `fork()` chạy trên luồng chính và phải sao chép page table: với 20–30 GB dữ liệu có thể chặn hàng chục đến hàng trăm ms (xem `latest_fork_usec`). Sau đó process con ghi file nhờ copy-on-write; nếu ghi nhiều trong lúc snapshot, mỗi page bị sửa được nhân bản, bộ nhớ có thể tăng gần gấp đôi. Vì vậy nên tắt Transparent Huge Pages và chừa RAM.
 
-Redis 7 dùng multi-part AOF: file base (dạng RDB) + các file incremental, rewrite gọn hơn. Bật `aof-use-rdb-preamble` để restore nhanh.
+Từ Redis 7.0 (và Valkey) AOF là multi-part: một file base (dạng RDB khi bật preamble) + các file incremental + manifest, rewrite không còn giữ buffer trong bộ nhớ. Bật `aof-use-rdb-preamble` để restore nhanh.
 
 ### Redis làm kho chính?
 

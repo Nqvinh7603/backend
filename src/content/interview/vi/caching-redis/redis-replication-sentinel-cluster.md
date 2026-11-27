@@ -24,13 +24,14 @@ Cần ít nhất 3 sentinel trên 3 máy/zone khác nhau. Một sentinel thấy 
 - 16384 slot vì bitmap slot trong gói heartbeat chỉ 2 KB; 65536 slot cần 8 KB mỗi gói, quá nặng, trong khi cluster thực tế không vượt khoảng 1000 node.
 - Hash tag: chỉ phần trong `{}` được hash, `{order:42}:items` và `{order:42}:total` cùng slot, nên dùng chung được `MULTI`, Lua, `MGET`. Lạm dụng tag gây lệch tải.
 - `MOVED`: slot đã thuộc node khác vĩnh viễn, client cập nhật bảng slot. `ASK`: slot đang migrate, chỉ chuyển hướng tạm cho một request (gửi `ASKING` trước), không cập nhật bảng.
+- Atomic slot migration (Redis 8.4 `CLUSTER MIGRATION`, Valkey 9.0 `CLUSTER MIGRATESLOTS`) chép cả slot rồi trao quyền một lần, nên client gần như chỉ gặp `MOVED` ở cuối; `ASK` và `TRYAGAIN` còn ở cách chuyển từng key cũ.
 
 | | Sentinel | Cluster |
 |---|---|---|
 | Dữ liệu | Vừa một node | Lớn hơn một node |
 | Scale ghi | Không | Có |
 | Multi-key | Tự do | Chỉ cùng slot |
-| Database số | Có (`SELECT`) | Chỉ db 0 |
+| Database số | Có (`SELECT`) | Chỉ db 0 (Valkey 9.0 cho nhiều db) |
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

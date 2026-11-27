@@ -16,7 +16,7 @@ Head sampling decides at the start of a trace from the trace id: cheap, traces a
 
 ### Sampling
 
-- **Head** (`parentbased_traceidratio`, e.g. 10%): the first service decides, and the sampled flag travels in `traceparent` so every service agrees.
+- **Head** (`parentbased_traceidratio`, e.g. 10%): the first service decides, and the sampled flag travels in `traceparent` so every service agrees. Defaults differ: Spring Boot keeps 10% (`management.tracing.sampling.probability`), the Java agent 100% (`parentbased_always_on`).
 - **Tail** (the Collector's `tail_sampling` processor): every span must reach the Collector; you need trace-id-aware routing (load-balancing exporter) so all spans of a trace hit the same instance, and a wait long enough (`decision_wait` ~10 seconds).
 - In practice: at low volume keep 100% with a short TTL; at high volume use tail sampling to keep errors, slow requests, critical flows and a few percent of the rest, with head sampling in front if the Collectors can't cope.
 

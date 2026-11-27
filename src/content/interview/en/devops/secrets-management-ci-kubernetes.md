@@ -17,7 +17,7 @@ Secrets never live in code or images. In the pipeline: store them per environmen
 ### Pipeline and supply chain
 
 - **OIDC:** the job requests a signed token from GitHub, the cloud exchanges it for credentials that live minutes, scoped to repo/branch/environment. No access key left to leak.
-- **Third-party actions:** pin by commit SHA, not by tag (tags can be moved, as in the 2025 `tj-actions/changed-files` incident), set minimal `permissions:` (`contents: read`), never expose secrets to jobs running fork PR code, and split build (no secrets) from deploy (secrets, approval required).
+- **Third-party actions:** pin by commit SHA, not by tag (tags can be moved, as in the 2025 `tj-actions/changed-files` incident and the March 2026 `aquasecurity/trivy-action` incident, when 76 of 77 tags were moved to secret-stealing code), set minimal `permissions:` (`contents: read`), never expose secrets to jobs running fork PR code, and split build (no secrets) from deploy (secrets, approval required).
 - Secrets are masked in logs, but masking does not stop malicious code from exfiltrating them.
 
 ### Why Kubernetes Secrets are not enough

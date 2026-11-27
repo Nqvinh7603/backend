@@ -32,5 +32,6 @@ DB, Redis and Kafka are attached by URL and can be slow, die or be swapped at an
 
 - Follow-up: "You add `@Scheduled` to a service running 6 replicas?" — the job runs 6 times; use ShedLock, a Kubernetes CronJob or a dedicated worker, and make the job idempotent.
 - Strong signal when asked what is outdated: config now includes secrets mounted as files and secret managers with rotation; "logs as streams" has grown into telemetry (logs, metrics, traces); health checks, service-to-service security and API contracts are missing.
+- Which factors still matter in 2026: Kubernetes mostly handles II, VII, VIII and half of V (image, Service, Deployment/HPA, rollout undo); config and secrets (III), statelessness (VI), graceful shutdown (IX) and logs to stdout (XI) are still the app's job. Heroku open-sourced the methodology in November 2024 and the community rewrote several factor pages in 2025, but there are still twelve factors.
 - The "disposability" factor maps directly to graceful shutdown and probes on Kubernetes.
 - **Common misconception:** twelve-factor is a Heroku thing unrelated to Kubernetes; Kubernetes assumes exactly these principles.
