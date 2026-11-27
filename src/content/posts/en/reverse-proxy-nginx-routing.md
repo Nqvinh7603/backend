@@ -63,7 +63,7 @@ Client sends:     X-Forwarded-For: 6.6.6.6
 Backend receives: 6.6.6.6, 172.22.0.1
 Real IP:          172.22.0.1 (right to left)
 Nginx:            set_real_ip_from + real_ip_recursive
-Spring:           forward-headers-strategy=native
+Spring:           forwarded.strategy=web-server
 ```
 
 ### Defaults to change for production
@@ -357,7 +357,7 @@ Inheritance only happens when the current level has **no** `proxy_set_header`: `
 The lab sent `X-Forwarded-For: 6.6.6.6` and the backend got `6.6.6.6, 172.22.0.1`: anyone can fake the first entry (dodge rate limits, pollute logs). Trust the **first entry from the right** that isn't one of your proxies.
 
 - Nginx: `set_real_ip_from` with `real_ip_recursive on`.
-- Spring Boot: `server.forward-headers-strategy=native`, with `server.tomcat.remoteip.internal-proxies` set to your load balancer's range.
+- Spring Boot: `server.request.header.forwarded.strategy=web-server`, with `server.tomcat.remoteip.internal-proxies` set to your load balancer's range.
 - Outermost layer: overwrite with `proxy_set_header X-Forwarded-For $remote_addr;`.
 :::
 
@@ -382,12 +382,14 @@ real_ip_recursive on;              # skip every trusted IP from the right
 
 ```properties
 # Tomcat RemoteIpValve reads X-Forwarded-For / -Proto / -Host / -Port
-server.forward-headers-strategy=native
+# Boot 4.2+; before 4.2 it was server.forward-headers-strategy=native
+server.request.header.forwarded.strategy=web-server
 # Only trust your real proxy/LB IPs (a regex); the default is the private ranges
 server.tomcat.remoteip.internal-proxies=10\\.0\\.\\d{1,3}\\.\\d{1,3}
 ```
 
-- `native` uses Tomcat's `RemoteIpValve`, which by default trusts only private ranges. The value `framework` uses Spring's `ForwardedHeaderFilter` instead, which suits servers other than Tomcat.
+- Since Spring Boot 4.2, `server.forward-headers-strategy` is deprecated in favour of `server.request.header.forwarded.strategy`, and the value `native` is renamed `web-server`. Setting both properties fails startup.
+- `web-server` (formerly `native`) uses Tomcat's `RemoteIpValve`, which by default trusts only private ranges. The value `framework` uses Spring's `ForwardedHeaderFilter` instead, which suits servers other than Tomcat.
 - With nothing configured (the default is `none` unless Spring Boot detects a cloud platform), an app behind TLS termination (TLS decrypted at the proxy) generates `http://` links and wrong OAuth2 redirect URIs, and `Secure` cookies aren't set.
 ::::
 
@@ -514,10 +516,10 @@ Why it works:
 
 Task: TLS terminates at Nginx; Spring Boot behind it speaks HTTP. After logging in, users are redirected to `http://shop.vn/home` and the browser shows a warning. Find the cause and fix it.
 
-::::deep[Solution to Exercise 2: X-Forwarded-Proto and forward-headers-strategy]
+::::deep[Solution to Exercise 2: X-Forwarded-Proto and the forwarded strategy]
 The cause: Spring builds the redirect URL from `request.getScheme()`, which is `http` because the connection from Nginx is plain HTTP.
 
-- Fix both ends: Nginx sends `proxy_set_header X-Forwarded-Proto $scheme;` (and `Host $host`); Spring Boot enables `server.forward-headers-strategy=native` with `internal-proxies` matching Nginx's IP.
+- Fix both ends: Nginx sends `proxy_set_header X-Forwarded-Proto $scheme;` (and `Host $host`); Spring Boot enables `server.request.header.forwarded.strategy=web-server` (before Boot 4.2: `server.forward-headers-strategy=native`) with `internal-proxies` matching Nginx's IP.
 - To verify, call an endpoint that returns `request.getScheme()` and `getServerName()` through the proxy; you should see `https` and `shop.vn`.
 - Add HSTS at Nginx (`add_header Strict-Transport-Security "max-age=31536000" always;`) so browsers never try `http://` again.
 ::::
@@ -546,7 +548,7 @@ I ran it, and it behaves exactly as below.
 - [ ] `location` order: `=`, longest prefix, `^~`, regexes in file order.
 - [ ] A `.png` regex can steal requests from `location /api/`; block it with `^~`.
 - [ ] Location and `proxy_pass` URI both have or both lack the trailing slash, or you get `//orders` and `/v2`.
-- [ ] Never take the first `X-Forwarded-For` entry; configure `realip` and `forward-headers-strategy`.
+- [ ] Never take the first `X-Forwarded-For` entry; configure `realip` and `server.request.header.forwarded.strategy`.
 - [ ] A child `proxy_set_header` wipes the parent's headers; use `include`.
 - [ ] Production: timeouts, keepalive, buffering, retries, body size, upstream DNS.
 
@@ -568,3 +570,4 @@ I ran it, and it behaves exactly as below.
 - [nginx: ngx_http_realip_module](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
 - [nginx: ngx_http_upstream_module](https://nginx.org/en/docs/http/ngx_http_upstream_module.html) (`keepalive`, `resolve`)
 - [RFC 7239: Forwarded HTTP Extension](https://www.rfc-editor.org/rfc/rfc7239)
+- [Spring Boot 4.2 Release Notes, Forwarded Headers](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes) (`server.request.header.forwarded.strategy`, `native` renamed `web-server`)

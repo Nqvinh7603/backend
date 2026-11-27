@@ -132,7 +132,7 @@ public ApiResponse<UserResponse> get(@PathVariable Long id) {
 }
 ```
 
-Sau reverse proxy, bật `server.forward-headers-strategy=framework`, nếu không `Location` chứa host nội bộ.
+Sau reverse proxy, bật `server.request.header.forwarded.strategy=framework` (trước Spring Boot 4.2: `server.forward-headers-strategy=framework`), nếu không `Location` chứa host nội bộ.
 
 :::pitfall[Dựng ResponseEntity 404 trong từng method controller]{level=junior}
 Mỗi method tự `if (user == null) return ResponseEntity.status(NOT_FOUND).body(ApiResponse.notFound(...))`: lặp ở mọi endpoint, dễ quên, format lỗi lệch dần. Service ném `ResourceNotFoundException`, một `@RestControllerAdvice` đổi thành 404 ([xử lý lỗi tập trung](/posts/xu-ly-loi-spring-boot)).
