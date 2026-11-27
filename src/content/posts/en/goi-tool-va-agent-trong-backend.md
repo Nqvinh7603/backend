@@ -10,7 +10,7 @@ tags: [tool-calling, function-calling, ai-agent, idempotency, least-privilege, s
 coverIcon: "lucide:wrench"
 ---
 
-> **Backend in the AI era** series: 1. Calling LLMs from the backend · 2. LLM API cost and latency · 3. Prompt injection and LLM application security · 4. Reviewing AI-written code · [5. RAG with pgvector](/en/posts/rag-postgresql-pgvector) · [6. Hybrid search](/en/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability for LLM calls](/en/posts/observability-cho-llm-call) · [8. Evaluating LLM output](/en/posts/danh-gia-output-llm) · **9. Tool calling and agents** · [10. An AI-agent-friendly codebase](/en/posts/codebase-than-thien-voi-ai-agent)
+> **Backend in the AI era** series: [1. Calling an LLM from the backend](/en/posts/goi-llm-tu-backend) · [2. LLM API cost and latency](/en/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Reviewing AI-written code](/en/posts/duyet-code-ai-viet) · [5. RAG with pgvector](/en/posts/rag-postgresql-pgvector) · [6. Hybrid search](/en/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability for LLM calls](/en/posts/observability-cho-llm-call) · [8. Evaluating LLM output](/en/posts/danh-gia-output-llm) · **9. Tool calling and agents** · [10. An AI-agent-friendly codebase](/en/posts/codebase-than-thien-voi-ai-agent)
 
 :::summary
 ```mermaid
@@ -94,7 +94,7 @@ Three sources of risk, the same in every framework (LangChain, OpenAI Agents SDK
 | Wrong or steered arguments | someone else's `orderId`, an invented amount | trusting the arguments the model produces |
 | Over-broad permissions | a `runSql` tool, a shared admin token | no **least privilege** for the agent |
 
-Steering text (prompt injection) arrives through emails, RAG documents, tool results. You can't block it all in the prompt; see Prompt injection and LLM application security. So damage limits must live in the tool code.
+Steering text (prompt injection) arrives through emails, RAG documents, tool results. You can't block it all in the prompt; see [Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm). So damage limits must live in the tool code.
 
 ## 3. Mental model
 
@@ -280,7 +280,7 @@ The slow database makes the tool return errors; the errors go back to the model 
 - [Spring AI 2.0.0 GA](https://spring.io/blog/2026/06/12/spring-ai-2-0-0-GA-available-now/) (auto-registered `ToolCallingAdvisor`, MCP Java SDK 2.0)
 - [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/) (Excessive Agency)
 
-Related: [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan), [Advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao), Prompt injection and LLM application security.
+Related: [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan), [Advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao), [Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm).
 
 ## Useful phrases for interviews
 

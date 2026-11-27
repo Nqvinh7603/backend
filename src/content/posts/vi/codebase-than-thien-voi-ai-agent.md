@@ -10,7 +10,7 @@ tags: [ai-agent, agents-md, archunit, fast-feedback, developer-experience, clean
 coverIcon: "lucide:bot"
 ---
 
-> Cụm bài **Backend thời AI**: 1. Gọi LLM từ backend · 2. Chi phí và độ trễ LLM API · 3. Prompt injection và bảo mật ứng dụng LLM · 4. Duyệt code AI viết · [5. RAG với pgvector](/posts/rag-postgresql-pgvector) · [6. Tìm kiếm lai](/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability cho LLM call](/posts/observability-cho-llm-call) · [8. Đánh giá output LLM](/posts/danh-gia-output-llm) · [9. Gọi tool và agent](/posts/goi-tool-va-agent-trong-backend) · **10. Codebase thân thiện với AI agent**
+> Cụm bài **Backend thời AI**: [1. Gọi LLM từ backend](/posts/goi-llm-tu-backend) · [2. Chi phí và độ trễ LLM API](/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Duyệt code AI viết](/posts/duyet-code-ai-viet) · [5. RAG với pgvector](/posts/rag-postgresql-pgvector) · [6. Tìm kiếm lai](/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability cho LLM call](/posts/observability-cho-llm-call) · [8. Đánh giá output LLM](/posts/danh-gia-output-llm) · [9. Gọi tool và agent](/posts/goi-tool-va-agent-trong-backend) · **10. Codebase thân thiện với AI agent**
 
 :::summary
 ```mermaid
@@ -181,7 +181,7 @@ Test flaky đặc biệt tai hại với agent: nó không phân biệt được
 - **Tên nói lên ý định** và hàm ngắn ([Code dễ đọc cho người và AI](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien)): agent tìm code bằng tên; `process()` hay `handle2()` buộc nó đọc hết.
 - **Một cách làm cho một việc**: ba thư viện HTTP client trong cùng repo thì agent chọn ngẫu nhiên một.
 - **Kiểu thay cho chú thích**: `Money`, `OrderId` thay cho `long`, `String`; compiler bắt lỗi mà agent không phải nhớ.
-- Đo: tỉ lệ PR của agent được merge không sửa, số vòng CI mỗi PR, thời gian vòng test. Duyệt PR theo Duyệt code AI viết.
+- Đo: tỉ lệ PR của agent được merge không sửa, số vòng CI mỗi PR, thời gian vòng test. Duyệt PR theo [Duyệt code AI viết](/posts/duyet-code-ai-viet).
 ::::
 
 ## 5. Làm việc với AI

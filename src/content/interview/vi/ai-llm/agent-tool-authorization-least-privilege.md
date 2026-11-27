@@ -5,7 +5,7 @@ access: pro
 order: 340
 tags: [ai-agent, authorization, least-privilege, idor]
 posts: [goi-tool-va-agent-trong-backend]
-related: [function-calling-who-executes-tools, agent-tool-idempotency-double-refund, rag-permission-filtering-in-query]
+related: [function-calling-who-executes-tools, agent-tool-idempotency-double-refund, rag-permission-filtering-in-query, llm-tool-calling-least-privilege]
 ---
 
 ## Trả lời ngắn

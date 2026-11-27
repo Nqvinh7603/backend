@@ -10,7 +10,7 @@ tags: [ai-agent, agents-md, archunit, fast-feedback, developer-experience, clean
 coverIcon: "lucide:bot"
 ---
 
-> **Backend in the AI era** series: 1. Calling LLMs from the backend · 2. LLM API cost and latency · 3. Prompt injection and LLM application security · 4. Reviewing AI-written code · [5. RAG with pgvector](/en/posts/rag-postgresql-pgvector) · [6. Hybrid search](/en/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability for LLM calls](/en/posts/observability-cho-llm-call) · [8. Evaluating LLM output](/en/posts/danh-gia-output-llm) · [9. Tool calling and agents](/en/posts/goi-tool-va-agent-trong-backend) · **10. An AI-agent-friendly codebase**
+> **Backend in the AI era** series: [1. Calling an LLM from the backend](/en/posts/goi-llm-tu-backend) · [2. LLM API cost and latency](/en/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Reviewing AI-written code](/en/posts/duyet-code-ai-viet) · [5. RAG with pgvector](/en/posts/rag-postgresql-pgvector) · [6. Hybrid search](/en/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability for LLM calls](/en/posts/observability-cho-llm-call) · [8. Evaluating LLM output](/en/posts/danh-gia-output-llm) · [9. Tool calling and agents](/en/posts/goi-tool-va-agent-trong-backend) · **10. An AI-agent-friendly codebase**
 
 :::summary
 ```mermaid
@@ -181,7 +181,7 @@ Flaky tests are especially harmful with agents: an agent can't tell "I broke it"
 - **Names that state intent** and short functions ([Code that reads well for people and AI](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien)): agents find code by name; `process()` or `handle2()` forces them to read everything.
 - **One way to do one thing**: with three HTTP client libraries in the repo, the agent picks one at random.
 - **Types instead of comments**: `Money` and `OrderId` instead of `long` and `String`; the compiler catches what the agent would have to remember.
-- Measure: share of agent PRs merged without changes, CI rounds per PR, test loop time. Review PRs following Reviewing AI-written code.
+- Measure: share of agent PRs merged without changes, CI rounds per PR, test loop time. Review PRs following [Reviewing AI-written code](/en/posts/duyet-code-ai-viet).
 ::::
 
 ## 5. Working with AI

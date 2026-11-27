@@ -10,7 +10,7 @@ tags: [tool-calling, function-calling, ai-agent, idempotency, least-privilege, s
 coverIcon: "lucide:wrench"
 ---
 
-> Cụm bài **Backend thời AI**: 1. Gọi LLM từ backend · 2. Chi phí và độ trễ LLM API · 3. Prompt injection và bảo mật ứng dụng LLM · 4. Duyệt code AI viết · [5. RAG với pgvector](/posts/rag-postgresql-pgvector) · [6. Tìm kiếm lai](/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability cho LLM call](/posts/observability-cho-llm-call) · [8. Đánh giá output LLM](/posts/danh-gia-output-llm) · **9. Gọi tool và agent** · [10. Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent)
+> Cụm bài **Backend thời AI**: [1. Gọi LLM từ backend](/posts/goi-llm-tu-backend) · [2. Chi phí và độ trễ LLM API](/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Duyệt code AI viết](/posts/duyet-code-ai-viet) · [5. RAG với pgvector](/posts/rag-postgresql-pgvector) · [6. Tìm kiếm lai](/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability cho LLM call](/posts/observability-cho-llm-call) · [8. Đánh giá output LLM](/posts/danh-gia-output-llm) · **9. Gọi tool và agent** · [10. Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent)
 
 :::summary
 ```mermaid
@@ -94,7 +94,7 @@ Ba nguồn rủi ro, framework nào cũng gặp (LangChain, OpenAI Agents SDK):
 | Tham số sai hoặc bị dẫn dắt | `orderId` của người khác, số tiền tự bịa | tin tham số model đưa ra |
 | Quyền quá rộng | tool `runSql`, token admin dùng chung | không áp **least privilege** cho agent |
 
-Văn bản dẫn dắt (prompt injection) đến từ email, tài liệu RAG, kết quả tool. Không chặn hết được ở prompt; xem Prompt injection và bảo mật ứng dụng LLM. Vì vậy giới hạn thiệt hại phải nằm trong code tool.
+Văn bản dẫn dắt (prompt injection) đến từ email, tài liệu RAG, kết quả tool. Không chặn hết được ở prompt; xem [Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm). Vì vậy giới hạn thiệt hại phải nằm trong code tool.
 
 ## 3. Mô hình tư duy
 
@@ -280,7 +280,7 @@ Database chậm làm tool trả lỗi; lỗi được gửi lại model như k�
 - [Spring AI 2.0.0 GA](https://spring.io/blog/2026/06/12/spring-ai-2-0-0-GA-available-now/) (`ToolCallingAdvisor` tự đăng ký, MCP Java SDK 2.0)
 - [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/) (Excessive Agency)
 
-Bài liên quan: [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan), [Thiết kế REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao), Prompt injection và bảo mật ứng dụng LLM.
+Bài liên quan: [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan), [Thiết kế REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao), [Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm).
 
 ## Từ vựng tiếng Anh
 
