@@ -25,7 +25,7 @@ Spring Cloud is a set of libraries on top of Spring Boot: Config (central config
 | Service calls | OpenFeign, `@HttpExchange` |
 | Fault tolerance | Spring Cloud CircuitBreaker + Resilience4j |
 
-Ribbon, Hystrix and Zuul 1 are retired. Spring Cloud ships as a release train matched to Boot (e.g. 2025.1 for Boot 4.0). On Kubernetes, ConfigMaps/Secrets (with External Secrets or Vault) often replace Config Server.
+Ribbon, Hystrix and Zuul 1 are retired. Spring Cloud ships as a release train matched to Boot (2025.1 "Oakwood" for Boot 4.0/4.1, 2026.0 "Paddington" for Boot 4.2 since Nov 2026). On Kubernetes, ConfigMaps/Secrets (with External Secrets or Vault) often replace Config Server.
 
 ### Refreshing safely
 

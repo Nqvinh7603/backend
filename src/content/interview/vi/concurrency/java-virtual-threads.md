@@ -31,7 +31,7 @@ try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
 - ThreadLocal lớn nhân với số thread rất lớn tốn bộ nhớ.
 - Việc nặng CPU vẫn dùng pool platform thread cỡ số core.
 
-**Còn cần CompletableFuture?** Cho code nghiệp vụ gọi I/O thì thường không: virtual thread với code blocking cho hiệu năng tương đương mà dễ đọc, stack trace và debug rõ hơn. CF vẫn hữu ích khi cần pipeline không chặn, kết hợp API đã trả CF, hoặc trên Java cũ. Structured concurrency (`StructuredTaskScope`, vẫn là preview tới JDK 27) gắn vòng đời task con với khối code tạo ra nó: một nhánh lỗi thì huỷ nhánh còn lại, không rò task chạy ngầm như CF.
+**Còn cần CompletableFuture?** Cho code nghiệp vụ gọi I/O thì thường không: virtual thread với code blocking cho hiệu năng tương đương mà dễ đọc, stack trace và debug rõ hơn. CF vẫn hữu ích khi cần pipeline không chặn, kết hợp API đã trả CF, hoặc trên Java cũ. Structured concurrency (`StructuredTaskScope`, vẫn là preview tới JDK 27, chính thức ở JDK 28) gắn vòng đời task con với khối code tạo ra nó: một nhánh lỗi thì huỷ nhánh còn lại, không rò task chạy ngầm như CF.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

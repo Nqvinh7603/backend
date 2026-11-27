@@ -25,7 +25,7 @@ Spring Cloud là bộ thư viện trên Spring Boot: Config (cấu hình tập t
 | Gọi service | OpenFeign, `@HttpExchange` |
 | Chịu lỗi | Spring Cloud CircuitBreaker + Resilience4j |
 
-Ribbon, Hystrix, Zuul 1 đã ngừng. Spring Cloud đi theo release train khớp với Boot (ví dụ 2025.1 cho Boot 4.0). Trên Kubernetes, ConfigMap/Secret (kèm External Secrets hoặc Vault) thường thay Config Server.
+Ribbon, Hystrix, Zuul 1 đã ngừng. Spring Cloud đi theo release train khớp với Boot (2025.1 "Oakwood" cho Boot 4.0/4.1, 2026.0 "Paddington" cho Boot 4.2 từ 11/2026). Trên Kubernetes, ConfigMap/Secret (kèm External Secrets hoặc Vault) thường thay Config Server.
 
 ### Refresh an toàn
 

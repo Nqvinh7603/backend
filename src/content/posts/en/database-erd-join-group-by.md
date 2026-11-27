@@ -1,6 +1,6 @@
 ---
 title: "Databases: ERDs, foreign keys, JOINs and GROUP BY"
-description: "Designing an ERD, implementing 1-1, 1-n and n-n relationships with foreign keys, ON DELETE, writing JOINs, GROUP BY and HAVING, and the logical order a SELECT runs in."
+description: "Why a SQL report comes out three times too high or drops rows: ERDs and foreign keys for 1-1, 1-n and n-n, ON DELETE, JOINs, GROUP BY, HAVING, the logical order of SELECT, and how to review SQL an AI wrote."
 date: 2026-11-17
 area: database
 level: junior
@@ -11,18 +11,23 @@ tags: [erd, foreign-key, join, group-by, sql-execution-order]
 
 > **Databases** series: [1. Tables and basic SQL](/en/posts/database) · **2. ERD, joins, GROUP BY** · [3. Normalization](/en/posts/database-phan-2) · [4. Library exercise](/en/posts/database-bai-tap-thu-vien) · [5. Indexes and query performance](/en/posts/database-phan-3) · [6. Transactions and locking](/en/posts/transaction-isolation-locking)
 
-Real data lives in several related tables, not one table at a time as in [post 1](/en/posts/database) (`CREATE TABLE`, primary keys, NULL). This post goes from **design** (ERDs, foreign keys, `ON DELETE`) to **querying** (JOINs, GROUP BY/HAVING, the logical order a SELECT runs in), with four exercises. The dialect is MySQL 8 (InnoDB); where PostgreSQL differs in a way that matters, I say so.
-
 :::summary
-- 1-1 = FK plus `UNIQUE`; 1-n = FK on the "many" side; n-n = junction table, composite PK over both FKs.
-- `ON DELETE` blocks deleting a parent with children by default; `CASCADE` can spread across many tables.
-- INNER JOIN keeps rows matching on both sides; LEFT JOIN keeps every left row, NULLs when unmatched.
-- #1 trap: a right-table condition in `WHERE` turns a LEFT JOIN into an INNER JOIN; put it in `ON`.
-- `WHERE` filters rows, `HAVING` filters groups; after a LEFT JOIN count `COUNT(right-table column)`, not `COUNT(*)`.
-- Logical order: FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.
-- Joining two 1-n child tables at once multiplies rows (fan-out); aggregate each first, then join.
+```mermaid
+flowchart LR
+  C["1 customer"] --> O["5 orders"]
+  C --> A["3 addresses"]
+  O --> J["JOIN both: 15 rows"]
+  A --> J
+  J --> S["SUM(total) tripled"]
+```
 
-**Picture it:** a LEFT JOIN keeps the left list intact and leaves a blank next to anyone without a match.
+- Every relationship becomes a foreign key: 1-1 adds `UNIQUE`, 1-n puts the FK on the many side, n-n uses a junction table.
+- A JOIN multiplies rows along relationships; before `SUM` or `COUNT`, ask what one row now stands for.
+- Joining two 1-n child tables at once multiplies totals (fan-out): aggregate each table first, then join.
+- After a LEFT JOIN, right-table conditions go in `ON`, and you count with `COUNT(right-table column)`.
+- `WHERE` filters rows, `HAVING` filters groups; logical order FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT.
+
+**Read on if:** you write reports in SQL, or you're about to review JOINs and GROUP BYs an AI wrote.
 :::
 
 ::::sheet
@@ -93,15 +98,84 @@ flowchart TD
 - `SELECT * ... GROUP BY age`: MySQL 8 rejects it with error 1055.
 ::::
 
-## 1. Modelling: the ERD
+## 1. The real problem
 
-**Key idea:** draw the ERD *before* you write `CREATE TABLE`; each relationship on it becomes a foreign key or a junction table.
+The dashboard says VIP customer Lan spent **45 million** this month; accounting says **15 million**. The query runs in 20 ms, no errors, tests green because every sample customer has one address. Lan has 5 orders and 3 shipping addresses.
 
+## 2. Why a JOIN breaks the numbers
+
+**Key idea:** a JOIN doesn't "look up extra info" for each row; it builds a new table where each row is a matching pair, so row counts multiply along relationships.
+
+```mermaid
+flowchart LR
+  O["Lan's orders<br/>5 rows"] --> J{"JOIN on customer_id"}
+  A["Lan's addresses<br/>3 rows"] --> J
+  J --> R["15 rows<br/>each order repeated 3 times"]
+  R --> S["SUM = 3 × real revenue"]
+```
+
+What changes is the **grain**: before the JOIN one row is one order, after it one row is an (order, address) pair. The aggregate runs on the new grain and nobody notices. The four most common silent bugs:
+
+| Bug | Symptom | Root cause |
+| --- | --- | --- |
+| **Fan-out** | totals doubled or tripled | two 1-n child tables joined at the same level |
+| LEFT JOIN turned INNER | customers with no orders vanish | right-table condition in `WHERE` |
+| `COUNT(*)` after LEFT JOIN | a customer with 0 orders shows 1 | counts the NULL row too |
+| Column outside `GROUP BY` | name taken from an arbitrary row | MySQL 5.6 and earlier, or `ONLY_FULL_GROUP_BY` turned off |
+
+This isn't a MySQL quirk: PostgreSQL, pandas `merge` and ORM fetch joins multiply rows the same way, because that is what a join is.
+
+## 3. Mental model
+
+**Key idea:** when designing, each relationship becomes exactly one constraint; when querying, state the grain before you aggregate.
+
+A constraint that lives in the database binds every piece of code that writes to it. When querying, write down "each result row is one ___"; if a JOIN changes that sentence, every `SUM` and `COUNT` after it needs a second look.
+
+| Approach | Use when | Don't use when |
+| --- | --- | --- |
+| INNER JOIN | you only need rows with a partner on both sides | you must keep customers with no orders |
+| LEFT JOIN | keep every left row, including zero counts | the right-table condition sits in `WHERE` |
+| Aggregate in a subquery, then join | totals from two or more 1-n child tables | there is only one child table |
+| `EXISTS` / `NOT EXISTS` | you only need "is there one or not" | you need columns from the other table |
+| `ON DELETE CASCADE` | children are meaningless without the parent, few rows | orders, payments, enrolments |
+| `RESTRICT` (default) | important data, deliberate deletes | |
+
+The logical order FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT decides where aliases work.
+
+## 4. In SQL and Java
+
+**Key idea:** fix fan-out by collapsing each child table to one row per customer before joining; Java only sends the SQL, so the bug survives unchanged.
+
+```sql
+-- Wrong: 5 orders × 3 addresses = 15 rows, SUM tripled
+SELECT c.id, SUM(o.total) AS spent, COUNT(a.id) AS addresses
+FROM customer c
+JOIN orders o  ON o.customer_id = c.id
+JOIN address a ON a.customer_id = c.id
+GROUP BY c.id;
+
+-- Right: collapse each child table to one row per customer, then join
+SELECT c.id,
+       COALESCE(o.spent, 0)     AS spent,
+       COALESCE(a.addresses, 0) AS addresses
+FROM customer c
+LEFT JOIN (SELECT customer_id, SUM(total) AS spent
+           FROM orders WHERE status = 'PAID'
+           GROUP BY customer_id) o ON o.customer_id = c.id
+LEFT JOIN (SELECT customer_id, COUNT(*) AS addresses
+           FROM address GROUP BY customer_id) a ON a.customer_id = c.id;
+```
+
+Because `status = 'PAID'` sits inside the subquery, customers with no orders stay, with `spent = 0`. JDBC, jOOQ and JPA all send this query as is (Hibernate and fetch joins: the «JOINs» fold).
+
+Other languages: Go (`database/sql`, sqlc), Node.js (Knex, Prisma), C# (EF Core) hit the same bug. Examples run on MySQL 8.4 LTS (InnoDB); tables, primary keys and NULL are in [post 1](/en/posts/database).
+
+::::deep[Modelling: the ERD]
 An **ERD** (Entity-Relationship Diagram) has **entities** (Student, Course, Teacher...), **attributes** (id, name, date of birth...) and **relationships** (1-1, 1-n, n-n).
 
-The running example is an online course platform, drawn in full in Exercise 1.
+The running example is an online course platform, drawn in full in extra drill 1 (section 6).
 
-### 1.1. Three kinds of relationship
+**1.1. Three kinds of relationship**
 
 | Relationship | Example | How to implement |
 | --- | --- | --- |
@@ -117,7 +191,7 @@ erDiagram
   SUBJECT ||--o{ STUDENT_SUBJECT : "is taken in"
 ```
 
-### 1.2. Relational databases, primary keys and foreign keys
+**1.2. Relational databases, primary keys and foreign keys**
 
 A **foreign key (FK)** is a column that points to the PK (or a UNIQUE column) of another table. The DBMS refuses an FK value that points to a non-existent row: **referential integrity**.
 
@@ -167,6 +241,7 @@ Without **`UNIQUE`** a student can still have many cards. Put the FK on the *dep
 | --- | --- |
 | Auto-increment `ID` as PK, **no `UNIQUE(student_id, subject_id)`**: duplicate enrolments | Composite PK as above, or surrogate id + unique constraint |
 | Composite PK `(student_id, subject_id)` doesn't help "students of subject Y" | Add an index on `(subject_id)`, like `idx_ss_subject`; **PostgreSQL doesn't index FKs for you** |
+::::
 
 ::::deep[Foreign key details and common DDL mistakes]
 - Entities in the example: Teacher, Student, Course, Chapter, Lesson, Admin.
@@ -179,7 +254,8 @@ Without **`UNIQUE`** a student can still have many cards. Put the FK on the *dep
 - A common way to implement a 1-1 Student → Address is `address_id` on student, again **without `UNIQUE`**, so it's really n-1. Sample data needs to be right too: putting Hanoi's Hà Đông district in Ho Chi Minh City is a small slip, but wrong sample data lets tests "pass" on meaningless data.
 ::::
 
-### 1.3. `ON DELETE` and `ON UPDATE`
+::::deep[Modelling: the ERD (continued)]
+**1.3. `ON DELETE` and `ON UPDATE`**
 
 | Option | Behaviour |
 | --- | --- |
@@ -191,9 +267,10 @@ Without **`UNIQUE`** a student can still have many cards. Put the FK on the *dep
 With `CASCADE`, one `DELETE` can silently remove thousands of rows across three other tables. Orders, payments: keep `RESTRICT` and delete deliberately in code, or use soft delete ([post 5 of this series](/en/posts/database-phan-3)).
 :::
 
-### 1.4. Two ways to draw an ERD: Chen and crow's foot
+**1.4. Two ways to draw an ERD: Chen and crow's foot**
 
 Interviews and schema design use **crow's foot** (like the mermaid diagrams in this blog); **Chen** (rectangles, ellipses, diamonds) you only need to read.
+::::
 
 ::::deep[Chen and crow's foot notation: comparison and examples]
 Same model, different drawing. Chen suits conceptual analysis; crow's foot is compact, close to the actual tables, and the default in MySQL Workbench and dbdiagram.io.
@@ -233,10 +310,7 @@ Chen suits **conceptual analysis**: it shows a relationship as a "verb" that can
 :::
 ::::
 
-## 2. JOINs: reading from several tables
-
-**Key idea:** pick the join type by asking "do I need to keep rows that don't match?"
-
+::::deep[JOINs: reading from several tables]
 ```mermaid
 flowchart LR
   subgraph INNER["INNER JOIN"]
@@ -286,6 +360,9 @@ A customer with 5 orders and 3 addresses, joined to both, gives 15 rows: `SUM(or
 
 FK columns almost always need an index, because MySQL mostly executes joins as **nested loop joins**.
 
+In Java, Hibernate blocks the most common fan-out: fetch-joining two `List` collections in one query throws `MultipleBagFetchException`; the fix is one collection fetch per query. Examples run on MySQL; where PostgreSQL differs, each fold says so.
+::::
+
 ::::deep[RIGHT, FULL, CROSS, self joins and join algorithms]
 A RIGHT JOIN keeps **every row of the right table**; the common definition "returns rows from the left table and matching rows from the right" is wrong.
 
@@ -300,8 +377,7 @@ Nested loop join: for each outer row, look up the inner table; with an index on 
 How the three algorithms run, what each needs in indexes or memory, and when the planner picks which (real PostgreSQL plans, a Java simulation): [How joins run: nested loop, hash join, merge join](/en/posts/join-algorithm-va-partition).
 ::::
 
-## 3. GROUP BY and HAVING
-
+::::deep[GROUP BY and HAVING]
 **Key idea:** `WHERE` filters **rows** before grouping; `HAVING` filters **groups** by their aggregate results.
 
 `GROUP BY` collapses rows with the same values and computes `COUNT`, `SUM`, `AVG`, `MAX`, `MIN` per group.
@@ -334,16 +410,18 @@ A handy trick: `HAVING MIN(score) > 7` means "**every** row in the group satisfi
 :::pitfall[`SELECT * ... GROUP BY age` is rejected by MySQL 8]{level=junior}
 MySQL 8 fails with error 1055: `id`, `name`... are neither in `GROUP BY` nor functionally dependent on `age`. Write it properly: `SELECT age, COUNT(*) FROM student GROUP BY age`.
 :::
+::::
 
 ::::deep[Functional dependency and GROUP BY in older MySQL]
 - Functionally dependent: its value is uniquely determined by the grouped column. PostgreSQL also accepts the PK-dependency case.
 - GROUP BY is often illustrated with `select * from student` and then `group by age`, as if the result were one full row per age. That's an error under `ONLY_FULL_GROUP_BY`.
 - MySQL 5.6 and earlier run it but return values from an arbitrary row in each group, a classic source of bugs.
 - To see the names in each group: `SELECT age, GROUP_CONCAT(name ORDER BY name) FROM student GROUP BY age` (PostgreSQL: `string_agg`).
+- To deliberately take any value from the group (when you know every row agrees), MySQL has `ANY_VALUE(address)`: it states the intent instead of switching off `ONLY_FULL_GROUP_BY`.
+- MySQL treats a column as functionally dependent when you grouped by the PK or a `UNIQUE NOT NULL` column; PostgreSQL only accepts the PK case.
 ::::
 
-## 4. The logical execution order of SELECT
-
+::::deep[The logical execution order of SELECT]
 **Key idea:** we *write* `SELECT` first, but the DBMS *logically processes* `FROM` first, so clauses that run before `SELECT` can't see aliases.
 
 ```mermaid
@@ -358,17 +436,123 @@ flowchart LR
 | `LIMIT` | — | Runs last: `LIMIT 10` doesn't make grouping/sorting cheaper unless an index lets the engine stop early |
 
 This is the **logical** order; the optimizer may change the **physical** order as long as the result is the same.
+::::
 
 ::::deep[Aliases by dialect and the physical order]
 - MySQL allows aliases in `GROUP BY` and `HAVING`. PostgreSQL allows them in `GROUP BY`/`ORDER BY` but **not** in `HAVING`/`WHERE`. Repeat the expression in `HAVING` to stay portable.
 - Changing the physical order means pushing predicates down early, using an index to skip sorting.
 ::::
 
-## Exercises
+::::deep[References]
+- MySQL 8.4: [FOREIGN KEY constraints](https://dev.mysql.com/doc/refman/8.4/en/create-table-foreign-keys.html): InnoDB creates an index on an FK column if none exists; without an `ON DELETE` clause the default is `NO ACTION`, which in InnoDB behaves like `RESTRICT`.
+- MySQL 9.7: [GROUP BY handling](https://dev.mysql.com/doc/refman/9.7/en/group-by-handling.html): `ONLY_FULL_GROUP_BY` on by default, functional dependency via PK or `UNIQUE NOT NULL`, `ANY_VALUE()`, aliases in `GROUP BY`/`HAVING`.
+- MySQL 9.7: [JOIN clause](https://dev.mysql.com/doc/refman/9.7/en/join.html): the grammar has no `FULL OUTER JOIN`.
+- PostgreSQL (current, 19): [SELECT](https://www.postgresql.org/docs/current/sql-select.html): aliases work in `ORDER BY` and `GROUP BY`, not in `WHERE` or `HAVING`; functional dependency only via a grouped PK; `FULL OUTER JOIN` is supported.
+- Hibernate: [`MultipleBagFetchException`](https://docs.hibernate.org/orm/7.4/javadocs/org/hibernate/loader/MultipleBagFetchException.html).
+::::
 
+## 5. Working with AI
+
+**Key idea:** AI writes syntactically correct SQL fast; what it gets wrong is the grain and the unmatched rows, because the sample data it invents is too "clean".
+
+**Hand to the AI:** DDL from an ERD you've already settled, sample data with edge cases (a customer with 0 orders, one with 3 addresses, a course with no teacher), a first draft of the report query, an explanation of `EXPLAIN`.
+
+**Check yourself in AI-written code:**
+
+- [ ] The sentence "each result row is one ___" is in a comment or the PR description.
+- [ ] No `SUM` or `COUNT` over two 1-n child tables joined at the same level.
+- [ ] After a `LEFT JOIN`, right-table conditions are in `ON`, counts use `COUNT(right-table column)`.
+- [ ] Every `SELECT` column is in `GROUP BY`, inside an aggregate, or dependent on a grouped PK.
+- [ ] Every `LIMIT`/`OFFSET` comes with an `ORDER BY` on a unique column.
+- [ ] Important tables have no `ON DELETE CASCADE`; on PostgreSQL FK columns have their own index.
+- [ ] It was run on edge-case data and one number was checked against another source.
+
+**Sample prompt:**
+
+```text
+Here is the schema (DDL) and a revenue-per-customer report query.
+1. For each JOIN, say what one row represents after that step.
+2. Point out any fan-out, any LEFT JOIN turned into an INNER JOIN, any COUNT(*) counting NULL rows.
+3. Generate sample data with: a customer with 0 orders, a customer with 2 orders and 3 addresses; write down the expected result.
+4. Rewrite the query so it runs on both MySQL 8.4 and PostgreSQL.
+Don't optimise for performance until the result matches the sample data.
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** train judgment on SQL someone else wrote: find the wrong grain, pick the right query, read a data-loss incident.
+
+### Exercise 1: Review a report query an AI wrote
+
+Requirement: "every customer, with revenue from paid orders since the start of 2026 and the number of support tickets". The AI returns the query below, saying "it uses LEFT JOIN, so no customer is missed". Find the bugs, give test data, then fix it.
+
+```sql
+SELECT c.name, SUM(o.total) AS revenue, COUNT(t.id) AS tickets
+FROM customer c
+LEFT JOIN orders o ON o.customer_id = c.id
+LEFT JOIN ticket t ON t.customer_id = c.id
+WHERE o.status = 'PAID' AND o.created_at >= '2026-01-01'
+GROUP BY c.id, c.name;
+```
+
+::::deep[Exercise 1 solution]
+Three bugs stacked on each other:
+
+- `WHERE o.status = ...` drops every customer without orders (their `o.*` columns are NULL), so the first LEFT JOIN becomes an INNER JOIN. "No customer is missed" is false.
+- Orders and tickets are two 1-n child tables at the same level: a customer with 2 orders and 3 tickets gives 6 rows; `revenue` is tripled, `tickets` doubled.
+- `COUNT(t.id)` is the right shape, but it's still multiplied by the fan-out.
+
+Test data: customer A has 2 PAID orders (100 + 200) and 3 tickets; customer B has nothing. Expected: A = (300, 3), B = (0, 0). The AI's query returns A = (900, 6) and no B.
+
+```sql
+SELECT c.name,
+       COALESCE(o.revenue, 0) AS revenue,
+       COALESCE(t.tickets, 0) AS tickets
+FROM customer c
+LEFT JOIN (SELECT customer_id, SUM(total) AS revenue
+           FROM orders
+           WHERE status = 'PAID' AND created_at >= '2026-01-01'
+           GROUP BY customer_id) o ON o.customer_id = c.id
+LEFT JOIN (SELECT customer_id, COUNT(*) AS tickets
+           FROM ticket GROUP BY customer_id) t ON t.customer_id = c.id;
+```
+::::
+
+### Exercise 2: Pick one of three queries the AI proposed
+
+Requirement: "every teacher with the number of courses they teach", and Quang teaches none. Pick one query, reject the other two with reasons, then change it to count only published courses (`published = 1`).
+
+```sql
+-- A
+SELECT t.id, t.name, COUNT(*) FROM teacher t
+LEFT JOIN course c ON c.teacher_id = t.id GROUP BY t.id, t.name;
+-- B
+SELECT t.id, t.name, COUNT(c.id) FROM teacher t
+LEFT JOIN course c ON c.teacher_id = t.id GROUP BY t.id, t.name;
+-- C
+SELECT t.id, t.name, COUNT(c.id) FROM teacher t
+JOIN course c ON c.teacher_id = t.id GROUP BY t.id, t.name;
+```
+
+::::deep[Exercise 2 solution]
+- **Pick B.** The LEFT JOIN keeps Quang, and `COUNT(c.id)` skips NULLs, so Quang = 0.
+- **A** gives Quang = 1: `COUNT(*)` counts the NULL row the LEFT JOIN produced.
+- **C** makes Quang disappear: an INNER JOIN keeps only teachers with courses.
+- Counting only published courses: add `AND c.published = 1` to the **`ON`** of B. Put it in `WHERE` and Quang vanishes again, along with teachers who only have drafts.
+::::
+
+### Exercise 3: Read a data-loss incident
+
+An admin runs `DELETE FROM teacher WHERE id = 17` for a teacher who left; no error. An hour later: 6 courses, 3,200 `enrollment` rows and 41,000 `lesson_progress` rows are gone. Last week's AI-written migration put `ON DELETE CASCADE` on every FK "to keep things clean". Diagnose, say what you do in the next 15 minutes, and fix the root cause.
+
+::::deep[Exercise 3 solution]
+- **Diagnosis:** a cascade chain teacher → course → chapter → lesson → lesson_progress, plus course → enrollment. One valid `DELETE` spread across five tables; the database did exactly what it was told.
+- **15 minutes:** disable teacher deletion; restore the affected tables from backup plus binlog up to just before the `DELETE` (point-in-time recovery) into a separate instance, then copy the lost rows back.
+- **Root fix:** `course.teacher_id` uses `ON DELETE SET NULL` (a course may have no teacher yet) or `RESTRICT`; every FK into `enrollment` and `lesson_progress` stays on the default `RESTRICT`. A teacher who leaves should be a soft delete (`status = 'INACTIVE'`). Add to the migration review checklist: every `CASCADE` needs a written reason.
+::::
+
+::::deep[Extra drill 1: ERD for an online course platform]
 All solutions were run on MySQL 8.4.
-
-### Exercise 1: ERD for an online course platform
 
 **Task:** learners enrol in courses and leave ratings and reviews; the platform manages teachers and courses. Four steps: entities, attributes, relationships, tables.
 
@@ -426,6 +610,7 @@ erDiagram
 ```
 
 Admin is left off the diagram because it has no data relationship to courses. **Teacher–Course** is 1-n (`course.teacher_id`): each course has **one** responsible teacher.
+::::
 
 ::::deep[Admin, and 1-n vs n-n for Teacher–Course]
 Admin is a management role; real systems usually merge Admin/Teacher/Learner into one `user` table plus a `role` table.
@@ -437,7 +622,7 @@ A `course.teacher_id NOT NULL` column (1-n) is simple, joins in one step, and th
 :::
 ::::
 
-::::deep[Exercise 1 solution, step 4: full DDL and design decisions]
+::::deep[Extra drill 1 solution, step 4: full DDL and design decisions]
 ```sql
 CREATE TABLE teacher (
   id   INT AUTO_INCREMENT PRIMARY KEY,
@@ -503,15 +688,17 @@ Design decisions worth pointing out:
 - Two sample queries for this step. "Names of active learners": `SELECT name FROM learner WHERE status = 'ACTIVE';`. "Courses of learner 1": `SELECT c.* FROM enrollment e JOIN course c ON c.id = e.course_id WHERE e.learner_id = 1;`.
 ::::
 
-### Exercise 2: Three queries on the student/card/subject model
+::::deep[Extra drill 2: three queries on the student/card/subject model]
+**Extra drill 2: Three queries on the student/card/subject model**
 
-Using `student`, `student_card`, `subject` and `student_subject` from section 1.2.
+Using `student`, `student_card`, `subject` and `student_subject` from the «Modelling: the ERD» fold (section 4).
 
 - **(a)** Each student's details and how many subjects they've taken.
 - **(b)** Each student with their card details.
 - **(c)** Each subject with the number of students who took it.
+::::
 
-::::deep[Exercise 2 solutions]
+::::deep[Extra drill 2 solutions]
 **(a)**
 
 ```sql
@@ -546,9 +733,10 @@ ORDER BY student_count DESC;
 The `idx_ss_subject (subject_id)` index stops this from scanning the whole junction table.
 ::::
 
-### Exercise 3: Nine GROUP BY/HAVING drills on the course platform
+::::deep[Extra drill 3: nine GROUP BY/HAVING drills on the course platform]
+**Extra drill 3: Nine GROUP BY/HAVING drills on the course platform**
 
-Using the schema from Exercise 1. Sample data: 4 teachers (Quang teaches nothing), 6 courses (Kafka has no teacher yet), 3 learners.
+Using the schema from extra drill 1. Sample data: 4 teachers (Quang teaches nothing), 6 courses (Kafka has no teacher yet), 3 learners.
 
 1. Number of courses assigned to each teacher.
 2. Same, with the teacher's id and name; only teachers with at least 1 course.
@@ -559,8 +747,9 @@ Using the schema from Exercise 1. Sample data: 4 teachers (Quang teaches nothing
 7. Learners, their courses, and each course's teacher.
 8. Learners, their courses, those courses' chapters/lessons, and the status per lesson.
 9. For each lesson: course/chapter/lesson, how many learners completed it, are in progress, haven't started.
+::::
 
-::::deep[Exercise 3.1–3.5 solutions: counting, pagination, LEFT JOIN]
+::::deep[Extra drill 3.1–3.5 solutions: counting, pagination, LEFT JOIN]
 **3.1.**
 
 ```sql
@@ -618,7 +807,7 @@ ORDER BY l.id, c.id;
 ```
 ::::
 
-::::deep[Exercise 3.6–3.9 solutions: ratings, multi-level joins, conditional aggregation]
+::::deep[Extra drill 3.6–3.9 solutions: ratings, multi-level joins, conditional aggregation]
 **3.6.**
 
 ```sql
@@ -705,12 +894,12 @@ MySQL lets you write the shorter `SUM(p.status = 'COMPLETED')`, but that returns
 
 ## Remember
 
-- [ ] 1-1 needs `UNIQUE` on the FK.
-- [ ] n-n junction table: composite PK + an index on the second FK.
+- [ ] 1-1 needs `UNIQUE` on the FK; an n-n junction table has a composite PK and an index on the second FK.
 - [ ] Important data: `RESTRICT`, not `ON DELETE CASCADE`.
+- [ ] State the grain after every JOIN; on fan-out, aggregate each child table first.
 - [ ] LEFT JOIN + `COUNT(right-table column)` keeps zero-count rows; right-table conditions go in `ON`.
 - [ ] The logical order of SELECT decides where aliases work.
-- [ ] Fan-out when joining two 1-n child tables: aggregate each first.
+- [ ] Review AI-written SQL with edge-case data, not just because the query runs.
 
 ## Useful phrases for interviews
 
@@ -722,3 +911,4 @@ MySQL lets you write the shorter `SUM(p.status = 'COMPLETED')`, but that returns
 - "Logically the query runs FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, and LIMIT last."
 - "Before summing across two child tables, I'd aggregate each one separately to avoid fan-out."
 - "I'd put the condition on the right-hand table in the ON clause, so the LEFT JOIN still keeps unmatched rows."
+- "After that join the grain changed from one order to one order-address pair, so the sum was inflated."

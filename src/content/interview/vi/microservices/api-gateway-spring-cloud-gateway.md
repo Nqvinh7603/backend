@@ -33,7 +33,7 @@ spring:
 
 - **Predicate**: Path, Host, Method, Header, Query, thời gian.
 - **Filter**: StripPrefix, AddRequestHeader, TokenRelay, RequestRateLimiter (Redis), Retry, CircuitBreaker.
-- Từ Spring Cloud 2025.0 cấu hình nằm dưới `spring.cloud.gateway.server.webflux.*` hoặc `.webmvc.*`.
+- Từ Spring Cloud 2025.0 cấu hình nằm dưới `spring.cloud.gateway.server.webflux.*` hoặc `.webmvc.*`; starter là `spring-cloud-starter-gateway-server-webflux` / `-webmvc` (train 2025.1 đã gỡ artifact cũ).
 
 Gateway có hai bản: WebFlux (Netty, event loop) và Server MVC (servlet, chạy tốt với virtual thread).
 

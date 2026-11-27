@@ -1,6 +1,6 @@
 ---
 title: "Thread trong Java: tạo thread, vòng đời và interrupt"
-description: "Process và thread, concurrency và parallelism, Thread/Runnable/Callable, start vs run, 6 trạng thái của thread, sleep/join và cách dừng thread bằng interrupt."
+description: "Thread là gì và khác process thế nào, concurrency và parallelism, Thread/Runnable/Callable, start và run, 6 trạng thái khi đọc thread dump, dừng thread bằng interrupt; cách duyệt code đa luồng do AI viết."
 date: 2026-11-17
 area: concurrency
 level: junior
@@ -9,18 +9,24 @@ series: backend-fundamentals
 tags: [thread-lifecycle, runnable, callable, start-vs-run, interrupt]
 ---
 
-Tomcat, HikariCP, `@Scheduled`, Kafka consumer đều chạy trên **thread**; khi số đếm lệch, app treo hay người A thấy dữ liệu của người B, người hiểu thread mới tìm ra nguyên nhân. Cần biết Java cơ bản và [exception](/posts/exception-trong-java); [phần 2](/posts/race-condition-volatile-deadlock) nói về race condition, `volatile`, deadlock, [phần 3](/posts/executorservice-va-virtual-thread) về thread pool, virtual thread, `ThreadLocal` (demo chạy trên JDK 21).
+> Cụm bài **Thread và concurrency trong Java**: **1. Tạo thread và vòng đời** · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread) · [4. CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
 :::summary
-- Process có vùng nhớ riêng; các thread trong process chung heap, mỗi thread có stack riêng.
-- Concurrency = nhiều việc dở dang cùng lúc (cấu trúc); parallelism = chạy thật cùng lúc trên nhiều core (thực thi).
-- Thread giúp nhiều nhất với việc I/O bound; CPU bound thì thêm thread quá số core chỉ thêm context switch.
-- Viết task là `Runnable`/`Callable`, để executor chọn thread; `Callable` trả kết quả qua `Future`.
-- `run()` gọi thẳng không tạo thread mới; `start()` chỉ gọi được một lần.
-- 6 trạng thái: NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED; không có RUNNING.
-- Bẫy số 1: bắt `InterruptedException` rồi chỉ log là nuốt mất yêu cầu dừng; phải ném tiếp hoặc bật lại cờ.
+```mermaid
+flowchart LR
+  T["Task: Runnable, Callable"] --> E["Executor chọn thread"]
+  E --> S["start: NEW sang RUNNABLE"]
+  S --> W["Chờ: BLOCKED, WAITING"]
+  S --> I["interrupt: xin dừng, task tự dừng"]
+```
 
-**Hình dung:** process là một bếp, thread là các đầu bếp dùng chung kho (heap) nhưng mỗi người có thớt riêng (stack); interrupt là lời nhắc "nghỉ tay", đầu bếp tự chọn lúc dừng.
+- Thread là luồng thực thi trong process: chung heap, stack riêng; OS lập lịch từng thread lên CPU.
+- Viết task là `Runnable`/`Callable`, để executor chọn thread; chỉ `start()` tạo thread mới, và chỉ gọi được một lần.
+- 6 trạng thái, không có RUNNING; thread chờ socket vẫn báo `RUNNABLE`, chờ `ReentrantLock` báo `WAITING`.
+- Không có cách an toàn để giết thread: `interrupt()` chỉ bật cờ, task phải tự kiểm tra và tự dừng.
+- Bắt `InterruptedException` rồi chỉ log là nuốt yêu cầu dừng: ném tiếp hoặc bật lại cờ.
+
+**Đọc tiếp nếu:** bạn đọc thread dump mà chưa chắc `RUNNABLE` nghĩa là gì, hoặc service của bạn tắt chậm khi deploy.
 :::
 
 ::::sheet
@@ -89,9 +95,77 @@ Không có cách an toàn để giết thread. `interrupt()` chỉ bật **cờ*
 - Dùng `Thread.sleep` để đồng bộ thay vì `CountDownLatch`, `join()`.
 ::::
 
-## 1. Process, thread, concurrency và parallelism
+## 1. Vấn đề thật
 
-**Ý chính:** thread là luồng thực thi bên trong process, chung heap, có stack và program counter riêng, và là đơn vị OS lập lịch lên CPU.
+Rolling deploy cho pod 30 giây để tắt. Worker đọc queue bắt `InterruptedException`, ghi log rồi chạy tiếp, nên `shutdownNow()` không dừng được nó. Hết 30 giây, Kubernetes giết process: 40 job đang làm dở bị chạy lại, vài email gửi hai lần.
+
+## 2. Vì sao xảy ra
+
+**Ý chính:** thread là tài nguyên của OS, bên ngoài không thể dừng nó an toàn giữa chừng; mọi ngôn ngữ đều dừng bằng hợp tác.
+
+Hình dung process là một bếp, thread là các đầu bếp dùng chung kho (heap), mỗi người một thớt (stack). Không ai giật dao khỏi tay đầu bếp; chỉ có lời nhắc "nghỉ tay", và mỗi người tự chọn lúc dừng. Giật giữa chừng thì món ăn (dữ liệu chung) dở dang: đó là lý do `Thread.stop()` bị bỏ.
+
+```mermaid
+stateDiagram-v2
+  [*] --> NEW
+  NEW --> RUNNABLE: start
+  RUNNABLE --> BLOCKED: vào synchronized đang bị giữ
+  BLOCKED --> RUNNABLE: lấy được monitor
+  RUNNABLE --> WAITING: wait / join / park
+  WAITING --> RUNNABLE: notify / thread kia kết thúc / unpark
+  RUNNABLE --> TIMED_WAITING: sleep / wait có timeout / join có timeout
+  TIMED_WAITING --> RUNNABLE: hết giờ / được đánh thức
+  RUNNABLE --> TERMINATED: run kết thúc
+  TERMINATED --> [*]
+```
+
+| Câu hỏi | Câu trả lời, ngôn ngữ nào cũng vậy |
+| --- | --- |
+| Thread khác process ở đâu | Process có bộ nhớ riêng; thread chung bộ nhớ nên rẻ hơn nhưng dễ giẫm lên nhau |
+| Thêm thread có nhanh hơn | Việc chờ I/O thì có; việc tính toán thì không quá số core |
+| Dừng một việc đang chạy | Gửi tín hiệu huỷ, việc đó tự kiểm tra: Go có `context`, C# có `CancellationToken`, Node.js có `AbortController` |
+| Việc đang chặn trên socket | Tín hiệu huỷ thường không tới được; cần timeout hoặc đóng kết nối |
+
+## 3. Mô hình tư duy
+
+**Ý chính:** tách việc (task) khỏi người làm (thread); thread do pool hoặc framework quản lý, còn mỗi task phải trả lời được "khi được yêu cầu dừng, tôi dừng ở đâu".
+
+Trước khi viết code đa luồng, hỏi ba câu: việc này chờ I/O hay tính toán, ai sở hữu thread, và task kiểm tra tín hiệu dừng ở chỗ nào.
+
+| Lựa chọn | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| `new Thread(...)` trực tiếp | demo, một thread nền sống suốt app | mỗi request một thread, hay cần giới hạn số lượng |
+| `ExecutorService`, pool của framework | hầu hết code backend | chưa nghĩ tới lúc shutdown |
+| Virtual thread ([phần 3](/posts/executorservice-va-virtual-thread)) | nhiều việc chờ I/O | việc tính toán nặng |
+| `Thread.sleep` để "chờ cho chắc" | demo | test và code thật: dùng `join()`, `CountDownLatch`, `Future.get(timeout)` |
+| `interrupt()` | dừng task tôn trọng cờ interrupt | task chặn trên socket cổ điển: đặt timeout, đóng socket |
+
+## 4. Trong Java
+
+**Ý chính:** task là `Runnable` hoặc `Callable`; `start()` tạo thread; vòng lặp worker kiểm tra cờ interrupt và bật lại cờ khi bắt `InterruptedException`.
+
+```java
+Runnable task = () -> System.out.println("on " + Thread.currentThread().getName());
+Thread t = new Thread(task, "worker-1");
+t.run();    // chạy trên main, không có thread mới
+t.start();  // JVM tạo thread mới, gọi run(); start() lần hai ném IllegalThreadStateException
+
+void pollQueue(BlockingQueue<String> queue) {
+    while (!Thread.currentThread().isInterrupted()) {
+        try {
+            String job = queue.poll(1, TimeUnit.SECONDS);
+            if (job != null) process(job);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // poll đã xoá cờ: bật lại để vòng lặp thoát
+        }
+    }
+}
+```
+
+Ngôn ngữ khác: Go không dừng được goroutine từ ngoài, truyền `context.Context` rồi kiểm tra `ctx.Done()`; C# dùng `CancellationToken`; Node.js một luồng, huỷ bằng `AbortController`. Demo dưới đây chạy trên JDK 21; `Thread.stop()` không còn trong JDK 26 trở đi.
+
+::::deep[Process, thread, concurrency và parallelism]
+Thread là luồng thực thi bên trong process, chung heap, có stack và program counter riêng, và là đơn vị OS lập lịch lên CPU.
 
 | | Process | Thread |
 | --- | --- | --- |
@@ -110,6 +184,9 @@ Không có cách an toàn để giết thread. `interrupt()` chỉ bật **cờ*
 
 Cái giá: race condition, deadlock, lỗi khó tái hiện vì phụ thuộc thời điểm ([phần 2](/posts/race-condition-volatile-deadlock)).
 
+Tomcat, HikariCP, `@Scheduled`, Kafka consumer đều chạy trên **thread**; khi số đếm lệch, app treo hay người A thấy dữ liệu của người B, người hiểu thread mới tìm ra nguyên nhân. Cần biết Java cơ bản và [exception](/posts/exception-trong-java); [phần 2](/posts/race-condition-volatile-deadlock) nói về race condition, `volatile`, deadlock, [phần 3](/posts/executorservice-va-virtual-thread) về thread pool, virtual thread, `ThreadLocal` (demo chạy trên JDK 21).
+::::
+
 ::::deep[Thêm ví dụ thread và các thread có sẵn trong JVM]
 - Ví dụ thread trong trình duyệt: trong **một** trình duyệt, một thread vẽ giao diện, một thread tải ảnh, một thread chạy JavaScript.
 - Giữ phản hồi ngoài backend: thread giao diện của app desktop/Android phải luôn rảnh, nên việc chậm chạy ở thread khác.
@@ -119,11 +196,10 @@ Cái giá: race condition, deadlock, lỗi khó tái hiện vì phụ thuộc th
 - I/O bound: nhiều thread giữ CPU không rảnh. Gửi email, xuất báo cáo là việc chậm điển hình. Race condition là dữ liệu chung bị tranh chấp, deadlock là chờ nhau mãi.
 ::::
 
-## 2. Tạo thread: Thread, Runnable, Callable
+::::deep[Tạo thread: `extends Thread` và `implements Runnable`]
+Tách "việc cần làm" (`Runnable`, hoặc `Callable` nếu cần kết quả) khỏi "người làm" (`Thread` hay executor); chỉ `start()` mới tạo thread mới.
 
-**Ý chính:** tách "việc cần làm" (`Runnable`, hoặc `Callable` nếu cần kết quả) khỏi "người làm" (`Thread` hay executor); chỉ `start()` mới tạo thread mới.
-
-### `extends Thread` và `implements Runnable`
+**`extends Thread` và `implements Runnable`**
 
 ```java
 // Cách 1: kế thừa Thread
@@ -143,9 +219,10 @@ new Thread(sendEmail, "mailer").start();
 
 `Runnable` là functional interface chỉ có `void run()`, nên viết bằng lambda được.
 
-### Hai thread chạy xen kẽ
+**Hai thread chạy xen kẽ**
 
 `main` in dòng của nó trước cả hai thread vì `start()` trả về ngay. Thứ tự giữa hai thread do OS quyết định; muốn chờ thì dùng `join()` (mục 4).
+::::
 
 ::::deep[Demo hai thread đếm ngược xen kẽ và output]
 Hai việc đếm ngược trên hai thread, mỗi vòng nghỉ bằng `Thread.sleep` để thấy chúng xen kẽ:
@@ -204,8 +281,7 @@ both done
 Các bước: class `implements Runnable`, override `run()`, truyền object vào constructor của `Thread`, gọi `start()`. `start()` không chờ `run()` xong. Trong output, `resize 3` in trước `download 3` dù `download` start trước: đừng dựa vào thứ tự.
 ::::
 
-### `Callable` và `Future`: khi cần kết quả
-
+::::deep[`Callable` và `Future`: khi cần kết quả]
 `Callable<V>.call()` trả `V` và được `throws Exception`; đưa cho `ExecutorService` ([phần 3](/posts/executorservice-va-virtual-thread)) để nhận `Future<V>`:
 
 ```java
@@ -252,9 +328,9 @@ public class CallableDemo {
 
 Code production hiếm khi gọi `new Thread()` trực tiếp.
 :::
+::::
 
-### `start()` và `run()`
-
+::::deep[`start()` và `run()`: demo và bẫy]
 ```java
 public class StartVsRun {
     public static void main(String[] args) throws InterruptedException {
@@ -280,6 +356,7 @@ public class StartVsRun {
 :::pitfall[Gọi `run()` thay vì `start()` không tạo thread mới]{level=junior}
 `thread.run()` chạy **trên thread hiện tại**, tuần tự: kết quả vẫn đúng, chỉ mất song song; dấu hiệu là `Thread.currentThread().getName()` in ra `main`. `start()` lần hai ném `IllegalThreadStateException`, kể cả khi thread đã xong.
 :::
+::::
 
 ::::deep[Thêm về Runnable, Callable và start]
 - `Runnable.run()` không trả giá trị, không ném checked exception. Callable không truyền thẳng vào `new Thread(...)` được.
@@ -289,9 +366,8 @@ public class StartVsRun {
 - Một object `Thread` chỉ `start()` được **một lần**; muốn chạy lại thì tạo thread mới, tốt hơn là nộp task vào executor.
 ::::
 
-## 3. Vòng đời: 6 trạng thái của thread
-
-**Ý chính:** không có RUNNING, I/O vẫn là RUNNABLE, BLOCKED chỉ dành cho `synchronized`.
+::::deep[Bảng 6 trạng thái của thread]
+Không có RUNNING, I/O vẫn là RUNNABLE, BLOCKED chỉ dành cho `synchronized`.
 
 | Trạng thái | Nghĩa | Vào bằng cách nào |
 | --- | --- | --- |
@@ -302,21 +378,8 @@ public class StartVsRun {
 | `TIMED_WAITING` | Như WAITING nhưng có hạn | `sleep(ms)`, `wait(ms)`, `join(ms)`, `parkNanos` |
 | `TERMINATED` | `run()` đã kết thúc (bình thường hoặc do exception) | Hết `run()` |
 
-```mermaid
-stateDiagram-v2
-  [*] --> NEW
-  NEW --> RUNNABLE: start
-  RUNNABLE --> BLOCKED: vào synchronized đang bị giữ
-  BLOCKED --> RUNNABLE: lấy được monitor
-  RUNNABLE --> WAITING: wait / join / park
-  WAITING --> RUNNABLE: notify / thread kia kết thúc / unpark
-  RUNNABLE --> TIMED_WAITING: sleep / wait có timeout / join có timeout
-  TIMED_WAITING --> RUNNABLE: hết giờ / được đánh thức
-  RUNNABLE --> TERMINATED: run kết thúc
-  TERMINATED --> [*]
-```
-
 Thread chặn trên I/O (socket, file) báo `RUNNABLE` vì đang ở native code: xem thread dump đừng nghĩ "RUNNABLE = đang đốt CPU". Thread chờ `ReentrantLock` hiện `WAITING`.
+::::
 
 ::::deep[Demo tạo đủ cả 6 trạng thái và bẫy đọc trạng thái]
 ```java
@@ -380,9 +443,8 @@ Tương tự, `Thread.sleep(100)` "cho chắc thread kia đã tới chỗ X" ch�
 - Đang chạy trên CPU hay xếp hàng chờ CPU đều là `RUNNABLE`. `Thread.getState()` trả một trong 6 giá trị. `ReentrantLock` chờ bằng `LockSupport.park`.
 ::::
 
-## 4. Điều khiển thread: `sleep`, `join`, `interrupt`
-
-**Ý chính:** `sleep` tạm dừng thread hiện tại, `join` chờ thread khác xong; dừng thread chỉ có `interrupt()`, và thread kia phải tự hợp tác.
+::::deep[`sleep`, `join`, `wait` và `interrupt`: bảng, demo, bẫy]
+`sleep` tạm dừng thread hiện tại, `join` chờ thread khác xong; dừng thread chỉ có `interrupt()`, và thread kia phải tự hợp tác.
 
 | Method | Điểm cần nhớ |
 | --- | --- |
@@ -390,9 +452,9 @@ Tương tự, `Thread.sleep(100)` "cho chắc thread kia đã tới chỗ X" ch�
 | `t.join()` / `t.join(ms)` | Sau khi trả về, mọi thứ `t` ghi đều thấy được (happens-before, [phần 2](/posts/race-condition-volatile-deadlock)) |
 | `obj.wait()` / `obj.notifyAll()` | Phải giữ monitor; `wait()` **nhả** monitor; code mới dùng `BlockingQueue`, `CountDownLatch`, `CompletableFuture` |
 
-### Interrupt: cách duy nhất để dừng thread một cách lịch sự
+**Interrupt: cách duy nhất để dừng thread một cách lịch sự**
 
-`Thread.stop()` đã bị khoá hẳn vì có thể làm hỏng dữ liệu. A gọi `b.interrupt()` để bật **cờ interrupt** của B; B tự kiểm tra và tự dừng.
+`Thread.stop()` có thể bỏ dở thread giữa chừng và làm hỏng dữ liệu: từ JDK 20 nó chỉ ném `UnsupportedOperationException`, JDK 26 xoá hẳn. A gọi `b.interrupt()` để bật **cờ interrupt** của B; B tự kiểm tra và tự dừng.
 
 | B đang làm gì | Chuyện gì xảy ra |
 | --- | --- |
@@ -438,6 +500,7 @@ public class Interruption {
 :::pitfall[Bắt `InterruptedException` rồi chỉ `printStackTrace()` là nuốt mất yêu cầu dừng]{level=mid}
 JVM đã **xoá cờ** khi ném exception; chỉ log rồi đi tiếp thì `shutdownNow()` không dừng được task, app tắt chậm hoặc treo. Hai cách đúng: khai báo `throws InterruptedException`, hoặc gọi `Thread.currentThread().interrupt()` để **bật lại cờ** rồi thoát.
 :::
+::::
 
 ::::deep[Thêm về interrupt]
 - Java không có cách an toàn để "giết" thread: `Thread.stop()` có thể bỏ dở giữa chừng. Thay vào đó là **hợp tác**.
@@ -446,13 +509,90 @@ JVM đã **xoá cờ** khi ném exception; chỉ log rồi đi tiếp thì `shut
 - `wait()`/`notifyAll()` là chờ/đánh thức cấp thấp trên monitor của `obj`.
 ::::
 
-## Bài tập
+## 5. Làm việc với AI
 
-### Bài 1: Đoán output và trạng thái
+**Ý chính:** AI viết code tạo thread chạy được ngay; thứ nó hay bỏ sót là đường dừng, timeout và chỗ đồng bộ bằng `sleep`.
 
-Đề: cho một đoạn code tạo thread, gọi `run()`, rồi `start()`, rồi `start()` lần nữa sau `join()`; in tên thread trong task và trạng thái thread ở từng bước. Đoán output.
+**Giao cho AI:** viết demo tạo đủ 6 trạng thái, sinh test shutdown cho worker, tóm tắt thread dump 500 thread thành nhóm theo trạng thái và stack trace.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Không có `new Thread(...)` trong đường xử lý request; thread đến từ executor có giới hạn.
+- [ ] Mọi `catch (InterruptedException e)` hoặc ném tiếp, hoặc gọi `Thread.currentThread().interrupt()`.
+- [ ] Không bọc `InterruptedException` thành `RuntimeException` mà quên bật lại cờ.
+- [ ] Không gọi `run()` ở chỗ định chạy song song.
+- [ ] Test không dùng `Thread.sleep` để chờ; dùng `join`, `CountDownLatch`, `Future.get(timeout)`.
+- [ ] `Future.get()` luôn có timeout; I/O chặn có read timeout.
+- [ ] Thread được đặt tên để đọc được thread dump.
+
+**Prompt mẫu:**
+
+```text
+Đây là worker đọc BlockingQueue chạy trong pod có 30 giây để tắt.
+1. Liệt kê mọi chỗ có thể chặn (poll, take, sleep, I/O) và mỗi chỗ phản ứng thế nào với interrupt.
+2. Chỉ ra mọi catch InterruptedException làm mất cờ interrupt.
+3. Viết test JUnit: gọi shutdownNow(), awaitTermination(2s) phải trả true.
+Chưa sửa code cho tới khi tôi đồng ý với danh sách trên.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện đọc và phán đoán: duyệt worker AI viết, đọc thread dump, duyệt một test chập chờn.
+
+### Bài 1: Duyệt worker "tắt sạch" AI viết
+
+AI sinh worker dưới đây kèm mô tả "dừng sạch khi gọi `shutdownNow()`". Khi deploy, pod luôn bị giết sau 30 giây. Tìm lỗi, nêu test chứng minh, rồi sửa.
+
+```java
+public void run() {
+    while (true) {
+        try {
+            String job = queue.take();
+            process(job);
+        } catch (InterruptedException e) {
+            log.warn("interrupted, continue", e);
+        }
+    }
+}
+```
 
 ::::deep[Lời giải Bài 1]
+- Lỗi: `take()` ném `InterruptedException` **và xoá cờ**; `catch` chỉ log rồi quay lại `while (true)`, nên yêu cầu dừng mất hẳn. Vòng lặp cũng không bao giờ kiểm tra cờ.
+- Test: nộp worker vào `Executors.newSingleThreadExecutor()`, gọi `shutdownNow()`, rồi `assertTrue(pool.awaitTermination(2, TimeUnit.SECONDS))`. Code hiện tại làm test đỏ.
+- Sửa: `while (!Thread.currentThread().isInterrupted())`, và trong `catch` gọi `Thread.currentThread().interrupt()` rồi `return` (hoặc `break`). Nếu `process(job)` gọi HTTP, đặt read timeout, vì interrupt không cắt được socket cổ điển.
+::::
+
+### Bài 2: Đọc thread dump
+
+API chậm dần, p99 từ 200 ms lên 30 s. CPU 4%. Thread dump: 200/200 thread `http-nio-8080-exec-*` đều `RUNNABLE`, đỉnh stack là `sun.nio.ch.NioSocketImpl.read` bên dưới một lời gọi tới service thanh toán. Đồng nghiệp kết luận "200 thread đang đốt CPU, tăng pool lên 400". Bạn chẩn đoán thế nào, làm gì trong 15 phút, sửa gốc ra sao?
+
+::::deep[Lời giải Bài 2]
+- `RUNNABLE` gồm cả thread đang chặn trên I/O trong native code; CPU 4% cho thấy không ai đốt CPU. Cả 200 thread đang chờ service thanh toán trả lời.
+- Tăng pool lên 400 chỉ thêm 200 thread cùng chờ, và dồn thêm tải lên service đang chậm.
+- 15 phút: chụp 2–3 dump cách nhau vài giây để chắc không có tiến triển, rồi xem dashboard của service thanh toán. Bật circuit breaker hoặc trả lỗi nhanh cho luồng thanh toán để cứu các API khác.
+- Sửa gốc: đặt connect và read timeout cho HTTP client, giới hạn số lời gọi đồng thời tới service đó (bulkhead), xem [timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
+::::
+
+### Bài 3: Duyệt một test AI viết
+
+AI viết test cho class `StartVsRun` (mục 4), báo "đã chạy 10 lần đều xanh":
+
+```java
+Thread t = new Thread(task, "worker-1");
+t.start();
+assertEquals(Thread.State.RUNNABLE, t.getState());
+Thread.sleep(100);           // chờ task xong
+assertEquals(Thread.State.TERMINATED, t.getState());
+t.start();                   // mong IllegalThreadStateException
+```
+
+Test có gì sai, và output đúng của demo `StartVsRun` là gì?
+
+::::deep[Lời giải Bài 3]
+- `getState()` ngay sau `start()` không được bảo đảm là `RUNNABLE`: thread mới có thể đã tới `sleep()` hoặc đã xong. Test xanh 10 lần trên laptop vẫn đỏ trên CI chậm.
+- `Thread.sleep(100)` không phải đồng bộ; dùng `t.join()` rồi mới kiểm `TERMINATED`.
+- `start()` lần hai nên viết `assertThrows(IllegalThreadStateException.class, t::start)`.
+
 Chính là demo `StartVsRun` ở mục 2. `run()` in `main`; `start()` in `worker-1`; `start()` lần hai ném `IllegalThreadStateException` vì thread đã `TERMINATED` và một `Thread` chỉ start được một lần. Trạng thái: trước `start()` là `NEW`, sau `join()` là `TERMINATED`; ngay sau `start()` thì **không đoán chắc được** (xem pitfall ở mục 3).
 ::::
 
@@ -464,6 +604,14 @@ Chính là demo `StartVsRun` ở mục 2. `run()` in `main`; `start()` in `worke
 - [ ] 6 trạng thái; vì sao thread chờ I/O vẫn là RUNNABLE.
 - [ ] Hai cách xử lý đúng `InterruptedException`.
 - [ ] Viết task là `Runnable`/`Callable`, để executor chọn thread.
+- [ ] Duyệt code đa luồng AI viết theo checklist ở mục 5: đường dừng, timeout, không đồng bộ bằng `sleep`.
+
+Đọc thêm cho thời AI: [Duyệt code AI viết](/posts/duyet-code-ai-viet).
+
+::::deep[Tham khảo]
+- [`Thread` trong Java SE 20](https://docs.oracle.com/en/java/javase/20/docs/api/java.base/java/lang/Thread.html#stop()): `stop()` luôn ném `UnsupportedOperationException`.
+- [`Thread` trong Java SE 26](https://docs.oracle.com/en/java/javase/26/docs/api/java.base/java/lang/Thread.html): không còn `stop()`; thay đổi là [JDK-8368226](https://bugs.openjdk.org/browse/JDK-8368226).
+::::
 
 ## Từ vựng tiếng Anh
 

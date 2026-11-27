@@ -11,18 +11,21 @@ tags: [jpa, jpql, native-query, transactional, optimistic-locking, open-session-
 
 > Cụm bài **ORM và JPA**: [1. Entity và repository](/posts/orm-va-jpa) · [2. Quan hệ entity](/posts/jpa-quan-he-va-persistence-context) · [3. Schema E-Learning, DTO, JSON](/posts/jpa-anh-xa-e-learning-va-json) · [4. Persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1) · **5. JPQL, @Transactional, locking**
 
-Bài này giải hai việc: **truy vấn phức tạp** khi derived query không đủ, và **cập nhật hiệu quả** mà không select trước. Sau đó là `@Transactional` hỏng ở đâu, khoá lạc quan và bi quan, và vì sao nên tắt open-session-in-view. Nên đọc trước [bài 4 về persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1).
-
 :::summary
-- Derived query cho 1–2 điều kiện, JPQL cho join/aggregate cố định, native cho tính năng riêng của DB, Specification cho lọc động.
-- Bulk `@Modifying` cần transaction, bỏ qua persistence context, `@Version`, cascade, callback.
-- `@Transactional` chạy qua proxy: `this.method()`, method `private`/`final` thì không có transaction.
-- Chỉ rollback với `RuntimeException`/`Error`; nuốt exception của method con `REQUIRED` gây `UnexpectedRollbackException`.
-- Lost update: `@Version` khi xung đột hiếm, `FOR UPDATE` khi nhiều, conditional UPDATE khi thao tác đơn giản.
-- Tắt open-session-in-view: nó giữ connection suốt request và che N+1.
-- Bẫy số 1: tưởng có transaction mà không (self-invocation), tưởng rollback mà vẫn commit (checked exception).
+```mermaid
+flowchart LR
+  A["Tx A đọc seats_left = 1"] --> W["Cả hai ghi 0"]
+  B["Tx B đọc seats_left = 1"] --> W
+  W --> X["101 học viên / 100 chỗ"]
+```
 
-**Hình dung:** proxy của `@Transactional` như lễ tân: khách qua cửa chính thì được mở sổ (transaction); người trong nhà gọi nhau qua `this` thì lễ tân không biết.
+- Transaction không phải là khoá: hai transaction cùng đọc rồi cùng ghi vẫn mất cập nhật.
+- `@Transactional` chạy qua proxy: `this.method()`, method `private`/`final` thì không có transaction; checked exception mặc định vẫn commit.
+- Chống lost update: conditional UPDATE cho thao tác một dòng, `@Version` khi xung đột hiếm, `FOR UPDATE` khi dòng "nóng".
+- Derived query cho 1–2 điều kiện, JPQL cho join cố định, native cho tính năng riêng của DB, Specification cho lọc động.
+- Bulk `@Modifying` bỏ qua persistence context và `@Version`; tắt open-session-in-view.
+
+**Đọc tiếp nếu:** service của bạn trừ tồn kho, giữ chỗ hay chuyển tiền qua JPA, hoặc bạn sắp duyệt code AI viết có `@Transactional`, `@Query` hay `@Lock`.
 :::
 
 ::::sheet
@@ -123,11 +126,89 @@ Chuyển method `REQUIRES_NEW` vào chính class chuyển tiền, gọi `this.re
 - Không tách bean, còn cách nào để self-invocation có transaction?
 ::::
 
-## 1. Đặt vấn đề
+## 1. Vấn đề thật
 
-**Ý chính:** derived query hết sức khi truy vấn phức tạp hoặc lọc động; "load rồi sửa" tốn một SELECT mỗi lần update.
+Khoá học giới hạn 100 chỗ, mở đăng ký lúc 9 giờ; 9 giờ 01 bảng `enrollments` có 103 dòng. Hàm `enroll` có `@Transactional`, đọc `seatsLeft`, trừ 1, lưu; test một luồng xanh. Bản sửa hôm sau gọi method `@Transactional` qua `this`: vẫn 103.
 
-### 1.1. Truy vấn: derived query không đủ
+## 2. Vì sao xảy ra
+
+**Ý chính:** transaction lo "tất cả hoặc không gì", không lo "một người một lượt". Annotation chỉ có tác dụng khi lời gọi đi qua proxy, nên nhiều bug là do tưởng có transaction mà không có.
+
+Hình dung proxy của `@Transactional` như lễ tân: khách qua cửa chính thì được mở sổ (transaction); người trong nhà gọi nhau qua `this` thì lễ tân không biết.
+
+```mermaid
+sequenceDiagram
+  participant A as Transaction A
+  participant DB as courses (id 42)
+  participant B as Transaction B
+  A->>DB: SELECT seats_left → 1
+  B->>DB: SELECT seats_left → 1
+  A->>DB: UPDATE seats_left = 0, COMMIT
+  B->>DB: UPDATE seats_left = 0, COMMIT
+  Note over DB: hai người cùng nhận chỗ cuối
+```
+
+Lỗi này có ở mọi ORM và mọi DB ở isolation mặc định (InnoDB `REPEATABLE READ`, PostgreSQL `READ COMMITTED`), kể cả Django, EF Core hay Prisma. Các dạng hay gặp:
+
+| Lỗi | Triệu chứng | Gốc rễ |
+| --- | --- | --- |
+| Lost update | bán quá chỗ, số dư lệch | đọc ở app rồi ghi giá trị tính sẵn |
+| Self-invocation | `@Transactional` như không có, mỗi `save` tự commit | gọi qua `this`, không qua proxy |
+| Checked exception | lỗi nghiệp vụ mà dữ liệu vẫn được ghi | mặc định chỉ rollback với `RuntimeException`/`Error` |
+| `UnexpectedRollbackException` | method ngoài "bắt lỗi rồi" mà vẫn hỏng | method con `REQUIRED` đánh dấu rollback-only |
+| Dữ liệu cũ sau bulk | entity trong bộ nhớ khác DB | `@Modifying` đi thẳng xuống DB |
+
+## 3. Mô hình tư duy
+
+**Ý chính:** với mỗi thao tác ghi, hỏi bất biến nào phải giữ ("không quá 100 chỗ") và ai đảm bảo nó. Có ba lựa chọn: một câu SQL nguyên tử, version, hoặc khoá dòng; transaction chỉ gom các bước lại.
+
+Ba quy tắc cho `@Transactional`:
+
+- Đặt trên method `public` của bean ở tầng service, được gọi từ bean khác.
+- Lỗi nghiệp vụ là unchecked, hoặc khai báo `rollbackFor`.
+- Bên trong chỉ có SQL; HTTP, email, file để sau commit.
+
+| Công cụ | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| Conditional UPDATE (`where seatsLeft > 0`) | thao tác đơn giản trên một dòng | cần chạy logic entity, callback, `@Version` |
+| `@Version` (optimistic) | xung đột hiếm, sửa form qua nhiều request | dòng "nóng": hàng nghìn người cùng giữ chỗ |
+| `FOR UPDATE` (pessimistic) | xung đột thường xuyên, logic nhiều bước | khoá nhiều dòng không theo thứ tự cố định |
+| Derived query | 1–2 điều kiện | tên method thành một câu dài |
+| JPQL `@Query` | join, group by cố định | window function, upsert |
+| Native `@Query` | tính năng riêng của DB | không có integration test trên đúng DB |
+| Specification | bộ lọc động | truy vấn cố định |
+| Bulk `@Modifying` | sửa hàng nghìn dòng một câu | cần cascade, audit, `@Version` |
+
+## 4. Trong Java
+
+**Ý chính:** đẩy bất biến xuống một câu SQL nguyên tử; khi cần logic entity thì dùng `@Version` hoặc `@Lock`; transaction bọc ngoài.
+
+```java
+public interface CourseRepository extends JpaRepository<Course, Long> {
+    @Modifying                                     // một câu, DB tự khoá dòng rất ngắn
+    @Query("update Course c set c.seatsLeft = c.seatsLeft - 1 where c.id = :id and c.seatsLeft > 0")
+    int takeSeat(@Param("id") Long id);            // trả 0 = hết chỗ
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)          // SELECT ... FOR UPDATE
+    @Query("select c from Course c where c.id = :id")
+    Optional<Course> findForUpdate(@Param("id") Long id);
+}
+
+@Service
+class EnrollmentService {                          // gọi từ controller, đi qua proxy
+    @Transactional                                 // AlreadyEnrolledException là unchecked
+    public void enroll(long courseId, long studentId) {
+        if (courseRepository.takeSeat(courseId) == 0) throw new CourseFullException(courseId);
+        enrollmentRepository.saveAndFlush(new Enrollment(studentId, courseId)); // unique (student, course)
+    }
+}
+// Cách thứ ba: field @Version long version; xung đột → ObjectOptimisticLockingFailureException
+```
+
+Ngôn ngữ khác: Django có `select_for_update()` và `F('seats') - 1`; EF Core có `[ConcurrencyCheck]`/`RowVersion` và `ExecuteUpdate`; Go viết thẳng `UPDATE ... WHERE seats_left > 0` rồi đọc `RowsAffected()`. Code dưới đây dùng Spring Boot 4 (Spring Framework 7, Spring Data JPA 4, Hibernate 7).
+
+::::deep[Derived query không đủ, và "load rồi sửa" tốn một SELECT]
+Derived query hết sức khi truy vấn phức tạp hoặc lọc động; "load rồi sửa" tốn một SELECT mỗi lần update.
 
 Derived query sinh truy vấn từ tên method; phức tạp lên thì thành thế này:
 
@@ -136,13 +217,10 @@ List<Course> findByStatusAndPriceBetweenAndTeacherNameContainingIgnoreCaseOrderB
         CourseStatus status, BigDecimal min, BigDecimal max, String teacherName);
 ```
 
-Tên dài khó review, không có GROUP BY/HAVING/subquery, không có điều kiện động. Giải pháp: `@Query` với **JPQL** hoặc **native SQL**; lọc động dùng **Specification/Criteria** (mục 4).
-
-### 1.2. Lưu dữ liệu: phải select trước khi update
+Tên dài khó review, không có GROUP BY/HAVING/subquery, không có điều kiện động. Giải pháp: `@Query` với **JPQL** hoặc **native SQL**; lọc động dùng **Specification/Criteria** (fold Specification bên dưới).
 
 Load rồi sửa giữ validation, `@Version`, callback; bulk update chỉ một câu SQL nhưng bỏ qua hết.
 
-::::deep[Load rồi sửa, bulk và getReferenceById]
 :::tradeoff[Load rồi sửa entity hay bulk update `@Modifying`]{level=mid}
 Load rồi sửa: cập nhật 10.000 dòng là load 10.000 entity, nhưng giữ được validation, `@Version`, callback `@PreUpdate`, cascade và audit. **Bulk update/delete** (`@Modifying` + `@Query`): một câu SQL, bỏ qua hết những thứ đó.
 :::
@@ -153,11 +231,8 @@ Load rồi sửa: cập nhật 10.000 dòng là load 10.000 entity, nhưng giữ
 - Giới hạn của derived query: tên method dài, khó đọc; không hỗ trợ hàm tổng hợp phức tạp, nhưng join đơn giản qua property path thì có, như `TeacherName` ở trên; mỗi tổ hợp bộ lọc cần một method khác.
 ::::
 
-## 2. JPQL
-
-**Ý chính:** JPQL viết trên entity và field Java, Hibernate dịch sang SQL; UPDATE/DELETE cần `@Modifying` và transaction.
-
-### 2.1. JPQL là gì
+::::deep[JPQL: truy vấn trên entity, tên entity sau `FROM`, cờ `-parameters`]
+JPQL viết trên entity và field Java, Hibernate dịch sang SQL; UPDATE/DELETE cần `@Modifying` và transaction.
 
 **JPQL** (Jakarta Persistence Query Language) truy vấn trên **tên entity và field**, không phải bảng và cột; cùng câu chạy trên MySQL, PostgreSQL... nhờ dialect.
 
@@ -187,7 +262,6 @@ public interface TeacherCourseCount {   // interface projection
 
 Sau `FROM` là tên entity (`User`), không phải tên bảng.
 
-::::deep[Tên entity sau `FROM` và cờ `-parameters`]
 :::pitfall[Sau `FROM` trong JPQL là tên entity, không phải tên bảng]{level=mid}
 `SELECT u FROM user u` sai: sau `FROM` là **tên entity** (mặc định tên class `User`, phân biệt hoa thường), trừ khi khai báo `@Entity(name = "user")`. `user` còn là từ khoá của PostgreSQL: đặt tên bảng `users`.
 :::
@@ -197,8 +271,7 @@ Hay gặp ví dụ bỏ `@Param` ở method update. Cách đó chỉ chạy khi 
 :::
 ::::
 
-### 2.2. Bulk update và delete với @Modifying
-
+::::deep[Bulk update và delete với `@Modifying`]
 ```java
 @Modifying(clearAutomatically = true, flushAutomatically = true)
 @Transactional
@@ -224,7 +297,6 @@ int deleteInactive(@Param("status") UserStatus status, @Param("before") Instant 
 `clearAutomatically` detach mọi entity đã load: thay đổi sau câu bulk âm thầm mất.
 :::
 
-::::deep[Bulk @Modifying trong thực tế]
 - `@Modifying` báo Spring Data đây không phải SELECT. Đặt `@Transactional` trên method hoặc gọi từ service có transaction.
 - Muốn tăng version thì tự `set u.version = u.version + 1`. Callback bị bỏ qua gồm `@PreUpdate`, `@PreRemove`, Envers audit. Cache cấp 2 bỏ qua theo từng entity nên Hibernate invalidate cả vùng.
 - `clearAutomatically = true` xoá context sau khi chạy; `flushAutomatically = true` flush thay đổi đang chờ trước khi chạy.
@@ -233,13 +305,11 @@ int deleteInactive(@Param("status") UserStatus status, @Param("before") Instant 
 - [Bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) gặp đúng lỗi `clearAutomatically` với giỏ hàng: chỉ giữ `flushAutomatically`, rồi `refresh` entity nào cần giá trị mới.
 ::::
 
-### 2.3. Hạn chế của JPQL
-
+::::deep[Hạn chế của JPQL và HQL của Hibernate]
 Không có window function, CTE đệ quy, `ON CONFLICT`/`ON DUPLICATE KEY`, hint, kiểu JSON, full-text search; và không kiểm soát trực tiếp SQL sinh ra.
 
 JPQL không chậm vì bước dịch (plan được cache) mà vì SQL sinh ra và entity được quản lý.
 
-::::deep[HQL của Hibernate 6 vượt ra ngoài JPQL chuẩn]
 :::til[JPQL không chậm vì bước dịch: query plan được cache]{level=mid}
 Bước dịch chạy lần đầu rồi nằm trong *query plan cache*. Chậm thật đến từ **câu SQL sinh ra** (join thừa, cột thừa) và **entity được quản lý** (snapshot, dirty checking).
 :::
@@ -247,16 +317,13 @@ Bước dịch chạy lần đầu rồi nằm trong *query plan cache*. Chậm 
 - Phụ thuộc cách map entity: quan hệ không map phải join tường minh theo điều kiện. Muốn xem SQL sinh ra phải bật log.
 - Chậm còn do không dùng tính năng riêng của DB.
 
-Hibernate 6 đã bổ sung khá nhiều qua HQL: CTE, window function, set operation. Nhưng đó là HQL, không còn là JPQL chuẩn, nên gắn code với Hibernate.
+Từ Hibernate 6 (và Hibernate 7 hiện nay), Hibernate đã bổ sung khá nhiều qua HQL: CTE, window function, set operation. Nhưng đó là HQL, không còn là JPQL chuẩn, nên gắn code với Hibernate.
 
 Câu hay gặp "JPQL hiệu suất thấp hơn native vì phải dịch sang SQL" không chính xác lắm, vì plan được cache. Query JPQL đi theo quan hệ đã map.
 ::::
 
-## 3. Native query
-
-**Ý chính:** SQL chạy nguyên văn: đủ mọi tính năng của DB nhưng gắn chặt DB đó, không được kiểm tra lúc build. Luôn dùng tham số bind.
-
-### 3.1. Native query là gì
+::::deep[Native query: upsert, window function, không nối chuỗi SQL]
+SQL chạy nguyên văn: đủ mọi tính năng của DB nhưng gắn chặt DB đó, không được kiểm tra lúc build. Luôn dùng tham số bind.
 
 **Câu SQL viết trực tiếp** cho DB đang dùng: SELECT, INSERT, UPDATE, DELETE, upsert, CTE, window function, hint.
 
@@ -278,7 +345,6 @@ Optional<User> findActiveNative(@Param("username") String username,
 void incrementViews(@Param("courseId") Long courseId); // upsert đặc thù MySQL
 ```
 
-::::deep[Native update, delete và báo cáo với window function]
 ```java
 @Modifying
 @Transactional
@@ -312,19 +378,12 @@ public interface TopCourseRow {
         """, nativeQuery = true)
 List<TopCourseRow> topCoursesPerCategory();
 ```
-::::
-
-### 3.2. Hạn chế của native query
 
 Phụ thuộc DB (sang PostgreSQL: `on duplicate key` thành `on conflict`), đổi tên field không báo lỗi lúc biên dịch, sai chỉ lộ lúc chạy: cần integration test với Testcontainers đúng DB production.
 
-::::deep[Thêm về native query]
 - Phải biết tên bảng, cột: mất trừu tượng.
 - Phân trang cần thêm `countQuery`.
 - Trả entity thì entity vào persistence context; trả projection thì không.
-::::
-
-### 3.3. Không bao giờ nối chuỗi SQL
 
 Luôn dùng **tham số bind** (`:name`, `?1`); nối input vào query là **SQL injection**:
 
@@ -338,9 +397,9 @@ em.createNativeQuery("select * from users where username = :u", User.class)
 ```
 
 Bind không thay được tên cột hay hướng sắp xếp: map từ **whitelist**, hoặc dùng `Sort` của Spring Data (kiểm tra property tồn tại).
+::::
 
-### 3.4. Chọn cái nào
-
+::::deep[Chọn kiểu truy vấn: bảng so sánh đầy đủ]
 :::tradeoff[Derived query, JPQL, native query hay Specification]{level=mid}
 | Cần | Dùng |
 | --- | --- |
@@ -350,7 +409,6 @@ Bind không thay được tên cột hay hướng sắp xếp: map từ **whitel
 | Bộ lọc động | Specification / Criteria |
 :::
 
-::::deep[Bảng so sánh đầy đủ bốn kiểu truy vấn]
 | | Derived query | JPQL `@Query` | Native `@Query` | Specification / Criteria |
 | --- | --- | --- | --- | --- |
 | Truy vấn đơn giản | Tốt nhất | Được | Thừa | Thừa |
@@ -363,9 +421,8 @@ Bind không thay được tên cột hay hướng sắp xếp: map từ **whitel
 Truy vấn báo cáo rất phức tạp có thể cân nhắc jOOQ hoặc `JdbcClient` (Spring 6.1+).
 ::::
 
-## 4. Truy vấn động với Specification
-
-**Ý chính:** mỗi bộ lọc là một `Specification` nhỏ, trả `null` khi không có giá trị; ghép lại thì chỉ bộ lọc có giá trị mới vào WHERE.
+::::deep[Truy vấn động với Specification]
+Mỗi bộ lọc là một `Specification` nhỏ, trả `null` khi không có giá trị; ghép lại thì chỉ bộ lọc có giá trị mới vào WHERE.
 
 Repository kế thừa thêm `JpaSpecificationExecutor`:
 
@@ -404,21 +461,17 @@ Page<Course> page = courseRepository.findAll(
         PageRequest.of(filter.page(), Math.min(filter.size(), 100), Sort.by("createdAt").descending()));
 ```
 
-`Specification.allOf` có từ Spring Data JPA 3.0 (bản cũ: `Specification.where(a).and(b)`). Phân trang kèm lọc động (`Pageable`, `Page` hay `Slice`, gộp OR các khoảng giá, chặn cột sort lạ): [bài phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification).
+`Specification.allOf` có từ Spring Data JPA 3.0 (bản cũ: `Specification.where(a).and(b)`). Từ Spring Data JPA 4.0 (Spring Boot 4), `Specification.where(...)` không nhận `null` nữa, dùng `Specification.unrestricted()` làm điểm bắt đầu; `toPredicate` vẫn được trả `null` như các spec ở trên. Phân trang kèm lọc động (`Pageable`, `Page` hay `Slice`, gộp OR các khoảng giá, chặn cột sort lạ): [bài phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification).
 
 Tránh `(:p is null or col = :p)` và `like '%keyword%'`: DB khó dùng index.
 
-::::deep[`(:p is null or col = :p)` làm DB khó chọn index]
 :::pitfall[`(:p is null or col = :p)` làm DB khó chọn index]{level=mid}
 `where (:status is null or c.status = :status)` viết nhanh nhưng DB khó chọn index tốt cho mọi tổ hợp. `like '%keyword%'` không dùng được index B-tree: dùng full-text index hoặc Elasticsearch.
 :::
 ::::
 
-## 5. @Transactional: hoạt động thế nào và hỏng ở đâu
-
-**Ý chính:** `@Transactional` chỉ chạy khi lời gọi đi qua proxy; bug thường do không qua proxy, exception không rollback, hoặc giữ connection quá lâu.
-
-### 5.1. Cơ chế
+::::deep[`@Transactional`: proxy, self-invocation, checked exception, rollback-only]
+`@Transactional` chỉ chạy khi lời gọi đi qua proxy; bug thường do không qua proxy, exception không rollback, hoặc giữ connection quá lâu.
 
 **AOP proxy** đứng trước bean: lấy connection từ pool, `setAutoCommit(false)`, gắn vào thread qua `ThreadLocal`, gọi method thật rồi commit hoặc rollback.
 
@@ -436,8 +489,6 @@ sequenceDiagram
   P->>DB: commit (hoặc rollback nếu RuntimeException)
   P-->>C: kết quả
 ```
-
-### 5.2. Các cạm bẫy
 
 :::pitfall[`@Transactional` bị bỏ qua khi tự gọi trong cùng class]{level=mid}
 **Self-invocation:** `this.method()` không qua proxy, `@Transactional` của method được gọi **bị bỏ qua hoàn toàn**.
@@ -483,7 +534,6 @@ Exception đi qua proxy đánh dấu cả transaction *rollback-only*; bắt ở
 
 `REQUIRES_NEW` và gọi dịch vụ chậm trong transaction đều giữ connection lâu, dễ cạn pool.
 
-::::deep[Giữ connection quá lâu]
 :::pitfall[`REQUIRES_NEW` có thể gây deadlock connection pool]{level=senior}
 Transaction ngoài vẫn **giữ connection** khi transaction mới lấy thêm một cái; dưới tải cao mọi thread chờ cái thứ hai, pool cạn, hệ thống treo.
 :::
@@ -491,11 +541,11 @@ Transaction ngoài vẫn **giữ connection** khi transaction mới lấy thêm 
 :::pitfall[Gọi dịch vụ chậm trong `@Transactional` giữ connection và khoá]{level=senior}
 Gọi HTTP, gửi email, upload file *bên trong* `@Transactional` giữ connection (và có thể cả khoá dòng). Đưa ra ngoài, hoặc dùng `@TransactionalEventListener(phase = AFTER_COMMIT)`.
 :::
-::::
 
 **Đặt `@Transactional` ở tầng service**; không có thì mỗi lời gọi repository commit riêng.
+::::
 
-::::deep[Thêm: method không public, `readOnly = true` và đủ bảng propagation]
+::::deep[Propagation đủ bảy loại, method không public, `readOnly = true`]
 Ba loại propagation hay dùng:
 
 | Propagation | Hành vi |
@@ -526,11 +576,8 @@ Tầng service là nơi định nghĩa một đơn vị nghiệp vụ; không đ
 Self-invocation: tách bean là cách sạch nhất; `TransactionTemplate` là mở transaction bằng code. Nuốt exception: method bên trong tham gia cùng transaction (`REQUIRED`); muốn phần cộng điểm độc lập thì làm bất đồng bộ.
 ::::
 
-## 6. Locking: optimistic và pessimistic
-
-**Ý chính:** lost update: khoá còn 1 chỗ, hai người cùng đọc `seats_left = 1`, cùng ghi `seats_left = 0`, khoá nhận 101 học viên. Chặn bằng version, khoá dòng hoặc UPDATE có điều kiện.
-
-### 6.1. Optimistic locking
+::::deep[Optimistic locking với `@Version`, retry và ETag]
+Lost update: khoá còn 1 chỗ, hai người cùng đọc `seats_left = 1`, cùng ghi `seats_left = 0`, khoá nhận 101 học viên. Chặn bằng version, khoá dòng hoặc UPDATE có điều kiện.
 
 Giả định xung đột hiếm: không khoá khi đọc, lúc ghi mới kiểm tra.
 
@@ -561,7 +608,6 @@ UPDATE courses SET seats_left = 0, version = 8 WHERE id = 42 AND version = 7;
 
 Spring bọc thành `ObjectOptimisticLockingFailureException`: trả `409 Conflict` hoặc **retry** cả transaction.
 
-::::deep[Retry với `@Retryable` và `@Version` qua HTTP (ETag)]
 ```java
 @Retryable(retryFor = ObjectOptimisticLockingFailureException.class, maxAttempts = 3,
            backoff = @Backoff(delay = 50, multiplier = 2))
@@ -569,13 +615,25 @@ Spring bọc thành `ObjectOptimisticLockingFailureException`: trả `409 Confli
 public void enroll(long courseId, long studentId) { ... }
 ```
 
-Thứ tự proxy quan trọng: retry phải bọc **bên ngoài** transaction, mỗi lần thử là một transaction mới. Spring Retry mặc định có order cao hơn transaction nên đúng như vậy; tách ra hai bean là cách chắc chắn nhất.
+Thứ tự proxy quan trọng: retry phải bọc **bên ngoài** transaction, mỗi lần thử là một transaction mới. Spring Retry mặc định có order cao hơn transaction nên đúng như vậy; tách ra hai bean là cách chắc chắn nhất. Đoạn trên dùng thư viện Spring Retry (`retryFor`, `@Backoff`), hợp với Spring Boot 3.
 
 `@Version` cũng là cách đúng để làm optimistic concurrency qua HTTP: trả version dưới dạng `ETag`, client gửi lại bằng `If-Match`, version lệch thì trả `412` (xem bài [thiết kế REST API](/posts/thiet-ke-rest-api-spring-boot)).
+
+Trên Spring Boot 4, Spring Boot không còn quản lý phiên bản Spring Retry (muốn dùng tiếp phải tự ghi version). Spring Framework 7 có sẵn `@Retryable` trong `org.springframework.resilience.annotation`, bật bằng `@EnableResilientMethods` trên một class `@Configuration`. `maxRetries` là số lần thử **lại**, không tính lần đầu:
+
+```java
+@Service
+class EnrollmentFacade {                    // bean ngoài: retry
+    @Retryable(includes = ObjectOptimisticLockingFailureException.class,
+               maxRetries = 2, delay = 50, multiplier = 2)
+    public void enroll(long courseId, long studentId) {
+        enrollmentService.enroll(courseId, studentId);  // bean trong: @Transactional
+    }
+}
+```
 ::::
 
-### 6.2. Pessimistic locking
-
+::::deep[Pessimistic locking, lock mode và SKIP LOCKED]
 Giả định xung đột thường xuyên: khoá dòng ngay khi đọc.
 
 ```java
@@ -590,15 +648,13 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 
 Sinh `SELECT ... FOR UPDATE`, chỉ có tác dụng **trong transaction**. Luôn đặt lock timeout; khoá nhiều dòng thì **theo thứ tự cố định** để tránh deadlock.
 
-::::deep[Lock mode và SKIP LOCKED]
 - Khoá giữ đến khi commit hoặc rollback; lock timeout để không chờ vô hạn; thứ tự cố định ví dụ id tăng dần.
 - `PESSIMISTIC_READ` → khoá chia sẻ (`FOR SHARE`): nhiều người cùng đọc, không ai sửa được. `PESSIMISTIC_WRITE` → khoá độc quyền (`FOR UPDATE`).
 - Hàng đợi job: `FOR UPDATE SKIP LOCKED` cho nhiều worker lấy job khác nhau mà không chờ nhau (Hibernate: lock timeout `-2`).
 - Optimistic giống sửa tài liệu chung: lúc lưu mới phát hiện người khác đã lưu bản mới hơn. Retry để đọc lại dữ liệu mới.
 ::::
 
-### 6.3. Cách thứ ba: để DB tự làm nguyên tử
-
+::::deep[Conditional UPDATE và so sánh ba cách chống lost update]
 Thường chỉ cần một câu UPDATE có điều kiện:
 
 ```java
@@ -608,15 +664,12 @@ Thường chỉ cần một câu UPDATE có điều kiện:
 int takeSeat(@Param("id") Long id); // trả 0 nghĩa là hết chỗ
 ```
 
-Một câu, khoá rất ngắn, không lost update; nhưng bỏ qua `@Version` và persistence context (mục 2.2).
-
-### 6.4. So sánh
+Một câu, khoá rất ngắn, không lost update; nhưng bỏ qua `@Version` và persistence context (fold bulk `@Modifying`).
 
 Xung đột hiếm: `@Version`; thường xuyên: `FOR UPDATE`; thao tác đơn giản một dòng: conditional UPDATE.
 
 Isolation level mặc định: InnoDB `REPEATABLE READ`, PostgreSQL `READ COMMITTED` ([Database](/posts/database)).
 
-::::deep[So sánh đầy đủ ba cách]
 :::tradeoff[Optimistic, pessimistic hay conditional UPDATE]{level=senior}
 | | Optimistic (`@Version`) | Pessimistic (`FOR UPDATE`) | Conditional UPDATE |
 | --- | --- | --- | --- |
@@ -630,9 +683,8 @@ Isolation level mặc định: InnoDB `REPEATABLE READ`, PostgreSQL `READ COMMIT
 Optimistic: retry storm khi tải cao; pessimistic khi xung đột có thể timeout. Locking ở ứng dụng phối hợp với isolation level của DB.
 ::::
 
-## 7. Open Session in View (OSIV)
-
-**Ý chính:** OSIV giữ `EntityManager` mở suốt request để lazy loading chạy ở controller và lúc serialize; cái giá là giữ connection lâu và che N+1, nên tắt.
+::::deep[Open Session in View (OSIV)]
+OSIV giữ `EntityManager` mở suốt request để lazy loading chạy ở controller và lúc serialize; cái giá là giữ connection lâu và che N+1, nên tắt.
 
 Spring Boot mặc định `spring.jpa.open-in-view=true` (kèm cảnh báo lúc khởi động).
 
@@ -653,7 +705,6 @@ sequenceDiagram
 
 Tắt bằng `spring.jpa.open-in-view=false`; chỗ nào ném `LazyInitializationException` là chỗ cần fetch join hoặc DTO projection.
 
-::::deep[OSIV chi tiết]
 :::tradeoff[Có nên bật open-session-in-view]{level=senior}
 Nên **tắt**: giữ connection tới hết request (pool cạn nhanh dưới tải), che N+1 ở tầng view, controller và serializer âm thầm truy cập DB.
 
@@ -667,9 +718,92 @@ Tắt bằng `spring.jpa.open-in-view=false`; chỗ nào ném `LazyInitializatio
 - Cùng gốc vấn đề: entity cất vào HTTP session cũng mất persistence context ở request sau, chạm field lazy là lỗi; vì vậy session chỉ nên giữ id hoặc DTO.
 ::::
 
-## Bài tập
+::::deep[Tham khảo]
+- Spring Framework 7, Resilience Features (`@Retryable`, `@EnableResilientMethods`, `maxRetries`): https://docs.spring.io/spring-framework/reference/core/resilience.html
+- Spring Boot 4.0 Migration Guide, "Dependency Management for Spring Retry": https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide
+- Spring Data JPA, `Specification` (`allOf` từ 3.0, `unrestricted()` từ 4.0, `where` không nhận `null` từ 4.0): https://docs.spring.io/spring-data/jpa/reference/api/java/org/springframework/data/jpa/domain/Specification.html
+- Spring Boot, thuộc tính `spring.jpa.open-in-view` (mặc định `true`): https://docs.spring.io/spring-boot/appendix/application-properties/index.html
+- Spring Boot 4.0 Release Notes (Hibernate 7.2, Jakarta Persistence 3.2, Spring Data 2025.1): https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Release-Notes
+::::
 
-### Hoàn thiện pet project
+## 5. Làm việc với AI
+
+**Ý chính:** AI viết `@Transactional` và `@Query` trông đúng, qua được test một luồng. Phần bạn phải kiểm: lời gọi có đi qua proxy không, exception nào rollback, bất biến được giữ ở đâu khi chạy song song.
+
+**Giao cho AI:** viết JPQL/native query, Specification cho bộ lọc, test song song, giải thích stack trace `UnexpectedRollbackException`.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Method `@Transactional` là `public`, không `final`, được gọi từ bean khác (không qua `this`).
+- [ ] Exception nghiệp vụ là unchecked, hoặc có `rollbackFor`.
+- [ ] Không có HTTP, email, upload file bên trong transaction.
+- [ ] Thao tác "kiểm tra rồi trừ" dùng conditional UPDATE, `@Version` hoặc `@Lock`, không phải đọc rồi `save`.
+- [ ] Mọi `@Query` dùng tham số bind; sort động map từ whitelist.
+- [ ] `@Modifying` có transaction và xử lý persistence context (`flushAutomatically`, `refresh`).
+- [ ] Có test song song chứng minh, và `spring.jpa.open-in-view=false`.
+
+**Prompt mẫu:**
+
+```text
+Dưới đây là EnrollmentService và CourseRepository (Spring Boot 4, MySQL 8).
+1. Liệt kê mọi method @Transactional, ai gọi nó, lời gọi có đi qua proxy không.
+2. Với mỗi exception có thể ném, transaction commit hay rollback?
+3. Bất biến "không quá maxSeats" được giữ ở đâu khi 2 instance cùng chạy?
+4. Viết test Testcontainers: 20 request song song vào khoá còn 5 chỗ, phải có đúng 5 enrollment.
+Chưa sửa code cho tới khi tôi duyệt câu trả lời 1-3.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện nhìn ra transaction chỉ có trên giấy, và chọn cách giữ bất biến theo mức tranh chấp.
+
+### Bài 1: Duyệt hàm import AI viết
+
+AI viết code dưới đây, mô tả "mỗi dòng một transaction riêng nhờ `REQUIRES_NEW`, dòng lỗi rollback mà không ảnh hưởng dòng khác". Import 1.000 dòng, dòng 500 sai: kỳ vọng 999 dòng hợp lệ, nhưng DB còn cả bản ghi dở của dòng 500. Tìm lỗi, nêu test chứng minh, rồi sửa.
+
+```java
+@Service
+public class ImportService {
+    public void importAll(List<Row> rows) {
+        for (Row r : rows) {
+            try { importOne(r); } catch (InvalidRowException e) { log.warn("skip {}", r, e); }
+        }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void importOne(Row r) throws InvalidRowException { ... }  // save rồi mới validate
+}
+```
+
+::::deep[Lời giải Bài 1]
+- Lỗi 1: `importOne` được gọi qua `this` nên không có transaction nào: mỗi `save` tự commit trong transaction riêng của repository, nên phần đã `save` trước khi validate vẫn nằm lại trong DB.
+- Lỗi 2: dù có đi qua proxy, `InvalidRowException` là checked exception nên mặc định vẫn commit.
+- Test: import 3 dòng, dòng 2 sai; khẳng định DB có đúng 2 dòng và không có bản ghi nào của dòng 2.
+- Sửa: tách `importOne` sang bean `RowImporter`, khai báo `@Transactional(propagation = REQUIRES_NEW, rollbackFor = InvalidRowException.class)`, validate trước khi `save`. Hoặc dùng `TransactionTemplate` trong vòng lặp.
+::::
+
+### Bài 2: Chọn cách chống bán quá chỗ
+
+Khoá học hot mở 500 chỗ, 20.000 người bấm đăng ký trong một phút, chạy 6 instance. AI đưa hai phương án: **(A)** `@Version` trên `Course` + retry 3 lần; **(B)** conditional UPDATE `where seatsLeft > 0` + unique constraint `(student_id, course_id)`. Chọn một, giải thích, nêu khi nào phương án kia đúng.
+
+::::deep[Lời giải Bài 2]
+- Chọn **(B)**. Một dòng "nóng" bị hàng nghìn người cùng sửa: với (A), gần như mọi lần ghi đều xung đột, retry nhân số câu SQL lên vài lần (retry storm) mà nhiều người vẫn nhận lỗi. (B) chỉ một câu, DB khoá dòng rất ngắn, trả 0 dòng là hết chỗ; unique constraint chặn đăng ký trùng; đúng cả khi chạy nhiều instance.
+- (A) đúng khi xung đột hiếm và cần logic entity, hoặc khi sửa qua nhiều request (form 5 phút, version đi kèm DTO hoặc `ETag`).
+- Cần nhiều bước có logic (kiểm tra học phí, khuyến mãi) mà vẫn tranh chấp cao: `FOR UPDATE` với lock timeout.
+::::
+
+### Bài 3: Đọc một sự cố
+
+Sau khi thêm tính năng tích điểm, tỉ lệ đặt hàng lỗi 500 tăng từ 0,1% lên 4%, dù đó chỉ là những lần tích điểm thất bại. Log có `UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only` từ `OrderService.placeOrder`, cùng lúc với `WARN Could not add points` từ `LoyaltyService`. Chẩn đoán, việc làm trong 15 phút, và sửa gốc.
+
+::::deep[Lời giải Bài 3]
+- Chẩn đoán: `loyaltyService.addPoints` cũng `@Transactional` (`REQUIRED`), tham gia transaction của `placeOrder`. Nó ném `RuntimeException`, đi qua proxy nên đánh dấu cả transaction rollback-only; `placeOrder` bắt lỗi rồi log `WARN`, nhưng lúc commit Spring rollback và ném `UnexpectedRollbackException`.
+- 15 phút: tắt tích điểm bằng feature flag để đặt hàng chạy lại; dò log tìm các đơn bị rollback để liên hệ khách.
+- Sửa gốc: tích điểm không được làm hỏng đơn hàng, nên tách khỏi transaction: phát event, xử lý bằng `@TransactionalEventListener(phase = AFTER_COMMIT)` hoặc outbox. Thêm test: `addPoints` ném lỗi thì đơn vẫn được lưu.
+::::
+
+::::deep[Thêm: hoàn thiện pet project E-Learning]
+Bài này giải hai việc: **truy vấn phức tạp** khi derived query không đủ, và **cập nhật hiệu quả** mà không select trước. Sau đó là `@Transactional` hỏng ở đâu, khoá lạc quan và bi quan, và vì sao nên tắt open-session-in-view. Nên đọc trước [bài 4 về persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1).
 
 **Yêu cầu:** hoàn thành pet project E-Learning: mọi API đã thiết kế phải chạy với dữ liệu thật, dùng JPQL/native query ở chỗ derived query không đủ. Đề tổng thể ở bài [Pet project thực hành](/posts/pet-project-thuc-hanh).
 
@@ -680,8 +814,7 @@ Mình chia thành bốn việc, mỗi việc dùng một kỹ thuật trong bài
 3. Đăng ký khoá học giới hạn chỗ, an toàn khi đồng thời → conditional UPDATE + unique constraint.
 4. Vô hiệu hoá hàng loạt khoá học quá hạn → bulk update `@Modifying` chạy từ cron job.
 
-::::deep[Lời giải bốn việc của pet project]
-**1. Tìm kiếm nhiều bộ lọc** → Specification + phân trang (mục 4), cộng `@EntityGraph` để lấy teacher trong cùng query:
+**1. Tìm kiếm nhiều bộ lọc** → Specification + phân trang (fold Specification), cộng `@EntityGraph` để lấy teacher trong cùng query:
 
 ```java
 public interface CourseRepository extends JpaRepository<Course, Long>, JpaSpecificationExecutor<Course> {
@@ -743,12 +876,13 @@ Kiểm tra: integration test với Testcontainers MySQL, có một test bắn 20
 
 ## Ghi nhớ
 
+- [ ] Giải thích được vì sao transaction không chặn lost update; chọn conditional UPDATE, `@Version` hay `FOR UPDATE` tuỳ mức xung đột.
+- [ ] Self-invocation, checked exception, nuốt exception làm hỏng `@Transactional`.
 - [ ] Derived query, JPQL, native hay Specification: chọn theo độ phức tạp và lọc động.
 - [ ] Bulk `@Modifying` bỏ qua persistence context, `@Version`, cascade, cache cấp 2.
 - [ ] Luôn dùng tham số bind; sort động map từ whitelist.
-- [ ] Self-invocation, checked exception, nuốt exception làm hỏng `@Transactional`.
-- [ ] Đặt chỗ giới hạn: `@Version`, `FOR UPDATE` hay conditional UPDATE tuỳ mức xung đột.
 - [ ] Tắt open-session-in-view; dùng fetch join, entity graph hoặc DTO projection.
+- [ ] Duyệt code AI viết theo checklist mục 5, đòi test song song làm bằng chứng.
 
 ## Từ vựng tiếng Anh
 
