@@ -42,7 +42,7 @@ class PricingServiceTest {
 | `@Ignore` | `@Disabled` |
 | — | `@ParameterizedTest`, `@Nested`, `@DisplayName`, `@Tag` |
 
-JUnit 5 consists of the Platform (runs tests), Jupiter (the new API) and Vintage (runs old JUnit 4 tests). Test classes and methods don't need to be `public`.
+JUnit 5 consists of the Platform (runs tests), Jupiter (the new API) and Vintage (runs old JUnit 4 tests). Test classes and methods don't need to be `public`. JUnit 6 (the one Spring Boot 4 uses) keeps the Jupiter API, needs Java 17+, gives all three parts one version number and deprecates Vintage.
 
 ### Time-dependent code
 

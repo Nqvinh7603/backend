@@ -41,5 +41,5 @@ Trong cùng một transaction, `save` chỉ đưa entity vào persistence contex
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
 - Nêu rằng mỗi tổ hợp `@MockitoBean` khác nhau tạo một context khác, làm chậm cả bộ test.
-- Hỏi tiếp: test controller với `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate` khi cần kiểm cả server thật và filter chain đầy đủ.
+- Hỏi tiếp: test controller với `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `RestTestClient` (Spring Boot 4 không còn tạo sẵn bean `TestRestTemplate`, và 4.2 đánh dấu nó deprecated) khi cần kiểm cả server thật và filter chain đầy đủ.
 - **Hiểu lầm thường gặp:** `@WebMvcTest` nạp service thật. Nó không nạp; thiếu `@MockitoBean` cho phụ thuộc thì context không khởi động được.

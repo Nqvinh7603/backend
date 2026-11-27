@@ -20,7 +20,7 @@ Mỗi commit lưu snapshot toàn bộ cây thư mục, nhưng file không đổi
 
 ### Branch và HEAD
 
-- `refs/heads/main` chứa một hash 40 ký tự; commit mới chỉ làm con trỏ này dịch tới. Vì thế tạo branch gần như miễn phí.
+- `refs/heads/main` chứa một hash 40 ký tự (SHA-1, backend lưu ref mặc định `files`); commit mới chỉ làm con trỏ này dịch tới. Vì thế tạo branch gần như miễn phí. Git 3.0 dự kiến đổi mặc định sang SHA-256 (64 ký tự) và backend `reftable`, chưa có ngày phát hành.
 - HEAD bình thường trỏ tới một branch (`ref: refs/heads/main`). Khi checkout thẳng một commit hay tag, HEAD trỏ tới hash: đó là detached HEAD. Không nguy hiểm khi chỉ xem code; nhưng commit tạo ra lúc đó không thuộc branch nào và có thể bị gc dọn nếu không `git switch -c` để giữ lại.
 
 ### Staging area

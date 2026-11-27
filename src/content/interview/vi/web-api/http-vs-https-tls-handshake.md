@@ -22,7 +22,7 @@ HTTPS là HTTP chạy trên TLS: cùng ngữ nghĩa request/response nhưng dữ
 
 ### TLS termination ở load balancer
 Thường LB/ingress giữ certificate và giải mã, rồi chuyển HTTP (hoặc TLS lại) vào app. Hệ quả cho ứng dụng:
-- App thấy scheme `http` và IP của LB → phải tin header `X-Forwarded-Proto`, `X-Forwarded-For` (Spring Boot: `server.forward-headers-strategy=framework`), nếu không redirect sẽ sai sang `http://`, cookie `Secure` hỏng.
+- App thấy scheme `http` và IP của LB → phải tin header `X-Forwarded-Proto`, `X-Forwarded-For` (Spring Boot: `server.forward-headers-strategy=framework`; từ Boot 4.2 là `server.request.header.forwarded.strategy`), nếu không redirect sẽ sai sang `http://`, cookie `Secure` hỏng.
 - Chỉ tin các header đó từ proxy tin cậy, tránh client giả IP.
 - Đoạn LB → app là plaintext; với dữ liệu nhạy cảm hoặc zero-trust dùng re-encrypt hoặc mTLS (service mesh).
 

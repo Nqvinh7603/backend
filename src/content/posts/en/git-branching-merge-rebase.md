@@ -1,6 +1,6 @@
 ---
-title: "Git: branching, merge vs rebase, conflicts, reflog and the pull request flow"
-description: "Branches and fast-forwards, resolving merge conflicts, merge or rebase, interactive rebase, cherry-pick, revert, reset, Git Flow vs trunk-based, reflog, bisect and code review through pull requests."
+title: "Git in a team: branches, merge or rebase, conflicts, the reflog and pull requests"
+description: "Why long-lived branches breed conflicts and why rewriting shared history breaks other people's work: fast-forward, resolving conflicts, merge or rebase, revert or reset, Git Flow or trunk-based, the reflog, bisect, pull requests, and how to check a conflict an AI resolved."
 date: 2026-11-17
 area: devops-tooling
 level: mid
@@ -11,18 +11,21 @@ tags: [branching-strategy, merge-vs-rebase, merge-conflict, reflog, git-bisect, 
 
 > **Git** series: [1. Commits and the object model](/en/posts/git) · **2. Branching, merge, rebase and PRs**
 
-[Part 1](/en/posts/git) explained that a commit is a snapshot and a branch is just a pointer to a commit. This part builds on that for team work: merging, conflicts, rebase, undoing, branching strategies, the reflog and pull requests, plus which commands are safe on a shared branch.
-
 :::summary
-- Fast-forward just moves a pointer; when both branches move on you get a two-parent merge commit.
-- After resolving conflicts, build and run the tests.
-- Merge keeps true history; rebase gives a straight history with new commits.
-- Trap #1: rebasing commits others are using; on your own branch use `--force-with-lease`.
-- Undo on a shared branch with `revert`, not `reset`.
-- Git Flow for several parallel versions; trunk-based for continuous deployment.
-- The reflog recovers almost any "lost" commit, except changes never committed or staged.
+```mermaid
+flowchart TD
+  Q{"Does anyone else<br/>build on this commit?"} -->|no| P["Rebase, reset, amend:<br/>go ahead"]
+  Q -->|yes| S["Merge, revert:<br/>add commits, don't rewrite"]
+  P --> F["Re-push with<br/>--force-with-lease"]
+```
 
-**Picture it:** a branch is a bookmark; merge adds a "two threads joined" page, rebase copies your pages after the newest one.
+- A branch is a pointer; conflicts grow with how long the branch lives and how many people touch the same code.
+- Merge keeps real history; rebase gives a straight history made of **new** commits, only for commits nobody uses.
+- After resolving a conflict, build and run the tests: "no markers left" doesn't mean the logic is right.
+- Undo on a shared branch with `revert`; the reflog rescues almost any "lost" commit, except changes never committed or staged.
+- Pick Git Flow or trunk-based by how you release; every change to `main` goes through a small PR with green CI.
+
+**Read on if:** your team gets "merge hell" at the end of each sprint, or you let an AI agent resolve conflicts and force push.
 :::
 
 ::::sheet
@@ -86,9 +89,74 @@ Pick by how you **release**. Several versions supported in parallel means Git Fl
 - Expecting the reflog to recover changes that were never committed or staged.
 ::::
 
-## 1. Branching
+## 1. The real problem
 
-**Key idea:** everyone gets their own context to work in parallel; a branch is only a pointer, so creating and deleting one is nearly free.
+Two developers change `totalPrice` on two branches that live for 3 weeks. The merge conflicts in 12 files; the resolution removes every marker and the build is green, but prices no longer subtract the discount. The next day someone runs `reset --hard`, then `push --force` to the release branch, wiping 2 of a colleague's commits.
+
+## 2. Why working together is hard
+
+**Key idea:** two sources of trouble: **divergence** between branches (the longer they live, the more edits overlap) and **rewriting shared history** (others are building on the old hashes).
+
+```mermaid
+gitGraph
+  commit id: "A"
+  commit id: "B"
+  branch feature
+  checkout feature
+  commit id: "X"
+  commit id: "Y"
+  checkout main
+  commit id: "C"
+  checkout feature
+  merge main id: "merge main"
+```
+
+| Trouble | Root cause | Also seen in |
+| --- | --- | --- |
+| Big conflicts at merge time | branches diverge for long, editing the same code | two DB migrations altering one table; two people editing one document offline |
+| A "clean" resolution that's wrong | Git compares lines, not meaning | merging YAML config, an OpenAPI spec |
+| A colleague's commits vanish | rebase or reset, then force push to a shared branch | overwriting object storage without a version check (lost update) |
+| Can't find the commit that broke things | commits mix ideas, some don't build | any system whose rollback unit is too big |
+
+The shared cure: integrate early and often (short branches), rewrite only what nobody has seen, and let tests be the referee after every merge.
+
+## 3. Mental model
+
+**Key idea:** before each command, ask two questions: **does anyone build on this commit yet?** and **how long will this branch live?**
+
+| Operation | Use when | Don't use when |
+| --- | --- | --- |
+| `git rebase main` | your own feature branch, nobody builds on it | a branch others have pulled and committed on |
+| `git merge` (merge commit) | integrating into a shared branch, keeping "when this feature landed" | just updating your personal branch (messy history) |
+| Squash and merge | PRs full of "wip" commits, trunk-based teams | you need each commit for fine-grained `bisect` |
+| `git revert` | undoing on `main`, `release/*` | unpushed commits (amend or reset is quicker) |
+| `git reset --hard` | your own branch, when you're sure | a shared branch; uncommitted changes you want to keep |
+| `git push --force-with-lease` | re-pushing your own branch after a rebase | shared branches (use revert) |
+| `git cherry-pick -x` | moving a hotfix to a release branch | as the main way to integrate two branches |
+| Git Flow | several versions in parallel: mobile, libraries, on-premise | a web app deploying many times a day |
+| Trunk-based | strong CI/CD, trustworthy tests, feature flags | weak tests, nobody keeps `main` green |
+
+## 4. In practice
+
+**Key idea:** short branches, update from `main` daily, clean up history before the PR, and force push only the checked way.
+
+```bash
+git switch -c feature/BK-123-coupon        # new branch from the latest main
+git pull --rebase                          # update your personal branch, straight history
+git rebase main                            # before opening the PR
+# conflict: edit the file, remove the markers, then
+git add src/Pricing.java && git rebase --continue
+./mvnw -q test                             # always build and test after resolving
+git rebase -i main                         # fold "wip", "fix typo"
+git push --force-with-lease --force-if-includes
+git revert 9f8e7d                          # undo on main: add a reverse commit
+git reflog                                 # oops: find the hash, branch from it
+```
+
+`--force-with-lease` refuses if the remote changed since your last fetch; IDEs that fetch in the background defeat it, so add `--force-if-includes` (Git 2.30+). Other tools: Mercurial has `hg rebase` and `hg backout` (like revert); GitLab and Bitbucket have merge requests and branch protection like GitHub.
+
+::::deep[Branching: commands, naming, fast-forward and detached HEAD]
+Everyone gets their own context to work in parallel; a branch is only a pointer, so creating and deleting one is nearly free.
 
 ```mermaid
 gitGraph
@@ -117,10 +185,10 @@ git branch -d feature/hotel       # delete a merged branch
 ```
 
 :::til[Git 2.23 split `git checkout` into `git switch` and `git restore`]{level=junior}
-`checkout` switched branches, restored files and entered detached HEAD; now there's `git switch` (change branch) and `git restore` (restore files).
+`checkout` switched branches, restored files and entered detached HEAD; now there's `git switch` (change branch) and `git restore` (restore files). The two new commands lost their "experimental" label in Git 2.51; `checkout` stays.
 :::
 
-**Naming** follows the type of work, matching commit types: `feature/`, `fix/`, `refactor/`, `chore/`, `docs/`, plus a ticket id like `feature/BK-123-search-by-city`. Where to branch from depends on the strategy (section 4).
+**Naming** follows the type of work, matching commit types: `feature/`, `fix/`, `refactor/`, `chore/`, `docs/`, plus a ticket id like `feature/BK-123-search-by-city`. Where to branch from depends on the branching strategy.
 
 :::tradeoff[Fast-forward vs merge commit (`--no-ff`)]{level=mid}
 | `git merge feature/x` into `main`, if `main` | What Git does |
@@ -131,18 +199,16 @@ git branch -d feature/hotel       # delete a merged branch
 `git merge --no-ff` always creates a merge commit, to keep the "this was a feature" trace.
 :::
 
-::::deep[Detached HEAD and the three-way merge]
 - Without branches, Dev A (Hotel) and Dev B (Room) commit on one line, so A's broken code breaks B's work too.
 - Detached HEAD: HEAD points straight at a commit instead of a branch. `checkout` still works, but get used to both new commands.
 - The merge base is the nearest common ancestor; a three-way merge compares each side with it to see who changed what.
 - Branch from the latest release, `develop` or `main` depending on the branching strategy.
+
+**Picture it:** a branch is a bookmark; merge adds a "two threads joined" page, rebase copies your pages after the newest one.
 ::::
 
-## 2. Merge conflicts
-
-**Key idea:** when Git can't decide, you fix it by hand; afterwards, still build and run the tests.
-
-The most common conflict: both branches edit **the same lines**.
+::::deep[Merge conflicts: steps, ours/theirs, zdiff3 and rerere]
+When Git can't decide, you fix it by hand; afterwards, still build and run the tests. The most common conflict: both branches edit **the same lines**.
 
 ```java
 public BigDecimal totalPrice(Booking b) {
@@ -171,39 +237,23 @@ With `git checkout --ours file` / `--theirs file` during a rebase: ours is the b
 
 `git merge --abort` / `git rebase --abort` go back to where you started. Prevention beats cure: short-lived branches, bring `main` in often, split big refactors into their own PR, agree on a formatter.
 
-::::deep[Conflict types, zdiff3 and rerere]
 - Besides the same lines: one branch modifies file X while the other deletes it (*modify/delete conflict*); both branches rename one file to different names (*rename/rename*).
 - `--ours` / `--theirs` take one side wholesale. A shared formatter avoids whitespace conflicts.
 
 :::til[`merge.conflictstyle zdiff3` shows the original text in conflicts]{level=mid}
-Turn on `git config --global merge.conflictstyle zdiff3` so conflict markers also show the **original text** from the merge base (the common ancestor) next to both sides. That tells you what each side changed relative to the start.
+Turn on `git config --global merge.conflictstyle zdiff3` (available since Git 2.35) so conflict markers also show the **original text** from the merge base (the common ancestor) next to both sides. That tells you what each side changed relative to the start.
 :::
 
 `git rerere` (reuse recorded resolution) remembers how you resolved a conflict and reapplies it the next time the same conflict appears.
 ::::
 
-## 3. Merge vs rebase
-
-**Key idea:** merge keeps history as it happened; rebase rewrites commits for a straight history, only for commits nobody else uses.
+::::deep[Merge vs rebase: comparison, squash, cherry-pick, revert]
+Merge keeps history as it happened; rebase rewrites commits for a straight history, only for commits nobody else uses.
 
 ```bash
 # On feature/coupon, and main has moved on
 git merge main      # creates a merge commit on feature/coupon
 git rebase main     # lifts feature/coupon's commits and replays them on top of main
-```
-
-```mermaid
-gitGraph
-  commit id: "A"
-  commit id: "B"
-  branch feature
-  checkout feature
-  commit id: "X"
-  commit id: "Y"
-  checkout main
-  commit id: "C"
-  checkout feature
-  merge main id: "merge main"
 ```
 
 :::tradeoff[Merge vs rebase]{level=mid}
@@ -231,14 +281,9 @@ A common rhythm: while working, `git pull --rebase`; before the PR, `git rebase 
 | **Cherry-pick** | Copy one commit to another branch; good for hotfixes |
 | **Revert** | A reverse commit, safe on `main` |
 
-::::deep[Rebasing what others use, and cherry-pick]
 - Why: other people build on the old commits. Rebasing your own feature branch is fine.
 - Squash and merge turns the whole PR into one commit, the most common choice with trunk-based development. `git pull --rebase` updates a personal feature branch; `rebase -i` squashes and cleans up commits.
 - Cherry-pick shouldn't be your main integration method, because it creates duplicate-content commits on two branches.
-::::
-
-::::deep[Commands in detail: rebase -i, fixup/autosquash, cherry-pick -x, reverting a merge commit]
-The commands for these three concepts:
 
 ```bash
 git rebase -i HEAD~4
@@ -259,8 +304,7 @@ git revert -m 1 <merge-commit>    # revert a merge commit, keeping the first par
 ```
 ::::
 
-### reset: three modes
-
+::::deep[reset: three modes, compared with revert]
 :::tradeoff[reset vs revert for undoing commits]{level=mid}
 ```bash
 git reset --soft HEAD~1    # drop the last commit, keep changes staged
@@ -270,10 +314,10 @@ git reset --hard HEAD~1    # drop the commit AND discard the changes: be careful
 
 `reset` moves the branch pointer, which rewrites history; `git revert <hash>` creates a new reversing commit. On a shared branch, use `revert`.
 :::
+::::
 
-## 4. Branching strategies: Git Flow vs trunk-based
-
-**Key idea:** choose by how you release: several parallel versions means Git Flow, continuous deployment with good CI means trunk-based.
+::::deep[Branching strategies: Git Flow, GitHub Flow, trunk-based and DORA]
+Choose by how you release: several parallel versions means Git Flow, continuous deployment with good CI means trunk-based.
 
 :::tradeoff[Git Flow vs GitHub Flow vs trunk-based development]{level=senior}
 | | Git Flow | GitHub Flow | Trunk-based development |
@@ -307,7 +351,6 @@ gitGraph
 
 Ask: *how often do we deploy? do we support several versions at once? are the tests trustworthy enough to keep `main` green?* The trunk-based pipeline is in [CI/CD for backend](/en/posts/ci-cd-pipeline-cho-backend).
 
-::::deep[DORA and the cost of Git Flow]
 - Risks: Git Flow's long branches mean merge hell and late integration; GitHub Flow needs good CI; trunk-based needs discipline with tests, feature flags and fast reviews.
 - A feature flag is a runtime switch for a feature. Trunk-based releases from the trunk or a release branch cut from it. Git Flow stabilises the release branch before merging.
 - "Branch from the latest release" holds for Git Flow or a release-branch model; with trunk-based you always branch from the latest `main`.
@@ -315,11 +358,10 @@ Ask: *how often do we deploy? do we support several versions at once? are the te
 - The trunk-based pipeline: CI on PRs, merging into `main` goes to staging, releases by tag.
 ::::
 
-## 5. Reflog: your safety net
+::::deep[Reflog and bisect: rescuing "lost" commits, finding the breaking one]
+Git records every move of HEAD and branches, so commits "lost" to `reset --hard`, a deleted branch or a botched rebase can almost always be found.
 
-**Key idea:** Git records every move of HEAD and branches, so commits "lost" to `reset --hard`, a deleted branch or a botched rebase can almost always be found.
-
-The reflog lives only on your machine, keeping reachable entries for about 90 days and unreachable ones for 30 days.
+The reflog lives only on your machine, keeping reachable entries for about 90 days and unreachable ones for 30 days (the defaults of `gc.reflogExpire` and `gc.reflogExpireUnreachable`).
 
 ```bash
 git reflog
@@ -339,7 +381,7 @@ git branch feature/coupon <hash>   # restore a deleted branch
 A file only in the working directory is gone after `reset --hard`. If it was `git add`ed, a blob remains, findable with `git fsck --lost-found`. Commit early, clean up later with rebase.
 :::
 
-`git bisect` finds the commit that introduced a bug by binary search, halving the candidates each step.
+`git bisect` finds the commit that introduced a bug by binary search, halving the candidates each step: 500 commits take about 9 steps.
 
 ```bash
 git bisect start
@@ -349,13 +391,11 @@ git bisect run ./mvnw -q test -Dtest=BookingPriceTest   # run the test automatic
 git bisect reset
 ```
 
-::::deep[The reflog as browser history]
 The reflog is like browser history: closed tabs can be reopened. The defaults are as above. A staged change's blob is a "dangling" blob. Commit often on your own branch.
 ::::
 
-## 6. The code review flow with pull requests
-
-**Key idea:** every change to `main` goes through a small PR with green CI and at least one approval; reviewers focus on design and correctness, machines handle style.
+::::deep[The code review flow with pull requests]
+Every change to `main` goes through a small PR with green CI and at least one approval; reviewers focus on design and correctness, machines handle style. How to review is in [effective code review](/en/posts/code-review-hieu-qua); PRs opened by agents are in [reviewing AI-written code](/en/posts/duyet-code-ai-viet).
 
 ```mermaid
 sequenceDiagram
@@ -376,7 +416,6 @@ sequenceDiagram
 
 The two most important habits: small PRs (ideally < 400 changed lines) and reviewing your own diff before asking anyone else.
 
-::::deep[Checklist for PR authors and reviewers, and GitHub protections]
 As the **PR author**:
 
 - Keep PRs small (ideally under 400 changed lines). Huge PRs get rubber-stamped.
@@ -395,13 +434,9 @@ As the **reviewer**, in priority order:
 Protections on GitHub: *branch protection* on `main` (no direct pushes, PR required, CI must pass, at least one approval) and a `CODEOWNERS` file to auto-assign reviewers by directory.
 ::::
 
-## Exercises
+::::deep[Hands-on: an exercise repo by lesson, conflicts and the reflog]
+**Task:** Create a GitHub repo for your practice exercises. Each lesson gets its own branch (for example "operators and conditions", "arrays, strings, I/O"). From each lesson branch, create a child branch per exercise, put the code there, then merge the exercise branches back into their lesson branch. Hint: don't name the exercise branch `<lesson branch>/01`, because Git won't let branches `a/b` and `a/b/c` coexist.
 
-**Task:** Create a GitHub repo for your practice exercises. Each lesson gets its own branch (for example "operators and conditions", "arrays, strings, I/O"). From each lesson branch, create a child branch per exercise, put the code there, then merge the exercise branches back into their lesson branch.
-
-Hint: don't name the exercise branch `<lesson branch>/01`, because Git won't let branches `a/b` and `a/b/c` coexist (see the solution).
-
-::::deep[Solution: an exercise repo with lesson and exercise branches]
 :::pitfall[Branch `a/b` can't coexist with branch `a/b/c`]{level=junior}
 If you name the lesson branch `feature/03-operators-conditions` and the exercise branch `feature/03-operators-conditions/01`, Git refuses:
 
@@ -410,7 +445,7 @@ fatal: cannot lock ref 'refs/heads/feature/03-operators-conditions/01':
 'refs/heads/feature/03-operators-conditions' exists; cannot create 'refs/heads/feature/03-operators-conditions/01'
 ```
 
-The reason: branches are stored as files under `.git/refs/heads/`. `feature/03-operators-conditions` is already a **file**, so it can't also be a **directory** containing `01`. The fix is to put the lesson branch on a different leaf, e.g. `lesson/03-operators-conditions` with exercises under `exercise/03-operators-conditions/01`, or to use a dash: `feature/03-operators-conditions-ex01`.
+The reason: with the default backend, branches are stored as files under `.git/refs/heads/`. `feature/03-operators-conditions` is already a **file**, so it can't also be a **directory** containing `01`. The fix is to put the lesson branch on a different leaf, e.g. `lesson/03-operators-conditions` with exercises under `exercise/03-operators-conditions/01`, or to use a dash: `feature/03-operators-conditions-ex01`.
 :::
 
 ```bash
@@ -453,16 +488,12 @@ git switch -c exercise/05-arrays-text-io/02
 git log --oneline --graph --all     # check the structure
 ```
 
-Why it's done this way:
-
 - `--no-ff` keeps a merge commit, so `git log --graph` clearly shows which exercise went into which lesson, which is the point of the exercise.
 - In real life, the merge step should go through a **pull request** on GitHub (exercise → lesson) so you practise the review flow instead of merging locally.
 - The `.gitignore` is in the very first commit, so no `.class` files or IDE settings slip in.
-::::
 
 **Bonus drill:** practise conflicts and the reflog: create two branches that edit the same line, merge both into `main`, resolve, then "accidentally" `reset --hard` and recover.
 
-::::deep[Bonus drill solution: conflicts and the reflog]
 ```bash
 git switch -c a main && echo "price = 100" > p.txt && git add p.txt && git commit -m "a"
 git switch -c b main && echo "price = 120" > p.txt && git add p.txt && git commit -m "b"
@@ -474,14 +505,109 @@ git reset --hard HEAD@{1}                            # recovered
 ```
 ::::
 
+::::deep[References]
+Checked November 2026:
+
+- [Git 2.23 release notes](https://github.com/git/git/blob/master/Documentation/RelNotes/2.23.0.adoc) (`git switch`, `git restore`) and [Git 2.51 release notes](https://github.com/git/git/blob/master/Documentation/RelNotes/2.51.0.adoc) ("no longer experimental").
+- [Git 2.30 release notes](https://github.com/git/git/blob/master/Documentation/RelNotes/2.30.0.adoc): `--force-if-includes`.
+- [Git 2.35 release notes](https://github.com/git/git/blob/master/Documentation/RelNotes/2.35.0.adoc): "Zealous diff3" (`zdiff3`).
+- [git-gc](https://git-scm.com/docs/git-gc): `gc.reflogExpire` defaults to 90 days, `gc.reflogExpireUnreachable` to 30 days.
+- [git-push](https://git-scm.com/docs/git-push): `--force-with-lease` and the note about background fetches.
+::::
+
+## 5. Working with AI
+
+**Key idea:** an AI resolves conflicts fast and confidently, but it sees lines, not the intent of either branch; and history-rewriting commands are never something an agent runs on its own on a shared branch.
+
+**Hand to the AI:** proposing a resolution that explains what each side changed relative to the merge base, drafting a `rebase -i` plan, explaining a tangled `git reflog` or `git log --graph`, writing the script for `git bisect run`.
+
+**Check when an AI resolves a conflict or cleans up history:**
+
+- [ ] `git diff --check` shows no markers; `git diff HEAD` shows the intent of **both** branches survived.
+- [ ] The build and the full test suite run again after the resolution, not just the tests of the conflicted file.
+- [ ] There's a test for the behaviour the other branch added (the discount, say), not only the old tests.
+- [ ] The agent didn't run `reset --hard`, `push --force` or `rebase` on a shared branch; force pushes only use `--force-with-lease --force-if-includes` on its own branch.
+- [ ] `main` has branch protection: no force pushes, PR and green CI required.
+- [ ] After a rebase, each commit is still one idea and builds.
+
+**Sample prompt:**
+
+```text
+I'm rebasing feature/coupon onto main and Pricing.java conflicts (pasted below, with zdiff3).
+1. For each hunk: say what main changed and what feature/coupon changed relative to the merge base.
+2. Propose a combined version that keeps the intent of BOTH sides; if the two intents conflict, stop and ask me.
+3. List the tests needed to prove both behaviours still hold.
+Don't run git push, git reset or any command that rewrites history.
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** practise judgement when merging and when rescuing, not typing commands.
+
+### Exercise 1: Review a conflict the AI resolved
+
+`main` just added tax, `feature/coupon` added a discount. The agent reports: "Resolved, kept both changes, build green."
+
+```java
+<<<<<<< HEAD
+    return b.nightlyPrice().multiply(BigDecimal.valueOf(b.nights())).multiply(VAT_RATE);
+=======
+    return b.nightlyPrice().multiply(BigDecimal.valueOf(b.nights())).subtract(b.discount());
+>>>>>>> feature/coupon
+// The agent's choice:
+    return b.nightlyPrice().multiply(BigDecimal.valueOf(b.nights())).subtract(b.discount());
+```
+
+Find the bug, name the test that proves it, fix it.
+
+::::deep[Solution to Exercise 1]
+The resolution **drops the tax**: the agent took the `feature/coupon` side wholesale but reported "kept both". The build is green because it compiles; old tests don't catch it because the new tax test lives on `main` and may not have run, or did run while the agent only ran the conflicted file's tests.
+
+The proving test: a booking of 2 nights × 1,000,000 with a 100,000 discount and `VAT_RATE = 1.08`: tax is expected, the agent's version returns 1,900,000.
+
+Fix: combine both, but **the order of tax and discount is a business decision** (tax on the discounted or undiscounted price gives different totals), so ask whoever owns the pricing rules before choosing, e.g. `(nightly × nights − discount) × VAT_RATE`. Put the reason in the merge commit or fix commit message.
+::::
+
+### Exercise 2: Choose between two branching strategies
+
+The company has a booking web app that deploys 10 times a day and a mobile app that must support 3 versions running on customers' phones. The AI proposes: (A) Git Flow for both repos, for consistency; (B) trunk-based with feature flags for web, `release/x.y` branches for mobile to patch old versions. Choose, explain, and say what would change the choice.
+
+::::deep[Solution to Exercise 2]
+Choose (B). Strategy follows how you release, not "consistency": the web deploys continuously, so Git Flow's long branches only add late merges and big conflicts; mobile must patch 3 versions in parallel, so it needs release branches to cherry-pick hotfixes onto (`git cherry-pick -x`).
+
+What would change it: if the web tests aren't trustworthy enough to keep `main` green, or there are no feature flags yet, trunk-based pushes bugs to production; use GitHub Flow (short feature branches, PRs, CI) while investing in tests. If mobile starts forcing updates to the latest version, long-lived release branches are no longer needed.
+::::
+
+### Exercise 3: Read an incident: commits vanish after an agent "cleaned up history"
+
+A colleague reports that 2 of their commits on `release/2.4` disappeared. On the machine running the agent:
+
+```text
+$ git reflog show release/2.4
+a11f0c2 release/2.4@{0}: reset: moving to HEAD~3
+7be92d4 release/2.4@{1}: commit: fix(payment): retry IPN on 502
+5c01e9a release/2.4@{2}: pull: Fast-forward
+```
+
+The CI log shows the agent ran `git push --force origin release/2.4` at 14:05. Diagnose, list what to do in 15 minutes, and the root fix.
+
+::::deep[Solution to Exercise 3]
+**Diagnosis:** the agent ran `reset --hard HEAD~3`, then `push --force` (not `--force-with-lease`), overwriting the remote and dropping the commits after `a11f0c2`, including the colleague's 2 commits.
+
+**15 minutes:** tell the team to stop pushing to `release/2.4`; restore from the reflog: `git branch rescue 7be92d4`, check `git log a11f0c2..rescue` has every commit, then re-push (by whoever holds the rights, with an announcement). If the colleague's commits aren't in this machine's reflog (they pushed after the last pull), get them from their machine or from the PR/CI that built them.
+
+**Root fix:** branch protection forbidding force pushes to `main` and `release/*`; agents have no push rights on shared branches; the convention that shared branches are undone only with `revert`.
+::::
+
 ## Remember
 
-- [ ] Fast-forward when the target hasn't moved; `--no-ff` forces a merge commit.
-- [ ] After resolving conflicts, build and run the tests.
-- [ ] Rebase only your own branch; re-push with `--force-with-lease`.
+- [ ] Fast-forward when the target branch hasn't moved; `--no-ff` forces a merge commit.
+- [ ] After resolving a conflict, build and run the tests.
+- [ ] Rebase only on your own branch; re-push with `--force-with-lease`.
 - [ ] Shared branches use `revert`; `reset` has three modes: soft, mixed, hard.
-- [ ] Pick Git Flow or trunk-based by deploy frequency, version count and test trust.
-- [ ] The reflog saves lost commits, not uncommitted changes; `git bisect` finds the bad commit.
+- [ ] Choose Git Flow or trunk-based by deploy frequency, number of versions and trust in the tests.
+- [ ] The reflog recovers lost commits but not uncommitted changes; `git bisect` finds the breaking commit.
+- [ ] For AI-resolved conflicts, check both branches' intent survived; never let an agent rewrite shared history.
 
 ## Useful phrases for interviews
 
@@ -493,3 +619,4 @@ git reset --hard HEAD@{1}                            # recovered
 - "I'd use force-with-lease rather than a plain force push, so I can't overwrite a teammate's commits."
 - "Git bisect found the offending commit in about ten steps, because every commit on main builds."
 - "We squash-merge pull requests, so each feature lands as a single commit that's easy to revert."
+

@@ -42,7 +42,7 @@ class PricingServiceTest {
 | `@Ignore` | `@Disabled` |
 | — | `@ParameterizedTest`, `@Nested`, `@DisplayName`, `@Tag` |
 
-JUnit 5 gồm Platform (chạy test), Jupiter (API mới), Vintage (chạy test JUnit 4 cũ). Class và method test không cần `public`.
+JUnit 5 gồm Platform (chạy test), Jupiter (API mới), Vintage (chạy test JUnit 4 cũ). Class và method test không cần `public`. JUnit 6 (Spring Boot 4 dùng bản này) giữ nguyên API Jupiter, cần Java 17+, cho ba phần chung một số version và đánh dấu Vintage là deprecated.
 
 ### Code phụ thuộc thời gian
 

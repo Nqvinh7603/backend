@@ -20,7 +20,7 @@ Every commit records a snapshot of the whole tree, but unchanged files point to 
 
 ### Branches and HEAD
 
-- `refs/heads/main` holds a 40-character hash; a new commit just moves that pointer forward. That is why branches are practically free.
+- `refs/heads/main` holds a 40-character hash (SHA-1, with the default `files` ref backend); a new commit just moves that pointer forward. That is why branches are practically free. Git 3.0 plans to switch the defaults to SHA-256 (64 characters) and the `reftable` backend, with no release date yet.
 - HEAD normally points to a branch (`ref: refs/heads/main`). Check out a commit or tag directly and HEAD holds a hash instead: detached HEAD. It is harmless for browsing code, but commits made there belong to no branch and can be garbage-collected unless you `git switch -c` to keep them.
 
 ### Staging area

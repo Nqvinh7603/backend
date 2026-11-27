@@ -205,7 +205,7 @@ flowchart LR
 | 3 | Within a class: the **closest match** in the inheritance tree, not declaration order |
 
 ::::deep[The request path through DispatcherServlet]
-The path a request takes through `DispatcherServlet`, where exceptions from handlers are passed to `@ControllerAdvice`, is in [Spring MVC: DispatcherServlet, controllers and views](/en/posts/spring-mvc-dispatcherservlet-va-view).
+The path a request takes through `DispatcherServlet`, where exceptions from handlers are passed to `@ControllerAdvice`, is in [Spring MVC: the path of a request through DispatcherServlet](/en/posts/spring-mvc-dispatcherservlet-va-view).
 ::::
 
 ### ProblemDetail (RFC 9457)

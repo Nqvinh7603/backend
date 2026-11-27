@@ -1,6 +1,6 @@
 ---
-title: "Git: branching, merge vs rebase, conflict, reflog và quy trình Pull Request"
-description: "Branch và fast-forward, giải quyết merge conflict, merge hay rebase, interactive rebase, cherry-pick, revert, reset, Git Flow vs trunk-based, reflog, bisect và quy trình review qua Pull Request."
+title: "Git trong team: branch, merge hay rebase, conflict, reflog và Pull Request"
+description: "Vì sao nhánh sống lâu sinh conflict và vì sao viết lại lịch sử chung làm hỏng việc của người khác: fast-forward, resolve conflict, merge hay rebase, revert hay reset, Git Flow hay trunk-based, reflog, bisect, Pull Request, và cách kiểm conflict do AI resolve."
 date: 2026-11-17
 area: devops-tooling
 level: mid
@@ -11,18 +11,21 @@ tags: [branching-strategy, merge-vs-rebase, merge-conflict, reflog, git-bisect, 
 
 > Cụm bài **Git**: [1. Commit và object model](/posts/git) · **2. Branching, merge, rebase và PR**
 
-[Phần 1](/posts/git) đã nói commit là snapshot, branch chỉ là con trỏ tới commit. Phần này dùng nền đó cho làm việc nhóm: merge, conflict, rebase, hoàn tác, chiến lược branching, reflog và Pull Request, kèm lệnh nào an toàn trên nhánh chung.
-
 :::summary
-- Fast-forward chỉ dời con trỏ; hai nhánh cùng đi tiếp thì có merge commit hai cha.
-- Resolve conflict xong phải build và chạy test.
-- Merge giữ lịch sử thật; rebase cho lịch sử thẳng bằng commit mới.
-- Bẫy số 1: rebase commit người khác đang dùng; nhánh riêng thì `--force-with-lease`.
-- Nhánh chung hoàn tác bằng `revert`, không `reset`.
-- Git Flow cho nhiều phiên bản song song; trunk-based cho deploy liên tục.
-- Reflog cứu gần như mọi commit "đã mất", trừ thay đổi chưa commit hay stage.
+```mermaid
+flowchart TD
+  Q{"Commit đã có người<br/>khác dựa vào?"} -->|chưa| P["Rebase, reset, amend:<br/>thoải mái"]
+  Q -->|rồi| S["Merge, revert:<br/>thêm commit, không viết lại"]
+  P --> F["Đẩy lại bằng<br/>--force-with-lease"]
+```
 
-**Hình dung:** branch là bookmark; merge thêm trang "gộp hai mạch", rebase chép trang của bạn ra sau trang mới nhất.
+- Branch là con trỏ; conflict lớn dần theo thời gian nhánh sống và số người sửa cùng vùng.
+- Merge giữ lịch sử thật; rebase cho lịch sử thẳng bằng commit **mới**, chỉ làm với commit chưa ai dùng.
+- Resolve conflict xong phải build và chạy test: "sạch marker" không có nghĩa là đúng logic.
+- Nhánh chung hoàn tác bằng `revert`; reflog cứu gần như mọi commit "đã mất", trừ thay đổi chưa commit hay stage.
+- Chọn Git Flow hay trunk-based theo cách release; mọi thay đổi vào `main` đi qua PR nhỏ, CI xanh.
+
+**Đọc tiếp nếu:** team bạn hay "merge hell" cuối sprint, hoặc bạn để AI agent tự resolve conflict và force push.
 :::
 
 ::::sheet
@@ -86,9 +89,74 @@ Chọn theo cách bạn **release**. Nhiều phiên bản song song thì Git Flo
 - Mong reflog cứu thay đổi chưa từng commit hay stage.
 ::::
 
-## 1. Branching
+## 1. Vấn đề thật
 
-**Ý chính:** mỗi người một ngữ cảnh riêng để làm song song; branch chỉ là con trỏ nên tạo, xoá gần như miễn phí.
+Hai dev sửa `totalPrice` trên hai nhánh sống 3 tuần. Merge ra conflict ở 12 file; bản resolve hết marker, build xanh, nhưng giá không còn trừ discount. Hôm sau ai đó `reset --hard` rồi `push --force` lên nhánh release và xoá mất 2 commit của đồng nghiệp.
+
+## 2. Vì sao làm chung lại khó
+
+**Ý chính:** hai nguồn rắc rối: **độ lệch** giữa các nhánh (càng sống lâu càng nhiều vùng sửa chồng nhau) và **viết lại lịch sử đã chia sẻ** (người khác đang dựa trên hash cũ).
+
+```mermaid
+gitGraph
+  commit id: "A"
+  commit id: "B"
+  branch feature
+  checkout feature
+  commit id: "X"
+  commit id: "Y"
+  checkout main
+  commit id: "C"
+  checkout feature
+  merge main id: "merge main"
+```
+
+| Rắc rối | Gốc | Cũng gặp ở |
+| --- | --- | --- |
+| Conflict lớn khi merge | nhánh lệch lâu, cùng sửa một vùng | hai migration DB cùng sửa một bảng; hai người sửa offline một tài liệu |
+| Resolve "sạch" mà sai | Git chỉ so dòng, không hiểu ý nghĩa | merge file cấu hình YAML, OpenAPI spec |
+| Mất commit của người khác | rebase, reset rồi force push lên nhánh chung | ghi đè object storage không kiểm version (lost update) |
+| Không tìm được commit gây bug | commit trộn nhiều ý, có commit không build | mọi hệ thống mà đơn vị rollback quá to |
+
+Cách chữa chung: tích hợp sớm và thường xuyên (nhánh ngắn), chỉ viết lại thứ chưa ai thấy, và để test làm trọng tài sau mỗi lần gộp.
+
+## 3. Mô hình tư duy
+
+**Ý chính:** trước mỗi lệnh, hỏi hai câu: **commit này đã có ai dựa vào chưa?** và **nhánh này sẽ sống bao lâu?**
+
+| Thao tác | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| `git rebase main` | nhánh feature của riêng bạn, chưa ai dựa vào | nhánh người khác đã kéo về và commit lên |
+| `git merge` (merge commit) | gộp vào nhánh chung, cần giữ dấu "feature vào lúc nào" | chỉ để cập nhật nhánh cá nhân (lịch sử rối) |
+| Squash and merge | PR nhiều commit "wip", team trunk-based | cần giữ từng commit để `bisect` chi tiết |
+| `git revert` | hoàn tác trên `main`, `release/*` | commit chưa push (amend hoặc reset nhanh hơn) |
+| `git reset --hard` | nhánh riêng, đã chắc chắn | nhánh chung; còn thay đổi chưa commit muốn giữ |
+| `git push --force-with-lease` | đẩy lại nhánh riêng sau rebase | nhánh chung (dùng revert) |
+| `git cherry-pick -x` | đưa một hotfix sang nhánh release | cách tích hợp chính giữa hai nhánh |
+| Git Flow | nhiều phiên bản song song: mobile, thư viện, on-premise | web app deploy nhiều lần mỗi ngày |
+| Trunk-based | CI/CD mạnh, test đủ tin, có feature flag | test yếu, không ai giữ `main` xanh |
+
+## 4. Trong thực tế
+
+**Ý chính:** nhánh ngắn, cập nhật từ `main` mỗi ngày, dọn lịch sử trước PR, và chỉ force push kiểu có kiểm.
+
+```bash
+git switch -c feature/BK-123-coupon        # nhánh mới từ main mới nhất
+git pull --rebase                          # cập nhật nhánh cá nhân, lịch sử thẳng
+git rebase main                            # trước khi mở PR
+# conflict: sửa file, xoá marker, rồi
+git add src/Pricing.java && git rebase --continue
+./mvnw -q test                             # resolve xong luôn build và test
+git rebase -i main                         # gộp "wip", "fix typo"
+git push --force-with-lease --force-if-includes
+git revert 9f8e7d                          # hoàn tác trên main: thêm commit ngược
+git reflog                                 # lỡ tay: tìm hash, tạo branch tại đó
+```
+
+`--force-with-lease` từ chối nếu remote đã khác lần cuối bạn fetch; IDE hay tự fetch nền làm nó mất tác dụng, nên thêm `--force-if-includes` (Git 2.30+). Công cụ khác: Mercurial có `hg rebase`, `hg backout` (tương đương revert); GitLab, Bitbucket có merge request và branch protection giống GitHub.
+
+::::deep[Branching: lệnh, đặt tên, fast-forward và detached HEAD]
+Mỗi người một ngữ cảnh riêng để làm song song; branch chỉ là con trỏ nên tạo, xoá gần như miễn phí.
 
 ```mermaid
 gitGraph
@@ -117,10 +185,10 @@ git branch -d feature/hotel       # xoá branch đã merge
 ```
 
 :::til[Git 2.23 tách `git checkout` thành `git switch` và `git restore`]{level=junior}
-`checkout` vừa đổi branch, vừa khôi phục file, vừa vào detached HEAD; giờ có `git switch` (đổi branch) và `git restore` (khôi phục file).
+`checkout` vừa đổi branch, vừa khôi phục file, vừa vào detached HEAD; giờ có `git switch` (đổi branch) và `git restore` (khôi phục file). Hai lệnh mới hết nhãn "experimental" từ Git 2.51; `checkout` vẫn được giữ.
 :::
 
-**Đặt tên** theo loại việc, khớp commit type: `feature/`, `fix/`, `refactor/`, `chore/`, `docs/`, kèm mã ticket như `feature/BK-123-search-by-city`. Tách từ đâu tuỳ chiến lược (mục 4).
+**Đặt tên** theo loại việc, khớp commit type: `feature/`, `fix/`, `refactor/`, `chore/`, `docs/`, kèm mã ticket như `feature/BK-123-search-by-city`. Tách từ đâu tuỳ chiến lược branching.
 
 :::tradeoff[Fast-forward vs merge commit (`--no-ff`)]{level=mid}
 | Khi `git merge feature/x` vào `main`, mà `main`... | Git làm gì |
@@ -131,18 +199,16 @@ git branch -d feature/hotel       # xoá branch đã merge
 `git merge --no-ff` ép luôn tạo merge commit để giữ dấu vết "đây là một feature".
 :::
 
-::::deep[Detached HEAD và three-way merge]
 - Không có branch, Dev A (Hotel) và Dev B (Room) commit chung một dòng, nên code lỗi của A làm hỏng phần của B.
 - Detached HEAD: HEAD trỏ thẳng vào commit thay vì vào branch. `checkout` vẫn chạy được, nhưng nên quen cả hai lệnh mới.
 - Merge base là tổ tiên chung gần nhất; three-way merge so mỗi bên với merge base để biết ai đổi gì.
 - Tách branch từ release gần nhất, `develop` hay `main` tuỳ chiến lược branching.
+
+**Hình dung:** branch là bookmark; merge thêm trang "gộp hai mạch", rebase chép trang của bạn ra sau trang mới nhất.
 ::::
 
-## 2. Merge conflict
-
-**Ý chính:** Git không tự quyết được thì bạn sửa tay; sửa xong vẫn phải build và chạy test.
-
-Conflict hay gặp nhất: hai nhánh sửa **cùng một vùng dòng**.
+::::deep[Merge conflict: các bước, ours/theirs, zdiff3 và rerere]
+Git không tự quyết được thì bạn sửa tay; sửa xong vẫn phải build và chạy test. Conflict hay gặp nhất: hai nhánh sửa **cùng một vùng dòng**.
 
 ```java
 public BigDecimal totalPrice(Booking b) {
@@ -171,39 +237,23 @@ Với `git checkout --ours file` / `--theirs file` khi rebase: ours là nhánh b
 
 `git merge --abort` / `git rebase --abort` quay về như trước. Phòng hơn chữa: branch sống ngắn, đưa `main` vào thường xuyên, tách refactor lớn ra PR riêng, thống nhất formatter.
 
-::::deep[Các loại conflict, zdiff3 và rerere]
 - Ngoài cùng vùng dòng: một nhánh sửa file X, nhánh kia xoá X (*modify/delete conflict*); hai nhánh đổi tên một file thành hai tên khác nhau (*rename/rename*).
 - `--ours` / `--theirs` lấy nguyên một bên. Formatter thống nhất để không conflict vì khoảng trắng.
 
 :::til[`merge.conflictstyle zdiff3` hiện cả nội dung gốc khi conflict]{level=mid}
-Bật `git config --global merge.conflictstyle zdiff3` để conflict marker hiện cả **nội dung gốc** ở merge base (tổ tiên chung) bên cạnh hai phía. Nhờ đó biết mỗi bên đã đổi gì so với ban đầu.
+Bật `git config --global merge.conflictstyle zdiff3` (có từ Git 2.35) để conflict marker hiện cả **nội dung gốc** ở merge base (tổ tiên chung) bên cạnh hai phía. Nhờ đó biết mỗi bên đã đổi gì so với ban đầu.
 :::
 
 `git rerere` (reuse recorded resolution) ghi nhớ cách bạn đã resolve một conflict để tự áp dụng lại lần sau gặp đúng conflict đó.
 ::::
 
-## 3. Merge vs rebase
-
-**Ý chính:** merge giữ lịch sử như đã xảy ra; rebase viết lại commit để lịch sử thẳng, chỉ làm với commit chưa ai dùng.
+::::deep[Merge vs rebase: bảng so sánh, squash, cherry-pick, revert]
+Merge giữ lịch sử như đã xảy ra; rebase viết lại commit để lịch sử thẳng, chỉ làm với commit chưa ai dùng.
 
 ```bash
 # Đang ở feature/coupon, main đã có commit mới
 git merge main      # tạo merge commit trên feature/coupon
 git rebase main     # "nhấc" các commit của feature/coupon, đặt lại lên đầu main
-```
-
-```mermaid
-gitGraph
-  commit id: "A"
-  commit id: "B"
-  branch feature
-  checkout feature
-  commit id: "X"
-  commit id: "Y"
-  checkout main
-  commit id: "C"
-  checkout feature
-  merge main id: "merge main"
 ```
 
 :::tradeoff[Merge vs rebase]{level=mid}
@@ -231,14 +281,9 @@ Nhịp làm hay dùng: đang làm thì `git pull --rebase`, trước PR thì `gi
 | **Cherry-pick** | Chép một commit sang nhánh khác; hợp cho hotfix |
 | **Revert** | Commit ngược, an toàn trên `main` |
 
-::::deep[Rebase người khác đang dùng và cherry-pick]
 - Lý do: người khác đang dựa trên commit cũ. Rebase nhánh feature của riêng bạn thì thoải mái.
 - Squash and merge gộp cả PR thành một commit, phổ biến nhất với trunk-based. `git pull --rebase` dùng để cập nhật nhánh feature cá nhân; `rebase -i` để gộp, sửa commit cho sạch.
 - Cherry-pick không nên là cách tích hợp chính vì sinh commit trùng nội dung ở hai nhánh.
-::::
-
-::::deep[Lệnh chi tiết: rebase -i, fixup/autosquash, cherry-pick -x, revert merge commit]
-Lệnh chi tiết cho ba khái niệm trên:
 
 ```bash
 git rebase -i HEAD~4
@@ -259,8 +304,7 @@ git revert -m 1 <merge-commit>    # revert một merge commit, giữ cha thứ n
 ```
 ::::
 
-### reset — ba chế độ
-
+::::deep[reset: ba chế độ, so với revert]
 :::tradeoff[reset vs revert để hoàn tác commit]{level=mid}
 ```bash
 git reset --soft HEAD~1    # bỏ commit cuối, thay đổi vẫn nằm trong staging
@@ -270,10 +314,10 @@ git reset --hard HEAD~1    # bỏ commit VÀ xoá thay đổi — cẩn thận
 
 `reset` dời con trỏ branch, tức viết lại lịch sử; `git revert <hash>` tạo commit mới đảo ngược. Trên nhánh chung, dùng `revert`.
 :::
+::::
 
-## 4. Chiến lược branching: Git Flow vs trunk-based
-
-**Ý chính:** chọn theo cách release: nhiều phiên bản song song thì Git Flow, deploy liên tục với CI tốt thì trunk-based.
+::::deep[Chiến lược branching: Git Flow, GitHub Flow, trunk-based và DORA]
+Chọn theo cách release: nhiều phiên bản song song thì Git Flow, deploy liên tục với CI tốt thì trunk-based.
 
 :::tradeoff[Git Flow vs GitHub Flow vs trunk-based development]{level=senior}
 | | Git Flow | GitHub Flow | Trunk-based development |
@@ -307,7 +351,6 @@ gitGraph
 
 Hỏi: *deploy bao lâu một lần? hỗ trợ nhiều version cùng lúc không? test có đủ tin để `main` luôn xanh?* Pipeline trunk-based ở [CI/CD cho backend](/posts/ci-cd-pipeline-cho-backend).
 
-::::deep[DORA và chi phí của Git Flow]
 - Rủi ro: Git Flow có branch dài nên merge hell, tích hợp muộn; GitHub Flow cần CI tốt; trunk-based cần kỷ luật test, feature flag, review nhanh.
 - Feature flag là công tắc bật/tắt tính năng lúc chạy. Trunk-based release từ trunk hoặc nhánh release cắt ra. Git Flow ổn định nhánh release rồi mới merge.
 - "Tách branch từ release gần nhất" đúng với Git Flow hay mô hình release branch; trunk-based luôn tách từ `main` mới nhất.
@@ -315,11 +358,10 @@ Hỏi: *deploy bao lâu một lần? hỗ trợ nhiều version cùng lúc khôn
 - Pipeline trunk-based: CI trên PR, merge vào `main` là lên staging, release bằng tag.
 ::::
 
-## 5. Reflog: phao cứu sinh
+::::deep[Reflog và bisect: cứu commit "mất", tìm commit gây bug]
+Git ghi mọi lần HEAD và branch di chuyển, nên commit "mất" vì `reset --hard`, xoá nhầm branch hay rebase hỏng gần như luôn tìm lại được.
 
-**Ý chính:** Git ghi mọi lần HEAD và branch di chuyển, nên commit "mất" vì `reset --hard`, xoá nhầm branch hay rebase hỏng gần như luôn tìm lại được.
-
-Reflog chỉ nằm trên máy bạn, giữ mục còn truy cập được khoảng 90 ngày, mục không còn truy cập được 30 ngày.
+Reflog chỉ nằm trên máy bạn, giữ mục còn truy cập được khoảng 90 ngày, mục không còn truy cập được 30 ngày (mặc định của `gc.reflogExpire` và `gc.reflogExpireUnreachable`).
 
 ```bash
 git reflog
@@ -339,7 +381,7 @@ git branch feature/coupon <hash>   # khôi phục branch đã xoá
 File chỉ nằm trong working directory mà bị `reset --hard` là mất. Đã `git add` thì còn blob, tìm bằng `git fsck --lost-found`. Commit sớm, dọn sau bằng rebase.
 :::
 
-`git bisect` tìm commit gây bug bằng tìm kiếm nhị phân, mỗi bước loại một nửa số commit.
+`git bisect` tìm commit gây bug bằng tìm kiếm nhị phân, mỗi bước loại một nửa số commit: 500 commit cần khoảng 9 bước.
 
 ```bash
 git bisect start
@@ -349,13 +391,11 @@ git bisect run ./mvnw -q test -Dtest=BookingPriceTest   # tự động chạy te
 git bisect reset
 ```
 
-::::deep[Reflog như lịch sử trình duyệt]
 Reflog giống lịch sử trình duyệt: tab đã đóng vẫn mở lại được. Mặc định giữ như trên. Blob của thay đổi đã stage là blob "lơ lửng". Commit thường trên nhánh của mình.
 ::::
 
-## 6. Quy trình code review với Pull Request
-
-**Ý chính:** mọi thay đổi vào `main` đi qua một PR nhỏ, CI xanh, ít nhất một người duyệt; reviewer lo thiết kế và tính đúng, style để máy lo.
+::::deep[Quy trình code review với Pull Request]
+Mọi thay đổi vào `main` đi qua một PR nhỏ, CI xanh, ít nhất một người duyệt; reviewer lo thiết kế và tính đúng, style để máy lo. Cách review chi tiết ở [code review hiệu quả](/posts/code-review-hieu-qua); PR do agent mở ở [duyệt code AI viết](/posts/duyet-code-ai-viet).
 
 ```mermaid
 sequenceDiagram
@@ -376,7 +416,6 @@ sequenceDiagram
 
 Hai thói quen quan trọng nhất: PR nhỏ (lý tưởng < 400 dòng thay đổi) và tự review diff của mình trước khi nhờ người khác.
 
-::::deep[Checklist cho tác giả PR, reviewer và cấu hình bảo vệ trên GitHub]
 **Tác giả PR:**
 
 - PR nhỏ (lý tưởng < 400 dòng thay đổi). PR khổng lồ sẽ được review hời hợt.
@@ -395,13 +434,9 @@ Hai thói quen quan trọng nhất: PR nhỏ (lý tưởng < 400 dòng thay đ�
 Bảo vệ trên GitHub: *branch protection* cho `main` (cấm push thẳng, bắt buộc PR, CI xanh, ít nhất 1 approval) và file `CODEOWNERS` để tự gán người review theo thư mục.
 ::::
 
-## Bài tập
+::::deep[Luyện tay: repo bài tập theo chủ đề, conflict và reflog]
+**Đề:** Tạo một repo GitHub chứa bài tập lập trình của bạn. Mỗi chủ đề có một nhánh riêng (ví dụ "toán tử và điều kiện", "mảng, chuỗi, I/O"). Từ nhánh chủ đề, tạo nhánh con cho từng bài, đưa code vào, rồi merge các nhánh bài về nhánh chủ đề. Gợi ý: đừng đặt nhánh bài là `<nhánh chủ đề>/01` — Git không cho branch `a/b` và `a/b/c` cùng tồn tại.
 
-**Đề:** Tạo một repo GitHub chứa bài tập lập trình của bạn. Mỗi chủ đề có một nhánh riêng (ví dụ "toán tử và điều kiện", "mảng, chuỗi, I/O"). Từ nhánh chủ đề, tạo nhánh con cho từng bài, đưa code vào, rồi merge các nhánh bài về nhánh chủ đề.
-
-Gợi ý: đừng đặt nhánh bài là `<nhánh chủ đề>/01` — Git không cho branch `a/b` và `a/b/c` cùng tồn tại (xem lời giải).
-
-::::deep[Lời giải: repo bài tập theo chủ đề và nhánh bài]
 :::pitfall[Branch `a/b` không thể tồn tại cùng branch `a/b/c`]{level=junior}
 Đặt nhánh chủ đề là `feature/03-operators-conditions` và nhánh bài là `feature/03-operators-conditions/01` thì Git báo lỗi:
 
@@ -410,7 +445,7 @@ fatal: cannot lock ref 'refs/heads/feature/03-operators-conditions/01':
 'refs/heads/feature/03-operators-conditions' exists; cannot create 'refs/heads/feature/03-operators-conditions/01'
 ```
 
-Lý do: branch được lưu dưới dạng file trong `.git/refs/heads/`. `feature/03-operators-conditions` đã là **file**, nên không thể đồng thời là **thư mục** chứa `01`. Cách sửa: đặt nhánh chủ đề ở "lá" khác, ví dụ `lesson/03-operators-conditions` và nhánh bài `exercise/03-operators-conditions/01`, hoặc dùng gạch: `feature/03-operators-conditions-ex01`.
+Lý do: với backend mặc định, branch được lưu dưới dạng file trong `.git/refs/heads/`. `feature/03-operators-conditions` đã là **file**, nên không thể đồng thời là **thư mục** chứa `01`. Cách sửa: đặt nhánh chủ đề ở "lá" khác, ví dụ `lesson/03-operators-conditions` và nhánh bài `exercise/03-operators-conditions/01`, hoặc dùng gạch: `feature/03-operators-conditions-ex01`.
 :::
 
 ```bash
@@ -453,16 +488,12 @@ git switch -c exercise/05-arrays-text-io/02
 git log --oneline --graph --all     # kiểm tra cấu trúc
 ```
 
-Giải thích:
-
 - `--no-ff` giữ lại merge commit, nên `git log --graph` cho thấy rõ bài nào gộp vào chủ đề nào — đúng mục đích bài tập.
 - Thực tế, bước merge nên đi qua **Pull Request** trên GitHub (exercise → lesson) để luyện quy trình review, thay vì merge ở máy.
 - `.gitignore` có ngay commit đầu nên không lỡ đẩy file `.class` hay cấu hình IDE lên.
-::::
 
 **Bài thêm:** luyện conflict và reflog — tạo hai nhánh cùng sửa một dòng, merge cả hai vào `main`, resolve, rồi "lỡ tay" `reset --hard` và cứu lại.
 
-::::deep[Lời giải bài thêm: conflict và reflog]
 ```bash
 git switch -c a main && echo "price = 100" > p.txt && git add p.txt && git commit -m "a"
 git switch -c b main && echo "price = 120" > p.txt && git add p.txt && git commit -m "b"
@@ -474,6 +505,100 @@ git reset --hard HEAD@{1}                            # cứu lại
 ```
 ::::
 
+::::deep[Tham khảo]
+Kiểm tháng 11/2026:
+
+- [Git 2.23 release notes](https://github.com/git/git/blob/master/Documentation/RelNotes/2.23.0.adoc) (`git switch`, `git restore`) và [Git 2.51 release notes](https://github.com/git/git/blob/master/Documentation/RelNotes/2.51.0.adoc) ("no longer experimental").
+- [Git 2.30 release notes](https://github.com/git/git/blob/master/Documentation/RelNotes/2.30.0.adoc): `--force-if-includes`.
+- [Git 2.35 release notes](https://github.com/git/git/blob/master/Documentation/RelNotes/2.35.0.adoc): "Zealous diff3" (`zdiff3`).
+- [git-gc](https://git-scm.com/docs/git-gc): `gc.reflogExpire` mặc định 90 ngày, `gc.reflogExpireUnreachable` 30 ngày.
+- [git-push](https://git-scm.com/docs/git-push): `--force-with-lease` và lưu ý về fetch nền.
+::::
+
+## 5. Làm việc với AI
+
+**Ý chính:** AI resolve conflict nhanh và tự tin, nhưng nó chỉ thấy dòng, không thấy ý định của hai nhánh. Lệnh viết lại lịch sử thì không bao giờ để agent tự chạy trên nhánh chung.
+
+**Giao cho AI:** đề xuất cách resolve kèm giải thích mỗi bên đã đổi gì so với merge base, soạn kế hoạch `rebase -i`, giải thích một `git reflog` hay `git log --graph` rối, viết script cho `git bisect run`.
+
+**Tự kiểm khi AI resolve conflict hoặc dọn lịch sử:**
+
+- [ ] `git diff --check` không còn marker; `git diff HEAD` cho thấy ý của **cả hai** nhánh còn đó.
+- [ ] Build và toàn bộ test chạy lại sau resolve, không chỉ test của file conflict.
+- [ ] Có test cho hành vi mà nhánh kia thêm vào (ví dụ discount), không chỉ test cũ.
+- [ ] Agent không chạy `reset --hard`, `push --force` hay `rebase` trên nhánh chung; force push chỉ bằng `--force-with-lease --force-if-includes` trên nhánh riêng.
+- [ ] `main` có branch protection: cấm force push, bắt buộc PR và CI xanh.
+- [ ] Commit sau rebase vẫn mỗi commit một ý, mỗi commit build được.
+
+**Prompt mẫu:**
+
+```text
+Đang rebase feature/coupon lên main và có conflict ở Pricing.java (dán bên dưới, kèm zdiff3).
+1. Với mỗi hunk: nêu main đã đổi gì và feature/coupon đã đổi gì so với merge base.
+2. Đề xuất bản kết hợp giữ ý của CẢ HAI bên; nếu hai ý mâu thuẫn, dừng lại và hỏi tôi.
+3. Liệt kê test cần có để chứng minh cả hai hành vi còn đúng.
+Không chạy git push, git reset hay bất kỳ lệnh nào viết lại lịch sử.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện phán đoán khi gộp và khi cứu, không luyện gõ lệnh.
+
+### Bài 1: Duyệt một conflict do AI resolve
+
+`main` vừa thêm thuế, `feature/coupon` thêm discount. Agent báo: "Đã resolve, giữ cả hai thay đổi, build xanh."
+
+```java
+<<<<<<< HEAD
+    return b.nightlyPrice().multiply(BigDecimal.valueOf(b.nights())).multiply(VAT_RATE);
+=======
+    return b.nightlyPrice().multiply(BigDecimal.valueOf(b.nights())).subtract(b.discount());
+>>>>>>> feature/coupon
+// Bản agent chọn:
+    return b.nightlyPrice().multiply(BigDecimal.valueOf(b.nights())).subtract(b.discount());
+```
+
+Tìm lỗi, nêu test chứng minh, sửa.
+
+::::deep[Lời giải Bài 1]
+Bản resolve **bỏ mất thuế**: agent lấy nguyên phía `feature/coupon` nhưng báo "giữ cả hai". Build xanh vì code biên dịch được; test cũ không bắt vì test thuế mới nằm ở `main` và có thể chưa chạy, hoặc chạy nhưng agent chỉ chạy test của file conflict.
+
+Test chứng minh: booking 2 đêm × 1.000.000, discount 100.000, `VAT_RATE = 1.08`: kỳ vọng có thuế, bản agent trả 1.900.000.
+
+Sửa: kết hợp cả hai, nhưng **thứ tự thuế và discount là quyết định nghiệp vụ** (thuế tính trên giá đã giảm hay chưa giảm cho kết quả khác nhau), nên hỏi người sở hữu quy tắc giá trước khi chọn, ví dụ `(nightly × nights − discount) × VAT_RATE`. Ghi lý do vào message của merge commit hoặc commit sửa.
+::::
+
+### Bài 2: Chọn giữa hai chiến lược branching
+
+Công ty có web app booking deploy 10 lần mỗi ngày và app mobile phải hỗ trợ 3 phiên bản đang chạy trên máy khách. AI đề xuất: (A) cả hai repo dùng Git Flow cho thống nhất; (B) web dùng trunk-based với feature flag, mobile dùng nhánh `release/x.y` để vá phiên bản cũ. Chọn, giải thích, và nêu điều kiện làm lựa chọn đổi.
+
+::::deep[Lời giải Bài 2]
+Chọn (B). Chiến lược theo cách release, không theo "thống nhất": web deploy liên tục nên nhánh dài của Git Flow chỉ thêm merge muộn và conflict lớn; mobile phải vá 3 phiên bản song song nên cần nhánh release để cherry-pick hotfix (`git cherry-pick -x`).
+
+Điều kiện đổi: nếu test của web chưa đủ tin để `main` luôn xanh, hoặc chưa có feature flag, thì trunk-based sẽ đẩy lỗi lên production; khi đó dùng GitHub Flow (nhánh feature ngắn, PR, CI) trong lúc đầu tư test. Nếu mobile chuyển sang buộc cập nhật bản mới nhất, nhánh release dài không còn cần.
+::::
+
+### Bài 3: Đọc sự cố: commit biến mất sau khi agent "dọn lịch sử"
+
+Đồng nghiệp báo 2 commit của họ trên `release/2.4` biến mất. Trên máy chạy agent:
+
+```text
+$ git reflog show release/2.4
+a11f0c2 release/2.4@{0}: reset: moving to HEAD~3
+7be92d4 release/2.4@{1}: commit: fix(payment): retry IPN on 502
+5c01e9a release/2.4@{2}: pull: Fast-forward
+```
+
+Log CI cho thấy agent chạy `git push --force origin release/2.4` lúc 14:05. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+
+::::deep[Lời giải Bài 3]
+**Chẩn đoán:** agent `reset --hard HEAD~3` rồi `push --force` (không phải `--force-with-lease`), ghi đè remote và xoá các commit sau `a11f0c2`, gồm 2 commit của đồng nghiệp.
+
+**15 phút:** báo team ngừng push lên `release/2.4`; khôi phục từ reflog: `git branch rescue 7be92d4`, kiểm `git log a11f0c2..rescue` có đủ commit, rồi đẩy lại (người giữ quyền, có thông báo). Nếu commit của đồng nghiệp không nằm trong reflog máy này (họ push sau lần pull cuối), lấy từ máy họ hoặc từ PR/CI đã build commit đó.
+
+**Sửa gốc:** branch protection cấm force push lên `main` và `release/*`; agent không có quyền push nhánh chung; quy ước nhánh chung chỉ hoàn tác bằng `revert`.
+::::
+
 ## Ghi nhớ
 
 - [ ] Fast-forward khi nhánh đích đứng yên; `--no-ff` ép merge commit.
@@ -482,6 +607,7 @@ git reset --hard HEAD@{1}                            # cứu lại
 - [ ] Nhánh chung dùng `revert`; `reset` có ba chế độ soft, mixed, hard.
 - [ ] Chọn Git Flow hay trunk-based theo tần suất deploy, số version, độ tin của test.
 - [ ] Reflog cứu commit đã mất, không cứu thay đổi chưa commit; `git bisect` tìm commit gây bug.
+- [ ] Conflict do AI resolve: kiểm ý của cả hai nhánh còn đó; không để agent viết lại lịch sử nhánh chung.
 
 ## Từ vựng tiếng Anh
 

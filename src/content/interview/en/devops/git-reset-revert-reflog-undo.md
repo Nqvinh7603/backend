@@ -41,7 +41,7 @@ git reset --hard HEAD@{2}  # or
 git branch rescue a1b2c3d  # for a branch deleted by mistake
 ```
 
-Reflog is local only and kept for 90 days by default; changes that were never committed and got wiped by `reset --hard` cannot be recovered.
+Reflog is local only and kept for 90 days by default (30 days for entries no longer reachable from the current tip); changes that were never committed and got wiped by `reset --hard` cannot be recovered.
 
 ## Tips & follow-ups
 

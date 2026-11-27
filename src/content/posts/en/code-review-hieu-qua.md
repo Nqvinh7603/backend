@@ -1,6 +1,6 @@
 ---
-title: "Code review: goals, a checklist, the process and writing comments"
-description: "Code review for backend teams: what review is for, a checklist for Java/Spring, peer and group review, PR size (and a figure that's often misattributed), labelled TODO/NIT/OPTIONAL/FYI comments, and what to leave to CI."
+title: "Code review when AI writes most of the code: goals, small PRs and labelled comments"
+description: "What review is for when PRs arrive faster than people can read them: splitting the work between CI, AI and human reviewers, PR size (and a figure that's often misattributed), a Java/Spring checklist, peer and group review, labelled TODO/NIT/OPTIONAL/FYI comments."
 date: 2026-11-18
 area: devops-tooling
 level: senior
@@ -11,18 +11,22 @@ tags: [code-review, pull-request, review-comments, static-analysis, archunit]
 
 > **Code review** series: **1. Goals, process and writing comments** · [2. Resolving disagreements and worked reviews](/en/posts/code-review-bat-dong-va-review-mau)
 
-Review usually fails in one of two ways: as a formality (approving a 1,500-line PR in two minutes) or as a battlefield (thirty comments about naming, a week-long argument). This post covers goals, a checklist, the process, PR size, writing comments and tooling. [Part 2](/en/posts/code-review-bat-dong-va-review-mau) covers handling disagreements, plus two worked reviews of real code.
-
 :::summary
-- Two goals: quality control and growing people; as a side effect, the bus factor goes up.
-- Read the PR description → tests → design files → details. Don't read only the diff.
-- Small PRs get real reviews. Google: ~100 lines is reasonable, 1,000 is too large; 400 lines is SmartBear's study at Cisco.
-- Label every comment: `TODO` blocks the merge; `NIT`, `OPTIONAL`, `FYI` don't.
-- Comment on the code, not the person; explain why and offer an alternative.
-- Whatever a machine can check goes in CI (formatting, lint, ArchUnit, secrets); humans handle design and behaviour.
-- The #1 trap: unlabelled comments turn every matter of taste into a merge condition.
+```mermaid
+flowchart LR
+  P["PR"] --> M["CI: format, lint,<br/>ArchUnit, tests, secrets"]
+  M --> A["AI: first pass"]
+  A --> H["Human: design,<br/>behaviour, risk"]
+  H --> G["Merge"]
+```
 
-**Picture it:** review is like an editor reading a manuscript: the spell-checker handles typos, while the human asks "is the story right and easy to follow?"
+- Review has two goals: keep quality up and let people on the team learn from each other; it doesn't replace tests.
+- AI raises the number of PRs, not reviewers' attention; machines and AI take the repetitive part, people the judgement.
+- Only small PRs get a real read. Google: ~100 lines is reasonable, 1,000 too large; 400 lines is SmartBear's Cisco figure.
+- Read description → tests → design files → details, and open the places that should have changed too.
+- Every comment has a label: `TODO` blocks the merge; `NIT`, `OPTIONAL`, `FYI` don't.
+
+**Read on if:** your team's PRs wait more than a day for review, or you have approved a 1,500-line PR in two minutes.
 :::
 
 ::::sheet
@@ -92,17 +96,88 @@ Comment on the **code**, not the person; explain why and offer an alternative. *
 - A hard 90% coverage threshold: breeds empty tests to hit the number.
 ::::
 
-## 1. What review is for
+## 1. The real problem
 
-**Key idea:** to control quality and let people on the team learn from each other; it doesn't replace tests or impose personal taste.
+A team of five turns on a coding agent: PRs per week go from 20 to 55, averaging 900 lines, and the wait for a first review hits 2 days. One 1,500-line PR is approved after two minutes; another 40-line PR gets 30 comments about naming.
 
+## 2. Why review breaks
+
+**Key idea:** a reviewer's attention is fixed and the volume of code isn't; review breaks when people read what a machine could read, or too much at once.
+
+```mermaid
+flowchart LR
+  V["More PRs, more lines"] --> Q["Long review queue"]
+  Q --> B["Bigger PRs<br/>(I'll be waiting anyway)"]
+  B --> S["Skimming, rubber-stamp approvals"]
+  S --> D["Bugs reach production"]
+  T["Unlabelled taste comments"] --> W["Rounds of arguing"]
+  W --> Q
+```
+
+Review has two goals: **quality** (product and codebase) and **people** (reviewer and author learn from each other, a higher bus factor). Finding every bug is the job of tests and CI.
+
+| Failure | Symptom | Root cause | Fix |
+| --- | --- | --- | --- |
+| Formality | 1,500-line PR approved in 2 minutes | PRs too big, long queue | Split PRs, set a response-time target |
+| Battlefield | 30 comments about naming | People doing the formatter's job; unlabelled comments | Move the rules into CI, taste is a `NIT` |
+| Bottleneck | 2-day wait, one senior reviews everything | Nobody shares the load, nothing measured | `CODEOWNERS`, measure time to first review |
+
+These failures look the same in every language, whether a person or an agent wrote the PR.
+
+## 3. Mental model
+
+**Key idea:** each layer checks what it checks best: CI the hard rules, AI the first pass, people design, behaviour and risks that can't be undone.
+
+| Approach | Use when | Don't use when |
+| --- | --- | --- |
+| Peer review before merge | the default; anything touching money, security, schemas | docs, small config changes in a high-trust team with fast rollback |
+| Group review | big changes, several teams affected | small fixes; design debates with no design doc yet |
+| Pair/mob programming | hard parts, new joiners | repetitive work; when you need a written record |
+| AI first-pass review | summarising the diff, common bugs, missing tests | replacing a human sign-off on high-risk areas |
+| Blocking merges in CI | fast, certain checks: build, tests, formatting, secrets | slow, flaky or judgement checks (a hard 90% coverage bar) |
+
+## 4. In practice
+
+**Key idea:** small PRs, labelled comments, and the team's rules written as tests so nobody has to repeat them.
+
+| Label | Meaning | Blocks merge? |
+| --- | --- | --- |
+| `TODO` | A real bug or risk; must be fixed | Yes |
+| `NIT` | A small detail (naming, formatting) | No |
+| `OPTIONAL` | A suggestion; the author decides | No |
+| `FYI` | Information only; no action needed | No |
+
+I add two more: `QUESTION` (needs an answer, not yet a change request) and `PRAISE` (something good). Every `TODO` states the consequence and a fix.
+
+Rules reviewers keep repeating become ArchUnit tests (needs the `archunit-junit5` dependency):
+
+```java
+@AnalyzeClasses(packages = "com.example.booking")
+class ArchitectureTest {
+    @ArchTest
+    static final ArchRule servicesUseFinalFields = fields()
+            .that().areDeclaredInClassesThat().areAnnotatedWith(Service.class)
+            .and().areNotStatic()
+            .should().beFinal()
+            .because("@RequiredArgsConstructor only injects final fields");
+
+    @ArchTest
+    static final ArchRule controllersDoNotTouchRepositories = noClasses()
+            .that().areAnnotatedWith(RestController.class)
+            .should().dependOnClassesThat().areAssignableTo(Repository.class);
+}
+```
+
+The first rule catches exactly the bug in the worked review in [part 2](/en/posts/code-review-bat-dong-va-review-mau). Other languages: dependency-cruiser for TypeScript, import-linter for Python, a custom linter for Go.
+
+::::deep[What review is for: bus factor and review as teaching]
 | Goal | Covers |
 | --- | --- |
 | Product quality | Bugs, security holes, behaviour that doesn't match the requirement |
 | Codebase quality | Design, maintainability, consistency: tests don't measure these |
 | Growing people | Reviewer and author learn from each other |
 
-A side effect: **knowledge spreads**, every piece of code has at least two people who understand it (a higher "bus factor"). Finding every bug is the job of tests and CI.
+A side effect: **knowledge spreads**, every piece of code has at least two people who understand it (a higher "bus factor").
 
 :::tradeoff[Review before merge, after merge, or pair programming]{level=senior}
 | Approach | Gain | Cost |
@@ -114,7 +189,6 @@ A side effect: **knowledge spreads**, every piece of code has at least two peopl
 Many teams mix them: pairing for hard parts, review before merge for money, security, schemas.
 :::
 
-::::deep[Bus factor, soft skills and review as teaching]
 - Bus factor: how many people the team can lose before the project stalls. With two people per piece of code, one person's holiday doesn't stall the team.
 - Hard skills are learning code and better ways to do things; soft skills are the author presenting a change and the reviewer giving feedback people actually want to hear.
 - The codebase decides how fast the team moves six months from now. The reviewer learns code they didn't know, the author learns better ways to do things.
@@ -123,17 +197,13 @@ Many teams mix them: pairing for hard parts, review before merge for money, secu
 - Using review to teach newcomers (ask before telling, explain why, two or three key lessons per PR) is covered in the [mentoring post](/en/posts/mentoring-cho-senior-engineer).
 ::::
 
-## 2. What to review: a checklist
-
-**Key idea:** seven general items plus six for backends, read in the right order.
-
+::::deep[Checklist: seven general items, six for backends, and the reading order]
 | General | Add for backends |
 | --- | --- |
 | Functionality, design, readability, consistency, tests, documentation, **calling out good things** | Concurrency/transactions, failures and timeouts, security, performance, data compatibility, observability |
 
 Reading order: the **PR description** (the goal) → the **tests** (the intended behaviour) → the **design-heavy files** (interfaces, entities, migrations) → the details.
 
-::::deep[The full Java/Spring checklist, with questions and examples]
 | Aspect | Questions | Backend example |
 | --- | --- | --- |
 | Functionality | Does it do what was asked? Edge cases? | A 0-night booking, check-in today, guests equal to capacity |
@@ -149,22 +219,17 @@ Reading order: the **PR description** (the goal) → the **tests** (the intended
 | Data and compatibility | Will the migration run on a large table? Do old API clients still work? | Adding a `NOT NULL` column without a default; renaming a JSON field |
 | Observability | If it fails, are the logs and metrics enough to investigate? | `catch (Exception e) {}`; logs without a request id |
 | Good things | Anything worth learning from? | A test reproducing a race condition; a very clear function name |
-::::
 
 :::pitfall[Reading only the diff misses bugs in the code that didn't change]{level=mid}
 A diff doesn't show the places that **should have changed with it**: callers when a return value changes, every `switch` when an enum gains a value, a migration for a new column, the DTO and API docs for a changed entity. Open the IDE ("find usages") and check the call sites.
 :::
 
-::::deep[Reading order and readability]
 - Reading in GitHub's file order pulls you into details before you understand the whole.
 - The review tool has "find usages" too; use it when a change touches a public method or a shared type.
 - What a reviewer looks at when judging readability: [Code that humans and AI can read: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
 ::::
 
-## 3. The process
-
-**Key idea:** the author carries most of the responsibility; small changes get peer review, big ones group review.
-
+::::deep[The process: peer review, group review and a sample PR description]
 Peer review: asynchronous on the MR, one (or two) reviewers. Group review: the author walks the team through the design and the risky parts. For architectural changes, get a design doc approved **before** writing code.
 
 ```mermaid
@@ -204,7 +269,6 @@ Bookings get duplicated when clients retry (ticket BOOK-142).
 
 **The reviewer:** reads with the checklist and answers **quickly**. Google sets one business day as the upper bound for the first response; many teams aim for a few hours.
 
-::::deep[Why self-review, green CI and fast responses]
 - Approving the design doc first keeps the code review from turning into a design debate. Group review is for the people affected.
 - Self-review catches most trivial issues: forgotten debug logs, stray files.
 - Nobody should read code that doesn't compile.
@@ -213,9 +277,8 @@ Bookings get duplicated when clients retry (ticket BOOK-142).
 - The author's side: [Git and commit conventions](/en/posts/git).
 ::::
 
-## 4. Change size
-
-**Key idea:** small changes get reviewed faster and more carefully, and end up as better code; "Google: about 250 lines, keep it under 400" is misattributed.
+::::deep[PR size: figures from the right source, and how to split]
+Small changes get reviewed faster and more carefully, and end up as better code; "Google: about 250 lines, keep it under 400" is misattributed.
 
 :::pitfall[The "Google 250 lines" figure is misattributed]{level=mid}
 | Source | What it says |
@@ -243,16 +306,15 @@ Both conclude that smaller is better; when you quote them, cite the right source
 Middle ground: one design doc or issue stating where it's heading, then a stack of small PRs pointing back to it.
 :::
 
-::::deep[Splitting in detail]
 - A refactoring PR is quick to review: reviewers only check "nothing changed"; it covers renames, moved files, extracted methods.
 - Stacked PRs: each reviewed separately. Feature flags: turn on when complete. Separating refactoring: old tests still green.
 - Generated changes cover reformatting the repo, generated code, library upgrades; call them out in the description.
 - Full expand/contract: add the new column (expand), deploy code that writes both, backfill, switch reads to the new column, and only then drop the old one (contract).
+- SmartBear also advises no more than 60 minutes per session; their page gives both 60 and 60–90 minutes.
 ::::
 
-## 5. Attitude and how to write comments
-
-**Key idea:** be polite, contribute, educate rather than criticise; label every comment.
+::::deep[Writing comments: attitude, examples and Conventional Comments]
+Be polite, contribute, educate rather than criticise; label every comment.
 
 | Principle | Example |
 | --- | --- |
@@ -262,16 +324,6 @@ Middle ground: one design doc or issue stating where it's heading, then a stack 
 | **Ask when unsure** | "my understanding is X, is that right?" |
 | **Praise specifically** | So the author knows what to keep doing |
 
-| Label | Meaning | Blocks merge? |
-| --- | --- | --- |
-| `TODO` | A real bug or risk; must be fixed | Yes |
-| `NIT` | A small detail (naming, formatting) | No |
-| `OPTIONAL` | A suggestion; the author decides | No |
-| `FYI` | Information only; no action needed | No |
-
-I add two more: `QUESTION` (needs an answer, not yet a change request) and `PRAISE` (something good).
-
-::::deep[Weak vs better comments, and Conventional Comments]
 | Weak comment | Better comment |
 | --- | --- |
 | "This is wrong." | "TODO: this field isn't `final`, so `@RequiredArgsConstructor` leaves it out of the constructor, Spring never injects it, and the first request NPEs. Suggest adding `final`." |
@@ -282,15 +334,13 @@ I add two more: `QUESTION` (needs an answer, not yet a change request) and `PRAI
 :::til[Conventional Comments: label, decoration and subject on one line]{level=mid}
 Conventional Comments is a public convention for review comments in the form `label (decoration): subject`, e.g. `issue (blocking): field isn't final so it's never injected`, `suggestion (non-blocking): ...`, `nitpick: ...`, `question: ...`, `praise: ...`. The decoration separates "what kind of feedback" from "does it block the merge".
 
-The four common labels map roughly: TODO → `issue (blocking)`, NIT → `nitpick`, OPTIONAL → `suggestion (non-blocking)`, FYI → `note`. Either set works, as long as the whole team uses the same one and it's written in the contributing guide.
+The four common labels map roughly: TODO → `issue (blocking)`, NIT → `nitpick`, OPTIONAL → `suggestion (non-blocking)`, FYI → `note`. Note that Conventional Comments also has a `todo` label, meaning "small, trivial, but necessary changes", narrower than this post's `TODO`. Either set works, as long as the whole team uses the same one and it's written in the contributing guide.
 :::
-::::
 
 :::pitfall[Unlabelled comments turn every suggestion into a merge condition]{level=mid}
 Authors (especially new ones) fix matters of taste too, and PRs get held for extra rounds. When only non-blocking comments remain, approve with "LGTM, a few NITs up to you".
 :::
 
-::::deep[Contributing and replying to comments]
 - The link can be docs, an article, an old bug. Code suggestions are a GitHub/GitLab feature. Specific praise is not a courtesy.
 - "Contribute" means offering a better way, not just pointing out what's wrong.
 - Asking when unsure often surfaces information the reviewer didn't have.
@@ -298,9 +348,8 @@ Authors (especially new ones) fix matters of taste too, and PRs get held for ext
 - The author replies to each comment: done, or why not.
 ::::
 
-## 6. Tooling: let machines say what machines can say
-
-**Key idea:** anything a machine can check goes in CI; block on checks that are fast and certain, warn on checks that need judgement.
+::::deep[Tooling: let machines say what machines can say]
+Anything a machine can check goes in CI; block on checks that are fast and certain, warn on checks that need judgement.
 
 | Kind (Spring Boot repo) | Tools |
 | --- | --- |
@@ -311,26 +360,9 @@ Authors (especially new ones) fix matters of taste too, and PRs get held for ext
 | Tests, coverage | JaCoCo, diff coverage |
 | Platform | `CODEOWNERS` to auto-assign reviewers; branch protection; a PR description template |
 
-ArchUnit catches exactly the bug in the worked review in [part 2](/en/posts/code-review-bat-dong-va-review-mau), and keeps controllers off repositories (needs the `archunit-junit5` dependency; not run for this post):
+The second rule in section 4 keeps controllers off repositories (the section 4 code was not run for this post).
 
-```java
-@AnalyzeClasses(packages = "com.example.booking")
-class ArchitectureTest {
-    @ArchTest
-    static final ArchRule servicesUseFinalFields = fields()
-            .that().areDeclaredInClassesThat().areAnnotatedWith(Service.class)
-            .and().areNotStatic()
-            .should().beFinal()
-            .because("@RequiredArgsConstructor only injects final fields");
-
-    @ArchTest
-    static final ArchRule controllersDoNotTouchRepositories = noClasses()
-            .that().areAnnotatedWith(RestController.class)
-            .should().dependOnClassesThat().areAssignableTo(Repository.class);
-}
-```
-
-:::tradeoff[How much should machines block a merge?]{level=senior}
+:::tradeoff[How much should machines block a merge]{level=senior}
 | | Block a lot | Block little, warn a lot |
 | --- | --- | --- |
 | Gain | Nobody nags about trivia | Flexible |
@@ -339,7 +371,6 @@ class ArchitectureTest {
 Block build, tests, formatting, secrets; warn on code smells and diff coverage; fix flaky checks immediately.
 :::
 
-::::deep[What each tool catches, and rules for the team's architecture]
 - Spotless runs in CI: nobody comments on whitespace again.
 - Checkstyle: conventions. Error Prone: wrong-type comparisons, ignored return values. SpotBugs and PMD: nulls, unclosed resources, broken synchronisation.
 - Dependabot or Renovate for upgrades; OWASP Dependency-Check or the platform's scanner for CVEs; gitleaks to stop committed secrets.
@@ -349,11 +380,50 @@ Block build, tests, formatting, secrets; warn on code smells and diff coverage; 
 - Once the team has picked an architecture (layered, hexagonal, clean), write its dependency rules as ArchUnit tests instead of relying on reviewers' eyes; sample rules for each style are in [Codebase architecture](/en/posts/kien-truc-layered-hexagonal-clean).
 ::::
 
-## Exercises
+::::deep[References]
+Checked November 2026:
 
-### Exercise 1: Write labelled comments for a piece of code
+- [Google eng-practices: Small CLs](https://google.github.io/eng-practices/review/developer/small-cls.html): "100 lines is usually a reasonable size for a CL, and 1000 lines is usually too large, but it's up to the judgment of your reviewer."
+- [Google eng-practices: Speed of code reviews](https://google.github.io/eng-practices/review/reviewer/speed.html): one business day is the maximum time to respond.
+- [SmartBear: Best practices for peer code review](https://smartbear.com/learn/code-review/best-practices-for-peer-code-review/): 200–400 lines at a time, defect density drops at rates faster than 500 lines per hour, no more than 60 minutes per session (the same page also mentions 60–90 minutes).
+- [Conventional Comments](https://conventionalcomments.org/): labels `praise`, `nitpick`, `suggestion`, `issue`, `todo`, `question`, `thought`, `chore`, `note`; decorations `(blocking)`, `(non-blocking)`, `(if-minor)`.
+::::
 
-Task: review the code below as if on a real MR: find the problems, label them, and write comments with consequences and fixes.
+## 5. Working with AI
+
+**Key idea:** let AI do the first read and the paperwork; the human reviewer still signs for what gets merged.
+
+**Hand to AI:** summarise the diff by risk area, draft the PR description, propose how to split a big PR, suggest missing tests.
+
+**Check when AI takes part in review:**
+
+- [ ] Bot comments are labelled too; no bot comment blocks the merge until a person confirms it.
+- [ ] An AI-drafted PR description matches the diff: every file it mentions is in the diff and vice versa.
+- [ ] "No behaviour change" comes with evidence: characterization tests written first, not just "tests still green".
+- [ ] A PR over ~400 meaningful lines has been asked to split, even if an agent wrote it.
+- [ ] The AI summary doesn't replace opening the callers, `switch`es and migrations that should have changed.
+- [ ] A rule the bot points out twice becomes a CI check or a line in `AGENTS.md`.
+
+A risk-based checklist and machine gates for agent-opened PRs: [Reviewing AI-written code](/en/posts/duyet-code-ai-viet).
+
+**Sample prompt:**
+
+```text
+Read this PR's diff. Do not change code.
+1. Summarise the changes by area: money, permissions, data, migrations, concurrency, public API, other.
+2. List every behaviour change, including on errors and null input.
+3. List places that probably had to change but are not in the diff (callers, switch, DTO, migration).
+4. Give each comment one label TODO/NIT/OPTIONAL/FYI/QUESTION, with the consequence and a fix.
+Never mark a matter of taste as TODO.
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** train the reviewer's judgement: find the bug in code that looks right, pick a split, read the process numbers.
+
+### Exercise 1: Review an endpoint an AI wrote
+
+An agent opens a PR "Add an API to search orders by status, tested manually". Write labelled comments; each `TODO` has a consequence and a fix.
 
 ```java
 @RestController
@@ -388,13 +458,17 @@ public class OrderController {
 5. **TODO**: no pagination and `SELECT *`: a common status could return hundreds of thousands of rows. Add a `limit` with a maximum and select only the needed columns.
 6. **NIT**: query logic lives in the controller; move it to a service/repository so it can be tested on its own.
 7. **QUESTION**: `status` accepts any string; is there a fixed list of valid values? If so, use an enum so Spring rejects unknown values.
+
+"Tested manually" with a few real statuses exposes none of the seven: that's why review reads behaviour on errors and under load, not just the happy path.
 ::::
 
-### Exercise 2: Split a 1,400-line PR
+### Exercise 2: Choose among the AI's proposals for splitting a 1,400-line PR
 
-Task: a "pay with e-wallet" PR contains: renaming the `payment` package to `billing` (600 lines, all imports), a migration adding a `wallet_transaction` table, a client for the wallet API, a callback-handling service, a new endpoint, and reformatting of some old files. Propose a split.
+A "pay with e-wallet" PR contains: renaming the `payment` package to `billing` (600 lines, all imports), a migration adding a `wallet_transaction` table, a client for the wallet API, a callback-handling service, a new endpoint, and reformatting of some old files. The AI proposes: (A) keep one PR, ask two reviewers; (B) two PRs, "refactor" and "feature"; (C) six stacked PRs behind a feature flag. Pick one and justify it.
 
-::::deep[Answer to Exercise 2: six stacked PRs]
+::::deep[Answer to Exercise 2: pick C, six stacked PRs]
+(A) splits the readers, not the risk: 600 lines of imports still dilute the logic. (B) is better, but the "feature" PR still mixes migration, client and endpoint. Pick (C):
+
 1. A package-rename PR: renames only, no behaviour change; reviewed as "CI green, diff is only imports".
 2. A separate formatting PR (or turn on Spotless for the whole repo in its own PR).
 3. A migration PR for the new table (unused yet, safe to deploy first).
@@ -402,17 +476,31 @@ Task: a "pay with e-wallet" PR contains: renaming the `payment` package to `bill
 5. The callback service + endpoint behind a disabled feature flag.
 6. A PR enabling the flag for a small group.
 
-PR (4) onwards point back to the parent issue. Each PR stays under roughly 300 meaningful changed lines and can be reviewed in one short sitting.
+PR (4) onwards point back to the parent issue. Each PR stays under roughly 300 meaningful changed lines and can be reviewed in one short sitting. (B) is reasonable when there's no feature flag and the migration already exists.
+::::
+
+### Exercise 3: Read the team's review numbers
+
+Three months after adopting an agent: median time to first review 31 hours; median PR 870 lines; 58% of PRs over 500 lines approved in under 5 minutes; 40% of comments are about formatting and naming; one senior reviews 70% of PRs. Diagnose it and name three things to do this week.
+
+::::deep[Answer to Exercise 3]
+All three failures from section 2: big PRs and a long queue produce rubber-stamp approvals; people do the formatter's job; one person is the bottleneck.
+
+1. Make the formatter and linter block merges in CI and agree that taste is a `NIT`: that removes most of the 40%.
+2. Add `CODEOWNERS` by directory to share the load; the senior is required only on high-risk areas.
+3. Agree a size convention (say, warn above 400 meaningful changed lines) for people and agents alike, write it in `AGENTS.md`; track time to first review against a target of under one business day.
+
+A 5-minute approval of a 500-line PR is a signal, not a crime: ask the reviewer what they relied on.
 ::::
 
 ## Remember
 
-- [ ] Two goals: quality and people; review doesn't replace tests.
-- [ ] Read description → tests → design → details; open the call sites too.
-- [ ] Google: 100 / 1,000 lines; SmartBear at Cisco: ~400 lines, 60–90 minutes.
+- [ ] State the two goals of review and why it doesn't replace tests.
+- [ ] Split the work: CI for hard rules, AI for the first pass, people for design, behaviour and risk.
+- [ ] Cite the right source: Google 100 / 1,000 lines; SmartBear at Cisco 200–400 lines.
 - [ ] Split PRs: separate refactoring, stacked PRs, feature flags, expand/contract.
 - [ ] Every comment has a label, a consequence and a fix; only `TODO` blocks the merge.
-- [ ] CI blocks on fast, certain checks; fix flaky checks immediately.
+- [ ] Require agent-written PRs to carry evidence of "no behaviour change" and to be small enough to read.
 
 Further reading for the AI era: [Reviewing AI-written code](/en/posts/duyet-code-ai-viet), a risk-based checklist and automated gates for agent-opened PRs.
 
@@ -426,3 +514,4 @@ Further reading for the AI era: [Reviewing AI-written code](/en/posts/duyet-code
 - "We aim for a first response within a few hours, and at most one business day."
 - "Google's guide says about a hundred lines is reasonable; the four-hundred-line figure comes from the SmartBear study."
 - "Reading only the diff misses the call sites that should have changed too."
+- "The AI reviewer does the first pass; a person still signs off on money, permissions and migrations."

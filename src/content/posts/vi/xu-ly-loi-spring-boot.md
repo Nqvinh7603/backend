@@ -205,7 +205,7 @@ flowchart LR
 | 3 | Trong một class: kiểu **khớp gần nhất** theo cây kế thừa, không theo thứ tự khai báo |
 
 ::::deep[Đường đi của request qua DispatcherServlet]
-Đường đi của request qua `DispatcherServlet`, nơi exception từ handler được chuyển cho `@ControllerAdvice`, có ở [Spring MVC: DispatcherServlet, controller và view](/posts/spring-mvc-dispatcherservlet-va-view).
+Đường đi của request qua `DispatcherServlet`, nơi exception từ handler được chuyển cho `@ControllerAdvice`, có ở [Spring MVC: đường đi của một request qua DispatcherServlet](/posts/spring-mvc-dispatcherservlet-va-view).
 ::::
 
 ### ProblemDetail (RFC 9457)

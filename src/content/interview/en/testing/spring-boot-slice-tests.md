@@ -41,5 +41,5 @@ Within one transaction, `save` only puts the entity into the persistence context
 ## Tips & follow-ups
 
 - Point out that each distinct combination of `@MockitoBean`s creates a separate context, slowing the whole suite.
-- Follow-up: test a controller with `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate` when you need a real server and the full filter chain.
+- Follow-up: test a controller with `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `RestTestClient` (Spring Boot 4 no longer provides a `TestRestTemplate` bean, and 4.2 deprecates it) when you need a real server and the full filter chain.
 - **Common misconception:** `@WebMvcTest` loads the real services. It doesn't; without a `@MockitoBean` for each dependency the context fails to start.
