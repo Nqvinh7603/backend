@@ -4,6 +4,7 @@ import { MessageSquare } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
+import { CommentSkeleton } from "./comment-skeleton";
 import { commentStrings } from "./strings";
 
 // Phần nặng (markdown, form) chỉ tải khi người đọc cuộn gần tới, để trang bài vẫn tĩnh và nhẹ.
@@ -48,11 +49,11 @@ export function CommentSection({ locale, target }: { locale: Locale; target: str
         </a>
       </div>
       {isVisible ? (
-        <Suspense fallback={<p className="py-6 text-ui text-muted-foreground">{text.loading}</p>}>
+        <Suspense fallback={<CommentSkeleton label={text.loading} />}>
           <CommentThread locale={locale} target={target} onCount={setCount} />
         </Suspense>
       ) : (
-        <p className="py-6 text-ui text-muted-foreground">{text.loading}</p>
+        <CommentSkeleton label={text.loading} />
       )}
     </section>
   );

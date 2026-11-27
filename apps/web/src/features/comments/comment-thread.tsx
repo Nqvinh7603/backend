@@ -1,15 +1,18 @@
 "use client";
 
-import { Flag, LogIn, Pencil, Reply, Trash2 } from "lucide-react";
+import { Flag, LoaderCircle, LogIn, Pencil, Reply, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { CommentSkeleton } from "./comment-skeleton";
 import { CommentMarkdown } from "./markdown";
 import { commentStrings, relativeTime, type CommentStrings } from "./strings";
 import { COMMENT_MAX_LENGTH, type CommentItem, type RepliesPage, type ReportReason, type ThreadItem, type ThreadPage } from "./types";
@@ -80,15 +83,23 @@ export default function CommentThread({ locale, target, onCount }: Props) {
 
   async function remove(comment: CommentItem) {
     if (!window.confirm(text.confirmDelete)) return;
-    await api(`/comments/${comment.id}`, { method: "DELETE" });
+    try {
+      await api(`/comments/${comment.id}`, { method: "DELETE" });
+    } catch (cause) {
+      toast.error(errorText(text, cause));
+      return;
+    }
     bump(comment.status === "VISIBLE" ? -1 : 0);
     replace({ ...comment, status: "DELETED", body: undefined, author: undefined, canEdit: false });
+    toast.success(text.deleted);
   }
 
   async function more() {
     setMoreLoading(true);
     try {
       apply(await fetchPage(cursor), true);
+    } catch (cause) {
+      toast.error(errorText(text, cause));
     } finally {
       setMoreLoading(false);
     }
@@ -98,7 +109,7 @@ export default function CommentThread({ locale, target, onCount }: Props) {
 
   return (
     <div data-comment-thread>
-      {state === "loading" && <p className="py-6 text-ui text-muted-foreground">{text.loading}</p>}
+      {state === "loading" && <CommentSkeleton label={text.loading} />}
       {state === "error" && (
         <p className="flex items-center gap-3 py-6 text-ui text-muted-foreground">
           {text.loadFailed}
@@ -204,7 +215,19 @@ function Composer({ locale, placeholder, onSubmit, initial = "", submitLabel, on
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-2">
-      <Textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder={placeholder} aria-label={placeholder} maxLength={COMMENT_MAX_LENGTH} className="min-h-24 bg-card" autoFocus={autoFocus} />
+      <Textarea
+        value={body}
+        onChange={(event) => setBody(event.target.value)}
+        // ⌘/Ctrl + Enter gửi luôn, như các ô bình luận quen thuộc.
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }
+        }}
+        aria-keyshortcuts="Meta+Enter Control+Enter"
+        aria-invalid={Boolean(error)}
+        placeholder={placeholder} aria-label={placeholder} maxLength={COMMENT_MAX_LENGTH} className="min-h-24 bg-card" autoFocus={autoFocus} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-meta text-muted-foreground">
           {text.hint}
@@ -217,6 +240,7 @@ function Composer({ locale, placeholder, onSubmit, initial = "", submitLabel, on
             </Button>
           )}
           <Button type="submit" size="sm" disabled={isSending || !body.trim()}>
+            {isSending && <LoaderCircle className="animate-spin" />}
             {isSending ? text.sending : (submitLabel ?? text.send)}
           </Button>
         </div>
@@ -328,7 +352,7 @@ function CommentView({ locale, comment, isSignedIn, onReply, onChanged, onDelete
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <span className="text-ui font-semibold text-foreground">{nameNode}</span>
-          <time dateTime={comment.createdAt} className="text-meta text-muted-foreground" title={new Date(comment.createdAt).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB")}>
+          <time dateTime={comment.createdAt} className="text-meta text-muted-foreground" title={new Date(comment.createdAt).toLocaleString(intlLocale(locale))}>
             {relativeTime(comment.createdAt, locale)}
             {comment.editedAt && ` (${text.edited})`}
           </time>

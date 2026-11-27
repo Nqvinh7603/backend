@@ -47,6 +47,9 @@ export function useCursorList<T>(path: (cursor: string | null) => string | null)
     }
   }
 
-  const reload = useCallback(() => setVersion((value) => value + 1), []);
+  const reload = useCallback(() => {
+    setError(null);
+    setVersion((value) => value + 1);
+  }, []);
   return { items, cursor, error, setError, isLoading, more, setItems, reload };
 }

@@ -1,25 +1,24 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Locale } from "@/lib/i18n";
 import { InlineText } from "./inline-text";
 import { searchKey, type VocabPhrase } from "./parse";
 import { stagesOf, type StageOption } from "./stage-option";
 import { vocabStrings } from "./strings";
 import { useVocabData } from "./use-vocab-data";
-import { ALL_STAGES, SourceLine, StatusLine, VocabFilters } from "./vocab-controls";
+import { useVocabFilters } from "./use-vocab-filters";
+import { ALL_STAGES, SourceLine, VocabEmpty, VocabError, VocabFilters, VocabSkeleton } from "./vocab-controls";
 
 // Câu mẫu: nhóm theo chặng lộ trình (câu nói về cùng một mảng kiến thức đứng gần nhau), theo thứ tự bài trong chặng.
 export function PhraseBrowser({ locale, stages }: { locale: Locale; stages: StageOption[] }) {
   const text = vocabStrings(locale);
-  const { data, isError } = useVocabData(locale);
-  const [query, setQuery] = useState("");
-  const [stage, setStage] = useState(ALL_STAGES);
-  const deferredQuery = useDeferredValue(query);
+  const { data, isError, retry } = useVocabData(locale);
+  const { query, stage, search, setStage, isFiltered, clear } = useVocabFilters();
 
   const indexed = useMemo(() => (data?.phrases ?? []).map((phrase) => ({ phrase, key: searchKey(phrase.text) })), [data]);
   const groups = useMemo(() => {
-    const needle = searchKey(deferredQuery.trim());
+    const needle = searchKey(query.trim());
     const map = new Map<string, VocabPhrase[]>();
     for (const { phrase, key } of indexed) {
       const own = stagesOf(phrase)[0];
@@ -29,24 +28,24 @@ export function PhraseBrowser({ locale, stages }: { locale: Locale; stages: Stag
       map.set(group, [...(map.get(group) ?? []), phrase]);
     }
     return stages.filter((option) => map.has(option.id)).map((option) => ({ stage: option, phrases: map.get(option.id)! }));
-  }, [indexed, deferredQuery, stage, stages]);
+  }, [indexed, query, stage, stages]);
   const count = groups.reduce((sum, group) => sum + group.phrases.length, 0);
 
   return (
     <div className="mt-6">
       <p className="text-desc text-muted-foreground">{text.phrasesLead}</p>
-      <VocabFilters text={text} query={query} onQuery={setQuery} placeholder={text.searchPhrases} stage={stage} onStage={setStage} stages={stages} className="mt-4" />
+      <VocabFilters text={text} search={search} placeholder={text.searchPhrases} stage={stage} onStage={setStage} stages={stages} className="mt-4" />
       {isError ? (
-        <StatusLine>{text.loadError}</StatusLine>
+        <VocabError text={text} onRetry={retry} />
       ) : !data ? (
-        <StatusLine>{text.loading}</StatusLine>
+        <VocabSkeleton label={text.loading} />
       ) : (
         <>
-          <p className="mt-5 border-b border-border py-2 text-ui text-muted-foreground tabular-nums" role="status">
+          <p className="mt-5 border-b border-border py-2 text-ui text-muted-foreground tabular-nums" aria-live="polite">
             {text.phraseCount(count)}
           </p>
           {count === 0 ? (
-            <p className="border-b border-border py-6 text-ui text-muted-foreground">{text.noPhrases}</p>
+            <VocabEmpty message={text.noPhrases} text={text} onClear={isFiltered ? clear : undefined} />
           ) : (
             groups.map((group) => (
               <section key={group.stage.id} aria-labelledby={`stage-${group.stage.id}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_1600px]">

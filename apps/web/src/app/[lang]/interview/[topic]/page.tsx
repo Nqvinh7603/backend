@@ -2,12 +2,13 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { getInterviewTopics, getTopic, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
 import { TopicIcon } from "@/features/interview/topic-icon";
-import { TopicQuestions } from "@/features/interview/topic-questions";
+import { TopicQuestions, TopicQuestionsView } from "@/features/interview/topic-questions";
 import { isLocale, localePath } from "@/lib/i18n";
 
 // Chủ đề / câu không có trong danh sách dựng sẵn: chờ bản render tĩnh xong rồi mới trả (thay vì gửi khung dự phòng 200 trước),
@@ -36,6 +37,7 @@ export default async function TopicPage({ params }: PageProps<"/[lang]/interview
   const text = strings.hub;
   const levels = { junior: strings.levels.junior, mid: strings.levels.mid, senior: strings.levels.senior };
   const items = topic.questions.map((question) => ({ ...question, href: questionHref(lang, topic.id, question.slug) }));
+  const questionLabels = { filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, levels };
 
   return (
     <PageBody className="max-w-[56rem]">
@@ -73,7 +75,9 @@ export default async function TopicPage({ params }: PageProps<"/[lang]/interview
           ))}
         </dl>
       </header>
-      <TopicQuestions items={items} labels={{ filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, levels }} />
+      <Suspense fallback={<TopicQuestionsView items={items} labels={questionLabels} />}>
+        <TopicQuestions items={items} labels={questionLabels} />
+      </Suspense>
     </PageBody>
   );
 }

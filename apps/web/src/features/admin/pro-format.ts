@@ -11,7 +11,7 @@ export function formatDate(locale: Locale, value: string | null | undefined, wit
   if (!value) return "—";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", withTime ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }).format(date);
+  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", withTime ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }).format(date);
 }
 
 // Ô ngày (input type=date) → "YYYY-MM-DD" hay undefined khi để trống / sai dạng.

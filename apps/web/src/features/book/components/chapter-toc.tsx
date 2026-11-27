@@ -52,7 +52,7 @@ export function ChapterToc({ chapters, currentId, title, tocHref, chapterHref }:
                   className={cn("flex gap-2 px-2 py-1.5 text-ui", isCurrent ? "bg-primary-light font-semibold text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
                 >
                   <span className="w-4 shrink-0 text-right tabular-nums">{chapter.number}</span>
-                  <span className="min-w-0 truncate">{chapter.title}</span>
+                  <span className="min-w-0 truncate" title={chapter.title}>{chapter.title}</span>
                 </Link>
                 {isCurrent && (
                   <ol className="mt-1 mb-2 ml-[1.1rem] grid grid-cols-[minmax(0,1fr)] gap-1 border-l border-border pl-3">

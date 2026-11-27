@@ -1,18 +1,22 @@
 "use client";
 
-import { ArrowRight, Search } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { SearchInput } from "@/components/ui/search-input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { questionCardId } from "@/features/progress/question-ids";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { slugify } from "@/lib/slug";
+import { useUrlParams } from "@/lib/url-state";
+import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
 import { isLearned, type QuestionLevel } from "./deck";
 
 export type GridTopic = { id: string; title: string; description: string; href: string; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[] };
-type Labels = { search: string; questions: string; details: string; noTopic: string; matching: string; learned: string; levels: Record<QuestionLevel, string> };
+type Labels = { search: string; clear: string; results: string; questions: string; details: string; noTopic: string; matching: string; learned: string; levels: Record<QuestionLevel, string> };
 type IndexEntry = { title: string; href: string };
 
 const LEVELS: QuestionLevel[] = ["junior", "mid", "senior"];
@@ -31,10 +35,20 @@ function loadQuestionIndex(locale: Locale) {
 
 // Trang Phỏng vấn: ô tìm (lọc chủ đề, gõ từ hai ký tự thì tìm cả câu hỏi) và lưới thẻ chủ đề.
 // Thẻ: icon, số câu, tên, mô tả hai dòng, số câu theo cấp độ, thanh "đã học" (khi đã học ít nhất một câu), Xem chi tiết.
-export function TopicGrid({ locale, topics, icons, labels, hero }: { locale: Locale; topics: GridTopic[]; icons: Record<string, ReactNode>; labels: Labels; hero: ReactNode }) {
+type GridProps = { locale: Locale; topics: GridTopic[]; icons: Record<string, ReactNode>; labels: Labels; hero: ReactNode };
+
+// Ô tìm ghi ?q= sau khi ngừng gõ (lib/use-search-field.ts): link chia sẻ được, Back về lúc chưa tìm.
+export function TopicGrid(props: GridProps) {
+  const [params, setParams] = useUrlParams();
+  const query = params.get("q") ?? "";
+  const search = useSearchField(query, (q, mode) => setParams({ q }, mode));
+  return <TopicGridView {...props} query={query} search={search.inputProps} />;
+}
+
+// Khung tĩnh (Suspense của useSearchParams) và màn thật dùng chung phần này.
+export function TopicGridView({ locale, topics, icons, labels, hero, query = "", search }: GridProps & { query?: string; search?: ReturnType<typeof useSearchField>["inputProps"] }) {
   const store = useProgress();
   const isHydrated = useHydrated();
-  const [query, setQuery] = useState("");
   const [index, setIndex] = useState<IndexEntry[] | null>(null);
   const needle = slugify(query);
   const wantsQuestions = needle.length >= 2;
@@ -51,16 +65,18 @@ export function TopicGrid({ locale, topics, icons, labels, hero }: { locale: Loc
   }, [wantsQuestions, index, locale]);
 
   const visibleTopics = useMemo(() => (needle ? topics.filter((topic) => slugify(`${topic.title} ${topic.description}`).includes(needle)) : topics), [topics, needle]);
-  const questionHits = wantsQuestions && index ? index.filter((entry) => slugify(entry.title).includes(needle)).slice(0, 8) : [];
+  const questionHits = useMemo(() => (wantsQuestions && index ? index.filter((entry) => slugify(entry.title).includes(needle)).slice(0, 8) : []), [wantsQuestions, index, needle]);
+  const isSearchingQuestions = wantsQuestions && !index;
 
   return (
     <>
       <section className="border-b border-border pt-10 pb-10 text-center sm:pt-12">
         {hero}
-        <div className="relative mx-auto mt-6 max-w-xl">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={labels.search} aria-label={labels.search} className="h-12 bg-card pl-10 text-ui" />
-        </div>
+        <SearchInput {...(search ?? { value: "", onValueChange: () => {}, onClear: () => {}, readOnly: true })} placeholder={labels.search} aria-label={labels.search} clearLabel={labels.clear} className="mx-auto mt-6 max-w-xl" inputClassName="h-12 md:h-12 bg-card pl-10 text-ui" />
+        {/* Số kết quả cho trình đọc màn hình; mắt thường thấy lưới đổi ngay bên dưới. */}
+        <p className="sr-only" aria-live="polite">
+          {needle ? labels.results.replace("{topics}", String(visibleTopics.length)).replace("{questions}", String(questionHits.length)) : ""}
+        </p>
       </section>
 
       <div className="mt-8">
@@ -80,7 +96,23 @@ export function TopicGrid({ locale, topics, icons, labels, hero }: { locale: Loc
           </section>
         )}
 
-        {visibleTopics.length === 0 && questionHits.length === 0 && <p className="py-10 text-center text-ui text-muted-foreground">{labels.noTopic}</p>}
+        {isSearchingQuestions && visibleTopics.length === 0 && (
+          <div className="mb-8 flex flex-col gap-2" aria-hidden="true">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </div>
+        )}
+        {!isSearchingQuestions && visibleTopics.length === 0 && questionHits.length === 0 && (
+          <div className="flex flex-col items-center gap-4 py-10 text-center">
+            <p className="text-ui text-muted-foreground">{labels.noTopic}</p>
+            {search && (
+              <Button variant="outline" onClick={search.onClear}>
+                {labels.clear}
+              </Button>
+            )}
+          </div>
+        )}
 
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {visibleTopics.map((topic) => {

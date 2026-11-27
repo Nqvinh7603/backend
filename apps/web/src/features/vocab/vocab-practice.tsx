@@ -8,6 +8,8 @@ import { BOX_DAYS, buildQueue } from "@/features/progress/leitner";
 import { gradeCard, logActivity } from "@/features/progress/store";
 import { refreshNow, useHydrated, useNow, useProgress, useSyncStatus } from "@/features/progress/use-progress";
 import type { Locale } from "@/lib/i18n";
+import { intlLocale } from "@/lib/format";
+import { useUrlParams } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 import { vocabCardId } from "./ids";
 import { InlineText } from "./inline-text";
@@ -15,7 +17,7 @@ import { meaningLine, type VocabTerm } from "./parse";
 import { stagesOf, type StageOption } from "./stage-option";
 import { vocabStrings, type VocabStrings } from "./strings";
 import { useVocabData } from "./use-vocab-data";
-import { ALL_STAGES, SourceLine, StageSelect, StatusLine } from "./vocab-controls";
+import { ALL_STAGES, SourceLine, StageSelect, VocabError, VocabSkeleton } from "./vocab-controls";
 
 // Ôn thuật ngữ theo hộp Leitner, cùng kho tiến độ với Ôn lại của Phỏng vấn (khoá "vocab-<term>"): khách lưu trong máy,
 // thành viên đồng bộ lên tài khoản như mọi tiến độ khác.
@@ -26,11 +28,14 @@ type Session = { queue: Card[]; index: number; missed: Card[]; known: number; is
 
 export function VocabPractice({ locale, stages }: { locale: Locale; stages: StageOption[] }) {
   const text = vocabStrings(locale);
-  const { data, isError } = useVocabData(locale);
+  const { data, isError, retry } = useVocabData(locale);
   const store = useProgress();
   const isHydrated = useHydrated();
   const now = useNow();
-  const [stage, setStage] = useState(ALL_STAGES);
+  // Chặng trong URL (?stage=), cùng khoá với Thuật ngữ / Câu mẫu.
+  const [params, setParams] = useUrlParams();
+  const stage = params.get("stage") || ALL_STAGES;
+  const setStage = (value: string) => setParams({ stage: value }, "push", { stage: ALL_STAGES });
   const [session, setSession] = useState<Session | null>(null);
 
   // Thẻ mới theo độ phổ biến (số bài dùng thuật ngữ), rồi theo thứ tự chữ cái.
@@ -68,8 +73,8 @@ export function VocabPractice({ locale, stages }: { locale: Locale; stages: Stag
     window.scrollTo({ top: 0 });
   }, [cards, store.cards]);
 
-  if (isError) return <StatusLine>{text.loadError}</StatusLine>;
-  if (!data) return <div className="mt-6"><StatusLine>{text.loading}</StatusLine></div>;
+  if (isError) return <VocabError text={text} onRetry={retry} />;
+  if (!data) return <VocabSkeleton label={text.loading} rows={4} />;
 
   if (session) {
     return (
@@ -104,7 +109,7 @@ export function VocabPractice({ locale, stages }: { locale: Locale; stages: Stag
           {stats.map((stat) => (
             <div key={stat.label} className="px-3 py-3 first:pl-0">
               <dt className="text-caption text-muted-foreground">{stat.label}</dt>
-              <dd className={cn("text-stat tabular-nums", stat.isAccent ? "text-primary" : "text-foreground")}>{isHydrated ? stat.value.toLocaleString(locale) : "–"}</dd>
+              <dd className={cn("text-stat tabular-nums", stat.isAccent ? "text-primary" : "text-foreground")}>{isHydrated ? stat.value.toLocaleString(intlLocale(locale)) : "–"}</dd>
             </div>
           ))}
         </dl>

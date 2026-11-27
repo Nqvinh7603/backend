@@ -1,26 +1,27 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import Link from "next/link";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { SearchInput } from "@/components/ui/search-input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { localePath, type Locale } from "@/lib/i18n";
+import type { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
 import type { StageOption } from "./stage-option";
-import type { VocabStrings } from "./strings";
+import { vocabStrings, type VocabStrings } from "./strings";
 
 export const ALL_STAGES = "all";
 
-// Ô tìm + bộ lọc chặng, chung cho Thuật ngữ và Câu mẫu.
-export function VocabFilters({ text, query, onQuery, placeholder, stage, onStage, stages, className }: { text: VocabStrings; query: string; onQuery: (value: string) => void; placeholder: string; stage: string; onStage: (value: string) => void; stages: StageOption[]; className?: string }) {
+type SearchProps = ReturnType<typeof useSearchField>["inputProps"];
+
+// Ô tìm + bộ lọc chặng, chung cho Thuật ngữ và Câu mẫu. Không có `search` (khung tĩnh lúc chưa chạy JS) thì ô chỉ để xem.
+export function VocabFilters({ text, search, placeholder, stage, onStage, stages, className }: { text: VocabStrings; search?: SearchProps; placeholder: string; stage: string; onStage?: (value: string) => void; stages: StageOption[]; className?: string }) {
   return (
     <div className={cn("flex flex-col gap-3 sm:flex-row", className)}>
-      <label className="relative min-w-0 flex-1">
-        <span className="sr-only">{placeholder}</span>
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-        <Input type="search" value={query} onChange={(event) => onQuery(event.target.value)} placeholder={placeholder} className="pl-9" autoComplete="off" spellCheck={false} />
-      </label>
-      <StageSelect text={text} value={stage} onChange={onStage} stages={stages} />
+      <SearchInput {...(search ?? { value: "", onValueChange: () => {}, onClear: () => {}, readOnly: true })} placeholder={placeholder} aria-label={placeholder} clearLabel={text.clearSearch} className="flex-1" />
+      <StageSelect text={text} value={stage} onChange={onStage ?? (() => {})} stages={stages} />
     </div>
   );
 }
@@ -65,6 +66,63 @@ export function SourceLine({ locale, text, posts, titles, className }: { locale:
   );
 }
 
-export function StatusLine({ children }: { children: string }) {
-  return <p className="border-y border-border py-6 text-ui text-muted-foreground" role="status">{children}</p>;
+// Khung chờ cùng nhịp với dòng thật (tên + nghĩa + ví dụ), để danh sách hiện ra không đẩy trang.
+export function VocabSkeleton({ label, rows = 8 }: { label: string; rows?: number }) {
+  return (
+    <div className="mt-5" role="status" aria-busy="true">
+      <span className="sr-only">{label}</span>
+      <div className="flex h-[37px] items-center border-b border-border">
+        <Skeleton className="h-4 w-28" />
+      </div>
+      <ul className="divide-y divide-border border-b border-border" aria-hidden="true">
+        {Array.from({ length: rows }, (_, index) => (
+          <li key={index} className="grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+            <Skeleton className="h-5 w-32" />
+            <div className="flex flex-col gap-2">
+              <Skeleton className="h-5 w-4/5" />
+              <Skeleton className="h-4 w-3/5" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function VocabError({ text, onRetry }: { text: VocabStrings; onRetry: () => void }) {
+  return (
+    <div role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 border-y border-border py-5">
+      <p className="text-ui text-muted-foreground">{text.loadError}</p>
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        <RotateCw />
+        {text.retry}
+      </Button>
+    </div>
+  );
+}
+
+export function VocabEmpty({ message, text, onClear }: { message: string; text: VocabStrings; onClear?: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-4 border-b border-border py-8">
+      <p className="text-ui text-muted-foreground">{message}</p>
+      {onClear && (
+        <Button variant="outline" size="sm" onClick={onClear}>
+          {text.clearFilters}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+// Khung tĩnh trong lúc đọc ?q=&stage= (Suspense của useSearchParams): cùng bố cục với màn thật, không nhảy khi JS chạy.
+export function VocabFallback({ locale, kind, stages }: { locale: Locale; kind: "terms" | "phrases" | "practice"; stages: StageOption[] }) {
+  const text = vocabStrings(locale);
+  const withFilters = kind !== "practice";
+  const placeholder = kind === "phrases" ? text.searchPhrases : text.search;
+  return (
+    <div className="mt-6">
+      {withFilters && <VocabFilters text={text} placeholder={placeholder} stage={ALL_STAGES} stages={stages} />}
+      <VocabSkeleton label={text.loading} />
+    </div>
+  );
 }

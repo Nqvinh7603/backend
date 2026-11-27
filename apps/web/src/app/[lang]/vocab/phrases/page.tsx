@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { PageBody } from "@/components/page-header";
 import { getVocabSummary, vocabStageOptions } from "@/features/vocab/server/vocab";
 import { vocabStrings } from "@/features/vocab/strings";
 import { PhraseBrowser } from "@/features/vocab/phrase-browser";
+import { VocabFallback } from "@/features/vocab/vocab-controls";
 import { VocabHeader } from "@/features/vocab/vocab-header";
 import { getStrings, isLocale } from "@/lib/i18n";
 import { pageMetadata } from "@/lib/seo";
@@ -24,7 +26,9 @@ export default async function VocabPhrasesPage({ params }: PageProps<"/[lang]/vo
   return (
     <PageBody className="max-w-[60rem]">
       <VocabHeader locale={lang} active="phrases" terms={summary.terms} phrases={summary.phrases} />
-      <PhraseBrowser locale={lang} stages={vocabStageOptions(lang)} />
+      <Suspense fallback={<VocabFallback locale={lang} kind="phrases" stages={vocabStageOptions(lang)} />}>
+        <PhraseBrowser locale={lang} stages={vocabStageOptions(lang)} />
+      </Suspense>
     </PageBody>
   );
 }

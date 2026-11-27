@@ -1,10 +1,11 @@
 import { BarChart3, Layers, MessageCircleQuestion, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { InterviewTabs } from "@/features/interview/interview-header";
 import { getTopicSlugs, getTopicSummaries, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
-import { TopicGrid } from "@/features/interview/topic-grid";
+import { TopicGrid, TopicGridView } from "@/features/interview/topic-grid";
 import { TopicIcon } from "@/features/interview/topic-icon";
 import { isLocale } from "@/lib/i18n";
 
@@ -29,16 +30,12 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
     { icon: BarChart3, value: 3, label: text.stats.levels },
   ];
 
-  return (
-    <div className="px-4 pb-12 sm:px-8">
-      <div className="mx-auto max-w-[1180px]">
-        <InterviewTabs locale={lang} active="topics" className="pt-4" />
-        <TopicGrid
-          locale={lang}
-          topics={topics}
-          icons={icons}
-          labels={{ search: text.search, questions: text.questionsLabel, details: text.details, noTopic: text.noTopic, matching: text.matchingQuestions, learned: text.topicStats.learned, levels: { junior: strings.levels.junior, mid: strings.levels.mid, senior: strings.levels.senior } }}
-          hero={
+  const gridProps = {
+    locale: lang,
+    topics,
+    icons,
+    labels: { search: text.search, clear: text.clearSearch, results: text.results, questions: text.questionsLabel, details: text.details, noTopic: text.noTopic, matching: text.matchingQuestions, learned: text.topicStats.learned, levels: { junior: strings.levels.junior, mid: strings.levels.mid, senior: strings.levels.senior } },
+    hero: (
             <>
           <p className="inline-flex h-7 items-center gap-1.5 border border-primary/30 bg-primary-light px-2.5 text-meta font-semibold text-primary">
             <Sparkles className="size-3.5" aria-hidden="true" />
@@ -65,8 +62,16 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
             ))}
           </dl>
             </>
-          }
-        />
+    ),
+  };
+
+  return (
+    <div className="px-4 pb-12 sm:px-8">
+      <div className="mx-auto max-w-[1180px]">
+        <InterviewTabs locale={lang} active="topics" className="pt-4" />
+        <Suspense fallback={<TopicGridView {...gridProps} />}>
+          <TopicGrid {...gridProps} />
+        </Suspense>
       </div>
     </div>
   );

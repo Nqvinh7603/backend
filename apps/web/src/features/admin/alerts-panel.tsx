@@ -38,7 +38,7 @@ export function AlertsPanel({ locale, actor }: { locale: Locale; actor: Actor })
   return (
     <div className="flex flex-col gap-4">
       <FilterButtons items={FILTERS} value={filter} onChange={setFilter} label={(item) => text.alertFilter[item]} />
-      <ListState error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyAlerts} loading={text.loading} />
+      <ListState locale={locale} onRetry={list.reload} error={list.error} isLoading={!list.items} isEmpty={list.items?.length === 0} empty={text.emptyAlerts} loading={text.loading} />
       {list.items && list.items.length > 0 && (
         <ul className="divide-y divide-border border-y border-border">
           {list.items.map((alert) => {

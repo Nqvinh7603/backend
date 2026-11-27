@@ -42,7 +42,7 @@ const limitCopy = {
 export function limitPage(locale: Locale, resetAt?: string) {
   const text = limitCopy[locale];
   const reset = resetAt && !Number.isNaN(Date.parse(resetAt)) ? new Date(resetAt) : null;
-  const when = reset ? `${new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }).format(reset)} (${locale === "vi" ? "giờ Việt Nam" : "Vietnam time"})` : text.fallback;
+  const when = reset ? `${new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }).format(reset)} (${locale === "vi" ? "giờ Việt Nam" : "Vietnam time"})` : text.fallback;
   const retryAfter = reset ? Math.max(60, Math.ceil((reset.getTime() - Date.now()) / 1000)) : 3600;
   const html = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${text.title}</title><style>${style}</style></head><body><main><p class="code">Pro</p><h1>${text.title}</h1><p>${text.body} <strong>${when}</strong>.</p><a href="${text.href}">${text.action}</a></main></body></html>`;
   return new Response(html, {

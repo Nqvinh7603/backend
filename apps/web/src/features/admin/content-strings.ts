@@ -4,6 +4,7 @@ import type { Locale } from "@/lib/i18n";
 const strings = {
   vi: {
     search: "Tìm theo tiêu đề hoặc slug",
+    clearSearch: "Xoá ô tìm",
     allTypes: "Mọi loại",
     types: { post: "Bài viết", question: "Câu hỏi" },
     allGroups: "Mọi chặng / chủ đề",
@@ -62,6 +63,7 @@ const strings = {
   },
   en: {
     search: "Search by title or slug",
+    clearSearch: "Clear search",
     allTypes: "All types",
     types: { post: "Post", question: "Question" },
     allGroups: "All stages / topics",
@@ -70,8 +72,8 @@ const strings = {
     allLangs: "Both languages",
     langs: { vi: "Has a Vietnamese copy", en: "Has an English copy" },
     sorts: { newest: "Newest", oldest: "Oldest", title: "Title A–Z" },
-    count: (total: number) => `${total.toLocaleString("en-GB")} items`,
-    range: (from: number, to: number, total: number) => `${from}–${to} of ${total.toLocaleString("en-GB")}`,
+    count: (total: number) => `${total.toLocaleString("en-US")} items`,
+    range: (from: number, to: number, total: number) => `${from}–${to} of ${total.toLocaleString("en-US")}`,
     previous: "Previous page",
     next: "Next page",
     columns: { title: "Title", type: "Type", group: "Stage / topic", status: "Status", access: "Access", featured: "Featured", updated: "Updated" },

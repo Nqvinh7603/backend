@@ -76,7 +76,7 @@ export function PublicProfileView({ locale, profile, summary }: { locale: Locale
             .filter((stage) => stage.total > 0)
             .map((stage) => (
               <li key={stage.id} className="grid grid-cols-[minmax(0,1fr)_6rem_3.5rem] items-center gap-4 py-2.5">
-                <span className="truncate text-ui text-foreground">{stage.title}</span>
+                <span className="truncate text-ui text-foreground" title={stage.title}>{stage.title}</span>
                 <span className="h-1.5 bg-muted" aria-hidden="true">
                   <span className="block h-full bg-primary" style={{ width: `${Math.round((stage.read / stage.total) * 100)}%` }} />
                 </span>

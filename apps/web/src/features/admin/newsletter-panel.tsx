@@ -26,8 +26,8 @@ export function NewsletterPanel({ locale, posts }: { locale: Locale; posts: News
   const [error, setError] = useState<string | null>(null);
 
   const rows = withStatus(posts, summary.data?.announced);
-  const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "medium" });
-  const timeFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+  const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium" });
+  const timeFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" });
   const subscribers = summary.data?.subscribers ?? 0;
 
   function onSent(count: number) {

@@ -2,21 +2,29 @@
 
 import { ArrowRight, Check } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
+import { readEnum, useUrlParams } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 import { Segmented } from "./card-parts";
 import { isLearned, type QuestionLevel } from "./deck";
 
 export type TopicQuestion = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; href: string };
-type Filter = "all" | QuestionLevel | "new";
+const FILTERS = ["all", "junior", "mid", "senior", "new"] as const;
+type Filter = (typeof FILTERS)[number];
 type Labels = { filter: string; all: string; fresh: string; empty: string; learned: string; levels: Record<QuestionLevel, string> };
 
 // Danh sách câu của một chủ đề: thanh tiến độ "đã học", lọc theo cấp độ hay câu chưa học, mỗi câu một dòng kẻ có số thứ tự.
-export function TopicQuestions({ items, labels }: { items: TopicQuestion[]; labels: Labels }) {
+// Bộ lọc trong URL (?level=senior / ?level=new): mở câu rồi Back về đúng danh sách đã lọc.
+export function TopicQuestions(props: { items: TopicQuestion[]; labels: Labels }) {
+  const [params, setParams] = useUrlParams();
+  const filter = readEnum<Filter>(params, "level", FILTERS, "all");
+  return <TopicQuestionsView {...props} filter={filter} onFilter={(value) => setParams({ level: value }, "push", { level: "all" })} />;
+}
+
+export function TopicQuestionsView({ items, labels, filter = "all", onFilter }: { items: TopicQuestion[]; labels: Labels; filter?: Filter; onFilter?: (value: Filter) => void }) {
   const store = useProgress();
   const isHydrated = useHydrated();
-  const [filter, setFilter] = useState<Filter>("all");
+  const setFilter = onFilter ?? (() => {});
   const learnedCount = isHydrated ? items.filter((item) => isLearned(store.cards, item.id)).length : 0;
   const levels = (["junior", "mid", "senior"] as const).filter((level) => items.some((item) => item.level === level));
   const visible = items

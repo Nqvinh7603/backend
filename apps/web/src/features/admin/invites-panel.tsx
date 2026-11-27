@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type AdminRole, type ProInvite } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
+import { useCopy } from "@/lib/use-copy";
 import { cn } from "@/lib/utils";
 import { parseProDays } from "./pro-format";
 import { proStrings } from "./pro-strings";
@@ -34,7 +35,8 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
   const [status, setStatus] = useState<Status>("pending");
   const { data: invites = [], error: loadError, reload } = useResource<ProInvite[]>(`/admin/invites?status=${status}`);
   const [created, setCreated] = useState<ProInvite | null>(null);
-  const [isCopied, setCopied] = useState(false);
+  const { isCopied, copy } = useCopy();
+  const [isBusy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Mặc định là vai trò thấp nhất (thường là Thành viên) để lỡ tay bấm gửi cũng không cấp quyền rộng.
   const roleId = pickedRoleId ?? (options.length ? String(options[options.length - 1].id) : "");
@@ -47,16 +49,19 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
       return;
     }
     const pro = canGrantPro && withPro ? { pro: true, proDays: days.ok ? days.days : null } : {};
+    if (isBusy) return;
+    setBusy(true);
     try {
       setCreated(await api<ProInvite>("/admin/invites", { method: "POST", body: { email: email.trim(), roleId: Number(roleId), ...pro } }));
       setEmail("");
       setWithPro(false);
       setProDays("");
-      setCopied(false);
       setError(null);
       reload();
     } catch (cause) {
       setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -70,7 +75,7 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
     reload();
   }
 
-  const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "medium" });
+  const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium" });
 
   return (
     <div className="grid gap-5 xl:grid-cols-[22rem_minmax(0,1fr)]">
@@ -110,22 +115,21 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
           </div>
         )}
         <p className="text-xs leading-5 text-muted-foreground">{text.invites.hint}</p>
-        <Button type="submit" className="h-11 md:h-10" disabled={!roleId}>
+        <Button type="submit" className="h-11 md:h-10" disabled={!roleId || isBusy} aria-busy={isBusy}>
+          {isBusy && <LoaderCircle className="animate-spin" />}
           {text.invites.send}
         </Button>
         {created?.link && (
           <div className="bg-success-bg p-3 text-sm">
             <p className="text-success">{text.invites.created(created.email)}</p>
             <div className="mt-2 flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate bg-card px-2 py-1 text-xs">{created.link}</code>
+              <code className="min-w-0 flex-1 truncate bg-card px-2 py-1 text-xs" title={created.link}>{created.link}</code>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => {
-                  void navigator.clipboard.writeText(created.link!);
-                  setCopied(true);
-                }}
+                aria-live="polite"
+                onClick={() => void copy(created.link!)}
               >
                 {isCopied ? <Check /> : <Copy />}
                 {isCopied ? text.invites.copied : text.invites.copy}

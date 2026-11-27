@@ -106,7 +106,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
             <BrandBadge size="sm" />
             <span className="truncate max-sm:hidden">{labels.siteTitle}</span>
           </Link>
-          <SearchCommand items={searchItems} moreUrl={searchMoreUrl} placeholder={labels.nav.searchHint} label={labels.nav.search} />
+          <SearchCommand locale={locale} items={searchItems} moreUrl={searchMoreUrl} placeholder={labels.nav.searchHint} label={labels.nav.search} />
           <div className="ml-auto flex items-center gap-1">
             <LanguageSwitch locale={locale} label={labels.nav.language} />
             <ThemeToggle label={labels.nav.theme} />

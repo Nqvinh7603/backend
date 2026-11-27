@@ -7,6 +7,8 @@ const strings = {
     tabs: { users: "Người dùng", invites: "Lời mời", contributions: "Đóng góp", roles: "Vai trò", content: "Nội dung", newsletter: "Bản tin", comments: "Bình luận", pro: "Pro", alerts: "Cảnh báo", settings: "Cài đặt", audit: "Nhật ký" },
     forbidden: "Tài khoản của bạn chưa có quyền quản trị nào. Nhờ quản trị viên cấp quyền nếu bạn cần vào khu này.",
     signInFirst: "Đăng nhập để vào khu quản trị.",
+    saved: "Đã lưu thay đổi.",
+    clearSearch: "Xoá ô tìm",
     roles: { OWNER: "Chủ sở hữu", ADMIN: "Quản trị viên", EDITOR: "Biên tập viên", MEMBER: "Thành viên" } as Record<string, string>,
     rbac: {
       count: (count: number) => `${count} vai trò`,
@@ -198,6 +200,8 @@ const strings = {
     tabs: { users: "Users", invites: "Invites", contributions: "Contributions", roles: "Roles", content: "Content", newsletter: "Newsletter", comments: "Comments", pro: "Pro", alerts: "Alerts", settings: "Settings", audit: "Audit log" },
     forbidden: "Your account has no admin permissions yet. Ask an admin to grant you one if you need this area.",
     signInFirst: "Sign in to open the admin area.",
+    saved: "Changes saved.",
+    clearSearch: "Clear search",
     roles: { OWNER: "Owner", ADMIN: "Admin", EDITOR: "Editor", MEMBER: "Member" } as Record<string, string>,
     rbac: {
       count: (count: number) => `${count} ${count === 1 ? "role" : "roles"}`,

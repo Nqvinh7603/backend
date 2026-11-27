@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { SavedList } from "@/features/me/saved-list";
+import { SavedList, SavedSkeleton } from "@/features/me/saved-list";
 import { meStrings } from "@/features/me/strings";
 import { getPosts } from "@/features/posts/server/content";
 import { getStrings, isLocale } from "@/lib/i18n";
@@ -19,7 +20,9 @@ export default async function SavedPage({ params }: PageProps<"/[lang]/me/saved"
   return (
     <PageBody className="max-w-[44rem]">
       <PageHeader title={getStrings(lang).web.menu.saved} lead={meStrings(lang).saved.lead} />
-      <SavedList locale={lang} postTitles={postTitles} />
+      <Suspense fallback={<SavedSkeleton />}>
+        <SavedList locale={lang} postTitles={postTitles} />
+      </Suspense>
     </PageBody>
   );
 }

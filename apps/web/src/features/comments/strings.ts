@@ -1,3 +1,4 @@
+import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import type { ReportReason } from "./types";
 
@@ -112,5 +113,5 @@ export function relativeTime(iso: string, locale: Locale, now = Date.now()) {
   if (abs < 3600) return format.format(Math.trunc(seconds / 60), "minute");
   if (abs < 86_400) return format.format(Math.trunc(seconds / 3600), "hour");
   if (abs < 30 * 86_400) return format.format(Math.trunc(seconds / 86_400), "day");
-  return new Date(iso).toLocaleDateString(locale === "vi" ? "vi-VN" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString(intlLocale(locale), { day: "numeric", month: "short", year: "numeric" });
 }

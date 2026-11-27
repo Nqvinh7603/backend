@@ -22,7 +22,7 @@ export function RolesPanel({ locale, actor, roles, permissions, error, onChanged
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<AdminRole | null>(null);
   const { ref: matrixRef, style: matrixStyle } = useScrollFade<HTMLDivElement>({ onlyEnd: true });
-  const formatCount = (value: number) => value.toLocaleString(locale === "vi" ? "vi-VN" : "en-GB");
+  const formatCount = (value: number) => value.toLocaleString(locale === "vi" ? "vi-VN" : "en-US");
 
   return (
     <div className="flex flex-col gap-8">

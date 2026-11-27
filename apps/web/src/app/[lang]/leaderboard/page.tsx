@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { Leaderboard } from "@/features/profile/leaderboard";
+import { Leaderboard, LeaderboardFallback } from "@/features/profile/leaderboard";
 import { profileStrings } from "@/features/profile/strings";
 import { isLocale } from "@/lib/i18n";
 import { pageAlternates } from "@/lib/seo";
@@ -23,7 +24,9 @@ export default async function LeaderboardPage({ params }: PageProps<"/[lang]/lea
   return (
     <PageBody className="max-w-[52rem]">
       <PageHeader title={text.title} lead={text.lead} />
-      <Leaderboard locale={lang} />
+      <Suspense fallback={<LeaderboardFallback />}>
+        <Leaderboard locale={lang} />
+      </Suspense>
     </PageBody>
   );
 }
