@@ -20,7 +20,7 @@ Mỗi lời gọi chiếm một stack frame (tham số, biến cục bộ, đị
 
 ### Java không tối ưu tail call
 
-JVM không làm tail-call optimization, kể cả khi lời gọi đệ quy là lệnh cuối cùng. Stack mặc định khoảng 512 KB–1 MB mỗi thread (`-Xss`), tương đương vài nghìn đến vài chục nghìn frame tuỳ kích thước frame.
+JVM không làm tail-call optimization, kể cả khi lời gọi đệ quy là lệnh cuối cùng. Stack mặc định mỗi thread tuỳ nền tảng (`-Xss`; JDK 25: 1 MB trên Linux/x64, 2 MB trên Linux và macOS AArch64), tương đương vài nghìn đến vài chục nghìn frame tuỳ kích thước frame.
 
 ### Test pass nhưng production sập
 

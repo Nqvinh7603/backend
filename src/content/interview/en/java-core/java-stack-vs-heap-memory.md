@@ -27,7 +27,7 @@ void handle() {
 | Scope | per thread | shared |
 | Holds | frames, locals | objects, arrays |
 | Freed | automatically on return | GC |
-| Size | `-Xss`, default ~512 KB–1 MB | `-Xms`/`-Xmx` |
+| Size | `-Xss`, default 1 MB (Linux/x64) or 2 MB (AArch64) | `-Xms`/`-Xmx` |
 | Error | `StackOverflowError` | `OutOfMemoryError` |
 
 The JIT may optimize with escape analysis: an object that never "escapes" a method can be replaced by scalar values and never allocated on the heap. So "objects live on the heap" is the semantic model, not a physical guarantee.

@@ -1,6 +1,6 @@
 ---
 title: "Java cơ bản: Hello World, biên dịch, ba loại lỗi và bài tập đầu tiên"
-description: "Chương trình Java đầu tiên, cú pháp tối thiểu, javac và java, lỗi biên dịch/runtime/logic, cùng bộ bài tập chỉ dùng lệnh in và biểu thức."
+description: "Vì sao lỗi càng phát hiện muộn càng đắt: lỗi biên dịch, lỗi runtime và lỗi logic im lặng như chia nguyên, tràn số; javac, java và compact source file của Java 25; cách đọc thông báo lỗi và duyệt code AI viết."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -11,34 +11,28 @@ tags: [hello-world, javac, integer-division, compile-error, integer-overflow]
 
 > Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · **2. Hello World và ba loại lỗi** · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java)
 
-Bài này viết và chạy chương trình Java đầu tiên, phân biệt ba loại lỗi, rồi làm bộ bài tập chỉ dùng lệnh in và biểu thức. Đọc xong, bạn tự biên dịch bằng `javac`, chạy bằng `java`, và nhận ra ba bẫy kinh điển: chia nguyên, tràn số, sai số số thực. Nên đọc trước [bài về JVM và JDK](/posts/java-co-ban); bài tiếp theo là [biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java).
-
 :::summary
-- Một file có tối đa một class `public`, tên file trùng tên class. `main` là `public static void` vì JVM gọi nó khi chưa có object.
-- `javac Greeting.java` sinh bytecode `Greeting.class`; `java Greeting` nhận **tên class**, không nhận `Greeting.class`.
-- Ba loại lỗi: biên dịch (`javac` bắt), runtime (exception lúc chạy), logic (không báo gì, chỉ sai kết quả, nguy hiểm nhất).
-- Bẫy số 1: hai `int` chia nhau là chia nguyên: `7 / 2 == 3`, `1/3 == 0`. Một vế là số thực thì mới ra số thực.
-- `int * int` tràn thì quay vòng âm thầm: `1_000_000 * 1_000_001` ra số âm. Dùng `long` hoặc `Math.multiplyExact`.
-- `1 / 0` ném `ArithmeticException`, còn `1.0 / 0` ra `Infinity`. `double` không so bằng `==`, so bằng ngưỡng.
-
-**Hình dung:** `javac` là người dịch sách sang ngôn ngữ chung (bytecode), `java` là người đọc bản dịch đó; lỗi biên dịch là người dịch từ chối, lỗi runtime là người đọc vấp giữa chừng, lỗi logic là đọc trôi chảy một câu chuyện sai.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
 flowchart LR
   SRC["Greeting.java"] -->|javac| BC["Greeting.class"]
-  BC -->|"java Greeting"| JVM[JVM chạy main]
-  SRC -.->|javac bắt| E1[Lỗi biên dịch]
-  JVM -.->|exception| E2[Lỗi runtime]
-  JVM -.->|"im lặng, kết quả sai"| E3[Lỗi logic]
-  E3 --> X["7 / 2 == 3, tràn int"]
+  BC -->|"java Greeting"| JVM["JVM chạy main"]
+  SRC -.->|"rẻ nhất"| E1["Lỗi biên dịch"]
+  JVM -.->|"có stack trace"| E2["Lỗi runtime"]
+  JVM -.->|"im lặng, đắt nhất"| E3["Lỗi logic"]
 ```
+
+- `javac` dịch `.java` thành bytecode `.class`; `java` nhận **tên class** (`java Greeting`), hoặc chạy thẳng file nguồn `java Greeting.java`.
+- Ba loại lỗi: biên dịch (`javac` chặn), runtime (exception kèm stack trace), logic (không báo gì, chỉ sai kết quả).
+- Lỗi càng phát hiện muộn càng đắt; việc của bạn là đẩy lỗi logic thành lỗi biên dịch hoặc runtime.
+- Bẫy logic kinh điển: `7 / 2 == 3`, `1/3 == 0`, `1_000_000 * 1_000_001` ra số âm, `double` so bằng `==`.
+- Thông báo lỗi luôn chỉ file, dòng và nguyên nhân; đọc dòng đầu và frame đầu tiên trong code của bạn trước khi hỏi AI.
+
+**Đọc tiếp nếu:** bạn mới viết Java, hoặc bạn hay dán nguyên thông báo lỗi cho AI mà không tự đọc.
+:::
 
 ::::sheet
 ### Chương trình Java nhỏ nhất
-Một **class** có hàm **`main`**. Một file có tối đa một class `public`, tên file trùng tên class. `main` là `static` vì JVM gọi nó khi chưa có object nào.
+Một **class** có hàm **`main`**. Một file có tối đa một class `public`, tên file trùng tên class. `main` cổ điển là `static` vì JVM gọi nó khi chưa có object nào; từ Java 25 chương trình nhỏ viết được `void main()`.
 
 ```java
 public class Greeting { // Greeting.java
@@ -100,10 +94,74 @@ Số nguyên và số thực xử lý chia cho 0 khác nhau. **`double`** không
 - So hai `double` bằng `==` rồi thắc mắc kết quả sai.
 ::::
 
+## 1. Vấn đề thật
 
-## 1. Hello World và cú pháp tối thiểu
+Trang tiến độ học hiện `0%` cho mọi học viên suốt một tuần, kể cả người đã xong 37/40 bài. Log sạch, test xanh. Thủ phạm là một dòng `done / total * 100` với hai `int`.
 
-**Ý chính:** chương trình Java nhỏ nhất là một class có hàm `main`. Ta biên dịch nó thành bytecode bằng `javac` rồi chạy bằng `java`.
+## 2. Vì sao lỗi muộn thì đắt
+
+**Ý chính:** mỗi lỗi bị chặn ở một trong ba trạm; trạm càng xa bàn phím, lỗi càng tốn tiền và càng khó tìm.
+
+```mermaid
+flowchart LR
+  K["Gõ code"] --> C{"Compiler"}
+  C -->|"chặn: sửa trong 10 giây"| K
+  C --> R{"Lúc chạy"}
+  R -->|"exception, stack trace: sửa trong vài phút"| K
+  R --> U["Người dùng thấy số sai"]
+  U -->|"không ai báo: vài ngày"| K
+```
+
+| Loại | Ai phát hiện | Có chỉ chỗ sai | Ở ngôn ngữ khác |
+| --- | --- | --- | --- |
+| Biên dịch | compiler, IDE | có: file, dòng, cột | Go, Rust, TypeScript cũng chặn trước khi chạy; Python, JavaScript thuần thì không có trạm này |
+| Runtime | chương trình đang chạy | có: stack trace | Go `panic`, Python `ZeroDivisionError`, Node `TypeError` |
+| Logic | test, hoặc người dùng | không | chia nguyên có ở Go, C#; JavaScript `7 / 2` ra `3.5` nhưng số lớn hơn 2^53 mất chính xác |
+
+Lỗi logic không phải lỗi của Java: đó là lúc code làm **đúng điều bạn viết** nhưng **không đúng điều bạn muốn**.
+
+## 3. Mô hình tư duy
+
+**Ý chính:** đẩy lỗi về bên trái sơ đồ. Thứ có thể sai âm thầm thì biến nó thành lỗi biên dịch hoặc exception.
+
+| Cách | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| `long` thay `int` | tổng tiền, số lượng cộng dồn, id | mảng lớn mà bộ nhớ đã đo là chật |
+| `Math.multiplyExact`, `addExact` | số có thể tràn và tràn là bug (tiền, kho) | hàm băm cố ý để tràn quay vòng |
+| Một vế số thực (`done * 100.0 / total`) | tỉ lệ, trung bình hiển thị | tiền: dùng `long` đơn vị nhỏ nhất hoặc `BigDecimal` |
+| So `double` bằng ngưỡng | kết quả đo, toạ độ | tiền, khoá so sánh |
+| `java Greeting.java`, compact source file | thử nhanh, script, học | service production: build JAR bằng Maven hoặc Gradle |
+
+## 4. Trong Java
+
+**Ý chính:** biên dịch rồi chạy, rồi đọc thông báo lỗi theo một thứ tự cố định: dòng đầu, rồi frame đầu tiên trong code của bạn.
+
+```java
+// Progress.java: javac Progress.java && java Progress
+public class Progress {
+    static double percent(int done, int total) {
+        return done * 100.0 / total;          // 37, 40 -> 92.5; viết done / total * 100 thì ra 0
+    }
+    public static void main(String[] args) {
+        System.out.println(percent(37, 40));
+        System.out.println(1_000_000L * 1_000_001);        // 1000001000000
+        System.out.println(Math.multiplyExact(1_000_000, 1_000_001)); // ném lỗi thay vì ra số âm
+    }
+}
+```
+
+```text
+92.5
+1000001000000
+Exception in thread "main" java.lang.ArithmeticException: integer overflow
+	at java.base/java.lang.Math.multiplyExact(Math.java:992)
+	at Progress.main(Progress.java:9)
+```
+
+Đọc stack trace: dòng đầu là **loại lỗi và lý do**; các dòng `at` đi từ chỗ ném lên tới `main`. Bỏ qua frame của JDK (`java.base/...`), dừng ở frame đầu tiên mang tên class của bạn. Ngôn ngữ khác: Go in `panic: runtime error: integer divide by zero` kèm goroutine trace; Node in `TypeError` kèm `at file:line:col`; Python in traceback ngược lại, dòng gây lỗi nằm **cuối**.
+
+::::deep[Hello World, cú pháp tối thiểu và lệnh dòng lệnh]
+Chương trình Java nhỏ nhất là một class có hàm `main`. Ta biên dịch nó thành bytecode bằng `javac` rồi chạy bằng `java`.
 
 ```java
 public class Greeting {
@@ -135,6 +193,8 @@ java Greeting.java         # Java 11+: biên dịch trong bộ nhớ rồi chạ
 javap -c Greeting          # xem bytecode mà javac sinh ra
 ```
 
+Chạy thẳng file nguồn có từ Java 11 (JEP 330); từ Java 22 (JEP 458) chương trình chạy kiểu này dùng được cả các file `.java` khác cùng thư mục.
+
 :::pitfall[`java Greeting.class` báo không tìm thấy class]{level=junior}
 `java` nhận **tên class** (hoặc file `.java` từ Java 11), không nhận file `.class`. `java Greeting.class` báo `Could not find or load main class Greeting.class`, vì JVM đi tìm class tên `class` trong package `Greeting`.
 
@@ -142,12 +202,12 @@ Nếu class nằm trong package `com.vinhnq.demo` thì đứng ở thư mục g�
 :::
 
 :::til[Compact source file của Java 25]{level=junior}
-Từ Java 25, một chương trình nhỏ có thể viết gọn thành `void main() { IO.println("Hi"); }` (compact source file). Code production vẫn viết class đầy đủ với `public static void main(String[] args)`.
+Từ Java 25 (JEP 512, preview từ Java 21), một chương trình nhỏ có thể viết gọn thành `void main() { IO.println("Hi"); }` (compact source file): không khai báo class, `main` không cần `public`, `static` hay tham số. Launcher ưu tiên `main` có `String[]`; nếu `main` không `static` thì nó tạo object bằng constructor không tham số rồi gọi. `IO` nằm trong `java.lang`, nên không cần import. Trên JDK 21, cùng file đó báo `unnamed classes are a preview feature and are disabled by default`. Code production vẫn viết class đầy đủ với `public static void main(String[] args)`.
 :::
+::::
 
-### Ba loại lỗi
-
-**Ý chính:** lỗi càng phát hiện muộn càng đắt; lỗi logic không bao giờ tự báo nên chỉ test mới bắt được.
+::::deep[Ba loại lỗi và chia cho 0]
+Lỗi càng phát hiện muộn càng đắt; lỗi logic không bao giờ tự báo nên chỉ test mới bắt được.
 
 | Loại | Khi nào phát hiện | Ví dụ |
 | --- | --- | --- |
@@ -161,13 +221,15 @@ Từ Java 25, một chương trình nhỏ có thể viết gọn thành `void ma
 Chia số nguyên `1 / 0` ném exception, còn `1.0 / 0` cho ra `Infinity` và `0.0 / 0` cho ra `NaN`. Số thực tuân theo chuẩn IEEE 754 (chuẩn chung về số dấu phẩy động) nên không ném lỗi.
 :::
 
-## Bài tập
+:::pitfall[`1/3` trong Java bằng 0, nên `4 * (1 - 1/3 + 1/5 - …)` ra 4]{level=junior}
+Gõ chuỗi Leibniz bằng literal số nguyên, `4 * (1 - 1/3 + 1/5 - 1/7 + 1/9 - 1/11 + 1/13)` in ra `4`. Chia hai `int` là chia nguyên, nên `1/3`, `1/5`… đều bằng 0, và compiler không cảnh báo gì. Chỉ cần một vế là số thực (`1.0 / 3` hoặc `1 / 3.0`) thì mới là chia số thực.
 
-Code đã chạy thử trên JDK 21.
+Lỗi y hệt hay gặp khi tính phần trăm: `done / total * 100` với hai `int` gần như luôn ra 0; viết `done * 100.0 / total`.
+:::
+::::
 
-### Nhóm 1: chỉ dùng lệnh in và biểu thức
-
-Đề nhóm này yêu cầu **không khai báo biến, không dùng vòng lặp**, chỉ in kết quả của biểu thức.
+::::deep[Bài luyện cơ bản 1.1–1.3: lệnh in, chữ JAVA cỡ lớn, text block và printf]
+Nhóm bài này yêu cầu **không khai báo biến, không dùng vòng lặp**, chỉ in kết quả của biểu thức. Code đã chạy thử trên JDK 21.
 
 **1.1. In ba dòng chào mừng** (về Java, về khoa học máy tính, về lập trình): ba lệnh `System.out.println`.
 
@@ -175,7 +237,6 @@ Code đã chạy thử trên JDK 21.
 
 **1.3. In bảng `a`, `a^2`, `a^3` với a = 1, 2, 3, 4.**
 
-::::deep[Lời giải 1.2–1.3: chữ JAVA cỡ lớn, text block và printf]
 ```java
 System.out.println("   J    A     V     V    A");
 System.out.println("   J   A A     V   V    A A");
@@ -226,13 +287,13 @@ a     a^2   a^3
 `%-6d` nghĩa là căn trái trong 6 ô; để `printf` canh cột thay vì đếm dấu cách bằng tay. Đề cấm biến và vòng lặp nên phải lặp lại 4 lệnh; ngoài đời sẽ viết `for (int a = 1; a <= 4; a++)` với một lệnh `printf`. Không dùng `Math.pow(a, 2)` cho số nguyên: nó trả về `double` (in ra `4.0`) và chậm hơn phép nhân.
 ::::
 
+::::deep[Bài luyện cơ bản 1.4–1.6: Math.PI, chuỗi Leibniz và công thức Gauss]
 **1.4–1.5. Chu vi và diện tích hình tròn (r = 5,5 cm) và hình chữ nhật (4,5 × 7,9 cm).**
 
 **1.6. In kết quả của bốn biểu thức:** (a) `(9,5 × 4,5 − 2,5 × 3) / (45,5 − 3,5)`, (b) `1 + 2 + … + 9`, (c) `1 + 2 + … + 1 000 000`, (d) `4 × (1 − 1/3 + 1/5 − 1/7 + 1/9 − 1/11 + 1/13)`.
 
 Hai bài này gặp đủ ba bẫy số: `4.5 * 7.9` in ra `35.550000000000004`, (d) gõ bằng số nguyên thì ra `4`, và (c) tính bằng `int` thì ra số âm.
 
-::::deep[Lời giải 1.4–1.6: Math.PI, chuỗi Leibniz và công thức Gauss]
 ```java
 System.out.println("Chu vi tròn: " + 2 * Math.PI * 5.5);        // 34.557...
 System.out.println("Diện tích tròn: " + Math.PI * 5.5 * 5.5);   // 95.033...
@@ -263,19 +324,13 @@ System.out.println(1_000_000 * (1_000_000 + 1) / 2);   // -363189984 do tràn in
 Đây là bài học về **tràn số** (overflow: kết quả vượt giới hạn của kiểu): nhân hai `int` cho ra `int`, và kết quả bị quay vòng mà không báo lỗi gì. Chỉ cần một toán hạng là `long` thì cả phép tính được làm bằng `long`.
 ::::
 
-:::pitfall[`1/3` trong Java bằng 0, nên `4 * (1 - 1/3 + 1/5 - …)` ra 4]{level=junior}
-Gõ chuỗi Leibniz bằng literal số nguyên, `4 * (1 - 1/3 + 1/5 - 1/7 + 1/9 - 1/11 + 1/13)` in ra `4`. Chia hai `int` là chia nguyên, nên `1/3`, `1/5`… đều bằng 0, và compiler không cảnh báo gì. Chỉ cần một vế là số thực (`1.0 / 3` hoặc `1 / 3.0`) thì mới là chia số thực.
-
-Lỗi y hệt hay gặp khi tính phần trăm: `done / total * 100` với hai `int` gần như luôn ra 0; viết `done * 100.0 / total`.
-:::
-
+::::deep[Bài luyện cơ bản 1.7–1.10: đổi đơn vị, dự báo dân số, quy tắc Cramer]
 **1.7. Vận động viên chạy 14 km trong 45 phút 30 giây, tính tốc độ theo dặm/giờ (1 dặm = 1,6 km).**
 
 **1.8. Chạy 24 dặm trong 1 giờ 40 phút 35 giây, tính km/giờ.**
 
 **1.9. Dự báo dân số 5 năm tới.** Giả định cứ 7 giây có một ca sinh, 13 giây có một người mất, 45 giây có một người nhập cư; dân số hiện tại 312 032 486; một năm 365 ngày.
 
-::::deep[Lời giải 1.7–1.9: đổi đơn vị tốc độ và dự báo dân số]
 ```java
 System.out.println((14 / 1.6) / ((45 * 60 + 30) / 3600.0)); // 1.7: ≈ 11.54 mph
 System.out.println((24 * 1.6) / ((1 * 3600 + 40 * 60 + 35) / 3600.0)); // 1.8: ≈ 22.91 km/h
@@ -291,7 +346,6 @@ System.out.println(312_032_486L + 31_536_000L * 2 / 7 - 31_536_000L * 2 / 13 + 3
 ```
 
 Mỗi năm tính từ *tổng số giây*. Nếu lấy kết quả một năm rồi nhân 5 thì sai số do chia nguyên sẽ cộng dồn.
-::::
 
 **1.10. Giải hệ 2×2 bằng quy tắc Cramer.** Với hệ `ax + by = e`, `cx + dy = f`, khi `ad − bc ≠ 0` thì `x = (ed − bf)/(ad − bc)` và `y = (af − ec)/(ad − bc)`. Đề cho hệ:
 
@@ -300,7 +354,6 @@ Mỗi năm tính từ *tổng số giây*. Nếu lấy kết quả một năm r�
 2.1x + 0.55y = 5.9
 ```
 
-::::deep[Lời giải 1.10: thay số, kiểm tra ngược và cách senior làm]
 Tức là a = 3,4, b = 50,2, c = 2,1, d = 0,55, e = 44,5, f = 5,9. Định thức `ad − bc = 1,87 − 105,42 = −103,55` khác 0 nên hệ có đúng một nghiệm. Thay số vào công thức:
 
 ```java
@@ -324,14 +377,96 @@ Senior sẽ làm thêm:
 - Với hệ lớn hơn thì dùng khử Gauss hoặc thư viện (Apache Commons Math), vì quy tắc Cramer phải tính n + 1 định thức, quá tốn khi n lớn.
 ::::
 
+## 5. Làm việc với AI
+
+**Ý chính:** AI sửa lỗi biên dịch rất giỏi, nhưng hay "sửa" lỗi runtime bằng cách giấu nó và không tự thấy lỗi logic; phần đó là việc của bạn.
+
+**Giao cho AI:** giải thích một thông báo lỗi lạ, sinh các trường hợp biên cho test (0, âm, `Integer.MAX_VALUE`, danh sách rỗng), viết lại dãy `println` thành `printf` hoặc text block.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Mọi phép `/` giữa hai số nguyên là cố ý; tỉ lệ, trung bình có một vế số thực.
+- [ ] Phép nhân, cộng dồn tiền hoặc số lượng dùng `long` hoặc `Math.*Exact`.
+- [ ] Không so hai `double` bằng `==`; tiền không nằm trong `double`.
+- [ ] Không có `try/catch` mới chỉ để chặn exception mà không xử lý gì (`return 0`, `return null`).
+- [ ] Có test cho trường hợp biên: mẫu số 0, danh sách rỗng, số rất lớn.
+- [ ] Code chạy được bằng `javac` + `java` (hoặc `mvn test`), không chỉ "trông đúng".
+
+**Prompt mẫu:**
+
+```text
+Đây là thông báo lỗi và file Java liên quan.
+1. Giải thích dòng đầu của lỗi bằng một câu, và chỉ ra dòng code gây lỗi.
+2. Đây là lỗi biên dịch, runtime hay logic? Vì sao.
+3. Đề xuất cách sửa gốc, không bọc try/catch để giấu lỗi.
+4. Viết một test JUnit thất bại với code hiện tại và qua với bản sửa.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện đọc lỗi và duyệt bản sửa của AI, không luyện gõ lệnh in.
+
+### Bài 1: Đọc lỗi biên dịch
+
+Bạn đổi tên file cho "đúng chuẩn chữ thường" và AI đồng ý. `javac greeting.java` báo:
+
+```text
+greeting.java:1: error: class Greeting is public, should be declared in a file named Greeting.java
+public class Greeting {
+       ^
+1 error
+```
+
+Nêu nguyên nhân, hai cách sửa, và vì sao AI có thể đã bỏ sót quy tắc này.
+
+::::deep[Lời giải Bài 1]
+Quy tắc: class `public` phải nằm trong file trùng tên, kể cả hoa thường. Sửa: đổi tên file về `Greeting.java` (đúng chuẩn Java), hoặc bỏ `public` khỏi class nếu đây chỉ là file thử. Trên macOS và Windows hệ thống file thường không phân biệt hoa thường nên đổi tên có thể "trông như chạy được" ở máy này rồi hỏng trên Linux CI. AI chỉ thấy nội dung file, không thấy tên file, nên dễ bỏ sót. Đọc dòng `error:` trước, phần còn lại chỉ là vị trí.
+::::
+
+### Bài 2: Duyệt bản sửa lỗi runtime của AI
+
+Báo cáo đêm qua dừng với:
+
+```text
+Exception in thread "main" java.lang.ArithmeticException: / by zero
+	at Progress.average(Progress.java:11)
+	at Progress.main(Progress.java:18)
+```
+
+AI đề xuất bọc `average` trong `try { ... } catch (ArithmeticException e) { return 0; }` và mô tả "đã xử lý triệt để". Bạn có duyệt không?
+
+::::deep[Lời giải Bài 2]
+Không. Frame đầu tiên trong code của bạn là `Progress.average` dòng 11: `sum / scores.length` với mảng rỗng. Bản sửa của AI biến lỗi runtime (có stack trace) thành lỗi logic (im lặng): học viên chưa có điểm hiện trung bình 0, trông như bị điểm kém. Sửa gốc: quyết định nghiệp vụ cho trường hợp rỗng (trả `OptionalDouble`, hoặc hiện "chưa có điểm"), viết test với mảng rỗng, và nếu cần số thực thì `(double) sum / scores.length`. Chạy thử trên JDK 21 cho đúng thông báo trên.
+::::
+
+### Bài 3: Chọn trong ba bản sửa của AI
+
+Hàm `percent(int done, int total)` trả `0.0` với `37, 40`. AI đưa ba bản; chọn và loại có lý do:
+
+```java
+return (double) (done / total) * 100;   // A
+return done * 100.0 / total;            // B
+return done / total * 100.0;            // C
+```
+
+::::deep[Lời giải Bài 3]
+Chọn **B**: `done * 100.0` là số thực ngay từ đầu, `37, 40` ra `92.5` (đã chạy trên JDK 21). **A** ép kiểu *sau* khi chia nguyên xong: `(double) 0 * 100` vẫn là `0.0`, đây là lỗi tinh vi vì có chữ `double` trông như đã sửa. **C** cũng chia nguyên trước (`37 / 40 == 0`). Test chứng minh: `assertEquals(92.5, percent(37, 40), 1e-9)` đỏ với A và C. Với `total == 0`, B trả `NaN` hoặc `Infinity` thay vì ném lỗi; nên chặn bằng guard clause trước.
+::::
+
 ## Ghi nhớ
 
-- [ ] `main` là `public static void main(String[] args)` vì JVM gọi khi chưa có object.
-- [ ] `javac` nhận file `.java`, `java` nhận tên class; `java Greeting.class` báo lỗi.
-- [ ] Ba loại lỗi; lỗi logic nguy hiểm nhất vì không báo gì.
-- [ ] `7 / 2 == 3`: một vế số thực mới ra số thực.
-- [ ] `1_000_000 * 1_000_001` tràn số: dùng `long` hoặc `Math.multiplyExact`; `1.0 / 0` ra `Infinity`.
+- [ ] Biên dịch bằng `javac`, chạy bằng `java <tên class>` hoặc `java File.java`; biết `void main()` chỉ là cách viết gọn cho chương trình nhỏ từ Java 25.
+- [ ] Phân biệt ba loại lỗi; lỗi logic nguy hiểm nhất vì không báo gì.
+- [ ] Đọc stack trace: dòng đầu, rồi frame đầu tiên trong code của mình.
+- [ ] `7 / 2 == 3`; `1_000_000 * 1_000_001` tràn số: dùng `long` hoặc `Math.multiplyExact`; `1.0 / 0` ra `Infinity`.
 - [ ] Không so hai `double` bằng `==`, so bằng ngưỡng.
+- [ ] Từ chối bản sửa của AI giấu exception bằng `catch` trả giá trị mặc định.
+
+## Tham khảo
+
+- [JEP 330: Launch Single-File Source-Code Programs](https://openjdk.org/jeps/330) (Java 11)
+- [JEP 458: Launch Multi-File Source-Code Programs](https://openjdk.org/jeps/458) (Java 22)
+- [JEP 512: Compact Source Files and Instance Main Methods](https://openjdk.org/jeps/512) (Java 25)
 
 ## Từ vựng tiếng Anh
 
@@ -345,3 +480,4 @@ Senior sẽ làm thêm:
 | integer overflow | /ˈoʊvərfloʊ/ | tràn số nguyên | "The sum overflowed int, so I switched the accumulator to long." |
 | entry point | /ˈentri pɔɪnt/ | điểm bắt đầu chương trình | "main is the entry point the JVM calls first." |
 | format specifier | /ˈfɔːrmæt ˈspesɪfaɪər/ | ký hiệu định dạng trong printf | "%-6d is a format specifier for a left-aligned integer six characters wide." |
+| stack trace | /stæk treɪs/ | vết ngăn xếp lời gọi | "I read the first frame of the stack trace that belongs to our code." |

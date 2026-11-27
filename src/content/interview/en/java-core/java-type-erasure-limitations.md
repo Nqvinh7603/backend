@@ -4,13 +4,13 @@ level: mid
 access: free
 order: 1060
 tags: [generics, type-erasure]
-posts: [generics-type-erasure]
+posts: [generics-trong-java]
 related: [jackson-generic-type-reference, generics-wildcards-pecs]
 ---
 
 ## Short answer
 
-Type erasure is how Java implements generics: the compiler checks types, then erases the type arguments, replaces `T` with its bound (usually `Object`) and inserts casts at use sites. At runtime `List<String>` and `List<Integer>` are the same `List` class. Consequences: no `List<int>`, no `new T()`, no `new T[]`, no `instanceof List<String>`, and no overloads that differ only by type argument.
+Type erasure is how Java implements generics: the compiler checks types, then erases the type arguments, replaces `T` with its bound (usually `Object`) and inserts casts at use sites. At runtime `List<String>` and `List<Integer>` are the same `List` class. Consequences: no `List<int>`, no `new T()`, no `new T[]`, no `obj instanceof List<String>` when `obj` is an `Object`, and no overloads that differ only by type argument.
 
 ## Deep dive
 
@@ -21,7 +21,7 @@ Erasure was chosen for backward compatibility with pre-Java 5 bytecode and libra
 | `List<int>` | `T` erases to `Object`; a primitive is not an `Object` | `Integer` (autoboxing), or `IntStream`, `int[]` |
 | `new T()` | runtime doesn't know `T` | pass a `Supplier<T>` or `Class<T>` |
 | `new T[n]` | arrays need a concrete runtime type | `(T[]) Array.newInstance(clazz, n)` or use `List<T>` |
-| `instanceof List<String>` | no information | only `instanceof List<?>` |
+| `obj instanceof List<String>` (with `obj` an `Object`) | no information | `instanceof List<?>`; since Java 16 it's allowed only when the static type is already `Collection<String>` or `List<String>` |
 | `catch (MyEx<T> e)` | generic exceptions aren't allowed | — |
 
 ```java
@@ -42,5 +42,5 @@ A raw type (`List` with no argument) turns off type checks, leaving only uncheck
 
 - Follow-up: "Then how do Jackson/Spring know generic types?" → the signatures of fields, methods and superclasses are kept in the class file (`getGenericType()`).
 - Bonus points: contrast with C#'s reified generics and mention Project Valhalla's work towards generics over primitives.
-- `@SafeVarargs` is only allowed on `static`, `final` or `private` methods.
+- `@SafeVarargs` is only allowed on constructors and on `static`, `final` or `private` methods (`private` since Java 9).
 - **Common misconception:** "all generic information is lost". Only the runtime type of objects is lost; declarations in the class file remain.

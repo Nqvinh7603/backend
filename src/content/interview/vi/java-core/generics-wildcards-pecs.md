@@ -4,7 +4,7 @@ level: mid
 access: free
 order: 1050
 tags: [generics, wildcard, pecs]
-posts: [generics-wildcard-va-pecs, generics-trong-java]
+posts: [generics-trong-java]
 related: [java-generics-purpose-and-generic-methods, java-type-erasure-limitations]
 ---
 

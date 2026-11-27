@@ -37,7 +37,7 @@ Type parameter chỉ nhận kiểu tham chiếu. `<T> void print(T[] arr)` khôn
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
-- Nối tiếp hay gặp: "Generics tồn tại lúc runtime không?" → không, do type erasure.
+- Nối tiếp hay gặp: "Generics tồn tại lúc runtime không?" → object không giữ type argument (type erasure), nhưng khai báo trong class file thì còn; reflection và `TypeReference` của Jackson đọc từ đó.
 - Diamond `<>` chỉ suy luận được khi có kiểu đích; `var x = new ArrayList<>()` cho `ArrayList<Object>`, hãy ghi rõ `new ArrayList<String>()` khi dùng `var`.
 - Ghi điểm: nhắc bounded type (`<T extends Number>`) để gọi được method của bound.
 - **Hiểu lầm thường gặp:** generics làm code chạy nhanh hơn. Thực tế bytecode gần như giống hệt, chỉ có thêm cast do compiler chèn; lợi ích là an toàn kiểu.

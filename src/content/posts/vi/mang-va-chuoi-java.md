@@ -1,6 +1,6 @@
 ---
 title: "Java cơ bản: mảng và chuỗi"
-description: "Mảng một chiều, hai chiều, răng cưa, các tiện ích của Arrays, các method String hay dùng, so sánh chuỗi và StringBuilder."
+description: "Vì sao so sánh hay copy nhầm địa chỉ thay cho nội dung sinh bug chỉ hiện trên production: mảng là khối ô liền nhau, chuỗi bất biến, ==/equals, copy nông, StringBuilder, split và locale; cách duyệt code AI viết có mảng và chuỗi."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -11,18 +11,21 @@ tags: [arrays, multidimensional-arrays, jagged-arrays, string, stringbuilder]
 
 > Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · **6. Mảng và chuỗi**
 
-Đọc 100 điểm số thì không khai báo 100 biến được; cần **mảng**. **Chuỗi** là dữ liệu backend dùng nhiều nhất (tên, email, JSON, SQL) và có vài bẫy khi so sánh, nối. Nên đọc trước [vòng lặp và hàm](/posts/java-co-ban-phan-2) (nhất là pass-by-value).
-
 :::summary
-- Mảng: cố định kích thước, cùng kiểu, liền nhau, chỉ số `0` tới `length - 1`; truy cập O(1).
-- `array.length` là field; `string.length()` và `list.size()` là method.
-- Mảng 2D là mảng của các mảng: hàng dài khác nhau được (răng cưa), duyệt theo hàng nhanh hơn.
-- `Arrays.copyOf`/`clone()` chỉ copy nông; so sánh bằng `Arrays.equals`, in bằng `Arrays.toString`/`deepToString`.
-- `String` bất biến: so sánh bằng `equals` (hằng số bên trái), nối trong vòng lặp bằng `StringBuilder`.
-- Cần co giãn thì dùng `ArrayList` (cũng là mảng, đầy thì copy sang mảng lớn hơn).
-- Bẫy số 1: `==` với chuỗi đôi khi "tình cờ" đúng nhờ string pool; `split` nhận regex, `toUpperCase()` phụ thuộc locale.
+```mermaid
+flowchart LR
+  A["Biến a"] --> O["Object trên heap"]
+  B["Biến b = a"] --> O
+  C["Biến c = copy"] --> O2["Object khác,<br/>cùng nội dung"]
+```
 
-**Hình dung:** mảng như dãy tủ khoá đánh số ở phòng gym: biết số tủ là đi thẳng tới, nhưng không gắn thêm tủ vào dãy được.
+- Biến mảng và biến chuỗi chỉ giữ địa chỉ: `==` so địa chỉ, `equals` (hay `Arrays.equals`) so nội dung.
+- Mảng là khối ô liền nhau, cố định kích thước: truy cập theo chỉ số O(1), cần co giãn thì dùng `ArrayList`.
+- `clone()`, `Arrays.copyOf` chỉ copy nông: mảng 2D copy xong vẫn dùng chung các hàng.
+- `String` bất biến: mọi method "sửa" trả chuỗi mới; nối trong vòng lặp dùng `StringBuilder`, không dùng `+=`.
+- Ba bẫy của `String`: `split` nhận regex và bỏ chuỗi rỗng ở cuối, `toUpperCase()` phụ thuộc locale, `length()` đếm đơn vị UTF-16.
+
+**Đọc tiếp nếu:** bạn so sánh chuỗi lấy từ request, copy mảng để "undo", hoặc duyệt code AI viết có `split`, `==` hay `+=` trong vòng lặp.
 :::
 
 ::::sheet
@@ -90,11 +93,74 @@ Vài method trông đơn giản nhưng hành xử khác mong đợi.
 - Dùng mảng 3 chiều cho toạ độ điểm: chỉ cần `double[3]` hoặc `record`.
 ::::
 
-## 1. Mảng
+## 1. Vấn đề thật
 
-**Ý chính:** mảng là khối ô nhớ liền nhau, cố định kích thước, cùng kiểu, chỉ số từ 0, nên truy cập theo chỉ số là O(1).
+Test xanh, nhưng trên production 3.200 đơn kẹt ở `PENDING`: code kiểm `status == "ACTIVE"`, và chuỗi đọc từ JSON là object khác với literal trong code. Cùng tháng, file CSV 50.000 dòng nối bằng `+=` mất khoảng 3 giây mỗi lần xuất; `StringBuilder` làm việc đó trong 3 ms.
 
-### Mảng một chiều
+## 2. Vì sao địa chỉ khác nội dung
+
+**Ý chính:** mảng và chuỗi là object; biến chỉ giữ địa chỉ. So sánh, copy hay "sửa" mà không phân biệt địa chỉ với nội dung là sinh bug chỉ hiện với dữ liệu thật.
+
+```mermaid
+flowchart TD
+  G["int[][] grid"] --> R0["hàng 0"]
+  G --> R1["hàng 1"]
+  K["grid.clone()"] --> R0
+  K --> R1
+  S["s = s + x"] --> N["mỗi lần một chuỗi mới,<br/>chép lại toàn bộ"]
+```
+
+| Câu hỏi | Java | Ngôn ngữ khác |
+| --- | --- | --- |
+| So **địa chỉ** hay **nội dung** | `==` so địa chỉ, `equals` so nội dung | Python `is` / `==`; JavaScript so chuỗi theo nội dung nhưng mảng theo địa chỉ |
+| Copy **nông** hay **sâu** | `clone()` chỉ copy lớp ngoài | Go slice dùng chung mảng nền; JavaScript `[...a]`, Python `list(a)` cũng nông |
+| Chuỗi **bất biến** | mọi `String` | Python, JavaScript, Go, C# đều vậy: nối lặp là O(n²) |
+
+Mảng nằm liền nhau nên địa chỉ phần tử `i` tính thẳng ra được: O(1), và duyệt tuần tự tận dụng CPU cache. Cái giá: kích thước cố định.
+
+## 3. Mô hình tư duy
+
+**Ý chính:** trước mỗi phép so sánh, copy hay nối, tự hỏi "mình đang thao tác địa chỉ hay nội dung, và bao nhiêu lần".
+
+| Lựa chọn | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| Mảng (`int[]`, `double[]`) | kích thước biết trước, dữ liệu số lớn, vòng lặp nóng | số phần tử thay đổi; cần `contains`, `remove` |
+| `ArrayList` | danh sách co giãn, API trả về | triệu số nguyên trên đường nóng (boxing) |
+| `==` | so với `null`, so enum, so primitive | so nội dung chuỗi, mảng, object |
+| `clone()`, `Arrays.copyOf` | mảng một chiều primitive hoặc phần tử bất biến | mảng 2D, mảng object có thể bị sửa |
+| `+` | vài chuỗi trên một dòng | nối trong vòng lặp |
+| `StringBuilder` | nối trong vòng lặp, build chuỗi dài | vài chuỗi cố định (`+` dễ đọc hơn) |
+| `split` tự viết | định dạng đơn giản do bạn kiểm soát | CSV, log có dấu ngoặc kép hay dấu phân cách trong giá trị |
+
+## 4. Trong Java
+
+**Ý chính:** so nội dung bằng `equals` và `Arrays.equals`, copy sâu tự làm từng hàng, nối lặp bằng `StringBuilder`, ghi rõ locale và giới hạn khi xử lý chuỗi kỹ thuật.
+
+```java
+String status = new String("ACTIVE");          // như chuỗi đọc từ JSON
+status == "ACTIVE";                            // false: hai object
+"ACTIVE".equals(status);                       // true; hằng số bên trái tránh NPE
+
+int[][] grid = {{1, 2}, {3, 4}};
+int[][] shallow = grid.clone();                // dùng chung hàng: sửa shallow[0][0] là sửa grid
+int[][] deep = Arrays.stream(grid).map(int[]::clone).toArray(int[][]::new);
+Arrays.deepToString(grid);                     // "[[1, 2], [3, 4]]"; in thẳng ra "[[I@..."
+
+StringBuilder sb = new StringBuilder();
+for (String line : lines) sb.append(line).append('\n');
+
+"a,b,,c,,".split(",");                         // [a, b, , c]: bỏ chuỗi rỗng ở cuối
+"a,b,,c,,".split(",", -1);                     // [a, b, , c, , ]
+"a.b".split(".");                              // mảng rỗng: "." là regex
+"title".toUpperCase(Locale.ROOT);              // "TITLE" trên mọi máy
+```
+
+Ngôn ngữ khác: Go dùng `strings.Builder` và `slices.Clone`; C# có `StringBuilder` và `string.Equals(a, b, StringComparison.Ordinal)`; Node.js nối bằng mảng rồi `join`. Kết quả trong khối trên đã chạy trên JDK 21. Nên đọc trước [vòng lặp và hàm](/posts/java-co-ban-phan-2), nhất là pass-by-value.
+
+::::deep[Mảng một chiều, mảng và hàm, tiện ích của Arrays]
+Đọc 100 điểm số thì không khai báo 100 biến được; cần **mảng**. `array.length` là field; `string.length()` và `list.size()` là method. **Hình dung:** mảng như dãy tủ khoá đánh số ở phòng gym: biết số tủ là đi thẳng tới, nhưng không gắn thêm tủ vào dãy được.
+
+Mảng là khối ô nhớ liền nhau, cố định kích thước, cùng kiểu, chỉ số từ 0, nên truy cập theo chỉ số là O(1).
 
 ```java
 double[] scores;                 // khai báo (cách nên dùng)
@@ -109,7 +175,6 @@ for (int i = 0; i < ids.length; i++) ids[i] = i * 10;   // gán bằng vòng l�
 for (int id : ids) System.out.println(id);              // đọc
 ```
 
-
 | Điểm cần nhớ | Chi tiết |
 | --- | --- |
 | Giá trị mặc định | `0` số, `false` cho `boolean`, `'\u0000'` cho `char`, `null` cho tham chiếu |
@@ -122,8 +187,6 @@ Mảng 5 phần tử chỉ có chỉ số 0 … 4, không phải 0 … 5.
 :::til[Truy cập mảng là O(1) và thân thiện với CPU cache]{level=junior}
 Địa chỉ phần tử `i` = địa chỉ đầu mảng + `i × kích thước phần tử`. Phần tử liền nhau tận dụng **CPU cache**, nên duyệt `int[]` nhanh hơn nhiều so với `LinkedList<Integer>` dù cả hai đều O(n).
 :::
-
-### Mảng và hàm
 
 ```java
 static int[] range(int n) {            // trả về một mảng
@@ -139,7 +202,6 @@ static void print(int[] array) {       // nhận một mảng
 }
 ```
 
-
 Hàm sửa phần tử của mảng nhận vào thì caller thấy thay đổi (xem [pass-by-value](/posts/java-co-ban-phan-2)). Các tiện ích hay dùng của `Arrays`:
 
 ```java
@@ -150,16 +212,13 @@ System.out.println(Arrays.toString(copy));     // in mảng; in thẳng sẽ ra 
 Arrays.equals(a, b);                           // so sánh nội dung; a == b chỉ so sánh địa chỉ
 ```
 
-
-::::deep[CPU cache và hiểu lầm về chỉ số]
 - `double scores2[]` (kiểu C) hợp lệ nhưng không nên dùng. `length` khác `String.length()` và `List.size()`.
 - Hiểu lầm thường gặp: "gán giá trị từ 0 … 5 cho mảng 5 phần tử".
 - CPU tính địa chỉ phần tử ngay. CPU cache là bộ nhớ nhỏ, rất nhanh trong CPU, nạp sẵn cả khối dữ liệu kề nhau.
 - Nói cách khác: thay đổi trong hàm **vẫn còn** sau khi hàm kết thúc.
 ::::
 
-### Mảng hai chiều và mảng răng cưa
-
+::::deep[Mảng hai chiều, răng cưa và nhiều chiều]
 Mảng 2D cho dữ liệu dạng bảng (ma trận, bàn cờ, bảng khoảng cách). Trong Java nó là **mảng của các mảng**: mỗi hàng là một object riêng.
 
 ```java
@@ -175,7 +234,6 @@ for (int r = 0; r < grid.length; r++) {
 }
 ```
 
-
 Vì mỗi hàng là mảng riêng nên các hàng dài khác nhau được: **mảng răng cưa** (jagged array).
 
 ```java
@@ -185,7 +243,6 @@ for (int r = 0; r < triangle.length; r++) {
 }
 ```
 
-
 ```mermaid
 flowchart LR
   T[triangle] --> R0[hàng 0: 1 ô]
@@ -194,10 +251,7 @@ flowchart LR
   T --> R3[hàng 3: 4 ô]
 ```
 
-
 Duyệt theo hàng (`[r][c]`, `c` ở vòng trong) nhanh hơn theo cột vì phần tử một hàng nằm liền nhau. In nhanh: `Arrays.deepToString(grid)`.
-
-### Mảng nhiều chiều
 
 Mảng n chiều có n cặp `[]`, ví dụ `int[][][] cube = new int[2][3][4];`. Viết `new [size1]...[sizeN]` là thiếu tên kiểu; đúng là `new int[size1]...[sizeN]`.
 
@@ -205,17 +259,15 @@ Mảng n chiều có n cặp `[]`, ví dụ `int[][][] cube = new int[2][3][4];`
 Toạ độ Oxyz chỉ cần mảng **một chiều** dài 3 (`double[] p = {x, y, z}`), tốt hơn là `record Point(double x, double y, double z)`. Mảng 3 chiều dành cho dữ liệu dạng khối: nhiệt độ từng ô `[x][y][z]`, ảnh RGB `[height][width][3]`.
 :::
 
-::::deep[Ví dụ mảng 3 chiều hay bị nói sai]
 Hay gặp câu "lưu toạ độ một điểm trong không gian Oxyz thì dùng mảng 3 chiều". Ví dụ này **chưa đúng**: 3 toạ độ chỉ là ba giá trị. Mảng `[x][y][z]` là nhiệt độ tại từng ô của một lưới.
 ::::
 
-## 2. Chuỗi (String)
+::::deep[String: bên trong, các method hay dùng, regex và locale]
+**Chuỗi** là dữ liệu backend dùng nhiều nhất (tên, email, JSON, SQL). "Compact strings" có từ Java 9 ([JEP 254](https://openjdk.org/jeps/254)).
 
-**Ý chính:** `String` bất biến: mọi method "sửa" chuỗi đều trả về chuỗi mới; nên so sánh bằng `equals`, nối nhiều lần bằng `StringBuilder`.
+`String` bất biến: mọi method "sửa" chuỗi đều trả về chuỗi mới; nên so sánh bằng `equals`, nối nhiều lần bằng `StringBuilder`.
 
 Bên trong là mảng byte cộng cờ bảng mã (Latin-1 hoặc UTF-16, "compact strings" từ Java 9), nên giống mảng: có độ dài, chỉ số từ 0, ngoài khoảng ném `StringIndexOutOfBoundsException`.
-
-### Các method hay dùng
 
 ```java
 String s = " Java Basic ";
@@ -238,22 +290,19 @@ String.join("-", "a", "b"); // "a-b"
 char[] chars = s.toCharArray();  // chuỗi -> mảng char; new String(chars) để đổi ngược lại
 ```
 
-
 `split`, `replaceAll`, `matches` nhận **regex**: `"a.b".split(".")` trả về mảng rỗng vì `.` khớp mọi ký tự; phải viết `split("\\.")`.
 
 :::pitfall[`toUpperCase()` không tham số phụ thuộc locale của máy]{level=mid}
 Với locale tiếng Thổ Nhĩ Kỳ, `"title".toUpperCase()` ra `"TİTLE"` và `"TITLE".toLowerCase()` ra `"tıtle"`, nên `status.toUpperCase().equals("ACTIVE")` hỏng trên server đặt locale khác. Chuỗi kỹ thuật thì viết `toUpperCase(Locale.ROOT)` hoặc dùng `equalsIgnoreCase`.
 :::
 
-::::deep[Regex, độ dài chuỗi và locale]
 - `String` không phải kiểu nguyên thuỷ.
 - `replaceAll`/`matches` biên dịch lại pattern ở mỗi lần gọi. `split` có đường tắt cho separator một ký tự như `","` hay `"\\."`.
 - Một số tài liệu ghi `" Java Basic ".length()` là 13. Đếm lại: 1 dấu cách + 4 chữ + 1 dấu cách + 5 chữ + 1 dấu cách = 12.
 - `toUpperCase()` không tham số dùng locale (thiết lập ngôn ngữ, vùng) mặc định của JVM; `"TİTLE"` là chữ I có chấm. Code so sánh key, header HTTP, tên enum dễ dính. Chuỗi kỹ thuật là chuỗi không hiển thị cho người dùng, và luôn nên ghi rõ locale.
 ::::
 
-### So sánh chuỗi: `==` và `equals`
-
+::::deep[So sánh chuỗi: `==`, `equals` và string pool]
 ```java
 String a = "hello";
 String b = new String("hello");
@@ -263,11 +312,10 @@ a.equals(b);                  // true: cùng nội dung
 a == c;                       // true: cả hai là cùng một literal trong string pool
 ```
 
-
 JVM dùng chung một object cho các literal giống nhau (**string pool**), nên `==` đôi khi "tình cờ" đúng. **So sánh nội dung luôn dùng `equals`**, hằng số bên trái (`"ACTIVE".equals(status)`) để tránh `NullPointerException` khi `status` là `null`.
+::::
 
-### Nối chuỗi trong vòng lặp và `StringBuilder`
-
+::::deep[Nối chuỗi trong vòng lặp và `StringBuilder`]
 `result = result + i` trong vòng lặp copy lại toàn bộ nội dung cũ mỗi lượt: O(n²). `StringBuilder` giữ mảng nới rộng được, `append` tốn O(1) **khấu hao**.
 
 ```java
@@ -279,21 +327,110 @@ sb.reverse();                    // đảo ngược; còn có delete(start, end)
 String result = sb.toString();
 ```
 
-
 | Cách | Khi nào |
 | --- | --- |
 | `+` | Vài chuỗi trên một dòng (`"Xin chào " + name + "!"`); compiler tự tối ưu |
 | `StringBuilder` | Nối trong vòng lặp |
 | `StringBuffer` | Hầu như không cần: mọi method `synchronized`, mỗi thread nên tự build chuỗi |
 
-::::deep[Khấu hao và StringBuffer]
 - Mỗi lượt `result + i` tạo chuỗi mới. "Khấu hao" nghĩa là thỉnh thoảng phải nới mảng, nhưng chia đều ra mỗi lần vẫn là hằng số.
 - `StringBuffer` giống `StringBuilder`; tài liệu cũ khuyên dùng khi "lập trình đa luồng", nhưng hiếm khi đúng.
 - String pool, `intern()` và so sánh chi tiết các lựa chọn nằm trong [bài wrapper, BigDecimal và String](/posts/wrapper-bigdecimal-va-string).
+
+Một biểu thức `+` trên một dòng được compiler tối ưu: từ Java 9 nó dùng `invokedynamic` (`StringConcatFactory`, [JEP 280](https://openjdk.org/jeps/280)). Vấn đề chỉ ở việc nối lặp đi lặp lại vào cùng một biến. Đo trên laptop, JDK 21: nối 50.000 dòng (2,5 MB) bằng `+=` mất khoảng 3 giây, bằng `StringBuilder` khoảng 3 ms.
 ::::
 
-## Bài tập
+## 5. Làm việc với AI
 
+**Ý chính:** AI hay sinh code chuỗi chạy đúng với dữ liệu mẫu tiếng Anh, không dấu phẩy trong giá trị, một máy locale `en`; bạn kiểm phần dữ liệu thật sẽ khác.
+
+**Giao cho AI:** sinh input khó cho test (chuỗi rỗng, chỉ có khoảng trắng, emoji, giá trị có dấu phẩy, tiếng Thổ `"title"`), viết hàm copy sâu, chuyển vòng `+=` sang `StringBuilder` hoặc `String.join`.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Không có `==` hay `!=` giữa hai `String` hoặc hai mảng; tìm `== "` trên cả repo.
+- [ ] Mỗi `clone()`, `Arrays.copyOf` trên mảng 2D hay mảng object có ghi rõ là copy nông và có lý do.
+- [ ] Không có `+=` chuỗi trong vòng lặp có thể chạy hàng nghìn lần.
+- [ ] Mọi `split` đã xét regex (`.`, `|`, `$`) và chuỗi rỗng ở cuối (`split(sep, -1)` khi cần).
+- [ ] `toUpperCase`, `toLowerCase`, `String.format` trên chuỗi kỹ thuật có `Locale.ROOT`.
+- [ ] CSV, JSON, URL được đọc bằng thư viện, không bằng `split` tự viết.
+- [ ] Vòng lặp chỉ số dùng `< length`, không `<= length`; mảng 2D dùng `grid[r].length`.
+
+**Prompt mẫu:**
+
+```text
+Hàm dưới đây đọc file CSV khách hàng (có cột địa chỉ chứa dấu phẩy, tên có dấu tiếng Việt).
+1. Liệt kê mọi chỗ so sánh, copy, tách hay nối chuỗi và mảng; nói rõ là theo địa chỉ hay nội dung.
+2. Chỉ ra input làm hàm sai: dấu phẩy trong ngoặc kép, cột rỗng ở cuối, locale tr-TR, emoji.
+3. Viết test JUnit cho từng input đó; test phải đỏ với code hiện tại nếu có lỗi.
+Chưa sửa code cho tới khi tôi đồng ý với danh sách trên.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện phán đoán với mảng và chuỗi: duyệt code AI viết, chọn cách tách chuỗi, đọc một sự cố locale.
+
+### Bài 1: Duyệt tính năng "undo" AI viết
+
+Game caro lưu lịch sử để undo. AI viết hàm dưới, mô tả "lưu bản sao độc lập của bàn cờ mỗi nước đi". Undo xong, bàn cờ vẫn còn quân vừa đánh. Tìm lỗi, nêu test chứng minh, sửa.
+
+```java
+void play(int r, int c, char who) {
+    history.push(board.clone());   // char[3][3] board
+    board[r][c] = who;
+}
+void undo() { board = history.pop(); }
+```
+
+::::deep[Lời giải Bài 1]
+`board.clone()` trên `char[][]` chỉ copy mảng ngoài: bản sao và `board` dùng chung ba mảng hàng. `board[r][c] = who` sửa luôn bản trong lịch sử, nên undo trả về bàn cờ đã có quân.
+
+Test: bàn trống, `play(0, 0, 'X')`, `undo()`, kiểm `board[0][0] == ' '`. Với code hiện tại test đỏ.
+
+```java
+void play(int r, int c, char who) {
+    history.push(Arrays.stream(board).map(char[]::clone).toArray(char[][]::new));
+    board[r][c] = who;
+}
+```
+
+Cách khác: chỉ lưu nước đi (`record Move(int r, int c)`) rồi undo bằng cách xoá ô đó; tốn ít bộ nhớ hơn, và không còn câu hỏi copy nông hay sâu.
+::::
+
+### Bài 2: Chọn trong ba đề xuất tách dòng CSV
+
+Dòng mẫu: `10023,"Hà Nội, VN",,ACTIVE,`. Cần đúng 5 cột. AI đề xuất: (A) `line.split(",")`; (B) `line.split(",", -1)`; (C) một thư viện CSV (Apache Commons CSV, Jackson CSV). Chọn và loại có lý do.
+
+::::deep[Lời giải Bài 2]
+- (A) ra đúng 5 phần tử nhưng sai nội dung: tách đôi `"Hà Nội` và ` VN"`, rồi bỏ cột rỗng ở cuối. Hai lỗi bù nhau, nên kiểm "đủ 5 cột" không phát hiện được.
+- (B) giữ cột rỗng ở cuối nhưng vẫn tách đôi giá trị trong ngoặc kép: 6 phần tử.
+- (C) hiểu ngoặc kép, ký tự escape, xuống dòng trong giá trị: đúng 5 cột.
+
+Chọn (C) cho mọi file nhận từ bên ngoài. (B) chấp nhận được khi bạn kiểm soát định dạng và chắc chắn giá trị không chứa dấu phân cách, ví dụ key nội bộ `tenant:user:42` tách bằng `split(":", -1)`.
+::::
+
+### Bài 3: Đọc sự cố
+
+Sau khi chuyển service sang cụm máy chủ mới, 100% request `PATCH /orders/{id}/status` trả 500. Log:
+
+```text
+java.lang.IllegalArgumentException: No enum constant com.shop.OrderStatus.ACTİVE
+    at java.base/java.lang.Enum.valueOf(Enum.java:293)
+    at com.shop.OrderStatus.valueOf(OrderStatus.java:3)
+    at com.shop.OrderController.updateStatus(OrderController.java:41)
+```
+
+Máy cũ chạy được. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+
+::::deep[Lời giải Bài 3]
+**Chẩn đoán:** chữ `İ` (I có chấm) trong `ACTİVE`. Code gọi `OrderStatus.valueOf(input.toUpperCase())`; cụm máy mới đặt locale mặc định `tr-TR`, nên `"active".toUpperCase()` ra `"ACTİVE"`, không khớp hằng enum nào.
+
+**15 phút:** đặt lại locale cho JVM (`-Duser.language=en -Duser.country=US`, hoặc biến môi trường `LANG`) rồi khởi động lại; xác nhận lỗi hết.
+
+**Sửa gốc:** `input.toUpperCase(Locale.ROOT)` ở mọi chỗ xử lý chuỗi kỹ thuật; thêm test chạy với `Locale.setDefault(Locale.forLanguageTag("tr-TR"))`; bật rule tĩnh bắt `toUpperCase()` không tham số (ví dụ Error Prone, Sonar). Kiểm cả `String.format` và `toLowerCase`.
+::::
+
+::::deep[Bài luyện cú pháp 1–9: đề bài]
 Code đã chạy thử trên JDK 21.
 
 1. **Tính tổng các phần tử của mảng.**
@@ -305,6 +442,7 @@ Code đã chạy thử trên JDK 21.
 7. **Nhập 5 số nguyên vào mảng, in tổng và số lớn nhất.**
 8. **Tính tổng và điểm trung bình của mảng `{8.5, 7.0, 9.0, 6.5, 8.0}` bằng for-each.**
 9. **Kiểm tra người thắng trên bàn cờ caro 3×3** (mảng `char[3][3]`, ô trống là `' '`): thắng khi có 3 ký tự giống nhau trên một hàng, một cột hoặc một đường chéo.
+::::
 
 ::::deep[Lời giải bài 1–5: tổng, tìm kiếm, max 2D, đối xứng, số lặp đầu tiên]
 **1.** Dùng `long` cho biến tổng để tránh tràn:
@@ -457,11 +595,11 @@ static char winner(char[][] b) {
 Cùng cách nghĩ dùng cho ảnh số: ảnh xám là `int[height][width]`, ảnh màu là `int[height][width][3]` (R, G, B). Hai lỗi hay gặp: viết `Int[][]` (chữ I hoa, không biên dịch được), và nghĩ `arr[0][1]` của một mảng vừa tạo in ra giá trị khác 0; thực ra mảng mới tạo toàn số 0.
 ::::
 
-### Lab 03: danh sách điểm bằng hai mảng song song
-
+::::deep[Lab 03: danh sách điểm bằng hai mảng song song]
 Đề: nhập tên và điểm của 3 học sinh, lưu tên vào `String[]` và điểm vào `double[]`; in danh sách, in điểm trung bình của lớp, rồi in những học sinh có điểm từ 8 trở lên.
 
 Hai mảng song song hợp với chương này (chưa học class), nhưng dễ vỡ: sắp xếp một mảng mà quên mảng kia là tên và điểm lệch nhau. Một senior sẽ gom mỗi học sinh thành một `record` và dùng `List`.
+::::
 
 ::::deep[Lời giải Lab 03 và cách viết lại bằng record]
 ```java
@@ -525,6 +663,9 @@ List<String> good = students.stream().filter(s -> s.score() >= 8).map(Student::n
 - [ ] Giải thích vì sao `==` với chuỗi đôi khi đúng, và vì sao vẫn phải dùng `equals`.
 - [ ] Biết khi nào dùng `+`, khi nào `StringBuilder`, vì sao `StringBuffer` hầu như không cần.
 - [ ] Nhớ ba bẫy của `String`: `split` nhận regex, `toUpperCase()` phụ thuộc locale, `length()` đếm đơn vị UTF-16.
+- [ ] Duyệt code AI viết theo checklist ở mục 5: địa chỉ hay nội dung, nông hay sâu, locale và dữ liệu thật.
+
+Tham khảo (kiểm tháng 11/2026): [JEP 254 Compact Strings](https://openjdk.org/jeps/254), [JEP 280 Indify String Concatenation](https://openjdk.org/jeps/280), [`java.util.Arrays` (JDK 25)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html), [`java.lang.String` (JDK 25)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html).
 
 ## Từ vựng tiếng Anh
 

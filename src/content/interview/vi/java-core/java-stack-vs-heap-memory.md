@@ -27,7 +27,7 @@ void handle() {
 | Phạm vi | riêng mỗi thread | dùng chung |
 | Chứa | frame, biến cục bộ | object, mảng |
 | Giải phóng | tự động khi return | GC |
-| Kích thước | `-Xss`, mặc định ~512 KB–1 MB | `-Xms`/`-Xmx` |
+| Kích thước | `-Xss`, mặc định 1 MB (Linux/x64) hoặc 2 MB (AArch64) | `-Xms`/`-Xmx` |
 | Lỗi | `StackOverflowError` | `OutOfMemoryError` |
 
 JIT có thể tối ưu bằng escape analysis: object không "thoát" khỏi method có thể được thay bằng các biến scalar, không cấp phát trên heap. Nên mô tả "object nằm trên heap" là mô hình ngữ nghĩa, không phải đảm bảo vật lý.

@@ -32,6 +32,13 @@ const nextConfig: NextConfig = {
       { source: "/review/:path*", destination: "/interview/review/", permanent: true },
       { source: "/en/review", destination: "/en/interview/review/", permanent: true },
       { source: "/en/review/:path*", destination: "/en/interview/review/", permanent: true },
+      // Bài đã gộp: ba bài generics thành một (generics-trong-java).
+      ...["generics-type-erasure", "generics-wildcard-va-pecs"].flatMap((slug) => [
+        { source: `/posts/${slug}`, destination: "/posts/generics-trong-java/", permanent: true },
+        { source: `/posts/${slug}/`, destination: "/posts/generics-trong-java/", permanent: true },
+        { source: `/en/posts/${slug}`, destination: "/en/posts/generics-trong-java/", permanent: true },
+        { source: `/en/posts/${slug}/`, destination: "/en/posts/generics-trong-java/", permanent: true },
+      ]),
     ];
   },
   async rewrites() {

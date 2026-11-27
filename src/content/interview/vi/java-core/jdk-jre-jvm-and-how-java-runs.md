@@ -29,11 +29,11 @@ JVM là máy ảo chạy bytecode; JRE là JVM cộng thư viện chuẩn để 
 - `void`: exit code trả bằng `System.exit(code)`, không qua giá trị trả về.
 - `String[] args`: tham số dòng lệnh.
 
-Có thể overload `main`, nhưng JVM chỉ gọi đúng chữ ký trên. Code có thể chạy trước `main` qua static initializer của class chứa `main`. Java 21+ (preview, chính thức ở Java 25) cho phép `void main()` gọn hơn cho chương trình nhỏ.
+Có thể overload `main`; trước Java 25, launcher chỉ gọi đúng chữ ký trên. Từ Java 25 ([JEP 512](https://openjdk.org/jeps/512), preview từ Java 21) launcher chấp nhận `main` không `public`, không `static`, không tham số: ưu tiên bản có `String[]`, còn nếu `main` không `static` thì nó tạo object bằng constructor không tham số rồi mới gọi. File nguồn còn được bỏ hẳn khai báo class (compact source file: `void main() { IO.println("Hi"); }`). Code có thể chạy trước `main` qua static initializer của class chứa `main`.
 
 ### Chạy thẳng file nguồn
 
-Từ Java 11, `java Hello.java` biên dịch trong bộ nhớ rồi chạy, tiện cho script, thử nhanh. Service production vẫn build bằng Maven/Gradle thành JAR: cần quản lý dependency, test, artifact có version và không tốn thời gian biên dịch mỗi lần khởi động.
+Từ Java 11 ([JEP 330](https://openjdk.org/jeps/330)), `java Hello.java` biên dịch trong bộ nhớ rồi chạy, tiện cho script, thử nhanh; từ Java 22 ([JEP 458](https://openjdk.org/jeps/458)) chương trình đó dùng được cả các file `.java` khác cùng thư mục. Service production vẫn build bằng Maven/Gradle thành JAR: cần quản lý dependency, test, artifact có version và không tốn thời gian biên dịch mỗi lần khởi động.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

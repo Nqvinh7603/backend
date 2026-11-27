@@ -29,7 +29,7 @@ Ba bẫy chính:
 - Unboxing `null` ném `NullPointerException`, hay gặp với `Map.get`, field entity `Integer` từ DB hoặc toán tử ba ngôi trộn `Integer` và `int`.
 - Hiệu năng: không có `List<int>` vì generics chỉ nhận kiểu tham chiếu (type erasure về `Object`). Mỗi `Integer` là một object khoảng 16 byte cộng tham chiếu 4–8 byte, trong khi `int` chỉ 4 byte; vòng lặp `Long sum += i` tạo hàng triệu object rác.
 
-`new Integer(5)` luôn tạo object mới và đã deprecated (for removal) từ Java 9; dùng `Integer.valueOf` để tận dụng cache. Cận trên cache có thể nới bằng `-XX:AutoBoxCacheMax`, nhưng không được dựa vào điều đó.
+`new Integer(5)` luôn tạo object mới; constructor này deprecated từ Java 9 và bị đánh dấu for removal từ Java 16 ([JEP 390](https://openjdk.org/jeps/390)); dùng `Integer.valueOf` để tận dụng cache. Cận trên cache có thể nới bằng `-XX:AutoBoxCacheMax`, nhưng không được dựa vào điều đó.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

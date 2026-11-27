@@ -1,6 +1,6 @@
 ---
 title: "Java basics: loops, methods, the call stack and pass-by-value"
-description: "while, do-while, for, break/continue and labels, methods, the call stack, variable scope and why Java is always pass-by-value."
+description: "Why a method can change the caller's array but reassigning a parameter changes nothing: the call stack, stack frames and pass-by-value in language-neutral terms, then loops, methods and how to review AI-written code for hidden side effects and deep recursion."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -11,16 +11,22 @@ tags: [loops, call-stack, variable-scope, pass-by-value, recursion]
 
 > **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · **5. Loops and methods** · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
-This post covers **doing something many times** (loops) and **splitting code into small reusable pieces** (methods), plus three interview favourites: the call stack, variable scope and why Java is always pass-by-value. Read [operators and branching](/en/posts/toan-tu-va-re-nhanh-java) first; next up is [arrays and strings](/en/posts/mang-va-chuoi-java), and this lays the groundwork for the [data structures](/en/posts/cau-truc-du-lieu) and [algorithms](/en/posts/thuat-toan-co-ban) posts.
-
 :::summary
-- `while` checks first (may run 0 times), `do-while` runs at least once.
-- The #1 trap: `continue` in `for` still runs `i++`; in `while` it skips the increment: an infinite loop.
-- Two nested loops are usually O(n²): n = 10⁵ means 10¹⁰ operations.
-- Each method call pushes a stack frame; recursion too deep throws `StackOverflowError`.
-- Java is **only pass-by-value**: for objects, the reference is copied. Changing contents is visible to the caller; reassigning is not.
+```mermaid
+flowchart LR
+  C["Caller: data"] -->|"copies the reference"| F["New frame: arr"]
+  C --> H[("Object on the heap")]
+  F --> H
+  F -. "arr = new ..." .-> N[("New object")]
+```
 
-**Picture it:** a photocopy of your home address: if they repaint the house you see it; if they scribble a new address on the slip, the house doesn't move.
+- Every method call pushes a stack frame; arguments are **copied** into the parameters in that frame.
+- Java is **strictly pass-by-value**: for objects, the reference is copied, so two variables point at one object.
+- Changing the object's contents shows up for the caller; reassigning the parameter doesn't.
+- Recursion whose depth grows with the input fills the stack (`StackOverflowError`); Java has no tail-call optimization.
+- Loops: `continue` in a `while` can skip the increment; two nested loops are usually O(n²).
+
+**Read on if:** you've seen a "read-only" method change the caller's data, or you're about to review AI-written code with recursion, `while` loops or mutated arguments.
 :::
 
 ::::sheet
@@ -56,7 +62,7 @@ sequenceDiagram
 ```
 
 ### Stack, heap and scope
-Each thread has **its own stack** (about 512 KB – 1 MB, set with `-Xss`); recursion that goes too deep throws `StackOverflowError`. Objects live on the shared **heap**.
+Each thread has **its own stack** (1 MB by default on Linux/x64, 2 MB on AArch64, set with `-Xss`); recursion that goes too deep throws `StackOverflowError`. Objects live on the shared **heap**.
 
 - A local variable lives only inside its `{}` block
 - Two separate `for` loops can both use `i`
@@ -91,12 +97,84 @@ reassign(data);     // still [20, 10]
 - Writing `a * b / gcd(a, b)` can overflow; divide first, then multiply.
 ::::
 
+## 1. The real problem
 
-## 1. Loops
+An invoicing service calls `applyVat(prices)` to print a VAT-inclusive copy, then saves `prices` to the database. The method mutates the input array, so 3,000 invoices store 110,000 instead of 100,000. The same week, `clear(cart)` does `cart = new ArrayList<>()` and the cart still holds 3 items.
 
-**Key idea:** wrap the statements that repeat in a loop instead of copying them; every loop needs a stop condition and a statement that changes it.
+## 2. Why it happens
 
-### while and do-while
+**Key idea:** a call creates a new frame and **copies** each argument's value into it. For an object that value is a reference: caller and callee see one object through two separate variables.
+
+```mermaid
+flowchart LR
+  subgraph main
+    d[data: ref]
+  end
+  subgraph reassign
+    p[arr: copy of ref]
+  end
+  H1[(array 20, 10)]
+  H2[(new array 0, 0)]
+  d --> H1
+  p -. before assignment .-> H1
+  p --> H2
+```
+
+| What the method does | Does the caller see it | Example |
+| --- | --- | --- |
+| Reassigns a primitive parameter | No | `swap(int a, int b)` |
+| Changes the object through the reference | **Yes** | `prices[i] = ...`, `list.sort(...)` |
+| Points the parameter at another object | No | `cart = new ArrayList<>()` |
+| Returns a new value | Only if the caller uses it | `return withVat(prices)` |
+
+Picture it: you hand someone a photocopy of your address. If they repaint the house, you see it; if they edit the address on the paper, your house doesn't move.
+
+This isn't specific to Java: JavaScript and Python ("call by sharing") behave the same; C# and C++ pass a real reference only when you say so with `ref` or `&`.
+
+Each thread's stack has a fixed size (1–2 MB by default), so recursion whose depth grows with the input will overflow it.
+
+## 3. Mental model
+
+**Key idea:** for each parameter, ask "does this method read it, change it in place, or return a new one?" and let the name answer. For each loop or recursion, ask "what guarantees it stops, and after how many steps?".
+
+| Choice | Use when | Don't use when |
+| --- | --- | --- |
+| Mutate the input in place | large data, the name says so (`sortInPlace`), the caller owns the object | the caller still needs the original, the input may be `List.of(...)` |
+| Return a new object | the default for business code | million-element arrays on a measured hot path |
+| Recursion | depth is small and bounded (balanced tree, ~log n) | depth grows with the input, the data may contain cycles |
+| Loop + explicit stack (`ArrayDeque`) | walking a tree or graph as deep as the data says | the recursion is already short and clear |
+| Indexed `for` | you need the position, or walk two arrays together | you just read each element: for-each |
+| Two nested loops | n is small (a few thousand) | n = 10⁵: 10¹⁰ operations, switch to a `HashMap` or sorting |
+
+This is the groundwork for the [data structures](/en/posts/cau-truc-du-lieu) and [algorithms](/en/posts/thuat-toan-co-ban) posts.
+
+## 4. In Java
+
+**Key idea:** three tiny methods prove pass-by-value; the rest is loop, method and scope syntax to look up when you need it.
+
+```java
+static void swap(int a, int b) { int t = a; a = b; b = t; }                       // swaps only the copies
+static void swapFirstTwo(int[] arr) { int t = arr[0]; arr[0] = arr[1]; arr[1] = t; } // changes the shared object
+static void reassign(int[] arr) { arr = new int[]{0, 0}; }                          // changes only the copied reference
+
+int x = 1, y = 2;
+swap(x, y);              // x = 1, y = 2: unchanged
+
+int[] data = {10, 20};
+swapFirstTwo(data);      // data = [20, 10]: changed, both variables point to the same array
+reassign(data);          // data is still [20, 10]
+
+int i = 0;
+while (i < 10) {
+    if (i % 2 == 0) continue;   // BUG: i never increases again, infinite loop
+    i++;
+}
+```
+
+Other languages: Go copies structs, while slices share their backing array; Node.js and Python behave like Java; C# needs `ref`. I ran the code in sections 4 and 6 on JDK 21.
+
+::::deep[Loops: while, do-while, for, for-each and nesting]
+Wrap the statements that repeat in a loop instead of copying them; every loop needs a stop condition and a statement that changes it.
 
 ```java
 // while: checks the condition FIRST, so the body may never run
@@ -117,13 +195,9 @@ do {
 
 Common bugs: **a wrong condition** (`<=` instead of `<`, *off-by-one*) or **a body that never changes the condition** (an infinite loop).
 
-::::deep[do-while and busy-waiting]
 - `do-while` fits the "keep asking until the input is valid" pattern.
 - *Off-by-one*: out by exactly one.
 - An empty body like `while (!ready()) ;` is *busy-waiting*: the CPU spins just to ask "done yet?".
-::::
-
-### for and for-each
 
 ```java
 for (int i = 0; i < 5; i++) {          // init; condition; update
@@ -140,8 +214,6 @@ for (int price : prices) {             // for-each: no index, and you can't reas
 `for` when you need the index; for-each when you just read each element. With a `List`, for-each runs on an `Iterator`: removing inside the loop throws `ConcurrentModificationException`; use `list.removeIf(...)`.
 :::
 
-### Nested loops
-
 ```java
 for (int i = 1; i <= 9; i++) {
     for (int j = 1; j <= i; j++) {
@@ -151,14 +223,10 @@ for (int i = 1; i <= 9; i++) {
 }
 ```
 
-The inner print runs `1 + 2 + … + 9 = 45` times, which is n(n+1)/2: O(n²). Don't nest more than three levels; extract a method or change the algorithm (a `HashMap`, sorting...).
-
-::::deep[Why O(n²) won't finish in time]
-With n = 10⁵, two nested loops mean 10¹⁰ operations, which won't finish in time. The full 9×9 multiplication grid is exercise 3.
+The inner print runs `1 + 2 + … + 9 = 45` times, which is n(n+1)/2: O(n²). Don't nest more than three levels; extract a method or change the algorithm (a `HashMap`, sorting...). With n = 10⁵, two nested loops mean 10¹⁰ operations, which won't finish in time. The full 9×9 multiplication grid is practice exercise 3 below.
 ::::
 
-### break, continue and labels
-
+::::deep[break, continue, labels and two predict-the-output examples]
 ```java
 for (int n : numbers) {
     if (n < 0) continue;     // skip the rest of this iteration
@@ -180,7 +248,6 @@ for (int[] row : grid) {
 | `break outer` | Leaves the loop carrying the *label* (a name written before the loop) `outer` |
 | `continue` | Skips the rest of the current iteration |
 
-::::deep[Two classic examples: predict the output before you run them]
 ```java
 int sum = 0, number = 0;
 while (number < 20) {
@@ -200,23 +267,14 @@ while (number < 20) {
 ```
 
 In the second example, `number++` comes **before** `continue`, so the `while` loop can't get stuck. Move it to the end of the body and you walk straight into the trap below.
-::::
 
 :::pitfall[`continue` in a `while` loop can skip the increment and loop forever]{level=junior}
-After `continue`, `while`/`do-while` jumps straight to the condition, whereas `for` runs `i++` first and then checks. An increment at the end of a `while` body means an infinite loop:
-
-```java
-int i = 0;
-while (i < 10) {
-    if (i % 2 == 0) continue;   // BUG: i never increments again
-    i++;
-}
-```
+After `continue`, `while`/`do-while` jumps straight to the condition, whereas `for` runs `i++` first and then checks. An increment at the end of a `while` body means an infinite loop (see the code at the top of section 4).
 :::
+::::
 
-## 2. Methods
-
-**Key idea:** group code that does **one thing** into a method so it's reusable, readable and testable; in Java every "function" is a **method** because it lives inside a class.
+::::deep[Methods: the parts, signatures, static]
+Group code that does **one thing** into a method so it's reusable, readable and testable; in Java every "function" is a **method** because it lives inside a class.
 
 ```java
 //  modifier  return type  name       parameters
@@ -232,7 +290,6 @@ static void printReceipt(String customer) {   // void: returns nothing
 
 A **signature** is the name plus the parameter types, not the return type: you can't overload two methods that differ only in return type. `static` methods are called through the class name, instance methods on an object ([OOP post](/en/posts/lap-trinh-huong-doi-tuong)).
 
-::::deep[The parts of a method]
 ```java
 public static int max(int num1, int num2) {   // method header
     int result = num1 > num2 ? num1 : num2;    // method body: everything inside {}
@@ -254,9 +311,8 @@ int z = max(x, y);                             // x and y are arguments
 The argument is *copied* into the parameter, which is why Java is pass-by-value.
 ::::
 
-### The call stack and stack frames
-
-**Key idea:** each call pushes a **stack frame** (parameters, local variables, return address) onto the thread's stack and pops it when done: LIFO (last in first out).
+::::deep[The call stack, stack frames and variable scope]
+Each call pushes a **stack frame** (parameters, local variables, return address) onto the thread's stack and pops it when done: LIFO (last in first out).
 
 ```mermaid
 sequenceDiagram
@@ -269,22 +325,16 @@ sequenceDiagram
   total-->>main: return 108.0 [pop frame total]
 ```
 
-Each thread's stack is roughly 512 KB–1 MB (tuned with `-Xss`); recursion that goes too deep throws `StackOverflowError`.
+The stack size per thread is set with `-Xss`; the default depends on the platform. The JDK 25 `java` command reference lists 1024 KB for Linux/x64 and macOS/x64, 2048 KB for Linux/AArch64 and macOS/AArch64, and says Windows depends on virtual memory. The old version of this post said "roughly 512 KB – 1 MB", which no longer holds on AArch64 machines. Recursion that goes too deep throws `StackOverflowError`.
 
-::::deep[Other consequences of the call stack]
 | Consequence | Details |
 | --- | --- |
 | Locals are per thread | They live on the stack, no synchronization needed; objects live on the heap and can be shared |
 | Stack traces | The top line is the most recently pushed frame |
 | Virtual threads (Java 21) | The JVM keeps their stacks on the heap, so you can have millions; the frame model is unchanged |
 | A stack of plates | The last one put on is the first one taken off |
-::::
 
-### Variable scope
-
-**Key idea:** a local variable (parameters included) lives only inside the method or `{}` block that declares it.
-
-A variable declared in `for (int i...)` exists only in that loop; Java **forbids shadowing** a local still in scope. Locals captured by a lambda or an anonymous class must be *effectively final* (assigned exactly once).
+A local variable (parameters included) lives only inside the method or `{}` block that declares it. A variable declared in `for (int i...)` exists only in that loop; Java **forbids shadowing** a local still in scope. Locals captured by a lambda or an anonymous class must be *effectively final* (assigned exactly once).
 
 ```java
 static void demo() {
@@ -294,62 +344,27 @@ static void demo() {
     // for (int i = 0; ...) { }       // ERROR: i already exists in this scope
 }
 ```
+::::
 
-### Java is always pass-by-value
-
-**Key idea:** Java **only passes by value**; for reference types, the copied value is the reference.
-
+::::deep[Pass-by-value: the pitfall and mutating arguments]
 :::pitfall[Java is always pass-by-value, even for objects]{level=junior}
-Primitives: the number is copied; arrays and objects: the **reference** is copied.
-
-```java
-static void swap(int a, int b) { int t = a; a = b; b = t; }       // swaps only the copies
-static void swapFirstTwo(int[] arr) { int t = arr[0]; arr[0] = arr[1]; arr[1] = t; } // mutates the shared object
-static void reassign(int[] arr) { arr = new int[]{0, 0}; }         // changes only the copied reference
-
-int x = 1, y = 2;
-swap(x, y);              // x = 1, y = 2: unchanged
-
-int[] data = {10, 20};
-swapFirstTwo(data);      // data = [20, 10]: changed, both variables point to the same array
-reassign(data);          // data is still [20, 10]
-```
+Primitives: the number is copied; arrays and objects: the **reference** is copied. `swap(x, y)` changes nothing, `swapFirstTwo(data)` changes the array, `reassign(data)` doesn't (code at the top of section 4).
 :::
-
-```mermaid
-flowchart LR
-  subgraph main
-    d[data: ref]
-  end
-  subgraph reassign
-    p[arr: copy of ref]
-  end
-  H1[(array 20, 10)]
-  H2[(new array 0, 0)]
-  d --> H1
-  p -. before assignment .-> H1
-  p --> H2
-```
 
 :::tradeoff[Mutating an argument vs returning a new value]{level=mid}
 A method that quietly mutates an array or list the caller passed in has a *side effect* that breeds bugs: return a new object, or say so in the name (`sortInPlace`).
 :::
 
-::::deep[Proof of pass-by-value]
-With real pass-by-reference, `arr = new int[]{0, 0}` would make the caller's `data` point to the new array; it doesn't, so Java passes by value. *Side effect*: changing state outside the method.
+With real pass-by-reference, `arr = new int[]{0, 0}` would make the caller's `data` point to the new array; it doesn't, so Java passes by value. *Side effect*: changing state outside the method. The Java spec (JLS §15.12.4.5) describes a method call as creating a new frame and assigning the argument values to newly created parameter variables; no step binds a parameter to the caller's own variable.
 ::::
 
-## Exercises
-
+::::deep[Syntax practice, exercises 1–3: read until 0, addition quiz, multiplication grid]
 All solutions were run on JDK 21.
-
-### Loops and methods
 
 **1. Read numbers until 0, then print the sum.**
 
 **2. Addition quiz:** generate two random numbers, ask for the sum until it's right.
 
-::::deep[Solutions to exercises 1–2]
 ```java
 Scanner in = new Scanner(System.in);
 long sum = 0;
@@ -376,13 +391,11 @@ while (true) {
 }
 System.out.println("Correct after " + attempts + " attempt(s).");
 ```
-::::
 
 **3. Print the 9×9 multiplication grid**: a title line, a header row 1 … 9, a horizontal rule, then nine rows `i |` followed by `i×1 … i×9`. The innermost print runs 9 × 9 = 81 times: O(n²).
 
-A follow-up question: with `for (int i = 0; i < 10; i++)` around `for (int j = 0; j < i; j++)`, how many times does the inner print run? The inner loop runs 0, 1, …, 9 times, so `0 + 1 + … + 9 = 45`, exactly the number of cells in the triangular table from the nested-loops section.
+A follow-up question: with `for (int i = 0; i < 10; i++)` around `for (int j = 0; j < i; j++)`, how many times does the inner print run? The inner loop runs 0, 1, …, 9 times, so `0 + 1 + … + 9 = 45`, exactly the number of cells in the triangular table above.
 
-::::deep[Solution to exercise 3: the 9×9 grid and what a senior would improve]
 ```java
 static void printTable(int n) {
     System.out.println("Multiplication Table");
@@ -422,6 +435,7 @@ What a senior would improve:
 - Move the table building into a method that returns a `String` (via `StringBuilder`) so it can be unit-tested, keeping the console printing outside.
 ::::
 
+::::deep[Algorithm practice, exercises 4–9: gcd, palindrome, primes, hex, LCM, even divisors]
 **4. GCD of two numbers** (16 and 24 give 8). Euclid: `gcd(a, b) = gcd(b, a mod b)`, stopping when `b = 0`. O(log min(a, b)); trying every candidate from min(a, b) downwards is O(n), far slower for 9-digit numbers.
 
 **5. Palindromes** (same both ways): `noon` and `et4554te` are true, `radix` is false. Use *two pointers* (one from the start, one from the end, moving inwards): O(n) time, O(1) extra memory.
@@ -430,7 +444,6 @@ What a senior would improve:
 
 **7. Hex to decimal.** Left to right, compute `result = result * 16 + digit` at each step (Horner's method). At work, use `Integer.parseInt("1A", 16)`; write it yourself to understand the algorithm.
 
-::::deep[Solutions to exercises 4–7: gcd, palindrome, primes, hex]
 ```java
 static long gcd(long a, long b) {
     a = Math.abs(a); b = Math.abs(b);
@@ -487,23 +500,17 @@ static int hexToDecimal(String hex) {
     return result;   // "1A" -> 26, "FF" -> 255
 }
 ```
-::::
 
 **8. GCD and LCM for several pairs** (at most 9 digits; the first line is the test count). Sample: input `2` / `12 34` / `1234 5678` gives output `2 204` / `2 3503326`.
 
 :::pitfall[`a * b / gcd(a, b)` can overflow: divide before multiplying]{level=mid}
-The LCM of two 9-digit numbers can reach about 10¹⁸: it fits in a `long`, but the intermediate product `a * b` can overflow. **Divide before multiplying**:
-
-```java
-static long lcm(long a, long b) { return a / gcd(a, b) * b; }   // not a * b / gcd
-```
+The LCM of two 9-digit numbers can reach about 10¹⁸: it fits in a `long`, but the intermediate product `a * b` can overflow. **Divide before multiplying**: `static long lcm(long a, long b) { return a / gcd(a, b) * b; }`, not `a * b / gcd`.
 :::
 
 **9. Count the even divisors of N (N ≤ 10⁹, up to 100 test cases).** Checking 1 to N is 10⁹ × 100 operations, far too slow.
 
-The insight: an odd N has no even divisors. For an even N, every even divisor has the form `2k` where `k` divides `N/2`, so you only count the divisors of `N/2`, in O(√N). Sample: N = 9 gives 0 (9 is odd) and N = 8 gives 3 (the even divisors 2, 4 and 8).
+An odd N has no even divisors. For an even N, every even divisor has the form `2k` where `k` divides `N/2`, so you only count the divisors of `N/2`, in O(√N). Sample: N = 9 gives 0 (9 is odd) and N = 8 gives 3 (the even divisors 2, 4 and 8).
 
-::::deep[Solutions to exercises 8–9: fast multi-test input and counting even divisors]
 ```java
 public static void main(String[] args) throws IOException {
     BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
@@ -532,14 +539,12 @@ static int countEvenDivisors(int n) {
 I cross-checked `countEvenDivisors` against brute force for every n < 500.
 ::::
 
-### Loop exercises
-
+::::deep[Five short loop exercises]
 Five short ones: sum 1 to 100 with `for`; even numbers from 2 to 20 with `while`; ask for a password with `do-while` until it's right; the first multiple of 7 in 1..100 with `break`; even numbers from 1 to 10 with `continue`.
 
 - **Easy to get wrong:** `if (i == 5) break;` prints `1 2 3 4`, not `1 2 4 5` (that's the `continue` example that skips 3).
 - A real system never compares plaintext passwords: store a hash (bcrypt, Argon2) and let the library verify it.
 
-::::deep[Solutions to the five short loop exercises]
 ```java
 int sum = 0;
 for (int i = 1; i <= 100; i++) sum += i;              // 5050, which is also 100 * 101 / 2
@@ -566,18 +571,14 @@ for (int i = 1; i <= 10; i++) {
 ```
 ::::
 
-### Lab 02: a score manager
-
+::::deep[Lab 02: a score manager, what to notice, and the solution]
 1. Keep reading scores from 0 to 10 in a `do-while` loop; reject out-of-range values with `continue`; stop on `-1`. Keep a running total and count.
 2. A menu driven by `switch`. Option 1: the average rounded to 2 decimals. Option 2: the grade (from 9: Excellent, from 8: Very good, from 6.5: Good, from 5: Average, below 5: Weak). Option 3: exit with `return`.
 
-::::deep[What to notice in Lab 02]
 - `continue` inside `do-while` jumps to the **condition** `while (score != STOP)`, not back to the top of the body. When the user types `-1`, the condition is false, so the loop ends without adding `-1` to the total.
 - Edge case: if the user types `-1` straight away, `count == 0`; dividing a `double` by zero gives `NaN`, so check first. The menu sits in a loop so you can pick several options.
 - What a senior would improve: pull `classify` and the average calculation out so they can be unit-tested (including the boundaries 5, 6.5, 8 and 9). Use an `enum` for grades instead of strings. As the program grows, avoid `return` deep inside `main`: keep `main` as a coordinator and put the logic in methods that return values.
-::::
 
-::::deep[Solution to Lab 02 and a sample run]
 ```java
 import java.util.Scanner;
 
@@ -646,14 +647,136 @@ public class Lab02 {
 Running it with `9, 5, -3, 11, abc, 8.5, -1` and then choosing `1`, `2`, `7`, `3`. Result: the values `-3`, `11` and `abc` are rejected; the average is `7.50` and the grade is `Good`; option `7` is reported as unknown, and `3` exits.
 ::::
 
+::::deep[References]
+- The `java` command, the `-Xss` option and per-platform default stack sizes (JDK 25): [docs.oracle.com/en/java/javase/25/docs/specs/man/java.html](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html)
+- JLS §15.12.4.5, creating the frame and passing arguments: [docs.oracle.com/javase/specs/jls/se25/html/jls-15.html](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.12.4.5)
+- Virtual threads, JEP 444 (JDK 21): [openjdk.org/jeps/444](https://openjdk.org/jeps/444)
+::::
+
+## 5. Working with AI
+
+**Key idea:** AI writes loops and small methods fast, but often mutates an argument while claiming "the input is unchanged", and often picks recursion for data of arbitrary depth.
+
+**Hand to the AI:** generating edge-case tests for loops (0, 1, n elements), converting recursion to a loop with an `ArrayDeque`, spotting the repeating frame in a long stack trace.
+
+**Check yourself in AI-written code:**
+
+- [ ] If the method calls `sort`, `add`, `remove`, `set` or assigns `arr[i]` on a parameter, its name says "in place".
+- [ ] A test calls the method and asserts the caller's input is unchanged.
+- [ ] Passing `List.of(...)` doesn't make the method throw `UnsupportedOperationException`.
+- [ ] Reassigning a parameter (`list = new ...`) isn't used as a way to "return" something to the caller.
+- [ ] Every `while` loop changes its condition on **every** path, including the `continue` path.
+- [ ] Recursion has a depth bound based on real data, and cycle protection (a `visited` set) if the data is a graph.
+- [ ] No nested loops over data that can reach 10⁵ elements.
+
+**Sample prompt:**
+
+```text
+The method below receives a List<Order> from a controller and returns a report.
+1. List every place it changes an object the caller passed in (sort, add, remove, set, field writes).
+2. For each one, say whether the caller sees the change and why (Java is pass-by-value).
+3. Is there a loop that might not stop, or recursion whose depth grows with the input?
+4. Write JUnit tests: call it with List.of(...) and with an ArrayList, and assert the input is unchanged.
+Don't change the code until I agree with the list above.
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** train judgment: find the side effect an AI hid, choose between recursion and a loop, read a stuck job.
+
+### Exercise 1: Review the `topThree` an AI wrote
+
+An AI produced this method with the note "pure function, doesn't modify the input list". Find the bug, name a test that proves it, and fix it.
+
+```java
+static List<Integer> topThree(List<Integer> scores) {
+    Collections.sort(scores, Collections.reverseOrder());
+    return scores.subList(0, Math.min(3, scores.size()));
+}
+```
+
+::::deep[Solution to Exercise 1: an in-place sort, and subList is a view]
+Three bugs, one root cause: the method works on the very object the caller passed in.
+
+- `Collections.sort` sorts **the caller's list**: `[5, 9, 1, 7]` becomes `[9, 7, 5, 1]` after the call.
+- `subList` isn't a copy but a view on the original list: if the caller `add`s an element and then reads the result, it throws `ConcurrentModificationException`.
+- If the caller passes `List.of(5, 9, 1)`, `sort` throws `UnsupportedOperationException`.
+
+The proving test: build `new ArrayList<>(List.of(5, 9, 1, 7))`, call the method, `assertEquals(List.of(5, 9, 1, 7), scores)`; add a second test with `List.of(...)`.
+
+```java
+static List<Integer> topThree(List<Integer> scores) {
+    return scores.stream().sorted(Comparator.reverseOrder()).limit(3).toList();
+}
+// [5, 9, 1, 7] -> [9, 7, 5], the input is still [5, 9, 1, 7]
+```
+
+I ran both the buggy and the fixed version on JDK 21: the buggy one printed `[9, 7, 5, 1] [9, 7, 5]`, then threw `ConcurrentModificationException` and `UnsupportedOperationException` as described.
+::::
+
+### Exercise 2: Choose between recursion and a loop
+
+A `category(id, parent_id)` table imported from a partner's file has parent chains up to 40,000 levels deep, and sometimes a row points at itself. You need `depth(id)`. The AI offers two designs: **recursion** `1 + depth(parent)` and a **loop** that walks `parent_id` upwards with a `visited` set. Choose, explain, and say when the choice flips.
+
+::::deep[Solution to Exercise 2]
+Choose the **loop with `visited`**. The depth grows with the data (40,000 levels), each thread's stack has a fixed size (1–2 MB by default) and Java has no tail-call optimization, so recursion is likely to overflow. On JDK 21 with 40,000 levels, the recursive version threw `StackOverflowError` and the loop returned 39999. A row pointing at itself makes the recursion run until the stack overflows; the loop with `visited` detects the cycle and throws a clear error.
+
+```java
+static int depth(Map<Integer, Integer> parentOf, int id) {
+    Set<Integer> visited = new HashSet<>();
+    int d = 0;
+    for (Integer cur = parentOf.get(id); cur != null; cur = parentOf.get(cur)) {
+        if (!visited.add(cur)) throw new IllegalStateException("Parent cycle at " + cur);
+        d++;
+    }
+    return d;
+}
+```
+
+The choice flips when you control the tree and its depth is small and bounded (a 3-level menu, a balanced tree at ~log n): recursion is shorter and clearer there. If the data lives in the database, consider `WITH RECURSIVE` with a depth limit, or store `depth` on write. Raising `-Xss` only pushes the problem further out.
+::::
+
+### Exercise 3: Read an incident: the import job that never finishes
+
+A CSV import has run for 40 minutes (normally 2), one CPU core at 100%, and the log stopped at "processed 1200 rows". Three thread dumps 10 seconds apart all show `import-1` `RUNNABLE` at `ImportJob.java:58`:
+
+```java
+int i = 0;
+while (i < rows.size()) {
+    String row = rows.get(i);
+    if (row.isBlank()) continue;   // line 58
+    save(parse(row));
+    i++;
+}
+```
+
+Diagnose it, say what you do in the first 15 minutes, and give the root fix.
+
+::::deep[Solution to Exercise 3]
+**Diagnosis:** row 1201 of the file is blank. `continue` in a `while` jumps straight to the condition and skips `i++`, so the loop spins on the same row forever: one core at 100%, no more log lines, and every dump shows `RUNNABLE` on the same line. That's the signature of a busy loop, not of waiting on I/O (then the thread would be `WAITING` or sitting in socket code).
+
+**First 15 minutes:** stop the job, strip blank lines from the input file and rerun, since the current code only breaks on blank lines.
+
+**Root fix:** use a loop whose increment always runs, or filter first:
+
+```java
+for (String row : rows) {
+    if (row.isBlank()) continue;   // for-each always moves to the next element
+    save(parse(row));
+}
+```
+
+Add tests with blank lines in the middle and at the end, and give the job a timeout so it alerts earlier next time.
+::::
+
 ## Remember
 
-- [ ] `while` checks first, `do-while` runs at least once, `for` packs init; condition; update.
-- [ ] After `continue`, `for` runs `i++` but `while` jumps straight to the condition: easy infinite loop.
-- [ ] Two nested loops are usually O(n²); don't nest more than three levels.
-- [ ] Draw the call stack when `main` calls `total` calls `tax`; recursion too deep throws `StackOverflowError`.
-- [ ] Java is only pass-by-value: `swapFirstTwo` changes the array, `reassign` doesn't.
-- [ ] Write the LCM as `a / gcd * b`, not `a * b / gcd`.
+- [ ] Explain why `swapFirstTwo` changes the caller's array but `reassign` doesn't.
+- [ ] Draw the call stack when `main` calls `total` calls `tax`; know that recursion too deep throws `StackOverflowError`.
+- [ ] Choose between recursion and a loop based on the data's maximum depth.
+- [ ] Spot an infinite loop caused by `continue` in a `while` from a thread dump.
+- [ ] Two nested loops are usually O(n²); don't nest more than three levels. Write the LCM as `a / gcd * b`, not `a * b / gcd`.
+- [ ] When reviewing AI-written code, find every place it mutates an argument and ask for a test proving the input is unchanged.
 
 ## Useful phrases for interviews
 
@@ -667,5 +790,6 @@ Running it with `9, 5, -3, 11, abc, 8.5, -1` and then choosing `1`, `2`, `7`, `3
 - "I validate input with an **early return** so the happy path stays flat."
 - "The method declares two **parameters**, and the caller passes two **arguments**; their values are copied in."
 - "The **method header** gives the modifiers, return type, name and parameter list; the **body** holds the logic."
+- "Three thread dumps showed the same `RUNNABLE` line, so it was a **busy loop**, not slow I/O."
 
 *Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition) is a good book if you want to read further.
