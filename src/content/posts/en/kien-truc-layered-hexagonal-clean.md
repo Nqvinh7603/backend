@@ -531,6 +531,8 @@ Unit tests for `quote` with a few dozen cases run in milliseconds. Integration t
 - [ ] Extract business rules into pure functions, pass a `Clock`.
 - [ ] Enforce dependency rules with ArchUnit in CI, excluding the composition root.
 
+Further reading for the AI era: [Reviewing AI-written code](/en/posts/duyet-code-ai-viet), a risk-based checklist and automated gates for agent-opened PRs.
+
 ## Useful phrases for interviews
 
 - "The flow of control goes from the service to the database, but the source-code dependency points the other way."

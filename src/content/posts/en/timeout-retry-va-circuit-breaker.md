@@ -313,6 +313,8 @@ An OTP service uses an unconfigured `new RestTemplate()`; on failure a `for` loo
 - [ ] Bulkheads are still needed with virtual threads.
 - [ ] A fallback for payments, exchange rates, SMS and invoicing.
 
+Further reading for the AI era: [Calling an LLM from the backend: timeouts, retries, streaming and fallbacks](/en/posts/goi-llm-tu-backend), the same wrapping applied to LLM calls.
+
 ## Useful phrases for interviews
 
 - "Every outbound client has an explicit connect timeout, a read timeout based on the provider's p99, and an overall deadline."

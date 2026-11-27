@@ -654,6 +654,8 @@ Sau đợt deploy, API checkout trả timeout. Dashboard: CPU 3%, số thread `B
 - [ ] Đọc thread dump để phân biệt deadlock với tranh chấp lock nặng.
 - [ ] Duyệt code đồng thời AI viết theo checklist ở mục 5, đòi test song song làm bằng chứng.
 
+Đọc thêm cho thời AI: [Duyệt code AI viết](/posts/duyet-code-ai-viet), checklist theo rủi ro và cổng kiểm tự động cho PR do agent mở.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu trong phỏng vấn |

@@ -304,6 +304,8 @@ Dịch vụ eKYC nhận ảnh CCCD và ảnh chân dung, trả kết quả sau 5
 - [ ] Anti-corruption layer giữ gì ra khỏi code nghiệp vụ; vì sao mã lạ thành `Unknown`.
 - [ ] Lưu cả "mình đã trả lời gì" cho mỗi webhook.
 
+Đọc thêm cho thời AI: [Gọi LLM từ backend: timeout, retry, streaming và fallback](/posts/goi-llm-tu-backend), cùng cách bọc áp cho lời gọi LLM.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

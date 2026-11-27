@@ -463,6 +463,8 @@ Thay bằng: dựng Keycloak ở `sso.domain.com`, ba client (redirect URI so kh
 - [ ] Access token khác ID token: ai dùng, trả lời câu gì.
 - [ ] 401: không biết anh là ai; 403: biết nhưng không có quyền.
 
+Đọc thêm cho thời AI: [Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm), khi input không tin cậy đi vào một LLM có tool.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

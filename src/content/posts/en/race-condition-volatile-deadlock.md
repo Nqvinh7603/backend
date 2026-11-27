@@ -654,6 +654,8 @@ After a deploy, the checkout API times out. Dashboard: CPU at 3%, `BLOCKED` thre
 - [ ] Read a thread dump to tell a deadlock from heavy lock contention.
 - [ ] Review AI-written concurrent code with the checklist in section 5, and ask for a concurrent test as proof.
 
+Further reading for the AI era: [Reviewing AI-written code](/en/posts/duyet-code-ai-viet), a risk-based checklist and automated gates for agent-opened PRs.
+
 ## Useful phrases for interviews
 
 - "`count++` looks like one operation, but it's a read, an add and a write, so concurrent increments get lost."

@@ -6,6 +6,6 @@ export const STAGE_INTERVIEW_TOPICS: Record<string, string[]> = {
   database: ["sql-queries", "data-modeling", "transactions", "jpa-hibernate", "caching-redis"],
   spring: ["spring-boot", "web-api", "security", "testing"],
   production: ["devops"],
-  "system-design": ["system-design", "messaging-kafka", "microservices"],
+  "system-design": ["system-design", "messaging-kafka", "microservices", "ai-llm"],
   "senior-skills": ["behavioral"],
 };

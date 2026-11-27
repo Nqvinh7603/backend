@@ -313,6 +313,8 @@ Một service gửi OTP dùng `new RestTemplate()` không cấu hình; khi gọi
 - [ ] Bulkhead vẫn cần khi có virtual thread.
 - [ ] Fallback cho thanh toán, tỉ giá, SMS, xuất hoá đơn.
 
+Đọc thêm cho thời AI: [Gọi LLM từ backend: timeout, retry, streaming và fallback](/posts/goi-llm-tu-backend), cùng cách bọc áp cho lời gọi LLM.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

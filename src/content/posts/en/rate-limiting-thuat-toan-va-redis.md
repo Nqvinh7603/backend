@@ -273,6 +273,8 @@ Things worth saying without being asked:
 - [ ] Know two ways to cut round-trips to Redis and what they cost.
 - [ ] Decide fail-open or fail-closed for each kind of endpoint.
 
+Further reading for the AI era: [LLM API cost and latency](/en/posts/chi-phi-va-do-tre-llm-api), token budgets, prompt caching and batching.
+
 ## Useful phrases for interviews
 
 - "Rate limiting protects downstream services from abusive clients."

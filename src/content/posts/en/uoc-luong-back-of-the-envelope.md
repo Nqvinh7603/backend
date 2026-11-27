@@ -344,6 +344,8 @@ Decision: 125K writes/second is far beyond one PostgreSQL. Split two needs: **cu
 - [ ] Which decision each number leads to (cache, replicas, sharding, instance count).
 - [ ] Overestimate what's hard to change, size tightly what's easy to add.
 
+Further reading for the AI era: [LLM API cost and latency](/en/posts/chi-phi-va-do-tre-llm-api), token budgets, prompt caching and batching.
+
 ## Useful phrases for interviews
 
 - "Let me do a quick back-of-the-envelope estimate before choosing components."

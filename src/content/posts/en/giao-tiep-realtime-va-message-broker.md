@@ -318,6 +318,8 @@ Metrics to watch in production: block rate, REVIEW rate, fraud that slipped thro
 - [ ] QUIC retransmits per stream, so no head-of-line blocking.
 - [ ] Fraud detection: short sync path, async path, conditional fail-open.
 
+Further reading for the AI era: [Calling an LLM from the backend: timeouts, retries, streaming and fallbacks](/en/posts/goi-llm-tu-backend), the same wrapping applied to LLM calls.
+
 ## Useful phrases for interviews
 
 - "Kafka is an event streaming platform; RabbitMQ is a smart router with queue features."

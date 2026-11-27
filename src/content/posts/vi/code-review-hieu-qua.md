@@ -414,6 +414,8 @@ Mô tả của PR (4) trở đi trỏ về issue tổng. Mỗi PR dưới khoả
 - [ ] Mọi comment có nhãn, hậu quả và cách sửa; chỉ `TODO` chặn merge.
 - [ ] CI chặn check nhanh và chắc; sửa ngay check flaky.
 
+Đọc thêm cho thời AI: [Duyệt code AI viết](/posts/duyet-code-ai-viet), checklist theo rủi ro và cổng kiểm tự động cho PR do agent mở.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

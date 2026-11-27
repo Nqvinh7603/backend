@@ -597,6 +597,8 @@ Add `Delete` and the compiler points at every `switch` that doesn't handle it, i
 - [ ] New variants are sibling classes (`sealed interface`); guard clauses throw domain exceptions.
 - [ ] Review an AI refactor by finding every behaviour change and asking for an old-vs-new comparison.
 
+Further reading for the AI era: [Reviewing AI-written code](/en/posts/duyet-code-ai-viet), a risk-based checklist and automated gates for agent-opened PRs.
+
 ## Useful phrases for interviews
 
 - "I treat clean code as a way to keep the cost of the next change low, not as an aesthetic goal."

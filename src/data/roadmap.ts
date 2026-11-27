@@ -128,6 +128,7 @@ export const stages: RoadmapStage[] = [
       node("microservices", "Microservices, resilience pattern", "Microservices, resilience patterns", ["microservices-ranh-gioi-service", "spring-cloud-config-discovery-gateway", "distributed-transaction-saga-2pc-outbox"]),
       node("api-protocols", "Giao tiếp: REST, gRPC, WebSocket, MQTT", "Communication: REST, gRPC, WebSocket, MQTT", ["giao-tiep-dong-bo-rest-grpc-http2", "giao-tiep-realtime-va-message-broker"]),
       node("sd-case-studies", "Case study system design", "System design case studies", ["thiet-ke-url-shortener", "thiet-ke-news-feed-threads", "thiet-ke-he-thong-chat-discord", "thiet-ke-he-thong-thong-bao"]),
+      node("ai-backend", "Backend thời AI: gọi LLM, chi phí, bảo mật", "Backend in the AI era: calling LLMs, cost, security", ["goi-llm-tu-backend", "chi-phi-va-do-tre-llm-api", "prompt-injection-va-bao-mat-ung-dung-llm", "duyet-code-ai-viet"]),
     ],
   },
   {
@@ -137,7 +138,7 @@ export const stages: RoadmapStage[] = [
     level: "senior",
     nodes: [
       node("codebase-architecture", "Kiến trúc codebase, DDD", "Codebase architecture, DDD", ["kien-truc-layered-hexagonal-clean", "ddd-va-cau-truc-package"]),
-      node("code-review", "Code review", "Code review", ["code-review-hieu-qua", "code-review-bat-dong-va-review-mau"]),
+      node("code-review", "Code review", "Code review", ["code-review-hieu-qua", "code-review-bat-dong-va-review-mau", "duyet-code-ai-viet"]),
       node("incidents", "Xử lý sự cố, postmortem", "Incidents, postmortems", ["xu-ly-su-co-va-postmortem"]),
       node("estimation", "Ước lượng, chia việc", "Estimating, breaking down work", ["uoc-luong-va-chia-viec"]),
       node("mentoring", "Mentoring", "Mentoring", ["mentoring-cho-senior-engineer"]),

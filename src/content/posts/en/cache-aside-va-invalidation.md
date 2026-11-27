@@ -568,6 +568,8 @@ Fix: write the DB, publish an event, delete in `AFTER_COMMIT` with retries, put 
 - [ ] Filling from a lagging replica puts the old value back.
 - [ ] `DEL` can fail: retry, outbox or CDC; the rare gap: double delete, version + tombstone, leases.
 
+Further reading for the AI era: [LLM API cost and latency](/en/posts/chi-phi-va-do-tre-llm-api), token budgets, prompt caching and batching.
+
 ## Useful phrases for interviews
 
 - "We use cache-aside with write-around: the database is the source of truth, and writers delete the key after commit."

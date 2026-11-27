@@ -344,6 +344,8 @@ Ngưỡng 80% là 8 TB, tức gấp đôi hiện tại. Quy tắc 72: 72 ÷ 25 �
 - [ ] Mỗi con số dẫn tới quyết định gì (cache, replica, sharding, số instance).
 - [ ] Ước thừa cho thứ khó đổi, ước sát cho thứ dễ thêm.
 
+Đọc thêm cho thời AI: [Chi phí và độ trễ của LLM API](/posts/chi-phi-va-do-tre-llm-api), ngân sách token, cache prompt và batch.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |
