@@ -9,7 +9,7 @@ export default async function AdminLayout({ children, params }: LayoutProps<"/[l
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   return (
-    <PageBody className="max-w-[1440px]">
+    <PageBody className="mx-0 max-w-[1440px]">
       <Suspense fallback={<AdminFrameSkeleton />}>
         <AdminFrame locale={lang}>{children}</AdminFrame>
       </Suspense>
