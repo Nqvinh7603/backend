@@ -1,6 +1,6 @@
 ---
-title: "Tạo và huỷ object đúng cách: static factory, builder, singleton và những cách phá singleton"
-description: "Khi nào dùng static factory method thay constructor, builder cho object nhiều tham số tuỳ chọn, utility class, năm cách viết singleton và bốn cách phá nó (reflection, serialization, clone, nhiều ClassLoader) kèm thí nghiệm, tránh tạo object thừa, reference lỗi thời, Cleaner thay finalize và copy constructor thay clone."
+title: "Tạo object đúng cách: static factory, builder, singleton và vì sao \"chỉ một instance\" hay vỡ"
+description: "Constructor buộc người gọi quyết định thứ tự tham số, việc tạo mới và class cụ thể. Khi nào chuyển quyết định đó vào static factory, builder hay container; singleton đúng nghĩa trong phạm vi nào và bốn cách phá nó; object thừa, reference lỗi thời, Cleaner thay finalize; cách duyệt builder và singleton do AI viết."
 date: 2026-11-19
 area: oop-design
 level: mid
@@ -9,30 +9,23 @@ series: backend-fundamentals
 tags: [static-factory, builder-pattern, singleton, object-creation, effective-java]
 ---
 
-Code backend thật tạo object bằng nhiều thứ ngoài constructor: `List.of`, `Instant.now()`, builder của DTO, bean singleton. Bài này là bộ quy tắc mình dùng khi tạo và huỷ object, kèm thí nghiệm cho thấy vì sao singleton "chuẩn" vẫn bị phá. Nên đọc trước [class, constructor và static](/posts/lap-trinh-huong-doi-tuong) và [object bất biến](/posts/bat-bien-equals-hashcode-va-final).
-
 :::summary
-- Static factory (`of`, `from`, `valueOf`) có tên, trả được object cache hoặc lớp con ẩn; đổi lại khó kế thừa, khó tìm trong tài liệu.
-- Builder hợp khi nhiều tham số tuỳ chọn, có ràng buộc giữa field: kiểm tra tập trung trong `build()`, object tạo ra bất biến.
-- Singleton viết tay bị phá bởi reflection, serialization, clone và nhiều ClassLoader. Enum một hằng chống được ba cái đầu; trong Spring, dùng bean.
-- Tránh object thừa ở hot path (boxing trong vòng lặp chậm ~5 lần); tự làm object pool chỉ đáng cho object đắt (connection, thread).
-- Bẫy số 1: mảng/collection tự quản lý quên gán `null` cho phần tử đã bỏ là memory leak; dọn tài nguyên bằng try-with-resources, không `finalize`.
-
-**Hình dung:** constructor là cửa sau xưởng: ai vào cũng ra một sản phẩm mới tinh. Static factory là quầy bán hàng có tên, có thể đưa hàng có sẵn trong kho. Builder là tờ đơn đặt hàng điền dần rồi nộp một lần. Singleton là "chỉ có một chiếc", và reflection, serialization, clone là ba cái máy photocopy lén.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
 flowchart TD
-  Q{"Tạo object thế nào?"} -->|"vài tham số, ý nghĩa rõ"| C["Constructor"]
-  Q -->|"cần tên, cache, lớp con ẩn"| SF["Static factory: of/from/valueOf"]
-  Q -->|"nhiều tham số tuỳ chọn"| B["Builder + kiểm tra trong build()"]
-  Q -->|"chỉ một instance"| S{"Có Spring?"}
-  S -->|có| BEAN["Bean scope singleton"]
-  S -->|không| EN["Enum một hằng / holder idiom"]
-  Q -->|"chỉ có method static"| U["Utility class: constructor private"]
+  Q["Ai quyết định object<br/>được tạo thế nào?"] --> C["Người gọi:<br/>constructor"]
+  Q --> K["Chính class:<br/>static factory, builder"]
+  Q --> D["Container:<br/>bean Spring"]
+  Q --> S["Hạ tầng dùng chung:<br/>DB sequence, khoá phân tán"]
 ```
+
+- Constructor bắt người gọi tự ghép tham số theo vị trí, luôn nhận object mới và đúng một class cụ thể.
+- Static factory (`of`, `from`, `valueOf`) có tên, trả được object cache hoặc lớp con ẩn.
+- Builder hợp khi nhiều tham số tuỳ chọn và có ràng buộc giữa field: kiểm tra một chỗ trong `build()`.
+- "Chỉ một instance" luôn có phạm vi: mỗi ClassLoader, mỗi container, hay cả cụm; nhiều pod là nhiều JVM.
+- Object thừa chỉ đáng lo ở hot path; leak thật là reference lỗi thời; dọn tài nguyên bằng try-with-resources, không `finalize`.
+
+**Đọc tiếp nếu:** service của bạn có `getInstance()` tự viết, constructor bốn tham số cùng kiểu, hoặc bạn sắp duyệt builder AI sinh.
+:::
 
 ::::sheet
 ### Static factory thay constructor
@@ -100,9 +93,77 @@ Tạo object rẻ, chỉ lo ở **hot path**. Quên bỏ tham chiếu mới là 
 - Tự viết object pool cho object nhẹ.
 ::::
 
-## 1. Static factory method thay cho constructor
+## 1. Vấn đề thật
 
-**Ý chính:** method `static` trả về instance: có tên, không bắt buộc tạo mới, trả được lớp con bất kỳ.
+`OrderNumberGenerator` là singleton tự viết, giữ một `AtomicLong` nạp từ `max(order_no)` lúc khởi động. Service scale từ 1 lên 3 pod; ngày đầu có 37 cặp đơn trùng mã, đối soát thanh toán lệch. Code không đổi một dòng, test vẫn xanh.
+
+## 2. Vì sao xảy ra
+
+**Ý chính:** mỗi lần tạo object có năm quyết định ẩn; constructor giao gần hết cho người gọi, và "chỉ một" thì không ai nói rõ trong phạm vi nào.
+
+```mermaid
+flowchart LR
+  CL["Field static:<br/>một mỗi ClassLoader"] --> CT["Bean singleton:<br/>một mỗi container"]
+  CT --> J["Một mỗi JVM, mỗi pod"]
+  J --> CU["Cả cụm:<br/>DB sequence"]
+```
+
+| Quyết định | Constructor trả lời | Lỗi khi bỏ qua |
+| --- | --- | --- |
+| Tham số nghĩa là gì | theo vị trí | đảo `adults` và `children` vẫn biên dịch |
+| Có cần object mới | luôn tạo mới | boxing trong vòng lặp: `Long sum` 302 ms so với 54 ms |
+| Class cụ thể nào | cố định lúc viết | không đổi được cài đặt mà không sửa người gọi |
+| Bao nhiêu instance, phạm vi nào | không trả lời | singleton bị nhân bản: reflection, serialization, nhiều pod |
+| Khi nào dọn | không có destructor | trông vào `finalize`, hoặc quên gán `null` |
+
+Code backend thật tạo object bằng nhiều thứ ngoài constructor: `List.of`, `Instant.now()`, builder của DTO, bean. Không riêng Java. Go không có constructor, quy ước là hàm `NewX` và `sync.Once` cho khởi tạo một lần. Kotlin và Python có tham số đặt tên nên ít cần builder. Module Node.js được cache nên là singleton mỗi process, và cũng vỡ y hệt khi chạy nhiều process.
+
+## 3. Mô hình tư duy
+
+**Ý chính:** chuyển quyết định về chỗ biết rõ nhất: class biết ràng buộc của nó, container biết vòng đời, database biết "duy nhất trong cả cụm".
+
+| Cách tạo | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| Constructor | vài tham số khác kiểu, nghĩa rõ; framework cần (JPA, Jackson) | nhiều tham số cùng kiểu, cần tên |
+| Static factory | cần tên, cache, trả lớp con ẩn, trả `Optional` | class được thiết kế để kế thừa |
+| Builder | từ khoảng bốn tham số, nhiều cái tuỳ chọn, ràng buộc giữa field | record 2–4 field nghĩa rõ |
+| Bean Spring (scope singleton) | có Spring, cần inject và mock trong test | "duy nhất" phải đúng trên nhiều pod |
+| Enum một hằng, holder idiom | ngoài container: bảng tra bất biến, formatter | có dependency cần thay trong test |
+| DB sequence, khoá phân tán | duy nhất trên cả cụm: mã đơn, số hoá đơn | dữ liệu chỉ cần duy nhất trong một process |
+
+Hai quy tắc kèm theo. Object tạo ra nên bất biến (xem [object bất biến](/posts/bat-bien-equals-hashcode-va-final)). Thứ gì có trạng thái dùng chung giữa các thread thì phải thread-safe, bất kể là bean hay singleton tự viết. Nền về constructor và `static` ở [class, constructor và static](/posts/lap-trinh-huong-doi-tuong).
+
+## 4. Trong Java
+
+**Ý chính:** bốn mẫu ngắn đủ cho phần lớn backend; mọi chi tiết, thí nghiệm và lời giải nằm trong các phần gập.
+
+```java
+// Static factory: có tên, trả object có sẵn
+public static Money of(BigDecimal amount, String currency) {
+    if (amount.signum() == 0 && currency.equals("VND")) return ZERO_VND;
+    return new Money(amount, currency);
+}
+
+// Builder: bắt buộc ở builder(...), tuỳ chọn có tên, kiểm tra trong build()
+FlightSearch search = FlightSearch.builder("HAN", "DAD", LocalDate.of(2026, 12, 20))
+        .returnOn(LocalDate.of(2026, 12, 24))
+        .adults(2).children(1)
+        .build();
+
+// Ngoài Spring: enum một hằng, JVM chặn reflection và serialization
+public enum Slugger { INSTANCE; /* method */ }
+
+// Trong Spring: một bean mỗi container, inject qua constructor
+@Component class OrderNumbers { /* gọi DB sequence, không giữ bộ đếm trong RAM */ }
+
+// Dọn tài nguyên: try-with-resources, không finalize()
+try (var reader = Files.newBufferedReader(path)) { /* đọc */ }
+```
+
+Ngôn ngữ khác: Go dùng `NewX` và `sync.Once`; C# có `Lazy<T>` và DI container sẵn trong ASP.NET Core; Node.js dựa vào cache của module. Thí nghiệm trong bài chạy trên JDK 21.
+
+::::deep[Static factory: bốn lợi thế, quy ước tên, so với constructor]
+Method `static` trả về instance: có tên, không bắt buộc tạo mới, trả được lớp con bất kỳ.
 
 ```java
 public final class Money {
@@ -133,7 +194,8 @@ public final class Money {
 
 Quy ước tên: `from` (chuyển kiểu), `of` (gom tham số), `valueOf`, `getInstance`/`instance` (có thể dùng chung), `create`/`newInstance` (luôn mới), `getXxx`/`newXxx` khi nằm ở class khác (`Files.newBufferedReader`).
 
-::::deep[Chi tiết bốn lợi thế; static factory hay constructor]
+**Chi tiết bốn lợi thế; static factory hay constructor**
+
 JDK dùng khắp nơi: `List.of`, `Integer.valueOf`, `Optional.empty`, `EnumSet.noneOf`, `Duration.ofSeconds`.
 
 - **Có tên**: hai constructor cùng nhận một `String` thì không thể khai báo cả hai.
@@ -152,9 +214,8 @@ JDK dùng khắp nơi: `List.of`, `Integer.valueOf`, `Optional.empty`, `EnumSet.
 :::
 ::::
 
-## 2. Builder cho object nhiều tham số tuỳ chọn
-
-**Ý chính:** từ khoảng bốn tham số, nhiều cái tuỳ chọn: bắt buộc vào lúc tạo builder, tuỳ chọn qua method có tên, `build()` kiểm tra ràng buộc rồi tạo object bất biến.
+::::deep[Builder: telescoping constructor, JavaBeans, Lombok và record]
+Từ khoảng bốn tham số, nhiều cái tuỳ chọn: bắt buộc vào lúc tạo builder, tuỳ chọn qua method có tên, `build()` kiểm tra ràng buộc rồi tạo object bất biến.
 
 | Cách cũ | Vấn đề |
 | --- | --- |
@@ -176,15 +237,15 @@ Lombok `@Builder` sinh phần lặp nhưng **không** tự kiểm tra ràng bu�
 Với 2–4 field có nghĩa rõ, `new DateRange(from, to)` hoặc `DateRange.of(from, to)` là đủ.
 :::
 
-::::deep[Builder lồng, Lombok và record]
+**Builder lồng, Lombok và record**
+
 Builder thường là static nested class của chính class đó (lý do ở [nested class](/posts/nested-class-va-lambda)). Với Lombok, ràng buộc vẫn phải viết tay (trong constructor hoặc method `build()` tuỳ biến).
 
 Record cho bạn constructor chuẩn, `equals`, `hashCode`, `toString`; kiểm tra đặt trong compact constructor. Builder đáng công khi số tham số tuỳ chọn lớn hoặc object được dựng từng bước (từ query param, từ nhiều nguồn). Record và cách kiểm tra trong compact constructor ở [Java 17, 21 và 25](/posts/java-17-21-record-sealed-pattern-matching).
 ::::
 
-## 3. Utility class: chặn việc tạo instance
-
-**Ý chính:** class chỉ có method `static` (kiểu `Collections`, `Objects`) dùng constructor `private` ném `AssertionError`; `abstract` là sai vì vẫn kế thừa được.
+::::deep[Utility class: constructor private ném AssertionError]
+Class chỉ có method `static` (kiểu `Collections`, `Objects`) dùng constructor `private` ném `AssertionError`; `abstract` là sai vì vẫn kế thừa được.
 
 ```java
 public final class Slugs {
@@ -197,13 +258,13 @@ public final class Slugs {
 
 Logic có trạng thái hoặc cần mock trong test (gọi API, đọc giờ hệ thống) nên là bean được inject, không phải `static`.
 
-::::deep[Khi nào không nên làm utility class]
+**Khi nào không nên làm utility class**
+
 Đánh dấu `abstract` còn gợi ý sai rằng class được thiết kế để kế thừa. `Clock` inject được tốt hơn `LocalDate.now()` rải khắp code (xem [ngày giờ trong backend](/posts/datetime-timezone-cho-backend)).
 ::::
 
-## 4. Năm cách viết singleton
-
-**Ý chính:** trong Spring, dùng bean scope singleton; ngoài container, chọn giữa `static final` (eager), holder idiom (lazy, không lock) và enum một hằng (chống reflection, serialization).
+::::deep[Năm cách viết singleton, holder idiom và bean Spring]
+Trong Spring, dùng bean scope singleton; ngoài container, chọn giữa `static final` (eager), holder idiom (lazy, không lock) và enum một hằng (chống reflection, serialization).
 
 | Cách | Lazy? | Thread-safe? | Chống reflection/serialization? | Ghi chú |
 | --- | --- | --- | --- | --- |
@@ -229,7 +290,8 @@ holder idiom:
                                 ← get() lần hai: không in gì
 ```
 
-::::deep[Holder idiom, DCL và singleton tự viết hay bean Spring]
+**Holder idiom, DCL và singleton tự viết hay bean Spring**
+
 Holder idiom: class lồng `Holder` chỉ được khởi tạo khi `get()` được gọi lần đầu, và JVM đảm bảo khởi tạo class chạy đúng một lần dưới lock (xem [vòng đời class](/posts/jvm-vung-nho-va-classloader)).
 
 Double-checked locking và vì sao thiếu `volatile` thì vỡ nằm ở [race condition, volatile và deadlock](/posts/race-condition-volatile-deadlock); enum singleton đầy đủ ở [enum ở production](/posts/enum-trong-database-va-api).
@@ -241,9 +303,8 @@ Double-checked locking và vì sao thiếu `volatile` thì vỡ nằm ở [race 
 :::
 ::::
 
-## 5. Bốn cách phá singleton và cách chống
-
-**Ý chính:** "constructor `private` + field `static`" chỉ chặn `new` từ bên ngoài; enum chống được ba cách đầu vì chính JVM từ chối.
+::::deep[Bốn cách phá singleton và cách chống]
+"constructor `private` + field `static`" chỉ chặn `new` từ bên ngoài; enum chống được ba cách đầu vì chính JVM từ chối.
 
 Thí nghiệm trên JDK 21 với `Registry` (singleton viết tay, cố tình `implements Serializable, Cloneable`), `SafeRegistry` (có phòng thủ) và một enum:
 
@@ -268,15 +329,101 @@ enum serialize: true
 Reflection gán lại được cờ; "chỉ một instance" thật thì đặt ở database sequence hoặc khoá phân tán.
 :::
 
-::::deep[Vì sao cờ không đủ và enum mạnh hơn]
+**Vì sao cờ không đủ và enum mạnh hơn**
+
 `SafeRegistry` ném exception khi constructor chạy lần hai, nhưng kẻ có reflection cũng có thể dùng reflection gán lại cờ `created = false` rồi gọi tiếp, hoặc dùng `sun.misc.Unsafe.allocateInstance` tạo object mà không chạy constructor. Phòng thủ bằng code chỉ chặn được dùng nhầm, không chặn được người cố tình có toàn quyền trong JVM.
 
 Enum mạnh hơn vì chính JVM từ chối: `Constructor.newInstance` trên enum ném `IllegalArgumentException`, và deserialize enum luôn tra theo tên ra đúng hằng có sẵn. Nếu "chỉ một instance" là yêu cầu nghiệp vụ thật (ví dụ một bộ phát số thứ tự), đừng đặt nó vào một object trong JVM. Service chạy nhiều pod thì đằng nào cũng có nhiều JVM.
 ::::
 
-## 6. Tránh object thừa và reference lỗi thời
+::::deep[Thí nghiệm: phá rồi vá một singleton, code đầy đủ]
+**Đề:** viết `Registry` singleton (`private static final INSTANCE`, constructor `private`, `implements Serializable, Cloneable`). Chứng minh tạo được instance thứ hai bằng reflection, serialization và clone. Sau đó viết `SafeRegistry` chặn cả ba và so với một enum.
 
-**Ý chính:** tạo object trong Java rẻ (TLAB, GC thế hệ), chỉ lo ở hot path; quên bỏ tham chiếu mới là memory leak thật.
+**Code và kết quả**
+
+```java
+import java.io.*;
+
+public class Registry implements Serializable, Cloneable {
+    private static final Registry INSTANCE = new Registry();
+    private Registry() {}
+    public static Registry getInstance() { return INSTANCE; }
+    @Override public Registry clone() throws CloneNotSupportedException { return (Registry) super.clone(); }
+}
+```
+
+```java
+import java.io.*;
+
+public final class SafeRegistry implements Serializable {
+    private static final SafeRegistry INSTANCE = new SafeRegistry();
+    private static boolean created;
+
+    private SafeRegistry() {
+        synchronized (SafeRegistry.class) {
+            if (created) throw new IllegalStateException("SafeRegistry đã có instance");
+            created = true;
+        }
+    }
+    public static SafeRegistry getInstance() { return INSTANCE; }
+
+    @Serial private Object readResolve() { return INSTANCE; }   // deserialize trả về bản đang có
+    // không implement Cloneable: Object.clone() sẽ ném CloneNotSupportedException
+}
+```
+
+```java
+import java.io.*;
+import java.lang.reflect.*;
+
+public class Break {
+    enum Single { INSTANCE }
+
+    static Object roundTrip(Object o) throws Exception {
+        var bos = new ByteArrayOutputStream();
+        try (var out = new ObjectOutputStream(bos)) { out.writeObject(o); }
+        try (var in = new ObjectInputStream(new ByteArrayInputStream(bos.toByteArray()))) { return in.readObject(); }
+    }
+
+    public static void main(String[] args) throws Exception {
+        Registry r = Registry.getInstance();
+        Constructor<Registry> c = Registry.class.getDeclaredConstructor();
+        c.setAccessible(true);
+        System.out.println("reflection    : " + (c.newInstance() == r));
+        System.out.println("serialization : " + (roundTrip(r) == r));
+        System.out.println("clone         : " + (r.clone() == r));
+
+        SafeRegistry s = SafeRegistry.getInstance();
+        Constructor<SafeRegistry> sc = SafeRegistry.class.getDeclaredConstructor();
+        sc.setAccessible(true);
+        try { sc.newInstance(); }
+        catch (InvocationTargetException e) { System.out.println("safe reflect  : " + e.getCause().getMessage()); }
+        System.out.println("safe serialize: " + (roundTrip(s) == s));
+
+        Constructor<?> ec = Single.class.getDeclaredConstructors()[0];
+        ec.setAccessible(true);
+        try { ec.newInstance("X", 1); }
+        catch (IllegalArgumentException e) { System.out.println("enum reflect  : " + e.getMessage()); }
+        System.out.println("enum serialize: " + (roundTrip(Single.INSTANCE) == Single.INSTANCE));
+    }
+}
+```
+
+```text
+reflection    : false
+serialization : false
+clone         : false
+safe reflect  : SafeRegistry đã có instance
+safe serialize: true
+enum reflect  : Cannot reflectively create enum objects
+enum serialize: true
+```
+
+Hai điểm tinh ý: exception từ constructor đi qua reflection bị bọc trong `InvocationTargetException`; và `readResolve` phải trả `Object`, khai báo `private` là đủ (đánh dấu `@Serial` để compiler kiểm tra chữ ký). Lớp phòng thủ cuối cùng vẫn là enum, như pitfall trong phần gập "Bốn cách phá singleton".
+::::
+
+::::deep[Object thừa, object pool và reference lỗi thời]
+Tạo object trong Java rẻ (TLAB, GC thế hệ), chỉ lo ở hot path; quên bỏ tham chiếu mới là memory leak thật.
 
 | Chỗ đáng sửa | Cách sửa |
 | --- | --- |
@@ -288,7 +435,8 @@ Enum mạnh hơn vì chính JVM từ chối: `Constructor.newInstance` trên enu
 Stack tự viết phải gán `items[size] = null` khi pop, không thì GC không dọn được.
 :::
 
-::::deep[Object thừa, object pool và stack tự viết làm rò bộ nhớ]
+**Object thừa, object pool và stack tự viết làm rò bộ nhớ**
+
 - Boxing kèm 39 lần GC chỉ để dọn `Long`.
 - `String.matches` gọi `compile` mỗi lần; tránh trong method được gọi liên tục. `ObjectMapper` đừng tạo mới mỗi request.
 - `new String("x")` vô nghĩa với kiểu bất biến.
@@ -317,9 +465,8 @@ public class BoundedStack<E> {
 Không có dòng gán `null`, stack từng có một triệu phần tử rồi pop hết vẫn giữ một triệu object sống. `ArrayList.remove` và `ArrayDeque.poll` của JDK đều gán `null` vì lý do này. Quy tắc: chỉ gán `null` khi class tự quản lý vùng nhớ; biến cục bộ thì để nó ra khỏi phạm vi là đủ. Ba nguồn leak cùng họ: cache không giới hạn, listener/callback đăng ký không gỡ, `ThreadLocal` trên pool thread. Cách tìm leak bằng heap dump ở [garbage collector và OOM](/posts/garbage-collector-g1-zgc-va-oom).
 ::::
 
-## 7. Huỷ và chép object: try-with-resources, Cleaner, copy constructor
-
-**Ý chính:** tài nguyên ngoài heap đóng bằng try-with-resources; `Cleaner` chỉ là lưới an toàn; chép object bằng copy constructor, không `clone()`.
+::::deep[Huỷ và chép object: try-with-resources, Cleaner, copy constructor]
+Tài nguyên ngoài heap đóng bằng try-with-resources; `Cleaner` chỉ là lưới an toàn; chép object bằng copy constructor, không `clone()`.
 
 | Cơ chế | Dùng thế nào |
 | --- | --- |
@@ -339,20 +486,100 @@ public static Itinerary copyOf(Itinerary other) { return new Itinerary(other); }
 ```
 :::
 
-::::deep[Vì sao bỏ finalize và clone]
+**Vì sao bỏ finalize và clone**
+
 - Tài nguyên ngoài heap: file, socket, connection, lock. Chi tiết try-with-resources ở [exception trong Java](/posts/exception-trong-java).
 - **`finalize()`** không biết khi nào chạy (có thể không bao giờ), chạy trên thread lạ, làm object sống thêm một chu kỳ GC và từng là lỗ hổng bảo mật (finalizer attack).
 - **`Cleaner`** đăng ký một hành động dọn chạy khi object không còn reachable; dùng trong class bọc tài nguyên native, không thay cho `close()`.
 - `Cloneable` là marker interface không có method `clone`; `Object.clone()` là `protected`, trả `Object`, ném checked exception; field tham chiếu vẫn trỏ chung. Field `final` trỏ tới object mutable thì không thể deep copy trong `clone()`. Lớp con phải tự nhớ gọi `super.clone()`.
 - Ngoại lệ chấp nhận được: `array.clone()` với mảng (nhanh, đúng, chép nông theo phần tử). Class bất biến thì không cần chép gì cả.
 ::::
-## Bài tập
 
-### Bài 1: builder cho tìm kiếm chuyến bay
+::::deep[Trạng thái tháng 11/2026: finalization và lazy constants]
+**Finalization.** `finalize()` bị đánh dấu deprecated for removal từ JDK 18 (JEP 421) nhưng vẫn bật mặc định. Cờ `--finalization=disabled` (có từ JDK 18) tắt hẳn finalizer, dùng để thử xem ứng dụng có còn phụ thuộc vào nó không. JDK 27 xoá method rỗng `ThreadPoolExecutor.finalize()`, nên code gọi `super.finalize()` từ lớp con có thể lỗi biên dịch. Hướng thay thế vẫn là try-with-resources và `Cleaner` (JDK 9).
+
+**Lazy constants.** JDK đang thử một API cho giá trị khởi tạo lười mà JVM vẫn coi là hằng. Bản đầu là Stable Values (JEP 502, preview ở JDK 25). Bản sau đổi tên thành Lazy Constants (JEP 526, preview lần hai ở JDK 26), rồi preview lần ba ở JDK 27 (JEP 531).
+
+Dạng dùng: `LazyConstant.of(() -> Logger.create(...))` rồi `.get()`. JEP phân tích holder idiom và double-checked locking như các cách hiện có, kèm nhược điểm của từng cách. Vì vẫn là preview (cần `--enable-preview`, API còn đổi), code production hôm nay vẫn dùng holder idiom hoặc bean.
+::::
+
+::::deep[Tham khảo]
+Kiểm ngày 27/11/2026:
+
+- [JEP 421: Deprecate Finalization for Removal](https://openjdk.org/jeps/421) (JDK 18; `--finalization=disabled`; `Cleaner` từ Java 9).
+- [Inside Java: JDK 27 xoá `ThreadPoolExecutor.finalize()`](https://inside.java/2026/02/10/quality-heads-up/).
+- [JEP 502: Stable Values (Preview)](https://openjdk.org/jeps/502) (JDK 25), [JEP 526: Lazy Constants (Second Preview)](https://openjdk.org/jeps/526) (JDK 26), [JEP 531: Lazy Constants (Third Preview)](https://openjdk.org/jeps/531) (JDK 27).
+- [Spring Framework: singleton scope](https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html#beans-factory-scopes-singleton): "per-container and per-bean", khác singleton GoF "một mỗi ClassLoader".
+- [`Integer.valueOf`](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html#valueOf(int)): luôn cache -128 tới 127.
+- [PostgreSQL: sequence functions](https://www.postgresql.org/docs/current/functions-sequence.html): `nextval` không bao giờ trả lại số đã cấp, kể cả khi transaction rollback, nên sequence có lỗ.
+- [JLS 25 §12.4.2](https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.4.2): khởi tạo class có khoá, chạy đúng một lần (nền của holder idiom).
+::::
+
+## 5. Làm việc với AI
+
+**Ý chính:** AI viết builder và singleton đúng khuôn sách; thứ nó hay sót là bản sao phòng thủ, ràng buộc giữa field và phạm vi của "chỉ một".
+
+**Giao cho AI:** sinh builder và test cho mọi ràng buộc, chuyển constructor nhiều tham số sang record hoặc builder, tìm mọi `getInstance()`, field `static` có trạng thái và `finalize()` trong repo.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] `build()` copy mọi collection (`List.copyOf`); dùng lại builder không làm đổi object đã tạo.
+- [ ] Ràng buộc giữa field nằm trong `build()` hoặc compact constructor, không chỉ trong `@Builder` của Lombok.
+- [ ] Không có singleton tự viết khi đã có Spring; bean singleton không giữ trạng thái đổi theo request.
+- [ ] Thứ phải duy nhất trên cả cụm (mã đơn, số hoá đơn) đến từ database hoặc khoá phân tán, không từ bộ đếm trong RAM.
+- [ ] Không tạo `ObjectMapper`, `Pattern` mỗi request; không tự viết object pool cho object nhẹ.
+- [ ] Không có `finalize()` hay `clone()` mới; tài nguyên đóng bằng try-with-resources.
+
+**Prompt mẫu:**
+
+```text
+Đây là class FlightSearch và builder của nó; service chạy 3 pod.
+1. Liệt kê mọi field có thể bị sửa sau khi build() trả về.
+2. Liệt kê ràng buộc giữa các field và chỗ đang kiểm tra từng cái.
+3. Có object nào "chỉ một" không? Nêu phạm vi thật của nó (ClassLoader, container, JVM, cụm).
+4. Viết test JUnit dùng lại một builder cho hai lần build, test phải đỏ nếu có field dùng chung.
+Chưa sửa code cho tới khi tôi duyệt danh sách trên.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện phán đoán: duyệt builder AI viết, chọn chỗ đặt "duy nhất", đọc một sự cố leak.
+
+### Bài 1: Duyệt builder AI viết
+
+AI mô tả: "`FlightSearch` bất biến, builder dùng lại được cho nhiều lần tìm". Tìm lỗi, viết test chứng minh, sửa.
+
+```java
+private FlightSearch(Builder b) {
+    this.from = b.from; this.to = b.to; this.adults = b.adults;
+    this.airlines = b.airlines;                      // <- xem kỹ
+}
+public static final class Builder {
+    private final List<String> airlines = new ArrayList<>();
+    public Builder airline(String code) { airlines.add(code); return this; }
+    public FlightSearch build() {
+        if (adults < 1) throw new IllegalArgumentException("adults >= 1");
+        return new FlightSearch(this);
+    }
+}
+```
+
+::::deep[Lời giải Bài 1]
+Lỗi chính: object và builder dùng chung một `ArrayList`. Dùng lại builder thì object đã tạo bị sửa theo, nên `FlightSearch` không hề bất biến.
+
+```java
+var b = FlightSearch.builder("HAN", "SGN", d).airline("VN");
+FlightSearch first = b.build();
+b.airline("VJ");
+assertEquals(List.of("VN"), first.airlines());   // đỏ: [VN, VJ]
+```
+
+Sửa: `this.airlines = List.copyOf(b.airlines)`. Lỗi thứ hai: `build()` chỉ kiểm `adults`, bỏ sót ràng buộc giữa field (`from == to`, ngày về trước ngày đi, quá 2 trẻ em mỗi người lớn). Bản đúng đầy đủ:
 
 **Đề:** viết `FlightSearch` bất biến với builder: bắt buộc `from`, `to`, `departDate`; tuỳ chọn `returnDate`, `adults` (mặc định 1), `children` (mặc định 0), `cabin` (mặc định `ECONOMY`), danh sách hãng bay. `build()` phải từ chối: `from == to`, ngày về trước ngày đi, `adults < 1`, tổng hành khách ngoài 1..9, quá 2 trẻ em mỗi người lớn, và báo **tất cả** lỗi một lần.
 
-::::deep[Lời giải Bài 1]
+**Đề gốc và lời giải**
+
 ```java
 import java.time.LocalDate;
 import java.util.*;
@@ -440,100 +667,36 @@ Ba quyết định đáng nói khi phỏng vấn:
 - gom mọi lỗi để client sửa một lần (giống validate DTO trả hết lỗi field).
 ::::
 
-### Bài 2: phá rồi vá một singleton
+### Bài 2: Chọn chỗ sinh mã đơn hàng
 
-**Đề:** viết `Registry` singleton (`private static final INSTANCE`, constructor `private`, `implements Serializable, Cloneable`). Chứng minh tạo được instance thứ hai bằng reflection, serialization và clone. Sau đó viết `SafeRegistry` chặn cả ba và so với một enum.
+Quay lại mục 1. AI đưa hai phương án: **(A)** giữ singleton, viết lại bằng holder idiom với `AtomicLong` nạp từ `max(order_no)`; **(B)** bean Spring gọi `nextval('order_no_seq')` của PostgreSQL. Chọn cho service 3 pod, giải thích; nêu khi nào A vẫn chấp nhận được.
 
 ::::deep[Lời giải Bài 2]
-```java
-import java.io.*;
+Chọn **B**. A sửa lỗi không có thật (khởi tạo đã thread-safe) mà bỏ qua lỗi thật: mỗi pod là một JVM với một `AtomicLong` riêng, cả ba cùng nạp một `max` rồi cùng tăng. Sequence của database là nguồn "duy nhất trên cả cụm"; bean chỉ bọc lời gọi nên inject và mock được.
 
-public class Registry implements Serializable, Cloneable {
-    private static final Registry INSTANCE = new Registry();
-    private Registry() {}
-    public static Registry getInstance() { return INSTANCE; }
-    @Override public Registry clone() throws CloneNotSupportedException { return (Registry) super.clone(); }
-}
-```
+A chấp nhận được khi chỉ có một process (job batch, CLI), hoặc khi mỗi node có định danh riêng ghép vào mã (kiểu Snowflake: thời gian + id node + bộ đếm). Cái giá của B là một round-trip tới database cho mỗi mã. Sequence cấp theo khối (`CACHE`, `INCREMENT BY`) giảm chi phí đó. Sequence không bảo đảm liên tục (rollback cũng làm mất số), nên đừng dùng khi luật bắt số hoá đơn không có lỗ.
+::::
 
-```java
-import java.io.*;
+### Bài 3: Đọc một sự cố
 
-public final class SafeRegistry implements Serializable {
-    private static final SafeRegistry INSTANCE = new SafeRegistry();
-    private static boolean created;
+Worker xử lý sự kiện tăng heap đều 200 MB mỗi giờ rồi `OutOfMemoryError`. Heap dump: 1,2 triệu `OrderEvent` được giữ bởi một `Object[]` bên trong `EventBuffer` tự viết, trong khi metric `buffer.size()` luôn dưới 50. Chẩn đoán, việc làm trong 15 phút, và sửa gốc.
 
-    private SafeRegistry() {
-        synchronized (SafeRegistry.class) {
-            if (created) throw new IllegalStateException("SafeRegistry đã có instance");
-            created = true;
-        }
-    }
-    public static SafeRegistry getInstance() { return INSTANCE; }
-
-    @Serial private Object readResolve() { return INSTANCE; }   // deserialize trả về bản đang có
-    // không implement Cloneable: Object.clone() sẽ ném CloneNotSupportedException
-}
-```
-
-```java
-import java.io.*;
-import java.lang.reflect.*;
-
-public class Break {
-    enum Single { INSTANCE }
-
-    static Object roundTrip(Object o) throws Exception {
-        var bos = new ByteArrayOutputStream();
-        try (var out = new ObjectOutputStream(bos)) { out.writeObject(o); }
-        try (var in = new ObjectInputStream(new ByteArrayInputStream(bos.toByteArray()))) { return in.readObject(); }
-    }
-
-    public static void main(String[] args) throws Exception {
-        Registry r = Registry.getInstance();
-        Constructor<Registry> c = Registry.class.getDeclaredConstructor();
-        c.setAccessible(true);
-        System.out.println("reflection    : " + (c.newInstance() == r));
-        System.out.println("serialization : " + (roundTrip(r) == r));
-        System.out.println("clone         : " + (r.clone() == r));
-
-        SafeRegistry s = SafeRegistry.getInstance();
-        Constructor<SafeRegistry> sc = SafeRegistry.class.getDeclaredConstructor();
-        sc.setAccessible(true);
-        try { sc.newInstance(); }
-        catch (InvocationTargetException e) { System.out.println("safe reflect  : " + e.getCause().getMessage()); }
-        System.out.println("safe serialize: " + (roundTrip(s) == s));
-
-        Constructor<?> ec = Single.class.getDeclaredConstructors()[0];
-        ec.setAccessible(true);
-        try { ec.newInstance("X", 1); }
-        catch (IllegalArgumentException e) { System.out.println("enum reflect  : " + e.getMessage()); }
-        System.out.println("enum serialize: " + (roundTrip(Single.INSTANCE) == Single.INSTANCE));
-    }
-}
-```
-
-```text
-reflection    : false
-serialization : false
-clone         : false
-safe reflect  : SafeRegistry đã có instance
-safe serialize: true
-enum reflect  : Cannot reflectively create enum objects
-enum serialize: true
-```
-
-Hai điểm tinh ý: exception từ constructor đi qua reflection bị bọc trong `InvocationTargetException`; và `readResolve` phải trả `Object`, khai báo `private` là đủ (đánh dấu `@Serial` để compiler kiểm tra chữ ký). Lớp phòng thủ cuối cùng vẫn là enum, như pitfall ở mục 5.
+::::deep[Lời giải Bài 3]
+- **Chẩn đoán:** reference lỗi thời. `EventBuffer` tự quản lý mảng: khi lấy phần tử ra chỉ giảm `size` mà không gán `null` vào ô cũ, nên GC vẫn thấy mọi event đã xử lý là reachable. `size()` nhỏ không nói gì về số ô mảng còn giữ object.
+- **15 phút:** giữ heap dump làm bằng chứng, restart worker (có thể tăng heap tạm) để cứu hàng đợi; xác nhận bằng đường "path to GC roots" trong heap dump.
+- **Sửa gốc:** gán `items[size] = null` sau khi lấy ra, hoặc tốt hơn là thay bằng `ArrayDeque` của JDK (đã làm việc này). Thêm test đếm object còn reachable bằng `WeakReference` sau khi lấy hết phần tử. Cách đọc heap dump ở [garbage collector và OOM](/posts/garbage-collector-g1-zgc-va-oom).
 ::::
 
 ## Ghi nhớ
 
-- [ ] Static factory: có tên, trả object cache, trả lớp con ẩn; đặt tên theo quy ước.
+- [ ] Nêu được năm quyết định ẩn khi tạo object và chỗ nên đặt từng quyết định.
+- [ ] Static factory: có tên, trả object cache, trả lớp con ẩn; đặt tên theo quy ước (`of`, `from`, `valueOf`).
 - [ ] Builder khi nhiều tham số tuỳ chọn; ràng buộc kiểm tra trong `build()`; record vài field thì không cần.
 - [ ] Utility class: constructor `private` ném `AssertionError`.
-- [ ] Singleton trong Spring là bean; ngoài Spring dùng holder idiom hoặc enum.
+- [ ] Singleton trong Spring là bean; ngoài Spring dùng holder idiom hoặc enum; "duy nhất trên cụm" thuộc về database.
 - [ ] Bốn cách phá singleton: reflection, serialization, clone, nhiều ClassLoader.
 - [ ] Không `finalize`, không `clone`: dùng try-with-resources và copy constructor.
+- [ ] Duyệt builder và singleton AI viết theo checklist mục 5: bản sao phòng thủ, ràng buộc, phạm vi.
 
 ## Từ vựng tiếng Anh
 
@@ -549,7 +712,4 @@ Hai điểm tinh ý: exception từ constructor đi qua reflection bị bọc tr
 | obsolete reference | /ˌɑːb.səˈliːt ˈref.ɚ.əns/ | tham chiếu không còn cần | "Nulling out obsolete references matters when a class manages its own memory." |
 | copy constructor | /ˈkɑː.pi kənˈstrʌk.tɚ/ | constructor nhận object cùng kiểu để chép | "I prefer a copy constructor to clone()." |
 | object pool | /ˈɑːb.dʒekt puːl/ | kho object dùng lại | "Pooling cheap objects usually hurts; pooling connections helps." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.
+| scope | /skoʊp/ | phạm vi tồn tại của một instance | "A Spring singleton is one per container, not one per cluster." |

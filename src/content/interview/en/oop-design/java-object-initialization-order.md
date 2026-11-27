@@ -34,11 +34,11 @@ The full order:
 ### "This escape" — the same root problem
 Calling `eventBus.subscribe(this)` or starting a thread that uses `this` inside a constructor also leaks an unfinished object. Another thread can invoke the listener before fields are set, and the JMM's visibility guarantee for `final` fields only holds if `this` doesn't escape before the constructor finishes.
 
-Fixes: constructors only assign fields; put polymorphic logic or registration in a static factory (`create()` builds the object, then subscribes), an explicit `init()`, or in Spring `@PostConstruct` / `SmartInitializingSingleton`. If you must call something from a constructor, make it `private` or `final`.
+Fixes: constructors only assign fields; put polymorphic logic or registration in a static factory (`create()` builds the object, then subscribes), an explicit `init()`, or in Spring `@PostConstruct` / `SmartInitializingSingleton`. If you must call something from a constructor, make it `private` or `final`. Since Java 25 (JEP 513, flexible constructor bodies) a subclass can also assign its own fields *before* `super(...)`: `Child(String name) { this.name = name; super(); }`, as long as that field has no initializer. Prologues (code before `super`) then run child to parent, and constructor bodies run parent to child.
 
 ## Tips & follow-ups
 
 - Effective Java: "Constructors must not invoke overridable methods" — citing it earns points.
-- Java 22+ has `-Xlint:this-escape` to flag it.
+- Since JDK 21, `javac -Xlint:this-escape` warns when a constructor calls an overridable method (only for classes a subclass in another package could extend).
 - Common follow-up: when do static blocks run? When the class is *initialized* (first active use), not merely loaded.
 - **Common misconception:** "A `final` field always has its value when read." Read while the parent constructor runs, it still holds the default.

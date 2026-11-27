@@ -1,6 +1,6 @@
 ---
-title: "Java basics: operators, if and switch"
-description: "Binary and two's complement, arithmetic, comparison, logical and bitwise operators, prefix vs postfix, precedence, if/else, the ternary, classic switch, switch expressions and pattern matching."
+title: "Java basics: operators, branching and why the machine doesn't compute like paper"
+description: "Why machine arithmetic overflows, drops the fraction in division and makes `==` compare identity; how to choose between if, switch and polymorphism; how to review arithmetic and branching in AI-written code. With bits, two's complement, switch expressions and pattern matching."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -11,36 +11,23 @@ tags: [operators, short-circuit, switch-expression, pattern-matching, conditiona
 
 > **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · **4. Operators and branching** · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
-Operators and conditionals are exactly where interview puzzles aim: `x = x++`, `Integer`s compared with `==`, `short s = s + 1`, a ternary that throws `NullPointerException`. After reading, you'll be able to work out bitwise operations by hand, avoid those traps and pick correctly between `if` and `switch`. Read [variables and data types](/en/posts/bien-va-kieu-du-lieu-java) first; next up is [loops and methods](/en/posts/java-co-ban-phan-2).
-
 :::summary
-- Integer division truncates toward zero; `%` takes the dividend's sign (`-7 % 2 == -1`), so use `Math.floorMod` for non-negative.
-- `&&`/`||` short-circuit: the right side only runs when needed, so `user != null && user.isActive()` is safe.
-- Trap #1: `==` on objects compares addresses, so `Integer` 128 `==` 128 is `false`; use `equals`.
-- `a++` yields the old value, `++a` the new one; `x = x++` leaves `x` unchanged; `count++` is not atomic.
-- An `int` has 32 bits in two's complement: `MAX_VALUE + 1` wraps to `MIN_VALUE`, and `~x == -x - 1`.
-- `s += 1` hides a cast and compiles; `s = s + 1` on a `short` doesn't.
-- `if` handles any condition, switch expressions (Java 14+) match specific values/types; a growing chain on "kind" calls for polymorphism.
-
-**Picture it:** operators work on the machine's 32 bit slots, not on numbers on paper: overflow wraps, division chops, and `==` asks "same box?" rather than "same contents?".
-:::
-
-**At a glance:**
-
 ```mermaid
-mindmap
-  root((Operators and branching))
-    Arithmetic
-      Integer division truncates to 0
-      Remainder takes dividend sign
-      Overflow wraps around
-    == on objects compares addresses
-    && and || short-circuit
-    a++ returns old value
-    Branching
-      if: any condition
-      switch: specific values
+flowchart LR
+  P["Numbers on paper"] --> M["Numbers in the machine:<br/>32 or 64 bits, references"]
+  M --> O["Overflow wraps around"]
+  M --> D["Integer division drops the fraction"]
+  M --> E["== compares object identity"]
 ```
+
+- Machine integers have a fixed width: an `int` is 32 bits, and `Integer.MAX_VALUE + 1` wraps to `MIN_VALUE` without any error.
+- Integer division truncates toward zero, `%` takes the dividend's sign (`-7 % 2 == -1`); use `Math.floorMod` for non-negative.
+- `==` on objects asks "same object?": `Integer` 128 `==` 128 is `false`; compare values with `equals`.
+- `&&`, `||` short-circuit; `a++` yields the old value, `x = x++` leaves `x` unchanged, `count++` is not atomic.
+- `if` for any condition, switch expressions for a closed set of values; a branch chain on "kind" that keeps growing calls for polymorphism.
+
+**Read on if:** you've seen a negative number where none should be possible, or you're about to review AI-written code with `%`, `==` or `switch`.
+:::
 
 ::::sheet
 ### Integer division and remainder
@@ -107,11 +94,79 @@ String name = switch (day) {
 - `score < 0 || score > 10` lets `NaN` through.
 ::::
 
-## 1. Operators
+## 1. The real problem
 
-**Key idea:** operators work on concrete types (a 32-bit `int`, objects as references); the traps are integer division, `==`, `++` and overflow.
+A "remember me for 30 days" session computes its lifetime as `30 * 24 * 60 * 60 * 1000`. The result is -1,702,967,296 ms: every session expires the moment it's created. The tests only tried 1 day (86,400,000 ms, which fits in an `int`), so they stayed green.
 
-### Arithmetic and assignment
+## 2. Why the machine doesn't compute like paper
+
+**Key idea:** operators work on fixed-width types and on references. Results drift from mathematics in three places: overflow, integer division, and comparing identity instead of value.
+
+```mermaid
+flowchart TD
+  X["Expression a op b"] --> T{"Types of a, b"}
+  T -->|"int, long"| W["Fixed width:<br/>overflow wraps around"]
+  T -->|"int divided by int"| D["Result is an int:<br/>fraction truncated toward 0"]
+  T -->|"object"| R["== asks same box,<br/>not same contents"]
+```
+
+| Drift | In Java | Elsewhere |
+| --- | --- | --- |
+| **Overflow** | `int` is stored in **two's complement**; overflow wraps, nothing is thrown | Go and C# wrap too; Rust debug builds panic; Python integers are unbounded |
+| **Integer division, remainder** | `-7 / 2 == -3`, `-7 % 2 == -1` | Go, C#, JavaScript match Java; Python floors: `-7 % 2 == 1` |
+| **Identity vs value** | `==` on objects compares addresses | JavaScript `{} === {}` is `false`; Python has `is` and `==`; SQL `NULL = NULL` is not `true` |
+
+Two more: `&&` skips its right side once the left side decides, and `a++` yields the value before the increment. And under IEEE 754, every comparison with `NaN` is `false`, in every language.
+
+## 3. Mental model
+
+**Key idea:** before a calculation, ask "does it fit the type, can it go negative, am I comparing value or identity". Before a branch, ask "is the set of cases closed, and who adds new ones".
+
+For calculations:
+
+- Can exceed 2.1 billion (VND amounts, milliseconds): use `long`; if overflow must be an error, use `Math.addExact`, `Math.multiplyExact`.
+- An operand can be negative and the result is an index (shard, bucket): `Math.floorMod`.
+- Comparing objects: `equals` or `Objects.equals`; `==` only for primitives and enums.
+- Range checks on floating point: write the positive form and negate the whole thing, so `NaN` is caught.
+
+For branching:
+
+| Approach | Use when | Don't use when |
+| --- | --- | --- |
+| `if / else if`, guard clauses | ranges, compound conditions | matching one variable against many constants |
+| Switch expression | a closed set of values, and you want the compiler to check coverage | range conditions like `score >= 8` |
+| Pattern switch (Java 21) | branching on type, with `when` | an open set of types that other modules add |
+| Polymorphism, `Map<Key, Handler>` | a chain on "kind" that keeps growing | 2–3 simple branches that rarely change |
+
+## 4. In Java
+
+**Key idea:** a few standard calls stop most of the traps; operator tables, bits, two's complement and the classic switch are in the folds.
+
+```java
+long ttlMs = 30L * 24 * 60 * 60 * 1000;        // 2,592,000,000: L on the first operand
+int total = Math.addExact(a, b);                // throws ArithmeticException on overflow
+int shard = Math.floorMod(key.hashCode(), 10);  // always 0..9, even for a negative hash
+boolean same = Objects.equals(ownerId, userId); // Long, Integer, String: never ==
+if (!(score >= 0 && score <= 10)) return INVALID; // also catches NaN
+
+String label = switch (status) {                // Java 14+: no fall-through, yields a value
+    case PAID -> "Paid";
+    case SHIPPED, DELIVERED -> "Shipped or delivered";
+    case CANCELLED -> "Cancelled";
+};                                              // enum: a missing constant is a compile error
+
+String kind = switch (obj) {                    // Java 21: switch on type
+    case Integer i when i > 100 -> "big number " + i;
+    case String s -> "string of length " + s.length();
+    case null, default -> "other";
+};
+```
+
+Interview puzzles aim right here: `x = x++`, `Integer`s compared with `==`, `short s = s + 1`, a ternary that throws `NullPointerException`. A classic switch still can't take `long`, `float`, `double` or `boolean`; switching on primitives with patterns is still a preview in JDK 27 (September 2026, JEP 532) and needs `--enable-preview`.
+
+Other languages: Go doesn't report overflow (check with `math/bits`); C# has `checked` blocks; Node.js uses `BigInt` beyond 2^53 and compares with `===`. Read first: [variables and data types](/en/posts/bien-va-kieu-du-lieu-java); next: [loops and methods](/en/posts/java-co-ban-phan-2).
+
+::::deep[Arithmetic, assignment, comparison and logic: full examples]
 
 ```java
 int a = 17, b = 5;
@@ -134,7 +189,7 @@ x %= 3;  // 1
 
 Compound assignment (`+=`, `*=`…) hides a cast: `short s = 1; s += 5;` compiles, `s = s + 5;` doesn't, because `s + 5` is an `int`.
 
-### Comparison and logic
+**Comparison and logic**
 
 `&&`/`||` **short-circuit**: `&&` skips the right side when the left is `false`, `||` when the left is `true`.
 
@@ -160,7 +215,8 @@ m.equals(n);     // true
 ```
 :::
 
-::::deep[Promotion and the comparison/logic operator table]
+**Promotion and the comparison/logic operator table**
+
 In arithmetic, `byte`, `short` and `char` are always promoted to `int` first.
 
 | Operator | Meaning |
@@ -172,8 +228,7 @@ In arithmetic, `byte`, `short` and `char` are always promoted to `int` first.
 | `!` | NOT |
 ::::
 
-### Increment and decrement: prefix vs postfix
-
+::::deep[Increment and decrement: prefix vs postfix]
 | Expression (start with `a = 5`) | Order of operations | Result |
 | --- | --- | --- |
 | `b = a++` | assign `b = a` first, then increment `a` | `b = 5`, `a = 6` |
@@ -187,14 +242,14 @@ After `int x = 5; x = x++;`, `x` is still `5`: the old value is taken, `x` becom
 Read, add, write are three steps, so concurrent `count++` loses increments; use `AtomicInteger`/`LongAdder` or a lock.
 :::
 
-::::deep[`a++` on its own and the `g = f--` misconception]
+**`a++` on its own and the `g = f--` misconception**
+
 - On their own (`a++;` or `++a;`), both forms do the same thing.
 - The example `g = f--` is often annotated as "f = f - 1; g = f". It is really `g = f;` followed by `f = f - 1` (the printed output is `g : 2, f : 1`).
 - Atomic: done in one indivisible step, with no other thread able to cut in.
 ::::
 
-### Bits, bytes and binary
-
+::::deep[Bits, bytes and base conversion]
 | Conversion | How | Example |
 | --- | --- | --- |
 | Binary → decimal | Multiply each bit by the power of two for its position (from the right, starting at 0) and add | `1101₂ = 8 + 4 + 0 + 1 = 13` |
@@ -202,7 +257,12 @@ Read, add, write are three steps, so concurrent `count++` loses increments; use 
 
 1 byte = 8 bits (`b` is bit, `B` is byte); 1 KB = 1000 B but 1 KiB = 1024 B, and RAM and `-Xmx512m` use powers of 1024.
 
-::::deep[Units and more base conversions: 1101₂, 1010₂, 11011011₂ and 47]
+:::pitfall[`Integer.MAX_VALUE + 1` wraps to `MIN_VALUE` silently]{level=junior}
+Negatives use **two's complement** (flip the bits, add 1), so `Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`: overflow wraps instead of throwing.
+:::
+
+**Units and more base conversions: 1101₂, 1010₂, 11011011₂ and 47**
+
 A 100 Mbps link moves 100 megabits per second, roughly 12.5 MB per second. 1 KB = 1000 B is the SI prefix, 1 KiB the binary prefix; knowing only 1 KB = 1000 B is half the story.
 
 With every power written out: `1101₂ = 1·2³ + 1·2² + 0·2¹ + 1·2⁰ = 8 + 4 + 0 + 1 = 13`.
@@ -212,12 +272,7 @@ Quick quiz, what is `1010₂`? `0·2⁰ + 1·2¹ + 0·2² + 1·2³ = 0 + 2 + 0 +
 For 47: `47 → 23 r1 → 11 r1 → 5 r1 → 2 r1 → 1 r0 → 0 r1`, read bottom-up: `101111₂`. Check: `32 + 8 + 4 + 2 + 1 = 47`.
 ::::
 
-:::pitfall[`Integer.MAX_VALUE + 1` wraps to `MIN_VALUE` silently]{level=junior}
-Negatives use **two's complement** (flip the bits, add 1), so `Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`: overflow wraps instead of throwing.
-:::
-
-### Ternary, `instanceof` and bitwise operators
-
+::::deep[Ternary, `instanceof`, bitwise operators and precedence]
 ```java
 String label = stock > 0 ? "In stock" : "Sold out";
 
@@ -244,7 +299,8 @@ Used in permission bitmasks, feature flags, hashing (`HashMap` spreads hashes wi
 `~5` also flips the 28 leading zeros, giving a negative number; the general rule is `~x == -x - 1`.
 :::
 
-::::deep[Working it out with a = 5, b = 3: truth table, shifts and `~5`]
+**Working it out with a = 5, b = 3: truth table, shifts and `~5`**
+
 In binary (showing only the last 4 bits; the rest are 0): `5 = 0101`, `3 = 0011`. The truth table:
 
 | bit x | bit y | `x & y` | `x \| y` | `x ^ y` |
@@ -266,19 +322,15 @@ In binary (showing only the last 4 bits; the rest are 0): `5 = 0101`, `3 = 0011`
 - `~5 == -6`: it is often written as `~0101 = 1010` and labelled -6, which makes it look as if `1010` were -6. Actually `~5` is `11111111 11111111 11111111 11111010`. The top bit is 1, so in two's complement it's negative; flip the bits and add 1 to read its value: `0…0101 + 1 = 6`, so the result is -6.
 
 Examples of the rule `~x == -x - 1`: `~0 == -1`, `~-1 == 0`. Check it with `Integer.toBinaryString(~5)`. The JDK gives you `Integer.toBinaryString`, `Integer.parseInt("1101", 2)` and `Integer.toHexString`.
-::::
 
-### Precedence (simplified)
+**Precedence (simplified)**
 
 `()` > postfix `a++` > prefix `++a`, `!`, casts > `* / %` > `+ -` > `<< >>` > `< > instanceof` > `== !=` > `&` > `^` > `|` > `&&` > `||` > `?:` > `=`, `+=`...
 
 When in doubt, add parentheses. `"" + 1 + 2` is `"12"` but `1 + 2 + ""` is `"3"`, because `+` goes left to right.
+::::
 
-## 2. Branching
-
-**Key idea:** `if` takes any condition; `switch` matches values or types, and new code should use switch expressions.
-
-### if / else if / else
+::::deep[if, guard clauses and the ternary]
 
 ```java
 static String classify(int temperature) {
@@ -303,16 +355,16 @@ static BigDecimal discount(Order order) {
 }
 ```
 
-### The ternary operator
+**The ternary operator**
 
 A short choice between two values; don't nest ternaries.
 
 :::pitfall[A ternary mixing `int` and `Integer` can throw `NullPointerException`]{level=mid}
 `Integer v = flag ? 1 : nullableInteger;` is unboxed to `int` first, and a `null` throws.
 :::
+::::
 
-### switch: classic and modern
-
+::::deep[Classic switch, switch expressions, pattern switch and versions]
 Classic: every case needs a `break`; forget one and execution *falls through* into the next case.
 
 ```java
@@ -369,7 +421,8 @@ You can switch on `byte`, `short`, `char`, `int` (and wrappers), `String`, enums
 An `if`/`switch` chain on some "kind" that keeps growing calls for **polymorphism** ([OOP](/en/posts/lap-trinh-huong-doi-tuong)) or a `Map<Key, Handler>`.
 :::
 
-::::deep[Versions, sealed types and case labels]
+**Versions, sealed types and case labels**
+
 - Java 12–13 only had switch expressions as a preview, so material saying "since Java 12" is slightly off.
 - Sealed types: types that allow only a fixed list of subclasses.
 - Combining a pattern switch with sealed interfaces and record patterns (no `default`, and a new subtype is a compile error wherever it isn't handled) is in the [Java 17, 21 and 25 post](/en/posts/java-17-21-record-sealed-pattern-matching).
@@ -377,11 +430,110 @@ An `if`/`switch` chain on some "kind" that keeps growing calls for **polymorphis
 - "var" sometimes shows up in lists of types, but `var` is not a type; it is only a variable whose type is inferred as one of the types above.
 ::::
 
-## Exercises
 
+::::deep[References]
+Checked November 2026:
+
+- [JEP 361: Switch Expressions](https://openjdk.org/jeps/361): final in Java 14, preview in 12 and 13.
+- [JEP 394: Pattern Matching for instanceof](https://openjdk.org/jeps/394): Java 16.
+- [JEP 441: Pattern Matching for switch](https://openjdk.org/jeps/441): Java 21, including `case null` and qualified enum constant names in `case`; [JEP 433](https://openjdk.org/jeps/433) changed the error for an enum switch meeting an unknown constant to `MatchException`.
+- [JDK 27](https://openjdk.org/projects/jdk/27/): GA on 15 September 2026, primitive patterns still in their fifth preview ([JEP 532](https://openjdk.org/jeps/532)).
+- [JLS §5.1.7 Boxing Conversion](https://docs.oracle.com/javase/specs/jls/se25/html/jls-5.html#jls-5.1.7): guarantees the -128..127 cache; [`Integer.valueOf`](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html#valueOf(int)) may cache more.
+- [`Math`](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Math.html): `addExact`, `floorMod`, and `abs(Integer.MIN_VALUE)` returning itself (a negative number).
+- [Error Prone `BoxedPrimitiveEquality`](https://errorprone.info/bugpattern/BoxedPrimitiveEquality).
+::::
+
+## 5. Working with AI
+
+**Key idea:** AI gets the syntax right but often picks the wrong type and misses boundary values; your job is to name the boundaries and read every `==`, `%` and `default`.
+
+**Hand to the AI:** generating boundary-value tests (`0`, `-1`, `Integer.MIN_VALUE`, `Integer.MAX_VALUE`, `127` and `128`, `NaN`, `null`), turning an `if` chain into a switch expression, explaining an odd bit trick.
+
+**Check yourself in AI-written code:**
+
+- [ ] Multiplications and running sums that can exceed 2.1 billion use `long` (an `L` on the first operand) or `Math.*Exact`.
+- [ ] No `%` on a possibly negative value when the result is an index; no `Math.abs(x) % n`.
+- [ ] No `==` between `Integer`, `Long`, `String`; turn on Error Prone's `BoxedPrimitiveEquality` or an IDE inspection in CI.
+- [ ] A switch over the service's own enum has no `default`.
+- [ ] Floating-point range checks catch `NaN`.
+- [ ] Ternaries don't mix `int` with a possibly `null` `Integer`; floating division is `(double) a / b`, not `(double) (a / b)`.
+
+**Sample prompt:**
+
+```text
+Write JUnit 5 tests for the method below, focused only on boundary values:
+0, -1, Integer.MIN_VALUE, Integer.MAX_VALUE, 127 and 128 (if wrappers are involved), NaN (if floating point), null.
+For every +, *, %, == in the method: say whether it can overflow, go negative or compare identity, and which test proves it.
+Don't change the method; just list the bugs with a failing test each.
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** find the boundary the AI missed, choose how to branch, read an incident.
+
+### Exercise 1: Review the shard picker an AI wrote
+
+The AI says: "Always returns a non-negative index; tried 1 million UUIDs, no negatives." The system has 10 shards. Find the input that breaks it, write a test that proves it, and fix it without moving any existing key.
+
+```java
+static int shardFor(String key, int shards) {
+    return Math.abs(key.hashCode()) % shards;
+}
+```
+
+::::deep[Solution to Exercise 1: `Math.abs(Integer.MIN_VALUE)` is still negative]
+`Math.abs(Integer.MIN_VALUE)` returns `Integer.MIN_VALUE` itself, because +2,147,483,648 doesn't fit in an `int`. The string `"polygenelubricants"` has a `hashCode()` of exactly `Integer.MIN_VALUE`, so `shardFor("polygenelubricants", 10)` returns `-8` and `shards[-8]` throws `ArrayIndexOutOfBoundsException`. I re-ran it on JDK 21: exactly that.
+
+Why the AI's test was green: the chance that a random hash equals `MIN_VALUE` is 1 in 2^32, so a million UUIDs almost certainly miss it. With 16 shards the method is even "right", because `MIN_VALUE` is divisible by 16 and gives `0`; the bug only shows when the shard count isn't a power of 2.
+
+```java
+@Test
+void minValueHashStaysInRange() {
+    assertEquals(Integer.MIN_VALUE, "polygenelubricants".hashCode());
+    int s = shardFor("polygenelubricants", 10);
+    assertTrue(s >= 0 && s < 10, "shard = " + s);
+}
+```
+
+The fix: don't just switch to `Math.floorMod(h, shards)`. For a negative hash the two formulas disagree (`h = -13`: `abs` gives 3, `floorMod` gives 7). Every key with a negative hash would move to another shard and its old data would vanish. Keep the old formula for every hash and only block the one value that could never be stored:
+
+```java
+static int shardFor(String key, int shards) {
+    int h = key.hashCode();
+    if (h == Integer.MIN_VALUE) return 0;   // this used to throw, so no data lives here
+    return Math.abs(h) % shards;
+}
+```
+
+A new system should use `Math.floorMod` from day one. `Math.absExact` throws `ArithmeticException` instead of returning a negative, which suits code where you want the failure loud and early.
+::::
+
+### Exercise 2: Choose how to branch for transaction fees
+
+Fees depend on the type `TOPUP`, `TRANSFER`, `WITHDRAW`; about one type is added per quarter. The AI offers two options: (A) a switch expression over the `TxType` enum with no `default`; (B) a `Map<TxType, FeeRule>` where each rule is a Spring bean. Choose, explain, and say what would change your choice.
+
+::::deep[Solution to Exercise 2]
+**Choose A** when each rule is a pure formula (a percentage, a minimum), there are few types, and this service owns them. Adding `TxType.REFUND` and forgetting its fee is a compile error exactly where the fix goes.
+
+**Choose B** when a rule needs dependencies (an FX rate lookup, partner config), or other modules or teams add types. B loses the compile-time coverage check, so add a startup check: walk `TxType.values()` and refuse to start if a rule is missing.
+
+**Choose neither** when operations change fee levels every week: fee levels are data, so keep them in a DB table and let the code hold only a few *kinds* of formula. Inside one rule, tiers by amount are range conditions, so use `if`, not `switch`.
+::::
+
+### Exercise 3: Read an incident: 403s after a refactor
+
+After the 14:05 deploy, 403s on `GET /orders/{id}` jump from 0.1% to 38%, matching the share of requests from the mobile app. Log: `ownerId=10452 currentUserId=10452 allowed=false`. Diff: a DTO changed `long ownerId` to `Long ownerId`. The check is `order.ownerId() == principal.userId()`; the web principal returns `long`, the mobile one `Long`. Diagnose, say what you do in 15 minutes, and give the root fix.
+
+::::deep[Solution to Exercise 3]
+**Diagnosis:** the web path compares `Long` with `long`, so Java unboxes and compares values, which still works. The mobile path compares `Long` with `Long`: `==` compares two objects, which only match when the id is in the -128..127 cache. The tests used ids 1 to 50, so they stayed green.
+
+**15 minutes:** roll back the deploy, or hotfix to `Objects.equals(order.ownerId(), principal.userId())`. This bug denies wrongly rather than allowing wrongly, so no data leaked; tell the mobile team and watch the 403 rate return to 0.1%.
+
+**Root fix:** make `BoxedPrimitiveEquality` (Error Prone) or an equivalent inspection fail the build; keep ids as `long` in the domain and use `Long` only at the JSON layer; use ids above 127 in authorization tests.
+::::
+
+::::deep[Basic practice, group 3: problems]
 All solutions were run on JDK 21.
-
-### Group 3: operators and conditions
 
 **3.1. Declare a `String` and print it:** `String course = "Backend"; System.out.println(course);`.
 
@@ -396,6 +548,7 @@ All solutions were run on JDK 21.
 **3.6. Can three real numbers form a triangle (print YES/NO)?**
 
 **3.7. Convert decimal ↔ binary**, using the "divide by 2, keep the remainder" and "multiply by 2, add the bit" algorithms from the "Bits, bytes and binary" section above.
+::::
 
 ::::deep[Solutions for group 3: 3.2, 3.3, 3.6, 3.7]
 **3.2.**
@@ -457,11 +610,11 @@ static int fromBinary(String bits) {
 ```
 ::::
 
-### Group 4: conditional exercises
-
+::::deep[Basic practice, group 4: problems]
 **4.1. Grade a student from their average score (out of 10).** 9 and above is Excellent, from 8 Very good, from 6.5 Good, from 5 Average, below 5 Weak, and anything outside [0, 10] is invalid.
 
 **4.2. Read a number from 1 to 7 and print the day of the week (1 is Monday); outside that range, print `Invalid day number!`.**
+::::
 
 ::::deep[Solutions for group 4: 4.1 and 4.2]
 **4.1.**
@@ -506,14 +659,17 @@ static String dayName(int day) {
 In real code, use `java.time.DayOfWeek.of(day)`: it follows the same ISO-8601 convention (1 = Monday) and throws `DateTimeException` when out of range, so you don't maintain the table yourself.
 ::::
 
+
 ## Remember
 
-- [ ] Can you explain why `-7 % 2 == -1` and when you need `Math.floorMod`?
+- [ ] Can you spot overflow when multiplying time or money, and fix it with `long` or `Math.multiplyExact`?
+- [ ] Can you explain why `-7 % 2 == -1`, and when you need `Math.floorMod`?
 - [ ] Can you explain why `Integer` 127 compared with `==` gives `true` but 128 gives `false`?
 - [ ] Can you compute `5 & 3`, `5 >> 2` and `~5` by hand, and say why `~5` is negative?
 - [ ] Do you know why `count++` is unsafe across threads and what to use instead?
 - [ ] Do you know why `s += 1` compiles but `s = s + 1` on a `short` doesn't?
 - [ ] Do you know when to use `if`, when a switch expression, and when to move to polymorphism?
+- [ ] Reviewing AI code: can you name the boundary values and ask for a failing test for each `+`, `*`, `%`, `==`?
 
 ## Useful phrases for interviews
 

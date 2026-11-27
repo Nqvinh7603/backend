@@ -35,7 +35,7 @@ Encapsulation is not "private fields plus a getter/setter for each". Public sett
 
 On multiple inheritance: since Java 8 interfaces have `default` methods, so you can inherit multiple **behaviors**, but no state. If two interfaces define the same default method, the class must override it and pick one with `A.super.m()`.
 
-`super`: `super(...)` calls the parent constructor (must be the first statement); `super.method()` calls the parent's version even when the subclass overrides it.
+`super`: `super(...)` calls the parent constructor (before Java 25 it must be the first statement; since Java 25, statements that don't use `this` may precede it); `super.method()` calls the parent's version even when the subclass overrides it.
 
 ## Tips & follow-ups
 

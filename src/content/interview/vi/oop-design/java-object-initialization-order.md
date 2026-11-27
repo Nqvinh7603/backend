@@ -34,11 +34,11 @@ Thứ tự đầy đủ:
 ### "This escape" — cùng một gốc vấn đề
 Đăng ký `eventBus.subscribe(this)` hay khởi động thread dùng `this` trong constructor cũng để lộ object chưa xong ra ngoài. Thread khác có thể gọi listener trước khi field được gán, và đảm bảo hiển thị của field `final` (JMM) chỉ có khi constructor kết thúc mà `this` không bị lộ.
 
-Cách sửa: constructor chỉ gán field; logic cần đa hình hoặc đăng ký đặt trong static factory (`create()` tạo xong rồi mới `subscribe`), method `init()` gọi tường minh, hoặc trong Spring dùng `@PostConstruct` / `SmartInitializingSingleton`. Nếu bắt buộc gọi từ constructor thì method phải `private` hoặc `final`.
+Cách sửa: constructor chỉ gán field; logic cần đa hình hoặc đăng ký đặt trong static factory (`create()` tạo xong rồi mới `subscribe`), method `init()` gọi tường minh, hoặc trong Spring dùng `@PostConstruct` / `SmartInitializingSingleton`. Nếu bắt buộc gọi từ constructor thì method phải `private` hoặc `final`. Từ Java 25 (JEP 513, flexible constructor bodies), lớp con còn có thể gán field của nó *trước* `super(...)`: `Child(String name) { this.name = name; super(); }`, với điều kiện field đó không có initializer. Khi đó phần prologue (code trước `super`) chạy từ con lên cha, rồi thân constructor chạy từ cha xuống con.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
 - Effective Java: "Constructors must not invoke overridable methods" — nói được tên này là cộng điểm.
-- Java 22+ có cảnh báo `-Xlint:this-escape` để phát hiện.
+- Từ JDK 21, `javac -Xlint:this-escape` cảnh báo constructor gọi method có thể override (chỉ xét class mà lớp con ở package khác kế thừa được).
 - Hay hỏi tiếp: static block chạy khi nào? Khi class được *initialize* (lần đầu dùng), không phải khi load.
 - **Hiểu lầm thường gặp:** "field `final` luôn có giá trị khi đọc". Đọc trong lúc constructor cha đang chạy vẫn thấy giá trị mặc định.
