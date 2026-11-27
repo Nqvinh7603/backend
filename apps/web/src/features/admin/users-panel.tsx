@@ -21,7 +21,7 @@ import { errorMessage } from "./use-resource";
 export function UsersPanel({ locale, actor, roles }: { locale: Locale; actor: Actor; roles: AdminRole[] }) {
   const text = adminStrings(locale);
   const options = assignableRoles(actor, roles);
-  // Bộ lọc trong URL (?tab=users&q=&role=&status=); ô tìm ghi sau khi ngừng gõ, đổi ô chọn là gọi API ngay.
+  // Bộ lọc trong URL (/admin/users/?q=&role=&status=); ô tìm ghi sau khi ngừng gõ, đổi ô chọn là gọi API ngay.
   const [params, setParams] = useUrlParams();
   const query = params.get("q") ?? "";
   const role = params.get("role") || "all";
@@ -65,7 +65,9 @@ export function UsersPanel({ locale, actor, roles }: { locale: Locale; actor: Ac
     }
   }
 
-  const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" });
+  // Ngày và giờ hai dòng để bảng vừa bề ngang khi menu quản trị đứng cạnh (khu quản trị chia mục).
+  const dayFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium" });
+  const timeFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { timeStyle: "short" });
 
   return (
     <div className="flex flex-col gap-4">
@@ -131,7 +133,7 @@ export function UsersPanel({ locale, actor, roles }: { locale: Locale; actor: Ac
               const currentLabel = roleLabel(text, user.role, user.roleName);
               return (
                 <TableRow key={user.id}>
-                  <TableCell className="pl-5">
+                  <TableCell className="max-w-56 pl-5">
                     <div className="flex items-center gap-3">
                       <Avatar className="size-9">
                         {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />}
@@ -149,7 +151,7 @@ export function UsersPanel({ locale, actor, roles }: { locale: Locale; actor: Ac
                   <TableCell>
                     {canSetRole ? (
                       <Select value={String(user.roleId)} disabled={busyId === user.id} onValueChange={(value) => update(user, { roleId: Number(value) })}>
-                        <SelectTrigger aria-label={`${text.users.role}: ${user.name ?? user.email}`} className="h-9 w-44 md:h-9">
+                        <SelectTrigger aria-label={`${text.users.role}: ${user.name ?? user.email}`} className="h-9 w-40 md:h-9">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -176,7 +178,16 @@ export function UsersPanel({ locale, actor, roles }: { locale: Locale; actor: Ac
                       {text.status[user.status]}
                     </span>
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground tabular-nums">{user.lastLoginAt ? dateFormat.format(new Date(user.lastLoginAt)) : text.users.never}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground tabular-nums">
+                    {user.lastLoginAt ? (
+                      <>
+                        {dayFormat.format(new Date(user.lastLoginAt))}
+                        <span className="block text-meta">{timeFormat.format(new Date(user.lastLoginAt))}</span>
+                      </>
+                    ) : (
+                      text.users.never
+                    )}
+                  </TableCell>
                   <TableCell className="pr-5 text-right">
                     {canSetStatus && (
                       <Button

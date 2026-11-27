@@ -1,5 +1,5 @@
 import { Bookmark, Code2, Languages, LibraryBig, Map, MessagesSquare, Network, ShieldCheck, Sun, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
-import { ADMIN_PERMISSIONS } from "@/features/admin/rbac";
+import { ADMIN_PERMISSIONS } from "@/features/admin/sections";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
 
 export type MenuLabels = Strings["web"]["menu"];

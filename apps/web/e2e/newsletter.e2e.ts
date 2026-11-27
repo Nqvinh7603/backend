@@ -24,8 +24,7 @@ async function openNewsletter(page: Page, baseURL: string | undefined, subscribe
     }
     return json({});
   });
-  await page.goto("/admin/");
-  await page.getByRole("tab", { name: "Bản tin" }).click();
+  await page.goto("/admin/newsletter/");
   return sent;
 }
 

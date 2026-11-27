@@ -1,27 +1,34 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockApi, users, type Me, type MockOptions } from "./mock-api";
 
-const TAB_NAMES = ["Người dùng", "Lời mời", "Đóng góp", "Vai trò", "Cài đặt", "Nhật ký"];
+const NAV_NAMES = ["Tổng quan", "Người dùng", "Vai trò", "Lời mời", "Đơn thanh toán", "Yêu cầu Pro", "Thành viên Pro", "Gói & ưu đãi", "Bài viết & câu hỏi", "Bình luận", "Đóng góp", "Bản tin", "Cảnh báo", "Nhật ký", "Cài đặt"];
 
-async function openAdmin(page: Page, baseURL: string | undefined, options: MockOptions) {
+async function openAdmin(page: Page, baseURL: string | undefined, options: MockOptions, path = "/admin/") {
   const state = await mockApi(page, baseURL!, options);
-  await page.goto("/admin/");
+  await page.goto(path);
   return state;
 }
 
-const tabs = (page: Page) => page.getByRole("tablist").getByRole("tab");
+// Menu mục bên trái (từ xl; cấu hình Desktop Chrome rộng 1280). Tên mục, bỏ ô số việc đang chờ.
+const navItems = (page: Page) => page.getByRole("navigation", { name: "Mục quản trị" }).getByRole("link");
+const navNames = async (page: Page) => {
+  await expect(navItems(page).first()).toBeVisible();
+  return navItems(page).locator("> span:first-child").allInnerTexts();
+};
 const rolesTable = (page: Page) => page.getByRole("table").first();
 
 test.describe("tab gating by permission", () => {
   test("Given the owner, Then every admin tab and the sidebar item are shown", async ({ page, baseURL }) => {
     await openAdmin(page, baseURL, { me: users.owner });
-    await expect(tabs(page)).toHaveText(TAB_NAMES);
+    await expect(navItems(page)).toHaveCount(NAV_NAMES.length);
+    expect(await navNames(page)).toEqual(NAV_NAMES);
     await expect(page.getByRole("link", { name: "Quản trị" }).first()).toBeVisible();
   });
 
   test("Given a custom role with only contributions.review, Then only Contributions is shown", async ({ page, baseURL }) => {
-    await openAdmin(page, baseURL, { me: users.reviewer });
-    await expect(tabs(page)).toHaveText(["Đóng góp"]);
+    await openAdmin(page, baseURL, { me: users.reviewer }, "/admin/contributions/");
+    await expect(navItems(page)).toHaveCount(2);
+    expect(await navNames(page)).toEqual(["Tổng quan", "Đóng góp"]);
     await expect(page.getByText("Vì sao HashMap không thread-safe?")).toBeVisible();
     await expect(page.getByRole("link", { name: "Quản trị" }).first()).toBeVisible();
   });
@@ -29,14 +36,14 @@ test.describe("tab gating by permission", () => {
   test("Given a member without admin permissions, Then no sidebar item and a clear message", async ({ page, baseURL }) => {
     await openAdmin(page, baseURL, { me: users.member });
     await expect(page.getByText("Tài khoản của bạn chưa có quyền quản trị nào.", { exact: false })).toBeVisible();
-    await expect(page.getByRole("tab")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Mục quản trị" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Quản trị" })).toHaveCount(0);
   });
 
   test("Given only roles.assign, Then the Roles tab is read-only", async ({ page, baseURL }) => {
     const assigner: Me = { ...users.admin, id: 20, permissions: ["roles.assign"] };
-    await openAdmin(page, baseURL, { me: assigner });
-    await expect(tabs(page)).toHaveText(["Vai trò"]);
+    await openAdmin(page, baseURL, { me: assigner }, "/admin/roles/");
+    await expect(navItems(page)).toHaveCount(2);
     await expect(page.getByText("Bạn chỉ xem được vai trò.", { exact: false })).toBeVisible();
     await expect(page.getByRole("button", { name: "Tạo vai trò" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Sửa / })).toHaveCount(0);
@@ -45,21 +52,22 @@ test.describe("tab gating by permission", () => {
 
 test.describe("admin cannot pick OWNER/ADMIN", () => {
   test("Users and Invites role selects only list roles ranked below ADMIN", async ({ page, baseURL }) => {
-    await openAdmin(page, baseURL, { me: users.admin });
+    await openAdmin(page, baseURL, { me: users.admin }, "/admin/users/");
     // Hàng của biên tập viên (hạng 50) đổi được; hàng ADMIN và OWNER chỉ hiện chữ.
     await page.getByRole("combobox", { name: "Vai trò: Nguyễn Thị Phương Thảo" }).click();
     await expect(page.getByRole("option")).toHaveText(["Biên tập viên", "Người duyệt cộng đồng (tình nguyện viên khu vực miền Trung)", "Thành viên"]);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("combobox", { name: /Vai trò: Trần Thị Quản Trị/ })).toHaveCount(0);
 
-    await page.getByRole("tab", { name: "Lời mời" }).click();
-    await page.getByRole("combobox", { name: "Vai trò" }).click();
+    await navItems(page).filter({ hasText: "Lời mời" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Lời mời" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Vai trò", exact: true })).toBeEnabled();
+    await page.getByRole("combobox", { name: "Vai trò", exact: true }).click();
     await expect(page.getByRole("option")).toHaveText(["Biên tập viên", "Người duyệt cộng đồng (tình nguyện viên khu vực miền Trung)", "Thành viên"]);
   });
 
   test("Role dialog rank is capped at 79 for an admin", async ({ page, baseURL }) => {
-    await openAdmin(page, baseURL, { me: users.admin });
-    await page.getByRole("tab", { name: "Vai trò" }).click();
+    await openAdmin(page, baseURL, { me: users.admin }, "/admin/roles/");
     // ADMIN và OWNER không có nút Sửa/Xoá với một ADMIN.
     await expect(page.getByRole("button", { name: "Sửa Admin" })).toHaveCount(0);
     await page.getByRole("button", { name: "Tạo vai trò" }).click();
@@ -75,9 +83,8 @@ test.describe("admin cannot pick OWNER/ADMIN", () => {
 
   test("Permissions the actor lacks are disabled with a reason", async ({ page, baseURL }) => {
     const manager: Me = { id: 30, email: "m@example.com", name: "M", role: { key: "MANAGER", name: "Manager", rank: 60 }, permissions: ["roles.manage", "contributions.review"] };
-    await openAdmin(page, baseURL, { me: manager });
-    await expect(tabs(page)).toHaveText(["Đóng góp", "Vai trò"]);
-    await page.getByRole("tab", { name: "Vai trò" }).click();
+    await openAdmin(page, baseURL, { me: manager }, "/admin/roles/");
+    expect(await navNames(page)).toEqual(["Tổng quan", "Vai trò", "Đóng góp"]);
     await page.getByRole("button", { name: "Tạo vai trò" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("checkbox", { name: "Xem danh sách người dùng" })).toBeDisabled();
@@ -88,8 +95,7 @@ test.describe("admin cannot pick OWNER/ADMIN", () => {
 
 test.describe("role CRUD", () => {
   test("Owner creates a role; it appears in the list and the matrix", async ({ page, baseURL }) => {
-    const state = await openAdmin(page, baseURL, { me: users.owner });
-    await page.getByRole("tab", { name: "Vai trò" }).click();
+    const state = await openAdmin(page, baseURL, { me: users.owner }, "/admin/roles/");
     await page.getByRole("button", { name: "Tạo vai trò" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Tên hiển thị").fill("Người viết");
@@ -105,8 +111,7 @@ test.describe("role CRUD", () => {
   });
 
   test("Client validation: bad and duplicate keys", async ({ page, baseURL }) => {
-    await openAdmin(page, baseURL, { me: users.owner });
-    await page.getByRole("tab", { name: "Vai trò" }).click();
+    await openAdmin(page, baseURL, { me: users.owner }, "/admin/roles/");
     await page.getByRole("button", { name: "Tạo vai trò" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Tên hiển thị").fill("X");
@@ -118,8 +123,7 @@ test.describe("role CRUD", () => {
   });
 
   test("Owner edits a custom role", async ({ page, baseURL }) => {
-    const state = await openAdmin(page, baseURL, { me: users.owner });
-    await page.getByRole("tab", { name: "Vai trò" }).click();
+    const state = await openAdmin(page, baseURL, { me: users.owner }, "/admin/roles/");
     await page.getByRole("button", { name: /^Sửa Người duyệt cộng đồng/ }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("textbox", { name: "Khoá", exact: true })).toHaveCount(0);
@@ -131,8 +135,7 @@ test.describe("role CRUD", () => {
   });
 
   test("Owner edits ADMIN permissions but not its rank", async ({ page, baseURL }) => {
-    const state = await openAdmin(page, baseURL, { me: users.owner });
-    await page.getByRole("tab", { name: "Vai trò" }).click();
+    const state = await openAdmin(page, baseURL, { me: users.owner }, "/admin/roles/");
     await expect(page.getByRole("button", { name: "Sửa Owner" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Sửa Member" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Xoá Admin" })).toHaveCount(0);
@@ -149,8 +152,7 @@ test.describe("role CRUD", () => {
   });
 
   test("Owner deletes an unused custom role", async ({ page, baseURL }) => {
-    await openAdmin(page, baseURL, { me: users.owner });
-    await page.getByRole("tab", { name: "Vai trò" }).click();
+    await openAdmin(page, baseURL, { me: users.owner }, "/admin/roles/");
     await page.getByRole("button", { name: /^Xoá Người duyệt cộng đồng/ }).click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog.getByRole("button", { name: "Huỷ" })).toBeFocused();
@@ -160,8 +162,7 @@ test.describe("role CRUD", () => {
   });
 
   test("Delete shows the server's ProblemDetail when invites are pending", async ({ page, baseURL }) => {
-    await openAdmin(page, baseURL, { me: users.owner, pendingInviteRoles: ["COMMUNITY_REVIEWER"] });
-    await page.getByRole("tab", { name: "Vai trò" }).click();
+    await openAdmin(page, baseURL, { me: users.owner, pendingInviteRoles: ["COMMUNITY_REVIEWER"] }, "/admin/roles/");
     await page.getByRole("button", { name: /^Xoá Người duyệt cộng đồng/ }).click();
     const dialog = page.getByRole("alertdialog");
     await dialog.getByRole("button", { name: "Xoá vai trò", exact: true }).click();
@@ -171,8 +172,7 @@ test.describe("role CRUD", () => {
   test("Delete is blocked with an explanation while the role has members", async ({ page, baseURL }) => {
     const state = await mockApi(page, baseURL!, { me: users.owner });
     state.roles.find((role) => role.key === "COMMUNITY_REVIEWER")!.members = 2;
-    await page.goto("/admin/");
-    await page.getByRole("tab", { name: "Vai trò" }).click();
+    await page.goto("/admin/roles/");
     await page.getByRole("button", { name: /^Xoá Người duyệt cộng đồng/ }).click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog.getByText("Vai trò này còn 2 thành viên.", { exact: false })).toBeVisible();
@@ -180,11 +180,10 @@ test.describe("role CRUD", () => {
   });
 
   test("Create shows the server's ProblemDetail on 403", async ({ page, baseURL }) => {
-    await openAdmin(page, baseURL, { me: users.owner });
+    await openAdmin(page, baseURL, { me: users.owner }, "/admin/roles/");
     await page.route("**/api/admin/roles", (route) =>
       route.request().method() === "POST" ? route.fulfill({ status: 403, contentType: "application/problem+json", body: JSON.stringify({ status: 403, detail: "You cannot grant permissions you do not hold: [audit.read]" }) }) : route.fallback(),
     );
-    await page.getByRole("tab", { name: "Vai trò" }).click();
     await page.getByRole("button", { name: "Tạo vai trò" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Tên hiển thị").fill("Kiểm toán");
@@ -192,5 +191,38 @@ test.describe("role CRUD", () => {
     await dialog.getByRole("button", { name: "Tạo vai trò" }).click();
     await expect(dialog.getByRole("alert")).toHaveText("You cannot grant permissions you do not hold: [audit.read]");
     await expect(dialog.getByLabel("Tên hiển thị")).toHaveValue("Kiểm toán");
+  });
+});
+
+test.describe("grouped admin area", () => {
+  test("Given an owner, Then the overview shows action cards linking to pre-filtered sections", async ({ page, baseURL }) => {
+    await openAdmin(page, baseURL, { me: users.owner });
+    await expect(page.getByRole("heading", { level: 1, name: "Tổng quan" })).toBeVisible();
+    await page.getByRole("link", { name: /3 đơn chờ xác nhận/ }).click();
+    await expect(page).toHaveURL(/\/admin\/pro\/orders\/\?status=PAID_CLAIMED$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Đơn thanh toán" })).toBeVisible();
+    await expect(page.getByText("SR7KQ2M")).toBeVisible();
+  });
+
+  test("Given only comments.moderate, Then only Overview and Comments, and other sections say no access", async ({ page, baseURL }) => {
+    await openAdmin(page, baseURL, { me: users.moderator });
+    expect(await navNames(page)).toEqual(["Tổng quan", "Bình luận"]);
+    await expect(page.getByRole("link", { name: /5 bình luận bị báo cáo/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Con số chính" })).toHaveCount(0);
+    await page.goto("/admin/pro/orders/");
+    await expect(page.getByText("Tài khoản của bạn không có quyền vào mục này.")).toBeVisible();
+  });
+
+  test("Old ?tab= links land on the section URL", async ({ page, baseURL }) => {
+    await openAdmin(page, baseURL, { me: users.owner }, "/admin/?tab=roles");
+    await expect(page).toHaveURL(/\/admin\/roles\/$/);
+  });
+
+  test("On a phone, the switcher lists the sections and navigates", async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openAdmin(page, baseURL, { me: users.owner });
+    await page.getByRole("combobox", { name: "Chuyển mục" }).click();
+    await page.getByRole("option", { name: /Bình luận/ }).click();
+    await expect(page).toHaveURL(/\/admin\/comments\/$/);
   });
 });

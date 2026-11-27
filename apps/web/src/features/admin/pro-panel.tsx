@@ -17,28 +17,15 @@ import { proStrings, type ProStrings } from "./pro-strings";
 import { canManagePro, type Actor } from "./rbac";
 import { LoadError, TableSkeleton } from "./list-states";
 import { useCursorList } from "./use-cursor-list";
+import { useStatusParam } from "./use-status-param";
 import { errorMessage, useResource } from "./use-resource";
 
-type Section = "requests" | "members" | "orders" | "plans";
-const SECTIONS: Section[] = ["requests", "members", "orders", "plans"];
 const REQUEST_FILTERS: (ProRequestStatus | "ALL")[] = ["PENDING", "APPROVED", "REJECTED", "ALL"];
 const ORDER_FILTERS: (OrderStatus | "ALL")[] = ["PAID_CLAIMED", "PENDING", "CONFIRMED", "EXPIRED", "CANCELLED", "ALL"];
 
-// Tab Pro của khu quản trị (quyền members.approve): yêu cầu mở Pro, thành viên Pro, đơn thanh toán VietQR, gói và ưu đãi.
+// Các mục Pro của khu quản trị (quyền members.approve), mỗi mục một trang: yêu cầu mở Pro, thành viên Pro,
+// đơn thanh toán VietQR, gói và ưu đãi. Bộ lọc trạng thái nằm trong URL (?status=) để Tổng quan mở sẵn đúng bộ lọc.
 // Luật hạng (chỉ người xếp dưới mình, không phải chính mình) chép từ API để tắt nút vô dụng; server vẫn kiểm lại.
-export function ProPanel({ locale, actor }: { locale: Locale; actor: Actor }) {
-  const text = proStrings(locale);
-  const [section, setSection] = useState<Section>("requests");
-  return (
-    <div className="flex flex-col gap-4">
-      <FilterButtons items={SECTIONS} value={section} onChange={setSection} label={(item) => text.sections[item]} />
-      {section === "requests" && <RequestsSection locale={locale} actor={actor} />}
-      {section === "members" && <MembersSection locale={locale} actor={actor} />}
-      {section === "orders" && <OrdersSection locale={locale} />}
-      {section === "plans" && <PlansSection locale={locale} />}
-    </div>
-  );
-}
 
 export function FilterButtons<T extends string>({ items, value, onChange, label }: { items: readonly T[]; value: T; onChange: (value: T) => void; label: (item: T) => string }) {
   return (
@@ -109,9 +96,9 @@ function MoreButton({ cursor, isLoading, onMore, label }: { cursor: string | nul
   );
 }
 
-function RequestsSection({ locale, actor }: { locale: Locale; actor: Actor }) {
+export function RequestsSection({ locale, actor }: { locale: Locale; actor: Actor }) {
   const text = proStrings(locale);
-  const [status, setStatus] = useState<ProRequestStatus | "ALL">("PENDING");
+  const [status, setStatus] = useStatusParam(REQUEST_FILTERS, "PENDING");
   const [query, setQuery] = useState("");
   const list = useCursorList<ProRequest>((cursor) => withQuery("/admin/pro/requests", { status, q: query, cursor }));
   const [dialog, setDialog] = useState<{ kind: "approve" | "reject"; request: ProRequest } | null>(null);
@@ -228,7 +215,7 @@ function RejectDialog({ locale, request, onClose, onDone }: { locale: Locale; re
   );
 }
 
-function MembersSection({ locale, actor }: { locale: Locale; actor: Actor }) {
+export function MembersSection({ locale, actor }: { locale: Locale; actor: Actor }) {
   const text = proStrings(locale);
   const [query, setQuery] = useState("");
   const list = useCursorList<ProMember>((cursor) => withQuery("/admin/pro/members", { q: query, cursor }));
@@ -334,9 +321,9 @@ function GrantDialog({ locale, onClose, onDone }: { locale: Locale; onClose: () 
   );
 }
 
-function OrdersSection({ locale }: { locale: Locale }) {
+export function OrdersSection({ locale }: { locale: Locale }) {
   const text = proStrings(locale);
-  const [status, setStatus] = useState<OrderStatus | "ALL">("PAID_CLAIMED");
+  const [status, setStatus] = useStatusParam(ORDER_FILTERS, "PAID_CLAIMED");
   const [query, setQuery] = useState("");
   const list = useCursorList<PaymentOrder>((cursor) => withQuery("/admin/pro/orders", { status, q: query, cursor }));
   const [cancelling, setCancelling] = useState<PaymentOrder | null>(null);
@@ -367,7 +354,6 @@ function OrdersSection({ locale }: { locale: Locale }) {
                 <TableHead>{text.user}</TableHead>
                 <TableHead>{text.plan}</TableHead>
                 <TableHead className="text-right">{text.amount}</TableHead>
-                <TableHead>{text.created}</TableHead>
                 <TableHead>{text.status}</TableHead>
                 <TableHead className="pr-5" />
               </TableRow>
@@ -377,7 +363,12 @@ function OrdersSection({ locale }: { locale: Locale }) {
                 const isOpen = order.status === "PENDING" || order.status === "PAID_CLAIMED";
                 return (
                   <TableRow key={order.code} className={cn(order.status === "PAID_CLAIMED" && "bg-warning-bg hover:bg-warning-bg")}>
-                    <TableCell className="pl-5 font-mono text-ui font-semibold tracking-wide">{order.code}</TableCell>
+                    <TableCell className="pl-5">
+                      <span className="block font-mono text-ui font-semibold tracking-wide">{order.code}</span>
+                      <span className="block text-meta text-muted-foreground tabular-nums" title={text.created}>
+                        {formatDate(locale, order.createdAt, true)}
+                      </span>
+                    </TableCell>
                     <TableCell className="max-w-56">
                       <UserCell user={order.user} />
                     </TableCell>
@@ -389,16 +380,15 @@ function OrdersSection({ locale }: { locale: Locale }) {
                       {formatVnd(order.amountVnd)}
                       {order.promo && <span className="block text-meta font-medium text-primary">{text.promo}</span>}
                     </TableCell>
-                    <TableCell className="text-meta text-muted-foreground tabular-nums">{formatDate(locale, order.createdAt, true)}</TableCell>
-                    <TableCell className="text-meta">
+                    <TableCell className="min-w-40 text-meta whitespace-normal">
                       <StatusText status={order.status} label={text.orderStatus[order.status]} />
                       {order.claimedAt && order.status === "PAID_CLAIMED" && <span className="block text-muted-foreground">{text.claimedAt(formatDate(locale, order.claimedAt, true))}</span>}
                       {order.confirmedAt && <span className="block text-muted-foreground">{text.confirmedAt(formatDate(locale, order.confirmedAt, true))}</span>}
                       {order.cancelReason && <span className="block text-muted-foreground">“{order.cancelReason}”</span>}
                     </TableCell>
-                    <TableCell className="pr-5">
+                    <TableCell className="max-w-44 pr-5">
                       {isOpen && (
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                           <Button size="sm" onClick={() => confirm(order)} title={text.confirm}>
                             <Check />
                             {text.confirmShort}
@@ -443,7 +433,7 @@ function CancelOrderDialog({ locale, order, onClose, onDone }: { locale: Locale;
   );
 }
 
-function PlansSection({ locale }: { locale: Locale }) {
+export function PlansSection({ locale }: { locale: Locale }) {
   const text = proStrings(locale);
   const plans = useResource<ProPlan[]>("/admin/pro/plans");
   const promo = useResource<ProPromo>("/admin/pro/promo");

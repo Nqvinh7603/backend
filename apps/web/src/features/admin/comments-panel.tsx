@@ -1,7 +1,6 @@
 "use client";
 
 import { Ban, RotateCcw, Trash2, UserCheck } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api } from "@/features/api/client";
@@ -11,10 +10,12 @@ import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { canModerateAuthor, type Actor } from "./rbac";
 import { ListState } from "./pro-panel";
+import { useStatusParam } from "./use-status-param";
 import { useCursorList } from "./use-cursor-list";
 import { errorMessage } from "./use-resource";
 
 type Filter = "REPORTED" | "HIDDEN" | "BANS";
+const FILTERS: Filter[] = ["REPORTED", "HIDDEN", "BANS"];
 type Reason = "SPAM" | "ABUSE" | "OFF_TOPIC" | "OTHER";
 type QueueItem = {
   id: number;
@@ -84,7 +85,7 @@ function targetHref(locale: Locale, target: string, id: number) {
 // Phân trang con trỏ (20 mỗi lần, mới nhất trước); luật hạng (chỉ tác giả xếp dưới mình) chép từ API để ẩn nút vô dụng.
 export function CommentsPanel({ locale, actor }: { locale: Locale; actor: Actor }) {
   const text = strings[locale];
-  const [filter, setFilter] = useState<Filter>("REPORTED");
+  const [filter, setFilter] = useStatusParam(FILTERS, "REPORTED", "filter");
 
   return (
     <div className="flex flex-col gap-4">
