@@ -29,11 +29,11 @@ The JVM is the virtual machine that runs bytecode; the JRE is the JVM plus the s
 - `void`: the exit code goes through `System.exit(code)`, not a return value.
 - `String[] args`: command-line arguments.
 
-You can overload `main`, but the JVM only calls the exact signature above. Code can run before `main` via the static initializer of the main class. Java 21+ (preview, final in Java 25) allows a simpler `void main()` for small programs.
+You can overload `main`; before Java 25 the launcher only calls the exact signature above. Since Java 25 ([JEP 512](https://openjdk.org/jeps/512), previewed from Java 21) the launcher also accepts a `main` that is not `public`, not `static` and takes no parameters: it prefers the `String[]` variant, and for a non-`static` `main` it first creates an object through the no-arg constructor. A source file may also drop the class declaration entirely (a compact source file: `void main() { IO.println("Hi"); }`). Code can run before `main` via the static initializer of the main class.
 
 ### Running a source file directly
 
-Since Java 11, `java Hello.java` compiles in memory and runs, handy for scripts and quick experiments. Production services are still built with Maven/Gradle into a JAR: you need dependency management, tests, versioned artifacts, and no compile cost on every startup.
+Since Java 11 ([JEP 330](https://openjdk.org/jeps/330)), `java Hello.java` compiles in memory and runs, handy for scripts and quick experiments; since Java 22 ([JEP 458](https://openjdk.org/jeps/458)) that program can also use other `.java` files in the same directory. Production services are still built with Maven/Gradle into a JAR: you need dependency management, tests, versioned artifacts, and no compile cost on every startup.
 
 ## Tips & follow-ups
 

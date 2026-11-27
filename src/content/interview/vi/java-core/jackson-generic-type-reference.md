@@ -4,7 +4,7 @@ level: senior
 access: pro
 order: 1130
 tags: [generics, type-erasure, jackson, reflection]
-posts: [generics-type-erasure]
+posts: [generics-trong-java]
 related: [java-type-erasure-limitations, java-reflection-uses-and-costs]
 ---
 

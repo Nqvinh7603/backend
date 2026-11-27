@@ -4,13 +4,13 @@ level: mid
 access: free
 order: 1060
 tags: [generics, type-erasure]
-posts: [generics-type-erasure]
+posts: [generics-trong-java]
 related: [jackson-generic-type-reference, generics-wildcards-pecs]
 ---
 
 ## Trả lời ngắn
 
-Type erasure là cách Java cài generics: compiler kiểm tra kiểu rồi xoá type argument, thay `T` bằng bound của nó (thường là `Object`) và chèn cast ở chỗ dùng. Lúc runtime `List<String>` và `List<Integer>` là cùng một class `List`. Hệ quả: không có `List<int>`, không `new T()`, không `new T[]`, không `instanceof List<String>`, và không overload được hai method chỉ khác type argument.
+Type erasure là cách Java cài generics: compiler kiểm tra kiểu rồi xoá type argument, thay `T` bằng bound của nó (thường là `Object`) và chèn cast ở chỗ dùng. Lúc runtime `List<String>` và `List<Integer>` là cùng một class `List`. Hệ quả: không có `List<int>`, không `new T()`, không `new T[]`, không `obj instanceof List<String>` khi `obj` là `Object`, và không overload được hai method chỉ khác type argument.
 
 ## Giải thích sâu
 
@@ -21,7 +21,7 @@ Erasure được chọn để tương thích ngược với bytecode và thư vi
 | `List<int>` | `T` bị xoá thành `Object`, primitive không phải `Object` | dùng `Integer` (autoboxing) hoặc `IntStream`, `int[]` |
 | `new T()` | runtime không biết `T` | truyền `Supplier<T>` hoặc `Class<T>` |
 | `new T[n]` | mảng cần kiểu cụ thể lúc runtime | `(T[]) Array.newInstance(clazz, n)` hoặc dùng `List<T>` |
-| `instanceof List<String>` | không có thông tin | chỉ `instanceof List<?>` |
+| `obj instanceof List<String>` (với `obj` là `Object`) | không có thông tin | `instanceof List<?>`; từ Java 16 chỉ được khi kiểu tĩnh đã là `Collection<String>` hay `List<String>` |
 | `catch (MyEx<T> e)` | không cho generic exception | — |
 
 ```java
@@ -42,5 +42,5 @@ Raw type (`List` không tham số) tắt kiểm tra kiểu, chỉ còn cảnh b�
 
 - Nối tiếp: "Vậy Jackson/Spring biết kiểu generic bằng cách nào?" → signature của field, method, superclass vẫn được giữ trong class file (`getGenericType()`).
 - Ghi điểm: so sánh với C# (reified generics) và nhắc Project Valhalla đang hướng tới generics trên primitive.
-- `@SafeVarargs` chỉ đặt được trên method `static`, `final` hoặc `private`.
+- `@SafeVarargs` chỉ đặt được trên constructor và method `static`, `final` hoặc `private` (`private` từ Java 9).
 - **Hiểu lầm thường gặp:** "mọi thông tin generic đều mất". Chỉ kiểu của object lúc runtime bị mất; khai báo trong class file thì còn.

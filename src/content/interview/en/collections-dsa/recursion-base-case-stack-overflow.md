@@ -20,7 +20,7 @@ Each call takes a stack frame (parameters, locals, return address). Extra memory
 
 ### Java does not optimize tail calls
 
-The JVM does no tail-call optimization, even when the recursive call is the last instruction. The default stack is roughly 512 KB–1 MB per thread (`-Xss`), which is a few thousand to tens of thousands of frames depending on frame size.
+The JVM does no tail-call optimization, even when the recursive call is the last instruction. The default stack per thread depends on the platform (`-Xss`; JDK 25: 1 MB on Linux/x64, 2 MB on Linux and macOS AArch64), which is a few thousand to tens of thousands of frames depending on frame size.
 
 ### Tests pass, production crashes
 

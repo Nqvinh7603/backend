@@ -37,7 +37,7 @@ Type parameters only accept reference types. `<T> void print(T[] arr)` won't acc
 
 ## Tips & follow-ups
 
-- Common follow-up: "Do generics exist at runtime?" → no, because of type erasure.
+- Common follow-up: "Do generics exist at runtime?" → objects don't keep their type arguments (type erasure), but declarations in the class file do, which is what reflection and Jackson's `TypeReference` read.
 - The diamond `<>` only infers when there's a target type; `var x = new ArrayList<>()` gives `ArrayList<Object>`, so spell out `new ArrayList<String>()` with `var`.
 - Bonus points: mention bounded types (`<T extends Number>`) that let you call the bound's methods.
 - **Common misconception:** generics make code faster. The bytecode is nearly identical, plus compiler-inserted casts; the benefit is type safety.

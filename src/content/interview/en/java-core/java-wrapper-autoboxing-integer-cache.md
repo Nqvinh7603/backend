@@ -29,7 +29,7 @@ Three main traps:
 - Unboxing `null` throws `NullPointerException`, typically with `Map.get`, an `Integer` entity field loaded from the DB, or a ternary mixing `Integer` and `int`.
 - Performance: there is no `List<int>` because generics only accept reference types (erased to `Object`). Each `Integer` is an object of about 16 bytes plus a 4–8 byte reference, versus 4 bytes for an `int`; a loop doing `Long sum += i` creates millions of garbage objects.
 
-`new Integer(5)` always creates a new object and has been deprecated (for removal) since Java 9; use `Integer.valueOf` to benefit from the cache. The cache upper bound can be raised with `-XX:AutoBoxCacheMax`, but never rely on it.
+`new Integer(5)` always creates a new object; the constructor has been deprecated since Java 9 and marked for removal since Java 16 ([JEP 390](https://openjdk.org/jeps/390)); use `Integer.valueOf` to benefit from the cache. The cache upper bound can be raised with `-XX:AutoBoxCacheMax`, but never rely on it.
 
 ## Tips & follow-ups
 

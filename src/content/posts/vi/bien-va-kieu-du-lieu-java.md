@@ -1,6 +1,6 @@
 ---
 title: "Java cơ bản: biến, kiểu dữ liệu và ép kiểu"
-description: "8 kiểu nguyên thuỷ, primitive và reference trong bộ nhớ, wrapper class, quy tắc đặt tên, ép kiểu và tràn số."
+description: "Vì sao số trong máy tính sai mà không báo lỗi: tràn số, làm tròn, ép kiểu mất dữ liệu, null khi unboxing; cách chọn kiểu cho tiền, id, bộ đếm và mã; 8 kiểu nguyên thuỷ, primitive và reference, wrapper; cách duyệt code AI viết có đụng tới số."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -11,17 +11,23 @@ tags: [primitive-types, type-casting, wrapper-classes, autoboxing, integer-overf
 
 > Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · **3. Biến và kiểu dữ liệu** · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java)
 
-Chọn sai kiểu dữ liệu sinh ra những bug khó thấy nhất: tràn số không báo lỗi, tiền tính bằng `double` bị lệch, ép kiểu mất dữ liệu âm thầm. Đọc xong, bạn chọn đúng kiểu, biết primitive và reference nằm đâu trong bộ nhớ, và ép kiểu không mất dữ liệu. Nên đọc trước [bài về JVM](/posts/java-co-ban) và [Hello World](/posts/hello-world-va-ba-loai-loi-java); hệ nhị phân và bù hai ở bài sau, [toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java).
-
 :::summary
-- 8 kiểu nguyên thuỷ: `byte, short, int, long, float, double, char, boolean`; `String` là class.
-- Biến primitive chứa luôn giá trị; biến reference chỉ chứa địa chỉ object trên heap.
-- Wrapper (`Integer`...) dùng được với collection và `null`; unboxing `null` ném `NullPointerException`.
-- Ép kiểu thu hẹp (`(int) 3.99`, `(byte) 200`) mất dữ liệu không cảnh báo; dùng `Math.toIntExact`.
-- `char` là số 16 bit: `'7' - '0'` ra 7; literal bắt đầu bằng `0` là hệ 8.
-- Bẫy số 1: tiền không dùng `double` (`0.1 + 0.2 = 0.30000000000000004`); dùng `BigDecimal` hoặc `long`.
+```mermaid
+flowchart LR
+  V["Giá trị"] --> B{"Vừa hộp?"}
+  B -->|"vừa"| OK["Đúng"]
+  B -->|"số nguyên lớn quá"| W["Quấn vòng thành âm"]
+  B -->|"số lẻ"| R["Làm tròn"]
+  B -->|"ép xuống hộp nhỏ"| T["Cắt bớt"]
+```
 
-**Hình dung:** kiểu dữ liệu là loại cốc; rót sang cốc nhỏ hơn thì phần tràn mất luôn, Java không báo gì.
+- Mỗi kiểu số là hộp có số bit cố định; giá trị không vừa thì bị quấn, làm tròn hoặc cắt, không báo lỗi.
+- `int` chỉ tới ±2,1 tỷ: bộ đếm, tổng tiền, id lớn dùng `long`; cần báo lỗi khi tràn thì `Math.addExact`.
+- `double` là số nhị phân gần đúng: `0.1 + 0.2` ra `0.30000000000000004`; tiền dùng `BigDecimal` hoặc `long` theo đơn vị nhỏ nhất.
+- Biến primitive chứa luôn giá trị; biến reference chứa địa chỉ object, và có thể là `null`.
+- Unboxing một `Integer` `null` ném `NullPointerException`; mã có số 0 ở đầu (mã bưu chính, tháng `08`) lưu bằng `String`.
+
+**Đọc tiếp nếu:** bạn sắp lưu tiền, id hay bộ đếm, hoặc duyệt code AI viết có `double`, `(int)` hay `Integer`.
 :::
 
 ::::sheet
@@ -94,13 +100,74 @@ Hẹp sang rộng thì tự động (**widening**); rộng sang hẹp phải vi�
 - Lưu mã bưu chính, mã chi nhánh bằng số: mất số 0 đầu.
 ::::
 
-## 1. Biến và kiểu dữ liệu
+## 1. Vấn đề thật
 
-**Ý chính:** kiểu quyết định vùng nhớ lớn bao nhiêu và làm được phép toán gì.
+Bộ đếm lượt xem kiểu `int` chạy tốt hai năm, rồi một sáng dashboard hiện `-2147483648`. Cùng tuần, báo cáo cộng mười đơn 0,1 triệu bằng `double` ra `0.9999999999999999`, và một id `long` 5.000.000.123 ép về `int` thành 705.032.827, id của người khác. Không dòng nào ném exception.
 
-### 8 kiểu nguyên thuỷ
+## 2. Vì sao số sai mà không báo lỗi
 
-**Ý chính:** nhớ phạm vi `int` (±2,1 tỷ) và độ chính xác `float`/`double` là đủ cho phần lớn quyết định.
+**Ý chính:** số nằm trong hộp có số bit cố định; giá trị không vừa thì bị biến đổi, và phần lớn ngôn ngữ làm việc đó âm thầm.
+
+```mermaid
+flowchart TD
+  N["Số cần lưu"] --> I["Số nguyên: 32 hay 64 bit"]
+  N --> F["Số thực: nhị phân dấu phẩy động"]
+  I --> O["Vượt max: quấn vòng<br/>MAX + 1 = MIN"]
+  I --> C["Ép xuống ít bit hơn:<br/>chỉ giữ bit thấp"]
+  F --> P["0,1 không biểu diễn chính xác:<br/>sai số cộng dồn"]
+```
+
+| Hiện tượng | Ví dụ Java | Cũng gặp ở |
+| --- | --- | --- |
+| **Tràn số** (overflow) | `Integer.MAX_VALUE + 1` ra `-2147483648` | Go, C#: quấn vòng; PostgreSQL thì ngược lại, báo lỗi khi vượt `integer` |
+| **Sai số dấu phẩy động** | `0.1 + 0.2` ra `0.30000000000000004` | JavaScript, Python, cột `real`/`double precision` của PostgreSQL |
+| **Ép kiểu thu hẹp** (narrowing) | `(int) 5_000_000_123L` ra `705032827` | Go `int32(x)`, C `(int)` |
+| **Null thay cho số** | `int q = map.get("x")` ném NPE | Kotlin `!!`, cột nullable trong SQL |
+
+Bẫy backend hay gặp: số trong JavaScript là `double`, nên id lớn hơn 2⁵³ − 1 (`9007199254740991`) gửi qua JSON bị làm tròn ở frontend.
+
+## 3. Mô hình tư duy
+
+**Ý chính:** chọn kiểu là trả lời bốn câu: giá trị lớn tới đâu, có cần chính xác tuyệt đối, có thể vắng mặt không, có bao giờ đem cộng trừ không.
+
+| Kiểu | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| `int` | chỉ số mảng, số lượng trong một đơn, tuổi | bộ đếm sống lâu, tổng tiền, id tăng dần của bảng lớn |
+| `long` | id, timestamp mili giây, bộ đếm, tiền theo đơn vị nhỏ nhất (đồng, cent) | cần phần lẻ không cố định (lãi suất, tỉ giá) |
+| `double` | đo lường, thống kê, toạ độ: sai số nhỏ chấp nhận được | tiền, số lượng phải khớp tuyệt đối |
+| `BigDecimal` | tiền có phần lẻ, lãi suất, nhiều loại tiền tệ | vòng lặp nóng hàng triệu phép tính mà `long` đủ dùng |
+| `Integer`, `Long` (wrapper) | collection, generics, cột nullable | biến cục bộ, bộ đếm trong vòng lặp |
+| `String` | mã có số 0 ở đầu: mã bưu chính, mã chi nhánh, số điện thoại | giá trị đem đi cộng trừ, so sánh lớn nhỏ |
+
+Giá trị nào đi qua ranh giới (JSON, database) thì kiểm kiểu ở cả hai đầu: cột `BIGINT` mà field Java là `int` thì tràn lúc đọc lên.
+
+## 4. Trong Java
+
+**Ý chính:** 8 kiểu nguyên thuỷ là các hộp cố định; ép thu hẹp phải viết `(kiểu)` và không cảnh báo, nên dùng các method `*Exact` khi tràn là bug.
+
+```java
+int views = Integer.MAX_VALUE;
+views++;                                   // -2147483648, không exception
+Math.addExact(Integer.MAX_VALUE, 1);       // ném ArithmeticException: integer overflow
+
+long id = 5_000_000_123L;
+int wrong = (int) id;                      // 705032827: chỉ giữ 32 bit thấp
+int safe = Math.toIntExact(id);            // ném ArithmeticException
+
+double sum = 0;
+for (int i = 0; i < 10; i++) sum += 0.1;   // 0.9999999999999999
+BigDecimal money = new BigDecimal("0.1").add(new BigDecimal("0.2")); // 0.3
+long priceVnd = 199_000L * 3;              // 597000: tiền VND theo đồng
+
+Map<String, Integer> stock = new HashMap<>();
+int q = stock.getOrDefault("x", 0);        // stock.get("x") sẽ ném NPE khi unboxing
+int code = 010;                            // 8: số 0 ở đầu là hệ bát phân
+```
+
+Ngôn ngữ khác: Go quấn vòng như Java và không có `addExact` (tự kiểm hoặc dùng `math/big`); C# có khối `checked { }` để ném `OverflowException`; Node.js có `BigInt` cho số nguyên lớn. Kết quả trong khối trên đã chạy trên JDK 21. Hệ nhị phân và bù hai ở bài [toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java).
+
+::::deep[8 kiểu nguyên thuỷ: kích thước, phạm vi, giá trị mặc định]
+**Biến** là tên gắn với một vùng nhớ; **kiểu** quyết định vùng nhớ lớn bao nhiêu và làm được phép toán gì. Nhớ phạm vi `int` (±2,1 tỷ) và độ chính xác `float`/`double` là đủ cho phần lớn quyết định.
 
 | Kiểu | Kích thước | Phạm vi / độ chính xác | Mặc định (khi là field) |
 | --- | --- | --- | --- |
@@ -121,7 +188,6 @@ Hẹp sang rộng thì tự động (**widening**); rộng sang hẹp phải vi�
 - `"😀".length() == 2`: emoji cần hai `char` (cặp surrogate).
 :::
 
-::::deep[Chi tiết kiểu nguyên thuỷ]
 - 6 kiểu số (4 nguyên, 2 thực), cộng `char` và `boolean`.
 - Đặc tả JVM không quy định kích thước `boolean`.
 - Giá trị mặc định chỉ có ở **field** và phần tử mảng.
@@ -131,11 +197,8 @@ Hẹp sang rộng thì tự động (**widening**); rộng sang hẹp phải vi�
 - Immutable: tạo xong không sửa được.
 ::::
 
-### Primitive và reference trong bộ nhớ
-
-**Ý chính:** primitive cục bộ chứa giá trị trên stack; reference chỉ chứa *địa chỉ* object trên heap.
-
-Stack riêng cho mỗi lời gọi method, tự dọn khi method kết thúc; heap chứa object, do GC dọn.
+::::deep[Primitive và reference trong bộ nhớ, và vì sao tách hai loại]
+Nên đọc trước [JVM và JDK](/posts/java-co-ban) và [Hello World](/posts/hello-world-va-ba-loai-loi-java). Primitive cục bộ chứa giá trị trên stack; reference chỉ chứa *địa chỉ* object trên heap. Stack riêng cho mỗi lời gọi method, tự dọn khi method kết thúc; heap chứa object, do GC dọn.
 
 ```mermaid
 flowchart LR
@@ -151,20 +214,18 @@ flowchart LR
 
 Vì vậy truyền mảng vào hàm thì bị sửa, truyền `int` thì không ([vòng lặp và hàm](/posts/java-co-ban-phan-2)).
 
-### Vì sao tách primitive và reference
-
-**Ý chính:** vì hiệu năng: `int` là 4 byte nằm ngay trong biến, object cần thêm header, tham chiếu và một lần đọc bộ nhớ.
+Lý do tách là hiệu năng: `int` là 4 byte nằm ngay trong biến, object cần thêm header, tham chiếu và một lần đọc bộ nhớ.
 
 | | Primitive | Reference |
 | --- | --- | --- |
 | Gồm | 8 kiểu trên | `String`, `Object`, mảng (`int[]` cũng là object), `List`, `Map`, `Set`, class tự viết |
 | Giá | Không method, không `null`, không dùng trực tiếp với generics | Header khoảng 12–16 byte + tham chiếu |
 
-### Wrapper class, boxing và unboxing
+Header 12–16 byte là bố cục mặc định của HotSpot 64 bit tới JDK 26. **Compact object headers** giảm header xuống 8 byte: thành tính năng chính thức ở JDK 25 (bật bằng `-XX:+UseCompactObjectHeaders`, [JEP 519](https://openjdk.org/jeps/519)) và thành mặc định từ JDK 27 ([JEP 534](https://openjdk.org/jeps/534)). Dù vậy `Integer` vẫn to hơn `int` nhiều lần, nên `List<Integer>` triệu phần tử vẫn tốn hơn `int[]`.
+::::
 
-**Ý chính:** mỗi primitive có class "bọc" để dùng ở nơi chỉ nhận object; compiler tự đổi qua lại.
-
-Cần wrapper khi: collection chỉ chứa object (`List<Integer>`, không có `List<int>`), cần `null` (cột nullable), cần hàm tiện ích.
+::::deep[Wrapper class, boxing, unboxing và thông báo NPE]
+Mỗi primitive có class "bọc" để dùng ở nơi chỉ nhận object; compiler tự đổi qua lại. Cần wrapper khi: collection chỉ chứa object (`List<Integer>`, không có `List<int>`), cần `null` (cột nullable), cần hàm tiện ích.
 
 ```java
 Integer boxed = 42;                    // autoboxing: compiler viết thành Integer.valueOf(42)
@@ -179,15 +240,14 @@ Boolean.parseBoolean("yes");           // false: chỉ "true" (không phân bi�
 `Map<String, Integer> stock = new HashMap<>(); int q = stock.get("x");` ném NPE: `get` trả `null` và compiler đã chèn `.intValue()`. Sửa: `getOrDefault("x", 0)`, hoặc giữ `Integer` rồi kiểm tra `null`.
 :::
 
-::::deep[Tám cặp wrapper, thông báo NPE và cache của Integer]
 - Tám cặp: `byte → Byte`, `short → Short`, `int → Integer`, `long → Long`, `float → Float`, `double → Double`, `char → Character`, `boolean → Boolean`.
-- Từ Java 14 thông báo nói rõ: `Cannot invoke "java.lang.Integer.intValue()" because the return value of "java.util.Map.get(Object)" is null`.
+- Thông báo NPE nói rõ biểu thức nào null: `Cannot invoke "java.lang.Integer.intValue()" because the return value of "java.util.Map.get(Object)" is null`. Tính năng này có từ Java 14 ([JEP 358](https://openjdk.org/jeps/358)) nhưng phải bật cờ `-XX:+ShowCodeDetailsInExceptionMessages`; bật mặc định từ Java 15.
+- Vì sao không có `List<int>`: type erasure đưa tham số kiểu về `Object`; boxing tốn bộ nhớ gấp 4–5 lần.
 - Cache của `Integer` và các bẫy khác của wrapper có ở [bài wrapper, BigDecimal và String](/posts/wrapper-bigdecimal-va-string).
 ::::
 
-### Khai báo, khởi tạo, `var`, `final`
-
-**Ý chính:** khai báo là xin vùng nhớ, khởi tạo là đặt giá trị; `var` để compiler suy kiểu, `final` chỉ cho gán một lần.
+::::deep[Khai báo, khởi tạo, `var`, `final`]
+Khai báo là xin vùng nhớ, khởi tạo là đặt giá trị; `var` để compiler suy kiểu, `final` chỉ cho gán một lần.
 
 ```java
 int quantity;            // khai báo: xin một vùng nhớ cho int
@@ -207,9 +267,11 @@ Gán thứ không hợp (`"abc"` vào `int`) thì compiler báo lỗi ngay.
 `var` vẫn là kiểu tĩnh. Dùng khi vế phải rõ kiểu (`var users = new ArrayList<User>()`), tránh khi vế phải là lời gọi hàm khó đoán kiểu.
 :::
 
-### Đặt tên
+`var` là suy luận kiểu cho biến cục bộ, có từ Java 10 ([JEP 286](https://openjdk.org/jeps/286)); compiler suy ra kiểu lúc biên dịch.
+::::
 
-**Ý chính:** sai quy tắc thì không biên dịch; sai quy ước vẫn chạy nhưng Checkstyle, Sonar bắt.
+::::deep[Đặt tên: quy tắc bắt buộc và quy ước]
+Sai quy tắc thì không biên dịch; sai quy ước vẫn chạy nhưng Checkstyle, Sonar bắt.
 
 | Loại | Quy ước | Ví dụ |
 | --- | --- | --- |
@@ -222,16 +284,14 @@ Gán thứ không hợp (`"abc"` vào `int`) thì compiler báo lỗi ngay.
 
 **Quy tắc bắt buộc:** chỉ gồm chữ, số, `_`, `$`; không bắt đầu bằng số; không trùng từ khoá (`if`, `class`, `new`, `int`...) hay `true`, `false`, `null`; phân biệt hoa thường (`total` khác `Total`).
 
-::::deep[Chi tiết quy tắc đặt tên]
 - Thử đoán: `abc`, `1abc`, `ab_c`, `_abc`, `$abc`, `ab-c`, `_123`, `$123`, `if`, `$if`. Chỉ `1abc` (bắt đầu bằng số), `ab-c` (`-` là toán tử trừ) và `if` (từ khoá) sai.
 - `điểm` cũng hợp lệ (chữ Unicode) nhưng đừng dùng.
-- Từ Java 9, một mình `_` cũng là từ khoá.
+- Từ Java 9, một mình `_` cũng là từ khoá, không dùng làm tên biến được. Từ Java 22, `_` có nghĩa riêng: **biến không tên** (unnamed variable), dùng cho biến bắt buộc khai báo nhưng không đọc tới, ví dụ `catch (NumberFormatException _)` ([JEP 456](https://openjdk.org/jeps/456)).
 - `$if` hợp lệ vì không còn là từ khoá. Hợp lệ chưa chắc nên dùng: `$` dành cho code do công cụ sinh ra, `_123` chẳng nói lên điều gì.
 ::::
 
-### Ép kiểu (casting)
-
-**Ý chính:** hẹp sang rộng thì tự động (widening); rộng sang hẹp phải viết `(kiểu)` (narrowing) và mất dữ liệu không cảnh báo.
+::::deep[Ép kiểu: widening, narrowing và các kết quả cần nhớ]
+Hẹp sang rộng thì tự động (widening); rộng sang hẹp phải viết `(kiểu)` (narrowing) và mất dữ liệu không cảnh báo.
 
 ```mermaid
 flowchart LR
@@ -264,11 +324,13 @@ int safe = Math.toIntExact(5_000_000_000L); // ném ArithmeticException thay vì
 Ép `long` xuống `int` (id, size, thời gian) thì dùng `Math.toIntExact`. Tiền **không dùng `double`** (`0.1 + 0.2` ra `0.30000000000000004`); dùng `BigDecimal` hoặc số nguyên theo đơn vị nhỏ nhất (đồng, cent).
 :::
 
-### Ký tự cũng là số: ASCII, Unicode và các hệ cơ số
+- Vì sao `0.1 + 0.2 != 0.3`: `double` là số nhị phân, 0,1 không biểu diễn chính xác được.
+- Tràn số không ném exception mà quay vòng; muốn exception thì dùng `Math.addExact`, `Math.multiplyExact`.
+- Lưu mã bưu chính, mã chi nhánh bằng số thì mất số 0 đầu.
+::::
 
-**Ý chính:** `char` là số nguyên không dấu 16 bit, nên cộng trừ được như số.
-
-**ASCII** là bảng mã 7 bit (mã 0–127) từ những năm 1960:
+::::deep[Ký tự cũng là số: ASCII, Unicode và các hệ cơ số]
+`char` là số nguyên không dấu 16 bit, nên cộng trừ được như số. **ASCII** là bảng mã 7 bit (mã 0–127) từ những năm 1960:
 
 | Ký tự | Mã (hệ 10) | Hệ 16 | Ghi chú |
 | --- | --- | --- | --- |
@@ -299,7 +361,6 @@ System.out.println("" + 'A' + 'B'); // AB
 `int code = 010;` in ra `8`; `int month = 09;` không biên dịch được vì 8 và 9 không phải chữ số hệ 8. Giá trị kiểu "mã" (tháng `08`, mã bưu chính, mã chi nhánh) nên lưu bằng `String`.
 :::
 
-::::deep[Unicode, UTF-16, UTF-8 và literal ở bốn hệ cơ số]
 ASCII gồm chữ cái tiếng Anh, chữ số, dấu câu, ký tự điều khiển, và chỉ là 128 mã đầu của **Unicode**. Unicode gán mã (*code point*, viết dạng `U+0110` cho chữ Đ) cho hơn 150 000 ký tự của mọi hệ chữ viết.
 
 - Java lưu chuỗi theo **UTF-16**: một `char` là một *đơn vị mã UTF-16*, chứa được ký tự từ `U+0000` tới `U+FFFF`. Ký tự ngoài khoảng đó, như emoji, cần hai `char`.
@@ -323,13 +384,100 @@ Hex gặp nhiều nhất trong công việc, vì một chữ số hex ứng vớ
 
 - Literal bắt đầu bằng `0` là hệ 8, nên `010` là 8 chứ không phải `10`. Số 0 ở đầu của "mã" có ý nghĩa, và bạn không bao giờ cộng trừ chúng.
 - `(int) 'Đ'` ra 272, không có trong bảng ASCII.
+- **Hình dung:** kiểu dữ liệu là loại cốc; rót sang cốc nhỏ hơn thì phần tràn mất luôn, Java không báo gì.
 ::::
 
-## Bài tập
+## 5. Làm việc với AI
 
+**Ý chính:** AI viết code số "chạy được" với dữ liệu mẫu nhỏ; lỗi kiểu chỉ lộ ra ở giá trị biên, nên bạn kiểm biên và kiểu ở ranh giới hệ thống.
+
+**Giao cho AI:** sinh giá trị biên để test (`0`, `-1`, `Integer.MAX_VALUE`, `2⁵³`, chuỗi `"08"`), chuyển `double` sang `BigDecimal` trong một module, giải thích stack trace dài.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Không có `double`/`float` cho tiền; tìm `double price`, `double amount` trên cả repo.
+- [ ] `BigDecimal` tạo từ chuỗi hoặc `BigDecimal.valueOf`, không phải `new BigDecimal(0.1)`; so sánh bằng `compareTo`, không bằng `equals`.
+- [ ] Mỗi chỗ `(int)` ép từ `long` có lý do; id, size, thời gian thì dùng `Math.toIntExact`.
+- [ ] Bộ đếm và tổng là `long`; kiểu field Java khớp kiểu cột (`BIGINT` ↔ `long`, `NUMERIC` ↔ `BigDecimal`).
+- [ ] Không unboxing một `Integer` có thể `null` (`map.get`, cột nullable, field JSON thiếu).
+- [ ] Mã có số 0 ở đầu là `String`; id lớn gửi cho frontend JavaScript là chuỗi.
+- [ ] Có test với giá trị biên, không chỉ với `1`, `2`, `3`.
+
+**Prompt mẫu:**
+
+```text
+Đoạn code dưới đây tính tổng tiền đơn hàng và lưu xuống bảng orders (cột total NUMERIC(19,2), id BIGINT).
+1. Liệt kê mọi biến số, kiểu Java của nó và kiểu cột tương ứng; đánh dấu chỗ lệch.
+2. Chỉ ra mọi chỗ có thể tràn số, làm tròn sai hoặc unboxing null, kèm giá trị input gây lỗi.
+3. Viết test JUnit với giá trị biên: 0, số âm, Integer.MAX_VALUE, 0.1 + 0.2, giá trị null.
+Chưa sửa code cho tới khi tôi đồng ý với danh sách trên.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện phán đoán về kiểu: duyệt code AI viết, chọn cách lưu tiền, đọc một sự cố tràn số.
+
+### Bài 1: Duyệt hàm tính tiền AI viết
+
+AI sửa hàm tính tổng giỏ hàng, mô tả PR: "Đã đổi sang BigDecimal nên tiền chính xác tuyệt đối". Test với giỏ `[100.00]` đỏ. Tìm hai lỗi.
+
+```java
+static boolean isPaidInFull(double[] prices, BigDecimal paid) {
+    BigDecimal total = BigDecimal.ZERO;
+    for (double p : prices) total = total.add(new BigDecimal(p));
+    return total.equals(paid);   // paid = new BigDecimal("100.00")
+}
+```
+
+::::deep[Lời giải Bài 1]
+Hai lỗi:
+
+1. `new BigDecimal(double)` chép nguyên sai số nhị phân: `new BigDecimal(0.1)` là `0.1000000000000000055511151231257827021181583404541015625`. Giá phải vào hệ thống dưới dạng chuỗi hoặc `BigDecimal` từ đầu; nếu buộc phải nhận `double` thì dùng `BigDecimal.valueOf(p)` (đi qua `Double.toString`, ra `0.1`).
+2. `equals` của `BigDecimal` so cả **scale**: `new BigDecimal("2.0").equals(new BigDecimal("2.00"))` là `false`, còn `compareTo` trả `0`. So sánh số tiền dùng `compareTo(...) == 0`.
+
+Test chứng minh: giỏ `[0.1, 0.2]` với `paid = new BigDecimal("0.30")` phải trả `true`. Bản sửa:
+
+```java
+static boolean isPaidInFull(List<BigDecimal> prices, BigDecimal paid) {
+    BigDecimal total = prices.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+    return total.compareTo(paid) == 0;
+}
+```
+
+Mô tả PR "chính xác tuyệt đối" sai vì kiểu đầu vào vẫn là `double`: độ chính xác mất ngay ở chỗ giá được tạo ra.
+::::
+
+### Bài 2: Chọn cách lưu tiền
+
+Shop bán trong nước bằng VND, năm sau mở thêm USD. AI đưa hai phương án: (A) `long amountMinor` (số đồng, số cent) kèm `String currency`; (B) `BigDecimal amount` với cột `NUMERIC(19,2)`. Chọn một cho giai đoạn hiện tại, giải thích, rồi nêu điều gì làm lựa chọn đổi.
+
+::::deep[Lời giải Bài 2]
+Cả hai đều đúng; khác nhau ở chỗ phép tính nào hay gặp.
+
+| | (A) `long` đơn vị nhỏ nhất | (B) `BigDecimal` |
+| --- | --- | --- |
+| Cộng, trừ, so sánh | nhanh, không cấp phát object | chậm hơn, mỗi phép tạo object |
+| Chia, phần trăm, lãi suất | phải tự làm tròn và tự giữ quy ước | `divide(x, scale, RoundingMode.HALF_UP)` rõ ràng |
+| Nhiều tiền tệ | phải biết số chữ số lẻ: VND 0, USD 2, JPY 0, BHD 3 | scale theo tiền tệ, nhưng `NUMERIC(19,2)` cố định 2 chữ số lẻ |
+| JSON cho JavaScript | số nguyên dưới 2⁵³ an toàn | nên gửi dạng chuỗi |
+
+Hiện tại chỉ VND, phép tính chủ yếu là cộng: chọn (A), tên field ghi rõ đơn vị (`amountMinor`, `currency`). Lựa chọn đổi sang (B) khi có chia tỉ lệ, lãi suất, chiết khấu phần trăm nhiều bước, hoặc tỉ giá. Dù chọn gì: **không bao giờ** `double`, và làm tròn ở đúng một chỗ.
+::::
+
+### Bài 3: Đọc sự cố
+
+Dashboard lúc 09:12: `total_views` của bài viết hot nhảy từ `2147483100` sang `-2147483196`. Log ghi `ViewCounter.increment views=-2147483196`. Cột trong database là `BIGINT`. Chẩn đoán, nêu việc làm trong 15 phút và cách sửa gốc.
+
+::::deep[Lời giải Bài 3]
+**Chẩn đoán:** giá trị vượt `Integer.MAX_VALUE` (2.147.483.647) rồi quấn vòng về số âm. Database là `BIGINT` nên lỗi ở Java: field `int views` hoặc phép cộng làm trên `int` trước khi gán vào `long`.
+
+**15 phút:** ẩn số liệu âm trên dashboard, ngừng ghi đè giá trị âm xuống database (hoặc sửa tạm `views` bằng `views - Integer.MIN_VALUE * 2L` nếu chỉ quấn một vòng), báo team.
+
+**Sửa gốc:** đổi field và phép cộng sang `long` (`long next = Math.addExact(current, delta)` để tràn tiếp thì ném lỗi thay vì âm thầm), tăng ngay trong database (`UPDATE post SET views = views + 1 WHERE id = ?`) thay vì đọc lên, cộng, ghi lại. Thêm test với `Integer.MAX_VALUE - 1` cộng 2. Kiểm cả nơi đọc: DTO trả cho frontend phải là `long`.
+::::
+
+::::deep[Bài luyện cú pháp 2.1–2.5 và lời giải]
 Code đã chạy thử trên JDK 21.
-
-### Nhóm 2: biến và kiểu dữ liệu
 
 - **2.1.** Giải `ax + b = 0`; nhớ xét `a = 0`.
 - **2.2.** Đổi inch sang cm (1 inch = 2,54 cm).
@@ -337,7 +485,6 @@ Code đã chạy thử trên JDK 21.
 - **2.4.** Đổi phút sang năm, ngày, giờ, phút (năm = 365 ngày): 71 phút ra `0 năm, 0 ngày, 1 giờ, 11 phút`.
 - **2.5.** Tính giai thừa n!.
 
-::::deep[Lời giải 2.1–2.5]
 **2.1.**
 
 ```java
@@ -390,13 +537,13 @@ static long factorial(int n) {
 `21!` đã vượt `long`. Cần số lớn hơn thì dùng `BigInteger`.
 ::::
 
+::::deep[Bài luyện cú pháp 2.7–2.11 và lời giải]
 - **2.7.** Đổi số nguyên dương nhỏ hơn 1000 sang số La Mã.
 - **2.8.** Ba số có là ba cạnh tam giác không; nếu có thì loại gì, chu vi, diện tích.
 - **2.9.** Kiểm tra số hoàn thiện (bằng tổng các ước thực sự, ví dụ 6 = 1 + 2 + 3).
 - **2.10.** Giải phương trình bậc hai `ax² + bx + c = 0`.
 - **2.11.** Rút tiền với ít tờ nhất từ các mệnh giá 500, 200, 100, 20, 10, 5, 2, 1.
 
-::::deep[Lời giải 2.7–2.11]
 **2.7.** Tham lam trên bảng giá trị có sẵn cả các cặp trừ như 900 (CM) và 4 (IV):
 
 ```java
@@ -473,15 +620,15 @@ static java.util.Map<Integer, Integer> withdraw(int amount) {
     return result;   // 1288 -> {500=2, 200=1, 20=4, 5=1, 2=1, 1=1}, tổng 10 tờ
 }
 ```
-::::
 
 :::tradeoff[Tham lam hay quy hoạch động khi đổi tiền]{level=mid}
 Tham lam (lấy tối đa tờ lớn nhất trước) tối ưu với bộ 500, 200, 100, 20, 10, 5, 2, 1 vì đây là hệ mệnh giá "chuẩn" (canonical). Với {1, 3, 4} và số tiền 6, tham lam cho 4+1+1 (3 tờ), tối ưu là 3+3 (2 tờ): phải dùng quy hoạch động.
 :::
+::::
 
-- **2.12. Lên đơn hàng**: nhập tên, giá, số lượng của 3 sản phẩm, tính giá trung bình và tổng tiền. Tiền dùng `BigDecimal`; đọc mọi giá trị bằng `nextLine()` rồi tự parse để tránh lỗi trộn `nextInt` với `nextLine`.
+::::deep[Bài luyện 2.12 (lên đơn hàng) và lời giải]
+**2.12. Lên đơn hàng**: nhập tên, giá, số lượng của 3 sản phẩm, tính giá trung bình và tổng tiền. Tiền dùng `BigDecimal`; đọc mọi giá trị bằng `nextLine()` rồi tự parse để tránh lỗi trộn `nextInt` với `nextLine`.
 
-::::deep[Lời giải 2.12]
 ```java
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -509,15 +656,13 @@ public class OrderDemo {
 ```
 ::::
 
-### Lab 01: nhập từ bàn phím và in kết quả
-
+::::deep[Lab 01: nhập từ bàn phím và in kết quả, lời giải và nhận xét]
 Đề:
 
 1. Nhập tên và điểm trung bình của một sinh viên, in ra dạng `"Eric" có điểm = 9.6`.
 2. Nhập hai cạnh hình chữ nhật, in chu vi, diện tích và cạnh ngắn hơn.
 3. Nhập cạnh khối lập phương, in thể tích.
 
-::::deep[Lời giải Lab 01 và nhận xét]
 ```java
 import java.util.Locale;
 import java.util.Scanner;
@@ -577,12 +722,14 @@ Input `Eric`, `9,6`, `abc`, `4`, `-2`, `2.5`, `3` cho ra `"Eric" có điểm = 9
 
 ## Ghi nhớ
 
-- [ ] 8 kiểu nguyên thuỷ; `String` là class bất biến.
-- [ ] Stack giữ `int` và tham chiếu; object `String` nằm trên heap.
-- [ ] `int q = map.get("x")` ném `NullPointerException` khi key không có.
-- [ ] `(byte) 200`, `(int) 3.99`, `long → float` mất dữ liệu; chặn bằng `Math.toIntExact`.
-- [ ] Tiền: `BigDecimal` hoặc `long` theo đơn vị nhỏ nhất, không `double`.
-- [ ] `010` là 8; mã có số 0 ở đầu lưu bằng `String`.
+- [ ] Giải thích được ba cách một con số sai âm thầm: tràn số, sai số dấu phẩy động, ép kiểu thu hẹp.
+- [ ] Chọn đúng `int`, `long`, `double`, `BigDecimal`, `String` cho bộ đếm, id, tiền và mã.
+- [ ] Biết `Math.addExact`, `Math.toIntExact` biến tràn số âm thầm thành exception.
+- [ ] Phân biệt primitive (chứa giá trị) và reference (chứa địa chỉ, có thể `null`); biết unboxing `null` ném NPE.
+- [ ] Kiểm kiểu ở ranh giới: Java ↔ cột database ↔ JSON cho JavaScript.
+- [ ] Duyệt code số AI viết theo checklist ở mục 5 và đòi test với giá trị biên.
+
+Tham khảo (kiểm tháng 11/2026): [JEP 358 Helpful NPE](https://openjdk.org/jeps/358), [JDK 15 release notes](https://www.oracle.com/java/technologies/javase/15-relnote-issues.html), [JEP 286 `var`](https://openjdk.org/jeps/286), [JEP 456 biến không tên](https://openjdk.org/jeps/456), [JEP 519](https://openjdk.org/jeps/519) và [JEP 534](https://openjdk.org/jeps/534) compact object headers, [Go spec: integer overflow](https://go.dev/ref/spec#Integer_overflow), [PostgreSQL numeric types](https://www.postgresql.org/docs/current/datatype-numeric.html).
 
 ## Từ vựng tiếng Anh
 

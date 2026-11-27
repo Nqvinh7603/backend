@@ -46,6 +46,6 @@ Other traps:
 ## Tips & follow-ups
 
 - Senior angle: set `Thread.setDefaultUncaughtExceptionHandler` to write to the logger, and add a metric counting failed tasks for alerting.
-- Virtual threads (Java 21) follow the same rules; structured concurrency (`StructuredTaskScope`) brings subtask failures back to the parent thread more explicitly.
+- Virtual threads (Java 21) follow the same rules; structured concurrency (`StructuredTaskScope`, still a preview API in Java 25 and 26: [JEP 505](https://openjdk.org/jeps/505), [JEP 525](https://openjdk.org/jeps/525)) brings subtask failures back to the parent thread more explicitly.
 - Describing a real incident (a sync job that stopped and nobody noticed) scores higher than theory.
 - **Common misconception:** "An exception in a child thread fails the request/application." It only affects that thread and is easily swallowed.

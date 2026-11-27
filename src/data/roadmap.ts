@@ -46,7 +46,7 @@ export const stages: RoadmapStage[] = [
     goal: { vi: "Generics, Stream, concurrency, design pattern, JVM và GC", en: "Generics, streams, concurrency, design patterns, the JVM and GC" },
     level: "mid",
     nodes: [
-      node("generics", "Generics", "Generics", ["generics-trong-java", "generics-wildcard-va-pecs", "generics-type-erasure"]),
+      node("generics", "Generics", "Generics", ["generics-trong-java"]),
       node("lambda-stream", "Lambda, Stream API", "Lambdas, Stream API", ["lambda-va-stream-api"]),
       node("modern-java", "Java 17–25: record, sealed, pattern matching", "Java 17–25: records, sealed types, pattern matching", ["java-17-21-record-sealed-pattern-matching"]),
       node("threads", "Thread, ExecutorService", "Threads, ExecutorService", ["thread-va-concurrency-co-ban", "executorservice-va-virtual-thread"]),
@@ -153,7 +153,7 @@ export const roadmapNodes = stages.flatMap((stage) => stage.nodes);
 // "Lõi phỏng vấn": khoảng 30 bài gần như chắc chắn bị hỏi khi phỏng vấn senior Java backend, mỗi chủ đề 1–2 bài.
 // Học chắc phần này trước, phần còn lại để tra khi cần. Trang Tóm tắt mặc định chỉ hiện các bài này.
 export const coreSlugs = new Set([
-  "ke-thua-dong-goi-va-da-hinh", "bat-bien-equals-hashcode-va-final", "exception-trong-java", "java-collections-ben-trong-jdk", "generics-wildcard-va-pecs",
+  "ke-thua-dong-goi-va-da-hinh", "bat-bien-equals-hashcode-va-final", "exception-trong-java", "java-collections-ben-trong-jdk", "generics-trong-java",
   "executorservice-va-virtual-thread", "race-condition-volatile-deadlock",
   "database-phan-3", "sql-chay-the-nao-va-execution-plan", "transaction-isolation-locking", "optimistic-va-pessimistic-locking", "connection-pool-hikaricp",
   "jpa-persistence-context-va-n-plus-1", "orm-va-jpa-phan-2",

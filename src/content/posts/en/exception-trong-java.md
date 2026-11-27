@@ -1,6 +1,6 @@
 ---
 title: "Java exceptions: checked vs unchecked, try-catch-finally and the call stack"
-description: "The Throwable hierarchy, checked vs unchecked, throw/throws, try-catch-finally, try-with-resources, how exceptions travel up the call stack, when to use exceptions and what they cost."
+description: "A failure must tell the caller what it can do: fix the input, retry, or stop. The Throwable hierarchy, checked vs unchecked, try-catch-finally, try-with-resources, propagation through the call stack, the cost of stack traces, and how to review AI-written error handling."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -11,18 +11,21 @@ tags: [checked-exception, try-catch-finally, try-with-resources, call-stack, sta
 
 > **Exceptions and error handling** series: **1. Exceptions in Java** · [2. Custom exceptions and error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot)
 
-Every program runs into trouble: a missing file, a flaky network, bad input, a division by zero. This post covers the core Java side: the `Throwable` hierarchy, checked vs unchecked, `throw`/`throws`, `try-catch-finally`, try-with-resources, the call stack, and what exceptions cost. [Part 2](/en/posts/xu-ly-loi-spring-boot) moves on to custom exceptions, `@RestControllerAdvice`, `ProblemDetail` and DTO validation.
-
 :::summary
-- An exception is an object; the code that detects a problem `throw`s, the code with enough context `catch`es. If nobody catches it, the thread dies.
-- Checked (`Exception` minus `RuntimeException`): the compiler enforces "catch or declare". Unchecked (`RuntimeException`, `Error`): optional.
-- `catch` blocks are checked top to bottom and only the first match runs, so subclasses go before superclasses.
-- `finally` runs even when `try` throws or returns; for resources, use try-with-resources (it keeps suppressed exceptions).
-- When wrapping, always keep the `cause`; don't swallow, don't throw a bare `Exception`.
-- The main cost is capturing the stack trace at construction, so don't use exceptions for normal control flow.
-- Trap #1: a `return` in `finally` swallows the exception from `try`.
+```mermaid
+flowchart LR
+  F["Something fails"] --> I["Bad input:<br/>caller fixes and resends"]
+  F --> T["Transient:<br/>caller retries"]
+  F --> B["Bug, environment:<br/>stop, log, return 500"]
+```
 
-**Picture it:** an exception is a fire alarm: whoever smells smoke just pulls it, and the fire brigade (the layer that knows how to handle it) decides what to do.
+- Every failure must answer one question: what **can the caller do**: fix the input, retry, or stop.
+- Exceptions separate *detecting* a problem from *deciding* about it; catch where there is enough context, not at every layer.
+- Checked: the compiler enforces "catch or declare `throws`"; unchecked (`RuntimeException`, `Error`) does not. Catch subclasses before superclasses.
+- `finally` runs even when `try` throws or `return`s; open resources with try-with-resources; a `return` in `finally` swallows the exception.
+- Keep the `cause` when wrapping; never swallow, never throw a bare `Exception`; the cost is capturing the stack trace.
+
+**Read on if:** your code has `catch (Exception e)`, or you are about to review retry or error-handling code written by an AI.
 :::
 
 ::::sheet
@@ -122,9 +125,69 @@ Wrap the body of `transfer` in `try` and add `finally { return transferId; }`. T
 - Writing the ledger throws `IOException` after the debit: where do you wrap it, how do you keep the `cause`, and what about the balance?
 ::::
 
-## 1. What an exception is
+## 1. The real problem
 
-**Key idea:** an exception is an object describing a runtime problem; it separates *detecting* a problem from *handling* it.
+The payment gateway times out after 3 seconds. `pay()` has `catch (Exception e) { log.error(...); return null; }`, and the controller returns 200 with an empty body. In one peak hour, 1,200 orders sit at "processing" forever, and nobody knows whether to retry or tell the customer.
+
+## 2. Why failures need a category
+
+**Key idea:** the code that detects a failure rarely knows what to do about it; it must carry enough information for a higher layer to choose: fix the input, retry, or stop.
+
+```mermaid
+flowchart TD
+  C["Callee detects the failure"] -->|"throw, with data"| M["Middle layers: not enough context,<br/>let it propagate"]
+  M --> H["Boundary: controller, consumer, job"]
+  H -->|"bad input"| R4["400 or 409 with a reason"]
+  H -->|"transient"| RT["bounded retry, or 503"]
+  H -->|"bug, environment"| R5["500, full stack trace in the log, alert"]
+```
+
+| Kind of failure | What the caller can do | Java | Go | Node.js |
+| --- | --- | --- | --- | --- |
+| Bad input, business rule violated | fix it and resend | `IllegalArgumentException`, a business exception | return a sentinel `error` (`ErrInsufficientFunds`) | `throw` a custom `Error` class |
+| Transient (timeout, lost connection) | retry later | `SocketTimeoutException` wrapped in your own exception | an `error` checked with `errors.Is` | an `Error` with a `code` such as `ETIMEDOUT` |
+| Bug, broken environment | nothing, just stop | `NullPointerException`, `OutOfMemoryError` | `panic` | an uncaught error, the process exits |
+
+Every language has these three kinds; they differ only in how a failure travels: Java uses exceptions, Go and Rust return errors as values (`error`, `Result`). The `pay()` in section 1 collapsed all three into one `null`, so no layer can choose any more.
+
+## 3. Mental model
+
+**Key idea:** pick how to report a failure by what the caller can do, and catch it where a decision is made, usually at the edge of the system.
+
+| Technique | Use when | Don't use when |
+| --- | --- | --- |
+| Unchecked business exception (`InsufficientFundsException`) | a rule is violated and the caller needs an error code and data (balance, amount needed) | "not there" is a normal outcome, such as looking a user up by email |
+| `Optional` or a return value | "not found" is a valid result | the caller must not be allowed to ignore the failure |
+| Checked exception | a narrow API whose nearby caller can really recover (fall back to a default config file) | the failure has to cross lambdas, streams or many layers |
+| Catch and wrap with the `cause` | at a boundary: turn a library's `IOException` into a domain error | at every layer, just to log and rethrow |
+| Retry | transient failures, idempotent operations | bad input, bugs, or a charge without an idempotency key |
+| `catch (Exception e)` | the outermost handler: `@RestControllerAdvice`, a consumer loop | business code |
+
+## 4. In Java
+
+**Key idea:** throw the type that says what the caller can do, keep the `cause` when wrapping, and let try-with-resources close resources.
+
+```java
+Receipt pay(Gateway gateway, Order order) {
+    // Bad input: the caller can fix it; the message carries the bad value
+    if (order.amount() <= 0)
+        throw new IllegalArgumentException("amount must be positive, got " + order.amount());
+    try {
+        return gateway.charge(order);                    // declares throws IOException (checked)
+    } catch (SocketTimeoutException e) {                 // subclass of IOException: goes first
+        // Transient: an upper layer may retry; keep the cause for the original stack trace
+        throw new PaymentUnavailableException("gateway timeout for order " + order.id(), e);
+    } catch (IOException e) {
+        // Not recoverable here: wrap as unchecked, still keeping the cause
+        throw new IllegalStateException("gateway protocol error for order " + order.id(), e);
+    }
+}
+```
+
+No `catch (Exception e)` and no `return null`: every failure goes up with the right type and enough data. The code above was run on JDK 21 against a fake gateway: a timeout comes out as `PaymentUnavailableException` with `cause=java.net.SocketTimeoutException: Read timed out`. Other languages: Go writes `return fmt.Errorf("charge %s: %w", id, err)` to keep the cause; C# has `InnerException`; Node.js has `new Error(msg, { cause })`.
+
+::::deep[What an exception is: callee, caller and when nobody catches it]
+An exception is an object describing a runtime problem; it separates *detecting* a problem from *handling* it.
 
 | Who | Does what |
 | --- | --- |
@@ -134,13 +197,11 @@ Wrap the body of `transfer` in `try` and add `finally { return transferId; }`. T
 
 Business code doesn't get tangled with endless C-style `if (errorCode != 0)` checks. The detecting code usually doesn't know whether to retry, tell the user or roll back; the handling code does.
 
-::::deep[Exceptions are objects]
 Being an object, an exception has a class, state (message, cause, stack trace) and can be subclassed, so you can define your own.
 ::::
 
-## 2. The Throwable hierarchy
-
-**Key idea:** `Error` means the JVM is in trouble (don't catch it), `Exception` is something the app can handle, `RuntimeException` is usually a bug.
+::::deep[The Throwable hierarchy, checked and unchecked]
+`Error` means the JVM is in trouble (don't catch it), `Exception` is something the app can handle, `RuntimeException` is usually a bug.
 
 ```mermaid
 flowchart LR
@@ -168,8 +229,6 @@ flowchart LR
 | `Exception` | Conditions an application can anticipate and handle |
 | `RuntimeException` | A subclass of `Exception`; a programming bug or a violated precondition |
 
-### Checked vs unchecked
-
 :::tradeoff[Checked vs unchecked exceptions]{level=junior}
 | | Checked | Unchecked |
 | --- | --- | --- |
@@ -189,9 +248,11 @@ Bytecode doesn't distinguish checked from unchecked; it is purely a Java compile
 
 Choosing checked or unchecked in application code (`throws` spreading through every layer, lambdas, wrapping a library's exceptions at the boundary): [Clean code: error handling, boundaries and refactoring](/en/posts/clean-code-loi-boundary-va-refactor).
 
-## 3. Throwing: `throw` and `throws`
+`Function`, `Supplier` and friends don't declare `throws`, so a lambda can't throw a checked exception. Wrap it in an unchecked exception (`UncheckedIOException`) or define your own functional interface with `throws`; this is one reason Spring and Hibernate moved almost entirely to unchecked exceptions.
+::::
 
-**Key idea:** `throw` throws an instance right now; `throws` is part of the signature and lists checked exceptions for callers.
+::::deep[Throwing and catching: `throw`, `throws`, `try-catch`, multi-catch]
+`throw` throws an instance right now; `throws` is part of the signature and lists checked exceptions for callers.
 
 ```java
 public class AccountService {
@@ -216,9 +277,7 @@ public class AccountService {
 
 An overriding method **can't throw broader checked exceptions** than the one it overrides: if an interface declares `void run()` with no `throws`, an implementation can't throw `IOException`.
 
-## 4. Catching: `try-catch`
-
-**Key idea:** `catch` blocks are checked top to bottom and only the first match runs, so subclasses come before superclasses.
+`catch` blocks are checked top to bottom and only the first match runs, so subclasses come before superclasses.
 
 ```java
 try {
@@ -237,9 +296,9 @@ try {
 - `catch (IOException)` before `catch (NoSuchFileException)`: compile error "exception has already been caught", the second block is unreachable.
 - Multi-catch `catch (A | B e)`: `A` and `B` **must not** be related by inheritance; `e` is effectively final.
 - Don't want to handle it here? Let it propagate (declare `throws` if it's checked).
+::::
 
-### How exceptions travel up the call stack
-
+::::deep[How exceptions travel up the call stack, the exception table and stack unwinding]
 `main` → `method1` → `method2` → `method3`; each level catches its own type (`Ex1`, `Ex2`, `Ex3`), and `method3` throws:
 
 ```mermaid
@@ -266,13 +325,11 @@ sequenceDiagram
 | **`Ex1`** | Goes all the way to `main` |
 | Nothing matches | The thread dies; the default `UncaughtExceptionHandler` prints the stack trace |
 
-::::deep[Inside the JVM: the exception table and stack unwinding]
-Every method has an **exception table** in its bytecode; each row holds a `from..to` instruction range, a `target` (where to jump) and a `type`. When an exception is thrown, the JVM looks up the current frame's table. If no row matches, it pops the frame and checks the caller's; this frame-by-frame peeling is called stack unwinding.
+Inside the JVM: every method has an **exception table** in its bytecode; each row holds a `from..to` instruction range, a `target` (where to jump) and a `type`. When an exception is thrown, the JVM looks up the current frame's table. If no row matches, it pops the frame and checks the caller's; this frame-by-frame peeling is called stack unwinding.
 ::::
 
-## 5. `finally`
-
-**Key idea:** `finally` runs whether `try` finishes, throws or `return`s halfway; for resources, use try-with-resources.
+::::deep[`finally`, `return` in `finally` and try-with-resources]
+`finally` runs whether `try` finishes, throws or `return`s halfway; for resources, use try-with-resources.
 
 ```java
 try {
@@ -310,10 +367,8 @@ static int trap() {
 A `return` (or `throw`) in `finally` **overrides** whatever the `try` produced; the original exception vanishes without a trace.
 :::
 
-### try-with-resources (Java 7+)
-
 :::tradeoff[try-with-resources vs closing resources by hand in `finally`]{level=mid}
-Anything that implements `AutoCloseable` should be opened with try-with-resources:
+try-with-resources arrived in Java 7. Anything that implements `AutoCloseable` should be opened with it:
 
 ```java
 try (var conn = dataSource.getConnection();
@@ -328,10 +383,10 @@ try (var conn = dataSource.getConnection();
 - Resources close in **reverse** order of opening.
 - If both the body and `close()` throw, the body's exception is primary and the `close()` failure is attached via `getSuppressed()` (carried along, not overwriting). With a hand-written `finally`, the `close()` exception typically overwrites the original.
 :::
+::::
 
-## 6. When to use exceptions
-
-**Key idea:** throw when a method can't keep its contract; catch where you can handle it, otherwise rethrow with the `cause`.
+::::deep[When to use exceptions, their cost and `OmitStackTraceInFastThrow`]
+Throw when a method can't keep its contract; catch where you can handle it, otherwise rethrow with the `cause`.
 
 ```java
 try {
@@ -350,15 +405,12 @@ try {
 
 If you catch `InterruptedException` and don't rethrow, call `Thread.currentThread().interrupt()` to restore the interrupt flag.
 
-### Cost and performance
-
 Most of the cost is **capturing the stack trace** at construction, not `throw`/`catch`. The deeper the stack (Spring + Hibernate easily hit 100+ frames), the more it costs.
 
 :::til[Helpful NullPointerExceptions (Java 14+)]{level=junior}
-Java 14+ has **helpful NullPointerExceptions** (on by default since 15): the message tells you exactly what was null, e.g. `Cannot invoke "String.length()" because "user.name" is null`.
+Java 14+ has **helpful NullPointerExceptions** (JEP 358; on by default since 15): the message tells you exactly what was null, e.g. `Cannot invoke "String.length()" because "user.name" is null`.
 :::
 
-::::deep[Disabling stack traces and OmitStackTraceInFastThrow]
 For high-frequency business exceptions that don't need a stack trace, use the `Throwable(String message, Throwable cause, boolean enableSuppression, boolean writableStackTrace)` constructor with `writableStackTrace = false`.
 
 :::pitfall[`OmitStackTraceInFastThrow` strips the stack trace from production NPEs]{level=senior}
@@ -366,17 +418,9 @@ HotSpot enables `-XX:+OmitStackTraceInFastThrow` by default: when the same `Null
 :::
 ::::
 
-### Checked exceptions and lambdas
+::::deep[Syntax drills 1–4: compile errors, predicting exceptions, `finally`, checking a score]
+**Exercise 1: Fix the compile error.** A method takes an int and throws `new Exception("...")` when the value is below a threshold, with no declaration. Make it compile.
 
-`Function`, `Supplier` and friends don't declare `throws`, so a lambda can't throw a checked exception. Wrap it in an unchecked exception (`UncheckedIOException`) or define your own functional interface with `throws`; this is one reason Spring and Hibernate moved almost entirely to unchecked exceptions.
-
-## Exercises
-
-### Exercise 1: Fix the compile error
-
-**The task:** a method takes an int and throws `new Exception("...")` when the value is below a threshold, with no declaration. Make it compile.
-
-::::deep[Solution to Exercise 1]
 Cause: `Exception` is **checked**, and the method throws it without catching it or declaring `throws`.
 
 ```java
@@ -396,13 +440,9 @@ public void check(int value) {
 ```
 
 Option 1 compiles, but `throws Exception` is far too broad and forces every caller to handle something vague. Option 2 says what actually happened: the caller passed a bad argument.
-::::
 
-### Exercise 2: Which ones throw?
+**Exercise 2: Which ones throw?** Six tiny `main` methods (division by zero, a bad index, a bad cast, a method call on null...). Predict which throw at runtime and explain why.
 
-**The task:** six tiny `main` methods (division by zero, a bad index, a bad cast, a method call on null...). Predict which throw at runtime and explain why.
-
-::::deep[Solution to Exercise 2]
 | Snippet | Result | Why |
 | --- | --- | --- |
 | Print `1 / 0` | `ArithmeticException: / by zero` | Integer division by zero |
@@ -413,23 +453,15 @@ Option 1 compiles, but `throws Exception` is far too broad and forces every call
 | Print `1.0 / 0` | **No** exception, prints `Infinity` | IEEE 754 floating point: division by zero gives `Infinity`/`NaN` |
 
 The first five are all unchecked (`RuntimeException`), so the compiler doesn't make you declare them and they only show up at runtime.
-::::
 
-### Exercise 3: The `finally` questions
+**Exercise 3: The `finally` questions.** Given `try { s1; s2; s3; } catch (Ex1 e) { s4; } finally { s5; } s6;` where `s2` may throw, which statements run in each case?
 
-**The task:** given `try { s1; s2; s3; } catch (Ex1 e) { s4; } finally { s5; } s6;` where `s2` may throw, which statements run in each case?
-
-::::deep[Solution to Exercise 3]
 - No exception: `s1, s2, s3, s5, s6`.
 - It throws `Ex1`: `s1, s2 (throws), s4, s5, s6`.
 - It throws something else: `s1, s2 (throws), s5`, then the exception goes to the caller; `s6` does **not** run.
-::::
 
-### Exercise 4: Checking a score with `throw` and `finally`
+**Exercise 4: Checking a score with `throw` and `finally`.** Write `checkScore(int score)` that throws an `IllegalArgumentException` when the score is outside 0–10 and prints it otherwise. `main` reads an integer from the keyboard, calls `checkScore` inside a `try`, prints the error if there is one, and always prints a closing line in `finally`.
 
-**The task:** write `checkScore(int score)` that throws an `IllegalArgumentException` when the score is outside 0–10 and prints it otherwise. `main` reads an integer from the keyboard, calls `checkScore` inside a `try`, prints the error if there is one, and always prints a closing line in `finally`.
-
-::::deep[Solution to Exercise 4]
 ```java
 import java.util.InputMismatchException;
 import java.util.Scanner;
@@ -479,14 +511,117 @@ Program finished.
 - The senior move: separate validation from printing. `checkScore` should only check and then return or throw; what to print is the caller's job. That makes the boundaries 0, 10, -1 and 11 trivial to unit test.
 ::::
 
+## 5. Working with AI
+
+**Key idea:** AI tends to write error handling "to be safe": catch `Exception`, log, return `null`, retry everything. The code runs and happy-path tests pass, but the caller loses the ability to decide.
+
+**Give to the AI:** listing every exception a method can throw (including from libraries) and writing `assertThrows` tests for each failure branch. Also summarising a long stack trace into "what the root failure is and which frame of our code threw it".
+
+**Check yourself in AI-written code:**
+
+- [ ] No `catch (Exception e)` or `catch (Throwable t)` outside the outermost handler.
+- [ ] No `catch` that only logs and then does `return null`, `return 0` or `return false`.
+- [ ] Every wrapped exception passes the `cause` (`new XException(msg, e)`).
+- [ ] Retries only for transient failures, with a bounded count, and only for idempotent operations.
+- [ ] Resources (`Connection`, streams, files) opened with try-with-resources; no `return` inside `finally`.
+- [ ] Catching `InterruptedException` calls `Thread.currentThread().interrupt()` or rethrows.
+- [ ] Each kind of failure has a test that checks both the exception type and that state is unchanged (balances, data).
+
+**Sample prompt:**
+
+```text
+Below is pay() and the classes it calls.
+1. List every exception that can occur and put each one into one of three groups:
+   bad input, transient, bug/environment.
+2. For each group, say what the caller should do (HTTP status, retry or not).
+3. Point out where errors are swallowed, the cause is lost, or a non-transient failure is retried.
+4. Write assertThrows tests for each group. Don't change the code until I approve the list.
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** practise judgment: review AI-written retry code, choose how to report "not found", read an incident where stack traces vanish.
+
+### Exercise 1: Review an AI-written retry
+
+The AI added retries around the payment gateway, described as "fault tolerant, retries 3 times". Find the bug, say which test proves it, then fix it.
+
+```java
+Receipt payWithRetry(Gateway gateway, Order order) {
+    for (int i = 0; i < 3; i++) {
+        try {
+            return gateway.charge(order);
+        } catch (Exception e) {
+            log.warn("retry {}", i);
+        }
+    }
+    throw new PaymentUnavailableException("gateway down");
+}
+```
+
+::::deep[Solution to exercise 1]
+Three bugs, most dangerous first:
+
+1. **It retries every exception**, including non-transient ones: a declined card still calls the gateway 3 times; an NPE from a bug is "retried" too. Run on JDK 21 against a fake gateway that always throws `CardDeclinedException`: it prints `retry 0`, `retry 1`, `retry 2`, then throws `PaymentUnavailableException: gateway down` with `cause=null` after `calls=3`. The customer is told "gateway down" instead of "card declined".
+2. **The cause is lost**: the final exception carries no original failure, so the log can't say why.
+3. **It retries a charge without an idempotency key**: a timeout does not mean nothing was charged; retrying can charge twice.
+
+The test: a fake gateway that throws `CardDeclinedException`; assert `assertThrows(CardDeclinedException.class, ...)` and that the gateway was called once.
+
+```java
+Receipt payWithRetry(Gateway gateway, Order order) {
+    PaymentUnavailableException last = null;
+    for (int attempt = 1; attempt <= 3; attempt++) {
+        try {
+            return pay(gateway, order);            // pay() from section 4: only a timeout becomes PaymentUnavailableException
+        } catch (PaymentUnavailableException e) {  // only transient failures are retried
+            last = e;
+            log.warn("payment attempt {} failed for {}", attempt, order.id(), e);
+        }
+    }
+    throw last;                                     // keep the original failure and its cause
+}
+```
+
+The gateway must accept an idempotency key (for example `order.id()`) so a retry never charges again; add backoff between attempts.
+::::
+
+### Exercise 2: Choose between two "not found" designs
+
+The AI offers two signatures for a repository: `User findByEmail(String email)` throwing `UserNotFoundException`, and `Optional<User> findByEmail(String email)`. The sign-up screen calls it to check whether an email is taken; the `GET /users/{id}` API calls a similar method by id. Choose for each and explain.
+
+::::deep[Solution to exercise 2]
+- Checking the email at sign-up: **`Optional`**. "Not taken" is the normal result for most requests; an exception here is exceptions as control flow, paying for a stack trace and reading worse.
+- `GET /users/{id}`: the repository still returns `Optional`; the service, which knows "no such user is the caller's mistake", calls `orElseThrow(() -> new UserNotFoundException(id))`, and `@RestControllerAdvice` turns it into a 404 as a `ProblemDetail` (see [part 2](/en/posts/xu-ly-loi-spring-boot)).
+- What changes the choice: for a public API whose callers often forget to check the result, an exception makes it impossible to ignore. When "not there" is most of the calls, `Optional` is cheaper and clearer.
+::::
+
+### Exercise 3: Read an incident where stack traces disappear
+
+After 6 hours of uptime the service logs only bare `java.lang.NullPointerException` lines with no `at` lines, about 40,000 per minute. Right after startup the stack traces were complete. Diagnose it, say what to do in the first 15 minutes, and how to fix the root cause.
+
+::::deep[Solution to exercise 3]
+Diagnosis: HotSpot enables `-XX:+OmitStackTraceInFastThrow` by default. When the same NPE is thrown repeatedly from JIT-compiled code, the JVM reuses an instance with no stack trace. That is why the `at` lines were there at first and then vanished.
+
+In 15 minutes: search the logs for the **first occurrences** of this error since the last restart; those still carry the full stack trace and the helpful NPE message (the null variable's name). If the logs have rotated away, restart one instance with `-XX:-OmitStackTraceInFastThrow` to capture it again.
+
+Root fix: fix where the null gets in (validate input at the boundary, `Objects.requireNonNull` in constructors). Add an alert on the error rate, since 40,000 lines a minute is a logging cost too. There is no need to disable the flag permanently in production.
+::::
+
 ## Remember
 
-- [ ] The compiler enforces catch or `throws` on checked exceptions; `Error` is unchecked but not a logic bug.
-- [ ] Predict which statements run when an exception passes through `try-catch-finally` and several stack levels.
-- [ ] Catch subclasses before superclasses.
-- [ ] Open resources with try-with-resources (keeps suppressed exceptions); never `return` from `finally`.
+- [ ] Put a failure into one of three groups: bad input, transient, bug/environment, and say what the caller does with each.
+- [ ] Checked exceptions must be caught or declared with `throws`; `Error` is unchecked but isn't a logic bug.
+- [ ] Predict which statements run as an exception passes through `try-catch-finally` and several stack levels; catch subclasses before superclasses.
+- [ ] Open resources with try-with-resources (it keeps suppressed exceptions); never `return` from `finally`.
 - [ ] Keep the cause, don't swallow, don't throw a bare `Exception`, don't use exceptions for control flow.
-- [ ] The cost is capturing the stack trace; a production NPE loses its trace because of `OmitStackTraceInFastThrow`.
+- [ ] The cost is capturing the stack trace; production NPEs lose their stack trace because of `OmitStackTraceInFastThrow`.
+- [ ] Reject AI code that retries every exception or catches and returns `null`.
+
+## References
+
+- [JEP 358: Helpful NullPointerExceptions](https://openjdk.org/jeps/358) (Java 14)
+- [The Java Tutorials: Exceptions](https://docs.oracle.com/javase/tutorial/essential/exceptions/)
 
 ## Useful phrases for interviews
 
@@ -498,4 +633,3 @@ Program finished.
 - "I'd never put a `return` in a `finally` block, because it silently discards the exception from the `try`."
 - "Exceptions are for when a method can't keep its contract, not for normal control flow."
 - "Checked versus unchecked only exists in the compiler; at the bytecode level the JVM treats them the same."
-
