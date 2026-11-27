@@ -463,6 +463,8 @@ The replacement: run Keycloak at `sso.domain.com` with three clients (exact-matc
 - [ ] Access token vs ID token: who uses it, which question it answers.
 - [ ] 401: we don't know who you are; 403: we know, but you lack the permission.
 
+Further reading for the AI era: [Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm), when untrusted input reaches an LLM with tools.
+
 ## Useful phrases for interviews
 
 - "Authentication tells us who you are; authorization decides what you can do, and to which data."

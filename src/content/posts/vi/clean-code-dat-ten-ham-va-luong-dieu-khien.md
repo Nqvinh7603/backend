@@ -597,6 +597,8 @@ Thêm `Delete` thì compiler chỉ ra mọi `switch` chưa xử lý, thay vì un
 - [ ] Biến thể mới là class anh em (`sealed interface`); guard clause ném exception theo domain.
 - [ ] Duyệt refactor của AI: tìm mọi thay đổi hành vi, đòi phép so sánh cũ với mới.
 
+Đọc thêm cho thời AI: [Duyệt code AI viết](/posts/duyet-code-ai-viet), checklist theo rủi ro và cổng kiểm tự động cho PR do agent mở.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

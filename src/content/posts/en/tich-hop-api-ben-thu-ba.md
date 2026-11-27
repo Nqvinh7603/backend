@@ -304,6 +304,8 @@ An eKYC service accepts an ID-card photo and a selfie and returns a result after
 - [ ] What an anti-corruption layer keeps out of business code; why unknown codes become `Unknown`.
 - [ ] Store "what we replied" for every webhook.
 
+Further reading for the AI era: [Calling an LLM from the backend: timeouts, retries, streaming and fallbacks](/en/posts/goi-llm-tu-backend), the same wrapping applied to LLM calls.
+
 ## Useful phrases for interviews
 
 - "We evaluate integrations in this order: security first, then reliability, then performance, then complexity."

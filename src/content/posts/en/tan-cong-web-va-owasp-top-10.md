@@ -462,6 +462,8 @@ The solution is the `verify` method in section 1.3; the four cases produce exact
 - [ ] DDoS: L3/L4 goes to a provider; at L7, rate-limit before hashing passwords.
 - [ ] The OWASP Top 10 is for awareness; ASVS is the verification standard.
 
+Further reading for the AI era: [Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm), when untrusted input reaches an LLM with tools.
+
 ## Useful phrases for interviews
 
 - "The root cause of injection is data being interpreted as code, so the fix is to keep them apart with bound parameters."

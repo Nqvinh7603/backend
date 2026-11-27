@@ -273,6 +273,8 @@ Các câu nên chủ động nói:
 - [ ] Biết hai cách giảm round-trip tới Redis và cái giá của chúng.
 - [ ] Quyết định được fail-open hay fail-closed cho từng loại endpoint.
 
+Đọc thêm cho thời AI: [Chi phí và độ trễ của LLM API](/posts/chi-phi-va-do-tre-llm-api), ngân sách token, cache prompt và batch.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

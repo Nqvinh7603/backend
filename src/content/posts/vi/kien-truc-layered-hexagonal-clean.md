@@ -531,6 +531,8 @@ Unit test `quote` với vài chục trường hợp chạy trong mili giây. Int
 - [ ] Tách luật nghiệp vụ thành hàm thuần, truyền `Clock`.
 - [ ] Giữ quy tắc phụ thuộc bằng ArchUnit trong CI, loại trừ composition root.
 
+Đọc thêm cho thời AI: [Duyệt code AI viết](/posts/duyet-code-ai-viet), checklist theo rủi ro và cổng kiểm tự động cho PR do agent mở.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

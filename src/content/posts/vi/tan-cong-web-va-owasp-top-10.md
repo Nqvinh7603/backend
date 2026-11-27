@@ -462,6 +462,8 @@ Lời giải là hàm `verify` ở mục 1.3; bốn ca chạy cho đúng `ACCEPT
 - [ ] DDoS: L3/L4 giao nhà cung cấp; L7 rate limit trước khi băm mật khẩu.
 - [ ] OWASP Top 10 nâng nhận thức; ASVS là chuẩn kiểm tra.
 
+Đọc thêm cho thời AI: [Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm), khi input không tin cậy đi vào một LLM có tool.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

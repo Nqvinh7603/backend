@@ -318,6 +318,8 @@ Chỉ số cần theo dõi khi vận hành: tỉ lệ chặn, tỉ lệ REVIEW, 
 - [ ] QUIC tự gửi lại theo stream, nên hết head-of-line blocking.
 - [ ] Phát hiện gian lận: đường đồng bộ ngắn, đường bất đồng bộ, fail-open có điều kiện.
 
+Đọc thêm cho thời AI: [Gọi LLM từ backend: timeout, retry, streaming và fallback](/posts/goi-llm-tu-backend), cùng cách bọc áp cho lời gọi LLM.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

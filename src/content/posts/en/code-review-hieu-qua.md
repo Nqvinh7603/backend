@@ -414,6 +414,8 @@ PR (4) onwards point back to the parent issue. Each PR stays under roughly 300 m
 - [ ] Every comment has a label, a consequence and a fix; only `TODO` blocks the merge.
 - [ ] CI blocks on fast, certain checks; fix flaky checks immediately.
 
+Further reading for the AI era: [Reviewing AI-written code](/en/posts/duyet-code-ai-viet), a risk-based checklist and automated gates for agent-opened PRs.
+
 ## Useful phrases for interviews
 
 - "I review the description and the tests first, so I know what the change is supposed to do before I read the code."

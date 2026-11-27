@@ -1,4 +1,4 @@
-import { Boxes, Braces, Cpu, DatabaseZap, Globe, Layers, ListTree, MessagesSquare, Network, Repeat2, Workflow, type LucideIcon } from "lucide-react";
+import { Boxes, Braces, BrainCircuit, Cpu, DatabaseZap, Globe, Layers, ListTree, MessagesSquare, Network, Repeat2, Workflow, type LucideIcon } from "lucide-react";
 import { coverTheme } from "@/features/posts/covers";
 import { logoByKey } from "@/features/posts/tech-logos";
 import { cn } from "@/lib/utils";
@@ -25,6 +25,7 @@ const STAGE: Record<string, string> = {
   devops: "production",
   microservices: "system-design",
   "system-design": "system-design",
+  "ai-llm": "system-design",
   behavioral: "senior-skills",
 };
 
@@ -50,6 +51,7 @@ const LINE: Record<string, LucideIcon> = {
   transactions: Repeat2,
   microservices: Network,
   "system-design": Layers,
+  "ai-llm": BrainCircuit,
   behavioral: MessagesSquare,
 };
 

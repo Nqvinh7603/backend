@@ -568,6 +568,8 @@ Sửa: ghi DB, publish event, xoá ở `AFTER_COMMIT` có retry, đặt TTL cho 
 - [ ] Nạp từ replica trễ vẫn đưa bản cũ vào cache.
 - [ ] `DEL` có thể lỗi: retry, outbox hoặc CDC; khe hiếm: double delete, version + tombstone, lease.
 
+Đọc thêm cho thời AI: [Chi phí và độ trễ của LLM API](/posts/chi-phi-va-do-tre-llm-api), ngân sách token, cache prompt và batch.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |
