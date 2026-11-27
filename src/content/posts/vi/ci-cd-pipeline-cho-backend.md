@@ -777,6 +777,8 @@ Chưa chạy: máy mình không có PostgreSQL và Docker không chạy, nên c�
 - [ ] Cấu hình Dependabot hoặc Renovate có cooldown, nhóm PR và luật tự merge chỉ cho bản patch.
 - [ ] Duyệt workflow AI viết theo checklist ở mục 5; AI review chỉ là gate phụ, approve vẫn là người.
 
+Đọc thêm cho thời AI: [Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent), pipeline nhanh và quy ước kiểm bằng máy để coding agent tự sửa đúng.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

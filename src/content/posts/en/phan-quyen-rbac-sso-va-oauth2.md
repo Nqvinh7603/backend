@@ -550,6 +550,8 @@ An operations employee leaves at 9:00 and an admin removes their role in the DB 
 Further reading for the AI era: [Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm), when untrusted input reaches an LLM with tools.
 - [Spring Boot: Common Application Properties](https://docs.spring.io/spring-boot/appendix/application-properties/index.html): `spring.security.oauth2.resourceserver.jwt.audiences`
 
+Further reading for the AI era: [RAG with PostgreSQL and pgvector](/en/posts/rag-postgresql-pgvector), filtering documents by the user's permissions in SQL before they reach the prompt.
+
 ## Useful phrases for interviews
 
 - "Authentication tells us who you are; authorization decides what you can do, and to which data."

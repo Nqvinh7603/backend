@@ -697,6 +697,8 @@ In SigNoz, the `POST /bookings` trace stops at the `send booking-created` span; 
 - [ ] Know that Spring Boot 4 keeps 10% of traces by default and the Java agent 100%; one way of instrumenting per service.
 - [ ] Review AI-written tracing config with the checklist in section 5: broken traces, duplicate spans, volume.
 
+Further reading for the AI era: [Observability for LLM calls](/en/posts/observability-cho-llm-call), tracing tokens and cost per LLM call with the OpenTelemetry GenAI conventions.
+
 ## Useful phrases for interviews
 
 - "Metrics told us something was wrong; the trace told us where; the logs of that span told us why."
