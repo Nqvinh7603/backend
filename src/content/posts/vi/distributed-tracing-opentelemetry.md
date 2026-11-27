@@ -308,7 +308,7 @@ Propagator thêm baggage vào mọi request đi ra, kể cả tới đối tác,
 
 | Lựa chọn | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| `spring-boot-starter-opentelemetry` (Spring Boot 4) | app Spring Boot 4, muốn cấu hình trong `application.yml`, native image | cần span cho thư viện không hỗ trợ Micrometer Observation |
+| `spring-boot-starter-opentelemetry` (Spring Boot 4) | app Spring Boot 4, muốn cấu hình trong `application.yml` | cần span cho thư viện không hỗ trợ Micrometer Observation |
 | Java agent của OTel | cần phủ nhiều thư viện, không muốn sửa code | native image, cần khởi động nhanh, đã có agent APM khác |
 | Starter của OTel (`opentelemetry-spring-boot-starter`) | không dùng được agent nhưng muốn semantic conventions của OTel | đã chọn một trong hai cách trên |
 | Head sampling `parentbased` | luôn bật, tỷ lệ chỉ đặt ở gateway | phải giữ chắc mọi trace lỗi |
@@ -511,7 +511,7 @@ Agent phủ nhiều thư viện nhất mà không sửa code; starter của OTel
 | Micrometer Tracing (Spring Boot 3) | Mặc định Spring Boot 3, có exemplar sẵn | Phụ thuộc thư viện hỗ trợ Observation |
 
 - **Java agent** (zero-code): đổi version độc lập với app; khởi động chậm thêm đáng kể với serverless; bytecode instrumentation khó debug. Tài liệu OTel coi agent là lựa chọn mặc định cho Spring Boot.
-- **OpenTelemetry Spring Boot starter**: dependency trong build, `io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter` quản lý version bằng BOM `opentelemetry-instrumentation-bom`. OTel khuyên dùng khi agent không chạy được: native image, agent khởi động quá chậm, xung đột với agent APM khác, muốn cấu hình trong `application.yml`. Trang hướng dẫn ghi hỗ trợ Spring Boot 2.6+ và 3.1+; với Spring Boot 4 hãy kiểm release notes của bản instrumentation trước.
+- **OpenTelemetry Spring Boot starter**: dependency trong build, `io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter` quản lý version bằng BOM `opentelemetry-instrumentation-bom`. OTel khuyên dùng khi agent không chạy được: native image, agent khởi động quá chậm, xung đột với agent APM khác, muốn cấu hình trong `application.yml`. Trang hướng dẫn của OTel liệt kê Spring Boot 2.6+ và 3.1+, chưa nhắc Spring Boot 4; app Spring Boot 4 thì starter của Spring là lựa chọn mặc định.
 - **Micrometer Tracing**: qua Actuator (Spring Boot 3) hoặc `spring-boot-starter-opentelemetry` (Spring Boot 4), bridge sang OTel hoặc Brave; đồng bộ với Micrometer metrics và Observation API của Spring.
 ::::
 
@@ -684,6 +684,8 @@ Trên SigNoz, trace của `POST /bookings` dừng ở span `send booking-created
 - [Spring Boot: Tracing](https://docs.spring.io/spring-boot/reference/actuator/tracing.html) và [Observability, OpenTelemetry](https://docs.spring.io/spring-boot/reference/actuator/observability.html)
 - [Spring blog: OpenTelemetry with Spring Boot (11/2025)](https://spring.io/blog/2025/11/18/opentelemetry-with-spring-boot/)
 - [OpenTelemetry: Spring Boot starter](https://opentelemetry.io/docs/zero-code/java/spring-boot-starter/)
+- Đổi tên endpoint: [bảng property Spring Boot 3.5](https://docs.spring.io/spring-boot/3.5/appendix/application-properties/index.html) (`management.otlp.tracing.endpoint`) và [Spring Boot 4](https://docs.spring.io/spring-boot/appendix/application-properties/index.html) (`management.opentelemetry.tracing.export.otlp.endpoint`)
+- `service.name` lấy từ `spring.application.name`: [`OpenTelemetryResourceAttributes`](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/opentelemetry/autoconfigure/OpenTelemetryResourceAttributes.html)
 ::::
 
 ## Ghi nhớ

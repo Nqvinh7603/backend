@@ -762,7 +762,8 @@ Not run: my machine has no PostgreSQL and Docker isn't running, so the SQL was o
 - Spring Boot 4.2, Dockerfiles and `extract --layers`: [docs.spring.io](https://docs.spring.io/spring-boot/reference/packaging/container-images/dockerfiles.html).
 - The March 2026 `trivy-action` incident: [GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23), [Aqua Security](https://www.aquasec.com/blog/trivy-supply-chain-attack-what-you-need-to-know/).
 - Copilot code review and required approvals: [docs.github.com](https://docs.github.com/en/copilot/concepts/agents/code-review).
-- Dependabot `cooldown` and `groups`: [docs.github.com](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference).
+- Dependabot `cooldown` and `groups`: [docs.github.com](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference); updating the version comment next to a SHA: [dependabot-core](https://github.com/dependabot/dependabot-core/blob/main/github_actions/lib/dependabot/github_actions/file_updater.rb).
+- Renovate: [`minimumReleaseAge`](https://docs.renovatebot.com/configuration-options/#minimumreleaseage), [`helpers:pinGitHubActionDigests`](https://docs.renovatebot.com/presets-helpers/#helperspingithubactiondigests).
 ::::
 
 ## Remember

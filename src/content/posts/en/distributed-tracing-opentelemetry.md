@@ -308,7 +308,7 @@ The propagator adds baggage to every outgoing request, partners and payment gate
 
 | Option | Use when | Don't use when |
 | --- | --- | --- |
-| `spring-boot-starter-opentelemetry` (Spring Boot 4) | a Spring Boot 4 app, config in `application.yml`, native images | you need spans for libraries without Micrometer Observation support |
+| `spring-boot-starter-opentelemetry` (Spring Boot 4) | a Spring Boot 4 app, config in `application.yml` | you need spans for libraries without Micrometer Observation support |
 | The OTel Java agent | you need wide library coverage without code changes | native images, fast startup required, another APM agent already attached |
 | The OTel starter (`opentelemetry-spring-boot-starter`) | you can't use the agent but want OTel semantic conventions | you already chose one of the two above |
 | `parentbased` head sampling | always on, ratio set only at the gateway | you must be sure to keep every failing trace |
@@ -511,7 +511,7 @@ The agent covers the most libraries without code changes; the OTel starter works
 | Micrometer Tracing (Spring Boot 3) | Spring Boot 3 default, exemplars included | Depends on libraries supporting Observation |
 
 - **The Java agent** (zero-code): upgraded independently of the app; the extra startup matters for serverless; bytecode instrumentation is hard to debug. The OTel docs call the agent the default choice for Spring Boot.
-- **The OpenTelemetry Spring Boot starter**: a build dependency, `io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter`, versioned through the `opentelemetry-instrumentation-bom` BOM. OTel suggests it when the agent won't do: native images, agent startup too slow, a clash with another APM agent, or wanting config in `application.yml`. Its guide lists Spring Boot 2.6+ and 3.1+; for Spring Boot 4, check the instrumentation release notes first.
+- **The OpenTelemetry Spring Boot starter**: a build dependency, `io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter`, versioned through the `opentelemetry-instrumentation-bom` BOM. OTel suggests it when the agent won't do: native images, agent startup too slow, a clash with another APM agent, or wanting config in `application.yml`. OTel's guide lists Spring Boot 2.6+ and 3.1+ and does not mention Spring Boot 4; on a Spring Boot 4 app, Spring's own starter is the default choice.
 - **Micrometer Tracing**: via Actuator (Spring Boot 3) or `spring-boot-starter-opentelemetry` (Spring Boot 4), bridging to OTel or Brave; aligned with Micrometer metrics and Spring's Observation API.
 ::::
 
@@ -682,6 +682,8 @@ In SigNoz, the `POST /bookings` trace stops at the `send booking-created` span; 
 - [Spring Boot: Tracing](https://docs.spring.io/spring-boot/reference/actuator/tracing.html) and [Observability, OpenTelemetry](https://docs.spring.io/spring-boot/reference/actuator/observability.html)
 - [Spring blog: OpenTelemetry with Spring Boot (Nov 2025)](https://spring.io/blog/2025/11/18/opentelemetry-with-spring-boot/)
 - [OpenTelemetry: Spring Boot starter](https://opentelemetry.io/docs/zero-code/java/spring-boot-starter/)
+- Endpoint rename: [Spring Boot 3.5 property appendix](https://docs.spring.io/spring-boot/3.5/appendix/application-properties/index.html) (`management.otlp.tracing.endpoint`) and [Spring Boot 4](https://docs.spring.io/spring-boot/appendix/application-properties/index.html) (`management.opentelemetry.tracing.export.otlp.endpoint`)
+- `service.name` taken from `spring.application.name`: [`OpenTelemetryResourceAttributes`](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/opentelemetry/autoconfigure/OpenTelemetryResourceAttributes.html)
 ::::
 
 ## Remember

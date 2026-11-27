@@ -15,7 +15,7 @@ Dùng multi-stage build: stage build có JDK và Maven, stage runtime chỉ có 
 ## Giải thích sâu
 
 ```dockerfile
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 WORKDIR /src
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
@@ -24,7 +24,7 @@ COPY src src
 RUN ./mvnw -q package -DskipTests && \
     java -Djarmode=tools -jar target/app.jar extract --layers --launcher --destination out
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 RUN useradd -r -u 10001 app
 WORKDIR /app
 COPY --from=build /src/out/dependencies/ ./

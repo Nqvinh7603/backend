@@ -762,7 +762,8 @@ Chưa chạy: máy mình không có PostgreSQL và Docker không chạy, nên c�
 - Spring Boot 4.2, Dockerfile và `extract --layers`: [docs.spring.io](https://docs.spring.io/spring-boot/reference/packaging/container-images/dockerfiles.html).
 - Sự cố `trivy-action` tháng 3/2026: [GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23), [Aqua Security](https://www.aquasec.com/blog/trivy-supply-chain-attack-what-you-need-to-know/).
 - Copilot code review và số approve bắt buộc: [docs.github.com](https://docs.github.com/en/copilot/concepts/agents/code-review).
-- `cooldown`, `groups` của Dependabot: [docs.github.com](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference).
+- `cooldown`, `groups` của Dependabot: [docs.github.com](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference); cập nhật comment version cạnh SHA: [dependabot-core](https://github.com/dependabot/dependabot-core/blob/main/github_actions/lib/dependabot/github_actions/file_updater.rb).
+- Renovate: [`minimumReleaseAge`](https://docs.renovatebot.com/configuration-options/#minimumreleaseage), [`helpers:pinGitHubActionDigests`](https://docs.renovatebot.com/presets-helpers/#helperspingithubactiondigests).
 ::::
 
 ## Ghi nhớ
