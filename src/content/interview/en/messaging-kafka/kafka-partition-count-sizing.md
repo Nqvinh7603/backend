@@ -28,7 +28,7 @@ If you want fewer partitions, add parallelism inside the consumer by key (parall
 ### The cost of too many partitions
 
 - Each partition × RF is replicas with segments, indexes and file handles on brokers.
-- A broker failover must elect leaders for all its partitions; KRaft is far faster than ZooKeeper but still proportional.
+- A broker failover must elect leaders for all its partitions; KRaft (the only mode since Kafka 4.0) is far faster than the old ZooKeeper mode but still proportional.
 - Producers batch per partition: more partitions mean smaller batches, worse compression and more buffer memory.
 - Bigger rebalances and assignments; consumers hold more fetch sessions.
 - Rule of thumb: a few thousand partitions (replicas included) per broker is comfortable; KRaft lets a cluster reach hundreds of thousands or millions of partitions, but that is a limit, not a target.

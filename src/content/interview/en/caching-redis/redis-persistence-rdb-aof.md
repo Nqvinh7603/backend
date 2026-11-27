@@ -23,7 +23,7 @@ RDB is a periodic binary snapshot of the whole dataset: compact, fast to restart
 
 Does `BGSAVE` block Redis? The `fork()` call runs on the main thread and must copy the page table: with 20–30 GB of data it can block for tens to hundreds of ms (see `latest_fork_usec`). The child then writes the file via copy-on-write; with heavy writes during the snapshot every modified page is duplicated, so memory can nearly double. Disable Transparent Huge Pages and leave RAM headroom.
 
-Redis 7 uses multi-part AOF: a base file (RDB format) plus incremental files, which makes rewrites cleaner. Enable `aof-use-rdb-preamble` for fast restores.
+Since Redis 7.0 (and in Valkey) the AOF is multi-part: a base file (RDB format when the preamble is on) plus incremental files and a manifest, so a rewrite no longer keeps a buffer in memory. Enable `aof-use-rdb-preamble` for fast restores.
 
 ### Redis as the primary store?
 

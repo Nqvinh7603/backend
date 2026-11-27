@@ -25,7 +25,7 @@ spec:
     - name: app
       lifecycle:
         preStop:
-          sleep: { seconds: 10 }   # K8s 1.30+, bản cũ: exec sleep
+          sleep: { seconds: 10 }   # K8s 1.30+ (GA 1.34), bản cũ: exec sleep
 ```
 
 ```properties

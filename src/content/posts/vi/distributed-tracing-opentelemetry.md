@@ -1,6 +1,6 @@
 ---
 title: "Distributed tracing với OpenTelemetry: trace, span, traceparent và sampling"
-description: "Một request đi qua gateway, booking, payment và Kafka thì debug thế nào: trace và span, header W3C traceparent (viết lại cho đúng định dạng), Java agent, OTLP và Collector, lưu trữ kiểu SigNoz/ClickHouse, head và tail sampling có cấu hình Collector đã chạy thử, nối log với trace."
+description: "Một request đi qua gateway, booking, payment và Kafka thì debug thế nào: trace và span, header W3C traceparent, chọn giữa spring-boot-starter-opentelemetry của Spring Boot 4, Java agent và starter của OTel, OTLP và Collector, head và tail sampling có cấu hình Collector đã chạy thử, nối log với trace, duyệt cấu hình tracing do AI viết."
 date: 2026-11-18
 area: devops-tooling
 level: senior
@@ -9,17 +9,22 @@ series: backend-advanced
 tags: [opentelemetry, distributed-tracing, traceparent, sampling, otel-collector]
 ---
 
-Request đi qua gateway → booking-service → payment-service → Kafka → notification-service thì mỗi service ghi log riêng và không biết dòng log nào thuộc request nào. Distributed tracing gắn cho mỗi request một id đi theo nó qua mọi service, để trả lời "vì sao request này mất 3 giây". Ví dụ lấy từ một dự án homestay (Spring Boot + OpenTelemetry Java agent + SigNoz).
-
 :::summary
-- Trace = hành trình một request (`trace_id` 16 byte); span = một đoạn việc (`span_id` 8 byte, có cha).
+```mermaid
+flowchart LR
+  G["gateway"] -->|"traceparent"| B["booking"]
+  B -->|"traceparent"| P["payment"]
+  G & B & P -->|"OTLP"| C["Collector: sampling"]
+  C --> S["Kho + giao diện"]
+```
+
+- Trace là hành trình một request (`trace_id` 16 byte); span là một đoạn việc (`span_id` 8 byte, có cha).
 - `traceparent` đúng: `00-<trace 32 hex>-<span cha 16 hex>-<flags>`, hex chữ thường; bản rút gọn bị bỏ qua.
 - Context nằm trong `ThreadLocal`: mất khi nhảy thread, qua broker hay outbox nếu không ai mang theo.
-- Kiến trúc: API → SDK (hoặc Java agent) → OTLP (4317 gRPC / 4318 HTTP) → Collector → kho → giao diện.
+- Spring Boot 4 có `spring-boot-starter-opentelemetry`, mặc định giữ 10% trace; Java agent phủ nhiều thư viện hơn. Chỉ chọn một.
 - Head sampling rẻ nhưng bỏ sót lỗi; tail sampling giữ lỗi nhưng Collector có trạng thái, định tuyến theo trace id.
-- Bẫy số 1: span name chứa id thật (`GET /bookings/123`) làm bùng nổ cardinality; dùng route template.
 
-**Hình dung:** trace như vận đơn của một kiện hàng. Mỗi kho trung chuyển đóng một dấu (span) có giờ vào, giờ ra, và ghi số vận đơn cũ lên dấu mới.
+**Đọc tiếp nếu:** bạn có từ ba service trở lên gọi nhau, hoặc sắp duyệt cấu hình tracing, sampling do AI viết.
 :::
 
 ::::sheet
@@ -84,32 +89,15 @@ Ghi hết khoảng 3,5 TB/ngày ở 2.000 request/giây, nên phải **sampling*
 - Mỗi service một tỷ lệ sampling riêng: trace bị khuyết đoạn.
 ::::
 
-## 1. Ba tín hiệu và vị trí của trace
+## 1. Vấn đề thật
 
-**Ý chính:** metric báo có vấn đề, trace chỉ ra request nào chậm ở đâu, log của đúng span đó cho chi tiết; trace id nối ba thứ.
+Khách báo đặt phòng mất 3 giây. Request đi qua gateway → booking-service → payment-service → Kafka → notification-service; năm service ghi năm luồng log riêng, không dòng nào cho biết thuộc request nào. Ví dụ trong bài lấy từ một dự án homestay (Spring Boot + OpenTelemetry Java agent + SigNoz).
 
-| Tín hiệu | Ví dụ |
-| --- | --- |
-| Metric | p99 latency, số request lỗi/giây |
-| Log | "payment declined, code=51" |
-| Trace | cây span của một request |
+## 2. Vì sao request khó lần theo
 
-Khi có sự cố production, thứ tự thường là: cái gì vừa thay đổi → metric → log → trace ([xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem)).
+**Ý chính:** mỗi service chỉ thấy đoạn của mình; cần một id đi theo request qua mọi ranh giới, và mỗi bước ghi lại cha của nó.
 
-::::deep[OpenTelemetry và telemetry]
-OpenTelemetry (OTel) gom ba loại tín hiệu (telemetry, dữ liệu hệ thống tự báo về mình) dưới một chuẩn chung.
-::::
-
-## 2. Trace và span
-
-**Ý chính:** các span cùng trace id, mỗi span biết cha của nó, ghép thành cây và vẽ ra thành biểu đồ waterfall.
-
-| Thành phần của span | Ý nghĩa |
-| --- | --- |
-| `span_id` (8 byte), `parent_span_id` | Định danh và cha; span gốc không có cha |
-| **attributes** | Key-value: `http.request.method`, `http.route`, `db.system` |
-| **events**, **links** | Mốc trong span (exception); span ở trace khác |
-| **status** | `Unset`, `Ok` hoặc `Error` |
+**Hình dung:** trace như vận đơn của một kiện hàng. Mỗi kho trung chuyển đóng một dấu (span) có giờ vào, giờ ra, và ghi số vận đơn cũ lên dấu mới.
 
 ```mermaid
 sequenceDiagram
@@ -131,6 +119,38 @@ sequenceDiagram
   UI->>DB: truy vấn trace t1
 ```
 
+Chuẩn header là W3C Trace Context, nên Go, Node.js, .NET hay proxy ở giữa đều đọc cùng một `traceparent`. Trace đứt ở đúng những chỗ context không được mang qua:
+
+| Ranh giới | Context đi bằng | Hay đứt vì |
+| --- | --- | --- |
+| HTTP, gRPC | header `traceparent` | tự ghép header sai định dạng, client tạo bằng `new` không có instrumentation |
+| Thread khác trong process | `ThreadLocal` được bọc lại | `@Async`, executor tự tạo không bọc |
+| Kafka, RabbitMQ | header của message | outbox relay tự viết, consumer xử lý theo lô |
+
+::::deep[Ba tín hiệu: metric, log và trace]
+Metric báo có vấn đề, trace chỉ ra request nào chậm ở đâu, log của đúng span đó cho chi tiết; trace id nối ba thứ.
+
+| Tín hiệu | Ví dụ |
+| --- | --- |
+| Metric | p99 latency, số request lỗi/giây |
+| Log | "payment declined, code=51" |
+| Trace | cây span của một request |
+
+Khi có sự cố production, thứ tự thường là: cái gì vừa thay đổi → metric → log → trace ([xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem)).
+
+OpenTelemetry (OTel) gom ba loại tín hiệu (telemetry, dữ liệu hệ thống tự báo về mình) dưới một chuẩn chung.
+::::
+
+::::deep[Trace và span: thành phần, waterfall, cardinality]
+Các span cùng trace id, mỗi span biết cha của nó, ghép thành cây và vẽ ra thành biểu đồ waterfall.
+
+| Thành phần của span | Ý nghĩa |
+| --- | --- |
+| `span_id` (8 byte), `parent_span_id` | Định danh và cha; span gốc không có cha |
+| **attributes** | Key-value: `http.request.method`, `http.route`, `db.system` |
+| **events**, **links** | Mốc trong span (exception); span ở trace khác |
+| **status** | `Unset`, `Ok` hoặc `Error` |
+
 ```text
 trace 0af7651916cd43dd8448eb211c80319c                     0ms ......... 820ms
 └─ GET /bookings (gateway)                 SERVER   [=============================] 820ms
@@ -148,7 +168,6 @@ trace 0af7651916cd43dd8448eb211c80319c                     0ms ......... 820ms
 `GET /bookings/123`, `GET /bookings/124` tạo hàng triệu tên (cardinality cao): không gom được p99 theo endpoint, chỉ mục phình. Dùng `GET /bookings/{id}`; id đưa vào attribute.
 :::
 
-::::deep[Span kind, bên thứ ba và cardinality]
 - Span còn có tên, thời điểm bắt đầu và kết thúc. Events là các mốc có thời gian bên trong span; links là tham chiếu tới span ở trace khác có quan hệ nhân quả.
 - **span kind**: `Server` (nhận request đồng bộ), `Client` (gọi ra đồng bộ), `Producer` (gửi việc đi để xử lý sau), `Consumer` (xử lý việc từ producer), `Internal` (việc trong process, mặc định).
 - Links hay gặp với batch consumer: một span xử lý message từ nhiều trace.
@@ -157,9 +176,8 @@ trace 0af7651916cd43dd8448eb211c80319c                     0ms ......... 820ms
 - Cardinality cao còn làm tăng chi phí lưu trữ. Instrumentation Spring MVC tự lấy `http.route` từ mapping. Metric label cũng vậy: không đưa user id, order id, URL đầy đủ vào label.
 ::::
 
-## 3. Context propagation và header `traceparent`
-
-**Ý chính:** bên gọi gửi context qua header W3C `traceparent` gồm bốn trường `version-traceid-parentid-flags`; sai định dạng là bị bỏ qua lặng lẽ, trace đứt làm hai.
+::::deep[Header `traceparent` và chuẩn W3C]
+Bên gọi gửi context qua header W3C `traceparent` gồm bốn trường `version-traceid-parentid-flags`; sai định dạng là bị bỏ qua lặng lẽ, trace đứt làm hai.
 
 ```text
 traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01
@@ -178,7 +196,6 @@ traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01
 Tự gửi `traceparent: <trace>-<span>` hoặc hex viết hoa thì bên nhận tạo trace mới, không báo lỗi. Dùng propagator của OTel thay vì tự ghép chuỗi.
 :::
 
-::::deep[Chuẩn W3C Trace Context và bản rút gọn]
 - Context propagation là chuyển trace id và span id hiện tại sang bên kia ranh giới (service, thread, message). Chuẩn chung là **W3C Trace Context**: header `traceparent` và `tracestate`.
 - Hay gặp cách ghi `traceparent: <trace_id>-<span_id>` trong sơ đồ đơn giản hoá; đó là bản rút gọn. Header đúng, ví dụ `00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01`, toàn chữ thường.
 - `tracestate` mang dữ liệu riêng của vendor, dạng `key=value` cách nhau dấu phẩy, tối đa 32 cặp.
@@ -265,8 +282,7 @@ simple  Optional.empty
 Bản này chặt hơn chuẩn ở một điểm: chuẩn yêu cầu bên nhận cố đọc header có version cao hơn `00` theo bốn trường đầu, còn ở đây chỉ chấp nhận đúng định dạng version `00`.
 ::::
 
-### Context bị mất ở đâu
-
+::::deep[Context bị mất ở đâu và baggage]
 Trong process, context nằm trong `ThreadLocal` (OTel `Context.current()`); nó mất khi công việc nhảy thread hoặc ra khỏi process.
 
 | Chỗ mất | Cách mang theo |
@@ -279,7 +295,6 @@ Trong process, context nằm trong `ThreadLocal` (OTel `Context.current()`); nó
 Propagator thêm baggage vào mọi request đi ra, kể cả tới đối tác, cổng thanh toán. Không để email, số điện thoại, token; chỉ giá trị ngắn như tenant id.
 :::
 
-::::deep[Chi tiết mất context và baggage]
 - Java agent tự bọc các executor phổ biến; chỉ code tự viết mới cần bọc tay.
 - Bọc executor bằng `TaskDecorator` để mang cả MDC và `SecurityContext`: [bài CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 - Với Kafka, span consumer có cha là span producer, nên một trace kéo dài qua cả phần bất đồng bộ.
@@ -287,120 +302,26 @@ Propagator thêm baggage vào mọi request đi ra, kể cả tới đối tác,
 - Baggage là header HTTP bình thường; dữ liệu cá nhân trong đó là lộ dữ liệu và làm mọi request nặng thêm. Giá trị hợp lệ: tenant id, tên thí nghiệm A/B. Cân nhắc lọc header `baggage` và `traceparent` ở chỗ gọi ra ngoài hệ thống.
 ::::
 
-## 4. Kiến trúc OpenTelemetry
+## 3. Mô hình tư duy
 
-**Ý chính:** code chỉ phụ thuộc OTel API; SDK hoặc Java agent tạo span, gửi qua OTLP tới Collector để batch, lọc, sampling rồi chuyển tới kho.
+**Ý chính:** chỉ có hai quyết định: instrument bằng gì và giữ bao nhiêu trace. Sampling quyết định ở điểm vào, service khác làm theo.
 
-```mermaid
-flowchart LR
-  subgraph App["Ứng dụng Java"]
-    API["OTel API<br/>(code gọi)"] --> SDK["OTel SDK<br/>sampler, processor, exporter"]
-    AG["Java agent<br/>tự instrument Spring, JDBC, Kafka..."] --> SDK
-  end
-  SDK -- "OTLP gRPC :4317<br/>hoặc HTTP :4318" --> COL["OTel Collector<br/>receivers → processors → exporters"]
-  COL --> ST[("Kho lưu trữ<br/>ClickHouse / Tempo / Jaeger")]
-  ST --> UI["Giao diện<br/>SigNoz / Grafana"]
-```
-
-| Thành phần | Vai trò |
-| --- | --- |
-| API | Tạo span, đọc context; thư viện chỉ phụ thuộc API |
-| SDK | Sampler, `BatchSpanProcessor`, exporter |
-| Java agent | Chèn bytecode lúc load class (zero-code) |
-| Collector | receivers → processors → exporters |
-
-::::deep[Chi tiết từng thành phần]
-- OTLP: gRPC (cổng 4317) hoặc HTTP/protobuf (cổng 4318). Backend: SigNoz (ClickHouse), Jaeger, Grafana Tempo, hoặc dịch vụ trả phí.
-- Agent instrument hàng trăm thư viện: Spring MVC/WebFlux, JDBC, Hibernate, Kafka, RestTemplate/WebClient, gRPC, Redis client.
-- Collector là process riêng. Receivers: OTLP, Jaeger, Prometheus. Processors: memory limiter, batch, sampling, xoá attribute nhạy cảm. Exporters gửi tới một hay nhiều backend.
-- ClickHouse là column store, hợp với span nhiều cột, ghi nhiều, đọc theo khoảng thời gian.
-::::
-
-### Gắn Java agent
-
-Tải `opentelemetry-javaagent.jar`, cấu hình qua biến môi trường. Protocol và cổng phải khớp; sampler mặc định ghi 100% trace, quá đắt cho production tải lớn.
-
-```bash
-export JAVA_TOOL_OPTIONS="-javaagent:/otel/opentelemetry-javaagent.jar"
-export OTEL_SERVICE_NAME=booking-service
-export OTEL_RESOURCE_ATTRIBUTES=deployment.environment=prod,service.version=1.4.2
-export OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
-export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
-export OTEL_TRACES_SAMPLER=parentbased_traceidratio
-export OTEL_TRACES_SAMPLER_ARG=0.1
-java -jar booking-service.jar
-```
-
-::::deep[Mặc định của Java agent theo tài liệu OTel]
-- Từ bản 2.0, agent mặc định gửi OTLP qua **`http/protobuf`** (4318); trước đó là `grpc` (4317). Cấu hình đặt `grpc` và `:4317`: vẫn đúng, miễn protocol và cổng khớp nhau.
-- Exporter mặc định của traces, metrics, logs đều là `otlp`; propagator mặc định là `tracecontext,baggage`.
-- Sampler mặc định `parentbased_always_on` ghi 100% trace: hợp khi dev, quá đắt cho production tải lớn (mục 5).
-- Collector không bắt buộc, SDK gửi thẳng tới backend được. Nhưng tài liệu OTel khuyên chạy Collector cạnh service: service đẩy dữ liệu đi nhanh, retry, batch, lọc dữ liệu nhạy cảm do Collector lo.
-::::
-
-:::tradeoff[Java agent, Spring Boot starter của OTel hay Micrometer Tracing]{level=senior}
-Agent phủ nhiều thư viện nhất mà không sửa code; starter hợp GraalVM native image; Micrometer Tracing là mặc định của Spring Boot 3. Chọn một. Bật cùng lúc agent và starter (hoặc agent và Micrometer bridge) dễ tạo span trùng, hai trace id cho một request.
-:::
-
-::::deep[Chi tiết ba cách instrument]
-| Cách | Ưu | Nhược |
+| Lựa chọn | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Java agent | Không sửa code, phủ nhiều thư viện nhất | Khởi động chậm vài giây, khó debug, không chạy GraalVM native image |
-| OTel Spring Boot starter | Cấu hình bằng `application.yml`, hợp native image | Phủ ít thư viện, version gắn với app |
-| Micrometer Tracing | Mặc định Spring Boot 3, có exemplar sẵn | Phụ thuộc thư viện hỗ trợ Observation |
+| `spring-boot-starter-opentelemetry` (Spring Boot 4) | app Spring Boot 4, muốn cấu hình trong `application.yml` | cần span cho thư viện không hỗ trợ Micrometer Observation |
+| Java agent của OTel | cần phủ nhiều thư viện, không muốn sửa code | native image, cần khởi động nhanh, đã có agent APM khác |
+| Starter của OTel (`opentelemetry-spring-boot-starter`) | không dùng được agent nhưng muốn semantic conventions của OTel | đã chọn một trong hai cách trên |
+| Head sampling `parentbased` | luôn bật, tỷ lệ chỉ đặt ở gateway | phải giữ chắc mọi trace lỗi |
+| Tail sampling ở Collector | giữ mọi trace lỗi, chậm, luồng thanh toán | dưới vài trăm request/giây: giữ 100%, hạn lưu ngắn rẻ hơn |
 
-- **Java agent** (zero-code): đổi version độc lập với app; khởi động chậm thêm đáng kể với serverless; bytecode instrumentation khó debug.
-- **OpenTelemetry Spring Boot starter**: dependency trong build.
-- **Micrometer Tracing**: qua Actuator, bridge sang OTel hoặc Brave; đồng bộ với Micrometer metrics và Observation API của Spring.
-::::
+Ba quy tắc:
 
-### Span tự tạo
+- **Một** cách instrument mỗi service. Agent chạy chung với starter là span trùng, hai trace id cho một request.
+- Span name là route template (`GET /bookings/{id}`), id để trong attribute.
+- Ghi hết tốn khoảng 3,5 TB/ngày ở 2.000 request/giây: tính số trước khi chọn tỷ lệ.
 
-Bước nghiệp vụ quan trọng thì tự thêm span bằng `@WithSpan` hoặc OTel API. Nhớ `span.end()` trong `finally`, quên là span không bao giờ được export.
-
-::::deep[Code tạo span bằng @WithSpan và bằng OTel API]
-Agent đã tạo span cho HTTP và DB.
-
-Cần dependency `opentelemetry-api` và `opentelemetry-instrumentation-annotations`. Mình không chạy đoạn này vì cần cả ứng dụng và agent.
-
-```java
-@Service
-@RequiredArgsConstructor
-class PricingService {
-
-    private final Tracer tracer;   // GlobalOpenTelemetry.getTracer("booking") hoặc bean
-
-    // Cách 1: annotation, agent tạo span tên "PricingService.quote"
-    @WithSpan
-    Money quote(@SpanAttribute("homestay.id") long homestayId, DateRange nights) {
-        return compute(homestayId, nights);
-    }
-
-    // Cách 2: API, kiểm soát tên, attribute, event và status
-    Money quoteManual(long homestayId, DateRange nights) {
-        Span span = tracer.spanBuilder("pricing.quote")
-                .setAttribute("homestay.id", homestayId)
-                .setAttribute("pricing.nights", nights.count())
-                .startSpan();
-        try (Scope ignored = span.makeCurrent()) {      // span con của request hiện tại
-            Money total = compute(homestayId, nights);
-            span.setAttribute("pricing.total_vnd", total.amount().longValue());
-            return total;
-        } catch (RuntimeException e) {
-            span.recordException(e);
-            span.setStatus(StatusCode.ERROR, e.getMessage());
-            throw e;
-        } finally {
-            span.end();                                  // quên end() là span không bao giờ được export
-        }
-    }
-}
-```
-::::
-
-## 5. Sampling: ghi bao nhiêu
-
-**Ý chính:** ghi hết thì đắt hơn cả hệ thống chính; head sampling quyết định ở đầu trace, tail sampling quyết định ở Collector sau khi thấy cả trace.
+::::deep[Sampling: số liệu, head và tail]
+Ghi hết thì đắt hơn cả hệ thống chính; head sampling quyết định ở đầu trace, tail sampling quyết định ở Collector sau khi thấy cả trace.
 
 2.000 request/giây × 20 span × 1 KB/span (sau nén) = 40.000 span/giây, 40 MB/giây, khoảng **3,5 TB mỗi ngày**.
 
@@ -410,6 +331,21 @@ class PricingService {
 | Ví dụ | `traceidratio` 0.1 giữ 10% | giữ mọi trace lỗi, mọi trace > 2 giây, mọi trace payment, 5% còn lại |
 | Ưu | rẻ, không trạng thái, trace đầy đủ | giữ đúng trace đáng xem |
 | Nhược | 90% trace lỗi cũng bị bỏ | có trạng thái, **mọi span của một trace phải tới cùng một Collector** |
+
+:::tradeoff[Head sampling hay tail sampling]{level=senior}
+Thường kết hợp: head sampling mức cao (ví dụ 50%) để bảo vệ pipeline, rồi tail sampling để chọn lọc. Dưới vài trăm request/giây thì giữ 100% với thời hạn lưu ngắn còn rẻ hơn công vận hành tail sampling.
+:::
+
+:::pitfall[Mỗi service tự đặt tỷ lệ sampling riêng làm trace bị khuyết đoạn]{level=senior}
+Mỗi service quyết định độc lập thì trace mất span con. Dùng `parentbased_*` ở mọi service, chỉ đặt tỷ lệ ở điểm vào (gateway).
+:::
+
+- Phần lớn trace giống nhau (nhanh, thành công).
+- Head: cờ sampled đi theo `traceparent` nên các service dùng `parentbased_*` theo quyết định gốc, trace không khuyết. Tail: Collector giữ span trong bộ nhớ chờ (`decision_wait`), mọi span của một trace phải tới cùng một instance Collector.
+- **Head** (`parentbased_traceidratio` trong SDK): gần như không tốn gì. Quyết định trước khi biết kết quả: tỷ lệ 10% là mất 90% trace lỗi, lỗi hiếm có thể không bao giờ được ghi.
+- **Tail** (processor `tail_sampling` ở Collector): mọi span vẫn phải gửi tới Collector (mạng và CPU ở service), Collector cần bộ nhớ cho `num_traces` × số span mỗi trace trong `decision_wait`, và cần hai tầng Collector với `loadbalancing` exporter định tuyến theo trace id.
+- Ví dụ khuyết đoạn: service A dùng `traceidratio` 10%, service B dùng `traceidratio` 50%, không có `parentbased`; trace A giữ có thể bị B bỏ và ngược lại. Quyết định của gốc nằm trong cờ sampled của `traceparent`.
+::::
 
 ::::deep[Cấu hình Collector tail sampling đã chạy thử]
 Mình đã kiểm cấu hình dưới bằng `otelcol-contrib validate` (bản 0.114.0) và chạy thử: gửi bốn trace (một lỗi, một chậm 3 giây, một của payment-service, một nhanh và thành công), Collector chỉ xuất ba trace đầu.
@@ -467,25 +403,164 @@ Khi chạy thử, mình mount file vào `/etc/otelcol/config.yaml`. Collector v�
 :::
 ::::
 
-:::tradeoff[Head sampling hay tail sampling]{level=senior}
-Thường kết hợp: head sampling mức cao (ví dụ 50%) để bảo vệ pipeline, rồi tail sampling để chọn lọc. Dưới vài trăm request/giây thì giữ 100% với thời hạn lưu ngắn còn rẻ hơn công vận hành tail sampling.
-:::
+## 4. Trong Spring Boot
 
-:::pitfall[Mỗi service tự đặt tỷ lệ sampling riêng làm trace bị khuyết đoạn]{level=senior}
-Mỗi service quyết định độc lập thì trace mất span con. Dùng `parentbased_*` ở mọi service, chỉ đặt tỷ lệ ở điểm vào (gateway).
-:::
+**Ý chính:** Spring Boot 4 thêm một dependency là có trace và metric qua OTLP; việc của bạn là đặt endpoint, tỷ lệ sampling và mang context qua thread.
 
-::::deep[Chi phí của head và tail sampling]
-- Phần lớn trace giống nhau (nhanh, thành công).
-- Head: cờ sampled đi theo `traceparent` nên các service dùng `parentbased_*` theo quyết định gốc, trace không khuyết. Tail: Collector giữ span trong bộ nhớ chờ (`decision_wait`), mọi span của một trace phải tới cùng một instance Collector.
-- **Head** (`parentbased_traceidratio` trong SDK): gần như không tốn gì. Quyết định trước khi biết kết quả: tỷ lệ 10% là mất 90% trace lỗi, lỗi hiếm có thể không bao giờ được ghi.
-- **Tail** (processor `tail_sampling` ở Collector): mọi span vẫn phải gửi tới Collector (mạng và CPU ở service), Collector cần bộ nhớ cho `num_traces` × số span mỗi trace trong `decision_wait`, và cần hai tầng Collector với `loadbalancing` exporter định tuyến theo trace id.
-- Ví dụ khuyết đoạn: service A dùng `traceidratio` 10%, service B dùng `traceidratio` 50%, không có `parentbased`; trace A giữ có thể bị B bỏ và ngược lại. Quyết định của gốc nằm trong cờ sampled của `traceparent`.
+```yaml
+# build: org.springframework.boot:spring-boot-starter-opentelemetry
+spring:
+  application:
+    name: booking-service            # thành service.name
+management:
+  tracing:
+    sampling:
+      probability: 0.1               # mặc định 10%, chỉ áp cho span gốc
+  opentelemetry:
+    resource-attributes:
+      deployment.environment: prod
+    tracing:
+      export:
+        otlp:
+          endpoint: http://otel-collector:4318/v1/traces
+  otlp:
+    metrics:
+      export:
+        url: http://otel-collector:4318/v1/metrics
+```
+
+- Log trên Logback có sẵn `[traceId-spanId]`; muốn gửi log qua OTLP thì thêm appender của OTel.
+- `@Async`: bật `spring.task.execution.propagate-context=true`. HTTP client tạo từ `RestClient.Builder` được inject, không `new`.
+- Dùng Java agent thì bỏ starter, cấu hình bằng biến `OTEL_*` (trong fold dưới).
+
+Ngôn ngữ khác: Go dùng SDK `go.opentelemetry.io/otel` và `otelhttp`; Node.js có `@opentelemetry/auto-instrumentations-node`; .NET có `OpenTelemetry.Extensions.Hosting`. Cùng OTLP, cùng Collector.
+
+::::deep[Spring Boot 4: starter cấu hình những gì]
+- Artifact `org.springframework.boot:spring-boot-starter-opentelemetry` có từ Spring Boot 4.0 (mục "OpenTelemetry" trên start.spring.io). Nó kéo `micrometer-tracing-bridge-otel` (Observation của Micrometer thành span OTel) và `micrometer-registry-otlp` (metric gửi qua OTLP).
+- Trace: Spring Boot tạo `OtlpHttpSpanExporter`, hoặc `OtlpGrpcSpanExporter` khi `management.opentelemetry.tracing.export.otlp.transport=grpc`; mặc định `http`.
+- Sampling: `management.tracing.sampling.probability` mặc định 10%. Sampler `management.opentelemetry.tracing.sampler` mặc định `parent-based-trace-id-ratio`: tỷ lệ chỉ áp cho span gốc, span con theo cờ sampled. Java agent thì ngược lại, mặc định ghi 100%.
+- Batch: `management.opentelemetry.tracing.export.max-queue-size` 2048, `max-batch-size` 512, `schedule-delay` 5s, đúng các mặc định của `BatchSpanProcessor`.
+- Metric: `management.otlp.metrics.export.url`, mặc định `http://localhost:4318/v1/metrics`. Spring Boot không cấu hình metric API của OTel; metric đi qua Micrometer.
+- Log: SDK được cấu hình gửi log qua `management.opentelemetry.logging.export.otlp.endpoint`, nhưng Spring Boot không gắn appender vào Logback hay Log4j2. Thêm `io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0` (bản `-alpha`) và gọi `OpenTelemetryAppender.install(openTelemetry)`.
+- Spring Boot 4.2: `management.opentelemetry.otlp.endpoint` đặt chung một endpoint cho trace, metric và log.
+- Biến `OTEL_*`: chỉ một phần được ánh xạ sang property (tắt bằng `management.opentelemetry.map-environment-variables=false`). `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` được gộp vào resource; `management.opentelemetry.resource-attributes` thắng khi trùng. Muốn đủ mọi biến thì tự khai báo bean `OpenTelemetry` bằng `AutoConfiguredOpenTelemetrySdk`, đổi lại mất auto-configuration của Spring.
+- Log correlation: Spring Boot in correlation id từ MDC `traceId`, `spanId`; đổi định dạng bằng `logging.pattern.correlation`. Java agent dùng key khác: `trace_id`, `span_id`.
+- Context qua thread: `@Async` với executor do Spring Boot tạo thì bật `spring.task.execution.propagate-context`; executor tự tạo thì đăng ký bean `ContextPropagatingTaskDecorator`. Reactor: `spring.reactor.context-propagation=auto`.
+- Spring Boot 3.x không có starter này: thêm Actuator, `micrometer-tracing-bridge-otel` và `opentelemetry-exporter-otlp`, endpoint là `management.otlp.tracing.endpoint`. Spring Boot 4 đổi thành `management.opentelemetry.tracing.export.otlp.endpoint`.
+- Agent và starter của OTel dùng semantic conventions của OTel; đường của Spring dùng tên của Micrometer. Đổi đường là phải sửa dashboard, cảnh báo.
+- OTel đã bỏ hỗ trợ Zipkin exporter; auto-configuration OTel + Zipkin bị gỡ ở Spring Boot 4.2. Brave + Zipkin dùng `spring-boot-starter-zipkin`.
 ::::
 
-## 6. Nối log với trace
+::::deep[Kiến trúc OpenTelemetry: API, SDK, agent, Collector]
+Code chỉ phụ thuộc OTel API; SDK hoặc Java agent tạo span, gửi qua OTLP tới Collector để batch, lọc, sampling rồi chuyển tới kho.
 
-**Ý chính:** Java agent tự đưa `trace_id`, `span_id`, `trace_flags` vào MDC của Logback/Log4j; in chúng ra là từ span tìm được đúng dòng log.
+```mermaid
+flowchart LR
+  subgraph App["Ứng dụng Java"]
+    API["OTel API<br/>(code gọi)"] --> SDK["OTel SDK<br/>sampler, processor, exporter"]
+    AG["Java agent<br/>tự instrument Spring, JDBC, Kafka..."] --> SDK
+  end
+  SDK -- "OTLP gRPC :4317<br/>hoặc HTTP :4318" --> COL["OTel Collector<br/>receivers → processors → exporters"]
+  COL --> ST[("Kho lưu trữ<br/>ClickHouse / Tempo / Jaeger")]
+  ST --> UI["Giao diện<br/>SigNoz / Grafana"]
+```
+
+| Thành phần | Vai trò |
+| --- | --- |
+| API | Tạo span, đọc context; thư viện chỉ phụ thuộc API |
+| SDK | Sampler, `BatchSpanProcessor`, exporter |
+| Java agent | Chèn bytecode lúc load class (zero-code) |
+| Collector | receivers → processors → exporters |
+
+- OTLP: gRPC (cổng 4317) hoặc HTTP/protobuf (cổng 4318). Backend: SigNoz (ClickHouse), Jaeger, Grafana Tempo, hoặc dịch vụ trả phí.
+- Agent instrument hàng trăm thư viện: Spring MVC/WebFlux, JDBC, Hibernate, Kafka, RestTemplate/WebClient, gRPC, Redis client.
+- Collector là process riêng. Receivers: OTLP, Jaeger, Prometheus. Processors: memory limiter, batch, sampling, xoá attribute nhạy cảm. Exporters gửi tới một hay nhiều backend.
+- ClickHouse là column store, hợp với span nhiều cột, ghi nhiều, đọc theo khoảng thời gian.
+::::
+
+::::deep[Gắn Java agent và mặc định của agent]
+Tải `opentelemetry-javaagent.jar`, cấu hình qua biến môi trường. Protocol và cổng phải khớp; sampler mặc định ghi 100% trace, quá đắt cho production tải lớn.
+
+```bash
+export JAVA_TOOL_OPTIONS="-javaagent:/otel/opentelemetry-javaagent.jar"
+export OTEL_SERVICE_NAME=booking-service
+export OTEL_RESOURCE_ATTRIBUTES=deployment.environment=prod,service.version=1.4.2
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_TRACES_SAMPLER=parentbased_traceidratio
+export OTEL_TRACES_SAMPLER_ARG=0.1
+java -jar booking-service.jar
+```
+
+- Từ bản 2.0, agent mặc định gửi OTLP qua **`http/protobuf`** (4318); trước đó là `grpc` (4317). Cấu hình đặt `grpc` và `:4317`: vẫn đúng, miễn protocol và cổng khớp nhau.
+- Exporter mặc định của traces, metrics, logs đều là `otlp`; propagator mặc định là `tracecontext,baggage`.
+- Sampler mặc định `parentbased_always_on` ghi 100% trace: hợp khi dev, quá đắt cho production tải lớn (mục 5).
+- Collector không bắt buộc, SDK gửi thẳng tới backend được. Nhưng tài liệu OTel khuyên chạy Collector cạnh service: service đẩy dữ liệu đi nhanh, retry, batch, lọc dữ liệu nhạy cảm do Collector lo.
+::::
+
+::::deep[Ba cách instrument: agent, starter của OTel, Spring Boot]
+:::tradeoff[Java agent, starter của OTel hay starter của Spring Boot]{level=senior}
+Agent phủ nhiều thư viện nhất mà không sửa code; starter của OTel hợp GraalVM native image. Spring Boot 4 có `spring-boot-starter-opentelemetry` (Micrometer Tracing + OTLP) do đội Spring hỗ trợ; Spring Boot 3 là Micrometer Tracing qua Actuator. Chọn một. Bật cùng lúc agent và starter (hoặc agent và Micrometer bridge) dễ tạo span trùng, hai trace id cho một request.
+:::
+
+| Cách | Ưu | Nhược |
+| --- | --- | --- |
+| Java agent | Không sửa code, phủ nhiều thư viện nhất | Khởi động chậm vài giây, khó debug, không chạy GraalVM native image |
+| OTel Spring Boot starter | Cấu hình bằng `application.yml`, hợp native image | Phủ ít thư viện, version gắn với app, kéo theo dependency `-alpha` |
+| `spring-boot-starter-opentelemetry` (Spring Boot 4) | Đội Spring hỗ trợ, có exemplar sẵn, không cần agent | Chỉ có span ở thư viện hỗ trợ Observation; log cần thêm appender |
+| Micrometer Tracing (Spring Boot 3) | Mặc định Spring Boot 3, có exemplar sẵn | Phụ thuộc thư viện hỗ trợ Observation |
+
+- **Java agent** (zero-code): đổi version độc lập với app; khởi động chậm thêm đáng kể với serverless; bytecode instrumentation khó debug. Tài liệu OTel coi agent là lựa chọn mặc định cho Spring Boot.
+- **OpenTelemetry Spring Boot starter**: dependency trong build, `io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter` quản lý version bằng BOM `opentelemetry-instrumentation-bom`. OTel khuyên dùng khi agent không chạy được: native image, agent khởi động quá chậm, xung đột với agent APM khác, muốn cấu hình trong `application.yml`. Trang hướng dẫn của OTel liệt kê Spring Boot 2.6+ và 3.1+, chưa nhắc Spring Boot 4; app Spring Boot 4 thì starter của Spring là lựa chọn mặc định.
+- **Micrometer Tracing**: qua Actuator (Spring Boot 3) hoặc `spring-boot-starter-opentelemetry` (Spring Boot 4), bridge sang OTel hoặc Brave; đồng bộ với Micrometer metrics và Observation API của Spring.
+::::
+
+::::deep[Span tự tạo: @WithSpan, OTel API và Micrometer]
+Bước nghiệp vụ quan trọng thì tự thêm span bằng `@WithSpan` hoặc OTel API. Nhớ `span.end()` trong `finally`, quên là span không bao giờ được export.
+
+Agent đã tạo span cho HTTP và DB.
+
+Cần dependency `opentelemetry-api` và `opentelemetry-instrumentation-annotations`. Mình không chạy đoạn này vì cần cả ứng dụng và agent.
+
+```java
+@Service
+@RequiredArgsConstructor
+class PricingService {
+
+    private final Tracer tracer;   // GlobalOpenTelemetry.getTracer("booking") hoặc bean
+
+    // Cách 1: annotation, agent tạo span tên "PricingService.quote"
+    @WithSpan
+    Money quote(@SpanAttribute("homestay.id") long homestayId, DateRange nights) {
+        return compute(homestayId, nights);
+    }
+
+    // Cách 2: API, kiểm soát tên, attribute, event và status
+    Money quoteManual(long homestayId, DateRange nights) {
+        Span span = tracer.spanBuilder("pricing.quote")
+                .setAttribute("homestay.id", homestayId)
+                .setAttribute("pricing.nights", nights.count())
+                .startSpan();
+        try (Scope ignored = span.makeCurrent()) {      // span con của request hiện tại
+            Money total = compute(homestayId, nights);
+            span.setAttribute("pricing.total_vnd", total.amount().longValue());
+            return total;
+        } catch (RuntimeException e) {
+            span.recordException(e);
+            span.setStatus(StatusCode.ERROR, e.getMessage());
+            throw e;
+        } finally {
+            span.end();                                  // quên end() là span không bao giờ được export
+        }
+    }
+}
+```
+
+Với `spring-boot-starter-opentelemetry` không có agent, `@WithSpan` không tự chạy; dùng `@Observed` của Micrometer (cần bean `ObservedAspect`) hoặc inject `Tracer` của OTel như cách 2.
+::::
+
+::::deep[Nối log với trace: MDC, log JSON, flush khi tắt]
+Java agent tự đưa `trace_id`, `span_id`, `trace_flags` vào MDC của Logback/Log4j; in chúng ra là từ span tìm được đúng dòng log.
 
 ```xml
 <!-- logback-spring.xml -->
@@ -502,17 +577,14 @@ Mỗi service quyết định độc lập thì trace mất span con. Dùng `par
 `BatchSpanProcessor`: hàng đợi mặc định 2.048 span, gửi lô 512 span hoặc mỗi 5 giây. Collector chậm thì span mới bị **bỏ âm thầm**; khi tắt app phải flush.
 :::
 
-::::deep[MDC, log JSON và flush khi tắt]
 - MDC (Mapped Diagnostic Context) là túi key-value gắn với thread, logger in kèm vào mỗi dòng.
 - Log JSON gửi qua OTLP hay agent thu log để từ span trên giao diện bấm ra đúng log. Người dùng hay đội hỗ trợ gửi lại `traceId`, kỹ sư tra thẳng trace.
 - Chọn field log JSON, truyền MDC qua thread pool, pipeline về Elasticsearch hay Loki: [logging tập trung với ELK và structured log](/posts/logging-tap-trung-elk-va-structured-log).
 - Span bị bỏ để không làm chậm ứng dụng; theo dõi metric span bị drop của SDK. Agent flush qua shutdown hook; tự cấu hình SDK thì gọi `close()`, nếu không các span cuối, thường chính là span của request đang lỗi lúc tắt, sẽ mất.
+- Đường của Spring Boot đặt key MDC là `traceId`, `spanId`; pattern trên đổi thành `%X{traceId}`, `%X{spanId}`.
 ::::
 
-## 7. Những vấn đề khi vận hành
-
-**Ý chính:** chạy thật phải lo bốn việc sau.
-
+::::deep[Vận hành: đồng hồ lệch, dữ liệu nhạy cảm, chi phí, thời gian lưu]
 | Vấn đề | Cách xử lý |
 | --- | --- |
 | Đồng hồ lệch (clock skew) | NTP/chrony; tin thời lượng span |
@@ -520,7 +592,6 @@ Mỗi service quyết định độc lập thì trace mất span con. Dùng `par
 | Chi phí ở service | Đo; `OTEL_INSTRUMENTATION_<NAME>_ENABLED=false` |
 | Thời gian lưu | TTL cho bảng ClickHouse |
 
-::::deep[Chi tiết vận hành]
 - Khi đọc waterfall, tin thời lượng từng span hơn vị trí tương đối giữa các máy.
 - Lệch vài mili giây làm span con trông như bắt đầu trước span cha.
 - Instrumentation có thể ghi câu SQL (tham số được làm sạch mặc định), URL có token trong query string, header; lọc trước khi dữ liệu rời hạ tầng.
@@ -528,44 +599,93 @@ Mỗi service quyết định độc lập thì trace mất span con. Dùng `par
 - Trace có giá trị vài ngày tới vài tuần, không giữ mãi.
 ::::
 
-## Bài tập
+## 5. Làm việc với AI
 
-### Bài 1: Đọc và tạo traceparent
+**Ý chính:** AI viết cấu hình tracing chạy được ngay trên máy dev; lỗi chỉ lộ ra ở production: trace đứt, span trùng, hoá đơn lưu trữ.
 
-Đề: gateway nhận `traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01` và gọi booking-service. (a) Trace id, span id của bên gọi, có được sample không? (b) Header gateway gửi xuống booking-service trông thế nào? (c) Nếu header nhận được là `00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01` thì sao?
+**Giao cho AI:** viết cấu hình Collector, sinh traffic thử (một request lỗi, một chậm, một thành công), tóm tắt một waterfall dài thành "chậm ở đâu, chờ ai".
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Mỗi service chỉ một cách instrument: không vừa `-javaagent` vừa `spring-boot-starter-opentelemetry` hay starter của OTel.
+- [ ] Không tự ghép `traceparent`; HTTP client tạo từ builder có instrumentation.
+- [ ] Span name là route template, không chứa id.
+- [ ] Sampler `parentbased` ở mọi service, tỷ lệ chỉ đặt ở điểm vào; biết mặc định đang là 10% (Spring) hay 100% (agent).
+- [ ] Executor tự tạo, `@Async`, outbox relay đều mang context.
+- [ ] Baggage, attribute không chứa email, token; Collector có processor `redaction`.
+- [ ] Protocol khớp cổng (4317 gRPC, 4318 HTTP); cấu hình Collector qua `otelcol-contrib validate` và log khởi động có đúng processor.
+
+**Prompt mẫu:**
+
+```text
+booking-service chạy Spring Boot 4, 3.000 request/giây lúc cao điểm, gửi trace qua Collector.
+1. Liệt kê mọi chỗ tạo span: dependency nào, có -javaagent không. Báo nếu có hai cách cùng chạy.
+2. Liệt kê chỗ context có thể mất: @Async, executor tự tạo, Kafka, outbox.
+3. Tính dung lượng trace mỗi ngày với cấu hình sampling hiện tại (nêu rõ giả định span/trace, KB/span).
+4. Đề xuất cấu hình tail sampling giữ mọi trace lỗi và trace > 2 giây.
+Chưa sửa file nào cho tới khi tôi đồng ý với danh sách trên.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện phán đoán: duyệt code AI viết, chọn chính sách, đọc một trace bị đứt.
+
+### Bài 1: Duyệt filter chuyển tiếp `traceparent` do AI viết
+
+Gateway không chạy agent. AI viết filter "giữ nguyên trace qua mọi service": đọc `traceparent` đến, nếu thiếu thì sinh mới, rồi gửi **nguyên header đó** xuống booking-service. Gateway nhận `traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`.
+
+- (a) Trace id, span id của bên gọi, có được sample không?
+- (b) Header đúng phải gửi xuống trông thế nào, filter sai ở đâu?
+- (c) Nếu header nhận được là `00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01` thì sao?
 
 ::::deep[Lời giải Bài 1]
 (a) Trace id `4bf92f3577b34da6a3ce929d0e0e4736`, parent span id `00f067aa0ba902b7`, flags `01` nên đã được sample.
 
-(b) Gateway tạo span của nó với span id mới, ví dụ `53995c3f42cd8ad8`, và gửi `00-4bf92f3577b34da6a3ce929d0e0e4736-53995c3f42cd8ad8-01`: trace id giữ nguyên, parent-id là span id **của gateway**, không phải `00f067aa0ba902b7`.
+(b) Gateway tạo span của nó với span id mới, ví dụ `53995c3f42cd8ad8`, và gửi `00-4bf92f3577b34da6a3ce929d0e0e4736-53995c3f42cd8ad8-01`: trace id giữ nguyên, parent-id là span id **của gateway**, không phải `00f067aa0ba902b7`. Filter của AI chuyển nguyên header nên span của booking-service nhận nhầm cha, cây span thiếu tầng gateway. Sửa: dùng propagator của OTel (`W3CTraceContextPropagator`) hoặc chạy agent ở gateway, không tự ghép chuỗi.
 
 (c) parent-id toàn số 0 là không hợp lệ: gateway bỏ qua header, bắt đầu trace mới với trace id mới. Gặp nhiều thì đó là dấu hiệu một client hay proxy phía trước đang tạo header sai.
 ::::
 
-### Bài 2: Chính sách sampling cho hệ thống đặt phòng
+### Bài 2: Chọn chính sách sampling AI đề xuất
 
-Đề: hệ thống 3.000 request/giây lúc cao điểm, ngân sách lưu khoảng 300 GB trace mỗi ngày, mỗi trace trung bình 15 span, 1 KB/span. Yêu cầu: không mất trace lỗi, xem được request chậm, luồng thanh toán phải đủ. Thiết kế sampling.
+Hệ thống 3.000 request/giây lúc cao điểm, ngân sách lưu khoảng 300 GB trace mỗi ngày, mỗi trace trung bình 15 span, 1 KB/span. Yêu cầu: không mất trace lỗi, xem được request chậm, luồng thanh toán phải đủ. AI đưa hai phương án: (A) giữ mặc định `management.tracing.sampling.probability: 0.1` ở mọi service; (B) tail sampling ở Collector. Chọn, tính số, nêu cách triển khai.
 
 ::::deep[Lời giải Bài 2]
+Phương án A giữ khoảng 10% nhưng chọn ngẫu nhiên: mất 90% trace lỗi. Chọn B.
+
 Giữ hết cần 3.000 × 15 × 1 KB = 45 MB/s, khoảng 3,9 TB/ngày lúc cao điểm, gấp hơn 10 lần ngân sách.
 
-Dùng tail sampling ở Collector như cấu hình mục 5: giữ 100% trace có lỗi, 100% trace trên 2 giây, 100% trace có `payment-service`, 5% phần còn lại. Nếu lỗi và chậm chiếm khoảng 2%, thanh toán khoảng 3%, tổng giữ khoảng 5% + 0,95 × 5% ≈ 10%, tức khoảng 380 GB/ngày nếu cả ngày đều ở mức cao điểm. Trung bình cả ngày thấp hơn nên vừa ngân sách.
+Dùng tail sampling ở Collector như cấu hình mục 3: giữ 100% trace có lỗi, 100% trace trên 2 giây, 100% trace có `payment-service`, 5% phần còn lại. Nếu lỗi và chậm chiếm khoảng 2%, thanh toán khoảng 3%, tổng giữ khoảng 5% + 0,95 × 5% ≈ 10%, tức khoảng 380 GB/ngày nếu cả ngày đều ở mức cao điểm. Trung bình cả ngày thấp hơn nên vừa ngân sách.
 
 Triển khai:
 
 - Tầng 1: Collector agent (sidecar hay DaemonSet) với `loadbalancing` exporter theo `traceID`. Tầng 2: nhóm Collector chạy `tail_sampling`.
-- SDK để `parentbased_always_on` để mọi span tới Collector.
+- SDK để `parentbased_always_on` để mọi span tới Collector. Với Spring Boot 4 nghĩa là đặt `management.tracing.sampling.probability: 1.0`, vì mặc định chỉ 10%.
 - Theo dõi metric `otelcol_processor_tail_sampling_*` và bộ nhớ Collector; quá tải thì thêm head sampling 50% ở gateway.
 ::::
 
-### Bài 3: Trace bị đứt ở Kafka
+### Bài 3: Đọc một trace bị đứt ở Kafka
 
-Đề: trên SigNoz, trace của `POST /bookings` dừng ở span `send booking-created`; phần notification-service xử lý message xuất hiện thành trace riêng. Liệt kê nguyên nhân có thể và cách kiểm tra.
+Trên SigNoz, trace của `POST /bookings` dừng ở span `send booking-created`; phần notification-service xử lý message xuất hiện thành trace riêng. Sự việc bắt đầu sau khi AI "dọn" code gửi message sang một outbox relay. Liệt kê nguyên nhân có thể và cách kiểm tra.
 
 ::::deep[Lời giải Bài 3]
 1. notification-service không chạy agent hoặc tắt instrumentation Kafka: xem log khởi động của agent.
 2. Message không mang header `traceparent`: xem bằng `kafka-console-consumer --property print.headers=true`. Nguyên nhân hay gặp: producer đi qua lớp tự viết (ví dụ outbox relay đọc DB rồi gửi) nên context của request gốc không còn. Sửa bằng cách lưu `traceparent` vào bảng outbox và đặt lại vào header khi gửi.
 3. Consumer xử lý theo lô: một span xử lý message từ nhiều trace, instrumentation dùng span link thay vì quan hệ cha con. Trên giao diện cần mở link để tới trace gốc.
+::::
+
+::::deep[Tham khảo]
+- [W3C Trace Context](https://www.w3.org/TR/trace-context/)
+- [OpenTelemetry: Traces](https://opentelemetry.io/docs/concepts/signals/traces/)
+- [OpenTelemetry: Sampling](https://opentelemetry.io/docs/concepts/sampling/)
+- [OpenTelemetry: Java agent, getting started](https://opentelemetry.io/docs/zero-code/java/agent/getting-started/) và [cấu hình](https://opentelemetry.io/docs/zero-code/java/agent/configuration/)
+- [OpenTelemetry: SDK environment variables](https://opentelemetry.io/docs/languages/sdk-configuration/general/)
+- [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/)
+- [Spring Boot: Tracing](https://docs.spring.io/spring-boot/reference/actuator/tracing.html) và [Observability, OpenTelemetry](https://docs.spring.io/spring-boot/reference/actuator/observability.html)
+- [Spring blog: OpenTelemetry with Spring Boot (11/2025)](https://spring.io/blog/2025/11/18/opentelemetry-with-spring-boot/)
+- [OpenTelemetry: Spring Boot starter](https://opentelemetry.io/docs/zero-code/java/spring-boot-starter/)
+- Đổi tên endpoint: [bảng property Spring Boot 3.5](https://docs.spring.io/spring-boot/3.5/appendix/application-properties/index.html) (`management.otlp.tracing.endpoint`) và [Spring Boot 4](https://docs.spring.io/spring-boot/appendix/application-properties/index.html) (`management.opentelemetry.tracing.export.otlp.endpoint`)
+- `service.name` lấy từ `spring.application.name`: [`OpenTelemetryResourceAttributes`](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/opentelemetry/autoconfigure/OpenTelemetryResourceAttributes.html)
 ::::
 
 ## Ghi nhớ
@@ -576,6 +696,8 @@ Triển khai:
 - [ ] Dùng `parentbased_*` ở mọi service, chỉ đặt tỷ lệ ở điểm vào.
 - [ ] Span name là route template; baggage không chứa dữ liệu cá nhân.
 - [ ] Từ báo lỗi tới nguyên nhân: `traceId` trong response → trace → log qua MDC.
+- [ ] Biết Spring Boot 4 mặc định giữ 10% trace, Java agent giữ 100%; mỗi service chỉ một cách instrument.
+- [ ] Duyệt cấu hình tracing AI viết theo checklist ở mục 5: trace đứt, span trùng, dung lượng.
 
 ## Từ vựng tiếng Anh
 
@@ -593,12 +715,3 @@ Triển khai:
 | span link | /spæn lɪŋk/ | liên kết tới span ở trace khác | "Batch consumers use span links instead of a single parent." |
 | exemplar | /ɪɡˈzemplə/ | mẫu trace gắn vào metric | "Exemplars let us jump from a p99 spike to an actual trace." |
 | baggage | /ˈbæɡɪdʒ/ | key-value đi theo request | "We never put personal data in baggage because it leaves our system." |
-
-## Tham khảo
-
-- [W3C Trace Context](https://www.w3.org/TR/trace-context/)
-- [OpenTelemetry: Traces](https://opentelemetry.io/docs/concepts/signals/traces/)
-- [OpenTelemetry: Sampling](https://opentelemetry.io/docs/concepts/sampling/)
-- [OpenTelemetry: Java agent, getting started](https://opentelemetry.io/docs/zero-code/java/agent/getting-started/) và [cấu hình](https://opentelemetry.io/docs/zero-code/java/agent/configuration/)
-- [OpenTelemetry: SDK environment variables](https://opentelemetry.io/docs/languages/sdk-configuration/general/)
-- [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/)

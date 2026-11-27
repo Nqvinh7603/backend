@@ -10,7 +10,7 @@ related: [logging-levels-stdout-structured, centralized-logging-elk-architecture
 
 ## Short answer
 
-Put the traceId into the MDC (Mapped Diagnostic Context, stored per thread) at the start of the request and print it in the log pattern or JSON. Spring Boot 3 with Micrometer Tracing does this for you: it reads or creates a trace context per the W3C `traceparent` standard, puts `traceId`/`spanId` into the MDC and propagates them through `RestClient`, `WebClient` and Kafka. Because the MDC is thread-bound, hopping threads (`@Async`, executors) needs a `TaskDecorator` or context propagation to copy it.
+Put the traceId into the MDC (Mapped Diagnostic Context, stored per thread) at the start of the request and print it in the log pattern or JSON. Spring Boot 3 (Actuator + Micrometer Tracing) and Spring Boot 4 (`spring-boot-starter-opentelemetry`) do this for you: it reads or creates a trace context per the W3C `traceparent` standard, puts `traceId`/`spanId` into the MDC and propagates them through `RestClient`, `WebClient` and Kafka. Because the MDC is thread-bound, hopping threads (`@Async`, executors) needs a `TaskDecorator` or context propagation to copy it.
 
 ## Deep dive
 

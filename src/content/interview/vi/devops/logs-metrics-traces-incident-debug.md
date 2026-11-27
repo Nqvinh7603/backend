@@ -30,7 +30,7 @@ Con số 5 giây là gợi ý mạnh: thường là một timeout mặc định 
 | Chi phí | Thấp (tổng hợp) | Vừa (cần sampling) | Cao (theo dòng) |
 | Alert | Chính | Hiếm | Hạn chế |
 
-Kết nối ba thứ bằng traceId và exemplar (điểm metric gắn traceId mẫu), dùng OpenTelemetry làm chuẩn thu thập chung. Spring Boot 3: Micrometer cho metric và tracing, xuất qua OTLP.
+Kết nối ba thứ bằng traceId và exemplar (điểm metric gắn traceId mẫu), dùng OpenTelemetry làm chuẩn thu thập chung. Spring Boot 3 và 4: Micrometer cho metric và tracing, xuất qua OTLP; Spring Boot 4 gom vào `spring-boot-starter-opentelemetry`.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

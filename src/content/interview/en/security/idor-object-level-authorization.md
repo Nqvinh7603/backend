@@ -10,7 +10,7 @@ related: [rbac-abac-permission-checks, authentication-vs-authorization-401-403, 
 
 ## Short answer
 
-That's IDOR (Insecure Direct Object Reference), called BOLA in the OWASP API Top 10 — part of Broken Access Control, #1 in OWASP 2021. The endpoint checks "may you call this API" (`hasAuthority('orders:read')`) but not "does this record belong to you". The fix is to always constrain the query by the caller's identity taken from the token, never trusting IDs from the client.
+That's IDOR (Insecure Direct Object Reference), called BOLA in the OWASP API Top 10 — part of Broken Access Control, #1 in the OWASP Top 10 in both 2021 and 2025. The endpoint checks "may you call this API" (`hasAuthority('orders:read')`) but not "does this record belong to you". The fix is to always constrain the query by the caller's identity taken from the token, never trusting IDs from the client.
 
 ## Deep dive
 

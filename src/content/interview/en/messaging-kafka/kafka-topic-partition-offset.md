@@ -39,5 +39,5 @@ If a consumer has not read a message before it ages out, it is gone; `auto.offse
 
 - Follow-up: how do you replay data? Reset the group's offsets (`kafka-consumer-groups --reset-offsets --to-datetime`).
 - Senior point: retention should cover your longest plausible consumer outage (e.g. a long weekend).
-- Kafka 3.6+ has tiered storage for long retention on object storage.
+- Tiered storage (early access in Kafka 3.6, production-ready since 3.9) keeps long retention on object storage.
 - **Common misconception:** Kafka deletes messages once consumed, like a queue. Reading never changes the log.

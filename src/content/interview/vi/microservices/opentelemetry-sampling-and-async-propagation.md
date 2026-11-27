@@ -16,7 +16,7 @@ Head sampling quyết định ở đầu trace theo trace id: rẻ, trace luôn 
 
 ### Sampling
 
-- **Head** (`parentbased_traceidratio`, ví dụ 10%): service đầu tiên quyết định, cờ sampled đi theo `traceparent` nên mọi service thống nhất.
+- **Head** (`parentbased_traceidratio`, ví dụ 10%): service đầu tiên quyết định, cờ sampled đi theo `traceparent` nên mọi service thống nhất. Mặc định khác nhau: Spring Boot giữ 10% (`management.tracing.sampling.probability`), Java agent giữ 100% (`parentbased_always_on`).
 - **Tail** (processor `tail_sampling` ở Collector): mọi span phải tới Collector; cần định tuyến theo trace id (load-balancing exporter) để mọi span của một trace tới cùng instance, và chờ đủ lâu (`decision_wait` ~10 giây).
 - Lựa chọn thực tế: tải nhỏ giữ 100% với TTL ngắn; tải lớn dùng tail giữ lỗi, chậm, luồng quan trọng và vài phần trăm còn lại, thêm head sampling phía trước nếu Collector không chịu nổi.
 
