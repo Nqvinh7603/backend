@@ -15,30 +15,8 @@ const FIXED_SYSTEM_ROLES = ["OWNER", "MEMBER"];
 
 export const KEY_PATTERN = /^[A-Z][A-Z0-9_]{1,31}$/;
 
-// Tab của khu quản trị và quyền mở nó (bất kỳ quyền nào trong danh sách).
-export const ADMIN_TABS = [
-  { key: "users", permissions: ["users.read"] },
-  { key: "invites", permissions: ["invites.manage"] },
-  { key: "contributions", permissions: ["contributions.review"] },
-  { key: "roles", permissions: ["roles.manage", "roles.assign"] },
-  { key: "content", permissions: ["content.manage"] },
-  { key: "newsletter", permissions: ["newsletter.send"] },
-  { key: "comments", permissions: ["comments.moderate"] },
-  { key: "pro", permissions: ["members.approve"] },
-  { key: "alerts", permissions: ["members.approve"] },
-  { key: "settings", permissions: ["settings.manage"] },
-  { key: "audit", permissions: ["audit.read"] },
-] as const;
-// Có ít nhất một quyền này thì sidebar hiện mục Quản trị.
-export const ADMIN_PERMISSIONS: string[] = [...new Set(ADMIN_TABS.flatMap((tab) => tab.permissions))];
-export type AdminTab = (typeof ADMIN_TABS)[number]["key"];
-
 export function has(actor: Actor | null | undefined, permission: string) {
   return Boolean(actor?.permissions.includes(permission));
-}
-
-export function visibleTabs(actor: Actor | null | undefined): AdminTab[] {
-  return ADMIN_TABS.filter((tab) => tab.permissions.some((permission) => has(actor, permission))).map((tab) => tab.key);
 }
 
 export function rankOf(actor: Actor) {

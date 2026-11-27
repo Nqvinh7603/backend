@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { RevokeDialog, ViewHistoryDialog } from "./pro-dialogs";
 import { detailEntries, formatDate, withQuery } from "./pro-format";
 import { FilterButtons, ListState, UserCell } from "./pro-panel";
+import { useStatusParam } from "./use-status-param";
 import { proStrings } from "./pro-strings";
 import { canManagePro, type Actor } from "./rbac";
 import { useCursorList } from "./use-cursor-list";
@@ -21,7 +22,7 @@ const FILTERS: Filter[] = ["OPEN", "ALL"];
 // xem dồn dập. Mỗi dòng: Đã xem, Lịch sử xem, Thu hồi Pro. Cùng nội dung có trong email tổng hợp gửi quản trị.
 export function AlertsPanel({ locale, actor }: { locale: Locale; actor: Actor }) {
   const text = proStrings(locale);
-  const [filter, setFilter] = useState<Filter>("OPEN");
+  const [filter, setFilter] = useStatusParam(FILTERS, "OPEN");
   const list = useCursorList<ProAlert>((cursor) => withQuery("/admin/pro/alerts", { status: filter, cursor }));
   const [dialog, setDialog] = useState<{ kind: "views" | "revoke"; user: ProUser } | null>(null);
 

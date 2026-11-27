@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AdminRole } from "../api/client";
-import { ADMIN_PERMISSIONS, assignableRoles, canModerateAuthor, canChangeUserRole, canChangeUserStatus, canDeleteRole, canEditRole, maxGrantableRank, validateDraft, visibleTabs, type Actor } from "./rbac";
+import { assignableRoles, canModerateAuthor, canChangeUserRole, canChangeUserStatus, canDeleteRole, canEditRole, maxGrantableRank, validateDraft, type Actor } from "./rbac";
 
 const ALL = ["users.read", "users.manage", "roles.assign", "roles.manage", "invites.manage", "contributions.review", "settings.manage", "audit.read", "content.edit", "analytics.read", "newsletter.send", "content.manage"];
 const role = (key: string, rank: number, permissions: string[], system = true, members = 0): AdminRole => ({ id: rank, key, name: key, rank, system, permissions, members });
@@ -13,29 +13,6 @@ const roles = [
 ];
 const owner: Actor = { id: 1, role: "OWNER", roleRank: 100, permissions: ALL };
 const admin: Actor = { id: 2, role: "ADMIN", roleRank: 80, permissions: roles[1].permissions };
-const reviewer: Actor = { id: 3, role: "REVIEWER", roleRank: 30, permissions: ["contributions.review"] };
-
-describe("visibleTabs", () => {
-  it("Given an owner, Then every tab is visible", () => {
-    expect(visibleTabs(owner)).toEqual(["users", "invites", "contributions", "roles", "content", "newsletter", "settings", "audit"]);
-  });
-  it("Given a custom role with only contributions.review, Then only Contributions", () => {
-    expect(visibleTabs(reviewer)).toEqual(["contributions"]);
-  });
-  it("Given roles.assign without roles.manage, Then the Roles tab is still visible (read-only)", () => {
-    expect(visibleTabs({ id: 9, permissions: ["roles.assign"] })).toEqual(["roles"]);
-  });
-  it("Given newsletter.send only, Then only the Newsletter tab", () => {
-    expect(visibleTabs({ id: 9, permissions: ["newsletter.send"] })).toEqual(["newsletter"]);
-  });
-  it("Given no user or no permissions, Then no tab", () => {
-    expect(visibleTabs(null)).toEqual([]);
-    expect(visibleTabs({ id: 9, role: "MEMBER", permissions: [] })).toEqual([]);
-  });
-  it("ADMIN_PERMISSIONS covers exactly the tab permissions", () => {
-    expect([...ADMIN_PERMISSIONS].sort()).toEqual(["audit.read", "comments.moderate", "content.manage", "contributions.review", "invites.manage", "members.approve", "newsletter.send", "roles.assign", "roles.manage", "settings.manage", "users.read"]);
-  });
-});
 
 describe("assignableRoles", () => {
   it("Given an admin, Then neither OWNER nor ADMIN can be picked", () => {
@@ -117,10 +94,5 @@ describe("comment moderation (mirrors ModerationPolicy)", () => {
     expect(canModerateAuthor(editor, { id: 9, rank: 80 })).toBe(false);
     expect(canModerateAuthor(editor, { id: 5, rank: 10 })).toBe(false);
     expect(canModerateAuthor({ ...editor, permissions: [] }, { id: 9, rank: 10 })).toBe(false);
-  });
-
-  it("Given comments.moderate, Then the Comments admin tab shows", () => {
-    expect(visibleTabs(editor)).toContain("comments");
-    expect(ADMIN_PERMISSIONS).toContain("comments.moderate");
   });
 });

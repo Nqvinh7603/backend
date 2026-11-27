@@ -8,13 +8,15 @@ import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { adminStrings } from "./strings";
 import { errorMessage, useResource } from "./use-resource";
+import { useStatusParam } from "./use-status-param";
 
 type Status = "PENDING" | "ACCEPTED" | "REJECTED";
+const STATUSES: Status[] = ["PENDING", "ACCEPTED", "REJECTED"];
 
 // Duyệt góp ý và câu hỏi người dùng gửi (quyền contributions.review). Câu hỏi được nhận sẽ hiện ở cuối bài.
 export function ContributionsPanel({ locale }: { locale: Locale }) {
   const text = adminStrings(locale);
-  const [status, setStatus] = useState<Status>("PENDING");
+  const [status, setStatus] = useStatusParam(STATUSES, "PENDING");
   const { data, error: loadError, reload } = useResource<Page<Contribution>>(`/admin/contributions?status=${status}`);
   const items = data?.items ?? [];
   const [notes, setNotes] = useState<Record<string, string>>({});

@@ -1,10 +1,9 @@
 import type { EntitlementSource, OrderStatus, ProAlertKind, ProRequestStatus } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 
-// Chữ của tab Pro và Cảnh báo (quyền members.approve). Để riêng khỏi strings.ts vì chỉ hai tab này dùng.
+// Chữ của các mục Pro và Cảnh báo (quyền members.approve). Để riêng khỏi strings.ts vì chỉ các mục này dùng.
 const strings = {
   vi: {
-    sections: { requests: "Yêu cầu", members: "Thành viên Pro", orders: "Đơn thanh toán", plans: "Gói & ưu đãi" },
     requestStatus: { PENDING: "Đang chờ", APPROVED: "Đã duyệt", REJECTED: "Từ chối", CANCELLED: "Đã huỷ", ALL: "Tất cả" } satisfies Record<ProRequestStatus | "ALL", string>,
     orderStatus: { PENDING: "Chờ chuyển", PAID_CLAIMED: "Báo đã chuyển", CONFIRMED: "Đã xác nhận", EXPIRED: "Hết hạn", CANCELLED: "Đã huỷ", ALL: "Tất cả" } satisfies Record<OrderStatus | "ALL", string>,
     source: { MANUAL: "Cấp tay", INVITE: "Lời mời", PAYMENT: "Thanh toán" } satisfies Record<EntitlementSource, string>,
@@ -108,7 +107,6 @@ const strings = {
     proDaysBadge: (days: number | null | undefined) => (days ? `Pro ${days} ngày` : "Pro"),
   },
   en: {
-    sections: { requests: "Requests", members: "Pro members", orders: "Payments", plans: "Plans & promo" },
     requestStatus: { PENDING: "Pending", APPROVED: "Approved", REJECTED: "Rejected", CANCELLED: "Cancelled", ALL: "All" },
     orderStatus: { PENDING: "Awaiting transfer", PAID_CLAIMED: "Marked as paid", CONFIRMED: "Confirmed", EXPIRED: "Expired", CANCELLED: "Cancelled", ALL: "All" },
     source: { MANUAL: "Manual", INVITE: "Invite", PAYMENT: "Payment" },

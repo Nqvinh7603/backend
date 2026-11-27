@@ -17,6 +17,7 @@ import { proStrings } from "./pro-strings";
 import { assignableRoles, has, type Actor } from "./rbac";
 import { adminStrings, roleLabel } from "./strings";
 import { errorMessage, useResource } from "./use-resource";
+import { useStatusParam } from "./use-status-param";
 
 type Status = "pending" | "accepted" | "revoked" | "expired";
 const STATUSES: Status[] = ["pending", "accepted", "revoked", "expired"];
@@ -32,7 +33,7 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
   const options = assignableRoles(actor, roles);
   const [email, setEmail] = useState("");
   const [pickedRoleId, setRoleId] = useState<string | null>(null);
-  const [status, setStatus] = useState<Status>("pending");
+  const [status, setStatus] = useStatusParam(STATUSES, "pending");
   const { data: invites = [], error: loadError, reload } = useResource<ProInvite[]>(`/admin/invites?status=${status}`);
   const [created, setCreated] = useState<ProInvite | null>(null);
   const { isCopied, copy } = useCopy();
@@ -78,7 +79,7 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
   const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium" });
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[22rem_minmax(0,1fr)]">
+    <div className="grid gap-5 2xl:grid-cols-[22rem_minmax(0,1fr)]">
       <form onSubmit={create} className="flex flex-col gap-4 self-start bg-card p-5 border border-border">
         <h2 className="text-base font-bold text-foreground">{text.invites.create}</h2>
         <div className="flex flex-col gap-1.5">

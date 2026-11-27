@@ -9,6 +9,7 @@ import { contentApi, fetchSnapshot } from "@/features/content/server/api";
 import { contentTarget, createPreviewAccess } from "@/features/content/server/preview-access";
 import { sourceItems } from "@/features/content/server/source";
 import { createContentWatcher } from "@/features/content/server/watch";
+import { legacyAdminRedirect } from "@/features/admin/sections";
 import { mayBeLegacyInterviewPath, resolveLegacyInterviewPath } from "@/features/interview/legacy-redirects";
 
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
@@ -97,6 +98,10 @@ export async function proxy(request: NextRequest) {
     const limited = await limitGuest(request, sessionId, locale);
     if (limited) return limited;
   }
+
+  // Link cũ của khu quản trị (/admin/?tab=users, trước khi chia mục): sang URL của mục, sau cổng đăng nhập.
+  const adminTarget = legacyAdminRedirect(normalized, request.nextUrl.searchParams, locale);
+  if (adminTarget) return NextResponse.redirect(new URL(adminTarget, request.url), { status: 308, headers: MEMBER_HEADERS });
 
   if (!pathname.endsWith("/")) {
     // Dựng URL bằng chuỗi: nextUrl.clone() theo cấu hình trailingSlash lại bỏ dấu / cuối, sinh vòng chuyển hướng.

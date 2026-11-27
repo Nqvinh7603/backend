@@ -200,14 +200,13 @@ export function ContentPanel({ locale }: { locale: Locale }) {
 
       {!page && !error && <TableSkeleton rows={8} />}
       <div className={cn("border border-border bg-card", !page && "hidden")}>
-        <Table className="min-w-[66rem]">
+        <Table className="min-w-[53rem]">
           <TableHeader>
             <TableRow>
               <TableHead className="w-10 pl-5">
                 <Checkbox checked={allOnPage} onCheckedChange={(value) => togglePage(value === true)} aria-label={text.selectPage} />
               </TableHead>
               <TableHead className="text-label text-muted-foreground">{text.columns.title}</TableHead>
-              <TableHead className="text-label text-muted-foreground">{text.columns.type}</TableHead>
               <TableHead className="text-label text-muted-foreground">{text.columns.group}</TableHead>
               <TableHead className="text-label text-muted-foreground">{text.columns.status}</TableHead>
               <TableHead className="text-label text-muted-foreground">{text.columns.access}</TableHead>
@@ -218,7 +217,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
           <TableBody>
             {page && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-ui text-muted-foreground">
+                <TableCell colSpan={7} className="py-10 text-center text-ui text-muted-foreground">
                   {page.total === 0 && filters === EMPTY_FILTERS ? text.notSynced : text.empty}
                 </TableCell>
               </TableRow>
@@ -305,12 +304,12 @@ function ContentTableRow({ row, locale, text, isSelected, onToggle, onEdit }: { 
           <span className="line-clamp-2 text-ui font-semibold whitespace-normal text-foreground" title={title}>{title}</span>
         </span>
         <span className="mt-0.5 flex flex-wrap gap-x-3 text-meta text-muted-foreground">
-          <span className="font-mono">{row.slug}</span>
+          <span>{text.types[row.type]}</span>
+          <span className="font-mono break-all">{row.slug}</span>
           <span>{langs.map((lang) => lang.toUpperCase()).join(" · ")}</span>
         </span>
       </TableCell>
-      <TableCell className="align-top text-ui text-muted-foreground">{text.types[row.type]}</TableCell>
-      <TableCell className="max-w-[12rem] align-top text-ui whitespace-normal text-muted-foreground">{row.groupLabel}</TableCell>
+      <TableCell className="max-w-[9rem] align-top text-ui whitespace-normal text-muted-foreground">{row.groupLabel}</TableCell>
       <TableCell className="align-top">
         <span className="inline-flex items-center gap-1.5 text-ui text-foreground">
           <span className={cn("size-1.5 rounded-full", DOT[main.status])} aria-hidden />
