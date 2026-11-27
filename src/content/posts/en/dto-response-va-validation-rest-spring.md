@@ -205,7 +205,7 @@ Binding an entity as `@RequestBody` invites **mass assignment**: the client adds
 :::
 
 ::::deep[Records as DTOs]
-A DTO (data transfer object) only carries data across a boundary. Records fit well: immutable, `equals`/`toString` for free, Jackson reads and writes them without setters. Compact constructors for normalising input, and why records make poor JPA entities, are in the [Java 17 and 21 post](/en/posts/java-17-21-record-sealed-pattern-matching). A DTO only has the fields the client may send; the database is the last line.
+A DTO (data transfer object) only carries data across a boundary. Records fit well: immutable, `equals`/`toString` for free, Jackson reads and writes them without setters. Compact constructors for normalising input, and why records make poor JPA entities, are in the [Java 17, 21 and 25 post](/en/posts/java-17-21-record-sealed-pattern-matching). A DTO only has the fields the client may send; the database is the last line.
 ::::
 
 ## 4. Mapping entities to DTOs

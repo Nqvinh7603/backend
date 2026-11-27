@@ -48,7 +48,7 @@ export const stages: RoadmapStage[] = [
     nodes: [
       node("generics", "Generics", "Generics", ["generics-trong-java", "generics-wildcard-va-pecs", "generics-type-erasure"]),
       node("lambda-stream", "Lambda, Stream API", "Lambdas, Stream API", ["lambda-va-stream-api"]),
-      node("modern-java", "Java 17–21: record, sealed, pattern matching", "Java 17–21: records, sealed types, pattern matching", ["java-17-21-record-sealed-pattern-matching"]),
+      node("modern-java", "Java 17–25: record, sealed, pattern matching", "Java 17–25: records, sealed types, pattern matching", ["java-17-21-record-sealed-pattern-matching"]),
       node("threads", "Thread, ExecutorService", "Threads, ExecutorService", ["thread-va-concurrency-co-ban", "executorservice-va-virtual-thread"]),
       node("jmm-locks", "Race condition, volatile, deadlock", "Race conditions, volatile, deadlock", ["race-condition-volatile-deadlock"]),
       node("async", "CompletableFuture, virtual thread", "CompletableFuture, virtual threads", ["completablefuture-va-lap-trinh-bat-dong-bo"]),

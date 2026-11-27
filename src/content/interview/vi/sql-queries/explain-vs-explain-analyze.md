@@ -28,7 +28,7 @@ Nested Loop  (cost=0.85..120.4 rows=37 width=48) (actual time=0.05..0.9 rows=37 
 - `actual time=0.5..0.6`: ms đến dòng đầu và dòng cuối, **mỗi lần lặp**.
 - `loops=37`: node chạy 37 lần → tổng ≈ 0.6 × 37 ≈ 22 ms, số dòng thật = 1 × 37.
 
-Thêm `BUFFERS` (`EXPLAIN (ANALYZE, BUFFERS)`) để thấy page đọc từ cache (`shared hit`) hay từ đĩa (`read`) — thường quan trọng hơn thời gian.
+Thêm `BUFFERS` (`EXPLAIN (ANALYZE, BUFFERS)`; từ PostgreSQL 18, `EXPLAIN ANALYZE` tự in phần này) để thấy page đọc từ cache (`shared hit`) hay từ đĩa (`read`) — thường quan trọng hơn thời gian.
 
 **MySQL:** `EXPLAIN` cho dạng bảng; cột `type` từ tốt tới xấu: `system/const` → `eq_ref` → `ref` → `range` → `index` (quét toàn index) → `ALL` (quét toàn bảng). Xem thêm `key`, `rows`, `Extra` (`Using index`, `Using filesort`, `Using temporary`). MySQL 8.0.18+ có `EXPLAIN ANALYZE` và `EXPLAIN FORMAT=TREE`.
 

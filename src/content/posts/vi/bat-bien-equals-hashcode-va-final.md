@@ -173,7 +173,7 @@ public record Money(BigDecimal amount, String currency) {
 }
 ```
 
-Record làm DTO, ghép với sealed interface, vì sao không làm JPA entity: [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
+Record làm DTO, ghép với sealed interface, vì sao không làm JPA entity: [bài Java 17, 21 và 25](/posts/java-17-21-record-sealed-pattern-matching).
 
 :::pitfall[Record chỉ bất biến nông]{level=mid}
 Field không gán lại được, nhưng object bên trong vẫn sửa được. Record chứa `List` thì vẫn phải `List.copyOf` trong compact constructor.

@@ -23,6 +23,7 @@ CREATE INDEX ON product ((attrs->>'brand'));
 CREATE INDEX ON product USING gin (attrs jsonb_path_ops);
 SELECT * FROM product WHERE attrs @> '{"color":"red"}';
 -- primary filter: generated column (MySQL 8 has them too)
+-- PostgreSQL 18 defaults to VIRTUAL, which can't be indexed: say STORED
 ALTER TABLE product ADD COLUMN brand text
   GENERATED ALWAYS AS (attrs->>'brand') STORED;
 ```

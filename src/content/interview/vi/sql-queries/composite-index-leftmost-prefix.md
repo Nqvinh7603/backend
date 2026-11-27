@@ -19,7 +19,7 @@ Composite index sắp xếp theo `a`, rồi `b` trong cùng `a`, rồi `c` — n
 | `a = 1` | Có |
 | `a = 1 AND b = 2` | Có |
 | `a = 1 AND c = 3` | Seek theo `a`, lọc `c` trên các entry (không seek theo `c`) |
-| `b = 2` | Không seek (PostgreSQL có thể quét toàn index; MySQL 8.0.13+ có skip scan khi `a` ít giá trị) |
+| `b = 2` | Không seek thẳng. Skip scan (MySQL 8.0.13+, PostgreSQL 18+) nhảy qua từng giá trị `a`, chỉ đáng khi `a` ít giá trị; PostgreSQL 17 trở về trước chỉ quét toàn index |
 | `a = 1 ORDER BY b` | Có, bỏ được Sort |
 | `a > 1 AND b = 2` | Seek theo `a`, `b` chỉ để lọc |
 

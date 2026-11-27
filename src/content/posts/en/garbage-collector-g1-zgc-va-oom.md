@@ -1,6 +1,6 @@
 ---
 title: "Garbage collection in the JVM: G1, ZGC, reading GC logs and diagnosing OutOfMemoryError"
-description: "How the GC decides what is garbage, the generational heap (Eden, Survivor, Old), how Serial, Parallel, G1, ZGC and Shenandoah differ with measurements on JDK 25, how to read GC logs, the six kinds of OutOfMemoryError and a process for finding memory leaks in production."
+description: "Why a Java app freezes for hundreds of milliseconds or dies with OutOfMemoryError while the heap looks free; how the GC decides what is garbage, choosing Serial, Parallel, G1, ZGC or Shenandoah on JDK 25 with measurements, reading GC logs, the six kinds of OOM, finding memory leaks in production and reviewing AI-proposed JVM flags."
 date: 2026-11-19
 area: java-core
 level: senior
@@ -9,30 +9,23 @@ series: backend-advanced
 tags: [garbage-collection, g1, zgc, outofmemoryerror, heap-dump]
 ---
 
-"How do G1 and ZGC differ" and "the heap has free space but the app still throws OOM, why" are the two JVM questions seniors get most. This post starts from what counts as garbage, compares collectors with real numbers, then walks through each kind of `OutOfMemoryError` and how to find the cause in production. Read [the JVM's memory areas](/en/posts/jvm-vung-nho-va-classloader) first.
-
 :::summary
-- Garbage is any object with no path from a GC root; reference cycles don't keep anything alive.
-- Most objects die young, so the heap is Eden → Survivor → Old; young is cheap, old expensive.
-- G1 (default since JDK 9) targets ~200 ms pauses; ZGC stays under 1 ms but costs more CPU.
-- Six kinds of OOM point at six exhausted areas; an `OOMKilled` pod is not a Java OOM.
-- Trap #1: raising `-Xmx` to "fix" a leak only makes the app die later; enable `-XX:+HeapDumpOnOutOfMemoryError`.
-
-**Picture it:** the GC is a cleaner following ropes tied to the front door (GC roots): anything still tied stays, anything untied goes, even two items tied only to each other.
-:::
-
-**At a glance:**
-
 ```mermaid
 flowchart LR
-  NEW["new Object()"] --> EDEN["Eden"]
-  EDEN -->|"Minor GC: survives"| SUR["Survivor (age +1)"]
-  SUR -->|"old enough / no room"| OLD["Old"]
-  EDEN -->|"dies young: dropped"| FREE["Freed"]
-  OLD -->|"Mixed/Major GC"| FREE
-  OLD -->|"full, GC can't help"| OOM["OutOfMemoryError"]
-  OOM --> DUMP["Heap dump → MAT"]
+  ROOT["GC root"] --> LIVE["Reachable object: kept"]
+  ROOT -.-x DEAD["Unreachable: garbage"]
+  LIVE -->|"held but not needed"| LEAK["Leak → OutOfMemoryError"]
 ```
+
+- Garbage is any object with no path from a GC root; reference cycles don't keep anything alive.
+- Most objects die young, so the heap is Eden → Survivor → Old; young is cheap, old expensive.
+- G1 (the default) targets ~200 ms pauses; ZGC (generational only on JDK 25) stays under 1 ms but costs more CPU.
+- Six kinds of OOM point at six exhausted areas; an `OOMKilled` pod is not a Java OOM.
+- Raising `-Xmx` to "fix" a leak only makes the app die later; enable `-XX:+HeapDumpOnOutOfMemoryError`.
+
+**Read on if:** your p99 has periodic spikes, pods get `OOMKilled` or throw `OutOfMemoryError`, or you're about to apply JVM flags an AI suggested.
+:::
+
 
 ::::sheet
 ### What counts as garbage
@@ -108,10 +101,36 @@ flowchart TD
 - Confusing a container's `OOMKilled` with the JVM's `OutOfMemoryError`.
 ::::
 
-## 1. What is garbage: reachability and GC roots
+## 1. The real problem
 
-**Key idea:** the JVM doesn't count references; it starts from the GC roots, marks everything it can reach, and the rest is garbage.
+An order API has a p99 of 120 ms, but every 40 minutes it jumps to 900 ms. Heap **after GC** grows from 600 MB to 1.7 GB over 6 hours, then the pod dies with `OutOfMemoryError: Java heap space`. Raising `-Xmx` from 2g to 4g: the pod still dies, after 14 hours.
 
+## 2. Why the app freezes and still runs out of memory
+
+**Key idea:** the GC can only free what nothing points to; to find that it must trace live objects, and the tracing or copying it does while the app is stopped is the latency spike.
+
+The JVM doesn't count references. It starts from the **GC roots** (locals, `static` fields, live threads), marks everything it can reach, and the rest is garbage, even two objects pointing at each other. Most objects die young, so the heap is split by generation:
+
+```mermaid
+flowchart LR
+  NEW["new Object()"] --> EDEN["Eden"]
+  EDEN -->|"Minor GC: survives"| SUR["Survivor (age +1)"]
+  SUR -->|"old enough / no room"| OLD["Old"]
+  EDEN -->|"dies young: dropped"| FREE["Freed"]
+  OLD -->|"Mixed/Major GC"| FREE
+  OLD -->|"full, GC can't help"| OOM["OutOfMemoryError"]
+  OOM --> DUMP["Heap dump → MAT"]
+```
+
+| Symptom | Root cause |
+| --- | --- |
+| Periodic p99 spikes | stop-the-world (STW) pauses while copying live objects; they scale with **live data**, not garbage |
+| Old fills up under steady load | a **memory leak**, or medium-lived objects promoted too early |
+| OOM with free heap | metaspace, direct buffers or OS threads ran out |
+
+A Java leak isn't a forgotten `free`, it's **a reference you still hold**: an unbounded `static Map` used as a cache, listeners never removed, a `ThreadLocal` not `remove()`d on a pool thread. Go, .NET and Node.js have GCs too and leak the same way. The JVM's memory areas are in [the memory areas and ClassLoader post](/en/posts/jvm-vung-nho-va-classloader).
+
+::::deep[All GC roots, TLABs, promotion and premature promotion]
 GC roots include:
 
 - Locals and parameters in the frames of every running thread.
@@ -119,7 +138,19 @@ GC roots include:
 - Live threads and held monitors (`synchronized`).
 - References from native code (JNI global refs).
 
-A Java leak isn't a forgotten `free`, it's **a reference you no longer need but still hold**: an unbounded `static Map` used as a cache, listeners never removed, a `ThreadLocal` not `remove()`d on a pool thread, a singleton collection that only grows.
+| Step | What happens |
+| --- | --- |
+| Allocation | Each thread has a TLAB (thread-local allocation buffer, its own slice of Eden): `new` is a pointer bump, no lock |
+| Minor GC | Eden fills: brief pause, live objects copied into the empty Survivor and age by one; Eden ends up unfragmented |
+| Promotion | After `MaxTenuringThreshold` (default 15) collections, or when Survivor is full: move to Old |
+| Old fills up | G1 runs mixed GCs (young plus part of old); if it can't keep up, a Full GC stops everything |
+
+:::pitfall[Premature promotion: medium-lived objects fill the old generation]{level=senior}
+"Medium-lived" objects (a session of a few minutes, a batch in progress, the buffer of a slow request) survive a few minor GCs and get promoted to old. They die there and are only reclaimed by expensive collections. Sign in the GC log: old grows steadily under a constant load, mixed/full GCs get more frequent.
+
+The right approach: fix the code first (bound caches, don't hold large buffers across requests, paginate instead of loading everything), and only resize the young generation when the log proves it. With G1, don't pin `-Xmn`, because it disables G1's resizing of young to meet the pause target.
+:::
+::::
 
 ::::deep[When to use soft, weak and phantom references]
 :::til[Four kinds of references: strong, soft, weak, phantom]{level=mid}
@@ -130,51 +161,48 @@ A Java leak isn't a forgotten `free`, it's **a reference you no longer need but 
 :::
 ::::
 
-## 2. The generational heap
+## 3. Mental model
 
-**Key idea:** most objects die young and a few live very long; young collections run often and cheaply because their cost is proportional to the **live** objects, not the garbage.
+**Key idea:** pick the collector by goal (latency, throughput, memory); size the heap first, and every other flag needs a GC log to justify it.
 
-| Step | What happens |
-| --- | --- |
-| Allocation | Each thread has a TLAB (thread-local allocation buffer, its own slice of Eden): `new` is a pointer bump, no lock |
-| Minor GC | Eden fills: brief pause, live objects copied into the empty Survivor and age by one; Eden ends up unfragmented |
-| Promotion | After `MaxTenuringThreshold` (default 15) collections, or when Survivor is full: move to Old |
-| Old fills up | G1 runs mixed GCs (young plus part of old); if it can't keep up, a Full GC stops everything |
+Order: fix leaks in code → heap size → collector → pause target. On an OOM, read the text **after the colon** first: it names the area that ran out.
 
-**Premature promotion:** "medium-lived" objects (a session of a few minutes, the buffer of a slow request) get promoted to old and die there, reclaimed only by expensive collections. Fix the code first; with G1, don't pin `-Xmn`.
-
-::::deep[Premature promotion: signs and fixes]
-:::pitfall[Premature promotion: medium-lived objects fill the old generation]{level=senior}
-"Medium-lived" objects (a session of a few minutes, a batch in progress, the buffer of a slow request) survive a few minor GCs and get promoted to old. They die there and are only reclaimed by expensive collections. Sign in the GC log: old grows steadily under a constant load, mixed/full GCs get more frequent.
-
-The right approach: fix the code first (bound caches, don't hold large buffers across requests, paginate instead of loading everything), and only resize the young generation when the log proves it. With G1, don't pin `-Xmn`, because it disables G1's resizing of young to meet the pause target.
-:::
-::::
-
-## 3. The collectors: Serial, Parallel, G1, ZGC, Shenandoah
-
-**Key idea:** every collector marks live objects and frees garbage; they differ in whether that happens while the app is stopped (stop-the-world, STW) or concurrently with it.
-
-| Collector | Pause | Good for |
+| Collector | Use when | Don't use when |
 | --- | --- | --- |
-| Serial (`-XX:+UseSerialGC`) | long on large heaps | 1-CPU containers, tools, CLIs |
-| Parallel (`-XX:+UseParallelGC`) | medium, grows with the heap | batch, ETL needing throughput |
-| G1 (`-XX:+UseG1GC`, default) | target `MaxGCPauseMillis=200` | most web services |
-| ZGC (`-XX:+UseZGC`) | under 1 ms, nearly independent of heap size | latency-sensitive APIs, large heaps (up to 16 TB) |
-| Shenandoah (`-XX:+UseShenandoahGC`) | very short | same niche as ZGC, not in Oracle JDK |
+| Serial | 1-CPU containers, tools, CLIs | multi-GB heaps, APIs with an SLO |
+| Parallel | batch, ETL | a user is waiting |
+| G1 (default) | most web services, heaps of a few GB to tens of GB | pauses of tens of ms already show in p99 |
+| ZGC | pauses show in p99, large heaps (up to 16 TB), 10–20% spare CPU | few cores, CPU already busy |
+| Shenandoah | same niche as ZGC, in OpenJDK builds that ship it | Oracle JDK (not included) |
 
-Experiment: ~120 MB of live data, 512 MB heap, JDK 25, 10-core machine, three runs per collector; `maxGap` is the longest stall the app observed.
+Measured on JDK 25 (120 MB live data, 512 MB heap): longest G1 pause 33 ms, ZGC 0.006 ms. Serial/Parallel/G1 pauses grow with live data, ZGC's don't.
 
-| Collector | Run time | maxGap | Longest pause in the GC log |
-| --- | --- | --- | --- |
-| Serial | 708–827 ms | 19–48 ms | 35 ms |
-| Parallel | 803–890 ms | 20–22 ms | 19 ms |
-| G1 | 797–1278 ms | 33 ms | 33 ms |
-| ZGC (generational) | 367–389 ms | 4.8 ms | 0.006 ms |
+## 4. In Java
 
-The lesson is the **shape**: Serial/Parallel/G1 pauses grow with the live data, ZGC's don't.
+**Key idea:** few flags, read one GC log line, recognise the six OOM messages and know the leak-hunting steps.
 
-::::deep[How each collector works and how to read the numbers]
+```bash
+# Fixed heap (no time spent resizing); ExitOnOutOfMemoryError so the orchestrator restarts it
+java -Xms2g -Xmx2g \
+     -XX:+UseG1GC -XX:MaxGCPauseMillis=200 \
+     -Xlog:gc*:file=/var/log/app/gc.log:time,uptime:filecount=5,filesize=20m \
+     -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps \
+     -XX:+ExitOnOutOfMemoryError \
+     -jar app.jar
+
+# One G1 log line: pause type, heap before->after(committed), pause time
+# [0.087s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 219M->147M(512M) 30.663ms
+```
+
+In a container, use `-XX:MaxRAMPercentage` instead of a hard `-Xmx` (see [the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm)). Dashboard (Micrometer ships `jvm.gc.pause`, `jvm.memory.used`): p99 and max pause, % of CPU in GC, old after GC.
+
+The six OOM messages: `Java heap space`, `GC overhead limit exceeded`, `Metaspace`, `Cannot reserve N bytes of direct buffer memory`, `unable to create native thread`, `Requested array size exceeds VM limit`. `OOMKilled` (exit code 137) is different: the kernel kills the process because **total RSS** beat the limit, no stack trace, no heap dump.
+
+Finding a leak: `GC.class_histogram` twice → `GC.heap_dump` → MAT sorted by **retained size** → Path to GC Roots → fix, then soak test. A heap dump **contains real data**: encrypt it, delete it when done.
+
+Other languages: Go tunes its GC with `GOGC`, `GOMEMLIMIT` and inspects the heap with `pprof`; .NET has gen 0/1/2 and `dotnet-dump`; Node.js has `--max-old-space-size` and heap snapshots.
+
+::::deep[How each collector works, and the full measurements]
 | Collector | Idea | Pause | Good for |
 | --- | --- | --- | --- |
 | Serial (`-XX:+UseSerialGC`) | one GC thread, stops everything | long on large heaps | 1-CPU containers, heaps of a few hundred MB, tools, CLIs |
@@ -183,21 +211,32 @@ The lesson is the **shape**: Serial/Parallel/G1 pauses grow with the live data, 
 | ZGC (`-XX:+UseZGC`) | marks, copies and relocates concurrently using load barriers and colored pointers | under 1 ms, nearly independent of heap size | latency-sensitive APIs, large heaps (up to 16 TB) |
 | Shenandoah (`-XX:+UseShenandoahGC`) | concurrent relocation (Red Hat), in many OpenJDK builds, not in Oracle JDK | very short | same niche as ZGC |
 
-CMS (Concurrent Mark Sweep) was deprecated in JDK 9 and removed in JDK 14. The JVM picks Serial instead of G1 when the machine (or container) has fewer than 2 CPUs or less than about 1.8 GB of RAM; check with `java -XX:+PrintFlagsFinal -version | grep Use.*GC`.
+CMS (Concurrent Mark Sweep) was deprecated in JDK 9 and removed in JDK 14. G1 has been the default since JDK 9 (Java 8 defaulted to Parallel GC). Up to JDK 25, the JVM still picks Serial instead of G1 when the machine (or container) has fewer than 2 CPUs or less than about 1.8 GB of RAM; from JDK 27 (JEP 523) G1 is the default everywhere. Check with `java -XX:+PrintFlagsFinal -version | grep Use.*GC`.
 
 Experiment: a program keeps about 120 MB of live data (a sliding window) and keeps creating garbage, fixed 512 MB heap, JDK 25, 10-core machine, three runs per collector. `maxGap` is the longest stall the application thread observed.
 
-Read the numbers carefully: this is a small synthetic load on a machine with idle cores. ZGC is fastest here because it uses the spare cores to collect concurrently. On a machine with few cores or busy CPUs, ZGC competes with the app and throughput is usually a few percent below G1/Parallel. ZGC's pauses are measured in microseconds, yet the app still saw ~5 ms gaps from thread scheduling and allocations waiting on GC. The lesson to remember is the **shape**: Serial/Parallel/G1 pauses grow with the live data, ZGC's don't.
+| Collector | Run time | maxGap | Longest pause in the GC log |
+| --- | --- | --- | --- |
+| Serial | 708–827 ms | 19–48 ms | 35 ms |
+| Parallel | 803–890 ms | 20–22 ms | 19 ms |
+| G1 | 797–1278 ms | 33 ms | 33 ms |
+| ZGC (generational) | 367–389 ms | 4.8 ms | 0.006 ms |
+
+Read the numbers carefully: this is a small synthetic load on a machine with idle cores. ZGC is fastest here because it uses the spare cores to collect concurrently. On a machine with few cores or busy CPUs, ZGC competes with the app and throughput is usually a few percent below G1/Parallel. ZGC's pauses are measured in microseconds, yet the app still saw ~5 ms gaps from thread scheduling and allocations waiting on GC.
 ::::
 
-::::deep[ZGC across versions and why it doesn't need to stop to move objects]
-- JDK 11: experimental ZGC. JDK 15: production-ready. JDK 21: generational mode added (`-XX:+ZGenerational`). JDK 23: generational is the default. JDK 24: the non-generational mode is gone. Material saying "ZGC pauses < 10 ms, Java 11+" describes the first version; today's pauses are usually below 1 ms.
+::::deep[ZGC, Shenandoah and G1 across versions up to JDK 27]
+- JDK 11: experimental ZGC. JDK 15: production-ready. JDK 21: generational mode added (`-XX:+ZGenerational`). JDK 23: generational is the default. JDK 24 (JEP 490): the non-generational mode is gone; `-XX:+ZGenerational` is an obsolete flag, the JVM only prints a warning and ignores it. Material saying "ZGC pauses < 10 ms, Java 11+" describes the first version; today's pauses are usually below 1 ms.
+- JDK 25 (JEP 521): generational Shenandoah becomes a product feature (`-XX:ShenandoahGCMode=generational`); the default is still single-generation.
+- JDK 25 (JEP 519): compact object headers become a product feature, enabled with `-XX:+UseCompactObjectHeaders`; object headers on 64-bit shrink from 96 to 64 bits, so heaps get smaller with every collector. JDK 27 (JEP 534) turns them on by default.
+- JDK 26 (JEP 522): G1 needs less synchronization between application and GC threads and has smaller write barriers, raising throughput with no flag changes.
 - **Colored pointers**: a few bits of every 64-bit reference record its state (marked, relocated or not).
 - **Load barrier**: whenever the app loads a reference from the heap, a small piece of code checks its color; if the object has moved, the barrier fixes the reference on the spot. That's how the GC relocates objects while the app runs.
 - The cost: the barrier spends a few percent of CPU on every reference load, and concurrent GC threads take extra cores. If allocation outruns reclamation, allocating threads are blocked (an allocation stall, logged as `Allocation Stall`); the fix is more heap or less allocation.
 - G1 uses a write barrier (recording old-to-young references in remembered sets) and still stops the app while copying regions. That's why G1 pauses grow with the live data in the chosen regions.
 ::::
 
+::::deep[G1 or ZGC for a Spring Boot service]
 :::tradeoff[G1 or ZGC for a Spring Boot service]{level=senior}
 | Pick | When |
 | --- | --- |
@@ -208,88 +247,31 @@ Read the numbers carefully: this is a small synthetic load on a machine with idl
 Decide with a load test ([performance testing](/en/posts/performance-test-load-stress-soak)): compare p99, CPU and throughput.
 :::
 
-::::deep[G1 or ZGC: the details]
 - **G1** is the sensible default: good throughput, little extra CPU, and pauses of tens to a hundred ms are fine for most APIs with a p99 SLO of a few hundred ms. Rarely needs tuning beyond heap size.
 - **ZGC** is worth switching to when GC pauses clearly show in p99/p999 (the GC log lines up with latency spikes), the heap is large (tens of GB) or the SLO is tight (payments, trading, gateways). Budget 10–20% spare CPU and heap headroom so the GC keeps up.
 - **Parallel** for batch jobs that only care about total run time.
-- Decide with numbers: load test each GC (see [performance testing](/en/posts/performance-test-load-stress-soak)), compare p99 latency, CPU and throughput; don't switch because "someone said it's faster".
+- Decide with numbers: load test each GC, compare p99 latency, CPU and throughput; don't switch because "someone said it's faster".
 ::::
 
-## 4. Tuning GC: few flags, real measurements
-
-**Key idea:** the most important setting is heap size, then the collector and pause target; every other flag needs a GC log to justify it.
-
-```bash
-java -Xms2g -Xmx2g \                       # fixed heap: no time spent resizing
-     -XX:+UseG1GC -XX:MaxGCPauseMillis=200 \
-     -Xlog:gc*:file=/var/log/app/gc.log:time,uptime:filecount=5,filesize=20m \
-     -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps \
-     -XX:+ExitOnOutOfMemoryError \         # die cleanly so the orchestrator restarts it
-     -jar app.jar
-```
-
-In a container, use `-XX:MaxRAMPercentage` instead of a hard `-Xmx` (see [the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm)). Reading one G1 log line:
-
-```text
-[0.087s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 219M->147M(512M) 30.663ms
-```
-
+::::deep[Reading GC logs, and flags to drop]
 | Part | Meaning |
 | --- | --- |
-| `Pause Young (Normal)` | Minor GC; `Pause Young (Mixed)` also cleans old; `Pause Full` stops everything, worth worrying about |
-| `219M->147M(512M)` | Heap before → after GC (committed heap); an **after** number that keeps rising over hours suggests a leak |
+| `Pause Young (Normal)` | Minor GC; `Pause Young (Mixed)` also cleaned old regions; `Pause Full` stopped everything and is worth worrying about |
+| `219M->147M(512M)` | Heap used before → after (committed heap). The **after** number of mixed/full GCs is your live data; if it keeps rising over hours, suspect a leak |
 | `30.663ms` | How long the app was paused |
-
-Dashboard (Micrometer ships `jvm.gc.pause`, `jvm.memory.used`): p99 and max pause, % of CPU in GC, allocation rate (MB/s), old after GC.
-
-::::deep[Reading GC logs, and flags to drop]
-- `Pause Young (Normal)`: a minor GC; `Pause Young (Mixed)` also cleaned old regions; `Pause Full` stopped everything and is worth worrying about.
-- `219M->147M(512M)`: heap used before → after (committed heap). The **after** number of mixed/full GCs is your live data; if it keeps rising over hours, suspect a leak.
-- `30.663ms`: how long the app was paused.
 
 :::pitfall[`System.gc()` and flags copied from old blog posts]{level=mid}
 - `System.gc()` triggers a Full GC (unless `-XX:+DisableExplicitGC`); calling it in production code is almost always wrong.
-- CMS flags (`-XX:+UseConcMarkSweepGC`), `-XX:PermSize`, `-XX:+PrintGCDetails` are gone: newer JVMs fail or warn at startup. Modern GC logging uses `-Xlog:gc*`.
+- CMS flags (`-XX:+UseConcMarkSweepGC`), `-XX:PermSize`, `-XX:+PrintGCDetails` are gone: newer JVMs fail or warn at startup. Modern GC logging uses `-Xlog:gc*`. `-XX:+ZGenerational` is also redundant since JDK 24.
 - Setting `-Xmn`, `SurvivorRatio` or `NewRatio` for G1 usually hurts: G1 sizes young itself to meet `MaxGCPauseMillis`, and pinning it removes G1's main lever for keeping pauses short.
 :::
 ::::
-
-## 5. The six kinds of OutOfMemoryError
-
-**Key idea:** the text after the colon tells you which area ran out; read it before anything else.
-
-| Message | Usual causes | Direction |
-| --- | --- | --- |
-| `Java heap space` | Leaks, loading too much, heap too small | Heap dump, fix the code |
-| `GC overhead limit exceeded` | GC took >98% of the time, reclaimed <2% of heap (Parallel GC only) | Same as above |
-| `Metaspace` | Dynamic class generation, ClassLoader leaks on redeploy | `VM.classloader_stats` |
-| `Cannot reserve N bytes of direct buffer memory` | Netty, NIO holding direct buffers | `-XX:MaxDirectMemorySize` |
-| `unable to create native thread` | Unbounded thread pools, `ulimit -u` | Bound pools, virtual threads |
-| `Requested array size exceeds VM limit` | Arrays near `Integer.MAX_VALUE` elements | Fix the size calculation |
-
-Four kinds reproduced on JDK 21 (`Oom` is in Exercise 1; `Overhead` is just an endless `map.put(i, "v" + i)` loop):
-
-```text
-$ java -Xmx64m -XX:+HeapDumpOnOutOfMemoryError Oom heap
-java.lang.OutOfMemoryError: Java heap space
-Dumping heap to java_pid4182.hprof ...
-$ java -XX:MaxDirectMemorySize=32m Oom direct
-java.lang.OutOfMemoryError: Cannot reserve 1048576 bytes of direct buffer memory (allocated: 33554432, limit: 33554432)
-$ java -XX:MaxMetaspaceSize=24m Oom meta
-java.lang.OutOfMemoryError: Metaspace
-$ java -Xmx32m -XX:+UseParallelGC Overhead
-java.lang.OutOfMemoryError: GC overhead limit exceeded
-```
-
-:::pitfall[A pod that was `OOMKilled` did not throw `OutOfMemoryError`]{level=senior}
-`OOMKilled` (exit code 137) is the kernel killing the process because **total RSS** exceeded the memory limit: no stack trace, no heap dump. If the heap looks fine, heap + metaspace + thread stacks + direct buffers + code cache exceeded the limit.
-:::
 
 ::::deep[Each OOM in detail, and handling OOMKilled]
 | Message | Area | Usual causes | Direction |
 | --- | --- | --- | --- |
 | `Java heap space` | heap | leaks (unbounded caches, listeners, ThreadLocals); loading too much (unpaginated queries, `readAllBytes` on big files); heap too small | heap dump, fix the code; only grow the heap if the live set really is large |
-| `GC overhead limit exceeded` | heap | GC took >98% of the time and reclaimed <2% of the heap. Only Parallel GC throws this; G1 on JDK 21 and 25 throws `Java heap space` directly | same as above |
+| `GC overhead limit exceeded` | heap | GC took >98% of the time and reclaimed <2% of the heap. For years only Parallel GC threw this; G1 on JDK 21 throws `Java heap space` directly (re-run on 21.0.13). G1 gained the limit in JDK 26 (JDK-8212084), backported to the 25.0.3 update | same as above |
 | `Metaspace` | metaspace | unbounded dynamic class generation (proxies, scripts), ClassLoader leaks on redeploy | `VM.classloader_stats`, find the retained loader |
 | `Cannot reserve N bytes of direct buffer memory` | native memory | Netty, NIO, Kafka/gRPC clients holding direct buffers; limited to `-Xmx` by default | `-XX:MaxDirectMemorySize`, check buffers are returned to their pool |
 | `unable to create native thread` | OS | too many threads (unbounded pools), `ulimit -u` or the container's `pids.max` | bound pools, virtual threads for blocking I/O, check limits |
@@ -297,42 +279,16 @@ java.lang.OutOfMemoryError: GC overhead limit exceeded
 
 `OutOfMemoryError` is the JVM reporting that an area it manages ran out; there's a stack trace and a heap dump. `OOMKilled` (exit code 137) is the kernel killing the process because **total RSS** exceeded the container's memory limit; no stack trace, no heap dump, the log just stops.
 
-`OOMKilled` while the heap looks fine means heap + metaspace + thread stacks + direct buffers + code cache exceeded the limit. Fix: lower `MaxRAMPercentage` (75% is usually reasonable), cap direct memory and thread counts, and turn on Native Memory Tracking to see which area is large. Details and experiments in [virtual memory and the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm).
-::::
-
-## 6. Finding a memory leak in production
-
-**Key idea:** confirm with numbers, take a heap dump, open it in Eclipse MAT, look at retained size, then follow the path to GC roots to see who holds on.
-
-1. **Confirm**: heap after each GC rises over hours under constant load; if it drops back, it's not a leak.
-2. **Quick look**: `jcmd <pid> GC.class_histogram | head -20` twice, minutes apart; classes with growing counts are suspects.
-3. **Heap dump**: `jcmd <pid> GC.heap_dump /dumps/app.hprof`, or the file left by `HeapDumpOnOutOfMemoryError`.
-4. **Analyze**: MAT → Dominator Tree by **retained size** → Path to GC Roots, e.g. `static CACHE → HashMap → 2 million entries`.
-5. **Fix and prove it**: Caffeine with `maximumSize`, TTL; `remove()` ThreadLocals in `finally`; soak test until old-after-GC stays flat.
-
-A heap dump **contains real data** (tokens, passwords): encrypt it, delete it when done.
-
-::::deep[Each step in detail, and the price of a heap dump]
-1. **Confirm**: heap after each GC rises over hours under constant load (dashboard or GC log). High heap usage that drops back after GC is not a leak.
-2. **Quick look without stopping the app**: `jcmd <pid> GC.class_histogram | head -20` twice, a few minutes apart; classes whose instance counts grow are suspects.
-3. **Heap dump**: `jcmd <pid> GC.heap_dump /dumps/app.hprof` (pauses the app for seconds to tens of seconds depending on heap; with several replicas, take it from one removed from the load balancer). Or use the file left by `HeapDumpOnOutOfMemoryError`.
-4. **Analyze**: MAT → Leak Suspects and Dominator Tree. **Shallow size** is the object alone; **retained size** is what would be freed if it went away, which is what matters. Pick the biggest object → Path to GC Roots (excluding weak/soft refs) to see the chain holding it, for example `static CACHE → HashMap → 2 million entries`.
-5. **Fix and prove it**: bound the cache (Caffeine with `maximumSize`, TTL), remove listeners, `remove()` ThreadLocals in `finally`; run a soak test for a few hours and check old-after-GC stays flat.
-
-:::tradeoff[Heap dumps in production: valuable data at a price]{level=senior}
-- **Gain**: hard evidence of who holds memory, which logs and metrics can't give you.
-- **Cost**: the JVM pauses while writing (an 8 GB heap can take tens of seconds), the file is as big as the used heap, and it **contains real data**: tokens, passwords, personal information. Treat dumps as sensitive data (encrypt, delete when done, never paste in chat).
-- Lighter alternatives: `GC.class_histogram` (seconds), Java Flight Recorder always on at ~1% overhead (`jcmd <pid> JFR.start`), whose Old Object Sample events help with leaks.
+:::pitfall[A pod that was `OOMKilled` did not throw `OutOfMemoryError`]{level=senior}
+`OOMKilled` (exit code 137) is the kernel killing the process because **total RSS** exceeded the memory limit: no stack trace, no heap dump. If the heap looks fine, heap + metaspace + thread stacks + direct buffers + code cache exceeded the limit.
 :::
+
+Fix: lower `MaxRAMPercentage` (75% is usually reasonable), cap direct memory and thread counts, and turn on Native Memory Tracking to see which area is large. Details and experiments in [virtual memory and the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm).
 ::::
 
-## Exercises
+::::deep[Experiment: produce three kinds of OOM and read the heap dump]
+The program takes `heap`, `direct` or `meta` and triggers exactly that kind of `OutOfMemoryError` when run with small limits (`-Xmx64m`, `-XX:MaxDirectMemorySize=32m`, `-XX:MaxMetaspaceSize=24m`). For `heap`, enable the heap dump and find the object with the largest retained size.
 
-### Exercise 1: produce three kinds of OOM and read them
-
-**Task:** write a program that takes `heap`, `direct` or `meta` and triggers exactly that kind of `OutOfMemoryError`, running with small limits (`-Xmx64m`, `-XX:MaxDirectMemorySize=32m`, `-XX:MaxMetaspaceSize=24m`). For `heap`, enable the heap dump and say which object has the largest retained size in it.
-
-::::deep[Solution to Exercise 1]
 ```java
 import java.nio.ByteBuffer;
 import java.util.*;
@@ -368,7 +324,7 @@ public class Oom {
 }
 ```
 
-Output (JDK 21):
+Output on JDK 21 (`Overhead` is just an endless `map.put(i, "v" + i)` loop):
 
 ```text
 $ java -Xmx64m -XX:+HeapDumpOnOutOfMemoryError Oom heap
@@ -378,16 +334,16 @@ $ java -XX:MaxDirectMemorySize=32m Oom direct
 java.lang.OutOfMemoryError: Cannot reserve 1048576 bytes of direct buffer memory (allocated: 33554432, limit: 33554432)
 $ java -XX:MaxMetaspaceSize=24m Oom meta
 java.lang.OutOfMemoryError: Metaspace
+$ java -Xmx32m -XX:+UseParallelGC Overhead
+java.lang.OutOfMemoryError: GC overhead limit exceeded
 ```
 
 In the dump (about 35 MB), the Dominator Tree shows `Oom.CACHE` (a `HashMap`) retaining nearly the whole heap; the Path to GC Roots goes through the `Oom` class because `CACHE` is a `static` field. The `meta` case shows why holding a reference to a loader (or a class it loaded) means metaspace is never reclaimed.
 ::::
 
-### Exercise 2: compare pauses of four collectors
+::::deep[Experiment: compare pauses of four collectors]
+Run with `-Xms512m -Xmx512m` and each of `-XX:+UseSerialGC`, `ParallelGC`, `G1GC`, `ZGC`, three times each, with `-Xlog:gc`.
 
-**Task:** write a program that keeps about 120 MB of live data and keeps creating garbage; measure the longest stall the application thread sees. Run it with `-Xms512m -Xmx512m` and each of `-XX:+UseSerialGC`, `ParallelGC`, `G1GC`, `ZGC`, three times each, with `-Xlog:gc`. Explain why your results may differ from the table in section 3.
-
-::::deep[Solution to Exercise 2]
 ```java
 public class Churn {
     public static void main(String[] args) {
@@ -425,24 +381,108 @@ A ZGC log sample (JDK 25) shows pauses in microseconds:
 [0.031s][info][gc,phases] GC(0) Y: Pause Relocate Start 0.006ms
 ```
 
-Why numbers vary:
+Why your numbers may differ:
 
 - Core count: ZGC and G1 need idle cores for concurrent marking.
 - JDK version: ZGC on JDK 21 isn't generational by default.
 - The JIT may eliminate the `garbage` allocation through escape analysis (hence the write to `garbage[0]`).
 - A timing loop is no substitute for JMH or a real load test.
+::::
 
-The takeaway: pauses of stop-and-copy collectors grow with live data, ZGC's barely do; throughput must be measured on the real workload.
+::::deep[Each leak-hunting step in detail, and the price of a heap dump]
+1. **Confirm**: heap after each GC rises over hours under constant load (dashboard or GC log). High heap usage that drops back after GC is not a leak.
+2. **Quick look without stopping the app**: `jcmd <pid> GC.class_histogram | head -20` twice, a few minutes apart; classes whose instance counts grow are suspects.
+3. **Heap dump**: `jcmd <pid> GC.heap_dump /dumps/app.hprof` (pauses the app for seconds to tens of seconds depending on heap; with several replicas, take it from one removed from the load balancer). Or use the file left by `HeapDumpOnOutOfMemoryError`.
+4. **Analyze**: MAT → Leak Suspects and Dominator Tree. **Shallow size** is the object alone; **retained size** is what would be freed if it went away, which is what matters. Pick the biggest object → Path to GC Roots (excluding weak/soft refs) to see the chain holding it, for example `static CACHE → HashMap → 2 million entries`.
+5. **Fix and prove it**: bound the cache (Caffeine with `maximumSize`, TTL), remove listeners, `remove()` ThreadLocals in `finally`; run a soak test for a few hours and check old-after-GC stays flat.
+
+:::tradeoff[Heap dumps in production: valuable data at a price]{level=senior}
+- **Gain**: hard evidence of who holds memory, which logs and metrics can't give you.
+- **Cost**: the JVM pauses while writing (an 8 GB heap can take tens of seconds), the file is as big as the used heap, and it **contains real data**: tokens, passwords, personal information. Treat dumps as sensitive data (encrypt, delete when done, never paste in chat).
+- Lighter alternatives: `GC.class_histogram` (seconds), Java Flight Recorder always on at ~1% overhead (`jcmd <pid> JFR.start`), whose Old Object Sample events help with leaks.
+:::
+::::
+
+## 5. Working with AI
+
+**Key idea:** AI reads GC logs quickly but often proposes JVM flags copied from old blog posts; check every flag against your JDK version and the pod's memory limit.
+
+**Hand to AI:** summarise a GC log into a pause table per hour, compare two `GC.class_histogram` runs, write a soak test, translate old flags to `-Xlog`.
+
+**Check yourself in AI-written code:**
+
+- [ ] No removed or redundant flags: `UseConcMarkSweepGC`, `PermSize`, `PrintGCDetails`, `ZGenerational`.
+- [ ] Heap plus off-heap memory stays below the pod limit; use `MaxRAMPercentage` (~75%).
+- [ ] No `-Xmn` or `NewRatio` with G1.
+- [ ] `HeapDumpOnOutOfMemoryError` with `HeapDumpPath` on a writable volume, plus `ExitOnOutOfMemoryError`.
+- [ ] A collector change comes with before/after numbers (p99, CPU, throughput).
+- [ ] Leak fixes have a size bound or TTL; `ThreadLocal.remove()` sits in `finally`.
+
+**Sample prompt:**
+
+```text
+Here is a 6-hour GC log from a Spring Boot service (JDK 25, G1, pod limit 2 GiB) and two GC.class_histogram runs 10 minutes apart.
+1. Build an hourly table: p99 pause, max pause, heap after GC for mixed/full collections.
+2. Does heap after GC grow steadily? If so, which class in the histogram grows with it.
+3. List leak hypotheses ranked by evidence; point out which numbers rule each one out.
+Don't propose new JVM flags until I agree with the diagnosis.
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** practise judgment: review AI-written config, choose a collector, read a memory incident.
+
+### Exercise 1: Review a JVM config proposed by AI
+
+Pod limit 2 GiB, JDK 25. AI wrote the flags below, described as "tuned for a 2 GiB container, low pauses, heap dump included". Find the mistakes and fix them.
+
+```bash
+java -Xms2g -Xmx2g -XX:+UseG1GC -Xmn512m -XX:MaxGCPauseMillis=50 \
+     -XX:+ZGenerational -XX:+PrintGCDetails \
+     -XX:+HeapDumpOnOutOfMemoryError -jar app.jar
+```
+
+::::deep[Solution to Exercise 1]
+- `-Xmx2g` equals the limit: heap plus metaspace, thread stacks, direct buffers and code cache exceed 2 GiB, and the pod is `OOMKilled` with no heap dump. Use `-XX:MaxRAMPercentage=75`.
+- `-Xmn512m` with G1 disables young resizing, so `MaxGCPauseMillis=50` can't be met; drop `-Xmn` and set the pause target from the real SLO (the 200 ms default is usually enough).
+- `-XX:+ZGenerational` is redundant (this is G1, and the flag is obsolete since JDK 24); `-XX:+PrintGCDetails` is gone, use `-Xlog:gc*:file=...`.
+- No `HeapDumpPath` on a writable volume: the dump goes to the working directory, usually the container's ephemeral filesystem, and disappears on restart. `-XX:+ExitOnOutOfMemoryError` is missing.
+- Prove it: load test with a 2 GiB limit, compare RSS (`kubectl top pod`) against the limit and p99 pauses in the GC log before and after.
+::::
+
+### Exercise 2: G1 or ZGC
+
+Payment gateway: 24 GB heap, p99 SLO < 50 ms, CPU at 45% on 8 cores; G1 mixed pauses of 60–90 ms line up with the p99 spikes. AI offers two options: (A) keep G1 and lower `MaxGCPauseMillis` to 30; (B) switch to ZGC. Choose, explain, and say what would change your choice.
+
+::::deep[Solution to Exercise 2]
+- Choose **ZGC**: G1 pauses grow with the live data in the chosen regions; lowering the target only makes G1 collect less each time, so GCs get more frequent, throughput drops, and with 24 GB of live data staying under 30 ms is still hard. ZGC keeps pauses under 1 ms almost regardless of heap size, and ~55% CPU is free for concurrent GC.
+- Prove it with a load test: compare p99, CPU, throughput and `Allocation Stall` in the ZGC log.
+- The choice changes when CPU is already at 85–90% (ZGC competes with the app), the machine has few cores, or the goal is batch throughput (then Parallel). If the pauses come from a leak or premature promotion, fix the code before switching collectors.
+::::
+
+### Exercise 3: Read an incident
+
+After deploying a build with an "in-memory exchange-rate cache": old after GC grows from 500 MB to 1.6 GB in 5 hours under steady load; the G1 log shows `Pause Full` every 3 minutes; `java.util.HashMap$Node` in the histogram grows from 1.2 to 1.9 million in 10 minutes. Diagnose, say what you do in the next 15 minutes, and how you fix the root cause.
+
+::::deep[Solution to Exercise 3]
+- Diagnosis: a **memory leak** (heap after GC grows steadily under steady load, Full GCs get more frequent); the suspect is the new cache's unbounded map.
+- Next 15 minutes: take a heap dump from an instance removed from the load balancer (`jcmd <pid> GC.heap_dump`), then roll back or restart to save traffic. Don't raise `-Xmx`: it only delays the crash.
+- Root cause: MAT → Dominator Tree by retained size → Path to GC Roots to confirm the cache's `static` map holds the entries. Replace it with Caffeine with `maximumSize` and a TTL, add a soak test of a few hours to check old after GC stays flat, and alert when old after GC passes 70% of the heap.
 ::::
 
 ## Remember
 
 - [ ] Garbage has no path from a GC root; a leak is a reference you no longer need.
-- [ ] Objects go Eden → Survivor → Old; medium-lived objects fill old.
 - [ ] G1 by default; ZGC when pauses show in p99 and CPU is spare; choose with a load test.
 - [ ] Heap **after GC** rising for hours is the leak signal.
 - [ ] Read the text after the OOM colon; `OOMKilled` is the kernel, not the JVM.
-- [ ] Run with `-XX:+HeapDumpOnOutOfMemoryError`, read it in MAT by retained size.
+- [ ] Read heap dumps in MAT by retained size.
+- [ ] Review AI-proposed JVM flags against the JDK version, the memory limit and before/after numbers.
+
+## References
+
+- OpenJDK: [JEP 490](https://openjdk.org/jeps/490), [JEP 519](https://openjdk.org/jeps/519), [JEP 521](https://openjdk.org/jeps/521), [JEP 522](https://openjdk.org/jeps/522), [JEP 523](https://openjdk.org/jeps/523), [JEP 534](https://openjdk.org/jeps/534)
+- [JDK-8212084: G1 implement UseGCOverheadLimit](https://bugs.openjdk.org/browse/JDK-8212084)
 
 ## Useful phrases for interviews
 
@@ -455,6 +495,3 @@ The takeaway: pauses of stop-and-copy collectors grow with live data, ZGC's bare
 - "I always run with **HeapDumpOnOutOfMemoryError and ExitOnOutOfMemoryError** in production."
 - "In MAT I sort the dominator tree by **retained size** and follow the **path to GC roots**."
 
----
-
-Self-compiled notes from official documentation and hands-on practice.

@@ -46,6 +46,6 @@ So với trả `boolean` + nhiều field nullable hay ném exception cho kết q
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
 - Ghi điểm: so sánh với Visitor pattern, switch exhaustive thay thế được mà ít boilerplate hơn.
-- Nối tiếp: "Jackson serialize sealed hierarchy thế nào?" → `@JsonTypeInfo` + `@JsonSubTypes` (Jackson 2.12+ tự nhận `permits`).
+- Nối tiếp: "Jackson serialize sealed hierarchy thế nào?" → `@JsonTypeInfo` + `@JsonSubTypes` ở Jackson 2 (chưa tự đọc `permits`); Jackson 3 (Spring Boot 4) tự lấy kiểu con từ `permits` nhưng vẫn cần `@JsonTypeInfo` và nên đặt `@JsonTypeName` cố định.
 - Lưu ý binary compatibility: thêm biến thể mới với client đã biên dịch sẽ ném `MatchException` lúc runtime.
 - **Hiểu lầm thường gặp:** sealed chỉ để "bảo mật" kế thừa. Giá trị chính là cho compiler kiểm tra exhaustive.

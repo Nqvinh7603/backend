@@ -372,7 +372,7 @@ Chuỗi `if/switch` theo "loại" dài mãi: chuyển sang **đa hình** ([OOP](
 ::::deep[Phiên bản, sealed type và nhãn case]
 - Ở Java 12–13 switch expression mới là bản preview, nên tài liệu ghi "từ Java 12" là chưa chính xác.
 - Sealed type: kiểu chỉ cho phép một danh sách lớp con cố định.
-- Ghép pattern switch với sealed interface và record pattern (không cần `default`, thêm kiểu con là lỗi biên dịch ở mọi chỗ chưa xử lý) có ở [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
+- Ghép pattern switch với sealed interface và record pattern (không cần `default`, thêm kiểu con là lỗi biên dịch ở mọi chỗ chưa xử lý) có ở [bài Java 17, 21 và 25](/posts/java-17-21-record-sealed-pattern-matching).
 - Nhãn `case` phải là hằng số lúc biên dịch.
 - Đôi khi "var" bị liệt kê trong danh sách kiểu, nhưng `var` không phải kiểu: nó chỉ là biến có kiểu được suy ra từ một trong các kiểu trên.
 ::::

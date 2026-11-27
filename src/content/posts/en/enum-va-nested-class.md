@@ -384,7 +384,7 @@ static String describe(Payment p) {
 | Instances | Singletons, same fields | Many instances, own data |
 | You get | `values()`, `EnumSet`/`EnumMap`, DB/JSON as one string | Exhaustive switch; DB/JSON needs a discriminator, `@JsonTypeInfo` |
 
-They combine: a sealed hierarchy can have enum-typed fields. A longer example is in the [Java 17 and 21 post](/en/posts/java-17-21-record-sealed-pattern-matching).
+They combine: a sealed hierarchy can have enum-typed fields. A longer example is in the [Java 17, 21 and 25 post](/en/posts/java-17-21-record-sealed-pattern-matching).
 ## Exercises
 
 ### 1. Parsing an order status safely

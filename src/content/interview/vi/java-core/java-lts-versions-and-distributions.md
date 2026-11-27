@@ -10,7 +10,7 @@ related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, java-sw
 
 ## Trả lời ngắn
 
-Java ra bản mới mỗi 6 tháng; cứ 2 năm một bản là LTS (8, 11, 17, 21, 25) được vá bảo mật nhiều năm, còn bản thường chỉ được hỗ trợ tới bản kế tiếp. Dự án mới nên chọn LTS mới nhất mà framework hỗ trợ ổn định, hiện là Java 25 hoặc 21 (Spring Boot 3 và 4 đều yêu cầu tối thiểu Java 17). OpenJDK là mã nguồn chung; Temurin (Eclipse Adoptium), Corretto (Amazon), Zulu, Oracle JDK đều là bản build từ đó, khác nhau chủ yếu ở giấy phép, thời gian vá và hỗ trợ thương mại.
+Java ra bản mới mỗi 6 tháng; cứ 2 năm một bản là LTS (8, 11, 17, 21, 25) được vá bảo mật nhiều năm, còn bản thường chỉ được hỗ trợ tới bản kế tiếp. Dự án mới nên chọn LTS mới nhất mà framework hỗ trợ ổn định, hiện là Java 25 (hoặc 21 nếu thư viện chưa theo kịp); Spring Boot 3 và 4 đều yêu cầu tối thiểu Java 17, và dòng 3.x đã hết hỗ trợ OSS từ 6/2026. OpenJDK là mã nguồn chung; Temurin (Eclipse Adoptium), Corretto (Amazon), Zulu, Oracle JDK đều là bản build từ đó, khác nhau chủ yếu ở giấy phép, thời gian vá và hỗ trợ thương mại.
 
 ## Giải thích sâu
 
@@ -41,5 +41,5 @@ Oracle JDK từ 17 có giấy phép NFTC miễn phí trong thời gian giới h�
 
 - Ý Senior: lý do nâng cấp không chỉ là tính năng mà là hết hạn vá bảo mật, hiệu năng GC tốt hơn, image container nhỏ hơn.
 - Dùng `jdeps --jdk-internals` để tìm chỗ phụ thuộc API nội bộ trước khi nâng.
-- Ghim bản JDK trong CI và Dockerfile (ví dụ `eclipse-temurin:25-jre`) để môi trường nhất quán.
+- Ghim bản JDK trong CI và Dockerfile (ví dụ `eclipse-temurin:21-jre`) để môi trường nhất quán.
 - **Hiểu lầm thường gặp:** "OpenJDK kém ổn định hơn Oracle JDK". Từ Java 11 hai bên gần như cùng mã nguồn.

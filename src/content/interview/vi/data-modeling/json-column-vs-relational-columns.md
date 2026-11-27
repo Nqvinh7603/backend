@@ -23,6 +23,7 @@ CREATE INDEX ON product ((attrs->>'brand'));
 CREATE INDEX ON product USING gin (attrs jsonb_path_ops);
 SELECT * FROM product WHERE attrs @> '{"color":"red"}';
 -- thành điều kiện chính: cột sinh (MySQL 8 cũng có)
+-- PostgreSQL 18 mặc định VIRTUAL, không index được: ghi rõ STORED
 ALTER TABLE product ADD COLUMN brand text
   GENERATED ALWAYS AS (attrs->>'brand') STORED;
 ```
