@@ -1,6 +1,6 @@
 ---
-title: "Databases: tables, data types, primary keys and basic SQL"
-description: "Why a database beats plain files, what a DBMS does, tables, data types, primary keys, the SQL command groups, NULL, and how to change a schema safely once a table is big."
+title: "Databases: choosing data types, primary keys, NULL and schema changes before the table gets big"
+description: "Why an INT id, FLOAT money, utf8 strings or a UUID v4 primary key, picked in five minutes, cost a whole night to fix once the table has billions of rows. Data types, primary keys, NULL, the SQL command groups and safe schema changes on MySQL 8.4 and PostgreSQL, plus how to review AI-written migrations."
 date: 2026-11-17
 area: database
 level: junior
@@ -11,34 +11,22 @@ tags: [primary-key, data-types, null-handling, ddl, schema-migration, utf8mb4]
 
 > **Databases** series: **1. Tables and basic SQL** · [2. ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by) · [3. Normalization](/en/posts/database-phan-2) · [4. Library exercise](/en/posts/database-bai-tap-thu-vien) · [5. Indexes and query performance](/en/posts/database-phan-3) · [6. Transactions and locking](/en/posts/transaction-isolation-locking)
 
-The first post in the Databases series: a single table, from data types and primary keys to basic SQL and the NULL trap, ending with schema changes on a hundred-million-row table. Examples use **MySQL 8** (InnoDB), with notes where PostgreSQL differs; the next post ([ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by)) connects several tables.
-
 :::summary
-- Files have no transactions, constraints or concurrency control; a DBMS handles all of that.
-- Money in `DECIMAL`, big-table ids in `BIGINT` from day one, strings in `utf8mb4`.
-- InnoDB: the primary key is the clustered index, so keep it short and increasing (avoid UUID v4).
-- NULL means "unknown": `= NULL` is never true, `NOT IN` with a NULL returns nothing.
-- `AVG`/`COUNT(col)` skip NULLs; `LIMIT` without `ORDER BY` shifts pages.
-- `ALTER TABLE` runs INSTANT, INPLACE or COPY; always state the `ALGORITHM`.
-- An "online" `ALTER` still freezes the table if a long transaction holds a metadata lock.
-
-**Picture it:** a database is a warehouse with a storekeeper: everyone goes through one ledger, with rules and a lock on the door, instead of each person scribbling on their own sheet of paper.
-:::
-
-**At a glance:**
-
 ```mermaid
-flowchart TD
-  F[File] -->|"no transactions, constraints, concurrency"| DB[DBMS]
-  DB --> TY[Pick types]
-  TY --> T1["Money: DECIMAL"]
-  TY --> T2["Id: BIGINT"]
-  TY --> T3["Strings: utf8mb4"]
-  DB --> PK["Clustered PK: short, increasing"]
-  DB --> N["NULL = unknown"]
-  DB --> AL["ALTER: INSTANT / INPLACE / COPY"]
-  AL -.->|trap| ML["Long transaction holds metadata lock"]
+flowchart LR
+  A["CREATE TABLE: types, keys, NULL"] --> B["5 years: 2 billion rows"]
+  B --> C["Changing a type = copying the whole table"]
+  A --> D["Right from the start: ALTER only touches metadata"]
 ```
+
+- A column type is a promise that's hard to change: money `DECIMAL`, ids `BIGINT`, strings `utf8mb4`, timestamps in UTC.
+- InnoDB: the primary key is the clustered index, so keep it short and increasing; if you need a UUID, use v7, not v4.
+- NULL means "unknown": `= NULL` is never true, and `<>` and `NOT IN` silently drop NULL rows.
+- `ALTER TABLE` runs as INSTANT, INPLACE or COPY; state the `ALGORITHM`, and remember a long transaction holding a metadata lock still freezes the table.
+- Renaming or splitting a column during a rolling deploy: expand/contract through Flyway or Liquibase, never `ddl-auto=update`.
+
+**Read on if:** you are about to review an AI-written migration, or choose the id type for a table that will grow.
+:::
 
 ::::sheet
 ### Why not store data in files
@@ -107,8 +95,32 @@ flowchart TD
 - `LIMIT` without `ORDER BY`: undefined order, shifting pages.
 ::::
 
-## 1. Why plain files are not enough
+## 1. The real problem
 
+A shop has run for 5 years with `orders.id INT`. On a sale night the id hits 2,147,483,647 and every new INSERT fails with a duplicate key. Moving to `BIGINT` means copying a 300 GB table, blocking writes for hours.
+
+## 2. Why a wrong choice at CREATE TABLE is so expensive to fix
+
+**Key idea:** types and keys decide how the data sits on disk; changing them rewrites every row and every index.
+
+```mermaid
+flowchart LR
+  D["Day 1: CREATE TABLE, 0 rows"] --> G["Year 5: 2 billion rows, 6 indexes"]
+  G --> X["ALTER to change the type: COPY the whole table, writes blocked"]
+```
+
+Not just MySQL: PostgreSQL rewrites the whole table to turn `int` into `bigint`, and a Java `int` or Go `int32` overflows at the same 2^31 − 1.
+
+| Wrong choice | Symptom | Root cause |
+| --- | --- | --- |
+| `id INT` | INSERT fails at 2,147,483,647 | a signed `INT` is only 4 bytes |
+| Money as `FLOAT`/`DOUBLE` | reconciliation off by a few cents | 0.1 + 0.2 ≠ 0.3 in binary |
+| Charset `utf8` | emoji fail with `Incorrect string value` | MySQL's `utf8` is `utf8mb3`, 3 bytes per character |
+| `ai_ci` collation for discount codes | two different codes treated as duplicates | ignores case and accents |
+| UUID v4 primary key | INSERTs slow down, indexes bloat | writes land at random places in the B+tree |
+| Nullable column | `<>`, `NOT IN` lose rows | comparing with NULL yields UNKNOWN |
+
+::::deep[Foundations: why not files, what a DBMS is, a short history]
 **Key idea:** above all, files have no transactions: crash halfway through writing two files and you're left with half new, half old data.
 
 | Problem | Example |
@@ -121,31 +133,28 @@ flowchart TD
 
 A database gives you ACID ([transactions post](/en/posts/transaction-isolation-locking)) so that can't happen.
 
-::::deep[Concrete examples for each file problem]
+**Concrete examples for each file problem**
+
 - Redundancy: the customer's address is copied into the orders, invoices and shipping files; update one and they disagree.
 - Access: "Every order over 1M in March" means writing code to read and filter every line.
 - Security: you can't "show the name but hide the salary".
 - Concurrency: two processes write the same file and one overwrites the other's lines.
-::::
 
-## 2. Data, database, DBMS
+**Data, database, DBMS**
 
 **Key idea:** *MySQL is a DBMS; `shop_db` is a database running on it*; in an interview, be precise.
 
 Data is raw information; a database is data organized in a model; a DBMS is the software that manages it.
 
-::::deep[What a DBMS does]
 - Models: tables, JSON documents, key-value pairs, graphs... MySQL uses tables, MongoDB uses JSON/BSON documents.
 - A DBMS (Database Management System) defines the model, provides a query language (SQL for relational systems), and handles permissions, concurrency, backup/recovery, and logging so it survives crashes.
 - Examples: MySQL, PostgreSQL, SQL Server, Oracle (relational); MongoDB (document); Redis (key-value).
 - People say "database" when they mean the DBMS.
-::::
 
-### A short history
+**A short history**
 
 The date to remember: 1970, when Ted Codd at IBM published the relational model, the foundation of SQL.
 
-::::deep[Timeline from clay tablets to NoSQL]
 | Year | Event |
 | --- | --- |
 | ~3000 BC | People recorded things like medical prescriptions on clay and stone tablets: the first "database" in the broadest sense. |
@@ -157,20 +166,51 @@ The date to remember: 1970, when Ted Codd at IBM published the relational model,
 | 1998 | Carlo Strozzi coins "NoSQL" (originally for a relational database that didn't use SQL; the "non-relational" meaning caught on around 2009). |
 ::::
 
-## 3. How data is stored
+## 3. Mental model
 
-**Key idea:** each column has a fixed type and each row a primary key; pick the wrong type or key early and fixing it later is expensive.
+**Key idea:** each column is a promise about its domain, its maximum growth and how it compares. Promise tightly from the start (`NOT NULL`, `CHECK`, a wide enough type): loosening is cheaper than tightening.
 
-### 3.1. Tables, rows, columns
+| Choice | Use when | Don't use when |
+| --- | --- | --- |
+| `BIGINT` for ids | the table may grow large, or you're unsure | a small lookup table (`SMALLINT`) |
+| `DECIMAL(p, s)` | money, quantities that must be exact | measurements that tolerate error (`DOUBLE`) |
+| Surrogate PK + `UNIQUE` natural key | most business tables | an N–M join table (composite PK of two foreign keys) |
+| UUID v7 or ULID, `BINARY(16)` | ids generated in many places, or exposed in URLs | one database, internal ids |
+| Allowing NULL | "unknown" really differs from "none" | a sensible default exists: `NOT NULL DEFAULT` |
 
+## 4. In SQL: MySQL 8.4 and PostgreSQL
+
+**Key idea:** the same table for two DBMSs; they differ in id generation, time types and charset.
+
+```sql
+-- MySQL 8.4 LTS, InnoDB (session time_zone = '+00:00' to store UTC)
+CREATE TABLE orders (
+  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+  public_id  BINARY(16)    NOT NULL UNIQUE,      -- UUID v7 generated by the app
+  total      DECIMAL(12,2) NOT NULL CHECK (total >= 0),
+  status     VARCHAR(20)   NOT NULL DEFAULT 'NEW',
+  created_at DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+) DEFAULT CHARSET = utf8mb4;
+
+-- PostgreSQL 18 or later
+CREATE TABLE orders (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,  -- instead of SERIAL
+  public_id  uuid          NOT NULL UNIQUE DEFAULT uuidv7(),
+  total      numeric(12,2) NOT NULL CHECK (total >= 0),
+  status     text          NOT NULL DEFAULT 'NEW',
+  created_at timestamptz   NOT NULL DEFAULT now()
+);
+```
+
+PostgreSQL uses a standard SQL identity column instead of `SERIAL`; `GENERATED ALWAYS` rejects hand-written ids unless the INSERT says `OVERRIDING SYSTEM VALUE`.
+
+Other stacks: JPA `@GeneratedValue(strategy = IDENTITY)` disables batch inserts, so on PostgreSQL prefer `SEQUENCE`; Node `pg` returns `numeric` as a string.
+
+::::deep[Tables, MySQL data types and two string traps]
 A table looks like an Excel sheet, but the DBMS enforces column types and gives you constraints (NOT NULL, UNIQUE, CHECK, FOREIGN KEY), indexes and transactions.
 
-::::deep[Table, column, row terminology]
 - **Table**: a collection of related data. **Column**: an attribute with a name and a type. **Row** (record): one entry.
 - Constraints are rules the DBMS checks for you. A relational database is, at heart, a set of tables linked to each other.
-::::
-
-### 3.2. Common data types (MySQL)
 
 | Group | Types | Notes |
 | --- | --- | --- |
@@ -188,7 +228,6 @@ JPA ([ORM and JPA](/en/posts/orm-va-jpa)): `BigDecimal` defaults to `DECIMAL(38,
 `utf8` stores only 3 bytes per character, so emoji fail: always use `utf8mb4`. The collation `utf8mb4_0900_ai_ci` treats `e`, `E`, `ê` as equal: put `utf8mb4_bin` on token and hash columns.
 :::
 
-::::deep[Data types: MySQL and PostgreSQL details, string traps]
 - Migrating `INT` to `BIGINT` on a 100M-row table is painful. `FLOAT`/`DOUBLE` have binary rounding errors. `VARCHAR` is variable-length. `TIMESTAMP` is converted to the session time zone. PostgreSQL has a real `boolean`.
 - PostgreSQL differences worth knowing: `timestamptz`, `uuid`, `jsonb`, arrays, and `TEXT` is no slower than `VARCHAR`.
 - `utf8` is an alias for `utf8mb3`, so no emoji or some rare CJK characters (which need 4 bytes). Strict mode fails the insert with `Incorrect string value`; without it the string is truncated. Use `utf8mb4` (the default since MySQL 8.0) for the database, tables, columns and the JDBC connection; changing a big table's charset later means copying the whole table.
@@ -222,8 +261,7 @@ A widely shared table shows names like `integer`, `long`, `big_decimal`, `yes_no
 :::
 ::::
 
-### 3.3. Primary key
-
+::::deep[Primary keys: natural or surrogate, UUIDs, PostgreSQL identity]
 A primary key is unique, never NULL, and points at exactly one row: two identical `("Trang", 25)` rows can still be told apart.
 
 ```sql
@@ -240,16 +278,15 @@ CREATE TABLE person (
 | UUID | UUID v7 or ULID (time-ordered), stored as `BINARY(16)`; avoid UUID v4 |
 | String PK `id VARCHAR(50)` | Avoid: every InnoDB secondary index stores a copy of the PK and bloats |
 
-::::deep[Why UUID v4 and natural keys make bad PKs]
+
 - A natural key has business meaning but tends to be "immutable until it isn't" (users change their email). A surrogate key has no meaning.
 - **In InnoDB the primary key *is* the clustered index**: the whole row lives in the leaves of a B+tree ordered by the PK. A random UUID v4 makes inserts land anywhere in the tree, causing page splits and fragmentation. More in the [indexes post](/en/posts/database-phan-3).
+- PostgreSQL: identity columns exist since PG 10 and are the recommended replacement for `SERIAL`/`BIGSERIAL` (which are just a sequence plus `DEFAULT nextval(...)`, behaving like `BY DEFAULT`). An identity column is `NOT NULL` automatically, but still needs `PRIMARY KEY` or `UNIQUE` to be unique.
+- PostgreSQL 18 added `uuidv7()` (and `uuidv4()`, an alias of `gen_random_uuid()`), so the database itself can generate ordered UUIDs. The current release is PostgreSQL 19 (out 19 November 2026); both 18 and 19 have the function.
 ::::
 
-## 4. Talking to the data: SQL
-
+::::deep[SQL command groups, CRUD and DELETE, TRUNCATE, DROP]
 **Key idea:** SQL is **declarative**: you say *what* you want, and the query optimizer decides *how* to get it (which index, which join order).
-
-### 4.1. Command groups
 
 | Group | Commands | Purpose |
 | --- | --- | --- |
@@ -259,11 +296,10 @@ CREATE TABLE person (
 | DCL (Data Control) | `GRANT`, `REVOKE` | Permissions |
 | TCL (Transaction Control) | `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT` | Manage transactions |
 
-**`RENAME`** is metadata-only and fast, but instantly breaks code using the old name: go through expand/contract (section 5.2).
+**`RENAME`** is metadata-only and fast, but instantly breaks code using the old name: go through expand/contract (the Expand/contract fold in section 4).
 
 MySQL DDL commits implicitly (you can't roll back an `ALTER TABLE`); PostgreSQL has transactional DDL.
 
-::::deep[Command groups: the SQL standard, DQL and RENAME syntax]
 - SQL's other strengths: it's **standardized** (ANSI/ISO SQL, learn once, use on many systems) and **readable**.
 - Many sources put `SELECT` under **DML**; others give it its own group, **DQL**. What matters is that `SELECT` only reads.
 - MySQL implicitly commits the open transaction on DDL (`CREATE`, `ALTER`, `DROP`...). PostgreSQL's transactional DDL is very handy for migrations.
@@ -273,9 +309,6 @@ RENAME TABLE student TO students;                      -- MySQL
 ALTER TABLE students RENAME TO learners;               -- works in MySQL and PostgreSQL
 ALTER TABLE learners RENAME COLUMN full_name TO name;  -- MySQL 8+, PostgreSQL
 ```
-::::
-
-### 4.2. Creating a table and CRUD
 
 CRUD is `INSERT`, `SELECT`, `UPDATE`, `DELETE`; constraints let the database reject bad data itself.
 
@@ -315,14 +348,12 @@ DROP TABLE product;   -- removes both structure and data
 The MySQL client has `--safe-updates` to block it; in code, always check the affected row count.
 :::
 
-::::deep[CHECK constraints and when to use DELETE, TRUNCATE, DROP]
 - Common constraints: `NOT NULL`, `UNIQUE`, `CHECK`.
 - `DELETE` when you need a condition or a rollback. `TRUNCATE` to empty a large table (e.g. a staging table). `DROP` when you want the table gone.
 - `CHECK (price >= 0)` is only actually enforced from **MySQL 8.0.16**. Older versions parse it and silently ignore it, so bad data still gets in.
 ::::
 
-### 4.3. Filtering, sorting, aggregating
-
+::::deep[Filtering, sorting, aggregating and the NULL traps]
 What you must understand is NULL: three-valued logic, and `WHERE` keeps only TRUE rows.
 
 ```sql
@@ -343,12 +374,10 @@ SELECT * FROM product ORDER BY price DESC, id ASC LIMIT 10;
 | `COUNT(col)`, `AVG(score)` | Skip NULL rows; `COUNT(*)` counts every row | Pick the right function |
 | `LIKE '%abc'` | A leading wildcard can't use a B+tree index | `LIKE 'abc%'` |
 | `LIMIT` without `ORDER BY` | A plan change shifts your pages | `ORDER BY` a unique key (append `id`) |
+::::
 
-## 5. Changing the schema once the table has data
-
+::::deep[ALTER on MySQL: INSTANT, INPLACE, COPY and metadata locks]
 **Key idea:** before running `ALTER` in production, know whether it's INSTANT, INPLACE or COPY; for backward-incompatible changes, use expand/contract.
-
-### 5.1. Three ways MySQL runs an ALTER
 
 | Algorithm | What it does | Example | Writes allowed? |
 | --- | --- | --- | --- |
@@ -372,9 +401,8 @@ ALTER TABLE orders MODIFY id BIGINT NOT NULL AUTO_INCREMENT;
 Even `ALGORITHM=INSTANT` needs an **exclusive metadata lock (MDL)**; if a long transaction holds the MDL, the `ALTER` waits and **every new query** queues behind it. Check `information_schema.innodb_trx` and set `SET SESSION lock_wait_timeout = 5;`.
 :::
 
-::::deep[INSTANT by version, metadata locks and PostgreSQL]
 - `INSTANT` adds a column at the end from 8.0.12, anywhere from 8.0.29. `INPLACE` also drops a column on versions without INSTANT support.
-- A signed `INT` runs out at about 2.1 billion; by the time you're close, changing the type is a `COPY` on your biggest table. That's why the table in 3.2 says `BIGINT` from day one.
+- A signed `INT` runs out at about 2.1 billion; by the time you're close, changing the type is a `COPY` on your biggest table. That's why you pick `BIGINT` from day one.
 - While the `ALTER` waits for the MDL, every new SELECT/UPDATE on the table queues behind it and the application looks down. A short `lock_wait_timeout` makes the `ALTER` give up early and retry.
 - The long transaction holds a shared MDL; without a short `lock_wait_timeout`, the `ALTER` holds the queue for a minute.
 - Long transactions usually happen by accident (a `@Transactional` method making an HTTP call halfway through, a session someone forgot to commit). Finding them with `innodb_trx` and `pg_stat_activity`, and fixing them: [Harmful transactions](/en/posts/transaction-gay-hai-va-cach-tim).
@@ -382,8 +410,7 @@ Even `ALGORITHM=INSTANT` needs an **exclusive metadata lock (MDL)**; if a long t
 - Avoiding schema changes (JSON columns, spare columns), online DDL with pt-online-schema-change/gh-ost: [JSON columns, online DDL, data types and views](/en/posts/json-ddl-online-kieu-du-lieu-va-view).
 ::::
 
-### 5.2. Expand/contract: changing the schema without stopping the system
-
+::::deep[Expand/contract and three ways to change a big table's schema]
 A rolling deploy runs old and new code side by side, so a migration must suit both. Renaming `fullname` to `display_name` with `RENAME COLUMN` breaks the old code instantly; instead, one deploy per step:
 
 | Step | What to do |
@@ -396,7 +423,6 @@ A rolling deploy runs old and new code side by side, so a migration must suit bo
 
 Version migrations with Flyway or Liquibase (`V7__add_display_name.sql`, runs exactly once per environment). Never use `ddl-auto=update` in production ([ORM post](/en/posts/orm-va-jpa)); set `ddl-auto=validate`.
 
-::::deep[Comparing three ways to change a big table's schema]
 :::tradeoff[Changing a big table's schema: plain ALTER, an online tool, or expand/contract]{level=senior}
 - **Plain `ALTER`:** the simplest. Use it when the operation is `INSTANT`/`INPLACE` without blocking writes, or the table is small enough that the lock time is acceptable.
 - **Online tools (gh-ost, pt-online-schema-change):** create a "shadow" table with the new schema, copy data gradually, keep new changes in sync (gh-ost reads the binlog, pt-osc uses triggers), and finally swap names atomically. No long write lock, but double the disk space, hours of runtime and extra load on the DB. Use them for `COPY` operations such as changing a column type.
@@ -406,11 +432,76 @@ Version migrations with Flyway or Liquibase (`V7__add_display_name.sql`, runs ex
 Each migration file is reviewed like code. In Spring Boot, `ddl-auto=validate` makes Hibernate only check that entities match the tables.
 ::::
 
-## Exercises
+## 5. Working with AI
+
+**Key idea:** an AI-written migration runs fine on an empty table on a dev machine; the bugs only show once the table is big: types too narrow, NULLs, table locks during `ALTER`.
+
+**Hand to the AI:** a draft Flyway migration, sample data with edge cases (NULL, emoji, fractional amounts), looking up the `ALTER` algorithm per version (then check the docs).
+
+**Check in AI-written code:**
+
+- [ ] Ids of tables that may grow are `BIGINT`, including every foreign key column pointing at them.
+- [ ] Money is `DECIMAL`/`numeric`, never `FLOAT`/`DOUBLE`.
+- [ ] Charset `utf8mb4`, no `utf8`; token columns use `utf8mb4_bin`.
+- [ ] Every nullable column has a reason; queries on it don't use `<>`/`NOT IN` and forget NULL.
+- [ ] `ALTER` on a big table states `ALGORITHM`/`LOCK` and sets a short `lock_wait_timeout`.
+- [ ] Renaming or dropping a column follows expand/contract, not in the same deploy as the new code.
+- [ ] PostgreSQL: ids use `GENERATED ... AS IDENTITY`; indexes on big tables are built with `CREATE INDEX CONCURRENTLY`.
+
+**Sample prompt:**
+
+```text
+Write a Flyway migration (MySQL 8.4) for the change below on the orders table
+(400 million rows, 6 indexes, 300 writes/second). Before giving me code:
+1. For each new column: type, NULL or NOT NULL, the largest value after 10 years.
+2. For each ALTER: INSTANT, INPLACE or COPY on 8.4, whether it blocks writes, with a doc link.
+3. If the change is not backward compatible, split it into expand/contract steps.
+4. List existing queries whose results could change because of a new nullable column.
+5. Include a query that checks for long transactions before running (information_schema.innodb_trx).
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** review AI-written SQL and schemas by asking "what happens with NULLs and 2 billion rows".
+
+### Exercise 1: Review the "customers who haven't verified their email" query
+
+The AI wrote a query for a verification reminder mailing and called it "simple, works". The `email_verified TINYINT NULL` column was added two years ago; 18,000 old accounts are NULL. The mail reached 2,400 people instead of 20,400. Find the bug, give the proof data, fix it.
+
+```sql
+SELECT id, email FROM account WHERE email_verified <> 1;
+```
+
+::::deep[Solution to Exercise 1]
+- **Bug:** for old accounts, `NULL <> 1` is UNKNOWN, and `WHERE` keeps only TRUE rows. 18,000 rows drop out.
+- **Proof data:** three rows with `email_verified` of 1, 0 and NULL. Expected 2 rows; actual 1.
+- **Fix the query:** `WHERE email_verified = 0 OR email_verified IS NULL`. Shorter in MySQL: `WHERE NOT (email_verified <=> 1)` (`<=>` is the NULL-safe comparison); in PostgreSQL: `WHERE email_verified IS DISTINCT FROM 1`.
+- **Fix the root cause:** NULL here doesn't mean "unknown", it means "not verified". Backfill it to 0 in batches, then make the column `NOT NULL DEFAULT 0`. From then on every `<>` query is correct.
+::::
+
+### Exercise 2: Choose the primary key for `orders`
+
+50 million rows a year, 6 secondary indexes, the order code shows up in URLs. The AI offers: (A) `id BIGINT AUTO_INCREMENT`; (B) `id CHAR(36)` holding a UUID v4 "so order numbers don't leak". Choose, give your reasons and when the choice would change.
+
+::::deep[Solution to Exercise 2]
+- **(B) is expensive in InnoDB:** the PK is the clustered index and every secondary index stores a copy of it. `CHAR(36)` costs at least 36 bytes per copy (a BIGINT is 8), times 6 indexes; random UUID v4 values make INSERTs land all over the tree, causing page splits.
+- **Choose (A) as the PK**, and add `public_id BINARY(16) UNIQUE` holding a UUID v7 for URLs (as in section 4): no leaked order count, and the PK stays 8 bytes and increasing.
+- **The choice changes** when ids must be generated in many places before reaching the database (several services, offline clients, merging data from several regions). Then use a UUID v7 as the PK, stored as `BINARY(16)` on MySQL or as `uuid` with `uuidv7()` on PostgreSQL 18+.
+::::
+
+### Exercise 3: Read an incident
+
+At 14:02 you run `ALTER TABLE orders ADD COLUMN note VARCHAR(255) NULL, ALGORITHM=INSTANT;`. By 14:06 API p99 has gone from 80 ms to 30 seconds and the connection pool is exhausted. `SHOW PROCESSLIST`: the `ALTER` is in `Waiting for table metadata lock`, with 212 other queries waiting behind it. `information_schema.innodb_trx` shows one transaction open since 13:24, sleeping. Diagnose it, say what to do in 15 minutes, and fix the root cause.
+
+::::deep[Solution to Exercise 3]
+- **Diagnosis:** INSTANT only changes metadata but still needs an exclusive metadata lock. The transaction open since 13:24 holds a shared MDL on `orders`, the `ALTER` waits, and every new query queues behind the `ALTER`.
+- **15 minutes:** `KILL` the `ALTER` so the queue drains at once; find the 13:24 transaction's session through `innodb_trx.trx_mysql_thread_id` and `KILL` it if it's an abandoned session. Rerun the `ALTER` with `SET SESSION lock_wait_timeout = 5;` and retry a few times.
+- **Root fix:** find what opens long transactions (a report job holding one open, an `@Transactional` method calling HTTP in the middle; see [Harmful transactions](/en/posts/transaction-gay-hai-va-cach-tim)). Add an `innodb_trx` check and a short default `lock_wait_timeout` to the migration pipeline.
+::::
+
+### Hands-on: the student scores table
 
 The solutions were run on MySQL 8.4.
-
-### Exercise 1: Student scores table
 
 **Task:** create a students table with an id (integer PK), name, date of birth, maths score and English score (decimals). Then:
 
@@ -420,7 +511,7 @@ The solutions were run on MySQL 8.4.
 - (d) delete students with a maths score below 5;
 - (e) sort by English score, highest first.
 
-::::deep[Solution to Exercise 1: the SQL and the NULL traps in the results]
+::::deep[Solution: the SQL and the NULL traps in the results]
 ```sql
 CREATE TABLE students (
   student_id    INT PRIMARY KEY,
@@ -454,8 +545,6 @@ SELECT * FROM students ORDER BY english_score DESC, student_id;
 - (e) adds `student_id` as a tie-breaker so the order is always deterministic on equal scores.
 ::::
 
-### More practice: SQL exercise sites
-
 Write your answer, run it, then check the solution; also ask "what index would this need with 10 million rows?".
 
 ::::deep[Four SQL practice sites and what each is good for]
@@ -467,12 +556,15 @@ Write your answer, run it, then check the solution; also ask "what index would t
 
 ## Remember
 
-- [ ] Files fall short: no transactions, constraints or concurrency control.
-- [ ] Money `DECIMAL`, ids `BIGINT`, strings `utf8mb4`, points in time in UTC.
-- [ ] Short, increasing InnoDB PK: surrogate key, UUID v7/ULID instead of UUID v4.
-- [ ] Predict `= NULL`, `NOT IN` with a NULL, `AVG` and `COUNT(col)` on a nullable column.
+- [ ] Files lack transactions, constraints and concurrency control; MySQL is a DBMS, `shop_db` is a database.
+- [ ] Money `DECIMAL`, ids `BIGINT`, strings `utf8mb4`, timestamps stored in UTC.
+- [ ] InnoDB PKs short and increasing: surrogate keys, UUID v7/ULID instead of UUID v4; PostgreSQL uses identity columns.
+- [ ] Predict `= NULL`, `<>` and `NOT IN` on nullable columns, and how `AVG` and `COUNT(col)` skip NULL.
 - [ ] State the `ALGORITHM`; check for long transactions and set `lock_wait_timeout` before an `ALTER`.
-- [ ] Renaming or splitting a column during rolling deploys: expand/contract, migrations via Flyway/Liquibase.
+- [ ] Renaming or splitting a column during a rolling deploy: expand/contract, migrations through Flyway/Liquibase.
+- [ ] Review AI-written migrations against the checklist in section 5.
+
+References (checked November 2026): [PostgreSQL: versions](https://www.postgresql.org/support/versioning/), [PostgreSQL: identity columns](https://www.postgresql.org/docs/current/ddl-identity-columns.html), [PostgreSQL: UUID functions](https://www.postgresql.org/docs/current/functions-uuid.html), [MySQL: LTS and Innovation](https://dev.mysql.com/doc/refman/9.7/en/mysql-releases.html).
 
 ## Useful phrases for interviews
 
@@ -484,3 +576,4 @@ Write your answer, run it, then check the solution; also ask "what index would t
 - "I always set the charset to utf8mb4, because MySQL's utf8 can't store emoji."
 - "Before touching a big table in production, I check whether the ALTER can run INSTANT or INPLACE."
 - "For a breaking change I'd use expand and contract: add the column, dual-write, backfill, switch reads, then drop the old one."
+

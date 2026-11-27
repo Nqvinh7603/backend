@@ -1,6 +1,6 @@
 ---
 title: "Cấu trúc dữ liệu tuyến tính: Array, Linked List, Stack và Queue"
-description: "Mảng, danh sách liên kết, stack và queue: chúng nằm trong bộ nhớ ra sao, mỗi thao tác tốn bao nhiêu, khi nào chọn cái nào và các lỗi hay gặp khi tự cài đặt."
+description: "Vì sao cùng một vòng lặp mà chạy 3 ms hay 5 giây: chi phí từng thao tác của array, linked list, stack và queue trên đường đi thật của code, cách chọn, và cách duyệt code AI viết dùng sai cấu trúc."
 date: 2026-11-17
 area: dsa
 level: junior
@@ -12,18 +12,21 @@ coverIcon: "lucide:binary"
 
 > Cụm bài **Cấu trúc dữ liệu**: **1. Array, Linked List, Stack, Queue** · [2. List, Set, Map](/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · [4. Bên trong ArrayList, HashMap](/posts/java-collections-ben-trong-jdk)
 
-Cấu trúc dữ liệu (data structure) là cách tổ chức dữ liệu trong bộ nhớ **kèm theo** các thao tác trên nó (thêm, sửa, xoá, tìm kiếm). Chọn sai thì code vẫn đúng nhưng có thể chậm hơn hàng trăm lần khi dữ liệu lớn. Chưa quen O(1), O(n) thì lướt [Big-O](/posts/thuat-toan-co-ban) trước. Phần 2 và 3 sang API Java Collections; phần 4 mở JDK xem `ArrayList`, `ArrayDeque`, `HashMap` chạy thế nào.
-
 :::summary
-- Array: các ô nhớ liền kề, nên đọc theo index là O(1); chèn/xoá ở giữa là O(n).
-- Linked list: mỗi phần tử là một node rời, nối bằng tham chiếu. Chèn/xoá O(1) **khi đã có node**, nhưng tìm tới node là O(n).
-- Trade-off chính: đọc ngẫu nhiên nhanh (array) hay chèn/xoá rẻ ở hai đầu (linked list).
-- Bẫy số 1: tin Big-O mà chọn `LinkedList`. Nhờ CPU cache, `ArrayList` thường nhanh hơn, kể cả chèn giữa.
-- Stack = LIFO, chỉ đụng vào đỉnh. Queue = FIFO, thêm ở cuối, lấy ở đầu. Thao tác nào cũng O(1).
-- Trong Java: mặc định `ArrayList`; cần stack hay queue thì `ArrayDeque`.
-- Mảng Java luôn là object trên heap, không nằm trên stack.
+```mermaid
+flowchart LR
+  Q{"Thao tác chạy nhiều nhất"} -->|"lấy theo index, duyệt"| A["ArrayList"]
+  Q -->|"thêm, lấy ở một hay hai đầu"| D["ArrayDeque"]
+  Q -->|"chèn, xoá tại node đang giữ"| L["linked list (hiếm)"]
+```
 
-**Hình dung:** array là dãy ghế đánh số (biết số là tới thẳng ghế), linked list là trò truy tìm kho báu (mỗi mảnh giấy chỉ chỗ mảnh kế tiếp), stack là chồng đĩa, queue là hàng mua vé.
+- Chi phí một thao tác phụ thuộc cách dữ liệu nằm trong bộ nhớ: ô liền kề hay node rời nối bằng con trỏ.
+- Array đọc phần tử thứ `i` O(1); chèn, xoá ở đầu hoặc giữa O(n) vì phải dịch.
+- Linked list chèn, xoá O(1) **khi đã có node**, nhưng tìm tới node là O(n) và hay cache miss.
+- Stack (LIFO) và queue (FIFO) chỉ đụng một hoặc hai đầu, mọi thao tác O(1).
+- Trong Java: mặc định `ArrayList`, stack và queue dùng `ArrayDeque`; `get(i)` trên `LinkedList` trong vòng lặp là O(n²).
+
+**Đọc tiếp nếu:** code của bạn có hàng đợi tự viết, có `LinkedList`, hoặc bạn sắp duyệt code AI viết chọn cấu trúc "vì chèn O(1)".
 :::
 
 ::::sheet
@@ -89,8 +92,76 @@ succ.prev = node; // hay bị quên
 - Nghĩ mảng tĩnh Java nằm trên stack như trong C.
 ::::
 
-## 1. Array (mảng)
+## 1. Vấn đề thật
 
+Batch job duyệt 100.000 đơn bằng `for (int i = 0; i < orders.size(); i++) orders.get(i)` chạy vài mili giây. Đổi `ArrayList` sang `LinkedList` "cho chèn nhanh", job lên **khoảng 5 giây**. Hàng đợi viết bằng `ArrayList.remove(0)` cũng thế: lấy hết 100.000 job tốn ~370 ms, `ArrayDeque.poll()` dưới 2 ms.
+
+## 2. Vì sao cùng một dòng code mà chi phí khác nhau
+
+**Ý chính:** chi phí một thao tác là số ô nhớ nó phải chạm tới nhân với giá mỗi lần chạm; cách dữ liệu nằm trong bộ nhớ quyết định cả hai.
+
+Mảng (array) đặt phần tử ở các ô **liền kề**: ô thứ `i` nằm ở `base + i * size`, tới thẳng, và CPU nạp sẵn cả cache line 64 byte. Danh sách liên kết (linked list) rải node khắp heap: tới phần tử thứ `i` phải đi qua `i` node, mỗi bước có thể là một cache miss (~100 ns, đọc L1 ~1 ns).
+
+```mermaid
+flowchart LR
+  subgraph AR["Array: ô liền kề, tính thẳng địa chỉ"]
+    a0["0"] --- a1["1"] --- a2["2"] --- a3["3"]
+  end
+  subgraph LL["Linked list: node rời, phải đi từng bước"]
+    n0["0"] -->|next| n1["1"] -->|next| n2["2"] -->|next| n3["3"]
+  end
+```
+
+| Thao tác | Mảng động | Linked list | Stack, queue |
+| --- | --- | --- | --- |
+| Đọc phần tử thứ `i` | O(1) | O(n) | không có |
+| Thêm, xoá ở cuối | O(1) amortized | O(1) nếu có `tail`; xoá cuối singly O(n) | O(1) |
+| Thêm, xoá ở đầu | O(n), dịch cả mảng | O(1) | O(1) |
+| Chèn giữa | O(n), dịch nửa sau | O(1) khi đã có node, tìm node O(n) | không có |
+| Duyệt hết | đọc tuần tự, rất nhanh | nhảy con trỏ, chậm hơn nhiều lần | pop đến khi rỗng |
+
+Không riêng Java: `list.pop(0)` trong Python dịch cả mảng nên tài liệu Python khuyên dùng `collections.deque`; slice của Go, `List<T>` của C# và mảng JavaScript cũng là mảng động.
+
+## 3. Mô hình tư duy
+
+**Ý chính:** liệt kê thao tác trên đường đi nóng (hot path), chọn cấu trúc làm rẻ thao tác chạy nhiều nhất; Big-O hoà thì mảng thắng nhờ cache.
+
+Hỏi theo thứ tự: cần lấy theo vị trí `i`? Thì mảng động. Chỉ thêm, lấy ở một hay hai đầu? Thì stack hoặc queue. Đang giữ sẵn node và liên tục chuyển nó đi chỗ khác (LRU cache)? Thì linked list đôi kèm `HashMap`.
+
+| Cấu trúc | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| `int[]`, `String[]` | kích thước biết trước, nhiều số cần lưu gọn | cần thêm, bớt phần tử |
+| `ArrayList` | mặc định: đọc theo index, thêm cuối, duyệt | thêm, xoá ở đầu liên tục |
+| `ArrayDeque` | stack, queue, thêm và lấy ở hai đầu | cần `get(i)`; nhiều thread dùng chung |
+| `ArrayBlockingQueue`, `LinkedBlockingQueue` | producer/consumer nhiều thread, có giới hạn | một thread, không cần chờ |
+| `LinkedList` | hiếm: chèn, xoá tại chỗ qua `ListIterator` | gần như mọi trường hợp khác |
+| Linked list đôi tự viết + `HashMap` | LRU cache tự cài, chuyển node lên đầu O(1) | `LinkedHashMap` đã đủ |
+
+## 4. Trong Java
+
+**Ý chính:** mặc định `ArrayList`; stack và queue dùng `ArrayDeque`; duyệt `List` bằng for-each hoặc `Iterator`, không bằng `get(i)`.
+
+```java
+List<Order> orders = new ArrayList<>();      // mặc định
+for (Order o : orders) process(o);           // for-each: O(n) với mọi List
+
+Deque<String> stack = new ArrayDeque<>();    // LIFO
+stack.push("a");
+stack.push("b");
+stack.pop();                                 // "b"
+
+Queue<Job> jobs = new ArrayDeque<>();        // FIFO
+jobs.offer(job);                             // thêm cuối
+Job next = jobs.poll();                      // lấy đầu, null nếu rỗng
+
+// Tránh trên đường đi nóng:
+// for (int i = 0; i < linked.size(); i++) linked.get(i);  // O(n²)
+// arrayList.remove(0);                                     // O(n) mỗi lần
+```
+
+Ngôn ngữ khác: Go dùng slice và `container/list`; C# có `List<T>`, `LinkedList<T>`, `Stack<T>`, `Queue<T>`; Python có `list` và `collections.deque`. Chưa quen Big-O thì đọc [bài Big-O](/posts/thuat-toan-co-ban) trước; [phần 4](/posts/java-collections-ben-trong-jdk) mở JDK xem `ArrayList`, `ArrayDeque`, `HashMap` chạy thế nào.
+
+::::deep[Array: mảng tĩnh, mảng động và mảng Java nằm trên heap]
 **Ý chính:** dãy phần tử **cùng kiểu**, **có thứ tự**, nằm ở các ô nhớ **liền kề**, nên đọc theo index là O(1).
 
 Địa chỉ phần tử thứ `i` tính thẳng: `base + i * elementSize`. Cần 10 số thì dùng một mảng, không khai báo 10 biến `a0`, `a1`, ...
@@ -104,7 +175,7 @@ int sum = 0;
 for (int s : scores) sum += s;
 ```
 
-### 1.1. Mảng tĩnh và mảng động
+**Mảng tĩnh và mảng động**
 
 | | Mảng tĩnh (static array) | Mảng động (dynamic array) |
 | --- | --- | --- |
@@ -114,7 +185,8 @@ for (int s : scores) sum += s;
 
 Mảng Java luôn là object trên **heap**, tạo lúc runtime bằng `new`; khác mảng cục bộ trong C/C++.
 
-::::deep[Mảng Java nằm ở đâu trong bộ nhớ]
+**Mảng Java nằm ở đâu trong bộ nhớ**
+
 :::pitfall[Mảng trong Java luôn nằm trên heap, không phải stack]{level=junior}
 Hay gặp câu mảng tĩnh "được cấp phát lúc biên dịch" và "nằm trên stack". Điều này đúng với mảng cục bộ trong C/C++, **không đúng với Java**.
 
@@ -125,8 +197,7 @@ Hay gặp câu mảng tĩnh "được cấp phát lúc biên dịch" và "nằm 
 :::
 ::::
 
-## 2. Linked List (danh sách liên kết)
-
+::::deep[Linked list: singly, doubly và biến thể vòng]
 **Ý chính:** mỗi phần tử là một **node** riêng, nối bằng tham chiếu; chèn/xoá chỉ là nối lại con trỏ, đổi lại mất truy cập theo index.
 
 Nó tránh hai điểm yếu của mảng: cần một khối nhớ liền kề đủ lớn, và chèn/xoá giữa phải **dịch** cả đoạn sau. Mỗi node giữ `data` và `next`; danh sách giữ `head`, thường thêm `tail` và `size`.
@@ -140,7 +211,7 @@ flowchart LR
   T([tail]) --> C
 ```
 
-### 2.1. Singly và doubly linked list
+**Singly và doubly linked list**
 
 | Loại | Node trỏ tới | Đổi lại |
 | --- | --- | --- |
@@ -149,14 +220,15 @@ flowchart LR
 
 `java.util.LinkedList` là **doubly linked list**.
 
-::::deep[Biến thể vòng: circular và circular doubly linked list]
+**Biến thể vòng: circular và circular doubly linked list**
 
 - **Circular linked list**: node cuối trỏ về node đầu, hữu ích cho round-robin.
 - **Circular doubly linked list**: kết hợp cả hai. `next` của node cuối trỏ về node đầu, `prev` của node đầu trỏ về node cuối, nên đi vòng được theo cả hai chiều và từ bất kỳ node nào cũng tới được mọi node.
 - Dùng cho playlist (bài kế/bài trước, hết thì quay vòng), lập lịch round-robin, và cài LRU cache với **một** sentinel duy nhất: `sentinel.next` là phần tử mới nhất, `sentinel.prev` là phần tử cũ nhất cần loại.
 ::::
 
-### 2.2. Các thao tác cơ bản
+::::deep[Linked list: get, insert, delete và vì sao xoá cuối singly vẫn O(n)]
+**Các thao tác cơ bản**
 
 | Thao tác | Cách làm | Chi phí |
 | --- | --- | --- |
@@ -175,11 +247,13 @@ flowchart LR
 
 Lưu `A.next` (tức B) **trước** khi ghi đè, nếu không sẽ mất phần còn lại của danh sách.
 
-::::deep[Vì sao xoá cuối trên singly list vẫn O(n)]
+**Vì sao xoá cuối trên singly list vẫn O(n)**
+
 Phải tìm node áp chót để sửa `next` của nó, mà singly list không đi lùi được từ `tail`.
 ::::
 
-### 2.3. So sánh Array và Linked List
+::::deep[Array hay linked list: bảng so sánh đầy đủ và cache locality]
+**So sánh Array và Linked List**
 
 :::tradeoff[Array/ArrayList hay Linked List]{level=junior}
 | Tiêu chí | Array / ArrayList | Linked List |
@@ -196,7 +270,8 @@ Phải tìm node áp chót để sửa `next` của nó, mà singly list không 
 
 Nhờ CPU cache, `ArrayList` thường **nhanh hơn** `LinkedList`, kể cả khi chèn giữa. Mặc định dùng `ArrayList`; cần queue/stack thì `ArrayDeque`.
 
-::::deep[Cache locality: vì sao ArrayList thắng dù cùng Big-O]
+**Cache locality: vì sao ArrayList thắng dù cùng Big-O**
+
 :::til[Cache locality khiến ArrayList thường nhanh hơn LinkedList, kể cả khi chèn giữa]{level=mid}
 CPU không đọc RAM từng byte mà đọc từng **cache line** (thường 64 byte).
 
@@ -208,7 +283,8 @@ Quy tắc thực tế: mặc định dùng `ArrayList`. Cần hàng đợi/stack
 :::
 ::::
 
-### 2.4. Sentinel node và các thao tác trên doubly linked list
+::::deep[Sentinel node và code đầy đủ MyDoublyLinkedList]
+**Sentinel node và các thao tác trên doubly linked list**
 
 **Sentinel node** (dummy node) là node giả **luôn tồn tại**, không chứa dữ liệu thật. Có hai sentinel `head` và `tail` thì node thật nào cũng có `prev`, `next` khác `null`, nên chèn/xoá dùng chung một đoạn code, không còn nhánh `if (head == null)`.
 
@@ -227,7 +303,8 @@ flowchart LR
 
 Lỗi hay gặp nhất: quên `succ.prev = node`, duyệt ngược sẽ sai.
 
-::::deep[Code đầy đủ MyDoublyLinkedList với hai sentinel, ví dụ từng thao tác và kết quả chạy thử]
+**Code đầy đủ MyDoublyLinkedList với hai sentinel, ví dụ từng thao tác và kết quả chạy thử**
+
 Phần lớn bug khi tự cài linked list nằm ở **trường hợp biên** (danh sách rỗng, chèn vào đầu, xoá phần tử cuối). Sentinel giống hai tấm chặn sách ở hai đầu kệ: cuốn nào cũng có hàng xóm hai bên. Trong sơ đồ, hai sentinel giá trị 0 (giá trị gì cũng được, không ai đọc nó). `get(i)` vẫn O(n) nhưng nhanh gấp đôi; `delete` không cần tìm node đứng trước như singly list. Bốn con trỏ khi chèn: `node.prev`, `node.next`, `pred.next`, `succ.prev`.
 
 Ví dụ trên danh sách `2 ⇄ 3`:
@@ -333,8 +410,7 @@ Vì vậy `list.get(size - 1)` là O(1), nhưng `get` ở giữa vẫn tốn kho
 :::
 ::::
 
-## 3. Stack (ngăn xếp)
-
+::::deep[Stack: thao tác, ứng dụng và `java.util.Stack`]
 **Ý chính:** **LIFO** (Last In, First Out), như chồng đĩa: chỉ được đụng vào **đỉnh** (top).
 
 | Thao tác | Ý nghĩa | Độ phức tạp |
@@ -359,9 +435,9 @@ while (!stack.isEmpty()) {
 ```
 
 > `java.util.Stack` kế thừa `Vector` nên *lại có* `get(i)`: một lỗi thiết kế, xem [phần 4 của cụm bài](/posts/java-collections-ben-trong-jdk).
+::::
 
-## 4. Queue (hàng đợi)
-
+::::deep[Queue: thao tác, hai bộ method của `Queue`, BFS và DFS]
 **Ý chính:** **FIFO** (First In, First Out), như hàng mua vé: thêm vào **cuối** (rear), lấy ra ở **đầu** (front).
 
 | Thao tác | Ý nghĩa | Độ phức tạp |
@@ -381,30 +457,149 @@ Trong Java, `Queue` là **interface**; mỗi thao tác có hai phiên bản:
 | Lấy & xoá | `remove()` | `poll()` → `null` |
 | Xem | `element()` | `peek()` → `null` |
 
-::::deep[Queue có giới hạn, BFS và DFS]
+**Queue có giới hạn, BFS và DFS**
+
 - `offer/poll/peek` hay `add/remove/element`: với queue có giới hạn (ví dụ `ArrayBlockingQueue`), `offer` an toàn hơn `add`.
 - Kafka, RabbitMQ là "queue" ở mức hệ thống.
 - Queue cho BFS và stack cho DFS trên đồ thị và lưới, cùng bẫy đánh dấu visited lúc lấy ra thay vì lúc cho vào, có ở [bài luyện phỏng vấn đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong).
 ::::
 
-## Xem minh hoạ trực quan
-
+::::deep[Minh hoạ trực quan từng bước]
 **Ý chính:** animation từng bước (từ sách của Y. Daniel Liang), nên bấm thử khi ôn.
 
 - ArrayList: <https://liveexample.pearsoncmg.com/dsanimation13ejava/ArrayListeBook.html>
 - LinkedList: <https://liveexample.pearsoncmg.com/dsanimation/LinkedListeBook.html>
 - Stack: <https://liveexample.pearsoncmg.com/dsanimation/StackeBook.html>
 - Queue: <https://liveexample.pearsoncmg.com/dsanimation/QueueeBook.html>
+::::
 
-## Bài tập
+::::deep[Đo lại số ở mục 1: chương trình và kết quả]
+Đo thô bằng `System.nanoTime` trên JDK 21 (chưa phải JMH), ba vòng để JIT kịp chạy. Số tuyệt đối tuỳ máy; tỉ lệ giữa các dòng mới là điều cần nhớ.
 
-### Bài 1 và 2: Quiz stack và queue
+```java
+import java.util.*;
+public class Bench {
+    public static void main(String[] a) {
+        for (int round = 0; round < 3; round++) {
+            int n = 100_000;
+            List<Integer> al = new ArrayList<>();
+            for (int i = 0; i < n; i++) al.add(i);
+            long t = System.nanoTime(); long s = 0;
+            while (!al.isEmpty()) s += al.remove(0);
+            long alq = System.nanoTime() - t;
+            Deque<Integer> dq = new ArrayDeque<>();
+            for (int i = 0; i < n; i++) dq.offer(i);
+            t = System.nanoTime();
+            while (!dq.isEmpty()) s += dq.poll();
+            long dqq = System.nanoTime() - t;
+            List<Integer> ll = new LinkedList<>();
+            for (int i = 0; i < n; i++) ll.add(i);
+            t = System.nanoTime();
+            for (int i = 0; i < ll.size(); i++) s += ll.get(i);
+            long llget = System.nanoTime() - t;
+            t = System.nanoTime();
+            for (int x : ll) s += x;
+            long llit = System.nanoTime() - t;
+            System.out.printf("ArrayList.remove(0) %d ms | ArrayDeque.poll %.2f ms | LinkedList get(i) loop %d ms | LinkedList for-each %.2f ms (%d)%n",
+                alq / 1_000_000, dqq / 1e6, llget / 1_000_000, llit / 1e6, s);
+        }
+    }
+}
+```
 
+```text
+ArrayList.remove(0) 370 ms | ArrayDeque.poll 1.17 ms | LinkedList get(i) loop 4522 ms | LinkedList for-each 2.08 ms (19999800000)
+ArrayList.remove(0) 369 ms | ArrayDeque.poll 0.07 ms | LinkedList get(i) loop 5959 ms | LinkedList for-each 3.54 ms (19999800000)
+ArrayList.remove(0) 363 ms | ArrayDeque.poll 0.09 ms | LinkedList get(i) loop 4753 ms | LinkedList for-each 0.23 ms (19999800000)
+```
+
+Vòng `get(i)` trên `LinkedList` là O(n²): mỗi `get` đi trung bình n/4 bước (từ đầu gần hơn), tổng khoảng 2,5 tỉ bước. `ArrayList.remove(0)` dịch toàn bộ phần còn lại mỗi lần.
+::::
+
+## 5. Làm việc với AI
+
+**Ý chính:** AI hay chọn theo Big-O sách giáo khoa ("`LinkedList` vì chèn O(1)") mà không hỏi thao tác nào chạy nhiều nhất; phần đó bạn tự kiểm.
+
+**Giao cho AI:** viết benchmark JMH với dữ liệu cỡ production, sinh test biên (rỗng, một phần tử, chèn đầu, xoá cuối) cho cấu trúc tự viết, đọc profiler tìm method ăn CPU.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Không có `get(i)` trong vòng lặp trên `LinkedList`, hay trên một tham số `List` không rõ implementation.
+- [ ] Không dùng `ArrayList.remove(0)` hay `add(0, x)` làm hàng đợi; dùng `ArrayDeque`.
+- [ ] Không có `java.util.Stack` hay `Vector` trong code mới.
+- [ ] Queue nhiều thread dùng chung là `BlockingQueue`, không phải `ArrayDeque`.
+- [ ] Queue có giới hạn dùng `offer` và xử lý khi nó trả `false`.
+- [ ] Cấu trúc tự viết có test cho list rỗng, chèn đầu, xoá cuối, và duyệt ngược ra đúng dãy đảo.
+- [ ] Lời "nhanh hơn" có kèm số đo trên dữ liệu cỡ thật.
+
+**Prompt mẫu:**
+
+```text
+Đây là hàm xử lý danh sách đơn hàng, chạy với 100.000 đến 1 triệu phần tử.
+1. Liệt kê mọi thao tác trên collection trong vòng lặp, kèm chi phí Big-O
+   theo đúng implementation (ArrayList, LinkedList, ArrayDeque...).
+2. Chỉ ra thao tác nào thành O(n²) khi n lớn.
+3. Đề xuất cấu trúc thay thế, giải thích bằng thao tác chạy nhiều nhất.
+4. Viết benchmark JMH so bản cũ và bản mới với n = 100.000.
+Chưa sửa code cho tới khi tôi đồng ý với bước 1 và 2.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** duyệt code AI viết, chọn thiết kế, đọc sự cố hiệu năng.
+
+### Bài 1: Duyệt hàm `isBalanced` AI viết
+
+AI sinh hàm kiểm tra dãy ngoặc `()`, `[]`, `{}` kèm mô tả "O(n), xử lý mọi trường hợp, đã test với `([]{})` và `(]`". Tìm lỗi, nêu test chứng minh, rồi sửa.
+
+```java
+static boolean isBalanced(String s) {
+    Deque<Character> stack = new ArrayDeque<>();
+    for (char c : s.toCharArray()) {
+        if (c == '(' || c == '[' || c == '{') stack.push(c);
+        else if (c == ')' || c == ']' || c == '}') {
+            if (stack.isEmpty() || stack.pop() != matching(c)) return false;
+        }
+    }
+    return true;
+}
+```
+
+::::deep[Lời giải Bài 1]
+Lỗi: dòng cuối trả `true` mà không kiểm stack còn ngoặc mở chưa đóng. `"(()"` và `"((("` đều được coi là hợp lệ. Hai test AI nêu không bắt được vì cả hai đều làm stack rỗng.
+
+Test chứng minh: `assertFalse(isBalanced("(()"))` đỏ với code hiện tại. Bộ test đủ ba kiểu sai: đóng mà chưa mở `"())"`, sai loại `"(]"`, còn ngoặc mở `"(()"`, cộng chuỗi rỗng phải ra `true`.
+
+Sửa: `return stack.isEmpty();`. Lời giải đầy đủ, có `matching` và tám chuỗi đã chạy, ở fold "Bài luyện 5" bên dưới.
+::::
+
+### Bài 2: Chọn giữa hai thiết kế hàng đợi gửi email
+
+Thread nhận request đẩy job gửi email, 4 worker lấy ra gửi, tối đa 10.000 job chờ. **(A)** `ArrayDeque` bọc trong class tự viết, `synchronized` cùng `wait`/`notifyAll`; **(B)** `ArrayBlockingQueue<>(10_000)`, producer gọi `offer(job, 50, MILLISECONDS)`, worker gọi `take()`. Chọn một, giải thích, rồi nói điều gì đổi khi chạy ba instance và không được mất job lúc restart.
+
+::::deep[Lời giải Bài 2]
+- Chọn **(B)**. `ArrayBlockingQueue` là mảng vòng có giới hạn, đã đúng về đồng bộ: `take()` chờ khi rỗng, `offer` có timeout trả `false` khi đầy để producer trả 503 hoặc ghi log. (A) đúng được nhưng dễ sai: quên vòng `while` quanh `wait()`, dùng `notify` thay `notifyAll`, hay quên giới hạn 10.000.
+- `ArrayDeque` không thread-safe; dùng chung giữa nhiều thread mà không khoá là hỏng dữ liệu.
+- Ba instance và không được mất job: queue trong bộ nhớ của mỗi JVM mất sạch khi restart và không chia việc giữa các instance. Chuyển sang message queue (Kafka, RabbitMQ) hoặc bảng job trong database, worker lấy bằng `SELECT ... FOR UPDATE SKIP LOCKED`.
+::::
+
+### Bài 3: Đọc một sự cố
+
+Endpoint xuất báo cáo có p99 60 ms suốt nửa năm. Một khách hàng lớn nhập 150.000 dòng; p99 lên 9 giây, một core CPU 100%, không có lỗi trong log. Profiler: 94% thời gian ở `java.util.LinkedList.node(int)`, gọi từ `ReportService.render`. Chẩn đoán, việc làm trong 15 phút, và sửa gốc.
+
+::::deep[Lời giải Bài 3]
+- Chẩn đoán: `render` duyệt bằng `for (int i...) rows.get(i)` trên một `LinkedList`. `node(int)` là hàm `get` dùng để đi tới phần tử: O(n) mỗi lần, cả vòng O(n²). Với vài nghìn dòng thì không thấy; 150.000 dòng là khoảng 5,6 tỉ bước.
+- 15 phút: giới hạn số dòng mỗi lần xuất hoặc chuyển export lớn sang job nền, để khách khác không bị ảnh hưởng.
+- Sửa gốc: đổi vòng lặp sang for-each (O(n) với mọi `List`) và đổi nơi tạo list sang `ArrayList`. Thêm benchmark hoặc test hiệu năng với 200.000 dòng, và một mục trong checklist review: "không `get(i)` trên `List` không rõ implementation".
+::::
+
+::::deep[Bài luyện 1 và 2: quiz stack và queue, lời giải]
 **Stack:** tạo stack rỗng, push 18, 2, 6; pop và in; push 17; pop và in; in peek; in size.
 
 **Queue:** enqueue 11, 2, 16; dequeue và in; enqueue 17; dequeue và in; in peek; in size.
 
-::::deep[Lời giải Bài 1 và 2: lần theo từng bước]
+**Lời giải**
+
 **Stack:**
 
 - Sau 3 lần push: `[18, 2, 6]` (đỉnh là 6). Pop → **6**.
@@ -422,11 +617,11 @@ Trong Java, `Queue` là **interface**; mỗi thao tác có hai phiên bản:
 Mình đã chạy lại cả hai bằng `ArrayDeque` để chắc chắn.
 ::::
 
-### Bài 3: Dùng Stack đảo ngược chuỗi
-
+::::deep[Bài luyện 3: đảo chuỗi bằng stack, lời giải và bẫy emoji]
 Viết hàm `reverse(String s)` đảo ngược chuỗi bằng một stack. Bài này để luyện LIFO; trong code thật thì dùng `new StringBuilder(s).reverse()`.
 
-::::deep[Lời giải Bài 3 và bẫy emoji]
+**Lời giải**
+
 ```java
 static String reverse(String s) {
     Deque<Character> stack = new ArrayDeque<>();
@@ -442,11 +637,11 @@ static String reverse(String s) {
 :::
 ::::
 
-### Bài 4: Dùng Queue in dãy số theo đúng thứ tự nhập
-
+::::deep[Bài luyện 4: in dãy số theo thứ tự nhập bằng queue, lời giải]
 Đọc `n` rồi `n` số nguyên, dùng một queue để in lại đúng thứ tự đã nhập.
 
-::::deep[Lời giải Bài 4]
+**Lời giải**
+
 ```java
 Scanner in = new Scanner(System.in);
 int n = in.nextInt();
@@ -458,11 +653,11 @@ while (!queue.isEmpty()) System.out.print(queue.poll() + " ");
 FIFO nên thứ tự in ra trùng với thứ tự nhập vào.
 ::::
 
-### Bài 5: Kiểm tra dãy ngoặc hợp lệ
-
+::::deep[Bài luyện 5: kiểm tra dãy ngoặc hợp lệ, lời giải đầy đủ]
 Đề: cho một chuỗi chứa các loại ngoặc `()`, `[]`, `{}` lẫn ký tự khác, kiểm tra mọi ngoặc có được đóng đúng loại và đúng thứ tự không. Ví dụ `"([]{})"` hợp lệ; `"(]"`, `"(()"`, `"())"`, `"}{"` không hợp lệ. Đây là bài stack kinh điển trong phỏng vấn.
 
-::::deep[Lời giải Bài 5: isBalanced bằng stack, độ phức tạp và biến thể một loại ngoặc]
+**Lời giải**
+
 Ý tưởng: ngoặc mở thì push; ngoặc đóng thì phải khớp với ngoặc mở **gần nhất chưa đóng**, đúng là phần tử ở đỉnh stack (LIFO).
 
 ```java
@@ -500,14 +695,16 @@ private static char matching(char close) {
 Mình đã chạy lời giải với 8 chuỗi ở trên.
 ::::
 
+
 ## Ghi nhớ
 
 - [ ] Mảng đọc phần tử thứ `i` O(1) vì tính thẳng địa chỉ; linked list O(n) vì phải duyệt.
 - [ ] Chèn/xoá linked list chỉ O(1) khi đã có node; xoá cuối trên singly list vẫn O(n).
 - [ ] Nhờ cache locality, `ArrayList` thường thắng `LinkedList` dù cùng Big-O.
-- [ ] Chèn vào doubly list gán đủ bốn con trỏ; sentinel bỏ nhánh list rỗng/đầu/cuối.
-- [ ] Stack (LIFO) cho ngoặc, DFS, undo; queue (FIFO) cho BFS, hàng đợi job.
-- [ ] Java: mặc định `ArrayList`, stack/queue dùng `ArrayDeque`; mảng luôn nằm trên heap.
+- [ ] Java: mặc định `ArrayList`, stack (LIFO) và queue (FIFO) dùng `ArrayDeque`; mảng luôn nằm trên heap.
+- [ ] Duyệt code AI viết theo checklist ở mục 5: tìm `get(i)` trong vòng lặp, `remove(0)` làm hàng đợi, và đòi số đo trên dữ liệu cỡ thật.
+
+Tham khảo (kiểm tháng 11/2026): [Javadoc `ArrayDeque` (JDK 25)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/ArrayDeque.html), [Javadoc `LinkedList`](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/LinkedList.html), [Javadoc `Stack`](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Stack.html), [Python tutorial: dùng list làm queue](https://docs.python.org/3/tutorial/datastructures.html#using-lists-as-queues).
 
 ## Từ vựng tiếng Anh
 

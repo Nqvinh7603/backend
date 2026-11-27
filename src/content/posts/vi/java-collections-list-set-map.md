@@ -1,6 +1,6 @@
 ---
 title: "Java Collections: List, Set và Map"
-description: "Phần Java Collections Framework dùng hằng ngày: chọn List, Set, Map hay Queue, ArrayList, lớp tiện ích Collections, HashSet và cách nó phát hiện phần tử trùng, HashMap cùng các method Map hiện đại như merge, computeIfAbsent."
+description: "Vì sao một lệnh removeAll treo request vài chục giây: chọn List, Set, Map hay Queue theo thao tác gọi nhiều nhất, bảng chọn collection, equals và hashCode trong HashSet, collection không sửa được (List.of, toList), và cách duyệt code collection do AI viết."
 date: 2026-11-17
 area: dsa
 level: junior
@@ -11,18 +11,23 @@ tags: [java-collections, arraylist, hashset, hashmap, equals-hashcode]
 
 > Cụm bài **Cấu trúc dữ liệu**: [1. Array, Linked List, Stack, Queue](/posts/cau-truc-du-lieu) · **2. List, Set, Map** · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · [4. Bên trong ArrayList, HashMap](/posts/java-collections-ben-trong-jdk)
 
-[Phần 1](/posts/cau-truc-du-lieu) nói về array, linked list, stack, queue ở mức khái niệm; phần này là API mà code Java nào cũng dùng: **Java Collections Framework**. Dữ liệu có thứ tự (`TreeSet`, `TreeMap`, `Comparator`) và `Iterator` ở [phần 3](/posts/treemap-comparator-va-iterator); `ArrayList` tăng kích thước và `HashMap` tính hash, resize ở [phần 4](/posts/java-collections-ben-trong-jdk).
-
 :::summary
-- `List` có thứ tự, cho trùng; `Set` không trùng; `Map` là key/value, **không** kế thừa `Collection`.
-- `Queue`/`Deque`: lấy ra theo FIFO, LIFO hoặc độ ưu tiên.
-- Khai báo bằng interface (`List<String> x = new ArrayList<>()`): đổi implementation chỉ sửa một dòng.
-- `HashSet` = `HashMap` chỉ dùng key: `hashCode` chọn bucket, `equals` quyết định trùng.
-- Bẫy số 1: override `equals` mà quên `hashCode` thì set chứa hai object "bằng nhau".
-- Xoá trong for-each ném `ConcurrentModificationException`; `list.remove(1)` trên `List<Integer>` xoá theo **index**.
-- `merge`/`computeIfAbsent` thay cho "`get`, kiểm tra `null`, `put`"; hàm trả `null` là xoá entry.
+```mermaid
+flowchart LR
+  Q{"Thao tác gọi nhiều nhất"} -->|"theo vị trí, cho trùng"| L["ArrayList"]
+  Q -->|"đã có chưa"| S["HashSet"]
+  Q -->|"tra theo key"| M["HashMap"]
+  Q -->|"lấy ra lần lượt"| D["ArrayDeque, PriorityQueue"]
+  Q -->|"gần nhất, theo khoảng"| T["TreeMap, TreeSet"]
+```
 
-**Hình dung:** `List` là hàng người xếp số, `Set` là danh sách khách mời (mỗi người một lần), `Map` là danh bạ tra theo tên.
+- Chọn collection theo thao tác gọi nhiều nhất: `contains` trên `ArrayList` là O(n), trên `HashSet` là O(1) trung bình.
+- Mặc định `ArrayList`, `HashSet`, `HashMap`, `ArrayDeque`; cần thứ tự chèn thì bản `Linked...`, cần sắp xếp thì bản `Tree...`.
+- `HashSet`/`HashMap` dùng `hashCode` chọn bucket, `equals` quyết định trùng: override cả hai, trên cùng các field.
+- `List.of`, `Map.of`, `stream().toList()` trả collection không sửa được: `add` ném `UnsupportedOperationException`.
+- Xoá lúc duyệt dùng `removeIf`; `list.remove(1)` trên `List<Integer>` xoá theo index; `merge`/`computeIfAbsent` thay "`get`, kiểm `null`, `put`".
+
+**Đọc tiếp nếu:** bạn đang chọn collection cho một tính năng mới, hoặc sắp duyệt code AI viết có `List`, `Set`, `Map`.
 :::
 
 ::::sheet
@@ -90,10 +95,93 @@ Bỏ kiểu "`get`, kiểm `null`, `put`" bằng các method mới. Hàm trong `
 - `Collections.copy` vào list rỗng: cần size đủ, capacity không tính.
 ::::
 
+## 1. Vấn đề thật
 
-## 1. Java Collections Framework
+Job đồng bộ gọi `active.removeAll(cancelled)` trên hai `ArrayList` 100.000 phần tử. Mỗi phần tử của `active` quét lại cả `cancelled`: khoảng 10¹⁰ phép so sánh, request treo vài chục giây. Bọc `new HashSet<>(cancelled)` thì còn khoảng 2·10⁵ phép.
 
-**Ý chính:** `Collection` chứa một tập phần tử, `Map` chứa cặp key/value và **không** kế thừa `Collection`; chọn theo việc cần thứ tự, cần duy nhất hay cần tra theo key.
+## 2. Vì sao chọn sai collection lại đắt
+
+**Ý chính:** mỗi collection được dựng để trả lời nhanh **một** câu hỏi; hỏi nó câu khác thì nó vẫn trả lời đúng, chỉ là bằng cách duyệt hết.
+
+Hình dung: `List` là hàng người xếp số, `Set` là danh sách khách mời (mỗi người một lần), `Map` là danh bạ tra theo tên.
+
+```mermaid
+flowchart TD
+  C["Dữ liệu"] --> A["Mảng liền: hỏi theo vị trí O(1)"]
+  C --> H["Bảng băm: hỏi theo giá trị, key O(1)"]
+  C --> T["Cây có thứ tự: hỏi gần nhất, khoảng O(log n)"]
+  A --> X["hỏi 'có x không' thì duyệt hết: O(n)"]
+```
+
+Ngôn ngữ nào cũng có ba khối này: Python `list`/`set`/`dict`, Go slice/`map`, JavaScript `Array`/`Set`/`Map`. `array.includes` trong vòng lặp ở Node cũng là O(n²) như `List.contains` trong Java.
+
+| Thao tác | `ArrayList` | `HashSet`/`HashMap` | `TreeSet`/`TreeMap` |
+| --- | --- | --- | --- |
+| `get(i)` theo vị trí | O(1) | không có | không có |
+| `contains`, `get(key)` | O(n) | O(1) trung bình | O(log n) |
+| Thêm/xoá ở đầu | O(n) | O(1) | O(log n) |
+| Thứ tự duyệt | thứ tự thêm | không đảm bảo | tăng dần |
+
+## 3. Mô hình tư duy
+
+**Ý chính:** hỏi "thao tác nào gọi nhiều nhất, có cần thứ tự không, có ai sửa nó không" rồi tra bảng. Khai báo biến bằng interface (`List<String> x = new ArrayList<>()`) để đổi lựa chọn chỉ sửa một dòng.
+
+| Cần | Chọn | Dùng khi | Không dùng khi |
+| --- | --- | --- | --- |
+| Dãy có thứ tự, cho trùng | `ArrayList` | duyệt, truy cập theo index, thêm cuối | hay hỏi "có x không" trên nhiều phần tử |
+| Duy nhất, hỏi "đã có chưa" | `HashSet` | blocklist, id đã xử lý | cần thứ tự duyệt ổn định |
+| Duy nhất, giữ thứ tự thêm | `LinkedHashSet` | bỏ trùng mà giữ thứ tự, "xem gần đây" | cần sắp theo giá trị |
+| Tra theo key | `HashMap` | cache, đếm, nhóm theo key | key là object sửa được |
+| Map giữ thứ tự chèn | `LinkedHashMap` | JSON trả ra, LRU cache | cần sắp theo key |
+| Sắp xếp, gần nhất, khoảng | `TreeSet`, `TreeMap` ([phần 3](/posts/treemap-comparator-va-iterator)) | bảng xếp hạng, bậc phí | chỉ sort một lần lúc in |
+| Hàng đợi, stack | `ArrayDeque` | FIFO, LIFO, một thread | nhiều thread: `BlockingQueue` |
+| Lấy theo độ ưu tiên | `PriorityQueue` | job ưu tiên, top-k | cần duyệt theo thứ tự đã sắp |
+| Hằng số, trả ra ngoài | `List.of`, `Map.of`, `List.copyOf` | không ai được sửa | caller cần `add` |
+| Nhiều thread cùng ghi | `ConcurrentHashMap` | cache, bộ đếm dùng chung | một thread: `HashMap` đủ |
+
+`Map` không kế thừa `Collection`. `java.util.Stack` là class cũ kế thừa `Vector`: dùng `ArrayDeque` thay.
+
+## 4. Trong Java
+
+**Ý chính:** phần lớn lỗi collection nằm ở bốn dòng: `equals`/`hashCode`, xoá lúc duyệt, `remove(int)` và collection không sửa được.
+
+```java
+List<String> names = new ArrayList<>(List.of("An", "Binh", "Chi")); // interface bên trái
+names.removeIf(n -> n.startsWith("B"));          // xoá lúc duyệt: đúng
+List<Integer> ids = new ArrayList<>(List.of(5, 1, 7));
+ids.remove(1);                                   // xoá index 1 -> [5, 7]
+ids.remove(Integer.valueOf(7));                  // xoá giá trị 7 -> [5]
+
+record Email(String value) {}                    // record tự sinh equals/hashCode
+Set<Email> emails = new HashSet<>();
+emails.add(new Email("a@x.com"));
+emails.add(new Email("a@x.com"));                // false: size() vẫn là 1
+
+Map<String, Integer> counts = new HashMap<>();
+counts.merge("java", 1, Integer::sum);           // chưa có -> 1, có rồi -> cộng 1
+
+List<String> fixed = List.of("a", "b");
+fixed.add("c");                                  // UnsupportedOperationException
+```
+
+Ngôn ngữ khác: Go không có set, dùng `map[K]struct{}`; C# có `List<T>`, `HashSet<T>`, `Dictionary<K,V>`; Node.js có `Set` và `Map` so key bằng `===` nên hai object cùng nội dung vẫn là hai key.
+
+::::deep[Collection không sửa được: List.of, Map.of, toList và view]
+- `List.of`, `List.copyOf`, `Set.of`, `Map.of` trả collection **không sửa được**: mọi method sửa (`add`, `remove`, `set`, `put`) luôn ném `UnsupportedOperationException`. Phần tử bên trong không tự thành bất biến: list chứa object sửa được thì nội dung vẫn có thể "đổi".
+- Chúng **không nhận `null`**: `List.of("a", null)` ném `NullPointerException`, `List.of(...).contains(null)` cũng ném.
+- `Map.of` ném `IllegalArgumentException` khi key trùng, nhận tối đa 10 cặp (nhiều hơn dùng `Map.ofEntries(entry(k, v), ...)`). Thứ tự duyệt **không xác định và có thể đổi**, nên đừng viết test dựa vào thứ tự in ra của `Map.of`/`Set.of`.
+- `stream().toList()` (Java 16+) trả list không sửa được; `Collectors.toList()` không hứa kiểu trả về. Cần list sửa được thì `Collectors.toCollection(ArrayList::new)` hoặc `new ArrayList<>(...)`.
+- `Collections.unmodifiableList(list)` là **view**: không sửa qua nó được, nhưng ai giữ `list` gốc sửa thì view thấy thay đổi. `List.copyOf(list)` là bản sao độc lập.
+::::
+
+::::deep[Java 21: SequencedCollection]
+Từ Java 21 ([JEP 431](https://openjdk.org/jeps/431)), `List`, `Deque`, `LinkedHashSet`, `SortedSet` cùng implement `SequencedCollection`: `getFirst()`, `getLast()`, `addFirst()`, `addLast()`, `removeFirst()`, `removeLast()` và `reversed()` (một view đảo thứ tự). `list.getFirst()` thay `list.get(0)`, `list.getLast()` thay `list.get(list.size() - 1)`; collection rỗng thì ném `NoSuchElementException`.
+
+`LinkedHashSet.addFirst(e)` khi `e` đã có thì **dời** nó lên đầu, còn `add(e)` không đổi thứ tự. Phía map là `SequencedMap` (`LinkedHashMap`, `TreeMap`), ở [phần 3](/posts/treemap-comparator-va-iterator).
+::::
+
+::::deep[Sơ đồ Collections Framework và khi nào dùng từng interface]
+`Collection` chứa một tập phần tử, `Map` chứa cặp key/value và **không** kế thừa `Collection`; chọn theo việc cần thứ tự, cần duy nhất hay cần tra theo key.
 
 ```mermaid
 flowchart TB
@@ -123,7 +211,8 @@ flowchart TB
 
 Khai báo biến bằng **interface** (`List<String> names = new ArrayList<>()`): đổi sang implementation khác (ví dụ `CopyOnWriteArrayList`) chỉ sửa một dòng.
 
-::::deep[Khi nào dùng từng interface]
+**Khi nào dùng từng interface**
+
 | Interface | Dùng khi | Ví dụ đời thực |
 | --- | --- | --- |
 | `List` | Cần giữ đúng thứ tự thêm vào hoặc truy cập theo vị trí | Danh sách học viên theo thứ tự đăng ký |
@@ -134,9 +223,8 @@ Khai báo biến bằng **interface** (`List<String> names = new ArrayList<>()`)
 - Khai báo bằng interface thì code phía sau chỉ phụ thuộc hợp đồng của `List`, không phụ thuộc class cụ thể.
 ::::
 
-### 1.1. Collection và List
-
-**Ý chính:** `List` thêm thứ tự và method theo vị trí; bulk operation (`addAll`, `removeAll`, `retainAll`...) làm phép tập hợp nhưng sửa chính collection gọi nó.
+::::deep[Collection và List]
+`List` thêm thứ tự và method theo vị trí; bulk operation (`addAll`, `removeAll`, `retainAll`...) làm phép tập hợp nhưng sửa chính collection gọi nó.
 
 Bulk operation trả `boolean` nghĩa là "collection này **có bị thay đổi** không", không phải "thành công hay thất bại".
 
@@ -173,7 +261,8 @@ Muốn giữ bản gốc thì copy ra trước. `retainAll` trên `List.of(...)`
 `a.removeAll(b)` gọi `b.contains(x)` cho từng phần tử của `a`: `b` là `ArrayList` thì O(n·m), hai list 100.000 phần tử là ~10¹⁰ phép so sánh. Bọc `new HashSet<>(b)`: O(n + m), miễn `equals`/`hashCode` đúng. Tương tự `retainAll`, `containsAll`.
 :::
 
-::::deep[Các method còn lại của Collection và List]
+**Các method còn lại của Collection và List**
+
 - `Collection`: `add`, `remove`, `contains`, `size`, `isEmpty`, `iterator`, `stream`...
 - `List` thêm: `get(i)`, `set(i, e)`, `add(i, e)`, `remove(i)`, `indexOf`, `lastIndexOf`, `subList`.
 
@@ -184,9 +273,8 @@ Muốn giữ bản gốc thì copy ra trước. `retainAll` trên `List.of(...)`
 | `equals(o)` | So nội dung theo hợp đồng của interface con |
 ::::
 
-### 1.2. ArrayList
-
-**Ý chính:** mảng động (tự nới rộng khi đầy) implement `List`; có bốn cách duyệt, muốn xoá trong lúc duyệt thì chỉ dùng `iterator.remove()` hoặc `removeIf`.
+::::deep[ArrayList]
+Mảng động (tự nới rộng khi đầy) implement `List`; có bốn cách duyệt, muốn xoá trong lúc duyệt thì chỉ dùng `iterator.remove()` hoặc `removeIf`.
 
 ```java
 List<String> names = new ArrayList<>(List.of("An", "Binh", "Chi"));
@@ -212,10 +300,10 @@ Gọi `names.remove(...)` trong for-each trên `ArrayList` là lỗi; dùng `ite
 :::pitfall[`list.remove(1)` trên `List<Integer>` xoá theo index, không theo giá trị]{level=junior}
 `list.remove(1)` xoá phần tử ở **index 1**; `list.remove(Integer.valueOf(1))` mới xoá **giá trị 1**.
 :::
+::::
 
-### 1.3. Lớp tiện ích Collections
-
-**Ý chính:** `java.util.Collections` (có chữ **s**) là hộp đồ nghề static: sort, đảo, trộn, min/max, đếm, bọc thành list chỉ đọc hoặc đồng bộ.
+::::deep[Lớp tiện ích Collections]
+`java.util.Collections` (có chữ **s**) là hộp đồ nghề static: sort, đảo, trộn, min/max, đếm, bọc thành list chỉ đọc hoặc đồng bộ.
 
 ```java
 List<Integer> nums = new ArrayList<>(List.of(5, 3, 8, 1, 3));
@@ -230,7 +318,8 @@ List<Integer> syncList = Collections.synchronizedList(new ArrayList<>());
 List<String> fives = Collections.nCopies(5, "x");
 ```
 
-::::deep[Thêm method: reverseOrder, binarySearch, copy, fill, disjoint]
+**Thêm method: reverseOrder, binarySearch, copy, fill, disjoint**
+
 ```java
 List<Integer> nums = new ArrayList<>(List.of(5, 1, 4, 2, 3));
 Collections.sort(nums, Collections.reverseOrder());   // [5, 4, 3, 2, 1], sort theo Comparator
@@ -257,9 +346,8 @@ boolean noCommon = Collections.disjoint(List.of(1, 2), Set.of(3, 4)); // true: k
 :::
 ::::
 
-### 1.4. Stack class và Queue
-
-**Ý chính:** `java.util.Stack` (`push`, `pop`, `peek`, `empty`, `search`) là class cũ từ Java 1.0, kế thừa `Vector`; `Queue` là interface, hay dùng `ArrayDeque`, `LinkedList`, `PriorityQueue`.
+::::deep[Stack class và Queue]
+`java.util.Stack` (`push`, `pop`, `peek`, `empty`, `search`) là class cũ từ Java 1.0, kế thừa `Vector`; `Queue` là interface, hay dùng `ArrayDeque`, `LinkedList`, `PriorityQueue`.
 
 ```java
 Stack<Integer> st = new Stack<>();
@@ -277,14 +365,14 @@ st.isEmpty();   // false, thừa hưởng từ Vector, cùng nghĩa
 
 - `PriorityQueue` lấy ra theo độ ưu tiên, không theo FIFO; đa luồng có các `BlockingQueue`.
 
-::::deep[Thêm về Stack: empty, isEmpty, search]
+**Thêm về Stack: empty, isEmpty, search**
+
 - `empty()` là tên cũ, `isEmpty()` đến từ `Vector`/`Collection`, cùng kết quả.
 - `search` so bằng `equals`. `ArrayDeque` không có `search`; cần thì dùng `contains` hoặc tự duyệt.
 ::::
 
-### 1.5. Set và HashSet
-
-**Ý chính:** `Set` không chứa hai phần tử `e1.equals(e2)`; `HashSet` cần override **cả** `hashCode` (chọn bucket) lẫn `equals` (quyết định trùng).
+::::deep[Set và HashSet]
+`Set` không chứa hai phần tử `e1.equals(e2)`; `HashSet` cần override **cả** `hashCode` (chọn bucket) lẫn `equals` (quyết định trùng).
 
 :::pitfall[Override `equals` mà không override `hashCode` làm HashSet chứa trùng]{level=junior}
 Hai object bằng nhau theo `equals()` nhưng khác `hashCode()` rơi vào hai bucket, và set giữ cả hai.
@@ -319,13 +407,13 @@ System.out.println(emails.size()); // 1
 
 Mặc định `HashSet`; cần thứ tự thêm thì `LinkedHashSet`; cần sắp xếp hoặc "phần tử nhỏ nhất lớn hơn x" thì `TreeSet` ([phần 3](/posts/treemap-comparator-va-iterator)).
 
-::::deep[Hiểu lầm "thiếu hashCode thì mọi phần tử dồn một bucket"]
+**Hiểu lầm "thiếu hashCode thì mọi phần tử dồn một bucket"**
+
 Không đúng: `hashCode` mặc định của `Object` dựa trên danh tính object nên phân tán rất đều. Lỗi thật là hai object **bằng nhau** theo `equals` nhận hai hash khác nhau, rơi vào hai bucket, và set giữ **cả hai**. Chi tiết bảng băm (trộn bit, treeify, resize) ở [phần 4](/posts/java-collections-ben-trong-jdk).
 ::::
 
-### 1.6. Map và HashMap
-
-**Ý chính:** `Map` tra value theo key duy nhất, `HashMap` dùng nhiều nhất; từ Java 8, `getOrDefault`, `putIfAbsent`, `merge`, `compute`, `computeIfAbsent` thay kiểu "`get`, kiểm tra `null`, rồi `put`".
+::::deep[Map và HashMap]
+`Map` tra value theo key duy nhất, `HashMap` dùng nhiều nhất; từ Java 8, `getOrDefault`, `putIfAbsent`, `merge`, `compute`, `computeIfAbsent` thay kiểu "`get`, kiểm tra `null`, rồi `put`".
 
 ```java
 Map<String, Integer> stock = new HashMap<>();
@@ -354,19 +442,96 @@ stock.entrySet().removeIf(e -> e.getValue() == 0);   // xoá an toàn trong lúc
 | Duyệt `keySet()` rồi gọi `get(key)` | Tra hash hai lần mỗi phần tử (`TreeMap`: thêm một lần O(log n)); dùng `entrySet()` hoặc `forEach((k, v) -> ...)` |
 | Hàm của `computeIfAbsent` sửa chính map đó | `HashMap` ném `ConcurrentModificationException` từ Java 9; tính giá trị trước rồi mới `put` |
 
-::::deep[Method của Map và computeIfAbsent đệ quy]
+**Method của Map và computeIfAbsent đệ quy**
+
 - Method chính: `put`, `get`, `getOrDefault`, `containsKey`, `remove`, `keySet`, `values`, `entrySet`, `putIfAbsent`, `merge`, `computeIfAbsent`. Bên trong `HashMap` (bucket, hash, treeify, resize) ở [phần 4](/posts/java-collections-ben-trong-jdk).
 - Hai list 100.000 phần tử qua `removeAll` treo request vài chục giây; `new HashSet<>(b)` tạo mất O(m), mỗi `contains` O(1).
 - Ví dụ hay gặp: memo hoá Fibonacci đệ quy bằng `memo.computeIfAbsent(n, k -> fib(k - 1) + fib(k - 2))` ném `ConcurrentModificationException` trên `HashMap` từ Java 9; với `ConcurrentHashMap` có thể treo hoặc ném `IllegalStateException`.
 ::::
 
-## Bài tập
+## 5. Làm việc với AI
 
-### Bài 1: Dùng ArrayList để quản lý một dãy số
+**Ý chính:** AI chọn collection theo thói quen (`List` cho mọi thứ) và sinh `equals`/`hashCode` nhanh; phần bạn tự kiểm là thao tác gọi nhiều nhất và hợp đồng `equals`/`hashCode`.
 
+**Giao cho AI:** đổi vòng "`get`, kiểm `null`, `put`" sang `merge`/`computeIfAbsent`, sinh `equals`/`hashCode` theo field bạn chỉ định, viết test có phần tử trùng, `null`, list rỗng.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Không có `List.contains`, `indexOf`, `removeAll(List)` trong vòng lặp trên dữ liệu lớn; tham số `removeAll`/`retainAll` lớn được bọc `HashSet`.
+- [ ] `equals` và `hashCode` dùng đúng cùng một tập field; field đó không có setter.
+- [ ] Không có `list.remove(...)` trong for-each; xoá bằng `removeIf` hoặc `iterator.remove()`.
+- [ ] `remove(1)` trên `List<Integer>` là cố ý xoá index, không phải giá trị.
+- [ ] Collection từ `List.of`, `Map.of`, `toList()` không bị caller gọi `add`, `put`, `sort`.
+- [ ] Collection dùng chung giữa các request (bean singleton) là bản đồng thời, không phải `HashMap`/`ArrayList`.
+
+**Prompt mẫu:**
+
+```text
+Đây là service xử lý đơn hàng (code bên dưới). Dữ liệu thật: 2 triệu khách, 100.000 đơn mỗi lần chạy.
+1. Liệt kê mọi collection, thao tác gọi nhiều nhất trên mỗi cái và Big-O của thao tác đó.
+2. Chỉ ra class nào dùng làm key hoặc phần tử Set mà equals/hashCode không khớp nhau.
+3. Chỉ ra chỗ nào sửa một collection không sửa được (List.of, Map.of, toList()).
+4. Đề xuất collection thay thế, kèm test chứng minh kết quả không đổi.
+Chưa sửa code cho tới khi tôi đồng ý với danh sách trên.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện ba việc: bắt hợp đồng `equals`/`hashCode` lệch nhau, chọn collection trong đề xuất của AI, đọc một `UnsupportedOperationException` sau refactor.
+
+### Bài 1: Duyệt class `Product` AI viết
+
+AI sinh class dưới, mô tả "hai sản phẩm cùng id là một, dùng được trong `HashSet`". Test của nó thêm hai lần `new Product(1, "Laptop", 1500)`, `size()` ra 1. Tìm lỗi, nêu test chứng minh, rồi sửa.
+
+```java
+final class Product {
+    private final int id;
+    private String name;
+    private double price;
+    // constructor, getter, setter ...
+    @Override public boolean equals(Object o) {
+        return o instanceof Product p && p.id == id;
+    }
+    @Override public int hashCode() { return Objects.hash(id, name, price); }
+}
+```
+
+::::deep[Lời giải Bài 1]
+- Lỗi: `equals` theo `id`, nhưng `hashCode` theo cả ba field. Hai sản phẩm cùng id, khác tên có `equals` là `true` nhưng hash khác, rơi vào hai bucket: set giữ cả hai. Vi phạm hợp đồng "bằng nhau thì cùng hash".
+- Test chứng minh: thêm `new Product(1, "Laptop", 1500)` rồi `new Product(1, "Laptop Pro", 2000)`, assert `size() == 1`; test đỏ (trừ khi hai hash tình cờ trùng).
+- Lỗi thứ hai: `name`, `price` có setter và nằm trong `hashCode`; sửa giá sau khi đã bỏ vào set làm phần tử nằm sai bucket, `contains` trả `false`.
+- Sửa: `hashCode()` trả `Integer.hashCode(id)`, giống lời giải bài luyện 4 bên dưới. Không dùng record cho trường hợp này: record so mọi field.
+::::
+
+### Bài 2: Chọn trong ba đề xuất collection của AI
+
+Ba nhu cầu, AI đề xuất một collection cho mỗi cái. Nhận hoặc loại từng đề xuất, nêu lý do.
+
+1. Blocklist 2 triệu email, kiểm ở mỗi request đăng ký (300 request/giây). AI: `List<String>` nạp từ database lúc khởi động.
+2. "Sản phẩm xem gần đây": tối đa 20, không trùng, mới xem nhất đứng đầu. AI: `TreeSet<Product>` sắp theo thời gian xem.
+3. Gom 100.000 đơn theo khách để gửi email tổng hợp. AI: `HashMap<Long, List<Order>>` với `computeIfAbsent`.
+
+::::deep[Lời giải Bài 2]
+1. **Loại.** `contains` trên `List` 2 triệu phần tử là O(n): 300 × 2·10⁶ = 6·10⁸ phép mỗi giây, một mình nó chiếm vài core. Dùng `HashSet<String>` (chuẩn hoá chữ thường trước khi thêm và khi tra). Nếu nhiều instance cùng cập nhật blocklist lúc chạy: Redis set hoặc bảng có index.
+2. **Loại.** `TreeSet` xác định trùng bằng `compare`: cùng sản phẩm với thời gian xem khác là hai phần tử, nên vẫn trùng; sửa thời gian của phần tử đang nằm trong cây còn làm cây sai. Dùng `LinkedHashSet<Product>` (equals theo id): `recent.addFirst(p)` (Java 21, dời lên đầu nếu đã có), rồi `if (recent.size() > 20) recent.removeLast()`.
+3. **Nhận.** `byCustomer.computeIfAbsent(order.customerId(), k -> new ArrayList<>()).add(order)` là O(n). Hoặc `Collectors.groupingBy(Order::customerId)`. Điều kiện đổi: dữ liệu đã ở database thì `GROUP BY` hoặc sắp theo khách rồi xử lý từng nhóm để không giữ 100.000 đơn trong bộ nhớ.
+::::
+
+### Bài 3: Đọc một sự cố
+
+AI refactor `PriceService` với mô tả "chỉ đổi sang cú pháp hiện đại, không đổi hành vi": `collect(Collectors.toList())` thành `.toList()`. CI xanh. Hai ngày sau, đúng các đơn có mã khuyến mãi trả 500; log: `java.lang.UnsupportedOperationException at java.util.ImmutableCollections.uoe`, gọi từ `PromoApplier.addGift`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+
+::::deep[Lời giải Bài 3]
+- Chẩn đoán: `.toList()` (Java 16+) trả list không sửa được; `Collectors.toList()` trên thực tế trả `ArrayList`. `PromoApplier.addGift` gọi `items.add(gift)` trên list đó. Không test nào đi qua nhánh có khuyến mãi, nên CI xanh.
+- 15 phút: revert commit refactor hoặc đổi riêng chỗ đó về `collect(Collectors.toCollection(ArrayList::new))`.
+- Sửa gốc: quyết định ai sở hữu list. Service trả list không sửa được (an toàn hơn), còn `PromoApplier` tự tạo bản sao `new ArrayList<>(items)` trước khi thêm. Thêm test cho nhánh khuyến mãi, và dặn AI rằng đổi `Collectors.toList()` sang `toList()` là **đổi hành vi**.
+::::
+
+::::deep[Bài luyện 1: Dùng ArrayList để quản lý một dãy số, lời giải]
 Đề: chương trình cho phép thêm, sửa, xoá và xem một tập các số.
 
-::::deep[Lời giải bài 1]
+**Lời giải bài 1**
+
 ```java
 import java.util.ArrayList;
 import java.util.List;
@@ -406,11 +571,11 @@ public class NumberManager {
 ```
 ::::
 
-### Bài 2: Dùng HashMap đếm số lần xuất hiện của từ
-
+::::deep[Bài luyện 2: Dùng HashMap đếm số lần xuất hiện của từ, lời giải]
 Đề: nhập một đoạn văn, đếm mỗi từ xuất hiện bao nhiêu lần và in kết quả.
 
-::::deep[Lời giải bài 2]
+**Lời giải bài 2**
+
 ```java
 static Map<String, Integer> countWords(String text) {
     Map<String, Integer> counts = new TreeMap<>();      // TreeMap để in theo thứ tự chữ cái
@@ -428,11 +593,11 @@ static Map<String, Integer> countWords(String text) {
 - Chỉ cần đếm, không cần thứ tự thì `HashMap` nhanh hơn. Stream API cũng làm được: `Collectors.groupingBy(w -> w, Collectors.counting())`. Collectors, `toMap` gặp key trùng và các bẫy khác của stream có ở [bài Lambda và Stream API](/posts/lambda-va-stream-api).
 ::::
 
-### Bài 3: Dùng HashSet đếm số phân biệt
-
+::::deep[Bài luyện 3: Dùng HashSet đếm số phân biệt, lời giải]
 Đề: đếm có bao nhiêu giá trị khác nhau trong một dãy số, ví dụ `1, 2, 2, 3, 4, 5, 4` có 5 số khác nhau.
 
-::::deep[Lời giải bài 3]
+**Lời giải bài 3**
+
 ```java
 static int countDistinct(int[] nums) {
     Set<Integer> seen = new HashSet<>();
@@ -445,14 +610,14 @@ static int countDistinct(int[] nums) {
 O(n) thời gian, O(n) bộ nhớ. Không được dùng thêm bộ nhớ thì sort rồi đếm số lần giá trị thay đổi: O(n log n).
 ::::
 
-### Bài 4: `ArrayList<Student>` theo index và `HashSet<Product>` theo id
-
+::::deep[Bài luyện 4: `ArrayList<Student>` theo index và `HashSet<Product>` theo id, lời giải]
 Đề, hai bài nhỏ:
 
 - (a) Record `Student(name, age)` in ra dạng `Name: <name>, Age: <age>`. Thêm ba sinh viên vào `ArrayList`, in; chèn một sinh viên vào **index 1**, in; xoá sinh viên ở **index 0**, in.
 - (b) Class `Product(id, name, price)` có getter/setter, override `toString`, `equals`, `hashCode`. Thêm vào `HashSet` năm sản phẩm, trong đó một sản phẩm **trùng id** nhưng khác tên/giá và một sản phẩm trùng hoàn toàn; in set; rồi xoá sản phẩm có id 3.
 
-::::deep[Lời giải bài 4]
+**Lời giải bài 4**
+
 ```java
 import java.util.*;
 
@@ -537,12 +702,15 @@ Mình đã chạy chương trình với JDK 21, output khớp các comment ở t
 
 ## Ghi nhớ
 
-- [ ] Chọn được `List`, `Set`, `Map` hay `Queue`; khai báo biến bằng interface.
-- [ ] Bốn bước của `HashSet.add`: `hashCode` chọn bucket, `equals` quyết định trùng.
-- [ ] Thiếu `hashCode` thì hai object bằng nhau cùng nằm trong set.
+- [ ] Chọn `List`, `Set`, `Map`, `Queue` theo thao tác gọi nhiều nhất bằng bảng ở mục 3; khai báo biến bằng interface.
+- [ ] Bốn bước của `HashSet.add`: `hashCode` chọn bucket, `equals` quyết định trùng; hai method dùng cùng tập field.
 - [ ] Xoá khi đang duyệt: `removeIf` hoặc `iterator.remove()`; `remove(1)` trên `List<Integer>` xoá theo index.
 - [ ] `removeAll(ArrayList lớn)` (cả `retainAll`) là O(n·m): bọc tham số bằng `HashSet`.
+- [ ] `List.of`, `Map.of`, `toList()` không sửa được và không nhận `null`; cần sửa thì `new ArrayList<>(...)`.
 - [ ] Dùng `getOrDefault`, `putIfAbsent`, `computeIfAbsent`, `merge`; hàm trả `null` là xoá entry.
+- [ ] Hỏi AI thao tác gọi nhiều nhất và `n` thật trước khi nhận collection nó chọn.
+
+Tham khảo (kiểm tháng 11/2026): [JEP 431: Sequenced Collections](https://openjdk.org/jeps/431), [`List` (Java SE 25): Unmodifiable Lists](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html), [`Map` (Java SE 25): Unmodifiable Maps](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html), [`Stream.toList()` (Java SE 25)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/stream/Stream.html).
 
 ## Từ vựng tiếng Anh
 
@@ -557,3 +725,4 @@ Mình đã chạy chương trình với JDK 21, output khớp các comment ở t
 | program to an interface | /ˈproʊɡræm/ | khai báo theo interface | "I program to the List interface so the implementation can change." |
 | intersection / difference | /ˌɪntərˈsɛkʃən/ /ˈdɪfrəns/ | phần giao / phần hiệu | "retainAll gives me the intersection, removeAll gives me the difference." |
 | business identity | /ˈbɪznəs aɪˈdɛntəti/ | định danh nghiệp vụ | "Equals should be based on the business identity, usually the id." |
+

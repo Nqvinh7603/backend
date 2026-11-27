@@ -1,6 +1,6 @@
 ---
 title: "Linear data structures: arrays, linked lists, stacks and queues"
-description: "Arrays, linked lists, stacks and queues: how they sit in memory, what each operation costs, when to pick which, and the usual bugs when you build them yourself."
+description: "Why the same loop runs in 3 ms or 5 seconds: what each array, linked list, stack and queue operation costs on real code paths, how to choose, and how to review AI-written code that picks the wrong structure."
 date: 2026-11-17
 area: dsa
 level: junior
@@ -12,18 +12,21 @@ coverIcon: "lucide:binary"
 
 > **Data structures** series: **1. Arrays, linked lists, stacks, queues** · [2. List, Set, Map](/en/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, iterators](/en/posts/treemap-comparator-va-iterator) · [4. Inside ArrayList and HashMap](/en/posts/java-collections-ben-trong-jdk)
 
-A data structure is a way of organizing data in memory **together with** the operations it supports (insert, update, delete, search). Pick the wrong one and your code is still correct, but it can be hundreds of times slower once the data grows. If O(1) and O(n) aren't familiar yet, skim [Big-O](/en/posts/thuat-toan-co-ban) first. Parts 2 and 3 cover the Java Collections API; part 4 opens the JDK to show how `ArrayList`, `ArrayDeque` and `HashMap` work.
-
 :::summary
-- Array: adjacent memory cells, so reading by index is O(1); inserting/deleting in the middle is O(n).
-- Linked list: each element is a separate node linked by references. Insert/delete is O(1) **once you have the node**, but finding it is O(n).
-- The key trade-off: fast random reads (array) or cheap inserts/removals at the ends (linked list).
-- Trap #1: trusting Big-O and picking `LinkedList`. Thanks to the CPU cache, `ArrayList` is usually faster, even for middle inserts.
-- Stack = LIFO, you only touch the top. Queue = FIFO, add at the rear, remove from the front. Every operation is O(1).
-- In Java: default to `ArrayList`; for a stack or queue use `ArrayDeque`.
-- A Java array is always an object on the heap, never on the stack.
+```mermaid
+flowchart LR
+  Q{"Most frequent operation"} -->|"read by index, iterate"| A["ArrayList"]
+  Q -->|"add, take at one or both ends"| D["ArrayDeque"]
+  Q -->|"insert, remove at a node you hold"| L["linked list (rare)"]
+```
 
-**Picture it:** an array is a row of numbered seats (know the number, walk straight to it), a linked list is a treasure hunt (each note tells you where the next one is), a stack is a pile of plates, a queue is the line at a ticket counter.
+- An operation's cost depends on how data sits in memory: adjacent cells or scattered nodes linked by pointers.
+- An array reads element `i` in O(1); inserting or removing at the front or middle is O(n) because elements shift.
+- A linked list inserts and removes in O(1) **once you hold the node**, but reaching it is O(n) and cache-unfriendly.
+- Stacks (LIFO) and queues (FIFO) only touch one or two ends, so every operation is O(1).
+- In Java: default to `ArrayList`, use `ArrayDeque` for stacks and queues; `get(i)` on a `LinkedList` inside a loop is O(n²).
+
+**Read on if:** your code has a hand-rolled queue or a `LinkedList`, or you are about to review AI-written code that picked a structure "because insert is O(1)".
 :::
 
 ::::sheet
@@ -89,8 +92,76 @@ A **stack** is LIFO, you only touch the top, like a pile of plates. A **queue** 
 - Thinking a static Java array lives on the stack, as in C.
 ::::
 
-## 1. Arrays
+## 1. The real problem
 
+A batch job walks 100,000 orders with `for (int i = 0; i < orders.size(); i++) orders.get(i)` in a few milliseconds. Someone swaps `ArrayList` for `LinkedList` "for faster inserts" and the job takes **about 5 seconds**. A job queue built on `ArrayList.remove(0)` is the same story: draining 100,000 jobs takes ~370 ms, `ArrayDeque.poll()` under 2 ms.
+
+## 2. Why the same line of code costs so differently
+
+**Key idea:** an operation's cost is how many memory cells it touches times the price of each touch; the memory layout decides both.
+
+An array puts elements in **adjacent** cells: cell `i` sits at `base + i * size`, reachable directly, and the CPU pulls in a whole 64-byte cache line at once. A linked list scatters nodes across the heap: reaching element `i` means walking `i` nodes, and every step can be a cache miss (~100 ns, versus ~1 ns for an L1 read).
+
+```mermaid
+flowchart LR
+  subgraph AR["Array: adjacent cells, address by arithmetic"]
+    a0["0"] --- a1["1"] --- a2["2"] --- a3["3"]
+  end
+  subgraph LL["Linked list: scattered nodes, walk step by step"]
+    n0["0"] -->|next| n1["1"] -->|next| n2["2"] -->|next| n3["3"]
+  end
+```
+
+| Operation | Dynamic array | Linked list | Stack, queue |
+| --- | --- | --- | --- |
+| Read element `i` | O(1) | O(n) | not available |
+| Add, remove at the end | O(1) amortized | O(1) with `tail`; removing a singly list's tail O(n) | O(1) |
+| Add, remove at the front | O(n), shifts everything | O(1) | O(1) |
+| Insert in the middle | O(n), shifts the rest | O(1) once you hold the node, finding it O(n) | not available |
+| Full scan | sequential read, very fast | pointer chasing, many times slower | pop until empty |
+
+Not just Java: `list.pop(0)` in Python shifts the whole list, which is why the Python docs recommend `collections.deque`; Go slices, C#'s `List<T>` and JavaScript arrays are dynamic arrays too.
+
+## 3. Mental model
+
+**Key idea:** list the operations on the hot path and pick the structure that makes the most frequent one cheap; when Big-O ties, the array wins thanks to the cache.
+
+Ask in order: do you need position `i`? Then a dynamic array. Only adding and taking at one or both ends? Then a stack or a queue. Already holding a node and constantly moving it elsewhere (an LRU cache)? Then a doubly linked list plus a `HashMap`.
+
+| Structure | Use when | Don't use when |
+| --- | --- | --- |
+| `int[]`, `String[]` | size known up front, many numbers stored compactly | you need to add or remove elements |
+| `ArrayList` | the default: index reads, appends, iteration | constant adds and removes at the front |
+| `ArrayDeque` | stacks, queues, adding and taking at both ends | you need `get(i)`; several threads share it |
+| `ArrayBlockingQueue`, `LinkedBlockingQueue` | bounded multi-threaded producer/consumer | a single thread, no waiting needed |
+| `LinkedList` | rare: in-place insert, remove via a `ListIterator` | almost everything else |
+| Hand-written doubly list + `HashMap` | a custom LRU cache, moving a node to the front in O(1) | `LinkedHashMap` is enough |
+
+## 4. In Java
+
+**Key idea:** default to `ArrayList`; use `ArrayDeque` for stacks and queues; iterate a `List` with for-each or an `Iterator`, never with `get(i)`.
+
+```java
+List<Order> orders = new ArrayList<>();      // the default
+for (Order o : orders) process(o);           // for-each: O(n) for any List
+
+Deque<String> stack = new ArrayDeque<>();    // LIFO
+stack.push("a");
+stack.push("b");
+stack.pop();                                 // "b"
+
+Queue<Job> jobs = new ArrayDeque<>();        // FIFO
+jobs.offer(job);                             // add at the rear
+Job next = jobs.poll();                      // take the front, null if empty
+
+// Avoid on the hot path:
+// for (int i = 0; i < linked.size(); i++) linked.get(i);  // O(n²)
+// arrayList.remove(0);                                     // O(n) each time
+```
+
+Other languages: Go uses slices and `container/list`; C# has `List<T>`, `LinkedList<T>`, `Stack<T>`, `Queue<T>`; Python has `list` and `collections.deque`. New to Big-O? Read [the Big-O post](/en/posts/thuat-toan-co-ban) first; [part 4](/en/posts/java-collections-ben-trong-jdk) opens the JDK to show how `ArrayList`, `ArrayDeque` and `HashMap` work.
+
+::::deep[Arrays: static, dynamic, and why Java arrays live on the heap]
 **Key idea:** a sequence of elements of the **same type**, **in order**, in **adjacent memory cells**, so index access is O(1).
 
 The address of element `i` is just `base + i * elementSize`. Need 10 numbers? Use one array, not ten variables `a0`, `a1`, ...
@@ -104,7 +175,7 @@ int sum = 0;
 for (int s : scores) sum += s;
 ```
 
-### 1.1. Static vs dynamic arrays
+**Static vs dynamic arrays**
 
 | | Static array | Dynamic array |
 | --- | --- | --- |
@@ -114,7 +185,8 @@ for (int s : scores) sum += s;
 
 A Java array is always an object on the **heap**, created at runtime with `new`; unlike a local array in C/C++.
 
-::::deep[Where Java arrays live in memory]
+**Where Java arrays live in memory**
+
 :::pitfall[Java arrays always live on the heap, not the stack]{level=junior}
 You often hear that a static array is "allocated at compile time" and "lives on the stack". That's true for local arrays in C/C++, but **not in Java**.
 
@@ -125,8 +197,7 @@ You often hear that a static array is "allocated at compile time" and "lives on 
 :::
 ::::
 
-## 2. Linked lists
-
+::::deep[Linked lists: singly, doubly and circular variants]
 **Key idea:** each element is a separate **node** linked by references; insert/delete is just rewiring, the price is losing index access.
 
 It avoids two weak spots of arrays: needing one big contiguous block, and **shifting** everything after a middle insert or delete. A node holds `data` and `next`; the list keeps a `head`, usually a `tail` and a `size`.
@@ -140,7 +211,7 @@ flowchart LR
   T([tail]) --> C
 ```
 
-### 2.1. Singly vs doubly linked lists
+**Singly vs doubly linked lists**
 
 | Kind | Each node points to | Trade-off |
 | --- | --- | --- |
@@ -149,14 +220,15 @@ flowchart LR
 
 `java.util.LinkedList` is a **doubly linked list**.
 
-::::deep[Circular variants: circular and circular doubly linked lists]
+**Circular variants: circular and circular doubly linked lists**
 
 - **Circular linked list**: the last node points back to the first. Handy for round-robin scheduling.
 - **Circular doubly linked list**: combines both. The last node's `next` points to the first node and the first node's `prev` points to the last, so you can loop around in either direction and reach every node from any node.
 - It fits playlists (next/previous track, wrapping around at the end), round-robin scheduling, and an LRU cache built around a **single** sentinel: `sentinel.next` is the most recently used entry, `sentinel.prev` the one to evict.
 ::::
 
-### 2.2. Basic operations
+::::deep[Linked lists: get, insert, delete, and why removing a singly list's tail is still O(n)]
+**Basic operations**
 
 | Operation | How | Cost |
 | --- | --- | --- |
@@ -175,11 +247,13 @@ flowchart LR
 
 Grab `A.next` (that is, B) **before** you overwrite it, or you lose the rest of the list.
 
-::::deep[Why removing the tail of a singly list is still O(n)]
+**Why removing the tail of a singly list is still O(n)**
+
 You need the second-to-last node to fix its `next`, and a singly list can't walk backward from `tail`.
 ::::
 
-### 2.3. Array vs linked list
+::::deep[Array or linked list: the full comparison and cache locality]
+**Array vs linked list**
 
 :::tradeoff[Array/ArrayList vs linked list]{level=junior}
 | Criterion | Array / ArrayList | Linked list |
@@ -196,7 +270,8 @@ You need the second-to-last node to fix its `next`, and a singly list can't walk
 
 Thanks to the CPU cache, `ArrayList` is usually **faster** than `LinkedList`, even for middle inserts. Default to `ArrayList`; for a queue or stack use `ArrayDeque`.
 
-::::deep[Cache locality: why ArrayList wins despite the same Big-O]
+**Cache locality: why ArrayList wins despite the same Big-O**
+
 :::til[Cache locality makes ArrayList usually faster than LinkedList, even for middle inserts]{level=mid}
 The CPU doesn't read RAM byte by byte; it pulls in whole **cache lines** (usually 64 bytes).
 
@@ -208,7 +283,8 @@ Rule of thumb: default to `ArrayList`. Need a stack or queue? Use `ArrayDeque`. 
 :::
 ::::
 
-### 2.4. Sentinel nodes and doubly linked list operations
+::::deep[Sentinel nodes and the full MyDoublyLinkedList code]
+**Sentinel nodes and doubly linked list operations**
 
 A **sentinel node** (dummy node) is a fake node that **always exists** and holds no real data. With a sentinel `head` and `tail`, every real node has a non-null `prev` and `next`, so insert and delete share one code path, with no `if (head == null)` branches.
 
@@ -227,7 +303,8 @@ flowchart LR
 
 The classic bug: forgetting `succ.prev = node`, which breaks backward walks.
 
-::::deep[Full MyDoublyLinkedList code with two sentinels, a walk-through of each operation and a test run]
+**Full MyDoublyLinkedList code with two sentinels, a walk-through of each operation and a test run**
+
 Most bugs in a hand-written linked list hide in the **edge cases** (the empty list, inserting at the front, removing the last element). Sentinels are like two bookends on a shelf: every book has a neighbour on both sides. In the diagram the two sentinels hold value 0 (the value doesn't matter, nobody reads it). `get(i)` is still O(n), but twice as fast; `delete` doesn't have to hunt for the previous node like a singly list. The four references on insert: `node.prev`, `node.next`, `pred.next`, `succ.prev`.
 
 Examples on the list `2 ⇄ 3`:
@@ -333,8 +410,7 @@ So `list.get(size - 1)` is O(1), but a `get` in the middle still costs about n/2
 :::
 ::::
 
-## 3. Stacks
-
+::::deep[Stacks: operations, uses and `java.util.Stack`]
 **Key idea:** **LIFO** (Last In, First Out), like a pile of plates: you only touch the **top**.
 
 | Operation | Meaning | Complexity |
@@ -359,9 +435,9 @@ while (!stack.isEmpty()) {
 ```
 
 > `java.util.Stack` extends `Vector`, so it *does* have `get(i)`: a design flaw, covered in [part 4 of this series](/en/posts/java-collections-ben-trong-jdk).
+::::
 
-## 4. Queues
-
+::::deep[Queues: operations, the two method families of `Queue`, BFS and DFS]
 **Key idea:** **FIFO** (First In, First Out), like a line at a ticket counter: add at the **rear**, remove from the **front**.
 
 | Operation | Meaning | Complexity |
@@ -381,30 +457,149 @@ In Java, `Queue` is an **interface**; each operation comes in two flavors:
 | Remove | `remove()` | `poll()` → `null` |
 | Examine | `element()` | `peek()` → `null` |
 
-::::deep[Bounded queues, BFS and DFS]
+**Bounded queues, BFS and DFS**
+
 - `offer/poll/peek` vs `add/remove/element`: for bounded queues (e.g. `ArrayBlockingQueue`), `offer` is safer than `add`.
 - Kafka and RabbitMQ are "queues" at the system level.
 - A queue for BFS and a stack for DFS on graphs and grids, plus the trap of marking visited on dequeue instead of enqueue, are in the [graphs and dynamic programming interview post](/en/posts/do-thi-va-quy-hoach-dong).
 ::::
 
-## Interactive visualisations
-
+::::deep[Step-by-step visualisations]
 **Key idea:** step-by-step animations (from Y. Daniel Liang's textbook), worth clicking through while you review.
 
 - ArrayList: <https://liveexample.pearsoncmg.com/dsanimation13ejava/ArrayListeBook.html>
 - LinkedList: <https://liveexample.pearsoncmg.com/dsanimation/LinkedListeBook.html>
 - Stack: <https://liveexample.pearsoncmg.com/dsanimation/StackeBook.html>
 - Queue: <https://liveexample.pearsoncmg.com/dsanimation/QueueeBook.html>
+::::
 
-## Exercises
+::::deep[Re-measuring the numbers in section 1: program and output]
+A rough measurement with `System.nanoTime` on JDK 21 (not JMH), three rounds so the JIT has time to kick in. Absolute numbers depend on the machine; the ratios between lines are what matter.
 
-### Exercises 1 and 2: Stack and queue quizzes
+```java
+import java.util.*;
+public class Bench {
+    public static void main(String[] a) {
+        for (int round = 0; round < 3; round++) {
+            int n = 100_000;
+            List<Integer> al = new ArrayList<>();
+            for (int i = 0; i < n; i++) al.add(i);
+            long t = System.nanoTime(); long s = 0;
+            while (!al.isEmpty()) s += al.remove(0);
+            long alq = System.nanoTime() - t;
+            Deque<Integer> dq = new ArrayDeque<>();
+            for (int i = 0; i < n; i++) dq.offer(i);
+            t = System.nanoTime();
+            while (!dq.isEmpty()) s += dq.poll();
+            long dqq = System.nanoTime() - t;
+            List<Integer> ll = new LinkedList<>();
+            for (int i = 0; i < n; i++) ll.add(i);
+            t = System.nanoTime();
+            for (int i = 0; i < ll.size(); i++) s += ll.get(i);
+            long llget = System.nanoTime() - t;
+            t = System.nanoTime();
+            for (int x : ll) s += x;
+            long llit = System.nanoTime() - t;
+            System.out.printf("ArrayList.remove(0) %d ms | ArrayDeque.poll %.2f ms | LinkedList get(i) loop %d ms | LinkedList for-each %.2f ms (%d)%n",
+                alq / 1_000_000, dqq / 1e6, llget / 1_000_000, llit / 1e6, s);
+        }
+    }
+}
+```
 
+```text
+ArrayList.remove(0) 370 ms | ArrayDeque.poll 1.17 ms | LinkedList get(i) loop 4522 ms | LinkedList for-each 2.08 ms (19999800000)
+ArrayList.remove(0) 369 ms | ArrayDeque.poll 0.07 ms | LinkedList get(i) loop 5959 ms | LinkedList for-each 3.54 ms (19999800000)
+ArrayList.remove(0) 363 ms | ArrayDeque.poll 0.09 ms | LinkedList get(i) loop 4753 ms | LinkedList for-each 0.23 ms (19999800000)
+```
+
+The `get(i)` loop on a `LinkedList` is O(n²): each `get` walks on average n/4 steps (from the closer end), about 2.5 billion steps in total. `ArrayList.remove(0)` shifts the whole remainder every time.
+::::
+
+## 5. Working with AI
+
+**Key idea:** AI tends to pick structures by textbook Big-O ("`LinkedList` because insert is O(1)") without asking which operation runs most; that part is yours to check.
+
+**Hand to AI:** write a JMH benchmark with production-sized data, generate edge-case tests (empty, one element, insert at the front, remove the tail) for a hand-written structure, read a profiler and find the method burning CPU.
+
+**Check yourself in AI-written code:**
+
+- [ ] No `get(i)` inside a loop over a `LinkedList`, or over a `List` parameter of unknown implementation.
+- [ ] No `ArrayList.remove(0)` or `add(0, x)` used as a queue; use `ArrayDeque`.
+- [ ] No `java.util.Stack` or `Vector` in new code.
+- [ ] A queue shared by several threads is a `BlockingQueue`, not an `ArrayDeque`.
+- [ ] A bounded queue uses `offer` and handles the `false` it returns.
+- [ ] A hand-written structure has tests for the empty list, front insert, tail removal, and a backward walk that yields the reversed sequence.
+- [ ] Any "faster" claim comes with measurements on realistic data sizes.
+
+**Sample prompt:**
+
+```text
+This function processes a list of orders, run with 100,000 to 1 million elements.
+1. List every collection operation inside the loop, with its Big-O cost
+   for the actual implementation (ArrayList, LinkedList, ArrayDeque...).
+2. Point out which operation becomes O(n²) when n is large.
+3. Propose a replacement structure, justified by the most frequent operation.
+4. Write a JMH benchmark comparing old and new with n = 100,000.
+Don't change code until I agree with steps 1 and 2.
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** review AI-written code, choose a design, read a performance incident.
+
+### Exercise 1: Review the `isBalanced` function AI wrote
+
+AI generated a function that checks `()`, `[]`, `{}` brackets, described as "O(n), handles every case, tested with `([]{})` and `(]`". Find the bug, name a test that proves it, then fix it.
+
+```java
+static boolean isBalanced(String s) {
+    Deque<Character> stack = new ArrayDeque<>();
+    for (char c : s.toCharArray()) {
+        if (c == '(' || c == '[' || c == '{') stack.push(c);
+        else if (c == ')' || c == ']' || c == '}') {
+            if (stack.isEmpty() || stack.pop() != matching(c)) return false;
+        }
+    }
+    return true;
+}
+```
+
+::::deep[Solution to Exercise 1]
+The bug: the last line returns `true` without checking whether open brackets are left on the stack. `"(()"` and `"((("` both pass as valid. The two tests AI mentioned can't catch it because both leave the stack empty.
+
+The proving test: `assertFalse(isBalanced("(()"))` is red against the current code. A complete set covers all three kinds of mistake: closing with nothing open `"())"`, wrong kind `"(]"`, left open `"(()"`, plus the empty string, which must be `true`.
+
+The fix: `return stack.isEmpty();`. The full solution, with `matching` and eight strings that were run, is in the "Practice 5" fold below.
+::::
+
+### Exercise 2: Choose between two email-queue designs
+
+A request thread pushes email jobs, 4 workers take and send them, at most 10,000 jobs waiting. **(A)** an `ArrayDeque` wrapped in a hand-written class with `synchronized` plus `wait`/`notifyAll`; **(B)** `ArrayBlockingQueue<>(10_000)`, the producer calls `offer(job, 50, MILLISECONDS)`, workers call `take()`. Pick one, explain, then say what changes when the service runs three instances and must not lose jobs on restart.
+
+::::deep[Solution to Exercise 2]
+- Pick **(B)**. `ArrayBlockingQueue` is a bounded circular array that already gets synchronization right: `take()` waits when empty, `offer` with a timeout returns `false` when full so the producer can answer 503 or log it. (A) can be correct but is easy to get wrong: forgetting the `while` loop around `wait()`, using `notify` instead of `notifyAll`, or forgetting the 10,000 limit.
+- `ArrayDeque` is not thread-safe; sharing it between threads without a lock corrupts data.
+- Three instances and no lost jobs: each JVM's in-memory queue is wiped on restart and can't share work between instances. Move to a message queue (Kafka, RabbitMQ) or a jobs table in the database, with workers claiming rows via `SELECT ... FOR UPDATE SKIP LOCKED`.
+::::
+
+### Exercise 3: Read an incident
+
+A report-export endpoint has had a p99 of 60 ms for six months. A large customer imports 150,000 rows; p99 jumps to 9 seconds, one CPU core is at 100%, and there are no errors in the logs. The profiler: 94% of the time in `java.util.LinkedList.node(int)`, called from `ReportService.render`. Diagnose it, say what to do in the first 15 minutes, and give the root fix.
+
+::::deep[Solution to Exercise 3]
+- Diagnosis: `render` loops with `for (int i...) rows.get(i)` over a `LinkedList`. `node(int)` is the helper `get` uses to reach an element: O(n) per call, O(n²) for the loop. Invisible with a few thousand rows; 150,000 rows is about 5.6 billion steps.
+- 15 minutes: cap rows per export or move large exports to a background job so other customers aren't affected.
+- Root fix: switch the loop to for-each (O(n) for any `List`) and create the list as an `ArrayList`. Add a benchmark or performance test with 200,000 rows, and a review-checklist item: "no `get(i)` on a `List` of unknown implementation".
+::::
+
+::::deep[Practice 1 and 2: stack and queue quizzes, with solutions]
 **Stack:** create an empty stack, push 18, 2, 6; pop and print; push 17; pop and print; print peek; print size.
 
 **Queue:** enqueue 11, 2, 16; dequeue and print; enqueue 17; dequeue and print; print peek; print size.
 
-::::deep[Solution to exercises 1 and 2: step by step]
+**Solutions**
+
 **Stack:**
 
 - After three pushes: `[18, 2, 6]` (6 on top). Pop → **6**.
@@ -422,11 +617,11 @@ In Java, `Queue` is an **interface**; each operation comes in two flavors:
 I re-ran both with `ArrayDeque` to double-check.
 ::::
 
-### Exercise 3: Reverse a string with a stack
-
+::::deep[Practice 3: reversing a string with a stack, solution and the emoji trap]
 Write `reverse(String s)` that reverses a string using a stack. This is LIFO practice; in real code just use `new StringBuilder(s).reverse()`.
 
-::::deep[Solution to exercise 3 and the emoji trap]
+**Solution**
+
 ```java
 static String reverse(String s) {
     Deque<Character> stack = new ArrayDeque<>();
@@ -442,11 +637,11 @@ Reversing a string `char` by `char` (e.g. pushing each `char` onto a stack and p
 :::
 ::::
 
-### Exercise 4: Print numbers in input order with a queue
-
+::::deep[Practice 4: printing numbers in input order with a queue, solution]
 Read `n`, then `n` integers, and use a queue to print them back in the order they were entered.
 
-::::deep[Solution to exercise 4]
+**Solution**
+
 ```java
 Scanner in = new Scanner(System.in);
 int n = in.nextInt();
@@ -458,11 +653,11 @@ while (!queue.isEmpty()) System.out.print(queue.poll() + " ");
 FIFO, so the output order matches the input order.
 ::::
 
-### Exercise 5: Check that brackets are balanced
-
+::::deep[Practice 5: checking balanced brackets, full solution]
 Task: given a string with `()`, `[]`, `{}` mixed with other characters, check that every bracket is closed by the right kind, in the right order. For example `"([]{})"` is balanced; `"(]"`, `"(()"`, `"())"` and `"}{"` are not. It's the classic stack interview question.
 
-::::deep[Solution to exercise 5: isBalanced with a stack, complexity and the single-bracket variant]
+**Solution**
+
 The idea: push every opening bracket; a closing bracket must match the **most recent bracket that's still open**, which is exactly the top of the stack (LIFO).
 
 ```java
@@ -500,14 +695,16 @@ private static char matching(char close) {
 I ran the solution against the 8 strings above.
 ::::
 
+
 ## Remember
 
 - [ ] Reading the `i`-th element is O(1) for an array (address math) and O(n) for a linked list (traversal).
 - [ ] Linked list insert/delete is O(1) only once you hold the node; removing a singly list's tail is still O(n).
 - [ ] Thanks to cache locality, `ArrayList` usually beats `LinkedList` despite the same Big-O.
-- [ ] A doubly list insert sets four references; sentinels remove the empty/first/last branches.
-- [ ] Stack (LIFO) for brackets, DFS, undo; queue (FIFO) for BFS and job queues.
-- [ ] Java: default to `ArrayList`, use `ArrayDeque` for stacks and queues; arrays always live on the heap.
+- [ ] Java: default to `ArrayList`, use `ArrayDeque` for stacks (LIFO) and queues (FIFO); arrays always live on the heap.
+- [ ] Review AI-written code with the checklist in section 5: look for `get(i)` in loops and `remove(0)` used as a queue, and ask for measurements on realistic data.
+
+References (checked November 2026): [`ArrayDeque` Javadoc (JDK 25)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/ArrayDeque.html), [`LinkedList` Javadoc](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/LinkedList.html), [`Stack` Javadoc](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Stack.html), [Python tutorial: using lists as queues](https://docs.python.org/3/tutorial/datastructures.html#using-lists-as-queues).
 
 ## Useful phrases for interviews
 

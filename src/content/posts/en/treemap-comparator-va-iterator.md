@@ -1,6 +1,6 @@
 ---
 title: "Java Collections: TreeSet, TreeMap, Comparator and iterators"
-description: "Ordered data in Java: TreeSet/TreeMap and NavigableMap for nearest-key and range queries; Comparable and Comparator; Iterator, ListIterator, fail-fast and concurrent iterators; plus Lab 09 with a full solution."
+description: "Why a leaderboard built on a TreeSet loses players and a remove-while-iterating loop throws ConcurrentModificationException; how to think about ordered data, comparators consistent with equals, NavigableMap for nearest and range queries; how to review collection code an AI wrote."
 date: 2026-11-17
 area: dsa
 level: mid
@@ -11,33 +11,22 @@ tags: [treemap, navigablemap, comparator, comparable, fail-fast-iterator, listit
 
 > **Data structures** series: [1. Arrays, linked lists, stacks, queues](/en/posts/cau-truc-du-lieu) · [2. List, Set, Map](/en/posts/java-collections-list-set-map) · **3. TreeMap, Comparator, iterators** · [4. Inside ArrayList and HashMap](/en/posts/java-collections-ben-trong-jdk)
 
-[Part 2](/en/posts/java-collections-list-set-map) stopped at `HashSet` and `HashMap`: fast, but unordered. This part covers **ordered** data (`TreeSet`, `TreeMap`, `NavigableMap`), defining an order with `Comparable`/`Comparator`, and iterating safely with `Iterator`. It ends with Lab 09 (managing club members with five kinds of collection) with a solution; read part 2 first (`equals`/`hashCode`).
-
 :::summary
-- `TreeMap` is a red-black tree: every operation is O(log n), and iteration is always in ascending key order. `TreeSet` is a `TreeMap` that only uses the keys.
-- The main reason to pick `TreeMap`: "nearest" and "range" queries (`floorEntry`, `ceilingKey`, `subMap`).
-- Trap #1: `TreeSet`/`TreeMap` decide duplicates with `compareTo`, not `equals`. Without a tie-breaker, elements vanish silently.
-- `Comparable` = natural ordering, one per class. `Comparator` = external ordering, as many as you like.
-- Fail-fast iterators throw `ConcurrentModificationException` when the collection changes behind their back, but only as best effort.
-- "Fail-safe" isn't in the Javadoc: it means weakly consistent (`ConcurrentHashMap`) or snapshot (`CopyOnWriteArrayList`).
-
-**Picture it:** a `HashMap` is a wall of numbered lockers, instant if you know the number. A `TreeMap` is a shelf sorted alphabetically: a bit slower to search, but you can ask for "the closest book before M".
-:::
-
-**At a glance:**
-
 ```mermaid
-flowchart TD
-  A{"What do you need?"} -->|"Fast key lookup"| B["HashMap O(1)"]
-  A -->|"Order, nearest, range"| C["TreeMap O(log n)"]
-  C --> D["floorEntry, ceilingKey, subMap"]
-  C --> E["Duplicates by compareTo"]
-  E --> F{"Which order?"}
-  F -->|"Natural"| G["Comparable"]
-  F -->|"Business"| H["Comparator"]
-  I["Modify while iterating"] -->|"Via iterator"| J["iterator.remove, removeIf"]
-  I -->|"Other path"| K["ConcurrentModificationException"]
+flowchart LR
+  C["compare(a, b) == 0"] --> D["the tree sees one element"]
+  D --> L["data lost, no error"]
+  T["add a tie-breaker: id"] --> OK["every element kept"]
 ```
+
+- Ordered structures (`TreeSet`, `TreeMap`) treat two elements as duplicates when `compare` returns 0; they never ask `equals`.
+- A comparator without a final tie-breaker (id) loses elements silently: 1,000 players in, 880 on the board.
+- Pick `TreeMap` when you need "nearest" or "range" queries (`floorEntry`, `subMap`); otherwise use `HashMap`.
+- Modify a collection while iterating only through the iterator or `removeIf`; otherwise fail-fast throws CME, but only as best effort.
+- Many threads iterating and writing: choose weakly consistent (`ConcurrentHashMap`) or snapshot (`CopyOnWriteArrayList`) by read/write ratio.
+
+**Read on if:** your code has a `TreeSet`, a `TreeMap`, a `Comparator` or a loop that removes while iterating, or you're about to review collection code an AI wrote.
+:::
 
 ::::sheet
 ### TreeMap is a red-black tree
@@ -104,11 +93,93 @@ flowchart TD
 - `CopyOnWriteArrayList` with frequent writes: every write copies, O(n).
 ::::
 
-## 1. TreeSet, TreeMap and NavigableMap
+## 1. The real problem
 
-**Key idea:** keys stay sorted at all times, at the cost of O(log n) per operation instead of O(1).
+A leaderboard of 1,000 players lives in a `TreeSet` sorted by score, descending. The top page shows only **880 players**: the 120 who tied with someone are gone. No exception, and the test with 5 players on different scores is green.
 
-`TreeMap` is a **red-black tree** (a self-balancing BST that never degrades into a straight line); `TreeSet` is a `TreeMap` that only uses the keys. The order comes from the elements' `compareTo` (*natural ordering*, implement `Comparable`) or a `Comparator` passed to the constructor.
+## 2. Why ordered structures swallow data
+
+**Key idea:** an ordered structure uses the comparison as its definition of "duplicate"; if the comparison can't tell two elements apart, the structure keeps only one.
+
+A search tree can only go left, go right or stop. `compare` returning 0 means "already here": `add` returns `false`, `put` overwrites the value.
+
+```mermaid
+flowchart TD
+  N["Add Binh, 4,200 points"] --> Q{"Compare with An, 4,200 points"}
+  Q -->|"< 0"| L["go left"]
+  Q -->|"> 0"| R["go right"]
+  Q -->|"= 0"| X["treated as present, Binh dropped"]
+```
+
+This isn't a Java quirk: C# `SortedSet<T>` defines duplicates by its comparer; SQL `ORDER BY score LIMIT 10` without a unique column may return a different set each time. A Redis sorted set keeps members unique and orders equal scores by member string. Three common shapes:
+
+| Bug | Symptom | Root cause |
+| --- | --- | --- |
+| Comparator without a tie-breaker | missing elements, `size()` below the number added | `compare == 0` for two different elements |
+| Mutating a field used as the key | `contains` returns `false` for an element you just added | the element sits in the wrong place in the tree |
+| Modifying a collection while iterating | `ConcurrentModificationException`, or sometimes no exception and a skipped element | a structural change outside the iterator |
+
+## 3. Mental model
+
+**Key idea:** before choosing a structure, ask "do I need order or nearest-key queries"; if so, the comparator must tell every pair of different elements apart.
+
+Picture it: a `HashMap` is a wall of numbered lockers, instant if you know the number. A `TreeMap` is a shelf sorted alphabetically: a bit slower to search, but you can ask for "the closest book before M".
+
+| Structure | Use when | Don't use when |
+| --- | --- | --- |
+| `HashMap`, `HashSet` | lookup by key, no order needed (the default) | you need ordered iteration or range queries |
+| `LinkedHashMap` | insertion order (JSON, reports), an LRU cache | you need the keys sorted by value |
+| `TreeMap`, `TreeSet` | nearest, range, always-ascending iteration | you sort once at output time: `HashMap` plus a sort is cheaper |
+| `ConcurrentSkipListMap` | many threads and ordering | a single thread |
+| `CopyOnWriteArrayList` | reads vastly outnumber writes (listeners) | frequent writes: each write copies, O(n) |
+
+Three rules that keep you safe:
+
+- A comparator always ends with a unique key (id), so `compare == 0` only when `equals`.
+- Don't change fields used in comparison while the element is in a tree or used as a key; use immutable records.
+- To remove while iterating: `removeIf` or `iterator.remove()`, never `list.remove` inside a for-each.
+
+## 4. In Java
+
+**Key idea:** three habits fix all three bugs; most are one line.
+
+```java
+// Final tie-breaker: nobody with an equal score is swallowed
+Comparator<Player> ranking = Comparator.comparingInt(Player::score).reversed()
+        .thenComparingLong(Player::id);
+NavigableSet<Player> board = new TreeSet<>(ranking);   // 1,000 in, 1,000 out
+
+// Nearest-key query: tier by total spend
+NavigableMap<Integer, String> tiers = new TreeMap<>(
+        Map.of(0, "STANDARD", 5_000_000, "SILVER", 20_000_000, "GOLD"));
+tiers.floorEntry(7_500_000).getValue();                // "SILVER"
+
+// Remove while iterating: no list.remove inside a for-each
+emails.removeIf(e -> e.endsWith("@test.local"));
+```
+
+Other languages: C# has `SortedSet<T>` and `SortedDictionary` with an `IComparer`; Go and Node.js have no sorted tree in the standard library (Go code often uses `slices.SortFunc` or a B-tree library). Read [part 2](/en/posts/java-collections-list-set-map) first (`equals`/`hashCode`). The demos ran on JDK 21.
+
+::::deep[Decision diagram for structures and operations]
+```mermaid
+flowchart TD
+  A{"What do you need?"} -->|"Fast key lookup"| B["HashMap O(1)"]
+  A -->|"Order, nearest, range"| C["TreeMap O(log n)"]
+  C --> D["floorEntry, ceilingKey, subMap"]
+  C --> E["Duplicates by compareTo"]
+  E --> F{"Which order?"}
+  F -->|"Natural"| G["Comparable"]
+  F -->|"Business"| H["Comparator"]
+  I["Modify while iterating"] -->|"Via iterator"| J["iterator.remove, removeIf"]
+  I -->|"Other path"| K["ConcurrentModificationException"]
+```
+::::
+
+::::deep[TreeSet, TreeMap and NavigableMap]
+Keys stay sorted at all times, at the cost of O(log n) per operation instead of O(1).
+
+`TreeMap` is a **red-black tree** (a self-balancing BST that never degrades into a straight line); the Javadoc guarantees log(n) time for `containsKey`, `get`, `put` and `remove`. `TreeSet` is a `TreeMap` that only uses the keys. The order comes from the elements' `compareTo` (*natural ordering*, implement `Comparable`) or a `Comparator` passed to the constructor.
+
 
 The BST underneath (inorder gives sorted order, validating a BST with a min–max range) and a booking-calendar problem using `floorEntry`/`ceilingKey`: see the [trees and heaps interview post](/en/posts/cay-va-heap-cho-phong-van).
 
@@ -159,6 +230,17 @@ events.tailMap(t, true);                // every key >= t
 | `descendingMap()` | a reverse-order view |
 
 `TreeSet` has the matching set: `floor`, `ceiling`, `lower`, `higher`, `headSet`, `tailSet`, `subSet`, `pollFirst`.
+::::
+
+::::deep[Java 21: SequencedMap and SequencedCollection]
+Since Java 21 (JEP 431), `NavigableMap` and `SortedMap` are subinterfaces of `SequencedMap`, and `TreeMap`, `LinkedHashMap` and `ConcurrentSkipListMap` all implement it. So `firstEntry()`, `lastEntry()`, `pollFirstEntry()` and `reversed()` have one name for insertion-ordered and sorted maps alike.
+
+```java
+tiers.reversed().firstEntry();   // 20000000=GOLD: a reversed view, no copy
+```
+
+`TreeMap.putFirst`/`putLast` always throw `UnsupportedOperationException`: the comparator decides the order, so you can't place an entry by hand. `LinkedHashMap.putFirst` works.
+::::
 
 ::::deep[`null` keys in HashMap, TreeMap and ConcurrentHashMap]
 - `HashMap` allows one `null` key, and `HashSet` one `null` element.
@@ -166,6 +248,7 @@ events.tailMap(t, true);                // every key >= t
 - `ConcurrentHashMap` forbids `null` for both keys and values.
 ::::
 
+::::deep[HashMap, LinkedHashMap and TreeMap compared]
 :::tradeoff[HashMap, LinkedHashMap or TreeMap]{level=mid}
 | | `HashMap` | `LinkedHashMap` | `TreeMap` |
 | --- | --- | --- | --- |
@@ -179,10 +262,11 @@ events.tailMap(t, true);                // every key >= t
 - Key order, range/nearest queries: `TreeMap`. Sorting once at output time? A `HashMap` plus sorting its entries is usually cheaper.
 - Multiple threads: `ConcurrentHashMap`, or `ConcurrentSkipListMap` when you also need ordering.
 :::
+::::
 
-## 2. Comparable and Comparator
+::::deep[Comparable and Comparator]
+`Comparable` is the natural ordering inside the class (one); `Comparator` is an external ordering, for business rules or classes you can't modify.
 
-**Key idea:** `Comparable` is the natural ordering inside the class (one); `Comparator` is an external ordering, for business rules or classes you can't modify.
 
 | | Method | Examples |
 | --- | --- | --- |
@@ -208,11 +292,11 @@ members.sort(byAgeThenName);
 
 An "obvious" order (numbers, dates, versions): `Comparable`. An order set by the business rule or screen (price, name, score): a `Comparator`; keep it out of `compareTo`.
 
-The Javadoc recommends the natural ordering be **consistent with `equals`** (`a.compareTo(b) == 0` exactly when `a.equals(b)`); break it and `TreeSet` and `HashSet` disagree (like `Member` in section 1). Comparator traps (subtraction overflow, contract violations, `null`): [Merge sort, quicksort and how Java sorts](/en/posts/thuat-toan-co-ban-phan-2).
+The Javadoc recommends the natural ordering be **consistent with `equals`** (`a.compareTo(b) == 0` exactly when `a.equals(b)`); break it and `TreeSet` and `HashSet` disagree (like `Member` above). The `TreeMap` Javadoc spells it out: with an ordering inconsistent with `equals` the map is still well-defined, it just fails to obey the general contract of `Map`. Comparator traps (subtraction overflow, contract violations, `null`): [Merge sort, quicksort and how Java sorts](/en/posts/thuat-toan-co-ban-phan-2).
+::::
 
-## 3. Iterator, ListIterator and fail-fast
-
-**Key idea:** change a collection while iterating only through the iterator (`iterator.remove()`, `ListIterator.add/set`) or `removeIf`; any other way and fail-fast throws `ConcurrentModificationException` (CME), though not every time.
+::::deep[Iterator, ListIterator and fail-fast]
+Change a collection while iterating only through the iterator (`iterator.remove()`, `ListIterator.add/set`) or `removeIf`; any other way and fail-fast throws `ConcurrentModificationException` (CME), though not every time.
 
 `Iterator` works on every `Collection` (`hasNext`, `next`, `remove`). `ListIterator` exists only for `List`: it moves both ways, knows its position, and adds or replaces right where it stands.
 
@@ -230,7 +314,7 @@ while (it.hasPrevious()) {        // walk back: 31, 25, 20, 10
 }
 ```
 
-**Fail-fast:** the collection counts structural changes in `modCount`; the iterator remembers it at creation, compares on every `next()`, and throws CME on a mismatch. It is a **best-effort** bug detector, not synchronization: like a door chime, a ring means someone came in, silence proves nothing.
+**Fail-fast:** the collection counts structural changes in `modCount`; the iterator remembers it at creation, compares on every `next()`, and throws CME on a mismatch. It is a **best-effort** bug detector, not synchronization: like a door chime, a ring means someone came in, silence proves nothing. The Javadoc is blunt: a program that depends on this exception for its correctness is wrong; use it only to detect bugs.
 
 :::tradeoff[Fail-fast, weakly consistent or snapshot iterators]{level=mid}
 | Kind | Examples | Modified during iteration | Cost |
@@ -244,6 +328,7 @@ while (it.hasPrevious()) {        // walk back: 31, 25, 20, 10
 - Reads vastly outnumber writes (listeners, configuration): `CopyOnWriteArrayList`; frequent writes burn CPU and make garbage.
 - "Fail-safe" is the popular name for the last two; the Javadoc says "weakly consistent" and "snapshot".
 :::
+::::
 
 ::::deep[Why fail-fast is only best effort: removing the second-to-last element]
 :::til[Removing the second-to-last element in a for-each doesn't throw `ConcurrentModificationException`]{level=senior}
@@ -256,10 +341,83 @@ A for-each calls `hasNext()` before `next()`, and `ArrayList`'s iterator impleme
 :::
 ::::
 
-## Exercises
+## 5. Working with AI
 
-### Exercise 1: Lab 09: managing club members
+**Key idea:** an AI writes comparators and collection loops fast, and often tests only with distinct data; what you check yourself is ties and modify-while-iterating.
 
+**Delegate to the AI:** writing a `Comparator` chain from a spec, generating test data with equal scores, equal names and `null`s, turning a for-each with `remove` into `removeIf`.
+
+**Check yourself in AI-written code:**
+
+- [ ] Every comparator used for a `TreeSet`/`TreeMap` ends with a unique key (id).
+- [ ] No comparator uses subtraction (`a.score - b.score`); use `Integer.compare` or `Comparator.comparingInt`.
+- [ ] Tests have at least two elements tied on every key except id, and assert `size()` equals the number added.
+- [ ] No `list.remove`/`map.remove` inside a for-each; remove with `removeIf` or `iterator.remove()`.
+- [ ] Elements in a tree or used as keys are immutable records, with no setters for compared fields.
+- [ ] A collection shared across requests (a singleton bean) is a concurrent structure, not a bare `ArrayList`/`TreeMap`.
+
+**Sample prompt:**
+
+```text
+Here is the comparator and TreeSet behind our leaderboard (code below).
+1. List the pairs of different elements for which the comparator returns 0.
+2. Write a JUnit test adding 1,000 players with random scores in [0, 5000),
+   asserting size() == 1000; it must fail if the comparator lacks a tie-breaker.
+3. Point out every place that modifies a collection while iterating it.
+Don't change the code until I agree with the list above.
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** train judgment: find the tie bug in an AI comparator, choose a structure by read/write ratio, read a CME from a log.
+
+### Exercise 1: Review the leaderboard an AI wrote
+
+An AI produced the code below, saying "tested, sorts correctly by score descending". Its test has 5 players scoring 100, 90, 80, 70, 60. Find the bug, name a test that proves it, then fix it.
+
+```java
+record Player(long id, String name, int score) {}
+
+NavigableSet<Player> board =
+        new TreeSet<>(Comparator.comparingInt(Player::score).reversed());
+
+void submit(Player p) { board.add(p); }
+List<Player> top(int k) { return board.stream().limit(k).toList(); }
+```
+
+::::deep[Solution to Exercise 1]
+The bug: the comparator compares scores only. Two players with equal scores give `compare == 0`, and the `TreeSet` keeps the first and drops the second; `add` returns `false` but `submit` ignores it.
+
+The proving test: 1,000 players, scores from `new Random(42).nextInt(5000)`, assert `board.size() == 1000`. On JDK 21:
+
+```text
+bad=880 good=1000
+```
+
+Fix: `.thenComparingLong(Player::id)`. One more bug lives outside the snippet: when a player's score changes you must `remove` the old one and `add` the new one; mutating the field in place leaves the tree inconsistent. Senior note: with several instances or threads a `TreeSet` isn't enough; a Redis sorted set (`ZADD`, `ZREVRANGE`) keeps members unique and orders equal scores by member string.
+::::
+
+### Exercise 2: Choose between two designs for tier lookup
+
+4 tiers by total spend, 2,000 reads per second, thresholds change once a quarter. The AI offers two designs: an **`if/else` chain**, and **`TreeMap.floorEntry`** with thresholds loaded from configuration. Pick one, explain why and say what would change your choice.
+
+::::deep[Solution to Exercise 2]
+Pick `TreeMap.floorEntry`: thresholds are data, not code, so changing a tier needs no deploy; O(log n) over 4 keys is negligible. An `if/else` chain is acceptable when tiers almost never change and there are only 2–3 thresholds.
+
+What changes the choice: thresholds reloaded at runtime while many threads read. Then build a new `TreeMap` and assign it to a `volatile` field (or an `AtomicReference`) instead of mutating the map being read; or use `ConcurrentSkipListMap`. If the thresholds live in the database, `SELECT ... WHERE min_spend <= ? ORDER BY min_spend DESC LIMIT 1` does the same job.
+::::
+
+### Exercise 3: Read an incident
+
+A cleanup job at 2 a.m. fails now and then; the log shows `java.util.ConcurrentModificationException at java.util.ArrayList$Itr.checkForComodification`. Rerunning it by hand works. The job iterates `activeSessions`, an `ArrayList` in a singleton bean, while login requests keep calling `add`. What is the bug, what do you do in the next 15 minutes, and what is the root fix?
+
+::::deep[Solution to Exercise 3]
+- The bug: one thread iterates while another changes the structure; fail-fast catches **some** of those runs (best effort), hence the intermittent failures. The runs that don't throw are worse: `ArrayList` isn't thread-safe, so elements can be lost or skipped.
+- Next 15 minutes: rerun the job by hand to clear expired sessions, and log the element count before and after.
+- Root fix: don't keep shared state in an `ArrayList`. Sessions by id go into a `ConcurrentHashMap`, cleaned with `removeIf` on `values()` (a weakly consistent iterator, no CME); read-mostly, rarely written data can use `CopyOnWriteArrayList`. With several instances the sessions belong in Redis or the database, with a TTL.
+::::
+
+::::deep[Lab 09: managing club members, solution and notes]
 Task: a `Member` class with `id`, `name`, `age`, whose natural order is **age ascending, then name** for equal ages. Then:
 
 1. `ArrayList<Member>`: add 5 members and print them.
@@ -270,7 +428,6 @@ Task: a `Member` class with `id`, `name`, `age`, whose natural order is **age as
 
 Hint: the task hides a trap in step 3. Try two members with the same name and age.
 
-::::deep[Solution to Exercise 1: code, JDK 21 output and notes]
 ```java
 import java.util.*;
 
@@ -370,7 +527,7 @@ Notes:
 What a senior would improve:
 
 - Keep `Member` **immutable** (a record, no setters). The task asks for setters, but changing the `age` of an element inside a `TreeSet` corrupts the tree (the element sits in the wrong place and `contains` returns `false`), exactly like mutating a `HashMap` key.
-- Don't bake "by age" into `compareTo` if it's just one screen's ordering. A more sensible natural order is by `id`; the ranking uses its own `Comparator` (section 2).
+- Don't bake "by age" into `compareTo` if it's just one screen's ordering. A more sensible natural order is by `id`; the ranking uses its own `Comparator`.
 - If several threads add points concurrently, `HashMap` isn't safe: use `ConcurrentHashMap.merge`, or better, let the database do it (`UPDATE ... SET points = points + 10`).
 ::::
 
@@ -382,6 +539,9 @@ What a senior would improve:
 - [ ] Know when to use `Comparable` and when to use `Comparator`.
 - [ ] Explain `modCount` and why fail-fast is only best effort.
 - [ ] Tell fail-fast, weakly consistent and snapshot iterators apart, and choose by read/write ratio.
+- [ ] Review AI-written comparators with the checklist in section 5 and demand a test with ties.
+
+References (checked November 2026): [`TreeMap` Javadoc (Java 25)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/TreeMap.html), [`SequencedMap` Javadoc](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/SequencedMap.html) and [JEP 431](https://openjdk.org/jeps/431), [`CopyOnWriteArrayList` Javadoc](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/CopyOnWriteArrayList.html), [Redis sorted sets](https://redis.io/docs/latest/develop/data-types/sorted-sets/), [PostgreSQL: LIMIT and OFFSET](https://www.postgresql.org/docs/current/queries-limit.html).
 
 ## Useful phrases for interviews
 

@@ -1,6 +1,6 @@
 ---
 title: "Thực hành thuật toán: đệ quy, sắp xếp và cách khử đệ quy"
-description: "Ôn độ phức tạp và các thuật toán sắp xếp, tìm kiếm; phân tích độ phức tạp hàm đệ quy, memoization, khử đệ quy bằng stack tường minh, cùng lời giải bài đệ quy và bài sắp xếp xen kẽ."
+description: "Vì sao hàm đệ quy qua test với n = 20 lại treo request với n = 50: đọc độ phức tạp bằng hệ thức truy hồi, memoization, khử đệ quy bằng ArrayDeque, chọn cách sắp xếp dựa vào tính ổn định, và bài tập duyệt code đệ quy, sắp xếp do AI viết."
 date: 2026-11-17
 area: dsa
 level: junior
@@ -11,20 +11,7 @@ tags: [recursion, sorting, time-complexity, memoization, two-pointers]
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · **4. Đệ quy và sắp xếp** · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Bài này ôn nhanh sắp xếp, tìm kiếm, rồi đi sâu vào đệ quy: độ phức tạp, memoization, khử đệ quy bằng stack. Nền tảng Big-O ở bài [Thuật toán cơ bản](/posts/thuat-toan-co-ban). Nên tự làm hai bài tập trước rồi mới mở lời giải.
-
 :::summary
-- Độ phức tạp hàm đệ quy: viết hệ thức truy hồi T(n), ví dụ T(n) = T(n/2) + O(1) cho O(log n).
-- Bộ nhớ của đệ quy gồm cả stack: `sum(n)` tốn O(n) dù không cấp phát gì.
-- Bài toán con lặp lại → memoization: Fibonacci từ O(1,618ⁿ) xuống O(n).
-- `Arrays.sort(int[])`: Dual-Pivot Quicksort; `Object[]`/`List.sort`: TimSort ổn định.
-- Bẫy số 1: đệ quy đúng với test nhỏ, `StackOverflowError` trên dữ liệu thật. Java không tối ưu tail call: dùng vòng lặp + `ArrayDeque`.
-
-**Hình dung:** mỗi lời gọi đệ quy là một tờ giấy chồng lên bàn; bàn (stack) có giới hạn, còn kho (heap) chứa được nhiều hơn nhiều.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
 flowchart TD
   R[Hàm đệ quy] --> T["Hệ thức T(n)"]
@@ -34,9 +21,16 @@ flowchart TD
   Q -->|không| D{Độ sâu theo dữ liệu?}
   D -->|có| L["Vòng lặp + ArrayDeque"]
   D -->|không| K[Giữ đệ quy]
-  SO[Sắp xếp] --> P["int[]: Dual-Pivot Quicksort"]
-  SO --> TS["Object[]: TimSort ổn định"]
 ```
+
+- Độ phức tạp hàm đệ quy: viết hệ thức truy hồi T(n), ví dụ T(n) = T(n/2) + O(1) cho O(log n).
+- Cái quyết định là số nhánh × kích thước mỗi nhánh: gọi `pow(x, n/2)` hai lần biến O(log n) thành O(n).
+- Bài toán con lặp lại thì memoization: Fibonacci từ O(1,618ⁿ) xuống O(n).
+- Độ sâu theo dữ liệu thì vòng lặp + `ArrayDeque`: Java không tối ưu tail call, tăng `-Xss` chỉ là chữa cháy.
+- `Arrays.sort(int[])` dùng Dual-Pivot Quicksort; `Object[]`/`List.sort` dùng TimSort ổn định, nên sắp nhiều lượt vẫn giữ thứ tự cũ.
+
+**Đọc tiếp nếu:** bạn sắp duyệt một hàm đệ quy hay một đoạn sắp xếp do AI viết, hoặc service vừa ném `StackOverflowError` trên dữ liệu thật.
+:::
 
 ::::sheet
 ### Bảng sắp xếp cần thuộc
@@ -106,13 +100,86 @@ Hai thuật toán khác nhau vì số nguyên thuỷ bằng nhau không phân bi
 - `long` tràn số im lặng: `powerOfTwo(64)` trả về 0.
 ::::
 
-## 1. Ôn tập thuật toán
+## 1. Vấn đề thật
 
-**Ý chính:** merge sort và heap sort luôn O(n log n), quick sort xấu nhất O(n²).
+Hàm đệ quy `ways(n) = ways(n - 1) + ways(n - 2)` qua test với `n = 20` trong 1 ms: khoảng 22.000 lời gọi. Production gọi với `n = 50`: hơn **40 tỉ** lời gọi, request treo nhiều phút. Viết lại bằng vòng lặp: 50 bước.
+
+## 2. Vì sao đệ quy nổ
+
+**Ý chính:** chi phí của hàm đệ quy là số nút trong cây lời gọi; hai nhánh mỗi tầng và `n` tầng là cỡ 2ⁿ nút, phần lớn tính lại bài toán con đã tính.
+
+```mermaid
+flowchart TD
+  F5["f(5)"] --> F4["f(4)"]
+  F5 --> F3a["f(3)"]
+  F4 --> F3b["f(3): tính lại"]
+  F4 --> F2a["f(2)"]
+  F3a --> F2b["f(2): tính lại"]
+  F3a --> F1a["f(1)"]
+```
+
+Mỗi lời gọi còn chiếm một **stack frame** cho tới khi trả về, nên bộ nhớ là O(độ sâu) dù hàm không cấp phát gì. Cách đọc: viết **hệ thức truy hồi** T(n) (thời gian tính theo chính nó với đầu vào nhỏ hơn) rồi khớp với dạng quen thuộc.
+
+| Hệ thức | Ví dụ | Thời gian | Độ sâu stack |
+| --- | --- | --- | --- |
+| T(n) = T(n − 1) + O(1) | tổng 1..n | O(n) | O(n) |
+| T(n) = T(n / 2) + O(1) | lũy thừa nhanh | O(log n) | O(log n) |
+| T(n) = T(n − 1) + T(n − 2) + O(1) | Fibonacci đệ quy thuần | O(φⁿ) ≈ O(1,618ⁿ) | O(n) |
+
+## 3. Mô hình tư duy
+
+**Ý chính:** với mỗi hàm đệ quy, hỏi ba câu: hệ thức là gì, bài toán con có lặp không, độ sâu có phụ thuộc dữ liệu không.
+
+Với sắp xếp, câu hỏi là tính **ổn định** (stable, phần tử khoá bằng nhau giữ thứ tự ban đầu) có quan trọng không.
+
+| Cách | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| Đệ quy thuần | dữ liệu vốn đệ quy (cây, đồ thị), chia để trị, độ sâu nhỏ và biết trước | bài tuyến tính đơn giản (tổng 1..n): viết vòng lặp |
+| Memoization (top-down) | bài toán con lặp lại, chỉ cần một phần trạng thái | `n` lớn tới mức stack tràn |
+| Tabulation (bottom-up) | `n` lớn, cần O(1) bộ nhớ như `fibIter` | khó xác định thứ tự tính |
+| Vòng lặp + `ArrayDeque` | độ sâu theo dữ liệu: cây danh mục, comment lồng nhau | cây cân bằng sâu vài chục tầng: đệ quy dễ đọc hơn |
+| `List.sort` (TimSort) | sắp object, cần stable, dữ liệu gần sắp xếp | cần sắp số nguyên thuỷ: `Arrays.sort(int[])` nhanh hơn |
+
+## 4. Trong Java
+
+**Ý chính:** bản đệ quy giữ cho dễ đọc; bản chạy production thường là vòng lặp, vì Java **không** tối ưu tail call.
+
+```java
+// O(n) thời gian, O(n) mảng + O(n) stack: mỗi n chỉ tính một lần
+static long fibMemo(int n, long[] memo) {
+    if (n < 2) return n;
+    if (memo[n] != 0) return memo[n];
+    return memo[n] = fibMemo(n - 1, memo) + fibMemo(n - 2, memo);
+}
+
+// O(n) thời gian, O(1) bộ nhớ, không dùng stack
+static long fibIter(int n) {
+    long prev = 0, cur = 1;
+    for (int i = 0; i < n; i++) {
+        long next = prev + cur;
+        prev = cur; cur = next;
+    }
+    return prev;
+}
+```
+
+Không memoize bằng `HashMap.computeIfAbsent` gọi đệ quy: từ Java 9 nó ném `ConcurrentModificationException` (sự cố thật ở [bài đệ quy và tìm kiếm nhị phân](/posts/de-quy-va-tim-kiem-nhi-phan)). Ngôn ngữ khác: Python mặc định giới hạn 1.000 tầng, có `functools.cache`. Node.js ném `RangeError: Maximum call stack size exceeded`; goroutine của Go tự nới stack nhưng vẫn có giới hạn; không ngôn ngữ nào trong số này tối ưu tail call.
+
+::::deep[Ôn bảng hệ thức, sắp xếp, tìm kiếm và Arrays.sort]
+| Hệ thức | Ví dụ | Thời gian | Độ sâu stack |
+| --- | --- | --- | --- |
+| T(n) = T(n − 1) + O(1) | tổng 1..n, `powLinear`, duyệt mảng bằng đệ quy | O(n) | O(n) |
+| T(n) = T(n / 2) + O(1) | lũy thừa nhanh, tìm kiếm nhị phân | O(log n) | O(log n) |
+| T(n) = 2T(n / 2) + O(n) | merge sort | O(n log n) | O(log n) |
+| T(n) = T(n − 1) + O(n) | `reverseNaive` (tạo chuỗi mới mỗi tầng), selection sort đệ quy | O(n²) | O(n) |
+| T(n) = T(n − 1) + T(n − 2) + O(1) | Fibonacci đệ quy thuần | O(φⁿ) ≈ O(1,618ⁿ) | O(n) |
+
+Chia để trị: cái quyết định là *số nhánh* × *kích thước mỗi nhánh*, không chỉ "có chia đôi".
+
+Merge sort và heap sort luôn O(n log n), quick sort xấu nhất O(n²).
 
 - **Các lớp** (tốt đến tệ): O(1), O(log n), O(n), O(n log n), O(n²), O(2ⁿ), O(n!).
-- Có độ phức tạp **thời gian** và **không gian**; ba trường hợp tốt nhất / trung bình / xấu nhất. Big-O thường nói về xấu nhất hoặc khấu hao (amortized: chi phí trung bình qua nhiều lần chạy).
-- **Ổn định** (stable): các phần tử có khoá bằng nhau giữ nguyên thứ tự ban đầu.
+- Có độ phức tạp **thời gian** và **không gian**; ba trường hợp tốt nhất / trung bình / xấu nhất. Big-O thường nói về xấu nhất hoặc khấu hao (amortized: chi phí trung bình qua nhiều lần chạy). Nền tảng ở bài [Thuật toán cơ bản](/posts/thuat-toan-co-ban).
 
 | Thuật toán sắp xếp | Tốt nhất | Trung bình | Xấu nhất | Bộ nhớ thêm | Ổn định |
 | --- | --- | --- | --- | --- | --- |
@@ -128,7 +195,6 @@ Hai thuật toán khác nhau vì số nguyên thuỷ bằng nhau không phân bi
 - `Arrays.sort(Object[])` và `List.sort`: **TimSort**, ổn định, O(n) với dữ liệu gần như đã sắp.
 :::
 
-::::deep[Bảng độ phức tạp tìm kiếm]
 | Tìm kiếm | Độ phức tạp | Điều kiện |
 | --- | --- | --- |
 | Tuyến tính | O(n) | Không cần gì |
@@ -138,30 +204,8 @@ Hai thuật toán khác nhau vì số nguyên thuỷ bằng nhau không phân bi
 | Duyệt đồ thị BFS/DFS | O(V + E) | |
 ::::
 
-## 2. Đệ quy dưới góc nhìn senior
-
-**Ý chính:** phỏng vấn hay hỏi ba điều: độ phức tạp, bài toán con lặp lại, và `StackOverflowError`.
-
-### 2.1 Độ phức tạp của hàm đệ quy
-
-**Ý chính:** viết **hệ thức truy hồi** T(n) (thời gian tính theo chính nó với đầu vào nhỏ hơn) rồi khớp với dạng quen thuộc.
-
-| Hệ thức | Ví dụ | Thời gian | Độ sâu stack |
-| --- | --- | --- | --- |
-| T(n) = T(n − 1) + O(1) | tổng 1..n, `powLinear`, duyệt mảng bằng đệ quy | O(n) | O(n) |
-| T(n) = T(n / 2) + O(1) | lũy thừa nhanh, tìm kiếm nhị phân | O(log n) | O(log n) |
-| T(n) = 2T(n / 2) + O(n) | merge sort | O(n log n) | O(log n) |
-| T(n) = T(n − 1) + O(n) | `reverseNaive` (tạo chuỗi mới mỗi tầng), selection sort đệ quy | O(n²) | O(n) |
-| T(n) = T(n − 1) + T(n − 2) + O(1) | Fibonacci đệ quy thuần | O(φⁿ) ≈ O(1,618ⁿ) | O(n) |
-
-- **Bộ nhớ của đệ quy gồm cả stack**: `sum(n)` tốn O(n) bộ nhớ dù không cấp phát gì.
-- Chia để trị: cái quyết định là *số nhánh* × *kích thước mỗi nhánh*, không chỉ "có chia đôi".
-
-### 2.2 Memoization: khi các bài toán con lặp lại
-
-**Ý chính:** bài toán con lặp lại thì nhớ kết quả, độ phức tạp sụp từ mũ xuống tuyến tính; đó là gốc của quy hoạch động.
-
-Fibonacci đệ quy thuần tính `fib(28)` hai lần, `fib(27)` ba lần, cứ thế nhân lên (`fib(30)` tốn 2,7 triệu lời gọi).
+::::deep[Memoization: ba cách viết Fibonacci và memoization hay tabulation]
+Fibonacci đệ quy thuần tính `fib(28)` hai lần, `fib(27)` ba lần, cứ thế nhân lên (`fib(30)` tốn 2,7 triệu lời gọi). Bài toán con lặp lại thì nhớ kết quả, độ phức tạp sụp từ mũ xuống tuyến tính; đó là gốc của quy hoạch động.
 
 | Cách viết | Thời gian | Bộ nhớ |
 | --- | --- | --- |
@@ -169,34 +213,14 @@ Fibonacci đệ quy thuần tính `fib(28)` hai lần, `fib(27)` ba lần, cứ 
 | `fibMemo` (top-down) | O(n) | O(n) mảng + O(n) stack |
 | `fibIter` (bottom-up, hai biến) | O(n) | O(1), không stack |
 
-::::deep[Code ba cách viết Fibonacci]
 ```java
 // O(2^n): mỗi lời gọi tách thành hai, các bài toán con bị tính lại rất nhiều lần
 static long fibNaive(int n) {
     return n < 2 ? n : fibNaive(n - 1) + fibNaive(n - 2);
 }
 
-// Memoization (top-down): mỗi n chỉ tính một lần -> O(n) thời gian, O(n) bộ nhớ + O(n) stack
-static long fibMemo(int n, long[] memo) {
-    if (n < 2) return n;
-    if (memo[n] != 0) return memo[n];
-    return memo[n] = fibMemo(n - 1, memo) + fibMemo(n - 2, memo);
-}
-
-// Tabulation (bottom-up) rút gọn còn hai biến: O(n) thời gian, O(1) bộ nhớ, không dùng stack
-static long fibIter(int n) {
-    long prev = 0, cur = 1;
-    for (int i = 0; i < n; i++) {
-        long next = prev + cur;
-        prev = cur;
-        cur = next;
-    }
-    return prev;
-}
-
 // fibNaive(30) = 832040 sau 2.692.537 lời gọi; fibMemo(90) = fibIter(90) = 2880067194370816120
 ```
-::::
 
 Bài khó hơn (đổi tiền, dãy con tăng dài nhất, LCS, knapsack) ở [bài đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong); định nghĩa `dp[...]` bằng lời trước khi viết công thức.
 
@@ -218,12 +242,10 @@ Phỏng vấn: viết memoization cho đúng trước, rồi đề xuất tabula
 
 Dùng `get` rồi `put` tách rời, hoặc dùng mảng như `fibMemo`.
 :::
+::::
 
-### 2.3 Khử đệ quy bằng stack tường minh
-
-**Ý chính:** độ sâu phụ thuộc dữ liệu thì đẩy "việc còn phải làm" vào `ArrayDeque` trên heap; Java không tối ưu tail call.
-
-Cây danh mục, comment lồng nhau, đồ thị phụ thuộc có độ sâu tuỳ ý: cây suy biến sâu 100.000 tầng làm bản đệ quy ném `StackOverflowError`, bản vòng lặp vẫn chạy.
+::::deep[Khử đệ quy bằng stack tường minh]
+Độ sâu phụ thuộc dữ liệu thì đẩy "việc còn phải làm" vào `ArrayDeque` trên heap. Cây danh mục, comment lồng nhau, đồ thị phụ thuộc có độ sâu tuỳ ý: cây suy biến sâu 100.000 tầng làm bản đệ quy ném `StackOverflowError`, bản vòng lặp vẫn chạy.
 
 | Đệ quy | Vòng lặp + stack |
 | --- | --- |
@@ -231,7 +253,6 @@ Cây danh mục, comment lồng nhau, đồ thị phụ thuộc có độ sâu t
 | Kết quả hậu tố (con xong mới tới cha) | Đẩy thêm đánh dấu "đã thăm con", hoặc dùng hai stack |
 | Duyệt đồ thị | Thêm tập `visited`, không thì chu trình lặp vô tận |
 
-::::deep[Code đếm cây danh mục: đệ quy và stack tường minh]
 ```java
 record Category(String name, List<Category> children) {
     Category(String name) { this(name, new ArrayList<>()); }
@@ -260,12 +281,103 @@ static int countIterative(Category root) {
 // Cây suy biến thành một đường thẳng sâu 100.000 tầng:
 // countIterative(root) -> 100001; countRecursive(root) -> StackOverflowError
 ```
+
+:::pitfall[Đệ quy sâu ném StackOverflowError và Java không tối ưu tail call]{level=mid}
+Mỗi lời gọi chiếm một **stack frame** (tham số và biến cục bộ). Stack mặc định cỡ 512 KB–1 MB mỗi thread, nên vài chục nghìn tầng (`sum(100_000)`) là ném `StackOverflowError`. Java **không** tối ưu đệ quy đuôi (tail call: lời gọi đệ quy là việc cuối cùng của hàm), nên viết dạng đó cũng không cứu được.
+:::
+
+:::pitfall[long tràn số một cách im lặng]{level=junior}
+`powerOfTwo(64)` cho ra 0, không báo lỗi. Dùng `Math.multiplyExact` để phát hiện, hoặc `BigInteger` khi cần số lớn.
+:::
+
+:::tradeoff[Đệ quy hay vòng lặp]{level=mid}
+Bài toán tuyến tính đơn giản trên dữ liệu thật (tổng 1..n, tổng số chẵn, kiểm tra đối xứng) nên viết bằng vòng lặp. Đệ quy đáng dùng khi cấu trúc dữ liệu vốn đệ quy (cây, đồ thị) hoặc chia để trị (merge sort, lũy thừa nhanh).
+:::
 ::::
 
-## Bài tập
+## 5. Làm việc với AI
 
-### Bài 1 — Đệ quy
+**Ý chính:** AI viết đệ quy gọn và đúng trên test nhỏ; nó hiếm khi tự đếm số lời gọi hay độ sâu với dữ liệu thật, nên đó là phần bạn tự kiểm.
 
+**Giao cho AI:** viết hệ thức truy hồi cho một hàm, chuyển đệ quy sang vòng lặp với `ArrayDeque`, sinh dữ liệu suy biến (cây một nhánh sâu 100.000 tầng, mảng đã sắp, mảng ngược).
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Mỗi nhánh đệ quy tiến gần điều kiện dừng; có test cho `n = 0`, `n` âm, input rỗng.
+- [ ] Không gọi cùng một lời gọi con hai lần (`pow(x, n/2) * pow(x, n/2)`); lưu vào biến.
+- [ ] Độ sâu phụ thuộc dữ liệu người dùng thì đã có bản vòng lặp hoặc giới hạn độ sâu.
+- [ ] Phép nhân, cộng trên `long` có thể tràn thì dùng `Math.multiplyExact` hoặc `BigInteger`.
+- [ ] Memo dùng mảng hoặc `get` rồi `put`, không đệ quy trong `computeIfAbsent`.
+- [ ] Code sắp xếp nhiều lượt dựa vào tính ổn định thì có comment nói rõ, và đang dùng sort ổn định.
+
+**Prompt mẫu:**
+
+```text
+Đây là hàm đệ quy (code bên dưới). Dữ liệu thật: cây sâu tới 50.000 tầng, n tới 10^6.
+1. Viết hệ thức T(n), suy ra thời gian và độ sâu stack.
+2. Chỉ ra lời gọi con nào bị tính lại, phép tính nào có thể tràn long.
+3. Viết bản vòng lặp với ArrayDeque, kèm test so kết quả hai bản trên 1.000 cây ngẫu nhiên
+   và một test cây một nhánh sâu 100.000 tầng.
+Chưa sửa code cho tới khi tôi đồng ý với phân tích ở bước 1 và 2.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện ba việc: đọc hệ thức để bắt lỗi "nhanh" mà không nhanh, chọn cách sắp xếp theo tính ổn định, đọc một `StackOverflowError` trên production.
+
+### Bài 1: Duyệt hàm lũy thừa nhanh AI viết
+
+AI viết hàm dưới, mô tả "lũy thừa nhanh O(log n), đã test `pow(2, 10) == 1024` và `pow(3, 13) == 1594323`". Cả hai test xanh. Tìm hai lỗi, nêu test chứng minh, rồi sửa.
+
+```java
+static long pow(long x, int n) {
+    if (n == 0) return 1;
+    if (n % 2 == 0) return pow(x, n / 2) * pow(x, n / 2);
+    return x * pow(x, n / 2) * pow(x, n / 2);
+}
+```
+
+::::deep[Lời giải Bài 1]
+- **Không phải O(log n):** mỗi tầng gọi `pow(x, n / 2)` hai lần, hệ thức là T(n) = 2T(n/2) + O(1), tức O(n). Test: đếm lời gọi với `n = 1024`: bản này 4.095 lời gọi, bản đúng 12.
+- **Tràn số im lặng:** `pow(10, 19)` vượt `Long.MAX_VALUE` (khoảng 9,22·10¹⁸) và trả một số sai, không báo lỗi. Test: `assertThrows(ArithmeticException.class, () -> pow(10, 19))`.
+- Thêm: `n` âm cho kết quả sai thay vì báo lỗi.
+- Sửa: lưu `half` vào biến, nhân bằng `Math.multiplyExact`, kiểm `n < 0`; đúng như hàm `pow` trong lời giải bài luyện 1 bên dưới.
+::::
+
+### Bài 2: Chọn cách sắp danh sách đơn hàng
+
+Màn quản lý cần đơn sắp theo trạng thái, cùng trạng thái thì mới nhất trước. AI đưa hai phương án:
+
+```java
+// (A) hai lượt
+orders.sort(comparing(Order::createdAt).reversed());
+orders.sort(comparing(Order::status));
+// (B) một comparator
+orders.sort(comparing(Order::status)
+        .thenComparing(Order::createdAt, reverseOrder()));
+```
+
+Cả hai đều cho kết quả đúng hôm nay. Chọn một, nêu lý do và điều kiện làm lựa chọn đổi.
+
+::::deep[Lời giải Bài 2]
+- (A) đúng chỉ vì `List.sort` là TimSort **ổn định**: lượt hai giữ thứ tự ngày của lượt một trong cùng trạng thái. Ý định nằm rải ở hai dòng, và không ai thấy nó phụ thuộc tính ổn định.
+- Chọn (B): một lượt, ý định ở một chỗ, đúng với mọi thuật toán sắp xếp.
+- (A) hỏng khi logic được chuyển sang chỗ không ổn định: Go `sort.Slice` (không đảm bảo ổn định), hay SQL `ORDER BY status` không kèm `created_at` (database không hứa thứ tự cho hàng bằng nhau).
+- (A) hợp lý khi người dùng bấm tiêu đề cột lần lượt trên UI: mỗi lần bấm sắp thêm một lượt ổn định, đúng kiểu "sắp nhiều cột". Comparator sai hợp đồng (không bắc cầu) là chuyện khác, ở [bài merge sort, quick sort](/posts/thuat-toan-co-ban-phan-2).
+::::
+
+### Bài 3: Đọc một sự cố
+
+Trang chi tiết bài viết trả 500 cho đúng một bài. Log: `java.lang.StackOverflowError` cùng 1.024 dòng `at CommentRenderer.render(CommentRenderer.java:42)` (JVM mặc định chỉ in 1.024 frame). Bài này có một chuỗi trả lời lồng nhau sâu 12.000 tầng do bot tự trả lời chính nó. Một người đề xuất thêm `-Xss16m`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+
+::::deep[Lời giải Bài 3]
+- Chẩn đoán: `render` đệ quy theo độ sâu comment, mà độ sâu do người dùng (ở đây là bot) quyết định. 12.000 tầng vượt stack mặc định.
+- `-Xss16m` chỉ dời giới hạn: áp cho mọi thread (vài trăm thread Tomcat, mỗi thread dành 16 MB bộ nhớ ảo), và bot tạo 200.000 tầng là hỏng lại.
+- 15 phút: ẩn chuỗi của bot hoặc giới hạn độ sâu render (quá 50 tầng thì hiện "xem tiếp"), chặn tài khoản bot.
+- Sửa gốc: render bằng vòng lặp với `ArrayDeque` (cần thứ tự cha trước con, đẩy con theo thứ tự ngược). Giới hạn độ sâu lồng khi ghi comment (nhiều diễn đàn dừng ở vài tầng rồi làm phẳng); thêm test cây một nhánh sâu 100.000 tầng.
+::::
+
+::::deep[Bài luyện 1: sáu bài đệ quy cơ bản, lời giải]
 **Đề:** Dùng đệ quy để:
 
 - (a) tính 2ⁿ;
@@ -279,7 +391,6 @@ Công thức chung: **điều kiện dừng** + **bước thu nhỏ bài toán**
 
 - (b) Lũy thừa nhanh O(log n) thay vì O(n); (c) thực tế dùng n(n+1)/2; (f) bản cộng chuỗi O(n²), bản hai con trỏ O(n).
 
-::::deep[Lời giải Bài 1: RecursionDrills]
 ```java
 public final class RecursionDrills {
 
@@ -350,29 +461,13 @@ public final class RecursionDrills {
 ```
 ::::
 
-:::pitfall[Đệ quy sâu ném StackOverflowError và Java không tối ưu tail call]{level=mid}
-Mỗi lời gọi chiếm một **stack frame** (tham số và biến cục bộ). Stack mặc định cỡ 512 KB–1 MB mỗi thread, nên vài chục nghìn tầng (`sum(100_000)`) là ném `StackOverflowError`. Java **không** tối ưu đệ quy đuôi (tail call: lời gọi đệ quy là việc cuối cùng của hàm), nên viết dạng đó cũng không cứu được.
-:::
-
-::::deep[Thêm: tràn số long và chọn đệ quy hay vòng lặp]
-:::pitfall[long tràn số một cách im lặng]{level=junior}
-`powerOfTwo(64)` cho ra 0, không báo lỗi. Dùng `Math.multiplyExact` để phát hiện, hoặc `BigInteger` khi cần số lớn.
-:::
-
-:::tradeoff[Đệ quy hay vòng lặp]{level=mid}
-Bài toán tuyến tính đơn giản trên dữ liệu thật (tổng 1..n, tổng số chẵn, kiểm tra đối xứng) nên viết bằng vòng lặp. Đệ quy đáng dùng khi cấu trúc dữ liệu vốn đệ quy (cây, đồ thị) hoặc chia để trị (merge sort, lũy thừa nhanh).
-:::
-::::
-
-### Bài 2 — Sắp xếp xen kẽ lớn nhất, nhỏ nhất
-
+::::deep[Bài luyện 2: sắp xếp xen kẽ lớn nhất, nhỏ nhất, lời giải]
 **Đề:** Cho n số nguyên đôi một khác nhau (n ≤ 1000). In ra theo thứ tự: lớn nhất, nhỏ nhất, lớn nhì, nhỏ nhì, ... Ví dụ `[9, 7, 12, 8, 6, 5]` → `12 5 9 6 8 7`.
 
 **Hướng giải:** sắp xếp tăng dần, rồi dùng hai con trỏ (two pointers) ở hai đầu, lần lượt lấy phải rồi trái cho đến khi gặp nhau. O(n log n) thời gian do sắp xếp, O(n) bộ nhớ.
 
 Hai bẫy hay gặp. Một: gọi `sort(a)` mà không định nghĩa (phải là `Arrays.sort(a)`). Hai: quên in xuống dòng cuối khi n chẵn, làm dính kết quả các test liền nhau trên hệ thống chấm nhiều bộ test.
 
-::::deep[Lời giải Bài 2: MaxMinOrder]
 ```java
 import java.io.*;
 import java.util.*;
@@ -412,9 +507,10 @@ public class MaxMinOrder {
 - [ ] Viết được T(n) cho lũy thừa nhanh, merge sort, Fibonacci thuần; suy ra thời gian và độ sâu stack.
 - [ ] Gọi `pow(x, n/2)` hai lần là mất lợi thế O(log n).
 - [ ] Bài toán con lặp: memoization trước, tabulation khi n lớn; không memoize bằng `computeIfAbsent`.
-- [ ] Độ sâu theo dữ liệu: vòng lặp + `ArrayDeque`, có chu trình thì thêm `visited`.
-- [ ] `Arrays.sort`: `int[]` dùng Dual-Pivot Quicksort, `Object[]` dùng TimSort ổn định.
+- [ ] Độ sâu theo dữ liệu: vòng lặp + `ArrayDeque`, có chu trình thì thêm `visited`; không chữa bằng `-Xss`.
+- [ ] `Arrays.sort`: `int[]` dùng Dual-Pivot Quicksort, `Object[]` dùng TimSort ổn định; một comparator đầy đủ an toàn hơn sắp nhiều lượt.
 - [ ] `long` tràn im lặng: `Math.multiplyExact` hoặc `BigInteger`.
+- [ ] Hỏi AI hệ thức T(n) và độ sâu tối đa trước khi nhận một hàm đệ quy chạy trên dữ liệu người dùng.
 
 ## Từ vựng tiếng Anh
 
@@ -429,3 +525,4 @@ public class MaxMinOrder {
 | stable sort | /ˈsteɪ.bəl sɔːrt/ | sắp xếp ổn định | "TimSort is a stable sort, so equal elements keep their original order." |
 | divide and conquer | /dɪˈvaɪd ənd ˈkɑːŋ.kər/ | chia để trị | "Merge sort is a classic divide-and-conquer algorithm." |
 | call stack | /kɔːl stæk/ | ngăn xếp lời gọi | "Each recursive call adds a frame to the call stack." |
+
