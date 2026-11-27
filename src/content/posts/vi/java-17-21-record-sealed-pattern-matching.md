@@ -559,6 +559,8 @@ Sau khi BOM nâng thư viện `payments-api` từ 2.3 lên 2.4 (chỉ đổi dep
 - [JEP 491: Synchronize Virtual Threads without Pinning](https://openjdk.org/jeps/491)
 - [Spring Boot system requirements](https://docs.spring.io/spring-boot/system-requirements.html)
 - [jackson-databind PR #5025: tự nhận kiểu con từ sealed type](https://github.com/FasterXML/jackson-databind/pull/5025)
+- [Oracle Java SE Support Roadmap](https://www.oracle.com/java/technologies/java-se-support-roadmap.html): Java 29 là LTS kế tiếp, dự kiến 9/2027
+- [Spring Boot: các bản và thời hạn hỗ trợ](https://spring.io/projects/spring-boot#support)
 
 ## Từ vựng tiếng Anh
 

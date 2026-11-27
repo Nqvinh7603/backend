@@ -383,6 +383,9 @@ Các con số kiểu nghe giảng nhớ 5%, đọc nhớ 10%, dạy lại nhớ 
 - [JEP 486: Permanently Disable the Security Manager](https://openjdk.org/jeps/486), [JEP 512: Compact Source Files and Instance Main Methods](https://openjdk.org/jeps/512), [JEP 519: Compact Object Headers](https://openjdk.org/jeps/519)
 - [JEP 483: Ahead-of-Time Class Loading & Linking](https://openjdk.org/jeps/483), [JEP 515: Ahead-of-Time Method Profiling](https://openjdk.org/jeps/515)
 - [Spring Boot: các bản và thời hạn hỗ trợ](https://spring.io/projects/spring-boot#support)
+- [JDK 26 (OpenJDK)](https://openjdk.org/projects/jdk/26/): GA 17/3/2026
+- [Oracle Java SE Support Roadmap](https://www.oracle.com/java/technologies/java-se-support-roadmap.html): Java 29 là LTS kế tiếp, dự kiến 9/2027
+- [Spring Boot system requirements](https://docs.spring.io/spring-boot/system-requirements.html): Boot 4.2 cần Java 17, chạy tới Java 27
 
 ## Từ vựng tiếng Anh
 

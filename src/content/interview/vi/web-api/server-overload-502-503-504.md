@@ -14,7 +14,7 @@ Request xếp hàng qua nhiều tầng: accept queue của kernel (backlog), hà
 
 ## Giải thích sâu
 
-### Các hàng đợi trong Tomcat (Spring Boot 3)
+### Các hàng đợi trong Tomcat (Spring Boot 3 và 4)
 | Tầng | Cấu hình | Mặc định | Khi đầy |
 |---|---|---|---|
 | Thread xử lý | `server.tomcat.threads.max` | 200 | Connection chờ thread |

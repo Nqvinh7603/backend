@@ -36,7 +36,7 @@ Tình huống kinh điển: thêm `DataSource` thứ hai thì JPA auto-config "n
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
-- Nối tiếp: Spring Boot 2.7 chuyển từ `spring.factories` sang file `AutoConfiguration.imports`; Boot 3 chỉ còn cách mới.
+- Nối tiếp: Spring Boot 2.7 chuyển từ `spring.factories` sang file `AutoConfiguration.imports`; từ Boot 3 (và Boot 4) chỉ còn cách mới.
 - Ý ghi điểm: auto-config dùng `proxyBeanMethods = false` và tham số method thay vì gọi chéo method.
 - Hai `TransactionManager` thì phải chỉ rõ `@Transactional("secondaryTx")`, nếu không sẽ dùng nhầm cái mặc định.
 - **Hiểu lầm thường gặp:** "auto-configuration là phép màu khó kiểm soát". Nó chỉ là `@Configuration` có điều kiện; report điều kiện cho biết chính xác vì sao mỗi bean được tạo.

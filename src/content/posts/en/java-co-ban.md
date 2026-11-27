@@ -383,6 +383,9 @@ Numbers like "5% of a lecture, 10% of what you read, 90% of what you teach" can'
 - [JEP 486: Permanently Disable the Security Manager](https://openjdk.org/jeps/486), [JEP 512: Compact Source Files and Instance Main Methods](https://openjdk.org/jeps/512), [JEP 519: Compact Object Headers](https://openjdk.org/jeps/519)
 - [JEP 483: Ahead-of-Time Class Loading & Linking](https://openjdk.org/jeps/483), [JEP 515: Ahead-of-Time Method Profiling](https://openjdk.org/jeps/515)
 - [Spring Boot: releases and support timelines](https://spring.io/projects/spring-boot#support)
+- [JDK 26 (OpenJDK)](https://openjdk.org/projects/jdk/26/): GA on 17 March 2026
+- [Oracle Java SE Support Roadmap](https://www.oracle.com/java/technologies/java-se-support-roadmap.html): Java 29 is the next planned LTS, September 2027
+- [Spring Boot system requirements](https://docs.spring.io/spring-boot/system-requirements.html): Boot 4.2 needs Java 17 and runs up to Java 27
 
 ## Useful phrases for interviews
 

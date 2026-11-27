@@ -548,6 +548,7 @@ Nhân viên vận hành nghỉ việc lúc 9:00, admin gỡ role trong DB lúc 9
 - [OWASP Top 10:2025, A01 Broken Access Control](https://owasp.org/Top10/2025/)
 
 Đọc thêm cho thời AI: [Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm), khi input không tin cậy đi vào một LLM có tool.
+- [Spring Boot: Common Application Properties](https://docs.spring.io/spring-boot/appendix/application-properties/index.html): `spring.security.oauth2.resourceserver.jwt.audiences`
 
 ## Từ vựng tiếng Anh
 

@@ -34,7 +34,7 @@ class AsyncConfig implements AsyncConfigurer {
 
 **Transactions**: Spring binds transactions to the thread via ThreadLocal, so an `@Async` method runs outside the caller's transaction. If you call `@Async` inside a transaction, the task may run before the commit and read data that isn't there yet. Use `@TransactionalEventListener(phase = AFTER_COMMIT)` or an outbox.
 
-**Executor**: Spring Boot 3 auto-configures a `ThreadPoolTaskExecutor` (`spring.task.execution.*`); with `spring.threads.virtual.enabled=true` it uses virtual threads. Declare a dedicated, named, bounded executor with a `TaskDecorator` to propagate MDC.
+**Executor**: Spring Boot (3 and 4) auto-configures a `ThreadPoolTaskExecutor` (`spring.task.execution.*`); with `spring.threads.virtual.enabled=true` it uses virtual threads. Declare a dedicated, named, bounded executor with a `TaskDecorator` to propagate MDC.
 
 ## Tips & follow-ups
 

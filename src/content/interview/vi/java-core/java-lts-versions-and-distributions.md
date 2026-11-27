@@ -41,5 +41,5 @@ Oracle JDK từ 17 có giấy phép NFTC miễn phí trong thời gian giới h�
 
 - Ý Senior: lý do nâng cấp không chỉ là tính năng mà là hết hạn vá bảo mật, hiệu năng GC tốt hơn, image container nhỏ hơn.
 - Dùng `jdeps --jdk-internals` để tìm chỗ phụ thuộc API nội bộ trước khi nâng.
-- Ghim bản JDK trong CI và Dockerfile (ví dụ `eclipse-temurin:21-jre`) để môi trường nhất quán.
+- Ghim bản JDK trong CI và Dockerfile (ví dụ `eclipse-temurin:25-jre`) để môi trường nhất quán.
 - **Hiểu lầm thường gặp:** "OpenJDK kém ổn định hơn Oracle JDK". Từ Java 11 hai bên gần như cùng mã nguồn.

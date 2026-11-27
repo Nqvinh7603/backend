@@ -242,7 +242,7 @@ Người dùng thông thường gần như không bị ảnh hưởng. Nhưng kh
 | Giấy phép | RSALv2 / SSPLv1 / AGPLv3 (chọn một) | BSD 3-clause |
 | Đứng sau | Redis Ltd. | Linux Foundation; AWS, Google, Oracle… |
 | Điểm riêng | JSON, time series, query engine, vector set có sẵn | Valkey 9.0 (10/2025): TTL theo field của hash, di chuyển slot nguyên tử, nhiều database trong cluster mode |
-| Managed | Redis Cloud | ElastiCache, Memorystore for Valkey |
+| Managed | Redis Cloud | ElastiCache for Valkey, Memorystore for Valkey |
 
 - Cả hai giữ tương thích giao thức RESP và lệnh lõi tới mức 7.2, nên Spring Data Redis, Lettuce, Jedis chạy được với cả hai. Tính năng mới của từng bên (vector set của Redis, nhiều database trong cluster của Valkey) thì không.
 - Trước khi đổi bên, kiểm module đang dùng: Valkey có module JSON, Bloom và search riêng, không phải bản của Redis.
@@ -474,6 +474,9 @@ Bật `LATENCY MONITOR` (`CONFIG SET latency-monitor-threshold 10`) rồi `LATEN
 - [Redis is open source again (AGPLv3)](https://redis.io/blog/agplv3/)
 - [Redis Open Source 8.4 release notes](https://redis.io/docs/latest/operate/oss_and_stack/stack-with-enterprise/release-notes/redisce/redisos-8.4-release-notes/)
 - [Valkey 9.0 (Linux Foundation)](https://www.linuxfoundation.org/press/valkey-9.0-delivers-performance-and-resiliency-for-real-time-workloads)
+- [Linux Foundation ra mắt Valkey](https://www.linuxfoundation.org/press/linux-foundation-launches-open-source-valkey-community): fork từ Redis 7.2.4, BSD 3-clause, AWS, Google Cloud, Oracle đứng sau
+- [Valkey 8.0 GA](https://valkey.io/blog/valkey-8-ga/): đổi cách dùng thread
+- Dịch vụ managed: [Redis Cloud](https://redis.io/cloud/), [Amazon ElastiCache (Valkey, Redis OSS, Memcached)](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.html), [Memorystore for Valkey](https://cloud.google.com/memorystore/docs/valkey/product-overview)
 
 ## Từ vựng tiếng Anh
 

@@ -548,6 +548,7 @@ An operations employee leaves at 9:00 and an admin removes their role in the DB 
 - [OWASP Top 10:2025, A01 Broken Access Control](https://owasp.org/Top10/2025/)
 
 Further reading for the AI era: [Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm), when untrusted input reaches an LLM with tools.
+- [Spring Boot: Common Application Properties](https://docs.spring.io/spring-boot/appendix/application-properties/index.html): `spring.security.oauth2.resourceserver.jwt.audiences`
 
 ## Useful phrases for interviews
 

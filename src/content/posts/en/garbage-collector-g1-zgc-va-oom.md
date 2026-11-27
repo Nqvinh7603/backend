@@ -482,7 +482,8 @@ After deploying a build with an "in-memory exchange-rate cache": old after GC gr
 ## References
 
 - OpenJDK: [JEP 490](https://openjdk.org/jeps/490), [JEP 519](https://openjdk.org/jeps/519), [JEP 521](https://openjdk.org/jeps/521), [JEP 522](https://openjdk.org/jeps/522), [JEP 523](https://openjdk.org/jeps/523), [JEP 534](https://openjdk.org/jeps/534)
-- [JDK-8212084: G1 implement UseGCOverheadLimit](https://bugs.openjdk.org/browse/JDK-8212084)
+- [JDK-8212084: G1 implement UseGCOverheadLimit](https://bugs.openjdk.org/browse/JDK-8212084); backport to 25.0.3: [commit d3a008f](https://github.com/openjdk/jdk25u/commit/d3a008f108feaa6950b9972e5c8162e8ca47fd7c)
+- [JDK 27 (OpenJDK)](https://openjdk.org/projects/jdk/27/): GA on 15 September 2026, includes JEP 523 and JEP 534
 
 ## Useful phrases for interviews
 

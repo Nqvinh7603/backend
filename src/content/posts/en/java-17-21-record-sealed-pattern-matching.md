@@ -559,6 +559,8 @@ After the BOM bumps the `payments-api` library from 2.3 to 2.4 (a dependency cha
 - [JEP 491: Synchronize Virtual Threads without Pinning](https://openjdk.org/jeps/491)
 - [Spring Boot system requirements](https://docs.spring.io/spring-boot/system-requirements.html)
 - [jackson-databind PR #5025: detect subtypes from sealed types](https://github.com/FasterXML/jackson-databind/pull/5025)
+- [Oracle Java SE Support Roadmap](https://www.oracle.com/java/technologies/java-se-support-roadmap.html): Java 29 is the next planned LTS, September 2027
+- [Spring Boot: releases and support timelines](https://spring.io/projects/spring-boot#support)
 
 ## Useful phrases for interviews
 

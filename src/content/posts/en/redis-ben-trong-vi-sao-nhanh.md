@@ -242,7 +242,7 @@ Ordinary users are barely affected. But when you choose a managed service or shi
 | License | RSALv2 / SSPLv1 / AGPLv3 (pick one) | BSD 3-clause |
 | Backed by | Redis Ltd. | Linux Foundation; AWS, Google, Oracle… |
 | Own features | JSON, time series, query engine, vector sets built in | Valkey 9.0 (Oct 2025): per-field hash TTLs, atomic slot migration, multiple databases in cluster mode |
-| Managed | Redis Cloud | ElastiCache, Memorystore for Valkey |
+| Managed | Redis Cloud | ElastiCache for Valkey, Memorystore for Valkey |
 
 - Both keep the RESP protocol and core commands compatible up to the 7.2 level, so Spring Data Redis, Lettuce and Jedis work with either. Each side's new features (Redis vector sets, Valkey's multiple databases in cluster mode) do not.
 - Before switching, check which modules you use: Valkey has its own JSON, Bloom and search modules, not Redis's.
@@ -474,6 +474,9 @@ Enable `LATENCY MONITOR` (`CONFIG SET latency-monitor-threshold 10`) and then ru
 - [Redis is open source again (AGPLv3)](https://redis.io/blog/agplv3/)
 - [Redis Open Source 8.4 release notes](https://redis.io/docs/latest/operate/oss_and_stack/stack-with-enterprise/release-notes/redisce/redisos-8.4-release-notes/)
 - [Valkey 9.0 (Linux Foundation)](https://www.linuxfoundation.org/press/valkey-9.0-delivers-performance-and-resiliency-for-real-time-workloads)
+- [Linux Foundation launches Valkey](https://www.linuxfoundation.org/press/linux-foundation-launches-open-source-valkey-community): forked from Redis 7.2.4, BSD 3-clause, backed by AWS, Google Cloud, Oracle
+- [Valkey 8.0 GA](https://valkey.io/blog/valkey-8-ga/): threading changes
+- Managed services: [Redis Cloud](https://redis.io/cloud/), [Amazon ElastiCache (Valkey, Redis OSS, Memcached)](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.html), [Memorystore for Valkey](https://cloud.google.com/memorystore/docs/valkey/product-overview)
 
 ## Useful phrases for interviews
 

@@ -164,6 +164,40 @@ Database khác: MySQL 8.0+ có CTE, `WITH RECURSIVE`, window function và `LATER
 ::::deep[Số đo trong bài: dữ liệu và phiên bản]
 Số đo chạy lại trên **PostgreSQL 18.7** (Docker, laptop) với bảng `orders` 1 triệu dòng, `customer` 10.001 dòng, index `customer_id` và `(customer_id, amount DESC)`; dữ liệu sinh bằng `random()`. Thời gian chỉ nên đọc như tỉ lệ. Số đo MySQL ghi rõ là **MySQL 8.4**; chưa chạy lại trên MySQL 9.7 LTS (04/2026).
 
+Script sinh dữ liệu, chạy trong `psql` (ví dụ `docker run --rm -e POSTGRES_PASSWORD=pg postgres:18`). Vì dùng `random()`, số tuyệt đối sẽ lệch vài phần trăm nhưng tỉ lệ giữ nguyên:
+
+```sql
+-- PostgreSQL 18: tạo dữ liệu lab (khoảng 10 giây)
+CREATE TABLE customer (id int PRIMARY KEY, name text);
+INSERT INTO customer SELECT g, 'c' || g FROM generate_series(0, 10000) g;
+
+CREATE TABLE orders (
+  id          bigint PRIMARY KEY,
+  customer_id int NOT NULL,
+  status      text NOT NULL,
+  amount      numeric(10,2) NOT NULL,
+  created_at  timestamptz NOT NULL
+);
+INSERT INTO orders
+SELECT g,
+       floor(random() * 10001)::int,
+       (array['PAID','NEW','CANCELLED'])[1 + floor(random() * 3)],
+       round((random() * 1000)::numeric, 2),
+       now() - random() * interval '365 days'
+FROM generate_series(1, 1000000) g;
+CREATE INDEX ON orders (customer_id);
+CREATE INDEX orders_cust_amount ON orders (customer_id, amount DESC);
+
+-- Cây 5.000 node cho phần CTE đệ quy và Bài 2
+CREATE TABLE node (id bigint PRIMARY KEY, parent_id bigint);
+INSERT INTO node
+SELECT g, CASE WHEN g = 1 THEN NULL ELSE g / 4 + 1 END
+FROM generate_series(1, 5000) g;
+CREATE INDEX ON node (parent_id);
+
+VACUUM ANALYZE;
+```
+
 Bản trước của bài đo trên PostgreSQL 16.14 và MySQL 8.4.11 với dữ liệu khác một chút; số liệu đó giữ ở từng mục để so.
 
 PostgreSQL 18 không đổi cú pháp hay ngữ nghĩa của CTE và window function; `EXPLAIN` có thêm dung lượng bộ nhớ và đĩa ở node CTE, Material và WindowAgg, và window aggregate chạy nhanh hơn.

@@ -36,7 +36,7 @@ To debug, run with `--debug` or call `/actuator/conditions` to see which conditi
 
 ## Tips & follow-ups
 
-- Follow-up: Spring Boot 2.7 moved from `spring.factories` to the `AutoConfiguration.imports` file; Boot 3 supports only the new way.
+- Follow-up: Spring Boot 2.7 moved from `spring.factories` to the `AutoConfiguration.imports` file; from Boot 3 on (including Boot 4) only the new way works.
 - Scoring point: auto-configs use `proxyBeanMethods = false` and method parameters instead of cross-calling methods.
 - With two `TransactionManager`s you must specify `@Transactional("secondaryTx")`, otherwise the default one is used silently.
 - **Common misconception:** "auto-configuration is uncontrollable magic". It is just conditional `@Configuration`; the conditions report tells you exactly why each bean exists.

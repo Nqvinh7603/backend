@@ -41,5 +41,5 @@ Oracle JDK from 17 is under the NFTC license, free for a limited period, after w
 
 - Senior angle: the reason to upgrade is not just features but expiring security patches, better GC performance and smaller container images.
 - Use `jdeps --jdk-internals` to find internal API dependencies before upgrading.
-- Pin the JDK version in CI and the Dockerfile (e.g. `eclipse-temurin:21-jre`) for consistent environments.
+- Pin the JDK version in CI and the Dockerfile (e.g. `eclipse-temurin:25-jre`) for consistent environments.
 - **Common misconception:** "OpenJDK is less stable than Oracle JDK." Since Java 11 they are built from essentially the same code.

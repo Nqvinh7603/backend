@@ -623,6 +623,8 @@ Service JDK 21, máy 10 core, vừa bật `spring.threads.virtual.enabled=true`.
 - [JEP 491: Synchronize Virtual Threads without Pinning](https://openjdk.org/jeps/491)
 - [JEP 505: Structured Concurrency (Fifth Preview)](https://openjdk.org/jeps/505), [JEP 525](https://openjdk.org/jeps/525), [JEP 533](https://openjdk.org/jeps/533)
 - [JEP 506: Scoped Values](https://openjdk.org/jeps/506)
+- [Spring Boot: Common Application Properties](https://docs.spring.io/spring-boot/appendix/application-properties/index.html): `spring.threads.virtual.enabled`
+- [JDK 27 (OpenJDK)](https://openjdk.org/projects/jdk/27/): structured concurrency bản preview thứ bảy
 
 ## Từ vựng tiếng Anh
 

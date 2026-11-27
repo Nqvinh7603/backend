@@ -481,7 +481,8 @@ Sau deploy bản có "cache tỉ giá trong bộ nhớ", old sau GC tăng từ 5
 ## Tham khảo
 
 - OpenJDK: [JEP 490](https://openjdk.org/jeps/490), [JEP 519](https://openjdk.org/jeps/519), [JEP 521](https://openjdk.org/jeps/521), [JEP 522](https://openjdk.org/jeps/522), [JEP 523](https://openjdk.org/jeps/523), [JEP 534](https://openjdk.org/jeps/534)
-- [JDK-8212084: G1 implement UseGCOverheadLimit](https://bugs.openjdk.org/browse/JDK-8212084)
+- [JDK-8212084: G1 implement UseGCOverheadLimit](https://bugs.openjdk.org/browse/JDK-8212084); backport sang 25.0.3: [commit d3a008f](https://github.com/openjdk/jdk25u/commit/d3a008f108feaa6950b9972e5c8162e8ca47fd7c)
+- [JDK 27 (OpenJDK)](https://openjdk.org/projects/jdk/27/): GA 15/9/2026, gồm JEP 523 và JEP 534
 
 ## Từ vựng tiếng Anh
 
