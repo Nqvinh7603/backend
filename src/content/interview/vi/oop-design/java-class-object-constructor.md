@@ -24,7 +24,7 @@ Class là bản thiết kế (kiểu dữ liệu: field + method), object là m�
 | Gọi | Qua `new`, `this(...)`, `super(...)` | Qua tham chiếu object/class |
 
 - Default constructor chỉ xuất hiện khi class **không có constructor nào**. Thêm `User(String name)` là mất `User()` ngay, framework cần no-arg constructor (JPA, Jackson) sẽ lỗi.
-- Dòng đầu tiên của mọi constructor là `this(...)` hoặc `super(...)`; không ghi thì compiler chèn `super()`. Vì cả hai đều phải ở dòng đầu nên **không thể gọi cả hai** trong cùng một constructor.
+- Mọi constructor gọi đúng một `this(...)` hoặc `super(...)`; không ghi thì compiler chèn `super()`. Đến Java 24 lời gọi này phải là dòng đầu; từ Java 25 (JEP 513) được đặt trước nó các lệnh không dùng `this` (ví dụ kiểm tra tham số). Dù vậy vẫn **không thể gọi cả hai** trong cùng một constructor.
 
 ```java
 class User {

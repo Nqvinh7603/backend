@@ -1,6 +1,6 @@
 ---
-title: "Lập trình hướng đối tượng: class, object, constructor, static và access modifier"
-description: "Class và object, constructor và this, static, package và import, access modifier, kèm bài tập class Student và Lab 04 về đóng gói và quyền truy cập giữa các package."
+title: "Class, object và ranh giới truy cập: giữ object luôn hợp lệ"
+description: "Vì sao dữ liệu sai lọt vào khi ai cũng sửa được field: object, constructor giữ invariant, static là trạng thái dùng chung, access modifier là kích thước ranh giới; cách duyệt class do AI viết."
 date: 2026-11-17
 area: oop-design
 level: junior
@@ -11,17 +11,22 @@ tags: [class-object, constructor, static, package, access-modifier]
 
 > Cụm bài **Lập trình hướng đối tượng**: **1. Class, object, access modifier** · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
-**Lập trình hướng đối tượng (OOP)** gom dữ liệu và hành vi liên quan vào một object và đặt ranh giới rõ giữa các phần, để sửa một chỗ không hỏng ba chỗ. Bài này là phần nền: class, object, constructor, `static`, package và access modifier; chỉ cần cú pháp ở [Java cơ bản](/posts/java-co-ban).
-
 :::summary
-- Class là khuôn; object là instance đúc từ khuôn, có trạng thái, hành vi và định danh riêng.
-- Constructor trùng tên class, không kiểu trả về; viết constructor nào là mất default constructor.
-- Constructor phải làm object hợp lệ ngay khi sinh ra (kiểm tra invariant).
-- `static` thuộc về class: một bản dùng chung, không có `this`.
-- Bốn mức truy cập: `private` < default (package) < `protected` < `public`; bắt đầu từ `private`.
-- Bẫy: `protected` mở cho cả package; static mutable state là biến toàn cục trá hình.
+```mermaid
+flowchart LR
+  N["new Order(...)"] --> C["Constructor<br/>kiểm tra invariant"]
+  C --> O["Object hợp lệ"]
+  O --> M["Chỉ đổi qua method<br/>có kiểm tra"]
+  M --> O
+```
 
-**Hình dung:** class là khuôn bánh, object là từng cái bánh; access modifier là cửa phòng: khoá (`private`), mở cho người trong nhà (package), cho con cháu (`protected`) hay cho mọi người (`public`).
+- Object gồm trạng thái, hành vi và định danh; class là khuôn để tạo ra nó.
+- Constructor làm object hợp lệ ngay khi sinh ra; viết constructor nào là mất default constructor.
+- `static` là một bản dùng chung cho cả class; static có thể thay đổi là biến toàn cục trá hình.
+- Access modifier quyết định bao nhiêu chỗ sửa được trạng thái; bắt đầu từ `private`.
+- `protected` mở cho cả package, không chỉ lớp con.
+
+**Đọc tiếp nếu:** bạn từng gặp dữ liệu sai mà không biết dòng nào gán, hoặc sắp duyệt class AI sinh có getter/setter cho mọi field.
 :::
 
 ::::sheet
@@ -92,10 +97,87 @@ Bắt đầu từ **`private`** và chỉ mở khi thật cần, vì thứ đã 
 - Quên constructor không tham số mà JPA, Jackson cần.
 ::::
 
-Các phần sau của cụm: object bất biến, `equals`/`hashCode` và `final` ở [phần 2](/posts/bat-bien-equals-hashcode-va-final); kế thừa, đóng gói, đa hình ở [phần 3](/posts/ke-thua-dong-goi-va-da-hinh); trừu tượng và thứ tự khởi tạo ở [phần 4](/posts/abstract-class-va-interface); wrapper, `BigDecimal`, `String` ở [phần 5](/posts/wrapper-bigdecimal-va-string).
+## 1. Vấn đề thật
 
-## 1. Object và class
+Class `Order` có field `public int quantity` và 23 chỗ trong code gán thẳng vào nó. Một job import gán `quantity = -3`; 41 đơn âm số lượng lọt vào hoá đơn. Không test nào bắt được, vì không có một chỗ duy nhất để test.
 
+## 2. Vì sao dữ liệu sai lọt vào
+
+**Ý chính:** dữ liệu hợp lệ hay không phụ thuộc vào **số chỗ được sửa nó**; mỗi chỗ thêm vào là một chỗ có thể quên kiểm tra.
+
+```mermaid
+flowchart LR
+  subgraph Mo["Field public"]
+    A1["Job import"] --> F1["quantity"]
+    A2["Controller"] --> F1
+    A3["Admin tool"] --> F1
+  end
+  subgraph Dong["Field private"]
+    B1["Job import"] --> M["addItems()<br/>kiểm tra > 0"]
+    B2["Controller"] --> M
+    M --> F2["quantity"]
+  end
+```
+
+Một **object** gói ba thứ: **trạng thái** (dữ liệu), **hành vi** (thao tác trên dữ liệu đó) và **định danh** (hai đơn cùng nội dung vẫn là hai đơn). Ý tưởng cốt lõi: chính object giữ các ràng buộc luôn đúng của nó, gọi là **invariant** (ví dụ "số lượng > 0").
+
+Ý này không riêng Java. Go dùng chữ thường cho field không export và hàm `NewOrder` kiểm tra đầu vào; TypeScript có `private` và `#field`; Python dùng quy ước `_field`; database dùng `CHECK` constraint.
+
+| Công cụ | Trả lời câu hỏi | Lỗi khi dùng sai |
+| --- | --- | --- |
+| **Constructor** | object có hợp lệ ngay lúc sinh ra không | object nửa vời, chờ ai đó gọi setter cho đủ |
+| **Access modifier** | bao nhiêu chỗ đọc, sửa được | 23 chỗ gán, không chỗ nào kiểm tra |
+| **`static`** | dữ liệu thuộc từng object hay cả class | biến toàn cục: rò dữ liệu giữa request, giữa test |
+| **Package** | nhóm class nào được biết chi tiết của nhau | mọi thứ `public` vì "để package khác dùng được" |
+
+## 3. Mô hình tư duy
+
+**Ý chính:** với mỗi trạng thái, hỏi ai được sửa nó và quy tắc kiểm tra nằm ở đâu; rồi mở ranh giới hẹp nhất mà đủ.
+
+Thứ tự chọn: `private` → package-private → `protected` → `public`. Mở rộng ra luôn dễ; thu hẹp lại thứ đã `public` là phá code người khác.
+
+| Lựa chọn | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| Field `private` + method có kiểm tra | mặc định cho mọi trạng thái | DTO chỉ chở dữ liệu qua biên (dùng `record`) |
+| Package-private (không ghi gì) | chi tiết dùng chung trong một tính năng | thứ module khác cần gọi |
+| `protected` | điểm mở rộng có chủ đích cho lớp con | "để test truy cập được" |
+| `public` | hợp đồng bạn sẵn sàng giữ lâu dài | method phụ, field |
+| `static` không trạng thái | hàm tiện ích, hằng số, factory method | cần mock hoặc thay theo môi trường |
+| `static` có thể thay đổi | gần như không bao giờ | cache, bộ đếm trong Spring (dùng bean) |
+
+## 4. Trong Java
+
+**Ý chính:** constructor kiểm tra invariant, field `private`, trạng thái chỉ đổi qua method có kiểm tra; `static` chỉ cho thứ thật sự thuộc về cả class.
+
+```java
+public final class Order {
+    private static int created = 0;             // một bản cho cả class
+
+    private final String id;                    // trạng thái riêng từng object
+    private int quantity;
+
+    public Order(String id, int quantity) {     // object hợp lệ ngay khi sinh ra
+        if (quantity <= 0) throw new IllegalArgumentException("quantity must be > 0");
+        this.id = id;                           // this.id là field, id là tham số
+        this.quantity = quantity;
+        created++;                              // chưa thread-safe
+    }
+
+    public Order(String id) { this(id, 1); }   // constructor chaining
+
+    public void addItems(int more) {            // đổi trạng thái qua hành vi
+        if (more <= 0) throw new IllegalArgumentException("more must be > 0");
+        quantity += more;
+    }
+
+    public int quantity() { return quantity; }
+    static int created() { return created; }    // package-private
+}
+```
+
+Cú pháp nền (khai báo biến, method) ở [Java cơ bản](/posts/java-co-ban). Ngôn ngữ khác: Go dùng chữ hoa/thường để export và hàm `NewX` thay constructor; C# có `private`, `internal`, `protected`, `public` gần giống Java; TypeScript kiểm `private` lúc biên dịch, `#field` mới chặn lúc chạy.
+
+::::deep[Object và class: định danh, `==` và Java 25]
 **Ý chính:** class là bản thiết kế (field + method); object là một **instance** tạo từ class bằng `new`.
 
 | Object có | Trong code | Ví dụ |
@@ -115,13 +197,11 @@ class Animal {
 }
 ```
 
-::::deep[Mọi code đều nằm trong class?]
-Một class tạo ra bao nhiêu object cũng được, như một khuôn đúc ra hàng triệu cái bánh. Hay gặp câu "mọi thứ trong Java đều nằm trong class". Chính xác hơn: mọi code nằm trong một **kiểu** (type): class, interface, enum, record. Từ Java 25, compact source file cho viết `void main()` không cần khai báo class, nhưng compiler vẫn ngầm tạo một class.
+Một class tạo ra bao nhiêu object cũng được, như một khuôn đúc ra hàng triệu cái bánh. Hay gặp câu "mọi thứ trong Java đều nằm trong class". Chính xác hơn: mọi code nằm trong một **kiểu** (type): class, interface, enum, record. Từ Java 25 (JEP 512), compact source file cho viết `void main()` không cần khai báo class, nhưng compiler vẫn ngầm tạo một class `final` ở unnamed package.
 ::::
 
-### Constructor
-
-**Ý chính:** constructor chỉ để khởi tạo: trùng tên class, không có kiểu trả về (kể cả `void`), chỉ chạy qua `new`; nó làm object hợp lệ ngay từ khi sinh ra.
+::::deep[Constructor: `this`, chaining, default constructor và `new` chạy những gì]
+Constructor chỉ để khởi tạo: trùng tên class, không có kiểu trả về (kể cả `void`), chỉ chạy qua `new`.
 
 ```java
 class Animal {
@@ -156,16 +236,15 @@ dog.showInfo();                       // truy cập qua dấu chấm
 | *Default constructor* | Không viết constructor nào thì compiler tự thêm; viết một cái là nó biến mất (JPA, Jackson cần) |
 | **Invariant** | Ràng buộc luôn đúng (tuổi ≥ 0): constructor kiểm tra, đừng chờ setter |
 
-::::deep[Bẫy `void Animal()` và `new` chạy những gì]
 - Viết `void Animal()` là ra một method thường, không phải constructor, bug khá khó thấy.
 - Constructor chỉ được gọi qua `new`, hoặc `this(...)`/`super(...)` từ constructor khác. Một class có thể có nhiều constructor khác danh sách tham số.
 - Đừng để object nửa vời rồi trông chờ ai đó gọi setter cho đủ.
-- `new` làm theo thứ tự: cấp phát vùng nhớ trên heap (vùng nhớ chứa object), gán giá trị mặc định cho field, chạy khối khởi tạo và `super(...)`, chạy thân constructor, rồi trả về tham chiếu.
+- `new` làm theo thứ tự: cấp phát vùng nhớ trên heap (vùng nhớ chứa object), gán giá trị mặc định cho field. Sau đó chạy khối khởi tạo và `super(...)`, chạy thân constructor, rồi trả về tham chiếu.
+- Constructor gọi setter để dùng chung kiểm tra chỉ an toàn khi class `final`: lớp con override setter thì constructor gọi bản của lớp con khi lớp con chưa khởi tạo xong (xem [phần 4](/posts/abstract-class-va-interface)).
 ::::
 
-## 2. `static`: thuộc về class, không thuộc về object
-
-**Ý chính:** thành viên `static` chỉ có một bản dùng chung, không có `this`; dùng khi nó không phụ thuộc trạng thái từng object.
+::::deep[`static`: thuộc về class, không thuộc về object]
+Thành viên `static` chỉ có một bản dùng chung, không có `this`; dùng khi nó không phụ thuộc trạng thái từng object.
 
 ```mermaid
 flowchart TB
@@ -187,7 +266,7 @@ class Animal {
 
     Animal(String name) {
         this.name = name;
-        count++;                      // chưa thread-safe; xem phần senior bên dưới
+        count++;                      // chưa thread-safe
     }
 
     static int count() { return count; }
@@ -205,17 +284,17 @@ class Animal {
 `static Map cache` khó test, không thread-safe, và rò bộ nhớ nếu cứ lớn dần. Trong Spring, để container quản lý singleton bean.
 :::
 
-::::deep[Chi tiết về static]
 - Thành viên static cũng có access modifier như mọi thành viên khác.
+- Vì sao `main` là static: JVM gọi nó khi chưa có object nào.
 - Tăng `Animal.count++` ở bên ngoài sau mỗi lần `new` dễ quên và lộ chi tiết nội bộ.
+- `count++` trong constructor không thread-safe: hai thread cùng `new` có thể mất một lượt đếm. Cần `AtomicInteger` (xem [race condition](/posts/race-condition-volatile-deadlock)).
 - Factory method là method tạo object thay cho `new`.
 - Ví dụ hay gặp là `static double chuVi(Circle c)` nhận vào một hình tròn. Chạy được, nhưng hướng đối tượng hơn là để hình tròn tự tính: `circle.perimeter()`, đúng ý đóng gói ở [phần 3](/posts/ke-thua-dong-goi-va-da-hinh). Và dùng `Math.PI` thay cho `3.14`.
 - Static mutable state khó test vì không mock được và dữ liệu rò giữa các test.
 ::::
 
-## 3. Package và import
-
-**Ý chính:** package nhóm class liên quan và tạo **namespace**, nên `java.util.Date` và `java.sql.Date` không đụng nhau; class ở package khác phải `import`.
+::::deep[Package và import: namespace, quy tắc file, `import static`]
+Package nhóm class liên quan và tạo **namespace**, nên `java.util.Date` và `java.sql.Date` không đụng nhau; class ở package khác phải `import`.
 
 ```java
 // File: src/main/java/com/vinhnq/shape/Circle.java
@@ -238,20 +317,16 @@ public class App {
 
 Cùng package thì không cần import; `java.lang` (`String`, `Math`...) luôn import sẵn. Tên package chữ thường, tên miền đảo ngược (`com.company.project.module`); package `Shape` viết hoa là sai quy ước.
 
-::::deep[Quy tắc file và `import static`]
 - Lệnh `package` phải là lệnh đầu tiên của file (chỉ comment được đứng trước). Mỗi file thuộc đúng một package.
 - Thư mục phải khớp tên package: `com.vinhnq.shape.Circle` nằm ở `.../com/vinhnq/shape/Circle.java`. Compiler và IDE dựa vào quy ước này để tìm class.
 - `import static` nhập thành viên static để gọi không cần tên class: `import static java.lang.Math.PI;` rồi viết `PI * r * r`. Hợp với hằng và assertion trong test (`assertThat(...)`); lạm dụng thì người đọc không biết method đến từ đâu.
-::::
 
 :::tradeoff[Chia package theo tính năng hay theo tầng]{level=mid}
 Chia theo tính năng (`order`, `payment`) thường dễ bảo trì hơn theo tầng (`controller`, `service`, `repository`), vì nhiều class được để package-private. Cách chia package thể hiện kiến trúc.
 :::
+::::
 
-## 4. Access modifier
-
-**Ý chính:** bắt đầu từ `private` và chỉ mở khi thật cần, vì thứ đã `public` là hợp đồng với bên ngoài.
-
+::::deep[Access modifier: bảng đầy đủ, hai bẫy của `protected`, module]
 | Modifier | Trong class | Cùng package | Subclass ở package khác | Mọi nơi |
 | --- | --- | --- | --- | --- |
 | `private` | ✓ | | | |
@@ -263,19 +338,106 @@ Chia theo tính năng (`order`, `payment`) thường dễ bảo trì hơn theo t
 `protected` cho truy cập từ cùng package, không chỉ từ lớp con. Nhiều người không để ý.
 :::
 
-::::deep[Class top-level, method private và module]
+:::pitfall[`protected` ở package khác chỉ dùng được qua tham chiếu kiểu lớp con]{level=mid}
+Lớp con ở package khác đọc được field `protected` của lớp cha qua `this` (hoặc biến có kiểu chính lớp con), nhưng **không** qua biến kiểu lớp cha:
+
+```java
+package test;
+class Sub extends model.Emp {
+    void f(model.Emp other) {
+        System.out.println(this.department);   // OK
+        System.out.println(other.department);  // lỗi: department has protected access in Emp
+    }
+}
+```
+
+Lý do: `protected` cho lớp con quyền với phần "của chính nó" trong cây kế thừa, không phải quyền đọc mọi object của lớp cha (JLS §6.6.2). Trong cùng package thì không có giới hạn này, vì `protected` bao gồm quyền package.
+:::
+
 - Class top-level chỉ được là `public` hoặc default; nested class (class lồng trong class khác) dùng được cả bốn.
 - Method `private` chỉ gọi được từ trong class khai báo nó.
 - Đổi thứ đã `public` là phải lo tương thích ngược.
-- Từ Java 9, module system (`module-info.java`) thêm một tầng: package `public` mà không được `exports` thì module khác vẫn không dùng được.
+- Từ Java 9 (JEP 261), module system (`module-info.java`) thêm một tầng: package `public` mà không được `exports` thì module khác vẫn không dùng được.
 - Access modifier áp cho field, method, constructor.
 ::::
 
-## Bài tập
+## 5. Làm việc với AI
 
+**Ý chính:** AI sinh class rất nhanh nhưng mặc định mở hết (getter/setter mọi field, constructor rỗng); việc của bạn là thu ranh giới lại.
+
+**Giao cho AI:** sinh khung class, `record` cho DTO, test cho từng invariant (giá trị biên, `null`), đổi field public thành private kèm sửa mọi chỗ gọi bằng refactor của IDE.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Không có field `public` có thể thay đổi; mọi field có thể `final` đều là `final`.
+- [ ] Constructor kiểm tra invariant; không có object hợp lệ "sau khi gọi đủ setter".
+- [ ] Trạng thái có quy tắc (số dư, trạng thái đơn) không có setter, chỉ đổi qua method nghiệp vụ.
+- [ ] Không có `static` có thể thay đổi trong bean Spring: `grep -n "static [^f].*=" src/main`.
+- [ ] Constructor không tham số chỉ có khi JPA hoặc Jackson cần, và để `protected`.
+- [ ] Method phụ, class nội bộ của tính năng là `private` hoặc package-private, không `public`.
+- [ ] Constructor gọi method override được thì class phải `final`.
+
+**Prompt mẫu:**
+
+```text
+Viết class Order cho Java 21: field id (String), quantity (int > 0).
+Quy ước: field private final khi có thể, constructor kiểm tra invariant và ném
+IllegalArgumentException, không setter; đổi quantity chỉ qua addItems(int).
+Không dùng static có thể thay đổi. Kèm test JUnit 5 cho giá trị 0, -1, 1 và null id.
+Liệt kê mọi thành viên public và lý do nó phải public.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện nhìn ranh giới: ai sửa được trạng thái, trạng thái sống bao lâu, dùng chung với ai.
+
+### Bài 1: Duyệt một "cache đơn giản" AI viết
+
+AI thêm cache giỏ hàng vào service, mô tả PR: "Bean là singleton nên thread-safe, không cần Redis". Tìm các lỗi, nêu test chứng minh, đề xuất cách sửa.
+
+```java
+@Service
+public class CartService {
+    private static final Map<String, Cart> CARTS = new HashMap<>();
+
+    public Cart cartOf(String userId) {
+        return CARTS.computeIfAbsent(userId, id -> new Cart());
+    }
+}
+```
+
+::::deep[Lời giải Bài 1]
+- **Singleton không có nghĩa là thread-safe.** Một bean xử lý nhiều request cùng lúc trên nhiều thread; `HashMap` sửa đồng thời có thể mất phần tử hoặc hỏng cấu trúc. Test: 16 thread gọi `cartOf` với 10.000 user khác nhau, kiểm `CARTS.size()`.
+- **`static` sống lâu hơn bean.** Hai Spring context trong cùng JVM test (ví dụ hai `@SpringBootTest` khác cấu hình) dùng chung map; giỏ hàng của test này lọt sang test kia.
+- **Không giới hạn kích thước:** mỗi user một entry, không bao giờ xoá, nên heap tăng dần tới `OutOfMemoryError`.
+- **Nhiều instance:** chạy 3 pod thì mỗi pod một map; request sau rơi vào pod khác là mất giỏ.
+- Sửa: giỏ hàng là dữ liệu nghiệp vụ, lưu ở Redis hoặc database. Nếu chỉ cần cache cục bộ: field instance (không `static`) dùng cache có giới hạn và TTL (Caffeine), hoặc tối thiểu `ConcurrentHashMap` có cơ chế xoá.
+::::
+
+### Bài 2: Chọn giữa hai thiết kế
+
+AI đưa hai phương án cho trạng thái đơn hàng. (A) `Order` có `setStatus(Status)`, còn `OrderService` tự kiểm "đã thanh toán mới được giao". (B) `Order` có `pay()` và `ship()`, không có setter; `ship()` ném lỗi nếu chưa `pay()`. Chọn một, giải thích; nêu khi nào phương án còn lại hợp lý.
+
+::::deep[Lời giải Bài 2]
+Chọn **B**. Quy tắc "chưa trả tiền thì không giao" nằm ở một chỗ, trong object; mọi đường gọi (service, job, admin tool, code AI viết sau này) đều phải đi qua nó. Với A, mỗi chỗ mới gọi `setStatus` là một chỗ có thể quên kiểm, đúng tình huống 23 chỗ gán ở mục 1.
+
+A hợp lý khi object chỉ là **DTO** chở dữ liệu qua biên (form, JSON) và không có quy tắc nào cần giữ; khi đó dùng `record` còn tốt hơn setter. Nếu luồng trạng thái phức tạp (nhiều trạng thái, nhiều chuyển đổi), B có thể tách thành state machine, nhưng vẫn giữ nguyên ý: không ai đặt trạng thái tuỳ ý từ ngoài.
+::::
+
+### Bài 3: Đọc sự cố: test chập chờn
+
+CI đỏ khoảng 1 trong 5 lần chạy. `InvoiceNumberTest` chạy riêng thì luôn xanh; chạy cả bộ (JUnit bật chạy song song) thì báo `expected: <INV-1> but was: <INV-3>`. Class liên quan có `private static int next = 1;` và `static String nextNumber() { return "INV-" + next++; }`. Chẩn đoán, việc làm trong 15 phút, cách sửa gốc.
+
+::::deep[Lời giải Bài 3]
+- **Chẩn đoán:** `next` là trạng thái `static` có thể thay đổi, dùng chung cho mọi test trong cùng JVM. Test khác chạy trước (hoặc song song) đã tăng nó lên; `next++` còn không thread-safe nên đôi khi trùng số.
+- **15 phút:** xác nhận bằng cách chạy test đó sau một test khác gọi `nextNumber()`; tạm tắt chạy song song cho class này để CI xanh trở lại, ghi rõ là tạm.
+- **Sửa gốc:** biến bộ sinh số thành bean (`InvoiceNumberGenerator`) có trạng thái instance, tiêm vào nơi dùng; test tạo instance mới cho mỗi lần chạy. Trên production, số hoá đơn phải lấy từ database (sequence) vì nhiều instance đều cấp số.
+::::
+
+::::deep[Bài luyện cú pháp: Circle và đề Student]
 Code đã chạy thử trên JDK 21.
 
-### 1. Class `Circle`: bán kính, chu vi, diện tích
+**Class `Circle`: bán kính, chu vi, diện tích**
 
 ```java
 public final class Circle {
@@ -298,9 +460,9 @@ public final class Circle {
 
 Hành vi nằm trong object (đóng gói), object bất biến, dữ liệu kiểm tra ngay trong constructor.
 
-### 2. Class `Student`
+**Class `Student`.** Yêu cầu: sinh viên có họ tên, địa chỉ, email, số điện thoại, mã sinh viên (gồm chữ và số). Hành động: đi học, làm bài tập, nộp học phí, làm bài kiểm tra, in thông tin. Có constructor có và không có tham số, getter và setter. Tạo vài sinh viên rồi gọi các hành động.
 
-Yêu cầu: sinh viên có họ tên, địa chỉ, email, số điện thoại, mã sinh viên (gồm chữ và số); có các hành động đi học, làm bài tập, nộp học phí, làm bài kiểm tra, in thông tin; có constructor có và không có tham số, getter và setter; tạo vài sinh viên rồi gọi các hành động.
+::::
 
 ::::deep[Lời giải Bài 2: class Student]
 ```java
@@ -377,9 +539,10 @@ public class Student {
 Đề bắt có setter cho mọi field, nhưng mình vẫn đặt kiểm tra dữ liệu trong setter. `tuitionPaid` không cho đặt từ ngoài, vì trạng thái đó chỉ đổi qua hành vi `payTuition`. Đó là đóng gói thật sự, không chỉ là getter/setter.
 ::::
 
-### 3. Lab 04: class `Employee` đóng gói trong package `model`
+::::deep[Lab 04: đề và bảng thử access modifier]
+**Lab 04: class `Employee` đóng gói trong package `model`.** Tạo package `lab04` với hai package con: `model` chứa class `Employee`, package còn lại chứa `main`. `Employee` có các field `private`: tên, tuổi, phòng ban, lương, công ty. Class có một constructor nhận 4 tham số (không có công ty), getter/setter, một method in thông tin và một method tăng lương 15% khi đầu vào hợp lệ. Trong `main`, tạo hai nhân viên, in thông tin, tăng lương rồi in lại.
 
-**Đề:** tạo package `lab04` với hai package con: `model` chứa class `Employee`, package còn lại chứa `main`. `Employee` có các field `private`: tên, tuổi, phòng ban, lương, công ty; một constructor nhận 4 tham số (không có công ty), getter/setter, một method in thông tin và một method tăng lương 15% khi đầu vào hợp lệ. Trong `main`, tạo hai nhân viên, in thông tin, tăng lương rồi in lại. Kèm bài thử access modifier: từ một package khác, truy cập lần lượt field `private`, default, `protected`, `public` để xem dòng nào biên dịch được.
+Kèm bài thử access modifier: từ một package khác, truy cập lần lượt field `private`, default, `protected`, `public` để xem dòng nào biên dịch được.
 
 Kết quả bài thử access modifier, từ class `Main` ở package `lab04.app` (khác package, không phải lớp con) truy cập field của một `Employee` khai báo đủ bốn mức:
 
@@ -389,6 +552,8 @@ Kết quả bài thử access modifier, từ class `Main` ở package `lab04.app
 | `int age` (default) | Không | `age is not public in Employee; cannot be accessed from outside package` |
 | `protected String department` | Không | `department has protected access in Employee` |
 | `public double salary` | Có | |
+
+::::
 
 ::::deep[Lời giải Lab 04: Employee, Main và output]
 Hai file, biên dịch bằng `javac -d out $(find src -name '*.java')` rồi chạy `java -cp out lab04.app.Main`.
@@ -522,22 +687,6 @@ Vì sao viết vậy:
 - **Constructor gọi setter để dùng chung kiểm tra:** chỉ an toàn vì class là `final`. Nếu lớp con override được setter, constructor sẽ gọi bản của lớp con khi lớp con chưa khởi tạo xong (xem [phần 4](/posts/abstract-class-va-interface)).
 ::::
 
-:::pitfall[`protected` ở package khác chỉ dùng được qua tham chiếu kiểu lớp con]{level=mid}
-Lớp con ở package khác đọc được field `protected` của lớp cha qua `this` (hoặc biến có kiểu chính lớp con), nhưng **không** qua biến kiểu lớp cha:
-
-```java
-package test;
-class Sub extends model.Emp {
-    void f(model.Emp other) {
-        System.out.println(this.department);   // OK
-        System.out.println(other.department);  // lỗi: department has protected access in Emp
-    }
-}
-```
-
-Lý do: `protected` cho lớp con quyền với phần "của chính nó" trong cây kế thừa, không phải quyền đọc mọi object của lớp cha. Trong cùng package thì không có giới hạn này, vì `protected` bao gồm quyền package.
-:::
-
 ::::deep[Một senior sẽ sửa thêm gì ở Lab 04]
 - Tuổi nên tính từ `LocalDate birthDate`: lưu số tuổi thì sang năm là sai.
 - Công ty nên là tham chiếu tới entity `Company`, không phải chuỗi.
@@ -545,14 +694,22 @@ Lý do: `protected` cho lớp con quyền với phần "của chính nó" trong 
 - `showInfo()` in thẳng ra console nên đổi thành `toString()` hoặc trả về DTO để test được.
 ::::
 
+::::deep[Tham khảo]
+Kiểm tháng 11/2026.
+
+- [JEP 512: Compact Source Files and Instance Main Methods](https://openjdk.org/jeps/512) (JDK 25): class ngầm định là `final`, ở unnamed package.
+- [JEP 261: Module System](https://openjdk.org/jeps/261) (JDK 9).
+- [JLS §6.6: Access Control](https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html#jls-6.6), gồm §6.6.2 về `protected` ngoài package.
+::::
+
 ## Ghi nhớ
 
+- [ ] Giải thích được vì sao số chỗ sửa được trạng thái quyết định dữ liệu có hợp lệ không.
 - [ ] Phân biệt class, object, instance; vì sao định danh làm `==` khác `equals`.
-- [ ] Khi nào default constructor biến mất, và vì sao JPA/Jackson cần constructor không tham số.
-- [ ] Khi nào dùng `static`, vì sao static mutable state nguy hiểm trong Spring.
-- [ ] Vẽ lại bảng bốn access modifier.
-- [ ] Hai bẫy của `protected`: mở cả package; ở package khác chỉ qua tham chiếu kiểu lớp con.
-- [ ] Constructor gọi setter chỉ an toàn khi class là `final`.
+- [ ] Viết constructor kiểm tra invariant; biết khi nào default constructor biến mất và vì sao JPA/Jackson cần constructor không tham số.
+- [ ] Chọn `static` cho đúng chỗ; nhận ra static có thể thay đổi là biến toàn cục.
+- [ ] Vẽ lại bảng bốn access modifier và hai bẫy của `protected`.
+- [ ] Duyệt class AI sinh theo checklist mục 5: thu hẹp setter, `public`, `static`.
 
 ## Từ vựng tiếng Anh
 

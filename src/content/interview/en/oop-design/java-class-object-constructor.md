@@ -24,7 +24,7 @@ A class is the blueprint (a type: fields + methods); an object is a concrete ins
 | Invoked via | `new`, `this(...)`, `super(...)` | An object/class reference |
 
 - The default constructor exists only when the class has **no constructor**. Add `User(String name)` and `User()` disappears, which breaks frameworks needing a no-arg constructor (JPA, Jackson).
-- The first statement of every constructor is `this(...)` or `super(...)`; if you write neither, the compiler inserts `super()`. Since both must be first, you **cannot call both** in one constructor.
+- Every constructor calls exactly one `this(...)` or `super(...)`; if you write neither, the compiler inserts `super()`. Up to Java 24 that call had to be the first statement; since Java 25 (JEP 513) statements that don't use `this` (such as argument checks) may come before it. You still **cannot call both** in one constructor.
 
 ```java
 class User {

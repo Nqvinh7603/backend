@@ -35,7 +35,7 @@ class Account {
 
 Về đa kế thừa: từ Java 8, interface có `default` method nên có thể kế thừa nhiều **hành vi**, nhưng không có state; nếu hai interface trùng default method, class phải override và chọn `A.super.m()`.
 
-`super`: `super(...)` gọi constructor cha (phải là dòng đầu), `super.method()` gọi bản của cha, kể cả khi lớp con đã override.
+`super`: `super(...)` gọi constructor cha (trước Java 25 phải là dòng đầu; từ Java 25 được đặt trước nó các lệnh không dùng `this`), `super.method()` gọi bản của cha, kể cả khi lớp con đã override.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
