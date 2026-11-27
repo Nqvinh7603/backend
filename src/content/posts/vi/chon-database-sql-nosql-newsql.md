@@ -268,6 +268,8 @@ Mọi request flash sale cập nhật dòng `product_id = 42`; shard theo `produ
 - [ ] Columnar nhanh cho OLAP, chậm cho update; ClickHouse insert theo lô.
 - [ ] Ba tình huống tranh chấp và lời giải; shard không cứu dòng nóng.
 
+Đọc thêm cho thời AI: [RAG với PostgreSQL và pgvector](/posts/rag-postgresql-pgvector), khi nào pgvector trong database chính là đủ, khi nào cần vector DB riêng.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

@@ -268,6 +268,8 @@ Every flash-sale request updates the row `product_id = 42`; shard by `product_id
 - [ ] Columnar is fast for OLAP, slow for updates; batch ClickHouse inserts.
 - [ ] Three contention cases and their answers; sharding won't save a hot row.
 
+Further reading for the AI era: [RAG with PostgreSQL and pgvector](/en/posts/rag-postgresql-pgvector), when pgvector in the main database is enough and when you need a separate vector DB.
+
 ## Useful phrases for interviews
 
 - "The bottleneck isn't the database, it's contention on a single hot row."

@@ -493,6 +493,8 @@ Test cùng package `dev.lab.hr.auth` vì constructor của `RefreshToken` là pa
 - [ ] Không mock value object hay thư viện bên thứ ba; inject `Clock` cho thời gian.
 - [ ] "Coverage 90% thì test tốt chưa?": trả lời bằng mutation testing.
 
+Đọc thêm cho thời AI: [Đánh giá output LLM](/posts/danh-gia-output-llm), test tập vàng và LLM-as-judge khi output là văn bản tự do.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

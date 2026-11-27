@@ -422,6 +422,8 @@ Task: `GET /v1/transactions?page=&size=` is slow on deep pages and the reconcili
 - [ ] When to keep the service name in the URL, when the gateway maps by resource.
 - [ ] Sort only through an allowlist, always with an `id` tie-breaker.
 
+Further reading for the AI era: [Tool calling and agents in the backend](/en/posts/goi-tool-va-agent-trong-backend), designing LLM tools like public APIs.
+
 ## Useful phrases for interviews
 
 - "Strictly speaking, idempotency is about the server's state, not about getting the same response back."

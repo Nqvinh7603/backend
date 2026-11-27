@@ -463,6 +463,8 @@ Câu đố range trên composite index đã được giải ở mục 6.
 - [ ] Range trên `a` của `(a, b)`: `b` không thu hẹp khoảng quét.
 - [ ] Đo bloat rồi mới rebuild; tạo index online coi chừng INVALID và metadata lock.
 
+Đọc thêm cho thời AI: [RAG với PostgreSQL và pgvector](/posts/rag-postgresql-pgvector), index HNSW cho vector và vì sao nó lọc `WHERE` sau khi quét.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

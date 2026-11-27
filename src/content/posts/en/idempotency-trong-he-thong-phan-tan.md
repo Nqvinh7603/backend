@@ -446,6 +446,8 @@ A senior would add: verify the webhook signature, check that `amount` matches on
 - [ ] A `request_id` without UNIQUE deduplicates nothing.
 - [ ] A distributed lock can't replace idempotency.
 
+Further reading for the AI era: [Tool calling and agents in the backend](/en/posts/goi-tool-va-agent-trong-backend), idempotency when the LLM itself calls a side-effecting tool again.
+
 ## Useful phrases for interviews
 
 - "Every hop retries on timeout, so I assume at-least-once everywhere and make the receiver idempotent."

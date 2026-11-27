@@ -493,6 +493,8 @@ Task: a mapping has `avg_price` as `float_range`, `host` as an object containing
 - [ ] A PostgreSQL → ES sync safe against duplicate and out-of-order events.
 - [ ] Changing a mapping in production without downtime.
 
+Further reading for the AI era: [Hybrid search: full-text, vectors and reranking](/en/posts/tim-kiem-lai-full-text-vector-rerank), combining BM25 with vectors through RRF, in PostgreSQL or with the `rrf` retriever.
+
 ## Useful phrases for interviews
 
 - "Full-text queries go to the inverted index; sorting and aggregations read doc values."

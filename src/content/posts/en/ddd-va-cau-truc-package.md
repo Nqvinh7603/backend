@@ -502,6 +502,8 @@ Five directions: a real Payment context via events, idempotency with `requestId`
 - [ ] Application services orchestrate; rules live in aggregates and domain services.
 - [ ] The domain is at the centre, depends on nothing; check boundaries with ArchUnit in CI.
 
+Further reading for the AI era: [An AI-agent-friendly codebase](/en/posts/codebase-than-thien-voi-ai-agent), package boundaries and ArchUnit that help a coding agent edit the right place.
+
 ## Useful phrases for interviews
 
 - "Domain-driven design pays off when the business rules are the hard part, not the plumbing."

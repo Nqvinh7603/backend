@@ -446,6 +446,8 @@ Senior sẽ thêm: xác minh chữ ký webhook, kiểm tra `amount` khớp khi t
 - [ ] `request_id` không UNIQUE thì không chống trùng gì.
 - [ ] Distributed lock không thay được idempotency.
 
+Đọc thêm cho thời AI: [Gọi tool và agent trong backend](/posts/goi-tool-va-agent-trong-backend), idempotency khi chính LLM gọi lại tool có tác dụng phụ.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

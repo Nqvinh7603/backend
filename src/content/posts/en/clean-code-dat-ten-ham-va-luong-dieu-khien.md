@@ -443,6 +443,8 @@ Sonar's rule `java:S3776` flags methods above 15; putting it in CI turns "don't 
 - [ ] Domain exceptions, not a generic `RuntimeException`.
 - [ ] An automated old-vs-new comparison exists, not just "the tests are still green".
 
+At the repository level (AGENTS.md, fast tests, conventions checked by ArchUnit): [An AI-agent-friendly codebase](/en/posts/codebase-than-thien-voi-ai-agent).
+
 **Sample prompt:**
 
 ```text

@@ -502,6 +502,8 @@ Năm hướng: Payment thật qua sự kiện, idempotency bằng `requestId`, g
 - [ ] Application service điều phối; luật ở aggregate và domain service.
 - [ ] Domain ở tâm, không phụ thuộc gì; kiểm tra ranh giới bằng ArchUnit trong CI.
 
+Đọc thêm cho thời AI: [Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent), ranh giới package và ArchUnit giúp coding agent sửa đúng chỗ.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

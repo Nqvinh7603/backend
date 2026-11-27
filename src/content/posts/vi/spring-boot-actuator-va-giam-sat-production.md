@@ -466,6 +466,8 @@ DistributionSummary.builder("payment.amount")
 - [ ] Không tag `userId`, URL thô: mỗi giá trị một series.
 - [ ] Cảnh báo theo p99 và tỷ lệ lỗi, không theo trung bình.
 
+Đọc thêm cho thời AI: [Observability cho LLM call](/posts/observability-cho-llm-call), metric token và thời gian Spring AI phát qua Micrometer, nhãn feature và phiên bản prompt.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |
