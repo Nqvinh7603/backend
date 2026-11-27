@@ -778,6 +778,8 @@ Not run: my machine has no PostgreSQL and Docker isn't running, so the SQL was o
 - [ ] Review AI-written workflows with the checklist in section 5; AI review is an extra gate, a human still approves.
 
 
+Further reading for the AI era: [An AI-agent-friendly codebase](/en/posts/codebase-than-thien-voi-ai-agent), fast pipelines and machine-checked conventions so coding agents fix things correctly.
+
 ## Useful phrases for interviews
 
 - "Every merge to main goes through the same pipeline."

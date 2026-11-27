@@ -699,6 +699,8 @@ Trên SigNoz, trace của `POST /bookings` dừng ở span `send booking-created
 - [ ] Biết Spring Boot 4 mặc định giữ 10% trace, Java agent giữ 100%; mỗi service chỉ một cách instrument.
 - [ ] Duyệt cấu hình tracing AI viết theo checklist ở mục 5: trace đứt, span trùng, dung lượng.
 
+Đọc thêm cho thời AI: [Observability cho LLM call](/posts/observability-cho-llm-call), trace, token và chi phí của từng lần gọi LLM theo chuẩn OpenTelemetry GenAI.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

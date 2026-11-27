@@ -514,6 +514,8 @@ A new Spring Boot 4 service on Kubernetes, with Fluent Bit and Elasticsearch alr
 - [ ] Draw stdout → agent → (Kafka) → Elasticsearch/Loki; the Elasticsearch vs Loki trade-off.
 - [ ] Review AI-written logging config and filters with the checklist in section 5: no leaked tokens, MDC cleaned up, no needless libraries.
 
+Further reading for the AI era: [Observability for LLM calls](/en/posts/observability-cho-llm-call), what to log and what not to log around LLM calls (prompts, tokens, cost).
+
 ## Useful phrases for interviews
 
 - "We log JSON with a shared schema, so every line has a trace id and a service name."

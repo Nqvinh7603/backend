@@ -514,6 +514,8 @@ Service Spring Boot 4 mới trên Kubernetes, đã có Fluent Bit và Elasticsea
 - [ ] Vẽ pipeline stdout → agent → (Kafka) → Elasticsearch/Loki; trade-off Elasticsearch và Loki.
 - [ ] Duyệt cấu hình và filter log AI viết theo checklist ở mục 5: không lộ token, có dọn MDC, không thêm thư viện thừa.
 
+Đọc thêm cho thời AI: [Observability cho LLM call](/posts/observability-cho-llm-call), nên log gì và không log gì khi gọi LLM (prompt, token, chi phí).
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |
