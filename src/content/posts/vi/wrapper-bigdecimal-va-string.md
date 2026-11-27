@@ -1,6 +1,6 @@
 ---
 title: "Lập trình hướng đối tượng: wrapper class, BigInteger/BigDecimal và String"
-description: "Wrapper class và autoboxing, API chung của wrapper số, constructor wrapper đã deprecated, BigInteger/BigDecimal để tính tiền, String bất biến và StringBuilder."
+description: "Vì sao tiền lệch 1 đồng mà không báo lỗi, vì sao so hai id bằng == chỉ đúng tới 127; cách chọn giữa double, long, BigDecimal, wrapper và String/StringBuilder; cách duyệt code tính tiền do AI viết."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -11,36 +11,23 @@ tags: [wrapper-class, autoboxing, biginteger, bigdecimal, stringbuilder]
 
 > Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · **5. Wrapper, BigDecimal, String**
 
-Ba nhóm class "nền" backend Java dùng hằng ngày nhưng hay dùng sai: wrapper class, `BigInteger`/`BigDecimal` và `String`/`StringBuilder`. Bài này giúp tránh bẫy `==`, unbox `null`, tính tiền sai và nối chuỗi O(n²). Nên đọc trước [phần 2 về object bất biến](/posts/bat-bien-equals-hashcode-va-final).
-
 :::summary
-- Wrapper (`Integer`, `Long`...) bọc primitive để dùng trong generics và nhận `null`; bất biến, `final`.
-- `Integer.valueOf` cache -128..127 nên `==` chỉ tình cờ đúng; luôn so bằng `equals`.
-- Unbox `null` ném `NullPointerException`; `new Integer(..)` deprecated để xoá, dùng `valueOf`.
-- Tiền: `BigDecimal` tạo từ `String`, chia kèm scale + `RoundingMode`, so bằng `compareTo`.
-- `BigInteger.mod` luôn không âm, `remainder` giữ dấu số bị chia (giống `%`).
-- `String` bất biến; nối trong vòng lặp là O(n²), dùng `StringBuilder` hoặc `String.join`.
-- Bẫy số 1: `new BigDecimal(0.1)` ra `0.1000000000000000055...`; `2.0.equals(2.00)` là `false`.
-
-**Hình dung:** wrapper là cái hộp đựng một con số: hai hộp giống nhau chưa chắc là một hộp (`==`), hộp rỗng (`null`) mở ra thì lỗi.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
-mindmap
-  root((Wrapper, BigDecimal, String))
-    Wrapper
-      So bằng equals
-      Cache từ -128 đến 127
-      Unbox null ném NPE
-    BigDecimal cho tiền
-      Tạo từ String
-      Chia kèm scale, RoundingMode
-      So bằng compareTo
-    String bất biến
-      Vòng lặp dùng StringBuilder
+flowchart LR
+  D["double: 0.1 + 0.2"] --> D2["BigDecimal hoặc long đơn vị nhỏ nhất"]
+  R["Làm tròn mỗi dòng"] --> R2["một quy tắc, một chỗ"]
+  W["Long == Long"] --> W2["equals"]
+  S["+= trong vòng lặp"] --> S2["StringBuilder, String.join"]
 ```
+
+- `double` là số nhị phân: `0.1 + 0.2` ra `0.30000000000000004`; tiền dùng `BigDecimal` hoặc `long` theo đơn vị nhỏ nhất.
+- `BigDecimal` tạo từ `String`, chia kèm scale + `RoundingMode`, so bằng `compareTo` vì `equals` so cả scale.
+- Làm tròn ở dòng hay ở tổng cho hai kết quả khác nhau; chốt một quy tắc và một chỗ.
+- Wrapper cache -128..127 nên `==` chỉ tình cờ đúng; unbox `null` ném `NullPointerException`.
+- `String` bất biến; nối trong vòng lặp là O(n²), dùng `StringBuilder` hoặc `String.join`.
+
+**Đọc tiếp nếu:** service của bạn tính tiền, chia hoá đơn, so id kiểu `Long`, hoặc bạn sắp duyệt code tính tiền AI viết.
+:::
 
 ::::sheet
 ### Wrapper và autoboxing
@@ -108,9 +95,76 @@ flowchart TD
 - `Long sum += i` trong vòng lặp nóng tạo hàng triệu object.
 ::::
 
-## 1. Wrapper class
+## 1. Vấn đề thật
 
-**Ý chính:** autoboxing tiện nhưng sinh ba bẫy: `==`, unbox `null` và chi phí tạo object.
+Hoá đơn ba dòng, mỗi dòng 333.333đ, VAT 10%. Màn hình giỏ hàng làm tròn VAT từng dòng rồi cộng: **99.999đ**. Báo cáo kế toán tính VAT trên tổng: **100.000đ**. Đối soát báo lệch hằng ngày, không có exception nào.
+
+## 2. Vì sao tiền lệch mà không báo lỗi
+
+**Ý chính:** máy tính lưu số theo một biểu diễn hữu hạn; mỗi lần đổi biểu diễn hoặc làm tròn là một chỗ có thể mất tiền âm thầm.
+
+```mermaid
+flowchart TD
+  I["Giá nhập: 0.1"] --> F{"Lưu kiểu gì?"}
+  F -->|"double (nhị phân)"| X["0.1000000000000000055...: sai từ lúc lưu"]
+  F -->|"thập phân, có scale"| Y["0.1 chính xác"]
+  Y --> Z{"Chia, nhân VAT"}
+  Z -->|"làm tròn từng dòng"| A["99.999đ"]
+  Z -->|"làm tròn trên tổng"| B["100.000đ"]
+```
+
+Lỗi này không riêng Java. `Number` của JavaScript, `float64` của Go, `float` của Python đều là IEEE 754 nhị phân; C# có `decimal`, Python có `Decimal`, PostgreSQL có `NUMERIC`.
+
+| Nguồn sai | Triệu chứng | Gốc rễ |
+| --- | --- | --- |
+| Số nhị phân | `0.1 + 0.2 != 0.3`, tổng lệch vài phần tỉ | 0,1 không biểu diễn chính xác bằng bit |
+| Làm tròn | lệch 1 đồng giữa hai màn hình | làm tròn ở hai chỗ, hai quy tắc |
+| Chia đều | chia 100.000đ cho 3 người ra 99.999đ | phần dư bị bỏ |
+| So sánh | `2.0` và `2.00` là hai key, `Long` 128 khác 128 | so cả scale, so địa chỉ object thay vì giá trị |
+
+## 3. Mô hình tư duy
+
+**Ý chính:** với mỗi con số, hỏi nó đếm thứ gì, cần chính xác tới đâu, và ai làm tròn ở bước nào; rồi chọn kiểu đơn giản nhất mà đủ.
+
+| Kiểu | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| `long` theo đơn vị nhỏ nhất (đồng, cent) | một loại tiền, chỉ cộng trừ, cần nhanh | có tỉ giá, lãi suất nhiều chữ số thập phân |
+| `BigDecimal` | tiền có nhân chia, tỉ giá, thuế | vòng lặp tính toán khoa học cần tốc độ |
+| `double` | đo đạc, thống kê, điểm ML | tiền, số lượng phải khớp tuyệt đối |
+| `BigInteger` | số nguyên vượt `long` (~9,2 × 10¹⁸): mật mã, giai thừa | id thường, bộ đếm |
+| Wrapper (`Integer`, `Long`) | generics, giá trị có thể vắng (`null`) | vòng lặp nóng; so sánh bằng `==` |
+| `StringBuilder` | ghép chuỗi trong vòng lặp | một biểu thức `+` đơn lẻ |
+
+Ba quy tắc giữ tiền đúng:
+
+- Chỉ làm tròn ở **một chỗ** đã thống nhất với kế toán (dòng hay tổng), ghi vào code bằng một hàm duy nhất.
+- Chia đều thì phần dư phải đi đâu đó: tổng các phần luôn bằng tổng ban đầu.
+- Cột database khớp kiểu Java: `NUMERIC(19, 4)` cho `BigDecimal`, `BIGINT` cho `long`.
+
+## 4. Trong Java
+
+**Ý chính:** bốn quy tắc dùng `BigDecimal`, một quy tắc cho wrapper, một cho chuỗi.
+
+```java
+BigDecimal price = new BigDecimal("19.99");          // từ String, không từ double
+BigDecimal vat = price.multiply(new BigDecimal("0.10"))
+        .setScale(0, RoundingMode.HALF_UP);          // làm tròn ở đúng một chỗ
+BigDecimal share = total.divide(BigDecimal.valueOf(3),
+        0, RoundingMode.DOWN);                       // chia luôn kèm scale + RoundingMode
+boolean same = a.compareTo(b) == 0;                  // so giá trị, bỏ qua scale
+
+Long userId = order.getUserId();
+boolean owner = userId.equals(currentUser.getId());  // không dùng == trên wrapper
+
+String csv = String.join(",", ids);                  // không += trong vòng lặp
+```
+
+Ngôn ngữ khác: C# dùng `decimal`; Python `decimal.Decimal` với `ROUND_HALF_EVEN`. Go không có kiểu thập phân chuẩn, thường dùng `int64` đơn vị nhỏ nhất hoặc thư viện `shopspring/decimal`; Node.js dùng số nguyên đơn vị nhỏ nhất hoặc `BigInt`. Code dưới đây đã chạy trên JDK 21.
+
+::::deep[Wrapper class: bảng primitive, autoboxing và ba bẫy]
+Nên đọc trước [phần 2 về object bất biến](/posts/bat-bien-equals-hashcode-va-final): wrapper, `BigDecimal` và `String` đều bất biến. Ba nhóm class "nền" backend Java dùng hằng ngày nhưng hay dùng sai: wrapper class, `BigInteger`/`BigDecimal` và `String`/`StringBuilder`. Autoboxing tiện nhưng sinh ba bẫy: `==`, unbox `null` và chi phí tạo object.
+
+**Hình dung:** wrapper là cái hộp đựng một con số: hai hộp giống nhau chưa chắc là một hộp (`==`), hộp rỗng (`null`) mở ra thì lỗi.
 
 Wrapper dùng ở chỗ primitive không vào được: generics (`List<int>` không hợp lệ), giá trị `null`, method tiện ích. Wrapper là class **bất biến** và `final`.
 
@@ -150,11 +204,10 @@ Muốn xoá **giá trị** 1 thì gọi `list.remove(Integer.valueOf(1))`.
 Constructor mọi wrapper `@Deprecated` từ Java 9, `forRemoval = true` từ Java 16 (JEP 390). `new Integer(2) == new Integer(2)` là `false`, `Integer.valueOf(2) == Integer.valueOf(2)` là `true` (cùng object cache).
 :::
 
-### API chung của các wrapper số
-
-**Ý chính:** wrapper số kế thừa `java.lang.Number` và implement `Comparable`, nên chung `MIN_VALUE`/`MAX_VALUE`, `xxxValue()`, `compare`, `valueOf`/`parseXxx`.
+Wrapper số kế thừa `java.lang.Number` và implement `Comparable`, nên chung `MIN_VALUE`/`MAX_VALUE`, `xxxValue()`, `compare`, `valueOf`/`parseXxx`.
 
 Hay nhầm: `Double.MIN_VALUE` là số **dương** nhỏ nhất; `byteValue()`, `intValue()` cắt bit hoặc bỏ phần thập phân mà không báo lỗi.
+::::
 
 ::::deep[API wrapper số, cơ số, cache và constructor cũ]
 Các wrapper số: `Byte`, `Short`, `Integer`, `Long`, `Float`, `Double`. Overload nhận cơ số (radix) chỉ có ở wrapper số **nguyên**.
@@ -191,9 +244,8 @@ JLS chỉ bắt buộc cache -128 tới 127. Với HotSpot, cờ `-XX:AutoBoxCac
 Ngoài `IntStream`, vòng lặp nóng có thể dùng thư viện collection cho primitive.
 ::::
 
-## 2. BigInteger và BigDecimal
-
-**Ý chính:** `long` chỉ tới khoảng 9,2 × 10¹⁸ và `double` không chính xác: số nguyên cực lớn dùng `BigInteger`, tiền dùng `BigDecimal`.
+::::deep[BigInteger và BigDecimal: API, mod và remainder, ba bẫy]
+`long` chỉ tới khoảng 9,2 × 10¹⁸ và `double` không chính xác: số nguyên cực lớn dùng `BigInteger`, tiền dùng `BigDecimal`. Bẫy số 1: `new BigDecimal(0.1)` ra `0.1000000000000000055...`; `2.0.equals(2.00)` là `false`.
 
 | Class | Bên trong | Dùng cho |
 | --- | --- | --- |
@@ -235,7 +287,9 @@ BigDecimal.ONE.divide(new BigDecimal("3"), 4, RoundingMode.HALF_UP);   // 0.3333
 
 Tạo từ `String` hoặc `valueOf`, **không dùng constructor nhận `double`**; chia luôn kèm scale và `RoundingMode` (hoặc `MathContext`); so giá trị bằng `compareTo`.
 :::
+::::
 
+::::deep[Làm tròn: HALF_UP hay HALF_EVEN, BigDecimal hay long]
 :::tradeoff[Tiền: `HALF_UP` hay `HALF_EVEN`, `BigDecimal` hay `long` theo đơn vị nhỏ nhất]{level=senior}
 | Lựa chọn | Khi nào |
 | --- | --- |
@@ -248,6 +302,7 @@ Cột DB là `NUMERIC(19, 4)` hoặc tương tự, **không dùng `FLOAT`**.
 :::
 
 Còn phải chọn làm tròn **ở đâu**: VAT 10% trên ba dòng 333.333đ, làm tròn từng dòng rồi cộng được 99.999đ, làm tròn VAT của tổng được 100.000đ.
+::::
 
 ::::deep[Làm tròn tiền và BigDecimal trong hệ thống thật]
 - `mod` với modulus âm ném `ArithmeticException: BigInteger: modulus not positive`.
@@ -256,9 +311,8 @@ Còn phải chọn làm tròn **ở đâu**: VAT 10% trên ba dòng 333.333đ, l
 - Áp dụng trong Spring: [bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) lưu tiền bằng `BigDecimal`, chụp giá vào từng dòng đơn lúc đặt và tính tổng đơn từ các dòng ở đúng một chỗ.
 ::::
 
-## 3. String, StringBuilder (và StringBuffer)
-
-**Ý chính:** method "sửa" của `String` (`concat`, `replace`, `toUpperCase`, `substring`...) trả chuỗi mới; sửa nhiều lần thì dùng `StringBuilder`.
+::::deep[String, StringBuilder và StringBuffer]
+Method "sửa" của `String` (`concat`, `replace`, `toUpperCase`, `substring`...) trả chuỗi mới; sửa nhiều lần thì dùng `StringBuilder`.
 
 | Vì sao `String` bất biến | Lý do |
 | --- | --- |
@@ -308,6 +362,7 @@ for (String id : ids) sb.append(id).append(','); // O(n)
 String joined = String.join(",", ids);           // gọn nhất cho trường hợp này
 ```
 :::
+::::
 
 ::::deep[Bên trong String: compact strings, string pool trên heap, method mới]
 :::til[Compact strings (Java 9) và string pool nằm trên heap]{level=mid}
@@ -318,15 +373,108 @@ Từ Java 9, *compact strings* lưu chuỗi chỉ gồm ký tự Latin-1 bằng 
 - `+` trong một biểu thức: từ Java 9 compiler dùng `invokedynamic` với `StringConcatFactory`.
 ::::
 
-## Bài tập
+## 5. Làm việc với AI
 
-Code đã chạy thử trên JDK 21.
+**Ý chính:** AI viết code tiền trông gọn và qua được test với số tròn; phần bạn phải tự kiểm là chỗ làm tròn, phần dư và cách so sánh.
 
-### 1. Viết code dùng các method của wrapper, String, StringBuilder, BigInteger, BigDecimal
+**Giao cho AI:** sinh test với giá trị biên (chia 100.000 cho 3, 7, 0; số âm; `null`). Viết property test "tổng các phần bằng tổng ban đầu", chuyển code `double` cũ sang `BigDecimal` rồi để bạn duyệt từng chỗ làm tròn.
 
+**Tự kiểm trong code AI viết:**
+
+- [ ] Không có `new BigDecimal(double)`; giá trị vào từ `String`, `valueOf` hoặc cột `NUMERIC`.
+- [ ] Mọi `divide` có scale và `RoundingMode` (hoặc `MathContext`).
+- [ ] Làm tròn nằm ở đúng một hàm; `grep -n "setScale\|RoundingMode"` không rải khắp service.
+- [ ] Chia đều có xử lý phần dư; có test `sum(parts) == total`.
+- [ ] So sánh `BigDecimal` bằng `compareTo`; không dùng `BigDecimal` làm key `HashMap` khi chưa `stripTrailingZeros()`.
+- [ ] Không có `==` giữa hai `Integer`/`Long`; không unbox giá trị có thể `null` (map, JPA, JSON).
+- [ ] Không `+=` chuỗi trong vòng lặp lớn.
+
+**Prompt mẫu:**
+
+```text
+Hàm tính hoá đơn dưới đây dùng BigDecimal.
+1. Liệt kê mọi chỗ làm tròn (setScale, divide, RoundingMode) và quy tắc của từng chỗ.
+2. Chỉ ra chỗ nào phần dư có thể mất hoặc bị nhân đôi khi chia đều.
+3. Chỉ ra mọi phép so sánh BigDecimal, Integer, Long và cho biết cái nào so địa chỉ hay so scale.
+4. Viết test JUnit với 100000/3, 200000/3 và một dòng có giá null; test phải đỏ với code hiện tại nếu có lỗi.
+Chưa sửa code cho tới khi tôi đồng ý với danh sách trên.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện phán đoán trên code tiền: tìm đồng bị mất, chọn kiểu lưu, đọc một sự cố chỉ xảy ra trên production.
+
+### Bài 1: Duyệt hàm chia hoá đơn AI viết
+
+AI sinh hàm chia đều hoá đơn cho `n` người, kèm mô tả "chính xác tới từng đồng vì dùng `BigDecimal` và `HALF_UP`". Tìm lỗi, nêu test chứng minh, rồi sửa.
+
+```java
+BigDecimal[] split(BigDecimal total, int n) {
+    BigDecimal share = total.divide(BigDecimal.valueOf(n), 0, RoundingMode.HALF_UP);
+    BigDecimal[] parts = new BigDecimal[n];
+    Arrays.fill(parts, share);
+    return parts;
+}
+```
+
+::::deep[Lời giải Bài 1: phần dư phải đi đâu đó]
+Lỗi: mỗi phần làm tròn độc lập, nên tổng các phần khác tổng ban đầu. `BigDecimal` chính xác, nhưng làm tròn n lần thì sai n lần.
+
+```text
+100000 ai=[33333, 33333, 33333] sum=99999   (mất 1 đồng)
+200000 ai=[66667, 66667, 66667] sum=200001  (thu thừa 1 đồng)
+```
+
+Test chứng minh: với `total` từ 1 tới 1.000.000 và `n` từ 1 tới 10, `assertEquals(0, sum(split(total, n)).compareTo(total))`. Sửa: làm tròn xuống, rồi chia phần dư cho các phần đầu.
+
+```java
+BigDecimal[] split(BigDecimal total, int n) {
+    BigDecimal share = total.divide(BigDecimal.valueOf(n), 0, RoundingMode.DOWN);
+    BigDecimal[] parts = new BigDecimal[n];
+    Arrays.fill(parts, share);
+    BigDecimal rest = total.subtract(share.multiply(BigDecimal.valueOf(n)));
+    for (int i = 0; rest.signum() > 0; i++, rest = rest.subtract(BigDecimal.ONE))
+        parts[i] = parts[i].add(BigDecimal.ONE);
+    return parts;
+}
+// 100000 fixed=[33334, 33333, 33333] sum=100000
+// 200000 fixed=[66667, 66667, 66666] sum=200000
+```
+
+Ghi chú senior: ai nhận đồng dư là quyết định nghiệp vụ (người đầu, người trả tiền, hay ngẫu nhiên); hỏi lại thay vì để AI tự chọn. Hàm này giả định `total` không âm và là số nguyên đồng.
+::::
+
+### Bài 2: Chọn kiểu lưu tiền cho ví điện tử
+
+Ví hỗ trợ VND (0 chữ số thập phân), USD (2) và BHD (3); có đổi tiền theo tỉ giá 6 chữ số thập phân; 5.000 giao dịch/giây. AI đưa hai phương án: **`long` theo đơn vị nhỏ nhất** và **`BigDecimal` + cột `NUMERIC(19, 4)`**. Chọn một, giải thích, rồi nói điều gì làm lựa chọn đổi.
+
+::::deep[Lời giải Bài 2]
+- Số dư và bút toán: `long` theo đơn vị nhỏ nhất của từng loại tiền (lưu kèm mã tiền và số chữ số thập phân), vì chỉ cộng trừ, nhanh, không có scale để nhầm. `long` chứa được ~9,2 × 10¹⁸ đơn vị, dư cho mọi ví.
+- Phép đổi tiền: tính bằng `BigDecimal` với tỉ giá đầy đủ, làm tròn **một lần** về đơn vị nhỏ nhất của tiền đích, rồi lưu `long`. Phần chênh làm tròn ghi vào một tài khoản riêng để đối soát.
+- `NUMERIC(19, 4)` chung cho mọi loại tiền sai với BHD nếu sau này cần thêm chữ số, và để lọt giá trị lẻ đồng cho VND nếu không ràng buộc.
+- Lựa chọn đổi khi: chỉ một loại tiền nhưng nhiều phép thuế, lãi suất phức tạp (chọn `BigDecimal` cả đầu cuối); hoặc team đã có thư viện `Money` (JSR 354 / Moneta) thống nhất.
+::::
+
+### Bài 3: Đọc một sự cố
+
+Sau khi mở bán rộng, một số người dùng mở đơn của chính mình nhận `403 Forbidden`. Log: `userId=128 owner=128 allowed=false`, `userId=97 owner=97 allowed=true`. Test tích hợp với 50 user mẫu đều xanh. Code kiểm quyền: `if (order.getUserId() == currentUser.getId())`, cả hai trả về `Long`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+
+::::deep[Lời giải Bài 3]
+- Chẩn đoán: `==` so địa chỉ object. `Long.valueOf` cache -128..127, nên id ≤ 127 tình cờ cùng object; từ 128 trở đi là hai object khác nhau.
+
+```text
+Long 127 == 127 -> true
+Long 128 == 128 -> false
+128.equals(128) -> true
+```
+
+- 15 phút: hotfix đổi thành `Objects.equals(a, b)` (an toàn cả khi một bên `null`), deploy; kiểm log `allowed=false` giảm về 0.
+- Sửa gốc: `grep -rn " == .*getId()"` tìm chỗ tương tự; bật rule của static analysis (SpotBugs `RC_REF_COMPARISON`, IntelliJ "Number comparison using ==") trong CI; test dữ liệu mẫu dùng id lớn hơn 127.
+::::
+
+::::deep[Bài luyện API: gọi method của wrapper, String, StringBuilder, BigInteger, BigDecimal (JDK 21)]
 **Đề:** viết một đoạn code gọi các method tiêu biểu của từng class và in kết quả, để tự kiểm tra cache, cơ số, `mod`, làm tròn tiền.
 
-::::deep[Lời giải Bài 1: code chạy trên JDK 21 kèm output]
 ```java
 // Wrapper
 int n = Integer.parseInt("2024");
@@ -372,12 +520,15 @@ System.out.println(new BigDecimal("1.10").stripTrailingZeros().toPlainString());
 
 ## Ghi nhớ
 
-- [ ] Giải thích được vì sao `Integer a = 127, b = 127; a == b` là `true` mà với 128 là `false`.
-- [ ] Biết chỗ nào unbox `null` có thể xảy ra (map, JPA, JSON) và vì sao `new Integer(..)` bị deprecated.
+- [ ] Giải thích được vì sao `0.1 + 0.2` khác `0.3` ở mọi ngôn ngữ dùng IEEE 754, và chọn `long` hay `BigDecimal` cho tiền.
 - [ ] Viết đúng phép chia `BigDecimal`; giải thích `equals` khác `compareTo` thế nào.
+- [ ] Chốt làm tròn ở dòng hay ở tổng; chia đều không mất đồng nào.
 - [ ] Phân biệt `BigInteger.mod` và `remainder`; biết dùng cái nào cho shard index.
-- [ ] Chọn được `HALF_UP` hay `HALF_EVEN` và làm tròn ở dòng hay ở tổng.
+- [ ] Giải thích được vì sao `Integer a = 127, b = 127; a == b` là `true` mà với 128 là `false`; biết chỗ unbox `null` hay xảy ra (map, JPA, JSON).
 - [ ] Giải thích được vì sao nối chuỗi trong vòng lặp là O(n²) và khi nào `+` vẫn ổn.
+- [ ] Duyệt code tiền AI viết theo checklist ở mục 5 và đòi test `sum(parts) == total`.
+
+Tham khảo (kiểm tháng 11/2026): [Javadoc `BigDecimal` (JDK 25)](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/math/BigDecimal.html), [JEP 390 cảnh báo cho value-based class](https://openjdk.org/jeps/390), [JEP 254 compact strings](https://openjdk.org/jeps/254), [JEP 280 nối chuỗi bằng `invokedynamic`](https://openjdk.org/jeps/280).
 
 ## Từ vựng tiếng Anh
 

@@ -1,6 +1,6 @@
 ---
 title: "Thực hành SQL: JOIN, GROUP BY và chuẩn hoá qua 15 câu trên database thư viện"
-description: "Ôn ERD, các loại JOIN, GROUP BY/HAVING, thứ tự thực thi SELECT và chuẩn hoá, rồi giải 15 câu SQL trên database thư viện kèm các bẫy LEFT JOIN, COUNT và điều kiện non-sargable."
+description: "Vì sao câu SQL chạy không lỗi mà số vẫn sai: LEFT JOIN thành INNER JOIN, COUNT(*) đếm dòng rỗng, NOT IN gặp NULL, điều kiện không dùng được index. Cách duyệt truy vấn AI viết trên database thư viện, kèm 15 câu luyện tay."
 date: 2026-11-17
 area: database
 level: mid
@@ -11,18 +11,19 @@ tags: [left-join, group-by-having, window-functions, normalization, sargable]
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · **5. Bài tập SQL** · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Ôn nhanh database rồi giải 15 câu SQL trên database thư viện, chỉ ra lời giải hay gặp sai ở đâu. Làm xong, bạn viết JOIN, GROUP BY/HAVING đúng và nhận ra ba bẫy: LEFT JOIN, `COUNT` và điều kiện không dùng được index. Lý thuyết ở [Database](/posts/database); 9 câu trên database E-Learning (rating, tiến độ học, tài khoản bị khoá) ở [phần 6](/posts/bai-tap-sql-e-learning).
-
 :::summary
-- Thứ tự logic của SELECT: FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.
-- `WHERE` lọc dòng trước khi nhóm, `HAVING` lọc nhóm sau khi tổng hợp.
-- "Kể cả … chưa có": `LEFT JOIN` và đếm `COUNT(cột_bên_phải)`, không phải `COUNT(*)`.
-- Bẫy số 1: điều kiện bảng bên phải đặt trong `WHERE` biến LEFT JOIN thành INNER JOIN; đặt trong `ON`.
-- Đừng bọc cột trong hàm (`DATE(col)`, `DATEDIFF`): viết thành khoảng để dùng được index.
-- "Đã từng có" dùng `EXISTS`: không sinh dòng trùng, dừng ở dòng khớp đầu tiên.
-- Đánh đổi: chuẩn hoá để tránh dị thường khi cập nhật, phi chuẩn hoá có chủ đích để đọc nhanh.
+```mermaid
+flowchart LR
+  A["FROM / JOIN"] --> B["WHERE"] --> C["GROUP BY"] --> D["HAVING"] --> E["SELECT"] --> F["ORDER BY / LIMIT"]
+```
 
-**Hình dung:** SELECT là dây chuyền: gom (FROM/JOIN), loại bớt (WHERE), chia rổ (GROUP BY), bỏ rổ không đạt (HAVING), rồi dán nhãn và xếp.
+- SQL trả lời đúng câu bạn viết, không phải câu bạn định hỏi: query sai vẫn chạy, chỉ số là sai.
+- "Kể cả … chưa có": `LEFT JOIN`, đếm `COUNT(cột_bên_phải)`, điều kiện bảng bên phải đặt trong `ON`.
+- `WHERE` lọc dòng trước khi nhóm, `HAVING` lọc nhóm sau khi tổng hợp; alias của SELECT chưa có ở `WHERE`.
+- "Chưa từng có": `NOT EXISTS`; `NOT IN` gặp một NULL là trả về rỗng.
+- Đừng bọc cột trong hàm (`DATE(col)`, `DATEDIFF`): viết thành khoảng để dùng được index, kiểm bằng `EXPLAIN`.
+
+**Đọc tiếp nếu:** bạn sắp duyệt câu báo cáo AI viết, hoặc từng thấy báo cáo thiếu người mà không có lỗi nào.
 :::
 
 ::::sheet
@@ -94,8 +95,77 @@ Bọc cột trong hàm (`DATE(col)`, `DATEDIFF`) làm điều kiện **non-sarga
 - Dùng alias của SELECT trong `WHERE`: alias chưa tồn tại.
 ::::
 
-## 1. Ôn tập database
+## 1. Vấn đề thật
 
+Báo cáo cuối ngày do AI viết cho thư viện: 12 nhân viên đi làm, bảng "số phiếu hôm nay" chỉ có 9 dòng. Ở báo cáo khác, nhà xuất bản vừa ký hợp đồng, chưa có cuốn nào, lại hiện "1 sách". Cả hai câu chạy không lỗi.
+
+## 2. Vì sao số sai mà query vẫn chạy
+
+**Ý chính:** dòng không khớp sau `LEFT JOIN` mang NULL ở bên phải; `WHERE`, `COUNT`, `NOT IN` xử lý NULL theo luật riêng, và câu hỏi bị đổi nghĩa ở đó.
+
+`WHERE` chạy **sau** JOIN, nên nó loại luôn dòng NULL mà LEFT JOIN vừa giữ lại.
+
+```mermaid
+flowchart LR
+  E["12 nhân viên"] --> J["LEFT JOIN mọi phiếu"]
+  J --> W["WHERE date_out = hôm nay: loại người không có phiếu hôm nay"]
+  W --> R["còn 9 dòng"]
+```
+
+Không riêng MySQL hay PostgreSQL: JPQL `LEFT JOIN ... WHERE` hay pandas `merge(how="left")` rồi lọc cũng mất dòng như vậy.
+
+| Bẫy | Triệu chứng | Gốc rễ |
+| --- | --- | --- |
+| Điều kiện bảng phải trong `WHERE` | thiếu người, không bao giờ thấy số 0 | `WHERE` chạy sau JOIN, NULL bị loại |
+| `COUNT(*)` sau LEFT JOIN | nhóm rỗng hiện 1 | `COUNT(*)` đếm dòng, kể cả dòng toàn NULL |
+| `NOT IN (subquery)` có NULL | kết quả rỗng hoàn toàn | `x <> NULL` là UNKNOWN, không phải TRUE |
+| `DATEDIFF(NOW(), col) > 7` | chậm dần theo dữ liệu | **non-sargable**: tính hàm trên từng dòng, không tra index |
+
+## 3. Mô hình tư duy
+
+**Ý chính:** trước khi viết, trả lời ba câu: một dòng kết quả là gì, dòng nào **phải** còn kể cả khi không có dữ liệu, và mình đang đếm cái gì.
+
+- "Mỗi nhân viên" thì `FROM employee`, `GROUP BY e.emp_id`.
+- Có chữ "kể cả" thì bảng đó đứng bên trái LEFT JOIN, điều kiện bảng phải vào `ON`.
+- Đếm cột bên phải (`COUNT(i.invoice_no)`), không đếm dòng.
+
+| Công cụ | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| `INNER JOIN` | chỉ cần dòng có khớp | đề có "kể cả … chưa có" |
+| `LEFT JOIN` + điều kiện trong `ON` | giữ mọi dòng bên trái, đếm ra 0 | lọc bảng bên trái (cái đó để `WHERE`) |
+| `EXISTS` / `NOT EXISTS` | "đã từng" / "chưa từng" có | cần lấy cột của bảng con |
+| `NOT IN (subquery)` | danh sách hằng, hoặc cột con `NOT NULL` | cột con có thể NULL |
+| `RANK` / `DENSE_RANK` | top N giữ người đồng hạng | số suất cố định, cần đúng N dòng |
+
+## 4. Trong SQL: MySQL và PostgreSQL
+
+**Ý chính:** ba mẫu dưới đây sửa được phần lớn báo cáo sai trên database thư viện (cú pháp MySQL; PostgreSQL viết `INTERVAL '1 day'`; [lý thuyết ở bài Database](/posts/database)).
+
+```sql
+-- Giữ nhóm rỗng: LEFT JOIN, đếm cột bên phải
+SELECT p.pub_id, p.name, COUNT(b.book_id) AS total_books
+FROM publisher p
+LEFT JOIN book b ON b.pub_id = p.pub_id
+GROUP BY p.pub_id, p.name;
+
+-- Lọc bảng bên phải trong ON, ngày viết thành khoảng [hôm nay, ngày mai)
+SELECT e.emp_id, e.name, COUNT(i.invoice_no) AS invoices_today
+FROM employee e
+LEFT JOIN book_invoice i
+       ON i.emp_id = e.emp_id
+      AND i.date_out >= CURRENT_DATE
+      AND i.date_out <  CURRENT_DATE + INTERVAL 1 DAY
+GROUP BY e.emp_id, e.name;
+
+-- "Chưa từng mượn": NOT EXISTS an toàn với NULL
+SELECT m.card_no, m.name
+FROM member m
+WHERE NOT EXISTS (SELECT 1 FROM book_invoice i WHERE i.card_no = m.card_no);
+```
+
+Đã chạy trên SQLite với dữ liệu mẫu: nhà xuất bản rỗng có `COUNT(*)` = 1, `COUNT(b.book_id)` = 0; `NOT IN` gặp một `card_no` NULL trả 0 dòng.
+
+::::deep[Ôn tập: ERD, các loại JOIN, GROUP BY, thứ tự thực thi và chuẩn hoá]
 **Ý chính:** ERD quyết định join qua đâu, loại JOIN quyết định dòng nào giữ, thứ tự logic giải thích vì sao `WHERE` khác `HAVING` ([Database](/posts/database)).
 
 **ERD** (Entity Relationship Diagram) gồm **thực thể** (thành bảng), **thuộc tính** (cột, có khoá chính) và **quan hệ**. Mỗi quan hệ có **cardinality** (một bên ứng với bao nhiêu bên kia):
@@ -151,11 +221,96 @@ Hệ quả:
 :::tradeoff[Chuẩn hoá hay phi chuẩn hoá có chủ đích]{level=senior}
 Chuẩn hoá tránh dị thường khi cập nhật. **Phi chuẩn hoá có chủ đích** (lưu sẵn tổng, snapshot giá trong đơn hàng, bảng đọc cho báo cáo) để đọc nhanh, miễn biết ai giữ dữ liệu đồng bộ.
 :::
+::::
 
-## Bài tập
+::::deep[MySQL khác PostgreSQL ở những chỗ hay vấp]
+| Chủ đề | MySQL 8.4 | PostgreSQL |
+| --- | --- | --- |
+| Alias của SELECT trong `HAVING` | được (mở rộng của MySQL) | không; viết lại biểu thức |
+| Alias trong `WHERE` | không | không |
+| Cột không nhóm trong SELECT | `ONLY_FULL_GROUP_BY` bật mặc định, chấp nhận nếu phụ thuộc hàm vào cột nhóm (khoá chính hoặc unique `NOT NULL`) | chấp nhận nếu khoá chính của bảng đó nằm trong `GROUP BY` |
+| `FULL OUTER JOIN` | không có; giả lập bằng LEFT `UNION` RIGHT | có |
+| Trừ ngày | `CURRENT_DATE - INTERVAL 7 DAY`, `DATEDIFF(a, b)` | `CURRENT_DATE - 7` hoặc `- INTERVAL '7 days'`; không có `DATEDIFF` |
+| `int / int` | ra số thập phân (`3/5` = `0.60`) | chia nguyên, cắt phần lẻ (`5/2` = `2`) |
 
-### Bài 1 — SQL trên cơ sở dữ liệu thư viện (15 câu)
+Window function (`RANK`, `DENSE_RANK`, `ROW_NUMBER`) có từ MySQL 8.0; PostgreSQL có từ lâu.
+::::
 
+## 5. Làm việc với AI
+
+**Ý chính:** AI viết SQL đúng cú pháp rất nhanh; nó hay sai ở nghĩa: dòng nào phải còn, NULL đi đâu, và cột có index không.
+
+**Giao cho AI:** bản nháp từ đề và DDL, dữ liệu mẫu có ca biên (nhà xuất bản không sách, phiếu có `card_no` NULL), tóm tắt `EXPLAIN` dài.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Đề có "kể cả" thì có `LEFT JOIN`, và không có điều kiện nào của bảng bên phải nằm trong `WHERE`.
+- [ ] Sau LEFT JOIN, đếm bằng `COUNT(cột_bên_phải)`, không phải `COUNT(*)`.
+- [ ] Không có `NOT IN (SELECT …)` trên cột cho phép NULL; dùng `NOT EXISTS`.
+- [ ] Không có cột nào trong `WHERE` bị bọc trong hàm (`DATE()`, `DATEDIFF`, `LOWER`); `EXPLAIN` không báo quét toàn bảng ở bảng lớn.
+- [ ] `GROUP BY` có khoá chính, không chỉ tên (hai người trùng tên).
+- [ ] Top N có quy tắc đồng hạng: cột phụ trong `ORDER BY` hoặc `DENSE_RANK`.
+
+**Prompt mẫu:**
+
+```text
+Đây là DDL của database thư viện (MySQL 8.4) và đề báo cáo.
+Viết câu SQL, rồi trước khi đưa kết quả:
+1. Nói rõ một dòng kết quả là gì và dòng nào phải xuất hiện kể cả khi không có dữ liệu.
+2. Với mỗi LEFT JOIN, liệt kê điều kiện nằm ở ON và ở WHERE, giải thích vì sao.
+3. Chỉ ra mọi chỗ NULL có thể làm đổi kết quả (COUNT, NOT IN, AVG).
+4. Sinh 10 dòng dữ liệu mẫu có ca biên và kết quả mong đợi tính tay.
+5. Cho EXPLAIN dự kiến; nếu có quét toàn bảng trên book_invoice, đề xuất index.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** đọc SQL AI viết để tìm câu hỏi thật mà nó trả lời.
+
+### Bài 1: Duyệt câu "thành viên chưa từng mượn sách"
+
+AI viết câu dưới, mô tả "chạy trên cả MySQL lẫn PostgreSQL". Trên production nó trả 0 dòng, dù có 300 thẻ chưa mượn. `book_invoice.card_no` cho phép NULL (đọc tại chỗ không cần thẻ). Tìm lỗi, nêu dữ liệu tối thiểu chứng minh, sửa.
+
+```sql
+SELECT m.card_no, m.name
+FROM member m
+WHERE m.card_no NOT IN (SELECT card_no FROM book_invoice);
+```
+
+::::deep[Lời giải Bài 1]
+Chỉ cần **một** phiếu có `card_no` NULL. Với thẻ 11 chưa mượn, `11 NOT IN (10, NULL)` là `11 <> 10 AND 11 <> NULL`, tức `TRUE AND UNKNOWN` = UNKNOWN, và `WHERE` chỉ giữ dòng TRUE. Mọi thẻ đều rơi.
+
+Dữ liệu chứng minh: hai thành viên (10, 11), một phiếu của 10 và một phiếu có `card_no` NULL. Kết quả mong đợi: thẻ 11; kết quả thật: rỗng.
+
+Sửa: dùng `NOT EXISTS` (mẫu ở mục 4), hoặc thêm `WHERE card_no IS NOT NULL` vào subquery. `NOT EXISTS` còn cho optimizer chọn anti-join. Thêm ràng buộc `NOT NULL` khi nghiệp vụ cho phép thì cả lớp lỗi này biến mất.
+::::
+
+### Bài 2: Chọn giữa hai câu "top 3 người mượn nhiều nhất"
+
+Thư viện tặng quà 3 thành viên mượn nhiều nhất tháng. AI đưa `ORDER BY total DESC LIMIT 3` và `DENSE_RANK() OVER (ORDER BY total DESC) <= 3`. Số lượt tháng này: 41, 38, 38, 38, 30. Chọn một, nêu lý do và khi nào lựa chọn đổi.
+
+::::deep[Lời giải Bài 2]
+- `LIMIT 3` trả đúng 3 người, nhưng chọn ngẫu nhiên 2 trong 3 người cùng 38. Chạy hai lần có thể ra hai danh sách khác nhau.
+- `DENSE_RANK() <= 3` trả cả 5 người (hạng 1, 2, 2, 2, 3). `RANK() <= 3` trả 4 người (hạng 1, 2, 2, 2).
+- Có đúng 3 suất quà: giữ `LIMIT 3` nhưng thêm quy tắc phân hạng do nghiệp vụ chốt, ví dụ `ORDER BY total DESC, first_borrow_at ASC, card_no`. Không có quy tắc thì phải hỏi lại, không để database chọn hộ.
+- Đổi lựa chọn khi đề là "mọi người trong top 3 mức điểm", ví dụ bảng vinh danh: dùng `DENSE_RANK`.
+::::
+
+### Bài 3: Đọc một sự cố
+
+Báo cáo "quá hạn hơn 7 ngày" chạy 40 ms lúc ra mắt. Một năm sau `book_invoice` có 8 triệu dòng, báo cáo mất 9 giây, màn hình mượn sách chậm theo. `EXPLAIN` cho `type: ALL`, `rows: 8100000`. Điều kiện là `WHERE i.return_date IS NULL AND DATEDIFF(NOW(), i.due_date) > 7`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+
+::::deep[Lời giải Bài 3]
+- **Chẩn đoán:** `DATEDIFF(NOW(), due_date)` bọc cột trong hàm, nên điều kiện non-sargable; dù có index trên `due_date`, MySQL vẫn tính hàm trên 8 triệu dòng.
+- **15 phút:** chuyển báo cáo sang read replica hoặc tạm cache kết quả theo giờ để giải phóng database chính.
+- **Sửa gốc:** viết lại thành `i.return_date IS NULL AND i.due_date < CURRENT_DATE - INTERVAL 7 DAY`, thêm index ghép `(return_date, due_date)`, kiểm `EXPLAIN` ra `type: range` với số `rows` nhỏ. Thêm bước `EXPLAIN` cho query mới vào checklist review (mục 5).
+::::
+
+### Luyện tay: 15 câu trên database thư viện
+
+Bộ 15 câu luyện cú pháp: tự viết hoặc nhờ AI viết, rồi duyệt theo checklist mục 5.
+
+::::deep[Database thư viện và câu 1–5]
 Database thư viện: sách, nhà xuất bản, thành viên (thẻ thư viện), nhân viên, phiếu mượn. Tên đặt lại theo snake_case và **thêm cột `return_date`**, vì đề hỏi "chưa trả" và "trả không trễ hạn".
 
 ```sql
@@ -168,11 +323,9 @@ book_invoice(invoice_no PK, book_id FK, card_no FK, emp_id FK,
              date_out DATE, due_date DATE, return_date DATE NULL)  -- mỗi phiếu là một cuốn sách
 ```
 
-Tự viết câu SQL trước rồi mới mở lời giải. Ba bẫy đáng nhớ nhất nằm dưới câu 2, 12 và 13.
-
 **Câu 1. Sách đã được mượn ít nhất một lần, kèm tên nhà xuất bản.**
 
-::::deep[Lời giải câu 1: EXISTS thay vì JOIN + DISTINCT]
+*Lời giải câu 1: EXISTS thay vì JOIN + DISTINCT*
 ```sql
 SELECT b.title, p.name AS publisher
 FROM book b
@@ -181,18 +334,16 @@ WHERE EXISTS (SELECT 1 FROM book_invoice i WHERE i.book_id = b.book_id);
 ```
 
 `EXISTS` dừng ngay khi tìm thấy một phiếu và không tạo dòng trùng. Cách `JOIN ... DISTINCT title` sẽ gộp nhầm hai cuốn khác nhau nhưng trùng tên.
-::::
 
 **Câu 2. Số sách mỗi nhà xuất bản đã xuất bản** (kể cả nhà xuất bản chưa có sách nào).
 
-::::deep[Lời giải câu 2: LEFT JOIN và COUNT(b.book_id)]
+*Lời giải câu 2: LEFT JOIN và COUNT(b.book_id)*
 ```sql
 SELECT p.pub_id, p.name, COUNT(b.book_id) AS total_books
 FROM publisher p
 LEFT JOIN book b ON b.pub_id = p.pub_id
 GROUP BY p.pub_id, p.name;
 ```
-::::
 
 :::pitfall[COUNT(*) sau LEFT JOIN đếm cả dòng không khớp thành 1]{level=mid}
 Đếm qua `LEFT JOIN` thì dùng `COUNT(b.book_id)`, không phải `COUNT(*)`. Nhà xuất bản không có sách vẫn có một dòng (bên phải NULL), nên `COUNT(*)` ra 1.
@@ -200,29 +351,27 @@ GROUP BY p.pub_id, p.name;
 
 **Câu 3. Sách có giá cao hơn giá trung bình, kèm nhà xuất bản.**
 
-::::deep[Lời giải câu 3: subquery tính AVG]
+*Lời giải câu 3: subquery tính AVG*
 ```sql
 SELECT b.title, p.name AS publisher, b.price
 FROM book b
 JOIN publisher p ON p.pub_id = b.pub_id
 WHERE b.price > (SELECT AVG(price) FROM book);
 ```
-::::
 
 **Câu 4. Mọi thành viên và số sách họ đã mượn** (kể cả người chưa mượn).
 
-::::deep[Lời giải câu 4: LEFT JOIN và COUNT(i.invoice_no)]
+*Lời giải câu 4: LEFT JOIN và COUNT(i.invoice_no)*
 ```sql
 SELECT m.card_no, m.name, COUNT(i.invoice_no) AS total_borrowed
 FROM member m
 LEFT JOIN book_invoice i ON i.card_no = m.card_no
 GROUP BY m.card_no, m.name;
 ```
-::::
 
 **Câu 5. Sách đắt nhất và rẻ nhất, kèm nhà xuất bản** (lấy hết nếu có nhiều cuốn đồng giá).
 
-::::deep[Lời giải câu 5: RANK() hai chiều]
+*Lời giải câu 5: RANK() hai chiều*
 ```sql
 SELECT title, publisher, price
 FROM (
@@ -241,19 +390,19 @@ Lấy các dòng có giá lớn nhất và nhỏ nhất (giữ cả các dòng �
 :::
 ::::
 
+::::deep[Câu 6–10]
 **Câu 6. Tổng số sách mà tất cả các nhà xuất bản đã xuất bản.**
 
-::::deep[Lời giải câu 6: một con số tổng]
+*Lời giải câu 6: một con số tổng*
 Đề câu này gần như trùng câu 2; mình hiểu là *một con số tổng*:
 
 ```sql
 SELECT COUNT(*) AS total_books FROM book WHERE pub_id IS NOT NULL;
 ```
-::::
 
 **Câu 7. Sách có ít nhất một lần mượn được trả đúng hạn, kèm nhà xuất bản.**
 
-::::deep[Lời giải câu 7: so return_date với due_date]
+*Lời giải câu 7: so return_date với due_date*
 ```sql
 SELECT b.title, p.name AS publisher
 FROM book b
@@ -267,11 +416,10 @@ WHERE EXISTS (
 ```
 
 Bẫy hay gặp: so `due_date >= date_out`. Điều kiện này gần như luôn đúng (hạn trả luôn sau ngày mượn) nên không nói gì về việc trễ hạn. "Không trễ" phải so **ngày trả thực tế** với hạn trả.
-::::
 
 **Câu 8. Thành viên đã mượn sách và số sách đã mượn, giảm dần.**
 
-::::deep[Lời giải câu 8: INNER JOIN và ORDER BY]
+*Lời giải câu 8: INNER JOIN và ORDER BY*
 ```sql
 SELECT m.*, COUNT(*) AS total_borrowed
 FROM member m
@@ -283,11 +431,10 @@ ORDER BY total_borrowed DESC;
 Bẫy hay gặp: dùng `LEFT JOIN` (lấy cả người chưa mượn, trái với đề) và quên `ORDER BY`.
 
 `SELECT m.*` với `GROUP BY m.card_no` hợp lệ trong MySQL vì các cột phụ thuộc hàm vào khoá chính (biết khoá chính là biết đúng một giá trị của mỗi cột).
-::::
 
 **Câu 9. Nhà xuất bản có từ hai sách trở lên.**
 
-::::deep[Lời giải câu 9: HAVING COUNT(*) >= 2]
+*Lời giải câu 9: HAVING COUNT(*) >= 2*
 ```sql
 SELECT p.pub_id, p.name, COUNT(*) AS total_books
 FROM publisher p
@@ -295,11 +442,10 @@ JOIN book b ON b.pub_id = p.pub_id
 GROUP BY p.pub_id, p.name
 HAVING COUNT(*) >= 2;
 ```
-::::
 
 **Câu 10. Thành viên đã mượn sách thể loại "crime story" ít nhất hai lần.**
 
-::::deep[Lời giải câu 10: INNER JOIN, WHERE rồi HAVING]
+*Lời giải câu 10: INNER JOIN, WHERE rồi HAVING*
 ```sql
 SELECT m.card_no, m.name, COUNT(*) AS crime_borrowed
 FROM member m
@@ -315,9 +461,10 @@ Lời giải hay gặp viết `LEFT JOIN` rồi lọc `WHERE b.type = ...`. Đi�
 `HAVING alias >= 2` chỉ chạy trên MySQL; viết `HAVING COUNT(*) >= 2` thì chạy mọi nơi.
 ::::
 
+::::deep[Câu 11–15: quá hạn, non-sargable, LEFT JOIN theo ngày, đề mơ hồ]
 **Câu 11. Sách đang được mượn chưa trả, ngày mượn và số ngày quá hạn.**
 
-::::deep[Lời giải câu 11: return_date IS NULL và GREATEST]
+*Lời giải câu 11: return_date IS NULL và GREATEST*
 ```sql
 SELECT b.title, i.date_out, i.due_date,
        GREATEST(DATEDIFF(CURRENT_DATE, i.due_date), 0) AS days_overdue
@@ -327,11 +474,10 @@ WHERE i.return_date IS NULL;
 ```
 
 Bẫy hay gặp: chỉ lọc `due_date < NOW()` mà không kiểm tra **chưa trả**, nên sách đã trả từ lâu vẫn hiện là "quá hạn". `GREATEST(..., 0)` để sách chưa đến hạn có số ngày quá hạn bằng 0 thay vì số âm.
-::::
 
 **Câu 12. Sách chưa trả và quá hạn hơn 7 ngày, kèm nhà xuất bản.**
 
-::::deep[Lời giải câu 12: so due_date với một hằng số]
+*Lời giải câu 12: so due_date với một hằng số*
 ```sql
 SELECT b.title, p.name AS publisher, DATEDIFF(CURRENT_DATE, i.due_date) AS days_overdue
 FROM book_invoice i
@@ -340,7 +486,6 @@ JOIN publisher p ON p.pub_id = b.pub_id
 WHERE i.return_date IS NULL
   AND i.due_date < CURRENT_DATE - INTERVAL 7 DAY;
 ```
-::::
 
 :::pitfall[Bọc cột trong hàm khiến điều kiện non-sargable, không dùng được index]{level=mid}
 Viết `due_date < (hằng số)` thay vì `DATEDIFF(NOW(), due_date) > 7` để MySQL dùng được index trên `due_date`. Bọc cột trong hàm là *non-sargable*: DB phải tính hàm trên từng dòng.
@@ -348,7 +493,7 @@ Viết `due_date < (hằng số)` thay vì `DATEDIFF(NOW(), due_date) > 7` để
 
 **Câu 13. Hôm nay mỗi nhân viên lập bao nhiêu phiếu** (kể cả nhân viên chưa lập phiếu nào).
 
-::::deep[Lời giải câu 13: điều kiện ngày nằm trong ON]
+*Lời giải câu 13: điều kiện ngày nằm trong ON*
 ```sql
 SELECT e.emp_id, e.name, COUNT(i.invoice_no) AS invoices_today
 FROM employee e
@@ -358,7 +503,6 @@ LEFT JOIN book_invoice i
       AND i.date_out <  CURRENT_DATE + INTERVAL 1 DAY
 GROUP BY e.emp_id, e.name;
 ```
-::::
 
 :::pitfall[Điều kiện trên bảng bên phải đặt trong WHERE biến LEFT JOIN thành INNER JOIN]{level=mid}
 Lọc bảng bên phải (ví dụ ngày lập phiếu) trong `WHERE` loại mất dòng bên trái không khớp (bên phải NULL), nên kết quả không bao giờ có số 0. Điều kiện đó phải nằm trong `ON`.
@@ -368,7 +512,7 @@ Dùng khoảng `[hôm nay, ngày mai)` thay vì `DATE(date_out) = CURDATE()` đ�
 
 **Câu 14. Sách của nhà xuất bản ở Hà Nội đã được mượn, kèm số lần mượn.**
 
-::::deep[Lời giải câu 14: join ba bảng rồi GROUP BY]
+*Lời giải câu 14: join ba bảng rồi GROUP BY*
 ```sql
 SELECT b.book_id, b.title, COUNT(*) AS times_borrowed
 FROM book b
@@ -377,11 +521,10 @@ JOIN book_invoice i ON i.book_id = b.book_id
 WHERE p.city = 'Hanoi'
 GROUP BY b.book_id, b.title;
 ```
-::::
 
 **Câu 15. Sách của nhà xuất bản ở Hà Nội có giá thấp hơn giá trung bình.**
 
-::::deep[Lời giải câu 15: đề mơ hồ về "giá trung bình"]
+*Lời giải câu 15: đề mơ hồ về "giá trung bình"*
 ```sql
 SELECT b.title, b.price
 FROM book b
@@ -399,8 +542,11 @@ WHERE p.city = 'Hanoi'
 - [ ] Giữ dòng không khớp: điều kiện bảng bên phải nằm trong `ON`.
 - [ ] `COUNT(*)` đếm dòng, `COUNT(col)` bỏ NULL, `COUNT(DISTINCT col)` đếm giá trị khác nhau.
 - [ ] Không bọc cột trong hàm; viết thành khoảng và kiểm tra bằng `EXPLAIN`.
-- [ ] "Đã từng có": `EXISTS` thay cho `JOIN ... DISTINCT`.
-- [ ] Lớn nhất/nhỏ nhất giữ đồng hạng: `RANK` thay cho hai subquery.
+- [ ] "Đã từng có": `EXISTS` thay cho `JOIN ... DISTINCT`; "chưa từng": `NOT EXISTS` thay cho `NOT IN`.
+- [ ] Top N và lớn nhất/nhỏ nhất: biết khi nào giữ đồng hạng (`RANK`), khi nào cần quy tắc phân hạng.
+- [ ] Duyệt SQL do AI viết theo checklist mục 5, đòi dữ liệu mẫu có ca biên làm bằng chứng.
+
+Tham khảo (kiểm tháng 11/2026): [MySQL 8.4: GROUP BY và ONLY_FULL_GROUP_BY](https://dev.mysql.com/doc/refman/8.4/en/group-by-handling.html), [MySQL 8.4: toán tử số học](https://dev.mysql.com/doc/refman/8.4/en/arithmetic-functions.html), [PostgreSQL: SELECT (GROUP BY, alias)](https://www.postgresql.org/docs/current/sql-select.html), [PostgreSQL: NOT IN và NULL](https://www.postgresql.org/docs/current/functions-subquery.html), [PostgreSQL: toán tử số học](https://www.postgresql.org/docs/current/functions-math.html).
 
 ## Từ vựng tiếng Anh
 

@@ -1,6 +1,6 @@
 ---
-title: "Database: bảng, kiểu dữ liệu, khoá chính và SQL cơ bản"
-description: "Vì sao cần database thay vì file, DBMS là gì, bảng, kiểu dữ liệu, khoá chính, các nhóm lệnh SQL, NULL, và cách thay đổi schema an toàn khi bảng đã lớn."
+title: "Database: chọn kiểu dữ liệu, khoá chính, NULL và đổi schema trước khi bảng lớn"
+description: "Vì sao id INT, tiền FLOAT, chuỗi utf8 hay khoá chính UUID v4 chọn trong 5 phút lại tốn cả đêm để sửa khi bảng đã tỉ dòng. Kiểu dữ liệu, khoá chính, NULL, các nhóm lệnh SQL và cách đổi schema an toàn trên MySQL 8.4 và PostgreSQL, kèm cách duyệt migration AI viết."
 date: 2026-11-17
 area: database
 level: junior
@@ -11,34 +11,22 @@ tags: [primary-key, data-types, null-handling, ddl, schema-migration, utf8mb4]
 
 > Cụm bài **Database**: **1. Bảng và SQL cơ bản** · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · [3. Chuẩn hoá](/posts/database-phan-2) · [4. Bài tập thư viện](/posts/database-bai-tap-thu-vien) · [5. Index và hiệu năng truy vấn](/posts/database-phan-3) · [6. Transaction và locking](/posts/transaction-isolation-locking)
 
-Bài mở đầu cụm Database: một bảng đơn lẻ, từ kiểu dữ liệu, khoá chính tới SQL cơ bản và bẫy NULL, cuối cùng là đổi schema khi bảng đã trăm triệu dòng. Ví dụ dùng **MySQL 8** (InnoDB), có ghi chú chỗ PostgreSQL khác; bài sau ([ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by)) nối nhiều bảng.
-
 :::summary
-- File không có transaction, ràng buộc hay kiểm soát đồng thời; DBMS lo những việc đó.
-- Tiền dùng `DECIMAL`, id bảng lớn dùng `BIGINT` ngay từ đầu, chuỗi dùng `utf8mb4`.
-- InnoDB: khoá chính là clustered index, nên ngắn và tăng dần (tránh UUID v4).
-- NULL là "không biết": `= NULL` không bao giờ đúng, `NOT IN` gặp NULL ra rỗng.
-- `AVG`/`COUNT(col)` bỏ qua NULL; `LIMIT` không `ORDER BY` thì lệch trang.
-- `ALTER TABLE` chạy INSTANT, INPLACE hoặc COPY; luôn ghi rõ `ALGORITHM`.
-- `ALTER` "online" vẫn treo bảng nếu transaction dài giữ metadata lock.
-
-**Hình dung:** database như kho có thủ kho: mọi người nhập xuất qua một sổ, có quy tắc, có khoá cửa, thay vì ai cũng tự ghi vào tờ giấy của mình.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
-flowchart TD
-  F[File] -->|"thiếu transaction, ràng buộc, đồng thời"| DB[DBMS]
-  DB --> TY[Chọn kiểu]
-  TY --> T1["Tiền: DECIMAL"]
-  TY --> T2["Id: BIGINT"]
-  TY --> T3["Chuỗi: utf8mb4"]
-  DB --> PK["PK clustered: ngắn, tăng dần"]
-  DB --> N["NULL = không biết"]
-  DB --> AL["ALTER: INSTANT / INPLACE / COPY"]
-  AL -.->|bẫy| ML["Transaction dài giữ metadata lock"]
+flowchart LR
+  A["CREATE TABLE: chọn kiểu, khoá, NULL"] --> B["5 năm: 2 tỉ dòng"]
+  B --> C["Đổi kiểu = chép lại cả bảng"]
+  A --> D["Chọn đúng từ đầu: ALTER chỉ sửa metadata"]
 ```
+
+- Kiểu cột là lời hứa khó đổi: tiền `DECIMAL`, id `BIGINT`, chuỗi `utf8mb4`, thời điểm lưu UTC.
+- InnoDB: khoá chính là clustered index, nên ngắn và tăng dần; cần UUID thì dùng v7, tránh v4.
+- NULL là "không biết": `= NULL` không bao giờ đúng, `<>` và `NOT IN` âm thầm bỏ dòng NULL.
+- `ALTER TABLE` chạy INSTANT, INPLACE hoặc COPY; ghi rõ `ALGORITHM`, và nhớ transaction dài giữ metadata lock vẫn treo bảng.
+- Đổi tên hay tách cột khi rolling deploy: expand/contract qua Flyway hoặc Liquibase, không dùng `ddl-auto=update`.
+
+**Đọc tiếp nếu:** bạn sắp duyệt migration AI viết, hoặc chọn kiểu id cho một bảng sẽ lớn.
+:::
 
 ::::sheet
 ### Vì sao không lưu bằng file
@@ -107,8 +95,32 @@ flowchart TD
 - `LIMIT` không `ORDER BY`: thứ tự không xác định, lệch trang.
 ::::
 
-## 1. Vì sao lưu bằng file là không đủ
+## 1. Vấn đề thật
 
+Shop chạy 5 năm, bảng `orders` khai `id INT`. Đêm khuyến mãi, id chạm 2.147.483.647, mọi INSERT mới lỗi trùng khoá. Đổi sang `BIGINT` là chép lại bảng 300 GB, chặn ghi nhiều giờ.
+
+## 2. Vì sao chọn sai lúc tạo bảng thì sửa rất đắt
+
+**Ý chính:** kiểu và khoá quyết định cách dữ liệu nằm trên đĩa; đổi chúng là viết lại mọi dòng và mọi index.
+
+```mermaid
+flowchart LR
+  D["Ngày 1: CREATE TABLE, 0 dòng"] --> G["Năm 5: 2 tỉ dòng, 6 index"]
+  G --> X["ALTER đổi kiểu: COPY cả bảng, chặn ghi"]
+```
+
+Không riêng MySQL: PostgreSQL đổi `int` sang `bigint` cũng viết lại cả bảng; Java `int` hay Go `int32` tràn ở cùng mốc 2^31 − 1.
+
+| Chọn sai | Triệu chứng | Gốc rễ |
+| --- | --- | --- |
+| `id INT` | INSERT lỗi ở 2.147.483.647 | `INT` có dấu chỉ 4 byte |
+| Tiền `FLOAT`/`DOUBLE` | đối soát lệch vài đồng | 0.1 + 0.2 ≠ 0.3 trong số nhị phân |
+| Charset `utf8` | emoji lỗi `Incorrect string value` | `utf8` của MySQL là `utf8mb3`, 3 byte mỗi ký tự |
+| Collation `ai_ci` cho mã giảm giá | hai mã khác nhau bị coi là trùng | bỏ qua hoa thường và dấu |
+| PK UUID v4 | INSERT chậm dần, index phình | ghi rơi ngẫu nhiên vào cây B+tree |
+| Cột cho phép NULL | `<>`, `NOT IN` mất dòng | so với NULL ra UNKNOWN |
+
+::::deep[Nền tảng: vì sao không lưu bằng file, DBMS là gì, lịch sử ngắn]
 **Ý chính:** quan trọng nhất là file không có transaction: chết giữa lúc ghi hai file thì còn nửa mới, nửa cũ.
 
 | Vấn đề | Ví dụ |
@@ -121,31 +133,28 @@ flowchart TD
 
 Database đảm bảo ACID ([bài transaction](/posts/transaction-isolation-locking)) để chuyện đó không xảy ra.
 
-::::deep[Ví dụ cụ thể cho từng vấn đề của file]
+**Ví dụ cụ thể cho từng vấn đề của file**
+
 - Dư thừa: địa chỉ khách chép vào file đơn hàng, hoá đơn, giao hàng; sửa một nơi thì hai nơi hai kết quả.
 - Truy xuất: "Mọi đơn > 1 triệu trong tháng 3" phải tự viết code đọc và lọc.
 - Bảo mật: không thể "cho xem tên nhưng ẩn lương".
 - Đồng thời: hai tiến trình cùng ghi, dòng người này đè dòng người kia.
-::::
 
-## 2. Data, Database, DBMS
+**Data, Database, DBMS**
 
 **Ý chính:** *MySQL là một DBMS, còn `shop_db` là một database chạy trên nó*; phỏng vấn nên phân biệt.
 
 Data là thông tin thô; database là data tổ chức theo một mô hình; DBMS là phần mềm quản lý nó.
 
-::::deep[DBMS làm những gì]
 - Mô hình: bảng, document JSON, key-value, graph... MySQL dùng bảng, MongoDB dùng document JSON/BSON.
 - DBMS (Database Management System) định nghĩa mô hình, cho ngôn ngữ truy vấn (SQL với RDBMS), lo phân quyền, đồng thời (concurrency), backup/recovery, ghi log để chịu được crash.
 - Ví dụ: MySQL, PostgreSQL, SQL Server, Oracle (quan hệ); MongoDB (document); Redis (key-value).
 - Người ta hay nói "database" khi ý là DBMS.
-::::
 
-### Lịch sử ngắn
+**Lịch sử ngắn**
 
 Mốc cần nhớ: 1970, Ted Codd ở IBM công bố mô hình quan hệ, nền móng của SQL.
 
-::::deep[Mốc lịch sử từ bảng đất sét tới NoSQL]
 | Năm | Sự kiện |
 | --- | --- |
 | ~3000 TCN | Người xưa ghi chép (ví dụ đơn thuốc) lên bảng đất sét/đá: "database" đầu tiên theo nghĩa rộng. |
@@ -157,20 +166,51 @@ Mốc cần nhớ: 1970, Ted Codd ở IBM công bố mô hình quan hệ, nền 
 | 1998 | Carlo Strozzi dùng từ "NoSQL" (lúc đầu cho một RDBMS không dùng SQL; nghĩa "non-relational" phổ biến từ khoảng 2009). |
 ::::
 
-## 3. Cách dữ liệu được lưu
+## 3. Mô hình tư duy
 
-**Ý chính:** mỗi cột một kiểu cố định, mỗi dòng có khoá chính; chọn sai kiểu hay sai khoá lúc đầu thì về sau sửa rất đắt.
+**Ý chính:** mỗi cột là một lời hứa về miền giá trị, mức tăng tối đa và cách so sánh. Hứa chặt từ đầu (`NOT NULL`, `CHECK`, kiểu đủ rộng): nới lỏng rẻ hơn siết lại.
 
-### 3.1. Bảng, hàng, cột
+| Lựa chọn | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| `BIGINT` cho id | bảng có thể lớn, hoặc không chắc | bảng tra cứu nhỏ (`SMALLINT`) |
+| `DECIMAL(p, s)` | tiền, số lượng cần chính xác | số đo chấp nhận sai số (`DOUBLE`) |
+| Surrogate PK + `UNIQUE` natural key | hầu hết bảng nghiệp vụ | bảng nối N–M (PK ghép hai khoá ngoại) |
+| UUID v7 hoặc ULID, `BINARY(16)` | id sinh ở nhiều nơi, hoặc lộ ra URL | một database, id nội bộ |
+| Cho phép NULL | "chưa biết" thật sự khác "không có" | có giá trị mặc định hợp lý: `NOT NULL DEFAULT` |
 
+## 4. Trong SQL: MySQL 8.4 và PostgreSQL
+
+**Ý chính:** cùng một bảng cho hai DBMS; khác nhau ở cách sinh id, kiểu thời gian và charset.
+
+```sql
+-- MySQL 8.4 LTS, InnoDB (session time_zone = '+00:00' để lưu UTC)
+CREATE TABLE orders (
+  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+  public_id  BINARY(16)    NOT NULL UNIQUE,      -- UUID v7 sinh ở ứng dụng
+  total      DECIMAL(12,2) NOT NULL CHECK (total >= 0),
+  status     VARCHAR(20)   NOT NULL DEFAULT 'NEW',
+  created_at DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+) DEFAULT CHARSET = utf8mb4;
+
+-- PostgreSQL 18 trở lên
+CREATE TABLE orders (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,  -- thay cho SERIAL
+  public_id  uuid          NOT NULL UNIQUE DEFAULT uuidv7(),
+  total      numeric(12,2) NOT NULL CHECK (total >= 0),
+  status     text          NOT NULL DEFAULT 'NEW',
+  created_at timestamptz   NOT NULL DEFAULT now()
+);
+```
+
+PostgreSQL dùng identity column theo chuẩn SQL thay `SERIAL`; `GENERATED ALWAYS` từ chối id ghi tay trừ khi có `OVERRIDING SYSTEM VALUE`.
+
+Ngôn ngữ khác: JPA `@GeneratedValue(strategy = IDENTITY)` tắt batch insert, PostgreSQL nên dùng `SEQUENCE`; Node `pg` trả `numeric` dạng chuỗi.
+
+::::deep[Bảng, kiểu dữ liệu MySQL và hai bẫy chuỗi]
 Bảng giống sheet Excel, nhưng DBMS ép kiểu cột, có ràng buộc (NOT NULL, UNIQUE, CHECK, FOREIGN KEY), index và transaction.
 
-::::deep[Thuật ngữ bảng, cột, hàng]
 - **Bảng** (table): tập dữ liệu cùng loại. **Cột** (column): thuộc tính có tên và kiểu. **Hàng** (row/record): một bản ghi.
 - Ràng buộc (constraint) là quy tắc DBMS tự kiểm. Database quan hệ về cơ bản là nhiều bảng liên kết với nhau.
-::::
-
-### 3.2. Kiểu dữ liệu hay dùng (MySQL)
 
 | Nhóm | Kiểu | Ghi chú |
 | --- | --- | --- |
@@ -188,7 +228,6 @@ JPA ([ORM và JPA](/posts/orm-va-jpa)): `BigDecimal` mặc định `DECIMAL(38,2
 `utf8` chỉ 3 byte mỗi ký tự, emoji lỗi: luôn dùng `utf8mb4`. Collation `utf8mb4_0900_ai_ci` coi `e`, `E`, `ê` là bằng nhau: cột token, mã băm đặt `utf8mb4_bin`.
 :::
 
-::::deep[Kiểu dữ liệu: chi tiết MySQL, PostgreSQL và bẫy chuỗi]
 - Đổi `INT` sang `BIGINT` trên bảng trăm triệu dòng là migration đau đớn. `FLOAT`/`DOUBLE` có sai số nhị phân. `VARCHAR` độ dài thay đổi. `TIMESTAMP` quy đổi theo timezone session. PostgreSQL có `boolean` thật.
 - PostgreSQL khác đáng nhớ: có `timestamptz`, `uuid`, `jsonb`, mảng, và `TEXT` không chậm hơn `VARCHAR`.
 - `utf8` là bí danh `utf8mb3`, không lưu được emoji hay một số chữ Hán hiếm (cần 4 byte). Strict mode báo lỗi `Incorrect string value`; không strict thì chuỗi bị cắt. Dùng `utf8mb4` (mặc định từ MySQL 8.0) cho database, bảng, cột và kết nối JDBC; đổi charset bảng lớn về sau là chép lại toàn bộ bảng.
@@ -222,8 +261,7 @@ Hay gặp một bảng gồm `integer`, `long`, `big_decimal`, `yes_no`, `true_f
 :::
 ::::
 
-### 3.3. Khoá chính (primary key)
-
+::::deep[Khoá chính: natural hay surrogate, UUID, identity của PostgreSQL]
 Khoá chính duy nhất, không NULL, chỉ ra đúng một dòng: hai dòng `("Trang", 25)` giống hệt nhau vẫn phân biệt được.
 
 ```sql
@@ -240,16 +278,15 @@ CREATE TABLE person (
 | UUID | UUID v7 hoặc ULID (có thứ tự theo thời gian), lưu `BINARY(16)`; tránh UUID v4 |
 | PK chuỗi `id VARCHAR(50)` | Tránh: mọi secondary index InnoDB chứa bản sao PK nên phình to |
 
-::::deep[Vì sao UUID v4 và natural key là PK tồi]
+
 - Natural key có nghĩa nghiệp vụ nhưng hay "tưởng bất biến nhưng không phải" (người dùng đổi email). Surrogate key không mang nghĩa.
 - **Trong InnoDB, PK chính là clustered index**: cả dòng nằm trong lá của cây B+tree sắp theo PK. UUID v4 ngẫu nhiên khiến insert rơi vào chỗ bất kỳ trong cây, gây page split và phân mảnh. Chi tiết ở [bài index](/posts/database-phan-3).
+- PostgreSQL: identity column có từ PG 10, là cách khuyên dùng thay `SERIAL`/`BIGSERIAL` (vốn chỉ là sequence cộng `DEFAULT nextval(...)`, giống `BY DEFAULT`). Identity tự `NOT NULL`, nhưng vẫn cần `PRIMARY KEY` hoặc `UNIQUE` để duy nhất.
+- PostgreSQL 18 thêm hàm `uuidv7()` (và `uuidv4()`, bí danh của `gen_random_uuid()`), nên sinh UUID có thứ tự ngay trong database được. Bản hiện hành là PostgreSQL 19 (ra 19/11/2026); cả 18 và 19 đều có hàm này.
 ::::
 
-## 4. Tương tác với dữ liệu: SQL
-
+::::deep[Nhóm lệnh SQL, CRUD và DELETE, TRUNCATE, DROP]
 **Ý chính:** SQL là ngôn ngữ **khai báo**: nói *muốn gì*, query optimizer quyết định *lấy thế nào* (index nào, thứ tự join).
-
-### 4.1. Các nhóm lệnh
 
 | Nhóm | Lệnh | Mục đích |
 | --- | --- | --- |
@@ -259,11 +296,10 @@ CREATE TABLE person (
 | DCL (Data Control) | `GRANT`, `REVOKE` | Phân quyền |
 | TCL (Transaction Control) | `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT` | Quản lý transaction |
 
-**`RENAME`** chỉ sửa metadata nên nhanh, nhưng làm hỏng ngay code dùng tên cũ: đi theo expand/contract (mục 5.2).
+**`RENAME`** chỉ sửa metadata nên nhanh, nhưng làm hỏng ngay code dùng tên cũ: đi theo expand/contract (khối Expand/contract ở mục 4).
 
 DDL trong MySQL tự commit (không rollback được `ALTER TABLE`); PostgreSQL có transactional DDL.
 
-::::deep[Nhóm lệnh: chuẩn SQL, DQL và cú pháp RENAME]
 - SQL còn mạnh ở **chuẩn hoá** (ANSI/ISO SQL, học một lần dùng nhiều DBMS) và **dễ đọc**.
 - Nhiều tài liệu xếp `SELECT` vào **DML**, số khác tách thành **DQL**; quan trọng là `SELECT` chỉ đọc.
 - MySQL implicit commit transaction đang mở khi chạy DDL (`CREATE`, `ALTER`, `DROP`...). Transactional DDL của PostgreSQL rất tiện khi chạy migration.
@@ -273,9 +309,6 @@ RENAME TABLE student TO students;                      -- MySQL
 ALTER TABLE students RENAME TO learners;               -- cú pháp chung MySQL/PostgreSQL
 ALTER TABLE learners RENAME COLUMN full_name TO name;  -- MySQL 8+, PostgreSQL
 ```
-::::
-
-### 4.2. Tạo bảng và CRUD
 
 CRUD là `INSERT`, `SELECT`, `UPDATE`, `DELETE`; ràng buộc để DB tự chặn dữ liệu sai.
 
@@ -315,14 +348,12 @@ DROP TABLE product;   -- xoá cả cấu trúc lẫn dữ liệu
 MySQL client có `--safe-updates` để chặn; trong code luôn kiểm tra số dòng bị ảnh hưởng.
 :::
 
-::::deep[CHECK constraint và khi nào dùng DELETE, TRUNCATE, DROP]
 - Ràng buộc hay dùng: `NOT NULL`, `UNIQUE`, `CHECK`.
 - `DELETE` khi xoá có điều kiện hoặc cần rollback. `TRUNCATE` để dọn sạch bảng lớn (ví dụ bảng staging). `DROP` khi bỏ hẳn bảng.
 - `CHECK (price >= 0)` chỉ thực sự được kiểm tra từ **MySQL 8.0.16**. Bản cũ hơn parse rồi âm thầm bỏ qua, nên dữ liệu sai vẫn lọt vào.
 ::::
 
-### 4.3. Lọc, sắp xếp, tổng hợp
-
+::::deep[Lọc, sắp xếp, tổng hợp và bẫy NULL]
 Cái cần hiểu là NULL: logic ba giá trị, `WHERE` chỉ giữ dòng TRUE.
 
 ```sql
@@ -343,12 +374,10 @@ SELECT * FROM product ORDER BY price DESC, id ASC LIMIT 10;
 | `COUNT(col)`, `AVG(score)` | Bỏ dòng NULL; `COUNT(*)` đếm mọi dòng | Chọn đúng hàm |
 | `LIKE '%abc'` | Wildcard ở đầu không dùng được B+tree index | `LIKE 'abc%'` |
 | `LIMIT` không `ORDER BY` | Đổi execution plan là lệch trang | `ORDER BY` khoá duy nhất (thêm `id`) |
+::::
 
-## 5. Thay đổi schema khi bảng đã có dữ liệu
-
+::::deep[ALTER trên MySQL: INSTANT, INPLACE, COPY và metadata lock]
 **Ý chính:** trước khi chạy `ALTER` trên production, biết nó là INSTANT, INPLACE hay COPY; thay đổi không tương thích ngược thì làm expand/contract.
-
-### 5.1. MySQL thực hiện ALTER theo ba cách
 
 | Thuật toán | Làm gì | Ví dụ | Cho ghi? |
 | --- | --- | --- | --- |
@@ -372,9 +401,8 @@ ALTER TABLE orders MODIFY id BIGINT NOT NULL AUTO_INCREMENT;
 Kể cả `ALGORITHM=INSTANT` cũng cần **metadata lock (MDL) độc quyền**; transaction dài giữ MDL thì `ALTER` chờ, và **mọi câu mới** xếp hàng sau nó. Kiểm tra `information_schema.innodb_trx`, đặt `SET SESSION lock_wait_timeout = 5;`.
 :::
 
-::::deep[INSTANT theo phiên bản, metadata lock và PostgreSQL]
 - `INSTANT` thêm cột cuối bảng từ 8.0.12, mọi vị trí từ 8.0.29. `INPLACE` cũng dùng để bỏ cột trên bản chưa hỗ trợ INSTANT.
-- `INT` có dấu hết ở khoảng 2,1 tỉ; lúc gần hết, đổi kiểu là `COPY` trên đúng bảng lớn nhất hệ thống. Vì vậy bảng 3.2 khuyên `BIGINT` từ đầu.
+- `INT` có dấu hết ở khoảng 2,1 tỉ; lúc gần hết, đổi kiểu là `COPY` trên đúng bảng lớn nhất hệ thống. Vì vậy nên chọn `BIGINT` từ đầu.
 - Trong lúc `ALTER` chờ MDL, mọi câu SELECT/UPDATE mới trên bảng xếp hàng sau nó, ứng dụng trông như sập. `lock_wait_timeout` ngắn để `ALTER` bỏ cuộc sớm rồi thử lại.
 - MDL mà transaction dài giữ là dạng shared; không có `lock_wait_timeout` ngắn, `ALTER` giữ hàng đợi cả phút.
 - Transaction dài thường sinh ra ngoài ý muốn (method `@Transactional` gọi HTTP ở giữa, session bị bỏ quên không commit). Cách tìm bằng `innodb_trx`, `pg_stat_activity` và cách sửa: [Transaction gây hại](/posts/transaction-gay-hai-va-cach-tim).
@@ -382,8 +410,7 @@ Kể cả `ALGORITHM=INSTANT` cũng cần **metadata lock (MDL) độc quyền**
 - Tránh đổi schema (cột JSON, cột dự phòng), DDL online với pt-online-schema-change/gh-ost: [Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view).
 ::::
 
-### 5.2. Expand/contract: đổi schema mà không cần dừng hệ thống
-
+::::deep[Expand/contract và ba cách đổi schema bảng lớn]
 Rolling deploy chạy code cũ và mới song song, nên migration phải hợp cả hai. Đổi `fullname` thành `display_name` bằng `RENAME COLUMN` làm code cũ lỗi ngay; thay vào đó, mỗi bước một lần deploy:
 
 | Bước | Làm gì |
@@ -396,7 +423,6 @@ Rolling deploy chạy code cũ và mới song song, nên migration phải hợp 
 
 Migration có phiên bản qua Flyway hoặc Liquibase (`V7__add_display_name.sql`, chạy đúng một lần mỗi môi trường). Không dùng `ddl-auto=update` trên production ([bài ORM](/posts/orm-va-jpa)), đặt `ddl-auto=validate`.
 
-::::deep[So sánh ba cách đổi schema bảng lớn]
 :::tradeoff[Đổi schema bảng lớn: ALTER trực tiếp, công cụ online hay expand/contract]{level=senior}
 - **`ALTER` trực tiếp:** đơn giản nhất. Dùng khi thao tác là `INSTANT`/`INPLACE` không chặn ghi, hoặc bảng đủ nhỏ để thời gian khoá chấp nhận được.
 - **Công cụ online (gh-ost, pt-online-schema-change):** tạo bảng "bóng" với schema mới, chép dữ liệu dần, đồng bộ thay đổi mới (gh-ost đọc binlog, pt-osc dùng trigger), cuối cùng đổi tên nguyên tử. Không khoá ghi lâu, nhưng tốn gấp đôi dung lượng, chạy hàng giờ và thêm tải cho DB. Dùng cho thao tác `COPY` như đổi kiểu cột.
@@ -406,11 +432,76 @@ Migration có phiên bản qua Flyway hoặc Liquibase (`V7__add_display_name.sq
 Mỗi file migration được review như code. Trong Spring Boot, `ddl-auto=validate` cho Hibernate chỉ kiểm entity khớp bảng.
 ::::
 
-## Bài tập
+## 5. Làm việc với AI
+
+**Ý chính:** migration AI viết chạy tốt trên bảng rỗng ở máy dev; lỗi chỉ lộ ra khi bảng lớn: kiểu quá hẹp, NULL, khoá bảng lúc `ALTER`.
+
+**Giao cho AI:** migration Flyway nháp, dữ liệu mẫu có ca biên (NULL, emoji, số tiền lẻ), tra thuật toán `ALTER` theo phiên bản (rồi đối chiếu tài liệu).
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Id của bảng có thể lớn là `BIGINT`, kể cả mọi cột khoá ngoại trỏ vào nó.
+- [ ] Tiền là `DECIMAL`/`numeric`, không có `FLOAT`/`DOUBLE`.
+- [ ] Charset `utf8mb4`, không có `utf8`; cột token dùng `utf8mb4_bin`.
+- [ ] Mỗi cột cho phép NULL có lý do; query trên nó không dùng `<>`/`NOT IN` bỏ quên NULL.
+- [ ] `ALTER` trên bảng lớn ghi rõ `ALGORITHM`/`LOCK` và đặt `lock_wait_timeout` ngắn.
+- [ ] Đổi tên hay xoá cột theo expand/contract, không cùng lần deploy code mới.
+- [ ] PostgreSQL: id dùng `GENERATED ... AS IDENTITY`; index trên bảng lớn tạo bằng `CREATE INDEX CONCURRENTLY`.
+
+**Prompt mẫu:**
+
+```text
+Viết migration Flyway (MySQL 8.4) cho thay đổi dưới đây trên bảng orders
+(400 triệu dòng, 6 index, ghi 300 dòng/giây). Trước khi đưa code:
+1. Với mỗi cột mới: kiểu, NULL hay NOT NULL, giá trị lớn nhất sau 10 năm.
+2. Với mỗi ALTER: INSTANT, INPLACE hay COPY trên 8.4, có chặn ghi không, dẫn tài liệu.
+3. Nếu thay đổi không tương thích ngược, tách thành các bước expand/contract.
+4. Liệt kê query hiện có có thể đổi kết quả vì cột NULL mới.
+5. Kèm câu kiểm transaction dài trước khi chạy (information_schema.innodb_trx).
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** duyệt SQL và schema AI viết bằng câu hỏi "khi có NULL và 2 tỉ dòng thì sao".
+
+### Bài 1: Duyệt câu "khách chưa xác minh email"
+
+AI viết câu lấy danh sách gửi mail nhắc xác minh, mô tả "đơn giản, chạy đúng". Cột `email_verified TINYINT NULL` thêm hai năm trước; 18.000 tài khoản cũ là NULL. Mail chỉ tới 2.400 người thay vì 20.400. Tìm lỗi, nêu dữ liệu chứng minh, sửa.
+
+```sql
+SELECT id, email FROM account WHERE email_verified <> 1;
+```
+
+::::deep[Lời giải Bài 1]
+- **Lỗi:** với tài khoản cũ, `NULL <> 1` là UNKNOWN, và `WHERE` chỉ giữ dòng TRUE. 18.000 dòng rơi.
+- **Dữ liệu chứng minh:** ba dòng có `email_verified` lần lượt 1, 0, NULL. Mong đợi 2 dòng; kết quả thật 1.
+- **Sửa query:** `WHERE email_verified = 0 OR email_verified IS NULL`. Viết gọn trong MySQL: `WHERE NOT (email_verified <=> 1)` (`<=>` là so sánh an toàn với NULL); PostgreSQL: `WHERE email_verified IS DISTINCT FROM 1`.
+- **Sửa gốc:** NULL ở đây không mang nghĩa "chưa biết" mà là "chưa xác minh". Backfill thành 0 theo lô, rồi đổi cột thành `NOT NULL DEFAULT 0`. Từ đó mọi query `<>` đều đúng.
+::::
+
+### Bài 2: Chọn khoá chính cho bảng `orders`
+
+50 triệu dòng mỗi năm, 6 secondary index, mã đơn hiện trên URL. AI đưa: (A) `id BIGINT AUTO_INCREMENT`; (B) `id CHAR(36)` chứa UUID v4 "để không lộ số đơn". Chọn, nêu lý do và khi nào lựa chọn đổi.
+
+::::deep[Lời giải Bài 2]
+- **(B) đắt ở InnoDB:** PK là clustered index, mỗi secondary index chứa bản sao PK. `CHAR(36)` tốn ít nhất 36 byte cho mỗi bản sao (BIGINT chỉ 8 byte), nhân 6 index; UUID v4 ngẫu nhiên làm INSERT rơi khắp cây, gây page split.
+- **Chọn (A) làm PK**, thêm `public_id BINARY(16) UNIQUE` chứa UUID v7 cho URL (như mục 4): không lộ số đơn, PK vẫn 8 byte và tăng dần.
+- **Đổi lựa chọn** khi id phải sinh ở nhiều nơi trước khi tới database (nhiều service, client offline, gộp dữ liệu nhiều vùng). Khi đó dùng UUID v7 làm PK, lưu `BINARY(16)` trên MySQL hoặc `uuid` với `uuidv7()` trên PostgreSQL 18+.
+::::
+
+### Bài 3: Đọc một sự cố
+
+14:02 chạy `ALTER TABLE orders ADD COLUMN note VARCHAR(255) NULL, ALGORITHM=INSTANT;`. Tới 14:06, p99 API từ 80 ms lên 30 giây, connection pool cạn. `SHOW PROCESSLIST`: `ALTER` ở `Waiting for table metadata lock`, 212 câu khác chờ sau nó. `information_schema.innodb_trx` có một transaction mở từ 13:24, đang ngủ. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+
+::::deep[Lời giải Bài 3]
+- **Chẩn đoán:** INSTANT chỉ sửa metadata nhưng vẫn cần metadata lock độc quyền. Transaction mở từ 13:24 giữ MDL dạng shared trên `orders`, `ALTER` chờ, và mọi câu mới xếp hàng sau `ALTER`.
+- **15 phút:** `KILL` câu `ALTER` để hàng đợi chạy lại ngay; tìm phiên của transaction 13:24 qua `innodb_trx.trx_mysql_thread_id` rồi `KILL` nếu là phiên bị bỏ quên. Chạy lại `ALTER` với `SET SESSION lock_wait_timeout = 5;` và thử lại vài lần.
+- **Sửa gốc:** tìm nơi mở transaction dài (job báo cáo giữ transaction, method `@Transactional` gọi HTTP ở giữa; xem [Transaction gây hại](/posts/transaction-gay-hai-va-cach-tim)). Thêm vào pipeline migration bước kiểm `innodb_trx` và `lock_wait_timeout` ngắn mặc định.
+::::
+
+### Luyện tay: bảng điểm sinh viên
 
 Lời giải đã chạy trên MySQL 8.4.
-
-### Bài 1: Bảng điểm sinh viên
 
 **Đề:** tạo bảng sinh viên gồm mã (số nguyên, khoá chính), tên, ngày sinh, điểm toán, điểm tiếng Anh (số thập phân). Sau đó:
 
@@ -420,7 +511,7 @@ Lời giải đã chạy trên MySQL 8.4.
 - (d) xoá sinh viên có điểm toán dưới 5;
 - (e) sắp xếp theo điểm tiếng Anh giảm dần.
 
-::::deep[Lời giải Bài 1: SQL và các bẫy NULL trong kết quả]
+::::deep[Lời giải: SQL và các bẫy NULL trong kết quả]
 ```sql
 CREATE TABLE students (
   student_id    INT PRIMARY KEY,
@@ -454,8 +545,6 @@ SELECT * FROM students ORDER BY english_score DESC, student_id;
 - (e) thêm `student_id` làm tiêu chí phụ để thứ tự luôn xác định khi bằng điểm.
 ::::
 
-### Luyện thêm: các trang thực hành SQL
-
 Tự viết, chạy, rồi mới xem lời giải; nghĩ thêm "bảng 10 triệu dòng cần index gì".
 
 ::::deep[Bốn trang luyện SQL và mỗi trang hợp với việc gì]
@@ -467,12 +556,15 @@ Tự viết, chạy, rồi mới xem lời giải; nghĩ thêm "bảng 10 triệ
 
 ## Ghi nhớ
 
-- [ ] File không đủ vì thiếu transaction, ràng buộc và kiểm soát đồng thời.
+- [ ] File thiếu transaction, ràng buộc, kiểm soát đồng thời; MySQL là DBMS, `shop_db` là database.
 - [ ] Tiền `DECIMAL`, id `BIGINT`, chuỗi `utf8mb4`, thời điểm lưu UTC.
-- [ ] PK InnoDB ngắn, tăng dần: surrogate key, UUID v7/ULID thay vì UUID v4.
-- [ ] Đoán được `= NULL`, `NOT IN` có NULL, `AVG` và `COUNT(col)` trên cột có NULL.
+- [ ] PK InnoDB ngắn, tăng dần: surrogate key, UUID v7/ULID thay UUID v4; PostgreSQL dùng identity.
+- [ ] Đoán được `= NULL`, `<>` và `NOT IN` trên cột có NULL, `AVG` và `COUNT(col)` bỏ NULL.
 - [ ] Ghi rõ `ALGORITHM`; kiểm tra transaction dài và đặt `lock_wait_timeout` trước khi `ALTER`.
 - [ ] Đổi tên hay tách cột khi rolling deploy: expand/contract, migration qua Flyway/Liquibase.
+- [ ] Duyệt migration AI viết theo checklist mục 5.
+
+Tham khảo (kiểm tháng 11/2026): [PostgreSQL: phiên bản](https://www.postgresql.org/support/versioning/), [PostgreSQL: identity column](https://www.postgresql.org/docs/current/ddl-identity-columns.html), [PostgreSQL: hàm UUID](https://www.postgresql.org/docs/current/functions-uuid.html), [MySQL: LTS và Innovation](https://dev.mysql.com/doc/refman/9.7/en/mysql-releases.html).
 
 ## Từ vựng tiếng Anh
 
@@ -489,3 +581,4 @@ Tự viết, chạy, rồi mới xem lời giải; nghĩ thêm "bảng 10 triệ
 | migration | /maɪˈɡreɪʃn/ | thay đổi schema có phiên bản | "Every schema change goes through a versioned Flyway migration." |
 | backfill | /ˈbækfɪl/ | điền dữ liệu cũ vào cột mới | "We backfilled the new column in batches of five thousand rows." |
 | backward compatible | /ˈbækwəd kəmˈpætəbl/ | tương thích ngược | "The migration has to be backward compatible, because old and new code run side by side during a rolling deploy." |
+
