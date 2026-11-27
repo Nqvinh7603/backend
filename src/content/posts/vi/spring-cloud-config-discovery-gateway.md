@@ -1,6 +1,6 @@
 ---
-title: "Spring Cloud cho microservices: Config, Eureka, LoadBalancer, Gateway và circuit breaker"
-description: "Các dự án Spring Cloud ở mức phỏng vấn, lab chạy thật trên Spring Cloud 2025.1 / Boot 4.0.5: Config Server và refresh, Eureka với heartbeat và self-preservation, client-side load balancing, Gateway (route, predicate, filter, retry), circuit breaker, và khi nào Kubernetes thay được Spring Cloud."
+title: "Service discovery, cấu hình tập trung và gateway: nền tảng lo hay thư viện lo (Spring Cloud)"
+description: "Vì sao không viết cứng host:port và cấu hình cho từng instance; bốn việc mọi hệ nhiều service phải giải (discovery, cấu hình chung, cửa vào, chịu lỗi) và chọn để Kubernetes/mesh lo hay để thư viện trong app lo. Spring Cloud (Config, Eureka, LoadBalancer, Gateway, CircuitBreaker) với lab chạy thật; cách duyệt cấu hình AI viết."
 date: 2026-11-19
 area: spring
 level: senior
@@ -9,36 +9,27 @@ series: backend-advanced
 tags: [spring-cloud, eureka, api-gateway, config-server, service-discovery]
 ---
 
-Các mảnh Spring Cloud hay bị hỏi trong phỏng vấn backend Java, và chúng hỏng thế nào khi chạy thật: vì sao instance đã chết vẫn nhận request, khi nào bỏ Eureka để dùng Kubernetes. Có nên tách microservices: [ranh giới service](/posts/microservices-ranh-gioi-service); timeout, retry, circuit breaker: [bài riêng](/posts/timeout-retry-va-circuit-breaker).
-
 :::summary
-- Spring Cloud là **bộ dự án** trên Boot: Config, Eureka, LoadBalancer, Gateway, CircuitBreaker; release train 2025.1 đi với Boot 4.0.
-- Eureka là **danh bạ**, không chuyển request; ưu tiên sẵn sàng hơn chính xác (AP), dữ liệu cũ hàng chục giây.
-- Lab: `kill -9` một instance, 200 giây có **98/194** request lỗi vì Eureka vào **self-preservation**.
-- Thêm `Retry=2` ở gateway: **40/40** thành công dù instance chết vẫn trong registry.
-- Gateway chỉ làm việc chung (route, xác thực, rate limit); bản WebFlux không được gọi code chặn.
-- Trên Kubernetes, DNS + Service + ConfigMap thường thay Eureka và Config Server; Gateway, circuit breaker vẫn hữu ích.
-
-**Hình dung:** Eureka là danh bạ in lại mỗi 30 giây; LoadBalancer chọn số trong danh bạ; Gateway là lễ tân. Danh bạ có thể còn số người đã nghỉ việc, nên người gọi phải biết gọi số khác khi không ai nhấc máy.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
 flowchart LR
-  C[Client] --> GW[Gateway: route, filter, retry]
-  GW --> LB[LoadBalancer cache]
-  LB -. lấy danh sách .-> EU[Eureka registry]
-  LB --> O1[order :18091]
-  LB --> O2[order :18092 đã chết?]
-  O1 -. heartbeat 30s .-> EU
-  CFG[Config Server + Git] -. cấu hình lúc khởi động .-> O1
-  GW -. cấu hình .-> CFG
+  A["Gọi service theo tên"] --> P["Nền tảng lo: K8s DNS, ConfigMap, mesh"]
+  A --> L["Thư viện lo: Eureka, Config Server, Resilience4j"]
+  P --> R["Bên gọi vẫn cần timeout + retry"]
+  L --> R
 ```
+
+- Hệ nhiều service luôn phải giải bốn việc: tìm instance sống, cấu hình chung, một cửa vào, chịu lỗi khi service khác chết.
+- Mỗi việc có hai chỗ đặt: **nền tảng** (Kubernetes, Consul, Envoy) hoặc **thư viện** trong app (Spring Cloud).
+- Danh bạ service luôn trễ so với thực tế: lab `kill -9` một instance, **98/194** request lỗi trong 200 giây.
+- Vì vậy bên gọi luôn cần timeout và retry; `Retry=2` ở gateway đưa lab về **40/40** thành công.
+- Đã chạy Kubernetes thì thường bỏ Eureka và Config Server, vẫn giữ gateway và circuit breaker.
+
+**Đọc tiếp nếu:** bạn đang chọn giữa Eureka và Kubernetes Service, hoặc sắp duyệt cấu hình gateway, retry do AI viết.
+:::
 
 ::::sheet
 ### Spring Cloud là gì
-Tách thành nhiều service làm phát sinh việc monolith không cần. Mỗi việc là một dự án Spring Cloud, đi theo **release train** (2025.1 với Boot 4.0).
+Tách thành nhiều service làm phát sinh việc monolith không cần. Mỗi việc là một dự án Spring Cloud, đi theo **release train** (2025.1 với Boot 4.0/4.1, 2026.0 với Boot 4.2).
 
 | Bài toán | Spring Cloud | Trên Kubernetes |
 | --- | --- | --- |
@@ -105,9 +96,87 @@ Spring Cloud đặt logic hạ tầng **trong** app Java; Kubernetes đặt nó 
 - Tin rằng Eureka biết instance trả 500 là đã hỏng.
 ::::
 
-## 1. Spring Cloud giải quyết gì
+## 1. Vấn đề thật
 
-**Ý chính:** tách service làm phát sinh việc monolith không cần; mỗi việc là một dự án Spring Cloud.
+`payment-service` gọi 6 instance `order-service` qua danh sách `host:port` viết cứng. Autoscale thêm 2 instance thì chúng không nhận request nào; một instance chết vẫn nhận 1/6 lượt gọi. Đổi timeout phải sửa 6 file, sót một file là một instance chạy cấu hình khác.
+
+## 2. Vì sao địa chỉ và cấu hình không viết cứng được
+
+**Ý chính:** trong hệ nhiều service, địa chỉ và cấu hình đổi liên tục; phải có một nguồn sự thật chung và bên gọi phải chịu được việc nguồn đó trễ.
+
+```mermaid
+flowchart LR
+  P["payment-service"] -->|"hỏi tên order-service"| D["Discovery: tên → instance sống"]
+  P --> O1["order #1"]
+  P -.->|"đã chết, danh bạ chưa biết"| O2["order #2"]
+  C["Nguồn cấu hình chung"] -.-> P
+  C -.-> O1
+```
+
+Bốn việc này có ở mọi stack, không riêng Java:
+
+| Việc | Vì sao cần | Nền tảng làm | Thư viện làm |
+| --- | --- | --- | --- |
+| **Service discovery** (tìm instance) | IP đổi khi scale, restart | Kubernetes Service + DNS, Consul DNS | Eureka, client Consul |
+| **Cấu hình tập trung** | 6 instance phải cùng một giá trị | ConfigMap, Secret, Consul KV | Config Server |
+| **Gateway** (cửa vào chung) | xác thực, rate limit, route ở một chỗ | Ingress, Gateway API, Envoy | Spring Cloud Gateway |
+| **Chịu lỗi** | service chết không kéo cả hệ | service mesh (Envoy, Istio, Linkerd) | Resilience4j |
+
+Điểm chung: danh bạ nào cũng cũ đi vài giây tới vài chục giây. Instance crash không kịp báo; nó chỉ biến mất khỏi danh sách sau một chu kỳ kiểm tra.
+
+## 3. Mô hình tư duy
+
+**Ý chính:** đặt logic hạ tầng ở một chỗ duy nhất; ưu tiên nền tảng khi có, dùng thư viện khi cần biết từng instance hoặc khi không có nền tảng.
+
+| Chọn | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| Nền tảng (K8s Service, ConfigMap, mesh) | đã chạy Kubernetes, nhiều ngôn ngữ | chạy VM, không ai vận hành mesh |
+| Thư viện (Eureka, Config Server) | VM hoặc bare metal, toàn Java | đã có Kubernetes: thành hai hệ discovery |
+| Gateway trong app (Spring Cloud Gateway) | route, filter theo logic Java | chỉ cần TLS và route theo path: Ingress đủ |
+| Circuit breaker trong app | cần fallback theo nghiệp vụ | mesh đã ngắt mạch, không cần fallback riêng |
+
+Ba quy tắc:
+
+- Một việc, một hệ. Đừng chạy Eureka song song với Kubernetes Service.
+- Discovery không thay timeout và retry: danh bạ luôn trễ.
+- Cấu hình đổi lúc chạy là thay đổi production: phải review, có canary.
+
+## 4. Trong Java
+
+**Ý chính:** Spring Cloud là bộ thư viện trên Boot cho đủ bốn việc; vài dòng cấu hình là service gọi nhau theo tên.
+
+```properties
+# order-service: lấy cấu hình lúc khởi động, đăng ký vào Eureka
+spring.application.name=order-service
+spring.config.import=optional:configserver:http://config:8888
+eureka.client.service-url.defaultZone=http://localhost:18761/eureka
+
+# gateway: route theo tên service, retry khi instance chết
+spring.cloud.gateway.server.webflux.routes[0].id=orders
+spring.cloud.gateway.server.webflux.routes[0].uri=lb://order-service
+spring.cloud.gateway.server.webflux.routes[0].predicates[0]=Path=/api/orders/**
+spring.cloud.gateway.server.webflux.routes[0].filters[0]=StripPrefix=1
+spring.cloud.gateway.server.webflux.routes[0].filters[1]=Retry=2
+```
+
+Ngôn ngữ khác: Go và Node.js thường dựa vào DNS của Kubernetes hoặc client Consul; .NET có Steeltoe (client Eureka, Config Server) và YARP làm gateway.
+
+::::deep[Bản đồ dự án Spring Cloud và các dự án Netflix cũ]
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  C[Client] --> GW[Gateway: route, filter, retry]
+  GW --> LB[LoadBalancer cache]
+  LB -. lấy danh sách .-> EU[Eureka registry]
+  LB --> O1[order :18091]
+  LB --> O2[order :18092 đã chết?]
+  O1 -. heartbeat 30s .-> EU
+  CFG[Config Server + Git] -. cấu hình lúc khởi động .-> O1
+  GW -. cấu hình .-> CFG
+```
+
+**Hình dung:** Eureka là danh bạ in lại mỗi 30 giây; LoadBalancer chọn số trong danh bạ; Gateway là lễ tân. Danh bạ có thể còn số người đã nghỉ việc, nên người gọi phải biết gọi số khác khi không ai nhấc máy.
 
 | Bài toán | Dự án Spring Cloud | Trên Kubernetes thường dùng |
 | --- | --- | --- |
@@ -116,26 +185,18 @@ Spring Cloud đặt logic hạ tầng **trong** app Java; Kubernetes đặt nó 
 | Chia tải giữa instance | Spring Cloud LoadBalancer (phía client) | kube-proxy / Service (phía server) |
 | Cửa vào, định tuyến, xác thực | Spring Cloud Gateway | Ingress, Gateway API, hoặc vẫn Spring Cloud Gateway |
 | Chịu lỗi | Spring Cloud CircuitBreaker + Resilience4j | Như nhau, hoặc service mesh |
-
-Spring Cloud ra theo **release train** (2025.0, 2025.1), mỗi train khớp một dòng Boot; lệch train là nguồn `ClassNotFoundException` phổ biến nhất.
-
-::::deep[Gọi service, tracing và các dự án Netflix cũ]
-| Bài toán | Dự án Spring Cloud | Trên Kubernetes thường dùng |
-| --- | --- | --- |
 | Gọi service khác | OpenFeign, HTTP interface client | Như nhau |
 | Tracing | Micrometer Tracing (Sleuth đã ngừng ở Boot 3) | OpenTelemetry |
 
+- Spring Cloud ra theo **release train**, mỗi train khớp một dòng Boot: 2025.0 (Boot 3.5), 2025.1 "Oakwood" (Boot 4.0/4.1), 2026.0 "Paddington" (Boot 4.2, GA 11/2026). Lệch train là nguồn `ClassNotFoundException` phổ biến nhất.
 - Lab trong bài dùng `spring-cloud-dependencies` 2025.1.0 với Boot 4.0.5.
-- Dự án Netflix cũ đã ngừng: Ribbon (thay bằng LoadBalancer), Hystrix (thay bằng Resilience4j), Zuul 1 (thay bằng Gateway). Chỉ Eureka còn được duy trì.
+- Dự án Netflix cũ đã ngừng: Ribbon (thay bằng LoadBalancer), Hystrix (thay bằng Resilience4j), Zuul 1 (thay bằng Gateway). Chỉ Eureka còn được duy trì (Spring Cloud Netflix vẫn có trong train 2026.0).
 ::::
 
-## 2. Config Server: cấu hình tập trung và refresh
-
-**Ý chính:** Config Server phục vụ cấu hình từ Git theo `{application}/{profile}`; service lấy **lúc khởi động**, đổi lúc chạy cần refresh có chủ đích.
+::::deep[Config Server: cấu hình tập trung và refresh]
+Config Server phục vụ cấu hình từ Git theo `{application}/{profile}`; service lấy **lúc khởi động**, đổi lúc chạy cần refresh có chủ đích.
 
 ```properties
-# service order
-spring.application.name=order-service
 spring.config.import=optional:configserver:http://config:8888
 spring.cloud.config.fail-fast=true        # không có optional: thì không lấy được cấu hình là không khởi động
 spring.cloud.config.retry.max-attempts=6
@@ -152,17 +213,16 @@ spring.cloud.config.retry.max-attempts=6
 Config Server (hoặc Git phía sau) sập đúng lúc deploy hay autoscale thì instance mới không lên được. Chạy nhiều bản, có retry và `fail-fast`, cache repo Git cục bộ (`spring.cloud.config.server.git.basedir`).
 :::
 
-::::deep[Refresh, bootstrap cũ và review cấu hình]
 - Muốn giữ `bootstrap.yml` kiểu cũ thì thêm `spring-cloud-starter-bootstrap`.
 - Config Server đọc được từ Git, Vault hoặc JDBC.
 - Spring Cloud Bus phát lệnh refresh qua Kafka/RabbitMQ. Không phải mọi thứ refresh được: DataSource, port, pool thread thường cần restart.
 - Khi Config Server sập, instance cũ vẫn chạy bình thường; cân nhắc `optional:` cho cấu hình không bắt buộc.
 - Cấu hình đổi phải qua review như code: một commit sai lan ra mọi service trong một lần refresh.
+- Phía nền tảng: ConfigMap gắn dạng volume được kubelet cập nhật sau một khoảng trễ; gắn dạng biến môi trường thì phải restart pod mới thấy giá trị mới.
 ::::
 
-## 3. Eureka: đăng ký, heartbeat và dữ liệu cũ
-
-**Ý chính:** service tự đăng ký và gửi heartbeat; bên gọi cache danh sách, nên mọi tầng đều trễ so với thực tế.
+::::deep[Eureka: đăng ký, heartbeat, self-preservation và lab]
+Service tự đăng ký và gửi heartbeat; bên gọi cache danh sách, nên mọi tầng đều trễ so với thực tế.
 
 | Thông số mặc định | Ý nghĩa |
 | --- | --- |
@@ -172,7 +232,16 @@ Config Server (hoặc Git phía sau) sập đúng lúc deploy hay autoscale thì
 | Client tải registry 30 s | `eureka.client.registry-fetch-interval-seconds` |
 | Cache của LoadBalancer 35 s | `spring.cloud.loadbalancer.cache.ttl` |
 
-Lab: Eureka, hai `order-service` cổng 18091 và 18092, một gateway. `kill -9` instance 18092 rồi gọi gateway mỗi giây trong 200 giây:
+Lab: Eureka, hai `order-service` cổng 18091 và 18092, một gateway. Sau khi cả hai đã đăng ký, gateway còn mất khoảng **30 giây** mới định tuyến được request đầu tiên, rồi chia đều:
+
+```text
+order 1 from :18091
+order 2 from :18092
+order 3 from :18091
+order 4 from :18092
+```
+
+`kill -9` instance 18092 rồi gọi gateway mỗi giây trong 200 giây:
 
 ```text
 ok=96 fail=98 last_failure_at=199s
@@ -187,25 +256,14 @@ Một nửa request lỗi hơn ba phút; Eureka **không bao giờ** xoá instan
 Heartbeat dưới ngưỡng (mặc định 85%) thì Eureka đoán **mạng** hỏng, ngừng xoá instance để không làm trống danh bạ (AP). Cụm hai instance mất một là còn 50%, nên bật ngay. Cách đúng là bên gọi có timeout + retry sang instance khác.
 :::
 
-::::deep[Lab khởi động, tắt êm và healthcheck]
-Sau khi cả hai đã đăng ký, gateway còn mất khoảng **30 giây** mới định tuyến được request đầu tiên, rồi chia đều:
-
-```text
-order 1 from :18091
-order 2 from :18092
-order 3 from :18091
-order 4 from :18092
-```
-
 - `kill -9` mô phỏng crash: instance không kịp huỷ đăng ký.
 - Có thể chỉnh `eureka.server.enable-self-preservation` và `renewal-percent-threshold`, nhưng không thay được timeout + retry phía bên gọi.
 - **Tắt êm** (`SIGTERM`): Eureka client huỷ đăng ký trước khi tắt, chỉ còn độ trễ cache phía bên gọi (vài chục giây).
 - Eureka không kiểm sức khỏe thật mặc định: instance còn heartbeat nhưng trả 500 vẫn là `UP`. Bật `eureka.client.healthcheck.enabled=true` để gửi trạng thái từ Actuator.
 ::::
 
-## 4. Client-side load balancing và gọi service
-
-**Ý chính:** **bên gọi** tự chọn instance từ danh sách cache (mặc định round robin); client HTTP chỉ hiểu tên service khi có `@LoadBalanced`.
+::::deep[Client-side load balancing và gọi service]
+**Bên gọi** tự chọn instance từ danh sách cache (mặc định round robin); client HTTP chỉ hiểu tên service khi có `@LoadBalanced`.
 
 ```java
 @Bean
@@ -217,7 +275,7 @@ String order = lbRestClient.build()
     .retrieve().body(String.class);
 ```
 
-Thiếu `@LoadBalanced` thì `http://order-service` bị tra DNS như host thường và lỗi `UnknownHostException`. Trong gateway, `uri: lb://order-service` làm việc tương tự.
+Thiếu `@LoadBalanced` thì `http://order-service` bị tra DNS như host thường và lỗi `UnknownHostException` (hay gặp khi copy code `RestTemplate` cũ). Trong gateway, `uri: lb://order-service` làm việc tương tự.
 
 :::tradeoff[Client-side load balancing (Eureka + LoadBalancer) hay server-side (Kubernetes Service)]{level=senior}
 | | Client-side | Server-side (Service/kube-proxy, mesh) |
@@ -228,24 +286,13 @@ Thiếu `@LoadBalanced` thì `http://order-service` bị tra DNS như host thư�
 Đã chạy Kubernetes thì thường bỏ Eureka, giữ Gateway và circuit breaker.
 :::
 
-::::deep[OpenFeign, HTTP interface và retry LoadBalancer]
-- Lỗi `UnknownHostException` hay gặp khi copy code `RestTemplate` cũ.
-- **OpenFeign** (interface có `@FeignClient`) đang ở chế độ bảo trì; Spring Framework 6+ có HTTP interface client (`@HttpExchange`), nên dùng cho code mới.
-- Retry sang instance khác: `spring.cloud.loadbalancer.retry.enabled=true` (cần Spring Retry) hoặc retry ở gateway như mục 5.
+- **OpenFeign** (interface có `@FeignClient`) được coi là feature-complete, chỉ nhận sửa lỗi; Spring Framework 6+ có HTTP interface client (`@HttpExchange`), nên dùng cho code mới.
+- Retry sang instance khác: `spring.cloud.loadbalancer.retry.enabled=true` (cần Spring Retry) hoặc retry ở gateway.
 - Server-side ít phải cấu hình hơn; chuyển lên Kubernetes thì dùng tên Service thay Eureka.
 ::::
 
-## 5. Spring Cloud Gateway: route, predicate, filter
-
-**Ý chính:** **predicate** chọn **route**, chuỗi **filter** xử lý request, rồi chuyển tới đích; có bản WebFlux và Server MVC (chạy được trên virtual thread).
-
-```properties
-spring.cloud.gateway.server.webflux.routes[0].id=orders
-spring.cloud.gateway.server.webflux.routes[0].uri=lb://order-service
-spring.cloud.gateway.server.webflux.routes[0].predicates[0]=Path=/api/orders/**
-spring.cloud.gateway.server.webflux.routes[0].filters[0]=StripPrefix=1
-spring.cloud.gateway.server.webflux.routes[0].filters[1]=Retry=2
-```
+::::deep[Spring Cloud Gateway: route, predicate, filter]
+**Predicate** chọn **route**, chuỗi **filter** xử lý request, rồi chuyển tới đích; có bản WebFlux và Server MVC (chạy được trên virtual thread).
 
 Chạy lại lab với `Retry=2`, instance chết **vẫn** trong registry:
 
@@ -261,6 +308,9 @@ Mỗi lần thử đi lại qua load balancer nên round robin chọn instance c
 | `StripPrefix`, `RewritePath`, `PrefixPath` | Đổi đường dẫn trước khi chuyển |
 | `RequestRateLimiter` + Redis | Giới hạn theo user/IP ([rate limiting](/posts/rate-limiting-thuat-toan-va-redis)) |
 | `Retry` | Thử lại lỗi tạm thời, chỉ request idempotent |
+| `AddRequestHeader`, `RemoveRequestHeader` | Thêm request id, xoá header nội bộ |
+| `TokenRelay` | Chuyển access token OAuth2 của người dùng xuống service |
+| `CircuitBreaker` + fallback URI | Ngắt mạch khi service đích lỗi liên tục |
 
 :::pitfall[Gọi code chặn trong gateway WebFlux]{level=senior}
 Gateway WebFlux chạy trên vài thread event loop; filter gọi JDBC, `RestTemplate` hay `Thread.sleep` là vài request đủ làm đứng cả gateway. Dùng API reactive (`WebClient`, Redis reactive) hoặc chuyển sang Gateway Server MVC.
@@ -270,23 +320,16 @@ Gateway WebFlux chạy trên vài thread event loop; filter gọi JDBC, `RestTem
 `POST /payments` có thể đã trừ tiền rồi mới mất kết nối; gửi lại là trừ hai lần. Chỉ retry GET hoặc endpoint có idempotency key ([idempotency](/posts/idempotency-trong-he-thong-phan-tan)), không retry ở nhiều tầng.
 :::
 
-::::deep[Prefix cấu hình, filter khác và Retry]
-| Filter | Dùng để |
-| --- | --- |
-| `AddRequestHeader`, `RemoveRequestHeader` | Thêm request id, xoá header nội bộ |
-| `TokenRelay` | Chuyển access token OAuth2 của người dùng xuống service |
-| `CircuitBreaker` + fallback URI | Ngắt mạch khi service đích lỗi liên tục |
-
-- Prefix đổi sang `spring.cloud.gateway.server.webflux.*` từ Spring Cloud 2025.0 (trước đó `spring.cloud.gateway.*`); bài viết cũ dùng prefix cũ.
+- Prefix đổi sang `spring.cloud.gateway.server.webflux.*` (bản Server MVC: `spring.cloud.gateway.server.webmvc.*`) từ Spring Cloud 2025.0 (trước đó `spring.cloud.gateway.*`); bài viết cũ dùng prefix cũ.
+- Starter cũng đổi tên: `spring-cloud-starter-gateway-server-webflux` và `spring-cloud-starter-gateway-server-webmvc`; train 2025.1 đã gỡ các artifact cũ bị deprecate.
 - WebFlux là bản mặc định lâu nay (non-blocking); Server MVC là bản servlet.
 - Filter `Retry` mặc định thử lại khi lỗi I/O (ví dụ connection refused) hoặc 5xx với method GET.
 - Số thread event loop khoảng bằng số core; code chặn làm đứng cả route không liên quan.
 - Đừng đặt nghiệp vụ hay gộp dữ liệu phức tạp vào gateway: nó là chỗ hỏng chung của mọi request.
 ::::
 
-## 6. Circuit breaker trong Spring Cloud
-
-**Ý chính:** `CircuitBreakerFactory` là lớp trừu tượng, thường cài bằng Resilience4j; mạch mở thì trả fallback ngay, không chờ timeout.
+::::deep[Circuit breaker trong Spring Cloud]
+`CircuitBreakerFactory` là lớp trừu tượng, thường cài bằng Resilience4j; mạch mở thì trả fallback ngay, không chờ timeout.
 
 ```java
 String order = cbFactory.create("order-service").run(
@@ -294,35 +337,93 @@ String order = cbFactory.create("order-service").run(
     ex -> "order temporarily unavailable");
 ```
 
-Trong gateway: filter `CircuitBreaker=name=orders,fallbackUri=forward:/fallback/orders`.
-
-::::deep[Annotation Resilience4j và cấu hình ngưỡng]
+- Trong gateway: filter `CircuitBreaker=name=orders,fallbackUri=forward:/fallback/orders`.
 - Annotation `@CircuitBreaker(name = ..., fallbackMethod = ...)` là của Resilience4j trực tiếp, dựa trên proxy nên dính bẫy self-invocation ([Spring AOP](/posts/spring-aop-proxy-advice-va-bean-post-processor)).
 - Thứ tự lớp bọc, ngưỡng, bulkhead và fallback: [timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
 ::::
 
-## 7. Khi nào dùng Spring Cloud, khi nào để Kubernetes lo
-
-**Ý chính:** Spring Cloud đặt logic hạ tầng **trong** app Java, Kubernetes đặt **ngoài**; đừng chạy hai hệ discovery song song.
-
+::::deep[Khi nào dùng Spring Cloud, khi nào để Kubernetes lo]
 | Tình huống | Gợi ý |
 | --- | --- |
 | Chạy VM/bare metal, toàn Java | Eureka + Config Server + Gateway hợp lý |
 | Chạy Kubernetes | Bỏ Eureka (dùng Service DNS), cấu hình bằng ConfigMap/Secret; giữ Gateway nếu cần route theo logic Java, giữ Resilience4j |
 | Nhiều ngôn ngữ | Ưu tiên giải pháp ngoài app (Ingress, mesh, OpenTelemetry) |
-| Team nhỏ, ít service | Modular monolith trước; Spring Cloud là chi phí vận hành thêm |
+| Team nhỏ, ít service | Modular monolith trước ([ranh giới service](/posts/microservices-ranh-gioi-service)); Spring Cloud là chi phí vận hành thêm |
 
-::::deep[Spring Cloud Kubernetes]
 Spring Cloud Kubernetes đọc ConfigMap như Config Server và dùng API Kubernetes làm discovery, nếu muốn giữ code Spring Cloud khi chuyển lên cluster.
 ::::
 
-## Bài tập
+## 5. Làm việc với AI
 
-### Bài 1: Instance chết vẫn nhận request
+**Ý chính:** AI viết cấu hình Spring Cloud rất nhanh nhưng hay chép prefix cũ và bật retry cho mọi thứ; phần bạn phải kiểm là phiên bản, retry và chỗ đặt logic.
 
-Dựng lab: Eureka, hai instance `order-service`, một gateway route `lb://order-service`. `kill -9` một instance, gọi gateway liên tục. Giải thích vì sao lỗi kéo dài, và sửa để người dùng không thấy lỗi mà không cần chờ Eureka.
+**Giao cho AI:** sinh khung route gateway, chuyển cấu hình từ prefix cũ sang mới, viết script gọi liên tục để đo lỗi khi `kill -9` một instance, tóm tắt log Eureka.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Phiên bản train khớp dòng Boot (2025.1 cho Boot 4.0/4.1, 2026.0 cho Boot 4.2).
+- [ ] Prefix là `spring.cloud.gateway.server.webflux.*` hoặc `.webmvc.*`, không phải `spring.cloud.gateway.routes`.
+- [ ] `Retry` chỉ cho GET hoặc endpoint có idempotency key, và chỉ ở một tầng.
+- [ ] Gateway có timeout kết nối và phản hồi, để lần thử đầu thất bại nhanh.
+- [ ] Filter trong gateway WebFlux không gọi JDBC, `RestTemplate`, `block()`.
+- [ ] Không chạy Eureka khi đã có Kubernetes Service, trừ khi có lý do ghi rõ.
+- [ ] Không có secret dạng rõ trong repo cấu hình.
+
+**Prompt mẫu:**
+
+```text
+Hệ thống: 8 service Spring Boot 4.2 trên Kubernetes, gateway là Spring Cloud Gateway.
+1. Liệt kê phần nào nên để Kubernetes lo (discovery, cấu hình) và phần nào giữ trong app.
+2. Viết route cho order-service với prefix spring.cloud.gateway.server.webflux.
+3. Retry chỉ cho GET, có connect-timeout và response-timeout; giải thích từng con số.
+4. Nêu cách kiểm: kill một pod, gọi liên tục 200 giây, đếm lỗi.
+Ghi rõ phiên bản Spring Cloud bạn giả định.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện phán đoán: duyệt cấu hình AI viết, chọn thiết kế, đọc sự cố.
+
+### Bài 1: Duyệt cấu hình gateway AI viết
+
+AI sinh cấu hình dưới đây, kèm mô tả "chịu lỗi tốt: retry mọi request 3 lần, kiểm quota trong filter". Tìm hai lỗi và sửa.
+
+```properties
+spring.cloud.gateway.routes[0].id=payments
+spring.cloud.gateway.routes[0].uri=lb://payment-service
+spring.cloud.gateway.routes[0].predicates[0]=Path=/api/payments/**
+spring.cloud.gateway.routes[0].filters[0].name=Retry
+spring.cloud.gateway.routes[0].filters[0].args.retries=3
+spring.cloud.gateway.routes[0].filters[0].args.methods=GET,POST
+# QuotaFilter (WebFlux): quotaRepository.findByUser(user) gọi JDBC
+```
 
 ::::deep[Lời giải Bài 1]
+- Retry `POST /api/payments`: request có thể đã trừ tiền rồi mới mất kết nối; gửi lại là trừ hai lần. Chỉ retry GET, hoặc buộc client gửi idempotency key và service kiểm key.
+- `QuotaFilter` gọi JDBC trên event loop: vài request chậm là chiếm hết thread `reactor-http-nio-*`, mọi route đứng. Dùng Redis reactive (`RequestRateLimiter`) hoặc chuyển sang Gateway Server MVC.
+- Lỗi phụ: prefix `spring.cloud.gateway.routes` là prefix cũ; từ 2025.0 dùng `spring.cloud.gateway.server.webflux.routes`.
+- Test chứng minh: gọi `POST` với service đích cố tình đóng kết nối sau khi ghi DB, đếm số bản ghi; thread dump gateway khi bắn tải vào route có `QuotaFilter`.
+::::
+
+### Bài 2: Chọn cách quản lý cấu hình cho 12 service, 3 môi trường
+
+Hệ thống có 12 service, môi trường dev/staging/prod, chạy trên VM. Yêu cầu: không để secret trong Git, đổi feature flag không cần restart, một commit cấu hình sai không được làm sập cả prod cùng lúc. AI đưa hai phương án: **Spring Cloud Config + Git + Vault** và **file `.env` trên từng VM do Ansible đẩy**. Chọn và nêu điều gì làm lựa chọn đổi khi chuyển lên Kubernetes.
+
+::::deep[Lời giải Bài 2]
+Trên VM chọn Config Server: một nguồn có review, refresh không restart, canary được. File `.env` đẩy bằng Ansible không refresh được lúc chạy và dễ lệch giữa các VM. Lên Kubernetes thì chuyển sang ConfigMap/Secret (kèm External Secrets), hoặc Spring Cloud Kubernetes nếu muốn giữ code.
+
+- **Repo**: một repo cấu hình riêng (không chung repo code), cấu trúc `application.yml` (chung mọi service), `{service}.yml`, `{service}-{profile}.yml`. Nhánh hoặc label theo môi trường (`spring.cloud.config.label=prod`), merge vào nhánh prod phải qua review.
+- **Secret**: không nằm trong Git. Dùng Vault backend của Config Server (composite: Git cho cấu hình thường, Vault cho secret), hoặc secret manager của cloud. Nếu buộc dùng `{cipher}`, khoá giải mã chỉ nằm ở Config Server.
+- **Feature flag**: đặt trong `@ConfigurationProperties` + refresh. Webhook của Git gọi `/monitor` của Config Server, Spring Cloud Bus phát sự kiện refresh. Feature flag thay đổi nhiều thì nên dùng hệ chuyên (Unleash, LaunchDarkly) thay vì Config Server.
+- **Không sập cùng lúc**: refresh theo đợt (bus cho phép chỉ định `destination` theo service/instance), canary trên một instance trước; có validate cấu hình (`@Validated` trên properties) để giá trị sai làm refresh thất bại thay vì chạy với giá trị hỏng.
+- **Sẵn sàng**: Config Server chạy ít nhất 2 bản sau load balancer, client có `fail-fast` + retry, Config Server giữ bản clone Git cục bộ để Git sập vẫn phục vụ được.
+::::
+
+### Bài 3: Đọc sự cố instance chết vẫn nhận request
+
+Eureka, hai instance `order-service`, một gateway route `lb://order-service`. Một instance bị `kill -9`. Gọi gateway mỗi giây trong 200 giây: `ok=96 fail=98`, registry vẫn có cả hai instance, giao diện Eureka báo EMERGENCY. Chẩn đoán, việc làm ngay, và sửa để người dùng không thấy lỗi mà không cần chờ Eureka.
+
+::::deep[Lời giải Bài 3: lab đầy đủ]
 Ba ứng dụng Boot 4.0.5 + Spring Cloud 2025.1.0:
 
 ```java
@@ -344,14 +445,8 @@ public class GatewayApp { public static void main(String[] a) { SpringApplicatio
 # eureka: server.port=18761, register-with-eureka=false, fetch-registry=false
 # order:  spring.application.name=order-service
 #         eureka.client.service-url.defaultZone=http://localhost:18761/eureka
-# gateway:
-spring.cloud.gateway.server.webflux.routes[0].id=orders
-spring.cloud.gateway.server.webflux.routes[0].uri=lb://order-service
-spring.cloud.gateway.server.webflux.routes[0].predicates[0]=Path=/api/orders/**
-spring.cloud.gateway.server.webflux.routes[0].filters[0]=StripPrefix=1
+# gateway: route như mục 4, chưa có Retry
 ```
-
-Kết quả sau `kill -9` (một request mỗi giây, 200 giây): `ok=96 fail=98`, registry vẫn còn cả hai instance, giao diện Eureka báo EMERGENCY.
 
 Vì sao:
 1. Crash không kịp huỷ đăng ký; Eureka chỉ biết qua việc thiếu heartbeat (lease 90 s, quét 60 s).
@@ -371,26 +466,24 @@ Chạy lại: `with Retry=2: ok=40 fail=0` dù instance chết vẫn trong regis
 - Cụm lớn hơn làm self-preservation ít bị kích hoạt sai; trên Kubernetes, readiness gỡ pod khỏi Service gần như tức thì.
 ::::
 
-### Bài 2: Thiết kế cấu hình cho 12 service, 3 môi trường
-
-Hệ thống có 12 service, môi trường dev/staging/prod, chạy trên VM. Yêu cầu: không để secret trong Git, đổi feature flag không cần restart, một commit cấu hình sai không được làm sập cả prod cùng lúc. Đề xuất cách tổ chức với Spring Cloud Config.
-
-::::deep[Lời giải Bài 2]
-- **Repo**: một repo cấu hình riêng (không chung repo code), cấu trúc `application.yml` (chung mọi service), `{service}.yml`, `{service}-{profile}.yml`. Nhánh hoặc label theo môi trường (`spring.cloud.config.label=prod`), merge vào nhánh prod phải qua review.
-- **Secret**: không nằm trong Git. Dùng Vault backend của Config Server (composite: Git cho cấu hình thường, Vault cho secret), hoặc secret manager của cloud. Nếu buộc dùng `{cipher}`, khoá giải mã chỉ nằm ở Config Server.
-- **Feature flag**: đặt trong `@ConfigurationProperties` + refresh. Webhook của Git gọi `/monitor` của Config Server, Spring Cloud Bus phát sự kiện refresh. Feature flag thay đổi nhiều thì nên dùng hệ chuyên (Unleash, LaunchDarkly) thay vì Config Server.
-- **Không sập cùng lúc**: refresh theo đợt (bus cho phép chỉ định `destination` theo service/instance), canary trên một instance trước; có validate cấu hình (`@Validated` trên properties) để giá trị sai làm refresh thất bại thay vì chạy với giá trị hỏng.
-- **Sẵn sàng**: Config Server chạy ít nhất 2 bản sau load balancer, client có `fail-fast` + retry, Config Server giữ bản clone Git cục bộ để Git sập vẫn phục vụ được.
-::::
-
 ## Ghi nhớ
 
-- [ ] Mỗi dự án Spring Cloud giải bài toán gì, và thứ tương đương trên Kubernetes.
-- [ ] Instance chết vẫn nhận request: heartbeat, lease, self-preservation, các tầng cache.
-- [ ] Discovery luôn đi kèm timeout + retry phía bên gọi.
+- [ ] Kể được bốn việc của hệ nhiều service và thứ tương đương ở nền tảng lẫn thư viện.
+- [ ] Giải thích được vì sao instance chết vẫn nhận request: heartbeat, lease, self-preservation, các tầng cache.
+- [ ] Discovery luôn đi kèm timeout + retry phía bên gọi; retry chỉ cho request idempotent.
 - [ ] Thiếu `@LoadBalanced` là `UnknownHostException`.
 - [ ] Gateway: route, predicate, filter; WebFlux không gọi code chặn.
-- [ ] Retry ở gateway chỉ an toàn với request idempotent.
+- [ ] Chọn được Kubernetes hay Spring Cloud cho từng việc, không chạy hai hệ discovery.
+- [ ] Duyệt cấu hình Spring Cloud AI viết theo checklist ở mục 5: train, prefix, retry, timeout.
+
+Đọc thêm: [ranh giới service](/posts/microservices-ranh-gioi-service), [timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker), [Duyệt code AI viết](/posts/duyet-code-ai-viet).
+
+::::deep[Tham khảo]
+- [Spring Cloud Release: các dự án trong train 2026.0.0](https://docs.spring.io/spring-cloud-release/reference/spring-projects.html)
+- [Spring Cloud 2025.1.0 (Oakwood)](https://spring.io/blog/2025/11/25/spring-cloud-2025-1-0-aka-oakwood-has-been-released/): Boot 4, gỡ artifact Gateway cũ.
+- [Spring Cloud Gateway: cấu hình route](https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway-server-webflux/configuring-route-predicate-factories-and-filter-factories.html) và [starter Server MVC](https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway-server-webmvc/starter.html)
+- [Spring Cloud OpenFeign](https://docs.spring.io/spring-cloud-openfeign/reference/): feature-complete, khuyên chuyển sang HTTP Service Clients.
+::::
 
 ## Từ vựng tiếng Anh
 
@@ -406,6 +499,7 @@ Hệ thống có 12 service, môi trường dev/staging/prod, chạy trên VM. Y
 | release train | /rɪˈliːs treɪn/ | bộ phiên bản phát hành cùng nhau | "Our release train has to match the Spring Boot line." |
 | fail fast | /feɪl fæst/ | lỗi sớm | "The client fails fast if it can't reach the config server." |
 | event loop | /ɪˈvent luːp/ | vòng lặp sự kiện | "Blocking calls on the event loop froze every route." |
+| config drift | /ˈkɒn.fɪɡ drɪft/ | cấu hình lệch giữa các instance | "Hard-coded settings on six hosts caused config drift." |
 
 ---
 

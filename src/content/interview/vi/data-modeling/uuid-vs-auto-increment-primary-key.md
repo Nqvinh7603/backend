@@ -28,7 +28,7 @@ Lựa chọn thực tế:
 
 - Lưu UUID ở dạng nhị phân: `uuid` ở PostgreSQL, `BINARY(16)` ở MySQL (`UUID_TO_BIN(uuid, 1)` cho v1 hoán vị bit thời gian).
 - Muốn id công khai khó đoán mà vẫn giữ PK gọn: PK `bigint` nội bộ + cột `public_id` UUID có unique index.
-- PostgreSQL 18 có `uuidv7()` sẵn; trên Java dùng thư viện như `uuid-creator`, Hibernate 6.2+ hỗ trợ `@UuidGenerator(style = TIME)`.
+- PostgreSQL 18 có `uuidv7()` sẵn; trên Java dùng thư viện như `uuid-creator`, Hibernate 7 có `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)` (còn `TIME` là kiểu UUID v1, không phải v7).
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

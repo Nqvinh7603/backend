@@ -31,7 +31,7 @@ try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
 - Large ThreadLocals multiplied by a huge thread count cost memory.
 - CPU-bound work still belongs on a platform-thread pool sized to the cores.
 
-**Do you still need CompletableFuture?** For I/O-heavy business code, usually not: virtual threads with blocking code perform about the same while being easier to read, with clearer stack traces and debugging. CF remains useful for non-blocking pipelines, composing APIs that already return CFs, or older Java versions. Structured concurrency (`StructuredTaskScope`, still a preview as of JDK 27) ties subtasks' lifetime to the block that created them: if one branch fails, the others are cancelled, with no orphaned background tasks as with CF.
+**Do you still need CompletableFuture?** For I/O-heavy business code, usually not: virtual threads with blocking code perform about the same while being easier to read, with clearer stack traces and debugging. CF remains useful for non-blocking pipelines, composing APIs that already return CFs, or older Java versions. Structured concurrency (`StructuredTaskScope`, still a preview as of JDK 27, final in JDK 28) ties subtasks' lifetime to the block that created them: if one branch fails, the others are cancelled, with no orphaned background tasks as with CF.
 
 ## Tips & follow-ups
 

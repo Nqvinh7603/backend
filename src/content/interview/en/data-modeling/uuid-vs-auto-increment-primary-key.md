@@ -28,7 +28,7 @@ Practical choices:
 
 - Store UUIDs in binary: `uuid` in PostgreSQL, `BINARY(16)` in MySQL (`UUID_TO_BIN(uuid, 1)` swaps the time bits for v1).
 - Want hard-to-guess public IDs with a compact PK: internal `bigint` PK + a `public_id` UUID column with a unique index.
-- PostgreSQL 18 ships `uuidv7()`; in Java use a library such as `uuid-creator`, and Hibernate 6.2+ supports `@UuidGenerator(style = TIME)`.
+- PostgreSQL 18 ships `uuidv7()`; in Java use a library such as `uuid-creator`, and Hibernate 7 has `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)` (`TIME` is a version-1 style UUID, not v7).
 
 ## Tips & follow-ups
 

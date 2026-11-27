@@ -33,7 +33,7 @@ spring:
 
 - **Predicates**: Path, Host, Method, Header, Query, time windows.
 - **Filters**: StripPrefix, AddRequestHeader, TokenRelay, RequestRateLimiter (Redis), Retry, CircuitBreaker.
-- Since Spring Cloud 2025.0 config lives under `spring.cloud.gateway.server.webflux.*` or `.webmvc.*`.
+- Since Spring Cloud 2025.0 config lives under `spring.cloud.gateway.server.webflux.*` or `.webmvc.*`; the starters are `spring-cloud-starter-gateway-server-webflux` / `-webmvc` (the 2025.1 train removed the old artifacts).
 
 There are two flavours: WebFlux (Netty, event loop) and Server MVC (servlet, works well with virtual threads).
 

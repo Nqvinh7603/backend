@@ -1,6 +1,6 @@
 ---
 title: "Database: ERD, khoá ngoại, JOIN và GROUP BY"
-description: "Thiết kế ERD, cài đặt quan hệ 1-1, 1-n, n-n bằng khoá ngoại, ON DELETE, viết JOIN, GROUP BY, HAVING và hiểu thứ tự thực thi logic của một câu SELECT."
+description: "Vì sao báo cáo SQL ra tổng gấp ba hoặc mất dòng: ERD và khoá ngoại cho quan hệ 1-1, 1-n, n-n, ON DELETE, JOIN, GROUP BY, HAVING, thứ tự logic của SELECT, và cách duyệt câu SQL do AI viết."
 date: 2026-11-17
 area: database
 level: junior
@@ -11,18 +11,23 @@ tags: [erd, foreign-key, join, group-by, sql-execution-order]
 
 > Cụm bài **Database**: [1. Bảng và SQL cơ bản](/posts/database) · **2. ERD, JOIN, GROUP BY** · [3. Chuẩn hoá](/posts/database-phan-2) · [4. Bài tập thư viện](/posts/database-bai-tap-thu-vien) · [5. Index và hiệu năng truy vấn](/posts/database-phan-3) · [6. Transaction và locking](/posts/transaction-isolation-locking)
 
-Dữ liệu thật nằm ở nhiều bảng có quan hệ, không phải từng bảng riêng như [bài 1](/posts/database) (`CREATE TABLE`, khoá chính, NULL). Bài này đi từ **thiết kế** (ERD, khoá ngoại, `ON DELETE`) đến **truy vấn** (JOIN, GROUP BY/HAVING, thứ tự thực thi logic của SELECT), kèm bốn bài tập. Dialect là MySQL 8 (InnoDB), chỗ PostgreSQL khác đáng kể có ghi chú.
-
 :::summary
-- 1-1 = FK kèm `UNIQUE`; 1-n = FK ở phía "nhiều"; n-n = bảng trung gian, PK ghép hai FK.
-- `ON DELETE` mặc định chặn xoá cha còn con; `CASCADE` có thể xoá lan nhiều bảng.
-- INNER JOIN giữ dòng khớp hai bên; LEFT JOIN giữ mọi dòng trái, không khớp thì NULL.
-- Bẫy số 1: điều kiện bảng phải đặt ở `WHERE` biến LEFT JOIN thành INNER JOIN; đặt vào `ON`.
-- `WHERE` lọc dòng, `HAVING` lọc nhóm; sau LEFT JOIN đếm `COUNT(cột bảng phải)`, không `COUNT(*)`.
-- Thứ tự logic: FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.
-- Join hai bảng con 1-n cùng lúc làm nhân dòng (fan-out); gom từng bảng trước rồi join.
+```mermaid
+flowchart LR
+  C["1 khách"] --> O["5 đơn"]
+  C --> A["3 địa chỉ"]
+  O --> J["JOIN cả hai: 15 dòng"]
+  A --> J
+  J --> S["SUM(total) gấp 3"]
+```
 
-**Hình dung:** LEFT JOIN là giữ nguyên danh sách bên trái, ai không tìm được cặp thì để ô trống.
+- Mỗi quan hệ thành một khoá ngoại: 1-1 thêm `UNIQUE`, 1-n đặt FK ở phía nhiều, n-n dùng bảng trung gian.
+- JOIN nhân dòng theo quan hệ; trước khi `SUM`, `COUNT`, hỏi mỗi dòng giờ là cái gì.
+- Join hai bảng con 1-n cùng lúc làm tổng bị nhân (fan-out): gom từng bảng trước rồi join.
+- Sau LEFT JOIN, điều kiện trên bảng phải đặt ở `ON`, đếm bằng `COUNT(cột bảng phải)`.
+- `WHERE` lọc dòng, `HAVING` lọc nhóm; thứ tự logic FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT.
+
+**Đọc tiếp nếu:** bạn viết báo cáo bằng SQL hoặc duyệt câu JOIN, GROUP BY do AI viết.
 :::
 
 ::::sheet
@@ -93,15 +98,86 @@ flowchart TD
 - `SELECT * ... GROUP BY age`: MySQL 8 báo lỗi 1055.
 ::::
 
-## 1. Mô hình hoá: ERD
+## 1. Vấn đề thật
 
+Dashboard báo khách VIP Lan chi **45 triệu** tháng này, kế toán chỉ ra **15 triệu**. SQL chạy 20 ms, không lỗi, test xanh vì mỗi khách mẫu chỉ có một địa chỉ. Lan có 5 đơn và 3 địa chỉ giao hàng.
+
+## 2. Vì sao JOIN làm sai con số
+
+**Ý chính:** JOIN không "tra thêm thông tin" cho từng dòng; nó tạo bảng mới, mỗi dòng là một cặp khớp, nên số dòng nhân theo quan hệ.
+
+```mermaid
+flowchart LR
+  O["orders của Lan<br/>5 dòng"] --> J{"JOIN theo customer_id"}
+  A["address của Lan<br/>3 dòng"] --> J
+  J --> R["15 dòng<br/>mỗi đơn lặp 3 lần"]
+  R --> S["SUM = 3 × doanh thu thật"]
+```
+
+Thứ đổi theo là **độ hạt** (grain): trước JOIN mỗi dòng là một đơn, sau JOIN là một cặp (đơn, địa chỉ). Hàm tổng hợp chạy trên độ hạt mới, không ai để ý. Bốn lỗi im lặng hay gặp:
+
+| Lỗi | Triệu chứng | Gốc rễ |
+| --- | --- | --- |
+| **Fan-out** (nhân dòng) | tổng gấp 2, gấp 3 | join hai bảng con 1-n cùng tầng |
+| LEFT JOIN thành INNER | khách chưa mua biến mất | điều kiện bảng phải đặt ở `WHERE` |
+| `COUNT(*)` sau LEFT JOIN | khách 0 đơn hiện số 1 | đếm cả dòng NULL |
+| Cột ngoài `GROUP BY` | tên lấy từ một dòng bất kỳ | MySQL 5.6 trở về trước, hoặc tắt `ONLY_FULL_GROUP_BY` |
+
+Lỗi này không riêng MySQL: PostgreSQL, `merge` của pandas, fetch join của ORM đều nhân dòng y hệt, vì join được định nghĩa như vậy.
+
+## 3. Mô hình tư duy
+
+**Ý chính:** khi thiết kế, mỗi quan hệ thành đúng một ràng buộc; khi truy vấn, nói được độ hạt trước khi tổng hợp.
+
+Ràng buộc nằm trong database thì code nào ghi vào cũng phải theo. Khi truy vấn, viết ra câu "mỗi dòng kết quả là một ___"; sau một JOIN mà câu đó đổi thì mọi `SUM`, `COUNT` phía sau phải xem lại.
+
+| Cách | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| INNER JOIN | chỉ cần dòng có cặp ở cả hai bên | cần giữ khách chưa mua |
+| LEFT JOIN | giữ mọi dòng bên trái, kể cả số 0 | điều kiện bảng phải nằm ở `WHERE` |
+| Gom trong subquery rồi join | tổng hợp từ hai bảng con 1-n trở lên | chỉ có một bảng con |
+| `EXISTS` / `NOT EXISTS` | chỉ cần biết "có hay không" | cần lấy cột bảng kia |
+| `ON DELETE CASCADE` | con vô nghĩa khi cha mất, ít dòng | đơn hàng, thanh toán, đăng ký học |
+| `RESTRICT` (mặc định) | dữ liệu quan trọng, xoá có chủ đích | |
+
+Thứ tự logic FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT quyết định alias dùng được ở đâu.
+
+## 4. Trong SQL và Java
+
+**Ý chính:** sửa fan-out bằng cách gom mỗi bảng con về một dòng mỗi khách rồi mới join; Java chỉ gửi câu SQL đi nên lỗi giữ nguyên.
+
+```sql
+-- Sai: 5 đơn × 3 địa chỉ = 15 dòng, SUM gấp ba
+SELECT c.id, SUM(o.total) AS spent, COUNT(a.id) AS addresses
+FROM customer c
+JOIN orders o  ON o.customer_id = c.id
+JOIN address a ON a.customer_id = c.id
+GROUP BY c.id;
+
+-- Đúng: mỗi bảng con gom về một dòng mỗi khách rồi mới join
+SELECT c.id,
+       COALESCE(o.spent, 0)     AS spent,
+       COALESCE(a.addresses, 0) AS addresses
+FROM customer c
+LEFT JOIN (SELECT customer_id, SUM(total) AS spent
+           FROM orders WHERE status = 'PAID'
+           GROUP BY customer_id) o ON o.customer_id = c.id
+LEFT JOIN (SELECT customer_id, COUNT(*) AS addresses
+           FROM address GROUP BY customer_id) a ON a.customer_id = c.id;
+```
+
+Điều kiện `status = 'PAID'` nằm trong subquery nên khách chưa mua vẫn còn, với `spent = 0`. JDBC, jOOQ hay JPA đều gửi nguyên câu này xuống database (Hibernate và fetch join: mục gập «JOIN»).
+
+Ngôn ngữ khác: Go (`database/sql`, sqlc), Node.js (Knex, Prisma), C# (EF Core) gặp cùng lỗi. Ví dụ chạy trên MySQL 8.4 LTS (InnoDB); bảng, khoá chính, NULL ở [bài 1](/posts/database).
+
+::::deep[Mô hình hoá: ERD]
 **Ý chính:** vẽ ERD *trước khi* viết `CREATE TABLE`; mỗi quan hệ trên đó thành một khoá ngoại hoặc một bảng trung gian.
 
 **ERD** (Entity-Relationship Diagram) gồm **thực thể** (entity: Student, Course, Teacher...), **thuộc tính** (attribute: id, tên, ngày sinh...) và **quan hệ** (relationship: 1-1, 1-n, n-n).
 
-Ví dụ xuyên suốt là hệ thống khoá học online, vẽ đầy đủ ở Bài 1 phần Bài tập.
+Ví dụ xuyên suốt là hệ thống khoá học online, vẽ đầy đủ ở luyện thêm 1 (mục 6).
 
-### 1.1. Ba loại quan hệ
+**1.1. Ba loại quan hệ**
 
 | Quan hệ | Ví dụ | Cách cài đặt |
 | --- | --- | --- |
@@ -117,7 +193,7 @@ erDiagram
   SUBJECT ||--o{ STUDENT_SUBJECT : "is taken in"
 ```
 
-### 1.2. Relational database, khoá chính và khoá ngoại
+**1.2. Relational database, khoá chính và khoá ngoại**
 
 **Khoá ngoại (FK)** là cột trỏ tới PK (hoặc cột UNIQUE) của bảng khác. DBMS chặn FK trỏ tới dòng không tồn tại: **referential integrity** (toàn vẹn tham chiếu).
 
@@ -167,6 +243,7 @@ Thiếu **`UNIQUE`** thì một sinh viên vẫn có nhiều thẻ. Đặt FK �
 | --- | --- |
 | PK là `ID` tự tăng, **thiếu `UNIQUE(student_id, subject_id)`**: đăng ký trùng môn | PK ghép như trên, hoặc surrogate id + unique constraint |
 | PK ghép `(student_id, subject_id)` không giúp tra "sinh viên của môn Y" | Thêm index `(subject_id)` như `idx_ss_subject`; **PostgreSQL không tự index FK** |
+::::
 
 ::::deep[Chi tiết khoá ngoại và lỗi DDL hay gặp]
 - Thực thể của ví dụ: Teacher, Student, Course, Chapter, Lesson, Admin.
@@ -179,7 +256,8 @@ Thiếu **`UNIQUE`** thì một sinh viên vẫn có nhiều thẻ. Đặt FK �
 - Một cách cài hay gặp cho 1-1 Student → Address là đặt `address_id` trong bảng student, cũng **không có `UNIQUE`**, nên thực chất là n-1. Dữ liệu mẫu cũng cần đúng: ghi quận Hà Đông thuộc HCM là lỗi nhỏ, nhưng dữ liệu mẫu sai dễ làm test "đúng" trên dữ liệu vô nghĩa.
 ::::
 
-### 1.3. `ON DELETE` và `ON UPDATE`
+::::deep[Mô hình hoá: ERD (tiếp)]
+**1.3. `ON DELETE` và `ON UPDATE`**
 
 | Tuỳ chọn | Hành vi |
 | --- | --- |
@@ -191,9 +269,10 @@ Thiếu **`UNIQUE`** thì một sinh viên vẫn có nhiều thẻ. Đặt FK �
 Với `CASCADE`, một `DELETE` có thể âm thầm xoá hàng nghìn dòng ở ba bảng khác. Đơn hàng, thanh toán: để `RESTRICT`, xoá có chủ đích trong code hoặc soft delete ([bài 5 của cụm](/posts/database-phan-3)).
 :::
 
-### 1.4. Hai cách vẽ ERD: Chen và crow's foot
+**1.4. Hai cách vẽ ERD: Chen và crow's foot**
 
 Phỏng vấn và thiết kế schema dùng **crow's foot** (chân chim, như mermaid trong blog); **Chen** (chữ nhật, elip, hình thoi) chỉ cần đọc được.
+::::
 
 ::::deep[Ký hiệu Chen và crow's foot: đối chiếu và ví dụ]
 Cùng mô hình, khác cách vẽ. Chen hợp phân tích khái niệm; crow's foot gọn, gần bảng thật, là mặc định của MySQL Workbench và dbdiagram.io.
@@ -233,8 +312,7 @@ Chen hợp cho **phân tích khái niệm**: thấy rõ quan hệ là một "đ�
 :::
 ::::
 
-## 2. JOIN: lấy dữ liệu từ nhiều bảng
-
+::::deep[JOIN: lấy dữ liệu từ nhiều bảng]
 **Ý chính:** chọn loại JOIN theo câu hỏi "dòng không khớp có cần giữ lại không".
 
 ```mermaid
@@ -286,6 +364,9 @@ Khách có 5 đơn và 3 địa chỉ, join cả hai ra 15 dòng: `SUM(order.tot
 
 Cột FK gần như luôn cần index, vì MySQL join chủ yếu bằng **nested loop join**.
 
+Trong Java, Hibernate chặn ca fan-out hay gặp nhất: fetch join hai collection kiểu `List` trong một query ném `MultipleBagFetchException`; cách sửa là mỗi query fetch một collection. Các ví dụ chạy trên MySQL; chỗ PostgreSQL khác có ghi trong từng mục gập.
+::::
+
 ::::deep[RIGHT, FULL, CROSS, self join và thuật toán JOIN]
 RIGHT JOIN giữ **mọi dòng bảng phải**; định nghĩa hay gặp "trả về các hàng từ bảng bên trái và các hàng khớp từ bảng phải" là sai.
 
@@ -300,8 +381,7 @@ Nested loop join: với mỗi dòng bảng ngoài, tra bảng trong; có index t
 Ba thuật toán chạy ra sao, cần index hay bộ nhớ thế nào, planner chọn cái nào khi nào (plan thật trên PostgreSQL, mô phỏng bằng Java): [JOIN chạy thế nào: nested loop, hash join, merge join](/posts/join-algorithm-va-partition).
 ::::
 
-## 3. GROUP BY và HAVING
-
+::::deep[GROUP BY và HAVING]
 **Ý chính:** `WHERE` lọc **dòng** trước khi gom, `HAVING` lọc **nhóm** theo kết quả tổng hợp.
 
 `GROUP BY` gom dòng cùng giá trị rồi tính `COUNT`, `SUM`, `AVG`, `MAX`, `MIN` cho từng nhóm.
@@ -334,16 +414,18 @@ Mẹo: `HAVING MIN(score) > 7` nghĩa là "**mọi** dòng trong nhóm đều th
 :::pitfall[`SELECT * ... GROUP BY age` bị MySQL 8 từ chối]{level=junior}
 MySQL 8 báo lỗi 1055: `id`, `name`... không thuộc `GROUP BY`, không phụ thuộc hàm vào `age`. Viết đúng: `SELECT age, COUNT(*) FROM student GROUP BY age`.
 :::
+::::
 
 ::::deep[Phụ thuộc hàm và GROUP BY ở bản MySQL cũ]
 - Phụ thuộc hàm: giá trị được xác định duy nhất bởi cột đã group. PostgreSQL cũng chấp nhận trường hợp phụ thuộc vào PK.
 - Hay gặp hình minh hoạ GROUP BY bằng `select * from student` rồi `group by age`, như thể mỗi tuổi ra một dòng đầy đủ thông tin. Đó là lỗi với `ONLY_FULL_GROUP_BY`.
 - MySQL 5.6 trở về trước chạy được câu đó nhưng trả giá trị của một dòng bất kỳ trong nhóm, một nguồn bug kinh điển.
 - Muốn thấy tên từng người: `SELECT age, GROUP_CONCAT(name ORDER BY name) FROM student GROUP BY age` (PostgreSQL: `string_agg`).
+- Cố ý lấy một giá trị bất kỳ trong nhóm (biết chắc mọi dòng giống nhau): MySQL có `ANY_VALUE(address)`, viết rõ ý định thay vì tắt `ONLY_FULL_GROUP_BY`.
+- MySQL coi cột là phụ thuộc hàm khi đã group theo PK hoặc cột `UNIQUE NOT NULL`; PostgreSQL chỉ nhận trường hợp PK.
 ::::
 
-## 4. Thứ tự thực thi logic của một câu SELECT
-
+::::deep[Thứ tự thực thi logic của một câu SELECT]
 **Ý chính:** ta *viết* `SELECT` trước nhưng DBMS *xử lý logic* `FROM` trước, nên mệnh đề chạy trước `SELECT` không thấy alias.
 
 ```mermaid
@@ -358,17 +440,125 @@ flowchart LR
 | `LIMIT` | — | Chạy cuối: thiếu index phù hợp thì `LIMIT 10` không làm group/sort bớt nặng |
 
 Đây là thứ tự **logic**; optimizer được đổi thứ tự **vật lý** miễn kết quả không đổi.
+::::
 
 ::::deep[Alias theo dialect và thứ tự vật lý]
 - MySQL cho dùng alias trong `GROUP BY` và `HAVING`. PostgreSQL cho trong `GROUP BY`/`ORDER BY` nhưng **không** cho trong `HAVING`/`WHERE`. Lặp lại biểu thức trong `HAVING` để chạy được trên cả hai.
 - Đổi thứ tự vật lý nghĩa là đẩy điều kiện xuống sớm, dùng index để khỏi sort.
 ::::
 
-## Bài tập
+::::deep[Tham khảo]
+- MySQL 8.4: [FOREIGN KEY constraints](https://dev.mysql.com/doc/refman/8.4/en/create-table-foreign-keys.html): InnoDB tự tạo index cho cột FK nếu chưa có; không ghi `ON DELETE` thì mặc định `NO ACTION`, với InnoDB tương đương `RESTRICT`.
+- MySQL 9.7: [GROUP BY handling](https://dev.mysql.com/doc/refman/9.7/en/group-by-handling.html): `ONLY_FULL_GROUP_BY` bật mặc định, nhận diện phụ thuộc hàm qua PK hoặc `UNIQUE NOT NULL`, `ANY_VALUE()`, alias trong `GROUP BY`/`HAVING`.
+- MySQL 9.7: [JOIN clause](https://dev.mysql.com/doc/refman/9.7/en/join.html): cú pháp không có `FULL OUTER JOIN`.
+- PostgreSQL (bản 19 hiện hành): [SELECT](https://www.postgresql.org/docs/current/sql-select.html): alias dùng được trong `ORDER BY`, `GROUP BY`, không dùng được trong `WHERE`, `HAVING`; phụ thuộc hàm chỉ nhận khi group theo PK; có `FULL OUTER JOIN`.
+- Hibernate: [`MultipleBagFetchException`](https://docs.hibernate.org/orm/7.4/javadocs/org/hibernate/loader/MultipleBagFetchException.html).
+::::
 
+## 5. Làm việc với AI
+
+**Ý chính:** AI viết SQL đúng cú pháp rất nhanh; nó hay sai độ hạt và dòng không khớp, vì dữ liệu mẫu nó tự sinh quá "đẹp".
+
+**Giao cho AI:** viết DDL từ ERD đã chốt, sinh dữ liệu có ca biên (khách 0 đơn, khách 3 địa chỉ, khoá chưa có giáo viên), nháp câu báo cáo, giải thích `EXPLAIN`.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Câu "mỗi dòng kết quả là một ___" có trong comment hoặc mô tả PR.
+- [ ] Không join hai bảng con 1-n rồi `SUM`, `COUNT` cùng một tầng.
+- [ ] Sau `LEFT JOIN`, điều kiện bảng phải nằm trong `ON`, đếm bằng `COUNT(cột bảng phải)`.
+- [ ] Mỗi cột trong `SELECT` nằm trong `GROUP BY`, trong hàm tổng hợp, hoặc phụ thuộc PK đã group.
+- [ ] Mọi `LIMIT`/`OFFSET` đi kèm `ORDER BY` trên cột duy nhất.
+- [ ] Bảng quan trọng không `ON DELETE CASCADE`; trên PostgreSQL cột FK có index riêng.
+- [ ] Đã chạy với dữ liệu có ca biên, so một con số với nguồn khác.
+
+**Prompt mẫu:**
+
+```text
+Đây là schema (DDL) và câu báo cáo doanh thu theo khách.
+1. Với mỗi JOIN, cho biết sau bước đó mỗi dòng đại diện cho cái gì.
+2. Chỉ ra chỗ fan-out, chỗ LEFT JOIN bị biến thành INNER JOIN, chỗ COUNT(*) đếm dòng NULL.
+3. Sinh dữ liệu mẫu gồm: khách 0 đơn, khách 2 đơn và 3 địa chỉ; ghi kết quả đúng mong đợi.
+4. Viết lại câu SQL chạy được trên cả MySQL 8.4 và PostgreSQL.
+Chưa tối ưu hiệu năng cho tới khi kết quả khớp với dữ liệu mẫu.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện phán đoán trên SQL người khác viết: tìm độ hạt sai, chọn câu đúng, đọc sự cố xoá dữ liệu.
+
+### Bài 1: Duyệt câu báo cáo AI viết
+
+Yêu cầu: "mọi khách, kèm doanh thu đơn đã thanh toán từ đầu năm 2026 và số phiếu hỗ trợ". AI trả câu dưới đây, kèm lời "dùng LEFT JOIN nên không sót khách nào". Tìm lỗi, nêu dữ liệu test, rồi sửa.
+
+```sql
+SELECT c.name, SUM(o.total) AS revenue, COUNT(t.id) AS tickets
+FROM customer c
+LEFT JOIN orders o ON o.customer_id = c.id
+LEFT JOIN ticket t ON t.customer_id = c.id
+WHERE o.status = 'PAID' AND o.created_at >= '2026-01-01'
+GROUP BY c.id, c.name;
+```
+
+::::deep[Lời giải Bài 1]
+Ba lỗi chồng nhau:
+
+- `WHERE o.status = ...` loại mọi khách không có đơn (cột `o.*` là NULL), nên LEFT JOIN đầu tiên thành INNER JOIN. Lời "không sót khách nào" sai.
+- Đơn và phiếu là hai bảng con 1-n cùng tầng: khách 2 đơn, 3 phiếu ra 6 dòng; `revenue` gấp 3, `tickets` gấp 2.
+- `COUNT(t.id)` đúng kiểu, nhưng vẫn bị nhân vì fan-out.
+
+Dữ liệu test: khách A có 2 đơn PAID (100 + 200) và 3 phiếu; khách B không có gì. Mong đợi: A = (300, 3), B = (0, 0). Câu của AI ra A = (900, 6) và không có B.
+
+```sql
+SELECT c.name,
+       COALESCE(o.revenue, 0) AS revenue,
+       COALESCE(t.tickets, 0) AS tickets
+FROM customer c
+LEFT JOIN (SELECT customer_id, SUM(total) AS revenue
+           FROM orders
+           WHERE status = 'PAID' AND created_at >= '2026-01-01'
+           GROUP BY customer_id) o ON o.customer_id = c.id
+LEFT JOIN (SELECT customer_id, COUNT(*) AS tickets
+           FROM ticket GROUP BY customer_id) t ON t.customer_id = c.id;
+```
+::::
+
+### Bài 2: Chọn trong ba câu SQL AI đề xuất
+
+Yêu cầu: "mọi giáo viên kèm số khoá đang dạy", và Quang chưa dạy khoá nào. Chọn một câu, loại hai câu kia có lý do, rồi sửa để chỉ đếm khoá đã xuất bản (`published = 1`).
+
+```sql
+-- A
+SELECT t.id, t.name, COUNT(*) FROM teacher t
+LEFT JOIN course c ON c.teacher_id = t.id GROUP BY t.id, t.name;
+-- B
+SELECT t.id, t.name, COUNT(c.id) FROM teacher t
+LEFT JOIN course c ON c.teacher_id = t.id GROUP BY t.id, t.name;
+-- C
+SELECT t.id, t.name, COUNT(c.id) FROM teacher t
+JOIN course c ON c.teacher_id = t.id GROUP BY t.id, t.name;
+```
+
+::::deep[Lời giải Bài 2]
+- **Chọn B.** LEFT JOIN giữ Quang, `COUNT(c.id)` bỏ qua NULL nên Quang = 0.
+- **A** cho Quang = 1: `COUNT(*)` đếm cả dòng NULL do LEFT JOIN tạo ra.
+- **C** làm Quang biến mất: INNER JOIN chỉ giữ giáo viên có khoá.
+- Chỉ đếm khoá đã xuất bản: thêm `AND c.published = 1` vào **`ON`** của B. Đặt ở `WHERE` thì Quang lại biến mất, và cả giáo viên chỉ có khoá nháp cũng mất.
+::::
+
+### Bài 3: Đọc một sự cố xoá dữ liệu
+
+Quản trị viên chạy `DELETE FROM teacher WHERE id = 17` cho giáo viên nghỉ việc, không lỗi. Một giờ sau: 6 khoá, 3.200 dòng `enrollment` và 41.000 dòng `lesson_progress` biến mất. Migration tuần trước do AI viết đặt `ON DELETE CASCADE` trên mọi FK "cho sạch". Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+
+::::deep[Lời giải Bài 3]
+- **Chẩn đoán:** chuỗi cascade teacher → course → chapter → lesson → lesson_progress, cộng course → enrollment. Một `DELETE` hợp lệ xoá lan năm bảng, database làm đúng điều được khai báo.
+- **15 phút:** tắt chức năng xoá giáo viên; khôi phục các bảng bị ảnh hưởng từ backup cộng binlog tới ngay trước câu `DELETE` (point-in-time recovery) vào một instance riêng, rồi chép lại các dòng mất.
+- **Sửa gốc:** `course.teacher_id` dùng `ON DELETE SET NULL` (khoá có thể chưa có giáo viên) hoặc `RESTRICT`; mọi FK tới `enrollment`, `lesson_progress` để mặc định `RESTRICT`. Giáo viên nghỉ việc nên là soft delete (`status = 'INACTIVE'`). Thêm vào checklist duyệt migration: mọi `CASCADE` phải có lý do ghi rõ.
+::::
+
+::::deep[Luyện thêm 1: ERD hệ thống khoá học online]
 Lời giải đã chạy thử trên MySQL 8.4.
 
-### Bài 1: ERD hệ thống khoá học online
+**Luyện thêm 1: ERD hệ thống khoá học online**
 
 **Đề:** học viên đăng ký khoá học, đánh giá và chấm sao; hệ thống quản lý giáo viên và khoá học. Bốn bước: thực thể, thuộc tính, quan hệ, tạo bảng.
 
@@ -426,6 +616,7 @@ erDiagram
 ```
 
 Admin để ngoài sơ đồ vì không có quan hệ dữ liệu với khoá học. **Teacher–Course** là 1-n (`course.teacher_id`): mỗi khoá có **một** giảng viên phụ trách.
+::::
 
 ::::deep[Admin và lựa chọn 1-n hay n-n cho Teacher–Course]
 Admin là vai trò quản trị; thực tế thường gộp Admin/Teacher/Learner vào một bảng `user` + bảng `role`.
@@ -437,7 +628,7 @@ Cột `course.teacher_id NOT NULL` (1-n) đơn giản, JOIN một bước, và D
 :::
 ::::
 
-::::deep[Lời giải Bài 1, bước 4: DDL đầy đủ và các quyết định thiết kế]
+::::deep[Lời giải luyện thêm 1, bước 4: DDL đầy đủ và các quyết định thiết kế]
 ```sql
 CREATE TABLE teacher (
   id   INT AUTO_INCREMENT PRIMARY KEY,
@@ -503,15 +694,17 @@ Quyết định thiết kế đáng nói:
 - Hai câu truy vấn mẫu cho bước này. "Danh sách tên học viên đang hoạt động": `SELECT name FROM learner WHERE status = 'ACTIVE';`. "Khoá học của học viên id = 1": `SELECT c.* FROM enrollment e JOIN course c ON c.id = e.course_id WHERE e.learner_id = 1;`.
 ::::
 
-### Bài 2: Ba câu truy vấn trên mô hình sinh viên, thẻ, môn học
+::::deep[Luyện thêm 2: ba câu truy vấn trên mô hình sinh viên, thẻ, môn học]
+**Luyện thêm 2: Ba câu truy vấn trên mô hình sinh viên, thẻ, môn học**
 
-Dùng các bảng `student`, `student_card`, `subject`, `student_subject` ở mục 1.2.
+Dùng các bảng `student`, `student_card`, `subject`, `student_subject` ở mục gập «Mô hình hoá: ERD» (mục 4).
 
 - **(a)** Thông tin sinh viên và số môn mỗi người đã học.
 - **(b)** Sinh viên và thông tin thẻ tương ứng.
 - **(c)** Môn học và số sinh viên đã học môn đó.
+::::
 
-::::deep[Lời giải Bài 2]
+::::deep[Lời giải luyện thêm 2]
 **(a)**
 
 ```sql
@@ -546,9 +739,10 @@ ORDER BY student_count DESC;
 Index `idx_ss_subject (subject_id)` giúp câu này không phải quét toàn bảng trung gian.
 ::::
 
-### Bài 3: Chín bài luyện GROUP BY/HAVING trên hệ thống khoá học
+::::deep[Luyện thêm 3: chín bài GROUP BY/HAVING trên hệ thống khoá học]
+**Luyện thêm 3: Chín bài luyện GROUP BY/HAVING trên hệ thống khoá học**
 
-Dùng schema ở Bài 1. Dữ liệu mẫu: 4 giáo viên (Quang chưa dạy khoá nào), 6 khoá (Kafka chưa có giáo viên), 3 học viên.
+Dùng schema ở luyện thêm 1. Dữ liệu mẫu: 4 giáo viên (Quang chưa dạy khoá nào), 6 khoá (Kafka chưa có giáo viên), 3 học viên.
 
 1. Số khoá học mỗi giáo viên được phân công.
 2. Như trên, kèm id, tên giáo viên; chỉ giáo viên có từ 1 khoá.
@@ -559,8 +753,9 @@ Dùng schema ở Bài 1. Dữ liệu mẫu: 4 giáo viên (Quang chưa dạy kho
 7. Học viên, khoá đã đăng ký và giáo viên của khoá đó.
 8. Học viên, khoá đã đăng ký, chương/bài của khoá và trạng thái từng bài.
 9. Mỗi bài học: khoá/chương/bài, số người đã hoàn thành, đang học, chưa bắt đầu.
+::::
 
-::::deep[Lời giải Bài 3.1–3.5: đếm, phân trang, LEFT JOIN]
+::::deep[Lời giải luyện thêm 3.1–3.5: đếm, phân trang, LEFT JOIN]
 **3.1.**
 
 ```sql
@@ -618,7 +813,7 @@ ORDER BY l.id, c.id;
 ```
 ::::
 
-::::deep[Lời giải Bài 3.6–3.9: rating, JOIN nhiều tầng, conditional aggregation]
+::::deep[Lời giải luyện thêm 3.6–3.9: rating, JOIN nhiều tầng, conditional aggregation]
 **3.6.**
 
 ```sql
@@ -705,12 +900,12 @@ MySQL cho viết gọn `SUM(p.status = 'COMPLETED')`, nhưng hàm này trả `NU
 
 ## Ghi nhớ
 
-- [ ] 1-1 cần `UNIQUE` trên FK.
-- [ ] Bảng trung gian n-n: PK ghép + index cho FK thứ hai.
-- [ ] Dữ liệu quan trọng: `RESTRICT`, không `ON DELETE CASCADE`.
+- [ ] 1-1 cần `UNIQUE` trên FK; bảng n-n có PK ghép và index cho FK thứ hai.
+- [ ] Dữ liệu quan trọng dùng `RESTRICT`, không `ON DELETE CASCADE`.
+- [ ] Nói được độ hạt sau mỗi JOIN; fan-out thì gom từng bảng con trước.
 - [ ] LEFT JOIN + `COUNT(cột bảng phải)` giữ dòng số 0; điều kiện bảng phải đặt ở `ON`.
 - [ ] Thứ tự logic của SELECT quyết định alias dùng được ở đâu.
-- [ ] Fan-out khi join hai bảng con 1-n: gom từng bảng trước.
+- [ ] Duyệt SQL AI viết bằng dữ liệu có ca biên, không chỉ vì câu lệnh chạy được.
 
 ## Từ vựng tiếng Anh
 
@@ -728,3 +923,4 @@ MySQL cho viết gọn `SUM(p.status = 'COMPLETED')`, nhưng hàm này trả `NU
 | fan-out | /ˈfæn aʊt/ | nhân dòng khi join | "Joining two child tables caused a fan-out, so the totals were doubled." |
 | anti-join | /ˈænti dʒɔɪn/ | lấy dòng bên trái **không** có dòng khớp bên phải | "I'd write it as an anti-join with NOT EXISTS instead of NOT IN." |
 | conditional aggregation | /kənˈdɪʃənl ˌæɡrɪˈɡeɪʃn/ | tổng hợp có điều kiện trong một lần quét | "With conditional aggregation I get all three counts in a single pass." |
+| grain | /ɡreɪn/ | độ hạt: mỗi dòng kết quả đại diện cho cái gì | "After the join the grain changed from one order to one order-address pair." |

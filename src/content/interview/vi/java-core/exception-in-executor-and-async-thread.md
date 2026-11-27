@@ -46,6 +46,6 @@ Các bẫy khác:
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
 - Ý Senior: đặt `Thread.setDefaultUncaughtExceptionHandler` ghi vào logger, và metric đếm task lỗi để alert.
-- Virtual thread (Java 21) cũng theo quy tắc này; structured concurrency (`StructuredTaskScope`, vẫn là preview ở Java 25 và 26: [JEP 505](https://openjdk.org/jeps/505), [JEP 525](https://openjdk.org/jeps/525)) gom lỗi của subtask về thread cha rõ ràng hơn.
+- Virtual thread (Java 21) cũng theo quy tắc này; structured concurrency (`StructuredTaskScope`, vẫn là preview ở Java 25, 26 và 27: [JEP 505](https://openjdk.org/jeps/505), [JEP 525](https://openjdk.org/jeps/525), [JEP 533](https://openjdk.org/jeps/533); chính thức ở JDK 28, [JEP 543](https://openjdk.org/jeps/543)) gom lỗi của subtask về thread cha rõ ràng hơn.
 - Kể một sự cố thật (job đồng bộ dừng mà không ai biết) ghi điểm hơn mô tả lý thuyết.
 - **Hiểu lầm thường gặp:** "Exception trong thread con sẽ làm request/ứng dụng báo lỗi". Nó chỉ ảnh hưởng thread đó và dễ bị nuốt.
