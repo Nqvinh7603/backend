@@ -1,6 +1,6 @@
 ---
-title: "Code review: resolving disagreements and two worked reviews of real code"
-description: "When reviewer and author disagree: the steps from listening, establishing context and measuring with a PoC to escalating and disagree-and-commit, through a case study of a 5-minute fraud-check wait. Then two worked reviews written as labelled comments: a Spring Boot booking flow and a Redis distributed lock."
+title: "Code review: resolving disagreements (AI reviewers included) and two worked reviews"
+description: "When the reviewer, the author and a review bot disagree: classify the disagreement, move from opinion to measurement (Little's law), escalate, disagree and commit with an ADR, through a case study of a 5-minute fraud-check wait. Which decisions stay human when AI does the first pass, plus two worked reviews: a Spring Boot booking flow and a Redis distributed lock."
 date: 2026-11-18
 area: devops-tooling
 level: senior
@@ -11,33 +11,25 @@ tags: [code-review, disagree-and-commit, adr, timeout, spring-boot]
 
 > **Code review** series: [1. Goals, process and writing comments](/en/posts/code-review-hieu-qua) · **2. Resolving disagreements and worked reviews**
 
-[Part 1](/en/posts/code-review-hieu-qua) covered goals, a checklist, the process and labelled comments (TODO blocks the merge; NIT, OPTIONAL and FYI don't). This post answers two harder questions: what to do when reviewer and author disagree, and what a real review looks like. Sample code: a homestay booking flow in Spring Boot 3 and a Redis distributed lock.
-
 :::summary
-- Disagreement: restate the other side → pros and cons → context → measure/PoC → escalate → disagree and commit + ADR.
-- After two rounds of comments on one point, talk for 15 minutes and write the outcome on the MR.
-- Little's law: busy threads = request rate × wait time. 200 Tomcat threads, 5-second wait → 40 requests/s exhausts them.
-- A business timeout is its own setting, derived from the SLA; never borrow Redis's or other infrastructure timeouts.
-- Fail open or fail closed on timeout is a deliberate decision; money usually fails closed.
-- A good TODO comment always states a concrete consequence and the fix.
-- Trap #1: non-`final` fields with `@RequiredArgsConstructor` → nothing injected, NPE on the first request.
-
-**Picture it:** when two people argue over directions, open the map (measure), ask the guide (escalate), then the whole group takes one road.
-:::
-
-**At a glance:**
-
 ```mermaid
 flowchart TD
-  A[Listen and restate] --> B[Write pros and cons]
-  B --> C[Establish context]
-  C --> D["Measure / PoC"]
-  D --> E["Take to team, escalate"]
-  E --> F["Disagree and commit + ADR"]
-  R["2 rounds on one point"] -->|talk 15 minutes| G[Record outcome in MR]
-  L["Little: threads = rate × wait"] --> TO["Business timeout per SLA"]
-  TO --> FO{"Fail-open or fail-closed?"}
+  A["Disagreement on a PR"] --> K{"What kind?"}
+  K -- "taste" --> N["NIT or a CI rule"]
+  K -- "measurable assumption" --> D["Measure, PoC"]
+  K -- "different priorities" --> E["Context, escalate"]
+  D --> F["Disagree and commit + ADR"]
+  E --> F
 ```
+
+- Classify before arguing: taste, a measurable assumption, or different priorities; each has its own fix.
+- After two rounds of comments on one point, talk for 15 minutes and record the outcome on the MR.
+- Little's law: busy threads = request rate × wait time. 200 threads, a 5-second wait → 40 requests per second drains them.
+- An AI reviewer's comment is a reasoned opinion, not a verdict; a person chooses and owns the decision.
+- A good `TODO` comment always states a concrete consequence and the fix.
+
+**Read on if:** one of your PRs has sat for a week because two people (or a person and a bot) wouldn't give way.
+:::
 
 ::::sheet
 ### From disagreement to decision
@@ -96,49 +88,80 @@ instead of multiplying by hand.
 - Why is a long-waiting endpoint dangerous? → Little: busy threads = rate × wait.
 - Fail open or fail closed? → By risk: money closed, minor features open.
 ### Common mistakes
-- Using `spring.redis.timeout` as the business wait time.
+- Using `spring.data.redis.timeout` as the business wait time.
 - `LocalDate.now()` in the JVM zone, not the homestay's.
 - Comments like "this isn't great" with no consequence and no fix.
 ::::
 
-## 1. Resolving disagreements
+## 1. The real problem
 
-**Key idea:** move from opinions to facts, then to a decision the whole team follows.
+A payment PR waits up to 300,000 ms for a fraud check. The reviewer blocks it, the author pushes back, and the AI review bot suggests "raise the timeout to reduce errors". Three rounds of comments, 9 days, the PR is still open.
 
-| # | Step | What to do |
+## 2. Why disagreements drag on
+
+**Key idea:** both sides argue **opinions**, when what's needed is **facts** or a shared **priority**.
+
+```mermaid
+flowchart LR
+  O["Opinion A vs opinion B"] --> R["Comments back and forth"]
+  R --> R
+  O --> T["Can it be measured?"]
+  T -- yes --> M["The measurement decides"]
+  T -- no --> P["Context, the person who decides"]
+```
+
+| Kind of disagreement | Sign | Fix |
 | --- | --- | --- |
-| 1 | Listen to both sides | Each side restates the other's argument until the other says "yes, that's my point" |
-| 2 | Write pros and cons | Write them down for each option, not just out loud |
-| 3 | Establish the context | What the team prioritises now: deadline, reliability, cost, maintainability |
-| 4 | Pick for the context | The option that fits the context, not the "most elegant" one |
-| 5 | Build a PoC or measure | When the argument hinges on a testable assumption (performance, complexity) |
-| 6 | Take it to the team, escalate | The tech lead or solution architect, then the head of engineering |
-| 7 | Disagree and commit | The person who disagreed still executes it fully; record an ADR with conditions for revisiting |
+| Taste | naming, loop style, import order | `NIT`, or a formatter/linter rule |
+| Measurable assumption | "slow", "won't handle the load", "more complex" | measure, load test, a small PoC |
+| Different priorities | deadline vs safety, fast vs cheap | establish the context, escalate, record an ADR |
 
-After **two rounds** of comments on the same point, switch to a 15-minute conversation, then write the conclusion back on the MR for future readers.
+There's now a third party: the AI review bot, very confident and blind to context.
 
-::::deep[Terms, and when the other side is a junior]
-- The same choice can be right in one project and wrong in another, so context comes before the choice.
-- A PoC (proof of concept) is a small prototype that tests an assumption.
-- An ADR (Architecture Decision Record) is a short document stating a decision and why.
-- When the other side is a junior you are mentoring, the [mentoring post](/en/posts/mentoring-cho-senior-engineer) covers separating taste from principle, asking for their reasoning first and never winning by job title.
-::::
+## 3. Mental model
 
-### Case study: waiting up to 5 minutes for a fraud check
+**Key idea:** move from opinions to facts, then to a decision the whole team follows; pick the lightest step that settles the kind of disagreement you have.
 
-**Key idea:** measure with Little's law instead of arguing, then split out a 2–3 second business timeout that fails closed.
+Seven steps: listen and restate the other side → write pros and cons → establish the context → pick for the context → measure or build a PoC → escalate → disagree and commit with an ADR.
 
-A PR in an e-wallet service adds a synchronous payment endpoint: it sends a command over Kafka to the fraud-detection service, then polls Redis until a result arrives. The maximum wait comes from the **Redis** timeout setting, currently 300,000 ms.
+| Approach | Use when | Don't use when |
+| --- | --- | --- |
+| Reply on the MR | the first round, small points, you need a record | it's the second round on the same point |
+| Talk for 15 minutes | after two rounds; misunderstanding about the goal | there are no numbers; talking just makes it louder |
+| Measure, PoC | the assumption can be tested in a few hours | priorities differ: numbers can't answer "what matters more" |
+| Escalate | priorities differ and both options are written down | you haven't yet heard the other side out |
+| Follow the AI bot | the suggestion matches team standards and a test proves it | it needs context the bot lacks: SLA, money risk, an earlier ADR |
 
-Reviewer (TODO): one request can hold a Tomcat thread for up to 5 minutes. Author: the fraud service is sometimes slow, and the business needs an answer before replying to the customer.
+## 4. In Java
 
-| Step | In this case |
-| --- | --- |
-| Context | Payment path, p99 target under 2 seconds; "never approve a fraudulent transaction" beats "always answer fast" |
-| Measure | 200 Tomcat worker threads: with a 5-second wait, 40 requests per second exhausts them and even health checks time out; with a 5-minute wait, less than one request per second is enough |
-| Options | (a) a 2–3 second business timeout returning `PENDING_REVIEW`; (b) an asynchronous API returning `202 Accepted` with an id; (c) `ReplyingKafkaTemplate`; (d) plain HTTP |
-| Decision | (a) in this PR, (b) as the follow-up; record an ADR (full version in Exercise 2) |
+**Key idea:** the fraud-check case study: measure with Little's law instead of arguing, then split out a 2–3 second business timeout that fails closed.
 
+The payment endpoint sends a command over Kafka to the fraud service, then polls Redis for the result, waiting as long as the **Redis** timeout allows (300,000 ms). Reviewer: a request holds a Tomcat thread for up to 5 minutes. Author: the business needs the answer now.
+
+Measure before arguing: with 200 Tomcat worker threads and a 5-second wait, 40 requests per second exhausts them. Decision: a 2-second business timeout returning `PENDING_REVIEW`; an asynchronous API as the follow-up.
+
+Option (a), a timeout with its own name `payment.fraud-check.timeout=2s`:
+
+```java
+@ConfigurationProperties("payment.fraud-check")
+record FraudCheckProperties(Duration timeout) {}
+
+PaymentStatus pay(PaymentCommand cmd) {
+    Verdict verdict = fraudClient.check(cmd)               // CompletableFuture<Verdict>
+            .completeOnTimeout(Verdict.UNKNOWN,
+                    props.timeout().toMillis(), TimeUnit.MILLISECONDS)
+            .join();                                       // waits at most 2 seconds
+    return switch (verdict) {
+        case APPROVED -> PaymentStatus.APPROVED;
+        case REJECTED -> PaymentStatus.REJECTED;
+        case UNKNOWN -> PaymentStatus.PENDING_REVIEW;      // fail closed: don't approve when unsure
+    };
+}
+```
+
+A plain-Java version ran on JDK 21: a fraud answer after 100 ms gives `APPROVED`; after 5 seconds it gives `PENDING_REVIEW` at 2.1 seconds. Other languages: Go uses `context.WithTimeout`; Node.js uses `AbortSignal.timeout()`; C# uses `CancellationTokenSource(TimeSpan)`.
+
+::::deep[Fail open or fail closed, and timeouts borrowed from infrastructure]
 :::tradeoff[When the fraud check times out: fail open or fail closed]{level=senior}
 | | Fail open: treat a timeout as clean and approve | Fail closed: move to `PENDING_REVIEW` or reject |
 | --- | --- | --- |
@@ -150,24 +173,114 @@ Make the choice deliberately and write it down; don't let code default to return
 :::
 
 :::pitfall[A business timeout borrowed from an infrastructure timeout]{level=senior}
-`spring.redis.timeout` is how long to wait for **one Redis command**; someone who raises it because the network is flaky unknowingly makes payment requests hold threads hundreds of times longer. Every waiting call needs its own business timeout with an explicit name: `payment.fraud-check.timeout=2s`.
+`spring.data.redis.timeout` (`spring.redis.timeout` before Spring Boot 3) is the read timeout for **one Redis command**; someone who raises it because the network is flaky unknowingly makes payment requests hold threads hundreds of times longer. Every waiting call needs its own business timeout with an explicit name: `payment.fraud-check.timeout=2s`.
 :::
 
+- `completeOnTimeout` only completes the future with a default value; it doesn't cancel the work underneath. A late result still has to be handled (update the transaction that is `PENDING_REVIEW`).
+- `join()` still holds the Tomcat thread, but now for at most 2 seconds instead of 5 minutes: by Little's law, 200 threads handle about 100 requests per second in the worst case.
+::::
+
 ::::deep[Case study details: polling, the load test and the options]
+| Step | In this case |
+| --- | --- |
+| Context | Payment path, p99 target under 2 seconds; "never approve a fraudulent transaction" beats "always answer fast" |
+| Measure | 200 Tomcat worker threads: with a 5-second wait, 40 requests per second exhausts them and even health checks time out; with a 5-minute wait, less than one request per second is enough |
+| Options | (a) a 2–3 second business timeout returning `PENDING_REVIEW`; (b) an asynchronous API returning `202 Accepted` with an id; (c) `ReplyingKafkaTemplate`; (d) plain HTTP |
+| Decision | (a) in this PR, (b) as the follow-up; record an ADR (full version in Exercise 3) |
+
 - Tomcat has 200 worker threads by default; when they run out, every other endpoint of the service times out.
 - Polling: sleep between polls, with growing intervals, until a result arrives or time runs out.
 - Little's law: work in progress = arrival rate × time in the system. A short load test on staging showed exactly the thread exhaustion.
 - (a) is fail-closed: don't approve when unsure. (b) the client polls for status or receives a webhook. (c) is Spring's `ReplyingKafkaTemplate` instead of hand-rolled Redis polling. (d) only if it truly must be synchronous.
 - ADR "Fraud-check timeout and behaviour on expiry": the numbers, the reason for fail-closed, and the condition for revisiting it (e.g. when the fraud service's p99 drops below 300 ms).
-- `spring.redis.timeout` protects a connection; the wait for a business result is a promise to the user.
+- `spring.data.redis.timeout` protects a connection; the wait for a business result is a promise to the user.
 - Fail open: a fraudster can also wait until the fraud service is overloaded. Fail closed needs a follow-up path: approve asynchronously when the result arrives, or manual review.
+- With virtual threads (`spring.threads.virtual.enabled=true`), `server.tomcat.threads.max` has no effect, but a 5-minute wait still holds the connection, pool slots and memory: the business timeout is still needed.
 ::::
 
-## 2. Worked review 1: the v2 booking flow
+::::deep[The seven steps in detail, terms, and when the other side is a junior]
+| # | Step | What to do |
+| --- | --- | --- |
+| 1 | Listen to both sides | Each side restates the other's argument until the other says "yes, that's my point" |
+| 2 | Write pros and cons | Write them down for each option, not just out loud |
+| 3 | Establish the context | What the team prioritises now: deadline, reliability, cost, maintainability |
+| 4 | Pick for the context | The option that fits the context, not the "most elegant" one |
+| 5 | Build a PoC or measure | When the argument hinges on a testable assumption (performance, complexity) |
+| 6 | Take it to the team, escalate | The tech lead or solution architect, then the head of engineering |
+| 7 | Disagree and commit | The person who disagreed still executes it fully; record an ADR with conditions for revisiting |
 
-**Key idea:** the six merge-blocking issues (TODO) sit where the code seems to work.
+- The same choice can be right in one project and wrong in another, so context comes before the choice.
+- A PoC (proof of concept) is a small prototype that tests an assumption.
+- An ADR (Architecture Decision Record) is a short document stating a decision and why.
+- When the other side is a junior you are mentoring, the [mentoring post](/en/posts/mentoring-cho-senior-engineer) covers separating taste from principle, asking for their reasoning first and never winning by job title.
+::::
 
-The sample homestay booking project (Spring Boot 3, PostgreSQL), the [Template Method](/en/posts/template-method-va-composition) version; I only quote the lines the comments need.
+::::deep[Worked review 2: a Redis distributed lock, written as comments]
+Every TODO states a **concrete consequence** and **the fix**, so the author doesn't have to guess. The full analysis and rewrite are in [Reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review); here is just how I'd word the comments.
+
+| Label | Comment |
+| --- | --- |
+| TODO | The lock value is the constant `1`, `unlock` is an unconditional `DEL`: an expired client deletes someone else's lock. Use a random token and a Lua script that compares it before deleting. |
+| TODO | The TTL is multiplied by 1000 twice (at init and in `lock`): a 30-second lock becomes an 8-hour one. Use `Duration` instead of multiplying by hand. |
+| TODO | Property names in YAML and code don't match, so the app fails to start. Use `@ConfigurationProperties` with validation. |
+| TODO | Multiple keys acquired in parallel with no ordering: two overlapping requests retry forever (livelock). Sort the keys, acquire sequentially. |
+| QUESTION | `unlock` runs asynchronously on an unbounded `newCachedThreadPool`, so the caller returns before the lock is released. Is that intended? |
+| FYI | A lock on a single Redis node isn't safe across failover. If the lock protects data correctness, you need fencing tokens or the database's own locks. |
+::::
+
+::::deep[Terms: livelock and fencing tokens]
+- A client whose lock expired can delete another client's lock; the random token is new for every acquisition. Carry the unit in the type instead of multiplying by hand.
+- The app fails to start when the property is missing.
+- Two requests with overlapping key sets: each holds part and both retry forever.
+- Failover is unsafe because replication is asynchronous.
+- Livelock: both keep running but neither makes progress.
+- Fencing token: an increasing number the storage uses to reject a stale lock holder.
+::::
+
+::::deep[References]
+Checked November 2026:
+
+- [Spring Boot 3.0 Migration Guide](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.0-Migration-Guide): Redis properties moved from `spring.redis.*` to `spring.data.redis.*`.
+- [Spring Boot application properties](https://docs.spring.io/spring-boot/appendix/application-properties/index.html): `server.tomcat.threads.max` defaults to `200` and has no effect when virtual threads are enabled; `spring.data.redis.timeout` is the read timeout.
+- [Spring Framework: rolling back a declarative transaction](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html): by default only unchecked exceptions and `Error` roll back; checked exceptions don't unless a rollback rule says so.
+- [`CompletableFuture.completeOnTimeout`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html#completeOnTimeout(T,long,java.util.concurrent.TimeUnit)) (since Java 9).
+::::
+
+## 5. Working with AI
+
+**Key idea:** AI is good at presenting both sides and drafting the paperwork; people keep the context, the decision and the accountability.
+
+**Hand to AI:** a fair summary of each side's argument (steelman), a pros-and-cons table, a load-test script, a draft ADR.
+
+**People keep:** the team's priorities, behaviour on failure (fail open or fail closed), decisions in earlier ADRs, and the approval.
+
+**Check when AI joins the argument:**
+
+- [ ] A bot suggestion is treated as an `OPTIONAL` comment unless a human reviewer raises it to `TODO`.
+- [ ] Numbers the AI gives (threads, latency, load) have been re-measured or recomputed, not copied.
+- [ ] "Raise the timeout", "retry more", "fail open" suggestions are checked against the SLA and the money risk.
+- [ ] An AI-drafted ADR lists the rejected options, the reasons and the conditions for revisiting.
+- [ ] The bot is never the referee: "the AI agrees" is not an argument.
+
+A risk-based checklist for agent-written PRs: [Reviewing AI-written code](/en/posts/duyet-code-ai-viet).
+
+**Sample prompt:**
+
+```text
+Here is a review thread between two people on a payment PR (paste the thread).
+1. Summarise the strongest argument on each side, at most 5 lines each, taking no side.
+2. Point out which claims are measurable assumptions and how to measure them in under 2 hours.
+3. Point out which claims are differences in priority that the tech lead must decide.
+4. Do not propose a final option.
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** find the merge blockers in code that looks right, choose among proposals, decide when a bot and a person disagree.
+
+### Exercise 1: Review a v2 booking flow an AI wrote
+
+An agent opens a PR "Booking v2 using [Template Method](/en/posts/template-method-va-composition), tests green" for the sample homestay booking project (Spring Boot 3, PostgreSQL). Find the merge blockers and write `TODO`s with consequences and fixes; only the lines the comments need are quoted.
 
 ```java
 // BookingV2Controller
@@ -221,16 +334,18 @@ List<HomestayAvailability> findAndLockHomestayAvailability(...);
 
 Plus: the `booking` table has a `request_id text not null` column with **no** UNIQUE constraint; `DiscountService` returns the discount as a negative amount (`subtotal × -0.05`); `PricingService` has two identical `calculate` overloads.
 
+::::deep[Answer to Exercise 1: six merge-blocking comments]
 The six merge-blocking comments, in order of severity:
 
 | # | Where | Problem → consequence | Suggestion |
 | --- | --- | --- | --- |
-| 1 | `BookingV2Controller`, `BookingFactory`, `BaseBookingService` | Fields not `final`, so `@RequiredArgsConstructor` skips them: the first request to `/api/v2/bookings` NPEs at `bookingFactory.build` | `private final`, a `@SpringBootTest`, the ArchUnit rule ([part 1, section 6](/en/posts/code-review-hieu-qua)) |
+| 1 | `BookingV2Controller`, `BookingFactory`, `BaseBookingService` | Fields not `final`, so `@RequiredArgsConstructor` skips them: the first request to `/api/v2/bookings` NPEs at `bookingFactory.build` | `private final`, a `@SpringBootTest`, the ArchUnit rule ([part 1, section 4](/en/posts/code-review-hieu-qua)) |
 | 2 | `booking.request_id` | No UNIQUE: a retry creates two bookings | `UNIQUE (request_id)`, return the existing booking on a duplicate ([Idempotency](/en/posts/idempotency-trong-he-thong-phan-tan)) |
 | 3 | `execute`, `postProcess` | Email and Kafka sent **inside** the transaction: a failed commit still sends the email | Outbox, `@TransactionalEventListener(AFTER_COMMIT)` ([Spring events](/en/posts/observer-pattern-va-spring-event)) |
 | 4 | `@SneakyThrows` + `jakarta.transaction.Transactional` | A checked exception doesn't roll back: the transaction still **commits** | Drop `@SneakyThrows`, or `rollbackOn = Exception.class` |
 | 5 | The night-locking query | No `ORDER BY ha.date`: rows locked in different orders, deadlock, a 500 | Add `ORDER BY` ([locking](/en/posts/transaction-isolation-locking)) |
 | 6 | `validateRequest` | `LocalDate.now()` in the JVM's zone: accepts check-ins on past dates | Inject a `Clock`, compute in the homestay's zone |
+::::
 
 ::::deep[The six TODO comments in detail]
 1. The app still starts. I checked with Lombok 1.18.42: a class with no `final` fields gets an empty constructor, so Spring injects nothing. NPE is NullPointerException.
@@ -252,11 +367,13 @@ The six merge-blocking comments, in order of severity:
 - **PRAISE**: one availability row per night plus row locks is the right design for this problem (overlap checks become row counts, prices per night), and logging the `request_id` at every step makes tracing easy.
 ::::
 
+::::deep[The time-zone trap in `validateRequest`]
 :::pitfall[LocalDate.now() uses the JVM's time zone, not the business's]{level=mid}
 `LocalDate.now()` uses `ZoneId.systemDefault()`, which can differ between dev machines, CI and production. Business rules tied to a place compute "today" in that place's zone: `LocalDate.now(clock.withZone(homestay.zone()))`.
 
 Inject a `Clock` (`Clock.systemUTC()` in production, `Clock.fixed(...)` in tests) to test around midnight.
 :::
+::::
 
 ::::deep[Why side effects must leave the transaction]
 :::pitfall[Sending emails and publishing events inside the transaction]{level=senior}
@@ -328,35 +445,9 @@ PASS check-in 2026-11-30 rejected: it is already Dec 1 in Vietnam
 The `synchronized` only simulates a transaction in a single-process demo. In the real system, correctness comes from the database's row locks and the UNIQUE constraint, not from a JVM lock (several instances run in parallel).
 ::::
 
-## 3. Worked review 2: a Redis distributed lock
+### Exercise 2: Choose among three solutions an AI proposed
 
-**Key idea:** every TODO states a **concrete consequence** and **the fix**, so the author doesn't have to guess.
-
-The full analysis and rewrite are in [Reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review); here is just how I'd word the comments.
-
-| Label | Comment |
-| --- | --- |
-| TODO | The lock value is the constant `1`, `unlock` is an unconditional `DEL`: an expired client deletes someone else's lock. Use a random token and a Lua script that compares it before deleting. |
-| TODO | The TTL is multiplied by 1000 twice (at init and in `lock`): a 30-second lock becomes an 8-hour one. Use `Duration` instead of multiplying by hand. |
-| TODO | Property names in YAML and code don't match, so the app fails to start. Use `@ConfigurationProperties` with validation. |
-| TODO | Multiple keys acquired in parallel with no ordering: two overlapping requests retry forever (livelock). Sort the keys, acquire sequentially. |
-| QUESTION | `unlock` runs asynchronously on an unbounded `newCachedThreadPool`, so the caller returns before the lock is released. Is that intended? |
-| FYI | A lock on a single Redis node isn't safe across failover. If the lock protects data correctness, you need fencing tokens or the database's own locks. |
-
-::::deep[Terms: livelock and fencing tokens]
-- A client whose lock expired can delete another client's lock; the random token is new for every acquisition. Carry the unit in the type instead of multiplying by hand.
-- The app fails to start when the property is missing.
-- Two requests with overlapping key sets: each holds part and both retry forever.
-- Failover is unsafe because replication is asynchronous.
-- Livelock: both keep running but neither makes progress.
-- Fencing token: an increasing number the storage uses to reject a stale lock holder.
-::::
-
-## Exercises
-
-### Exercise 1: Review three solutions to grouping anagrams
-
-**Task:** given an array of lowercase strings (up to 10^4 strings, each up to 100 characters), group the strings that are anagrams of each other, in any order. For example `["eat","tea","tan","ate","nat","bat"]` gives `[eat, tea, ate]`, `[tan, nat]`, `[bat]`; `[""]` gives `[[""]]`. Three people submitted three solutions; review them.
+**Task:** given an array of lowercase strings (up to 10^4 strings, each up to 100 characters), group the strings that are anagrams of each other, in any order. For example `["eat","tea","tan","ate","nat","bat"]` gives `[eat, tea, ate]`, `[tan, nat]`, `[bat]`; `[""]` gives `[[""]]`. An AI offered the three solutions below for the same task. Pick the one to merge and write labelled comments for all three.
 
 ```java
 // Solution A: compare every pair
@@ -393,7 +484,7 @@ static List<List<String>> bySumKey(String[] words) {
 }
 ```
 
-::::deep[Answer to Exercise 1: results and a comment on each solution]
+::::deep[Answer to Exercise 2: results and a comment on each solution]
 I ran all three (plus a fourth that uses a 26-letter count array as the key) on the example and on 10,000 random strings of 1–8 characters (7,630 groups):
 
 ```
@@ -413,11 +504,13 @@ Comments:
 - **C** — **TODO** wrong: two strings with different letters can have the same sum (`"ad"` and `"bc"` are both 197), so they get grouped together. A hash (the sum) is only a necessary condition; a map key has to be a **canonical form** (one value that uniquely identifies the group) that uniquely identifies the group, like the sorted string or the count array. Add a test with `["ad","bc"]`.
 ::::
 
-### Exercise 2: Record the decision after the argument
+### Exercise 3: The review bot and the author both want to fail open
 
-**Task:** write a short ADR for the case study in section 1.
+After the case-study PR moves to a 2-second timeout, the AI review bot comments: "Suggest failing open on timeout: payment success rate goes up about 3%". The author agrees. You're the tech lead: decide, and write a short ADR.
 
-::::deep[Answer to Exercise 2: ADR-017]
+::::deep[Answer to Exercise 3: keep fail-closed, ADR-017]
+Keep fail-closed. The 3% may be right, but the bot doesn't know the context: this is a money path, and failing open hands fraudsters a way in, which is to slow the fraud service down. To raise the success rate without opening that door, process `PENDING_REVIEW` quickly when the late result arrives. Write it down so the argument doesn't restart next time:
+
 ```markdown
 # ADR-017: Fraud-check timeout on the synchronous payment path
 
@@ -425,7 +518,7 @@ Status: Accepted (2026-11-18)
 
 ## Context
 POST /payments/sync waits for the fraud service's result over Kafka. The wait currently comes from
-spring.redis.timeout (300 s). The endpoint's p99 target is 2 s; Tomcat has 200 worker threads.
+spring.data.redis.timeout (300 s). The endpoint's p99 target is 2 s; Tomcat has 200 worker threads.
 
 ## Decision
 - A separate business timeout: payment.fraud-check.timeout = 2s.
@@ -445,12 +538,12 @@ spring.redis.timeout (300 s). The endpoint's p99 target is 2 s; Tomcat has 200 w
 
 ## Remember
 
-- [ ] Disagreement: listen, pros and cons, context, measure, escalate, disagree and commit + ADR.
+- [ ] Classify the disagreement (taste, measurable, different priorities), then take the lightest step that settles it.
 - [ ] Two rounds of comments on one point: talk for 15 minutes, record the outcome on the MR.
 - [ ] Little's law: busy threads = request rate × wait time; work out when the thread pool drains.
 - [ ] Keep business timeouts separate from infrastructure timeouts; choose fail open or fail closed deliberately.
-- [ ] Spring traps: non-`final` fields, `@SneakyThrows` with `@Transactional`, side effects before the commit, `LocalDate.now()`.
-- [ ] A TODO comment always has a concrete consequence and the fix.
+- [ ] Spot the Spring traps: non-`final` fields, `@SneakyThrows` with `@Transactional`, `LocalDate.now()`.
+- [ ] Treat an AI reviewer's comment as an opinion to check; never let the bot referee.
 
 ## Useful phrases for interviews
 

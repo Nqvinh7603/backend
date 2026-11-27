@@ -22,7 +22,7 @@ HTTPS is HTTP over TLS: the same request/response semantics, but data is encrypt
 
 ### TLS termination at the load balancer
 Usually the LB/ingress holds the certificate and decrypts, then forwards HTTP (or re-encrypted TLS) to the app. Consequences:
-- The app sees scheme `http` and the LB's IP → it must trust `X-Forwarded-Proto` and `X-Forwarded-For` (Spring Boot: `server.forward-headers-strategy=framework`), otherwise redirects go to `http://` and `Secure` cookies break.
+- The app sees scheme `http` and the LB's IP → it must trust `X-Forwarded-Proto` and `X-Forwarded-For` (Spring Boot: `server.forward-headers-strategy=framework`; since Boot 4.2, `server.request.header.forwarded.strategy`), otherwise redirects go to `http://` and `Secure` cookies break.
 - Trust those headers only from known proxies, or clients can spoof their IP.
 - The LB → app hop is cleartext; for sensitive data or zero-trust, re-encrypt or use mTLS (service mesh).
 

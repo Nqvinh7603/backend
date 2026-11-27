@@ -1,6 +1,6 @@
 ---
-title: "Spring MVC: DispatcherServlet, controller và view"
-description: "Đường đi của một request qua DispatcherServlet (HandlerMapping, HandlerAdapter, argument resolver, ViewResolver), @Controller so với @RestController, Model và tên view, redirect, forward và PRG, Thymeleaf so với JSP, file tĩnh, vì sao @EnableWebMvc tắt auto-config của Boot, và bẫy chuỗi \"//\" với Spring Security 6, có thí nghiệm chạy thật."
+title: "Spring MVC: đường đi của một request qua DispatcherServlet, và khi nào còn cần view"
+description: "Mọi request vào Spring MVC đi qua cùng một điểm: filter, DispatcherServlet, HandlerMapping, HandlerAdapter, argument resolver, rồi HttpMessageConverter ra JSON hoặc ViewResolver ra HTML. Biết lỗi 404, 405, 400, 403 sinh ở bước nào, vì sao @EnableWebMvc tắt auto-config của Boot, khi nào còn render ở server (Thymeleaf, JSP, PRG) và bẫy \"//\" với Spring Security, có thí nghiệm chạy thật."
 date: 2026-11-18
 area: spring
 level: mid
@@ -11,17 +11,24 @@ tags: [spring-mvc, dispatcherservlet, thymeleaf, jsp, server-side-rendering]
 
 > Cụm bài **Spring MVC từ đầu đến cuối**: **1. DispatcherServlet và view** · [2. Giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) · [3. Phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification)
 
-Một request tới `/products` đi qua những thành phần nào của Spring trước khi thành trang HTML? Bài này lần theo đường đi đó, rồi đi qua các quyết định hằng ngày: view hay JSON, redirect hay forward, Thymeleaf hay JSP. Thí nghiệm chạy trên Spring Boot 3.5.
-
 :::summary
-- Mọi request vào **DispatcherServlet**: `HandlerMapping` tìm handler, `HandlerAdapter` gọi controller, `ViewResolver` biến tên view thành trang.
-- Bảng URL → method được dựng **một lần lúc khởi động**, mỗi request chỉ tra bảng.
-- `@Controller` trả **tên view** (render HTML ở server); `@RestController` ghi **object thành JSON**.
-- Sau POST thành công thì **redirect** (PRG); flash attribute mang thông báo qua redirect.
-- Trong Spring Boot **đừng thêm `@EnableWebMvc`**: auto-config MVC tắt, file tĩnh trả 404.
-- Bẫy số 1: tên view bắt đầu bằng `/`: JSP + Security 6 bị firewall chặn `//`, Thymeleaf lỗi 500 trong fat jar.
+```mermaid
+flowchart LR
+  R["Request"] --> F["Filter<br/>(Security)"] --> D["DispatcherServlet"]
+  D --> M["HandlerMapping<br/>404 / 405"]
+  M --> A["Argument resolver<br/>400"]
+  A --> C["Controller"]
+  C --> J["JSON<br/>(@RestController)"]
+  C --> V["View HTML<br/>(@Controller)"]
+```
 
-**Hình dung:** DispatcherServlet là lễ tân khách sạn: không tự dọn phòng hay nấu ăn, chỉ tra sổ xem việc của bộ phận nào, chuyển đi, rồi nhận kết quả trả cho khách.
+- Mọi request vào **DispatcherServlet**: `HandlerMapping` tìm handler, `HandlerAdapter` gọi controller, kết quả thành JSON hoặc HTML.
+- Bảng URL → method dựng **một lần lúc khởi động**; trùng mapping thì app không khởi động.
+- Biết bước nào sinh lỗi nào: filter 401/403, mapping 404/405, binding 400, converter 406/415.
+- `@RestController` ghi object thành JSON; `@Controller` trả **tên view**, chỉ cần khi render HTML ở server.
+- Trong Spring Boot **đừng thêm `@EnableWebMvc`**: auto-config MVC tắt, file tĩnh trả 404.
+
+**Đọc tiếp nếu:** bạn gặp 404 hay 405 khó hiểu, hoặc phải giữ một trang quản trị Thymeleaf/JSP cũ.
 :::
 
 ::::sheet
@@ -91,9 +98,84 @@ Với Boot chọn **Thymeleaf**: chạy trong jar, cấu hình sẵn. JSP chỉ 
 - Nhầm Model của MVC với entity trong database.
 ::::
 
-## 1. MVC trong Spring: ai làm gì
+## 1. Vấn đề thật
 
-**Ý chính:** "Model" của Spring MVC là dữ liệu controller đưa cho view, không phải các bảng trong database.
+Một PR thêm `@EnableWebMvc` vào `WebConfig` "để cấu hình CORS cho gọn". Test xanh, review qua. Sau deploy, `GET /css/app.css` từ 200 thành 404, trang quản trị mất style; các property `spring.mvc.*` cũng thôi có tác dụng. Không test nào kiểm file tĩnh.
+
+## 2. Vì sao cần hiểu đường đi
+
+**Ý chính:** web framework nào cũng có một **front controller**: một điểm vào nhận mọi request, tra bảng route, dựng tham số, gọi handler, rồi đổi kết quả thành response. Lỗi phát sinh ở bước nào thì mang mã của bước đó.
+
+```mermaid
+flowchart TD
+  A["Request vào Tomcat"] --> B["Chuỗi filter: Security, CORS, log"]
+  B --> C["DispatcherServlet"]
+  C --> D["HandlerMapping: URL + method ra handler"]
+  D --> E["Argument resolver: path, query, body"]
+  E --> G["Controller"]
+  G --> H{"Kiểu trả về"}
+  H -->|"object"| I["HttpMessageConverter: JSON"]
+  H -->|"tên view"| K["ViewResolver: HTML"]
+```
+
+| Bước | Hỏng thì | Mã thường gặp |
+| --- | --- | --- |
+| Filter (Spring Security) | chưa đăng nhập, thiếu quyền, thiếu CSRF | 401, 403 |
+| HandlerMapping | không có route; có route nhưng sai method | 404, 405 |
+| Argument resolver | JSON hỏng, sai kiểu tham số, `@Valid` không qua | 400 |
+| Message converter | client đòi kiểu không hỗ trợ; gửi kiểu không đọc được | 406, 415 |
+| Controller, service | exception chưa bắt | 500 (hoặc mã từ `@ControllerAdvice`) |
+
+Cùng mô hình: Express có middleware rồi router, Go có `http.ServeMux` và middleware bọc handler, ASP.NET Core có routing middleware. Bảng route ở Spring dựng lúc khởi động, nên lỗi trùng mapping hiện ngay, không đợi request.
+
+## 3. Mô hình tư duy
+
+**Ý chính:** đặt mỗi việc ở đúng tầng: việc cho mọi request ở filter, việc cần biết handler ở interceptor, việc đổi exception thành response ở `@ControllerAdvice`.
+
+| Lựa chọn | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| `@RestController` + SPA hay mobile | có app mobile, UI nhiều tương tác, nhiều client | trang quản trị nội bộ nhỏ, một đội |
+| `@Controller` + Thymeleaf | trang quản trị, shop nhỏ, cần SEO mà không có đội frontend | API cho mobile hay đối tác |
+| JSP | dự án cũ đóng gói war | dự án mới, đóng gói jar |
+| `implements WebMvcConfigurer` | thêm CORS, interceptor, resource handler, formatter | |
+| `@EnableWebMvc` | ứng dụng Spring không có Boot, muốn tự cấu hình hết | ứng dụng Spring Boot |
+| Filter | log, trace id, xác thực: mọi request, kể cả file tĩnh | cần biết controller nào xử lý |
+| `HandlerInterceptor` | cần handler đã chọn (đo thời gian theo endpoint) | thay thế Spring Security |
+
+## 4. Trong Java
+
+**Ý chính:** hai kiểu controller dùng chung DispatcherServlet, chỉ khác bước cuối; cấu hình thêm thì implement `WebMvcConfigurer`, không bật `@EnableWebMvc`.
+
+```java
+@RestController                                   // = @Controller + @ResponseBody
+@RequestMapping("/api/products")
+class ProductApi {
+    @GetMapping
+    Page<ProductDto> list(Pageable pageable) { return service.search(pageable); }   // object thành JSON
+}
+
+@Controller
+class ProductPage {
+    @GetMapping("/products")
+    String list(Pageable pageable, Model model) {
+        model.addAttribute("page", service.search(pageable));
+        return "products/list";                  // tên view, không có "/" ở đầu
+    }
+}
+
+@Configuration                                    // KHÔNG có @EnableWebMvc
+class WebConfig implements WebMvcConfigurer {
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/api/**").allowedOrigins("https://app.example.com");
+    }
+}
+```
+
+Thí nghiệm trong bài chạy trên Spring Boot 3.5.9; tài liệu Spring Boot 4 và Spring Security 7 vẫn mô tả đúng các cơ chế này (`@EnableWebMvc` tắt auto-config, Security kiểm mọi dispatcher type). Ngôn ngữ khác: NestJS có controller + interceptor + exception filter; Go thường tự ghép router và middleware; ASP.NET Core MVC có controller, filter và Razor view.
+
+::::deep[MVC trong Spring: ai làm gì]
+"Model" của Spring MVC là dữ liệu controller đưa cho view, không phải các bảng trong database.
 
 | Thành phần | Trong dự án lab | Việc |
 | --- | --- | --- |
@@ -104,13 +186,11 @@ Với Boot chọn **Thymeleaf**: chạy trong jar, cấu hình sẵn. JSP chỉ 
 
 Entity là mô hình **miền** (domain model); Model của MVC là dữ liệu **cho view**. Đưa thẳng entity ra view hay nhận entity từ form là nguồn của lỗi lazy loading và mass assignment.
 
-::::deep[Vì sao tách ba phần]
 MVC (Model, View, Controller) tách ba việc để mỗi phần đổi được mà không kéo phần kia. Controller được tạo và tiêm phụ thuộc như mọi bean khác; cơ chế đó ở bài [IoC và DI](/posts/ioc-va-dependency-injection).
 ::::
 
-## 2. Đường đi của một request
-
-**Ý chính:** filter (có Spring Security) chạy trước; DispatcherServlet không tự xử lý mà điều phối các "chiến lược", mỗi cái là một interface thay được.
+::::deep[Đường đi của một request: từng bước và các chiến lược in ra thật]
+Filter (có Spring Security) chạy trước; DispatcherServlet không tự xử lý mà điều phối các "chiến lược", mỗi cái là một interface thay được.
 
 ```mermaid
 flowchart TD
@@ -139,7 +219,6 @@ flowchart TD
 Spring không quét controller ở mỗi request: bảng URL → method dựng một lần, nên hai method trùng URL làm app **không khởi động được** (`Ambiguous mapping`).
 :::
 
-::::deep[Chi tiết từng bước và các chiến lược in ra thật]
 - HandlerMapping: `RequestMappingHandlerMapping` giữ bảng `@GetMapping`/`@PostMapping`; ví dụ GET vào `@PostMapping` là 405. In bảng của lab: 18 handler method.
 - `@PageableDefault Pageable` đọc `page`, `size`, `sort`; `@AuthenticationPrincipal` lấy user đang đăng nhập; `Model` là map rỗng để controller điền. Object có `@ResponseBody` đi qua `HttpMessageConverter`.
 - Lỗi ném ra ở bước 3–5 đi qua `HandlerExceptionResolver`, nơi `@ControllerAdvice` bắt chúng; xem bài [xử lý lỗi Spring Boot](/posts/xu-ly-loi-spring-boot). Lab dùng `GlobalErrors` trả trang `error/page` với status 404, 400, 409.
@@ -165,9 +244,8 @@ DispatcherServlet thử từng HandlerMapping theo thứ tự, cái đầu tiên
 `ContentNegotiatingViewResolver` hỏi các resolver khác rồi chọn view hợp với header `Accept`. Thymeleaf đứng trước `InternalResourceViewResolver`, nên trộn Thymeleaf và JSP trong một ứng dụng sẽ khó đoán view nào được chọn: chọn một.
 ::::
 
-## 3. @Controller hay @RestController
-
-**Ý chính:** cùng DispatcherServlet, khác bước cuối: `@Controller` trả tên view (server-side rendering, SSR); `@RestController` = `@Controller` + `@ResponseBody`, ghi dữ liệu (thường JSON).
+::::deep[@Controller hay @RestController, SSR hay SPA]
+Cùng DispatcherServlet, khác bước cuối: `@Controller` trả tên view (server-side rendering, SSR); `@RestController` = `@Controller` + `@ResponseBody`, ghi dữ liệu (thường JSON).
 
 ```java
 @Controller
@@ -198,16 +276,14 @@ Hai kiểu sống chung được, thường tách bằng tiền tố `/api/**` v
 | Mất | Tương tác phức tạp cần thêm JS | Hai codebase, CORS, lưu token |
 :::
 
-::::deep[SSR và SPA chi tiết, bài liên quan]
 - SSR: một lần deploy, trang đầu hiện nhanh, bảo mật bằng session cookie + CSRF token trong form. Đổi lại mỗi thao tác tải lại trang, khó dùng chung backend cho mobile.
 - SPA: frontend và backend tách đội; SEO cần SSR phía frontend.
 - Có thể lai: SSR cho trang, vài endpoint JSON cho AJAX (như nút "thêm vào giỏ").
 - Mô hình web truyền thống so với Web API ở bài [web và REST API](/posts/web-va-rest-api); thiết kế REST ở [thiết kế REST API với Spring Boot](/posts/thiet-ke-rest-api-spring-boot).
 ::::
 
-## 4. Model, tên view và ViewResolver
-
-**Ý chính:** controller trả tên logic như `"admin/users/list"`; ViewResolver ghép prefix và suffix để tìm file, nên controller không biết view là Thymeleaf hay JSP.
+::::deep[Model, tên view và ViewResolver]
+Controller trả tên logic như `"admin/users/list"`; ViewResolver ghép prefix và suffix để tìm file, nên controller không biết view là Thymeleaf hay JSP.
 
 | Kiểu trả về | Ý nghĩa |
 | --- | --- |
@@ -223,15 +299,13 @@ spring.mvc.view.prefix=/WEB-INF/view/
 spring.mvc.view.suffix=.jsp
 ```
 
-Tên view **không có `/` ở đầu** và trùng cây thư mục (`admin/users/edit` → `templates/admin/users/edit.html`); lý do ở mục 8.
+Tên view **không có `/` ở đầu** và trùng cây thư mục (`admin/users/edit` → `templates/admin/users/edit.html`); lý do ở phần "Bẫy //" bên dưới.
 
-::::deep[Model, ModelMap, ModelAndView]
 `Model`, `ModelMap` và `ModelAndView` khác nhau ở cách viết, cùng đổ về một map; dùng `Model` làm tham số là gọn nhất. Không cần tự viết bean `ViewResolver` cho JSP.
 ::::
 
-## 5. redirect:, forward: và PRG
-
-**Ý chính:** `forward:` chuyển **trong server**, trình duyệt không biết; `redirect:` trả 302 để **trình duyệt** GET mới. Sau POST thay đổi dữ liệu, luôn redirect: Post/Redirect/Get (PRG).
+::::deep[redirect:, forward: và PRG]
+`forward:` chuyển **trong server**, trình duyệt không biết; `redirect:` trả 302 để **trình duyệt** GET mới. Sau POST thay đổi dữ liệu, luôn redirect: Post/Redirect/Get (PRG).
 
 ```mermaid
 sequenceDiagram
@@ -266,15 +340,13 @@ String update(@PathVariable Long id, @Valid @ModelAttribute("form") UserForm for
 CSRF token không kiểm GET, nên một `<img src="/admin/users/7/delete">` ở trang khác đủ xoá dữ liệu. Dùng `@PostMapping("/{id}/delete")` trong `<form method="post">`.
 :::
 
-::::deep[PRG, flash attribute và xoá bằng POST]
 - Không có PRG, F5 sau khi đặt hàng gửi lại form và có thể tạo đơn thứ hai. Server vẫn phải chống trùng ([phần 2](/posts/gio-hang-va-dat-hang-spring)); PRG chỉ bớt tai nạn phía trình duyệt.
 - Model chỉ sống trong một request nên mất khi redirect. Flash (`RedirectAttributes.addFlashAttribute`): request GET kế tiếp lấy ra đưa vào model rồi xoá. `addAttribute` cho `?message=...` trên thanh địa chỉ. Flash cần session, nên không dùng được cho API stateless.
 - GET phải an toàn: trình duyệt prefetch link, crawler đi theo link. Thymeleaf tự chèn CSRF token vào form. Test của lab xác nhận: GET trả 405, POST thiếu token trả 403, POST đủ token mới xoá.
 ::::
 
-## 6. Thymeleaf hay JSP
-
-**Ý chính:** với Spring Boot chọn Thymeleaf: chạy trong jar, cấu hình sẵn; JSP chỉ chạy khi đóng gói war.
+::::deep[Thymeleaf hay JSP, và @EnableWebMvc]
+Với Spring Boot chọn Thymeleaf: chạy trong jar, cấu hình sẵn; JSP chỉ chạy khi đóng gói war.
 
 | | Thymeleaf | JSP + JSTL |
 | --- | --- | --- |
@@ -284,7 +356,7 @@ CSRF token không kiểm GET, nên một `<img src="/admin/users/7/delete">` ở
 | Mở file bằng trình duyệt | ra HTML hợp lệ (natural template) | không, toàn tag `<c:...>` |
 | Render | trực tiếp vào response | **forward** tới servlet JSP |
 
-Dòng cuối là gốc bẫy mục 8: JSP render bằng một lần forward nội bộ, đi qua chuỗi filter lần nữa.
+Dòng cuối là gốc của bẫy "//": JSP render bằng một lần forward nội bộ, đi qua chuỗi filter lần nữa.
 
 :::pitfall[JSP trong jar chạy độc lập]{level=mid}
 IDE đọc thẳng `src/main/webapp` nên chạy được; jar thì JSP không hoạt động, lỗi chỉ lộ khi deploy. Dùng `<packaging>war</packaging>` hoặc Thymeleaf.
@@ -294,8 +366,7 @@ IDE đọc thẳng `src/main/webapp` nên chạy được; jar thì JSP không h
 `@EnableWebMvc` làm `WebMvcAutoConfiguration` lùi lại; trên lab `GET /css/app.css` từ **200 thành 404**. Chỉ cần implement `WebMvcConfigurer`.
 :::
 
-::::deep[JSP, JSTL và @EnableWebMvc chi tiết]
-- Tài liệu Boot liệt kê JSP là một giới hạn: với packaging jar, container nhúng không tìm thấy thư mục `webapp` trong jar. War vẫn chạy được bằng `java -jar`, như thí nghiệm ở mục 8. Dự án mới: dùng Thymeleaf.
+- Tài liệu Boot liệt kê JSP là một giới hạn: với packaging jar, container nhúng không tìm thấy thư mục `webapp` trong jar. War vẫn chạy được bằng `java -jar`, như thí nghiệm ở phần "Bẫy //". Dự án mới: dùng Thymeleaf.
 - View engine là công cụ sinh HTML từ template và dữ liệu.
 - Nhiều hướng dẫn tạo class cấu hình có `@EnableWebMvc` cộng một bean `InternalResourceViewResolver`. Trong Boot, `@EnableWebMvc` nghĩa là "tôi tự cấu hình MVC từ đầu". Mất theo: phục vụ file từ `classpath:/static`, các property `spring.mvc.*`, converter và formatter mặc định của Boot.
 - Thí nghiệm thêm `@EnableWebMvc` vào `WebConfig`: trang Thymeleaf và `Pageable` vẫn chạy (chúng có auto-config riêng), nên lỗi rất dễ bị bỏ sót. Thêm cấu hình bằng `implements WebMvcConfigurer` trong một `@Configuration`.
@@ -337,9 +408,8 @@ IDE đọc thẳng `src/main/webapp` nên chạy được; jar thì JSP không h
 Định dạng tiền: `type="currency"` phụ thuộc locale và bản JDK. Trong thí nghiệm với `<fmt:setLocale value="vi_VN"/>`, kết quả là `₫25,000,000`, không phải `25.000.000 ₫` như mong đợi. Định dạng số rõ ràng như trên rồi tự thêm "đ" thì kết quả ổn định hơn; Thymeleaf có `#numbers.formatDecimal(p.price, 0, 'POINT', 0, 'COMMA')`.
 ::::
 
-## 7. File tĩnh và WebMvcConfigurer
-
-**Ý chính:** Boot phục vụ sẵn mọi file trong `classpath:/static/` tại gốc URL; đường dẫn khác (như ảnh upload ngoài jar) thì thêm resource handler.
+::::deep[File tĩnh và WebMvcConfigurer]
+Boot phục vụ sẵn mọi file trong `classpath:/static/` tại gốc URL; đường dẫn khác (như ảnh upload ngoài jar) thì thêm resource handler.
 
 `src/main/resources/static/css/app.css` → `GET /css/app.css`, không cần controller. Lab thêm đúng một handler cho file upload, giữ nguyên auto-config:
 
@@ -358,16 +428,14 @@ public class WebConfig implements WebMvcConfigurer {       // không có @Enable
 }
 ```
 
-::::deep[Thư mục tĩnh khác, thư viện frontend và cache]
 - Boot cũng phục vụ `public/`, `resources/`, `META-INF/resources/`.
 - Nhiều hướng dẫn để CSS trong `src/main/webapp/resources/` nên phải tự khai báo handler `/css/**`; để trong `static/` thì khỏi.
 - Bootstrap, jQuery: CDN có `integrity`, hoặc WebJars để Maven quản lý version.
 - Cache dài: `spring.web.resources.cache.cachecontrol.max-age=365d` cùng `spring.web.resources.chain.strategy.content.enabled=true` (URL kèm hash nội dung).
 ::::
 
-## 8. Bẫy "//" khi dùng Spring Security 6
-
-**Ý chính:** tên view `"/auth/login"` + prefix `/WEB-INF/view/` thành `/WEB-INF/view//auth/login.jsp`; lần forward đi qua Security, `StrictHttpFirewall` thấy `//` và từ chối.
+::::deep[Bẫy "//" khi dùng Spring Security 6 (và 7)]
+Tên view `"/auth/login"` + prefix `/WEB-INF/view/` thành `/WEB-INF/view//auth/login.jsp`; lần forward đi qua Security, `StrictHttpFirewall` thấy `//` và từ chối.
 
 | Nửa cơ chế | Vì sao |
 | --- | --- |
@@ -394,7 +462,6 @@ http.authorizeHttpRequests(a -> a
 Thymeleaf không forward nhưng có bẫy riêng: `"/auth/login"` chạy từ IDE được, `java -jar` fat jar trả **500**. Tên view luôn tương đối với prefix.
 :::
 
-::::deep[Vì sao cho phép FORWARD an toàn, và bẫy Thymeleaf đo thật]
 Cho phép FORWARD an toàn vì chỉ code server mới tạo forward; request gốc đã qua kiểm tra ở lượt đầu. Lời giải thích hay gặp "do thừa dấu /, trước khi có Security thì không lỗi" đúng triệu chứng nhưng thiếu hai nửa cơ chế trên.
 
 Thí nghiệm trên lab với `return "/auth/login"`:
@@ -406,13 +473,10 @@ Thí nghiệm trên lab với `return "/auth/login"`:
 
 Đường dẫn `templates//auth/login.html` tìm được trong thư mục nhưng không tìm được trong jar. Cả hai biến thể đều chỉ lộ ra **sau khi deploy**. Viết test kiểm `view().name(...)` và thêm một bước smoke test chạy đúng file jar trong CI.
 ::::
-## Bài tập
 
-### Bài 1: Trang quản lý user theo đúng đường đi của MVC
-
+::::deep[Trang quản lý user theo đúng đường đi của MVC (bài thực hành)]
 Đề: làm khu `/admin/users` gồm danh sách có phân trang, trang sửa (họ tên, số điện thoại, vai trò, ảnh đại diện) và nút xoá. Yêu cầu: URL theo tài nguyên, sau POST thành công thì redirect với thông báo, form lỗi thì hiện lại form, xoá không được bằng GET, user thường vào thì bị chặn. Viết test chứng minh.
 
-::::deep[Lời giải bài 1: controller, view và test]
 Controller (lab, rút gọn):
 
 ```java
@@ -499,11 +563,75 @@ Senior sẽ cải thiện thêm:
 - Kiểm `view().name(...)` cho mọi GET để bắt sớm tên view sai.
 ::::
 
-### Bài 2: Chẩn đoán
+::::deep[Tham khảo]
+Kiểm tháng 11/2026:
+
+- [Spring Boot: Spring MVC auto-configuration](https://docs.spring.io/spring-boot/reference/web/servlet.html): muốn giữ cấu hình của Boot thì thêm `WebMvcConfigurer` *không* kèm `@EnableWebMvc`; `@EnableWebMvc` là tự kiểm soát toàn bộ MVC. Cùng trang: mục "JSP Limitations", JSP chạy với war trên Tomcat và Jetty.
+- [Spring Security: Authorize HttpServletRequests](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html): `AuthorizationFilter` chạy ở mọi dispatch (REQUEST, FORWARD, ERROR, INCLUDE); ví dụ `dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ERROR).permitAll()`.
+- [`StrictHttpFirewall`](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/firewall/StrictHttpFirewall.html): mặc định từ chối `//` (cả dạng mã hoá `%2F%2F`).
+::::
+
+## 5. Làm việc với AI
+
+**Ý chính:** AI hay chép cấu hình từ hướng dẫn cũ (Spring không có Boot): thêm `@EnableWebMvc`, tự khai báo `InternalResourceViewResolver`, viết tên view bắt đầu bằng `/`.
+
+**Giao cho AI:** viết controller và DTO theo quy ước repo, viết test MockMvc cho từng mã 400/404/405, dịch template JSP sang Thymeleaf, liệt kê mapping bằng Actuator `/actuator/mappings`.
+
+**Tự kiểm trong code AI viết:**
+
+- [ ] Không có `@EnableWebMvc` trong ứng dụng Boot: `grep -r EnableWebMvc src/`.
+- [ ] Không tự khai báo bean `ViewResolver` khi Boot đã có; JSP chỉ cần `spring.mvc.view.prefix` và `suffix`.
+- [ ] Tên view không bắt đầu bằng `/`; có test `view().name(...)`.
+- [ ] Sau POST thay đổi dữ liệu là `redirect:`; xoá, sửa không đi qua GET.
+- [ ] Logic xác thực ở Spring Security, không ở `HandlerInterceptor` tự viết.
+- [ ] CI có smoke test chạy đúng file jar (`java -jar`) và gọi một file tĩnh.
+
+**Prompt mẫu:**
+
+```text
+Thêm interceptor đo thời gian xử lý theo endpoint cho Spring Boot 4 (Java 21).
+Dùng WebMvcConfigurer.addInterceptors, KHÔNG thêm @EnableWebMvc, KHÔNG khai báo lại ViewResolver.
+Tag metric theo pattern của handler (ví dụ /api/orders/{id}), không theo URL thô.
+Viết test MockMvc: GET /api/orders/7 ghi metric với tag /api/orders/{id}; GET /css/app.css vẫn trả 200.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** luyện phán đoán theo đường đi của request: duyệt cấu hình, chọn kiểu render, chẩn đoán lỗi sau deploy.
+
+### Bài 1: Duyệt "sửa lỗi trang đăng nhập"
+
+App JSP + Spring Security 6. Trang đăng nhập bị redirect vòng vòng; AI sửa như dưới và ghi: "đã permit trang login". Lỗi còn không, vì sao, sửa thế nào?
+
+```java
+@GetMapping("/login") String login() { return "/auth/login"; }
+
+http.authorizeHttpRequests(a -> a
+    .requestMatchers("/login", "/css/**").permitAll()
+    .anyRequest().authenticated());
+```
+
+::::deep[Lời giải Bài 1]
+Còn lỗi. Security 6 kiểm cả lần **forward** tới `/WEB-INF/view/...auth/login.jsp`; forward đó không khớp `/login` nên rơi vào `anyRequest().authenticated()` và lại bị đòi đăng nhập: vòng lặp. Thêm `dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ERROR).permitAll()`.
+
+Chưa đủ: tên view `"/auth/login"` ghép prefix thành `/WEB-INF/view//auth/login.jsp`, `StrictHttpFirewall` từ chối `//` và trả 400 (thí nghiệm ở mục "Bẫy //"). Đổi thành `"auth/login"`. Test: MockMvc `get("/login")` mong `status().isOk()` và `forwardedUrl("/WEB-INF/view/auth/login.jsp")`, cộng một smoke test trên war thật.
+::::
+
+### Bài 2: Chọn giữa hai cách làm trang quản trị
+
+Cần trang quản trị nội bộ cho 5 nhân viên vận hành: danh sách đơn, sửa trạng thái. Đội có 2 backend, không có frontend. AI đưa hai phương án: (A) `@Controller` + Thymeleaf trong service hiện có; (B) SPA React mới gọi REST API. Chọn, nêu lý do, nêu điều kiện làm lựa chọn đổi.
+
+::::deep[Lời giải Bài 2]
+Chọn **A**: một codebase, một lần deploy, bảo mật bằng session cookie + CSRF token Thymeleaf tự chèn, không cần CORS hay lưu token. Nhớ PRG sau POST và xoá bằng POST.
+
+Đổi sang **B** khi: có app mobile hoặc đối tác cần cùng API, UI nhiều tương tác (kéo thả, cập nhật realtime), hoặc có đội frontend riêng. Lai được: Thymeleaf cho trang, vài endpoint JSON cho nút AJAX.
+::::
+
+### Bài 3: Đọc sự cố
 
 Một ứng dụng Boot + JSP chạy tốt trong IDE. Sau khi (a) thêm `@EnableWebMvc` thì CSS mất; (b) đóng gói jar và deploy thì mọi trang báo 404; (c) bật Spring Security thì trang đăng nhập bị redirect vòng vòng. Giải thích từng lỗi và cách sửa.
 
-::::deep[Lời giải bài 2]
+::::deep[Lời giải Bài 3]
 (a) `@EnableWebMvc` tắt `WebMvcAutoConfiguration`, mất resource handler mặc định cho `static/`. Bỏ annotation, giữ `implements WebMvcConfigurer`.
 
 (b) JSP không chạy trong executable jar: đổi `<packaging>war</packaging>`, hoặc chuyển sang Thymeleaf.
@@ -514,11 +642,13 @@ Một ứng dụng Boot + JSP chạy tốt trong IDE. Sau khi (a) thêm `@Enable
 ## Ghi nhớ
 
 - [ ] Vẽ lại được filter → DispatcherServlet → HandlerMapping → HandlerAdapter → controller → ViewResolver → View.
+- [ ] Nói được lỗi 401/403, 404/405, 400, 406/415 sinh ở bước nào.
 - [ ] Biết khi nào trả tên view, khi nào trả JSON; `redirect:` khác `forward:` thế nào.
 - [ ] Sau POST thì redirect; flash attribute sống qua đúng một redirect.
-- [ ] Không đặt `@EnableWebMvc` trong ứng dụng Boot.
-- [ ] JSP cần war; dự án mới dùng Thymeleaf.
-- [ ] Giải thích được lỗi `//` với Spring Security 6 bằng firewall và việc kiểm FORWARD.
+- [ ] Không đặt `@EnableWebMvc` trong ứng dụng Boot; JSP cần war, dự án mới dùng Thymeleaf.
+- [ ] Giải thích được lỗi `//` với Spring Security bằng firewall và việc kiểm FORWARD.
+- [ ] Duyệt cấu hình MVC do AI viết: tìm `@EnableWebMvc`, `ViewResolver` tự khai báo, tên view có `/` đầu.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

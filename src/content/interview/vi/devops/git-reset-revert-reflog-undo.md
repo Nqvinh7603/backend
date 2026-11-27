@@ -41,7 +41,7 @@ git reset --hard HEAD@{2}  # hoặc
 git branch rescue a1b2c3d  # cho branch bị xoá nhầm
 ```
 
-Reflog chỉ có ở local và mặc định giữ 90 ngày; sửa đổi chưa từng commit mà bị `reset --hard` thì không cứu được.
+Reflog chỉ có ở local và mặc định giữ 90 ngày (mục không còn truy cập được từ nhánh hiện tại: 30 ngày); sửa đổi chưa từng commit mà bị `reset --hard` thì không cứu được.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

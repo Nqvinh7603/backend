@@ -1,6 +1,6 @@
 ---
-title: "Code review: giải quyết bất đồng và hai buổi review mẫu trên code thật"
-description: "Khi reviewer và tác giả không đồng ý: các bước từ lắng nghe, xác lập bối cảnh, đo bằng PoC đến leo thang và disagree-and-commit, qua case study chờ kiểm tra gian lận 5 phút. Sau đó là hai buổi review mẫu viết thành comment có nhãn: luồng đặt phòng Spring Boot và distributed lock bằng Redis."
+title: "Code review: giải quyết bất đồng (cả với AI reviewer) và hai buổi review mẫu"
+description: "Khi reviewer, tác giả và bot review không đồng ý: phân loại bất đồng, đi từ ý kiến sang số đo (định luật Little), leo thang và disagree-and-commit kèm ADR, qua case study chờ kiểm tra gian lận 5 phút. Người vẫn giữ quyết định nào khi AI review lượt đầu, kèm hai buổi review mẫu: luồng đặt phòng Spring Boot và distributed lock bằng Redis."
 date: 2026-11-18
 area: devops-tooling
 level: senior
@@ -11,33 +11,25 @@ tags: [code-review, disagree-and-commit, adr, timeout, spring-boot]
 
 > Cụm bài **Code review**: [1. Mục tiêu, quy trình và cách viết comment](/posts/code-review-hieu-qua) · **2. Giải quyết bất đồng và review mẫu**
 
-[Bài 1](/posts/code-review-hieu-qua) nói về mục tiêu, checklist, quy trình và comment có nhãn (TODO chặn merge; NIT, OPTIONAL, FYI không chặn). Bài này trả lời hai câu khó hơn: làm gì khi reviewer và tác giả không đồng ý, và một buổi review thật trông ra sao. Code mẫu: luồng đặt phòng homestay bằng Spring Boot 3 và distributed lock bằng Redis.
-
 :::summary
-- Bất đồng: tóm lại ý bên kia → ưu nhược → bối cảnh → đo/PoC → leo thang → disagree and commit + ADR.
-- Hai vòng comment cùng một điểm thì nói trực tiếp 15 phút, ghi kết luận vào MR.
-- Định luật Little: thread bận = tốc độ request × thời gian chờ. 200 thread Tomcat, chờ 5 giây → 40 request/giây là hết.
-- Timeout nghiệp vụ riêng, đặt theo SLA; không mượn timeout của Redis hay hạ tầng.
-- Hết giờ thì fail-open hay fail-closed phải quyết có chủ ý; tiền thường fail-closed.
-- Comment TODO tốt luôn có hậu quả cụ thể và cách sửa.
-- Bẫy số 1: field không `final` với `@RequiredArgsConstructor` → không được inject, NPE ở request đầu tiên.
-
-**Hình dung:** hai người chỉ đường cãi nhau thì mở bản đồ (đo), hỏi người dẫn đoàn (leo thang), rồi cả đoàn đi chung một đường.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
 flowchart TD
-  A[Nghe và tóm lại] --> B[Viết ưu nhược]
-  B --> C[Xác lập bối cảnh]
-  C --> D["Đo / PoC"]
-  D --> E["Đưa ra nhóm, leo thang"]
-  E --> F["Disagree and commit + ADR"]
-  R["2 vòng comment cùng điểm"] -->|nói trực tiếp 15 phút| G[Ghi kết luận vào MR]
-  L["Little: thread = tốc độ × chờ"] --> TO["Timeout nghiệp vụ theo SLA"]
-  TO --> FO{"Fail-open hay fail-closed?"}
+  A["Bất đồng trong PR"] --> K{"Loại gì?"}
+  K -- "khẩu vị" --> N["NIT hoặc luật CI"]
+  K -- "giả định đo được" --> D["Đo, PoC"]
+  K -- "ưu tiên khác nhau" --> E["Bối cảnh, leo thang"]
+  D --> F["Disagree and commit + ADR"]
+  E --> F
 ```
+
+- Phân loại trước khi cãi: khẩu vị, giả định đo được, hay khác ưu tiên; mỗi loại một cách giải.
+- Hai vòng comment cùng một điểm thì nói trực tiếp 15 phút, ghi kết luận vào MR.
+- Định luật Little: thread bận = tốc độ request × thời gian chờ. 200 thread, chờ 5 giây → 40 request/giây là hết.
+- Comment của AI reviewer là một ý kiến có lý lẽ, không phải phán quyết; người chọn và chịu trách nhiệm.
+- Comment `TODO` tốt luôn có hậu quả cụ thể và cách sửa.
+
+**Đọc tiếp nếu:** một PR của bạn từng nằm cả tuần vì hai người (hoặc một người và một bot) không chịu nhau.
+:::
 
 ::::sheet
 ### Từ bất đồng đến quyết định
@@ -96,49 +88,80 @@ nhân tay.
 - Vì sao endpoint chờ lâu nguy hiểm? → Little: thread bận = tốc độ × thời gian chờ.
 - Fail-open hay fail-closed? → Quyết theo rủi ro: tiền đóng, tính năng phụ mở.
 ### Lỗi thường gặp
-- Lấy `spring.redis.timeout` làm thời gian chờ nghiệp vụ.
+- Lấy `spring.data.redis.timeout` làm thời gian chờ nghiệp vụ.
 - `LocalDate.now()` theo múi giờ JVM, không theo homestay.
 - Comment "chỗ này chưa ổn" không nói hậu quả, không cách sửa.
 ::::
 
-## 1. Giải quyết bất đồng
+## 1. Vấn đề thật
 
-**Ý chính:** đi từ ý kiến sang dữ kiện, rồi tới một quyết định cả nhóm làm theo.
+PR thanh toán chờ kiểm tra gian lận tới 300.000 ms. Reviewer chặn, tác giả không chịu, bot review AI gợi ý "tăng timeout để giảm lỗi". Ba vòng comment, 9 ngày, PR vẫn mở.
 
-| # | Bước | Làm gì |
+## 2. Vì sao bất đồng kéo dài
+
+**Ý chính:** hai bên cãi về **ý kiến**, trong khi thứ cần là **dữ kiện** hoặc một **ưu tiên** chung.
+
+```mermaid
+flowchart LR
+  O["Ý kiến A vs ý kiến B"] --> R["Comment qua lại"]
+  R --> R
+  O --> T["Đo được không?"]
+  T -- có --> M["Số đo quyết"]
+  T -- không --> P["Bối cảnh, người có quyền quyết"]
+```
+
+| Loại bất đồng | Dấu hiệu | Cách giải |
 | --- | --- | --- |
-| 1 | Nghe cả hai phía | Mỗi bên tóm lại ý bên kia đến khi bên kia nói "đúng, ý mình là vậy" |
-| 2 | Viết ưu nhược | Viết ra cho từng phương án, không chỉ nói |
-| 3 | Xác lập bối cảnh | Team đang ưu tiên gì: đúng hạn, độ tin cậy, chi phí, dễ bảo trì |
-| 4 | Chọn theo bối cảnh | Phương án hợp bối cảnh, không phải phương án "đẹp nhất" |
-| 5 | Làm PoC hoặc đo | Khi tranh luận xoay quanh giả định kiểm chứng được (hiệu năng, độ phức tạp) |
-| 6 | Đưa ra nhóm, leo thang | Tech lead hoặc solution architect, rồi head of engineering |
-| 7 | Disagree and commit | Người không đồng ý vẫn làm hết sức; ghi ADR kèm điều kiện xem lại |
+| Khẩu vị | đặt tên, cách viết vòng lặp, thứ tự import | `NIT`, hoặc đưa thành luật formatter/linter |
+| Giả định đo được | "chậm", "không chịu tải", "phức tạp hơn" | đo, load test, PoC nhỏ |
+| Khác ưu tiên | đúng hạn hay an toàn, nhanh hay rẻ | xác lập bối cảnh, leo thang, ghi ADR |
 
-Sau **hai vòng** comment cùng một điểm, nói chuyện trực tiếp 15 phút rồi ghi kết luận vào MR cho người đọc sau.
+Giờ có thêm một bên: bot review AI, nói rất tự tin nhưng không biết bối cảnh.
 
-::::deep[Thuật ngữ và khi người bất đồng là junior]
-- Cùng một lựa chọn có thể đúng ở dự án này, sai ở dự án khác, nên bối cảnh đi trước lựa chọn.
-- PoC (proof of concept) là bản thử nhỏ để kiểm chứng giả định.
-- ADR (Architecture Decision Record) là văn bản ngắn ghi quyết định và lý do.
-- Khi người bất đồng là junior bạn đang kèm, [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer) bàn cách tách khẩu vị khỏi nguyên tắc, hỏi lý do của họ trước và không thắng bằng chức danh.
-::::
+## 3. Mô hình tư duy
 
-### Case study: chờ kết quả kiểm tra gian lận đến 5 phút
+**Ý chính:** đi từ ý kiến sang dữ kiện, rồi tới một quyết định cả nhóm làm theo; chọn bước nhẹ nhất giải được loại bất đồng đang có.
 
-**Ý chính:** đo bằng định luật Little thay vì cãi, rồi tách timeout nghiệp vụ 2–3 giây, hết giờ thì fail-closed.
+Bảy bước: nghe và tóm lại ý bên kia → viết ưu nhược → xác lập bối cảnh → chọn theo bối cảnh → đo hoặc PoC → leo thang → disagree and commit kèm ADR.
 
-Một PR trong dịch vụ ví điện tử thêm endpoint thanh toán đồng bộ: gửi command lên Kafka cho dịch vụ chống gian lận, rồi hỏi Redis lặp lại tới khi có kết quả. Thời gian chờ tối đa lấy từ timeout của **Redis**, đang đặt 300.000 ms.
+| Cách | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| Trả lời trong MR | lần đầu, điểm nhỏ, cần bản ghi | đã hai vòng cùng một điểm |
+| Nói trực tiếp 15 phút | sau hai vòng; hiểu lầm về mục đích | thiếu số liệu, nói chỉ thành cãi to hơn |
+| Đo, PoC | giả định kiểm chứng được trong vài giờ | khác ưu tiên: số đo không trả lời được "nên ưu tiên gì" |
+| Leo thang | khác ưu tiên, hai bên đã viết rõ phương án | còn chưa nghe hết ý bên kia |
+| Làm theo bot AI | gợi ý khớp chuẩn team, có test chứng minh | cần bối cảnh bot không có: SLA, rủi ro tiền, ADR cũ |
 
-Reviewer (TODO): một request có thể giữ thread Tomcat tới 5 phút. Tác giả: dịch vụ chống gian lận đôi khi chậm, và nghiệp vụ cần câu trả lời trước khi trả kết quả cho khách.
+## 4. Trong Java
 
-| Bước | Trong case này |
-| --- | --- |
-| Bối cảnh | Luồng thanh toán, mục tiêu p99 dưới 2 giây; ưu tiên "không bao giờ duyệt giao dịch gian lận" hơn "luôn trả lời nhanh" |
-| Đo | 200 worker thread Tomcat: chờ 5 giây thì 40 request/giây là hết, cả health check cũng timeout; chờ 5 phút thì chưa tới một request/giây |
-| Phương án | (a) timeout nghiệp vụ 2–3 giây, hết giờ trả `PENDING_REVIEW`; (b) API bất đồng bộ trả `202 Accepted` kèm id; (c) `ReplyingKafkaTemplate`; (d) gọi thẳng HTTP |
-| Quyết định | (a) ngay trong PR này, (b) là việc tiếp theo; ghi ADR (bản đầy đủ ở Bài tập 2) |
+**Ý chính:** case study chờ kiểm tra gian lận: đo bằng định luật Little thay vì cãi, rồi tách timeout nghiệp vụ 2–3 giây, hết giờ thì fail-closed.
 
+Endpoint thanh toán gửi command lên Kafka cho dịch vụ chống gian lận rồi hỏi Redis tới khi có kết quả, chờ tối đa theo timeout của **Redis** (300.000 ms). Reviewer: request giữ thread Tomcat tới 5 phút. Tác giả: nghiệp vụ cần câu trả lời ngay.
+
+Đo trước khi cãi: 200 worker thread Tomcat, chờ 5 giây thì 40 request/giây là hết. Quyết định: timeout nghiệp vụ 2 giây, hết giờ trả `PENDING_REVIEW`; API bất đồng bộ là việc tiếp theo.
+
+Phương án (a), timeout có tên riêng `payment.fraud-check.timeout=2s`:
+
+```java
+@ConfigurationProperties("payment.fraud-check")
+record FraudCheckProperties(Duration timeout) {}
+
+PaymentStatus pay(PaymentCommand cmd) {
+    Verdict verdict = fraudClient.check(cmd)               // CompletableFuture<Verdict>
+            .completeOnTimeout(Verdict.UNKNOWN,
+                    props.timeout().toMillis(), TimeUnit.MILLISECONDS)
+            .join();                                       // chờ tối đa 2 giây
+    return switch (verdict) {
+        case APPROVED -> PaymentStatus.APPROVED;
+        case REJECTED -> PaymentStatus.REJECTED;
+        case UNKNOWN -> PaymentStatus.PENDING_REVIEW;      // fail-closed: chưa chắc thì không duyệt
+    };
+}
+```
+
+Chạy bản Java thuần trên JDK 21: gian lận trả sau 100 ms ra `APPROVED`; sau 5 giây thì ra `PENDING_REVIEW` ở giây thứ 2,1. Ngôn ngữ khác: Go dùng `context.WithTimeout`; Node.js dùng `AbortSignal.timeout()`; C# dùng `CancellationTokenSource(TimeSpan)`.
+
+::::deep[Fail-open hay fail-closed, và timeout mượn của hạ tầng]
 :::tradeoff[Hết thời gian chờ kiểm tra gian lận: fail-open hay fail-closed]{level=senior}
 | | Fail-open: hết giờ coi như hợp lệ, duyệt | Fail-closed: hết giờ chuyển `PENDING_REVIEW` hoặc từ chối |
 | --- | --- | --- |
@@ -150,24 +173,114 @@ Quyết có chủ ý và ghi lại, đừng để code mặc định trả `null
 :::
 
 :::pitfall[Timeout nghiệp vụ lấy từ timeout của hạ tầng]{level=senior}
-`spring.redis.timeout` là thời gian chờ **một lệnh Redis**; ai đó tăng nó vì mạng chập chờn sẽ vô tình làm request thanh toán giữ thread lâu hơn hàng trăm lần. Mỗi lời gọi chờ cần timeout nghiệp vụ riêng, có tên rõ: `payment.fraud-check.timeout=2s`.
+`spring.data.redis.timeout` (trước Spring Boot 3 là `spring.redis.timeout`) là thời gian chờ đọc của **một lệnh Redis**; ai đó tăng nó vì mạng chập chờn sẽ vô tình làm request thanh toán giữ thread lâu hơn hàng trăm lần. Mỗi lời gọi chờ cần timeout nghiệp vụ riêng, có tên rõ: `payment.fraud-check.timeout=2s`.
 :::
 
+- `completeOnTimeout` chỉ hoàn thành future bằng giá trị mặc định; nó không huỷ việc đang chạy bên dưới. Kết quả đến muộn vẫn cần được xử lý (cập nhật giao dịch đang `PENDING_REVIEW`).
+- `join()` vẫn giữ thread Tomcat, nhưng giờ tối đa 2 giây thay vì 5 phút: theo Little, 200 thread chịu được khoảng 100 request/giây trong trường hợp xấu nhất.
+::::
+
 ::::deep[Chi tiết case study: polling, load test và các phương án]
+| Bước | Trong case này |
+| --- | --- |
+| Bối cảnh | Luồng thanh toán, mục tiêu p99 dưới 2 giây; ưu tiên "không bao giờ duyệt giao dịch gian lận" hơn "luôn trả lời nhanh" |
+| Đo | 200 worker thread Tomcat: chờ 5 giây thì 40 request/giây là hết, cả health check cũng timeout; chờ 5 phút thì chưa tới một request/giây |
+| Phương án | (a) timeout nghiệp vụ 2–3 giây, hết giờ trả `PENDING_REVIEW`; (b) API bất đồng bộ trả `202 Accepted` kèm id; (c) `ReplyingKafkaTemplate`; (d) gọi thẳng HTTP |
+| Quyết định | (a) ngay trong PR này, (b) là việc tiếp theo; ghi ADR (bản đầy đủ ở Bài 3) |
+
 - Tomcat mặc định có 200 worker thread; mọi endpoint khác của service đều timeout khi hết thread.
 - Polling: ngủ giữa các lần hỏi Redis, thời gian chờ tăng dần, tới khi có kết quả hoặc hết giờ.
 - Định luật Little: số việc đang xử lý = tốc độ đến × thời gian xử lý. Load test ngắn trên staging cho thấy đúng hiện tượng cạn thread.
 - (a) là fail-closed: chưa chắc thì không duyệt. (b) client hỏi trạng thái hoặc nhận webhook. (c) là `ReplyingKafkaTemplate` của Spring thay vì tự hỏi Redis. (d) chỉ khi thật sự cần đồng bộ.
 - ADR "Timeout của kiểm tra gian lận và hành vi khi hết giờ": con số, lý do fail-closed, điều kiện xem lại (ví dụ p99 dịch vụ chống gian lận dưới 300 ms).
-- `spring.redis.timeout` bảo vệ kết nối; thời gian chờ kết quả nghiệp vụ là cam kết với người dùng.
+- `spring.data.redis.timeout` bảo vệ kết nối; thời gian chờ kết quả nghiệp vụ là cam kết với người dùng.
 - Fail-open: kẻ gian cũng có thể chờ lúc dịch vụ chống gian lận quá tải. Fail-closed cần luồng xử lý tiếp: duyệt bất đồng bộ khi kết quả đến, hoặc người kiểm tra.
+- Với virtual thread (`spring.threads.virtual.enabled=true`), `server.tomcat.threads.max` không còn tác dụng, nhưng chờ 5 phút vẫn giữ kết nối, connection pool và bộ nhớ: timeout nghiệp vụ vẫn cần.
 ::::
 
-## 2. Review mẫu 1: luồng đặt phòng v2
+::::deep[Bảy bước chi tiết, thuật ngữ và khi người bất đồng là junior]
+| # | Bước | Làm gì |
+| --- | --- | --- |
+| 1 | Nghe cả hai phía | Mỗi bên tóm lại ý bên kia đến khi bên kia nói "đúng, ý mình là vậy" |
+| 2 | Viết ưu nhược | Viết ra cho từng phương án, không chỉ nói |
+| 3 | Xác lập bối cảnh | Team đang ưu tiên gì: đúng hạn, độ tin cậy, chi phí, dễ bảo trì |
+| 4 | Chọn theo bối cảnh | Phương án hợp bối cảnh, không phải phương án "đẹp nhất" |
+| 5 | Làm PoC hoặc đo | Khi tranh luận xoay quanh giả định kiểm chứng được (hiệu năng, độ phức tạp) |
+| 6 | Đưa ra nhóm, leo thang | Tech lead hoặc solution architect, rồi head of engineering |
+| 7 | Disagree and commit | Người không đồng ý vẫn làm hết sức; ghi ADR kèm điều kiện xem lại |
 
-**Ý chính:** sáu lỗi chặn merge (TODO) nằm ở những chỗ code chạy "có vẻ đúng".
+- Cùng một lựa chọn có thể đúng ở dự án này, sai ở dự án khác, nên bối cảnh đi trước lựa chọn.
+- PoC (proof of concept) là bản thử nhỏ để kiểm chứng giả định.
+- ADR (Architecture Decision Record) là văn bản ngắn ghi quyết định và lý do.
+- Khi người bất đồng là junior bạn đang kèm, [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer) bàn cách tách khẩu vị khỏi nguyên tắc, hỏi lý do của họ trước và không thắng bằng chức danh.
+::::
 
-Dự án đặt homestay mẫu (Spring Boot 3, PostgreSQL), bản dùng [Template Method](/posts/template-method-va-composition); chỉ trích dòng cần cho comment.
+::::deep[Review mẫu 2: distributed lock bằng Redis, viết thành comment]
+Mỗi comment TODO nêu **hậu quả cụ thể** và **cách sửa**, để tác giả không phải đoán. Phân tích đầy đủ và bản viết lại ở [Review code distributed lock bằng Redis](/posts/redis-distributed-lock-review); ở đây chỉ là cách viết comment.
+
+| Nhãn | Comment |
+| --- | --- |
+| TODO | Giá trị khoá là hằng số `1`, `unlock` là `DEL` không điều kiện: client hết hạn xoá khoá của người khác. Dùng token ngẫu nhiên và script Lua so token rồi mới xoá. |
+| TODO | TTL bị nhân 1000 hai lần (khởi tạo và trong `lock`): khoá 30 giây thành 8 tiếng. Dùng `Duration` thay vì nhân tay. |
+| TODO | Tên property trong YAML và code không khớp, app không khởi động. Dùng `@ConfigurationProperties` có validate. |
+| TODO | Lấy nhiều khoá song song không thứ tự: hai request giao nhau retry mãi (livelock). Sắp xếp key, lấy tuần tự. |
+| QUESTION | `unlock` chạy bất đồng bộ trên `newCachedThreadPool` không giới hạn, caller trả về trước khi nhả khoá: có chủ ý không? |
+| FYI | Khoá trên một Redis node không an toàn khi failover. Khoá bảo vệ tính đúng của dữ liệu thì cần fencing token hoặc khoá database. |
+::::
+
+::::deep[Thuật ngữ: livelock và fencing token]
+- Client có khoá đã hết hạn có thể xoá khoá của client khác; token ngẫu nhiên sinh mới cho mỗi lần lấy khoá. Ghi đơn vị trong kiểu dữ liệu thay vì nhân tay.
+- App không khởi động nếu thiếu property.
+- Hai request có tập khoá giao nhau: mỗi bên giữ một phần rồi cùng retry mãi.
+- Failover không an toàn vì replication bất đồng bộ.
+- Livelock: hai bên vẫn chạy nhưng không ai tiến được.
+- Fencing token: số tăng dần mà storage dùng để từ chối người giữ khoá cũ.
+::::
+
+::::deep[Tham khảo]
+Kiểm tháng 11/2026:
+
+- [Spring Boot 3.0 Migration Guide](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.0-Migration-Guide): property Redis chuyển từ `spring.redis.*` sang `spring.data.redis.*`.
+- [Spring Boot application properties](https://docs.spring.io/spring-boot/appendix/application-properties/index.html): `server.tomcat.threads.max` mặc định `200`, không có tác dụng khi bật virtual thread; `spring.data.redis.timeout` là read timeout.
+- [Spring Framework: rolling back a declarative transaction](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html): mặc định chỉ rollback với unchecked exception và `Error`; checked exception không rollback nếu không khai báo rollback rule.
+- [`CompletableFuture.completeOnTimeout`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html#completeOnTimeout(T,long,java.util.concurrent.TimeUnit)) (từ Java 9).
+::::
+
+## 5. Làm việc với AI
+
+**Ý chính:** AI giỏi trình bày hai phía và soạn giấy tờ; người giữ bối cảnh, quyết định và trách nhiệm.
+
+**Giao cho AI:** tóm tắt công bằng lập luận mỗi bên (steelman), lập bảng ưu nhược, viết script load test, soạn nháp ADR.
+
+**Người vẫn giữ:** ưu tiên của team, hành vi khi lỗi (fail-open hay fail-closed), quyết định trong ADR cũ, và chữ ký approve.
+
+**Tự kiểm khi AI tham gia tranh luận:**
+
+- [ ] Gợi ý của bot được xử lý như comment `OPTIONAL`, trừ khi người duyệt nâng lên `TODO`.
+- [ ] Số liệu AI đưa (thread, latency, tải) đã được đo lại hoặc tính lại, không chép nguyên.
+- [ ] Gợi ý "tăng timeout", "retry thêm", "fail-open" được kiểm với SLA và rủi ro tiền.
+- [ ] ADR do AI soạn có phương án bị loại, lý do và điều kiện xem lại.
+- [ ] Bot không bị dùng làm trọng tài: "AI cũng bảo vậy" không phải lý lẽ.
+
+Checklist theo rủi ro cho PR do agent viết: [Duyệt code AI viết](/posts/duyet-code-ai-viet).
+
+**Prompt mẫu:**
+
+```text
+Đây là thread review giữa hai người về PR thanh toán (dán thread).
+1. Tóm tắt lập luận mạnh nhất của mỗi bên, mỗi bên tối đa 5 dòng, không đứng về phía nào.
+2. Chỉ ra điểm nào là giả định đo được và cách đo trong dưới 2 giờ.
+3. Chỉ ra điểm nào là khác ưu tiên, cần tech lead quyết.
+4. Không đề xuất phương án cuối cùng.
+```
+
+## 6. Bài tập thời AI
+
+**Ý chính:** tìm lỗi chặn merge trong code trông đúng, chọn trong các đề xuất, quyết khi bot và người không đồng ý.
+
+### Bài 1: Duyệt luồng đặt phòng v2 do AI viết
+
+Agent mở PR "Booking v2 theo [Template Method](/posts/template-method-va-composition), test xanh" cho dự án đặt homestay mẫu (Spring Boot 3, PostgreSQL). Tìm các lỗi chặn merge, viết `TODO` có hậu quả và cách sửa; dưới đây chỉ trích dòng cần cho comment.
 
 ```java
 // BookingV2Controller
@@ -221,16 +334,18 @@ List<HomestayAvailability> findAndLockHomestayAvailability(...);
 
 Cộng thêm: bảng `booking` có cột `request_id text not null` nhưng **không** có ràng buộc UNIQUE; `DiscountService` trả tiền giảm âm (`subtotal × -0.05`); `PricingService` có hai overload `calculate` giống hệt nhau.
 
+::::deep[Lời giải Bài 1: sáu comment chặn merge]
 Sáu comment chặn merge, theo mức độ:
 
 | # | Chỗ | Vấn đề → hậu quả | Đề nghị |
 | --- | --- | --- | --- |
-| 1 | `BookingV2Controller`, `BookingFactory`, `BaseBookingService` | Field không `final`, `@RequiredArgsConstructor` bỏ qua: request đầu vào `/api/v2/bookings` NPE ở `bookingFactory.build` | `private final`, test `@SpringBootTest`, luật ArchUnit ([bài 1, mục 6](/posts/code-review-hieu-qua)) |
+| 1 | `BookingV2Controller`, `BookingFactory`, `BaseBookingService` | Field không `final`, `@RequiredArgsConstructor` bỏ qua: request đầu vào `/api/v2/bookings` NPE ở `bookingFactory.build` | `private final`, test `@SpringBootTest`, luật ArchUnit ([bài 1, mục 4](/posts/code-review-hieu-qua)) |
 | 2 | `booking.request_id` | Không UNIQUE: retry tạo hai booking | `UNIQUE (request_id)`, trùng thì trả booking cũ ([Idempotency](/posts/idempotency-trong-he-thong-phan-tan)) |
 | 3 | `execute`, `postProcess` | Email, Kafka gửi **trong** transaction: commit lỗi vẫn có email | Outbox, `@TransactionalEventListener(AFTER_COMMIT)` ([Spring event](/posts/observer-pattern-va-spring-event)) |
 | 4 | `@SneakyThrows` + `jakarta.transaction.Transactional` | Checked exception không rollback: transaction vẫn **commit** | Bỏ `@SneakyThrows`, hoặc `rollbackOn = Exception.class` |
 | 5 | Query khoá đêm | Thiếu `ORDER BY ha.date`: khoá khác thứ tự, deadlock, lỗi 500 | Thêm `ORDER BY` ([locking](/posts/transaction-isolation-locking)) |
 | 6 | `validateRequest` | `LocalDate.now()` theo múi giờ JVM: nhận check-in ngày đã qua | Inject `Clock`, tính theo múi giờ homestay |
+::::
 
 ::::deep[Chi tiết sáu comment TODO]
 1. App vẫn khởi động. Kiểm tra với Lombok 1.18.42: class không có field `final` nào nhận constructor rỗng, nên Spring không inject gì. NPE là NullPointerException.
@@ -252,11 +367,13 @@ Sáu comment chặn merge, theo mức độ:
 - **PRAISE**: bảng availability một dòng mỗi đêm cộng khoá dòng là thiết kế đúng cho bài toán (kiểm tra chồng ngày thành đếm dòng, giá theo từng đêm), và log có `request_id` ở mọi bước rất dễ truy vết.
 ::::
 
+::::deep[Bẫy múi giờ trong `validateRequest`]
 :::pitfall[LocalDate.now() lấy múi giờ của JVM, không phải múi giờ của nghiệp vụ]{level=mid}
 `LocalDate.now()` dùng `ZoneId.systemDefault()`, khác nhau giữa máy dev, CI và production. Nghiệp vụ gắn địa điểm tính "hôm nay" theo múi giờ nơi đó: `LocalDate.now(clock.withZone(homestay.zone()))`.
 
 Inject `Clock` (`Clock.systemUTC()` ở production, `Clock.fixed(...)` trong test) để test được quanh nửa đêm.
 :::
+::::
 
 ::::deep[Vì sao side effect phải ra khỏi transaction]
 :::pitfall[Gửi email và phát event bên trong transaction]{level=senior}
@@ -328,35 +445,9 @@ PASS check-in 2026-11-30 rejected: it is already Dec 1 in Vietnam
 `synchronized` ở đây chỉ giả lập transaction trong demo một process. Trên hệ thống thật, tính đúng đến từ khoá dòng của database và ràng buộc UNIQUE, không phải lock trong JVM (nhiều instance chạy song song).
 ::::
 
-## 3. Review mẫu 2: distributed lock bằng Redis
+### Bài 2: Chọn trong ba lời giải AI đề xuất
 
-**Ý chính:** mỗi comment TODO nêu **hậu quả cụ thể** và **cách sửa**, để tác giả không phải đoán.
-
-Phân tích đầy đủ và bản viết lại ở [Review code distributed lock bằng Redis](/posts/redis-distributed-lock-review); ở đây chỉ là cách viết comment.
-
-| Nhãn | Comment |
-| --- | --- |
-| TODO | Giá trị khoá là hằng số `1`, `unlock` là `DEL` không điều kiện: client hết hạn xoá khoá của người khác. Dùng token ngẫu nhiên và script Lua so token rồi mới xoá. |
-| TODO | TTL bị nhân 1000 hai lần (khởi tạo và trong `lock`): khoá 30 giây thành 8 tiếng. Dùng `Duration` thay vì nhân tay. |
-| TODO | Tên property trong YAML và code không khớp, app không khởi động. Dùng `@ConfigurationProperties` có validate. |
-| TODO | Lấy nhiều khoá song song không thứ tự: hai request giao nhau retry mãi (livelock). Sắp xếp key, lấy tuần tự. |
-| QUESTION | `unlock` chạy bất đồng bộ trên `newCachedThreadPool` không giới hạn, caller trả về trước khi nhả khoá: có chủ ý không? |
-| FYI | Khoá trên một Redis node không an toàn khi failover. Khoá bảo vệ tính đúng của dữ liệu thì cần fencing token hoặc khoá database. |
-
-::::deep[Thuật ngữ: livelock và fencing token]
-- Client có khoá đã hết hạn có thể xoá khoá của client khác; token ngẫu nhiên sinh mới cho mỗi lần lấy khoá. Ghi đơn vị trong kiểu dữ liệu thay vì nhân tay.
-- App không khởi động nếu thiếu property.
-- Hai request có tập khoá giao nhau: mỗi bên giữ một phần rồi cùng retry mãi.
-- Failover không an toàn vì replication bất đồng bộ.
-- Livelock: hai bên vẫn chạy nhưng không ai tiến được.
-- Fencing token: số tăng dần mà storage dùng để từ chối người giữ khoá cũ.
-::::
-
-## Bài tập
-
-### Bài 1: Review ba lời giải cho bài nhóm chuỗi đảo chữ
-
-**Đề:** cho mảng chuỗi chữ thường (tối đa 10^4 chuỗi, mỗi chuỗi tối đa 100 ký tự), gom các chuỗi là đảo chữ (anagram) của nhau thành nhóm, thứ tự tuỳ ý. Ví dụ `["eat","tea","tan","ate","nat","bat"]` cho `[eat, tea, ate]`, `[tan, nat]`, `[bat]`; `[""]` cho `[[""]]`. Ba bạn nộp ba lời giải; hãy review.
+**Đề:** cho mảng chuỗi chữ thường (tối đa 10^4 chuỗi, mỗi chuỗi tối đa 100 ký tự), gom các chuỗi là đảo chữ (anagram) của nhau thành nhóm, thứ tự tuỳ ý. Ví dụ `["eat","tea","tan","ate","nat","bat"]` cho `[eat, tea, ate]`, `[tan, nat]`, `[bat]`; `[""]` cho `[[""]]`. AI đưa ba lời giải dưới đây cho cùng một đề. Chọn lời giải sẽ merge, viết comment có nhãn cho cả ba.
 
 ```java
 // Lời giải A: so từng cặp
@@ -393,7 +484,7 @@ static List<List<String>> bySumKey(String[] words) {
 }
 ```
 
-::::deep[Lời giải Bài 1: kết quả chạy và comment cho từng lời giải]
+::::deep[Lời giải Bài 2: kết quả chạy và comment cho từng lời giải]
 Mình chạy cả ba (kèm bản thứ tư dùng key là mảng đếm 26 chữ cái) trên ví dụ và trên 10.000 chuỗi ngẫu nhiên dài 1–8 ký tự (7.630 nhóm):
 
 ```
@@ -413,11 +504,13 @@ Comment:
 - **C** — **TODO** sai: hai chuỗi khác chữ cái vẫn có thể cùng tổng (`"ad"` và `"bc"` đều là 197), nên bị gom chung. Hàm băm (tổng) chỉ là điều kiện cần; key của map phải là **dạng chuẩn** (canonical form: một giá trị xác định duy nhất nhóm), như chuỗi đã sắp xếp hay mảng đếm. Thêm test với cặp `["ad","bc"]`.
 ::::
 
-### Bài 2: Ghi lại quyết định sau tranh luận
+### Bài 3: Bot review và tác giả cùng muốn fail-open
 
-**Đề:** viết ADR ngắn cho case study ở mục 1.
+Sau khi PR case study chuyển sang timeout 2 giây, bot review AI comment: "Đề xuất fail-open khi hết giờ: tỉ lệ thanh toán thành công tăng khoảng 3%". Tác giả đồng ý. Bạn là tech lead: quyết, và viết ADR ngắn.
 
-::::deep[Lời giải Bài 2: ADR-017]
+::::deep[Lời giải Bài 3: giữ fail-closed, ADR-017]
+Giữ fail-closed. Con số 3% có thể đúng, nhưng bot không biết bối cảnh: đây là luồng tiền, và fail-open cho kẻ gian một cách qua cửa là làm dịch vụ chống gian lận chậm đi. Cách tăng tỉ lệ thành công mà không mở cửa: xử lý `PENDING_REVIEW` nhanh khi kết quả đến muộn. Ghi lại để lần sau không cãi lại từ đầu:
+
 ```markdown
 # ADR-017: Timeout của kiểm tra gian lận trên luồng thanh toán đồng bộ
 
@@ -425,7 +518,7 @@ Trạng thái: Đã chấp nhận (2026-11-18)
 
 ## Bối cảnh
 POST /payments/sync chờ kết quả từ dịch vụ chống gian lận qua Kafka. Thời gian chờ đang lấy từ
-spring.redis.timeout (300 s). Mục tiêu p99 của endpoint là 2 s; Tomcat có 200 worker thread.
+spring.data.redis.timeout (300 s). Mục tiêu p99 của endpoint là 2 s; Tomcat có 200 worker thread.
 
 ## Quyết định
 - Timeout nghiệp vụ riêng: payment.fraud-check.timeout = 2s.
@@ -445,12 +538,12 @@ spring.redis.timeout (300 s). Mục tiêu p99 của endpoint là 2 s; Tomcat có
 
 ## Ghi nhớ
 
-- [ ] Bất đồng: nghe, viết ưu nhược, xác lập bối cảnh, đo, leo thang, disagree and commit + ADR.
+- [ ] Phân loại bất đồng (khẩu vị, đo được, khác ưu tiên) rồi chọn bước nhẹ nhất giải được nó.
 - [ ] Hai vòng comment cùng một điểm: nói trực tiếp 15 phút, ghi kết luận vào MR.
 - [ ] Định luật Little: thread bận = tốc độ request × thời gian chờ; tính được lúc thread pool cạn.
 - [ ] Timeout nghiệp vụ tách khỏi timeout hạ tầng; fail-open hay fail-closed quyết có chủ ý.
-- [ ] Bẫy Spring: field không `final`, `@SneakyThrows` với `@Transactional`, side effect trước commit, `LocalDate.now()`.
-- [ ] Comment TODO luôn có hậu quả cụ thể và cách sửa.
+- [ ] Nhận ra bẫy Spring: field không `final`, `@SneakyThrows` với `@Transactional`, `LocalDate.now()`.
+- [ ] Coi comment của AI reviewer là ý kiến cần kiểm, không để bot làm trọng tài.
 
 ## Từ vựng tiếng Anh
 
