@@ -20,7 +20,7 @@ OAuth 2.0 is a delegated authorization protocol: it issues an access token so a 
 2. The user logs in at the IdP, which redirects to `redirect_uri?code=...&state=...`.
 3. The client sends `code` + `code_verifier` to `/token`. The IdP hashes the verifier and only issues tokens if it matches the challenge.
 
-Codes can leak via custom URL schemes on mobile, logs or the Referer header. Without the verifier the code is useless. OAuth 2.1 mandates PKCE for all clients, including confidential ones, and removes the implicit and password grants.
+Codes can leak via custom URL schemes on mobile, logs or the Referer header. Without the verifier the code is useless. OAuth 2.1 (still an IETF draft) mandates PKCE for all clients, including confidential ones, and removes the implicit and password grants. RFC 9700 (January 2025) already forbids the password grant, and Spring Security 7 removed it.
 
 ### `state` and `nonce`
 

@@ -19,7 +19,7 @@ G1 (the default since Java 9) splits the heap into 1–32 MB regions, collects g
 | Pauses | tens to hundreds of ms | typically under 1 ms |
 | Throughput | good | roughly 5–15% more CPU |
 | Suitable heap | a few GB to ~32 GB | up to many TB |
-| Enable | default | `-XX:+UseZGC` (generational by default from Java 23) |
+| Enable | default | `-XX:+UseZGC` (generational by default from Java 23; the only mode since JDK 24) |
 
 ### Humongous objects in G1
 An object larger than half a region (e.g. a 3 MB array with 4 MB regions) is allocated directly into one or more contiguous old-generation regions. Consequences: wasted region tails, fragmentation, trouble finding contiguous space, and possibly a full GC even when the heap has free space. Spot them with `-Xlog:gc+humongous`; fix with a larger `-XX:G1HeapRegionSize` or by avoiding giant arrays/buffers (stream in chunks).

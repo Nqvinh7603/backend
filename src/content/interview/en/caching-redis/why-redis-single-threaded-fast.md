@@ -27,7 +27,7 @@ A: SET stock 9          B: SET stock 9   // one decrement lost
 
 Fixes: use atomic commands (`DECR`, `HINCRBY`), a Lua script, or `WATCH`/`MULTI` (optimistic locking).
 
-The downside of one thread: one slow command blocks everyone. `KEYS *`, `HGETALL` on a million-field hash, `DEL` of a big key, or a long Lua script all spike p99 for every client. Redis 4+ added `UNLINK` and lazy free to release memory on a background thread; Redis 6 added `io-threads` for network I/O; persistence (BGSAVE, AOF rewrite) runs in a child process.
+The downside of one thread: one slow command blocks everyone. `KEYS *`, `HGETALL` on a million-field hash, `DEL` of a big key, or a long Lua script all spike p99 for every client. Redis 4+ added `UNLINK` and lazy free to release memory on a background thread; Redis 6 added `io-threads` for network I/O (Redis 8 rewrote it; commands still run on one thread); persistence (BGSAVE, AOF rewrite) runs in a child process.
 
 ## Tips & follow-ups
 

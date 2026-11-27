@@ -179,7 +179,7 @@ Với 2–4 field có nghĩa rõ, `new DateRange(from, to)` hoặc `DateRange.of
 ::::deep[Builder lồng, Lombok và record]
 Builder thường là static nested class của chính class đó (lý do ở [nested class](/posts/nested-class-va-lambda)). Với Lombok, ràng buộc vẫn phải viết tay (trong constructor hoặc method `build()` tuỳ biến).
 
-Record cho bạn constructor chuẩn, `equals`, `hashCode`, `toString`; kiểm tra đặt trong compact constructor. Builder đáng công khi số tham số tuỳ chọn lớn hoặc object được dựng từng bước (từ query param, từ nhiều nguồn). Record và cách kiểm tra trong compact constructor ở [Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
+Record cho bạn constructor chuẩn, `equals`, `hashCode`, `toString`; kiểm tra đặt trong compact constructor. Builder đáng công khi số tham số tuỳ chọn lớn hoặc object được dựng từng bước (từ query param, từ nhiều nguồn). Record và cách kiểm tra trong compact constructor ở [Java 17, 21 và 25](/posts/java-17-21-record-sealed-pattern-matching).
 ::::
 
 ## 3. Utility class: chặn việc tạo instance

@@ -10,7 +10,7 @@ related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, java-sw
 
 ## Short answer
 
-Java ships a new release every 6 months; every 2 years one is LTS (8, 11, 17, 21, 25) and gets security patches for many years, while regular releases are only supported until the next one. A new project should pick the latest LTS its frameworks support well, currently Java 25 or 21 (Spring Boot 3 and 4 both require at least Java 17). OpenJDK is the shared source; Temurin (Eclipse Adoptium), Corretto (Amazon), Zulu and Oracle JDK are builds of it, differing mostly in license, patch timelines and commercial support.
+Java ships a new release every 6 months; every 2 years one is LTS (8, 11, 17, 21, 25) and gets security patches for many years, while regular releases are only supported until the next one. A new project should pick the latest LTS its frameworks support well, currently Java 25 (or 21 if libraries haven't caught up); Spring Boot 3 and 4 both require at least Java 17, and the 3.x line left OSS support in June 2026. OpenJDK is the shared source; Temurin (Eclipse Adoptium), Corretto (Amazon), Zulu and Oracle JDK are builds of it, differing mostly in license, patch timelines and commercial support.
 
 ## Deep dive
 

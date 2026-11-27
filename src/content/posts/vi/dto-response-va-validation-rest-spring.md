@@ -206,7 +206,7 @@ Nhận entity làm `@RequestBody` mở cửa **mass assignment**: client gửi t
 :::
 
 ::::deep[Record làm DTO]
-DTO (data transfer object) chỉ chở dữ liệu qua biên. Record hợp làm DTO: bất biến, có sẵn `equals`/`toString`, Jackson đọc ghi không cần setter. Compact constructor để chuẩn hoá, và vì sao record không làm JPA entity, ở [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching). DTO chỉ có field client được phép gửi; database là chốt cuối.
+DTO (data transfer object) chỉ chở dữ liệu qua biên. Record hợp làm DTO: bất biến, có sẵn `equals`/`toString`, Jackson đọc ghi không cần setter. Compact constructor để chuẩn hoá, và vì sao record không làm JPA entity, ở [bài Java 17, 21 và 25](/posts/java-17-21-record-sealed-pattern-matching). DTO chỉ có field client được phép gửi; database là chốt cuối.
 ::::
 
 ## 4. Map entity sang DTO

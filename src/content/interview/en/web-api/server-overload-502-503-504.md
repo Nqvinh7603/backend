@@ -14,7 +14,7 @@ Requests queue through several layers: the kernel accept queue (backlog), Tomcat
 
 ## Deep dive
 
-### Tomcat's queues (Spring Boot 3)
+### Tomcat's queues (Spring Boot 3 and 4)
 | Layer | Setting | Default | When full |
 |---|---|---|---|
 | Worker threads | `server.tomcat.threads.max` | 200 | Connections wait for a thread |

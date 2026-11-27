@@ -19,7 +19,7 @@ G1 (mặc định từ Java 9) chia heap thành các region 1–32 MB, thu gom t
 | Pause | vài chục tới vài trăm ms | thường dưới 1 ms |
 | Throughput | tốt | tốn thêm khoảng 5–15% CPU |
 | Heap phù hợp | vài GB tới ~32 GB | tới nhiều TB |
-| Bật | mặc định | `-XX:+UseZGC` (Java 23+ mặc định generational) |
+| Bật | mặc định | `-XX:+UseZGC` (Java 23 mặc định generational; từ JDK 24 chỉ còn chế độ generational) |
 
 ### Humongous object trong G1
 Object lớn hơn nửa region (ví dụ mảng 3 MB với region 4 MB) được cấp phát thẳng vào một hoặc nhiều region liên tục ở old gen. Hệ quả: lãng phí phần đuôi region, gây phân mảnh, khó tìm vùng liên tục, có thể kích hoạt full GC dù heap còn trống. Phát hiện qua log `-Xlog:gc+humongous`; xử lý bằng `-XX:G1HeapRegionSize` lớn hơn hoặc tránh mảng/buffer khổng lồ (đọc stream theo chunk).

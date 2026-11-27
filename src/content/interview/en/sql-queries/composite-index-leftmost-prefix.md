@@ -19,7 +19,7 @@ A composite index sorts by `a`, then by `b` within each `a`, then by `c` — lik
 | `a = 1` | Yes |
 | `a = 1 AND b = 2` | Yes |
 | `a = 1 AND c = 3` | Seek on `a`, filter `c` on the entries (no seek on `c`) |
-| `b = 2` | No seek (PostgreSQL may scan the whole index; MySQL 8.0.13+ has skip scan when `a` has few values) |
+| `b = 2` | No direct seek. Skip scan (MySQL 8.0.13+, PostgreSQL 18+) jumps through each value of `a`, worth it only when `a` has few values; PostgreSQL 17 and earlier can only scan the whole index |
 | `a = 1 ORDER BY b` | Yes, the Sort disappears |
 | `a > 1 AND b = 2` | Seek on `a`, `b` only filters |
 

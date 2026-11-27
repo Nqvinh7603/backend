@@ -18,7 +18,7 @@ Coi đây là thay đổi nền tảng chứ không phải đổi số version: 
 - Java 9: module system, nhiều API nội bộ (`sun.misc.*`) bị che; Java 11 xoá Java EE modules (JAXB, JAX-WS) và CORBA, cần thêm dependency.
 - Java 16/17: strong encapsulation mặc định, `--illegal-access` bị bỏ. Reflection `setAccessible(true)` vào package không được `opens` (ví dụ field `value` của `String`) ném `InaccessibleObjectException`; cách tạm là `--add-opens java.base/java.lang=ALL-UNNAMED`, cách đúng là nâng thư viện.
 - Lombok/annotation processor dùng API nội bộ `javac`, nên phải nâng Lombok lên bản hỗ trợ JDK đích.
-- Spring Boot 3 yêu cầu Java 17 và Jakarta EE 9+ (`jakarta.persistence`), Hibernate 6.
+- Spring Boot 3 yêu cầu Java 17 và Jakarta EE 9+ (`jakarta.persistence`), Hibernate 6. Spring Boot 3.5 hết hỗ trợ miễn phí từ 6/2026; Spring Boot 4 vẫn cần Java 17+ nhưng đổi sang Jackson 3 và Jakarta EE 11, nên dự án nâng cấp hôm nay thường nhắm Java 25 (LTS) + Boot 4.
 - GC mặc định đổi từ Parallel sang G1 (Java 9); container awareness tốt hơn từ 8u191/10.
 
 ### Kế hoạch

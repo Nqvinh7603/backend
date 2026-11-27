@@ -27,7 +27,7 @@ Dùng Problem Details (RFC 9457, `application/problem+json`) làm format chung: 
   "errors": [{"field": "checkIn", "message": "must be in the future"}]
 }
 ```
-Spring Boot 3 hỗ trợ sẵn qua `ProblemDetail` và `spring.mvc.problemdetails.enabled=true`.
+Spring Boot 3 và 4 hỗ trợ sẵn qua `ProblemDetail` và `spring.mvc.problemdetails.enabled=true`.
 
 ### Quy tắc quan trọng
 - **Không lộ nội bộ**: không stack trace, tên bảng, SQL; chi tiết nằm trong log, nối bằng `traceId`.

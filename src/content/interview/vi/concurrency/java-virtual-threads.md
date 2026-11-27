@@ -22,16 +22,16 @@ try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
 }
 ```
 
-**Giúp gì**: mô hình thread-per-request scale lên hàng chục nghìn request đồng thời mà không cần reactive. Spring Boot 3.2+: `spring.threads.virtual.enabled=true`.
+**Giúp gì**: mô hình thread-per-request scale lên hàng chục nghìn request đồng thời mà không cần reactive. Spring Boot 3.2+ (cả Boot 4): `spring.threads.virtual.enabled=true`.
 
 **Bẫy**:
-- **Pinning**: trên Java 21–23, block trong `synchronized` hoặc native call giữ chặt carrier; JDK 24 (JEP 491) đã sửa phần `synchronized`. Phát hiện bằng JFR event `jdk.VirtualThreadPinned`.
+- **Pinning**: trên Java 21–23, block trong `synchronized` hoặc native call giữ chặt carrier; JDK 24 (JEP 491) đã sửa phần `synchronized`; vẫn còn ghim khi native code gọi ngược Java rồi chặn, hoặc chặn trong class initializer. Phát hiện bằng JFR event `jdk.VirtualThreadPinned` (cờ `jdk.tracePinnedThreads` đã bị bỏ ở 24).
 - **Đừng pool virtual thread**: tạo mới cho mỗi task. Giới hạn đồng thời bằng `Semaphore`, không bằng pool size.
 - **Dồn tải xuống dependency**: 10.000 virtual thread cùng gọi DB với Hikari 20 connection thì 9.980 thread chờ connection rồi timeout.
 - ThreadLocal lớn nhân với số thread rất lớn tốn bộ nhớ.
 - Việc nặng CPU vẫn dùng pool platform thread cỡ số core.
 
-**Còn cần CompletableFuture?** Cho code nghiệp vụ gọi I/O thì thường không: virtual thread với code blocking cho hiệu năng tương đương mà dễ đọc, stack trace và debug rõ hơn. CF vẫn hữu ích khi cần pipeline không chặn, kết hợp API đã trả CF, hoặc trên Java cũ. Structured concurrency (`StructuredTaskScope`, còn preview) gắn vòng đời task con với khối code tạo ra nó: một nhánh lỗi thì huỷ nhánh còn lại, không rò task chạy ngầm như CF.
+**Còn cần CompletableFuture?** Cho code nghiệp vụ gọi I/O thì thường không: virtual thread với code blocking cho hiệu năng tương đương mà dễ đọc, stack trace và debug rõ hơn. CF vẫn hữu ích khi cần pipeline không chặn, kết hợp API đã trả CF, hoặc trên Java cũ. Structured concurrency (`StructuredTaskScope`, vẫn là preview tới JDK 27) gắn vòng đời task con với khối code tạo ra nó: một nhánh lỗi thì huỷ nhánh còn lại, không rò task chạy ngầm như CF.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

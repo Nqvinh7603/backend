@@ -179,7 +179,7 @@ With 2–4 fields of clear meaning, `new DateRange(from, to)` or `DateRange.of(f
 ::::deep[Nested builders, Lombok and records]
 A builder is usually a static nested class of the class it builds (why: [nested classes](/en/posts/nested-class-va-lambda)). With Lombok, the rules still have to be written by hand (in the constructor or a customized `build()`).
 
-A record gives you the canonical constructor, `equals`, `hashCode` and `toString`; validation goes in the compact constructor. A builder pays off when there are many optional parameters or the object is assembled step by step (from query parameters, from several sources). Records and compact-constructor validation are in [Java 17 and 21](/en/posts/java-17-21-record-sealed-pattern-matching).
+A record gives you the canonical constructor, `equals`, `hashCode` and `toString`; validation goes in the compact constructor. A builder pays off when there are many optional parameters or the object is assembled step by step (from query parameters, from several sources). Records and compact-constructor validation are in [Java 17, 21 and 25](/en/posts/java-17-21-record-sealed-pattern-matching).
 ::::
 
 ## 3. Utility classes: preventing instantiation

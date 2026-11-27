@@ -1,6 +1,6 @@
 ---
 title: "Java basics: the JVM, the JDK, LTS releases and where Java is used"
-description: "How Java runs, JDK vs JRE vs JVM, the LTS releases from 8 to 25, where Java is used and how to set up your environment."
+description: "How Java runs, JDK/JRE/JVM, the LTS releases from 8 to 25 and how to pick one for a new project on Spring Boot 4, where Java is used, setting up and pinning your environment; reviewing AI-proposed version upgrades."
 date: 2026-11-17
 area: java-core
 level: junior
@@ -11,17 +11,21 @@ tags: [jvm, jdk, bytecode, jit, java-versions]
 
 > **Java basics** series: **1. JVM and JDK** · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
-Many "weird" production bugs (integer overflow, comparing `Integer`s with `==`, money off by a cent) start in Java's foundations. This first post explains how Java runs, how the JDK, JRE and JVM differ, and how to pick a Java version for a new project. Next up: [Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java), with the first set of exercises.
-
 :::summary
-- `javac` compiles to **bytecode**, each platform's JVM runs it: portability comes from the JVM.
-- The JVM interprets first, the **JIT** compiles hot code: slow start, fast later (needs warm-up).
-- JVM ⊂ JRE (JVM + standard library) ⊂ JDK (JRE + `javac`, `jar`, `jshell`...).
-- LTS: 8, 11, 17, 21, 25; since 17 one every two years, regular releases patched for six months only.
-- New project: the latest LTS your libraries support (25 or 21), pinned in the build and Docker.
-- Java is **not** purely OOP (8 primitive types), and "secure thanks to its sandbox" is outdated.
+```mermaid
+flowchart LR
+  A["Hello.java"] -->|javac| B["bytecode"]
+  B --> C["JVM interprets"]
+  C -->|hot code| D["JIT to machine code"]
+```
 
-**Picture it:** bytecode is sheet music; each platform has its own musician (the JVM), who learns it after a few run-throughs and plays faster (the JIT).
+- `javac` compiles to **bytecode**; each platform has its own JVM to run it, so one `.class` file runs anywhere.
+- The JVM interprets first, then the **JIT** compiles hot code: slow start, fast once running (needs warm-up).
+- JVM ⊂ JRE (JVM + standard library) ⊂ JDK (adds `javac`, `jar`, `jshell`...); developers install the JDK.
+- LTS: 8, 11, 17, 21, 25; since 17 one every 2 years, and regular releases are patched for only 6 months.
+- New projects: Java 25 with Spring Boot 4 (minimum Java 17); pin the JDK in the build, CI and Docker.
+
+**Read on if:** you're new to Java, about to pick a JDK for a new service, or have hit `UnsupportedClassVersionError`.
 :::
 
 ::::sheet
@@ -79,14 +83,14 @@ Pick the **latest LTS** your key libraries (Spring Boot, monitoring agents, buil
 | 25 | Default, longest patches; check libraries first |
 | 21 | The safe choice, mature ecosystem |
 | 26, 27 | Only with good CI, upgrade every six months |
-| 8, 11 | Legacy only; Spring Boot 3 won't run |
+| 8, 11 | Legacy only; Spring Boot 3 and 4 need at least 17 |
 
 ### Setting up your environment
 Install a **JDK** (an IDE doesn't replace it) and set `JAVA_HOME` so Maven and Gradle know which JDK to use.
 
 - Check: `java -version` and `javac -version`
-- Pin in Maven: `<maven.compiler.release>21</maven.compiler.release>`
-- Docker: `eclipse-temurin:21-jre`, never `latest`
+- Pin in Maven: `<maven.compiler.release>25</maven.compiler.release>`
+- Docker: `eclipse-temurin:25-jre`, never `latest`
 - Several JDKs: switch with SDKMAN!, jenv or asdf
 
 ### Remember
@@ -104,25 +108,13 @@ Install a **JDK** (an IDE doesn't replace it) and set `JAVA_HOME` so Maven and G
 - Benchmarking a Java service without warm-up, before the JIT has kicked in.
 ::::
 
-:::til[The "learning pyramid" (5% from lectures, 90% from teaching) has no scientific basis]{level=junior}
-Numbers like "5% of a lecture, 10% of what you read, 90% of what you teach" can't be traced to any study (they're usually attributed to the NTL Institute). Techniques with solid evidence are **retrieval practice** (cover the answer and recall it) and **spaced repetition** (review at growing intervals), which is why the interview questions here are collapsed.
-:::
+## 1. The real problem
 
-## 1. Programming languages and where Java fits
+The laptop runs JDK 25, build and tests are green. The Docker image is still `FROM eclipse-temurin:21-jre`, so the pod dies on startup with `UnsupportedClassVersionError: ... class file version 69.0, this version of the Java Runtime only recognizes class file versions up to 65.0`. Those two numbers are Java 25 and Java 21.
 
-**Key idea:** Java runs anywhere because of the JVM, not because it's high-level; C code still has to be recompiled for every OS and CPU.
+## 2. Why Java runs anywhere yet still breaks on the wrong version
 
-| Layer | What it looks like | Example |
-| --- | --- | --- |
-| Machine code | Raw bits the CPU executes; every CPU family has its own instruction set | `10110000 01100001` |
-| Assembly | Readable names for machine instructions, still thinking in registers; translated by an **assembler** | `mov eax, 2` / `add eax, 3` |
-| High-level languages | Close to natural language | Java, Go, Python, C |
-
-The tool that translates assembly is an **assembler**, not a "compiler"; a compiler translates high-level languages.
-
-### How Java runs
-
-**Key idea:** `javac` compiles to bytecode; the JVM loads, verifies and interprets it, and the JIT compiles frequently run code to native code.
+**Key idea:** Java code isn't compiled straight to machine code but to bytecode, and a JVM can only run bytecode from its own version or older.
 
 ```mermaid
 flowchart LR
@@ -135,15 +127,70 @@ flowchart LR
   E --> G
 ```
 
+Bytecode is independent of the OS and CPU, but tied to a version: every `.class` file records a "major version" (61 = Java 17, 65 = Java 21, 69 = Java 25). This isn't unique to Java:
+
+| Platform | Compiles to | To run on another machine you need |
+| --- | --- | --- |
+| Java, Kotlin | bytecode | a JVM of the same version or newer |
+| C# | IL (intermediate language) | a recent enough .NET runtime |
+| Python | `.pyc` | the matching interpreter version |
+| Go, C | machine code | a rebuild for each OS and CPU |
+
+## 3. Mental model
+
+**Key idea:** picking a Java version means picking a security-patch timeline and an ecosystem, not features; pick once and pin it everywhere.
+
+| Choice | Use when | Don't use when |
+| --- | --- | --- |
+| Java 25 (LTS, Sep 2025) | new projects; Spring Boot 4, monitoring agents and build plugins support it | a must-have library doesn't run on 25 yet |
+| Java 21 (LTS, Sep 2023) | an older ecosystem, the safe option | you need virtual threads that `synchronized` doesn't pin |
+| Java 26, 27 (non-LTS) | teams with solid CI, upgrading every 6 months | services nobody tends, upgraded yearly |
+| Java 8, 11 | legacy systems waiting for an upgrade | anything new: Spring Boot 3 and 4 need at least 17 |
+
+Rule: the JDK that builds, the one CI runs and the one in the Docker image must be **one** version, recorded in the repo.
+
+## 4. In Java
+
+**Key idea:** check which JDK you're on, know how to read a bytecode version, and pin the version in the build.
+
+```bash
+java -version                 # openjdk version "25.0.1" ... (Temurin)
+javac -version
+echo $JAVA_HOME               # Maven and Gradle read this
+
+# Java 25: compact source file, non-static main, no class needed
+echo 'void main() { IO.println("Hi"); }' > Hello.java
+java Hello.java               # runs directly, no javac needed (since Java 11)
+
+javac Hello.java
+javap -v Hello.class | grep major    # major version: 69 (= Java 25)
+
+# Spring Boot pom.xml: <java.version>25</java.version>
+# Dockerfile: FROM eclipse-temurin:25-jre   (never latest)
+```
+
+Other languages: Go pins with the `go 1.x` line in `go.mod`; Node.js with `engines` and `.nvmrc`; C# with `TargetFramework` and `global.json`.
+
+::::deep[Language layers, the assembler, and where Java fits]
+Java runs anywhere because of the JVM, not because it's high-level; C code still has to be recompiled for every OS and CPU.
+
+| Layer | What it looks like | Example |
+| --- | --- | --- |
+| Machine code | Raw bits the CPU executes; every CPU family has its own instruction set | `10110000 01100001` |
+| Assembly | Readable names for machine instructions, still thinking in registers; translated by an **assembler** | `mov eax, 2` / `add eax, 3` |
+| High-level languages | Close to natural language | Java, Go, Python, C |
+
+The tool that translates assembly is an **assembler**, not a "compiler"; a compiler translates high-level languages.
+
 | Concept | Meaning |
 | --- | --- |
 | Bytecode | Intermediate instructions independent of any CPU; each platform (Windows, macOS, Linux, ARM...) has its own JVM |
 | JIT (just-in-time) | Compiles hot spots to native code, optimized for how the program actually behaves; benchmarks must account for *warm-up* |
 | `java Hello.java` | Since Java 11, runs a single-file program directly, without `javac` first |
+::::
 
-### JDK, JRE, JVM
-
-**Key idea:** the JVM runs bytecode, the JRE adds the standard library, the JDK adds the tools to build apps.
+::::deep[JDK, JRE, JVM: what each layer contains]
+The JVM runs bytecode, the JRE adds the standard library, the JDK adds the tools to build apps.
 
 | Component | Contents | Who needs it |
 | --- | --- | --- |
@@ -152,10 +199,10 @@ flowchart LR
 | JDK | JRE + `javac`, `jar`, `jshell`, `jdb`, `jcmd`, `jfr`... | Developers |
 
 Since Java 11, Oracle no longer ships a separate JRE; for a slim deployment runtime, build one with `jlink` or use a JRE image such as Eclipse Temurin's.
+::::
 
-### Java versions and the LTS releases
-
-**Key idea:** since Java 10 (March 2018) a release ships every six months (March and September); companies move from one **LTS** to the next, because regular releases are only patched until the next one ships.
+::::deep[Release cadence, version numbering and the full feature table for each LTS]
+Since Java 10 (March 2018) a release ships every six months (March and September); companies move from one **LTS** to the next, because regular releases are only patched until the next one ships. LTS releases used to come every three years (8, 11, 17); since Java 17 it's every two. As of this writing (November 2026), Java 26 (March 2026) and 27 (September 2026) are non-LTS; the next LTS is expected to be Java 29 (September 2027).
 
 | LTS | Features worth remembering |
 | --- | --- |
@@ -165,10 +212,7 @@ Since Java 11, Oracle no longer ships a separate JRE; for a slim deployment runt
 | 21 | Virtual threads, pattern matching for `switch` |
 | 25 | Compact source files, non-`static` `main` |
 
-LTS releases used to come every three years (8, 11, 17); since Java 17 it's every two. As of this writing (November 2026), Java 26 and 27 are non-LTS; the next LTS is expected to be Java 29 (September 2027).
-
-::::deep[Version numbering and the full feature table for each LTS]
-**LTS** (long-term support): a release vendors keep patching for years. Common misconception: "the latest JDK is 22". There is already an LTS 25 (2025), and new projects should pick the latest LTS (21 or 25).
+**LTS** (long-term support): a release vendors keep patching for years. Common misconception: "the latest JDK is 22". There is already an LTS 25 (2025), and new projects should pick the latest LTS (25, or 21 if libraries haven't caught up).
 
 Java's numbering has changed a few times, which makes older material confusing:
 
@@ -182,25 +226,23 @@ The number in brackets is the release where a feature became final, if it differ
 | --- | --- | --- |
 | Java 8 | Mar 2014 | Lambdas, the Stream API, `java.time` replacing `Date`/`Calendar`, `Optional`, default methods in interfaces |
 | Java 11 | Sep 2018 | `var` (10) plus `var` in lambda parameters, the standard `HttpClient`, running `java Hello.java` directly, `String.isBlank/strip/lines/repeat`, `Files.readString/writeString`. The Java EE and CORBA modules were removed from the JDK, and Oracle stopped shipping a separate JRE |
-| Java 17 | Sep 2021 | Switch expressions (14), helpful `NullPointerException` messages (14), text blocks (15), records and pattern matching for `instanceof` (16), sealed classes. JDK internals are strongly encapsulated. Spring Boot 3 / Spring Framework 6 require Java 17 as a minimum |
-| Java 21 | Sep 2023 | Virtual threads, pattern matching for `switch`, record patterns, sequenced collections (`getFirst()`, `reversed()`), Generational ZGC |
-| Java 25 | Sep 2025 | Compact source files and non-`static` `main` (`void main() { IO.println("Hi"); }`), statements allowed before `super(...)` in constructors, `import module`, scoped values, compact object headers (smaller objects). Rolled up from 22–24: unnamed variables `_` (22), the Foreign Function & Memory API (22), stream gatherers (24), and virtual threads no longer getting pinned by `synchronized` (24) |
-::::
+| Java 17 | Sep 2021 | Switch expressions (14), helpful `NullPointerException` messages (14), text blocks (15), records and pattern matching for `instanceof` (16), sealed classes. JDK internals are strongly encapsulated. Spring Boot 3 / Spring Framework 6 require Java 17 as a minimum; Spring Boot 4 / Spring Framework 7 (Nov 2025) keep that minimum |
+| Java 21 | Sep 2023 | Virtual threads, pattern matching for `switch`, record patterns, sequenced collections (`getFirst()`, `reversed()`), Generational ZGC (ZGC's only mode since 24) |
+| Java 25 | Sep 2025 | Compact source files and non-`static` `main` (`void main() { IO.println("Hi"); }`), statements allowed before `super(...)` in constructors, `import module`, scoped values, compact object headers (smaller objects, enabled with `-XX:+UseCompactObjectHeaders`). Rolled up from 22–24: unnamed variables `_` (22), the Foreign Function & Memory API (22), stream gatherers (24), virtual threads no longer getting pinned by `synchronized` (24), the Security Manager disabled (24) |
 
 :::tradeoff[Which Java version to pick for a new project]{level=mid}
 - **The latest LTS (25)**: patched the longest, unpinned virtual threads, smaller object headers; some libraries, build plugins or monitoring (APM) agents may lag behind.
 - **The previous LTS (21)**: a mature ecosystem, the safe choice.
 - **Non-LTS releases (26, 27)**: you must upgrade every six months; only for teams with solid CI.
-- **Java 8/11**: only for legacy systems; Spring Boot 3 doesn't run on them.
+- **Java 8/11**: only for legacy systems; neither Spring Boot 3 nor 4 runs on them.
 :::
 
-### Why Java for the backend
+Spring Boot 3.5, the last 3.x line, left free (OSS) support in June 2026; new projects should start on Spring Boot 4.x (4.2 shipped in November 2026).
+::::
 
-**Key idea:** a huge ecosystem, almost 30 years of JVM engineering, static typing that makes refactoring safe, and strong backward compatibility.
+::::deep[Why Java for the backend, where it's used, and popularity numbers]
+A huge ecosystem, almost 30 years of JVM engineering, static typing that makes refactoring safe, and strong backward compatibility. Java runs banking and payments, big data (Hadoop, Spark, Kafka), cloud services, Android and build tools (Maven, Gradle).
 
-Java runs banking and payments, big data (Hadoop, Spark, Kafka), cloud services, Android and build tools (Maven, Gradle).
-
-::::deep[Where Java is used, the features usually listed, and popularity numbers]
 | Reason | Details |
 | --- | --- |
 | Ecosystem | Spring, Hibernate, Kafka clients, testing libraries; the standard library ships collections, I/O, an HTTP client, date/time, concurrency |
@@ -229,38 +271,100 @@ The features usually listed when Java is introduced:
 - **Built-in multithreading** in the language and standard library, plus a **JIT** that makes long-running code fast.
 
 Popularity: in the 2023 Stack Overflow survey, about 30% of developers used Java, 7th behind JavaScript, HTML/CSS, SQL, Python, TypeScript and Bash; the TIOBE index has kept Java near the top for years. The widely shared "most googled languages of 2023" chart has an unclear source and method. When you quote numbers (in an interview, say), name a concrete source and year.
-::::
 
 :::pitfall["Java is secure thanks to its sandbox" is outdated]{level=junior}
 The sandbox was the applet and **Security Manager** model: deprecated in Java 17, permanently disabled in Java 24; Java ME is effectively legacy too. Safety today comes from a memory-safe language (no raw pointers, bounds-checked arrays), the bytecode verifier, and OS or container isolation.
 
 Another wrong claim: Java is "purely object-oriented", "everything is an object". The 8 primitive types are not objects.
 :::
+::::
 
-### Tooling
-
-**Key idea:** install a JDK (not just an IDE), set `JAVA_HOME`, check with `java -version` and `javac -version`, then pin versions.
+::::deep[Setting up: the JDK, JAVA_HOME, IDEs]
+Install a JDK (not just an IDE), set `JAVA_HOME`, check with `java -version` and `javac -version`, then pin versions.
 
 - IDE: IntelliJ IDEA can download a JDK for you (File → Project Structure → SDK), but the IDE doesn't replace a JDK.
 - `JAVA_HOME` points to the JDK directory; Maven and Gradle read it to decide which JDK to use.
 - Several JDKs: switch with SDKMAN!, jenv or asdf.
-
-::::deep[Setting JAVA_HOME per OS, and other IDEs]
 - JetBrains merged IntelliJ Community and Ultimate into a single distribution: the core is free, advanced features are paid.
 - macOS: `export JAVA_HOME=$(/usr/libexec/java_home -v 21)`. Windows: System Properties → Environment Variables.
 - Eclipse and Spring Tool Suite (Eclipse prepackaged for Spring) are both free; VS Code needs the Extension Pack for Java.
 - Any IDE works as long as it gives you code completion, errors as you type and a debugger.
 ::::
 
+::::deep[Pinning versions in Maven, Gradle, the repo and Docker]
 :::tradeoff[Pin your tool versions or always use the latest]{level=mid}
 **Pin** the JDK and build tool versions so your machine, your teammates', CI and the Docker image run the same environment, and bugs don't depend on "who installed what". The cost: you must upgrade deliberately (every new LTS, plus the quarterly security patches).
 :::
 
-::::deep[Pinning versions in Maven, Gradle, the repo and Docker]
 - Maven: `<maven.compiler.release>21</maven.compiler.release>`. Gradle: `java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }`, and Gradle downloads the right JDK if it's missing. A Spring Boot project only needs `<java.version>21</java.version>`; the parent sets `maven.compiler.release`.
 - A `.sdkmanrc` or `.tool-versions` file in the repo so SDKMAN! or asdf switches the JDK when you enter the directory.
 - Docker: use an explicit tag such as `eclipse-temurin:21-jre`, never `latest`.
 - Understanding one version well and upgrading on a plan still beats chasing the latest release without knowing what changed.
+::::
+
+## 5. Working with AI
+
+**Key idea:** AI changes a version number in one file in seconds; what you must check yourself is that every other place changed too, and that your libraries really support that version.
+
+**Give to AI:** listing every place in the repo that names a JDK version (pom, Gradle, Dockerfile, CI, `.sdkmanrc`), summarizing release notes between two LTS releases, running `jdeps --jdk-internals` and explaining the output.
+
+**Check yourself in AI-written code:**
+
+- [ ] Build, CI and the Docker image use the same JDK; no `latest` tags left.
+- [ ] `java.version` (or `maven.compiler.release`, the Gradle toolchain) matches the runtime in the image.
+- [ ] Spring Boot, the APM agent and build plugins document support for the new JDK (check their own pages, not the AI's word).
+- [ ] No obsolete JVM flags: `-Djava.security.manager`, CMS flags, PermGen.
+- [ ] No preview features (`--enable-preview`) slipping into production code.
+- [ ] `javap -v` on a class from the artifact shows the expected major version.
+
+**Sample prompt:**
+
+```text
+This repo builds with Java 21; I want to move to Java 25 and Spring Boot 4.
+1. List every file that names a JDK version or JDK image, with the exact line.
+2. For each key dependency (Spring Boot, Lombok, Mockito, APM agent), give the minimum
+   version that supports Java 25 and a link to its official page; write "unknown" if unsure.
+3. List JVM flags in the Dockerfile and scripts that were removed in 22–25.
+Don't change any file until I've reviewed the list.
+```
+
+## 6. Exercises for the AI era
+
+**Key idea:** train judgment: review a change AI made, choose between two proposals, read an incident.
+
+### Exercise 1: Review a "move to Java 25" PR
+
+AI opens a PR described as "moved the service to Java 25, build is green". The diff has two lines: `pom.xml` changes `<java.version>21</java.version>` to `25`, and the CI workflow changes `java-version: '21'` to `'25'`. The Dockerfile is untouched: `FROM eclipse-temurin:21-jre`. What happens on deploy, and what does the PR still need?
+
+::::deep[Solution to Exercise 1]
+- Build and tests run on JDK 25, so they pass, but the image runs JRE 21: the pod dies immediately with `UnsupportedClassVersionError` (class file version 69.0, the runtime only accepts up to 65.0).
+- The PR needs the Dockerfile on `eclipse-temurin:25-jre` (a pinned tag, not `latest`), an updated `.sdkmanrc` or `.tool-versions` if present, and a CI step that runs that very image (a startup smoke test).
+- Also check: the "System Requirements" section of your exact Spring Boot version lists Java 25, and the APM agent in the image has a release that supports 25.
+::::
+
+### Exercise 2: Choose between two proposals
+
+A new service uses Spring Boot 4.2; the company's APM agent documents support up to Java 25. AI proposes **Java 27** ("newest, most features") or **Java 25**. Which do you pick, why, and when would that change?
+
+::::deep[Solution to Exercise 2]
+- Pick **Java 25**: it's an LTS, patched for years, and the APM agent supports it. Java 27 is non-LTS, patched only until Java 28 ships (March 2027), and the agent doesn't support it yet.
+- Move to a non-LTS release when the team has solid CI, accepts upgrading every 6 months, and needs a feature only the newer release has. When Java 29 (LTS, expected September 2027) ships and the ecosystem catches up, move to 29.
+::::
+
+### Exercise 3: Read an incident
+
+After every deploy, the API's p99 latency is 900 ms for about the first 2 minutes, then drops to 40 ms. CPU on the new pod sits at 95% during that window, then falls. No errors in the logs, GC logs look normal. Diagnose, say what you do right away, and give the long-term fix.
+
+::::deep[Solution to Exercise 3]
+- **JIT warm-up**: the freshly started JVM is interpreting and compiling hot code (C1, then C2), CPU goes to the JIT, and the first requests are slow.
+- Right away: make the readiness probe report "ready" only after some warm-up traffic, or shift traffic to new pods gradually.
+- Long term: re-measure with a benchmark that includes warm-up; consider the JDK 24–25 AOT cache (JEP 483, JEP 515) to cut startup and warm-up time.
+::::
+
+::::deep[Aside: how to learn so it sticks]
+:::til[The "learning pyramid" (5% from lectures, 90% from teaching) has no scientific basis]{level=junior}
+Numbers like "5% of a lecture, 10% of what you read, 90% of what you teach" can't be traced to any study (they're usually attributed to the NTL Institute). Techniques with solid evidence are **retrieval practice** (cover the answer and recall it) and **spaced repetition** (review at growing intervals), which is why the interview questions here are collapsed.
+:::
 ::::
 
 ## Remember
@@ -269,8 +373,19 @@ Another wrong claim: Java is "purely object-oriented", "everything is an object"
 - [ ] The path: `Hello.java` → `javac` → bytecode → interpreter → JIT; hence warm-up.
 - [ ] JVM ⊂ JRE ⊂ JDK; developers install the JDK.
 - [ ] LTS: 8, 11, 17, 21, 25; new projects pick the latest LTS their libraries support.
-- [ ] Pin the JDK in the build and Docker; never `latest`.
+- [ ] Pin the JDK in the build, CI and Docker; never `latest`; read an `UnsupportedClassVersionError`.
 - [ ] "Java is purely OOP" and "secure thanks to the sandbox" are both wrong.
+- [ ] Review AI-made version-upgrade PRs with the checklist in section 5.
+
+## References
+
+- [JDK 25](https://openjdk.org/projects/jdk/25/), [JDK 27](https://openjdk.org/projects/jdk/27/) (OpenJDK)
+- [JEP 486: Permanently Disable the Security Manager](https://openjdk.org/jeps/486), [JEP 512: Compact Source Files and Instance Main Methods](https://openjdk.org/jeps/512), [JEP 519: Compact Object Headers](https://openjdk.org/jeps/519)
+- [JEP 483: Ahead-of-Time Class Loading & Linking](https://openjdk.org/jeps/483), [JEP 515: Ahead-of-Time Method Profiling](https://openjdk.org/jeps/515)
+- [Spring Boot: releases and support timelines](https://spring.io/projects/spring-boot#support)
+- [JDK 26 (OpenJDK)](https://openjdk.org/projects/jdk/26/): GA on 17 March 2026
+- [Oracle Java SE Support Roadmap](https://www.oracle.com/java/technologies/java-se-support-roadmap.html): Java 29 is the next planned LTS, September 2027
+- [Spring Boot system requirements](https://docs.spring.io/spring-boot/system-requirements.html): Boot 4.2 needs Java 17 and runs up to Java 27
 
 ## Useful phrases for interviews
 

@@ -27,7 +27,7 @@ Use Problem Details (RFC 9457, `application/problem+json`) as the shared format:
   "errors": [{"field": "checkIn", "message": "must be in the future"}]
 }
 ```
-Spring Boot 3 supports this out of the box with `ProblemDetail` and `spring.mvc.problemdetails.enabled=true`.
+Spring Boot 3 and 4 support this out of the box with `ProblemDetail` and `spring.mvc.problemdetails.enabled=true`.
 
 ### Rules that matter
 - **Don't leak internals**: no stack traces, table names, SQL; details go to logs, linked by `traceId`.

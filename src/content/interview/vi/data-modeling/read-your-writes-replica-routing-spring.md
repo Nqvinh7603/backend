@@ -48,5 +48,5 @@ Chống "thời gian chạy lùi" (lần đọc sau thấy cũ hơn lần trư�
 
 - Ý Senior: phân loại luồng theo yêu cầu độ tươi — thanh toán, tồn kho đọc primary; feed, báo cáo đọc replica.
 - Replica lag quá ngưỡng thì loại khỏi pool đọc tự động.
-- Spring Boot 3 không có sẵn tách đọc ghi; nhiều đội dùng proxy (ProxySQL, pgpool, RDS Proxy reader endpoint) thay vì định tuyến trong code.
+- Spring Boot (cả 3 lẫn 4) không có sẵn tách đọc ghi; nhiều đội dùng proxy (ProxySQL, pgpool, RDS Proxy reader endpoint) thay vì định tuyến trong code.
 - **Hiểu lầm thường gặp:** `readOnly = true` tự động đi replica — chỉ khi bạn tự dựng routing datasource.

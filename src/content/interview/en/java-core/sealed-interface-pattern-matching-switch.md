@@ -46,6 +46,6 @@ Compared with returning a `boolean` plus nullable fields, or throwing exceptions
 ## Tips & follow-ups
 
 - Bonus points: compare with the Visitor pattern; an exhaustive switch replaces it with far less boilerplate.
-- Follow-up: "How does Jackson serialize a sealed hierarchy?" → `@JsonTypeInfo` + `@JsonSubTypes` (Jackson 2.12+ picks up `permits` automatically).
+- Follow-up: "How does Jackson serialize a sealed hierarchy?" → `@JsonTypeInfo` + `@JsonSubTypes` on Jackson 2 (it doesn't read `permits`); Jackson 3 (Spring Boot 4) takes subtypes from `permits` but still needs `@JsonTypeInfo`, and fixed `@JsonTypeName` values are advisable.
 - Binary compatibility: a new variant hitting an already compiled client throws `MatchException` at runtime.
 - **Common misconception:** sealed is just about "securing" inheritance. The main value is compiler-checked exhaustiveness.

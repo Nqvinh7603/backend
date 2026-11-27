@@ -384,7 +384,7 @@ static String describe(Payment p) {
 | Instance | Singleton, cùng tập field | Nhiều instance, dữ liệu riêng |
 | Có sẵn | `values()`, `EnumSet`/`EnumMap`, DB/JSON là một chuỗi | Switch exhaustive; DB/JSON cần discriminator, `@JsonTypeInfo` |
 
-Kết hợp được: sealed hierarchy có thể chứa field enum. Ví dụ dài hơn ở [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
+Kết hợp được: sealed hierarchy có thể chứa field enum. Ví dụ dài hơn ở [bài Java 17, 21 và 25](/posts/java-17-21-record-sealed-pattern-matching).
 ## Bài tập
 
 ### 1. Nhập trạng thái đơn hàng an toàn

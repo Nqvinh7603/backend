@@ -18,7 +18,7 @@ Treat it as a platform change, not a version bump: go LTS by LTS (8 → 11 → 1
 - Java 9: module system, many internal APIs (`sun.misc.*`) hidden; Java 11 removed the Java EE modules (JAXB, JAX-WS) and CORBA, so you add dependencies.
 - Java 16/17: strong encapsulation by default, `--illegal-access` gone. Reflective `setAccessible(true)` into a package that isn't `opens` (e.g. `String`'s `value` field) throws `InaccessibleObjectException`; the stopgap is `--add-opens java.base/java.lang=ALL-UNNAMED`, the real fix is upgrading the library.
 - Lombok and other annotation processors use internal `javac` APIs, so Lombok must be upgraded to a version supporting the target JDK.
-- Spring Boot 3 requires Java 17 and Jakarta EE 9+ (`jakarta.persistence`), Hibernate 6.
+- Spring Boot 3 requires Java 17 and Jakarta EE 9+ (`jakarta.persistence`), Hibernate 6. Spring Boot 3.5 lost free support in June 2026; Spring Boot 4 still needs Java 17+ but moves to Jackson 3 and Jakarta EE 11, so an upgrade started today usually targets Java 25 (LTS) + Boot 4.
 - Default GC changed from Parallel to G1 (Java 9); container awareness improved from 8u191/10.
 
 ### Plan

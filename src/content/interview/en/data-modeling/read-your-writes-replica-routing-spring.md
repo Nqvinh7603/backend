@@ -48,5 +48,5 @@ To prevent "time going backwards" (a later read seeing older data than an earlie
 
 - Senior point: classify flows by freshness needs — payments and inventory read the primary; feeds and reports read replicas.
 - Automatically remove replicas whose lag exceeds a threshold from the read pool.
-- Spring Boot 3 has no built-in read/write splitting; many teams use a proxy (ProxySQL, pgpool, an RDS Proxy reader endpoint) instead of routing in code.
+- Spring Boot (3 and 4 alike) has no built-in read/write splitting; many teams use a proxy (ProxySQL, pgpool, an RDS Proxy reader endpoint) instead of routing in code.
 - **Common misconception:** `readOnly = true` automatically goes to a replica — only if you build the routing datasource yourself.

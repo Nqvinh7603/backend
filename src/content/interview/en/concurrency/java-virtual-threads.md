@@ -22,16 +22,16 @@ try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
 }
 ```
 
-**What they help with**: thread-per-request scales to tens of thousands of concurrent requests without going reactive. Spring Boot 3.2+: `spring.threads.virtual.enabled=true`.
+**What they help with**: thread-per-request scales to tens of thousands of concurrent requests without going reactive. Spring Boot 3.2+ (and Boot 4): `spring.threads.virtual.enabled=true`.
 
 **Pitfalls**:
-- **Pinning**: on Java 21–23, blocking inside `synchronized` or a native call holds the carrier; JDK 24 (JEP 491) fixed the `synchronized` case. Detect it with the JFR event `jdk.VirtualThreadPinned`.
+- **Pinning**: on Java 21–23, blocking inside `synchronized` or a native call holds the carrier; JDK 24 (JEP 491) fixed the `synchronized` case; pinning remains when native code calls back into Java and blocks, or when blocking in a class initializer. Detect it with the JFR event `jdk.VirtualThreadPinned` (the `jdk.tracePinnedThreads` flag was removed in 24).
 - **Don't pool virtual threads**: create one per task. Limit concurrency with a `Semaphore`, not a pool size.
 - **Pushing load downstream**: 10,000 virtual threads hitting a DB with 20 Hikari connections means 9,980 threads waiting for a connection and timing out.
 - Large ThreadLocals multiplied by a huge thread count cost memory.
 - CPU-bound work still belongs on a platform-thread pool sized to the cores.
 
-**Do you still need CompletableFuture?** For I/O-heavy business code, usually not: virtual threads with blocking code perform about the same while being easier to read, with clearer stack traces and debugging. CF remains useful for non-blocking pipelines, composing APIs that already return CFs, or older Java versions. Structured concurrency (`StructuredTaskScope`, still preview) ties subtasks' lifetime to the block that created them: if one branch fails, the others are cancelled, with no orphaned background tasks as with CF.
+**Do you still need CompletableFuture?** For I/O-heavy business code, usually not: virtual threads with blocking code perform about the same while being easier to read, with clearer stack traces and debugging. CF remains useful for non-blocking pipelines, composing APIs that already return CFs, or older Java versions. Structured concurrency (`StructuredTaskScope`, still a preview as of JDK 27) ties subtasks' lifetime to the block that created them: if one branch fails, the others are cancelled, with no orphaned background tasks as with CF.
 
 ## Tips & follow-ups
 

@@ -372,7 +372,7 @@ An `if`/`switch` chain on some "kind" that keeps growing calls for **polymorphis
 ::::deep[Versions, sealed types and case labels]
 - Java 12–13 only had switch expressions as a preview, so material saying "since Java 12" is slightly off.
 - Sealed types: types that allow only a fixed list of subclasses.
-- Combining a pattern switch with sealed interfaces and record patterns (no `default`, and a new subtype is a compile error wherever it isn't handled) is in the [Java 17 and 21 post](/en/posts/java-17-21-record-sealed-pattern-matching).
+- Combining a pattern switch with sealed interfaces and record patterns (no `default`, and a new subtype is a compile error wherever it isn't handled) is in the [Java 17, 21 and 25 post](/en/posts/java-17-21-record-sealed-pattern-matching).
 - `case` labels must be compile-time constants.
 - "var" sometimes shows up in lists of types, but `var` is not a type; it is only a variable whose type is inferred as one of the types above.
 ::::

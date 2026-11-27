@@ -27,7 +27,7 @@ A: SET stock 9          B: SET stock 9   // mất một lần trừ
 
 Cách sửa: dùng lệnh atomic (`DECR`, `HINCRBY`), Lua script, hoặc `WATCH`/`MULTI` (optimistic lock).
 
-Mặt trái của đơn luồng: một lệnh chậm chặn tất cả. `KEYS *`, `HGETALL` trên hash triệu field, `DEL` một big key, Lua script chạy lâu đều làm p99 của mọi client tăng vọt. Redis 4+ có `UNLINK` và lazy free để giải phóng bộ nhớ ở background thread; Redis 6 thêm `io-threads` cho network I/O; persistence (BGSAVE, AOF rewrite) chạy ở process con.
+Mặt trái của đơn luồng: một lệnh chậm chặn tất cả. `KEYS *`, `HGETALL` trên hash triệu field, `DEL` một big key, Lua script chạy lâu đều làm p99 của mọi client tăng vọt. Redis 4+ có `UNLINK` và lazy free để giải phóng bộ nhớ ở background thread; Redis 6 thêm `io-threads` cho network I/O (Redis 8 viết lại cơ chế này, lệnh vẫn chạy trên một luồng); persistence (BGSAVE, AOF rewrite) chạy ở process con.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

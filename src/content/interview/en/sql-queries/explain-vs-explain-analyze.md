@@ -28,7 +28,7 @@ Nested Loop  (cost=0.85..120.4 rows=37 width=48) (actual time=0.05..0.9 rows=37 
 - `actual time=0.5..0.6`: ms to the first and last row, **per loop**.
 - `loops=37`: the node ran 37 times → total ≈ 0.6 × 37 ≈ 22 ms, actual rows = 1 × 37.
 
-Add `BUFFERS` (`EXPLAIN (ANALYZE, BUFFERS)`) to see pages served from cache (`shared hit`) vs disk (`read`) — often more telling than time.
+Add `BUFFERS` (`EXPLAIN (ANALYZE, BUFFERS)`; since PostgreSQL 18 plain `EXPLAIN ANALYZE` prints it by default) to see pages served from cache (`shared hit`) vs disk (`read`) — often more telling than time.
 
 **MySQL:** `EXPLAIN` is tabular; the `type` column from best to worst: `system/const` → `eq_ref` → `ref` → `range` → `index` (full index scan) → `ALL` (full table scan). Also check `key`, `rows`, `Extra` (`Using index`, `Using filesort`, `Using temporary`). MySQL 8.0.18+ has `EXPLAIN ANALYZE` and `EXPLAIN FORMAT=TREE`.
 

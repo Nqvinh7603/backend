@@ -20,7 +20,7 @@ OAuth 2.0 là giao thức ủy quyền: cấp access token để client gọi AP
 2. User đăng nhập ở IdP, IdP redirect về `redirect_uri?code=...&state=...`.
 3. Client gửi `code` + `code_verifier` tới `/token`. IdP băm lại verifier, khớp challenge mới cấp token.
 
-Code có thể lộ qua custom URL scheme trên mobile, log, Referer. Không có verifier thì code vô dụng. OAuth 2.1 bắt buộc PKCE cho mọi client, kể cả confidential client; implicit flow và password grant bị loại bỏ.
+Code có thể lộ qua custom URL scheme trên mobile, log, Referer. Không có verifier thì code vô dụng. OAuth 2.1 (vẫn là draft của IETF) bắt buộc PKCE cho mọi client, kể cả confidential client; implicit flow và password grant bị loại bỏ. RFC 9700 (1/2025) đã cấm password grant, và Spring Security 7 gỡ hẳn grant này.
 
 ### `state` và `nonce`
 
