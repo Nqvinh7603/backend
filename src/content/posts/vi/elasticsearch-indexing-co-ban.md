@@ -493,6 +493,8 @@ Sửa: đổi `rooms` sang `nested` và dùng truy vấn `nested`. Vì không đ
 - [ ] Đồng bộ PostgreSQL → ES an toàn khi sự kiện lặp hay sai thứ tự.
 - [ ] Đổi mapping trên production không downtime.
 
+Đọc thêm cho thời AI: [Tìm kiếm lai: full-text, vector và rerank](/posts/tim-kiem-lai-full-text-vector-rerank), ghép BM25 với vector bằng RRF, trong PostgreSQL hoặc bằng retriever `rrf`.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

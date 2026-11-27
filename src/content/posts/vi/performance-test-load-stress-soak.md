@@ -524,6 +524,8 @@ Kết quả đo đã có trong bảng phần 4: cách đo đơn giản p99 = 2,6
 - [ ] Không lấy trung bình p99; gộp histogram rồi mới tính.
 - [ ] Từ một triệu chứng, chỉ ra tài nguyên nghi ngờ và công cụ xác nhận.
 
+Đọc thêm cho thời AI: [Đánh giá output LLM](/posts/danh-gia-output-llm), đo chất lượng, token và thời gian của prompt mới trước khi merge.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

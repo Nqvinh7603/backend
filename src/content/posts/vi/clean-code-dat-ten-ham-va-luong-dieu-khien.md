@@ -443,6 +443,8 @@ Rule `java:S3776` của Sonar cảnh báo khi vượt 15; đặt trong CI để 
 - [ ] Exception theo domain, không phải `RuntimeException` chung.
 - [ ] Có phép so sánh tự động cũ với mới, không chỉ "test vẫn xanh".
 
+Ở mức cả repo (AGENTS.md, test nhanh, quy ước kiểm bằng ArchUnit): [Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent).
+
 **Prompt mẫu:**
 
 ```text

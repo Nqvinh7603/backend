@@ -463,6 +463,8 @@ The range quiz on composite indexes is solved in section 6.
 - [ ] A range on `a` in `(a, b)`: `b` doesn't narrow the scan.
 - [ ] Measure bloat before rebuilding; online index builds: watch for INVALID and the metadata lock.
 
+Further reading for the AI era: [RAG with PostgreSQL and pgvector](/en/posts/rag-postgresql-pgvector), the HNSW index for vectors and why it applies `WHERE` after scanning.
+
 ## Useful phrases for interviews
 
 - "Internal nodes only hold keys, so the fan-out is over a thousand and twenty million rows fit in three levels."

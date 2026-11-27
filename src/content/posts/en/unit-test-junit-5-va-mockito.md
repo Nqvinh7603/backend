@@ -493,6 +493,8 @@ The test lives in package `dev.lab.hr.auth` because `RefreshToken`'s constructor
 - [ ] Don't mock value objects or third-party libraries; inject a `Clock` for time.
 - [ ] "90% coverage, are our tests good?": answer with mutation testing.
 
+Further reading for the AI era: [Evaluating LLM output](/en/posts/danh-gia-output-llm), golden sets and LLM-as-judge when the output is free text.
+
 ## Useful phrases for interviews
 
 - "I unit-test decisions and integration-test the wiring."

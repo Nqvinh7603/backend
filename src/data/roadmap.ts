@@ -128,7 +128,7 @@ export const stages: RoadmapStage[] = [
       node("microservices", "Microservices, resilience pattern", "Microservices, resilience patterns", ["microservices-ranh-gioi-service", "spring-cloud-config-discovery-gateway", "distributed-transaction-saga-2pc-outbox"]),
       node("api-protocols", "Giao tiếp: REST, gRPC, WebSocket, MQTT", "Communication: REST, gRPC, WebSocket, MQTT", ["giao-tiep-dong-bo-rest-grpc-http2", "giao-tiep-realtime-va-message-broker"]),
       node("sd-case-studies", "Case study system design", "System design case studies", ["thiet-ke-url-shortener", "thiet-ke-news-feed-threads", "thiet-ke-he-thong-chat-discord", "thiet-ke-he-thong-thong-bao"]),
-      node("ai-backend", "Backend thời AI: gọi LLM, chi phí, bảo mật", "Backend in the AI era: calling LLMs, cost, security", ["goi-llm-tu-backend", "chi-phi-va-do-tre-llm-api", "prompt-injection-va-bao-mat-ung-dung-llm", "duyet-code-ai-viet"]),
+      node("ai-backend", "Backend thời AI: LLM, RAG, agent", "Backend in the AI era: LLMs, RAG, agents", ["goi-llm-tu-backend", "chi-phi-va-do-tre-llm-api", "prompt-injection-va-bao-mat-ung-dung-llm", "duyet-code-ai-viet", "rag-postgresql-pgvector", "tim-kiem-lai-full-text-vector-rerank", "observability-cho-llm-call", "danh-gia-output-llm", "goi-tool-va-agent-trong-backend", "codebase-than-thien-voi-ai-agent"]),
     ],
   },
   {

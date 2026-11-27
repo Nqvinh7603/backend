@@ -421,6 +421,8 @@ Senior sẽ hỏi thêm: thêm học viên vào lớp đã đủ chỗ trả gì
 - [ ] Khi nào giữ tên service trong URL, khi nào gateway ánh xạ theo resource.
 - [ ] Sort chỉ qua whitelist, luôn có tie-breaker `id`.
 
+Đọc thêm cho thời AI: [Gọi tool và agent trong backend](/posts/goi-tool-va-agent-trong-backend), thiết kế tool cho LLM như một API công khai.
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

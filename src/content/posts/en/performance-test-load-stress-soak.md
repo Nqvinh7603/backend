@@ -520,6 +520,8 @@ The measured results are in the section 4 table: the naive p99 = 2.63 ms, the co
 - [ ] Never average p99s; merge histograms first.
 - [ ] From a symptom, name the suspected resource and the tool that confirms it.
 
+Further reading for the AI era: [Evaluating LLM output](/en/posts/danh-gia-output-llm), measuring quality, tokens and latency of a new prompt before merging.
+
 ## Useful phrases for interviews
 
 - "We test public APIs with an open model, because users keep arriving even when the server slows down."

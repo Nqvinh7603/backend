@@ -466,6 +466,8 @@ The `userId` and the full error message go into a log line with a `traceId`, for
 - [ ] Never tag `userId` or raw URLs: every value is a series.
 - [ ] Alert on p99 and error rate, not the mean.
 
+Further reading for the AI era: [Observability for LLM calls](/en/posts/observability-cho-llm-call), the token and duration metrics Spring AI emits through Micrometer, feature and prompt version labels.
+
 ## Useful phrases for interviews
 
 - "By default only the health endpoint is exposed over HTTP; everything else is opt-in."
