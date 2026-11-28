@@ -91,7 +91,7 @@ flowchart TD
 
 ## 1. The problem
 
-A 6-pod service deploys with rolling updates. Every deploy produces 40–60 502 errors: new pods get traffic before they finish starting, old pods are killed mid-request. Another time, a migration renames `phone` to `phone_number`, and the 3 remaining old pods break immediately.
+Every rolling deploy of 6 pods produces 40–60 502 errors: new pods get traffic before they finish starting, old pods are killed mid-request. Another time, a migration renames `phone` to `phone_number`, and the 3 remaining old pods break immediately.
 
 ## 2. Key idea
 

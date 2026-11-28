@@ -9,33 +9,25 @@ series: backend-fundamentals
 tags: [dto, response-entity, bean-validation, custom-constraint, mapstruct, springdoc]
 ---
 
-A controller that runs is not yet an API that is easy and safe to use: wrong status codes, a leaked password hash, a PATCH that wipes data, unknown ids silently ignored. This post walks through each decision at the HTTP edge, with code that ran in the HR lab (users, roles, permissions). Read the [REST conventions](/en/posts/thiet-ke-rest-api-spring-boot) and [centralized error handling](/en/posts/xu-ly-loi-spring-boot) posts first.
-
 :::summary
-- `POST` that creates returns **201 + `Location`**, `DELETE` returns **204 with no body**, errors are thrown.
-- Success: a small envelope (`data`, `meta`) or a bare body; errors: **ProblemDetail**; never repeat the status in the body.
-- Never return entities: leaked password, `LazyInitializationException`, recursive JSON, schema locked in.
-- Request DTOs and response DTOs are two different contracts; a record plus `from()` is enough.
-- PATCH must tell "not sent" from "sent as null".
-- `findAllById` **silently skips** unknown ids: compare the counts and return 404.
-- Trap #1: validation on the entity instead of the DTO, and trusting a duplicate check instead of `UNIQUE`.
-
-**Picture it:** DTOs are a bank counter: customers only see the form and the receipt, never the ledger behind the glass.
-:::
-
-**At a glance:**
-
 ```mermaid
 flowchart LR
-  C[Client] -->|"Request DTO + validate"| CT[Controller]
-  CT --> SV[Service]
-  SV --> DB["Entity + UNIQUE in DB"]
-  SV -.-> FA["findAllById: compare counts → 404"]
-  SV -->|Response DTO| CT
+  C["Client"] -->|"Request DTO + validation"| CT["Controller"]
+  CT --> SV["Service"]
+  SV --> DB["Entity + UNIQUE in the DB"]
+  SV -->|"Response DTO"| CT
   CT -->|"201 + Location / 204"| C
-  SV -.->|throws exception| AD[ControllerAdvice]
-  AD -->|ProblemDetail| C
+  SV -.->|"throws"| AD["ControllerAdvice → ProblemDetail"]
 ```
+
+- `POST` creating a resource returns **201 + `Location`**, `DELETE` returns **204 with no body**, errors are thrown.
+- Success: a slim envelope (`data`, `meta`) or a plain body; errors: **ProblemDetail**; never repeat the status in the body.
+- Never return entities: leaked passwords, `LazyInitializationException`, recursive JSON, a schema locked to the API.
+- PATCH must tell "not sent" from "sent as null"; `findAllById` **silently skips** missing ids.
+- Validate request DTOs, not entities; enforce uniqueness with `UNIQUE`, not just a SELECT.
+
+**Read on if:** your controllers return JPA entities, always return 200, or you're about to review an AI-generated REST API.
+:::
 
 ::::sheet
 ### The right status and headers
@@ -105,340 +97,121 @@ PATCH must tell **"not sent"** from **"sent as null"**; an all-nullable record c
 - Using `findAllById` results without comparing the id count.
 ::::
 
-## 1. ResponseEntity: the right status and headers
+## 1. The problem
 
-**Key idea:** for 201, 204 or a custom header return a `ResponseEntity`; for 4xx/5xx throw an exception.
+The user API returns the `User` entity directly: the JSON includes `password` (a hash), and sometimes throws `LazyInitializationException` when Jackson calls `getRoles()`. Creation returns 200 with no `Location`; PATCH `{"name":"An"}` wipes the address; assigning `permissionIds: [1, 2, 999]` succeeds although permission 999 doesn't exist.
 
-| Case | How to return | Notes |
+## 2. Key idea
+
+A **request DTO** is the input contract, with validation. A **response DTO** holds only fields allowed out. Entities never cross the HTTP boundary; map entities to DTOs **inside** the service's transaction.
+
+| Returning the `User` entity as JSON | What happens |
+| --- | --- |
+| Data leaks | `password` and internal columns go out; every new column leaks too |
+| Lazy loading | `LazyInitializationException`, or open-in-view with silent N+1 |
+| Recursion | `User.roles` → `Role.users` → … : `StackOverflowError` |
+| Taking the entity as `@RequestBody` | **mass assignment**: the client adds `"roles":[...]` and Jackson sets it |
+
+### 2.1 Which approach?
+
+| Decision | Use when | Don't use when |
 | --- | --- | --- |
-| Successful read | return the DTO, or `ResponseEntity.ok(body)` | 200 |
-| Create | `ResponseEntity.created(uri).body(dto)` | 201, `Location` points to the new resource |
-| Delete, logout | `ResponseEntity.noContent().build()` | 204, **no** body |
-| Not found, duplicate | `throw new ResourceNotFoundException(...)` | the advice turns it into 404/409 |
+| `ResponseEntity` | you need 201, 204 or custom headers | returning errors (throw; the advice handles it) |
+| Envelope `{data, meta}` | you want a fixed place for paging and warnings | the team prefers plain bodies with paging in headers |
+| `UserResponse.from(user)` | a few dozen DTOs | complex mapping, many DTOs: MapStruct with `unmappedTargetPolicy = ERROR` |
+| PATCH via JSON Merge Patch or `JsonNullable` | "not sent" must differ from "sent null" | full replacement (use PUT) |
+
+## 3. In Spring Boot
 
 ```java
-@PostMapping
-public ResponseEntity<ApiResponse<UserResponse>> create(@Valid @RequestBody CreateUserRequest req) {
-    UserResponse created = userService.create(req);
-    URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-            .path("/{id}").buildAndExpand(created.id()).toUri();      // http://host/api/v1/users/42
-    return ResponseEntity.created(location).body(ApiResponse.of("User created", created));
-}
-
-@GetMapping("/{id}")
-public ApiResponse<UserResponse> get(@PathVariable Long id) {
-    return ApiResponse.of(userService.get(id));   // not found: the service throws, the advice returns 404
-}
-```
-
-Behind a reverse proxy, set `server.request.header.forwarded.strategy=framework` (before Spring Boot 4.2: `server.forward-headers-strategy=framework`), or `Location` carries the internal host.
-
-:::pitfall[Building a 404 ResponseEntity in every controller method]{level=junior}
-Each method doing `if (user == null) return ResponseEntity.status(NOT_FOUND).body(ApiResponse.notFound(...))` repeats everywhere, gets forgotten, and the error format drifts. The service throws `ResourceNotFoundException`; one `@RestControllerAdvice` turns it into 404 ([centralized error handling](/en/posts/xu-ly-loi-spring-boot)).
-:::
-
-::::deep[ServletUriComponentsBuilder]
-`ResponseEntity` bundles status, headers and body; returning an object directly always gives 200. `ServletUriComponentsBuilder.fromCurrentRequest()` takes the scheme, host and path of the current request, so `Location` stays correct when the port or prefix changes; `framework` makes it read `X-Forwarded-*`. With the advice, the controller only keeps the happy path.
-::::
-
-## 2. Success bodies: envelope, bare body or ProblemDetail
-
-**Key idea:** errors use ProblemDetail (RFC 9457); for success pick one style for the whole system, with no `statusCode`.
-
-```java
-/** Envelope for success bodies. Errors use ProblemDetail (RFC 9457). */
-@JsonInclude(JsonInclude.Include.NON_NULL)
-public record ApiResponse<T>(String message, T data, PageMeta meta) {
-    public static <T> ApiResponse<T> of(T data) { return new ApiResponse<>(null, data, null); }
-    public static <T> ApiResponse<T> of(String message, T data) { return new ApiResponse<>(message, data, null); }
-    public static <T> ApiResponse<List<T>> page(List<T> items, PageMeta meta) { return new ApiResponse<>(null, items, meta); }
-    public record PageMeta(int page, int size, long total, int pages) {}
-}
-```
-
-:::tradeoff[Envelope or bare body for success responses]{level=mid}
-| Style | Gain | Cost |
-| --- | --- | --- |
-| Bare body (`{"id":42,...}`) | True to HTTP, fewer bytes, easy to cache, clean OpenAPI clients | Pagination via headers (`Link`, `X-Total-Count`) or a page DTO |
-| Envelope (`{"data":...,"meta":...}`) | Fixed place for `meta`, `message`, deprecation warnings; one unwrap function | Extra nesting, fiddlier generics in OpenAPI |
-:::
-
-::::deep[Why not repeat statusCode in the body]
-- A common design gives every body `statusCode`, `message`, `data` (success) or `statusCode`, `message`, `error`, `details` (errors). Consistency is the right goal, but `statusCode` is a second source of truth that will disagree at some point (body says 200, header says 500 from a filter); clients, proxies and monitoring read the status line.
-- A home-made error format when a standard exists: ProblemDetail has `type`, `title`, `status`, `detail`, `instance`, and allows extra fields such as `errors`; Spring Security and Spring MVC can both produce it.
-- `@JsonInclude(NON_NULL)` drops null fields, so `GET /users/42` has no `"meta": null`; lab test: `jsonPath("$.meta").doesNotExist()`.
-::::
-
-## 3. DTOs: never return entities
-
-**Key idea:** the request DTO is the input contract (with validation), the response DTO holds only fields allowed out; the entity never crosses the HTTP boundary.
-
-```java
-/** Input contract: validation lives here, not on the entity. */
 public record CreateUserRequest(
         @NotBlank @Size(max = 100) String name,
         @NotBlank @Email @Size(max = 255) String email,
-        @NotBlank @Size(min = 8, max = 72) String password,   // 72: BCrypt only reads the first 72 bytes
-        User.Gender gender) {}
+        @NotBlank @Size(min = 8, max = 72) String password) {}   // 72: BCrypt only reads 72 bytes
 
-/** Output contract: no password, no lazy collections. */
-public record UserResponse(Long id, String name, String email, User.Gender gender,
-                           List<String> roles, Instant createdAt) {
+public record UserResponse(Long id, String name, String email, List<String> roles) {
     static UserResponse from(User u) {
-        return new UserResponse(u.getId(), u.getName(), u.getEmail(), u.getGender(),
-                u.getRoles().stream().map(Role::getName).sorted().toList(), u.getCreatedAt());
+        return new UserResponse(u.getId(), u.getName(), u.getEmail(),
+                u.getRoles().stream().map(Role::getName).sorted().toList());
     }
 }
+
+@PostMapping
+public ResponseEntity<UserResponse> create(@Valid @RequestBody CreateUserRequest req) {
+    UserResponse created = userService.create(req);
+    URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+            .path("/{id}").buildAndExpand(created.id()).toUri();     // .../api/v1/users/42
+    return ResponseEntity.created(location).body(created);           // 201
+}
 ```
 
-| Serializing the `User` entity | What happens |
-| --- | --- |
-| Data leak | the `password` hash and internal columns go out; every new column leaks too |
-| Lazy loading | Jackson calls `getRoles()` after the transaction closed: `LazyInitializationException`, or open-in-view on and silent N+1 |
-| Recursion | `User.roles` → `Role.users` → `User.roles`...: `StackOverflowError` or endless JSON |
-| Coupling | renaming a column breaks clients; the API can't have its own computed fields |
+Validation errors go through a `@RestControllerAdvice` into one ProblemDetail (RFC 9457) listing **every** invalid field at once. Duplicate emails: normalize (trim, lowercase), rely on `UNIQUE`, and map `DataIntegrityViolationException` to 409; an `existsByEmail` check before insert still races. Behind a reverse proxy, enable forwarded-header handling so `Location` doesn't contain internal hosts.
 
-Binding an entity as `@RequestBody` invites **mass assignment**: the client adds `"roles":[...]` or `"id":1` and Jackson sets it.
-
-:::pitfall[Putting validation annotations on the entity]{level=mid}
-`@NotBlank`, `@Email`, `@Size(min = 6)` for the password on the `User` entity: the entity stores the **hash**, so it checks the wrong thing; Hibernate validates other flows too (imports, password change); create and update need different rules. Input validation goes on the **request DTO**; the entity keeps `nullable = false`, `unique`, column length.
-:::
-
-::::deep[Records as DTOs]
-A DTO (data transfer object) only carries data across a boundary. Records fit well: immutable, `equals`/`toString` for free, Jackson reads and writes them without setters. Compact constructors for normalising input, and why records make poor JPA entities, are in the [Java 17, 21 and 25 post](/en/posts/java-17-21-record-sealed-pattern-matching). A DTO only has the fields the client may send; the database is the last line.
+::::deep[Relationships by id and custom constraints]
+- Updating a role sends `permissionIds` and **replaces** the whole set. `findAllById` skips missing ids, so compare counts: if any are missing, throw `ResourceNotFoundException` with the missing id (404) instead of assigning a partial set.
+- A **custom constraint** is an annotation (`@StrongPassword`) plus a `ConstraintValidator`. Multi-field rules (end date after start date) go at class level.
+- Create and update need different rules: separate `CreateUserRequest` and `UpdateUserRequest`, or validation groups.
+- Changing a password is its own endpoint (`POST /users/{id}/password`) requiring the old password, not part of a generic PATCH.
+- Pagination: `page` and `size` with a maximum; deep pages use keyset.
 ::::
 
-## 4. Mapping entities to DTOs
+## 4. Working with AI
 
-**Key idea:** with a few dozen DTOs, `from()` or a hand-written mapper is enough; mapping must happen **inside the service transaction**.
+**Hand to AI:** request/response DTOs from an entity, `@WebMvcTest` for the HTTP contract, OpenAPI annotations, mappers with mapping tests.
 
-| Option | Pros | Cons |
-| --- | --- | --- |
-| Static factory (`UserResponse.from(user)`) | Short, sits next to the DTO | The DTO knows the entity |
-| Hand-written mapper (`UserMapper` as a `@Component`) | Separates both sides, room for logic (masking an email, converting units) | Easy to forget a new field, needs mapping tests |
-| MapStruct | Compile-time code, no reflection, `unmappedTargetPolicy = ERROR` | Another annotation processor, hidden logic, easy accidental `password` mapping |
+**Check yourself in AI-written code:**
 
-The lab hit this for real: the controller called `user.getRoles()` after the service returned, and with `open-in-view=false` that threw `LazyInitializationException`. Fix: the service returns a fully built record.
+- [ ] No controller accepts or returns a JPA entity.
+- [ ] `POST` creation returns 201 + `Location`; `DELETE` returns 204 with no body.
+- [ ] Validation sits on request DTOs; responses carry no `password` or tokens.
+- [ ] Uniqueness has a DB `UNIQUE` and the violation maps to 409.
+- [ ] `findAllById` results are counted; PATCH tells "not sent" from "null".
 
-::::deep[When to switch to MapStruct]
-MapStruct is as fast as hand-written code and cuts boilerplate with hundreds of fields; the `ERROR` policy makes the compiler fail when a new field is forgotten. Its mapping errors confuse newcomers. Hand-written mappers are explicit, debuggable, and a reviewer sees exactly which fields go out. Suggestion: hand-write in small and medium projects; when mapping becomes repetitive work that eats review time, switch to MapStruct with the error policy.
-::::
+## 5. Exercises
 
-## 5. PUT, PATCH and relations by id
+### Exercise 1: Review an AI-written controller
 
-**Key idea:** PUT replaces everything; PATCH must tell `{"address": null}` (remove) from `{}` (keep); relations arrive as ids, checked before assigning.
-
-| PATCH approach | Notes |
-| --- | --- |
-| JSON Merge Patch (RFC 7396, `application/merge-patch+json`) | Read as a `JsonNode`, apply to current state, validate the resulting DTO; clearest semantics |
-| `JsonNullable<T>` (`jackson-databind-nullable`) | Three states: absent, null, has a value |
-| Separate endpoint | A password change is `POST /users/{id}/password` requiring the current password |
-
-Updating a role sends `permissionIds: [1, 2, 3]` and **replaces the whole set**, not additive:
+The AI says "complete user API, validated". Find the bugs and fix them.
 
 ```java
-Set<Permission> loadAll(Set<Long> ids) {
-    List<Permission> found = permissions.findAllById(ids);
-    if (found.size() != ids.size()) {    // findAllById silently skips unknown ids
-        Set<Long> foundIds = found.stream().map(Permission::getId).collect(Collectors.toSet());
-        Long missing = ids.stream().filter(id -> !foundIds.contains(id)).findFirst().orElseThrow();
-        throw new ResourceNotFoundException("Permission", "id", missing);
-    }
-    return new HashSet<>(found);
-}
-
-@Transactional
-public Role replacePermissions(Long roleId, Set<Long> permissionIds) {
-    Role role = roles.findWithPermissionsById(roleId)
-            .orElseThrow(() -> new ResourceNotFoundException("Role", "id", roleId));
-    role.replacePermissions(loadAll(permissionIds));   // clear() + addAll(): PUT semantics
-    return role;                                       // dirty checking writes the join-table diff at commit
+@PostMapping("/users")
+public User create(@Valid @RequestBody User user) {     // User is an @Entity with @Email, @Size on fields
+    if (repo.existsByEmail(user.getEmail())) throw new DuplicateException();
+    return repo.save(user);                             // returns 200
 }
 ```
 
-:::pitfall[findAllById doesn't fail on missing ids]{level=mid}
-`findAllById(List.of(1L, 999L))` returns one element and throws nothing: the client gets 200 and silently loses permissions. Compare the counts and return 404 (or 400) naming the missing id. Take a `Set<Long>`, not a `List<Long>`: `[1, 1]` makes the count check report a false miss.
-:::
-
-::::deep[Set or List for @ManyToMany, and which side to delete from]
-- PUT sends the whole resource: a missing field means reset it; its DTO looks like the create DTO. A record with all-nullable fields ends up with `address == null` in both PATCH cases. A password change is not "if password is not null, re-hash it" inside the user PUT.
-- **Use a `Set`** for `@ManyToMany` collections. With a `List` (a "bag" in Hibernate terms), removing one element makes Hibernate delete **all** of the owner's rows in the join table and re-insert the rest. A `Set` deletes just the one row.
-- **No `CascadeType.REMOVE`** on `@ManyToMany`: deleting a role would delete permissions shared with other roles.
-- **Delete from the owning side** (the side with `@JoinTable`): Hibernate removes the join rows first. You often hear "deleting a role makes JPA clear the join table (cascade)": that's only true if `Role` owns `permission_role`. Deleting the inverse side (for example `Role` when `User.roles` owns `user_role`) hits a foreign key violation; detach the role from its users first, or refuse to delete a role in use.
-- The lab has a `@DataJpaTest` for the permission replace: after `flush()` + `clear()` to force real SQL, the role only has the new permission and the `permissions` table still has both rows.
+::::deep[Solution 1]
+- Accepting the entity: mass assignment (the client sends `"roles":[{"id":1}]` or `"id":5` to overwrite).
+- Returning the entity: leaked `password` hash, lazy loading, recursive JSON.
+- Validation on the entity: the entity stores a hash, so `@Size` checks the wrong thing; validation also runs on import paths.
+- `existsByEmail` then `save`: two simultaneous requests both pass. You need `UNIQUE` with the error mapped to 409, after normalizing the email.
+- 200 instead of 201 + `Location`; the password isn't hashed.
+- Fix as in section 3, plus a `@WebMvcTest` asserting 201, `Location`, no `password`, and 409 on duplicates.
 ::::
 
-## 6. Validation beyond the basics
+### Exercise 2: PATCH wipes data
 
-**Key idea:** your own rules become constraints; cross-field rules go at class level; duplicate email belongs to the service and `UNIQUE`.
+`PATCH /users/42` with `{"name":"An"}` sets `address` to null. The AI's code: `mapper.updateEntity(dto, user)` with a DTO holding every field. Explain and propose two fixes.
 
-```java
-@Override
-protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
-        HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-    List<Map<String, String>> errors = ex.getBindingResult().getFieldErrors().stream()
-            .map(fe -> Map.of("field", fe.getField(), "message", String.valueOf(fe.getDefaultMessage())))
-            .toList();
-    ProblemDetail pd = problem(HttpStatus.BAD_REQUEST, "validation-failed", "Request body is invalid");
-    pd.setProperty("errors", errors);
-    return ResponseEntity.badRequest().body(pd);
-}
-```
+::::deep[Solution 2]
+Jackson reads missing fields as `null`, so the DTO can't tell "the client didn't send `address`" from "the client sent `address: null`". The mapper copies every field, nulls included, over the entity.
 
-**A custom constraint** = annotation + `ConstraintValidator`. `@StrongPassword` ran with Hibernate Validator 9 from Spring Boot 4:
+- **JSON Merge Patch** (RFC 7396): accept `application/merge-patch+json` as a `JsonNode`, apply it to the current state, then validate the resulting DTO. Fields absent from the body stay; only `null` fields are cleared.
+- **`JsonNullable<T>`** (`jackson-databind-nullable`): three states (absent, null, value); the mapper copies only fields that are `isPresent()`.
 
-```java
-@Target({ElementType.FIELD, ElementType.RECORD_COMPONENT, ElementType.PARAMETER})
-@Retention(RetentionPolicy.RUNTIME)
-@Constraint(validatedBy = StrongPasswordValidator.class)
-public @interface StrongPassword {
-    String message() default "must have 8-72 bytes, a letter and a digit";
-    Class<?>[] groups() default {};
-    Class<? extends Payload>[] payload() default {};
-}
-
-public class StrongPasswordValidator implements ConstraintValidator<StrongPassword, String> {
-    @Override public boolean isValid(String v, ConstraintValidatorContext ctx) {
-        if (v == null) return true;                                  // null is @NotBlank's job
-        int bytes = v.getBytes(StandardCharsets.UTF_8).length;       // BCrypt reads at most 72 BYTES
-        return bytes >= 8 && bytes <= 72
-            && v.chars().anyMatch(Character::isLetter)
-            && v.chars().anyMatch(Character::isDigit);
-    }
-}
-```
-
-The validator returns `true` for `null` so each annotation owns one rule; don't query the database in a validator.
-
-:::pitfall[@Size(max = 72) counts characters, BCrypt counts bytes]{level=senior}
-BCrypt uses only the first 72 **bytes**; `@Size(max = 72)` counts UTF-16 **characters**. 26 characters "ừ…1" (76 bytes) pass `@Size` but exceed BCrypt: two passwords differing only at the end match the same hash. `@StrongPassword` (counting bytes) rejects that string; or switch to Argon2 ([storing passwords](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan)).
-:::
-
-**Normalize first, check second, `UNIQUE` is the guard:**
-
-```java
-String email = req.email().trim().toLowerCase(Locale.ROOT);
-if (users.existsByEmailIgnoreCase(email)) throw new DuplicateResourceException("User", "email", email);
-// UNIQUE is still the real guard: two concurrent requests can both pass the check above
-User saved = users.save(new User(req.name().trim(), email, passwordEncoder.encode(req.password()), req.gender()));
-```
-
-Two parallel requests can both pass `exists`; `UNIQUE` stops the second row, so catch `DataIntegrityViolationException` and return 409.
-
-::::deep[Validation tests, groups, validating in the service]
-- The basics (`@Valid`, `MethodArgumentNotValidException`, returning all errors at once) are in the [error handling post](/en/posts/xu-ly-loi-spring-boot). A `@WebMvcTest` sends `{"name":" ","email":"not-an-email","password":"123"}` and asserts all three fields are in `errors`, plus `verify(userService, never()).create(any())`: an invalid request never reaches the service.
-- Spring creates validators through the bean factory, so you can inject other beans.
-- Vietnamese letters with diacritics take 2–3 bytes each. The lab uses `@Size(max = 72)`, so it still has this gap for non-ASCII passwords.
-- **Create and update rules differ**: validation groups (`@NotBlank(groups = OnCreate.class)` then `@Validated(OnCreate.class)` in the controller, since `@Valid` doesn't take groups) or **two separate records**, `CreateUserRequest` and `UpdateUserRequest`. Two records read better with fewer traps; groups are only worth it when the DTOs are almost identical.
-- **Validating in the service**: `@Validated` on the service class and `@Valid`/constraints on parameters make Spring check calls from a job or a Kafka consumer too. Violations throw `ConstraintViolationException`; map it in the advice, or the catch-all returns 500.
-- The `exists` check only gives a friendly message. Normalize before saving because `UNIQUE` compares bytes: PostgreSQL treats `an@x.dev` and `AN@x.dev` as different values.
+Either way, test that a missing field keeps its value and an explicit `null` clears it.
 ::::
 
-::::deep[Class-level constraint: @PasswordsMatch, and the run results]
-A rule across two fields goes on the whole record, then the error is attached to a specific field so the frontend highlights the right input:
+## Summary
 
-```java
-@PasswordsMatch
-public record RegisterRequest(@NotBlank @Email String email,
-                              @NotBlank @StrongPassword String password,
-                              String confirmPassword) {}
+- 201 + `Location` on create, 204 on delete; errors are thrown and the advice returns ProblemDetail.
+- Never return or accept entities; request DTOs validate, response DTOs expose only allowed fields.
+- Map entities to DTOs inside the service's transaction.
+- PATCH separates "not sent" from "null"; `findAllById` must be counted.
+- Enforce uniqueness with a DB `UNIQUE`, not just a SELECT.
 
-public class PasswordsMatchValidator implements ConstraintValidator<PasswordsMatch, RegisterRequest> {
-    @Override public boolean isValid(RegisterRequest r, ConstraintValidatorContext ctx) {
-        if (r == null || r.password() == null) return true;
-        if (r.password().equals(r.confirmPassword())) return true;
-        ctx.disableDefaultConstraintViolation();               // attach the error to a field, not the object
-        ctx.buildConstraintViolationWithTemplate(ctx.getDefaultConstraintMessageTemplate())
-           .addPropertyNode("confirmPassword").addConstraintViolation();
-        return false;
-    }
-}
-```
-
-Run results (JDK 21, `spring-boot-starter-validation` 4.0.3):
-
-| Input | Errors |
-| --- | --- |
-| valid | none |
-| `password` = "password" | `password`: must have 8-72 bytes, a letter and a digit |
-| two different passwords | `confirmPassword`: passwords do not match |
-| bad email, 76-byte password | three errors: `confirmPassword`, `email`, `password` |
-| null password | only `password: must not be blank` |
-
-Note: when `@NotBlank` already failed, `@StrongPassword` still runs (it returns `true` for null). To stop at the first error use `@GroupSequence`, but for most APIs returning every error at once is fine.
-::::
-
-## 7. Swagger/OpenAPI and pagination
-
-**Key idea:** springdoc generates docs from controllers and DTOs, but don't leave it public in production; pagination returns `meta`.
-
-| Concern | How |
-| --- | --- |
-| springdoc | `springdoc-openapi-starter-webmvc-ui` (the 3.x line for Spring Boot 4); UI `/swagger-ui/index.html`, JSON `/v3/api-docs` |
-| Production | `springdoc.api-docs.enabled=false`, `springdoc.swagger-ui.enabled=false` in the prod profile, or behind authentication |
-| Pagination | Take a `Pageable`, return `ApiResponse.page(items, new PageMeta(page, size, total, pages))` |
-| Pages from 1 | `spring.data.web.pageable.one-indexed-parameters=true`, no manual `page - 1` |
-
-::::deep[Securing Swagger, Page<T> and the size limit]
-- With Spring Security, permit `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html`; declare a bearer `@SecurityScheme` so the "Authorize" button sends the JWT. Public API docs are a map for attackers.
-- Sort whitelists and cursor pagination are in [advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao).
-
-:::til[Page numbers from 1 without manual arithmetic]{level=mid}
-A common approach converts `page - 1` when calling the repository and `+ 1` when responding. With `one-indexed-parameters`, `?page=1` is the first page. Pair it with `spring.data.web.pageable.max-page-size` (default 2000) to stop `?size=1000000`.
-
-Don't serialize `Page<T>` directly: the `PageImpl` shape is not a stable contract, and Spring Data 3.3+ even logs a warning. Build your own page DTO, or enable `@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)`.
-:::
-::::
-
-## Exercises
-
-### Exercise 1: Refactor the User API to be correct HTTP and safe
-
-Task: the user API returns entities, always answers 200 and validates nothing. (1) Return 201 + `Location` on create and 204 on delete, (2) use request/response DTOs and never leak the password, (3) validate input and return all errors at once, (4) return 409 for a duplicate email, (5) write a `@WebMvcTest` that proves all of it.
-
-::::deep[Solution to Exercise 1: a slice test that pins the contract]
-The controller, DTOs and advice are the snippets in sections 1, 3 and 6. The part worth reading is the test, because it is the proof of the HTTP contract:
-
-```java
-@WebMvcTest(UserController.class)
-class UserControllerWebMvcTest {
-    @Autowired MockMvc mvc;
-    @MockitoBean UserService userService;
-
-    @Test @WithMockUser
-    void createReturns201WithLocationAndNoPassword() throws Exception {
-        when(userService.create(any())).thenReturn(new UserResponse(42L, "An", "an@example.dev",
-                User.Gender.FEMALE, List.of(), Instant.parse("2026-01-01T00:00:00Z")));
-        mvc.perform(post("/api/v1/users").with(csrf()).contentType(APPLICATION_JSON).content(VALID))
-           .andExpect(status().isCreated())
-           .andExpect(header().string("Location", endsWith("/api/v1/users/42")))
-           .andExpect(jsonPath("$.data.password").doesNotExist())
-           .andExpect(jsonPath("$.meta").doesNotExist());
-    }
-
-    @Test @WithMockUser
-    void duplicateMapsTo409() throws Exception {
-        when(userService.create(any())).thenThrow(new DuplicateResourceException("User", "email", "an@example.dev"));
-        mvc.perform(post("/api/v1/users").with(csrf()).contentType(APPLICATION_JSON).content(VALID))
-           .andExpect(status().isConflict())
-           .andExpect(jsonPath("$.type").value(endsWith("duplicate-resource")));
-    }
-}
-```
-
-All four tests in this class (plus the validation test from section 6 and a malformed-JSON test that expects 400, not 500) pass on Spring Boot 4.0.3. `with(csrf())` is needed because the slice uses the default security chain, while the real chain disables CSRF for `/api/**`.
-
-What a senior would add: tests for a separate `UpdateUserRequest`, a `@DataJpaTest` for the `UNIQUE` constraint (catch `DataIntegrityViolationException` → 409), and a contract test generated from OpenAPI so the frontend knows when the API changes.
-::::
-
-## Remember
-
-- [ ] 200, 201 + `Location`, 204; errors are thrown to the advice.
-- [ ] Errors are ProblemDetail; no `statusCode` in the body.
-- [ ] Never return entities: data leak, lazy loading, recursion, schema coupling.
-- [ ] PATCH tells "sent null" from "not sent".
-- [ ] `findAllById` needs a count check; `UNIQUE` is the real duplicate guard.
-- [ ] Custom constraints return `true` for `null`; cross-field rules go at class level.
+Further reading: [Centralized error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot).
 
 ## Useful phrases for interviews
 
@@ -452,4 +225,3 @@ What a senior would add: tests for a separate `UpdateUserRequest`, a `@DataJpaTe
 - "The exists check is for a nice message; the unique constraint is the real guard against races."
 - "BCrypt only reads 72 bytes, so the limit has to be in bytes, not characters."
 - "I'd hand-write mappers in a small codebase and move to MapStruct with an error policy when mapping becomes busywork."
-

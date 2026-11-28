@@ -102,7 +102,7 @@ Tranh chấp cao là giới hạn của bài toán, không của database. **Sha
 
 ## 2. Ý chính
 
-Biết một node chịu bao nhiêu trước khi nói tới NoSQL; phần lớn hệ thống không vượt. Lấy peak TPS chia cho mức tối đa để ra số node. RDBMS thiết kế cho **một máy** với consistency mạnh: join, foreign key, transaction giả định dữ liệu ở một chỗ, nên scale ngang phải tự làm. NoSQL phân tán từ đầu, nhiều hệ dùng **LSM-tree** biến ghi ngẫu nhiên thành ghi tuần tự.
+Biết một node chịu bao nhiêu trước khi nói tới NoSQL; phần lớn hệ thống không vượt. RDBMS thiết kế cho **một máy** với consistency mạnh: join, foreign key, transaction giả định dữ liệu ở một chỗ, nên scale ngang phải tự làm. NoSQL phân tán từ đầu, nhiều hệ dùng **LSM-tree** biến ghi ngẫu nhiên thành ghi tuần tự.
 
 | Họ | Ví dụ | Mạnh | Đổi lại |
 | --- | --- | --- | --- |

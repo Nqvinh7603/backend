@@ -11,33 +11,24 @@ tags: [strategy-pattern, open-closed-principle, functional-interface, refactorin
 
 > Cụm bài **Design pattern qua refactor**: **1. Strategy** · [2. Template Method và composition](/posts/template-method-va-composition) · [3. Observer và Spring event](/posts/observer-pattern-va-spring-event) · [4. Adapter và Factory](/posts/adapter-va-factory-pattern)
 
-Pattern không phải thứ chủ động "áp vào" code: nó xuất hiện **sau** một smell cụ thể, là tên chung của một cách sửa để team nói ngắn ("chỗ này tách thành strategy đi"). Bài này refactor một bộ đồng bộ dữ liệu đầy `if/else` sang Strategy, rồi dùng Strategy với lambda và trong Spring. Nên đọc trước [Abstract class và interface](/posts/abstract-class-va-interface) và [IoC và Dependency Injection](/posts/ioc-va-dependency-injection) (phần Spring dùng constructor injection).
-
 :::summary
+```mermaid
+flowchart TD
+  SM["Smell: cùng câu hỏi lặp lại"] --> Q{"Tập lựa chọn?"}
+  Q -->|"2–3 nhánh không đổi"| IF["if/else"]
+  Q -->|"tập đóng"| EN["Enum có method"]
+  Q -->|"tập mở / có dependency"| ST["Strategy"]
+  ST --> SP["Spring: List → Map, kiểm lúc khởi động"]
+```
+
 - Smell của Strategy: **cùng một câu hỏi** (`online?`, loại gì?) bị hỏi lại ở nhiều method.
 - Strategy = tách "cách làm" thành interface, mỗi cách một class; context chỉ giữ một tham chiếu.
 - Strategy chỉ **dời** chỗ rẽ nhánh: quyết định nằm ở một chỗ (cấu hình, registry, Observer).
-- `if/else` cho 2–3 nhánh không đổi, enum có method cho tập đóng, Strategy cho tập mở.
-- Interface một method = functional interface: lambda là strategy và ghép được (composite).
-- Spring: inject `List<Strategy>`, dựng `Map` theo key, kiểm tra trùng/thiếu lúc khởi động.
-- Bẫy số 1: strategy có state làm singleton bean dùng chung, dữ liệu các user trộn nhau.
+- Interface một method là functional interface: lambda là strategy và ghép được (composite).
+- Strategy có state làm singleton bean dùng chung thì dữ liệu các user trộn nhau.
 
-**Hình dung:** context là cái máy khoan, strategy là mũi khoan: đổi mũi là đổi cách làm, máy không cần biết có bao nhiêu loại mũi.
+**Đọc tiếp nếu:** code của bạn có cùng một `if (mode == ...)` ở ba method trở lên, hoặc bạn sắp duyệt một "Strategy" AI tạo.
 :::
-
-**Sơ đồ tóm tắt:**
-
-```mermaid
-flowchart TD
-  SM["Smell: cùng câu hỏi lặp lại"] --> Q{Tập lựa chọn?}
-  Q -->|"2–3 nhánh không đổi"| IF["if/else"]
-  Q -->|tập đóng| EN[Enum có method]
-  Q -->|"tập mở / có dependency"| ST[Strategy]
-  ST --> CTX[Context giữ một tham chiếu]
-  ST --> LB["Lambda, ghép composite"]
-  ST --> SP["Spring: List → Map, kiểm lúc khởi động"]
-  SP -.->|bẫy| SF[Strategy có state dùng chung]
-```
 
 ::::sheet
 ### Đọc pattern từ smell
@@ -114,324 +105,117 @@ public PricingService(List<DiscountPolicy> all) {
 - Interface chỉ một implementation, strategy hai nhánh không bao giờ đổi.
 ::::
 
-## 1. Cách đọc một pattern trong cụm bài này
+## 1. Vấn đề
 
-**Ý chính:** mỗi pattern đi qua bốn câu hỏi: smell là gì, refactor thế nào, được gì, mất gì.
+Bộ đồng bộ dữ liệu có cờ `online`, và cùng câu `if (online)` lặp lại trong `sync()`, `retry()`, `conflict()`, `progress()`. Thêm chế độ "chỉ qua Wi-Fi" là sửa cả bốn method đang chạy; lần trước sửa sót `retry()`, dữ liệu bị đẩy qua 4G của khách.
 
-| | Thường gặp |
-| --- | --- |
-| Được | Thêm biến thể không sửa code cũ (Open/Closed Principle), test từng phần riêng |
-| Mất | Thêm class, thêm tầng gián tiếp (indirection), logic rải ra nhiều file |
+## 2. Ý chính
 
-| Smell | Pattern hay dùng để sửa | Bài |
+Pattern không phải thứ chủ động "áp vào": nó xuất hiện **sau** một smell cụ thể, là tên chung của một cách sửa. **Strategy** tách "cách làm" thành interface, mỗi cách một class; context giữ một tham chiếu và gọi thẳng. Thêm biến thể là thêm class, không sửa code cũ (Open/Closed). Nhưng Strategy chỉ **dời** chỗ rẽ nhánh: vẫn phải có một nơi quyết định dùng strategy nào, lúc khởi động (`@ConditionalOnProperty`), theo request (registry tra theo key), hoặc khi trạng thái đổi (Observer).
+
+| Cách | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| `if/else` hay `switch` theo "chế độ" lặp lại ở nhiều method | Strategy | bài này |
-| Nhiều luồng cùng thứ tự bước, khác vài bước | Template Method, hoặc composition | [bài 2](/posts/template-method-va-composition) |
-| Một class phải gọi trực tiếp mọi class quan tâm đến thay đổi của nó | Observer | [bài 3](/posts/observer-pattern-va-spring-event) |
-| Interface của thư viện ngoài không khớp interface mình cần | Adapter | [bài 4](/posts/adapter-va-factory-pattern) |
-| Code tạo object rải rác, `new` cụ thể ở khắp nơi | Factory | [bài 4](/posts/adapter-va-factory-pattern) |
+| `if/else`, `switch` | 2–3 nhánh ngắn, ít đổi, ở một chỗ | cùng câu hỏi lặp ở nhiều method |
+| Enum có abstract method | tập **đóng**, cùng module (trạng thái đơn) | biến thể cần dependency riêng |
+| Strategy | tập **mở**, có dependency, đổi lúc chạy, cần mock | chưa có smell: interface một implementation là over-engineering |
+| Lambda làm strategy | luật ngắn, không trạng thái (giảm giá, sắp xếp) | luật dài cần tên và test riêng |
 
-:::pitfall[Áp pattern khi chưa có smell là over-engineering]{level=mid}
-Interface một implementation, factory trả một loại, strategy hai nhánh không bao giờ đổi: thêm file và tầng gián tiếp mà không mua được gì. Chờ lần thứ hai, thứ ba cùng kiểu thay đổi (rule of three) rồi mới tách.
-:::
+Chờ lần thứ hai, thứ ba cùng kiểu thay đổi (rule of three) rồi mới tách.
 
-::::deep[Open/Closed, indirection và câu hỏi khi review]
-- Open/Closed Principle: mở để mở rộng, đóng để sửa đổi.
-- Indirection: phải nhảy qua một interface mới tới code thật.
-- Khi review, hỏi "biến thể thứ ba đến từ đâu, khi nào?", không phải "có đúng pattern không?".
-- Code ví dụ chạy với JDK 21.
-::::
-
-## 2. Strategy: bộ đồng bộ dữ liệu online/offline
-
-**Ý chính:** có mạng thì đẩy lên cloud, mất mạng thì lưu tạm trên máy; mỗi chế độ thành một strategy để class đồng bộ hết rẽ nhánh.
-
-### 2.1. v0: một cờ boolean, nhánh ở khắp nơi
-
-Smell không phải "có `if`", mà là **cùng câu hỏi** (`online?`) bị hỏi ở nhiều nơi. Thêm chế độ "chỉ qua Wi-Fi" là phải sửa class đang chạy, vi phạm Open/Closed.
-
-::::deep[Bốn nhược điểm của v0]
-- Mỗi lần gọi đều kiểm tra lại trạng thái mạng.
-- Logic nghiệp vụ dính chặt vào chế độ mạng.
-- `if/else` phình dần (đồng bộ, retry, xử lý xung đột, báo tiến độ đều rẽ nhánh).
-- Thêm chế độ "chỉ qua Wi-Fi" phải sửa class đang chạy, vi phạm Open/Closed.
-- Mỗi chế độ là một khối hành vi đủ lớn để sống riêng; code v0 giữ cờ `online` và mọi method rẽ nhánh theo nó.
-::::
+## 3. Trong Java
 
 ```java
-static class DataSyncManagerV0 {
-    private boolean online;
-    DataSyncManagerV0(boolean online) { this.online = online; }
-    void setOnline(boolean online) { this.online = online; }
+interface SyncStrategy { void sync(String data); }
 
-    void sync(String data) {
-        if (online) {
-            System.out.println("v0 upload to cloud: " + data);
-        } else {
-            System.out.println("v0 save locally: " + data);
-        }
-        // ...và cùng cái if (online) đó lặp lại trong retry(), conflict(), progress()...
-    }
-}
-```
-
-Với tập biến thể đóng, sealed interface + `switch` theo pattern, hoặc guard clause, đôi khi đủ và đơn giản hơn: xem [Code dễ đọc cho người và AI: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
-
-::::deep[Guard clause và SRP/OCP]
-Guard clause: xử lý trường hợp biên rồi return sớm. Bài clean code ở trên nói thêm SRP/OCP ở mức class.
-::::
-
-### 2.2. Refactor: phần thay đổi thành một interface
-
-"Cách làm" thành interface, mỗi cách một class; context chỉ giữ một tham chiếu và gọi thẳng.
-
-```java
-interface SyncStrategy {
-    void sync(String data);
-}
-
-static final class CloudSync implements SyncStrategy {
+final class CloudSync implements SyncStrategy {
     public void sync(String data) { System.out.println("upload to cloud: " + data); }
 }
 
-static final class LocalSync implements SyncStrategy {
-    private final List<String> pending = new java.util.ArrayList<>();
-    public void sync(String data) {
-        pending.add(data);
-        System.out.println("queued locally (" + pending.size() + " pending): " + data);
-    }
+final class DataSyncManager {
+    private volatile SyncStrategy strategy;               // context: chỉ giữ một tham chiếu
+    DataSyncManager(SyncStrategy s) { this.strategy = s; }
+    void use(SyncStrategy s) { this.strategy = s; }
+    void sync(String data) { strategy.sync(data); }
 }
 
-static final class DataSyncManager {
-    private volatile SyncStrategy strategy;            // có thể bị thread khác đổi lúc chạy
-    DataSyncManager(SyncStrategy initial) { this.strategy = initial; }
-    void use(SyncStrategy next) { this.strategy = next; }
-    void sync(String data) { strategy.sync(data); }   // không còn if/else
-}
-```
-
-```java
 var manager = new DataSyncManager(new CloudSync());
-manager.sync("prefs");
-manager.use(new LocalSync());
-manager.sync("images");
-manager.use(data -> System.out.println("dry-run, would sync: " + data)); // lambda cũng là strategy
-manager.sync("logs");
+manager.sync("prefs");                                     // upload to cloud: prefs
+manager.use(data -> System.out.println("dry-run: " + data));  // lambda cũng là strategy
+manager.sync("logs");                                      // dry-run: logs
+
+// Composite: ghép strategy, không cần class hierarchy
+DiscountPolicy best = (subtotal, nights) -> longStay.discount(subtotal, nights).max(promo.discount(subtotal, nights));
 ```
 
-```
-upload to cloud: prefs
-queued locally (1 pending): images
-dry-run, would sync: logs
-```
+Ngôn ngữ khác: Go dùng interface ngầm định hoặc kiểu hàm (`type Pricing func(Order) Money`); TypeScript truyền hàm hoặc object có method.
 
-| Được | Mất |
-| --- | --- |
-| `DataSyncManager` không biết có bao nhiêu chế độ; "Wi-Fi only" chỉ là thêm một class | Thêm ba type |
-| Mỗi strategy test riêng được | Phải nhảy file mới biết "sync" thật sự làm gì |
-
-### 2.3. Strategy chỉ dời chỗ rẽ nhánh, không xoá nó
-
-Sau refactor, `main` vẫn tự kiểm tra mạng rồi gọi `setSyncStrategy` mỗi lần trạng thái đổi. Đặt quyết định ở **một chỗ duy nhất**:
-
-| Chọn khi nào | Cơ chế | Giá |
-| --- | --- | --- |
-| Lúc khởi động | `@ConditionalOnProperty`, profile | Đổi phải deploy hoặc restart |
-| Theo request | Registry tra theo key (mục 2.5, [bài 4](/posts/adapter-va-factory-pattern)) | Xử lý key lạ, kiểm tra cấu hình lúc khởi động |
-| Khi trạng thái đổi | Observer ([bài 3](/posts/observer-pattern-va-spring-event)) | Thread-safety khi đổi giữa chừng |
-
-:::tradeoff[Strategy, if/else hay enum có method]{level=mid}
-- **`if/else` / `switch`**: hai, ba nhánh ngắn, ít đổi, chỉ ở một chỗ.
-- **Enum có abstract method**: tập **đóng**, cùng module (trạng thái đơn hàng); compiler bắt cài đủ.
-- **Strategy**: tập **mở**, có dependency riêng, đổi lúc chạy, hoặc cần mock khi test.
-:::
-
-:::pitfall[Strategy có state không thể là singleton dùng chung]{level=mid}
-`LocalSync` giữ `pending`. Làm Spring bean singleton cho mọi user thì dữ liệu trộn nhau và `ArrayList` bị nhiều thread ghi cùng lúc. Strategy dùng chung nên **stateless**.
-:::
-
-::::deep[Chi tiết chọn strategy và state]
-- Cấu hình: đơn giản nhất, không tốn gì lúc chạy. Registry: key ví dụ loại chỗ ở, hãng vận chuyển, mã ưu đãi; linh hoạt nhưng phải kiểm tra cấu hình đủ. Observer: object nắm trạng thái (mạng, feature flag) báo cho ai quan tâm, phản ứng ngay.
-- Cần tránh: quyết định lặp lại ở nhiều nơi gọi, smell cũ chỉ đổi chỗ.
-- Enum có abstract method: mỗi hằng tự cài hành vi. Strategy hợp khi biến thể ở module khác, plugin, cấu hình, hoặc gọi API, đọc DB.
-- Giá của Strategy là tầng gián tiếp: đừng trả cho hai nhánh không bao giờ đổi.
-- Strategy dùng chung: dữ liệu chỉ đến qua tham số. Bắt buộc có state thì tạo instance riêng mỗi lần dùng (factory, scope prototype) và đảm bảo thread-safety.
-- Field giữ strategy trong context cần `volatile` (hoặc đồng bộ) nếu thread khác có thể đổi nó.
-::::
-
-### 2.4. Strategy trong Java hiện đại: functional interface và lambda
-
-Strategy một method là functional interface, nên lambda là strategy. Ví dụ: `DiscountService` giảm 5% cho kỳ nghỉ từ 3 đêm.
+::::deep[Strategy trong Spring: registry kiểm lúc khởi động]
+Mỗi strategy là một bean khai báo key của nó; inject `List<FeeStrategy>`, dựng `EnumMap`, ném lỗi khi trùng hoặc thiếu để app không khởi động được với cấu hình sai.
 
 ```java
-@FunctionalInterface
-interface DiscountPolicy {
-    /** Trả về số tiền giảm, luôn không âm. */
-    BigDecimal discount(BigDecimal subtotal, int nights);
-
-    DiscountPolicy NONE = (subtotal, nights) -> BigDecimal.ZERO;
-
-    static DiscountPolicy longStay(int minNights, String rate) {
-        BigDecimal r = new BigDecimal(rate);
-        return (subtotal, nights) -> nights >= minNights ? subtotal.multiply(r) : BigDecimal.ZERO;
-    }
-
-    /** Các ưu đãi không cộng dồn: khách được mức tốt nhất. */
-    static DiscountPolicy bestOf(List<DiscountPolicy> policies) {
-        return (subtotal, nights) -> policies.stream()
-                .map(p -> p.discount(subtotal, nights))
-                .max(BigDecimal::compareTo)
-                .orElse(BigDecimal.ZERO);
-    }
-}
-
-record Price(BigDecimal subtotal, BigDecimal discount, BigDecimal total) {}
-
-static Price price(List<BigDecimal> nightly, DiscountPolicy policy) {
-    BigDecimal subtotal = nightly.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-    BigDecimal discount = policy.discount(subtotal, nightly.size()).setScale(2, RoundingMode.HALF_EVEN);
-    return new Price(subtotal, discount, subtotal.subtract(discount));
+ShippingCalculator(List<FeeStrategy> all) {
+    all.forEach(s -> {
+        if (strategies.put(s.carrier(), s) != null) throw new IllegalStateException("duplicate " + s.carrier());
+    });
+    for (Carrier c : Carrier.values())
+        if (!strategies.containsKey(c)) throw new IllegalStateException("missing " + c);
 }
 ```
 
-`bestOf` là **composite strategy**: ghép từ các strategy khác, không cần class hierarchy.
-
-::::deep[Chạy thử DiscountPolicy và output]
-```java
-var nightly = List.of(new BigDecimal("33.33"), new BigDecimal("33.33"), new BigDecimal("33.34"));
-System.out.println(price(nightly, DiscountPolicy.NONE));
-System.out.println(price(nightly, DiscountPolicy.longStay(3, "0.05")));
-var best = DiscountPolicy.bestOf(List.of(DiscountPolicy.longStay(3, "0.05"), DiscountPolicy.longStay(7, "0.12")));
-System.out.println(price(nightly, best));
-
-BigDecimal raw = new BigDecimal("100.00").multiply(BigDecimal.valueOf(-0.05));
-System.out.println("raw negative discount = " + raw + " (scale " + raw.scale() + ")");
-```
-
-```
-Price[subtotal=100.00, discount=0.00, total=100.00]
-Price[subtotal=100.00, discount=5.00, total=95.00]
-Price[subtotal=100.00, discount=5.00, total=95.00]
-raw negative discount = -5.0000 (scale 4)
-```
+Strategy dùng chung giữa request nên **stateless**. Cần state theo người dùng thì truyền vào qua tham số, hoặc tạo strategy mới mỗi phiên.
 ::::
 
-:::pitfall[Tiền giảm âm và không làm tròn là hai quy ước ngầm dễ gây bug]{level=mid}
-Tiền giảm luôn **không âm**, ghi trong Javadoc; làm tròn **một lần**, ở một chỗ, theo số chữ số của tiền tệ (`Currency.getDefaultFractionDigits()`) với `RoundingMode` đã chốt.
-:::
+## 4. Làm việc với AI
 
-::::deep[Vì sao tiền giảm âm gây bug]
-Code gốc trả tiền giảm **âm** (`subtotal × -0.05`) rồi tính `total = subtotal + discount`. Ai đọc lướt viết `subtotal - discount` và tính ra giá **cao hơn** giá gốc. Nhân `BigDecimal` không làm tròn: `100.00 × -0.05` cho `-5.0000` (scale 4), giá lẻ còn ra nhiều chữ số hơn tiền tệ cho phép.
-::::
+**Giao cho AI:** tách `if/else` thành strategy, test so kết quả cũ và mới trên nhiều input, registry Spring kiểm trùng và thiếu.
 
-### 2.5. Strategy trong Spring
+**Tự kiểm trong code AI viết:**
 
-Spring inject mọi bean cùng interface thành `List` (hoặc `Map<String, T>` theo tên bean); service dựng registry theo key. Code cần Spring nên không chạy trong bài:
+- [ ] Có smell thật: cùng câu hỏi ở nhiều chỗ, hoặc tập biến thể sẽ còn tăng.
+- [ ] Quyết định dùng strategy nào nằm ở một chỗ duy nhất.
+- [ ] Strategy là bean singleton thì không giữ state theo người dùng.
+- [ ] Registry báo lỗi lúc khởi động khi thiếu hay trùng key.
+- [ ] Có test so kết quả với code cũ trước khi xoá code cũ.
+
+## 5. Bài tập
+
+### Bài 1: Duyệt `LocalSync` AI viết
+
+AI biến `LocalSync` thành `@Component` để inject vào `DataSyncManager` cho mọi người dùng, ghi "đúng Strategy, dễ test". Người dùng A thấy dữ liệu của B trong hàng đợi offline, và có lúc `ArrayIndexOutOfBoundsException` không rõ nguồn. Tìm lỗi và sửa.
 
 ```java
-public interface DiscountPolicy {
-    String code();                                   // "LONG_STAY", "EARLY_BIRD"...
-    BigDecimal discount(BigDecimal subtotal, int nights);
-}
-
-@Service
-public class PricingService {
-    private final Map<String, DiscountPolicy> policies;
-
-    public PricingService(List<DiscountPolicy> all) {             // Spring inject mọi bean DiscountPolicy
-        this.policies = all.stream().collect(Collectors.toUnmodifiableMap(DiscountPolicy::code, p -> p));
-        // toUnmodifiableMap ném IllegalStateException nếu hai bean trùng code: lỗi lúc khởi động, không phải lúc chạy
-    }
-
-    public BigDecimal discountFor(String code, BigDecimal subtotal, int nights) {
-        var policy = policies.get(code);
-        if (policy == null) throw new IllegalArgumentException("unknown discount " + code);
-        return policy.discount(subtotal, nights);
-    }
+@Component
+final class LocalSync implements SyncStrategy {
+    private final List<String> pending = new ArrayList<>();
+    public void sync(String data) { pending.add(data); }
 }
 ```
 
-Hai lựa chọn khác: `@Qualifier("longStay")` khi chỗ dùng cố định một strategy, `@ConditionalOnProperty` khi cấu hình chọn cho cả ứng dụng (ví dụ `storage.mode=s3|local`).
-
-::::deep[toMap ném lỗi khi trùng key]
-:::til[Collectors.toMap và toUnmodifiableMap ném lỗi khi trùng key]{level=mid}
-Hai phần tử cùng key thì `toMap(keyFn, valueFn)` / `toUnmodifiableMap` ném `IllegalStateException: Duplicate key ...`, không âm thầm ghi đè như `HashMap.put`. Với registry strategy đó đúng là điều mong muốn: hai bean cùng mã là lỗi cấu hình, nên lộ ra lúc khởi động. Chỉ truyền hàm gộp `(a, b) -> ...` khi trùng key là chuyện bình thường.
-:::
+::::deep[Lời giải Bài 1]
+- Bean singleton dùng chung cho mọi người dùng: `pending` của A và B là một danh sách.
+- `ArrayList` không thread-safe; nhiều request cùng `add` làm hỏng mảng bên trong, sinh `ArrayIndexOutOfBoundsException`.
+- Sửa: strategy stateless, hàng đợi tách theo người dùng và nằm ở nơi bền (bảng `pending_sync(user_id, payload)` hoặc storage trên máy khách). Strategy chỉ là "cách làm": `sync(userId, data)` ghi vào hàng đợi của đúng người.
 ::::
 
-## Bài tập
+### Bài 2: Chọn giữa enum và Strategy
 
-### Bài 1: Refactor phí vận chuyển sang Strategy
+Phí ship có ba hãng: nhanh 30.000đ + 8.000đ/kg; tiết kiệm 15.000đ + 500đ/km, miễn phí từ 500.000đ; tự đến lấy miễn phí. Năm sau dự kiến thêm 4 hãng, mỗi hãng gọi API báo giá riêng. AI đưa (A) enum `Carrier` có abstract method `fee(Parcel)`; (B) interface `FeeStrategy` + registry Spring. Chọn, nêu lý do và khi nào lựa chọn đổi.
 
-**Đề:** một method tính phí ship bằng `if/else` cho ba hãng: hãng nhanh 30.000đ + 8.000đ/kg; hãng tiết kiệm 15.000đ + 500đ/km, miễn phí cho đơn từ 500.000đ; tự đến lấy thì miễn phí. Tách thành Strategy chọn theo hãng, sao cho thêm hãng mới không sửa code cũ và thiếu cấu hình bị phát hiện lúc khởi động. Kết quả phải giống hệt code cũ.
+::::deep[Lời giải Bài 2]
+Chọn **B**. Hãng mới cần dependency riêng (HTTP client, API key), mà enum không inject được; tập hãng cũng **mở**. Registry kiểm trùng và thiếu lúc khởi động, thêm hãng là thêm một bean.
 
-::::deep[Lời giải Bài 1: registry EnumMap kiểm tra trùng và thiếu]
-```java
-interface FeeStrategy {
-    Carrier carrier();
-    BigDecimal fee(Parcel p);
-}
-
-static final class ExpressFee implements FeeStrategy {
-    public Carrier carrier() { return Carrier.EXPRESS; }
-    public BigDecimal fee(Parcel p) { return new BigDecimal("30000").add(p.weightKg().multiply(new BigDecimal("8000"))); }
-}
-
-static final class EconomyFee implements FeeStrategy {
-    private static final BigDecimal FREE_FROM = new BigDecimal("500000");
-    public Carrier carrier() { return Carrier.ECONOMY; }
-    public BigDecimal fee(Parcel p) {
-        if (p.orderValue().compareTo(FREE_FROM) >= 0) return BigDecimal.ZERO;
-        return new BigDecimal("15000").add(BigDecimal.valueOf(p.distanceKm()).multiply(new BigDecimal("500")));
-    }
-}
-
-static final class PickupFee implements FeeStrategy {
-    public Carrier carrier() { return Carrier.PICKUP; }
-    public BigDecimal fee(Parcel p) { return BigDecimal.ZERO; }
-}
-
-static final class ShippingCalculator {
-    private final Map<Carrier, FeeStrategy> strategies = new EnumMap<>(Carrier.class);
-
-    ShippingCalculator(List<FeeStrategy> all) {                 // trong Spring: inject List<FeeStrategy>
-        all.forEach(s -> {
-            if (strategies.put(s.carrier(), s) != null) throw new IllegalStateException("duplicate " + s.carrier());
-        });
-        for (Carrier c : Carrier.values())
-            if (!strategies.containsKey(c)) throw new IllegalStateException("missing " + c);
-    }
-
-    BigDecimal fee(Carrier c, Parcel p) {
-        return strategies.get(c).fee(p).setScale(0, RoundingMode.HALF_UP);   // VND: đồng chẵn
-    }
-}
-```
-
-So với hàm cũ trên hai kiện hàng (1,25 kg/12 km/đơn 200.000đ và 3 kg/40 km/đơn 650.000đ), không có dòng `MISMATCH` nào:
-
-```
-EXPRESS  1.25kg/12km -> 40000
-ECONOMY  1.25kg/12km -> 21000
-PICKUP   1.25kg/12km -> 0
-EXPRESS  3kg/40km -> 54000
-ECONOMY  3kg/40km -> 0
-PICKUP   3kg/40km -> 0
-```
-
-- Mỗi strategy tự khai báo hãng nó phục vụ (`carrier()`), nên registry không cần biết danh sách hãng.
-- Kiểm tra trùng và thiếu trong constructor biến lỗi cấu hình thành lỗi khởi động.
-- Senior làm thêm: characterization test so code cũ và mới trên nhiều input ngẫu nhiên trước khi xoá code cũ; đưa các con số (30.000, 8.000...) vào cấu hình có version nếu nghiệp vụ hay đổi giá.
+Chọn **A** nếu tập hãng cố định và phí chỉ là công thức thuần: compiler bắt cài đủ mọi hằng, code nằm ở một file, không cần Spring. Trong cả hai cách, làm tròn tiền ở một chỗ (`setScale(0, HALF_UP)` cho VND) và có test so với hàm cũ.
 ::::
 
-## Ghi nhớ
+## Tóm tắt
 
-- [ ] Smell đáng tách Strategy là cùng câu hỏi lặp ở nhiều method, không phải "có `if`".
-- [ ] Quyết định "dùng strategy nào" đặt ở một chỗ: cấu hình, registry hoặc Observer.
-- [ ] `if/else` cho nhánh ít và cố định, enum cho tập đóng, Strategy cho tập mở.
-- [ ] Strategy dùng chung trong Spring phải stateless.
-- [ ] Registry trong Spring: lỗi trùng/thiếu phải lộ ra lúc khởi động.
-- [ ] Tiền giảm không âm, làm tròn một lần ở một chỗ.
+- Smell của Strategy: cùng một câu hỏi lặp lại ở nhiều method.
+- Strategy tách cách làm thành interface; context chỉ giữ một tham chiếu.
+- Strategy dời chỗ rẽ nhánh về một nơi, không xoá nó.
+- `if/else` cho vài nhánh không đổi, enum cho tập đóng, Strategy cho tập mở.
+- Strategy dùng chung phải stateless; registry kiểm lúc khởi động.
+
+Đọc thêm: [Template Method và composition](/posts/template-method-va-composition).
 
 ## Từ vựng tiếng Anh
 

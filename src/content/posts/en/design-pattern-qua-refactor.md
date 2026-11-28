@@ -11,33 +11,24 @@ tags: [strategy-pattern, open-closed-principle, functional-interface, refactorin
 
 > **Design patterns through refactoring** series: **1. Strategy** · [2. Template Method and composition](/en/posts/template-method-va-composition) · [3. Observer and Spring events](/en/posts/observer-pattern-va-spring-event) · [4. Adapter and Factory](/en/posts/adapter-va-factory-pattern)
 
-A pattern isn't something you deliberately "apply": it shows up **after** a specific smell, as a shared name for a fix ("make that a strategy"). This post refactors a data-sync class full of `if/else` into Strategy, then uses Strategy with lambdas and in Spring. Read first: [Abstract classes and interfaces](/en/posts/abstract-class-va-interface) and [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection), since the Spring parts rely on constructor injection.
-
 :::summary
-- Strategy's smell: **the same question** (`online?`, which type?) asked again in many methods.
-- Strategy = pull "how to do it" into an interface, one class per way; the context holds one reference.
-- Strategy only **moves** the branch: the decision lives in one place (config, registry, Observer).
-- `if/else` for 2–3 stable branches, an enum with behaviour for a closed set, Strategy for an open set.
-- A one-method interface is a functional interface: a lambda is a strategy, and strategies compose.
-- Spring: inject `List<Strategy>`, build a `Map` by key, check duplicates/gaps at startup.
-- Trap #1: a stateful strategy as a shared singleton bean mixes users' data together.
-
-**Picture it:** the context is a drill and the strategy is the bit: swap the bit to change how it works, and the drill never needs to know how many bits exist.
-:::
-
-**At a glance:**
-
 ```mermaid
 flowchart TD
-  SM["Smell: same question repeated"] --> Q{Set of options?}
-  Q -->|"2–3 fixed branches"| IF["if/else"]
-  Q -->|closed set| EN[Enum with methods]
-  Q -->|"open set / dependencies"| ST[Strategy]
-  ST --> CTX[Context holds one reference]
-  ST --> LB["Lambdas, composite"]
-  ST --> SP["Spring: List → Map, check at startup"]
-  SP -.->|trap| SF[Stateful shared strategy]
+  SM["Smell: the same question repeated"] --> Q{"Set of options?"}
+  Q -->|"2–3 branches that never change"| IF["if/else"]
+  Q -->|"closed set"| EN["Enum with methods"]
+  Q -->|"open set / own dependencies"| ST["Strategy"]
+  ST --> SP["Spring: List → Map, checked at startup"]
 ```
+
+- The Strategy smell: **the same question** (`online?`, which type?) asked again in several methods.
+- Strategy = pull "how to do it" into an interface, one class per way; the context holds a single reference.
+- Strategy only **moves** the branching: the decision lives in one place (config, a registry, an Observer).
+- A one-method interface is a functional interface: lambdas are strategies and compose (composite).
+- A stateful strategy as a shared singleton bean mixes users' data.
+
+**Read on if:** your code has the same `if (mode == ...)` in three or more methods, or you're about to review a "Strategy" an AI created.
+:::
 
 ::::sheet
 ### Reading a pattern from its smell
@@ -114,324 +105,117 @@ public PricingService(List<DiscountPolicy> all) {
 - One-implementation interfaces, two-branch strategies that never change.
 ::::
 
-## 1. How to read a pattern in this series
+## 1. The problem
 
-**Key idea:** each pattern goes through four questions: what's the smell, how do we refactor, what do we gain, what do we pay.
+A data sync component has an `online` flag, and the same `if (online)` appears in `sync()`, `retry()`, `conflict()`, `progress()`. Adding a "Wi-Fi only" mode means editing all four running methods; last time `retry()` was missed and data went over the customer's 4G.
 
-| | Usually |
-| --- | --- |
-| Gained | New variants without editing existing code (Open/Closed Principle), parts testable in isolation |
-| Paid | More classes, another layer of indirection, logic spread over more files |
+## 2. Key idea
 
-| Smell | Pattern usually used to fix it | Post |
+Patterns aren't something you "apply" up front: they show up **after** a specific smell, as the shared name for a fix. **Strategy** pulls "how to do it" into an interface with one class per way; the context holds one reference and just calls it. A new variant is a new class, no edits to old code (Open/Closed). But Strategy only **moves** the branching: something still decides which strategy to use, at startup (`@ConditionalOnProperty`), per request (a registry looked up by key), or on state changes (Observer).
+
+| Approach | Use when | Don't use when |
 | --- | --- | --- |
-| An `if/else` or `switch` on a "mode", repeated across methods | Strategy | this one |
-| Several flows with the same order of steps, differing in a few | Template Method, or composition | [part 2](/en/posts/template-method-va-composition) |
-| A class has to call every class that cares about its changes | Observer | [part 3](/en/posts/observer-pattern-va-spring-event) |
-| A library's interface doesn't match the one you need | Adapter | [part 4](/en/posts/adapter-va-factory-pattern) |
-| Object creation scattered around, concrete `new` everywhere | Factory | [part 4](/en/posts/adapter-va-factory-pattern) |
+| `if/else`, `switch` | 2–3 short branches, rarely changing, in one place | the same question repeats across methods |
+| Enum with abstract methods | a **closed** set in one module (order states) | variants need their own dependencies |
+| Strategy | an **open** set, own dependencies, swapped at runtime, needs mocking | no smell yet: a one-implementation interface is over-engineering |
+| A lambda as strategy | short, stateless rules (discounts, sorting) | long rules that deserve a name and their own tests |
 
-:::pitfall[Applying a pattern before there's a smell is over-engineering]{level=mid}
-An interface with one implementation, a factory returning one type, a two-branch strategy that never changes: each adds a file and indirection and buys nothing. Wait for the second or third change of the same kind (the rule of three).
-:::
+Wait for the second or third change of the same kind (rule of three) before extracting.
 
-::::deep[Open/Closed, indirection and the review question]
-- Open/Closed Principle: open for extension, closed for modification.
-- Indirection: one more interface to jump through before the real code.
-- In review, ask "where will the third variant come from, and when?", not "is this the correct pattern?".
-- The example code runs on JDK 21.
-::::
-
-## 2. Strategy: online/offline data sync
-
-**Key idea:** push to the cloud when online, store on the device when offline; each mode becomes a strategy so the sync class stops branching.
-
-### 2.1. v0: one boolean, branches everywhere
-
-The smell isn't "there's an `if`" but **the same question** (`online?`) asked in many places. Adding a "Wi-Fi only" mode means editing a class that already works, which breaks Open/Closed.
-
-::::deep[The four drawbacks of v0]
-- Every call re-checks the network status.
-- Business logic is tied to the network mode.
-- The `if/else` keeps growing (sync, retry, conflict handling and progress reporting all branch).
-- Adding a "Wi-Fi only" mode means editing a class that already works, which breaks Open/Closed.
-- Each mode is a chunk of behaviour big enough to live on its own; v0 holds an `online` flag and every method branches on it.
-::::
+## 3. In Java
 
 ```java
-static class DataSyncManagerV0 {
-    private boolean online;
-    DataSyncManagerV0(boolean online) { this.online = online; }
-    void setOnline(boolean online) { this.online = online; }
+interface SyncStrategy { void sync(String data); }
 
-    void sync(String data) {
-        if (online) {
-            System.out.println("v0 upload to cloud: " + data);
-        } else {
-            System.out.println("v0 save locally: " + data);
-        }
-        // ...and the same if (online) again in retry(), conflict(), progress()...
-    }
-}
-```
-
-For a closed set of variants, a sealed interface with a pattern-matching `switch`, or guard clauses, are sometimes enough and simpler: see [Code that humans and AI can read: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
-
-::::deep[Guard clauses and SRP/OCP]
-Guard clause: handle the edge case and return early. The clean code post also covers SRP/OCP at the class level.
-::::
-
-### 2.2. Refactor: the varying part becomes an interface
-
-"How to do it" becomes an interface with one class per way; the context holds a reference and calls it directly.
-
-```java
-interface SyncStrategy {
-    void sync(String data);
-}
-
-static final class CloudSync implements SyncStrategy {
+final class CloudSync implements SyncStrategy {
     public void sync(String data) { System.out.println("upload to cloud: " + data); }
 }
 
-static final class LocalSync implements SyncStrategy {
-    private final List<String> pending = new java.util.ArrayList<>();
-    public void sync(String data) {
-        pending.add(data);
-        System.out.println("queued locally (" + pending.size() + " pending): " + data);
-    }
+final class DataSyncManager {
+    private volatile SyncStrategy strategy;               // the context: one reference
+    DataSyncManager(SyncStrategy s) { this.strategy = s; }
+    void use(SyncStrategy s) { this.strategy = s; }
+    void sync(String data) { strategy.sync(data); }
 }
 
-static final class DataSyncManager {
-    private volatile SyncStrategy strategy;            // swapped at runtime by another thread
-    DataSyncManager(SyncStrategy initial) { this.strategy = initial; }
-    void use(SyncStrategy next) { this.strategy = next; }
-    void sync(String data) { strategy.sync(data); }   // no if/else left here
-}
-```
-
-```java
 var manager = new DataSyncManager(new CloudSync());
-manager.sync("prefs");
-manager.use(new LocalSync());
-manager.sync("images");
-manager.use(data -> System.out.println("dry-run, would sync: " + data)); // a lambda is a strategy too
-manager.sync("logs");
+manager.sync("prefs");                                     // upload to cloud: prefs
+manager.use(data -> System.out.println("dry-run: " + data));  // a lambda is a strategy too
+manager.sync("logs");                                      // dry-run: logs
+
+// Composite: combine strategies, no class hierarchy needed
+DiscountPolicy best = (subtotal, nights) -> longStay.discount(subtotal, nights).max(promo.discount(subtotal, nights));
 ```
 
-```
-upload to cloud: prefs
-queued locally (1 pending): images
-dry-run, would sync: logs
-```
+Other languages: Go uses implicit interfaces or function types (`type Pricing func(Order) Money`); TypeScript passes functions or objects with methods.
 
-| Gained | Paid |
-| --- | --- |
-| `DataSyncManager` doesn't know how many modes exist; "Wi-Fi only" is one new class | Three more types |
-| Each strategy can be tested on its own | Readers jump between files to see what "sync" does |
-
-### 2.3. Strategy moves the branch; it doesn't delete it
-
-After the refactor, `main` still checks the network and calls `setSyncStrategy` every time the status changes. Put the decision in **exactly one place**:
-
-| When to pick | Mechanism | Price |
-| --- | --- | --- |
-| At startup | `@ConditionalOnProperty`, profiles | Changing needs a deploy or restart |
-| Per request | A registry looked up by key (section 2.5, [part 4](/en/posts/adapter-va-factory-pattern)) | Handle unknown keys, check config at startup |
-| On state change | Observer ([part 3](/en/posts/observer-pattern-va-spring-event)) | Thread safety when swapped mid-flight |
-
-:::tradeoff[Strategy, if/else, or an enum with behaviour]{level=mid}
-- **`if/else` / `switch`**: two or three short branches that rarely change and live in one place.
-- **An enum with an abstract method**: a **closed** set in the same module (order states); the compiler forces every constant to implement it.
-- **Strategy**: an **open** set, variants with their own dependencies, a runtime choice, or something to mock in tests.
-:::
-
-:::pitfall[A stateful strategy can't be a shared singleton]{level=mid}
-`LocalSync` holds `pending`. As a singleton Spring bean for every user, users' data gets mixed and an `ArrayList` is written by several threads at once. Shared strategies should be **stateless**.
-:::
-
-::::deep[Choosing the strategy, and state]
-- Configuration: simplest, no runtime cost. Registry: keys like listing type, carrier, promo code; flexible but you must check the configuration is complete. Observer: the object owning the state (network, a feature flag) notifies whoever cares, and reacts immediately.
-- What to avoid: repeating the decision at every call site; the old smell has just moved.
-- An enum with an abstract method: each constant implements its own behaviour. Strategy fits variants in other modules, plugins, configuration, or ones that call an API or read the DB.
-- Strategy's price is indirection: don't pay it for two branches that will never change.
-- Shared strategies: data only comes in through parameters. If state is unavoidable, create an instance per use (a factory, prototype scope) and make it thread-safe.
-- The field holding the strategy in the context needs `volatile` (or synchronisation) if another thread can swap it.
-::::
-
-### 2.4. Strategy in modern Java: functional interfaces and lambdas
-
-A one-method strategy is a functional interface, so a lambda is a strategy. Example: a `DiscountService` giving 5% off stays of 3 nights or more.
+::::deep[Strategy in Spring: a registry checked at startup]
+Each strategy is a bean that declares its key; inject `List<FeeStrategy>`, build an `EnumMap`, and throw on duplicates or gaps so the app refuses to start with bad config.
 
 ```java
-@FunctionalInterface
-interface DiscountPolicy {
-    /** Returns a non-negative discount amount. */
-    BigDecimal discount(BigDecimal subtotal, int nights);
-
-    DiscountPolicy NONE = (subtotal, nights) -> BigDecimal.ZERO;
-
-    static DiscountPolicy longStay(int minNights, String rate) {
-        BigDecimal r = new BigDecimal(rate);
-        return (subtotal, nights) -> nights >= minNights ? subtotal.multiply(r) : BigDecimal.ZERO;
-    }
-
-    /** Policies don't stack: the guest gets the best one. */
-    static DiscountPolicy bestOf(List<DiscountPolicy> policies) {
-        return (subtotal, nights) -> policies.stream()
-                .map(p -> p.discount(subtotal, nights))
-                .max(BigDecimal::compareTo)
-                .orElse(BigDecimal.ZERO);
-    }
-}
-
-record Price(BigDecimal subtotal, BigDecimal discount, BigDecimal total) {}
-
-static Price price(List<BigDecimal> nightly, DiscountPolicy policy) {
-    BigDecimal subtotal = nightly.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-    BigDecimal discount = policy.discount(subtotal, nightly.size()).setScale(2, RoundingMode.HALF_EVEN);
-    return new Price(subtotal, discount, subtotal.subtract(discount));
+ShippingCalculator(List<FeeStrategy> all) {
+    all.forEach(s -> {
+        if (strategies.put(s.carrier(), s) != null) throw new IllegalStateException("duplicate " + s.carrier());
+    });
+    for (Carrier c : Carrier.values())
+        if (!strategies.containsKey(c)) throw new IllegalStateException("missing " + c);
 }
 ```
 
-`bestOf` is a **composite strategy**: built from other strategies, no class hierarchy.
-
-::::deep[Running DiscountPolicy and its output]
-```java
-var nightly = List.of(new BigDecimal("33.33"), new BigDecimal("33.33"), new BigDecimal("33.34"));
-System.out.println(price(nightly, DiscountPolicy.NONE));
-System.out.println(price(nightly, DiscountPolicy.longStay(3, "0.05")));
-var best = DiscountPolicy.bestOf(List.of(DiscountPolicy.longStay(3, "0.05"), DiscountPolicy.longStay(7, "0.12")));
-System.out.println(price(nightly, best));
-
-BigDecimal raw = new BigDecimal("100.00").multiply(BigDecimal.valueOf(-0.05));
-System.out.println("raw negative discount = " + raw + " (scale " + raw.scale() + ")");
-```
-
-```
-Price[subtotal=100.00, discount=0.00, total=100.00]
-Price[subtotal=100.00, discount=5.00, total=95.00]
-Price[subtotal=100.00, discount=5.00, total=95.00]
-raw negative discount = -5.0000 (scale 4)
-```
+Strategies shared across requests must be **stateless**. Per-user state goes in through parameters, or a new strategy per session.
 ::::
 
-:::pitfall[A negative discount and no rounding are two hidden conventions that breed bugs]{level=mid}
-Keep the discount **non-negative** and say so in the Javadoc; round **once**, in one place, to the currency's digits (`Currency.getDefaultFractionDigits()`), with an agreed `RoundingMode`.
-:::
+## 4. Working with AI
 
-::::deep[Why a negative discount breeds bugs]
-The original code returns the discount as a **negative number** (`subtotal × -0.05`) and computes `total = subtotal + discount`. Anyone skimming writes `subtotal - discount` and charges **more** than the base price. `BigDecimal` multiplication doesn't round: `100.00 × -0.05` gives `-5.0000` (scale 4), and odd prices give more digits than the currency allows.
-::::
+**Hand to AI:** splitting an `if/else` into strategies, tests comparing old and new results over many inputs, a Spring registry checking duplicates and gaps.
 
-### 2.5. Strategy in Spring
+**Check yourself in AI-written code:**
 
-Spring injects every bean of an interface as a `List` (or a `Map<String, T>` keyed by bean name); the service builds a registry by key. It needs Spring, so I didn't run it here:
+- [ ] There's a real smell: the same question in several places, or a set of variants that will keep growing.
+- [ ] The choice of strategy lives in exactly one place.
+- [ ] Strategies that are singleton beans hold no per-user state.
+- [ ] The registry fails at startup on missing or duplicate keys.
+- [ ] There's a test comparing results with the old code before the old code is deleted.
+
+## 5. Exercises
+
+### Exercise 1: Review the AI's `LocalSync`
+
+The AI made `LocalSync` a `@Component` injected into `DataSyncManager` for every user, saying "proper Strategy, easy to test". User A sees user B's data in the offline queue, and there are occasional `ArrayIndexOutOfBoundsException`s with no clear source. Find the bugs and fix them.
 
 ```java
-public interface DiscountPolicy {
-    String code();                                   // "LONG_STAY", "EARLY_BIRD"...
-    BigDecimal discount(BigDecimal subtotal, int nights);
-}
-
-@Service
-public class PricingService {
-    private final Map<String, DiscountPolicy> policies;
-
-    public PricingService(List<DiscountPolicy> all) {             // Spring injects every DiscountPolicy bean
-        this.policies = all.stream().collect(Collectors.toUnmodifiableMap(DiscountPolicy::code, p -> p));
-        // toUnmodifiableMap throws IllegalStateException on duplicate codes: a startup error, not a runtime one
-    }
-
-    public BigDecimal discountFor(String code, BigDecimal subtotal, int nights) {
-        var policy = policies.get(code);
-        if (policy == null) throw new IllegalArgumentException("unknown discount " + code);
-        return policy.discount(subtotal, nights);
-    }
+@Component
+final class LocalSync implements SyncStrategy {
+    private final List<String> pending = new ArrayList<>();
+    public void sync(String data) { pending.add(data); }
 }
 ```
 
-Two other options: `@Qualifier("longStay")` when the call site always uses one strategy, `@ConditionalOnProperty` when configuration picks one for the whole app (for example `storage.mode=s3|local`).
-
-::::deep[toMap throws on duplicate keys]
-:::til[Collectors.toMap and toUnmodifiableMap throw on duplicate keys]{level=mid}
-When two elements share a key, `toMap(keyFn, valueFn)` / `toUnmodifiableMap` throw `IllegalStateException: Duplicate key ...` instead of silently overwriting like `HashMap.put`. For a strategy registry that's exactly what you want: two beans with the same code is a configuration error, so it should surface at startup. Only pass a merge function `(a, b) -> ...` when duplicate keys are genuinely expected.
-:::
+::::deep[Solution 1]
+- A singleton bean shared by every user: A's and B's `pending` are the same list.
+- `ArrayList` isn't thread-safe; concurrent `add`s corrupt its internal array, producing `ArrayIndexOutOfBoundsException`.
+- Fix: a stateless strategy, with queues split per user in durable storage (a `pending_sync(user_id, payload)` table, or on-device storage). The strategy is only "how": `sync(userId, data)` writes to the right user's queue.
 ::::
 
-## Exercises
+### Exercise 2: Choose between an enum and Strategy
 
-### Exercise 1: Refactor shipping fees into Strategy
+Shipping has three carriers: express 30,000 VND + 8,000/kg; economy 15,000 VND + 500/km, free from 500,000 VND; pickup free. Next year 4 more carriers are planned, each calling its own quoting API. The AI offers (A) an enum `Carrier` with an abstract `fee(Parcel)`; (B) a `FeeStrategy` interface + a Spring registry. Pick one, give the reason and when the choice flips.
 
-**Task:** a method computes shipping fees with `if/else` for three carriers: express charges 30,000 VND + 8,000/kg; economy charges 15,000 + 500/km and is free for orders of 500,000 or more; in-store pickup is free. Turn it into Strategy chosen by carrier, so a new carrier needs no edits to existing code and missing configuration is caught at startup. Results must match the old code exactly.
+::::deep[Solution 2]
+Pick **B**. New carriers need their own dependencies (HTTP clients, API keys), which an enum can't inject, and the set of carriers is **open**. The registry checks duplicates and gaps at startup, and a new carrier is just a new bean.
 
-::::deep[Solution to Exercise 1: an EnumMap registry that checks duplicates and gaps]
-```java
-interface FeeStrategy {
-    Carrier carrier();
-    BigDecimal fee(Parcel p);
-}
-
-static final class ExpressFee implements FeeStrategy {
-    public Carrier carrier() { return Carrier.EXPRESS; }
-    public BigDecimal fee(Parcel p) { return new BigDecimal("30000").add(p.weightKg().multiply(new BigDecimal("8000"))); }
-}
-
-static final class EconomyFee implements FeeStrategy {
-    private static final BigDecimal FREE_FROM = new BigDecimal("500000");
-    public Carrier carrier() { return Carrier.ECONOMY; }
-    public BigDecimal fee(Parcel p) {
-        if (p.orderValue().compareTo(FREE_FROM) >= 0) return BigDecimal.ZERO;
-        return new BigDecimal("15000").add(BigDecimal.valueOf(p.distanceKm()).multiply(new BigDecimal("500")));
-    }
-}
-
-static final class PickupFee implements FeeStrategy {
-    public Carrier carrier() { return Carrier.PICKUP; }
-    public BigDecimal fee(Parcel p) { return BigDecimal.ZERO; }
-}
-
-static final class ShippingCalculator {
-    private final Map<Carrier, FeeStrategy> strategies = new EnumMap<>(Carrier.class);
-
-    ShippingCalculator(List<FeeStrategy> all) {                 // in Spring: constructor-inject List<FeeStrategy>
-        all.forEach(s -> {
-            if (strategies.put(s.carrier(), s) != null) throw new IllegalStateException("duplicate " + s.carrier());
-        });
-        for (Carrier c : Carrier.values())
-            if (!strategies.containsKey(c)) throw new IllegalStateException("missing " + c);
-    }
-
-    BigDecimal fee(Carrier c, Parcel p) {
-        return strategies.get(c).fee(p).setScale(0, RoundingMode.HALF_UP);   // VND: whole dong
-    }
-}
-```
-
-Compared against the old method on two parcels (1.25 kg/12 km/200,000 order and 3 kg/40 km/650,000 order), with no `MISMATCH` line:
-
-```
-EXPRESS  1.25kg/12km -> 40000
-ECONOMY  1.25kg/12km -> 21000
-PICKUP   1.25kg/12km -> 0
-EXPRESS  3kg/40km -> 54000
-ECONOMY  3kg/40km -> 0
-PICKUP   3kg/40km -> 0
-```
-
-- Each strategy declares which carrier it serves (`carrier()`), so the registry needn't know the list of carriers.
-- The duplicate and missing checks in the constructor turn configuration mistakes into startup failures.
-- What a senior adds: characterization tests comparing old and new code on many random inputs before deleting the old code; moving the numbers (30,000, 8,000...) into versioned configuration if the business changes prices often.
+Pick **A** if the carriers are fixed and fees are pure formulas: the compiler forces every constant to implement the method, the code sits in one file, no Spring needed. Either way, round money in one place (`setScale(0, HALF_UP)` for VND) and test against the old function.
 ::::
 
-## Remember
+## Summary
 
-- [ ] The smell worth a Strategy is the same question repeated across methods, not "there's an `if`".
-- [ ] The "which strategy?" decision lives in one place: configuration, a registry or an Observer.
-- [ ] `if/else` for few fixed branches, an enum for a closed set, Strategy for an open set.
-- [ ] Shared strategies in Spring must be stateless.
-- [ ] A Spring registry must fail at startup on duplicates or gaps.
-- [ ] Discounts are non-negative; round once, in one place.
+- The Strategy smell: the same question repeated across methods.
+- Strategy pulls the "how" into an interface; the context holds one reference.
+- Strategy moves the branching to one place; it doesn't remove it.
+- `if/else` for a few fixed branches, enums for closed sets, Strategy for open sets.
+- Shared strategies must be stateless; registries check at startup.
+
+Further reading: [Template Method and composition](/en/posts/template-method-va-composition).
 
 ## Useful phrases for interviews
 

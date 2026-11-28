@@ -102,7 +102,7 @@ A team plans to move from PostgreSQL to Cassandra because "the orders table is b
 
 ## 2. Key idea
 
-Know how much one node handles before mentioning NoSQL; most systems never exceed it. Divide peak TPS by the per-node maximum to get a node count. RDBMSs are designed for **one machine** with strong consistency: joins, foreign keys and transactions assume the data is in one place, so scaling out is your job. NoSQL is distributed from the start, and many systems use an **LSM-tree** to turn random writes into sequential ones.
+Know how much one node handles before mentioning NoSQL; most systems never exceed it. RDBMSs are designed for **one machine** with strong consistency: joins, foreign keys and transactions assume the data is in one place, so scaling out is your job. NoSQL is distributed from the start, and many systems use an **LSM-tree** to turn random writes into sequential ones.
 
 | Family | Examples | Strong at | Costs |
 | --- | --- | --- | --- |

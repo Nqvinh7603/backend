@@ -91,7 +91,7 @@ flowchart TD
 
 ## 1. Vấn đề
 
-Service 6 pod, deploy rolling. Mỗi lần deploy có 40–60 request lỗi 502: pod mới nhận traffic trước khi khởi động xong, pod cũ bị giết giữa request. Lần khác, migration đổi tên cột `phone` thành `phone_number`, và 3 pod cũ còn lại lỗi ngay.
+Deploy rolling 6 pod sinh 40–60 lỗi 502: pod mới nhận traffic khi chưa khởi động xong, pod cũ bị giết giữa request. Lần khác, migration đổi tên cột `phone` thành `phone_number`, và 3 pod cũ còn lại lỗi ngay.
 
 ## 2. Ý chính
 
