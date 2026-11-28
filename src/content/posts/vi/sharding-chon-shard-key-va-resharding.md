@@ -11,7 +11,7 @@ tags: [sharding, shard-key, consistent-hashing, resharding, snowflake-id]
 
 > Cụm bài **Dữ liệu trong system design**: [1. Chọn database](/posts/chon-database-sql-nosql-newsql) · **2. Sharding: shard key và resharding**
 
-Partition trong một server đã có ở bài [JOIN và partition](/posts/join-algorithm-va-partition#7-partition-bảng). Bài này đi tiếp lên nhiều server: khi nào shard, chọn shard key ra sao qua bốn bài toán thật, và làm sao tăng số shard mà không phải dừng hệ thống.
+Partition trong một server đã có ở bài [JOIN và partition](/posts/join-algorithm-va-partition). Bài này đi tiếp lên nhiều server: khi nào shard, chọn shard key ra sao qua bốn bài toán thật, và làm sao tăng số shard mà không phải dừng hệ thống.
 
 :::summary
 - Chưa có nút thắt thì đừng shard: ≥ 50M dòng thì partition, ≥ 200M dòng hoặc ≥ 3.000 TPS ghi mới nghĩ tới shard.
@@ -146,7 +146,7 @@ outbox, relay ran twice  : applied=1 then 0, An=990.00 Binh=1010.00 total=2000.0
 | Middleware (Vitess, Citus, ShardingSphere) | Có công cụ định tuyến, resharding | Thêm một lớp phải vận hành, hiểu sâu |
 | Hệ tự shard (Cassandra, MongoDB, TiDB, DynamoDB) | Sharding có sẵn | Chịu mô hình dữ liệu và giới hạn của hệ đó |
 
-Sharding đổi lấy nhiều thứ: unique/foreign key toàn cục, transaction và join xuyên shard, index phụ toàn cục, định tuyến, rebalance. Danh sách đầy đủ trong bảng "Partition hay shard" ở [bài partition](/posts/join-algorithm-va-partition#7-partition-bảng).
+Sharding đổi lấy nhiều thứ: unique/foreign key toàn cục, transaction và join xuyên shard, index phụ toàn cục, định tuyến, rebalance. Danh sách đầy đủ trong bảng "Partition hay shard" ở [bài partition](/posts/join-algorithm-va-partition).
 ::::
 
 ## 2. Range, hash và consistent hashing

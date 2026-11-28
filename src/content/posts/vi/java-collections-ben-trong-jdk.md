@@ -11,18 +11,23 @@ tags: [arraylist, hashmap, arraydeque, amortized-analysis, load-factor, sequence
 
 > Cụm bài **Cấu trúc dữ liệu**: [1. Array, Linked List, Stack, Queue](/posts/cau-truc-du-lieu) · [2. List, Set, Map](/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · **4. Bên trong ArrayList, HashMap**
 
-Dùng `ArrayList` và `HashMap` thì ai cũng biết; phỏng vấn senior hỏi tiếp chúng chạy thế nào bên trong JDK. Bài này giải thích `add` tốn bao nhiêu khi mảng đầy, vì sao `LinkedList` và `Stack` hiếm khi đúng, `HashMap` xử lý trùng bucket ra sao, rồi tự viết lại `ArrayList`, `LinkedList`. Nên đọc trước [phần 1](/posts/cau-truc-du-lieu), [phần 2](/posts/java-collections-list-set-map) và [phần 3](/posts/treemap-comparator-va-iterator).
-
 :::summary
-- `ArrayList`: mảng cấp phát lười, 10 ô ở lần `add` đầu, đầy thì tăng ~1.5 lần.
-- `add` cuối O(1) amortized, riêng lần resize O(n); tăng theo hằng số (`+10`) mới sai: O(n²).
-- `LinkedList` thường thua cả khi chèn giữa: tìm vị trí vẫn O(n), mỗi node ~24 byte, rải rác.
-- Stack/queue dùng `ArrayDeque` (mảng vòng), không dùng `Stack` (kế thừa `Vector`, mọi method `synchronized`).
-- `HashMap`: index = `hash & (n - 1)`; bucket ≥ 8 node, table ≥ 64 thì thành cây đỏ-đen; vượt 0.75 thì gấp đôi.
-- Bẫy số 1: key mutable; đổi field tham gia `hashCode` sau `put` thì không `get` lại được.
-- Producer/consumer: dùng queue **có giới hạn** để có backpressure, tránh `OutOfMemoryError`.
+```mermaid
+flowchart LR
+  K["key.hashCode()"] --> M["h ^ (h >>> 16)"]
+  M --> I["index = hash & (n - 1)"]
+  I --> T["table[index]"]
+  T --> B1["Node"] --> B2["Node"]
+  T -. "bucket >= 8 và table >= 64" .-> RB["Cây đỏ-đen"]
+```
 
-**Hình dung:** `ArrayList` như dãy ghế liền nhau trong rạp, hết chỗ thì cả nhóm chuyển sang dãy dài hơn; `LinkedList` như ghế rải khắp rạp, mỗi người cầm giấy ghi chỗ người kế tiếp.
+- `ArrayList`: mảng cấp phát lười, 10 ô ở lần `add` đầu, đầy thì tăng ~1,5 lần; `add` cuối là O(1) **amortized**.
+- `LinkedList` thường thua cả khi chèn giữa: tìm vị trí vẫn O(n), mỗi node ~24 byte, rải rác trong heap.
+- Stack và queue dùng `ArrayDeque` (mảng vòng), không dùng `Stack` (kế thừa `Vector`, mọi method `synchronized`).
+- `HashMap`: index = `hash & (n - 1)`; bucket ≥ 8 node và table ≥ 64 thì thành cây; vượt 0,75 thì gấp đôi.
+- Key mutable: đổi field tham gia `hashCode` sau `put` thì không `get` lại được.
+
+**Đọc tiếp nếu:** bạn sắp phỏng vấn senior Java, hoặc từng thấy `HashMap.get` trả `null` cho key vừa `put`.
 :::
 
 ::::sheet
@@ -121,459 +126,125 @@ Chạy mode `bad`: key không `Comparable` nên cây không biết rẽ nhánh n
 - Key sai `equals` thay vì `hashCode` thì hỏng kiểu gì?
 ::::
 
-## 1. Bên trong JDK (phần senior hay bị hỏi)
+## 1. Vấn đề
 
-**Ý chính:** mỗi collection là một cấu trúc cụ thể (mảng, mảng vòng, danh sách liên kết, bảng băm); biết cấu trúc là suy ra được chi phí và bẫy.
+Cache phiên đăng nhập dùng `HashMap<Session, User>` với `Session` có field `lastSeen` tham gia `hashCode`. Mỗi lần cập nhật `lastSeen`, entry "biến mất": `get` trả `null`, map phình lên **2 triệu entry** không ai lấy lại được, rồi `OutOfMemoryError`.
 
-### 1.1. ArrayList tăng kích thước thế nào
+## 2. Ý chính
 
-**Ý chính:** đầy thì tạo mảng lớn hơn ~1.5 lần rồi copy; tăng theo cấp số nhân nên thêm vào cuối là O(1) amortized.
+Mỗi collection là một cấu trúc cụ thể: mảng, mảng vòng, danh sách liên kết, bảng băm. Biết cấu trúc là suy ra được chi phí và bẫy.
 
-| Điểm | Chi tiết |
-| --- | --- |
-| Cấp phát lười | `new ArrayList<>()` trỏ tới mảng rỗng dùng chung; lần `add` đầu mới tạo **capacity 10** |
-| Khi đầy | Capacity mới = `old + (old >> 1)` (≈ 1.5 lần), rồi `Arrays.copyOf` |
-| Chi phí | Tổng copy cho n lần `add` là O(n); riêng lần resize tốn O(n), thành "spike" latency |
-| Biết trước kích thước | `new ArrayList<>(expectedSize)` hoặc `ensureCapacity(n)` |
-
-::::deep[ArrayList: thread-safety, trimToSize, remove và fail-fast modCount]
-- **Không thread-safe**: cần đa luồng thì cân nhắc `Collections.synchronizedList`, `CopyOnWriteArrayList` (đọc rất nhiều, ghi rất ít), hoặc thiết kế để không chia sẻ list.
-- Câu "mặc định là 10" đúng con số, nhưng việc cấp phát là lười. **Amortized** (khấu hao) là chi phí trung bình trên cả chuỗi thao tác.
-- `trimToSize()` thu mảng về đúng `size` để giảm bộ nhớ.
-- `remove(index)` dùng `System.arraycopy` để dịch các phần tử sau sang trái, rồi gán ô cuối bằng `null` để GC thu hồi được object. Quên bước gán `null` này là một kiểu **memory leak** kinh điển khi tự viết cấu trúc dữ liệu.
-- `ArrayList` có biến `modCount` đếm số lần bị sửa cấu trúc. Iterator kiểm tra nó để phát hiện list bị sửa trong lúc duyệt, rồi ném `ConcurrentModificationException`. Đây là cơ chế **fail-fast** (báo lỗi sớm để lộ bug), không phải cơ chế đồng bộ: đừng dựa vào nó cho tính đúng đắn đa luồng.
-- Với `int` số lượng lớn, `ArrayList<Integer>` tốn hơn `int[]` nhiều lần do **boxing** (bọc giá trị primitive thành object; mỗi `Integer` ~16 byte). Code xử lý số liệu lớn nên dùng mảng primitive hoặc `IntStream`.
-::::
-
-### 1.2. LinkedList trong JDK
-
-**Ý chính:** danh sách liên kết đôi; truy cập index vẫn O(n), mỗi phần tử thêm một object node. Chỉ rẻ khi chèn/xoá qua `ListIterator` đang đứng sẵn ở đó.
-
-- Mỗi `Node` (item, next, prev) ~24 byte; `ArrayList` chỉ tốn 4 byte tham chiếu mỗi phần tử.
-- Node rải rác trong heap: CPU cache kém, GC vất vả hơn. Làm queue/stack thì `ArrayDeque` tốt hơn.
-
-::::deep[LinkedList: Deque, compressed oops và cache locality]
-- `get(i)` đi từ đầu gần hơn: `i < size/2` thì từ `first`, ngược lại từ `last`. Vẫn O(n).
-- Là **doubly linked list** (mỗi node trỏ cả node trước và node sau), implement cả `List` lẫn `Deque`.
-- Con số 24 byte là với compressed oops (JVM nén tham chiếu 64-bit xuống 4 byte), chưa tính object phần tử.
-- Mảng của `ArrayList` nằm liền nhau (cache locality tốt); nhiều object nhỏ làm GC vất vả hơn.
-::::
-
-### 1.3. Đừng dùng `Stack`, hãy dùng `ArrayDeque`
-
-**Ý chính:** `Stack` khoá thừa và lộ thao tác theo index; `ArrayDeque` làm stack và queue đều O(1) amortized, không lock, không tạo node.
-
-:::tradeoff[`java.util.Stack` hay `ArrayDeque` để làm stack]{level=mid}
-| | `java.util.Stack` | `ArrayDeque` |
+| Cấu trúc | Bên trong | Bẫy |
 | --- | --- | --- |
-| Cấu trúc | Class cũ từ Java 1.0, kế thừa `Vector` | **Mảng vòng** (`head`, `tail` chạy vòng quanh mảng) tự tăng kích thước |
-| Lock | Mọi method `synchronized`, tốn lock cả khi một luồng | Không lock, không thread-safe |
-| LIFO | Lộ `get(i)`, `add(i, e)`, `remove(i)`... | Chỉ hai đầu, O(1) amortized, thân thiện cache |
+| `ArrayList` | mảng, đầy thì tạo mảng `old + (old >> 1)` rồi copy | lần resize tốn O(n): spike latency |
+| `LinkedList` | node đôi (item, next, prev) | `get(i)` O(n); cache kém; GC vất vả |
+| `ArrayDeque` | mảng vòng, `head`/`tail` chạy vòng | không nhận `null` |
+| `HashMap` | mảng bucket lũy thừa 2, list hoặc cây trong bucket | key mutable; `hashCode()` hằng số dồn mọi key vào một bucket |
 
-Javadoc của JDK khuyên dùng `Deque`. `ArrayDeque` **không cho phép `null`**, vì `null` là tín hiệu "rỗng" của `poll`/`peek`.
-:::
+Tăng theo cấp số nhân nên tổng copy cho n lần `add` là O(n). Tăng theo hằng số cộng (`+10` mỗi lần) mới sai: O(n²).
+
+### 2.1 Dùng gì khi nào?
+
+| Cần | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| `ArrayList` | truy cập index, thêm cuối, biết trước kích thước thì `new ArrayList<>(n)` | chèn xoá đầu liên tục |
+| `ArrayDeque` | stack, queue một luồng | cần `null` hay đa luồng |
+| `HashMap` | tìm theo key, O(1) trung bình | đa luồng: `ConcurrentHashMap` |
+| `TreeMap` | key có thứ tự, range | chỉ cần tìm chính xác |
+| `ArrayBlockingQueue` | producer/consumer có **backpressure** | queue không giới hạn: dồn việc tới OOM |
+
+`List.of(...)` bất biến; `Arrays.asList(...)` có kích thước cố định và bọc mảng gốc.
+
+## 3. Trong Java
+
+Key bất biến, queue có giới hạn, stack bằng `ArrayDeque`.
 
 ```java
+record SessionKey(String id) {}                       // record: equals, hashCode theo id, bất biến
+Map<SessionKey, User> sessions = new HashMap<>();
+sessions.put(new SessionKey("s1"), user);
+sessions.get(new SessionKey("s1"));                   // user
+
 Deque<Integer> stack = new ArrayDeque<>();
-stack.push(1);         // addFirst
-stack.pop();           // removeFirst
+stack.push(1); stack.push(2);
+stack.pop();                                          // 2
 
-Deque<Integer> queue = new ArrayDeque<>();
-queue.offer(1);        // addLast
-queue.poll();          // pollFirst
+BlockingQueue<Job> jobs = new ArrayBlockingQueue<>(1_000);
+jobs.offer(job, 100, TimeUnit.MILLISECONDS);          // false khi đầy: báo quá tải thay vì OOM
+
+List<Integer> ids = new ArrayList<>(10_000);          // biết trước: không resize
+ids.getLast();                                        // Java 21, thay ids.get(ids.size() - 1)
 ```
 
-:::tradeoff[Queue có giới hạn hay không giới hạn cho producer/consumer]{level=senior}
-Production nên dùng queue **có giới hạn** (`ArrayBlockingQueue`) để có **backpressure**: consumer chậm thì producer bị buộc chậm lại, thay vì dồn việc vào bộ nhớ tới `OutOfMemoryError`.
-:::
+Ngôn ngữ khác: Go `map` và slice (`append` cũng tăng theo cấp số nhân); Python `dict` và `list` cùng ý tưởng.
 
-::::deep[Các queue đa luồng]
-| Queue đa luồng | Đặc điểm |
-| --- | --- |
-| `ArrayBlockingQueue` | Có giới hạn, một lock |
-| `LinkedBlockingQueue` | Hai lock tách put/take |
-| `ConcurrentLinkedQueue`/`ConcurrentLinkedDeque` | Lock-free |
+::::deep[HashMap và ArrayList: chi tiết hay bị hỏi]
+- Hash được trộn bằng `h ^ (h >>> 16)` vì `& (n - 1)` chỉ lấy các bit thấp. Table luôn lũy thừa 2 để dùng `&` thay cho `%`.
+- Resize gấp đôi: mỗi entry hoặc giữ index, hoặc dịch thêm đúng `oldCapacity`; không cần tính lại hash.
+- Table nhỏ hơn 64 thì resize thay vì treeify; cây giảm còn 6 node thì về lại list. Cho phép một key `null` (bucket 0).
+- Nhiều luồng cùng `put` vào `HashMap` có thể mất dữ liệu.
+- `ArrayList.remove(index)` dịch phần tử bằng `System.arraycopy` rồi gán ô cuối `null`; tự viết mà quên bước này là memory leak.
+- `modCount` cho iterator **fail-fast**: sửa list khi đang duyệt ném `ConcurrentModificationException`. Đó là cơ chế lộ bug, không phải đồng bộ.
+- `ArrayList<Integer>` tốn hơn `int[]` nhiều lần do boxing (mỗi `Integer` ~16 byte).
 ::::
 
-### 1.4. HashMap hoạt động thế nào
+## 4. Làm việc với AI
 
-**Ý chính:** hash của key chọn bucket; key trùng bucket nối thành list (dài thì thành cây); quá 75% đầy thì gấp đôi mảng.
+**Giao cho AI:** chọn collection theo mẫu truy cập, test hiệu năng với JMH, cài lại một cấu trúc để học.
 
-```mermaid
-flowchart LR
-  K["key.hashCode()"] --> M["h ^ (h >>> 16)"]
-  M --> I["index = hash & (n - 1)"]
-  I --> T["table[index]"]
-  T --> B1["Node(k1,v1)"] --> B2["Node(k2,v2)"]
-  T -. "bucket >= 8 node và table >= 64" .-> RB["Red-black tree"]
-```
+**Tự kiểm trong code AI viết:**
 
-| Thành phần | Chi tiết |
-| --- | --- |
-| `table` | Capacity mặc định 16, luôn lũy thừa 2, nên index = `hash & (n - 1)` thay vì `%` |
-| **Collision** | Nối linked list; từ **Java 8**, bucket ≥ 8 node **và** table ≥ 64 thì treeify thành **cây đỏ-đen** (worst case O(n) → O(log n)) |
-| **Load factor** 0.75 | `size > capacity * 0.75` thì table **gấp đôi**, entry được chia lại |
-| Hiệu năng | O(1) trung bình nếu `hashCode` phân bố tốt; `hashCode()` hằng số dồn mọi key vào một bucket |
+- [ ] Key của `HashMap`, phần tử của `HashSet` bất biến (record, `String`).
+- [ ] Không dùng `Stack`, `Vector`, `Hashtable` trong code mới.
+- [ ] Queue giữa producer và consumer có giới hạn.
+- [ ] `HashMap` không bị nhiều thread cùng ghi.
+- [ ] Không sửa collection trong for-each; dùng `removeIf` hoặc `Iterator.remove()`.
 
-- **Không thread-safe**: nhiều luồng cùng `put` có thể mất dữ liệu. Dùng `ConcurrentHashMap`.
-- **Đừng dùng key mutable**: đổi field tham gia `hashCode` sau `put` thì không `get` lại được. Record và `String` là key tốt vì immutable.
+## 5. Bài tập
 
-::::deep[Chi tiết HashMap: trộn hash, chia lại khi resize, key null, HashSet]
-- Hash được "trộn" bằng `h ^ (h >>> 16)` để các bit cao cũng ảnh hưởng tới index (vì `& (n - 1)` chỉ lấy các bit thấp).
-- Khi resize gấp đôi, mỗi entry hoặc giữ nguyên index, hoặc dịch thêm đúng `oldCapacity`. Không cần tính lại hash đầy đủ.
-- Table còn nhỏ hơn 64 thì HashMap resize thay vì treeify.
-- Cây trong bucket giảm còn 6 node thì về lại linked list.
-- Cho phép **một** key `null` (nằm ở bucket 0) và nhiều value `null`.
-- Trước Java 8, nhiều luồng cùng resize còn có thể tạo vòng lặp vô hạn trong bucket.
-- `HashSet` thực chất là một `HashMap` với value là một object dummy.
-- `LinkedHashMap` giữ thứ tự chèn; dựng với `accessOrder = true` và override `removeEldestEntry` là thành **LRU cache** đơn giản. `TreeMap` là cây đỏ-đen, O(log n), có `floorKey`, `ceilingKey`, `subMap`.
-::::
+### Bài 1: Duyệt `ArrayList` tự viết
 
-### 1.5. Java 21: Sequenced Collections
-
-**Ý chính:** từ Java 21, `List`, `Deque`, `LinkedHashSet` có chung `getFirst()`, `getLast()`, `reversed()`, khỏi viết `list.get(list.size() - 1)`.
-
-:::til[Java 21 Sequenced Collections: `getFirst()`, `getLast()`, `reversed()`]{level=mid}
-JEP 431 thêm interface `SequencedCollection` với `getFirst()`, `getLast()`, `addFirst()`, `addLast()`, `removeFirst()`, `removeLast()`, `reversed()`. Bài tập bên dưới yêu cầu tự cài đúng những method này.
-:::
-
-### 1.6. Bảng Big-O tổng hợp
-
-**Ý chính:** mảng mạnh ở truy cập index, `ArrayDeque` ở hai đầu, `HashMap` ở tìm theo key, `TreeMap` khi cần thứ tự.
-
-| Cần | Dùng | Chi phí |
-| --- | --- | --- |
-| Truy cập index | `int[]`, `ArrayList` | O(1) |
-| Thêm/xoá hai đầu | `ArrayDeque` | O(1)* |
-| Tìm theo key | `HashMap`/`HashSet` | O(1) trung bình, O(log n) worst (Java 8+) |
-| Key có thứ tự | `TreeMap`/`TreeSet` | O(log n) |
-| Lấy min liên tục | `PriorityQueue` | `offer`, `poll` O(log n) |
-
-\* amortized.
-
-::::deep[Bảng Big-O đầy đủ theo thao tác]
-| Cấu trúc | Truy cập index | Tìm theo giá trị | Thêm đầu | Thêm cuối | Thêm/xoá giữa | Xoá đầu | Xoá cuối |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `int[]` | O(1) | O(n) | không | không | không | không | không |
-| `ArrayList` | O(1) | O(n) | O(n) | O(1)* | O(n) | O(n) | O(1) |
-| `LinkedList` | O(n) | O(n) | O(1) | O(1) | O(n) tìm + O(1) nối | O(1) | O(1) |
-| `ArrayDeque` | không | O(n) | O(1)* | O(1)* | không | O(1) | O(1) |
-| `PriorityQueue` | không | O(n) | `offer` O(log n) | | | `poll` O(log n) | |
-| `HashMap`/`HashSet` | không | O(1) trung bình, O(log n) worst (Java 8+) | | `put` O(1) TB | | `remove` O(1) TB | |
-| `TreeMap`/`TreeSet` | không | O(log n) | | `put` O(log n) | | `remove` O(log n) | |
-
-\* amortized. `LinkedList` chỉ rẻ khi đã đứng sẵn ở vị trí cần sửa.
-
-`PriorityQueue` là min-heap mặc định; cách dùng nó cho top-K, gộp K danh sách và median của luồng có ở [bài luyện phỏng vấn cây và heap](/posts/cay-va-heap-cho-phong-van).
-::::
-
-:::pitfall[`List.of` là bất biến, `Arrays.asList` có kích thước cố định]{level=junior}
-- `List.of(...)` **bất biến**: `add` ném `UnsupportedOperationException`, không nhận `null`.
-- `Arrays.asList(...)` **kích thước cố định**, bọc mảng gốc: `set` được, `add`/`remove` thì không; sửa list là sửa mảng.
-:::
-
-## Bài tập
-
-### Bài 1: Tự viết ArrayList và bổ sung method
-
-Đề: từ một class ArrayList tự viết cơ bản, thêm `clear`, `contains`, `get`, `indexOf`, `lastIndexOf`, `set`, `trimToSize`, `addFirst`, `addLast`, `removeFirst`, `removeLast`, `getFirst`, `getLast`.
-
-:::pitfall[ArrayList tự viết phải so `size` với `array.length`, không với trường `capacity` riêng]{level=junior}
-Lỗi hay gặp: trường `capacity` khai báo nhưng không bao giờ được gán, nên luôn bằng 0. Lần `add` đầu `isFull()` trả `true` (0 == 0), mảng bị thay bằng mảng **1 phần tử**; từ lần thứ hai `isFull()` luôn `false` (size ≠ 0), nên `add` thứ hai ném `ArrayIndexOutOfBoundsException`.
-
-Cách sửa: so `size` với `array.length`, bỏ trường `capacity`. Dùng generic `<E>` thay vì `Object`, ném exception thay vì in "Index is invalid" rồi lặng lẽ bỏ qua.
-:::
-
-::::deep[Lời giải Bài 1: hệ số tăng capacity và MyArrayList generic (đã chạy test)]
-:::tradeoff[Hệ số tăng capacity: `size*2+1` hay 1.5x của JDK]{level=mid}
-Nhiều bản tự viết tăng mảng lên `size * 2 + 1` trong `ensureCapacity`; JDK dùng `old + (old >> 1)` (≈ 1.5x), lời giải dưới làm theo JDK. Cả hai đều tăng theo **cấp số nhân** nên `add` cuối vẫn O(1) amortized; chỉ hằng số khác.
-- **Hệ số lớn (2x)**: ít lần copy hơn, nhưng mảng có thể trống gần một nửa. Phần `+1` để capacity 0 không bị kẹt ở 0.
-- **Hệ số nhỏ (1.5x)**: lãng phí tối đa khoảng một phần ba, đổi lại copy thường hơn. Với hệ số < 2, các khối nhớ cũ đã giải phóng có lúc cộng lại đủ chỗ cho mảng mới, nên allocator dễ tái sử dụng.
-- Sai lầm thật sự là tăng theo **hằng số cộng** (ví dụ `+10` mỗi lần): n lần `add` tốn O(n²) copy.
-:::
+AI viết, mô tả "đã test add một phần tử". Tìm lỗi, nêu test chứng minh, sửa.
 
 ```java
-import java.util.Arrays;
-import java.util.NoSuchElementException;
-import java.util.Objects;
-
-public class MyArrayList<E> {
-    private static final int DEFAULT_CAPACITY = 10;
-    private Object[] data;
-    private int size;
-
-    public MyArrayList() { this(DEFAULT_CAPACITY); }
-
-    public MyArrayList(int initialCapacity) {
-        if (initialCapacity < 0) throw new IllegalArgumentException("capacity < 0");
-        data = new Object[initialCapacity];
-    }
-
-    public int size() { return size; }
-    public boolean isEmpty() { return size == 0; }
-
-    private void growIfFull() {
-        if (size == data.length) {
-            // tăng ~1.5 lần giống JDK; max(...) để xử lý capacity 0 hoặc 1
-            int newCap = Math.max(DEFAULT_CAPACITY, data.length + (data.length >> 1));
-            data = Arrays.copyOf(data, newCap);
-        }
-    }
-
-    private void checkIndex(int index) {
-        if (index < 0 || index >= size)
-            throw new IndexOutOfBoundsException("index=" + index + ", size=" + size);
-    }
-
-    public void add(E e) { add(size, e); }
-
-    public void add(int index, E e) {
-        if (index < 0 || index > size)        // index == size nghĩa là thêm vào cuối
-            throw new IndexOutOfBoundsException("index=" + index + ", size=" + size);
-        growIfFull();
-        System.arraycopy(data, index, data, index + 1, size - index);
-        data[index] = e;
-        size++;
-    }
-
-    @SuppressWarnings("unchecked")
-    public E get(int index) {
-        checkIndex(index);
-        return (E) data[index];
-    }
-
-    public E set(int index, E e) {
-        E old = get(index);
-        data[index] = e;
-        return old;
-    }
-
-    public E remove(int index) {
-        E old = get(index);
-        System.arraycopy(data, index + 1, data, index, size - index - 1);
-        data[--size] = null;                   // không giữ tham chiếu thừa -> tránh leak
-        return old;
-    }
-
-    public int indexOf(Object o) {
-        for (int i = 0; i < size; i++)
-            if (Objects.equals(o, data[i])) return i;   // xử lý được cả null
-        return -1;
-    }
-
-    public int lastIndexOf(Object o) {
-        for (int i = size - 1; i >= 0; i--)
-            if (Objects.equals(o, data[i])) return i;
-        return -1;
-    }
-
-    public boolean contains(Object o) { return indexOf(o) >= 0; }
-
-    public void clear() {
-        data = new Object[DEFAULT_CAPACITY];   // đề yêu cầu trả về kích thước mặc định
-        size = 0;
-    }
-
-    public void trimToSize() {
-        if (data.length > size) data = Arrays.copyOf(data, size);
-    }
-
-    public void addFirst(E e) { add(0, e); }        // O(n)
-    public void addLast(E e)  { add(size, e); }     // O(1) amortized
-    public E removeFirst() { requireNotEmpty(); return remove(0); }
-    public E removeLast()  { requireNotEmpty(); return remove(size - 1); }
-    public E getFirst()    { requireNotEmpty(); return get(0); }
-    public E getLast()     { requireNotEmpty(); return get(size - 1); }
-
-    private void requireNotEmpty() {
-        if (size == 0) throw new NoSuchElementException("list is empty");
-    }
-
-    @Override
-    public String toString() {             // thay cho "show()": [a, b, c]
-        StringBuilder sb = new StringBuilder("[");
-        for (int i = 0; i < size; i++) {
-            if (i > 0) sb.append(", ");     // dấu phẩy chỉ đặt GIỮA hai phần tử
-            sb.append(data[i]);
-        }
-        return sb.append(']').toString();
+class MyList {
+    private Object[] array = new Object[0];
+    private int size, capacity;
+    void add(Object e) {
+        if (size == capacity) array = Arrays.copyOf(array, array.length + 1);
+        array[size++] = e;
     }
 }
 ```
 
-Giải thích nhanh:
+::::deep[Lời giải Bài 1]
+- `capacity` không bao giờ được gán, luôn 0. Lần đầu `size == capacity` đúng, mảng lên 1 ô. Lần hai `size = 1 ≠ 0` nên không tăng, `array[1]` ném `ArrayIndexOutOfBoundsException`.
+- Tăng thêm 1 ô mỗi lần (nếu sửa đúng điều kiện) là tăng hằng số: n lần `add` tốn O(n²) copy.
 
-- `System.arraycopy` xử lý đúng cả khi vùng nguồn và đích chồng nhau, nên dùng nó để dịch phải (khi chèn) và dịch trái (khi xoá), thay cho vòng `for` thủ công.
-- `getFirst` trên list rỗng ném `NoSuchElementException`, giống `ArrayList.getFirst()` trong Java 21.
-- `Objects.equals` giúp `indexOf(null)` hoạt động đúng.
-- `toString()` thay cho kiểu method `show()` (in dạng `[a, b, c]`): dấu phẩy đặt **trước** mọi phần tử trừ phần tử đầu, nên không thừa dấu phẩy cuối. List rỗng in ra `[]`. Override `toString` tốt hơn method tự in ra `System.out`, vì chuỗi dùng được cho log, test và debugger.
+Test: `add` 3 phần tử rồi kiểm `size() == 3`; và một test 100.000 phần tử đo thời gian.
+
+Sửa: bỏ `capacity`, so `size == array.length`; tăng `Math.max(10, old + (old >> 1))`; dùng generic `<E>`.
 ::::
 
-### Bài 2: Tự viết LinkedList và bổ sung method
+### Bài 2: Đọc sự cố map phình to
 
-Đề: từ một class LinkedList tự viết (singly, có `head`, `tail`, `size`), thêm `clear`, `contains`, `indexOf`, `lastIndexOf`, `set`, `getFirst`, `getLast`.
+Sau release, heap tăng đều 200 MB mỗi giờ; histogram: `HashMap$Node` tăng không ngừng, nằm trong `SessionCache.map`. Code: `map.put(session, user)` khi đăng nhập, `session.touch()` (cập nhật `lastSeen`) mỗi request, `map.get(session)` để kiểm tra. Chẩn đoán, sửa.
 
-::::deep[Lời giải Bài 2: các lỗi hay gặp và MyLinkedList]
-:::pitfall[Lỗi hay gặp khi tự viết singly linked list]{level=junior}
-Bản singly linked list tự viết (có `head`, `tail`, `size`) hay mắc vài lỗi đáng học:
-- `addLast` gọi `get(size - 1)` để tìm node cuối (O(n)) trong khi đã có sẵn `tail` (O(1)).
-- `removeLast` khi list chỉ có 1 phần tử gọi `get(-1)` → trả về `null` → `NullPointerException`.
-- `remove(i)` tìm `Node(i-1)` rồi duyệt lại từ đầu để tìm `Node(i+1)`, trong khi nó chính là `node(i-1).next.next`. Xoá đúng node cuối qua nhánh "giữa" thì `tail` không được cập nhật.
-- `show()` gọi `get(i)` trong vòng lặp nên là **O(n²)**. Duyệt linked list luôn phải đi theo `next`.
-- Class `Node` không có constructor `Node(e)` mà code lại gọi `new Node(e)`.
-:::
+::::deep[Lời giải Bài 2]
+**Chẩn đoán:** `lastSeen` tham gia `hashCode`. Sau `touch()`, hash đổi, `get` tìm sai bucket và trả `null`; code đăng nhập lại và `put` thêm entry mới. Entry cũ vẫn bị map giữ nhưng không ai lấy được: memory leak.
 
-Các lỗi nhỏ hơn nhưng vẫn nên biết: `get(n)` với `n` ngoài phạm vi lặng lẽ trả `null` thay vì ném exception; `add(i, e)` với `i > size` lặng lẽ thêm vào cuối thay vì báo lỗi; `remove(i)` với `i >= size` làm hỏng danh sách. Lời giải dưới kiểm tra index và ném `IndexOutOfBoundsException` cho tất cả các trường hợp này.
-
-```java
-import java.util.NoSuchElementException;
-import java.util.Objects;
-
-public class MyLinkedList<E> {
-    private static final class Node<E> {
-        E data;
-        Node<E> next;
-        Node(E data) { this.data = data; }
-    }
-
-    private Node<E> head;
-    private Node<E> tail;
-    private int size;
-
-    public int size() { return size; }
-
-    private Node<E> node(int index) {
-        if (index < 0 || index >= size)
-            throw new IndexOutOfBoundsException("index=" + index + ", size=" + size);
-        Node<E> cur = head;
-        for (int i = 0; i < index; i++) cur = cur.next;
-        return cur;
-    }
-
-    public void addFirst(E e) {
-        Node<E> n = new Node<>(e);
-        n.next = head;
-        head = n;
-        if (tail == null) tail = n;     // list đang rỗng
-        size++;
-    }
-
-    public void addLast(E e) {          // O(1) nhờ có tail
-        Node<E> n = new Node<>(e);
-        if (tail == null) {
-            head = tail = n;
-        } else {
-            tail.next = n;
-            tail = n;
-        }
-        size++;
-    }
-
-    public void add(int index, E e) {
-        if (index < 0 || index > size)
-            throw new IndexOutOfBoundsException("index=" + index + ", size=" + size);
-        if (index == 0)    { addFirst(e); return; }
-        if (index == size) { addLast(e);  return; }
-        Node<E> prev = node(index - 1);
-        Node<E> n = new Node<>(e);
-        n.next = prev.next;             // nối node mới vào phần sau TRƯỚC
-        prev.next = n;                  // rồi mới đổi con trỏ của prev
-        size++;
-    }
-
-    public E removeFirst() {
-        if (head == null) throw new NoSuchElementException();
-        E val = head.data;
-        head = head.next;
-        if (head == null) tail = null;  // vừa xoá phần tử cuối cùng
-        size--;
-        return val;
-    }
-
-    public E removeLast() {             // vẫn O(n): singly list phải tìm node áp chót
-        if (size <= 1) return removeFirst();
-        Node<E> prev = node(size - 2);
-        E val = tail.data;
-        prev.next = null;
-        tail = prev;
-        size--;
-        return val;
-    }
-
-    public E remove(int index) {
-        if (index == 0) return removeFirst();
-        Node<E> prev = node(index - 1);
-        Node<E> target = prev.next;
-        if (target == null) throw new IndexOutOfBoundsException("index=" + index);
-        prev.next = target.next;
-        if (target == tail) tail = prev;
-        size--;
-        return target.data;
-    }
-
-    public E get(int index) { return node(index).data; }
-
-    public E set(int index, E e) {
-        Node<E> n = node(index);
-        E old = n.data;
-        n.data = e;
-        return old;
-    }
-
-    public int indexOf(Object o) {
-        int i = 0;
-        for (Node<E> cur = head; cur != null; cur = cur.next, i++)
-            if (Objects.equals(o, cur.data)) return i;
-        return -1;
-    }
-
-    public int lastIndexOf(Object o) {  // singly list không đi lùi được: duyệt một lượt, nhớ lần khớp cuối
-        int i = 0, last = -1;
-        for (Node<E> cur = head; cur != null; cur = cur.next, i++)
-            if (Objects.equals(o, cur.data)) last = i;
-        return last;
-    }
-
-    public boolean contains(Object o) { return indexOf(o) >= 0; }
-
-    public void clear() {
-        head = tail = null;             // các node không còn ai tham chiếu, GC sẽ dọn
-        size = 0;
-    }
-
-    public E getFirst() {
-        if (head == null) throw new NoSuchElementException();
-        return head.data;
-    }
-
-    public E getLast() {
-        if (tail == null) throw new NoSuchElementException();
-        return tail.data;
-    }
-
-    @Override
-    public String toString() {          // O(n), đi theo next thay vì gọi get(i)
-        StringBuilder sb = new StringBuilder("[");
-        for (Node<E> cur = head; cur != null; cur = cur.next) {
-            sb.append(cur.data);
-            if (cur.next != null) sb.append(" -> ");
-        }
-        return sb.append("]").toString();
-    }
-}
-```
-
-Đề có ghi `clear()` "đặt về kích thước mặc định", nhưng linked list không có capacity, nên ở đây chỉ cần bỏ hết tham chiếu.
+**Sửa:** key là `record SessionKey(String id)`, bất biến; `lastSeen` nằm trong value. Dùng cache có giới hạn và TTL (Caffeine) thay cho `HashMap` trần. Thêm test: `put`, đổi trạng thái, `get` vẫn ra.
 ::::
 
-## Ghi nhớ
+## Tóm tắt
 
-- [ ] `add` của `ArrayList` là O(1) amortized dù có lần O(n); tăng `+10` mỗi lần thì O(n²).
-- [ ] `LinkedList` thường thua: cache locality kém, ~24 byte mỗi node; chỉ thắng khi đứng sẵn qua `ListIterator`.
-- [ ] Bỏ `Stack` (`synchronized`, lộ index, Javadoc khuyên `Deque`), dùng `ArrayDeque`; nó không nhận `null`.
-- [ ] Vẽ được `hashCode` → trộn hash → `hash & (n - 1)` → bucket → list/cây, với ngưỡng 8, 64, 0.75.
-- [ ] Key mutable làm hỏng `HashMap`; đa luồng dùng `ConcurrentHashMap`.
-- [ ] Queue production phải có giới hạn để có backpressure.
+- `ArrayList` tăng ~1,5 lần nên `add` cuối O(1) amortized.
+- `LinkedList` hiếm khi đúng; stack và queue dùng `ArrayDeque`.
+- `HashMap`: `hash & (n - 1)`, cây khi bucket ≥ 8 và table ≥ 64, gấp đôi khi vượt 0,75.
+- Key phải bất biến; đa luồng dùng `ConcurrentHashMap`.
+- Queue production có giới hạn để có backpressure.
+
+Đọc thêm: [Phần 3: TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator).
 
 ## Từ vựng tiếng Anh
 
