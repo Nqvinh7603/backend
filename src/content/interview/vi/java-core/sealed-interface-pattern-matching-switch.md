@@ -65,6 +65,6 @@ String handle(PaymentResult r) {
 ## Câu hỏi nối tiếp
 
 - **So với Visitor pattern?** Switch exhaustive thay được Visitor mà ít boilerplate hơn.
-- **Jackson serialize sealed hierarchy thế nào?** Jackson 2 cần `@JsonTypeInfo` + `@JsonSubTypes` (chưa tự đọc `permits`); Jackson 3 (Spring Boot 4) tự lấy kiểu con từ `permits` nhưng vẫn cần `@JsonTypeInfo`, nên đặt `@JsonTypeName` cố định.
+- **Jackson serialize sealed hierarchy thế nào?** Jackson 2 cần `@JsonTypeInfo` + `@JsonSubTypes` (core chưa tự đọc `permits`, trừ khi thêm module ngoài `jackson-modules-java-17-sealed-classes`); Jackson 3 (Spring Boot 4) tự lấy kiểu con từ `permits` nhưng vẫn cần `@JsonTypeInfo`, nên đặt `@JsonTypeName` cố định.
 - **Client đã biên dịch gặp biến thể mới?** Ném `MatchException` lúc chạy.
 - **Bẫy:** "Sealed chỉ để chặn kế thừa cho an toàn." Giá trị chính là cho compiler kiểm tra đủ trường hợp.

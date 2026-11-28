@@ -65,6 +65,6 @@ String handle(PaymentResult r) {
 ## Follow-up questions
 
 - **Compared with the Visitor pattern?** An exhaustive switch replaces Visitor with far less boilerplate.
-- **How does Jackson serialize a sealed hierarchy?** Jackson 2 needs `@JsonTypeInfo` + `@JsonSubTypes` (it doesn't read `permits`); Jackson 3 (Spring Boot 4) picks subtypes from `permits` but still needs `@JsonTypeInfo`, and you should set a fixed `@JsonTypeName`.
+- **How does Jackson serialize a sealed hierarchy?** Jackson 2 needs `@JsonTypeInfo` + `@JsonSubTypes` (the core doesn't read `permits` unless you add the external `jackson-modules-java-17-sealed-classes` module); Jackson 3 (Spring Boot 4) picks subtypes from `permits` but still needs `@JsonTypeInfo`, and you should set a fixed `@JsonTypeName`.
 - **What if an already compiled client meets a new variant?** It throws `MatchException` at runtime.
 - **Trap:** "Sealed is just about locking down inheritance." The main value is letting the compiler check exhaustiveness.
