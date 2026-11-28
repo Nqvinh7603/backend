@@ -1,54 +1,80 @@
-# Khung bài "Vấn đề trước, thời AI" / The "problem first, AI era" post template
+# Khung bài v2 "Gọn, dễ hiểu" / Post template v2 "Short and plain"
 
-Khung cho mọi bài mới và mọi bài viết lại. Quy tắc câu chữ chung vẫn ở [docs/content-style.md](../../../docs/content-style.md); file này thay phần "Khung bài" ở đó cho bài theo khung mới. Bài mẫu: `vi/mau-bai-viet.md` (bản nháp, chỉ hiện khi chạy dev). Bài đã viết theo khung: `race-condition-volatile-deadlock`, `clean-code-dat-ten-ham-va-luong-dieu-khien`.
+Khung cho mọi bài mới và mọi bài viết lại, từ 28/11/2026. Quy tắc câu chữ chung vẫn ở [docs/content-style.md](../../../docs/content-style.md); file này thay phần "Khung bài" ở đó. Bài mẫu: `race-condition-volatile-deadlock`, `transaction-isolation-locking`, `web-va-rest-api`. Khung trống: `vi/mau-bai-viet.md` (bản nháp, chỉ hiện khi chạy dev).
 
 ## Vì sao đổi
 
-- Người đọc không giữ được tập trung 5 phút trước một khối code dài. Bài phải trả lời "vấn đề gì, vì sao" trước khi đụng tới cú pháp.
-- Khái niệm giải thích độc lập ngôn ngữ trước, Java sau. Người đọc dùng Go hay Node vẫn lấy được phần cốt lõi.
-- AI viết được phần lớn code mẫu. Thứ còn đáng luyện là **phán đoán**: chọn thiết kế, duyệt code AI viết, đọc sự cố. Bài tập kiểu "tự viết một class X" không còn đủ.
-- Một số chủ đề cần khung mới: "clean code" giờ là code dễ đọc cho cả người lẫn AI agent.
+- Thời agent, chi tiết tra lúc nào cũng được. Thứ người đọc cần là **ý chính nhớ được** và **đủ hiểu để duyệt code AI viết**.
+- Bài dài và sâu không giúp nhớ hơn. Bài ngắn, câu đơn giản, có số và ví dụ nhỏ thì giúp.
+- Cách viết lấy theo đáp án phỏng vấn dạng "ôn nhanh" (`src/content/interview/README.md`, mục "Cách viết đáp án").
 
 ## Các phần, theo thứ tự
 
-| # | Tiếng Việt | English | Cú pháp | Quy tắc |
-| --- | --- | --- | --- | --- |
-| 0 | Thẻ 5 phút | (same) | Khối `:::summary` | Một sơ đồ ` ```mermaid ` đầu khối, đúng 5 gạch đầu dòng (mỗi dòng ≤ 25 từ), cuối khối một dòng `**Đọc tiếp nếu:** …` / `**Read on if:** …`. Đọc riêng thẻ này là nắm được bài. |
-| 1 | `## 1. Vấn đề thật` | `## 1. The real problem` | Đoạn văn | ≤ 3 dòng. Một tình huống ai làm backend cũng nhận ra, có số: "bán 114, kho còn -14". Không định nghĩa, không code. |
-| 2 | `## 2. Vì sao …` | `## 2. Why …` | `**Ý chính:**` + một sơ đồ + bảng ngắn | Bản chất vấn đề, **không gắn ngôn ngữ**. Đúng một sơ đồ. Nêu được lỗi này cũng có ở Go, Node, database… |
-| 3 | `## 3. Mô hình tư duy` | `## 3. Mental model` | `**Ý chính:**` + bảng | Cách nghĩ để tự quyết. Bắt buộc một bảng **Dùng khi / Không dùng khi**. |
-| 4 | `## 4. Trong Java` | `## 4. In Java` | `**Ý chính:**` + một khối code ≤ 25 dòng + các `::::deep[…]` | Cú pháp tối thiểu. Demo dài, bảng tra cứu, kết quả chạy, callout chi tiết đều vào `::::deep`. Một dòng "Ngôn ngữ khác: Go …; C# …; Node.js …". |
-| 5 | `## 5. Làm việc với AI` | `## 5. Working with AI` | `**Ý chính:**` + 3 khối in đậm | **Giao cho AI:** việc gì. **Tự kiểm trong code AI viết:** checklist `- [ ]` 5–7 mục, mỗi mục kiểm được bằng mắt hoặc bằng lệnh. **Prompt mẫu:** một khối ` ```text `. |
-| 6 | `## 6. Bài tập thời AI` | `## 6. Exercises for the AI era` | `### Bài n: …` + lời giải trong `::::deep` | 2–3 bài, chọn trong bảng dưới. Lời giải luôn gập. |
-| 7 | `## Ghi nhớ` | `## Remember` | Checklist `- [ ]` | "Làm được gì" sau khi đọc; có ít nhất một mục về làm việc với AI. |
-| 8 | `## Từ vựng tiếng Anh` | `## English vocabulary` | Bảng | Giữ nguyên ở cuối; site tự ẩn. |
+| # | Tiếng Việt | English | Quy tắc |
+| --- | --- | --- | --- |
+| 0 | Thẻ 5 phút | (same) | Khối `:::summary`: một sơ đồ ` ```mermaid ` đầu khối, đúng 5 gạch đầu dòng (mỗi dòng ≤ 25 từ), cuối khối `**Đọc tiếp nếu:** …` / `**Read on if:** …`. |
+| 1 | `## 1. Vấn đề` | `## 1. The problem` | ≤ 3 dòng. Một tình huống thật, có số. Không định nghĩa, không code. |
+| 2 | `## 2. Ý chính` | `## 2. Key idea` | Giải thích bằng lời thường, không gắn ngôn ngữ. Đúng **một** sơ đồ hoặc bảng giải thích, cộng một bảng **Dùng khi / Không dùng khi** (`Use when / Don't use when`). Mục con `### 2.1 …` được đặt dạng câu hỏi. |
+| 3 | `## 3. Trong Java` | `## 3. In Java` | **Một** khối code ≤ 20 dòng, kết quả ghi ở comment (`// 4000000`). Một dòng cho ngôn ngữ khác: "Ngôn ngữ khác: Go …; Node.js …". |
+| 4 | `## 4. Làm việc với AI` | `## 4. Working with AI` | **Giao cho AI:** một câu. **Tự kiểm:** checklist `- [ ]` 3–5 mục, mỗi mục kiểm được bằng mắt hoặc bằng lệnh. Prompt mẫu tuỳ chọn. |
+| 5 | `## 5. Bài tập` | `## 5. Exercises` | 1–2 bài thời AI (bảng dưới), `### Bài n: …`, lời giải gập trong `::::deep[Lời giải Bài n]`. |
+| 6 | `## Tóm tắt` | `## Summary` | 3–5 gạch đầu dòng đọc thuộc được. Thay cho "Ghi nhớ" cũ. |
+| 7 | `## Từ vựng tiếng Anh` | `## English vocabulary` | Bảng, giữ ở cuối; site tự ẩn. |
 
-Giữ nguyên nếu bài đã có: dòng `> Cụm bài …` ngay sau frontmatter, khối `::::sheet` và `::::lab` (chỉ hiện ở trang tóm tắt và lộ trình), frontmatter `area`, `level`, `kind`, `series`. Khối "Ôn câu hỏi phỏng vấn" do site tự gắn từ kho câu hỏi, không viết tay.
+Giữ nguyên nếu bài đã có: frontmatter (`title`, `description`, `area`, `level`, `kind`, `series`, `tags`), dòng `> Cụm bài …` ngay sau frontmatter, khối `::::sheet` và `::::lab` (chỉ hiện ở trang tóm tắt và lộ trình). Khối "Ôn câu hỏi phỏng vấn" do site tự gắn từ kho câu hỏi, không viết tay. Tối đa một dòng "Đọc thêm: [bài](…)" sau mục Tóm tắt.
+
+## Ngân sách
+
+| Thứ đo | Mức tối đa |
+| --- | --- |
+| Chữ hiển thị bản vi (`node apps/web/scripts/count-words.mjs src/content/posts/vi/<slug>.md`, cột `visible`) | **700 từ** |
+| Tổng chữ kể cả khối gập (không tính code, sơ đồ, `::::sheet`, `::::lab`, từ vựng) | khoảng **1.400 từ** |
+| Khối `::::deep` ngoài lời giải bài tập | **2** |
+| Khối code ngoài khối gập | 1 ở mục 3 (≤ 20 dòng), cộng code đề bài tập |
+| Callout `:::pitfall` / `:::til` / `:::tradeoff` | 0–2, chỉ khi đúng là bẫy hay gặp |
+
+Bản `en/` cùng slug, cùng thứ tự mục và cùng số khối mỗi loại (`npm run check:posts`). Bản tiếng Anh thường ít chữ hơn 5–10%.
+
+## Câu chữ
+
+- **Một ý một câu.** Câu nào dài quá hai dòng thì tách.
+- **In đậm từ khoá** ở lần đầu. Thuật ngữ giữ tiếng Anh, lần đầu kèm giải nghĩa: "race condition (tranh chấp dữ liệu)".
+- So sánh dùng **bảng**, không viết thành đoạn.
+- Code nhỏ, kết quả ở comment cuối dòng: `a == b;  // false`.
+- Danh sách dạng `- **Từ khoá**: giải thích ngắn`.
+- Tiếng Việt tự nhiên, không dịch từng chữ. Không nhắc khoá học, slide hay nguồn ghi chép.
+- Vẫn áp dụng quy tắc trong `docs/content-style.md`: không rào đón, không tính từ quảng cáo, số thay cho tính từ.
+
+## Giữ gì, bỏ gì
+
+**Giữ** thứ một kỹ sư đang làm việc thật sự cần: định nghĩa, cơ chế cốt lõi, mặc định nguy hiểm (timeout 0, MySQL RR không chặn lost update), lựa chọn và đánh đổi, bẫy hay gặp.
+
+**Xoá hẳn, không gập:**
+
+- danh mục đầy đủ (mọi status code, mọi loại lock, mọi quy tắc happens-before);
+- lịch sử và chuyện bên lề (SSL 3.0, tên cũ của mã lỗi, RFC nào năm nào);
+- kết quả chạy dài, thread dump đầy đủ, demo nhiều phiên bản;
+- API ít dùng, cấu hình hiếm;
+- giải thích lặp lại giữa thẻ 5 phút, thân bài và khối gập;
+- đoạn dẫn sang quá nhiều bài khác (giữ một dòng "Đọc thêm").
+
+Agent tra được chi tiết khi cần. Mô tả PR liệt kê gọn các nhóm đã xoá (không cần từng sự kiện).
 
 ## Kiểu bài tập thời AI
 
 | Kiểu | Đề | Luyện gì |
 | --- | --- | --- |
-| Duyệt code AI viết | Một đoạn AI sinh, kèm mô tả tự tin ("thread-safe", "chỉ refactor"), có một lỗi tinh vi | Tìm lỗi, nêu test chứng minh, sửa |
-| Chọn giữa hai thiết kế | AI đưa hai phương án | Chọn, nêu lý do, nêu điều kiện làm lựa chọn đổi (nhiều instance, plugin…) |
+| Duyệt code AI viết | Đoạn AI sinh, kèm mô tả tự tin ("thread-safe", "đã chống trùng"), có một lỗi tinh vi | Tìm lỗi, nêu test chứng minh, sửa |
+| Chọn giữa hai thiết kế | AI đưa hai hoặc ba phương án | Chọn, nêu lý do, nêu điều kiện làm lựa chọn đổi |
 | Đọc sự cố | Vài số liệu dashboard, đoạn log hoặc thread dump | Chẩn đoán, việc làm trong 15 phút, sửa gốc |
-| Chọn trong đề xuất của AI | Ba cái tên, ba câu SQL, ba cấu hình | Chọn và loại có lý do |
 
 Không dùng: "tự viết class X từ đầu", "viết regex Y". Những việc đó giao cho AI rồi duyệt.
 
-## Ngân sách và câu chữ
+## Khi viết lại bài cũ
 
-- Bản tiếng Việt: **≤ 1.100 từ hiển thị** (`node apps/web/scripts/count-words.mjs src/content/posts/vi/<slug>.md`, cột `visible`; không tính code, sơ đồ, `::::deep`, `::::sheet`, `::::lab`, từ vựng). Bản tiếng Anh thường ít hơn 5–10%.
-- Mỗi mục `##` từ mục 2 mở bằng `**Ý chính:**` / `**Key idea:**`.
-- Tiếng Việt tự nhiên, không dịch từng chữ: "mức tối đa" thay cho "trần", "viết" hoặc "cài đặt" thay cho "hiện thực hoá", "quyết định" thay cho "đưa ra quyết định". Thuật ngữ kỹ thuật giữ tiếng Anh, giải nghĩa ở lần đầu.
-- Không nhắc khoá học, slide hay nguồn ghi chép.
-- Bản `en/` cùng slug, cùng thứ tự mục và cùng số khối mỗi loại (`npm run check:posts`).
-
-## Khi viết lại bài cũ theo khung này
-
-1. Giữ mọi sự kiện đúng: số liệu, code, link, kết quả chạy. Chỗ không còn hợp phần hiển thị thì chuyển vào `::::deep`, không xoá.
-2. Thứ bỏ hẳn phải ghi trong mô tả PR kèm lý do.
-3. Kiểm tra máy: mọi số, mọi `inline code` và mọi link của bản cũ phải còn trong bản mới (script so sánh hai file), rồi `npm run check:posts`.
+1. Đọc bài cũ, chọn ra các ý mà người đọc phải nhớ; phần còn lại xoá theo danh sách trên.
+2. Đổi tên mục theo bảng trên; "Ghi nhớ" thành "Tóm tắt".
+3. `node apps/web/scripts/count-words.mjs` cho bản vi, rồi `npm run check:posts`.
 4. Vẽ lại sơ đồ: `node apps/web/scripts/build-diagrams.mjs`. Bìa do CI vẽ.
 5. Đổi tiêu đề thì sửa cả chữ link ở các bài cùng cụm có trích nguyên tiêu đề cũ.
 
@@ -56,4 +82,4 @@ Không dùng: "tự viết class X từ đầu", "viết regex Y". Những việ
 
 ## English summary
 
-Every new or rewritten post follows this order: a **5-minute card** (`:::summary` with one Mermaid diagram, exactly 5 bullets and a "Read on if" line), **The real problem** (≤ 3 lines, a concrete scenario with numbers), **Why …** (the language-agnostic essence with one diagram), **Mental model** (how to decide, with a use / don't-use table), **In Java** (minimal syntax, ≤ 25 visible lines of code, long code in `::::deep`, one line on Go/Node/C#), **Working with AI** (what to delegate, a 5–7 item checklist for verifying AI-written code, a sample prompt), **Exercises for the AI era** (review an AI snippet with a subtle bug, choose between two designs, read an incident; solutions folded), **Remember** (a "can do" checklist) and the vocabulary table. Budget: ≤ 1,100 visible words in Vietnamese. When rewriting, keep every correct fact (move it into a fold rather than delete it) and list anything dropped in the PR.
+Every new or rewritten post (from 28/11/2026) is short and plain: a **5-minute card** (`:::summary` with one Mermaid diagram, exactly 5 bullets, a "Read on if" line), **The problem** (≤ 3 lines with numbers), **Key idea** (plain explanation, one diagram or table, a use / don't-use table), **In Java** (one code block ≤ 20 lines with results as comments, one line for other languages), **Working with AI** (what to delegate, a 3–5 item checklist, optional prompt), **Exercises** (1–2 AI-era exercises, solutions folded), **Summary** (3–5 bullets to recite, replacing "Remember") and the vocabulary table. Budget: ≤ 700 visible Vietnamese words, about 1,400 including folds, at most 2 `::::deep` folds besides exercise solutions. When rewriting, delete (don't fold) exhaustive catalogs, history and trivia, long run outputs, rarely used APIs and duplicated explanations; keep what a working engineer needs. Agents can look up the rest.

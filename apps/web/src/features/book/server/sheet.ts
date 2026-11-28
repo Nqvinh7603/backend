@@ -7,7 +7,7 @@ export type SheetSection = { title: string; lead?: string; visual?: string };
 export type SheetQuestion = { question: string; answer?: string };
 export type Sheet = { sections: SheetSection[]; remember: string[]; interview: SheetQuestion[]; pitfalls: string[] };
 
-const SKIP = /^(Bài tập|Câu hỏi phỏng vấn|Từ vựng|Ghi nhớ|Tham khảo|Exercises|Interview questions|Useful phrases|Remember|References)/i;
+const SKIP = /^(Bài tập|Câu hỏi phỏng vấn|Từ vựng|Ghi nhớ|Tóm tắt$|Tham khảo|Exercises|Interview questions|Useful phrases|Remember|Summary$|References)/i;
 const LEAD = /^\*\*(Ý chính|Key idea):\*\*\s*/;
 const MAX_CODE_LINES = 14;
 const MAX_LIST_ITEMS = 4;

@@ -4,7 +4,7 @@ Mục tiêu: đọc xong phần Nhớ nhanh là nhớ được ý chính; đọc
 
 ## Khung bài
 
-Bài mới và bài viết lại theo khung **"Vấn đề trước, thời AI"**: xem [src/content/posts/README.md](../src/content/posts/README.md) (Thẻ 5 phút, Vấn đề thật, Vì sao, Mô hình tư duy, Trong Java, Làm việc với AI, Bài tập thời AI). Bảng dưới là khung cũ, vẫn áp dụng cho các bài chưa viết lại.
+Bài mới và bài viết lại theo **khung v2 "Gọn, dễ hiểu"**: xem [src/content/posts/README.md](../src/content/posts/README.md) (Thẻ 5 phút, Vấn đề, Ý chính, Trong Java, Làm việc với AI, Bài tập, Tóm tắt; ≤ 700 từ hiển thị). Bảng dưới là khung cũ, vẫn áp dụng cho các bài chưa viết lại.
 
 | Phần | Quy tắc |
 | --- | --- |
@@ -35,7 +35,7 @@ Bản tiếng Anh (`en/`) cùng slug, cùng thứ tự mục và cùng số kh�
 6. **Không rào đón.** Bỏ "Trong bài này chúng ta sẽ…", "Như đã biết…", "Có thể nói…", "Tóm lại,".
 7. **Không tính từ quảng cáo.** Bỏ "mạnh mẽ", "tuyệt vời", "vô cùng", "cực kỳ", "hoàn hảo", "liền mạch".
 8. **Không "mùi AI".** Không "hãy cùng", không "không chỉ… mà còn…", không chuỗi gạch ngang (—) nối nhiều ý, không đặt heading là câu hỏi tu từ.
-9. **Heading là nhãn hoặc khẳng định**, không phải câu hỏi: "Lần thử 1: update cache trước hay sau DB" thay cho "…trước hay sau DB?".
+9. **Heading là nhãn hoặc khẳng định**, không phải câu hỏi tu từ: "Lần thử 1: update cache trước hay sau DB" thay cho "…trước hay sau DB?". Ngoại lệ ở khung v2: mục con đánh số (`### 2.1 …`) được là câu hỏi thật người đọc sẽ hỏi.
 
 ## Khi sửa bài cũ
 

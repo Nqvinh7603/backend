@@ -14,7 +14,7 @@ const WEIGHTS = {
 
 // Mục bị pipeline bỏ khi render (từ vựng) và mục không cần câu mở đầu.
 const STRIPPED_SECTION = /^##\s+(Từ vựng tiếng Anh|Useful phrases for interviews)\s*$/;
-const NO_OPENING_SECTION = /^##\s+(Bài tập|Exercises|Ghi nhớ|Remember|Câu hỏi phỏng vấn|Interview questions|Tham khảo|References|Đọc thêm|Further reading)(?=\s|$)/i;
+const NO_OPENING_SECTION = /^##\s+(?:\d+\.\s+)?(Bài tập|Exercises|Ghi nhớ|Remember|Tóm tắt|Summary|Câu hỏi phỏng vấn|Interview questions|Tham khảo|References|Đọc thêm|Further reading)(?=\s|$)/i;
 
 const FILLER = {
   vi: [
@@ -123,7 +123,8 @@ function lint(source, locale) {
   // Heading
   for (const b of list) {
     if (b.type !== "heading") continue;
-    if (/\?\s*$/.test(b.text)) add("questionHeading", b.line, b.text);
+    // Khung v2: mục con đánh số ("2.1 Vì sao …?") được là câu hỏi thật.
+    if (/\?\s*$/.test(b.text) && !(b.depth >= 3 && /^\d+\.\d+\.?\s/.test(b.text))) add("questionHeading", b.line, b.text);
     for (const re of FILLER[locale]) if (re.test(b.text)) add("filler", b.line, `heading: ${b.text}`);
   }
 

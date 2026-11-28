@@ -1,6 +1,6 @@
 ---
 title: "Sample post"
-description: "A sample draft in the \"problem first, AI era\" template that only shows in dev. Rules for each part are in src/content/posts/README.md."
+description: "A sample draft in the v2 \"short and plain\" template that only shows in dev. Rules for each part are in src/content/posts/README.md."
 date: 2026-11-08
 tags: [mau, java]
 draft: true
@@ -11,108 +11,80 @@ draft: true
 :::summary
 ```mermaid
 flowchart LR
-  P["Problem"] --> W["Why it happens"]
-  W --> M["How to decide"]
-  M --> J["Doing it in Java"]
-  J --> A["Reviewing AI code"]
+  P["The problem"] --> I["Key idea"]
+  I --> J["In Java"]
+  J --> A["Review AI-written code"]
 ```
 
-- Point 1: the problem, in one sentence with a number.
-- Point 2: the essence, language-agnostic.
+- Point 1: what the problem is, in one sentence with a number.
+- Point 2: the essence, not tied to a language.
 - Point 3: the rule for picking a tool.
 - Point 4: the number one trap.
 - Point 5: what to check yourself when AI writes the code.
 
-**Read on if:** you're facing situation X or about to review code with Y.
+**Read on if:** you are facing situation X or about to review code that does Y.
 :::
 
-## 1. The real problem
+## 1. The problem
 
-At most 3 lines: a scenario everyone recognises, with numbers. No definitions, no code.
+At most 3 lines: a real situation, with numbers. No definitions, no code.
 
-## 2. Why it happens
+## 2. Key idea
 
-**Key idea:** the essence of the problem in one sentence.
+Explain in plain words, one idea per sentence. **Bold** the keywords; gloss each technical term the first time.
 
-```mermaid
-flowchart LR
-  Client --> LB[Load balancer]
-  LB --> A[Service A]
-  LB --> B[Service B]
-  A --> DB[(PostgreSQL)]
-  B --> DB
-```
+### 2.1 A question the reader would ask?
 
 | Shape | Symptom | Root cause |
 | --- | --- | --- |
 | Shape 1 | what you see in production | why |
 
-## 3. Mental model
-
-**Key idea:** the questions to ask before choosing.
+### 2.2 What do I pick?
 
 | Approach | Use when | Don't use when |
 | --- | --- | --- |
 | Cache-aside | read-heavy, a few seconds of stale data is fine | you must read the value you just wrote |
-| Write-through | you need fresh data | write-heavy and slow writes are unacceptable |
+| Write-through | you need fresh data | write-heavy, slow writes are not acceptable |
 
-## 4. In Java
+## 3. In Java
 
-**Key idea:** the standard tool and the minimum syntax.
+One sentence naming the standard tool.
 
 ```java
-public record Order(long id, String status) {
-    boolean isPaid() {
-        return "PAID".equals(status);
-    }
+record Order(long id, String status) {
+    boolean isPaid() { return "PAID".equals(status); }
 }
+new Order(1, "PAID").isPaid();   // true
 ```
 
-Other languages: Go …; C# …; Node.js ….
+Other languages: Go …; Node.js ….
 
-::::deep[Full demo and output]
-Long code, reference tables and run output go here.
+::::deep[A name that describes the folded content]
+At most two folds like this one. Only for what a working engineer really needs that doesn't fit above.
 ::::
 
-:::pitfall[A trap's title is a statement]{level=mid}
-Short content, with numbers.
-:::
+## 4. Working with AI
 
-## 5. Working with AI
+**Hand to AI:** generating tests, generating data, summarising long logs.
 
-**Key idea:** what AI does well, and what you must check yourself.
-
-**Hand to the AI:** generating tests and data, summarising long logs.
-
-**Check yourself in AI-written code:**
+**Check in AI-written code:**
 
 - [ ] An item you can check by eye or with a command.
 - [ ] …
+- [ ] …
 
-**Sample prompt:**
+## 5. Exercises
 
-```text
-Context, request, constraints, and "don't change code until I agree".
-```
+### Exercise 1: Review a snippet the AI wrote
 
-## 6. Exercises for the AI era
-
-### Exercise 1: Review a snippet an AI wrote
-
-The snippet has a subtle bug and comes with a confident AI description.
+The snippet has one subtle bug, plus the AI's confident description.
 
 ::::deep[Solution to Exercise 1]
 The bug, a test that proves it, the fix.
 ::::
 
-### Exercise 2: Choose between two designs
+## Summary
 
-::::deep[Solution to Exercise 2]
-The choice, the reasons, what would change it.
-::::
-
-## Remember
-
-- [ ] Explain the problem with a concrete scenario and numbers.
-- [ ] Pick the right tool using the table in section 3.
-- [ ] Review AI-written code with the checklist in section 5.
+- Point to recite 1.
+- Point to recite 2.
+- Point to recite 3.

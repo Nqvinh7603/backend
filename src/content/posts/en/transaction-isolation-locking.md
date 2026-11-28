@@ -11,17 +11,22 @@ tags: [acid, isolation-level, mvcc, optimistic-locking, deadlock, skip-locked]
 
 > **Databases** series: [1. Tables and basic SQL](/en/posts/database) · [2. ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by) · [3. Normalization](/en/posts/database-phan-2) · [4. Library exercise](/en/posts/database-bai-tap-thu-vien) · [5. Indexes and query performance](/en/posts/database-phan-3) · **6. Transactions and locking**
 
-Code that works for one user still breaks when two requests touch the same row: it oversells stock, loses wallet top-ups, runs a job twice. This post shows how to keep data correct (atomic updates, locks, versions, unique constraints) and retry properly on MySQL 8.4 (InnoDB), with notes for PostgreSQL. Read [Indexes and query performance](/en/posts/database-phan-3) first: InnoDB locks **index records**.
-
 :::summary
-- MySQL's REPEATABLE READ does **not** stop lost updates or write skew; PostgreSQL RR stops lost updates, only SERIALIZABLE (SSI) stops write skew.
-- Fixing lost updates: `SET x = x + ?`, a condition in `WHERE`, `FOR UPDATE`, or a `version` column.
-- InnoDB locks every index record it scans: an `UPDATE` without an index can lock the whole table.
-- RR gap locks cause puzzling deadlocks.
-- "Create it if it doesn't exist" must rely on a **unique constraint**, not `SELECT ... FOR UPDATE`.
-- #1 trap: retrying inside the transaction is pointless; the retry loop goes outside, bounded and with backoff.
+```mermaid
+flowchart LR
+  R["Read into the app, compute, write back"] --> L["Lost update"]
+  L --> U["Atomic UPDATE"]
+  L --> P["FOR UPDATE"]
+  L --> V["version column"]
+```
 
-**Picture it:** a transaction is a bank transfer: both accounts change, or neither does. The isolation level decides how much of other people's half-finished work you see.
+- A **transaction** either fully succeeds or leaves no trace.
+- MySQL's REPEATABLE READ does **not** stop lost updates or write skew; PostgreSQL RR raises an error so you retry.
+- Fix lost updates with `SET x = x + ?`, a condition in `WHERE`, `FOR UPDATE`, or a `version` column.
+- "Create it if missing" relies on a **unique constraint**, not on `SELECT ... FOR UPDATE`.
+- Deadlocks are normal: lock in id order, retry the whole transaction from outside.
+
+**Read on if:** you have seen a balance drift when two requests touched the same row.
 :::
 
 ::::sheet
@@ -172,401 +177,134 @@ In the pessimistic version, lock the sender first and fire the 200 two-way reque
 - Optimistic gave up on 29 requests; when would you still choose it?
 ::::
 
-## 1. Transactions and ACID
+## 1. The problem
 
-**Key idea:** all succeed or nothing happens; InnoDB keeps ACID with the undo log, the redo log, locks and MVCC.
+A wallet holds 100. Two top-ups of 10 and 50 arrive at once; each reads the balance and writes it back. The result is **110 instead of 160** on a default MySQL 8.4, with no error at all.
 
-```sql
-START TRANSACTION;
-UPDATE account SET balance = balance - 500000 WHERE id = 1;
-UPDATE account SET balance = balance + 500000 WHERE id = 2;
-INSERT INTO transfer_log (from_id, to_id, amount) VALUES (1, 2, 500000);
-COMMIT;   -- or ROLLBACK on error
-```
+## 2. Key idea
 
-| Property | Meaning | How InnoDB does it |
-| --- | --- | --- |
-| **Atomicity** | All or nothing | The **undo log** keeps old values for rollback |
-| **Consistency** | Valid state to valid state | Constraints, FKs, application logic |
-| **Isolation** | No seeing each other's half-done work | Locks + MVCC |
-| **Durability** | Committed data survives a crash | The **redo log** (WAL) is fsynced at commit |
+A **transaction** groups statements: all of them succeed or none do. The **isolation level** decides how much of other transactions' unfinished work you see. The default level does not save you from "read into the app, compute, write back".
 
-:::tradeoff[`innodb_flush_log_at_trx_commit`: safety vs commit speed]{level=senior}
-`1` (the default) fsyncs on every commit; `2` or `0` is faster but can lose about a second of transactions on a crash.
-:::
+### 2.1 Which anomalies get through the defaults?
 
-:::pitfall[`@Transactional` is ignored when called from a method in the same class]{level=mid}
-Self-invocation bypasses the proxy, so there is no transaction.
-:::
-
-::::deep[ACID and other `@Transactional` traps]
-- WAL: write the log first, data pages later. Isolation depends on the isolation level. The crash here means the OS or machine crashing. Postgres has `synchronous_commit` with the same idea.
-- `@Transactional` works through a proxy: calling a `@Transactional` method from another method **in the same class** bypasses it.
-- By default Spring only rolls back on `RuntimeException`/`Error`; checked exceptions need `rollbackFor`.
-- Don't make HTTP calls to other services inside a transaction: a long transaction holds locks and a pool connection.
-::::
-
-## 2. Isolation levels and anomalies
-
-**Key idea:** the SQL standard only covers three read anomalies; lost update and write skew are what actually lose money, and each database handles them its own way.
-
-| Anomaly | Description |
-| --- | --- |
-| **Dirty read** | You read data that **hasn't been committed** (and then it rolls back). |
-| **Non-repeatable read** | You read a row twice and get two values. |
-| **Phantom read** | Same condition, and the second time a **new row** appears. |
-| **Lost update** | Both sides read, then write based on what they read; the later write overwrites the earlier. |
-| **Write skew** | Both read the same data, each writes a **different row**, together they break a rule. |
-
-| Level | Dirty read | Non-repeatable | Phantom |
+| Anomaly | What it is | MySQL RR | PostgreSQL RC |
 | --- | --- | --- | --- |
-| READ UNCOMMITTED | Possible | Possible | Possible |
-| READ COMMITTED | No | Possible | Possible |
-| REPEATABLE READ | No | No | Possible (per the standard) |
-| SERIALIZABLE | No | No | No |
+| **Dirty read** | reading uncommitted data | blocked | blocked |
+| **Non-repeatable read** | re-reading a row gives a different value | blocked | gets through |
+| **Phantom read** | re-reading returns new rows | blocked for plain reads | gets through |
+| **Lost update** | a later write overwrites an earlier one | **gets through** | gets through (RR raises an error) |
+| **Write skew** | two sides change two different rows and together break a rule | **gets through** | gets through (only SERIALIZABLE stops it) |
 
-:::pitfall[InnoDB REPEATABLE READ doesn't prevent lost updates or write skew]{level=senior}
-MySQL defaults to RR but doesn't detect lost updates; PostgreSQL RR raises an error so you retry.
-:::
+### 2.2 What fixes it?
 
-::::deep[RR on InnoDB, PostgreSQL and Oracle]
-- An anomaly is a wrong result that appears when two transactions interleave. Write skew example: two doctors go off call when "at least one must stay on call".
-- **MySQL InnoDB defaults to REPEATABLE READ.** Plain reads (consistent reads) use a snapshot taken at the first read, so they see no phantoms. Locking reads (`FOR UPDATE`, `UPDATE`, `DELETE`) read the **latest version** and take **next-key locks** (the row plus the gap before it) to block phantom inserts. But RR **doesn't detect lost updates** and **doesn't prevent write skew**.
-- **PostgreSQL defaults to READ COMMITTED.** Postgres RR is real snapshot isolation: if two transactions modify the same row, the second fails with `could not serialize access due to concurrent update` and must retry.
-- Oracle has neither READ UNCOMMITTED nor REPEATABLE READ.
-::::
-
-### Lost update: a real run
-
-**Key idea:** reading a value into the app, computing, then writing it back loses updates, even on MySQL RR.
-
-MySQL 8.4 (RR): the wallet holds 100, T1 adds 10, T2 adds 50, each reads and writes back.
-
-```mermaid
-sequenceDiagram
-  participant T1
-  participant DB as wallet.balance
-  participant T2
-  T1->>DB: SELECT balance (100)
-  T2->>DB: SELECT balance (100)
-  T2->>DB: UPDATE balance = 100 + 50
-  T2->>DB: COMMIT (150)
-  T1->>DB: UPDATE balance = 100 + 10
-  T1->>DB: COMMIT (110, T2's 50 is lost)
-```
-
-You get **110** instead of 160. Four fixes:
-
-```sql
--- 1. Atomic update: let the database read-modify-write the latest version
-UPDATE wallet SET balance = balance + 10 WHERE id = 1;
-
--- 2. Business condition: only decrement stock if there is some left
-UPDATE product SET stock = stock - 1 WHERE id = ? AND stock >= 1;
--- affected rows = 0 means sold out
-
--- 3. Pessimistic locking: lock the row as you read it
-START TRANSACTION;
-SELECT balance FROM wallet WHERE id = 1 FOR UPDATE;
-UPDATE wallet SET balance = ? WHERE id = 1;
-COMMIT;
-
--- 4. Optimistic locking: a version column
-UPDATE wallet SET balance = ?, version = version + 1
-WHERE id = 1 AND version = ?;
--- affected rows = 0 means someone changed it first: re-read and retry
-```
-
-:::tradeoff[Optimistic vs pessimistic locking]{level=senior}
-| | Optimistic | Pessimistic |
+| Fix | Use when | Don't use when |
 | --- | --- | --- |
-| Fits | Rare conflicts, read-heavy | Frequent conflicts, expensive retries |
-| Cost | Retry on conflict | Holds locks, lowers throughput, can deadlock |
-| Survives across requests | Yes (the version goes to the client) | No (locks live only inside the transaction) |
-:::
+| `UPDATE ... SET x = x + ?` (atomic) | the DB can do the math | complex logic in the app |
+| Condition in `WHERE` (`AND stock >= 1`) | decrementing stock, changing status | |
+| `SELECT ... FOR UPDATE` (pessimistic) | conflicts are frequent | long transactions, HTTP calls inside |
+| `version` column (optimistic) | conflicts are rare, spans several requests | many conflicts: constant retries |
+| **Unique constraint** | "create if missing", idempotency | |
 
-::::deep[Optimistic and pessimistic in JPA/Hibernate]
-Optimistic: a `version` column (`UPDATE ... WHERE id = ? AND version = ?`). Pessimistic: `SELECT ... FOR UPDATE`. JPA/Hibernate has `@Version` (throws `OptimisticLockException`) and `@Lock(LockModeType.PESSIMISTIC_WRITE)`.
-::::
+### 2.3 Where do locks cause incidents?
 
-### Write skew: an example and how to stop it
+- InnoDB locks **every index record it scans**: an `UPDATE` on an unindexed column locks almost the whole table.
+- RR adds **gap locks** (locks on the space between records). Two requests that `FOR UPDATE` a missing row and then both `INSERT` deadlock.
+- **Deadlock**: InnoDB aborts one side's whole transaction (error 1213). Prevent it by locking in id order.
+- A long-open transaction blocks **MVCC** from cleaning old versions: tables bloat, queries slow down.
+- Several workers taking jobs: `FOR UPDATE SKIP LOCKED` skips rows already locked.
 
-**Key idea:** the two sides modify different rows, so there's no conflict; you must funnel it onto one row.
+## 3. In Java
 
-Shift 7 has two doctors on call and both take leave; each side counts 2 people, then updates **its own row**. RR on both databases lets it through, and shift 7 has nobody left.
-
-```sql
--- Option 1: lock exactly the rows you read to make the decision
-START TRANSACTION;
-SELECT doctor_id FROM doctor_shift
-WHERE shift_id = 7 AND on_call = TRUE
-FOR UPDATE;                         -- the second transaction waits here
--- the application counts: only allow leave if >= 2 are on call
-UPDATE doctor_shift SET on_call = FALSE WHERE shift_id = 7 AND doctor_id = 42;
-COMMIT;
-
--- Option 2: lock one row that stands for the whole group (materialize the conflict)
-START TRANSACTION;
-SELECT id FROM shift WHERE id = 7 FOR UPDATE;
--- ... read, check, write as above
-COMMIT;
-```
-
-::::deep[Details of stopping write skew]
-- Option 2 is needed when the rows to lock may **not exist yet** (e.g. "no two overlapping bookings").
-- Don't write `SELECT COUNT(*) ... FOR UPDATE`: MySQL accepts it, but PostgreSQL rejects `FOR UPDATE` with aggregate functions.
-- You can't lock a row that isn't there, so you lock a stand-in row.
-- On Postgres you can also run SERIALIZABLE and retry on serialization failures.
-::::
-
-### Choosing an isolation level in practice
-
-**Key idea:** many MySQL shops move to READ COMMITTED to cut gap locks, but no level replaces atomic updates, locks or versions.
-
-::::deep[READ COMMITTED vs REPEATABLE READ on MySQL in detail]
-:::tradeoff[READ COMMITTED vs REPEATABLE READ on MySQL]{level=senior}
-- **REPEATABLE READ:** one snapshot for the whole transaction, so a report made of several `SELECT`s sees consistent data. The cost: locking reads use next-key/gap locks, so lock waits and deadlocks are likely when many transactions insert into the same range.
-- **READ COMMITTED:** a fresh snapshot per statement, almost no gap locks, and InnoDB releases locks on scanned rows that don't match the `WHERE`. Fewer deadlocks, better write throughput. The cost: two reads in one transaction can differ, and the binlog must be `ROW` format (the default since MySQL 5.7.7).
-
-Neither prevents lost updates or write skew. PostgreSQL already defaults to READ COMMITTED.
-:::
-::::
-
-## 3. Locking and MVCC
-
-**Key idea:** writes take locks, plain reads read an older version (MVCC); incidents usually come from locking too much, too long, or retrying in the wrong place.
-
-### 3.1. Lock types in InnoDB
-
-**Key idea:** InnoDB locks index records; under RR it also locks the gaps between them.
-
-| Lock | Taken by | Note |
-| --- | --- | --- |
-| **Shared (S)** | `SELECT ... FOR SHARE` | Row level |
-| **Exclusive (X)** | `FOR UPDATE`, `UPDATE`, `DELETE` | Row level |
-| **Gap lock** / **next-key lock** | Locking reads under RR | Next-key = record + the gap before it |
-| **Metadata lock (MDL)** | `ALTER TABLE` | Waits for every transaction using the table |
-
-:::pitfall[An `UPDATE` on an unindexed column can lock the whole table]{level=senior}
-`UPDATE ... WHERE note = 'x'` without an index has to scan and **lock every row it scans** (under RR).
-:::
-
-::::deep[Gap locks, MDL and seeing what each statement locks]
-- Gap locks exist under RR to stop phantoms, are almost unused under READ COMMITTED, and cause "mysterious" deadlocks when many transactions insert into the same range.
-- MDL: one forgotten uncommitted transaction + one `ALTER` = every later query queues up, a classic production incident.
-- To see exactly what each statement locks (record, gap, next-key, insert intention, intention locks, AUTO-INC) under RR and RC, [Locks in InnoDB](/en/posts/innodb-lock-va-data-locks) reads `performance_schema.data_locks` case by case on MySQL 8.4.
-::::
-
-### 3.2. `SKIP LOCKED` and `NOWAIT`
-
-**Key idea:** `FOR UPDATE SKIP LOCKED` lets many workers take work without waiting on each other; `NOWAIT` fails immediately instead of waiting.
-
-A job queue in the database (MySQL 8+, Postgres 9.5+):
-
-```sql
-START TRANSACTION;
-SELECT id FROM job
-WHERE status = 'READY' AND run_at <= NOW()
-ORDER BY run_at
-LIMIT 10
-FOR UPDATE SKIP LOCKED;     -- skip any row another worker has locked
-UPDATE job SET status = 'RUNNING' WHERE id IN (...);
-COMMIT;
-```
-
-::::deep[Job queue in the database or a message broker]
-The full version is in the "database as a queue" section of [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon): a `locked_until` lease for workers that die mid-job, a sweeper that returns expired work to the queue, and a partial index over waiting rows only.
-
-:::tradeoff[A job queue in the database (`SKIP LOCKED`) vs a message broker]{level=senior}
-A `job` table + `SKIP LOCKED` handles tens to a few hundred jobs per second. Its big advantage: you create the job **in the same transaction** as the business data (placing an order and queuing its email commit or roll back together), with no extra infrastructure. The cost: every worker polls the database, the job table bloats without cleanup, and fanning one event out to many consumers is awkward.
-
-A message broker (Kafka, RabbitMQ) fits high throughput, many independent consumers, or keeping an event stream. The cost: one more system to run, and you lose atomicity with the database. To write to the DB and publish an event safely you need a **transactional outbox**: write the event to an outbox table in the same transaction, and a separate process pushes it to the broker.
-:::
-::::
-
-### 3.3. Deadlocks
-
-**Key idea:** a wait cycle (T1 holds A and waits for B, T2 holds B and waits for A); InnoDB rolls one side back with error 1213, you make it rare and retry.
-
-| # | Prevention |
-| --- | --- |
-| 1 | **Lock in a consistent order** (transfers: smaller id first) |
-| 2 | Keep transactions **short**, no network calls inside |
-| 3 | Index the `WHERE` of `UPDATE`/`DELETE` so fewer rows get locked |
-| 4 | **Retry** a bounded number of times; see the latest one with `SHOW ENGINE INNODB STATUS` |
-
-::::deep[Deadlocks in the booking problem]
-Deadlocks are normal in a concurrent system, not a bug you can fully eliminate. [Airline booking: holding seats when many people book at once](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) applies these ideas to a real problem:
-- a deadlock from locking seats in the order the customer clicked (fixed with a fixed `ORDER BY`);
-- the `SKIP LOCKED` trap that reports sold out while seats remain;
-- a conditional update for the seat counter with no prior lock.
-::::
-
-### 3.4. MVCC: readers don't block writers
-
-**Key idea:** keep several versions so readers don't wait for writers; old versions are cleaned only once no snapshot needs them.
-
-| Database | Old versions live in | Cleaned by |
-| --- | --- | --- |
-| InnoDB | Rebuilt from the **undo log**; each consistent read has a **read view** | Purge |
-| PostgreSQL | A **new copy of the row** in the heap, the old one marked with `xmax` | `VACUUM` |
-
-:::pitfall[Long-running transactions bloat the undo log or dead tuples]{level=senior}
-An old snapshot blocks cleanup of the undo log or dead tuples: tables bloat and every query slows down.
-:::
-
-::::deep[Read views, history list length and related posts]
-- MVCC = Multi-Version Concurrency Control. InnoDB: the newest version lives in the clustered index; older versions are rebuilt through a pointer chain. A read view is the list of running transactions, used to pick the visible version. RC makes a new read view **per statement**, RR makes **one** for the whole transaction.
-- PostgreSQL: the heap is the table's row storage; every `UPDATE` writes a new copy.
-- MySQL: watch *history list length*. A batch job holding a transaction for 2 hours, or a console session that ran `BEGIN` and went to lunch, both cause it.
-- MVCC internals (undo log, read view, purge, measured history list length) and the comparison with PostgreSQL are in [Transactions from the inside](/en/posts/transaction-ben-trong-mvcc-undo-log). How to find and fix transactions left open too long is in [Harmful transactions](/en/posts/transaction-gay-hai-va-cach-tim).
-::::
-
-### 3.5. Check-then-insert and gap locks
-
-**Key idea:** "create it if missing" with `FOR UPDATE` doesn't stop duplicates and even deadlocks; use a **unique constraint**.
-
-```sql
-START TRANSACTION;
-SELECT * FROM wallet WHERE user_id = 42 FOR UPDATE;   -- no row yet
--- the application sees nothing, so it inserts
-INSERT INTO wallet (user_id, balance) VALUES (42, 0);
-COMMIT;
-```
-
-:::pitfall[`SELECT ... FOR UPDATE` on a missing row deadlocks when two requests insert at once]{level=senior}
-Two gap locks don't conflict, so both pass the check, then the `INSERT`s block each other: error 1213. Use `INSERT ... ON DUPLICATE KEY UPDATE`, `INSERT IGNORE`, `INSERT ... ON CONFLICT DO NOTHING`, or catch the duplicate-key error.
-:::
-
-::::deep[Why gap locks deadlock, and unique constraints for idempotency]
-- Under RR, a `FOR UPDATE` that finds no row takes a **gap lock** on the range where the row would be. Gap locks from two transactions **don't conflict**. Each `INSERT` needs an *insert intention lock* on that same range and is blocked by the other's gap lock: a cycle, and InnoDB rolls one back.
-- MySQL: `INSERT IGNORE` or `ON DUPLICATE KEY UPDATE` and check affected rows; `ON CONFLICT DO NOTHING` is Postgres.
-- Unique constraints are also the foundation of idempotency. [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan) explains why a lock (even `FOR UPDATE` or a Redis lock) isn't idempotency: a lock stops concurrent runs, not a retry that arrives after the first run finished. It also measures that on PostgreSQL a second `INSERT ... ON CONFLICT DO NOTHING` **waits** for the transaction holding the same key to commit or roll back before returning.
-::::
-
-### 3.6. Retrying the right way
-
-**Key idea:** deadlocks, lock wait timeouts and serialization failures are normal; retry **the whole transaction**.
+The retry goes **outside** the transaction, because a deadlock has already rolled back the whole transaction.
 
 ```java
-@Service
-public class TransferService {
-    private final TransactionTemplate tx;
-    private final AccountRepository accounts;
-
-    public TransferService(TransactionTemplate tx, AccountRepository accounts) {
-        this.tx = tx;
-        this.accounts = accounts;
-    }
-
-    // NO @Transactional here: each attempt must be a fresh transaction
-    public void transfer(long from, long to, BigDecimal amount) {
-        for (int attempt = 1; ; attempt++) {
-            try {
-                tx.executeWithoutResult(status -> doTransfer(from, to, amount));
-                return;
-            } catch (ConcurrencyFailureException e) {   // deadlock, lock timeout, serialization, optimistic
-                if (attempt == 3) throw e;
-                sleepQuietly(ThreadLocalRandom.current().nextLong(20, 50L * attempt));
-            }
+// NO @Transactional on this method
+public void transfer(long from, long to, BigDecimal amount) {
+    for (int attempt = 1; ; attempt++) {
+        try {
+            tx.executeWithoutResult(s -> doTransfer(from, to, amount)); // a fresh transaction each time
+            return;
+        } catch (ConcurrencyFailureException e) { // deadlock 1213, serialization 40001, optimistic
+            if (attempt == 3) throw e;
+            sleepQuietly(ThreadLocalRandom.current().nextLong(20, 50L * attempt)); // random backoff
         }
     }
-
-    private void doTransfer(long from, long to, BigDecimal amount) {
-        // lock in ascending id order, see exercise 3
-    }
-
-    private static void sleepQuietly(long millis) {
-        try { Thread.sleep(millis); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
-    }
 }
+// doTransfer locks the smaller id first: 200 requests both ways, total=2000.00
 ```
 
-:::pitfall[Retrying inside the same transaction after a deadlock is meaningless]{level=senior}
-A deadlock rolls back the **whole transaction**; the retry loop sits **outside**, bounded, with randomized backoff.
-:::
+JPA has `@Version` and `@Lock(PESSIMISTIC_WRITE)`. Other languages: the same retry loop, catching error 1213 or SQLState `40001`.
 
-::::deep[Why retrying inside the transaction breaks, and `@Retryable`]
-- Spring translates MySQL deadlocks (1213) and Postgres serialization failures (SQLState `40001`) into subclasses of `ConcurrencyFailureException`, so catching the parent is enough. `@Retryable` (Spring Retry) works too, as long as it sits **outside** the transaction proxy.
-- A deadlock victim (1213) has its whole transaction rolled back, not just the failed statement. Re-running that one `UPDATE` executes in a new autocommit transaction, losing every earlier change and leaving half-done data. In Spring the transaction is already marked rollback-only, so the final commit throws `UnexpectedRollbackException`.
-- The work inside must be safe to re-run: don't send emails or call external APIs inside a transaction that may be retried.
-- [Code review: two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) points these mistakes out in a real PR: a Spring Boot booking flow that sends emails and publishes events inside the transaction.
+::::deep[Common `@Transactional` traps]
+- Calling a `@Transactional` method from another method **in the same class**: it bypasses the proxy, so there is no transaction.
+- Spring only rolls back on `RuntimeException`/`Error`; checked exceptions need `rollbackFor`.
+- No HTTP calls or emails inside a transaction: they hold locks and connections longer, and get sent again on retry.
 ::::
 
-### 3.7. Advisory locks: locking by name
+::::deep[Write skew: two doctors asking for the same night off]
+Shift 7 has two doctors on call, and the rule is "at least 1 on call". Each counts 2 and then updates **their own row**: nobody waits for anybody, and shift 7 ends up with 0. The fix is to force the conflict onto one row:
 
-**Key idea:** to lock a "task" rather than a row, use an advisory lock by name, e.g. the 2 a.m. reconciliation job.
+```sql
+SELECT id FROM shift WHERE id = 7 FOR UPDATE;  -- lock one row that stands for the whole shift
+-- then count and UPDATE doctor_shift
+```
 
-::::deep[Advisory locks in MySQL and PostgreSQL]
-Another example: only one request builds customer 42's report.
-
-:::til[Databases have built-in advisory locks for locking by name, no table needed]{level=senior}
-- MySQL: `GET_LOCK('report:42', 5)` (waits up to 5 seconds, returns 1 if acquired) and `RELEASE_LOCK('report:42')`. The lock belongs to the **session/connection**, not the transaction: commit doesn't release it. With a connection pool, forgetting `RELEASE_LOCK` keeps the lock alive until the connection closes.
-- PostgreSQL: `pg_advisory_xact_lock(key)` releases automatically when the transaction ends, safer with pools; `pg_try_advisory_lock` tries without waiting.
-- ShedLock uses the same idea (with a lock table) so a `@Scheduled` task runs on only one instance.
-:::
-
-When the work to lock isn't inside a DB transaction (calling an external API, a job across many pods), people reach for a Redis lock. The "When you don't need a Redis lock" section of [Reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review) compares Redis locks with database mechanisms: conditional statements, optimistic locks, `FOR UPDATE`, advisory locks, and shows when Redis is really needed.
+On PostgreSQL you can also run SERIALIZABLE and retry on serialization failures.
 ::::
 
-## Exercises
+## 4. Working with AI
 
-### Exercise 1: A flash sale that never oversells
+**Hand to AI:** concurrent tests with Testcontainers, migrations that add indexes, `version`, unique constraints.
 
-**Task:** 1,000 concurrent requests try to buy a product with 1 left. Current code: read `stock`, and `if (stock > 0)` run `UPDATE stock = stock - 1`. It sells more than 1. Fix it.
+**Check in AI-written code:**
 
-::::deep[Solution to exercise 1]
-Drop the application-level check-then-act and push the condition into an atomic `UPDATE`:
+- [ ] No "read into the app, compute, write back" without `FOR UPDATE` or `version`.
+- [ ] "Create if missing" has a unique constraint, not just `findBy...` then `save`.
+- [ ] Several rows are locked in id order; the `WHERE` of `UPDATE`/`DELETE` has an index.
+- [ ] The retry loop sits outside `@Transactional`, bounded and with backoff.
+
+## 5. Exercises
+
+### Exercise 1: Flash sale with negative stock
+
+1,000 requests buy a product with 1 left. The AI's code reads `stock`, and `if (stock > 0)` subtracts 1. More than 1 gets sold. Fix it.
+
+::::deep[Solution to Exercise 1]
+Push the condition into one atomic `UPDATE`:
 
 ```sql
 UPDATE product SET stock = stock - 1 WHERE id = :id AND stock >= 1;
+-- 1st call: 1 row; 2nd call: 0 rows = sold out
 ```
 
-Tested: the first purchase gets affected rows = 1, the second gets 0. In Java, `int updated = repo.decrementStock(id)`; if `updated == 0`, return "sold out". The `UPDATE` takes an X lock on the row, so requests serialize right on that row with no separate `SELECT ... FOR UPDATE`. Add `CHECK (stock >= 0)` as a last safety net. At very large scale one "hot" row becomes a bottleneck; only then do you need Redis `DECR` or splitting stock into several rows (buckets).
-
-The same conditional-update trick makes handlers idempotent. In the auto-cancel ride case study in [Redis: choosing data structures](/en/posts/redis-cau-truc-du-lieu-thuc-te), the cancel is `UPDATE ride SET status = 'CANCELLED' WHERE id = ? AND status = 'WAITING'`. A duplicate worker, or one racing a driver who just accepted, simply gets 0 rows.
+The `UPDATE` takes an X lock on the row, so requests queue up on their own; no separate `FOR UPDATE` needed. Add `CHECK (stock >= 0)` as a last safety net.
 ::::
 
-### Exercise 2: A job queue with many workers
+### Exercise 2: Pick one of two proposals
 
-**Task:** 5 instances process the `job` table and sometimes a job runs twice. Fix it.
+When A pays B and B pays A at the same time, the log shows error 1213. The AI proposes: (A) catch the error and rerun just the failed `UPDATE`; (B) lock both accounts in ascending id order and retry the whole transaction from outside. Pick one and explain.
 
-::::deep[Solution to exercise 2]
-Each worker claims jobs with `SELECT ... FOR UPDATE SKIP LOCKED` and switches them to `RUNNING` in the same transaction (section 3.2). It needs an index on `(status, run_at)`. Add `locked_until`/a heartbeat so jobs from a worker that died mid-run get picked up again, and make handlers **idempotent**, because "exactly once" doesn't exist once crashes are involved.
-::::
-
-### Exercise 3: Money transfers without deadlocks
-
-**Task:** an API transfers money between two accounts. When A pays B and B pays A at the same time, the logs occasionally show deadlock error 1213. Fix it so it doesn't deadlock and balances never go negative.
-
-::::deep[Solution to exercise 3]
-It deadlocks because request 1 locks A then waits for B, while request 2 locks B then waits for A. Always lock in **ascending id order**, whatever the direction:
+::::deep[Solution to Exercise 2]
+Pick **B**. (A) is wrong: the deadlock already rolled back the whole transaction, so rerunning one `UPDATE` runs it in a new autocommit transaction and leaves half-done data. Spring also marks the transaction rollback-only, so the final commit throws `UnexpectedRollbackException`.
 
 ```sql
-START TRANSACTION;
-SELECT id, balance FROM account WHERE id = LEAST(:from_id, :to_id)    FOR UPDATE;
-SELECT id, balance FROM account WHERE id = GREATEST(:from_id, :to_id) FOR UPDATE;
--- the application checks :from_id's balance >= :amount, otherwise ROLLBACK
-UPDATE account SET balance = balance - :amount WHERE id = :from_id;
-UPDATE account SET balance = balance + :amount WHERE id = :to_id;
-INSERT INTO transfer_log (from_id, to_id, amount) VALUES (:from_id, :to_id, :amount);
-COMMIT;
+SELECT id FROM account WHERE id = LEAST(:from_id, :to_id) FOR UPDATE;
+SELECT id FROM account WHERE id = GREATEST(:from_id, :to_id) FOR UPDATE;
+-- check the balance, then the two UPDATEs
 ```
 
-- Two opposite-direction requests now both ask for the smaller id's lock first, so one waits until the other finishes: no cycle.
-- Add `CHECK (balance >= 0)` as a safety net.
-- Keep the retry loop from section 3.6, since deadlocks can still come from elsewhere (gap locks, secondary indexes).
-- Reject `from_id = to_id` in the application. The client should send an idempotency key so a double click doesn't transfer twice.
+Two opposite transfers both ask for the smaller id first, so one waits until the other is completely done.
 ::::
 
-## Remember
+## Summary
 
-- [ ] Explain why MySQL REPEATABLE READ still loses updates while PostgreSQL RR raises an error.
-- [ ] List the four fixes for lost updates; know when to pick optimistic vs pessimistic.
-- [ ] Explain write skew and the two ways to turn it into a conflict on one row.
-- [ ] Know that an `UPDATE` without an index locks the whole table, and gap locks deadlock under RR.
-- [ ] Know why `FOR UPDATE` on a missing row deadlocks, and that a unique constraint replaces it.
-- [ ] Write a retry loop in the right place: outside the transaction, bounded, with backoff.
+- The isolation level only decides what you see of other people's work.
+- MySQL RR does not stop lost updates or write skew.
+- Fix lost updates with an atomic update, a condition in `WHERE`, `FOR UPDATE` or `version`.
+- "Create if missing" relies on a unique constraint.
+- Retry the whole transaction, from outside, bounded and with backoff.
+
+Further reading: [Locks in InnoDB](/en/posts/innodb-lock-va-data-locks).
 
 ## Useful phrases for interviews
 
