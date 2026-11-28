@@ -14,7 +14,7 @@ related: [file-descriptor-too-many-open-files, tomcat-threads-connections-limits
 
 ## 1. I/O là gì?
 
-Trao đổi dữ liệu giữa CPU/RAM với **thiết bị ngoài** (đĩa, card mạng). Đọc RAM không phải I/O. Thiết bị dùng **DMA** (truy cập bộ nhớ trực tiếp) để chép dữ liệu vào RAM mà không chiếm CPU.
+Trao đổi dữ liệu với **thiết bị ngoài** (đĩa, card mạng); đọc RAM không phải I/O. Thiết bị dùng **DMA** (truy cập bộ nhớ trực tiếp) chép dữ liệu vào RAM, không chiếm CPU.
 
 ## 2. Bốn mô hình khác nhau thế nào?
 
