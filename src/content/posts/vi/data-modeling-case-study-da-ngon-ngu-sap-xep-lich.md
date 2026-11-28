@@ -11,33 +11,25 @@ tags: [data-modeling, i18n-schema, fractional-indexing, availability-calendar, r
 
 > Cụm bài **Data modeling**: [1. Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template) · [2. Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view) · **3. Case study đa ngôn ngữ, sắp xếp, lịch và báo cáo**
 
-Sáu bài toán phỏng vấn senior áp dụng quy trình ở [bài 1](/posts/quy-trinh-data-modeling-va-table-template), mỗi bài theo nhịp **đề bài → phương án → lựa chọn → chỗ hỏng**. SQL đã chạy trên PostgreSQL 16 (vài chỗ MySQL 8.4); máy khác số khác nhưng tỉ lệ giữ nguyên. Nên đọc trước: [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3).
-
 :::summary
-- Bản dịch: chỉ hiển thị thì cột JSON, có quy trình dịch thì bảng dịch.
-- Kéo thả: số có khoảng trống + đánh số lại, hoặc khoá chuỗi; float không cứu được.
-- Homestay: mỗi ngày một dòng; đặt phòng là UPDATE có điều kiện, **kiểm tra số dòng**.
-- Lịch lặp: giờ địa phương + ID múi giờ IANA + RRULE, không cộng ngày vào UTC.
-- Tag: bảng N–N là nguồn sự thật; mảng + GIN đọc nhanh nhưng không FK.
-- Tổng click: bảng tổng hợp theo phút; HyperLogLog chỉ đếm giá trị **khác nhau**.
-- Bẫy số 1: trường JSON lọt vào `WHERE` là muốn thành cột.
-
-**Hình dung:** mỗi case study là một cái cân: một bên là truy vấn chạy nhiều nhất, bên kia là ràng buộc phải giữ.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
 flowchart LR
-  CS[Case study] --> T["Bản dịch: JSON hoặc bảng dịch"]
-  CS --> K["Kéo thả: khoảng trống / fractional"]
+  CS["Case study"] --> T["Bản dịch: JSON hoặc bảng dịch"]
+  CS --> K["Kéo thả: khoảng trống / khoá chuỗi"]
   CS --> H["Homestay: một dòng mỗi ngày"]
   CS --> R["Lịch lặp: local + IANA + RRULE"]
   CS --> TG["Tag: bảng N–N"]
   CS --> CL["Click: tổng hợp theo phút"]
-  J{"Trường JSON vào WHERE?"} -->|có| COL[Thành cột]
-  J -->|không| KJ[Giữ JSON]
 ```
+
+- Bản dịch: chỉ hiển thị thì cột JSON, có quy trình dịch thì bảng dịch.
+- Kéo thả: số có khoảng trống + đánh số lại, hoặc khoá chuỗi; số thực không cứu được.
+- Homestay: mỗi ngày một dòng; đặt phòng là UPDATE có điều kiện, **kiểm tra số dòng**.
+- Lịch lặp: giờ địa phương + ID múi giờ IANA + RRULE, không cộng ngày vào UTC.
+- Trường JSON lọt vào `WHERE` là dấu hiệu nó muốn thành cột.
+
+**Đọc tiếp nếu:** bạn sắp thiết kế bảng cho bản dịch, thứ tự kéo thả, lịch đặt chỗ, sự kiện lặp, tag hay dashboard đếm.
+:::
 
 ::::sheet
 ### Nội dung đa ngôn ngữ
@@ -104,177 +96,31 @@ Bảng N–N là **nguồn sự thật** cho tag; dashboard đọc **bảng tổ
 - Dùng HyperLogLog để tính tổng click: HLL đếm phần tử khác nhau.
 ::::
 
-## 1. Nội dung đa ngôn ngữ
+## 1. Vấn đề
 
-**Ý chính:** chỉ hiển thị thì cột JSON đủ; có quy trình dịch (duyệt, biết bản nào cũ) thì dùng bảng dịch.
+Lịch họp 9:00 thứ Hai giờ Berlin sinh bằng cách cộng 7 ngày vào UTC. Test ở Việt Nam xanh vì `Asia/Ho_Chi_Minh` không có giờ mùa hè. Từ 29/3/2027, đồng nghiệp ở Berlin thấy cuộc họp nhảy sang 10:00.
 
-**Đề bài.** Chức danh tuyển dụng nhiều ngôn ngữ: thêm ngôn ngữ không đổi schema, thiếu thì dùng ngôn ngữ dự phòng (fallback), tìm theo tên đã dịch. 200.000 dòng, 2–3 ngôn ngữ mỗi dòng, đọc nhiều hơn ghi.
+## 2. Ý chính
 
-Cột JSON `{"vi": ..., "en": ...}`: `CHECK (title ? 'en')` giữ bản dự phòng, ngôn ngữ cần tìm có expression index như `title->>'vi'`.
+Chọn mô hình làm rẻ **truy vấn chạy nhiều nhất** mà vẫn để database giữ được **ràng buộc phải giữ**.
 
-:::tradeoff[Cột JSON bản dịch hay bảng dịch riêng]{level=senior}
-Cột JSON: không JOIN, nhưng không biết bản dịch nào đã cũ. Bảng dịch: có ràng buộc và metadata từng bản, đổi lại JOIN và fallback dài hơn.
-:::
+| Bài toán | Truy vấn chính | Chọn | Bẫy |
+| --- | --- | --- | --- |
+| Bản dịch | đọc một ngôn ngữ, fallback | cột JSON `{"vi","en"}`; có quy trình dịch thì bảng dịch | JSON không biết bản dịch nào đã cũ |
+| Kéo thả | `ORDER BY position` | số có khoảng trống (1000, 2000), vị trí mới `(trên + dưới) / 2`; hết khe thì đánh số lại | `DOUBLE` chỉ thêm ~43 lần chia đôi rồi trùng |
+| Lịch homestay | "trống đủ 3 đêm từ 24/12" | mỗi (homestay, ngày) một dòng, partial index ngày trống | đặt nhiều đêm không kiểm số dòng: giữ phòng lẻ |
+| Sự kiện lặp | "sự kiện tuần này" | RRULE + giờ địa phương + IANA, sinh sẵn buổi thành `timestamptz` | cộng ngày vào UTC lệch khi qua DST |
+| Tag | tag của một bài | bảng N–N làm nguồn sự thật | mảng + GIN: đổi tên tag viết lại 60.000 dòng |
+| Tổng click | tổng 24 giờ, mở hàng trăm lần/phút | bảng tổng hợp theo phút (1,2 ms thay 200 ms) | HyperLogLog đếm số người khác nhau, không đếm tổng |
 
-::::deep[Bảng ba phương án, lab SQL, dung lượng index và cách làm trên MySQL]
-| Phương án | Thêm ngôn ngữ | Đọc một dòng | Tìm theo bản dịch | Ràng buộc |
-| --- | --- | --- | --- | --- |
-| A. Cột JSON `{"vi": ..., "en": ...}` | Không đổi schema | Không JOIN | Expression index hoặc GIN | Chỉ CHECK |
-| B. Bảng dịch `(entity_id, locale, value)` | Không đổi schema | JOIN, fallback cần `DISTINCT ON` | Một index `(locale, value)` | NOT NULL, FK, metadata |
-| C. Mỗi ngôn ngữ một cột | **Đổi schema** | Đơn giản nhất | Index thường | Đầy đủ |
+### 2.1 Khi nào dùng cột JSON?
 
-```sql
-CREATE TABLE job_title (
-  id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  code  text NOT NULL UNIQUE,
-  title jsonb NOT NULL CHECK (title ? 'en')   -- luôn có bản dự phòng
-);
-SELECT code, coalesce(title->>'ja', title->>'en') FROM job_title WHERE id IN (1, 3);
---  job-1 | Engineer 1        job-3 | エンジニア 3
-
-CREATE INDEX job_title_vi  ON job_title ((title->>'vi'));                 -- 6,2 MB
-CREATE INDEX job_title_gin ON job_title USING gin (title jsonb_path_ops); -- 25 MB
-```
-
-- `title->>'vi' = ...` dùng expression index, `title @> '{"vi": ...}'` dùng GIN, insert thiếu `en` bị CHECK chặn.
-- Phương án B trên cùng dữ liệu: 466.666 dòng, 60 MB (A kèm hai index: 68 MB). Fallback viết bằng `DISTINCT ON (j.id) ... ORDER BY j.id, (t.locale = 'ja') DESC`.
-- MySQL 8.4 index trường JSON bằng generated column `AS (title->>'$.vi') STORED` hoặc functional index `((CAST(title->>'$.en' AS CHAR(200)) COLLATE utf8mb4_bin))`. Lab cho thấy `WHERE title->>'$.en' = ...` viết trơn vẫn dùng được functional index.
-
-**Chọn thế nào:**
-
-- **Cột JSON**: thêm ngôn ngữ không đổi schema. Hợp khi ít trường, chủ yếu hiển thị, chỉ tìm ở một hai ngôn ngữ.
-- **Bảng dịch** `(entity_id, locale, field, value)`: đủ ràng buộc, metadata từng bản dịch (version nguồn, trạng thái duyệt), một index cho mọi ngôn ngữ. Hợp khi có quy trình dịch.
-- **Mỗi ngôn ngữ một cột**: chỉ khi tập ngôn ngữ nhỏ và cố định.
-- Full-text đa ngôn ngữ (tách từ, bỏ dấu) thì đẩy sang search engine.
-::::
-
-## 2. Thứ tự kéo thả trong to-do list
-
-**Ý chính:** đánh số có khoảng trống, mỗi lần kéo ghi một dòng; hết khe thì đánh số lại, không đổi sang số thực.
-
-**Đề bài.** Kéo thả sắp xếp 10–1.000 task; đọc rẻ (`ORDER BY` trên index), mỗi lần kéo ghi **một dòng**.
-
-Đánh số 1000, 1500, 2000, 3000; vị trí mới là `(trên + dưới) / 2`.
-
-| Phương án | Ghi mỗi lần kéo | Khi hết chỗ |
+| | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Số nguyên có khoảng trống | 1 dòng | Đánh số lại cả danh sách |
-| Khoá chuỗi (fractional indexing, kiểu LexoRank) | 1 dòng | Không hết, dài dần; collation `"C"` |
-| Linked list (`prev_id`) | 2–3 dòng | Đọc phải đệ quy |
+| Cột JSON | đọc cùng nhau, ít ràng buộc: bản dịch hiển thị, payload đối tác | tiền, trạng thái quy trình, tag có vòng đời |
+| Cột thường hoặc bảng riêng | cần FK, UNIQUE, cập nhật từng phần, lọc trong `WHERE` | thuộc tính mở rộng mỗi dòng mỗi khác |
 
-:::pitfall[Đổi vị trí sang số thực không giải quyết được việc hết chỗ khi sắp xếp]{level=senior}
-`FLOAT`/`DOUBLE` chỉ thêm ~43 lần chia đôi (giữa 1000 và 1001) rồi hai task trùng vị trí, không báo lỗi.
-:::
-
-:::pitfall[Khoá thứ tự dạng chuỗi phải so sánh theo collation "C"]{level=mid}
-Collation ngôn ngữ làm DB và app sắp khác nhau; khai báo `rank text COLLATE "C"` (PostgreSQL) hoặc `ascii_bin` (MySQL).
-:::
-
-::::deep[Đánh số lại trong một câu UPDATE, code Java khoá chuỗi và kết quả kiểm thử]
-**Vì sao float hết nhanh.** Lab Java: giữa 1000 và 1001 chỉ có 43 trung điểm `double`. Cách đúng khi hết khe: đánh số lại cả danh sách trong một transaction, hoặc khoá chuỗi kèm job cân bằng lại. Đánh số 1, 2, 3 thì chèn giữa phải dời mọi dòng phía sau, nên mới cần khoảng trống. Giữa 1000 và 2000 có 53 trung điểm, vì mỗi lần chia đôi tốn một trong 52 bit định trị. Thực tế float chỉ thêm khoảng 40–50 lần chia đôi.
-
-**Đánh số lại** là một câu `UPDATE ... FROM (SELECT id, row_number() OVER (ORDER BY pos) * 1000 ...)` sau khi `SELECT ... FOR UPDATE` cả danh sách. Ràng buộc `UNIQUE (list_id, pos)` khai báo `DEFERRABLE INITIALLY DEFERRED` để chịu được trùng tạm thời giữa câu lệnh (lab: 1000, 1001, 1250, 2000 thành 1000, 2000, 3000, 4000).
-
-**Khoá chuỗi** (fractional indexing): vị trí là chuỗi so sánh theo thứ tự từ điển, giữa hai chuỗi luôn có chuỗi thứ ba, giống chèn trang "12a" giữa trang 12 và 13 của cuốn sổ. Cài đặt Java 21 với chữ số base-36:
-
-```java
-static final String DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
-
-/** Khoá nằm giữa a và b; a == null là đầu danh sách, b == null là cuối. */
-static String between(String a, String b) {
-    if (a == null) a = "";
-    if (b != null && a.compareTo(b) >= 0) throw new IllegalArgumentException(a + " >= " + b);
-    StringBuilder out = new StringBuilder();
-    for (int i = 0; ; i++) {
-        int lo = i < a.length() ? DIGITS.indexOf(a.charAt(i)) : 0;
-        int hi = (b != null && i < b.length()) ? DIGITS.indexOf(b.charAt(i)) : DIGITS.length();
-        if (hi - lo > 1) return out.append(DIGITS.charAt((lo + hi) / 2)).toString();
-        out.append(DIGITS.charAt(lo));
-        if (hi > lo) b = null;   // đã nhỏ hơn tiền tố của b
-    }
-}
-// between(null, null) = "i", between("i", "r") = "m", between("i", "j") = "ii", between("z", null) = "zi"
-```
-
-- Chữ số cuối luôn là trung điểm của khoảng rộng ≥ 2 nên không bao giờ là `'0'`, nhờ vậy luôn chèn được trước mọi khoá.
-- 100.000 lần chèn ngẫu nhiên giữ đúng thứ tự, khoá dài nhất 8 ký tự.
-- 10.000 lần chèn **cùng một chỗ** đẩy khoá lên 2.001 ký tự. Vì vậy LexoRank thật vẫn có job cân bằng lại khi khoá dài quá ngưỡng.
-
-**Collation.** Fractional indexing dựa vào thứ tự byte (`'0' < '9' < 'a' < 'z'`), giống `String.compareTo` trong Java. Collation ngôn ngữ có luật riêng về hoa thường. Chỉ dùng chữ thường và số trong khoá. Danh sách nhỏ thì số nguyên + đánh số lại là đủ.
-::::
-
-## 3. Lịch trống của homestay
-
-**Ý chính:** mỗi (homestay, ngày) một dòng; đặt phòng là UPDATE có điều kiện `status = 'OPEN'`, số dòng phải bằng số đêm.
-
-**Đề bài.** Lịch theo ngày có trạng thái và giá (cuối tuần, lễ khác giá). Truy vấn: "homestay nào trống đủ 3 đêm từ 24/12" và "đặt 3 đêm này". 10.000 homestay, đặt trước tối đa một năm.
-
-Bảng `homestay_availability(homestay_id, stay_date, price, status, booking_id)`, khoá chính `(homestay_id, stay_date)`, `status` thuộc `OPEN | BOOKED | BLOCKED`, sinh sẵn 365 dòng.
-
-**Tìm phòng trống:** Parallel Seq Scan 139 ms; partial covering index chỉ chứa ngày trống: 5 ms. **Đặt phòng:**
-
-```sql
-UPDATE homestay_availability SET status = 'BOOKED', booking_id = 101
-WHERE homestay_id = 42 AND stay_date >= '2026-12-24' AND stay_date < '2026-12-27'
-  AND status = 'OPEN';    -- phải đúng 3 dòng, nếu không thì ROLLBACK
-```
-
-:::pitfall[Đặt nhiều đêm mà không kiểm tra số dòng cập nhật sẽ giữ phòng lẻ]{level=mid}
-Một đêm đã bị đặt thì câu lệnh vẫn thành công với ít dòng hơn, booking giữ 2 trên 3 đêm.
-:::
-
-::::deep[Lab homestay: job sinh lịch, index ngày trống, dung lượng và thí nghiệm ba session]
-```sql
--- job hằng ngày nối dài cửa sổ, chạy lại bao nhiêu lần cũng được
-INSERT INTO homestay_availability (homestay_id, stay_date, price)
-SELECT h.id, d::date, h.base_price
-FROM homestay h, generate_series(current_date, current_date + 365, interval '1 day') d
-ON CONFLICT (homestay_id, stay_date) DO NOTHING;
-
-CREATE INDEX ha_open_by_date ON homestay_availability (stay_date, homestay_id)
-  INCLUDE (price) WHERE status = 'OPEN';
-
-SELECT homestay_id, sum(price) AS total
-FROM homestay_availability
-WHERE stay_date >= '2026-12-24' AND stay_date < '2026-12-27' AND status = 'OPEN'
-GROUP BY homestay_id HAVING count(*) = 3 LIMIT 20;
--- Index Only Scan using ha_open_by_date, 5 ms
-```
-
-**Vì sao index riêng:** khoá chính bắt đầu bằng `homestay_id` nên không giúp tìm theo ngày. Sinh sẵn 365 dòng thì đổi giá một ngày chỉ chạm một dòng.
-
-**Dung lượng:** 10.000 × 365 = 3,65 triệu dòng, 367 MB; 100.000 homestay cỡ 3,6 GB, nên chuyển ngày đã qua sang bảng lịch sử.
-
-**Vì sao an toàn khi đồng thời:** transaction đến sau chờ khoá dòng rồi đánh giá lại điều kiện `status = 'OPEN'`. Lab viết câu đặt phòng trong khối `DO` với `GET DIAGNOSTICS n = ROW_COUNT`, khác 3 thì `RAISE EXCEPTION`.
-
-- Session 1 đặt 24–26/12, ngủ 2 giây rồi commit.
-- Session 2 đặt cùng ba đêm, chờ khoá dòng, rồi đánh giá lại `status = 'OPEN'` trên phiên bản mới và cập nhật **0 dòng**.
-- Session 3 đặt 26–28/12 (trùng một đêm) cập nhật 2 dòng, thấy `2 <> 3` và rollback; đêm 27, 28 vẫn `OPEN`.
-
-Trong Java: so giá trị trả về của `executeUpdate` với số đêm, sai thì ném exception để `@Transactional` rollback.
-
-**Từng ngày hay khoảng ngày:**
-
-- **Mỗi ngày một dòng**: sửa giá từng ngày dễ, chặn đặt trùng bằng UPDATE có điều kiện. Tốn dòng, cần job nối cửa sổ và dọn ngày cũ; đặt 30 đêm là khoá 30 dòng.
-- **Booking lưu `daterange`** + `EXCLUDE USING gist (homestay_id WITH =, stay WITH &&)` trên PostgreSQL: database tự chặn hai booking giao nhau, không sinh trước gì; giá đặc biệt lưu thưa thành khoảng ghi đè. Đổi lại "ngày nào trống" phải tính từ các khoảng, và MySQL không có tính năng này.
-- Chọn mỗi ngày một dòng khi giá, trạng thái đổi theo ngày và cần hiện lịch tháng; chọn khoảng khi chủ yếu chặn trùng (phòng họp, xe thuê).
-::::
-
-## 4. Lịch hẹn lặp lại
-
-**Ý chính:** lưu quy tắc lặp theo giờ địa phương + ID múi giờ IANA, sinh sẵn các buổi thành dòng `timestamptz` để range scan theo tuần.
-
-**Đề bài.** Sự kiện lặp hằng ngày, hằng tuần, có thể vô hạn; màn hình chính "sự kiện của tôi tuần này"; người dùng ở nhiều múi giờ.
-
-Chỉ sinh sẵn bảng `time_slots` (giờ địa phương, múi giờ) thì còn thiếu:
-
-| Thiếu | Để làm gì |
-| --- | --- |
-| RRULE của iCalendar (`'FREQ=WEEKLY;BYDAY=MO'`) | Sinh tiếp khi hết cửa sổ |
-| Ngoại lệ | Buổi bị dời, huỷ |
-| Giờ mùa hè (DST) | Offset đổi hai lần mỗi năm |
-
-**Bẫy DST.** Họp 9:00 thứ Hai giờ Berlin từ 15/3/2027; ngày 28/3/2027 Berlin chuyển sang giờ mùa hè.
+## 3. Trong SQL
 
 ```sql
 -- Sai: cộng 7 ngày vào thời điểm UTC
@@ -286,200 +132,87 @@ FROM generate_series(timestamptz '2027-03-15 08:00+00', timestamptz '2027-04-05 
 SELECT l AT TIME ZONE 'Europe/Berlin'
 FROM generate_series(timestamp '2027-03-15 09:00', timestamp '2027-04-05 09:00', interval '7 days') l;
 -- 08:00Z, 08:00Z, 07:00Z, 07:00Z   ← luôn 09:00 ở Berlin
+
+-- Homestay: đặt 3 đêm, phải đúng 3 dòng, không thì ROLLBACK
+UPDATE homestay_availability SET status = 'BOOKED', booking_id = 101
+WHERE homestay_id = 42 AND stay_date >= '2026-12-24' AND stay_date < '2026-12-27'
+  AND status = 'OPEN';
 ```
 
-:::pitfall[Sinh sự kiện lặp bằng cách cộng 7 ngày vào thời điểm UTC làm lệch giờ khi qua DST]{level=senior}
-Lưu `timestamp` không offset + **ID múi giờ IANA** (không lưu `+07:00`), sinh theo giờ địa phương rồi mới `AT TIME ZONE tz`. `Asia/Ho_Chi_Minh` không DST (luôn 02:00Z) nên test ở Việt Nam luôn xanh.
-:::
+Lưu `timestamp` không offset cộng ID múi giờ IANA (không lưu `+07:00`).
 
-::::deep[Schema chuỗi sự kiện, giờ không tồn tại, ngoại lệ và truy vấn theo tuần có hai cận]
-Lịch lặp định nghĩa theo giờ địa phương ("9 giờ thứ Hai ở Berlin"), nên cộng `interval '7 days'` vào `timestamptz` UTC làm buổi họp lệch sang 10:00 sau ngày chuyển giờ. Nền tảng ở [Ngày giờ trong backend](/posts/datetime-timezone-cho-backend).
-
-Bảng `recurring_event` giữ định nghĩa chuỗi: `tz` (ID IANA như `'Europe/Berlin'`), `first_local_start timestamp` (giờ địa phương, không offset), `duration`, `rrule` và `materialized_until`. Các buổi đã sinh nằm ở:
-
-```sql
-CREATE TABLE event_occurrence (
-  event_id bigint NOT NULL REFERENCES recurring_event(id),
-  original_local_start timestamp NOT NULL,  -- định danh buổi trong chuỗi
-  start_at timestamptz NOT NULL,
-  end_at   timestamptz NOT NULL,
-  owner_id bigint NOT NULL,
-  status text NOT NULL DEFAULT 'ACTIVE',    -- ACTIVE | CANCELLED
-  is_exception boolean NOT NULL DEFAULT false,
-  PRIMARY KEY (event_id, original_local_start)
-);
-CREATE INDEX occ_owner_time ON event_occurrence (owner_id, start_at);
-```
-
-**Giờ không tồn tại.** 02:30 ngày 28/3 không có ở Berlin; PostgreSQL đổi thành 01:30Z (03:30 giờ mùa hè).
-
-**Ngoại lệ.** Dời buổi 5/4 sang thứ Ba 14:00 là sửa `start_at`, giữ `original_local_start`, bật `is_exception`; huỷ buổi 12/4 là `status = 'CANCELLED'`. Job sinh tiếp (cửa sổ 6–12 tháng, ghi `materialized_until`) dùng `ON CONFLICT ... DO NOTHING` nên không ghi đè ngoại lệ. Sửa "buổi này và các buổi sau" là tách chuỗi thành hai.
-
-**Truy vấn theo tuần** (tuần theo múi giờ người xem):
-
-```sql
-SELECT * FROM event_occurrence
-WHERE owner_id = 7 AND status = 'ACTIVE'
-  AND start_at <  timestamp '2027-04-12 00:00' AT TIME ZONE 'Asia/Ho_Chi_Minh'
-  AND end_at   >  timestamp '2027-04-05 00:00' AT TIME ZONE 'Asia/Ho_Chi_Minh'
-  AND start_at >= timestamp '2027-04-05 00:00' AT TIME ZONE 'Asia/Ho_Chi_Minh' - interval '1 day';
-```
-
-Chỉ với điều kiện giao khoảng, `Index Cond` chỉ có `start_at <` nên quét lại mọi buổi trong quá khứ. Dòng cuối thêm cận dưới "đầu tuần trừ độ dài tối đa của sự kiện" để range scan có hai đầu.
+::::deep[Khoá chuỗi, ngoại lệ lịch lặp và bảng tổng hợp]
+- **Khoá chuỗi** (fractional indexing, kiểu LexoRank): sinh chuỗi nằm giữa hai chuỗi, không bao giờ hết khe, chỉ dài dần. Cột phải so theo collation `"C"` (PostgreSQL) hoặc `ascii_bin` (MySQL), không thì DB và app sắp khác nhau.
+- **Sự kiện lặp** cần thêm bảng ngoại lệ (buổi bị dời, huỷ) và job sinh tiếp khi hết cửa sổ. Giờ không tồn tại (02:30 ngày chuyển giờ) phải có quy tắc: dời sang giờ hợp lệ kế tiếp.
+- **Bảng tổng hợp theo phút**: job mỗi phút tính lại 5 phút gần nhất bằng upsert, nên idempotent và bắt được click đến muộn.
+- **Tag**: muốn đọc nhanh thì thêm cột mảng làm bản phi chuẩn hoá, cập nhật từ bảng N–N.
 ::::
 
-## 5. Gắn tag
+## 4. Làm việc với AI
 
-**Ý chính:** bảng N–N `post_tag` là nguồn sự thật (FK, đổi tên rẻ); cột mảng `tags` + GIN chỉ thắng khi tag gần như bất biến.
+**Giao cho AI:** DDL từ đề bài, dữ liệu mẫu cỡ thật (300.000 dòng), `EXPLAIN ANALYZE` so hai phương án, test qua ngày chuyển giờ.
 
-**Đề bài.** Truy vấn (1) tag của một bài chạy nhiều hơn hẳn (2) bài có một tag. 300.000 bài, 2.000 tag, 4 tag mỗi bài, một tag phổ biến (20% số bài).
+**Tự kiểm trong code AI viết:**
 
-So bảng N–N với cột `tags text[]` + GIN (inverted index) trên PostgreSQL:
+- [ ] Ràng buộc quan trọng nằm ở database (khoá chính, UNIQUE, exclusion), không chỉ trong code.
+- [ ] Đặt nhiều dòng một lần có so số dòng cập nhật.
+- [ ] Giờ lặp lưu theo giờ địa phương + IANA; có test với múi giờ có DST.
+- [ ] Trường JSON không xuất hiện trong `WHERE` mà thiếu index.
 
-| Lab | Mảng + GIN | N–N |
-| --- | --- | --- |
-| Đọc tag của một bài | 0,01 ms | 0,07 ms |
-| Đổi tên tag phổ biến | 297 ms (viết lại 60.472 dòng) | 2 ms (sửa một dòng) |
+## 5. Bài tập
 
-:::tradeoff[Bảng N–N hay cột mảng với GIN cho tag]{level=senior}
-Tag có vòng đời (đổi tên, gộp, kiểm duyệt) thì N–N là nguồn sự thật, mảng chỉ là bản phi chuẩn hoá để đọc nhanh.
-:::
+### Bài 1: Duyệt cột vị trí kéo thả
 
-::::deep[Bảng đo N–N và mảng + GIN trên 300.000 bài]
-| Truy vấn | N–N (`post_tag` + `tag`) | Mảng `tags` + GIN |
-| --- | --- | --- |
-| Tag của bài 4242 | Index Only Scan + Nested Loop, 0,07 ms | Đọc một dòng theo PK, 0,01 ms |
-| 20 bài mới nhất có tag hiếm (626 bài) | 1,3 ms | 1,1 ms |
-| Đếm bài có cả hai tag | JOIN hai lần hoặc `HAVING` | `tags @> ARRAY['tag1','tag777']`, Bitmap Index Scan, 0,3 ms |
-| Đổi tên tag phổ biến (60.472 bài) | Sửa 1 dòng `tag`, 2 ms | Viết lại 60.472 dòng `post`, 297 ms |
-| Dung lượng | `post_tag` 146 MB | GIN 4,3 MB (+ mảng trong `post`) |
+AI thiết kế `task(id, list_id, position DOUBLE PRECISION)`, mô tả "luôn chia đôi được, không bao giờ phải đánh số lại". Đúng không? Đề xuất thay thế cho Kanban nhiều cột, an toàn khi hai người kéo cùng lúc.
 
-Với tag hiếm có `ORDER BY created_at DESC LIMIT 20`, planner bỏ qua GIN: đi lùi trên index `created_at` rồi lọc mảng (bỏ 8.660 dòng).
+::::deep[Lời giải Bài 1]
+Sai: giữa 1000 và 1001, `double` chỉ chia đôi được khoảng 43 lần rồi hai task trùng vị trí, không báo lỗi.
 
-- **Bảng N–N** `post_tag(post_id, tag_id)`: có FK, đổi tên tag sửa một dòng, đếm bài mỗi tag bằng index `(tag_id, post_id)`, chạy mọi database. Đổi lại cần JOIN, bảng phụ lớn.
-- **Cột mảng + GIN** (PostgreSQL): đọc tag là đọc một dòng, lọc nhiều tag bằng `@>`/`&&`, index nhỏ. Đổi lại không có FK (tag gõ sai vẫn vào), đổi tên tag viết lại mọi bài chứa nó, GIN làm ghi chậm.
-- GIN (từ mỗi giá trị trỏ ngược về các dòng chứa nó) chỉ phát huy khi lọc theo nhiều tag.
-- Ưu tiên "(1) nhiều hơn (2)" hợp với mảng **nếu** tag gần như bất biến hoặc lưu `tag_id int[]` thay vì tên.
-::::
-
-## 6. Báo cáo: tổng số click trong ngày
-
-**Ý chính:** đọc bảng tổng hợp theo phút thay vì `count(*)`; trễ tới một phút, đọc ~1 ms.
-
-**Đề bài.** Dashboard tổng click 24 giờ qua, mở hàng trăm lần mỗi phút. 2 triệu click mỗi ngày, bảng giữ 3 ngày (6 triệu dòng).
-
-Lab: `count(*)` 180–270 ms và tăng dần; cộng 1.440 dòng tổng hợp 1,2 ms. Job phải idempotent: mỗi phút tính lại 5 phút gần nhất, bắt cả click đến muộn.
-
-:::pitfall[HyperLogLog đếm số phần tử khác nhau, không đếm tổng click]{level=mid}
-HLL **đếm số giá trị khác nhau** (bao nhiêu người click) với vài KB, sai số khoảng 1%. Tổng click cộng chính xác theo phút đã rẻ.
-:::
-
-::::deep[Bảng so sánh năm cách, SQL bảng tổng hợp theo phút và materialized view]
-| Cách | Lab | Độ chính xác | Độ trễ dữ liệu |
-| --- | --- | --- | --- |
-| `count(*)` theo khoảng có index | 180–270 ms, tăng theo lượng click | Chính xác | Không trễ |
-| Bảng tổng hợp theo phút (upsert, cron) | Cộng 1.440 dòng: 1,2 ms | Chính xác tới phút đã chốt | Tới 1 phút |
-| Materialized view theo giờ | Refresh 351 ms, đọc 0,2 ms | Tới lần refresh | Theo lịch refresh |
-| Stream processing (Kafka Streams, Flink) | Không chạy | Tuỳ semantics | Vài giây |
-| Ước lượng từ statistics | Gần như miễn phí | Tuỳ độ mới của statistics | Tới lần `ANALYZE` sau |
-
-```sql
-CREATE TABLE click_per_minute (minute timestamptz PRIMARY KEY, clicks bigint NOT NULL);
-
--- job mỗi phút, idempotent: tổng hợp lại 5 phút gần nhất để bắt click đến muộn
-INSERT INTO click_per_minute
-SELECT date_trunc('minute', clicked_at), count(*) FROM click
-WHERE clicked_at >= :current_minute - interval '5 minutes' AND clicked_at < :current_minute
-GROUP BY 1
-ON CONFLICT (minute) DO UPDATE SET clicks = EXCLUDED.clicks;
-
-SELECT sum(clicks) FROM click_per_minute WHERE minute >= now() - interval '24 hours';
-```
-
-`REFRESH MATERIALIZED VIEW CONCURRENTLY` (không chặn người đọc) cần unique index; MySQL không có materialized view.
-
-**Đếm khác nhau mới đắt:** hay gặp cách xếp HyperLogLog vào nhóm ước lượng cho bài tổng click, nhưng HLL giải bài khác. Lab `count(DISTINCT user_id)` trên 2 triệu click mất 384 ms và không cộng dồn được giữa các phút; sketch HLL (Redis `PFADD`/`PFCOUNT`, extension `hll`) thì gộp được.
-
-:::til[Planner đã biết gần đúng số dòng, miễn phí]{level=mid}
-`SELECT reltuples FROM pg_class WHERE relname = 'click'` trả 6.000.048 cho bảng 6 triệu dòng; `EXPLAIN` câu lọc 24 giờ ước lượng `rows=1998926` so với thực tế 2.000.000 (sai 0,05%). Điều kiện: statistics phải mới (trước khi `ANALYZE`, planner đoán 30.000 dòng). `TABLE_ROWS` của InnoDB sai số lớn hơn nhiều.
-:::
-::::
-
-## Tổng kết: "tận dụng JSON" nên hiểu thế nào
-
-**Ý chính:** JSON cho dữ liệu đọc cùng nhau, ít ràng buộc; cần ràng buộc, JOIN, đổi tên thì thành cột hoặc bảng.
-
-| | Ví dụ |
-| --- | --- |
-| **Hợp với JSON** | Bản dịch hiển thị, thuộc tính mở rộng, payload đối tác |
-| **Không hợp** | Tag có vòng đời, tiền, trạng thái quy trình (cần cập nhật từng phần, ràng buộc) |
-
-Trường JSON lọt vào `WHERE` cần expression index hoặc generated column: hỏi vì sao nó chưa là cột.
-
-::::deep[Ba ý hay được chốt]
-Ba ý hay được chốt: tận dụng JSON; chuẩn hoá *và* phi chuẩn hoá; sinh sẵn khung thời gian khi cần truy vấn theo thời điểm. Hai ý sau đứng vững, ý đầu nên thu hẹp như bảng trên.
-::::
-
-## Bài tập
-
-### Bài 1: Kéo thả trong Kanban nhiều cột
-
-**Đề.** Thẻ nằm trong các cột (To do, Doing, Done), kéo trong cùng cột hoặc sang cột khác, an toàn khi hai người kéo cùng lúc.
-
-::::deep[Lời giải bài 1: rank chuỗi, version và unique constraint]
 ```sql
 CREATE TABLE card (
-  id bigint PRIMARY KEY,
+  id        bigint PRIMARY KEY,
   column_id bigint NOT NULL,
-  rank text COLLATE "C" NOT NULL,
-  version int NOT NULL DEFAULT 0,
+  rank      text COLLATE "C" NOT NULL,
+  version   int NOT NULL DEFAULT 0,
   UNIQUE (column_id, rank)
 );
--- thẻ 9 sang cột 3, giữa hai thẻ rank 'i' và 'r', client đã thấy version 5
 UPDATE card SET column_id = 3, rank = :newRank, version = version + 1
-WHERE id = 9 AND version = 5;      -- 0 dòng: thẻ đã bị người khác di chuyển
+WHERE id = 9 AND version = 5;            -- 0 dòng: người khác vừa kéo, tải lại
 ```
 
-- Server tự tính `newRank = between("i", "r")` từ hai thẻ hàng xóm, không tin rank client gửi.
-- `version` chặn hai người kéo cùng một thẻ.
-- `UNIQUE (column_id, rank)` chặn hai thẻ rơi vào cùng khe (tính lại, thử lại một lần).
-- Job nền cân bằng lại cột có rank dài quá 20 ký tự.
+`UNIQUE (column_id, rank)` chặn hai thẻ trùng vị trí khi hai người cùng thả vào một khe.
 ::::
 
-### Bài 2: Đặt phòng họp không trùng giờ
+### Bài 2: Chọn mô hình đặt phòng họp
 
-**Đề.** Đặt phòng họp theo khoảng giờ bất kỳ, không trùng với booking khác của cùng phòng, booking đã huỷ không tính.
+Phòng họp đặt theo khoảng giờ bất kỳ (9:15–10:40), không được trùng booking khác của cùng phòng, booking đã huỷ không tính. AI đề xuất dùng lại mô hình "mỗi ngày một dòng" của homestay. Chọn mô hình, nêu lý do.
 
-::::deep[Lời giải bài 2: tstzrange và exclusion constraint]
-Không có giá theo ngày, chỉ cần chặn giao nhau, nên dùng khoảng và exclusion constraint:
+::::deep[Lời giải Bài 2]
+Không dùng mỗi ngày một dòng: không có giá theo ngày, và khoảng giờ không chia đều. Dùng khoảng thời gian và exclusion constraint:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 CREATE TABLE room_booking (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  id      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   room_id bigint NOT NULL,
-  during tstzrange NOT NULL,
-  status text NOT NULL DEFAULT 'ACTIVE',
-  EXCLUDE USING gist (room_id WITH =, during WITH &&) WHERE (status = 'ACTIVE')
+  during  tstzrange NOT NULL,
+  status  text NOT NULL,
+  EXCLUDE USING gist (room_id WITH =, during WITH &&) WHERE (status <> 'CANCELLED')
 );
-INSERT INTO room_booking (room_id, during) VALUES (1, '[2027-01-05 09:00+07, 2027-01-05 10:00+07)');
-INSERT INTO room_booking (room_id, during) VALUES (1, '[2027-01-05 09:30+07, 2027-01-05 11:00+07)');
--- ERROR 23P01: conflicting key value violates exclusion constraint
 ```
 
-- Lab: booking 10:00–11:00 nối tiếp ngay được nhờ khoảng nửa mở `[)`; booking trùng giờ nhưng `CANCELLED` cũng vào được.
-- Ứng dụng bắt mã `23P01` và trả 409 Conflict.
-- Trên MySQL: khoá dòng `room` bằng `SELECT ... FOR UPDATE`, kiểm tra giao nhau rồi insert.
+Database chặn mọi cặp booking giao nhau, kể cả khi hai request chèn cùng lúc. MySQL không có exclusion constraint: khoá theo phòng (`SELECT ... FOR UPDATE` trên dòng `room`) rồi kiểm giao nhau.
 ::::
 
-## Ghi nhớ
+## Tóm tắt
 
-- [ ] Chọn được cột JSON hay bảng dịch, luôn có ngôn ngữ dự phòng.
-- [ ] Vì sao float không cứu được thứ tự kéo thả, và hai cách thay.
-- [ ] Đặt nhiều đêm bằng một UPDATE, kiểm tra số dòng.
-- [ ] Sinh sự kiện lặp theo giờ địa phương + ID IANA.
-- [ ] Tag: N–N là nguồn sự thật, mảng chỉ để đọc nhanh.
-- [ ] Tổng click (cộng dồn) khác đếm người dùng khác nhau (HyperLogLog).
+- Chọn mô hình theo truy vấn chạy nhiều nhất và ràng buộc phải giữ.
+- Kéo thả: số có khoảng trống hoặc khoá chuỗi; không dùng số thực.
+- Đặt nhiều đêm: UPDATE có điều kiện và kiểm số dòng.
+- Lịch lặp: giờ địa phương + IANA, test qua ngày chuyển giờ.
+- JSON cho dữ liệu đọc cùng nhau; lọt vào `WHERE` thì thành cột.
+
+Đọc thêm: [Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view).
 
 ## Từ vựng tiếng Anh
 
