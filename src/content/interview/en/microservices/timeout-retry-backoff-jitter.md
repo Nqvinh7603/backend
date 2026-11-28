@@ -10,35 +10,55 @@ related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-c
 
 ## Short answer
 
-Without a timeout, a hanging dependency holds a thread forever; thread pools are finite (Tomcat defaults to 200), so within minutes even unrelated APIs die. Retry only transient errors (timeouts, connection errors, 429, 502, 503, 504), never request errors (400, 401, 403, 404, 422). Retries use capped exponential backoff with jitter so clients don't all hammer back at the same moment.
+**Without a timeout**, a hung dependency holds threads forever; pools are finite (**Tomcat defaults to 200**), so minutes later even unrelated APIs die. Retry only **transient errors** (timeouts, connection errors, 429, 502, 503, 504), **never request errors** (400, 401, 403, 404, 422). Use **exponential backoff with a cap and jitter** so clients don't all hit back at once.
 
-## Deep dive
+## 1. How do you set timeouts?
 
-### Timeouts
+- **Short connect timeout** (1–2 seconds): if you can't connect, you usually never will.
+- **Read timeout** from the other side's p99 plus a margin, not the 30–60-second default.
+- **An overall deadline** across retries, so users don't wait 3 × the timeout.
 
-- Short connect timeout (1–2 seconds): if you can't connect quickly you usually won't.
-- Read timeout based on the dependency's p99 plus margin, not the 30–60 second default.
-- An overall deadline covering all retries, so users don't wait 3 × timeout.
+## 2. Which errors do you retry?
 
-### Retries
+| Retry | Don't retry |
+|---|---|
+| Timeouts, connection errors | 400, 401, 403, 404, 422 |
+| 429 (honour `Retry-After`) | Validation, business errors |
+| 502, 503, 504 | Non-idempotent writes |
 
-A request error resent unchanged is still an error. Honour `Retry-After` when present. Retry writes only when they are definitely idempotent (usually via an idempotency key).
+A request error resent unchanged is still wrong. Writes are retried only when **definitely idempotent** (usually via an idempotency key).
 
-### Backoff and jitter
+## 3. Backoff and jitter
 
 ```java
 long cap = 10_000, base = 100;
-long exp = Math.min(cap, base * (1L << attempt));
-long sleep = ThreadLocalRandom.current().nextLong(exp + 1); // full jitter
+long exp = Math.min(cap, base * (1L << attempt));            // 100, 200, 400… up to 10 s
+long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..exp
 ```
 
-Backoff (100 ms, 200, 400…) gives the other side time to recover. Without jitter, thousands of clients that failed together retry together, producing synchronised waves (thundering herd) against an already weak service. Full jitter (random between 0 and the cap) spreads load best.
+- **Backoff** gives the other side time to recover.
+- Without **jitter**, thousands of clients that failed together retry together (**thundering herd**).
+- **Full jitter** (random from 0 to the max) spreads load most evenly.
 
-Retrying at several layers multiplies load: 3 layers × 3 attempts = 27 calls for one request. Retry at one layer only, closest to the failure, and cap it with a retry budget (e.g. at most 10% of traffic may be retries).
+## 4. How many layers should retry?
 
-## Tips & follow-ups
+- Multiple layers **multiply load**: 3 layers × 3 attempts = **27 calls** for one request.
+- Retry at **one layer**, closest to the failure.
+- Cap it with a **retry budget**: e.g. at most 10% of traffic can be retries.
 
-- Follow-up: "What timeout is reasonable?" → measure the dependency's p99/p99.9, set the timeout above it, revisit when SLAs change.
-- In Spring: configure timeouts on the HTTP client behind `RestClient`/`WebClient` (JDK HttpClient, Reactor Netty), retries with Resilience4j `Retry`.
-- Senior angle: a connect timeout is safer to retry than a read timeout, because after a read timeout the other side may already have done the work.
-- **Common misconception:** more retries make the system more robust. When a dependency is overloaded, unbounded retries are exactly what knocks it over.
+## Summary
+
+- Always set timeouts: short connect, read from p99, overall deadline.
+- Retry only transient errors; writes only when idempotent.
+- Exponential backoff + full jitter.
+- One retry layer, with a retry budget.
+
+## Follow-up questions
+
+- **What timeout is reasonable?** Measure the dependency's p99/p99.9, set it above that, revisit when SLAs change.
+- **Is a connect or read timeout safer to retry?** Connect: after a read timeout the other side may have finished processing.
+- **Trap:** "More retries make the system more resilient." When a dependency is overloaded, unbounded retries are what finish it off.
+
+::::deep[Configuring it in Spring]
+`RestClient`/`WebClient` don't come with sensible timeouts: configure the underlying HTTP client (JDK `HttpClient` via `JdkClientHttpRequestFactory`, Reactor Netty for `WebClient`), both connect and read/response timeouts. For retries, Resilience4j `Retry` with `IntervalFunction.ofExponentialRandomBackoff(...)` gives backoff + jitter, and `retryOnException` limits it to transient errors.
+::::

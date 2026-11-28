@@ -10,36 +10,52 @@ related: [saga-isolation-semantic-lock-tcc, kafka-dual-write-outbox, two-phase-c
 
 ## Short answer
 
-A saga splits a cross-service transaction into a sequence of local transactions; when a step fails, compensations run for the steps already done. Choreography: services react to each other's events, good for a few linear steps. Orchestration: an orchestrator (often a workflow engine like Temporal or Camunda) commands each step, good for many steps, branches, timeouts and audit needs. Compensation isn't rollback: it's a new business transaction that reverses the effect, and others may already have seen the intermediate state.
+A **saga** splits a cross-service transaction into **a chain of local transactions**; if a step fails, **compensations** run for the steps already done. **Choreography**: services react to each other's events, fine for a few linear steps. **Orchestration**: an orchestrator (usually a workflow engine like Temporal or Camunda) commands each step, fine for many steps with branches, timeouts and audit needs. Compensation **is not rollback**.
 
-## Deep dive
-
-### Comparison
+## 1. How do they compare?
 
 | | Choreography | Orchestration |
 |---|---|---|
 | Overall flow | Scattered, hard to see | In one place |
-| Coupling | Services know each other's events | Services only know the orchestrator |
-| Debugging, audit | Hard, needs good tracing | Easy, per-step history |
-| Risks | Event cycles, "who compensates?" | Orchestrator becomes a bottleneck, logic piles up |
+| Coupling | Services know each other's events | Services know only the orchestrator |
+| Debugging, audit | Hard, needs good tracing | Easy, with per-step history |
+| Risk | Event loops, "who compensates?" | Orchestrator becomes a bottleneck, logic piles up |
 
-A very complex flow can be a sign the service boundaries are wrong.
+An overly complex flow may signal **wrong service boundaries**.
 
-### Compensation
+## 2. How is compensation different from rollback?
 
-Rollback erases a change inside one DB as if it never happened. A compensation (`RefundPayment` for `ChargePayment`) is a new step: it can fail, so it must be retryable and idempotent; some things can't be compensated (an email sent, goods delivered).
+- **Rollback**: erases as if it never happened, within one DB.
+- **Compensation** (`RefundPayment` for `ChargePayment`): a **new business transaction** reversing the effect.
+- It can fail → it must be **retryable and idempotent**.
+- Some things **can't be compensated**: emails sent, goods delivered; others may already have seen the intermediate state.
 
-### Pivot transaction
+## 3. What is a pivot transaction?
 
-The go/no-go step: once it succeeds, the saga must run to completion. Steps before the pivot must be **compensatable**; steps after it must be **retryable** until they succeed. Design consequences: make the most failure-prone step (payment) the pivot; push irreversible steps (partner calls, emails) and value-adding steps (awarding points) after it.
+The go/no-go step: once it succeeds, the saga must run to the end.
+
+- **Before the pivot**: every step must be **compensable**.
+- **After the pivot**: every step must be **retryable** until it succeeds.
 
 ```text
-ReserveSeat (comp: Release) -> ChargePayment [pivot] -> IssueTicket (retry) -> SendEmail (retry)
+ReserveSeat (comp: Release) → ChargePayment [pivot] → IssueTicket (retry) → SendEmail (retry)
 ```
 
-## Tips & follow-ups
+Make the failure-prone step (payment) the pivot; push irreversible steps (partner calls, email) and value-adding steps (awarding points) after it.
 
-- Follow-up: "Sagas lack isolation; how do you prevent lost updates?" → semantic locks, commutative updates, versions.
-- Each step sends its command/event via an outbox so nothing is lost; each step is idempotent because it will be redelivered.
-- Senior angle: persist saga state durably (a saga table or the engine) to resume after an orchestrator restart; add timeouts for steps waiting on externals.
-- **Common misconception:** a saga gives ACID like 2PC. A saga gives ACD without isolation; intermediate state is always visible.
+## Summary
+
+- Saga = local transactions + compensations.
+- Choreography for short flows; orchestration for long, branching, auditable ones.
+- Compensation is a new business step and must be idempotent.
+- Compensable before the pivot, retryable after it.
+
+## Follow-up questions
+
+- **Sagas lack isolation; how do you prevent lost updates?** Semantic locks, commutative updates, versions.
+- **Not losing messages between steps?** Each step sends commands/events via an **outbox**; each step is idempotent because messages will be resent.
+- **Trap:** "Sagas give ACID like 2PC." Sagas give only ACD, no isolation; intermediate state is always visible.
+
+::::deep[Persisting saga state]
+The orchestrator can restart midway. Saga state (current step, each step's result, deadlines) must live in **a saga table or the workflow engine**, not just in memory, so it resumes at the right place after a restart. Steps that wait on the outside world (an IPN, a partner) need an explicit **timeout** that leads to compensation or hands off to a human.
+::::

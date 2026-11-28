@@ -10,29 +10,51 @@ related: [payment-ipn-vs-return-url, distributed-scheduled-jobs-quartz-shedlock,
 
 ## Short answer
 
-Reconciliation compares your data (payments, ledger) with the gateway's (statements, settlements) to find mismatches; you need it because IPNs can be lost, late, or mishandled by buggy code. Design it in two rhythms: a near-real-time job that queries stuck transactions, and a daily statement comparison, followed by settlement reconciliation. A late successful IPN is still recorded because the money is real; try to hold an alternative, otherwise refund automatically, and design so this case is rare.
+**Reconciliation** compares your data (payments, ledger) with the gateway's (statements, settlements) to find mismatches; you need it because **IPNs can be lost, arrive late, or your code has bugs**. Design **two rhythms**: a near-real-time job that queries stuck transactions, and a daily statement comparison; then reconcile **settlement**. A successful IPN that arrives late is **still recorded** because the money is real; try to hold another seat, and if that fails, **refund automatically**.
 
-## Deep dive
+## 1. What are the three layers?
 
-### Three layers
+1. **Near real time**: a job takes a batch of overdue PENDING payments with `FOR UPDATE SKIP LOCKED`, updates `last_queried_at` and **commits before any network call**; calls the query API through a rate limiter; results go through **the same idempotent apply function** as IPNs.
+2. **Daily**: load the statement, FULL JOIN with successful payments by **Vietnam local date** (watch time zones); classify: matched, missing on our side, missing on theirs, amount mismatch, unknown transaction; each class has a process.
+3. **Settlement** (T+1, after fees and refunds): double-entry postings.
 
-1. **Near real time**: a job takes a batch of overdue PENDING payments with `FOR UPDATE SKIP LOCKED`, updates `last_queried_at` and commits before any network call; it calls the query API through a rate limiter; results go through the same idempotent apply function as IPNs.
-2. **Daily**: load the statement, FULL JOIN with successful payments by Vietnam local date (mind time zones), classify: matched, missing on our side, missing on theirs, amount mismatch, unknown transaction; each class has a procedure.
-3. **Settlement** (T+1, after fees and refunds): post a double-entry journal: debit bank for the net received, debit gateway fee expense, credit the gateway-held funds account. The held-funds balance must equal what hasn't been paid out yet.
+```text
+Debit   Bank                     (amount received)
+Debit   Gateway fee expense
+Credit  Funds held by gateway
+→ the "funds held by gateway" balance = what hasn't been paid out yet
+```
 
-### A successful IPN arrives after the seat was sold
+## 2. A successful IPN arrives after the seat was sold?
 
-Record the payment, try to hold a seat of the same class at the locked price; if that fails, move to `REFUND_PENDING` and refund automatically; notify the customer either way; alert on the `REFUND_PENDING` count. Make it rare:
-- The payment URL expiry (`vnp_ExpireDate`) is shorter than the hold (URL 15 minutes, seat 20), so the gateway refuses payment before the seat is released.
-- The expiry job never releases a booking with an open payment; it queries the gateway first.
+- **Record the payment**, try to hold a seat in the same class at the agreed price.
+- If not → `REFUND_PENDING`, **refund automatically**; notify the customer either way.
+- Metrics and alerts on `REFUND_PENDING`.
 
-### Investigating "I paid but the site says it failed"
+## 3. How do you make that rare?
 
-Look up `gateway_callback` by txn_ref: did the IPN arrive, was the signature valid, what code did we return (97: encoding mismatch when signing, 04: unit mismatch). In parallel call the query API for the gateway's truth; finally check whether the return page re-asks the backend.
+- **The payment URL expiry** (`vnp_ExpireDate`) **is shorter than the seat hold**: URL 15 minutes, seat 20 minutes, so the gateway refuses before the seat is released.
+- The expiry job **doesn't release bookings with an open payment**; it asks the gateway first.
 
-## Tips & follow-ups
+## 4. Investigating "I paid but the site said it failed"?
 
-- Follow-up: "How do you store money?" → integer minor units (`BIGINT`) or `NUMERIC`, never `double`.
-- Senior angle: the ledger is append-only; fix mistakes with reversing entries, never UPDATE.
-- Reconciliation needs a dashboard of mismatches by type and age; mismatches not resolved within SLA raise alerts.
-- **Common misconception:** with IPN and retries you don't need reconciliation. Only reconciliation catches "the gateway took the money and we never recorded it".
+1. Look up `gateway_callback` by `txn_ref`: did the IPN arrive, was the signature valid, what code did we return (**97**: encoding mismatch when signing, **04**: unit mismatch)?
+2. In parallel, call the **query API** for the gateway's truth.
+3. Check whether the return page **asks the backend** again.
+
+## Summary
+
+- Reconcile because IPNs can be lost, late, or mishandled.
+- Near-real-time query job + daily statement comparison + settlement.
+- Late IPN: record it, hold another seat or refund automatically.
+- URL expiry shorter than the hold keeps it rare.
+
+## Follow-up questions
+
+- **What type for money?** An integer in the smallest unit (`BIGINT`) or `NUMERIC`, never `double`.
+- **Fixing mistakes in the ledger?** The ledger is append-only; fix with **reversing entries**, never UPDATE.
+- **Trap:** "With IPNs and retries you don't need reconciliation." Only reconciliation catches "the gateway took the money but we never recorded it".
+
+::::deep[Operating reconciliation]
+A dashboard shows **mismatches by class and by age** (how many days unresolved). Each class has an owner and an SLA, e.g. "missing on our side" resolved within 1 business day. Mismatches past their SLA raise an alert. Why commit before the network call in the query job: holding a transaction and row lock while waiting on an external API would block an incoming IPN for the same payment and drain the connection pool.
+::::

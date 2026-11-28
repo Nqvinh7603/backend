@@ -10,36 +10,52 @@ related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment
 
 ## Short answer
 
-A timeout means "unknown": the other side may already have created the transaction. Resend only with an idempotency key (same key, the other side returns the original result); without one, query status by your own reference, mark it `UNKNOWN` and let reconciliation resolve it. On your side, if the whole operation lives in one DB, claim the key in the same transaction; if there is an external call, use two phases IN_PROGRESS → COMPLETED.
+**A timeout means "unknown"**: the other side may already have created the transaction. Only resend if you have an **idempotency key** (same key, the other side returns the original result); without one, **query the status** by your own reference, mark it **`UNKNOWN`**, and let reconciliation settle it. On your side: if everything is in one DB, claim the key **in the same transaction**; with an external call, use **two phases, IN_PROGRESS → COMPLETED**.
 
-## Deep dive
+## 1. When everything lives in one DB?
 
-### One transaction
+- The key, the data change and the response **commit together**.
+- Concurrent duplicates **wait on the unique index**, then see the existing row.
+- Simple and correct, but only when there's **no external I/O**.
 
-The key, data changes and response commit together; a concurrent duplicate waits on the unique index and then sees the existing row. Simple and correct, but only when there's no external I/O.
-
-### Two phases
+## 2. With an external call: two phases
 
 ```text
 1. INSERT idempotency_key(key, status=IN_PROGRESS, locked_until=now()+30s)  -- commit
-2. Call the external API, passing the same key (Idempotency-Key header)
+2. Call the external API, passing that same key (Idempotency-Key header)
 3. UPDATE status=COMPLETED, response=...                                     -- commit
 ```
 
-You can't keep a transaction open while waiting on HTTP. You must handle:
-- A duplicate while the key is IN_PROGRESS → return `409` (or wait briefly).
-- A stuck key because the process died between steps 2 and 3 → an expiring lease lets the next attempt continue; this is safe only because the external call is also idempotent by key.
-- Store a request fingerprint: same key with a different body → `422`.
+Never hold a transaction open while waiting on HTTP. You must handle:
 
-### A real bug
+- A duplicate while the key is **IN_PROGRESS** → `409` (or wait briefly).
+- A key **stuck** because the process died between steps 2 and 3 → the lease expires so a later attempt can continue; safe **only because** the external call is idempotent on the key too.
+- Store a request **fingerprint**: same key, different body → `422`.
 
-A user reports "room already booked" right after booking successfully: the retry re-ran the whole flow and found the nights BOOKED by its own first attempt. Fix: unique `(user_id, request_id)`, claim it before locking availability, return the existing booking on repeats.
+## 3. Which timeouts are safer to retry?
 
-A connect timeout (request never left) is safer to retry than a read timeout.
+- **Connect timeout**: the request never left → safer to retry.
+- **Read timeout**: it may have been processed → retry only with a key.
 
-## Tips & follow-ups
+## 4. A real bug
 
-- Follow-up: "How long do you keep keys?" → longer than the client's retry window (often 24 hours), then expire via TTL.
-- Senior angle: the client generates the key (UUID) once per business intent, not per retry.
-- `UNKNOWN` needs a process: query job + reconciliation, not asking the user to click again.
-- **Common misconception:** a timeout means failure, so just resend. That's how customers get charged twice.
+- A user saw "room already booked" right after booking successfully.
+- The retry reran the whole flow and found the nights BOOKED **by its own first attempt**.
+- Fix: unique `(user_id, request_id)`, **claim before locking availability**, and the repeat returns the original booking.
+
+## Summary
+
+- A timeout is "unknown", not "failed".
+- Resend only with a key; otherwise query status and reconcile.
+- One DB: claim the key in the same transaction.
+- External calls: two phases with a lease and a fingerprint.
+
+## Follow-up questions
+
+- **How long do you keep keys?** Longer than the client's retry window (often 24 hours), then clean up by TTL.
+- **Who generates the key?** The client (a UUID) per **business intent**, not regenerated on each retry.
+- **Trap:** "A timeout is a failure, just resend." That's how you charge a customer twice.
+
+::::deep[A process for the UNKNOWN state]
+`UNKNOWN` must not be left for the user to click again. A periodic job **queries the status** on the other side by your reference, moves it to `SUCCESS`/`FAILED` once there's an answer, and after N inconclusive attempts hands it to **reconciliation** (comparing end-of-day transaction files). The user sees "processing" and gets notified when the result arrives.
+::::

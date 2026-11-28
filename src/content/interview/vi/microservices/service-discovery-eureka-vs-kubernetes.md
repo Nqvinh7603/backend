@@ -10,33 +10,47 @@ related: [api-gateway-spring-cloud-gateway, spring-cloud-config-runtime-refresh,
 
 ## Trả lời ngắn
 
-Service discovery giúp service tìm địa chỉ các instance đang sống của service khác, vì IP đổi liên tục khi scale và restart. Client-side (Eureka, Consul): bên gọi tải danh bạ về và tự chọn instance. Server-side (Kubernetes Service, load balancer): gọi một tên cố định, hạ tầng chọn instance. Trên Kubernetes thường không cần Eureka nữa.
+**Service discovery** giúp service tìm địa chỉ các instance **đang sống** của service khác, vì IP đổi liên tục khi scale và restart. **Client-side** (Eureka, Consul): bên gọi tải danh bạ về và **tự chọn instance**. **Server-side** (Kubernetes Service, load balancer): gọi một **tên cố định**, hạ tầng chọn instance. Trên Kubernetes thường **không cần Eureka** nữa.
 
-## Giải thích sâu
+## 1. Eureka hoạt động thế nào?
 
-### Eureka
-
-Eureka chỉ là danh bạ, không chuyển request. Service tự đăng ký, heartbeat 30 giây/lần; không có heartbeat trong 90 giây thì lease hết hạn. Bên gọi cache registry (làm mới ~30 giây) và chọn instance qua Spring Cloud LoadBalancer. Eureka ưu tiên availability (AP): các server sao chép bất đồng bộ, dữ liệu có thể cũ; nếu số heartbeat tụt dưới 85% kỳ vọng, nó vào **self-preservation** và không xoá ai.
+- Chỉ là **danh bạ**, không chuyển request.
+- Service tự đăng ký, **heartbeat 30 giây/lần**; không có heartbeat trong **90 giây** thì lease hết hạn.
+- Bên gọi **cache registry** (làm mới ~30 giây), chọn instance qua **Spring Cloud LoadBalancer**.
+- Ưu tiên **availability (AP)**: server sao chép bất đồng bộ; heartbeat tụt dưới **85%** kỳ vọng thì vào **self-preservation**, không xoá ai.
 
 ```java
 @Bean @LoadBalanced
 RestClient.Builder restClientBuilder() { return RestClient.builder(); }
-// http://order-service/orders -> interceptor thay bằng IP:port một instance
+// http://order-service/orders → interceptor thay bằng IP:port một instance
 ```
 
-Thiếu `@LoadBalanced` thì `order-service` bị tra DNS như hostname thường → `UnknownHostException`.
+Thiếu `@LoadBalanced` thì `order-service` bị tra DNS như hostname thường → **`UnknownHostException`**.
 
-### Vì sao instance crash mà vài phút sau vẫn lỗi?
+## 2. Vì sao instance crash mà vài phút sau vẫn lỗi?
 
-Crash không huỷ đăng ký: 90 giây lease + cache server + cache client/LoadBalancer ~30 giây, cộng self-preservation, nên request vẫn rơi vào instance chết. Sửa ở bên gọi: connect timeout ngắn và retry sang instance khác (chỉ cho request idempotent), health check Actuator, graceful shutdown để huỷ đăng ký khi tắt.
+- Crash **không huỷ đăng ký**: 90 giây lease + cache server + cache client/LoadBalancer ~30 giây, cộng self-preservation.
+- Sửa ở **bên gọi**: connect timeout ngắn, **retry sang instance khác** (chỉ cho request idempotent), health check Actuator, **graceful shutdown** để huỷ đăng ký khi tắt.
 
-### Trên Kubernetes
+## 3. Trên Kubernetes thì sao?
 
-Service + DNS đã làm discovery và load balancing; readiness probe gỡ pod lỗi khỏi endpoint gần như tức thì. Giữ hai hệ discovery song song chỉ thêm chỗ sai lệch. Eureka/Consul còn hữu ích khi hệ thống trộn VM và cluster trong giai đoạn chuyển.
+- **Service + DNS** đã làm discovery và load balancing.
+- **Readiness probe** gỡ pod lỗi khỏi endpoint gần như tức thì.
+- Giữ hai hệ discovery song song chỉ thêm chỗ sai lệch; Eureka/Consul còn hữu ích khi **trộn VM và cluster** trong giai đoạn chuyển.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: "Client-side load balancing có lợi gì?" → bỏ một hop, chọn instance theo zone, retry sang instance khác.
-- Ý Senior: discovery luôn có độ trễ; resilience phải nằm ở bên gọi (timeout, retry, circuit breaker), không trông vào danh bạ chính xác.
-- Biết các thành phần cũ đã ngừng: Ribbon thay bằng Spring Cloud LoadBalancer.
-- **Hiểu lầm thường gặp:** Eureka là load balancer hay proxy. Nó chỉ trả danh sách, request đi thẳng từ client tới instance.
+- Discovery: tìm instance đang sống khi IP đổi liên tục.
+- Eureka: danh bạ AP, heartbeat 30s, lease 90s, client tự chọn.
+- Danh bạ luôn trễ: resilience nằm ở bên gọi.
+- Trên Kubernetes dùng Service + readiness, bỏ Eureka.
+
+## Câu hỏi nối tiếp
+
+- **Client-side load balancing có lợi gì?** Bỏ một hop, chọn instance theo zone, retry sang instance khác.
+- **Ribbon còn dùng không?** Không, đã ngừng; thay bằng Spring Cloud LoadBalancer.
+- **Bẫy:** "Eureka là load balancer hay proxy." Nó chỉ trả danh sách; request đi thẳng từ client tới instance.
+
+::::deep[Self-preservation và vì sao Eureka chọn AP]
+Khi mạng giữa Eureka server và nhiều instance chập chờn, heartbeat tụt mạnh dù instance vẫn sống. Nếu xoá hết, client sẽ không gọi được ai. Self-preservation chọn **giữ danh bạ có thể cũ** thay vì danh bạ trống: thà gọi nhầm instance chết (bên gọi retry được) còn hơn không có instance nào. Đây là lý do resilience ở bên gọi là bắt buộc.
+::::

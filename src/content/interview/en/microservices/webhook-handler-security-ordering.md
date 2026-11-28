@@ -10,36 +10,48 @@ related: [payment-ipn-vs-return-url, idempotency-distributed-systems, third-part
 
 ## Short answer
 
-With a webhook the third party calls your endpoint when something happens; with polling you ask them periodically. Webhooks are fast and cheap but can be lost, duplicated or out of order, so use webhooks as the main path and polling as a safety net. The handler must verify the signature over the raw body, block replays, dedupe by event id, store and return 2xx quickly, and only let the state machine move forward.
+A **webhook** is a third party calling your endpoint when something happens; **polling** is you asking them periodically. Webhooks are fast and save requests but can be **lost, duplicated, or out of order**, so use webhooks as **the main path** and polling as **the safety net**. The handler must **verify the signature on the raw body**, block replays, **dedupe by event id**, store then return 2xx fast, and only let the **state machine move forward**.
 
-## Deep dive
+## 1. Why must the handler be idempotent?
 
-### Why it must be idempotent
+- Senders deliver **at-least-once**: no valid response in time and they resend (a VNPay-style gateway resends **about 10 times in 5 minutes**).
+- Sometimes **two copies arrive at once**.
+- Without idempotency you credit money twice, decrement stock twice.
 
-Senders deliver at-least-once: no timely valid response means a resend (VNPay-style gateways retry about 10 times within 5 minutes), sometimes two copies arrive at once. A non-idempotent handler credits money twice or decrements stock twice.
+## 2. Endpoint protection checklist?
 
-### Endpoint protection checklist
+- Verify the HMAC/signature on **the raw body** (parsing then reserialising changes bytes); compare in **constant time**.
+- A **timestamp** inside the signed part; reject if it's off by more than ~5 minutes.
+- **Dedupe by event id** with a unique constraint.
+- Source-IP filtering is only **an extra layer**.
+- **Store the raw payload, return 2xx fast**, process asynchronously.
+- Return **the exact codes from the docs**, because they decide whether the sender retries.
 
-- Verify the HMAC or digital signature over the **raw body** (parsing and re-serialising changes the bytes), compare in constant time.
-- Keep a timestamp inside the signed payload and reject anything older than ~5 minutes; dedupe by event id with a unique constraint.
-- Source IP allow-listing is only an extra layer.
-- Store raw, return 2xx fast, process asynchronously.
-- Return the exact codes the provider documents, because they decide whether it retries.
+## 3. `refunded` arrives before `succeeded`?
 
-### `refunded` arrives before `succeeded`
-
-Don't apply events in arrival order. Transition with a conditional UPDATE:
+Don't apply in arrival order; move state with a conditional UPDATE:
 
 ```sql
 UPDATE payment SET status = 'REFUNDED', version = version + 1
 WHERE id = ? AND status IN ('SUCCEEDED', 'PENDING');
 ```
 
-A stale event arriving later (`succeeded` when already `REFUNDED`) is ignored rather than overwriting. When an event doesn't match the current state, treat it as a signal: call the provider's API for the latest state and apply it through the same update function.
+- A stale event arriving later (`succeeded` when already `REFUNDED`) is **ignored**, not written over.
+- An event that doesn't fit the current state is **a signal**: call the provider's API for the latest state and apply it through the same update function.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "Your webhook endpoint is down for an hour, then what?" → they retry for a limited time; polling/reconciliation jobs fill the gap.
-- Senior angle: separate receiving (write to an inbox) from processing (worker) so the handler is never slowed by business logic.
-- Keep every raw event for investigation and replay.
-- **Common misconception:** webhooks are ordered and delivered once. Almost no provider guarantees either.
+- Webhooks as the main path, polling/reconciliation as the safety net.
+- Signature on the raw body, timestamp, dedupe by event id.
+- Store raw, return 2xx fast, process later.
+- The state machine only moves forward; on mismatch, ask the provider.
+
+## Follow-up questions
+
+- **Your webhook endpoint is down for an hour?** They retry a limited number of times; polling/reconciliation fills the gap.
+- **The handler is slow because of business logic?** Separate receiving (write to an inbox) from processing (a worker), so the handler never waits on business logic.
+- **Trap:** "Webhooks are ordered and arrive exactly once." Almost no provider promises that.
+
+::::deep[Why sign over the raw body]
+The signature is computed over **the exact bytes** the sender sent. If the framework parses the JSON into an object and you reserialise it to check, field order, whitespace, Unicode escaping or float formatting can differ by a byte, and the signature fails even though the data is fine. Read the raw body (e.g. `@RequestBody byte[]` or `String`), verify, then parse. Storing the raw payload also helps investigation and replay later.
+::::

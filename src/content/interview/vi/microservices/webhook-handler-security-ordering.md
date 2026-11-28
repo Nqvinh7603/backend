@@ -10,36 +10,48 @@ related: [payment-ipn-vs-return-url, idempotency-distributed-systems, third-part
 
 ## Trả lời ngắn
 
-Webhook là bên thứ ba chủ động gọi endpoint của mình khi có sự kiện; polling là mình định kỳ hỏi họ. Webhook nhanh và tiết kiệm request nhưng có thể mất, trùng, sai thứ tự, nên dùng webhook làm đường chính và polling làm lưới an toàn. Handler phải kiểm chữ ký trên body thô, chặn phát lại, dedupe theo event id, lưu rồi trả 2xx nhanh, và chỉ cho state machine đi tiến.
+**Webhook** là bên thứ ba chủ động gọi endpoint của mình khi có sự kiện; **polling** là mình định kỳ hỏi họ. Webhook nhanh và tiết kiệm request nhưng có thể **mất, trùng, sai thứ tự**, nên dùng webhook làm **đường chính**, polling làm **lưới an toàn**. Handler phải **kiểm chữ ký trên body thô**, chặn phát lại, **dedupe theo event id**, lưu rồi trả 2xx nhanh, và chỉ cho **state machine đi tiến**.
 
-## Giải thích sâu
+## 1. Vì sao handler phải idempotent?
 
-### Vì sao phải idempotent
+- Bên gửi giao theo **at-least-once**: không nhận phản hồi hợp lệ kịp thì gửi lại (cổng kiểu VNPay gửi lại **khoảng 10 lần trong 5 phút**).
+- Có khi **hai bản tới cùng lúc**.
+- Không idempotent thì cộng tiền hai lần, trừ kho hai lần.
 
-Bên gửi giao theo at-least-once: không nhận được phản hồi hợp lệ kịp thì gửi lại (cổng kiểu VNPay gửi lại khoảng 10 lần trong 5 phút), có khi hai bản tới cùng lúc. Handler không idempotent sẽ cộng tiền hai lần, trừ kho hai lần.
+## 2. Checklist bảo vệ endpoint?
 
-### Checklist bảo vệ endpoint
+- Kiểm HMAC/chữ ký số trên **body thô** (parse rồi serialize lại sẽ lệch byte); so sánh **thời gian hằng**.
+- **Timestamp** nằm trong phần được ký; lệch quá ~5 phút thì từ chối.
+- **Dedupe theo event id** với unique constraint.
+- Lọc IP nguồn chỉ là **lớp phụ**.
+- **Lưu nguyên văn, trả 2xx nhanh**, xử lý bất đồng bộ.
+- Trả **đúng mã theo tài liệu**, vì nó quyết định họ có retry không.
 
-- Kiểm HMAC hoặc chữ ký số trên **body thô** (parse rồi serialize lại sẽ lệch byte), so sánh thời gian hằng.
-- Timestamp nằm trong phần được ký, từ chối nếu lệch quá ~5 phút; dedupe theo event id với unique constraint.
-- Lọc IP nguồn chỉ là lớp phụ.
-- Lưu nguyên văn, trả 2xx nhanh, xử lý bất đồng bộ.
-- Trả đúng mã theo tài liệu, vì nó quyết định họ có retry không.
+## 3. Event `refunded` tới trước `succeeded`?
 
-### Event `refunded` tới trước `succeeded`
-
-Không áp theo thứ tự tới. Chuyển trạng thái bằng UPDATE có điều kiện:
+Không áp theo thứ tự tới; chuyển trạng thái bằng UPDATE có điều kiện:
 
 ```sql
 UPDATE payment SET status = 'REFUNDED', version = version + 1
 WHERE id = ? AND status IN ('SUCCEEDED', 'PENDING');
 ```
 
-Event cũ tới sau (`succeeded` khi đã `REFUNDED`) bị bỏ qua thay vì ghi đè. Khi event không khớp trạng thái hiện tại, coi đó là tín hiệu: gọi API của nhà cung cấp lấy trạng thái mới nhất, áp qua cùng hàm cập nhật.
+- Event cũ tới sau (`succeeded` khi đã `REFUNDED`) bị **bỏ qua**, không ghi đè.
+- Event không khớp trạng thái hiện tại là **tín hiệu**: gọi API nhà cung cấp lấy trạng thái mới nhất, áp qua cùng hàm cập nhật.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: "Endpoint webhook của bạn chết 1 giờ thì sao?" → họ retry có giới hạn; job polling/đối soát lấp phần mất.
-- Ý Senior: tách nhận (ghi inbox) và xử lý (worker) để handler không bao giờ chậm vì logic nghiệp vụ.
-- Lưu nguyên văn mọi event để điều tra và replay.
-- **Hiểu lầm thường gặp:** webhook có thứ tự và chỉ tới một lần. Hầu như không nhà cung cấp nào cam kết điều đó.
+- Webhook đường chính, polling/đối soát làm lưới an toàn.
+- Chữ ký trên body thô, timestamp, dedupe event id.
+- Lưu thô, trả 2xx nhanh, xử lý sau.
+- State machine chỉ đi tiến; lệch thì hỏi lại nhà cung cấp.
+
+## Câu hỏi nối tiếp
+
+- **Endpoint webhook chết 1 giờ?** Họ retry có giới hạn; job polling/đối soát lấp phần mất.
+- **Handler chậm vì logic nghiệp vụ?** Tách nhận (ghi inbox) và xử lý (worker), handler không bao giờ chờ nghiệp vụ.
+- **Bẫy:** "Webhook có thứ tự và chỉ tới một lần." Hầu như không nhà cung cấp nào cam kết điều đó.
+
+::::deep[Vì sao phải ký trên body thô]
+Chữ ký được tính trên **đúng chuỗi byte** bên gửi đã gửi. Nếu framework parse JSON thành object rồi bạn serialize lại để kiểm, thứ tự field, khoảng trắng, cách escape Unicode hay số thực có thể khác một byte, và chữ ký sai dù dữ liệu đúng. Đọc body thô (ví dụ `@RequestBody byte[]` hoặc `String`), kiểm chữ ký, rồi mới parse. Lưu nguyên văn còn giúp điều tra và replay sau này.
+::::

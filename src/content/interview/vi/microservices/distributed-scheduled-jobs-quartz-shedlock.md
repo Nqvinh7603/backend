@@ -10,23 +10,9 @@ related: [distributed-batch-job-lease-fencing, idempotency-distributed-systems, 
 
 ## Trả lời ngắn
 
-`@Scheduled` thuần chạy trên mọi instance, nên job sẽ chạy N lần. ShedLock dùng một bảng khoá để job cố định chỉ chạy trên một instance; Quartz cluster cho lịch động, misfire và chạy bù, phối hợp qua khoá dòng trong DB; Kubernetes CronJob cho job là tiến trình độc lập chạy xong thì thoát. Dù chọn gì, job vẫn phải idempotent vì node chết có thể làm job chạy lại.
+`@Scheduled` thuần chạy trên **mọi instance**, nên job chạy N lần. **ShedLock** dùng một bảng khoá để job cố định chỉ chạy trên một instance; **Quartz cluster** cho lịch động, misfire và chạy bù, phối hợp qua khoá dòng trong DB; **Kubernetes CronJob** cho job là tiến trình độc lập chạy xong thì thoát. Dù chọn gì, job **vẫn phải idempotent**.
 
-## Giải thích sâu
-
-### Quartz: Job, JobDetail, Trigger
-
-- `Job`: class chứa code; Quartz tạo instance mới mỗi lần chạy để các lần chạy không chia sẻ trạng thái qua field. Trạng thái giữa các lần để trong `JobDataMap` hoặc DB nghiệp vụ.
-- `JobDetail`: một bản đăng ký của Job với tên và dữ liệu (mỗi merchant một bản).
-- `Trigger`: lịch; một JobDetail có thể có nhiều trigger.
-
-### Quartz cluster tránh chạy trùng
-
-Mọi node dùng chung bảng `QRTZ_*`. Muốn lấy trigger tới hạn, node phải giành dòng `TRIGGER_ACCESS` trong `QRTZ_LOCKS` bằng `SELECT … FOR UPDATE`, đánh dấu trigger đã nhận rồi mới nhả. Điều kiện: `isClustered=true`, `instanceId` khác nhau, đồng hồ đồng bộ, không có instance non-cluster trỏ vào cùng bảng. Node chết thì node khác phát hiện qua check-in và chạy lại job có `requestsRecovery`.
-
-`@DisallowConcurrentExecution` cấm chồng lần chạy của cùng `JobKey` (có hiệu lực giữa các node); hai JobDetail cùng class vẫn chạy song song. **Misfire**: lỡ giờ quá `misfireThreshold` (mặc định 60 giây); chọn instruction theo nghiệp vụ (chạy bù một lần, bỏ qua, chạy bù tất cả).
-
-### So sánh
+## 1. Ba lựa chọn so với nhau thế nào?
 
 | | ShedLock | Quartz cluster | K8s CronJob |
 |---|---|---|---|
@@ -40,9 +26,39 @@ Mọi node dùng chung bảng `QRTZ_*`. Muốn lấy trigger tới hạn, node p
 public void queryPendingPayments() { ... }
 ```
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+`lockAtMostFor` phải **lớn hơn thời gian chạy dài nhất**, nếu không khoá hết hạn và instance khác chạy chồng.
 
-- Hỏi tiếp: "Job cần chia việc cho nhiều node?" → ShedLock/Quartz chỉ đảm bảo một nơi chạy; muốn song song dùng chunk + `FOR UPDATE SKIP LOCKED`.
-- `lockAtMostFor` phải lớn hơn thời gian chạy dài nhất, nếu không khoá hết hạn và instance khác chạy chồng.
-- Ý Senior: việc theo kỳ (đối soát ngày) nên tự tính kỳ còn thiếu từ dữ liệu, không dựa vào số lần misfire chạy bù.
-- **Hiểu lầm thường gặp:** có ShedLock thì không cần idempotency. Khoá hết hạn, GC pause hay node chết vẫn có thể gây chạy hai lần.
+## 2. Quartz gồm những khái niệm nào?
+
+- **`Job`**: class chứa code; Quartz tạo **instance mới mỗi lần chạy**, nên trạng thái giữa các lần để trong `JobDataMap` hoặc DB nghiệp vụ.
+- **`JobDetail`**: một bản đăng ký của Job với tên và dữ liệu (ví dụ mỗi merchant một bản).
+- **`Trigger`**: lịch; một JobDetail có thể có nhiều trigger.
+
+## 3. Quartz cluster tránh chạy trùng thế nào?
+
+- Mọi node dùng chung bảng `QRTZ_*`.
+- Lấy trigger tới hạn: giành dòng `TRIGGER_ACCESS` trong `QRTZ_LOCKS` bằng **`SELECT … FOR UPDATE`**, đánh dấu đã nhận rồi mới nhả.
+- Điều kiện: `isClustered=true`, `instanceId` khác nhau, **đồng hồ đồng bộ**, không có instance non-cluster trỏ vào cùng bảng.
+- Node chết: node khác phát hiện qua check-in, chạy lại job có `requestsRecovery`.
+
+## 4. `@DisallowConcurrentExecution` và misfire?
+
+- `@DisallowConcurrentExecution` cấm chồng lần chạy của **cùng `JobKey`** (có hiệu lực giữa các node); hai JobDetail cùng class vẫn chạy song song.
+- **Misfire**: lỡ giờ quá `misfireThreshold` (mặc định **60 giây**); chọn instruction theo nghiệp vụ: chạy bù một lần, bỏ qua, chạy bù tất cả.
+
+## Tóm tắt
+
+- `@Scheduled` thuần chạy N lần trên N instance.
+- ShedLock cho job cố định; Quartz cho lịch động và misfire; CronJob cho tiến trình riêng.
+- Quartz cluster phối hợp bằng `SELECT … FOR UPDATE` trên `QRTZ_LOCKS`.
+- Job vẫn phải idempotent.
+
+## Câu hỏi nối tiếp
+
+- **Cần chia việc cho nhiều node?** ShedLock/Quartz chỉ đảm bảo một nơi chạy; song song thì dùng chunk + `FOR UPDATE SKIP LOCKED`.
+- **Việc theo kỳ (đối soát ngày) lỡ vài lần?** Tự tính kỳ còn thiếu từ dữ liệu, không dựa vào số lần misfire chạy bù.
+- **Bẫy:** "Có ShedLock thì không cần idempotency." Khoá hết hạn, GC pause hay node chết vẫn có thể gây chạy hai lần.
+
+::::deep[Vì sao Quartz tạo Job mới mỗi lần chạy]
+Tạo instance mới mỗi lần để các lần chạy **không chia sẻ trạng thái qua field**: nếu dùng chung một object, hai lần chạy chồng nhau (hoặc lần sau đọc giá trị thừa từ lần trước) dễ gây bug khó thấy. Trạng thái cần giữ giữa các lần đặt vào `JobDataMap` (kèm `@PersistJobDataAfterExecution` nếu muốn lưu lại) hoặc tốt hơn là vào bảng nghiệp vụ, nơi có transaction và audit.
+::::

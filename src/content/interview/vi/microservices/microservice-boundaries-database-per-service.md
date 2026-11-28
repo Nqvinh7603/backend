@@ -10,35 +10,47 @@ related: [monolith-vs-microservices-tradeoffs, strangler-fig-monolith-migration,
 
 ## Trả lời ngắn
 
-Ranh giới đi từ nghiệp vụ, không từ bảng hay tầng kỹ thuật: tìm subdomain (event storming), định nghĩa bounded context, mỗi context ban đầu là một service do một đội sở hữu. Mỗi service sở hữu dữ liệu của mình vì database dùng chung biến schema thành hợp đồng ngầm, làm mất khả năng deploy độc lập.
+Ranh giới đi từ **nghiệp vụ**, không từ bảng hay tầng kỹ thuật: tìm subdomain (**event storming**), định nghĩa **bounded context**, mỗi context ban đầu là một service **do một đội sở hữu**. Mỗi service **sở hữu dữ liệu của mình**, vì database dùng chung biến schema thành **hợp đồng ngầm**, làm mất khả năng deploy độc lập.
 
-## Giải thích sâu
+## 1. Tìm ranh giới thế nào?
 
-### Tìm ranh giới
+1. **Event storming** với người hiểu nghiệp vụ: liệt kê domain event (`OrderPlaced`, `PaymentCaptured`), gom theo nhóm ngôn ngữ chung.
+2. Mỗi nhóm là một **bounded context** (ngữ cảnh giới hạn): trong đó một từ như "Product" có **đúng một nghĩa**.
+3. Vẽ **context map**: ai upstream, ai downstream, chỗ nào cần anti-corruption layer (lớp chống "nhiễm" mô hình của bên kia).
 
-1. Event storming với người hiểu nghiệp vụ: liệt kê domain event (`OrderPlaced`, `PaymentCaptured`), gom theo nhóm ngôn ngữ chung.
-2. Mỗi nhóm là một bounded context: trong đó một từ (ví dụ "Product") có đúng một nghĩa.
-3. Vẽ context map: ai upstream, ai downstream, quan hệ nào cần anti-corruption layer.
+## 2. Ranh giới tốt có dấu hiệu gì?
 
-Kiểm tra ranh giới tốt:
-- Một thay đổi nghiệp vụ thường chỉ chạm một service.
-- Ít transaction xuyên service; nếu luồng nào cũng cần saga dài, ranh giới có thể sai.
-- Một đội sở hữu trọn service (code, dữ liệu, on-call).
+- Một thay đổi nghiệp vụ thường **chỉ chạm một service**.
+- **Ít transaction xuyên service**; luồng nào cũng cần saga dài thì ranh giới có thể sai.
+- **Một đội sở hữu trọn** service: code, dữ liệu, on-call.
+- Tránh tách theo bảng (`user-service`, `address-service`) hay theo tầng (`validation-service`): sinh chuỗi gọi dày đặc.
 
-Tránh tách theo bảng (`user-service`, `address-service`) hay theo tầng (`validation-service`): sinh ra chuỗi gọi dày đặc.
+## 3. Vì sao không dùng chung database?
 
-### Database per service
+| Khi dùng chung bảng | Hệ quả |
+|---|---|
+| Đổi một cột | Phải phối hợp mọi bên → mất deploy độc lập |
+| Một service chạy query nặng | Mọi service chậm theo |
+| Ai cũng ghi được | Không ai thực sự sở hữu invariant |
 
-Khi nhiều service đọc ghi chung bảng:
-- Đổi một cột phải phối hợp mọi bên → mất deploy độc lập.
-- Một service chạy query nặng làm chậm tất cả.
-- Không ai thực sự sở hữu invariant của dữ liệu.
+## 4. Service khác lấy dữ liệu thế nào?
 
-Service khác lấy dữ liệu qua API, hoặc giữ bản sao cục bộ cập nhật từ event (chấp nhận trễ vài giây). "Riêng" có thể chỉ là schema hoặc user riêng trên cùng cluster, miễn không ai truy cập trực tiếp dữ liệu của người khác.
+- Qua **API**, hoặc giữ **bản sao cục bộ** cập nhật từ event (chấp nhận trễ vài giây).
+- "Riêng" có thể chỉ là **schema hoặc user riêng** trên cùng cluster, miễn không ai truy cập trực tiếp dữ liệu của người khác.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: "Báo cáo cần join dữ liệu nhiều service thì sao?" → read model/CQRS hoặc data warehouse nạp qua CDC.
-- Ý Senior: ranh giới phản ánh cấu trúc đội (Conway); context quá lớn thì tách tiếp theo tải hoặc theo đội.
-- Nêu kiểm chứng tự động: ArchUnit hoặc module Spring Modulith để chặn truy cập chéo khi còn là modular monolith.
-- **Hiểu lầm thường gặp:** service càng nhỏ càng tốt. Quá nhỏ thì thành distributed monolith với hàng chục lời gọi mạng mỗi request.
+- Ranh giới theo nghiệp vụ: event storming → bounded context.
+- Một đội sở hữu trọn một service.
+- Database per service: không ai đọc ghi thẳng bảng của người khác.
+- Dữ liệu chéo qua API hoặc bản sao từ event.
+
+## Câu hỏi nối tiếp
+
+- **Báo cáo cần join nhiều service?** Read model/CQRS, hoặc data warehouse nạp qua CDC.
+- **Ranh giới liên quan tới đội thế nào?** Phản ánh cấu trúc đội (luật Conway); context quá lớn thì tách tiếp theo tải hoặc theo đội.
+- **Bẫy:** "Service càng nhỏ càng tốt." Quá nhỏ thì thành distributed monolith với hàng chục lời gọi mạng mỗi request.
+
+::::deep[Kiểm chứng ranh giới tự động khi còn là modular monolith]
+Trước khi tách thành service, giữ ranh giới bằng máy: **ArchUnit** viết test "package `order` không được import `payment.internal`", hoặc **Spring Modulith** khai báo module và kiểm tra truy cập chéo, kèm test cho từng module. Khi ranh giới đã đứng vững vài tháng mà không bị vi phạm, tách module thành service ít rủi ro hơn nhiều.
+::::

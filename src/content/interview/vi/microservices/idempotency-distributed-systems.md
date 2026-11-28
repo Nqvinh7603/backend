@@ -10,11 +10,9 @@ related: [idempotency-key-external-call-timeout, timeout-retry-backoff-jitter, w
 
 ## Trả lời ngắn
 
-Thao tác idempotent cho cùng trạng thái cuối dù chạy một hay nhiều lần. Hệ thống phân tán cần nó vì bên gửi không phân biệt được "request bị mất" với "response bị mất", nên phải retry, và retry biến mọi kênh thành at-least-once. Bên nhận idempotent thì retry không gây hại. Cách chắc chắn nhất là unique constraint trong DB, không phải kiểm tra bằng code.
+Thao tác **idempotent** cho **cùng trạng thái cuối** dù chạy một hay nhiều lần. Hệ thống phân tán cần nó vì bên gửi **không phân biệt được "request mất" với "response mất"**, nên phải retry, và retry biến mọi kênh thành **at-least-once**. Cách chắc nhất là **unique constraint trong DB**, không phải kiểm tra bằng code.
 
-## Giải thích sâu
-
-### Delivery semantics
+## 1. Có những ngữ nghĩa giao nhận nào?
 
 | Ngữ nghĩa | Cách làm | Rủi ro |
 |---|---|---|
@@ -22,25 +20,42 @@ Thao tác idempotent cho cùng trạng thái cuối dù chạy một hay nhiều
 | At-least-once | Retry tới khi có ack | Trùng |
 | Exactly-once | At-least-once + bên nhận khử trùng | Tốn công thiết kế |
 
-Exactly-once delivery qua mạng không tin cậy là không đạt được; cái làm được là **exactly-once processing**: idempotent consumer, dedupe store, unique constraint.
+Exactly-once **delivery** qua mạng không tin cậy là không đạt được; cái làm được là **exactly-once processing**: idempotent consumer, dedupe store, unique constraint.
 
-### Vì sao check-then-insert không đủ
+## 2. Vì sao check-then-insert không đủ?
 
 ```java
-if (!repo.existsByRequestId(id)) repo.save(order); // race
+if (!repo.existsByRequestId(id)) repo.save(order); // race: hai request cùng thấy "chưa có"
 ```
 
-Hai request đồng thời cùng thấy "chưa có" rồi cùng insert. Chỉ unique constraint (`UNIQUE (user_id, request_id)`) mới thấy mọi request song song và chặn bản ghi thứ hai; bắt `DuplicateKeyException` rồi trả kết quả cũ.
+- Chỉ **unique constraint** (`UNIQUE (user_id, request_id)`) mới thấy mọi request song song và chặn bản thứ hai.
+- Bắt `DuplicateKeyException` rồi **trả kết quả cũ**.
 
-### Distributed lock không thay được idempotency
+## 3. Distributed lock có thay được idempotency không?
 
-Lock chỉ ngăn hai lần chạy cùng lúc. Retry tới sau khi lần đầu nhả lock vẫn chạy lại; lock còn có thể hết hạn khi lần đầu chưa xong. Idempotency cần bản ghi **bền** rằng việc đã làm; lock chỉ là tối ưu giảm tranh chấp.
+- **Không**. Lock chỉ ngăn hai lần chạy **cùng lúc**.
+- Retry tới **sau khi** lần đầu nhả lock vẫn chạy lại; lock còn có thể **hết hạn** khi lần đầu chưa xong.
+- Idempotency cần **bản ghi bền** rằng việc đã làm; lock chỉ là tối ưu giảm tranh chấp.
 
-Các kỹ thuật khác: UPDATE có điều kiện trên trạng thái (`WHERE status = 'PENDING'`), thao tác tự nhiên idempotent (`SET x = 5` thay vì `x = x + 1`), version.
+## 4. Còn kỹ thuật nào khác?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **UPDATE có điều kiện** trên trạng thái: `WHERE status = 'PENDING'`.
+- Thao tác **tự nhiên idempotent**: `SET x = 5` thay vì `x = x + 1`.
+- **Version** (optimistic locking).
 
-- Hỏi tiếp: "HTTP method nào idempotent?" → GET, PUT, DELETE theo spec; POST cần idempotency key.
-- Kafka idempotent producer chỉ chống trùng giữa producer và broker, consumer vẫn phải khử trùng.
-- Ý Senior: chọn khoá dedupe theo nghiệp vụ (event id, `campaign_id + user_id`), không theo thời gian.
-- **Hiểu lầm thường gặp:** dùng exactly-once của Kafka là hết trùng. Nó chỉ áp dụng trong phạm vi đọc-xử lý-ghi trên Kafka, không bao gồm DB hay API bên ngoài.
+## Tóm tắt
+
+- Idempotent: chạy nhiều lần, cùng kết quả.
+- Retry là bắt buộc nên mọi kênh thực chất là at-least-once.
+- Unique constraint trong DB, không check-then-insert.
+- Lock giảm tranh chấp, không thay idempotency.
+
+## Câu hỏi nối tiếp
+
+- **HTTP method nào idempotent?** GET, PUT, DELETE theo spec; POST cần idempotency key.
+- **Khoá dedupe chọn theo gì?** Theo nghiệp vụ (event id, `campaign_id + user_id`), không theo thời gian.
+- **Bẫy:** "Dùng exactly-once của Kafka là hết trùng." Nó chỉ áp dụng trong vòng đọc-xử lý-ghi trên Kafka, không bao gồm DB hay API bên ngoài.
+
+::::deep[Idempotent producer của Kafka chống được gì]
+`enable.idempotence=true` gắn producer id và số thứ tự cho mỗi batch, nên broker bỏ bản ghi trùng khi **producer retry gửi lên broker**. Nó không biết gì về việc consumer xử lý xong hay chưa: consumer crash trước khi commit offset sẽ đọc lại message và xử lý lần nữa. Vì vậy consumer vẫn phải tự khử trùng (bảng processed_event, upsert).
+::::

@@ -10,29 +10,52 @@ related: [microservice-boundaries-database-per-service, strangler-fig-monolith-m
 
 ## Short answer
 
-A monolith is one deployable unit where modules call each other in-process and share a single transaction. Microservices split the system into small, independently deployable services, each owning its data and talking over the network. Split when several teams need to deploy independently or parts have very different scaling needs, not because it is "more modern".
+A **monolith** is one application deployed as a unit, using method calls and a shared transaction. **Microservices** split the system into small services that **deploy independently**, each **owning its data**, calling each other over the network. Split when **several teams need independent deploys** or parts **need different scaling**, not because it's "more modern".
 
-## Deep dive
+## 1. How do they differ?
 
 | Criterion | Monolith | Microservices |
 |---|---|---|
 | Deploy | One artifact | One pipeline per service |
-| Calls | Method call, nanoseconds | HTTP/gRPC/messages, milliseconds, can fail |
-| Transactions | ACID in one DB | Saga, outbox, eventual consistency |
-| Scaling | Scale the whole thing | Scale only the hot part |
-| Operations | Simple | Needs discovery, tracing, CI/CD, on-call per service |
+| Calls | Method calls, nanoseconds | HTTP/gRPC/messages, milliseconds, can fail |
+| Transactions | ACID in one DB | Sagas, outbox, eventual consistency |
+| Scaling | Scale the whole thing | Scale the hot parts alone |
+| Operations | Simple | Discovery, tracing, CI/CD, on-call per service |
 
-Microservices trade in-code complexity for distributed complexity: slow and failing networks, lagging data, debugging across services. The real benefits are **team autonomy** (change and deploy without waiting for anyone) and **fault/scale isolation**.
+## 2. What do you trade for what?
 
-A sensible default for most new projects is a **modular monolith** with strict module boundaries (separate packages, no reading each other's tables), then extracting modules into services when there is a measurable reason.
+- You swap **complexity in code** for **distributed complexity**: slow and failing networks, lagging data, debugging across services.
+- The real benefits: **team autonomy** (change and deploy without waiting) and **isolation of failures/scaling**.
+- Give the **organisational** reason (Conway's law, number of teams) before the technical one.
 
-### Distributed monolith
+## 3. How should a new project start?
 
-The worst of both worlds: many services that are still tightly coupled. Signs: one feature requires deploying several services together in a specific order, services read each other's tables, long synchronous call chains, a shared library containing entities. Fixes: merge services that always change together, move to events, give each service its own data, add contract tests.
+- A **modular monolith**: clear module boundaries (separate packages, no access to each other's tables).
+- Split a module into a service when there's **a measurable reason**.
 
-## Tips & follow-ups
+## 4. What is a distributed monolith?
 
-- Lead with organisational reasons (Conway's law, number of teams) before technical ones; that is what scores at senior level.
-- Common follow-ups: "What are the signs of a distributed monolith?", "How would you split a running monolith?".
-- Mention concrete operational costs: tracing, centralised logging, a gateway or service mesh, on-call per service.
-- **Common misconception:** microservices automatically make the system faster. Every network hop adds latency and a failure point.
+Many services that are still **tightly coupled**, the worst of both. Signs:
+
+- A feature requires **deploying several services together, in order**.
+- Services **read each other's tables**; long synchronous call chains.
+- **A shared library containing entities**.
+
+Fix: **merge** services that always change together, move communication to **events**, give each service its own data, add **contract tests**.
+
+## Summary
+
+- Microservices are more an organisational choice than a technical one.
+- You trade in-code simplicity for distributed complexity.
+- Start with a modular monolith; split when numbers justify it.
+- Avoid the distributed monolith: having to deploy together is the clearest sign.
+
+## Follow-up questions
+
+- **How do you split a running monolith?** Strangler fig: intercept routes one by one at the gateway and move them to new services.
+- **Concrete operating costs?** Tracing, centralised logging, a service mesh or gateway, on-call per service.
+- **Trap:** "Microservices make the system faster." Every network hop adds latency and a failure point.
+
+::::deep[Quick maths on the cost of a network hop]
+An in-process method call takes nanoseconds; an HTTP call within a datacenter takes ~0.5–1 ms plus serialisation, and can time out. A request passing through 5 services sequentially adds several ms in the good case, and availability multiplies: five 99.9% services give ~99.5%. That's why good boundaries keep the main flow within as few services as possible.
+::::
