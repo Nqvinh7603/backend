@@ -66,6 +66,10 @@ Lỗi hay gặp: AND tất cả (không ra gì), OR tất cả (ra quá nhiều)
 - **Lựa chọn khác?** Querydsl, jOOQ.
 - **Bẫy:** "`distinct` là cách sửa chuẩn cho trùng dòng." Nó che triệu chứng và tốn sort; `EXISTS` thường đúng và nhanh hơn.
 
+::::deep[Criteria API bên dưới và Spring Data JPA 4]
+`Specification` chỉ là một lambda nhận `Root`, `CriteriaQuery`, `CriteriaBuilder` của **Criteria API** (API chuẩn của JPA để dựng truy vấn bằng code). Khi cần thứ Specification không làm được, như chọn cột tuỳ ý, `GROUP BY`, hay query nhiều bảng không có quan hệ map sẵn, viết Criteria trực tiếp trong custom repository qua `EntityManager.getCriteriaBuilder()`. Spring Data JPA 4.0 thêm `PredicateSpecification` (chỉ nhận `From` và `CriteriaBuilder`, dùng chung cho select, update, delete) cùng `UpdateSpecification`, `DeleteSpecification`.
+::::
+
 ::::deep[Đếm dòng con trên trang danh sách]
 Trang admin cần hiện "đơn này có bao nhiêu dòng hàng" thì đừng nạp collection rồi gọi `size()`. Dùng subquery đếm hoặc `GROUP BY` trả về projection DTO: một câu SQL, không N+1, không đưa entity vào persistence context. `JpaSpecificationExecutor` cũng hỗ trợ projection qua `findBy(spec, q -> q.as(Dto.class).page(pageable))`.
 ::::

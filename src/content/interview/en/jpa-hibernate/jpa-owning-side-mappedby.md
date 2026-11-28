@@ -45,6 +45,16 @@ Hibernate **ignores the inverse side** when writing. So always write a helper me
 
 Usually best: bidirectional with the `@ManyToOne` as owner, or just a unidirectional `@ManyToOne`.
 
+## 4. How are the three relationship types mapped?
+
+| Annotation | Example | Where the foreign key lives |
+|---|---|---|
+| `@OneToOne` | User ↔ UserProfile | The dependent table (`user_profile.user_id UNIQUE`) |
+| `@ManyToOne` / `@OneToMany` | Order → OrderItem | The "many" table (`order_item.order_id`) |
+| `@ManyToMany` | Student ↔ Course | A join table `student_course` |
+
+All three should use `fetch = LAZY`; once the join table gets extra columns (enrollment date, grade), split it into its own entity.
+
 ## Summary
 
 - The foreign key is in the "many" table; that side is the owner.

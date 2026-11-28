@@ -45,12 +45,25 @@ Inject through **method parameters**:
 
 Spring Boot's auto-configurations use `@Configuration(proxyBeanMethods = false)` this way: faster startup, friendlier to native images.
 
+## 5. What are the ways to register a bean?
+
+| Way | Use when |
+|---|---|
+| Stereotype + component scan | Your own classes, the most common way |
+| `@Bean` in a `@Configuration` | Library classes, custom construction logic |
+| `@Import(X.class)` | Pull in configuration or classes outside the scanned packages |
+| `BeanRegistrar` (Spring Framework 7) | Register in code, in loops or by condition; works with AOT/native image |
+| XML `<bean>` | Legacy projects; not for new code |
+
+Spring Boot also adds beans through **auto-configuration**, only when you haven't declared your own (`@ConditionalOnMissingBean`).
+
 ## Summary
 
 - `@Service`/`@Repository`/`@Controller` are `@Component`s with a role.
 - `@Repository` translates exceptions to `DataAccessException`.
 - `@Bean` for outside classes or custom construction.
 - `@Configuration` is proxied to keep singletons on cross-method calls.
+- Besides scanning and `@Bean` there are `@Import`, `BeanRegistrar` (Spring 7) and legacy XML.
 
 ## Follow-up questions
 

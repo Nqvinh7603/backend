@@ -57,4 +57,5 @@ Read `EXPLAIN ANALYZE`:
 
 - **What about `IN` with tens of thousands of constants from Java?** Use `= ANY(?)` with an array, or a temp table.
 - **Which anti-join is fastest?** `NOT EXISTS` and `LEFT JOIN ... IS NULL` usually share a plan; avoid `NOT IN`.
+- **What kinds of subqueries are there?** Scalar, row, column, table; correlated or not is a separate axis: see the question on subquery types.
 - **Trap:** "Subqueries are always slower than JOINs." That's experience from old MySQL.

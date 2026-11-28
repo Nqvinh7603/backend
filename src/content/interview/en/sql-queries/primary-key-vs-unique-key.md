@@ -55,4 +55,5 @@ CREATE TABLE users (
 
 - **When do you use a composite primary key?** Many-to-many join tables like `(user_id, course_id)`.
 - **Why should an InnoDB PK be short and increasing?** It decides how rows are stored and sits in every secondary index.
+- **What is a foreign key?** A column pointing to another table's PK (or unique key), e.g. `orders.user_id REFERENCES users(id)`: the DB blocks orders for non-existent users and blocks deleting a user who still has orders (unless you declare `ON DELETE`).
 - **Trap:** "Foreign keys always come with an index." PostgreSQL doesn't create one; an unindexed FK column makes joins and parent deletes slow.

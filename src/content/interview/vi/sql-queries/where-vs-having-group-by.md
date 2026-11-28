@@ -42,6 +42,19 @@ Mọi cột trong `SELECT` phải **nằm trong `GROUP BY` hoặc trong aggregat
 | MySQL 5.7+ mặc định, PostgreSQL | Báo lỗi |
 | PostgreSQL | Cho chọn cột phụ thuộc hàm vào PK đã group |
 
+## 4. Viết sai thì lỗi thế nào?
+
+```sql
+SELECT user_id, SUM(total) FROM orders
+WHERE SUM(total) > 1000            -- LỖI: aggregate không được nằm trong WHERE
+GROUP BY user_id;
+
+SELECT user_id, SUM(total) AS spent FROM orders
+GROUP BY user_id HAVING SUM(total) > 1000;   -- đúng; HAVING spent > 1000 chỉ chạy trên MySQL
+```
+
+PostgreSQL không cho dùng alias của `SELECT` trong `HAVING` (vì `HAVING` chạy trước `SELECT`); MySQL cho phép như một mở rộng. Viết lại biểu thức thì chạy được ở mọi nơi.
+
 ## Tóm tắt
 
 - `WHERE` lọc dòng, trước khi gom; không có aggregate.

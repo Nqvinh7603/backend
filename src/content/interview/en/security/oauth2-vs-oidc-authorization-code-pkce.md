@@ -42,6 +42,17 @@ OAuth 2.1 (still an IETF draft) requires PKCE for every client. **RFC 9700** (Ja
 - **`OidcUserService`**: with the `openid` scope; verifies the ID token (signature, `iss`, `aud`, `exp`, `nonce`), then optionally calls userinfo.
 - **`OAuth2AuthorizedClientService`** is **in-memory** by default: with 3 instances, a request landing elsewhere can't see the token, nor the session. Use Spring Session (Redis) and `JdbcOAuth2AuthorizedClientService`.
 
+## 5. What roles does OAuth 2.0 define?
+
+| Role | Who | Example |
+|---|---|---|
+| Resource owner | The person who owns the data | The user |
+| Client | The app that wants access on the user's behalf | Your web app |
+| Authorization server | Authenticates the user, issues tokens | Google, Keycloak |
+| Resource server | The API holding the data, checks access tokens | Backend API |
+
+The `client_secret` lives only on a backend (confidential client); SPAs and mobile apps can't keep a secret, so they rely on PKCE.
+
 ## Summary
 
 - OAuth 2.0: delegation, access tokens.

@@ -48,6 +48,15 @@ ANALYZE step1;   -- planner có thống kê thật cho bước sau
 - **Lợi**: thống kê đúng từng bước, dễ đo và debug.
 - **Giá**: nhiều round-trip, phải cùng session (cẩn thận PgBouncer transaction mode).
 
+## 5. Ngoài hiệu năng, CTE hơn subquery ở đâu?
+
+| Tiêu chí | Subquery | CTE |
+|---|---|---|
+| Dễ đọc | Lồng nhiều tầng thì phải đọc từ trong ra | Đọc từ trên xuống theo từng bước có tên |
+| Dùng lại | Phải chép lại | Tham chiếu nhiều lần trong một câu |
+| Đệ quy | Không | `WITH RECURSIVE` cho cây, đồ thị |
+| Phạm vi | Ngay chỗ viết | Chỉ trong câu lệnh đó, không phải view hay bảng tạm |
+
 ## Tóm tắt
 
 - CTE = subquery có tên; logic như nhau.

@@ -58,4 +58,5 @@ DELETE is idempotent **in state**: after the second call the resource is still g
 - **Why not put a `statusCode` in the body?** It duplicates the HTTP status and drifts; clients, gateways and monitoring read only the real status.
 - **Another user's resource: `403` or `404`?** `404`, so existence isn't revealed.
 - **`400` vs `422`?** `400` can't be parsed; `422` parses but breaks rules. Clients show better errors.
+- **What status does a controller return for a plain object?** Always `200`. For `201`/`204`, return a `ResponseEntity`, or put `@ResponseStatus(HttpStatus.CREATED)` on the method.
 - **Trap:** "Return `200` with `"success": false` for every error." It breaks retries, caching, alerts and status-based metrics.

@@ -33,6 +33,20 @@ Tên "401 Unauthorized" là cách đặt tên kém của HTTP: nghĩa thật là
 
 Với tài nguyên của người khác (`/orders/124`), nhiều hệ trả **404** để **không lộ việc tài nguyên tồn tại**. Đó là lựa chọn có chủ đích, cần thống nhất toàn API.
 
+## 4. Cấu hình hai tầng trong Spring Security thế nào?
+
+```java
+http.authorizeHttpRequests(auth -> auth
+    .requestMatchers("/auth/**").permitAll()                // không cần đăng nhập
+    .requestMatchers(HttpMethod.DELETE, "/users/**").hasAuthority("users:delete")
+    .anyRequest().authenticated());                          // chỉ cần đăng nhập
+
+@PreAuthorize("hasRole('ADMIN') or #userId == authentication.name")   // cần @EnableMethodSecurity
+UserResponse getUser(String userId) { ... }
+```
+
+URL rule chặn thô ở filter chain; `@PreAuthorize` kiểm chi tiết hơn ở tầng method, kể cả theo tham số.
+
 ## Tóm tắt
 
 - AuthN: bạn là ai; AuthZ: bạn được làm gì.

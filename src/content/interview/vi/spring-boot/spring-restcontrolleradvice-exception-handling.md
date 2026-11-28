@@ -45,16 +45,33 @@ Lỗi validate (`MethodArgumentNotValidException`) thì thêm property `errors` 
 | Lỗi `@RequestBody` | `MethodArgumentNotValidException` | |
 | Lỗi tham số method | `HandlerMethodValidationException` (Spring 6.1+) hoặc `ConstraintViolationException` | |
 
+## 4. Custom exception nên viết thế nào?
+
+Mỗi lỗi nghiệp vụ là một exception **unchecked**, mang sẵn **mã lỗi**. Service chỉ việc ném; advice quyết định status và body.
+
+```java
+public class OrderNotFoundException extends BusinessException {
+    public OrderNotFoundException(long id) {
+        super(ErrorCode.ORDER_NOT_FOUND, "Order not found: " + id);   // ErrorCode có sẵn status 404
+    }
+}
+orderRepo.findById(id).orElseThrow(() -> new OrderNotFoundException(id));
+```
+
+Một handler cho `BusinessException` là đủ cho mọi lỗi nghiệp vụ: thêm lỗi mới không cần thêm handler.
+
 ## Tóm tắt
 
 - Một advice, một format lỗi cho mọi endpoint.
 - Controller chỉ giữ luồng thành công.
 - Handler cục bộ thắng; kiểu gần nhất thắng.
 - Handler `Exception` chung: log ERROR, trả 500 không chi tiết.
+- Custom exception unchecked mang mã lỗi; service ném, advice chuyển thành response.
 
 ## Câu hỏi nối tiếp
 
 - **Có sẵn xử lý cho exception chuẩn của Spring MVC?** Kế thừa `ResponseEntityExceptionHandler`.
 - **Lỗi framework trả RFC 9457?** Bật `spring.mvc.problemdetails.enabled=true`.
 - **Log mức nào?** Lỗi nghiệp vụ dự đoán được: WARN, không stack trace; chỉ lỗi bất ngờ mới ERROR.
+- **Vì sao custom exception là unchecked?** Checked exception buộc mọi tầng khai báo `throws`, và theo mặc định `@Transactional` không rollback với nó.
 - **Bẫy:** "`@Valid` tự validate cả object lồng nhau." Field lồng phải được đánh `@Valid` thì mới cascade.

@@ -56,6 +56,7 @@ Each business exception carries an **`ErrorCode`** (an enum with status and titl
 - **Where does i18n happen?** On the client by `code`, or on the server with `MessageSource` and `Accept-Language`.
 - **How should a login API fail?** The same message for "no such user" and "wrong password", to prevent user enumeration.
 - **Keeping the error contract between services?** Define it in OpenAPI and add contract tests.
+- **Your own `record ErrorResponse` or `ProblemDetail`?** Prefer `ProblemDetail` (Spring 6+): it already follows RFC 9457, and `instance` replaces a `path` field; add `code`, `traceId`, `timestamp` with `setProperty(...)`. A hand-written record only makes sense when an existing error contract already has clients.
 - **Trap:** "Returning exception details helps the frontend debug faster." Debugging uses the `traceId` and central logs; leaking stack traces is a security misconfiguration in the OWASP Top 10.
 
 ::::deep[Logging and measuring errors]

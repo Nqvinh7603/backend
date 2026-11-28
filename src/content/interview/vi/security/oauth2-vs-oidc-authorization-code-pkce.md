@@ -42,6 +42,17 @@ OAuth 2.1 (vẫn là draft IETF) bắt buộc PKCE cho mọi client. **RFC 9700*
 - **`OidcUserService`**: khi có scope `openid`; verify ID token (chữ ký, `iss`, `aud`, `exp`, `nonce`) rồi tuỳ chọn gọi userinfo.
 - **`OAuth2AuthorizedClientService`** mặc định **in-memory**: chạy 3 instance thì request sang instance khác không thấy token, session cũng vậy. Dùng Spring Session (Redis) và `JdbcOAuth2AuthorizedClientService`.
 
+## 5. OAuth 2.0 có những vai trò nào?
+
+| Vai trò | Là ai | Ví dụ |
+|---|---|---|
+| Resource owner | Người sở hữu dữ liệu | User |
+| Client | App muốn truy cập thay mặt user | Web app của bạn |
+| Authorization server | Xác thực user, cấp token | Google, Keycloak |
+| Resource server | API giữ dữ liệu, kiểm access token | Backend API |
+
+`client_secret` chỉ nằm ở backend (confidential client); SPA và mobile không giữ được secret nên dựa vào PKCE.
+
 ## Tóm tắt
 
 - OAuth 2.0: uỷ quyền, access token.

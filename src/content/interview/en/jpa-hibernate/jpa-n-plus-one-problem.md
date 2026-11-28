@@ -5,7 +5,7 @@ access: free
 order: 140
 tags: [n-plus-one, performance, fetching]
 posts: [jpa-persistence-context-va-n-plus-1]
-related: [jpa-fetch-type-lazy-vs-eager, jpa-lazyinitializationexception-osiv, jpa-entity-vs-dto-api-response]
+related: [jpa-fetch-type-lazy-vs-eager, jpa-entitygraph-vs-join-fetch, jpa-lazyinitializationexception-osiv, jpa-entity-vs-dto-api-response]
 ---
 
 ## Short answer

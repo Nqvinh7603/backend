@@ -45,6 +45,17 @@ With Spring Security, turn on **`http.cors(...)`**; otherwise the authentication
 - `allowCredentials(true)` **doesn't work with `*`**. Don't echo the request's `Origin` header back: that lets any site read data with the user's cookies.
 - **CORS doesn't stop CSRF**: a simple form POST still carries cookies. Use `SameSite` cookies and CSRF tokens.
 
+## 5. What ways does Spring offer to configure CORS?
+
+| Way | Scope | Note |
+|---|---|---|
+| `@CrossOrigin` | One controller/method | Quick, but origins end up scattered across the code |
+| `WebMvcConfigurer.addCorsMappings` | All of Spring MVC | Doesn't apply to requests Spring Security rejects first |
+| `CorsFilter` | Filter layer | When you don't use Spring Security |
+| `CorsConfigurationSource` + `http.cors(...)` | Spring Security | The way to go when Security is present |
+
+Move the origin list into **per-environment properties** (dev, staging, prod). For wildcard subdomains with credentials use `setAllowedOriginPatterns("https://*.example.com")`, not `*`.
+
 ## Summary
 
 - CORS is a browser rule, not a server one.

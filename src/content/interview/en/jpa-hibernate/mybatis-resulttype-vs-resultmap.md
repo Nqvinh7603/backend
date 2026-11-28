@@ -1,0 +1,74 @@
+---
+title: "How do resultType and resultMap differ in MyBatis? How do you map nested objects and collections?"
+level: junior
+access: free
+order: 220
+tags: [mybatis, result-mapping]
+posts: [orm-va-jpa]
+related: [mybatis-dynamic-sql-xml-vs-annotation, mybatis-n-plus-one-nested-select, mybatis-vs-mybatis-plus]
+---
+
+## Short answer
+
+**`resultType`** lets MyBatis **map by name automatically**: column `email` into field `email`. It suits **flat** results. **`resultMap`** is a **hand-declared** mapping: use it when column names differ from field names, types need converting, or JOIN results must become **nested objects** (`<association>`) or **collections** (`<collection>`). Turn on `map-underscore-to-camel-case` and `user_name` lands in `userName` automatically, removing most reasons to write a `resultMap`.
+
+## 1. When is `resultType` enough?
+
+```xml
+<select id="findById" resultType="com.acme.User">
+  SELECT id, user_name, created_at FROM users WHERE id = #{id}
+</select>
+```
+
+```yaml
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true   # user_name → userName, created_at → createdAt
+```
+
+Without this flag and without aliases (`user_name AS userName`), the field gets **`null` with no error**.
+
+## 2. How do you map relationships from one JOIN?
+
+```xml
+<resultMap id="UserWithOrders" type="User">
+  <id property="id" column="user_id"/>                <!-- key for merging rows -->
+  <result property="name" column="user_name"/>
+  <collection property="orders" ofType="Order">
+    <id property="id" column="order_id"/>
+    <result property="total" column="order_total"/>
+  </collection>
+</resultMap>
+```
+
+The JOIN returns **many rows per user**; MyBatis uses **`<id>`** to merge them into one `User` with a `List<Order>`. For many-to-one (order → customer) use `<association>`.
+
+## 3. Which do you choose?
+
+| Situation | Use |
+|---|---|
+| Column names match fields (or camelCase is on) | `resultType` |
+| Counts, sums | `resultType="long"` |
+| No class needed | `resultType="map"` |
+| Type conversion, `TypeHandler` (enum, JSON) | `resultMap` |
+| Nested objects, collections from a JOIN | `resultMap` + `<association>`/`<collection>` |
+
+## 4. Where do people get `resultMap` wrong?
+
+- **Missing `<id>`**: MyBatis has to compare every column to merge rows, slower and easy to merge wrongly.
+- **Duplicate column names** across two tables (`id`, `name`): alias them (`u.id AS user_id`), or the later table overwrites the earlier one.
+- **Changing the schema but forgetting the `resultMap`**: no compile-time error; test mappers against a real DB (Testcontainers).
+
+## Summary
+
+- `resultType`: automatic name mapping, for flat results.
+- `resultMap`: manual mapping, for mismatched names, type conversion, nesting.
+- Enable `map-underscore-to-camel-case` to need fewer `resultMap`s.
+- `<id>` decides how JOIN rows merge; alias duplicate column names.
+
+## Follow-up questions
+
+- **Can you map into a Java `record`?** Yes, via `<constructor>` with `<idArg>`/`<arg>` in the `resultMap`.
+- **A JOIN with a collection plus `LIMIT`?** `LIMIT` counts JOIN rows, not parent users; paginate the parent ids first.
+- **Are extra columns in the SELECT harmful?** No error, but wasted bandwidth; list columns instead of `SELECT *`.
+- **Trap:** "A `null` field means the DB has no data." Very often the column name just doesn't match the field.

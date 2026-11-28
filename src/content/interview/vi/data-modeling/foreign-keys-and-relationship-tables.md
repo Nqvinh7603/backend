@@ -53,4 +53,5 @@ Bỏ thì vẫn **giữ index** trên cột tham chiếu, và phải kiểm tra 
 
 - **PostgreSQL có tự index cột FK không?** Không; thiếu index thì `DELETE` dòng cha quét cả bảng con.
 - **Bảng trung gian cần audit columns không?** Thường chỉ cần thêm `created_at`.
+- **`ON DELETE CASCADE` có nên dùng?** Hợp cho dữ liệu thuộc hẳn về cha (dòng hàng của đơn); tránh cho dữ liệu nghiệp vụ quan trọng, vì một lệnh xoá nhầm lan ra cả cây.
 - **Bẫy:** "FK làm chậm, production không dùng." Trong một database, chi phí thường không đáng kể so với rủi ro dữ liệu mồ côi.

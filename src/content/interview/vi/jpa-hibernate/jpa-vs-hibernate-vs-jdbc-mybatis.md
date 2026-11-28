@@ -21,7 +21,14 @@ related: [jpa-persistence-context-first-level-cache, spring-data-jpa-derived-que
 | Năng suất CRUD | Cao | Thấp | Trung bình |
 | Kiểm soát SQL | Thấp, dễ sinh câu bất ngờ | Toàn quyền | Toàn quyền |
 
-**Spring Data JPA** là lớp repository nằm trên JPA.
+**Spring Data JPA** là lớp repository nằm trên JPA, bên dưới vẫn là Hibernate. Cùng bài "tìm user theo email":
+
+```java
+// JPA thuần: tự viết JPQL qua EntityManager
+em.createQuery("select u from User u where u.email = :e", User.class).setParameter("e", email).getResultList();
+// Spring Data JPA: chỉ khai báo, implementation sinh lúc chạy
+interface UserRepository extends JpaRepository<User, Long> { Optional<User> findByEmail(String email); }
+```
 
 ## 2. ORM được gì, mất gì?
 

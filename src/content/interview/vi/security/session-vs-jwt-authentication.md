@@ -49,4 +49,5 @@ Gửi `username:password` Base64 trong **mọi request**: chỉ chấp nhận qu
 - **JWT stateless thì logout thế nào?** Token ngắn hạn + thu hồi refresh token, hoặc denylist theo `jti`.
 - **Đã tra denylist mỗi request thì sao?** Bạn đã có lại trạng thái; nên cân nhắc session ngay từ đầu.
 - **JWT to có hại gì?** Tăng header mỗi request; nhồi permission vào token dễ vượt giới hạn 8 KB của proxy.
+- **JWT gồm những phần nào?** `header.payload.signature`, mỗi phần mã hoá Base64URL. Payload **chỉ encode, không mã hoá**: ai cũng đọc được, nên không để mật khẩu hay dữ liệu nhạy cảm vào đó.
 - **Bẫy:** "JWT an toàn hơn session." Chúng giải bài toán khác nhau; JWT lưu sai chỗ còn rủi ro hơn.

@@ -49,4 +49,5 @@ It sends `username:password` in Base64 on **every request**: acceptable only ove
 - **If JWTs are stateless, how do you log out?** Short-lived tokens + revoking refresh tokens, or a `jti` denylist.
 - **Already checking a denylist on every request?** Then you have state again; consider sessions from the start.
 - **What's the harm in big JWTs?** Larger headers on every request; stuffing permissions in can exceed proxies' 8 KB limits.
+- **What parts does a JWT have?** `header.payload.signature`, each Base64URL-encoded. The payload is **only encoded, not encrypted**: anyone can read it, so never put passwords or sensitive data in it.
 - **Trap:** "JWTs are more secure than sessions." They solve different problems; a JWT stored in the wrong place is riskier.

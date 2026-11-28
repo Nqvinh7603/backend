@@ -57,4 +57,5 @@ Về ý nghĩa là "chạy lại cho mỗi dòng ngoài", nhưng planner thườ
 
 - **`IN` với hàng chục nghìn hằng số từ Java thì sao?** Dùng `= ANY(?)` với một array, hoặc bảng tạm.
 - **Anti-join nào nhanh nhất?** `NOT EXISTS` và `LEFT JOIN ... IS NULL` thường cùng plan; tránh `NOT IN`.
+- **Subquery có những loại nào?** Scalar, row, column, table; correlated hay không là chuyện khác: xem câu về các loại subquery.
 - **Bẫy:** "Subquery luôn chậm hơn JOIN." Đó là kinh nghiệm từ MySQL đời cũ.

@@ -45,12 +45,25 @@ Inject qua **tham số method**:
 
 Auto-config của Spring Boot dùng `@Configuration(proxyBeanMethods = false)` theo cách này: khởi động nhanh hơn, hợp với native image.
 
+## 5. Có những cách nào để đăng ký bean?
+
+| Cách | Dùng khi |
+|---|---|
+| Stereotype + component scan | Class của bạn, cách phổ biến nhất |
+| `@Bean` trong `@Configuration` | Class thư viện, cần logic khởi tạo |
+| `@Import(X.class)` | Kéo cấu hình hoặc class nằm ngoài package được quét |
+| `BeanRegistrar` (Spring Framework 7) | Đăng ký bằng code theo vòng lặp hay điều kiện, chạy được với AOT/native image |
+| XML `<bean>` | Dự án cũ; không dùng cho code mới |
+
+Spring Boot còn thêm bean qua **auto-configuration**, chỉ khi bạn chưa tự khai báo (`@ConditionalOnMissingBean`).
+
 ## Tóm tắt
 
 - `@Service`/`@Repository`/`@Controller` là `@Component` có vai trò.
 - `@Repository` dịch exception sang `DataAccessException`.
 - `@Bean` cho class bên ngoài hoặc khởi tạo tuỳ biến.
 - `@Configuration` được proxy để giữ singleton khi gọi chéo method.
+- Ngoài scan và `@Bean` còn `@Import`, `BeanRegistrar` (Spring 7) và XML cũ.
 
 ## Câu hỏi nối tiếp
 

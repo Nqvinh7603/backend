@@ -59,4 +59,5 @@ Spring Boot gần như luôn dùng `ApplicationContext`. Muốn trì hoãn một
 - **Bean được tạo lúc nào?** Singleton tạo lúc khởi động (eager); `@Lazy` để trì hoãn.
 - **Service Locator có gì dở?** Dependency bị giấu, phải đọc code mới biết class cần gì, test khó hơn.
 - **DI giúp kiến trúc thế nào?** Domain không biết Spring hay DB cụ thể, chỉ biết interface.
+- **Constructor, setter hay field injection?** Constructor cho dependency bắt buộc (field `final`, test bằng `new`); setter cho dependency tuỳ chọn; tránh field injection (`@Autowired` trên field) vì không `final` được và test phải dùng reflection.
 - **Bẫy:** "Dùng Spring là có DI tốt." Inject 12 dependency vào một class vẫn là thiết kế tồi; DI chỉ làm vấn đề lộ rõ hơn.

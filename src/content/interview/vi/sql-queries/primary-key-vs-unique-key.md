@@ -55,4 +55,5 @@ CREATE TABLE users (
 
 - **Composite primary key dùng khi nào?** Bảng nối N–N như `(user_id, course_id)`.
 - **Vì sao PK InnoDB nên ngắn và tăng dần?** PK quyết định cách lưu dòng và nằm trong mọi secondary index.
+- **Foreign key là gì?** Cột trỏ tới PK (hoặc unique key) của bảng khác, ví dụ `orders.user_id REFERENCES users(id)`: DB chặn tạo đơn cho user không tồn tại và chặn xoá user còn đơn (trừ khi khai báo `ON DELETE`).
 - **Bẫy:** "Foreign key luôn có index sẵn." PostgreSQL không tự tạo; thiếu index cột FK làm join và xoá cha chậm.

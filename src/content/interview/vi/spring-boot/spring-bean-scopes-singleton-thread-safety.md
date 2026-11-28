@@ -68,4 +68,5 @@ Bean `request`/`session` inject vào singleton cũng cần scoped proxy; `@Reque
 - **`ThreadLocal` trong bean singleton có ổn không?** Được, nhưng phải `remove()` vì thread pool tái dùng thread; với virtual thread, số thread rất lớn nên càng cẩn thận về bộ nhớ.
 - **Ví dụ bug thật?** `SimpleDateFormat` làm field của singleton; thay bằng `DateTimeFormatter` (bất biến).
 - **Prototype có cần tự dọn không?** Có. Spring không quản lý phá huỷ prototype, tài nguyên phải tự đóng.
+- **Thực tế bạn dùng scope nào?** Gần như mọi bean là singleton. `prototype` cho object có state ngắn hạn như builder, parser. `request` chỉ khi thật cần dữ liệu theo request (tenant, user hiện tại); thường truyền tường minh qua tham số vẫn dễ test hơn.
 - **Bẫy:** "Singleton của Spring là Singleton pattern." Pattern GoF là một instance mỗi ClassLoader; Spring là một instance mỗi container, theo tên bean.

@@ -41,6 +41,17 @@ CREATE TABLE refresh_token (
 - **Trả refresh token trong body JSON** cho SPA thay vì cookie `HttpOnly`.
 - **Không dọn bảng**: phình hàng triệu dòng; cần job xoá token hết hạn.
 
+## 4. Access token khác refresh token ở đâu?
+
+| Tiêu chí | Access token | Refresh token |
+|---|---|---|
+| Dùng để | Gọi API | Lấy access token mới |
+| Sống | 5–15 phút | Vài ngày đến vài tuần |
+| Gửi đi | Mọi request, header `Authorization` | Chỉ tới `/auth/refresh` |
+| Server lưu | Không | Có (hash), nên thu hồi được |
+
+Ví dụ: user bị khoá lúc 10:00, access token còn hạn tới 10:15. Trong 15 phút đó token vẫn gọi được API, nhưng lần refresh tiếp theo bị từ chối. Token càng ngắn, khoảng hở càng nhỏ.
+
 ## Tóm tắt
 
 - Access token ngắn, refresh token dài và thu hồi được.

@@ -42,6 +42,19 @@ Every column in `SELECT` must be **in the `GROUP BY` or inside an aggregate**.
 | MySQL 5.7+ default, PostgreSQL | Error |
 | PostgreSQL | Allows columns functionally dependent on a grouped PK |
 
+## 4. What happens when you get it wrong?
+
+```sql
+SELECT user_id, SUM(total) FROM orders
+WHERE SUM(total) > 1000            -- ERROR: aggregates aren't allowed in WHERE
+GROUP BY user_id;
+
+SELECT user_id, SUM(total) AS spent FROM orders
+GROUP BY user_id HAVING SUM(total) > 1000;   -- correct; HAVING spent > 1000 only runs on MySQL
+```
+
+PostgreSQL doesn't allow `SELECT` aliases in `HAVING` (because `HAVING` runs before `SELECT`); MySQL allows it as an extension. Repeating the expression works everywhere.
+
 ## Summary
 
 - `WHERE` filters rows, before grouping; no aggregates.

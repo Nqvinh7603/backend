@@ -43,6 +43,15 @@ Many services that are still **tightly coupled**, the worst of both. Signs:
 
 Fix: **merge** services that always change together, move communication to **events**, give each service its own data, add **contract tests**.
 
+## 5. Which situation calls for which?
+
+| Situation | Choose |
+|---|---|
+| Startup, small team, still testing the idea | Modular monolith |
+| Many teams editing one codebase, waiting on each other to deploy | Split along team boundaries |
+| One part has very different load (on sale days only order and payment are hot) | Split that part, scale it alone |
+| The monolith is slow but the bottleneck isn't measured | Measure and optimize first, don't split yet |
+
 ## Summary
 
 - Microservices are more an organisational choice than a technical one.

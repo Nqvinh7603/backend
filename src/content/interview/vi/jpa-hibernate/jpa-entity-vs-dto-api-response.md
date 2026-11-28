@@ -29,7 +29,7 @@ public record OrderSummary(Long id, String customerName, BigDecimal total) {}
 List<OrderSummary> findSummaries(Status status);   // 1 câu SQL, 3 cột
 ```
 
-Ngoài constructor expression còn có **interface projection** (`interface OrderView { Long getId(); }`).
+Ngoài constructor expression còn có **interface projection** (`interface OrderView { Long getId(); }`). Dùng với derived query (`List<OrderView> findByStatus(Status s)`), Hibernate chỉ SELECT đúng các cột có getter, thay vì kéo cả cột `TEXT`/`BLOB` nặng.
 
 ## 3. Khi nào dùng entity, khi nào projection?
 

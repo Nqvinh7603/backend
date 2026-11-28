@@ -48,6 +48,15 @@ ANALYZE step1;   -- real statistics for the next step
 - **Gain**: correct statistics per step, easier to measure and debug.
 - **Cost**: more round-trips, must stay in one session (watch out for PgBouncer transaction mode).
 
+## 5. Beyond performance, where does a CTE beat a subquery?
+
+| Criterion | Subquery | CTE |
+|---|---|---|
+| Readability | Deep nesting must be read inside out | Read top to bottom, one named step at a time |
+| Reuse | Copy it again | Reference it several times in one statement |
+| Recursion | No | `WITH RECURSIVE` for trees and graphs |
+| Scope | Right where it's written | Only within that statement, not a view or temp table |
+
 ## Summary
 
 - A CTE is a named subquery; same logic.

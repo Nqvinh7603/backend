@@ -59,4 +59,5 @@ Spring Boot almost always uses an `ApplicationContext`. To defer a singleton, us
 - **When are beans created?** Singletons at startup (eager); `@Lazy` to defer.
 - **What's wrong with Service Locator?** Dependencies are hidden; you must read the code to know what a class needs, and testing is harder.
 - **How does DI help architecture?** The domain doesn't know Spring or a specific DB, only interfaces.
+- **Constructor, setter or field injection?** Constructor for required dependencies (the field can be `final`, tests just call `new`); setter for optional ones; avoid field injection (`@Autowired` on a field) because it can't be `final` and tests need reflection.
 - **Trap:** "Using Spring means good DI." Injecting 12 dependencies into one class is still bad design; DI just makes the problem more visible.

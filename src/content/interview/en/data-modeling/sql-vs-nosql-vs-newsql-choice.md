@@ -20,6 +20,15 @@ related: [acid-vs-base-cap-database, btree-lsm-columnar-storage-engines, partiti
 | Orders + payments | Transactions, flexible reporting | PostgreSQL |
 | Catalog with per-type attributes | Read the whole document | MongoDB or PostgreSQL `jsonb` |
 
+NoSQL isn't one kind of database but several models:
+
+| Model | Examples | Fits |
+|---|---|---|
+| Key-value | Redis, DynamoDB | Sessions, OTPs, caches, counters with TTL |
+| Document | MongoDB | Data read as a whole, evolving structure |
+| Wide-column | Cassandra, ScyllaDB | Very heavy writes, reads by partition key |
+| Graph | Neo4j | Multi-hop relationships: friend suggestions, fraud detection |
+
 ## 2. MongoDB: embed or reference?
 
 - **Embed** when the child belongs to the parent, is always read with it and is **bounded** (addresses in a user, line items in an order): one read, atomic updates within one document.

@@ -41,6 +41,17 @@ CREATE TABLE refresh_token (
 - **Returning the refresh token in a JSON body** to an SPA instead of an `HttpOnly` cookie.
 - **Never cleaning the table**: millions of rows; add a job deleting expired tokens.
 
+## 4. How does an access token differ from a refresh token?
+
+| Criterion | Access token | Refresh token |
+|---|---|---|
+| Used for | Calling APIs | Getting a new access token |
+| Lifetime | 5–15 minutes | A few days to a few weeks |
+| Sent | On every request, `Authorization` header | Only to `/auth/refresh` |
+| Stored by server | No | Yes (hashed), so it can be revoked |
+
+Example: a user is locked at 10:00 and the access token is valid until 10:15. For those 15 minutes the token still calls APIs, but the next refresh is rejected. The shorter the token, the smaller the gap.
+
 ## Summary
 
 - Short access tokens; long, revocable refresh tokens.

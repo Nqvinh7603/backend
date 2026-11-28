@@ -55,6 +55,7 @@ Sort.by("createdAt").descending().and(Sort.by("id"))   // stable order
 ## Follow-up questions
 
 - **Why is `COUNT(*)` slow on big tables?** Each call scans most of an index or the table.
-- **Any problem returning a `Page` as JSON?** Since Spring Data 3.3, serialize through `PagedModel` rather than `PageImpl` so the JSON stays stable across versions.
+- **Any problem returning a `Page` as JSON?** `PageImpl` is an internal type and its JSON can change between versions. Return `new PagedModel<>(page)`, or enable `@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)` to keep the `Page` signature.
+- **What does a `@Query` with a `JOIN` plus `Pageable` need?** A separate `countQuery` (no join, no fetch); otherwise the count Spring derives can be wrong or fail.
 - **Deep pages get slower?** A large offset reads and discards many rows; use keyset (seek) pagination.
 - **Trap:** "Spring Data pages start at 1." They start at 0 unless you set `spring.data.web.pageable.one-indexed-parameters=true`.
