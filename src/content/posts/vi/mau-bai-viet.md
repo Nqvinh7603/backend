@@ -1,6 +1,6 @@
 ---
 title: "Mẫu bài viết"
-description: "Bài nháp mẫu theo khung \"Vấn đề trước, thời AI\", chỉ hiện khi chạy dev. Quy tắc từng phần ở src/content/posts/README.md."
+description: "Bài nháp mẫu theo khung v2 \"Gọn, dễ hiểu\", chỉ hiện khi chạy dev. Quy tắc từng phần ở src/content/posts/README.md."
 date: 2026-11-08
 tags: [mau, java, system-design]
 draft: true
@@ -11,9 +11,8 @@ draft: true
 :::summary
 ```mermaid
 flowchart LR
-  P["Vấn đề"] --> W["Vì sao xảy ra"]
-  W --> M["Cách nghĩ để chọn"]
-  M --> J["Làm trong Java"]
+  P["Vấn đề"] --> I["Ý chính"]
+  I --> J["Trong Java"]
   J --> A["Duyệt code AI viết"]
 ```
 
@@ -26,61 +25,45 @@ flowchart LR
 **Đọc tiếp nếu:** bạn đang gặp tình huống X hoặc sắp duyệt code có Y.
 :::
 
-## 1. Vấn đề thật
+## 1. Vấn đề
 
-Tối đa 3 dòng: một tình huống ai cũng nhận ra, có số. Không định nghĩa, không code.
+Tối đa 3 dòng: một tình huống thật, có số. Không định nghĩa, không code.
 
-## 2. Vì sao xảy ra
+## 2. Ý chính
 
-**Ý chính:** bản chất vấn đề trong một câu.
+Giải thích bằng lời thường, mỗi câu một ý. **In đậm** từ khoá; thuật ngữ tiếng Anh lần đầu kèm giải nghĩa.
 
-```mermaid
-flowchart LR
-  Client --> LB[Load balancer]
-  LB --> A[Service A]
-  LB --> B[Service B]
-  A --> DB[(PostgreSQL)]
-  B --> DB
-```
+### 2.1 Câu hỏi người đọc sẽ hỏi?
 
 | Dạng | Triệu chứng | Gốc rễ |
 | --- | --- | --- |
 | Dạng 1 | thấy gì ở production | vì sao |
 
-## 3. Mô hình tư duy
-
-**Ý chính:** câu hỏi cần tự đặt ra trước khi chọn.
+### 2.2 Chọn gì?
 
 | Cách làm | Dùng khi | Không dùng khi |
 | --- | --- | --- |
 | Cache-aside | đọc nhiều, chấp nhận dữ liệu cũ vài giây | cần đọc ngay giá trị vừa ghi |
 | Write-through | cần dữ liệu mới | ghi nhiều, ghi chậm không chấp nhận được |
 
-## 4. Trong Java
+## 3. Trong Java
 
-**Ý chính:** công cụ chuẩn và cú pháp tối thiểu.
+Một câu nêu công cụ chuẩn.
 
 ```java
-public record Order(long id, String status) {
-    boolean isPaid() {
-        return "PAID".equals(status);
-    }
+record Order(long id, String status) {
+    boolean isPaid() { return "PAID".equals(status); }
 }
+new Order(1, "PAID").isPaid();   // true
 ```
 
-Ngôn ngữ khác: Go …; C# …; Node.js ….
+Ngôn ngữ khác: Go …; Node.js ….
 
-::::deep[Demo đầy đủ và kết quả chạy]
-Code dài, bảng tra cứu, kết quả chạy để ở đây.
+::::deep[Tên mô tả nội dung gập]
+Tối đa hai khối gập như thế này. Chỉ để thứ kỹ sư thật sự cần mà không vừa phần trên.
 ::::
 
-:::pitfall[Tiêu đề bẫy là một câu khẳng định]{level=mid}
-Nội dung ngắn, có số.
-:::
-
-## 5. Làm việc với AI
-
-**Ý chính:** AI làm tốt phần nào, phần nào phải tự kiểm.
+## 4. Làm việc với AI
 
 **Giao cho AI:** sinh test, sinh dữ liệu, tóm tắt log dài.
 
@@ -88,14 +71,9 @@ Nội dung ngắn, có số.
 
 - [ ] Mục kiểm được bằng mắt hoặc bằng lệnh.
 - [ ] …
+- [ ] …
 
-**Prompt mẫu:**
-
-```text
-Ngữ cảnh, yêu cầu, ràng buộc, và "chưa sửa code cho tới khi tôi đồng ý".
-```
-
-## 6. Bài tập thời AI
+## 5. Bài tập
 
 ### Bài 1: Duyệt đoạn code AI viết
 
@@ -105,14 +83,8 @@ Ngữ cảnh, yêu cầu, ràng buộc, và "chưa sửa code cho tới khi tôi
 Lỗi, test chứng minh, bản sửa.
 ::::
 
-### Bài 2: Chọn giữa hai thiết kế
+## Tóm tắt
 
-::::deep[Lời giải Bài 2]
-Lựa chọn, lý do, điều kiện làm lựa chọn đổi.
-::::
-
-## Ghi nhớ
-
-- [ ] Giải thích được vấn đề bằng một tình huống có số.
-- [ ] Chọn đúng công cụ theo bảng ở mục 3.
-- [ ] Duyệt code AI viết theo checklist ở mục 5.
+- Ý đọc thuộc 1.
+- Ý đọc thuộc 2.
+- Ý đọc thuộc 3.
