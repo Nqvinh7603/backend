@@ -1,0 +1,57 @@
+---
+title: "API gateway khác load balancer thế nào, và hai thứ đứng cùng nhau ra sao?"
+level: mid
+access: free
+order: 290
+tags: [api-gateway, load-balancer, architecture]
+posts: [spring-cloud-config-discovery-gateway, reverse-proxy-nginx-routing]
+related: [api-gateway-spring-cloud-gateway, load-balancer-how-it-works, reverse-proxy-vs-forward-proxy]
+---
+
+## Trả lời ngắn
+
+**Load balancer** lo **chia tải và sẵn sàng**: request này nên tới instance nào còn khoẻ. **API gateway** lo **quản lý API**: ai được gọi, gọi bao nhiêu lần, route vào service nào, có cần biến đổi hay gộp response. Hai thứ **bổ sung** cho nhau: thường **LB đứng ngoài** chia tải cho cụm gateway, **gateway đứng sau** xác thực và định tuyến vào service; gateway lại dùng LB (hoặc service discovery) để chọn instance của service đích.
+
+## 1. Khác nhau ở đâu?
+
+| Tiêu chí | Load balancer | API gateway |
+|---|---|---|
+| Câu hỏi trả lời | "Instance nào?" | "Có được gọi không, gọi vào đâu?" |
+| Tầng | L4 hoặc L7 | L7, hiểu API |
+| Việc chính | Health check, thuật toán chia tải, TLS | Xác thực, rate limit theo client, route theo API, transform, gộp |
+| Hiểu nghiệp vụ | Không | Một phần (route, quota, version) |
+| Ví dụ | AWS ALB/NLB, HAProxy, Nginx | Spring Cloud Gateway, Kong, AWS API Gateway, Apigee |
+
+## 2. Xếp chúng thế nào trong thực tế?
+
+```text
+Internet → CDN/WAF → LB (L4/L7, TLS) → cụm API gateway
+        → (discovery + LB nội bộ) → order-service, user-service…
+```
+
+- **LB ngoài cùng** gánh traffic thô, kết thúc TLS, chia cho nhiều instance gateway.
+- **Gateway** kiểm token, rate limit theo user/API key, gắn `X-User-Id`, route `/orders/**` → order-service.
+- Bên trong, việc chọn pod của order-service là **Kubernetes Service** hoặc client-side LB.
+
+## 3. Hệ nhỏ có cần cả hai?
+
+- **Không bắt buộc**. Một Nginx hay ALB với route theo path, TLS và rate limit theo IP đủ cho vài service.
+- Cần gateway khi có **xác thực tập trung, quota theo client, nhiều phiên bản API, đối tác bên ngoài**.
+- Ranh giới đang mờ dần: ALB có xác thực OIDC, Envoy/Kong vừa là LB vừa là gateway. Hãy chọn theo **việc cần làm**, không theo tên sản phẩm.
+
+## Tóm tắt
+
+- LB: chia tải, HA; gateway: quản lý và bảo vệ API.
+- Thường LB trước, gateway sau, service sau cùng.
+- Gateway vẫn cần LB/discovery để chọn instance.
+- Hệ nhỏ: một reverse proxy có thể đủ.
+
+## Câu hỏi nối tiếp
+
+- **Gateway có thể thay LB không?** Gateway tự chia tải cho service phía sau được, nhưng chính cụm gateway vẫn cần một thứ đứng trước để chia cho nó.
+- **Rate limit đặt ở đâu?** Theo IP thô ở LB/CDN; theo user, API key, gói dịch vụ ở gateway.
+- **Bẫy:** "Gateway kiểm token rồi thì service khỏi phân quyền." Gateway biết **ai** gọi; chỉ service biết người đó **được làm gì** với dữ liệu cụ thể.
+
+::::deep[Dễ nhớ bằng hình ảnh toà nhà]
+Load balancer như **người điều phối thang máy**: chỉ lo chia người cho thang còn chạy, không hỏi bạn là ai. API gateway như **lễ tân kiêm bảo vệ**: kiểm thẻ ra vào, giới hạn số lần vào, chỉ đúng phòng, có khi gom giấy tờ từ nhiều phòng giúp bạn. Toà nhà đông người thì cần cả hai, và lễ tân cũng phải có nhiều người, có người điều phối cho từng quầy.
+::::

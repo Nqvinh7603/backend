@@ -1,0 +1,58 @@
+---
+title: "CDN là gì, hoạt động thế nào và giúp hệ thống những gì?"
+level: junior
+access: free
+order: 280
+tags: [cdn, edge, caching]
+posts: [nguyen-tac-scalability-performance-availability]
+related: [http-caching-cache-control-etag, what-is-cache-where-to-cache, overload-protection-traffic-spike]
+---
+
+## Trả lời ngắn
+
+**CDN** (Content Delivery Network) là mạng **máy chủ biên** (edge) đặt ở nhiều nơi trên thế giới, giữ **bản sao nội dung** gần người dùng. Người dùng ở Hà Nội tải ảnh từ edge ở Hà Nội hoặc Singapore thay vì từ **origin** ở Mỹ. Lợi ích: **tải nhanh hơn**, **origin nhẹ đi** (CDN có thể gánh phần lớn traffic tĩnh), và lớp chắn **DDoS/WAF** ở biên.
+
+## 1. Một request đi qua CDN thế nào?
+
+1. DNS (hoặc anycast) đưa người dùng tới **PoP** (điểm hiện diện) gần nhất.
+2. **Hit**: edge có bản còn hạn → trả ngay.
+3. **Miss** hoặc hết hạn: edge hỏi origin (có thể qua một tầng **origin shield** để origin chỉ bị hỏi một lần), lưu lại theo header cache, rồi trả.
+
+Thời hạn do origin quyết định qua `Cache-Control` (`max-age`, `s-maxage` riêng cho cache dùng chung).
+
+## 2. Cache cái gì, bao lâu?
+
+| Nội dung | Header gợi ý | Ghi chú |
+|---|---|---|
+| JS/CSS/ảnh có hash trong tên (`app.3f9a.js`) | `max-age=31536000, immutable` | Đổi nội dung là đổi tên, không cần purge |
+| Trang công khai, ít đổi | `s-maxage=60, stale-while-revalidate=300` | Edge giữ ngắn, vẫn phục vụ bản cũ trong lúc làm mới |
+| Response theo người dùng | `private` hoặc `no-store` | Không bao giờ để CDN giữ |
+
+## 3. Đổi nội dung thì xoá cache thế nào?
+
+- **Đổi URL** (versioned filename): cách chắc nhất, bản cũ tự hết hạn.
+- **Purge** qua API của CDN: cho trang HTML, ảnh đã sửa; mất vài giây tới vài phút để lan hết PoP.
+- **TTL ngắn** cho nội dung khó đoán lúc nào đổi.
+
+## 4. Lỗi hay gặp?
+
+- CDN **cache nhầm response cá nhân** (có `Set-Cookie`, dữ liệu tài khoản) → người khác thấy dữ liệu của bạn.
+- **Cache key** chứa query string vô nghĩa (`?utm_source=`) → hit rate thấp.
+- Quên header **`Vary`** khi response khác nhau theo `Accept-Encoding` hay ngôn ngữ.
+
+## Tóm tắt
+
+- CDN = edge gần người dùng giữ bản sao của origin.
+- Hit trả ngay; miss hỏi origin rồi lưu theo `Cache-Control`.
+- File có hash: cache một năm; HTML: TTL ngắn hoặc purge.
+- Không để CDN giữ response cá nhân.
+
+## Câu hỏi nối tiếp
+
+- **Push CDN khác pull CDN?** Pull: edge tự lấy từ origin khi miss (phổ biến). Push: bạn chủ động tải nội dung lên CDN (file lớn, ít đổi).
+- **CDN cache API được không?** Được với GET công khai, giống nhau cho mọi người (danh mục, giá niêm yết) và TTL ngắn.
+- **Bẫy:** "Có CDN thì origin không cần chịu tải." Purge toàn bộ hay TTL hết cùng lúc là dồn hết traffic về origin; vẫn cần origin shield và giới hạn tải.
+
+::::deep[CDN làm được nhiều hơn cache]
+CDN hiện đại còn kết thúc TLS và HTTP/3 ở biên, nén Brotli, tối ưu ảnh theo thiết bị, chặn bot và DDoS L3–L7, áp WAF, và chạy code ở biên (Cloudflare Workers, CloudFront Functions) để rewrite, A/B test, kiểm token trước khi request về origin. Origin nên **chỉ nhận traffic từ CDN** (allowlist IP hoặc header bí mật), nếu không kẻ tấn công vòng qua CDN đánh thẳng vào origin.
+::::

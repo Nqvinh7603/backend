@@ -52,6 +52,7 @@ related: [p99-latency-vs-average, overload-protection-traffic-spike]
 
 - **Làm service stateless thế nào?** Đưa session, file upload, cache cục bộ ra ngoài (Redis, S3).
 - **Scale out tốn thêm gì?** Monitoring, deploy, cân bằng tải, xử lý lỗi một phần.
+- **Scale up có downtime không?** Thường có: đổi cỡ VM hay thêm RAM cần khởi động lại. Với DB, nâng replica trước, failover sang nó, rồi nâng máy cũ; với app, scale out thì không cần dừng.
 - **Bẫy:** "Scale out luôn tốt hơn." Với dữ liệu cần transaction mạnh, scale up thường rẻ và an toàn hơn trong thời gian rất dài.
 
 ::::deep[Vì sao giá scale up tăng phi tuyến]

@@ -48,4 +48,5 @@ Lag vọt từ 200 ms lên 10 phút lúc 2 giờ sáng gần như chắc là **b
 
 - **Đảm bảo user thấy cái mình vừa ghi thế nào?** Read-your-writes: trả luôn dữ liệu vừa ghi, ghim primary, hoặc theo LSN/GTID.
 - **Theo dõi lag ra sao?** Như một SLO (p99) có alert; định tuyến đọc phải loại replica lag quá ngưỡng.
+- **Trang nào nên luôn đọc primary?** Luồng tiền và trạng thái quyết định ngay (thanh toán, giỏ hàng, số dư); trang tin, danh sách, báo cáo thì đọc replica được.
 - **Bẫy:** "Thêm replica giúp scale ghi." Mỗi replica phát lại mọi lệnh ghi, nên tải ghi không giảm.

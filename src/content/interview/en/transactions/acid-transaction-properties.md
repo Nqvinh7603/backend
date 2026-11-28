@@ -51,3 +51,19 @@ PostgreSQL has no undo log: old versions live in the table itself, and an uncomm
 - **Durability in distributed systems?** It also depends on replication: failing over to an async replica can lose committed transactions.
 - **Who enforces "balance never negative"?** The application, inside the transaction; or a `CHECK` constraint if it can be expressed.
 - **Trap:** "The C in ACID is the C in CAP." CAP's C is linearizability across nodes, something else entirely.
+
+::::deep[One money transfer walking through all four letters]
+A has 500, B has 200; A sends 100 to B.
+
+```sql
+BEGIN;
+UPDATE account SET balance = balance - 100 WHERE id = 'A';  -- 400
+UPDATE account SET balance = balance + 100 WHERE id = 'B';  -- 300
+COMMIT;
+```
+
+- **A**: if the second statement fails (connection lost), the first is undone too; A doesn't lose 100 for nothing.
+- **C**: A + B is 700 before and after; `CHECK (balance >= 0)` rejects a transfer that overdraws.
+- **I**: at the same moment C sends 50 to B; the two transactions don't overwrite each other, and B ends at 350, not 300 or 250. The exact protection depends on the isolation level and how you write it (`balance = balance + 100` is safer than read-then-overwrite).
+- **D**: once "transfer succeeded" is reported, a crash right after still shows 400 and 300 on restart.
+::::

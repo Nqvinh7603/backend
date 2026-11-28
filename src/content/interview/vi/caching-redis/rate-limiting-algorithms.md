@@ -54,4 +54,15 @@ Token bucket:           tokens = min(cap, tokens + (now − last) × rate)
 
 - **Bị chặn thì trả gì?** HTTP 429 kèm `Retry-After` và header `RateLimit-*`.
 - **Limit theo khoá nào?** User id, API key, IP; nhiều tầng (global, theo tenant, theo endpoint).
+- **Rate limit để làm gì?** Chặn brute-force và bot, chống **noisy neighbor** (một khách ăn hết tài nguyên của người khác), giữ chi phí API trả tiền (SMS, LLM), và chia gói dịch vụ (Free 60 req/phút, Pro 1.000).
 - **Bẫy:** "Token bucket và leaky bucket giống nhau." Token bucket cho burst, leaky bucket ép tốc độ ra không đổi.
+
+::::deep[Chọn thuật toán theo bài toán cụ thể]
+| Bài toán | Thuật toán | Vì sao |
+|---|---|---|
+| Ô gợi ý tìm kiếm, gõ nhanh 5–10 req/giây | Token bucket | Cho burst ngắn, chặn khi kéo dài |
+| Đẩy lệnh sang cổng thanh toán giới hạn 50 TPS | Leaky bucket (hàng đợi) | Tốc độ ra đều, phía sau không bị dội |
+| OTP: tối đa 3 tin trong 5 phút mỗi số | Fixed window hoặc sliding log | Số nhỏ, cần dễ giải thích cho người dùng |
+| Đăng nhập sai tối đa 5 lần trong bất kỳ 15 phút nào | Sliding log (ZSET) | Cần chính xác, số sự kiện mỗi key ít |
+| Quota 10.000 req/giờ cho hàng triệu API key | Sliding window counter | Hai counter mỗi key, bộ nhớ nhỏ |
+::::

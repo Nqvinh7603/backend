@@ -51,3 +51,19 @@ PostgreSQL không có undo log: phiên bản cũ nằm ngay trong bảng, transa
 - **Hệ phân tán thì durability sao?** Còn phụ thuộc replication: failover sang replica async có thể mất giao dịch đã commit.
 - **Ai giữ "số dư không âm"?** Ứng dụng, trong transaction; hoặc `CHECK` constraint nếu biểu diễn được.
 - **Bẫy:** "C của ACID giống C của CAP." C của CAP là linearizability (mọi node thấy cùng một thứ tự) giữa các node, khác hẳn.
+
+::::deep[Một lần chuyển tiền đi qua cả bốn chữ]
+A có 500, B có 200; A chuyển 100 cho B.
+
+```sql
+BEGIN;
+UPDATE account SET balance = balance - 100 WHERE id = 'A';  -- 400
+UPDATE account SET balance = balance + 100 WHERE id = 'B';  -- 300
+COMMIT;
+```
+
+- **A**: lệnh thứ hai lỗi (mất kết nối) thì lệnh thứ nhất cũng bị huỷ; A không mất 100 vô cớ.
+- **C**: tổng A + B trước và sau đều là 700; `CHECK (balance >= 0)` làm giao dịch rút quá số dư bị từ chối.
+- **I**: cùng lúc C chuyển 50 cho B; hai transaction không ghi đè nhau, B cuối cùng là 350, không phải 300 hay 250. Mức bảo vệ cụ thể tuỳ isolation level và cách viết (`balance = balance + 100` an toàn hơn đọc lên rồi ghi đè).
+- **D**: đã báo "chuyển thành công" thì máy sập ngay sau đó, khởi động lại vẫn thấy 400 và 300.
+::::

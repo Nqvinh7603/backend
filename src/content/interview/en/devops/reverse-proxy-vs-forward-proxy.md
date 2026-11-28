@@ -59,3 +59,16 @@ X-Forwarded-For: client, proxy1, proxy2   // each layer appends the IP it saw
 ::::deep[Trust forwarded headers only from your own proxies]
 Enabling forwarded-header handling on a backend **exposed directly to the Internet** invites spoofing: an attacker sends `X-Forwarded-For: 1.2.3.4` to dodge rate limits, or `X-Forwarded-Proto: https` to pass HTTPS checks. Backends should accept traffic only from the proxy (network policies, security groups), with an explicit list of trusted proxies.
 ::::
+
+::::deep[The two kinds of proxy side by side]
+| Criterion | Forward proxy | Reverse proxy |
+|---|---|---|
+| Sits on the side of | The client | The server |
+| Configured by | Users, corporate IT | The service's operations team |
+| Does the client know | Yes, it must be configured | No, it thinks it's talking to the server |
+| Hides | The client's IP | The backend's IPs and layout |
+| Used for | Web filtering, egress control, anonymity, VPN | TLS termination, load balancing, caching, compression, WAF |
+| Examples | Squid, corporate proxies, in-cluster egress proxies | Nginx, HAProxy, Envoy, Cloudflare |
+
+Backends often need a **forward proxy for outbound traffic** too: every call to third-party APIs goes through an egress proxy, giving a fixed IP partners can whitelist and blocking calls to unknown domains.
+::::

@@ -54,4 +54,15 @@ Token bucket:           tokens = min(cap, tokens + (now − last) × rate)
 
 - **What do you return when blocked?** HTTP 429 with `Retry-After` and `RateLimit-*` headers.
 - **What do you key the limit on?** User id, API key, IP; in several tiers (global, per tenant, per endpoint).
+- **What is rate limiting for?** Blocking brute force and bots, preventing **noisy neighbours** (one client eating everyone else's resources), capping spend on paid APIs (SMS, LLMs), and tiered plans (Free 60 req/min, Pro 1,000).
 - **Trap:** "Token bucket and leaky bucket are the same." The token bucket allows bursts; the leaky bucket forces a constant output rate.
+
+::::deep[Picking the algorithm for a concrete problem]
+| Problem | Algorithm | Why |
+|---|---|---|
+| Search suggestions, fast typing at 5–10 req/s | Token bucket | Allows short bursts, blocks sustained ones |
+| Forwarding to a payment gateway capped at 50 TPS | Leaky bucket (a queue) | Even output rate, the backend isn't hammered |
+| OTP: at most 3 messages per 5 minutes per number | Fixed window or sliding log | Small numbers, easy to explain to users |
+| At most 5 failed logins in any 15 minutes | Sliding log (ZSET) | Needs precision, few events per key |
+| A 10,000 req/hour quota for millions of API keys | Sliding window counter | Two counters per key, small memory |
+::::

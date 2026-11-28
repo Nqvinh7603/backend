@@ -54,6 +54,8 @@ if (!repo.existsByRequestId(id)) repo.save(order); // race: both requests see "n
 
 - **Which HTTP methods are idempotent?** GET, PUT, DELETE per the spec; POST needs an idempotency key.
 - **What should the dedupe key be?** Business-based (event id, `campaign_id + user_id`), not time-based.
+- **An everyday example?** A lift call button: press it once or ten times and the lift comes once. A "Pay" button without an idempotency key charges twice on a double click.
+- **What if a duplicate arrives while the first request is still running?** The idempotency record is `IN_PROGRESS`: return **409** (or 425/202) so the client retries later, don't run both; once done, store the response and replay it verbatim for repeats.
 - **Trap:** "Kafka exactly-once removes duplicates." It applies only within Kafka's read-process-write loop, not to a DB or external APIs.
 
 ::::deep[What Kafka's idempotent producer protects against]

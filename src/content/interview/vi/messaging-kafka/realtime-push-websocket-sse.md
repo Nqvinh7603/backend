@@ -45,4 +45,16 @@ related: [why-message-broker, queue-vs-pubsub-push-pull]
 
 - **Một triệu kết nối WebSocket cần lo gì?** Bộ nhớ mỗi kết nối, fan-out giữa các node, reconnect storm.
 - **Vì sao tách gateway?** "Giữ kết nối" và "logic nghiệp vụ" scale độc lập.
+- **SSE trên HTTP/1.1 có giới hạn gì?** Trình duyệt chỉ mở khoảng **6 kết nối mỗi domain**, nên mở nhiều tab là hết chỗ; qua HTTP/2 thì các stream dùng chung một kết nối.
 - **Bẫy:** "WebSocket luôn tốt hơn SSE." Với luồng một chiều, SSE đơn giản và thân thiện hạ tầng hơn.
+
+::::deep[Mỗi cách hợp với bài toán thật nào]
+| Cách | Ví dụ hợp | Vì sao |
+|---|---|---|
+| Polling 10–30 giây | Trạng thái đơn giao đồ ăn, tiến độ export | Ít người xem, chấp nhận trễ, không cần hạ tầng mới |
+| Long polling | Fallback khi proxy công ty chặn kết nối dài | Chỉ cần HTTP thường; timeout mỗi 20–30 giây rồi hỏi lại |
+| SSE | Trả lời từng chữ của chatbot LLM, bảng tỉ số, thông báo | Một chiều, có `id:` để nối lại đúng chỗ |
+| WebSocket | Chat, game nhiều người, con trỏ khi sửa chung tài liệu | Client gửi lên liên tục với độ trễ thấp |
+
+Short polling ở 100K người dùng, mỗi 5 giây một lần, đã là **20K request/giây** mà phần lớn trả "không có gì mới".
+::::

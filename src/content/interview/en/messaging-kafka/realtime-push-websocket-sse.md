@@ -45,4 +45,16 @@ related: [why-message-broker, queue-vs-pubsub-push-pull]
 
 - **What matters for a million WebSocket connections?** Memory per connection, fan-out between nodes, reconnect storms.
 - **Why separate gateways?** "Holding connections" and "business logic" scale independently.
+- **What limits SSE over HTTP/1.1?** Browsers open only about **6 connections per domain**, so several tabs run out; over HTTP/2 the streams share one connection.
 - **Trap:** "WebSocket is always better than SSE." For one-way streams SSE is simpler and friendlier to infrastructure.
+
+::::deep[Which real problem each approach fits]
+| Approach | Good fit | Why |
+|---|---|---|
+| Polling every 10–30 s | Food-delivery order status, export progress | Few viewers, delay acceptable, no new infrastructure |
+| Long polling | Fallback when a corporate proxy blocks long connections | Plain HTTP; time out every 20–30 s and ask again |
+| SSE | An LLM chatbot streaming its answer, live scores, notifications | One-way, with `id:` to resume at the right place |
+| WebSocket | Chat, multiplayer games, cursors in a shared document | The client sends upstream constantly with low latency |
+
+Short polling with 100K users every 5 seconds is already **20K requests per second**, most of them answering "nothing new".
+::::

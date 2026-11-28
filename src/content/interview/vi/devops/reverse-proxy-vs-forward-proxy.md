@@ -59,3 +59,16 @@ X-Forwarded-For: client, proxy1, proxy2   // mỗi lớp nối thêm IP nó th�
 ::::deep[Chỉ tin header forwarded từ proxy của mình]
 Bật xử lý forwarded headers khi backend **mở thẳng ra Internet** là mở cửa cho giả mạo: kẻ tấn công gửi `X-Forwarded-For: 1.2.3.4` để né rate limit, hoặc `X-Forwarded-Proto: https` để qua kiểm tra HTTPS. Backend chỉ nên nhận traffic từ proxy (network policy, security group), và cấu hình danh sách proxy tin cậy rõ ràng.
 ::::
+
+::::deep[Hai loại proxy đặt cạnh nhau]
+| Tiêu chí | Forward proxy | Reverse proxy |
+|---|---|---|
+| Đứng về phía | Client | Server |
+| Ai cấu hình | Người dùng, IT công ty | Đội vận hành dịch vụ |
+| Client có biết | Có, phải cấu hình proxy | Không, tưởng đang nói chuyện với server |
+| Che giấu | IP của client | IP và cấu trúc của backend |
+| Dùng để | Lọc web, kiểm soát đi ra, ẩn danh, VPN | TLS termination, cân bằng tải, cache, nén, WAF |
+| Ví dụ | Squid, proxy công ty, egress proxy trong cluster | Nginx, HAProxy, Envoy, Cloudflare |
+
+Backend cũng hay cần **forward proxy cho chiều đi ra**: mọi lời gọi tới API bên thứ ba qua một egress proxy để có IP cố định cho đối tác whitelist và để chặn gọi ra domain lạ.
+::::
