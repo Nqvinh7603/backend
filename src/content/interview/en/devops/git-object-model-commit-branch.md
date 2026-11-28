@@ -50,8 +50,20 @@ git cat-file -p HEAD^{tree} # the tree: blobs and subtrees
 
 - **What is a commit hash computed from?** Tree, parents, author, time, message; change anything and it's a new commit, so rebase/amend always produce new hashes.
 - **What does the object model explain?** Why rebase "rewrites history" and why reflog can rescue "lost" commits.
+- **What is Git, in one sentence?** A **distributed** version control system: every machine has the full history, and each commit is a checkpoint you can inspect, compare and return to, replacing `project-final-v2`-style copies.
 - **Trap:** "A commit stores a diff from the previous commit." It stores a snapshot.
 
 ::::deep[SHA-256 and reftable]
 Repos use SHA-1 (40 characters) and file-based refs (the `files` backend) by default. Git already supports SHA-256 repositories (64 characters) and the `reftable` ref backend. Git's BreakingChanges document says Git 3.0 will make both the default for new repositories; as of November 2026 Git 3.0 is not released and that document gives no release date. Try them now: `git init --ref-format=reftable`, `git init --object-format=sha256`. For users the concepts don't change: a branch is still a name pointing to a hash.
+::::
+
+::::deep[The everyday flow in a team]
+```bash
+git switch main && git pull --rebase          # get the latest code
+git switch -c feature/login                   # a branch for this piece of work
+git add -p && git commit -m "Add login form"  # small, meaningful commits
+git push -u origin feature/login              # push, then open a pull request
+```
+
+`git switch` / `git restore` (since Git 2.23) split the two jobs `git checkout` used to do: switching branches and restoring files. Code reaches `main` via a reviewed pull request with CI, never a direct push.
 ::::

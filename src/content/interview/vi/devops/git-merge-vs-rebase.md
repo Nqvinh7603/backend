@@ -58,3 +58,19 @@ git push --force-with-lease --force-if-includes
 ::::deep[Khi nào squash, khi nào giữ commit]
 Squash merge hợp với **PR nhỏ, một mục đích**: lịch sử `main` thành một dòng mỗi thay đổi, dễ revert. PR lớn mà squash thì mất các bước trung gian, `git bisect` chỉ chỉ ra "PR này" chứ không chỉ ra commit nào; khi đó nên giữ commit có nghĩa (dọn bằng interactive rebase trước khi merge) hoặc chia PR nhỏ hơn.
 ::::
+
+::::deep[Lịch sử trông thế nào sau merge và sau rebase]
+```text
+Trước:         A ─ B ─ C          (main)
+                    \
+                     D ─ E        (feature)
+
+Sau merge:     A ─ B ─ C ───── M  (main; M có hai parent: C và E)
+                    \         /
+                     D ─ E ──┘
+
+Sau rebase:    A ─ B ─ C ─ D' ─ E'   (feature phát lại trên C; D', E' là commit mới)
+```
+
+Rebase xong, đưa vào `main` chỉ còn là fast-forward. D và E cũ vẫn nằm trong reflog một thời gian nếu cần cứu.
+::::

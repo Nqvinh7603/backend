@@ -49,6 +49,7 @@ Code review isn't only for catching bugs: it **keeps the codebase consistent**, 
 
 - **How many lines is right for a PR?** Give a number with the reason (the reviewer's cognitive load), not just "smaller is better".
 - **A big PR that can't be split?** Split by vertical slice, or merge gradually behind a feature flag.
+- **What is a pull request?** A proposal to bring one branch into another, plus a place to review, comment and run CI. Branch protection on `main` (required review, green CI, no force pushes) makes the PR **the only door** code can come through.
 - **Trap:** "Review is for the better engineer to approve code." The main goal is shared understanding and a maintainable codebase.
 
 ::::deep[Why a few hundred lines]

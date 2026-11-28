@@ -50,8 +50,20 @@ git cat-file -p HEAD^{tree} # xem tree: danh sách blob và tree con
 
 - **Hash commit tính từ gì?** Tree, parent, tác giả, thời gian, message; đổi bất kỳ thứ gì là commit mới, nên rebase/amend luôn ra hash mới.
 - **Object model giúp hiểu gì?** Vì sao rebase "viết lại lịch sử" và vì sao reflog cứu được commit "mất".
+- **Git là gì, nói trong một câu?** Hệ quản lý phiên bản **phân tán**: mỗi máy có đủ lịch sử, mỗi commit là một mốc xem lại, so sánh, quay về được, thay cho kiểu copy `project-final-v2`.
 - **Bẫy:** "Commit lưu diff so với commit trước." Thực ra lưu snapshot.
 
 ::::deep[SHA-256 và reftable]
 Repo mặc định dùng SHA-1 (40 ký tự) và lưu ref dạng file (backend `files`). Git đã hỗ trợ repo SHA-256 (64 ký tự) và backend ref `reftable`. Tài liệu BreakingChanges của Git ghi Git 3.0 sẽ đổi mặc định cho repo mới sang hai thứ này; tới 11/2026 Git 3.0 chưa phát hành và tài liệu đó chưa ghi ngày phát hành. Dùng thử ngay: `git init --ref-format=reftable`, `git init --object-format=sha256`. Với người dùng, khái niệm không đổi: branch vẫn là tên trỏ tới một hash.
+::::
+
+::::deep[Luồng làm việc hằng ngày trong một team]
+```bash
+git switch main && git pull --rebase          # lấy code mới nhất
+git switch -c feature/login                   # nhánh riêng cho việc này
+git add -p && git commit -m "Add login form"  # commit nhỏ, có nghĩa
+git push -u origin feature/login              # đẩy lên, mở pull request
+```
+
+`git switch` / `git restore` (từ Git 2.23) tách hai việc mà `git checkout` từng gánh chung: đổi nhánh và khôi phục file. Code vào `main` qua pull request có review và CI, không push thẳng.
 ::::
