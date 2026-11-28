@@ -315,7 +315,7 @@ Measured in [Optimistic or pessimistic locking](/en/posts/optimistic-va-pessimis
 ::::deep[Redlock, Redisson and the history of SET NX PX]
 - Pause: a stop-the-world GC, a frozen VM, a slow database query; the client doesn't know it lost the lock and keeps writing. Failover: A takes the lock on the primary, the primary dies before the write reaches the replica, the replica is promoted without the lock, and B takes it. The client sends the fencing token with every write.
 - Redlock (acquiring on a majority of N independent Redis nodes) handles failover if its assumptions about clocks and delays hold. Kleppmann showed it can't save a paused client: no time-based lock can stop one.
-- In a real PR, these bugs have to become comments the author can act on. The "worked review 2" section of [Code review: two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) turns these same bugs into labelled review comments (TODO, QUESTION, FYI), each with a concrete consequence ("a 30-second lock becomes an 8-hour one") and a fix.
+- In a real PR, these bugs have to become comments the author can act on. Write them as labelled review comments (TODO, QUESTION, FYI) as in [Code review: resolving disagreements and a worked review](/en/posts/code-review-bat-dong-va-review-mau), each with a concrete consequence ("a 30-second lock becomes an 8-hour one") and a fix.
 
 :::tradeoff[Single-node Redis lock, Redlock, a Redisson watchdog or fencing tokens]{level=senior}
 - **Single node `SET NX PX` + token**: enough for an **efficiency** lock; loses the lock on failover or on a pause longer than the TTL.

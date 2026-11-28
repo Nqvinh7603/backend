@@ -382,7 +382,7 @@ A `request_id NOT NULL` column without a unique index is decoration. Checking in
 - One `homestay_availability` row per night. The user sees "this place is already booked" right after booking it; booking elsewhere means an unintended charge. For non-exclusive resources (orders, wallet top-ups), the same hole creates duplicate rows directly.
 - Claiming first means a retry never reaches the "is it still free?" logic.
 - The same code sends the email and the Kafka event **inside** the booking transaction. If the commit fails, the "booking confirmed" email is already out; if the process crashes after the commit, the event is lost. The fix is a **transactional outbox**: write the event to an `outbox` table in the same transaction, and have a separate process read and publish it. An outbox is at-least-once, so downstream consumers must be idempotent (see [part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan)).
-- [Code review: two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) reviews this same flow and writes the bugs above (no UNIQUE on `request_id`, email and events inside the transaction) as labelled review comments, each with its consequence and a suggested fix.
+- [Code review: a worked review](/en/posts/code-review-bat-dong-va-review-mau) reviews this same flow and writes the bugs above (no UNIQUE on `request_id`, email and events inside the transaction) as labelled review comments, each with its consequence and a suggested fix.
 ::::
 
 ## 5. Locks don't replace idempotency

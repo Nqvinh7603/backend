@@ -315,7 +315,7 @@ Số đo ở [Optimistic hay pessimistic locking](/posts/optimistic-va-pessimist
 ::::deep[Redlock, Redisson và lịch sử lệnh SET NX PX]
 - Pause: GC stop-the-world, VM bị treo, query DB chậm; client không biết mình đã mất khoá, vẫn ghi tiếp. Failover: A lấy khoá trên primary, primary chết trước khi lệnh chép sang replica, replica lên primary không có khoá, B lấy được. Client gửi fencing token kèm mỗi lần ghi.
 - Redlock (lấy khoá trên đa số N node Redis độc lập) chữa được failover nếu các giả định về đồng hồ và độ trễ đúng. Kleppmann chỉ ra nó không cứu được client bị pause: không lock dựa trên thời gian nào ngăn được.
-- Trong PR thật, các lỗi trên phải thành comment mà tác giả đọc là biết sửa gì. Mục "Review mẫu 2" của bài [Code review: hai buổi review mẫu](/posts/code-review-bat-dong-va-review-mau) viết lại chính các lỗi này thành comment có nhãn (TODO, QUESTION, FYI), mỗi comment kèm hậu quả cụ thể ("khoá 30 giây thành 8 tiếng") và cách sửa.
+- Trong PR thật, các lỗi trên phải thành comment mà tác giả đọc là biết sửa gì. Viết chúng thành comment có nhãn (TODO, QUESTION, FYI) như bài [Code review: giải quyết bất đồng và review mẫu](/posts/code-review-bat-dong-va-review-mau), mỗi comment kèm hậu quả cụ thể ("khoá 30 giây thành 8 tiếng") và cách sửa.
 
 :::tradeoff[Redis lock một node, Redlock, Redisson watchdog hay fencing token]{level=senior}
 - **Một node `SET NX PX` + token**: đủ cho lock **hiệu quả**; mất khoá khi failover hoặc khi pause lâu hơn TTL.

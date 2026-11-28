@@ -382,7 +382,7 @@ Cột `request_id NOT NULL` không có unique index chỉ là dữ liệu trang 
 - Mỗi đêm một dòng `homestay_availability`. Người dùng thấy "phòng đã có người đặt" dù chính họ vừa đặt; đặt chỗ khác thì bị trừ tiền ngoài ý muốn. Với tài nguyên không độc quyền (đơn hàng, nạp tiền), lỗ hổng này tạo bản ghi trùng trực tiếp.
 - Claim trước để retry không chạm tới logic "còn phòng không".
 - Cùng đoạn code gửi email và event Kafka **bên trong** transaction đặt phòng. Commit thất bại thì email "đặt thành công" đã đi; crash sau commit thì event mất. Sửa bằng **transactional outbox**: ghi event vào bảng `outbox` trong cùng transaction, một tiến trình riêng đọc và publish. Outbox là at-least-once, nên consumer phía sau phải idempotent (xem [phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan)).
-- Bài [Code review: hai buổi review mẫu](/posts/code-review-bat-dong-va-review-mau) review chính luồng này và viết các lỗi trên (thiếu UNIQUE cho `request_id`, email và event trong transaction) thành comment review có nhãn, kèm hậu quả và đề xuất sửa.
+- Bài [Code review: review mẫu](/posts/code-review-bat-dong-va-review-mau) review chính luồng này và viết các lỗi trên (thiếu UNIQUE cho `request_id`, email và event trong transaction) thành comment review có nhãn, kèm hậu quả và đề xuất sửa.
 ::::
 
 ## 5. Lock không thay thế được idempotency
