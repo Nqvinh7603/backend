@@ -59,3 +59,29 @@ Read `EXPLAIN ANALYZE`:
 - **Which anti-join is fastest?** `NOT EXISTS` and `LEFT JOIN ... IS NULL` usually share a plan; avoid `NOT IN`.
 - **What kinds of subqueries are there?** Scalar, row, column, table; correlated or not is a separate axis: see the question on subquery types.
 - **Trap:** "Subqueries are always slower than JOINs." That's experience from old MySQL.
+
+::::deep[Inside: how semi-joins and anti-joins are executed]
+**EXISTS** semantically stops at **the first matching row**; the inner `SELECT` list is ignored (`SELECT 1` and `SELECT *` are the same). **IN (subquery)** compares a value against the subquery's **result set**. For non-null columns the two give the same result, so the optimizer may choose the same strategy.
+
+- **PostgreSQL**: `EXISTS`/`IN` become a **Semi Join** (Hash, Nested Loop or Merge), `NOT EXISTS` becomes an **Anti Join**. Up to version 18, `NOT IN` is **not** turned into an anti-join because of NULL semantics (version 19 starts converting it when it can prove neither side can be NULL, e.g. `NOT NULL` columns); the plan is a `SubPlan`, fast when hashed (`hashed SubPlan`, the inner set fits in `work_mem`), otherwise it scans the subquery **for every outer row**.
+- **MySQL 8**: semi-joins choose by cost between **table pullout, FirstMatch, LooseScan, Materialization, Duplicate Weedout**; `NOT IN`/`NOT EXISTS` are turned into an **antijoin**, but for `NOT IN` only when neither side can be NULL. A subquery with `UNION`, `GROUP BY`/aggregates or `LIMIT` cannot be flattened.
+
+In practice: `IN` is fast when the subquery returns a **small** set and the outer column is indexed; `EXISTS` is fast when the inner table has an **index on the correlated column**; otherwise let the optimizer choose and check the plan.
+::::
+
+::::deep[When a subquery is a better choice than a JOIN]
+- **Aggregate first, then join** to avoid fan-out corrupting `SUM`:
+
+```sql
+SELECT c.id, c.name, o.total
+FROM customer c
+JOIN (SELECT customer_id, SUM(amount) AS total FROM orders GROUP BY customer_id) o
+  ON o.customer_id = c.id;          -- a 1–1 join after aggregating, no row multiplication
+```
+
+- **Top-N per outer row**: `LATERAL (SELECT ... ORDER BY created_at DESC LIMIT 3)` with an index on `(customer_id, created_at)`.
+- **Existence checks only**: `EXISTS` instead of `JOIN` + `DISTINCT`.
+- **Comparing with an aggregate value**: `WHERE salary > (SELECT AVG(salary) FROM employee)`.
+
+Conversely, when the result needs **columns from several tables**, `JOIN` is still clearest. The rule: write for meaning and readability, then let the plan tell you whether a rewrite is needed.
+::::

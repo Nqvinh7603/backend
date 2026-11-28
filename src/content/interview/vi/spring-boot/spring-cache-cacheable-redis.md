@@ -1,0 +1,90 @@
+---
+title: "Caching trong Spring Boot với Redis: @Cacheable hoạt động thế nào, và cache-aside nằm ở đâu?"
+level: mid
+access: pro
+order: 250
+tags: [spring-cache, redis, cacheable, cache-aside]
+posts: [cache-aside-va-invalidation, redis-cau-truc-du-lieu-thuc-te]
+related: [cache-aside-pattern, cache-invalidation-delete-vs-update, spring-jdk-dynamic-proxy-vs-cglib, cache-avalanche-breakdown]
+---
+
+## Trả lời ngắn
+
+`@EnableCaching` cho Spring bọc bean bằng **proxy AOP**. Gọi method có `@Cacheable("products")`: proxy tính **key** từ tham số, hỏi `CacheManager`; **hit** thì trả luôn, **không chạy method**; **miss** thì chạy method rồi ghi kết quả vào cache. Đó chính là **cache-aside** do framework làm hộ. `@CacheEvict` xoá key khi ghi, `@CachePut` luôn chạy method và ghi đè. Có `spring-boot-starter-data-redis` thì Boot tự tạo **`RedisCacheManager`**.
+
+## 1. Code tối thiểu?
+
+```java
+@Service
+class ProductService {
+    @Cacheable(cacheNames = "products", key = "#id")
+    public ProductDto find(long id) { return repo.findById(id).map(ProductDto::from).orElseThrow(); }
+
+    @CacheEvict(cacheNames = "products", key = "#cmd.id")
+    @Transactional
+    public void update(UpdateProduct cmd) { /* ghi DB */ }
+}
+// find(1) lần 1: query DB, ghi Redis key "products::1"
+// find(1) lần 2: lấy từ Redis, method không chạy
+```
+
+```yaml
+spring.cache.redis.time-to-live: 10m      # mặc định không hết hạn
+spring.cache.redis.cache-null-values: false
+```
+
+## 2. Vì sao `@Cacheable` "không ăn"?
+
+- **Self-invocation**: gọi `this.find(id)` trong cùng class đi thẳng vào object, **không qua proxy**.
+- Method **không public**, hoặc bean không do Spring tạo (`new ProductService()`).
+- **Key khác nhau** mỗi lần: tham số là object không có `equals`/`hashCode`, hoặc không chỉ định `key` khi method nhiều tham số.
+- Thiếu `@EnableCaching`.
+
+## 3. Những bẫy khi dùng với Redis?
+
+| Bẫy | Hậu quả | Cách xử lý |
+|---|---|---|
+| Không đặt TTL | Dữ liệu cũ sống mãi nếu lỡ không evict | `time-to-live`, hoặc TTL riêng từng cache |
+| Serializer mặc định là JDK | Đổi class là đọc lỗi, khó xem bằng `redis-cli` | Serializer JSON có kiểu rõ ràng |
+| Cache **entity JPA** | Lazy proxy, dính session | Cache DTO |
+| `@CacheEvict` trên method `@Transactional` | Tuỳ thứ tự proxy, có thể xoá **trước commit**: reader kịp nạp lại bản cũ | `transactionAware()` trên `RedisCacheManager`, hoặc xoá sau commit |
+| `sync = true` | Chỉ khoá **trong một JVM** | Nhiều pod vẫn cùng nạp; cần lock phân tán nếu nạp rất đắt |
+
+## Tóm tắt
+
+- `@Cacheable` = cache-aside qua proxy: hit thì method không chạy.
+- `@CacheEvict` khi ghi, `@CachePut` khi cần ghi đè.
+- Self-invocation và method không public làm cache vô hiệu.
+- Luôn đặt TTL, cache DTO, serializer JSON.
+- Evict sau commit, không phải trong transaction.
+
+## Câu hỏi nối tiếp
+
+- **Cache hai tầng Caffeine + Redis?** Không có sẵn; tự viết `CacheManager` tổ hợp hoặc dùng thư viện, nhớ invalidate local cache qua pub/sub.
+- **Redis sập thì `@Cacheable` ném lỗi?** Có, mặc định lỗi cache làm hỏng request; cấu hình `CacheErrorHandler` để log rồi đọc DB.
+- **Bẫy:** "`@Cacheable` lo luôn invalidation." Nó chỉ đọc và ghi; xoá khi dữ liệu đổi là việc của bạn.
+
+::::deep[TTL và serializer riêng cho từng cache (Spring Boot 4, Jackson 3)]
+```java
+@Bean
+RedisCacheManagerBuilderCustomizer productCache() {
+    var cfg = RedisCacheConfiguration.defaultCacheConfig()
+        .entryTtl(Duration.ofMinutes(10))
+        .disableCachingNullValues()
+        .serializeValuesWith(SerializationPair.fromSerializer(
+            new JacksonJsonRedisSerializer<>(ProductDto.class)));   // JSON, biết kiểu
+    return builder -> builder.withCacheConfiguration("products", cfg);
+}
+
+@Bean
+CachingConfigurer cacheErrors() {
+    return new CachingConfigurer() {
+        @Override public CacheErrorHandler errorHandler() { return new LoggingCacheErrorHandler(); }
+    };
+}
+```
+
+- Serializer theo kiểu cụ thể tránh "default typing" (ghi tên class vào JSON), vốn có lịch sử lỗ hổng deserialize khi dữ liệu Redis bị ghi bởi bên khác. `RedisSerializer.json()` cũ đã deprecate trong Spring Data Redis 4.
+- TTL theo từng entry: `RedisCacheWriter.TtlFunction` (Spring Data Redis 3.2+), dùng để thêm jitter chống hết hạn đồng loạt.
+- Xoá sau commit: phát event trong transaction, nghe bằng `@TransactionalEventListener(phase = AFTER_COMMIT)` rồi `cache.evict(id)`.
+::::

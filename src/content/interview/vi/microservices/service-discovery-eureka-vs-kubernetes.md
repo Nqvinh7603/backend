@@ -5,7 +5,7 @@ access: pro
 order: 40
 tags: [service-discovery, eureka, kubernetes, spring-cloud]
 posts: [microservices-ranh-gioi-service, spring-cloud-config-discovery-gateway]
-related: [api-gateway-spring-cloud-gateway, spring-cloud-config-runtime-refresh, timeout-retry-backoff-jitter]
+related: [api-gateway-spring-cloud-gateway, spring-cloud-config-runtime-refresh, timeout-retry-backoff-jitter, kubernetes-service-discovery-dns]
 ---
 
 ## Trả lời ngắn

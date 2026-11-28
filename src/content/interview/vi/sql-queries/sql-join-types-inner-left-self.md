@@ -65,3 +65,22 @@ Cả hai đòi **cùng số cột** và kiểu tương thích.
 - **Lọc bảng phải trong `WHERE` sau `LEFT JOIN` thì sao?** Nó thành INNER JOIN; đưa điều kiện vào `ON`.
 - **Join 1–N ảnh hưởng gì tới tổng?** Nhân dòng, làm `SUM`/`COUNT` của bảng cha sai.
 - **Bẫy:** "`UNION` và `UNION ALL` chỉ khác hiệu năng." Chúng cho kết quả khác nhau khi có dòng trùng.
+
+::::deep[Một bộ dữ liệu nhỏ, chạy qua từng loại JOIN]
+`customer`: (1, An), (2, Bình), (3, Chi). `orders`: (10, customer 1), (11, customer 1), (12, customer 4).
+
+| Câu | Số dòng | Dòng trả về |
+|---|---|---|
+| `customer c JOIN orders o ON o.customer_id = c.id` | 2 | An–10, An–11 |
+| `customer c LEFT JOIN orders o ON ...` | 4 | An–10, An–11, Bình–NULL, Chi–NULL |
+| `customer c RIGHT JOIN orders o ON ...` | 3 | An–10, An–11, NULL–12 |
+| `customer c FULL JOIN orders o ON ...` | 5 | An–10, An–11, Bình–NULL, Chi–NULL, NULL–12 |
+| `customer c CROSS JOIN orders o` | 9 | 3 × 3 cặp |
+
+Nhận xét đáng nói khi phỏng vấn:
+
+- An xuất hiện **hai lần** vì có hai đơn: join 1–N nhân dòng bảng cha.
+- Đơn 12 trỏ tới khách 4 **không tồn tại**: chỉ RIGHT/FULL mới thấy; đây là dấu hiệu thiếu foreign key.
+- MySQL không có `FULL JOIN`: viết `LEFT JOIN ... UNION ALL` phần `RIGHT JOIN ... WHERE c.id IS NULL`.
+- `JOIN ... USING (col)` và `NATURAL JOIN` tự ghép theo tên cột; `NATURAL JOIN` nguy hiểm vì thêm một cột trùng tên (như `created_at`) là âm thầm đổi điều kiện join.
+::::

@@ -1,5 +1,5 @@
 ---
-title: "How do you define microservice boundaries, and why should each service own its database?"
+title: "How do you define microservice boundaries, why should each service own its database, and what problems does that create?"
 level: mid
 access: free
 order: 20
@@ -38,12 +38,23 @@ Boundaries come from **the business**, not from tables or technical layers: find
 - Through an **API**, or a **local copy** updated from events (accepting a few seconds of lag).
 - "Separate" can be just **a separate schema or user** on the same cluster, as long as nobody reads another service's data directly.
 
+## 5. What problems does a database per service create?
+
+| Problem | Usual remedy |
+|---|---|
+| No more cross-service transactions | **Saga** + compensation; publish events through an **outbox** |
+| No joins across two DBs | API composition, a **read model** built from events (CQRS) |
+| Duplicated, temporarily divergent data | Accept eventual consistency, with one side as the source of truth |
+| No cross-service foreign keys | Check in the application, handle "deleted" events |
+| System-wide reporting | CDC into a data warehouse |
+
 ## Summary
 
 - Business-driven boundaries: event storming → bounded contexts.
 - One team fully owns one service.
 - Database per service: nobody reads or writes another's tables directly.
 - Cross-service data via APIs or event-fed copies.
+- The price: sagas, read models, eventual consistency.
 
 ## Follow-up questions
 
@@ -53,4 +64,15 @@ Boundaries come from **the business**, not from tables or technical layers: find
 
 ::::deep[Enforcing boundaries automatically in a modular monolith]
 Before splitting into services, let a machine hold the boundaries: **ArchUnit** tests like "package `order` must not import `payment.internal`", or **Spring Modulith** declaring modules and verifying cross-module access, with tests per module. Once a boundary has stood for months without violations, splitting that module into a service is far less risky.
+::::
+
+::::deep[Example: placing an order when orders and stock live in two databases]
+A monolith needs one transaction: create the order + decrement stock. Once split:
+
+1. `order-service` writes the order as `PENDING` **and** an outbox record `OrderPlaced` in **the same transaction** of the order DB.
+2. A relay (Debezium, or a job reading the outbox table) publishes the event to Kafka.
+3. `inventory-service` reserves stock and writes the result with an outbox `StockReserved` or `StockRejected`; it is idempotent by `orderId`.
+4. `order-service` consumes the event and moves the order to `CONFIRMED` or `CANCELLED`.
+
+The user sees the order "processing" for a few hundred milliseconds: that is the visible cost of a database per service, and it needs agreeing with product up front.
 ::::

@@ -1,5 +1,5 @@
 ---
-title: "Vì sao OFFSET lớn chậm và thay bằng gì?"
+title: "LIMIT và OFFSET dùng để làm gì? Vì sao OFFSET lớn chậm và thay bằng gì?"
 level: mid
 access: free
 order: 440
@@ -10,9 +10,21 @@ related: [composite-index-leftmost-prefix, sql-logical-query-processing-order, s
 
 ## Trả lời ngắn
 
-`LIMIT 20 OFFSET 100000` buộc database **đọc rồi vứt** 100.000 dòng trước khi trả 20 dòng, nên trang càng sâu càng chậm. Thay bằng **keyset pagination** (phân trang theo khoá): nhớ giá trị sắp xếp của dòng cuối trang trước, lọc `WHERE (created_at, id) < (?, ?)` với index phù hợp. Mỗi trang chỉ là **một lần seek index**.
+`LIMIT n OFFSET m` lấy n dòng sau khi bỏ qua m dòng đầu: cách phân trang đơn giản nhất, hợp trang nông. Nhưng `LIMIT 20 OFFSET 100000` buộc database **đọc rồi vứt** 100.000 dòng trước khi trả 20 dòng, nên trang càng sâu càng chậm. Thay bằng **keyset pagination** (phân trang theo khoá): nhớ giá trị sắp xếp của dòng cuối trang trước, lọc `WHERE (created_at, id) < (?, ?)` với index phù hợp. Mỗi trang chỉ là **một lần seek index**.
 
-## 1. Hai cách viết khác nhau thế nào?
+## 1. LIMIT và OFFSET làm gì?
+
+`LIMIT n` lấy tối đa n dòng, `OFFSET m` bỏ qua m dòng đầu: phân trang kiểu "trang 3, mỗi trang 20" là `LIMIT 20 OFFSET 40`.
+
+```sql
+SELECT id, title FROM post ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET 40;  -- trang 3
+```
+
+- **Luôn kèm `ORDER BY` trên cột duy nhất** (thêm `id`): không có thứ tự thì database trả theo thứ tự tuỳ ý, hai trang có thể lặp hoặc sót dòng.
+- MySQL và PostgreSQL viết `LIMIT ... OFFSET ...`; chuẩn SQL là `OFFSET 40 ROWS FETCH FIRST 20 ROWS ONLY`.
+- Hợp với **bảng nhỏ, trang nông**, trang quản trị cần nhảy tới trang N.
+
+## 2. Hai cách viết khác nhau thế nào?
 
 ```sql
 -- Offset: trang 5000 đọc 100.020 dòng
@@ -27,7 +39,7 @@ ORDER BY created_at DESC, id DESC LIMIT 20;
 
 PostgreSQL dùng index thẳng cho `(a, b) < (x, y)`. MySQL 8 hỗ trợ nhưng đôi khi cần viết tách `a < x OR (a = x AND b < y)`.
 
-## 2. So sánh?
+## 3. So sánh?
 
 | Tiêu chí | Offset | Keyset |
 |---|---|---|
@@ -36,7 +48,7 @@ PostgreSQL dùng index thẳng cho `(a, b) < (x, y)`. MySQL 8 hỗ trợ nhưng 
 | Dữ liệu chèn/xoá giữa chừng | Lặp hoặc sót dòng | Ổn định |
 | Cột phân định duy nhất | Nên có | Bắt buộc |
 
-## 3. Dùng trong sản phẩm thế nào?
+## 4. Dùng trong sản phẩm thế nào?
 
 - **API, cuộn vô hạn**: keyset, trả **cursor** mã hoá (base64 của `created_at,id`) thay vì số trang. Spring Data có `ScrollPosition` / `Window`.
 - **Trang quản trị cần số trang**: giới hạn số trang tối đa, hoặc **deferred join**: lấy `id` bằng covering index với offset, rồi join lấy cột đầy đủ.
@@ -54,3 +66,27 @@ PostgreSQL dùng index thẳng cho `(a, b) < (x, y)`. MySQL 8 hỗ trợ nhưng 
 - **Sắp xếp theo cột không duy nhất thì sao?** Thêm `id` vào cả `ORDER BY`, index và điều kiện.
 - **Elasticsearch làm gì tương tự?** `search_after`, cùng ý tưởng.
 - **Bẫy:** "Có index thì OFFSET nhanh." Index chỉ giúp khỏi sort; vẫn phải đi qua mọi entry bị bỏ.
+
+::::deep[Keyset bằng Spring Data và deferred join cho trang quản trị]
+Spring Data (3.1+) có sẵn keyset scrolling:
+
+```java
+interface PostRepository extends JpaRepository<Post, Long> {
+    Window<Post> findFirst20ByOrderByCreatedAtDescIdDesc(ScrollPosition position);
+}
+
+Window<Post> page = repo.findFirst20ByOrderByCreatedAtDescIdDesc(ScrollPosition.keyset());
+Window<Post> next = repo.findFirst20ByOrderByCreatedAtDescIdDesc(page.positionAt(page.size() - 1));
+// page.hasNext(): còn trang sau; vị trí trả cho client dưới dạng cursor đã mã hoá
+```
+
+Deferred join khi buộc phải có số trang: chỉ quét index hẹp để lấy `id`, rồi mới đọc dòng đầy đủ cho 20 id.
+
+```sql
+SELECT p.* FROM post p
+JOIN (SELECT id FROM post ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET 100000) t USING (id)
+ORDER BY p.created_at DESC, p.id DESC;
+```
+
+Vẫn đi qua 100.020 entry index, nhưng không đọc 100.000 dòng dữ liệu; nhanh hơn nhiều với bảng rộng. Tổng số dòng xấp xỉ trên PostgreSQL: `SELECT reltuples FROM pg_class WHERE relname = 'post'`.
+::::

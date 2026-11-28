@@ -1,0 +1,69 @@
+---
+title: "What is port mapping in Docker? How do -p, EXPOSE and -P differ?"
+level: junior
+access: free
+order: 295
+tags: [docker, network, port]
+posts: [docker-cho-spring-boot]
+related: [docker-network-drivers-dns, dockerfile-basics-instructions, nginx-in-front-of-spring-boot]
+---
+
+## Short answer
+
+A container on a bridge network has its own IP that nothing outside the host can see. **Port mapping** (publishing) with `-p 8080:80` tells Docker to forward traffic from **port 8080 on the host** to **port 80 in the container**. The order is always **`host:container`**. `EXPOSE` in a Dockerfile is **only documentation** and opens nothing; `-P` publishes every `EXPOSE`d port to a **random host port**.
+
+## 1. What forms does `-p` take?
+
+```bash
+docker run -p 8080:8080 app             # every host IP (0.0.0.0 and ::) → container 8080
+docker run -p 127.0.0.1:8080:8080 app   # only the host itself can call it
+docker run -p 9000:8080 app             # host 9000 → container 8080
+docker run -p 8080 app                  # host picks a random port; see docker port
+docker run -p 5000:5000/udp app         # UDP
+```
+
+## 2. Why can't you reach it even after publishing?
+
+- **The app listens only on `127.0.0.1` inside the container**: traffic arriving from outside the namespace is refused. Make it listen on `0.0.0.0` (Spring Boot does by default; Node/Python dev servers often don't).
+- **Reversed order**: `-p 80:8080` with the app on 8080 means host 80 → container 8080; written the other way round it goes nowhere.
+- **The host port is taken**: the "port is already allocated" error.
+- Check with `docker port <container>` and `curl localhost:8080` on the host itself.
+
+## 3. What are the risks of publishing a port?
+
+- By default it binds **every address** of the host: a database run with `-p 5432:5432` on a VPS is **open to the Internet**.
+- Docker writes its own iptables rules, and traffic to a published port is **routed before ufw's rules apply**; blocking with ufw has no effect.
+- The right way: publish only what must be public (the reverse proxy on 80/443); DB and Redis use an **internal network**, or `127.0.0.1:5432:5432` if only the host needs access.
+
+## 4. When is port mapping unnecessary?
+
+| Situation | How to call |
+|---|---|
+| Container to container on the same network | `db:5432`, original port, no `-p` |
+| A caller outside the host | Needs `-p` (or `--network host`) |
+| On Kubernetes | No `-p`; use a Service, Ingress/Gateway |
+
+## Summary
+
+- `-p host:container`; binds every host IP by default.
+- `EXPOSE` is documentation; `-P` publishes EXPOSEd ports to random ports.
+- The app must listen on `0.0.0.0` inside the container.
+- Don't publish a DB on all IPs; ufw does not block ports Docker publishes.
+
+## Follow-up questions
+
+- **What about `--network host`?** No NAT, no `-p` needed, but no port isolation; two containers on the same port collide.
+- **How is it written in Compose?** `ports: ["127.0.0.1:5432:5432"]`; keep the quotes because YAML can misread the `xx:yy` form.
+- **Trap:** "With `EXPOSE 8080` it is reachable from outside." Without `-p` nothing is opened.
+
+::::deep[A safe default for the whole machine]
+On a dev machine or a single-user VPS you can change the default bind address so that forgetting `127.0.0.1` doesn't open anything:
+
+```json
+{ "ip": "127.0.0.1" }
+```
+
+Put it in `/etc/docker/daemon.json` and restart Docker: ports published on the default bridge then bind only to loopback. For user-defined networks use the `com.docker.network.bridge.host_binding_ipv4` option. To filter traffic to containers with iptables, add rules to the `DOCKER-USER` chain, which Docker reserves for users.
+
+Since Docker Engine 28.0, ports published to `127.0.0.1` can no longer be reached by other machines on the same L2 network; older versions had that hole.
+::::

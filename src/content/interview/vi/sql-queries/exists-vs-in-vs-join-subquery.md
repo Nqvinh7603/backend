@@ -59,3 +59,29 @@ Về ý nghĩa là "chạy lại cho mỗi dòng ngoài", nhưng planner thườ
 - **Anti-join nào nhanh nhất?** `NOT EXISTS` và `LEFT JOIN ... IS NULL` thường cùng plan; tránh `NOT IN`.
 - **Subquery có những loại nào?** Scalar, row, column, table; correlated hay không là chuyện khác: xem câu về các loại subquery.
 - **Bẫy:** "Subquery luôn chậm hơn JOIN." Đó là kinh nghiệm từ MySQL đời cũ.
+
+::::deep[Bên trong: semi-join và anti-join được thực thi thế nào]
+**EXISTS** về ngữ nghĩa dừng ngay khi thấy **một dòng khớp**; nội dung `SELECT` bên trong bị bỏ qua (`SELECT 1`, `SELECT *` như nhau). **IN (subquery)** so giá trị với **tập kết quả** của subquery. Với cột không NULL, hai cách cho cùng kết quả, nên optimizer được phép chọn cùng một chiến lược.
+
+- **PostgreSQL**: `EXISTS`/`IN` thành **Semi Join** (Hash, Nested Loop hoặc Merge), `NOT EXISTS` thành **Anti Join**. Đến bản 18, `NOT IN` **không** được đổi thành anti-join vì ngữ nghĩa NULL (bản 19 bắt đầu đổi khi chứng minh được cả hai vế không thể NULL, ví dụ cột `NOT NULL`); plan là `SubPlan`, chạy nhanh khi được băm (`hashed SubPlan`, tập con vừa `work_mem`), còn không thì quét subquery cho **từng dòng ngoài**.
+- **MySQL 8**: semi-join chọn theo chi phí giữa **table pullout, FirstMatch, LooseScan, Materialization, Duplicate Weedout**; `NOT IN`/`NOT EXISTS` được đổi thành **antijoin**, nhưng với `NOT IN` chỉ khi cột hai bên không thể NULL. Subquery có `UNION`, `GROUP BY`/aggregate hay `LIMIT` thì không làm phẳng được.
+
+Hệ quả thực tế: `IN` nhanh khi subquery trả tập **nhỏ** và cột ngoài có index; `EXISTS` nhanh khi bảng trong có **index trên cột tương quan**; còn lại để optimizer chọn và kiểm bằng plan.
+::::
+
+::::deep[Khi nào subquery là lựa chọn tốt hơn JOIN]
+- **Gộp trước rồi mới join** để tránh fan-out làm sai `SUM`:
+
+```sql
+SELECT c.id, c.name, o.total
+FROM customer c
+JOIN (SELECT customer_id, SUM(amount) AS total FROM orders GROUP BY customer_id) o
+  ON o.customer_id = c.id;          -- join 1–1 sau khi gộp, không nhân dòng
+```
+
+- **Top-N cho từng dòng ngoài**: `LATERAL (SELECT ... ORDER BY created_at DESC LIMIT 3)` với index `(customer_id, created_at)`.
+- **Chỉ cần kiểm tồn tại**: `EXISTS` thay `JOIN` + `DISTINCT`.
+- **So với một giá trị tổng hợp**: `WHERE salary > (SELECT AVG(salary) FROM employee)`.
+
+Ngược lại, cần **cột từ nhiều bảng** trong kết quả thì `JOIN` vẫn rõ ràng nhất. Quy tắc: viết theo ý nghĩa cho dễ đọc, rồi để plan quyết định có cần viết lại không.
+::::

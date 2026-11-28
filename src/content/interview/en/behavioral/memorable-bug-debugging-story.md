@@ -1,0 +1,54 @@
+---
+title: "Tell me about the most memorable bug you have debugged. How did you approach it?"
+level: mid
+access: pro
+order: 200
+tags: [debugging, behavioral, star]
+posts: [loi-thuong-gap-spring-boot-va-cach-debug, transaction-gay-hai-va-cach-tim]
+related: [incident-response-first-15-minutes, blameless-postmortem-action-items, ramp-up-on-existing-codebase]
+---
+
+## Short answer
+
+The interviewer grades **how you reason**, not how dramatic the bug was. Pick a bug that was **hard to reproduce** (only in production, only under load, only at certain times) and tell it with **STAR**: context and impact → how you **narrowed it down** (data, hypotheses, experiments) → the **root cause** → the fix and **what stops it coming back**. Put numbers at the start and the end.
+
+## 1. Which bug should you pick?
+
+- **Good**: a race condition, a memory or connection leak, a bug that only shows with several instances, a time zone bug, a cache serving stale data.
+- **Bad**: a typo, a NullPointerException the stack trace pointed at, a bug someone else found.
+- The bug must have **points where you made decisions**: which hypothesis, which tool, which fix.
+
+## 2. What steps belong in "the approach"?
+
+1. **Stabilise first**: roll back, switch off a feature flag, add resources temporarily.
+2. **Collect facts**: logs by traceId, metrics around the failure, recent changes (deploys, config, data).
+3. **Reproduce**: locally or on staging, with a test, with simulated load.
+4. **Narrow down with experiments**: rule out half the possibilities each time (`git bisect`, disabling components one by one).
+5. **Fix the root cause** with a **reproducing test**; add an alert or a guard so the next occurrence is caught early.
+
+## 3. Sample answer
+
+> "Our payment service occasionally charged twice, about 3 orders a day out of 200 thousand. Logs showed two requests with the same `orderId` 40 ms apart, from two pods. I suspected client retries on timeout. I rebuilt it on staging by setting the gateway timeout to 1 second and slowing the DB down: it reproduced within 10 minutes. The code checked 'already paid?' and then wrote, and both pods saw 'not yet'. I added a unique constraint on `idempotency_key` and turned the duplicate error into returning the earlier result, with a test firing requests in parallel. Double charges went to 0, and I added an alert counting duplicate-key hits so we notice clients retrying abnormally."
+
+## Summary
+
+- Pick a hard-to-reproduce bug with decisions of your own in it.
+- Tell it with STAR, with impact and result numbers.
+- Stabilise → facts → reproduce → narrow down → fix the root cause.
+- End with how you prevent a repeat: test, constraint, alert.
+
+## Follow-up questions
+
+- **What if you could not reproduce it?** Add targeted logs or metrics around the hypothesis, deploy, wait for the next occurrence; say that you did so.
+- **What would you do differently?** A real lesson: idempotency should have been in the design, the DB metrics should have been read earlier.
+- **Trap:** "I fixed it in 5 minutes." The listener concludes the bug was easy or you guessed; they need to see the elimination process.
+
+::::deep[Tools worth naming in the story (accurate for Java/Spring)]
+- **Logs and traces**: search by traceId in Kibana/Loki, look at slow spans in Tempo/Jaeger.
+- **JVM**: `jcmd <pid> Thread.print` when it hangs, `jcmd <pid> GC.heap_dump` when you suspect a leak, Java Flight Recorder (`jcmd <pid> JFR.start duration=60s`) when CPU is high.
+- **Database**: `EXPLAIN ANALYZE`, `pg_stat_activity` (transactions stuck `idle in transaction`), `SHOW ENGINE INNODB STATUS` (latest deadlock).
+- **Git**: `git bisect start; git bisect bad; git bisect good v1.4.0` to find the commit that broke it; `git bisect run ./test.sh` to automate.
+- **Reproducing races**: a test with many threads released together by a `CountDownLatch`, repeated hundreds of times; Testcontainers for a real DB instead of H2.
+
+Naming concrete tools shows you actually did the work, but only name what you can handle when asked to go deeper.
+::::

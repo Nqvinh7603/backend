@@ -5,7 +5,7 @@ access: free
 order: 210
 tags: [cache, cache-layers, latency]
 posts: [cache-aside-va-invalidation, cache-nhieu-tang-va-bo-dem-quy-mo-lon]
-related: [cache-aside-pattern, multi-level-cache-local-redis, http-caching-cache-control-etag]
+related: [cache-aside-pattern, multi-level-cache-local-redis, http-caching-cache-control-etag, when-not-to-use-cache]
 ---
 
 ## Trả lời ngắn
