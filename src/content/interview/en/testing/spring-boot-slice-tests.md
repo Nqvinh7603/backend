@@ -10,9 +10,19 @@ related: [testcontainers-vs-h2-integration-tests, slow-spring-boot-test-suite, m
 
 ## Short answer
 
-`@SpringBootTest` boots the entire application context — complete but slow. Slice tests load one layer: `@WebMvcTest` loads controllers, filters, `@ControllerAdvice`, Jackson, security and `MockMvc`, but no services or repositories; `@DataJpaTest` loads JPA, repositories and a `DataSource`, wrapping each test in a rolled-back transaction. `@Mock` creates a plain Mockito mock with nothing to do with Spring; `@MockitoBean` (Spring Boot 3.4+, replacing `@MockBean`) **replaces a bean** in the context with a mock.
+**`@SpringBootTest`** builds the **whole** application context: complete but slow. **Slice tests** load only a slice: **`@WebMvcTest`** loads controllers, filters, `@ControllerAdvice`, Jackson, security and `MockMvc`, not services/repositories; **`@DataJpaTest`** loads JPA, repositories and the `DataSource`, and **wraps each test in a rolled-back transaction**. **`@Mock`** is a plain Mockito mock; **`@MockitoBean`** **replaces a bean** in the context with a mock.
 
-## Deep dive
+## 1. What does each annotation load?
+
+| Annotation | Loads | Doesn't load | Speed |
+|---|---|---|---|
+| `@SpringBootTest` | Everything | | Slow |
+| `@WebMvcTest` | Controllers, filters, advice, Jackson, security, `MockMvc` | Services, repositories | Fast |
+| `@DataJpaTest` | JPA, repositories, `DataSource` | Web, services | Fast |
+
+`@MockitoBean` arrived in Spring Boot 3.4 and replaces `@MockBean` (removed in Boot 4).
+
+## 2. What does a `@WebMvcTest` look like?
 
 ```java
 @WebMvcTest(OrderController.class)
@@ -29,17 +39,32 @@ class OrderControllerTest {
 }
 ```
 
-### Why flush() and clear() in @DataJpaTest
+## 3. Why `flush()` and `clear()` in a `@DataJpaTest`?
 
-Within one transaction, `save` only puts the entity into the persistence context; a following `findById` returns **the same in-memory object** without running SQL. The test passes even with a wrong column mapping, a missing constraint or a broken query. `entityManager.flush()` forces the SQL to the DB (triggering constraints), and `clear()` empties the first-level cache so the next read really does a `SELECT` and rebuilds the entity — that's how you catch mapping and lazy-loading bugs.
+Within one transaction, `save` only puts the entity into the persistence context; a later `findById` returns **the same in-memory object** without running SQL. The test passes even with broken mappings or missing constraints.
 
-### Testing authorization with JWT
+```java
+repo.save(order);
+em.flush();      // force the SQL, trigger constraints
+em.clear();      // drop the first-level cache
+repo.findById(id);   // a real SELECT, exposing mapping and lazy-loading bugs
+```
 
-- In `@WebMvcTest`: use `spring-security-test` with `jwt()` or `@WithMockUser` to fake the principal and check the matrix: no token → 401, wrong scope/role → 403, correct → 200, and accessing another user's resource → 403/404.
-- In integration tests: issue real tokens (Keycloak via Testcontainers, or a test-only signing key) to also verify signature, `exp` and `aud` checks.
+## 4. How do you test authorization with JWTs?
 
-## Tips & follow-ups
+- **In `@WebMvcTest`**: `spring-security-test` with `jwt()` or `@WithMockUser`. Check the matrix: no token → 401, wrong scope/role → 403, correct → 200, another user's resource → 403/404.
+- **In integration tests**: issue real tokens (Keycloak via Testcontainers, or a test signing key) to also check signature, `exp` and `aud`.
 
-- Point out that each distinct combination of `@MockitoBean`s creates a separate context, slowing the whole suite.
-- Follow-up: test a controller with `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `RestTestClient` (Spring Boot 4 no longer provides a `TestRestTemplate` bean, and 4.2 deprecates it) when you need a real server and the full filter chain.
-- **Common misconception:** `@WebMvcTest` loads the real services. It doesn't; without a `@MockitoBean` for each dependency the context fails to start.
+## Summary
+
+- `@SpringBootTest` is complete and slow; slices load a part and are fast.
+- `@WebMvcTest` doesn't load services: use `@MockitoBean`.
+- `@DataJpaTest` rolls back each test; remember `flush()` + `clear()`.
+- `@Mock` is plain Mockito; `@MockitoBean` replaces a bean in the context.
+
+## Follow-up questions
+
+- **Does `@MockitoBean` slow the suite?** Yes: each distinct combination creates a different context.
+- **Need a real server and the full filter chain?** `@SpringBootTest(webEnvironment = RANDOM_PORT)` with `RestTestClient`; Boot 4 no longer creates a `TestRestTemplate` bean automatically, and 4.2 deprecates it.
+- **Which DB does `@DataJpaTest` use?** An embedded one by default; for a real DB use `@AutoConfigureTestDatabase(replace = NONE)` with Testcontainers.
+- **Trap:** "`@WebMvcTest` loads the real services." It doesn't; without `@MockitoBean` for dependencies the context fails to start.

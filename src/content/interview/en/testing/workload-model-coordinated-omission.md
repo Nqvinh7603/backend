@@ -10,34 +10,51 @@ related: [p99-latency-vs-average, load-stress-soak-test-types, throughput-bottle
 
 ## Short answer
 
-A closed model has a fixed number of virtual users, each sending a new request only after receiving a response — when the system slows down, the load drops by itself. An open model generates requests at a fixed arrival rate (say 500 req/s) regardless of how fast responses come back, like real Internet traffic. Coordinated omission is a measurement error where the load generator "waits" for a slow system and skips the requests that should have been sent, making measured latency far better than reality — a typical consequence of closed models.
+A **closed model** has a **fixed number of virtual users**, each sending a new request only **after getting a response**: when the system slows, the load drops by itself. An **open model** generates requests at a **fixed arrival rate** (e.g. 500 req/s) regardless of response time, like real Internet traffic. **Coordinated omission** is a measurement error where the load generator "waits" for a slow system and **skips requests it should have sent**, making measured latency look far better than reality.
 
-## Deep dive
+## 1. How do the two models differ?
 
-| | Closed | Open |
+| Criterion | Closed | Open |
 |---|---|---|
-| Controls | concurrent users | arrival rate |
-| System slows down | throughput drops, load follows | requests pile up, latency spikes |
-| Resembles | internal apps, worker pools, batch | public APIs, web, mobile |
+| Controls | Concurrent users | Arrival rate |
+| System slows | Throughput drops, load follows | Requests pile up, latency soars |
+| Resembles | Internal apps, worker pools, batches | Public APIs, web, mobile |
 | k6 | `constant-vus`, `ramping-vus` | `constant-arrival-rate`, `ramping-arrival-rate` |
 | Gatling | `constantConcurrentUsers` | `constantUsersPerSec` |
 
-### Coordinated omission
+## 2. How does coordinated omission happen?
 
-You want 100 req/s (one every 10 ms). The system stalls for 2 seconds on a GC pause. A closed-model tool records **one** 2-second request and carries on; in reality 200 users arrived during those 2 seconds and waited 1 second on average. Result: the reported p99 is a few tens of ms while the real p99 is over 1 second.
+You want 100 req/s (one every 10 ms). The system **stalls for 2 seconds** on a GC pause.
 
-How to avoid it:
+- A closed-model tool records **one** 2-second request and carries on.
+- In reality **200 people** arrived during those 2 seconds, waiting 1 second on average.
+- Result: reported p99 is a few tens of ms, real p99 is **over 1 second**.
 
-- Use an open model (arrival rate) for user-facing systems.
-- Measure latency from when the request **should** have been sent according to schedule, not when it actually was (wrk2, HdrHistogram with correction).
-- Watch `dropped_iterations` in k6: if the generator lacks VUs to hold the rate, the numbers can't be trusted.
+## 3. How do you avoid it?
 
-### Choosing a model
+- Use an **open model** for user-facing systems.
+- Measure latency from when the request **should have been** sent by the schedule, not when it actually was (wrk2, HdrHistogram with correction).
+- Watch **`dropped_iterations`** in k6: without enough VUs to hold the rate, the numbers can't be trusted.
 
-Ask: do real users wait for the system before sending the next request? Web/API traffic: no — choose open. A queue consumer with a fixed thread count: yes — closed reflects it correctly.
+```javascript
+scenarios: { api: { executor: 'constant-arrival-rate', rate: 500, timeUnit: '1s',
+                    duration: '10m', preAllocatedVUs: 200, maxVUs: 1000 } }
+```
 
-## Tips & follow-ups
+## 4. Which model do you choose?
 
-- Connect it to Little's law: concurrency = throughput × latency; a closed model pins the left side, so it hides rising latency.
-- Bonus point: many tools default to a closed model, so published benchmarks often suffer from coordinated omission.
-- **Common misconception:** adding more virtual users simulates more traffic. In a closed model more users are still throttled by the slow system and never create pressure like real traffic.
+Ask: **do real users wait for the system before sending the next request?** Web/API: no, choose open. A queue consumer with a fixed thread count: yes, closed is accurate.
+
+## Summary
+
+- Closed: fixed users, wait for a response before the next request.
+- Open: fixed arrival rate, like real traffic.
+- Coordinated omission makes latency look better than it is.
+- User-facing systems: open model, watch `dropped_iterations`.
+
+## Follow-up questions
+
+- **The link to Little's law?** Concurrency = throughput × latency; a closed model fixes the left side and so hides rising latency.
+- **Can public benchmarks be trusted?** Carefully: many tools default to closed models, so results often suffer coordinated omission.
+- **What does an open model need from the generator?** Enough spare VUs (`maxVUs`) to hold the rate while the system slows.
+- **Trap:** "More virtual users simulate more traffic." In a closed model, extra users are still held back by the slow system.

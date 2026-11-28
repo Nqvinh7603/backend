@@ -10,31 +10,40 @@ related: [load-stress-soak-test-types, workload-model-coordinated-omission, p99-
 
 ## Short answer
 
-Low CPU with flat throughput means requests are **waiting** on something, not computing. I check in order: is the load generator itself the bottleneck, then look for the resource whose queue is growing — the DB connection pool, the HTTP client pool, the server thread pool, a lock, or a slow downstream service. Little's law narrows it down quickly: in-flight requests = throughput × latency, compared against each pool's size.
+Low CPU with flat throughput means requests are **waiting**, not computing. Check in order: is the **load generator** the bottleneck, then find **the resource whose queue is growing**: the DB connection pool, the HTTP client pool, the server thread pool, a lock, or a slow downstream service. **Little's law** narrows it fast: requests in flight = throughput × latency, compared against each pool size.
 
-## Deep dive
+## 1. What do you rule out first?
 
-### Step 1: rule out the load generator and network
+**The load generator and the network**: CPU/network on the k6/Gatling machine, `dropped_iterations`, file-descriptor limits, bandwidth, the load balancer. Many "bottlenecks" live here.
 
-CPU/network of the k6/Gatling machine, `dropped_iterations`, file descriptor limits, bandwidth, the load balancer. A lot of "ceilings" actually live here.
+## 2. How does Little's law help?
 
-### Step 2: do the Little's law math
+- 800 req/s × 250 ms = **200 concurrent requests**. With Tomcat `max-threads=200`, the pool is full; new requests queue.
+- Each request holds a DB connection for 50 ms with Hikari `maximum-pool-size=10`: at most **10 / 0.05 = 200 per second** per instance.
 
-800 req/s × 250 ms = 200 concurrent requests. If Tomcat has `max-threads=200`, the pool is full and new requests queue at the acceptor. If each request holds a DB connection for 50 ms and Hikari has `maximum-pool-size=10`, the ceiling is 10 / 0.05 = 200 per second per instance.
+## 3. Where do you look for queues?
 
-### Step 3: find the queue
+- **Pools**: `hikaricp.connections.pending`, `hikaricp.connections.usage`; the HTTP client pool (Apache HttpClient defaults to just 5 connections per route); `executor.queued`.
+- **Locks**: take a few thread dumps seconds apart; many threads `BLOCKED` on one monitor or `WAITING` in `getConnection` are clues. JFR/async-profiler in **wall-clock** mode (not CPU) shows where time is spent waiting.
+- **Downstream**: distributed traces show how much of each request is DB or dependency spans; check the DB for lock waits, slow queries, connection exhaustion.
+- **Environment**: **CPU throttling** from Kubernetes limits (40% on average but squeezed every 100 ms period), GC pauses, synchronous logging.
 
-- **Pools**: `hikaricp.connections.pending`, `hikaricp.connections.usage`; the HTTP client's connection pool (Apache HttpClient defaults to just 5 connections per route); `executor.queued`.
-- **Locks**: take a few thread dumps seconds apart; many threads `BLOCKED` on the same monitor or `WAITING` in `getConnection` are the clue. JFR/async-profiler in wall-clock mode (not CPU mode) shows where time is spent waiting.
-- **Downstream**: distributed traces show how much of each request the DB or a dependency takes; the DB may show lock waits, slow queries, exhausted connections.
-- **Environment**: CPU throttling from a Kubernetes limit (40% on average but throttled within each 100 ms period), GC pauses, synchronous logging.
+## 4. How do you fix it?
 
-### Step 4: fix and re-measure
+- Grow a pool **only if the resource behind it has headroom**.
+- More effective: **hold resources for less time** (faster queries, no HTTP inside transactions), add timeouts, caching, or move I/O to virtual threads.
+- **Change one variable at a time**, then measure again.
 
-Grow a pool only if the resource behind it has headroom; it's usually better to shorten how long the resource is held (faster queries, no HTTP calls inside transactions), add timeouts and caching, or move I/O to async / virtual threads. Change one variable at a time.
+## Summary
 
-## Tips & follow-ups
+- Low CPU, flat throughput: requests are waiting.
+- Rule out the load generator first.
+- Little's law: concurrency = throughput × latency, compared with pools.
+- Find the queue: pools, locks, downstream, throttling.
 
-- Present it as a process of hypotheses and evidence, not guessing.
-- Follow-up: do virtual threads solve it? They remove the thread-pool limit, but the bottleneck moves to the DB connection pool.
-- **Common misconception:** spare CPU means adding instances will raise throughput. If the bottleneck is the DB or a shared lock, more instances just lengthen the queue behind it.
+## Follow-up questions
+
+- **Do virtual threads solve it?** They remove the thread-pool limit, but the bottleneck moves to the DB connection pool.
+- **How do you present it well?** As a process with a hypothesis and evidence at each step, not guesswork.
+- **Spotting CPU throttling?** The `container_cpu_cfs_throttled_periods_total` metric rising.
+- **Trap:** "With spare CPU, more instances mean more throughput." If the bottleneck is the DB or a shared lock, more instances just lengthen the queue behind it.

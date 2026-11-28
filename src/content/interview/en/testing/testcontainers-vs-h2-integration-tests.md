@@ -10,36 +10,44 @@ related: [spring-boot-slice-tests, slow-spring-boot-test-suite, test-pyramid-wha
 
 ## Short answer
 
-H2 is fast but it's a different database: different dialect, data types, locking and isolation behaviour, and none of the vendor features like `jsonb`, `ON CONFLICT`, partial indexes or `SKIP LOCKED`. Testcontainers runs the exact PostgreSQL/MySQL version you use in production inside Docker, so tests catch real bugs — make it the default. `@Transactional` on integration tests is a convenient rollback but hides bugs, so for full-flow tests clean up data another way.
+**H2** is fast but it is **a different database**: different dialect, types, locking and isolation behavior, and no `jsonb`, `ON CONFLICT`, partial indexes or `SKIP LOCKED`. **Testcontainers** runs the exact **production version** of PostgreSQL/MySQL in Docker, so tests catch real bugs: **make it the default**. `@Transactional` on integration tests is handy for rollback but **hides bugs**; for full-flow tests clean up data another way.
 
-## Deep dive
+## 1. How do you set up Testcontainers?
 
 ```java
 @SpringBootTest
 @Testcontainers
 class OrderFlowIT {
     @Container @ServiceConnection
-    static PostgreSQLContainer<?> pg = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer<?> pg = new PostgreSQLContainer<>("postgres:18-alpine");  // same version as production
 }
 ```
 
-`@ServiceConnection` (Boot 3.1+) wires the `DataSource` automatically. A `static` container is shared across the class; startup takes a few seconds, and you can share it across the whole suite with a singleton pattern or by enabling reuse.
+`@ServiceConnection` (Boot 3.1+) configures the `DataSource` automatically. A `static` container is shared by the class; share it across the suite with a singleton or reuse.
 
-### When H2 is still acceptable
+## 2. When is H2 still acceptable?
 
-Simple, standard SQL, no Docker on CI, or a small project. Even then, migrations (Flyway/Liquibase) written for PostgreSQL often don't run on H2, so you maintain two sets — a hidden cost.
+Simple, standard SQL, no Docker on CI, a small project. Even then, Flyway/Liquibase migrations written for PostgreSQL often **won't run on H2**, so you maintain two sets: a hidden cost.
 
-### Why @Transactional on integration tests is dangerous
+## 3. Why is `@Transactional` on an integration test dangerous?
 
-- The test and the code share **one transaction** that never commits: deferred constraints, commit triggers and `@TransactionalEventListener(AFTER_COMMIT)` never fire.
-- Lazy loading "works" in the test because the session is still open, while production throws `LazyInitializationException`.
-- Code using `REQUIRES_NEW` or another thread (async, `@Async`, a Kafka listener) can't see uncommitted data.
-- With `RANDOM_PORT`, the HTTP request runs on a different thread and the test's rollback doesn't apply.
+- **It never commits**: deferred constraints, commit-time triggers and `@TransactionalEventListener(AFTER_COMMIT)` never run.
+- **Lazy loading "works"** because the session is still open; production throws `LazyInitializationException`.
+- **Other threads can't see the data**: `REQUIRES_NEW`, `@Async`, Kafka listeners.
+- **With `RANDOM_PORT`**: HTTP requests run on other threads, so the test's rollback doesn't apply.
 
-Alternatives: `TRUNCATE ... CASCADE` in `@BeforeEach`, random IDs so tests don't collide, or `@Sql` cleanup scripts. Rollback is fine in `@DataJpaTest`, which only checks repositories.
+**Alternatives**: `TRUNCATE ... CASCADE` in `@BeforeEach`, random ids so tests don't collide, or `@Sql` cleanup. Rollback in `@DataJpaTest` is fine since it only checks repositories.
 
-## Tips & follow-ups
+## Summary
 
-- Use Testcontainers for Kafka, Redis and LocalStack too — the principle is "test against what runs in production".
-- Follow-up: CI slowed down by container startup? Share containers, use small images (`-alpine`), and run tests in parallel with separate schemas.
-- **Common misconception:** passing on H2 means the query is correct on PostgreSQL. Differences in string comparison, time zones, numeric types and locking often show up only in production.
+- H2 is a different DB; Testcontainers runs the production DB.
+- Default to Testcontainers with shared containers.
+- `@Transactional` on full-flow tests hides bugs.
+- Clean up with TRUNCATE, random ids or `@Sql`.
+
+## Follow-up questions
+
+- **Beyond databases?** Kafka, Redis, LocalStack: the principle is "test against what runs in production".
+- **CI slow from container startup?** Share containers, use small images (`-alpine`), run in parallel with separate schemas.
+- **Which image version?** Pin the production version; never `latest`.
+- **Trap:** "Passing on H2 means the query works on PostgreSQL." Differences in string comparison, timezones, numeric types and locking often show up only in production.

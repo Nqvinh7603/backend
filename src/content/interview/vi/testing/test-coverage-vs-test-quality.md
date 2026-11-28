@@ -10,35 +10,51 @@ related: [test-pyramid-what-to-unit-test, mock-stub-spy-mockito]
 
 ## Trả lời ngắn
 
-Coverage chỉ cho biết dòng code **được chạy qua**, không cho biết hành vi **được kiểm tra**. Tôi bắt đầu từ chính các bug đã lọt: chúng nằm ở logic (thiếu case trong unit test) hay ở dây nối (thiếu integration test với DB/HTTP thật)? Sau đó đo bằng mutation testing (PIT) trên các package quan trọng và đọc những mutant sống sót để biết assert nào còn thiếu.
+**Coverage** chỉ cho biết dòng code **được chạy qua**, không cho biết hành vi **được kiểm tra**. Bắt đầu từ **chính các bug đã lọt**: chúng nằm ở logic (thiếu case trong unit test) hay ở dây nối (thiếu integration test với DB/HTTP thật)? Sau đó đo bằng **mutation testing** (PIT) trên các package quan trọng và đọc những mutant sống sót để biết assert nào còn thiếu.
 
-## Giải thích sâu
-
-### Phân tích bug lọt
+## 1. Phân tích bug lọt thế nào?
 
 Lập bảng 10–20 bug gần nhất: tầng gây lỗi, loại lỗi, test nào lẽ ra phải bắt. Thường thấy:
 
-- Lỗi tích hợp: query sai trên PostgreSQL thật, serialization JSON, cấu hình security, timeout — trong khi unit test mock hết các thứ này.
-- Lỗi biên: null, danh sách rỗng, timezone, làm tròn tiền, concurrency.
-- Lỗi do hiểu sai yêu cầu: test xác nhận đúng cái code làm, không phải cái nghiệp vụ cần.
+- **Lỗi tích hợp**: query sai trên PostgreSQL thật, serialization JSON, cấu hình security, timeout, trong khi unit test mock hết.
+- **Lỗi biên**: null, danh sách rỗng, timezone, làm tròn tiền, concurrency.
+- **Hiểu sai yêu cầu**: test xác nhận đúng cái code làm, không phải cái nghiệp vụ cần.
 
-### Dấu hiệu test kém trong code
+## 2. Dấu hiệu test kém trong code?
 
-- Test không có assert, hoặc chỉ `assertNotNull`.
-- Test "gương": stub trả X rồi kiểm kết quả là X.
+- Không có assert, hoặc chỉ `assertNotNull`.
+- **Test "gương"**: stub trả X rồi kiểm kết quả là X.
 - Chỉ happy path; `@Disabled` lâu ngày; test flaky bị retry cho qua.
-- Toàn `verify` theo cài đặt, refactor nhỏ là vỡ hàng loạt.
+- Toàn `verify` theo cài đặt: refactor nhỏ là vỡ hàng loạt.
 
-### Mutation testing
+## 3. Mutation testing hoạt động thế nào?
 
-PIT sửa code (đổi `>` thành `>=`, bỏ lời gọi, trả `null`) rồi chạy test; mutant **sống** nghĩa là không test nào phát hiện thay đổi. Chạy trên vài package lõi (pricing, payment) vì tốn thời gian, hoặc chỉ trên code thay đổi trong PR.
+PIT **sửa code** rồi chạy test; mutant **sống** nghĩa là không test nào phát hiện.
 
-### Thay đổi mục tiêu
+```java
+if (total > 1_000_000) discount = 0.05;   // PIT đổi thành >=, hoặc bỏ dòng gán
+// mutant sống → chưa có test cho đúng mốc 1.000.000
+```
 
-Từ "% coverage" sang: mỗi bug fix có test tái hiện trước; logic nghiệp vụ quan trọng có mutation score ổn định; có integration test cho từng adapter ra ngoài; theo dõi tỉ lệ bug lọt và tỉ lệ test flaky.
+Tốn thời gian, nên chạy trên vài package lõi (pricing, payment) hoặc chỉ trên code thay đổi trong PR.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Đổi mục tiêu thành gì?
 
-- Nhắc branch coverage hữu ích hơn line coverage, nhưng vẫn không đo được chất lượng assert.
-- Đặt coverage gate cứng thường khiến team viết test cho đủ số; chỉ dùng như cảnh báo khi giảm đột ngột.
-- **Hiểu lầm thường gặp:** coverage cao nghĩa là an toàn. Một test gọi method mà không assert vẫn tăng coverage lên 100% cho method đó.
+- Mỗi bug fix có **test tái hiện trước**.
+- Logic nghiệp vụ quan trọng có **mutation score** ổn định.
+- **Integration test cho từng adapter** ra ngoài (DB, HTTP, message broker).
+- Theo dõi **tỉ lệ bug lọt** và **tỉ lệ test flaky**.
+
+## Tóm tắt
+
+- Coverage đo dòng được chạy, không đo assert.
+- Học từ bug đã lọt: logic hay tích hợp.
+- Mutation testing tìm assert còn thiếu.
+- Mục tiêu: test tái hiện bug, mutation score, integration test cho adapter.
+
+## Câu hỏi nối tiếp
+
+- **Branch coverage có tốt hơn?** Hữu ích hơn line coverage, nhưng vẫn không đo chất lượng assert.
+- **Có nên đặt coverage gate cứng?** Thường khiến team viết test cho đủ số; chỉ dùng làm cảnh báo khi giảm đột ngột.
+- **Chạy PIT có chậm không?** Có; giới hạn theo package hoặc chỉ code thay đổi (`scmMutationCoverage`).
+- **Bẫy:** "Coverage cao nghĩa là an toàn." Một test gọi method mà không assert vẫn đưa coverage method đó lên 100%.
