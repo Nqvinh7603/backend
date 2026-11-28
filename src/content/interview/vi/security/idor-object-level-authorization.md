@@ -10,41 +10,46 @@ related: [rbac-abac-permission-checks, authentication-vs-authorization-401-403, 
 
 ## Trả lời ngắn
 
-Đó là IDOR (Insecure Direct Object Reference), hay BOLA trong OWASP API Top 10 — thuộc nhóm Broken Access Control, đứng số 1 OWASP Top 10 cả bản 2021 lẫn 2025. Endpoint đã kiểm "được gọi API này" (`hasAuthority('orders:read')`) nhưng thiếu kiểm "bản ghi này có thuộc về bạn không". Sửa bằng cách luôn ràng buộc truy vấn theo danh tính người gọi lấy từ token, không bao giờ tin ID từ client.
+Đó là **IDOR** (Insecure Direct Object Reference), hay **BOLA** trong OWASP API Top 10, thuộc nhóm **Broken Access Control**, đứng số 1 OWASP Top 10 cả bản 2021 lẫn 2025. Endpoint đã kiểm "được gọi API này" (`hasAuthority('orders:read')`) nhưng **thiếu kiểm "bản ghi này có thuộc về bạn không"**. Sửa: luôn **ràng buộc truy vấn theo danh tính lấy từ token**, không tin ID từ client.
 
-## Giải thích sâu
-
-### Cách sửa
+## 1. Sửa thế nào?
 
 ```java
 @GetMapping("/orders/{id}")
 @PreAuthorize("hasAuthority('orders:read')")
 public OrderDto get(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
     Long userId = Long.valueOf(jwt.getSubject());
-    return orderRepo.findByIdAndOwnerId(id, userId)       // ràng buộc trong query
+    return orderRepo.findByIdAndOwnerId(id, userId)        // owner nằm trong WHERE
         .map(OrderDto::from)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 }
 ```
 
-- Đưa điều kiện owner/tenant vào câu `WHERE`, không phải load xong rồi so trong Java (dễ quên ở endpoint khác).
-- Trả 404 thay vì 403 để không lộ sự tồn tại của bản ghi.
-- Với logic phức tạp (admin chi nhánh, người được chia sẻ), gom vào một policy bean: `@PreAuthorize("@orderPolicy.canRead(authentication, #id)")`.
-- Multi-tenant: Hibernate `@TenantId`/filter hoặc PostgreSQL Row-Level Security làm lưới an toàn ở tầng dưới.
+- **Điều kiện owner/tenant trong `WHERE`**, không load xong rồi so trong Java (dễ quên ở endpoint khác).
+- **Trả 404** thay 403 để không lộ bản ghi tồn tại.
+- **Logic phức tạp** (admin chi nhánh, người được chia sẻ): gom vào policy bean, `@PreAuthorize("@orderPolicy.canRead(authentication, #id)")`.
+- **Multi-tenant**: Hibernate `@TenantId`/filter hoặc PostgreSQL Row-Level Security làm lưới an toàn tầng dưới.
 
-### Những nơi IDOR hay ẩn
+## 2. IDOR hay ẩn ở đâu?
 
-- Endpoint con: `/orders/{id}/invoice`, `/attachments/{fileId}`.
-- Body của PUT/PATCH chứa `ownerId` hoặc `userId` — mass assignment cho phép đổi chủ sở hữu. Dùng DTO riêng, không bind thẳng entity.
-- GraphQL resolver lồng nhau, export CSV, job bất đồng bộ nhận ID.
+- **Endpoint con**: `/orders/{id}/invoice`, `/attachments/{fileId}`.
+- **Body PUT/PATCH** chứa `ownerId`/`userId`: **mass assignment** cho phép đổi chủ sở hữu. Dùng DTO riêng, không bind thẳng entity.
+- **GraphQL resolver lồng nhau**, export CSV, job bất đồng bộ nhận ID.
 
-### UUID có giải quyết không?
+## 3. Đổi sang UUID có giải quyết không?
 
-UUID ngẫu nhiên làm khó đoán ID, nhưng ID vẫn lộ qua URL, log, email chia sẻ. Đó chỉ là giảm thiểu, không thay được kiểm quyền.
+UUID ngẫu nhiên làm **khó đoán** ID, nhưng ID vẫn lộ qua URL, log, email chia sẻ. Chỉ là giảm thiểu, **không thay được kiểm quyền**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nối tiếp: "Làm sao phát hiện IDOR có hệ thống?" → test tích hợp với hai user A/B, A gọi tài nguyên của B phải nhận 404; đưa vào CI cho mọi endpoint.
-- Ý ghi điểm: phân biệt function-level authorization và object-level authorization rõ ràng.
-- Nhắc log và alert khi một user nhận nhiều 404/403 liên tiếp trên ID tuần tự — dấu hiệu enumeration.
-- **Hiểu lầm thường gặp:** "Ẩn nút trên UI là đủ" — kẻ tấn công gọi API trực tiếp.
+- IDOR/BOLA: thiếu kiểm quyền mức bản ghi.
+- Ràng buộc owner/tenant ngay trong câu query.
+- Trả 404 cho tài nguyên không thuộc về mình.
+- UUID không thay được kiểm quyền.
+
+## Câu hỏi nối tiếp
+
+- **Phát hiện IDOR có hệ thống?** Test tích hợp với hai user A/B: A gọi tài nguyên của B phải nhận 404; đưa vào CI cho mọi endpoint.
+- **Function-level khác object-level ra sao?** Function-level: được gọi endpoint không; object-level: được đụng bản ghi này không.
+- **Phát hiện kẻ dò ID?** Log và cảnh báo khi một user nhận nhiều 404/403 liên tiếp trên ID tuần tự.
+- **Bẫy:** "Ẩn nút trên UI là đủ." Kẻ tấn công gọi API trực tiếp.

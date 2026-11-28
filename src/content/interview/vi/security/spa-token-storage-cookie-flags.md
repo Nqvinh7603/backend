@@ -10,17 +10,15 @@ related: [session-vs-jwt-authentication, xss-vs-csrf-and-csp, csrf-protection-wh
 
 ## Trả lời ngắn
 
-An toàn nhất là không để token trong JavaScript: dùng pattern BFF, backend giữ token, browser chỉ có session cookie `HttpOnly; Secure; SameSite=Lax`. Nếu SPA buộc phải giữ token, để access token ngắn hạn trong bộ nhớ (biến JS) và refresh token trong cookie `HttpOnly` có `Path` hẹp. `localStorage` tiện nhưng bất kỳ XSS nào cũng đọc được token.
+An toàn nhất là **không để token trong JavaScript**: dùng pattern **BFF** (Backend for Frontend), backend giữ token, browser chỉ có session cookie **`HttpOnly; Secure; SameSite=Lax`**. Nếu SPA buộc phải giữ token: **access token ngắn hạn trong bộ nhớ** (biến JS), **refresh token trong cookie `HttpOnly`** có `Path` hẹp. **`localStorage`** tiện nhưng **bất kỳ XSS nào cũng đọc được token**.
 
-## Giải thích sâu
-
-### Các cờ cookie
+## 1. Các cờ cookie làm gì?
 
 | Cờ | Tác dụng |
 |---|---|
 | `HttpOnly` | JS không đọc được → XSS không lấy trộm được cookie |
 | `Secure` | Chỉ gửi qua HTTPS |
-| `SameSite=Lax` | Không gửi kèm request POST cross-site → giảm CSRF; `Strict` chặt hơn nhưng phá luồng vào từ link ngoài |
+| `SameSite=Lax` | Không gửi kèm POST cross-site → giảm CSRF; `Strict` chặt hơn nhưng phá luồng vào từ link ngoài |
 | `Path=/auth/refresh` | Refresh token chỉ đi tới đúng endpoint |
 | Không đặt `Domain` | Cookie host-only, subdomain khác không nhận |
 | Tiền tố `__Host-` | Ép `Secure`, `Path=/`, không `Domain` |
@@ -33,19 +31,28 @@ ResponseCookie c = ResponseCookie.from("__Host-SID", sessionId)
 response.addHeader(HttpHeaders.SET_COOKIE, c.toString());
 ```
 
-### So sánh nơi lưu
+## 2. Các nơi lưu so với nhau thế nào?
 
 | Nơi | XSS đọc được? | CSRF? | Ghi chú |
 |---|---|---|---|
 | `localStorage` | Có | Không | Sống lâu, lộ là lộ dài |
-| Bộ nhớ JS | Khó hơn | Không | Mất khi reload → cần silent refresh |
+| Bộ nhớ JS | Khó hơn | Không | Mất khi reload, cần silent refresh |
 | Cookie `HttpOnly` | Không | Có → cần `SameSite`/CSRF token | Khuyến nghị |
 
-Lưu ý: có XSS thì kẻ tấn công vẫn gọi API thay người dùng dù không lấy được token — `HttpOnly` chỉ giảm thiệt hại (không mang token đi dùng chỗ khác được).
+## 3. `HttpOnly` có chặn được XSS không?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+**Không.** Có XSS thì kẻ tấn công **vẫn gọi API thay người dùng** dù không lấy được token. `HttpOnly` chỉ giảm thiệt hại: token không bị mang đi dùng chỗ khác.
 
-- Nối tiếp: "Cookie thì phải chống CSRF, vậy có tệ hơn không?" → CSRF dễ chặn triệt để (`SameSite` + token), XSS thì không.
-- Ý ghi điểm: BFF là khuyến nghị hiện nay của IETF cho browser-based app (OAuth 2.0 for Browser-Based Apps).
-- Nhắc regenerate session ID sau khi đăng nhập để chống session fixation (Spring Security mặc định làm).
-- **Hiểu lầm thường gặp:** "`SameSite` thay được CSRF token hoàn toàn" — subdomain cùng site vẫn gửi được, và trình duyệt cũ có hành vi khác.
+## Tóm tắt
+
+- Tốt nhất: BFF, token không vào JS.
+- Cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, tiền tố `__Host-`.
+- SPA tự giữ token: access token trong bộ nhớ, refresh token trong cookie `HttpOnly`.
+- `localStorage` lộ token khi có XSS.
+
+## Câu hỏi nối tiếp
+
+- **Cookie phải chống CSRF, vậy có tệ hơn?** CSRF chặn triệt để được (`SameSite` + token), XSS thì không.
+- **IETF khuyến nghị gì?** BFF cho ứng dụng chạy trên trình duyệt (tài liệu OAuth 2.0 for Browser-Based Apps).
+- **Session fixation là gì?** Kẻ tấn công cài sẵn session ID cho nạn nhân; chống bằng đổi session ID sau khi đăng nhập (Spring Security mặc định làm).
+- **Bẫy:** "`SameSite` thay được CSRF token hoàn toàn." Subdomain cùng site vẫn gửi được, và trình duyệt cũ hành xử khác.

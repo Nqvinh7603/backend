@@ -10,35 +10,42 @@ related: [refresh-token-rotation-reuse-detection, session-vs-jwt-authentication,
 
 ## Short answer
 
-A JWT is self-contained, so it can't be "deleted"; it can only be invalidated by some state the resource server checks. The foundation is very short access tokens (5–10 minutes) plus revocable server-side refresh tokens. For immediate cut-off add one of: a `jti` denylist in Redis with TTL equal to the remaining lifetime, or a per-user `token_version`/`sessions_valid_after`. "Log out of all devices" = revoke all the user's refresh tokens + bump the version.
+A JWT is **self-contained**, so it can't be "deleted"; it can only be invalidated by **some state the resource server checks**. The foundation: **very short access tokens** (5–10 minutes) + **server-side refresh tokens** that can be revoked. For immediate cut-off add a **`jti` denylist** in Redis (TTL = remaining lifetime), or a per-user **`token_version`/`sessions_valid_after`**. "Log out of all devices" = revoke all the user's refresh tokens + bump the version.
 
-## Deep dive
+## 1. How do the options compare?
 
-### Options
-
-| Approach | Per-request cost | Revocation delay | Notes |
+| Approach | Per-request cost | Revocation delay | Note |
 |---|---|---|---|
-| Rely on short `exp` only | 0 | ≤ token TTL | Simplest |
-| `jti` denylist | One Redis `EXISTS` | Immediate | Log out a single session |
-| Per-user `token_version` | One cache read | Immediate | Log out all devices |
-| Opaque token + introspection | IdP call (cacheable) | Immediate | State lives entirely in the IdP |
+| Short `exp` only | 0 | ≤ token TTL | Simplest |
+| `jti` denylist | 1 Redis `EXISTS` | Immediate | Log out one session |
+| Per-user `token_version` | 1 cache read | Immediate | Log out all devices |
+| Opaque token + introspection | An IdP call (cacheable) | Immediate | All state at the IdP |
 
-### "Log out of all devices"
+## 2. How do you implement "log out of all devices"?
 
-1. In one transaction: `UPDATE refresh_token SET revoked_at = now() WHERE user_id = ?` and `UPDATE users SET token_version = token_version + 1`.
+1. **One transaction**: `UPDATE refresh_token SET revoked_at = now() WHERE user_id = ?` and `UPDATE users SET token_version = token_version + 1`.
 2. Write `user:{id}:ver` to Redis; access tokens carry a `ver` claim.
-3. The resource server (a custom `OAuth2TokenValidator`) compares the token's `ver` with Redis; lower → 401.
+3. The resource server (a custom `OAuth2TokenValidator`) compares the token's `ver` with Redis; lower → **401**.
 4. Publish an event (Kafka) so other services drop session caches and close open WebSockets.
 
-You can use `iat < sessions_valid_after` instead of a version — no extra claim needed.
+`iat < sessions_valid_after` can replace the version, with no extra claim.
 
-### Trade-offs
+## 3. What are the trade-offs?
 
-Checking Redis per request means JWT is no longer stateless; if Redis fails, choose fail-closed (safe, hurts availability) or fail-open (accept risk for ≤ TTL). With many services, check only at the gateway or only on sensitive endpoints (payments, password change).
+- A Redis check per request means JWTs **aren't stateless anymore**.
+- If Redis fails: **fail-closed** (safe, hurts availability) or **fail-open** (accept risk for ≤ TTL).
+- Many services: check only at the gateway, or only on sensitive endpoints (payments, password change).
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "What happens on password change?" → run the same log-out-everywhere flow, optionally keeping the current session.
-- Strong point: frame it as a trade-off between revocation delay and per-request cost, then choose per endpoint risk.
-- Mention the denylist only needs entries until each token's `exp`, so Redis doesn't grow forever.
-- **Common misconception:** "Deleting the token on the client is logout" — a stolen token keeps working until it expires.
+- JWTs can't be deleted; you need state to check.
+- Short access tokens + revocable refresh tokens.
+- One session: a `jti` denylist; all devices: `token_version`.
+- Trade revocation delay against per-request cost.
+
+## Follow-up questions
+
+- **What happens on password change?** Run the same log-out-everywhere flow, optionally keeping the current session.
+- **Does the denylist grow forever?** No, entries only live until the token's `exp`.
+- **Which approach to choose?** By endpoint risk: how much revocation delay is acceptable, and at what per-request cost.
+- **Trap:** "Deleting the token on the client is logging out." A stolen token stays valid until it expires.

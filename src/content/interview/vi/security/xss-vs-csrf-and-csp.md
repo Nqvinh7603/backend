@@ -10,38 +10,45 @@ related: [csrf-protection-when-to-disable, spa-token-storage-cookie-flags, owasp
 
 ## Trả lời ngắn
 
-XSS là kẻ tấn công chèn được script chạy trong trang của bạn, nên script đó làm được mọi thứ người dùng làm và đọc được DOM, token trong `localStorage`. CSRF là trang khác lừa trình duyệt gửi request kèm cookie của nạn nhân; kẻ tấn công không đọc được phản hồi. Chống XSS bằng output encoding theo ngữ cảnh và CSP; chống CSRF bằng CSRF token và `SameSite` cookie. XSS thắng mọi biện pháp chống CSRF.
+**XSS** (cross-site scripting) là kẻ tấn công **chèn được script chạy trong trang của bạn**: script đó làm được mọi thứ người dùng làm, đọc được DOM và token trong `localStorage`. **CSRF** là **trang khác lừa trình duyệt gửi request kèm cookie** của nạn nhân; kẻ tấn công không đọc được phản hồi. Chống XSS bằng **output encoding theo ngữ cảnh** và **CSP**; chống CSRF bằng **CSRF token** và cookie `SameSite`. **XSS thắng mọi biện pháp chống CSRF.**
 
-## Giải thích sâu
+## 1. Hai lỗi khác nhau thế nào?
 
-| | XSS | CSRF |
+| Tiêu chí | XSS | CSRF |
 |---|---|---|
 | Lợi dụng | Trang tin dữ liệu không được encode | Trình duyệt tự gửi cookie |
-| Kẻ tấn công | Chạy code trong origin của bạn | Chỉ gửi được request, không đọc được response |
+| Kẻ tấn công | Chạy code trong origin của bạn | Chỉ gửi request, không đọc response |
 | Phòng | Encode output, sanitize HTML, CSP, `HttpOnly` | CSRF token, `SameSite`, kiểm `Origin` |
 
-Các loại XSS: stored (lưu trong DB, ví dụ comment), reflected (từ query string), DOM-based (JS gán `innerHTML` từ `location.hash`).
+Các loại XSS: **stored** (lưu trong DB, ví dụ comment), **reflected** (từ query string), **DOM-based** (JS gán `innerHTML` từ `location.hash`).
 
-### Phòng XSS
+## 2. Phòng XSS thế nào?
 
-- Template engine tự escape: Thymeleaf `th:text` an toàn, `th:utext` thì không. React escape mặc định, trừ `dangerouslySetInnerHTML`.
-- Cần cho phép HTML (rich text) thì sanitize bằng thư viện whitelist như OWASP Java HTML Sanitizer.
-- API JSON trả đúng `Content-Type: application/json`.
+- **Template tự escape**: Thymeleaf `th:text` an toàn, `th:utext` thì không. React escape mặc định, trừ `dangerouslySetInnerHTML`.
+- **Cần cho phép HTML** (rich text): sanitize bằng thư viện whitelist như OWASP Java HTML Sanitizer.
+- **API JSON** trả đúng `Content-Type: application/json`.
 
-### CSP hiệu quả
+## 3. CSP hiệu quả trông thế nào?
 
 ```http
 Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-r4nd0m';
   object-src 'none'; base-uri 'none'; frame-ancestors 'none'
 ```
 
-- Dùng nonce hoặc hash cho script; tránh `'unsafe-inline'` và `'unsafe-eval'` — có chúng thì CSP gần như vô dụng với XSS.
-- Bật `Content-Security-Policy-Report-Only` trước để thu báo cáo vi phạm rồi mới enforce.
-- `frame-ancestors` chống clickjacking.
+- **Nonce hoặc hash** cho script; tránh `'unsafe-inline'` và `'unsafe-eval'`, có chúng thì CSP gần như vô dụng với XSS.
+- **`Content-Security-Policy-Report-Only`** trước để thu báo cáo vi phạm, rồi mới enforce.
+- **`frame-ancestors`** chống clickjacking (nhúng trang vào iframe để lừa bấm).
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nối tiếp: "Có XSS thì CSRF token còn tác dụng không?" → không; script cùng origin đọc được token.
-- Ý ghi điểm: CSP là lớp phòng thủ thứ hai, không thay cho encoding.
-- Vì sao không dùng GET để thay đổi dữ liệu? GET bị prefetch, cache, log, và một thẻ ảnh cũng gọi được — dễ thành CSRF.
-- **Hiểu lầm thường gặp:** "Cookie `HttpOnly` chặn được XSS" — nó chỉ ngăn đọc cookie; script vẫn gửi request thay người dùng.
+- XSS: script lạ chạy trong origin của bạn.
+- CSRF: trang khác gửi request kèm cookie nạn nhân.
+- Chống XSS: encode output, sanitize, CSP có nonce.
+- Có XSS thì CSRF token vô dụng.
+
+## Câu hỏi nối tiếp
+
+- **Có XSS thì CSRF token còn tác dụng?** Không; script cùng origin đọc được token.
+- **CSP thay được encoding không?** Không; CSP là lớp phòng thủ thứ hai.
+- **Sao không dùng GET để đổi dữ liệu?** GET bị prefetch, cache, log, và một thẻ ảnh cũng gọi được: dễ thành CSRF.
+- **Bẫy:** "Cookie `HttpOnly` chặn được XSS." Nó chỉ ngăn đọc cookie; script vẫn gửi request thay người dùng.

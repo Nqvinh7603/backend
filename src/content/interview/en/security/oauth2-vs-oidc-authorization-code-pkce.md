@@ -10,32 +10,48 @@ related: [sso-logout-account-linking, resource-server-jwt-validation-checklist, 
 
 ## Short answer
 
-OAuth 2.0 is a delegated authorization protocol: it issues an access token so a client can call an API on the user's behalf; it doesn't say who the user is. OpenID Connect is an authentication layer on top: it adds the `openid` scope, an ID token (a JWT with `sub`, `iss`, `aud`, `nonce`) and a `userinfo` endpoint. PKCE stops an attacker who intercepts the authorization code from exchanging it for tokens, by forcing the client to prove it started the flow.
+**OAuth 2.0** is a **delegation** protocol: it issues access tokens so a client can call APIs on the user's behalf, **without saying who the user is**. **OpenID Connect** is an **authentication** layer on top: it adds the `openid` scope, an **ID token** (a JWT with `sub`, `iss`, `aud`, `nonce`) and a `userinfo` endpoint. **PKCE** stops an attacker who **intercepts the authorization code from exchanging it for tokens**, by making the client prove it started the flow.
 
-## Deep dive
+## 1. How does authorization code + PKCE work?
 
-### Authorization code + PKCE
+1. The client generates a random `code_verifier` and sends `code_challenge = BASE64URL(SHA256(verifier))` with `state` (and `nonce` for OIDC) to `/authorize`.
+2. The user logs in at the IdP; the IdP redirects to `redirect_uri?code=...&state=...`.
+3. The client sends `code` + `code_verifier` to `/token`; the IdP hashes the verifier and issues tokens only if it matches the challenge.
 
-1. The client generates a random `code_verifier` and sends `code_challenge = BASE64URL(SHA256(verifier))` plus `state` (and `nonce` for OIDC) to `/authorize`.
-2. The user logs in at the IdP, which redirects to `redirect_uri?code=...&state=...`.
-3. The client sends `code` + `code_verifier` to `/token`. The IdP hashes the verifier and only issues tokens if it matches the challenge.
+Codes can leak through custom URL schemes on mobile, logs, or the Referer. **Without the verifier, a code is useless.**
 
-Codes can leak via custom URL schemes on mobile, logs or the Referer header. Without the verifier the code is useless. OAuth 2.1 (still an IETF draft) mandates PKCE for all clients, including confidential ones, and removes the implicit and password grants. RFC 9700 (January 2025) already forbids the password grant, and Spring Security 7 removed it.
+## 2. What are `state` and `nonce` for?
 
-### `state` and `nonce`
+- **`state`**: CSRF protection on the callback; an attacker can't make the victim complete the flow with the attacker's code.
+- **`nonce`**: inside the ID token, preventing ID token replay.
 
-- `state`: CSRF protection on the callback — an attacker can't make the victim complete the flow with the attacker's code.
-- `nonce`: embedded in the ID token, prevents ID token replay.
+## 3. Which grants are still in use?
 
-### In Spring Security `oauth2Login()`
+| Grant | Used for |
+|---|---|
+| Authorization code + PKCE | User login (web, mobile, SPA) |
+| Client credentials | Service-to-service |
+| Device code | TVs, CLIs |
+| ~~Implicit, password~~ | Removed |
 
-- `OAuth2UserService` (`DefaultOAuth2UserService`) is for plain OAuth2 providers like GitHub: it calls the user-info endpoint for attributes.
-- `OidcUserService` is used with the `openid` scope: it verifies the ID token (signature, `iss`, `aud`, `exp`, `nonce`), then optionally calls userinfo.
-- The provider's access token lives in `OAuth2AuthorizedClientService`, **in-memory** by default. With 3 instances, a request landing on another instance won't find the token — same for the session → use Spring Session (Redis) and `JdbcOAuth2AuthorizedClientService`.
+OAuth 2.1 (still an IETF draft) requires PKCE for every client. **RFC 9700** (January 2025) forbids the password grant, and **Spring Security 7** removed it entirely.
 
-## Tips & follow-ups
+## 4. What should you know about Spring Security `oauth2Login()`?
 
-- Follow-up: "Can you use the access token to identify the user?" → no; it's meant for the resource server and its `aud` may not be your client — use the ID token.
-- Strong point: name the grants still in use: authorization code + PKCE (users), client credentials (service-to-service), device code (TV/CLI).
-- Mention exact `redirect_uri` matching, no wildcards — open redirects are a common source of leaked codes.
-- **Common misconception:** "Logging in with OAuth2" — login is OIDC's job; plain OAuth2 for authentication is prone to token substitution.
+- **`DefaultOAuth2UserService`**: for plain OAuth2 providers like GitHub; calls the user-info endpoint for attributes.
+- **`OidcUserService`**: with the `openid` scope; verifies the ID token (signature, `iss`, `aud`, `exp`, `nonce`), then optionally calls userinfo.
+- **`OAuth2AuthorizedClientService`** is **in-memory** by default: with 3 instances, a request landing elsewhere can't see the token, nor the session. Use Spring Session (Redis) and `JdbcOAuth2AuthorizedClientService`.
+
+## Summary
+
+- OAuth 2.0: delegation, access tokens.
+- OIDC: authentication, ID tokens.
+- PKCE: an intercepted code is useless.
+- `state` against CSRF, `nonce` against ID token replay.
+
+## Follow-up questions
+
+- **Can an access token tell you who the user is?** No; it's meant for the resource server, and its `aud` may not be your client. Use the ID token.
+- **How should `redirect_uri` be checked?** Exact match, no wildcards; open redirects are a common source of leaked codes.
+- **Do confidential clients need PKCE?** Yes, per current guidance (RFC 9700, OAuth 2.1).
+- **Trap:** "Logging in with OAuth2." Login is OIDC's job; plain OAuth2 used for authentication is open to token substitution.

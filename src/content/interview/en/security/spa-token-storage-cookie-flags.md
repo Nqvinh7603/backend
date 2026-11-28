@@ -10,21 +10,19 @@ related: [session-vs-jwt-authentication, xss-vs-csrf-and-csp, csrf-protection-wh
 
 ## Short answer
 
-The safest option is to keep tokens out of JavaScript entirely: use the BFF pattern, where the backend holds tokens and the browser only has an `HttpOnly; Secure; SameSite=Lax` session cookie. If the SPA must hold tokens, keep a short-lived access token in memory (a JS variable) and the refresh token in an `HttpOnly` cookie with a narrow `Path`. `localStorage` is convenient, but any XSS can read the token.
+The safest option is **keeping tokens out of JavaScript**: use the **BFF** (Backend for Frontend) pattern, where the backend holds tokens and the browser only has a session cookie with **`HttpOnly; Secure; SameSite=Lax`**. If the SPA must hold tokens: a **short-lived access token in memory** (a JS variable) and the **refresh token in an `HttpOnly` cookie** with a narrow `Path`. **`localStorage`** is convenient, but **any XSS can read the token**.
 
-## Deep dive
-
-### Cookie flags
+## 1. What does each cookie flag do?
 
 | Flag | Effect |
 |---|---|
 | `HttpOnly` | JS can't read it → XSS can't steal the cookie |
-| `Secure` | Sent over HTTPS only |
-| `SameSite=Lax` | Not sent on cross-site POSTs → reduces CSRF; `Strict` is tighter but breaks arriving from external links |
-| `Path=/auth/refresh` | The refresh token only goes to the right endpoint |
-| No `Domain` | Host-only cookie, other subdomains don't receive it |
+| `Secure` | Sent only over HTTPS |
+| `SameSite=Lax` | Not sent on cross-site POSTs → less CSRF; `Strict` is tighter but breaks arrivals from external links |
+| `Path=/auth/refresh` | The refresh token only goes to that endpoint |
+| No `Domain` | Host-only cookie, other subdomains don't get it |
 | `__Host-` prefix | Enforces `Secure`, `Path=/`, no `Domain` |
-| `Max-Age` | Omitted → session cookie, gone when the browser closes |
+| `Max-Age` | Omitted → a session cookie, gone when the browser closes |
 
 ```java
 ResponseCookie c = ResponseCookie.from("__Host-SID", sessionId)
@@ -33,19 +31,28 @@ ResponseCookie c = ResponseCookie.from("__Host-SID", sessionId)
 response.addHeader(HttpHeaders.SET_COOKIE, c.toString());
 ```
 
-### Comparing storage options
+## 2. How do the storage options compare?
 
 | Location | Readable by XSS? | CSRF? | Notes |
 |---|---|---|---|
-| `localStorage` | Yes | No | Long-lived; a leak lasts long |
-| JS memory | Harder | No | Lost on reload → needs silent refresh |
+| `localStorage` | Yes | No | Long-lived; a leak lasts |
+| JS memory | Harder | No | Lost on reload, needs silent refresh |
 | `HttpOnly` cookie | No | Yes → needs `SameSite`/CSRF token | Recommended |
 
-Note: with XSS, the attacker can still call the API as the user even without the token — `HttpOnly` only limits the damage (the token can't be exfiltrated and reused elsewhere).
+## 3. Does `HttpOnly` stop XSS?
 
-## Tips & follow-ups
+**No.** With XSS the attacker **can still call the API as the user**, even without the token. `HttpOnly` only limits the damage: the token can't be carried off and used elsewhere.
 
-- Follow-up: "Cookies need CSRF protection, so aren't they worse?" → CSRF can be blocked reliably (`SameSite` + token); XSS can't.
-- Strong point: BFF is the current IETF recommendation for browser-based apps (OAuth 2.0 for Browser-Based Apps).
-- Mention regenerating the session ID after login to prevent session fixation (Spring Security does it by default).
-- **Common misconception:** "`SameSite` fully replaces CSRF tokens" — same-site subdomains can still send requests, and older browsers behave differently.
+## Summary
+
+- Best: a BFF, tokens never reach JS.
+- Cookies: `HttpOnly`, `Secure`, `SameSite=Lax`, the `__Host-` prefix.
+- SPA holding tokens: access token in memory, refresh token in an `HttpOnly` cookie.
+- `localStorage` exposes tokens to XSS.
+
+## Follow-up questions
+
+- **Cookies need CSRF protection, so are they worse?** CSRF can be stopped completely (`SameSite` + tokens); XSS can't.
+- **What does the IETF recommend?** A BFF for browser-based apps (the OAuth 2.0 for Browser-Based Apps document).
+- **What is session fixation?** The attacker plants a session id on the victim; prevent it by changing the session id after login (Spring Security does this by default).
+- **Trap:** "`SameSite` fully replaces CSRF tokens." Same-site subdomains can still send requests, and older browsers behave differently.

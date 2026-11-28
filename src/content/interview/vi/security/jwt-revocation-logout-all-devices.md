@@ -10,35 +10,42 @@ related: [refresh-token-rotation-reuse-detection, session-vs-jwt-authentication,
 
 ## Trả lời ngắn
 
-JWT tự chứa nên không "xoá" được; chỉ có thể làm token vô hiệu bằng một trạng thái mà resource server kiểm. Nền tảng là access token rất ngắn (5–10 phút) cộng refresh token lưu server-side thu hồi được. Cần cắt ngay thì thêm một trong hai: denylist theo `jti` trong Redis với TTL bằng thời gian sống còn lại, hoặc `token_version`/`sessions_valid_after` theo user. "Đăng xuất mọi thiết bị" = revoke mọi refresh token của user + tăng version.
+JWT **tự chứa** nên không "xoá" được; chỉ làm vô hiệu bằng **một trạng thái mà resource server kiểm**. Nền tảng: **access token rất ngắn** (5–10 phút) + **refresh token lưu server-side** thu hồi được. Cần cắt ngay thì thêm **denylist theo `jti`** trong Redis (TTL bằng thời gian sống còn lại), hoặc **`token_version`/`sessions_valid_after`** theo user. "Đăng xuất mọi thiết bị" = revoke mọi refresh token của user + tăng version.
 
-## Giải thích sâu
-
-### Các lựa chọn
+## 1. Các lựa chọn so với nhau thế nào?
 
 | Cách | Chi phí mỗi request | Độ trễ thu hồi | Ghi chú |
 |---|---|---|---|
 | Chỉ dựa vào `exp` ngắn | 0 | ≤ TTL token | Đơn giản nhất |
 | Denylist `jti` | 1 lần Redis `EXISTS` | Tức thì | Đăng xuất một phiên |
-| `token_version` per user | 1 lần đọc cache | Tức thì | Đăng xuất mọi thiết bị |
+| `token_version` theo user | 1 lần đọc cache | Tức thì | Đăng xuất mọi thiết bị |
 | Opaque token + introspection | Gọi IdP (cache được) | Tức thì | Trạng thái hoàn toàn ở IdP |
 
-### "Đăng xuất mọi thiết bị"
+## 2. "Đăng xuất mọi thiết bị" làm thế nào?
 
-1. Transaction: `UPDATE refresh_token SET revoked_at = now() WHERE user_id = ?` và `UPDATE users SET token_version = token_version + 1`.
+1. **Một transaction**: `UPDATE refresh_token SET revoked_at = now() WHERE user_id = ?` và `UPDATE users SET token_version = token_version + 1`.
 2. Ghi `user:{id}:ver` vào Redis; access token mang claim `ver`.
-3. Resource server (một `OAuth2TokenValidator` tuỳ biến) so `ver` trong token với Redis; nhỏ hơn → 401.
-4. Phát event (Kafka) để các service khác xoá cache phiên, đóng WebSocket đang mở.
+3. Resource server (một `OAuth2TokenValidator` tuỳ biến) so `ver` trong token với Redis; nhỏ hơn → **401**.
+4. Phát event (Kafka) để service khác xoá cache phiên, đóng WebSocket đang mở.
 
-Có thể dùng `iat < sessions_valid_after` thay cho version — không cần thêm claim.
+Có thể dùng `iat < sessions_valid_after` thay version, không cần thêm claim.
 
-### Trade-off
+## 3. Đánh đổi là gì?
 
-Kiểm Redis mỗi request nghĩa là JWT không còn stateless; nếu Redis lỗi, chọn fail-closed (an toàn, ảnh hưởng availability) hay fail-open (chấp nhận rủi ro trong ≤ TTL). Với nhiều service, có thể chỉ kiểm ở gateway hoặc chỉ ở endpoint nhạy cảm (thanh toán, đổi mật khẩu).
+- Kiểm Redis mỗi request nghĩa là JWT **không còn stateless**.
+- Redis lỗi: **fail-closed** (an toàn, hại availability) hay **fail-open** (chấp nhận rủi ro trong ≤ TTL).
+- Nhiều service: chỉ kiểm ở gateway, hoặc chỉ ở endpoint nhạy cảm (thanh toán, đổi mật khẩu).
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nối tiếp: "Đổi mật khẩu thì làm gì?" → chạy cùng luồng đăng xuất mọi thiết bị, có thể trừ phiên hiện tại.
-- Ý ghi điểm: nêu rõ đây là đánh đổi giữa độ trễ thu hồi và chi phí mỗi request, rồi chọn theo mức rủi ro của endpoint.
-- Nhắc denylist chỉ cần giữ tới `exp` của token, nên Redis không phình mãi.
-- **Hiểu lầm thường gặp:** "Xoá token ở client là logout" — token bị đánh cắp vẫn dùng được tới khi hết hạn.
+- JWT không xoá được; cần trạng thái để kiểm.
+- Access token ngắn + refresh token thu hồi được.
+- Một phiên: denylist `jti`; mọi thiết bị: `token_version`.
+- Đánh đổi độ trễ thu hồi với chi phí mỗi request.
+
+## Câu hỏi nối tiếp
+
+- **Đổi mật khẩu thì làm gì?** Chạy cùng luồng đăng xuất mọi thiết bị, có thể trừ phiên hiện tại.
+- **Denylist có phình mãi không?** Không, chỉ cần giữ tới `exp` của token.
+- **Chọn cách nào?** Theo mức rủi ro của endpoint: độ trễ thu hồi chấp nhận được bao nhiêu, chi phí mỗi request bao nhiêu.
+- **Bẫy:** "Xoá token ở client là logout." Token bị đánh cắp vẫn dùng được tới khi hết hạn.

@@ -10,16 +10,16 @@ related: [spring-security-filter-chain-jwt-filter, jwt-revocation-logout-all-dev
 
 ## Short answer
 
-At minimum: the signature, with algorithm and key fixed on the server side (never trust the header's `alg`), `exp`/`nbf` with a small clock skew (≤ 60 seconds), the right `iss`, an `aud` containing your API, and an adequate key length. Self-issued HS256 is enough for one API serving its own frontend; with many services, SSO, MFA or third parties, use an IdP with asymmetric keys published via JWKS.
+At minimum, check: **the signature with an algorithm and key fixed on the server** (never trust the header's `alg`), **`exp`/`nbf`** with small clock skew (≤ 60 seconds), **`iss`** is the right issuer, **`aud`** contains your API, and the key is long enough. **Self-issued HS256** is enough for one API serving its own frontend; **many services, SSO, MFA or third parties** call for an **IdP** with asymmetric keys published via JWKS.
 
-## Deep dive
+## 1. What's on the production checklist?
 
-### Production checklist
+- **Fixed algorithm**: block `alg: none` and **algorithm confusion**: an attacker switches RS256 to HS256 and signs with the public key (which everyone has) as the HMAC secret; a "verify by header" library accepts it.
+- **Keys**: only from the trusted issuer's JWKS, selected by `kid`, cached and refreshed on an unknown `kid`; HS256 needs a secret ≥ 256 bits.
+- **Claims**: `exp`, `nbf`, `iss`, `aud`; where relevant `typ` (`at+jwt`) so ID tokens aren't accepted as access tokens.
+- **Automated tests** for each broken token: expired, wrong `aud`, bad signature, `alg: none`.
 
-- **Fixed algorithm**: blocks `alg: none` and algorithm confusion — an attacker switches RS256 to HS256 and signs with the public key (which everyone has) as the HMAC secret; a library that "verifies per header" accepts it.
-- **Keys**: only from the trusted issuer's JWKS, selected by `kid`, cached and refreshed on an unknown `kid`; HS256 needs a secret of ≥ 256 bits.
-- **Claims**: `exp`, `nbf`, `iss`, `aud`; where relevant `typ` (`at+jwt`) so an ID token isn't accepted as an access token.
-- **Automated tests** for each broken-token case: expired, wrong `aud`, bad signature, `alg: none`.
+## 2. Configuring it in Spring Security?
 
 ```java
 @Bean
@@ -33,19 +33,33 @@ JwtDecoder jwtDecoder() {
 }
 ```
 
-### Which claim becomes an authority?
+## 3. Which claims become authorities?
 
-By default `JwtGrantedAuthoritiesConverter` reads `scope`/`scp`, splits on spaces and adds the `SCOPE_` prefix → `hasAuthority('SCOPE_orders.read')`. For `hasRole` with a `roles` claim: `setAuthoritiesClaimName("roles")`, `setAuthorityPrefix("ROLE_")`. Don't put roles into `scope` — scopes are what the user delegated to the client.
+- By default `JwtGrantedAuthoritiesConverter` reads `scope`/`scp`, splits on spaces and prefixes `SCOPE_` → `hasAuthority('SCOPE_orders.read')`.
+- For `hasRole` with a `roles` claim: `setAuthoritiesClaimName("roles")`, `setAuthorityPrefix("ROLE_")`.
+- **Don't put roles in `scope`**: scopes are what the user delegated to the client.
+- **When issuing tokens**, don't dump `getAuthorities()` into a claim: since Spring Security 7 that list also contains MFA factor authorities like `FACTOR_PASSWORD`. Select claims per the token contract and test their content.
 
-When issuing tokens, don't dump `getAuthorities()` straight into a claim: since Spring Security 7 that list also contains MFA factor authorities such as `FACTOR_PASSWORD`, which distorts the claim and bloats the token. Select exactly what the token contract needs and test the claim contents.
+## 4. Self-issued HS256 or an IdP?
 
-### Self-issued HS256 or an IdP?
+| Criterion | Self-issued HS256 | IdP + JWKS |
+|---|---|---|
+| Who can sign | Every verifier | Only the IdP holding the private key |
+| Secret leaked in one service | The whole system is exposed | No impact |
+| Key rotation | Redeploy | By `kid`, no deploy |
+| MFA, SSO | Build it yourself | Built in (Keycloak, Auth0, Cognito) |
+| Cost | Low | One more system to operate |
 
-With HS256, every verifier can also sign: a secret leaked from one service compromises the whole system. An IdP (Keycloak, Auth0, Cognito) holds the private key, rotates keys by `kid` without deploys, and provides MFA and SSO — at the cost of one more system to operate.
+## Summary
 
-## Tips & follow-ups
+- Algorithm and key fixed server-side; never trust the `alg` header.
+- Check `exp`, `nbf`, `iss`, `aud`.
+- Scope ≠ role; select claims carefully when issuing.
+- One API + its own frontend: HS256 suffices; many services/SSO: an IdP.
 
-- Follow-up: "What if the IdP goes down?" → resource servers keep verifying offline with cached JWKS; only new logins are affected.
-- Strong point: mention `aud` — many systems skip it, so a token issued for service A works on service B.
-- Mention opaque tokens: `opaqueToken()` + introspection, caching results for tens of seconds.
-- **Common misconception:** "If it decodes and hasn't expired, it's valid" — decoding is not verifying.
+## Follow-up questions
+
+- **What if the IdP goes down?** Resource servers verify offline with cached JWKS and keep working; only logins are affected.
+- **The most-skipped claim?** `aud`: without it, a token issued for service A works on service B.
+- **Opaque tokens?** `opaqueToken()` + introspection, caching results for a few tens of seconds.
+- **Trap:** "If it decodes and isn't expired, it's valid." Decoding isn't verifying.
