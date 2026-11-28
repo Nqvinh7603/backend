@@ -11,32 +11,23 @@ tags: [optimistic-locking, pessimistic-locking, conditional-update, fencing-toke
 
 > **Transactions and locking in depth** series: [1. Transactions from the inside](/en/posts/transaction-ben-trong-mvcc-undo-log) · [2. Harmful transactions](/en/posts/transaction-gay-hai-va-cach-tim) · [3. Locks in InnoDB](/en/posts/innodb-lock-va-data-locks) · **4. Optimistic, pessimistic and the booking lab**
 
-When many requests change the same row, should you lock first (pessimistic), detect conflicts at write time (optimistic), fold the check into the write (conditional update), or queue requests with a distributed lock? This post measures all four on a 100-seat flight with 400 concurrent requests. Read [part 3](/en/posts/innodb-lock-va-data-locks) and [transactions, isolation levels and locking](/en/posts/transaction-isolation-locking) (retries) first.
-
 :::summary
-- Pessimistic: lock first, the second request **waits**. Optimistic: check `version` on write, the second request **fails** and retries.
-- Choose by contention: low means optimistic, a hot row means pessimistic or a conditional update.
-- Seat counter: `UPDATE ... WHERE available_seats > 0` is the default, correct and fastest (203 ms, 0 retries).
-- Trap #1: optimistic locking on a hot row causes a retry storm; 176 of 400 customers rejected **while seats were left**.
-- A distributed lock has a TTL and sometimes expires mid-flight: always keep `version` as a fencing token (without it: 311 tickets for 100 seats).
-- `synchronized` only locks within one JVM; data in the database must be locked in the database.
-- Deadlocks are prevented by a fixed lock order (lower id first), not by "subtract first, add later".
-
-**Picture it:** pessimistic is queuing at the counter; optimistic is everyone rushing the counter and latecomers told "start over"; a conditional update is a machine that only dispenses while tickets remain.
-:::
-
-**At a glance:**
-
 ```mermaid
 flowchart TD
   A{"Contention level?"} -->|"Low"| B["Optimistic: check version"]
-  A -->|"Hot row"| C["Pessimistic: others wait"]
+  A -->|"Hot row"| C["Pessimistic: later callers wait"]
   A -->|"Seat counter"| D["Conditional UPDATE"]
-  A -->|"Many instances"| G["Distributed lock with TTL"]
-  B --> E["Fail, then retry"]
-  C --> F["Lock in fixed id order"]
-  G --> H["Add version as fencing"]
+  A -->|"Work outside the DB, many instances"| G["Distributed lock + version"]
 ```
+
+- Pessimistic: lock first, later callers **wait**. Optimistic: check `version` on write, later callers **fail** and retry.
+- Seat counter: `UPDATE ... WHERE available_seats > 0` is the default, correct and fastest (203 ms, 0 retries).
+- Trap number one: optimistic on a hot row causes a retry storm; 176/400 customers rejected **while seats remained**.
+- A distributed lock has a TTL and can expire mid-work: always pair it with a `version` as a fencing token (without it: 311 tickets for 100 seats).
+- Prevent deadlocks by locking in a fixed order (lowest id first), not by "debit first, credit later".
+
+**Read on if:** you must choose how to lock a stock or seat counter.
+:::
 
 ::::sheet
 ### Pessimistic versus optimistic
@@ -136,196 +127,37 @@ Let the PUT run when the client sends no `If-Match`: A then B both get `200`, th
 - A transfer causes a false `412`; how would you split the version?
 ::::
 
-## 1. Pessimistic and optimistic locking
+## 1. The problem
 
-**Key idea:** pessimistic locking locks first, so the second request waits; optimistic locking only checks at write time, so the second request fails and retries.
+A 100-seat flight, 400 simultaneous booking requests. The "read the seat count, write the new number" version sells **400 tickets** and still reports 87 seats left. Adding `synchronized` makes the tests pass, but production runs 3 instances behind a load balancer and the bug returns.
 
-```sql
-SELECT available_seats, version FROM flight WHERE id = 1;          -- 100, version 7
-UPDATE flight SET available_seats = 99, version = version + 1
-WHERE id = 1 AND version = 7;                                      -- 1 row: you won; 0 rows: someone got there first
-```
+## 2. Key idea
 
-JPA: a `@Version` field; Hibernate adds `AND version = ?` and throws `OptimisticLockException` on 0 rows (Spring: `ObjectOptimisticLockingFailureException`).
+- **Pessimistic**: `SELECT ... FOR UPDATE` locks the row; later callers wait until commit.
+- **Optimistic**: read `version`, write `... WHERE id = ? AND version = 7`; 0 rows means someone changed it first, so re-read and retry. JPA: a `@Version` field, failing with `OptimisticLockException`.
+- **Conditional update**: check and write in **one statement**: `UPDATE flight SET available_seats = available_seats - 1 WHERE id = ? AND available_seats > 0`, then look at the affected row count.
 
-:::tradeoff[Optimistic or pessimistic: choose by contention, not by taste]{level=senior}
-| | Pessimistic (`FOR UPDATE`) | Optimistic (`version`) |
+### 2.1 Measured: 100 seats, 400 requests, 32 threads (MySQL 8.4)
+
+| Strategy | Bookings | Correct? | Wrongly rejected | Retries | Time |
+| --- | --- | --- | --- | --- | --- |
+| Naive read-then-write | **400** | no | 0 | 0 | 571 ms |
+| Pessimistic `FOR UPDATE` | 100 | yes | 0 | 0 | 266 ms |
+| Conditional `UPDATE` | 100 | yes | 0 | 0 | **203 ms** |
+| Optimistic (5 attempts) | 100 | yes | **176** | 1,028 | 484 ms |
+| Redis lock TTL 5 ms, no version | **311** | no | 0 | 0 | 1,997 ms |
+| Redis lock TTL 5 ms + version | 100 | yes | 211 | 1,257 | 2,351 ms |
+
+| Mechanism | Use when | Don't use when |
 | --- | --- | --- |
-| Tools | `SELECT ... FOR UPDATE`/`FOR SHARE`, `synchronized`, `ReentrantLock` | Compare-and-swap (compare first, change only if it still matches) on `version` |
-| On conflict | The second request **waits** | The second request **fails**, re-reads and retries |
-| Fits | High contention, retries are expensive | Low contention, read-heavy |
-| Cost with no conflict | You still pay for holding the lock | Close to zero |
-| Spans several HTTP requests | No (the lock dies with the transaction) | Yes (send `version` like an ETag) |
-| Risks | Deadlocks, pool exhaustion | Retry storms, false rejections |
+| Conditional `UPDATE` | single-row counters: stock, seats | the decision needs several reads first |
+| Pessimistic | read several things then decide, high contention | holding the lock across an external API call |
+| Optimistic `version` | low contention; versions across HTTP requests (like an ETag) | hot rows: retry storms |
+| Distributed lock + version | exclusive work that extends beyond the DB | just to protect one DB row |
 
-Hot `flight` row: optimistic needed 1,028 retries, 176 of 400 gave up after 5 attempts; pessimistic needed 0 retries.
-:::
+Optimistic still takes locks: `UPDATE ... WHERE version = ?` holds a write lock until commit, and can still deadlock.
 
-:::pitfall[Optimistic locking doesn't mean no locks and no deadlocks]{level=senior}
-`UPDATE ... WHERE version = ?` still holds an X lock (write lock) on the row until commit. Updating **several** versioned rows in different orders (two legs of a connecting flight) still deadlocks.
-:::
-
-::::deep[Timestamps as versions, and locks on write]
-:::pitfall[Using a timestamp instead of a version for optimistic locking can miss conflicts]{level=mid}
-A timestamp is not recommended as the version, because:
-
-- `TIMESTAMP`/`DATETIME` columns default to one-second precision: two updates within the same second produce the same value, and the conflict slips through.
-- If the application sets the time, clocks differ between machines and can even go backwards when NTP corrects them.
-
-An ever-increasing integer `version` has none of these problems. A timestamp is only tolerable if the database assigns it with microsecond precision.
-:::
-
-- "No locks" in optimistic locking is only true for the read-and-think phase; the rule of locking in a fixed order still applies.
-- In the booking lab, the best option for a counter is a conditional `UPDATE`.
-- **Database locks are not programming-language locks:** `synchronized` only works inside one JVM; two instances behind a load balancer means two independent locks, and the race condition is back.
-- Pessimistic assumes conflicts will happen, optimistic assumes they are rare. Full risks: pessimistic exhausts the pool when locks are held long; optimistic rejects users while stock remains.
-::::
-
-## 2. Best practices
-
-**Key idea:** lock little, briefly, through the primary key; with a distributed lock, still keep `version` in the database as the last line of defence.
-
-| Best practice | Why |
-| --- | --- |
-| Subtract first, add later | Run the conditional debit (`amount >= x`) first; not enough money stops you before touching the receiving account |
-| Lock through the primary key | A single record lock at both RR and RC ([part 3](/en/posts/innodb-lock-va-data-locks)) |
-| Avoid `UPDATE`s that filter on a non-unique secondary index | Two sets of locks plus gap locks; `SELECT` the ids, then `UPDATE ... WHERE id IN (...)` |
-| Examine the real locks | Run it in a transaction, read `data_locks` |
-| Prefer optimistic locking | When contention is low (editing a profile, an unpaid order) |
-| Distributed lock + optimistic | The lock queues requests before the DB; `version` is the **fencing token** that rejects whoever lost the lock |
-
-:::pitfall["Subtract first, add later" does not prevent deadlocks]{level=senior}
-A→B and B→A both "subtract first": T1 locks A, T2 locks B, then each asks for the other; InnoDB rolls one back (error 1213). The fix: **lock in a fixed order** (lower id first, whatever the direction).
-:::
-
-::::deep[Each best practice in detail]
-- **Subtract first:** fewer locks held for nothing, and money never "appears" at B before leaving A. It's a rule about business logic and how many locks you hold, not about lock order.
-- **A fixed lock order** breaks the "circular wait" condition: T1 asking for B while T2 asks for A is a cycle.
-- **Non-unique secondary index:** gap locks lock the gaps between values ([part 3](/en/posts/innodb-lock-va-data-locks)). When you split into `SELECT` then `UPDATE`, **repeat the business condition** in the `WHERE`, because data may change between the two steps. It's an optimization for hot tables, not a ban.
-- **Lock through the primary key:** [part 3](/en/posts/innodb-lock-va-data-locks) measured an equality match on the primary key.
-- **Examine the locks** before putting a statement on a hot path.
-- **A distributed lock** (Redis, for example) also protects work outside the DB, but it can expire mid-flight (a GC pause, a short TTL, a slow network). The exercise measures exactly this; the post [reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review) analyses how to implement the Redis lock.
-::::
-
-## Exercises
-
-### Exercise 1: Flight booking with several locking strategies
-
-**Task:** implement booking in two steps: create a booking and decrement the flight's available seats. The basic version uses pessimistic locking in the database; the advanced version combines optimistic locking (a version column) with a distributed lock.
-
-**Setup:** 7 strategies on the same harness: a 100-seat flight, 400 requests each booking 1 seat, 32 threads, one connection per thread; MySQL 8.4.11 and Redis 7 in Docker, Java 21 + JDBC. Invariant: `bookings + seats left = 100` and `seats left >= 0`.
-
-Results of one run (numbers vary between runs; the trends are stable):
-
-| Strategy | Bookings | Seats left | Invariant | Sold out | Gave up | Retries | Time |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1. Naive read-then-write | **400** | 87 | **BROKEN** | 0 | 0 | 0 | 571 ms |
-| 2. Pessimistic `FOR UPDATE` | 100 | 0 | OK | 300 | 0 | 0 | 266 ms |
-| 3. Conditional `UPDATE` | 100 | 0 | OK | 300 | 0 | 0 | **203 ms** |
-| 4. Optimistic (5 attempts) | 100 | 0 | OK | 124 | **176** | 1,028 | 484 ms |
-| 5. Redis lock + optimistic | 100 | 0 | OK | 300 | 0 | 0 | 472 ms |
-| 6. Redis TTL 5 ms, no version | **311** | 0 | **BROKEN** | 89 | 0 | 0 | 1,997 ms |
-| 7. Redis TTL 5 ms + version | 100 | 0 | OK | 89 | 211 | 1,257 | 2,351 ms |
-
-Three things to remember: naive sold 400 tickets for 100 seats, optimistic wrongly turned away 176 customers, and when the lock expires mid-flight (6, 7) only `version` keeps the invariant.
-
-::::deep[Solution to Exercise 1: JDBC code for the strategies and a row-by-row analysis]
-```java
-// 2. Pessimistic: lock the flight row while deciding
-static Outcome pessimistic(Connection c, long flightId, long userId) throws SQLException {
-    c.setAutoCommit(false);
-    try {
-        int available = queryInt(c, "SELECT available_seats FROM flight WHERE id = ? FOR UPDATE", flightId);
-        if (available <= 0) { c.rollback(); return Outcome.SOLD_OUT; }
-        update(c, "UPDATE flight SET available_seats = available_seats - 1 WHERE id = ?", flightId);
-        update(c, "INSERT INTO booking(flight_id, user_id) VALUES (?, ?)", flightId, userId);
-        c.commit();
-        return Outcome.BOOKED;
-    } catch (SQLException e) { c.rollback(); throw e; }
-}
-
-// 4. Optimistic: compare the version on write, retry a bounded number of times
-static Outcome optimistic(Connection c, long flightId, long userId, int maxAttempts, long workMillis)
-        throws SQLException, InterruptedException {
-    c.setAutoCommit(false);
-    for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-        try {
-            int[] row = queryTwoInts(c, "SELECT available_seats, version FROM flight WHERE id = ?", flightId);
-            int available = row[0], version = row[1];
-            if (available <= 0) { c.rollback(); return Outcome.SOLD_OUT; }
-            if (workMillis > 0) Thread.sleep(workMillis);          // pricing, a slow service call...
-            int rows = update(c,
-                "UPDATE flight SET available_seats = ?, version = version + 1 WHERE id = ? AND version = ?",
-                available - 1, flightId, version);
-            if (rows == 1) {
-                update(c, "INSERT INTO booking(flight_id, user_id) VALUES (?, ?)", flightId, userId);
-                c.commit();
-                return Outcome.BOOKED;
-            }
-            c.rollback();                                           // someone else won: re-read
-            Thread.sleep(ThreadLocalRandom.current().nextLong(1, 5L * attempt));
-        } catch (SQLException e) { c.rollback(); throw e; }
-    }
-    return Outcome.GAVE_UP;
-}
-
-// 5. Distributed lock (Redis) around it, with the version as a fencing token
-static Outcome lockedOptimistic(Connection c, Redis redis, long flightId, long userId,
-                                long ttlMillis, long workMillis) throws Exception {
-    String key = "lock:flight:" + flightId, token = UUID.randomUUID().toString();
-    long deadline = System.currentTimeMillis() + 5_000;
-    while (!redis.setNxPx(key, token, ttlMillis)) {                 // SET key token NX PX ttl
-        if (System.currentTimeMillis() > deadline) return Outcome.GAVE_UP;
-        Thread.sleep(ThreadLocalRandom.current().nextLong(1, 4));
-    }
-    try {
-        return optimistic(c, flightId, userId, 5, workMillis);
-    } finally {
-        redis.releaseIfOwner(key, token);   // Lua: DEL only if the value is still our token
-    }
-}
-```
-
-The other strategies:
-
-- (1) **naive**: read, then write `available_seats = <value read> - 1`.
-- (3) **conditional**: `UPDATE flight SET available_seats = available_seats - 1 WHERE id = ? AND available_seats > 0`, then check the affected rows.
-- (6) a Redis lock with a 5 ms TTL while the work takes 10 ms, **without** a version check. (7) like (6) but with the version check.
-
-The Redis client is a minimal RESP class I wrote (`SET ... NX PX` plus a compare-and-delete Lua script).
-
-Row by row:
-
-- **Naive** sold 400 tickets and still reported 87 seats left: overselling and a lost update on the counter at the same time.
-- **Pessimistic** is correct and simple; 32 threads queue on one row, but each holds the lock very briefly.
-- **Conditional update** is the fastest because the check and the write are one statement, and the lock is held only for the `UPDATE` + `INSERT`. For a counter, this is the default choice.
-- **Optimistic**: every winner leaves about 31 losers behind. 176 customers were told "try again later" while **seats were still available** (only 124 got a genuine "sold out"). Exactly what the theory says: optimistic locking is for low contention.
-- **Redis lock + optimistic**: zero retries because Redis queued requests first, but twice as slow as the conditional update, and one more system to run. Worth it when the work inside the lock includes things outside the database (calling a partner airline, holding inventory at a third party).
-- **6 and 7**: when the lock expires before the work is done, two requests both "hold" it; without a version, 311 tickets were sold. With a version, the database stops it: I counted 324 cases where a request holding the lock (believing it was exclusive) was still rejected by the version check.
-::::
-
-:::tradeoff[Seat booking: which mechanism for the seat counter]{level=senior}
-| Case | Choose |
-| --- | --- |
-| Single-row counter | Conditional `UPDATE ... WHERE available_seats > 0`; `FOR UPDATE` when you need to read several things before deciding |
-| Low contention, or across several HTTP requests | Optimistic version |
-| Exclusive work beyond the DB | Distributed lock + fencing token (version) |
-| Beyond what one hot row can take | Change the model, not the kind of lock ([holding seats under concurrency](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi)) |
-:::
-
-::::deep[Choosing a mechanism for the seat counter]
-- Conditional update for a counter: correct, fastest, no retries.
-- Optimistic fits editing passenger details, changing seats within your own booking, or when a "version" must survive several HTTP requests. On a hot row it causes retry storms and false rejections.
-- Distributed lock: put the fencing token where the final write happens, because a lock with a TTL will sometimes expire mid-flight.
-- Change the model when one flight's load exceeds what a single hot row can take: one row per seat, pre-holding in Redis, a virtual waiting room. The post on [airline booking: holding seats under concurrency](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) goes deep on that.
-- The same conditional update prevents overselling stock in [the cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring): `UPDATE ... WHERE stock >= :qty` runs in the same transaction that creates the order, and running out rolls the whole order back.
-- Retries: see the retry section of [transactions and locking](/en/posts/transaction-isolation-locking).
-::::
-
-The retry for optimistic locking wraps the transaction from the **outside** (`TransactionTemplate` in a loop, or `@Retryable` on another bean wrapping the `@Transactional` method).
-
-::::deep[A Spring Boot 3 version of pessimistic locking and the conditional update]
-Written with Spring Data JPA, not run; the equivalent logic was run with JDBC above.
+## 3. In Java
 
 ```java
 public interface FlightRepository extends JpaRepository<Flight, Long> {
@@ -335,45 +167,70 @@ public interface FlightRepository extends JpaRepository<Flight, Long> {
 
     @Modifying
     @Query("update Flight f set f.availableSeats = f.availableSeats - 1 where f.id = :id and f.availableSeats > 0")
-    int decrementIfAvailable(@Param("id") long id);    // conditional update
+    int decrementIfAvailable(@Param("id") long id);    // 1: booked; 0: sold out
 }
 
 @Entity
 class Flight {
     @Id Long id;
     int availableSeats;
-    @Version int version;                               // optimistic: Hibernate adds "and version = ?"
+    @Version int version;                               // Hibernate adds "and version = ?" on write
 }
 ```
+
+Retries for optimistic locking wrap **outside** the transaction. Don't use a timestamp as the version: two writes in the same second slip through.
+
+::::deep[Deadlocks and best practices]
+- **The four Coffman conditions**: mutual exclusion, hold and wait, no preemption, circular wait. Breaking one is enough.
+- **Locking in a fixed order** breaks circular wait: `SELECT ... WHERE id IN (?, ?) ORDER BY id FOR UPDATE`. "Debit first, credit later" doesn't: A→B and B→A both debiting first still lock crosswise, and InnoDB rolls one back (error 1213).
+- **Lock through the primary key**: just one record lock. An `UPDATE` filtered on a non-unique secondary index locks gaps too; `SELECT` the ids first, then `UPDATE ... WHERE id IN (...)`, repeating the business condition in the `WHERE`.
+- **A distributed lock** (Redis) can expire mid-work (GC pause, short TTL): two requests both "hold" it. A `version` at the final write is the **fencing token** that stops whoever lost the lock.
+- Keep a retry loop for error 1213, since other code may lock in a different order.
 ::::
 
-### Exercise 2: The four conditions for deadlock and a simple way to avoid it
+## 4. Working with AI
 
-**Task:** state the four conditions for a deadlock and derive a simple way to avoid it.
+**Delegate to AI:** a 400-concurrent-request harness, tests for the invariant `bookings + seats left = 100`.
 
-**Short answer:** a deadlock needs all four Coffman conditions; breaking one is enough, and the simplest is **locking in a fixed order** so there is no circular wait.
+**Check yourself:**
 
-::::deep[Solution to Exercise 2: the four Coffman conditions and how to break them in a database]
-The four conditions: **mutual exclusion** (a lock is held by one party), **hold and wait** (holding one lock while requesting another), **no preemption** (nobody can take a lock away from its holder), and **circular wait**.
+- [ ] No "read, then write the computed value" for counters; use a conditional update.
+- [ ] No `synchronized` protecting data that lives in the database.
+- [ ] Optimistic retries sit outside `@Transactional`, bounded and with jitter.
+- [ ] Every distributed lock comes with a `version` or a condition on the write.
 
-| Condition | How to break it in a database |
-| --- | --- |
-| Circular wait | **Lock in a fixed order**: `SELECT ... WHERE id IN (?, ?) ORDER BY id FOR UPDATE`, transfers always lock the lower id first. The simplest fix. |
-| Hold and wait | Take all locks in **one statement** at the start of the transaction, or use a single conditional update instead of read-lock-write in several steps |
-| No preemption | The database does this: InnoDB's deadlock detector picks a victim and rolls it back (error 1213); `NOWAIT`/a lock wait timeout lets the waiter give up |
-| Mutual exclusion | MVCC: plain reads need no locks, so they never take part in a deadlock |
+## 5. Exercises
 
-Example, a connecting-flight booking (two legs are two `flight` rows): lock both with one `ORDER BY id FOR UPDATE` statement, then decrement both. Still keep a retry loop for error 1213, because some other code path might lock in a different order. The post on [race conditions, volatile and deadlocks](/en/posts/race-condition-volatile-deadlock) applies the same four conditions to locks in Java.
+### Exercise 1: Review "overselling prevented with a Redis lock"
+
+AI wrote: take a Redis lock `SET lock:flight:1 token NX PX 5000`, read the seats, call the airline's hold API (usually 200 ms, 8 s when slow), write `available_seats = ?`, then delete the lock. Description: "the lock is exclusive so overselling is impossible". Find the bugs and fix them.
+
+::::deep[Solution to Exercise 1]
+- When the API takes 8 s, the 5 s TTL expires mid-work; another request takes the lock, both read and write: overselling (measured at 311 tickets for 100 seats).
+- Deleting with a plain `DEL` can remove someone else's lock; compare the token (Lua compare-and-delete).
+- Fix: the write protects itself: `UPDATE ... SET available_seats = available_seats - 1 WHERE id = ? AND available_seats > 0` (or `AND version = ?`). The lock only reduces contention; it isn't the last line of defence.
+- Test: TTL 5 ms, 10 ms of work inside, 400 requests: the invariant still holds.
 ::::
 
-## Remember
+### Exercise 2: Optimistic or pessimistic?
 
-- [ ] Pessimistic: the second request waits; optimistic: it fails and retries.
-- [ ] Single-row counter: a conditional `UPDATE` beats both; optimistic wrongly rejects users on a hot row.
-- [ ] A distributed lock always needs `version` as a fencing token (without it: 311 tickets for 100 seats).
-- [ ] `synchronized` only locks within one JVM; a timestamp isn't reliable enough as a version.
-- [ ] Wrap optimistic retries outside the transaction.
-- [ ] The four deadlock conditions; lock in id order, "subtract first, add later" doesn't prevent deadlocks.
+(a) Editing a customer profile where users keep the form open 5 minutes. (b) Transferring money between two accounts. (c) A flash sale of 1,000 slots with 50,000 requests in 10 seconds. Choose a mechanism for each.
+
+::::deep[Solution to Exercise 2]
+- **(a) Optimistic**: low contention, and a lock can't live for 5 minutes across two HTTP requests. Send the `version` like an ETag, return 409 if someone else changed it.
+- **(b) Pessimistic** on both rows in id order (`ORDER BY id FOR UPDATE`), or a conditional update `WHERE balance >= :amount` on the debit side; retry on error 1213.
+- **(c) Conditional update** for the counter; at 50,000 requests in 10 s a single hot row chokes, so change the model: reserve slots in Redis first (`DECR`), queue, then write to the DB.
+::::
+
+## Summary
+
+- Pessimistic: later callers wait; optimistic: later callers fail and retry.
+- Single-row counters: a conditional `UPDATE`, correct and fastest.
+- Optimistic on a hot row turns customers away while stock remains.
+- A distributed lock always needs a `version` as a fencing token.
+- Lock multiple rows in id order; `synchronized` only locks one JVM.
+
+Further reading: [Reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review).
 
 ## Useful phrases for interviews
 

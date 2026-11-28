@@ -9,17 +9,24 @@ series: system-design
 tags: [system-design, cap-theorem, scalability, availability, performance, slo]
 ---
 
-Scalability, performance and availability are the three goals system design rounds probe most, and they often pull in three different directions. This post states CAP and PACELC correctly, then for each goal covers how to measure it, which levers to pull and where the trade-offs are. The numbers come from the [back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-envelope) post.
-
 :::summary
-- CAP: during a network partition you must choose **C or A**, P can't be dropped; PACELC: otherwise choose **latency or consistency**.
-- The C in CAP (every replica sees the latest value) differs from the C in ACID (no broken constraints).
-- Scalability: use resources efficiently, stay **stateless**, split by data, business and operation (read/write, caching).
-- Performance: set goals with **p99** and throughput, find the bottleneck, tune for CPU- or I/O-bound load.
-- Availability = MTBF / (MTBF + MTTR); cutting recovery time is usually cheaper than failing less often.
-- Trap #1: premature optimization, before you have measurements.
+```mermaid
+flowchart TD
+  A["Network partition?"] -->|"Yes"| B{"Choose"}
+  B -->|"C"| C["Return errors, wait"]
+  B -->|"A"| D["Answer now, data may be stale"]
+  A -->|"No (PACELC)"| E{"Choose"}
+  E -->|"L"| F["Fast, async replication"]
+  E -->|"C"| G["Wait for replicas to confirm"]
+```
 
-**Picture it:** a restaurant: scalability is adding kitchens when it gets busy, performance is dishes coming out fast, availability is staying open when one cook calls in sick.
+- CAP: during a network partition you must choose **C or A**, P isn't optional; PACELC: in normal operation you choose **latency or consistency**.
+- Scalability: stay **stateless**, split by data, by business area, by operation (reads/writes, cache).
+- Performance: set targets in **p99** and throughput; find the bottleneck, tune for CPU- or I/O-bound load.
+- Availability = MTBF / (MTBF + MTTR); cutting recovery time is usually cheaper than failing less.
+- Trap number one: optimising before you have measurements.
+
+**Read on if:** you're about to say "my system is CA" in an interview.
 :::
 
 ::::sheet
@@ -122,247 +129,107 @@ Remove the retry (`proxy_next_upstream off`, `max_fails=0`) and kill instance 2 
 - What makes retrying a `POST` in nginx safe? When could it still move money twice?
 ::::
 
-## 1. Foundational principles and common trade-offs
+## 1. The problem
 
-**Key idea:** numeric goals first, accept trade-offs, avoid premature optimization.
+The ordering flow calls a gateway (99.95%), order (99.9%), inventory (99.9%), payment (99.5%) and PostgreSQL (99.95%) synchronously. The whole flow is only ~99.2%: about 70 hours down per year.
 
-| Principle | Meaning |
-| --- | --- |
-| Define goals first | With numbers ([the interview process](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau)) |
-| Know the limits | Even "great" technology has them |
-| KISS, no premature optimization | Don't add Kafka when an outbox table is enough |
-| 80/20 | 20% of the flows carry 80% of the load: optimize that 20% |
-| Understand how it works | Redis is single-threaded, so `KEYS *` can freeze a node |
+## 2. Key idea
 
-Common trade-off pairs: consistency–availability, consistency–performance, space–time, performance–security, complexity–flexibility, speed–quality. Many can be **resolved** by separating a coupling ([analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior)).
+Think of a restaurant: **scalability** is adding kitchens when it's busy, **performance** is dishes coming out fast, **availability** is staying open when a cook is sick. Set targets as **numbers** first.
 
-::::deep[Principles and trade-off pairs]
-| Trade-off pair | Example |
-| --- | --- |
-| Consistency vs availability | CAP: during a partition, return an error or stale data |
-| Consistency vs performance | Sync vs async; strong vs eventual consistency |
-| Space vs time | Caching, compression, normalization vs pre-aggregation, batch vs stream |
-| Performance vs security | Encryption and per-step authorization slow requests |
-| Complexity vs flexibility | Microservices are flexible but hard to operate |
-| Development speed vs quality | Ship fast with tech debt, or slow and solid |
+### 2.1 CAP and PACELC, stated correctly
 
-- A coupling can be separated in time, in space, or between parts and whole.
-- **Trade-offs:** no option wins on every axis. Most design decisions pick one side of a few familiar pairs like those above.
-- **KISS:** keep it simple, don't make people think. It goes with avoiding premature optimization and over-engineering.
-- **SOLID** and **80/20** apply at system level too.
-- **Understand how existing solutions work** before using them; compare a technology's limits with your needs.
-::::
+With two or more nodes, the network **will** sometimes split. CAP asks: at that moment do you **return errors** (keep C: reads always see the latest write) or **return possibly stale data** (keep A)? There's no "CA" distributed system. **PACELC** adds: in normal operation, latency or consistency.
 
-## 2. CAP and PACELC, stated correctly
+| System | During a partition | Normally |
+| --- | --- | --- |
+| PostgreSQL + synchronous standby | C: lose the standby and writes hang | C: every commit waits for the standby |
+| PostgreSQL/MySQL async replicas | failover may lose the last few transactions | L: replica reads may be stale |
+| Cassandra, DynamoDB | A: still accepts writes, reconciles later | L, tunable with quorums |
 
-**Key idea:** partitions will happen, so CAP asks: at that moment, **return an error (keep C) or possibly stale data (keep A)**.
+CAP's C isn't ACID's C (not breaking constraints within one database). CAP is chosen **per kind of data**.
 
-| Letter | Meaning |
-| --- | --- |
-| C (consistency) | Reads always see the latest write (linearizability) |
-| A (availability) | A live node always gives a non-error response |
-| P (partition tolerance) | Keeps working when the network between nodes splits or drops messages |
+### 2.2 Three goals, which levers?
 
-```mermaid
-flowchart TD
-  A[Network partition?] -->|Yes| B{Choose}
-  B -->|C| C[Refuse or wait: error, timeout]
-  B -->|A| D[Answer now: possibly stale]
-  A -->|No| E{PACELC: choose}
-  E -->|L| F[Answer fast, replicate asynchronously]
-  E -->|C| G[Wait for replicas to confirm, slower]
+| Goal | Measured by | Levers |
+| --- | --- | --- |
+| **Scalability** | load grows with added resources | stateless; split reads/writes, cache; a DB per service; sharding last |
+| **Performance** | **p99** (averages hide the slow tail), RPS | find the bottleneck first; CPU: algorithms; I/O: batching, indexes, no N+1 |
+| **Availability** | MTBF / (MTBF + MTTR) | redundancy, health checks, automatic failover, degrade non-essentials |
+
+| Scaling | Use when | Don't use when |
+| --- | --- | --- |
+| Scale up (bigger machine) | databases, before you must shard | you've hit the machine's limit, need fault tolerance |
+| Scale out (more machines) | stateless application tiers | sessions still live in RAM |
+
+Failing every 30 days with 1-hour recovery: ≈ 99.86%; 5-minute failover: ≈ 99.99%. Serial chains **multiply** availability; two 99.9% copies in parallel: 99.9999%.
+
+## 3. Worked example
+
+```text
+Ordering flow, serial:      0.9995 × 0.999 × 0.999 × 0.995 × 0.9995 ≈ 99.2%
+Payment off the sync path ("awaiting payment" order, processed via a queue):
+                            0.9995 × 0.999 × 0.999 × 0.9995         ≈ 99.7%
+Inventory as 2 copies in 2 AZs: 0.9995 × 0.999 × 0.999999 × 0.9995  ≈ 99.8%
+Order 99.95%, DB 99.99% (automatic failover):                        ≈ 99.9%
+
+Thread pool for I/O-bound work ≈ cores × (1 + wait time ÷ compute time)
+8 cores, 45 ms waiting on the DB, 5 ms computing:  8 × (1 + 9) = 80 threads
 ```
 
-| System | During a partition | Normal operation |
-| --- | --- | --- |
-| PostgreSQL + sync standby (`synchronous_commit = on`) | PC: writes hang if the standby is gone | EC: every commit waits for the standby |
-| PostgreSQL/MySQL async replicas (the default) | Failover may lose the last few transactions | EL: replica reads may be stale |
-| Cassandra, DynamoDB | PA: keep accepting writes, reconcile later | EL, tunable with quorums |
-| Redis Sentinel | Failover may lose writes | EL |
+Synchronous calls are the first thing to cut when you need high availability. Under overload, **sacrifice the pawn to save the rook**: turn off recommendations and reviews with feature flags to keep ordering alive.
 
-:::pitfall[There is no "CA" distributed system]{level=mid}
-Only a **single-machine** system is "CA". With two or more nodes, the network between them will fail at some point and you must pick C or A.
-:::
-
-:::til[The C in CAP is not the C in ACID]{level=mid}
-- **ACID:** no broken constraints (foreign keys, `CHECK`, non-negative balance) within **one** database.
-- **CAP:** every replica returns the same latest value.
-
-The primary can satisfy ACID's C while a lagging replica violates CAP's C.
-:::
-
-::::deep[Consistency levels and quorums]
-As if there were a single copy: that is C (linearizability). With no partition, PACELC still makes you choose latency or consistency. Saying "my system is CA" in an interview usually gets challenged right away, since a single machine has no partitions between nodes. CAP's C is about many copies of the data.
-
-CAP is often stated as "at most two of three", which invites the misreading that you can "pick CA". ACID's C means a transaction moves the database from one valid state to another, mostly as defined by the application. Synchronous PostgreSQL: the primary waits for a sync standby. Redis Sentinel replicates asynchronously, so failover may lose writes.
-
-Between "strong" and "eventual" there are several levels, strongest first:
-
-- **Linearizable:** reads always see the latest write in real time. The most expensive.
-- **Sequential:** all nodes see the same order of writes, possibly delayed.
-- **Causal:** causally related things (a reply after a comment) are seen in the right order.
-- **Read-your-writes:** you always see what you just wrote. Often done by reading from the primary for a few seconds after a write, or pinning the session to one node.
-- **Monotonic reads:** you never see data "go back in time" between two reads.
-- **Eventual:** once writes stop, replicas eventually converge.
-
-**Quorums** in Dynamo-style systems: N replicas, a write waits for W acknowledgements, a read asks R replicas. If **R + W > N**, the read set and write set always overlap, so a read sees the latest version (assuming no clock problems or concurrent writes). Example N = 3, W = 2, R = 2. Lowering W or R is faster and more available, at the cost of possibly stale reads.
+::::deep[Consistency, tail latency and error budgets]
+- **Consistency levels** from strong to weak: linearizable, sequential, causal, read-your-writes (read from the primary for a few seconds after writing), monotonic reads, eventual.
+- **Quorums**: N replicas, writes wait for W, reads ask R; if **R + W > N** the read and write sets overlap. N = 3, W = 2, R = 2 is common.
+- **Tail latency multiplies with fan-out**: if each call is slow 1% of the time, a request fanning out to 100 calls hits at least one slow call ~63% of the time. Reduce it with hedged requests, budget-based timeouts, less fan-out.
+- **SLI / SLO / SLA**: a measured number / an internal target / a contract with penalties, looser than the SLO. **Error budget** = 100% − SLO: 99.9% over 30 days is ~43 minutes. When it's spent, stop shipping features. Alert on **burn rate**: burning 2% of the monthly budget in an hour is worth waking someone up.
+- **Choose "boring" technology** the team knows: fewer unknown unknowns.
 ::::
 
-## 3. Scalability: four levers
+## 4. Working with AI
 
-**Key idea:** adding resources raises capacity roughly in proportion.
+**Delegate to AI:** chain availability calculations, thread-pool and capacity estimates, load tests with p99 thresholds.
 
-| Lever | What to do |
-| --- | --- |
-| Use resources efficiently | Few context switches, suitable data structures, compression, sequential writes |
-| Stateless | No sessions in RAM: just add instances |
-| Separate storage | A database per service; sharding |
-| Separate business logic | By domain, importance, request source |
-| Separate by operation | Write to primary, read from replicas, cache |
-| Shared infrastructure | Database, LB, bandwidth, third parties can all become the bottleneck |
+**Check yourself:**
 
-:::tradeoff[Scale up or scale out]{level=mid}
-- **Scale up:** bigger machine, no code changes; but there's a ceiling, price grows faster than linearly, and it's still a single point of failure.
-- **Scale out:** more machines, better fault tolerance; needs statelessness, and for data, sharding and distributed transactions.
+- [ ] Targets have numbers: p99, RPS, availability.
+- [ ] No "CA system"; each kind of data states whether it picks C or A under partition.
+- [ ] The bottleneck was measured before adding a cache, broker or shards.
+- [ ] Synchronous calls on the main path are counted; there's a list of features you can switch off.
 
-Order: scale out the stateless app tier → scale up the database → replicas and caching → sharding.
-:::
+## 5. Exercises
 
-::::deep[Splitting business logic and scaling order]
-- Split the business layer by domain (microservices, DDD); by importance (scale the core first, degrade the rest); by request source (external/internal, web/mobile).
-- Split storage vertically (a database per service) and horizontally (partitioning, sharding). Resources: CPU limit context switches, RAM choose suitable data structures, disk compress and prefer sequential writes. Stateless means adding instances behind a load balancer just works; the cache is shared infrastructure too, and offloads the database.
-- Scale up (vertical) has no distributed problems; scale out (horizontal) has practically no ceiling and needs load balancing.
-- Scale out the app tier first because it's cheap; scale up the database to a reasonable size; shard last.
+### Exercise 1: C or A for three features
+
+Under partition, should these favour consistency or availability: (a) a shopping cart, (b) a wallet balance, (c) a like counter? AI proposes "Cassandra for everything, since AP tolerates failures well". How do you answer?
+
+::::deep[Solution to Exercise 1]
+- **(a) Cart: A.** Let people add items even when replicas aren't in sync, merge later. Losing an "add to cart" is worse than a duplicate item (the classic Amazon Dynamo example).
+- **(b) Wallet balance: C.** Rejecting a transaction beats spending money twice. Write through one primary with a non-negative balance constraint, and read from the primary when deciding.
+- **(c) Likes: A.** Being a few off for a few seconds goes unnoticed; distributed counters merged later.
+- One AP store for all three is wrong for (b).
 ::::
 
-## 4. Performance: measure, find the bottleneck, then optimize
+### Exercise 2: Read the "more threads for speed" incident
 
-**Key idea:** numeric goals (e.g. ≥ 10K QPS, p99 < 250 ms), find the bottleneck, fix that spot, measure again.
+An image-processing service (CPU-bound) runs on 4 cores with p99 300 ms. AI raises the pool from 4 to 64 threads "to process more in parallel"; p99 goes to 900 ms and throughput doesn't change. Why?
 
-Throughput is RPS, QPS, TPS, Mbps; latency uses **p99** (99% of requests are faster than this), because the average hides the slow tail.
-
-| | CPU-bound | I/O-bound |
-| --- | --- | --- |
-| Symptoms | CPU near 100% | Low CPU, threads waiting on disk, network |
-| Locate it | `perf`, async-profiler, eBPF | `iostat`, `vmstat`, APM, tracing |
-| Optimize | Algorithms, data structures | Batching, no N+1, indexes, non-blocking |
-| Thread pool | ≈ cores (+1) | ≈ cores × (1 + wait time ÷ compute time) |
-
-:::pitfall["Sequential is always faster than concurrent" only holds for pure CPU work]{level=mid}
-If A waits 45 ms on the database out of every 50 ms, running sequentially leaves the CPU idle 90% of the time; interleaving lets B use the CPU while A waits. CPU-bound work: **threads shouldn't exceed the core count**; I/O-bound work needs concurrency.
-:::
-
-::::deep[Bottlenecks, the communication layer and tail latency]
-- The original argument: on one core, running A then B is always faster than interleaving because interleaving costs context switches; true only when A and B only use CPU. CPU-bound: CPU near 100%, little waiting; locate with profilers; non-blocking I/O for I/O-bound load.
-- Check a p99 target with a load test that fails when it misses the SLO, without the tool under-reporting p99 (coordinated omission): see [Performance testing](/en/posts/performance-test-load-stress-soak). Max is for reference only because one unlucky request skews it.
-- Common APMs: New Relic, Datadog. Less work on the critical path means moving it to async processing; optimization is a loop, not a step; I/O tuning includes optimizing the callee (indexes).
-- Communication layer: non-blocking, batching, compression, a compact serialization format, a suitable network I/O model (the [synchronous communication](/en/posts/giao-tiep-dong-bo-rest-grpc-http2) post).
-- Four bottleneck groups: **CPU** (context switches, I/O wait), **memory** (size, swapping), **disk** (IOPS depend on hardware, sequential writes are far faster than random, fragmentation), **network** (bandwidth, I/O model). How to measure each: the [I/O model](/en/posts/io-model-epoll-va-file-descriptor) post.
-
-**Why p99, and how tail latency multiplies under fan-out.** A user request often calls many services or shards in parallel and waits for the slowest. If each call has a 1% chance of being slow (beyond p99), a request that makes 100 calls is slow with probability 1 − 0.99¹⁰⁰ ≈ **63%**. Each component's tail becomes the whole system's body.
-
-Ways to shrink the tail:
-
-- **Hedged requests:** if no reply arrives by the p95 mark, send the request to another replica and take whichever answers first.
-- **Deadline budgets:** split the request's total time across its steps, so later steps know how much is left.
-- **Less fan-out:** precompute or denormalize so a request touches fewer nodes.
-- **Watch GC pauses and noisy neighbours:** two common causes of long tails on the JVM and in the cloud.
+::::deep[Solution to Exercise 2]
+- Pure CPU work: only 4 cores really run, the other 60 threads queue and compete, adding context switches and cache misses. Throughput is capped by cores, and each job's latency grows because time is sliced.
+- Fix: pool ≈ cores (4–5), a bounded queue, reject early (429) when full. To go faster, optimise the algorithm or scale out.
+- By contrast, I/O-bound work (a 45 ms DB call) is what needs many threads or virtual threads.
 ::::
 
-## 5. Availability: design for failure
+## Summary
 
-**Key idea:** everything fails: redundancy, fast detection, fast switchover, sacrifice the extras to protect the core.
+- CAP: under partition choose C or A; PACELC: normally choose latency or consistency.
+- CAP's C isn't ACID's C; choose per kind of data.
+- Scale out stateless tiers first, shard the database last.
+- Measure p99, find the bottleneck, then optimise.
+- Availability multiplies along a chain; cut MTTR and synchronous calls.
 
-MTBF: time between failures; MTTR: time to recover. Failing every 30 days with 1 hour to recover → 720 / 721 ≈ 99.86%; automatic failover in 5 minutes → ≈ 99.99%.
-
-| Group | Mechanism | Example |
-| --- | --- | --- |
-| Redundancy | Leader election, consensus | Raft (etcd, Kafka KRaft), Paxos |
-| | Promote a standby | Redis Sentinel, Patroni |
-| Protection | Timeouts, degradation, rate limiting | [timeouts, retries, circuit breakers](/en/posts/timeout-retry-va-circuit-breaker) |
-| Detection | Heartbeats, health checks | LB drops dead nodes |
-| Operations | Canary, blue-green | 1–5% of traffic first |
-| | Chaos engineering | Kill nodes on purpose |
-
-```mermaid
-flowchart LR
-  H[Heartbeat lost] --> D[Failure detected]
-  D --> E[Elect a new leader or promote a standby]
-  E --> R[Reroute traffic]
-  R --> M[System keeps running, fix the dead node later]
-```
-
-:::tradeoff[Redundancy costs money, and "sacrifice a pawn to save the rook"]{level=senior}
-Redundancy means paying for machines that wait: two availability zones nearly double the cost. Under overload, **sacrifice a pawn to save the rook**: switch off recommendations, reviews and viewing history to keep ordering and payment alive, via feature flags chosen in advance.
-:::
-
-A chain in series **multiplies**: 0.9995 × 0.999 × 0.9995 ≈ 99.8%. Two 99.9% copies in parallel: 1 − 0.001² = 99.9999%. Every synchronous dependency is an availability debt.
-
-::::deep[Availability details, SLI, SLO, SLA and error budgets]
-- Reducing MTTR is usually much cheaper than making hardware fail less.
-- Full mechanisms: leader election via a consensus protocol; promoting a standby (Patroni for PostgreSQL); the load balancer drops nodes that don't answer; canary sends the new version 1–5% of traffic first. Paxos is older and harder than Raft. Chaos engineering kills nodes on purpose to prove failover works.
-- Recommendations are a typical "pawn"; a feature flag is the switch that turns it off. Multiple regions add consistency problems on top. Decide the "pawns" in advance instead of debating it mid-incident; the saying comes from chess.
-- The chain above: gateway 99.95%, service 99.9%, database 99.95% in series; the parallel copies must be independent.
-
-- **SLI** (service level indicator): a measured number. For example, the fraction of requests that return no 5xx and finish under 300 ms.
-- **SLO** (objective): the internal target for an SLI. For example, 99.9% of requests over 30 days meet the SLI.
-- **SLA** (agreement): a commitment to customers, with penalties. Always looser than the SLO (e.g. SLA 99.5% when the SLO is 99.9%) to leave a buffer.
-
-**Error budget** = 100% − SLO. At 99.9% over 30 days, the budget is ~43 minutes of failure, or 0.1% of requests. The team may "spend" it on releases and experiments. When it runs out, feature releases stop and the effort goes into stability. This turns the "fast or stable" argument into one number both sides watch.
-
-Alerting on **burn rate** (how fast the budget is spent) beats instantaneous thresholds: burning 2% of the monthly budget in 1 hour is worth waking someone up; a stray minute of errors isn't.
-::::
-
-## 6. Choosing technology
-
-**Key idea:** prefer "boring", proven technology the team already knows; each team has only a few "innovation tokens".
-
-Old technology has many "known unknowns" (documented bugs with workarounds) and few "unknown unknowns". To check a project is alive: commit and release frequency, number of contributors (sites like Open Hub aggregate this).
-
-::::deep[Checking that a technology is alive]
-- Pick technology with a large community and active development; don't spend "innovation tokens" where they make no difference.
-- New technology is the opposite: few "known unknowns", many "unknown unknowns".
-- One more signal: whether issues get answers.
-::::
-
-## Exercises
-
-### Exercise 1: Availability of a call chain
-
-**Task:** an order request passes through an API gateway (99.95%), the order service (99.9%), synchronously calls the inventory service (99.9%) and the payment service (99.5%), and all share one PostgreSQL (99.95%). Compute the availability of the ordering flow and propose how to get it above 99.9%.
-
-::::deep[Solution to exercise 1]
-In series, so multiply: 0.9995 × 0.999 × 0.999 × 0.995 × 0.9995 ≈ **0.9920**, i.e. ~99.2%, about 70 hours of downtime a year. The main culprit is payment at 99.5%.
-
-How to raise it:
-
-- **Take payment off the synchronous path:** create the order as "awaiting payment", process payment asynchronously through a queue and report the result later. The flow becomes ≈ 0.9995 × 0.999 × 0.999 × 0.9995 ≈ 99.7%.
-- **Inventory:** make reservation asynchronous, or run 2 copies in 2 AZs. Two 99.9% copies in parallel → ~99.9999%, and the chain becomes ≈ 0.9995 × 0.999 × 0.9995 ≈ 99.8%.
-- **Order service and database:** multiple instances and automatic failover (Patroni) to cut MTTR. With order at 99.95% and the database at 99.99%, the chain reaches ≈ 99.9%.
-
-Lesson: the number of services called synchronously in one request is the first thing to cut when you need high availability.
-::::
-
-### Exercise 2: Choosing C or A for three features
-
-**Task:** during a partition, should each feature favour consistency or availability? (a) shopping cart, (b) wallet balance, (c) like counter.
-
-::::deep[Solution to exercise 2]
-- **(a) Shopping cart: A.** Let items be added even if replicas aren't in sync and merge later (union of the two carts). Losing an add-to-cart is much worse than a duplicated item. This is the classic Amazon Dynamo example.
-- **(b) Wallet balance: C.** Refusing a payment beats spending the same money twice. Write through one primary with a non-negative balance constraint, and read the balance for decisions from the primary.
-- **(c) Likes: A.** Being off by a few for a few seconds goes unnoticed. Count in several places and merge (distributed counters, CRDTs).
-
-One system often makes all three choices at once: CAP is decided **per kind of data**, not for the whole system.
-::::
-
-## Remember
-
-- [ ] State CAP correctly (during a partition choose C or A) and explain the "ELC" half of PACELC.
-- [ ] Tell the C in CAP from the C in ACID.
-- [ ] List the four scalability levers and the order a system scales from small to large.
-- [ ] Explain why p99 is used, and how tuning differs for CPU-bound and I/O-bound load.
-- [ ] Compute availability from MTBF/MTTR, for chains in series and in parallel.
-- [ ] Know in advance which extra features can be switched off under overload.
+Further reading: [Trade-off analysis like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
 
 ## Useful phrases for interviews
 
