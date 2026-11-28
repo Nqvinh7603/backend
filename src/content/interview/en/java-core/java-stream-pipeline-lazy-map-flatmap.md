@@ -55,6 +55,8 @@ List<String> emails = orders.stream()
 
 ## Follow-up questions
 
+- **Where do streams come from?** `list.stream()`, `Stream.of(a, b)`, `Arrays.stream(arr)`, `IntStream.range(0, n)`, `Files.lines(path)` (close it with try-with-resources).
+- **Only need "is there any?"** Use `anyMatch`/`allMatch`/`noneMatch` instead of `filter(...).count() > 0`: they stop early. Note that `allMatch` on an empty stream returns `true`.
 - **What is a stateful operation?** `sorted` and `distinct` must gather data, losing the streaming advantage and using memory.
 - **`findFirst` vs `findAny`?** `findFirst` follows encounter order; `findAny` returns any element, faster on parallel streams when order doesn't matter.
 - **Are side effects in lambdas OK?** Avoid modifying outside lists inside `map`, especially in parallel.

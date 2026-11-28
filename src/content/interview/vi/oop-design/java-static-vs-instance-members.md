@@ -57,4 +57,6 @@ Không, chỉ bị **hide** (che): gọi theo **kiểu khai báo**, không theo 
 
 - **`ThreadLocal` static thì sao?** Cũng là state ẩn; với thread pool phải `remove()`, nếu không rò sang request sau.
 - **Mỗi instance service một bản static có sao không?** Có: scale ngang thì mỗi pod một bản, state không nhất quán.
+- **Static field nằm ở đâu, sống bao lâu?** Trong HotSpot hiện nay nằm cùng object `Class` trên heap (metadata của class ở Metaspace). Nó sống tới khi **classloader** bị thu hồi, không phải "mãi mãi": redeploy trên app server mà còn tham chiếu giữ classloader cũ là leak.
+- **Static block chạy khi nào?** Một lần, lúc class được khởi tạo (lần đầu dùng), theo thứ tự khai báo. Đừng mở kết nối DB hay gọi mạng trong đó: lỗi thành `ExceptionInInitializerError` và class hỏng vĩnh viễn trong JVM đó.
 - **Bẫy:** "`static final List` là bất biến." `final` chỉ cố định tham chiếu, list vẫn thêm/xoá được; dùng `List.of`.

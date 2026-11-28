@@ -46,7 +46,7 @@ Precedence rules:
 ## 4. How are they used in Spring?
 
 - **Interfaces**: the door for mocking, JDK proxies, swapping implementations.
-- **Abstract classes**: base classes like `AbstractAuditableEntity`, or processing skeletons with fixed steps.
+- **Abstract classes**: base classes like `AbstractAuditableEntity` (a `@MappedSuperclass` holding `id`, `createdAt`, `updatedAt` for every entity), or processing skeletons with fixed steps.
 - **Combined**: an interface as the contract + an `AbstractXxx` skeleton implementation (like the JDK's `AbstractList`).
 
 ## Summary
@@ -60,4 +60,5 @@ Precedence rules:
 
 - **What are `default` methods for?** API evolution, not for stuffing in business logic or faking multiple inheritance.
 - **Any other options?** Sealed interfaces (Java 17) for closed subtype sets; composition is often better than an abstract class.
+- **What are interface fields and methods by default?** Fields are always `public static final` (constants); bodiless methods are implicitly `public abstract`, so writing those keywords is redundant.
 - **Trap:** "Since Java 8 interfaces are the same as abstract classes." Interfaces still have no instance state or constructors.

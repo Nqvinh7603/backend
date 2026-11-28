@@ -10,7 +10,7 @@ related: [java-compile-runtime-logic-errors, jit-compilation-and-jvm-warmup, jav
 
 ## Short answer
 
-The **JVM** is the virtual machine that runs bytecode; the **JRE** = JVM + standard library for running programs; the **JDK** = JRE + development tools (`javac`, `jar`, `jdeps`, `jlink`...). `javac` compiles `.java` into **`.class` bytecode**, then the `java` command starts the JVM, loads the class and calls `main`. Since Java 11 there is no separate JRE download.
+The **JVM** is the virtual machine that runs bytecode; the **JRE** = JVM + standard library for running programs; the **JDK** = JRE + development tools (`javac`, `jar`, `jdeps`, `jlink`...). `javac` compiles `.java` into **`.class` bytecode**, then the `java` command starts the JVM, loads the class and calls `main`. Easy to remember: **the JDK is for writing code, the JRE for running it, the JVM is what executes it**.
 
 ## 1. How do the three nest?
 
@@ -20,7 +20,9 @@ The **JVM** is the virtual machine that runs bytecode; the **JRE** = JVM + stand
 | JRE | JVM + standard library | run programs |
 | JDK | JRE + `javac`, `jar`, `jdeps`, `jlink`... | develop |
 
-Since Java 11 you install a JDK, or build a slim runtime yourself with `jlink`.
+- **Dev machine, CI build**: install a JDK.
+- **Server or container that only runs a JAR**: a runtime is enough. Since Java 11 Oracle no longer ships a separate JRE; use Eclipse Temurin's `-jre` images (still published for 17, 21, 25) or build a slim runtime with `jlink`.
+- If you need `jcmd` or `jstack` to diagnose on the server, you still need a JDK (or attach a debug container).
 
 ## 2. How do you get from source to `main`?
 

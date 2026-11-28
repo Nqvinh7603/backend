@@ -41,7 +41,14 @@ Common downstream collectors: `counting()`, `mapping()`, `summingLong()`.
 ```java
 BigDecimal total = orders.stream().map(Order::amount)
     .reduce(BigDecimal.ZERO, BigDecimal::add);   // reduce: immutable values
+
+Optional<Order> biggest = orders.stream()
+    .reduce((a, b) -> a.amount().compareTo(b.amount()) >= 0 ? a : b);  // no identity: returns Optional
 ```
+
+- **With an identity** (`ZERO`): an empty stream returns the identity. **Without one**: you get an `Optional`.
+- The three-argument `reduce(identity, accumulator, combiner)` handles a result type different from the element type, but `map(...).reduce(...)` or `collect` usually reads better.
+- The identity must be **neutral** (`0` for addition, `1` for multiplication). `reduce(10, Integer::sum)` on a parallel stream adds 10 to **every** chunk, giving a wrong result.
 
 | Criterion | `reduce` | `collect` |
 |---|---|---|

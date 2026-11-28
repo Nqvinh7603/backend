@@ -10,7 +10,7 @@ related: [java-compile-runtime-logic-errors, jit-compilation-and-jvm-warmup, jav
 
 ## Trả lời ngắn
 
-**JVM** là máy ảo chạy bytecode; **JRE** = JVM + thư viện chuẩn để chạy chương trình; **JDK** = JRE + công cụ phát triển (`javac`, `jar`, `jdeps`, `jlink`...). `javac` biên dịch `.java` thành **bytecode `.class`**, rồi lệnh `java` khởi động JVM, nạp class và gọi `main`. Từ Java 11 không còn bản JRE riêng.
+**JVM** là máy ảo chạy bytecode; **JRE** = JVM + thư viện chuẩn để chạy chương trình; **JDK** = JRE + công cụ phát triển (`javac`, `jar`, `jdeps`, `jlink`...). `javac` biên dịch `.java` thành **bytecode `.class`**, rồi lệnh `java` khởi động JVM, nạp class và gọi `main`. Dễ nhớ: **JDK để viết code, JRE để chạy, JVM là thứ thực thi**.
 
 ## 1. Ba thứ lồng nhau thế nào?
 
@@ -20,7 +20,9 @@ related: [java-compile-runtime-logic-errors, jit-compilation-and-jvm-warmup, jav
 | JRE | JVM + thư viện chuẩn | chạy chương trình |
 | JDK | JRE + `javac`, `jar`, `jdeps`, `jlink`... | phát triển |
 
-Từ Java 11 bạn cài JDK, hoặc tự đóng gói runtime gọn bằng `jlink`.
+- **Máy dev, CI build**: cài JDK.
+- **Server, container chỉ chạy JAR**: một runtime là đủ. Từ Java 11 Oracle không phát hành JRE riêng nữa; dùng image `-jre` của Eclipse Temurin (vẫn có cho 17, 21, 25) hoặc tự đóng gói runtime gọn bằng `jlink`.
+- Cần `jcmd`, `jstack` để chẩn đoán trên server thì vẫn phải có JDK (hoặc đính một container debug).
 
 ## 2. Từ source tới `main` ra sao?
 

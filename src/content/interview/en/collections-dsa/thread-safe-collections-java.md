@@ -32,7 +32,17 @@ map.putIfAbsent(k, v);                    // atomic on ConcurrentHashMap
 map.merge(k, 1, Integer::sum);            // safe counting
 ```
 
-## 3. Which queue for producer–consumer?
+## 3. Why pick `ConcurrentHashMap` over `synchronizedMap`?
+
+- **Locking**: `synchronizedMap` has one lock for the whole map; `ConcurrentHashMap` (Java 8+) locks only the bucket being written, and reads take no lock.
+- **Iteration**: with `synchronizedMap` you must wrap the loop in `synchronized (map)`, otherwise you may get `ConcurrentModificationException` (fail-fast is best effort, not a guarantee). `ConcurrentHashMap` iterates freely and sees "roughly current" data.
+- **Atomic operations**: a cache that loads once per key:
+
+```java
+cache.computeIfAbsent(userId, id -> loadUser(id));  // loadUser runs once per key
+```
+
+## 4. Which queue for producer–consumer?
 
 **A bounded `BlockingQueue`**:
 - **`ArrayBlockingQueue`**: one lock, fixed memory.
@@ -53,5 +63,13 @@ That's also why a production `ThreadPoolExecutor` should have **a bounded queue*
 ## Follow-up questions
 
 - **Is `ConcurrentHashMap.size()` exact?** Only an estimate during concurrent writes; for large maps use `mappingCount()`.
+- **Why does `ConcurrentHashMap` forbid `null`?** `get(k) == null` must mean only "no such key"; with `null` values, another thread could change the map between `get` and `containsKey`, so you couldn't tell the cases apart.
+- **What must the `computeIfAbsent` function avoid?** It runs while holding the bucket lock: no slow work (HTTP, long DB calls) and no changes to the same map inside it. For slow loads, cache a `CompletableFuture` instead of the value.
 - **Is `Collections.unmodifiableList` immutable?** It's only a view: if the source list changes, so does the view; for true immutability use `List.copyOf`.
 - **Trap:** "Using `ConcurrentHashMap` makes the code thread-safe." Multi-step logic (`get` then `put`) still races without atomic operations.
+
+::::deep[Hashtable details, sorted maps for many threads]
+- `Hashtable` dates from Java 1.0: every method is `synchronized`, `null` keys/values are forbidden, default capacity is 11, and the index uses `%` rather than `& (n - 1)`. It has implemented `Map` since Java 1.2, but belongs to old code only.
+- For a **sorted** map shared by many threads: `ConcurrentSkipListMap` / `ConcurrentSkipListSet` (O(log n), lock-free reads). Wrapping `TreeMap` in `synchronizedMap` brings back one lock for the whole map.
+- Java 7's `ConcurrentHashMap` had 16 segments with one lock each; Java 8 dropped segments in favour of per-bucket locking plus CAS on empty buckets.
+::::

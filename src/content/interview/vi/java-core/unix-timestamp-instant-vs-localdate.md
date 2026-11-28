@@ -5,7 +5,7 @@ access: free
 order: 1040
 tags: [datetime, timezone]
 posts: [datetime-timezone-cho-backend]
-related: [zoneid-vs-offset-dst, time-conventions-multi-service-system]
+related: [zoneid-vs-offset-dst, time-conventions-multi-service-system, java-time-vs-legacy-date]
 ---
 
 ## Trả lời ngắn
@@ -52,5 +52,5 @@ OffsetDateTime.parse("2023-09-25T16:20:52+07:00")
 
 - **Unix timestamp có tính giây nhuận không?** Không, mỗi ngày đúng 86.400 giây.
 - **Định dạng trong API?** ISO-8601 có offset, không dùng chuỗi kiểu `25/09/2023 16:20`.
-- **Còn `java.util.Date`?** Tránh `Date`/`Calendar`/`SimpleDateFormat` (mutable, không thread-safe); dùng `java.time`.
+- **Còn `java.util.Date`?** Tránh `Date`/`Calendar`/`SimpleDateFormat` (mutable, không thread-safe); dùng `java.time`. Ngoài ra `LocalDateTime.now()` lấy zone mặc định của máy, nên truyền `Clock` hoặc `ZoneId` rõ ràng.
 - **Bẫy:** "Timestamp ở Việt Nam lớn hơn ở London 7 tiếng." Cùng khoảnh khắc thì Unix timestamp ở mọi nơi như nhau.

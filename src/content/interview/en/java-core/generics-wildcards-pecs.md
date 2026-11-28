@@ -34,6 +34,11 @@ Arrays are the opposite, **covariant** (subtyping follows the element type): `In
 
 You can't `add(Integer)` to a `List<? extends Number>` because it might really be a `List<Double>`.
 
+```java
+double sum(List<? extends Number> xs) { ... }      // read only: accepts List<Integer>, List<Double>
+void fillIds(List<? super Long> out) { out.add(1L); } // write only: accepts List<Long>, List<Number>, List<Object>
+```
+
 ## 3. Where does the JDK use PECS?
 
 ```java

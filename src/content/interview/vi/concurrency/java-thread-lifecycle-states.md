@@ -42,11 +42,20 @@ t.join();    // thread gọi chờ t xong
 | Cần giữ monitor | Không | Có |
 | Nhả lock khi chờ | Không | Có |
 
-## 4. `Runnable`, `Callable` hay `extends Thread`?
+## 4. Có mấy cách tạo thread? Nên chọn cách nào?
+
+```java
+new MyThread().start();                         // 1. extends Thread: ít dùng
+new Thread(() -> work()).start();               // 2. Runnable (lambda)
+executor.submit(() -> compute());               // 3. Runnable/Callable qua ExecutorService
+Thread.ofVirtual().start(() -> work());         // 4. virtual thread (Java 21+)
+```
+
 
 - **`Callable<V>`**: trả kết quả và ném checked exception; `Runnable` thì không.
 - **Tách task khỏi thread**: tái dùng pool, test dễ hơn.
-- **`extends Thread`**: gắn chặt logic với cơ chế chạy.
+- **`extends Thread`**: gắn chặt logic với cơ chế chạy, và dùng mất suất kế thừa duy nhất.
+- **Trong code production**: gần như luôn là cách 3 (pool có giới hạn, đặt tên thread) hoặc cách 4 cho việc chờ I/O.
 
 ## Tóm tắt
 
@@ -60,4 +69,5 @@ t.join();    // thread gọi chờ t xong
 - **T1, T2, T3 chạy lần lượt thế nào?** `join()` nối tiếp, hoặc một single-thread executor; chờ cả ba thì `invokeAll` hoặc `CountDownLatch`.
 - **Daemon thread là gì?** JVM thoát khi mọi user thread kết thúc; daemon bị dừng đột ngột, không chạy `finally`. Dùng cho việc nền, không dùng để ghi dữ liệu.
 - **Thread dump nhiều `BLOCKED` trên một lock?** Dấu hiệu tranh chấp lock.
+- **`setPriority(10)` có làm thread chạy trước không?** Không đảm bảo: priority chỉ là gợi ý, trên Linux HotSpot mặc định bỏ qua. Virtual thread luôn priority 5.
 - **Bẫy:** "Thread đang đọc socket ở trạng thái `WAITING`." Nó là `RUNNABLE` vì đang nằm trong native I/O.

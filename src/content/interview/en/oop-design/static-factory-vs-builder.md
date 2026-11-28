@@ -58,7 +58,8 @@ Usually **not**.
 
 ## Follow-up questions
 
-- **Is a Builder thread-safe?** The builder itself needn't be; the object it builds should be immutable.
+- **Does using a Builder make the object immutable?** Not automatically: the builder is just an assembly step and is itself mutable. The object is immutable when its class has `final` fields, no setters, and defensive copies of collections. Builders pair with immutable classes because such classes have no setters to fill in step by step.
+- **Is a Builder thread-safe?** The builder itself needn't be (it's used locally within one method); the object it builds should be immutable.
 - **Enforcing the order of required parameters?** A step builder checks it at compile time when there are many required parameters.
 - **References?** Effective Java Items 1, 2, 6.
 - **Trap:** "A static factory method is the Factory Method pattern." Factory Method relies on inheritance/overriding; a static factory is just a static method creating objects.

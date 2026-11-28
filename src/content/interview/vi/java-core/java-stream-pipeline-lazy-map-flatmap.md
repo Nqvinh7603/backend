@@ -55,6 +55,8 @@ List<String> emails = orders.stream()
 
 ## Câu hỏi nối tiếp
 
+- **Tạo stream từ đâu?** `list.stream()`, `Stream.of(a, b)`, `Arrays.stream(arr)`, `IntStream.range(0, n)`, `Files.lines(path)` (nhớ đóng bằng try-with-resources).
+- **Chỉ cần biết "có hay không" thì sao?** Dùng `anyMatch`/`allMatch`/`noneMatch` thay cho `filter(...).count() > 0`: chúng dừng sớm. Lưu ý `allMatch` trên stream rỗng trả `true`.
 - **Thao tác stateful là gì?** `sorted`, `distinct` phải gom dữ liệu, mất lợi thế streaming và tốn bộ nhớ.
 - **`findFirst` khác `findAny`?** `findFirst` theo thứ tự gặp; `findAny` trả bất kỳ, nhanh hơn trên parallel stream khi không quan tâm thứ tự.
 - **Side effect trong lambda có sao không?** Tránh sửa list bên ngoài trong `map`, nhất là khi chạy parallel.

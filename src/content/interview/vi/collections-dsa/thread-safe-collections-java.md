@@ -32,7 +32,17 @@ map.putIfAbsent(k, v);                    // nguyên tử trên ConcurrentHashMa
 map.merge(k, 1, Integer::sum);            // đếm an toàn
 ```
 
-## 3. Producer–consumer dùng queue nào?
+## 3. Chọn `ConcurrentHashMap` thay `synchronizedMap` vì sao?
+
+- **Khoá**: `synchronizedMap` dùng một lock cho cả map; `ConcurrentHashMap` (Java 8+) chỉ khoá bucket đang ghi, đọc không khoá.
+- **Duyệt**: `synchronizedMap` phải bọc vòng lặp trong `synchronized (map)`, nếu không có thể gặp `ConcurrentModificationException` (fail-fast chỉ cố gắng phát hiện, không đảm bảo). `ConcurrentHashMap` duyệt thoải mái, thấy dữ liệu "gần đúng".
+- **Thao tác nguyên tử**: cache nạp một lần cho mỗi key:
+
+```java
+cache.computeIfAbsent(userId, id -> loadUser(id));  // mỗi key chỉ gọi loadUser một lần
+```
+
+## 4. Producer–consumer dùng queue nào?
 
 **`BlockingQueue` có giới hạn**:
 - **`ArrayBlockingQueue`**: một lock, bộ nhớ cố định.
@@ -53,5 +63,13 @@ Vì vậy `ThreadPoolExecutor` trên production nên có **queue bounded** và `
 ## Câu hỏi nối tiếp
 
 - **`ConcurrentHashMap.size()` có chính xác không?** Chỉ là ước lượng khi đang có ghi; map lớn dùng `mappingCount()`.
+- **Vì sao `ConcurrentHashMap` cấm `null`?** `get(k) == null` phải có nghĩa duy nhất là "không có key"; nếu cho `null`, giữa `get` và `containsKey` thread khác có thể đổi map nên không phân biệt được.
+- **Hàm trong `computeIfAbsent` có gì phải tránh?** Nó chạy khi đang giữ khoá bucket: đừng làm việc chậm (HTTP, DB lâu) hay sửa chính map đó bên trong. Việc chậm thì cache `CompletableFuture` thay vì giá trị.
 - **`Collections.unmodifiableList` có bất biến không?** Chỉ là view: list gốc đổi thì view đổi theo; muốn bất biến thật dùng `List.copyOf`.
 - **Bẫy:** "Dùng `ConcurrentHashMap` là code tự thread-safe." Logic nhiều bước (`get` rồi `put`) vẫn race nếu không dùng thao tác nguyên tử.
+
+::::deep[Hashtable còn gì đáng nói, map có thứ tự cho nhiều thread]
+- `Hashtable` có từ Java 1.0, mọi method `synchronized`, cấm key/value `null`, capacity mặc định 11, index tính bằng `%` chứ không phải `& (n - 1)`. Từ Java 1.2 nó cài `Map`, nhưng chỉ nên gặp trong code cũ.
+- Cần map **có thứ tự** cho nhiều thread: `ConcurrentSkipListMap` / `ConcurrentSkipListSet` (O(log n), không khoá khi đọc). Bọc `TreeMap` bằng `synchronizedMap` thì quay lại một lock cho cả map.
+- `ConcurrentHashMap` Java 7 chia 16 segment, mỗi segment một lock; từ Java 8 bỏ segment, khoá theo bucket và CAS khi bucket rỗng.
+::::

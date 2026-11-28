@@ -34,6 +34,11 @@ Mảng thì ngược lại, **covariant** (kế thừa theo kiểu phần tử):
 
 Không `add(Integer)` vào `List<? extends Number>` được vì thực tế nó có thể là `List<Double>`.
 
+```java
+double sum(List<? extends Number> xs) { ... }      // chỉ đọc: nhận List<Integer>, List<Double>
+void fillIds(List<? super Long> out) { out.add(1L); } // chỉ ghi: nhận List<Long>, List<Number>, List<Object>
+```
+
 ## 3. JDK áp dụng PECS ở đâu?
 
 ```java
