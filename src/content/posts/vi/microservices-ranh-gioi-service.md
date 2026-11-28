@@ -11,17 +11,20 @@ tags: [microservices, bounded-context, service-discovery, api-gateway, strangler
 
 > Cụm bài **Microservices trong system design**: **1. Ranh giới service** · [2. Distributed transaction: 2PC, saga, outbox](/posts/distributed-transaction-saga-2pc-outbox)
 
-Chia sai ranh giới là lỗi đắt nhất của microservices: service gọi nhau liên tục, mỗi tính năng sửa năm repo, transaction trải qua nhiều database. Bài này đi từ "có nên tách không" tới cách tìm ranh giới và tách dần từ monolith mà không hỏng việc deploy hằng ngày. DDD chiến thuật (aggregate, package) ở bài [DDD và cấu trúc package](/posts/ddd-va-cau-truc-package).
-
 :::summary
+```mermaid
+flowchart LR
+  E["Event storming"] --> SD["Subdomain"] --> BC["Bounded context"] --> S["Một context = một service"]
+  S -.->|"tách theo bảng, theo tầng"| DM["Distributed monolith"]
+```
+
 - Microservices mua deploy độc lập và đội tự chủ, trả bằng vận hành, test khó, độ trễ mạng, dữ liệu lệch.
-- Thành phần chính: service discovery, API gateway, load balancer; Kubernetes lo phần lớn.
 - Ranh giới: event storming → subdomain → bounded context; khởi đầu **một bounded context = một service**.
 - Tách service lớn trước, chia nhỏ dần; những gì cần chung transaction để cùng service.
-- Tách ngoại vi trước (ít rủi ro) hoặc gốc trước; chạy song song cũ và mới sau API v1/v2.
+- Mỗi service sở hữu dữ liệu của mình; chạy song song cũ và mới sau gateway (strangler fig).
 - Bẫy số 1: tách theo bảng hoặc tầng kỹ thuật ra "distributed monolith": deploy riêng nhưng không đổi được gì một mình.
 
-**Hình dung:** monolith như một căn nhà lớn, microservices như dãy nhà phố. Mỗi nhà tự sửa được, nhưng xây tường ngang giữa phòng khách thì ngày nào cũng phải ra đường để sang phòng bên.
+**Đọc tiếp nếu:** mỗi tính năng của bạn phải sửa năm repo và deploy theo thứ tự.
 :::
 
 ::::sheet
@@ -123,176 +126,109 @@ Cho `payment-service` đọc thẳng bảng `account` của wallet lấy tên ch
 - Wallet chết, IPN cũng lỗi: ai thử lại top-up PENDING?
 ::::
 
-## 1. Có nên dùng microservices không
+## 1. Vấn đề
 
-**Ý chính:** microservices giải bài toán tổ chức (nhiều đội cùng sửa một codebase) hơn là kỹ thuật; đội nhỏ, sản phẩm mới thường nhanh hơn với modular monolith.
+Team tách monolith theo bảng: `user-service`, `order-service`, `order-item-service`. Thêm một trường giảm giá phải deploy 4 service theo thứ tự; tạo một đơn qua 6 lần gọi đồng bộ.
+
+## 2. Ý chính
+
+Microservices giải bài toán **tổ chức** (nhiều đội cùng sửa một codebase) hơn là kỹ thuật.
 
 | Lợi | Hại |
 | --- | --- |
-| Deploy độc lập | Vận hành: giám sát, debug xuyên service, chi phí hạ tầng |
-| Mỗi đội sở hữu một service | Test: cần contract test, môi trường tích hợp |
-| Scale riêng phần nóng | Độ trễ: gọi qua mạng thay vì gọi hàm |
-| Chọn công nghệ hợp từng bài toán | Dữ liệu không nhất quán giữa các database |
-| Cô lập lỗi (nếu thiết kế đúng) | |
+| Deploy độc lập, mỗi đội sở hữu một service | Vận hành: giám sát, debug xuyên service |
+| Scale riêng phần nóng | Độ trễ mạng; chuỗi gọi 99,9% mỗi chặng còn ~99,7% |
+| Cô lập lỗi (nếu thiết kế đúng) | Dữ liệu không nhất quán giữa các database |
 
-:::tradeoff[Modular monolith hay microservices]{level=senior}
-| | Modular monolith | Microservices |
+| Kiến trúc | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Là gì | Một deploy, module có ranh giới rõ (kiểm tra bằng ArchUnit) | Nhiều deploy |
-| Đáng khi | Mặc định: transaction, join, refactor đều dễ | ≥ 3–4 đội giẫm chân nhau, nhịp scale/deploy khác hẳn, cần cô lập lỗi/bảo mật |
+| **Modular monolith** (module rõ, kiểm bằng ArchUnit) | mặc định; đội nhỏ, sản phẩm mới | nhiều đội giẫm chân nhau mỗi ngày |
+| **Microservices** | ≥ 3–4 đội, nhịp scale/deploy khác hẳn, cần cô lập lỗi | chưa có CI/CD, tracing, người vận hành |
 
-Lộ trình an toàn: modular monolith trước; ranh giới module đúng thì tách service chỉ là chuyển chỗ chạy.
-:::
+### 2.1 Tìm ranh giới thế nào?
 
-::::deep[Lợi, hại và modular monolith chi tiết]
-- Deploy độc lập: đổi một service không phải deploy cả hệ. Khớp tổ chức: mỗi đội một service, giảm phối hợp. Cô lập lỗi: một service chết không kéo cả hệ.
-- Modular monolith: package riêng, chỉ gọi qua interface.
-::::
+Ranh giới đến từ **nghiệp vụ**, không từ bảng hay tầng kỹ thuật. **Event storming**: dân nghiệp vụ và kỹ sư dán sự kiện ("Đơn đã đặt", "Đã thanh toán") lên tường theo thời gian; cụm sự kiện lộ ra **subdomain**. **Bounded context** là ranh giới trong đó một mô hình và bộ từ vựng nhất quán: "Product" trong Catalog (mô tả, ảnh) khác Inventory (số lượng) và Pricing (giá).
 
-## 2. Các thành phần của một hệ microservices
+### 2.2 Nguyên tắc tách
 
-**Ý chính:** nhiều service thì cần cách tìm nhau, một cửa vào, chia tải và quan sát xuyên service; thiếu chúng thì chỉ là nhiều vấn đề hơn.
+- **Cohesion cao, coupling thấp**: thứ hay đổi cùng nhau ở cùng service.
+- **Lớn trước, nhỏ sau**: gộp hai service đã tách đắt hơn tách một service lớn.
+- **Hạn chế transaction phân tán**: đơn và dòng đơn cùng service.
+- **Ngoại vi trước** (Mail) để luyện quy trình; hoặc **gốc trước** (User) để mở đường, rủi ro cao hơn.
+- **Chạy song song**: module cũ (API v1) và service mới (v2) sau gateway, chuyển dần traffic, quay lui được: **strangler fig**.
+- **Mỗi service sở hữu dữ liệu**: service khác đọc qua API hoặc bản sao dựng từ event, không truy vấn thẳng bảng của nhau.
 
-```mermaid
-flowchart TD
-  C[Client] --> GW[API Gateway]
-  GW --> LB[Load balancer]
-  LB --> S1a[Order #1]
-  LB --> S1b[Order #2]
-  GW --> S2[User service]
-  S1a -. đăng ký, heartbeat .-> SD[Service discovery]
-  S2 -. đăng ký, heartbeat .-> SD
-  S1a --> DB1[(Order DB)]
-  S2 --> DB2[(User DB)]
-  S1a -->|event| MB[[Message broker]]
+## 3. Áp dụng
+
+Kubernetes có sẵn discovery và load balancing, nên thường không cần Eureka. Phần còn lại là định tuyến chạy song song:
+
+```yaml
+# Spring Cloud Gateway: strangler fig cho module User
+spring.cloud.gateway.routes:
+  - id: users-v2
+    uri: http://user-service            # service mới, nhận dần traffic
+    predicates: [Path=/api/v2/users/**]
+  - id: users-v1
+    uri: http://monolith                # module cũ, vẫn là nơi ghi lúc đầu
+    predicates: [Path=/api/v1/users/**]
 ```
 
-| Thành phần | Làm gì | Ví dụ |
-| --- | --- | --- |
-| **API gateway** | Một cửa vào: xác thực, rate limit, định tuyến theo phiên bản | Spring Cloud Gateway, Kong, Envoy |
-| **Service discovery** | Service đăng ký, gửi heartbeat; bên gọi hỏi "order ở đâu" | Eureka (client-side), Kubernetes Service (server-side) |
-| **Load balancer** | Chia request, bỏ instance không khoẻ | |
-| **Mở rộng** | Broker, log/metric, tracing, config/secret, service mesh | Vault, Istio, Linkerd |
+::::deep[Các bước chạy song song v1/v2]
+1. Gateway định tuyến v1 vào monolith, v2 vào User service.
+2. **Đồng bộ dữ liệu**: User service đọc bản sao từ CDC bảng `users`; monolith vẫn là nơi ghi.
+3. **Shadow read**: gateway gửi bản sao request đọc sang v2, không trả kết quả cho client, chỉ log chênh lệch tới khi ~0.
+4. **Chuyển đọc**: 1% → 10% → 100% sang v2 theo feature flag.
+5. **Chuyển ghi**: User service thành nơi ghi, phát `UserUpdated`; monolith nghe event cho tới khi gỡ module cũ.
+6. **Gỡ v1** khi log gateway cho thấy không còn ai gọi.
 
-Kubernetes có sẵn discovery (DNS), load balancing (Service) và một phần gateway (Ingress/Gateway API), nên trên K8s thường không cần Eureka.
-
-:::pitfall[Gọi đồng bộ dây chuyền làm sụp cả hệ]{level=mid}
-Gateway → A → B → C, mỗi service 99,9% thì chuỗi còn ~99,7%, độ trễ cộng dồn, một service chậm giữ thread của mọi service phía trước. Đặt timeout, circuit breaker, bulkhead ở mỗi lời gọi ([timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker)); bước không cần trả lời ngay chuyển sang event.
-:::
-
-::::deep[Discovery client-side, server-side và phần mở rộng]
-- API gateway còn gộp response.
-- **Client-side** discovery: Eureka + Spring Cloud LoadBalancer, client tự chọn instance. **Server-side**: Kubernetes Service, gọi một DNS name, kube-proxy chia tải.
-- Mở rộng: message broker (giao tiếp bất đồng bộ), hệ log/metric, tracing ([distributed tracing với OpenTelemetry](/posts/distributed-tracing-opentelemetry)), quản lý config và secret (Vault, Kubernetes Secret), service mesh (Istio, Linkerd: mTLS, retry, timeout ở sidecar thay vì trong code).
-- Chuỗi đồng bộ dùng 99,9% uptime mỗi service.
+Mỗi bước quay lui được bằng một cờ cấu hình. Gọi đồng bộ dây chuyền cần timeout, circuit breaker, bulkhead ở mỗi lời gọi.
 ::::
 
-## 3. Tìm ranh giới service
+## 4. Làm việc với AI
 
-**Ý chính:** ranh giới đến từ nghiệp vụ, không từ bảng hay tầng kỹ thuật.
+**Giao cho AI:** gom sự kiện từ ghi chú event storming thành bảng, viết rule ArchUnit, cấu hình gateway và CDC.
 
-| # | Bước | Ra gì |
-| --- | --- | --- |
-| 1 | **Event storming + domain storytelling** | Cụm sự kiện ("Đơn đã đặt", "Đã thanh toán") lộ ra **subdomain** |
-| 2 | **Bounded Context Canvas** | Mục đích, ngôn ngữ, dữ liệu sở hữu, lệnh vào, sự kiện ra |
-| 3 | **Context map** | Quan hệ upstream/downstream và cách giao tiếp |
-| 4 | **Một bounded context = một service** | Điểm khởi đầu; context quá lớn thì tách tiếp |
+**Tự kiểm:**
 
-Bounded context là ranh giới trong đó một mô hình và bộ từ vựng nhất quán: "Product" trong Catalog (mô tả, ảnh) khác Inventory (số lượng, kho) và Pricing (giá, khuyến mãi).
+- [ ] Ranh giới service theo nghiệp vụ, không theo bảng hay tầng.
+- [ ] Không service nào đọc thẳng bảng của service khác.
+- [ ] Không có thư viện "common" chứa entity dùng chung.
+- [ ] Một tính năng thường chỉ chạm một service; deploy không cần thứ tự.
 
-::::deep[Chi tiết từng bước tìm ranh giới]
-1. Event storming: dân nghiệp vụ và kỹ sư dán sự kiện ("Đơn đã đặt", "Đã thanh toán", "Đã giao") lên tường theo thời gian, rồi kể lại câu chuyện của người dùng.
-2. Canvas: ngôn ngữ nghĩa là một từ chỉ có một nghĩa trong context; ghi cả phụ thuộc.
-3. Context map: customer–supplier, conformist, anti-corruption layer; giao tiếp bằng API đồng bộ hoặc event.
-4. Context quá lớn: nhiều đội, phần tải khác hẳn.
-
-Quy trình: khám phá subdomain, định nghĩa bounded context, vẽ quan hệ, rồi mỗi context thành một service. Ví dụ Product: ba context, ba mô hình, có thể ba service.
-::::
-
-## 4. Sáu nguyên tắc tách service
-
-**Ý chính:** mỗi thay đổi nghiệp vụ thường chỉ chạm một service, ít transaction xuyên service, việc tách không làm gián đoạn phát hành.
-
-| # | Nguyên tắc | Ví dụ |
-| --- | --- | --- |
-| 1 | **Cohesion cao, coupling thấp** | Order và Finance tách vì ít đổi cùng nhau |
-| 2 | **Lớn trước, nhỏ sau** | Bắt đầu "Commerce"; gộp lại đắt hơn tách |
-| 3 | **Hạn chế transaction phân tán** | Đơn và dòng đơn cùng service ([distributed transaction](/posts/distributed-transaction-saga-2pc-outbox)) |
-| 4 | **Ngoại vi trước** | Mail ra khỏi monolith (User, Post, Mail) |
-| 5 | **Hoặc gốc trước** | User, thứ Post, Reaction đều gọi |
-| 6 | **Chạy song song** | Module User (API v1) và User service (API v2) sau gateway: **strangler fig** |
-
-:::tradeoff[Tách ngoại vi trước hay tách gốc trước]{level=senior}
-- **Ngoại vi trước** (Mail, Notification, Report): rủi ro thấp, kết quả nhanh, hợp khi đội chưa quen; nhưng không gỡ phần lõi đang nghẽn.
-- **Gốc trước** (User, Catalog): mở đường cho mọi lần tách sau; nhưng rủi ro cao, phải có chạy song song và quay lui.
-- Thường làm cả hai: một service ngoại vi để luyện quy trình, rồi tách gốc.
-:::
-
-::::deep[Chạy song song v1/v2 chi tiết: shadow traffic và so kết quả]
-Lý do từng nguyên tắc:
-- Cohesion: thứ hay đổi cùng nhau ở cùng service. Lớn trước: tách tiếp khi thấy rõ đường nứt; gộp lại hai service đã tách đắt hơn nhiều so với tách một service lớn.
-- Transaction: những gì phải đúng cùng lúc trong một transaction ở cùng service; hai service tương tác nhưng không cần transaction chung là ranh giới tốt.
-- Ngoại vi: ít phụ thuộc, hỏng thì ít ảnh hưởng, đội học được cách vận hành service mới. Gốc: về sau tách Post, Reaction chỉ là gọi một service đã ổn định, không phải gỡ phụ thuộc vòng. Gốc trước giảm coupling sớm, rủi ro cao vì mọi thứ phụ thuộc vào nó.
-- Chạy song song: chuyển dần traffic sang v2, so kết quả, lỗi thì quay về v1; service mới "bóp nghẹt" dần phần cũ.
-
-1. Gateway định tuyến `/api/v1/users/**` vào monolith, `/api/v2/users/**` vào User service.
-2. **Đồng bộ dữ liệu**: lúc đầu User service đọc từ bản sao dữ liệu của monolith (CDC từ bảng `users`), monolith vẫn là nơi ghi.
-3. **Shadow read**: gateway gửi bản sao request đọc sang v2, không trả kết quả v2 cho client, chỉ log chênh lệch. Sửa tới khi chênh lệch ~0.
-4. **Chuyển đọc**: 1% → 10% → 100% traffic đọc sang v2 (feature flag theo user).
-5. **Chuyển ghi**: User service thành nơi ghi, phát event `UserUpdated`; monolith nhận event để cập nhật bản sao của nó cho tới khi gỡ hẳn module cũ.
-6. **Gỡ v1** khi không còn ai gọi (đo bằng log gateway).
-
-Mỗi bước đều quay lui được bằng một cờ cấu hình. Đây là lý do "dual run" quan trọng hơn chuyện code service mới nhanh.
-::::
-
-## 5. Quyền sở hữu dữ liệu
-
-**Ý chính:** mỗi service sở hữu dữ liệu của mình (database per service); service khác đọc qua API hoặc bản sao từ event, không truy vấn thẳng bảng của nhau.
-
-Chung database thì đổi một cột phải phối hợp nhiều đội, không deploy độc lập được nữa.
-
-| Cách đọc dữ liệu service khác | Khi nào | Cái giá |
-| --- | --- | --- |
-| Gọi API đồng bộ | Cần dữ liệu mới nhất, ít gọi | Service kia chết thì mình lỗi |
-| Bản sao từ event (event-carried state transfer) | Đọc nhiều, chấp nhận trễ vài giây | Dữ liệu cũ, event trùng/lệch thứ tự |
-| Replicated cache | Dữ liệu tham chiếu nhỏ, ít đổi | Như trên, cộng phụ thuộc lúc khởi động |
-
-Màn hình gộp nhiều service ("đơn hàng của tôi") dùng **CQRS read model**: một service nghe event, dựng bảng đọc đã join sẵn; ghi vẫn qua service sở hữu.
-
-:::pitfall[Distributed monolith]{level=senior}
-Dấu hiệu: một tính năng phải deploy 4 service theo thứ tự; service đọc thẳng bảng của nhau; một request qua 6 lần gọi đồng bộ; thư viện "common" chứa entity chung. Sửa: gộp các service hay đổi cùng nhau, chuyển giao tiếp sang event.
-:::
-
-::::deep[Schema chung và read model]
-- Chung một database thì mọi service phụ thuộc schema của nhau. Gọi API đồng bộ là coupling lúc chạy.
-- Ví dụ read model: "đơn hàng của tôi" có tên sản phẩm, trạng thái giao hàng; service dựng read model nghe event của các bên và dựng bảng đọc riêng.
-- Distributed monolith cho bạn mọi cái giá của microservices mà không có lợi ích.
-::::
-
-## Bài tập
+## 5. Bài tập
 
 ### Bài 1: Tách monolith mạng xã hội
 
-**Đề:** một monolith Spring Boot có các module User, Post, Reaction, Comment, Feed, Mail, Search. Đội 25 người, 4 nhóm. Feed và Search tải cao, Post và Reaction ghi nhiều. Đề xuất thứ tự tách, ranh giới dữ liệu, và cách chạy song song.
+Monolith có User, Post, Reaction, Comment, Feed, Mail, Search. Đội 25 người, 4 nhóm. Feed và Search tải cao. AI đề xuất "7 module thành 7 service ngay sprint này". Đề xuất thứ tự tách và ranh giới dữ liệu.
 
 ::::deep[Lời giải Bài 1]
-- **Bước 0**: làm modular monolith: mỗi module một package, cấm gọi chéo trừ qua interface, ArchUnit trong CI. Đo xem module nào hay đổi cùng nhau (git log) để biết ranh giới thật.
-- **Bước 1, ngoại vi**: tách **Mail/Notification** (nghe event `CommentCreated`, `UserFollowed`). Luyện pipeline deploy, tracing, outbox.
-- **Bước 2, gốc**: tách **User/Identity** với chạy song song v1/v2. Các module khác giữ `user_id` và một bản sao nhỏ (tên, avatar) cập nhật qua event `UserUpdated`.
-- **Bước 3, theo tải**: tách **Search** (Elasticsearch, nghe event Post) và **Feed** (fan-out, Redis). Hai thứ này có nhịp scale khác hẳn phần còn lại.
-- **Giữ chung**: Post, Reaction, Comment thành một service **Content** lúc đầu: chúng hay đổi cùng nhau, cùng nhóm, bộ đếm reaction gắn với post. Tách tiếp khi có lý do rõ.
-- **Dữ liệu**: mỗi service một schema/DB. Feed và Search là read model, dựng lại được từ event.
-- **Đội**: Identity + Notification (1 nhóm), Content (1), Feed (1), Search + nền tảng (1), khớp với ranh giới service.
+- **Bước 0:** modular monolith, ArchUnit trong CI; dùng git log xem module nào hay đổi cùng nhau.
+- **Bước 1, ngoại vi:** tách **Mail/Notification** (nghe `CommentCreated`, `UserFollowed`) để luyện pipeline, tracing, outbox.
+- **Bước 2, gốc:** tách **User** với chạy song song v1/v2; module khác giữ bản sao nhỏ (tên, avatar) qua `UserUpdated`.
+- **Bước 3, theo tải:** **Search** (nghe event Post) và **Feed**: nhịp scale khác hẳn, là read model dựng lại được từ event.
+- **Giữ chung:** Post, Reaction, Comment thành **Content**: hay đổi cùng nhau, cùng nhóm.
+- 7 service ngay là 4 nhóm vận hành 7 hệ thống và hầu như chắc chắn ra distributed monolith.
 ::::
 
-## Ghi nhớ
+### Bài 2: Nhận ra distributed monolith
 
-- [ ] Nói được lợi và hại của microservices, khi nào modular monolith tốt hơn.
-- [ ] Kể được các thành phần chính, mở rộng, và cái gì Kubernetes đã lo.
-- [ ] Mô tả quy trình từ event storming tới bounded context và service.
-- [ ] Giải thích sáu nguyên tắc tách và mẫu chạy song song v1/v2.
-- [ ] Nhận ra dấu hiệu distributed monolith.
-- [ ] Biết ba cách đọc dữ liệu của service khác và cái giá của từng cách.
+Ba dấu hiệu: một tính năng deploy 4 service theo thứ tự; thư viện `shop-common` chứa `Order`, `User` entity; `report-service` đọc thẳng DB của `order-service`. Sửa từng cái thế nào?
+
+::::deep[Lời giải Bài 2]
+- **Deploy theo thứ tự:** các service đó hay đổi cùng nhau, nên gộp lại; hoặc đổi API theo kiểu tương thích ngược (thêm field, giữ field cũ) để deploy độc lập.
+- **Entity dùng chung:** mỗi service tự định nghĩa mô hình của mình; chỉ chia sẻ hợp đồng (OpenAPI, schema event).
+- **Đọc thẳng DB:** `report-service` nghe event và dựng read model riêng, hoặc gọi API.
+::::
+
+## Tóm tắt
+
+- Microservices giải bài toán tổ chức; mặc định là modular monolith.
+- Ranh giới theo nghiệp vụ: event storming → bounded context → service.
+- Lớn trước, nhỏ sau; thứ cần chung transaction ở cùng service.
+- Mỗi service sở hữu dữ liệu; tách dần bằng strangler fig.
+- Tách theo bảng hay tầng ra distributed monolith.
+
+Đọc tiếp: [Phần 2: Distributed transaction: 2PC, saga, outbox](/posts/distributed-transaction-saga-2pc-outbox).
 
 ## Từ vựng tiếng Anh
 

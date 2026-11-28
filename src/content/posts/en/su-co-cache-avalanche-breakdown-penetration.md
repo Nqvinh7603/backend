@@ -378,8 +378,6 @@ LRU suits data that's likely to be read again soon; LFU suits things that stay p
 
 ## Exercises
 
-The local-cache exercise (an airport list with Caffeine) lives in [post 3](/en/posts/redis-distributed-lock-review#exercises), together with a review of the reference solution.
-
 ### Exercise 1: a flash-sale product page
 
 Task: tonight at 8 pm, 50 products go on sale, with an expected 30,000 req/s to their detail pages, and the database handles at most 2,000 queries/s. Design the caching so the database survives.

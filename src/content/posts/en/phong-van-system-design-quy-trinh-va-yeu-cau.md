@@ -9,17 +9,22 @@ series: system-design
 tags: [system-design, interview, requirements, non-functional-requirements, trade-off]
 ---
 
-A system design round doesn't grade how many boxes you draw; it grades how you get from a vague prompt to a design with reasons. This post is the frame: four steps, how to ask about functional and non-functional requirements, how to judge your own design. Continue with [estimation](/en/posts/uoc-luong-back-of-the-envelope) and [scalability, performance and availability principles](/en/posts/nguyen-tac-scalability-performance-availability).
-
 :::summary
-- System design = problem solving + computer science. Interviews start from scratch; real life is bounded by time, money and people.
-- Four steps: understand the problem and scope → estimate → high-level design (API, data model, diagram) → deep dive.
-- Functional requirements: pick **at most 3**, favouring what directly solves the customer's pain and what directly makes money.
-- Non-functional requirements need **numbers**: DAU, QPS, p99, % availability, storage, retention.
-- Key NFRs = what ruins the user experience or blocks business growth. Interviews mostly probe scalability, performance, availability, reliability.
-- Trap #1: jumping to solutions (Kafka, Redis, sharding) before you know what problem you're solving.
+```mermaid
+flowchart LR
+  A["1. Understand, fix the scope"] --> B["2. Estimate"]
+  B --> C["3. High level: API, data model, diagram"]
+  C --> D["4. Deep dive"]
+  D -.->|"new findings"| C
+```
 
-**Picture it:** like a doctor's visit: ask about symptoms and take measurements first, prescribe later. A doctor who writes a prescription after your first sentence is a scary doctor.
+- System design = problem solving + fundamentals; interviews start from scratch, real work is limited by time, money and people.
+- Four steps: fix the scope → estimate → high-level design (API, data model, diagram) → deep dive.
+- Functional requirements: pick **at most 3**, favouring those that solve the customer's pain and those that make money.
+- Non-functional requirements need **numbers**: DAU, QPS, p99, % availability, storage, retention.
+- Trap number one: jumping to solutions (Kafka, Redis, sharding) before knowing what problem you're solving.
+
+**Read on if:** you have a 45-minute system design round coming up.
 :::
 
 ::::sheet
@@ -118,233 +123,103 @@ Write a test for "top-up must be fast": there is nothing to assert, the same 90 
 - Which NFR can't be tested in JUnit? How do you check it?
 ::::
 
-## 1. What system design is, and how interviews differ from real life
+## 1. The problem
 
-**Key idea:** architecture is the strategic layer of the whole system; design is the tactical layer for each specific problem.
+The prompt: "design Airbnb". The candidate immediately draws Kafka, Redis and sharding by `user_id`. At minute 30 the interviewer asks "is this read-heavy or write-heavy?" and the candidate doesn't know.
 
-| | Architecture | Design |
-| --- | --- | --- |
-| Abstraction | Highest, strategic | Medium-high, tactical |
-| Goal | Meet FRs and NFRs, steer the whole development effort | Meet FRs and NFRs, produce a detailed plan to build |
-| Scope | Global: architectural style, communication style (sync, async), NFR-heavy | Local: one function or problem, picking data structures and technology |
+## 2. Key idea
 
-| | Interview | Real life |
-| --- | --- | --- |
-| Starting point | From zero, resources assumed sufficient | Time, cost, team skills, legacy systems |
-| Graded on | Reasoning | Operability: a "beautiful" design the team can't operate is a bad design |
+Like a doctor's visit: symptoms first, prescription later. Interviewers score **problem solving**, **fundamentals** (answering "why" with data structures, I/O, networking), **communication**, and a bonus for **product thinking**; the final design is just the evidence.
 
-::::deep[Definition and knowledge map: what to learn first]
-System design is the process of defining a system's structure and operation so it meets its requirements. A short way to remember it: architecture is the overall design. Real life also has side effects nobody foresaw.
-
-Knowledge can be split into three layers:
-
-- **High level** (feeds system design directly): architecture, architectural patterns, DDD, communication (REST, RPC, message brokers), problem solving.
-- **Mid level** (advanced backend): cloud, CI/CD, design patterns, caching, databases, frameworks, languages.
-- **Low level** (fundamentals): data structures and algorithms, operating systems, networking, concurrent programming, computer architecture.
-
-The suggested strategy: learn **the important things** first (scaling out, databases, caching, communication) and accumulate fundamentals over time. When you get stuck on something important, say why Kafka is fast, dig down into the related fundamentals (page cache, sequential writes in the [I/O model](/en/posts/io-model-epoll-va-file-descriptor) post).
-
-Learning follows a U shape: start from the abstract concept, go down to hands-on practice, then come back to the abstract level with a deeper understanding.
-::::
-
-## 2. What the interviewer grades
-
-**Key idea:** the four things below; the final design is only evidence for them.
-
-| Criterion | Shown by |
-| --- | --- |
-| Problem solving | Clarifying the prompt, analysing the problem and the options |
-| Solid fundamentals | Answering "why" with data structures, I/O, networking, not "company X uses it too" |
-| Communication | Leading proactively, stating assumptions, presenting in order, picking up hints |
-| Product sense (bonus) | Knowing which feature makes money and what users actually need |
-
-## 3. Four steps and how to split 45 minutes
-
-**Key idea:** follow four fixed steps so you don't get lost; the deep dive can force you to revise the high-level design.
-
-```mermaid
-flowchart LR
-  A["1. Understand the problem, scope it"] --> B["2. Estimate"]
-  B --> C["3. High-level design: API, data model, diagram"]
-  C --> D["4. Deep dive"]
-  D -.->|new finding| C
-```
-
-| Step | What you do | Suggested time |
+| Step | What to do | Time |
 | --- | --- | --- |
 | 1. Understand the problem | FRs (at most 3), NFRs with numbers, assumptions, out of scope | 5–8 min |
-| 2. Estimate | Read/write QPS, storage, bandwidth, cache memory | 3–5 min |
-| 3. High-level design | API (proves you understand how each feature works), data model (a summary of steps 1–2), block diagram | 10–15 min |
+| 2. Estimate | read/write QPS, storage, bandwidth | 3–5 min |
+| 3. High-level design | API, data model, block diagram | 10–15 min |
 | 4. Deep dive | 1–2 hard parts: storage, concurrency, hot keys, failures | 15–20 min |
-| Wrap-up | Summary, remaining bottlenecks, how it would evolve | 2–3 min |
+| Wrap up | remaining bottlenecks, how to extend | 2–3 min |
 
-:::pitfall[Jumping to solutions before understanding the problem]{level=junior}
-Opening with "I'll use Kafka and Redis" is a bad signal: you don't yet know whether the system is read-heavy or write-heavy, whether it needs real time, or whether losing a record matters. Principle 1: **understand the problem first, don't jump to solutions**. Two minutes of good questions save twenty minutes of drawing the wrong thing.
-:::
+Separate **assumptions** from **facts** and say them out loud.
 
-## 4. Understanding the problem: expectation and reality
+### 2.1 Functional requirements: pick at most three
 
-**Key idea:** a problem is the gap between reality and expectation, so clarify both ends ([problem solving like a senior](/en/posts/giai-quyet-van-de-va-trade-off)).
+In 45 minutes you can solve three FRs. Two filtering questions: which feature **directly solves the customer's problem** (Airbnb: search stays by location), and which **makes money** (booking). Write each with **actor, activity, work object**: "a patient books an appointment with a doctor": a complete sentence reveals entities for the data model and endpoints for the API.
 
-| Clarify | Ask about |
-| --- | --- |
-| Expectation | FRs, NFRs, stakeholders (who uses it, who pays, who runs it), timeline |
-| Reality | Existing infrastructure, budget, deadline, team skills |
-| Assumptions | Principle 2: separate **assumptions** from **facts**; say them aloud, write them on the board to be corrected |
+### 2.2 Non-functional requirements: adjectives into numbers
 
-Interviews usually build from scratch, so reality is often skipped; one sentence like "I'll assume a greenfield build and a team that knows Java and PostgreSQL" earns points.
+"Fast" and "stable" aren't requirements; "p99 < 200 ms at 10K QPS" is. The key NFRs are what **breaks the experience** or **blocks growth**.
 
-## 5. Functional requirements: pick at most three
-
-**Key idea:** 45 minutes covers **at most three** FRs: what directly solves the customer's problem and what directly makes money.
-
-| Filter question | Airbnb |
-| --- | --- |
-| Which feature directly solves the customer's problem? | Searching homestays by location |
-| Which feature directly makes the business money? | Booking |
-
-Write each FR with **actor, activity, work object**: "A patient (actor) schedules (activity) an appointment (object) with a doctor (actor)." A complete sentence exposes the entities for the data model and the endpoints for the API.
-
-::::deep[Questions to clarify functional requirements]
-A functional requirement (FR) is something the system does for its users; a real system has dozens.
-
-- **Data flow, domain story:** where does the data go? Booking: guest searches → views → holds → pays → host confirms.
-- **The most frequent query:** which information is read the most? The answer sets the access pattern, which in turn sets indexes, caching and how data is split.
-- **Flexibility:** is the search radius configurable? Filters by price or amenities?
-- **Product type:** in-house, or sold to many customers (SaaS, multi-tenant)? SaaS brings tenant data isolation with it.
-- **User experience:**
-  - Is real time needed? Is a feed that updates after 1 second or 1 minute fine?
-  - Edge cases: what if two people book the same room at the same moment?
-  - Delivery guarantee: may a notification be lost? Sent twice?
-::::
-
-## 6. Non-functional requirements: turn adjectives into numbers
-
-**Key idea:** "fast" and "stable" aren't requirements yet; "p99 < 200 ms at 10K QPS" is.
-
-| NFR | Type | Question that yields a number |
+| System | Top NFRs | Not prioritised when |
 | --- | --- | --- |
-| Performance | Operational | What p99 latency in ms? What throughput in QPS? |
-| Availability | Operational | What % of the time must it serve (99.9% ≈ 8.8 hours down/year)? |
-| Reliability | Operational | Does a failure cost money? How much data may be lost (RPO)? |
-| Scalability | Operational | How fast does load grow per year? Any spikes (flash sales)? |
-| Maintainability | Structural | How long to ship a feature? How many teams change it? |
-| Security | Cross-cutting | Must sensitive data be encrypted at rest? Who may see what? |
+| Money, exchanges | reliability, security | availability when data might be wrong: stop rather than be wrong |
+| Social feeds | availability, latency | instant consistency |
+| Early-stage startup | feature speed, cost | distant scalability |
 
-Key NFRs are what **ruins the user experience** (Airbnb: search must be fast → performance; a bank: must not be wrong → reliability) or **blocks business growth** (an e-commerce platform with many products, merchants and payment methods → scalability).
+**Availability** asks "is it answering?"; **reliability** asks "is it doing the right thing?".
 
-:::til[Availability and reliability are not the same]{level=mid}
-Availability asks "is it answering?"; reliability asks "is it doing the **right** thing, even when something fails?". An API that always returns 200 but occasionally charges twice is available but not reliable. Money systems would rather return a 503 than write a wrong ledger entry.
-:::
+## 3. Worked example: NFRs for a homestay booking system
 
-:::tradeoff[The NFR priority order is not fixed]{level=senior}
-A commonly suggested order is scalability → reliability → (security) → performance → availability, shifting over a product's life. I read it as the order for a growing product, not a law.
+```text
+50 million users, 5 million DAU, 10 searches per user per day
+  → 50 million searches/day ≈ 600 QPS average, peak ×5 ≈ 3K QPS
+Bookings 200K/day ≈ 2–3 TPS, but a night must NEVER be sold twice
+Search: p99 < 300 ms; prices a few seconds stale are fine (eventual consistency)
+Availability: search 99.95%, booking 99.9% (better to error than to book wrong)
+Keep booking history 7 years (accounting); images in object storage
+```
 
-| System | Comes first |
-| --- | --- |
-| Money systems, exchanges | Reliability, security: better to pause matching for a few seconds than to match wrongly |
-| Social feed | Availability, latency above consistency |
-| Early-stage startup | Speed of shipping, cost above scalability |
+One system has **two sets of NFRs**: the read path is fast and tolerates staleness, the write path is slower but correct.
 
-State the NFR order and every later trade-off has a reason.
-:::
-
-::::deep[Questions that yield numbers, and a homestay booking example]
-A non-functional requirement (NFR) is a property that affects how the system runs and feels, not tied to one feature. Three groups of questions produce the numbers you'll use for estimation:
-
-- **Load:** total users, DAU (daily active users), average actions per user per day.
-- **Throughput:** QPS (queries per second), TPS (transactions per second), read:write ratio.
-- **Storage:** is history kept, for how long (retention), size of one record, growth rate (say +20% customers a year), is compression allowed.
-
-Social feed: nobody sues over seeing a post a few seconds late. The NFR order is what breaks the tie when you're stuck between two options.
-
-Example NFRs with numbers for a homestay booking system:
-
-- 50 million users, 5 million DAU, 10 searches per user per day → 50 million searches/day ≈ 600 QPS on average; peak hours 3–5× ≈ 3K QPS.
-- Bookings: 200K/day ≈ 2–3 TPS, but **never sell the same night twice** (reliability, strong consistency on the booking path).
-- Search: p99 < 300 ms. Results a few seconds behind the latest price are fine (eventual consistency on the read path).
-- Availability: search 99.95%, booking 99.9% (returning an error beats a wrong booking).
-- Keep booking history for 7 years (accounting rule); photos live in object storage.
-
-Notice that one system has **two sets of NFRs** for two paths. Splitting the read path from the write path like this is the first step of almost every good design.
+::::deep[Evaluating a design before writing code]
+- **Necessary**: it meets the FRs, NFRs and constraints (timeline, cost, team skills).
+- **Sufficient**: mechanism-level evidence for each choice, found by asking "why" all the way down. "Find values X from 34 to 88": a B+Tree keeps leaves ordered, finds the start in O(log N) and scans M elements, so choosing a B-Tree index is justified.
+- **Not evidence**: "Netflix uses Cassandra so we will". Evidence is: "write-heavy, key-based access, eventual consistency is fine, so an LSM tree's sequential writes fit better than a B-Tree".
+- **Scalability**: at 10x load, what breaks first.
+- **Commonly forgotten FR questions**: which query runs most (it drives indexes, caching, partitioning); in-house or SaaS (tenant isolation); is realtime needed; what if two people book the same room; can notifications be lost or duplicated.
 ::::
 
-## 7. Judging a design before writing code
+## 4. Working with AI
 
-**Key idea:** the necessary condition is meeting the requirements; the sufficient condition is mechanism-level **evidence** for each choice, found by asking "why" all the way down.
+**Delegate to AI:** playing an interviewer who pushes back, checking your estimates, listing clarifying questions for a prompt.
 
-| Level | What to check |
-| --- | --- |
-| Necessary | Meets both FRs and NFRs; satisfies constraints (timeline, cost, team skills); documented and explainable |
-| Sufficient | Strong evidence from fundamentals |
-| Scalability | Can it keep going at 10× load, and which part breaks first? |
+**Check a design (yours or AI-drafted):**
 
-Example "find values X from 34 to 88": a B+Tree keeps its leaves sorted, finding the range start costs O(log N), then you scan M entries, O(log N + M) in total. So choosing a B-Tree index has a reason ([indexes from the inside](/en/posts/index-ben-trong-b-tree-clustered-heap)).
+- [ ] At most three FRs, each with actor, activity and object.
+- [ ] Every NFR has a number; read and write paths have their own NFRs.
+- [ ] Every component (cache, broker, shard) is justified by an FR/NFR, not "company X uses it".
+- [ ] At least one deep dive into the hardest part (concurrency, hot keys, failures).
 
-Principle 3 is **trade-off**: know each option's limits and answer "why this and not that" ([analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior)).
+## 5. Exercises
 
-:::pitfall[Justifying with "big companies use it"]{level=mid}
-"Netflix uses Cassandra so I'll use Cassandra" isn't evidence: their load, team and requirements differ from yours. Evidence is a mechanism: "the data is write-heavy, accessed by key, eventual consistency is fine, so an LSM tree with sequential writes fits better than a B-Tree". If you can't state the mechanism, pick the familiar technology and say that's the reason.
-:::
+### Exercise 1: FRs for a dating app
 
-::::deep[Why the B+Tree is strong evidence]
-For range queries it's hard to find a better structure than a B+Tree: the leaves are sorted, so you search once for one end of the range, then scan M adjacent entries.
+List the FRs of a Tinder-style dating app, then pick three worth solving in 45 minutes. What deserves a deep dive?
+
+::::deep[Solution to Exercise 1]
+- Full FRs: profiles (photos, age, interests); a profile feed by location and filters; swipe like or pass, mutual likes become a match; messaging after a match; paid plans.
+- Pick three: **location-based feed** (solves "find people near me"), **swipe and match** (the product's core), **paid plans** (revenue). Leave chat out of scope: it's a whole design problem of its own.
+- Deep dive: the feed needs a spatial index (geohash, quadtree, PostGIS) and must exclude already-swiped profiles (a big set per user, maybe a Bloom filter); matching must catch two likes arriving almost simultaneously.
 ::::
 
-## Exercises
+### Exercise 2: NFRs for an exchange versus food delivery
 
-### Exercise 1: Functional requirements of a dating app (Tinder-like)
+Find NFRs with numbers for (a) a DoorDash-style food delivery service and (b) a Binance-style exchange. Why do their priorities differ?
 
-**Task:** list the FRs of a dating app, then choose the ones worth solving in 45 minutes.
-
-::::deep[Solution to exercise 1]
-Full list of FRs:
-
-1. Users create and edit a profile (photos, age, interests).
-2. The system generates a feed of profiles by location and filters (age, distance, gender).
-3. Users swipe like or pass; two mutual likes become a match.
-4. Matched users chat.
-5. Users buy a paid plan (see who liked you, unlimited swipes).
-
-Pick three: **location-based feed** (directly solves "find people near me"), **swipe and match** (the core of the product), **paid plan** (makes money). Chat can be out of scope; it's a whole messaging design on its own.
-
-Worth a deep dive: the location feed needs a spatial index (geohash, quadtree or PostGIS) and has to exclude already-swiped profiles (a large set per user; a Bloom filter helps). Matching must catch two likes that arrive almost at the same moment.
+::::deep[Solution to Exercise 2]
+- **(a) Food delivery**: load piles into meal times, 5–10x off-peak; 10 million orders/day, peak ~1,000 orders/second. Driver locations every 4 seconds from 500K online drivers is ~125K writes/second: the heaviest part. Ordering 99.95%; restaurant search p99 < 300 ms; an order is never assigned to two drivers.
+- **(b) Exchange**: matching must be exactly right, nothing lost or duplicated (one sequential matcher per pair, an event log); security first; order-book updates p99 < 100 ms; 99.99% availability, but if data looks wrong, **stop matching**.
+- The difference: in (b) correctness beats availability. Food delivery can reassign a driver; an exchange can't match wrongly and fix it later.
 ::::
 
-### Exercise 2: Non-functional requirements of a food delivery system (DoorDash-like)
+## Summary
 
-**Task:** find the important NFRs and give each one a number.
+- Four steps: scope, estimate, high-level design, deep dive.
+- At most three FRs: the one that solves customer pain and the one that makes money.
+- NFRs need numbers; read and write paths often have different NFRs.
+- Availability isn't reliability; NFR order depends on the kind of system.
+- Understand the problem before picking technology; evidence is mechanism, not brand names.
 
-::::deep[Solution to exercise 2]
-- **Scalability:** load piles up at meal times (11–13h, 18–20h), 5–10× off-peak. Say 10 million orders/day, peak ~1,000 orders/second. Driver locations every 4 seconds: 500K online drivers → ~125K writes/second, which is actually the heaviest part.
-- **Availability:** ordering at 99.95%. Going down at peak hours loses revenue directly.
-- **Performance:** restaurant search p99 < 300 ms; driver matching within seconds; driver position on the map lagging ≤ 5 seconds.
-- **Reliability:** an order must never be charged twice or assigned to two drivers.
-
-Order: availability and scalability on the ordering path, reliability on payment and driver assignment, performance on search.
-::::
-
-### Exercise 3: Non-functional requirements of a crypto exchange (Binance-like)
-
-**Task:** find the trading engine's NFRs and explain why the order differs from exercise 2.
-
-::::deep[Solution to exercise 3]
-- **Reliability:** matching must be exactly right, no lost orders, no double fills. Usually one sequential matching loop per trading pair, with an event log to rebuild state.
-- **Security:** real money, a top attack target. Sign and authenticate every API call; withdrawals get several confirmation layers.
-- **Latency:** matching in micro- to milliseconds; p99 for pushing order book updates to users < 100 ms.
-- **Availability:** 99.99% (~52 minutes down/year). But when data looks suspicious, **halt matching** rather than keep going.
-
-Unlike exercise 2, correctness beats availability here. Food delivery can reassign a driver; an exchange can't match wrongly and fix it later.
-::::
-
-## Remember
-
-- [ ] Name the four steps and how to split 45 minutes across them.
-- [ ] Pick at most three FRs with two questions: solves the customer's pain, makes money.
-- [ ] Write each FR with actor, activity, work object.
-- [ ] Turn "fast and stable" into concrete numbers.
-- [ ] Tell availability from reliability, and know when reliability comes first.
-- [ ] Give mechanism-level evidence, not "company X uses it".
+Further reading: [Scalability, performance and availability principles](/en/posts/nguyen-tac-scalability-performance-availability).
 
 ## Useful phrases for interviews
 

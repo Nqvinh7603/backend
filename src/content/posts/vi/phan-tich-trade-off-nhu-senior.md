@@ -11,22 +11,7 @@ tags: [trade-off, triz, cqrs, sidecar-pattern, boring-technology]
 
 > Cụm bài **Giải quyết vấn đề và trade-off**: [1. Giải quyết vấn đề](/posts/giai-quyet-van-de-va-trade-off) · **2. Phân tích trade-off**
 
-Hiểu đúng vấn đề rồi, bạn thường có vài giải pháp, mỗi cái tốt mặt này, tệ mặt khác. Bài này chỉ cách chấm điểm, chọn điểm cân bằng hay "phá" trade-off bằng cách tách thành phần. Nhắc lại phần 1: **vấn đề là khoảng cách giữa thực tế stakeholder cảm nhận và thực tế họ kỳ vọng**, đóng bằng cách đổi thực tế, đổi cảm nhận hoặc chỉnh kỳ vọng.
-
 :::summary
-- Không có phương án "tốt nhất" chung chung: chốt top 3 chiều và thứ tự **trước** khi chấm.
-- Dimensional là giữa thuộc tính chất lượng; alternative là giữa phương án cụ thể.
-- Ideality = Σ lợi ích / (Σ tài nguyên + Σ tác hại); phương án gần như không tốn gì thường thắng.
-- Hai lối ra: chọn sweet spot trên đường cong, hoặc thiết kế lại để đẩy cả đường cong về gốc.
-- Nhiều trade-off sinh ra từ coupling; tách (sidecar, functional core, CQRS) làm nó nhỏ đi, nhưng sinh trade-off mới.
-- Mặc định dùng boring technology; công nghệ mới mang tác hại chưa ai liệt kê được.
-- Bẫy số 1: nói "phương án này không có nhược điểm".
-
-**Hình dung:** như mua xe: cả nhà chốt cần gì nhất (rẻ, rộng hay tiết kiệm xăng) rồi mới so mẫu xe.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
 flowchart TD
   A["Chốt top 3 chiều với stakeholder"] --> B["Liệt kê phương án"]
@@ -34,10 +19,16 @@ flowchart TD
   C --> D{"Xử lý thế nào?"}
   D -->|"Chọn điểm"| E["Sweet spot trên đường cong"]
   D -->|"Thiết kế lại"| F["Tách coupling"]
-  F --> G["Đẩy đường cong về gốc"]
-  E --> H["Nói rõ đổi gì lấy gì"]
-  G --> H
 ```
+
+- Không có phương án "tốt nhất" chung chung: chốt top 3 chiều và thứ tự **trước** khi chấm.
+- Ideality = Σ lợi ích / (Σ tài nguyên + Σ tác hại); phương án gần như không tốn gì thường thắng.
+- Hai lối ra: chọn sweet spot trên đường cong, hoặc thiết kế lại để đẩy cả đường cong về gốc.
+- Nhiều trade-off sinh ra từ coupling; tách (sidecar, functional core, CQRS) làm nó nhỏ đi, nhưng sinh trade-off mới.
+- Bẫy số 1: nói "phương án này không có nhược điểm".
+
+**Đọc tiếp nếu:** team bạn tranh luận mãi giữa hai thiết kế.
+:::
 
 ::::sheet
 ### Chiều đánh giá theo bối cảnh
@@ -133,177 +124,41 @@ Gọi `.block()` trên `Mono` của `WebClient` trong handler WebFlux: 100% requ
 - Vì sao Reactor bắt được `block()` mà không bắt được JDBC chặn?
 ::::
 
-## 1. Trade-off là gì
+## 1. Vấn đề
 
-**Ý chính:** có nhiều giải pháp, mỗi cái tốt vài mặt và tệ mặt khác; không có trade-off thì chỉ cần tra cứu, không cần senior.
+Hai senior cãi nhau ba buổi họp: Redis cache hay read replica cho trang đơn hàng chậm. Một người ngầm ưu tiên độ trễ, người kia ưu tiên độ mới của dữ liệu. Cuối cùng một index và keyset pagination là đủ.
 
-### 1.1 Chiều đánh giá phụ thuộc bối cảnh
+## 2. Ý chính
 
-"Tốt nhất" luôn là tốt nhất theo các chiều bối cảnh coi trọng. Việc đầu tiên: **thống nhất với stakeholder top 3 chiều và thứ tự của chúng**.
+Như mua xe: cả nhà chốt cần gì nhất rồi mới so mẫu xe. Việc đầu tiên là **thống nhất top 3 chiều và thứ tự**: startup thường ưu tiên tốc độ và chi phí; ngân hàng ưu tiên độ tin cậy, bảo mật.
 
-| Bối cảnh | Chiều thường được ưu tiên |
-| --- | --- |
-| Startup tìm product-market fit | Tốc độ ra tính năng (agility), chi phí |
-| Doanh nghiệp lớn, ngân hàng | Độ tin cậy, bảo mật, khả năng mở rộng, tuân thủ |
-| Sản phẩm B2C đông người dùng | Hiệu năng, độ tin cậy |
+Đừng nói "em chọn Kafka"; nói "em ưu tiên throughput và replay hơn độ trễ thấp và sự đơn giản, nên chọn Kafka": nói lựa chọn theo thuộc tính nó ưu tiên.
 
-Tranh luận kéo dài thường vì hai bên ngầm ưu tiên hai chiều khác nhau.
+### 2.1 Chấm điểm bằng ideality
 
-### 1.2 Dimensional trade-off và alternative trade-off
+**Ideality = Σ Benefits / (Σ Resources + Σ Harmful effects)** (từ TRIZ) buộc nhìn cả mẫu số: tiền, người, độ phức tạp, dữ liệu cũ, khoá vào vendor. Hai thang máy quá tải giờ cao điểm: "giãn giờ chấm công" thắng "lắp thêm thang" vì mẫu số gần bằng 0.
 
-| Loại | Đánh đổi giữa | Ví dụ |
+| Cách xử lý | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| **Dimensional** | Thuộc tính chất lượng (không gian vấn đề) | Bảo mật vs hiệu năng, consistency vs availability |
-| **Alternative** | Phương án cụ thể (không gian giải pháp) | SQL vs NoSQL, monolith vs microservices, Kafka vs RabbitMQ |
+| **Sweet spot** (TTL cache 60 giây) | không phải lõi cạnh tranh, deadline gần, sai thì rẻ | tải sắp tăng 10 lần |
+| **Giải trade-off** (CDC invalidate ngay) | nút thắt lặp lại, chiều bị hy sinh là thứ người dùng cần | team chưa vận hành nổi phần mới |
 
-Đừng nói "em chọn Kafka"; nói "em ưu tiên throughput và khả năng replay hơn độ trễ thấp và sự đơn giản, nên chọn Kafka".
+### 2.2 Coupling là gốc của nhiều trade-off
 
-:::pitfall[Chấm điểm phương án trước khi thống nhất thứ tự ưu tiên]{level=senior}
-Bảng năm phương án × mười tiêu chí trông khách quan, nhưng chưa chốt trọng số thì mỗi người ngầm chấm một kiểu. Chốt trước, rồi ghi trọng số vào ADR.
-:::
+Nhiều trade-off tồn tại vì hai thứ đáng lẽ độc lập lại bị gắn chặt. Tách ra thì mỗi bên tự tối ưu:
 
-::::deep[Quality attribute, ví dụ trade-off và ADR]
-- Các chiều này là quality attribute, một trong bốn nhóm architectural driver kéo nhau trong [Kiến trúc phần mềm thực dụng: architectural driver](/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
-- Tranh luận với junior bạn đang kèm: [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer) bàn cách hỏi lý do của họ trước, tách khẩu vị khỏi nguyên tắc và disagree and commit.
-- Thêm dimensional: bảo mật vs hiệu năng (mã hoá, xác thực mỗi request), khả năng mở rộng vs chi phí, UI đẹp vs mạnh và linh hoạt. Thêm alternative: OOP vs FP.
-- Chọn microservices là đổi độ đơn giản vận hành lấy khả năng deploy và scale độc lập.
-- Tiêu chí hay bị cãi: độ trễ? chi phí? thời gian ra mắt? Tranh luận không dừng khi chưa chốt.
-- ADR (Architecture Decision Record) là tài liệu ghi lại một quyết định kiến trúc và lý do; khi bối cảnh đổi (startup thành doanh nghiệp) vẫn biết vì sao quyết định cũ hợp lý.
-::::
+- **Theo thời gian**: feature flag; batch ban đêm, realtime ban ngày.
+- **Theo không gian**: **sidecar** lo TLS, retry, metrics; tách dữ liệu nóng và lạnh.
+- **Giữa phần và toàn thể**: **functional core, imperative shell**.
+- **Theo điều kiện**: **CQRS**, model ghi và model đọc riêng.
 
-### 1.3 Công thức ideality
+Tách cũng sinh trade-off mới: hop mạng, pipeline đồng bộ, eventual consistency. Coupling chưa gây đau thì cứ giữ. Mặc định dùng **boring technology**.
 
-TRIZ chấm bằng **Ideality = Σ Benefits / (Σ Resources required + Σ Harmful effects)**: buộc nhìn cả mẫu số.
-
-| Thành phần | Gồm |
-| --- | --- |
-| *Benefits* | Lợi ích theo từng chiều: giảm p99, giảm chi phí, tăng độ tin cậy |
-| *Resources* | Tiền, người, thời gian, độ phức tạp vận hành |
-| *Harmful effects* | Dữ liệu cũ, thêm một điểm lỗi, khoá vào vendor, rủi ro bảo mật |
-
-Hai thang máy quá tải giờ cao điểm: "giãn giờ chấm công" thắng "lắp thêm thang" dù lợi ích nhỏ hơn, vì mẫu số gần bằng 0.
-
-::::deep[Ideality: Seven-So-What và ví dụ chấm điểm]
-TRIZ là một phương pháp giải bài toán sáng tạo của Liên Xô. Giải pháp lý tưởng có lợi ích mà gần như không tốn, không hại gì. Liệt kê harmful effect bằng Seven-So-What: hỏi "làm vậy thì sao?" lặp vài lần cho mỗi phương án.
-
-Ví dụ trang danh sách đơn hàng chậm, điểm 1–5, trọng số theo thứ tự ưu tiên đã thống nhất:
-
-| Phương án | Benefit | Resource | Harm | Nhận xét |
-| --- | --- | --- | --- | --- |
-| Thêm index phù hợp + keyset pagination | 4 | 1 | 1 | Ideality cao nhất nếu query plan xác nhận được |
-| Cache Redis cho trang đầu | 3 | 2 | 3 | Dữ liệu cũ, thêm hệ thống, invalidate phức tạp |
-| Read replica | 3 | 3 | 2 | Replication lag, chi phí máy |
-| Chuyển sang Elasticsearch | 5 | 5 | 4 | Đồng bộ dữ liệu, thêm cả một stack |
-
-Con số chỉ là công cụ buộc mọi người nói ra giả định. Giá trị thật nằm ở cuộc thảo luận vì sao harm của Redis là 3 chứ không phải 1.
-::::
-
-### 1.4 Chọn sweet spot hay giải trade-off
-
-Các phương án nằm trên Pareto front: cải thiện X thì Y tệ đi.
-
-| Cách | Ví dụ cache |
-| --- | --- |
-| Chọn sweet spot | TTL 60 giây cân bằng tải DB và độ mới của dữ liệu |
-| Giải trade-off | CDC (change data capture, đọc binlog/WAL) invalidate gần như ngay: ít tải DB, dữ liệu vẫn mới |
-
-Sweet spot nhanh, ít rủi ro nhưng hết đúng khi tải tăng 10 lần; giải trade-off tốt hơn mọi chiều nhưng thêm thành phần. Ghi vào ADR điểm đã chọn và điều kiện xem lại.
-
-::::deep[Khi nào chọn sweet spot, khi nào giải trade-off]
-- Sweet spot luôn mất một phần ở một chiều. Giải trade-off tốn công thiết kế, thêm thành phần và harmful effect chưa biết.
-- Thiết kế mới đẩy cả đường cong về gốc, nơi không tệ theo chiều nào. CDC đọc binlog/WAL để biết dòng nào vừa đổi.
-- Sweet spot dùng phương án đã biết; giải trade-off là thiết kế mới, tách thành phần hoặc đổi mô hình dữ liệu.
-- Chọn sweet spot khi vấn đề không phải lõi cạnh tranh, deadline gần, hoặc sai thì rẻ.
-- Giải trade-off khi đây là nút thắt lặp lại, chiều bị hy sinh là thứ người dùng thực sự cần, và team vận hành được phần mới.
-- Dù chọn gì, trong ADR ghi cả lý do.
-::::
-
-## 2. Những cái bẫy khi bàn trade-off
-
-**Ý chính:** chỉ thấy lợi ích của phương án mình thích, và đánh giá thấp tác hại của thứ mình chưa từng vận hành.
-
-**Chỉ thấy một mặt.** Rich Hickey: lập trình viên biết lợi ích của mọi thứ và trade-off của chẳng thứ gì.
-
-:::pitfall[Trình bày một phương án mà không có nhược điểm]{level=senior}
-"Phương án này không có nhược điểm" là dấu hiệu đỏ. Luôn nói: tốn gì, hỏng thế nào, khoá vào gì, khi nào đổi.
-
-Mẫu: "Em chọn X vì ưu tiên A và B; đổi lại mình chấp nhận C; nếu tải vượt N thì chuyển sang Y."
-:::
-
-**Đánh giá thấp cái chưa biết.** Công nghệ mới có harmful effect team chưa gặp, nên mặc định **boring technology**: chỉ tiêu "token đổi mới" vào thứ tạo khác biệt.
-
-::::deep[Boring technology hay công nghệ mới: quy tắc chọn]
-- Neal Ford và Mark Richards gọi đó là định luật đầu tiên của kiến trúc phần mềm: mọi thứ đều là trade-off; nghĩ mình tìm được thứ không có trade-off nghĩa là bạn chưa tìm ra nó.
-- Nói "không có nhược điểm" thì người nghe cho rằng bạn chưa phân tích. "Tốn gì" gồm tiền, người, độ phức tạp; "hỏng thế nào" là failure mode.
-- Harmful effect của công nghệ mới: bug bản đầu, thiếu tài liệu, khó tuyển người, chưa có công cụ monitoring. Mỗi công ty chỉ có vài token đổi mới; còn lại dùng thứ nhàm chán đã biết rõ cách hỏng.
-- Ước lượng thời gian cũng vậy: điều chưa biết thì đừng đoán, mà timebox một spike như ở [bài ước lượng và chia việc](/posts/uoc-luong-va-chia-viec).
-
-:::tradeoff[Boring technology vs công nghệ mới]{level=senior}
-- **Boring technology** (PostgreSQL, Redis, monolith chia module tốt): failure mode đã biết và có tài liệu, tuyển người dễ, công cụ đầy đủ. Đổi lại có thể không tối ưu nhất cho bài toán cụ thể.
-- **Công nghệ mới**: có thể giải bài toán tốt hơn rõ rệt, nhưng mang harmful effect chưa biết (bug, thiếu kinh nghiệm vận hành, cộng đồng nhỏ). Chi phí này thường bị đánh giá thấp vì không ai liệt kê được.
-
-Quy tắc thực dụng: mặc định boring technology. Chỉ chọn cái mới khi nó giải đúng lõi khác biệt của sản phẩm, có người trong team chịu trách nhiệm vận hành, và có đường lui. Trước khi thêm hệ thống, hỏi "PostgreSQL đang có làm được 80% việc này không?" (ví dụ bảng làm queue với `SKIP LOCKED` trước khi dựng broker).
-:::
-::::
-
-## 3. Coupling: gốc rễ của nhiều trade-off
-
-**Ý chính:** nhiều trade-off tồn tại vì **hai thứ đáng lẽ độc lập lại bị gắn chặt** (coupling); tách ra thì mỗi bên tự tối ưu.
-
-Ví dụ: đọc và ghi chung một model thì tối ưu cho đọc làm hại ghi; logic nghiệp vụ trộn I/O thì khó test nhanh.
-
-TRIZ gọi các cách tách là **nguyên lý tách** (separation principles):
-
-| Nguyên lý | Ví dụ phần mềm |
-| --- | --- |
-| Tách theo thời gian | Feature flag; batch ban đêm, realtime ban ngày |
-| Tách theo không gian | **Sidecar** lo TLS, retry, metrics; tách dữ liệu nóng và lạnh |
-| Tách giữa phần và toàn thể | **Functional core, imperative shell** |
-| (Mở rộng) Tách theo điều kiện | **CQRS**: model ghi và model đọc riêng |
-
-:::pitfall[Tách thành phần để giải trade-off cũng sinh ra trade-off mới]{level=senior}
-Sidecar, CQRS, CDC đều thêm thứ mới: hop mạng, pipeline đồng bộ, eventual consistency, một chỗ nữa hỏng lúc 2 giờ sáng. Coupling chưa gây đau đo được thì cứ giữ.
-:::
-
-::::deep[Nguyên lý tách: ví dụ đời thường, CQRS và sidecar]
-Thêm ví dụ coupling: đọc và ghi chung model thì tối ưu cho đọc (denormalize, nhiều index) làm hại ghi, và ngược lại; logic trộn I/O thì đổi DB cũng sợ; mỗi service tự lo TLS, retry, metrics thì đổi chính sách bảo mật phải deploy lại mọi service.
-
-Trước khi tách (kể cả tách service), chạy lại Seven-So-What cho thiết kế mới và đưa hệ quả vào mẫu số ideality.
-
-| Nguyên lý | Ví dụ đời thường | Ví dụ phần mềm |
-| --- | --- | --- |
-| **Tách theo thời gian** | Ô gấp lại khi không dùng, mở ra khi mưa | Startup ưu tiên agility và chi phí trước, độ tin cậy và bảo mật sau, theo từng giai đoạn; feature flag; batch ban đêm, realtime ban ngày |
-| **Tách theo không gian** | Dụng cụ đa năng: một đầu là dao, đầu kia là búa | **Sidecar**: TLS, retry, metrics chạy ở process bên cạnh app; tách dữ liệu nóng (cache) và lạnh (archive) |
-| **Tách giữa phần và toàn thể** | Xích xe đạp: từng mắt cứng, cả dây mềm | **Functional core, imperative shell**: lõi thuần tuý, bất biến, dễ test; vỏ mỏng lo I/O và trạng thái |
-| (Mở rộng) **Tách theo điều kiện** | Kính đổi màu theo ánh sáng | **CQRS**: model ghi chuẩn hoá, model đọc denormalize; mỗi bên tối ưu riêng |
-
-:::tradeoff[CQRS: tách model đọc và ghi để giải trade-off]{level=senior}
-Một model phục vụ cả ghi (cần chuẩn hoá, ràng buộc, transaction ngắn) lẫn đọc (cần join sẵn, nhiều index, full-text search) thì mọi tối ưu cho bên này làm hại bên kia. CQRS (Command Query Responsibility Segregation) tách thành model ghi và một hoặc nhiều model đọc, cập nhật từ event hoặc CDC.
-
-- **Lợi:** mỗi bên tối ưu và scale riêng.
-- **Giá:** dữ liệu đọc lệch một khoảng (eventual consistency), thêm pipeline đồng bộ phải giám sát, người dùng có thể không thấy ngay thay đổi của chính mình (cần read-your-writes cho một số màn hình).
-
-Chỉ đáng làm khi tải đọc và ghi khác nhau rõ rệt, hoặc truy vấn đọc quá khác cấu trúc ghi. Với CRUD thông thường, một model và vài index là đủ.
-:::
-
-:::tradeoff[Sidecar hay thư viện chạy trong process]{level=senior}
-Cross-cutting concern (mTLS, retry, rate limit, metrics) có thể đặt trong thư viện của app hoặc trong sidecar (service mesh như Istio/Linkerd, hoặc agent cạnh app).
-
-- **Thư viện** (Resilience4j, Micrometer): không thêm hop mạng, debug dễ. Nhưng mỗi ngôn ngữ một bản, đổi chính sách phải deploy lại mọi service.
-- **Sidecar**: tách theo không gian, độc lập ngôn ngữ, đội platform đổi chính sách không đụng code app. Đổi lại thêm độ trễ mỗi hop (thường cỡ mili giây hoặc thấp hơn), thêm tài nguyên mỗi pod, thêm một tầng phải hiểu khi debug.
-
-Ít service, một ngôn ngữ: thư viện thường đủ. Hàng chục service, nhiều ngôn ngữ, yêu cầu bảo mật đồng nhất: sidecar đáng giá.
-:::
-::::
-
-### 3.1 Functional core, imperative shell bằng Java
-
-Lõi tính toán thuần tuý (không I/O) test bằng unit test mili giây; vỏ mỏng lo DB, transaction, giờ hệ thống chỉ cần vài integration test. Ví dụ tính tiền booking:
+## 3. Trong Java
 
 ```java
-// Functional core: thuần tuý, không I/O, không đọc giờ hệ thống
+// Functional core: thuần tuý, không I/O, không đọc giờ hệ thống: test bằng JUnit trong mili giây
 record Quote(long nights, long subtotal, long discount, long total) {}
-
 final class Pricing {
     static Quote quote(List<Long> nightlyPrices) {
         long subtotal = nightlyPrices.stream().mapToLong(Long::longValue).sum();
@@ -312,87 +167,77 @@ final class Pricing {
     }
 }
 
-// Imperative shell: lo I/O, transaction, giờ hệ thống
-@Service
-@RequiredArgsConstructor
-class BookingService {
-    private final AvailabilityRepository availability;
-    private final BookingRepository bookings;
-    private final Clock clock;
-
-    @Transactional
-    public Booking book(BookingRequest req) {
-        List<Long> prices = availability.lockNightlyPrices(req.homestayId(), req.checkin(), req.checkout());
-        Quote quote = Pricing.quote(prices);              // gọi lõi
-        return bookings.save(Booking.from(req, quote, clock.instant()));
-    }
+// Imperative shell: mỏng, lo DB, transaction, giờ hệ thống; chỉ cần vài integration test
+@Transactional
+public Booking book(BookingRequest req) {
+    List<Long> prices = availability.lockNightlyPrices(req.homestayId(), req.checkin(), req.checkout());
+    Quote quote = Pricing.quote(prices);
+    return bookings.save(Booking.from(req, quote, clock.instant()));
 }
 ```
 
-Field phải `final`: với `@RequiredArgsConstructor`, field không `final` không vào constructor và không bao giờ được inject.
+Logic giảm giá không cần dựng DB để test.
 
-::::deep[Vì sao tách lõi]
-Bản trộn đọc giờ, gọi repository và tính toán trong một method thì test giảm giá phải dựng cả DB. `Pricing.quote` test bằng vài dòng JUnit, không cần Spring: trade-off "test nhanh vs test sát thực tế" được giải một phần. Lõi: input vào, output ra.
+::::deep[Ví dụ chấm điểm và cách nói ra nhược điểm]
+Trang danh sách đơn hàng chậm, điểm 1–5:
+
+| Phương án | Benefit | Resource | Harm | Nhận xét |
+| --- | --- | --- | --- | --- |
+| Index phù hợp + keyset pagination | 4 | 1 | 1 | ideality cao nhất nếu query plan xác nhận |
+| Cache Redis trang đầu | 3 | 2 | 3 | dữ liệu cũ, thêm hệ thống, invalidate khó |
+| Read replica | 3 | 3 | 2 | replication lag, chi phí máy |
+| Chuyển sang Elasticsearch | 5 | 5 | 4 | đồng bộ dữ liệu, thêm cả một stack |
+
+- Con số chỉ buộc mọi người nói ra giả định; giá trị thật là cuộc thảo luận vì sao harm của Redis là 3 chứ không phải 1. Liệt kê harm bằng cách hỏi "làm vậy thì sao?" vài lần cho mỗi phương án.
+- Mẫu câu: "Em chọn X vì ưu tiên A và B; đổi lại mình chấp nhận C; nếu tải vượt N thì chuyển sang Y." Ghi thứ tự ưu tiên, điểm đã chọn và điều kiện xem lại vào ADR.
+- Rich Hickey: lập trình viên biết lợi ích của mọi thứ và trade-off của chẳng thứ gì.
 ::::
 
-## 4. Áp dụng vào phỏng vấn system design
+## 4. Làm việc với AI
 
-**Ý chính:** làm rõ, phân rã, đưa phương án đơn giản nhất, rồi với mỗi quyết định nói rõ đổi gì lấy gì.
+**Giao cho AI:** liệt kê phương án, sinh bảng chấm điểm nháp, hỏi "làm vậy thì sao?" cho từng phương án.
 
-| Bước | Làm gì |
-| --- | --- |
-| 1. Làm rõ (5–10 phút, [phần 1](/posts/giai-quyet-van-de-va-trade-off)) | Ai dùng, quy mô (QPS, dữ liệu), chiều quan trọng nhất |
-| 2. Phân rã | Luồng chính, phần khó nhất (ghi đồng thời, hot spot) |
-| 3. Phương án đơn giản nhất | Rồi tiến hoá theo nút thắt |
-| 4. Mỗi quyết định | Chọn gì, mất gì, khi nào đổi |
-| 5. Kết | Rủi ro còn lại, cần đo gì |
+**Tự kiểm bảng AI đưa:**
 
-Soi mỗi quyết định bằng năm câu: **order** (cần thứ tự không), **duplication** (chạy hai lần thì sao), **relationship** (ai sở hữu dữ liệu), **direction** (ai phụ thuộc ai), **consistency** (sync hay async, lệch bao lâu).
+- [ ] Thứ tự ưu tiên đã chốt với stakeholder trước khi chấm.
+- [ ] Mỗi phương án có cột tài nguyên và tác hại, không chỉ lợi ích.
+- [ ] Phương án được chọn có nhược điểm ghi rõ và điều kiện xem lại.
 
-::::deep[Bài liên quan cho phỏng vấn]
-- Quy trình bốn bước và cách biến yêu cầu thành con số (DAU, QPS, p99): [Phỏng vấn system design: quy trình và yêu cầu](/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
-- Trade-off nền như CAP, PACELC, p99 và MTTR: [Nguyên tắc thiết kế: CAP, scalability, performance, availability](/posts/nguyen-tac-scalability-performance-availability).
-- Bước 1 hỏi cả để làm gì, tăng trưởng, chiều nào (độ trễ, consistency, chi phí); nói to các giả định. Bước 2: phần khó thường là ghi đồng thời, consistency, hot spot. Bước 3: phương án chạy được. Bước 4: so hai phương án. Bước 5: cái gì còn yếu, đo gì để kiểm chứng.
-- Mỗi lần chuyển phần, nói kết luận trước (top-down).
-::::
-
-## Bài tập
+## 5. Bài tập
 
 ### Bài 1: Chấm điểm ideality
 
-*Đề:* Service đặt phòng cần gửi event sang service thông báo. Ba phương án: (a) gọi HTTP đồng bộ trong transaction, (b) publish Kafka sau khi commit, (c) outbox table + relay. Chấm benefit / resource / harm và chọn.
+Service đặt phòng cần gửi event sang service thông báo. AI đưa ba phương án: (a) gọi HTTP đồng bộ trong transaction, (b) publish Kafka sau commit, (c) outbox table + relay, và kết luận "(b) tốt nhất vì đơn giản và không có nhược điểm". Chấm và chọn.
 
-::::deep[Lời giải Bài 1: HTTP, Kafka hay outbox]
+::::deep[Lời giải Bài 1]
 | Phương án | Benefit | Resource | Harm | Lý do |
 | --- | --- | --- | --- | --- |
-| (a) HTTP đồng bộ | 2 | 1 | 5 | Service thông báo chậm hoặc chết làm hỏng đặt phòng; gửi rồi mà rollback thì thông báo sai |
-| (b) Kafka sau commit | 4 | 3 | 3 | Crash giữa commit và publish thì mất event |
-| (c) Outbox + relay | 5 | 3 | 1 | Event ghi cùng transaction; relay gửi lại được; cần consumer idempotent và bảng outbox phải dọn |
+| (a) HTTP đồng bộ | 2 | 1 | 5 | thông báo chậm hoặc chết làm hỏng đặt phòng; gửi rồi mà rollback là thông báo sai |
+| (b) Kafka sau commit | 4 | 3 | 3 | crash giữa commit và publish là mất event |
+| (c) Outbox + relay | 5 | 3 | 1 | event ghi cùng transaction; cần consumer idempotent và dọn bảng outbox |
 
-Chọn (c) nếu thông báo quan trọng (xác nhận thanh toán); (b) chấp nhận được cho thông báo "nice to have". Soi thêm bằng checklist: Duplication (relay có thể gửi trùng, consumer phải dedupe), Order (dùng `booking_id` làm key nếu cần thứ tự theo booking).
+Chọn (c) nếu thông báo quan trọng (xác nhận thanh toán); (b) chấp nhận được cho thông báo "nice to have". "Không có nhược điểm" là dấu hiệu chưa phân tích.
 ::::
 
 ### Bài 2: Áp dụng nguyên lý tách
 
-*Đề:* Trang chi tiết sản phẩm cần (1) đọc cực nhanh, chịu 20.000 QPS, và (2) tồn kho chính xác khi đặt hàng. Một model, một bảng thì hai yêu cầu kéo về hai phía. Dùng nguyên lý tách để giải.
+Trang chi tiết sản phẩm cần (1) đọc cực nhanh, 20.000 QPS, và (2) tồn kho chính xác khi đặt hàng. Một model, một bảng thì hai yêu cầu kéo về hai phía. Giải thế nào?
 
-::::deep[Lời giải Bài 2: tách phần hiển thị và phần đặt hàng]
-Tách giữa phần và toàn thể / theo điều kiện:
-
-- Phần "hiển thị" (tên, mô tả, ảnh, tồn kho gần đúng) phục vụ từ cache hoặc model đọc, cho phép lệch vài giây.
-- Phần "đặt hàng" kiểm tra tồn kho trên DB chính bằng conditional update: `UPDATE stock SET qty = qty - 1 WHERE sku = ? AND qty > 0`.
-
-Người dùng hiếm khi thấy "còn hàng" rồi đặt thất bại, nên đổi cả perception: hiển thị "sắp hết" khi tồn kho thấp và thông báo rõ khi đặt thất bại. Trade-off đọc nhanh vs chính xác được giải bằng cách không bắt một chỗ làm cả hai.
+::::deep[Lời giải Bài 2]
+- Tách theo điều kiện: phần **hiển thị** (tên, ảnh, tồn kho gần đúng) phục vụ từ cache hoặc model đọc, cho phép lệch vài giây.
+- Phần **đặt hàng** kiểm tồn kho trên DB chính bằng conditional update: `UPDATE stock SET qty = qty - 1 WHERE sku = ? AND qty > 0`.
+- Đổi cả cách hiển thị: "sắp hết" khi tồn kho thấp, thông báo rõ khi đặt thất bại. Đọc nhanh và chính xác được giải bằng cách không bắt một chỗ làm cả hai.
 ::::
 
-## Ghi nhớ
+## Tóm tắt
 
-- [ ] Chốt top 3 chiều và thứ tự trước khi chấm.
-- [ ] Nói lựa chọn theo thuộc tính nó ưu tiên.
-- [ ] Ideality: nhìn cả mẫu số tài nguyên và tác hại.
-- [ ] Sweet spot (TTL) hay giải trade-off (CDC).
-- [ ] Bốn nguyên lý tách, và trade-off mới chúng sinh ra.
-- [ ] Mặc định boring technology; luôn nói ra nhược điểm.
+- Chốt top 3 chiều và thứ tự trước khi chấm.
+- Ideality nhìn cả tài nguyên và tác hại; phương án gần như không tốn gì thường thắng.
+- Sweet spot nhanh và rẻ; giải trade-off tốt hơn nhưng thêm thành phần.
+- Tách coupling (thời gian, không gian, phần–toàn thể, CQRS) sinh trade-off mới.
+- Mặc định boring technology; luôn nói ra nhược điểm.
+
+Đọc lại: [Phần 1: Giải quyết vấn đề](/posts/giai-quyet-van-de-va-trade-off).
 
 ## Từ vựng tiếng Anh
 

@@ -378,8 +378,6 @@ LRU hợp khi thứ vừa đọc dễ được đọc tiếp; LFU hợp thứ n�
 
 ## Bài tập
 
-Bài tập local cache (sân bay với Caffeine) nằm ở [bài 3](/posts/redis-distributed-lock-review#bài-tập), kèm phần review lời giải mẫu.
-
 ### Bài 1: trang sản phẩm flash sale
 
 Đề: 20h tối nay mở bán 50 sản phẩm, dự kiến 30.000 req/s vào trang chi tiết của chúng, DB chịu tối đa 2.000 query/s. Thiết kế cache để DB không sập.
