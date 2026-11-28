@@ -14,15 +14,22 @@ tags: [batch-delete, soft-delete, data-archiving, partitioning, dead-mans-switch
 Hệ thống **xoá mềm** (soft delete: đổi `status` thành `INACTIVE` thay vì xoá dòng) làm bảng phình mãi, index to ra, query và backup chậm dần. Bài này viết cron job **backup rồi xoá cứng** dòng `INACTIVE` quá X tháng mà không làm hại database production. Lên lịch (biểu thức cron, `@Scheduled`, ShedLock, idempotency) đã có ở [phần 1](/posts/cron-job).
 
 :::summary
-- Không xoá hàng triệu dòng bằng một câu `DELETE`: transaction dài, lock lâu, WAL/binlog dồn, replica trễ.
-- Xoá theo batch 500–5000 dòng, mỗi batch một transaction ngắn, nghỉ ngắn giữa các batch.
-- Archive và xoá trong **cùng transaction**: không dòng nào bị xoá mà chưa backup.
-- Cần index cho điều kiện lọc, ví dụ `(status, updated_at)`; thiếu thì mỗi batch là full scan.
-- Xoá theo batch hợp mọi bảng nhưng tốn WAL, lock; `DROP PARTITION` gần như tức thì nếu bảng partition theo thời gian.
-- Bẫy số 1: job **không chạy** thì không có log lỗi; cần dead man's switch, alert khi quá 25 giờ chưa thành công.
-- Job "mỗi năm một lần" lỡ là chờ 12 tháng; chạy hàng đêm với điều kiện theo dữ liệu thì tự bù.
+```mermaid
+flowchart TD
+  S["Job bắt đầu, giành lock"] --> Q["Lấy tối đa N id thoả điều kiện"]
+  Q --> E{"Còn dòng nào?"}
+  E -- "không" --> D["Ghi log, metric, nhả lock"]
+  E -- "có" --> T["Một transaction: archive + xoá"]
+  T --> P["Nghỉ ngắn"] --> Q
+```
 
-**Hình dung:** dọn kho bằng từng xe nhỏ, mỗi chuyến ghi sổ xong mới đi chuyến sau, thay vì chặn cổng kho cả ngày cho một chuyến khổng lồ.
+- Không xoá hàng triệu dòng bằng một câu `DELETE`: transaction dài, lock lâu, WAL/binlog dồn, **replica trễ**.
+- **Xoá theo batch** 500–5000 dòng, mỗi batch một transaction ngắn, nghỉ ngắn giữa các batch.
+- **Archive và xoá trong cùng transaction**: không dòng nào bị xoá mà chưa backup.
+- Bảng partition theo thời gian thì `DROP PARTITION` gần như tức thì.
+- Job **không chạy** thì không có log lỗi: cần **dead man's switch**, alert khi quá 25 giờ chưa thành công.
+
+**Đọc tiếp nếu:** bạn sắp viết job dọn dữ liệu cũ.
 :::
 
 ::::sheet
@@ -94,307 +101,120 @@ Bảng partition theo thời gian thì dọn dữ liệu là **`DROP PARTITION`*
 - Archive dữ liệu cá nhân mà người dùng đã yêu cầu xoá hẳn.
 ::::
 
-## 1. Xoá dữ liệu cũ an toàn
+## 1. Vấn đề
 
-**Ý chính:** xoá từng batch nhỏ, archive trong cùng transaction; job phải dừng giữa chừng được, chạy lại được và báo động được khi không chạy.
+Job đêm chạy `DELETE FROM orders WHERE status = 'INACTIVE' AND updated_at < now() - interval '6 months'` trên bảng 40 triệu dòng. Câu lệnh chạy 50 phút, **replica trễ 35 phút**, khách đọc đơn cũ trên trang lịch sử; tới phút 50 thì lỗi hết đĩa WAL và rollback toàn bộ.
 
-Job chỉ nhanh nếu bảng có sẵn `status`, `updated_at` và index trên chúng từ lúc thiết kế. Xoá mềm là một trạng thái trong vòng đời entity; bộ cột kỹ thuật cho mọi bảng entity có ở [Quy trình data modeling và table template](/posts/quy-trinh-data-modeling-va-table-template).
+## 2. Ý chính
 
-### Đừng xoá một phát hết
+Dọn kho bằng từng xe nhỏ, mỗi chuyến ghi sổ xong mới đi chuyến sau, thay vì chặn cổng kho cả ngày cho một chuyến khổng lồ.
 
-**Ý chính:** một câu `DELETE` lớn là một transaction lớn, và cả database trả giá cho nó.
+| Một câu `DELETE` lớn | Hậu quả |
+| --- | --- |
+| Transaction rất dài | lock các dòng, chặn giao dịch khác |
+| WAL/binlog dồn | replica trễ, có thể đầy đĩa |
+| Rác phiên bản | PostgreSQL để lại hàng triệu dead tuple; InnoDB phình undo log |
 
-```sql
--- Nguy hiểm trên bảng lớn
-DELETE FROM orders WHERE status = 'INACTIVE' AND updated_at < now() - interval '6 months';
+### 2.1 Batch hay partition, archive ở đâu?
+
+| Cách | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| Xoá theo batch | mọi bảng, dữ liệu nghiệp vụ | bảng log khổng lồ đã partition |
+| `DETACH`/`DROP PARTITION` | log, event, lịch sử partition theo thời gian | `INACTIVE` không gắn với thời điểm tạo |
+| Bảng archive cùng DB | cần atomic với lệnh xoá, khôi phục bằng SQL | dung lượng DB chính đã căng |
+
+Trên PostgreSQL, bỏ dữ liệu một tháng (~65.000 dòng): `DELETE` 316 ms, sinh WAL và dead tuple; `DETACH PARTITION` 2 ms.
+
+### 2.2 Những gì phải có
+
+- **Index** cho điều kiện lọc: `(status, updated_at)` hoặc partial index `WHERE status = 'INACTIVE'`; thiếu là mỗi batch full scan.
+- **Khoá ngoại**: xoá bảng con trước; cẩn thận `ON DELETE CASCADE` kéo hàng chục nghìn dòng con vào một transaction.
+- **Giới hạn thời gian**: dừng sau X phút, lần sau làm tiếp; xoá theo điều kiện nên tiếp ở đâu cũng đúng.
+
+## 3. Trong Java
+
+PostgreSQL archive và xoá trong **một câu** bằng data-modifying CTE; Java lặp tới khi hết.
+
+```java
+String sql = """
+    WITH batch AS (
+        SELECT id FROM products
+        WHERE status = 'INACTIVE' AND updated_at < ?
+        ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED),
+    moved AS (
+        INSERT INTO products_archive SELECT p.* FROM products p JOIN batch b ON b.id = p.id)
+    DELETE FROM products p USING batch b WHERE p.id = b.id""";
+
+Instant deadline = clock.instant().plus(props.maxDuration());
+int deleted;
+do {
+    deleted = tx.execute(s -> jdbc.update(sql, cutoff, props.batchSize()));  // một batch, một transaction
+    total += deleted;
+    Thread.sleep(100);                                                        // cho replica thở
+} while (deleted > 0 && clock.instant().isBefore(deadline));
+log.info("purged {} rows from products", total);
 ```
 
-:::pitfall[Một câu `DELETE` xoá hàng triệu dòng làm hại cả database]{level=mid}
-| Hậu quả | Chi tiết |
-| --- | --- |
-| **Transaction rất dài** | Lock các dòng, chặn giao dịch khác đụng tới chúng |
-| **WAL/binlog** dồn | **Replica bị trễ** (replication lag), có thể đầy đĩa |
-| Rác phiên bản | PostgreSQL để lại hàng triệu dead tuple chờ `VACUUM`; InnoDB phình undo log |
-| Lỗi giữa chừng | Rollback toàn bộ, mất trắng thời gian |
-:::
+MySQL: `DELETE ... ORDER BY id LIMIT 1000` chạy trực tiếp.
 
-::::deep[WAL, dead tuple và cách tìm transaction quá lớn]
-- WAL/binlog là nhật ký thay đổi mà DB ghi ra để khôi phục và gửi cho replica. Dead tuple là bản dòng đã chết.
-- Cách tìm một transaction "quá lớn" đang chạy trên production (`innodb_trx.trx_rows_modified`, `pg_stat_activity`) và ba loại transaction gây hại còn lại (chạy lâu, treo giữa chừng, bị bỏ rơi) có ở [Transaction gây hại](/posts/transaction-gay-hai-va-cach-tim).
+::::deep[Cách tìm transaction quá lớn đang chạy]
+- MySQL: `information_schema.innodb_trx` có `trx_rows_modified`, `trx_rows_locked`.
+- PostgreSQL: `pg_stat_activity` cho tuổi transaction; `pg_stat_user_tables.n_dead_tup` cho số dead tuple chờ `VACUUM`.
+- Độ trễ replica: `pg_stat_replication.replay_lag` hoặc `SHOW REPLICA STATUS` (`Seconds_Behind_Source`). Job nên đọc số này và giãn thời gian nghỉ khi trễ tăng.
 ::::
 
-### Xoá theo batch, mỗi batch một transaction
+## 4. Làm việc với AI
 
-**Ý chính:** lặp "lấy N id, archive, xoá, commit, nghỉ" tới khi hết dòng thoả điều kiện.
+**Giao cho AI:** vòng lặp batch, migration thêm index và bảng archive, test với dữ liệu lớn.
 
-```mermaid
-flowchart TD
-  S[Job bắt đầu, giành lock] --> Q[Lấy tối đa N id thoả điều kiện]
-  Q --> E{Còn dòng nào?}
-  E -- không --> D[Ghi log, metric, nhả lock]
-  E -- có --> A[Copy sang bảng archive]
-  A --> X[Xoá N dòng đó]
-  X --> C[Commit transaction của batch]
-  C --> P[Nghỉ ngắn để DB thở]
-  P --> Q
-```
+**Tự kiểm trong code AI viết:**
 
-PostgreSQL backup và xoá trong **một câu lệnh** bằng data-modifying CTE (mệnh đề `WITH` chứa cả `INSERT`/`DELETE`):
+- [ ] Không có một câu `DELETE` cho toàn bộ dữ liệu cũ.
+- [ ] Archive và xoá cùng transaction (hoặc xác nhận file và số dòng trước khi xoá).
+- [ ] Có index khớp điều kiện lọc.
+- [ ] Có giới hạn tổng thời gian chạy và metric lần thành công gần nhất.
 
-```sql
-WITH batch AS (
-    SELECT id
-    FROM products
-    WHERE status = 'INACTIVE' AND updated_at < :cutoff
-    ORDER BY id
-    LIMIT :batchSize
-    FOR UPDATE SKIP LOCKED
-),
-archived AS (
-    INSERT INTO products_archive              -- cùng các cột như products + cột archived_at ở cuối
-    SELECT p.*, now()
-    FROM products p
-    JOIN batch b ON b.id = p.id
-    RETURNING id
-)
-DELETE FROM products p
-USING archived a
-WHERE p.id = a.id;
-```
+## 5. Bài tập
 
-| Điểm cần nghĩ | Cách làm |
-| --- | --- |
-| **Index** | `(status, updated_at)` hoặc partial index `WHERE status = 'INACTIVE'`; thiếu thì mỗi batch là full scan |
-| **Kích thước batch** | 500-5000 dòng; giữ mỗi batch dưới một vài giây |
-| **Khoá ngoại** | Xoá bảng con trước (`order_items` trước `orders`); cẩn thận `ON DELETE CASCADE` |
-| **Thời gian** | Giờ thấp điểm, dừng sau X phút, lần sau làm tiếp |
+### Bài 1: Job ngày 1 tháng 6
 
-::::deep[MySQL, khoá ngoại và giới hạn thời gian]
-- MySQL hỗ trợ `DELETE ... ORDER BY id LIMIT 1000` trực tiếp trên một bảng, nên có thể `INSERT INTO ... SELECT ... LIMIT` rồi `DELETE` theo cùng danh sách id trong một transaction.
-- Partial index là index chỉ chứa các dòng thoả điều kiện.
-- Kích thước batch tuỳ độ rộng dòng; đo thời gian mỗi batch.
-- Khoá ngoại: hoặc chỉ xoá cha khi mọi con cũng đủ điều kiện. `ON DELETE CASCADE` trên bảng lớn: một dòng cha có thể kéo hàng chục nghìn dòng con vào cùng transaction.
-- Giới hạn tổng thời gian chạy được vì xoá theo điều kiện nên tiếp tục ở đâu cũng đúng.
-::::
+Đề: viết job chạy **00:00:00 ngày 1 tháng 6 hàng năm** để xoá các bản ghi `INACTIVE` trong các bảng của hệ thống. Viết biểu thức cron, cấu hình, và nói bạn sẽ đề xuất gì với người đưa yêu cầu.
 
-### Backup trước khi xoá
-
-**Ý chính:** xoá cứng không đảo ngược được; bảng archive cùng DB là cách duy nhất atomic với lệnh xoá.
-
-:::tradeoff[Backup trước khi xoá cứng: bảng archive, object storage hay backup của DB]{level=mid}
-| Cách | Ưu | Nhược |
-| --- | --- | --- |
-| Bảng archive trong cùng DB (archive và xoá trong cùng transaction) | Atomic với lệnh xoá, dễ khôi phục bằng SQL | Vẫn tốn dung lượng DB chính |
-| Export ra object storage (S3, GCS) dạng Parquet/CSV/JSON trước rồi mới xoá | Rẻ, tách khỏi DB chính | Không atomic: phải xác nhận file ghi xong và số dòng khớp rồi mới xoá |
-| Dựa vào backup/PITR của DB (khôi phục về một thời điểm) | Không cần code | Khôi phục vài dòng từ backup toàn bộ rất cực |
-:::
-
-Archive cũng là dữ liệu: cần **thời hạn lưu trữ** (retention) và tuân theo quy định về dữ liệu cá nhân; dữ liệu cá nhân người dùng đã yêu cầu xoá thì có khi phải xoá hẳn, không được archive.
-
-### Giải pháp thay thế ở quy mô lớn: partition
-
-**Ý chính:** bảng partition theo thời gian thì dọn dữ liệu cũ là vứt nguyên một ngăn tủ thay vì nhặt từng tờ giấy.
-
-:::tradeoff[Dọn dữ liệu cũ: DROP PARTITION hay xoá theo batch]{level=senior}
-| Cách | Chi phí | Hợp khi |
-| --- | --- | --- |
-| Xoá theo batch | Tốn WAL, lock, dead tuple | Mọi bảng, dữ liệu nghiệp vụ |
-| `DETACH`/`DROP PARTITION` (`PARTITION BY RANGE (created_at)`) | Gần như tức thì, không dead tuple | Log, event, lịch sử |
-
-Ít hợp với dữ liệu nghiệp vụ mà trạng thái `INACTIVE` không gắn với thời điểm tạo.
-:::
-
-::::deep[Số đo DELETE so với DETACH PARTITION và cái giá của partition]
-Con số đo thật nằm ở mục partition của bài [JOIN chạy thế nào và khi nào partition bảng](/posts/join-algorithm-va-partition). Trên PostgreSQL, bỏ dữ liệu một tháng (khoảng 65.000 dòng):
-
-| Cách | Thời gian | Tác dụng phụ |
-| --- | --- | --- |
-| `DELETE` | 316 ms | sinh WAL và dead tuple |
-| `DETACH PARTITION` | 2 ms | không |
-
-Bài đó cũng chỉ ra cái giá của partition: khoá chính và unique phải chứa partition key, và truy vấn không lọc theo partition key phải đọc mọi partition.
-
-Ví dụ partition theo tháng. Xoá theo batch nghĩa là mỗi batch một transaction ngắn.
-::::
-
-### Quan sát được
-
-**Ý chính:** job **không chạy** thì chẳng có gì để log, nên phải alert theo "lần thành công gần nhất".
-
-| Loại | Nội dung |
-| --- | --- |
-| Log | Bắt đầu, kết thúc, số dòng đã archive/xoá, thời gian chạy |
-| Metric | `job_last_success_timestamp`, `rows_deleted_total`, thời gian chạy |
-| Alert | "Không chạy thành công trong 25 giờ" (**dead man's switch**: báo động khi tín hiệu "tôi còn sống" ngừng tới) |
-
-## Bài tập
-
-### Đề
-
-Đề: hoàn thiện pet project; viết một job chạy vào **00:00:00 ngày 1 tháng 6 hàng năm** để xoá các bản ghi ở trạng thái `INACTIVE` trong các bảng của hệ thống.
-
-### Lời giải
-
-Lời giải dùng `@Scheduled`, ShedLock (`@SchedulerLock`) và `Clock` như đã giải thích ở [phần 1](/posts/cron-job).
-
-Biểu thức cron cho Spring: `0 0 0 1 6 *` (giây phút giờ ngày tháng thứ), với `zone = "Asia/Ho_Chi_Minh"`. Mình đã kiểm tra: các lần chạy kế tiếp là 01/06/2026, 01/06/2027, 01/06/2028...
-
-Các lựa chọn chính:
-
-- **`lockAtMostFor` (3h) dài hơn `max-duration` (2h)** để lock không hết hạn khi job còn chạy.
-- **Xoá theo điều kiện + batch**: chạy lại bao nhiêu lần cũng an toàn (idempotent), dừng giữa chừng không sao.
-- **Archive và xoá trong cùng transaction**: không bao giờ có dòng bị xoá mà chưa được backup.
-
-::::deep[Lời giải: code đầy đủ (cấu hình, PurgeTarget, service, job) và test gợi ý]
-Cấu hình để dễ đổi lịch mà không phải build lại:
+::::deep[Lời giải Bài 1]
+Cron Spring: `0 0 0 1 6 *` với `zone = "Asia/Ho_Chi_Minh"`; các lần chạy kế tiếp là 01/06/2026, 01/06/2027...
 
 ```yaml
 jobs:
   purge-inactive:
     cron: "0 0 0 1 6 *"
     zone: "Asia/Ho_Chi_Minh"
-    retention: P6M          # chỉ xoá dòng INACTIVE quá 6 tháng
+    retention: P6M
     batch-size: 1000
     max-duration: PT2H
 ```
 
-```java
-@ConfigurationProperties("jobs.purge-inactive")
-public record PurgeProperties(String cron, String zone, Period retention,
-                              int batchSize, Duration maxDuration) {}
-```
-
-Mỗi bảng được mô tả bằng một `PurgeTarget`; thứ tự trong danh sách là thứ tự xoá (con trước cha):
-
-```java
-public record PurgeTarget(String table, String archiveTable) {}
-
-@Configuration
-@EnableConfigurationProperties(PurgeProperties.class)
-class PurgeTargets {
-    @Bean
-    List<PurgeTarget> purgeTargets() {
-        return List.of(
-                new PurgeTarget("order_items", "order_items_archive"),
-                new PurgeTarget("orders", "orders_archive"),
-                new PurgeTarget("products", "products_archive"),
-                new PurgeTarget("categories", "categories_archive"));
-    }
-}
-```
-
-Service làm việc thật, mỗi batch một transaction:
-
-```java
-@Service
-@Slf4j
-public class InactivePurgeService {
-
-    private final JdbcTemplate jdbc;
-    private final TransactionTemplate tx;
-    private final List<PurgeTarget> targets;
-    private final PurgeProperties props;
-    private final Clock clock;
-
-    public InactivePurgeService(JdbcTemplate jdbc, PlatformTransactionManager txManager,
-                                List<PurgeTarget> targets, PurgeProperties props, Clock clock) {
-        this.jdbc = jdbc;
-        this.tx = new TransactionTemplate(txManager);
-        this.targets = targets;
-        this.props = props;
-        this.clock = clock;
-    }
-
-    public void purgeAll() {
-        Instant deadline = clock.instant().plus(props.maxDuration());
-        OffsetDateTime cutoff = OffsetDateTime.now(clock).minus(props.retention());
-
-        for (PurgeTarget target : targets) {
-            long total = 0;
-            int deleted;
-            do {
-                if (clock.instant().isAfter(deadline)) {
-                    log.warn("Purge stopped at {} (time budget used up), {} rows so far", target.table(), total);
-                    return;                                   // lần sau làm tiếp, vì xoá theo điều kiện
-                }
-                deleted = tx.execute(status -> purgeBatch(target, cutoff));
-                total += deleted;
-            } while (deleted == props.batchSize());
-            log.info("Purged {} rows from {}", total, target.table());
-        }
-    }
-
-    private int purgeBatch(PurgeTarget t, OffsetDateTime cutoff) {
-        // Tên bảng lấy từ cấu hình nội bộ (không phải input người dùng) nên ghép chuỗi được
-        String sql = """
-                WITH batch AS (
-                    SELECT id FROM %1$s
-                    WHERE status = 'INACTIVE' AND updated_at < ?
-                    ORDER BY id
-                    LIMIT ?
-                    FOR UPDATE SKIP LOCKED
-                ),
-                archived AS (
-                    INSERT INTO %2$s
-                    SELECT src.*, now() FROM %1$s src JOIN batch b ON b.id = src.id
-                    RETURNING id
-                )
-                DELETE FROM %1$s src USING archived a WHERE src.id = a.id
-                """.formatted(t.table(), t.archiveTable());
-        return jdbc.update(sql, cutoff, props.batchSize());
-    }
-}
-```
-
-Job chỉ làm nhiệm vụ lên lịch và giành lock:
-
-```java
-@Component
-@Slf4j
-class InactivePurgeJob {
-    private final InactivePurgeService service;
-
-    InactivePurgeJob(InactivePurgeService service) {
-        this.service = service;
-    }
-
-    @Scheduled(cron = "${jobs.purge-inactive.cron}", zone = "${jobs.purge-inactive.zone}")
-    @SchedulerLock(name = "purge-inactive", lockAtMostFor = "PT3H", lockAtLeastFor = "PT1M")
-    void run() {
-        long start = System.nanoTime();
-        log.info("purge-inactive started");
-        try {
-            service.purgeAll();
-            log.info("purge-inactive finished in {} ms", (System.nanoTime() - start) / 1_000_000);
-        } catch (RuntimeException e) {
-            log.error("purge-inactive failed", e);   // + metric/alert
-            throw e;
-        }
-    }
-}
-```
-
-Test gợi ý:
-
-- Dùng Testcontainers PostgreSQL; chèn dòng `ACTIVE`, `INACTIVE` mới, `INACTIVE` cũ; inject `Clock` cố định.
-- Chạy `purgeAll()` với `batchSize = 2`; kiểm tra chỉ dòng `INACTIVE` cũ biến mất khỏi bảng chính và có mặt trong bảng archive.
-- Chạy lần hai, kiểm tra không có gì thay đổi.
+- `@SchedulerLock(lockAtMostFor = "PT3H")` dài hơn `max-duration` để lock không hết hạn khi job còn chạy.
+- Danh sách bảng theo thứ tự con trước cha; mỗi bảng chạy vòng lặp ở mục 3.
+- **Đề xuất**: `@Scheduled` không chạy bù, nên nếu đêm 31/5 app đang deploy thì phải chờ 12 tháng. Chạy **hàng đêm** (`0 0 2 * * *`) với cùng điều kiện "INACTIVE quá 6 tháng": mỗi lần xoá ít, tải đều, lỡ một đêm thì đêm sau bù. Nếu nghiệp vụ thật sự cần ngày 1/6, hỏi vì sao (quy định gì?).
 ::::
 
-:::tradeoff[Job chạy mỗi năm một lần hay chạy hàng đêm với điều kiện dựa trên dữ liệu]{level=mid}
-**Cảnh báo về thiết kế "mỗi năm một lần"** (ví dụ job xoá dữ liệu `INACTIVE` lúc 00:00 ngày 1/6): `@Scheduled` không chạy bù, nên nếu đêm 31/5 app đang deploy, phải chờ thêm 12 tháng.
+### Bài 2: Job im lặng
 
-Mình đề xuất chạy **hàng đêm** (`0 0 2 * * *`) với cùng điều kiện "INACTIVE quá 6 tháng": mỗi lần xoá ít, tải đều, lỡ một đêm thì đêm sau bù. Nếu nghiệp vụ thật sự yêu cầu ngày 1/6, đó là câu hỏi cần làm rõ với người đưa yêu cầu (vì sao lại là 1/6? có quy định gì?).
-:::
+Dashboard dung lượng DB tăng đều 3 tháng nay; không ai thấy lỗi của job dọn dẹp trong log. Hoá ra job đã không chạy từ lần đổi cấu hình cron. Vì sao không ai biết, và bạn thêm gì?
 
-## Ghi nhớ
+::::deep[Lời giải Bài 2]
+Alert theo lỗi không bao giờ kêu khi job **không chạy**: không có lần chạy thì không có lỗi để log. Thêm **dead man's switch**: job ghi `job_last_success_timestamp` khi xong; alert khi `now() - job_last_success_timestamp > 25h`. Thêm metric `rows_deleted_total` để thấy job chạy nhưng không xoá gì (điều kiện sai, index sai).
+::::
 
-- [ ] Giải thích được vì sao một câu `DELETE` hàng triệu dòng làm hại cả database (lock, WAL/binlog, replica, rollback).
-- [ ] Viết được vòng lặp xoá theo batch, nghĩ tới index, kích thước batch, khoá ngoại, giới hạn thời gian.
-- [ ] Archive và xoá cùng transaction; backup ra object storage thì xác nhận file và số dòng trước khi xoá.
-- [ ] Biết khi nào `DROP PARTITION` thay được xoá theo batch và khi nào không.
-- [ ] Alert theo lần thành công gần nhất (dead man's switch).
-- [ ] Ưu tiên job hàng đêm với điều kiện theo dữ liệu hơn job mỗi năm một lần.
+## Tóm tắt
+
+- Không xoá hàng triệu dòng bằng một câu `DELETE`.
+- Xoá theo batch, mỗi batch một transaction ngắn, có index.
+- Archive và xoá trong cùng transaction.
+- Bảng partition theo thời gian thì `DROP PARTITION`.
+- Alert theo lần thành công gần nhất; ưu tiên job hàng đêm theo điều kiện dữ liệu.
+
+Đọc thêm: [Biểu thức cron và @Scheduled](/posts/cron-job).
 
 ## Từ vựng tiếng Anh
 

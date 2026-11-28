@@ -12,29 +12,23 @@ tags: [incident-response, postmortem, on-call, sre, debugging]
 Lúc 2 giờ sáng, API trả 503, năm người cùng mở dashboard, mỗi người thử một giả thuyết, không ai báo khách hàng. Bài này là quy trình tránh cảnh đó: ai làm gì, debug theo thứ tự nào, viết postmortem sao cho lỗi không lặp lại.
 
 :::summary
-- Vòng đời: phát hiện → phân loại → **giảm thiệt hại** → khắc phục → rút kinh nghiệm.
-- Mitigate trước khi tìm gốc: lỗi sau một thay đổi thì rollback trước.
-- Ba vai trò: incident commander điều phối (không tự debug), comms thông báo, ops làm kỹ thuật.
-- Debug: cái gì vừa thay đổi → metric (ở đâu, từ lúc nào) → log (lỗi gì) → trace (chậm ở đâu).
-- Chữ ký: pool cạn là `active = max` có người chờ; OOMKilled là exit 137.
-- Postmortem blameless hỏi "hệ thống nào cho phép", không hỏi "ai làm"; action item có owner, hạn.
-
-**Hình dung:** đội cứu hoả: chỉ huy đứng ngoài nhìn toàn cảnh, một người báo tin, đội còn lại dập lửa; điều tra nguyên nhân làm sau khi lửa tắt.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
 flowchart LR
-  D[Phát hiện] --> T["Phân loại SEV"]
+  D["Phát hiện"] --> T["Phân loại SEV"]
   T --> R["Gán vai trò: IC, comms, ops"]
-  R --> M["Mitigate: rollback, flag off, scale, shed load"]
-  M --> S["Khắc phục gốc"]
-  S --> L["Postmortem blameless"]
-  L --> A["Action item: owner + hạn"]
-  A -.->|"chặn lặp lại"| D
-  M -.-> C["Thông báo định kỳ"]
+  R --> M["Mitigate: rollback, tắt flag, cắt tải"]
+  M --> F["Khắc phục gốc"]
+  F --> P["Postmortem blameless"]
 ```
+
+- Vòng đời: phát hiện → phân loại → **giảm thiệt hại** → khắc phục → rút kinh nghiệm.
+- **Mitigate trước** khi tìm gốc: lỗi sau một thay đổi thì rollback trước.
+- Ba vai trò: **incident commander** điều phối (không tự debug), comms thông báo, ops làm kỹ thuật.
+- Debug: cái gì vừa thay đổi → metric (ở đâu, từ lúc nào) → log (lỗi gì) → trace (chậm ở đâu).
+- **Postmortem blameless** hỏi "hệ thống nào cho phép", không hỏi "ai làm"; action item có owner, hạn.
+
+**Đọc tiếp nếu:** bạn sắp vào lịch on-call.
+:::
 
 ::::sheet
 ### Vòng đời một sự cố
@@ -112,328 +106,122 @@ Hỏi "**hệ thống nào** cho phép lỗi này", không hỏi "ai làm". **Ac
 - Action item "nhắc team double-check": lần sau vẫn mắc đúng lỗi.
 ::::
 
-## 1. Vòng đời một sự cố
+## 1. Vấn đề
 
-**Ý chính:** năm bước, mỗi bước trả lời một câu; bỏ bước nào thì sự cố kéo dài hoặc lặp lại.
+14:02 deploy xong, 14:06 checkout lỗi 15%. Năm kỹ sư cùng vào kênh: hai người restart pod, một người tăng pool lên 100, một người deploy bản vá vội. Không ai rollback, không ai báo khách hàng. Sự cố kéo dài **33 phút** thay vì 5, và restart đã xoá mất thread dump cần để tìm gốc.
 
-| Bước | Câu hỏi | Đầu ra |
-| --- | --- | --- |
-| Phát hiện (detect) | Người dùng đang bị gì? | alert, kênh sự cố |
-| Phân loại (triage) | Nặng cỡ nào, ai bị? | mức SEV, IC |
-| Giảm thiệt hại (mitigate) | Hết lỗi **ngay** thế nào? | dịch vụ phục hồi |
-| Khắc phục (resolve) | Sửa gốc thế nào? | bản vá, dọn dữ liệu |
-| Rút kinh nghiệm (learn) | Vì sao hệ thống cho phép? | postmortem, action item |
+## 2. Ý chính
 
-Đo bằng **MTTD** (tới lúc phát hiện) và **MTTR** (tới lúc phục hồi). Người dùng báo trước alert là MTTD tệ, tự nó là một action item.
-
-::::deep[Đầu ra chi tiết từng bước]
-- Phát hiện: alert hoặc báo cáo của người dùng, rồi mở kênh sự cố.
-- Phân loại: chọn mức SEV và chỉ định IC.
-- Mitigate: dịch vụ phục hồi, có thể chưa biết gốc.
-- Khắc phục: bản vá và dọn dữ liệu sai.
-::::
-
-## 2. Mức độ nghiêm trọng (SEV)
-
-**Ý chính:** SEV quyết định gọi ai, cập nhật bao lâu; tiêu chí viết theo ảnh hưởng người dùng.
-
-| Mức | Tiêu chí | Phản ứng |
-| --- | --- | --- |
-| SEV1 | Chức năng chính ngừng, mất tiền, rò dữ liệu | IC + on-call các team, 30 phút/lần |
-| SEV2 | Chức năng chính lỗi một phần | On-call + IC, mỗi giờ |
-| SEV3 | Chức năng phụ lỗi | Trong giờ làm |
-| SEV4 | Chưa ai bị ảnh hưởng | Ticket |
-
-:::til[Khai báo cao rồi hạ xuống rẻ hơn khai báo thấp rồi nâng lên]{level=mid}
-Hạ SEV2 xuống SEV3 tốn vài tin nhắn; khai SEV3 cho một SEV1 thật mất 30 phút đầu, lúc thiệt hại lớn nhất.
-:::
-
-::::deep[Ghi chú về bảng SEV]
-- Tiêu chí theo ảnh hưởng người dùng để người trực không phải cân nhắc lúc 2 giờ sáng; SEV cũng quyết định báo cho ai.
-- Bảng là ví dụ tự đặt; mỗi công ty tự định nghĩa và chỉnh theo mình.
-- SEV1: chức năng chính ngừng cho đa số; còn báo lãnh đạo. SEV2 thường có cách tạm; SEV3 ít người bị. SEV3 do on-call xử lý trong giờ làm. SEV4 là rủi ro, cảnh báo sớm.
-- Khai thấp mất 30 phút đầu vì thiếu người và không ai báo khách hàng.
-::::
-
-## 3. Vai trò khi xử lý sự cố
-
-**Ý chính:** tách người điều phối khỏi người sửa; một người làm cả hai sẽ làm dở cả hai.
+Như đội cứu hoả: chỉ huy đứng ngoài nhìn toàn cảnh, đội còn lại dập lửa; điều tra sau khi lửa tắt.
 
 | Vai trò | Làm gì |
 | --- | --- |
-| **Incident commander (IC)** | Điều phối, quyết rollback, gọi thêm người; **không** tự debug |
-| **Comms** | Thông báo nội bộ và khách hàng đúng nhịp |
-| **Ops / chuyên gia** | Làm kỹ thuật, báo IC trước thao tác nguy hiểm |
-| **Scribe** | Ghi dòng thời gian cho postmortem |
+| **Incident commander (IC)** | điều phối, quyết rollback, gọi thêm người; **không** tự debug |
+| **Comms** | báo nội bộ và khách hàng đúng nhịp: bị gì, đang làm gì, khi nào có tin tiếp |
+| **Ops / chuyên gia** | làm kỹ thuật, báo IC trước thao tác nguy hiểm |
 
-:::pitfall[Mọi người cùng debug, không ai điều phối]{level=senior}
-Hai người cùng restart, một người rollback trong khi người khác deploy bản vá. Mọi thay đổi production phải được IC đồng ý và ghi vào kênh sự cố.
-:::
+Chưa chắc thì khai **SEV cao**: hạ SEV2 xuống SEV3 tốn vài tin nhắn, khai SEV3 cho một SEV1 thật mất 30 phút đầu.
 
-::::deep[Nguồn gốc mô hình và sự cố nhỏ]
-- Một người vừa debug, vừa trả lời sếp, vừa cập nhật status page sẽ làm dở cả ba.
-- Mô hình lấy từ Incident Command System của ngành cứu hộ, được sách SRE của Google phổ biến cho phần mềm.
-- IC buộc phải nhảy vào debug thì giao vai IC cho người khác một cách rõ ràng.
-- IC còn gán vai trò, chọn hướng mitigate, tuyên bố kết thúc. Thay đổi chồng chéo làm sự cố dài hơn và không ai dựng lại được chuyện gì đã xảy ra.
-- Comms giữ câu hỏi ngoài kênh kỹ thuật. Dòng thời gian của scribe là nguyên liệu chính của postmortem.
-- Sự cố nhỏ thì một người kiêm nhiều vai, nhưng vẫn nói rõ "mình đang là IC". Không ai báo khách hàng cũng là một hậu quả hay gặp.
-::::
+### 2.1 Mitigate bằng gì?
 
-## 4. Mitigate trước, tìm nguyên nhân sau
+| Cách | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| Rollback deploy/config | lỗi sau một thay đổi (mặc định) | migration đã xoá cột, dữ liệu đã đổi định dạng |
+| Tắt feature flag | tính năng mới lỗi | không có kill switch |
+| Scale out | tải tăng thật | nghẽn ở DB hay downstream |
+| Fix forward | rollback không an toàn, bản vá rất nhỏ và chắc | còn đang đoán gốc |
 
-**Ý chính:** việc đầu tiên là người dùng hết lỗi, không phải hiểu lỗi; lỗi bắt đầu sau một thay đổi thì đảo ngược nó trước.
+### 2.2 Mẫu sự cố hay gặp
 
-| Cách | Dùng khi |
-| --- | --- |
-| Rollback deploy/config | lỗi sau một thay đổi |
-| Tắt feature flag | tính năng mới lỗi; nhanh nhất nếu có kill switch |
-| Scale out | tải tăng thật; vô ích nếu nghẽn ở DB |
-| Cắt tải (shed load) | quá tải, một client gây hại |
-| Failover / drain node | một node, một vùng hỏng |
+| Mẫu | Tín hiệu | Việc đầu tiên |
+| --- | --- | --- |
+| Cạn connection pool | `active = max`, `pending > 0` | tìm chỗ giữ lâu; rollback nếu sau deploy |
+| Query chậm sau deploy | p99, CPU DB tăng đúng giờ deploy | rollback |
+| OOMKilled | exit 137, không stack trace | heap dump rồi restart |
 
-:::tradeoff[Rollback hay sửa tiến (fix forward)]{level=senior}
-Rollback nhanh, đã được thử, nên là mặc định. Fix forward chỉ khi rollback không an toàn hoặc bản vá rất nhỏ và chắc; giá là deploy vội, dễ thêm sự cố thứ hai.
-:::
+**Restart trước khi lấy bằng chứng** xoá heap, thread dump, trạng thái pool: tách một pod lỗi khỏi load balancer, lấy bằng chứng, rồi mới restart phần còn lại.
 
-::::deep[Chi tiết mitigate và fix forward]
-- Rollback cần migration tương thích ngược ([expand/contract](/posts/chien-luoc-deploy-rolling-blue-green-canary)).
-- Scale out dùng khi thiếu tài nguyên thật; vô ích cả khi nghẽn ở downstream.
-- Cắt tải: rate limit, tắt tính năng phụ, trả 503 sớm ([rate limiting](/posts/rate-limiting-thuat-toan-va-redis)).
-- Failover chỉ được khi bên còn lại đủ sức gánh.
-- Rollback "đã được thử" vì bản cũ chạy ổn hôm qua.
-- Rollback không an toàn khi migration đã xoá cột hoặc dữ liệu đã đổi định dạng. Fix forward thường kèm review sơ sài.
-- Vì vậy mỗi bản deploy nên rollback được bằng một nút bấm.
-::::
+## 3. Trong thực tế
 
-## 5. Giao tiếp trong sự cố
-
-**Ý chính:** người ngoài cần ba điều: người dùng bị gì, đang làm gì, khi nào có tin tiếp; im lặng bị hiểu là không ai xử lý.
+```bash
+kubectl describe pod <pod>                    # Last State: OOMKilled, Exit Code 137
+kubectl logs <pod> --previous                 # log của container trước khi restart
+kubectl exec <pod> -- jcmd 1 Thread.print     # thread dump: chụp 2–3 lần cách vài giây
+kubectl exec <pod> -- jcmd 1 GC.heap_dump /tmp/heap.hprof
+openssl s_client -connect host:443 -servername host </dev/null \
+  | openssl x509 -noout -checkend 2592000     # exit 1 nếu hết hạn trong 30 ngày
+```
 
 ```text
 [SEV2] Thanh toán thẻ lỗi một phần - ĐANG XỬ LÝ
 Ảnh hưởng: ~30% giao dịch thẻ lỗi từ 14:05. Ví điện tử bình thường.
 Đang làm: đã rollback bản 14:00, đang theo dõi tỉ lệ lỗi.
-IC: @an  Comms: @binh  Kênh: #inc-payment
-Cập nhật tiếp: 14:45
-
-[SEV2] Thanh toán thẻ - ĐÃ PHỤC HỒI
-Lỗi về mức bình thường từ 14:38 sau rollback. Ảnh hưởng 14:05–14:38,
-không bị trừ tiền hai lần. Tiếp theo: đối soát, postmortem trong 5 ngày làm việc.
-```
-
-Cập nhật đúng nhịp kể cả khi "chưa có gì mới"; status page nói ảnh hưởng, thời gian, không nêu service nội bộ.
-
-## 6. Debug production từng bước
-
-**Ý chính:** từ rộng tới hẹp: thay đổi gần đây, metric (**ở đâu, từ lúc nào**), log (**lỗi gì**), trace (**chậm ở bước nào**).
-
-```mermaid
-flowchart TD
-  A["Triệu chứng: 5xx, p99 tăng"] --> B{"Có gì vừa thay đổi?"}
-  B -->|"deploy, config, flag"| R[Đảo ngược thay đổi]
-  B -->|không rõ| C["Metric RED: endpoint, pod, từ lúc nào"]
-  C --> D["Metric USE: CPU, heap, pool, disk, downstream"]
-  D --> E["Log: lỗi gì"]
-  E --> F["Trace: chậm ở span nào"]
-  F --> G["Một giả thuyết, một kiểm chứng"]
+IC: @an  Comms: @binh  Kênh: #inc-payment  Tin tiếp: 14:45
 ```
 
 Đừng thử ba thay đổi cùng lúc: mỗi lần một giả thuyết.
 
-::::deep[Lệnh hay dùng với service Java trên Kubernetes]
-```bash
-kubectl describe pod <pod>                    # Last State: OOMKilled, Exit Code 137, sự kiện probe
-kubectl logs <pod> --previous                 # log của container trước khi restart
-kubectl top pod                               # CPU/memory thực tế (cần metrics-server)
-kubectl exec <pod> -- jcmd 1 Thread.print     # thread dump: thread BLOCKED, chờ pool
-kubectl exec <pod> -- jcmd 1 GC.heap_info
-kubectl exec <pod> -- df -h
-curl -s localhost:8080/actuator/metrics/hikaricp.connections.pending
-```
-Lấy thread dump 2–3 lần cách nhau vài giây: thread đứng yên ở cùng chỗ qua các lần là chỗ nghẽn. Lưu bằng chứng **trước** khi restart. Các lệnh này chưa chạy trong bài (máy viết bài không có cluster).
-
-| # | Bước | Làm gì |
-| --- | --- | --- |
-| 1 | Thay đổi gần đây | deploy, config, flag, migration, traffic bất thường, downstream |
-| 2 | Metric | **RED** (Rate, Errors, Duration) theo endpoint, rồi **USE** (Utilization, Saturation, Errors) cho tài nguyên; tìm thứ đổi cùng lúc với triệu chứng |
-| 3 | Log | lọc theo khung giờ, nhóm theo exception, đọc `Caused by` cuối ([log và stack trace](/posts/loi-thuong-gap-spring-boot-va-cach-debug)) |
-| 4 | Trace | vài trace chậm/lỗi: span nào chiếm thời gian, query, downstream hay chờ pool ([distributed tracing](/posts/distributed-tracing-opentelemetry)) |
-| 5 | Giả thuyết | một câu ("pool cạn vì query mới chậm") và một cách kiểm chứng |
-::::
-
-## 7. Tám mẫu sự cố backend hay gặp
-
-**Ý chính:** phần lớn sự cố rơi vào vài mẫu quen; nhận ra tín hiệu là biết việc làm đầu tiên.
-
-| Mẫu | Tín hiệu | Việc đầu tiên |
-| --- | --- | --- |
-| Cạn connection pool | `Connection is not available`; `active = max`, `pending > 0` | tìm chỗ giữ lâu; rollback nếu sau deploy |
-| Query chậm sau deploy | p99, CPU DB tăng đúng giờ deploy | rollback |
-| Cache stampede | key nóng hết hạn, DB vọt | bật lại cache, chặn tải vào DB |
-| Retry storm | gọi downstream gấp nhiều lần traffic thật | giảm retry, mở circuit breaker |
-| Rò bộ nhớ / OOMKilled | heap sau GC tăng dần; `OOMKilled`, exit 137 | heap dump rồi restart |
-| Ổ đĩa đầy | `No space left on device` | dọn log, `lsof +L1` |
-| Chứng chỉ hết hạn | lỗi TLS hàng loạt cùng lúc | gia hạn, reload |
-| Lỗi giờ / múi giờ | lỗi lúc nửa đêm, cuối tháng | dừng job sai, sửa dữ liệu |
-
-:::pitfall[Restart trước khi lấy bằng chứng]{level=mid}
-Restart xoá heap, thread dump, trạng thái pool. Tách một pod lỗi khỏi load balancer, lấy bằng chứng, rồi mới restart phần còn lại.
-:::
-
-::::deep[Chi tiết từng mẫu: cách phân biệt và bằng chứng]
-- **Cạn pool:** phân biệt "pool nhỏ" với "connection bị giữ lâu". `hikaricp.connections.usage` (thời gian giữ) tăng thì lỗi ở query/transaction, tăng `maximumPoolSize` chỉ dồn tải lên DB. `leakDetectionThreshold` log stack trace của chỗ mượn quá lâu. Sửa gốc: query nhanh, không gọi HTTP trong transaction ([HikariCP](/posts/connection-pool-hikaricp)).
-- **Query chậm:** câu mới thiếu index, N+1 ([N+1](/posts/jpa-persistence-context-va-n-plus-1)), plan đổi sau khi thống kê cập nhật, hoặc một transaction mở lâu làm mọi câu đọc chậm dần ([MVCC](/posts/transaction-ben-trong-mvcc-undo-log)). Sửa gốc: xem plan trước khi merge ([EXPLAIN](/posts/explain-analyze-postgres-thuc-hanh)).
-- **Cache stampede:** DB vọt cùng lúc cache miss. Sửa gốc: single-flight, TTL ngẫu nhiên ([sự cố cache](/posts/su-co-cache-avalanche-breakdown-penetration)).
-- **Retry storm:** ba tầng, mỗi tầng 1 lần gọi + 3 lần retry, thì một request thành tới 4 × 4 × 4 = 64 lời gọi xuống tầng cuối, đúng lúc nó yếu nhất. Sửa gốc: retry một tầng, backoff + jitter, budget ([retry](/posts/timeout-retry-va-circuit-breaker)).
-- **OOM có hai kiểu.** JVM hết heap ném `OutOfMemoryError`; với `-XX:+ExitOnOutOfMemoryError` process thoát mã 3 (mình chạy một "cache" không giới hạn với `-Xmx64m`: `Terminating due to java.lang.OutOfMemoryError: Java heap space`, exit=3). Cgroup giết container vì vượt memory limit là SIGKILL, mã 128 + 9 = **137** (thử `kill -9` một process: exit=137), không có stack trace; thường do phần ngoài heap (metaspace, thread stack, direct buffer). Có thể tăng limit tạm sau khi lấy heap dump. Sửa gốc: tìm chỗ giữ tham chiếu ([JVM trong container](/posts/bo-nho-ao-page-cache-va-jvm)).
-- **Ổ đầy:** `df` đầy mà `du` không thấy thì có file đã `rm` nhưng còn mở; truncate hoặc restart process. Kiểm tra cả `df -i` (hết inode). Sửa gốc: log rotation, alert ở 80%.
-- **Chứng chỉ:** `openssl s_client -connect host:443 -servername host </dev/null | openssl x509 -noout -enddate`; thêm `-checkend 2592000` để có exit code 0/1 cho "còn ≥ 30 ngày" (đã chạy với example.com). Theo ballot SC-081 của CA/Browser Forum, hạn tối đa của chứng chỉ TLS công khai giảm dần (200 ngày từ 3/2026, 47 ngày từ 2029), nên gia hạn tay không còn khả thi. Nhớ cả chứng chỉ nội bộ (mTLS, truststore). Sửa gốc: tự gia hạn + alert trước 30 ngày ([TLS](/posts/mang-may-tinh-cho-backend-tcp-dns-tls)).
-- **Giờ:** lỗi gắn với đồng hồ chứ không với traffic. `LocalDate.now()` trong container UTC trả "hôm qua" cho người dùng Việt Nam trước 7h sáng; job chạy hai lần hoặc bị bỏ qua khi đổi giờ mùa hè. Triệu chứng hay gặp: số liệu lệch 7 tiếng. Sửa gốc: lưu `Instant`, truyền `Clock` ([timezone](/posts/datetime-timezone-cho-backend)).
-- **Restart** vẫn là cách mitigate hợp lệ, nhưng restart vội thì sự cố quay lại mà không ai biết vì sao. Có nhiều pod thì lấy thread dump/heap dump/log từ pod đã tách ra.
-::::
-
-## 8. Postmortem blameless
-
-**Ý chính:** ghi chuyện gì xảy ra, vì sao hệ thống cho phép, làm gì để không lặp lại; hỏi quy trình, công cụ nào để lỗi lọt qua.
-
-"Kỹ sư A chạy nhầm lệnh" không sửa được gì; "lệnh xoá production không cần xác nhận" thì sửa được. Viết cho mọi SEV1/SEV2 và near miss.
-
+::::deep[Khung postmortem]
 ```markdown
 # Postmortem: <tiêu đề> (SEV<n>, <ngày>)
 ## Tóm tắt         2–3 câu: chuyện gì, ảnh hưởng, khắc phục thế nào
 ## Ảnh hưởng       ai, bao nhiêu, bao lâu, mất gì (đơn, tiền, SLO)
 ## Dòng thời gian  giờ (có múi giờ) | sự kiện
-## Nguyên nhân     chuỗi nguyên nhân (5 Whys), các yếu tố góp phần
-## Phát hiện       ai/cái gì phát hiện; vì sao alert không bắt sớm hơn
-## Làm tốt / chưa tốt / may mắn
-## Action item     việc | loại | owner | hạn | ticket
+## Yếu tố góp phần  thường nhiều yếu tố, không một "root cause"
+## Điều đã làm tốt / chỗ may mắn
+## Action item     việc | owner | hạn | ticket
 ```
 
-Phần "may mắn" quan trọng: "may là xảy ra giờ hành chính" là lỗ hổng chờ lần sau. Thường có **nhiều** yếu tố góp phần, không phải một "root cause" ([giải quyết vấn đề](/posts/giai-quyet-van-de-va-trade-off)).
-
-::::deep[Vì sao blameless]
-- "Blameless" (không đổ lỗi) giả định mọi người đã làm điều hợp lý với thông tin họ có.
-- Bị phạt khi nói thật thì người ta giấu chi tiết.
-- Near miss là lần suýt thành sự cố lớn.
-- Đào nguyên nhân bằng 5 Whys và causal diagram như trong bài giải quyết vấn đề.
+"Kỹ sư A chạy nhầm lệnh" không sửa được gì; "lệnh xoá production không cần xác nhận" thì sửa được. Phần "may mắn" quan trọng: "may là xảy ra giờ hành chính" là lỗ hổng chờ lần sau. Viết cho mọi SEV1/SEV2 và near miss.
 ::::
 
-::::deep[Ví dụ postmortem (giả định, số liệu minh hoạ)]
-**Postmortem: API đặt hàng trả 503 sau deploy (SEV2)**
+## 4. Làm việc với AI
 
-**Tóm tắt:** bản deploy 14:00 thêm bộ lọc "đơn theo mã giảm giá" vào trang lịch sử đơn. Query mới quét cả bảng `orders`, giữ connection lâu, làm cạn pool mà API đặt hàng dùng chung. Rollback lúc 14:36 khắc phục.
+**Giao cho AI:** tóm tắt log và thread dump thành nhóm, nháp dòng thời gian từ kênh sự cố, nháp postmortem.
 
-**Ảnh hưởng:** 14:05–14:38 (33 phút), khoảng 40% request đặt hàng lỗi; không có đơn trùng.
+**Tự kiểm trong bản nháp AI viết:**
 
-| Giờ (UTC+7) | Sự kiện |
-| --- | --- |
-| 14:00 | Deploy v2.31 hoàn tất |
-| 14:05 | 5xx của `/orders` bắt đầu tăng |
-| 14:12 | CSKH báo khách không đặt được hàng (alert chưa kêu) |
-| 14:15 | On-call khai báo SEV2, làm IC |
-| 14:20 | Dashboard: `pending` 40+, `active = max = 20` |
-| 14:28 | Trace: span `findByCoupon` 8–12 s; đề xuất tăng pool lên 50, IC từ chối (DB CPU 90%) |
-| 14:31 | IC quyết định rollback; 14:36 xong, 14:38 lỗi về bình thường |
+- [ ] Dòng thời gian có múi giờ, khớp với log và lịch sử deploy.
+- [ ] Không câu nào đổ lỗi cho người; câu hỏi là "hệ thống nào cho phép".
+- [ ] 3–5 action item, mỗi cái có owner, hạn, ticket.
+- [ ] Action item thay đổi hệ thống (chặn tự động, alert), không phải "cẩn thận hơn".
 
-**5 Whys:**
+## 5. Bài tập
 
-- Đặt hàng lỗi vì không lấy được connection.
-- → Pool cạn vì query lịch sử đơn chạy 8–12 s.
-- → Lọc theo `coupon_code` không có index, quét 30 triệu dòng.
-- → Staging chỉ có 5.000 dòng, không ai xem `EXPLAIN`.
-- → Trang phụ và đặt hàng dùng chung một pool, không có statement timeout.
+### Bài 1: Bạn là IC
 
-**Làm tốt:** rollback một lệnh; IC từ chối tăng pool. **Chưa tốt:** alert kêu sau CSKH 7 phút; 16 phút từ lúc thấy pool cạn tới lúc rollback. **May mắn:** không trùng đợt khuyến mãi.
+14:02 deploy xong. 14:06: p99 `/checkout` từ 180 ms lên 4 s, 5xx 15%. `hikaricp.connections.active = 30 = max`, `pending = 60`. CPU DB 95%, CPU pod 20%. SEV mấy, việc đầu tiên, và hai đề xuất bạn sẽ từ chối?
 
-| Action item | Loại | Owner | Hạn |
-| --- | --- | --- | --- |
-| `statement_timeout` 2 s cho role đọc của API | chặn | @an | 1 tuần |
-| Tách pool cho truy vấn lịch sử/báo cáo | chặn | @binh | 2 tuần |
-| CI chạy `EXPLAIN` trên dữ liệu cỡ production, fail nếu Seq Scan bảng > 1 triệu dòng | tự động | @chi | 3 tuần |
-| Alert theo SLO burn rate cho `/orders` | phát hiện | @dung | 1 tuần |
-| Runbook "pool cạn": khi nào rollback ngay | quy trình | @an | 1 tuần |
+::::deep[Lời giải Bài 1]
+- **SEV1**: checkout là luồng ra tiền; hạ sau nếu thấy ít người bị.
+- Khớp mẫu "query chậm sau deploy dẫn tới cạn pool": pool đầy có người chờ, CPU DB cao còn pod thấp, bắt đầu 4 phút sau deploy.
+- **Việc đầu tiên**: rollback bản 14:02; song song một người lấy query chạy lâu (`pg_stat_activity` theo `now() - query_start`) và vài trace chậm làm bằng chứng.
+- **Từ chối**: tăng `maximumPoolSize` lên 100 (DB đã 95% CPU, thêm connection là thêm query đồng thời); scale thêm pod (pod không phải chỗ nghẽn, pod mới mở thêm connection vào DB).
 ::::
-
-## 9. Action item thật sự ngăn tái diễn
-
-**Ý chính:** action item tốt thay đổi hệ thống, không thay đổi lời hứa của con người.
-
-Ưu tiên: loại bỏ → tự động chặn → phát hiện sớm → giảm thiệt hại → tài liệu, đào tạo.
-
-| Action item yếu | Action item tốt |
-| --- | --- |
-| "Cẩn thận hơn khi viết query" | "CI fail nếu query mới quét toàn bảng lớn" |
-| "Cải thiện monitoring" | "Alert khi `hikaricp.connections.pending > 0` quá 2 phút" |
-| "Theo dõi chứng chỉ" | "Job hằng ngày `openssl -checkend` mọi domain, alert dưới 30 ngày" |
-
-15 action item thường không xong cái nào: chọn 3–5 việc lớn nhất.
-
-:::pitfall[Action item "con người sẽ cẩn thận hơn"]{level=senior}
-"Nhắc team double-check" không đổi gì; lỗi con người lọt tới production nghĩa là thiếu rào chắn tự động.
-:::
-
-::::deep[Theo dõi action item]
-- Theo dõi tỉ lệ hoàn thành; chọn theo tác động lớn nhất.
-- Mỗi việc có owner, hạn, ticket, và được theo dõi tới khi xong.
-- Sự cố lặp lại vì action item chưa làm là quy trình hỏng, không phải xui.
-- Lần sau một người khác, mệt hơn, vội hơn, mắc đúng lỗi đó; "nhắc team double-check trước khi deploy" vì thế vô ích. Chỉ dùng "đào tạo" khi không có cách kỹ thuật.
-::::
-
-## 10. On-call bền vững
-
-**Ý chính:** on-call chỉ bền khi alert ít và đáng tin; alert không cần hành động dạy người trực bỏ qua alert.
-
-| Nguyên tắc | Cụ thể |
-| --- | --- |
-| Alert theo triệu chứng | lỗi, latency so với SLO, không "CPU > 80%" |
-| Mỗi alert một runbook | ý nghĩa, dashboard, việc đầu tiên, khi nào leo thang |
-| Giới hạn tải | tối đa khoảng 2 sự cố mỗi ca 12 giờ |
-| Quyền mitigate | rollback, tắt flag không cần xin phép |
-
-::::deep[Chi tiết on-call]
-- Mỗi alert phải nghĩa là "người dùng đang hoặc sắp bị ảnh hưởng, cần người làm gì đó ngay".
-- Quyền mitigate nghĩa là không cần xin phép lúc 2 giờ sáng.
-- Alert kêu mà không ai làm gì thì sửa ngưỡng hoặc xoá.
-- Mức 2 sự cố mỗi ca là mục tiêu của sách SRE của Google; vượt thường xuyên thì đầu tư vào độ ổn định, không thêm người trực.
-- Bàn giao ca rõ ràng, gồm sự cố đang mở và thay đổi rủi ro sắp tới.
-::::
-
-## Bài tập
-
-### Bài 1: Đọc tín hiệu và chọn việc làm đầu tiên
-
-**Đề:** 14:02 deploy xong. 14:06: p99 `/checkout` từ 180 ms lên 4 s, 5xx 15%. `hikaricp.connections.active = 30 = max`, `pending = 60`. CPU DB 95%, CPU pod 20%. Bạn là IC: SEV mấy, việc đầu tiên, và hai đề xuất bạn sẽ từ chối?
 
 ### Bài 2: Viết lại action item
 
-**Đề:** postmortem sự cố chứng chỉ hết hạn có ba action item: "Nhớ gia hạn chứng chỉ", "Thêm monitoring", "Viết tài liệu". Viết lại cho tốt.
+Postmortem sự cố chứng chỉ hết hạn có ba action item: "Nhớ gia hạn chứng chỉ", "Thêm monitoring", "Viết tài liệu". Viết lại.
 
-::::deep[Lời giải Bài 1 và Bài 2]
-**Bài 1:**
-- **SEV1** (checkout là luồng ra tiền), hạ sau nếu thấy ít người bị.
-- Khớp mẫu "query chậm sau deploy dẫn tới cạn pool": pool đầy có người chờ, DB CPU cao còn pod CPU thấp, bắt đầu 4 phút sau deploy.
-- **Việc đầu tiên:** rollback bản 14:02; song song một người lấy query chạy lâu (`pg_stat_activity` sắp theo `now() - query_start`) và vài trace chậm làm bằng chứng.
-- **Từ chối:** (1) tăng `maximumPoolSize` lên 100: DB đã 95% CPU, thêm connection là thêm query đồng thời. (2) Scale thêm pod: pod không phải chỗ nghẽn, pod mới còn mở thêm connection vào DB. Hoãn luôn "tìm ra query nào rồi mới quyết": rollback trước.
+::::deep[Lời giải Bài 2]
+| Yếu | Tốt |
+| --- | --- |
+| Nhớ gia hạn chứng chỉ | Tự gia hạn bằng ACME (cert-manager) cho mọi domain công khai; owner, hạn, ticket |
+| Thêm monitoring | Job hằng ngày `openssl ... -checkend 2592000` cho mọi domain và chứng chỉ nội bộ, alert dưới 30 ngày |
+| Viết tài liệu | Runbook "chứng chỉ hết hạn": lệnh kiểm, cách gia hạn tay, cách reload, gắn vào alert |
 
-**Bài 2:**
-
-| Việc | Loại | Owner | Hạn |
-| --- | --- | --- | --- |
-| Chuyển mọi chứng chỉ công khai sang tự gia hạn (ACME/cert-manager) | loại bỏ | @ops-lead | 2 tuần |
-| Job hằng ngày kiểm tra hạn mọi endpoint TLS (cả nội bộ, truststore), alert ở 30 và 7 ngày | phát hiện | @sre | 1 tuần |
-| Runbook "chứng chỉ hết hạn": gia hạn khẩn, reload không downtime, client nào pin chứng chỉ | giảm thiệt hại | @sre | 1 tuần |
-
-"Viết tài liệu" thành runbook cụ thể; "nhớ gia hạn" bị thay bằng việc loại bỏ thao tác tay.
+Thứ tự ưu tiên: loại bỏ (tự gia hạn) → phát hiện sớm (alert) → giảm thiệt hại (runbook). Hạn tối đa của chứng chỉ TLS công khai đang giảm dần, nên gia hạn tay không còn khả thi.
 ::::
 
-## Ghi nhớ
+## Tóm tắt
 
-- [ ] Kể được năm bước của vòng đời sự cố và đầu ra mỗi bước.
-- [ ] Biết vì sao IC không tự debug.
-- [ ] Mitigate trước, tìm nguyên nhân sau; chưa chắc thì khai SEV cao.
-- [ ] Debug theo thứ tự: thay đổi gần đây → metric → log → trace; lấy bằng chứng trước khi restart.
-- [ ] Phân biệt cạn pool với pool nhỏ, OOM của JVM với OOMKilled.
-- [ ] Action item có owner, hạn, thuộc loại "loại bỏ" hoặc "tự động chặn".
+- Mitigate trước, tìm gốc sau; lỗi sau thay đổi thì rollback.
+- IC điều phối, không tự debug; chưa chắc thì khai SEV cao.
+- Debug: thay đổi gần đây → metric → log → trace.
+- Lấy bằng chứng trước khi restart.
+- Postmortem blameless; action item thay đổi hệ thống, có owner và hạn.
+
+Đọc thêm: [Timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
 
 ## Từ vựng tiếng Anh
 
