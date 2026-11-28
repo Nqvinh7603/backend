@@ -53,5 +53,5 @@ git cat-file -p HEAD^{tree} # xem tree: danh sách blob và tree con
 - **Bẫy:** "Commit lưu diff so với commit trước." Thực ra lưu snapshot.
 
 ::::deep[SHA-256 và reftable]
-Repo mặc định dùng SHA-1 (40 ký tự) và lưu ref dạng file (backend `files`). Git đã hỗ trợ repo SHA-256 (64 ký tự) và backend ref `reftable`; Git 3.0 dự kiến đổi mặc định sang hai thứ này, chưa có ngày phát hành. Với người dùng, khái niệm không đổi: branch vẫn là tên trỏ tới một hash.
+Repo mặc định dùng SHA-1 (40 ký tự) và lưu ref dạng file (backend `files`). Git đã hỗ trợ repo SHA-256 (64 ký tự) và backend ref `reftable`. Tài liệu BreakingChanges của Git ghi Git 3.0 sẽ đổi mặc định cho repo mới sang hai thứ này; tới 11/2026 Git 3.0 chưa phát hành và tài liệu đó chưa ghi ngày phát hành. Dùng thử ngay: `git init --ref-format=reftable`, `git init --object-format=sha256`. Với người dùng, khái niệm không đổi: branch vẫn là tên trỏ tới một hash.
 ::::

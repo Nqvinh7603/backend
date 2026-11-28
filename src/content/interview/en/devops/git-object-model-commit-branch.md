@@ -53,5 +53,5 @@ git cat-file -p HEAD^{tree} # the tree: blobs and subtrees
 - **Trap:** "A commit stores a diff from the previous commit." It stores a snapshot.
 
 ::::deep[SHA-256 and reftable]
-Repos use SHA-1 (40 characters) and file-based refs (the `files` backend) by default. Git already supports SHA-256 repositories (64 characters) and the `reftable` ref backend; Git 3.0 is expected to make both the default, with no release date yet. For users the concepts don't change: a branch is still a name pointing to a hash.
+Repos use SHA-1 (40 characters) and file-based refs (the `files` backend) by default. Git already supports SHA-256 repositories (64 characters) and the `reftable` ref backend. Git's BreakingChanges document says Git 3.0 will make both the default for new repositories; as of November 2026 Git 3.0 is not released and that document gives no release date. Try them now: `git init --ref-format=reftable`, `git init --object-format=sha256`. For users the concepts don't change: a branch is still a name pointing to a hash.
 ::::
