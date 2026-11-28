@@ -10,17 +10,18 @@ related: [put-vs-patch-rest-api, bean-validation-request-dto, rest-api-versionin
 
 ## Trả lời ngắn
 
-Entity là mô hình lưu trữ, còn response là hợp đồng API; buộc chúng làm một khiến API vỡ mỗi khi đổi schema, dễ lộ field nhạy cảm như `passwordHash`, và gây lỗi lazy loading hay vòng lặp JSON. Dùng DTO (thường là Java `record`) ở biên controller, map trong service. Controller lo HTTP, service lo nghiệp vụ và transaction, repository lo truy cập dữ liệu.
+**Entity** là mô hình lưu trữ, **response** là hợp đồng API; gộp làm một thì API **vỡ mỗi khi đổi schema**, dễ **lộ field nhạy cảm** như `passwordHash`, và gây lỗi lazy loading hay vòng lặp JSON. Dùng **DTO** (thường là Java `record`) ở biên controller, map trong service. Controller lo HTTP, service lo nghiệp vụ và transaction, repository lo truy cập dữ liệu.
 
-## Giải thích sâu
+## 1. Trả entity gây vấn đề gì?
 
-### Các vấn đề cụ thể
-- **Lộ dữ liệu**: Jackson serialize mọi getter — `passwordHash`, `deletedAt`, field nội bộ ra ngoài. Ngược chiều, nhận entity làm request body mở đường cho mass assignment (client gửi `"role":"ADMIN"`).
-- **Lazy loading**: serialize quan hệ `LAZY` ngoài transaction gây `LazyInitializationException`, hoặc nếu bật Open Session In View thì phát sinh N+1 query ngầm.
+- **Lộ dữ liệu**: Jackson serialize mọi getter: `passwordHash`, `deletedAt`, field nội bộ.
+- **Mass assignment**: nhận entity làm request body thì client gửi được `"role":"ADMIN"`.
+- **Lazy loading**: quan hệ `LAZY` ngoài transaction ném `LazyInitializationException`; bật Open Session In View thì thành N+1 ngầm.
 - **Vòng lặp**: quan hệ hai chiều `Order ↔ Customer` serialize vô hạn.
-- **Ghép chặt**: đổi tên cột hay tách bảng làm vỡ client; không thể tiến hoá schema độc lập với API.
+- **Ghép chặt**: đổi tên cột hay tách bảng làm vỡ client.
 
-### Mẫu chuẩn
+## 2. Mẫu chuẩn viết thế nào?
+
 ```java
 public record UserResponse(Long id, String email, String displayName) {
     static UserResponse from(User u) {
@@ -30,21 +31,30 @@ public record UserResponse(Long id, String email, String displayName) {
 
 @GetMapping("/users/{id}")
 UserResponse get(@PathVariable Long id) {
-    return userService.getById(id); // service trả DTO, map trong transaction
+    return userService.getById(id);   // service trả DTO, map trong transaction
 }
 ```
-Map trong service (bên trong transaction) để truy cập quan hệ lazy an toàn; với danh sách lớn dùng projection/`select new` để chỉ lấy cột cần. MapStruct hữu ích khi có nhiều DTO.
 
-### Trách nhiệm từng lớp
+Map **trong service** (bên trong transaction) để truy cập quan hệ lazy an toàn; danh sách lớn dùng projection/`select new` chỉ lấy cột cần. MapStruct giúp khi có nhiều DTO.
+
+## 3. Mỗi lớp làm gì?
+
 | Lớp | Việc | Không nên |
 |---|---|---|
 | Controller | Parse request, validate, status code | Nghiệp vụ, `@Transactional` |
 | Service | Nghiệp vụ, transaction, map DTO | Biết về `HttpServletRequest` |
 | Repository | Query | Logic nghiệp vụ |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nêu riêng request DTO và response DTO: create, update, response thường khác nhau.
-- Hỏi tiếp: DTO có làm code dài dòng không? Có, nhưng `record` + MapStruct giảm đáng kể, và đổi lại API ổn định.
-- Senior: tắt `spring.jpa.open-in-view` để lộ sớm lỗi lazy loading thay vì N+1 ngầm trên production.
-- **Hiểu lầm thường gặp:** chỉ cần `@JsonIgnore` trên entity là đủ. Nó chữa triệu chứng, nhưng API vẫn ghép chặt với schema và mỗi endpoint không thể có hình dạng riêng.
+- Entity là lưu trữ, DTO là hợp đồng API.
+- Trả entity: lộ dữ liệu, lazy loading, vòng lặp, ghép chặt.
+- Request DTO và response DTO riêng.
+- Map trong service, bên trong transaction.
+
+## Câu hỏi nối tiếp
+
+- **DTO có làm code dài?** Có, nhưng `record` + MapStruct giảm đáng kể, đổi lại API ổn định.
+- **Request và response có dùng chung DTO?** Không nên: create, update, response thường khác nhau.
+- **Phát hiện lỗi lazy loading sớm?** Tắt `spring.jpa.open-in-view` để lỗi lộ ngay thay vì N+1 ngầm trên production.
+- **Bẫy:** "`@JsonIgnore` trên entity là đủ." Chữa triệu chứng; API vẫn ghép chặt với schema, mỗi endpoint không thể có hình dạng riêng.

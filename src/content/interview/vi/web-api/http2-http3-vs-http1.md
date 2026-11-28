@@ -10,30 +10,40 @@ related: [rest-vs-grpc-vs-graphql, l4-vs-l7-load-balancer, what-happens-when-cal
 
 ## Trả lời ngắn
 
-HTTP/1.1 là text, mỗi connection chỉ xử lý một request tại một thời điểm, nên browser mở 6 connection mỗi host và vẫn bị head-of-line blocking. HTTP/2 dùng frame nhị phân và multiplexing nhiều stream trên một TCP connection, nén header bằng HPACK. HTTP/3 chạy trên QUIC (UDP) để bỏ head-of-line blocking ở tầng TCP, handshake nhanh hơn (gộp TLS 1.3) và giữ connection khi client đổi mạng.
+**HTTP/1.1** là text, mỗi connection chỉ xử lý **một request tại một thời điểm**, nên browser mở 6 connection mỗi host và vẫn bị **head-of-line blocking** (request sau phải chờ request trước). **HTTP/2** dùng frame nhị phân, **multiplexing** nhiều stream trên một TCP connection, nén header bằng HPACK. **HTTP/3** chạy trên **QUIC (UDP)**: bỏ head-of-line blocking ở tầng TCP, handshake nhanh hơn, giữ connection khi client đổi mạng.
 
-## Giải thích sâu
+## 1. Ba phiên bản khác nhau thế nào?
 
-| | HTTP/1.1 | HTTP/2 | HTTP/3 |
+| Tiêu chí | HTTP/1.1 | HTTP/2 | HTTP/3 |
 |---|---|---|---|
 | Định dạng | Text | Frame nhị phân | Frame nhị phân |
 | Đồng thời | 1 request/connection | Nhiều stream/connection | Nhiều stream độc lập |
-| Header | Gửi lặp lại nguyên văn | HPACK | QPACK |
+| Header | Gửi lặp nguyên văn | HPACK | QPACK |
 | Transport | TCP | TCP | QUIC trên UDP |
 | HOL blocking | Tầng HTTP | Tầng TCP | Không (theo stream) |
 | Handshake | TCP + TLS | TCP + TLS | 1 RTT (0-RTT khi resume) |
 
-### Head-of-line blocking còn lại của HTTP/2
-Multiplexing giải quyết HOL ở tầng HTTP, nhưng TCP bảo đảm thứ tự byte: mất một gói thì mọi stream trên connection đều chờ retransmit. Trên mạng di động mất gói nhiều, HTTP/2 có thể tệ hơn nhiều connection HTTP/1.1. QUIC đánh số gói theo stream nên mất gói chỉ chặn stream đó.
+## 2. HTTP/2 còn head-of-line blocking ở đâu?
 
-### Ý nghĩa cho backend
-- gRPC dựa trên HTTP/2: streaming hai chiều, multiplexing, connection sống lâu — kéo theo vấn đề cân bằng tải theo connection.
-- Server push của HTTP/2 gần như bị bỏ (Chrome đã gỡ); dùng `103 Early Hints` thay thế.
-- Trong data center (mất gói thấp), lợi ích chính của HTTP/2 là ít connection và header nhỏ, không phải HTTP/3.
-- Spring Boot: `server.http2.enabled=true` (cần TLS với h2, hoặc h2c nội bộ).
+Multiplexing sửa HOL ở tầng HTTP, nhưng **TCP bảo đảm thứ tự byte**: mất một gói thì **mọi stream** trên connection chờ retransmit. Mạng di động mất gói nhiều thì HTTP/2 có thể tệ hơn nhiều connection HTTP/1.1. QUIC đánh số gói theo stream nên mất gói **chỉ chặn stream đó**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Backend cần biết gì?
 
-- Hỏi tiếp: HTTP/2 có cần domain sharding, bundle file như HTTP/1.1 không? Không, các mẹo đó còn phản tác dụng với multiplexing.
-- Senior: HTTP/3 thường chỉ bật ở biên (CDN, LB); từ LB vào service vẫn là HTTP/1.1 hoặc HTTP/2 vì UDP bị nhiều firewall hạn chế và tốn CPU hơn.
-- **Hiểu lầm thường gặp:** HTTP/2 loại bỏ hoàn toàn head-of-line blocking. Nó chỉ chuyển vấn đề xuống tầng TCP.
+- **gRPC dựa trên HTTP/2**: streaming hai chiều, connection sống lâu, kéo theo vấn đề cân bằng tải theo connection.
+- **Server push** của HTTP/2 gần như bị bỏ (Chrome đã gỡ); dùng `103 Early Hints`.
+- **Trong data center** (ít mất gói), lợi ích chính của HTTP/2 là ít connection, header nhỏ; HTTP/3 không giúp mấy.
+- **Spring Boot**: `server.http2.enabled=true` (h2 cần TLS, hoặc h2c nội bộ).
+
+## Tóm tắt
+
+- HTTP/1.1: một request/connection, HOL ở tầng HTTP.
+- HTTP/2: multiplexing, HPACK, còn HOL ở tầng TCP.
+- HTTP/3: QUIC trên UDP, HOL theo stream, giữ connection khi đổi mạng.
+- Server push đã bị bỏ; dùng 103 Early Hints.
+
+## Câu hỏi nối tiếp
+
+- **HTTP/2 còn cần domain sharding, bundle file?** Không, các mẹo đó còn phản tác dụng với multiplexing.
+- **HTTP/3 bật ở đâu?** Thường chỉ ở biên (CDN, LB); từ LB vào service vẫn HTTP/1.1 hoặc HTTP/2 vì UDP bị nhiều firewall hạn chế và tốn CPU hơn.
+- **Đổi mạng Wi-Fi sang 4G giữ được connection?** Với QUIC có, nhờ connection ID không gắn với IP/port.
+- **Bẫy:** "HTTP/2 loại bỏ hoàn toàn head-of-line blocking." Nó chỉ dời vấn đề xuống tầng TCP.

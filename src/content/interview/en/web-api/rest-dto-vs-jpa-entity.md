@@ -10,17 +10,18 @@ related: [put-vs-patch-rest-api, bean-validation-request-dto, rest-api-versionin
 
 ## Short answer
 
-An entity is the persistence model, a response is the API contract; tying them together breaks the API on every schema change, leaks sensitive fields such as `passwordHash`, and causes lazy-loading errors or JSON cycles. Use DTOs (usually Java `record`s) at the controller boundary and map in the service. The controller handles HTTP, the service owns business logic and transactions, the repository handles data access.
+An **entity** is the storage model and a **response** is the API contract; merging them means the API **breaks on every schema change**, **sensitive fields leak** easily (`passwordHash`), and you get lazy-loading errors or JSON loops. Use **DTOs** (usually Java `record`s) at the controller boundary, mapped in the service. Controllers handle HTTP, services handle business logic and transactions, repositories handle data access.
 
-## Deep dive
+## 1. What goes wrong when returning entities?
 
-### Concrete problems
-- **Data leaks**: Jackson serialises every getter — `passwordHash`, `deletedAt`, internal fields. In the other direction, accepting an entity as a request body invites mass assignment (client sends `"role":"ADMIN"`).
-- **Lazy loading**: serialising a `LAZY` relation outside a transaction throws `LazyInitializationException`, or with Open Session In View it triggers hidden N+1 queries.
-- **Cycles**: bidirectional `Order ↔ Customer` serialises forever.
-- **Tight coupling**: renaming a column or splitting a table breaks clients; schema and API cannot evolve independently.
+- **Data leaks**: Jackson serializes every getter: `passwordHash`, `deletedAt`, internal fields.
+- **Mass assignment**: accepting an entity as the request body lets clients send `"role":"ADMIN"`.
+- **Lazy loading**: `LAZY` relations outside a transaction throw `LazyInitializationException`; with Open Session In View they become hidden N+1.
+- **Loops**: bidirectional `Order ↔ Customer` serializes forever.
+- **Tight coupling**: renaming a column or splitting a table breaks clients.
 
-### The standard pattern
+## 2. What's the standard pattern?
+
 ```java
 public record UserResponse(Long id, String email, String displayName) {
     static UserResponse from(User u) {
@@ -30,21 +31,30 @@ public record UserResponse(Long id, String email, String displayName) {
 
 @GetMapping("/users/{id}")
 UserResponse get(@PathVariable Long id) {
-    return userService.getById(id); // service returns a DTO, mapped inside the transaction
+    return userService.getById(id);   // the service returns a DTO, mapped inside the transaction
 }
 ```
-Map inside the service (within the transaction) so lazy relations are safe; for large lists use projections/`select new` to fetch only needed columns. MapStruct helps when there are many DTOs.
 
-### Layer responsibilities
-| Layer | Does | Should not |
+Map **in the service** (inside the transaction) so lazy relations are safe to access; for large lists use projections/`select new` to fetch only needed columns. MapStruct helps with many DTOs.
+
+## 3. What does each layer do?
+
+| Layer | Job | Shouldn't |
 |---|---|---|
 | Controller | Parse request, validate, status codes | Business logic, `@Transactional` |
 | Service | Business logic, transactions, DTO mapping | Know about `HttpServletRequest` |
 | Repository | Queries | Business logic |
 
-## Tips & follow-ups
+## Summary
 
-- Mention separate request and response DTOs: create, update and response shapes usually differ.
-- Follow-up: isn't it verbose? Yes, but `record` + MapStruct cut most of it, and you get a stable API in return.
-- Senior point: disable `spring.jpa.open-in-view` to surface lazy-loading bugs early instead of silent N+1 in production.
-- **Common misconception:** `@JsonIgnore` on the entity is enough. It treats the symptom, but the API stays coupled to the schema and endpoints cannot have their own shapes.
+- Entity is storage, DTO is the API contract.
+- Returning entities: leaks, lazy loading, loops, coupling.
+- Separate request and response DTOs.
+- Map in the service, inside the transaction.
+
+## Follow-up questions
+
+- **Don't DTOs add boilerplate?** Yes, but `record`s + MapStruct cut it a lot, in exchange for a stable API.
+- **One DTO for request and response?** Avoid it: create, update and response usually differ.
+- **Catching lazy-loading bugs early?** Turn off `spring.jpa.open-in-view` so errors surface immediately instead of as hidden N+1 in production.
+- **Trap:** "`@JsonIgnore` on the entity is enough." It treats the symptom; the API stays coupled to the schema and endpoints can't have their own shapes.

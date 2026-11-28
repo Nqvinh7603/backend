@@ -10,41 +10,52 @@ related: [http-methods-get-post-put-delete, rest-error-response-format, async-jo
 
 ## Short answer
 
-Create returns `201 Created` with a `Location` header pointing at the new resource, usually with a body; a successful delete returns `204 No Content`. `401` means not authenticated (missing/invalid token), `403` means we know who you are but you lack permission. `4xx` is a client error — fix the request before resending; `5xx` is a server error — it may be retried with backoff.
+Creating returns **`201 Created`** with a **`Location`** header pointing to the new resource; a successful delete returns **`204 No Content`**. **`401`** means not authenticated (missing/bad token), **`403`** means we know who you are but you lack permission. **`4xx`** is a client error: fix the request before resending; **`5xx`** is a server error: it may be retried with backoff.
 
-## Deep dive
+## 1. Which codes come up most?
 
-### The common set
 | Code | When |
 |---|---|
 | 200 OK | Successful read/update with a body |
 | 201 Created | Resource created, with `Location: /bookings/123` |
 | 202 Accepted | Work accepted, processed asynchronously |
 | 204 No Content | Success, no body (DELETE, PUT) |
-| 400 / 422 | Malformed request / business-rule or validation failure |
-| 401 / 403 | Not authenticated / not authorised |
+| 400 / 422 | Malformed / business-rule violation, validation |
+| 401 / 403 | Not authenticated / not authorized |
 | 404 / 409 | Not found / state conflict (duplicate email, version) |
-| 429 | Rate limited, with `Retry-After` |
-| 500 / 502 / 503 / 504 | App bug / bad upstream / overloaded / upstream timeout |
+| 429 | Rate limit exceeded, with `Retry-After` |
+| 500 / 502 / 503 / 504 | App error / bad upstream / overloaded / upstream timeout |
+
+## 2. How do you return 201 in Spring?
 
 ```java
 @PostMapping("/bookings")
 ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest req) {
     BookingResponse b = service.create(req);
-    URI location = URI.create("/bookings/" + b.id());
-    return ResponseEntity.created(location).body(b);
+    return ResponseEntity.created(URI.create("/bookings/" + b.id())).body(b);   // 201 + Location
 }
 ```
 
-### Deleting twice
-DELETE is idempotent in terms of **state**: after the second call the resource is still gone. The response may differ: `404` on the second call is valid, or `204` if you want retries to need no special handling. Pick one convention and document it.
+## 3. What does a second DELETE return?
 
-### Retries
-Safe to retry: `502`, `503`, `504`, `429` (honouring `Retry-After`), network errors — for idempotent methods or requests with an idempotency key. Never retry `400/401/403/404/422`. Retry `500` only if the operation is idempotent.
+DELETE is idempotent **in state**: after the second call the resource is still gone. The response may differ: **`404`** is valid, or **`204`** so retrying clients need no special handling. Pick one convention and document it.
 
-## Tips & follow-ups
+## 4. Which codes are retryable?
 
-- Why not put `statusCode` in the body? It duplicates the HTTP status and drifts from it; clients, gateways and monitoring read only the real status.
-- `403` or `404` for someone else's resource? Return `404` so you don't leak that it exists.
-- Senior point: distinguishing `400` (unparseable) from `422` (parsed but breaks rules) lets clients display errors correctly.
-- **Common misconception:** returning `200` with `"success": false` for every error. It breaks retries, caching, alerts and status-based metrics.
+- **Retry**: `502`, `503`, `504`, `429` (honoring `Retry-After`), network errors; with idempotent methods or an idempotency key.
+- **Don't retry**: `400/401/403/404/422`.
+- **`500`**: retry only if the operation is idempotent.
+
+## Summary
+
+- Create: `201` + `Location`; delete: `204`.
+- `401` not authenticated, `403` not authorized.
+- `4xx` the client fixes; `5xx` the server, possibly retryable.
+- `429` with `Retry-After`.
+
+## Follow-up questions
+
+- **Why not put a `statusCode` in the body?** It duplicates the HTTP status and drifts; clients, gateways and monitoring read only the real status.
+- **Another user's resource: `403` or `404`?** `404`, so existence isn't revealed.
+- **`400` vs `422`?** `400` can't be parsed; `422` parses but breaks rules. Clients show better errors.
+- **Trap:** "Return `200` with `"success": false` for every error." It breaks retries, caching, alerts and status-based metrics.

@@ -10,34 +10,49 @@ related: [rest-error-response-format, rest-vs-grpc-vs-graphql, rest-dto-vs-jpa-e
 
 ## Short answer
 
-The goal is to rarely need a new version: evolve backward-compatibly (only add optional fields, add endpoints, clients ignore unknown fields). When a break is unavoidable, bump the major version — most commonly in the path (`/v2/orders`) because it's easy to route, cache and debug — run both versions side by side, announce with `Deprecation`/`Sunset` headers, measure traffic on the old version and retire it only when almost nobody uses it.
+The goal is to **rarely bump the version**: evolve **backward-compatibly** (only add optional fields, add endpoints, clients ignore unknown fields). When a breaking change is unavoidable, bump the **major version**, most commonly **in the path** (`/v2/orders`) since it's easy to route, cache and debug; run **both versions side by side**, announce with `Deprecation`/`Sunset` headers, measure old-version traffic and switch it off only when almost nobody uses it.
 
-## Deep dive
+## 1. Which changes are breaking?
 
-### Breaking vs non-breaking
 | Non-breaking | Breaking |
 |---|---|
-| Add a response field | Remove/rename a field |
-| Add an optional request field | Make an optional field required |
-| Add endpoints, new error values | Change types or meaning |
-| Relax validation | Tighten validation, change status codes |
-Adding an enum value is a grey zone: clients with a hard switch break — establish from day one that clients must handle unknown values.
+| Adding response fields | Removing/renaming fields |
+| Adding optional request fields | Making optional fields required |
+| Adding endpoints, new error codes | Changing types or meaning |
+| Relaxing validation | Tightening validation, changing status codes |
 
-### Where to put the version
-- **Path** `/v1/...`: explicit, easy gateway routing, CDN-friendly. The most common.
-- **Header** `Accept: application/vnd.example.v2+json` or `API-Version`: clean URLs, but harder to test in a browser and caching needs `Vary`.
-- **Date-based** (Stripe): each account pins a dated version, and the server converts requests/responses through a chain of transformers. Powerful but operationally heavy.
+**Adding an enum value** is a grey area: clients with a rigid switch break. Agree from day one that clients must handle unknown values.
 
-### Breaking-change process
-1. Design v2 and deploy it alongside v1 — share the service layer, differ only in DTOs/mapping at the edge.
-2. Announce it, return `Deprecation: true` and `Sunset: <date>` on v1.
-3. Track metrics per version and per client id; reach out to big clients directly.
-4. Contract tests (OpenAPI diff, Pact) in CI to block accidental breaking changes.
-5. Retire v1 after the deadline (often 6–12 months for public APIs).
+## 2. Where does the version go?
 
-## Tips & follow-ups
+| Approach | Pros | Cons |
+|---|---|---|
+| Path `/v1/...` | Clear, easy gateway routing, CDN-friendly | The URL changes per version |
+| Header `Accept: application/vnd.example.v2+json` | Clean URLs | Hard to test in a browser, caches need `Vary` |
+| Date-based (Stripe style) | Each account pins a version; the server converts through a transformer chain | Operationally expensive |
 
-- Follow-up: what about old mobile apps that never update? That's why old versions must live long and why a BFF adapts on the server side.
-- Senior point: tolerant reader — clients read only the fields they need and ignore unknown ones (Jackson `FAIL_ON_UNKNOWN_PROPERTIES=false`, the Spring Boot default).
-- Internal service-to-service APIs: prefer expand/contract (add new, migrate consumers, remove old) over versioning.
-- **Common misconception:** bump the version for every change. Each version costs maintenance; versions are for genuine breaking changes only.
+## 3. What is the process for a breaking change?
+
+1. Design v2 and run it **beside v1**: shared service layer, only DTOs/mapping differ at the edge.
+2. Announce it; v1 returns `Deprecation: true` and `Sunset: <date>`.
+3. **Metrics per version and per client id**; contact large clients directly.
+4. **Contract tests** (OpenAPI diff, Pact) in CI to block accidental breaking changes.
+5. Retire v1 after the deadline (typically **6–12 months** for public APIs).
+
+## Summary
+
+- Prefer backward-compatible changes.
+- Breaking: a major version in the path, run in parallel.
+- `Deprecation`/`Sunset`, measure traffic before switching off.
+- Contract tests in CI.
+
+## Follow-up questions
+
+- **Old mobile apps that can't update?** That's why old versions live long, and why a BFF adapts on the server side.
+- **What is a tolerant reader?** A client that reads only what it needs and ignores unknown fields (Jackson `FAIL_ON_UNKNOWN_PROPERTIES=false`, the Spring Boot default).
+- **Internal service-to-service APIs?** Prefer expand/contract (add the new, migrate consumers, remove the old) over versions.
+- **Trap:** "Bump the version for every change." Each version costs maintenance; versions are only for real breaking changes.
+
+::::deep[Built-in versioning in Spring Framework 7]
+Spring Framework 7 (Spring Boot 4) supports versioning directly in `@RequestMapping(version = "1.1")`, with strategies that read the version from the path, a header, a query parameter or the media type, configured through `ApiVersionConfigurer` (or `spring.mvc.apiversion.*`). It can also add deprecation headers for old versions. The structure stays the same: versions differ only at the edge, services are shared.
+::::

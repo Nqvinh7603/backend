@@ -10,9 +10,9 @@ related: [safe-vs-idempotent-http-methods, put-vs-patch-rest-api, http-status-co
 
 ## Trả lời ngắn
 
-GET đọc tài nguyên, POST tạo mới hoặc kích hoạt xử lý, PUT thay thế toàn bộ, PATCH sửa một phần, DELETE xoá. Chọn method theo ngữ nghĩa vì cache, proxy, retry và browser đều dựa vào nó: tìm kiếm dùng GET với query param để cache và bookmark được; thao tác có side effect như tạo job export phải là POST.
+**GET** đọc, **POST** tạo mới hoặc kích hoạt xử lý, **PUT** thay thế toàn bộ, **PATCH** sửa một phần, **DELETE** xoá. Chọn method **theo ngữ nghĩa**, vì cache, proxy, retry và browser đều dựa vào nó: tìm kiếm dùng GET với query param để cache và bookmark được; thao tác có side effect như tạo job export phải là POST.
 
-## Giải thích sâu
+## 1. Mỗi method có tính chất gì?
 
 | Method | Ngữ nghĩa | Safe | Idempotent | Body |
 |---|---|---|---|---|
@@ -22,18 +22,34 @@ GET đọc tài nguyên, POST tạo mới hoặc kích hoạt xử lý, PUT thay
 | PATCH | Sửa một phần | Không | Không bắt buộc | Có |
 | DELETE | Xoá | Không | Có | Hiếm |
 
-### Tìm kiếm: GET hay POST?
-`GET /hotels?city=hanoi&checkIn=2026-12-01&page=0` cache được ở CDN/browser, chia sẻ link, retry an toàn, log rõ ràng. Chỉ chuyển sang `POST /hotels/search` khi bộ lọc quá phức tạp hoặc vượt giới hạn độ dài URL (thường ~8 KB ở proxy) — chấp nhận mất cache.
+**Safe** = không đổi trạng thái server; **idempotent** = gọi nhiều lần cùng kết quả như một lần.
 
-### GET có body được không?
-RFC 9110 nói body của GET không có ngữ nghĩa; nhiều proxy, CDN, client library bỏ hoặc từ chối nó. Đừng thiết kế API dựa vào body của GET.
+## 2. Tìm kiếm dùng GET hay POST?
 
-### Vì sao không dùng GET để tạo job?
-GET bị coi là safe: crawler, prefetch của browser, link preview, retry tự động của proxy đều có thể gọi lại nó. `GET /reports/export` sẽ tạo job trùng mỗi lần ai đó mở link. Dùng `POST /exports` trả `202 Accepted`.
+```http
+GET /hotels?city=hanoi&checkIn=2026-12-01&page=0
+```
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+GET cache được ở CDN/browser, chia sẻ link, retry an toàn, log rõ ràng. Chỉ chuyển sang `POST /hotels/search` khi bộ lọc quá phức tạp hoặc vượt giới hạn độ dài URL (thường **~8 KB** ở proxy), chấp nhận mất cache.
 
-- Nhắc HEAD và OPTIONS: HEAD lấy header (kiểm tồn tại, kích thước), OPTIONS dùng cho CORS preflight.
-- Hỏi tiếp: GET chứa dữ liệu nhạy cảm trong query được không? Không nên — query xuất hiện trong access log, history, header `Referer`.
-- Senior: phương thức `QUERY` đang được IETF chuẩn hoá cho "GET có body", nhưng hỗ trợ còn hạn chế.
-- **Hiểu lầm thường gặp:** POST an toàn hơn GET vì "giấu" tham số. Cả hai đều cần HTTPS; khác biệt là ngữ nghĩa, không phải bảo mật.
+## 3. GET có body được không?
+
+RFC 9110 nói body của GET **không có ngữ nghĩa**; nhiều proxy, CDN, client library bỏ hoặc từ chối nó. Đừng thiết kế API dựa vào body của GET.
+
+## 4. Vì sao không dùng GET để tạo job?
+
+GET bị coi là safe: **crawler, prefetch của browser, link preview, retry tự động của proxy** đều có thể gọi lại. `GET /reports/export` sẽ tạo job trùng mỗi lần ai đó mở link. Dùng `POST /exports` trả `202 Accepted`.
+
+## Tóm tắt
+
+- GET đọc, POST tạo/hành động, PUT thay, PATCH sửa một phần, DELETE xoá.
+- GET, PUT, DELETE idempotent; POST không.
+- Tìm kiếm: GET + query param.
+- Có side effect: không bao giờ GET.
+
+## Câu hỏi nối tiếp
+
+- **HEAD và OPTIONS để làm gì?** HEAD lấy header (kiểm tồn tại, kích thước); OPTIONS dùng cho CORS preflight.
+- **Để dữ liệu nhạy cảm trong query GET?** Không nên: query hiện trong access log, history, header `Referer`.
+- **Có "GET có body" chuẩn không?** IETF đang chuẩn hoá method `QUERY` cho việc này, nhưng hỗ trợ còn hạn chế.
+- **Bẫy:** "POST an toàn hơn GET vì giấu tham số." Cả hai đều cần HTTPS; khác biệt là ngữ nghĩa, không phải bảo mật.

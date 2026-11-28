@@ -10,26 +10,11 @@ related: [http2-http3-vs-http1, l4-vs-l7-load-balancer, rest-api-versioning-brea
 
 ## Trả lời ngắn
 
-REST + JSON là mặc định cho API public và browser: đơn giản, dễ debug, tận dụng HTTP caching. gRPC (Protobuf trên HTTP/2) hợp cho giao tiếp nội bộ giữa service: payload nhỏ, nhanh, hợp đồng có kiểu chặt, sinh code đa ngôn ngữ, streaming. GraphQL hợp khi nhiều loại client (mobile, web) cần hình dạng dữ liệu khác nhau từ nhiều nguồn — client tự chọn field, một round trip thay vì nhiều.
+**REST + JSON** là mặc định cho API public và browser: đơn giản, dễ debug, tận dụng HTTP caching. **gRPC** (Protobuf trên HTTP/2) hợp cho **giao tiếp nội bộ giữa service**: payload nhỏ, nhanh, hợp đồng có kiểu chặt, sinh code đa ngôn ngữ, streaming. **GraphQL** hợp khi **nhiều loại client** cần hình dạng dữ liệu khác nhau từ nhiều nguồn: client tự chọn field, một round trip thay vì nhiều.
 
-## Giải thích sâu
+## 1. Ba lựa chọn so với nhau thế nào?
 
-### JSON và Protobuf
-JSON là text tự mô tả, đọc được, schema tuỳ chọn. Protobuf nhị phân, dựa trên tag số trong file `.proto` — thường nhỏ hơn 3–10 lần và parse nhanh hơn, nhưng không đọc trực tiếp được và cần schema.
-
-### Tiến hoá Protobuf không vỡ client cũ
-```protobuf
-message Order {
-  int64 id = 1;
-  string status = 2;
-  reserved 3;            // field đã xoá: không tái sử dụng số
-  string currency = 4;   // field mới: số tag mới, client cũ bỏ qua
-}
-```
-Quy tắc: chỉ thêm field với tag mới, không đổi số tag hay kiểu, xoá thì `reserved` cả số lẫn tên. Kiểm bằng `buf breaking` trong CI.
-
-### So sánh
-| | REST | gRPC | GraphQL |
+| Tiêu chí | REST | gRPC | GraphQL |
 |---|---|---|---|
 | Hợp với | Public API, browser | Service-to-service | Nhiều client, UI phức tạp |
 | Hợp đồng | OpenAPI (tuỳ chọn) | `.proto` bắt buộc | Schema bắt buộc |
@@ -37,12 +22,39 @@ Quy tắc: chỉ thêm field với tag mới, không đổi số tag hay kiểu,
 | Streaming | SSE/WebSocket riêng | Có sẵn hai chiều | Subscriptions |
 | Rủi ro | Over/under-fetching | Cần LB L7, khó gọi từ browser | N+1 resolver, query đắt |
 
-### Màn hình mobile phải gọi 5 API
-Lựa chọn: **BFF** (Backend for Frontend) gom 5 lời gọi nội bộ song song thành một endpoint tối ưu cho màn hình; hoặc **GraphQL** nếu nhiều màn hình/nhiều client cùng gặp vấn đề. BFF đơn giản hơn, giữ được HTTP cache; GraphQL linh hoạt hơn nhưng cần DataLoader chống N+1 và giới hạn độ sâu/chi phí query.
+## 2. JSON khác Protobuf ra sao?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **JSON**: text tự mô tả, đọc được, schema tuỳ chọn.
+- **Protobuf**: nhị phân, dựa trên **tag số** trong file `.proto`; thường **nhỏ hơn 3–10 lần**, parse nhanh hơn, nhưng không đọc trực tiếp được và cần schema.
 
-- Kiến trúc phổ biến: REST/GraphQL ở biên, gRPC bên trong, gateway chuyển đổi (gRPC-JSON transcoding).
-- Senior: chọn dựa trên đội ngũ và hệ sinh thái (tooling, observability, kỹ năng debug) chứ không chỉ benchmark.
-- gRPC cần deadline cho mọi lời gọi; không đặt thì mặc định chờ vô hạn.
-- **Hiểu lầm thường gặp:** gRPC luôn nhanh hơn REST nên nên thay hết. Với payload nhỏ và độ trễ do DB chi phối, khác biệt không đáng kể so với chi phí vận hành tăng thêm.
+## 3. Tiến hoá Protobuf không vỡ client cũ thế nào?
+
+```protobuf
+message Order {
+  int64 id = 1;
+  string status = 2;
+  reserved 3;            // field đã xoá: không tái sử dụng số
+  string currency = 4;   // field mới: tag mới, client cũ bỏ qua
+}
+```
+
+Chỉ thêm field với tag mới, **không đổi số tag hay kiểu**, xoá thì `reserved` cả số lẫn tên. Kiểm bằng `buf breaking` trong CI.
+
+## 4. Màn hình mobile phải gọi 5 API thì sao?
+
+- **BFF** (Backend for Frontend): gom 5 lời gọi nội bộ song song thành một endpoint cho màn hình. Đơn giản, giữ được HTTP cache.
+- **GraphQL**: khi nhiều màn hình, nhiều client cùng gặp vấn đề. Linh hoạt hơn nhưng cần **DataLoader** chống N+1 và giới hạn độ sâu/chi phí query.
+
+## Tóm tắt
+
+- REST: mặc định cho public và browser.
+- gRPC: nội bộ, nhanh, kiểu chặt, streaming.
+- GraphQL: nhiều client cần hình dạng dữ liệu khác nhau.
+- Protobuf: chỉ thêm tag mới, `reserved` khi xoá.
+
+## Câu hỏi nối tiếp
+
+- **Kiến trúc hay gặp?** REST/GraphQL ở biên, gRPC bên trong, gateway chuyển đổi (gRPC-JSON transcoding).
+- **gRPC cần lưu ý gì?** Đặt **deadline** cho mọi lời gọi; không đặt thì mặc định chờ vô hạn.
+- **Chọn dựa trên gì?** Đội ngũ và hệ sinh thái (tooling, observability, kỹ năng debug), không chỉ benchmark.
+- **Bẫy:** "gRPC luôn nhanh hơn REST nên thay hết." Với payload nhỏ và độ trễ do DB chi phối, khác biệt không đáng kể so với chi phí vận hành tăng thêm.

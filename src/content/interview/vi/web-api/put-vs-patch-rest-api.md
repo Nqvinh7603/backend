@@ -10,31 +10,50 @@ related: [safe-vs-idempotent-http-methods, bean-validation-request-dto, rest-dto
 
 ## Trả lời ngắn
 
-PUT gửi toàn bộ biểu diễn mới và thay thế tài nguyên — field không gửi coi như bị xoá hoặc về mặc định, và PUT idempotent. PATCH chỉ gửi phần cần đổi. Với DTO, PUT dùng DTO đầy đủ với validation `@NotNull` chặt; PATCH cần phân biệt "không gửi field" với "gửi `null` để xoá", nên thường dùng JSON Merge Patch hoặc wrapper như `Optional`/`JsonNullable`.
+**PUT** gửi **toàn bộ biểu diễn mới** và thay thế tài nguyên: field không gửi coi như bị xoá hoặc về mặc định; PUT **idempotent**. **PATCH** chỉ gửi **phần cần đổi**. Với DTO, PUT dùng DTO đầy đủ, validation `@NotNull` chặt; PATCH phải phân biệt **"không gửi field"** với **"gửi `null` để xoá"**, nên thường dùng JSON Merge Patch hoặc wrapper như `JsonNullable`.
 
-## Giải thích sâu
+## 1. PUT thay thế nghĩa là gì?
 
-### PUT: thay thế
 ```json
 PUT /users/42
 {"name": "An", "phone": "0901", "address": null}
 ```
-Server thay cả tài nguyên. Client phải gửi đủ field, nếu quên `phone` thì `phone` bị xoá. Ngữ nghĩa này phù hợp khi client vốn có toàn bộ object (form sửa đầy đủ) hoặc với tập con như `PUT /roles/1/permissions` thay toàn bộ danh sách.
 
-### PATCH: sửa một phần
-Hai định dạng chuẩn:
-- **JSON Merge Patch** (RFC 7386, `application/merge-patch+json`): `{"phone": null}` nghĩa là xoá phone, field vắng mặt thì giữ nguyên. Đơn giản, không thao tác được trên phần tử mảng.
-- **JSON Patch** (RFC 6902): danh sách thao tác `[{"op":"replace","path":"/phone","value":"0902"}]`, mạnh hơn nhưng phức tạp.
+Server thay **cả tài nguyên**. Quên gửi `phone` là `phone` bị xoá. Hợp khi client có sẵn toàn bộ object (form sửa đầy đủ), hoặc với tập con như `PUT /roles/1/permissions` thay cả danh sách.
 
-### Vấn đề DTO cho PATCH
-Với Jackson, `String phone` không phân biệt vắng mặt và `null`. Giải pháp: `JsonNullable<String>` (openapi-jackson-nullable), nhận `JsonNode`/`Map`, hoặc tách thành endpoint hành động rõ ràng (`POST /users/42/deactivate`). Validation cũng khác: field PATCH không thể `@NotNull` nhưng nếu có mặt thì phải hợp lệ.
+## 2. PATCH có những định dạng nào?
 
-### Đồng thời
-Cả hai đều nên dùng `ETag`/`If-Match` hoặc `@Version` để tránh ghi đè mất cập nhật (lost update) khi hai người sửa cùng lúc.
+| Định dạng | Ví dụ | Đặc điểm |
+|---|---|---|
+| JSON Merge Patch (RFC 7386) | `{"phone": null}` = xoá phone; field vắng = giữ | Đơn giản, không thao tác được phần tử mảng |
+| JSON Patch (RFC 6902) | `[{"op":"replace","path":"/phone","value":"0902"}]` | Mạnh hơn, phức tạp hơn |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Content type: `application/merge-patch+json` và `application/json-patch+json`.
 
-- Hỏi tiếp: PATCH có idempotent không? Tuỳ — merge patch "đặt giá trị" là idempotent, thao tác "tăng thêm" thì không.
-- Senior: PUT để tạo với id do client chọn (`PUT /files/{uuid}`) là cách tạo idempotent tự nhiên.
-- Thực tế nhiều API dùng PATCH cho mọi cập nhật vì client ít khi có đủ object; nói rõ trade-off thay vì giáo điều.
-- **Hiểu lầm thường gặp:** dùng chung một DTO cho PUT và PATCH rồi bỏ qua field `null`. Khi đó client không thể xoá giá trị một field.
+## 3. DTO cho PATCH khó ở đâu?
+
+Với Jackson, `String phone` **không phân biệt vắng mặt và `null`**. Giải pháp:
+
+- **`JsonNullable<String>`** (thư viện openapi-jackson-nullable).
+- Nhận **`JsonNode`/`Map`** rồi áp từng field.
+- Tách thành **endpoint hành động** rõ ràng (`POST /users/42/deactivate`).
+
+Validation cũng khác: field PATCH không thể `@NotNull`, nhưng **nếu có mặt thì phải hợp lệ**.
+
+## 4. Sửa đồng thời thì sao?
+
+Cả hai nên dùng **`ETag`/`If-Match`** hoặc `@Version` để tránh lost update khi hai người sửa cùng lúc.
+
+## Tóm tắt
+
+- PUT thay toàn bộ, idempotent; PATCH sửa một phần.
+- PUT: DTO đầy đủ, validation chặt.
+- PATCH: phân biệt vắng mặt và `null` (Merge Patch, `JsonNullable`).
+- Dùng `If-Match`/version chống ghi đè.
+
+## Câu hỏi nối tiếp
+
+- **PATCH có idempotent không?** Tuỳ: merge patch "đặt giá trị" thì có, thao tác "tăng thêm" thì không.
+- **Tạo bằng PUT?** `PUT /files/{uuid}` với id do client chọn là cách tạo idempotent tự nhiên.
+- **Có nên luôn dùng PATCH?** Nhiều API làm vậy vì client hiếm khi có đủ object; nói rõ đánh đổi thay vì giáo điều.
+- **Bẫy:** "Dùng chung một DTO cho PUT và PATCH, bỏ qua field `null`." Khi đó client không thể xoá giá trị một field.

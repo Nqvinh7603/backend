@@ -10,41 +10,52 @@ related: [http-methods-get-post-put-delete, rest-error-response-format, async-jo
 
 ## Trả lời ngắn
 
-Tạo mới trả `201 Created` kèm header `Location` trỏ tới tài nguyên mới và thường kèm body; xoá thành công trả `204 No Content`. `401` là chưa xác thực (thiếu/sai token), `403` là đã biết bạn là ai nhưng không có quyền. `4xx` là lỗi phía client — sửa request rồi mới gửi lại; `5xx` là lỗi server — có thể retry với backoff.
+Tạo mới trả **`201 Created`** kèm header **`Location`** trỏ tới tài nguyên mới; xoá thành công trả **`204 No Content`**. **`401`** là chưa xác thực (thiếu/sai token), **`403`** là đã biết bạn là ai nhưng không có quyền. **`4xx`** là lỗi phía client, sửa request rồi mới gửi lại; **`5xx`** là lỗi server, có thể retry với backoff.
 
-## Giải thích sâu
+## 1. Những code hay dùng?
 
-### Nhóm hay dùng
 | Code | Khi nào |
 |---|---|
 | 200 OK | Đọc/cập nhật thành công có body |
 | 201 Created | Tạo tài nguyên, kèm `Location: /bookings/123` |
 | 202 Accepted | Nhận việc, xử lý bất đồng bộ |
 | 204 No Content | Thành công, không body (DELETE, PUT) |
-| 400 / 422 | Request sai cú pháp / sai nghiệp vụ, validation |
+| 400 / 422 | Sai cú pháp / sai nghiệp vụ, validation |
 | 401 / 403 | Chưa xác thực / không có quyền |
 | 404 / 409 | Không tồn tại / xung đột trạng thái (trùng email, version) |
 | 429 | Vượt rate limit, kèm `Retry-After` |
 | 500 / 502 / 503 / 504 | Lỗi app / upstream hỏng / quá tải / upstream timeout |
 
+## 2. Trả 201 trong Spring thế nào?
+
 ```java
 @PostMapping("/bookings")
 ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest req) {
     BookingResponse b = service.create(req);
-    URI location = URI.create("/bookings/" + b.id());
-    return ResponseEntity.created(location).body(b);
+    return ResponseEntity.created(URI.create("/bookings/" + b.id())).body(b);   // 201 + Location
 }
 ```
 
-### DELETE lần hai
-DELETE là idempotent về **trạng thái**: sau lần hai tài nguyên vẫn không còn. Response có thể khác: lần hai trả `404` là hợp lệ, hoặc `204` nếu muốn client retry không phải xử lý đặc biệt. Chọn một quy ước và ghi vào tài liệu.
+## 3. DELETE lần hai trả gì?
 
-### Retry
-Retry an toàn: `502`, `503`, `504`, `429` (theo `Retry-After`), lỗi mạng — với method idempotent hoặc có idempotency key. Không retry `400/401/403/404/422`. `500` chỉ retry nếu thao tác idempotent.
+DELETE idempotent **về trạng thái**: sau lần hai tài nguyên vẫn không còn. Response có thể khác: **`404`** là hợp lệ, hoặc **`204`** để client retry không phải xử lý đặc biệt. Chọn một quy ước và ghi vào tài liệu.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Code nào retry được?
 
-- Vì sao không đặt `statusCode` trong body? Trùng lặp với HTTP status và dễ lệch nhau; client, gateway, monitoring chỉ đọc status thật.
-- `403` hay `404` cho tài nguyên của người khác? Trả `404` để không lộ sự tồn tại.
-- Senior: phân biệt `400` (không parse được) và `422` (parse được nhưng vi phạm quy tắc) giúp client hiển thị lỗi đúng.
-- **Hiểu lầm thường gặp:** trả `200` kèm `"success": false` cho mọi lỗi. Làm vậy phá vỡ retry, cache, alert và metric theo status.
+- **Retry được**: `502`, `503`, `504`, `429` (theo `Retry-After`), lỗi mạng; với method idempotent hoặc có idempotency key.
+- **Không retry**: `400/401/403/404/422`.
+- **`500`**: chỉ retry nếu thao tác idempotent.
+
+## Tóm tắt
+
+- Tạo: `201` + `Location`; xoá: `204`.
+- `401` chưa xác thực, `403` không có quyền.
+- `4xx` client sửa; `5xx` server, có thể retry.
+- `429` kèm `Retry-After`.
+
+## Câu hỏi nối tiếp
+
+- **Sao không để `statusCode` trong body?** Trùng với HTTP status, dễ lệch nhau; client, gateway, monitoring chỉ đọc status thật.
+- **Tài nguyên của người khác: `403` hay `404`?** `404`, để không lộ sự tồn tại.
+- **`400` khác `422`?** `400` không parse được; `422` parse được nhưng vi phạm quy tắc. Client hiển thị lỗi đúng hơn.
+- **Bẫy:** "Trả `200` kèm `"success": false` cho mọi lỗi." Phá vỡ retry, cache, alert và metric theo status.
