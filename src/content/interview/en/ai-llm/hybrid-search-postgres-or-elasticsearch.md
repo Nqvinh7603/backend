@@ -10,34 +10,53 @@ related: [hybrid-search-and-reciprocal-rank-fusion, hybrid-search-reranker-laten
 
 ## Short answer
 
-I look at the search features required and where permissions live. Internal RAG with a few million chunks and complex permission filtering in the same transaction goes in PostgreSQL with `tsvector` plus pgvector and one RRF query. If you need typo tolerance, facets, search-as-you-type and multi-language analyzers, Elasticsearch has them out of the box, at the cost of running one more system and accepting data a few seconds behind through CDC.
+Look at **the search features you need** and **where permissions live**. Internal RAG, a few million chunks, **complex permission filters in the same transaction** → **PostgreSQL** with `tsvector` + pgvector and one RRF SQL query. Need **typo tolerance, facets, search-as-you-type, multilingual analyzers** → **Elasticsearch** has them built in, at the cost of running another system and accepting **data a few seconds behind via CDC**.
 
-## Deep dive
+## 1. What can PostgreSQL do?
 
-### What PostgreSQL can do
+- **Full-text**: the `simple` config + `unaccent` for Vietnamese without diacritics; `unaccent()` **isn't IMMUTABLE**, so wrap it in an IMMUTABLE function before using it in a generated column.
+- **`websearch_to_tsquery`** understands `"phrases"`, `-exclusions`, `or`, and doesn't throw on odd input.
+- **Vectors**: pgvector HNSW; two branches in two CTEs, merged with `SUM(1.0 / (60 + r))`, tenant filter in both.
+- **Short typos**: `pg_trgm`, but it can't replace Elasticsearch's fuzzy queries and analyzers.
 
-- Full-text: the `simple` configuration plus `unaccent` for diacritic-free Vietnamese; `unaccent()` isn't IMMUTABLE, so wrap it in an IMMUTABLE function before using it in a generated column.
-- `websearch_to_tsquery` understands `"phrase"`, `-exclude`, `or` and doesn't throw on odd input.
-- Vectors: pgvector HNSW. Both branches in two CTEs, fused with `SUM(1.0 / (60 + r))`, tenant filter in both.
-- Short typos: `pg_trgm`, but it doesn't replace Elasticsearch's fuzzy queries and analyzers.
+## 2. What does Elasticsearch give out of the box?
 
-### What Elasticsearch gives you
+- **Fuzzy queries**, **aggregations** for facets, **search-as-you-type**, analyzers.
+- An **`rrf`** retriever combining `standard` (BM25) with `knn`.
 
-Fuzzy queries, aggregations for facets, search-as-you-type, analyzers, and an `rrf` retriever fusing `standard` (BM25) with `knn`.
-
-### Decision table
+## 3. Which factors decide?
 
 | Factor | Leans PostgreSQL | Leans Elasticsearch |
-| --- | --- | --- |
-| Features | RAG, no facets | facets, suggestions, typo tolerance |
-| Permissions | complex, changing often | simple, easy to sync |
-| Freshness | must be correct immediately | a few seconds behind is fine |
-| Operations | small team | someone can run a cluster |
+|---|---|---|
+| Features | RAG, no facets | Facets, suggestions, typo tolerance |
+| Permissions | Complex, change often | Simple, easy to sync |
+| Freshness | Must be correct immediately | A few seconds' lag is fine |
+| Operations | Small team | Someone to run the cluster |
 
-Either way, answer with measurements on real questions (recall@k, MRR, p95), not gut feeling.
+Either way, answer with **measurements on real queries** (recall@k, MRR, p95), not gut feel.
 
-## Tips & follow-ups
+## Summary
 
-- Mention the hidden cost of a second system: syncing, backfills on mapping changes, drift when CDC lags.
-- Follow-up: "A shop with 2 million products needing facets and suggestions?" → Elasticsearch.
-- **Common misconception:** choosing Elasticsearch because "search means Elasticsearch" when you only need internal RAG.
+- Internal RAG with complex permissions: PostgreSQL + pgvector.
+- Facets, suggestions, typo tolerance: Elasticsearch.
+- A second system costs syncing, backfills, data drift.
+- Decide with measurements on real queries.
+
+## Follow-up questions
+
+- **A shop with 2 million products needing facets and suggestions?** Elasticsearch.
+- **Hidden costs of a second system?** Syncing, backfills when mappings change, drift when CDC lags.
+- **Trap:** "Search means Elasticsearch." For internal RAG, PostgreSQL is often enough.
+
+::::deep[Wrapping unaccent as an IMMUTABLE function]
+```sql
+CREATE EXTENSION IF NOT EXISTS unaccent;
+CREATE FUNCTION f_unaccent(text) RETURNS text
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+  AS $$ SELECT public.unaccent('public.unaccent', $1) $$;
+ALTER TABLE chunk ADD COLUMN tsv tsvector
+  GENERATED ALWAYS AS (to_tsvector('simple', f_unaccent(content))) STORED;
+CREATE INDEX ON chunk USING gin (tsv);
+```
+Naming the dictionary explicitly makes the result independent of `search_path`, so declaring it IMMUTABLE is safe. Queries must go through `f_unaccent` too, so "ao mua" matches "áo mưa".
+::::

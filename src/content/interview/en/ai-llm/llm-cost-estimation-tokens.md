@@ -10,20 +10,53 @@ related: [prompt-caching-prefix-cache-miss, llm-reduce-latency-p99]
 
 ## Short answer
 
-Cost = input tokens × input price + output tokens × output price, times the number of tasks per day. Measure tokens with the token-counting API or the `usage` field in responses, not from character counts. Count per **completed task**: include retries, tool-call rounds and re-calls when the output fails a check.
+**Cost = input tokens × input price + output tokens × output price**, times tasks per day. Measure tokens with **a token-counting API** or the **`usage`** field in responses, not by character count. Price it **per completed task**: include retries, tool-call rounds and re-calls when output fails checks.
 
-## Deep dive
+## 1. A sample calculation?
 
-Example: a chatbot attaches 20,000 tokens of documents, 50,000 questions/day → 1 billion input tokens/day. At an assumed 3 USD per million tokens, that's 3,000 USD/day for input alone.
+```text
+a chatbot sending 20,000 tokens of documents × 50,000 questions/day
+= 10⁹ input tokens/day
+× 3 USD / 1 million tokens (assumed price)
+= 3,000 USD/day, input alone
+```
 
-- Input tokens include the system prompt, tool definitions, RAG documents, conversation history and the question. History grows with every turn.
-- Output tokens usually cost several times more than input tokens (4–8× at the major providers, November 2026) and drive latency.
-- Every tool-call round resends the full context.
-- Vietnamese often takes more tokens than English for the same content; switching models can switch tokenizers.
+## 2. What counts as input tokens?
 
-Levers in order: prompt caching, batch for non-urgent work, fewer input and output tokens, and only then a smaller model with quality measured.
+- **The system prompt**, **tool definitions**.
+- **RAG documents**.
+- **Conversation history**: grows with every turn.
+- **The user's question**.
 
-## Tips & follow-ups
+**Every tool round resends the whole context**, so a 5-round task costs nearly 5× the input tokens.
 
-- Follow-up: "How do you stop one user from burning the bill?" → a token budget per user or tenant, checked before the call (Redis `INCRBY` per day).
-- Bonus points: keep prices in configuration because price lists change every few months.
+## 3. What gets overlooked?
+
+- **Output tokens cost several times more** than input (**4–8×** at the major providers, November 2026) and drive latency.
+- **Vietnamese** usually takes more tokens than English for the same content.
+- **Switching models may switch tokenizers**: same prompt, different token count.
+- **Retries and failed outputs** mean re-calls: include them in cost per task.
+
+## 4. In what order do you cut costs?
+
+1. **Prompt caching** for the stable prefix.
+2. **Batching** for non-urgent work.
+3. **Fewer input and output tokens**: fewer RAG chunks, summarised history, output limits.
+4. Only then **switch to a smaller model**, with quality measured.
+
+## Summary
+
+- Cost = input × input price + output × output price, times tasks.
+- Measure real tokens via `usage` or a token-counting API.
+- Price per completed task, including retries and tool rounds.
+- Cache, batch, trim tokens, then consider a smaller model.
+
+## Follow-up questions
+
+- **Stopping one user from burning the bill?** Token quotas per user or tenant, checked before the call (Redis `INCRBY` per day).
+- **Where do prices live?** In configuration, since price lists change every few months.
+- **Trap:** "Estimate tokens as characters divided by 4." That's roughly right only for English; Vietnamese and source code differ a lot, so measure.
+
+::::deep[Why conversation history makes costs grow fast]
+Turn n resends all n−1 previous turns. If each turn adds ~500 tokens, a 30-turn session sends 500 × (1 + 2 + … + 30) ≈ 232,500 input tokens in total, not 15,000. Capping the history window, summarising old turns, and putting stable parts (system prompt, tools) first so prompt caching hits all pull that number down.
+::::

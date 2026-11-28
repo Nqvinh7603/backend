@@ -10,29 +10,40 @@ related: [llm-call-timeout-retry-deadline, circuit-breaker-bulkhead-cascading-fa
 
 ## Short answer
 
-It's a cascading failure: slow LLM calls plus retries hold threads for a long time, and the LLM shares a thread pool with critical APIs, so when the pool runs dry everything fails together. Right now, switch the feature off with a feature flag or cut LLM traffic; the root fix is a dedicated bulkhead, an overall deadline, one retry layer honouring `retry-after`, a circuit breaker and a fallback.
+It's **a cascading failure**: slow LLM calls plus retries **hold threads for a long time**, and the LLM **shares a thread pool** with critical APIs, so when the pool runs dry **everything dies together**. Immediately: **switch the feature off with a flag** or cut traffic to the LLM; fix the root with **a dedicated bulkhead**, **an overall deadline**, **one retry layer** honouring `retry-after`, **a circuit breaker** and **fallbacks**.
 
-## Deep dive
+## 1. What are the signs?
 
-### Symptoms
+- LLM call p99 spikes (**4 s to 38 s**), the **429** rate rises.
+- The web thread pool is **100% busy**; APIs that **don't use the LLM fail too**.
+- 429s are often counted in **tokens/minute**, not just requests/minute: long prompts hit the limit early.
 
-- LLM call p99 jumps (4 s to 38 s), the 429 rate climbs, web threads are 100% busy, and APIs that don't use the LLM fail too.
-- An LLM provider's 429 is usually counted in tokens per minute, not just requests per minute: long prompts hit the limit early.
+## 2. What do you do in the first 15 minutes?
 
-### The first 15 minutes
+1. **Switch the feature off** or down to a small share of users via feature flag.
+2. **Cut retries, lower timeouts**: as threads are freed, other APIs recover.
+3. **Record the numbers** (tokens/minute, 429 rate) to request a higher rate limit.
 
-1. Turn the feature off, or down to a small share of users, with a feature flag.
-2. Reduce retries and lower timeouts; once threads are released, the other APIs recover.
-3. Record the numbers (tokens per minute, 429 rate) to request a higher rate limit.
+## 3. What's the root fix?
 
-### Root fix
+- **Bulkhead**: at most N concurrent LLM calls; when full, **return the fallback immediately**.
+- **Circuit breaker** (Resilience4j) opening on failure rate **and slow-call rate**.
+- **Ordered fallbacks**: another region or provider → a smaller model → a default answer; **log which branch was used**.
+- **Re-enable gradually** (canary) based on measured tokens/minute.
 
-- Bulkhead: at most N concurrent LLM calls; when full, return the fallback immediately.
-- A circuit breaker (Resilience4j) that opens on error rate and slow-call rate.
-- An ordered fallback: another region or provider → a smaller model → a default answer; log which branch was used.
-- Roll the feature out gradually (canary) by measured tokens per minute.
+## Summary
 
-## Tips & follow-ups
+- Slow LLM + shared pool = every API dies.
+- Save it first: feature flag, fewer retries, lower timeouts.
+- A dedicated bulkhead, a breaker that counts slow calls.
+- Layered fallbacks, gradual re-enable.
 
-- Follow-up: "What's risky about falling back to another model?" → prompts and quality checks were written for the primary model; the fallback needs its own checks.
-- Bonus points: separate saving traffic now (feature flag) from fixing the root cause (resource isolation).
+## Follow-up questions
+
+- **Risks of falling back to another model?** Prompts and quality checks were written for the primary model; the backup needs its own checks.
+- **What stands out?** Separating saving traffic now (feature flag) from fixing the root (resource isolation).
+- **Trap:** "The provider failed, so it's the provider's fault." The whole system going down is because you didn't isolate resources.
+
+::::deep[Why token-per-minute 429s catch people out]
+LLM provider rate limits usually have several axes: requests/minute, **input tokens/minute**, output tokens/minute. A burst of requests with long prompts (say RAG with 20,000 tokens) hits the input-token ceiling while request counts are still low. A dashboard tracking only requests/minute won't show it. Track tokens/minute against the quota, and make your own bulkhead/rate limiter count **tokens**, not just requests.
+::::

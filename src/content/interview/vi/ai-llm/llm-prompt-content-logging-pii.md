@@ -10,35 +10,44 @@ related: [llm-call-what-to-measure, llm-cost-spike-investigation, llm-as-judge-t
 
 ## Trả lời ngắn
 
-Không bật ở mức toàn bộ. Nội dung prompt và câu trả lời chứa dữ liệu khách; Spring AI và các instrumentation OpenTelemetry đều tắt ghi nội dung mặc định vì lý do này. Tôi đề xuất một advisor ghi 1-5% mẫu đã lọc PII vào kho riêng có phân quyền và hạn lưu 14-30 ngày, nối với trace bằng `gen_ai.response.id` và `prompt_version`.
+**Không bật ở mức toàn bộ.** Nội dung prompt và câu trả lời **chứa dữ liệu khách**; Spring AI và các instrumentation OpenTelemetry đều **tắt ghi nội dung mặc định** vì lý do này. Đề xuất: một advisor ghi **1–5% mẫu đã lọc PII** vào **kho riêng có phân quyền** và hạn lưu **14–30 ngày**, nối với trace bằng `gen_ai.response.id` và `prompt_version`.
 
-## Giải thích sâu
-
-### Mặc định đã tắt
+## 1. Mặc định của các thư viện?
 
 | Thư viện | Cấu hình | Mặc định |
-| --- | --- | --- |
+|---|---|---|
 | Spring AI chat | `spring.ai.chat.observations.log-prompt`, `log-completion` | `false` |
 | Spring AI tool | `spring.ai.tools.observations.include-content` | `false` |
 | Spring AI vector store | `spring.ai.vectorstore.observations.log-query-response` | `false` |
 | OTel GenAI instrumentation | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` | `NO_CONTENT` |
 
-Trong semantic conventions, `gen_ai.input.messages` và `gen_ai.output.messages` là opt-in và được ghi chú là có thể chứa dữ liệu nhạy cảm.
+Trong semantic conventions, `gen_ai.input.messages` và `gen_ai.output.messages` là **opt-in**, ghi chú là có thể chứa dữ liệu nhạy cảm.
 
-### Vì sao không đẩy vào log chung
+## 2. Vì sao không đẩy vào log chung?
 
-- Cả team và mọi dashboard đọc được log.
-- Hạn lưu log thường 30-90 ngày, không theo chính sách dữ liệu khách.
-- Không có bước lọc PII; số điện thoại, email, số thẻ nằm nguyên văn.
+- **Cả team và mọi dashboard** đọc được log.
+- Hạn lưu log thường **30–90 ngày**, không theo chính sách dữ liệu khách.
+- **Không có bước lọc PII**: số điện thoại, email, số thẻ nằm nguyên văn.
 
-### Kho mẫu riêng
+## 3. Kho mẫu riêng trông thế nào?
 
-- Bảng `llm_sample` có phân quyền, lọc PII trước khi ghi, lấy mẫu 1-5%, hạn lưu ngắn.
-- Lưu biến điền vào template và `prompt_version`; template nằm trong Git.
-- 2% của 100.000 call mỗi ngày là 2.000 mẫu, dư cho chấm chất lượng hằng tuần.
+- Bảng `llm_sample` **có phân quyền**, **lọc PII trước khi ghi**, lấy mẫu **1–5%**, hạn lưu ngắn.
+- Lưu **biến điền vào template** và `prompt_version`; template nằm trong Git.
+- 2% của 100.000 call/ngày = **2.000 mẫu**, dư cho chấm chất lượng hằng tuần.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Đổi ý khi có yêu cầu kiểm toán phải lưu mọi câu trả lời: vẫn kho riêng, mã hoá, phân quyền.
-- Nối tiếp: "Debug một ca cụ thể?" → bật tạm cho một tenant hoặc request có đồng ý, có thời hạn.
-- **Hiểu lầm thường gặp:** chỉ log ở môi trường staging là an toàn. Staging thường chứa bản sao dữ liệu thật.
+- Không log toàn bộ nội dung; mặc định thư viện đã tắt.
+- Log chung: ai cũng đọc, hạn lưu sai, không lọc PII.
+- Kho riêng: lấy mẫu, lọc PII, phân quyền, hạn lưu ngắn.
+- Nối mẫu với trace qua `gen_ai.response.id`.
+
+## Câu hỏi nối tiếp
+
+- **Kiểm toán bắt lưu mọi câu trả lời?** Vẫn kho riêng, mã hoá, phân quyền.
+- **Debug một ca cụ thể?** Bật tạm cho một tenant hoặc request có đồng ý, có thời hạn.
+- **Bẫy:** "Chỉ log ở staging là an toàn." Staging thường chứa bản sao dữ liệu thật.
+
+::::deep[Vì sao lưu biến thay vì prompt đã ghép]
+Prompt đã ghép = template + biến; template giống nhau ở mọi call và đã nằm trong Git theo `prompt_version`. Lưu biến (câu hỏi đã lọc PII, id tài liệu RAG, tham số) cùng `prompt_version` giảm dung lượng nhiều lần và cho phép **dựng lại prompt** khi cần điều tra, hoặc **chạy lại** mẫu với prompt mới để so sánh, mà không phải lưu bản sao toàn văn dữ liệu khách.
+::::

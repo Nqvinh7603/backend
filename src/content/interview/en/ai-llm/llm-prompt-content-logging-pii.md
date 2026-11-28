@@ -10,35 +10,44 @@ related: [llm-call-what-to-measure, llm-cost-spike-investigation, llm-as-judge-t
 
 ## Short answer
 
-Not for everything. Prompt and answer content contains customer data; Spring AI and the OpenTelemetry instrumentations turn content capture off by default for this reason. I propose an advisor that writes a 1-5% PII-redacted sample to a dedicated, access-controlled store with 14-30 days of retention, joined to traces through `gen_ai.response.id` and `prompt_version`.
+**Don't turn it on for everything.** Prompt and response content **contains customer data**; Spring AI and the OpenTelemetry instrumentations **disable content capture by default** for exactly this reason. Propose instead an advisor that writes **a 1–5% PII-scrubbed sample** to **a separate, access-controlled store** with **14–30 days** retention, linked to traces via `gen_ai.response.id` and `prompt_version`.
 
-## Deep dive
-
-### Off by default
+## 1. What are the library defaults?
 
 | Library | Setting | Default |
-| --- | --- | --- |
+|---|---|---|
 | Spring AI chat | `spring.ai.chat.observations.log-prompt`, `log-completion` | `false` |
 | Spring AI tools | `spring.ai.tools.observations.include-content` | `false` |
 | Spring AI vector store | `spring.ai.vectorstore.observations.log-query-response` | `false` |
-| OTel GenAI instrumentations | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` | `NO_CONTENT` |
+| OTel GenAI instrumentation | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` | `NO_CONTENT` |
 
-In the semantic conventions, `gen_ai.input.messages` and `gen_ai.output.messages` are opt-in and flagged as likely to contain sensitive data.
+In the semantic conventions, `gen_ai.input.messages` and `gen_ai.output.messages` are **opt-in**, noted as possibly containing sensitive data.
 
-### Why not the shared logs
+## 2. Why not push it into the shared logs?
 
-- The whole team and every dashboard can read them.
-- Log retention is often 30-90 days, not your customer-data policy.
-- There's no redaction step; phone numbers, emails and card numbers sit there verbatim.
+- **The whole team and every dashboard** can read logs.
+- Log retention is usually **30–90 days**, not aligned with customer-data policy.
+- **No PII scrubbing**: phone numbers, emails, card numbers sit there verbatim.
 
-### A dedicated sample store
+## 3. What does a separate sample store look like?
 
-- An access-controlled `llm_sample` table, PII redacted before writing, 1-5% sampling, short retention.
-- Store the template variables and `prompt_version`; templates live in Git.
-- 2% of 100,000 calls a day is 2,000 samples, plenty for weekly quality scoring.
+- An `llm_sample` table with **access control**, **PII scrubbed before writing**, **1–5%** sampling, short retention.
+- Store **the template variables** and `prompt_version`; templates live in Git.
+- 2% of 100,000 calls/day = **2,000 samples**, plenty for weekly quality reviews.
 
-## Tips & follow-ups
+## Summary
 
-- Change your mind when an audit requires keeping every answer: still a dedicated store, encrypted, access-controlled.
-- Follow-up: "Debugging one specific case?" → enable temporarily for one tenant or consented request, with an expiry.
-- **Common misconception:** logging only in staging is safe. Staging often holds copies of real data.
+- Don't log all content; the library defaults already turn it off.
+- Shared logs: everyone reads them, wrong retention, no PII scrubbing.
+- A separate store: sampled, scrubbed, access-controlled, short retention.
+- Link samples to traces via `gen_ai.response.id`.
+
+## Follow-up questions
+
+- **An audit requires storing every answer?** Still a separate store, encrypted and access-controlled.
+- **Debugging one specific case?** Enable it temporarily for one tenant or a consenting request, with an expiry.
+- **Trap:** "Logging only in staging is safe." Staging often holds copies of real data.
+
+::::deep[Why store variables instead of the assembled prompt]
+An assembled prompt = template + variables; the template is identical across calls and already in Git under its `prompt_version`. Storing the variables (scrubbed question, RAG document ids, parameters) with `prompt_version` cuts storage many times over and lets you **reconstruct the prompt** for an investigation, or **replay** samples against a new prompt to compare, without keeping full-text copies of customer data.
+::::

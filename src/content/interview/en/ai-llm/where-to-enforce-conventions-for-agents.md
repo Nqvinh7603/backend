@@ -10,20 +10,18 @@ related: [what-is-agents-md, agent-disables-flaky-tests, how-to-test-llm-output]
 
 ## Short answer
 
-Put each rule at the cheapest level that's still reliable: things to understand go in AGENTS.md, things that must always hold go in automated checks such as ArchUnit or linters, things that must never happen are hard-blocked by hooks, permissions or CI, and design judgment stays with human reviewers. A convention that lives only in a reviewer's head doesn't exist for the agent. The third time a review comment repeats, write it as a check.
+Put each rule at **the cheapest level that's still reliable enough**: what needs understanding goes in **AGENTS.md**, what must always hold goes into **automated checks** (ArchUnit, linters), what must never happen goes into **hooks, permissions or hard CI blocks**, and design judgement stays with **human reviewers**. A convention that lives only in a reviewer's head **doesn't exist for an agent**. A review comment repeated **a third time** becomes a check.
 
-## Deep dive
+## 1. The four levels?
 
-### Four levels
+| Level | Used for |
+|---|---|
+| AGENTS.md | Commands, structure, "when editing X, look at package Y" |
+| Automated checks | Architecture invariants, banned APIs, formatting |
+| Hooks, permissions, branch protection | Never edit applied migrations, never read `.env`, never push straight to `main` |
+| Human review | Design, business logic, trade-offs |
 
-| Level | Use for |
-| --- | --- |
-| AGENTS.md | commands, structure, "to change X look at package Y" |
-| Automated checks | architecture invariants, banned APIs, formatting |
-| Hooks, permissions, branch protection | don't edit applied migrations, don't read `.env`, don't push to `main` |
-| Human review | design, business logic, trade-offs |
-
-### ArchUnit with reasons
+## 2. What does ArchUnit with reasons look like?
 
 ```java
 @ArchTest
@@ -38,14 +36,28 @@ static final ArchRule noSystemClock =
         .because("inject java.time.Clock so tests can control time");
 ```
 
-`because(...)` turns a red failure into fix instructions; the agent reads it and fixes it on the next round. If old code still violates a rule, use `FreezingArchRule` to block only new violations.
+- **`because(...)`** turns a red failure into **fix instructions**; the agent reads it and fixes it next round.
+- Legacy code with existing violations: **`FreezingArchRule`** blocks only new ones.
 
-### The feedback loop
+## 3. Why does check speed matter?
 
-Checks are useless when slow: no agent runs a 14-minute suite after every edit. Get module tests under 60 seconds and write the command in AGENTS.md. Measure with the share of agent PRs merged without changes and CI rounds per PR.
+- A slow check is useless: an agent **won't run a 14-minute suite** after every edit.
+- Get module tests **under 60 seconds** and list the command in AGENTS.md.
+- Measure effectiveness: **share of agent PRs merged without changes**, **CI rounds per PR**.
 
-## Tips & follow-ups
+## Summary
 
-- Hard-block example: "don't edit Flyway migrations already on `main`" needs a CI step comparing file content and a hook blocking edits; an AGENTS.md line is only a reminder.
-- Other languages: dependency-cruiser or eslint-plugin-boundaries for TypeScript, import-linter for Python.
-- **Common misconception:** adding more rules to the context file is enough. The longer the file, the easier it is for the agent to skip.
+- Understanding → AGENTS.md; always true → checks; forbidden → hooks/CI; judgement → people.
+- A comment repeated a third time becomes a check.
+- `because()` makes failures self-explanatory.
+- Checks must be fast enough for the agent's loop.
+
+## Follow-up questions
+
+- **Hard-blocking "never edit a Flyway migration already on `main`"?** A CI step comparing file contents plus a hook blocking edits; an AGENTS.md line is only a reminder.
+- **Other languages?** dependency-cruiser or eslint-plugin-boundaries for TypeScript, import-linter for Python.
+- **Trap:** "Adding more rules to the context file is enough." The longer the file, the more the agent ignores.
+
+::::deep[FreezingArchRule for legacy codebases]
+Adding a new rule to a codebase with 300 existing violations turns the build red at once, and nobody fixes them all in one PR. `FreezingArchRule.freeze(rule)` records current violations in a "violation store" (a file in the repo); later runs fail only on **new violations**, and fixed ones are removed from the store automatically. The violation count can only go down, never up.
+::::

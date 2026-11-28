@@ -10,20 +10,53 @@ related: [prompt-caching-prefix-cache-miss, llm-reduce-latency-p99]
 
 ## Trả lời ngắn
 
-Chi phí = token vào × giá vào + token ra × giá ra, nhân với số tác vụ mỗi ngày. Đo token bằng API đếm token hoặc trường `usage` trong phản hồi, không ước theo số ký tự. Tính theo **tác vụ hoàn thành**: cộng cả retry, các vòng gọi tool và lần gọi lại khi output không đạt.
+**Chi phí = token vào × giá vào + token ra × giá ra**, nhân với số tác vụ mỗi ngày. Đo token bằng **API đếm token** hoặc trường **`usage`** trong phản hồi, không ước theo số ký tự. Tính theo **tác vụ hoàn thành**: cộng cả retry, các vòng gọi tool và lần gọi lại khi output không đạt.
 
-## Giải thích sâu
+## 1. Một phép tính mẫu?
 
-Ví dụ: chatbot gửi kèm 20.000 token tài liệu, 50.000 câu hỏi/ngày → 1 tỉ token vào/ngày. Ở giá giả định 3 USD/1 triệu token là 3.000 USD/ngày chỉ riêng phần vào.
+```text
+chatbot gửi kèm 20.000 token tài liệu × 50.000 câu hỏi/ngày
+= 10⁹ token vào/ngày
+× 3 USD / 1 triệu token (giá giả định)
+= 3.000 USD/ngày, chỉ riêng phần vào
+```
 
-- Token vào gồm system prompt, định nghĩa tool, tài liệu RAG, lịch sử hội thoại, câu hỏi. Lịch sử phình dần theo số lượt.
-- Token ra thường đắt hơn token vào nhiều lần (4–8× ở các provider lớn, tháng 11/2026) và quyết định độ trễ.
-- Mỗi vòng gọi tool gửi lại toàn bộ context.
-- Tiếng Việt thường tốn nhiều token hơn tiếng Anh cho cùng nội dung; đổi model có thể đổi tokenizer.
+## 2. Token vào gồm những gì?
 
-Đòn bẩy theo thứ tự: cache prompt, batch cho việc không gấp, bớt token vào và ra, rồi mới đổi sang model nhỏ hơn có đo chất lượng.
+- **System prompt**, **định nghĩa tool**.
+- **Tài liệu RAG**.
+- **Lịch sử hội thoại**: phình dần theo số lượt.
+- **Câu hỏi** của người dùng.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+**Mỗi vòng gọi tool gửi lại toàn bộ context**, nên một tác vụ 5 vòng tốn gần 5 lần token vào.
 
-- Nối tiếp: "Làm sao chặn một người dùng đốt hoá đơn?" → hạn mức token theo người dùng hoặc tenant, kiểm trước khi gọi (Redis `INCRBY` theo ngày).
-- Ý ghi điểm: để giá trong cấu hình vì bảng giá đổi vài tháng một lần.
+## 3. Những điều hay bị bỏ sót?
+
+- **Token ra đắt hơn** token vào nhiều lần (**4–8×** ở các provider lớn, tháng 11/2026) và quyết định độ trễ.
+- **Tiếng Việt** thường tốn nhiều token hơn tiếng Anh cho cùng nội dung.
+- **Đổi model có thể đổi tokenizer**: cùng prompt, số token khác.
+- **Retry và output không đạt** phải gọi lại: tính vào chi phí mỗi tác vụ.
+
+## 4. Giảm chi phí theo thứ tự nào?
+
+1. **Cache prompt** cho phần đầu ổn định.
+2. **Batch** cho việc không gấp.
+3. **Bớt token vào và ra**: ít đoạn RAG, tóm tắt lịch sử, giới hạn output.
+4. Rồi mới **đổi sang model nhỏ hơn**, có đo chất lượng.
+
+## Tóm tắt
+
+- Chi phí = token vào × giá vào + token ra × giá ra, nhân số tác vụ.
+- Đo token thật bằng `usage` hoặc API đếm token.
+- Tính theo tác vụ hoàn thành, gồm retry và vòng tool.
+- Cache, batch, bớt token, rồi mới đổi model.
+
+## Câu hỏi nối tiếp
+
+- **Chặn một người dùng đốt hoá đơn?** Hạn mức token theo người dùng hoặc tenant, kiểm trước khi gọi (Redis `INCRBY` theo ngày).
+- **Giá để ở đâu?** Trong cấu hình, vì bảng giá đổi vài tháng một lần.
+- **Bẫy:** "Ước token bằng số ký tự chia 4." Chỉ gần đúng với tiếng Anh; tiếng Việt và mã nguồn lệch nhiều, phải đo thật.
+
+::::deep[Vì sao lịch sử hội thoại làm chi phí tăng nhanh]
+Lượt thứ n gửi lại cả n−1 lượt trước. Nếu mỗi lượt thêm ~500 token, tổng token vào của một phiên 30 lượt là 500 × (1 + 2 + … + 30) ≈ 232.500 token, chứ không phải 15.000. Giới hạn cửa sổ lịch sử, tóm tắt các lượt cũ, và đặt phần ổn định (system prompt, tool) ở đầu để prompt caching trúng giúp kéo con số này xuống.
+::::

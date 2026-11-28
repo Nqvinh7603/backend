@@ -10,31 +10,47 @@ related: [rag-permission-filtering-in-query, pgvector-filter-returns-fewer-resul
 
 ## Trả lời ngắn
 
-RAG (retrieval-augmented generation) tìm các đoạn tài liệu gần câu hỏi nhất rồi đưa vào prompt, để LLM trả lời từ tài liệu của bạn và trích được nguồn. pgvector đủ khi dữ liệu gốc đã ở PostgreSQL và số vector cỡ vài triệu: một transaction, một backup, join được với bảng quyền. Vector database riêng hợp khi tới hàng trăm triệu vector hoặc tải tìm kiếm làm chậm giao dịch chính.
+**RAG** (retrieval-augmented generation, sinh câu trả lời có truy xuất) tìm **các đoạn tài liệu gần câu hỏi nhất** rồi đưa vào prompt, để LLM **trả lời từ tài liệu của bạn** và **trích được nguồn**. **pgvector đủ** khi dữ liệu gốc đã ở PostgreSQL và số vector cỡ **vài triệu**: một transaction, một backup, join được với bảng quyền. **Vector database riêng** hợp khi tới **hàng trăm triệu vector** hoặc tải tìm kiếm làm chậm giao dịch chính.
 
-## Giải thích sâu
+## 1. RAG gồm hai đường nào?
 
-### Hai đường của RAG
+- **Nạp** (offline): chia tài liệu thành chunk **200–800 token**, chồng nhau **10–20%**; embed từng chunk; lưu vector kèm text, nguồn, siêu dữ liệu quyền.
+- **Hỏi** (mỗi request): embed câu hỏi → lấy k chunk gần nhất **trong phạm vi quyền** → ghép vào prompt → gọi LLM → trả lời kèm nguồn.
 
-- **Nạp** (offline): chia tài liệu thành chunk 200-800 token, chồng nhau 10-20%; embed từng chunk; lưu vector kèm text, nguồn và siêu dữ liệu quyền.
-- **Hỏi** (mỗi request): embed câu hỏi, lấy k chunk gần nhất trong phạm vi quyền, ghép vào prompt, gọi LLM, trả lời kèm nguồn.
-
-### Chọn chỗ lưu vector
+## 2. Lưu vector ở đâu?
 
 | Lựa chọn | Hợp khi |
-| --- | --- |
-| pgvector không index | mỗi tenant dưới khoảng 50.000 chunk, cần recall 100% |
+|---|---|
+| pgvector không index | Mỗi tenant dưới ~50.000 chunk, cần recall 100% |
 | pgvector + HNSW | 100.000 tới vài triệu chunk, dữ liệu đã ở PostgreSQL |
-| Vector DB riêng | hàng trăm triệu vector, cần tính năng chuyên dụng, team vận hành được thêm một hệ |
+| Vector DB riêng | Hàng trăm triệu vector, cần tính năng chuyên dụng, team vận hành được thêm một hệ |
 
-Ước nhanh: 3 triệu vector 1.536 chiều là khoảng 18 GB thô (4 byte mỗi chiều). Lợi lớn nhất của pgvector là đổi quyền tài liệu và quyền chunk trong cùng transaction; đồng bộ sang hệ khác qua Kafka luôn có khoảng lệch.
+- Ước nhanh: **3 triệu vector 1.536 chiều ≈ 18 GB** thô (4 byte mỗi chiều).
+- Lợi lớn nhất của pgvector: **đổi quyền tài liệu và chunk trong cùng transaction**; đồng bộ sang hệ khác qua Kafka luôn có khoảng lệch.
 
-### Toán tử cần nhớ
+## 3. Toán tử cần nhớ?
 
-`<=>` khoảng cách cosine, `<->` L2, `<#>` tích vô hướng âm. Khoảng cách cosine bằng 1 trừ độ giống, nên ngưỡng `similarityThreshold(0.8)` của Spring AI tương ứng khoảng cách tối đa 0,2.
+```sql
+embedding <=> :q   -- khoảng cách cosine (= 1 − độ giống)
+embedding <->  :q  -- khoảng cách L2
+embedding <#>  :q  -- tích vô hướng âm
+```
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+`similarityThreshold(0.8)` của Spring AI tương ứng **khoảng cách cosine tối đa 0,2**.
 
-- Nhắc: đổi model embedding là phải embed lại toàn bộ; lưu tên model cạnh vector, không trộn vector hai model.
-- Nối tiếp: "Câu hỏi có mã lỗi thì sao?" → vector tìm kém với mã chính xác, cần tìm kiếm lai.
-- Bước giữa trước khi tách hệ: read replica PostgreSQL chỉ phục vụ tìm kiếm.
+## Tóm tắt
+
+- RAG: tìm đoạn liên quan, đưa vào prompt, trả lời kèm nguồn.
+- Nạp: chunk 200–800 token, chồng 10–20%, lưu kèm quyền.
+- pgvector đủ tới vài triệu vector; vector DB riêng khi hàng trăm triệu.
+- `<=>` cosine, `<->` L2, `<#>` tích vô hướng âm.
+
+## Câu hỏi nối tiếp
+
+- **Đổi model embedding thì sao?** Phải embed lại toàn bộ; lưu tên model cạnh vector, không trộn vector hai model.
+- **Câu hỏi có mã lỗi?** Vector tìm kém với mã chính xác; cần tìm kiếm lai (hybrid).
+- **Bẫy:** "RAG thì phải có vector database riêng." Bước giữa trước khi tách hệ: read replica PostgreSQL chỉ phục vụ tìm kiếm.
+
+::::deep[Vì sao chunk chồng nhau]
+Cắt tài liệu theo độ dài cố định dễ chặt đôi một ý: nửa câu trả lời ở cuối chunk 7, nửa ở đầu chunk 8, và không chunk nào đủ giống câu hỏi. Chồng 10–20% giữ phần nối giữa hai chunk ở cả hai bên. Tốt hơn nữa là cắt theo cấu trúc (tiêu đề, đoạn văn) rồi mới giới hạn độ dài, và lưu tiêu đề mục cha cùng chunk để giữ ngữ cảnh.
+::::

@@ -10,17 +10,15 @@ related: [function-calling-who-executes-tools, agent-tool-idempotency-double-ref
 
 ## Trả lời ngắn
 
-Agent hành động thay người dùng đang chat, nên tool chỉ được làm việc người đó được làm. Danh tính đến từ session và đi qua `ToolContext`, không nằm trong tham số model điền. Tool `transactions(customerId, days)` có lỗi IDOR qua model: ai cũng viết được "tra giao dịch của khách 1002"; sửa bằng cách bỏ `customerId`, lấy từ `ToolContext`, giới hạn `days` và đổi tên thành `myTransactions`.
+Agent **hành động thay người đang chat**, nên tool chỉ được làm việc **người đó được làm**. Danh tính đến từ **session** và đi qua **`ToolContext`**, không nằm trong tham số model điền. Tool `transactions(customerId, days)` có lỗi **IDOR qua model**: ai cũng viết được "tra giao dịch của khách 1002"; sửa bằng cách **bỏ `customerId`**, lấy từ `ToolContext`, giới hạn `days`, đổi tên thành `myTransactions`.
 
-## Giải thích sâu
+## 1. Ba quy tắc là gì?
 
-### Ba quy tắc
+- **Danh tính ngoài tầm model**: `userId`, `tenantId`, vai trò **không có** trong JSON schema của tool.
+- **Tool hẹp**: `getMyOrder(orderId)` thay vì `query(sql)`, `httpGet(url)`, `exec(cmd)`. Tool rộng biến mọi lỗi dẫn dắt thành truy cập toàn bộ dữ liệu.
+- **Token của người dùng**: gọi API nội bộ bằng token của chính người dùng (hoặc token thu hẹp từ đó), **không** bằng service account admin.
 
-- **Danh tính ngoài tầm model**: `userId`, `tenantId`, vai trò không có trong JSON schema của tool.
-- **Tool hẹp**: `getMyOrder(orderId)` thay vì `query(sql)`, `httpGet(url)` hay `exec(cmd)`. Tool rộng biến mọi lỗi dẫn dắt thành truy cập toàn bộ dữ liệu.
-- **Token của người dùng**: agent gọi API nội bộ bằng token của chính người dùng hoặc token thu hẹp từ đó, không bằng service account admin.
-
-### Trong Spring AI
+## 2. Trong Spring AI viết thế nào?
 
 ```java
 @Tool(description = "Lịch sử giao dịch của khách đang chat, tối đa 90 ngày")
@@ -31,18 +29,31 @@ List<Txn> myTransactions(@ToolParam(description = "Số ngày, 1-90") int days, 
 // .toolContext(Map.of("userId", session.userId()))
 ```
 
-`ToolContext` không được gửi cho model.
+**`ToolContext` không được gửi cho model.**
 
-### Lỗi trả về cũng là dữ liệu lộ ra
+## 3. Lỗi trả về cũng lộ dữ liệu?
 
-Mặc định Spring AI gửi message của `RuntimeException` ném từ tool lại cho model (`spring.ai.tools.throw-exception-on-error=false`). Message chứa câu SQL hay số dư của người khác sẽ tới model và có thể tới người dùng. Ném exception nghiệp vụ có message an toàn.
+- Mặc định Spring AI gửi **message của `RuntimeException`** ném từ tool lại cho model (`spring.ai.tools.throw-exception-on-error=false`).
+- Message chứa câu SQL hay số dư người khác sẽ tới model, và có thể tới người dùng.
+- Ném **exception nghiệp vụ có message an toàn**.
 
-### Test
+## 4. Test thế nào?
 
-`ChatModel` giả trả `tool_call transactions("1002", 30)` trong phiên của user `1001`, assert không giao dịch nào của `1002` lọt ra.
+`ChatModel` giả trả `tool_call transactions("1002", 30)` trong phiên của user `1001`; assert **không giao dịch nào của `1002` lọt ra**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Gọi đúng tên: OWASP Top 10 for LLM Applications có mục Excessive Agency.
-- Văn bản dẫn dắt đến từ email, tài liệu RAG, kết quả tool khác; không chặn hết ở prompt nên phải chặn thiệt hại trong code.
-- **Hiểu lầm thường gặp:** "model đã được dặn chỉ tra khách hiện tại". Đó là lời dặn, không phải kiểm soát.
+- Tool chỉ làm việc người đang chat được làm.
+- Danh tính từ session qua ToolContext, không qua tham số.
+- Tool hẹp, token của người dùng.
+- Message lỗi cũng là dữ liệu: giữ an toàn.
+
+## Câu hỏi nối tiếp
+
+- **Tên chuẩn của rủi ro này?** OWASP Top 10 for LLM Applications: **Excessive Agency**.
+- **Sao không chặn ở prompt?** Văn bản dẫn dắt đến từ email, tài liệu RAG, kết quả tool khác; không chặn hết được, nên phải chặn thiệt hại trong code.
+- **Bẫy:** "Model đã được dặn chỉ tra khách hiện tại." Đó là lời dặn, không phải kiểm soát.
+
+::::deep[IDOR qua model khác IDOR thường ở đâu]
+IDOR thường: người dùng tự sửa `id` trong URL. IDOR qua model: người dùng (hoặc nội dung độc trong email, tài liệu) **thuyết phục model** điền `id` của người khác vào tham số tool. Kiểm soát giống nhau: server không bao giờ tin `id` sở hữu từ phía client hay model, mà lấy danh tính từ session và kiểm quyền trên từng bản ghi. Khác biệt duy nhất là "client" giờ là một model có thể bị dẫn dắt.
+::::

@@ -10,34 +10,45 @@ related: [llm-cost-spike-investigation, llm-prompt-content-logging-pii, how-to-t
 
 ## Short answer
 
-For every call: the requested and actually returned model, input tokens, output tokens, cache-read tokens, duration (and time to first token when streaming), `finish_reason`, plus two business labels, feature and prompt version. OpenTelemetry has GenAI semantic conventions for these attributes, such as `gen_ai.request.model` and `gen_ai.usage.input_tokens`, but they're still in Development status, so names still change.
+Each call needs: **the requested model and the model actually returned**, **input, output and cache-read tokens**, **duration** (and time to first token when streaming), **`finish_reason`**, plus two business labels: **feature** and **prompt version**. OpenTelemetry has **GenAI semantic conventions** for these (`gen_ai.request.model`, `gen_ai.usage.input_tokens`), but they're still in **Development** status, so names can change.
 
-## Deep dive
+## 1. Why aren't ordinary logs enough?
 
-### Why logs usually aren't enough
+- Cost and quality vary **per request**, not per endpoint.
+- One user request can become **many calls**: retrieval, several chat turns, tool calls; each turn **resends the whole context**.
+- A line like `POST /reply 200 4.2s` can't tell you which request burned **40,000 tokens**.
 
-Cost and quality vary per request, not per endpoint. One user request can become several calls: retrieval, a few chat turns, tool calls; each turn resends the whole context. A log line `POST /reply 200 4.2s` can't tell you which request burned 40,000 tokens.
-
-### OpenTelemetry GenAI attributes
+## 2. The OpenTelemetry GenAI attributes?
 
 | Level | Examples |
-| --- | --- |
-| Required | `gen_ai.operation.name` (`chat`, `embeddings`, `execute_tool`...), `gen_ai.provider.name` |
+|---|---|
+| Required | `gen_ai.operation.name` (`chat`, `embeddings`, `execute_tool`…), `gen_ai.provider.name` |
 | Recommended | `gen_ai.response.model`, `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` |
 | Opt-in | `gen_ai.input.messages`, `gen_ai.output.messages` (sensitive data) |
 
 Span name `{gen_ai.operation.name} {gen_ai.request.model}`, kind `CLIENT`.
 
-### Splitting signals
+## 3. How do you split metrics, traces and content?
 
-- **Metrics**: low-cardinality labels (model, feature, `prompt_version`, token type). Never `user_id` or `conversation_id` as labels.
+- **Metrics**: **low-cardinality** labels (model, feature, `prompt_version`, token type). **Never** `user_id` or `conversation_id` as labels.
 - **Traces**: per-request detail, tokens per span.
-- **Content**: only when needed, PII-redacted, sampled, short retention.
+- **Content**: only when needed, **PII scrubbed**, sampled, short retention.
 
-Spring AI emits observations through Micrometer out of the box: `gen_ai.client.operation`, `gen_ai.client.token.usage`, `spring.ai.tool`, `db.vector.client.operation`.
+Spring AI emits Micrometer observations out of the box: `gen_ai.client.operation`, `gen_ai.client.token.usage`, `spring.ai.tool`, `db.vector.client.operation`.
 
-## Tips & follow-ups
+## Summary
 
-- Mention renamed attributes: `gen_ai.system` became `gen_ai.provider.name`, `prompt_tokens` became `input_tokens`; dashboards must follow what your library really emits.
-- Store tokens and compute cost in the dashboard from a price table; price changes need no code change.
-- The returned model can differ from the requested one when you use an alias; group quality by the returned model.
+- Requested/returned model, input/output/cache tokens, duration, finish reason.
+- Feature and prompt-version labels.
+- OTel GenAI conventions, still in Development, so names may change.
+- Low-cardinality metric labels; content only when needed, PII scrubbed.
+
+## Follow-up questions
+
+- **Which names changed?** `gen_ai.system` → `gen_ai.provider.name`, `prompt_tokens` → `input_tokens`; dashboards must follow the names your library actually emits.
+- **Store money or tokens?** Store tokens and compute cost on the dashboard from a price table; price changes need no code change.
+- **Trap:** "The returned model is always the requested model." With aliases it can differ; group quality by **the returned model**.
+
+::::deep[Why user_id isn't a metric label]
+Each distinct label value creates its own **time series**. `user_id` across a million users, multiplied by model × feature × token type, means tens of millions of series: Prometheus eats RAM, queries slow down, the backend bill explodes. Per-user detail belongs in **traces** and logs (with a traceId), where each request is one record rather than a series that lives forever.
+::::

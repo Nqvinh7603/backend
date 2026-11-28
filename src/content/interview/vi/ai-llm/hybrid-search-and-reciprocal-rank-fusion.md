@@ -10,32 +10,54 @@ related: [hybrid-search-reranker-latency-incident, hybrid-search-postgres-or-ela
 
 ## Trả lời ngắn
 
-Tìm kiếm lai chạy song song full-text và vector rồi ghép kết quả. Full-text bắt đúng mã, số, tên riêng; vector bắt đồng nghĩa và cách diễn đạt khác; mỗi bên trượt đúng chỗ bên kia giỏi. Điểm hai bên không cùng thang nên ghép theo hạng bằng RRF: `score = Σ 1 / (k + hạng)`, với `k = 60` là giá trị thường dùng.
+**Tìm kiếm lai** (hybrid search) chạy song song **full-text** và **vector** rồi ghép kết quả. Full-text bắt đúng **mã, số, tên riêng**; vector bắt **đồng nghĩa** và cách diễn đạt khác; mỗi bên trượt đúng chỗ bên kia giỏi. Điểm hai bên **không cùng thang** nên ghép theo **hạng** bằng **RRF**: `score = Σ 1 / (k + hạng)`, thường `k = 60`.
 
-## Giải thích sâu
-
-### Mỗi nhánh trượt ở đâu
+## 1. Mỗi nhánh trượt ở đâu?
 
 | Câu hỏi | Full-text | Vector |
-| --- | --- | --- |
-| "lỗi E1042" | khớp đúng | E1024 gần nghĩa, dễ nhầm |
-| "áo chống nước" | không có từ "chống" trong "áo mưa không thấm" | tìm ra |
+|---|---|---|
+| "lỗi E1042" | Khớp đúng | E1024 gần nghĩa, dễ nhầm |
+| "áo chống nước" | Không có từ "chống" trong "áo mưa không thấm" | Tìm ra |
 
-Model embedding nén cả đoạn thành một vector, nên hai mã chỉ khác hai ký tự nằm gần như cùng chỗ. Inverted index chỉ biết từ nào có trong tài liệu, không biết đồng nghĩa.
+- Embedding nén cả đoạn thành một vector: **hai mã chỉ khác hai ký tự** nằm gần như cùng chỗ.
+- Inverted index chỉ biết từ nào có trong tài liệu, **không biết đồng nghĩa**.
 
-### Vì sao không cộng điểm
+## 2. Vì sao không cộng điểm?
 
-`ts_rank_cd` hay BM25 không có giới hạn trên và đổi theo độ dài tài liệu; khoảng cách cosine nằm trong [0, 2]. Cộng có trọng số hai thứ đó thì một bên lấn át. RRF chỉ dùng hạng: tài liệu đứng đầu cả hai nhánh được 2/61, đứng đầu một nhánh được 1/61. Không cần chuẩn hoá, ít tham số.
+- `ts_rank_cd` hay BM25 **không có giới hạn trên**, đổi theo độ dài tài liệu; khoảng cách cosine nằm trong **[0, 2]**.
+- Cộng có trọng số hai thứ đó thì **một bên lấn át**.
+- RRF chỉ dùng hạng: đứng đầu cả hai nhánh được **2/61**, đứng đầu một nhánh được **1/61**. Không cần chuẩn hoá, ít tham số.
 
-### Làm đúng
+## 3. Làm cho đúng?
 
-- Mỗi nhánh lấy rộng (30-100) rồi mới ghép; lấy 5 mỗi nhánh thì RRF không có gì để ghép.
-- Lọc quyền ở **cả hai** nhánh.
-- Elasticsearch có retriever `rrf` với `rank_constant` mặc định 60; trong PostgreSQL viết hai CTE và `SUM(1.0 / (60 + r))`.
-- Đo recall@k và MRR trên câu hỏi thật trước và sau.
+- Mỗi nhánh **lấy rộng (30–100)** rồi mới ghép; lấy 5 mỗi nhánh thì RRF không có gì để ghép.
+- **Lọc quyền ở cả hai nhánh**.
+- Elasticsearch có retriever **`rrf`** với `rank_constant` mặc định 60; PostgreSQL viết hai CTE và `SUM(1.0 / (60 + r))`.
+- Đo **recall@k** và **MRR** trên câu hỏi thật trước và sau.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nhắc nguồn của `k = 60`: bài báo gốc (Cormack và cộng sự, 2009), cũng là mặc định của Elasticsearch.
-- Nối tiếp: "Muốn nghiêng về một nhánh?" → RRF có trọng số, chỉnh trên tập đo.
-- **Hiểu lầm thường gặp:** `0,5 × bm25 + 0,5 × cosine` là đủ. Không chuẩn hoá thì đó là chọn một nhánh một cách ngẫu nhiên.
+- Full-text cho mã và tên; vector cho đồng nghĩa.
+- Điểm khác thang: ghép theo hạng với RRF.
+- `k = 60`, mỗi nhánh lấy rộng, lọc quyền cả hai nhánh.
+- Đo recall@k, MRR để chứng minh.
+
+## Câu hỏi nối tiếp
+
+- **`k = 60` từ đâu ra?** Bài báo gốc (Cormack và cộng sự, 2009), cũng là mặc định của Elasticsearch.
+- **Muốn nghiêng về một nhánh?** RRF có trọng số, chỉnh trên tập đo.
+- **Bẫy:** "`0,5 × bm25 + 0,5 × cosine` là đủ." Không chuẩn hoá thì đó là chọn một nhánh một cách ngẫu nhiên.
+
+::::deep[RRF trong một câu SQL PostgreSQL]
+```sql
+WITH ft AS (SELECT id, row_number() OVER (ORDER BY ts_rank_cd(tsv, q) DESC) r
+            FROM chunk, websearch_to_tsquery('simple', :q) q
+            WHERE tsv @@ q AND tenant_id = :t LIMIT 50),
+     vec AS (SELECT id, row_number() OVER (ORDER BY embedding <=> :v) r
+             FROM chunk WHERE tenant_id = :t ORDER BY embedding <=> :v LIMIT 50)
+SELECT id, SUM(1.0 / (60 + r)) AS score
+FROM (SELECT * FROM ft UNION ALL SELECT * FROM vec) x
+GROUP BY id ORDER BY score DESC LIMIT 10;
+```
+Tài liệu chỉ xuất hiện ở một nhánh vẫn có điểm; xuất hiện ở cả hai thì cộng dồn.
+::::

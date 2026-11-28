@@ -10,33 +10,42 @@ related: [how-to-test-llm-output, llm-as-judge-trust-and-calibration, llm-cost-s
 
 ## Short answer
 
-I check `gen_ai.response.model` in traces first: if it changed to a newer dated version, the config calls the model through an alias and the provider moved it. The immediate fix is pinning the dated version again. Longer term: always pin models, make model upgrades a PR that runs the full golden set, gate merges against a per-slice baseline, and alert when the returned model differs from the expected value.
+Check **`gen_ai.response.model`** in the traces first: if it changed to a newer dated version, the config calls the model **through an alias** and the provider moved the alias. Immediately: **pin back to a specific dated version**. Long term: **always pin models**, make model upgrades **a PR that runs the full golden set**, gate merges **against the baseline per slice**, and **alert when the returned model differs from what's expected**.
 
-## Deep dive
+## 1. Why suspect an alias?
 
-### Why it's the alias
+- **Nothing changed in the repo**, yet **only one slice dropped sharply**: a sign of a different model, not noise.
+- Aliases like `-latest` or undated names **move to new versions on the provider's schedule**: that's **a deploy you didn't do**.
 
-- Nothing changed in the repo, yet only one slice dropped sharply: a sign of a different model, not noise.
-- Aliases like `-latest` or undated names move to a new version on the provider's schedule. It's a deploy you didn't make.
-
-### Designing the CI gate
+## 2. How do you design the CI gate?
 
 | When | What runs |
-| --- | --- |
-| Every PR | unit tests of the code around the LLM, mocked model |
-| PRs changing prompt, model or RAG config | hard checks on the whole golden set, judge on the affected slice |
-| Nightly on main | the full golden set, every slice, with the judge |
+|---|---|
+| Every PR | Unit tests for the code around the LLM, mocked model |
+| PRs changing prompts, models, RAG config | Hard checks on the whole golden set, judge on affected slices |
+| Nightly on the main branch | The whole golden set, every slice, with the judge |
 
-Blocking rule: "no slice drops more than 3 points and the total doesn't drop" against the baseline, instead of an absolute 95% threshold. An absolute threshold lets noise block unrelated PRs, and the team learns to rerun until green.
+Blocking rule: **"no slice drops more than 3 points and the total doesn't drop"** versus the baseline, instead of an absolute 95% threshold. Absolute thresholds let noise **wrongly block** unrelated PRs, and teams learn to **rerun until green**.
 
-### Reducing noise
+## 3. How do you reduce noise?
 
-- Run each case 2-3 times and take the majority when the rate is near the threshold.
-- Evaluate at the same `temperature` as production.
-- Cost around 200 cases × 2 calls × 3 runs is about 1,200 calls per run; cheap enough for nightly.
+- Run each case **2–3 times and take the majority** when close to the threshold.
+- Evaluate at **the same `temperature`** as production.
+- Cost: 200 cases × 2 calls × 3 runs ≈ **1,200 calls** per run, cheap enough for nightly.
 
-## Tips & follow-ups
+## Summary
 
-- Tie it to observability: alert when `gen_ai.response.model` differs from the pinned value.
-- Follow-up: "A high-risk feature?" → run the judge on the full set for every prompt-changing PR.
-- Add more no-diacritics cases if that slice is thin.
+- Quality dropped with no repo change: check `gen_ai.response.model`.
+- Always pin dated models; upgrade models via a PR with the golden set.
+- Gate against the baseline per slice, not an absolute threshold.
+- Repeat borderline cases, same temperature as production.
+
+## Follow-up questions
+
+- **How does this tie into observability?** Alert when `gen_ai.response.model` differs from the pinned value.
+- **High-risk features?** Run the judge on the whole set for every PR that changes a prompt.
+- **Trap:** "No one changed the code, so quality can't change." A moved model alias is a silent deploy.
+
+::::deep[Topping up the golden set when a slice is thin]
+A small slice (say, Vietnamese questions without diacritics, only 8 cases) swings wildly: one case flipping moves it 12 points, so the gate either blocks wrongly or misses regressions. Add real cases from logs for that slice (PII scrubbed, answers reviewed) up to a few dozen, or merge tiny slices when setting thresholds while still reporting them separately for review.
+::::
