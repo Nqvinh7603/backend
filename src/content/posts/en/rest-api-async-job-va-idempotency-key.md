@@ -11,17 +11,29 @@ tags: [idempotency-key, async-job, webhook, response-envelope, api-documentation
 
 > **Advanced REST API** series: [1. Idempotent methods, URLs and pagination](/en/posts/thiet-ke-rest-api-nang-cao) · **2. Async jobs, Idempotency-Key and API docs**
 
-Two things a synchronous API can't do: an operation that takes minutes (a 500 MB export) and one that must never run twice (a retried payment); plus envelopes, error codes and API docs. Read first: [part 1](/en/posts/thiet-ke-rest-api-nang-cao) and [Web and HTTP](/en/posts/web-va-rest-api) (status codes 202, 303, 409, 410).
-
 :::summary
-- Work longer than a gateway timeout (often 60 seconds) becomes an async job: `202` + `Location`, poll status, download via presigned URL.
-- The worker streams from the database and uploads in parts: memory stays flat however big the file is.
-- Sign webhooks with an HMAC over the raw body + timestamp; dedupe on `event_id`; keep a status API.
-- A UNIQUE constraint isn't enough: a retry gets **the original response**; different body → `422`; in progress → `409`.
-- 6-digit error code = HTTP status + business sequence number; the prefix always matches the real status.
-- Trap #1: creating a job with `GET`; crawlers, prefetching and proxy retries each start a new heavy job.
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant API
+  participant W as Worker
+  participant S as Object storage
+  C->>API: POST /v1/exports + Idempotency-Key
+  API-->>C: 202, Location: /v1/jobs/001
+  W->>S: write the file as a stream
+  C->>API: GET /v1/jobs/001
+  API-->>C: DONE
+  C->>API: GET /v1/jobs/001/result
+  API-->>C: 303 to a presigned URL
+```
 
-**Picture it:** an async job is a laundry shop: drop off clothes, get a ticket (`202` + `Location`), come back with it. The Idempotency-Key is the ticket number: hand in the same ticket and you get the same bag back, not a second wash.
+- Work longer than the gateway timeout (often 60 seconds) becomes an async job: `202` + `Location`, poll the status, download via a presigned URL.
+- Workers stream from the DB and upload multipart: memory stays flat however large the file.
+- Webhooks are HMAC-signed over the raw body + timestamp; receivers dedupe by `event_id`; keep the status API anyway.
+- A UNIQUE constraint isn't enough: retries must get **the original response**; a different body → `422`; still processing → `409`.
+- Trap number one: creating jobs with `GET`; crawlers, prefetch and proxy retries all create new heavy jobs.
+
+**Read on if:** your API has an "Export to Excel" button, or clients retry payments.
 :::
 
 ::::sheet
@@ -97,335 +109,111 @@ A `meta` + `data` envelope gives every response one shape. The 6-digit code = **
 - Code `400001` with HTTP `401`: the prefix doesn't match the real status.
 ::::
 
-## 1. Case study: exporting a 500 MB file
+## 1. The problem
 
-**Key idea:** split it into "create a job" and "fetch the result"; a worker streams the data and the file goes straight from object storage to the client.
+An admin clicks "Export to Excel": a 500 MB file that takes 4 minutes. The gateway cuts off at 60 seconds (`504`) while the server keeps going; the admin clicks again, creating a second job, and the pod runs out of memory. The same week, `POST /payments` charges the card, the network drops, the client retries, gets "Duplicated!" and reports failure.
 
-### 1.1. The problem
+## 2. Key idea
 
-An admin clicks "Export to Excel", the file is about 500 MB and takes minutes to build. Done synchronously, it breaks four ways:
-
-| Failure | Why |
-| --- | --- |
-| **Timeouts** | The client gets a `504`, the server keeps going; a second click means two jobs |
-| **OOM** | `findAll()` loads the whole result into a `List`: several GB of heap |
-| **Tied-up resources** | A thread and a database connection held for minutes; the pool drains |
-| **No way to resume** | A network blip at minute 4 means starting over |
-
-::::deep[Default timeouts and where the OOM comes from]
-- OOM (out of memory, the heap runs out): 500 MB of data turns into several GB of heap; a few concurrent exports drain the pool; the thread held is a servlet thread.
-- Nginx's `proxy_read_timeout` defaults to 60 seconds, the AWS ALB idle timeout to 60 seconds, Cloudflare gives about 100 seconds.
-- Besides the `List`, JPA's persistence context holds every entity and the Excel library keeps the whole workbook.
-::::
-
-### 1.2. The design: an async job
+An **async job** is a laundry: hand in your clothes, get a ticket (`202` + `Location`), come back and ask with the ticket. The **Idempotency-Key** is the ticket number: hand in the same ticket and you get the same bag back, not a second wash.
 
 | Step | Request | Response |
 | --- | --- | --- |
-| 1 | `POST /v1/exports` | `202 Accepted`, `Location: /v1/jobs/001` |
-| 2 | `GET /v1/jobs/001` | `PROCESSING` + progress, then `DONE` or `FAILED` |
-| 3 | `GET /v1/jobs/001/result` | `302/303` to a **presigned URL** (S3, MinIO, GCS), valid for say 15 minutes |
+| 1 | `POST /v1/exports` (never `GET`) | `202 Accepted`, `Location: /v1/jobs/001` |
+| 2 | `GET /v1/jobs/001` | `PROCESSING` + progress + `Retry-After`, then `DONE` or `FAILED` |
+| 3 | `GET /v1/jobs/001/result` | `303` to a **presigned URL** valid 15 minutes; `410` once expired |
 
-The file never flows through the app servers. The worker reads and writes as a **stream** (handle a row, then drop it), so memory stays constant.
+Workers read and write **as streams** and upload multipart straight to object storage: the file never passes through the app server. If a worker dies, a `locked_until` lease + `SKIP LOCKED` lets another pick the job up. Cap jobs per user and return `429` beyond it.
 
-:::pitfall[An endpoint that creates a job must not be a GET]{level=mid}
-`GET /products/jobs/export?name=pen`: crawlers, prefetching, Slack link previews and proxy retries repeat GETs, each one a new job. Use `POST`; stop double clicks with an Idempotency-Key or dedupe on (user, export type, filter hash).
-:::
+| How to signal completion | Use when | Don't use when |
+| --- | --- | --- |
+| Polling (`GET` + `Retry-After`) | the default: imports/exports, any client | thousands of clients need instant progress |
+| An HMAC-signed **webhook** | B2B partners, payments | clients behind firewalls with no public URL |
 
-::::deep[Sample bodies, streaming export worker code and per-database details]
-Sample bodies per step:
+Webhooks sign `HMAC-SHA256(secret, timestamp + "." + rawBody)`; receivers reject old timestamps and dedupe by `event_id`.
 
-- `POST /v1/exports` with body `{"type": "PRODUCTS", "filter": {"name": "pen"}}` → body `{"job_id": "001", "status": "PENDING", "issued_at": 1763443200000}`.
-- `GET /v1/jobs/001` → `{"status": "PROCESSING", "progress": 42}`, later `{"status": "DONE", "updated_at": ...}` or `{"status": "FAILED", "error": {...}}`.
-- A presigned URL is a pre-signed link that expires after a few minutes. GET has to be safe, so creating a job (creating a resource) is a `POST`; filter dedupe applies only while the previous job is still running.
+### 2.1 Idempotency-Key done right
+
+| Question | Approach |
+| --- | --- |
+| What does a retry get? | **the original response, unchanged**, not "Duplicated!" |
+| Same key, different body? | store a body hash; different means `422` |
+| Two requests at once? | the second waits on the unique index, or gets `409` |
+| Which outcomes are stored? | `400`s aren't; settled outcomes (insufficient funds) are; infrastructure errors roll back the key too |
+
+## 3. In Java
 
 ```java
-@Transactional(readOnly = true) // PostgreSQL: the driver only streams with autocommit off
-public void runExport(ExportJob job, OutputStream out) {
-    jdbcTemplate.setFetchSize(1_000);           // fetch 1000 rows per round trip, not the whole result
-    try (var writer = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8))) {
-        jdbcTemplate.query(
-            "SELECT id, name, price FROM product WHERE name ILIKE ? ORDER BY id",
-            rs -> {                              // RowCallbackHandler: row by row, no List
-                writer.write(rs.getLong(1) + "," + csv(rs.getString(2)) + "," + rs.getBigDecimal(3));
-                writer.newLine();
-            },
-            "%" + job.filterName() + "%");
-    } catch (IOException e) {
-        throw new UncheckedIOException(e);
+@Transactional
+public ResponseEntity<PaymentResponse> pay(String clientId, String key, PaymentRequest req) {
+    String bodyHash = sha256(canonicalJson(req));
+    // INSERT ... ON CONFLICT (client_id, key) DO NOTHING: returns 0 if the key exists
+    if (keys.insertIfAbsent(clientId, key, bodyHash) == 0) {
+        IdemRecord r = keys.find(clientId, key).orElseThrow();
+        if (!r.bodyHash().equals(bodyHash)) throw new ApiException(422, "IDEMPOTENCY_KEY_REUSED");
+        if (r.inProgress()) throw new ApiException(409, "REQUEST_IN_PROGRESS");
+        return r.storedResponse();                               // the original response
     }
-}
-// out = a streaming multipart upload to object storage, not a giant temp file on the pod's disk
-```
-
-- PostgreSQL: the driver only uses a server-side cursor when `autoCommit=false` and `fetchSize > 0`.
-- MySQL Connector/J: needs `useCursorFetch=true` (or `fetchSize = Integer.MIN_VALUE` to stream row by row).
-- Spring Data `Stream<T>`: must run inside a transaction and `detach` each entity after use, otherwise the persistence context keeps growing.
-- Excel: use a streaming API (Apache POI's `SXSSFWorkbook`) or export CSV.
-::::
-
-### 1.3. Polling, webhooks or real-time push
-
-**Key idea:** polling is the simplest; a webhook is efficient but complex; SSE/WebSocket suits live progress. Always keep the status API.
-
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant A as API
-    participant W as Worker
-    participant S as Object storage
-    C->>A: POST /v1/exports
-    A-->>C: 202 Accepted, Location /v1/jobs/001
-    A->>W: enqueue job
-    loop Polling with backoff
-        C->>A: GET /v1/jobs/001
-        A-->>C: PROCESSING, Retry-After 5
-    end
-    W->>S: multipart upload
-    W->>A: mark job DONE
-    C->>A: GET /v1/jobs/001
-    A-->>C: DONE
-    C->>A: GET /v1/jobs/001/result
-    A-->>C: 303 to presigned URL
-    C->>S: download the file directly
-```
-
-Webhook: the client supplies a `callback_url` when creating the job (or registers one up front); when done, the server calls `POST callback_url` with `{"job_id": "001", "status": "DONE"}`.
-
-::::deep[Comparison table: polling, webhooks and SSE/WebSocket]
-:::tradeoff[Polling vs webhooks vs SSE/WebSocket for async jobs]{level=senior}
-| | Polling | Webhook (callback) | SSE / WebSocket |
-| --- | --- | --- | --- |
-| Complexity | Low, just a GET | High on both sides: URL registration, signing, retries, idempotent receiver | Medium: long-lived connections, sticky sessions or pub/sub across instances |
-| Resources | Wasted empty requests | One call when done | One open connection per client |
-| Who can use it | Any client, even behind a firewall | Servers with a public URL (partners, B2B) | Browsers, apps that are open |
-| Fits | Import/export, low load | Payments, partner integrations, high load | UIs that need live progress |
-
-In practice you combine them: a webhook to notify, and a **status API that always exists** for when a webhook is lost. Polling should come with `Retry-After` and backoff so clients don't hit you every 100 ms.
-:::
-::::
-
-### 1.4. Failure modes and how to handle them
-
-| Failure | Guard |
-| --- | --- |
-| Worker dies, job stuck in `PROCESSING` | A *lease* `locked_until`; when it expires another worker picks it up (`SELECT ... FOR UPDATE SKIP LOCKED`) |
-| Expired result | `GET /result` returns `410 Gone`, not `500` |
-| Authorisation | `GET /jobs/{id}` checks the job belongs to the user; use UUIDs |
-| Overload | Cap jobs per user/tenant, `429` beyond that |
-
-::::deep[Leases, expiry and job ownership]
-- A lease is a time-limited claim that the worker renews; cap the attempts, then mark it `FAILED`. SKIP LOCKED is covered in [transactions and locking](/en/posts/transaction-isolation-locking).
-- An object-storage lifecycle rule deletes files after N days.
-- Sequential ids are easy to guess: use UUIDs and still check ownership.
-::::
-
-:::pitfall[An unsigned webhook can be forged by anyone]{level=senior}
-Anyone who knows the callback URL can post `{"payment": "SUCCESS"}`. Sign `HMAC-SHA256(secret, timestamp + "." + body)` into a header, e.g. `Signature: t=1763443200,v1=<hex>`. The receiver recomputes it over the **raw body**, compares with `MessageDigest.isEqual`, rejects timestamps more than 5 minutes off, and is idempotent on `event_id`.
-:::
-
-::::deep[Code to sign and verify a webhook HMAC signature]
-- Raw body means not a parsed-then-reserialised copy; `MessageDigest.isEqual` compares in constant time; the timestamp limit blocks replays (resending an old request).
-- The sender retries with backoff whenever it doesn't get a `2xx`, so the receiver returns `2xx` quickly and does the work asynchronously.
-
-```java
-static String sign(byte[] secret, long ts, String body) throws Exception {
-    Mac mac = Mac.getInstance("HmacSHA256");
-    mac.init(new SecretKeySpec(secret, "HmacSHA256"));
-    return HexFormat.of().formatHex(mac.doFinal((ts + "." + body).getBytes(StandardCharsets.UTF_8)));
-}
-
-static boolean verify(byte[] secret, String header, String rawBody, long nowEpochSec) throws Exception {
-    Map<String, String> kv = new HashMap<>();
-    for (String p : header.split(",")) { String[] x = p.split("=", 2); kv.put(x[0], x[1]); }
-    long ts = Long.parseLong(kv.get("t"));
-    if (Math.abs(nowEpochSec - ts) > 300) return false;            // older than 5 minutes: treat as a replay
-    byte[] expected = sign(secret, ts, rawBody).getBytes(StandardCharsets.US_ASCII);
-    return MessageDigest.isEqual(expected, kv.get("v1").getBytes(StandardCharsets.US_ASCII));
-}
-// Test run: valid signature -> true; "DONE" changed to "FAILED" -> false; resent an hour later -> false
-```
-::::
-
-## 2. Case study: duplicate payment requests
-
-**Key idea:** the client sends one Idempotency-Key per operation; the server stores the key with the first response and returns exactly that response on every retry.
-
-### 2.1. The problem
-
-`POST /payment-service/v1/payments` debits the account, then the connection drops; the client times out and retries. Or the user double-clicks "Pay", or an attacker replays the request.
-
-The basic answer: the client sends an **Idempotency-Key** (a UUID) per *operation*; the server stores it in a **UNIQUE** column, so a second request is rejected ("Duplicated!").
-
-### 2.2. What the basic solution leaves out
-
-| Question | Answer |
-| --- | --- |
-| What does the retry get? | **The first response, verbatim**; "Duplicated!" makes the client think it failed |
-| Same key, different body? | Store a body hash; if it differs, `422` (Stripe does this) |
-| Two at once? | Let the second wait on the unique index, or `409 Conflict` |
-| Key scope | Unique per `(client_id, key)`, not globally |
-| Expiry | Keep for 24 hours (Stripe) to a few days |
-| Which outcomes are stored? | `400` is not; settled outcomes are; infrastructure failures roll back the key too |
-
-```mermaid
-flowchart TD
-    A[Request + Idempotency-Key] --> B{Key seen before?}
-    B -- No --> C[Insert key IN_PROGRESS] --> D[Run business logic] --> E[Store status + body, COMPLETED] --> F[Return response]
-    B -- Yes, different body hash --> G[422 key reused]
-    B -- Yes, still in progress --> H[409 or wait]
-    B -- Yes, COMPLETED --> I[Return stored response]
-```
-
-A tested implementation on PostgreSQL is in [Idempotency from APIs to Kafka and payment gateways](/en/posts/idempotency-trong-he-thong-phan-tan).
-
-::::deep[The six questions in detail and three ways to generate the key]
-- A cleanup job purges expired keys.
-- A different body usually means a buggy client reusing a key; never return the old payment's result.
-- Waiting: insert the key in the same transaction so the database blocks on the unique index. `409` lets the client try later.
-- Validation errors aren't stored so the client can fix the request and resend with the same key; "insufficient balance" is a settled outcome, so it's stored; rolling back the key lets a retry run again.
-- The linked post fires 20 concurrent requests with the same key and gets exactly one transaction, plus idempotent Kafka consumers and payment-gateway IPNs.
-
-:::tradeoff[Who generates the idempotency key: client or server]{level=senior}
-- **Client-generated** (a UUID v4/v7 per operation, kept across retries): the most faithful, because only the client knows two requests are "the same intent". Cost: a client that generates a fresh key on each retry defeats the purpose.
-- **Server-derived from content** (a hash of user + amount + recipient within a 1-minute window): needs no client cooperation, but wrongly blocks two legitimate identical payments (sending mum 100k twice in a minute).
-- **Server-issued up front** (the client gets a `checkout_id`, then submits with it): the most robust for checkout, at the cost of an extra round trip.
-
-Public payment APIs usually require an `Idempotency-Key` header on POST and return `400` if it's missing.
-:::
-::::
-
-## 3. Response envelope and 6-digit error codes
-
-**Key idea:** a `meta` + `data` envelope gives every response the same shape; a 6-digit code only helps if its first 3 digits always equal the real HTTP status.
-
-```json
-{
-  "meta": {
-    "code": "200000",
-    "type": "SUCCESS",
-    "message": "Payment created",
-    "service_id": "payment-service",
-    "request_id": "c0a8012e-7f1d-4b6a-9e1b-6f3c2d1a0b9e",
-    "extra_meta": {}
-  },
-  "data": { "payment_id": "P-7781", "status": "COMPLETED" }
+    PaymentResponse res = payments.execute(req);                 // charge, same transaction
+    keys.complete(clientId, key, 201, res);
+    return ResponseEntity.status(201).body(res);
 }
 ```
 
-An error: `meta.code = "400001"`, `type = "INSUFFICIENT_DEBIT_AMOUNT"`, `data = null`. `type` is a stable constant for clients to `switch` on; `message` is for humans.
+Two requests with the same key in parallel: the second insert waits on the unique index until the first commits, then returns 0 and reads the stored response. Catching `DataIntegrityViolationException` instead of using `ON CONFLICT` leaves the transaction aborted on PostgreSQL, so you can't read afterwards.
 
-:::pitfall[Business codes and HTTP status must agree]{level=mid}
-A template shows "Status Code: 401" for code `400001`, or `401000` for "credit account is locked": a client acting on the status (logging out on `401`) does the wrong thing. The first 3 digits of `code` always equal the HTTP status; a locked account is `403` or `422`. A test asserts the status matches the `meta.code` prefix.
-:::
-
-Custom envelope or Problem Details (RFC 9457): keep an existing envelope and just keep the status right; for new systems use Problem Details for errors.
-
-::::deep[Envelope or Problem Details]
-:::tradeoff[A custom meta/data envelope vs RFC 9457 Problem Details]{level=senior}
-- **Custom envelope**: one shape everywhere, easy shared metadata (`request_id`, `service_id`, pagination), fine-grained business codes; `404003` reads at a glance as a "not found" kind of error. Cons: non-standard; clients unwrap `data` everywhere; it tempts teams to return `200` for everything, breaking retries, caching and status-based monitoring.
-- **Problem Details** (`application/problem+json`, built into Spring 6 as `ProblemDetail`): standard, and successful responses stay plain resources. Business codes go into an extension field (`"code": "400001"`).
-- If a system already has an envelope, keep it for consistency and just keep the HTTP status right (401 means not authenticated). For new systems, Problem Details for errors is the less controversial choice. See [Spring Boot error handling](/en/posts/xu-ly-loi-spring-boot).
-:::
+::::deep[Streaming exports, 6-digit error codes and API docs]
+- **Streaming from the DB**: PostgreSQL only uses a server-side cursor with `autoCommit=false` and `fetchSize > 0`; MySQL Connector/J needs `useCursorFetch=true`. A Spring Data `Stream<T>` must run in a transaction and `detach` each entity. For Excel use `SXSSFWorkbook`, or export CSV.
+- **Default timeouts**: Nginx `proxy_read_timeout` 60 seconds, AWS ALB idle timeout 60 seconds, Cloudflare about 100 seconds.
+- **An envelope** of `meta` + `data` gives every response the same shape; **6-digit codes** only help when the first 3 digits always equal the real HTTP status (`422001` for insufficient funds). Documenting "Status 401" for code `400001` makes clients log users out by mistake. New systems can use Problem Details (RFC 9457) for errors.
+- **Who generates the key**: the client (a UUID per operation) is the most accurate; the server deriving it from content blocks two legitimate identical transactions; the server issuing one first (`checkout_id`) is safest at the cost of a round trip.
+- **Documenting an endpoint**: purpose, request (required headers, fields, constraints), response, an error-code table, a runnable cURL.
 ::::
 
-## 4. Writing API documentation
+## 4. Working with AI
 
-**Key idea:** describe request and response clearly, list every error, include a cURL that runs; generate the mechanical parts so they can't drift from the code.
+**Delegate to AI:** OpenAPI for the job API, the export worker, the `idempotency_keys` table and filter, webhook signing/verification code with tests.
 
-### 4.1. Documenting one endpoint
+**Check yourself:**
 
-- Field table: **Parameter | Type | Required | Default | Description**; Description states business rules, format, an example.
-- Error table: **HTTP status | code | type | description**, e.g. `422 | 422001 | INSUFFICIENT_DEBIT_AMOUNT | The debit account balance is too low`.
+- [ ] Jobs are created with `POST`; `GET` has no side effects.
+- [ ] Workers don't `findAll()`; there's a fetch size and streamed upload.
+- [ ] A retry with the same key gets the original response; a different body gets `422`; in progress gets `409`.
+- [ ] Webhooks are signed over the raw body with a timestamp; receivers dedupe by `event_id`.
 
-Copy-paste errors (pagination on a `POST`, a cURL from another API): guard with OpenAPI and run the cURL samples in CI.
+## 5. Exercises
 
-::::deep[Sample template for the "Make payment" endpoint and the copy-paste errors]
-| Item | Content |
-| --- | --- |
-| Name | Make payment |
-| Description | Create a transfer between two regular accounts |
-| URL | `https://{{host}}/payment-service/v1/payments` |
-| Method | `POST` |
-| Headers | `Content-Type: application/json`, `Authorization: Bearer <token>`, `Idempotency-Key: <uuid>` (required) |
-| Request body | `debit_account`, `credit_account`, `amount` |
-| Response | `meta` + `data` envelope |
+### Exercise 1: Review an AI-written export endpoint
 
-A good Description for `amount`: "integer, in the currency's minor unit (VND has no fractional part), > 0, ≤ 500,000,000; e.g. `150000`".
+AI wrote `@GetMapping("/products/jobs/export") ResponseEntity<byte[]> export(@RequestParam String name)` calling `repo.findAll(spec)`, building an `XSSFWorkbook` and returning `byte[]`. Description: "simple, works fine on test data". List the bugs and redesign it.
 
-:::pitfall[Copy-pasted docs end up contradicting themselves]{level=mid}
-A common sample template carries two copy-paste leftovers: `page`/`size` parameters on a `POST` that creates a payment, and a cURL sample taken from an unrelated export API. An integrator can't tell which part to trust. The fix: generate the mechanical parts (URL, method, schema) from OpenAPI and hand-write only the business rules; run the cURL samples in CI (or generate them from tests, as Spring REST Docs does); review the docs in the same PR as the code.
-:::
+::::deep[Solution to Exercise 1]
+- A `GET` with heavy side effects: crawlers, prefetch, link previews and proxy retries all rerun the export.
+- Synchronous: beyond 60 seconds it's a `504` while the server keeps working; a thread and a DB connection are held for minutes.
+- `findAll` + `XSSFWorkbook` + `byte[]`: results, workbook and file all live in the heap: OOM at 500 MB.
+- Redesign: `POST /v1/exports` (with an Idempotency-Key) → `202` + `Location`; the worker streams from the DB (fetch size) through `SXSSFWorkbook`/CSV and uploads multipart to object storage; `GET /v1/jobs/{id}` with `Retry-After`; `GET /result` → `303` presigned URL, `410` when expired; per-user job limits.
 ::::
 
-### 4.2. The API map
+### Exercise 2: Read the "payment failed but money was taken" incident
 
-An API map answers: which APIs a flow calls, in what order, and who owns them.
+Complaints: the app says "payment failed" yet the bank charged the card. Logs: the first request returned `201` after 9 seconds (the client times out at 8); the retry with the same `Idempotency-Key` got `409 Duplicated!`, which the app treated as an error. Diagnose and fix.
 
-| Organised by | Contains |
-| --- | --- |
-| Flow | Flow ID, flow name (Payment, Get balance), call order, spec link, PIC (person in charge) |
-| Resource | Payment, Order, Account... each resource lists all its endpoints |
-
-Start with a spreadsheet; at scale, use a developer portal (Backstage) or an API catalogue.
-
-::::deep[Sample API map and Spring REST Docs]
-| Flow | Step | API | Service | PIC |
-| --- | --- | --- | --- | --- |
-| F01 Payment | 1 | `GET /account-service/v1/accounts/{id}/balance` | account | Team A |
-| F01 Payment | 2 | `POST /payment-service/v1/payments` | payment | Team B |
-| F01 Payment | 3 | `GET /payment-service/v1/payments/{id}` | payment | Team B |
-
-:::til[Spring REST Docs generates documentation from tests, so it can't drift from the code]{level=mid}
-springdoc-openapi builds the spec from annotations, so the docs match what you *declared*. Spring REST Docs works the other way round: snippets come from MockMvc/WebTestClient tests that actually ran; a test fails if the docs describe a field that doesn't exist or miss one that does. You can combine them: restdocs-api-spec produces OpenAPI from REST Docs tests.
-:::
+::::deep[Solution to Exercise 2]
+- **Diagnosis:** the server blocks the duplicate correctly but returns an error instead of the result: the retry must get **the original response** (`201` + the payment). The client reads `409` as failure.
+- **Server fix:** store the response with the key; retries after completion get the same `201`; return `409` only while the first request is **still** running, with `Retry-After`.
+- **Client fix:** on `409 REQUEST_IN_PROGRESS`, wait and retry with the same key rather than reporting failure; raise the client timeout or move slow payments to an async job.
+- **Reconciliation:** query keys with a stored `201` that the app recorded as failed, and contact those customers.
 ::::
 
-## Exercises
+## Summary
 
-### Exercise 1: An API contract for async exports
+- Work longer than the gateway timeout becomes a job: `POST` → `202` + `Location` → poll.
+- Workers read and write as streams; files go through presigned URLs.
+- Webhooks are HMAC-signed over raw body + timestamp; keep the status API.
+- The Idempotency-Key returns the original response; a different body is `422`, in progress is `409`.
+- Never create jobs with `GET`.
 
-Task: write out every endpoint, status code and job state for the export feature.
-
-::::deep[Solution to exercise 1]
-- States: `PENDING → PROCESSING → DONE | FAILED | EXPIRED`.
-- `POST /v1/exports` → `202` + `Location`; a repeated Idempotency-Key → return the existing job; over quota → `429`.
-- `GET /v1/jobs/{id}` → `200` with `Retry-After` while not done; someone else's job → `404` (don't reveal that it exists).
-- `GET /v1/jobs/{id}/result` → `303` to a presigned URL when `DONE`, `409` while not done, `410` once the file has expired.
-::::
-
-### Exercise 2: Document the "Make payment" API
-
-Task: using the template from section 4, write the full spec, field table, error table and cURL.
-
-::::deep[Solution to exercise 2]
-```bash
-curl -X POST "https://$HOST/payment-service/v1/payments" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Idempotency-Key: 5f0e4c1a-2b7d-4e8f-9a3c-1d2e3f4a5b6c" \
-  -d '{"debit_account": "1001", "credit_account": "2002", "amount": 150000}'
-```
-
-| HTTP | code | type | Meaning |
-| --- | --- | --- | --- |
-| 201 | 201000 | SUCCESS | Transaction created |
-| 400 | 400001 | INVALID_AMOUNT | `amount` ≤ 0 or above the limit |
-| 400 | 400002 | MISSING_IDEMPOTENCY_KEY | Required header missing |
-| 403 | 403001 | DEBIT_ACCOUNT_LOCKED | The debit account is locked |
-| 409 | 409001 | REQUEST_IN_PROGRESS | A request with the same key is still being processed |
-| 422 | 422001 | INSUFFICIENT_DEBIT_AMOUNT | Balance too low |
-| 422 | 422002 | IDEMPOTENCY_KEY_REUSED | Same key, different body |
-::::
-
-## Remember
-
-- [ ] A several-hundred-MB export is an async job; synchronously it breaks on timeouts, OOM, held resources, no resume.
-- [ ] Flow: `POST` → `202` + `Location` → polling → `303` presigned URL; webhooks or SSE when needed.
-- [ ] Webhooks: HMAC over the raw body, a timestamp against replays, dedupe on `event_id`.
-- [ ] Idempotency-Key: return the first response, different body `422`, in progress `409`, scope `(client_id, key)`.
-- [ ] 6-digit error codes: the prefix always equals the real HTTP status.
-- [ ] New systems use Problem Details; docs generated from OpenAPI, cURL run in CI.
+Back to: [Part 1: Idempotent methods, URLs and pagination](/en/posts/thiet-ke-rest-api-nang-cao).
 
 ## Useful phrases for interviews
 
