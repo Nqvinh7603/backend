@@ -126,7 +126,6 @@ A transaction is like holding the meeting-room key: a long meeting, stepping out
 ### 2.2 Commonly confused details
 
 - Batching gives up atomicity for the whole operation: each batch must be **rerunnable** (`WHERE status <> 'ARCHIVED'`).
-- Autocommit is on by default in JDBC; DDL like `ALTER TABLE` causes an **implicit commit** in MySQL.
 - `SET TRANSACTION ISOLATION LEVEL` without `SESSION` applies only to the next transaction; session-level changes in a pool "leak" into later requests.
 
 ## 3. In Java
@@ -180,7 +179,6 @@ Give each service its own `ApplicationName` (PostgreSQL) or `connectionAttribute
 - [ ] No HTTP clients, email sending or file rendering inside `@Transactional`.
 - [ ] Bulk `UPDATE`/`DELETE` is batched and rerunnable.
 - [ ] Manually borrowed connections sit in try-with-resources.
-- [ ] HikariCP has `leakDetectionThreshold` in test environments.
 - [ ] DB timeouts are set per user: low for the web app, higher for jobs.
 
 ## 5. Exercises

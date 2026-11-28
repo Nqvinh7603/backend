@@ -126,7 +126,6 @@ Transaction như cầm chìa khoá phòng họp: họp lâu, ra ngoài gọi đi
 ### 2.2 Chi tiết hay nhầm
 
 - Chia lô mất tính nguyên tử của cả thao tác: mỗi lô phải **chạy lại được** (`WHERE status <> 'ARCHIVED'`).
-- Autocommit bật mặc định ở JDBC; DDL như `ALTER TABLE` gây **commit ngầm** ở MySQL.
 - `SET TRANSACTION ISOLATION LEVEL` không có `SESSION` chỉ áp cho transaction kế tiếp; đổi ở mức session trong pool sẽ "rò" sang request sau.
 
 ## 3. Trong Java
@@ -180,7 +179,6 @@ FROM pg_stat_activity WHERE state = 'idle in transaction' ORDER BY xact_start;
 - [ ] Không có HTTP client, gửi email hay render file bên trong `@Transactional`.
 - [ ] `UPDATE`/`DELETE` hàng loạt có chia lô và chạy lại được.
 - [ ] Connection mượn tay đều nằm trong try-with-resources.
-- [ ] HikariCP có `leakDetectionThreshold` ở môi trường test.
 - [ ] Timeout DB đặt theo user: thấp cho web app, cao hơn cho job.
 
 ## 5. Bài tập

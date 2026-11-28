@@ -12,27 +12,23 @@ tags: [system-design, estimation, capacity-planning, littles-law, interview]
 Estimation turns "a big system" into "100 writes and 10K reads per second, 50 TB over 4 years". This post collects the numbers worth memorising, mental-math tricks, and redoes the URL shortener to show which decision each number leads to. Read [the system design interview process](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau) first.
 
 :::summary
-- Purpose: know **how big** the system is to decide on sharding, caching, server count; the order of magnitude matters.
-- 1 day ≈ 10⁵ seconds, so **1 million/day ≈ 12/second**; always convert to "per second" first.
-- Group powers of ten: M × K = G, 10⁷ × 10³ = 10¹⁰; write the unit next to every number.
-- **Little's Law:** requests in flight = throughput × time in the system; gives threads, connections, servers.
-- The nines: 99.9% ≈ 8.8 hours down a year, 99.99% ≈ 52 minutes, 99.999% ≈ 5 minutes.
-- Trap #1: sizing for the **average** and forgetting the **peak** (usually 2–10×).
-
-**Picture it:** shopping for a wedding, nobody counts grains of rice, but 300 or 3,000 guests decides restaurant or marquee.
-:::
-
-**At a glance:**
-
 ```mermaid
 flowchart LR
   A["State your assumptions"] --> B["Convert to per second"]
-  B --> C["Apply peak factor"]
+  B --> C["Multiply by the peak factor"]
   C --> D["Little's Law: threads, connections"]
-  C --> E["Storage, RAM, bandwidth"]
-  D --> F["Decide: servers, cache, sharding"]
-  E --> F
+  D --> E["Storage, cache, bandwidth"]
+  E --> F["Decision"]
 ```
+
+- The goal: know **how big** the system is to decide on sharding, caches and server counts; you need the right **order of magnitude**.
+- 1 day ≈ 10⁵ seconds, so **1 million/day ≈ 12/second**; always convert to "per second" first.
+- Combine powers of 10: M × K = G; write the unit next to every number.
+- **Little's Law**: requests in flight = throughput × processing time; it gives threads, connections, servers.
+- Common trap: computing from the **average** and forgetting the **peak** (often 2–10× higher).
+
+**Read on if:** you expect the "estimation" part of a system design interview.
+:::
 
 ::::sheet
 ### What estimation is for
@@ -130,221 +126,116 @@ Drop the `ledger_entry (account_id, id)` index to get the row near 40 bytes: it 
 - Where does peak ×10 come from? What about payday?
 ::::
 
-## 1. What estimation is for
+## 1. The problem
 
-**Key idea:** estimation doesn't give the right number; it gives the right **order of magnitude** to decide expensive things like sharding.
+A team sizes a URL shortener for **10K read QPS** and picks 2 instances and one database. The campaign peak is 30K QPS. On the first night the connection pool drains and p99 hits 8 seconds; they had sized for the average.
 
-| Goal | Question |
+## 2. Key idea
+
+Shopping for a wedding, you don't count grains of rice, but you must know whether it's 300 or 3,000 guests: a restaurant or a marquee. Estimation doesn't give the exact number; it gives the right order of magnitude for expensive decisions.
+
+| Numbers to memorize | Value for mental math |
 | --- | --- |
-| Set the design's target | How many QPS must it handle? |
-| Evaluate the design | Can one database cope? |
-| Find bottlenecks | Reads, writes, bandwidth or storage? |
-| Split data | Is partitioning or sharding needed? |
+| Seconds in a day / a year | 10⁵ / 3 × 10⁷ |
+| 1 million / 1 billion events per day | ~12 / ~12K per second |
+| `int` / `long`, `timestamp` / UUID | 4 / 8 / 16 bytes |
+| 99.9% / 99.99% / 99.999% availability | ~8.8 hours / ~52 minutes / ~5 minutes down per year |
+| K, M, G, T, P | 10³, 10⁶, 10⁹, 10¹², 10¹⁵ (M × K = G) |
 
-Break down by operation and data type, then add up; lean on reference systems (what one PostgreSQL usually handles).
+### 2.1 Quick-math tricks
 
-::::deep[Principles of estimating]
-- **Real-world estimates are never exact.** The goal is the size, not the last digit.
-- **The 80/20 rule:** 20% of the data gets 80% of the reads, so caching that 20% absorbs most of the load.
-- **Mind the resources you have:** with spare resources, overestimate by ~20%; with tight resources, prepare a fallback (fail-safe, plan B).
-- This post sizes systems; estimating how long a feature will take (ranges with a confidence level, PERT, spikes, negotiating scope) is in the [estimating and breaking down work post](/en/posts/uoc-luong-va-chia-viec).
-::::
+- **Convert to per second** first, then derive storage and bandwidth.
+- **Multiply by the peak factor**: rush hour 2–3×, flash sales 10–100×.
+- **Missing data? Assume and say it**: "assume each record is 1 KB".
+- **Little's Law** `L = λ × W`: 2,000 queries/s × 5 ms = 10 in flight; latency at 50 ms means 100 connections.
 
-## 2. Numbers to know
+### 2.2 From numbers to decisions
 
-**Key idea:** know a few groups of numbers (time, sizes, availability, latency); the rest is multiplying powers of ten.
-
-| Quantity | Real value | For mental math |
-| --- | --- | --- |
-| Seconds in a day | 86,400 | 10⁵ |
-| Seconds in a month | ~2.6 million | 2.5 × 10⁶ |
-| Seconds in a year | ~31.5 million | 3 × 10⁷ |
-| 1 million events/day | 11.6/second | ~12/second |
-| 1 billion events/day | 11,600/second | ~12K/second |
-
-| Data type | Size |
+| Number (URL shortener) | Decision |
 | --- | --- |
-| `int` | 4 B |
-| `bigint`/`long`, `double` | 8 B |
-| `boolean` | 1 B |
-| `timestamp` (PostgreSQL) | 8 B |
-| UUID | 16 B |
-| UTF-8 character | 1 B (ASCII) up to 4 B; accented Vietnamese is usually 2–3 B |
+| 30K read QPS at peak | a 90% Redis hit rate leaves ~3K QPS; one primary + 1–2 replicas |
+| 300 write TPS | one primary database is plenty; no sharding needed for writes |
+| ~50 TB after 4 years (3 replicas included) | the real reason to split data |
+| 30K × 20 ms = 600 concurrent requests | 100 per instance → 6, plus headroom → 7–8 instances |
 
-| Availability | Downtime per year | Per month |
-| --- | --- | --- |
-| 99% | ~3.65 days | ~7.2 hours |
-| 99.9% | ~8.8 hours | ~43 minutes |
-| 99.95% | ~4.4 hours | ~22 minutes |
-| 99.99% | ~52 minutes | ~4.3 minutes |
-| 99.999% | ~5.3 minutes | ~26 seconds |
-| 99.9999% | ~31 seconds | ~2.6 seconds |
+Overestimate what's **hard to change** (shard keys, code length); estimate tightly what's **easy to add** (stateless instances, cache nodes).
 
-K = 10³, M = 10⁶, G = 10⁹, T = 10¹², P = 10¹⁵. Trick: **M × K = G** (a million records × 1 KB = 1 GB).
+## 3. In Java
 
-:::pitfall[A UTF-8 character isn't always 1 byte]{level=junior}
-"á" is 2 bytes, "ệ" 3, an emoji 4: a 1,000-character Vietnamese post can take 1.3–1.5 KB.
-:::
+```java
+long writesPerDay   = 10_000_000L;
+long secondsPerDay  = 100_000L;                          // rounded from 86,400
+long writeQps       = writesPerDay / secondsPerDay;      // 100
+long readQpsPeak    = writeQps * 100 * 3;                // read:write 100:1, peak x3 = 30,000
+long recordBytes    = 1_100;                             // 1 KB URL + code + user_id + 3 timestamps
+long storageBytes   = recordBytes * writesPerDay * 365 * 4 * 3;  // 4 years, 3 replicas ≈ 48 TB
+double latencySec   = 0.020;
+double inFlight     = readQpsPeak * latencySec;          // Little's Law: 600 concurrent requests
+long instances      = (long) Math.ceil(inFlight / 100) + 1;     // 100 per instance + 1 spare = 7
+double codes        = Math.pow(62, 7);                   // 3.5 × 10¹²: 7 base62 chars is plenty
+```
 
-::::deep[Latency, capacity and UTF-8 in MySQL]
-The common line "UTF-8 character: 1B" is only true for English letters and digits. In MySQL, `VARCHAR(255)` with `utf8mb4` can take up to 1,020 bytes, which matters for index length limits.
+Other languages: the math is identical; what matters is units in the variable names.
 
-Latency numbers worth knowing (orders of magnitude, modern hardware):
-
-| Operation | Time |
+::::deep[Latencies worth memorizing]
+| Operation | Order of magnitude |
 | --- | --- |
 | L1 cache read | ~1 ns |
 | RAM read | ~100 ns |
-| 4 KB random read from NVMe SSD | ~20–100 µs |
-| 1 MB sequential read from SSD | ~0.1–0.3 ms |
+| Random 4 KB read from NVMe SSD | ~10–100 µs |
 | Round trip within a datacenter | ~0.5 ms |
-| A Redis `GET` over the internal network | ~0.2–0.5 ms |
-| PostgreSQL primary-key lookup (data in RAM) | ~0.5–1 ms |
-| HDD seek | ~5–10 ms |
-| Round trip Vietnam – US | ~150–250 ms |
+| Simple indexed PostgreSQL query | ~1 ms |
+| Round trip Hanoi – Singapore | ~30–50 ms |
 
-Per-node capacity (rough, benchmark your real load):
-
-- One Spring Boot instance doing simple CRUD: around 1K–5K RPS, depending on CPU and how heavy the logic is.
-- One PostgreSQL or MySQL node: tens of thousands of QPS for simple indexed reads; a few thousand TPS for writes with an fsync per commit (group commit helps a lot).
-- One Redis node: around 100K commands/second for O(1) commands; much more with pipelining.
-- One Kafka broker: hundreds of MB/second of sequential writes.
-
-That gives a quick rule: below a few thousand write TPS, one primary database with replicas is usually enough; above that, or once data passes a few TB, sharding comes up.
+CPU-bound work: threads ≈ cores. I/O-bound work: threads ≈ cores × (1 + wait time / compute time), which is Little's Law applied to one CPU.
 ::::
 
-## 3. Quick calculation tricks
+## 4. Working with AI
 
-**Key idea:** round, group exponents, convert to per second, apply a peak factor; when information is missing, assume and say so.
+**Give the AI:** building the estimation table from your assumptions, checking power-of-ten arithmetic, unit conversions.
 
-| Trick | Example |
-| --- | --- |
-| Write the unit next to every number | Mixing up KB and MB is the most common mistake |
-| Round to powers of 2 or 10 | 86,400 becomes 10⁵ |
-| Group exponents | 10⁶ ÷ 10² × 10³ = 10^(6 − 2 + 3) = 10⁷ |
-| Convert to OPS first | Then storage and bandwidth |
-| Apply a peak factor | Peak hours 2–3×, flash sale 10–100× |
-| Assume when missing | "I'll assume 1 KB per record" and keep going |
+**Check in the AI's estimate:**
 
-:::til[Little's Law: one multiplication gives threads, connections, servers]{level=mid}
-**L = λ × W**: jobs in the system = arrival rate × time in the system. 2,000 queries/second × 5 ms = 10 at once; at 50 ms latency you need 100 connections.
-:::
+- [ ] Every number has a unit; no mixing KB with MB, bits with bytes.
+- [ ] There's a peak factor, not just averages.
+- [ ] Assumptions are explicit (record size, read:write ratio, retention).
+- [ ] Each number leads to a concrete decision.
 
-**Rule of 72:** doubling time ≈ 72 ÷ (growth rate in %). Data growing 20%/year doubles in about 3.6 years.
+## 5. Exercises
 
-::::deep[Little's Law and the rule of 72 in detail]
-- Rounding: keep 1.1 KB's coefficient and group the exponents.
-- Little's Law: L is the number of jobs in the system, λ is requests per second, W is the time each job spends in the system. The example: 2,000 × 0.005 = 10. A pool of 10 connections is just enough, which is how a slowing database drains the application's pool. The law holds for any stable system, regardless of the distribution. What HikariCP does when the pool runs dry, and how to size it, is in [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp).
-- Rule of 72 at 20%/year: the exact answer is ~3.8. Use it to answer "how long will current capacity last".
+### Exercise 1: Driver locations
+
+500K drivers online at peak, each sending a location every 4 seconds (lat, lng, timestamp, id). Compute write QPS, inbound bandwidth, and storage for 30 days of history. The AI suggests "write straight into PostgreSQL". What do you think?
+
+::::deep[Solution to Exercise 1]
+- **Write QPS**: 5 × 10⁵ ÷ 4 = **125K/s** at peak.
+- **One record**: 4 fields × 8 B = 32 B; the actual packet ~200 B.
+- **Inbound bandwidth**: 125K × 200 B = 25 MB/s.
+- **30 days**: average ~1/3 of peak → ~40K/s × 10⁵ × 30 × 32 B ≈ 3.5–4 TB, before indexes and replicas.
+
+125K writes/s far exceeds one PostgreSQL. Split it: **current location** in Redis (GEO), overwritten; **history** through Kafka, batch-written to an analytics store. The transactional database only receives business events like "picked up".
 ::::
 
-## 4. Worked example: URL shortener
+### Exercise 2: Connection pool size
 
-**Key idea:** from four assumptions you derive QPS, storage, cache memory, bandwidth and code length.
+1,500 requests/s at peak, 2 queries per request, p50 = 4 ms, p99 = 40 ms, 6 instances. How big is each instance's pool?
 
-The prompt's assumptions: **10 million** writes/day, **100:1** read:write, short code **at most 8 characters**, links kept **4 years**.
-
-| Step | Calculation | Result |
-| --- | --- | --- |
-| Writes | 10⁷/day ÷ 10⁵ seconds = 10² | **100 TPS** (peak ×3 ~300) |
-| Reads | 100 × 100 | **10K QPS** (peak ~30K) |
-| One record | URL 1 KB + code 10 B + `user_id` 16 B + 3 timestamps × 8 B | **~1.1 KB** |
-| Storage for 4 years | 1.1 KB × 10⁷ × 400 days × 4 = 17.6 × 10¹² | **~17.6 TB**, ×3 replicas ≈ **53 TB** |
-| Cache | 10⁷ × 1.1 KB × 0.2 = 0.22 × 10¹⁰ | **~2.2 GB**, one Redis node |
-| Bandwidth in / out | 10K × 1 KB; 10K × (1 + 1.1) KB | **~10 MB/s / ~15–21 MB/s** |
-| Code length | need ≈ 1.5 × 10¹⁰ codes; 62⁷ ≈ 3.5 × 10¹² | **7** base62 characters |
-
-:::pitfall[Three corrections to the estimate above]{level=mid}
-- **No peak load:** size servers and cache for 30K QPS, not 10K.
-- **Egress is a bit high:** a redirect only sends a `Location` header, ~13 MB/s.
-- **Cache sized on new links, not hot links:** count distinct links read per day and take 20%.
-:::
-
-::::deep[URL shortener step by step]
-- The timestamps are `created_at`, `expires_at`, `updated_at`, 8 B each.
-- Storage: (1.1 × 4 × 4) × 10^(3 + 7 + 2) = 17.6 TB. A year is rounded to 400 days to make the multiplication easy (the real figure is ~16 TB).
-- Cache: apply 80/20 to one day of new links with a 1-day TTL.
-- Bandwidth: ignore writes; they're 1% of reads. A GET request is about 1 KB (no cookies or tokens). A rough calculation puts egress at 21 MB/s.
-- Code length: 10⁷ × 365 × 4 ≈ 1.5 × 10¹⁰. 62⁶ ≈ 5.7 × 10¹⁰ (~4× headroom), 62⁷ gives ~240× headroom; 7 characters is still under the 8-character limit.
-- Peak: the estimate stops at the 10K QPS average; the design has to survive the peak, at least 2–3×.
-- Egress: a redirect is a `301`/`302` response with a `Location` header holding the long URL; it doesn't send the whole 1.1 KB record plus another 1 KB. Roughly 1–1.3 KB per response. Overestimating beats underestimating, but say that you're doing it.
-- Cache: what gets read most is whatever is going viral, possibly created last week. Even at 10× (22 GB), one Redis node holds it, so the conclusion stands.
+::::deep[Solution to Exercise 2]
+- λ = 1,500 × 2 = 3,000 queries/s across the cluster.
+- At p50: 3,000 × 0.004 = 12 busy connections; at p99: 3,000 × 0.04 = 120.
+- Across 6 instances: 2 to 20 each. Choose **10–15**, with a connection-acquire timeout of a few hundred ms to fail fast.
+- Database side: 6 × 15 = 90, close to PostgreSQL's default `max_connections` of 100; more instances need PgBouncer.
 ::::
 
-## 5. From numbers to decisions
+## Summary
 
-**Key idea:** state the decision right after each calculation: how many servers, whether to cache, whether to shard.
+- 1 day ≈ 10⁵ seconds; 1 million/day ≈ 12/second.
+- Always apply a peak factor; never design for the average.
+- Little's Law gives connections, threads, instances.
+- Write units next to every number and state assumptions.
+- Overestimate what's hard to change, estimate tightly what's easy to add.
 
-| Number | Decision |
-| --- | --- |
-| 30K read QPS at peak | Redis at 90% hit ratio leaves ~3K QPS; one primary + 1–2 replicas |
-| 300 write TPS | One primary easily handles it, **no sharding needed for writes** |
-| 53 TB after 4 years | The real reason to split data: partition by time, or Cassandra, DynamoDB |
-| 30K QPS × 20 ms = 600 requests in flight | 100 requests/instance → 6, plus spare → **7–8 instances** |
-
-:::tradeoff[Overestimate or underestimate]{level=senior}
-Overestimate what's **hard to change** (schema, shard key, code length); size tightly what's **easy to add** (stateless instances, cache nodes). Underestimating is cheap at first, but the outage arrives exactly when business is best.
-:::
-
-::::deep[Decision details and sizing a thread pool]
-- 30K QPS: one PostgreSQL shouldn't take that directly. A single PostgreSQL node is comfortable at a few TB; for 53 TB, partition by time and drop expired partitions, or use a distributed key-value store, since access is by key only.
-- Instances: 200 Tomcat threads per instance kept under 50% → 100 requests/instance; spare capacity for one node failing. This number is still a hypothesis to confirm with a capacity test, as in [Performance testing](/en/posts/performance-test-load-stress-soak).
-- Overestimating: safe, with room for peaks and growth; the cost is infrastructure money and extra complexity (early sharding is the most expensive thing to undo). With spare resources add ~20%; with tight ones, have a plan B such as shedding non-core features under overload.
-
-Two common performance formulas follow directly from Little's Law for a CPU:
-
-- **CPU-bound work:** threads ≈ number of cores (+1 to cover a thread stalled on a page fault). More threads only add context switches.
-- **I/O-bound work:** threads ≈ cores × (1 + wait time ÷ CPU time).
-
-Example: 8 cores, each request uses 5 ms of CPU and waits 45 ms on the database and other APIs → 8 × (1 + 45/5) = 80 threads to keep the CPU busy. More just queues requests in RAM; fewer leaves the CPU idle while requests wait.
-
-With virtual threads (Java 21) the thread limit mostly disappears, but the limit moves to the resource behind it: the database connection pool is still sized with Little's Law, as in section 3. Details in [ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread).
-::::
-
-## Exercises
-
-### Exercise 1: Estimating driver location updates
-
-**Task:** a food delivery app has 500K drivers online at peak, each sending a location every 4 seconds (latitude, longitude, timestamp, driver id). Compute write QPS, ingress bandwidth, and storage for 30 days of history. Should this go straight into PostgreSQL?
-
-::::deep[Solution to exercise 1]
-- **Write QPS:** 5 × 10⁵ ÷ 4 = **125K writes/second** at peak.
-- **One record:** lat and lng 8 B each, timestamp 8 B, id 8 B → 32 B of data; the real packet with headers is about 200 B.
-- **Ingress:** 125K × 200 B = 25 MB/s.
-- **30 days of history:** assume the average is a third of peak → ~40K/second × 10⁵ seconds × 30 days × 32 B ≈ 3.5–4 TB of raw data, before indexes and replicas.
-
-Decision: 125K writes/second is far beyond one PostgreSQL. Split two needs: **current location** only needs the latest value, so keep it in Redis (GEO or a hash per driver) and overwrite; **history** goes through Kafka and is batch-written to an analytics store (ClickHouse, object storage). The transactional database only gets business events like "picked up".
-::::
-
-### Exercise 2: How long will the disk last
-
-**Task:** a database uses 4 TB on a 10 TB disk and grows 25% a year. When does it hit 80% of the disk?
-
-::::deep[Solution to exercise 2]
-80% is 8 TB, i.e. double today. Rule of 72: 72 ÷ 25 ≈ **2.9 years**. Exactly: ln 2 ÷ ln 1.25 ≈ 3.1 years. Conclusion: about two and a half years to plan, since moving data (partitioning, archiving, new disks) also takes months.
-::::
-
-### Exercise 3: Connection pool size
-
-**Task:** a service gets 1,500 requests/second at peak, each running 2 queries, with query p50 = 4 ms and p99 = 40 ms. What pool size per instance is reasonable across 6 instances?
-
-::::deep[Solution to exercise 3]
-- λ = 1,500 × 2 = 3,000 queries/second across the cluster.
-- At p50: L = 3,000 × 0.004 = 12 busy connections. At bad moments (p99): 3,000 × 0.04 = 120.
-- Across 6 instances: 2 to 20 per instance. Pick about **10–15**, with a short connection-acquire timeout (a few hundred ms) so requests fail fast when the database slows down instead of tying up every thread.
-- Check the database side: 6 × 15 = 90 connections, under PostgreSQL's default `max_connections` of 100 but close; more instances will need PgBouncer.
-::::
-
-## Remember
-
-- [ ] How much 10 million/day is per second, then the peak factor.
-- [ ] How much downtime a year 99.9% and 99.99% allow.
-- [ ] Little's Law gives connections, threads, servers from QPS and latency.
-- [ ] Redo the URL shortener: QPS, storage, cache, bandwidth, code length.
-- [ ] Which decision each number leads to (cache, replicas, sharding, instance count).
-- [ ] Overestimate what's hard to change, size tightly what's easy to add.
-
-Further reading for the AI era: [LLM API cost and latency](/en/posts/chi-phi-va-do-tre-llm-api), token budgets, prompt caching and batching.
+Read more: [Designing a URL shortener](/en/posts/thiet-ke-url-shortener).
 
 ## Useful phrases for interviews
 
