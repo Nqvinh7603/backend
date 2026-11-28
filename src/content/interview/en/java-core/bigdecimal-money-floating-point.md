@@ -10,39 +10,71 @@ related: [java-integer-overflow, equals-hashcode-contract, java-wrapper-autoboxi
 
 ## Short answer
 
-`double` stores numbers in IEEE 754 binary, and 0.1 cannot be represented exactly in base 2 (like 1/3 in base 10), so `0.1 + 0.2` gives `0.30000000000000004`. Tiny errors accumulated over millions of transactions mean missing money. For money use `BigDecimal` created from a `String` or `BigDecimal.valueOf`, set scale and `RoundingMode` explicitly, and compare with `compareTo`; or store integers in the smallest unit (`long` cents, VND).
+`double` stores numbers in binary, and **0.1 has no exact binary form** (like 1/3 in decimal), so `0.1 + 0.2` gives `0.30000000000000004`. For money use **`BigDecimal` built from a `String`**, with an explicit scale and `RoundingMode`, or store an **integer in the smallest unit** (`long` cents, dong).
 
-## Deep dive
+## 1. Why is `0.1 + 0.2 != 0.3`?
+
+`double` follows **IEEE 754** (binary floating point). 0.1 in base 2 repeats forever, so it is rounded the moment it is stored.
 
 ```java
-new BigDecimal(0.1);              // 0.1000000000000000055511151231257827...
-new BigDecimal("0.1");            // exactly 0.1
-BigDecimal.valueOf(0.1);          // 0.1 (via Double.toString)
-
-BigDecimal price = new BigDecimal("19.99");
-BigDecimal total = price.multiply(BigDecimal.valueOf(3))
-                        .setScale(2, RoundingMode.HALF_UP);          // 59.97
-BigDecimal share = total.divide(BigDecimal.valueOf(7), 2, RoundingMode.HALF_EVEN);
-// total.divide(BigDecimal.valueOf(7)) -> ArithmeticException: non-terminating decimal
-
-new BigDecimal("2.0").equals(new BigDecimal("2.00"));    // false: different scale
-new BigDecimal("2.0").compareTo(new BigDecimal("2.00")); // 0
+System.out.println(0.1 + 0.2);         // 0.30000000000000004
+System.out.println(0.1 + 0.2 == 0.3);  // false
 ```
 
-Rules for money:
-- Never compare two `double`s with `==`; if you must use floating point (measurements, science), compare with a tolerance `Math.abs(a - b) < 1e-9`.
-- Always pass scale and `RoundingMode` to `divide`, or it may throw.
-- Round in one agreed place per business rule (per line or per invoice total); `HALF_EVEN` (banker's rounding) reduces bias when summing.
-- Splitting money (installments, bill splitting): put the remainder into the last part so totals match.
-- In the DB use `NUMERIC(19,4)`/`DECIMAL`, never `FLOAT`.
+Each error is tiny, but summed over millions of transactions it becomes real money.
 
-### BigDecimal as a HashMap key
+## 2. How do you create a `BigDecimal` correctly?
 
-`equals`/`hashCode` include scale, so `2.0` and `2.00` are different keys in a `HashMap`/`HashSet`, while a `TreeMap` (using `compareTo`) treats them as one. Normalize first with `stripTrailingZeros()` or a fixed `setScale`.
+```java
+new BigDecimal(0.1);       // 0.1000000000000000055511151231257827... (carries the error)
+new BigDecimal("0.1");     // exactly 0.1
+BigDecimal.valueOf(0.1);   // 0.1 (goes through Double.toString)
+```
 
-## Tips & follow-ups
+Never use the constructor that takes a `double`.
 
-- `BigDecimal` is immutable: `total.add(x)` does not change `total`; assign the result.
-- `BigInteger.remainder` can be negative following the dividend's sign; `mod` is always non-negative (and requires a positive modulus).
-- Senior angle: multi-currency systems store the currency code and ISO 4217 minor units (VND 0, USD 2) with the amount; consider a Money library (JSR 354).
-- **Common misconception:** "`new BigDecimal(0.1)` is precise enough." The `double` constructor carries the full binary error.
+## 3. How do you calculate and round?
+
+```java
+BigDecimal price = new BigDecimal("19.99");
+BigDecimal total = price.multiply(BigDecimal.valueOf(3))
+                        .setScale(2, RoundingMode.HALF_UP);       // 59.97
+total.divide(BigDecimal.valueOf(7), 2, RoundingMode.HALF_EVEN);   // with scale: OK
+total.divide(BigDecimal.valueOf(7));  // ArithmeticException (non-terminating decimal)
+```
+
+- **`divide`**: always pass a scale and a `RoundingMode`.
+- **Immutable**: `total.add(x)` does not change `total`; assign the result.
+- **`HALF_EVEN`** (banker's rounding): reduces drift when you round many times.
+
+## 4. How do you compare two `BigDecimal`s?
+
+| Method | `2.0` vs `2.00` | Note |
+|---|---|---|
+| `equals` | `false` | includes scale |
+| `compareTo` | `0` (equal) | compares value only |
+| `HashMap`/`HashSet` key | two different keys | uses `equals`/`hashCode` |
+| `TreeMap` key | one key | uses `compareTo` |
+
+Compare money with `compareTo`. For keys, normalize first with `stripTrailingZeros()` or a fixed `setScale`.
+
+## Summary
+
+- `double` has errors because 0.1 has no exact binary form.
+- Money: `BigDecimal` from `String`/`valueOf`, or a `long` in the smallest unit.
+- `divide` always with a scale and `RoundingMode`; round in one agreed place.
+- Compare with `compareTo`, not `equals` (scale gets in the way).
+- In the DB use `NUMERIC`/`DECIMAL`, never `FLOAT`.
+
+## Follow-up questions
+
+- **If you must use floating point (measurement, science), how do you compare?** With a tolerance: `Math.abs(a - b) < 1e-9`, never `==`.
+- **Splitting money into parts (installments, bill split)?** Put the remainder on the last part so the total matches.
+- **Multiple currencies?** Store the currency code and its decimal digits per ISO 4217 (VND 0, USD 2); consider the Money API (JSR 354).
+- **Trap:** "`new BigDecimal(0.1)` is precise enough." The `double` constructor brings the binary error with it.
+
+::::deep[Rounding rules, DB column types, BigInteger mod]
+- Round in one place agreed with the business: per line or per invoice total; pick one and write it down.
+- DB columns: `NUMERIC(19,4)`/`DECIMAL` stay exact; `FLOAT`/`DOUBLE` have the same problem as Java `double`.
+- `BigInteger.remainder` can be negative, following the dividend's sign; `mod` is never negative (and requires a positive divisor).
+::::

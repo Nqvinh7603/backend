@@ -10,35 +10,57 @@ related: [java-primitive-types-and-default-values, java-integer-overflow, java-a
 
 ## Trả lời ngắn
 
-Ép ngầm định (widening) đi từ kiểu hẹp sang rộng như `int` → `long` → `double`, compiler tự làm vì không mất độ lớn. Ép tường minh (narrowing) đi từ rộng sang hẹp, phải viết `(int) x` và có thể mất dữ liệu. Trong biểu thức số học, `byte`, `short`, `char` luôn được nâng lên `int`, nên `s + 1` là `int` và không gán lại vào `short` được; còn `s += 1` ngầm chứa phép ép `(short)`.
+**Ép ngầm định** (widening, nới rộng) đi từ kiểu hẹp sang rộng (`int` → `long` → `double`), compiler tự làm. **Ép tường minh** (narrowing, thu hẹp) đi từ rộng sang hẹp, phải viết `(int) x` và **có thể mất dữ liệu**. Trong biểu thức, **`byte`, `short`, `char` luôn được nâng lên `int`**, nên `s + 1` là `int`; còn **`s += 1` ngầm chứa phép ép `(short)`**.
 
-## Giải thích sâu
+## 1. Vì sao `s = s + 1` lỗi còn `s += 1` thì không?
 
 ```java
 short s = 1;
-// s = s + 1;        // lỗi: possible lossy conversion from int to short
-s += 1;              // OK, tương đương s = (short)(s + 1)
+s = s + 1;     // lỗi: possible lossy conversion from int to short
+s += 1;        // OK, tương đương s = (short)(s + 1)
 
 char c = 'a';
-int code = c + 1;    // 98: char được nâng lên int
-c += 1;              // 'b'
-
-int big = 130;
-byte b = (byte) big;           // -126: chỉ giữ 8 bit thấp
-int i = (int) 3.99;            // 3: cắt phần thập phân, không làm tròn
-long l = (long) 1e20;          // Long.MAX_VALUE: double lớn bị kẹp
-float f = 16_777_217;          // 1.6777216E7: widening nhưng vẫn mất độ chính xác
+int code = c + 1;   // 98 (char được nâng lên int)
+c += 1;             // 'b'
 ```
 
-Quy tắc nâng kiểu (binary numeric promotion): nếu một vế là `double` thì cả hai thành `double`, rồi `float`, rồi `long`, còn lại là `int`. Vì vậy `int * int` vẫn là `int` và có thể tràn trước khi gán vào `long`.
+## 2. Quy tắc nâng kiểu trong biểu thức?
 
-Hai loại mất dữ liệu cần phân biệt:
-- Mất độ lớn khi thu hẹp số nguyên: bit cao bị cắt, có thể đổi dấu.
-- Mất độ chính xác khi `int`/`long` → `float`/`double`: dù là widening, số lớn hơn 2^24 (float) hay 2^53 (double) không còn chính xác.
+**Binary numeric promotion** (nâng kiểu hai vế), xét lần lượt:
+1. Một vế là `double` → cả hai thành `double`.
+2. Không thì một vế `float` → `float`.
+3. Không thì một vế `long` → `long`.
+4. Còn lại → `int`.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Vì vậy `int * int` vẫn là `int` và có thể tràn trước khi gán vào `long`.
 
-- Cần thu hẹp an toàn thì dùng `Math.toIntExact(longValue)`: ném `ArithmeticException` thay vì âm thầm sai.
-- Làm tròn đúng thì dùng `Math.round`, không phải ép `(int)`.
-- Ý Senior: ID kiểu `long` gửi ra JSON cho JavaScript sẽ mất chính xác sau 2^53, nên serialize thành chuỗi.
-- **Hiểu lầm thường gặp:** "Compound assignment chỉ là cú pháp rút gọn". Nó có thêm phép ép kiểu ẩn, nên có thể che giấu tràn số.
+## 3. Ép thu hẹp mất dữ liệu thế nào?
+
+```java
+byte b = (byte) 130;         // -126 (chỉ giữ 8 bit thấp)
+int i = (int) 3.99;          // 3 (cắt phần thập phân, không làm tròn)
+long l = (long) 1e20;        // Long.MAX_VALUE (double lớn bị kẹp)
+float f = 16_777_217;        // 1.6777216E7 (widening mà vẫn mất chính xác)
+```
+
+## 4. Có mấy kiểu mất dữ liệu?
+
+| Kiểu mất | Khi nào | Ví dụ |
+|---|---|---|
+| Mất độ lớn | thu hẹp số nguyên: bit cao bị cắt, có thể đổi dấu | `(byte) 130` → `-126` |
+| Mất phần lẻ | số thực → số nguyên | `(int) 3.99` → `3` |
+| Mất độ chính xác | `int`/`long` → `float`/`double`, dù là widening | số > 2^24 (float), > 2^53 (double) |
+
+## Tóm tắt
+
+- Widening tự động; narrowing phải ép và có thể mất dữ liệu.
+- `byte`/`short`/`char` trong biểu thức thành `int`.
+- Compound assignment (`+=`) có phép ép ẩn.
+- Widening sang số thực vẫn có thể mất chính xác.
+
+## Câu hỏi nối tiếp
+
+- **Thu hẹp an toàn thế nào?** `Math.toIntExact(longValue)` ném `ArithmeticException` thay vì sai âm thầm.
+- **Làm tròn đúng?** `Math.round`, không phải ép `(int)`.
+- **ID `long` gửi ra JSON cho JavaScript có sao không?** Mất chính xác sau 2^53; serialize thành chuỗi.
+- **Bẫy:** "Compound assignment chỉ là cú pháp rút gọn." Nó có thêm phép ép ẩn, nên có thể che tràn số.

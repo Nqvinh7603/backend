@@ -10,9 +10,19 @@ related: [java-enum-basics, java-switch-expression-exhaustiveness, java-immutabl
 
 ## Short answer
 
-An enum fits when every value has the same data shape and is a fixed singleton (order status, currency). A sealed interface with records fits when each variant carries different data and has many instances (`CardPayment(cardToken)`, `BankTransfer(bankCode, account)`, `Wallet(walletId)`). Both give compiler-checked exhaustive switches. For an if/else chain on "type" that keeps growing, the goal is to add new types without touching existing code: use polymorphism, a `Map` from type to handler (strategy), or a sealed type with an exhaustive switch.
+An **enum** fits when every value has **the same data shape** and is a fixed singleton (order status, currency type). A **sealed interface + records** fit when **each variant carries different data** and there are many instances. Both give exhaustive switch checks. When an if/else chain on "type" keeps growing, refactor with **polymorphism**, **a type → handler `Map`**, or **sealed + exhaustive switch**.
 
-## Deep dive
+## 1. Enum or sealed + record?
+
+| Criterion | Enum | Sealed + record |
+|---|---|---|
+| Data per value | shared fields | own data per variant |
+| Instances | one per constant | many |
+| DB storage, serialization | easy | needs `@JsonTypeInfo`/`@JsonSubTypes` |
+| Listing | `values()` | nothing built in |
+| Example | `OrderStatus` | `CardPayment`, `BankTransfer`, `Wallet` |
+
+## 2. What does sealed + record look like?
 
 ```java
 sealed interface Payment permits CardPayment, BankTransfer, Wallet {}
@@ -26,25 +36,35 @@ BigDecimal fee(Payment p) {
         case CardPayment c -> c.amount().multiply(RATE);
         case BankTransfer b -> FLAT_FEE;
         case Wallet w -> BigDecimal.ZERO;
-    };   // add a variant to permits: every unhandled switch becomes a compile error
+    };   // add a variant to permits: every unhandled switch fails to compile
 }
 ```
 
-### Choosing the refactoring
+## 3. How do you refactor an if/else chain on "type"?
+
+The goal: **add new types without changing old code**, or at least have the compiler point at what to change.
 
 | Approach | Fits when | Trade-off |
 |---|---|---|
-| Polymorphism (method on each type) | Behavior is tightly bound to the data | Logic spread across many classes |
-| `Map<Type, Handler>` / Spring-injected `List<Handler>` | New types are added often, possibly from other modules | No compile-time exhaustiveness check |
-| Sealed + exhaustive switch | Closed set of variants, many different operations on the same data | Adding a variant means updating every switch (the compiler shows where) |
+| Polymorphism (a method on each type) | behavior is tightly tied to the data | logic spread over many classes |
+| `Map<Type, Handler>` / Spring injecting `List<Handler>` | new types are added often, maybe from other modules | no compile-time exhaustiveness |
+| Sealed + exhaustive switch | a closed set of variants, many operations on the same data | a new variant means updating every switch (the compiler shows where) |
 
-This is the expression problem: polymorphism makes adding types easy and adding operations hard; sealed + switch makes adding operations easy, and when you add a type the compiler forces you to update.
+## 4. What is the expression problem?
 
-Enum limitations: constants cannot carry per-use data; all share the same fields. On the other hand enums are easy to store in the DB, serialize and list via `values()`.
+The classic problem of two directions of extension:
+- **Polymorphism**: easy to add types, hard to add operations.
+- **Sealed + switch**: easy to add operations; adding a type forces the compiler-guided updates.
 
-## Tips & follow-ups
+## Summary
 
-- Senior angle: sealed types express the domain clearly (`Success | Failure` results, state machine commands) instead of a class with many nullable fields plus a `type` flag.
-- Serializing a sealed hierarchy to JSON needs `@JsonTypeInfo`/`@JsonSubTypes`; mentioning it shows real-world experience.
-- Don't refactor prematurely: three simple if/else branches read better than a strategy framework.
-- **Common misconception:** "Sealed interfaces replace enums." They complement each other; enums remain best for constant sets without per-instance data.
+- Same shape, singletons → enum.
+- Each variant with its own data → sealed + record.
+- Refactoring if/else: polymorphism, handler map, or sealed + switch.
+- Choose by the usual direction of change: new types or new operations.
+
+## Follow-up questions
+
+- **How do sealed types help describe the domain?** `Success | Failure` results, state machine commands, instead of a class with many nullable fields and a `type` flag.
+- **Should you refactor as soon as you see if/else?** No; three simple branches still read better than a strategy framework.
+- **Trap:** "Sealed interfaces replace enums." They complement each other; enums remain best for constant sets without per-value data.

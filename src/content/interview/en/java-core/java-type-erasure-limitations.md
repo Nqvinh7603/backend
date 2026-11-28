@@ -10,37 +10,56 @@ related: [jackson-generic-type-reference, generics-wildcards-pecs]
 
 ## Short answer
 
-Type erasure is how Java implements generics: the compiler checks types, then erases the type arguments, replaces `T` with its bound (usually `Object`) and inserts casts at use sites. At runtime `List<String>` and `List<Integer>` are the same `List` class. Consequences: no `List<int>`, no `new T()`, no `new T[]`, no `obj instanceof List<String>` when `obj` is an `Object`, and no overloads that differ only by type argument.
+**Type erasure** is how Java implements generics: the compiler **checks types and then erases the type arguments**, replacing `T` with its bound (usually `Object`) and inserting casts where values are used. At runtime `List<String>` and `List<Integer>` **are the same class**. Consequences: no `List<int>`, no `new T()`, no `new T[]`, no `instanceof List<String>` on an `Object`.
 
-## Deep dive
+## 1. Why did Java choose erasure?
 
-Erasure was chosen for backward compatibility with pre-Java 5 bytecode and libraries (migration compatibility).
+For **backward compatibility** with bytecode and libraries written before Java 5 (migration compatibility). Old code using raw `List` keeps running alongside new code.
 
-| Limitation | Why | Workaround |
+## 2. What limitations does erasure cause?
+
+| Limitation | Reason | Workaround |
 |---|---|---|
-| `List<int>` | `T` erases to `Object`; a primitive is not an `Object` | `Integer` (autoboxing), or `IntStream`, `int[]` |
-| `new T()` | runtime doesn't know `T` | pass a `Supplier<T>` or `Class<T>` |
-| `new T[n]` | arrays need a concrete runtime type | `(T[]) Array.newInstance(clazz, n)` or use `List<T>` |
-| `obj instanceof List<String>` (with `obj` an `Object`) | no information | `instanceof List<?>`; since Java 16 it's allowed only when the static type is already `Collection<String>` or `List<String>` |
-| `catch (MyEx<T> e)` | generic exceptions aren't allowed | — |
+| `List<int>` | `T` becomes `Object`, and primitives aren't `Object`s | `Integer` (autoboxing), `IntStream`, `int[]` |
+| `new T()` | the runtime doesn't know `T` | pass a `Supplier<T>` or `Class<T>` |
+| `new T[n]` | arrays need a concrete type at runtime | `(T[]) Array.newInstance(clazz, n)` or `List<T>` |
+| `obj instanceof List<String>` (obj is `Object`) | the information is gone | `instanceof List<?>` |
+| `catch (MyEx<T> e)` | generic exceptions aren't allowed | none |
+| Overloads differing only by type argument | identical signatures after erasure | rename the method |
 
 ```java
 class Repo<T> {
     private final Supplier<T> factory;
     Repo(Supplier<T> factory) { this.factory = factory; }
-    T create() { return factory.get(); }       // instead of new T()
+    T create() { return factory.get(); }   // instead of new T()
 }
 ```
 
-### Bridge methods
-When `class Node implements Comparable<Node>` defines `compareTo(Node)`, the erased interface only has `compareTo(Object)`. The compiler generates a synthetic `compareTo(Object)` that calls `compareTo((Node) o)` to keep polymorphism working. Bridge methods show up in stack traces and in reflection (`Method.isBridge()`).
+## 3. What is a bridge method?
 
-### Raw types and heap pollution
-A raw type (`List` with no argument) turns off type checks, leaving only unchecked warnings. Mixing raw and generic types easily causes heap pollution: a `List<String>` variable actually holds an `Integer`, and the `ClassCastException` fires at the read, far from the real bug. Use raw types only in class literals (`List.class`) and `instanceof`. Generic varargs (`T...`) create an `Object[]`, so they carry the same risk; `@SafeVarargs` only belongs on methods that neither write to nor leak the varargs array.
+`class Node implements Comparable<Node>` has `compareTo(Node)`. After erasure the interface only has `compareTo(Object)`. The compiler generates a **synthetic method** `compareTo(Object)` that calls `compareTo((Node) o)` to keep polymorphism working. It shows up in stack traces and reflection (`Method.isBridge()`).
 
-## Tips & follow-ups
+## 4. Why are raw types and heap pollution dangerous?
 
-- Follow-up: "Then how do Jackson/Spring know generic types?" → the signatures of fields, methods and superclasses are kept in the class file (`getGenericType()`).
-- Bonus points: contrast with C#'s reified generics and mention Project Valhalla's work towards generics over primitives.
-- `@SafeVarargs` is only allowed on constructors and on `static`, `final` or `private` methods (`private` since Java 9).
-- **Common misconception:** "all generic information is lost". Only the runtime type of objects is lost; declarations in the class file remain.
+- **Raw type** (`List` with no argument): turns off type checking, leaving only an unchecked warning.
+- **Heap pollution**: a `List<String>` variable actually holds an `Integer`; the `ClassCastException` fires where you read, far from where the bug is.
+- Use raw types only in **class literals** (`List.class`) and `instanceof`.
+
+## Summary
+
+- Erasure: checked at compile time, erased at runtime.
+- Reason: backward compatibility with pre-Java 5 code.
+- No `List<int>`, `new T()`, `new T[]`, `instanceof List<String>`.
+- Pass a `Supplier<T>`/`Class<T>` when you need the type at runtime.
+
+## Follow-up questions
+
+- **Then how do Jackson/Spring know generic types?** Field, method and superclass signatures stay in the class file (`getGenericType()`).
+- **How does it compare to C#?** C# has reified generics (types kept at runtime); Project Valhalla is working toward generics over primitives.
+- **Trap:** "All generic information is lost." Only an object's runtime type is lost; declarations in the class file remain.
+
+::::deep[Generic instanceof since Java 16, varargs and @SafeVarargs]
+- Since Java 16, `x instanceof List<String> l` is allowed when the static type of `x` is already `Collection<String>` or `List<String>` (the check needs no erased information).
+- Generic varargs (`T...`) create an `Object[]` array, so they also risk heap pollution.
+- `@SafeVarargs` is only a promise that the method neither writes to nor exposes the varargs array; it can only go on constructors and `static`, `final` or `private` methods (`private` since Java 9).
+::::

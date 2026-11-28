@@ -10,27 +10,44 @@ related: [java-stream-collectors-tomap-reduce, java-stream-pipeline-lazy-map-fla
 
 ## Trả lời ngắn
 
-Với vòng lặp nóng trên dữ liệu primitive, stream có thể chậm hơn `for` vài chục phần trăm do lambda, boxing và overhead pipeline, nhưng trong service backend thời gian thường nằm ở I/O (DB, HTTP) nên khác biệt này hiếm khi đáng kể. Cấm stream vì hiệu năng là tối ưu sai chỗ: đo bằng JMH/profiler trước. Parallel stream chạy trên `ForkJoinPool.commonPool()` dùng chung toàn JVM, nên trong web server tôi gần như không dùng; chỉ cân nhắc cho tác vụ CPU-bound, dữ liệu lớn, nguồn chia tách tốt, ở batch job.
+Trên vòng lặp nóng với dữ liệu primitive, stream **có thể chậm hơn `for` vài chục phần trăm** (lambda, boxing, overhead pipeline). Nhưng service backend tốn thời gian ở **I/O** (DB, HTTP), nên khác biệt hiếm khi đáng kể: **đo trước khi cấm**. Parallel stream chạy trên **`ForkJoinPool.commonPool()` dùng chung cả JVM**, nên trong web server gần như không dùng; chỉ cân nhắc cho batch job CPU-bound, dữ liệu lớn.
 
-## Giải thích sâu
+## 1. Khi nào stream chậm thật?
 
-### Khi nào stream chậm thật
-- Boxing: `Stream<Integer>` thay vì `IntStream`; dùng `mapToInt`, `sum()`.
-- Pipeline rất ngắn trên vài phần tử trong hot loop gọi hàng triệu lần.
-- JIT thường inline được lambda; benchmark viết tay (không warm-up) thường cho kết quả sai.
+- **Boxing**: `Stream<Integer>` thay vì `IntStream`; dùng `mapToInt`, `sum()`.
+- **Pipeline ngắn trên vài phần tử** trong hot loop gọi hàng triệu lần.
+- **Benchmark tự viết** không warm-up thường cho kết quả sai; JIT thường inline được lambda.
 
-### Vì sao parallel stream nguy hiểm trong backend
-- Common pool có số thread = số core - 1, dùng chung với `CompletableFuture` mặc định và mọi request. Một request chạy parallel stream có I/O blocking sẽ chiếm hết pool, các request khác chờ.
-- Request đã được song song hoá bởi thread pool của Tomcat; song song thêm bên trong chỉ tăng context switch.
-- Overhead chia việc và gộp kết quả lớn hơn lợi ích nếu N nhỏ (quy tắc thô: N × chi phí mỗi phần tử > ~10.000 thao tác).
-- Nguồn chia kém: `LinkedList`, `Stream.iterate`, I/O. Nguồn tốt: `ArrayList`, mảng, `IntStream.range`.
-- Thao tác cần thứ tự (`findFirst`, `limit`, `forEachOrdered`) và collector có side effect làm mất lợi ích hoặc gây race condition.
+## 2. Vì sao parallel stream nguy hiểm trong web server?
 
-Nếu cần song song I/O, dùng executor riêng có giới hạn, hoặc virtual thread (Java 21) thay vì parallel stream.
+- **Pool dùng chung**: common pool có (số core - 1) thread, chung với `CompletableFuture` mặc định và mọi request. Một request có I/O blocking trong parallel stream chiếm hết pool, request khác phải chờ.
+- **Đã song song sẵn**: thread pool của Tomcat đã chạy nhiều request cùng lúc; song song thêm bên trong chỉ tăng context switch.
+- **Overhead chia/gộp**: lớn hơn lợi ích khi N nhỏ (quy tắc thô: N × chi phí mỗi phần tử > ~10.000 thao tác mới đáng).
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Khi nào parallel stream có lợi?
 
-- Trả lời team: đặt quy ước "stream cho code nghiệp vụ dễ đọc, `for` cho hot path đã được profiler chỉ ra", thay vì cấm.
-- Nối tiếp: "Chạy parallel stream trong ForkJoinPool riêng được không?" → được bằng `pool.submit(() -> list.parallelStream()...)`, nhưng là chi tiết triển khai, nên dùng executor rõ ràng.
-- Ghi điểm: nhắc JMH, `-XX:+PrintCompilation` hoặc async-profiler làm bằng chứng.
-- **Hiểu lầm thường gặp:** `parallelStream()` luôn nhanh hơn trên máy nhiều core. Với dữ liệu nhỏ hoặc I/O, nó thường chậm hơn và làm ảnh hưởng request khác.
+| Yếu tố | Tốt | Kém |
+|---|---|---|
+| Loại việc | CPU-bound | I/O, blocking |
+| Nguồn dữ liệu | `ArrayList`, mảng, `IntStream.range` | `LinkedList`, `Stream.iterate`, I/O |
+| Thao tác | không cần thứ tự, không side effect | `findFirst`, `limit`, `forEachOrdered`, collector có side effect |
+| Nơi chạy | batch job | request handler |
+
+Cần song song I/O: dùng **executor riêng có giới hạn** hoặc **virtual thread** (Java 21).
+
+## 4. Đặt quy ước cho team thế nào?
+
+"**Stream cho code nghiệp vụ dễ đọc, `for` cho hot path mà profiler đã chỉ ra**", thay vì cấm. Bằng chứng: JMH, `-XX:+PrintCompilation`, async-profiler.
+
+## Tóm tắt
+
+- Stream chậm hơn `for` chút ít trên hot path; I/O mới là nút thắt thường gặp.
+- Đo bằng JMH/profiler trước khi tối ưu.
+- Parallel stream dùng common pool chung; tránh trong web server.
+- Song song I/O: executor riêng hoặc virtual thread.
+
+## Câu hỏi nối tiếp
+
+- **Chạy parallel stream trong ForkJoinPool riêng được không?** Được bằng `pool.submit(() -> list.parallelStream()...)`, nhưng đó là chi tiết triển khai; nên dùng executor rõ ràng.
+- **Tránh boxing thế nào?** `mapToInt`, `IntStream`, `sum()` thay vì `reduce(0, Integer::sum)` trên `Stream<Integer>`.
+- **Bẫy:** "`parallelStream()` luôn nhanh hơn trên máy nhiều core." Với dữ liệu nhỏ hoặc I/O, nó thường chậm hơn và làm ảnh hưởng request khác.

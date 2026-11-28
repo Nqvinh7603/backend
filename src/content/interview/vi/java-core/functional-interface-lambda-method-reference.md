@@ -10,9 +10,16 @@ related: [java-stream-pipeline-lazy-map-flatmap, java-optional-best-practices]
 
 ## Trả lời ngắn
 
-Functional interface là interface có đúng một abstract method (có thể thêm `default`/`static` method), nên một lambda hoặc method reference có thể đứng thay cho một instance của nó. `@FunctionalInterface` không bắt buộc nhưng giúp compiler báo lỗi nếu ai thêm abstract method thứ hai. Hay dùng nhất: `Function<T,R>`, `Predicate<T>`, `Consumer<T>`, `Supplier<T>`, `BiFunction`, `UnaryOperator`, cùng các bản primitive như `IntPredicate` để tránh boxing.
+**Functional interface** là interface có **đúng một abstract method**, nên một **lambda** hoặc **method reference** có thể đứng thay cho nó. Dùng method reference khi lambda chỉ chuyển tham số sang một method có sẵn; còn lại dùng lambda.
 
-## Giải thích sâu
+## 1. Functional interface là gì?
+
+Interface có đúng một abstract method. Được thêm `default` và `static` method thoải mái.
+
+- **`@FunctionalInterface`**: không bắt buộc, nhưng compiler báo lỗi nếu ai thêm abstract method thứ hai.
+- **Bản primitive** như `IntPredicate`, `ToLongFunction`: tránh boxing (đóng gói `int` thành `Integer`).
+
+## 2. Những interface nào hay dùng nhất?
 
 | Interface | Method | Ví dụ |
 |---|---|---|
@@ -22,21 +29,40 @@ Functional interface là interface có đúng một abstract method (có thể t
 | `Supplier<T>` | `T get()` | `orElseGet(User::new)` |
 | `Runnable`, `Callable<V>` | `run()`, `call()` | gửi task vào executor |
 
-### Bốn loại method reference
+Thêm: `BiFunction`, `UnaryOperator`.
+
+## 3. Có mấy loại method reference?
+
 ```java
-Function<String, Integer> parse = Integer::parseInt;     // static method
-Consumer<String> print = System.out::println;            // method của object cụ thể
-Function<User, String> name = User::getName;             // method của object bất kỳ (tham số đầu)
-Supplier<List<String>> make = ArrayList::new;            // constructor
+Function<String, Integer> parse = Integer::parseInt;   // static method
+Consumer<String> print = System.out::println;          // method của một object cụ thể
+Function<User, String> name = User::getName;           // method của object bất kỳ (tham số đầu)
+Supplier<List<String>> make = ArrayList::new;          // constructor
 ```
 
-Dùng method reference khi lambda chỉ chuyển tiếp tham số sang một method có sẵn: ngắn hơn, đọc như mô tả ý đồ. Giữ lambda khi cần biến đổi tham số, có nhiều hơn một biểu thức, hoặc method reference gây mơ hồ (overload).
+## 4. Khi nào lambda, khi nào method reference?
 
-Lambda chỉ capture được biến local effectively final. Khác anonymous class, `this` trong lambda là object bao ngoài, và lambda được cài bằng `invokedynamic` nên không sinh file `.class` riêng.
+- **Method reference**: lambda chỉ chuyển tiếp tham số sang method có sẵn. Ngắn hơn, đọc như mô tả ý đồ.
+- **Lambda**: cần biến đổi tham số, có nhiều hơn một biểu thức, hoặc method reference bị mơ hồ do overload.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 5. Lambda khác anonymous class ở đâu?
 
-- Nối tiếp: "Vì sao biến capture phải effectively final?" → lambda nhận bản sao giá trị; cho sửa sẽ gây nhầm lẫn và race condition giữa các thread.
-- Checked exception: các interface có sẵn không khai báo `throws`, nên phải bọc lại hoặc tự định nghĩa functional interface.
-- Ghi điểm: kết hợp `Predicate.and/or/negate`, `Function.andThen/compose`, `Comparator.comparing(...).thenComparing(...)`.
-- **Hiểu lầm thường gặp:** lambda chỉ là cú pháp rút gọn của anonymous class. Ngữ nghĩa `this` khác và cơ chế sinh code khác.
+| Tiêu chí | Lambda | Anonymous class |
+|---|---|---|
+| `this` | object bao ngoài | chính anonymous class |
+| Sinh code | `invokedynamic`, không có file `.class` riêng | file `Outer$1.class` |
+| Biến local capture | phải effectively final | phải effectively final |
+
+## Tóm tắt
+
+- Functional interface = đúng một abstract method.
+- Năm cái hay gặp: `Function`, `Predicate`, `Consumer`, `Supplier`, `Runnable`/`Callable`.
+- Bốn loại method reference: static, object cụ thể, object bất kỳ, constructor.
+- Lambda chỉ capture biến effectively final; `this` là object bao ngoài.
+
+## Câu hỏi nối tiếp
+
+- **Vì sao biến capture phải effectively final?** Lambda nhận bản sao giá trị; cho sửa sẽ gây nhầm lẫn và race condition giữa các thread.
+- **Lambda ném checked exception được không?** Interface có sẵn không khai báo `throws`, nên phải bọc lại hoặc tự định nghĩa functional interface.
+- **Ghép nhiều hàm thế nào?** `Predicate.and/or/negate`, `Function.andThen/compose`, `Comparator.comparing(...).thenComparing(...)`.
+- **Bẫy:** "Lambda chỉ là cú pháp rút gọn của anonymous class." Ngữ nghĩa `this` và cơ chế sinh code đều khác.

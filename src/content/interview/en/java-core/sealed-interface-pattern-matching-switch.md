@@ -10,11 +10,9 @@ related: [java-record-vs-class, java-8-to-21-upgrade]
 
 ## Short answer
 
-A sealed interface restricts exactly which classes may implement it (`permits`), producing a closed set of types the compiler knows completely. Combined with records and pattern matching for `switch`, you can model algebraic data types (sum types): each variant carries its own data, and the compiler checks that `switch` is exhaustive, so forgetting a variant is a compile error. An enum is also closed, but every constant has the same shape and is a singleton; a normal interface can be implemented by anyone.
+A **sealed interface** limits exactly which classes may implement it (`permits`), creating **a closed set of types** the compiler fully knows. Combined with **records** and **pattern matching for `switch`**, you get **sum types** ("one of these variants"): each variant carries its own data, and **forgetting a variant is a compile error**.
 
-## Deep dive
-
-Example: modelling the result of a payment gateway call.
+## 1. How do you model a result?
 
 ```java
 sealed interface PaymentResult permits Approved, Declined, Pending, GatewayError {}
@@ -24,7 +22,7 @@ record Pending(String txnId, Instant checkAfter) implements PaymentResult {}
 record GatewayError(int httpStatus, String body) implements PaymentResult {}
 
 String handle(PaymentResult r) {
-    return switch (r) {                               // no default needed
+    return switch (r) {                                      // no default needed
         case Approved a -> markPaid(a.txnId());
         case Declined(var reason, var retry) when retry -> scheduleRetry(reason);
         case Declined d -> fail(d.reason());
@@ -34,18 +32,39 @@ String handle(PaymentResult r) {
 }
 ```
 
-Compared with returning a `boolean` plus nullable fields, or throwing exceptions for business outcomes, every state is visible in the type, and adding `Refunded` to `permits` makes every unhandled `switch` fail to compile.
+## 2. Why is it better than the old ways?
 
-### Rules to remember for pattern switch (Java 21)
-- It must be exhaustive when using patterns; with a sealed type no `default` is needed.
-- Order matters: specific cases (with `when` guards) must come before general ones, or you get a dominance error.
-- `case null` must be explicit; otherwise `switch` still throws `NullPointerException`.
-- Nested record patterns and `var` in patterns; the unnamed pattern `_` is final from Java 22.
-- Subclasses of a sealed type must be `final`, `sealed` or `non-sealed`, and live in the same module (or package).
+- **Versus a `boolean` + many nullable fields**: every state is visible in the type.
+- **Versus throwing exceptions for business results**: error flow doesn't mix with normal flow.
+- **Add `Refunded` to `permits`**: every `switch` that doesn't handle it stops compiling.
 
-## Tips & follow-ups
+## 3. How does it differ from enums and plain interfaces?
 
-- Bonus points: compare with the Visitor pattern; an exhaustive switch replaces it with far less boilerplate.
-- Follow-up: "How does Jackson serialize a sealed hierarchy?" → `@JsonTypeInfo` + `@JsonSubTypes` on Jackson 2 (it doesn't read `permits`); Jackson 3 (Spring Boot 4) takes subtypes from `permits` but still needs `@JsonTypeInfo`, and fixed `@JsonTypeName` values are advisable.
-- Binary compatibility: a new variant hitting an already compiled client throws `MatchException` at runtime.
-- **Common misconception:** sealed is just about "securing" inheritance. The main value is compiler-checked exhaustiveness.
+| Criterion | Enum | Sealed + record | Plain interface |
+|---|---|---|---|
+| Closed set | Yes | Yes | No, anyone can implement it |
+| Data per variant | Same shape | Own data per variant | Own |
+| Instances | One (singleton) | Many | Many |
+| Exhaustive switch | Yes | Yes | No |
+
+## 4. What are the switch pattern rules (Java 21)?
+
+- **Exhaustive** when using patterns; sealed types need no `default`.
+- **Order**: specific cases (with a `when` guard) before general ones, or you get a dominance error.
+- **`case null`** must be written explicitly, or the switch still throws `NullPointerException`.
+- **Nested record patterns** and `var` in patterns; the unnamed pattern `_` is final since Java 22.
+- **Subclasses** of a sealed type must be `final`, `sealed` or `non-sealed`, in the same module (or the same package).
+
+## Summary
+
+- Sealed = a closed set of types the compiler fully knows.
+- Sealed + record + switch = sum types, checked for exhaustiveness at compile time.
+- Specific cases before general ones; `case null` must be explicit.
+- Add a variant: the compiler points at every place to update.
+
+## Follow-up questions
+
+- **Compared with the Visitor pattern?** An exhaustive switch replaces Visitor with far less boilerplate.
+- **How does Jackson serialize a sealed hierarchy?** Jackson 2 needs `@JsonTypeInfo` + `@JsonSubTypes` (it doesn't read `permits`); Jackson 3 (Spring Boot 4) picks subtypes from `permits` but still needs `@JsonTypeInfo`, and you should set a fixed `@JsonTypeName`.
+- **What if an already compiled client meets a new variant?** It throws `MatchException` at runtime.
+- **Trap:** "Sealed is just about locking down inheritance." The main value is letting the compiler check exhaustiveness.

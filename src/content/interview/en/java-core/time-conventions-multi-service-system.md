@@ -10,35 +10,51 @@ related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst]
 
 ## Short answer
 
-The core convention: store and transmit instants in UTC (`Instant`, `timestamptz` columns, ISO-8601 with `Z` in APIs and events), and convert to local time only at the display edge using the `ZoneId` of the user or place; calendar concepts (check-in date, birthday) use `LocalDate` with a deliberately chosen `ZoneId`. Never depend on the JVM's or server's default time zone, and inject a `Clock` instead of calling `Instant.now()` directly so the code is testable.
+The core convention: **store and transmit instants in UTC** (`Instant`, `timestamptz` columns, ISO-8601 with `Z`), and **convert to local time only at the display edge**. Calendar concepts (check-in date, birthday) use **`LocalDate` with a deliberately chosen `ZoneId`**. Never rely on the JVM's default timezone, and **inject a `Clock`** instead of calling `Instant.now()` directly.
 
-## Deep dive
+## 1. What does the convention include?
 
-### The conventions
-- Every container runs with `TZ=UTC` and `-Duser.timezone=UTC`; configure the JDBC driver and Jackson for UTC explicitly (`spring.jackson.time-zone`, `hibernate.jdbc.time_zone=UTC`).
-- The JVM's default zone can differ from the server's: the JVM reads `TZ`, `/etc/localtime` or `-Duser.timezone` at startup and caches it; minimal Docker images often lack tzdata and fall back to UTC. So business logic must not use `ZoneId.systemDefault()`.
-- "Today" depends on a zone: always say whose today (the guest's, the hotel's, the store's).
-- Update tzdata for the JDK, OS and database as a routine process.
+- **Instants**: `Instant` in code, `timestamptz` in the DB, ISO-8601 with `Z` in APIs and events.
+- **Environment**: containers run with `TZ=UTC` and `-Duser.timezone=UTC`; JDBC and Jackson are explicitly set to UTC (`spring.jackson.time-zone`, `hibernate.jdbc.time_zone=UTC`).
+- **No `ZoneId.systemDefault()`** in business logic.
+- **"Today" must say whose today**: the guest's, the hotel's, the store's.
+- **tzdata** for the JDK, OS and database updated on a regular schedule.
+- **Logs** always print UTC with an offset to correlate across services.
 
-### Case: a booking system computes "today" wrongly for guests abroad
-The cause is usually `LocalDate.now()` running in the server's zone. Analysis: decide whose "today" it is; for check-in it's the date at the hotel. Fix: store a `ZoneId` per hotel, compute `LocalDate.now(clock.withZone(hotelZone))`, store the check-in date as a `LocalDate` (`date` column), and add tests for extreme zones (`Pacific/Kiritimati` +14, `Pacific/Pago_Pago` −11) and DST transition days.
+## 2. Why not trust the JVM's default timezone?
 
-### Testing time-dependent code
+The JVM reads `TZ`, `/etc/localtime` or `-Duser.timezone` at startup and **caches it**, so it can differ from the server. Minimal Docker images often lack tzdata and fall back to UTC. Same code, different results per environment.
+
+## 3. Case: "today" is wrong for guests abroad?
+
+1. **Cause**: `LocalDate.now()` runs in the server's zone.
+2. **Analysis**: for check-in, "today" is the date **at the hotel**.
+3. **Fix**: store a `ZoneId` per hotel; compute `LocalDate.now(clock.withZone(hotelZone))`; store the check-in date as a `LocalDate` (`date` in the DB).
+4. **Tests**: far-off zones (`Pacific/Kiritimati` +14, `Pacific/Pago_Pago` −11) and DST transition days.
+
+## 4. How do you test time-dependent code?
+
 ```java
 class TokenService {
     private final Clock clock;
     TokenService(Clock clock) { this.clock = clock; }
     boolean expired(Token t) { return Instant.now(clock).isAfter(t.expiresAt()); }
 }
-// test
 var clock = Clock.fixed(Instant.parse("2024-03-31T00:30:00Z"), ZoneOffset.UTC);
 assertTrue(new TokenService(clock).expired(token));
 ```
-In Spring, declare a `Clock.systemUTC()` bean; tests swap in `Clock.fixed` or a small mutable clock to "fast-forward" time.
 
-## Tips & follow-ups
+Spring: declare a `Clock.systemUTC()` bean; tests swap in `Clock.fixed` or a hand-written mutable clock to "fast-forward" time.
 
-- Bonus points: don't fully trust machine clocks when ordering events across services (clock skew, NTP); use sequences or versions for ordering.
-- Follow-up: "A cron job at 2 a.m. in a DST zone?" → some days it won't run or runs twice; schedule in UTC or accept it and make the job idempotent.
-- Logs should always print UTC with the offset so services can be correlated.
-- **Common misconception:** making everything UTC solves it. Calendar dates and future schedules still need the right subject's `ZoneId`.
+## Summary
+
+- Instants: UTC end to end; convert zones at the display edge.
+- Calendar dates: `LocalDate` + the right subject's `ZoneId`.
+- Never rely on the JVM's default timezone.
+- Inject a `Clock` for testability.
+
+## Follow-up questions
+
+- **Can you order events across services by machine time?** Not reliably: clock skew and NTP adjustments exist; use sequences or versions.
+- **A cron job at 2 a.m. in a DST zone?** Some days it doesn't run or runs twice; schedule in UTC, or make the job idempotent.
+- **Trap:** "Make everything UTC and you're done." Calendar dates and future schedules still need the right subject's `ZoneId`.

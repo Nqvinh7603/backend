@@ -10,34 +10,65 @@ related: [java-stream-pipeline-lazy-map-flatmap, parallel-stream-and-stream-perf
 
 ## Short answer
 
-`Collectors.toMap(k, v)` throws `IllegalStateException: Duplicate key` when two elements share a key; pass a merge function (third argument) to handle it, and a fourth argument to choose the map type. `reduce` combines elements immutably into one value, while `collect` accumulates into a mutable container such as a `List`, `Map` or `StringBuilder`. `Stream.toList()` (Java 16) returns an unmodifiable list, unlike `Collectors.toList()`, which currently returns a mutable `ArrayList`.
+`Collectors.toMap(k, v)` **throws `IllegalStateException: Duplicate key`** when two elements share a key; pass **a merge function** (third argument) to handle it. **`reduce` combines immutable values** into one value; **`collect` accumulates into a mutable container** (`List`, `Map`, `StringBuilder`). **`Stream.toList()` returns an unmodifiable list**, unlike `Collectors.toList()`.
 
-## Deep dive
+## 1. How do you handle duplicate keys in `toMap`?
 
 ```java
 Map<String, User> byEmail = users.stream()
     .collect(Collectors.toMap(User::email, u -> u,
-             (a, b) -> a.updatedAt().isAfter(b.updatedAt()) ? a : b,  // merge
-             LinkedHashMap::new));                                     // keep order
-
-Map<Status, List<Order>> grouped = orders.stream()
-    .collect(Collectors.groupingBy(Order::status));   // many per key: use groupingBy
-
-BigDecimal total = orders.stream().map(Order::amount)
-    .reduce(BigDecimal.ZERO, BigDecimal::add);         // reduce: immutable values
+             (a, b) -> a.updatedAt().isAfter(b.updatedAt()) ? a : b,  // merge: keep the newer
+             LinkedHashMap::new));                                     // map type, keeps order
 ```
 
-Note: `toMap` also throws `NullPointerException` on a `null` value (it uses `Map.merge`).
+- **Argument 3**: the merge function for duplicate keys.
+- **Argument 4**: the map type; the default is `HashMap`, with no order guarantee.
+- **`null` values**: `toMap` throws `NullPointerException` (it uses `Map.merge` internally).
 
-### reduce or collect
-Use `reduce` for associative combinations of immutable values (sum, max). Using `reduce` to concatenate strings or append to lists creates a new object at every step, O(n²); that's the job of `collect(Collectors.joining())` or `toList()`.
+## 2. What if there are many elements per key?
 
-### Is a bulk replace of collect(toList()) with toList() safe?
-Not entirely. `toList()` returns an unmodifiable list (`add`/`sort` throw `UnsupportedOperationException`) and allows `null` elements (unlike `List.copyOf`). Any code that later mutates the list breaks at runtime, so review call sites or run the tests before replacing.
+```java
+Map<Status, List<Order>> grouped = orders.stream()
+    .collect(Collectors.groupingBy(Order::status));
+Map<Status, Long> counts = orders.stream()
+    .collect(Collectors.groupingBy(Order::status, Collectors.counting()));
+```
 
-## Tips & follow-ups
+Common downstream collectors: `counting()`, `mapping()`, `summingLong()`.
 
-- Bonus points: ask "is a duplicate key a data bug or a valid case?" before choosing a merge function; sometimes throwing is the right behaviour.
-- Follow-up: `groupingBy` with downstream collectors (`counting()`, `mapping()`, `summingLong()`).
-- `Collectors.toMap` returns a `HashMap` by default, with no ordering guarantee.
-- **Common misconception:** `Collectors.toList()` always returns an `ArrayList`. The spec makes no promise about the type; it's just the current implementation.
+## 3. `reduce` or `collect`?
+
+```java
+BigDecimal total = orders.stream().map(Order::amount)
+    .reduce(BigDecimal.ZERO, BigDecimal::add);   // reduce: immutable values
+```
+
+| Criterion | `reduce` | `collect` |
+|---|---|---|
+| Combines into | one immutable value | a mutable container |
+| Good for | sums, max, associative operations | lists, maps, string joining |
+| Joining strings / adding to a list | O(n²), new object at every step | `joining()`, `toList()` |
+
+## 4. Is replacing every `collect(toList())` with `toList()` safe?
+
+Not entirely.
+
+| Criterion | `Stream.toList()` (Java 16) | `Collectors.toList()` |
+|---|---|---|
+| Modifiable | No (`UnsupportedOperationException`) | Currently an `ArrayList`, modifiable |
+| `null` elements | Allowed (unlike `List.copyOf`) | Allowed |
+
+Any code that later modifies the list breaks at runtime. Review the call sites or run tests before switching.
+
+## Summary
+
+- `toMap` throws on duplicate keys; pass a merge function.
+- Many elements per key: `groupingBy` + a downstream collector.
+- `reduce` for immutable values; `collect` for containers.
+- `toList()` is unmodifiable; `Collectors.toList()` is modifiable (in the current implementation).
+
+## Follow-up questions
+
+- **How do you choose the merge function?** Ask "is a duplicate key bad data or valid?"; sometimes throwing is the right behavior.
+- **Want to keep order in the map?** Pass `LinkedHashMap::new` as the fourth argument.
+- **Trap:** "`Collectors.toList()` always returns an `ArrayList`." The spec promises no type; that's just the current implementation.

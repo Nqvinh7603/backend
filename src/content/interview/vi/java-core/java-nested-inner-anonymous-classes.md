@@ -10,41 +10,56 @@ related: [lambda-this-and-effectively-final, inner-class-lambda-memory-leak, jav
 
 ## Trả lời ngắn
 
-Static nested class không giữ tham chiếu tới object bên ngoài, tạo độc lập như class thường, chỉ được truy cập member static của outer. Inner class (non-static) gắn với một instance của outer, giữ tham chiếu ngầm `Outer.this` nên đọc được field instance của outer. Local class khai báo trong method và có tên; anonymous class không tên, khai báo và tạo cùng lúc, dùng một lần. Mặc định nên chọn static nested trừ khi thật sự cần truy cập instance của outer.
+**Static nested class không giữ tham chiếu tới object bên ngoài**, tạo độc lập như class thường. **Inner class** (non-static) gắn với một instance và **giữ ngầm `Outer.this`**. **Local class** khai báo trong method, có tên; **anonymous class** không tên, khai báo và tạo cùng lúc. Mặc định chọn **static nested**, trừ khi thật sự cần instance của outer.
 
-## Giải thích sâu
+## 1. Bốn loại trông thế nào?
 
 ```java
 public class Order {
     private final List<Line> lines = new ArrayList<>();
 
     static class Builder { /* không cần Order instance */ }
-    class LineView { int count() { return lines.size(); } } // dùng Order.this.lines
+    class LineView { int count() { return lines.size(); } }   // dùng Order.this.lines
 }
 
 Order.Builder b = new Order.Builder();
-Order order = new Order();
-Order.LineView v = order.new LineView();   // cú pháp tạo inner class từ bên ngoài
+Order.LineView v = new Order().new LineView();   // tạo inner class từ bên ngoài
 
 Comparator<String> byLen = new Comparator<>() {   // anonymous class
     public int compare(String a, String b) { return a.length() - b.length(); }
 };
 ```
 
+## 2. Khác nhau ở đâu, dùng khi nào?
+
 | Loại | Giữ `Outer.this` | Có tên | Dùng khi |
 |---|---|---|---|
 | Static nested | không | có | Builder, DTO con, helper gắn với outer |
 | Inner | có | có | Iterator duyệt dữ liệu của outer |
-| Local | có (nếu trong method instance) | có | Logic nhỏ dùng nhiều lần trong một method |
-| Anonymous | có (nếu trong method instance) | không | Callback một lần, nay thường thay bằng lambda |
+| Local | có (nếu trong method instance) | có | logic nhỏ dùng nhiều lần trong một method |
+| Anonymous | có (nếu trong method instance) | không | callback một lần, nay thường thay bằng lambda |
 
-Builder là static nested vì cần được tạo trước khi object outer tồn tại (`new Order.Builder()...build()`), và không nên giữ tham chiếu thừa.
+## 3. Vì sao Builder là static nested?
 
-Local và anonymous class chỉ capture được biến cục bộ effectively final, giống lambda. Khác lambda, anonymous class có `this` của riêng nó và có thể có state, nhiều method.
+- Builder phải được tạo **trước khi** object outer tồn tại: `new Order.Builder()...build()`.
+- Không nên giữ tham chiếu thừa tới outer.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Anonymous class khác lambda ở đâu?
 
-- Ý Senior: inner class giữ tham chiếu ngầm tới outer, có thể làm outer không được GC nếu inner sống lâu hơn (đăng ký listener, đưa vào cache, chạy trong thread).
-- Hỏi tiếp: "Anonymous class và lambda khác gì?" → lambda chỉ cho functional interface, không tạo file `.class` riêng (dùng `invokedynamic`), `this` trỏ tới class bao ngoài.
-- Từ Java 16, inner class được khai báo member static, và record lồng nhau luôn ngầm static.
-- **Hiểu lầm thường gặp:** "Nested class nào cũng giữ tham chiếu tới outer". Chỉ inner (non-static), local và anonymous trong ngữ cảnh instance.
+- **Phạm vi**: lambda chỉ dùng cho functional interface; anonymous class có thể có state, nhiều method.
+- **`this`**: anonymous class có `this` riêng; `this` trong lambda là class bao ngoài.
+- **Sinh code**: lambda dùng `invokedynamic`, không có file `.class` riêng.
+- **Giống nhau**: cả hai chỉ capture biến cục bộ effectively final.
+
+## Tóm tắt
+
+- Static nested: không giữ outer, là lựa chọn mặc định.
+- Inner, local, anonymous (trong ngữ cảnh instance) giữ ngầm `Outer.this`.
+- Builder là static nested.
+- Anonymous class một lần nay thường thay bằng lambda.
+
+## Câu hỏi nối tiếp
+
+- **Inner class gây rò rỉ bộ nhớ thế nào?** Nó giữ outer; nếu inner sống lâu hơn (listener, cache, thread) thì outer không được GC.
+- **Java 16 đổi gì?** Inner class được khai báo member static; record lồng nhau luôn ngầm static.
+- **Bẫy:** "Nested class nào cũng giữ tham chiếu tới outer." Chỉ inner (non-static), local và anonymous trong ngữ cảnh instance.

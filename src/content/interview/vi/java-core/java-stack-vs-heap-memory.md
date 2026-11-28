@@ -10,19 +10,21 @@ related: [java-pass-by-value, java-primitive-types-and-default-values, inner-cla
 
 ## Trả lời ngắn
 
-Mỗi thread có một stack riêng chứa các frame của method đang chạy: biến cục bộ (primitive và tham chiếu), tham số, địa chỉ trả về; frame tự giải phóng khi method kết thúc. Heap dùng chung cho mọi thread, chứa mọi object và mảng, do GC dọn. `StackOverflowError` khi chuỗi gọi quá sâu (thường là đệ quy không có điểm dừng hoặc quá sâu); `OutOfMemoryError: Java heap space` khi heap đầy object còn được tham chiếu mà GC không dọn được.
+**Mỗi thread có một stack riêng** chứa frame của method đang chạy (biến cục bộ, tham số, địa chỉ trả về); frame tự mất khi method kết thúc. **Heap dùng chung**, chứa mọi object và mảng, do GC dọn. **`StackOverflowError`** khi chuỗi gọi quá sâu; **`OutOfMemoryError`** khi heap đầy object còn được tham chiếu.
 
-## Giải thích sâu
+## 1. Cái gì nằm ở đâu?
 
 ```java
 void handle() {
-    int count = 0;                  // trong stack frame của handle
-    Order o = new Order();          // biến o trong stack, object Order trên heap
-    process(o);                     // frame mới cho process, nhận bản copy tham chiếu
+    int count = 0;           // trong stack frame của handle
+    Order o = new Order();   // biến o trong stack, object Order trên heap
+    process(o);              // frame mới cho process, nhận bản copy tham chiếu
 }
 ```
 
-| | Stack | Heap |
+## 2. Stack và heap khác nhau thế nào?
+
+| Tiêu chí | Stack | Heap |
 |---|---|---|
 | Phạm vi | riêng mỗi thread | dùng chung |
 | Chứa | frame, biến cục bộ | object, mảng |
@@ -30,17 +32,33 @@ void handle() {
 | Kích thước | `-Xss`, mặc định 1 MB (Linux/x64) hoặc 2 MB (AArch64) | `-Xms`/`-Xmx` |
 | Lỗi | `StackOverflowError` | `OutOfMemoryError` |
 
-JIT có thể tối ưu bằng escape analysis: object không "thoát" khỏi method có thể được thay bằng các biến scalar, không cấp phát trên heap. Nên mô tả "object nằm trên heap" là mô hình ngữ nghĩa, không phải đảm bảo vật lý.
+## 3. `StackOverflowError` xảy ra khi nào?
 
-### Đệ quy hay vòng lặp
+Khi **đệ quy không có điểm dừng** hoặc **quá sâu**. Java không tối ưu tail call (gọi đuôi), mỗi lần gọi thêm một frame.
 
-Java không tối ưu tail call, mỗi lần gọi đệ quy thêm một frame. Đệ quy sâu theo kích thước dữ liệu (duyệt linked list 1 triệu node, cây lệch, DFS đồ thị lớn) nên chuyển sang vòng lặp với `ArrayDeque` làm stack tường minh. Đệ quy vẫn ổn khi độ sâu là log n (cây cân bằng, merge sort).
+- **Nên đổi sang vòng lặp** + `ArrayDeque` làm stack tường minh: duyệt linked list 1 triệu node, cây lệch, DFS đồ thị lớn.
+- **Đệ quy vẫn ổn** khi độ sâu là log n: cây cân bằng, merge sort.
 
-OOM thường do rò rỉ: cache không giới hạn, `static` collection lớn dần, listener không huỷ đăng ký, hoặc tải một kết quả query triệu dòng vào bộ nhớ.
+## 4. `OutOfMemoryError` thường do đâu?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Thường là **rò rỉ**:
+- cache không giới hạn;
+- `static` collection lớn dần;
+- listener không huỷ đăng ký;
+- tải một kết quả query triệu dòng vào bộ nhớ.
 
-- Khi OOM ở production: bật `-XX:+HeapDumpOnOutOfMemoryError`, phân tích bằng Eclipse MAT tìm dominator tree.
-- Biết thêm các loại OOM khác: `Metaspace`, `unable to create native thread`, `Direct buffer memory`.
-- Virtual thread (Java 21) có stack nằm trên heap, nhỏ và co giãn, nên tạo được hàng triệu.
-- **Hiểu lầm thường gặp:** "Primitive luôn nằm trên stack". Field `int` của object nằm trên heap cùng object đó.
+Production: bật `-XX:+HeapDumpOnOutOfMemoryError`, mở dump bằng Eclipse MAT, xem dominator tree.
+
+## Tóm tắt
+
+- Stack: riêng mỗi thread, frame tự giải phóng.
+- Heap: dùng chung, object và mảng, GC dọn.
+- `StackOverflowError`: đệ quy sâu; đổi sang vòng lặp.
+- `OutOfMemoryError`: object còn bị giữ; heap dump + MAT.
+
+## Câu hỏi nối tiếp
+
+- **Còn những loại OOM nào?** `Metaspace`, `unable to create native thread`, `Direct buffer memory`.
+- **Virtual thread có stack ở đâu?** Trên heap, nhỏ và co giãn, nên tạo được hàng triệu.
+- **Object có luôn nằm trên heap?** Về ngữ nghĩa là có; nhưng JIT có thể dùng escape analysis thay object không "thoát" khỏi method bằng các biến scalar, không cấp phát.
+- **Bẫy:** "Primitive luôn nằm trên stack." Field `int` của object nằm trên heap cùng object đó.

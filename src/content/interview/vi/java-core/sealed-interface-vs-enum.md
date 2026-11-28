@@ -10,9 +10,19 @@ related: [java-enum-basics, java-switch-expression-exhaustiveness, java-immutabl
 
 ## Trả lời ngắn
 
-Enum hợp khi mọi giá trị có cùng hình dạng dữ liệu và là singleton cố định (trạng thái đơn hàng, loại tiền tệ). Sealed interface cộng record hợp khi mỗi biến thể mang dữ liệu khác nhau và có nhiều instance (`CardPayment(cardToken)`, `BankTransfer(bankCode, account)`, `Wallet(walletId)`). Cả hai đều cho compiler kiểm tra đủ trường hợp trong switch. Với chuỗi if/else theo "loại" ngày càng dài, mục tiêu là thêm loại mới mà không sửa code cũ: dùng đa hình, `Map` từ loại tới handler (strategy), hoặc sealed type kèm switch exhaustive.
+**Enum** hợp khi mọi giá trị **cùng hình dạng dữ liệu** và là singleton cố định (trạng thái đơn hàng, loại tiền tệ). **Sealed interface + record** hợp khi **mỗi biến thể mang dữ liệu khác nhau** và có nhiều instance. Cả hai đều cho switch kiểm tra đủ. Chuỗi if/else theo "loại" dài dần thì refactor bằng **đa hình**, **`Map` loại → handler**, hoặc **sealed + switch exhaustive**.
 
-## Giải thích sâu
+## 1. Enum hay sealed + record?
+
+| Tiêu chí | Enum | Sealed + record |
+|---|---|---|
+| Dữ liệu mỗi giá trị | chung field | riêng từng biến thể |
+| Số instance | một mỗi hằng | nhiều |
+| Lưu DB, serialize | dễ | cần `@JsonTypeInfo`/`@JsonSubTypes` |
+| Liệt kê | `values()` | không có sẵn |
+| Ví dụ | `OrderStatus` | `CardPayment`, `BankTransfer`, `Wallet` |
+
+## 2. Sealed + record trông thế nào?
 
 ```java
 sealed interface Payment permits CardPayment, BankTransfer, Wallet {}
@@ -26,25 +36,35 @@ BigDecimal fee(Payment p) {
         case CardPayment c -> c.amount().multiply(RATE);
         case BankTransfer b -> FLAT_FEE;
         case Wallet w -> BigDecimal.ZERO;
-    };   // thêm biến thể mới vào permits: mọi switch chưa xử lý báo lỗi biên dịch
+    };   // thêm biến thể vào permits: mọi switch chưa xử lý báo lỗi biên dịch
 }
 ```
 
-### Chọn hướng refactor
+## 3. Refactor chuỗi if/else theo "loại" thế nào?
+
+Mục tiêu: **thêm loại mới mà không sửa code cũ**, hoặc ít nhất compiler chỉ chỗ cần sửa.
 
 | Cách | Hợp khi | Đánh đổi |
 |---|---|---|
-| Đa hình (method trên từng loại) | Hành vi gắn chặt với dữ liệu | Logic rải trong nhiều class |
-| `Map<Type, Handler>` / Spring inject `List<Handler>` | Loại mới thêm thường xuyên, có thể từ module khác | Không có kiểm tra đủ lúc biên dịch |
-| Sealed + switch exhaustive | Tập biến thể đóng, nhiều thao tác khác nhau trên cùng dữ liệu | Thêm biến thể phải sửa mọi switch (nhưng compiler chỉ chỗ) |
+| Đa hình (method trên từng loại) | hành vi gắn chặt với dữ liệu | logic rải trong nhiều class |
+| `Map<Type, Handler>` / Spring inject `List<Handler>` | loại mới thêm thường xuyên, có thể từ module khác | không kiểm tra đủ lúc biên dịch |
+| Sealed + switch exhaustive | tập biến thể đóng, nhiều thao tác trên cùng dữ liệu | thêm biến thể phải sửa mọi switch (compiler chỉ chỗ) |
 
-Đây là bài toán expression problem: đa hình dễ thêm loại, khó thêm thao tác; sealed + switch dễ thêm thao tác, thêm loại thì compiler buộc bạn cập nhật.
+## 4. Expression problem là gì?
 
-Enum có hạn chế: không mang dữ liệu khác nhau theo từng lần dùng, mọi hằng chung field. Ngược lại, enum dễ lưu DB, serialize, liệt kê bằng `values()`.
+Bài toán kinh điển về hai hướng mở rộng:
+- **Đa hình**: dễ thêm loại, khó thêm thao tác.
+- **Sealed + switch**: dễ thêm thao tác, thêm loại thì compiler buộc cập nhật.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Ý Senior: sealed type thể hiện domain rõ (kết quả `Success | Failure`, lệnh của state machine), thay cho class có nhiều field nullable kèm cờ `type`.
-- Serialize sealed hierarchy ra JSON cần `@JsonTypeInfo`/`@JsonSubTypes`; nêu được điều này cho thấy kinh nghiệm thực tế.
-- Không refactor sớm: 3 nhánh if/else đơn giản đọc vẫn dễ hơn một framework strategy.
-- **Hiểu lầm thường gặp:** "Sealed interface thay thế enum". Hai thứ bổ sung nhau, enum vẫn tốt nhất cho tập hằng không mang dữ liệu riêng.
+- Cùng hình dạng, singleton → enum.
+- Mỗi biến thể dữ liệu riêng → sealed + record.
+- Refactor if/else: đa hình, map handler, hoặc sealed + switch.
+- Chọn theo hướng hay mở rộng: thêm loại hay thêm thao tác.
+
+## Câu hỏi nối tiếp
+
+- **Sealed type giúp mô tả domain thế nào?** Kết quả `Success | Failure`, lệnh của state machine, thay cho class nhiều field nullable kèm cờ `type`.
+- **Có nên refactor ngay khi thấy if/else?** Không; 3 nhánh đơn giản vẫn dễ đọc hơn một framework strategy.
+- **Bẫy:** "Sealed interface thay thế enum." Hai thứ bổ sung nhau; enum vẫn tốt nhất cho tập hằng không mang dữ liệu riêng.

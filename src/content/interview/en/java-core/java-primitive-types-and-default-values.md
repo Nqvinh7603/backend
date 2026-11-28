@@ -10,11 +10,11 @@ related: [java-wrapper-autoboxing-integer-cache, java-type-casting-widening-narr
 
 ## Short answer
 
-There are 8 primitives: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`. `String` is not a primitive; it is a class, i.e. a reference type. Object fields and array elements get default values (`0`, `0.0`, `'\u0000'`, `false`, `null`), but local variables do not: reading one before assignment is a compile error.
+Java has **8 primitive types**: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`. `String` is **not** a primitive but a class. **Fields and array elements get default values** (`0`, `false`, `null`...); **local variables do not**, and reading one before assigning it is a compile error.
 
-## Deep dive
+## 1. What are the eight primitives?
 
-| Type | Size | Range / notes | Default |
+| Type | Size | Range / note | Default |
 |---|---|---|---|
 | `byte` | 8 bit | -128..127 | `0` |
 | `short` | 16 bit | -32,768..32,767 | `0` |
@@ -25,6 +25,8 @@ There are 8 primitives: `byte`, `short`, `int`, `long`, `float`, `double`, `char
 | `char` | 16 bit | unsigned UTF-16 unit 0..65,535 | `'\u0000'` |
 | `boolean` | JVM-defined | `true`/`false` | `false` |
 
+## 2. Where do default values apply?
+
 ```java
 int[] a = new int[3];          // [0, 0, 0]
 boolean[] b = new boolean[2];  // [false, false]
@@ -32,17 +34,35 @@ String[] s = new String[2];    // [null, null]
 
 void demo() {
     int x;
-    // System.out.println(x);  // compile error: variable x might not have been initialized
+    System.out.println(x);     // compile error: variable x might not have been initialized
 }
 ```
 
-Why no default for locals? The compiler enforces "definite assignment" to prevent bugs from garbage values; fields and arrays live on the heap, which the JVM always zeroes on allocation.
+## 3. Why don't local variables have defaults?
 
-A primitive stores the value itself, has no methods and cannot be `null`. A reference type stores an address to an object on the heap. Valid identifiers start with a letter, `_` or `$`, never a digit, and cannot be keywords.
+- **Locals**: the compiler enforces "definite assignment" (assigned for sure before being read) to block bugs from garbage values.
+- **Fields and arrays**: they live on the heap, and the JVM always zeroes memory when allocating.
 
-## Tips & follow-ups
+## 4. How do primitives differ from reference types?
 
-- Follow-up: "What is the default of an `Integer count` field?" → `null`; unboxing it throws `NullPointerException`.
-- Follow-up: "Is `char` a number?" → yes, `'a' + 1` is the `int` 98.
-- Senior angle: use `long` for IDs and millisecond timestamps; `int` overflows around 2.1 billion.
-- **Common misconception:** "`boolean` takes 1 bit." Size is JVM-specific; a `boolean[]` typically uses 1 byte per element.
+| Criterion | Primitive | Reference type |
+|---|---|---|
+| Stores | the value itself | an address of an object on the heap |
+| Has methods | No | Yes |
+| Can be `null` | No | Yes |
+
+Valid variable names start with a letter, `_` or `$`; not with a digit, and not a keyword.
+
+## Summary
+
+- 8 primitives; `String` is a class.
+- Fields and array elements: default `0`/`false`/`null`.
+- Local variables: no default, assign before reading.
+- IDs and millisecond timestamps should be `long`.
+
+## Follow-up questions
+
+- **What is the default of an `Integer count` field?** `null`; unboxing it throws `NullPointerException`.
+- **Is `char` a number?** Yes, `'a' + 1` gives the `int` 98.
+- **Why should IDs be `long`?** `int` overflows around 2.1 billion.
+- **Trap:** "`boolean` takes 1 bit." The size is JVM-defined; a `boolean[]` usually uses 1 byte per element.

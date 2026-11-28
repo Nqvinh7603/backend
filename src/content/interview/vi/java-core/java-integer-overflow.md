@@ -10,32 +10,52 @@ related: [java-type-casting-widening-narrowing, java-arithmetic-operators-pitfal
 
 ## Trả lời ngắn
 
-Không: phép toán `int`/`long` tràn thì âm thầm quay vòng theo bù hai (`Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`), không có exception. Bẫy kinh điển là `1_000_000 * (1_000_000 + 1) / 2` ra số âm vì phép nhân thực hiện trên `int` trước khi kết quả được dùng. Phòng tránh bằng cách chọn `long` từ đầu, ép một toán hạng sang `long` trước khi nhân, hoặc dùng `Math.addExact`/`multiplyExact` để ném `ArithmeticException` khi tràn.
+**Không có exception**: `int`/`long` tràn thì **âm thầm quay vòng** theo bù hai (`Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`). Bẫy kinh điển: nhân hai `int` rồi mới gán vào `long`. Phòng tránh: chọn `long` từ đầu, **ép một toán hạng sang `long` trước khi nhân**, hoặc dùng **`Math.addExact`/`multiplyExact`** để ném `ArithmeticException` khi tràn.
 
-## Giải thích sâu
+## 1. Tràn số trông thế nào?
 
 ```java
 int n = 1_000_000;
-long wrong = n * (n + 1) / 2;          // -363189984: nhân int tràn rồi mới gán vào long
+long wrong = n * (n + 1) / 2;          // -363189984 (nhân int tràn rồi mới gán)
 long right = (long) n * (n + 1) / 2;   // 500000500000
-long safe = Math.multiplyExact((long) n, n + 1L) / 2; // ném nếu vượt long
-
-Math.abs(Integer.MIN_VALUE);           // vẫn là -2147483648!
-Math.toIntExact(3_000_000_000L);       // ArithmeticException
+Integer.MAX_VALUE + 1;                 // -2147483648
 ```
 
-Vì sao quay vòng: CPU cộng nhị phân 32 bit và bỏ bit nhớ ra ngoài; Java chọn ngữ nghĩa này để nhanh và nhất quán trên mọi nền tảng (khác C, nơi tràn số có dấu là undefined behavior).
+## 2. Vì sao Java cho quay vòng?
 
-Các chỗ tràn hay gặp trong production:
-- Tính thời gian: `days * 24 * 60 * 60 * 1000` với `int` tràn khi `days` khoảng 25.
-- Tiền tính bằng đơn vị nhỏ nhất (VND, cent) nhân số lượng lớn.
-- Tính chỉ số giữa trong binary search `(low + high) / 2`.
-- `hashCode()` âm khiến `Math.abs(hash) % n` vẫn âm với `MIN_VALUE`; dùng `Math.floorMod`.
-- ID `int` tự tăng hết 2,1 tỉ: bảng log, event lâu năm nên dùng `BIGINT`/`long` từ đầu.
+CPU cộng nhị phân 32 bit và **bỏ bit nhớ** tràn ra ngoài. Java chọn ngữ nghĩa này để nhanh và nhất quán trên mọi nền tảng. Khác C, nơi tràn số có dấu là undefined behavior (hành vi không xác định).
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Phòng tránh thế nào?
 
-- `float`/`double` không quay vòng mà thành `Infinity`; số quá lớn cần chính xác thì dùng `BigInteger`/`BigDecimal`.
-- Ý Senior: nêu sự cố thật kiểu ID hết dải `int` hoặc bộ đếm âm, và cách giám sát (alert khi sequence vượt 70% dải).
-- Hằng số thời gian nên dùng `Duration`/`TimeUnit` thay vì tự nhân.
-- **Hiểu lầm thường gặp:** "Gán kết quả vào `long` là đủ". Phép tính vẫn chạy trên `int` nếu cả hai toán hạng đều là `int`.
+```java
+Math.multiplyExact((long) n, n + 1L);   // ném nếu vượt long
+Math.toIntExact(3_000_000_000L);        // ArithmeticException
+Math.abs(Integer.MIN_VALUE);            // vẫn là -2147483648!
+```
+
+- **Chọn `long`** cho tiền theo đơn vị nhỏ nhất, bộ đếm, ID.
+- **Ép trước khi nhân**: `(long) a * b`, không phải `(long) (a * b)`.
+- **`*Exact`** ở chỗ tràn là lỗi nghiệp vụ.
+- **Hằng thời gian**: dùng `Duration`/`TimeUnit` thay vì tự nhân.
+
+## 4. Production hay tràn ở đâu?
+
+- **Thời gian**: `days * 24 * 60 * 60 * 1000` với `int` tràn khi `days` khoảng 25.
+- **Tiền**: đơn vị nhỏ nhất (VND, cent) nhân số lượng lớn.
+- **Binary search**: `(low + high) / 2`.
+- **Hash âm**: `Math.abs(hash) % n` vẫn âm với `MIN_VALUE`; dùng `Math.floorMod`.
+- **ID `int` tự tăng** hết 2,1 tỉ: bảng log, event lâu năm nên dùng `BIGINT`/`long` từ đầu.
+
+## Tóm tắt
+
+- Tràn `int`/`long` không ném lỗi, chỉ quay vòng.
+- Gán vào `long` chưa đủ; phải ép toán hạng trước khi tính.
+- `Math.*Exact` biến tràn thành exception.
+- `Math.abs(Integer.MIN_VALUE)` vẫn âm.
+- ID và bộ đếm lâu năm dùng `long`/`BIGINT`.
+
+## Câu hỏi nối tiếp
+
+- **`double` tràn thì sao?** Không quay vòng mà thành `Infinity`; số lớn cần chính xác thì dùng `BigInteger`/`BigDecimal`.
+- **Giám sát thế nào?** Alert khi sequence vượt 70% dải; kể một sự cố thật như ID hết dải `int` hoặc bộ đếm âm.
+- **Bẫy:** "Gán kết quả vào `long` là đủ." Phép tính vẫn chạy trên `int` nếu cả hai toán hạng là `int`.

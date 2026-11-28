@@ -10,37 +10,58 @@ related: [java-type-erasure-limitations, java-reflection-uses-and-costs]
 
 ## Trả lời ngắn
 
-Erasure chỉ xoá kiểu của object lúc runtime, còn chữ ký generic trong khai báo (field, tham số method, superclass) vẫn nằm trong attribute `Signature` của class file và đọc được qua reflection. Jackson dùng kỹ thuật super type token: `new TypeReference<List<User>>() {}` tạo một anonymous subclass, và `getGenericSuperclass()` của subclass đó trả về `ParameterizedType` chứa đúng `List<User>`.
+Erasure chỉ xoá **kiểu của object lúc runtime**. **Kiểu trong khai báo** (field, tham số method, superclass) vẫn nằm trong class file và đọc được bằng reflection. Jackson dùng **super type token**: `new TypeReference<List<User>>() {}` tạo một subclass ẩn danh, và superclass của nó ghi đúng `List<User>`.
 
-## Giải thích sâu
+## 1. Erasure xoá gì, giữ gì?
+
+| Thông tin | Còn lúc runtime? |
+|---|---|
+| Kiểu của một object `new ArrayList<User>()` | Không, chỉ là `ArrayList` |
+| Kiểu field `List<User> users` | Có (attribute `Signature`) |
+| Kiểu tham số/kết quả của method | Có |
+| Kiểu superclass `extends TypeRef<List<User>>` | Có |
+
+## 2. `TypeReference` hoạt động thế nào?
 
 ```java
 List<User> users = mapper.readValue(json, new TypeReference<List<User>>() {});
 
-// Cơ chế bên trong
 abstract class TypeRef<T> {
     final Type type;
     protected TypeRef() {
         type = ((ParameterizedType) getClass().getGenericSuperclass())
-                .getActualTypeArguments()[0];       // List<User>
+                .getActualTypeArguments()[0];   // List<User>
     }
 }
 ```
 
-`mapper.readValue(json, List.class)` chỉ cho `List<LinkedHashMap>`, vì `List.class` không mang type argument; lỗi chỉ lộ ra khi cast phần tử sang `User`.
+Cặp `{}` buộc tạo **subclass**, nơi type argument được ghi vào class file.
 
-### Spring cũng làm vậy
-- `RestTemplate.exchange(..., new ParameterizedTypeReference<List<User>>() {})`.
-- Spring MVC đọc kiểu tham số `@RequestBody List<User>` qua `Method.getGenericParameterTypes()` → `ResolvableType`.
-- Spring Data suy ra entity type của `UserRepository extends JpaRepository<User, Long>` từ generic interface.
-- Gson có `TypeToken`, Guice có `TypeLiteral`: cùng một ý tưởng.
+## 3. Không dùng token thì sao?
 
-### Điều kiện để hoạt động
-Kiểu phải được "chốt" ở chỗ khai báo. Nếu viết `<T> List<T> parse(String json) { return mapper.readValue(json, new TypeReference<List<T>>() {}); }` thì token chỉ chứa biến kiểu `T`, Jackson không biết `T` là gì và lại trả về map. Phải truyền `JavaType`/`Class<T>` từ người gọi: `mapper.getTypeFactory().constructCollectionType(List.class, clazz)`.
+```java
+List users = mapper.readValue(json, List.class);  // List<LinkedHashMap>
+User u = (User) users.get(0);                     // ClassCastException
+```
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+`List.class` không mang type argument, nên phần tử thành `LinkedHashMap`. Lỗi chỉ lộ ra khi cast.
 
-- Ghi điểm: phân biệt "type của object lúc runtime" (mất) với "type trong khai báo" (còn).
-- Nối tiếp: "Vì sao `TypeReference` phải là abstract hoặc có `{}`?" → để buộc tạo subclass, nơi type argument được ghi vào class file.
-- Trong generic helper, nhận `JavaType` hoặc `TypeReference<T>` làm tham số thay vì tự tạo bên trong.
-- **Hiểu lầm thường gặp:** Jackson "đoán" kiểu từ JSON. JSON không có thông tin kiểu; không có token thì object lồng nhau thành `LinkedHashMap`.
+## 4. Spring và thư viện khác cũng làm vậy?
+
+- **`RestTemplate.exchange(..., new ParameterizedTypeReference<List<User>>() {})`**.
+- **Spring MVC**: đọc `@RequestBody List<User>` qua `Method.getGenericParameterTypes()` → `ResolvableType`.
+- **Spring Data**: suy ra entity của `UserRepository extends JpaRepository<User, Long>` từ generic interface.
+- **Gson** có `TypeToken`, **Guice** có `TypeLiteral`: cùng một ý tưởng.
+
+## Tóm tắt
+
+- Mất: kiểu của object. Còn: kiểu trong khai báo.
+- `TypeReference` = subclass ẩn danh, đọc `getGenericSuperclass()`.
+- `readValue(json, List.class)` cho `List<LinkedHashMap>`.
+- Kiểu phải được "chốt" ở chỗ khai báo; biến kiểu `T` thì không đủ.
+
+## Câu hỏi nối tiếp
+
+- **Viết generic helper `<T> List<T> parse(String json)` được không?** Nếu tạo `new TypeReference<List<T>>() {}` bên trong thì token chỉ chứa `T`, Jackson lại trả map. Nhận `JavaType`/`Class<T>` từ người gọi: `mapper.getTypeFactory().constructCollectionType(List.class, clazz)`.
+- **Vì sao `TypeReference` phải abstract hoặc có `{}`?** Để buộc tạo subclass, nơi type argument được ghi lại.
+- **Bẫy:** "Jackson đoán kiểu từ JSON." JSON không có thông tin kiểu; không có token thì object lồng nhau thành `LinkedHashMap`.

@@ -10,39 +10,71 @@ related: [java-integer-overflow, equals-hashcode-contract, java-wrapper-autoboxi
 
 ## Trả lời ngắn
 
-`double` lưu số theo nhị phân IEEE 754, và 0,1 không biểu diễn chính xác ở hệ 2 (giống 1/3 ở hệ 10), nên `0.1 + 0.2` ra `0.30000000000000004`. Sai số nhỏ cộng dồn qua hàng triệu giao dịch là lệch tiền. Tiền dùng `BigDecimal` khởi tạo từ `String` hoặc `BigDecimal.valueOf`, đặt scale và `RoundingMode` rõ ràng, so sánh bằng `compareTo`; hoặc lưu số nguyên theo đơn vị nhỏ nhất (`long` cent, VND).
+`double` lưu số ở hệ nhị phân, mà **0.1 không viết chính xác được ở hệ 2** (giống 1/3 ở hệ 10), nên `0.1 + 0.2` ra `0.30000000000000004`. Tiền dùng **`BigDecimal` tạo từ `String`**, đặt scale và `RoundingMode` rõ ràng, hoặc lưu **số nguyên theo đơn vị nhỏ nhất** (`long` cent, đồng).
 
-## Giải thích sâu
+## 1. Vì sao `0.1 + 0.2 != 0.3`?
+
+`double` theo chuẩn **IEEE 754** (số thực dấu phẩy động nhị phân). 0.1 ở hệ 2 là số lặp vô hạn, nên bị làm tròn ngay khi lưu.
 
 ```java
-new BigDecimal(0.1);              // 0.1000000000000000055511151231257827...
-new BigDecimal("0.1");            // 0.1 chính xác
-BigDecimal.valueOf(0.1);          // 0.1 (qua Double.toString)
-
-BigDecimal price = new BigDecimal("19.99");
-BigDecimal total = price.multiply(BigDecimal.valueOf(3))
-                        .setScale(2, RoundingMode.HALF_UP);          // 59.97
-BigDecimal share = total.divide(BigDecimal.valueOf(7), 2, RoundingMode.HALF_EVEN);
-// total.divide(BigDecimal.valueOf(7)) -> ArithmeticException: số thập phân vô hạn
-
-new BigDecimal("2.0").equals(new BigDecimal("2.00"));    // false: khác scale
-new BigDecimal("2.0").compareTo(new BigDecimal("2.00")); // 0
+System.out.println(0.1 + 0.2);         // 0.30000000000000004
+System.out.println(0.1 + 0.2 == 0.3);  // false
 ```
 
-Quy tắc khi làm việc với tiền:
-- Không bao giờ so hai `double` bằng `==`; nếu buộc dùng số thực (đo lường, khoa học) thì so với sai số `Math.abs(a - b) < 1e-9`.
-- `divide` luôn truyền scale và `RoundingMode`, nếu không có thể ném exception.
-- Làm tròn ở một chỗ thống nhất theo nghiệp vụ (từng dòng hay tổng hoá đơn), `HALF_EVEN` (banker's rounding) giảm thiên lệch khi cộng dồn.
-- Chia tiền thành nhiều phần (trả góp, chia bill): phần dư dồn vào phần cuối để tổng khớp.
-- DB dùng `NUMERIC(19,4)`/`DECIMAL`, không dùng `FLOAT`.
+Sai số mỗi lần rất nhỏ, nhưng cộng dồn qua hàng triệu giao dịch là lệch tiền thật.
 
-### BigDecimal làm key HashMap
+## 2. Tạo `BigDecimal` thế nào cho đúng?
 
-`equals`/`hashCode` tính cả scale, nên `2.0` và `2.00` là hai key khác nhau trong `HashMap`/`HashSet`, trong khi `TreeMap` (dùng `compareTo`) coi là một. Chuẩn hoá trước bằng `stripTrailingZeros()` hoặc `setScale` cố định.
+```java
+new BigDecimal(0.1);       // 0.1000000000000000055511151231257827... (mang theo sai số)
+new BigDecimal("0.1");     // 0.1 chính xác
+BigDecimal.valueOf(0.1);   // 0.1 (đi qua Double.toString)
+```
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Không dùng constructor nhận `double`.
 
-- `BigDecimal` bất biến: `total.add(x)` không đổi `total`, phải gán lại kết quả.
-- `BigInteger.remainder` có thể âm theo dấu số bị chia, `mod` luôn không âm (và yêu cầu số chia dương).
-- Ý Senior: đa tiền tệ cần lưu kèm mã tiền tệ và số chữ số thập phân theo ISO 4217 (VND 0, USD 2), cân nhắc thư viện Money (JSR 354).
-- **Hiểu lầm thường gặp:** "`new BigDecimal(0.1)` là đủ chính xác". Constructor `double` mang theo nguyên sai số nhị phân.
+## 3. Tính toán và làm tròn ra sao?
+
+```java
+BigDecimal price = new BigDecimal("19.99");
+BigDecimal total = price.multiply(BigDecimal.valueOf(3))
+                        .setScale(2, RoundingMode.HALF_UP);       // 59.97
+total.divide(BigDecimal.valueOf(7), 2, RoundingMode.HALF_EVEN);   // có scale: OK
+total.divide(BigDecimal.valueOf(7));  // ArithmeticException (thập phân vô hạn)
+```
+
+- **`divide`**: luôn truyền scale và `RoundingMode`.
+- **Bất biến** (immutable): `total.add(x)` không đổi `total`, phải gán lại kết quả.
+- **`HALF_EVEN`** (banker's rounding, làm tròn về số chẵn): giảm lệch khi cộng dồn nhiều lần.
+
+## 4. So sánh hai `BigDecimal` thế nào?
+
+| Cách | `2.0` vs `2.00` | Ghi chú |
+|---|---|---|
+| `equals` | `false` | tính cả scale |
+| `compareTo` | `0` (bằng) | chỉ so giá trị |
+| `HashMap`/`HashSet` key | hai key khác nhau | dùng `equals`/`hashCode` |
+| `TreeMap` key | một key | dùng `compareTo` |
+
+So tiền bằng `compareTo`. Làm key thì chuẩn hoá trước bằng `stripTrailingZeros()` hoặc `setScale` cố định.
+
+## Tóm tắt
+
+- `double` sai số vì 0.1 không biểu diễn chính xác ở hệ 2.
+- Tiền: `BigDecimal` từ `String`/`valueOf`, hoặc `long` theo đơn vị nhỏ nhất.
+- `divide` luôn kèm scale và `RoundingMode`; làm tròn ở một chỗ thống nhất.
+- So bằng `compareTo`, không dùng `equals` (vướng scale).
+- DB dùng `NUMERIC`/`DECIMAL`, không dùng `FLOAT`.
+
+## Câu hỏi nối tiếp
+
+- **Buộc phải dùng số thực (đo lường, khoa học) thì so thế nào?** So với sai số: `Math.abs(a - b) < 1e-9`, không dùng `==`.
+- **Chia tiền thành nhiều phần (trả góp, chia bill)?** Phần dư dồn vào phần cuối để tổng khớp.
+- **Đa tiền tệ?** Lưu kèm mã tiền tệ và số chữ số thập phân theo ISO 4217 (VND 0, USD 2); cân nhắc Money API (JSR 354).
+- **Bẫy:** "`new BigDecimal(0.1)` là đủ chính xác." Constructor `double` mang nguyên sai số nhị phân vào.
+
+::::deep[Quy tắc làm tròn, kiểu cột DB, BigInteger mod]
+- Làm tròn ở một chỗ thống nhất theo nghiệp vụ: từng dòng hay tổng hoá đơn, chọn một và ghi vào quy định.
+- Cột DB: `NUMERIC(19,4)`/`DECIMAL` giữ chính xác; `FLOAT`/`DOUBLE` có cùng vấn đề với `double` trong Java.
+- `BigInteger.remainder` có thể âm theo dấu số bị chia; `mod` luôn không âm (và yêu cầu số chia dương).
+::::

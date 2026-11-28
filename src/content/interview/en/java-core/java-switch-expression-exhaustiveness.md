@@ -10,39 +10,65 @@ related: [java-enum-basics, sealed-interface-vs-enum]
 
 ## Short answer
 
-Switch expressions use `case X ->`, so there is no fall-through; they return a value, group several labels in one case, and the compiler requires every case to be covered. For enums or sealed types without a `default`, adding a new constant turns every switch that does not handle it into a compile error, so the compiler points to exactly what needs fixing. A `default` throws that benefit away: the new constant silently lands in the fallback branch.
+A switch expression uses `case X ->`: **no fall-through**, **it returns a value**, several labels per case, and **the compiler requires every case to be covered**. With an enum or sealed type and **no `default`**, adding a new constant makes **every switch that doesn't handle it a compile error**. With a `default`, the new constant silently falls into the default branch.
 
-## Deep dive
+## 1. Where does the classic switch bite?
 
 ```java
-// classic: a missing break falls through to the next case
 int fee;
 switch (tier) {
     case GOLD: fee = 0; break;
-    case SILVER: fee = 10;          // forgot break
-    default: fee = 20;              // SILVER ends up as 20
+    case SILVER: fee = 10;      // forgot break
+    default: fee = 20;          // SILVER becomes 20 too
 }
+```
 
-// expression: no fall-through, must be exhaustive
+Forget `break` and execution falls through to the next case.
+
+## 2. How does a switch expression fix it?
+
+```java
 int fee = switch (tier) {
     case GOLD -> 0;
     case SILVER, BRONZE -> 10;
     case NONE -> {
         log.info("no tier");
-        yield 20;                   // multi-line block returns a value with yield
+        yield 20;               // a multi-line block returns its value with yield
     }
 };
 ```
 
-Exhaustiveness is checked at compile time. If the enum lives in another library that gets upgraded without recompiling your code, an unknown constant at runtime makes the switch expression throw `MatchException` (Java 21; previously `IncompatibleClassChangeError`) instead of silently doing the wrong thing.
+| Criterion | Classic | Expression |
+|---|---|---|
+| Fall-through | Yes (forgotten `break`) | No |
+| Returns a value | No | Yes |
+| Several labels per case | stacked cases | `case A, B ->` |
+| Exhaustiveness enforced | No | Yes |
+| On `null` | `NullPointerException` | NPE, unless there is a `case null` (Java 21) |
 
-Java 21 adds pattern matching for switch: `case Card c when c.amount() > 1000 ->`, `case null ->`, and exhaustiveness over sealed interfaces. A classic switch on `null` throws `NullPointerException`.
+## 3. What happens when you add a constant to the enum?
 
-When to keep `default`: open value sets like `String` or `int`, or an enum from an external system where you deliberately want a fallback (with a log/metric so you know when it fires).
+- **No `default`**: every switch expression that misses the new constant **fails to compile**, and the compiler points at exactly what to fix.
+- **With `default`**: the new constant falls into the default branch and nobody notices.
+- **An enum from another library** upgraded without recompiling your code: an unknown constant at runtime throws **`MatchException`** (Java 21; previously `IncompatibleClassChangeError`) instead of silently doing the wrong thing.
 
-## Tips & follow-ups
+## 4. What did Java 21 add?
 
-- Senior angle: omit `default` on purpose so that "forgot to handle the new state" becomes a compile error; it uses the type system to block business bugs.
-- Follow-up: "Must an arrow-form switch statement be exhaustive?" → only when it uses patterns or `null`; for a plain enum switch statement, no.
-- `yield` is a contextual keyword used inside switch expression blocks.
-- **Common misconception:** "Always add a `default` to be safe." With enums/sealed types, `default` hides the signal when a new case appears.
+Pattern matching for switch:
+- `case Card c when c.amount() > 1000 ->` (a pattern with a guard);
+- `case null ->`;
+- exhaustiveness checks over sealed interfaces.
+
+## Summary
+
+- `->` means no fall-through, a returned value, grouped labels.
+- The compiler enforces exhaustiveness.
+- Enum/sealed without `default`: a new constant is a compile error at the right spot.
+- Multi-line blocks return their value with `yield`.
+
+## Follow-up questions
+
+- **When do you still keep a `default`?** Open values like `String`, `int`, or enums from external systems where you deliberately want a fallback (with a log/metric).
+- **Does a switch statement with `->` enforce exhaustiveness?** Only with patterns or `case null`; not for plain enums.
+- **Is `yield` a keyword?** A contextual keyword, meaningful only inside a switch expression block.
+- **Trap:** "Always add a `default` to be safe." With enums/sealed types, `default` hides the error when a new case appears.

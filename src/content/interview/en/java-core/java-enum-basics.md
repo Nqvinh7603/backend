@@ -10,9 +10,18 @@ related: [java-switch-expression-exhaustiveness, sealed-interface-vs-enum, java-
 
 ## Short answer
 
-An enum gives a fixed, compiler-checked set of values: no passing a typo like `"ACTVE"`, IDE completion, exhaustive `switch` checks, and each constant can carry fields and methods. Enums do have constructors, but they are implicitly `private`; the JVM creates exactly one instance per constant when the class loads, so you cannot call `new`, and comparing with `==` is correct. To parse input, normalize the string and handle `IllegalArgumentException`, because `valueOf` is case-sensitive.
+An enum gives **a fixed set of values checked by the compiler**: no passing `"ACTVE"` by mistake, IDE completion, and `switch` checks that every case is covered. Enums **have constructors, but always `private`**; each constant has exactly one instance, so comparing with `==` is correct. To parse input, **normalize the string** and handle `IllegalArgumentException`, because `valueOf` is case-sensitive.
 
-## Deep dive
+## 1. Why are enums better than `String` constants?
+
+- **Type checking**: a method taking `OrderStatus` can't receive a wrong string.
+- **Exhaustive `switch`**: the compiler complains about a missing constant (in switch expressions).
+- **Data and behavior**: each constant can have its own fields and methods.
+- **`EnumMap`/`EnumSet`**: backed by arrays/bitmasks, faster and smaller than `HashMap`/`HashSet`.
+
+## 2. Do enums have constructors?
+
+Yes, but **implicitly `private`**. The JVM creates each constant exactly once when the class loads.
 
 ```java
 public enum OrderStatus {
@@ -21,28 +30,41 @@ public enum OrderStatus {
     private final String code;
     OrderStatus(String code) { this.code = code; }   // implicitly private
     public String code() { return code; }
-
-    private static final Map<String, OrderStatus> BY_CODE =
-        Arrays.stream(values()).collect(Collectors.toMap(OrderStatus::code, s -> s));
-
-    public static Optional<OrderStatus> fromCode(String code) {
-        return Optional.ofNullable(BY_CODE.get(code));
-    }
 }
-
-OrderStatus.valueOf("paid");   // IllegalArgumentException: must match "PAID" exactly
-OrderStatus.valueOf(input.trim().toUpperCase(Locale.ROOT)); // normalize first
 ```
 
-Why no `new`: an enum is a `final` class extending `java.lang.Enum`, and its constants are `public static final` fields initialized once. The JVM also blocks reflection and deserialization from creating extra instances, which makes an enum the safest way to write a singleton.
+An enum is a `final` class extending `java.lang.Enum`; constants are `public static final` fields. Reflection and deserialization are also blocked from creating extra instances, so an enum is the safest way to write a **singleton**.
 
-At system boundaries (API, DB), map through a stable `code` instead of `ordinal()` or the constant name: reordering or renaming constants would corrupt stored data. With JPA use `@Enumerated(EnumType.STRING)` or an `AttributeConverter`, never `ORDINAL`.
+## 3. How do you parse an enum from input?
 
-`EnumMap` and `EnumSet` use arrays/bitmasks internally and are faster and leaner than `HashMap`/`HashSet` for enum keys.
+```java
+OrderStatus.valueOf("paid");                                  // IllegalArgumentException
+OrderStatus.valueOf(input.trim().toUpperCase(Locale.ROOT));   // normalize first
 
-## Tips & follow-ups
+private static final Map<String, OrderStatus> BY_CODE =
+    Arrays.stream(values()).collect(Collectors.toMap(OrderStatus::code, s -> s));
+public static Optional<OrderStatus> fromCode(String c) { return Optional.ofNullable(BY_CODE.get(c)); }
+```
 
-- For user input, return a clear 400 listing the valid values instead of letting `IllegalArgumentException` become a 500.
-- Enums can implement interfaces and declare an abstract method each constant overrides (constant-specific bodies), handy for small strategies.
-- `Locale.ROOT` in `toUpperCase` avoids the Turkish-locale trap (`i` → `İ`).
-- **Common misconception:** "Store `ordinal()` in the DB, it's compact." Inserting one constant in the middle changes the meaning of all existing data.
+For bad user input return **400 with the list of valid values**; don't let `IllegalArgumentException` become a 500.
+
+## 4. How do you store an enum in the DB?
+
+| Approach | Reorder constants | Rename constants | Recommended? |
+|---|---|---|---|
+| `ordinal()` / `EnumType.ORDINAL` | Breaks data | Fine | No |
+| Name / `EnumType.STRING` | Fine | Breaks data | OK |
+| Stable `code` + `AttributeConverter` | Fine | Fine | Best at system boundaries |
+
+## Summary
+
+- Enum = a fixed set of values, checked at compile time.
+- Constructor is always private; one instance per constant, compare with `==`.
+- Parsing: normalize with `Locale.ROOT`, or map by `code`.
+- Never store `ordinal()` in the DB.
+
+## Follow-up questions
+
+- **Can an enum implement an interface?** Yes; each constant can also override its own abstract method (constant-specific body), good for small strategies.
+- **Why `Locale.ROOT` in `toUpperCase`?** It avoids the Turkish locale trap (`i` → `İ`).
+- **Trap:** "Store `ordinal()`, it's compact." Insert one constant in the middle and old data changes meaning.

@@ -10,26 +10,45 @@ related: [java-record-vs-class, java-annotations-retention-and-processing, java-
 
 ## Short answer
 
-Treat it as a platform change, not a version bump: go LTS by LTS (8 → 11 → 17 → 21), or at least check every breaking milestone, upgrade the build tool and libraries first, run on the new JDK with the old `--release`, fix compile and runtime failures, and only then adopt new features. The biggest risk isn't your own code but dependencies: Spring Boot 2 → 3 (javax → jakarta), Lombok, Mockito/ByteBuddy, and libraries that reflect into JDK internals.
+Treat it as **a platform change**, not a version bump. Check breaking changes at each LTS step (8 → 11 → 17 → 21), **upgrade build tools and libraries first**, run tests on the new JDK, canary, and only then use new features. The biggest risk is in **dependencies**: Spring Boot 2 → 3 (javax → jakarta), Lombok, Mockito/ByteBuddy, libraries that reflect into JDK internals.
 
-## Deep dive
+## 1. What breaks at each step?
 
-### Main breaking points
-- Java 9: module system, many internal APIs (`sun.misc.*`) hidden; Java 11 removed the Java EE modules (JAXB, JAX-WS) and CORBA, so you add dependencies.
-- Java 16/17: strong encapsulation by default, `--illegal-access` gone. Reflective `setAccessible(true)` into a package that isn't `opens` (e.g. `String`'s `value` field) throws `InaccessibleObjectException`; the stopgap is `--add-opens java.base/java.lang=ALL-UNNAMED`, the real fix is upgrading the library.
-- Lombok and other annotation processors use internal `javac` APIs, so Lombok must be upgraded to a version supporting the target JDK.
-- Spring Boot 3 requires Java 17 and Jakarta EE 9+ (`jakarta.persistence`), Hibernate 6. Spring Boot 3.5 lost free support in June 2026; Spring Boot 4 still needs Java 17+ but moves to Jackson 3 and Jakarta EE 11, so an upgrade started today usually targets Java 25 (LTS) + Boot 4.
-- Default GC changed from Parallel to G1 (Java 9); container awareness improved from 8u191/10.
+| Step | Main change | Typical consequence |
+|---|---|---|
+| Java 9 | Module system, internal APIs hidden (`sun.misc.*`); default GC Parallel → G1 | Illegal access warnings, different GC behavior |
+| Java 11 | Java EE modules (JAXB, JAX-WS) and CORBA removed | Missing classes, add dependencies |
+| Java 14 | CMS removed (`-XX:+UseConcMarkSweepGC`) | JVM won't start with the old flag |
+| Java 16/17 | Strong encapsulation by default, `--illegal-access` gone | `InaccessibleObjectException` on `setAccessible(true)` |
 
-### Plan
-1. Inventory: `jdeps --jdk-internals`, the dependency list, Maven/Gradle plugins.
-2. Upgrade Gradle/Maven, Lombok, Mockito, Jackson; run the tests on JDK 21.
-3. Canary one instance and compare p99 latency, GC pauses, RSS, startup time; observe with JFR.
-4. Once stable, adopt records, sealed types, virtual threads, pattern matching, text blocks.
+## 2. Which dependencies usually break?
 
-## Tips & follow-ups
+- **Spring Boot 3**: needs Java 17, Jakarta EE 9+ (`jakarta.persistence`), Hibernate 6.
+- **Lombok**: uses internal `javac` APIs; upgrade to a version that supports the target JDK.
+- **Mockito/ByteBuddy, APM agents**: generate bytecode, need versions that know the new JDK.
+- **Libraries reflecting into the JDK**: workaround `--add-opens java.base/java.lang=ALL-UNNAMED`, real fix is upgrading the library.
 
-- Bonus points: give before/after numbers (GC pause, memory) and a rollback plan (keep the old image, a feature flag for virtual threads).
-- Follow-up: "Why not jump 8 → 21 directly?" → you can, but you must read the migration guides for 9, 11 and 17 because the breakages accumulate.
-- Also check the base Docker image, APM agents, and removed JVM flags (`-XX:+UseConcMarkSweepGC` was removed in Java 14; the JVM won't start).
-- **Common misconception:** you only need to change `sourceCompatibility`. Most of the effort is dependencies and runtime flags.
+## 3. What is the step-by-step plan?
+
+1. **Inventory**: `jdeps --jdk-internals`, dependency list, Maven/Gradle plugins, base Docker image, JVM flags.
+2. **Upgrade tools**: Gradle/Maven, Lombok, Mockito, Jackson; run tests on the new JDK.
+3. **Canary** one instance: compare p99 latency, GC pauses, RSS, startup time; watch with JFR.
+4. **Only then** adopt records, sealed types, virtual threads, pattern matching, text blocks.
+
+## 4. Which version should you target today?
+
+In late 2026, upgrades usually target **Java 25 (LTS) + Spring Boot 4**. Boot 4 still needs Java 17+, but moves to Jackson 3 and Jakarta EE 11. Spring Boot 3.5 lost free support in June 2026.
+
+## Summary
+
+- Read the breaking changes of 9, 11, 17, 21; problems pile up across steps.
+- Upgrade build tools and libraries first, code second.
+- Canary + before/after numbers (p99, GC pause, RSS, startup).
+- Use new features only once the upgrade is stable.
+
+## Follow-up questions
+
+- **Can you go straight from 8 to 21?** Yes, but you still read the migration guides for 9, 11 and 17.
+- **How do you roll back?** Keep the old image ready; put risky features like virtual threads behind a feature flag.
+- **Anything special in containers?** Container CPU/RAM limits are detected better since 8u191/10; recheck heap sizing.
+- **Trap:** "Just change `sourceCompatibility`." Most of the work is dependencies and runtime flags.

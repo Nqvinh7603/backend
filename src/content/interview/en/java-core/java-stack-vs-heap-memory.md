@@ -10,37 +10,55 @@ related: [java-pass-by-value, java-primitive-types-and-default-values, inner-cla
 
 ## Short answer
 
-Each thread has its own stack of frames for the methods currently executing: local variables (primitives and references), parameters, return address; a frame is freed automatically when the method returns. The heap is shared by all threads and holds every object and array, cleaned by the GC. `StackOverflowError` happens when the call chain gets too deep (usually unbounded or very deep recursion); `OutOfMemoryError: Java heap space` happens when the heap is full of still-referenced objects the GC cannot reclaim.
+**Each thread has its own stack** holding the frames of running methods (locals, parameters, return address); a frame disappears when its method returns. **The heap is shared**, holds every object and array, and is cleaned by the GC. **`StackOverflowError`** means the call chain got too deep; **`OutOfMemoryError`** means the heap is full of still-referenced objects.
 
-## Deep dive
+## 1. What lives where?
 
 ```java
 void handle() {
-    int count = 0;                  // in handle's stack frame
-    Order o = new Order();          // variable o on the stack, the Order object on the heap
-    process(o);                     // new frame for process, gets a copy of the reference
+    int count = 0;           // in handle's stack frame
+    Order o = new Order();   // variable o on the stack, the Order object on the heap
+    process(o);              // a new frame for process, receiving a copy of the reference
 }
 ```
 
-| | Stack | Heap |
+## 2. How do stack and heap differ?
+
+| Criterion | Stack | Heap |
 |---|---|---|
 | Scope | per thread | shared |
 | Holds | frames, locals | objects, arrays |
-| Freed | automatically on return | GC |
+| Freed | automatically on return | by the GC |
 | Size | `-Xss`, default 1 MB (Linux/x64) or 2 MB (AArch64) | `-Xms`/`-Xmx` |
 | Error | `StackOverflowError` | `OutOfMemoryError` |
 
-The JIT may optimize with escape analysis: an object that never "escapes" a method can be replaced by scalar values and never allocated on the heap. So "objects live on the heap" is the semantic model, not a physical guarantee.
+## 3. When does `StackOverflowError` happen?
 
-### Recursion or loop
+With **recursion that never stops** or **goes too deep**. Java doesn't optimize tail calls, so each call adds a frame.
 
-Java does not do tail-call optimization; every recursive call adds a frame. Recursion whose depth grows with input size (walking a 1-million-node linked list, a skewed tree, DFS on a large graph) should become a loop with an explicit `ArrayDeque` stack. Recursion is fine when depth is log n (balanced trees, merge sort).
+- **Switch to a loop** + an `ArrayDeque` as an explicit stack: walking a 1-million-node linked list, a skewed tree, DFS on a large graph.
+- **Recursion is fine** when depth is log n: balanced trees, merge sort.
 
-OOM is usually a leak: an unbounded cache, a `static` collection that keeps growing, listeners never unregistered, or loading a million-row query result into memory.
+## 4. What usually causes `OutOfMemoryError`?
 
-## Tips & follow-ups
+Usually **a leak**:
+- an unbounded cache;
+- a `static` collection that keeps growing;
+- listeners never unregistered;
+- loading a million-row query result into memory.
 
-- For a production OOM: enable `-XX:+HeapDumpOnOutOfMemoryError` and analyze the dominator tree in Eclipse MAT.
-- Know the other OOM flavors: `Metaspace`, `unable to create native thread`, `Direct buffer memory`.
-- Virtual threads (Java 21) keep their stacks on the heap, small and growable, which is why you can create millions.
-- **Common misconception:** "Primitives always live on the stack." An object's `int` field lives on the heap with that object.
+In production: enable `-XX:+HeapDumpOnOutOfMemoryError`, open the dump in Eclipse MAT, check the dominator tree.
+
+## Summary
+
+- Stack: per thread, frames freed automatically.
+- Heap: shared, objects and arrays, cleaned by the GC.
+- `StackOverflowError`: deep recursion; switch to a loop.
+- `OutOfMemoryError`: objects still held; heap dump + MAT.
+
+## Follow-up questions
+
+- **What other kinds of OOM are there?** `Metaspace`, `unable to create native thread`, `Direct buffer memory`.
+- **Where is a virtual thread's stack?** On the heap, small and growable, so you can create millions.
+- **Are objects always on the heap?** Semantically yes; but the JIT can use escape analysis to replace an object that doesn't "escape" the method with scalar variables, with no allocation.
+- **Trap:** "Primitives always live on the stack." An object's `int` field lives on the heap with that object.

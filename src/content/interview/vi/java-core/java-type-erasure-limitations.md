@@ -10,37 +10,56 @@ related: [jackson-generic-type-reference, generics-wildcards-pecs]
 
 ## Trả lời ngắn
 
-Type erasure là cách Java cài generics: compiler kiểm tra kiểu rồi xoá type argument, thay `T` bằng bound của nó (thường là `Object`) và chèn cast ở chỗ dùng. Lúc runtime `List<String>` và `List<Integer>` là cùng một class `List`. Hệ quả: không có `List<int>`, không `new T()`, không `new T[]`, không `obj instanceof List<String>` khi `obj` là `Object`, và không overload được hai method chỉ khác type argument.
+**Type erasure** (xoá kiểu) là cách Java cài generics: compiler **kiểm tra kiểu rồi xoá type argument**, thay `T` bằng bound của nó (thường là `Object`) và chèn cast ở chỗ dùng. Lúc chạy, `List<String>` và `List<Integer>` **là cùng một class**. Hệ quả: không có `List<int>`, không `new T()`, không `new T[]`, không `instanceof List<String>` trên `Object`.
 
-## Giải thích sâu
+## 1. Vì sao Java chọn erasure?
 
-Erasure được chọn để tương thích ngược với bytecode và thư viện trước Java 5 (migration compatibility).
+Để **tương thích ngược** với bytecode và thư viện viết trước Java 5 (migration compatibility). Code cũ dùng `List` thô vẫn chạy cùng code mới.
+
+## 2. Erasure gây những hạn chế nào?
 
 | Hạn chế | Lý do | Cách vượt qua |
 |---|---|---|
-| `List<int>` | `T` bị xoá thành `Object`, primitive không phải `Object` | dùng `Integer` (autoboxing) hoặc `IntStream`, `int[]` |
+| `List<int>` | `T` thành `Object`, primitive không phải `Object` | `Integer` (autoboxing), `IntStream`, `int[]` |
 | `new T()` | runtime không biết `T` | truyền `Supplier<T>` hoặc `Class<T>` |
-| `new T[n]` | mảng cần kiểu cụ thể lúc runtime | `(T[]) Array.newInstance(clazz, n)` hoặc dùng `List<T>` |
-| `obj instanceof List<String>` (với `obj` là `Object`) | không có thông tin | `instanceof List<?>`; từ Java 16 chỉ được khi kiểu tĩnh đã là `Collection<String>` hay `List<String>` |
-| `catch (MyEx<T> e)` | không cho generic exception | — |
+| `new T[n]` | mảng cần kiểu cụ thể lúc chạy | `(T[]) Array.newInstance(clazz, n)` hoặc `List<T>` |
+| `obj instanceof List<String>` (obj là `Object`) | không còn thông tin | `instanceof List<?>` |
+| `catch (MyEx<T> e)` | không cho generic exception | không có |
+| Overload chỉ khác type argument | sau erasure trùng chữ ký | đổi tên method |
 
 ```java
 class Repo<T> {
     private final Supplier<T> factory;
     Repo(Supplier<T> factory) { this.factory = factory; }
-    T create() { return factory.get(); }       // thay cho new T()
+    T create() { return factory.get(); }   // thay cho new T()
 }
 ```
 
-### Bridge method
-Khi `class Node implements Comparable<Node>` có `compareTo(Node)`, sau erasure interface chỉ còn `compareTo(Object)`. Compiler sinh thêm một method synthetic `compareTo(Object)` gọi sang `compareTo((Node) o)` để giữ đa hình. Bridge method lộ ra trong stack trace và trong reflection (`Method.isBridge()`).
+## 3. Bridge method là gì?
 
-### Raw type và heap pollution
-Raw type (`List` không tham số) tắt kiểm tra kiểu, chỉ còn cảnh báo unchecked. Trộn raw type với generic dễ gây heap pollution: một biến `List<String>` thực ra chứa `Integer`, và `ClassCastException` xảy ra ở chỗ đọc, xa chỗ gây lỗi. Chỉ dùng raw type ở class literal (`List.class`) và `instanceof`. Varargs generic (`T...`) tạo mảng `Object[]` nên cũng có nguy cơ này; `@SafeVarargs` chỉ đánh dấu khi method không ghi vào và không để lộ mảng varargs.
+`class Node implements Comparable<Node>` có `compareTo(Node)`. Sau erasure, interface chỉ còn `compareTo(Object)`. Compiler sinh thêm **method synthetic** `compareTo(Object)` gọi sang `compareTo((Node) o)` để giữ đa hình. Nó lộ ra trong stack trace và reflection (`Method.isBridge()`).
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Raw type và heap pollution nguy hiểm ra sao?
 
-- Nối tiếp: "Vậy Jackson/Spring biết kiểu generic bằng cách nào?" → signature của field, method, superclass vẫn được giữ trong class file (`getGenericType()`).
-- Ghi điểm: so sánh với C# (reified generics) và nhắc Project Valhalla đang hướng tới generics trên primitive.
-- `@SafeVarargs` chỉ đặt được trên constructor và method `static`, `final` hoặc `private` (`private` từ Java 9).
-- **Hiểu lầm thường gặp:** "mọi thông tin generic đều mất". Chỉ kiểu của object lúc runtime bị mất; khai báo trong class file thì còn.
+- **Raw type** (`List` không tham số): tắt kiểm tra kiểu, chỉ còn cảnh báo unchecked.
+- **Heap pollution** (ô nhiễm heap): biến `List<String>` thực ra chứa `Integer`; `ClassCastException` nổ ở chỗ đọc, xa chỗ gây lỗi.
+- Chỉ dùng raw type ở **class literal** (`List.class`) và `instanceof`.
+
+## Tóm tắt
+
+- Erasure: kiểm tra lúc biên dịch, xoá lúc chạy.
+- Lý do: tương thích ngược trước Java 5.
+- Không `List<int>`, `new T()`, `new T[]`, `instanceof List<String>`.
+- Truyền `Supplier<T>`/`Class<T>` khi cần kiểu lúc chạy.
+
+## Câu hỏi nối tiếp
+
+- **Vậy Jackson/Spring biết kiểu generic bằng cách nào?** Signature của field, method, superclass vẫn nằm trong class file (`getGenericType()`).
+- **So với C# thì sao?** C# có reified generics (giữ kiểu lúc chạy); Project Valhalla đang hướng tới generics trên primitive.
+- **Bẫy:** "Mọi thông tin generic đều mất." Chỉ kiểu của object lúc chạy mất; khai báo trong class file thì còn.
+
+::::deep[instanceof với generic từ Java 16, varargs và @SafeVarargs]
+- Từ Java 16, `x instanceof List<String> l` được phép khi kiểu tĩnh của `x` đã là `Collection<String>` hay `List<String>` (phép kiểm tra không cần thông tin đã bị xoá).
+- Varargs generic (`T...`) tạo mảng `Object[]` nên cũng có nguy cơ heap pollution.
+- `@SafeVarargs` chỉ đánh dấu khi method không ghi vào và không để lộ mảng varargs; chỉ đặt được trên constructor và method `static`, `final` hoặc `private` (`private` từ Java 9).
+::::

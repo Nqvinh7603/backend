@@ -10,30 +10,60 @@ related: [java-primitive-types-and-default-values, java-double-equals-vs-equals,
 
 ## Short answer
 
-Wrappers (`Integer`, `Long`, `Double`…) box a primitive into an object so it works with collections and generics, can represent `null`, and offers utilities like `Integer.parseInt`. Autoboxing means the compiler inserts `Integer.valueOf(x)`; unboxing inserts `x.intValue()`. `Integer.valueOf` caches -128 to 127, so `128 == 128` compares two different objects and yields `false`; compare wrapper values with `equals`.
+**Wrappers** (`Integer`, `Long`, `Double`...) box primitives into objects so they work with collections and generics and can represent `null`. **Autoboxing** is the compiler inserting `Integer.valueOf(x)`; **unboxing** inserts `x.intValue()`. `Integer.valueOf` **caches -128 to 127**, so `128 == 128` compares two different objects and gives `false`. Compare wrapper values with **`equals`**.
 
-## Deep dive
+## 1. Why is 127 `true` but 128 `false`?
 
 ```java
-Integer a = 127, b = 127;   a == b  // true: same cached object
-Integer c = 128, d = 128;   c == d  // false: two different objects
-c.equals(d)                         // true
-c == 128                            // true: one side is primitive, so c is unboxed
-
-Map<String, Integer> m = new HashMap<>();
-int x = m.get("missing");           // NullPointerException when unboxing null
+Integer a = 127, b = 127;   a == b;      // true (same cached object)
+Integer c = 128, d = 128;   c == d;      // false (two different objects)
+c.equals(d);                             // true
+c == 128;                                // true (one side is primitive, so c is unboxed)
 ```
 
-Three main traps:
-- `==` on wrappers compares identity; it "works" for small numbers, so the bug passes tests and breaks in production once IDs exceed 127.
-- Unboxing `null` throws `NullPointerException`, typically with `Map.get`, an `Integer` entity field loaded from the DB, or a ternary mixing `Integer` and `int`.
-- Performance: there is no `List<int>` because generics only accept reference types (erased to `Object`). Each `Integer` is an object of about 16 bytes plus a 4–8 byte reference, versus 4 bytes for an `int`; a loop doing `Long sum += i` creates millions of garbage objects.
+`==` on wrappers **compares identity** (same object or not). Working for small numbers is just a side effect of the cache.
 
-`new Integer(5)` always creates a new object; the constructor has been deprecated since Java 9 and marked for removal since Java 16 ([JEP 390](https://openjdk.org/jeps/390)); use `Integer.valueOf` to benefit from the cache. The cache upper bound can be raised with `-XX:AutoBoxCacheMax`, but never rely on it.
+## 2. What are wrappers for?
 
-## Tips & follow-ups
+- **Collections and generics**: there's no `List<int>`, only `List<Integer>`.
+- **Representing `null`**: nullable DB columns on entities.
+- **Utilities**: `Integer.parseInt`, `Integer.MAX_VALUE`.
 
-- Large numeric data: use primitive arrays, `IntStream`, or libraries like fastutil/Eclipse Collections instead of `List<Integer>`.
-- Use wrappers for nullable DB columns in entities; use primitives for always-present values to avoid NPEs.
-- Follow-up: "Does `Long` have a cache?" → yes, the same -128..127; `Double`/`Float` do not.
-- **Common misconception:** "`==` on `Integer` compares values because it works for small numbers." That is just a side effect of the cache.
+## 3. What are the three main traps?
+
+- **`==` compares identity**: tests with small IDs pass, production IDs above 127 break.
+- **Unboxing `null` throws NPE**: common with `Map.get`, `Integer` entity fields, and ternaries mixing `Integer` and `int`.
+- **Performance**: each `Integer` is about 16 bytes plus a 4–8 byte reference, an `int` only 4 bytes; a loop doing `Long sum += i` creates millions of garbage objects.
+
+```java
+Map<String, Integer> m = new HashMap<>();
+int x = m.get("missing");   // NullPointerException when unboxing null
+```
+
+## 4. Which wrappers are cached?
+
+| Type | Cache |
+|---|---|
+| `Integer`, `Long`, `Short`, `Byte` | -128..127 |
+| `Character` | 0..127 |
+| `Boolean` | `TRUE`, `FALSE` |
+| `Double`, `Float` | None |
+
+## Summary
+
+- Autoboxing = `valueOf`; unboxing = `xxxValue()`.
+- `Integer` caches -128..127; `==` outside that range gives `false`.
+- Compare wrappers with `equals`.
+- Unboxing `null` throws NPE.
+- Large numeric data: primitive arrays, `IntStream`.
+
+## Follow-up questions
+
+- **What about `new Integer(5)`?** It always creates a new object; deprecated since Java 9 and marked for removal since Java 16 ([JEP 390](https://openjdk.org/jeps/390)). Use `Integer.valueOf`.
+- **Can the cache be enlarged?** The upper bound can be raised with `-XX:AutoBoxCacheMax`, but never rely on it.
+- **Wrapper or primitive for entity fields?** Nullable in the DB: wrapper; always present: primitive, to avoid NPEs.
+- **Trap:** "`==` on `Integer` compares values because it works for small numbers." That's just a side effect of the cache.
+
+::::deep[Collection libraries for primitives]
+For very large numeric data, replace `List<Integer>` with primitive arrays, `IntStream`, or primitive collection libraries such as fastutil or Eclipse Collections. The reason: generics only accept reference types (type erasure to `Object`), so every element is a separate heap object.
+::::

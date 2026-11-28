@@ -10,40 +10,60 @@ related: [java-checked-vs-unchecked-exceptions, try-with-resources-suppressed-ex
 
 ## Short answer
 
-They only share a name. `final` is a keyword: a variable cannot be reassigned, a method cannot be overridden, a class cannot be extended. `finally` is a block attached to `try` that runs whether or not an exception occurs, used for cleanup. `finalize()` is an old method the GC calls before reclaiming an object, with no timing guarantee; it was deprecated in Java 9 and marked for removal in Java 18.
+The three only share a name. **`final`** is a keyword: no reassignment, no overriding, no subclassing. **`finally`** is the block after `try` that runs whether or not an exception occurs, used for cleanup. **`finalize()`** is an old method the GC called before reclaiming an object, **deprecated since Java 9 and marked for removal since Java 18**.
 
-## Deep dive
+## 1. What does `final` lock?
 
-### `final` on references
+| Placed on | Meaning |
+|---|---|
+| Variable | Cannot be reassigned |
+| Method | Subclasses cannot override it |
+| Class | Cannot be subclassed (`String`) |
 
 ```java
 private final List<String> items = new ArrayList<>();
-items.add("a");               // OK: the underlying object is still mutable
-// items = new ArrayList<>(); // compile error: the reference cannot be reassigned
+items.add("a");               // OK: the underlying object can still change
+items = new ArrayList<>();    // compile error: the reference can't be reassigned
 ```
 
-`final` locks the reference, not the object. To prevent modification use `List.copyOf(...)` or `Collections.unmodifiableList`.
+`final` only locks the **reference**; it doesn't make the object immutable. To block changes use `List.copyOf(...)` or `Collections.unmodifiableList`.
 
-### When `finally` runs
+## 2. Does `finally` always run?
 
-`finally` runs after a normal `try`, after `catch`, and even when `try` executes `return`, `break` or `continue`. It does not run on `System.exit()`, when the JVM is killed (`kill -9`, the container OOM killer), on power loss, or if the thread hangs forever inside `try`.
+It runs after a normal `try`, after a `catch`, and even when `try` has a `return`, `break` or `continue`.
+
+It does **not** run when:
+- `System.exit()` is called;
+- the JVM is killed (`kill -9`, the container's OOM killer) or loses power;
+- the thread hangs forever inside `try`.
+
+## 3. Is `return` inside `finally` a problem?
 
 ```java
 static int f() {
     try { return 1; }
-    finally { return 2; }   // returns 2 and swallows any exception: don't do this
+    finally { return 2; }   // returns 2, and swallows any exception too
 }
 ```
 
-Never `return` or `throw` from `finally`: it overrides the return value and swallows the original exception.
+Don't `return` or `throw` inside `finally`: it overrides the return value and **swallows the original exception**.
 
-### Replacing `finalize`
+## 4. What replaces `finalize`?
 
-Use try-with-resources with `AutoCloseable` for deterministic cleanup; if you need a safety net, use `java.lang.ref.Cleaner`.
+- **try-with-resources** with `AutoCloseable`: deterministic, timely cleanup.
+- **`java.lang.ref.Cleaner`**: a safety net when callers forget `close()`.
 
-## Tips & follow-ups
+`finalize` was dropped because its timing is not guaranteed, it slows the GC (objects must go through the finalizer queue), and it can "resurrect" objects.
 
-- Follow-up: "Why mark a local variable `final`?" → it documents intent, and lambdas/anonymous classes can only capture (effectively) final variables.
-- Follow-up: "`static final` vs `final`?" → a class-level constant; if it is a compile-time constant it gets inlined into calling classes.
-- Senior angle: `finalize` slows GC (objects must go through the finalizer queue) and can "resurrect" objects; that is why it is being removed.
-- **Common misconception:** "A `final List` is an immutable list." Only the reference is locked; the contents can still change.
+## Summary
+
+- `final`: locks reassignment / overriding / subclassing; doesn't make objects immutable.
+- `finally`: always runs unless the JVM stops or the thread hangs.
+- No `return`/`throw` inside `finally`.
+- `finalize` is deprecated; use try-with-resources or `Cleaner`.
+
+## Follow-up questions
+
+- **What's the point of a `final` local variable?** Clear intent; lambdas and anonymous classes can only capture (effectively) final variables.
+- **How does `static final` differ from `final`?** It is a class constant; if it is a compile-time constant it gets inlined into calling classes.
+- **Trap:** "A `final List` is an immutable list." Only the reference is locked; the contents can still change.

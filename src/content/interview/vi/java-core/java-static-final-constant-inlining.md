@@ -10,34 +10,49 @@ related: [java-final-finally-finalize, jdk-jre-jvm-and-how-java-runs]
 
 ## Trả lời ngắn
 
-Vì đó là compile-time constant: field `static final` kiểu primitive hoặc `String`, khởi tạo bằng biểu thức hằng, sẽ được `javac` chép thẳng giá trị vào bytecode của class sử dụng. Service kia không còn tham chiếu tới field trong thư viện, nên thay JAR thư viện mà không biên dịch lại service thì giá trị cũ vẫn nằm trong bytecode của nó. Cách sửa: biên dịch lại mọi nơi dùng, hoặc không công khai giá trị hay đổi dưới dạng compile-time constant.
+Vì đó là **compile-time constant** (hằng lúc biên dịch): field `static final` kiểu primitive hoặc `String`, khởi tạo bằng biểu thức hằng, được `javac` **chép thẳng giá trị vào bytecode của class dùng nó**. Service kia không còn tham chiếu tới field trong thư viện, nên **thay JAR mà không biên dịch lại thì giá trị cũ vẫn nằm đó**.
 
-## Giải thích sâu
+## 1. Field nào bị inline, field nào không?
 
 ```java
-// thư viện v1
 public class Limits {
-    public static final int MAX_RETRY = 3;                       // compile-time constant: bị inline
-    public static final Integer MAX_ITEMS = 100;                 // không phải: kiểu wrapper
-    public static final int TIMEOUT = Integer.parseInt("30");    // không phải: gọi method
-    public static int maxRetry() { return MAX_RETRY; }           // caller gọi method, lấy giá trị lúc chạy
+    public static final int MAX_RETRY = 3;                     // bị inline
+    public static final Integer MAX_ITEMS = 100;               // không: kiểu wrapper
+    public static final int TIMEOUT = Integer.parseInt("30");  // không: gọi method
+    public static int maxRetry() { return MAX_RETRY; }         // caller lấy giá trị lúc chạy
 }
 
-// service
 if (attempt > Limits.MAX_RETRY) ...   // bytecode: bipush 3, không có getstatic Limits
 ```
 
-Inline xảy ra vì Java Language Specification coi biểu thức hằng là giá trị biết trước lúc biên dịch, cho phép dùng trong `case` của switch, annotation, và tối ưu. Hệ quả là "binary compatibility" bị phá ngầm: JAR mới tương thích về chữ ký nhưng hành vi không đổi ở client.
+Enum constant và `static final` object **không bị inline**, chúng được đọc lúc chạy.
 
-Cách phòng:
-- Giá trị có thể đổi (giới hạn, timeout, URL) không nên là hằng trong thư viện; đưa vào cấu hình (`application.yml`, config server).
-- Nếu phải công khai, cung cấp qua method `static` hoặc khởi tạo không phải biểu thức hằng.
-- Chỉ dùng compile-time constant cho thứ thực sự bất biến (`Math.PI`, tên header chuẩn).
-- Khi nâng thư viện, build lại toàn bộ service thay vì chỉ thay JAR trong classpath.
+## 2. Vì sao Java làm vậy?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Java Language Specification coi **biểu thức hằng là giá trị biết trước lúc biên dịch**. Nhờ đó dùng được trong `case` của switch, trong annotation, và compiler tối ưu được.
 
-- Kiểm chứng bằng `javap -c ClassName`: thấy `bipush`/`ldc` thay vì `getstatic`.
-- Enum constant và `static final` object không bị inline, chúng được đọc lúc chạy.
-- Ý Senior: quản lý thư viện nội bộ bằng semantic versioning, đổi giá trị hằng công khai coi như breaking change.
-- **Hiểu lầm thường gặp:** "Thay JAR là client nhận giá trị mới". Với compile-time constant, giá trị đã nằm trong bytecode của client.
+Hệ quả: **binary compatibility** (tương thích nhị phân) bị phá ngầm. JAR mới khớp chữ ký nhưng hành vi ở client không đổi.
+
+## 3. Kiểm chứng thế nào?
+
+`javap -c ClassName` trên class của service: thấy `bipush`/`ldc` mang sẵn giá trị thay vì `getstatic Limits.MAX_RETRY`.
+
+## 4. Phòng tránh ra sao?
+
+- **Giá trị có thể đổi** (giới hạn, timeout, URL): đưa vào cấu hình (`application.yml`, config server), không làm hằng trong thư viện.
+- **Buộc phải công khai**: cung cấp qua method `static`, hoặc khởi tạo không phải biểu thức hằng.
+- **Compile-time constant** chỉ cho thứ thật sự bất biến (`Math.PI`, tên header chuẩn).
+- **Nâng thư viện**: build lại toàn bộ service, không chỉ thay JAR trong classpath.
+
+## Tóm tắt
+
+- `static final` primitive/`String` + biểu thức hằng = bị inline.
+- Giá trị nằm trong bytecode của client, không phải của thư viện.
+- Thay JAR không đủ; phải biên dịch lại client.
+- Giá trị hay đổi: dùng cấu hình hoặc method.
+
+## Câu hỏi nối tiếp
+
+- **Wrapper `Integer` có bị inline không?** Không, nó không phải biểu thức hằng.
+- **Quản lý thư viện nội bộ thế nào?** Semantic versioning; đổi giá trị hằng công khai coi như breaking change.
+- **Bẫy:** "Thay JAR là client nhận giá trị mới." Với compile-time constant, giá trị đã nằm trong bytecode của client.

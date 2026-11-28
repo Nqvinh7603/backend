@@ -10,32 +10,63 @@ related: [string-vs-stringbuilder-vs-stringbuffer, java-double-equals-vs-equals,
 
 ## Short answer
 
-`String` is immutable so it can be safely shared through the string pool, be thread-safe without locks, cache its `hashCode` (crucial for `HashMap` keys), and so that sensitive values like file names, URLs and class names cannot be changed behind your back after validation. `new String("abc")` creates at most 2 objects: the `"abc"` literal in the pool (if not already there, when the class is loaded) and a new heap object on every execution.
+`String` is **immutable** so it can be **shared safely in the string pool**, be **thread-safe without locks**, **cache its `hashCode`** (important as a `HashMap` key), and so sensitive values (file names, URLs, class names) can't be changed behind your back after being checked. `new String("abc")` creates **at most 2 objects**: the literal in the pool and a new object on the heap.
 
-## Deep dive
+## 1. What is the string pool?
+
+A store with **a single copy of each literal**. Two identical literals share one object.
 
 ```java
 String s1 = "abc";              // taken from the pool
 String s2 = "abc";              // same object as s1
-String s3 = new String("abc");  // new heap object
+String s3 = new String("abc");  // a new object on the heap
 String s4 = s3.intern();        // returns the pooled object
 s1 == s2;  // true
 s1 == s3;  // false
 s1 == s4;  // true
-
-String t = s1;
-s1 = s1 + "d";                  // creates a new "abcd", t is still "abc"
 ```
 
-How String achieves immutability: the class is `final` (nobody can subclass and break it), the internal character array is `private final` and never exposed, and every "modifying" method (`replace`, `toUpperCase`, `substring`) returns a new object.
+## 2. How many objects does `new String("abc")` create?
 
-The string pool has lived on the heap since Java 7 (before that in PermGen), so it is garbage-collected like normal objects. Since Java 9, Compact Strings store Latin-1 text in 1 byte per character instead of 2, saving a lot of memory.
+- **The literal `"abc"` in the pool**: created when the class loads, if the pool doesn't have it.
+- **A new heap object**: created every time that line runs.
 
-`intern()` helps when you hold millions of duplicate strings from a small value set (country codes, statuses), but pool lookups cost time; enabling `-XX:+UseStringDeduplication` with G1 is usually enough and safer.
+So at most 2, and only 1 from the second run onward.
 
-## Tips & follow-ups
+## 3. Why is String immutable?
 
-- Follow-up: "Why keep passwords in `char[]` rather than `String`?" → an array can be wiped after use, while a String stays in memory until GC and can leak via heap dumps.
-- Follow-up: "What about concatenation in a loop?" → each step creates a new object; use `StringBuilder`.
-- Senior angle: because the hash is cached, String is a very cheap `HashMap` key; mutable keys are the opposite and can make entries disappear from the map.
-- **Common misconception:** "`s = s + "d"` modifies the old string." It builds a new string and reassigns the reference.
+- **Pool sharing**: if strings were mutable, changing one would change every use of that literal.
+- **Thread safety**: many threads can read it without locks.
+- **Cached `hashCode`**: computed once, making it a cheap `HashMap` key.
+- **Security**: file names, URLs and class names can't change after being validated.
+
+## 4. How does String stay immutable?
+
+- The class is **`final`**: nobody can subclass it to break the rules.
+- The internal data array is **`private final`** and never exposed.
+- Every "modifying" method (`replace`, `toUpperCase`, `substring`) **returns a new object**.
+
+```java
+String t = s1;
+s1 = s1 + "d";   // creates a new object "abcd"; t is still "abc"
+```
+
+## Summary
+
+- Immutable → pool sharing, thread safety, cached hash, security.
+- Identical literals = the same object; `new String` = a new object.
+- `new String("abc")`: at most 2 objects.
+- "Modifying" a string always creates a new one.
+
+## Follow-up questions
+
+- **Why keep passwords in a `char[]`?** An array can be wiped after use; a `String` stays in memory until GC and can leak through a heap dump.
+- **String concatenation in a loop?** Each step creates a new object; use `StringBuilder`.
+- **Should you `intern()` many duplicate strings?** It helps with millions of duplicates from a small value set, but pool lookups cost; enabling `-XX:+UseStringDeduplication` with G1 is usually enough and safer.
+- **Trap:** "`s = s + "d"` modifies the old string." It creates a new string and reassigns the reference.
+
+::::deep[Where the pool lives, Compact Strings]
+- The string pool has lived on the heap since Java 7 (before that in PermGen), so it is garbage-collected like normal objects.
+- Since Java 9, Compact Strings store Latin-1 strings with 1 byte per character instead of 2, saving a lot of memory.
+- A mutable `HashMap` key is the opposite of String: changing a field used in the hash after `put` can make the entry unreachable.
+::::

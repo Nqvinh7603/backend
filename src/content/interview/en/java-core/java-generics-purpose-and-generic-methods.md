@@ -10,34 +10,64 @@ related: [generics-wildcards-pecs, java-type-erasure-limitations]
 
 ## Short answer
 
-Generics parameterise types so the compiler checks them at compile time: no manual casts, `ClassCastException` moves from runtime to compile time, and the same code works for many types. A generic class declares its type parameter at class level (`Box<T>`), shared by every method of the instance; a generic method declares its own (`<T> T first(List<T>)`), and the compiler infers `T` per call.
+Generics let you **parameterize types** so the compiler checks them at compile time: no manual casts, `ClassCastException` moves from runtime to compile time, and code is reusable across types. A **generic class** declares the type at class level (`Box<T>`); a **generic method** declares it on the method (`<T> T first(List<T>)`), and the compiler infers `T` on every call.
 
-## Deep dive
+## 1. What was it like before generics?
 
-Before Java 5, a `List` held `Object`; every read needed a cast and type mistakes only surfaced at runtime. With `List<String>`, the compiler rejects `add(42)` immediately.
+Before Java 5, `List` held `Object`. You had to cast on the way out, and wrong types only showed up at runtime.
 
 ```java
-class Box<T> {                    // generic class: T is tied to the instance
+List raw = new ArrayList();
+raw.add(42);
+String s = (String) raw.get(0);   // ClassCastException at runtime
+
+List<String> names = new ArrayList<>();
+names.add(42);                    // compile error, blocked immediately
+```
+
+## 2. How do generic classes and generic methods differ?
+
+```java
+class Box<T> {                                       // generic class: T tied to the instance
     private T value;
     T get() { return value; }
 }
 static <T extends Comparable<T>> T max(T a, T b) {   // generic method
     return a.compareTo(b) >= 0 ? a : b;
 }
-Box<String> b = new Box<>();      // diamond: inferred from the left side
-var list = new ArrayList<>();     // trap: becomes ArrayList<Object>
 ```
 
-### Class-level or method-level?
-- Put it on the class when the type is part of the object's **state**: fields, several methods using it (`Repository<T, ID>`).
-- Put it on the method when the type only matters for one call, especially static utilities (`Collections.sort`, `List.of`). Static methods can't use the class's type parameter.
+| Criterion | Generic class | Generic method |
+|---|---|---|
+| The type is | object state (fields, used by many methods) | relevant to one call only |
+| Example | `Repository<T, ID>` | `Collections.sort`, `List.of` |
+| Usable from static methods? | The class's `T` is not | Yes, it declares its own `<T>` |
 
-### Primitives and arrays
-Type parameters only accept reference types. `<T> void print(T[] arr)` won't accept an `int[]` because `int[]` is not a `T[]` (T can't be `int`); you need `Integer[]` or a dedicated overload. For public APIs, prefer `List<T>`/`Collection<? extends T>` over arrays: arrays are covariant, not type-safe, and mix badly with generics.
+## 3. What's the trap with diamond `<>` and `var`?
 
-## Tips & follow-ups
+```java
+Box<String> b = new Box<>();      // inferred from the left-hand side
+var list = new ArrayList<>();     // becomes ArrayList<Object>
+var ok = new ArrayList<String>(); // spell it out with var
+```
 
-- Common follow-up: "Do generics exist at runtime?" → objects don't keep their type arguments (type erasure), but declarations in the class file do, which is what reflection and Jackson's `TypeReference` read.
-- The diamond `<>` only infers when there's a target type; `var x = new ArrayList<>()` gives `ArrayList<Object>`, so spell out `new ArrayList<String>()` with `var`.
-- Bonus points: mention bounded types (`<T extends Number>`) that let you call the bound's methods.
-- **Common misconception:** generics make code faster. The bytecode is nearly identical, plus compiler-inserted casts; the benefit is type safety.
+The diamond can only infer when there is a **target type**.
+
+## 4. What about primitives and arrays?
+
+- Type parameters accept **reference types only**: `T` can't be `int`.
+- `<T> void print(T[] arr)` won't take an `int[]`; use `Integer[]` or a separate overload.
+- Public APIs should take `List<T>` / `Collection<? extends T>` rather than arrays: arrays are covariant and not type-safe.
+
+## Summary
+
+- Generics = compile-time type safety, no manual casts.
+- Type is object state → class; only for one call → method.
+- `var` + `<>` gives `Object`; spell out the type.
+- Reference types only; prefer `List<T>` over arrays.
+
+## Follow-up questions
+
+- **Do generics exist at runtime?** Objects don't keep their type argument (type erasure), but declarations in the class file do; reflection and Jackson's `TypeReference` read them from there.
+- **What are bounded types for?** `<T extends Number>` lets you call the bound's methods, such as `doubleValue()`.
+- **Trap:** "Generics make code run faster." The bytecode is almost identical, plus compiler-inserted casts; the benefit is type safety.

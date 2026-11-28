@@ -10,39 +10,66 @@ related: [java-generics-purpose-and-generic-methods, java-type-erasure-limitatio
 
 ## Short answer
 
-Generics are invariant: `List<Integer>` is not a subtype of `List<Number>`, because otherwise you could `add(3.14)` to a list of Integers. Arrays are covariant, so `Integer[]` is a `Number[]` and the mistake only shows up at runtime (`ArrayStoreException`). Wildcards bring the flexibility back safely, following PECS: Producer Extends, Consumer Super. If you only read from it, use `? extends T`; if you only write to it, use `? super T`.
+Generics are **invariant** (no subtyping through the type argument): `List<Integer>` is not a `List<Number>`, otherwise you could `add(3.14)` to a list of Integers. For safe flexibility use wildcards by **PECS: Producer Extends, Consumer Super**: read-only uses `? extends T`, write-only uses `? super T`.
 
-## Deep dive
+## 1. Why isn't `List<Integer>` a `List<Number>`?
 
-| Type | Read as | Write |
+```java
+List<Integer> ints = new ArrayList<>();
+List<Number> nums = ints;   // compile error
+nums.add(3.14);             // if the line above compiled, an Integer list would hold a Double
+```
+
+Arrays are the opposite, **covariant** (subtyping follows the element type): `Integer[]` is a `Number[]`, and the mistake only shows at runtime as `ArrayStoreException`.
+
+## 2. What can each wildcard read and write?
+
+| Type | Read | Write |
 |---|---|---|
-| `List<? extends Number>` | `Number` | not allowed (except `null`) |
+| `List<? extends Number>` | `Number` | nothing (except `null`) |
 | `List<? super Integer>` | `Object` | `Integer` |
-| `List<?>` | `Object` | not allowed |
+| `List<?>` | `Object` | nothing |
 | `List<Object>` | `Object` | anything, but won't accept a `List<String>` argument |
-| `List` (raw) | `Object` | anything, type checks gone |
+| `List` (raw) | `Object` | anything, no type checking |
 
 You can't `add(Integer)` to a `List<? extends Number>` because it might really be a `List<Double>`.
 
-```java
-// PECS in the JDK
-static <T> void copy(List<? super T> dest, List<? extends T> src)
-default void sort(Comparator<? super E> c)   // a Comparator<Object> works for a List<String>
-static <T extends Object & Comparable<? super T>> T max(Collection<? extends T> coll)
+## 3. Where does the JDK use PECS?
 
-double total(List<? extends InventoryItem<?>> items) { ... } // takes Item<Integer> and Item<String>
+```java
+static <T> void copy(List<? super T> dest, List<? extends T> src)
+default void sort(Comparator<? super E> c)   // a Comparator<Object> works for List<String>
+<R> Stream<R> map(Function<? super T, ? extends R> mapper)
 ```
 
-`Collections.max`: `Comparable<? super T>` lets `T` inherit `compareTo` from a superclass; `extends Object &` keeps the erasure as `Object` for binary compatibility with the pre-Java 5 API.
+JDK examples score better than reciting the definition.
 
-### Wildcard or type parameter?
-- The type appears once and nothing links parameters together → wildcard (cleaner API).
-- You need to relate a parameter's type to another parameter or the return type, or you must write → type parameter.
-- Wildcard capture: you can't write to a `List<?>`, so add a private helper `<T> void swapHelper(List<T> l, ...)` and let the compiler "capture" the anonymous type as `T`.
+## 4. Wildcard or type parameter?
 
-## Tips & follow-ups
+- **Wildcard**: the type appears once and no link between parameters is needed. Cleaner API.
+- **Type parameter** `<T>`: you need a type link between parameters and the result, or you must write.
+- **Don't** use wildcards in return types (Effective Java rule): it pushes the complexity onto callers.
 
-- Citing JDK examples (`Collections.copy`, `List.sort`, `Stream.map(Function<? super T, ? extends R>)`) scores more than reciting the definition.
-- Effective Java rule: don't use wildcards in return types; that pushes the complexity onto callers.
-- Follow-up: "Why are covariant arrays a design flaw?" → they lose type safety and need runtime checks.
-- **Common misconception:** `List<?>` is the same as `List<Object>`. `List<?>` accepts a list of any type but is read-only; `List<Object>` accepts only a `List<Object>`.
+## Summary
+
+- Generics are invariant, arrays covariant (runtime `ArrayStoreException`).
+- PECS: read with `? extends T`, write with `? super T`.
+- `List<?>` is read-only; `List<Object>` accepts only a `List<Object>`.
+- Wildcards for parameters; type parameters when types must be linked.
+
+## Follow-up questions
+
+- **Why are covariant arrays considered a design mistake?** They lose compile-time type safety and need runtime checks.
+- **`List<?>` can't be written to; how do you swap elements?** Wildcard capture: a private helper `<T> void swapHelper(List<T> l, ...)` lets the compiler "capture" the unknown type as `T`.
+- **Trap:** "`List<?>` is the same as `List<Object>`." `List<?>` accepts a list of any type but is read-only; `List<Object>` accepts only a `List<Object>`.
+
+::::deep[The Collections.max signature and an example accepting many types]
+```java
+static <T extends Object & Comparable<? super T>> T max(Collection<? extends T> coll)
+
+double total(List<? extends InventoryItem<?>> items) { ... } // accepts Item<Integer> and Item<String>
+```
+
+- `Comparable<? super T>` lets `T` inherit `compareTo` from a parent class (e.g. `java.sql.Timestamp` compared as a `Date`).
+- `extends Object &` keeps the erasure of `T` as `Object`, for binary compatibility with pre-Java 5 APIs.
+::::

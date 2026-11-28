@@ -10,30 +10,51 @@ related: [java-stack-vs-heap-memory, java-immutable-class-design]
 
 ## Trả lời ngắn
 
-Java luôn truyền tham trị (pass-by-value). Với primitive, giá trị được copy là con số; với object, giá trị được copy là tham chiếu (địa chỉ). Vì vậy method sửa được nội dung object mà caller đang trỏ tới, nhưng gán tham số sang object khác thì biến của caller không đổi.
+Java **luôn truyền tham trị** (pass-by-value). Với primitive, thứ được copy là con số; với object, thứ được copy là **tham chiếu** (địa chỉ). Vì vậy method **sửa được nội dung object**, nhưng **gán tham số sang object khác thì biến của caller không đổi**.
 
-## Giải thích sâu
+## 1. Ví dụ nào chứng minh?
 
 ```java
-static void mutate(List<String> list) { list.add("x"); }        // caller thấy "x"
-static void reassign(List<String> list) { list = new ArrayList<>(); list.add("y"); } // caller không thấy
-static void inc(int n) { n++; }                                // caller không đổi
+static void mutate(List<String> list) { list.add("x"); }
+static void reassign(List<String> list) { list = new ArrayList<>(); list.add("y"); }
+static void inc(int n) { n++; }
 
 List<String> names = new ArrayList<>();
-mutate(names);    // [x]
-reassign(names);  // vẫn [x]
+mutate(names);     // [x] (sửa object chung)
+reassign(names);   // vẫn [x] (chỉ đổi ô nhớ của method)
 int k = 1; inc(k); // k vẫn 1
 ```
 
-Hình dung: biến `names` trong caller và tham số `list` là hai ô nhớ riêng trên stack, cùng chứa một địa chỉ trỏ tới một object `ArrayList` trên heap. `list.add` đi theo địa chỉ để sửa object chung; `list = new ...` chỉ ghi địa chỉ mới vào ô của method.
+## 2. Bên trong chuyện gì xảy ra?
 
-Hệ quả: không viết được hàm `swap(a, b)` hoán đổi hai biến của caller trong Java. Với C++ pass-by-reference (`int&`), method nhận chính biến của caller nên gán lại sẽ thấy ở ngoài; Java không có cơ chế đó.
+- Biến `names` của caller và tham số `list` là **hai ô nhớ riêng trên stack**.
+- Cả hai chứa **cùng một địa chỉ** trỏ tới một `ArrayList` trên heap.
+- `list.add(...)` đi theo địa chỉ, sửa object chung.
+- `list = new ...` chỉ ghi địa chỉ mới vào ô của method.
 
-Cũng phân biệt hai thuật ngữ: parameter là biến khai báo trong chữ ký method (`int n`), argument là giá trị thực truyền vào khi gọi (`inc(k)`).
+## 3. Khác pass-by-reference của C++ ở đâu?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Tiêu chí | Java | C++ `int&` |
+|---|---|---|
+| Method nhận | bản sao giá trị/tham chiếu | chính biến của caller |
+| Gán lại tham số | caller không thấy | caller thấy |
+| Viết được `swap(a, b)` | Không | Có |
 
-- Câu trả lời ghi điểm: "pass-by-value, và với object thì value là reference", kèm ví dụ gán lại tham số.
-- Hỏi tiếp: "Truyền `String` vào rồi sửa trong method?" → `String` bất biến, mọi "sửa" đều tạo object mới, caller không đổi.
-- Ý Senior: method sửa ngầm object tham số (side effect) khó lần bug; ưu tiên trả về giá trị mới hoặc dùng object bất biến, copy phòng thủ khi nhận collection.
-- **Hiểu lầm thường gặp:** "Object được truyền theo tham chiếu". Tham chiếu được truyền theo giá trị, hai điều này khác nhau.
+## 4. Parameter và argument khác gì?
+
+- **Parameter** (tham số): biến khai báo trong chữ ký method, `int n`.
+- **Argument** (đối số): giá trị thật truyền vào khi gọi, `inc(k)`.
+
+## Tóm tắt
+
+- Java chỉ có pass-by-value.
+- Với object, giá trị được copy là tham chiếu.
+- Sửa nội dung object: caller thấy. Gán lại tham số: caller không thấy.
+- Không viết được `swap` hoán đổi biến của caller.
+
+## Câu hỏi nối tiếp
+
+- **Truyền `String` rồi "sửa" trong method?** `String` bất biến, mọi "sửa" tạo object mới, caller không đổi.
+- **Method sửa ngầm object tham số có ổn không?** Side effect (tác dụng phụ) khó lần bug; ưu tiên trả giá trị mới, dùng object bất biến, copy phòng thủ khi nhận collection.
+- **Trả lời thế nào cho gọn?** "Pass-by-value, và với object thì value là reference", kèm ví dụ gán lại tham số.
+- **Bẫy:** "Object được truyền theo tham chiếu." Tham chiếu được truyền theo giá trị; hai điều này khác nhau.

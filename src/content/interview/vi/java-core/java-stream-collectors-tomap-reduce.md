@@ -10,34 +10,65 @@ related: [java-stream-pipeline-lazy-map-flatmap, parallel-stream-and-stream-perf
 
 ## Trả lời ngắn
 
-`Collectors.toMap(k, v)` ném `IllegalStateException: Duplicate key` khi hai phần tử cùng key; muốn xử lý thì truyền hàm merge (tham số thứ ba), và tham số thứ tư để chọn loại map. `reduce` gộp bất biến (immutable) các phần tử thành một giá trị, còn `collect` gộp vào một container mutable như `List`, `Map`, `StringBuilder`. `Stream.toList()` (Java 16) trả về list không sửa được, khác `Collectors.toList()` hiện trả `ArrayList` sửa được.
+`Collectors.toMap(k, v)` **ném `IllegalStateException: Duplicate key`** khi hai phần tử cùng key; truyền **hàm merge** (tham số thứ ba) để xử lý. **`reduce` gộp giá trị bất biến** thành một giá trị; **`collect` gộp vào container mutable** (`List`, `Map`, `StringBuilder`). **`Stream.toList()` trả list không sửa được**, khác `Collectors.toList()`.
 
-## Giải thích sâu
+## 1. Key trùng trong `toMap` thì xử lý sao?
 
 ```java
 Map<String, User> byEmail = users.stream()
     .collect(Collectors.toMap(User::email, u -> u,
-             (a, b) -> a.updatedAt().isAfter(b.updatedAt()) ? a : b,  // merge
-             LinkedHashMap::new));                                     // giữ thứ tự
-
-Map<Status, List<Order>> grouped = orders.stream()
-    .collect(Collectors.groupingBy(Order::status));   // nhiều phần tử/key: dùng groupingBy
-
-BigDecimal total = orders.stream().map(Order::amount)
-    .reduce(BigDecimal.ZERO, BigDecimal::add);         // reduce: giá trị bất biến
+             (a, b) -> a.updatedAt().isAfter(b.updatedAt()) ? a : b,  // merge: giữ bản mới
+             LinkedHashMap::new));                                     // chọn loại map, giữ thứ tự
 ```
 
-Lưu ý: `toMap` cũng ném `NullPointerException` nếu value là `null` (do dùng `Map.merge`).
+- **Tham số 3**: hàm merge khi trùng key.
+- **Tham số 4**: loại map; mặc định là `HashMap`, không đảm bảo thứ tự.
+- **Value `null`**: `toMap` ném `NullPointerException` (bên trong dùng `Map.merge`).
 
-### reduce hay collect
-Dùng `reduce` cho phép gộp kết hợp được trên giá trị bất biến (tổng, max). Dùng `reduce` để nối chuỗi hoặc thêm vào list sẽ tạo object mới ở mỗi bước, O(n²); việc đó là của `collect(Collectors.joining())` hoặc `toList()`.
+## 2. Nhiều phần tử mỗi key thì dùng gì?
 
-### Thay hàng loạt collect(toList()) bằng toList() có an toàn?
-Không hoàn toàn. `toList()` trả list unmodifiable (gọi `add`/`sort` ném `UnsupportedOperationException`) và cho phép phần tử `null` (khác `List.copyOf`). Code nào sau đó sửa list sẽ hỏng lúc runtime, nên phải rà soát chỗ dùng hoặc chạy test trước khi thay.
+```java
+Map<Status, List<Order>> grouped = orders.stream()
+    .collect(Collectors.groupingBy(Order::status));
+Map<Status, Long> counts = orders.stream()
+    .collect(Collectors.groupingBy(Order::status, Collectors.counting()));
+```
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Downstream collector hay dùng: `counting()`, `mapping()`, `summingLong()`.
 
-- Ghi điểm: hỏi lại "key trùng là lỗi dữ liệu hay trường hợp hợp lệ?" trước khi chọn merge function; đôi khi ném exception mới là đúng.
-- Nối tiếp: `groupingBy` với downstream collector (`counting()`, `mapping()`, `summingLong()`).
-- `Collectors.toMap` mặc định trả `HashMap`, không đảm bảo thứ tự.
-- **Hiểu lầm thường gặp:** `Collectors.toList()` luôn trả `ArrayList`. Spec không cam kết kiểu, chỉ triển khai hiện tại là vậy.
+## 3. `reduce` hay `collect`?
+
+```java
+BigDecimal total = orders.stream().map(Order::amount)
+    .reduce(BigDecimal.ZERO, BigDecimal::add);   // reduce: giá trị bất biến
+```
+
+| Tiêu chí | `reduce` | `collect` |
+|---|---|---|
+| Gộp vào | một giá trị bất biến | container mutable |
+| Hợp với | tổng, max, phép gộp kết hợp được | list, map, nối chuỗi |
+| Nối chuỗi / thêm vào list | O(n²), tạo object mới mỗi bước | `joining()`, `toList()` |
+
+## 4. Đổi hàng loạt `collect(toList())` sang `toList()` có an toàn?
+
+Không hoàn toàn.
+
+| Tiêu chí | `Stream.toList()` (Java 16) | `Collectors.toList()` |
+|---|---|---|
+| Sửa được | Không (`UnsupportedOperationException`) | Hiện là `ArrayList`, sửa được |
+| Phần tử `null` | Cho phép (khác `List.copyOf`) | Cho phép |
+
+Code nào sửa list sau đó sẽ hỏng lúc chạy. Rà chỗ dùng hoặc chạy test trước khi thay.
+
+## Tóm tắt
+
+- `toMap` ném khi trùng key; truyền merge function.
+- Nhiều phần tử mỗi key: `groupingBy` + downstream.
+- `reduce` cho giá trị bất biến; `collect` cho container.
+- `toList()` không sửa được; `Collectors.toList()` thì có (theo triển khai hiện tại).
+
+## Câu hỏi nối tiếp
+
+- **Chọn merge function thế nào?** Hỏi lại "key trùng là lỗi dữ liệu hay hợp lệ?"; đôi khi ném exception mới là đúng.
+- **Muốn giữ thứ tự trong map?** Truyền `LinkedHashMap::new` ở tham số thứ tư.
+- **Bẫy:** "`Collectors.toList()` luôn trả `ArrayList`." Spec không cam kết kiểu, chỉ triển khai hiện tại là vậy.
