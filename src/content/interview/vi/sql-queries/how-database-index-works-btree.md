@@ -56,4 +56,5 @@ Index còn tốn dung lượng và chiếm chỗ trong buffer pool.
 - **Page lớn bao nhiêu?** 8 KB ở PostgreSQL, 16 KB ở InnoDB.
 - **Index có làm chậm ghi không?** Có, mỗi index thêm một lần ghi và WAL.
 - **Tìm index không ai dùng?** `pg_stat_user_indexes` với `idx_scan = 0`.
+- **Vậy nên index cột nào?** Cột hay nằm trong `WHERE`, `JOIN ... ON`, `ORDER BY`, có độ chọn lọc cao (email, mã đơn); điều kiện hay đi cùng nhau như `user_id` + `status` thì làm composite index.
 - **Bẫy:** "B+tree mất cân bằng nên phải rebuild định kỳ." B+tree luôn cân bằng; rebuild chỉ để xử lý bloat.

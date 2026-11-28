@@ -53,4 +53,5 @@ If you drop it, still **keep the index** on the reference column, and either che
 
 - **Does PostgreSQL index FK columns automatically?** No; without an index, deleting a parent scans the whole child table.
 - **Do join tables need audit columns?** Usually just `created_at`.
+- **Should you use `ON DELETE CASCADE`?** Fine for data that wholly belongs to the parent (an order's line items); avoid it for important business data, since one mistaken delete spreads through the whole tree.
 - **Trap:** "FKs are slow, production doesn't use them." Within one database the cost is usually negligible next to the risk of orphaned data.

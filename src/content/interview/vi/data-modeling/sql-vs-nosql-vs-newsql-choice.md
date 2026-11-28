@@ -20,6 +20,15 @@ related: [acid-vs-base-cap-database, btree-lsm-columnar-storage-engines, partiti
 | Đơn hàng + thanh toán | Transaction, báo cáo linh hoạt | PostgreSQL |
 | Catalog thuộc tính khác nhau theo loại | Đọc cả document | MongoDB hoặc PostgreSQL `jsonb` |
 
+NoSQL không phải một loại mà là nhiều mô hình:
+
+| Mô hình | Ví dụ | Hợp với |
+|---|---|---|
+| Key-value | Redis, DynamoDB | Session, OTP, cache, bộ đếm có TTL |
+| Document | MongoDB | Dữ liệu đọc nguyên khối, cấu trúc thay đổi |
+| Wide-column | Cassandra, ScyllaDB | Ghi rất nhiều, đọc theo partition key |
+| Graph | Neo4j | Quan hệ nhiều tầng: gợi ý bạn bè, phát hiện gian lận |
+
 ## 2. MongoDB embed hay reference?
 
 - **Embed** khi con thuộc về cha, luôn đọc cùng, **có giới hạn** (địa chỉ trong user, dòng hàng trong đơn): một lần đọc, cập nhật atomic trong một document.

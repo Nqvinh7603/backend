@@ -1,0 +1,69 @@
+---
+title: "What is a subquery, and what kinds are there? How does a correlated subquery differ from a regular one?"
+level: junior
+access: free
+order: 1230
+tags: [subquery, correlated-subquery, sql]
+posts: [sql-chay-the-nao-va-execution-plan, cte-de-quy-window-function-va-bang-tam]
+related: [exists-vs-in-vs-join-subquery, cte-vs-subquery-materialization, window-function-vs-group-by]
+---
+
+## Short answer
+
+A **subquery** is a `SELECT` inside another SQL statement, in `WHERE`, `FROM`, `SELECT` or `HAVING`. By **result shape** there are four kinds: **scalar** (one value), **row** (one row), **column** (one column, many rows), **table** (many rows and columns). A **correlated subquery** **references columns of the outer query**, so logically it runs again for every outer row; a regular subquery runs on its own.
+
+## 1. What do the four kinds look like?
+
+```sql
+SELECT name, (SELECT AVG(salary) FROM employee) AS avg_all FROM employee;       -- scalar
+SELECT * FROM employee WHERE (dept_id, role) = (SELECT dept_id, role
+                                                FROM employee WHERE id = 1);    -- row
+SELECT * FROM employee WHERE dept_id IN (SELECT id FROM dept WHERE name = 'IT'); -- column
+SELECT * FROM (SELECT * FROM employee WHERE salary > 1000) AS t;                -- table
+```
+
+A subquery in `FROM` is also called a **derived table**; MySQL and PostgreSQL before 16 require an alias (`AS t`).
+
+## 2. What is a correlated subquery?
+
+"Employees paid more than the average of **their own department**":
+
+```sql
+SELECT e.name, e.salary FROM employee e
+WHERE e.salary > (SELECT AVG(salary) FROM employee
+                  WHERE dept_id = e.dept_id);          -- e.dept_id comes from the outer query
+```
+
+| Criterion | Regular subquery | Correlated |
+|---|---|---|
+| Uses outer columns | No | Yes |
+| Runs on its own | Yes | No |
+| Logically | Computed once | Recomputed per outer row |
+
+"Logically" because modern planners usually rewrite it into a join or semi-join; it only really loops when it can't be flattened.
+
+## 3. Is there an alternative?
+
+The query above as a **window function** reads the table once:
+
+```sql
+SELECT name, salary FROM (
+  SELECT name, salary, AVG(salary) OVER (PARTITION BY dept_id) AS dept_avg FROM employee
+) t WHERE salary > dept_avg;
+```
+
+When the subquery must return several columns, or a "top N" per outer row, use `LATERAL` (PostgreSQL, MySQL 8.0.14+).
+
+## Summary
+
+- A subquery is a `SELECT` nested in another statement.
+- Four kinds by result: scalar, row, column, table.
+- A correlated subquery uses outer columns and logically runs per row.
+- Planners usually flatten it; window functions or `LATERAL` are alternatives.
+
+## Follow-up questions
+
+- **A scalar subquery returns two rows?** A runtime error ("more than one row returned"); add a condition, `LIMIT 1` or an aggregate.
+- **A scalar subquery returns no rows?** It yields `NULL`, and comparing with `NULL` silently drops that row.
+- **When is a correlated subquery in `SELECT` slow?** When the correlated column has no index: each outer row is one scan.
+- **Trap:** "A correlated subquery always runs N times." That's the logical meaning; the real plan is often a semi-join.

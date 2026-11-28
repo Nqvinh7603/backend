@@ -56,4 +56,5 @@ Indexes also cost disk space and room in the buffer pool.
 - **How big is a page?** 8 KB in PostgreSQL, 16 KB in InnoDB.
 - **Do indexes slow writes?** Yes, each one adds a write and WAL.
 - **How do you find unused indexes?** `pg_stat_user_indexes` with `idx_scan = 0`.
+- **So which columns should you index?** Columns that appear often in `WHERE`, `JOIN ... ON`, `ORDER BY` and are highly selective (email, order code); conditions that travel together, like `user_id` + `status`, get a composite index.
 - **Trap:** "B+trees get unbalanced, so rebuild them regularly." B+trees are always balanced; rebuilding only fixes bloat.
