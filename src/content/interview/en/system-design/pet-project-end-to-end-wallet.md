@@ -10,29 +10,50 @@ related: [design-e-wallet-money-transfer, booking-system-data-model, trade-off-a
 
 ## Short answer
 
-Pick a small domain that tolerates no mistakes, such as an e-wallet, because it forces you to get transactions, locking, idempotency, outbox, caching and messaging right; the ledger also gives you a self-check (entries sum to the balance). Start with a modular monolith and one database, and split services only once the domain boundaries are understood and there is a concrete reason. Tell it as: problem → requirements with numbers → architecture → hard decisions and trade-offs → how you verified it → lessons.
+Pick a domain that's **small but can't be wrong**, like an **e-wallet**: it forces correct transactions, locks, idempotency, outbox, caching and messaging, and the ledger **checks itself** (postings sum to the balance). Start as a **modular monolith** with one DB; split services only with a reason. Tell it as: problem → requirements with numbers → architecture → hard decisions → verification → lessons.
 
-## Deep dive
-
-**Phased roadmap:**
+## 1. What's the phased roadmap?
 
 | Phase | Content | What you learn |
 |---|---|---|
-| 1 | `wallet-service` monolith, Postgres, transfer in one transaction | Locking, isolation, idempotency |
+| 1 | `wallet-service` monolith, Postgres, transfers in one transaction | Locks, isolation, idempotency |
 | 2 | Redis cache, outbox, Kafka for events | Consistency between DB and messages |
-| 3 | Extract `payment-service`, `notification-service` | Sagas, duplicate/late messages, tracing |
+| 3 | Split out `payment-service`, `notification-service` | Sagas, duplicate/late messages, tracing |
 
-Why not microservices first: before you understand the domain, wrong boundaries are very expensive to fix; splitting early just swaps function calls for network calls that can fail, loses the shared transaction, and adds deployment and monitoring. Phase 3 makes that cost visible, and that is exactly what is worth telling in an interview.
+## 2. Why not microservices from day one?
 
-**Justified tech choices:** Spring MVC + virtual threads for business services because JPA/JDBC are blocking and the focus is transactions; WebFlux only at the gateway and SSE endpoint, where many connections wait on I/O.
+- Without understanding the domain, **wrong boundaries are very expensive** to fix.
+- Splitting early swaps function calls for **network calls that can fail**, loses the shared transaction, adds deploys and monitoring.
+- Phase 3 makes that cost visible, and **that's exactly what's worth telling** in an interview.
 
-**Verification:** an integration test with Testcontainers fires 100 concurrent transfers and asserts total money is unchanged; a load test with p95; metric dashboards.
+## 3. Choose technology with reasons
 
-**Be transparent about AI:** state what you wrote yourself (domain logic, transaction boundaries, SQL, tests proving race safety) and what you let an agent generate (build, Docker Compose, UI), and how you reviewed and verified it.
+- **Spring MVC + virtual threads** for business services: JPA/JDBC is blocking, and transactions are the focus.
+- **WebFlux** only at the gateway and SSE endpoints, where many connections wait on I/O.
 
-## Tips & follow-ups
+## 4. How do you verify it?
 
-- Prepare 2–3 hard decisions with numbers; interviewers dig into those, not the tech list.
-- Follow-up: "What would you change if you redid it?" Have a genuine answer showing self-assessment.
-- Senior signal: name current limits (single region, no automated reconciliation) and how you'd extend it.
-- **Common misconception:** more technologies make a pet project more impressive. Fewer technologies with clear reasons score better.
+- Integration tests with **Testcontainers**: fire **100 parallel transfers** and assert **the total money is unchanged**.
+- Load tests with p95; a metrics dashboard.
+
+## 5. If you used AI, how do you say so?
+
+- Be clear about what **you wrote**: domain logic, transaction boundaries, SQL, the tests proving race safety.
+- What **an agent generated**: build, Docker Compose, UI; and how you reviewed and verified it.
+
+## Summary
+
+- An e-wallet: small, must be correct, self-checking through the ledger.
+- Monolith first, split with reasons; talk about the cost of splitting.
+- Every technology has a reason.
+- Prove it with race tests and load tests.
+
+## Follow-up questions
+
+- **What would you change if you redid it?** Have a real answer that shows self-assessment.
+- **Current limits?** Name them (single region, no automated reconciliation yet) and how you'd extend.
+- **Trap:** "More technologies make a more impressive pet project." Fewer technologies you can justify score better.
+
+::::deep[Prepare 2–3 hard decisions to be drilled on]
+Interviewers dig into decisions, not technology lists. Prepare each with the same frame: context, options considered, numbers (e.g. "optimistic lock retries hit 3% at 200 TPS, so we switched to `FOR UPDATE`"), the cost you accepted, and the signal that would make you revisit it. Good examples: pessimistic vs optimistic locking, outbox vs sending to Kafka inside the transaction, when to split notifications into their own service.
+::::

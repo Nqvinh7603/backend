@@ -10,25 +10,46 @@ related: [p99-latency-vs-average, problem-definition-5-whys-root-cause, overload
 
 ## Short answer
 
-Measure before guessing: find which endpoint is slow and where the time goes (DB, dependency, CPU, waiting on a pool) using metrics and tracing. Then fix from cheap to expensive: queries/indexes and N+1 → caching → async processing or shaping demand → scaling. When your manager says "just add Redis", treat it as one option, ask for the goal and measure the bottleneck before agreeing.
+**Measure first, guess later**: which endpoint is slow, and where the time goes (DB, dependency, CPU, waiting on a pool), using metrics and tracing. Then **fix from cheap to expensive**: queries/indexes and N+1 → cache → async or load smoothing → scaling. When the boss says "just add Redis", treat it as **one option**: ask about the goal and measure the bottleneck before agreeing.
 
-## Deep dive
-
-A suggested order:
+## 1. What's the order?
 
 1. **Measure**: p50/p99 per endpoint, traces breaking down time, slow query log, thread/connection pool usage, GC.
-2. **Fix code and data access**: missing indexes, N+1, `SELECT *`, sequential calls that could run in parallel, oversized payloads.
-3. **Cache**: read-heavy, rarely changing data; define TTL, invalidation and a target hit rate.
-4. **Async / shape demand**: push work that needn't be synchronous (emails, reports) to a queue; move heavy jobs out of peak hours.
-5. **Scale**: add instances, read replicas; change the architecture last.
+2. **Code and data access**: missing indexes, N+1, `SELECT *`, sequential calls that could be parallel, oversized payloads.
+3. **Cache**: read-heavy, rarely-changing data; settle TTL, invalidation, target hit rate.
+4. **Async / smoothing**: move work that needn't be synchronous (email, reports) to a queue; shift heavy jobs out of peak hours.
+5. **Scale**: more instances, read replicas; architecture changes last.
 
-The 9 a.m. overload: every employee logs in and opens the dashboard at once. You may not need more capacity: precompute the dashboard at 8:50, cache it per department, stagger the sync job that also runs at 9:00, or change perception (render the shell first, load numbers after). Re-measure after each step.
+Per **Amdahl's law**: fix the part that takes the most time first.
 
-For "add Redis": ask where it's slow, what the p99 target is, and whether the data tolerates staleness. If the bottleneck is a query missing an index, Redis just adds a system to operate and an invalidation problem.
+## 2. Example: overload at 9 a.m.
 
-## Tips & follow-ups
+Every employee logs in and opens the dashboard at once. You may **not need more capacity**:
 
-- Senior signal: optimise by Amdahl's law, fixing the largest share of time first.
-- Follow-up: "After caching, what if data is wrong?" Talk about TTL, cache-aside and deleting keys on write.
-- Always have a baseline and measure after changes; without numbers you don't know what you fixed.
-- **Common misconception:** slow means add servers. If the bottleneck is the database or a lock, more app servers make it worse.
+- **Precompute** dashboards at 8:50, cached per department.
+- **Spread out** the sync job that runs at exactly 9:00.
+- **Change perception**: show the frame first, load the numbers after.
+
+**Measure again** after each step to know it worked.
+
+## 3. How do you answer "just add Redis"?
+
+- Ask: **where is it slow**, what's the p99 target, can the data tolerate being **stale**?
+- If the bottleneck is one query missing an index, Redis just adds **another system to run** and an invalidation problem.
+
+## Summary
+
+- Measure first: metrics, tracing, slow query log.
+- Cheap before expensive: queries → cache → async → scaling.
+- Sometimes rescheduling or precomputing is enough, no extra machines.
+- Always have a baseline and measure after each change.
+
+## Follow-up questions
+
+- **What if cached data goes wrong?** TTL, cache-aside, deleting the key on write.
+- **What if there are no numbers?** You can't tell what you fixed; always record a baseline before changing things.
+- **Trap:** "Slow means add servers." If the bottleneck is the DB or a lock, more app servers make it worse.
+
+::::deep[Amdahl's law in performance work]
+If a part takes fraction p of total time and you make it s times faster, the whole speeds up by only 1 / ((1 − p) + p/s). Example: a query is 80% of request time; making it 10× faster makes the request ~3.6× faster. Optimising serialisation at 5% of the time gains at most ~5% even if it became infinitely fast. That's why a time-breakdown trace has to come before any decision.
+::::

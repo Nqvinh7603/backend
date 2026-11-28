@@ -10,24 +10,48 @@ related: [defend-design-trade-offs-in-interview, resolve-kafka-vs-rabbitmq-disag
 
 ## Short answer
 
-A trade-off is when improving one property worsens another; a cache lowers latency but raises the risk of stale data. A senior doesn't just pick a balance point: they make the criteria explicit for the context, compare options with numbers, choose the simplest "good enough" option, record why, and where possible redesign to remove the conflict instead of compromising.
+A **trade-off** is when improving one property worsens another: a cache cuts latency but raises the risk of stale data. A senior **states criteria for the context**, compares options **with numbers**, picks the **simplest option that's good enough**, records why, and when possible **designs the conflict away** instead of compromising.
 
-## Deep dive
+## 1. What kinds of trade-offs are there?
 
-Two kinds of trade-off:
+- **Dimensional**: one option, turning one knob moves another. Bigger batches raise throughput and latency; longer TTLs raise hit rate and staleness.
+- **Alternative**: choosing between discrete options: Kafka or RabbitMQ, SQL or NoSQL, monolith or microservices. Compare with **a weighted criteria table**.
 
-- **Dimensional**: one option, turning one knob moves another: a bigger batch size raises throughput and latency; a longer TTL raises hit rate and staleness.
-- **Alternative**: choosing between discrete options: Kafka or RabbitMQ, SQL or NoSQL, monolith or microservices. Compare them with a weighted criteria table.
+## 2. A compact analysis process?
 
-A compact process: define goals and constraints → list 2–3 options → compare on criteria (correctness, latency, operational cost, team familiarity, reversibility) → choose and write an ADR → define signals that would trigger revisiting the decision.
+1. Define **goals and constraints**.
+2. List **2–3 options**.
+3. Compare on criteria: correctness, latency, operating cost, team familiarity, **reversibility**.
+4. Choose and write an **ADR**.
+5. Define **signals for revisiting** the decision.
 
-Resolving the conflict instead of compromising: if you need both fast writes and fast reads, separate the write and read paths (CQRS, outbox + read model). If you want testable logic that still does I/O, use functional core, imperative shell: a pure business core with no I/O, an outer shell handling the database and network. TRIZ calls this moving towards "ideality": maximum benefit, minimum cost and harm.
+## 3. Removing the conflict instead of compromising?
 
-"Boring technology": many teams pick familiar tech (Postgres, Redis, Kafka) because the risks are known, documented and operable; each new technology spends an "innovation token", so use them only where they create a real advantage.
+| Conflict | How to remove it |
+|---|---|
+| Fast writes and fast reads | Separate the write and read paths: CQRS, outbox + read model |
+| Easy-to-test logic that still does I/O | **Functional core, imperative shell**: a pure core with no I/O, an outer shell for DB and network |
 
-## Tips & follow-ups
+TRIZ calls this moving towards **"ideality"**: maximum benefit, minimum cost and harm.
 
-- Always say "in this context": there is no universally right choice.
-- Senior signal: state the cost of reversing the decision and the conditions that would change your mind.
-- Follow-up: "Tell me about a trade-off you resolved" — prepare a real example with before/after numbers.
-- **Common misconception:** listing pros and cons is trade-off analysis. You must tie it to concrete requirements and conclude what you choose and what you give up.
+## 4. What is "boring technology"?
+
+- Choose familiar technology (Postgres, Redis, Kafka) because **its risks are known**, it's documented, and people can run it.
+- Each new technology costs an **"innovation token"**: spend them only where they create a real advantage.
+
+## Summary
+
+- Trade-off: gain one thing, lose another; always "in this context".
+- Compare with weighted criteria and numbers.
+- Pick the simplest good-enough option; write an ADR with revisit conditions.
+- When possible, change the design so the conflict disappears.
+
+## Follow-up questions
+
+- **Tell me about a trade-off you resolved?** Prepare a real example with before/after numbers.
+- **What's the senior signal?** Stating the cost of reversing the decision and what would change your mind.
+- **Trap:** "Listing pros and cons is trade-off analysis." It must tie to specific requirements and conclude what you chose and what you gave up.
+
+::::deep[Functional core, imperative shell in a Spring service]
+The core is pure functions that take data and return decisions: `TransferDecision decide(Account from, Account to, Money amount)` returns "allowed" or "insufficient funds", calling no DB or network. The shell is a `@Transactional` service that loads accounts, calls the core, saves the result, publishes events. The core is covered by very fast unit tests for every edge case; the shell needs only a few integration tests. The "easy to test" vs "does I/O" conflict disappears because the two live in different places.
+::::

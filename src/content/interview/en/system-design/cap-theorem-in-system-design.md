@@ -10,25 +10,51 @@ related: [prioritize-nfr-wallet-vs-social-network, availability-99-5-to-99-95]
 
 ## Short answer
 
-CAP: during a network partition (P), a distributed system must choose between Consistency (every read sees the latest write or errors) and Availability (every live node responds). Partitions are unavoidable, so the real choice is CP or AP during a failure; without a partition you can have both. CAP's C is linearizability across replicas, while ACID's C means data satisfies business constraints.
+**CAP**: during a **network partition**, a distributed system must choose between **Consistency** (every read sees the latest write, or errors) and **Availability** (every live node answers). Partitions can't be avoided, so the real choice is **CP or AP during a failure**. The C in CAP is linearizability across replicas, not the C in ACID.
 
-## Deep dive
+## 1. How do CP and AP differ?
 
 | | CP | AP |
 |---|---|---|
-| During partition | Rejects reads/writes on the minority side | Still answers, possibly stale |
-| Examples | ZooKeeper, etcd, wallet balance | Cassandra (default), DNS, feeds, carts |
+| During a partition | Refuses reads/writes on the minority side | Keeps answering, possibly stale |
+| Examples | ZooKeeper, etcd, wallet balances | Cassandra (default), DNS, feeds, shopping carts |
 | Cost | Temporary loss of availability | Conflicts reconciled later |
 
-PACELC adds the more practical part: Else (no partition), you still trade Latency for Consistency. Synchronous replication to another region gives consistency but adds tens of ms to every write.
+One system chooses **differently per data type**: balances CP, transaction history or notifications AP.
 
-Quorum in Dynamo/Cassandra-style systems: N replicas, a write waits for W acknowledgements, a read asks R nodes. If R + W > N, read and write sets always overlap in at least one node, so a read sees the latest write (provided versions/clocks resolve correctly). N = 3, W = 2, R = 2 is common (`QUORUM`): it survives losing one node and still reads and writes. W = 1, R = 1 is fastest but only eventually consistent.
+## 2. What about when there's no partition? (PACELC)
 
-ACID consistency is the job of the database and the application: constraints, foreign keys, `CHECK (balance >= 0)`. A system can be linearizable and still violate business rules, and vice versa.
+- **PACELC**: with no partition (Else), you still trade **Latency** for **Consistency**.
+- Example: synchronous replication to another region gives consistency, but each write costs tens of extra ms.
 
-## Tips & follow-ups
+## 3. How does a quorum work?
 
-- Don't say "pick 2 of 3"; say "when a partition happens, choose C or A per flow".
-- Senior signal: one system chooses differently per data: balances CP, transaction history or notifications AP.
-- Follow-up: "Does quorum guarantee strict linearizability?" Not quite: sloppy quorums, hinted handoff and last-write-wins with clock skew break it.
-- **Common misconception:** CA systems exist in a distributed setting. Only a single node is CA; once there is a network, you must tolerate P.
+```text
+N replicas, writes wait for W nodes, reads ask R nodes
+R + W > N  → read set and write set always share at least 1 node
+N=3, W=2, R=2 (QUORUM) → survives losing 1 node for reads and writes
+W=1, R=1   → fastest, only eventual consistency
+```
+
+## 4. How does CAP's C differ from ACID's C?
+
+- **CAP-C**: linearizability, all replicas behave like one.
+- **ACID-C**: data satisfies business rules: constraints, foreign keys, `CHECK (balance >= 0)`.
+- A system can be linearizable and still break business rules, and vice versa.
+
+## Summary
+
+- Partitions will happen; choose C or A for that moment.
+- Choose per data flow, not for the whole system.
+- PACELC: normal operation still trades latency for consistency.
+- Quorum R + W > N lets reads see the latest write (with caveats).
+
+## Follow-up questions
+
+- **Does a quorum guarantee strict linearizability?** Not quite (see the fold).
+- **Do CA systems exist?** Only a single node; once there's a network, you live with P.
+- **Trap:** "Pick 2 of 3." The accurate phrasing is "when a partition happens, choose C or A per flow".
+
+::::deep[Why a quorum still isn't linearizable]
+R + W > N guarantees overlap only **if** versions are compared correctly. What breaks it: **sloppy quorums** and **hinted handoff** (writes temporarily go to nodes outside the N set when a primary node is down), **last-write-wins** on timestamps when node clocks drift, and reads overlapping a write that succeeded on only some nodes. Real linearizability needs a consensus protocol like Raft/Paxos (etcd, ZooKeeper).
+::::

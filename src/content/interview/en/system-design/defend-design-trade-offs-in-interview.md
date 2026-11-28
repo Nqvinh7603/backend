@@ -10,27 +10,45 @@ related: [trade-off-analysis-like-senior, system-design-interview-first-10-minut
 
 ## Short answer
 
-Prove it by "running the design on paper": walk through each requirement and NFR with estimated numbers, simulate the read and write paths, then proactively name weaknesses and failure modes and how you handle them. When discussing trade-offs, use the pattern "I chose X because of requirement Y, accepting Z; if W changes I'd switch to V". For non-technical audiences, go top-down: conclusion first, reasons with numbers, then cost and risk.
+**"Run the design on paper"**: walk through each requirement and NFR with estimates, simulate the read/write flows, then **name the weaknesses yourself**, with failure modes and how they're handled. State trade-offs as **"I chose X because of Y, accepting Z; if W changes, switch to V"**. For non-technical people: conclusion first, reasons with numbers, then cost and risk.
 
-## Deep dive
+## 1. How do you validate a design before coding?
 
-Ways to validate a design before coding:
+- **Requirement tracing**: each functional requirement has an endpoint and data flow; each NFR has a mechanism (p99 < 100 ms → cache + one-round-trip read).
+- **Check the numbers**: do QPS, storage and connection counts (via Little's Law) fit the resources?
+- **Failure walk-through**: "cache node dies", "Kafka lags 10 minutes", "a region loses network": what does the system do, what's lost?
+- **Edge scenarios**: two concurrent requests, a resent request, hot data (celebrities, flash sales).
+- **Prototype/spike** the riskiest part; an **ADR** records the options you rejected.
 
-- **Requirement tracing**: every functional requirement has an endpoint and data flow; every NFR has a mechanism (p99 < 100 ms → cache + one round trip).
-- **Number check**: do QPS, storage and connection counts (Little's Law) fit the resources?
-- **Failure walk-through**: "a cache node dies", "Kafka lags 10 minutes", "a region loses network": what does the system do, what is lost?
-- **Edge scenarios**: concurrent requests, resent requests, hot data (celebrities, flash sales).
-- **Prototype/spike** the riskiest part, and record rejected options in an ADR.
+## 2. What does a convincing trade-off sound like?
 
-A convincing trade-off sentence:
+> "I chose fan-out on write for regular users because feed reads outnumber writes 100 to 1 and we need p99 < 100 ms. The cost is inbox memory and slow writes for big accounts, so accounts with > 10K followers switch to pull."
 
-> "I chose fan-out on write for regular users because feed reads outnumber writes 100:1 and we need p99 < 100 ms. The cost is inbox memory and slow writes for big accounts, so accounts with > 10K followers switch to pull."
+## 3. Presenting to non-technical stakeholders?
 
-For non-technical stakeholders (pyramid principle): "I propose a queue for sending emails. Why: order placement drops from 1.2 s to 300 ms, and no emails are lost when the provider fails. Cost: 3 days of work and one more component to monitor."
+Use the **pyramid principle** (conclusion first, detail after):
 
-## Tips & follow-ups
+> "I propose a queue for sending email. Why: checkout drops from 1.2 s to 300 ms, and no email is lost when the provider fails. Cost: 3 person-days and one more component to monitor."
 
-- Name the weaknesses before you're asked; that is the clearest senior signal.
-- When challenged, don't defend at all costs: ask for the constraint, adjust if it makes sense and say why.
-- Always have an "exit route": how to change direction if an assumption is wrong (e.g. the shard key can be migrated gradually).
-- **Common misconception:** more boxes look more impressive. The simplest design that meets the NFRs is the good design.
+## 4. What do you do when challenged?
+
+- **Don't defend at all costs**: ask about the constraints.
+- If the point is fair, **adjust and say why**.
+- Always have **an exit path** if an assumption is wrong, e.g. a shard key that can be migrated gradually.
+
+## Summary
+
+- Run the design on paper: requirements, numbers, failures, edge cases.
+- Trade-offs: X because of Y, accepting Z, switch to V if W changes.
+- Name the weaknesses before you're asked.
+- For non-technical audiences: conclusion → reasons with numbers → cost, risk.
+
+## Follow-up questions
+
+- **What's the clearest senior signal?** Naming the weaknesses before you're asked.
+- **An assumption turns out wrong midway?** Point to the exit path you prepared, rather than starting over.
+- **Trap:** "More boxes on the diagram is more impressive." The simplest design that meets the NFRs is the good one.
+
+::::deep[A sample failure walk-through]
+For each component on the diagram ask three questions: what if it **dies outright**, what if it's **10 times slower**, what if it **returns wrong or stale data**? Example, Redis dies: reads hit the DB directly → you need request coalescing and load limiting. Kafka lags: notifications are late but orders still get created → acceptable, alert on lag. A region loses network: DNS failover, and how many seconds of data is the RPO. Each answer becomes one row in the risk table.
+::::

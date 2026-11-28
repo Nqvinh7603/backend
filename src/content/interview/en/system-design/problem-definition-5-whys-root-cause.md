@@ -10,27 +10,54 @@ related: [slow-service-optimization-order, trade-off-analysis-like-senior]
 
 ## Short answer
 
-A problem is the gap between the reality a stakeholder perceives and the reality they expect, so first establish whose problem it is, what is happening now, what is wanted and how it is measured. Then ask "why" repeatedly (5 Whys) to go from symptom to root cause. When an effect has several causes, use a causal diagram (a cause tree) so no branch is missed.
+A problem is **the gap between what stakeholders experience and what they expect**, so first establish: **whose problem, what's happening now, what's wanted, how it's measured**. Then ask **"why" repeatedly** (5 Whys) to go from symptom to root cause. When an outcome has several causes, use a **causal diagram** (cause tree) so no branch is missed.
 
-## Deep dive
+## 1. What does 5 Whys look like?
 
-Example: "the order API is slow".
+Example, "the order API is slow":
 
-1. Why slow? p99 rose from 200 ms to 3 s at 9 a.m.
+1. Why slow? p99 went from 200 ms to 3 s at 9 a.m.
 2. Why? Threads wait on the connection pool.
-3. Why is the pool exhausted? Reporting queries share the database and hold connections for a long time.
-4. Why do they share it? There is no read replica for reports.
-5. Why? Reports were added later and nobody reviewed the load.
+3. Why is the pool exhausted? Reporting queries share the DB and hold connections for a long time.
+4. Why do they share it? There's no read replica for reporting.
+5. Why? Reporting was added later and nobody reviewed the load.
 
-The root cause is the process and the lack of workload separation, not "we need bigger servers". 5 Whys also works on requirements: "add an Excel export button" → why? → accounting reconciles at month end → the real goal may be solved by an automated report.
+The root cause lies in **process and workload separation**, not in "we need a bigger server".
 
-The weakness of 5 Whys is that it follows a single line. A causal diagram makes each node an effect and each edge a contributing cause: p99 rising may come from pool exhaustion **and** GC pauses **and** a slow dependency. Each branch needs evidence (metrics, traces, logs), not guesses.
+## 2. Can 5 Whys work on requirements?
 
-During a live incident, split into two phases: mitigate immediately (rollback, turn off a feature flag, scale temporarily, block bad traffic), then do a calm root cause analysis and a blameless postmortem.
+- Yes: "add an Excel export button" → why? → accounting needs month-end reconciliation.
+- The real goal might be solved by **an automated report**.
 
-## Tips & follow-ups
+## 3. When do you need a causal diagram?
 
-- Every "why" must rest on evidence; stop when you reach something you can fix and prevent from recurring.
-- Good signal: distinguish symptom, direct cause and root cause.
-- Follow-up: "Do you run 5 Whys during an incident?" No: mitigate first, analyse later.
-- **Common misconception:** you must ask exactly five times. The number is a hint; sometimes three is enough, sometimes you need several branches.
+- 5 Whys follows **a single straight line**.
+- A causal diagram: each node is an outcome, edges are contributing causes. p99 rising can be pool exhaustion **and** GC pauses **and** a slow dependency.
+- Each branch needs **evidence** (metrics, traces, logs), not guesses.
+
+## 4. What if an incident is ongoing?
+
+- Two phases: **limit the damage now** (roll back, switch off a flag, scale temporarily, block bad traffic).
+- Only then a calm **root cause analysis** and a blameless postmortem.
+
+## Summary
+
+- Define the problem: whose, current state, desired state, measure.
+- 5 Whys from symptom to root, each step backed by evidence.
+- Several causes → draw a cause tree.
+- Incidents: mitigate first, analyse later.
+
+## Follow-up questions
+
+- **When do you stop asking "why"?** When you reach something you can fix and prevent from recurring.
+- **What kinds of causes are there?** Symptom, direct cause, root cause.
+- **Trap:** "You must ask exactly 5 times." The number is a hint; sometimes 3 is enough, sometimes you need several branches.
+
+::::deep[The four problem-definition questions applied to the example]
+- **Whose?** Shoppers at 9 a.m., and the ops team getting paged.
+- **Now?** Order p99 is 3 s in the 9:00–9:30 window.
+- **Wanted?** p99 < 300 ms through the whole peak.
+- **Measured by?** The `POST /orders` latency histogram and `hikaricp_connections_pending`.
+
+With these four answers, "the API is slow" becomes a verifiable problem: after moving reporting to a replica, those two metrics tell you whether you're done.
+::::

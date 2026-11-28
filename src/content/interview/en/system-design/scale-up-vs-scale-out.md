@@ -10,25 +10,50 @@ related: [p99-latency-vs-average, overload-protection-traffic-spike]
 
 ## Short answer
 
-Scaling up (vertical) means upgrading one machine: more CPU, RAM, faster disks. Scaling out (horizontal) means adding machines and spreading load across them. Scaling up is simple and needs no code change, but has a hardware ceiling and remains a single point of failure. Scaling out is almost unlimited and improves availability, but requires stateless services, a load balancer and handling distributed data.
+**Scale up** (vertical) means upgrading one machine: more CPU, RAM, faster disks. **Scale out** (horizontal) means adding machines and splitting the load. Scale up is **simple with no code changes**, but has a hardware ceiling and remains **a single point of failure**. Scale out is nearly unlimited and improves availability, but needs **stateless services**, a load balancer and distributed data handling.
 
-## Deep dive
+## 1. How do they compare?
 
 | | Scale up | Scale out |
 |---|---|---|
-| How | Bigger machine | More machines |
-| Code change | None | Stateless, external session |
-| Limit | Hardware ceiling, non-linear price | Coordination cost, distributed data |
-| Availability | Single point of failure | Survives node loss |
+| How | A bigger machine | More machines |
+| Code changes | None | Stateless, session stored outside |
+| Limit | Finite hardware, non-linear price | Coordination cost, distributed data |
+| Availability | Single point of failure | Survives losing a node |
 | Fits | Relational DB early on | App tier, caches, NoSQL |
 
-In practice you combine them: scale the application tier out from day one (easy because it is stateless, with sessions in Redis or JWTs); scale the database up as long as possible, because one Postgres on a 64 vCPU, 512 GB machine handles a lot; then add read replicas (scale out reads), and only then shard (scale out writes), because sharding loses joins and cross-shard transactions and adds operational complexity.
+## 2. How are they combined in practice?
 
-Scalability is not performance: performance is how fast one request is; scalability is whether the system keeps that performance as load grows. A system that is fast for 1 user but slow for 1,000 has a scalability problem.
+- **App tier**: scale out from the start; stateless is easy (sessions in Redis or JWT).
+- **Database**: scale up as long as possible; one Postgres on a 64 vCPU, 512 GB RAM machine handles a lot.
 
-## Tips & follow-ups
+## 3. In what order do you scale a database?
 
-- Follow-up: "How do you make a service stateless?" Move sessions, uploads and local caches out (Redis, S3).
-- Good signal: give the database scaling order: optimise queries/indexes → scale up → read replicas → cache → partition/shard.
-- Mention the cost: scaling out needs more monitoring, deployment, load balancing and partial-failure handling.
-- **Common misconception:** scaling out is always better. For data that needs strong transactions, scaling up is often cheaper and safer for a long time.
+1. Tune **queries/indexes**.
+2. **Scale up**.
+3. **Read replicas** (scale out reads).
+4. **Cache**.
+5. **Partition/shard** (scale out writes), last, because you lose joins and cross-shard transactions and operations get harder.
+
+## 4. How does scalability differ from performance?
+
+- **Performance**: how fast one request is.
+- **Scalability**: keeping that performance as load grows.
+- Fast for 1 user but slow for 1,000 users is a **scalability** problem.
+
+## Summary
+
+- Scale up: simple, has a ceiling, single point of failure.
+- Scale out: nearly unlimited, needs statelessness and distributed complexity.
+- Scale the app out early; scale the DB up as long as you can, shard last.
+- Scalability means holding performance as load grows.
+
+## Follow-up questions
+
+- **How do you make a service stateless?** Move sessions, uploads and local caches out (Redis, S3).
+- **What does scaling out cost extra?** Monitoring, deploys, load balancing, partial-failure handling.
+- **Trap:** "Scale out is always better." For data needing strong transactions, scaling up is usually cheaper and safer for a very long time.
+
+::::deep[Why scale-up pricing is non-linear]
+A machine with double the spec usually costs more than double, and at the top of a product line prices climb steeply for specialised hardware. There's also a hard ceiling: a machine has only so many sockets and so much RAM. But before you reach it, the cost of sharding (rewriting queries, losing shared transactions, migrating data, extra operators) is usually far greater than the bill for a big machine.
+::::
