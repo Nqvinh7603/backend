@@ -10,26 +10,52 @@ related: [kafka-offset-commit-strategies, idempotent-kafka-consumer, kafka-trans
 
 ## Short answer
 
-At-most-once: a message is processed at most once and may be lost (commit first, process after). At-least-once: nothing is lost but processing may repeat (process first, commit after). Exactly-once: the end effect is as if each message was processed exactly once. In practice, default to at-least-once with idempotent consumers; that is how you get "effectively exactly-once".
+**At-most-once**: processed **at most once**, may be lost (commit first, process later). **At-least-once**: **never lost** but may be **processed repeatedly** (process first, commit later). **Exactly-once**: the final effect is **as if** each message were processed exactly once. In practice the default is **at-least-once + idempotent consumers**: that's how you get "effectively exactly-once".
 
-## Deep dive
+## 1. Where's the difference?
 
-The crux is the order of "process" and "record that it was processed" (offset commit / ack):
+The key is **the order** of "process" and "record as processed" (offset commit / ack):
 
-| Semantics | Order | Crash in between |
+| Semantics | Order | A crash in between means |
 |---|---|---|
-| At-most-once | commit → process | Committed but not processed: lost |
-| At-least-once | process → commit | Processed but not committed: reprocessed |
-| Exactly-once | process + commit atomically | Both succeed or neither |
+| At-most-once | commit → process | Committed but not processed: **lost** |
+| At-least-once | process → commit | Processed but not committed: **processed again** |
+| Exactly-once | process + commit atomically | Both succeed or neither does |
 
-Producers have the same story: send without retry (may lose), retry on timeout (may duplicate because the broker wrote it but the ACK was lost), or use an idempotent producer so the broker drops duplicates.
+## 2. Is it the same on the producer side?
 
-True exactly-once is only possible when state and offsets live in one transactional system: Kafka transactions for Kafka → Kafka flows (Kafka Streams `processing.guarantee=exactly_once_v2`), or storing offsets in the same DB transaction as your data. When the side effect is sending an email or calling an external payment API, no broker can guarantee exactly-once; you need an idempotency key on the receiving side.
+Yes:
 
-Choose by business need: metrics/logs can live with at-most-once; orders and payments need at-least-once + idempotency.
+- **Send without retries**: may be lost.
+- **Retry on timeout**: may duplicate (the broker wrote it but the ACK was lost).
+- **Idempotent producer**: the broker drops duplicates itself.
 
-## Tips & follow-ups
+## 3. When is true exactly-once possible?
 
-- Follow-up: does Kafka have exactly-once? Yes within Kafka (read-process-write), not for external side effects.
-- Senior point: say "exactly-once processing" rather than "exactly-once delivery"; delivery over a network cannot be guaranteed exactly once.
-- **Common misconception:** `enable.idempotence=true` gives end-to-end exactly-once. It only removes duplicates from a producer writing to one partition.
+When **state and offsets live in one transactional system**:
+
+- **Kafka → Kafka**: Kafka transactions (Kafka Streams `processing.guarantee=exactly_once_v2`).
+- **Kafka → DB**: store the offset in **the same DB transaction** as the data.
+
+For side effects like sending email or calling an external payment API, **no broker** guarantees exactly-once; you need **an idempotency key** at the receiver.
+
+## 4. How do you choose by business need?
+
+| Data | Semantics |
+|---|---|
+| Metrics, logs | At-most-once is acceptable |
+| Orders, payments | At-least-once + idempotent |
+
+## Summary
+
+- At-most-once: commit first, may lose.
+- At-least-once: process first, may repeat.
+- Exactly-once: only when state and offsets share a transaction.
+- Default: at-least-once + idempotent.
+- External side effects: idempotency keys.
+
+## Follow-up questions
+
+- **Does Kafka have exactly-once?** Within Kafka (read-process-write), yes; not for external side effects.
+- **Is "exactly-once delivery" the right phrase?** Say "exactly-once processing": delivery over a network can't be guaranteed exactly once.
+- **Trap:** "`enable.idempotence=true` gives end-to-end exactly-once." It only prevents duplicates from the producer into one partition.

@@ -10,18 +10,16 @@ related: [queue-vs-pubsub-push-pull, kafka-vs-rabbitmq-choosing-broker, messagin
 
 ## Trả lời ngắn
 
-Message broker là thành phần trung gian nhận message từ producer, lưu tạm hoặc lâu dài, rồi giao cho consumer. Nó giúp tách rời các service (không cần biết nhau, không cần cùng sống), hấp thụ tải đột biến, xử lý bất đồng bộ và fan-out một sự kiện cho nhiều bên. Cái giá là thêm một hệ thống phân tán phải vận hành, nhất quán cuối cùng, message trùng/lệch thứ tự và debug khó hơn.
+**Message broker** là thành phần trung gian **nhận message từ producer, lưu lại, rồi giao cho consumer**. Nó giúp **tách rời các service** (không cần biết nhau, không cần cùng sống), **hấp thụ tải đột biến**, xử lý **bất đồng bộ** và **fan-out** một sự kiện cho nhiều bên. Cái giá: thêm một hệ thống phân tán phải vận hành, nhất quán cuối cùng, message trùng/lệch thứ tự, và debug khó hơn.
 
-## Giải thích sâu
+## 1. Broker mang lại gì?
 
-### Lợi ích chính
+- **Tách rời theo thời gian**: order-service vẫn nhận đơn khi email-service đang chết; email gửi bù khi nó sống lại.
+- **Dàn tải** (load leveling): 10K đơn/giây lúc flash sale được xếp hàng, consumer xử lý đều 2K/giây thay vì sập.
+- **Fan-out**: `OrderPlaced` tới inventory, payment, analytics mà producer không cần biết có bao nhiêu bên nghe.
+- **Giảm latency phía người dùng**: trả lời ngay, việc chậm xử lý nền.
 
-- Decoupling theo thời gian: order-service vẫn nhận đơn khi email-service đang chết; email gửi bù khi nó sống lại.
-- Load leveling: 10K đơn/giây lúc flash sale được xếp hàng, consumer xử lý đều 2K/giây thay vì sập.
-- Fan-out: sự kiện `OrderPlaced` đi tới inventory, payment, analytics mà producer không cần biết có bao nhiêu bên nghe.
-- Giảm latency phía người dùng: trả lời ngay, phần việc chậm xử lý nền.
-
-### Cái giá phải trả
+## 2. Phải trả giá gì?
 
 | Chi phí | Hệ quả thực tế |
 |---|---|
@@ -32,11 +30,20 @@ Message broker là thành phần trung gian nhận message từ producer, lưu t
 | Dual write | Ghi DB và publish không atomic, cần outbox |
 | Quan sát | Cần trace xuyên async, theo dõi lag, DLQ |
 
-Nếu chỉ cần một vài job nền với lưu lượng thấp, bảng job trong DB (`SELECT ... FOR UPDATE SKIP LOCKED`) có thể đủ và nằm chung transaction với dữ liệu nghiệp vụ.
+## 3. Khi nào không cần broker?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Vài job nền, lưu lượng thấp**: bảng job trong DB (`SELECT ... FOR UPDATE SKIP LOCKED`) có thể đủ, và nằm chung transaction với dữ liệu nghiệp vụ.
+- **Caller cần kết quả ngay** để trả lời người dùng: gọi đồng bộ.
 
-- Luôn kèm ví dụ nghiệp vụ cụ thể (đặt hàng, gửi thông báo) thay vì định nghĩa suông.
-- Hỏi tiếp: khi nào không nên dùng broker? Khi caller cần kết quả ngay để trả lời người dùng, hãy gọi đồng bộ.
-- Ý Senior: nêu chi phí trước lợi ích cho thấy bạn đã vận hành nó thật.
-- **Hiểu lầm thường gặp:** thêm broker là hệ thống tự "chịu lỗi". Nó chỉ chuyển lỗi sang dạng khác (trùng, trễ, lệch).
+## Tóm tắt
+
+- Broker tách rời service theo thời gian và theo người nhận.
+- Dàn tải lúc đột biến, fan-out sự kiện.
+- Trả giá: vận hành, eventual consistency, trùng, thứ tự, dual write.
+- Lưu lượng nhỏ: bảng job trong DB.
+- Cần kết quả ngay: gọi đồng bộ.
+
+## Câu hỏi nối tiếp
+
+- **Trả lời sao cho thuyết phục?** Luôn kèm ví dụ nghiệp vụ (đặt hàng, gửi thông báo), và nêu chi phí trước lợi ích: cho thấy bạn đã vận hành thật.
+- **Bẫy:** "Thêm broker là hệ thống tự chịu lỗi." Nó chỉ chuyển lỗi sang dạng khác: trùng, trễ, lệch.

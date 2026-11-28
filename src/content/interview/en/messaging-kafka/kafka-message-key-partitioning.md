@@ -10,27 +10,36 @@ related: [kafka-topic-partition-offset, kafka-ordering-guarantees, kafka-partiti
 
 ## Short answer
 
-For a keyed record, partition = `murmur2(key) % partitionCount`, so the same key always lands in the same partition and keeps its order. For records without a key, Kafka 2.4+ uses the sticky partitioner (improved to uniform sticky in 3.3+): it fills one partition until the batch is full and then switches, producing bigger batches. You can increase partitions but never decrease them, and increasing remaps keys to different partitions, breaking per-key ordering during the transition.
+A record **with a key** goes to partition **`murmur2(key) % partition count`**: the same key always lands in the same partition and **keeps its order**. A record **without a key** uses the **sticky partitioner** (since Kafka 2.4; improved to uniform sticky in 3.3+): it fills one partition until the batch is full, then switches, giving bigger batches. The partition count **can grow but not shrink**, and **growing it remaps keys**, breaking per-key order during the transition.
 
-## Deep dive
+## 1. What does adding partitions cause?
 
-### Increasing partitions
+From 6 to 8: `hash % 6` differs from `hash % 8`, so new events for `order-42` may **go to a different partition** than old ones.
 
-Going from 6 to 8 partitions: `hash % 6` differs from `hash % 8`, so new events for `order-42` may go to a different partition than old ones. Different consumers can then process old and new events for the same order in parallel, out of order. On a compacted topic, old and new records for a key sit in two partitions, so compaction no longer keeps a true "latest".
+- Two consumers may process the old and new events of **the same order in parallel**, out of order.
+- **Compacted topics**: old and new values of one key live in two partitions, so compaction no longer keeps "the latest" properly.
 
-Safer approaches: stop producers, let consumers drain, then increase; or create a new topic with more partitions and migrate gradually (dual write or mirroring), with consumers finishing the old topic first.
+## 2. How do you grow it more safely?
 
-### Decreasing partitions
+- **Stop producers**, let consumers drain, then add partitions.
+- Or **create a new topic** with more partitions and migrate gradually (dual write or mirror), letting consumers finish the old topic first.
 
-Not supported, because it would mean merging logs and breaking offsets. To shrink, create a new topic and migrate.
+**Shrinking** isn't supported (it would mean merging logs and breaking offsets): create a new topic and migrate.
 
-### Custom partitioners
+## 3. What if one key is too hot?
 
-When one key is too hot (a merchant with 40% of traffic) you can add a suffix (`merchant-7#0..3`) to spread it across partitions, at the cost of that key's global order; only do it when the business can accept ordering at a finer grain (per order rather than per merchant).
+One merchant at 40% of traffic: add a **suffix** (`merchant-7#0..3`) to spread it over several partitions. The cost is **losing global order for that key**; only do it if the business accepts order per smaller unit (per order instead of per merchant).
 
-## Tips & follow-ups
+## Summary
 
-- Choose the key as the unit that needs ordering (orderId, accountId), not something low-cardinality (country) that skews load.
-- Follow-up: do null keys keep order? No.
-- Senior point: over-provision partitions up front so you never need to add them later.
-- **Common misconception:** adding partitions is a harmless operation. It changes the key → partition mapping.
+- With a key: `murmur2(key) % N`, same key, same partition.
+- Without a key: sticky partitioner, no ordering.
+- Adding partitions remaps keys.
+- No shrinking; create a new topic instead.
+- Hot keys: salt the key, accepting narrower ordering.
+
+## Follow-up questions
+
+- **How do you pick the key?** By the unit that needs ordering (`orderId`, `accountId`), not a low-cardinality field (`country`) that skews load.
+- **Do null keys keep order?** No. Choose generous partition counts up front to avoid growing later.
+- **Trap:** "Adding partitions is safe and changes nothing." It remaps keys to partitions.

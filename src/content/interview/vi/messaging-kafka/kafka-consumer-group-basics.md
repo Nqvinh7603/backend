@@ -10,9 +10,9 @@ related: [kafka-rebalance-protocols, kafka-consumer-liveness-max-poll, queue-vs-
 
 ## Trả lời ngắn
 
-Các consumer cùng `group.id` chia nhau partition của topic: mỗi partition chỉ được giao cho một consumer trong group tại một thời điểm, nên số consumer hoạt động tối đa bằng số partition. Group coordinator trên broker theo dõi thành viên; rebalance xảy ra khi consumer vào/ra group, consumer bị coi là chết (mất heartbeat hoặc quá `max.poll.interval.ms`), hoặc topic thay đổi số partition hay subscription pattern khớp topic mới.
+Các consumer **cùng `group.id`** chia nhau partition: **mỗi partition chỉ giao cho một consumer** trong group tại một thời điểm, nên số consumer hoạt động **tối đa bằng số partition**. **Group coordinator** trên broker theo dõi thành viên. **Rebalance** xảy ra khi consumer vào/ra group, bị coi là chết (mất heartbeat hoặc quá `max.poll.interval.ms`), hoặc topic đổi số partition, hoặc subscription pattern khớp topic mới.
 
-## Giải thích sâu
+## 1. Phân chia partition trông thế nào?
 
 ```text
 topic orders (6 partition), group billing
@@ -22,20 +22,35 @@ topic orders (6 partition), group billing
   consumer D: (rảnh, chờ thay thế)
 ```
 
-- Hai consumer cùng group không bao giờ đọc cùng một partition; đó là cách Kafka giữ thứ tự trong partition.
-- Các group khác nhau đọc độc lập, mỗi group có offset riêng.
-- Consumer thứ 7 với 6 partition sẽ ngồi không, nên thêm consumer quá số partition không tăng throughput.
+- **Hai consumer cùng group không đọc cùng partition**: đó là cách Kafka giữ thứ tự trong partition.
+- **Group khác nhau đọc độc lập**, mỗi group có offset riêng.
+- **Consumer thứ 7** với 6 partition ngồi không: thêm quá số partition không tăng throughput.
 
-### Hai service khác nhau dùng chung `group.id`
+## 2. Hai service dùng chung `group.id` thì sao?
 
-Đây là lỗi hay gặp: service email và service analytics cùng group thì mỗi message chỉ tới một trong hai, mỗi bên mất khoảng một nửa dữ liệu. Nếu chúng subscribe topic khác nhau trong cùng group, rebalance của bên này vẫn làm bên kia dừng. Quy ước: một ứng dụng logic = một `group.id` riêng.
+**Lỗi hay gặp.** Service email và service analytics cùng group thì **mỗi message chỉ tới một trong hai**: mỗi bên mất khoảng một nửa dữ liệu. Subscribe topic khác nhau trong cùng group thì rebalance của bên này vẫn làm bên kia dừng.
 
-### Rebalance tốn gì
+Quy ước: **một ứng dụng logic = một `group.id` riêng**.
 
-Với giao thức eager cũ, mọi consumer nhả hết partition, dừng xử lý, rồi nhận lại phân công: "stop-the-world" vài giây đến vài chục giây. Cooperative rebalancing và giao thức mới KIP-848 chỉ di chuyển các partition cần thiết. Rebalance cũng là lúc dễ xử lý trùng nếu offset chưa commit.
+## 3. Rebalance tốn gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Giao thức | Hành vi |
+|---|---|
+| Eager (cũ) | Mọi consumer nhả hết partition, dừng xử lý, nhận lại phân công: "stop-the-world" vài giây tới vài chục giây |
+| Cooperative / KIP-848 | Chỉ di chuyển partition cần thiết |
 
-- Hỏi tiếp: làm sao giảm rebalance khi deploy? `group.instance.id` (static membership) + `session.timeout.ms` đủ lớn, cooperative assignor.
-- Ý Senior: theo dõi số lần rebalance như một metric; rebalance liên tục là triệu chứng consumer xử lý quá chậm.
-- **Hiểu lầm thường gặp:** thêm consumer luôn tăng tốc. Bị giới hạn bởi số partition.
+Rebalance cũng là lúc **dễ xử lý trùng** nếu offset chưa commit.
+
+## Tóm tắt
+
+- Cùng group: chia partition, mỗi partition một consumer.
+- Số consumer hữu ích ≤ số partition.
+- Group khác nhau đọc độc lập.
+- Mỗi ứng dụng một `group.id`.
+- Rebalance: eager dừng cả group; cooperative/KIP-848 chỉ dời phần cần.
+
+## Câu hỏi nối tiếp
+
+- **Giảm rebalance khi deploy?** `group.instance.id` (static membership) + `session.timeout.ms` đủ lớn, cooperative assignor.
+- **Theo dõi gì?** Số lần rebalance như một metric; rebalance liên tục là triệu chứng consumer xử lý quá chậm.
+- **Bẫy:** "Thêm consumer luôn tăng tốc." Bị giới hạn bởi số partition.

@@ -10,34 +10,45 @@ related: [kafka-producer-no-message-loss-config, idempotent-kafka-consumer, mess
 
 ## Short answer
 
-Kafka transactions let a producer write to several partitions and commit consumer offsets as one atomic unit: either everything becomes visible to consumers with `isolation.level=read_committed`, or nothing does. They build on the idempotent producer, a stable `transactional.id`, a transaction coordinator and control markers in the log. Exactly-once only holds for read-process-write flows entirely inside Kafka; when the side effect is a DB write or an external API call, Kafka cannot roll it back, so the consumer must still be idempotent.
+A **Kafka transaction** lets a producer write to **several partitions** and **commit consumer offsets** as **one atomic unit**: either all of it becomes visible to consumers with `isolation.level=read_committed`, or none of it. It builds on the idempotent producer, a **stable `transactional.id`**, a transaction coordinator and control markers in the log. **Exactly-once only holds for read-process-write flows entirely inside Kafka**; Kafka can't roll back DB writes or external API calls, so **consumers still need to be idempotent**.
 
-## Deep dive
+## 1. What happens underneath?
 
-### The flow
+1. **`initTransactions()`**: the coordinator assigns a PID and bumps the epoch for the `transactional.id`, aborting the previous session's unfinished transaction.
+2. **`beginTransaction()`**, `send()` to partitions; the coordinator records participating partitions in `__transaction_state`.
+3. **`sendOffsetsToTransaction(offsets, groupMetadata)`**: the input offsets join the transaction.
+4. **`commitTransaction()`**: the coordinator writes PREPARE_COMMIT, writes COMMIT markers to each partition, then COMPLETE_COMMIT.
 
-1. `initTransactions()`: the coordinator assigns a PID and bumps the epoch for the `transactional.id`, aborting any unfinished transaction from the previous session.
-2. `beginTransaction()`, `send()` to partitions; the coordinator records the participating partitions in `__transaction_state`.
-3. `sendOffsetsToTransaction(offsets, groupMetadata)`: the input offsets join the transaction.
-4. `commitTransaction()`: the coordinator writes PREPARE_COMMIT, then COMMIT markers to each partition, and finally COMPLETE_COMMIT.
+`read_committed` consumers read only up to the **LSO** (last stable offset) and filter out records of aborted transactions.
 
-A `read_committed` consumer reads only up to the LSO (last stable offset) and filters out records from aborted transactions.
+## 2. How are zombie producers stopped?
 
-### Zombie producers
+An old instance is considered dead (GC pause, network) but **is still alive and writing**. When the new instance calls `initTransactions()` with the same `transactional.id`, **the epoch goes up**; every request with the old epoch is rejected with `ProducerFencedException`. That's **fencing**.
 
-An old instance is considered dead (GC pause, network) but is still alive and keeps writing. When the new instance calls `initTransactions()` with the same `transactional.id`, the epoch goes up; any request with the old epoch is rejected with `ProducerFencedException`. That is fencing.
+## 3. Lag grows on a transactional topic with no consumer errors?
 
-### Lag grows on a transactional topic with no consumer errors
+A producer **opened a transaction and hung**: the LSO is stuck, and `read_committed` consumers **can't read past it** even though the log keeps growing.
 
-A producer opened a transaction and hung, never committing or aborting: the LSO is stuck, so `read_committed` consumers cannot read past it even as the log grows. Check with `kafka-transactions.sh describe`/`find-hanging`, lower `transaction.timeout.ms`, and abort the hanging transaction.
+- Check with `kafka-transactions.sh describe` / `find-hanging`.
+- Lower `transaction.timeout.ms` and abort the hanging transaction.
 
-### Why idempotency is still needed
+## 4. Why is idempotency still needed?
 
-If the consumer writes to PostgreSQL and crashes before the offset commit in the Kafka transaction, it will reprocess and write to the DB again. The DB is not part of the Kafka transaction. Fix: dedupe by `eventId` in the DB, or store offsets in the same DB transaction.
+A consumer writes to PostgreSQL and crashes **before committing the offset** in the Kafka transaction: it reprocesses and **writes the DB again**. The DB isn't part of the Kafka transaction.
 
-## Tips & follow-ups
+- Dedup by `eventId` in the DB.
+- Or store the offset **in the same DB transaction**.
 
-- Kafka Streams enables it with `processing.guarantee=exactly_once_v2`; no hand-written transactions needed.
-- Cost: added latency per commit interval, and `read_committed` consumers slow down with long transactions.
-- Senior point: state the scope of "exactly-once" before promising it to the business.
-- **Common misconception:** turning on transactions makes emails/payments happen only once. External side effects are not rolled back.
+## Summary
+
+- A transaction bundles multi-partition writes + offset commits.
+- Consumers need `read_committed`.
+- `transactional.id` + epoch fence zombie producers.
+- A hanging transaction blocks the LSO.
+- Exactly-once only within Kafka; DBs/external APIs still need idempotency.
+
+## Follow-up questions
+
+- **How do you enable it in Kafka Streams?** `processing.guarantee=exactly_once_v2`, no hand-written transactions.
+- **What does it cost?** Extra latency per commit interval; `read_committed` consumers lag more with long transactions. State the scope of "exactly-once" before promising it to the business.
+- **Trap:** "With transactions, emails/payments happen exactly once." External side effects aren't rolled back.

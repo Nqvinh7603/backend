@@ -10,9 +10,9 @@ related: [kafka-rebalance-protocols, kafka-consumer-liveness-max-poll, queue-vs-
 
 ## Short answer
 
-Consumers with the same `group.id` share a topic's partitions: each partition is assigned to only one consumer in the group at a time, so the maximum number of active consumers equals the partition count. A group coordinator on a broker tracks membership; a rebalance happens when a consumer joins or leaves, when a consumer is considered dead (missed heartbeats or exceeded `max.poll.interval.ms`), or when the topic's partition count changes or a subscription pattern matches a new topic.
+Consumers **sharing a `group.id`** split the partitions: **each partition goes to one consumer** in the group at a time, so the number of active consumers is **at most the number of partitions**. A **group coordinator** on a broker tracks members. A **rebalance** happens when consumers join/leave, are considered dead (missed heartbeats or exceeded `max.poll.interval.ms`), when a topic's partition count changes, or when a subscription pattern matches a new topic.
 
-## Deep dive
+## 1. What does the assignment look like?
 
 ```text
 topic orders (6 partitions), group billing
@@ -22,20 +22,35 @@ topic orders (6 partitions), group billing
   consumer D: (idle, standby)
 ```
 
-- Two consumers in the same group never read the same partition; that is how Kafka keeps per-partition order.
-- Different groups read independently, each with its own offsets.
-- A 7th consumer on 6 partitions sits idle, so adding consumers beyond the partition count does not add throughput.
+- **Two consumers in one group never read the same partition**: that's how Kafka keeps per-partition order.
+- **Different groups read independently**, each with its own offsets.
+- **A 7th consumer** with 6 partitions sits idle: going beyond the partition count adds no throughput.
 
-### Two different services sharing a `group.id`
+## 2. What if two services share a `group.id`?
 
-A classic bug: if the email service and the analytics service share a group, each message goes to only one of them, and each loses roughly half the data. Even if they subscribe to different topics within the same group, one side's rebalance still pauses the other. Convention: one logical application = its own `group.id`.
+**A common bug.** If an email service and an analytics service share a group, **each message reaches only one of them**: each loses about half the data. Even subscribing to different topics in one group, a rebalance on one side still stalls the other.
 
-### What a rebalance costs
+Convention: **one logical application = its own `group.id`**.
 
-With the old eager protocol every consumer revokes all partitions, stops processing, and then gets new assignments: a stop-the-world pause of seconds to tens of seconds. Cooperative rebalancing and the new KIP-848 protocol move only the partitions that need to move. Rebalances are also when duplicates appear if offsets were not committed.
+## 3. What does a rebalance cost?
 
-## Tips & follow-ups
+| Protocol | Behaviour |
+|---|---|
+| Eager (old) | Every consumer drops all partitions, stops, and gets a new assignment: "stop-the-world" for seconds to tens of seconds |
+| Cooperative / KIP-848 | Only the necessary partitions move |
 
-- Follow-up: how to reduce rebalances on deploy? `group.instance.id` (static membership) + a large enough `session.timeout.ms`, cooperative assignor.
-- Senior point: track rebalance count as a metric; constant rebalancing usually means consumers process too slowly.
-- **Common misconception:** more consumers always means more speed. You are capped by the partition count.
+A rebalance is also when **duplicates happen easily** if offsets weren't committed.
+
+## Summary
+
+- Same group: partitions are split, one consumer each.
+- Useful consumers ≤ partitions.
+- Different groups read independently.
+- One `group.id` per application.
+- Rebalance: eager stops the whole group; cooperative/KIP-848 moves only what's needed.
+
+## Follow-up questions
+
+- **How do you reduce rebalances during deploys?** `group.instance.id` (static membership) + a large enough `session.timeout.ms`, and a cooperative assignor.
+- **What do you monitor?** Rebalance count as a metric; constant rebalancing is a symptom of consumers processing too slowly.
+- **Trap:** "More consumers always speed things up." The partition count is the limit.

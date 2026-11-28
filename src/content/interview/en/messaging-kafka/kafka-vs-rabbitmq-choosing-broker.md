@@ -10,32 +10,42 @@ related: [why-message-broker, queue-vs-pubsub-push-pull, kafka-topic-partition-o
 
 ## Short answer
 
-Kafka is a distributed log: messages are written durably, kept per retention, consumers manage their own offsets and can re-read. RabbitMQ is a smart message queue: the broker routes through exchanges, pushes messages to consumers and deletes them after ack. Kafka wins on throughput, replay, many independent consumers and stream processing; RabbitMQ wins on flexible routing, priorities, delays, per-message ack and low latency at moderate volume.
+**Kafka** is a **distributed log**: messages are stored durably and kept by retention, and **consumers manage their own offsets and can re-read**. **RabbitMQ** is a **smart message queue**: the broker routes via exchanges, **pushes** messages to consumers and **deletes them after ack**. Kafka wins on throughput, replay, many independent consumers and stream processing; RabbitMQ wins on flexible routing, priorities, delays, per-message acks and low latency at moderate volume.
 
-## Deep dive
+## 1. How do the models differ?
 
-| Criterion | Kafka | RabbitMQ |
+| Aspect | Kafka | RabbitMQ |
 |---|---|---|
-| Model | Log, pull, consumer keeps offset | Queue, push, broker keeps state |
+| Model | Log, pull, consumers hold offsets | Queue, push, broker holds state |
 | After reading | Still there, replayable | Deleted after ack |
 | Ordering | Per partition | Per queue (single consumer) |
-| Scale | Partitions over many brokers, millions msg/s | Quorum queues, typically tens of thousands msg/s per queue |
-| Routing | By topic/key | Direct/topic/fanout/headers exchanges |
-| Retry/DLQ | DIY (retry topics) | Built-in dead-letter exchange, TTL |
+| Scale | Partitions across brokers, millions of msg/s | Quorum queues, typically tens of thousands of msg/s per queue |
+| Routing | By topic/key | Exchanges: direct/topic/fanout/headers |
+| Retry/DLQ | Build it yourself (retry topics) | Built-in dead-letter exchanges, TTL |
 
-### Deciding, in order
+## 2. In what order do you decide?
 
-1. Semantics you need: replay, event sourcing, many teams reading the same stream? Kafka. A task queue with routing, priority, per-message ack/requeue? RabbitMQ.
-2. Durability and ordering requirements.
-3. Throughput and retention scale.
-4. Your team's ops capacity and available managed services (MSK, Confluent Cloud, Amazon MQ, SQS/SNS).
-5. Ecosystem: Kafka Connect, Streams, Debezium.
+1. **Semantics**: replay, event sourcing, several teams reading one stream → Kafka. A task queue with routing, priorities, per-message ack/requeue → RabbitMQ.
+2. **Durability and ordering**.
+3. **Scale**: throughput and retention.
+4. **Operational capacity** and available managed services (MSK, Confluent Cloud, Amazon MQ, SQS/SNS).
+5. **Ecosystem**: Kafka Connect, Streams, Debezium.
 
-For an order-processing system: Kafka fits as the event backbone (`OrderPlaced` for many services, audit, replay), while per-task commands (send an email, render a PDF) can use RabbitMQ or SQS. At low volume with one team, a DB job table with `SKIP LOCKED` may be enough.
+## 3. An order-processing example?
 
-## Tips & follow-ups
+- **Kafka** as the event backbone: `OrderPlaced` for many services, audit, replay.
+- **RabbitMQ or SQS** for one-off command tasks: sending emails, generating PDFs.
+- **Low volume, one team**: a DB job table with `SKIP LOCKED` may be enough.
 
-- Do not answer "Kafka is faster"; explain the model difference and tie it to requirements.
-- Follow-up: where do Redis Streams, Pulsar and SQS fit? Pulsar separates compute and storage; SQS needs no ops but ordering only exists in FIFO queues.
-- Senior point: mention the cost of switching brokers later (clients, semantics, monitoring) to justify the choice.
-- **Common misconception:** RabbitMQ is not durable. Quorum queues with publisher confirms are durable; the difference is the model, not reliability.
+## Summary
+
+- Kafka: durable log, pull, replay, high throughput.
+- RabbitMQ: queue, push, flexible routing, deleted after ack.
+- Decide by semantics first, then durability/ordering, scale, operations.
+- You can use both for two kinds of work.
+
+## Follow-up questions
+
+- **Where do Redis Streams, Pulsar and SQS fit?** Pulsar separates compute and storage; SQS needs no operations but orders only in FIFO queues.
+- **How do you justify the choice?** Mention the cost of switching brokers later (clients, semantics, monitoring); don't just say "Kafka is faster".
+- **Trap:** "RabbitMQ isn't durable." Quorum queues with publisher confirms are durable; the difference is the model, not reliability.

@@ -10,36 +10,49 @@ related: [why-kafka-is-fast, kafka-producer-no-message-loss-config, kafka-messag
 
 ## Short answer
 
-`send()` is asynchronous: it serialises, picks a partition, appends the record to a per-partition buffer (the RecordAccumulator) and returns a `Future` immediately; a background sender thread groups batches and sends them to leaders. A batch goes out when it reaches `batch.size` or has waited `linger.ms`. A producer needs at least three settings: `bootstrap.servers`, `key.serializer`, `value.serializer`. `send()` can block for up to `max.block.ms` (60 seconds by default) while waiting for metadata or buffer space.
+`send()` is **asynchronous**: it serializes, picks a partition, puts the record into a **per-partition buffer** (the RecordAccumulator) and **returns a `Future` immediately**; a **background sender thread** batches and ships to the leader. A batch is sent when it **fills `batch.size`** or **waits past `linger.ms`**. A producer needs at minimum `bootstrap.servers`, `key.serializer` and `value.serializer`. `send()` **can block** for up to `max.block.ms` (60 seconds by default) while waiting for metadata or a full buffer.
 
-## Deep dive
+## 1. How do you call `send()` properly?
 
 ```java
 producer.send(new ProducerRecord<>("orders", orderId, json), (meta, ex) -> {
-    if (ex != null) log.error("send failed {}", orderId, ex); // handle real failures
+    if (ex != null) log.error("send failed {}", orderId, ex);   // handle real failures
 });
-// producer.send(...).get() makes it synchronous and kills throughput
+// producer.send(...).get() makes it synchronous and throughput drops sharply
 ```
 
-### `linger.ms` and `batch.size`
+The callback runs on **the sender thread**: don't do heavy work in it.
 
-- `batch.size` (default 16 KB) is the upper bound of one batch per partition, not a threshold to wait for.
-- `linger.ms` (default 5 ms since Kafka 4.0, 0 before) is how long to wait for more records. Under high load batches fill before linger expires; under low load linger decides latency.
-- Raising `linger.ms` to 10–50 ms and `batch.size` to 64–256 KB, plus `compression.type=lz4` or `zstd`, often multiplies throughput.
+## 2. How do `linger.ms` and `batch.size` affect things?
 
-Compress on the producer and leave the topic at `compression.type=producer`. If the topic sets a different codec, the broker must decompress and recompress every batch: CPU cost and no zero-copy.
+- **`batch.size`** (16 KB by default): an upper bound per partition batch, **not a threshold it waits to reach**.
+- **`linger.ms`** (5 ms by default since Kafka 4.0, previously 0): how long to wait for more records. At high traffic batches fill first; at low traffic linger decides latency.
+- Raising `linger.ms` to 10–50 ms and `batch.size` to 64–256 KB, plus **`compression.type=lz4` or `zstd`**, often multiplies throughput.
 
-### `send()` hangs for 60 seconds when the cluster is down
+Compress at **the producer** and leave the topic at `compression.type=producer`. If the topic sets a different codec, the broker must **decompress and recompress** every batch: CPU cost and no zero-copy.
 
-An HTTP thread calling `send()` blocks when metadata is unavailable or `buffer.memory` (32 MB) is full. Redesign: lower `max.block.ms` (e.g. 1–2 s), set a sensible `delivery.timeout.ms`, do not call Kafka directly on a critical request path but write to a DB outbox, and add a circuit breaker.
+## 3. What if a cluster problem makes `send()` hang for 60 seconds?
 
-### Large messages (e.g. a 50 MB file)
+HTTP threads block when metadata can't be fetched or `buffer.memory` (32 MB) is full.
 
-Kafka defaults to roughly 1 MB (`max.request.size`, `message.max.bytes`). Do not raise limits to tens of MB; use claim-check: upload the file to S3 and send an event with its location and checksum.
+- Lower **`max.block.ms`** (e.g. 1–2 s) and set a sensible `delivery.timeout.ms`.
+- **Don't call Kafka directly** on critical request paths: write to an **outbox** in the DB.
+- Add a **circuit breaker**.
 
-## Tips & follow-ups
+## 4. Can you send a 50 MB file through Kafka?
 
-- Callbacks run on the sender thread; do not do heavy work in them.
-- Follow-up: is the producer thread-safe? Yes; use one instance for the whole application.
-- Senior point: watch `record-queue-time-avg`, `batch-size-avg`, `buffer-available-bytes`.
-- **Common misconception:** when `send()` returns, the message is on the broker. It is only in an in-memory buffer.
+The default limit is about **1 MB** (`max.request.size`, `message.max.bytes`). Don't raise it to tens of MB; use a **claim check**: upload the file to S3 and send an event with its path and checksum.
+
+## Summary
+
+- `send()` is async: into a buffer, shipped by the sender thread.
+- Batches go when `batch.size` fills or `linger.ms` expires.
+- Linger + large batches + compression = high throughput.
+- `send()` can still block: lower `max.block.ms`, use an outbox.
+- Large payloads: claim check.
+
+## Follow-up questions
+
+- **Is the producer thread-safe?** Yes; use one instance for the whole application.
+- **Which metrics matter?** `record-queue-time-avg`, `batch-size-avg`, `buffer-available-bytes`.
+- **Trap:** "When `send()` returns, the message is on the broker." It's only in an in-memory buffer.
