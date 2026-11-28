@@ -29,7 +29,7 @@ The interviewer wants **an ordered approach** and **concrete results**, not "I r
 ## 3. How do you ask questions effectively?
 
 - Search on your own for 15–30 minutes first; ask with **what you tried** and **your hypothesis**.
-- Batch non-urgent questions into one session with a senior instead of scattering them all day.
+- Batch non-urgent questions into one session with a senior.
 - Write the answers into shared docs so the next person needn't ask again.
 
 ## 4. A model answer

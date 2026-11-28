@@ -29,7 +29,7 @@ Người phỏng vấn muốn nghe **một cách làm có thứ tự** và **k�
 ## 3. Hỏi thế nào cho hiệu quả?
 
 - Tự tìm 15–30 phút trước; hỏi kèm **cái đã thử** và **giả thuyết** của mình.
-- Gom câu hỏi không gấp vào một buổi với senior thay vì hỏi rải rác cả ngày.
+- Gom câu hỏi không gấp vào một buổi với senior.
 - Ghi câu trả lời vào tài liệu chung: người sau đỡ hỏi lại.
 
 ## 4. Câu trả lời mẫu
