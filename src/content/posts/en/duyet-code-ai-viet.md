@@ -15,17 +15,17 @@ coverIcon: "lucide:scan-eye"
 :::summary
 ```mermaid
 flowchart LR
-  P["AI-written PR"] --> G["Machine gates: compile, test, ArchUnit, scans"]
-  G --> R["Risk triage"]
-  R -- "low" --> L["Skim review"]
-  R -- "high: money, permissions, migrations" --> H["Line-by-line human review"]
+  P["AI-written PR"] --> G["Machine gate: compile, test, ArchUnit, scans"]
+  G --> R["Classify risk"]
+  R -- "low" --> L["Skim"]
+  R -- "high: money, access, migrations" --> H["A human reads every line"]
 ```
 
-- AI makes writing code cheap, not checking it; the reviewer still owns whatever gets merged.
-- Let machines catch what they can: compiling, tests, architecture rules, mutation testing, dependency and secret scans.
-- Review by risk, not by line count: money, permissions, data, migrations and concurrency get read line by line.
-- AI-written tests tend to re-check what the AI believed; mutation testing tells you whether they catch bugs.
-- If a PR is too big, ask for a split: mechanical renames, characterization tests of current behaviour, the logic change.
+- AI makes writing code cheap, not checking it; the reviewer still owns what gets merged.
+- Let machines catch what they can: compile, tests, architecture rules, mutation tests, dependency and secret scans.
+- Review by risk, not by line count: money, access, data, migrations and concurrency get read line by line.
+- AI-written tests often re-check what the AI believed; **mutation testing** tells you whether tests catch bugs.
+- Ask for a big PR to be split: mechanical renames, characterization tests of old behaviour, logic changes.
 
 **Read on if:** your team already lets agents open PRs, or you catch yourself approving a 1,000-line PR in 10 minutes.
 :::
@@ -51,171 +51,96 @@ flowchart LR
 - Are green tests enough? → No; mutation testing measures whether tests catch bugs.
 ::::
 
-## 1. The real problem
+## 1. The problem
 
-An agent opens a 1,400-line PR, "refactor the refund service, no behaviour change", with 212 green tests. The reviewer approves after 9 minutes. The next week, 37 orders are refunded yet still "paid": while splitting a method, `@Transactional` moved to a method called internally.
+An agent opens a 1,400-line PR, "refactor the refund service, no behaviour change", 212 tests green, approved after 9 minutes. The next week **37 orders** are refunded but still "paid": when a method was extracted, `@Transactional` moved onto an internally called method.
 
-## 2. Why it's hard to review
+## 2. Key idea
 
-**Key idea:** AI-written code fails in ways that look right: clean syntax, good names, green tests; the bugs are in invariants, permissions and failure behaviour, which the diff doesn't show.
+AI-written code fails in ways that **look right**: clean syntax, nice names, green tests. The bugs sit in invariants, access checks and failure behaviour, which a diff does not show. So split the work: machines take the repetitive part, people take the part that can't be undone.
 
-```mermaid
-flowchart TB
-  D["1,400-line diff"] --> M["Machines can catch"]
-  D --> N["Only humans can catch"]
-  M --> M1["Non-existent methods, architecture violations, vulnerable dependencies"]
-  N --> N1["Broken invariants, missing permission checks, incompatible migrations"]
-```
-
-| Common AI mistake | Example | Can a machine catch it |
+| Common AI mistake | Example | Who catches it |
 | --- | --- | --- |
-| Invented APIs or libraries | calling a method that doesn't exist; adding a package named like a real one | the compiler catches the method; an unknown package needs dependency review |
-| Tests that re-check the implementation | assert exactly what the mock returns | mutation testing catches it |
-| Behaviour change inside a "refactor" | a lost transaction, a different validation order | characterization tests written beforehand; humans |
-| Missing permission check | load an order by id without checking the owner | partly; mostly humans |
-| Architecture drift | a controller calling a repository directly | ArchUnit |
-| Dangerous migration | renaming a column in one step during a rolling deploy | migration linting partly; humans |
-| Swallowed errors | `catch (Exception e) {}` | linters |
+| Invented API or library | a method that doesn't exist; a package named like a real one | compiler; dependency review |
+| Tests that re-check the implementation | assert exactly what the mock returns | mutation testing |
+| Behaviour change inside a "refactor" | lost transaction, reordered validation | characterization tests; people |
+| Missing access check | load an order by id without checking the owner | mostly people |
+| Architecture drift | controller calls a repository directly | ArchUnit |
+| Dangerous migration | rename a column in one step during a rolling deploy | migration lint; people |
 
-Go, TypeScript and Python split the same way between what machines check and what humans check.
+### 2.1 Where do you read carefully?
 
-## 3. Mental model
-
-**Key idea:** triage a PR by risk before reading it; machines own the repetitive part, humans own what can't be undone.
-
-High-risk areas: money, permissions and authentication, personal data, migrations, concurrency, public APIs, security configuration. The reviewer owns business invariants, permission boundaries, the rollback path, and behaviour on many instances.
+**High-risk areas:** money, auth and access, personal data, migrations, concurrency, public APIs.
 
 | Review style | Use when | Don't use when |
 | --- | --- | --- |
-| Skim, relying on machine gates | tests, docs, local refactors with characterization tests | the PR touches a high-risk area |
-| Line by line | files in high-risk areas | all 1,400 lines: tiring and things get missed |
-| Ask for a split | mechanical renames mixed with logic changes | generated changes (renames done by the IDE) |
-| Mutation testing on the diff | important logic with AI-written tests | the whole repo on every PR (slow) |
-| AI first-pass review | summarising the diff, finding common bugs | replacing a human sign-off on high-risk areas |
+| Skim, rely on the machine gate | tests, docs, local refactors with characterization tests | the PR touches a high-risk area |
+| Read every line | files in a high-risk area | all 1,400 lines: you tire and miss things |
+| Ask to split the PR | mechanical renames mixed with logic | renames generated by the IDE |
+| AI first pass | summarising the diff, common bugs | replacing a human sign-off on high-risk code |
 
-Small PRs get reviewed more carefully; the numbers and process are in [Effective code review](/en/posts/code-review-hieu-qua).
+A **characterization test** records current behaviour and is merged on its own before the refactor. It is the evidence for "no behaviour change".
 
-## 4. In Java
+## 3. In Java
 
-**Key idea:** turn conventions into tests that run in CI, so an agent can read the failure and fix it, and humans don't repeat them in every review.
+Turn conventions into tests that run in CI: the agent can read the failure and fix it, and nobody repeats the rule in every PR.
 
 ```java
 @AnalyzeClasses(packages = "com.shop")
 class ArchitectureTest {
-
     @ArchTest
     static final ArchRule web_does_not_use_repositories =
-            noClasses().that().resideInAPackage("..web..")
-                    .should().dependOnClassesThat().resideInAPackage("..repository..");
+        noClasses().that().resideInAPackage("..web..")
+            .should().dependOnClassesThat().resideInAPackage("..repository..");
 
-    @ArchTest // keep @Transactional off internal methods, where the proxy is easily bypassed
+    @ArchTest // blocks the most common self-invocation shape
     static final ArchRule transactional_only_on_public_service_methods =
-            methods().that().areAnnotatedWith(Transactional.class)
-                    .should().bePublic()
-                    .andShould().beDeclaredInClassesThat().resideInAPackage("..service..");
-
-    @ArchTest
-    static final ArchRule no_field_injection =
-            noFields().should().beAnnotatedWith(Autowired.class);
+        methods().that().areAnnotatedWith(Transactional.class)
+            .should().bePublic()
+            .andShould().beDeclaredInClassesThat().resideInAPackage("..service..");
 }
+// mvn verify -> a violation fails the build, naming the class and method
 ```
 
-The second rule doesn't prove every self-invocation bug away, but it blocks the most common form. Other languages: dependency-cruiser or eslint-plugin-boundaries for TypeScript, import-linter for Python, `go vet` plus custom linters for Go. The architecture these rules protect is in [Layered, hexagonal and clean architecture](/en/posts/kien-truc-layered-hexagonal-clean).
+Other languages: dependency-cruiser for TypeScript, import-linter for Python, `go vet` plus custom linters for Go.
 
-::::deep[Machine gates in CI for AI-written PRs]
-
+::::deep[The CI machine gate and mutation testing]
 | Gate | Catches | Example tools |
 | --- | --- | --- |
-| Compile, tests | invented methods, behaviour already covered by tests | `mvn verify` |
-| Architecture rules | layer violations, field injection, misplaced `@Transactional` | ArchUnit |
-| Linters, static analysis | swallowed errors, complexity, nulls | Sonar, Error Prone, SpotBugs |
-| Mutation testing on the diff | tests that catch nothing | PIT (`pitest-maven`), scoped to the changed packages |
-| Dependency scanning | vulnerable libraries, unknown packages | Dependabot, OWASP Dependency-Check, dependency review |
-| Secret scanning | keys and passwords in code | gitleaks |
-| Migration linting | long table locks, incompatible changes | squawk (PostgreSQL) |
+| Compile, tests | invented methods, behaviour already under test | `mvn verify` |
+| Architecture rules | layer drift, misplaced `@Transactional` | ArchUnit |
+| Static analysis | swallowed errors, nulls | Error Prone, SpotBugs, Sonar |
+| Mutation tests on the diff | tests that don't catch bugs | PIT, limited to changed packages |
+| Dependency and secret scans | vulnerable libraries, keys in code | Dependabot, gitleaks |
+| Migration lint | long table locks, incompatible changes | squawk (PostgreSQL) |
 
-Mutation testing makes small changes to the code (turning `>` into `>=`, removing a call) and reruns the tests: if they stay green, they don't check that. For AI-written tests, the surviving-mutant rate is a more honest number than line coverage.
-
-```xml
-<plugin>
-  <groupId>org.pitest</groupId>
-  <artifactId>pitest-maven</artifactId>
-  <version>${pitest.version}</version>
-  <dependencies>
-    <dependency>
-      <groupId>org.pitest</groupId>
-      <artifactId>pitest-junit5-plugin</artifactId>
-      <version>${pitest-junit5.version}</version>
-    </dependency>
-  </dependencies>
-  <configuration>
-    <targetClasses><param>com.shop.refund.*</param></targetClasses>
-    <mutationThreshold>70</mutationThreshold>
-  </configuration>
-</plugin>
-```
-
-Run `mvn test-compile org.pitest:pitest-maven:mutationCoverage` for the important packages; take the latest versions of both plugins from Maven Central.
+**Mutation testing** makes small edits to the code (turn `>` into `>=`, drop a call) and reruns the tests. If they stay green, they don't check that behaviour. For AI-written tests, the surviving-mutant rate is more honest than line coverage.
 ::::
 
-::::deep[A PR description for AI-written changes]
+## 4. Working with AI
 
-Ask the agent (or whoever opens the PR) to fill in this template; a missing section is a sign the PR isn't ready.
+**Hand to AI:** summarising the diff by risk area, listing changes that might alter behaviour, writing characterization tests before a refactor.
 
-```text
-Source: which agent/tool, for which issue
-Behaviour change: yes / no. If "no": which characterization tests prove it?
-Risk areas touched: money, permissions, personal data, migrations, concurrency, public API
-Migration: compatible with the running version? How do we roll back?
-How it was checked: commands run, results
-What a human must read closely: files and lines
-```
+**Check in AI-written code:**
 
-- Before a large refactor, write **characterization tests** that record current behaviour, merge them separately, and only then let the agent refactor. Those tests are the evidence for "no behaviour change".
-- Do bulk renames with the IDE's refactoring, not with AI: the IDE doesn't make things up.
-- How to write comments and resolve disagreements between reviewer and author is in [Code review: disagreements and sample reviews](/en/posts/code-review-bat-dong-va-review-mau).
-::::
-
-::::deep[A codebase that people and agents can review]
-
-- Agents repeat the conventions they see. Conventions written in the file agents read (`AGENTS.md`, `CLAUDE.md`) and enforced by machines make AI code right the first time; conventions that live only in the reviewer's head come back in every PR. See [Readable code for people and AI](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
-- The concurrency bugs AI tends to write, with their own checklist, are in [Race conditions, volatile and deadlocks](/en/posts/race-condition-volatile-deadlock).
-- AI-written LLM integrations have a checklist on retries and timeouts in [part 1](/en/posts/goi-llm-tu-backend); LLM tools have a permission checklist in [part 3](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm).
-::::
-
-## 5. Working with AI
-
-**Key idea:** use AI for the first review pass and for characterization tests; keep the decision on high-risk areas with a human.
-
-**Hand to the AI:** summarising the diff by risk area, listing behaviour changes, writing characterization tests before a refactor.
-
-**Check yourself in AI-written code:**
-
-- [ ] Machine gates are green: compile, tests, ArchUnit, linters, dependency and secret scans.
-- [ ] A "no behaviour change" PR has characterization tests written and merged before the refactor.
-- [ ] Mutation testing on the changed code leaves no important mutants alive.
-- [ ] Every data access checks permissions by the caller, not by an id the client sent.
-- [ ] Transactions, locks and idempotency survive methods being split or merged.
+- [ ] The machine gate is green: compile, tests, ArchUnit, dependency and secret scans.
+- [ ] A "no behaviour change" PR has characterization tests merged first.
+- [ ] Every data access checks permission against the caller, not an id the client sent.
+- [ ] Transactions, locks and idempotency survive extracting or merging methods.
 - [ ] Migrations are compatible with the running version and have a rollback path.
-- [ ] No new dependency whose name, origin and licence nobody checked.
-
-**Sample prompt:**
 
 ```text
-This is the diff of a PR described as "refactor, no behaviour change".
+Here is the diff of a PR described as "refactor, no behaviour change".
 1. List every change that could alter behaviour: transactions, validation order, error handling, defaults, queries.
-2. For each item, write a test that would fail if the behaviour changed.
-3. Mark which files touch money, permissions, personal data, migrations or concurrency.
-Don't change the code. Don't conclude "safe" until there's a test for each item in 2.
+2. For each item, write a test that would fail if behaviour changed.
+Do not change code. Do not conclude "safe" without a test for step 2.
 ```
 
-## 6. Exercises for the AI era
-
-**Key idea:** train judgment: find the behaviour change in a "refactor", choose how to handle a huge PR, read an incident caused by a migration.
+## 5. Exercises
 
 ### Exercise 1: Review a "no behaviour change" refactor
 
-The old version had `@Transactional` on `public void refund(long orderId)`. The AI split it as below, described as "just extracted a method for readability, no behaviour change". Find the bug, name a test that proves it, then fix it.
+The old version had `@Transactional` on `public void refund(long orderId)`. The AI extracted a method as below and wrote "just split for readability". Find the bug, name a test that proves it, fix it.
 
 ```java
 public void refund(long orderId) {
@@ -233,42 +158,29 @@ void applyRefund(Order order) {
 ```
 
 ::::deep[Solution to Exercise 1]
-- `refund` calls `applyRefund` through `this`, not through Spring's proxy, so `@Transactional` has no effect (self-invocation). `refund` no longer has a transaction either. A failure in `save` after `reverse` leaves the money refunded while the order is still "paid".
-- Test: an integration test where `orders.save` throws (a constraint violation, say) and asserts the earlier changes were rolled back; or assert `TransactionSynchronizationManager.isActualTransactionActive()` inside `applyRefund`.
-- Fix: put `@Transactional` back on the public `refund`. The ArchUnit rule in section 4 fails immediately on the non-public method.
-- Senior note: calling the payment gateway inside a database transaction is a separate risk (holding a connection while waiting on the network); refunds need an idempotency key so a retry doesn't refund twice ([Idempotency](/en/posts/idempotency-trong-he-thong-phan-tan)).
+- `refund` calls `applyRefund` through `this`, not through Spring's proxy, so `@Transactional` does nothing (**self-invocation**). A failure in `save` after `reverse` leaves the money refunded while the order still says "paid".
+- Test: an integration test where `orders.save` throws, asserting earlier changes roll back; or assert `TransactionSynchronizationManager.isActualTransactionActive()` inside `applyRefund`.
+- Fix: put `@Transactional` back on the public `refund`. The ArchUnit rule in section 3 flags it immediately.
+- Also: calling the payment gateway inside a DB transaction holds a connection while waiting on the network; refunds need an idempotency key so a retry doesn't refund twice.
 ::::
 
-### Exercise 2: Pick one of three ways to handle a 1,400-line PR
+### Exercise 2: Read an incident after a deploy
 
-Three options: **(a)** approve because 212 tests are green. **(b)** Have another AI review it and approve if it says fine. **(c)** Ask for three PRs (IDE renames, characterization tests of the old behaviour, the logic change) and read the money-related files closely. Pick one and rule out the others with reasons.
+A rolling deploy starts. For the first 4 minutes 50% of requests fail with 500 and `column "phone" does not exist`, only on old-version pods. The PR's migration: `ALTER TABLE customer RENAME COLUMN phone TO phone_number;`. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
 
 ::::deep[Solution to Exercise 2]
-Pick **(c)**. Rule out (a): green tests only say the existing tests don't fail; tests written by the same agent can re-check the very bug. Rule out (b): an AI review is useful as a first pass but tends to miss the same kinds of bugs as the AI that wrote the code, and it isn't accountable for money.
-
-With (c), the rename PR barely needs reading, the characterization-test PR is merged first as the baseline, and the logic PR is small enough to read the refund part line by line.
+- **Diagnosis:** the migration isn't backward compatible. It runs when the first new pod starts, while old pods still read `phone`.
+- **15 minutes:** rolling back the app doesn't help because the column is already renamed. Let the deploy finish, or add `phone` back with a compensating migration if you must return to the old version.
+- **Root fix:** **expand and contract** across several deploys: add the new column, write both, backfill, switch reads, and only then drop the old column. Add a migration lint that blocks `RENAME COLUMN` and `DROP COLUMN` without an approval label.
 ::::
 
-### Exercise 3: Read an incident after a deploy
+## Summary
 
-After merging an agent-written PR, a rolling deploy starts. For the first 4 minutes, 50% of requests fail with 500 and the log `column "phone" does not exist`, only on old-version pods. The PR's migration: `ALTER TABLE customer RENAME COLUMN phone TO phone_number;`. Diagnose it, say what you do in 15 minutes, and how you fix the root cause.
-
-::::deep[Solution to Exercise 3]
-- Diagnosis: the migration isn't backward compatible. It runs when the first new pod starts, while old-version pods still read the `phone` column, so errors last until every old pod is replaced.
-- 15 minutes: rolling back the application doesn't help because the column is already renamed. The quick options: let the deploy finish (new pods read the right column), or add the `phone` column back temporarily with a compensating migration if you must return to the old version.
-- Root fix: expand and contract across several deploys: add the new column, write both, backfill, switch reads, and only then drop the old column ([Deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary)). Add migration linting that blocks `RENAME COLUMN` and `DROP COLUMN` without an approval label.
-::::
-
-## Remember
-
-- [ ] Explain why AI-written code is harder to review than human code of the same length.
-- [ ] Set up machine gates in CI: tests, ArchUnit, mutation testing, dependency, secret and migration scans.
-- [ ] Triage a PR by risk and know which parts must be read line by line.
-- [ ] Require characterization tests before any "no behaviour change" refactor.
-- [ ] Spot self-invocation losing `@Transactional` and migrations that aren't backward compatible.
-- [ ] Use AI for the first review pass with the checklist in section 5, keeping the final decision human.
-
-References (checked November 2026): [ArchUnit User Guide](https://www.archunit.org/userguide/html/000_Index.html), [PIT Maven quickstart](https://pitest.org/quickstart/maven/), [Spring transaction proxies and self-invocation](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html).
+- AI makes writing cheap, not checking.
+- Machines catch the repetitive part; people read money, access, migrations and concurrency line by line.
+- Characterization tests are merged before any "no behaviour change" refactor.
+- Mutation testing shows whether AI-written tests catch bugs.
+- Self-invocation drops `@Transactional`; migrations must work with the running version.
 
 ## Useful phrases for interviews
 

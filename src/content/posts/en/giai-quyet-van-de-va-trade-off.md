@@ -11,17 +11,22 @@ tags: [problem-solving, root-cause-analysis, critical-thinking, five-whys, causa
 
 > **Problem solving and trade-offs** series: **1. Problem solving** · [2. Analysing trade-offs](/en/posts/phan-tich-trade-off-nhu-senior)
 
-A junior gets a ticket and makes it work; a senior gets a *situation* ("customers say the system is slow", "our cloud bill doubled") and works out the real problem and whose it is. System design interviews grade this first; choosing between solutions is in [Analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
-
 :::summary
-- A problem = the gap between the reality **a stakeholder perceives** and the reality they **expect**.
-- Three ways to close it: change reality (usually the most expensive), change perception, adjust the expectation.
-- The cheapest fix usually spreads demand or changes perception rather than adding capacity.
-- A problem statement: one sentence with a stakeholder and a number, never opening with a technology.
-- 5 Whys stops at something fixable at the system level, not at "human error".
-- Reviewing a distributed design: order, duplication, relationship, direction, consistency.
+```mermaid
+flowchart LR
+  P["Perceived reality"] -- "gap = the problem" --> E["Expected reality"]
+  S1["Change reality"] -.-> P
+  S2["Change perception"] -.-> P
+  S3["Adjust expectations"] -.-> E
+```
 
-**Picture it:** like a doctor: take the history and diagnose first, prescribe second; treat only the symptom and the illness stays.
+- A problem is the gap between the reality **a stakeholder perceives** and the reality they **expect**.
+- Three ways to close it: change reality (usually the most expensive), change perception, adjust expectations.
+- **Problem statement**: one sentence with a stakeholder and a number, never opening with a technology name.
+- **5 Whys** stops at something fixable at the system level, not at "human error".
+- Review distributed systems with five questions: order, duplication, relationship, direction, consistency.
+
+**Read on if:** the first sentence in your team's design meetings is usually the name of a technology.
 :::
 
 ::::sheet
@@ -86,339 +91,120 @@ Review a design with queues or several services using five questions:
 - Tuning backend queries when the real time is spent in the frontend.
 ::::
 
-## 1. What a problem is
+## 1. The problem
 
-**Key idea:** a problem is the gap between what a specific person perceives and what they expect, so there are three ways to close it, not one.
+Your manager says "the revenue report is too slow, see if Elasticsearch helps". Measured: the monthly report takes **45 seconds**, and accounting accepts data up to 1 hour old. A summary table refreshed hourly brings it under 5 seconds with no new system.
 
-A problem always belongs to *someone*, and perception isn't objective reality: users call the app "slow" because a blank spinner turns for three seconds, while the API takes 800 ms.
+## 2. Key idea
 
-| Way to close the gap | Examples |
-| --- | --- |
-| 1. Move reality towards the expectation (usually the most expensive) | Faster, cheaper, more stable |
-| 2. Change perception | Progress bars, partial results, cached data labelled "updated 2 minutes ago" |
-| 3. Adjust the expectation | Negotiate the SLA, run the two-million-row export in the background |
+A junior takes a ticket and makes it work. A senior takes a *situation* ("customers say it's slow", "the cloud bill doubled") and works out what the real problem is and whose it is. A problem always *belongs to someone*, and perception is not objective reality: an empty spinner turning for 3 seconds feels "slow" even when the API takes 800 ms.
 
-```mermaid
-flowchart LR
-  P[Perceived reality] -- gap = problem --> E[Expected reality]
-  S1[1 · Change reality] -.-> P
-  S2[2 · Change perception] -.-> P
-  S3[3 · Adjust expectation] -.-> E
-```
+The elevator example: a building with two elevators, overloaded every morning. A **causal diagram** breaks "staff are annoyed" into *waiting long* AND *nothing to do while waiting*; the leaves are solutions whose costs you compare.
 
-Options 2 and 3 aren't about fooling users: many gaps are about information, not performance.
-
-::::deep[The three words in the definition, and more examples]
-| Key word | Meaning | Example |
-| --- | --- | --- |
-| **Stakeholder** | A problem always belongs to *someone* | The on-call team sees "alerts all night"; the CFO sees "the AWS invoice" |
-| **Perceives** | Not objective reality | A blank spinner for three seconds while the API takes 800 ms |
-| **Expect** | May or may not be reasonable | "Real time" sometimes means "by 9 a.m." |
-
-- Changing perception: a "we're working on it" email.
-- Adjusting the expectation: pin down how many seconds "real time" means, explain why exporting two million rows has to run in the background.
-- "The report must be real time" sometimes means "ready by 9 a.m. every day".
-::::
-
-## 2. Case study: the elevators at rush hour
-
-**Key idea:** a building with two elevators is overloaded every morning and many people clock in late; the cheapest fix isn't another elevator.
-
-### 2.1 Whose problem this is
-
-Stakeholders: employees (ride the elevators), building management (receive the complaints), the owner (pays for new elevators), the tenant companies (set the clock-in time).
-
-:::pitfall[The people who pay and the people who use expect different things]{level=mid}
-B2B: the client (a director, procurement) wants reports; users want fast flows. Ask: whose problem, who measures success, who pays, who lives with the consequences?
-:::
-
-::::deep[Buyers versus users]
-- A well-known cartoon: the parents (the buyers) see a cot mobile's beautiful animals from the side, while the baby (the user) lying underneath sees only... their bottoms.
-- Five extra mandatory fields for nicer reports can make users hate the product.
-- If you can't answer the four questions above, the problem isn't defined yet.
-::::
-
-### 2.2 A causal diagram
-
-A **causal diagram** breaks a symptom down into causes joined by AND/OR; its leaves are solutions whose costs you can compare.
-
-```mermaid
-flowchart TD
-  F[Employees are frustrated] --> W[They wait too long]
-  F --> N[Nothing to do while waiting]
-  W --> T[Elevators serve slowly]
-  W --> M[Too many people at once]
-  T --> T1[Elevators are slow]
-  T --> T2[Too few elevators]
-  T1 --> S1[Upgrade elevators]
-  T2 --> S2[Add elevators]
-  M --> S3[Widen the clock-in window]
-  N --> S4[Mirrors, TV news in the lobby]
-```
-
-| Direction | Acts on | Cost, time | In software |
+| Direction | Elevator example | Cost | In software |
 | --- | --- | --- | --- |
-| Upgrade or add elevators | Capacity | Very high, months to years | Scale out, bigger machines |
-| Widen clock-in to 8:00–9:30 | Demand | Close to zero, a week | Rate limits, queues, staggered batches, TTL jitter |
-| Mirrors, TV in the lobby | Perception | Low, a day | Skeleton UIs, `202 Accepted` with a job status, optimistic UI |
+| Capacity | add an elevator | very high, months to years | scale out, bigger machines |
+| Demand | stagger check-in from 8:00–9:30 | nearly zero | rate limits, queues to smooth load, staggered batches |
+| Perception | mirrors, a TV in the lobby | low | skeleton UI, `202 Accepted` with job status |
 
-The usual order: spread demand first, change perception for the rest, add capacity once you've measured and the other two aren't enough.
+The usual order: smooth demand first, change perception for the rest, add capacity only once you've measured and the other two aren't enough.
 
-::::deep[Reading the diagram and choosing a direction for high load]
-Read it as: "frustrated" = *waiting too long* **AND** *nothing to do*; "waiting too long" = *slow service* **AND** *too many people*; "slow service" = *slow elevators* **OR** *too few of them*.
+### 2.1 Which tool when?
 
-:::tradeoff[Add capacity, reduce demand or change perception]{level=senior}
-| Direction | Gain | Cost |
+| Tool | Use when | Don't use when |
 | --- | --- | --- |
-| **Add capacity** | Works immediately | Costs money continuously, only moves the limit |
-| **Spread demand** | Cheap, a great fit for spiky load | Higher latency, some requests limited |
-| **Change perception** | Nearly free | Useless if users need the result now |
+| Problem statement | any request that starts with a technology name | an incident is burning: roll back first, ask later |
+| Causal diagram | a symptom has several AND/OR causes | a one-line bug that's already clear |
+| 5 Whys | finding the root after an incident | stopping at "dev A forgot to check" |
+| 80/20 (Pareto) | many branches; pick the 20% causing 80% of the wait | branches are roughly equal |
+| Seven-So-What ("so what?") | uncovering bad side effects of a solution | before the problem is defined |
 
-:::
+Three common traps: **jumping to a solution** ("use Kafka"), **solving the wrong problem** (tuning a query from 400 to 120 ms while users wait on 6 MB of JavaScript), **not widening the problem** (a Java-only team turns everything into "another Java service").
 
-- Adding elevators is sometimes impossible; upgrading takes months.
-- Load levelling: using a queue to spread load. Perception also includes progress indicators.
-- TTL jitter: a random extra delay so keys don't expire together.
-- Capacity means pods, replicas, bigger machines. Demand covers rate limits, queues, staggered batches, caching, TTL jitter. Perception covers progress, `202 Accepted` + polling, old data with a timestamp.
-- Questions to ask: is the load high all day or for a few minutes? Do users need the result now, or just to know it's being handled?
-::::
+## 3. In practice
 
-## 3. A problem-solving process
+Write the problem statement before discussing technology, using the checklist: goal, scope, constraints, assumptions, stakeholders, the real question.
 
-**Key idea:** seven steps, from a definition with a number to validating with data and presenting.
-
-| # | Step | What it means |
-| --- | --- | --- |
-| 1 | Define | "Search API p99 is 4 s between 9 and 10 a.m.; the target is under 800 ms", not "search is slow" |
-| 2 | Break down | A tree like the causal diagram, MECE branches |
-| 3 | Drop minor issues | 80/20 |
-| 4 | Analyse, plan | Hypothesis, data needed, who, how long |
-| 5 | Do the work | Measure, experiment, build a PoC |
-| 6 | Validate | Before/after numbers, not "it feels faster" |
-| 7 | Present | ADR, postmortem, top-down |
-
-```mermaid
-flowchart LR
-  A[1 · Define] --> B[2 · Break down]
-  B --> C[3 · Drop minor issues]
-  C --> D[4 · Analyse, plan]
-  D --> E[5 · Do the work]
-  E --> F[6 · Validate with data]
-  F --> G[7 · Present]
-  F -- hypothesis wrong --> B
+```text
+Stakeholders: accountants (daily), the CFO (month end).
+Reality:      the monthly report takes 45 s during the last 3 days of the month.
+Expectation:  under 5 s; data up to 1 hour old is acceptable (to confirm).
+Scope:        the revenue report only.
+Constraints:  no new systems this quarter; data lives in PostgreSQL.
+Assumptions:  the query is slow (not yet measured), not the Excel export.
+Real question: "use Elasticsearch" is an option; the goal is "monthly report under 5 s".
 ```
 
-In a system design interview, step 1 is clarifying requirements ([process and requirements](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau)).
+"Can't reproduce" bugs often hide in **hidden inputs** (config, the JVM timezone, caches); incidents that spread often hide in **hidden outputs** (events, emails, side effects).
 
-::::deep[Where the process comes from, and step 1 in interviews]
-- It's the five-step McKinsey-style process plus two final steps engineers tend to skip (validate, present).
-- MECE: mutually exclusive, collectively exhaustive.
-- In interviews: pick at most three functional requirements and turn adjectives into numbers.
-::::
-
-### 3.1 A critical-thinking checklist for step 1
-
-Answer: goals, scope, constraints, assumptions, stakeholders, timeline, past efforts, and **the real question**: whoever asks to "add Redis" usually wants "the home page loads in under a second".
-
-"Can't reproduce" bugs often live in **hidden inputs** (config, the system clock, the JVM time zone, caches); incidents that spread often live in **hidden outputs** (logs, events, emails, side effects).
-
-::::deep[Each checklist item in detail]
-- **Goals**: what does success look like, and how is it measured?
-- **Scope**: what's in, what's out?
-- **Constraints**: budget, deadline, mandatory technology, regulation.
-- **Assumptions**: what are we treating as true without having checked it?
-- **Stakeholders** and **timeline**.
-- **Past efforts**: who tried what, and why didn't it work?
-- **New lenses**: the user's side, the operator's side, the cost side.
-- **Root causes**: symptom or cause?
-- Hidden outputs include side effects on other systems.
-- Draw hidden inputs and outputs as dashed arrows around Input → Processor → Output.
-::::
-
-### 3.2 Three common traps
-
-| Trap | The tell | The fix |
-| --- | --- | --- |
-| **Jumping to solutions early** | The first sentence in the meeting is a technology ("let's use Kafka", "split it into microservices") | Write the problem statement first |
-| **Solving the wrong problem** | Query tuning takes p99 from 400 ms to 120 ms and users still complain, because of 6 MB of JavaScript | Measure from the user's side first |
-| **Refusing to expand the problem** | A Java-only team turns everything into "add another Java service" | Consider an index, a CDN setting, a process change, or doing nothing |
-
-::::deep[Boxing, chess, football and more examples of optimising the wrong thing]
-In Kahneman's terms, the brain has System 1 (fast, reactive) and System 2 (slow, deliberate). An incident at 2 a.m. calls for reflexes (roll back first, ask later); a redesign calls for slow thinking. The "wrong problem" example above took two weeks of tuning; another tell of jumping early is "add Redis".
-
-You can compare the two thinking modes to boxing versus chess, or to football. Escaping the press has to be fast and instinctive; once you're in space, you need the calm to pick the killer pass.
-
-Jumping early means you optimise something that isn't the bottleneck, add a system to operate, and the real problem remains. During incidents, keep "mitigate now" (reflexes, like a rollback) separate from "fix the root cause" (slow, data-driven).
-
-:::pitfall[A technically excellent fix for the wrong problem]{level=mid}
-A solution can be technically excellent and still close no gap for any stakeholder:
-
-- tuning backend queries when most of the wait is in the frontend;
-- caching an endpoint hardly anyone calls;
-- scaling the database when the culprit is a batch job running at 9 a.m.
-
-The fix: measure from the user's point of view first, with RUM (real user monitoring, measured in real users' browsers) and end-to-end traces. Find where the time actually goes, then write the number that means "done" into the problem statement.
-:::
-::::
-
-## 4. The toolbox
-
-**Key idea:** 5 Whys finds the root, Cartesian doubt and Socratic questions test assumptions, 80/20 drops minor branches, Seven-So-What surfaces consequences.
-
-| Tool | Sample question |
-| --- | --- |
-| 5 Whys | Ask "why?" until you reach something fixable at the system level |
-| Cartesian doubt | "Is this definitely true? Where's the evidence?" |
-| Socratic questions | "If that's true, what else must be true?" |
-| 80/20 (Pareto) | "Which 20% of causes produce 80% of the waiting?" |
-| Seven-So-What | "We do that. So what? And then what?" |
-
-::::deep[What each tool is for]
-| Tool | Used for |
-| --- | --- |
-| 5 Whys | Finding the root cause or the real goal |
-| Cartesian doubt | Questioning assumptions |
-| Socratic questions | Expanding knowledge, correcting assumptions |
-| 80/20 (Pareto) | Dropping non-key issues |
-| Seven-So-What | Evaluating a solution's consequences, asked a few times over |
-::::
-
-### 4.1 5 Whys: a customer charged twice
-
-| Why | Answer |
-| --- | --- |
-| 1 | Two payment records for one order |
-| 2 | The client resent after a 10-second timeout |
-| 3 | The payment gateway took 12 seconds while degraded |
-| 4 | No idempotency key, no unique constraint per order |
-| 5 | The design assumed "clients never retry" |
-
-The fix: an Idempotency-Key plus a unique constraint ([Idempotency in distributed systems](/en/posts/idempotency-trong-he-thong-phan-tan)); add "what happens on retry?" to the checklist for every write API.
-
-::::deep[Good root causes and postmortems]
-:::pitfall[5 Whys that stop at "human error"]{level=senior}
-"Because developer A forgot to check" isn't the root. Keep asking: why did the system let someone forget (missing tests, a DB constraint, a review checklist item, an alert)?
-:::
-
-- The root here is a wrong design-time assumption, not a slow payment gateway.
-- Incidents usually have several causal branches, so pair 5 Whys with a causal diagram.
-- A good root cause is fixable at the system or process level, so the next person can't make the same mistake.
-- Putting 5 Whys into a full blameless postmortem (timeline, impact, action items with an owner and a due date) is in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
-::::
-
-### 4.2 Seven-So-What on a proposed solution
-
-Ask "so what?" repeatedly to expose harmful effects before you build. "Add a Redis cache to the product detail API" reveals stale data, invalidation work, one more system to run, and the database taking all the load when Redis dies. These go in the "harmful effects" column of the ideality formula ([part 2](/en/posts/phan-tich-trade-off-nhu-senior)).
-
-::::deep[The full Seven-So-What chain for adding Redis]
-- So what? Reads get faster and the database gets lighter.
-- So what? Data can be stale until the TTL expires. Is a wrong price for a few minutes acceptable?
-- So what? If not, we must invalidate on update and handle the races between reads and writes (see [Cache-aside and invalidation](/en/posts/cache-aside-va-invalidation)).
-- So what? One more system to operate and monitor, plus a plan for when Redis dies (see [Cache incidents](/en/posts/su-co-cache-avalanche-breakdown-penetration)).
-- So what? When Redis dies, all the load lands on the database at peak time...
-::::
-
-### 4.3 Other frameworks and a few habits
-
-::::deep[Systems engineering, PDSA, TRIZ, the pyramid principle, first principles and the "Einstein" quotes]
-Frameworks are just scaffolding; the habits worth keeping are speaking top-down (conclusion first) and reasoning from first principles.
-
-- **Systems engineering**, **PDSA** (Plan–Do–Study–Act, a continuous-improvement loop), **TRIZ** (the theory of inventive problem solving; [part 2](/en/posts/phan-tich-trade-off-nhu-senior) borrows some of its ideas). No framework replaces practice.
-- **Top-down communication** (the pyramid principle): conclusion first, reasons and data after. Listeners get the message straight away; the speaker is forced to understand the problem exactly and cut the noise.
-- **First-principles thinking**: reason up from basic facts (how many IOPS an SSD can do, how long a network round trip takes) instead of copying "company X does it this way".
-- Stay curious and observant: many good solutions come from noticing how other systems (elevators included) solve the same shape of problem.
-
-:::til[Two popular "Einstein" quotes are almost certainly not Einstein's]
-Two quotes are routinely attributed to Einstein:
-
-- "If I had an hour to solve a problem, I'd spend 55 minutes thinking about the problem and 5 minutes on the solution."
-- "Insanity is doing the same thing over and over and expecting different results."
-
-But there's no reliable source for either in his writings or letters. The ideas still hold. The side lesson: check the source before you quote it, even when the topic is critical thinking.
-:::
-::::
-
-## 5. A checklist for backend engineers
-
-**Key idea:** review a distributed design with five questions, then check three things in your head: misconception, assumption, expectation.
-
+::::deep[Five questions for reviewing distributed designs]
 | Item | Question | Example bug |
 | --- | --- | --- |
-| **Order** | Is ordering guaranteed, and within what scope? | `OrderCancelled` arrives before `OrderCreated` because they're on different partitions |
-| **Duplication** | What if it runs twice? | A retry creates two payments; Kafka's at-least-once delivery processes a message twice |
-| **Relationship** | Who owns the data, what if one side is deleted? | A deleted user still has bookings pointing at them; two services write the same table |
-| **Direction** | Who calls whom, any cycles? | A calls B, which calls back into A, creating a timeout loop |
-| **Consistency** | Sync or async, how stale may it be? | Reading a replica right after writing the primary, so users don't see their own change |
+| **Order** | Is order guaranteed, and within what scope? | `OrderCancelled` arrives before `OrderCreated` on another partition |
+| **Duplication** | What if it runs twice? | A retry creates two payments; Kafka at-least-once processes a duplicate |
+| **Relationship** | Who owns the data; what if one side is deleted? | Two services write the same table |
+| **Direction** | Who calls whom; are there cycles? | A calls B, B calls back A, a timeout loop |
+| **Consistency** | Sync or async; how far behind? | Reading a replica right after writing, not seeing your own change |
 
-Also check **misconceptions** (believing `@Transactional` also covers sending a Kafka message), **assumptions** ("clients never retry") and unspoken **expectations** ("real time"). Paste the five questions into your design doc template or PR description.
-
-::::deep[The three checks, plus CAP and PACELC]
-- **Misconception**: misunderstanding a concept. **Assumption**: one nobody checks ("server time is Vietnam time"). **Expectation**: one nobody says out loud ("never lose data").
-- The checklist in a design doc catches design bugs at the cheapest stage. Order also asks: within what scope must ordering hold? Relationship: how does the data relate?
-
-The Consistency question leads straight to CAP and PACELC (C or A during a partition, latency or consistency otherwise), covered in [Design principles: CAP, scalability, performance and availability](/en/posts/nguyen-tac-scalability-performance-availability).
+Also check three things in your head: **misconceptions** (believing `@Transactional` also covers sending to Kafka), **assumptions** ("clients never retry") and unstated **expectations** ("realtime" sometimes means "before 9 a.m."). Paste the five questions into your design doc or PR template.
 ::::
 
-## Exercises
+## 4. Working with AI
 
-### Exercise 1: A causal diagram for "the API is slow at 9 a.m."
+AI proposes solutions very fast, which makes "jumping to a solution" even easier. Make it define the problem first.
 
-*Task:* Support reports that users complain "the app is slow" between about 8:45 and 9:30 every morning. Draw a causal diagram like the elevator case and propose at least one fix each for capacity, demand and perception.
+**Hand to AI:** drawing a causal diagram from an incident description, listing unchecked assumptions, running Seven-So-What on a proposal.
 
-::::deep[Solution to exercise 1: the diagram and fixes by group]
-```mermaid
-flowchart TD
-  U[Users find the app slow] --> L[Long waits]
-  U --> I[No idea what the app is doing]
-  L --> C[Server processes slowly]
-  L --> D[Many requests at once]
-  C --> C1[Missing indexes, heavy queries]
-  C --> C2[Few pods, small connection pool]
-  D --> D1[Everyone logs in at the same time]
-  D --> D2[Reporting batch runs at 9:00]
-  I --> I1[Blank spinner, no progress]
+**Check in AI output:**
+
+- [ ] There is a problem statement with stakeholders and numbers before any technology name.
+- [ ] At least one demand or perception option exists, not just capacity.
+- [ ] Every assumption has a way to check it (a measurement, query, log).
+- [ ] The 5 Whys ends at something fixable at system level (a test, constraint, checklist, alert).
+
+```text
+Here is the situation. Don't propose technology yet.
+1. Write a problem statement: stakeholders, measured reality, expected numbers, scope, constraints.
+2. List unchecked assumptions and how to check each one.
+3. Propose one option each for capacity, demand and perception; compare costs.
 ```
 
-- Capacity: add indexes after reading `EXPLAIN ANALYZE`, schedule autoscaling before 8:45, grow the connection pool if you measure threads waiting for it.
-- Demand: move the reporting batch to 2 a.m. (often the biggest and cheapest win), cache the home dashboard for 60 seconds, rate-limit the export endpoint.
-- Perception: skeleton UI, load the top of the page first, make exports return `202 Accepted` with a status.
+## 5. Exercises
 
-Validate: compare p95/p99 by hour before and after, one change at a time.
+### Exercise 1: 5 Whys for duplicate emails
+
+A reminder email job sent the same email to customers three times in one night. Run 5 Whys to a root cause fixable at the system level.
+
+::::deep[Solution to Exercise 1]
+- Why three times? All three pods ran the job.
+- Why? `@Scheduled` runs on every instance; last week the HPA scaled from 1 to 3 pods.
+- Why did nobody notice? The test environment has only 1 pod.
+- Why doesn't the job guard against duplicates? The design assumed "only one instance".
+
+Root: the instance-count assumption was never written down or checked. Fix: a distributed lock for the job (ShedLock) **and** a sent marker on `reminder_id` with a unique constraint, so any repeated run is harmless. Add "what if it runs on N instances?" to the review checklist (the Duplication item).
 ::::
 
-### Exercise 2: Write a problem statement
+### Exercise 2: Pick a direction for "the app is slow at 9 a.m."
 
-*Task:* Your manager says "the revenue report is too slow, see if we can use Elasticsearch". Write a problem statement using the checklist in section 3.1 before discussing technology.
+Users say "the app is slow" around 8:45–9:30 every morning. The AI suggests doubling the pod count. Give at least one option each for capacity, demand and perception, and say when adding pods is right.
 
-::::deep[Solution to exercise 2: a problem statement for the revenue report]
-- Stakeholders: accountants (users, daily), the CFO (client, month end).
-- Reality and expectation: the monthly report takes 45 seconds; the target is under 5 seconds during the last three days of the month; data up to one hour old is acceptable (to be confirmed).
-- Scope: the revenue report only. Constraints: no new infrastructure this quarter; data lives in PostgreSQL 16.
-- Assumption to check: the slowness is the query (not yet measured), not the Excel export step.
-- The real question: "use Elasticsearch" is an option; the goal is "monthly report under 5 seconds". Cheap direction first: a daily summary table (a materialized view or a summary table refreshed hourly), which the "up to one hour old" expectation allows.
+::::deep[Solution to Exercise 2]
+- **Capacity:** an index for the heaviest query, more pods or a bigger connection pool.
+- **Demand:** move sync or batch jobs running at 9:00 to another time; add jitter to cache TTLs so they don't expire together; rate limit clients that burst.
+- **Perception:** skeleton UI, load the important part first, partial results.
+
+Measure first: if pod CPU is at 90% and queries are fast, more pods is right. If the DB is the bottleneck, more pods only make the DB worse; if a 9:00 batch eats the load, smoothing demand is far cheaper.
 ::::
 
-### Exercise 3: 5 Whys for an incident
+## Summary
 
-*Task:* A reminder-email job sent the same customers three copies in one night. Run 5 Whys down to a root cause you can fix at the system level.
+- A problem is the gap between perception and expectation for a specific person.
+- Three ways to close it: change reality, change perception, adjust expectations; capacity is usually the most expensive.
+- A problem statement has stakeholders and numbers, before any technology name.
+- 5 Whys doesn't stop at "human error".
+- Distributed review: order, duplication, relationship, direction, consistency.
 
-::::deep[Solution to exercise 3: a job running on three pods]
-- Why three emails? All three pods ran the job.
-- Why? `@Scheduled` runs on every instance, and last week the HPA scaled from 1 to 3 pods.
-- Why did nobody notice? The test environment has one pod.
-- Why doesn't the job protect itself against duplicates? The design assumed "there's only one instance".
-
-Root cause: the assumption about instance count was never written down or checked. Fix: a distributed lock for the job (ShedLock on a DB table) **and** a "sent" marker per `(reminder_id)` with a unique constraint so any repeated run is harmless. Add "what if this runs on N instances?" to the review checklist (the Duplication item). See also [Cron jobs](/en/posts/cron-job).
-::::
-
-## Remember
-
-- [ ] A problem = the gap between perception and expectation; three ways to close it.
-- [ ] Causal diagram: sort the leaves into capacity, demand, perception.
-- [ ] Problem statement with a stakeholder and a number, before any technology.
-- [ ] Measure from the user's side before optimising.
-- [ ] Incidents: mitigate first, fix the root later; 5 Whys doesn't stop at "human error".
-- [ ] Distributed review: order, duplication, relationship, direction, consistency.
+Read more: [Part 2: Analysing trade-offs](/en/posts/phan-tich-trade-off-nhu-senior).
 
 ## Useful phrases for interviews
 
