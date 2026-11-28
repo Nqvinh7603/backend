@@ -62,5 +62,5 @@ spring.lifecycle.timeout-per-shutdown-phase=25s
 
 - **How does the JVM handle SIGTERM?** It runs shutdown hooks; Spring registers one to close the context. With SIGKILL nothing runs.
 - **SIGTERM never reaches the JVM?** Java must be PID 1, or the entrypoint script must use `exec java ...`.
-- **An alternative to `sh -c sleep`?** Since 1.30 Kubernetes has a built-in `preStop.sleep` action, no shell needed in the image.
+- **An alternative to `sh -c sleep`?** Kubernetes' built-in `preStop.sleep` action (beta and on by default since 1.30, GA since 1.34), no shell needed in the image.
 - **Trap:** "Turning on `server.shutdown=graceful` is enough for zero downtime." Without a preStop delay you still drop requests, because endpoint updates are asynchronous.

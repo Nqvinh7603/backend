@@ -62,5 +62,5 @@ spring.lifecycle.timeout-per-shutdown-phase=25s
 
 - **JVM nhận SIGTERM thế nào?** Chạy shutdown hook; Spring đăng ký hook để đóng context. SIGKILL thì không gì chạy.
 - **SIGTERM không tới JVM?** Java phải là PID 1, hoặc entrypoint script dùng `exec java ...`.
-- **Có cách thay `sh -c sleep`?** Kubernetes từ 1.30 có hành động `preStop.sleep` dựng sẵn, không cần shell trong image.
+- **Có cách thay `sh -c sleep`?** Hành động `preStop.sleep` dựng sẵn của Kubernetes (beta, bật mặc định từ 1.30; GA từ 1.34), không cần shell trong image.
 - **Bẫy:** "Bật `server.shutdown=graceful` là đủ zero-downtime." Thiếu preStop delay vẫn rớt request vì cập nhật endpoint không đồng bộ.

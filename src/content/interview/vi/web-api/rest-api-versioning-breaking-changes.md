@@ -54,5 +54,5 @@ Mục tiêu là **hiếm khi phải tăng version**: tiến hoá theo hướng *
 - **Bẫy:** "Tăng version cho mọi thay đổi." Mỗi version là chi phí bảo trì; chỉ dành cho breaking change thật.
 
 ::::deep[Versioning có sẵn trong Spring Framework 7]
-Spring Framework 7 (Spring Boot 4) hỗ trợ versioning ngay trong `@RequestMapping(version = "1.1")`, với chiến lược lấy version từ path, header, query param hoặc media type, cấu hình qua `ApiVersionConfigurer` (hoặc `spring.mvc.apiversion.*`). Nó cũng có thể tự thêm header deprecation cho version cũ. Cách tổ chức vẫn như trên: version chỉ khác ở biên, service dùng chung.
+Spring Framework 7 (Spring Boot 4) hỗ trợ versioning ngay trong annotation mapping (`@GetMapping(version = "1.1")`, hoặc `"1.2+"` cho 1.2 trở lên), lấy version từ path, header, query param hoặc tham số media type, cấu hình qua `WebMvcConfigurer.configureApiVersioning(ApiVersionConfigurer)` hoặc property `spring.mvc.apiversion.*` của Boot. `StandardApiVersionDeprecationHandler` có thể thêm header `Deprecation`, `Sunset`, `Link` cho version cũ. Cách tổ chức vẫn như trên: version chỉ khác ở biên, service dùng chung.
 ::::

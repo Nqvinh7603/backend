@@ -64,5 +64,5 @@ Auto-config thấy Jetty trên classpath và không còn Tomcat, nên tạo Jett
 - **Bẫy:** "Starter chứa cấu hình." Starter gần như chỉ là file pom; logic nằm trong module autoconfigure.
 
 ::::deep[Thay đổi ở Spring Boot 4]
-Spring Boot 4 chia auto-config thành nhiều module nhỏ theo công nghệ, nên một số class đổi package (ví dụ `DataSourceAutoConfiguration` giờ nằm trong module `spring-boot-jdbc`). Dùng `exclude = X.class` thay vì chuỗi tên đầy đủ thì IDE tự báo khi tên đổi. Boot 4 cũng bỏ hỗ trợ Undertow; Tomcat và Jetty vẫn còn.
+Spring Boot 4 chia auto-config thành nhiều module nhỏ theo công nghệ, nên một số class đổi package (ví dụ `DataSourceAutoConfiguration` giờ nằm trong module `spring-boot-jdbc`, package `org.springframework.boot.jdbc.autoconfigure`). Dùng `exclude = X.class` thay vì chuỗi tên đầy đủ thì IDE tự báo khi tên đổi. Boot 4 cũng bỏ hỗ trợ Undertow; Tomcat và Jetty vẫn còn.
 ::::

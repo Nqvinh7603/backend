@@ -51,5 +51,5 @@ GET bị coi là safe: **crawler, prefetch của browser, link preview, retry t�
 
 - **HEAD và OPTIONS để làm gì?** HEAD lấy header (kiểm tồn tại, kích thước); OPTIONS dùng cho CORS preflight.
 - **Để dữ liệu nhạy cảm trong query GET?** Không nên: query hiện trong access log, history, header `Referer`.
-- **Có "GET có body" chuẩn không?** IETF đang chuẩn hoá method `QUERY` cho việc này, nhưng hỗ trợ còn hạn chế.
+- **Có "GET có body" chuẩn không?** Có: method `QUERY` (RFC 10008, 6/2026), safe và idempotent nhưng mang body. Mới chuẩn hoá nên kiểm tra proxy, CDN, framework có hỗ trợ trước khi dùng.
 - **Bẫy:** "POST an toàn hơn GET vì giấu tham số." Cả hai đều cần HTTPS; khác biệt là ngữ nghĩa, không phải bảo mật.

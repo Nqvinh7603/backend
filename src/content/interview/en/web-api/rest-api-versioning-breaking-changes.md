@@ -54,5 +54,5 @@ The goal is to **rarely bump the version**: evolve **backward-compatibly** (only
 - **Trap:** "Bump the version for every change." Each version costs maintenance; versions are only for real breaking changes.
 
 ::::deep[Built-in versioning in Spring Framework 7]
-Spring Framework 7 (Spring Boot 4) supports versioning directly in `@RequestMapping(version = "1.1")`, with strategies that read the version from the path, a header, a query parameter or the media type, configured through `ApiVersionConfigurer` (or `spring.mvc.apiversion.*`). It can also add deprecation headers for old versions. The structure stays the same: versions differ only at the edge, services are shared.
+Spring Framework 7 (Spring Boot 4) supports versioning directly in mapping annotations (`@GetMapping(version = "1.1")`, or `"1.2+"` for 1.2 and above), reading the version from the path, a header, a query parameter or a media type parameter, configured through `WebMvcConfigurer.configureApiVersioning(ApiVersionConfigurer)` or Boot's `spring.mvc.apiversion.*` properties. `StandardApiVersionDeprecationHandler` can add `Deprecation`, `Sunset` and `Link` headers for old versions. The structure stays the same: versions differ only at the edge, services are shared.
 ::::

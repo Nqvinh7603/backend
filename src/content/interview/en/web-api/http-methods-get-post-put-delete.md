@@ -51,5 +51,5 @@ GET is treated as safe: **crawlers, browser prefetch, link previews and proxy au
 
 - **What are HEAD and OPTIONS for?** HEAD fetches headers (existence, size); OPTIONS is used for CORS preflight.
 - **Sensitive data in GET query strings?** Avoid it: queries show up in access logs, history and the `Referer` header.
-- **Is there a standard "GET with a body"?** The IETF is standardizing a `QUERY` method for this, but support is still limited.
+- **Is there a standard "GET with a body"?** Yes: the `QUERY` method (RFC 10008, June 2026), safe and idempotent but with a body. It's new, so check that your proxies, CDN and framework support it before relying on it.
 - **Trap:** "POST is safer than GET because it hides parameters." Both need HTTPS; the difference is semantics, not security.

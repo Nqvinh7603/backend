@@ -64,5 +64,5 @@ Auto-configuration sees Jetty on the classpath and no Tomcat, so it creates a Je
 - **Trap:** "Starters contain configuration." A starter is little more than a pom; the logic lives in the autoconfigure module.
 
 ::::deep[Changes in Spring Boot 4]
-Spring Boot 4 splits auto-configuration into smaller per-technology modules, so some classes changed package (for example `DataSourceAutoConfiguration` now lives in the `spring-boot-jdbc` module). Using `exclude = X.class` instead of a fully qualified string lets the IDE flag renamed classes. Boot 4 also dropped Undertow support; Tomcat and Jetty remain.
+Spring Boot 4 splits auto-configuration into smaller per-technology modules, so some classes changed package (for example `DataSourceAutoConfiguration` now lives in the `spring-boot-jdbc` module, package `org.springframework.boot.jdbc.autoconfigure`). Using `exclude = X.class` instead of a fully qualified string lets the IDE flag renamed classes. Boot 4 also dropped Undertow support; Tomcat and Jetty remain.
 ::::
