@@ -45,8 +45,18 @@ app (stdout JSON) → Fluent Bit (DaemonSet) → Kafka → Logstash/Vector → E
 
 - **Hỏi gì trước khi thiết kế?** Retention, độ trễ chấp nhận (giây hay phút), ngân sách, ai truy vấn.
 - **Dùng log để alert số lỗi?** Nên dùng metric: rẻ và nhanh hơn.
+- **Vì sao không SSH vào máy rồi `grep`?** Hàng chục service, mỗi cái nhiều replica; pod chết là log trong container mất theo; một request rải log qua nhiều service.
 - **Bẫy:** "Giữ mọi log ở hot tier cho chắc." Phần lớn log không bao giờ được đọc sau vài ngày.
 
 ::::deep[Vì sao shard quá nhỏ cũng hại và che PII ở đâu]
 Mỗi shard tốn bộ nhớ heap và tài nguyên quản lý ở master; hàng chục nghìn shard nhỏ (index theo ngày × nhiều service × ít dữ liệu) làm **chậm cả cluster** dù dung lượng không lớn. Rollover theo kích thước giữ shard ở tầm vài chục GB. Che PII ở tầng xử lý chỉ là **lớp phòng thủ thứ hai**; lớp đầu tiên là ứng dụng không ghi PII ngay từ đầu.
+::::
+
+::::deep[Bốn quy tắc ở phía ứng dụng để log tập trung có giá trị]
+1. **JSON có cấu trúc**: field rời (`user_id`, `amount`) thay vì nối chuỗi. Spring Boot 3.4+ có sẵn `logging.structured.format.console=ecs` (hoặc `logstash`), không cần thêm encoder.
+2. **`traceId` trong mọi dòng log**: Micrometer Tracing đặt vào MDC. Không có nó, kho log chỉ là "đống log to hơn".
+3. **Thời gian UTC, ISO 8601**: log nhiều vùng mà dùng giờ địa phương thì ghép sự kiện rất dễ sai.
+4. **Tên field ổn định**: không sinh key động kiểu `request_8f3a` vì mỗi key mới thành một field trong mapping, cluster phình và chậm dần.
+
+Thêm: dùng appender bất đồng bộ khi log nhiều, và không ghi password, token, số thẻ ngay từ code.
 ::::

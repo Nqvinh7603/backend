@@ -61,3 +61,7 @@ Thiết kế **theo câu truy vấn**, không theo chuẩn hoá.
 - **Trước khi chọn cần nêu gì?** Access pattern, khối lượng (QPS, GB/năm), yêu cầu consistency, năng lực đội.
 - **Dùng nhiều loại DB có tốn gì?** Polyglot persistence tốn đồng bộ (CDC), vận hành, on-call. "Schema-less" vẫn có schema, chỉ là nằm trong code đọc.
 - **Bẫy:** "NoSQL luôn nhanh hơn SQL." Nó nhanh cho truy vấn đã thiết kế sẵn, chậm hoặc không làm được truy vấn ngoài dự tính.
+
+::::deep[So "SQL với NoSQL" thế nào cho có nghĩa]
+Vì bốn mô hình trên khác hẳn nhau, so "SQL với NoSQL" chung chung ít có ý nghĩa, phải so PostgreSQL với **nhóm cụ thể** cho **truy vấn cụ thể**. Hệ thống thật thường dùng vài loại cùng lúc (polyglot persistence): PostgreSQL cho đơn hàng, Redis cho cache, Elasticsearch cho tìm kiếm.
+::::

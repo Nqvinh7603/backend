@@ -56,4 +56,15 @@ CREATE TABLE event_2026_11 PARTITION OF event
 
 - **Partition PostgreSQL có giới hạn gì?** Unique/PK phải chứa partition key; truy vấn không có partition key quét mọi partition.
 - **Biện minh việc shard thế nào?** Nêu ngưỡng cụ thể: TB dữ liệu, TPS ghi, thời gian backup/restore. Công cụ: Vitess, Citus, hoặc NewSQL.
+- **Vertical partitioning là gì?** Chia **theo cột**: tách cột lớn, ít đọc (`bio`, `avatar`, JSON chi tiết) sang bảng riêng cùng khoá chính, để bảng chính gọn và nằm vừa bộ nhớ. Partition/shard ở trên là **theo dòng** (horizontal).
 - **Bẫy:** "Partition giúp scale ghi." Mọi partition vẫn nằm trên một máy.
+
+::::deep[Ba cách quyết định một dòng nằm ở shard nào]
+| Cách | Ví dụ | Được | Mất |
+|---|---|---|---|
+| Range | `user_id` 1–1M ở shard 1, 1M–2M ở shard 2 | Truy vấn khoảng dễ | Dễ lệch tải, shard mới nhất nóng |
+| Hash | `hash(user_id) % N` | Chia đều | `% N` đổi N là phải di chuyển gần hết dữ liệu; dùng consistent hashing hoặc số slot cố định |
+| Directory (bảng tra) | Bảng `tenant → shard` | Linh hoạt, chuyển từng tenant được | Bảng tra phải nhanh, sẵn sàng cao, thêm một bước mỗi request |
+
+Ba khó khăn lớn nhất của sharding giữ nguyên dù chọn cách nào: **JOIN xuyên shard**, **transaction xuyên shard**, và **resharding** khi một shard đầy.
+::::

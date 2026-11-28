@@ -54,3 +54,14 @@ Secrets **never live in code or images**. In pipelines: store them **per environ
 ::::deep[Moved action tags, and workload identity]
 Action tags can be repointed to other commits: the `tj-actions/changed-files` incident in 2025 and `aquasecurity/trivy-action` in March 2026, when 76 of 77 tags were moved to code that stole secrets. Pinning by SHA (with Dependabot updating the SHAs) blocks this kind of attack. Better still is dropping static secrets altogether: **workload identity** (IRSA on EKS, Workload Identity on GKE) lets pods get short-lived cloud credentials through their service account.
 ::::
+
+::::deep[Choosing a secret store: Vault, a cloud secret manager, Kubernetes Secrets or environment variables]
+| | Vault / OpenBao | AWS Secrets Manager, GCP Secret Manager, Azure Key Vault | Kubernetes Secret | Env vars, `.env` |
+|---|---|---|---|---|
+| Automatic rotation | Strong, with **dynamic secrets** | Yes (AWS via Lambda) | No | No |
+| Audit | Yes | Yes (CloudTrail…) | Limited | No |
+| Operations | Heavy: HA, unsealing | Managed | Built in | None |
+| Fits | Many environments, on-prem | Already on one cloud | An intermediate layer to pods | Local dev |
+
+**Dynamic secrets**: Vault creates a separate DB account per request with a TTL of tens of minutes and revokes it on expiry, so a leak does short-lived damage. Applications authenticate to the store with an **identity** (a Kubernetes service account, an IAM role), not with yet another API key. Mind the licence: HashiCorp moved Vault to the BSL in 2023; if you need open source, there's **OpenBao** (Linux Foundation).
+::::

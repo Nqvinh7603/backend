@@ -48,3 +48,13 @@ Cùng vấn đề xảy ra với pool HTTP/1.1 keep-alive lớn hay pool connect
 - **L7 có giá gì?** Thêm một hop và một điểm hỏng; health check, outlier detection, timeout của LB phải khớp với app.
 - **Phát hiện phân bố lệch?** Metric RPS theo pod; lệch rõ sau khi scale là dấu hiệu cân bằng theo connection.
 - **Bẫy:** "Thêm pod là tải tự chia đều." Chỉ đúng với connection mới; connection sống lâu vẫn dính pod cũ.
+
+::::deep[Hình thức triển khai, xếp tầng L4 trước L7, và chuyện TLS ở L4]
+- **Phần cứng** (F5 BIG-IP): rất nhanh, đắt, kém linh hoạt; còn gặp ở ngân hàng, datacenter riêng.
+- **Phần mềm** (Nginx, HAProxy, Envoy, Traefik): chạy trên máy thường, cấu hình bằng code.
+- **Cloud** (AWS ALB/NLB, GCP Load Balancing, Cloudflare): tự scale, trả theo dùng; trên cloud thường là lựa chọn đầu tiên.
+
+Hệ thống lớn hay **xếp tầng**: một lớp L4 ở ngoài cùng (anycast, NLB) chia connection cho cụm L7 (Envoy/Nginx) phía sau, cụm L7 mới đọc host, path, header để route vào service.
+
+L4 **không bắt buộc pass-through TLS**: AWS NLB có listener TLS để terminate ngay ở L4; khác biệt là sau đó nó vẫn không route theo nội dung HTTP.
+::::

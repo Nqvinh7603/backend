@@ -54,6 +54,8 @@ The pool is bounded, so when the DB slows down, requests **wait at the pool** in
 
 - **How big should the pool be?** Smaller than you think; size it to how much the DB can do in parallel.
 - **How do you catch code that never returns a connection?** Enable `leakDetectionThreshold` in test environments.
+- **An easy way to picture a pool?** A bank with 10 counters already staffed; customers take a free counter or queue when all are busy, rather than building a new counter per customer.
+- **What should `minimumIdle` be?** HikariCP recommends leaving it equal to `maximumPoolSize` (a fixed-size pool): sudden load doesn't have to wait for new connections to open.
 - **Trap:** "A bigger pool is faster." Beyond the DB's parallel capacity it only adds contention.
 
 ::::deep[Why connections don't all expire together]

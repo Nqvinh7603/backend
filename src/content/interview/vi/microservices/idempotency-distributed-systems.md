@@ -54,6 +54,8 @@ if (!repo.existsByRequestId(id)) repo.save(order); // race: hai request cùng th
 
 - **HTTP method nào idempotent?** GET, PUT, DELETE theo spec; POST cần idempotency key.
 - **Khoá dedupe chọn theo gì?** Theo nghiệp vụ (event id, `campaign_id + user_id`), không theo thời gian.
+- **Ví dụ đời thường?** Nút gọi thang máy: bấm 1 lần hay 10 lần thang vẫn chỉ đến một lần. Nút "Thanh toán" không có idempotency key thì bấm đúp là trừ tiền hai lần.
+- **Request trùng tới khi request đầu chưa xong?** Bản ghi idempotency ở trạng thái `IN_PROGRESS`: trả **409** (hoặc 425/202) để client thử lại sau, không chạy song song; xong thì lưu response để trả lại y nguyên cho lần lặp.
 - **Bẫy:** "Dùng exactly-once của Kafka là hết trùng." Nó chỉ áp dụng trong vòng đọc-xử lý-ghi trên Kafka, không bao gồm DB hay API bên ngoài.
 
 ::::deep[Idempotent producer của Kafka chống được gì]

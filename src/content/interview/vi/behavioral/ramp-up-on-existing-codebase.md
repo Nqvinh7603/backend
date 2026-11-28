@@ -1,0 +1,58 @@
+---
+title: "Kể về lần bạn vào một dự án đang chạy: bạn làm quen codebase thế nào?"
+level: mid
+access: pro
+order: 190
+tags: [onboarding, codebase, behavioral]
+posts: [mentoring-cho-senior-engineer, uoc-luong-va-chia-viec]
+related: [onboarding-new-developer, code-review-purpose-pr-preparation, estimating-feature-work]
+---
+
+## Trả lời ngắn
+
+Người phỏng vấn muốn nghe **một cách làm có thứ tự** và **kết quả cụ thể**, không phải "em đọc code". Khung gọn: **nắm bức tranh lớn** (tài liệu thiết kế, sơ đồ service, luồng nghiệp vụ chính) → **chạy được ở local** → **lần theo một request tiêu biểu** từ controller tới DB → **sửa một bug nhỏ** để đi hết quy trình review, CI, deploy → **ghi lại những gì học được**. Kết bằng mốc thời gian: sau bao lâu bạn tự nhận và giao được việc.
+
+## 1. Tuần đầu làm gì?
+
+- **Bức tranh lớn**: README, tài liệu thiết kế, ADR, sơ đồ service; hỏi "luồng nào mang tiền về cho công ty?".
+- **Chạy local**: dựng được app, DB, dữ liệu mẫu; ghi lại mọi chỗ vấp.
+- **Lần theo một API tiêu biểu**: controller → service → repository, xem cách đội viết transaction, xử lý lỗi, map DTO, log.
+- **Đọc PR đã merge gần đây**: thấy chuẩn review và loại việc đội hay làm.
+
+## 2. Làm sao có đóng góp đầu tiên mà không phá gì?
+
+- Nhận **bug nhỏ hoặc việc "good first issue"** có test.
+- Viết **test tái hiện** trước khi sửa.
+- Đi hết **quy trình**: branch, PR, CI, review, deploy, xem metric sau deploy.
+- Mục tiêu tuần đầu là **hiểu quy trình**, không phải số dòng code.
+
+## 3. Hỏi thế nào cho hiệu quả?
+
+- Tự tìm 15–30 phút trước; hỏi kèm **cái đã thử** và **giả thuyết** của mình.
+- Gom câu hỏi không gấp vào một buổi với senior.
+- Ghi câu trả lời vào tài liệu chung: người sau đỡ hỏi lại.
+
+## 4. Câu trả lời mẫu
+
+> "Khi vào dự án thanh toán đang chạy, ngày đầu mình đọc tài liệu thiết kế và vẽ lại sơ đồ 6 service để hỏi senior xem có đúng không. Ngày thứ hai mình dựng được môi trường local và sửa luôn README chỗ thiếu biến môi trường. Sau đó mình lần theo API tạo giao dịch từ controller xuống repository để hiểu cách đội dùng transaction và idempotency key. Cuối tuần mình nhận một bug làm tròn tiền, viết test tái hiện, sửa và deploy. Tuần thứ ba mình nhận được tính năng đầu tiên cỡ ba ngày."
+
+## Tóm tắt
+
+- Bức tranh lớn → chạy local → lần theo một request → bug nhỏ có test.
+- Đi hết quy trình review, CI, deploy sớm.
+- Hỏi kèm cái đã thử; ghi lại cho người sau.
+- Kết bằng mốc thời gian và việc cụ thể.
+
+## Câu hỏi nối tiếp
+
+- **Không có tài liệu nào thì sao?** Đọc test, schema DB, file cấu hình, lịch sử commit của module; vẽ sơ đồ rồi nhờ người cũ xác nhận.
+- **Codebase rất cũ, không có test?** Viết characterization test (test ghi lại hành vi hiện tại) quanh chỗ cần sửa trước khi đụng vào.
+- **Bẫy:** "Em đọc hết code rồi mới làm." Không ai đọc hết được; người phỏng vấn muốn thấy bạn biết **đọc có mục tiêu** và tạo giá trị sớm.
+
+::::deep[Kế hoạch 30 / 60 / 90 ngày nếu được hỏi tiếp]
+- **30 ngày**: chạy được mọi service mình phụ trách, sửa vài bug, nắm luồng nghiệp vụ chính, biết dashboard và cách trực sự cố.
+- **60 ngày**: tự làm tính năng cỡ vừa từ thiết kế tới deploy, review được PR của người khác trong module của mình.
+- **90 ngày**: đề xuất một cải tiến có số liệu (thời gian build, một query chậm, một chỗ hay lỗi) và dẫn dắt nó tới khi xong.
+
+Trả lời bằng kế hoạch như vậy cho thấy bạn tự đặt mục tiêu đo được, thay vì chờ được giao việc.
+::::

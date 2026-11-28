@@ -52,6 +52,7 @@ related: [p99-latency-vs-average, overload-protection-traffic-spike]
 
 - **How do you make a service stateless?** Move sessions, uploads and local caches out (Redis, S3).
 - **What does scaling out cost extra?** Monitoring, deploys, load balancing, partial-failure handling.
+- **Does scaling up cause downtime?** Usually: resizing a VM or adding RAM needs a restart. For a DB, upgrade a replica first, fail over to it, then upgrade the old machine; for apps, scaling out needs no stop.
 - **Trap:** "Scale out is always better." For data needing strong transactions, scaling up is usually cheaper and safer for a very long time.
 
 ::::deep[Why scale-up pricing is non-linear]

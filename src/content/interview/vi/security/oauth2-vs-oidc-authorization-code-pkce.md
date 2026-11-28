@@ -66,3 +66,14 @@ OAuth 2.1 (vẫn là draft IETF) bắt buộc PKCE cho mọi client. **RFC 9700*
 - **`redirect_uri` cần kiểm sao?** Khớp chính xác, không wildcard; open redirect là nguồn lộ code phổ biến.
 - **Confidential client có cần PKCE?** Có, theo khuyến nghị hiện tại (RFC 9700, OAuth 2.1).
 - **Bẫy:** "Đăng nhập bằng OAuth2." Đăng nhập là việc của OIDC; OAuth2 trơn cho xác thực dễ bị token substitution (tráo token).
+
+::::deep[JWT, OAuth2, OIDC: ba tầng, không thay thế nhau]
+| | JWT | OAuth 2.0 | OpenID Connect |
+|---|---|---|---|
+| Là gì | Định dạng token có chữ ký | Khung uỷ quyền | Lớp xác thực trên OAuth 2.0 |
+| Trả lời câu hỏi | "Token đóng gói thế nào?" | "App được phép gọi API gì?" | "Ai đang đăng nhập?" |
+| Token chính | (chỉ là định dạng) | Access token | ID token (+ access token) |
+| Đặc tả | RFC 7519 | RFC 6749 | OIDC Core 1.0 |
+
+OAuth2 không bắt buộc access token là JWT (có thể là chuỗi opaque); ID token của OIDC thì luôn là JWT. Dễ nhớ: access token là **vé vào cửa** API, ID token là **thẻ căn cước** cho client đọc. "Đăng nhập bằng Google" là OIDC với authorization code + PKCE; nếu app cần gọi thêm Google API thì dùng kèm access token. Đừng tự viết authorization server: dùng Keycloak, Auth0, Cognito, Spring Authorization Server.
+::::

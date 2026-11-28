@@ -66,3 +66,14 @@ The `client_secret` lives only on a backend (confidential client); SPAs and mobi
 - **How should `redirect_uri` be checked?** Exact match, no wildcards; open redirects are a common source of leaked codes.
 - **Do confidential clients need PKCE?** Yes, per current guidance (RFC 9700, OAuth 2.1).
 - **Trap:** "Logging in with OAuth2." Login is OIDC's job; plain OAuth2 used for authentication is open to token substitution.
+
+::::deep[JWT, OAuth2, OIDC: three layers, not alternatives]
+| | JWT | OAuth 2.0 | OpenID Connect |
+|---|---|---|---|
+| What it is | A signed token format | An authorisation framework | An authentication layer on OAuth 2.0 |
+| Question it answers | "How is the token packaged?" | "Which APIs may the app call?" | "Who is logged in?" |
+| Main token | (just a format) | Access token | ID token (+ access token) |
+| Spec | RFC 7519 | RFC 6749 | OIDC Core 1.0 |
+
+OAuth2 doesn't require access tokens to be JWTs (they can be opaque strings); OIDC ID tokens are always JWTs. Easy to remember: the access token is the **admission ticket** to an API, the ID token is the **identity card** the client reads. "Sign in with Google" is OIDC with authorization code + PKCE; if the app also needs to call Google APIs, it uses the access token as well. Don't write your own authorisation server: use Keycloak, Auth0, Cognito, Spring Authorization Server.
+::::

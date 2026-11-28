@@ -53,8 +53,19 @@ A synchronous chain's availability is **a product**: 4 services at 99.9% → ~**
 
 - **Write the DB then publish, and crash in between?** **Transactional outbox**.
 - **Does async remove schema coupling?** No: you need a schema registry or event versioning.
+- **How does a queue differ from event streaming?** A queue (RabbitMQ, SQS): each message is handled by **one consumer**, then deleted. Event streaming (Kafka): one event is read independently by **many consumer groups** and kept for replay.
 - **Trap:** "Switching to messaging removes failures." They just move to the consumer: retries, DLQs and poison messages still need design.
 
 ::::deep[Poison messages]
 A message that always makes the consumer fail (corrupt data, unknown schema) gets retried forever and **blocks the whole partition** behind it under sequential processing. Cap the retries, then move it to a **DLQ** with the failure reason, alert, and have tooling to inspect, fix and replay from the DLQ. Separate transient errors (slow DB: retry with backoff) from permanent ones (parse error: straight to the DLQ).
+::::
+
+::::deep[Placing an order: which steps are sync, which are async]
+| Step | How | Why |
+|---|---|---|
+| Check the user, check stock | Synchronous (REST/gRPC) with a timeout | You need the answer before creating the order |
+| Charge the payment | Synchronous, or a saga if the payment gateway is slow | The user is waiting for "paid" |
+| Send email, create the shipment, add points, analytics | An `OrderPlaced` event via the outbox | Can happen later; a new consumer needs no change in Order |
+
+Queues and brokers deliver **at least once**, not "exactly once": consumers still have to be idempotent.
 ::::

@@ -56,4 +56,15 @@ CREATE TABLE event_2026_11 PARTITION OF event
 
 - **What are PostgreSQL partitioning's limits?** Unique/PK must include the partition key; queries without it scan every partition.
 - **How do you justify sharding?** Concrete thresholds: TB of data, write TPS, backup/restore time. Tools: Vitess, Citus, or NewSQL.
+- **What is vertical partitioning?** Splitting **by columns**: move large, rarely read columns (`bio`, `avatar`, detailed JSON) to a separate table with the same primary key, so the main table stays small and fits in memory. Partitioning/sharding above is **by rows** (horizontal).
 - **Trap:** "Partitioning scales writes." All partitions are still on one machine.
+
+::::deep[Three ways to decide which shard a row lives on]
+| Approach | Example | Gain | Loss |
+|---|---|---|---|
+| Range | `user_id` 1–1M on shard 1, 1M–2M on shard 2 | Easy range queries | Skewed load; the newest shard runs hot |
+| Hash | `hash(user_id) % N` | Even spread | Changing N with `% N` moves almost all data; use consistent hashing or a fixed slot count |
+| Directory (lookup table) | A `tenant → shard` table | Flexible, can move tenants one by one | The lookup must be fast and highly available, one more step per request |
+
+Sharding's three hardest problems remain whichever you choose: **cross-shard JOINs**, **cross-shard transactions**, and **resharding** when a shard fills up.
+::::

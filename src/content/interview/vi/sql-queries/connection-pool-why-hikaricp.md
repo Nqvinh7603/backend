@@ -54,6 +54,8 @@ Pool có giới hạn nên khi DB chậm, request **chờ ở pool** chứ khôn
 
 - **Pool bao nhiêu là đủ?** Nhỏ hơn bạn nghĩ; bám theo số core DB xử lý song song được.
 - **Bắt code quên trả connection thế nào?** Bật `leakDetectionThreshold` ở môi trường test.
+- **Hình dung pool thế nào cho dễ?** Ngân hàng có sẵn 10 quầy và giao dịch viên; khách tới thì vào quầy trống, hết quầy thì xếp hàng, chứ không xây quầy mới cho mỗi khách.
+- **`minimumIdle` nên đặt bao nhiêu?** HikariCP khuyên để bằng `maximumPoolSize` (pool cố định): tải tăng đột ngột không phải chờ mở connection mới.
 - **Bẫy:** "Pool to hơn thì nhanh hơn." Vượt quá sức song song của DB chỉ làm tăng tranh chấp.
 
 ::::deep[Vì sao connection không hết tuổi cùng lúc]

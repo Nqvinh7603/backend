@@ -48,3 +48,13 @@ The same thing happens with large HTTP/1.1 keep-alive pools or DB connection poo
 - **What does L7 cost?** An extra hop and a failure point; LB health checks, outlier detection and timeouts must match the app.
 - **Spotting uneven distribution?** Per-pod RPS metrics; a clear skew after scaling signals connection-level balancing.
 - **Trap:** "Adding pods spreads the load automatically." Only for new connections; long-lived ones stay on the old pods.
+
+::::deep[Deployment forms, stacking L4 in front of L7, and TLS at L4]
+- **Hardware** (F5 BIG-IP): very fast, expensive, inflexible; still seen in banks and private datacenters.
+- **Software** (Nginx, HAProxy, Envoy, Traefik): runs on ordinary machines, configured as code.
+- **Cloud** (AWS ALB/NLB, GCP Load Balancing, Cloudflare): scales itself, pay per use; on a cloud it's usually the first choice.
+
+Large systems often **stack them**: an outermost L4 layer (anycast, NLB) spreads connections over an L7 fleet (Envoy/Nginx), which then reads host, path and headers to route to services.
+
+L4 **doesn't have to pass TLS through**: AWS NLB has TLS listeners that terminate right at L4; the difference is that it still can't route on HTTP content afterwards.
+::::

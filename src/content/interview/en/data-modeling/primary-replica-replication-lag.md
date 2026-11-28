@@ -48,4 +48,5 @@ Lag jumping from 200 ms to 10 minutes at 2 a.m. is almost certainly **a batch jo
 
 - **How do you make sure users see their own writes?** Read-your-writes: return the written data, pin to the primary, or track LSN/GTID.
 - **How do you monitor lag?** As an SLO (p99) with alerts; read routing must drop replicas lagging past a threshold.
+- **Which pages should always read the primary?** Money flows and state that drives an immediate decision (payment, cart, balance); news pages, listings and reports can read replicas.
 - **Trap:** "More replicas scale writes." Every replica replays every write, so write load doesn't drop.

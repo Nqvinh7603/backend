@@ -54,3 +54,29 @@ Không bắt buộc. Bounded context là **ranh giới mô hình**, ứng viên 
 - **Tìm ranh giới thế nào?** Event storming, nơi từ ngữ đổi nghĩa, cấu trúc đội (Conway).
 - **Tiến hoá schema event?** Thêm field tuỳ chọn, schema registry, consumer chịu được field lạ.
 - **Bẫy:** "Một bounded context = một microservice." Nó là ranh giới mô hình; triển khai có thể là module trong monolith.
+
+::::deep[Ví dụ: một "Customer", ba mô hình, và ACL trông thế nào]
+```java
+// Sales context
+record Customer(String id, String name, BigDecimal creditLimit, String discountTier) {}
+// Support context
+record Customer(String id, String name, String supportPlan, int priorityLevel) {}
+// Shipping context
+record Customer(String id, String name, Address shippingAddress, String preferredCarrier) {}
+```
+
+Chỉ `id` là chung; mỗi context giữ đúng những gì nghiệp vụ của nó cần. Gộp lại thành một class 15 field thì mọi đội phải phối hợp mỗi lần đổi một field.
+
+Anti-corruption layer là một adapter nhỏ ở phía downstream:
+
+```java
+@Component
+class OrderTranslator {                       // trong Shipping
+    ShippingOrder from(OrderResponse o) {      // DTO của Order service
+        return new ShippingOrder(o.id(), o.shippingAddress(), totalWeight(o.items()));
+    }
+}
+```
+
+Order đổi response thì chỉ sửa `OrderTranslator`, phần còn lại của Shipping không biết gì.
+::::

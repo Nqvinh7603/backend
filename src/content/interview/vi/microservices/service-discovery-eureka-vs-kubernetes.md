@@ -54,3 +54,14 @@ Thiếu `@LoadBalanced` thì `order-service` bị tra DNS như hostname thườn
 ::::deep[Self-preservation và vì sao Eureka chọn AP]
 Khi mạng giữa Eureka server và nhiều instance chập chờn, heartbeat tụt mạnh dù instance vẫn sống. Nếu xoá hết, client sẽ không gọi được ai. Self-preservation chọn **giữ danh bạ có thể cũ** thay vì danh bạ trống: thà gọi nhầm instance chết (bên gọi retry được) còn hơn không có instance nào. Đây là lý do resilience ở bên gọi là bắt buộc.
 ::::
+
+::::deep[So nhanh client-side và server-side discovery]
+| Tiêu chí | Client-side (Eureka + Spring Cloud LoadBalancer) | Server-side (Kubernetes Service, ALB) |
+|---|---|---|
+| Ai chọn instance | Thư viện trong bên gọi | Hạ tầng đứng giữa |
+| Số hop | Gọi thẳng instance | Thêm một hop (với kube-proxy thì gần như không thêm) |
+| Đa ngôn ngữ | Mỗi ngôn ngữ cần client riêng | Bên gọi chỉ cần một tên DNS |
+| Tuỳ biến | Chọn theo zone, retry sang instance khác dễ | Phụ thuộc khả năng của LB/mesh |
+
+Xu hướng hiện nay nghiêng về server-side vì Kubernetes có sẵn; khi cần thuật toán tinh hơn (least request, retry theo instance) thì dùng service mesh thay vì quay lại client-side.
+::::

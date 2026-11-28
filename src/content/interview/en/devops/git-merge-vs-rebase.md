@@ -58,3 +58,19 @@ git push --force-with-lease --force-if-includes
 ::::deep[When to squash and when to keep commits]
 Squash merge suits **small, single-purpose PRs**: `main` gets one line per change and reverts are easy. Squashing a large PR loses the intermediate steps, and `git bisect` can only point to "this PR", not a specific commit; there, keep meaningful commits (tidied with interactive rebase before merging) or split the PR.
 ::::
+
+::::deep[What history looks like after a merge and after a rebase]
+```text
+Before:        A ─ B ─ C          (main)
+                    \
+                     D ─ E        (feature)
+
+After merge:   A ─ B ─ C ───── M  (main; M has two parents: C and E)
+                    \         /
+                     D ─ E ──┘
+
+After rebase:  A ─ B ─ C ─ D' ─ E'   (feature replayed on C; D', E' are new commits)
+```
+
+After the rebase, bringing it into `main` is just a fast-forward. The old D and E stay in the reflog for a while if you need to rescue them.
+::::

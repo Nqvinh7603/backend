@@ -43,9 +43,21 @@ related: [why-message-broker, queue-vs-pubsub-push-pull, kafka-topic-partition-o
 - RabbitMQ: queue, push, flexible routing, deleted after ack.
 - Decide by semantics first, then durability/ordering, scale, operations.
 - You can use both for two kinds of work.
+- An easy way to remember it: RabbitMQ is a **mailbox** (once taken, it's gone), Kafka is a **ledger** (written down, anyone can reread it).
 
 ## Follow-up questions
 
 - **Where do Redis Streams, Pulsar and SQS fit?** Pulsar separates compute and storage; SQS needs no operations but orders only in FIFO queues.
 - **How do you justify the choice?** Mention the cost of switching brokers later (clients, semantics, monitoring); don't just say "Kafka is faster".
 - **Trap:** "RabbitMQ isn't durable." Quorum queues with publisher confirms are durable; the difference is the model, not reliability.
+
+::::deep[Core concepts on each side, and what changed in recent versions]
+**RabbitMQ** (AMQP): producers send to an **exchange**, which uses the **routing key** and **bindings** to push into **queues**; a consumer sends an **ack** when done and only then does the broker delete the message. If the consumer dies before acking, the message is redelivered; messages rejected too often go to a **dead-letter exchange**. There are four exchange types: direct, topic, fanout, headers.
+
+**Kafka**: a **topic** is split into **partitions**, each an append-only log with **offsets**. Within a **consumer group**, each partition goes to one consumer; each group keeps its own offsets, so the same event serves several services. Messages are deleted when **retention** expires, whether read or not.
+
+Changes worth mentioning in an interview:
+
+- **Kafka 4.0** (2025) removed ZooKeeper entirely; clusters run in **KRaft** mode (metadata managed by Raft inside Kafka).
+- **RabbitMQ 4.0** removed classic mirrored queues; for replication use **quorum queues**. RabbitMQ has also had **Streams** (retained, re-readable logs) since 3.9, so "only Kafka can replay" is no longer absolute.
+::::

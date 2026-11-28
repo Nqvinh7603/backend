@@ -61,3 +61,7 @@ Design **by query**, not by normalization.
 - **What do you state before choosing?** Access patterns, volume (QPS, GB/year), consistency needs, team skills.
 - **What does using several databases cost?** Polyglot persistence costs sync (CDC), operations and on-call. "Schemaless" still has a schema; it just lives in the reading code.
 - **Trap:** "NoSQL is always faster than SQL." It's fast for the queries it was designed for, slow or incapable for unplanned ones.
+
+::::deep[How to compare "SQL vs NoSQL" meaningfully]
+Because the four models above differ so much, comparing "SQL vs NoSQL" in general means little, you compare PostgreSQL with **a specific family** for **a specific query**. Real systems often use several at once (polyglot persistence): PostgreSQL for orders, Redis for caching, Elasticsearch for search.
+::::

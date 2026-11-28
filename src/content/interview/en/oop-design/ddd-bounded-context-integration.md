@@ -54,3 +54,29 @@ Not necessarily. A bounded context is **a model boundary**, a natural candidate 
 - **How do you find boundaries?** Event storming, places where words change meaning, team structure (Conway).
 - **Evolving event schemas?** Add optional fields, use a schema registry, make consumers tolerate unknown fields.
 - **Trap:** "One bounded context = one microservice." It's a model boundary; it can be deployed as a module in a monolith.
+
+::::deep[Example: one "Customer", three models, and what an ACL looks like]
+```java
+// Sales context
+record Customer(String id, String name, BigDecimal creditLimit, String discountTier) {}
+// Support context
+record Customer(String id, String name, String supportPlan, int priorityLevel) {}
+// Shipping context
+record Customer(String id, String name, Address shippingAddress, String preferredCarrier) {}
+```
+
+Only `id` is shared; each context keeps exactly what its business needs. Merge them into one 15-field class and every team has to coordinate whenever a field changes.
+
+An anti-corruption layer is a small adapter on the downstream side:
+
+```java
+@Component
+class OrderTranslator {                       // inside Shipping
+    ShippingOrder from(OrderResponse o) {      // the Order service's DTO
+        return new ShippingOrder(o.id(), o.shippingAddress(), totalWeight(o.items()));
+    }
+}
+```
+
+When Order changes its response, only `OrderTranslator` changes; the rest of Shipping never notices.
+::::

@@ -58,3 +58,14 @@ Only add fields with new tags, **never change tag numbers or types**, and `reser
 - **What to watch with gRPC?** Set a **deadline** on every call; without one the default is to wait forever.
 - **How do you choose?** By team and ecosystem (tooling, observability, debugging skills), not just benchmarks.
 - **Trap:** "gRPC is always faster than REST, so replace everything." With small payloads and DB-dominated latency, the gain is negligible next to the extra operational cost.
+
+::::deep[Why gRPC is usually faster, and how to read "5–10× faster"]
+Four sources of difference:
+
+- **Binary payloads**: Protobuf sends numeric tags instead of field names and skips text parsing; `{"order_id":12345,"amount":100.5}` is about 33 bytes of JSON versus roughly 10 bytes of Protobuf.
+- **HTTP/2 multiplexing**: many concurrent calls on one connection. HTTP/1.1 has keep-alive so connections are reused, but each connection carries **only one request at a time**, so clients need a pool of connections.
+- **Header compression (HPACK)**: repeated headers aren't resent verbatim.
+- **Generated stubs**: no dynamic JSON mapping layer.
+
+The 5–10× figure comes from pure serialisation benchmarks. In a real request where the DB takes 20 ms, saving a few hundred microseconds is barely visible. gRPC pays off most with **very many calls, large payloads**, or streaming.
+::::

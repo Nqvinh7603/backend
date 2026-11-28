@@ -57,3 +57,15 @@ spring.cloud.gateway.server.webflux.routes:
 ::::deep[Pattern BFF (Backend for Frontend)]
 Khi web, mobile và đối tác cần dữ liệu khác nhau, thay vì một gateway phình to với đủ loại gộp response, mỗi loại client có **một gateway mỏng riêng** do đội frontend tương ứng sở hữu. BFF được gộp vài lời gọi và cắt bớt field cho đúng màn hình, nhưng vẫn không chứa luật nghiệp vụ; luật nằm ở service phía sau.
 ::::
+
+::::deep[Ba nhóm việc của gateway và cái giá phải trả]
+| Nhóm | Việc cụ thể |
+|---|---|
+| Bảo vệ | Xác thực token (JWT, API key), rate limit theo IP/user, CORS, chặn body quá lớn |
+| Định tuyến và biến đổi | Route theo path/host, gắn header `X-User-Id` sau khi xác thực, gRPC-JSON transcoding, gộp vài response (BFF) |
+| Vận hành | Access log và metric chung, gắn trace id, cache response đọc nhiều, circuit breaker tới service đích |
+
+Không có gateway thì client phải biết địa chỉ từng service, và mỗi service tự làm lại xác thực, CORS, rate limit theo kiểu riêng.
+
+Cái giá: thêm **một hop** (thường dưới 1–2 ms), thêm **một thành phần phải scale và trực**, và nếu chỉ chạy một instance thì nó là **single point of failure**. Phân quyền chi tiết ("user này sửa được đơn này không") vẫn ở service, vì chỉ service hiểu dữ liệu.
+::::

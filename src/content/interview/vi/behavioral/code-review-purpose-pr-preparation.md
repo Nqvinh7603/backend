@@ -49,6 +49,7 @@ Code review không chỉ để bắt bug: nó **giữ codebase nhất quán**, *
 
 - **PR bao nhiêu dòng là vừa?** Nói con số kèm lý do (tải nhận thức của reviewer), không chỉ "càng nhỏ càng tốt".
 - **PR lớn không chia được?** Chia theo lát dọc, hoặc merge dần sau feature flag.
+- **Pull request là gì?** Đề xuất đưa một nhánh vào nhánh khác, kèm nơi để review, bình luận và chạy CI. Branch protection trên `main` (bắt buộc review, CI xanh, cấm force push) biến PR thành **cửa duy nhất** để code vào.
 - **Bẫy:** "Review là để người giỏi hơn duyệt code." Mục tiêu chính là chia sẻ hiểu biết và giữ codebase dễ bảo trì.
 
 ::::deep[Vì sao con số vài trăm dòng]

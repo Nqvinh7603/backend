@@ -57,8 +57,24 @@ timeout quá dài → thread, connection bị giữ → retry nhiều tầng nh�
 
 - **Fallback trả gì?** Tuỳ nghiệp vụ; thanh toán không được giả thành công: trả "đang xử lý" và đối soát sau.
 - **Thứ tự decorator?** Retry bọc ngoài CircuitBreaker, để mỗi lần retry đều được breaker đếm.
+- **`minimumNumberOfCalls` để làm gì?** Không đánh giá tỉ lệ lỗi khi mới có 2–3 lời gọi; thiếu nó, một lỗi lẻ lúc ít traffic cũng làm breaker mở.
+- **Spring Framework 7 có sẵn resilience chưa?** Có `@Retryable` và `@ConcurrencyLimit` (bật bằng `@EnableResilientMethods`), nhưng **không có circuit breaker**; vẫn cần Resilience4j cho breaker.
 - **Bẫy:** "Liveness probe kiểm luôn DB và dịch vụ ngoài." Dependency chậm khiến Kubernetes restart hàng loạt pod khoẻ.
 
 ::::deep[Giám sát breaker]
 Xuất metric trạng thái breaker (Resilience4j có sẵn cho Micrometer: `resilience4j_circuitbreaker_state`, tỉ lệ lỗi, tỉ lệ slow call) và **cảnh báo khi chuyển sang OPEN**. Breaker mở nghĩa là dependency đang có vấn đề: alert nên dẫn người trực tới dashboard của dependency đó, không chỉ dừng ở "breaker mở".
+::::
+
+::::deep[Ba trạng thái theo từng bước, và khi nào không cần breaker]
+```text
+CLOSED ──tỉ lệ lỗi/chậm ≥ ngưỡng──▶ OPEN ──hết waitDuration──▶ HALF_OPEN
+  ▲                                  ▲                            │
+  └──────── vài lời gọi thử thành công ─┴──── thử vẫn lỗi ───────────┘
+```
+
+- **CLOSED**: cho qua, đếm trong sliding window (theo số lời gọi hoặc theo thời gian).
+- **OPEN**: ném `CallNotPermittedException` ngay, không gọi đi; fallback (nếu có) chạy ở đây.
+- **HALF_OPEN**: chỉ cho `permittedNumberOfCallsInHalfOpenState` lời gọi đi qua để thăm dò.
+
+Không cần breaker cho lời gọi trong cùng process, hoặc dependency mà lỗi của nó **phải** làm request thất bại và không có fallback nào hợp lý; khi đó timeout + fail nhanh là đủ.
 ::::
