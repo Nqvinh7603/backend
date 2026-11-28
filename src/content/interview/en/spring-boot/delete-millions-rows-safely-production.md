@@ -10,13 +10,15 @@ related: [distributed-scheduled-jobs-quartz-shedlock, micrometer-metrics-cardina
 
 ## Short answer
 
-Not with one big `DELETE`: it holds locks for a long time, bloats undo/WAL, makes replicas lag and takes ages to roll back if cancelled. Instead, delete in small batches (a few thousand rows) along an index, one short transaction per batch, pause between batches, make it stoppable and resumable, and watch replication lag. If the data must be kept, archive and delete in the same transaction. If the table is partitioned by time, `DROP PARTITION` is nearly instant and the best option.
+Never run one big `DELETE`. Delete **in small batches** (a few thousand rows) following an index, each batch in a **short transaction**, with pauses, the ability to stop and resume, and an eye on **replication lag**. If the table is **partitioned by time**, `DROP PARTITION` is almost instant and the best option.
 
-## Deep dive
+## 1. What harm does one big DELETE do?
 
-Soft delete (setting `deleted_at`) keeps history and allows recovery, but the table keeps growing, indexes get bigger, every query must remember the filter, and legal duties (the right to erasure of personal data) require real deletion. So you still need a hard-delete job for data past its retention period.
+- **Holds locks for a long time**: blocks write traffic to the table.
+- **Bloats undo/WAL**: eats disk, replicas fall behind.
+- **Takes ages to roll back** if cancelled halfway.
 
-A safe batch (PostgreSQL):
+## 2. What does a safe batch look like? (PostgreSQL)
 
 ```sql
 WITH batch AS (
@@ -27,19 +29,38 @@ WITH batch AS (
 ), moved AS (
   INSERT INTO audit_log_archive SELECT a.* FROM audit_log a JOIN batch b ON a.id = b.id
 )
-DELETE FROM audit_log a USING batch b WHERE a.id = b.id;
+DELETE FROM audit_log a USING batch b WHERE a.id = b.id;   -- archive + delete, 1 transaction
 ```
 
-- **Archive and delete in one transaction:** if separated, a crash in between loses data (deleted but not archived) or duplicates the archive.
-- **`FOR UPDATE SKIP LOCKED`:** skips rows locked by other transactions instead of waiting, so the job doesn't block traffic and several workers can run in parallel without colliding.
-- **Choosing the batch size:** start small (1,000–5,000), measure each batch, keep it under about 1 second with low lock waits; shrink automatically when replica lag exceeds a threshold. You need an index on `created_at`.
-- **Operations:** run off-peak, ShedLock so only one node runs it, metrics for rows deleted and `last_success`, a config kill switch, a rehearsal on a copy and a dry-run count first.
+- **Archive and delete in one transaction**: split them and a crash in between loses data or archives duplicates.
+- **`SKIP LOCKED`**: skips rows locked by others instead of waiting, so it doesn't block traffic and can run in parallel.
 
-After a large delete, PostgreSQL needs `VACUUM` (autovacuum may lag behind), and MySQL may need `OPTIMIZE TABLE` to reclaim space.
+## 3. How do you pick a batch size and run it?
 
-## Tips & follow-ups
+- **Batch size**: start at 1,000–5,000 and keep each batch under about 1 second; back off automatically when replica lag crosses a threshold.
+- **Index**: you need an index on `created_at`.
+- **One node at a time**: ShedLock.
+- **Observability**: a metric for rows deleted, `last_success`, an emergency off switch in config.
+- **Rehearse**: run it on a copy, dry-run a count first.
 
-- Follow-up: what if you must delete 90% of the table? Create a new table with the 10% you keep and swap names (handling concurrent writes, e.g. with `gh-ost`/`pg_repack`).
-- Senior point: propose monthly partitioning for log/event tables from the start, so cleanup is just dropping partitions.
-- Check foreign keys and cascades: deleting parents can drag millions of child rows with it.
-- **Common misconception:** "delete using `OFFSET`". Each later batch rescans what was already deleted; always walk by key (`id > :last`) or an indexed condition.
+## 4. Why not just soft delete?
+
+**Soft delete** (`deleted_at`) keeps history and allows restores, but the table keeps growing and every query must remember to filter. Right-to-erasure laws also require real deletion. So you still need a hard-delete job for expired data.
+
+## Summary
+
+- No single big DELETE: small batches, short transactions.
+- Follow an indexed key, `SKIP LOCKED`, archive in the same transaction.
+- Watch replica lag; have a stop switch.
+- Design time partitions so cleanup is just dropping a partition.
+
+## Follow-up questions
+
+- **Need to delete 90% of the table?** Build a new table with the 10% you keep and swap names; for concurrent writes use a tool like `gh-ost` (MySQL) or `pg_repack` (PostgreSQL).
+- **Does the disk space come back on its own?** PostgreSQL needs `VACUUM` (autovacuum may not keep up); MySQL may need `OPTIMIZE TABLE`.
+- **What else is easy to forget?** Foreign keys and cascades: deleting a parent can drag millions of child rows with it.
+- **Trap:** "Delete by `OFFSET`." Every later batch rescans what it already passed; always walk a key (`id > :last`) or an indexed condition.
+
+::::deep[The design-level proposal]
+Log, event and audit tables should be partitioned by month from day one. Then a 180-day retention policy is just a monthly job that drops old partitions: no row locks, no big WAL, no vacuum. Raising this in an interview shows you think about operations, not just the SQL statement.
+::::

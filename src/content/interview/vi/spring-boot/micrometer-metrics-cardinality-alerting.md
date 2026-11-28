@@ -10,36 +10,64 @@ related: [spring-boot-actuator-endpoints-security, kubernetes-liveness-readiness
 
 ## Trả lời ngắn
 
-Counter chỉ tăng (số request, số lỗi), Gauge là giá trị tức thời lên xuống (độ dài queue, số kết nối đang dùng), Timer đo cả số lần lẫn thời gian và cho percentile/histogram (latency). Dùng sai phổ biến: dùng Gauge để đếm request, hoặc Counter cho giá trị có thể giảm. Tag phải có cardinality thấp: gắn `userId` hay `orderId` tạo ra hàng triệu time series, làm Prometheus phình bộ nhớ và chậm. Cảnh báo nên dựa trên triệu chứng người dùng thấy: tỉ lệ lỗi và latency so với SLO.
+**Counter** chỉ tăng (số request, số lỗi), **Gauge** là giá trị tức thời lên xuống (độ dài queue), **Timer** đo cả số lần lẫn thời gian và cho percentile (latency). Tag phải có **cardinality thấp** (ít giá trị khác nhau): gắn `userId` là tạo hàng triệu time series. Cảnh báo dựa trên **triệu chứng người dùng thấy**: tỉ lệ lỗi và latency so với SLO.
 
-## Giải thích sâu
+## 1. Ba loại metric khác nhau thế nào?
+
+| Loại | Giá trị | Ví dụ |
+|---|---|---|
+| Counter | Chỉ tăng | Số request, số lỗi |
+| Gauge | Lên xuống, đọc tức thời | Độ dài queue, kết nối đang dùng |
+| Timer | Số lần + tổng thời gian + histogram | Latency gọi cổng thanh toán |
+
+Dùng sai hay gặp: Gauge để đếm request, hoặc Counter cho giá trị có thể giảm.
+
+## 2. Vì sao tag `userId` nguy hiểm?
+
+Mỗi tổ hợp giá trị tag là **một time series riêng**. `provider` × `outcome` × `uri` vài trăm series là ổn; thêm `userId` là bùng nổ, Prometheus phình bộ nhớ và chậm.
 
 ```java
 Timer.builder("payment.request")
-     .tag("provider", "vnpay")             // vài giá trị: OK
-     .tag("outcome", "success")            // success/declined/error: OK
+     .tag("provider", "vnpay")     // vài giá trị: OK
+     .tag("outcome", "success")    // success/declined/error: OK
      .publishPercentileHistogram()
      .register(registry)
      .record(() -> gateway.charge(req));
 ```
 
-Mỗi tổ hợp giá trị tag là một time series riêng. `provider` × `outcome` × `uri` vài trăm series là ổn; thêm `userId` là bùng nổ. Thông tin theo từng user thuộc về log và trace (có `traceId`), không thuộc về metric. Chú ý tag `uri` phải là template (`/orders/{id}`), Spring đã làm sẵn; đừng tự gắn URL thật.
+Thông tin theo từng user thuộc về **log và trace** (có `traceId`), không thuộc về metric.
 
-Cảnh báo cho API thanh toán:
+## 3. Cảnh báo cho API thanh toán đặt thế nào?
 
 | Tín hiệu | Ví dụ ngưỡng |
 |---|---|
 | Tỉ lệ lỗi 5xx/timeout | > 2% trong 5 phút |
 | Latency p99 | > 3s trong 10 phút |
 | Tỉ lệ thanh toán thành công | Giảm 30% so với cùng giờ tuần trước |
-| Đơn ở trạng thái `PENDING` quá lâu | > 50 đơn quá 15 phút |
-| Burn rate SLO | Tiêu ngân sách lỗi nhanh gấp 14 lần |
+| Đơn `PENDING` quá lâu | > 50 đơn quá 15 phút |
+| Burn rate SLO | Tiêu ngân sách lỗi nhanh gấp ~14 lần |
 
-Job chạy âm thầm ngừng (cron chết, lock kẹt) không sinh lỗi nào, nên phải cảnh báo theo **sự vắng mặt**: job ghi gauge `last_success_timestamp`, cảnh báo khi `time() - last_success > 2 × chu kỳ`, hoặc dùng dead man's switch (job ping một URL heartbeat, không ping thì báo).
+## 4. Job chết âm thầm thì phát hiện sao?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Nó không sinh lỗi nào, nên cảnh báo theo **sự vắng mặt**:
 
-- Nối tiếp: percentile tính ở client không gộp được giữa các pod; dùng histogram và `histogram_quantile` ở Prometheus.
-- Ý ghi điểm: mọi alert phải actionable và có runbook; alert theo nguyên nhân (CPU 80%) thường gây nhiễu.
-- Dùng `MeterFilter` để chặn tag cardinality cao từ thư viện.
-- **Hiểu lầm thường gặp:** "trung bình latency là đủ". Trung bình che mất nhóm request chậm; người dùng đau ở p99.
+- Job ghi gauge `last_success_timestamp`; báo khi `time() - last_success > 2 × chu kỳ`.
+- Hoặc **dead man's switch**: job ping URL heartbeat, không ping là báo.
+
+## Tóm tắt
+
+- Counter tăng, Gauge tức thời, Timer đo thời gian và percentile.
+- Tag ít giá trị; dữ liệu theo user để vào log/trace.
+- Cảnh báo theo triệu chứng và SLO, không theo CPU.
+- Job ngầm: cảnh báo khi vắng tín hiệu thành công.
+
+## Câu hỏi nối tiếp
+
+- **Percentile tính ở client có gộp giữa các pod được không?** Không. Dùng histogram và `histogram_quantile` ở Prometheus.
+- **Thư viện tự thêm tag cardinality cao?** Chặn bằng `MeterFilter`.
+- **Alert thế nào là tốt?** Actionable (đọc xong biết làm gì) và có runbook; alert theo nguyên nhân như CPU 80% thường gây nhiễu.
+- **Bẫy:** "Latency trung bình là đủ." Trung bình che nhóm request chậm; người dùng đau ở p99.
+
+::::deep[Tag `uri` và URL thật]
+Tag `uri` phải là template (`/orders/{id}`), không phải URL thật (`/orders/123`). Spring MVC và WebFlux đã gắn template sẵn trong `http.server.requests`. Lỗi hay gặp là tự tạo metric và gắn `request.getRequestURI()`, hoặc client HTTP gọi URL đã nối sẵn id: mỗi id thành một series mới.
+::::

@@ -10,23 +10,55 @@ related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib,
 
 ## Short answer
 
-Main steps: load bean definitions → `BeanFactoryPostProcessor`s modify definitions → instantiate → inject dependencies → `*Aware` callbacks → `BeanPostProcessor.postProcessBeforeInitialization` → `@PostConstruct`, `afterPropertiesSet()`, `init-method` → `postProcessAfterInitialization` (where AOP proxies are created) → bean ready → on context close: `@PreDestroy`, `destroy()`. A `BeanFactoryPostProcessor` works on metadata before any bean exists; a `BeanPostProcessor` works on each instance after it is created.
+A bean goes through: read the **definition** → **instantiate** → **inject dependencies** → `*Aware` callbacks → **`postProcessBeforeInitialization`** → `@PostConstruct` → **`postProcessAfterInitialization`** (where AOP proxies are made) → ready → `@PreDestroy` when the context closes. A **`BeanFactoryPostProcessor`** edits metadata before any bean exists; a **`BeanPostProcessor`** handles each instance after it is created.
 
-## Deep dive
+## 1. What are the steps, in order?
 
-| | BeanFactoryPostProcessor | BeanPostProcessor |
+1. Load `BeanDefinition`s; `BeanFactoryPostProcessor`s may edit them.
+2. Call the constructor, inject dependencies.
+3. `BeanNameAware`, `ApplicationContextAware`…
+4. `BeanPostProcessor.postProcessBeforeInitialization`.
+5. `@PostConstruct` → `afterPropertiesSet()` → `init-method` (fixed order).
+6. `postProcessAfterInitialization`: auto-proxies for `@Transactional`/`@Async` are created here.
+7. Context close: `@PreDestroy` → `destroy()`.
+
+## 2. How do the two post processors differ?
+
+| Criterion | BeanFactoryPostProcessor | BeanPostProcessor |
 |---|---|---|
-| When | After definitions are loaded, before beans are created | Around each bean's init step |
-| Acts on | `BeanDefinition` (class, scope, properties) | The real object; may return a different one (a proxy) |
-| Examples | `PropertySourcesPlaceholderConfigurer` resolving `${...}`, `ConfigurationClassPostProcessor` handling `@Configuration` | `AutowiredAnnotationBeanPostProcessor`, `CommonAnnotationBeanPostProcessor` (`@PostConstruct`), the auto-proxy creator for `@Transactional`/`@Async` |
+| When | After definitions load, before beans are created | Around each bean's init step |
+| Works on | `BeanDefinition` (class, scope, properties) | The real object; may return another (a proxy) |
+| Examples | `PropertySourcesPlaceholderConfigurer` (`${...}`), `ConfigurationClassPostProcessor` | `AutowiredAnnotationBeanPostProcessor`, `CommonAnnotationBeanPostProcessor`, auto-proxy creator |
 
-The three init callbacks always run in this order: `@PostConstruct` → `InitializingBean.afterPropertiesSet()` → `init-method`. Because the proxy is created in `postProcessAfterInitialization`, inside `@PostConstruct` you are working with the raw object: calling one of its own `@Transactional` methods there gives you no transaction.
+## 3. Does calling a `@Transactional` method in `@PostConstruct` get a transaction?
 
-At application startup: `@PostConstruct` runs as soon as that bean is initialised, while the context is still being built. `CommandLineRunner`/`ApplicationRunner` run after the whole context has refreshed, and `ApplicationReadyEvent` fires after the runners, when the app is ready for traffic. Heavy work (cache warm-up, small data fixes) belongs in a runner or listener, not in `@PostConstruct`.
+**No.** The proxy is created in step 6, while `@PostConstruct` runs in step 5 on the **raw object**.
 
-## Tips & follow-ups
+```java
+@PostConstruct
+void init() { this.loadDefaults(); }   // loadDefaults is @Transactional: no transaction
+```
 
-- Follow-up: a `BeanPostProcessor` declared via a non-static `@Bean` method can force early initialisation and leave beans "not eligible for auto-proxying"; declare the method `static`.
-- Scoring point: describe writing your own BPP, e.g. wrapping every bean annotated `@Timed` in a timing proxy.
-- An exception in a `CommandLineRunner` aborts startup, which is what you want for mandatory checks.
-- **Common misconception:** "@PostConstruct runs once the app is ready". It runs in the middle of bean creation, before proxies are applied and before the web server accepts requests.
+## 4. Where does heavy startup work go?
+
+| Hook | Runs when |
+|---|---|
+| `@PostConstruct` | The bean just initialized; the context isn't done |
+| `CommandLineRunner`/`ApplicationRunner` | After the whole context refreshes |
+| `ApplicationReadyEvent` | After the runners, when the app is ready for traffic |
+
+Cache warm-up or a small migration: put it in a runner or a listener.
+
+## Summary
+
+- Definition → instance → inject → Aware → before-init → init callbacks → after-init (proxy).
+- A BFPP edits definitions; a BPP edits or wraps instances.
+- `@PostConstruct` runs on the raw object, before the proxy.
+- Heavy work: a runner or `ApplicationReadyEvent`.
+
+## Follow-up questions
+
+- **Declaring a BPP with `@Bean`?** Make the method `static`; otherwise some beans get created early and are "not eligible for auto-proxying".
+- **Why write your own BPP?** For example, wrap every bean annotated `@Timed` in a timing proxy.
+- **An exception in a `CommandLineRunner`?** Startup stops; useful for mandatory checks.
+- **Trap:** "`@PostConstruct` runs when the app is ready." It runs in the middle of bean creation, before proxies exist and before the web server takes requests.

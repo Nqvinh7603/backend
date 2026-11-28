@@ -10,36 +10,64 @@ related: [spring-boot-actuator-endpoints-security, kubernetes-liveness-readiness
 
 ## Short answer
 
-A Counter only goes up (requests, errors), a Gauge is an instantaneous value that rises and falls (queue length, active connections), and a Timer records both count and duration with percentiles/histograms (latency). Typical misuse: a Gauge to count requests, or a Counter for something that can decrease. Tags must have low cardinality: tagging with `userId` or `orderId` creates millions of time series, bloating Prometheus memory and slowing queries. Alerts should be based on user-visible symptoms: error rate and latency against an SLO.
+A **Counter** only goes up (requests, errors), a **Gauge** is an instantaneous value that goes up and down (queue length), and a **Timer** records both count and duration and gives percentiles (latency). Tags must have **low cardinality** (few distinct values): tagging `userId` creates millions of time series. Alert on **symptoms users feel**: error rate and latency against the SLO.
 
-## Deep dive
+## 1. How do the three meter types differ?
+
+| Type | Value | Example |
+|---|---|---|
+| Counter | Only increases | Requests, errors |
+| Gauge | Goes up and down, read on demand | Queue length, connections in use |
+| Timer | Count + total time + histogram | Payment gateway call latency |
+
+Common misuse: a Gauge to count requests, or a Counter for a value that can drop.
+
+## 2. Why is a `userId` tag dangerous?
+
+Every combination of tag values is **its own time series**. `provider` × `outcome` × `uri` at a few hundred series is fine; add `userId` and it explodes, and Prometheus bloats and slows down.
 
 ```java
 Timer.builder("payment.request")
-     .tag("provider", "vnpay")             // a few values: OK
-     .tag("outcome", "success")            // success/declined/error: OK
+     .tag("provider", "vnpay")     // a few values: OK
+     .tag("outcome", "success")    // success/declined/error: OK
      .publishPercentileHistogram()
      .register(registry)
      .record(() -> gateway.charge(req));
 ```
 
-Each combination of tag values is a separate time series. `provider` × `outcome` × `uri` giving a few hundred series is fine; adding `userId` explodes it. Per-user information belongs in logs and traces (with a `traceId`), not metrics. Note that the `uri` tag must be a template (`/orders/{id}`), which Spring already does; never tag with the raw URL.
+Per-user detail belongs in **logs and traces** (with a `traceId`), not in metrics.
 
-Alerts for a payment API:
+## 3. What alerts would you set for a payment API?
 
 | Signal | Example threshold |
 |---|---|
-| 5xx/timeout rate | > 2% over 5 minutes |
+| 5xx/timeout error rate | > 2% over 5 minutes |
 | p99 latency | > 3s over 10 minutes |
-| Payment success rate | 30% below the same hour last week |
+| Payment success rate | Down 30% vs the same hour last week |
 | Orders stuck in `PENDING` | > 50 orders older than 15 minutes |
-| SLO burn rate | Error budget burning 14× too fast |
+| SLO burn rate | Burning error budget ~14x too fast |
 
-A job that silently stops (dead cron, stuck lock) produces no errors, so you must alert on **absence**: the job writes a `last_success_timestamp` gauge and you alert when `time() - last_success > 2 × interval`, or use a dead man's switch (the job pings a heartbeat URL; no ping, alert).
+## 4. How do you catch a job that dies silently?
 
-## Tips & follow-ups
+It produces no errors, so alert on **absence**:
 
-- Follow-up: client-side percentiles can't be aggregated across pods; use histograms and `histogram_quantile` in Prometheus.
-- Scoring point: every alert must be actionable with a runbook; cause-based alerts (CPU 80%) are usually noisy.
-- Use a `MeterFilter` to block high-cardinality tags coming from libraries.
-- **Common misconception:** "average latency is enough". Averages hide the tail; users suffer at p99.
+- The job writes a `last_success_timestamp` gauge; alert when `time() - last_success > 2 × period`.
+- Or a **dead man's switch**: the job pings a heartbeat URL; no ping, alert.
+
+## Summary
+
+- Counter goes up, Gauge is instantaneous, Timer measures time and percentiles.
+- Few tag values; per-user data goes to logs/traces.
+- Alert on symptoms and SLOs, not CPU.
+- Background jobs: alert when the success signal goes missing.
+
+## Follow-up questions
+
+- **Can client-side percentiles be aggregated across pods?** No. Use histograms and `histogram_quantile` in Prometheus.
+- **A library adds high-cardinality tags?** Block them with a `MeterFilter`.
+- **What makes a good alert?** Actionable (you know what to do after reading it) with a runbook; cause-based alerts like CPU 80% are usually noise.
+- **Trap:** "Average latency is enough." The average hides the slow requests; users hurt at p99.
+
+::::deep[The `uri` tag and real URLs]
+The `uri` tag must be a template (`/orders/{id}`), not the real URL (`/orders/123`). Spring MVC and WebFlux already tag the template in `http.server.requests`. The usual mistake is building your own metric with `request.getRequestURI()`, or an HTTP client calling a URL with the id already concatenated: every id becomes a new series.
+::::

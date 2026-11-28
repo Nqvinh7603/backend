@@ -10,23 +10,55 @@ related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib,
 
 ## Trả lời ngắn
 
-Các bước chính: đọc bean definition → `BeanFactoryPostProcessor` sửa definition → khởi tạo instance → inject dependency → các `*Aware` callback → `BeanPostProcessor.postProcessBeforeInitialization` → `@PostConstruct`, `afterPropertiesSet()`, `init-method` → `postProcessAfterInitialization` (nơi tạo proxy AOP) → bean sẵn sàng → khi đóng context: `@PreDestroy`, `destroy()`. `BeanFactoryPostProcessor` làm việc trên metadata trước khi bean nào được tạo; `BeanPostProcessor` làm việc trên từng instance sau khi tạo.
+Bean đi qua: đọc **definition** → **khởi tạo** → **inject dependency** → callback `*Aware` → **`postProcessBeforeInitialization`** → `@PostConstruct` → **`postProcessAfterInitialization`** (nơi tạo proxy AOP) → sẵn sàng → `@PreDestroy` khi đóng context. **`BeanFactoryPostProcessor`** sửa metadata trước khi có bean nào; **`BeanPostProcessor`** xử lý từng instance sau khi tạo.
 
-## Giải thích sâu
+## 1. Các bước theo thứ tự?
 
-| | BeanFactoryPostProcessor | BeanPostProcessor |
+1. Nạp `BeanDefinition`; `BeanFactoryPostProcessor` được sửa chúng.
+2. Gọi constructor, inject dependency.
+3. `BeanNameAware`, `ApplicationContextAware`…
+4. `BeanPostProcessor.postProcessBeforeInitialization`.
+5. `@PostConstruct` → `afterPropertiesSet()` → `init-method` (thứ tự cố định).
+6. `postProcessAfterInitialization`: auto-proxy cho `@Transactional`/`@Async` tạo ở đây.
+7. Đóng context: `@PreDestroy` → `destroy()`.
+
+## 2. Hai loại post processor khác nhau thế nào?
+
+| Tiêu chí | BeanFactoryPostProcessor | BeanPostProcessor |
 |---|---|---|
-| Thời điểm | Sau khi nạp definition, trước khi tạo bean | Quanh bước init của từng bean |
-| Tác động | `BeanDefinition` (class, scope, property) | Object thật, có thể trả về object khác (proxy) |
-| Ví dụ | `PropertySourcesPlaceholderConfigurer` resolve `${...}`, `ConfigurationClassPostProcessor` xử lý `@Configuration` | `AutowiredAnnotationBeanPostProcessor`, `CommonAnnotationBeanPostProcessor` (`@PostConstruct`), auto-proxy creator cho `@Transactional`/`@Async` |
+| Lúc chạy | Sau khi nạp definition, trước khi tạo bean | Quanh bước init của từng bean |
+| Tác động lên | `BeanDefinition` (class, scope, property) | Object thật, có thể trả object khác (proxy) |
+| Ví dụ | `PropertySourcesPlaceholderConfigurer` (`${...}`), `ConfigurationClassPostProcessor` | `AutowiredAnnotationBeanPostProcessor`, `CommonAnnotationBeanPostProcessor`, auto-proxy creator |
 
-Thứ tự ba init callback cố định: `@PostConstruct` → `InitializingBean.afterPropertiesSet()` → `init-method`. Vì proxy được tạo ở `postProcessAfterInitialization`, trong `@PostConstruct` bạn đang làm việc với object gốc: gọi một method `@Transactional` của chính nó tại đây sẽ không có transaction.
+## 3. Gọi method `@Transactional` trong `@PostConstruct` có transaction không?
 
-Về khởi động ứng dụng: `@PostConstruct` chạy khi bean đó vừa init xong, context chưa sẵn sàng hết. `CommandLineRunner`/`ApplicationRunner` chạy sau khi toàn bộ context đã refresh, còn `ApplicationReadyEvent` phát ra sau runner, lúc app sẵn sàng nhận traffic. Việc nặng (warm cache, chạy migration nhỏ) nên đặt ở runner hoặc listener, không ở `@PostConstruct`.
+**Không.** Proxy tạo ở bước 6, còn `@PostConstruct` chạy ở bước 5 trên **object gốc**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+```java
+@PostConstruct
+void init() { this.loadDefaults(); }   // loadDefaults là @Transactional: không có transaction
+```
 
-- Nối tiếp: một `BeanPostProcessor` khai báo bằng `@Bean` không-static có thể làm một số bean bị khởi tạo sớm và "không đủ điều kiện cho auto-proxying"; khai báo method `static`.
-- Ý ghi điểm: kể được ví dụ tự viết BPP, ví dụ bọc mọi bean có annotation `@Timed` bằng proxy đo thời gian.
-- Exception trong `CommandLineRunner` làm ứng dụng dừng khởi động; đó là hành vi mong muốn cho kiểm tra bắt buộc.
-- **Hiểu lầm thường gặp:** "@PostConstruct chạy khi app đã sẵn sàng". Nó chạy giữa quá trình tạo bean, trước khi proxy được gắn và trước khi web server nhận request.
+## 4. Việc nặng lúc khởi động đặt ở đâu?
+
+| Hook | Lúc chạy |
+|---|---|
+| `@PostConstruct` | Bean vừa init, context chưa xong |
+| `CommandLineRunner`/`ApplicationRunner` | Sau khi cả context refresh |
+| `ApplicationReadyEvent` | Sau runner, app sẵn sàng nhận traffic |
+
+Warm cache hay migration nhỏ: đặt ở runner hoặc listener.
+
+## Tóm tắt
+
+- Definition → instance → inject → Aware → before-init → init callback → after-init (proxy).
+- BFPP sửa definition; BPP sửa hoặc bọc instance.
+- `@PostConstruct` chạy trên object gốc, chưa có proxy.
+- Việc nặng: runner hoặc `ApplicationReadyEvent`.
+
+## Câu hỏi nối tiếp
+
+- **Khai báo BPP bằng `@Bean` cần lưu ý gì?** Để method `static`; nếu không, một số bean bị tạo sớm và "không đủ điều kiện cho auto-proxying".
+- **Tự viết BPP để làm gì?** Ví dụ bọc mọi bean có annotation `@Timed` bằng proxy đo thời gian.
+- **Exception trong `CommandLineRunner`?** App dừng khởi động; hợp cho kiểm tra bắt buộc.
+- **Bẫy:** "`@PostConstruct` chạy khi app đã sẵn sàng." Nó chạy giữa quá trình tạo bean, trước khi có proxy và trước khi web server nhận request.

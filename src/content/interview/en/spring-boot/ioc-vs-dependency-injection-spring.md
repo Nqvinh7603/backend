@@ -10,17 +10,17 @@ related: [spring-component-vs-bean-annotation, spring-constructor-injection-circ
 
 ## Short answer
 
-IoC (Inversion of Control) is the principle: your code no longer creates and wires its own dependencies, it hands that control to a framework. DI is one way to implement IoC: dependencies are injected through a constructor, setter or field. A bean is an object whose creation and lifecycle are managed by the Spring container; the `ApplicationContext` is that container, plus events, i18n, environment and resource loading.
+**IoC** (Inversion of Control) is a principle: your code no longer creates its dependencies; the framework does. **DI** (Dependency Injection) is one way to do IoC: dependencies are passed in through a constructor, setter or field. A **bean** is an object Spring creates and manages; the **`ApplicationContext`** is that container.
 
-## Deep dive
+## 1. What happens without DI?
 
-Without IoC, a class calls `new` on its dependencies and is tied to a concrete implementation:
+The class `new`s its dependency and is tied to one implementation:
 
 ```java
-// Tightly coupled: cannot swap in a mock or another implementation
+// Tightly coupled: can't swap in a mock or another implementation
 class OrderService { private final PaymentClient client = new VnpayClient(); }
 
-// DI: the container decides which implementation is passed in
+// DI: the container decides which implementation to pass in
 @Service
 class OrderService {
     private final PaymentClient client;
@@ -28,15 +28,35 @@ class OrderService {
 }
 ```
 
-IoC is broader than DI: template methods, event listeners and a servlet container calling your code are all IoC. DI is only the "who supplies the dependency" part.
+## 2. Are IoC and DI the same thing?
 
-`BeanFactory` is the root interface that just creates and looks up beans (lazily). `ApplicationContext` extends it: it eagerly creates singletons at startup (so config errors surface early), publishes events, exposes `Environment`/profiles, and registers `BeanPostProcessor`s automatically. In Spring Boot you almost always work with an `ApplicationContext`.
+**IoC is broader.** Template methods, event listeners, a servlet container calling your code are all IoC. DI is only the "who supplies the dependency" part. Service Locator is another way to get IoC, but it hides dependencies inside the class.
 
-The real payoff of DI is testing and architecture: a unit test can simply call `new OrderService(mockClient)` without starting Spring, and the domain depends on interfaces (ports) while infrastructure adapters can be replaced without touching business logic.
+## 3. How does BeanFactory differ from ApplicationContext?
 
-## Tips & follow-ups
+| Criterion | BeanFactory | ApplicationContext |
+|---|---|---|
+| Role | Root interface: create and look up beans | Extends BeanFactory |
+| Singletons | Created on demand (lazy) | Created at startup, so config errors show early |
+| Extras | | Events, i18n, `Environment`/profiles, auto-registered `BeanPostProcessor`s |
 
-- Say clearly that IoC is the principle and DI the technique; Service Locator is another way to achieve IoC but hides dependencies.
-- Common follow-ups: `BeanFactory` vs `ApplicationContext`, when beans are created (eager singletons by default, `@Lazy` to defer).
-- Senior point: DI lets you test without a container and keeps the domain independent of the framework (hexagonal).
-- **Common misconception:** "using Spring means good DI". Injecting 12 dependencies into one class is still bad design; DI just makes it more visible.
+Spring Boot almost always uses an `ApplicationContext`. To defer a singleton, use `@Lazy`.
+
+## 4. What is the real benefit of DI?
+
+- **Testing**: `new OrderService(mockClient)`, no Spring startup needed.
+- **Architecture**: the domain depends on interfaces (ports), and infrastructure adapters can be swapped without touching business logic (hexagonal architecture).
+
+## Summary
+
+- IoC is the principle, DI the technique.
+- A bean is a Spring-managed object; the ApplicationContext is the container.
+- The ApplicationContext pre-creates singletons and adds events, profiles, i18n.
+- DI enables container-free tests and keeps the domain independent.
+
+## Follow-up questions
+
+- **When are beans created?** Singletons at startup (eager); `@Lazy` to defer.
+- **What's wrong with Service Locator?** Dependencies are hidden; you must read the code to know what a class needs, and testing is harder.
+- **How does DI help architecture?** The domain doesn't know Spring or a specific DB, only interfaces.
+- **Trap:** "Using Spring means good DI." Injecting 12 dependencies into one class is still bad design; DI just makes the problem more visible.

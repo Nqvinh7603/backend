@@ -10,9 +10,17 @@ related: [spring-boot-auto-configuration-how-it-works, springbootapplication-and
 
 ## Short answer
 
-Split it into two modules: `acme-xyz-spring-boot-autoconfigure` holds the `@AutoConfiguration` and `@ConfigurationProperties` classes, and `acme-xyz-spring-boot-starter` is just a pom pulling in the autoconfigure module and the required libraries. Register the class in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, guard every bean with `@ConditionalOnMissingBean` so consuming services can override it, and provide an `@ConditionalOnProperty` switch to disable it. Don't rely on component scanning, since the library's package is not under the app's package.
+Split it into two modules: **autoconfigure** holds the `@AutoConfiguration` and `@ConfigurationProperties` classes, and the **starter** is just a pom that pulls in autoconfigure plus the needed libraries. Register the class in the **`AutoConfiguration.imports`** file, guard every bean with **`@ConditionalOnMissingBean`** so consuming services can override it, and add an off switch with `@ConditionalOnProperty`.
 
-## Deep dive
+## 1. How are the modules laid out?
+
+- **`acme-audit-spring-boot-autoconfigure`**: configuration code, properties, conditions.
+- **`acme-audit-spring-boot-starter`**: an empty pom that only declares dependencies.
+- **Registration**: `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, one class name per line.
+
+Don't rely on component scanning: the library's package is not under the app's package, so it is never scanned.
+
+## 2. What does an auto-configuration look like?
 
 ```java
 @AutoConfiguration
@@ -20,34 +28,45 @@ Split it into two modules: `acme-xyz-spring-boot-autoconfigure` holds the `@Auto
 @ConditionalOnProperty(prefix = "acme.audit", name = "enabled", matchIfMissing = true)
 @EnableConfigurationProperties(AuditProperties.class)
 public class AuditAutoConfiguration {
-    @Bean
-    @ConditionalOnMissingBean
-    AuditClient auditClient(AuditProperties props, RestClient.Builder builder) {
-        return new AuditClient(builder.baseUrl(props.url()).build(), props.timeout());
+    @Bean @ConditionalOnMissingBean
+    AuditClient auditClient(AuditProperties p, RestClient.Builder b) {
+        return new AuditClient(b.baseUrl(p.url()).build(), p.timeout());
     }
 }
 ```
 
-What separates a good starter from an annoying one:
+## 3. What separates a good starter from an annoying one?
 
-- **Overridable:** every bean has `@ConditionalOnMissingBean`; never force `@Primary`.
-- **Minimal dependencies:** optional libraries are declared `optional` and paired with `@ConditionalOnClass` so features activate only when the app has them.
-- **No package scanning:** no broad `@ComponentScan` or `@EnableJpaRepositories` that leaks into the app.
-- **Metadata:** add `spring-boot-configuration-processor` so IDEs suggest properties.
-- **Tests:** use `ApplicationContextRunner` to check each conditional branch without booting a real app.
+- **Overridable**: every bean is `@ConditionalOnMissingBean`; no forced `@Primary`.
+- **Minimal dependencies**: optional libraries are marked `optional`, paired with `@ConditionalOnClass`.
+- **No broad scanning**: no `@ComponentScan` or `@EnableJpaRepositories` leaking into the app.
+- **Metadata**: `spring-boot-configuration-processor` so the IDE suggests properties.
+
+## 4. How do you test it?
+
+Use **`ApplicationContextRunner`**: check each condition branch without starting a real app.
 
 ```java
 new ApplicationContextRunner()
     .withConfiguration(AutoConfigurations.of(AuditAutoConfiguration.class))
     .withPropertyValues("acme.audit.enabled=false")
-    .run(ctx -> assertThat(ctx).doesNotHaveBean(AuditClient.class));
+    .run(ctx -> assertThat(ctx).doesNotHaveBean(AuditClient.class));  // passes
 ```
 
-For versioning, manage it through an internal BOM and align with the Spring Boot line (e.g. starter 3.x only for Boot 3.x).
+## Summary
 
-## Tips & follow-ups
+- Two modules: autoconfigure (code) and starter (pom).
+- Register in `AutoConfiguration.imports`; don't rely on component scanning.
+- Every bean `@ConditionalOnMissingBean`, with an `enabled` switch.
+- Test with `ApplicationContextRunner`.
 
-- Naming: third-party starters use `xyz-spring-boot-starter`; the `spring-boot-starter-*` prefix is reserved for Spring itself.
-- Follow-up: how to add metrics/health without forcing Actuator? `@ConditionalOnClass` on an Actuator class.
-- Senior point: discuss the cost of shared libraries (version lock-in, coupling) and keep the API small.
-- **Common misconception:** "a `@Configuration` in the jar gets picked up automatically". Without the imports file and outside the scan path, Boot never loads it.
+## Follow-up questions
+
+- **Naming?** Third parties use `xyz-spring-boot-starter`; `spring-boot-starter-*` is reserved for Spring itself.
+- **Add metrics/health without forcing Actuator on the app?** Guard that part with `@ConditionalOnClass` pointing at an Actuator class.
+- **Versioning?** An internal BOM that follows the Spring Boot line (starter 4.x for Boot 4.x).
+- **Trap:** "A `@Configuration` inside the jar is picked up automatically." Without the imports file and outside the scan path, Boot never loads it.
+
+::::deep[The cost of a shared library]
+A shared library brings coupling: every service is locked to its version and has to upgrade in step. Keep the API small, keep transitive dependencies few, and respect the app's decisions (overridable, switchable). That is what separates someone who has maintained a real starter from someone who only knows the syntax.
+::::

@@ -10,30 +10,62 @@ related: [spring-data-pagination-pageable, slow-search-pagination-large-table, j
 
 ## Short answer
 
-A query method (`findByStatusAndPriceBetween`) is parsed by Spring Data from the method name at startup and suits fixed queries with few conditions. `@Query` declares explicit JPQL/SQL and wins when a method has both a `findBy...` name and `@Query`. A `Specification` is a reusable condition built with the Criteria API and combined with `and`/`or` at runtime, which suits search screens with many optional filters without writing 2^n methods.
+A **query method** (`findByStatusAndPriceBetween`) is built by Spring Data from the method name and suits fixed queries. A **`Specification`** is a piece of a condition written with the Criteria API and **combined at runtime** with `and`/`or`, which suits search screens with many optional filters without writing 2^n methods.
 
-## Deep dive
+## 1. How do the three ways of declaring a query differ?
+
+| Approach | Fits | Note |
+|---|---|---|
+| Query method | Few, fixed conditions | A wrong name fails the app at startup (fail fast) |
+| `@Query` | Explicit JPQL/SQL | With both a `findBy...` name and `@Query`, `@Query` wins |
+| `Specification` | Dynamic filters | Conditions combined at runtime |
+
+## 2. How do you write a Specification?
 
 ```java
-static Specification<Product> priceIn(List<PriceRange> ranges) {
-    return (root, q, cb) -> ranges.isEmpty() ? null : cb.or(ranges.stream()
-        .map(r -> cb.between(root.get("price"), r.min(), r.max()))
-        .toArray(Predicate[]::new));
-}
 static Specification<Product> brandIn(List<String> brands) {
     return (root, q, cb) -> brands.isEmpty() ? null : root.get("brand").in(brands);
 }
-// repo extends JpaSpecificationExecutor<Product>
-repo.findAll(priceIn(f.prices()).and(brandIn(f.brands())), pageable);
+static Specification<Product> priceIn(List<PriceRange> rs) {
+    return (root, q, cb) -> rs.isEmpty() ? null : cb.or(rs.stream()
+        .map(r -> cb.between(root.get("price"), r.min(), r.max())).toArray(Predicate[]::new));
+}
+repo.findAll(priceIn(f.prices()).and(brandIn(f.brands())), pageable); // repo extends JpaSpecificationExecutor
 ```
 
-Correct filter logic: **OR within a group, AND between groups**. Two price ranges and two brands mean `(price BETWEEN 1 AND 5 OR price BETWEEN 10 AND 20) AND brand IN ('A','B')`. Common mistakes are AND-ing everything (no results), OR-ing everything (too many), or forgetting parentheses in hand-written SQL. Returning `null` from a Specification means "skip this condition".
+Returning **`null`** means "skip this condition".
 
-The join trap: filtering on a child table (`root.join("tags")`) repeats each parent row once per matching child, so pages contain duplicates and the total is wrong. Fix: `query.distinct(true)`, or better, an `EXISTS` subquery that doesn't multiply rows. With a `fetch join` plus pagination, Hibernate warns HHH90003004 and paginates in memory; paginate ids first and then load details, or use `@EntityGraph`/batch fetching. To show each order's line count on an admin page, use a counting subquery or `GROUP BY` into a DTO projection instead of loading collections.
+## 3. How do you combine AND/OR correctly?
 
-## Tips & follow-ups
+**OR within a group, AND between groups.** Two price ranges and two brands:
 
-- Follow-up: use the JPA metamodel (`Product_.price`) to avoid field-name strings that only fail at runtime.
-- Scoring point: a misnamed query method makes the app fail at startup, which is a benefit (fail fast).
-- Alternatives: Querydsl, jOOQ, or `JpaSpecificationExecutor` with projections in Spring Data 3.x.
-- **Common misconception:** "`distinct` is the proper fix for duplicate rows". It hides the symptom and costs a sort; `EXISTS` is usually correct and faster.
+```sql
+(price BETWEEN 1 AND 5 OR price BETWEEN 10 AND 20) AND brand IN ('A','B')
+```
+
+Common mistakes: AND everything (nothing matches), OR everything (too much matches), missing parentheses in hand-written SQL.
+
+## 4. What is the trap when filtering on a child table?
+
+`root.join("tags")` repeats each parent row once per matching child: **duplicate rows on the page, wrong totals**.
+
+- **Quick fix**: `query.distinct(true)`.
+- **Better fix**: an **`EXISTS`** subquery, which doesn't multiply rows.
+
+## Summary
+
+- Query methods for fixed queries; `@Query` for explicit JPQL; Specifications for dynamic filters.
+- A Specification returns `null` to drop a condition.
+- OR within a group, AND between groups.
+- Filtering on a child table: use `EXISTS` instead of a join.
+
+## Follow-up questions
+
+- **How do you avoid misspelled field names?** Use the JPA metamodel (`Product_.price`); a typo becomes a compile error.
+- **`fetch join` with pagination?** Hibernate warns HHH90003004 and paginates in memory; page the ids first then load details, or use `@EntityGraph`/batch fetching.
+- **Alternatives?** Querydsl, jOOQ.
+- **Trap:** "`distinct` is the standard fix for duplicate rows." It hides the symptom and costs a sort; `EXISTS` is usually correct and faster.
+
+::::deep[Counting child rows on a list page]
+If an admin page has to show "how many lines does this order have", don't load the collection and call `size()`. Use a counting subquery or a `GROUP BY` that returns a DTO projection: one SQL statement, no N+1, no entities in the persistence context. `JpaSpecificationExecutor` also supports projections through `findBy(spec, q -> q.as(Dto.class).page(pageable))`.
+::::

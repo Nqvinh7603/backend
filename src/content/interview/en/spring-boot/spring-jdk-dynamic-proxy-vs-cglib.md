@@ -10,28 +10,52 @@ related: [spring-aop-concepts-advice-order, transactional-self-invocation-rollba
 
 ## Short answer
 
-A JDK dynamic proxy generates a new class implementing the bean's interfaces, so it only intercepts interface methods and cannot be cast to the original class. CGLIB generates a subclass of the bean's class, so it works without interfaces, but cannot handle `final` or `private` classes/methods. Spring Boot defaults to `spring.aop.proxy-target-class=true`, i.e. CGLIB even when the bean has interfaces.
+A **JDK dynamic proxy** creates a new class that **implements the same interfaces** as the bean: it only intercepts interface methods and can't be cast back to the original class. **CGLIB** creates a **subclass** of the bean's class: it works without interfaces but can't handle `final` or `private` classes/methods. Spring Boot defaults to **`spring.aop.proxy-target-class=true`**, meaning **CGLIB** even when interfaces exist.
 
-## Deep dive
+## 1. How does a proxy work?
 
-Both follow the same model: the caller holds a reference to the proxy; the proxy runs the interceptor chain (transaction, security, cache...) and then calls the real object.
+The caller holds a reference to the **proxy**. The proxy runs the interceptor chain (transactions, security, caching…) and then calls the real object.
 
-| | JDK dynamic proxy | CGLIB |
+## 2. How do the two kinds differ?
+
+| Criterion | JDK dynamic proxy | CGLIB |
 |---|---|---|
-| Mechanism | `java.lang.reflect.Proxy` + `InvocationHandler` | Bytecode-generated subclass (repackaged inside Spring) |
-| Requirement | Bean must have an interface | Class not `final`, usable constructor |
-| Cannot intercept | Methods not on the interface | `final`, `private`, `static` methods |
-| Injecting by concrete class | Fails with `BeanNotOfRequiredTypeException` | Works |
+| Mechanism | `java.lang.reflect.Proxy` + `InvocationHandler` | Bytecode-generated subclass (bundled in Spring) |
+| Requires | The bean has an interface | A non-`final` class |
+| Can't intercept | Methods outside the interface | `final`, `private`, `static` methods |
+| Inject by concrete class | `BeanNotOfRequiredTypeException` | Works |
 
-Why Boot picks CGLIB by default: to avoid failures when someone injects by concrete class instead of interface, a very common mistake. In Kotlin, classes are `final` by default, so you need the `kotlin-spring` (all-open) plugin for CGLIB to work.
+## 3. Why did Boot pick CGLIB?
 
-The key consequence: a proxy only intercepts calls that go **through** it. Calling `this.otherMethod()` inside the bean goes straight to the real object, so `@Transactional`, `@Async` or `@Cacheable` on that method are ignored. This is the root of the self-invocation trap.
+To avoid a very common bug: injecting by the **concrete class** instead of the interface. With a JDK proxy, the bean hides behind a generated class that only implements the interface, so injecting `OrderServiceImpl` fails.
 
-You can check the proxy type with `AopUtils.isCglibProxy(bean)` or spot class names like `OrderService$$SpringCGLIB$$0` while debugging.
+Kotlin: classes are `final` by default, so CGLIB needs the **`kotlin-spring`** (all-open) plugin.
 
-## Tips & follow-ups
+## 4. Which consequence do people forget?
 
-- Follow-up: why does `@Transactional` on a `private` method do nothing? The proxy cannot override private methods.
-- Scoring point: CGLIB uses Objenesis, so the original constructor is not invoked a second time for the proxy.
-- With GraalVM native images, proxies are generated at build time (AOT), so configuration must be determinable up front.
-- **Common misconception:** "if there is an interface, Spring Boot uses a JDK proxy". True for plain Spring Framework, false for Spring Boot's default.
+A proxy only intercepts calls **that go through it**. `this.otherMethod()` calls the real object directly:
+
+```java
+public void placeOrder() { this.saveAudit(); }      // internal call, skips the proxy
+@Transactional public void saveAudit() { ... }      // no transaction
+```
+
+This is the root of the **self-invocation** trap with `@Transactional`, `@Async` and `@Cacheable`.
+
+## Summary
+
+- JDK proxy: by interface; CGLIB: by subclass.
+- Spring Boot defaults to CGLIB.
+- CGLIB can't intercept `final`/`private`/`static`.
+- `this.method()` bypasses the proxy.
+
+## Follow-up questions
+
+- **`@Transactional` on a `private` method?** No effect: a proxy can't override private methods.
+- **How do you check the proxy type?** `AopUtils.isCglibProxy(bean)`, or a class name like `OrderService$$SpringCGLIB$$0` in the debugger.
+- **Is the constructor called twice?** No. CGLIB uses Objenesis to create the proxy without calling the original constructor.
+- **Trap:** "With an interface, Spring Boot uses a JDK proxy." True for plain Spring Framework, false for Spring Boot's default.
+
+::::deep[Proxies in native images]
+With a GraalVM native image, proxy classes are generated at build time (AOT), not at runtime. So whatever decides whether a proxy exists (conditions, profiles) must be known at build time.
+::::

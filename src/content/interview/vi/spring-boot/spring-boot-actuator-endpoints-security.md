@@ -10,28 +10,35 @@ related: [kubernetes-liveness-readiness-spring-boot, micrometer-metrics-cardinal
 
 ## Trả lời ngắn
 
-Actuator thêm các endpoint vận hành cho ứng dụng: `health` (tình trạng, dùng cho probe), `info`, `metrics` và `prometheus` (số đo qua Micrometer), `loggers` (đổi log level lúc runtime), `env`, `configprops`, `beans`, `conditions`, `threaddump`, `heapdump`. Mặc định qua HTTP chỉ expose `health`. Trên production chỉ expose đúng cái cần, tách sang port quản trị riêng không mở ra internet, và bắt xác thực cho mọi endpoint nhạy cảm.
+**Actuator** thêm các endpoint vận hành: `health`, `info`, `metrics`/`prometheus`, `loggers`, `env`, `heapdump`… Mặc định qua HTTP chỉ mở **`health`**. Trên production: **chỉ expose cái cần**, đặt trên **port quản trị riêng** không ra internet, và **bắt xác thực** cho endpoint nhạy cảm.
 
-## Giải thích sâu
+## 1. Endpoint nào hay dùng?
 
-Vì sao phải cẩn thận: `heapdump` có thể chứa mật khẩu, token, dữ liệu khách hàng trong bộ nhớ; `env` lộ cấu hình; `loggers` cho phép đổi log level (bật DEBUG có thể làm tràn đĩa hoặc log dữ liệu nhạy cảm). Đã có nhiều sự cố lộ dữ liệu từ Actuator mở công khai.
+- **`health`**: tình trạng app, dùng cho probe.
+- **`info`**: version, git commit (qua `git.properties`), xác nhận bản đang chạy.
+- **`metrics`, `prometheus`**: số đo qua Micrometer.
+- **`loggers`**: đổi log level lúc runtime.
+- **`env`, `configprops`, `beans`, `conditions`**: xem cấu hình và bean.
+- **`threaddump`, `heapdump`**: chẩn đoán JVM.
+
+## 2. Vì sao phải cẩn thận?
+
+- **`heapdump`** có thể chứa mật khẩu, token, dữ liệu khách hàng trong bộ nhớ.
+- **`env`** lộ cấu hình.
+- **`loggers`** cho người khác bật DEBUG: tràn đĩa, log ra dữ liệu nhạy cảm.
+
+Đã có nhiều vụ lộ dữ liệu chỉ vì Actuator mở công khai.
+
+## 3. Cấu hình an toàn thế nào?
 
 ```yaml
 management:
-  server:
-    port: 8081                     # port riêng, chỉ mở trong mạng nội bộ/cluster
-  endpoints:
-    web:
-      exposure:
-        include: health,info,prometheus
-  endpoint:
-    health:
-      show-details: when-authorized
-      probes:
-        enabled: true
+  server.port: 8081                    # port riêng, chỉ mở trong cluster
+  endpoints.web.exposure.include: health,info,prometheus
+  endpoint.health:
+    show-details: when-authorized      # người ngoài chỉ thấy UP/DOWN
+    probes.enabled: true
 ```
-
-Kết hợp Spring Security:
 
 ```java
 http.securityMatcher(EndpointRequest.toAnyEndpoint())
@@ -40,11 +47,18 @@ http.securityMatcher(EndpointRequest.toAnyEndpoint())
         .anyRequest().hasRole("OPS"));
 ```
 
-Ở Kubernetes, Prometheus scrape qua port quản trị bên trong cluster; ingress chỉ route port ứng dụng. `show-details: when-authorized` giúp người ngoài chỉ thấy `UP/DOWN`, không thấy tên DB hay host.
+Trên Kubernetes, Prometheus scrape qua port quản trị bên trong cluster; ingress chỉ route port ứng dụng.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nối tiếp: endpoint `info` dùng để làm gì? Hiển thị version, git commit (qua `git.properties`), giúp xác nhận bản đang chạy.
-- Ý ghi điểm: dùng `/actuator/loggers` để bật DEBUG tạm cho một package khi điều tra sự cố, rồi tắt lại.
-- Đừng để `/actuator/health` gọi kiểm tra tốn kém mỗi lần probe; dùng group riêng.
-- **Hiểu lầm thường gặp:** "đặt sau VPN là đủ an toàn". Vẫn cần giới hạn exposure và xác thực, vì nhiều người và hệ thống nội bộ cũng truy cập được.
+- Actuator: endpoint vận hành, mặc định HTTP chỉ có `health`.
+- `heapdump`, `env`, `loggers` là nhạy cảm.
+- Expose tối thiểu, port riêng, có xác thực.
+- `show-details: when-authorized` để không lộ tên DB, host.
+
+## Câu hỏi nối tiếp
+
+- **Dùng `loggers` khi điều tra sự cố?** Bật DEBUG tạm cho một package, xong thì tắt lại.
+- **Health có nên kiểm tra mọi thứ?** Không. Probe gọi liên tục, tránh kiểm tra tốn kém; dùng group riêng.
+- **Bật tắt từng endpoint?** Từ Boot 3.4 dùng `management.endpoint.<id>.access` (`none`, `read-only`, `unrestricted`) thay cho `enabled`.
+- **Bẫy:** "Đặt sau VPN là đủ." Vẫn cần giới hạn exposure và xác thực, vì nhiều người và hệ thống nội bộ cũng vào được.

@@ -10,9 +10,9 @@ related: [spring-restcontrolleradvice-exception-handling, servlet-filter-vs-hand
 
 ## Trả lời ngắn
 
-Chuẩn hoá theo RFC 9457 (Problem Details): `type`, `title`, `status`, `detail`, `instance`, kèm field mở rộng như `code` ổn định cho máy đọc (`ORDER_OUT_OF_STOCK`), `traceId` để tra log, và `errors` cho lỗi validate. Client dựa vào `code`, không parse `message`. Không trả stack trace hay message của exception hệ thống vì lộ thông tin nội bộ (tên bảng, câu SQL, version thư viện, đường dẫn) cho kẻ tấn công, và vì message đó không có ích cho người dùng; chi tiết chỉ nằm trong log, nối với response qua `traceId`.
+Chuẩn hoá theo **RFC 9457 (Problem Details)**: `type`, `title`, `status`, `detail`, `instance`, thêm **`code` ổn định** cho máy đọc (`ORDER_OUT_OF_STOCK`), **`traceId`** để tra log và `errors` cho lỗi validate. Client dựa vào `code`, không parse `message`. **Không trả stack trace**: nó lộ thông tin nội bộ và chẳng giúp gì người dùng.
 
-## Giải thích sâu
+## 1. Một error response trông thế nào?
 
 ```json
 {
@@ -25,19 +25,39 @@ Chuẩn hoá theo RFC 9457 (Problem Details): `type`, `title`, `status`, `detail
 }
 ```
 
-Các quyết định thiết kế trong hệ nhiều service:
+## 2. Vì sao không trả stack trace?
 
-- **Catalog error code** dùng chung, có prefix theo domain, được document và versioning; đổi `message` không làm vỡ client.
-- **Phân loại** 4xx (client sửa được) và 5xx (hệ thống). Lỗi 5xx chỉ trả message chung chung.
-- **Lan truyền qua service:** service B không chuyển nguyên lỗi của service C ra ngoài. Gateway/BFF ánh xạ lỗi downstream thành lỗi có nghĩa với client, giữ `traceId` qua header W3C `traceparent`.
-- **Retryable hay không:** thêm gợi ý (`Retry-After`, hoặc 503 vs 409) để client quyết định retry.
-- **Bảo mật:** `server.error.include-stacktrace=never`, `include-message=never` (mặc định của Boot); tránh trả "user không tồn tại" và "sai mật khẩu" khác nhau ở API đăng nhập (user enumeration).
+- **Lộ nội bộ**: tên bảng, câu SQL, version thư viện, đường dẫn file, có ích cho kẻ tấn công.
+- **Vô ích với người dùng**: họ không đọc được.
+- **Thay bằng `traceId`**: chi tiết nằm trong log, nối với response qua id này.
 
-Trong code, mỗi exception nghiệp vụ mang sẵn `ErrorCode` (enum có status + title), advice chỉ việc chuyển đổi. Như vậy thêm lỗi mới không cần thêm handler.
+Spring Boot mặc định `server.error.include-stacktrace=never` và `include-message=never`; đừng bật lên trên production.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Hệ nhiều service cần quyết định gì?
 
-- Nối tiếp: i18n message làm ở đâu? Ở client theo `code`, hoặc server dùng `MessageSource` theo `Accept-Language`.
-- Ý ghi điểm Senior: định nghĩa error contract trong OpenAPI và có contract test giữa các service.
-- Log lỗi 4xx ở mức thấp để tránh nhiễu cảnh báo; theo dõi tỉ lệ 5xx làm SLI.
-- **Hiểu lầm thường gặp:** "trả chi tiết exception giúp frontend debug nhanh". Debug dùng `traceId` + log tập trung; lộ stack trace là lỗ hổng OWASP (security misconfiguration).
+- **Catalog error code** dùng chung, prefix theo domain, có tài liệu và version; đổi `message` không làm vỡ client.
+- **Phân loại**: 4xx client sửa được; 5xx lỗi hệ thống, chỉ trả message chung chung.
+- **Không chuyển nguyên lỗi downstream**: gateway/BFF ánh xạ lỗi của service C thành lỗi có nghĩa với client, giữ `traceId` qua header W3C `traceparent`.
+- **Gợi ý retry**: `Retry-After`, hoặc 503 (thử lại được) khác 409 (không nên thử lại).
+
+## 4. Code phía server tổ chức sao?
+
+Mỗi exception nghiệp vụ mang sẵn **`ErrorCode`** (enum có status và title). `@RestControllerAdvice` chỉ việc chuyển đổi, nên thêm lỗi mới không cần thêm handler.
+
+## Tóm tắt
+
+- Theo RFC 9457, thêm `code` ổn định và `traceId`.
+- Client đọc `code`, không parse `message`.
+- Không trả stack trace hay message exception hệ thống.
+- Gateway ánh xạ lỗi downstream, giữ trace id.
+
+## Câu hỏi nối tiếp
+
+- **Đa ngôn ngữ làm ở đâu?** Ở client theo `code`, hoặc server dùng `MessageSource` theo `Accept-Language`.
+- **API đăng nhập trả lỗi thế nào?** Cùng một thông báo cho "không có user" và "sai mật khẩu", tránh user enumeration (dò tài khoản tồn tại).
+- **Giữ hợp đồng lỗi giữa các service?** Định nghĩa trong OpenAPI và có contract test.
+- **Bẫy:** "Trả chi tiết exception cho frontend debug nhanh." Debug dùng `traceId` và log tập trung; lộ stack trace là lỗi cấu hình bảo mật trong OWASP Top 10.
+
+::::deep[Log và đo lỗi]
+Log lỗi 4xx ở mức thấp (INFO/DEBUG) để không nhiễu cảnh báo: đó thường là client gửi sai. Tỉ lệ 5xx mới là SLI (chỉ số chất lượng dịch vụ) đáng cảnh báo. Gắn `code` làm tag metric được vì catalog có số giá trị hữu hạn.
+::::

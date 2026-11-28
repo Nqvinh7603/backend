@@ -10,11 +10,19 @@ related: [spring-boot-actuator-endpoints-security, spring-boot-graceful-shutdown
 
 ## Short answer
 
-Liveness answers "is the process alive, does it need a restart?"; on failure Kubernetes kills and restarts the container. Readiness answers "can it take traffic?"; on failure the pod is removed from the Service but not restarted. If liveness also checks the database, a 30-second DB slowdown makes every pod fail liveness and restart at once, and the restarts pile new connections onto the struggling DB: an infrastructure hiccup becomes a full outage. Liveness should reflect only the app's internal state.
+**Liveness** asks "is the process alive?"; when it fails, Kubernetes **restarts** the container. **Readiness** asks "can it take traffic?"; when it fails, the pod is **removed from the Service** but not restarted. If liveness also checks the database, a 30-second DB slowdown restarts every pod, and the restarts pile connections onto an already weak DB.
 
-## Deep dive
+## 1. How do the two probes differ?
 
-Spring Boot provides the groups `/actuator/health/liveness` and `/actuator/health/readiness` (auto-enabled on Kubernetes). A sane configuration:
+| Criterion | Liveness | Readiness |
+|---|---|---|
+| Question | Does it need a restart? | Should requests be sent to it? |
+| On failure | Kill and restart the container | Removed from the Service endpoints |
+| Should check | The app's internal state | Internal state, dependencies with care |
+
+## 2. How do you configure it in Spring Boot?
+
+Spring Boot ships `/actuator/health/liveness` and `/actuator/health/readiness`, enabled automatically on Kubernetes.
 
 ```yaml
 management.endpoint.health.group:
@@ -22,19 +30,32 @@ management.endpoint.health.group:
   readiness.include: readinessState,db       # think twice before adding dependencies
 ```
 
-Breaking down "slow DB, pods restart continuously":
+## 3. Why does a slow DB make the whole cluster restart in a loop?
 
-1. The `db` health indicator runs a query with a timeout longer than the probe's `timeoutSeconds` → the probe times out.
-2. Liveness includes `db` → after `failureThreshold` failures, the kubelet kills the pod.
-3. New pods start, warm up and open connection pools → the DB gets even more overloaded.
+1. The `db` health indicator runs longer than the probe's `timeoutSeconds`, so the probe times out.
+2. Liveness includes `db`; after `failureThreshold` failures the kubelet kills the pod.
+3. The new pod starts and opens its connection pool, overloading the DB further. The loop repeats.
 
-Fix: remove dependencies from liveness; for readiness, think carefully, because if a shared DB dies every pod goes not-ready and the ingress returns 503 (sometimes it is better for the app to fail in a controlled way with a circuit breaker). Use a `startupProbe` for slow-starting apps instead of inflating the liveness `initialDelaySeconds`.
+**Fix**: take dependencies out of liveness. With `db` in readiness, a shared DB outage makes every pod not-ready and the ingress returns 503; sometimes it is better to let the app return controlled errors through a circuit breaker.
 
-When writing a health indicator for an external payment gateway: don't call the real API on each probe (costly, rate-limited); use a cached result or recent error rate, a short timeout, and keep it out of liveness/readiness, for observation and alerting only.
+## 4. What about an app that starts slowly?
 
-## Tips & follow-ups
+Use a **`startupProbe`**: liveness only begins once the startup probe succeeds. Don't stretch liveness `initialDelaySeconds`.
 
-- Follow-up: during a deploy, the app switches readiness to `REFUSING_TRAFFIC` on shutdown so the load balancer stops sending requests.
-- Scoring point: probes must be cheap, fast (a few ms) and side-effect free.
-- You can change state with `AvailabilityChangeEvent.publish(ctx, ReadinessState.REFUSING_TRAFFIC)`, e.g. when consumer lag is too high.
-- **Common misconception:** "the more a health check verifies, the safer". Checking dependencies in liveness is a common cause of cascading failure.
+## Summary
+
+- Liveness fails: restart. Readiness fails: stop sending traffic.
+- Liveness reflects internal state only; it doesn't check the DB.
+- Probes must be cheap, fast (a few ms) and side-effect free.
+- Slow startup: `startupProbe`.
+
+## Follow-up questions
+
+- **What happens at shutdown?** The app moves readiness to `REFUSING_TRAFFIC` so the load balancer stops sending requests.
+- **Can you change the state yourself?** `AvailabilityChangeEvent.publish(ctx, ReadinessState.REFUSING_TRAFFIC)`, for example when consumer lag is too high.
+- **A health check for an external payment gateway?** Don't call the real API on every probe; use the recent error rate or a cached result, and keep it out of liveness/readiness.
+- **Trap:** "The more a health check checks, the safer." Dependencies in liveness are a common cause of cascading failure.
+
+::::deep[Health indicators for external dependencies]
+Calling a third party's real API on every probe costs money and invites rate limiting. A sensible indicator reads a cached result or the error rate of recent real calls, uses a short timeout, and exists only for observability and alerts. Kubernetes should not restart or drain your pods just because a partner is slow.
+::::

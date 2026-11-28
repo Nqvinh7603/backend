@@ -10,36 +10,52 @@ related: [spring-component-vs-bean-annotation, spring-constructor-injection-circ
 
 ## Trả lời ngắn
 
-Spring resolve theo kiểu trước; nếu có nhiều ứng viên mà không chỉ rõ thì khởi động lỗi `NoUniqueBeanDefinitionException`. Có bốn cách: đánh `@Primary` cho bean mặc định, dùng `@Qualifier("tên")` tại điểm inject, đặt tên tham số trùng tên bean (fallback), hoặc inject cả `List<T>`/`Map<String, T>` khi thật sự cần nhiều implementation như Strategy pattern.
+Spring tìm bean **theo kiểu** trước; nhiều ứng viên mà không chỉ rõ thì khởi động lỗi **`NoUniqueBeanDefinitionException`**. Bốn cách: **`@Primary`** cho bean mặc định, **`@Qualifier("tên")`** tại điểm inject, đặt tên tham số trùng tên bean (dự phòng cuối), hoặc inject cả **`List<T>`/`Map<String, T>`** khi thật sự cần nhiều implementation.
 
-## Giải thích sâu
+## 1. Spring chọn bean theo thứ tự nào?
 
-Thứ tự Spring dùng để chọn khi nhiều bean cùng kiểu: `@Qualifier` khớp → bean `@Primary` → bean có `@Priority` cao nhất → tên bean trùng tên tham số/field. Nếu vẫn không chọn được thì ném lỗi.
+1. `@Qualifier` khớp.
+2. Bean `@Primary`.
+3. Bean có `@Priority` cao nhất.
+4. Tên bean trùng tên tham số/field.
+
+Vẫn không chọn được thì ném lỗi.
+
+## 2. Khi nào `@Primary`, khi nào `@Qualifier`?
+
+| Cách | Dùng khi |
+|---|---|
+| `@Primary` | Có một implementation mặc định rõ ràng (ví dụ `DataSource` chính) |
+| `@Qualifier` | Caller chủ động chọn cái nó cần |
+| `List`/`Map` | Cần tất cả, chọn lúc runtime (Strategy) |
+
+Hai cái cùng có thì **`@Qualifier` thắng** tại điểm inject. Có thể tự tạo annotation mang meta-annotation `@Qualifier` để khỏi rải chuỗi string.
+
+## 3. Strategy pattern với List trông thế nào?
 
 ```java
-interface PaymentGateway { String code(); Result pay(Order o); }
-
-@Service class VnpayGateway implements PaymentGateway { public String code() { return "VNPAY"; } /*...*/ }
-@Service class MomoGateway implements PaymentGateway { public String code() { return "MOMO"; } /*...*/ }
-
 @Service
 class PaymentService {
     private final Map<String, PaymentGateway> byCode;
-    PaymentService(List<PaymentGateway> gateways) {
-        this.byCode = gateways.stream()
-            .collect(Collectors.toMap(PaymentGateway::code, g -> g));
+    PaymentService(List<PaymentGateway> gateways) {             // VnpayGateway, MomoGateway...
+        this.byCode = gateways.stream().collect(Collectors.toMap(PaymentGateway::code, g -> g));
     }
-    Result pay(Order o) { return byCode.get(o.method()).pay(o); }
+    Result pay(Order o) { return byCode.get(o.method()).pay(o); }  // không cần switch
 }
 ```
 
-Cách này thay cho `switch` dài: thêm cổng mới chỉ cần thêm một bean, đúng Open/Closed. Nếu muốn có thứ tự (chain of responsibility), dùng `@Order` trên các bean; `List` sẽ được sắp theo đó.
+Thêm cổng mới chỉ cần thêm một bean, đúng nguyên tắc **Open/Closed** (mở để mở rộng, đóng để sửa). Cần thứ tự (chain of responsibility) thì đặt `@Order` trên bean; `List` được sắp theo đó.
 
-Dùng `@Primary` khi có một implementation "mặc định" rõ ràng (ví dụ `DataSource` chính), còn `@Qualifier` khi caller chủ động chọn. Có thể tự định nghĩa annotation có meta-annotation `@Qualifier` để tránh chuỗi string rải rác.
+## Tóm tắt
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Nhiều bean cùng kiểu mà không chỉ rõ: `NoUniqueBeanDefinitionException`.
+- `@Primary` cho mặc định, `@Qualifier` khi caller chọn.
+- `@Qualifier` thắng `@Primary`.
+- Cần tất cả: inject `List`/`Map`, có thể sắp bằng `@Order`.
 
-- Nối tiếp: `@Primary` và `@Qualifier` cùng tồn tại thì `@Qualifier` thắng tại điểm inject.
-- Ý ghi điểm: `ObjectProvider<T>` cho dependency tuỳ chọn hoặc lấy lazy, tránh lỗi khi bean không tồn tại.
-- Trong test, `@MockitoBean` (Spring Boot 3.4+) thay thế bean theo kiểu; với nhiều ứng viên cũng cần qualifier.
-- **Hiểu lầm thường gặp:** "đặt tên field khác là đủ". Nó chỉ là fallback cuối và dễ vỡ khi ai đó đổi tên; nên dùng qualifier tường minh.
+## Câu hỏi nối tiếp
+
+- **Dependency tuỳ chọn hoặc lấy trễ?** `ObjectProvider<T>`: không lỗi khi bean không tồn tại.
+- **Test thay bean thế nào?** `@MockitoBean` (thay cho `@MockBean` đã bị gỡ ở Boot 4) thay theo kiểu; nhiều ứng viên cũng cần qualifier.
+- **`Map<String, T>` lấy key từ đâu?** Tên bean.
+- **Bẫy:** "Đặt tên field khác là đủ." Đó chỉ là dự phòng cuối, dễ vỡ khi ai đó đổi tên; nên dùng qualifier tường minh.

@@ -10,14 +10,33 @@ related: [spring-jdk-dynamic-proxy-vs-cglib, transactional-self-invocation-rollb
 
 ## Trả lời ngắn
 
-AOP tách các mối quan tâm cắt ngang (transaction, log, metric, security, retry) ra khỏi nghiệp vụ. Aspect là module chứa logic đó; join point là điểm có thể chen vào (trong Spring AOP chỉ là lời gọi method); pointcut là biểu thức chọn join point; advice là đoạn code chạy tại đó (`@Before`, `@AfterReturning`, `@AfterThrowing`, `@After`, `@Around`). Nhiều aspect cùng khớp thì sắp theo `@Order`: số nhỏ hơn ưu tiên cao hơn, tức là nằm ngoài cùng, chạy trước khi vào và chạy sau cùng khi ra.
+**AOP** (lập trình hướng khía cạnh) tách các việc **cắt ngang** như transaction, log, metric, security, retry ra khỏi nghiệp vụ. Nhiều aspect cùng khớp thì sắp theo **`@Order`**: số nhỏ hơn nằm **ngoài cùng**, chạy trước khi vào và xong sau cùng khi ra.
 
-## Giải thích sâu
+## 1. Các khái niệm chính là gì?
 
-Trong một aspect, thứ tự là: `@Around` (phần trước `proceed`) → `@Before` → method → `@AfterReturning` hoặc `@AfterThrowing` → `@After` (như finally) → `@Around` (phần sau). Dùng `@Around` khi cần điều khiển việc gọi: đo thời gian, retry, cache, đổi tham số hoặc kết quả; còn lại ưu tiên advice hẹp hơn cho dễ đọc.
+- **Aspect**: module chứa logic cắt ngang.
+- **Join point**: điểm có thể chen vào; trong Spring AOP chỉ là lời gọi method.
+- **Pointcut**: biểu thức chọn join point, ví dụ `@annotation(RetryOnDeadlock)`.
+- **Advice**: code chạy tại đó: `@Before`, `@AfterReturning`, `@AfterThrowing`, `@After`, `@Around`.
+
+## 2. Trong một aspect, advice chạy theo thứ tự nào?
+
+```text
+@Around (trước proceed)
+  → @Before → method
+  → @AfterReturning hoặc @AfterThrowing
+  → @After (như finally)
+@Around (sau proceed)
+```
+
+Dùng `@Around` khi cần điều khiển lời gọi: đo thời gian, retry, cache, đổi tham số. Còn lại chọn advice hẹp hơn cho dễ đọc.
+
+## 3. Vì sao retry deadlock phải nằm ngoài transaction?
+
+Nếu retry nằm trong, lần thử lại vẫn dùng transaction đã bị DB rollback và sẽ thất bại. Transaction advice mặc định có order thấp nhất (`LOWEST_PRECEDENCE`), nên `@Order(1)` nằm ngoài nó.
 
 ```java
-@Aspect @Component @Order(1)        // ngoài cùng
+@Aspect @Component @Order(1)        // ngoài transaction
 class RetryOnDeadlockAspect {
     @Around("@annotation(RetryOnDeadlock)")
     Object retry(ProceedingJoinPoint pjp) throws Throwable {
@@ -29,19 +48,28 @@ class RetryOnDeadlockAspect {
 }
 ```
 
-Ví dụ thực tế về thứ tự: retry khi deadlock phải bọc **ngoài** transaction. Nếu retry nằm trong, lần thử lại vẫn dùng transaction đã bị DB rollback và sẽ thất bại. `@EnableTransactionManagement` mặc định có order thấp nhất (`LOWEST_PRECEDENCE`), nên aspect `@Order(1)` sẽ nằm ngoài nó. Với Spring Retry, `@Retryable` cũng nên ở service ngoài hoặc có order cao hơn.
+## 4. Spring AOP khác AspectJ ra sao?
 
-Spring AOP và AspectJ:
-
-| | Spring AOP | AspectJ |
+| Tiêu chí | Spring AOP | AspectJ |
 |---|---|---|
-| Cơ chế | Proxy lúc runtime | Weaving bytecode (compile/load time) |
-| Join point | Chỉ method public của bean | Method, constructor, field, cả self-invocation |
+| Cơ chế | Proxy lúc runtime | Weaving bytecode (lúc compile/load) |
+| Join point | Method gọi qua proxy | Method, constructor, field, cả self-invocation |
 | Phạm vi | Chỉ bean Spring | Mọi object |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nối tiếp: hai advice trong cùng một aspect không có thứ tự được đảm bảo; muốn chắc thì tách aspect.
-- Ý ghi điểm: kể được design pattern bên dưới: Proxy, Template Method (`JdbcTemplate`), Factory (`BeanFactory`), Observer (event), Chain of Responsibility (filter chain).
-- Retry chỉ an toàn khi thao tác idempotent hoặc chạy lại toàn bộ transaction.
-- **Hiểu lầm thường gặp:** "`@Order(1)` chạy trước nên cũng xong trước". Nó vào trước nhưng ra sau cùng, giống lớp vỏ ngoài.
+- AOP tách việc cắt ngang khỏi nghiệp vụ.
+- Thứ tự: Around → Before → method → AfterReturning/AfterThrowing → After → Around.
+- `@Order` nhỏ là lớp vỏ ngoài: vào trước, ra sau.
+- Retry phải bọc ngoài transaction.
+
+## Câu hỏi nối tiếp
+
+- **Hai advice cùng loại trong một aspect chạy theo thứ tự nào?** Không xác định; muốn chắc thì tách aspect.
+- **Retry có an toàn không?** Chỉ khi thao tác idempotent hoặc chạy lại toàn bộ transaction.
+- **Design pattern nào nằm bên dưới Spring?** Proxy, Template Method (`JdbcTemplate`), Factory (`BeanFactory`), Observer (event), Chain of Responsibility (filter chain).
+- **Bẫy:** "`@Order(1)` chạy trước nên cũng xong trước." Nó vào trước nhưng ra sau cùng, như lớp vỏ ngoài.
+
+::::deep[Retry có sẵn trong Spring Framework 7]
+Spring Framework 7 (đi cùng Spring Boot 4) đưa retry vào lõi: `@Retryable` và `@ConcurrencyLimit` trong `org.springframework.resilience.annotation`, bật bằng `@EnableResilientMethods`, cùng `RetryTemplate` trong `org.springframework.core.retry`. Dự án Spring Retry cũ chuyển sang chế độ bảo trì. Dù dùng cái nào, nguyên tắc vẫn vậy: lớp retry phải bọc ngoài transaction.
+::::

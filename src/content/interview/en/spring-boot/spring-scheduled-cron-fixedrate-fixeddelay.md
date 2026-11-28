@@ -10,30 +10,56 @@ related: [spring-scheduled-pitfalls-thread-pool, distributed-scheduled-jobs-quar
 
 ## Short answer
 
-A cron job is a task that runs periodically on a schedule: reminder emails, end-of-day reconciliation, purging old data, syncing exchange rates. In Spring you enable `@EnableScheduling` and put `@Scheduled` on a method. `fixedRate` counts from the start of the previous run (steady rhythm), `fixedDelay` counts from the end of the previous run (always a gap), and `cron` runs at specific calendar times. Spring cron has 6 fields, adding seconds at the front compared with the 5-field Unix cron.
+A **cron job** is a recurring task: reminder emails, end-of-day reconciliation, deleting old data. In Spring, turn on **`@EnableScheduling`** and put **`@Scheduled`** on a method. **`fixedRate`** counts from when the previous run **started**, **`fixedDelay`** from when it **finished**, and **`cron`** runs at calendar times. Spring cron has **6 fields**, adding seconds at the front compared to the 5-field Unix cron.
 
-## Deep dive
+## 1. How do you write the three kinds?
 
 ```java
-@Scheduled(fixedRate = 60_000)        // every minute from the previous start
+@Scheduled(fixedRate = 60_000)                          // every minute, counted from the previous start
 void pollRates() { }
 
-@Scheduled(fixedDelay = 5_000, initialDelay = 10_000)  // 5s pause after finishing
+@Scheduled(fixedDelay = 5_000, initialDelay = 10_000)   // rest 5s after finishing
 void drainOutbox() { }
 
 @Scheduled(cron = "0 0/15 9-17 * * MON-FRI", zone = "Asia/Ho_Chi_Minh")
-void syncInventory() { }
+void syncInventory() { }                                // 9:00, 9:15, ..., 17:45
 ```
 
-The six fields in order: `second minute hour day-of-month month day-of-week`. The expression `0 0/15 9-17 * * MON-FRI` means second 0, every 15 minutes starting at minute 0, during hours 9 to 17, Monday to Friday: it runs at 9:00, 9:15, ..., 17:45 (the last run is 17:45 because hour 17 still matches).
+## 2. How do you read a cron expression?
 
-Day-of-week trap: Spring accepts 0–7, where 0 and 7 are Sunday, so `1` is Monday; Quartz uses 1–7 with `1` as Sunday. Use names (`MON`, `SUN`) to avoid confusion. Spring also supports macros like `@daily`, `@hourly`, plus `L` (last day of month) and `#` (e.g. `MON#1` for the first Monday).
+Six fields: `second minute hour day-of-month month day-of-week`.
 
-Which to choose: `fixedDelay` for draining queues where runs must not overlap; `fixedRate` for regular sampling; `cron` for business tied to wall-clock time (2 a.m., month end). Externalise the expression: `@Scheduled(cron = "${jobs.cleanup.cron}")`.
+`0 0/15 9-17 * * MON-FRI`: second 0, every 15 minutes from minute 0, hours 9 to 17, Monday to Friday. The last run is **17:45**, because hour 17 still matches.
 
-## Tips & follow-ups
+Special characters: `L` (last day of the month), `#` (`MON#1` is the first Monday), macros `@daily`, `@hourly`.
 
-- Follow-up: with `fixedRate`, what if the job takes longer than the period? By default runs don't overlap; the next one starts as soon as the previous finishes.
-- Always set `zone` on cron so you don't depend on the server/container timezone (often UTC).
-- Scoring point: use duration strings like `fixedDelayString = "PT5S"` for readability.
-- **Common misconception:** "a cron line copied from a Linux crontab just works". It lacks the seconds field, so Spring rejects or misreads it.
+## 3. Which one do you pick?
+
+| Kind | Fits |
+|---|---|
+| `fixedDelay` | Queue processing where runs must not overlap |
+| `fixedRate` | Regular sampling |
+| `cron` | Business tied to wall-clock time (2 a.m., month end) |
+
+Move expressions into properties: `@Scheduled(cron = "${jobs.cleanup.cron}")`.
+
+## 4. The day-of-week trap?
+
+- **Spring**: 0–7, where 0 and 7 are Sunday, so `1` is Monday.
+- **Quartz**: 1–7, where `1` is Sunday.
+
+Use names (`MON`, `SUN`) to avoid mix-ups.
+
+## Summary
+
+- `fixedRate`: from the start; `fixedDelay`: from the end; `cron`: by calendar.
+- Spring cron has 6 fields, including seconds.
+- Always set `zone`.
+- Use day names, not numbers.
+
+## Follow-up questions
+
+- **`fixedRate` with a job longer than the period?** By default runs don't overlap; the next one starts as soon as the previous finishes.
+- **Why set `zone`?** Servers and containers usually run in UTC; without it a 2 a.m. job runs at 9 a.m. Vietnam time.
+- **A more readable interval?** `fixedDelayString = "PT5S"` (`Duration` format).
+- **Trap:** "Copying a cron line from a Linux crontab just works." It lacks the seconds field, so Spring rejects or misreads it.

@@ -10,34 +10,53 @@ related: [spring-mvc-dispatcherservlet-request-flow, servlet-filter-vs-handlerin
 
 ## Trả lời ngắn
 
-`@RestController` = `@Controller` + `@ResponseBody`: giá trị trả về được `HttpMessageConverter` ghi thẳng vào body (thường là JSON). Với `@Controller`, chuỗi trả về là tên view để `ViewResolver` render template (Thymeleaf, JSP). `redirect:` trả 302 để trình duyệt gửi request mới tới URL khác; `forward:` chuyển xử lý nội bộ trên server, URL không đổi. Post/Redirect/Get là sau khi POST form thành công thì redirect sang một trang GET, tránh việc F5 gửi lại form.
+**`@RestController` = `@Controller` + `@ResponseBody`**: giá trị trả về được ghi thẳng vào body (thường là JSON). Với `@Controller`, chuỗi trả về là **tên view** để render template (Thymeleaf, JSP). **`redirect:`** trả 302 để trình duyệt gọi URL mới; **`forward:`** chuyển xử lý nội bộ, URL không đổi. **Post/Redirect/Get** (PRG) là POST xong thì redirect sang trang GET, để F5 không gửi lại form.
 
-## Giải thích sâu
+## 1. Hai annotation khác nhau ở đâu?
 
-| | `redirect:/orders/42` | `forward:/orders/42` |
+- **`@Controller`**: `return "orders/list"` → `ViewResolver` tìm template và render HTML.
+- **`@RestController`**: `return orderDto` → `HttpMessageConverter` chuyển object thành JSON.
+- Cần điều khiển status và header thì trả **`ResponseEntity`**.
+
+## 2. redirect khác forward thế nào?
+
+| Tiêu chí | `redirect:/orders/42` | `forward:/orders/42` |
 |---|---|---|
 | Số request | 2 (trình duyệt gọi lại) | 1 |
 | URL trên trình duyệt | Đổi | Giữ nguyên |
-| Dữ liệu request | Mất, dùng `RedirectAttributes`/flash attribute | Còn nguyên |
-| Đi ra ngoài domain | Được | Không |
+| Dữ liệu request | Mất; dùng flash attribute | Còn nguyên |
+| Ra ngoài domain | Được | Không |
+
+## 3. PRG viết thế nào?
 
 ```java
 @PostMapping("/orders")
 String create(@Valid OrderForm form, BindingResult br, RedirectAttributes ra) {
-    if (br.hasErrors()) return "orders/new";          // render lại form, không redirect
+    if (br.hasErrors()) return "orders/new";        // render lại form, không redirect
     Long id = orderService.create(form);
     ra.addFlashAttribute("msg", "Đặt hàng thành công");
-    return "redirect:/orders/" + id;                  // PRG
+    return "redirect:/orders/" + id;                // F5 chỉ gửi lại GET
 }
 ```
 
-Không có PRG, người dùng F5 trang kết quả sẽ khiến trình duyệt gửi lại POST và có thể tạo đơn trùng. PRG giảm rủi ro ở UI, nhưng chống trùng thật sự vẫn cần idempotency key hoặc unique constraint ở server.
+Không có PRG, F5 trang kết quả làm trình duyệt gửi lại POST và có thể **tạo đơn trùng**. PRG giảm rủi ro ở UI; chống trùng thật vẫn cần idempotency key hoặc unique constraint.
 
-Khi một ứng dụng vừa có trang SSR vừa có REST API cho mobile: tách theo prefix (`/api/**` dùng `@RestController`, còn lại `@Controller`), dùng chung tầng service, có hai `@ControllerAdvice` riêng (một trả trang lỗi, một trả JSON qua `basePackages`/`annotations`), và hai `SecurityFilterChain`: session + CSRF cho web, JWT stateless cho API.
+## 4. Một app vừa có trang web vừa có API thì tổ chức sao?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Tách prefix: `/api/**` dùng `@RestController`, còn lại `@Controller`; chung tầng service.
+- Hai `@ControllerAdvice` (giới hạn bằng `basePackages`/`annotations`): một trả trang lỗi, một trả JSON.
+- Hai `SecurityFilterChain`: session + CSRF cho web, JWT stateless cho API.
 
-- Nối tiếp: `ResponseEntity` dùng khi cần điều khiển status code và header.
-- REST API thì trả `201 Created` kèm header `Location` thay vì redirect.
-- Ý ghi điểm: flash attribute được lưu tạm trong session và xoá sau request kế tiếp.
-- **Hiểu lầm thường gặp:** "redirect và forward chỉ khác URL". Khác cả số request, vòng đời dữ liệu, và việc trình duyệt có lưu lịch sử hay không.
+## Tóm tắt
+
+- `@RestController` trả dữ liệu; `@Controller` trả tên view.
+- redirect: 2 request, URL đổi; forward: 1 request, URL giữ.
+- PRG chặn gửi lại form khi F5.
+- REST API trả `201 Created` + `Location`, không redirect.
+
+## Câu hỏi nối tiếp
+
+- **Flash attribute sống bao lâu?** Lưu tạm trong session, xoá sau request kế tiếp.
+- **REST API tạo xong trả gì?** `201 Created` kèm header `Location`.
+- **PRG đủ chống trùng chưa?** Chưa: double click hay retry mạng vẫn gửi hai POST; cần idempotency ở server.
+- **Bẫy:** "redirect và forward chỉ khác URL." Khác cả số request, vòng đời dữ liệu và lịch sử trình duyệt.

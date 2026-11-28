@@ -10,23 +10,52 @@ related: [spring-scheduled-cron-fixedrate-fixeddelay, distributed-scheduled-jobs
 
 ## Short answer
 
-By default Spring Boot uses a scheduler with a pool of **1 thread**, so one slow job blocks all the others. An exception in a `@Scheduled` method is logged and ignored and the next run still fires, so failures can repeat silently. Spring does not catch up on runs missed while the app was down or deploying. Cron uses the JVM timezone unless you set `zone`, and daylight saving time (DST) can skip a run or run it twice.
+By default Spring Boot's scheduler has **1 thread**: one slow job blocks every other job. An exception in `@Scheduled` is **logged and ignored**, and the next run still happens, so failures repeat silently. Spring **doesn't catch up** on runs missed while the app was down or deploying. Without `zone`, cron follows the JVM timezone, and **daylight saving time (DST)** can skip a job or run it twice.
 
-## Deep dive
+## 1. A slow job delays the others: how do you fix it?
 
-**Thread pool:** raise `spring.task.scheduling.pool.size=5`, or have heavy jobs hand work to a separate executor (`@Async` or a `TaskExecutor`) so the scheduler thread only kicks things off. With Java 21 and `spring.threads.virtual.enabled=true`, Boot uses a scheduler that spawns a virtual thread per run.
+- Grow the pool: `spring.task.scheduling.pool.size=5`.
+- Or have heavy jobs hand work to their own executor (`@Async`, `TaskExecutor`); the scheduler thread only kicks it off.
+- With `spring.threads.virtual.enabled=true` (Java 21+), Boot uses a scheduler that creates a **virtual thread** per run.
 
-**Exceptions:** wrap the logic in try/catch with logging, increment an error metric, or configure an `ErrorHandler` on the scheduler. Never let a job die quietly.
+## 2. How do you handle exceptions?
 
-**Catch-up:** `@Scheduled` lives only in memory. If a business job (end-of-day reconciliation) must run exactly once per period, make it **state-driven** rather than time-driven: store `last_processed_date` in the DB and on each run process every missing period. A missed run is then caught up automatically by the next one.
+Don't let a job die silently:
 
-**Timezone and DST:** in DST regions, `0 30 2 * * *` may not run on the spring-forward day (2:30 doesn't exist) or run twice on fall-back. Vietnam has no DST, but systems serving foreign customers do. Set `zone` explicitly, avoid scheduling in the 1–3 a.m. window in DST zones, and make jobs idempotent.
+- try/catch with logging and an **error metric**;
+- or configure an `ErrorHandler` on the scheduler;
+- track each job's `duration` and `last_success`.
 
-**When to drop `@Scheduled`:** user-defined dynamic schedules, catch-up, run history, retries, multi-node distribution with load balancing: use Quartz (JDBC job store, clustering), JobRunr, db-scheduler, or a Kubernetes CronJob for standalone batch.
+## 3. What if a run is missed?
 
-## Tips & follow-ups
+`@Scheduled` lives only in memory; a missed run is gone. Important jobs (end-of-day reconciliation) should be **state-based** rather than time-based:
 
-- Follow-up: do two different jobs run in parallel? Only if the pool is larger than 1.
-- Scoring point: always record `duration` and `last_success` per job as metrics.
-- Long jobs need checkpoints so they can resume after being killed midway.
-- **Common misconception:** "each `@Scheduled` method gets its own thread". By default they all share one.
+```java
+@Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")
+void reconcile() {
+    LocalDate last = repo.lastProcessedDate();         // stored in the DB
+    for (LocalDate d = last.plusDays(1); d.isBefore(today()); d = d.plusDays(1)) process(d);
+}   // miss one night and the next night catches up
+```
+
+## 4. What do timezones and DST cause?
+
+Where DST applies, `0 30 2 * * *` **doesn't run** on spring-forward day (2:30 doesn't exist) or **runs twice** on fall-back day. Vietnam has no DST, but systems serving customers abroad do.
+
+- Set `zone` explicitly.
+- Avoid schedules between 1 and 3 a.m. in DST regions.
+- Make jobs **idempotent** (safe to rerun).
+
+## Summary
+
+- One thread by default: a slow job blocks the rest.
+- Exceptions are swallowed: add logs, metrics, an `ErrorHandler`.
+- No catch-up: design state-based jobs.
+- Set `zone`, mind DST, keep jobs idempotent.
+
+## Follow-up questions
+
+- **Do two different jobs run in parallel?** Only when the pool is larger than 1.
+- **A long job killed halfway?** It needs checkpoints so it can resume.
+- **When do you drop `@Scheduled`?** When you need user-defined schedules, catch-up, run history, retries, or load-balanced multi-node runs: Quartz (JDBC job store, clustering), JobRunr, db-scheduler, or a Kubernetes CronJob for standalone batches.
+- **Trap:** "Each `@Scheduled` method gets its own thread." By default they all share one.

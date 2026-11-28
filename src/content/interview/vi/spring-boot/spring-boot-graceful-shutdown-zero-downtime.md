@@ -10,11 +10,18 @@ related: [kubernetes-liveness-readiness-spring-boot, spring-bean-lifecycle-beanp
 
 ## Trả lời ngắn
 
-Khi nhận SIGTERM, với `server.shutdown=graceful` (mặc định từ Boot 3.4), web server ngừng nhận request mới và chờ request đang chạy xong trong khoảng `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30s), rồi mới đóng context, pool DB, consumer. Nhưng chỉ thế chưa đủ: load balancer/kube-proxy cần vài giây để biết pod đang dừng, nên phải có độ trễ trước khi ngừng nhận (preStop sleep), readiness chuyển sang không sẵn sàng, và `terminationGracePeriodSeconds` lớn hơn tổng thời gian chờ.
+Nhận SIGTERM, với **`server.shutdown=graceful`** (mặc định từ Boot 3.4) web server **ngừng nhận request mới** và **chờ request đang chạy** xong trong `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30s), rồi mới đóng pool DB, consumer. Chưa đủ: load balancer cần vài giây mới biết pod đang dừng, nên phải thêm **preStop sleep** và `terminationGracePeriodSeconds` đủ lớn.
 
-## Giải thích sâu
+## 1. Vì sao graceful thôi vẫn rớt request?
 
-Trình tự trên Kubernetes khi pod bị xoá, hai việc diễn ra **song song**: endpoint bị gỡ khỏi Service (lan tới mọi node mất vài giây) và container nhận SIGTERM. Nếu app đóng cổng ngay, request vẫn được route tới trong vài giây đó sẽ bị lỗi connection refused.
+Khi pod bị xoá, hai việc chạy **song song**:
+
+- Endpoint bị gỡ khỏi Service, lan tới mọi node mất vài giây.
+- Container nhận SIGTERM.
+
+App đóng cổng ngay thì request vẫn được route tới trong vài giây đó sẽ gặp **connection refused**.
+
+## 2. Cấu hình thế nào?
 
 ```yaml
 # Kubernetes
@@ -29,20 +36,31 @@ server.shutdown=graceful
 spring.lifecycle.timeout-per-shutdown-phase=25s
 ```
 
-Ngân sách thời gian: 10s preStop + 25s graceful + vài giây đóng tài nguyên phải nhỏ hơn 45s, nếu không Kubernetes gửi SIGKILL.
+**Ngân sách**: 10s preStop + 25s graceful + vài giây đóng tài nguyên phải **nhỏ hơn 45s**, nếu không Kubernetes gửi SIGKILL.
 
-Những thứ ngoài HTTP cũng cần dừng gọn:
+## 3. Ngoài HTTP còn gì phải dừng gọn?
 
-- **Kafka consumer:** dừng poll, commit offset của bản ghi đã xử lý; xử lý idempotent để chịu được chạy lại.
-- **`@Scheduled`/`@Async`:** `spring.task.scheduling.shutdown.await-termination=true` và tương tự cho execution, kèm thời gian chờ.
-- **Job dài:** chia nhỏ, có checkpoint, vì không thể chờ vô hạn.
-- **Kết nối giữ lâu** (WebSocket, SSE): client phải tự reconnect.
+- **Kafka consumer**: ngừng poll, commit offset bản ghi đã xử lý; xử lý idempotent để chịu được chạy lại.
+- **`@Scheduled`/`@Async`**: `spring.task.scheduling.shutdown.await-termination=true` (và tương tự cho execution), kèm thời gian chờ.
+- **Job dài**: chia nhỏ, có checkpoint; không thể chờ vô hạn.
+- **WebSocket, SSE**: client phải tự reconnect.
 
-Kết hợp rolling update với `maxUnavailable: 0`, readiness probe đúng nghĩa, và app khởi động chỉ báo ready sau khi warm-up xong.
+## 4. Deploy cần gì thêm?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Rolling update với **`maxUnavailable: 0`**.
+- **Readiness** đúng nghĩa: chỉ báo ready sau khi warm-up xong.
+- **Đo thật**: chạy load test trong lúc rolling deploy, tỉ lệ lỗi phải bằng 0.
 
-- Nối tiếp: Java nhận SIGTERM ra sao? JVM chạy shutdown hook, Spring đăng ký hook để đóng context; SIGKILL thì không có gì chạy.
-- Ý ghi điểm: process phải là PID 1 hoặc dùng `exec` trong entrypoint script, nếu không SIGTERM không tới JVM.
-- Đo thật: chạy load test trong lúc rolling deploy và kiểm tra tỉ lệ lỗi bằng 0.
-- **Hiểu lầm thường gặp:** "bật `server.shutdown=graceful` là đủ zero-downtime". Thiếu preStop delay vẫn rớt request vì cập nhật endpoint diễn ra không đồng bộ.
+## Tóm tắt
+
+- Graceful: ngừng nhận mới, chờ request đang chạy, rồi đóng tài nguyên.
+- Gỡ endpoint và SIGTERM chạy song song: cần preStop sleep.
+- preStop + graceful timeout < `terminationGracePeriodSeconds`.
+- Consumer, scheduler, job dài cũng phải dừng gọn.
+
+## Câu hỏi nối tiếp
+
+- **JVM nhận SIGTERM thế nào?** Chạy shutdown hook; Spring đăng ký hook để đóng context. SIGKILL thì không gì chạy.
+- **SIGTERM không tới JVM?** Java phải là PID 1, hoặc entrypoint script dùng `exec java ...`.
+- **Có cách thay `sh -c sleep`?** Kubernetes từ 1.30 có hành động `preStop.sleep` dựng sẵn, không cần shell trong image.
+- **Bẫy:** "Bật `server.shutdown=graceful` là đủ zero-downtime." Thiếu preStop delay vẫn rớt request vì cập nhật endpoint không đồng bộ.

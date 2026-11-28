@@ -10,30 +10,56 @@ related: [spring-scheduled-pitfalls-thread-pool, distributed-scheduled-jobs-quar
 
 ## Trả lời ngắn
 
-Cron job là tác vụ chạy định kỳ theo lịch: gửi email nhắc, đối soát giao dịch cuối ngày, xoá dữ liệu cũ, đồng bộ tỉ giá. Trong Spring, bật `@EnableScheduling` rồi đánh `@Scheduled` lên method. `fixedRate` tính từ lúc bắt đầu lần chạy trước (chạy đều nhịp), `fixedDelay` tính từ lúc lần trước kết thúc (luôn có khoảng nghỉ), còn `cron` chạy theo thời điểm lịch cụ thể. Cron của Spring có 6 field, có thêm giây ở đầu so với cron Unix 5 field.
+**Cron job** là tác vụ chạy định kỳ: gửi email nhắc, đối soát cuối ngày, xoá dữ liệu cũ. Trong Spring, bật **`@EnableScheduling`** rồi đánh **`@Scheduled`** lên method. **`fixedRate`** tính từ lúc **bắt đầu** lần trước, **`fixedDelay`** tính từ lúc lần trước **kết thúc**, **`cron`** chạy theo giờ lịch. Cron của Spring có **6 field**, thêm giây ở đầu so với cron Unix 5 field.
 
-## Giải thích sâu
+## 1. Ba kiểu viết thế nào?
 
 ```java
-@Scheduled(fixedRate = 60_000)        // mỗi phút kể từ lúc bắt đầu lần trước
+@Scheduled(fixedRate = 60_000)                          // mỗi phút, tính từ lúc bắt đầu lần trước
 void pollRates() { }
 
-@Scheduled(fixedDelay = 5_000, initialDelay = 10_000)  // nghỉ 5s sau khi xong
+@Scheduled(fixedDelay = 5_000, initialDelay = 10_000)   // nghỉ 5s sau khi xong
 void drainOutbox() { }
 
 @Scheduled(cron = "0 0/15 9-17 * * MON-FRI", zone = "Asia/Ho_Chi_Minh")
-void syncInventory() { }
+void syncInventory() { }                                // 9:00, 9:15, ..., 17:45
 ```
 
-Sáu field theo thứ tự: `giây phút giờ ngày-trong-tháng tháng thứ-trong-tuần`. Biểu thức `0 0/15 9-17 * * MON-FRI` nghĩa là giây 0, mỗi 15 phút bắt đầu từ phút 0, trong các giờ 9 đến 17, thứ Hai tới thứ Sáu: chạy lúc 9:00, 9:15, ..., 17:45 (lần cuối là 17:45 vì giờ 17 vẫn khớp).
+## 2. Đọc biểu thức cron ra sao?
 
-Bẫy về thứ trong tuần: Spring chấp nhận 0–7, trong đó 0 và 7 là Chủ nhật, nên `1` là thứ Hai; Quartz lại dùng 1–7 với `1` là Chủ nhật. Dùng tên (`MON`, `SUN`) để tránh nhầm. Spring cũng hỗ trợ macro `@daily`, `@hourly` và ký tự `L` (ngày cuối tháng), `#` (ví dụ `MON#1` là thứ Hai đầu tiên).
+Sáu field: `giây phút giờ ngày-trong-tháng tháng thứ-trong-tuần`.
 
-Chọn loại nào: `fixedDelay` cho việc xử lý hàng đợi, không muốn chồng lần; `fixedRate` cho việc lấy mẫu đều đặn; `cron` cho nghiệp vụ gắn với giờ thật (2 giờ sáng, cuối tháng). Nên đưa biểu thức ra property: `@Scheduled(cron = "${jobs.cleanup.cron}")`.
+`0 0/15 9-17 * * MON-FRI`: giây 0, mỗi 15 phút từ phút 0, giờ 9 đến 17, thứ Hai tới thứ Sáu. Lần cuối là **17:45**, vì giờ 17 vẫn khớp.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Ký tự đặc biệt: `L` (ngày cuối tháng), `#` (`MON#1` là thứ Hai đầu tiên), macro `@daily`, `@hourly`.
 
-- Nối tiếp: với `fixedRate`, nếu job chạy lâu hơn chu kỳ thì sao? Mặc định không chạy chồng; lần sau chạy ngay khi lần trước xong.
-- Luôn đặt `zone` cho cron để không phụ thuộc timezone của server/container (thường là UTC).
-- Ý ghi điểm: dùng `Duration` dạng chuỗi `fixedDelayString = "PT5S"` cho dễ đọc.
-- **Hiểu lầm thường gặp:** "copy biểu thức cron từ crontab Linux là chạy". Thiếu field giây nên Spring báo lỗi hoặc hiểu sai.
+## 3. Chọn loại nào?
+
+| Loại | Hợp với |
+|---|---|
+| `fixedDelay` | Xử lý hàng đợi, không muốn các lần chồng nhau |
+| `fixedRate` | Lấy mẫu đều đặn |
+| `cron` | Nghiệp vụ gắn giờ thật (2 giờ sáng, cuối tháng) |
+
+Đưa biểu thức ra property: `@Scheduled(cron = "${jobs.cleanup.cron}")`.
+
+## 4. Bẫy thứ trong tuần?
+
+- **Spring**: 0–7, 0 và 7 là Chủ nhật, nên `1` là thứ Hai.
+- **Quartz**: 1–7, `1` là Chủ nhật.
+
+Dùng tên (`MON`, `SUN`) để khỏi nhầm.
+
+## Tóm tắt
+
+- `fixedRate`: từ lúc bắt đầu; `fixedDelay`: từ lúc kết thúc; `cron`: theo lịch.
+- Cron Spring 6 field, có giây.
+- Luôn đặt `zone`.
+- Dùng tên thứ thay vì số.
+
+## Câu hỏi nối tiếp
+
+- **`fixedRate` mà job chạy lâu hơn chu kỳ?** Mặc định không chạy chồng; lần sau chạy ngay khi lần trước xong.
+- **Vì sao phải đặt `zone`?** Server hay container thường chạy UTC; không đặt thì job 2 giờ sáng thành 9 giờ sáng giờ Việt Nam.
+- **Viết khoảng thời gian dễ đọc hơn?** `fixedDelayString = "PT5S"` (định dạng `Duration`).
+- **Bẫy:** "Copy cron từ crontab Linux là chạy." Thiếu field giây nên Spring báo lỗi hoặc hiểu sai.

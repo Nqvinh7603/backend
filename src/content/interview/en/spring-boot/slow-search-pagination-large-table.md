@@ -10,39 +10,54 @@ related: [spring-data-pagination-pageable, jpa-specification-dynamic-filtering]
 
 ## Short answer
 
-There are three usual culprits: `LIKE '%term%'` with a leading wildcard can't use a B-tree index and scans the whole table; a large `OFFSET` makes the database read and discard hundreds of thousands of rows; and `COUNT(*)` reruns on every page. Fix: measure with `EXPLAIN ANALYZE` first, then switch to prefix search or a full-text/trigram index, use keyset pagination for deep pages, and drop or estimate the total. When search needs get complex (typos, ranking, accent-insensitive Vietnamese), move it to Elasticsearch/OpenSearch.
+Three usual culprits: **`LIKE '%term%'`** has a leading wildcard, so it can't use a B-tree index; a **large `OFFSET`** makes the DB read and throw away hundreds of thousands of rows; and **`COUNT(*)`** reruns on every page. Measure with `EXPLAIN ANALYZE` first, then change how you search (prefix, trigram, full-text), use **keyset pagination** for deep pages, and drop or estimate the total.
 
-## Deep dive
-
-**Search:**
+## 1. What do you replace a slow search with?
 
 | Approach | Fits when |
 |---|---|
-| `LIKE 'abc%'` + B-tree index | Prefix search (order codes, phone numbers) |
-| PostgreSQL `pg_trgm` + GIN index | Substring search, a few million rows |
+| `LIKE 'abc%'` + B-tree | Prefix search (order codes, phone numbers) |
+| PostgreSQL `pg_trgm` + GIN | Substring search, a few million rows |
 | Full-text (`tsvector`, MySQL `FULLTEXT`) | Word search with ranking |
-| Elasticsearch | Fuzzy, accent folding, facets, large scale; accept a few seconds of lag (synced via CDC/outbox) |
+| Elasticsearch/OpenSearch | Typos, accent folding, facets, large scale; data lags a few seconds (synced via CDC/outbox) |
 
-For Vietnamese, normalise into an accent-free column (`unaccent`) so typing "dien thoai" still matches.
+Vietnamese text: add an **accent-free** column (`unaccent`) so typing "dien thoai" still finds "điện thoại".
 
-**Pagination:** `OFFSET 200000 LIMIT 20` must read 200,020 rows. Keyset uses the position of the last row of the previous page:
+## 2. Why is a large OFFSET slow, and how does keyset fix it?
+
+`OFFSET 200000 LIMIT 20` has to read **200,020 rows**. Keyset starts from the last row of the previous page:
 
 ```sql
 SELECT id, name, created_at FROM product
 WHERE (created_at, id) < (:lastCreatedAt, :lastId)
 ORDER BY created_at DESC, id DESC
-LIMIT 20;   -- needs an index on (created_at, id)
+LIMIT 20;                      -- needs an index (created_at, id); every page is equally fast
 ```
 
-Cost is roughly constant for every page, at the price of not jumping to an arbitrary page; Spring Data 3.1+ supports this with `ScrollPosition`/`Window`.
+The trade-off: you can't jump to an arbitrary page. Spring Data (since 3.1) supports it with `ScrollPosition`/`Window`.
 
-**Counting:** use `Slice`, show "10,000+ results", cache the count for a few minutes, or use the planner's statistics as an estimate.
+## 3. What about the total count?
 
-Also: select only the needed columns (projections), avoid N+1 when mapping DTOs, and enforce a minimum search length (e.g. 3 characters).
+- Use a **`Slice`** (only knows whether there is a next page).
+- Show "more than 10,000 results" instead of an exact number.
+- Cache the count for a few minutes, or take an **estimate** from the planner's statistics.
 
-## Tips & follow-ups
+## 4. Other small things?
 
-- Follow-up: do real users ever go to page 5,000? Usually it's bots or crawlers; cap the maximum page.
-- Senior point: quote before/after numbers (e.g. p95 from 2.4s to 40ms) and confirm with the plan.
-- Trigram indexes slow down writes and take space; weigh them against the write load.
-- **Common misconception:** "add an index on name and `LIKE '%x%'` becomes fast". A B-tree can't help when the wildcard is at the start.
+- **Projection**: select only the columns you need.
+- **No N+1** when mapping to DTOs.
+- **Minimum length** for the search term, for example 3 characters.
+
+## Summary
+
+- Measure with `EXPLAIN ANALYZE` before fixing.
+- `LIKE '%x%'` needs trigram/full-text; complex search needs a search engine.
+- Deep pages: keyset instead of OFFSET.
+- Totals: `Slice`, estimates or caching.
+
+## Follow-up questions
+
+- **Do users really page to page 5,000?** Usually it's bots or crawlers; cap the maximum page.
+- **What does a trigram index cost?** Slower writes and more disk; weigh it against write load.
+- **How do you present the result convincingly?** Give before/after numbers (for example p95 from 2.4s to 40ms) and confirm with the plan.
+- **Trap:** "An index on `name` makes `LIKE '%x%'` fast." A B-tree can't help when the wildcard comes first.
