@@ -10,34 +10,50 @@ related: [spring-mvc-dispatcherservlet-request-flow, spring-restcontrolleradvice
 
 ## Trả lời ngắn
 
-Filter thuộc Servlet API, bọc quanh mọi request trước khi tới `DispatcherServlet`, làm việc với request/response thô: hợp cho security, CORS, nén, correlation id. Interceptor thuộc Spring MVC, chạy sau khi đã biết handler nào xử lý: hợp cho logic cần biết controller/annotation. Exception ném trong filter (kể cả Spring Security) không tới `@ControllerAdvice`, vì nó xảy ra ngoài `DispatcherServlet`; phải xử lý bằng `AuthenticationEntryPoint` (401), `AccessDeniedHandler` (403) hoặc một filter bắt lỗi riêng.
+**Filter** thuộc Servlet API, bọc mọi request **trước khi tới `DispatcherServlet`**: hợp cho security, CORS, nén, correlation id. **Interceptor** thuộc Spring MVC, chạy **sau khi đã biết handler**: hợp cho logic cần biết controller hay annotation. Exception ném trong filter **không tới `@ControllerAdvice`**, vì nó xảy ra ngoài `DispatcherServlet`.
 
-## Giải thích sâu
+## 1. Hai thứ khác nhau thế nào?
 
-| | Filter | HandlerInterceptor |
+| Tiêu chí | Filter | HandlerInterceptor |
 |---|---|---|
 | Tầng | Servlet container | Spring MVC |
 | Biết handler/annotation | Không | Có (`HandlerMethod`) |
-| Thay được request/response | Có (wrapper) | Hạn chế |
+| Thay request/response | Có (bọc wrapper) | Hạn chế |
 | Hook | `doFilter` | `preHandle`, `postHandle`, `afterCompletion` |
-| Áp dụng cho static/error | Có | Chỉ request qua MVC |
+| Áp cho static/error | Có | Chỉ request qua MVC |
 
-401 nghĩa là chưa xác thực (thiếu/sai token), 403 nghĩa là đã biết bạn là ai nhưng không có quyền. Trong Spring Security, lỗi ở filter được `ExceptionTranslationFilter` chuyển thành 401/403.
+## 2. Lỗi trong filter thì ai xử lý?
 
-Bẫy phổ biến: endpoint có `@PreAuthorize` trả 500 thay vì 403. Lý do: kiểm tra `@PreAuthorize` chạy trong method interceptor, tức là bên trong controller, nên `AccessDeniedException` đi vào `@ControllerAdvice`. Nếu advice có handler `@ExceptionHandler(Exception.class)` chung, nó bắt luôn và trả 500. Sửa: thêm handler riêng cho `AccessDeniedException`/`AuthenticationException` trả đúng status, hoặc rethrow để Security xử lý.
+`@ControllerAdvice` chỉ bắt exception từ handler bên trong `DispatcherServlet`. Với Spring Security, `ExceptionTranslationFilter` chuyển lỗi thành:
+
+- **401** (chưa xác thực, thiếu hoặc sai token): qua `AuthenticationEntryPoint`.
+- **403** (biết bạn là ai nhưng không có quyền): qua `AccessDeniedHandler`.
+
+Lỗi thoát hết thì Boot chuyển sang `/error` (`BasicErrorController`): vẫn ra JSON nhưng khác format của bạn.
+
+## 3. Vì sao `@PreAuthorize` trả 500 thay vì 403?
+
+`@PreAuthorize` chạy trong **method interceptor**, tức bên trong controller. `AccessDeniedException` vì vậy đi vào `@ControllerAdvice`, và handler chung `@ExceptionHandler(Exception.class)` bắt luôn, trả 500.
 
 ```java
 @ExceptionHandler(AccessDeniedException.class)
 ProblemDetail forbidden(AccessDeniedException e) {
-    return ProblemDetail.forStatus(HttpStatus.FORBIDDEN);
+    return ProblemDetail.forStatus(HttpStatus.FORBIDDEN);   // 403 thay vì 500
 }
 ```
 
-Muốn lỗi trong filter có cùng format JSON, cho `AuthenticationEntryPoint` dùng chung builder với advice, hoặc dùng `HandlerExceptionResolver` inject vào filter để ủy quyền.
+Hoặc rethrow để Spring Security tự xử lý.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nối tiếp: thứ tự filter đặt bằng `@Order` hoặc `FilterRegistrationBean`; filter correlation id nên đứng đầu.
-- Ý ghi điểm: `OncePerRequestFilter` tránh chạy hai lần khi forward/error dispatch.
-- Khi exception thoát hết, Boot chuyển sang `/error` (`BasicErrorController`), nên vẫn có JSON nhưng khác format của bạn.
-- **Hiểu lầm thường gặp:** "@ControllerAdvice bắt mọi exception trong app". Nó chỉ bắt exception từ handler trong `DispatcherServlet`.
+- Filter: tầng servlet, trước `DispatcherServlet`, không biết handler.
+- Interceptor: tầng MVC, biết handler, có `preHandle`/`postHandle`/`afterCompletion`.
+- Lỗi trong filter không tới `@ControllerAdvice`; dùng `AuthenticationEntryPoint`/`AccessDeniedHandler`.
+- Handler `Exception` chung có thể nuốt 403 thành 500.
+
+## Câu hỏi nối tiếp
+
+- **Đặt thứ tự filter?** `@Order` hoặc `FilterRegistrationBean`; filter correlation id nên đứng đầu.
+- **Tránh filter chạy hai lần khi forward/error dispatch?** Kế thừa `OncePerRequestFilter`.
+- **Muốn lỗi trong filter cùng format JSON?** Cho `AuthenticationEntryPoint` dùng chung builder với advice, hoặc inject `HandlerExceptionResolver` vào filter để uỷ quyền.
+- **Bẫy:** "`@ControllerAdvice` bắt mọi exception trong app." Nó chỉ bắt exception từ handler trong `DispatcherServlet`.

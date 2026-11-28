@@ -10,11 +10,9 @@ related: [authentication-vs-authorization-401-403, idor-object-level-authorizati
 
 ## Trả lời ngắn
 
-RBAC gán quyền cho role, gán role cho user — dễ quản trị khi quyền theo chức danh. Code nên kiểm permission (`orders:refund`) chứ không kiểm role (`ADMIN`): thêm role mới hay đổi quyền của role chỉ là dữ liệu, không phải sửa và deploy lại code. Giới hạn của RBAC là không diễn tả được điều kiện theo ngữ cảnh như "chỉ sửa đơn của chi nhánh mình" — lúc đó cần ABAC hoặc kiểm ownership.
+**RBAC** (phân quyền theo vai trò) gán quyền cho role, gán role cho user: dễ quản trị khi quyền theo chức danh. Code nên **kiểm permission** (`orders:refund`) **chứ không kiểm role** (`ADMIN`): thêm role mới hay đổi quyền của role chỉ là dữ liệu, không phải sửa và deploy lại code. RBAC **không diễn tả được điều kiện theo ngữ cảnh** như "chỉ sửa đơn của chi nhánh mình": lúc đó cần **ABAC** hoặc kiểm ownership.
 
-## Giải thích sâu
-
-### Mô hình
+## 1. Mô hình dữ liệu và cách kiểm?
 
 `users ⟷ user_roles ⟷ roles ⟷ role_permissions ⟷ permissions`. Khi đăng nhập, gom permission của mọi role thành `GrantedAuthority`.
 
@@ -23,24 +21,38 @@ RBAC gán quyền cho role, gán role cho user — dễ quản trị khi quyền
 public void refund(Long orderId) { ... }
 ```
 
-### `hasRole` và `hasAuthority`
+## 2. `hasRole` khác `hasAuthority` thế nào?
 
-`hasRole('ADMIN')` tự thêm tiền tố, thực chất kiểm authority `ROLE_ADMIN`. `hasAuthority('ADMIN')` kiểm đúng chuỗi `ADMIN`. Lỗi kinh điển: lưu role là `ADMIN` rồi dùng `hasRole` → luôn 403.
+- **`hasRole('ADMIN')`** tự thêm tiền tố, thực chất kiểm authority `ROLE_ADMIN`.
+- **`hasAuthority('ADMIN')`** kiểm đúng chuỗi `ADMIN`.
 
-### Giới hạn RBAC và ABAC
+Lỗi kinh điển: lưu role là `ADMIN` rồi dùng `hasRole` → **luôn 403**.
 
-- **Role explosion**: `MANAGER_HCM`, `MANAGER_HN_READONLY`... khi cố nhét ngữ cảnh vào role.
-- **ABAC** quyết định dựa trên thuộc tính user (phòng ban), tài nguyên (owner, trạng thái), môi trường (giờ, IP). Trong Spring: `@PreAuthorize("@orderPolicy.canEdit(authentication, #id)")` hoặc `AuthorizationManager` tùy biến. Quy mô lớn dùng policy engine (OPA, Cedar) hoặc ReBAC (OpenFGA, kiểu Google Zanzibar).
+## 3. RBAC không đủ thì sao?
 
-### Permission trong JWT hay tra mỗi request?
+- **Role explosion** (bùng nổ role): `MANAGER_HCM`, `MANAGER_HN_READONLY`… khi cố nhét ngữ cảnh vào role.
+- **ABAC** quyết định theo thuộc tính user (phòng ban), tài nguyên (owner, trạng thái), môi trường (giờ, IP). Trong Spring: `@PreAuthorize("@orderPolicy.canEdit(authentication, #id)")` hoặc `AuthorizationManager` tuỳ biến.
+- **Quy mô lớn**: policy engine (OPA, Cedar) hoặc ReBAC (OpenFGA, kiểu Google Zanzibar).
 
-- Trong JWT: không I/O, nhưng quyền thu hồi chậm tới khi token hết hạn và token phình to.
-- Tra theo user mỗi request: cập nhật tức thì, nhưng cần cache (Caffeine/Redis, TTL 1–5 phút, xoá cache khi đổi quyền).
-- Thực tế: JWT chỉ chứa scope thô/role; quyền chi tiết tra từ cache ở service sở hữu dữ liệu. Tránh kiểm permission theo cặp (method, path) trong DB mỗi request mà không cache — DB thành nút cổ chai và path pattern dễ lệch với route thật.
+## 4. Permission để trong JWT hay tra mỗi request?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Cách | Ưu | Nhược |
+|---|---|---|
+| Trong JWT | Không I/O | Thu hồi chậm tới khi token hết hạn, token phình |
+| Tra theo user mỗi request | Cập nhật tức thì | Cần cache (Caffeine/Redis, TTL 1–5 phút, xoá khi đổi quyền) |
 
-- Nối tiếp: "Đổi quyền thì user đang đăng nhập có bị ảnh hưởng ngay không?" → phụ thuộc nơi lưu quyền; nêu trade-off độ trễ thu hồi.
-- Ý ghi điểm: tách function-level (permission) khỏi object-level (ownership) — RBAC không thay được kiểm ownership.
-- Nhắc deny-by-default: `anyRequest().authenticated()` hoặc `denyAll()` ở cuối cấu hình.
-- **Hiểu lầm thường gặp:** "`if (user.isAdmin())` rải trong code là phân quyền" — khó audit, khó đổi, dễ sót.
+Thực tế: JWT chỉ chứa scope thô/role; **quyền chi tiết tra từ cache** ở service sở hữu dữ liệu. Tránh tra DB theo cặp (method, path) mỗi request mà không cache.
+
+## Tóm tắt
+
+- RBAC: quyền gán cho role, role gán cho user.
+- Code kiểm permission, không kiểm role.
+- `hasRole` tự thêm `ROLE_`.
+- Điều kiện ngữ cảnh: ABAC hoặc kiểm ownership.
+
+## Câu hỏi nối tiếp
+
+- **Đổi quyền thì user đang đăng nhập bị ảnh hưởng ngay không?** Tuỳ nơi lưu quyền; nêu đánh đổi độ trễ thu hồi.
+- **RBAC thay được kiểm ownership không?** Không; tách function-level (permission) khỏi object-level (ownership).
+- **Mặc định nên là gì?** Deny-by-default: `anyRequest().authenticated()` hoặc `denyAll()` ở cuối cấu hình.
+- **Bẫy:** "`if (user.isAdmin())` rải trong code là phân quyền." Khó audit, khó đổi, dễ sót.

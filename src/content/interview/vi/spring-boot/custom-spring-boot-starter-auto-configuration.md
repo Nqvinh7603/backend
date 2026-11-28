@@ -10,9 +10,17 @@ related: [spring-boot-auto-configuration-how-it-works, springbootapplication-and
 
 ## Trả lời ngắn
 
-Tách hai module: `acme-xyz-spring-boot-autoconfigure` chứa class `@AutoConfiguration` và `@ConfigurationProperties`, còn `acme-xyz-spring-boot-starter` chỉ là pom kéo autoconfigure cùng thư viện cần thiết. Đăng ký class trong `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, bảo vệ mọi bean bằng `@ConditionalOnMissingBean` để service dùng vẫn ghi đè được, và có công tắc `@ConditionalOnProperty` để tắt. Không dựa vào component scan, vì package của thư viện không nằm dưới package của app.
+Tách hai module: **autoconfigure** chứa class `@AutoConfiguration` và `@ConfigurationProperties`, còn **starter** chỉ là pom kéo autoconfigure cùng thư viện cần thiết. Đăng ký class trong file **`AutoConfiguration.imports`**, bọc mọi bean bằng **`@ConditionalOnMissingBean`** để service dùng vẫn ghi đè được, và có công tắc tắt bằng `@ConditionalOnProperty`.
 
-## Giải thích sâu
+## 1. Cấu trúc module ra sao?
+
+- **`acme-audit-spring-boot-autoconfigure`**: code cấu hình, properties, điều kiện.
+- **`acme-audit-spring-boot-starter`**: pom rỗng, chỉ khai báo dependency.
+- **Đăng ký**: `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, mỗi dòng một tên class.
+
+Không dựa vào component scan: package của thư viện không nằm dưới package của app nên sẽ không bao giờ được quét.
+
+## 2. Một auto-configuration trông thế nào?
 
 ```java
 @AutoConfiguration
@@ -20,34 +28,45 @@ Tách hai module: `acme-xyz-spring-boot-autoconfigure` chứa class `@AutoConfig
 @ConditionalOnProperty(prefix = "acme.audit", name = "enabled", matchIfMissing = true)
 @EnableConfigurationProperties(AuditProperties.class)
 public class AuditAutoConfiguration {
-    @Bean
-    @ConditionalOnMissingBean
-    AuditClient auditClient(AuditProperties props, RestClient.Builder builder) {
-        return new AuditClient(builder.baseUrl(props.url()).build(), props.timeout());
+    @Bean @ConditionalOnMissingBean
+    AuditClient auditClient(AuditProperties p, RestClient.Builder b) {
+        return new AuditClient(b.baseUrl(p.url()).build(), p.timeout());
     }
 }
 ```
 
-Những điểm phân biệt một starter tốt với một starter gây khó chịu:
+## 3. Starter tốt khác starter gây khó chịu ở đâu?
 
-- **Ghi đè được:** mọi bean có `@ConditionalOnMissingBean`; không ép `@Primary`.
-- **Dependency tối thiểu:** thư viện tuỳ chọn khai báo `optional`, kết hợp `@ConditionalOnClass` để chỉ bật khi app có thư viện đó.
-- **Không quét package:** không đặt `@ComponentScan` hay `@EnableJpaRepositories` rộng làm ảnh hưởng app.
-- **Metadata:** thêm `spring-boot-configuration-processor` để IDE gợi ý property.
-- **Test:** dùng `ApplicationContextRunner` để kiểm tra từng nhánh điều kiện mà không khởi động app thật.
+- **Ghi đè được**: bean nào cũng `@ConditionalOnMissingBean`, không ép `@Primary`.
+- **Dependency tối thiểu**: thư viện tuỳ chọn để `optional`, kèm `@ConditionalOnClass`.
+- **Không quét rộng**: không `@ComponentScan` hay `@EnableJpaRepositories` lan sang app.
+- **Có metadata**: `spring-boot-configuration-processor` cho IDE gợi ý property.
+
+## 4. Test thế nào?
+
+Dùng **`ApplicationContextRunner`**: kiểm từng nhánh điều kiện mà không khởi động app thật.
 
 ```java
 new ApplicationContextRunner()
     .withConfiguration(AutoConfigurations.of(AuditAutoConfiguration.class))
     .withPropertyValues("acme.audit.enabled=false")
-    .run(ctx -> assertThat(ctx).doesNotHaveBean(AuditClient.class));
+    .run(ctx -> assertThat(ctx).doesNotHaveBean(AuditClient.class));  // pass
 ```
 
-Về version, quản lý bằng BOM nội bộ và tương thích theo dòng Spring Boot (ví dụ starter 3.x chỉ cho Boot 3.x).
+## Tóm tắt
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Hai module: autoconfigure (code) và starter (pom).
+- Đăng ký trong `AutoConfiguration.imports`, không dựa vào component scan.
+- Mọi bean `@ConditionalOnMissingBean`, có công tắc `enabled`.
+- Test bằng `ApplicationContextRunner`.
 
-- Đặt tên: starter bên thứ ba dùng `xyz-spring-boot-starter`, tên `spring-boot-starter-*` dành cho chính Spring.
-- Nối tiếp: làm sao để thư viện thêm metric/health mà không bắt buộc Actuator? `@ConditionalOnClass` cho class của Actuator.
-- Ý ghi điểm Senior: nói về chi phí của thư viện dùng chung (khoá version, coupling) và giữ API nhỏ.
-- **Hiểu lầm thường gặp:** "chỉ cần `@Configuration` trong jar là service tự nhận". Không có file imports và không nằm trong scan path thì Boot không bao giờ nạp nó.
+## Câu hỏi nối tiếp
+
+- **Đặt tên thế nào?** Bên thứ ba dùng `xyz-spring-boot-starter`; `spring-boot-starter-*` dành cho chính Spring.
+- **Thêm metric/health mà không bắt app cài Actuator?** Bọc phần đó bằng `@ConditionalOnClass` trỏ tới class của Actuator.
+- **Quản lý version?** BOM nội bộ, đi theo dòng Spring Boot (starter 4.x cho Boot 4.x).
+- **Bẫy:** "Cứ có `@Configuration` trong jar là service tự nhận." Không có file imports và không nằm trong scan path thì Boot không bao giờ nạp.
+
+::::deep[Chi phí của thư viện dùng chung]
+Thư viện dùng chung kéo theo coupling: mọi service bị khoá vào version của nó và phải nâng cấp cùng nhau. Giữ API nhỏ, ít dependency bắc cầu, và tôn trọng quyết định của app (ghi đè được, tắt được). Đó là điểm phân biệt người từng bảo trì starter thật với người chỉ biết cú pháp.
+::::

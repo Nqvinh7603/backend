@@ -10,26 +10,47 @@ related: [jpa-n-plus-one-problem, jpa-lazyinitializationexception-osiv, jpa-owni
 
 ## Trả lời ngắn
 
-LAZY chỉ load quan hệ khi code thực sự truy cập (qua proxy hoặc collection wrapper), EAGER load ngay cùng entity cha. Mặc định của JPA: `@ManyToOne` và `@OneToOne` là EAGER, `@OneToMany` và `@ManyToMany` là LAZY. Quy tắc thực tế: đặt mọi quan hệ là LAZY, rồi load theo từng use case bằng `JOIN FETCH` hoặc `@EntityGraph`.
+**LAZY** chỉ load quan hệ **khi code thực sự truy cập** (qua proxy hoặc collection wrapper); **EAGER** load **ngay** cùng entity cha. Mặc định JPA: `@ManyToOne`, `@OneToOne` là **EAGER**; `@OneToMany`, `@ManyToMany` là **LAZY**. Quy tắc thực tế: đặt **mọi quan hệ LAZY**, rồi load theo từng use case bằng `JOIN FETCH` hoặc `@EntityGraph`.
 
-## Giải thích sâu
+## 1. EAGER dở ở đâu?
 
-EAGER là quyết định cố định ở mapping, áp dụng cho mọi truy vấn: một màn hình chỉ cần tên đơn hàng vẫn kéo theo customer, address… Tệ hơn, với JPQL, EAGER không được join sẵn mà Hibernate chạy thêm câu SELECT cho từng dòng, tức là N+1 không tắt được. Với LAZY, bạn chọn được fetch plan theo từng truy vấn.
+- **Cố định ở mapping**, áp cho mọi truy vấn: màn hình chỉ cần tên đơn vẫn kéo theo customer, address…
+- **Với JPQL không được join sẵn**: Hibernate chạy thêm SELECT cho từng dòng, tức **N+1 không tắt được**.
+
+LAZY cho bạn chọn fetch plan theo từng truy vấn.
+
+## 2. Viết LAZY + fetch theo use case thế nào?
 
 ```java
 @ManyToOne(fetch = FetchType.LAZY)
 private Customer customer;
 
 @EntityGraph(attributePaths = "customer")
-List<Order> findByStatus(Status status);
+List<Order> findByStatus(Status status);   // 1 query, có customer
 ```
 
-`@OneToOne` phía inverse (`mappedBy`) luôn bị load ngay dù đặt LAZY: Hibernate phải biết giá trị là `null` hay một proxy, mà bảng của phía inverse không có cột khoá ngoại để biết, nên buộc phải query. Cách sửa: dùng `@MapsId` để chia sẻ khoá chính và chỉ map một chiều từ phía owning, bật bytecode enhancement (`@LazyToOne` cũ, enhancement lazy loading), hoặc đổi thành `@ManyToOne`/truy vấn riêng.
+## 3. Vì sao `@OneToOne` LAZY vẫn bị load ngay?
 
-Proxy LAZY chỉ load được khi persistence context còn mở; truy cập sau khi transaction đóng gây `LazyInitializationException`.
+Ở **phía inverse** (`mappedBy`), bảng không có cột khoá ngoại. Hibernate phải biết giá trị là `null` hay một proxy, nên **buộc phải query**. Cách sửa:
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **`@MapsId`**: chia sẻ khoá chính, chỉ map một chiều từ phía owning.
+- **Bytecode enhancement** với lazy loading.
+- Đổi thành `@ManyToOne` hoặc truy vấn riêng.
 
-- Hỏi tiếp: `getId()` trên proxy LAZY có query không? Không, id đã có sẵn trong proxy.
-- Ý Senior: kiểm tra số câu SQL mỗi request trong test (datasource-proxy, Hypersistence `SQLStatementCountValidator`).
-- **Hiểu lầm thường gặp:** EAGER sinh một câu JOIN nên hiệu quả. Chỉ đúng với `find` theo id; với query thường nó thành N+1.
+## 4. LAZY có bẫy gì?
+
+Proxy chỉ load được khi **persistence context còn mở**. Truy cập sau khi transaction đóng gây **`LazyInitializationException`**.
+
+## Tóm tắt
+
+- LAZY: load khi truy cập; EAGER: load ngay.
+- Mặc định: to-one EAGER, to-many LAZY.
+- Đặt mọi quan hệ LAZY, fetch theo use case.
+- `@OneToOne` phía inverse không LAZY được nếu không xử lý thêm.
+
+## Câu hỏi nối tiếp
+
+- **`getId()` trên proxy LAZY có query không?** Không, id đã có sẵn trong proxy.
+- **Chặn hồi quy số câu SQL?** Test đếm câu: datasource-proxy, Hypersistence `SQLStatementCountValidator`.
+- **`@LazyToOne` còn dùng không?** Đã deprecated từ Hibernate 6.2; bật bytecode enhancement là đủ.
+- **Bẫy:** "EAGER sinh một câu JOIN nên hiệu quả." Chỉ đúng với `find` theo id; với query thường nó thành N+1.

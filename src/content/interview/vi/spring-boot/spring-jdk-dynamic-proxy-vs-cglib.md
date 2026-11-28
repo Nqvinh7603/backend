@@ -10,28 +10,52 @@ related: [spring-aop-concepts-advice-order, transactional-self-invocation-rollba
 
 ## Trả lời ngắn
 
-JDK dynamic proxy tạo một class mới implement cùng interface với bean, nên chỉ chặn được method khai báo trên interface và không ép kiểu về class gốc được. CGLIB tạo subclass của chính class bean, nên chặn được cả class không có interface, nhưng không áp dụng cho class/method `final` hoặc `private`. Spring Boot mặc định `spring.aop.proxy-target-class=true`, tức là dùng CGLIB kể cả khi bean có interface.
+**JDK dynamic proxy** tạo class mới **implement cùng interface** với bean: chỉ chặn được method trên interface, không ép kiểu về class gốc được. **CGLIB** tạo **subclass** của class bean: chặn được cả class không có interface, nhưng bó tay với class/method `final` hoặc `private`. Spring Boot mặc định **`spring.aop.proxy-target-class=true`**, tức dùng **CGLIB** kể cả khi có interface.
 
-## Giải thích sâu
+## 1. Proxy hoạt động thế nào?
 
-Cả hai đều theo cùng một mô hình: caller giữ tham chiếu tới proxy; proxy chạy chuỗi interceptor (transaction, security, cache...) rồi gọi object thật.
+Caller giữ tham chiếu tới **proxy**. Proxy chạy chuỗi interceptor (transaction, security, cache…) rồi mới gọi object thật.
 
-| | JDK dynamic proxy | CGLIB |
+## 2. Hai loại khác nhau ra sao?
+
+| Tiêu chí | JDK dynamic proxy | CGLIB |
 |---|---|---|
-| Cơ chế | `java.lang.reflect.Proxy` + `InvocationHandler` | Sinh subclass bằng bytecode (Spring tự đóng gói CGLIB) |
-| Yêu cầu | Bean phải có interface | Class không `final`, có constructor dùng được |
+| Cơ chế | `java.lang.reflect.Proxy` + `InvocationHandler` | Sinh subclass bằng bytecode (Spring đóng gói sẵn) |
+| Yêu cầu | Bean có interface | Class không `final` |
 | Không chặn được | Method ngoài interface | Method `final`, `private`, `static` |
 | Inject theo class cụ thể | Lỗi `BeanNotOfRequiredTypeException` | Được |
 
-Vì sao Boot chọn CGLIB mặc định: để tránh lỗi khi ai đó inject theo class cụ thể thay vì interface, một lỗi rất phổ biến. Với Kotlin, class mặc định `final`, nên cần plugin `kotlin-spring` (all-open) để CGLIB hoạt động.
+## 3. Vì sao Boot chọn CGLIB?
 
-Hệ quả quan trọng: proxy chỉ chặn lời gọi đi **qua** nó. Gọi `this.otherMethod()` bên trong bean là gọi thẳng object thật, nên `@Transactional`, `@Async`, `@Cacheable` trên method đó bị bỏ qua. Đây là nguồn gốc của bẫy self-invocation.
+Để tránh một lỗi rất phổ biến: inject theo **class cụ thể** thay vì interface. Với JDK proxy, bean thật nằm sau một class lạ chỉ implement interface, nên inject `OrderServiceImpl` sẽ lỗi.
 
-Có thể kiểm tra loại proxy bằng `AopUtils.isCglibProxy(bean)` hoặc nhìn tên class kiểu `OrderService$$SpringCGLIB$$0` khi debug.
+Kotlin: class mặc định `final`, cần plugin **`kotlin-spring`** (all-open) cho CGLIB.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Hệ quả hay bị quên?
 
-- Nối tiếp: vì sao `@Transactional` trên method `private` không có tác dụng? Proxy không override được method private.
-- Ý ghi điểm: CGLIB dùng Objenesis nên constructor của class gốc không bị gọi lần hai cho proxy.
-- Với GraalVM native image, proxy được sinh lúc build (AOT), nên cấu hình phải xác định được trước.
-- **Hiểu lầm thường gặp:** "có interface thì Spring Boot dùng JDK proxy". Đúng với Spring Framework thuần, sai với Spring Boot mặc định.
+Proxy chỉ chặn lời gọi **đi qua nó**. `this.otherMethod()` gọi thẳng object thật:
+
+```java
+public void placeOrder() { this.saveAudit(); }      // gọi nội bộ, bỏ qua proxy
+@Transactional public void saveAudit() { ... }      // không có transaction
+```
+
+Đây là gốc của bẫy **self-invocation** với `@Transactional`, `@Async`, `@Cacheable`.
+
+## Tóm tắt
+
+- JDK proxy: theo interface; CGLIB: theo subclass.
+- Spring Boot mặc định CGLIB.
+- CGLIB không chặn được `final`/`private`/`static`.
+- Gọi `this.method()` bỏ qua proxy.
+
+## Câu hỏi nối tiếp
+
+- **`@Transactional` trên method `private`?** Không tác dụng: proxy không override được method private.
+- **Kiểm tra loại proxy?** `AopUtils.isCglibProxy(bean)`, hoặc tên class kiểu `OrderService$$SpringCGLIB$$0` khi debug.
+- **Constructor có bị gọi hai lần?** Không. CGLIB dùng Objenesis để tạo proxy mà không gọi constructor gốc.
+- **Bẫy:** "Có interface thì Spring Boot dùng JDK proxy." Đúng với Spring Framework thuần, sai với Spring Boot mặc định.
+
+::::deep[Proxy trong native image]
+Với GraalVM native image, class proxy được sinh lúc build (AOT), không sinh lúc chạy. Vì vậy cấu hình nào quyết định có proxy hay không (điều kiện, profile) phải xác định được từ lúc build.
+::::

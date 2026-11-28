@@ -10,34 +10,54 @@ related: [spring-restcontrolleradvice-exception-handling, servlet-filter-vs-hand
 
 ## Short answer
 
-Standardise on RFC 9457 (Problem Details): `type`, `title`, `status`, `detail`, `instance`, plus extensions such as a stable machine-readable `code` (`ORDER_OUT_OF_STOCK`), a `traceId` to find the logs, and `errors` for validation failures. Clients rely on `code`, never on parsing `message`. Don't return stack traces or system exception messages: they leak internals (table names, SQL, library versions, paths) to attackers and mean nothing to users; details stay in the logs, linked to the response via `traceId`.
+Standardize on **RFC 9457 (Problem Details)**: `type`, `title`, `status`, `detail`, `instance`, plus a **stable `code`** for machines (`ORDER_OUT_OF_STOCK`), a **`traceId`** for finding logs and `errors` for validation failures. Clients rely on `code`, never on parsing `message`. **Don't return stack traces**: they leak internals and help no user.
 
-## Deep dive
+## 1. What does an error response look like?
 
 ```json
 {
   "type": "https://errors.acme.vn/order-out-of-stock",
   "title": "Out of stock",
   "status": 409,
-  "detail": "Only 2 units of SKU-123 left",
+  "detail": "Only 2 left of SKU-123",
   "code": "ORDER_OUT_OF_STOCK",
   "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
 }
 ```
 
-Design decisions in a multi-service system:
+## 2. Why no stack traces?
 
-- **A shared error-code catalog** with domain prefixes, documented and versioned; changing `message` never breaks clients.
-- **Classification** into 4xx (client can fix) and 5xx (system). 5xx responses carry only a generic message.
-- **Propagation across services:** service B does not pass service C's error straight through. The gateway/BFF maps downstream errors into something meaningful for the client, keeping the `traceId` via the W3C `traceparent` header.
-- **Retryable or not:** add hints (`Retry-After`, or 503 vs 409) so clients can decide whether to retry.
-- **Security:** `server.error.include-stacktrace=never`, `include-message=never` (Boot's defaults); avoid returning different errors for "user not found" and "wrong password" on login (user enumeration).
+- **Leaks internals**: table names, SQL, library versions, file paths, all useful to an attacker.
+- **Useless to users**: they can't read it.
+- **Use the `traceId` instead**: the detail lives in the logs, linked to the response by this id.
 
-In code, each business exception carries an `ErrorCode` (an enum with status + title) and the advice just converts it, so adding a new error needs no new handler.
+Spring Boot defaults to `server.error.include-stacktrace=never` and `include-message=never`; don't turn them on in production.
 
-## Tips & follow-ups
+## 3. What must a multi-service system decide?
 
-- Follow-up: where does i18n happen? On the client by `code`, or on the server with `MessageSource` and `Accept-Language`.
-- Senior point: define the error contract in OpenAPI and add contract tests between services.
-- Log 4xx at a low level to avoid alert noise; track the 5xx rate as an SLI.
-- **Common misconception:** "returning exception details helps the frontend debug faster". Debugging uses `traceId` + centralised logs; leaking stack traces is an OWASP security-misconfiguration issue.
+- **A shared error-code catalog**, prefixed by domain, documented and versioned; changing `message` doesn't break clients.
+- **Classification**: 4xx the client can fix; 5xx are system errors and get only a generic message.
+- **Don't pass downstream errors through raw**: the gateway/BFF maps service C's error to something meaningful for the client and keeps the `traceId` via the W3C `traceparent` header.
+- **Retry hints**: `Retry-After`, or 503 (retryable) versus 409 (don't retry).
+
+## 4. How is the server code organized?
+
+Each business exception carries an **`ErrorCode`** (an enum with status and title). The `@RestControllerAdvice` just converts it, so a new error needs no new handler.
+
+## Summary
+
+- Follow RFC 9457, add a stable `code` and a `traceId`.
+- Clients read `code`, never parse `message`.
+- No stack traces or system exception messages.
+- The gateway maps downstream errors and keeps the trace id.
+
+## Follow-up questions
+
+- **Where does i18n happen?** On the client by `code`, or on the server with `MessageSource` and `Accept-Language`.
+- **How should a login API fail?** The same message for "no such user" and "wrong password", to prevent user enumeration.
+- **Keeping the error contract between services?** Define it in OpenAPI and add contract tests.
+- **Trap:** "Returning exception details helps the frontend debug faster." Debugging uses the `traceId` and central logs; leaking stack traces is a security misconfiguration in the OWASP Top 10.
+
+::::deep[Logging and measuring errors]
+Log 4xx errors at a low level (INFO/DEBUG) so they don't flood alerts: they are usually bad client input. The 5xx rate is the SLI worth alerting on. Using `code` as a metric tag is fine because the catalog has a bounded set of values.
+::::

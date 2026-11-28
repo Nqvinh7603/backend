@@ -10,9 +10,9 @@ related: [unit-test-aaa-junit5, test-pyramid-what-to-unit-test, spring-boot-slic
 
 ## Trả lời ngắn
 
-Stub là test double trả về dữ liệu dựng sẵn để code chạy được — ta kiểm **kết quả**. Mock là double mà ta **kiểm tra tương tác**: method nào được gọi, với đối số gì, bao nhiêu lần. Spy bọc một object thật: mặc định gọi code thật, chỉ ghi đè vài method. Trong Mockito, `mock()` tạo được cả stub (`when...thenReturn`) lẫn mock (`verify`); spy tạo bằng `spy()`.
+**Stub** là test double (đối tượng đóng thế) trả dữ liệu dựng sẵn để code chạy được; ta kiểm **kết quả**. **Mock** là double mà ta **kiểm tương tác**: method nào được gọi, đối số gì, bao nhiêu lần. **Spy** bọc một object thật: mặc định gọi code thật, chỉ ghi đè vài method. Trong Mockito, `mock()` làm được cả stub (`when...thenReturn`) lẫn mock (`verify`); spy tạo bằng `spy()`.
 
-## Giải thích sâu
+## 1. Stub và mock trong một test?
 
 ```java
 @ExtendWith(MockitoExtension.class)
@@ -32,26 +32,36 @@ class OrderServiceTest {
 }
 ```
 
-### ArgumentCaptor
+**`ArgumentCaptor`**: dùng khi object truyền vào được tạo **bên trong** method cần test và cần kiểm nhiều field. Chỉ một điều kiện đơn giản thì `argThat(o -> o.total() == 100)` gọn hơn.
 
-Dùng khi object truyền vào phụ thuộc được tạo **bên trong** method cần test và bạn muốn kiểm nhiều field của nó. Nếu chỉ cần so một điều kiện đơn giản, `argThat(o -> o.total() == 100)` gọn hơn.
-
-### Spy và doReturn
+## 2. Spy có bẫy gì?
 
 ```java
 List<String> list = spy(new ArrayList<>());
-when(list.get(0)).thenReturn("x");   // gọi get(0) THẬT trước -> IndexOutOfBoundsException
+when(list.get(0)).thenReturn("x");   // gọi get(0) THẬT trước → IndexOutOfBoundsException
 doReturn("x").when(list).get(0);     // không gọi method thật
 ```
 
-Với spy, `when(spy.method())` thực thi method thật khi đang stub; `doReturn().when()` tránh điều đó. Spy thường là dấu hiệu class quá lớn — nên tách phụ thuộc ra.
+Với spy, `when(spy.method())` chạy method thật lúc stub; dùng `doReturn().when()`. Cần spy thường là dấu hiệu **class quá lớn**: nên tách phụ thuộc ra.
 
-### UnnecessaryStubbingException
+## 3. `UnnecessaryStubbingException` báo gì?
 
-Strict stubs (mặc định với `MockitoExtension`) báo lỗi khi có stub không được dùng tới: test thừa setup, hoặc tệ hơn, stub sai đối số nên code thật đi nhánh khác mà test vẫn pass. Cách xử lý: xoá stub thừa, chuyển stub dùng chung trong `@BeforeEach` vào từng test; chỉ dùng `lenient()` có chủ đích.
+Strict stubs (mặc định với `MockitoExtension`) báo khi có stub không được dùng: setup thừa, hoặc tệ hơn, **stub sai đối số** nên code đi nhánh khác mà test vẫn pass.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Xoá stub thừa.
+- Chuyển stub dùng chung trong `@BeforeEach` vào từng test.
+- Chỉ dùng `lenient()` có chủ đích.
 
-- Ưu tiên kiểm **trạng thái/kết quả**; chỉ `verify` cho tác dụng phụ quan trọng (gửi email, publish event, gọi thanh toán).
-- Không mock value object, `List`, hay class bạn không sở hữu khi có thể dùng thật.
-- **Hiểu lầm thường gặp:** càng nhiều `verify` test càng chắc. Verify chi tiết từng lời gọi khiến test gắn chặt vào cài đặt, refactor là vỡ dù hành vi không đổi.
+## Tóm tắt
+
+- Stub: dữ liệu dựng sẵn, kiểm kết quả.
+- Mock: kiểm tương tác bằng `verify`.
+- Spy: object thật, ghi đè vài method; stub bằng `doReturn`.
+- Strict stubs bắt stub thừa hoặc sai.
+
+## Câu hỏi nối tiếp
+
+- **Khi nào nên `verify`?** Chỉ cho tác dụng phụ quan trọng: gửi email, publish event, gọi thanh toán; còn lại kiểm trạng thái/kết quả.
+- **Mock những gì không nên?** Value object, `List`, class bạn không sở hữu khi dùng được bản thật.
+- **`@InjectMocks` inject thế nào?** Ưu tiên constructor, rồi setter, rồi field.
+- **Bẫy:** "Càng nhiều `verify` test càng chắc." Verify từng lời gọi làm test dính chặt vào cài đặt: refactor là vỡ dù hành vi không đổi.

@@ -10,24 +10,44 @@ related: [optimistic-locking-version-column, optimistic-vs-pessimistic-locking, 
 
 ## Short answer
 
-`OPTIMISTIC` (check the version at commit even for read-only entities), `OPTIMISTIC_FORCE_INCREMENT` (bump the version even if unchanged), `PESSIMISTIC_READ` (`FOR SHARE`), `PESSIMISTIC_WRITE` (`FOR UPDATE`), `PESSIMISTIC_FORCE_INCREMENT` (lock and bump). A high isolation level doesn't replace them: MySQL's REPEATABLE READ still allows lost updates. A distributed lock doesn't either, because it can expire while the process is still writing.
+JPA offers **`OPTIMISTIC`** (checks the version at commit even for reads), **`OPTIMISTIC_FORCE_INCREMENT`** (bumps the version even if the entity didn't change), **`PESSIMISTIC_READ`** (`FOR SHARE`), **`PESSIMISTIC_WRITE`** (`FOR UPDATE`) and **`PESSIMISTIC_FORCE_INCREMENT`** (locks and bumps the version). A high isolation level **doesn't replace** them: MySQL's REPEATABLE READ still allows lost updates. Neither does a distributed lock, because it can **expire while the process is still writing**.
 
-## Deep dive
+## 1. How do you declare a lock on a repository?
 
 ```java
 @Lock(LockModeType.PESSIMISTIC_WRITE)
 @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "2000"))
-Optional<Account> findWithLockById(Long id);
+Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE, waits at most 2s
 ```
 
-`OPTIMISTIC_FORCE_INCREMENT` is for changing a child of an aggregate: adding an `OrderLine` while still bumping the `Order` version so two people editing the same order detect the conflict.
+## 2. When do you use each mode?
 
-`PESSIMISTIC_WRITE` doesn't block other transactions' plain SELECTs: thanks to MVCC, plain SELECTs read a snapshot and never wait. It only blocks those who also want to lock (`FOR UPDATE`/`FOR SHARE`), UPDATE or DELETE the row. So every code path in the contention must use locking current reads; one path that reads plainly and then overwrites breaks the scheme.
+| Mode | SQL / behavior | Use when |
+|---|---|---|
+| `OPTIMISTIC` | Version check at commit | A decision based on data you only read |
+| `OPTIMISTIC_FORCE_INCREMENT` | Bumps the version | Changing a child of an aggregate (add an `OrderLine`, bump `Order`'s version) |
+| `PESSIMISTIC_READ` | `FOR SHARE` | Read and stop others from modifying |
+| `PESSIMISTIC_WRITE` | `FOR UPDATE` | Read then modify, high contention |
+| `PESSIMISTIC_FORCE_INCREMENT` | `FOR UPDATE` + version bump | Lock and signal optimistic readers |
 
-Why you need both a distributed lock (Redis/Redisson) and optimistic locking: the distributed lock reduces contention and avoids duplicate work (one worker per job), but it can be lost through GC pauses, network partitions or an expired TTL, leaving two processes believing they own it. A version check (or fencing token) in the database is the final guard for correctness.
+## 3. Who does `PESSIMISTIC_WRITE` block?
 
-## Tips & follow-ups
+**Not plain SELECTs**: thanks to MVCC they read a snapshot and don't wait. It only blocks others who also want a lock (`FOR UPDATE`/`FOR SHARE`), and UPDATEs or DELETEs of that row. So **every code path taking part in the contention** must use locking reads; one path that reads plainly and then overwrites breaks it.
 
-- Follow-up: what SQL does `PESSIMISTIC_READ` produce on PostgreSQL and MySQL? `FOR SHARE` (PG), `FOR SHARE`/`LOCK IN SHARE MODE` (MySQL).
-- Senior angle: always set a lock timeout; use `SKIP LOCKED` (hint `-2`) for work queues.
-- **Common misconception:** `FOR UPDATE` stops others from reading the row. Only locking reads have to wait.
+## 4. With a distributed lock, do you still need versions?
+
+Yes. A distributed lock (Redis/Redisson) reduces contention and wasted work, but it can be lost to **GC pauses, network partitions, an expired TTL**: two processes both believe they hold it. A **version check or fencing token** (an increasing number issued with the lock) at the DB is the final guard.
+
+## Summary
+
+- Optimistic: check/bump versions; pessimistic: `FOR SHARE`/`FOR UPDATE`.
+- High isolation doesn't replace explicit locking.
+- `FOR UPDATE` doesn't block plain SELECTs.
+- Distributed locks need versions/fencing tokens at the DB.
+
+## Follow-up questions
+
+- **What SQL does `PESSIMISTIC_READ` produce?** `FOR SHARE` on PostgreSQL; `FOR SHARE`/`LOCK IN SHARE MODE` on MySQL.
+- **Locks for a job queue?** `SKIP LOCKED` (lock timeout hint `-2` in Hibernate).
+- **Should you always set a lock timeout?** Yes, so requests don't hang forever under contention.
+- **Trap:** "`FOR UPDATE` stops others from reading the row." Only locking reads have to wait.

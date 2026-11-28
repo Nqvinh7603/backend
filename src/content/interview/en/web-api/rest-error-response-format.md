@@ -10,11 +10,10 @@ related: [http-status-codes-rest-api, bean-validation-request-dto, rest-api-vers
 
 ## Short answer
 
-Use Problem Details (RFC 9457, `application/problem+json`) as the shared format: `type`, `title`, `status`, `detail`, `instance`, plus extensions such as a stable business error code, a `traceId` and a list of field errors. The HTTP status must always be the real one; the business code is a documented constant clients can switch on, not a message string. Roll it out via a shared library/starter and `@RestControllerAdvice` so every service behaves the same.
+Use **Problem Details** (RFC 9457, `application/problem+json`) as the shared format: `type`, `title`, `status`, `detail`, `instance`, plus extensions such as **a stable business error code**, a **`traceId`** and a list of field errors. **The HTTP status must always be truthful**; the business code is a documented constant clients can switch on, not a message string. Roll it out through a **shared library/starter** and `@RestControllerAdvice` so every service behaves the same.
 
-## Deep dive
+## 1. What does an error response look like?
 
-### Example
 ```json
 {
   "type": "https://errors.example.com/booking/room-unavailable",
@@ -27,20 +26,33 @@ Use Problem Details (RFC 9457, `application/problem+json`) as the shared format:
   "errors": [{"field": "checkIn", "message": "must be in the future"}]
 }
 ```
-Spring Boot 3 and 4 support this out of the box with `ProblemDetail` and `spring.mvc.problemdetails.enabled=true`.
 
-### Rules that matter
-- **Don't leak internals**: no stack traces, table names, SQL; details go to logs, linked by `traceId`.
-- **6-digit business codes** (first 3 = HTTP status, last 3 = sequence): the group is obvious at a glance, but only if the prefix always matches the real status — enforce it with automated tests; one meaning per code, never reused.
-- **User-facing messages** are separate from the technical `detail`; clients localise based on `code`.
-- **The gateway/BFF** normalises upstream errors rather than passing another service's internal errors straight out.
+Spring Boot 3 and 4 support it out of the box via `ProblemDetail` and `spring.mvc.problemdetails.enabled=true`.
 
-### Why not a `{meta, data}` envelope + `200` for everything
-Envelopes are non-standard, clients must unwrap `data` everywhere, and they lead to returning `200` even for errors — breaking retries, caching, alerts and status-based SLOs. If an envelope is mandated, the HTTP status must still be correct and any `statusCode` in the body must never drift.
+## 2. Which rules matter?
 
-## Tips & follow-ups
+- **Don't leak internals**: no stack traces, table names or SQL; details live in logs, linked by `traceId`.
+- **Six-digit business codes** (first 3 = HTTP status, last 3 = sequence): the group is obvious at a glance, but only if the prefix **always matches the real status** (enforced by automated tests). One meaning per code, never reused.
+- **User-facing messages** stay separate from the technical `detail`; clients localize based on `code`.
+- **Gateways/BFFs** normalize upstream errors and never pass another service's internal errors through raw.
 
-- Follow-up: which errors deserve their own code? Those the client must handle differently (room sold out vs expired voucher), not every exception.
-- Senior point: treat the error code catalogue as part of the API contract — adding codes is non-breaking, changing an existing code's meaning is breaking.
-- Mark retryable client-facing errors: add `Retry-After` or a `retryable` field.
-- **Common misconception:** returning `exception.getMessage()` to clients. It leaks internals and is too unstable for clients to depend on.
+## 3. Why not a `{meta, data}` envelope + `200` for everything?
+
+- It isn't standard; clients must unwrap `data` everywhere.
+- It leads to **returning `200` for errors too**: breaking retries, caching, alerts and status-based SLOs.
+
+If an envelope is mandatory, the HTTP status **must still be correct** and any `statusCode` in the body must not disagree.
+
+## Summary
+
+- RFC 9457 Problem Details as the shared format.
+- Real HTTP status + stable business code + `traceId`.
+- No stack traces or SQL.
+- A shared starter + `@RestControllerAdvice` in every service.
+
+## Follow-up questions
+
+- **Which errors deserve their own code?** Ones clients must handle differently (no rooms vs expired voucher), not every exception.
+- **Is the code catalog part of the contract?** Yes: adding a code is non-breaking, changing a code's meaning is breaking.
+- **Telling clients whether to retry?** Add `Retry-After` or a `retryable` field.
+- **Trap:** "Return `exception.getMessage()` to the client." It leaks internals and is too unstable for clients to rely on.

@@ -10,39 +10,51 @@ related: [spring-api-error-response-design, servlet-filter-vs-handlerinterceptor
 
 ## Short answer
 
-`@RestControllerAdvice` centralises turning exceptions into HTTP responses: controllers hold only the happy path, every endpoint returns errors in the same format, status codes stay consistent and it is easy to test. Scattered try-catch leads to inconsistent formats, forgotten logging and responses that return 200 with an error message. When several handlers match, Spring picks the one whose exception type is closest in the inheritance hierarchy.
+**`@RestControllerAdvice`** puts the job of turning exceptions into HTTP responses in **one place**: controllers keep only the happy path, every endpoint returns errors in **the same format** with consistent status codes, and it's easy to test. Scattered try-catch leads to mismatched formats, forgotten logs, even a 200 carrying an error message. When several handlers match, Spring picks **the closest exception type** in the hierarchy.
 
-## Deep dive
+## 1. What does an advice look like?
 
 ```java
 @RestControllerAdvice
 class GlobalExceptionHandler {
     @ExceptionHandler(OrderNotFoundException.class)
     ProblemDetail notFound(OrderNotFoundException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
-    }
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    ProblemDetail invalid(MethodArgumentNotValidException e) {
-        var pd = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
-        pd.setProperty("errors", e.getFieldErrors().stream()
-            .map(f -> Map.of("field", f.getField(), "message", f.getDefaultMessage())).toList());
-        return pd;
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());   // 404
     }
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpected(Exception e) {
         log.error("Unhandled", e);
-        return ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+        return ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);                // 500, no details leaked
     }
 }
 ```
 
-Handler selection: `ExceptionHandlerExceptionResolver` looks in the controller itself first (a local `@ExceptionHandler` wins), then in advices by `@Order`; within each, it chooses the closest matching type (`OrderNotFoundException` beats `RuntimeException`, which beats `Exception`). With several advices, set `@Order` explicitly, otherwise the order is not guaranteed.
+For validation errors (`MethodArgumentNotValidException`), add an `errors` property listing `field` and `message`.
 
-On validation: `@Valid` (Jakarta) triggers validation of a parameter/nested object; `@Validated` (Spring) adds validation groups and, on a class, enables method-parameter validation (`@Min` on a `@RequestParam`, or in a service). A `@RequestBody` failure throws `MethodArgumentNotValidException`; method-parameter failures throw `HandlerMethodValidationException` (Spring 6.1+) or `ConstraintViolationException`.
+## 2. Several handlers match: which wins?
 
-## Tips & follow-ups
+- An `@ExceptionHandler` **inside the controller itself** beats the advice.
+- Then the advices by **`@Order`**; with several advices and no order, the order isn't guaranteed.
+- Within each, the **closest type** wins: `OrderNotFoundException` > `RuntimeException` > `Exception`.
 
-- Follow-up: extend `ResponseEntityExceptionHandler` to get handling for Spring MVC's standard exceptions out of the box.
-- Set `spring.mvc.problemdetails.enabled=true` so Boot returns RFC 9457 for framework errors.
-- Scoring point: log expected business errors at WARN without stack traces; only unexpected errors at ERROR.
-- **Common misconception:** "@Valid validates nested objects automatically". The nested field must itself be marked `@Valid` to cascade.
+## 3. How does `@Valid` differ from `@Validated`?
+
+| Criterion | `@Valid` (Jakarta) | `@Validated` (Spring) |
+|---|---|---|
+| Used for | Parameters, nested objects | Validation groups; on a class to validate method parameters |
+| `@RequestBody` failure | `MethodArgumentNotValidException` | |
+| Method parameter failure | `HandlerMethodValidationException` (Spring 6.1+) or `ConstraintViolationException` | |
+
+## Summary
+
+- One advice, one error format for every endpoint.
+- Controllers keep only the happy path.
+- Local handlers win; the closest type wins.
+- The catch-all `Exception` handler logs ERROR and returns a 500 without details.
+
+## Follow-up questions
+
+- **Built-in handling for standard Spring MVC exceptions?** Extend `ResponseEntityExceptionHandler`.
+- **RFC 9457 for framework errors?** Turn on `spring.mvc.problemdetails.enabled=true`.
+- **Which log level?** Expected business errors: WARN without a stack trace; only unexpected errors get ERROR.
+- **Trap:** "`@Valid` validates nested objects automatically." A nested field must itself be marked `@Valid` to cascade.

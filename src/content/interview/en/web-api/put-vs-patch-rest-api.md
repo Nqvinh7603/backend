@@ -10,31 +10,50 @@ related: [safe-vs-idempotent-http-methods, bean-validation-request-dto, rest-dto
 
 ## Short answer
 
-PUT sends the full new representation and replaces the resource — omitted fields are cleared or reset, and PUT is idempotent. PATCH sends only what changes. For DTOs, PUT uses a complete DTO with strict `@NotNull` validation; PATCH must distinguish "field absent" from "field sent as `null` to clear it", so it usually uses JSON Merge Patch or a wrapper such as `Optional`/`JsonNullable`.
+**PUT** sends the **whole new representation** and replaces the resource: omitted fields are treated as removed or reset; PUT is **idempotent**. **PATCH** sends only **what changes**. For DTOs, PUT uses a full DTO with strict `@NotNull` validation; PATCH must tell **"field not sent"** from **"sent `null` to clear it"**, so it usually uses JSON Merge Patch or a wrapper like `JsonNullable`.
 
-## Deep dive
+## 1. What does "PUT replaces" mean?
 
-### PUT: replace
 ```json
 PUT /users/42
 {"name": "An", "phone": "0901", "address": null}
 ```
-The server replaces the whole resource. The client must send every field; forget `phone` and it gets wiped. These semantics fit when the client already holds the whole object (a full edit form) or for sub-collections like `PUT /roles/1/permissions` replacing the entire set.
 
-### PATCH: partial update
-Two standard formats:
-- **JSON Merge Patch** (RFC 7386, `application/merge-patch+json`): `{"phone": null}` clears phone, absent fields stay. Simple, but cannot target array elements.
-- **JSON Patch** (RFC 6902): a list of operations `[{"op":"replace","path":"/phone","value":"0902"}]`, more powerful but more complex.
+The server replaces **the whole resource**. Forget `phone` and it gets cleared. It fits when the client holds the full object (a complete edit form), or for sub-collections like `PUT /roles/1/permissions` replacing the whole list.
 
-### The PATCH DTO problem
-With Jackson, `String phone` cannot tell absent from `null`. Options: `JsonNullable<String>` (openapi-jackson-nullable), accept a `JsonNode`/`Map`, or split into explicit action endpoints (`POST /users/42/deactivate`). Validation differs too: a PATCH field cannot be `@NotNull`, but if present it must be valid.
+## 2. Which PATCH formats exist?
 
-### Concurrency
-Both should use `ETag`/`If-Match` or `@Version` to avoid lost updates when two people edit at the same time.
+| Format | Example | Traits |
+|---|---|---|
+| JSON Merge Patch (RFC 7386) | `{"phone": null}` = clear phone; absent = keep | Simple, can't address array elements |
+| JSON Patch (RFC 6902) | `[{"op":"replace","path":"/phone","value":"0902"}]` | More powerful, more complex |
 
-## Tips & follow-ups
+Content types: `application/merge-patch+json` and `application/json-patch+json`.
 
-- Follow-up: is PATCH idempotent? It depends — a "set value" merge patch is, an "increment" operation is not.
-- Senior point: PUT with a client-chosen id (`PUT /files/{uuid}`) is a natural idempotent create.
-- In practice many APIs use PATCH for all updates because clients rarely hold the full object; explain the trade-off rather than being dogmatic.
-- **Common misconception:** sharing one DTO for PUT and PATCH and ignoring `null` fields. Then clients can never clear a field.
+## 3. Why are PATCH DTOs tricky?
+
+With Jackson, `String phone` **can't tell absent from `null`**. Options:
+
+- **`JsonNullable<String>`** (the openapi-jackson-nullable library).
+- Accept a **`JsonNode`/`Map`** and apply fields one by one.
+- Split into explicit **action endpoints** (`POST /users/42/deactivate`).
+
+Validation differs too: PATCH fields can't be `@NotNull`, but **if present they must be valid**.
+
+## 4. Concurrent edits?
+
+Both should use **`ETag`/`If-Match`** or `@Version` to avoid lost updates when two people edit at once.
+
+## Summary
+
+- PUT replaces everything and is idempotent; PATCH updates part.
+- PUT: full DTO, strict validation.
+- PATCH: distinguish absent from `null` (Merge Patch, `JsonNullable`).
+- Use `If-Match`/versions against overwrites.
+
+## Follow-up questions
+
+- **Is PATCH idempotent?** It depends: a merge patch that "sets values" is; an "increment" operation isn't.
+- **Creating with PUT?** `PUT /files/{uuid}` with a client-chosen id is a natural idempotent create.
+- **Should you always use PATCH?** Many APIs do, since clients rarely hold the full object; state the trade-off rather than a dogma.
+- **Trap:** "One DTO for PUT and PATCH, ignoring `null` fields." Then clients can never clear a field.

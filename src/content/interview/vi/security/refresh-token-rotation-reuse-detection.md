@@ -10,11 +10,9 @@ related: [session-vs-jwt-authentication, jwt-revocation-logout-all-devices, spa-
 
 ## Trả lời ngắn
 
-Access token sống ngắn (5–15 phút) để lộ ra cũng ít hại và không cần tra DB; refresh token sống dài (vài ngày đến vài tuần), lưu ở server nên thu hồi được, dùng để lấy access token mới mà không bắt đăng nhập lại. Xoay vòng nghĩa là mỗi lần refresh, token cũ bị vô hiệu và cấp token mới cùng "family". Nếu một token đã dùng rồi lại được trình lên, đó là dấu hiệu bị đánh cắp → thu hồi cả family.
+**Access token sống ngắn** (5–15 phút) để lộ ra cũng ít hại và không cần tra DB; **refresh token sống dài** (vài ngày đến vài tuần), **lưu ở server nên thu hồi được**, dùng để lấy access token mới mà không bắt đăng nhập lại. **Xoay vòng** nghĩa là mỗi lần refresh, token cũ bị vô hiệu và cấp token mới cùng "family". Token đã dùng rồi lại được trình lên là **dấu hiệu bị đánh cắp** → thu hồi cả family.
 
-## Giải thích sâu
-
-### Lược đồ
+## 1. Lược đồ và luồng refresh?
 
 ```sql
 CREATE TABLE refresh_token (
@@ -24,23 +22,35 @@ CREATE TABLE refresh_token (
 );
 ```
 
-Luồng `/auth/refresh`: tính `sha256(token)`, tìm bản ghi. Chưa dùng, chưa hết hạn → đánh dấu `used_at`, cấp token mới cùng `family_id`. Đã dùng → revoke toàn bộ family, trả 401, ghi audit log.
+`/auth/refresh`: tính `sha256(token)`, tìm bản ghi.
 
-### Vì sao lưu hash, và vì sao SHA-256 chứ không BCrypt?
+- **Chưa dùng, chưa hết hạn**: đánh dấu `used_at`, cấp token mới cùng `family_id`.
+- **Đã dùng**: revoke **cả family**, trả 401, ghi audit log.
 
-Lưu hash để lộ DB không lộ token dùng được. Token là 256 bit ngẫu nhiên từ `SecureRandom` nên không brute force được — không cần hàm chậm. BCrypt có salt ngẫu nhiên nên không tra cứu theo hash được (phải duyệt từng dòng), lại tốn ~100 ms CPU mỗi lần.
+## 2. Vì sao lưu hash, và sao SHA-256 chứ không BCrypt?
 
-### Chỗ dễ sai khi cài
+- **Lưu hash**: lộ DB không lộ token dùng được.
+- **SHA-256 đủ**: token là 256 bit ngẫu nhiên từ `SecureRandom`, không brute force được, không cần hàm chậm.
+- **BCrypt không hợp**: salt ngẫu nhiên nên không tra theo hash được (phải duyệt từng dòng), lại tốn ~100 ms CPU mỗi lần.
 
-- **Race condition**: hai tab refresh đồng thời → một tab bị coi là reuse, user bị logout. Dùng `UPDATE ... SET used_at = now() WHERE id = ? AND used_at IS NULL` (kiểm rows affected) và cho grace period vài giây trả lại cùng token mới.
-- Không giữ `absolute expiry` cho family → xoay vòng mãi thành phiên vĩnh viễn.
-- Quên revoke family khi đổi mật khẩu/đăng xuất.
-- Trả refresh token trong body JSON cho SPA thay vì cookie `HttpOnly`.
-- Không dọn bảng → phình hàng triệu dòng; cần job xoá token hết hạn.
+## 3. Chỗ nào dễ sai khi cài?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Race condition**: hai tab refresh đồng thời → một tab bị coi là reuse, user bị logout. Dùng `UPDATE ... SET used_at = now() WHERE id = ? AND used_at IS NULL` (kiểm rows affected), cho **grace period** vài giây trả lại cùng token mới.
+- **Thiếu absolute expiry** cho family: xoay mãi thành phiên vĩnh viễn.
+- **Quên revoke family** khi đổi mật khẩu/đăng xuất.
+- **Trả refresh token trong body JSON** cho SPA thay vì cookie `HttpOnly`.
+- **Không dọn bảng**: phình hàng triệu dòng; cần job xoá token hết hạn.
 
-- Nối tiếp: "Refresh token có nên là JWT không?" → không cần; chuỗi opaque ngẫu nhiên tốt hơn vì đằng nào cũng tra DB.
-- Ý ghi điểm: reuse detection chỉ phát hiện khi cả kẻ cắp và user thật đều dùng token; nêu rõ giới hạn đó.
-- Nhắc gắn refresh token với client/device để hiển thị "các phiên đang đăng nhập" và thu hồi từng thiết bị.
-- **Hiểu lầm thường gặp:** "Có refresh token thì access token để 24 giờ cũng được" — mất ý nghĩa của token ngắn hạn.
+## Tóm tắt
+
+- Access token ngắn, refresh token dài và thu hồi được.
+- Mỗi lần refresh: vô hiệu token cũ, cấp token mới cùng family.
+- Token cũ bị dùng lại: thu hồi cả family.
+- Lưu SHA-256 của token; xử lý race bằng UPDATE có điều kiện.
+
+## Câu hỏi nối tiếp
+
+- **Refresh token có nên là JWT?** Không cần; chuỗi opaque ngẫu nhiên tốt hơn vì đằng nào cũng tra DB.
+- **Reuse detection có giới hạn gì?** Chỉ phát hiện khi cả kẻ cắp và user thật đều dùng token.
+- **Hiển thị "các phiên đang đăng nhập"?** Gắn refresh token với client/device để thu hồi từng thiết bị.
+- **Bẫy:** "Có refresh token thì access token để 24 giờ cũng được." Mất ý nghĩa của token ngắn hạn.

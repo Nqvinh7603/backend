@@ -10,9 +10,9 @@ related: [searchable-encrypted-pii-blind-index, webhook-replay-protection-secret
 
 ## Trả lời ngắn
 
-Dùng `AES/GCM/NoPadding` (AEAD: vừa bí mật vừa chống sửa), nonce 12 byte ngẫu nhiên mới cho mỗi lần mã hoá, lưu nonce cạnh ciphertext, và dùng AAD gắn ciphertext với ngữ cảnh (bảng, cột, ID dòng). Khoá không nằm trong code hay `application.yml` mà trong KMS/Vault theo mô hình envelope encryption. Không bao giờ dùng `Cipher.getInstance("AES")` vì mặc định là ECB.
+Dùng **`AES/GCM/NoPadding`** (AEAD: vừa giữ bí mật vừa chống sửa), **nonce 12 byte ngẫu nhiên mới** cho mỗi lần mã hoá, lưu nonce cạnh ciphertext, và dùng **AAD** (dữ liệu xác thực kèm theo) gắn ciphertext với ngữ cảnh (bảng, cột, ID dòng). Khoá **không nằm trong code hay `application.yml`** mà trong KMS/Vault theo mô hình **envelope encryption**. Không bao giờ dùng `Cipher.getInstance("AES")` vì mặc định là **ECB**.
 
-## Giải thích sâu
+## 1. Code mã hoá trông thế nào?
 
 ```java
 byte[] nonce = new byte[12]; secureRandom.nextBytes(nonce);
@@ -23,21 +23,37 @@ byte[] ct = c.doFinal(plain.getBytes(UTF_8));
 // lưu: version(1B) | keyId | nonce(12B) | ct+tag  vào cột BYTEA/VARBINARY
 ```
 
-### Các điểm cần chú ý
+## 2. Vì sao chọn GCM và AAD?
 
-- **ECB** mã hoá cùng block ra cùng kết quả → lộ mẫu dữ liệu. CBC thiếu toàn vẹn, dễ bị padding oracle.
-- **AAD** chặn việc copy ciphertext từ dòng của user A sang dòng user B — giải mã sẽ fail vì AAD khác.
-- **Envelope encryption**: KMS giữ master key (KEK), ứng dụng dùng data key (DEK) đã được KEK mã hoá; cache DEK trong bộ nhớ có TTL. Lưu `keyId`/version trong ciphertext để xoay khoá.
-- **Lưu nhị phân** (hoặc Base64) và đủ dài; một cột đã mã hoá không index, không `LIKE`, không sắp xếp được — cần blind index nếu phải tìm.
-- Tích hợp JPA bằng `AttributeConverter`, nhưng đừng để ciphertext lẫn plaintext trong log, toString, cache.
+- **ECB** mã hoá cùng block ra cùng kết quả: lộ mẫu dữ liệu. **CBC** thiếu toàn vẹn, dễ bị padding oracle.
+- **AAD** chặn việc copy ciphertext từ dòng của user A sang dòng user B: giải mã fail vì AAD khác.
 
-### Lặp nonce trong GCM
+## 3. Quản lý khoá thế nào?
 
-Cùng khoá + cùng nonce cho hai thông điệp → XOR hai ciphertext ra XOR hai plaintext, và kẻ tấn công khôi phục được khoá xác thực GHASH, giả mạo được ciphertext. Tránh: nonce ngẫu nhiên 96 bit và giới hạn khoảng 2³² lần mã hoá cho mỗi khoá (rồi xoay), hoặc dùng AES-GCM-SIV chịu được lặp nonce.
+- **Envelope encryption**: KMS giữ master key (KEK); app dùng data key (DEK) đã được KEK mã hoá; cache DEK trong bộ nhớ có TTL.
+- **Lưu `keyId`/version** trong ciphertext để xoay khoá.
+- **Kiểm soát quyền gọi KMS decrypt** và audit mỗi lần giải mã.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Lặp nonce trong GCM nguy hiểm ra sao?
 
-- Nối tiếp: "Sao không dùng TDE của database?" → TDE chỉ chống lộ đĩa/backup; ai có quyền query vẫn đọc plaintext. Mã hoá tầng ứng dụng chống cả DBA và SQL injection.
-- Ý ghi điểm: nhắc data minimization — không lưu được thì không phải mã hoá; xem xét tokenization.
-- Nhắc kiểm soát quyền gọi KMS decrypt và audit log mỗi lần giải mã.
-- **Hiểu lầm thường gặp:** "Mã hoá xong là xong" — rủi ro thật nằm ở quản lý khoá và nơi plaintext rò ra (log, lỗi, cache).
+Cùng khoá + cùng nonce cho hai thông điệp → XOR hai ciphertext ra XOR hai plaintext, và kẻ tấn công **khôi phục được khoá xác thực GHASH**, giả mạo được ciphertext. Tránh: nonce ngẫu nhiên 96 bit và giới hạn khoảng **2³² lần mã hoá mỗi khoá** (rồi xoay), hoặc dùng **AES-GCM-SIV** chịu được lặp nonce.
+
+## 5. Tích hợp với JPA và DB cần lưu ý gì?
+
+- Lưu **nhị phân** (hoặc Base64), cột đủ dài.
+- Cột đã mã hoá **không index, không `LIKE`, không sort** được; cần **blind index** nếu phải tìm.
+- `AttributeConverter` để tích hợp, nhưng đừng để plaintext lọt vào **log, `toString`, cache**.
+
+## Tóm tắt
+
+- `AES/GCM/NoPadding`, nonce 12 byte mới mỗi lần.
+- AAD gắn ciphertext với bảng, cột, ID dòng.
+- Khoá trong KMS/Vault, envelope encryption, có keyId để xoay.
+- Không bao giờ ECB; không lặp nonce.
+
+## Câu hỏi nối tiếp
+
+- **Sao không dùng TDE của database?** TDE chỉ chống lộ đĩa/backup; ai query được vẫn đọc plaintext. Mã hoá tầng ứng dụng chống cả DBA và SQL injection.
+- **Có cách nào tốt hơn mã hoá?** Data minimization: không lưu thì khỏi mã hoá; hoặc tokenization.
+- **Rủi ro thật nằm ở đâu?** Quản lý khoá và nơi plaintext rò ra (log, lỗi, cache).
+- **Bẫy:** "Mã hoá xong là xong." Thuật toán hiếm khi là điểm yếu; khoá và đường rò plaintext mới là.

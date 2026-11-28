@@ -10,13 +10,13 @@ related: [jpa-owning-side-mappedby, jpa-cascade-remove-vs-orphan-removal, jpa-en
 
 ## Trả lời ngắn
 
-`@ManyToMany` chỉ hợp khi bảng trung gian thuần tuý gồm hai khoá ngoại và không bao giờ cần thêm dữ liệu. Ngay khi liên kết có thuộc tính riêng (ngày đăng ký, rating, status) hay cần truy vấn/phân trang riêng, hãy tách thành entity như `Enrollment` với hai `@ManyToOne`. Trong thực tế điều này xảy ra rất sớm, nên nhiều team mặc định dùng entity trung gian.
+**`@ManyToMany`** chỉ hợp khi bảng trung gian **thuần tuý hai khoá ngoại** và không bao giờ cần thêm dữ liệu. Ngay khi liên kết có **thuộc tính riêng** (ngày đăng ký, rating, status) hoặc cần truy vấn, phân trang riêng, hãy tách thành **entity trung gian** như `Enrollment` với hai `@ManyToOne`. Điều này đến rất sớm, nên nhiều team mặc định dùng entity trung gian.
 
-## Giải thích sâu
+## 1. Entity trung gian viết thế nào?
 
 ```java
 @Entity class Enrollment {
-    @EmbeddedId private EnrollmentId id;           // (studentId, courseId)
+    @EmbeddedId private EnrollmentId id;                       // (studentId, courseId)
     @MapsId("studentId") @ManyToOne(fetch = LAZY) private Student student;
     @MapsId("courseId")  @ManyToOne(fetch = LAZY) private Course course;
     private Integer rating;
@@ -25,12 +25,33 @@ related: [jpa-owning-side-mappedby, jpa-cascade-remove-vs-orphan-removal, jpa-en
 }
 ```
 
-Khoá có thể là khoá ghép `@EmbeddedId` (class `@Embeddable` implement `equals/hashCode`) hoặc id surrogate riêng kèm `UNIQUE(student_id, course_id)`. Khoá ghép giúp các bảng con tham chiếu được cả cặp: ví dụ bảng `lesson_progress` có FK `(student_id, course_id)` tới `enrollment` và FK `(course_id, lesson_id)` tới `lesson`, nên DB tự đảm bảo chỉ ghi tiến độ cho khoá đã đăng ký và bài thuộc đúng khoá đó.
+## 2. Khoá ghép hay id riêng?
 
-Nếu vẫn dùng `@ManyToMany`, dùng `Set` thay vì `List`: với `List` (bag), Hibernate xoá một phần tử bằng cách DELETE toàn bộ dòng của cha trong bảng join rồi INSERT lại phần còn lại; fetch hai bag cùng lúc còn ném `MultipleBagFetchException`. `Set` cho phép DELETE đúng một dòng, nhưng đòi hỏi `equals/hashCode` ổn định.
+| Cách | Ưu | Lưu ý |
+|---|---|---|
+| Khoá ghép `@EmbeddedId` | Bảng con tham chiếu được cả cặp | `@Embeddable` phải có `equals/hashCode` |
+| Id surrogate + `UNIQUE(student_id, course_id)` | Đơn giản, FK một cột | Ràng buộc cặp phải kiểm ở chỗ khác |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Ví dụ khoá ghép: bảng `lesson_progress` có FK `(student_id, course_id)` tới `enrollment` và FK `(course_id, lesson_id)` tới `lesson`. **DB tự đảm bảo** chỉ ghi tiến độ cho khoá đã đăng ký, và bài thuộc đúng khoá đó.
 
-- Hỏi tiếp: lưu entity `@EmbeddedId` bằng `save()` có gì lạ? Id đã gán nên Spring Data gọi `merge`, sinh SELECT thừa.
-- Ý Senior: không cascade REMOVE trên `@ManyToMany`; quản lý liên kết qua entity trung gian rõ ràng hơn.
-- **Hiểu lầm thường gặp:** `@ManyToMany` gọn hơn nên tốt hơn. Nó khó mở rộng và sinh SQL kém hiệu quả.
+## 3. Vẫn dùng `@ManyToMany` thì cần lưu ý gì?
+
+Dùng **`Set`**, không `List`:
+
+- **`List` (bag)**: xoá một phần tử thì Hibernate DELETE toàn bộ dòng của cha trong bảng join rồi INSERT lại phần còn lại.
+- **Fetch hai bag cùng lúc** ném `MultipleBagFetchException`.
+- **`Set`** DELETE đúng một dòng, nhưng cần `equals/hashCode` ổn định.
+
+## Tóm tắt
+
+- `@ManyToMany` chỉ cho bảng join thuần hai khoá ngoại.
+- Có thuộc tính riêng: entity trung gian với hai `@ManyToOne`.
+- Khoá ghép cho phép FK theo cặp ở bảng con.
+- Nếu dùng `@ManyToMany`: `Set`, không `List`.
+
+## Câu hỏi nối tiếp
+
+- **`save()` entity có `@EmbeddedId` có gì lạ?** Id đã gán nên Spring Data gọi `merge`, sinh SELECT thừa; dùng `Persistable`.
+- **Cascade REMOVE trên `@ManyToMany`?** Không bao giờ; quản lý liên kết qua entity trung gian rõ ràng hơn.
+- **Đếm số học viên mỗi khoá?** Query trên `Enrollment` với `GROUP BY`, không load collection.
+- **Bẫy:** "`@ManyToMany` gọn hơn nên tốt hơn." Nó khó mở rộng và sinh SQL kém hiệu quả.

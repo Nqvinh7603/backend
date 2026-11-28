@@ -10,11 +10,18 @@ related: [concurrent-seat-booking-no-double-sell, database-deadlock-prevention, 
 
 ## Short answer
 
-Check-then-act is the "check a condition, then act" pattern (`if (!exists) insert`, `if (seats > 0) seats--`) executed as two separate steps. Under concurrency both requests see the condition as true before either acts, producing duplicates or overselling. The fix is letting the database check and act in one atomic operation: a unique constraint plus upsert, or a conditional UPDATE.
+**Check-then-act** is the "check a condition, then act" pattern (`if (!exists) insert`, `if (seats > 0) seats--`) run as **two separate steps**. Under concurrency both requests see the condition as true before either acts: duplicates or overselling. Fix it by letting **the database check and act in one atomic operation**: a unique constraint + upsert, or a conditional UPDATE.
 
-## Deep dive
+## 1. How does the race happen?
 
-A correct get-or-create:
+```text
+Request A: SELECT ... email = x   → not found
+Request B: SELECT ... email = x   → not found
+Request A: INSERT email = x
+Request B: INSERT email = x       → duplicate (without a unique constraint)
+```
+
+## 2. How do you write get-or-create correctly?
 
 ```sql
 -- PostgreSQL
@@ -24,18 +31,33 @@ SELECT id FROM customer WHERE email = ?;
 -- MySQL: INSERT ... ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)
 ```
 
-Or in code: try the INSERT, catch `DataIntegrityViolationException` (unique violation) and SELECT again. The unique constraint is the only truly correct guard; any app-level check is just an optimisation.
+Or in code: try the INSERT, catch `DataIntegrityViolationException`, then SELECT again. **The unique constraint is the only truly correct guard**; app-level checks are just optimizations.
 
-Wrong approaches:
+## 3. Which approaches are wrong?
 
-- `SELECT` then `INSERT` inside `@Transactional`: a transaction doesn't make the two steps atomic under READ COMMITTED/REPEATABLE READ.
-- `SELECT ... FOR UPDATE` on a row that doesn't exist yet: nothing to lock on PostgreSQL; on MySQL you get gap locks and easy deadlocks when both INSERT.
-- `synchronized` or JVM locks: useless with multiple instances.
+- **SELECT then INSERT inside `@Transactional`**: a transaction doesn't make two steps atomic at READ COMMITTED/REPEATABLE READ.
+- **`SELECT ... FOR UPDATE` on a row that doesn't exist**: PostgreSQL has nothing to lock; MySQL takes a gap lock and easily deadlocks when both INSERT.
+- **`synchronized` in the JVM**: useless with several instances.
 
-For counters, fold the check into the write: `UPDATE flight SET available = available - 1 WHERE id = ? AND available > 0`, then check the affected row count.
+## 4. What about counters?
 
-## Tips & follow-ups
+Fold the check into the write, then look at the affected row count:
 
-- Follow-up: constraints that unique can't express (non-overlapping time ranges)? PostgreSQL has exclusion constraints (`EXCLUDE USING gist`); otherwise lock a shared parent row.
-- Senior angle: combine with an idempotency key so client retries don't create a second record.
-- **Common misconception:** wrapping it in a transaction removes the race. Transactions isolate; they don't serialise read-then-write logic.
+```sql
+UPDATE flight SET available = available - 1
+WHERE id = ? AND available > 0;   -- 0 rows = sold out
+```
+
+## Summary
+
+- A split check-then-act races under concurrency.
+- Let the DB do it atomically: unique + upsert, conditional UPDATE.
+- The unique constraint is the last line of defense.
+- Transactions and JVM locks don't fix it.
+
+## Follow-up questions
+
+- **Constraints a unique index can't express, like non-overlapping time ranges?** PostgreSQL has exclusion constraints (`EXCLUDE USING gist`); otherwise lock a shared parent row.
+- **A client retry creates a second record?** Add an idempotency key to the request.
+- **Would SERIALIZABLE fix it?** Yes, but you must retry on aborts; an upsert is simpler and cheaper.
+- **Trap:** "Wrapping it in a transaction removes the race." Transactions isolate; they don't serialize read-then-write logic.

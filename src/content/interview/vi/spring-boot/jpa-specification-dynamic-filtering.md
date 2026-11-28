@@ -10,30 +10,62 @@ related: [spring-data-pagination-pageable, slow-search-pagination-large-table, j
 
 ## Trả lời ngắn
 
-Query method (`findByStatusAndPriceBetween`) được Spring Data phân tích từ tên method lúc khởi động, hợp cho truy vấn cố định ít điều kiện. `@Query` khai báo JPQL/SQL tường minh và thắng nếu method vừa có tên kiểu `findBy...` vừa có `@Query`. `Specification` là các mảnh điều kiện dựng bằng Criteria API, ghép bằng `and`/`or` lúc runtime, nên hợp cho màn hình tìm kiếm nhiều bộ lọc tuỳ chọn mà không phải viết 2^n method.
+**Query method** (`findByStatusAndPriceBetween`) được Spring Data dựng từ tên method, hợp với truy vấn cố định. **`Specification`** là các mảnh điều kiện viết bằng Criteria API, **ghép lúc runtime** bằng `and`/`or`, hợp với màn hình tìm kiếm nhiều bộ lọc tuỳ chọn mà không phải viết 2^n method.
 
-## Giải thích sâu
+## 1. Ba cách khai báo truy vấn khác nhau thế nào?
+
+| Cách | Hợp với | Ghi chú |
+|---|---|---|
+| Query method | Ít điều kiện, cố định | Sai tên thì app lỗi lúc khởi động (fail fast) |
+| `@Query` | JPQL/SQL tường minh | Có cả tên `findBy...` lẫn `@Query` thì `@Query` thắng |
+| `Specification` | Bộ lọc động | Ghép điều kiện lúc runtime |
+
+## 2. Viết Specification thế nào?
 
 ```java
-static Specification<Product> priceIn(List<PriceRange> ranges) {
-    return (root, q, cb) -> ranges.isEmpty() ? null : cb.or(ranges.stream()
-        .map(r -> cb.between(root.get("price"), r.min(), r.max()))
-        .toArray(Predicate[]::new));
-}
 static Specification<Product> brandIn(List<String> brands) {
     return (root, q, cb) -> brands.isEmpty() ? null : root.get("brand").in(brands);
 }
-// repo extends JpaSpecificationExecutor<Product>
-repo.findAll(priceIn(f.prices()).and(brandIn(f.brands())), pageable);
+static Specification<Product> priceIn(List<PriceRange> rs) {
+    return (root, q, cb) -> rs.isEmpty() ? null : cb.or(rs.stream()
+        .map(r -> cb.between(root.get("price"), r.min(), r.max())).toArray(Predicate[]::new));
+}
+repo.findAll(priceIn(f.prices()).and(brandIn(f.brands())), pageable); // repo extends JpaSpecificationExecutor
 ```
 
-Logic lọc đúng: **OR trong cùng một nhóm, AND giữa các nhóm**. Hai khoảng giá và hai hãng nghĩa là `(price BETWEEN 1 AND 5 OR price BETWEEN 10 AND 20) AND brand IN ('A','B')`. Lỗi hay gặp là AND tất cả (không ra kết quả) hoặc OR tất cả (ra quá nhiều), hoặc quên ngoặc khi viết SQL tay. Trả `null` từ một Specification nghĩa là bỏ qua điều kiện đó.
+Trả **`null`** nghĩa là bỏ qua điều kiện đó.
 
-Bẫy join: lọc theo bảng con (`root.join("tags")`) tạo ra mỗi dòng cha lặp lại theo số dòng con khớp, nên trang bị trùng và tổng số sai. Sửa: `query.distinct(true)`, hoặc tốt hơn là dùng subquery `EXISTS` để không nhân dòng. Với `fetch join` kèm phân trang, Hibernate cảnh báo HHH90003004 và phân trang trong bộ nhớ; hãy phân trang id trước rồi nạp chi tiết, hoặc dùng `@EntityGraph`/batch fetch. Cần hiện số dòng của mỗi đơn trên trang admin thì dùng subquery đếm hoặc `GROUP BY` trên projection DTO, không nạp collection.
+## 3. Ghép AND/OR thế nào cho đúng?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+**OR trong cùng một nhóm, AND giữa các nhóm.** Hai khoảng giá và hai hãng:
 
-- Nối tiếp: dùng JPA metamodel (`Product_.price`) để tránh chuỗi tên field sai mà chỉ lộ ra lúc runtime.
-- Ý ghi điểm: query method sai tên làm app fail lúc khởi động, đó là ưu điểm (fail fast).
-- Các lựa chọn khác: Querydsl, jOOQ, hoặc `JpaSpecificationExecutor` với projection trong Spring Data 3.x.
-- **Hiểu lầm thường gặp:** "`distinct` là cách sửa chuẩn cho trùng dòng". Nó che triệu chứng và tốn sort; `EXISTS` thường đúng và nhanh hơn.
+```sql
+(price BETWEEN 1 AND 5 OR price BETWEEN 10 AND 20) AND brand IN ('A','B')
+```
+
+Lỗi hay gặp: AND tất cả (không ra gì), OR tất cả (ra quá nhiều), quên ngoặc khi viết SQL tay.
+
+## 4. Lọc theo bảng con có bẫy gì?
+
+`root.join("tags")` làm mỗi dòng cha lặp lại theo số dòng con khớp: **trang bị trùng, tổng số sai**.
+
+- **Sửa tạm**: `query.distinct(true)`.
+- **Sửa tốt hơn**: subquery **`EXISTS`**, không nhân dòng.
+
+## Tóm tắt
+
+- Query method cho truy vấn cố định; `@Query` cho JPQL tường minh; Specification cho bộ lọc động.
+- Specification trả `null` để bỏ điều kiện.
+- OR trong nhóm, AND giữa nhóm.
+- Lọc theo bảng con: dùng `EXISTS` thay vì join.
+
+## Câu hỏi nối tiếp
+
+- **Tránh gõ sai tên field?** Dùng JPA metamodel (`Product_.price`), sai là lỗi biên dịch.
+- **`fetch join` kèm phân trang?** Hibernate cảnh báo HHH90003004 và phân trang trong bộ nhớ; phân trang id trước rồi nạp chi tiết, hoặc `@EntityGraph`/batch fetch.
+- **Lựa chọn khác?** Querydsl, jOOQ.
+- **Bẫy:** "`distinct` là cách sửa chuẩn cho trùng dòng." Nó che triệu chứng và tốn sort; `EXISTS` thường đúng và nhanh hơn.
+
+::::deep[Đếm dòng con trên trang danh sách]
+Trang admin cần hiện "đơn này có bao nhiêu dòng hàng" thì đừng nạp collection rồi gọi `size()`. Dùng subquery đếm hoặc `GROUP BY` trả về projection DTO: một câu SQL, không N+1, không đưa entity vào persistence context. `JpaSpecificationExecutor` cũng hỗ trợ projection qua `findBy(spec, q -> q.as(Dto.class).page(pageable))`.
+::::

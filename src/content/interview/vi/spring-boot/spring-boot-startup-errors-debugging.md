@@ -10,29 +10,42 @@ related: [jpa-lazyinitializationexception-osiv, spring-boot-property-precedence-
 
 ## Trả lời ngắn
 
-Đọc từ "Caused by" cuối cùng trong stack trace và phần `APPLICATION FAILED TO START` mà Boot in ra, vì đó là nguyên nhân gốc. Các lỗi khởi động phổ biến: port đã bị chiếm, không tìm thấy bean (sai package scan, thiếu annotation, điều kiện auto-config không khớp), xung đột version thư viện (`NoSuchMethodError`), và lỗi SQL do tên bảng trùng từ khoá. Với lỗi chỉ có trên staging, so sánh có hệ thống những gì khác nhau: config, dữ liệu, version, hạ tầng, tải.
+Đọc **"Caused by" sâu nhất** trong stack trace và khối **`APPLICATION FAILED TO START`** Boot in ra: đó là nguyên nhân gốc. Lỗi khởi động hay gặp: port bị chiếm, không tìm thấy bean, xung đột version thư viện, tên bảng trùng từ khoá SQL. Lỗi chỉ có trên staging thì **so sánh có hệ thống** những gì khác: config, dữ liệu, version, hạ tầng, tải.
 
-## Giải thích sâu
+## 1. Lỗi khởi động hay gặp và cách sửa?
 
-| Triệu chứng | Nguyên nhân hay gặp | Cách xử lý |
+| Triệu chứng | Nguyên nhân | Xử lý |
 |---|---|---|
-| `Port 8080 was already in use` | Instance cũ còn chạy, app khác dùng port | `lsof -i :8080` rồi tắt, hoặc `server.port` khác |
-| `required a bean of type X that could not be found` | Class nằm ngoài package của class `main`, thiếu `@Service`, bean bị `@Profile`/`@ConditionalOn...` loại | Sửa package, xem `--debug` condition report |
-| `NoSuchMethodError`/`ClassNotFoundException` lúc chạy | Hai version của một thư viện, bản cũ thắng khi resolve | `mvn dependency:tree -Dverbose` hoặc `gradle dependencyInsight`; để BOM của Boot quản lý version |
-| Lỗi cú pháp SQL khi tạo bảng `order`/`user` | Tên trùng từ khoá SQL | `@Table(name = "orders")` |
+| `Port 8080 was already in use` | Instance cũ còn chạy | `lsof -i :8080` rồi tắt, hoặc đổi `server.port` |
+| `required a bean of type X that could not be found` | Class ngoài package của class `main`, thiếu `@Service`, bị `@Profile`/điều kiện loại | Sửa package, xem condition report (`--debug`) |
+| `NoSuchMethodError`/`ClassNotFoundException` | Hai version một thư viện, bản cũ thắng | `mvn dependency:tree -Dverbose`, `gradle dependencyInsight`; để BOM của Boot quản version |
+| Lỗi SQL khi tạo bảng `order`/`user` | Trùng từ khoá SQL | `@Table(name = "orders")` |
 
-`NoSuchMethodError` dù code biên dịch được nghĩa là classpath lúc chạy khác lúc biên dịch: kiểm tra jar thực tế trong fat jar (`jar tf app.jar | grep lib-name`), kiểm tra dependency bị shading, và kiểm tra base image có đặt jar vào classpath không.
+## 2. Code biên dịch được mà vẫn `NoSuchMethodError`?
 
-Lỗi chỉ có trên staging, tiếp cận theo thứ tự:
+Classpath lúc chạy **khác** lúc biên dịch. Kiểm tra:
 
-1. Thu thập bằng chứng: log có `traceId`, metric, thời điểm, tần suất. Không đoán.
-2. So khác biệt: profile và biến môi trường (`/actuator/env`), version artifact (`/actuator/info`), schema và dữ liệu thật (null, unicode, khối lượng), timezone/locale, mạng (proxy, TLS, DNS), số instance (race condition, cache cục bộ).
-3. Tái hiện gần nhất: chạy cùng image Docker với config staging, Testcontainers với bản sao dữ liệu đã ẩn danh.
-4. Tăng quan sát tạm thời: đổi log level qua `/actuator/loggers` thay vì deploy lại.
+- Jar thật trong fat jar: `jar tf app.jar | grep lib-name`.
+- Dependency bị **shading** (đóng gói lại bên trong thư viện khác).
+- Base image có tự thêm jar vào classpath không.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Lỗi chỉ có trên staging thì làm theo bước nào?
 
-- Nối tiếp: `failure analyzer` của Boot in gợi ý "Action:" ngay dưới lỗi; hãy đọc nó trước.
-- Ý ghi điểm: lỗi chỉ xuất hiện khi chạy nhiều instance thường là state cục bộ hoặc job chạy trùng.
-- Giữ môi trường đồng nhất theo 12-factor: cùng image cho mọi môi trường, chỉ config khác.
-- **Hiểu lầm thường gặp:** "đọc dòng exception đầu tiên là đủ". Dòng đầu thường là lỗi bọc ngoài (`BeanCreationException`); nguyên nhân thật nằm ở "Caused by" sâu nhất.
+1. **Thu thập bằng chứng**: log có `traceId`, metric, thời điểm, tần suất. Không đoán.
+2. **So khác biệt**: profile và biến môi trường (`/actuator/env`), version (`/actuator/info`), dữ liệu thật (null, unicode, khối lượng), timezone/locale, mạng (proxy, TLS, DNS), số instance.
+3. **Tái hiện gần nhất**: cùng image Docker với config staging; Testcontainers với bản sao dữ liệu đã ẩn danh.
+4. **Tăng quan sát tạm**: đổi log level qua `/actuator/loggers` thay vì deploy lại.
+
+## Tóm tắt
+
+- Đọc "Caused by" cuối cùng và khối `APPLICATION FAILED TO START`.
+- Không thấy bean: package scan, annotation, điều kiện.
+- `NoSuchMethodError`: xung đột version, xem dependency tree.
+- Lỗi chỉ ở staging: thu bằng chứng, so khác biệt, tái hiện.
+
+## Câu hỏi nối tiếp
+
+- **Boot có gợi ý cách sửa không?** Có. Failure analyzer in mục "Action:" ngay dưới lỗi; đọc nó trước.
+- **Lỗi chỉ hiện khi chạy nhiều instance?** Thường là state cục bộ (cache trong bộ nhớ) hoặc job chạy trùng.
+- **Phòng ngừa thế nào?** Theo 12-factor: cùng image cho mọi môi trường, chỉ config khác.
+- **Bẫy:** "Đọc dòng exception đầu tiên là đủ." Dòng đầu thường là lỗi bọc ngoài (`BeanCreationException`); nguyên nhân thật nằm ở "Caused by" sâu nhất.

@@ -10,25 +10,27 @@ related: [springbootapplication-and-starters, spring-boot-auto-configuration-how
 
 ## Trả lời ngắn
 
-Spring Boot gộp nhiều nguồn property theo thứ tự ưu tiên; nguồn cao hơn thắng. Thứ tự rút gọn từ cao xuống: tham số command line → biến môi trường/system property → file profile (`application-prod.yml`) → `application.yml` bên ngoài jar → bên trong jar. Vì vậy hãy kiểm tra biến môi trường (ví dụ `SERVER_PORT` trong Kubernetes), profile đang active và file config bên ngoài. Với nhóm cấu hình, dùng `@ConfigurationProperties` vì có kiểu, validate và gom nhóm; `@Value` chỉ hợp cho một giá trị lẻ.
+Spring Boot gộp nhiều **nguồn property** theo thứ tự ưu tiên, **nguồn cao hơn thắng**. Rút gọn từ cao xuống: tham số command line → biến môi trường/system property → file profile (`application-prod.yml`) → `application.yml` ngoài jar → trong jar. Nhóm cấu hình thì dùng **`@ConfigurationProperties`** (có kiểu, validate được); **`@Value`** chỉ hợp cho một giá trị lẻ.
 
-## Giải thích sâu
+## 1. Giá trị bị ghi đè, kiểm tra gì?
 
-Cách điều tra nhanh: gọi `/actuator/env/my.prop` để xem giá trị cuối cùng và nó đến từ property source nào. Các nguyên nhân hay gặp:
+Gọi **`/actuator/env/my.prop`**: thấy giá trị cuối cùng và nó đến từ nguồn nào. Nguyên nhân hay gặp:
 
-- Biến môi trường dạng relaxed binding: `PAYMENT_TIMEOUT` ghi đè `payment.timeout`.
-- Profile active khác dự kiến (`SPRING_PROFILES_ACTIVE`), hoặc file `application-{profile}` ghi đè.
-- Config server/ConfigMap mount thành `config/application.yml` cạnh jar.
-- Test dùng `@TestPropertySource` hoặc `properties = ...` có ưu tiên cao.
+- **Biến môi trường** qua relaxed binding (khớp tên lỏng): `PAYMENT_TIMEOUT` ghi đè `payment.timeout`; trên Kubernetes hay gặp `SERVER_PORT`.
+- **Profile** active khác dự kiến (`SPRING_PROFILES_ACTIVE`), hoặc `application-{profile}` ghi đè.
+- **File ngoài**: ConfigMap mount thành `config/application.yml` cạnh jar.
+- **Test**: `@TestPropertySource` hoặc `properties = ...` có ưu tiên cao.
 
-So sánh hai cách đọc cấu hình:
+## 2. `@Value` hay `@ConfigurationProperties`?
 
-| | `@Value("${x}")` | `@ConfigurationProperties("x")` |
+| Tiêu chí | `@Value("${x}")` | `@ConfigurationProperties("x")` |
 |---|---|---|
-| Kiểu | String/cast đơn giản, có SpEL | Bind vào record/class có kiểu, `Duration`, `DataSize`, list, map |
+| Kiểu | String, ép kiểu đơn giản, có SpEL | Record/class có kiểu, `Duration`, `DataSize`, list, map |
 | Validate | Không | `@Validated` + `@NotNull`, `@Min` |
 | Relaxed binding | Hạn chế | Đầy đủ |
-| Metadata/IDE | Không | Có autocomplete qua configuration processor |
+| Gợi ý trong IDE | Không | Có, qua configuration processor |
+
+## 3. Viết `@ConfigurationProperties` thế nào?
 
 ```java
 @Validated
@@ -36,11 +38,18 @@ So sánh hai cách đọc cấu hình:
 public record PaymentProps(@NotBlank String baseUrl, Duration timeout, int maxRetries) {}
 ```
 
-Đăng ký bằng `@ConfigurationPropertiesScan` hoặc `@EnableConfigurationProperties`. App sẽ fail ngay lúc khởi động nếu thiếu giá trị bắt buộc, thay vì lỗi muộn trên production.
+Đăng ký bằng `@ConfigurationPropertiesScan` hoặc `@EnableConfigurationProperties`. Thiếu giá trị bắt buộc thì **app lỗi ngay lúc khởi động**, thay vì lỗi muộn trên production.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nối tiếp: secret không đặt trong file, mà lấy từ biến môi trường hoặc secret manager (Vault, AWS Secrets Manager).
-- Ý ghi điểm: dùng `spring.config.import` để nạp nguồn ngoài, và fail fast khi config thiếu.
-- `@RefreshScope` (Spring Cloud) cho phép đổi config runtime, nhưng có chi phí và cần cẩn thận.
-- **Hiểu lầm thường gặp:** "file trong jar là nguồn sự thật". Nó có ưu tiên thấp nhất; mọi thứ ở ngoài đều có thể ghi đè.
+- Nhiều nguồn, nguồn ưu tiên cao thắng; file trong jar thấp nhất.
+- Điều tra bằng `/actuator/env/<key>`.
+- Hay bị ghi đè bởi biến môi trường và profile.
+- Nhóm cấu hình: `@ConfigurationProperties` + `@Validated`.
+
+## Câu hỏi nối tiếp
+
+- **Secret để đâu?** Không trong file; lấy từ biến môi trường hoặc secret manager (Vault, AWS Secrets Manager).
+- **Nạp nguồn cấu hình ngoài?** `spring.config.import`, và fail fast khi thiếu.
+- **Đổi config lúc runtime?** `@RefreshScope` của Spring Cloud làm được, nhưng có chi phí và dễ gây trạng thái lẫn lộn.
+- **Bẫy:** "File trong jar là nguồn sự thật." Nó có ưu tiên thấp nhất; mọi nguồn bên ngoài đều ghi đè được.

@@ -10,36 +10,44 @@ related: [idor-object-level-authorization, sql-injection-prevention-java, xss-vs
 
 ## Short answer
 
-The OWASP Top 10 lists the most common categories of web risk; it's not a complete checklist. The current edition is **2025** (replacing 2021): Broken Access Control is still first, then Security Misconfiguration, Software Supply Chain Failures, Cryptographic Failures, Injection, Insecure Design, Authentication Failures, Software or Data Integrity Failures, Security Logging and Alerting Failures, and the new Mishandling of Exceptional Conditions. In Spring Boot each item maps to a concrete habit: ownership checks, parameterized queries, Actuator configuration, dependency scanning.
+The **OWASP Top 10** is a list of the **most common web risk categories**, not a complete checklist. The current edition is **2025** (replacing 2021): **Broken Access Control** stays on top, followed by Security Misconfiguration, Software Supply Chain Failures, Cryptographic Failures, Injection… and a new entry, **Mishandling of Exceptional Conditions**. In Spring Boot each item maps to a concrete habit: ownership checks, parameterized queries, Actuator configuration, dependency scanning.
 
-## Deep dive
+## 1. The ten items and how to apply them?
 
 | 2025 (2021 position) | Applying it in Spring Boot |
 |---|---|
-| A01 Broken Access Control (A01; absorbs SSRF, formerly A10) | Deny by default, `@PreAuthorize`, ownership in the query (IDOR), validate user-supplied URLs |
-| A02 Security Misconfiguration (A05) | Expose only Actuator `health`, `info`; no stack traces in errors; CORS whitelist |
-| A03 Software Supply Chain Failures (extends A06 Vulnerable Components) | Dependabot/Renovate, OWASP Dependency-Check, SBOM, pin CI actions |
+| A01 Broken Access Control (A01; absorbs SSRF, formerly A10) | Deny-by-default, `@PreAuthorize`, owner checks in queries (IDOR), validating user-supplied URLs |
+| A02 Security Misconfiguration (A05) | Actuator exposes only `health`, `info`; no stack traces; CORS whitelist |
+| A03 Software Supply Chain Failures (expands A06) | Dependabot/Renovate, OWASP Dependency-Check, SBOMs, pinned CI actions |
 | A04 Cryptographic Failures (A02) | TLS, Argon2/bcrypt, AES-GCM, secrets in Vault/KMS |
-| A05 Injection (A03) | `PreparedStatement`, JPA parameters, `ORDER BY` whitelist; XSS lives here |
-| A06 Insecure Design (A04) | Threat modeling, rate-limiting sensitive flows (OTP, password reset) |
-| A07 Authentication Failures (A07) | MFA, lockout on repeated failures, session fixation, proper JWT validation |
-| A08 Software or Data Integrity Failures (A08) | Don't deserialize untrusted data; sign artifacts |
-| A09 Security Logging and Alerting Failures (A09) | Log logins/access denials, never log tokens/PII, alert on them |
-| A10 Mishandling of Exceptional Conditions (new) | Fail closed: an exception inside an access check must not let the request through; the global error handler leaks no details |
+| A05 Injection (A03) | `PreparedStatement`, JPA parameters, `ORDER BY` whitelists; XSS lives here |
+| A06 Insecure Design (A04) | Threat modeling, rate limits on sensitive flows (OTP, password reset) |
+| A07 Authentication Failures (A07) | MFA, lockout after failures, session fixation, correct JWT validation |
+| A08 Software or Data Integrity Failures (A08) | No deserialization of untrusted data; signed artifacts |
+| A09 Security Logging and Alerting Failures (A09) | Log logins/denials, never tokens/PII, with alerts |
+| A10 Mishandling of Exceptional Conditions (new) | Fail closed: an exception during an authorization check must not let the request through; error handlers leak no details |
 
-Compared with 2021: Security Misconfiguration rises to #2, Software Supply Chain Failures and Mishandling of Exceptional Conditions are added, and SSRF folds into Broken Access Control. Source: [top10.owasp.org/2025](https://top10.owasp.org/2025).
+Versus 2021: Misconfiguration rose to #2, Supply Chain and Exceptional Conditions are new, SSRF merged into Broken Access Control. Source: [top10.owasp.org/2025](https://top10.owasp.org/2025).
 
-### SSRF
+## 2. How do you prevent SSRF?
 
-A "fetch image from URL" feature or user-supplied webhook URL → the attacker points it at `http://169.254.169.254/` (cloud metadata, leaking IAM credentials) or `http://localhost:8080/actuator`. Defences: whitelist domains/schemes, resolve DNS and block private/loopback/link-local IPs, re-check after every redirect (or disable redirects), defeat DNS rebinding by connecting to the exact IP you checked, run the fetcher in a restricted egress network; on AWS enable IMDSv2.
+An "import image from URL" feature or user-supplied webhook URL → the attacker points it at `http://169.254.169.254/` (cloud metadata, leaking IAM credentials) or `http://localhost:8080/actuator`.
 
-### DDoS on a public API
+- **Whitelist** domains/schemes.
+- **Resolve DNS, then block** private/loopback/link-local IPs; re-check after every redirect (or disable redirects).
+- **Defeat DNS rebinding**: connect to exactly the IP you checked.
+- **Restricted egress** for the fetcher; on AWS enable **IMDSv2**.
 
-Not solved in the application alone: CDN/WAF at layers 3–7, rate limiting per IP/API key at the gateway, timeouts and bulkheads in services, autoscaling with a cost cap.
+## Summary
 
-## Tips & follow-ups
+- The current OWASP Top 10 is the 2025 edition; Broken Access Control is #1.
+- New: Supply Chain Failures, Mishandling of Exceptional Conditions; SSRF folded into A01.
+- Each item ties to a coding habit and a pipeline tool.
+- Tie each item to a pipeline tool: SAST, DAST (ZAP), SCA.
 
-- Follow-up: "Which items do you hit most in real projects?" → A01 (IDOR) and A02 (Actuator, CORS, secrets in the repo).
-- Strong point: tie each item to pipeline tooling — SAST, DAST (ZAP), SCA — instead of just reciting the list.
-- Mention the OWASP API Security Top 10 (BOLA, mass assignment), which fits REST backends more closely; if the app calls an LLM, there's also the OWASP Top 10 for LLM Applications, led by prompt injection.
-- **Common misconception:** "Passing the OWASP Top 10 means we're secure" — it's an awareness baseline, not a verification standard (use ASVS for that).
+## Follow-up questions
+
+- **Which items show up most in real projects?** A01 (IDOR) and A02 (Actuator, CORS, secrets in the repo).
+- **DDoS against a public API?** Not solvable in the app alone: CDN/WAF at layers 3–7, gateway rate limits, timeouts and bulkheads, autoscaling with a cost cap.
+- **A list closer to backends?** The OWASP API Security Top 10 (BOLA, mass assignment); apps calling LLMs also have the OWASP Top 10 for LLM Applications (led by prompt injection).
+- **Trap:** "Passing the OWASP Top 10 means we're secure." It's minimum awareness; for verification use ASVS.

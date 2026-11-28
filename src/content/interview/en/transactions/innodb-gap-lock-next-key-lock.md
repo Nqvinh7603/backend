@@ -10,23 +10,48 @@ related: [innodb-shared-exclusive-intention-locks, database-deadlock-prevention,
 
 ## Short answer
 
-A record lock locks one index record; a gap lock locks the space between two records so nobody can INSERT there; a next-key lock is a record lock plus the gap before it. Under REPEATABLE READ, range current reads (`FOR UPDATE`, `UPDATE`, `DELETE`) put next-key locks on every scanned record, so other transactions can't insert new rows into the range — no phantoms. READ COMMITTED mostly disables gap locking.
+A **record lock** locks one index record; a **gap lock** locks **the empty range** between two records so nobody can INSERT there; a **next-key lock** is a record lock plus the gap before it. Under REPEATABLE READ, range current reads (`FOR UPDATE`, `UPDATE`, `DELETE`) put next-key locks on every scanned record, so no one can insert new rows into the range: **no phantoms**. READ COMMITTED mostly turns gap locks off.
 
-## Deep dive
+## 1. What does one statement lock?
 
-Index `age` holds 10, 20, 30. `SELECT * FROM t WHERE age BETWEEN 15 AND 25 FOR UPDATE` locks:
+An index on `age` holds 10, 20, 30:
 
-- Next-key `(10, 20]` and `(20, 30]` — including record 30, after the range — because InnoDB scans up to the first non-matching record to know where to stop.
-- Result: INSERTs of `age = 12` or `age = 28` both wait.
+```sql
+SELECT * FROM t WHERE age BETWEEN 15 AND 25 FOR UPDATE;
+-- next-key (10, 20] and (20, 30]
+-- INSERT age = 12 → waits;  INSERT age = 28 → waits
+```
 
-Reading `data_locks`: `X,GAP` is a granted gap lock; `X,GAP,INSERT_INTENTION` with `WAITING` is an INSERT waiting to go into that gap. Gap locks don't conflict with each other (two transactions can both hold one), but they block insert intention. The classic deadlock: two transactions `SELECT ... FOR UPDATE` the same non-existent id (both get gap locks), then both INSERT, each waiting for the other's gap lock.
+Record 30 is outside the range yet still locked, because InnoDB must **scan to the first non-matching record** to know where to stop.
 
-Verifying lock scope: open two sessions; in session 1 run the UPDATE in an uncommitted transaction and query `performance_schema.data_locks` for `LOCK_TYPE`, `LOCK_MODE`, `LOCK_DATA`; in session 2 try INSERTs at the range boundaries to see which ones block.
+## 2. How do you read `data_locks`?
 
-An UPDATE on a non-indexed column under REPEATABLE READ scans the whole clustered index and next-key locks every record plus the supremum — effectively locking the table until commit.
+- **`X,GAP`**: a gap lock is held.
+- **`X,GAP,INSERT_INTENTION` + `WAITING`**: an INSERT is waiting to enter that gap.
 
-## Tips & follow-ups
+Gap locks **don't conflict with other gap locks** (two transactions can hold the same one), but they **block insert intentions**.
 
-- Follow-up: investigating an UPDATE that locks widely and deadlocks? `EXPLAIN` to check index use, `SHOW ENGINE INNODB STATUS` for LATEST DETECTED DEADLOCK, add the right index or move to READ COMMITTED.
-- Senior angle: an equality search on a unique index locks only the record, not the gap.
-- **Common misconception:** only matching rows are locked. InnoDB locks what it scans, gaps included.
+## 3. The classic deadlock pattern?
+
+1. Two transactions both `SELECT ... FOR UPDATE` an id that **doesn't exist**: both get the gap lock.
+2. Both INSERT: each waits for the other's gap lock.
+
+Fix: `INSERT ... ON DUPLICATE KEY UPDATE`.
+
+## 4. An UPDATE on an unindexed column?
+
+Under REPEATABLE READ it scans the whole clustered index and next-key-locks **every record** plus the supremum: effectively **locking the whole table** until commit.
+
+## Summary
+
+- Record lock: one record; gap lock: the empty range; next-key: both.
+- RR uses next-key locks to block phantoms.
+- InnoDB locks what it scans, including records outside the condition.
+- Without an index you nearly lock the whole table.
+
+## Follow-up questions
+
+- **An equality search on a unique index takes a gap lock?** No, it locks only that record.
+- **Investigating a wide-locking UPDATE causing deadlocks?** `EXPLAIN` to check index use; `SHOW ENGINE INNODB STATUS` LATEST DETECTED DEADLOCK; add the right index or switch to READ COMMITTED.
+- **Verifying the lock range?** Two sessions: session 1 runs an uncommitted UPDATE and checks `performance_schema.data_locks` (`LOCK_TYPE`, `LOCK_MODE`, `LOCK_DATA`); session 2 tries INSERTs at the range edges.
+- **Trap:** "Locks only cover rows matching the condition." InnoDB locks what it scans, gaps included.

@@ -10,27 +10,43 @@ related: [http-methods-get-post-put-delete, rest-api-pagination-offset-vs-cursor
 
 ## Short answer
 
-URLs are plural nouns describing resources (`/orders/123/items`), actions are expressed by the HTTP method, and nesting stays at 1–2 levels. Public URLs reflect the business model, not internal structure such as service names. Stateless means every request carries everything needed (token, parameters) so the server needs no session held in an instance's memory — an app with a database is still stateless, because state lives in shared storage, not on the server handling the request.
+URLs are **plural nouns** describing resources (`/orders/123/items`), **actions are expressed by HTTP methods**, with nesting kept to 1–2 levels. Public URLs reflect the business model and **don't expose internals** like service names. **Stateless** means each request carries everything (token, parameters) needed to process it, **with no session kept in an instance's memory**; using a database is still stateless, since the state lives in shared storage.
 
-## Deep dive
+## 1. URL conventions?
 
-### URL conventions
-- `GET /users/42/orders?status=PAID` rather than `/getOrdersByUser?id=42`.
-- Actions that don't fit CRUD: model them as a sub-resource or a custom verb — `POST /orders/123/cancellation` or `POST /orders/123:cancel`.
-- Kebab-case, lowercase, no `.json` suffix, stable ids (UUID/ULID avoid leaking counts).
+- `GET /users/42/orders?status=PAID` instead of `/getOrdersByUser?id=42`.
+- **Actions that don't fit CRUD**: model them as sub-resources or sub-verbs: `POST /orders/123/cancellation` or `POST /orders/123:cancel`.
+- Kebab-case, lowercase, no `.json` suffix, stable ids (UUID/ULID avoid revealing volumes).
 
-### Keep service names out of public URLs
-`/order-service/api/orders` couples clients to how you split microservices. Split or merge services and the URL must change. The gateway should route by resource (`/orders/**` → order-service), leaving the inside free to refactor.
+## 2. Why keep service names out of URLs?
 
-### Adding many items at once
-`POST /carts/7/items:batch` or `POST /carts/7/items` accepting an array. The key decision: **all-or-nothing** (one transaction, `422` for the whole batch on error) or **partial success** (`207`/`200` with a per-item result). Cap the batch size (e.g. 100) and support an idempotency key.
+`/order-service/api/orders` ties clients to **how you split microservices**. Split or merge services and the URLs must change. The gateway routes by resource (`/orders/**` → order-service), leaving the inside free to restructure.
 
-### Stateless and scaling
-No sticky sessions, so the LB can send any request to any instance, making horizontal scaling and rolling deploys easy. Tokens (JWT) or sessions stored in Redis both keep the app stateless. What breaks it is a session or cart living in one instance's heap.
+## 3. How do you design an endpoint that adds many items?
 
-## Tips & follow-ups
+`POST /carts/7/items:batch`, or `POST /carts/7/items` accepting an array. The key decision:
 
-- Follow-up: must REST be HATEOAS? That's the top level of the Richardson Maturity Model; most real APIs stop at level 2 (resources + methods + status codes).
-- Senior point: consistency across teams — an API style guide plus OpenAPI linting (Spectral) beats debating each endpoint.
-- Deep nesting `/a/1/b/2/c/3` is awkward; if `c` has a global id, expose `/c/3` directly.
-- **Common misconception:** stateless means the app stores nothing. It only forbids session state held in a specific instance's memory.
+| Style | Behavior | Response |
+|---|---|---|
+| All-or-nothing | One transaction, any failure aborts all | `422` for the whole batch |
+| Partial success | Each item independent | `207`/`200` with per-item results |
+
+Cap the batch size (e.g. 100) and support an idempotency key.
+
+## 4. How does statelessness help scaling?
+
+Without sticky sessions, the LB can send a request to **any instance**: horizontal scaling and rolling deploys are easy. JWTs or sessions in Redis both keep the app stateless. What breaks it is **a session/cart held in one instance's heap**.
+
+## Summary
+
+- Plural nouns; actions are HTTP methods.
+- Nest 1–2 levels; no service names.
+- Batches: choose all-or-nothing or partial success explicitly.
+- Stateless: no session state in an instance's memory.
+
+## Follow-up questions
+
+- **Does REST require HATEOAS?** That's the top level of the Richardson Maturity Model; most real APIs stop at level 2 (resources + methods + status codes).
+- **Keeping teams consistent?** An API style guide and OpenAPI linting (Spectral) beat arguing endpoint by endpoint.
+- **Deep nesting `/a/1/b/2/c/3`?** Awkward; if `c` has a global id, access `/c/3` directly.
+- **Trap:** "Stateless means the app stores nothing." It only forbids session state in one particular instance's memory.

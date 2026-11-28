@@ -10,9 +10,19 @@ related: [testcontainers-vs-h2-integration-tests, slow-spring-boot-test-suite, m
 
 ## Trả lời ngắn
 
-`@SpringBootTest` dựng toàn bộ application context — đầy đủ nhưng chậm. Slice test chỉ nạp một lát: `@WebMvcTest` nạp controller, filter, `@ControllerAdvice`, Jackson, security và `MockMvc`, không nạp service/repository; `@DataJpaTest` nạp JPA, repository, `DataSource` và bọc mỗi test trong transaction rollback. `@Mock` tạo mock thuần Mockito không liên quan Spring; `@MockitoBean` (Spring Boot 3.4+, thay `@MockBean`) **thay một bean** trong context bằng mock.
+**`@SpringBootTest`** dựng **toàn bộ** application context: đầy đủ nhưng chậm. **Slice test** chỉ nạp một lát: **`@WebMvcTest`** nạp controller, filter, `@ControllerAdvice`, Jackson, security và `MockMvc`, không nạp service/repository; **`@DataJpaTest`** nạp JPA, repository, `DataSource` và **bọc mỗi test trong transaction rollback**. **`@Mock`** là mock thuần Mockito; **`@MockitoBean`** **thay một bean** trong context bằng mock.
 
-## Giải thích sâu
+## 1. Ba annotation nạp những gì?
+
+| Annotation | Nạp | Không nạp | Tốc độ |
+|---|---|---|---|
+| `@SpringBootTest` | Mọi thứ | | Chậm |
+| `@WebMvcTest` | Controller, filter, advice, Jackson, security, `MockMvc` | Service, repository | Nhanh |
+| `@DataJpaTest` | JPA, repository, `DataSource` | Web, service | Nhanh |
+
+`@MockitoBean` có từ Spring Boot 3.4 và thay cho `@MockBean` (đã bị gỡ ở Boot 4).
+
+## 2. Một `@WebMvcTest` trông thế nào?
 
 ```java
 @WebMvcTest(OrderController.class)
@@ -29,17 +39,32 @@ class OrderControllerTest {
 }
 ```
 
-### Vì sao flush() và clear() trong @DataJpaTest
+## 3. Vì sao cần `flush()` và `clear()` trong `@DataJpaTest`?
 
-Trong cùng một transaction, `save` chỉ đưa entity vào persistence context; `findById` sau đó trả lại **chính object trong bộ nhớ**, không chạy SQL. Test pass dù mapping cột sai, constraint thiếu, hay query lỗi. `entityManager.flush()` ép ghi SQL xuống DB (kích hoạt constraint), `clear()` xoá cache cấp 1 để lần đọc sau thật sự `SELECT` và dựng lại entity — mới phát hiện được lỗi mapping và lazy loading.
+Trong cùng transaction, `save` chỉ đưa entity vào persistence context; `findById` sau đó trả **chính object trong bộ nhớ**, không chạy SQL. Test pass dù mapping sai, thiếu constraint.
 
-### Test phân quyền với JWT
+```java
+repo.save(order);
+em.flush();      // ép ghi SQL, kích hoạt constraint
+em.clear();      // xoá cache cấp 1
+repo.findById(id);   // SELECT thật, lộ lỗi mapping và lazy loading
+```
 
-- Ở `@WebMvcTest`: dùng `spring-security-test` với `jwt()` hoặc `@WithMockUser` để giả lập principal, kiểm ma trận: không token → 401, sai scope/role → 403, đúng → 200, và truy cập tài nguyên của user khác → 403/404.
-- Ở integration test: phát token thật (Keycloak qua Testcontainers, hoặc khoá ký riêng cho test) để kiểm cả việc verify chữ ký, `exp`, `aud`.
+## 4. Test phân quyền với JWT thế nào?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Ở `@WebMvcTest`**: `spring-security-test` với `jwt()` hoặc `@WithMockUser`. Kiểm ma trận: không token → 401, sai scope/role → 403, đúng → 200, tài nguyên của user khác → 403/404.
+- **Ở integration test**: phát token thật (Keycloak qua Testcontainers, hoặc khoá ký riêng cho test) để kiểm cả chữ ký, `exp`, `aud`.
 
-- Nêu rằng mỗi tổ hợp `@MockitoBean` khác nhau tạo một context khác, làm chậm cả bộ test.
-- Hỏi tiếp: test controller với `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `RestTestClient` (Spring Boot 4 không còn tạo sẵn bean `TestRestTemplate`, và 4.2 đánh dấu nó deprecated) khi cần kiểm cả server thật và filter chain đầy đủ.
-- **Hiểu lầm thường gặp:** `@WebMvcTest` nạp service thật. Nó không nạp; thiếu `@MockitoBean` cho phụ thuộc thì context không khởi động được.
+## Tóm tắt
+
+- `@SpringBootTest` đầy đủ, chậm; slice nạp một lát, nhanh.
+- `@WebMvcTest` không nạp service: phải `@MockitoBean`.
+- `@DataJpaTest` rollback mỗi test; nhớ `flush()` + `clear()`.
+- `@Mock` thuần Mockito; `@MockitoBean` thay bean trong context.
+
+## Câu hỏi nối tiếp
+
+- **`@MockitoBean` có làm chậm bộ test?** Có: mỗi tổ hợp khác nhau tạo một context khác.
+- **Cần server thật và filter chain đầy đủ?** `@SpringBootTest(webEnvironment = RANDOM_PORT)` với `RestTestClient`; Boot 4 không còn tạo sẵn bean `TestRestTemplate`, và 4.2 đánh dấu nó deprecated.
+- **`@DataJpaTest` dùng DB nào?** Mặc định DB nhúng; muốn DB thật thì `@AutoConfigureTestDatabase(replace = NONE)` kèm Testcontainers.
+- **Bẫy:** "`@WebMvcTest` nạp service thật." Không; thiếu `@MockitoBean` cho phụ thuộc thì context không khởi động được.

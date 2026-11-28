@@ -10,29 +10,49 @@ related: [rest-dto-vs-jpa-entity, put-vs-patch-rest-api, rest-error-response-for
 
 ## Short answer
 
-Use Bean Validation (`@NotBlank`, `@Size`, `@Email`…) on DTOs with `@Valid` in the controller to reject malformed input early and return `400` with a list of field errors. That is only shape checking, though; data-dependent rules (email not taken, referenced ids exist) belong in the service, and uniqueness must ultimately be enforced by a database `UNIQUE` constraint because check-then-insert races.
+Use **Bean Validation** (`@NotBlank`, `@Size`, `@Email`…) on the DTO with **`@Valid`** in the controller to reject malformed data early and return a `400` listing the bad fields. But that's only **syntax checking**. Data-dependent rules (email not taken, referenced id exists) belong in the **service**, and uniqueness is ultimately guaranteed by a **database `UNIQUE` constraint**.
 
-## Deep dive
+## 1. How do you validate a DTO?
 
-### Create vs update: groups or two DTOs?
-Validation groups (`@NotNull(groups = Create.class)`) keep one class but are hard to read and easy to get wrong. Two DTOs (`CreateUserRequest`, `UpdateUserRequest`) are clearer, each has its own constraints, and they evolve independently — that's the default worth recommending.
+```java
+public record CreateUserRequest(
+    @NotBlank @Email String email,
+    @NotBlank @Size(min = 8, max = 72) String password) {}
 
-### existsByEmail still needs UNIQUE
+@PostMapping("/users")
+ResponseEntity<UserDto> create(@Valid @RequestBody CreateUserRequest req) { ... }  // invalid → 400
+```
+
+Collect errors in a `@RestControllerAdvice` handling `MethodArgumentNotValidException`, returning Problem Details with an `errors[{field, message}]` array.
+
+## 2. Create and update: groups or two DTOs?
+
+**Validation groups** (`@NotNull(groups = Create.class)`) fit in one class but are hard to read and easy to get wrong. **Two DTOs** (`CreateUserRequest`, `UpdateUserRequest`) are clearer, with their own constraints, evolving independently: the sensible default.
+
+## 3. With `existsByEmail`, why still `UNIQUE`?
+
 ```java
 if (repo.existsByEmail(req.email())) throw new EmailTakenException();
-repo.save(user); // two concurrent requests both pass the check above
+repo.save(user);   // two concurrent requests both pass the line above
 ```
-Two concurrent requests both see "not found" and both insert. The `UNIQUE` index is the real guard; catch `DataIntegrityViolationException` and map it to `409 Conflict`. The pre-check is still useful for a friendly message in the common case.
 
-### Referenced ids that don't exist
-`findAllById(permissionIds)` silently ignores bad ids, and the client gets `200` despite missing data. Accept ids as a `Set`, compare the result size to the input, and return `404`/`422` naming the missing ids.
+Two requests both see "not taken" and both insert. **The `UNIQUE` index is the real guard**; catch `DataIntegrityViolationException` and map it to **`409 Conflict`**. The pre-check still helps return a friendly message in the normal case.
 
-### Passwords and BCrypt
-BCrypt only uses the first 72 bytes. `@Size(max=72)` counts characters, not UTF-8 bytes — use a byte-counting constraint or Argon2. Always set an upper bound to prevent DoS via huge inputs.
+## 4. Any other traps?
 
-## Tips & follow-ups
+- **Missing referenced ids**: `findAllById(ids)` silently drops bad ids. Take a `Set`, compare result size with input, and return `404`/`422` naming the missing ids.
+- **Passwords and BCrypt**: BCrypt only uses the first **72 bytes**. `@Size(max=72)` counts characters, not UTF-8 bytes; you need a byte-counting constraint or Argon2. Always set an upper bound to avoid DoS with huge strings.
 
-- Centralise errors with a `@RestControllerAdvice` handling `MethodArgumentNotValidException`, returning Problem Details with an `errors[{field, message}]` array.
-- Validating path/query params: put `@Validated` on the controller so `@Min` on a `@RequestParam` takes effect.
-- Senior point: separate three layers — shape (DTO), business rules (service/domain), integrity (DB constraints) — and say which is the source of truth.
-- **Common misconception:** frontend validation is enough. Any client can call the API directly; the server must validate itself.
+## Summary
+
+- `@Valid` + Bean Validation rejects malformed input with a 400.
+- Business rules are checked in the service.
+- Uniqueness comes from the DB's `UNIQUE`, mapped to 409.
+- Create/update: two separate DTOs.
+
+## Follow-up questions
+
+- **Validating path/query params?** Put `@Validated` on the controller so `@Min` on `@RequestParam` takes effect.
+- **What are the three layers of checks?** Shape (DTO), business (service/domain), integrity (DB constraints); the DB is the source of truth.
+- **What do method-parameter validation failures throw?** `HandlerMethodValidationException` (Spring 6.1+).
+- **Trap:** "Frontend validation is enough." Any client can call the API directly; the server must validate itself.

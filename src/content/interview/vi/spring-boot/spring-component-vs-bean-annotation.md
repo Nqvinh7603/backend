@@ -10,32 +10,51 @@ related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib,
 
 ## Trả lời ngắn
 
-`@Service`, `@Repository`, `@Controller` đều là `@Component` được đánh dấu thêm vai trò; component scan sẽ tự tạo bean từ class đó. Riêng `@Repository` còn bật việc dịch exception của persistence sang `DataAccessException`. `@Bean` đặt trên method trong class cấu hình, dùng khi bạn không sửa được class (thư viện bên thứ ba) hoặc cần logic khởi tạo tuỳ biến. `@Configuration` khác `@Component` ở chỗ nó được CGLIB proxy để các lời gọi giữa method `@Bean` trả về đúng singleton.
+**`@Service`, `@Repository`, `@Controller`** đều là `@Component` gắn thêm vai trò; component scan tự tạo bean từ class đó. **`@Bean`** đặt trên method, dùng khi không sửa được class (thư viện ngoài) hoặc cần logic khởi tạo riêng. **`@Configuration`** khác `@Component` ở chỗ được **CGLIB proxy**, nên gọi chéo giữa các method `@Bean` vẫn trả đúng singleton.
 
-## Giải thích sâu
+## 1. Khi nào dùng annotation trên class, khi nào `@Bean`?
 
-| | Đặt ở đâu | Dùng khi |
+| Cách | Đặt ở đâu | Dùng khi |
 |---|---|---|
 | `@Component`/`@Service`/`@Repository` | Trên class | Class của bạn, khởi tạo đơn giản |
 | `@Bean` | Trên method | Class bên ngoài (`ObjectMapper`, `RestClient`), cần tham số cấu hình, chọn implementation theo điều kiện |
 
-Điểm tinh tế là `@Configuration` (mặc định `proxyBeanMethods = true`):
+## 2. `@Repository` có gì hơn?
+
+Nó bật việc **dịch exception** của tầng persistence sang `DataAccessException` của Spring (qua `PersistenceExceptionTranslationPostProcessor`). Repository của Spring Data JPA đã có sẵn việc này.
+
+## 3. Vì sao `@Configuration` khác `@Component`?
 
 ```java
 @Configuration
 class AppConfig {
     @Bean DataSource dataSource() { return new HikariDataSource(); }
-    @Bean JdbcTemplate jdbc() { return new JdbcTemplate(dataSource()); }
+    @Bean JdbcTemplate jdbc() { return new JdbcTemplate(dataSource()); }  // trả bean singleton có sẵn
 }
 ```
 
-Vì class bị CGLIB subclass, lời gọi `dataSource()` bên trong `jdbc()` bị chặn và trả về bean singleton đã có. Nếu đổi thành `@Component` (chế độ "lite"), `dataSource()` chỉ là lời gọi Java thường và tạo thêm một pool thứ hai, ngoài sự quản lý của container.
+Class bị CGLIB tạo subclass, nên lời gọi `dataSource()` bị chặn và trả bean đã có. Đổi sang `@Component` (chế độ **lite**) thì `dataSource()` là lời gọi Java thường: **tạo thêm pool thứ hai**, ngoài sự quản lý của container.
 
-Spring Boot auto-configuration dùng `@Configuration(proxyBeanMethods = false)` để khởi động nhanh hơn và hợp với native image; khi đó nên inject dependency qua tham số method `@Bean` thay vì gọi method khác.
+## 4. Lite mode viết thế nào cho đúng?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Inject qua **tham số method**:
 
-- Nối tiếp: vì sao class `@Configuration` không được `final` (CGLIB cần subclass).
-- Ý ghi điểm: trong lite mode, viết `@Bean JdbcTemplate jdbc(DataSource ds)` để vẫn đúng singleton.
-- `@Repository` kích hoạt `PersistenceExceptionTranslationPostProcessor`; với Spring Data JPA thì interface repository đã có sẵn.
-- **Hiểu lầm thường gặp:** "@Service có thêm tính năng transaction". Không, `@Service` chỉ là nhãn ngữ nghĩa; transaction đến từ `@Transactional`.
+```java
+@Bean JdbcTemplate jdbc(DataSource ds) { return new JdbcTemplate(ds); }   // đúng singleton
+```
+
+Auto-config của Spring Boot dùng `@Configuration(proxyBeanMethods = false)` theo cách này: khởi động nhanh hơn, hợp với native image.
+
+## Tóm tắt
+
+- `@Service`/`@Repository`/`@Controller` là `@Component` có vai trò.
+- `@Repository` dịch exception sang `DataAccessException`.
+- `@Bean` cho class bên ngoài hoặc khởi tạo tuỳ biến.
+- `@Configuration` được proxy để giữ singleton khi gọi chéo method.
+
+## Câu hỏi nối tiếp
+
+- **Class `@Configuration` để `final` được không?** Không, CGLIB cần tạo subclass (trừ khi `proxyBeanMethods = false`).
+- **`proxyBeanMethods = false` dùng khi nào?** Khi các method `@Bean` không gọi chéo nhau; inject qua tham số.
+- **Có cần `@Repository` trên interface Spring Data?** Không, Spring Data tự đăng ký và đã có dịch exception.
+- **Bẫy:** "`@Service` có thêm tính năng transaction." Không. `@Service` chỉ là nhãn ngữ nghĩa; transaction đến từ `@Transactional`.

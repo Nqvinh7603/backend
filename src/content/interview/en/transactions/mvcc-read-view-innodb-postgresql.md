@@ -10,25 +10,47 @@ related: [isolation-levels-read-anomalies, long-transaction-harm-idle-in-transac
 
 ## Short answer
 
-MVCC keeps several versions of a row so readers don't block writers and vice versa: each transaction reads from a consistent snapshot. InnoDB updates rows in place and keeps old versions in the undo log; PostgreSQL writes a new tuple per UPDATE, leaving the old one in the table until VACUUM. Under REPEATABLE READ, InnoDB creates the read view at the first consistent SELECT and reuses it for the whole transaction; under READ COMMITTED, each SELECT gets a fresh read view.
+**MVCC** (multi-version concurrency control) keeps several versions of a row so **readers don't block writers** and vice versa: each transaction reads from a consistent snapshot. **InnoDB** updates rows in place and keeps old versions in the **undo log**; **PostgreSQL** writes a **new tuple** for every UPDATE, and the old one stays in the table until VACUUM. Under REPEATABLE READ, InnoDB creates the **read view at the first SELECT** and keeps it for the whole transaction; under READ COMMITTED, **each SELECT** gets a fresh read view.
 
-## Deep dive
+## 1. How does InnoDB rebuild old versions?
 
-An InnoDB read view records the active transaction ids; each row carries `DB_TRX_ID` and a `DB_ROLL_PTR` pointer into undo. If a version isn't visible, InnoDB walks the undo chain to rebuild an older one.
+- A **read view** records the transaction ids active when it was created.
+- Each row has **`DB_TRX_ID`** (last writer) and **`DB_ROLL_PTR`** (a pointer into undo).
+- A version that isn't "visible yet" is rebuilt by following the undo chain.
 
-Why two reads of the same row in MySQL REPEATABLE READ can differ: a plain SELECT is a snapshot read, while `SELECT ... FOR UPDATE`, `UPDATE` and `DELETE` are current reads that see the latest committed version and lock it. After a transaction updates a row itself, it also sees its own version. Mixing snapshot and current reads in one transaction shows you two "worlds".
+## 2. Why can one transaction read two different values for one row?
 
-| | InnoDB | PostgreSQL |
+```sql
+-- MySQL, REPEATABLE READ
+SELECT balance FROM account WHERE id = 1;             -- 500 (snapshot)
+SELECT balance FROM account WHERE id = 1 FOR UPDATE;  -- 300 (current read, latest version)
+```
+
+A plain SELECT reads the **snapshot**; `FOR UPDATE`, `UPDATE` and `DELETE` are **current reads**: they read the latest committed version and lock it. Mix the two and you see two "worlds".
+
+## 3. How do InnoDB and PostgreSQL differ?
+
+| Criterion | InnoDB | PostgreSQL |
 |---|---|---|
-| Old versions live in | Undo log | The table heap |
+| Old versions live in | The undo log | The table heap itself |
 | Cleanup | Purge thread | VACUUM / autovacuum |
-| Operational risk | Growing history list length, undo bloat | Table/index bloat, transaction ID wraparound |
-| UPDATE | In place | New tuple, all indexes updated (except HOT updates) |
+| Operational risk | Growing history list, undo bloat | Table/index bloat, transaction ID wraparound |
+| UPDATE | In place | New tuple, every index updated (except HOT updates) |
 
-PostgreSQL uses 32-bit transaction ids; VACUUM must "freeze" old tuples. If freezing falls behind (autovacuum blocked by long transactions), the database approaches wraparound and eventually refuses writes to protect data.
+## 4. What is wraparound?
 
-## Tips & follow-ups
+PostgreSQL uses **32-bit transaction ids**; VACUUM must "freeze" old tuples. If freezing falls behind (autovacuum blocked by long transactions), the DB approaches wraparound and **stops accepting writes** to protect data.
 
-- Follow-up: why are long transactions dangerous under MVCC? They pin an old snapshot; purge/VACUUM can't clean anything newer.
-- Senior angle: update-heavy PG tables need a lower `fillfactor` for HOT updates and per-table autovacuum tuning.
-- **Common misconception:** MVCC means no locks. Writes still lock rows; MVCC only lets reads avoid waiting.
+## Summary
+
+- MVCC: multiple versions, reads don't block writes.
+- InnoDB: undo log; PostgreSQL: new tuples in the table.
+- RR: one read view per transaction; RC: one per statement.
+- Snapshot reads differ from current reads.
+
+## Follow-up questions
+
+- **Why are long transactions dangerous for MVCC?** They pin an old snapshot: purge/VACUUM can't clean anything newer.
+- **Update-heavy tables on PostgreSQL?** A lower `fillfactor` to enable HOT updates (updates that don't touch indexes), per-table autovacuum tuning.
+- **When does PostgreSQL RR take its snapshot?** At the transaction's first statement, not at `BEGIN`.
+- **Trap:** "MVCC means no locks." Writes still lock rows; MVCC only keeps reads from waiting.

@@ -10,37 +10,49 @@ related: [authentication-vs-authorization-401-403, idor-object-level-authorizati
 
 ## Short answer
 
-RBAC assigns permissions to roles and roles to users — easy to administer when access follows job function. Code should check permissions (`orders:refund`), not roles (`ADMIN`): adding a role or changing what a role can do is then just data, not a code change and redeploy. RBAC's limit is that it can't express contextual rules like "only edit orders of my own branch" — that needs ABAC or ownership checks.
+**RBAC** (role-based access control) assigns permissions to roles and roles to users: easy to administer when access follows job titles. Code should **check permissions** (`orders:refund`), **not roles** (`ADMIN`): adding a role or changing a role's permissions is then just data, not a code change and redeploy. RBAC **can't express contextual conditions** like "only edit orders of my own branch": that needs **ABAC** or ownership checks.
 
-## Deep dive
+## 1. The data model and the check?
 
-### The model
-
-`users ⟷ user_roles ⟷ roles ⟷ role_permissions ⟷ permissions`. At login, collect the permissions of all roles into `GrantedAuthority` objects.
+`users ⟷ user_roles ⟷ roles ⟷ role_permissions ⟷ permissions`. At login, collect the permissions of every role into `GrantedAuthority`s.
 
 ```java
 @PreAuthorize("hasAuthority('orders:refund')")
 public void refund(Long orderId) { ... }
 ```
 
-### `hasRole` vs `hasAuthority`
+## 2. How does `hasRole` differ from `hasAuthority`?
 
-`hasRole('ADMIN')` adds a prefix and actually checks the authority `ROLE_ADMIN`. `hasAuthority('ADMIN')` checks the exact string `ADMIN`. Classic bug: store the role as `ADMIN`, then use `hasRole` → always 403.
+- **`hasRole('ADMIN')`** adds a prefix and actually checks the `ROLE_ADMIN` authority.
+- **`hasAuthority('ADMIN')`** checks exactly `ADMIN`.
 
-### RBAC limits and ABAC
+The classic bug: store the role as `ADMIN`, then use `hasRole` → **always 403**.
 
-- **Role explosion**: `MANAGER_HCM`, `MANAGER_HN_READONLY`... when you squeeze context into roles.
-- **ABAC** decides on attributes of the user (department), the resource (owner, status) and the environment (time, IP). In Spring: `@PreAuthorize("@orderPolicy.canEdit(authentication, #id)")` or a custom `AuthorizationManager`. At scale, use a policy engine (OPA, Cedar) or ReBAC (OpenFGA, Google Zanzibar style).
+## 3. What if RBAC isn't enough?
 
-### Permissions in the JWT or looked up per request?
+- **Role explosion**: `MANAGER_HCM`, `MANAGER_HN_READONLY`… when you cram context into roles.
+- **ABAC** decides by attributes of the user (department), the resource (owner, status) and the environment (time, IP). In Spring: `@PreAuthorize("@orderPolicy.canEdit(authentication, #id)")` or a custom `AuthorizationManager`.
+- **At scale**: a policy engine (OPA, Cedar) or ReBAC (OpenFGA, Google Zanzibar style).
 
-- In the JWT: no I/O, but revocation lags until expiry and tokens grow.
-- Looked up per request: changes apply immediately, but you need a cache (Caffeine/Redis, 1–5 minute TTL, evict on change).
-- In practice: the JWT carries coarse scopes/roles; fine-grained permissions come from a cache in the service that owns the data. Avoid checking (method, path) permissions in the DB on every request without caching — the DB becomes a bottleneck and path patterns drift from real routes.
+## 4. Permissions in the JWT, or looked up per request?
 
-## Tips & follow-ups
+| Approach | Pros | Cons |
+|---|---|---|
+| In the JWT | No I/O | Slow revocation until expiry, bloated tokens |
+| Per-user lookup per request | Instant updates | Needs caching (Caffeine/Redis, 1–5 min TTL, evict on change) |
 
-- Follow-up: "When permissions change, are logged-in users affected immediately?" → depends on where permissions live; explain the revocation-delay trade-off.
-- Strong point: separate function-level (permission) from object-level (ownership) — RBAC doesn't replace ownership checks.
-- Mention deny-by-default: `anyRequest().authenticated()` or `denyAll()` at the end of the config.
-- **Common misconception:** "`if (user.isAdmin())` scattered through the code is authorization" — hard to audit, hard to change, easy to miss.
+In practice: the JWT carries coarse scopes/roles; **fine-grained permissions come from a cache** in the service owning the data. Avoid an uncached DB lookup per (method, path) on every request.
+
+## Summary
+
+- RBAC: permissions to roles, roles to users.
+- Code checks permissions, not roles.
+- `hasRole` adds `ROLE_`.
+- Contextual conditions: ABAC or ownership checks.
+
+## Follow-up questions
+
+- **Do permission changes affect logged-in users immediately?** It depends where permissions live; state the revocation-delay trade-off.
+- **Can RBAC replace ownership checks?** No; keep function-level (permissions) separate from object-level (ownership).
+- **What should the default be?** Deny-by-default: `anyRequest().authenticated()` or `denyAll()` at the end of the configuration.
+- **Trap:** "`if (user.isAdmin())` sprinkled through the code is authorization." Hard to audit, hard to change, easy to miss.

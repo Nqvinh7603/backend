@@ -10,36 +10,52 @@ related: [spring-component-vs-bean-annotation, spring-constructor-injection-circ
 
 ## Short answer
 
-Spring resolves by type first; with several candidates and no hint, startup fails with `NoUniqueBeanDefinitionException`. You have four options: mark the default bean `@Primary`, use `@Qualifier("name")` at the injection point, name the parameter after the bean (fallback), or inject a `List<T>`/`Map<String, T>` when you genuinely need all implementations, as in the Strategy pattern.
+Spring resolves beans **by type** first; with several candidates and no hint, startup fails with **`NoUniqueBeanDefinitionException`**. Four options: **`@Primary`** for the default bean, **`@Qualifier("name")`** at the injection point, a parameter name matching the bean name (last-resort fallback), or injecting **`List<T>`/`Map<String, T>`** when you really need every implementation.
 
-## Deep dive
+## 1. In what order does Spring pick a bean?
 
-The order Spring uses to pick among same-type beans: matching `@Qualifier` → the `@Primary` bean → the highest `@Priority` → bean name equal to the parameter/field name. If none of these decides, it throws.
+1. A matching `@Qualifier`.
+2. The `@Primary` bean.
+3. The bean with the highest `@Priority`.
+4. A bean name equal to the parameter/field name.
+
+If it still can't choose, it throws.
+
+## 2. When `@Primary`, when `@Qualifier`?
+
+| Approach | Use when |
+|---|---|
+| `@Primary` | There is a clear default implementation (e.g. the main `DataSource`) |
+| `@Qualifier` | The caller actively chooses what it needs |
+| `List`/`Map` | You need all of them, chosen at runtime (Strategy) |
+
+When both are present, **`@Qualifier` wins** at the injection point. You can define your own annotation meta-annotated with `@Qualifier` to avoid scattered strings.
+
+## 3. What does the Strategy pattern with a List look like?
 
 ```java
-interface PaymentGateway { String code(); Result pay(Order o); }
-
-@Service class VnpayGateway implements PaymentGateway { public String code() { return "VNPAY"; } /*...*/ }
-@Service class MomoGateway implements PaymentGateway { public String code() { return "MOMO"; } /*...*/ }
-
 @Service
 class PaymentService {
     private final Map<String, PaymentGateway> byCode;
-    PaymentService(List<PaymentGateway> gateways) {
-        this.byCode = gateways.stream()
-            .collect(Collectors.toMap(PaymentGateway::code, g -> g));
+    PaymentService(List<PaymentGateway> gateways) {             // VnpayGateway, MomoGateway...
+        this.byCode = gateways.stream().collect(Collectors.toMap(PaymentGateway::code, g -> g));
     }
-    Result pay(Order o) { return byCode.get(o.method()).pay(o); }
+    Result pay(Order o) { return byCode.get(o.method()).pay(o); }  // no switch needed
 }
 ```
 
-This replaces a long `switch`: adding a new gateway means adding one bean, which follows Open/Closed. If order matters (chain of responsibility), put `@Order` on the beans and the `List` is sorted accordingly.
+A new gateway is just a new bean, following the **Open/Closed** principle. If you need ordering (chain of responsibility), put `@Order` on the beans; the `List` is sorted by it.
 
-Use `@Primary` when there is a clear default (e.g. the main `DataSource`), and `@Qualifier` when the caller chooses explicitly. You can define your own annotation meta-annotated with `@Qualifier` to avoid scattering string names.
+## Summary
 
-## Tips & follow-ups
+- Several beans of one type with no hint: `NoUniqueBeanDefinitionException`.
+- `@Primary` for the default, `@Qualifier` when the caller chooses.
+- `@Qualifier` beats `@Primary`.
+- Need them all: inject a `List`/`Map`, optionally ordered with `@Order`.
 
-- Follow-up: when both `@Primary` and `@Qualifier` apply, `@Qualifier` wins at that injection point.
-- Scoring point: `ObjectProvider<T>` for optional or lazy dependencies, avoiding failures when the bean is absent.
-- In tests, `@MockitoBean` (Spring Boot 3.4+) replaces a bean by type; with multiple candidates you need a qualifier too.
-- **Common misconception:** "just name the field differently". Name matching is the last fallback and breaks when someone renames; prefer an explicit qualifier.
+## Follow-up questions
+
+- **Optional or lazy dependencies?** `ObjectProvider<T>`: no failure when the bean is missing.
+- **Replacing a bean in tests?** `@MockitoBean` (which replaced `@MockBean`, removed in Boot 4) replaces by type; with several candidates you need a qualifier too.
+- **Where do `Map<String, T>` keys come from?** The bean names.
+- **Trap:** "A different field name is enough." That's only the last fallback and breaks when someone renames it; use an explicit qualifier.

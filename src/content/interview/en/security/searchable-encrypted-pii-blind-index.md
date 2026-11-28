@@ -10,11 +10,9 @@ related: [aes-gcm-encrypt-pii-column, webhook-replay-protection-secret-rotation]
 
 ## Short answer
 
-Encrypt at the application layer with AES-GCM and envelope encryption, and add a blind-index column: an HMAC-SHA256 under a separate index key over the normalized value, indexed for equality lookups. Ciphertext can't be searched because every encryption uses a different nonce; the blind index is deterministic but irreversible without the key. It supports equality only — no prefix or range search.
+Encrypt at the application layer with **AES-GCM** and envelope encryption, and add a **blind index** column: an **HMAC-SHA256 with a separate index key** over the normalized value, indexed, for **equality lookups**. Ciphertext can't be searched because each encryption uses a different nonce; a blind index is **deterministic** yet **irreversible without the key**. It only supports equality, not prefixes or ranges.
 
-## Deep dive
-
-### Schema
+## 1. What does the schema look like?
 
 ```sql
 ALTER TABLE customer
@@ -23,23 +21,35 @@ ALTER TABLE customer
 CREATE INDEX idx_customer_phone_bidx ON customer (phone_bidx);
 ```
 
-- **Normalize** before computing: E.164 (`+84901234567`), strip spaces — `0901 234 567` and `+84 901234567` must produce the same index.
-- **Keep the index key separate from the encryption key**, also in the KMS. Don't use plain SHA-256: the phone-number space is only about 10⁹, brute-forced in seconds.
-- The ciphertext's AAD includes the customer ID and column name.
-- Query: compute `bidx` from the input → `WHERE phone_bidx = ?` → decrypt matching rows to confirm (truncation can collide).
+## 2. What must be done right?
 
-### Leakage to state openly
+- **Normalize** before computing: E.164 (`+84901234567`), no spaces; `0901 234 567` and `+84 901234567` must yield the same index.
+- **A separate index key** from the encryption key, also in the KMS.
+- **Never plain SHA-256**: the phone-number space is only about **10⁹**, brute-forced in seconds.
+- **AAD** for the ciphertext includes the customer id and column name.
+- **Querying**: compute `bidx` from the input → `WHERE phone_bidx = ?` → decrypt matching rows to confirm (truncation can collide).
 
-A blind index reveals that two rows share a value and the frequency distribution. Truncating the index (e.g. 32–64 bits) creates deliberate collisions to reduce leakage, at the cost of filtering after decryption. If you need search by the last 4 digits, create a separate blind index for that part and accept the larger leak.
+## 3. What does a blind index leak?
 
-### Operations
+- That **two rows share a value**, and the **frequency distribution**.
+- **Truncation** (e.g. 32–64 bits) creates deliberate collisions to reduce leakage, at the cost of filtering after decryption.
+- Searching by the last 4 digits: add a separate blind index for that part and accept more leakage.
 
-- Rotating the KEK: just re-encrypt DEKs. Rotating the index key: recompute the whole `bidx` column (you can run two columns side by side during migration).
-- Extras: DB disk/backup encryption, masking on display (`090****567`), auditing every decryption, restricting who can call KMS decrypt.
+## 4. How is it operated?
 
-## Tips & follow-ups
+- **Rotating the KEK**: just re-encrypt the DEKs. **Rotating the index key**: recompute the whole `bidx` column (run two columns in parallel during the switch).
+- **Complements**: disk/backup encryption, masked display (`090****567`), auditing every decryption, restricting KMS decrypt permissions.
 
-- Follow-up: "Why not deterministic encryption (AES-SIV)?" → possible, but it leaks equality just the same and one ciphertext serves both reading and searching; a blind index separates the two and makes key rotation more flexible.
-- Strong point: always state the threat model — whom you defend against (backup leaks, DBAs, SQL injection) and what leakage you accept.
-- Mention alternatives: tokenization via a separate vault service, or storing only a keyed hash if you never need to read the value back.
-- **Common misconception:** "Hashing phone numbers with SHA-256 anonymizes them" — the value space is tiny and reversible in seconds.
+## Summary
+
+- AES-GCM for the value, a keyed HMAC for the blind index.
+- Normalize values before indexing.
+- Equality search only; it leaks equality and frequency.
+- Never plain SHA-256 on small value spaces.
+
+## Follow-up questions
+
+- **Why not deterministic encryption (AES-SIV)?** Possible, but it leaks equality just the same and one ciphertext serves both reading and searching; a blind index separates the two and rotates more flexibly.
+- **What's the threat model?** Always state whom you defend against (leaked backups, DBAs, SQL injection) and what leakage you accept.
+- **Alternatives?** Tokenization through a separate vault service, or storing only a hash if you never need to read it back.
+- **Trap:** "Hashing phone numbers with SHA-256 anonymizes them." The value space is tiny; reversal takes seconds.

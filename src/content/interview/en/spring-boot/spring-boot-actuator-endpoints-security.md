@@ -10,28 +10,35 @@ related: [kubernetes-liveness-readiness-spring-boot, micrometer-metrics-cardinal
 
 ## Short answer
 
-Actuator adds operational endpoints to the app: `health` (status, used by probes), `info`, `metrics` and `prometheus` (measurements via Micrometer), `loggers` (change log levels at runtime), `env`, `configprops`, `beans`, `conditions`, `threaddump`, `heapdump`. By default only `health` is exposed over HTTP. In production, expose only what you need, move it to a separate management port not reachable from the internet, and require authentication for every sensitive endpoint.
+**Actuator** adds operational endpoints: `health`, `info`, `metrics`/`prometheus`, `loggers`, `env`, `heapdump`… Over HTTP only **`health`** is exposed by default. In production: **expose only what you need**, put it on a **separate management port** not reachable from the internet, and **require authentication** for sensitive endpoints.
 
-## Deep dive
+## 1. Which endpoints are commonly used?
 
-Why care: `heapdump` can contain passwords, tokens and customer data held in memory; `env` reveals configuration; `loggers` lets anyone change log levels (turning on DEBUG can fill disks or log sensitive data). Several real data leaks came from publicly exposed Actuators.
+- **`health`**: app status, used by probes.
+- **`info`**: version, git commit (via `git.properties`), to confirm what is running.
+- **`metrics`, `prometheus`**: measurements via Micrometer.
+- **`loggers`**: change log levels at runtime.
+- **`env`, `configprops`, `beans`, `conditions`**: inspect configuration and beans.
+- **`threaddump`, `heapdump`**: JVM diagnostics.
+
+## 2. Why be careful?
+
+- **`heapdump`** may contain passwords, tokens and customer data held in memory.
+- **`env`** reveals configuration.
+- **`loggers`** lets someone turn on DEBUG: full disks, sensitive data in logs.
+
+There have been many data leaks caused by nothing more than a public Actuator.
+
+## 3. What does a safe configuration look like?
 
 ```yaml
 management:
-  server:
-    port: 8081                     # separate port, internal network/cluster only
-  endpoints:
-    web:
-      exposure:
-        include: health,info,prometheus
-  endpoint:
-    health:
-      show-details: when-authorized
-      probes:
-        enabled: true
+  server.port: 8081                    # separate port, open only inside the cluster
+  endpoints.web.exposure.include: health,info,prometheus
+  endpoint.health:
+    show-details: when-authorized      # outsiders see only UP/DOWN
+    probes.enabled: true
 ```
-
-Combine with Spring Security:
 
 ```java
 http.securityMatcher(EndpointRequest.toAnyEndpoint())
@@ -40,11 +47,18 @@ http.securityMatcher(EndpointRequest.toAnyEndpoint())
         .anyRequest().hasRole("OPS"));
 ```
 
-On Kubernetes, Prometheus scrapes the management port inside the cluster; the ingress routes only the application port. `show-details: when-authorized` means outsiders see only `UP/DOWN`, not DB names or hosts.
+On Kubernetes, Prometheus scrapes the management port inside the cluster; the ingress routes only the application port.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: what is `info` for? Showing the version and git commit (via `git.properties`) to confirm what is deployed.
-- Scoring point: use `/actuator/loggers` to temporarily enable DEBUG for one package during an incident, then switch it back.
-- Don't let `/actuator/health` run expensive checks on every probe; use dedicated groups.
-- **Common misconception:** "behind a VPN it's safe enough". You still need limited exposure and authentication, since many internal people and systems can reach it.
+- Actuator: operational endpoints; only `health` over HTTP by default.
+- `heapdump`, `env` and `loggers` are sensitive.
+- Minimal exposure, separate port, authentication.
+- `show-details: when-authorized` so DB names and hosts don't leak.
+
+## Follow-up questions
+
+- **Using `loggers` during an incident?** Turn on DEBUG for one package temporarily, then turn it back off.
+- **Should health check everything?** No. Probes call it constantly, so avoid expensive checks; use dedicated groups.
+- **Switching individual endpoints on or off?** Since Boot 3.4, use `management.endpoint.<id>.access` (`none`, `read-only`, `unrestricted`) instead of `enabled`.
+- **Trap:** "Behind a VPN is safe enough." You still need limited exposure and authentication, since many internal people and systems can reach it.

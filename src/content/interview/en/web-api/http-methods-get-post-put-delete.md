@@ -10,30 +10,46 @@ related: [safe-vs-idempotent-http-methods, put-vs-patch-rest-api, http-status-co
 
 ## Short answer
 
-GET reads, POST creates or triggers processing, PUT replaces a whole resource, PATCH changes part of it, DELETE removes it. Pick the method by semantics because caches, proxies, retries and browsers all rely on it: search uses GET with query params so it can be cached and bookmarked; anything with side effects, like creating an export job, must be POST.
+**GET** reads, **POST** creates or triggers processing, **PUT** replaces entirely, **PATCH** modifies partially, **DELETE** removes. Choose the method **by semantics**, because caches, proxies, retries and browsers all rely on it: search uses GET with query params so it can be cached and bookmarked; anything with side effects, like creating an export job, must be POST.
 
-## Deep dive
+## 1. What properties does each method have?
 
 | Method | Meaning | Safe | Idempotent | Body |
 |---|---|---|---|---|
 | GET | Read | Yes | Yes | Avoid |
 | POST | Create / action | No | No | Yes |
-| PUT | Full replace | No | Yes | Yes |
+| PUT | Replace entirely | No | Yes | Yes |
 | PATCH | Partial update | No | Not required | Yes |
 | DELETE | Remove | No | Yes | Rare |
 
-### Search: GET or POST?
-`GET /hotels?city=hanoi&checkIn=2026-12-01&page=0` is cacheable at the CDN/browser, shareable as a link, safe to retry, and readable in logs. Switch to `POST /hotels/search` only when filters are very complex or exceed URL length limits (often ~8 KB at proxies) — and accept losing caching.
+**Safe** = doesn't change server state; **idempotent** = calling it many times has the same effect as once.
 
-### Can GET have a body?
-RFC 9110 says a GET body has no defined semantics; many proxies, CDNs and client libraries drop or reject it. Never design an API that depends on a GET body.
+## 2. Search: GET or POST?
 
-### Why not GET to create a job?
-GET is assumed safe: crawlers, browser prefetch, link previews and proxy auto-retries may call it again. `GET /reports/export` would create a duplicate job every time someone opens the link. Use `POST /exports` returning `202 Accepted`.
+```http
+GET /hotels?city=hanoi&checkIn=2026-12-01&page=0
+```
 
-## Tips & follow-ups
+GET can be cached by CDNs/browsers, shared as a link, retried safely and logged clearly. Only move to `POST /hotels/search` when filters are too complex or exceed URL length limits (often **~8 KB** at proxies), accepting the loss of caching.
 
-- Mention HEAD and OPTIONS: HEAD fetches headers only (existence, size), OPTIONS is used for CORS preflight.
-- Follow-up: sensitive data in a GET query? Avoid it — queries end up in access logs, browser history and the `Referer` header.
-- Senior point: the IETF `QUERY` method is being standardised as "GET with a body", but support is still limited.
-- **Common misconception:** POST is more secure than GET because it "hides" parameters. Both need HTTPS; the difference is semantics, not security.
+## 3. Can GET have a body?
+
+RFC 9110 says a GET body has **no defined semantics**; many proxies, CDNs and client libraries drop or reject it. Don't design APIs that depend on it.
+
+## 4. Why not create jobs with GET?
+
+GET is treated as safe: **crawlers, browser prefetch, link previews and proxy auto-retries** may all call it again. `GET /reports/export` would create a duplicate job every time someone opens the link. Use `POST /exports` returning `202 Accepted`.
+
+## Summary
+
+- GET reads, POST creates/acts, PUT replaces, PATCH partially updates, DELETE removes.
+- GET, PUT, DELETE are idempotent; POST isn't.
+- Search: GET + query params.
+- Side effects: never GET.
+
+## Follow-up questions
+
+- **What are HEAD and OPTIONS for?** HEAD fetches headers (existence, size); OPTIONS is used for CORS preflight.
+- **Sensitive data in GET query strings?** Avoid it: queries show up in access logs, history and the `Referer` header.
+- **Is there a standard "GET with a body"?** Yes: the `QUERY` method (RFC 10008, June 2026), safe and idempotent but with a body. It's new, so check that your proxies, CDN and framework support it before relying on it.
+- **Trap:** "POST is safer than GET because it hides parameters." Both need HTTPS; the difference is semantics, not security.

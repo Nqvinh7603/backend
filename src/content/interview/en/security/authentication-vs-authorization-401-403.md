@@ -10,32 +10,39 @@ related: [rbac-abac-permission-checks, spring-security-filter-chain-jwt-filter, 
 
 ## Short answer
 
-Authentication (AuthN) answers "who are you" — checking a password, token or certificate. Authorization (AuthZ) answers "what are you allowed to do" — checking permissions on a specific resource. AuthN always comes before AuthZ. Missing or invalid identity returns 401 Unauthorized; a known identity without enough rights returns 403 Forbidden.
+**Authentication** (AuthN) answers **"who are you"**: checking passwords, tokens, certificates. **Authorization** (AuthZ) answers **"what may you do"** on a specific resource. AuthN always comes before AuthZ. Missing or invalid identity returns **401 Unauthorized**; a known identity without enough permission returns **403 Forbidden**.
 
-## Deep dive
+## 1. How do the two concepts differ?
 
-### In Spring Security
-
-- `AuthenticationEntryPoint` runs when the request is unauthenticated (no token, expired token, bad signature) → 401, with `WWW-Authenticate: Bearer error="invalid_token"` on a resource server.
-- `AccessDeniedHandler` runs when the user is authenticated but the `AuthorizationManager` denies access (`hasAuthority`, `@PreAuthorize`) → 403.
-- Both are triggered by `ExceptionTranslationFilter`, inside the filter chain, before the request ever reaches a controller.
-
-| | Authentication | Authorization |
+| Criterion | Authentication | Authorization |
 |---|---|---|
-| Question | Who is calling? | What may they do? |
-| Input | Credential (password, JWT, mTLS) | Identity + permissions + resource |
-| Failure | 401 | 403 |
-| Example | Login, verifying a JWT | `hasAuthority('orders:write')`, ownership check |
+| Question | Who is calling? | What are they allowed to do? |
+| Input | Credentials (password, JWT, mTLS) | Identity + permissions + resource |
+| Error | 401 | 403 |
+| Example | Login, JWT verification | `hasAuthority('orders:write')`, owner checks |
 
-"401 Unauthorized" is just bad naming in HTTP: it really means "unauthenticated".
+"401 Unauthorized" is a historical misnomer in HTTP: it really means **"unauthenticated"**.
 
-### 404 instead of 403?
+## 2. Where does Spring Security handle them?
 
-For someone else's resource (`/orders/124`), many systems return 404 so they don't reveal that the resource exists. That's a deliberate choice and should be consistent across the API.
+- **`AuthenticationEntryPoint`**: an unauthenticated request (no token, expired, bad signature) → 401, with `WWW-Authenticate: Bearer error="invalid_token"` on a resource server.
+- **`AccessDeniedHandler`**: authenticated, but the `AuthorizationManager` denies (`hasAuthority`, `@PreAuthorize`) → 403.
+- Both are driven by **`ExceptionTranslationFilter`** in the filter chain, before the controller.
 
-## Tips & follow-ups
+## 3. Should you return 404 instead of 403?
 
-- Common follow-up: "Expired token — 401 or 403?" → 401; the client should refresh and retry. With 403, refreshing won't help.
-- Senior point: AuthZ has two layers — function-level (may you call this endpoint) and object-level (may you touch this record); missing the second is IDOR.
-- Mention that AuthN can be delegated to an IdP (OIDC) while AuthZ usually stays in the service that owns the data.
-- **Common misconception:** returning 403 for every security error; the client then can't tell "log in again" from "you are truly forbidden".
+For someone else's resource (`/orders/124`), many systems return **404** so as **not to reveal that it exists**. It's a deliberate choice that must be consistent across the API.
+
+## Summary
+
+- AuthN: who you are; AuthZ: what you may do.
+- 401: not authenticated; 403: not permitted.
+- Spring: `AuthenticationEntryPoint` → 401, `AccessDeniedHandler` → 403.
+- Other users' resources: consider 404.
+
+## Follow-up questions
+
+- **Expired token: 401 or 403?** 401; the client refreshes and retries. With 403, refreshing won't help.
+- **How many layers does AuthZ have?** Two: function-level (may you call this endpoint) and object-level (may you touch this record); missing the second is IDOR.
+- **Where do AuthN and AuthZ live?** AuthN can be delegated to an IdP (OIDC); AuthZ usually stays in the service that owns the data.
+- **Trap:** "Return 403 for every security error." Clients can't tell when to re-login versus when they're truly forbidden.

@@ -10,28 +10,41 @@ related: [http-methods-get-post-put-delete, put-vs-patch-rest-api, idempotency-k
 
 ## Trả lời ngắn
 
-Safe nghĩa là request không thay đổi trạng thái server theo ý client (GET, HEAD, OPTIONS). Idempotent nghĩa là gửi một lần hay N lần thì trạng thái cuối cùng như nhau (mọi method safe, cộng PUT và DELETE). PUT và DELETE là ví dụ idempotent nhưng không safe; POST thì không có cả hai.
+**Safe** nghĩa là request **không thay đổi trạng thái server** theo ý client (GET, HEAD, OPTIONS). **Idempotent** nghĩa là gửi một lần hay N lần thì **trạng thái cuối như nhau** (mọi method safe, cộng PUT và DELETE). **PUT và DELETE** là ví dụ idempotent nhưng không safe; POST thì không có cả hai.
 
-## Giải thích sâu
+## 1. Vì sao hai tính chất này quan trọng?
 
-### Vì sao quan trọng
-Mạng không tin được: client timeout không biết server đã xử lý hay chưa. Với method idempotent, client, proxy, service mesh có thể retry tự động mà không gây hậu quả. Với POST, retry có thể tạo đơn hàng trùng — cần idempotency key.
+Mạng không tin được: client timeout **không biết server đã xử lý hay chưa**. Method idempotent thì client, proxy, service mesh **retry tự động** được mà không gây hậu quả. POST retry có thể tạo đơn trùng: cần idempotency key.
 
-### Ví dụ
-- `PUT /users/42/email {"email":"a@x.com"}` gửi 3 lần → email vẫn là `a@x.com`. Idempotent, không safe.
-- `DELETE /carts/7` gửi 2 lần → giỏ vẫn bị xoá. Response lần hai có thể là `404`; idempotent nói về trạng thái, không về response.
-- `POST /orders` gửi 2 lần → 2 đơn. Không idempotent.
-- `PATCH /accounts/1 {"op":"increment","balance":100}` → không idempotent; `PATCH` dạng "đặt field = giá trị" thì idempotent.
+## 2. Ví dụ cụ thể?
 
-### Safe không có nghĩa là không có side effect nào
-GET vẫn được ghi log, tăng metric, cập nhật cache. "Safe" là client không yêu cầu và không chịu trách nhiệm về thay đổi trạng thái. Vì vậy GET tăng `view_count` chấp nhận được; GET trừ tiền thì không.
+```http
+PUT /users/42/email {"email":"a@x.com"}   ×3 → email vẫn là a@x.com   (idempotent, không safe)
+DELETE /carts/7                            ×2 → giỏ vẫn bị xoá; lần 2 có thể 404
+POST /orders                               ×2 → 2 đơn                 (không idempotent)
+PATCH /accounts/1 {"op":"increment","balance":100} → không idempotent
+```
 
-### Idempotent tự cài
-Method idempotent theo spec nhưng code có thể phá vỡ: PUT mà sinh `id` mới hoặc gửi email mỗi lần gọi thì không còn idempotent. Đây là trách nhiệm của implementation.
+PATCH dạng "đặt field = giá trị" thì idempotent.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Safe có nghĩa là không side effect nào?
 
-- Hỏi tiếp: làm POST idempotent thế nào? Idempotency key + bảng lưu kết quả có UNIQUE constraint.
-- Senior: idempotency phải đúng cả khi chạy đồng thời — hai request PUT giống nhau tới cùng lúc vẫn phải ra một kết quả.
-- Liên hệ retry policy: Spring Retry / Resilience4j chỉ nên bật retry mặc định cho method idempotent.
-- **Hiểu lầm thường gặp:** idempotent nghĩa là response giống hệt nhau. Chỉ trạng thái server phải giống; status code có thể khác.
+Không. GET vẫn được ghi log, tăng metric, cập nhật cache. "Safe" là **client không yêu cầu và không chịu trách nhiệm** về thay đổi trạng thái. GET tăng `view_count` chấp nhận được; GET trừ tiền thì không.
+
+## 4. Idempotent theo spec là đủ?
+
+Không, **implementation có thể phá**: PUT sinh `id` mới hoặc gửi email mỗi lần gọi thì không còn idempotent. Đó là trách nhiệm của code.
+
+## Tóm tắt
+
+- Safe: không đổi trạng thái (GET, HEAD, OPTIONS).
+- Idempotent: N lần như một lần (thêm PUT, DELETE).
+- PUT/DELETE idempotent nhưng không safe; POST không cả hai.
+- Idempotent nói về trạng thái, không về response.
+
+## Câu hỏi nối tiếp
+
+- **Làm POST idempotent thế nào?** Idempotency key + bảng lưu kết quả có UNIQUE constraint.
+- **Hai PUT giống nhau tới cùng lúc?** Vẫn phải ra một kết quả; idempotency phải đúng cả khi đồng thời.
+- **Retry policy bật cho method nào?** Mặc định chỉ method idempotent, dù dùng Resilience4j hay `@Retryable` của Spring Framework 7.
+- **Bẫy:** "Idempotent nghĩa là response giống hệt nhau." Chỉ trạng thái server phải giống; status code có thể khác.

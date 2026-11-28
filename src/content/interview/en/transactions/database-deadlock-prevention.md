@@ -10,32 +10,45 @@ related: [innodb-gap-lock-next-key-lock, optimistic-vs-pessimistic-locking, conc
 
 ## Short answer
 
-A deadlock is two (or more) transactions waiting on each other's locks in a cycle: A holds row 1 and waits for row 2, B holds row 2 and waits for row 1. The database detects it and rolls back one side (MySQL error 1213, PostgreSQL SQLSTATE `40P01`). Prevention is mainly acquiring locks in a consistent order, keeping transactions short and having the right indexes so fewer rows get locked — and always retrying the victim transaction.
+A **deadlock** is when transactions **wait for each other's locks in a cycle**: A holds row 1 and waits for row 2, B holds row 2 and waits for row 1. The database detects it and **rolls one back** (MySQL error 1213, PostgreSQL SQLSTATE `40P01`). Main prevention: **take locks in a consistent order**, keep transactions short, have the right indexes so fewer rows are locked; and always **retry** the transaction picked as the victim.
 
-## Deep dive
+## 1. How does a deadlock typically happen?
 
-Two customers pick seats 5A and 5B, but one sends `[5A, 5B]` and the other `[5B, 5A]`: each locks its first seat and waits for the second. Fix it by sorting before locking:
+Two customers both pick seats 5A and 5B, one sends `[5A, 5B]`, the other `[5B, 5A]`: each locks its first seat and waits for the second. Fix it by **sorting before locking**:
 
 ```sql
 SELECT id FROM seat
 WHERE flight_id = ? AND seat_no IN ('5A','5B')
 ORDER BY id
-FOR UPDATE;
+FOR UPDATE;          -- everyone locks in the same order
 ```
 
-Money transfers are the same: the rule "debit the source first, credit the target second" doesn't prevent deadlocks, because A→B and B→A still lock in opposite orders. Lock by account id (lowest first), regardless of direction.
+## 2. What lock order for money transfers?
 
-Other measures:
+"Debit the source first, credit the target second" does **not** prevent deadlocks: A→B and B→A still lock in opposite orders. Lock by **account id order** (smaller first), regardless of direction.
 
-- Short transactions; no external API calls while holding locks.
-- Proper indexes so UPDATEs don't scan and over-lock; on MySQL consider READ COMMITTED to reduce gap locks.
-- Avoid "SELECT FOR UPDATE a missing id, then INSERT"; use `INSERT ... ON DUPLICATE KEY`/`ON CONFLICT`.
-- Set `lock_timeout`/`innodb_lock_wait_timeout` so lock waits can't drag on forever.
+## 3. Other measures?
 
-Investigation: `SHOW ENGINE INNODB STATUS` (LATEST DETECTED DEADLOCK), enable `innodb_print_all_deadlocks`; PostgreSQL logs details and offers `log_lock_waits`.
+- **Short transactions**, no external API calls while holding locks.
+- **Right indexes** so UPDATEs don't scan and over-lock; on MySQL consider READ COMMITTED for fewer gap locks.
+- **Avoid "SELECT FOR UPDATE a missing id, then INSERT"**: use `ON DUPLICATE KEY`/`ON CONFLICT`.
+- **Bound the wait**: `lock_timeout` (PostgreSQL), `innodb_lock_wait_timeout` (MySQL).
 
-## Tips & follow-ups
+## 4. Where do you investigate?
 
-- Follow-up: are occasional deadlocks normal? Under high load, yes; what matters is retrying and monitoring the rate.
-- Senior angle: retries belong outside the transaction, bounded, with jitter.
-- **Common misconception:** deadlocks are a database bug. They come from the lock ordering in application code.
+- **MySQL**: `SHOW ENGINE INNODB STATUS` (LATEST DETECTED DEADLOCK), turn on `innodb_print_all_deadlocks`.
+- **PostgreSQL**: details go to the log; turn on `log_lock_waits`.
+
+## Summary
+
+- Deadlock: a cycle of lock waits; the DB rolls one back.
+- Lock in a consistent order (sort by id).
+- Short transactions, right indexes.
+- Retry the victim, outside the transaction.
+
+## Follow-up questions
+
+- **Are occasional deadlocks normal?** Under high load, yes; what matters is that they're retryable and their rate is monitored.
+- **Where does the retry go?** Outside the transaction, with a bounded count and jitter.
+- **Deadlock vs lock wait timeout?** A deadlock is detected immediately and one side is aborted; a lock wait timeout is just waiting too long.
+- **Trap:** "Deadlocks are a database bug." They result from the lock order in application code.

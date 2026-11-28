@@ -10,31 +10,44 @@ related: [transactional-propagation-requires-new-nested, lost-update-write-skew-
 
 ## Trả lời ngắn
 
-`@Transactional` hoạt động qua proxy AOP, nên gọi method trong cùng class (`this.save()`) đi thẳng vào object thật, bỏ qua proxy và không có transaction. Mặc định Spring chỉ rollback với `RuntimeException` và `Error`; checked exception vẫn commit, trừ khi khai báo `rollbackFor = Exception.class`. `readOnly`, `timeout`, `isolation` là gợi ý cho transaction manager và driver, có hiệu lực khi transaction được bắt đầu tại method đó.
+`@Transactional` chạy qua **proxy AOP**, nên gọi method trong cùng class (`this.save()`) **bỏ qua proxy** và không có transaction. Mặc định Spring chỉ rollback với **`RuntimeException` và `Error`**; **checked exception vẫn commit**, trừ khi khai báo `rollbackFor = Exception.class`. `readOnly`, `timeout`, `isolation` chỉ có hiệu lực khi **transaction được bắt đầu tại method đó**.
 
-## Giải thích sâu
+## 1. Self-invocation trông thế nào?
 
 ```java
 @Service class OrderService {
     public void placeAll(List<Order> orders) {
-        orders.forEach(this::place);      // self-invocation: KHÔNG có transaction
+        orders.forEach(this::place);      // gọi nội bộ: KHÔNG có transaction
     }
     @Transactional public void place(Order o) { ... }
 }
 ```
 
-Cách sửa: tách method sang bean khác (cách sạch nhất), inject chính bean qua `@Lazy` self-reference, hoặc dùng `TransactionTemplate`. Cũng vì proxy, `@Transactional` trên method `private` hoặc `final` bị bỏ qua (Spring 6 hỗ trợ `protected`/package-private với CGLIB nhưng vẫn không có `private`).
+**Sửa**: tách method sang bean khác (sạch nhất), inject chính bean qua `@Lazy` self-reference, hoặc dùng `TransactionTemplate`. Cũng vì proxy, `@Transactional` trên method **`private`** hay `final` bị bỏ qua (từ Spring 6, CGLIB hỗ trợ `protected`/package-private).
 
-Rollback rules: quy ước đến từ EJB, checked exception được coi là kết quả nghiệp vụ "có thể phục hồi". Nếu nuốt exception bằng `try/catch` bên trong method thì cũng không rollback. Muốn rollback thủ công: `TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()`.
+## 2. Quy tắc rollback ra sao?
 
-Các thuộc tính:
+- **RuntimeException, Error**: rollback.
+- **Checked exception**: commit (quy ước từ EJB: coi là kết quả nghiệp vụ có thể phục hồi).
+- **Nuốt exception** bằng try/catch bên trong: không rollback.
+- **Rollback thủ công**: `TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()`.
 
-- `readOnly = true`: Hibernate tắt dirty checking/flush, driver có thể đặt connection read-only, có thể route sang replica qua `AbstractRoutingDataSource`.
-- `timeout`: số giây tối đa; Spring áp dụng cho câu query qua `Statement.setQueryTimeout` và kiểm tra trước mỗi câu, không ngắt code Java đang chạy.
-- `isolation`: chỉ áp dụng khi transaction mới bắt đầu; `Isolation.DEFAULT` dùng mặc định của DB. Tham gia transaction có sẵn thì setting bị bỏ qua.
+## 3. readOnly, timeout, isolation làm gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **`readOnly = true`**: Hibernate tắt dirty checking/flush, driver có thể đặt connection read-only, có thể route sang replica qua `AbstractRoutingDataSource`.
+- **`timeout`**: số giây tối đa; áp cho câu query qua `Statement.setQueryTimeout` và kiểm trước mỗi câu, **không ngắt code Java** đang chạy.
+- **`isolation`**: chỉ áp khi transaction mới bắt đầu; `DEFAULT` dùng mặc định của DB. Tham gia transaction có sẵn thì bị bỏ qua.
 
-- Hỏi tiếp: `@Transactional` ở controller được không? Được nhưng không nên; đặt ở service để transaction ngắn và rõ ranh giới.
-- Ý Senior: không gọi HTTP/Kafka trong transaction; dùng `@TransactionalEventListener(phase = AFTER_COMMIT)` hoặc outbox.
-- **Hiểu lầm thường gặp:** có exception là rollback. Checked exception mặc định vẫn commit.
+## Tóm tắt
+
+- Gọi `this.method()` bỏ qua proxy: không transaction.
+- Không có transaction trên method `private`.
+- Checked exception mặc định vẫn commit.
+- readOnly/timeout/isolation chỉ hiệu lực ở nơi transaction bắt đầu.
+
+## Câu hỏi nối tiếp
+
+- **`@Transactional` ở controller được không?** Được nhưng không nên; đặt ở service để transaction ngắn, ranh giới rõ.
+- **Gọi HTTP/Kafka sau khi lưu?** Không gọi trong transaction; dùng `@TransactionalEventListener(phase = AFTER_COMMIT)` hoặc outbox.
+- **Timeout có dừng vòng lặp Java đang chạy không?** Không; nó chỉ áp lên câu SQL.
+- **Bẫy:** "Có exception là rollback." Checked exception mặc định vẫn commit.

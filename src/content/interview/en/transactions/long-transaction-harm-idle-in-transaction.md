@@ -10,22 +10,40 @@ related: [mvcc-read-view-innodb-postgresql, long-transaction-incident-timeouts, 
 
 ## Short answer
 
-Long transactions hold locks so others wait, hold connections so the pool drains, and pin an old MVCC snapshot so undo (InnoDB) or dead tuples (PostgreSQL) can't be cleaned. Even a SELECT-only transaction does the third kind of damage. "Idle in transaction" is a session that ran `BEGIN` but isn't executing anything, usually because the app forgot to commit or is doing other work (API calls, file processing) midway. Autocommit is on by default: each statement is its own transaction; turn it off (as Spring does for JDBC) and you must guarantee a commit/rollback.
+Long transactions do three kinds of harm: they **hold locks** so others wait, **hold connections** so the pool drains, and **pin an old MVCC snapshot** so undo (InnoDB) or dead tuples (PostgreSQL) can't be cleaned. A SELECT-only transaction still does the third. **"Idle in transaction"** is a session that ran `BEGIN` but isn't executing anything, usually because the app forgot to commit or is doing other work in between.
 
-## Deep dive
+## 1. What are the three harms exactly?
 
-Three kinds of harm:
+- **Locks**: an UPDATE at the start holds row locks until commit; 5 minutes stuck can block hundreds of requests.
+- **Connections**: HikariCP defaults to 10. If each transaction holds one for 1 second because of an external API call, the pool serves **~10 requests/second**; at 5 ms it serves **~2,000 requests/second**.
+- **MVCC**: InnoDB's history list length grows, undo bloats, SELECTs slow down walking long version chains; PostgreSQL autovacuum can't clean up, tables bloat, wraparound looms.
 
-- Locks: an UPDATE early in the transaction holds its row lock until commit; one transaction hanging for 5 minutes can block hundreds of requests.
-- Connections: HikariCP defaults to 10. If each transaction holds a connection for 1 second because of an external API call, the pool serves ~10 requests/second. A small pool serves many requests because each holds a connection for a few ms (10 connections × 5 ms ≈ 2,000 requests/second).
-- MVCC: InnoDB's history list length grows, undo bloats and SELECTs slow down walking long version chains; PostgreSQL autovacuum can't clean up, tables bloat, wraparound looms.
+## 2. How does autocommit relate?
 
-Investigating a steadily growing history list length: `SHOW ENGINE INNODB STATUS` (TRANSACTIONS section), then `information_schema.innodb_trx` ordered by `trx_started` to find the oldest transaction, joined with `processlist`/`performance_schema` for host, user and last SQL. On PostgreSQL: `pg_stat_activity` with `state = 'idle in transaction'` and an old `xact_start`.
+- **Autocommit on** (the DB default): every statement is its own transaction.
+- **Autocommit off** (JDBC in Spring does this under `@Transactional`): statements stay in one transaction until commit/rollback. Forget to end it and you get **idle in transaction**.
 
-Prevention: transactions wrap only SQL, with external I/O before or after; `idle_in_transaction_session_timeout` (PG), `wait_timeout` (MySQL); alert on transactions older than N seconds; disable OSIV.
+## 3. How do you find the offending transaction?
 
-## Tips & follow-ups
+- **MySQL**: `SHOW ENGINE INNODB STATUS` (TRANSACTIONS section); `information_schema.innodb_trx` sorted by `trx_started`, joined with `processlist`/`performance_schema` for host, user and last SQL.
+- **PostgreSQL**: `pg_stat_activity` with `state = 'idle in transaction'` and an old `xact_start`.
 
-- Follow-up: are replicas affected? Yes: long queries on a PG replica with `hot_standby_feedback` also block VACUUM on the primary.
-- Senior angle: use HikariCP's `maxLifetime` and `leakDetectionThreshold` to catch connections held too long.
-- **Common misconception:** read-only transactions are harmless. They still pin a snapshot and hold a connection.
+## 4. Prevention?
+
+- Transactions **wrap only SQL**; external I/O happens before or after.
+- Timeouts: `idle_in_transaction_session_timeout` (PostgreSQL), `wait_timeout` (MySQL).
+- Alert when a transaction exceeds N seconds; turn off OSIV.
+
+## Summary
+
+- Long transactions: hold locks, hold connections, pin snapshots.
+- Read-only ones still pin snapshots.
+- Idle in transaction: BEGIN, nothing running, never ended.
+- Keep transactions short, set timeouts, alert.
+
+## Follow-up questions
+
+- **Are replicas affected?** Yes: a long query on a PostgreSQL replica with `hot_standby_feedback` also blocks VACUUM on the primary.
+- **Catching connections held too long?** HikariCP `leakDetectionThreshold`, along with watching `maxLifetime`.
+- **External API calls inside `@Transactional`?** Move them out: call first, or write to an outbox and call after commit.
+- **Trap:** "Read-only transactions are harmless." They still pin a snapshot and hold a connection.

@@ -10,39 +10,51 @@ related: [spring-api-error-response-design, servlet-filter-vs-handlerinterceptor
 
 ## Trả lời ngắn
 
-`@RestControllerAdvice` gom việc chuyển exception thành HTTP response về một chỗ: controller chỉ chứa luồng thành công, mọi endpoint trả lỗi cùng format, status code nhất quán và dễ test. Try-catch rải rác dẫn tới format lệch nhau, dễ quên log, dễ trả 200 kèm thông báo lỗi. Khi nhiều handler cùng khớp, Spring chọn handler có kiểu exception gần nhất trong cây kế thừa.
+**`@RestControllerAdvice`** gom việc đổi exception thành HTTP response về **một chỗ**: controller chỉ chứa luồng thành công, mọi endpoint trả lỗi **cùng format**, status nhất quán, dễ test. Try-catch rải rác dẫn tới format lệch, quên log, thậm chí trả 200 kèm thông báo lỗi. Nhiều handler cùng khớp thì Spring chọn **kiểu exception gần nhất** trong cây kế thừa.
 
-## Giải thích sâu
+## 1. Một advice trông thế nào?
 
 ```java
 @RestControllerAdvice
 class GlobalExceptionHandler {
     @ExceptionHandler(OrderNotFoundException.class)
     ProblemDetail notFound(OrderNotFoundException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
-    }
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    ProblemDetail invalid(MethodArgumentNotValidException e) {
-        var pd = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
-        pd.setProperty("errors", e.getFieldErrors().stream()
-            .map(f -> Map.of("field", f.getField(), "message", f.getDefaultMessage())).toList());
-        return pd;
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());   // 404
     }
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpected(Exception e) {
         log.error("Unhandled", e);
-        return ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+        return ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);                // 500, không lộ chi tiết
     }
 }
 ```
 
-Quy tắc chọn handler: `ExceptionHandlerExceptionResolver` tìm trước trong chính controller (`@ExceptionHandler` cục bộ thắng), sau đó tới các advice theo `@Order`; trong mỗi nơi, chọn handler có kiểu khớp gần nhất (`OrderNotFoundException` thắng `RuntimeException`, thắng `Exception`). Nhiều advice thì đặt `@Order` rõ ràng, nếu không thứ tự không được đảm bảo.
+Lỗi validate (`MethodArgumentNotValidException`) thì thêm property `errors` liệt kê `field` và `message`.
 
-Về validation: `@Valid` (Jakarta) kích hoạt validate tham số/nested object; `@Validated` (Spring) hỗ trợ thêm validation group và đặt ở class để bật validate tham số method (`@Min` trên `@RequestParam`, hoặc trong service). Lỗi `@RequestBody` ném `MethodArgumentNotValidException`; lỗi validate tham số method ném `HandlerMethodValidationException` (Spring 6.1+) hoặc `ConstraintViolationException`.
+## 2. Nhiều handler cùng khớp thì ai thắng?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- `@ExceptionHandler` **trong chính controller** thắng advice.
+- Sau đó tới các advice theo **`@Order`**; nhiều advice mà không đặt order thì thứ tự không được đảm bảo.
+- Trong mỗi nơi, kiểu **gần nhất** thắng: `OrderNotFoundException` > `RuntimeException` > `Exception`.
 
-- Nối tiếp: extends `ResponseEntityExceptionHandler` để có sẵn xử lý cho các exception chuẩn của Spring MVC.
-- Bật `spring.mvc.problemdetails.enabled=true` để Boot trả RFC 9457 cho lỗi framework.
-- Ý ghi điểm: lỗi nghiệp vụ dự đoán được log ở mức WARN không có stack trace; chỉ lỗi bất ngờ mới ERROR.
-- **Hiểu lầm thường gặp:** "@Valid tự validate cả object lồng nhau". Field lồng phải được đánh `@Valid` thì mới cascade.
+## 3. `@Valid` khác `@Validated` thế nào?
+
+| Tiêu chí | `@Valid` (Jakarta) | `@Validated` (Spring) |
+|---|---|---|
+| Dùng cho | Tham số, object lồng | Validation group; đặt ở class để validate tham số method |
+| Lỗi `@RequestBody` | `MethodArgumentNotValidException` | |
+| Lỗi tham số method | `HandlerMethodValidationException` (Spring 6.1+) hoặc `ConstraintViolationException` | |
+
+## Tóm tắt
+
+- Một advice, một format lỗi cho mọi endpoint.
+- Controller chỉ giữ luồng thành công.
+- Handler cục bộ thắng; kiểu gần nhất thắng.
+- Handler `Exception` chung: log ERROR, trả 500 không chi tiết.
+
+## Câu hỏi nối tiếp
+
+- **Có sẵn xử lý cho exception chuẩn của Spring MVC?** Kế thừa `ResponseEntityExceptionHandler`.
+- **Lỗi framework trả RFC 9457?** Bật `spring.mvc.problemdetails.enabled=true`.
+- **Log mức nào?** Lỗi nghiệp vụ dự đoán được: WARN, không stack trace; chỉ lỗi bất ngờ mới ERROR.
+- **Bẫy:** "`@Valid` tự validate cả object lồng nhau." Field lồng phải được đánh `@Valid` thì mới cascade.

@@ -10,30 +10,42 @@ related: [what-happens-when-calling-https-url, stale-tcp-connections-after-db-fa
 
 ## Short answer
 
-TIME_WAIT is the state the **side that actively closes** a TCP connection holds for 2×MSL (fixed at 60 seconds on Linux) so late packets don't leak into a new connection with the same 4-tuple. It becomes a problem when a client keeps opening and closing connections to the same destination — ephemeral ports run out, `Cannot assign requested address`. "Connection reset by peer" means the other side sent a RST: usually a request sent on a keep-alive connection the server/LB already closed for idleness, a server crash/restart, or a proxy cutting the connection.
+**TIME_WAIT** is the state the side that **actively closes** a TCP connection must hold for about **2×MSL** (fixed at 60 seconds on Linux), so late packets don't leak into a new connection with the same 4-tuple. It becomes a problem when a client **keeps opening and closing** connections to the same destination: ephemeral ports run out with `Cannot assign requested address`. **"Connection reset by peer"** means the other side sent an **RST**: typically a request sent on a keep-alive connection the server/LB already closed as idle, a server crash/restart, or a proxy cutting the connection.
 
-## Deep dive
+## 1. How does TIME_WAIT exhaust ports?
 
-### TIME_WAIT
-- Each outbound connection uses a source port; the default ephemeral range is ~28k ports (`32768–60999`). 500 new connections/second to one DB/API, each held 60s → 30k → port exhaustion.
-- The right fix is **reusing connections** (connection pools, HTTP keep-alive), not kernel tuning. Secondary: `net.ipv4.tcp_tw_reuse=1` on the client side, widen `ip_local_port_range`.
-- Don't use `tcp_tw_recycle` (removed from Linux because it broke clients behind NAT).
+- Each outbound connection takes **one source port**; the default ephemeral range is about **28k ports** (`32768–60999`).
+- 500 new connections per second to one destination, each held 60s → **30k** → ports exhausted.
 - Check: `ss -tan state time-wait | wc -l`.
 
-### Connection reset by peer
-| Cause | Signal | Fix |
+## 2. How do you fix TIME_WAIT problems?
+
+- **The right fix**: **reuse connections** (connection pools, HTTP keep-alive), not kernel tuning.
+- **Supporting tweaks**: `net.ipv4.tcp_tw_reuse=1` on the client side, a wider `ip_local_port_range`.
+- **Never** use `tcp_tw_recycle`: it was removed from Linux because it broke clients behind NAT.
+
+## 3. What causes "Connection reset by peer"?
+
+| Cause | Symptom | Fix |
 |---|---|---|
-| Keep-alive closed server-side for idleness | Sporadic errors on the first request after a quiet period | Client pool idle timeout shorter than server/LB |
-| Server restart, OOM, deploy | Errors cluster around deploys | Graceful shutdown, retry idempotent requests |
-| LB/firewall drops the connection | Exactly after N idle minutes | Keepalives, `maxLifetime` below that timeout |
-| Full backlog/accept queue | Comes with high load | Add capacity, `somaxconn`, shed load |
-| Server closes early on oversized body | Large uploads | Explicit size limits, return `413` |
+| Keep-alive closed by the server as idle | Sporadic errors on the first request after a quiet spell | Client pool idle timeout shorter than server/LB |
+| Server restart, OOM, deploy | Errors clustered around deploys | Graceful shutdown, retry idempotent requests |
+| LB/firewall drops the connection | Exactly after N idle minutes | Keepalives, `maxLifetime` below the timeout |
+| Full accept queue | Comes with high load | More capacity, `somaxconn`, shed load |
+| Server closes early on oversized bodies | Large uploads | Explicit size limits, return `413` |
 
-Debugging: correlate timestamps with deploys/GC, use `tcpdump` to see who sends the RST, compare idle timeouts along the path (app server keep-alive, LB, NAT).
+**Debug**: line up timestamps with deploys/GC, `tcpdump` to see who sent the RST, compare idle timeouts along the path (app server, LB, NAT).
 
-## Tips & follow-ups
+## Summary
 
-- Distinguish from `Connection refused` (nobody listening, RST right after SYN) and timeouts (packets silently dropped).
-- Senior point: the golden rule — idle timeout client < server < LB, so the client always closes first, in a controlled way.
-- Lots of TIME_WAIT on a server is usually harmless; the problem is clients opening short-lived connections.
-- **Common misconception:** lots of TIME_WAIT is a bug to switch off. It's correct TCP behaviour; what needs fixing is the lack of connection reuse.
+- TIME_WAIT: the active closer holds it 60s; it's correct TCP behavior.
+- Port exhaustion comes from constant open/close; fix it by reusing connections.
+- Reset by peer: the other side sent an RST, most often an idle keep-alive that was closed.
+- Idle timeouts: client < server < LB.
+
+## Follow-up questions
+
+- **How does it differ from `Connection refused`?** Refused means nothing listens on the port, an RST right after SYN; a timeout means packets are silently dropped.
+- **The golden rule for idle timeouts?** Client < server < LB, so the client always closes first, in a controlled way.
+- **Lots of TIME_WAIT on a server?** Usually harmless; the problem is on clients opening short-lived connections.
+- **Trap:** "Lots of TIME_WAIT is a bug to switch off." It's correct TCP behavior; what needs fixing is the lack of connection reuse.

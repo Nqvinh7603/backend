@@ -10,31 +10,46 @@ related: [ioc-vs-dependency-injection-spring, spring-multiple-beans-qualifier-pr
 
 ## Trả lời ngắn
 
-Constructor injection cho phép field `final`, object luôn ở trạng thái hợp lệ ngay khi tạo, dependency hiển thị rõ và test được bằng `new` mà không cần Spring. Với circular dependency qua constructor, Spring không thể tạo bean nào trước nên báo lỗi ngay khi khởi động. Từ Spring Boot 2.6, circular dependency bị cấm mặc định kể cả với field/setter injection; cách đúng là tách thiết kế, không phải bật lại cờ cho phép.
+**Constructor injection** cho field `final`, object **hợp lệ ngay khi tạo**, dependency hiện rõ và test được bằng `new` không cần Spring. Circular dependency (A cần B, B cần A) qua constructor thì Spring **không tạo được bean nào trước**, nên báo lỗi lúc khởi động. Từ Boot 2.6, vòng tròn **bị cấm mặc định** kể cả với field/setter; cách đúng là sửa thiết kế.
 
-## Giải thích sâu
-
-So sánh nhanh:
+## 1. Ba kiểu injection so với nhau thế nào?
 
 | Kiểu | Ưu | Nhược |
 |---|---|---|
-| Constructor | `final`, bất biến, bắt buộc đủ dependency, dễ test | Constructor dài khi class quá nhiều trách nhiệm (đó là tín hiệu tốt) |
-| Setter | Dependency tuỳ chọn | Object có thể ở trạng thái nửa vời |
-| Field `@Autowired` | Ngắn | Không `final`, phải dùng reflection để test, giấu dependency |
+| Constructor | `final`, bất biến, đủ dependency, dễ test | Dài khi class ôm quá nhiều việc (tín hiệu tốt) |
+| Setter | Dependency tuỳ chọn | Object có thể nửa vời |
+| Field `@Autowired` | Ngắn | Không `final`, test phải dùng reflection, giấu dependency |
 
-Với field/setter injection, trước đây Spring gỡ vòng tròn A → B → A bằng cache 3 tầng: tạo instance A thô, đưa một `ObjectFactory` của A vào "early singleton" cache, khi B cần A thì lấy tham chiếu sớm này (có thể đã bọc proxy). Cơ chế này không áp dụng được cho constructor vì A chưa tồn tại khi đang chờ B.
+```java
+@Service
+class OrderService {
+    private final PaymentClient client;
+    OrderService(PaymentClient client) { this.client = client; }  // một constructor: không cần @Autowired
+}
+```
 
-Khi gặp `BeanCurrentlyInCreationException`, thứ tự ưu tiên xử lý:
+## 2. Trước đây Spring gỡ vòng tròn thế nào?
 
-1. Tách phần logic dùng chung ra service thứ ba mà cả A và B cùng phụ thuộc.
-2. Đảo chiều bằng event (`ApplicationEventPublisher`) nếu B chỉ cần "báo" cho A.
-3. Tạm thời dùng `@Lazy` trên tham số constructor (inject proxy trễ) hoặc `ObjectProvider<A>`.
+Với field/setter, Spring dùng **cache 3 tầng**: tạo A thô, đưa một `ObjectFactory` của A vào cache "early singleton"; B cần A thì lấy tham chiếu sớm này (có thể đã bọc proxy). Với constructor thì không được, vì A **chưa tồn tại** khi đang chờ B.
 
-`spring.main.allow-circular-references=true` chỉ nên dùng khi migrate, kèm kế hoạch gỡ.
+## 3. Gặp `BeanCurrentlyInCreationException` thì sửa sao?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+1. **Tách** phần logic dùng chung ra service thứ ba mà cả A và B cùng phụ thuộc.
+2. **Đảo chiều bằng event** (`ApplicationEventPublisher`) nếu B chỉ cần báo cho A.
+3. **Tạm thời**: `@Lazy` trên tham số constructor (inject proxy trễ) hoặc `ObjectProvider<A>`.
 
-- Với một constructor duy nhất, không cần `@Autowired`; dùng Lombok `@RequiredArgsConstructor` cho gọn.
-- Nối tiếp: `@Lazy` hoạt động ra sao (inject proxy, tạo bean thật ở lần gọi đầu).
-- Ý ghi điểm Senior: vòng tròn dependency thường là dấu hiệu ranh giới module sai; nhắc tới kiểm tra tự động bằng ArchUnit.
-- **Hiểu lầm thường gặp:** "Spring tự giải quyết circular dependency nên không sao". Spring Boot hiện đại cố tình chặn nó vì nó che giấu thiết kế xấu.
+`spring.main.allow-circular-references=true` chỉ dùng lúc migrate, kèm kế hoạch gỡ.
+
+## Tóm tắt
+
+- Constructor injection: `final`, hợp lệ ngay, dễ test.
+- Vòng tròn qua constructor: lỗi ngay khi khởi động.
+- Boot 2.6+ cấm vòng tròn mặc định.
+- Sửa bằng tách service hoặc event; `@Lazy` chỉ là tạm.
+
+## Câu hỏi nối tiếp
+
+- **`@Lazy` hoạt động ra sao?** Inject một proxy; bean thật chỉ được tạo ở lần gọi đầu.
+- **Viết gọn constructor?** Lombok `@RequiredArgsConstructor`.
+- **Phát hiện vòng tròn sớm?** Kiểm tra kiến trúc tự động bằng ArchUnit; vòng tròn thường là dấu hiệu ranh giới module sai.
+- **Bẫy:** "Spring tự giải quyết circular dependency nên không sao." Spring Boot hiện đại cố tình chặn nó vì nó che giấu thiết kế xấu.

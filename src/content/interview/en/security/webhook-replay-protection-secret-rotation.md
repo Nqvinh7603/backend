@@ -10,37 +10,46 @@ related: [hmac-vs-digital-signature, aes-gcm-encrypt-pii-column, searchable-encr
 
 ## Short answer
 
-A signature alone doesn't stop replay: a captured valid request stays valid. Sign the timestamp and a nonce too, reject timestamps outside a window (e.g. 5 minutes) and nonces already seen within it, and add idempotency on the transaction ID at the business layer. Zero-downtime secret rotation relies on a `key_id` attached to every signature and a period during which verifiers accept both the old and new key.
+**A signature alone doesn't stop replay**: a captured valid request stays valid. **Sign a timestamp and a nonce too**, reject timestamps outside a window (e.g. 5 minutes) and nonces already seen in that window, plus **idempotency by transaction id** in the business layer. Zero-downtime secret rotation relies on a **`key_id`** in every signature and a period where the verifier **accepts both the old and new keys**.
 
-## Deep dive
-
-### Verifying an incoming request
+## 1. How do you check an incoming request?
 
 ```java
 long ts = Long.parseLong(req.getHeader("X-Timestamp"));
 if (Math.abs(now - ts) > 300) throw unauthorized();
 String payload = ts + "." + nonce + "." + rawBody;
 if (!verifyHmac(keys.get(kid), payload, signature)) throw unauthorized();
-// record the nonce only AFTER the signature is valid, atomically
+// record the nonce only AFTER the signature checks out, atomically
 Boolean fresh = redis.opsForValue().setIfAbsent("nonce:" + kid + ":" + nonce, "1", Duration.ofMinutes(10));
 if (!Boolean.TRUE.equals(fresh)) throw conflict();
 ```
 
-- Verify the signature before storing the nonce; otherwise attackers spam junk nonces to fill Redis.
-- Nonce TTL ≥ the timestamp window, so memory stays bounded.
-- Business layer: a `processed_events(event_id UNIQUE)` table — reprocessing the same event is a no-op. Webhook senders retry anyway, so idempotency is required even without attackers.
+- **Verify the signature before storing the nonce**, or attackers can flood Redis with junk nonces.
+- **Nonce TTL ≥ the timestamp window**, so memory stays bounded.
+- **Business layer**: a `processed_events(event_id UNIQUE)` table; reprocessing the same event is a no-op. Webhook senders retry, so idempotency is mandatory even without attackers.
 
-### Rotating secrets/keys without downtime
+## 2. How do you rotate a secret with zero downtime?
 
-1. Create a new key `k2` in the secret manager/KMS; verifiers load both `k1` and `k2` (dynamic reload, no deploy).
+1. Create key `k2` in the secret manager/KMS; the verifier loads **both `k1` and `k2`** (dynamic reload, no deploy).
 2. The signer switches to `k2` and sends `kid=k2` in a header (or sends two signatures in parallel, as Stripe does).
-3. Wait until everything signed with `k1` has expired (webhook retries, live tokens), then remove `k1`.
+3. Wait out the lifetime of data signed with `k1` (webhook retries, live tokens), then remove `k1`.
 
-For data-encryption keys: with envelope encryption, rotating the KEK only re-encrypts DEKs; old ciphertext carries its `keyId`, so it still decrypts, and a background job re-encrypts gradually. If a secret leaks: rotate first, investigate later, and shorten the old-key acceptance period.
+**If a secret leaks**: rotate now, investigate later, and shorten the overlap period.
 
-## Tips & follow-ups
+## 3. What about data-encryption keys?
 
-- Follow-up: "What about clock skew between parties?" → use NTP and a window of a few minutes; return a clear error so the partner knows.
-- Strong point: separate three layers — signature (integrity), timestamp + nonce (freshness), idempotency (business effect).
-- Mention one secret per partner, so a leak at one doesn't affect others and each can be revoked individually.
-- **Common misconception:** "A timestamp alone is enough" — within a 5-minute window the request can still be replayed many times.
+With envelope encryption, rotating the KEK **only re-encrypts the DEKs**. Old ciphertexts carry a `keyId` and still decrypt; re-encrypt them gradually with a background job.
+
+## Summary
+
+- Signature: integrity; timestamp + nonce: freshness; idempotency: business effect.
+- Verify the signature first, then record the nonce.
+- Key rotation: a `kid` + a period accepting both keys.
+- One secret per partner.
+
+## Follow-up questions
+
+- **Clock skew between the two sides?** Use NTP, a window of a few minutes, and return a clear error so the partner knows.
+- **Why one secret per partner?** A leak at one partner doesn't affect others, and each can be revoked separately.
+- **Log rejected nonces?** Yes, and alert on spikes: a sign of replay or a partner-side bug.
+- **Trap:** "A timestamp alone is enough." Within a 5-minute window a request can still be replayed many times.

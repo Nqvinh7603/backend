@@ -10,9 +10,9 @@ related: [optimistic-vs-pessimistic-locking, jpa-lock-mode-types-pessimistic-wri
 
 ## Trả lời ngắn
 
-Mỗi dòng có cột `version` tăng mỗi lần ghi. Khi cập nhật, câu UPDATE kèm điều kiện version cũ và tăng version: nếu ai đó đã ghi trước, điều kiện không khớp, 0 dòng bị ảnh hưởng, và JPA ném `OptimisticLockException` (Spring: `ObjectOptimisticLockingFailureException`). Không dùng timestamp vì độ phân giải hạn chế, đồng hồ giữa các máy lệch nhau và có thể lùi, nên hai lần ghi có thể cùng giá trị.
+Mỗi dòng có cột **`version` tăng mỗi lần ghi**. Câu UPDATE kèm **điều kiện version cũ** và tăng version: ai đó đã ghi trước thì điều kiện không khớp, **0 dòng** bị ảnh hưởng, JPA ném `OptimisticLockException` (Spring: `ObjectOptimisticLockingFailureException`). Không dùng **timestamp** vì độ phân giải hạn chế, đồng hồ giữa các máy lệch và có thể lùi, nên hai lần ghi có thể trùng giá trị.
 
-## Giải thích sâu
+## 1. Khai báo và SQL sinh ra?
 
 ```java
 @Entity class Booking {
@@ -27,16 +27,28 @@ UPDATE booking SET status = 'PAID', version = 8
 WHERE id = 42 AND version = 7;   -- 0 dòng → xung đột
 ```
 
-Cho luồng sửa qua nhiều request: trả `version` (hoặc ETag) ra client, client gửi lại khi lưu (`If-Match`), server so khớp; lệch thì trả 409/412 để người dùng tải lại. Không có bước này thì optimistic locking chỉ bảo vệ trong phạm vi một transaction.
+## 2. Sửa qua nhiều request thì sao?
 
-Cạm bẫy khi một job chạy bulk UPDATE hàng loạt booking sang EXPIRED:
+Trả `version` (hoặc **ETag**) ra client; client gửi lại khi lưu (`If-Match`); server so khớp, lệch thì trả **409/412** để người dùng tải lại. Không có bước này thì optimistic locking chỉ bảo vệ **trong một transaction**.
 
-- `@Modifying` JPQL/SQL thuần không tăng `version`, nên một người dùng đang thanh toán với version cũ vẫn ghi thành công, ghi đè trạng thái EXPIRED. Phải tự `SET version = version + 1` và thêm điều kiện trạng thái (`WHERE status = 'HELD' AND expires_at < now()`).
-- Bulk update bỏ qua listener/`@PreUpdate`, nên bảng lịch sử/audit sinh từ entity listener không có dòng nào; dùng trigger DB hoặc ghi lịch sử trong cùng câu/transaction.
-- Entity đang managed trong context vẫn giữ giá trị cũ.
+## 3. Bulk UPDATE có bẫy gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Job chuyển hàng loạt booking sang `EXPIRED` bằng `@Modifying`:
 
-- Hỏi tiếp: xử lý `OptimisticLockException` thế nào? Retry tự động nếu thao tác có thể tính lại (idempotent), hoặc trả 409 cho người dùng.
-- Ý Senior: version kiểu số nguyên; `@Version` trên `Instant` vẫn được JPA hỗ trợ nhưng kém tin cậy.
-- **Hiểu lầm thường gặp:** có `@Version` là an toàn với mọi đường ghi. Chỉ đường ghi đi qua entity mới kiểm tra version.
+- **Không tăng `version`**: người đang thanh toán với version cũ vẫn ghi thành công, đè mất `EXPIRED`. Phải tự `SET version = version + 1` và thêm điều kiện trạng thái (`WHERE status = 'HELD' AND expires_at < now()`).
+- **Bỏ qua listener/`@PreUpdate`**: bảng audit sinh từ entity listener trống trơn; dùng trigger DB hoặc ghi lịch sử trong cùng transaction.
+- **Entity managed giữ giá trị cũ** trong context.
+
+## Tóm tắt
+
+- `@Version` + `WHERE version = ?`; 0 dòng là xung đột.
+- Dùng số nguyên, không timestamp.
+- Qua nhiều request: version/ETag + `If-Match`, trả 409/412.
+- Bulk update phải tự tăng version.
+
+## Câu hỏi nối tiếp
+
+- **Xử lý `OptimisticLockException`?** Retry tự động nếu thao tác tính lại được (idempotent), hoặc trả 409 cho người dùng.
+- **`@Version` trên `Instant` được không?** JPA hỗ trợ nhưng kém tin cậy; chọn `Long`/`Integer`.
+- **Tranh chấp cao thì sao?** Retry dồn dập; chuyển sang UPDATE nguyên tử hoặc pessimistic lock.
+- **Bẫy:** "Có `@Version` là an toàn với mọi đường ghi." Chỉ đường ghi đi qua entity mới kiểm version.

@@ -10,27 +10,45 @@ related: [innodb-gap-lock-next-key-lock, database-deadlock-prevention]
 
 ## Trả lời ngắn
 
-Shared lock (S) cho phép nhiều transaction cùng đọc và chặn ghi; exclusive lock (X) chặn cả S lẫn X của người khác. `SELECT ... FOR SHARE` lấy S, `SELECT ... FOR UPDATE`/`UPDATE`/`DELETE` lấy X trên bản ghi index. SELECT thường không khoá gì: nó đọc snapshot qua MVCC (trừ ở SERIALIZABLE). Intention lock (IS/IX) là khoá mức bảng báo hiệu "trong bảng có dòng đang bị khoá", để khoá bảng không phải quét từng dòng.
+**Shared lock (S)** cho nhiều transaction cùng đọc và chặn ghi; **exclusive lock (X)** chặn cả S lẫn X của người khác. `FOR SHARE` lấy S; `FOR UPDATE`/`UPDATE`/`DELETE` lấy X trên bản ghi index. **SELECT thường không khoá gì**: nó đọc snapshot qua MVCC (trừ ở SERIALIZABLE). **Intention lock** (IS/IX) là khoá mức bảng báo "trong bảng có dòng đang bị khoá".
 
-## Giải thích sâu
+## 1. S và X tương thích thế nào?
 
-| | S | X |
+| Đang giữ \ Xin | S | X |
 |---|---|---|
 | S | Tương thích | Xung đột |
 | X | Xung đột | Xung đột |
 
-InnoDB khoá trên bản ghi index, không phải trên "dòng" trừu tượng. Vì vậy:
+## 2. Khoá đặt lên đâu?
 
-- `UPDATE ... WHERE id = ?` theo khoá chính là kiểu khoá rẻ nhất: đi thẳng tới một bản ghi trong clustered index, khoá đúng một record, không gap lock (vì là tìm kiếm unique bằng đẳng thức).
-- UPDATE theo index phụ khoá bản ghi ở index phụ và bản ghi tương ứng ở clustered index.
-- UPDATE theo cột không có index phải quét clustered index và khoá mọi bản ghi đã quét, gần như khoá cả bảng.
+InnoDB khoá trên **bản ghi index**, không phải "dòng" trừu tượng:
 
-Intention lock: trước khi khoá dòng, transaction lấy IS/IX trên bảng. IS/IX không xung đột với nhau, chỉ xung đột với khoá bảng S/X (ví dụ `LOCK TABLES ... WRITE`), nên `LOCK TABLES` biết ngay có ai đang giữ khoá dòng hay không.
+- **`WHERE id = ?` theo khoá chính**: rẻ nhất, khoá đúng một record, không gap lock (tìm unique bằng đẳng thức).
+- **Theo index phụ**: khoá bản ghi ở index phụ và bản ghi tương ứng ở clustered index.
+- **Theo cột không index**: quét clustered index, khoá mọi bản ghi đã quét, gần như cả bảng.
 
-Khi nào InnoDB khoá cả bảng: `LOCK TABLES`, một số DDL (metadata lock, khác với InnoDB lock), hoặc gián tiếp khi UPDATE không dùng được index. InnoDB không có lock escalation như SQL Server (gộp nhiều khoá dòng thành khoá bảng); khoá dòng lưu theo bitmap mỗi trang nên rất rẻ về bộ nhớ.
+## 3. Intention lock để làm gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Trước khi khoá dòng, transaction lấy **IS/IX trên bảng**. IS/IX không xung đột với nhau, chỉ xung đột với khoá bảng S/X (như `LOCK TABLES ... WRITE`). Nhờ vậy `LOCK TABLES` biết ngay có ai giữ khoá dòng, **không phải quét từng dòng**.
 
-- Hỏi tiếp: xem khoá ở đâu? `performance_schema.data_locks` và `data_lock_waits` (MySQL 8).
-- Ý Senior: metadata lock từ DDL có thể chặn cả bảng khi có transaction dài đang mở trên bảng đó.
-- **Hiểu lầm thường gặp:** SELECT thường đặt shared lock như database dùng khoá thuần. Với InnoDB, nó không chờ ai và không chặn ai.
+## 4. Khi nào InnoDB khoá cả bảng?
+
+- `LOCK TABLES`.
+- Một số DDL qua **metadata lock** (khác với khoá của InnoDB).
+- Gián tiếp khi UPDATE không dùng được index.
+
+InnoDB **không có lock escalation** (gộp nhiều khoá dòng thành khoá bảng) như SQL Server; khoá dòng lưu bằng bitmap theo trang nên rất rẻ về bộ nhớ.
+
+## Tóm tắt
+
+- S chia sẻ được; X độc quyền.
+- `FOR SHARE` lấy S, `FOR UPDATE`/UPDATE/DELETE lấy X.
+- SELECT thường đọc snapshot, không khoá.
+- IS/IX là khoá mức bảng báo có khoá dòng bên trong.
+
+## Câu hỏi nối tiếp
+
+- **Xem khoá ở đâu?** `performance_schema.data_locks` và `data_lock_waits` (MySQL 8 trở lên).
+- **DDL bị treo vì sao?** Metadata lock chờ một transaction dài đang mở trên bảng đó, và mọi câu sau xếp hàng theo.
+- **SERIALIZABLE khác gì?** InnoDB biến SELECT thường thành `FOR SHARE` khi tắt autocommit.
+- **Bẫy:** "SELECT thường đặt shared lock." Với InnoDB, nó không chờ ai và không chặn ai.

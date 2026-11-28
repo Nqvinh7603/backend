@@ -10,30 +10,48 @@ related: [p99-latency-vs-average, workload-model-coordinated-omission, throughpu
 
 ## Trả lời ngắn
 
-Load test chạy ở mức tải **dự kiến** (kể cả giờ cao điểm) để kiểm hệ thống đạt SLO. Stress test tăng tải **vượt** mức đó tới khi hỏng, để biết giới hạn và cách hệ thống hỏng — từ chối có kiểm soát hay sập dây chuyền. Soak test giữ tải bình thường trong **nhiều giờ** để lộ lỗi tích tụ theo thời gian: memory leak, rò connection, log/đĩa đầy. Mục tiêu phải là con số cụ thể: throughput, percentile latency, error rate.
+**Load test** chạy ở mức tải **dự kiến** (kể cả giờ cao điểm) để kiểm hệ thống đạt SLO. **Stress test** tăng tải **vượt** mức đó tới khi hỏng, để biết giới hạn và **cách hỏng**: từ chối có kiểm soát hay sập dây chuyền. **Soak test** giữ tải bình thường **nhiều giờ** để lộ lỗi tích tụ: memory leak, rò connection, đĩa đầy. Mục tiêu phải là **con số cụ thể**: throughput, percentile latency, error rate.
 
-## Giải thích sâu
+## 1. Các loại khác nhau thế nào?
 
 | Loại | Tải | Thời gian | Tìm gì |
 |---|---|---|---|
-| Load | mức dự kiến, peak | 15–60 phút | đạt SLO không |
-| Stress | tăng dần vượt peak | tới khi hỏng | điểm gãy, cách hỏng, khả năng hồi phục |
-| Spike | nhảy đột ngột | vài phút | autoscaling, queue, cold start |
-| Soak | mức bình thường | 4–24 giờ | leak, GC tăng dần, pool cạn |
+| Load | Mức dự kiến, peak | 15–60 phút | Đạt SLO không |
+| Stress | Tăng dần vượt peak | Tới khi hỏng | Điểm gãy, cách hỏng, khả năng hồi phục |
+| Spike | Nhảy đột ngột | Vài phút | Autoscaling, queue, cold start |
+| Soak | Mức bình thường | 4–24 giờ | Leak, GC tăng dần, pool cạn |
 
-### Đặt mục tiêu
+## 2. Đặt mục tiêu thế nào?
 
-1. Lấy số thật từ production: request/s giờ cao điểm, tỉ lệ các endpoint, kích thước payload. Nhân hệ số dự phòng (ví dụ 2× cho sự kiện khuyến mãi).
-2. Viết tiêu chí pass/fail rõ ràng, ví dụ: 1.500 req/s trong 30 phút, p95 dưới 200 ms, p99 dưới 500 ms, error rate dưới 0,1%.
-3. Môi trường giống production (cấu hình, dữ liệu đủ lớn, phụ thuộc thật hoặc stub có latency thật).
-4. Đưa vào CI các ngưỡng để chặn regression (k6 `thresholds`, Gatling assertions).
+1. **Lấy số thật từ production**: request/s giờ cao điểm, tỉ lệ endpoint, kích thước payload; nhân hệ số dự phòng (ví dụ 2× cho khuyến mãi).
+2. **Tiêu chí pass/fail rõ**: 1.500 req/s trong 30 phút, p95 < 200 ms, p99 < 500 ms, error rate < 0,1%.
+3. **Môi trường giống production**: cấu hình, dữ liệu đủ lớn, phụ thuộc thật hoặc stub có latency thật.
+4. **Ngưỡng trong CI** để chặn regression:
 
-### Load test và JMH khác nhau
+```javascript
+export const options = {
+  thresholds: { http_req_duration: ['p(95)<200'], http_req_failed: ['rate<0.001'] },
+};   // k6: vượt ngưỡng thì build fail
+```
 
-JMH là micro-benchmark: đo một đoạn code trong JVM (parser, serializer, thuật toán), xử lý warm-up JIT và dead-code elimination. Load test đo cả hệ thống qua mạng: thread pool, connection pool, DB, GC dưới tải đồng thời. Dùng JMH để so hai cách cài đặt; dùng load test để trả lời "hệ thống chịu được bao nhiêu".
+## 3. Load test khác JMH ra sao?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Tiêu chí | JMH | Load test |
+|---|---|---|
+| Đo gì | Một đoạn code trong JVM | Cả hệ thống qua mạng |
+| Lo được | Warm-up JIT, dead-code elimination | Thread pool, connection pool, DB, GC dưới tải đồng thời |
+| Trả lời | Cách cài đặt nào nhanh hơn | Hệ thống chịu được bao nhiêu |
 
-- Luôn theo dõi tài nguyên song song với kết quả: CPU, heap, GC pause, connection pool, DB.
-- Kiểm cả bộ tạo tải: máy chạy k6/Gatling bị nghẽn CPU sẽ cho số liệu sai.
-- **Hiểu lầm thường gặp:** chạy load test trên laptop với 10 user là đủ. Không có tải đồng thời đủ lớn và dữ liệu thật thì không lộ ra được tranh chấp lock hay pool.
+## Tóm tắt
+
+- Load: mức dự kiến, kiểm SLO.
+- Stress: vượt mức, tìm điểm gãy và cách hỏng.
+- Soak: nhiều giờ, tìm lỗi tích tụ.
+- Mục tiêu bằng số: throughput, p95/p99, error rate.
+
+## Câu hỏi nối tiếp
+
+- **Theo dõi gì song song?** CPU, heap, GC pause, connection pool, DB.
+- **Bộ tạo tải có thể sai không?** Có: máy chạy k6/Gatling nghẽn CPU cho số liệu sai; kiểm cả nó.
+- **Spike test để làm gì?** Xem autoscaling kịp không, queue có tràn không, cold start bao lâu.
+- **Bẫy:** "Chạy trên laptop với 10 user là đủ." Không đủ tải đồng thời và dữ liệu thật thì không lộ tranh chấp lock hay pool.

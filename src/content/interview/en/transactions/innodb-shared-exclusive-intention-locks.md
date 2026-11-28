@@ -10,27 +10,45 @@ related: [innodb-gap-lock-next-key-lock, database-deadlock-prevention]
 
 ## Short answer
 
-A shared lock (S) lets many transactions read and blocks writers; an exclusive lock (X) blocks others' S and X. `SELECT ... FOR SHARE` takes S; `SELECT ... FOR UPDATE`/`UPDATE`/`DELETE` take X on index records. A plain SELECT locks nothing: it reads a snapshot via MVCC (except under SERIALIZABLE). Intention locks (IS/IX) are table-level locks that announce "some rows in this table are locked", so a table lock doesn't have to scan every row.
+A **shared lock (S)** lets many transactions read and blocks writes; an **exclusive lock (X)** blocks both S and X from others. `FOR SHARE` takes S; `FOR UPDATE`/`UPDATE`/`DELETE` take X on index records. **A plain SELECT locks nothing**: it reads a snapshot through MVCC (except under SERIALIZABLE). **Intention locks** (IS/IX) are table-level locks saying "some rows in this table are locked".
 
-## Deep dive
+## 1. How compatible are S and X?
 
-| | S | X |
+| Held \ Requested | S | X |
 |---|---|---|
 | S | Compatible | Conflict |
 | X | Conflict | Conflict |
 
-InnoDB locks index records, not abstract "rows". Hence:
+## 2. What actually gets locked?
 
-- `UPDATE ... WHERE id = ?` by primary key is the cheapest lock: it goes straight to one record in the clustered index, locks exactly that record, no gap lock (a unique equality search).
-- An UPDATE via a secondary index locks the secondary index record and the matching clustered index record.
-- An UPDATE on a non-indexed column scans the clustered index and locks every record it scans — almost a table lock.
+InnoDB locks **index records**, not abstract "rows":
 
-Intention locks: before locking rows, a transaction takes IS/IX on the table. IS/IX don't conflict with each other, only with table-level S/X (e.g. `LOCK TABLES ... WRITE`), so `LOCK TABLES` instantly knows whether anyone holds row locks.
+- **`WHERE id = ?` on the primary key**: cheapest, locks exactly one record, no gap lock (a unique equality search).
+- **Via a secondary index**: locks the secondary record and the matching clustered-index record.
+- **Via an unindexed column**: scans the clustered index and locks every scanned record, nearly the whole table.
 
-When does InnoDB lock a whole table? `LOCK TABLES`, some DDL (metadata locks, separate from InnoDB locks), or indirectly when an UPDATE can't use an index. InnoDB has no lock escalation like SQL Server (merging many row locks into a table lock); row locks are stored as per-page bitmaps, so they're cheap in memory.
+## 3. What are intention locks for?
 
-## Tips & follow-ups
+Before locking rows, a transaction takes **IS/IX on the table**. IS/IX don't conflict with each other, only with table S/X locks (like `LOCK TABLES ... WRITE`). So `LOCK TABLES` knows at once whether anyone holds row locks, **without scanning every row**.
 
-- Follow-up: where do you inspect locks? `performance_schema.data_locks` and `data_lock_waits` (MySQL 8).
-- Senior angle: a DDL metadata lock can block a whole table when a long transaction has it open.
-- **Common misconception:** a plain SELECT takes a shared lock, like in purely lock-based databases. In InnoDB it neither waits for nor blocks anyone.
+## 4. When does InnoDB lock a whole table?
+
+- `LOCK TABLES`.
+- Some DDL through **metadata locks** (separate from InnoDB locks).
+- Indirectly, when an UPDATE can't use an index.
+
+InnoDB has **no lock escalation** (merging many row locks into a table lock) like SQL Server; row locks are stored as per-page bitmaps, so they're very cheap in memory.
+
+## Summary
+
+- S is shareable; X is exclusive.
+- `FOR SHARE` takes S; `FOR UPDATE`/UPDATE/DELETE take X.
+- A plain SELECT reads a snapshot and takes no locks.
+- IS/IX are table-level locks announcing row locks inside.
+
+## Follow-up questions
+
+- **Where do you see locks?** `performance_schema.data_locks` and `data_lock_waits` (MySQL 8 and later).
+- **Why does a DDL hang?** Its metadata lock waits for a long transaction open on that table, and every later statement queues behind it.
+- **What changes under SERIALIZABLE?** InnoDB turns plain SELECTs into `FOR SHARE` when autocommit is off.
+- **Trap:** "A plain SELECT takes a shared lock." In InnoDB it waits for nobody and blocks nobody.

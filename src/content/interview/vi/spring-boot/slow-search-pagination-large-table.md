@@ -10,39 +10,54 @@ related: [spring-data-pagination-pageable, jpa-specification-dynamic-filtering]
 
 ## Trả lời ngắn
 
-Có ba nguồn chậm thường gặp: `LIKE '%từ%'` có wildcard đầu không dùng được B-tree index nên quét toàn bảng; `OFFSET` lớn buộc DB đọc rồi bỏ đi hàng trăm nghìn dòng; và câu `COUNT(*)` chạy lại mỗi trang. Xử lý: đo bằng `EXPLAIN ANALYZE` trước, rồi đổi sang tìm theo tiền tố hoặc full-text/trigram index, dùng keyset pagination cho trang sâu, và bỏ hoặc ước lượng tổng số. Khi yêu cầu tìm kiếm phức tạp (gõ sai, xếp hạng, tiếng Việt không dấu) thì đưa sang Elasticsearch/OpenSearch.
+Ba nguồn chậm hay gặp: **`LIKE '%từ%'`** có wildcard đầu nên không dùng được B-tree index; **`OFFSET` lớn** buộc DB đọc rồi bỏ hàng trăm nghìn dòng; **`COUNT(*)`** chạy lại mỗi trang. Đo bằng `EXPLAIN ANALYZE` trước, rồi đổi cách tìm (tiền tố, trigram, full-text), dùng **keyset pagination** cho trang sâu, và bỏ hoặc ước lượng tổng số.
 
-## Giải thích sâu
-
-**Tìm kiếm:**
+## 1. Tìm kiếm chậm thì đổi sang gì?
 
 | Cách | Hợp khi |
 |---|---|
-| `LIKE 'abc%'` + B-tree index | Tìm theo tiền tố (mã đơn, SĐT) |
-| PostgreSQL `pg_trgm` + GIN index | Chứa chuỗi con, vài triệu dòng |
+| `LIKE 'abc%'` + B-tree | Tìm theo tiền tố (mã đơn, số điện thoại) |
+| PostgreSQL `pg_trgm` + GIN | Chứa chuỗi con, vài triệu dòng |
 | Full-text (`tsvector`, MySQL `FULLTEXT`) | Tìm theo từ, có xếp hạng |
-| Elasticsearch | Fuzzy, bỏ dấu, facet, quy mô lớn; chấp nhận dữ liệu trễ vài giây (đồng bộ qua CDC/outbox) |
+| Elasticsearch/OpenSearch | Gõ sai, bỏ dấu, facet, quy mô lớn; dữ liệu trễ vài giây (đồng bộ qua CDC/outbox) |
 
-Tiếng Việt: chuẩn hoá thành cột không dấu (`unaccent`) để người dùng gõ "dien thoai" vẫn tìm được.
+Tiếng Việt: thêm cột **không dấu** (`unaccent`) để gõ "dien thoai" vẫn ra "điện thoại".
 
-**Phân trang:** `OFFSET 200000 LIMIT 20` phải đọc 200.020 dòng. Keyset dùng vị trí của dòng cuối trang trước:
+## 2. Vì sao OFFSET lớn chậm, keyset sửa thế nào?
+
+`OFFSET 200000 LIMIT 20` phải đọc **200.020 dòng**. Keyset bắt đầu từ dòng cuối của trang trước:
 
 ```sql
 SELECT id, name, created_at FROM product
 WHERE (created_at, id) < (:lastCreatedAt, :lastId)
 ORDER BY created_at DESC, id DESC
-LIMIT 20;   -- cần index (created_at, id)
+LIMIT 20;                      -- cần index (created_at, id); trang nào cũng nhanh như nhau
 ```
 
-Chi phí gần như hằng số cho mọi trang, đổi lại không nhảy được tới trang bất kỳ; Spring Data 3.1+ có `ScrollPosition`/`Window` hỗ trợ sẵn.
+Đổi lại không nhảy được tới trang bất kỳ. Spring Data (từ 3.1) có `ScrollPosition`/`Window` hỗ trợ sẵn.
 
-**Đếm:** dùng `Slice`, hiển thị "hơn 10.000 kết quả", cache số đếm vài phút, hoặc dùng ước lượng từ thống kê của planner.
+## 3. Còn câu đếm tổng?
 
-Ngoài ra: chỉ select cột cần (projection), tránh N+1 khi map DTO, và đặt giới hạn độ dài chuỗi tìm kiếm tối thiểu (ví dụ 3 ký tự).
+- Dùng **`Slice`** (chỉ biết còn trang sau hay không).
+- Hiện "hơn 10.000 kết quả" thay vì số chính xác.
+- Cache số đếm vài phút, hoặc lấy **ước lượng** từ thống kê của planner.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Những chỗ nhỏ khác?
 
-- Nối tiếp: người dùng thật sự có lật tới trang 5.000 không? Thường là bot hoặc crawler; giới hạn số trang tối đa.
-- Ý ghi điểm Senior: nêu số liệu trước/sau (ví dụ p95 từ 2,4s xuống 40ms) và xác nhận bằng plan.
-- Index trigram làm chậm ghi và tốn dung lượng; cân nhắc với tải ghi.
-- **Hiểu lầm thường gặp:** "thêm index cho cột name là `LIKE '%x%'` nhanh". B-tree không giúp được khi wildcard đứng đầu.
+- **Projection**: chỉ select cột cần.
+- **Không N+1** khi map sang DTO.
+- **Độ dài tối thiểu** của chuỗi tìm kiếm, ví dụ 3 ký tự.
+
+## Tóm tắt
+
+- Đo bằng `EXPLAIN ANALYZE` trước khi sửa.
+- `LIKE '%x%'` cần trigram/full-text; tìm phức tạp thì search engine.
+- Trang sâu: keyset thay OFFSET.
+- Tổng số: `Slice`, ước lượng hoặc cache.
+
+## Câu hỏi nối tiếp
+
+- **Người dùng có thật sự lật tới trang 5.000?** Thường là bot hoặc crawler; giới hạn số trang tối đa.
+- **Index trigram có giá gì?** Ghi chậm hơn và tốn dung lượng; cân nhắc với tải ghi.
+- **Trình bày kết quả thế nào cho thuyết phục?** Nêu số trước/sau (ví dụ p95 từ 2,4s xuống 40ms) và xác nhận bằng plan.
+- **Bẫy:** "Thêm index cho cột `name` là `LIKE '%x%'` nhanh." B-tree không giúp được khi wildcard đứng đầu.

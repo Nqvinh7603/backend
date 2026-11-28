@@ -10,24 +10,44 @@ related: [optimistic-locking-version-column, optimistic-vs-pessimistic-locking, 
 
 ## Trả lời ngắn
 
-`OPTIMISTIC` (kiểm tra version lúc commit kể cả khi chỉ đọc), `OPTIMISTIC_FORCE_INCREMENT` (tăng version dù entity không đổi), `PESSIMISTIC_READ` (`FOR SHARE`), `PESSIMISTIC_WRITE` (`FOR UPDATE`), `PESSIMISTIC_FORCE_INCREMENT` (khoá và tăng version). Isolation level cao không thay được chúng: REPEATABLE READ của MySQL vẫn cho lost update. Distributed lock cũng không thay được, vì khoá có thể hết hạn trong khi tiến trình vẫn đang ghi.
+JPA có **`OPTIMISTIC`** (kiểm version lúc commit kể cả khi chỉ đọc), **`OPTIMISTIC_FORCE_INCREMENT`** (tăng version dù entity không đổi), **`PESSIMISTIC_READ`** (`FOR SHARE`), **`PESSIMISTIC_WRITE`** (`FOR UPDATE`), **`PESSIMISTIC_FORCE_INCREMENT`** (khoá và tăng version). Isolation cao **không thay được** chúng: REPEATABLE READ của MySQL vẫn cho lost update. Distributed lock cũng không, vì khoá có thể **hết hạn trong khi tiến trình vẫn đang ghi**.
 
-## Giải thích sâu
+## 1. Khai báo khoá trên repository thế nào?
 
 ```java
 @Lock(LockModeType.PESSIMISTIC_WRITE)
 @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "2000"))
-Optional<Account> findWithLockById(Long id);
+Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE, chờ tối đa 2s
 ```
 
-`OPTIMISTIC_FORCE_INCREMENT` dùng khi sửa phần con của aggregate: thêm `OrderLine` nhưng muốn version của `Order` tăng để hai người sửa cùng đơn hàng vẫn phát hiện xung đột.
+## 2. Mỗi mode dùng khi nào?
 
-`PESSIMISTIC_WRITE` không chặn SELECT thường của transaction khác: nhờ MVCC, SELECT thường đọc snapshot và không chờ. Nó chỉ chặn ai cũng muốn khoá (`FOR UPDATE`/`FOR SHARE`), UPDATE hay DELETE dòng đó. Vì vậy mọi đường code tham gia tranh chấp đều phải dùng current read có khoá; một đường đọc thường rồi ghi đè sẽ phá vỡ nó.
+| Mode | SQL / hành vi | Dùng khi |
+|---|---|---|
+| `OPTIMISTIC` | Kiểm version lúc commit | Quyết định dựa trên dữ liệu chỉ đọc |
+| `OPTIMISTIC_FORCE_INCREMENT` | Tăng version | Sửa phần con của aggregate (thêm `OrderLine`, tăng version `Order`) |
+| `PESSIMISTIC_READ` | `FOR SHARE` | Đọc và cấm người khác sửa |
+| `PESSIMISTIC_WRITE` | `FOR UPDATE` | Đọc rồi sửa, tranh chấp cao |
+| `PESSIMISTIC_FORCE_INCREMENT` | `FOR UPDATE` + tăng version | Khoá và báo cho bên dùng optimistic |
 
-Vì sao cần cả distributed lock (Redis/Redisson) lẫn optimistic locking: distributed lock giảm tranh chấp, tránh làm việc thừa (chỉ một worker xử lý một job), nhưng có thể mất do GC pause, network partition, TTL hết hạn; khi đó hai tiến trình cùng nghĩ mình giữ khoá. Version check (hoặc fencing token) tại DB là chốt chặn cuối cùng đảm bảo tính đúng đắn.
+## 3. `PESSIMISTIC_WRITE` chặn những ai?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+**Không chặn SELECT thường**: nhờ MVCC, SELECT thường đọc snapshot, không chờ. Nó chỉ chặn ai cũng muốn khoá (`FOR UPDATE`/`FOR SHARE`), UPDATE hay DELETE dòng đó. Vì vậy **mọi đường code tham gia tranh chấp** đều phải dùng đọc có khoá; một đường đọc thường rồi ghi đè là phá hỏng.
 
-- Hỏi tiếp: `PESSIMISTIC_READ` trên PostgreSQL và MySQL sinh câu gì? `FOR SHARE` (PG), `FOR SHARE`/`LOCK IN SHARE MODE` (MySQL).
-- Ý Senior: luôn đặt lock timeout; dùng `SKIP LOCKED` (hint `-2`) cho hàng đợi việc.
-- **Hiểu lầm thường gặp:** `FOR UPDATE` làm người khác không đọc được dòng. Chỉ đọc có khoá mới phải chờ.
+## 4. Có distributed lock rồi còn cần version không?
+
+Cần. Distributed lock (Redis/Redisson) giảm tranh chấp và việc thừa, nhưng có thể mất do **GC pause, network partition, TTL hết hạn**: hai tiến trình cùng nghĩ mình giữ khoá. **Version check hoặc fencing token** (số tăng dần đi kèm khoá) tại DB là chốt chặn cuối.
+
+## Tóm tắt
+
+- Optimistic: kiểm/tăng version; pessimistic: `FOR SHARE`/`FOR UPDATE`.
+- Isolation cao không thay được khoá tường minh.
+- `FOR UPDATE` không chặn SELECT thường.
+- Distributed lock cần version/fencing token ở DB.
+
+## Câu hỏi nối tiếp
+
+- **`PESSIMISTIC_READ` sinh câu gì?** `FOR SHARE` trên PostgreSQL; `FOR SHARE`/`LOCK IN SHARE MODE` trên MySQL.
+- **Hàng đợi việc dùng khoá sao?** `SKIP LOCKED` (hint lock timeout `-2` trong Hibernate).
+- **Có nên luôn đặt lock timeout?** Có, để request không treo vô hạn khi tranh chấp.
+- **Bẫy:** "`FOR UPDATE` làm người khác không đọc được dòng." Chỉ đọc có khoá mới phải chờ.

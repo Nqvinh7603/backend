@@ -10,35 +10,41 @@ related: [mock-stub-spy-mockito, testcontainers-vs-h2-integration-tests, test-co
 
 ## Short answer
 
-The test pyramid: many unit tests (fast, cheap, pinpoint failures), fewer integration tests (real wiring with the DB, HTTP, message broker), very few end-to-end tests (slow, flaky). Unit tests pay off for logic with branches, calculations and business rules. A method that just passes data from controller to repository, unit-tested with nothing but mocks, catches almost no bugs — an integration test is worth more.
+The **test pyramid**: **many unit tests** (fast, cheap, pinpoint failures), **fewer integration tests** (check the real wiring with the DB, HTTP, message brokers), **very few end-to-end tests** (slow, often flaky). Unit tests pay off for **logic with branches**, calculations and business rules. A method that just passes data from controller to repository gains almost nothing from an all-mocks unit test: an integration test is worth more.
 
-## Deep dive
-
-### What to unit test and what not to
+## 1. What deserves a unit test, and what an integration test?
 
 | Unit test | Integration test |
 |---|---|
 | Pricing, promotions, fees | JPA/SQL queries, entity mapping |
-| Order state machine | Security config, JSON serialization |
-| Complex validation | Transactions, locking, migrations |
+| Order state machines | Security config, JSON serialization |
+| Complex validation | Transactions, locks, migrations |
 | Algorithms, parsers | HTTP clients with real timeouts/retries |
 
-Signs of a useless unit test: a "mirror" test that restates the code (`when(repo.find).thenReturn(x)` then `assertEquals(x, service.get())`), or a test made only of `verify` calls in call order.
+Signs of a useless unit test: a **"mirror" test** (`when(repo.find).thenReturn(x)` then `assertEquals(x, service.get())`), or nothing but `verify` in the exact call order.
 
-### Should you mock RestTemplate or a payment SDK?
+## 2. Do you mock `RestTemplate` or a payment SDK?
 
-Don't mock `RestTemplate`/`WebClient` or a third-party SDK directly — their APIs are complex, and a mock can misuse them while the test still passes ("don't mock what you don't own"). Instead:
+**No**, don't mock `RestTemplate`/`RestClient`/`WebClient` or third-party SDKs directly: their APIs are complex, and a mock can misuse them while the test still passes ("don't mock what you don't own"). Instead:
 
-- Wrap the SDK behind your own interface, e.g. `PaymentGateway`; unit-test the service by mocking that interface.
-- Test the adapter (`StripePaymentGateway`) with an integration test using WireMock or `MockRestServiceServer`: real requests, error responses, timeouts, retries.
-- Add contract tests (Spring Cloud Contract, Pact) for internal services.
+- **Wrap the SDK behind your own interface** (`PaymentGateway`); unit-test the service by mocking that interface.
+- **Test the adapter** (`StripePaymentGateway`) with an integration test using WireMock or `MockRestServiceServer`: real requests, error responses, timeouts, retries.
+- **Contract tests** (Spring Cloud Contract, Pact) for internal services.
 
-### TDD
+## 3. Where does TDD fit?
 
-Write a failing test → minimal code to pass → refactor. Most effective for business logic and bug fixes. Not mandatory for every line.
+Write a failing test → minimal code to pass → refactor. It works best for **business logic** and **bug fixes** (reproducing test first). It isn't mandatory for every line.
 
-## Tips & follow-ups
+## Summary
 
-- Mention the "testing trophy" variant: for CRUD backends, integration tests (Testcontainers) often give the most value per hour spent.
-- Follow-up: what's the right ratio? There's no fixed number; the goal is fast feedback and confidence to deploy.
-- **Common misconception:** a unit test means one class with every dependency mocked. The "unit" is a behaviour; use real objects for cheap dependencies and replace only what's slow or non-deterministic.
+- Many unit, fewer integration, very few E2E.
+- Unit tests for branching logic; wiring gets integration tests.
+- Don't mock what you don't own: wrap it behind an interface.
+- Outbound adapters: WireMock or contract tests.
+
+## Follow-up questions
+
+- **What is the "testing trophy"?** A variant with the biggest layer in the middle; for CRUD backends, integration tests (Testcontainers) often give the most value per hour.
+- **What's the right ratio?** No fixed number; the goal is fast feedback you can trust when deploying.
+- **Mock cheap dependencies?** No, use real objects; replace only what is slow or nondeterministic.
+- **Trap:** "A unit test tests one class with every dependency mocked." A "unit" is a behavior, not a class.

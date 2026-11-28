@@ -10,11 +10,9 @@ related: [session-vs-jwt-authentication, jwt-revocation-logout-all-devices, spa-
 
 ## Short answer
 
-The access token is short-lived (5–15 minutes) so a leak does little harm and no DB lookup is needed; the refresh token is long-lived (days to weeks), stored server-side so it can be revoked, and used to get new access tokens without logging in again. Rotation means every refresh invalidates the old token and issues a new one in the same "family". If an already-used token is presented again, that signals theft → revoke the whole family.
+**Access tokens are short-lived** (5–15 minutes) so a leak does little harm and no DB lookup is needed; **refresh tokens are long-lived** (days to weeks), **stored server-side so they can be revoked**, and used to get new access tokens without logging in again. **Rotation** means each refresh invalidates the old token and issues a new one in the same "family". If an already-used token shows up again, that's **a sign of theft** → revoke the whole family.
 
-## Deep dive
-
-### Schema
+## 1. The schema and the refresh flow?
 
 ```sql
 CREATE TABLE refresh_token (
@@ -24,23 +22,35 @@ CREATE TABLE refresh_token (
 );
 ```
 
-`/auth/refresh` flow: compute `sha256(token)` and look it up. Unused and unexpired → set `used_at`, issue a new token with the same `family_id`. Already used → revoke the whole family, return 401, write an audit log.
+`/auth/refresh`: compute `sha256(token)` and look it up.
 
-### Why store a hash, and why SHA-256 rather than BCrypt?
+- **Unused, unexpired**: set `used_at`, issue a new token with the same `family_id`.
+- **Already used**: revoke **the whole family**, return 401, write an audit log.
 
-Store a hash so a DB leak doesn't leak usable tokens. The token is 256 random bits from `SecureRandom`, so it can't be brute-forced — no slow function needed. BCrypt uses a random salt, so you can't look rows up by hash (you'd scan every row), and it costs ~100 ms of CPU per call.
+## 2. Why store a hash, and why SHA-256 rather than BCrypt?
 
-### Common implementation mistakes
+- **Store a hash**: a DB leak doesn't leak usable tokens.
+- **SHA-256 is enough**: the token is 256 random bits from `SecureRandom`, impossible to brute-force, so no slow function is needed.
+- **BCrypt doesn't fit**: its random salt makes lookup by hash impossible (you'd scan every row), and it costs ~100 ms CPU each time.
 
-- **Race condition**: two tabs refresh at once → one looks like reuse and the user gets logged out. Use `UPDATE ... SET used_at = now() WHERE id = ? AND used_at IS NULL` (check rows affected) plus a grace period of a few seconds that returns the same new token.
-- No `absolute expiry` on the family → endless rotation becomes a permanent session.
-- Forgetting to revoke families on password change/logout.
-- Returning the refresh token in a JSON body to a SPA instead of an `HttpOnly` cookie.
-- Never cleaning the table → millions of rows; schedule a job to delete expired tokens.
+## 3. Where do implementations go wrong?
 
-## Tips & follow-ups
+- **Race conditions**: two tabs refreshing at once → one looks like reuse and the user is logged out. Use `UPDATE ... SET used_at = now() WHERE id = ? AND used_at IS NULL` (check rows affected), with a **grace period** of a few seconds returning the same new token.
+- **No absolute expiry** for the family: endless rotation becomes a permanent session.
+- **Forgetting to revoke the family** on password change/logout.
+- **Returning the refresh token in a JSON body** to an SPA instead of an `HttpOnly` cookie.
+- **Never cleaning the table**: millions of rows; add a job deleting expired tokens.
 
-- Follow-up: "Should the refresh token be a JWT?" → no need; an opaque random string is better since you hit the DB anyway.
-- Strong point: reuse detection only fires when both the thief and the real user use the token; state that limitation.
-- Mention binding refresh tokens to a client/device to show "active sessions" and revoke per device.
-- **Common misconception:** "With refresh tokens, a 24-hour access token is fine" — that defeats the point of short-lived tokens.
+## Summary
+
+- Short access tokens; long, revocable refresh tokens.
+- Each refresh: invalidate the old token, issue a new one in the family.
+- An old token reused: revoke the whole family.
+- Store the token's SHA-256; handle races with a conditional UPDATE.
+
+## Follow-up questions
+
+- **Should refresh tokens be JWTs?** No need; random opaque strings are better since you query the DB anyway.
+- **What are reuse detection's limits?** It only fires when both the thief and the real user use the token.
+- **Showing "active sessions"?** Bind refresh tokens to a client/device so each one can be revoked.
+- **Trap:** "With refresh tokens, 24-hour access tokens are fine." That defeats the point of short-lived tokens.

@@ -10,34 +10,50 @@ related: [spring-mvc-dispatcherservlet-request-flow, spring-restcontrolleradvice
 
 ## Short answer
 
-A filter belongs to the Servlet API and wraps every request before it reaches the `DispatcherServlet`, working on the raw request/response: good for security, CORS, compression, correlation IDs. An interceptor belongs to Spring MVC and runs once the handler is known: good for logic that needs the controller or its annotations. Exceptions thrown in a filter (including Spring Security) do not reach `@ControllerAdvice`, because they happen outside the `DispatcherServlet`; handle them with an `AuthenticationEntryPoint` (401), an `AccessDeniedHandler` (403) or a dedicated error-handling filter.
+A **filter** belongs to the Servlet API and wraps every request **before it reaches `DispatcherServlet`**: good for security, CORS, compression, correlation ids. An **interceptor** belongs to Spring MVC and runs **once the handler is known**: good for logic that needs the controller or its annotations. An exception thrown in a filter **does not reach `@ControllerAdvice`**, because it happens outside `DispatcherServlet`.
 
-## Deep dive
+## 1. How do they differ?
 
-| | Filter | HandlerInterceptor |
+| Criterion | Filter | HandlerInterceptor |
 |---|---|---|
 | Layer | Servlet container | Spring MVC |
 | Knows handler/annotations | No | Yes (`HandlerMethod`) |
 | Can replace request/response | Yes (wrappers) | Limited |
 | Hooks | `doFilter` | `preHandle`, `postHandle`, `afterCompletion` |
-| Applies to static/error | Yes | Only requests going through MVC |
+| Applies to static/error | Yes | Only requests through MVC |
 
-401 means not authenticated (missing/invalid token); 403 means we know who you are but you lack permission. In Spring Security, filter-level failures are converted to 401/403 by `ExceptionTranslationFilter`.
+## 2. Who handles errors in a filter?
 
-A common trap: an endpoint with `@PreAuthorize` returns 500 instead of 403. Reason: `@PreAuthorize` is checked by a method interceptor, i.e. inside the controller call, so the `AccessDeniedException` flows into `@ControllerAdvice`. If the advice has a catch-all `@ExceptionHandler(Exception.class)`, it grabs it and returns 500. Fix: add a specific handler for `AccessDeniedException`/`AuthenticationException` that returns the right status, or rethrow so Security handles it.
+`@ControllerAdvice` only catches exceptions from handlers inside `DispatcherServlet`. In Spring Security, `ExceptionTranslationFilter` turns errors into:
+
+- **401** (not authenticated, missing or bad token): through the `AuthenticationEntryPoint`.
+- **403** (we know who you are, but you lack permission): through the `AccessDeniedHandler`.
+
+If an exception escapes everything, Boot forwards to `/error` (`BasicErrorController`): you still get JSON, but not your format.
+
+## 3. Why does `@PreAuthorize` return 500 instead of 403?
+
+`@PreAuthorize` runs in a **method interceptor**, that is, inside the controller. So the `AccessDeniedException` goes into `@ControllerAdvice`, and a catch-all `@ExceptionHandler(Exception.class)` grabs it and returns 500.
 
 ```java
 @ExceptionHandler(AccessDeniedException.class)
 ProblemDetail forbidden(AccessDeniedException e) {
-    return ProblemDetail.forStatus(HttpStatus.FORBIDDEN);
+    return ProblemDetail.forStatus(HttpStatus.FORBIDDEN);   // 403 instead of 500
 }
 ```
 
-To give filter errors the same JSON format, have the `AuthenticationEntryPoint` share the advice's error builder, or inject a `HandlerExceptionResolver` into the filter and delegate to it.
+Or rethrow it so Spring Security handles it.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: filter order is set with `@Order` or `FilterRegistrationBean`; a correlation-ID filter should go first.
-- Scoring point: `OncePerRequestFilter` avoids running twice on forward/error dispatches.
-- When an exception escapes everything, Boot forwards to `/error` (`BasicErrorController`), so you still get JSON, just not in your format.
-- **Common misconception:** "@ControllerAdvice catches every exception in the app". It only catches exceptions from handlers inside the `DispatcherServlet`.
+- Filter: servlet layer, before `DispatcherServlet`, doesn't know the handler.
+- Interceptor: MVC layer, knows the handler, has `preHandle`/`postHandle`/`afterCompletion`.
+- Filter errors don't reach `@ControllerAdvice`; use `AuthenticationEntryPoint`/`AccessDeniedHandler`.
+- A catch-all `Exception` handler can turn a 403 into a 500.
+
+## Follow-up questions
+
+- **Ordering filters?** `@Order` or `FilterRegistrationBean`; the correlation-id filter should come first.
+- **Stop a filter running twice on forward/error dispatch?** Extend `OncePerRequestFilter`.
+- **Same JSON format for filter errors?** Have the `AuthenticationEntryPoint` share the advice's error builder, or inject a `HandlerExceptionResolver` into the filter and delegate.
+- **Trap:** "`@ControllerAdvice` catches every exception in the app." It only catches exceptions from handlers inside `DispatcherServlet`.

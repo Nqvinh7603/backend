@@ -10,32 +10,41 @@ related: [http2-http3-vs-http1, rest-vs-grpc-vs-graphql, http-vs-https-tls-hands
 
 ## Short answer
 
-L4 balances TCP/UDP connections (IP + port) without reading content, so it's very fast and protocol-agnostic. L7 understands HTTP: it routes by path/header, terminates TLS, retries, rate-limits and balances **per request**. gRPC uses one long-lived HTTP/2 connection and multiplexes every request over it; a Kubernetes Service (kube-proxy) is L4, so clients stay pinned to the 3 old pods and the 7 new ones get almost nothing.
+**L4** balances by TCP/UDP **connection** (IP + port) without reading content: very fast, works for any protocol. **L7** understands HTTP: routes by path/header, terminates TLS, retries, rate-limits and balances **per request**. **gRPC** uses **one long-lived HTTP/2 connection** and multiplexes every request over it; a Kubernetes Service (kube-proxy) is L4, so clients stay stuck on the 3 old pods and the 7 new ones get almost no traffic.
 
-## Deep dive
+## 1. How do L4 and L7 differ?
 
-| | L4 (NLB, kube-proxy, HAProxy TCP) | L7 (ALB, Nginx, Envoy) |
+| Criterion | L4 (NLB, kube-proxy, HAProxy TCP) | L7 (ALB, Nginx, Envoy) |
 |---|---|---|
 | Balancing unit | Connection | Request |
 | Sees | IP, port | URL, headers, cookies, body |
 | TLS | Usually pass-through | Terminate, re-encrypt |
-| Features | Few, very low latency | Routing, retries, auth, canary, observability |
+| Features | Few, very low latency | Routing, retries, auth, canaries, observability |
 | Cost | Low | Higher (HTTP parsing) |
 
-### When to pick which
-- L4: non-HTTP protocols (DBs, MQTT, Kafka), very high throughput, preserving the client IP, or end-to-end TLS.
-- L7: HTTP APIs needing path routing, header-based canaries, WAF, and especially gRPC/HTTP/2 that needs per-request balancing.
+## 2. When do you pick which?
 
-### Fixing the gRPC case
-1. **Client-side LB**: a headless Service (DNS returns every pod IP) + the `round_robin` policy in the gRPC client; it needs to refresh the list as pods change.
-2. **L7 proxy / service mesh** (Envoy, Istio, Linkerd): the proxy holds connections to every pod and spreads individual requests.
-3. **`MAX_CONNECTION_AGE`** on the server (e.g. 5 minutes): forces clients to reconnect periodically and rebalance — simple but converges slowly.
+- **L4**: non-HTTP protocols (DBs, MQTT, Kafka), very high throughput, preserving client IPs, end-to-end TLS.
+- **L7**: HTTP APIs needing path routing, header-based canaries, a WAF; especially **gRPC/HTTP/2**, which needs per-request balancing.
 
-The same issue hits large HTTP/1.1 keep-alive pools or DB connection pools behind L4, just less visibly.
+## 3. How do you fix the gRPC problem?
 
-## Tips & follow-ups
+1. **Client-side LB**: a headless Service (DNS returns every pod IP) + the `round_robin` policy in the gRPC client; the list must refresh as pods change.
+2. **An L7 proxy / service mesh** (Envoy, Istio, Linkerd): the proxy connects to every pod and spreads individual requests.
+3. **Server-side `MAX_CONNECTION_AGE`** (e.g. 5 minutes): forces clients to reconnect periodically and gradually even out; simple but slow to converge.
 
-- Follow-up: balancing algorithms? Round robin, least connections, least request / P2C (Envoy), consistent hashing for cache affinity.
-- Senior point: L7 adds a hop and a failure point; LB health checks, outlier detection and timeouts must line up with the app's.
-- Measure the spread: RPS per pod; a clear skew after scaling is the signature of connection-level balancing.
-- **Common misconception:** add pods and load spreads evenly. Only new connections spread; long-lived ones stay on the old pods.
+The same thing happens with large HTTP/1.1 keep-alive pools or DB connection pools behind L4, just less visibly.
+
+## Summary
+
+- L4: per connection, fast, HTTP-blind.
+- L7: per request, routing, TLS, retries.
+- gRPC behind L4: long-lived connections stick to old pods.
+- Fix: client-side LB, a service mesh, or `MAX_CONNECTION_AGE`.
+
+## Follow-up questions
+
+- **Which balancing algorithms?** Round robin, least connections, least request/P2C (Envoy), consistent hashing for cache affinity.
+- **What does L7 cost?** An extra hop and a failure point; LB health checks, outlier detection and timeouts must match the app.
+- **Spotting uneven distribution?** Per-pod RPS metrics; a clear skew after scaling signals connection-level balancing.
+- **Trap:** "Adding pods spreads the load automatically." Only for new connections; long-lived ones stay on the old pods.

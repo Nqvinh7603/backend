@@ -10,21 +10,33 @@ related: [long-transaction-harm-idle-in-transaction, mvcc-read-view-innodb-postg
 
 ## Trả lời ngắn
 
-Nghi đầu tiên là một transaction lớn hoặc dài: job UPDATE/DELETE hàng triệu dòng, hoặc transaction giữ khoá rồi treo; khi nó commit hay timeout thì mọi thứ "tự hết". Kiểm tra lock wait, transaction già nhất, history list/replication lag tại thời điểm sự cố, đối chiếu lịch job. Chặn bằng timeout nhiều tầng và chia nhỏ việc ghi hàng loạt thành lô commit riêng.
+Nghi đầu tiên là một **transaction lớn hoặc dài**: job UPDATE/DELETE hàng triệu dòng, hoặc transaction giữ khoá rồi treo; khi nó commit hay timeout thì mọi thứ "tự hết". Kiểm tra **lock wait, transaction già nhất, history list, replication lag** tại thời điểm sự cố, đối chiếu **lịch job**. Chặn bằng **timeout nhiều tầng** và **chia nhỏ việc ghi hàng loạt** thành lô commit riêng.
 
-## Giải thích sâu
+## 1. Đang xảy ra thì nhìn đâu?
 
-Điều tra khi đang xảy ra:
+- **MySQL**: `information_schema.innodb_trx` (transaction già, `trx_rows_locked`), `performance_schema.data_lock_waits`, `SHOW PROCESSLIST`.
+- **PostgreSQL**: `pg_stat_activity` (`xact_start`, `wait_event_type = 'Lock'`), `pg_blocking_pids()`, `pg_locks`.
 
-- MySQL: `information_schema.innodb_trx` (transaction già, số dòng khoá `trx_rows_locked`), `performance_schema.data_lock_waits`, `SHOW PROCESSLIST`.
-- PostgreSQL: `pg_stat_activity` (`xact_start`, `wait_event_type = 'Lock'`), `pg_blocking_pids()`, `pg_locks`.
-- Sau sự cố: slow query log, metric connection pool (pending threads), replication lag, APM trace; tìm điểm chung về thời gian (cron, deploy, báo cáo cuối ngày).
+## 2. Sau sự cố thì tìm gì?
 
-Vì sao kill một transaction lớn trên MySQL không giải quyết ngay: InnoDB phải rollback toàn bộ thay đổi bằng undo, thường lâu bằng hoặc hơn thời gian đã chạy; khoá vẫn giữ trong suốt quá trình rollback, restart server cũng phải rollback lại lúc recovery.
+Slow query log, metric connection pool (thread đang chờ), replication lag, trace APM. Tìm **điểm chung về thời gian**: cron, deploy, báo cáo cuối ngày.
 
-Sửa UPDATE hàng triệu dòng làm replica trễ: một transaction lớn được replicate như một khối, replica phải áp xong mới tiến. Chia lô 1.000–5.000 dòng theo khoá chính (`WHERE id BETWEEN ? AND ?` hoặc keyset), commit từng lô, nghỉ ngắn giữa các lô, theo dõi lag và dừng khi vượt ngưỡng; có thể resume nhờ ghi lại id cuối.
+## 3. Vì sao kill transaction lớn không hết ngay?
 
-Timeout theo tầng:
+InnoDB phải **rollback toàn bộ thay đổi** bằng undo, thường lâu bằng hoặc hơn thời gian đã chạy. Khoá **vẫn giữ** suốt quá trình rollback; restart server cũng phải rollback lại lúc recovery.
+
+## 4. UPDATE hàng triệu dòng làm replica trễ, sửa sao?
+
+Một transaction lớn được replicate **như một khối**; replica phải áp xong mới tiến. Chia lô:
+
+```sql
+UPDATE orders SET archived = true
+WHERE id BETWEEN ? AND ?;        -- 1.000–5.000 dòng/lô, commit từng lô
+```
+
+Nghỉ ngắn giữa các lô, theo dõi lag và dừng khi vượt ngưỡng, ghi lại id cuối để chạy tiếp.
+
+## 5. Đặt timeout theo tầng nào?
 
 | Tầng | Ví dụ |
 |---|---|
@@ -35,8 +47,16 @@ Timeout theo tầng:
 | Khoá | `lock_timeout`, `innodb_lock_wait_timeout` |
 | Idle | `idle_in_transaction_session_timeout` |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Ý Senior: đặt timeout tầng trong ngắn hơn tầng ngoài, để lỗi rõ ràng thay vì client bỏ đi còn DB vẫn chạy.
-- Hỏi tiếp: job báo cáo nặng chạy ở đâu? Replica hoặc kho dữ liệu riêng, không trên primary.
-- **Hiểu lầm thường gặp:** kill là cách nhanh nhất. Với transaction lớn, kill kích hoạt rollback dài.
+- Nghi transaction lớn/dài; đối chiếu lịch job.
+- Xem lock wait, transaction già nhất, lag.
+- Kill transaction lớn kích hoạt rollback dài.
+- Chia lô có commit; timeout ở mọi tầng.
+
+## Câu hỏi nối tiếp
+
+- **Timeout tầng nào ngắn hơn?** Tầng trong ngắn hơn tầng ngoài, để lỗi rõ ràng thay vì client bỏ đi còn DB vẫn chạy.
+- **Job báo cáo nặng chạy ở đâu?** Replica hoặc kho dữ liệu riêng, không trên primary.
+- **Ngăn tái diễn?** Cảnh báo khi transaction quá N giây hoặc history list length vượt ngưỡng.
+- **Bẫy:** "Kill là cách nhanh nhất." Với transaction lớn, kill kích hoạt rollback dài.

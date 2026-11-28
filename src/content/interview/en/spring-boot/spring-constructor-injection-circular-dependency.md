@@ -10,31 +10,46 @@ related: [ioc-vs-dependency-injection-spring, spring-multiple-beans-qualifier-pr
 
 ## Short answer
 
-Constructor injection allows `final` fields, guarantees the object is valid as soon as it is created, makes dependencies explicit and lets you test with plain `new` without Spring. With a constructor-based cycle, Spring cannot create either bean first, so startup fails immediately. Since Spring Boot 2.6, circular references are forbidden by default even for field/setter injection; the right fix is to change the design, not to flip the flag back.
+**Constructor injection** allows `final` fields, makes the object **valid the moment it exists**, shows dependencies clearly and is testable with `new` without Spring. With a circular dependency (A needs B, B needs A) through constructors, Spring **can't create either bean first**, so it fails at startup. Since Boot 2.6, cycles are **forbidden by default** even with field/setter injection; the right fix is the design.
 
-## Deep dive
-
-Quick comparison:
+## 1. How do the three injection styles compare?
 
 | Style | Pros | Cons |
 |---|---|---|
-| Constructor | `final`, immutable, mandatory dependencies, easy to test | Long constructor when the class does too much (a useful signal) |
-| Setter | Optional dependencies | Object can be half-initialised |
-| Field `@Autowired` | Short | Not `final`, needs reflection to test, hides dependencies |
+| Constructor | `final`, immutable, all dependencies present, easy to test | Grows long when the class does too much (a good signal) |
+| Setter | Optional dependencies | Object may be half-initialized |
+| Field `@Autowired` | Short | Not `final`, tests need reflection, hides dependencies |
 
-With field/setter injection, Spring used to break an A → B → A cycle with its three-level cache: create a raw A instance, put an `ObjectFactory` for A into the "early singleton" cache, and when B needs A it receives that early reference (possibly already wrapped in a proxy). This cannot work for constructors because A does not exist yet while it waits for B.
+```java
+@Service
+class OrderService {
+    private final PaymentClient client;
+    OrderService(PaymentClient client) { this.client = client; }  // single constructor: no @Autowired needed
+}
+```
 
-When you hit `BeanCurrentlyInCreationException`, fix it in this order:
+## 2. How did Spring break cycles before?
 
-1. Extract the shared logic into a third service that both A and B depend on.
-2. Invert the direction with events (`ApplicationEventPublisher`) if B only needs to notify A.
-3. As a stopgap, use `@Lazy` on the constructor parameter (injects a lazy proxy) or `ObjectProvider<A>`.
+For field/setter injection Spring used a **three-level cache**: create a raw A, put an `ObjectFactory` for A into the "early singleton" cache; when B needs A it gets this early reference (possibly already proxied). That can't work for constructors, because A **doesn't exist yet** while it waits for B.
 
-`spring.main.allow-circular-references=true` is acceptable only during a migration, with a plan to remove it.
+## 3. How do you fix a `BeanCurrentlyInCreationException`?
 
-## Tips & follow-ups
+1. **Extract** the shared logic into a third service that both A and B depend on.
+2. **Invert with an event** (`ApplicationEventPublisher`) if B only needs to notify A.
+3. **Temporarily**: `@Lazy` on the constructor parameter (injects a lazy proxy) or `ObjectProvider<A>`.
 
-- With a single constructor no `@Autowired` is needed; Lombok's `@RequiredArgsConstructor` keeps it short.
-- Follow-up: how `@Lazy` works (injects a proxy, creates the real bean on first call).
-- Senior point: a dependency cycle usually signals wrong module boundaries; mention enforcing them with ArchUnit.
-- **Common misconception:** "Spring resolves circular dependencies, so it's fine". Modern Spring Boot blocks them on purpose because they hide bad design.
+`spring.main.allow-circular-references=true` is only for migrations, with a plan to remove it.
+
+## Summary
+
+- Constructor injection: `final`, valid at once, easy to test.
+- A constructor cycle fails at startup.
+- Boot 2.6+ forbids cycles by default.
+- Fix by extracting a service or using events; `@Lazy` is a stopgap.
+
+## Follow-up questions
+
+- **How does `@Lazy` work?** It injects a proxy; the real bean is created on the first call.
+- **Shorter constructors?** Lombok `@RequiredArgsConstructor`.
+- **Catch cycles early?** Automated architecture checks with ArchUnit; a cycle usually means a wrong module boundary.
+- **Trap:** "Spring resolves circular dependencies, so they're fine." Modern Spring Boot blocks them on purpose because they hide bad design.

@@ -10,25 +10,51 @@ related: [jpa-vs-hibernate-vs-jdbc-mybatis]
 
 ## Short answer
 
-`ddl-auto=update` lets Hibernate diff entities against the schema and run `ALTER`s: it never drops or renames columns, never migrates data, keeps no history and can't be reviewed. In production use `validate` or `none`, and evolve the schema through versioned migrations (Flyway or Liquibase) that run in the pipeline and get reviewed like code.
+**`ddl-auto=update`** lets Hibernate diff entities against the schema and run `ALTER`: it never drops or renames columns, never migrates data, keeps no history and can't be reviewed. In production use **`validate`** or `none`; the schema goes through a **versioned migration tool** like **Flyway** or **Liquibase**, run in the pipeline and reviewed like code.
 
-## Deep dive
+## 1. Where does `update` go wrong?
 
-Problems with `update`:
+- **Renaming a field** creates a new column; the old one stays and the data seems lost.
+- **Unknown DDL**: one table-locking `ALTER` on a 100-million-row table can cause downtime.
+- **Several instances** starting together may run DDL concurrently.
+- **`create`/`create-drop`** switched on in production by mistake wipes the data.
 
-- Renaming a field creates a new column; the old one stays and the data is effectively "lost".
-- You don't know which DDL will hit a 100-million-row table; a locking `ALTER` can cause downtime.
-- Several instances starting at once may run DDL concurrently.
-- `create-drop` or `create` accidentally enabled in prod wipes your data.
+## 2. How does Flyway work?
 
-With Flyway, `V3__add_order_status.sql` runs exactly once and is recorded in `flyway_schema_history`. Hibernate stays on `validate` to catch mapping drift at startup.
+A file `V3__add_order_status.sql` runs **exactly once** and is recorded in the `flyway_schema_history` table. Hibernate stays on `validate` to catch mapping drift at startup.
 
-Renaming a column on a big table with no downtime follows expand/contract: (1) add the new column; (2) code writes both; (3) backfill in batches; (4) switch reads to the new column; (5) stop writing the old one; (6) drop it in a later release. Each step is compatible with both old and new code, so rolling deploys stay safe.
+```properties
+spring.jpa.hibernate.ddl-auto=validate
+spring.flyway.enabled=true      # runs src/main/resources/db/migration/V*.sql
+```
 
-Avoid table/column names that are SQL keywords such as `user`, `order`, `group`: generated SQL fails with database-specific syntax errors. Use `orders`, `app_user`, or quote with `@Table(name = "\"user\"")` (discouraged, since you must quote everywhere).
+## 3. Renaming a column on a big table without downtime?
 
-## Tips & follow-ups
+The **expand/contract** pattern:
 
-- Follow-up: how do you roll back a migration? Usually "roll forward" with a new migration; never edit an applied file.
-- Senior angle: on large MySQL tables use online DDL (`ALGORITHM=INPLACE/INSTANT`) or gh-ost/pt-osc; on PostgreSQL 11+ adding a column with a default is instant.
-- **Common misconception:** `update` is safe because it "only adds". Precisely because it only adds, the schema drifts and diverges across environments.
+1. Add the new column.
+2. Code writes both columns.
+3. Backfill in batches.
+4. Switch reads to the new column.
+5. Stop writing the old column.
+6. Drop the old column in a later deploy.
+
+Each step works with both old and new code, so rolling deploys stay safe.
+
+## 4. What should table names avoid?
+
+SQL keywords like `user`, `order`, `group`: generated statements hit syntax errors depending on the database. Use `orders`, `app_user`. Quoting with `@Table(name = "\"user\"")` works but must be done everywhere.
+
+## Summary
+
+- Production: `ddl-auto=validate` or `none`.
+- Schema goes through Flyway/Liquibase, reviewed like code.
+- Big column changes: expand/contract across several deploys.
+- Avoid names that clash with SQL keywords.
+
+## Follow-up questions
+
+- **Rolling back a migration?** Usually "roll forward" with a new migration; never edit a file that already ran.
+- **DDL on a large MySQL table?** Online DDL (`ALGORITHM=INPLACE/INSTANT`) or gh-ost/pt-osc.
+- **Does adding a column with a default lock PostgreSQL for long?** Since version 11, a non-volatile default is instant, with no table rewrite.
+- **Trap:** "`update` is safe because it only adds, never drops." Precisely because it only adds, the schema drifts and differs between environments.

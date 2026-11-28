@@ -10,36 +10,43 @@ related: [spa-token-storage-cookie-flags, jwt-revocation-logout-all-devices, ref
 
 ## Short answer
 
-A session keeps state on the server; the client only holds a random session ID in a cookie — instant revocation, simple, ideal for same-domain web apps. A JWT is a self-contained signed token that any service with the public key can verify without a DB call — good for APIs serving mobile clients, many services or many organizations. The price of JWT is that it's hard to revoke before it expires. Sessions aren't hard to scale: you just need a shared session store such as Redis.
+A **session** keeps state on the server, and the client only holds a **random session id in a cookie**: instant revocation, simple, ideal for same-domain web apps. A **JWT** is a **self-contained, signed** token that any service with the public key can verify without a DB call: ideal for mobile APIs, many services, many organizations. Its price is being **hard to revoke before expiry**. Sessions **aren't hard to scale**: you just need a shared session store like Redis.
 
-## Deep dive
+## 1. How do they compare?
 
 | Criterion | Session | JWT (short-lived access token) |
 |---|---|---|
 | State | Server (Redis/DB) | Inside the token |
 | Revocation | Delete the key | Wait for expiry or use a denylist |
-| Per request | One Redis read (~0.5 ms) | Signature check, no I/O |
-| Size | ~32-byte ID | 500 bytes – several KB |
+| Per request | 1 Redis read (~0.5 ms) | Signature check, no I/O |
+| Size | ~32-byte id | 500 bytes – several KB |
 | Multi-service/domain | Needs a gateway or shared store | Natural |
-| CSRF | Yes (cookie) | No, if sent in a header |
+| CSRF | Yes (cookies) | No, if sent in a header |
 
-### "Sessions don't scale" is outdated
+## 2. Is "sessions don't scale" true?
 
-The problem only appears when sessions live in each instance's memory and you need sticky sessions. With Spring Session + Redis, every instance reads the same store; a single Redis node handles tens of thousands of ops per second. Most systems never hit that limit.
+Only when sessions live **in each instance's RAM**, forcing sticky sessions. With **Spring Session + Redis**, every instance reads the same store; Redis handles **tens of thousands of ops per second** on one node. Most systems never come close.
 
-### Basic auth
+## 3. What about Basic auth?
 
-Sends `username:password` Base64 on every request — acceptable only over HTTPS for internal machine-to-machine calls; no logout, no MFA, the password travels constantly. Not for end users.
+It sends `username:password` in Base64 on **every request**: acceptable only over HTTPS for internal machine-to-machine calls. No logout, no MFA, the password travels constantly. Not for end users.
 
-### Practical choices
+## 4. How do you choose in practice?
 
-- Monolithic web app or BFF: `HttpOnly` session cookie.
-- Mobile + microservices: 5–15 minute JWT access token + rotating refresh token stored server-side.
-- Many systems use both: the browser holds a session with the BFF, the BFF holds tokens to call downstream APIs.
+- **Monolith web app or BFF**: an `HttpOnly` session cookie.
+- **Mobile + microservices**: 5–15-minute JWT access tokens + rotating server-side refresh tokens.
+- **Both**: the browser holds a session with the BFF, and the BFF holds tokens for backend APIs.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "JWT is stateless, so how do you log out?" → short-lived tokens + revoking the refresh token, or a `jti` denylist.
-- Strong point: once you check a denylist on every request, you have state again — consider sessions from the start.
-- Mention that JWT size inflates every request header; stuffing permissions into the token can exceed proxies' 8 KB header limit.
-- **Common misconception:** "JWT is more secure than sessions" — they solve different problems; a JWT stored in the wrong place is riskier.
+- Session: state on the server, instant revocation.
+- JWT: self-contained, I/O-free verification, hard to revoke.
+- Sessions scale fine with shared Redis.
+- Same-domain web: sessions; mobile/multi-service: short JWTs + refresh tokens.
+
+## Follow-up questions
+
+- **If JWTs are stateless, how do you log out?** Short-lived tokens + revoking refresh tokens, or a `jti` denylist.
+- **Already checking a denylist on every request?** Then you have state again; consider sessions from the start.
+- **What's the harm in big JWTs?** Larger headers on every request; stuffing permissions in can exceed proxies' 8 KB limits.
+- **Trap:** "JWTs are more secure than sessions." They solve different problems; a JWT stored in the wrong place is riskier.

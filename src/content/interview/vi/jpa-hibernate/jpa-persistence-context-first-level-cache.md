@@ -10,23 +10,50 @@ related: [jpa-entity-states-persist-merge, jpa-dirty-checking-flush-commit]
 
 ## Trả lời ngắn
 
-Persistence context là tập entity mà một `EntityManager` đang quản lý, thường sống bằng đúng một transaction. Nó đóng vai first-level cache: trong cùng context, `find` cùng id hai lần chỉ chạy một câu SELECT và trả về cùng một object (identity map). Second-level cache thì dùng chung giữa các `EntityManager`/transaction, phải bật riêng và có vấn đề invalidation.
+**Persistence context** là tập entity mà một `EntityManager` đang quản lý, thường sống đúng bằng **một transaction**. Nó đóng vai **first-level cache**: trong cùng context, `find` cùng id hai lần chỉ chạy một SELECT và trả **cùng một object** (identity map). **Second-level cache** dùng chung giữa các transaction, phải bật riêng và có bài toán làm mới dữ liệu (invalidation).
 
-## Giải thích sâu
+## 1. First-level cache có đặc điểm gì?
 
-First-level cache:
+- **Luôn bật**, không tắt được, phạm vi một context.
+- **Đảm bảo identity**: `em.find(User.class, 1) == em.find(User.class, 1)`.
+- **Nền của dirty checking**: giữ snapshot lúc load để so khi flush.
+- **Chỉ `find`/`getReference` theo id** đọc cache trước; JPQL vẫn chạy SQL xuống DB.
 
-- Luôn bật, không tắt được, phạm vi một context. Không phải cache hiệu năng giữa request.
-- Đảm bảo identity: `em.find(User.class, 1) == em.find(User.class, 1)`.
-- Là nền của dirty checking: Hibernate giữ snapshot lúc load để so khi flush.
-- JPQL query vẫn chạy SQL xuống DB, chỉ `find`/`getReference` theo id mới đọc từ cache trước.
+```java
+User a = em.find(User.class, 1L);   // SELECT
+User b = em.find(User.class, 1L);   // không SELECT
+a == b;                              // true
+```
 
-`EntityManagerFactory` nặng (parse metadata, pool), thread-safe, tạo một lần cho cả app. `EntityManager` thì không thread-safe vì giữ trạng thái context. Spring inject vào singleton một proxy dùng chung; mỗi lần gọi, proxy tìm `EntityManager` thật gắn với transaction của thread hiện tại (qua `TransactionSynchronizationManager`), nên vẫn an toàn.
+## 2. `EntityManager` không thread-safe, inject vào singleton sao được?
 
-Second-level cache (Ehcache, Caffeine, Infinispan qua JCache): cache theo id entity ở mức `SessionFactory`, kèm query cache tuỳ chọn. Bật khi dữ liệu đọc rất nhiều, ít đổi (danh mục, cấu hình), và chỉ có một đường ghi qua Hibernate. Không hợp khi nhiều service hoặc SQL thuần cùng ghi bảng, vì cache sẽ cũ; chạy nhiều instance thì cần cache phân tán hoặc chấp nhận TTL.
+| Đối tượng | Thread-safe | Vòng đời |
+|---|---|---|
+| `EntityManagerFactory` | Có | Một cho cả app, tạo nặng |
+| `EntityManager` | Không | Theo transaction |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Spring inject một **proxy dùng chung**. Mỗi lần gọi, proxy tìm `EntityManager` thật gắn với transaction của thread hiện tại (qua `TransactionSynchronizationManager`).
 
-- Hỏi tiếp: xử lý 1 triệu entity trong một context thì sao? Context phình to, phải `flush()` + `clear()` theo lô.
-- Ý Senior: thường cache ở tầng service (Redis, `@Cacheable` trên DTO) dễ kiểm soát hơn 2LC.
-- **Hiểu lầm thường gặp:** first-level cache giúp request sau nhanh hơn. Nó mất khi transaction kết thúc.
+## 3. Second-level cache khác gì?
+
+| Tiêu chí | First-level | Second-level |
+|---|---|---|
+| Phạm vi | Một `EntityManager` | Cả `SessionFactory` |
+| Bật | Luôn có | Phải cấu hình (Ehcache, Caffeine, Infinispan qua JCache) |
+| Rủi ro | Context phình to | Dữ liệu cũ khi có đường ghi khác |
+
+Hợp khi dữ liệu **đọc rất nhiều, ít đổi** (danh mục, cấu hình) và **chỉ ghi qua Hibernate**. Nhiều service hoặc SQL thuần cùng ghi thì cache sẽ cũ; nhiều instance thì cần cache phân tán hoặc chấp nhận TTL.
+
+## Tóm tắt
+
+- Persistence context = first-level cache, sống theo transaction.
+- Cùng id trong một context: cùng object, một SELECT.
+- `EntityManager` qua proxy của Spring nên an toàn trong singleton.
+- Second-level cache dùng chung, phải bật, dễ cũ.
+
+## Câu hỏi nối tiếp
+
+- **Xử lý 1 triệu entity trong một context?** Context phình to; `flush()` + `clear()` theo lô.
+- **Cache ở đâu dễ kiểm soát hơn 2LC?** Ở tầng service: Redis, `@Cacheable` trên DTO.
+- **Có query cache không?** Có, tuỳ chọn trong 2LC, nhưng bị xoá mỗi khi bảng liên quan thay đổi.
+- **Bẫy:** "First-level cache làm request sau nhanh hơn." Nó mất khi transaction kết thúc.

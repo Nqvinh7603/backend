@@ -10,28 +10,41 @@ related: [http-methods-get-post-put-delete, put-vs-patch-rest-api, idempotency-k
 
 ## Short answer
 
-Safe means the request does not change server state on the client's behalf (GET, HEAD, OPTIONS). Idempotent means sending it once or N times leaves the same final state (all safe methods, plus PUT and DELETE). PUT and DELETE are idempotent but not safe; POST is neither.
+**Safe** means the request **doesn't change server state** at the client's request (GET, HEAD, OPTIONS). **Idempotent** means sending it once or N times **leaves the same final state** (every safe method, plus PUT and DELETE). **PUT and DELETE** are idempotent but not safe; POST is neither.
 
-## Deep dive
+## 1. Why do these properties matter?
 
-### Why it matters
-Networks are unreliable: a client that times out does not know whether the server processed the request. With idempotent methods, clients, proxies and service meshes can retry automatically without harm. Retrying a POST can create a duplicate order — you need an idempotency key.
+Networks are unreliable: a client that times out **doesn't know whether the server processed the request**. With idempotent methods, clients, proxies and service meshes can **retry automatically** without harm. Retrying a POST can create a duplicate order: you need an idempotency key.
 
-### Examples
-- `PUT /users/42/email {"email":"a@x.com"}` sent 3 times → email is still `a@x.com`. Idempotent, not safe.
-- `DELETE /carts/7` sent twice → the cart is still deleted. The second response may be `404`; idempotency is about state, not responses.
-- `POST /orders` sent twice → two orders. Not idempotent.
-- `PATCH /accounts/1 {"op":"increment","balance":100}` → not idempotent; a "set field = value" PATCH is.
+## 2. Concrete examples?
 
-### Safe does not mean zero side effects
-GET still writes logs, bumps metrics, fills caches. "Safe" means the client neither requested nor is responsible for a state change. A GET that increments `view_count` is acceptable; a GET that charges money is not.
+```http
+PUT /users/42/email {"email":"a@x.com"}   ×3 → email is still a@x.com   (idempotent, not safe)
+DELETE /carts/7                            ×2 → cart still gone; 2nd may be 404
+POST /orders                               ×2 → 2 orders                (not idempotent)
+PATCH /accounts/1 {"op":"increment","balance":100} → not idempotent
+```
 
-### Idempotency is on you
-A method can be idempotent by spec while your code breaks it: a PUT that generates a new `id` or sends an email on every call is no longer idempotent. That is the implementation's responsibility.
+A PATCH that "sets field = value" is idempotent.
 
-## Tips & follow-ups
+## 3. Does safe mean no side effects at all?
 
-- Follow-up: how do you make POST idempotent? An idempotency key plus a result table with a UNIQUE constraint.
-- Senior point: idempotency must hold under concurrency — two identical PUTs arriving at once must still produce one outcome.
-- Tie it to retry policy: Spring Retry / Resilience4j should retry by default only idempotent methods.
-- **Common misconception:** idempotent means identical responses. Only server state must match; status codes may differ.
+No. GETs are still logged, counted in metrics, and update caches. "Safe" means **the client didn't ask for and isn't responsible for** a state change. A GET bumping `view_count` is acceptable; a GET charging money isn't.
+
+## 4. Is being idempotent per the spec enough?
+
+No, **the implementation can break it**: a PUT that generates a new `id` or sends an email on every call is no longer idempotent. That's the code's responsibility.
+
+## Summary
+
+- Safe: no state change (GET, HEAD, OPTIONS).
+- Idempotent: N calls equal one (adds PUT, DELETE).
+- PUT/DELETE are idempotent but not safe; POST is neither.
+- Idempotency is about state, not the response.
+
+## Follow-up questions
+
+- **Making POST idempotent?** An idempotency key + a results table with a UNIQUE constraint.
+- **Two identical PUTs arriving at once?** They must still yield one result; idempotency must hold under concurrency.
+- **Which methods get retry policies?** By default only idempotent ones, whether you use Resilience4j or Spring Framework 7's `@Retryable`.
+- **Trap:** "Idempotent means identical responses." Only the server state must match; status codes can differ.

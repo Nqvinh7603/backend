@@ -10,9 +10,9 @@ related: [owasp-top-10-spring-boot, xss-vs-csrf-and-csp]
 
 ## Trả lời ngắn
 
-SQL injection xảy ra khi input của người dùng được nối thẳng vào câu SQL, khiến dữ liệu bị hiểu thành lệnh — ví dụ `' OR '1'='1` vượt qua điều kiện WHERE. Cách phòng chính là parameterized query (`PreparedStatement`, JPA named parameter) để driver gửi giá trị tách khỏi câu lệnh. Bổ sung bằng whitelist cho phần không tham số hoá được và tài khoản DB quyền tối thiểu.
+**SQL injection** xảy ra khi input người dùng được **nối thẳng vào câu SQL**, khiến dữ liệu bị hiểu thành lệnh: ví dụ `' OR '1'='1` vượt qua điều kiện WHERE. Cách phòng chính là **parameterized query** (`PreparedStatement`, JPA named parameter) để driver gửi giá trị **tách khỏi câu lệnh**. Bổ sung bằng **whitelist** cho phần không tham số hoá được và **tài khoản DB quyền tối thiểu**.
 
-## Giải thích sâu
+## 1. Sai và đúng trông thế nào?
 
 ```java
 // Sai: nối chuỗi
@@ -22,23 +22,32 @@ PreparedStatement ps = conn.prepareStatement("SELECT * FROM users WHERE email = 
 ps.setString(1, email);
 ```
 
-### Chỗ PreparedStatement không che được
+## 2. PreparedStatement không che được chỗ nào?
 
-- **Tên cột/bảng, `ORDER BY`, hướng sắp xếp**: không bind được bằng `?`. Phải map qua whitelist: `Map.of("price", "p.price", "date", "p.created_at")`, giá trị lạ → 400.
-- **JPQL/HQL nối chuỗi**: `em.createQuery("... where name = '" + name + "'")` vẫn bị injection (HQL injection).
-- **Native query, `@Query(nativeQuery = true)`** có nối chuỗi, hoặc MyBatis dùng `${}` thay vì `#{}`.
+- **Tên cột/bảng, `ORDER BY`, hướng sắp xếp**: không bind được bằng `?`. Map qua whitelist: `Map.of("price", "p.price", "date", "p.created_at")`, giá trị lạ → 400.
+- **JPQL/HQL nối chuỗi**: `em.createQuery("... where name = '" + name + "'")` vẫn bị injection.
+- **Native query** nối chuỗi, hoặc **MyBatis `${}`** thay vì `#{}`.
 - **`LIKE`**: bind được nhưng cần escape `%`/`_` nếu không muốn user điều khiển pattern.
-- **Stored procedure** bên trong dùng dynamic SQL (`EXECUTE` + concat).
-- **Second-order injection**: dữ liệu đã lưu an toàn, sau đó bị một job khác lấy ra nối vào SQL.
-- **`IN (...)` động**: sinh đúng số dấu `?` thay vì nối danh sách.
+- **Stored procedure** dùng dynamic SQL (`EXECUTE` + concat).
+- **Second-order injection**: dữ liệu lưu an toàn, sau đó một job khác lấy ra nối vào SQL.
+- **`IN (...)` động**: sinh đúng số dấu `?`, không nối danh sách.
 
-### Phòng thủ nhiều lớp
+## 3. Phòng thủ nhiều lớp gồm gì?
 
-User DB của ứng dụng không có quyền DDL, không dùng superuser; tách user đọc/ghi nếu cần. Bật cảnh báo cho lỗi cú pháp SQL bất thường trong log, và chạy SAST (Semgrep, SonarQube) để bắt nối chuỗi trong code review.
+- **User DB** của app không có quyền DDL, không dùng superuser; tách user đọc/ghi nếu cần.
+- **Cảnh báo** lỗi cú pháp SQL bất thường trong log.
+- **SAST** (Semgrep, SonarQube) bắt nối chuỗi trong code review.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nối tiếp: "Escape ký tự đặc biệt thay cho PreparedStatement được không?" → không nên; escape dễ sót theo charset và dialect.
-- Ý ghi điểm: nêu cụ thể `ORDER BY` + whitelist và MyBatis `${}` — cho thấy kinh nghiệm thật.
-- Nhắc ORM không tự động an toàn nếu bạn tự build chuỗi query; Criteria API/QueryDSL an toàn hơn cho query động.
-- **Hiểu lầm thường gặp:** "Validate input ở frontend là đủ" — kẻ tấn công gọi API trực tiếp.
+- Injection: input nối vào SQL thành lệnh.
+- Luôn tham số hoá: `PreparedStatement`, named parameter, MyBatis `#{}`.
+- `ORDER BY`, tên cột: whitelist.
+- Quyền DB tối thiểu, SAST trong pipeline.
+
+## Câu hỏi nối tiếp
+
+- **Escape ký tự đặc biệt thay PreparedStatement được không?** Không nên; escape dễ sót theo charset và dialect.
+- **Dùng ORM là an toàn?** Không, nếu tự build chuỗi query; Criteria API/QueryDSL an toàn hơn cho query động.
+- **Dấu hiệu có kinh nghiệm thật?** Nêu được `ORDER BY` + whitelist và MyBatis `${}`.
+- **Bẫy:** "Validate input ở frontend là đủ." Kẻ tấn công gọi API trực tiếp.

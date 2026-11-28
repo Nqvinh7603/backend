@@ -10,11 +10,9 @@ related: [hmac-vs-digital-signature, aes-gcm-encrypt-pii-column, searchable-encr
 
 ## Trả lời ngắn
 
-Chữ ký một mình không chống replay: request hợp lệ bị bắt lại vẫn hợp lệ. Cần ký cả timestamp và nonce, từ chối timestamp lệch quá cửa sổ (ví dụ 5 phút) và nonce đã thấy trong cửa sổ đó, cộng idempotency theo mã giao dịch ở tầng nghiệp vụ. Xoay secret không downtime dựa trên `key_id` gắn vào mọi chữ ký và một giai đoạn bên kiểm chấp nhận cả khoá cũ lẫn mới.
+**Chữ ký một mình không chống replay**: request hợp lệ bị bắt lại vẫn hợp lệ. Cần **ký cả timestamp và nonce**, từ chối timestamp lệch quá cửa sổ (ví dụ 5 phút) và nonce đã thấy trong cửa sổ đó, cộng **idempotency theo mã giao dịch** ở tầng nghiệp vụ. Xoay secret không downtime dựa trên **`key_id`** gắn vào mọi chữ ký và một giai đoạn bên kiểm **chấp nhận cả khoá cũ lẫn mới**.
 
-## Giải thích sâu
-
-### Kiểm request đến
+## 1. Kiểm request đến thế nào?
 
 ```java
 long ts = Long.parseLong(req.getHeader("X-Timestamp"));
@@ -26,21 +24,32 @@ Boolean fresh = redis.opsForValue().setIfAbsent("nonce:" + kid + ":" + nonce, "1
 if (!Boolean.TRUE.equals(fresh)) throw conflict();
 ```
 
-- Kiểm chữ ký trước khi ghi nonce, nếu không kẻ tấn công spam nonce rác làm đầy Redis.
-- TTL của nonce ≥ cửa sổ timestamp, nên bộ nhớ có giới hạn.
-- Nghiệp vụ: bảng `processed_events(event_id UNIQUE)` — xử lý lại cùng sự kiện là no-op. Bên gửi webhook thường retry, nên idempotency là bắt buộc dù không có kẻ tấn công.
+- **Kiểm chữ ký trước khi ghi nonce**, nếu không kẻ tấn công spam nonce rác làm đầy Redis.
+- **TTL nonce ≥ cửa sổ timestamp**, nên bộ nhớ có giới hạn.
+- **Nghiệp vụ**: bảng `processed_events(event_id UNIQUE)`; xử lý lại cùng sự kiện là no-op. Bên gửi webhook thường retry, nên idempotency là bắt buộc dù không có kẻ tấn công.
 
-### Xoay secret/khoá không downtime
+## 2. Xoay secret không downtime ra sao?
 
-1. Tạo khoá mới `k2` trong secret manager/KMS; bên kiểm nạp cả `k1`, `k2` (reload động, không cần deploy).
+1. Tạo khoá mới `k2` trong secret manager/KMS; bên kiểm nạp **cả `k1`, `k2`** (reload động, không cần deploy).
 2. Bên ký chuyển sang `k2`, gửi `kid=k2` trong header (hoặc gửi song song hai chữ ký như Stripe).
 3. Chờ hết thời gian sống của dữ liệu ký bằng `k1` (retry webhook, token còn hạn) rồi gỡ `k1`.
 
-Với khoá mã hoá dữ liệu: envelope encryption nên xoay KEK chỉ cần mã hoá lại DEK; ciphertext cũ mang `keyId` nên vẫn giải mã được, re-encrypt dần bằng job nền. Nếu secret bị lộ: xoay ngay, điều tra sau, rút ngắn giai đoạn chấp nhận khoá cũ.
+**Secret bị lộ**: xoay ngay, điều tra sau, rút ngắn giai đoạn chấp nhận khoá cũ.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Khoá mã hoá dữ liệu thì xoay thế nào?
 
-- Nối tiếp: "Đồng hồ hai bên lệch thì sao?" → dùng NTP, cửa sổ vài phút; trả lỗi rõ để đối tác biết.
-- Ý ghi điểm: phân biệt ba lớp — chữ ký (toàn vẹn), timestamp + nonce (tươi), idempotency (tác dụng nghiệp vụ).
-- Nhắc mỗi đối tác một secret riêng để lộ một bên không ảnh hưởng bên khác và thu hồi được từng đối tác.
-- **Hiểu lầm thường gặp:** "Chỉ cần timestamp là đủ" — trong cửa sổ 5 phút request vẫn replay được nhiều lần.
+Envelope encryption: xoay KEK **chỉ cần mã hoá lại DEK**. Ciphertext cũ mang `keyId` nên vẫn giải mã được; re-encrypt dần bằng job nền.
+
+## Tóm tắt
+
+- Chữ ký: toàn vẹn; timestamp + nonce: độ tươi; idempotency: tác dụng nghiệp vụ.
+- Kiểm chữ ký trước, rồi mới ghi nonce.
+- Xoay khoá: `kid` + giai đoạn chấp nhận cả hai khoá.
+- Mỗi đối tác một secret riêng.
+
+## Câu hỏi nối tiếp
+
+- **Đồng hồ hai bên lệch?** Dùng NTP, cửa sổ vài phút; trả lỗi rõ để đối tác biết.
+- **Vì sao mỗi đối tác một secret?** Lộ một bên không ảnh hưởng bên khác, thu hồi được từng đối tác.
+- **Có nên log nonce bị từ chối?** Có, và cảnh báo khi tăng đột biến: dấu hiệu replay hoặc lỗi phía đối tác.
+- **Bẫy:** "Chỉ cần timestamp là đủ." Trong cửa sổ 5 phút request vẫn replay được nhiều lần.
