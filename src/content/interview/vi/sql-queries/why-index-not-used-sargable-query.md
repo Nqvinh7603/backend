@@ -10,30 +10,54 @@ related: [how-database-index-works-btree, composite-index-leftmost-prefix, plann
 
 ## Trả lời ngắn
 
-Hai nhóm lý do: hoặc index *không dùng được* (hàm hoặc phép tính bọc cột, ép kiểu ngầm, `LIKE '%abc'`, sai thứ tự cột composite), hoặc planner *chọn không dùng* vì điều kiện trả về quá nhiều dòng, bảng quá nhỏ, hoặc thống kê sai. Seq Scan không xấu khi cần đọc phần lớn bảng: đọc tuần tự rẻ hơn hàng triệu lần nhảy ngẫu nhiên qua index.
+Có hai nhóm lý do. Hoặc index **không dùng được** (hàm hay phép tính bọc cột, ép kiểu ngầm, `LIKE '%abc'`, sai thứ tự cột composite). Hoặc planner **chọn không dùng** vì điều kiện trả quá nhiều dòng, bảng quá nhỏ, hay thống kê sai. **Seq Scan không xấu** khi đọc phần lớn bảng.
 
-## Giải thích sâu
+## 1. "Sargable" là gì?
 
-**Điều kiện không sargable** (không dùng được index):
+**Sargable** (dùng được index để tìm) nghĩa là điều kiện so sánh **trực tiếp trên cột**, không bọc gì.
 
 ```sql
--- Chậm dần theo thời gian: hàm trên cột
-WHERE DATE(created_at) = CURDATE()
--- Sửa: so sánh khoảng trên chính cột, không bọc hàm
-WHERE created_at >= CURDATE() AND created_at < CURDATE() + INTERVAL 1 DAY
+WHERE DATE(created_at) = CURDATE()                          -- không dùng được index
+WHERE created_at >= CURDATE()
+  AND created_at <  CURDATE() + INTERVAL 1 DAY              -- dùng được
 ```
 
-Các dạng tương tự: `WHERE amount * 1.1 > 100`, `WHERE lower(email) = ?`, `WHERE phone = 0912...` khi `phone` là `varchar` (ép kiểu ngầm), `WHERE a = ? OR b = ?` không có index trên `b`.
+## 2. Những dạng nào làm mất index?
 
-Khi buộc phải dùng hàm, tạo **expression index**: `CREATE INDEX ON users (lower(email))`. Khi chỉ truy vấn một phần nhỏ dữ liệu, dùng **partial index**: `CREATE INDEX ON orders (created_at) WHERE status = 'PENDING'` — nhỏ, rẻ khi ghi.
+- **Phép tính trên cột**: `WHERE amount * 1.1 > 100`.
+- **Hàm trên cột**: `WHERE lower(email) = ?`.
+- **Ép kiểu ngầm**: `WHERE phone = 0912...` khi `phone` là `varchar`.
+- **`OR` sang cột không có index**: `WHERE a = ? OR b = ?`.
+- **Wildcard đầu**: `LIKE '%abc'`.
 
-**LIKE trong PostgreSQL:** `LIKE 'abc%'` dùng B-tree chỉ khi collation là `C` hoặc index tạo với `text_pattern_ops`. `LIKE '%abc%'` cần GIN với `pg_trgm`.
+## 3. Buộc phải dùng hàm thì sao?
 
-**Planner chọn Seq Scan hợp lý khi:** điều kiện khớp > ~5–10% bảng, bảng vài page, hoặc cần mọi cột của nhiều dòng. Không hợp lý khi `rows` ước lượng lệch xa thực tế → chạy `ANALYZE`, xem lại thống kê.
+| Index | Ví dụ | Dùng khi |
+|---|---|---|
+| Expression index | `CREATE INDEX ON users (lower(email))` | Luôn truy vấn qua hàm |
+| Partial index | `CREATE INDEX ON orders (created_at) WHERE status = 'PENDING'` | Chỉ hỏi một phần nhỏ dữ liệu; nhỏ, rẻ khi ghi |
+| GIN + `pg_trgm` | `LIKE '%abc%'` | Tìm chuỗi con |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+PostgreSQL: `LIKE 'abc%'` dùng B-tree **chỉ khi** collation là `C` hoặc index tạo với `text_pattern_ops`.
 
-- Liệt kê nhanh: hàm trên cột, ép kiểu, wildcard đầu, leftmost prefix, độ chọn lọc thấp, thống kê cũ.
-- Hỏi tiếp: "Ép planner dùng index được không?" → được để thử nghiệm, nhưng sửa nguyên nhân gốc mới đúng.
-- Chạy `EXPLAIN ANALYZE` để so `rows` ước lượng và thực tế.
-- **Hiểu lầm thường gặp:** thấy Seq Scan là thêm index — với truy vấn báo cáo đọc 60% bảng, index chỉ làm chậm hơn.
+## 4. Khi nào Seq Scan là đúng?
+
+- Điều kiện khớp **hơn khoảng 5–10%** bảng.
+- Bảng chỉ vài page.
+- Cần mọi cột của nhiều dòng.
+
+Sai khi `rows` ước lượng **lệch xa thực tế**: chạy `ANALYZE`, xem lại thống kê.
+
+## Tóm tắt
+
+- Không bọc hàm hay phép tính quanh cột trong `WHERE`.
+- Kiểu tham số phải khớp kiểu cột.
+- Expression index, partial index, trigram cho trường hợp đặc biệt.
+- Seq Scan đúng khi đọc phần lớn bảng.
+- So `rows` ước lượng và thực tế bằng `EXPLAIN ANALYZE`.
+
+## Câu hỏi nối tiếp
+
+- **Ép planner dùng index được không?** Được để thử, nhưng sửa nguyên nhân gốc mới đúng.
+- **Liệt kê nhanh các lý do?** Hàm trên cột, ép kiểu, wildcard đầu, leftmost prefix, độ chọn lọc thấp, thống kê cũ.
+- **Bẫy:** "Thấy Seq Scan là thêm index." Với báo cáo đọc 60% bảng, index chỉ làm chậm hơn.

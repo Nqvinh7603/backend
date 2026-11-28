@@ -10,35 +10,62 @@ related: [connection-pool-why-hikaricp, hikaricp-pool-sizing]
 
 ## Short answer
 
-The pool ran out of idle connections and the thread waited the full `connectionTimeout` (30 seconds by default) without one being returned. It is almost always connections held too long rather than a pool that is too small: long transactions, HTTP/Kafka calls inside `@Transactional`, connection leaks, or a slow DB. Look at `active`/`idle`/`waiting` in the message and the `hikaricp.connections.usage` metric, then shorten how long connections are held.
+The pool **has no idle connection** left, and the thread waited out `connectionTimeout` (30 seconds by default) without one being returned. It's almost always because connections are **held too long**, not because the pool is too small: long transactions, HTTP/Kafka calls inside `@Transactional`, connection leaks (never returned), or a slow DB.
 
-## Deep dive
+## 1. How do you read the error?
 
-### External calls inside a transaction
+The message reports `active`, `idle`, `waiting`. `active` = max, `idle` = 0, high `waiting` means **the pool is exhausted**. Then check metrics:
+
+- **`hikaricp.connections.usage`**: how long each borrow holds the connection.
+- **`hikaricp.connections.pending`**: how many threads are waiting.
+- **`pg_stat_activity`**: look for `idle in transaction` sessions.
+
+## 2. What's the most common cause?
+
+An external call **inside** a transaction:
 
 ```java
 @Transactional
 public void checkout(Order o) {
     repo.save(o);
-    paymentClient.charge(o);   // 800 ms holding an idle connection
+    paymentClient.charge(o);   // 800 ms holding a connection, doing nothing
 }
 ```
 
-Hold time grows with the other side's latency. By Little's Law, 10 connections each held for 1 s serve only 10 req/s. In an experiment, adding 50 ms of hold time made 200 tasks go from 55 ms to 1,100 ms; with a 500 ms timeout half of them failed. Fix: make the external call before (or after, via an outbox) and open only a short transaction for the write. Also set `spring.jpa.open-in-view=false`, since OSIV holds a connection for the whole request.
+By **Little's Law** (in flight = arrival rate × time spent), 10 connections each held for 1 second serve only **10 requests per second**.
 
-### The pool does not recover after a DB incident
+**Fix**: make the external call before (or after, via an outbox), and open only a short transaction to write. Set `spring.jpa.open-in-view=false`, because OSIV holds a connection for the whole request.
 
-The DB is healthy again but `pending` stays high, usually because:
+## 3. Why is the pool still stuck after the DB recovers?
 
-- Backlogged queues and retry storms keep load high.
-- Connections died silently behind NAT/firewall, and each borrow waits for a TCP timeout to detect it.
-- A leak holds connections forever.
+- **A backlog plus retry storms** keep the load high.
+- **Silently dead connections** behind NAT/firewalls: each borrow waits for a TCP timeout to find out.
+- **Leaks** hold connections forever.
 
-Diagnose with `usage` p99, `leakDetectionThreshold` logs, and `pg_stat_activity` looking for `idle in transaction`. Fix: reduce/space out retries (backoff + jitter, circuit breaker), a short `connectionTimeout` to drain the queue, `maxLifetime` below network timeouts, and `idle_in_transaction_session_timeout` on PostgreSQL.
+## 4. How do you fix it?
 
-## Tips & follow-ups
+| Measure | Effect |
+|---|---|
+| Retry with backoff + jitter, circuit breaker | Doesn't pile on more load |
+| `connectionTimeout` 1–3 s | Fail fast, return 503 instead of hanging threads |
+| `maxLifetime` < network timeouts | Never hands out dead connections |
+| `statement_timeout`, `idle_in_transaction_session_timeout` | One bad query can't hold a connection forever |
+| `leakDetectionThreshold` | Logs where code forgot to return one |
 
-- Follow-up: "Should we raise the pool to 100?" — only if there are waiters **and** the DB has spare CPU/IO; otherwise you just push the bottleneck into the DB.
-- Senior point: a 30 s `connectionTimeout` is too long for an API; 1–3 s fails fast and returns 503 instead of parking threads.
-- Set `statement_timeout`/query timeouts so one bad query cannot hold a connection indefinitely.
-- **Common misconception:** a pool timeout means the DB is down — usually the DB is fine and the application is the one holding connections.
+## Summary
+
+- Pool timeout = connections held too long, rarely a small pool.
+- No network calls inside `@Transactional`; disable OSIV.
+- Little's Law: hold time determines throughput.
+- Short `connectionTimeout`, plus DB-side timeouts.
+- Retry with backoff so the system can recover.
+
+## Follow-up questions
+
+- **Should you raise the pool to 100?** Only if threads are waiting **and** the DB has spare CPU/IO; otherwise you just move the bottleneck into the DB.
+- **Why is 30 s too long?** An API should fail fast in 1–3 s; waiting 30 s drains the whole server's threads.
+- **Trap:** "A pool timeout means the DB is down." Usually the DB is fine; the application is the one holding connections.
+
+::::deep[Numbers from an experiment]
+Adding 50 ms of connection hold time per task made 200 concurrent tasks go from about 55 ms to about 1,100 ms; with a 500 ms `connectionTimeout`, about half of them failed. Waiting grows with the queue rather than linearly, so an external call that gets a little slower can take down the whole API.
+::::

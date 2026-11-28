@@ -10,26 +10,55 @@ related: [recursive-cte-tree-hierarchy, exists-vs-in-vs-join-subquery, planner-r
 
 ## Short answer
 
-A CTE (`WITH ...`) is a named subquery written before the main statement; it can be referenced several times and can be recursive, and it is logically equivalent to a subquery. The difference is execution: if the CTE is **materialized** (computed once into a temporary result), the planner can't push filters into it or use the base table's indexes, which can make it hundreds of times slower.
+A **CTE** (`WITH ...`) is a **named** subquery written before the main statement; it can be reused and can be recursive. Logically it **equals a subquery**. The difference is execution: if a CTE is **materialized** (computed once into a temporary result), the planner can't push filters into it or use the base table's indexes, and it can be hundreds of times slower.
 
-## Deep dive
+## 1. How does materialization make it slow?
 
 ```sql
 WITH recent AS (SELECT * FROM orders WHERE created_at >= now() - interval '30 days')
 SELECT * FROM recent WHERE customer_id = 42;
+-- Materialized: computes all 30 days of orders, then filters customer_id = 42
+-- Inlined: uses an index on (customer_id, ...) straight to one customer
 ```
 
-- **PostgreSQL ≤ 11:** a CTE is always an "optimization fence" — it computes all 30 days of orders, then filters `customer_id = 42`.
-- **PostgreSQL 12+:** a non-recursive, side-effect-free CTE referenced **once** is inlined like a subquery. Referenced twice or more → materialized. Control it with `AS MATERIALIZED` / `AS NOT MATERIALIZED`.
-- **MySQL 8:** the optimizer chooses between merging and materializing (possibly with an automatic index on the temp result).
+## 2. How does each database handle CTEs?
 
-So "500 times slower after a refactor/upgrade" usually means a CTE went from inlined to materialized (a second reference was added), or row estimates went wrong. Check `EXPLAIN ANALYZE` for a `CTE Scan` producing many rows that are then filtered heavily.
+| Database | Behaviour |
+|---|---|
+| PostgreSQL ≤ 11 | A CTE is always an optimization fence, always materialized |
+| PostgreSQL 12+ | Inlined if non-recursive, side-effect free and referenced **once**; two or more references materialize it |
+| MySQL 8 | The optimizer chooses merge or materialize (it may auto-index the temp table) |
 
-**Temp tables for multi-step reports:** when one big statement has 6–7 CTEs and the planner misestimates a middle step, split it into `CREATE TEMP TABLE ... AS`, add an index, run `ANALYZE` on the temp table, then run the next step. The planner gets real statistics per step, and each part is easy to debug and time. Trade-offs: more round trips, and everything must run on the same session/connection (beware PgBouncer transaction mode).
+PostgreSQL lets you force it with `AS MATERIALIZED` / `AS NOT MATERIALIZED`.
 
-## Tips & follow-ups
+## 3. Why is it "500× slower after a refactor"?
 
-- CTEs improve readability; use `MATERIALIZED` deliberately when you want an expensive expression computed once.
-- CTEs containing `INSERT/UPDATE/DELETE ... RETURNING` (writable CTEs) are always executed.
-- Follow-up: "What are recursive CTEs for?" → walking trees and graphs.
-- **Common misconception:** "CTEs are always cached, so they're faster than subqueries" — materialization is often the cause of slowness, not a benefit.
+Usually a CTE **flipped from inlined to materialized** (a second reference was added), or a row estimate went wrong. Open `EXPLAIN ANALYZE` and look for a **`CTE Scan`** node that returns many rows and is then heavily filtered.
+
+## 4. What about multi-step reports?
+
+When a statement has 6–7 CTEs and the planner misestimates a middle step, split it into **temp tables**:
+
+```sql
+CREATE TEMP TABLE step1 AS SELECT ...;
+CREATE INDEX ON step1 (customer_id);
+ANALYZE step1;   -- real statistics for the next step
+```
+
+- **Gain**: correct statistics per step, easier to measure and debug.
+- **Cost**: more round-trips, must stay in one session (watch out for PgBouncer transaction mode).
+
+## Summary
+
+- A CTE is a named subquery; same logic.
+- Materialization blocks filter pushdown and index use.
+- PostgreSQL 12+ inlines single-use CTEs; force with `[NOT] MATERIALIZED`.
+- Look for a heavily filtered `CTE Scan` in the plan.
+- Complex reports: temp tables + `ANALYZE`.
+
+## Follow-up questions
+
+- **When do you want materialization?** When an expensive expression is used several times and should be computed once.
+- **Can a writable CTE be skipped?** No, a CTE with `INSERT/UPDATE/DELETE ... RETURNING` always runs.
+- **What are recursive CTEs for?** Walking trees and graphs.
+- **Trap:** "CTEs are always cached, so they're faster than subqueries." Materialization may be exactly what makes it slow.

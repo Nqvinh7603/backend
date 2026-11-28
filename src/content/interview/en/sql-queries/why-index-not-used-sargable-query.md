@@ -10,30 +10,54 @@ related: [how-database-index-works-btree, composite-index-leftmost-prefix, plann
 
 ## Short answer
 
-Two groups of reasons: either the index *can't be used* (a function or arithmetic around the column, implicit casts, `LIKE '%abc'`, wrong composite column order), or the planner *chooses not to* because the condition matches too many rows, the table is tiny, or statistics are wrong. A Seq Scan isn't bad when you need most of the table: reading sequentially beats millions of random hops through an index.
+There are two groups of reasons. Either the index **can't be used** (a function or arithmetic around the column, implicit casts, `LIKE '%abc'`, the wrong composite column order). Or the planner **chooses not to** because the condition matches too many rows, the table is tiny, or the statistics are wrong. **A Seq Scan isn't bad** when you read most of the table.
 
-## Deep dive
+## 1. What does "sargable" mean?
 
-**Non-sargable conditions** (can't use the index):
+**Sargable** (searchable with an index) means the condition compares **directly on the column**, with nothing wrapped around it.
 
 ```sql
--- Gets slower over time: function on the column
-WHERE DATE(created_at) = CURDATE()
--- Fix: a range on the bare column
-WHERE created_at >= CURDATE() AND created_at < CURDATE() + INTERVAL 1 DAY
+WHERE DATE(created_at) = CURDATE()                          -- can't use the index
+WHERE created_at >= CURDATE()
+  AND created_at <  CURDATE() + INTERVAL 1 DAY              -- can
 ```
 
-Similar cases: `WHERE amount * 1.1 > 100`, `WHERE lower(email) = ?`, `WHERE phone = 0912...` when `phone` is `varchar` (implicit cast), `WHERE a = ? OR b = ?` with no index on `b`.
+## 2. Which forms lose the index?
 
-When you must use a function, create an **expression index**: `CREATE INDEX ON users (lower(email))`. When queries only touch a small slice of data, use a **partial index**: `CREATE INDEX ON orders (created_at) WHERE status = 'PENDING'` — small and cheap to maintain.
+- **Arithmetic on the column**: `WHERE amount * 1.1 > 100`.
+- **A function on the column**: `WHERE lower(email) = ?`.
+- **Implicit casts**: `WHERE phone = 0912...` when `phone` is `varchar`.
+- **`OR` to an unindexed column**: `WHERE a = ? OR b = ?`.
+- **A leading wildcard**: `LIKE '%abc'`.
 
-**LIKE in PostgreSQL:** `LIKE 'abc%'` uses a B-tree only with the `C` collation or an index built with `text_pattern_ops`. `LIKE '%abc%'` needs GIN with `pg_trgm`.
+## 3. What if you must use a function?
 
-**The planner reasonably picks a Seq Scan when** the condition matches more than ~5–10% of the table, the table is a few pages, or many rows need all columns. It's unreasonable when estimated `rows` is far from actual → run `ANALYZE` and review statistics.
+| Index | Example | Use when |
+|---|---|---|
+| Expression index | `CREATE INDEX ON users (lower(email))` | You always query through the function |
+| Partial index | `CREATE INDEX ON orders (created_at) WHERE status = 'PENDING'` | You only query a small subset; small and cheap to write |
+| GIN + `pg_trgm` | `LIKE '%abc%'` | Substring search |
 
-## Tips & follow-ups
+PostgreSQL: `LIKE 'abc%'` uses a B-tree **only if** the collation is `C` or the index uses `text_pattern_ops`.
 
-- Quick checklist: function on the column, casts, leading wildcard, leftmost prefix, low selectivity, stale stats.
-- Follow-up: "Can you force the planner to use the index?" → fine for experiments, but fix the root cause.
-- Run `EXPLAIN ANALYZE` to compare estimated vs actual `rows`.
-- **Common misconception:** a Seq Scan means "add an index" — for a report reading 60% of the table, an index only makes it slower.
+## 4. When is a Seq Scan right?
+
+- The condition matches **more than about 5–10%** of the table.
+- The table is only a few pages.
+- You need every column of many rows.
+
+It's wrong when estimated `rows` is **far from actual**: run `ANALYZE`, review the statistics.
+
+## Summary
+
+- Don't wrap functions or arithmetic around columns in `WHERE`.
+- Parameter types must match column types.
+- Expression, partial and trigram indexes for special cases.
+- A Seq Scan is right when reading most of the table.
+- Compare estimated and actual `rows` with `EXPLAIN ANALYZE`.
+
+## Follow-up questions
+
+- **Can you force the planner to use the index?** For experiments, yes, but fix the root cause.
+- **Quick list of reasons?** Function on the column, casts, leading wildcard, leftmost prefix, low selectivity, stale statistics.
+- **Trap:** "A Seq Scan means add an index." For a report reading 60% of the table, an index only makes it slower.

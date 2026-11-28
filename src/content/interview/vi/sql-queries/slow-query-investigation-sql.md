@@ -10,34 +10,54 @@ related: [explain-vs-explain-analyze, planner-row-estimate-statistics, query-fas
 
 ## Trả lời ngắn
 
-Đi từ triệu chứng đến nguyên nhân: xác nhận chậm ở database (APM, trace), tìm câu SQL tốn nhất theo tổng thời gian (`pg_stat_statements`, slow query log), kiểm tra số lượng query mỗi request (N+1), rồi `EXPLAIN (ANALYZE, BUFFERS)` câu đó với tham số thật. Song song xem có gì *thay đổi*: deploy mới, dữ liệu tăng, lock, thống kê, tài nguyên server.
+Đi **từ triệu chứng tới nguyên nhân**: xác nhận chậm thật ở DB (trace), tìm câu tốn nhất theo **tổng thời gian**, kiểm tra **N+1**, rồi `EXPLAIN (ANALYZE, BUFFERS)` với tham số thật. Song song hỏi **"gần đây có gì thay đổi?"**: deploy, dữ liệu tăng, lock, thống kê, tài nguyên.
 
-## Giải thích sâu
+## 1. Chậm thật sự nằm ở đâu?
 
-**1. Khoanh vùng:** trace (OpenTelemetry, APM) cho biết thời gian nằm ở DB, ở chờ connection pool, hay ở code. Chờ pool (HikariCP `pending` cao) là vấn đề khác với query chậm.
+Trace (OpenTelemetry, APM) tách thời gian thành:
 
-**2. N+1:** một request sinh 1 query lấy danh sách + N query lấy chi tiết — thường do lazy loading của JPA. Dấu hiệu: hàng trăm query giống nhau mỗi request. Sửa: `JOIN FETCH`, `@EntityGraph`, batch fetching, hoặc một query `IN (...)`.
+- **DB**: câu SQL chạy lâu.
+- **Chờ connection pool**: HikariCP `pending` cao, là vấn đề khác hẳn.
+- **Code**: map dữ liệu, gọi dịch vụ khác.
 
-**3. Tìm query:**
+## 2. Có phải N+1 không?
+
+Một request sinh **1 truy vấn danh sách + N truy vấn chi tiết**, thường do lazy loading của JPA. Dấu hiệu: hàng trăm câu giống nhau mỗi request. Sửa bằng `JOIN FETCH`, `@EntityGraph`, batch fetching, hoặc một câu `IN (...)`.
+
+## 3. Tìm câu tốn nhất thế nào?
 
 ```sql
 SELECT query, calls, mean_exec_time, total_exec_time
 FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;
 ```
 
-**4. Phân tích plan:** Seq Scan trên bảng lớn, ước lượng rows lệch, nested loop với `loops` khổng lồ, `Sort` tràn đĩa (`external merge`), `Heap Fetches` cao.
+Trong plan, tìm: **Seq Scan** bảng lớn, `rows` ước lượng lệch, nested loop `loops` khổng lồ, `Sort` tràn đĩa (`external merge`), `Heap Fetches` cao.
 
-**5. Không phải lỗi plan:**
+## 4. Nếu plan không có lỗi thì sao?
 
-- **Lock:** `pg_stat_activity` với `wait_event_type = 'Lock'`, `pg_blocking_pids()`; MySQL `performance_schema.data_lock_waits`. Một transaction quên commit có thể chặn cả bảng.
-- **Bộ nhớ:** cache hit ratio giảm. Với InnoDB, buffer pool nên chứa được working set (thường 50–75% RAM của server DB chuyên dụng); dấu hiệu quá nhỏ: `Innodb_buffer_pool_reads` tăng so với `read_requests`, hit ratio < 99%, I/O đọc cao.
-- **Bloat, autovacuum** không theo kịp, I/O hoặc CPU bão hoà.
+| Nguyên nhân | Cách thấy |
+|---|---|
+| Lock | `pg_stat_activity` với `wait_event_type = 'Lock'`, `pg_blocking_pids()`; MySQL `performance_schema.data_lock_waits` |
+| Bộ nhớ thiếu | Cache hit ratio < 99%, `Innodb_buffer_pool_reads` tăng so với `read_requests` |
+| Bloat, autovacuum chậm | `pg_stat_user_tables`, kích thước bảng tăng bất thường |
+| Tài nguyên bão hoà | CPU, I/O của server DB |
 
-**6. Sửa và xác minh:** đổi một thứ một lần, đo lại p95, thêm test hiệu năng hoặc cảnh báo.
+Một transaction quên commit có thể chặn cả bảng.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 5. Sửa xong thì làm gì?
 
-- Câu hỏi đầu tiên luôn là "gần đây có gì thay đổi?".
-- Bật `auto_explain` với ngưỡng (ví dụ 500 ms) để bắt plan thật ở production.
-- Nhắc xếp theo tổng thời gian thay vì query chậm nhất là ý senior.
-- **Hiểu lầm thường gặp:** "chậm thì thêm index" — nguyên nhân có thể là lock, N+1, pool cạn, hoặc thống kê, không liên quan index.
+**Đổi một thứ mỗi lần**, đo lại p95, thêm test hiệu năng hoặc cảnh báo để lần sau phát hiện sớm.
+
+## Tóm tắt
+
+- Trace trước: DB, pool hay code?
+- Kiểm N+1.
+- Xếp truy vấn theo tổng thời gian, đọc `EXPLAIN (ANALYZE, BUFFERS)`.
+- Không phải plan: lock, bộ nhớ, bloat, tài nguyên.
+- Đổi từng thứ, đo lại.
+
+## Câu hỏi nối tiếp
+
+- **Bắt plan thật ở production thế nào?** `auto_explain` với ngưỡng, ví dụ 500 ms.
+- **Buffer pool InnoDB nên lớn cỡ nào?** Đủ chứa working set, thường 50–75% RAM của server DB chuyên dụng.
+- **Bẫy:** "Chậm thì thêm index." Nguyên nhân có thể là lock, N+1, pool cạn hay thống kê, không liên quan index.

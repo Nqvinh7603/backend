@@ -10,27 +10,50 @@ related: [slow-query-investigation-sql, planner-row-estimate-statistics, why-ind
 
 ## Trả lời ngắn
 
-Hai câu thường *không thực sự giống nhau*. Nghi phạm hàng đầu: prepared statement với plan generic (PostgreSQL chuyển sang generic plan sau 5 lần thực thi, không tối ưu cho giá trị lệch), ép kiểu tham số làm mất index (JDBC gửi `varchar`/`numeric` khác kiểu cột), và môi trường khác (transaction, `search_path`, timezone, `work_mem`, cache nóng hay lạnh). Ngoài ra là độ trễ ngoài DB: chờ connection pool, fetch và map hàng nghìn dòng.
+Hai câu thường **không thật sự giống nhau**. Ba nghi phạm hàng đầu: **generic plan** của prepared statement (không tối ưu cho giá trị lệch), **kiểu tham số sai** làm mất index, và **môi trường khác** (transaction, setting, cache). Ngoài ra là thời gian **ngoài DB**: chờ pool, fetch và map hàng nghìn dòng.
 
-## Giải thích sâu
+## 1. Generic plan là gì?
 
-**Generic plan:** JDBC PostgreSQL dùng server-side prepared statement sau `prepareThreshold = 5` lần. Từ lần thứ 6, nếu chi phí generic plan không tệ hơn nhiều custom plan trung bình, PostgreSQL dùng generic — plan không biết giá trị tham số. Với cột lệch (`status = 'PENDING'` chiếm 0.1%, `'DONE'` chiếm 99%), generic plan có thể chọn Seq Scan cho mọi giá trị. Tái hiện trong psql bằng `PREPARE` + `EXECUTE` 6 lần, hoặc đặt `plan_cache_mode = force_custom_plan` để thử.
+pgjdbc chuyển sang **server-side prepared statement** sau `prepareThreshold = 5` lần. Từ lần thứ 6, nếu plan chung (generic) không đắt hơn nhiều so với plan riêng trung bình, PostgreSQL dùng **generic plan**: plan không biết giá trị tham số.
 
-**Kiểu dữ liệu tham số:** Hibernate bind `String` cho cột `uuid`/`bigint`, hoặc MySQL so `varchar` cột với tham số số → ép kiểu trên cột, index bị bỏ. Kiểm tra log tham số và plan với `$1::type` đúng như driver gửi. MySQL còn có bẫy charset/collation khác nhau giữa connection và cột.
+Với cột lệch (`status = 'PENDING'` chiếm 0,1%, `'DONE'` chiếm 99%), generic plan có thể chọn **Seq Scan cho mọi giá trị**.
 
-**Môi trường:**
+```sql
+PREPARE q(text) AS SELECT * FROM orders WHERE status = $1;
+EXECUTE q('PENDING');   -- chạy 6 lần để thấy plan đổi
+SET plan_cache_mode = force_custom_plan;   -- thử ép plan riêng
+```
 
-- psql chạy một câu riêng lẻ; ứng dụng chạy trong transaction dài, có thể chờ lock.
-- `SET` khác nhau theo role/database (`work_mem`, `statement_timeout`).
-- Lần đầu chạy từ app cache lạnh; lần thử trong psql cache đã nóng.
+## 2. Kiểu tham số làm mất index thế nào?
 
-**Ngoài DB:** thời gian chờ `getConnection()`, Hibernate hydrate entity, N+1 lazy loading, `fetchSize` mặc định của PostgreSQL JDBC là tải *hết* kết quả vào bộ nhớ.
+- Hibernate bind `String` cho cột `uuid` hoặc `bigint`; MySQL so cột `varchar` với tham số số. Database **ép kiểu trên cột**, index bị bỏ.
+- MySQL còn bẫy **charset/collation** khác nhau giữa connection và cột.
+- Kiểm bằng log tham số, rồi chạy plan với `$1::type` đúng như driver gửi.
 
-Cách điều tra chính xác: bật `auto_explain` (với `log_analyze`) để lấy plan *thật* của câu từ ứng dụng, đối chiếu `pg_stat_statements`.
+## 3. Môi trường khác nhau ở đâu?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| psql | Ứng dụng |
+|---|---|
+| Một câu riêng lẻ | Trong transaction dài, có thể chờ lock |
+| Setting của bạn | `SET` theo role/database (`work_mem`, `statement_timeout`) |
+| Cache đã nóng | Lần đầu cache lạnh |
 
-- Nêu được ngưỡng 5 lần và generic plan là điểm phân biệt senior.
-- Hỏi tiếp: "Sửa thế nào?" → `plan_cache_mode` cho role/query, tách query theo giá trị lệch, partial index, đúng kiểu tham số.
-- Đo trace để chắc chắn thời gian thực sự nằm trong DB.
-- **Hiểu lầm thường gặp:** "cùng câu SQL thì cùng plan" — tham số, kiểu dữ liệu và chế độ prepare làm plan khác hẳn.
+## 4. Thời gian ngoài DB nằm ở đâu?
+
+- Chờ `getConnection()` từ pool.
+- Hibernate hydrate entity, **N+1** lazy loading.
+- `fetchSize` mặc định của pgjdbc là **tải hết** kết quả vào bộ nhớ.
+
+## Tóm tắt
+
+- "Cùng câu SQL" thường khác tham số, kiểu và chế độ prepare.
+- Sau 5 lần, PostgreSQL có thể dùng generic plan.
+- Kiểu tham số sai làm ép kiểu trên cột, mất index.
+- Kiểm môi trường: transaction, setting, cache.
+- Đo trace để chắc thời gian nằm trong DB.
+
+## Câu hỏi nối tiếp
+
+- **Lấy plan thật của câu từ ứng dụng thế nào?** Bật `auto_explain` (với `log_analyze`), đối chiếu `pg_stat_statements`.
+- **Sửa thế nào?** `plan_cache_mode` cho role/truy vấn, tách truy vấn theo giá trị lệch, partial index, bind đúng kiểu.
+- **Bẫy:** "Cùng câu SQL thì cùng plan." Tham số, kiểu dữ liệu và chế độ prepare làm plan khác hẳn.

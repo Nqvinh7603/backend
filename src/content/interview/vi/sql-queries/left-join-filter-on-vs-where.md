@@ -10,40 +10,45 @@ related: [sql-join-types-inner-left-self, count-star-vs-count-column, sql-null-p
 
 ## Trả lời ngắn
 
-Với `INNER JOIN` thì không khác về kết quả. Với `LEFT JOIN` thì khác hẳn: điều kiện ở `ON` quyết định dòng bảng phải nào được ghép, dòng trái vẫn giữ nguyên; điều kiện ở `WHERE` chạy sau khi join, loại cả những dòng mà phần bên phải là NULL, nên `LEFT JOIN` thực chất thành `INNER JOIN`.
+Với `INNER JOIN`, kết quả **như nhau**. Với `LEFT JOIN` thì **khác hẳn**: điều kiện ở `ON` chọn dòng bảng phải nào được ghép, dòng trái **vẫn giữ**; điều kiện ở `WHERE` chạy **sau** join, loại luôn dòng có phần phải là NULL, nên `LEFT JOIN` **thành `INNER JOIN`**.
 
-## Giải thích sâu
+## 1. Ví dụ sai và đúng?
 
-Yêu cầu: "mọi khách hàng kèm số đơn đã thanh toán, kể cả người có 0 đơn".
+Yêu cầu: mọi khách hàng kèm số đơn đã thanh toán, **kể cả người 0 đơn**.
 
 ```sql
 -- SAI: khách chưa có đơn PAID biến mất
-SELECT c.id, COUNT(o.id)
-FROM customer c
+SELECT c.id, COUNT(o.id) FROM customer c
 LEFT JOIN orders o ON o.customer_id = c.id
 WHERE o.status = 'PAID'
 GROUP BY c.id;
 
 -- ĐÚNG: điều kiện của bảng phải nằm trong ON
-SELECT c.id, COUNT(o.id)
-FROM customer c
+SELECT c.id, COUNT(o.id) FROM customer c
 LEFT JOIN orders o ON o.customer_id = c.id AND o.status = 'PAID'
 GROUP BY c.id;
 ```
 
-Ở câu sai, khách không có đơn PAID sẽ có `o.status IS NULL`; `NULL = 'PAID'` là UNKNOWN nên `WHERE` loại dòng đó. Optimizer của PostgreSQL và MySQL thậm chí nhận ra điều này và chuyển join thành inner (thấy trong `EXPLAIN`).
+## 2. Vì sao `WHERE` loại mất dòng?
 
-Quy tắc nhớ:
+Khách không có đơn PAID có `o.status IS NULL`. `NULL = 'PAID'` cho **UNKNOWN**, nên `WHERE` bỏ dòng đó. PostgreSQL và MySQL còn nhận ra và **đổi join thành inner**: plan hiện `Hash Join` thay vì `Hash Left Join`.
+
+## 3. Quy tắc nhớ là gì?
 
 - Điều kiện trên **bảng trái** → `WHERE` (lọc tập gốc).
 - Điều kiện trên **bảng phải** của outer join → `ON` (lọc cái được ghép).
-- Ngoại lệ cố ý: `WHERE right.id IS NULL` để làm anti-join.
+- **Ngoại lệ cố ý**: `WHERE right.id IS NULL` để làm anti-join.
+- Với `INNER JOIN`: quy ước `ON` cho điều kiện nối, `WHERE` cho điều kiện lọc, chỉ để dễ đọc.
 
-Với `INNER JOIN`, đặt ở `ON` hay `WHERE` là chuyện dễ đọc; quy ước phổ biến là `ON` cho điều kiện nối, `WHERE` cho điều kiện lọc.
+## Tóm tắt
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- `INNER JOIN`: `ON` hay `WHERE` cho cùng kết quả.
+- `LEFT JOIN`: lọc bảng phải ở `WHERE` biến nó thành inner.
+- Điều kiện bảng phải → `ON`; bảng trái → `WHERE`.
+- Đếm bằng `COUNT(o.id)` để khách 0 đơn ra 0.
 
-- Kết hợp với `COUNT(o.id)` thay vì `COUNT(*)` để khách 0 đơn ra 0 chứ không phải 1.
-- Hỏi tiếp: "Với `FULL OUTER JOIN` thì sao?" → điều kiện ở `WHERE` có thể biến nó thành LEFT/RIGHT/INNER tuỳ phía.
-- Đọc `EXPLAIN` thấy `Hash Join` thay vì `Hash Left Join` là dấu hiệu join đã bị biến thành inner.
-- **Hiểu lầm thường gặp:** "ON và WHERE luôn tương đương, optimizer sẽ lo" — chỉ đúng với INNER JOIN.
+## Câu hỏi nối tiếp
+
+- **Với `FULL OUTER JOIN` thì sao?** Điều kiện ở `WHERE` có thể biến nó thành LEFT, RIGHT hay INNER tuỳ phía bị lọc.
+- **Sao `COUNT(*)` cho 1 thay vì 0?** Dòng khách vẫn còn sau `LEFT JOIN`; đếm theo cột bảng phải.
+- **Bẫy:** "ON và WHERE luôn tương đương, optimizer sẽ lo." Chỉ đúng với INNER JOIN.

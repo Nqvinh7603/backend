@@ -10,28 +10,41 @@ related: [primary-key-vs-unique-key, database-constraints-vs-app-validation]
 
 ## Trả lời ngắn
 
-SQL chia thành DDL (định nghĩa cấu trúc: `CREATE`, `ALTER`, `DROP`, `TRUNCATE`), DML (thao tác dữ liệu: `SELECT`, `INSERT`, `UPDATE`, `DELETE`), DCL (phân quyền: `GRANT`, `REVOKE`) và TCL (giao dịch: `COMMIT`, `ROLLBACK`, `SAVEPOINT`). `DELETE` xoá từng dòng theo điều kiện, `TRUNCATE` xoá sạch dữ liệu nhưng giữ bảng, `DROP` xoá luôn cả bảng.
+SQL chia bốn nhóm: **DDL** (định nghĩa cấu trúc: `CREATE`, `ALTER`, `DROP`, `TRUNCATE`), **DML** (thao tác dữ liệu: `SELECT`, `INSERT`, `UPDATE`, `DELETE`), **DCL** (phân quyền: `GRANT`, `REVOKE`), **TCL** (giao dịch: `COMMIT`, `ROLLBACK`, `SAVEPOINT`). `DELETE` xoá **từng dòng theo điều kiện**, `TRUNCATE` **xoá sạch dữ liệu, giữ bảng**, `DROP` **xoá cả bảng**.
 
-## Giải thích sâu
+## 1. Ba lệnh xoá khác nhau ra sao?
 
-Lý do dùng database thay vì tự ghi file: bạn được miễn phí truy vấn khai báo (SQL), index, ràng buộc toàn vẹn, transaction ACID, kiểm soát truy cập đồng thời và khôi phục sau crash. Tự làm lại những thứ này trên file là tự viết một database tồi.
-
-| | `DELETE` | `TRUNCATE` | `DROP` |
+| Tiêu chí | `DELETE` | `TRUNCATE` | `DROP` |
 |---|---|---|---|
-| Loại | DML | DDL | DDL |
+| Nhóm | DML | DDL | DDL |
 | `WHERE` | Có | Không | Không |
-| Cơ chế | Xoá từng dòng, ghi log từng dòng, chạy trigger | Giải phóng page/file, cực nhanh | Xoá cấu trúc, index, quyền |
-| Rollback | Có | PostgreSQL: có (DDL transactional). MySQL: không, gây implicit commit | Như `TRUNCATE` |
+| Cách làm | Xoá từng dòng, ghi log từng dòng, chạy trigger | Bỏ cả page/file, rất nhanh | Xoá cấu trúc, index, quyền |
+| Rollback | Có | PostgreSQL: có. MySQL: không (commit ngầm) | Như `TRUNCATE` |
 | Auto-increment | Giữ nguyên | Reset | Mất |
-| FK tham chiếu tới | Kiểm tra từng dòng | MySQL từ chối; PostgreSQL cần `CASCADE` | Cần `CASCADE` |
+| Có FK trỏ tới | Kiểm từng dòng | MySQL từ chối; PostgreSQL cần `CASCADE` | Cần `CASCADE` |
 
-`DELETE` cả bảng 100 triệu dòng sẽ sinh lượng undo/WAL khổng lồ, giữ lock lâu và để lại bloat; nếu cần xoá hết, `TRUNCATE` tốt hơn. Nếu chỉ xoá một phần lớn, xoá theo lô (`LIMIT 10_000` mỗi vòng) hoặc thiết kế partition để `DROP PARTITION`.
+## 2. Xoá 100 triệu dòng bằng `DELETE` có sao không?
 
-Đặt tên cột trùng từ khoá (`order`, `user`, `group`) buộc phải quote ở mọi nơi (`"order"` hay `` `order` ``), rất dễ lỗi trong ORM và query viết tay; hãy chọn tên khác như `sort_order`.
+Có. Nó sinh **undo/WAL khổng lồ**, giữ lock lâu và để lại **bloat**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Cần xoá hết: dùng `TRUNCATE`.
+- Xoá một phần lớn: **xoá theo lô** (ví dụ 10.000 dòng mỗi vòng), hoặc thiết kế **partition** để `DROP PARTITION`.
 
-- Hỏi tiếp: "Xoá 50 triệu dòng cũ trên production thế nào?" → xoá theo lô, ngoài giờ cao điểm, hoặc partition theo thời gian rồi drop partition.
-- Nêu khác biệt PostgreSQL và MySQL về DDL trong transaction là điểm cộng.
-- `TRUNCATE` không kích hoạt trigger `ON DELETE` theo dòng.
-- **Hiểu lầm thường gặp:** `TRUNCATE` là "`DELETE` nhanh hơn" và luôn rollback được — trên MySQL nó commit ngầm, không rollback được.
+## 3. Sao không tự ghi dữ liệu ra file cho nhanh?
+
+Database cho sẵn: truy vấn khai báo (SQL), **index**, ràng buộc toàn vẹn, transaction **ACID**, kiểm soát truy cập đồng thời, khôi phục sau crash. Tự làm lại những thứ đó trên file là tự viết một database tồi.
+
+## Tóm tắt
+
+- DDL cấu trúc, DML dữ liệu, DCL quyền, TCL giao dịch.
+- `DELETE` từng dòng, có `WHERE`, chạy trigger.
+- `TRUNCATE` xoá sạch, nhanh, reset auto-increment; MySQL không rollback được.
+- `DROP` xoá cả bảng.
+- Xoá lượng lớn: theo lô hoặc drop partition.
+
+## Câu hỏi nối tiếp
+
+- **Xoá 50 triệu dòng cũ trên production thế nào?** Theo lô, ngoài giờ cao điểm; tốt hơn là partition theo thời gian rồi drop partition.
+- **`TRUNCATE` có chạy trigger `ON DELETE` không?** Không chạy trigger theo dòng.
+- **Đặt tên cột `order`, `user` được không?** Phải quote ở mọi nơi, dễ lỗi trong ORM; đặt tên khác như `sort_order`.
+- **Bẫy:** "`TRUNCATE` là `DELETE` nhanh hơn và luôn rollback được." Trên MySQL nó commit ngầm.

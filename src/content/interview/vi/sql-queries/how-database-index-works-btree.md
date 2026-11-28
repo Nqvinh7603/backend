@@ -10,27 +10,50 @@ related: [composite-index-leftmost-prefix, why-index-not-used-sargable-query, cl
 
 ## Trả lời ngắn
 
-Index là cấu trúc dữ liệu phụ, sắp xếp sẵn giá trị của một hoặc vài cột kèm con trỏ tới dòng, giúp tìm dòng bằng vài lần đọc page thay vì quét cả bảng. Database dùng B+tree vì cây rất "thấp và rộng": mỗi node là một page 8–16 KB chứa hàng trăm khoá, nên bảng một tỉ dòng chỉ cần 3–4 tầng, và các lá nối với nhau giúp quét khoảng và `ORDER BY` hiệu quả.
+**Index** là cấu trúc phụ **sắp sẵn** giá trị của một hoặc vài cột, kèm con trỏ tới dòng, để tìm dòng bằng **vài lần đọc page** thay vì quét cả bảng. Database dùng **B+tree** vì cây **thấp và rộng**: mỗi node là một page chứa hàng trăm khoá, nên bảng một tỉ dòng chỉ cần **3–4 tầng**.
 
-## Giải thích sâu
+## 1. Vì sao không dùng cây nhị phân?
 
-**Vì sao không dùng cây nhị phân?** Mỗi node chỉ có 2 nhánh → bảng 1 tỉ dòng cao ~30 tầng, mỗi tầng có thể là một lần đọc đĩa ngẫu nhiên. B+tree với fan-out ~500 cần log₅₀₀(10⁹) ≈ 3–4 tầng, và tầng gốc/nhánh thường nằm sẵn trong RAM.
+| Cây | Nhánh mỗi node | Độ cao cho 1 tỉ dòng |
+|---|---|---|
+| Nhị phân | 2 | ~30 tầng |
+| B+tree | ~500 | 3–4 tầng |
 
-**B+tree khác B-tree:** dữ liệu (hoặc con trỏ dòng) chỉ nằm ở lá, node trong chỉ chứa khoá định hướng → nhiều khoá hơn mỗi page, cây thấp hơn. Các lá liên kết thành danh sách → `BETWEEN`, `>`, `ORDER BY ... LIMIT` chỉ cần tìm điểm đầu rồi đi tuần tự.
+Mỗi tầng có thể là **một lần đọc đĩa ngẫu nhiên**. Với B+tree, tầng gốc và nhánh thường đã nằm sẵn trong RAM.
 
-B+tree hỗ trợ: `=`, `<`, `>`, `BETWEEN`, `IN`, `LIKE 'abc%'`, `ORDER BY`, `MIN/MAX`. Không hỗ trợ tốt: `LIKE '%abc'`, hàm bọc cột, phủ định `<>`.
+## 2. B+tree khác B-tree ở đâu?
 
-**Cái giá của index — khi nào không nên thêm:**
+- **Dữ liệu chỉ ở lá**: node trong chỉ chứa khoá dẫn đường, nên mỗi page chứa nhiều khoá hơn, cây thấp hơn.
+- **Lá nối thành danh sách**: `BETWEEN`, `>`, `ORDER BY ... LIMIT` chỉ cần tìm điểm đầu rồi đi tuần tự.
+- **Luôn cân bằng**: mọi lá cùng độ sâu.
 
-- Mỗi `INSERT/UPDATE/DELETE` phải cập nhật mọi index liên quan; bảng 10 index ghi chậm hẳn.
-- Tốn dung lượng và chiếm chỗ trong buffer pool.
-- Cột có độ chọn lọc thấp (`gender`, `is_active` 95% true) gần như vô dụng: planner sẽ quét bảng.
-- Bảng nhỏ vài nghìn dòng: quét tuần tự đã đủ nhanh.
-- Index trùng lặp: `(a)` thừa khi đã có `(a, b)`.
+## 3. B+tree phục vụ được điều kiện nào?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Được | Không tốt |
+|---|---|
+| `=`, `<`, `>`, `BETWEEN`, `IN` | `LIKE '%abc'` |
+| `LIKE 'abc%'` | Hàm bọc cột, ví dụ `lower(email)` |
+| `ORDER BY`, `MIN/MAX` | Phủ định `<>` |
 
-- Nói con số cụ thể (page 8 KB PostgreSQL, 16 KB InnoDB, 3–4 tầng) tạo ấn tượng tốt.
-- Hỏi tiếp: "Index có làm chậm ghi không?" → có, mỗi index thêm một lần ghi và WAL.
-- Dùng `pg_stat_user_indexes` (idx_scan = 0) để tìm index không ai dùng.
-- **Hiểu lầm thường gặp:** "B+tree bị mất cân bằng nên phải rebuild định kỳ" — B+tree luôn cân bằng; rebuild chỉ để xử lý bloat.
+## 4. Khi nào **không** nên thêm index?
+
+- **Bảng ghi nhiều**: mỗi `INSERT/UPDATE/DELETE` cập nhật mọi index; 10 index thì ghi chậm hẳn.
+- **Cột ít chọn lọc**: `gender`, `is_active` 95% true; planner sẽ quét bảng.
+- **Bảng nhỏ** vài nghìn dòng: quét tuần tự đủ nhanh.
+- **Index trùng**: `(a)` thừa khi đã có `(a, b)`.
+
+Index còn tốn dung lượng và chiếm chỗ trong buffer pool.
+
+## Tóm tắt
+
+- Index = dữ liệu sắp sẵn + con trỏ dòng.
+- B+tree fan-out ~500, 3–4 tầng cho 1 tỉ dòng.
+- Lá nối nhau nên quét khoảng và sắp xếp rẻ.
+- Index làm chậm ghi; đừng thêm cho cột ít chọn lọc hay bảng nhỏ.
+
+## Câu hỏi nối tiếp
+
+- **Page lớn bao nhiêu?** 8 KB ở PostgreSQL, 16 KB ở InnoDB.
+- **Index có làm chậm ghi không?** Có, mỗi index thêm một lần ghi và WAL.
+- **Tìm index không ai dùng?** `pg_stat_user_indexes` với `idx_scan = 0`.
+- **Bẫy:** "B+tree mất cân bằng nên phải rebuild định kỳ." B+tree luôn cân bằng; rebuild chỉ để xử lý bloat.

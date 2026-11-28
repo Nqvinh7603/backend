@@ -10,41 +10,55 @@ related: [window-function-vs-group-by, sql-second-highest-salary, composite-inde
 
 ## Short answer
 
-The common way: number rows within each group with `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC)` and filter `rn <= 3` in an outer query. When there are few customers but each has many orders, a `LATERAL` join (PostgreSQL) with an index on `(customer_id, created_at DESC)` is much faster because it reads only 3 entries per customer.
+The common way: **number the rows within each group** with `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC)` and filter `rn <= 3` in an outer query. When there are **few customers with many orders each**, `LATERAL` with an index on `(customer_id, created_at DESC)` is much faster, because it reads only 3 entries per customer.
 
-## Deep dive
+## 1. How do you write it with a window function?
 
 ```sql
--- Option 1: window function (PostgreSQL, MySQL 8+)
 SELECT *
 FROM (SELECT o.*, ROW_NUMBER() OVER (PARTITION BY customer_id
                                      ORDER BY created_at DESC, id DESC) AS rn
       FROM orders o) t
 WHERE rn <= 3;
+```
 
--- Option 2: LATERAL, top-N per group via the index
+You need the wrapping subquery: window functions are computed **after** `WHERE`, so `rn` can't be filtered at the same level.
+
+## 2. How do you write it with `LATERAL`?
+
+```sql
 SELECT c.id, o.*
 FROM customer c
 CROSS JOIN LATERAL (
   SELECT * FROM orders o
   WHERE o.customer_id = c.id
-  ORDER BY created_at DESC LIMIT 3) o;
+  ORDER BY created_at DESC LIMIT 3) o;   -- one index seek per customer
 ```
 
-**Which to choose:**
+PostgreSQL and MySQL 8.0.14+ both support `LATERAL`.
 
-- The window function reads the *whole* `orders` table (or the filtered part), sorts/partitions, then throws most of it away. Good when you need most customers and each has few orders.
-- `LATERAL` + index `(customer_id, created_at DESC)` runs a nested loop: one index seek per customer, read 3 rows, stop. Good when a page shows 50 customers or each customer has thousands of orders. MySQL 8.0.14+ supports `LATERAL` too.
+## 3. Which one do you pick?
 
-**Easy mistakes:**
+| Aspect | Window function | `LATERAL` + index |
+|---|---|---|
+| Reads | All of `orders` (or the filtered part), sorts, discards most | 3 rows per customer, then stops |
+| Good when | Most customers needed, few orders each | A page of 50 customers, or thousands of orders each |
+| Index needed | Not required | `(customer_id, created_at DESC)` |
 
-- Add `id DESC` to `ORDER BY` as a tie-breaker; two orders with the same `created_at` otherwise give unstable results.
-- `ROW_NUMBER` returns exactly 3 rows; `RANK`/`DENSE_RANK` may return more on ties — choose per requirement.
-- You can't filter `rn` in the same level's `WHERE` because window functions are computed after `WHERE`.
+## 4. What's easy to get wrong?
 
-## Tips & follow-ups
+- **Add `id DESC`** as a tiebreaker: two orders with the same `created_at` make the result unstable.
+- **Pick the ranking function**: `ROW_NUMBER` gives exactly 3 rows; `RANK`/`DENSE_RANK` may give more on ties.
 
-- Offering both approaches and when to use each is a mid/senior signal.
-- PostgreSQL's `DISTINCT ON (customer_id)` handles N = 1.
-- Follow-up: "What about MySQL 5.7?" → user variables or a correlated subquery counting newer orders; better to upgrade.
-- **Common misconception:** `GROUP BY customer_id ORDER BY created_at DESC LIMIT 3` — `LIMIT` applies to the whole result, not per group.
+## Summary
+
+- `ROW_NUMBER() OVER (PARTITION BY ...)`, then filter `rn <= N` outside.
+- `LATERAL` + a composite index for few groups with many rows each.
+- Add a tiebreaker to `ORDER BY`.
+- Choose `ROW_NUMBER` or `RANK` based on how ties should behave.
+
+## Follow-up questions
+
+- **What about N = 1?** PostgreSQL has `DISTINCT ON (customer_id)`.
+- **MySQL 5.7 has no window functions?** User variables or a correlated subquery counting newer orders; better to upgrade.
+- **Trap:** "`GROUP BY customer_id ORDER BY created_at DESC LIMIT 3`." `LIMIT` applies to the whole result, not per group.

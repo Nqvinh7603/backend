@@ -10,30 +10,47 @@ related: [sql-logical-query-processing-order, count-star-vs-count-column, window
 
 ## Short answer
 
-`WHERE` filters individual rows *before* grouping, so it can't use aggregate functions. `HAVING` filters groups *after* `GROUP BY`, so conditions on `COUNT`, `SUM`, `AVG` go there. Conditions that don't depend on an aggregate belong in `WHERE`, to shrink the data early.
+`WHERE` filters **each row before** grouping, so it **can't use aggregates**. `HAVING` filters **each group after** `GROUP BY`, so conditions on `COUNT`, `SUM`, `AVG` go there. A condition that doesn't depend on an aggregate should **always go in `WHERE`** to cut data early.
 
-## Deep dive
+## 1. An example using both?
 
-Example: "which genres were reserved more than 10 times in 2024, Vietnamese-language books only":
+"Which book genres were reserved more than 10 times in 2024, counting only Vietnamese books":
 
 ```sql
 SELECT b.genre, COUNT(*) AS reservations
-FROM reservation r
-JOIN book b ON b.id = r.book_id
-WHERE b.language = 'vi'                       -- row condition
+FROM reservation r JOIN book b ON b.id = r.book_id
+WHERE b.language = 'vi'                    -- row condition
   AND r.created_at >= '2024-01-01'
   AND r.created_at <  '2025-01-01'
 GROUP BY b.genre
-HAVING COUNT(*) > 10;                         -- group condition
+HAVING COUNT(*) > 10;                      -- group condition
 ```
 
-Why not put everything in `HAVING`? Semantically, `HAVING b.language = 'vi'` isn't even valid unless `language` is in the `GROUP BY`. Performance-wise, `WHERE` can use indexes and drops rows before grouping; filtering in `HAVING` means grouping everything and then throwing groups away. (PostgreSQL can push conditions on grouped columns down, but don't rely on it.)
+## 2. Why not put everything in `HAVING`?
 
-`GROUP BY` rule: every `SELECT` column must be in the `GROUP BY` or inside an aggregate. Old MySQL (with `ONLY_FULL_GROUP_BY` off) allowed violations and returned an arbitrary value from the group — a subtle bug source. PostgreSQL allows columns functionally dependent on a grouped PK.
+- **Meaning**: `HAVING b.language = 'vi'` isn't valid if `language` isn't in the `GROUP BY`.
+- **Performance**: `WHERE` can use indexes and drops rows **before** grouping; `HAVING` groups everything and then throws some away.
+- PostgreSQL may push conditions on grouping columns down itself, but don't rely on it.
 
-## Tips & follow-ups
+## 3. What's the `GROUP BY` rule?
 
-- Follow-up: "Can you use `HAVING` without `GROUP BY`?" → yes, the whole table is one group.
-- Mentioning `ONLY_FULL_GROUP_BY` shows real MySQL experience.
-- Filter time ranges with `>=` and `<` rather than functions on the column so indexes apply.
-- **Common misconception:** `HAVING` is just `WHERE` written after `GROUP BY` — they run at different stages on different things.
+Every column in `SELECT` must be **in the `GROUP BY` or inside an aggregate**.
+
+| Database | On violation |
+|---|---|
+| MySQL with `ONLY_FULL_GROUP_BY` off | Runs and returns an arbitrary value from the group (a hidden bug) |
+| MySQL 5.7+ default, PostgreSQL | Error |
+| PostgreSQL | Allows columns functionally dependent on a grouped PK |
+
+## Summary
+
+- `WHERE` filters rows, before grouping; no aggregates.
+- `HAVING` filters groups, after grouping; aggregates allowed.
+- Put plain conditions in `WHERE` to use indexes and filter early.
+- `SELECT` columns must be grouped or aggregated.
+
+## Follow-up questions
+
+- **Can you have `HAVING` without `GROUP BY`?** Yes, the whole table is one group.
+- **How do you filter a date range and still use the index?** `>=` and `<` on the column itself, no function around it.
+- **Trap:** "`HAVING` is just `WHERE` written after `GROUP BY`." They run at different stages on different things.

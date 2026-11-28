@@ -10,30 +10,50 @@ related: [composite-index-leftmost-prefix, clustered-index-vs-heap-table, explai
 
 ## Short answer
 
-A covering index contains every column a query needs, so the database answers from the index without touching the table. PostgreSQL shows it as `Index Only Scan`, MySQL as `Using index` in Extra. An Index Scan reads the index and then jumps to the table per row; a Bitmap Heap Scan collects row locations from the index into a bitmap and reads the table in page order — good for a medium number of rows.
+A **covering index** holds **every column** the query needs, so the database answers from the index **without reading the table**. PostgreSQL shows `Index Only Scan`, MySQL shows `Using index`. Other scan types are Index Scan (read the index, then jump to the table per row) and Bitmap Heap Scan (collect locations, then read the table by page).
 
-## Deep dive
+## 1. How do the scan types differ?
 
-| Scan type (PostgreSQL) | Mechanism | Fits when |
+| Scan (PostgreSQL) | How it works | Good when |
 |---|---|---|
-| `Index Scan` | Walk the index, one (random) heap read per entry | Few rows, index order needed |
+| `Index Scan` | Walk the index, one heap read per entry (random) | Few rows, index order needed |
 | `Index Only Scan` | Read only the index, check the visibility map | Index covers all columns |
-| `Bitmap Index Scan` + `Bitmap Heap Scan` | Collect TIDs, sort by page, read the heap more sequentially | Thousands to hundreds of thousands of rows, combining indexes (BitmapAnd/Or) |
+| `Bitmap Index Scan` + `Bitmap Heap Scan` | Collect TIDs, sort by page, read the heap more sequentially | Thousands to hundreds of thousands of rows, combining indexes |
 | `Seq Scan` | Read the whole table | Most of the table |
 
+## 2. How do you make an index cover the query?
+
 ```sql
--- PostgreSQL 11+: INCLUDE adds "payload" columns to leaves, not to the key
+-- PostgreSQL 11+: INCLUDE adds "carried" columns at the leaves
 CREATE INDEX idx_orders_cust ON orders (customer_id, created_at) INCLUDE (total);
 SELECT created_at, total FROM orders WHERE customer_id = 42 ORDER BY created_at;
+-- Index Only Scan
 ```
 
-**INCLUDE vs adding to the key:** `INCLUDE` columns live only in leaves, don't affect ordering, and aren't used for searching or uniqueness — so `UNIQUE (email) INCLUDE (name)` enforces uniqueness on `email` only, and inner nodes stay small. MySQL has no `INCLUDE`; add the column to the key. InnoDB secondary indexes always contain the PK, so `SELECT id` via a secondary index is already covering.
+## 3. How is `INCLUDE` different from adding key columns?
 
-**PostgreSQL trap:** an `Index Only Scan` still reads the heap for pages not marked all-visible in the visibility map. Check `Heap Fetches` in `EXPLAIN ANALYZE`; a large number means you need more frequent `VACUUM`.
+- **Leaves only**: not part of the sort order, not searchable, inner nodes stay smaller.
+- **Not part of uniqueness**: `UNIQUE (email) INCLUDE (name)` enforces uniqueness on `email` only.
+- **MySQL has no `INCLUDE`**: add the column to the key. InnoDB secondaries always contain the PK, so `SELECT id` from one is already covering.
 
-## Tips & follow-ups
+## 4. Does `Index Only Scan` guarantee no table reads?
 
-- Don't make every index covering: larger indexes, slower writes, more buffer usage.
-- `SELECT *` almost always defeats a covering index — a practical reason to select only needed columns.
-- Follow-up: "When does the planner pick a bitmap scan?" → medium row counts, or combining `OR` conditions across two indexes.
-- **Common misconception:** "Index Only Scan guarantees no table reads" — it depends on the visibility map.
+**No.** If a page isn't marked **all-visible** in the visibility map, the heap must still be read for the MVCC check. Look at `Heap Fetches` in `EXPLAIN ANALYZE`; a large number means you need more frequent `VACUUM`.
+
+## Summary
+
+- A covering index answers without reading the table.
+- PostgreSQL uses `INCLUDE`; MySQL adds columns to the key.
+- Bitmap scans suit medium row counts or combined conditions.
+- High `Heap Fetches`: needs `VACUUM`.
+- `SELECT *` almost always defeats covering.
+
+## Follow-up questions
+
+- **When does the planner pick a bitmap scan?** Medium row counts, or combining `OR`/`AND` conditions on two indexes (BitmapOr/BitmapAnd).
+- **Should every index be covering?** No: bigger indexes, slower writes, more buffer usage.
+- **Trap:** "Index Only Scan means the table is never read." It depends on the visibility map.
+
+::::deep[Visibility map and the cost of covering]
+The visibility map marks a heap page all-visible when every row on it is visible to every transaction; `VACUUM` sets the bit and any write to the page clears it. Constantly written tables therefore benefit less from Index Only Scan. Extra index columns make leaves bigger, with fewer entries per page, so they only pay off for hot queries.
+::::

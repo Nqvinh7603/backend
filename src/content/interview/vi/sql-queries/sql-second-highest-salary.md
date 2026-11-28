@@ -10,39 +10,56 @@ related: [window-function-vs-group-by, sql-top-n-per-group, sql-null-pitfalls-no
 
 ## Trả lời ngắn
 
-Lấy các mức lương *khác nhau*, xếp giảm dần, bỏ qua N−1 mức đầu và lấy một: `SELECT DISTINCT salary ... ORDER BY salary DESC LIMIT 1 OFFSET N-1`. Bọc trong subquery vô hướng để khi không đủ N mức thì kết quả là NULL thay vì rỗng. Cách tổng quát hơn là `DENSE_RANK()`.
+Lấy các mức lương **khác nhau**, xếp giảm dần, bỏ N−1 mức đầu và lấy một: `SELECT DISTINCT salary ... ORDER BY salary DESC LIMIT 1 OFFSET N-1`. **Bọc trong subquery vô hướng** để khi không đủ N mức thì ra **NULL** thay vì rỗng. Cách tổng quát hơn là **`DENSE_RANK()`**.
 
-## Giải thích sâu
+## 1. Có những cách viết nào?
 
 ```sql
 -- Cách 1: DISTINCT + OFFSET, bọc để ra NULL
 SELECT (SELECT DISTINCT salary FROM employee
-        ORDER BY salary DESC
-        LIMIT 1 OFFSET 1) AS second_highest;
+        ORDER BY salary DESC LIMIT 1 OFFSET 1) AS second_highest;
 
 -- Cách 2: DENSE_RANK, dễ mở rộng theo phòng ban
 SELECT MAX(salary) AS nth
-FROM (SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS rk
-      FROM employee) t
+FROM (SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS rk FROM employee) t
 WHERE rk = 2;
 
--- Cách 3: không window function
-SELECT MAX(salary) FROM employee
-WHERE salary < (SELECT MAX(salary) FROM employee);
+-- Cách 3: không window function, chỉ cho N = 2
+SELECT MAX(salary) FROM employee WHERE salary < (SELECT MAX(salary) FROM employee);
 ```
 
-Các bẫy mà người phỏng vấn đang chờ:
+## 2. Đồng hạng thì sao?
 
-- **Đồng hạng:** lương `[100, 100, 90]` → cao thứ 2 là 90. Thiếu `DISTINCT` hoặc dùng `ROW_NUMBER`/`RANK` sẽ trả 100 (ROW_NUMBER) hoặc không có rank 2 (RANK nhảy từ 1 lên 3).
-- **Không tồn tại:** chỉ một nhân viên → phải trả một dòng NULL. `MAX()` trên tập rỗng và subquery vô hướng rỗng đều cho NULL; chỉ dùng `LIMIT/OFFSET` thì trả về 0 dòng.
-- **NULL trong lương:** `ORDER BY ... DESC` ở PostgreSQL đặt NULL lên đầu; thêm `WHERE salary IS NOT NULL` hoặc `NULLS LAST`.
-- Cách 3 chỉ dùng được cho N = 2; với N tổng quát, dùng cách 1 hoặc 2.
+Lương `[100, 100, 90]`: cao thứ 2 là **90**.
 
-Về hiệu năng, index trên `salary` giúp cách 1 và 3 chỉ đọc vài entry đầu của B-tree.
+| Hàm | Kết quả với `[100, 100, 90]` |
+|---|---|
+| `ROW_NUMBER` | 1, 2, 3 → hạng 2 là 100 (sai) |
+| `RANK` | 1, 1, 3 → không có hạng 2 |
+| `DENSE_RANK` | 1, 1, 2 → hạng 2 là 90 (đúng) |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Không có mức thứ hai thì trả gì?
 
-- Hỏi tiếp: "Lương cao thứ 2 của *mỗi phòng ban*?" → `DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC)`.
-- Nói rõ cách hiểu "thứ 2" (theo giá trị hay theo người) trước khi viết là điểm cộng.
-- Trong MySQL, `OFFSET` không nhận biểu thức `N-1`; tính sẵn trong function hoặc từ ứng dụng.
-- **Hiểu lầm thường gặp:** `ORDER BY salary DESC LIMIT 1 OFFSET 1` là đủ — sai khi có đồng hạng và khi không có dòng thứ hai.
+Chỉ một nhân viên thì phải trả **một dòng NULL**:
+
+- `MAX()` trên tập rỗng và **subquery vô hướng rỗng** đều cho NULL.
+- Chỉ dùng `LIMIT/OFFSET` trần thì trả **0 dòng**.
+
+## 4. Lương có NULL thì sao?
+
+PostgreSQL xếp NULL **lên đầu** khi `DESC`. Thêm `WHERE salary IS NOT NULL` hoặc `NULLS LAST`.
+
+## Tóm tắt
+
+- `DISTINCT` + `ORDER BY DESC` + `OFFSET N-1`, bọc subquery để ra NULL.
+- `DENSE_RANK` xử lý đồng hạng và mở rộng theo nhóm.
+- `ROW_NUMBER` và `RANK` sai khi có đồng hạng.
+- Lọc NULL hoặc `NULLS LAST`.
+- Index trên `salary` giúp chỉ đọc vài entry đầu.
+
+## Câu hỏi nối tiếp
+
+- **Cao thứ 2 của mỗi phòng ban?** `DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC)`.
+- **MySQL viết `OFFSET N-1` được không?** Không, `LIMIT/OFFSET` chỉ nhận hằng số hoặc tham số; tính sẵn ở ứng dụng hoặc trong routine.
+- **Nên hỏi gì trước khi viết?** "Thứ 2" theo giá trị hay theo người.
+- **Bẫy:** "`ORDER BY salary DESC LIMIT 1 OFFSET 1` là đủ." Sai khi có đồng hạng và khi không có dòng thứ hai.

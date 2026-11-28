@@ -10,9 +10,9 @@ related: [window-function-vs-group-by, database-constraints-vs-app-validation, a
 
 ## Trả lời ngắn
 
-Tìm bằng `GROUP BY` các cột định nghĩa "trùng" với `HAVING COUNT(*) > 1`. Xoá bằng `ROW_NUMBER() OVER (PARTITION BY các_cột ORDER BY id)` rồi xoá các dòng có `rn > 1`, giữ dòng cũ nhất. Sau đó thêm `UNIQUE` constraint để database chặn trùng vĩnh viễn, và xử lý lỗi vi phạm ở ứng dụng.
+**Tìm** bằng `GROUP BY` các cột định nghĩa "trùng" với `HAVING COUNT(*) > 1`. **Xoá** bằng `ROW_NUMBER() OVER (PARTITION BY ... ORDER BY id)`, bỏ các dòng `rn > 1`. Sau đó **thêm `UNIQUE`** để database chặn trùng vĩnh viễn.
 
-## Giải thích sâu
+## 1. Viết ba bước thế nào?
 
 ```sql
 -- 1. Tìm
@@ -28,19 +28,34 @@ WHERE u.id = d.id AND d.rn > 1;
 CREATE UNIQUE INDEX CONCURRENTLY uq_users_email ON users (lower(email));
 ```
 
-MySQL không cho `DELETE` tham chiếu chính bảng đó trong subquery trực tiếp; dùng `DELETE u FROM users u JOIN (...) d ON ...` với bảng dẫn xuất.
+MySQL không cho `DELETE` đọc chính bảng đó trong subquery trực tiếp; dùng `DELETE u FROM users u JOIN (...) d ON ...`.
 
-**Trên production:**
+## 2. Làm trên production cần cẩn thận gì?
 
-- Định nghĩa "trùng" với nghiệp vụ trước: phân biệt hoa thường, khoảng trắng, giữ dòng cũ nhất hay dòng có dữ liệu đầy đủ nhất.
-- Dòng trùng có thể có bảng con tham chiếu (đơn hàng của user trùng): phải *gộp* — chuyển FK của bảng con về dòng được giữ — rồi mới xoá.
-- Bảng lớn: xoá theo lô vài nghìn dòng mỗi transaction, backup danh sách id bị xoá.
-- Tạo unique index **sau** khi dọn sạch, nếu không lệnh sẽ thất bại; dùng `CONCURRENTLY` để không khoá ghi. Trong khoảng giữa dọn và tạo index, trùng mới có thể lọt vào — chạy lại bước dọn hoặc chặn tạm ở ứng dụng.
-- Ở ứng dụng, dùng `INSERT ... ON CONFLICT DO NOTHING/UPDATE` (MySQL: `ON DUPLICATE KEY UPDATE`) thay vì check-then-insert.
+- **Định nghĩa "trùng" với nghiệp vụ**: hoa thường, khoảng trắng; giữ dòng cũ nhất hay dòng đầy đủ nhất.
+- **Gộp bảng con trước**: đơn hàng của user trùng phải chuyển FK về dòng được giữ, rồi mới xoá.
+- **Xoá theo lô** vài nghìn dòng mỗi transaction; lưu lại danh sách id bị xoá.
+- **Tạo unique sau khi dọn sạch**, dùng `CONCURRENTLY`. Trùng mới lọt vào giữa hai bước thì dọn lại hoặc chặn tạm ở ứng dụng.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Ứng dụng nên ghi thế nào để không trùng nữa?
 
-- Hỏi tiếp: "Vì sao bị trùng ngay từ đầu?" → race condition check-then-insert, retry không idempotent.
-- Nhắc việc gộp bảng con trước khi xoá là ý senior.
-- Cách self-join `a.id > b.id` cũng xoá được nhưng chậm với nhóm lớn.
-- **Hiểu lầm thường gặp:** dọn xong là xong — không có `UNIQUE` constraint thì trùng sẽ quay lại.
+Dùng **upsert** thay vì kiểm tra rồi chèn (check-then-insert):
+
+```sql
+INSERT INTO users (email) VALUES (?) ON CONFLICT DO NOTHING;   -- PostgreSQL
+-- MySQL: INSERT ... ON DUPLICATE KEY UPDATE ...
+```
+
+## Tóm tắt
+
+- Tìm: `GROUP BY ... HAVING COUNT(*) > 1`.
+- Xoá: `ROW_NUMBER()` rồi bỏ `rn > 1`.
+- Gộp bảng con trước khi xoá.
+- Thêm `UNIQUE` sau khi dọn, bằng `CONCURRENTLY`.
+- Ứng dụng dùng `ON CONFLICT`, không check-then-insert.
+
+## Câu hỏi nối tiếp
+
+- **Vì sao bị trùng từ đầu?** Race condition khi check-then-insert, hoặc retry không idempotent.
+- **Self-join `a.id > b.id` có xoá được không?** Được, nhưng chậm với nhóm lớn.
+- **Bẫy:** "Dọn xong là xong." Không có `UNIQUE` thì trùng sẽ quay lại.

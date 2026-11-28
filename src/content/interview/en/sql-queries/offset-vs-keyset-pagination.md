@@ -10,9 +10,9 @@ related: [composite-index-leftmost-prefix, sql-logical-query-processing-order, s
 
 ## Short answer
 
-`LIMIT 20 OFFSET 100000` forces the database to read and discard 100,000 rows before returning 20, so deeper pages get linearly slower. Use keyset (seek) pagination instead: remember the sort values of the last row on the previous page and filter `WHERE (created_at, id) < (?, ?)` with a matching index — each page is one index seek, with roughly constant time.
+`LIMIT 20 OFFSET 100000` makes the database **read and throw away** 100,000 rows before returning 20, so deeper pages get slower. Use **keyset pagination** instead: remember the sort values of the last row on the previous page and filter `WHERE (created_at, id) < (?, ?)` with a matching index. Each page is **one index seek**.
 
-## Deep dive
+## 1. How do the two queries differ?
 
 ```sql
 -- Offset: page 5000 reads 100,020 rows
@@ -22,28 +22,35 @@ SELECT id, title FROM post ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET 100
 CREATE INDEX ON post (created_at DESC, id DESC);
 SELECT id, title FROM post
 WHERE (created_at, id) < (:lastCreatedAt, :lastId)
-ORDER BY created_at DESC, id DESC
-LIMIT 20;
+ORDER BY created_at DESC, id DESC LIMIT 20;
 ```
 
-PostgreSQL uses the index directly for the row-value comparison `(a, b) < (x, y)`; MySQL 8 supports it but sometimes needs the expanded form `a < x OR (a = x AND b < y)`.
+PostgreSQL uses the index directly for `(a, b) < (x, y)`. MySQL 8 supports it but sometimes needs the expanded form `a < x OR (a = x AND b < y)`.
 
-| | Offset | Keyset |
+## 2. How do they compare?
+
+| Aspect | Offset | Keyset |
 |---|---|---|
-| Deep-page performance | Degrades | Stable |
-| Jump to page N | Yes | No (next/previous only) |
+| Deep pages | Increasingly slow | Stable |
+| Jump to page N | Yes | No, only next/previous |
 | Inserts/deletes in between | Duplicated or skipped rows | Stable |
-| Unique tie-breaker column | Recommended | Required |
+| Unique tiebreaker column | Recommended | Required |
 
-In practice:
+## 3. How do you use it in a product?
 
-- APIs/infinite scroll: keyset, returning an encoded cursor (base64 of `created_at,id`) instead of page numbers. Spring Data offers `ScrollPosition`/`Window` for keyset.
-- Admin screens needing page numbers: cap the maximum page, or use a **deferred join** — fetch `id`s via a covering index with the offset, then join for full columns.
-- A total `COUNT(*)` for page counts is expensive too; show an approximation or drop it.
+- **APIs, infinite scroll**: keyset, returning an encoded **cursor** (base64 of `created_at,id`) instead of a page number. Spring Data has `ScrollPosition` / `Window`.
+- **Admin pages that need page numbers**: cap the maximum page, or use a **deferred join**: fetch `id`s via a covering index with the offset, then join for the full columns.
+- **Total page count**: `COUNT(*)` is expensive too; show an estimate or drop it.
 
-## Tips & follow-ups
+## Summary
 
-- Mention offset's duplicated/skipped rows when data changes between pages.
-- Follow-up: "Sorting by a non-unique column?" → always add `id` as a tie-breaker.
-- Elasticsearch's `search_after` follows the same idea.
-- **Common misconception:** "with an index, OFFSET is fast" — the index avoids the sort, but every skipped entry is still walked.
+- `OFFSET n` reads and discards n rows; linear slowdown.
+- Keyset filters by the last row's values, one seek per page.
+- Always add `id` as a tiebreaker.
+- Need page numbers: cap the depth or use a deferred join.
+
+## Follow-up questions
+
+- **What if you sort by a non-unique column?** Add `id` to the `ORDER BY`, the index and the condition.
+- **What does Elasticsearch use?** `search_after`, the same idea.
+- **Trap:** "With an index, OFFSET is fast." The index avoids the sort; you still walk every skipped entry.

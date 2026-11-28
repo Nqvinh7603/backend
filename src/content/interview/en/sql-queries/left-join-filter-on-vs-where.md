@@ -10,40 +10,45 @@ related: [sql-join-types-inner-left-self, count-star-vs-count-column, sql-null-p
 
 ## Short answer
 
-For `INNER JOIN` the result is the same. For `LEFT JOIN` it's very different: a condition in `ON` decides which right rows get attached while every left row is kept; a condition in `WHERE` runs after the join and also removes rows whose right side is NULL, so the `LEFT JOIN` effectively becomes an `INNER JOIN`.
+With `INNER JOIN` the result is **the same**. With `LEFT JOIN` it's **very different**: a condition in `ON` decides which right-table rows get matched, and left rows **stay**; a condition in `WHERE` runs **after** the join and drops rows whose right side is NULL, so the `LEFT JOIN` **becomes an `INNER JOIN`**.
 
-## Deep dive
+## 1. Wrong and right versions?
 
-Requirement: "every customer with their number of paid orders, including those with zero".
+Requirement: every customer with their number of paid orders, **including those with 0**.
 
 ```sql
 -- WRONG: customers without a PAID order disappear
-SELECT c.id, COUNT(o.id)
-FROM customer c
+SELECT c.id, COUNT(o.id) FROM customer c
 LEFT JOIN orders o ON o.customer_id = c.id
 WHERE o.status = 'PAID'
 GROUP BY c.id;
 
 -- RIGHT: the right table's condition goes in ON
-SELECT c.id, COUNT(o.id)
-FROM customer c
+SELECT c.id, COUNT(o.id) FROM customer c
 LEFT JOIN orders o ON o.customer_id = c.id AND o.status = 'PAID'
 GROUP BY c.id;
 ```
 
-In the wrong version a customer with no PAID order has `o.status IS NULL`; `NULL = 'PAID'` is UNKNOWN, so `WHERE` drops the row. PostgreSQL and MySQL optimizers even detect this and turn the join into an inner join (visible in `EXPLAIN`).
+## 2. Why does `WHERE` drop rows?
 
-Rules of thumb:
+A customer with no PAID order has `o.status IS NULL`. `NULL = 'PAID'` is **UNKNOWN**, so `WHERE` drops the row. PostgreSQL and MySQL even notice this and **turn the join into an inner join**: the plan shows `Hash Join` instead of `Hash Left Join`.
+
+## 3. What's the rule to remember?
 
 - Conditions on the **left table** → `WHERE` (filter the base set).
-- Conditions on the **right table** of an outer join → `ON` (filter what gets attached).
-- Intentional exception: `WHERE right.id IS NULL` for an anti-join.
+- Conditions on the **right table** of an outer join → `ON` (filter what gets matched).
+- **Deliberate exception**: `WHERE right.id IS NULL` for an anti-join.
+- With `INNER JOIN`: convention is `ON` for join conditions and `WHERE` for filters, purely for readability.
 
-For `INNER JOIN`, `ON` vs `WHERE` is about readability; the common convention is `ON` for join conditions and `WHERE` for filters.
+## Summary
 
-## Tips & follow-ups
+- `INNER JOIN`: `ON` or `WHERE` gives the same result.
+- `LEFT JOIN`: filtering the right table in `WHERE` makes it inner.
+- Right-table conditions → `ON`; left-table → `WHERE`.
+- Count with `COUNT(o.id)` so zero-order customers show 0.
 
-- Pair it with `COUNT(o.id)` instead of `COUNT(*)` so zero-order customers show 0, not 1.
-- Follow-up: "What about `FULL OUTER JOIN`?" → a `WHERE` condition can degrade it to LEFT/RIGHT/INNER depending on the side.
-- Seeing `Hash Join` instead of `Hash Left Join` in `EXPLAIN` signals the join was converted to inner.
-- **Common misconception:** "ON and WHERE are always equivalent, the optimizer handles it" — true only for INNER JOIN.
+## Follow-up questions
+
+- **What about `FULL OUTER JOIN`?** A `WHERE` condition can turn it into LEFT, RIGHT or INNER depending on which side it filters.
+- **Why does `COUNT(*)` give 1 instead of 0?** The customer row survives the `LEFT JOIN`; count a right-table column.
+- **Trap:** "ON and WHERE are always equivalent, the optimizer handles it." Only true for INNER JOIN.

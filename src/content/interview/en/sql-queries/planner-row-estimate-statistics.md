@@ -10,24 +10,45 @@ related: [explain-vs-explain-analyze, why-index-not-used-sargable-query, join-al
 
 ## Short answer
 
-Every planner decision — index vs table scan, nested loop vs hash join, join order — rests on estimated row counts. If it estimates 10 and gets 1 million, it picks a nested loop that runs a million iterations instead of a hash join, and the query is thousands of times slower. Fix the cause (statistics) rather than forcing the planner with `enable_seqscan = off`.
+Every planner decision (index or table scan, nested loop or hash join, join order) rests on **estimated row counts**. Estimate 10 when the truth is 1 million, and the planner picks a nested loop that runs a million times, thousands of times slower. **Fix the statistics**; don't force the planner with `enable_seqscan = off`.
 
-## Deep dive
+## 1. Where do estimates come from?
 
-The planner estimates from `pg_statistic` (gathered by `ANALYZE`/autovacuum): NULL fraction, distinct count, most common values, histograms. Common causes of misestimates:
+From `pg_statistic`, collected by `ANALYZE` or autovacuum:
 
-- **Stale statistics:** right after a bulk load or mass delete with no `ANALYZE`.
-- **Correlated columns:** `WHERE city = 'Hanoi' AND district = 'Ba Dinh'` — the planner multiplies the probabilities as if independent → a gross underestimate. Fix: `CREATE STATISTICS s (dependencies, ndistinct) ON city, district FROM address`.
-- **Skewed distributions** beyond `default_statistics_target = 100`: raise it per column with `ALTER TABLE ... ALTER COLUMN ... SET STATISTICS 1000`.
-- **Expressions/functions**, complex `LIKE`, values from materialized CTEs or unknown parameters: the planner falls back to default constants.
+- **NULL fraction** and **number of distinct values**.
+- **Most common values**: the most frequent values and their frequencies.
+- **Histogram**: the distribution of the remaining values.
 
-How to find it: in `EXPLAIN ANALYZE`, find the *lowest* node where estimated `rows` is off by more than 10x; the error propagates upward from there.
+## 2. Why do estimates go wrong?
 
-**About `enable_seqscan = off` and `random_page_cost`:** disabling seqscan globally is a sledgehammer — it fixes one query and breaks those that should scan. Use it only in a session to diagnose ("would an index be faster?"). Lowering `random_page_cost` from the default 4 to 1.1–1.5 *is* reasonable on SSD/NVMe or when data fits in RAM — that describes the hardware correctly, it isn't a hack.
+| Cause | Fix |
+|---|---|
+| Stale stats after a bulk load or big delete | Run `ANALYZE` |
+| Correlated columns: `city = 'Hanoi' AND district = 'Ba Dinh'` multiplied as if independent | `CREATE STATISTICS s (dependencies, ndistinct) ON city, district FROM address` |
+| Skewed data the default sample (`default_statistics_target = 100`) misses | `ALTER TABLE ... ALTER COLUMN ... SET STATISTICS 1000` |
+| Functions, complex `LIKE`, unknown parameters | Planner falls back to default constants; rewrite or split the step |
 
-## Tips & follow-ups
+## 3. How do you find the misestimate in a plan?
 
-- MySQL equivalents: `ANALYZE TABLE`, histograms (`ANALYZE TABLE ... UPDATE HISTOGRAM ON col`), `innodb_stats_persistent_sample_pages`.
-- Follow-up: "The plan changed suddenly overnight?" → autoanalyze after a batch job, or data crossing a threshold.
-- `pg_hint_plan` exists but is a last resort.
-- **Common misconception:** "the planner picked wrong, so force it" — usually the planner is right given its information; the information is wrong.
+In `EXPLAIN ANALYZE`, find the **lowest node** whose estimated `rows` is off by **more than 10×** from the actual. The error there propagates to every node above it.
+
+## 4. What about `enable_seqscan = off` and `random_page_cost`?
+
+- **`enable_seqscan = off` globally** is a sledgehammer: it fixes one query and breaks those that need a scan. Use it only in a session to diagnose ("would the index be faster?").
+- **Lowering `random_page_cost`** from 4 to 1.1–1.5 is **reasonable** on SSD/NVMe or when data fits in RAM: it describes the hardware correctly, it's not a trick.
+
+## Summary
+
+- Plan quality depends on estimated row counts.
+- Misestimates come from stale stats, correlated columns, skew, expressions.
+- Find the lowest node off by more than 10×.
+- Fix with `ANALYZE`, `CREATE STATISTICS`, `SET STATISTICS`.
+- Never disable seqscan globally; set `random_page_cost` to match the hardware.
+
+## Follow-up questions
+
+- **MySQL equivalents?** `ANALYZE TABLE`, histograms (`ANALYZE TABLE ... UPDATE HISTOGRAM ON col`), `innodb_stats_persistent_sample_pages`.
+- **The plan changed suddenly at midnight?** Autoanalyze ran after a batch job, or data crossed a threshold.
+- **Can you force a plan with hints?** `pg_hint_plan` exists, but it's the last resort.
+- **Trap:** "The planner chose wrong, so force it." Usually it chose right for the information it had; the information was wrong.

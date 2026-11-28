@@ -10,30 +10,50 @@ related: [composite-index-leftmost-prefix, clustered-index-vs-heap-table, explai
 
 ## Trả lời ngắn
 
-Covering index là index chứa đủ mọi cột mà truy vấn cần, nên database trả kết quả từ index mà không phải đọc bảng. Trong PostgreSQL nó hiện là `Index Only Scan`, MySQL hiện `Using index` ở cột Extra. Index Scan đọc index rồi nhảy sang bảng cho từng dòng; Bitmap Heap Scan gom các vị trí từ index thành bitmap rồi đọc bảng theo thứ tự page — hợp với số dòng trung bình.
+**Covering index** là index chứa **đủ mọi cột** truy vấn cần, nên database trả kết quả từ index mà **không đọc bảng**. PostgreSQL hiện `Index Only Scan`, MySQL hiện `Using index`. Ngoài ra còn Index Scan (đọc index rồi nhảy sang bảng từng dòng) và Bitmap Heap Scan (gom vị trí rồi đọc bảng theo page).
 
-## Giải thích sâu
+## 1. Các kiểu scan khác nhau ra sao?
 
-| Kiểu scan (PostgreSQL) | Cơ chế | Hợp khi |
+| Kiểu scan (PostgreSQL) | Cách làm | Hợp khi |
 |---|---|---|
-| `Index Scan` | Duyệt index, mỗi entry một lần đọc heap (ngẫu nhiên) | Ít dòng, cần thứ tự index |
+| `Index Scan` | Duyệt index, mỗi entry đọc heap một lần (ngẫu nhiên) | Ít dòng, cần thứ tự index |
 | `Index Only Scan` | Chỉ đọc index, kiểm visibility map | Index phủ đủ cột |
-| `Bitmap Index Scan` + `Bitmap Heap Scan` | Thu thập TID, sắp theo page, đọc heap tuần tự hơn | Hàng nghìn–trăm nghìn dòng, ghép nhiều index (BitmapAnd/Or) |
-| `Seq Scan` | Đọc cả bảng | Phần lớn bảng |
+| `Bitmap Index Scan` + `Bitmap Heap Scan` | Gom TID, sắp theo page, đọc heap tuần tự hơn | Hàng nghìn đến trăm nghìn dòng, ghép nhiều index |
+| `Seq Scan` | Đọc cả bảng | Lấy phần lớn bảng |
+
+## 2. Làm index phủ đủ cột thế nào?
 
 ```sql
--- PostgreSQL 11+: INCLUDE thêm cột "chở theo" ở lá, không thuộc khoá
+-- PostgreSQL 11+: INCLUDE thêm cột "chở theo" ở lá
 CREATE INDEX idx_orders_cust ON orders (customer_id, created_at) INCLUDE (total);
 SELECT created_at, total FROM orders WHERE customer_id = 42 ORDER BY created_at;
+-- Index Only Scan
 ```
 
-**INCLUDE khác thêm cột vào khoá:** cột `INCLUDE` chỉ nằm ở lá, không tham gia sắp xếp, không dùng để tìm kiếm hay ràng buộc unique — nhờ đó có thể có `UNIQUE (email) INCLUDE (name)` mà unique chỉ áp lên `email`, và node trong gọn hơn. MySQL không có `INCLUDE`; phải thêm vào khoá. InnoDB secondary index luôn chứa sẵn PK nên `SELECT id` từ secondary index đã là covering.
+## 3. `INCLUDE` khác thêm cột vào khoá thế nào?
 
-**Bẫy của PostgreSQL:** `Index Only Scan` vẫn phải đọc heap nếu page chưa được đánh dấu all-visible trong visibility map. Xem `Heap Fetches` trong `EXPLAIN ANALYZE`; con số lớn nghĩa là cần `VACUUM` thường xuyên hơn.
+- **Chỉ nằm ở lá**: không tham gia sắp xếp, không dùng để tìm, node trong gọn hơn.
+- **Không thuộc unique**: `UNIQUE (email) INCLUDE (name)` chỉ ép duy nhất trên `email`.
+- **MySQL không có `INCLUDE`**: phải thêm vào khoá. Secondary index InnoDB luôn chứa PK, nên `SELECT id` từ nó đã là covering.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. `Index Only Scan` có chắc không đọc bảng?
 
-- Đừng biến mọi index thành covering: index to, ghi chậm, tốn buffer.
-- `SELECT *` gần như luôn phá covering index — lý do thực tế để chỉ chọn cột cần.
-- Hỏi tiếp: "Khi nào planner chọn bitmap?" → số dòng trung bình, hoặc ghép điều kiện `OR` trên hai index.
-- **Hiểu lầm thường gặp:** "Index Only Scan nghĩa là chắc chắn không đọc bảng" — phụ thuộc visibility map.
+**Không chắc.** Page chưa được đánh dấu **all-visible** trong visibility map thì vẫn phải đọc heap để kiểm tra MVCC. Xem dòng `Heap Fetches` trong `EXPLAIN ANALYZE`; số lớn nghĩa là cần `VACUUM` thường hơn.
+
+## Tóm tắt
+
+- Covering index trả kết quả không cần đọc bảng.
+- PostgreSQL dùng `INCLUDE`; MySQL thêm cột vào khoá.
+- Bitmap scan hợp với số dòng trung bình hoặc ghép điều kiện.
+- `Heap Fetches` cao: cần `VACUUM`.
+- `SELECT *` gần như luôn phá covering.
+
+## Câu hỏi nối tiếp
+
+- **Khi nào planner chọn bitmap?** Số dòng trung bình, hoặc ghép điều kiện `OR`/`AND` trên hai index (BitmapOr/BitmapAnd).
+- **Có nên biến mọi index thành covering?** Không: index to, ghi chậm, tốn buffer.
+- **Bẫy:** "Index Only Scan nghĩa là chắc chắn không đọc bảng." Còn phụ thuộc visibility map.
+
+::::deep[Visibility map và chi phí covering]
+Visibility map đánh dấu từng page heap là all-visible khi mọi dòng trong đó đã nhìn thấy được với mọi transaction; `VACUUM` là thứ đặt bit này, và bất kỳ ghi nào lên page sẽ xoá nó. Bảng ghi liên tục vì vậy ít hưởng Index Only Scan. Thêm cột vào index làm lá to hơn, ít entry trên mỗi page hơn, nên chỉ đáng với truy vấn nóng.
+::::

@@ -10,32 +10,41 @@ related: [where-vs-having-group-by, window-function-vs-group-by, explain-vs-expl
 
 ## Trả lời ngắn
 
-Thứ tự logic là `FROM`/`JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `DISTINCT` → `ORDER BY` → `LIMIT/OFFSET`. Alias được tạo ở bước `SELECT`, mà `WHERE` chạy trước đó nên chưa "thấy" alias; `ORDER BY` chạy sau nên dùng được.
+Thứ tự **logic**: `FROM`/`JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `DISTINCT` → `ORDER BY` → `LIMIT/OFFSET`. Alias sinh ra ở bước `SELECT`; `WHERE` chạy **trước** nên **chưa thấy alias**, còn `ORDER BY` chạy **sau** nên dùng được.
 
-## Giải thích sâu
+## 1. Đánh số một câu cụ thể?
 
 ```sql
 SELECT customer_id, SUM(amount) AS total      -- 5
 FROM orders                                   -- 1
-WHERE status = 'PAID'                         -- 2  (lọc dòng)
+WHERE status = 'PAID'                         -- 2  lọc dòng
 GROUP BY customer_id                          -- 3
-HAVING SUM(amount) > 1000                     -- 4  (lọc nhóm)
-ORDER BY total DESC                           -- 6  (alias OK)
+HAVING SUM(amount) > 1000                     -- 4  lọc nhóm
+ORDER BY total DESC                           -- 6  alias dùng được
 LIMIT 10;                                     -- 7
 ```
 
-Hệ quả cần nhớ:
+## 2. Thứ tự này dẫn tới những lỗi nào?
 
-- `WHERE total > 1000` lỗi; phải lặp biểu thức, dùng `HAVING`, hoặc bọc trong subquery/CTE rồi lọc ở ngoài.
-- Window function (`ROW_NUMBER() OVER ...`) được tính ở bước `SELECT`, nên không thể đặt trong `WHERE`; muốn lọc "top N mỗi nhóm" phải bọc subquery.
-- MySQL và PostgreSQL nới lỏng: cho dùng alias trong `GROUP BY`/`HAVING`. Đây là mở rộng, không phải chuẩn.
-- `LIMIT` áp dụng cuối cùng, nên `ORDER BY` không xác định (thiếu cột phân định) sẽ cho kết quả phân trang không ổn định.
+- **`WHERE total > 1000` lỗi**: lặp lại biểu thức, dùng `HAVING`, hoặc bọc subquery/CTE rồi lọc ngoài.
+- **Window function trong `WHERE` lỗi**: `ROW_NUMBER() OVER ...` tính ở bước `SELECT`; muốn "top N mỗi nhóm" phải bọc subquery.
+- **Phân trang không ổn định**: `LIMIT` áp cuối cùng, nên `ORDER BY` thiếu cột phân định duy nhất sẽ cho trang lặp hoặc sót.
 
-Đây là thứ tự **logic**, quy định ngữ nghĩa. Optimizer được tự do thực thi **vật lý** khác (đẩy điều kiện xuống sớm, dùng index để bỏ sort, join theo thứ tự khác) miễn kết quả không đổi. Muốn biết thực tế chạy thế nào thì xem `EXPLAIN`.
+MySQL và PostgreSQL cho dùng alias trong `GROUP BY`/`HAVING`: đó là **mở rộng**, không phải chuẩn.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Database có chạy đúng thứ tự đó không?
 
-- Hỏi tiếp: "Điều kiện nên đặt ở `WHERE` hay `HAVING`?" → không phụ thuộc aggregate thì đặt `WHERE` để lọc sớm.
-- Phân biệt thứ tự logic và kế hoạch vật lý là điểm ghi điểm.
-- `ORDER BY` luôn cần cột phân định duy nhất (thêm `id`) khi phân trang.
-- **Hiểu lầm thường gặp:** database chạy đúng theo thứ tự chữ viết trong câu SQL — optimizer thường sắp xếp lại hoàn toàn.
+**Không nhất thiết.** Đây là thứ tự **logic**, quy định ý nghĩa. Optimizer được tự do chạy **vật lý** khác (đẩy điều kiện xuống sớm, dùng index để bỏ sort, đổi thứ tự join) miễn kết quả không đổi. Muốn biết thực tế, xem `EXPLAIN`.
+
+## Tóm tắt
+
+- FROM → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.
+- `WHERE` không thấy alias và window function; `ORDER BY` thấy.
+- Lọc dòng ở `WHERE`, lọc nhóm ở `HAVING`.
+- Thứ tự logic khác kế hoạch vật lý.
+
+## Câu hỏi nối tiếp
+
+- **Điều kiện nên đặt `WHERE` hay `HAVING`?** Không phụ thuộc aggregate thì đặt `WHERE` để lọc sớm.
+- **Phân trang cần gì?** `ORDER BY` có cột phân định duy nhất (thêm `id`).
+- **Bẫy:** "Database chạy theo đúng thứ tự chữ viết trong câu SQL." Optimizer thường sắp lại hoàn toàn.

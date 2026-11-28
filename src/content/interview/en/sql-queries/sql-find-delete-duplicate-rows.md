@@ -10,9 +10,9 @@ related: [window-function-vs-group-by, database-constraints-vs-app-validation, a
 
 ## Short answer
 
-Find them with `GROUP BY` on the columns that define "duplicate" plus `HAVING COUNT(*) > 1`. Delete with `ROW_NUMBER() OVER (PARTITION BY those_columns ORDER BY id)` and remove rows where `rn > 1`, keeping the oldest. Then add a `UNIQUE` constraint so the database blocks duplicates for good, and handle violations in the application.
+**Find** them with `GROUP BY` on the columns that define "duplicate" and `HAVING COUNT(*) > 1`. **Delete** them with `ROW_NUMBER() OVER (PARTITION BY ... ORDER BY id)`, removing rows with `rn > 1`. Then **add `UNIQUE`** so the database blocks duplicates for good.
 
-## Deep dive
+## 1. What do the three steps look like?
 
 ```sql
 -- 1. Find
@@ -24,23 +24,38 @@ USING (SELECT id, ROW_NUMBER() OVER (PARTITION BY lower(email) ORDER BY id) AS r
        FROM users) d
 WHERE u.id = d.id AND d.rn > 1;
 
--- 3. Prevent
+-- 3. Prevent it later
 CREATE UNIQUE INDEX CONCURRENTLY uq_users_email ON users (lower(email));
 ```
 
-MySQL won't let a `DELETE` reference the same table directly in a subquery; use `DELETE u FROM users u JOIN (...) d ON ...` with a derived table.
+MySQL won't let a `DELETE` read its own table in a direct subquery; use `DELETE u FROM users u JOIN (...) d ON ...`.
 
-**In production:**
+## 2. What needs care in production?
 
-- Agree on what "duplicate" means first: case, whitespace, keep the oldest or the most complete row.
-- Duplicates may have child rows (orders of a duplicate user): *merge* by re-pointing child FKs to the surviving row, then delete.
-- Large tables: delete in batches of a few thousand rows per transaction, and back up the list of deleted ids.
-- Create the unique index **after** cleanup or it fails; use `CONCURRENTLY` to avoid blocking writes. New duplicates can slip in between cleanup and index creation — rerun the cleanup or guard temporarily in the app.
-- In the application, use `INSERT ... ON CONFLICT DO NOTHING/UPDATE` (MySQL: `ON DUPLICATE KEY UPDATE`) instead of check-then-insert.
+- **Agree on "duplicate" with the business**: case, whitespace; keep the oldest row or the most complete one.
+- **Merge child tables first**: orders of a duplicate user must have their FK moved to the kept row before you delete.
+- **Delete in batches** of a few thousand rows per transaction; save the list of deleted ids.
+- **Create the unique index after cleaning**, with `CONCURRENTLY`. If new duplicates slip in between, clean again or block them in the app temporarily.
 
-## Tips & follow-ups
+## 3. How should the app write to avoid duplicates?
 
-- Follow-up: "Why were there duplicates in the first place?" → check-then-insert races, non-idempotent retries.
-- Mentioning merging child rows before deleting is a senior point.
-- A self-join `a.id > b.id` also works but is slow for large groups.
-- **Common misconception:** cleaning up once is enough — without a `UNIQUE` constraint the duplicates come back.
+Use an **upsert** instead of check-then-insert:
+
+```sql
+INSERT INTO users (email) VALUES (?) ON CONFLICT DO NOTHING;   -- PostgreSQL
+-- MySQL: INSERT ... ON DUPLICATE KEY UPDATE ...
+```
+
+## Summary
+
+- Find: `GROUP BY ... HAVING COUNT(*) > 1`.
+- Delete: `ROW_NUMBER()`, then drop `rn > 1`.
+- Merge child tables before deleting.
+- Add `UNIQUE` after cleaning, using `CONCURRENTLY`.
+- The app uses `ON CONFLICT`, not check-then-insert.
+
+## Follow-up questions
+
+- **Why were there duplicates in the first place?** A check-then-insert race, or non-idempotent retries.
+- **Does a self-join on `a.id > b.id` work?** Yes, but it's slow for large groups.
+- **Trap:** "Once cleaned, it's done." Without `UNIQUE` the duplicates come back.
