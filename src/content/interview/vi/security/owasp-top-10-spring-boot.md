@@ -38,20 +38,16 @@ Tính năng "tải ảnh từ URL" hay webhook do user nhập URL → kẻ tấn
 - **Chống DNS rebinding**: kết nối đúng IP đã kiểm.
 - **Mạng egress hạn chế** cho fetcher; trên AWS bật **IMDSv2**.
 
-## 3. DDoS cho API công khai?
-
-Không giải ở tầng ứng dụng một mình: **CDN/WAF** lớp 3–7, **rate limit** theo IP/API key ở gateway, timeout và bulkhead trong service, autoscale có giới hạn chi phí.
-
 ## Tóm tắt
 
 - OWASP Top 10 bản hiện hành là 2025; Broken Access Control đứng đầu.
 - Mới: Supply Chain Failures, Mishandling of Exceptional Conditions; SSRF gộp vào A01.
 - Mỗi mục gắn với một thói quen code và một công cụ trong pipeline.
-- Top 10 là mức nhận thức tối thiểu, không phải tiêu chuẩn kiểm định.
+- Gắn mỗi mục với công cụ trong pipeline: SAST, DAST (ZAP), SCA.
 
 ## Câu hỏi nối tiếp
 
 - **Mục nào hay gặp nhất trong dự án thật?** A01 (IDOR) và A02 (Actuator, CORS, secret trong repo).
-- **Đưa vào pipeline thế nào?** SAST, DAST (ZAP), SCA cho dependency, thay vì chỉ đọc danh sách.
+- **DDoS cho API công khai?** Không giải ở tầng app một mình: CDN/WAF lớp 3–7, rate limit ở gateway, timeout và bulkhead, autoscale có giới hạn chi phí.
 - **Có danh sách sát backend hơn?** OWASP API Security Top 10 (BOLA, mass assignment); app gọi LLM thì có OWASP Top 10 for LLM Applications (đứng đầu là prompt injection).
 - **Bẫy:** "Qua hết OWASP Top 10 là an toàn." Nó là mức tối thiểu để nhận thức; kiểm định thì dùng ASVS.

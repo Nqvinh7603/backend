@@ -38,20 +38,16 @@ An "import image from URL" feature or user-supplied webhook URL → the attacker
 - **Defeat DNS rebinding**: connect to exactly the IP you checked.
 - **Restricted egress** for the fetcher; on AWS enable **IMDSv2**.
 
-## 3. DDoS against a public API?
-
-Not solvable in the application alone: **CDN/WAF** at layers 3–7, **rate limits** per IP/API key at the gateway, timeouts and bulkheads in services, autoscaling with a cost cap.
-
 ## Summary
 
 - The current OWASP Top 10 is the 2025 edition; Broken Access Control is #1.
 - New: Supply Chain Failures, Mishandling of Exceptional Conditions; SSRF folded into A01.
 - Each item ties to a coding habit and a pipeline tool.
-- The Top 10 is minimum awareness, not a verification standard.
+- Tie each item to a pipeline tool: SAST, DAST (ZAP), SCA.
 
 ## Follow-up questions
 
 - **Which items show up most in real projects?** A01 (IDOR) and A02 (Actuator, CORS, secrets in the repo).
-- **Bringing it into the pipeline?** SAST, DAST (ZAP), SCA for dependencies, rather than just reading the list.
+- **DDoS against a public API?** Not solvable in the app alone: CDN/WAF at layers 3–7, gateway rate limits, timeouts and bulkheads, autoscaling with a cost cap.
 - **A list closer to backends?** The OWASP API Security Top 10 (BOLA, mass assignment); apps calling LLMs also have the OWASP Top 10 for LLM Applications (led by prompt injection).
 - **Trap:** "Passing the OWASP Top 10 means we're secure." It's minimum awareness; for verification use ASVS.
