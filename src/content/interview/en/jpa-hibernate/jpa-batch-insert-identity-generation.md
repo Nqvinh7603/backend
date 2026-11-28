@@ -10,30 +10,59 @@ related: [jpa-persistence-context-first-level-cache, jpa-dirty-checking-flush-co
 
 ## Short answer
 
-Enable JDBC batching (`hibernate.jdbc.batch_size=50`, `order_inserts=true`), use `SEQUENCE` ids with an `allocationSize` instead of `IDENTITY`, and `flush()` + `clear()` per batch so the persistence context doesn't grow. `IDENTITY` forces Hibernate to INSERT each row immediately to get the database-generated id, so batching is disabled. For millions of rows, skip the ORM: `JdbcTemplate.batchUpdate`, `COPY` (PostgreSQL) or `LOAD DATA` (MySQL).
+Turn on **JDBC batching** (`hibernate.jdbc.batch_size=50`, `order_inserts=true`), use **`SEQUENCE`** ids with an `allocationSize` instead of `IDENTITY`, and **`flush()` + `clear()` per batch** so the persistence context stays small. `IDENTITY` forces Hibernate to INSERT each row immediately to get the DB-generated id, so **batching is disabled**. For millions of rows, skip the ORM: `JdbcTemplate.batchUpdate`, `COPY` (PostgreSQL), `LOAD DATA` (MySQL).
 
-## Deep dive
+## 1. Why does a 1-million-row job run out of memory and slow down?
 
-A JPA batch job over 1 million rows runs out of memory and slows down over time because every loaded/persisted entity stays in the first-level cache; each flush dirty-checks the whole context, so it gets slower and slower until the heap is exhausted.
+Every persisted entity **stays in the first-level cache**. Each flush makes dirty checking walk the whole context: later batches get slower, then the heap runs out.
 
 ```java
 for (int i = 0; i < rows.size(); i++) {
     em.persist(toEntity(rows.get(i)));
-    if (i % 50 == 49) { em.flush(); em.clear(); }
+    if (i % 50 == 49) { em.flush(); em.clear(); }   // context stays small
 }
 ```
 
-Choosing an id strategy:
+## 2. How do you choose the id strategy?
 
-- `IDENTITY` (auto increment): simple, but no Hibernate batch inserts.
-- `SEQUENCE` + pooled optimizer (`allocationSize = 50`): one sequence call yields 50 ids, batches well. The default on PostgreSQL.
-- UUID: generated in the app, no round trip; use UUIDv7 (time-ordered) to avoid the B-tree fragmentation of UUIDv4.
-- MySQL has no sequences: keep `IDENTITY` for single-row writes and send big imports through JDBC batches with `rewriteBatchedStatements=true`.
+| Strategy | Batch insert | Note |
+|---|---|---|
+| `IDENTITY` (auto increment) | No, through Hibernate | Simple |
+| `SEQUENCE` + pooled (`allocationSize = 50`) | Yes | One sequence call hands out 50 ids; the default on PostgreSQL |
+| App-generated UUID | Yes | Use UUIDv7 (time-ordered) so the B-tree doesn't fragment like with UUIDv4 |
 
-Reading large sets: stream with a cursor (`Stream<T>` with a fetch size, `ScrollableResults`) or keyset pagination (`where id > :last order by id limit 1000`) rather than `OFFSET`. Commit per batch so transactions don't grow too long.
+MySQL has no sequences: `IDENTITY` for single writes, and big imports through JDBC batches with **`rewriteBatchedStatements=true`**.
 
-## Tips & follow-ups
+## 3. What about reading large batches?
 
-- Ballpark numbers: row-by-row autocommit inserts ~1–3k rows/s; JDBC batches 10–50k rows/s; `COPY` hundreds of thousands of rows/s (hardware-dependent).
-- Senior angle: Spring Batch chunk-oriented steps for restart/skip; keep jobs off the API's connection pool.
-- **Common misconception:** `saveAll()` is a batch insert. It just calls `save` in a loop; batching depends on JDBC settings and the id strategy.
+- **Stream/cursor**: `Stream<T>` with a fetch size, `ScrollableResults`.
+- **Keyset**: `where id > :last order by id limit 1000`, not `OFFSET`.
+- **Commit per batch** so the transaction isn't too long.
+
+## 4. How fast can it get?
+
+Ballpark numbers (hardware-dependent):
+
+| Approach | Throughput |
+|---|---|
+| One statement at a time, autocommit | ~1–3 thousand rows/s |
+| JDBC batch | 10–50 thousand rows/s |
+| `COPY` | Hundreds of thousands of rows/s |
+
+## Summary
+
+- Turn on `batch_size` and `order_inserts`.
+- Use `SEQUENCE` or UUIDs, not `IDENTITY`.
+- `flush()` + `clear()` every batch.
+- Millions of rows: JDBC batch or `COPY`/`LOAD DATA`.
+
+## Follow-up questions
+
+- **The batch job needs restart and skipping bad rows?** Spring Batch with a chunk-oriented step.
+- **Can a big job share the API's connection pool?** Better to separate them so the job can't grab every connection.
+- **How do you confirm batching really happens?** JDBC driver logs or datasource-proxy: you see many rows sent in one call.
+- **Trap:** "`saveAll()` is a batch insert." It just calls `save` in a loop; batching depends on JDBC settings and the id strategy.
+
+::::deep[UUIDv7 in Hibernate and PostgreSQL]
+Hibernate offers `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)` to generate UUIDv7 in the app. PostgreSQL 18 adds a `uuidv7()` function if you want the DB to generate them. A UUIDv7 starts with a timestamp, so new rows land at the end of the index like an increasing id, while random UUIDv4s keep splitting index pages.
+::::

@@ -10,15 +10,15 @@ related: [jpa-cascade-remove-vs-orphan-removal, jpa-many-to-many-vs-join-entity,
 
 ## Short answer
 
-In a one-to-many relationship the foreign key always lives in the "many" table (`order_item` has `order_id`), because a row can hold only one value. The side holding the foreign key is the owning side, usually the `@ManyToOne`; only changes on the owning side get written to the database. `mappedBy` marks the other side as the inverse side — "this relationship is already mapped by that field" — so Hibernate doesn't create extra columns or a join table.
+In a one-to-many relation, **the foreign key always lives in the "many" table** (`order_item.order_id`), because a row can hold only one value. The side holding the foreign key is the **owning side**, usually the `@ManyToOne`; **only changes on the owning side are written to the DB**. **`mappedBy`** marks the other side as the **inverse side**: "this relation is already mapped by that field", so Hibernate creates no extra column or join table.
 
-## Deep dive
+## 1. How do you map both directions?
 
 ```java
 @Entity class Order {
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItem> items = new ArrayList<>();
-    public void addItem(OrderItem i) { items.add(i); i.setOrder(this); }
+    public void addItem(OrderItem i) { items.add(i); i.setOrder(this); }   // keep both sides in sync
 }
 @Entity class OrderItem {
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "order_id")
@@ -26,12 +26,35 @@ In a one-to-many relationship the foreign key always lives in the "many" table (
 }
 ```
 
-If you only call `order.getItems().add(item)` and forget `item.setOrder(order)`, `order_id` ends up null: Hibernate ignores the inverse side when writing. Hence a helper method that syncs both sides.
+## 2. What if you forget to set the owning side?
 
-A unidirectional `@OneToMany` with no `@JoinColumn` and no `mappedBy` is treated as a join-table relationship `order_items(order_id, items_id)`: every add is an INSERT into the join table, sometimes even delete-all-then-reinsert. Adding `@JoinColumn(name = "order_id")` uses the child's foreign key but still issues an INSERT followed by a separate UPDATE to set it. The best default is bidirectional with `@ManyToOne` as owner, or just a unidirectional `@ManyToOne`.
+```java
+order.getItems().add(item);   // only the inverse side changed
+// missing item.setOrder(order) → order_id = null
+```
 
-## Tips & follow-ups
+Hibernate **ignores the inverse side** when writing. So always write a helper method that syncs both sides.
 
-- Follow-up: where does the foreign key go in `@OneToOne`? In the dependent table; ideally share the primary key with `@MapsId`.
-- Senior angle: not every relationship needs both directions; for large collections (thousands of rows) drop the `@OneToMany` and query via a repository.
-- **Common misconception:** `mappedBy` goes on the side with the foreign key. It's the opposite.
+## 3. What's wrong with a unidirectional `@OneToMany`?
+
+| Mapping | Generated SQL |
+|---|---|
+| No `@JoinColumn`, no `mappedBy` | A join table `order_items(order_id, items_id)`, sometimes delete-all then reinsert |
+| With `@JoinColumn(name = "order_id")` | INSERT, then a separate UPDATE to set the foreign key |
+| Bidirectional, `@ManyToOne` owning | INSERT with `order_id` already set, the cleanest |
+
+Usually best: bidirectional with the `@ManyToOne` as owner, or just a unidirectional `@ManyToOne`.
+
+## Summary
+
+- The foreign key is in the "many" table; that side is the owner.
+- Only the owning side is written to the DB.
+- `mappedBy` goes on the side without the foreign key.
+- Use a helper method to sync both sides.
+
+## Follow-up questions
+
+- **Where does the foreign key go in `@OneToOne`?** In the dependent table; ideally use `@MapsId` to share the primary key.
+- **Does every relation need both directions?** No. Large collections (thousands of elements) should drop the `@OneToMany` and be queried through a repository.
+- **What does `mappedBy` point to?** The field name in the other entity, not a column name.
+- **Trap:** "`mappedBy` goes on the side with the foreign key." The opposite: it goes on the side without it.

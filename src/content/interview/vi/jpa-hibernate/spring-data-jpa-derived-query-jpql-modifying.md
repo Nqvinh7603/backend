@@ -10,29 +10,47 @@ related: [jpa-dirty-checking-flush-commit, jpa-entity-vs-dto-api-response]
 
 ## Trả lời ngắn
 
-Derived query sinh câu truy vấn từ tên method (`findByEmailAndStatus`), hợp với điều kiện đơn giản. Khi tên dài quá 2–3 điều kiện, cần join, `OR` phức tạp, aggregate hay projection, chuyển sang `@Query` với JPQL (truy vấn trên entity và field Java) hoặc native SQL. `@Modifying` bắt buộc cho `@Query` UPDATE/DELETE và có tác dụng phụ: bỏ qua persistence context.
+**Derived query** sinh truy vấn từ tên method (`findByEmailAndStatus`), hợp với điều kiện đơn giản. Tên dài quá 2–3 điều kiện, cần join, `OR` phức tạp, aggregate hay projection thì chuyển sang **`@Query`** với **JPQL** (truy vấn trên entity và field Java) hoặc native SQL. **`@Modifying`** bắt buộc cho `@Query` UPDATE/DELETE, và có tác dụng phụ: **bỏ qua persistence context**.
 
-## Giải thích sâu
+## 1. JPQL khác SQL ở đâu?
 
-JPQL khác SQL: viết theo tên entity và field (`select o from Order o where o.customer.id = :id`), có tính đa hình và tự dịch sang dialect của DB. Không dùng được tính năng riêng của DB (window function nâng cao, `ON CONFLICT`, JSON operator) → khi đó dùng `nativeQuery = true`.
+- Viết theo **tên entity và field**: `select o from Order o where o.customer.id = :id`.
+- Có **tính đa hình**, tự dịch sang dialect của DB.
+- Không dùng được tính năng riêng của DB (window function nâng cao, `ON CONFLICT`, toán tử JSON): khi đó dùng `nativeQuery = true`.
+
+## 2. Bulk update viết thế nào?
 
 ```java
 @Modifying(clearAutomatically = true, flushAutomatically = true)
 @Query("update Order o set o.status = :to where o.status = :from and o.createdAt < :before")
-int expire(Status from, Status to, Instant before);
+int expire(Status from, Status to, Instant before);   // trả số dòng bị đổi
 ```
 
-Tác dụng phụ của bulk update:
+Phải chạy trong transaction (`@Transactional`).
 
-- Chạy thẳng xuống DB, entity managed trong context vẫn giữ giá trị cũ → dùng `clearAutomatically`.
-- Thay đổi chưa flush có thể bị mất khi clear → `flushAutomatically`.
-- Không tăng `@Version` (trừ khi tự `set o.version = o.version + 1`), không chạy lifecycle callback/`@PreUpdate`, không cascade, không cập nhật second-level cache đúng từng entity.
-- Cần chạy trong transaction (`@Transactional`).
+## 3. Bulk update có tác dụng phụ gì?
 
-SQL injection: tham số binding (`:status`, `?1`) với Hibernate là an toàn vì dùng `PreparedStatement`. Vẫn bị injection nếu nối chuỗi vào JPQL/native (`"... where name = '" + name + "'"`), hoặc nhận tên cột sort từ request không qua whitelist.
+- **Entity trong context giữ giá trị cũ**: dùng `clearAutomatically`.
+- **Thay đổi chưa flush có thể mất khi clear**: dùng `flushAutomatically`.
+- **Không tăng `@Version`** (trừ khi tự `set o.version = o.version + 1`).
+- **Không chạy `@PreUpdate`**, không cascade, không cập nhật đúng second-level cache theo từng entity.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Có bị SQL injection không?
 
-- Ý Senior: lọc động nhiều điều kiện dùng `Specification`/Criteria hoặc Querydsl thay vì hàng chục method `findBy…`.
-- Hỏi tiếp: phân trang với `JOIN FETCH` collection có vấn đề gì? Hibernate phân trang trong bộ nhớ (cảnh báo HHH90003004).
-- **Hiểu lầm thường gặp:** dùng ORM là miễn nhiễm SQL injection. Chỉ khi luôn bind tham số.
+- **Bind tham số** (`:status`, `?1`): an toàn, vì Hibernate dùng `PreparedStatement`.
+- **Nối chuỗi** vào JPQL/native (`"... where name = '" + name + "'"`): bị injection.
+- **Tên cột sort từ request** không qua whitelist: cũng bị.
+
+## Tóm tắt
+
+- Derived query cho điều kiện đơn giản.
+- `@Query` JPQL cho join, aggregate, projection; native cho tính năng riêng DB.
+- `@Modifying` cho UPDATE/DELETE, bỏ qua persistence context.
+- Luôn bind tham số, whitelist cột sort.
+
+## Câu hỏi nối tiếp
+
+- **Lọc động nhiều điều kiện?** `Specification`/Criteria hoặc Querydsl, thay vì hàng chục method `findBy…`.
+- **Phân trang kèm `JOIN FETCH` collection?** Hibernate phân trang trong bộ nhớ (cảnh báo HHH90003004).
+- **Derived delete (`deleteByStatus`) có phải bulk không?** Không: nó load từng entity rồi xoá từng cái; muốn một câu thì dùng `@Modifying @Query`.
+- **Bẫy:** "Dùng ORM là miễn nhiễm SQL injection." Chỉ khi luôn bind tham số.

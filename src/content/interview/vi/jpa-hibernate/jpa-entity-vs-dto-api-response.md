@@ -10,17 +10,15 @@ related: [jpa-lazyinitializationexception-osiv, jpa-fetch-type-lazy-vs-eager, jp
 
 ## Trả lời ngắn
 
-Entity là mô hình lưu trữ, còn response là hợp đồng API; buộc chúng vào nhau gây nhiều lỗi: lộ field nhạy cảm (`passwordHash`), đổi schema là vỡ API, Jackson chạm vào quan hệ LAZY gây N+1 hoặc `LazyInitializationException`, quan hệ hai chiều gây lặp vô hạn. Hãy map sang DTO (Java `record`), hoặc query thẳng ra DTO bằng projection để chỉ SELECT cột cần thiết.
+**Entity** là mô hình lưu trữ, **response** là hợp đồng API; buộc chúng vào nhau gây nhiều lỗi: lộ field nhạy cảm (`passwordHash`), đổi schema là vỡ API, Jackson chạm quan hệ LAZY gây N+1 hoặc `LazyInitializationException`, quan hệ hai chiều gây lặp vô hạn. Map sang **DTO** (Java `record`), hoặc query thẳng ra DTO bằng **projection** để chỉ SELECT cột cần.
 
-## Giải thích sâu
+## 1. Serialize entity hay gặp lỗi gì?
 
-Các lỗi điển hình khi serialize entity:
+- **Lặp vô hạn / `StackOverflowError`**: `Order.items` → `OrderItem.order` → `Order`… `@JsonManagedReference`/`@JsonBackReference` hay `@JsonIgnore` chỉ vá triệu chứng.
+- **`No serializer found for class ...ByteBuddyInterceptor`**: Jackson gặp proxy LAZY chưa load, cố serialize field nội bộ `hibernateLazyInitializer`.
+- **Mỗi getter LAZY** Jackson gọi là một câu SELECT (OSIV bật) hoặc một exception (OSIV tắt).
 
-- Lặp vô hạn / `StackOverflowError`: `Order.items` → `OrderItem.order` → `Order`… Băng tạm bằng `@JsonManagedReference`/`@JsonBackReference` hoặc `@JsonIgnore`, nhưng đó là vá triệu chứng.
-- `No serializer found for class ...ByteBuddyInterceptor`: Jackson gặp proxy LAZY chưa load và cố serialize field nội bộ `hibernateLazyInitializer` của proxy.
-- Mỗi getter LAZY mà Jackson gọi là một câu SELECT (nếu OSIV bật) hoặc một exception (nếu tắt).
-
-Projection trong Spring Data JPA:
+## 2. Projection viết thế nào?
 
 ```java
 public record OrderSummary(Long id, String customerName, BigDecimal total) {}
@@ -28,13 +26,30 @@ public record OrderSummary(Long id, String customerName, BigDecimal total) {}
 @Query("""
   select new com.shop.OrderSummary(o.id, c.name, o.total)
   from Order o join o.customer c where o.status = :status""")
-List<OrderSummary> findSummaries(Status status);
+List<OrderSummary> findSummaries(Status status);   // 1 câu SQL, 3 cột
 ```
 
-Ngoài constructor expression còn có interface projection (`interface OrderView { Long getId(); }`). Projection không đưa entity vào persistence context: không snapshot, không dirty checking, ít cột, ít bộ nhớ. Dùng entity khi cần sửa và lưu; dùng projection cho màn hình đọc và danh sách.
+Ngoài constructor expression còn có **interface projection** (`interface OrderView { Long getId(); }`).
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Khi nào dùng entity, khi nào projection?
 
-- Ý Senior: interface projection có property lồng nhau (open projection, `@Value` SpEL) có thể load cả entity, mất lợi ích; ưu tiên record + JPQL.
-- Hỏi tiếp: map entity sang DTO ở đâu? Trong service, bên trong transaction; MapStruct giúp bớt code tay.
-- **Hiểu lầm thường gặp:** thêm `@JsonIgnore` là đủ. Bạn vẫn để lộ cấu trúc DB thành hợp đồng API.
+| Tiêu chí | Entity | Projection DTO |
+|---|---|---|
+| Dùng cho | Sửa và lưu | Màn hình đọc, danh sách |
+| Persistence context | Có, có snapshot | Không |
+| Dirty checking | Có | Không |
+| Số cột | Mọi cột | Chỉ cột cần |
+
+## Tóm tắt
+
+- Entity là lưu trữ, DTO là hợp đồng API: tách hai thứ.
+- Trả entity gây lộ dữ liệu, N+1, lặp vô hạn, vỡ API khi đổi schema.
+- Đọc: projection record + JPQL.
+- Ghi: load entity, sửa, để dirty checking lưu.
+
+## Câu hỏi nối tiếp
+
+- **Map entity sang DTO ở đâu?** Trong service, bên trong transaction; MapStruct bớt code tay.
+- **Interface projection có bẫy gì?** Open projection (`@Value` SpEL) hoặc property lồng nhau có thể load cả entity, mất lợi ích; ưu tiên record + JPQL.
+- **Có cần DTO cho request không?** Có: tránh mass assignment (client gửi field không được phép như `role`).
+- **Bẫy:** "Thêm `@JsonIgnore` là đủ." Bạn vẫn biến cấu trúc DB thành hợp đồng API.

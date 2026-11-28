@@ -10,17 +10,15 @@ related: [jpa-lazyinitializationexception-osiv, jpa-fetch-type-lazy-vs-eager, jp
 
 ## Short answer
 
-An entity is a storage model; a response is an API contract, and coupling them causes many bugs: leaked sensitive fields (`passwordHash`), schema changes breaking the API, Jackson touching LAZY relationships and triggering N+1 or `LazyInitializationException`, and bidirectional links causing infinite recursion. Map to DTOs (Java `record`s), or query straight into DTOs with projections so you SELECT only the needed columns.
+An **entity** is the storage model and a **response** is the API contract; tying them together causes many bugs: sensitive fields leak (`passwordHash`), schema changes break the API, Jackson touching LAZY relations triggers N+1 or `LazyInitializationException`, and bidirectional relations loop forever. Map to a **DTO** (a Java `record`), or query straight into a DTO with a **projection** so you only SELECT the columns you need.
 
-## Deep dive
+## 1. What goes wrong when serializing entities?
 
-Typical failures when serialising entities:
+- **Infinite loop / `StackOverflowError`**: `Order.items` → `OrderItem.order` → `Order`… `@JsonManagedReference`/`@JsonBackReference` or `@JsonIgnore` only patch the symptom.
+- **`No serializer found for class ...ByteBuddyInterceptor`**: Jackson meets an unloaded LAZY proxy and tries to serialize its internal `hibernateLazyInitializer` field.
+- **Every LAZY getter** Jackson calls is a SELECT (OSIV on) or an exception (OSIV off).
 
-- Infinite recursion / `StackOverflowError`: `Order.items` → `OrderItem.order` → `Order`… You can patch it with `@JsonManagedReference`/`@JsonBackReference` or `@JsonIgnore`, but that treats the symptom.
-- `No serializer found for class ...ByteBuddyInterceptor`: Jackson hits an unloaded LAZY proxy and tries to serialise its internal `hibernateLazyInitializer` field.
-- Every LAZY getter Jackson calls is a SELECT (with OSIV on) or an exception (with it off).
-
-Projections in Spring Data JPA:
+## 2. How do you write a projection?
 
 ```java
 public record OrderSummary(Long id, String customerName, BigDecimal total) {}
@@ -28,13 +26,30 @@ public record OrderSummary(Long id, String customerName, BigDecimal total) {}
 @Query("""
   select new com.shop.OrderSummary(o.id, c.name, o.total)
   from Order o join o.customer c where o.status = :status""")
-List<OrderSummary> findSummaries(Status status);
+List<OrderSummary> findSummaries(Status status);   // 1 SQL statement, 3 columns
 ```
 
-Besides constructor expressions there are interface projections (`interface OrderView { Long getId(); }`). Projections don't put entities in the persistence context: no snapshots, no dirty checking, fewer columns, less memory. Use entities when you'll modify and save; use projections for read screens and lists.
+Besides constructor expressions there are **interface projections** (`interface OrderView { Long getId(); }`).
 
-## Tips & follow-ups
+## 3. When an entity, when a projection?
 
-- Senior angle: interface projections with nested properties (open projections, `@Value` SpEL) may load the full entity and lose the benefit; prefer records + JPQL.
-- Follow-up: where do you map entities to DTOs? In the service, inside the transaction; MapStruct removes the boilerplate.
-- **Common misconception:** adding `@JsonIgnore` is enough. You're still turning your database structure into an API contract.
+| Criterion | Entity | DTO projection |
+|---|---|---|
+| Used for | Modify and save | Read screens, lists |
+| Persistence context | Yes, with a snapshot | No |
+| Dirty checking | Yes | No |
+| Columns | All | Only those needed |
+
+## Summary
+
+- Entity is storage, DTO is the API contract: keep them apart.
+- Returning entities leaks data, causes N+1 and loops, and breaks the API on schema changes.
+- Reads: record projections + JPQL.
+- Writes: load the entity, modify it, let dirty checking save.
+
+## Follow-up questions
+
+- **Where do you map entities to DTOs?** In the service, inside the transaction; MapStruct cuts the hand-written code.
+- **Any trap with interface projections?** Open projections (`@Value` SpEL) or nested properties can load the whole entity and lose the benefit; prefer records + JPQL.
+- **Do requests need DTOs too?** Yes: it prevents mass assignment (a client sending forbidden fields like `role`).
+- **Trap:** "Adding `@JsonIgnore` is enough." You still turn your DB structure into the API contract.

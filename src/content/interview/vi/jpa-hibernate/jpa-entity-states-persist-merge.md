@@ -10,26 +10,54 @@ related: [jpa-persistence-context-first-level-cache, jpa-dirty-checking-flush-co
 
 ## Trả lời ngắn
 
-Bốn trạng thái: transient/new (vừa `new`, chưa gắn context), managed (đang được context theo dõi), detached (từng managed nhưng context đã đóng hoặc `detach`/`clear`), removed (đã `remove`, sẽ DELETE khi flush). `persist` biến chính object new thành managed. `merge` copy trạng thái của object (thường là detached) vào một bản managed và trả về bản đó; object truyền vào vẫn detached.
+Bốn trạng thái: **transient** (vừa `new`), **managed** (context đang theo dõi), **detached** (từng managed nhưng context đã đóng hoặc bị `detach`/`clear`), **removed** (sẽ DELETE khi flush). **`persist`** biến **chính object** new thành managed. **`merge`** copy trạng thái của object vào **một bản managed khác** và trả về bản đó; object truyền vào vẫn detached.
 
-## Giải thích sâu
+## 1. Chuyển trạng thái trông thế nào?
 
 ```java
 Order o = new Order();          // transient
 em.persist(o);                  // managed, INSERT khi flush
 em.detach(o);                   // detached
 Order m = em.merge(o);          // m managed, o vẫn detached
-em.remove(m);                   // removed
+em.remove(m);                   // removed, DELETE khi flush
 ```
 
-`merge` phải biết bản ghi có tồn tại không, nên thường SELECT theo id trước rồi copy field. `persist` trên entity detached ném `EntityExistsException`/`PersistentObjectException`.
+## 2. persist khác merge thế nào?
 
-Spring Data `save()` gọi `isNew()`: nếu id null (hoặc `@Version` null) thì `persist`, ngược lại `merge`. Vì vậy entity dùng id tự gán, ví dụ `@EmbeddedId` hay UUID tạo sẵn, luôn bị coi là "không mới": mỗi `save` chạy SELECT thừa rồi mới INSERT. Cách sửa: implement `Persistable<ID>` với cờ `isNew` (đánh dấu `@Transient`, đổi khi `@PostLoad`/`@PostPersist`), hoặc thêm `@Version`.
+| Tiêu chí | `persist` | `merge` |
+|---|---|---|
+| Đầu vào | Object new | Thường là object detached |
+| Kết quả | Chính object đó thành managed | Trả về bản managed khác |
+| SQL | INSERT khi flush | Thường SELECT theo id trước, rồi copy field |
+| Gọi trên entity detached | Ném `EntityExistsException`/`PersistentObjectException` | Bình thường |
 
-`findById` chạy SELECT ngay và trả `Optional`. `getReferenceById` trả proxy chưa load; hữu ích khi chỉ cần gán khoá ngoại (`order.setCustomer(repo.getReferenceById(id))`) mà không SELECT. Truy cập field của proxy khi id không tồn tại sẽ ném `EntityNotFoundException`.
+## 3. Spring Data `save()` chọn cái nào?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Gọi `isNew()`: id null (hoặc `@Version` null) thì `persist`, ngược lại `merge`. Entity có **id tự gán** (`@EmbeddedId`, UUID tạo sẵn) luôn bị coi là "không mới": mỗi `save` chạy **SELECT thừa** rồi mới INSERT.
 
-- Hỏi tiếp: entity managed có cần gọi `save()` sau khi sửa không? Không, dirty checking lo.
-- Ý Senior: tránh dùng `merge` với object nhận từ request (DTO map thẳng vào entity) vì có thể ghi đè field null và bỏ qua kiểm tra nghiệp vụ; load entity rồi sửa có chủ đích.
-- **Hiểu lầm thường gặp:** sau `merge(o)` thì `o` đã managed. Phải dùng giá trị trả về.
+**Sửa**: implement `Persistable<ID>` với cờ `isNew` (`@Transient`, đổi trong `@PostLoad`/`@PostPersist`), hoặc thêm `@Version`.
+
+## 4. `findById` khác `getReferenceById` ra sao?
+
+- **`findById`**: SELECT ngay, trả `Optional`.
+- **`getReferenceById`**: trả **proxy chưa load**. Hợp khi chỉ cần gán khoá ngoại mà không SELECT:
+
+```java
+order.setCustomer(customerRepo.getReferenceById(id));   // không SELECT customer
+```
+
+Truy cập field của proxy khi id không tồn tại sẽ ném `EntityNotFoundException`.
+
+## Tóm tắt
+
+- Bốn trạng thái: transient, managed, detached, removed.
+- `persist` làm chính object managed; `merge` trả bản managed mới.
+- `save()` với id tự gán gây SELECT thừa: dùng `Persistable` hoặc `@Version`.
+- `getReferenceById` để gán khoá ngoại không cần SELECT.
+
+## Câu hỏi nối tiếp
+
+- **Sửa entity managed có cần gọi `save()`?** Không, dirty checking lo.
+- **Map DTO từ request thẳng vào entity rồi `merge`?** Tránh: có thể ghi đè field bằng null và bỏ qua kiểm tra nghiệp vụ. Load entity rồi sửa có chủ đích.
+- **Entity detached khi nào?** Khi transaction/persistence context đóng, hoặc sau `clear()`/`detach()`.
+- **Bẫy:** "Sau `merge(o)` thì `o` đã managed." Phải dùng giá trị trả về.

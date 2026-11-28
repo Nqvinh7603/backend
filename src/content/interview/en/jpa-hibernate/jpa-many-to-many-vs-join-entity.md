@@ -10,13 +10,13 @@ related: [jpa-owning-side-mappedby, jpa-cascade-remove-vs-orphan-removal, jpa-en
 
 ## Short answer
 
-`@ManyToMany` only fits when the join table is purely two foreign keys and will never need more data. As soon as the link has its own attributes (enrolment date, rating, status) or needs its own queries/pagination, promote it to an entity such as `Enrollment` with two `@ManyToOne`s. That happens early in practice, so many teams default to a join entity.
+**`@ManyToMany`** only fits when the join table is **purely two foreign keys** and will never need more data. As soon as the link has **its own attributes** (enrollment date, rating, status) or needs its own queries and pagination, promote it to a **join entity** such as `Enrollment` with two `@ManyToOne`s. That moment comes early, so many teams default to a join entity.
 
-## Deep dive
+## 1. How do you write a join entity?
 
 ```java
 @Entity class Enrollment {
-    @EmbeddedId private EnrollmentId id;           // (studentId, courseId)
+    @EmbeddedId private EnrollmentId id;                       // (studentId, courseId)
     @MapsId("studentId") @ManyToOne(fetch = LAZY) private Student student;
     @MapsId("courseId")  @ManyToOne(fetch = LAZY) private Course course;
     private Integer rating;
@@ -25,12 +25,33 @@ related: [jpa-owning-side-mappedby, jpa-cascade-remove-vs-orphan-removal, jpa-en
 }
 ```
 
-The key can be a composite `@EmbeddedId` (an `@Embeddable` implementing `equals/hashCode`) or a surrogate id plus `UNIQUE(student_id, course_id)`. A composite key lets child tables reference the pair: a `lesson_progress` table with an FK `(student_id, course_id)` to `enrollment` and an FK `(course_id, lesson_id)` to `lesson` makes the database guarantee progress is only recorded for enrolled courses and lessons that belong to that course.
+## 2. Composite key or its own id?
 
-If you keep `@ManyToMany`, use a `Set` rather than a `List`: with a `List` (bag), Hibernate removes one element by deleting all of the parent's rows in the join table and reinserting the rest; fetching two bags at once throws `MultipleBagFetchException`. A `Set` allows deleting exactly one row but needs stable `equals/hashCode`.
+| Approach | Pros | Note |
+|---|---|---|
+| Composite `@EmbeddedId` | Child tables can reference the pair | The `@Embeddable` needs `equals/hashCode` |
+| Surrogate id + `UNIQUE(student_id, course_id)` | Simple, single-column FKs | Pair constraints must be checked elsewhere |
 
-## Tips & follow-ups
+A composite-key example: `lesson_progress` has an FK `(student_id, course_id)` to `enrollment` and an FK `(course_id, lesson_id)` to `lesson`. **The DB guarantees** progress is only recorded for enrolled courses, and only for lessons of that course.
 
-- Follow-up: anything odd about saving an `@EmbeddedId` entity with `save()`? The id is assigned, so Spring Data calls `merge` and issues an extra SELECT.
-- Senior angle: never cascade REMOVE on `@ManyToMany`; managing links through a join entity is clearer.
-- **Common misconception:** `@ManyToMany` is shorter, so it's better. It's hard to extend and generates inefficient SQL.
+## 3. Still using `@ManyToMany`: what should you watch?
+
+Use a **`Set`**, not a `List`:
+
+- **`List` (bag)**: removing one element makes Hibernate DELETE all of the parent's join rows and INSERT the rest again.
+- **Fetching two bags at once** throws `MultipleBagFetchException`.
+- **`Set`** DELETEs exactly one row, but needs stable `equals/hashCode`.
+
+## Summary
+
+- `@ManyToMany` only for pure two-FK join tables.
+- Own attributes: a join entity with two `@ManyToOne`s.
+- A composite key allows pair-based FKs in child tables.
+- If you use `@ManyToMany`: `Set`, not `List`.
+
+## Follow-up questions
+
+- **Anything odd about `save()` with an `@EmbeddedId`?** The id is assigned, so Spring Data calls `merge` and issues an extra SELECT; use `Persistable`.
+- **Cascade REMOVE on `@ManyToMany`?** Never; managing links through a join entity is clearer.
+- **Counting students per course?** Query `Enrollment` with `GROUP BY`; don't load collections.
+- **Trap:** "`@ManyToMany` is shorter, so it's better." It's hard to extend and generates inefficient SQL.

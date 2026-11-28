@@ -10,26 +10,54 @@ related: [jpa-persistence-context-first-level-cache, jpa-dirty-checking-flush-co
 
 ## Short answer
 
-Four states: transient/new (just `new`-ed, not attached), managed (tracked by the context), detached (was managed but the context closed or `detach`/`clear` was called), removed (`remove`d, deleted at flush). `persist` makes that very new object managed. `merge` copies the state of an object (usually detached) onto a managed instance and returns that instance; the argument stays detached.
+Four states: **transient** (just `new`ed), **managed** (tracked by the context), **detached** (was managed, but the context closed or it was `detach`ed/`clear`ed), **removed** (will be DELETEd at flush). **`persist`** makes **the object itself** managed. **`merge`** copies the object's state into **a different managed instance** and returns it; the object you passed stays detached.
 
-## Deep dive
+## 1. What do state transitions look like?
 
 ```java
 Order o = new Order();          // transient
 em.persist(o);                  // managed, INSERT at flush
 em.detach(o);                   // detached
-Order m = em.merge(o);          // m is managed, o still detached
-em.remove(m);                   // removed
+Order m = em.merge(o);          // m managed, o still detached
+em.remove(m);                   // removed, DELETE at flush
 ```
 
-`merge` must know whether the row exists, so it usually SELECTs by id first and then copies fields. `persist` on a detached entity throws `EntityExistsException`/`PersistentObjectException`.
+## 2. How do persist and merge differ?
 
-Spring Data `save()` calls `isNew()`: if the id is null (or `@Version` is null) it calls `persist`, otherwise `merge`. So entities with assigned ids, such as `@EmbeddedId` or pre-generated UUIDs, always look "not new": each `save` runs an extra SELECT before the INSERT. Fix it by implementing `Persistable<ID>` with an `isNew` flag (`@Transient`, flipped in `@PostLoad`/`@PostPersist`), or by adding `@Version`.
+| Criterion | `persist` | `merge` |
+|---|---|---|
+| Input | A new object | Usually a detached object |
+| Result | The same object becomes managed | Returns another, managed instance |
+| SQL | INSERT at flush | Usually a SELECT by id first, then copies fields |
+| Called on a detached entity | Throws `EntityExistsException`/`PersistentObjectException` | Works |
 
-`findById` runs a SELECT immediately and returns an `Optional`. `getReferenceById` returns an unloaded proxy; handy when you only need to set a foreign key (`order.setCustomer(repo.getReferenceById(id))`) without a SELECT. Touching the proxy's fields when the id doesn't exist throws `EntityNotFoundException`.
+## 3. Which does Spring Data `save()` use?
 
-## Tips & follow-ups
+It calls `isNew()`: a null id (or null `@Version`) means `persist`, otherwise `merge`. An entity with an **assigned id** (`@EmbeddedId`, pre-generated UUID) is always "not new": every `save` runs an **extra SELECT** before the INSERT.
 
-- Follow-up: must you call `save()` after modifying a managed entity? No, dirty checking handles it.
-- Senior angle: avoid `merge` on objects built from requests (DTO mapped straight onto an entity) — it can overwrite fields with null and bypass business checks; load the entity and change it deliberately.
-- **Common misconception:** after `merge(o)`, `o` is managed. You must use the returned value.
+**Fix**: implement `Persistable<ID>` with an `isNew` flag (`@Transient`, flipped in `@PostLoad`/`@PostPersist`), or add `@Version`.
+
+## 4. How does `findById` differ from `getReferenceById`?
+
+- **`findById`**: SELECTs immediately, returns an `Optional`.
+- **`getReferenceById`**: returns an **unloaded proxy**. Good for setting a foreign key without a SELECT:
+
+```java
+order.setCustomer(customerRepo.getReferenceById(id));   // no SELECT on customer
+```
+
+Touching a proxy field for an id that doesn't exist throws `EntityNotFoundException`.
+
+## Summary
+
+- Four states: transient, managed, detached, removed.
+- `persist` makes the object itself managed; `merge` returns a new managed copy.
+- `save()` with assigned ids causes extra SELECTs: use `Persistable` or `@Version`.
+- `getReferenceById` sets foreign keys without a SELECT.
+
+## Follow-up questions
+
+- **Do you need `save()` after modifying a managed entity?** No, dirty checking handles it.
+- **Mapping a request DTO straight onto an entity and calling `merge`?** Avoid it: it can overwrite fields with nulls and skip business checks. Load the entity and change it deliberately.
+- **When does an entity become detached?** When the transaction/persistence context closes, or after `clear()`/`detach()`.
+- **Trap:** "After `merge(o)`, `o` is managed." You must use the return value.

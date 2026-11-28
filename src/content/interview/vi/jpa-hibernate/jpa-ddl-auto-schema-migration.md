@@ -10,25 +10,51 @@ related: [jpa-vs-hibernate-vs-jdbc-mybatis]
 
 ## Trả lời ngắn
 
-`ddl-auto=update` để Hibernate tự so entity với schema rồi chạy `ALTER`: nó không xoá cột, không đổi tên, không migrate dữ liệu, không có lịch sử và không review được. Ở production dùng `validate` hoặc `none`, còn schema đi qua công cụ migration có version như Flyway hoặc Liquibase, chạy trong pipeline và được review như code.
+**`ddl-auto=update`** để Hibernate tự so entity với schema rồi chạy `ALTER`: không xoá cột, không đổi tên, không migrate dữ liệu, không lịch sử, không review được. Production dùng **`validate`** hoặc `none`; schema đi qua công cụ **migration có version** như **Flyway** hoặc **Liquibase**, chạy trong pipeline và được review như code.
 
-## Giải thích sâu
+## 1. `update` hỏng ở đâu?
 
-Vấn đề của `update`:
+- **Đổi tên field** thành cột mới; cột cũ vẫn đó, dữ liệu như bị mất.
+- **Không biết trước DDL**: một `ALTER` khoá bảng 100 triệu dòng có thể gây downtime.
+- **Nhiều instance** khởi động cùng lúc có thể chạy DDL đồng thời.
+- **`create`/`create-drop`** lỡ bật ở production là xoá sạch dữ liệu.
 
-- Đổi tên field thành cột mới, cột cũ vẫn nằm đó, dữ liệu "mất".
-- Không biết câu DDL nào sẽ chạy trên bảng 100 triệu dòng; một `ALTER` khoá bảng có thể gây downtime.
-- Nhiều instance khởi động cùng lúc có thể chạy DDL đồng thời.
-- `create-drop` hay `create` lỡ bật ở prod là xoá sạch dữ liệu.
+## 2. Flyway hoạt động thế nào?
 
-Flyway: file `V3__add_order_status.sql` chạy đúng một lần, lưu trong `flyway_schema_history`. Hibernate để `validate` để phát hiện lệch mapping lúc khởi động.
+File `V3__add_order_status.sql` chạy **đúng một lần**, ghi lại trong bảng `flyway_schema_history`. Hibernate để `validate` để phát hiện lệch mapping lúc khởi động.
 
-Đổi tên cột trên bảng lớn không downtime dùng mẫu expand/contract: (1) thêm cột mới; (2) code ghi cả hai cột; (3) backfill theo lô; (4) chuyển đọc sang cột mới; (5) ngừng ghi cột cũ; (6) xoá cột cũ ở lần deploy sau. Mỗi bước tương thích với cả phiên bản code cũ và mới, nên rolling deploy an toàn.
+```properties
+spring.jpa.hibernate.ddl-auto=validate
+spring.flyway.enabled=true      # chạy src/main/resources/db/migration/V*.sql
+```
 
-Tránh đặt tên bảng/cột trùng từ khoá SQL như `user`, `order`, `group`: câu sinh ra lỗi cú pháp tuỳ database. Đặt `orders`, `app_user`, hoặc quote bằng `@Table(name = "\"user\"")` (kém khuyến khích vì phải quote mọi nơi).
+## 3. Đổi tên cột bảng lớn mà không downtime?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Mẫu **expand/contract** (mở rộng rồi thu gọn):
 
-- Hỏi tiếp: rollback migration thế nào? Thường là "roll forward" bằng migration mới, không sửa file đã chạy.
-- Ý Senior: với MySQL lớn dùng online DDL (`ALGORITHM=INPLACE/INSTANT`) hoặc gh-ost/pt-osc; PostgreSQL thêm cột có default từ bản 11 là tức thời.
-- **Hiểu lầm thường gặp:** `update` an toàn vì "chỉ thêm, không xoá". Chính vì chỉ thêm nên schema trôi dần và lệch giữa các môi trường.
+1. Thêm cột mới.
+2. Code ghi cả hai cột.
+3. Backfill theo lô.
+4. Chuyển đọc sang cột mới.
+5. Ngừng ghi cột cũ.
+6. Xoá cột cũ ở lần deploy sau.
+
+Mỗi bước tương thích với cả code cũ lẫn mới, nên rolling deploy an toàn.
+
+## 4. Đặt tên bảng cần tránh gì?
+
+Từ khoá SQL như `user`, `order`, `group`: câu sinh ra lỗi cú pháp tuỳ database. Đặt `orders`, `app_user`. Quote bằng `@Table(name = "\"user\"")` được nhưng phải quote mọi nơi.
+
+## Tóm tắt
+
+- Production: `ddl-auto=validate` hoặc `none`.
+- Schema đi qua Flyway/Liquibase, review như code.
+- Đổi cột lớn: expand/contract qua nhiều lần deploy.
+- Tránh tên trùng từ khoá SQL.
+
+## Câu hỏi nối tiếp
+
+- **Rollback migration?** Thường "roll forward" bằng migration mới; không sửa file đã chạy.
+- **DDL trên bảng MySQL lớn?** Online DDL (`ALGORITHM=INPLACE/INSTANT`) hoặc gh-ost/pt-osc.
+- **PostgreSQL thêm cột có default có khoá lâu không?** Từ bản 11, default không đổi (non-volatile) là tức thời, không viết lại bảng.
+- **Bẫy:** "`update` an toàn vì chỉ thêm, không xoá." Chính vì chỉ thêm nên schema trôi dần và lệch giữa các môi trường.

@@ -10,9 +10,9 @@ related: [jpa-owning-side-mappedby, jpa-many-to-many-vs-join-entity]
 
 ## Trả lời ngắn
 
-Cả hai đều xoá entity con, nhưng ở hai tình huống khác nhau. `CascadeType.REMOVE` xoá con khi cha bị xoá (`em.remove(order)`). `orphanRemoval = true` xoá con khi nó bị tách khỏi cha (`order.getItems().remove(item)` hoặc set về null), dù cha vẫn còn. `orphanRemoval` bao gồm cả hành vi của REMOVE, và chỉ hợp với con thuộc sở hữu duy nhất của cha.
+Cả hai đều xoá entity con, nhưng ở hai tình huống khác nhau. **`CascadeType.REMOVE`** xoá con **khi cha bị xoá**. **`orphanRemoval = true`** xoá con **khi nó bị tách khỏi cha**, dù cha vẫn còn. `orphanRemoval` bao gồm cả hành vi của REMOVE, và chỉ hợp khi con thuộc sở hữu duy nhất của cha.
 
-## Giải thích sâu
+## 1. Mỗi thao tác cho kết quả gì?
 
 | Thao tác | REMOVE | orphanRemoval |
 |---|---|---|
@@ -20,16 +20,31 @@ Cả hai đều xoá entity con, nhưng ở hai tình huống khác nhau. `Casca
 | `order.getItems().remove(i)` | Chỉ ngắt liên kết (hoặc lỗi FK nếu `order_id NOT NULL`) | DELETE item |
 | `order.setItems(new ArrayList<>())` | Không xoá | Lỗi "collection was no longer referenced" |
 
-Thay collection bằng instance mới khi có `orphanRemoval` gây lỗi vì Hibernate theo dõi chính collection cũ; hãy `clear()` rồi `addAll()`.
+## 2. Vì sao thay collection mới lại lỗi?
 
-Các cạm bẫy cascade:
+Với `orphanRemoval`, Hibernate theo dõi **chính collection cũ**. Gán collection khác là mất dấu. Sửa:
 
-- Cascade REMOVE xoá từng dòng một: cha có 10.000 con thì 10.000 câu DELETE, mỗi con lại phải load trước. Với dữ liệu lớn dùng bulk delete hoặc `ON DELETE CASCADE` ở DB (kèm `@OnDelete`).
-- Không bao giờ cascade REMOVE trên `@ManyToMany` hay từ con lên cha (`@ManyToOne`): xoá một sinh viên có thể xoá luôn môn học dùng chung.
-- `CascadeType.ALL` chỉ hợp cho quan hệ composition, nơi con có vòng đời gắn chặt với cha (order → order items, aggregate trong DDD).
+```java
+order.getItems().clear();         // không gán list mới
+order.getItems().addAll(newItems);
+```
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Cascade có bẫy gì?
 
-- Hỏi tiếp: cascade PERSIST dùng khi nào? Khi lưu aggregate root kéo theo các con mới.
-- Ý Senior: soft delete (`deleted_at`, `@SQLDelete` + `@SQLRestriction`) thay đổi hoàn toàn bài toán cascade.
-- **Hiểu lầm thường gặp:** cascade là ràng buộc ở database. Nó chỉ là hành vi của Hibernate trong bộ nhớ; SQL thuần không kích hoạt nó.
+- **Xoá từng dòng**: cha có 10.000 con là 10.000 câu DELETE, mỗi con còn phải load trước. Dữ liệu lớn thì bulk delete, hoặc `ON DELETE CASCADE` ở DB (kèm `@OnDelete`).
+- **Sai hướng**: không bao giờ cascade REMOVE trên `@ManyToMany` hay từ con lên cha (`@ManyToOne`). Xoá một sinh viên có thể xoá luôn môn học dùng chung.
+- **`CascadeType.ALL`** chỉ hợp cho **composition**: con sống chết cùng cha (order → order items, aggregate trong DDD).
+
+## Tóm tắt
+
+- REMOVE: xoá con khi xoá cha.
+- orphanRemoval: xoá con khi bị tách khỏi cha.
+- Có orphanRemoval thì `clear()` + `addAll()`, đừng gán collection mới.
+- Không cascade REMOVE trên ManyToMany hay từ con lên cha.
+
+## Câu hỏi nối tiếp
+
+- **Cascade PERSIST dùng khi nào?** Khi lưu aggregate root kéo theo các con mới.
+- **Soft delete thì sao?** `deleted_at` với `@SQLDelete` + `@SQLRestriction` biến DELETE thành UPDATE, đổi hẳn bài toán cascade.
+- **Xoá cha có hàng nghìn con nhanh nhất?** Một câu bulk delete con theo `order_id`, rồi xoá cha; hoặc FK `ON DELETE CASCADE`.
+- **Bẫy:** "Cascade là ràng buộc ở database." Nó chỉ là hành vi của Hibernate trong bộ nhớ; SQL thuần không kích hoạt nó.

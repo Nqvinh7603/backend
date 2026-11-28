@@ -10,26 +10,41 @@ related: [jpa-owning-side-mappedby, jpa-many-to-many-vs-join-entity]
 
 ## Short answer
 
-Both delete child entities, but in different situations. `CascadeType.REMOVE` deletes children when the parent is deleted (`em.remove(order)`). `orphanRemoval = true` deletes a child when it is detached from its parent (`order.getItems().remove(item)` or set to null), even if the parent remains. `orphanRemoval` includes REMOVE's behaviour and only suits children exclusively owned by one parent.
+Both delete child entities, but in different situations. **`CascadeType.REMOVE`** deletes children **when the parent is deleted**. **`orphanRemoval = true`** deletes a child **when it is detached from its parent**, even though the parent stays. `orphanRemoval` includes REMOVE's behavior and only fits children owned exclusively by the parent.
 
-## Deep dive
+## 1. What does each operation do?
 
 | Operation | REMOVE | orphanRemoval |
 |---|---|---|
-| `em.remove(order)` | Deletes items | Deletes items |
-| `order.getItems().remove(i)` | Only unlinks (or FK error if `order_id NOT NULL`) | DELETEs the item |
-| `order.setItems(new ArrayList<>())` | Nothing deleted | Error "collection was no longer referenced" |
+| `em.remove(order)` | Deletes the items | Deletes the items |
+| `order.getItems().remove(i)` | Only unlinks (or an FK error if `order_id NOT NULL`) | DELETEs the item |
+| `order.setItems(new ArrayList<>())` | Deletes nothing | Error "collection was no longer referenced" |
 
-Replacing the collection instance under `orphanRemoval` fails because Hibernate tracks the original collection; `clear()` then `addAll()` instead.
+## 2. Why does replacing the collection fail?
 
-Cascade pitfalls:
+With `orphanRemoval`, Hibernate tracks **the original collection instance**. Assigning another one loses track. Fix:
 
-- Cascade REMOVE deletes row by row: a parent with 10,000 children means 10,000 DELETEs, each child loaded first. For large data use a bulk delete or database `ON DELETE CASCADE` (with `@OnDelete`).
-- Never cascade REMOVE on `@ManyToMany` or from child to parent (`@ManyToOne`): deleting one student could delete a shared course.
-- `CascadeType.ALL` only fits composition, where the child's lifecycle is bound to the parent (order → order items, a DDD aggregate).
+```java
+order.getItems().clear();         // don't assign a new list
+order.getItems().addAll(newItems);
+```
 
-## Tips & follow-ups
+## 3. What traps does cascading have?
 
-- Follow-up: when do you use cascade PERSIST? When saving an aggregate root should save its new children too.
-- Senior angle: soft delete (`deleted_at`, `@SQLDelete` + `@SQLRestriction`) changes the cascade picture entirely.
-- **Common misconception:** cascade is a database constraint. It's Hibernate in-memory behaviour; plain SQL never triggers it.
+- **Row-by-row deletes**: a parent with 10,000 children means 10,000 DELETEs, and each child is loaded first. For large data use a bulk delete, or `ON DELETE CASCADE` in the DB (with `@OnDelete`).
+- **Wrong direction**: never cascade REMOVE on `@ManyToMany` or from child to parent (`@ManyToOne`). Deleting one student could delete a shared course.
+- **`CascadeType.ALL`** only fits **composition**: children live and die with the parent (order → order items, an aggregate in DDD).
+
+## Summary
+
+- REMOVE: delete children when the parent is deleted.
+- orphanRemoval: delete a child when it is detached from the parent.
+- With orphanRemoval, `clear()` + `addAll()`; don't assign a new collection.
+- No cascade REMOVE on ManyToMany or from child to parent.
+
+## Follow-up questions
+
+- **When is cascade PERSIST useful?** Saving an aggregate root together with its new children.
+- **What about soft delete?** `deleted_at` with `@SQLDelete` + `@SQLRestriction` turns DELETE into UPDATE, which changes the cascade problem entirely.
+- **Fastest way to delete a parent with thousands of children?** One bulk delete of the children by `order_id`, then the parent; or an FK with `ON DELETE CASCADE`.
+- **Trap:** "Cascade is a database constraint." It is only Hibernate behavior in memory; plain SQL never triggers it.

@@ -10,29 +10,47 @@ related: [jpa-dirty-checking-flush-commit, jpa-entity-vs-dto-api-response]
 
 ## Short answer
 
-Derived queries generate the query from the method name (`findByEmailAndStatus`) and suit simple conditions. Once a name grows past 2–3 conditions, or you need joins, complex `OR`s, aggregates or projections, switch to `@Query` with JPQL (queries over entities and Java fields) or native SQL. `@Modifying` is required for `@Query` UPDATE/DELETE and has a side effect: it bypasses the persistence context.
+A **derived query** is generated from the method name (`findByEmailAndStatus`) and suits simple conditions. Once the name goes past 2–3 conditions, or you need joins, complex `OR`s, aggregates or projections, switch to **`@Query`** with **JPQL** (queries over entities and Java fields) or native SQL. **`@Modifying`** is required for `@Query` UPDATE/DELETE, and it has a side effect: it **bypasses the persistence context**.
 
-## Deep dive
+## 1. How does JPQL differ from SQL?
 
-JPQL differs from SQL: it's written against entity and field names (`select o from Order o where o.customer.id = :id`), is polymorphic and gets translated into the database dialect. It can't use database-specific features (advanced window functions, `ON CONFLICT`, JSON operators) — use `nativeQuery = true` then.
+- Written against **entity and field names**: `select o from Order o where o.customer.id = :id`.
+- **Polymorphic**, translated to the DB's dialect.
+- Can't use DB-specific features (advanced window functions, `ON CONFLICT`, JSON operators): use `nativeQuery = true` then.
+
+## 2. How do you write a bulk update?
 
 ```java
 @Modifying(clearAutomatically = true, flushAutomatically = true)
 @Query("update Order o set o.status = :to where o.status = :from and o.createdAt < :before")
-int expire(Status from, Status to, Instant before);
+int expire(Status from, Status to, Instant before);   // returns the number of rows changed
 ```
 
-Bulk update side effects:
+It must run inside a transaction (`@Transactional`).
 
-- It goes straight to the database; managed entities keep stale values → use `clearAutomatically`.
-- Unflushed changes can be lost on clear → `flushAutomatically`.
-- No `@Version` increment (unless you `set o.version = o.version + 1`), no lifecycle callbacks/`@PreUpdate`, no cascades, no per-entity second-level cache update.
-- It must run inside a transaction (`@Transactional`).
+## 3. What side effects does a bulk update have?
 
-SQL injection: bound parameters (`:status`, `?1`) in Hibernate are safe because they use `PreparedStatement`. You're still vulnerable if you concatenate strings into JPQL/native SQL (`"... where name = '" + name + "'"`) or take sort column names from requests without a whitelist.
+- **Entities in the context keep old values**: use `clearAutomatically`.
+- **Unflushed changes can be lost on clear**: use `flushAutomatically`.
+- **`@Version` isn't incremented** (unless you `set o.version = o.version + 1` yourself).
+- **No `@PreUpdate`**, no cascades, no per-entity second-level cache update.
 
-## Tips & follow-ups
+## 4. Is it vulnerable to SQL injection?
 
-- Senior angle: for dynamic multi-filter search use `Specification`/Criteria or Querydsl instead of dozens of `findBy…` methods.
-- Follow-up: what's wrong with paginating a collection `JOIN FETCH`? Hibernate paginates in memory (warning HHH90003004).
-- **Common misconception:** using an ORM makes you immune to SQL injection. Only if you always bind parameters.
+- **Bound parameters** (`:status`, `?1`): safe, because Hibernate uses `PreparedStatement`.
+- **String concatenation** into JPQL/native (`"... where name = '" + name + "'"`): injectable.
+- **Sort column names from the request** without a whitelist: injectable too.
+
+## Summary
+
+- Derived queries for simple conditions.
+- `@Query` JPQL for joins, aggregates, projections; native for DB-specific features.
+- `@Modifying` for UPDATE/DELETE, bypassing the persistence context.
+- Always bind parameters, whitelist sort columns.
+
+## Follow-up questions
+
+- **Dynamic filters with many conditions?** `Specification`/Criteria or Querydsl, instead of dozens of `findBy…` methods.
+- **Pagination with a collection `JOIN FETCH`?** Hibernate paginates in memory (warning HHH90003004).
+- **Is a derived delete (`deleteByStatus`) a bulk delete?** No: it loads each entity and deletes them one by one; for one statement use `@Modifying @Query`.
+- **Trap:** "Using an ORM makes you immune to SQL injection." Only if you always bind parameters.
