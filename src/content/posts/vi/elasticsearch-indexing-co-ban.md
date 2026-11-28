@@ -91,7 +91,7 @@ PostgreSQL là nguồn sự thật, ES là bản sao. Tránh ghi đôi; dùng **
 
 ## 1. Vấn đề
 
-Trang tìm homestay phải tìm không dấu, lọc theo số khách, tiện ích, giá, bán kính 5 km, sắp theo khoảng cách, tất cả trong vài chục ms. Mapping đầu tiên dùng `float_range` cho giá trung bình và mảng phòng kiểu `object`: sort giá ra sai thứ tự, lọc "giường đôi cho 1 khách" trả kết quả không có thật.
+Trang tìm homestay phải tìm không dấu, lọc theo giá, số khách, bán kính 5 km trong vài chục ms. Mapping đầu dùng `float_range` cho giá trung bình và mảng phòng kiểu `object`: sort giá sai thứ tự, lọc "giường đôi cho 1 khách" trả kết quả không có thật.
 
 ## 2. Ý chính
 
@@ -120,9 +120,6 @@ Bỏ dấu hết làm "bàn", "bán", "bạn" trùng nhau. Vì vậy giữ hai f
 | `long` / `scaled_float` | một con số: giá, rating | khoảng giá theo mùa |
 | `long_range` | khoảng: giá theo mùa, khung giờ | giá trung bình: sort ra sai |
 | `nested` | mảng object, lọc nhiều field trên cùng phần tử | object đơn như `host`; dữ liệu con đổi liên tục |
-| Index riêng | dữ liệu con nhiều, thêm liên tục (review) | vài phần tử ít đổi |
-
-Thêm: `dynamic: "strict"` để ES không tự đoán kiểu; index vài GB thì **1 primary shard** (Elastic khuyên 10–50 GB mỗi shard).
 
 ## 3. Trong code
 
@@ -144,7 +141,7 @@ GET homestays/_search
 // -> h1, sort = 2180 (m)
 ```
 
-Java client và Spring Data Elasticsearch dựng đúng cây truy vấn này; đọc JSON nó gửi đi khi debug.
+Java client dựng đúng cây này; debug thì đọc JSON nó gửi.
 
 ::::deep[Đồng bộ từ PostgreSQL và đổi mapping không downtime]
 PostgreSQL là nguồn sự thật. Tránh **ghi đôi** (DB commit mà ES lỗi là lệch vĩnh viễn). Dùng **outbox** (cùng transaction ghi một dòng sự kiện, worker gửi sang ES) hoặc **CDC** (Debezium đọc WAL qua Kafka).
@@ -157,7 +154,7 @@ PostgreSQL là nguồn sự thật. Tránh **ghi đôi** (DB commit mà ES lỗi
 
 ## 4. Làm việc với AI
 
-**Giao cho AI:** viết mapping và truy vấn từ mô tả, script nạp `_bulk`, test so kết quả với dữ liệu mẫu.
+**Giao cho AI:** mapping, truy vấn, script nạp `_bulk`.
 
 **Tự kiểm trong code AI viết:**
 
@@ -165,7 +162,7 @@ PostgreSQL là nguồn sự thật. Tránh **ghi đôi** (DB commit mà ES lỗi
 - [ ] Một con số dùng kiểu số, không dùng range field.
 - [ ] Mảng object lọc nhiều điều kiện là `nested` và truy vấn dùng `nested`.
 - [ ] Điều kiện có/không nằm trong `filter`, không trong `must`.
-- [ ] Không có `?refresh=true` sau mỗi lần ghi; code đọc ghi qua alias.
+- [ ] Không `?refresh=true` sau mỗi lần ghi; đọc ghi qua alias.
 
 ## 5. Bài tập
 
@@ -193,8 +190,8 @@ Không chọn `nested`: review nhiều và thêm liên tục, mỗi review mới
 
 - Inverted index để tìm, doc values để sort và aggregate, BKD tree cho range và geo.
 - `text` để tìm, `keyword` để lọc và sort; cần cả hai thì multi-field.
-- Tìm không dấu bằng `asciifolding`, giữ thêm field có dấu để boost.
-- Mảng object lọc theo từng phần tử phải là `nested`.
+- Không dấu: `asciifolding` + field có dấu để boost.
+- Lọc theo từng phần tử mảng: `nested`.
 - ES là bản sao trễ qua outbox hoặc CDC; đổi mapping qua alias.
 
 Đọc thêm: [Tìm kiếm lai: full-text, vector và rerank](/posts/tim-kiem-lai-full-text-vector-rerank).

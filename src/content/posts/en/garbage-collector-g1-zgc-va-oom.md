@@ -106,13 +106,12 @@ An ordering API has a p99 of 120 ms that jumps to 900 ms every 40 minutes. Heap 
 
 ## 2. Key idea
 
-GC can only reclaim what nothing points to. The JVM doesn't count references: it walks from the GC roots (local variables, `static` fields, live threads), marks everything reachable, and the rest is garbage. The tracing and copying done while the app is stopped (**stop-the-world**) is the latency spike, and it scales with **live data**, not with the amount of garbage.
+The JVM doesn't count references: it walks from the GC roots (local variables, `static` fields, live threads), marks everything reachable, and the rest is garbage. The tracing and copying done while the app is stopped (**stop-the-world**) is the latency spike, and it scales with **live data**, not with the amount of garbage.
 
 A Java **leak** means **still holding a reference**: a `static Map` used as an unbounded cache, listeners never removed, a `ThreadLocal` never `remove()`d on a pool thread. The sign: heap after GC keeps growing under steady load.
 
 | Collector | Use when | Don't use when |
 | --- | --- | --- |
-| Serial | 1-CPU containers, tools, CLIs | multi-GB heaps, APIs with SLOs |
 | Parallel | batch, ETL: maximum throughput | users are waiting |
 | G1 (default) | most web services, heaps from a few GB to tens of GB | pauses of tens of ms already show in p99 |
 | ZGC | pauses show in p99, large heaps, 10–20% spare CPU | few cores, CPU already busy |
@@ -126,7 +125,6 @@ Read the text **after the colon** first.
 - `Java heap space`: a leak, or loading too much at once (unpaginated queries).
 - `Metaspace`: unbounded dynamic class generation, a ClassLoader leak on redeploy.
 - `Cannot reserve N bytes of direct buffer memory`: Netty or NIO holding direct buffers.
-- `unable to create native thread`: too many threads for the OS or container limit.
 - `OOMKilled` (exit code 137) is different: the kernel kills the process because **total RSS** exceeds the limit; no stack trace, no heap dump.
 
 ## 3. In Java
@@ -145,7 +143,7 @@ java -XX:MaxRAMPercentage=75 \
 # [0.087s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 219M->147M(512M) 30.663ms
 ```
 
-`MaxRAMPercentage` leaves ~25% for metaspace, thread stacks and direct buffers. The **after GC** number of mixed/full collections is your live data. Other languages: Go tunes with `GOGC` and `GOMEMLIMIT` and inspects heaps with `pprof`; Node.js has `--max-old-space-size` and heap snapshots.
+`MaxRAMPercentage` leaves ~25% for off-heap memory. Other languages: Go tunes with `GOGC` and `GOMEMLIMIT` and inspects heaps with `pprof`; Node.js has `--max-old-space-size` and heap snapshots.
 
 ::::deep[Finding a leak with a heap dump]
 1. **Confirm**: heap after GC grows over hours under steady load. High usage that returns to the same level after GC is not a leak.
@@ -159,15 +157,14 @@ Heap dumps **contain real data** (tokens, customer details): encrypt them and de
 
 ## 4. Working with AI
 
-AI reads GC logs quickly but often suggests JVM flags copied from old blogs. Check each flag against the JDK version and the pod's memory limit.
+AI often suggests JVM flags copied from old blogs: check each against the JDK version and the pod limit.
 
-**Hand to AI:** summarising a GC log into an hourly pause table, diffing two `GC.class_histogram` runs, writing a soak test.
+**Hand to AI:** summarising GC logs, diffing two `GC.class_histogram` runs, soak tests.
 
 **Check in AI-written code:**
 
 - [ ] No removed or redundant flags: `UseConcMarkSweepGC`, `PermSize`, `PrintGCDetails`, `ZGenerational`.
 - [ ] Heap plus off-heap stays below the pod limit; use `MaxRAMPercentage`.
-- [ ] No `-Xmn` or `NewRatio` with G1.
 - [ ] `HeapDumpPath` points at a writable volume, alongside `ExitOnOutOfMemoryError`.
 - [ ] A collector change comes with before/after numbers (p99, CPU, throughput).
 
@@ -204,10 +201,10 @@ After deploying an "in-memory exchange rate cache", old-after-GC grows from 500 
 ## Summary
 
 - Garbage has no path from a GC root; a leak is a reference you no longer need but still hold.
-- Pauses scale with live data; G1 by default, ZGC when pauses show in p99 and CPU is spare.
+- G1 by default; ZGC when pauses show in p99 and CPU is spare.
 - Heap after GC growing over hours means a leak.
 - Read the text after the OOM colon; `OOMKilled` is the kernel, not the JVM.
-- Find leaks with heap dumps and retained size, not by raising `-Xmx`.
+- Find leaks with heap dumps, not by raising `-Xmx`.
 
 Read more: [JVM memory areas and ClassLoaders](/en/posts/jvm-vung-nho-va-classloader).
 

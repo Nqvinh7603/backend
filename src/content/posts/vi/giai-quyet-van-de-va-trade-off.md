@@ -97,7 +97,7 @@ Sếp nói "báo cáo doanh thu chậm quá, em xem dùng Elasticsearch được
 
 ## 2. Ý chính
 
-Junior nhận ticket và làm nó chạy. Senior nhận một *tình huống* ("khách than chậm", "chi phí cloud gấp đôi") và tự tìm vấn đề thật là gì, của ai. Vấn đề luôn là *của ai đó*, và cảm nhận không phải thực tế khách quan: spinner trống quay 3 giây bị chê "chậm" dù API chỉ mất 800 ms.
+Senior nhận một *tình huống* ("khách than chậm") và tự tìm vấn đề thật là gì, của ai. Cảm nhận không phải thực tế khách quan: spinner trống quay 3 giây bị chê "chậm" dù API chỉ mất 800 ms.
 
 Ví dụ thang máy: toà nhà hai thang, sáng nào cũng quá tải. **Causal diagram** (sơ đồ nhân quả) phân rã "nhân viên bực" thành *chờ lâu* VÀ *không có gì làm khi chờ*; lá của cây là các giải pháp để so chi phí.
 
@@ -119,8 +119,6 @@ Thứ tự hay dùng: san demand trước, đổi perception phần còn lại, 
 | 80/20 (Pareto) | nhiều nhánh, cần chọn 20% gây 80% thời gian chờ | các nhánh ngang nhau |
 | Seven-So-What ("rồi sao?") | lường hệ quả xấu của một giải pháp | trước khi định nghĩa xong vấn đề |
 
-Ba bẫy hay gặp: **nhảy vào giải pháp sớm** ("dùng Kafka"), **giải sai vấn đề** (tối ưu query 400 → 120 ms trong khi người dùng chờ 6 MB JavaScript), **không mở rộng** (team chỉ biết Java nên mọi thứ thành "thêm một service Java").
-
 ## 3. Trong thực tế
 
 Problem statement viết trước khi bàn công nghệ, theo checklist: mục tiêu, phạm vi, ràng buộc, giả định, stakeholder, câu hỏi thật.
@@ -135,9 +133,9 @@ Giả định:    chậm do query (chưa đo), không do bước xuất Excel.
 Câu hỏi thật: "dùng Elasticsearch" là phương án; mục tiêu là "báo cáo tháng dưới 5 s".
 ```
 
-Bug "không tái hiện được" hay nằm ở **input ẩn** (config, timezone của JVM, cache); sự cố lan rộng hay nằm ở **output ẩn** (event, email, side effect).
+::::deep[Ba bẫy và năm câu hỏi review hệ phân tán]
+Ba bẫy hay gặp: **nhảy vào giải pháp sớm** ("dùng Kafka"), **giải sai vấn đề** (tối ưu query 400 → 120 ms trong khi người dùng chờ 6 MB JavaScript), **không mở rộng** (team chỉ biết Java nên mọi thứ thành "thêm một service Java").
 
-::::deep[Năm câu hỏi review hệ phân tán]
 | Mục | Câu hỏi | Ví dụ lỗi |
 | --- | --- | --- |
 | **Order** | Thứ tự có được đảm bảo, trong phạm vi nào? | `OrderCancelled` đến trước `OrderCreated` vì khác partition |
@@ -147,18 +145,20 @@ Bug "không tái hiện được" hay nằm ở **input ẩn** (config, timezone
 | **Consistency** | Sync hay async, lệch bao lâu? | Đọc replica ngay sau ghi, không thấy thay đổi của mình |
 
 Soát thêm ba thứ trong đầu: **misconception** (nghĩ `@Transactional` bao luôn việc gửi Kafka), **assumption** ("client không bao giờ retry") và **expectation** không nói ra ("realtime" có khi là "trước 9 giờ sáng"). Dán năm câu vào template design doc hoặc PR.
+
+Bug "không tái hiện được" hay nằm ở **input ẩn** (config, timezone của JVM, cache); sự cố lan rộng hay nằm ở **output ẩn** (event, email, side effect).
 ::::
 
 ## 4. Làm việc với AI
 
-AI đề xuất giải pháp rất nhanh, nên bẫy "nhảy vào giải pháp sớm" càng dễ mắc. Bắt nó định nghĩa vấn đề trước.
+AI đề xuất giải pháp rất nhanh; bắt nó định nghĩa vấn đề trước.
 
-**Giao cho AI:** vẽ causal diagram từ mô tả sự cố, liệt kê giả định chưa kiểm, chạy Seven-So-What trên một đề xuất.
+**Giao cho AI:** causal diagram từ mô tả sự cố, danh sách giả định chưa kiểm, Seven-So-What.
 
 **Tự kiểm trong output AI viết:**
 
 - [ ] Có problem statement với stakeholder và con số trước mọi tên công nghệ.
-- [ ] Có ít nhất một phương án demand hoặc perception, không chỉ capacity.
+- [ ] Có phương án demand hoặc perception, không chỉ capacity.
 - [ ] Mỗi giả định có cách kiểm (số đo, query, log).
 - [ ] 5 Whys kết thúc ở thứ sửa được ở mức hệ thống (test, constraint, checklist, alert).
 

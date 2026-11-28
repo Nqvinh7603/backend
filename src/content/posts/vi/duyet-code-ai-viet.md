@@ -25,7 +25,7 @@ flowchart LR
 - Để máy bắt phần máy bắt được: compile, test, quy tắc kiến trúc, mutation test, quét phụ thuộc và secret.
 - Duyệt theo rủi ro, không theo số dòng: tiền, quyền, dữ liệu, migration, concurrency được đọc từng dòng.
 - Test do AI viết hay kiểm lại đúng điều AI tin; **mutation test** cho biết test có bắt được lỗi không.
-- PR quá lớn thì yêu cầu chia: đổi tên máy móc, test đặc tả hành vi cũ, thay đổi logic.
+- PR quá lớn thì yêu cầu chia: đổi tên, test đặc tả, đổi logic.
 
 **Đọc tiếp nếu:** team bạn đã dùng agent mở PR, hoặc bạn thấy mình duyệt PR 1.000 dòng trong 10 phút.
 :::
@@ -53,11 +53,11 @@ flowchart LR
 
 ## 1. Vấn đề
 
-Agent mở PR 1.400 dòng "refactor service hoàn tiền, không đổi hành vi", 212 test xanh, được approve sau 9 phút. Tuần sau, **37 đơn** bị hoàn tiền nhưng vẫn "đã thanh toán": khi tách hàm, `@Transactional` bị chuyển sang một method gọi nội bộ.
+Agent mở PR 1.400 dòng "refactor service hoàn tiền, không đổi hành vi", 212 test xanh, được approve sau 9 phút. Tuần sau, **37 đơn** bị hoàn tiền nhưng vẫn "đã thanh toán": `@Transactional` bị chuyển sang method gọi nội bộ.
 
 ## 2. Ý chính
 
-Code AI viết sai theo kiểu **trông đúng**: cú pháp chuẩn, tên đẹp, test xanh. Lỗi nằm ở bất biến, quyền và hành vi khi lỗi, những thứ diff không cho thấy. Vì vậy chia việc: máy chịu phần lặp lại, người chịu phần không đảo ngược được.
+Code AI viết sai theo kiểu **trông đúng**: cú pháp chuẩn, test xanh, lỗi nằm ở bất biến, quyền và hành vi khi lỗi. Máy chịu phần lặp lại, người chịu phần không đảo ngược được.
 
 | Lỗi AI hay mắc | Ví dụ | Ai bắt |
 | --- | --- | --- |
@@ -77,13 +77,12 @@ Code AI viết sai theo kiểu **trông đúng**: cú pháp chuẩn, tên đẹp
 | Duyệt lướt, dựa vào cổng máy | test, tài liệu, refactor cục bộ có test đặc tả | PR chạm vùng rủi ro cao |
 | Đọc từng dòng | file trong vùng rủi ro cao | cả 1.400 dòng: mệt và bỏ sót |
 | Yêu cầu chia PR | trộn đổi tên máy móc với đổi logic | đổi tên sinh bằng IDE |
-| AI duyệt lượt đầu | tóm tắt diff, tìm lỗi phổ biến | thay chữ ký người cho vùng rủi ro cao |
 
-**Test đặc tả** (characterization test) ghi lại hành vi hiện tại, được merge riêng trước refactor. Nó là bằng chứng cho câu "không đổi hành vi".
+**Test đặc tả** (characterization test) ghi lại hành vi hiện tại, merge riêng trước refactor: bằng chứng cho "không đổi hành vi".
 
 ## 3. Trong Java
 
-Biến quy ước thành test chạy trong CI: agent đọc được lỗi và tự sửa, người không phải nhắc lại ở mọi PR.
+Quy ước thành test trong CI: agent đọc lỗi và tự sửa.
 
 ```java
 @AnalyzeClasses(packages = "com.shop")
@@ -102,8 +101,6 @@ class ArchitectureTest {
 // mvn verify -> vi phạm làm build đỏ, kèm tên class và method
 ```
 
-Ngôn ngữ khác: dependency-cruiser cho TypeScript, import-linter cho Python, `go vet` và linter tuỳ chỉnh cho Go.
-
 ::::deep[Cổng máy trong CI và mutation test]
 | Cổng | Bắt gì | Công cụ ví dụ |
 | --- | --- | --- |
@@ -119,11 +116,10 @@ Ngôn ngữ khác: dependency-cruiser cho TypeScript, import-linter cho Python, 
 
 ## 4. Làm việc với AI
 
-**Giao cho AI:** tóm tắt diff theo vùng rủi ro, liệt kê thay đổi có thể đổi hành vi, viết test đặc tả trước refactor.
+**Giao cho AI:** lượt duyệt đầu (tóm tắt diff theo vùng rủi ro), test đặc tả trước refactor.
 
 **Tự kiểm trong code AI viết:**
 
-- [ ] Cổng máy xanh: compile, test, ArchUnit, quét phụ thuộc và secret.
 - [ ] PR "không đổi hành vi" có test đặc tả merge trước.
 - [ ] Mọi chỗ truy cập dữ liệu kiểm quyền theo người gọi, không theo id client gửi.
 - [ ] Transaction, lock, idempotency còn nguyên sau khi tách hoặc gộp hàm.
@@ -176,7 +172,6 @@ Deploy cuốn chiếu bắt đầu. 4 phút đầu, 50% request lỗi 500 với 
 
 ## Tóm tắt
 
-- AI làm rẻ việc viết, không làm rẻ việc kiểm.
 - Máy bắt phần lặp lại; người đọc từng dòng ở tiền, quyền, migration, concurrency.
 - Test đặc tả merge trước mọi refactor "không đổi hành vi".
 - Mutation test cho biết test AI viết có bắt được lỗi không.

@@ -128,7 +128,7 @@ Bật `lockSender`: bọc `verify` trong `synchronized (sender)`, chạy trên J
 
 ## 2. Ý chính
 
-Pool là vài người làm cộng một hàng chờ. Hàng chờ không giới hạn chỉ đổi quá tải thành độ trễ và bộ nhớ, tới khi cả process chết. Pool chỉ vượt `core` khi hàng đợi **đầy**; hàng đợi không bao giờ đầy thì `max` và rejection policy vô dụng.
+Pool là vài người làm cộng một hàng chờ; hàng chờ không giới hạn đổi quá tải thành độ trễ và bộ nhớ. Pool chỉ vượt `core` khi hàng đợi **đầy**; hàng đợi không bao giờ đầy thì `max` và rejection policy vô dụng.
 
 Mỗi executor phải trả lời ba câu: bao nhiêu việc chạy cùng lúc, bao nhiêu việc được chờ, đầy thì làm gì.
 
@@ -138,19 +138,18 @@ Mỗi executor phải trả lời ba câu: bao nhiêu việc chạy cùng lúc, 
 | Virtual thread mỗi task + `Semaphore` | gọi DB, HTTP, fan-out, code chặn tuần tự | việc thuần CPU; JDK 21–23 với nhiều `synchronized` quanh I/O |
 | `AbortPolicy` | báo quá tải rõ: trả 503 hoặc 429 | mất task là không chấp nhận được |
 | `CallerRunsPolicy` | back-pressure: người nộp tự chậm lại | thread nộp là event loop (Netty, Kafka consumer) |
-| `newFixedThreadPool`, `newCachedThreadPool` | demo, test | production |
 
 ### 2.1 Bao nhiêu thread?
 
 - **CPU bound**: ≈ số core.
 - **I/O bound**: ≈ core × (1 + chờ / tính). 8 core, chờ DB 40 ms, tính 10 ms: 40 thread.
-- Rồi chặn bởi tài nguyên hẹp nhất: 200 thread gọi DB mà HikariCP có 20 connection thì 180 thread ngồi chờ.
+- Chặn bởi tài nguyên hẹp nhất: 200 thread, 20 connection DB thì 180 thread ngồi chờ.
 
 ### 2.2 Virtual thread khác gì?
 
-Virtual thread do JVM quản lý, rẻ tới mức tạo hàng triệu. Khi chặn chờ I/O, JVM tháo nó khỏi **carrier thread** (OS thread, mặc định bằng số core). Nó bị **ghim** (pinned) khi chặn mà không tháo được: ở JDK 21–23 là chặn bên trong `synchronized`; JDK 24 (JEP 491) đã bỏ trường hợp này, còn lại chủ yếu là native call.
+Virtual thread rẻ tới mức tạo hàng triệu. Khi chặn chờ I/O, JVM tháo nó khỏi **carrier thread** (OS thread, mặc định bằng số core). Nó bị **ghim** (pinned) khi không tháo được: JDK 21–23 là chặn trong `synchronized`; từ JDK 24 (JEP 491) chủ yếu còn native call.
 
-Pool thread không chết, nên `ThreadLocal` không `remove()` sẽ sang task kế tiếp: request ẩn danh bị ghi audit tên người khác.
+Pool thread không chết: `ThreadLocal` không `remove()` sẽ rò sang task kế tiếp.
 
 ## 3. Trong Java
 
@@ -184,12 +183,11 @@ Ngôn ngữ khác: Go dùng channel có buffer hoặc `semaphore.Weighted`; Node
 
 ## 4. Làm việc với AI
 
-**Giao cho AI:** load test đo wall time và `getPeakThreadCount()`; sinh cấu hình `ThreadPoolExecutor` từ số liệu bạn đưa; tóm tắt thread dump hay JFR thành "pool nào đầy, thread nào chờ gì".
+**Giao cho AI:** load test, cấu hình pool từ số liệu bạn đưa, tóm tắt thread dump hay JFR.
 
 **Tự kiểm trong code AI viết:**
 
 - [ ] Không có `newFixedThreadPool`, `newCachedThreadPool` trong production; hàng đợi có giới hạn.
-- [ ] Rejection policy chọn có chủ đích, có metric khi reject.
 - [ ] Mọi `submit()` có người đọc `Future` hoặc có `try/catch` + log trong task.
 - [ ] Virtual thread không bị pool; có `Semaphore` trước tài nguyên phía sau.
 - [ ] Mọi `ThreadLocal.set` có `remove()` trong `finally`; ghi rõ đang chạy JDK nào.
@@ -198,7 +196,7 @@ Ngôn ngữ khác: Go dùng channel có buffer hoặc `semaphore.Weighted`; Node
 
 ### Bài 1: Duyệt hàm lấy giá
 
-100 mã sản phẩm, `fetchPrice(id)` mất 100–300 ms, thỉnh thoảng lỗi, hiếm khi treo. Nhà cung cấp cho tối đa 10 request đồng thời; cả lô phải xong trong 4 giây. AI viết bản dưới, mô tả "an toàn vì máy chỉ có 10 core". Tìm lỗi, sửa.
+`fetchPrice(id)` mất 100–300 ms, đôi khi lỗi hoặc treo. Nhà cung cấp cho tối đa 10 request đồng thời; 100 mã phải xong trong 4 giây. AI mô tả "an toàn vì máy chỉ có 10 core". Tìm lỗi, sửa.
 
 ```java
 Map<Integer, Long> fetchAll(List<Integer> ids) throws Exception {
@@ -236,7 +234,6 @@ JDK 21, máy 10 core, vừa bật `spring.threads.virtual.enabled=true`. Through
 - Pool vượt `core` chỉ khi hàng đợi đầy; hàng đợi không giới hạn thì quá tải thành OOM.
 - Số thread chặn bởi tài nguyên hẹp nhất phía sau, không chỉ số core.
 - Virtual thread cho việc chờ I/O; không pool, giới hạn bằng `Semaphore`.
-- JDK 24+ không ghim virtual thread trong `synchronized`; JDK 21–23 thì có.
 - `ThreadLocal` trong pool: `remove()` trong `finally`.
 
 Đọc thêm: [Phần 4: CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).

@@ -131,7 +131,7 @@ Cổng thanh toán timeout 3 giây. Hàm `pay()` có `catch (Exception e) { log.
 
 ## 2. Ý chính
 
-Chỗ phát hiện lỗi hiếm khi biết nên làm gì. Nó phải mang đủ thông tin để tầng trên chọn. Tầng giữa không đủ ngữ cảnh thì để lỗi bay lên; tầng biên (controller, consumer, job) mới quyết định.
+Chỗ phát hiện lỗi hiếm khi biết nên làm gì; nó mang đủ thông tin để tầng biên (controller, consumer, job) quyết định.
 
 | Loại lỗi | Caller làm được gì | Java | Tầng biên trả |
 | --- | --- | --- | --- |
@@ -139,21 +139,18 @@ Chỗ phát hiện lỗi hiếm khi biết nên làm gì. Nó phải mang đủ 
 | Tạm thời (timeout, mất kết nối) | thử lại sau | `SocketTimeoutException` bọc thành exception riêng | retry có giới hạn, hoặc 503 |
 | Bug, môi trường hỏng | không gì, chỉ dừng | `NullPointerException`, `OutOfMemoryError` | 500, log đủ stack trace |
 
-Hàm `pay()` ở mục 1 gộp cả ba loại thành một `null`, nên không tầng nào chọn được nữa.
-
 ### 2.1 Checked hay unchecked?
 
-Cây: `Throwable` → `Error` (JVM gặp nạn, đừng bắt) và `Exception` → `RuntimeException` (unchecked). **Checked** là `Exception` không thuộc `RuntimeException`: compiler buộc bạn catch hoặc khai báo `throws`. Đây chỉ là luật của compiler; JVM không phân biệt.
+`Throwable` chia thành `Error` (JVM gặp nạn, đừng bắt) và `Exception`. **Checked** là `Exception` không thuộc `RuntimeException`: compiler buộc catch hoặc khai báo `throws`; JVM thì không phân biệt.
 
 | Cách | Dùng khi | Không dùng khi |
 | --- | --- | --- |
 | Exception nghiệp vụ unchecked | vi phạm quy tắc, caller cần mã lỗi và dữ liệu | "không có" là kết quả bình thường |
 | `Optional` | "không tìm thấy" là kết quả hợp lệ | lỗi caller không được bỏ qua |
 | Checked exception | API hẹp, caller gần và phục hồi được | lỗi phải đi qua lambda, stream, nhiều tầng |
-| Bắt rồi bọc lại kèm `cause` | ở ranh giới: `IOException` thành lỗi domain | ở mọi tầng, chỉ để log rồi ném lại |
 | `catch (Exception e)` | handler ngoài cùng: `@RestControllerAdvice`, vòng lặp consumer | trong code nghiệp vụ |
 
-`finally` chạy dù `try` xong, ném hay `return`. `return` trong `finally` **nuốt** exception của `try`. Resource (`Connection`, stream) mở bằng **try-with-resources**: đóng tự động, lỗi khi đóng được giữ lại dạng suppressed.
+`return` trong `finally` **nuốt** exception của `try`. Resource (`Connection`, stream) mở bằng **try-with-resources**: tự đóng, lỗi khi đóng giữ dạng suppressed.
 
 ## 3. Trong Java
 
@@ -174,7 +171,7 @@ Receipt pay(Gateway gateway, Order order) {
 // timeout -> PaymentUnavailableException, cause=java.net.SocketTimeoutException: Read timed out
 ```
 
-Không `catch (Exception e)`, không `return null`. Ngôn ngữ khác: Go `fmt.Errorf("charge %s: %w", id, err)` giữ cause; Node.js `new Error(msg, { cause })`.
+Ngôn ngữ khác: Go `fmt.Errorf("charge %s: %w", id, err)` giữ cause; Node.js `new Error(msg, { cause })`.
 
 ::::deep[Chi phí exception và NPE mất stack trace]
 - Phần đắt của exception là **chụp stack trace** lúc tạo, không phải `throw`. Đừng dùng exception cho luồng điều khiển bình thường (kiểm email đã tồn tại chưa).
@@ -185,9 +182,9 @@ Không `catch (Exception e)`, không `return null`. Ngôn ngữ khác: Go `fmt.E
 
 ## 4. Làm việc với AI
 
-AI hay viết xử lý lỗi "cho chắc": bắt `Exception`, log rồi trả `null`, retry mọi thứ. Code chạy, test happy path xanh, nhưng caller mất khả năng quyết định.
+AI hay xử lý lỗi "cho chắc": bắt `Exception`, trả `null`, retry mọi thứ; test happy path vẫn xanh.
 
-**Giao cho AI:** liệt kê mọi exception một method có thể ném (kể cả từ thư viện), viết test `assertThrows` cho từng nhánh, tóm tắt stack trace dài thành "lỗi gốc ở frame nào của code mình".
+**Giao cho AI:** liệt kê exception một method có thể ném, test `assertThrows` cho từng nhánh, tóm tắt stack trace dài.
 
 **Tự kiểm trong code AI viết:**
 
@@ -236,7 +233,7 @@ Service chạy 6 giờ thì log chỉ còn `java.lang.NullPointerException` trơ
 
 ## Tóm tắt
 
-- Mỗi lỗi thuộc một nhóm: đầu vào sai, tạm thời, bug; caller làm việc khác nhau với từng nhóm.
+- Ba nhóm lỗi: đầu vào sai, tạm thời, bug; caller xử lý mỗi nhóm một kiểu.
 - Checked bị compiler buộc catch hoặc `throws`; catch lớp con trước lớp cha.
 - Bắt ở tầng có quyết định; bọc thì giữ `cause`; không nuốt lỗi.
 - Try-with-resources cho resource; không `return` trong `finally`.

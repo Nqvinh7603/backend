@@ -128,7 +128,7 @@ During a sale, the service sends email through `Executors.newFixedThreadPool(10)
 
 ## 2. Key idea
 
-A pool is a few workers plus a waiting line. An unbounded line just turns overload into latency and memory until the whole process dies. A pool grows past `core` only when the queue is **full**; if the queue never fills, `max` and the rejection policy are useless.
+A pool is a few workers plus a waiting line; an unbounded line turns overload into latency and memory. A pool grows past `core` only when the queue is **full**; if the queue never fills, `max` and the rejection policy are useless.
 
 Every executor must answer three questions: how many jobs run at once, how many may wait, and what happens when it's full.
 
@@ -138,19 +138,18 @@ Every executor must answer three questions: how many jobs run at once, how many 
 | Virtual thread per task + `Semaphore` | DB, HTTP, fan-out, sequential blocking code | pure CPU work; JDK 21–23 with lots of `synchronized` around I/O |
 | `AbortPolicy` | report overload clearly: return 503 or 429 | losing a task is unacceptable |
 | `CallerRunsPolicy` | back-pressure: the submitter slows down | the submitter is an event loop (Netty, Kafka consumer) |
-| `newFixedThreadPool`, `newCachedThreadPool` | demos, tests | production |
 
 ### 2.1 How many threads?
 
 - **CPU bound**: ≈ number of cores.
 - **I/O bound**: ≈ cores × (1 + wait / compute). 8 cores, 40 ms DB wait, 10 ms compute: 40 threads.
-- Then cap by the narrowest resource: 200 threads calling a DB with 20 HikariCP connections means 180 threads waiting.
+- Cap by the narrowest resource: 200 threads and 20 DB connections means 180 threads waiting.
 
 ### 2.2 How are virtual threads different?
 
-Virtual threads are managed by the JVM and cheap enough to create millions. When one blocks on I/O, the JVM unmounts it from its **carrier thread** (an OS thread; by default one per core). It is **pinned** when it blocks and can't be unmounted: on JDK 21–23 that's blocking inside `synchronized`; JDK 24 (JEP 491) removed that case, leaving mostly native calls.
+Virtual threads are cheap enough to create millions. When one blocks on I/O, the JVM unmounts it from its **carrier thread** (an OS thread; one per core by default). It is **pinned** when it can't be unmounted: on JDK 21–23, blocking inside `synchronized`; since JDK 24 (JEP 491), mostly native calls.
 
-Pool threads don't die, so a `ThreadLocal` without `remove()` leaks into the next task: an anonymous request gets audited under someone else's name.
+Pool threads don't die: a `ThreadLocal` without `remove()` leaks into the next task.
 
 ## 3. In Java
 
@@ -184,12 +183,11 @@ Other languages: Go uses buffered channels or `semaphore.Weighted`; Node.js limi
 
 ## 4. Working with AI
 
-**Hand to AI:** load tests that measure wall time and `getPeakThreadCount()`; a `ThreadPoolExecutor` config from numbers you provide; summarising a thread dump or JFR recording into "which pool is full, which thread waits on what".
+**Hand to AI:** load tests, a pool config from numbers you provide, summarising thread dumps or JFR recordings.
 
 **Check in AI-written code:**
 
 - [ ] No `newFixedThreadPool` or `newCachedThreadPool` in production; queues are bounded.
-- [ ] The rejection policy is chosen on purpose and rejections are counted.
 - [ ] Every `submit()` has someone reading the `Future`, or a `try/catch` + log inside the task.
 - [ ] Virtual threads aren't pooled; a `Semaphore` guards the resource behind them.
 - [ ] Every `ThreadLocal.set` has a `remove()` in `finally`; the JDK version is stated.
@@ -198,7 +196,7 @@ Other languages: Go uses buffered channels or `semaphore.Weighted`; Node.js limi
 
 ### Exercise 1: Review a price fetcher
 
-100 product ids; `fetchPrice(id)` takes 100–300 ms, sometimes fails, rarely hangs. The supplier allows at most 10 concurrent requests; the batch must finish within 4 seconds. The AI wrote the code below, saying "safe because the machine only has 10 cores". Find the bugs and fix it.
+`fetchPrice(id)` takes 100–300 ms and sometimes fails or hangs. The supplier allows 10 concurrent requests; 100 ids must finish within 4 seconds. The AI says "safe because the machine only has 10 cores". Find the bugs and fix it.
 
 ```java
 Map<Integer, Long> fetchAll(List<Integer> ids) throws Exception {
@@ -236,7 +234,6 @@ JDK 21, a 10-core machine, `spring.threads.virtual.enabled=true` just turned on.
 - A pool grows past `core` only when the queue is full; an unbounded queue turns overload into OOM.
 - The thread count is capped by the narrowest resource behind it, not just cores.
 - Virtual threads are for I/O waits; don't pool them, limit them with a `Semaphore`.
-- JDK 24+ doesn't pin virtual threads in `synchronized`; JDK 21–23 does.
 - `ThreadLocal` in a pool: `remove()` in `finally`.
 
 Read more: [Part 4: CompletableFuture](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo).

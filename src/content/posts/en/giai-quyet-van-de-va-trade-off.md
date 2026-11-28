@@ -97,7 +97,7 @@ Your manager says "the revenue report is too slow, see if Elasticsearch helps". 
 
 ## 2. Key idea
 
-A junior takes a ticket and makes it work. A senior takes a *situation* ("customers say it's slow", "the cloud bill doubled") and works out what the real problem is and whose it is. A problem always *belongs to someone*, and perception is not objective reality: an empty spinner turning for 3 seconds feels "slow" even when the API takes 800 ms.
+A senior takes a *situation* ("customers say it's slow") and works out what the real problem is and whose it is. Perception is not objective reality: an empty spinner turning for 3 seconds feels "slow" even when the API takes 800 ms.
 
 The elevator example: a building with two elevators, overloaded every morning. A **causal diagram** breaks "staff are annoyed" into *waiting long* AND *nothing to do while waiting*; the leaves are solutions whose costs you compare.
 
@@ -119,8 +119,6 @@ The usual order: smooth demand first, change perception for the rest, add capaci
 | 80/20 (Pareto) | many branches; pick the 20% causing 80% of the wait | branches are roughly equal |
 | Seven-So-What ("so what?") | uncovering bad side effects of a solution | before the problem is defined |
 
-Three common traps: **jumping to a solution** ("use Kafka"), **solving the wrong problem** (tuning a query from 400 to 120 ms while users wait on 6 MB of JavaScript), **not widening the problem** (a Java-only team turns everything into "another Java service").
-
 ## 3. In practice
 
 Write the problem statement before discussing technology, using the checklist: goal, scope, constraints, assumptions, stakeholders, the real question.
@@ -135,9 +133,9 @@ Assumptions:  the query is slow (not yet measured), not the Excel export.
 Real question: "use Elasticsearch" is an option; the goal is "monthly report under 5 s".
 ```
 
-"Can't reproduce" bugs often hide in **hidden inputs** (config, the JVM timezone, caches); incidents that spread often hide in **hidden outputs** (events, emails, side effects).
+::::deep[Three traps and five questions for distributed designs]
+Three common traps: **jumping to a solution** ("use Kafka"), **solving the wrong problem** (tuning a query from 400 to 120 ms while users wait on 6 MB of JavaScript), **not widening the problem** (a Java-only team turns everything into "another Java service").
 
-::::deep[Five questions for reviewing distributed designs]
 | Item | Question | Example bug |
 | --- | --- | --- |
 | **Order** | Is order guaranteed, and within what scope? | `OrderCancelled` arrives before `OrderCreated` on another partition |
@@ -147,18 +145,20 @@ Real question: "use Elasticsearch" is an option; the goal is "monthly report und
 | **Consistency** | Sync or async; how far behind? | Reading a replica right after writing, not seeing your own change |
 
 Also check three things in your head: **misconceptions** (believing `@Transactional` also covers sending to Kafka), **assumptions** ("clients never retry") and unstated **expectations** ("realtime" sometimes means "before 9 a.m."). Paste the five questions into your design doc or PR template.
+
+"Can't reproduce" bugs often hide in **hidden inputs** (config, the JVM timezone, caches); incidents that spread often hide in **hidden outputs** (events, emails, side effects).
 ::::
 
 ## 4. Working with AI
 
-AI proposes solutions very fast, which makes "jumping to a solution" even easier. Make it define the problem first.
+AI proposes solutions very fast; make it define the problem first.
 
-**Hand to AI:** drawing a causal diagram from an incident description, listing unchecked assumptions, running Seven-So-What on a proposal.
+**Hand to AI:** a causal diagram from an incident description, a list of unchecked assumptions, Seven-So-What.
 
 **Check in AI output:**
 
 - [ ] There is a problem statement with stakeholders and numbers before any technology name.
-- [ ] At least one demand or perception option exists, not just capacity.
+- [ ] There is a demand or perception option, not just capacity.
 - [ ] Every assumption has a way to check it (a measurement, query, log).
 - [ ] The 5 Whys ends at something fixable at system level (a test, constraint, checklist, alert).
 

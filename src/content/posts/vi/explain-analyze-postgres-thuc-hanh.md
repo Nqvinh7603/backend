@@ -119,20 +119,6 @@ Cột bằng nhảy tới một điểm; cột range đọc một đoạn liền
 
 Index không có câu truy vấn nào đi kèm là index thừa: nó chỉ thêm một lần ghi cho mọi `INSERT`.
 
-### 2.1 Bảy bước lab cho thấy gì?
-
-Mỗi bước so bản sao không index với bản có index trên dataset hãng bay (bảng `tickets` 3,1 triệu dòng). Đoán trước rồi mới chạy.
-
-| Bước | Câu hỏi | Kết quả |
-| --- | --- | --- |
-| 1 | Tra một vé, có và không có B-tree | ~29.000 page so với 4 page |
-| 2 | Hash hay B-tree | `=`: 3 page so với 4; `>=`: hash không dùng được |
-| 3 | `LIKE 'abc%'`, `LIKE '%abc'` | collation khác `C` cần `text_pattern_ops`; hậu tố cần `pg_trgm` |
-| 4 | 1 ngày, 1 tháng, 1 năm | 94% bảng: Seq Scan đúng, ép index chậm 9 lần |
-| 5 | Thứ tự cột composite | 33 page so với 1.370 page |
-| 6 | `ORDER BY` cùng range | range trên cột đầu vẫn phải Sort |
-| 7 | Covering index `INCLUDE` | Index Only Scan, 4 page |
-
 ## 3. Trong PostgreSQL
 
 Bước 5, phần đáng nhớ nhất. Chạy trên bản sao để không ảnh hưởng bảng thật.
@@ -154,6 +140,20 @@ CREATE INDEX b_amount_date ON bookings0 (total_amount, book_date);
 
 PostgreSQL 17 trở về trước: ghi `EXPLAIN (ANALYZE, BUFFERS)`. MySQL InnoDB cùng quy tắc thứ tự cột, có skip scan từ 8.0.13, không có bitmap scan.
 
+::::deep[Bảy bước lab và kết quả]
+Mỗi bước so bản sao không index với bản có index trên dataset hãng bay (bảng `tickets` 3,1 triệu dòng). Đoán trước rồi mới chạy.
+
+| Bước | Câu hỏi | Kết quả |
+| --- | --- | --- |
+| 1 | Tra một vé, có và không có B-tree | ~29.000 page so với 4 page |
+| 2 | Hash hay B-tree | `=`: 3 page so với 4; `>=`: hash không dùng được |
+| 3 | `LIKE 'abc%'`, `LIKE '%abc'` | collation khác `C` cần `text_pattern_ops`; hậu tố cần `pg_trgm` |
+| 4 | 1 ngày, 1 tháng, 1 năm | 94% bảng: Seq Scan đúng, ép index chậm 9 lần |
+| 5 | Thứ tự cột composite | 33 page so với 1.370 page |
+| 6 | `ORDER BY` cùng range | range trên cột đầu vẫn phải Sort |
+| 7 | Covering index `INCLUDE` | Index Only Scan, 4 page |
+::::
+
 ::::deep[Skip scan của PostgreSQL 18: khi nào cứu, khi nào hại]
 Thiếu điều kiện trên cột đầu, PostgreSQL 18 vẫn dùng được B-tree bằng cách nhảy qua từng giá trị của cột đầu. Dòng `Index Searches` trong plan cho biết số lần đi từ gốc cây.
 
@@ -167,9 +167,9 @@ Cột đầu ít giá trị: skip scan cứu. Cột đầu nhiều giá trị: h
 
 ## 4. Làm việc với AI
 
-AI viết `CREATE INDEX` rất nhanh và hay sắp cột theo "cardinality cao trước". Phần bạn giữ là câu truy vấn thật, plan trước/sau và giá ghi.
+AI hay sắp cột theo "cardinality cao trước". Phần bạn giữ: câu truy vấn thật, plan trước/sau, giá ghi.
 
-**Giao cho AI:** sinh dữ liệu giả cùng hình dạng, script `EXPLAIN ANALYZE` cho từng biến thể, tóm tắt plan dài thành bảng, liệt kê index có `idx_scan = 0`.
+**Giao cho AI:** dữ liệu giả, script `EXPLAIN ANALYZE` cho từng biến thể, liệt kê index có `idx_scan = 0`.
 
 **Tự kiểm trong code AI viết:**
 

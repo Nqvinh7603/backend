@@ -131,7 +131,7 @@ The payment gateway times out after 3 seconds. `pay()` has `catch (Exception e) 
 
 ## 2. Key idea
 
-The place that detects an error rarely knows what to do about it. It must carry enough information for an upper layer to decide. Middle layers without context let the error fly up; the boundary layer (controller, consumer, job) decides.
+The place that detects an error rarely knows what to do; it carries enough information for the boundary layer (controller, consumer, job) to decide.
 
 | Error kind | What the caller can do | Java | The boundary returns |
 | --- | --- | --- | --- |
@@ -139,21 +139,18 @@ The place that detects an error rarely knows what to do about it. It must carry 
 | Transient (timeout, lost connection) | retry later | `SocketTimeoutException` wrapped in your own exception | bounded retry, or 503 |
 | Bug, broken environment | nothing, just stop | `NullPointerException`, `OutOfMemoryError` | 500, log the full stack trace |
 
-`pay()` above folded all three kinds into one `null`, so no layer can choose any more.
-
 ### 2.1 Checked or unchecked?
 
-The tree: `Throwable` → `Error` (the JVM is in trouble, don't catch) and `Exception` → `RuntimeException` (unchecked). **Checked** means an `Exception` outside `RuntimeException`: the compiler forces you to catch it or declare `throws`. It's a compiler rule only; the JVM doesn't care.
+`Throwable` splits into `Error` (the JVM is in trouble, don't catch) and `Exception`. **Checked** means an `Exception` outside `RuntimeException`: the compiler forces catch or `throws`; the JVM doesn't care.
 
 | Approach | Use when | Don't use when |
 | --- | --- | --- |
 | Unchecked business exception | a rule is broken and the caller needs a code and data | "nothing found" is a normal result |
 | `Optional` | "not found" is a valid result | the caller must not ignore the error |
 | Checked exception | narrow API, nearby caller that can really recover | the error must pass through lambdas, streams, many layers |
-| Catch and wrap with `cause` | at a boundary: `IOException` becomes a domain error | at every layer just to log and rethrow |
 | `catch (Exception e)` | the outermost handler: `@RestControllerAdvice`, a consumer loop | in business code |
 
-`finally` runs whether `try` finishes, throws or returns. A `return` inside `finally` **swallows** the exception from `try`. Open resources (`Connection`, streams) with **try-with-resources**: they close automatically, and errors while closing are kept as suppressed exceptions.
+A `return` inside `finally` **swallows** the exception from `try`. Open resources (`Connection`, streams) with **try-with-resources**: they close themselves, and errors while closing are kept as suppressed.
 
 ## 3. In Java
 
@@ -174,7 +171,7 @@ Receipt pay(Gateway gateway, Order order) {
 // timeout -> PaymentUnavailableException, cause=java.net.SocketTimeoutException: Read timed out
 ```
 
-No `catch (Exception e)`, no `return null`. Other languages: Go's `fmt.Errorf("charge %s: %w", id, err)` keeps the cause; Node.js has `new Error(msg, { cause })`.
+Other languages: Go's `fmt.Errorf("charge %s: %w", id, err)` keeps the cause; Node.js has `new Error(msg, { cause })`.
 
 ::::deep[The cost of exceptions, and NPEs without stack traces]
 - The expensive part of an exception is **capturing the stack trace** at creation, not the `throw`. Don't use exceptions for normal control flow (checking whether an email exists).
@@ -185,9 +182,9 @@ No `catch (Exception e)`, no `return null`. Other languages: Go's `fmt.Errorf("c
 
 ## 4. Working with AI
 
-AI tends to write error handling "to be safe": catch `Exception`, log, return `null`, retry everything. The code runs and happy-path tests pass, but the caller can no longer decide.
+AI tends to handle errors "to be safe": catch `Exception`, return `null`, retry everything; happy-path tests still pass.
 
-**Hand to AI:** listing every exception a method can throw (including from libraries), writing an `assertThrows` test for each branch, summarising a long stack trace into "the root error and which frame of our code threw it".
+**Hand to AI:** listing the exceptions a method can throw, an `assertThrows` test per branch, summarising long stack traces.
 
 **Check in AI-written code:**
 
@@ -236,7 +233,7 @@ After 6 hours the service logs only bare `java.lang.NullPointerException` lines,
 
 ## Summary
 
-- Every error belongs to one group: bad input, transient, bug; the caller does something different for each.
+- Three error groups: bad input, transient, bug; the caller handles each differently.
 - Checked exceptions must be caught or declared; catch subclasses before superclasses.
 - Catch where a decision is made; keep the `cause` when wrapping; never swallow errors.
 - Try-with-resources for resources; no `return` inside `finally`.

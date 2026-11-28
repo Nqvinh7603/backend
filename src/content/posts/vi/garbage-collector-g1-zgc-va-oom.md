@@ -106,13 +106,12 @@ API đặt hàng có p99 120 ms, cứ 40 phút lại vọt lên 900 ms. Heap **s
 
 ## 2. Ý chính
 
-GC chỉ dọn được thứ không còn ai trỏ tới. JVM không đếm tham chiếu: nó đi từ GC root (biến cục bộ, field `static`, thread đang sống), đánh dấu mọi thứ chạm tới được; phần còn lại là rác. Phần dò và chép làm khi app dừng (**stop-the-world**) chính là cú vọt latency, và nó dài theo **dữ liệu sống**, không theo lượng rác.
+JVM không đếm tham chiếu: nó đi từ GC root (biến cục bộ, field `static`, thread đang sống), đánh dấu mọi thứ chạm tới được; phần còn lại là rác. Phần dò và chép làm khi app dừng (**stop-the-world**) chính là cú vọt latency, và nó dài theo **dữ liệu sống**, không theo lượng rác.
 
 **Leak** trong Java là **còn giữ tham chiếu**: `static Map` làm cache không giới hạn, listener không gỡ, `ThreadLocal` không `remove()` trên thread của pool. Dấu hiệu: heap sau GC tăng mãi dù tải đều.
 
 | Collector | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Serial | container 1 CPU, tool, CLI | heap vài GB, API có SLO |
 | Parallel | batch, ETL: tối đa throughput | người dùng đang chờ |
 | G1 (mặc định) | đa số web service, heap vài GB tới vài chục GB | pause vài chục ms đã hiện trong p99 |
 | ZGC | pause hiện trong p99, heap lớn, dư 10–20% CPU | máy ít core, CPU đã bận |
@@ -126,7 +125,6 @@ GC chỉ dọn được thứ không còn ai trỏ tới. JVM không đếm tham
 - `Java heap space`: leak, hoặc nạp quá nhiều (query không phân trang).
 - `Metaspace`: sinh class động không giới hạn, ClassLoader leak khi redeploy.
 - `Cannot reserve N bytes of direct buffer memory`: Netty, NIO giữ direct buffer.
-- `unable to create native thread`: quá nhiều thread so với giới hạn OS hay container.
 - `OOMKilled` (exit code 137) khác hẳn: kernel giết process vì **tổng RSS** vượt limit; không stack trace, không heap dump.
 
 ## 3. Trong Java
@@ -145,7 +143,7 @@ java -XX:MaxRAMPercentage=75 \
 # [0.087s][info][gc] GC(1) Pause Young (Normal) (G1 Evacuation Pause) 219M->147M(512M) 30.663ms
 ```
 
-`MaxRAMPercentage` chừa ~25% cho metaspace, thread stack, direct buffer. Con số **sau GC** của các lần mixed/full là lượng dữ liệu sống. Ngôn ngữ khác: Go chỉnh bằng `GOGC`, `GOMEMLIMIT`, xem heap bằng `pprof`; Node.js có `--max-old-space-size` và heap snapshot.
+`MaxRAMPercentage` chừa ~25% cho phần ngoài heap. Ngôn ngữ khác: Go chỉnh bằng `GOGC`, `GOMEMLIMIT`, xem heap bằng `pprof`; Node.js có `--max-old-space-size` và heap snapshot.
 
 ::::deep[Các bước tìm leak bằng heap dump]
 1. **Xác nhận**: heap sau GC lớn dần qua nhiều giờ với tải đều. Heap dùng nhiều nhưng sau GC về mức cũ thì không phải leak.
@@ -159,15 +157,14 @@ Heap dump **chứa dữ liệu thật** (token, thông tin khách): mã hoá, xo
 
 ## 4. Làm việc với AI
 
-AI đọc GC log nhanh nhưng hay đề xuất cờ JVM chép từ blog cũ. Kiểm từng cờ với phiên bản JDK và memory limit của pod.
+AI hay đề xuất cờ JVM chép từ blog cũ: kiểm từng cờ với phiên bản JDK và limit của pod.
 
-**Giao cho AI:** tóm tắt GC log thành bảng pause theo giờ, so hai lần `GC.class_histogram`, viết soak test.
+**Giao cho AI:** tóm tắt GC log, so hai lần `GC.class_histogram`, soak test.
 
 **Tự kiểm trong code AI viết:**
 
 - [ ] Không còn cờ đã xoá hoặc thừa: `UseConcMarkSweepGC`, `PermSize`, `PrintGCDetails`, `ZGenerational`.
 - [ ] Heap cộng phần ngoài heap nhỏ hơn limit của pod; dùng `MaxRAMPercentage`.
-- [ ] Không đặt `-Xmn`, `NewRatio` khi chạy G1.
 - [ ] Có `HeapDumpPath` trỏ vào volume ghi được, kèm `ExitOnOutOfMemoryError`.
 - [ ] Đổi collector phải kèm số đo trước/sau (p99, CPU, throughput).
 
@@ -204,10 +201,10 @@ Sau deploy bản có "cache tỉ giá trong bộ nhớ", old sau GC tăng từ 5
 ## Tóm tắt
 
 - Rác là không còn đường từ GC root; leak là còn giữ tham chiếu không cần.
-- Pause dài theo dữ liệu sống; G1 mặc định, ZGC khi pause hiện trong p99 và còn dư CPU.
+- G1 mặc định; ZGC khi pause hiện trong p99 và còn dư CPU.
 - Heap sau GC tăng mãi qua nhiều giờ là dấu hiệu leak.
 - Đọc chữ sau dấu hai chấm của OOM; `OOMKilled` là kernel, không phải JVM.
-- Tìm leak bằng heap dump và retained size, không bằng tăng `-Xmx`.
+- Tìm leak bằng heap dump, không bằng tăng `-Xmx`.
 
 Đọc thêm: [Vùng nhớ JVM và ClassLoader](/posts/jvm-vung-nho-va-classloader).
 

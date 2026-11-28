@@ -91,7 +91,7 @@ PostgreSQL is the source of truth, ES a copy. Avoid dual writes; use an **outbox
 
 ## 1. The problem
 
-A homestay search page must ignore Vietnamese accents, filter by guests, amenities, price and a 5 km radius, and sort by distance, all within tens of ms. The first mapping used `float_range` for the average price and an `object` array for rooms: price sorting came out in the wrong order, and "double bed for 1 guest" returned matches that don't exist.
+A homestay search page must ignore Vietnamese accents and filter by price, guests and a 5 km radius within tens of ms. The first mapping used `float_range` for the average price and an `object` array for rooms: price sorting was out of order, and "double bed for 1 guest" returned matches that don't exist.
 
 ## 2. Key idea
 
@@ -120,9 +120,6 @@ Stripping all accents makes "bàn", "bán" and "bạn" collide. So keep two subf
 | `long` / `scaled_float` | a single number: price, rating | a seasonal price range |
 | `long_range` | a range: seasonal price, time window | an average price: sorting breaks |
 | `nested` | object arrays filtered on several fields per element | a single object like `host`; children that change constantly |
-| Separate index | many children added all the time (reviews) | a few rarely changing elements |
-
-Also: `dynamic: "strict"` so ES doesn't guess types; an index of a few GB needs **1 primary shard** (Elastic suggests 10–50 GB per shard).
 
 ## 3. In code
 
@@ -144,7 +141,7 @@ GET homestays/_search
 // -> h1, sort = 2180 (m)
 ```
 
-The Java client and Spring Data Elasticsearch build exactly this query tree; read the JSON they send when debugging.
+The Java client builds exactly this tree; when debugging, read the JSON it sends.
 
 ::::deep[Syncing from PostgreSQL and changing a mapping without downtime]
 PostgreSQL is the source of truth. Avoid **dual writes** (the DB commits, ES fails, and they drift forever). Use an **outbox** (write an event row in the same transaction; a worker sends it to ES) or **CDC** (Debezium reads the WAL through Kafka).
@@ -157,7 +154,7 @@ PostgreSQL is the source of truth. Avoid **dual writes** (the DB commits, ES fai
 
 ## 4. Working with AI
 
-**Hand to AI:** writing mappings and queries from a description, `_bulk` loading scripts, tests comparing results against sample data.
+**Hand to AI:** mappings, queries, `_bulk` loading scripts.
 
 **Check in AI-written code:**
 
@@ -193,8 +190,8 @@ Compute the average and count in PostgreSQL and write them to the homestay's `ra
 
 - Inverted index to search, doc values to sort and aggregate, BKD tree for ranges and geo.
 - `text` to search, `keyword` to filter and sort; need both, use a multi-field.
-- Accent-insensitive search with `asciifolding`, plus an accented field to boost.
-- Object arrays filtered per element must be `nested`.
+- Accent-insensitive: `asciifolding` plus an accented field to boost.
+- Filtering per array element: `nested`.
 - ES is a lagging copy via outbox or CDC; change mappings through an alias.
 
 Read more: [Hybrid search: full-text, vectors and rerank](/en/posts/tim-kiem-lai-full-text-vector-rerank).

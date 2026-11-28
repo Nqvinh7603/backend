@@ -119,20 +119,6 @@ Equality columns jump to a point; a range column reads a contiguous slice; colum
 
 An index without a query that needs it is waste: it only adds one more write to every `INSERT`.
 
-### 2.1 What do the seven lab steps show?
-
-Each step compares an unindexed copy with an indexed one on an airline dataset (`tickets`, 3.1 million rows). Guess first, then run.
-
-| Step | Question | Result |
-| --- | --- | --- |
-| 1 | Look up one ticket with and without a B-tree | ~29,000 pages vs 4 |
-| 2 | Hash or B-tree | `=`: 3 pages vs 4; `>=`: hash can't help |
-| 3 | `LIKE 'abc%'`, `LIKE '%abc'` | non-`C` collation needs `text_pattern_ops`; suffixes need `pg_trgm` |
-| 4 | 1 day, 1 month, 1 year | 94% of the table: Seq Scan is right, forcing the index is 9× slower |
-| 5 | Composite column order | 33 pages vs 1,370 |
-| 6 | `ORDER BY` with a range | a range on the first column still needs a Sort |
-| 7 | Covering index with `INCLUDE` | Index Only Scan, 4 pages |
-
 ## 3. In PostgreSQL
 
 Step 5, the one worth remembering. Run it on a copy so the real table is untouched.
@@ -154,6 +140,20 @@ CREATE INDEX b_amount_date ON bookings0 (total_amount, book_date);
 
 PostgreSQL 17 and earlier: write `EXPLAIN (ANALYZE, BUFFERS)`. MySQL InnoDB follows the same column-order rule, has skip scan since 8.0.13, and has no bitmap scan.
 
+::::deep[The seven lab steps and their results]
+Each step compares an unindexed copy with an indexed one on an airline dataset (`tickets`, 3.1 million rows). Guess first, then run.
+
+| Step | Question | Result |
+| --- | --- | --- |
+| 1 | Look up one ticket with and without a B-tree | ~29,000 pages vs 4 |
+| 2 | Hash or B-tree | `=`: 3 pages vs 4; `>=`: hash can't help |
+| 3 | `LIKE 'abc%'`, `LIKE '%abc'` | non-`C` collation needs `text_pattern_ops`; suffixes need `pg_trgm` |
+| 4 | 1 day, 1 month, 1 year | 94% of the table: Seq Scan is right, forcing the index is 9× slower |
+| 5 | Composite column order | 33 pages vs 1,370 |
+| 6 | `ORDER BY` with a range | a range on the first column still needs a Sort |
+| 7 | Covering index with `INCLUDE` | Index Only Scan, 4 pages |
+::::
+
 ::::deep[PostgreSQL 18 skip scan: when it helps, when it hurts]
 Without a condition on the first column, PostgreSQL 18 can still use a B-tree by skipping through each value of that column. The `Index Searches` line in the plan counts how many times it descends from the root.
 
@@ -167,9 +167,9 @@ Few leading values: skip scan helps. Many leading values: thousands of tree desc
 
 ## 4. Working with AI
 
-AI writes `CREATE INDEX` fast and often orders columns "high cardinality first". What you keep is the real query, the before/after plan, and the write cost.
+AI often orders columns "high cardinality first". What you keep: the real query, the before/after plan, the write cost.
 
-**Hand to AI:** fake data of the same shape, `EXPLAIN ANALYZE` scripts for each variant, summarising a long plan into a table, listing indexes with `idx_scan = 0`.
+**Hand to AI:** fake data, `EXPLAIN ANALYZE` scripts per variant, listing indexes with `idx_scan = 0`.
 
 **Check in AI-written code:**
 
