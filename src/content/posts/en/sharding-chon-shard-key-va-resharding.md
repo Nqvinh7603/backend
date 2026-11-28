@@ -219,7 +219,7 @@ Also: the key **doesn't change** over time; shard by the user's `city_id` and yo
 ::::deep[Case study details and Snowflake IDs]
 - **Order**: "order details" only has `order_id`, so **embed the shard key in the ID**: a few bits of `order_id` hold the user's logical shard, no lookup needed.
 - **Transaction**: one transaction belongs to **two** accounts; shard by the debit side and the credit side's history has to ask every shard. When you really must shard, use double entry: each transaction produces two `ledger_entry` rows, each sharded by its own `account_id`, written with a saga/outbox instead of one transaction.
-- **Metric**: nested partitioning works but is hard to operate; TimescaleDB does it for you (see [choosing a database](/en/posts/chon-database-sql-nosql-newsql#5-time-series-and-search)).
+- **Metric**: nested partitioning works but is hard to operate; TimescaleDB does it for you (see [choosing a database](/en/posts/chon-database-sql-nosql-newsql)).
 - **Discord**: sorted by `message_id`, not `created_at`, because `message_id` is a Snowflake ID: increasing over time, unique, and no collisions when two messages arrive in the same millisecond.
 
 **Snowflake IDs and embedding the shard in the ID.** A Snowflake ID is a 64-bit number: 1 sign bit, 41 bits of milliseconds since an epoch (enough for ~69 years), 10 machine bits (1,024 machines), 12 sequence bits (4,096 IDs per ms per machine). Consequences:

@@ -219,7 +219,7 @@ Thêm: key **không đổi** theo thời gian; shard theo `city_id` thì user ch
 ::::deep[Chi tiết case study và Snowflake ID]
 - **Order**: "chi tiết đơn" chỉ có `order_id`, nên **nhúng shard vào ID**: vài bit của `order_id` chứa shard logic của user, không cần tra.
 - **Transaction**: một giao dịch thuộc **hai** tài khoản; shard theo bên nợ thì lịch sử bên có phải hỏi mọi shard. Lúc buộc phải shard, dùng bút toán kép: mỗi giao dịch sinh hai dòng `ledger_entry`, mỗi dòng shard theo `account_id` của nó, ghi bằng saga/outbox thay vì một transaction.
-- **Metric**: partition lồng nhau làm được nhưng khó vận hành; TimescaleDB làm sẵn (xem [chọn database](/posts/chon-database-sql-nosql-newsql#5-time-series-và-search)).
+- **Metric**: partition lồng nhau làm được nhưng khó vận hành; TimescaleDB làm sẵn (xem [chọn database](/posts/chon-database-sql-nosql-newsql)).
 - **Discord**: sắp theo `message_id` chứ không theo `created_at`, vì `message_id` là Snowflake ID: tăng theo thời gian, duy nhất, không trùng khi hai tin cùng mili giây.
 
 **Snowflake ID và nhúng shard vào ID.** Snowflake ID là số 64 bit: 1 bit dấu, 41 bit mili giây tính từ một mốc (đủ ~69 năm), 10 bit máy (1.024 máy), 12 bit số thứ tự (4.096 ID mỗi ms mỗi máy). Hệ quả:
