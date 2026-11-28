@@ -62,13 +62,6 @@ Thiết kế **theo câu truy vấn**, không theo chuẩn hoá.
 - **Dùng nhiều loại DB có tốn gì?** Polyglot persistence tốn đồng bộ (CDC), vận hành, on-call. "Schema-less" vẫn có schema, chỉ là nằm trong code đọc.
 - **Bẫy:** "NoSQL luôn nhanh hơn SQL." Nó nhanh cho truy vấn đã thiết kế sẵn, chậm hoặc không làm được truy vấn ngoài dự tính.
 
-::::deep[Bốn nhóm NoSQL và bài toán điển hình của từng nhóm]
-| Nhóm | Ví dụ | Mô hình | Hợp với |
-|---|---|---|---|
-| Document | MongoDB, Couchbase | Document JSON/BSON lồng nhau | Catalog sản phẩm thuộc tính khác nhau, nội dung CMS |
-| Key-value | Redis, DynamoDB (cũng là document) | Khoá → giá trị | Cache, session, bộ đếm, leaderboard |
-| Wide-column | Cassandra, ScyllaDB, HBase | Partition key + clustering key | Ghi cực nhiều theo thời gian: tin nhắn, IoT, log sự kiện |
-| Graph | Neo4j, Amazon Neptune | Node + cạnh | Bạn chung, gợi ý, phát hiện gian lận theo quan hệ |
-
-"NoSQL" không phải một loại DB mà là bốn mô hình khác hẳn nhau; so "SQL với NoSQL" chung chung ít có ý nghĩa, phải so PostgreSQL với **nhóm cụ thể** cho **truy vấn cụ thể**. Hệ thống thật thường dùng vài loại cùng lúc (polyglot persistence): PostgreSQL cho đơn hàng, Redis cho cache, Elasticsearch cho tìm kiếm.
+::::deep[So "SQL với NoSQL" thế nào cho có nghĩa]
+Vì bốn mô hình trên khác hẳn nhau, so "SQL với NoSQL" chung chung ít có ý nghĩa, phải so PostgreSQL với **nhóm cụ thể** cho **truy vấn cụ thể**. Hệ thống thật thường dùng vài loại cùng lúc (polyglot persistence): PostgreSQL cho đơn hàng, Redis cho cache, Elasticsearch cho tìm kiếm.
 ::::

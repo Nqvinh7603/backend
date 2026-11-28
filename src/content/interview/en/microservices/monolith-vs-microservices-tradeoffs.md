@@ -65,7 +65,6 @@ Fix: **merge** services that always change together, move communication to **eve
 
 - **How do you split a running monolith?** Strangler fig: intercept routes one by one at the gateway and move them to new services.
 - **Concrete operating costs?** Tracing, centralised logging, a service mesh or gateway, on-call per service.
-- **Is polyglot (a language per service) a big win?** It has a price: every stack adds its own libraries, build, debugging and on-call knowledge. Most teams pick one main stack and make exceptions only with a clear reason (say, Python for ML).
 - **Trap:** "Microservices make the system faster." Every network hop adds latency and a failure point.
 
 ::::deep[Quick maths on the cost of a network hop]
@@ -82,4 +81,6 @@ If you only build the platform after splitting, the first incident will be very 
 - **A message broker** (Kafka, RabbitMQ) if there are asynchronous flows, plus an outbox.
 
 A rough yardstick: for a team under about 10 people with a product still finding its shape, a modular monolith is almost always cheaper.
+
+**Polyglot** (a language per service) has a price too: every stack adds its own libraries, build, debugging and on-call knowledge. Most teams pick one main stack and make exceptions only with a clear reason (say, Python for ML).
 ::::

@@ -65,7 +65,6 @@ Sửa: **gộp** các service luôn đổi cùng nhau, chuyển giao tiếp sang
 
 - **Tách monolith đang chạy thế nào?** Strangler fig: chặn từng route qua gateway, chuyển dần sang service mới.
 - **Chi phí vận hành cụ thể?** Tracing, centralized logging, service mesh hoặc gateway, mỗi service một on-call.
-- **Polyglot (mỗi service một ngôn ngữ) có phải lợi thế lớn?** Có giá: mỗi stack thêm một bộ thư viện, cách build, cách debug và người trực. Phần lớn đội chọn một stack chính, chỉ ngoại lệ khi có lý do rõ (ví dụ Python cho ML).
 - **Bẫy:** "Microservices tự động giúp hệ thống nhanh hơn." Mỗi hop mạng thêm độ trễ và điểm lỗi.
 
 ::::deep[Tính nhanh cái giá của một hop mạng]
@@ -82,4 +81,6 @@ Tách xong mới lo hạ tầng thì sự cố đầu tiên sẽ rất khó gỡ
 - **Message broker** (Kafka, RabbitMQ) nếu có luồng bất đồng bộ, kèm outbox.
 
 Quy mô tham khảo: một đội dưới khoảng 10 người, sản phẩm còn đang tìm hướng, thì modular monolith gần như luôn rẻ hơn.
+
+**Polyglot** (mỗi service một ngôn ngữ) cũng có giá: mỗi stack thêm một bộ thư viện, cách build, cách debug và người trực. Phần lớn đội chọn một stack chính, chỉ ngoại lệ khi có lý do rõ (ví dụ Python cho ML).
 ::::
