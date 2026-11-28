@@ -14,15 +14,20 @@ tags: [execution-plan, explain-analyze, query-planner, index-only-scan, bitmap-s
 The same correct query can take 0.5 ms or 900 ms depending on **how the database decides to run it**, and that decision lives in the execution plan. This post teaches you to read a PostgreSQL plan, find its most expensive node and pick the queries worth optimizing. Background reading: [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3) (B+trees, covering, sargable predicates, MySQL's `EXPLAIN`); this series uses **PostgreSQL 16**.
 
 :::summary
-- The planner picks the cheapest plan based on **row estimates** from statistics. Stale statistics, bad plan.
-- Logical order: FROM → ON → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT. The plan is the physical order.
-- `EXPLAIN` only estimates; `EXPLAIN (ANALYZE, BUFFERS)` **really runs** the statement, `DELETE` included.
-- Four scan types: Seq (most of the table), Index (few rows), Index Only (skips the table if vacuumed), Bitmap (a medium number of rows).
-- Read a plan inside out. Trap #1: `actual time` and `rows` are for **one** loop; multiply by `loops`.
-- Estimated `rows` more than 10× off the actual count is the most important signal.
-- Pick queries to optimize by **total time** (`pg_stat_statements`), not by the slowest single run.
+```mermaid
+flowchart LR
+  P["Parser"] --> A["Analyzer"] --> O["Planner<br/>uses statistics"]
+  O --> E["Executor<br/>runs the plan tree"]
+  S["ANALYZE → pg_stats"] -.-> O
+```
 
-**Picture it:** the planner is a maps app: it picks a route from stored traffic data (statistics), and the execution plan is the route it chose. Old traffic data sends you into a jam.
+- The **planner** picks the cheapest plan from **estimated row counts** based on statistics. Stale statistics, bad plan.
+- `EXPLAIN` only estimates; `EXPLAIN (ANALYZE, BUFFERS)` **really runs** the statement, `DELETE` included.
+- Seq Scan when you need most of the table, Index Scan for few rows, Bitmap for a medium amount.
+- Read plans inside out; `actual time` and `rows` are per **one** loop, so multiply by `loops`.
+- Pick queries to optimize by **total time** (`pg_stat_statements`), not by the single slowest run.
+
+**Read on if:** you tend to guess and add an index when SQL is slow.
 :::
 
 ::::sheet
@@ -120,391 +125,113 @@ Filter with `(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN ...`: `I
 - If you must filter by day, how do you keep the index?
 ::::
 
-## 1. Two ways to optimize a query
+## 1. The problem
 
-**Key idea:** direct optimization changes the query or the indexes; indirect optimization changes the data or how it's accessed.
+After importing 3 million bookings, p95 of the "booking history" API goes from **40 ms to 2.5 seconds**. Nobody deployed anything. The plan shows the planner guessed `rows=1`; reality was `rows=48000`.
 
-| Route | Includes | Cost |
-| --- | --- | --- |
-| Direct | Rewrite the query, add an index | Every index slows down writes and takes space |
-| Indirect | Archiving, partitioning, caching, read replicas, defragmenting (`VACUUM`, `OPTIMIZE TABLE`) | Changes the architecture, adds moving parts |
+## 2. Key idea
 
-:::tradeoff[Optimize directly first, indirectly second]{level=mid}
-Measure with `EXPLAIN ANALYZE`; only move to the indirect route when the plan is already good and it's still slow because of too much data or load.
-:::
+The **planner** lists ways to run the query, scores them by cost = unit cost × estimated rows, and picks the cheapest. Row counts come from **statistics** (`pg_stats`) written by `ANALYZE` or autovacuum. Wrong estimate, wrong choice.
 
-::::deep[Why direct comes first]
-- Direct: small scope, easy to measure, easy to roll back, usually a single migration.
-- Indirect also includes denormalizing; it adds moving parts to operate. It works when the sheer volume of data is the problem, but usually brings a data-consistency problem with it.
-::::
+| Scan | Use when | Poor fit when | Measured on the airline dataset |
+| --- | --- | --- | --- |
+| **Seq Scan** | you need most of the table, small tables | finding one row in a big table | 1 ticket, no index: 30,000 pages, 98 ms |
+| **Index Scan** | few rows, index order needed | big ranges: one random read per row | same lookup: 4 pages, 0.5 ms |
+| **Index Only Scan** | the index has every column, table vacuumed | write-heavy, not vacuumed: still reads the heap | |
+| **Bitmap Heap Scan** | medium row counts, combining indexes | you need index order | 5,404 bookings in a day: 17 ms |
 
-## 2. The path a query takes
+### 2.1 How do you read a plan?
 
-**Key idea:** the planner is where fast or slow gets decided.
+- The **most indented node runs first**. Read inside out.
+- `actual time=0.031..0.032 rows=1 loops=37` means 37 loops, about 1.2 ms and 37 rows in total.
+- An estimated `rows` off by **more than 10×** is the most important signal.
+- `Filter` with a large `Rows Removed by Filter`: wasted reads, a candidate for an index. `Index Cond` is the part that walks the index.
+- Large `Heap Fetches` on an Index Only Scan means missing `VACUUM`.
 
-```mermaid
-flowchart LR
-  C["Client / JDBC"] --> N["Connection<br/>protocol, auth"]
-  N --> P["Parser<br/>text → parse tree"]
-  P --> A["Analyzer + Rewriter<br/>check tables/columns, expand views"]
-  A --> O["Planner<br/>generate and score plans"]
-  O --> E["Executor<br/>run the plan tree"]
-  E --> S["Access methods<br/>heap, B-tree, GIN"]
-  S --> B["Buffer manager<br/>shared_buffers ↔ disk"]
-  E -.-> T["Transaction / lock<br/>MVCC, WAL"]
+The logical order is FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT, so row filters go in `WHERE`, not `HAVING`.
+
+## 3. In Java
+
+```java
+// Spring Data: findByEmailIgnoreCase(email)
+// generated SQL: ... WHERE lower(u.email) = lower(?)
+//
+// EXPLAIN (ANALYZE, BUFFERS) on production-sized data:
+//   Seq Scan on users (actual time=0.02..41.7 rows=1 loops=1)
+//     Filter: (lower(email) = 'an@x.vn')
+//     Rows Removed by Filter: 499999      -> the index on email can't be used
+//
+// Fix with a migration:
+//   CREATE INDEX users_lower_email_idx ON users (lower(email));
+//   Index Scan using users_lower_email_idx (actual time=0.03..0.03 rows=1)
 ```
 
-- **Connection**: one **process** per connection, so you always need a pool.
-- **Planner**: estimates cost from **statistics** and picks the cheapest plan.
-- **Executor** runs the plan tree "pull" style; 8 KB pages come from `shared_buffers`, or from disk on a miss.
-- A PostgreSQL table is a **heap**, indexes point into it by TID; InnoDB stores the table **inside the clustered index on the PK**.
+Other languages: GORM, Prisma and SQLAlchemy can all print their SQL; plans read the same.
 
-::::deep[Each stage in detail, and MySQL]
-- Opening a connection is expensive because each one is a process: pool with HikariCP on the Spring Boot side, PgBouncer on the database side.
-- The parser checks syntax and produces a parse tree; the analyzer/rewriter looks up the catalog, expands views and applies row-level security. Executor: a parent node asks its child for rows. Heap: rows in no particular order, the TID is the row's address. The planner enumerates the ways to run the query: which scan, which join order, which algorithm; the rejected plans are never shown to you.
-- `shared_buffers` is PostgreSQL's cache. Writes go through the WAL (a log written before the data); MVCC (keeping several versions of a row) and the lock manager provide ACID.
-- InnoDB: secondary indexes hold the PK value.
-- MySQL follows the same idea but separates the **server layer** (connector → parser → preprocessor → optimizer → executor) from the **storage engine** (InnoDB and others).
-
-:::pitfall[MySQL 8.0 removed the query cache entirely]{level=mid}
-Many older MySQL architecture diagrams show a "query cache" step before the parser: if the exact same SQL text had run before, the stored result came back.
-
-- It was deprecated in 5.7.20 and **removed in MySQL 8.0**.
-- Why: every write to a table invalidated that table's cached results, and its global mutex became a bottleneck on multi-core machines.
-- Don't say in an interview that "MySQL caches query results for you". What MySQL still caches is **data pages** in the buffer pool.
-- Result caching belongs in the application (Redis, Caffeine) with an explicit invalidation strategy.
-:::
-::::
-
-## 3. The logical order of clauses
-
-**Key idea:** logically `FROM` runs first and `SELECT` near the end; the plan is the physical order, which the planner may change as long as the result is identical.
-
-```mermaid
-flowchart LR
-  F["FROM / JOIN"] --> ON["ON"] --> W["WHERE"] --> G["GROUP BY"] --> H["HAVING"] --> S["SELECT"] --> D["DISTINCT"] --> O["ORDER BY"] --> L["LIMIT"]
-```
-
-| Consequence | Why |
-| --- | --- |
-| A `SELECT` alias **can't be used in `WHERE`**, but works in `ORDER BY` | `SELECT` hasn't run yet |
-| `WHERE` filters rows, `HAVING` filters groups | Before and after grouping |
-| `ORDER BY ... LIMIT 10` must sort before cutting | `LIMIT` runs last |
-
-:::pitfall[Putting a row filter in HAVING makes the database group rows it will throw away]{level=junior}
-Filter a plain column in `HAVING` and all 3.1 million tickets get grouped before most groups are dropped; put it in `WHERE`, keep `HAVING` for conditions like `count(*) > 3`.
-:::
-
-::::deep[The planner reorders physically, and the HAVING example]
-- The planner may push conditions down into the scan, reorder joins and use an index to avoid a sort.
-- `SELECT book_ref, count(*) FROM tickets GROUP BY book_ref HAVING book_ref LIKE 'A%'` returns the right result but groups far too much.
-- PostgreSQL usually pushes conditions without aggregates down on its own, but not every database does it for every query.
-::::
-
-## 4. How the planner chooses
-
-**Key idea:** cost = unit price × row count; row counts come from statistics, so wrong statistics mean a wrong plan.
-
-| Unit price | Default | Meaning |
-| --- | --- | --- |
-| `seq_page_cost` | 1 | read one page sequentially |
-| `random_page_cost` | 4 | read one page at random |
-| `cpu_tuple_cost` | 0.01 | process one row (plus a few smaller CPU costs) |
-
-`ANALYZE` (or autovacuum) writes statistics into `pg_stats`: `n_distinct`, MCVs, histogram, `correlation`.
-
-:::pitfall[Stale statistics make the planner pick a bad plan]{level=mid}
-After a big import the planner believes a table has 1,000 rows when it has 5 million, and picks a nested loop with millions of iterations. Run `ANALYZE table_name` at the end of every big load job.
-:::
-
-::::deep[pg_stats, fixing estimates and random_page_cost on SSDs]
-- PostgreSQL uses a cost-based optimizer; unit prices are in abstract units. Autovacuum is the automatic cleanup process.
-- `n_distinct`: number of distinct values. MCVs: the most common values. Histogram: the distribution of the remaining values. `correlation`: how well the physical row order matches the value order.
-- Stale statistics happen after importing millions of rows or a mass delete, before autovacuum gets to `ANALYZE`. Nested loop: for each row on one side, one lookup on the other. Symptom: estimated `rows=` off by tens or hundreds of times.
-- Skewed columns: raise the statistics target (`ALTER TABLE ... ALTER COLUMN ... SET STATISTICS 1000`).
-- Correlated columns (say `city` and `zip_code`): `CREATE STATISTICS`, because by default the planner treats columns as independent and multiplies probabilities.
-
-```sql
-SELECT attname, n_distinct, correlation FROM pg_stats
-WHERE tablename = 'bookings0' AND attname = 'book_date';
--- n_distinct = -1 (every value distinct), correlation ≈ -0.007
-```
-
-A `correlation` near 0 means rows with neighbouring `book_date` values are scattered across the disk, so following the index jumps between pages constantly. That's why, in [part 2](/en/posts/explain-analyze-postgres-thuc-hanh), a query over a whole year of data picks a Seq Scan.
-
-:::tradeoff[Lowering random_page_cost on SSDs]{level=senior}
-- The default `random_page_cost = 4` assumes a random read costs four times a sequential one, which fits spinning disks. On SSD/NVMe, and when the hot data sits in RAM, many systems use **1.1–1.5**.
-- Upside: the planner is willing to use an index scan for medium-sized ranges instead of a seq scan.
-- Downside: set too low while data isn't cached, and the planner picks the index for large ranges; in part 2, forcing an index scan over 94% of the table was about **7.5 times slower** than the seq scan.
-- Change it at database or role level and re-measure the main queries before and after. Don't change planner settings to "fix" a single query.
-:::
-::::
-
-## 5. EXPLAIN and its options
-
-**Key idea:** `EXPLAIN` prints the expected plan; `ANALYZE` really runs it with measurements; `BUFFERS` shows how many pages came from cache and how many from disk.
-
-```sql
-EXPLAIN SELECT ...;                                 -- estimates only, does not run the query
-EXPLAIN (ANALYZE) SELECT ...;                       -- runs it, adds real time, rows and loops
-EXPLAIN (ANALYZE, BUFFERS) SELECT ...;              -- adds pages read from cache (hit) and from OS/disk (read)
-EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT ...; -- named fields, feed it to a tool such as explain.dalibo.com
-```
-
-Every plan here is real output on an airline dataset (2.1 million `bookings`, 3.1 million `tickets`); remember the ratios, not the timings.
-
-:::pitfall[EXPLAIN ANALYZE really runs the statement, UPDATE and DELETE included]{level=mid}
-`EXPLAIN ANALYZE DELETE FROM bookings WHERE book_date < '2017-01-01'` **really deletes the data**; wrap it in a transaction and roll back:
+::::deep[`EXPLAIN ANALYZE` on writes, and prepared statements]
+`EXPLAIN ANALYZE DELETE ...` **really deletes**. Wrap it in a transaction:
 
 ```sql
 BEGIN;
 EXPLAIN (ANALYZE, BUFFERS) DELETE FROM bookings WHERE book_date < '2017-01-01';
 ROLLBACK;
 ```
-:::
 
-::::deep[EXPLAIN options, what a rollback still costs, generic plans]
-- `FORMAT YAML/JSON` is easier for beginners because every number has a field name (`Startup Cost`, `Plan Rows`, `Actual Loops`...).
-- From PostgreSQL 18, `EXPLAIN ANALYZE` includes `BUFFERS` automatically.
-- For plans over millions of rows, `TIMING OFF` cuts the clock overhead but keeps the row counts.
-- The dataset runs in Docker, built as described in [part 2](/en/posts/explain-analyze-postgres-thuc-hanh); timings on your machine will differ.
-- Even with a rollback, the statement holds locks while it runs, generates WAL and dead tuples (dead rows waiting for cleanup), and triggers still fire. In production, do it on a copy of the data or off-peak.
+A rollback still costs: locks while running, WAL and dead tuples. In production, use a copy.
 
-:::til[A prepared statement can switch to a generic plan after five executions]{level=senior}
-- The PostgreSQL JDBC driver turns a `PreparedStatement` into a server-side prepared statement after `prepareThreshold` executions (default 5).
-- On the server, after five custom plans (planned for the specific parameter values), PostgreSQL may switch to a **generic plan** shared by all values if its average cost doesn't look worse.
-- With skewed data (one `status` covering 95% of the table), the generic plan can be a disaster for the common value.
-- The symptom: a query that was fast at first suddenly gets slow although nobody changed anything.
-- Check with `PREPARE` + `EXPLAIN EXECUTE`. Fix with `plan_cache_mode = force_custom_plan` for the affected role or session.
-:::
+Prepared statements: after 5 executions PostgreSQL may switch to a **generic plan** shared by all values. With skewed data (one `status` is 95% of the table), a fast query suddenly slows down. Check with `PREPARE` + `EXPLAIN EXECUTE`; fix with `plan_cache_mode = force_custom_plan` for the affected role.
 ::::
 
-## 6. Scan types
+## 4. Working with AI
 
-**Key idea:** for most of a table a Seq Scan is cheapest, for few rows an Index Scan, for a medium number a Bitmap scan.
+**Give the AI:** reading long plans and naming the costliest node after multiplying by `loops`; writing index migrations; querying `pg_stat_statements`.
 
-| Scan type | Fits when | Cost | Measured on the dataset |
-| --- | --- | --- | --- |
-| Seq Scan / Parallel Seq Scan | Most of the table, or a small table | Reads the whole table even for 1 row | One ticket, no index: almost 30,000 pages, 98 ms |
-| Index Scan | Few rows, or index order needed | One random read per row | Same lookup: 4 pages, about 0.5 ms |
-| Index Only Scan | Covering index on a vacuumed table | Still reads the heap for pages not all-visible | |
-| Bitmap Index Scan + Bitmap Heap Scan | Medium row counts, combining indexes (`BitmapAnd`/`BitmapOr`) | Loses index order, `ORDER BY` must sort again | 5,404 bookings of one day: 4,458 pages, 17 ms |
+**Check in AI-written code:**
 
-`Index Cond` is used to navigate the index; `Filter` is checked after the row is fetched.
+- [ ] Conclusions come from `EXPLAIN (ANALYZE, BUFFERS)` on realistic data, not a 100-row table.
+- [ ] `actual time` was multiplied by `loops` before calling a node slow.
+- [ ] No `EXPLAIN ANALYZE` on writes outside `BEGIN ... ROLLBACK`.
+- [ ] Large import jobs end with `ANALYZE table_name`.
 
-:::pitfall[An Index Only Scan still reads the heap when the visibility map is out of date]{level=senior}
-Seeing `Index Only Scan` doesn't mean the table wasn't touched: look at `Heap Fetches`; on `bookings0`, 1,820 pages after an update, 58 pages after `VACUUM`.
-:::
+## 5. Exercises
 
-::::deep[How each scan works, the visibility map and real output]
-- A Seq Scan reads every page in physical order and checks each row; big tables are split across workers. It isn't bad per se: it reads sequentially and never bounces between an index and the table. It threw away 3.1 million rows here.
-- An Index Scan walks down the B-tree and, for **each** matching entry, jumps to the heap for the row; the 4 pages are three B-tree levels plus one heap page.
-- An Index Only Scan answers from the index when the index holds every column needed.
-- A bitmap scan marks heap pages that may hold matching rows in a bitmap, then reads them **in physical order**, each page once.
-- PostgreSQL indexes carry no MVCC information, so the executor checks the **visibility map** (a map of pages whose rows are visible to every transaction, called all-visible). For pages that aren't all-visible it still reads the heap, counted as `Heap Fetches`.
-- The experiment updated 5,404 rows; after `VACUUM` it was almost 10 times faster. `VACUUM` is what marks pages all-visible. For a write-heavy table that relies on a covering index, tune autovacuum for that table: a smaller `autovacuum_vacuum_scale_factor`; PostgreSQL 13+ adds `autovacuum_vacuum_insert_scale_factor` for insert-mostly tables.
-
-**Seq Scan**: looking up one ticket in a table with no index. 1,033,333 rows discarded × 3 processes = 3.1 million rows.
+### Exercise 1: Read a plan
 
 ```text
-Gather  (cost=1000.00..46777.93 rows=1 width=46) (actual time=97.307..97.876 rows=0 loops=1)
-  Workers Launched: 2
-  Buffers: shared hit=2080 read=27552
-  ->  Parallel Seq Scan on tickets0  (cost=0.00..45777.83 rows=1 width=46) (actual time=93.640..93.640 rows=0 loops=3)
-        Filter: (ticket_no = '0005435703703'::bpchar)
-        Rows Removed by Filter: 1033333
+Nested Loop (actual time=5.0..49.0 rows=17 loops=3)
+  -> Parallel Seq Scan on bookings b (actual time=4.9..48.5 rows=12 loops=3)
+       Filter: (book_date >= '2017-03-01 10:00' AND book_date < '2017-03-01 10:10')
+       Rows Removed by Filter: 700000
+  -> Index Scan using tickets_book_ref_idx on tickets t (actual time=0.031..0.032 rows=1 loops=37)
 ```
 
-**Index Scan**: four pages instead of 30,000.
-
-```text
-Index Scan using tickets0_ticket_no_idx on tickets0  (cost=0.43..8.45 rows=1 width=46) (actual time=0.517..0.518 rows=1 loops=1)
-  Index Cond: (ticket_no = '0005434508964'::bpchar)
-  Buffers: shared hit=1 read=3
-```
-
-**Index Only Scan**: update the 5,404 rows of one day and run the same query before and after `VACUUM`.
-
-```text
--- Right after the UPDATE
-Index Only Scan using bookings0_date_ref_amount on bookings0 (actual time=0.016..2.334 rows=881 loops=1)
-  Heap Fetches: 1762
-  Buffers: shared hit=1820
--- After VACUUM bookings0
-Index Only Scan using bookings0_date_ref_amount on bookings0 (actual time=0.015..0.242 rows=881 loops=1)
-  Heap Fetches: 0
-  Buffers: shared hit=58
-```
-
-**Bitmap Index Scan + Bitmap Heap Scan**: random I/O becomes nearly sequential.
-
-```text
-Bitmap Heap Scan on bookings0  (actual time=0.608..17.179 rows=5404 loops=1)
-  Recheck Cond: ((book_date >= '2017-03-01') AND (book_date < '2017-03-02'))
-  Heap Blocks: exact=4458
-  ->  Bitmap Index Scan on bookings0_book_date_idx  (actual time=0.330..0.330 rows=5404 loops=1)
-```
-
-`Recheck Cond` is there because when the bitmap outgrows `work_mem` (the memory for each sort/hash operation) it becomes **lossy**, remembering pages rather than rows (`Heap Blocks: lossy=...`), so the condition must be re-checked.
-::::
-
-## 7. Reading an execution plan
-
-**Key idea:** the most deeply indented node runs first; read inside out and multiply `actual time` by `loops` before concluding anything.
-
-```sql
-EXPLAIN (ANALYZE, BUFFERS)
-SELECT b.book_ref, t.ticket_no
-FROM bookings b JOIN tickets t ON t.book_ref = b.book_ref
-WHERE b.book_date >= '2017-03-01 10:00' AND b.book_date < '2017-03-01 10:10';
-```
-
-```text
-Gather  (cost=1000.43..27693.57 rows=53 width=21) (actual time=1.280..54.726 rows=50 loops=1)
-  Workers Launched: 2
-  Buffers: shared hit=132 read=13394
-  ->  Nested Loop  (cost=0.43..26688.27 rows=22 width=21) (actual time=5.045..48.992 rows=17 loops=3)
-        ->  Parallel Seq Scan on bookings b  (cost=0.00..26501.00 rows=15 width=7) (actual time=4.967..48.562 rows=12 loops=3)
-              Filter: ((book_date >= '2017-03-01 10:00') AND (book_date < '2017-03-01 10:10'))
-              Rows Removed by Filter: 699988
-              Buffers: shared hit=74 read=13302
-        ->  Index Scan using tickets_book_ref_idx on tickets t  (cost=0.43..12.46 rows=2 width=21) (actual time=0.031..0.032 rows=1 loops=37)
-              Index Cond: (book_ref = b.book_ref)
-              Buffers: shared hit=58 read=92
-Execution Time: 54.745 ms
-```
-
-| Node | What it says |
-| --- | --- |
-| `Parallel Seq Scan on bookings` | `loops=3`, each process discards ~700,000 rows to find ~12; nearly all of the 13,400 pages |
-| `Index Scan on tickets` | Runs **37 times**, ~0.03 ms each: already fine |
-| `Nested Loop`, `Gather` | Combine both sides, collect the workers' output |
-
-Conclusion: the missing piece is an index on `bookings(book_date)`.
-
-:::pitfall[actual time and rows in a plan are per loop, not totals]{level=mid}
-Not 0.032 ms but ≈ 0.032 × 37 ≈ 1.2 ms; with `loops=100000`, "0.01 ms" is 1 second.
-:::
-
-**Checklist:** most expensive node after multiplying by `loops` · `rows` more than 10× off · a `Filter` that should be an `Index Cond` · large `temp written` or `Heap Fetches`.
-
-::::deep[The checklist explained, and a field reference]
-- A node showing `Index Scan ... (actual time=0.031..0.032 rows=1 loops=37)` returns about 37 rows in total, not 1.
-- For every node, ask: how is the data fetched, how many rows were estimated, how many came back.
-- The index on `tickets.book_ref` makes the `tickets` side fast; `bookings` has no index on `book_date`.
-- For parallel nodes, `loops` counts the leader and the workers. explain.dalibo.com does the `loops` multiplication for you.
-- Estimated `rows` more than 10× off at a low node usually explains why the nodes above picked the wrong algorithm.
-- A Sort/Hash with `temp written` spilled to disk. If the second run is much faster (`read` turned into `hit`), the real question is whether the hot data fits in RAM.
-
-| Field | Meaning |
-| --- | --- |
-| `cost=0.43..8.45` | Startup cost (before the first row; a Sort has a high one) .. total cost, **including child nodes** |
-| estimated `rows=` / `width=` | Expected rows per execution / average row size in bytes |
-| `actual time=a..b` | ms to the first row .. to the last row, **per loop** |
-| actual `rows=`, `loops=` | Average rows per loop / how many times the node ran |
-| `Rows Removed by Filter` | Rows read and then dropped: wasted reads, a candidate for an index |
-| `shared hit` / `read` | Pages served from `shared_buffers` / pages read from the OS or disk |
-| `temp read/written` | A Sort or Hash exceeded `work_mem` and spilled to disk |
-::::
-
-## 8. Finding the queries worth optimizing
-
-**Key idea:** rank by **total time**: a query that runs 5,000 times a minute at 20 ms deserves more attention than one that runs once a day at 2 seconds.
-
-```sql
--- postgresql.conf: shared_preload_libraries = 'pg_stat_statements' (restart required)
-CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
-
-SELECT left(query, 60) AS query, calls,
-       round(total_exec_time::numeric, 1) AS total_ms,
-       round(mean_exec_time::numeric, 2)  AS mean_ms,
-       rows, shared_blks_read
-FROM pg_stat_statements
-ORDER BY total_exec_time DESC
-LIMIT 10;
-```
-
-:::pitfall[Don't trust ORM-generated SQL until you've seen its plan]{level=mid}
-`findByEmailIgnoreCase` generates `lower(email) = lower(?)` and loses the index on `email`; grab the real SQL and run `EXPLAIN (ANALYZE, BUFFERS)` on production-sized data.
-:::
-
-::::deep[More ORM traps and other sources for slow queries]
-- `pg_stat_statements` aggregates statistics per normalized statement (constants become `$1`).
-- Fix `lower(email)` with an expression index on `lower(email)` or the `citext` type.
-- `@ManyToOne(fetch = EAGER)` drags in extra joins. `Page<T>` runs an extra `count(*)` for every page; `Slice<T>` drops the count query.
-- Turn on SQL logging in dev (the `org.hibernate.SQL` logger) to get the SQL with real parameters; add a test that counts queries for the important flows.
-- `log_min_duration_statement = 500ms` logs slow statements with their parameters.
-- The `auto_explain` extension logs the **plan** of slow statements. Valuable, because the plan during an incident may differ from the one you get when re-running later.
-- MySQL has the slow query log and `sys.statements_with_runtimes_in_95th_percentile`.
-- On the application side: APM/tracing, `hibernate.generate_statistics`, `hibernate.session.events.log.LOG_QUERIES_SLOWER_THAN_MS`, or datasource-proxy to count queries per request.
-::::
-
-## 9. Case study: an API that slowed down after a data import
-
-**Key idea:** when a query suddenly slows down after a data load with no deploy, suspect stale statistics first.
-
-| Stage | Details |
-| --- | --- |
-| Symptom | p95 from 40 ms to 2.5 seconds after importing 3 million bookings |
-| Clue | mean 3 ms up to 1,800 ms; `tickets` estimated `rows=1`, actual `rows=48000` |
-| Root cause | Legacy data wrote `'0000 000000'` for passengers without an ID document |
-| Fix | `ANALYZE tickets`, placeholder to `NULL`, `ANALYZE` at the end of the import job |
-
-:::tradeoff[Fix statistics, force a plan, or fix the data when the planner misestimates]{level=senior}
-`ANALYZE` is the first reflex; forcing a plan is only a painkiller; fixing the data or the query is what keeps the problem from coming back.
-:::
-
-::::deep[How the investigation went, and the fixes compared]
-The "customer booking history" API, numbers from `pg_stat_statements`, with an alert added after the fix. An illustrative scenario based on a common kind of incident. p95: 95% of requests are faster than that. Constraints: no downtime, fix it the same day.
-
-- Top query by total time: `... WHERE t.passenger_id = $1 ORDER BY b.book_date DESC LIMIT 20`. The plan was captured by `auto_explain`.
-- Believing there was one row, the planner chose a nested loop followed by a sort; in reality that was 48,000 iterations.
-- `pg_stat_user_tables.last_autoanalyze` for `tickets` predated the import.
-- Forcing a plan (disabling nested loops, hints) works instantly but affects every other query and hides a data problem. A new index might not even be chosen while the estimate is still wrong.
-- The team: (1) ran `ANALYZE tickets` right away, a few seconds, doesn't block writes; (2) shipped a migration turning the placeholder into `NULL`; (3) added `ANALYZE` to the end of the import job; (4) alerted when the `mean_exec_time` of a top query triples compared with the previous week.
-
-| Option | When, and the cost |
-| --- | --- |
-| **`ANALYZE`** | Cheap and safe, when `rows` is far off after a bulk load. Can't fix misestimates caused by correlated columns or extreme skew |
-| **`CREATE STATISTICS` / a higher statistics target** | Fixes estimates for correlated or skewed columns; `ANALYZE` gets a bit slower |
-| **Forcing a plan** (`enable_nestloop = off`, `pg_hint_plan`, MySQL hints) | Temporary, turns into tech debt once the data changes |
-| **Fixing the data or the query** (drop placeholders, give "hot" values their own path) | The most work, but the only way to keep the problem from coming back |
-::::
-
-## Exercises
-
-### Exercise 1: Read the nested loop plan
-
-**Task:** using the plan in section 7, which node is the most expensive, what is the total time of `Index Scan on tickets`, and how would the plan most likely change after adding an index on `bookings(book_date)`?
+The AI says "the Index Scan on tickets runs 37 times, so it's the culprit". Is that right? What do you fix?
 
 ::::deep[Solution to Exercise 1]
-- The most expensive node is `Parallel Seq Scan on bookings` (~48.5 ms per process, 13,302 pages).
-- `Index Scan on tickets` costs about 0.032 × 37 ≈ 1.2 ms.
-- With an index on `book_date`, the `bookings` side becomes an Index Scan over a few pages for ~37 rows, `Gather` disappears because parallelism isn't needed, and the total drops below 1 ms.
-- The `tickets` side stays an Index Scan inside the nested loop.
+Wrong. The `Index Scan on tickets` totals about 0.032 × 37 ≈ **1.2 ms**: fine. The culprit is the `Parallel Seq Scan on bookings`: each process discards 700,000 rows to find ~12, about 48.5 ms.
+
+Fix: an index on `bookings(book_date)`. The `bookings` side becomes an Index Scan of a few pages for ~37 rows, parallelism is no longer needed, and the total drops below 1 ms.
 ::::
 
-### Exercise 2: Optimize one query in your own project
+### Exercise 2: Slow after an import
 
-**Task:** pick a real query from your project, optimize it, present the solution and explain why it's faster.
+No deploy, only last night's 3-million-row import. The top query's `mean_exec_time` went from 3 ms to 1,800 ms. The plan shows `rows=1` estimated, `rows=48000` actual. The AI suggests `SET enable_nestloop = off` for the whole database. What do you do?
 
-::::deep[Solution to Exercise 2: a template]
-1. The SQL, its real parameters and how often it's called.
-2. The plan before the change, marking the most expensive node and any misestimate.
-3. A hypothesis: missing index, non-sargable predicate (a condition that can't use an index), bad estimate, sort spilling to disk.
-4. One change at a time.
-5. The plan after the change with the same parameters, comparing `Execution Time` and `Buffers`.
-6. The cost: index size, write speed, whether other queries changed plans.
+::::deep[Solution to Exercise 2]
+Suspect stale statistics: check the table's `pg_stat_user_tables.last_autoanalyze`, dated before the import. Run `ANALYZE tickets` now (seconds, doesn't block writes) and recheck the plan.
+
+Don't force plans database-wide: it changes every other query's plan and hides the problem. Root fix: add `ANALYZE` at the end of the import job; if the skew comes from the data (a `'0000 000000'` placeholder for passengers without documents), turn the placeholder into `NULL`.
 ::::
 
-## Remember
+## Summary
 
-- [ ] List the stages a query passes through; the planner relies on statistics to choose a plan.
-- [ ] Explain why a `SELECT` alias can't be used in `WHERE`.
-- [ ] Know when the planner picks Seq Scan, Index Scan, Index Only Scan or Bitmap Heap Scan.
-- [ ] High `Heap Fetches` in an Index Only Scan points to missing VACUUM.
-- [ ] Read a plan: multiply by `loops`, compare estimated with actual `rows`.
-- [ ] Query slow after an import: `ANALYZE` first, don't force a plan.
+- The planner chooses by estimated rows; stale statistics give bad plans.
+- `EXPLAIN (ANALYZE, BUFFERS)` really runs; wrap writes in `BEGIN ... ROLLBACK`.
+- Multiply `actual time` by `loops`; `rows` off by more than 10× is the main clue.
+- Slow after an import: `ANALYZE` first, don't force plans.
+- Optimize the queries with the largest total time in `pg_stat_statements`.
+
+Read more: [PostgreSQL index lab](/en/posts/explain-analyze-postgres-thuc-hanh).
 
 ## Useful phrases for interviews
 

@@ -12,31 +12,23 @@ tags: [spring-boot, actuator, micrometer, health-check, prometheus]
 Actuator cho bạn nhìn vào app Spring Boot đang chạy mà không cần SSH: còn sống không, nhận traffic được không, chậm ở đâu. Bài này cấu hình Actuator an toàn, viết health indicator và metric riêng, rồi nối vào probe của Kubernetes. Tracing nằm ở bài [distributed tracing với OpenTelemetry](/posts/distributed-tracing-opentelemetry).
 
 :::summary
-- Actuator = endpoint vận hành (`/actuator/health`, `metrics`, `loggers`, `env`...); Boot 4.0.5 qua HTTP **chỉ mở `health`**.
-- Expose tối thiểu, **management port riêng** không ra internet; `env`/`heapdump`/`threaddump` phải có xác thực.
-- Liveness: "cần restart không"; readiness: "nhận traffic được không". DB **không bao giờ** vào liveness.
-- **Micrometer** thu `Counter`, `Gauge`, `Timer`, `DistributionSummary`; Prometheus kéo qua `/actuator/prometheus`.
-- Cảnh báo theo p95/p99 và tỷ lệ lỗi: 2% request chậm 900 ms cho p99 = 905 ms, trung bình 38 ms.
-- Bẫy số 1: tag không giới hạn (`userId`, URL thô): 10.000 request thành 10.000 series.
-
-**Hình dung:** Actuator là bảng đồng hồ trên xe: đèn động cơ (health), tốc độ, nhiệt độ (metrics), nút chỉnh cảm biến (loggers). Nó nằm trong khoang lái, không gắn ra ngoài cho người qua đường bấm.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
 flowchart LR
-  APP[Spring Boot app] --> ACT[Actuator, management port]
-  ACT --> H[health]
-  H --> LIV[liveness: restart?]
-  H --> RDY[readiness: nhận traffic?]
-  ACT --> M[metrics, Micrometer]
-  M --> PROM[Prometheus kéo]
-  PROM --> GRAF[Grafana, cảnh báo]
-  K8S[Kubernetes] -.-> LIV
-  K8S -.-> RDY
-  ACT --> LOG[loggers, env, threaddump]
+  APP["Spring Boot app"] --> ACT["Actuator, cổng 8081 nội bộ"]
+  ACT --> LIV["liveness: restart?"]
+  ACT --> RDY["readiness: nhận traffic?"]
+  ACT --> M["Micrometer"]
+  M --> PR["Prometheus: p99, tỷ lệ lỗi"]
 ```
+
+- **Actuator** là endpoint vận hành (`health`, `metrics`, `loggers`, `env`); Boot mặc định qua HTTP **chỉ mở `health`**.
+- Expose tối thiểu, **management port riêng**; `env`, `heapdump`, `threaddump` phải có xác thực.
+- **Liveness**: "cần restart không"; **readiness**: "nhận traffic được không". DB **không** vào liveness.
+- **Micrometer** ghi `Counter`, `Gauge`, `Timer`; mỗi tổ hợp tag là một time series.
+- Cảnh báo theo **p99 và tỷ lệ lỗi**, không theo trung bình.
+
+**Đọc tiếp nếu:** bạn sắp viết probe Kubernetes hoặc thêm metric cho một service.
+:::
 
 ::::sheet
 ### Actuator là gì
@@ -104,145 +96,38 @@ Cảnh báo theo triệu chứng người dùng thấy: **tỷ lệ lỗi** và 
 - Cảnh báo theo latency trung bình, không bao giờ kêu khi p99 tăng.
 ::::
 
-## 1. Actuator mở gì khi vừa thêm starter
+## 1. Vấn đề
 
-**Ý chính:** `spring-boot-starter-actuator` có khoảng hai chục endpoint, nhưng qua HTTP chỉ `health` được expose.
+DB chậm 30 giây. Liveness probe của 20 pod có kiểm DB, cùng fail, Kubernetes **restart cả 20**. Khởi động lại, 20 pod cùng mở pool, đè thêm lên DB, lại fail, lại restart.
 
-Chạy thật Boot 4.0.5 với starter web + actuator, không cấu hình gì:
+## 2. Ý chính
 
-```text
-GET /actuator         -> {"_links":{"self":..,"health":..,"health-path":..}}
-GET /actuator/health  -> {"groups":["liveness","readiness"],"status":"UP"}
-GET /actuator/env     -> 404
-GET /actuator/metrics -> 404
-```
-
-| Endpoint | Làm gì | Nhạy cảm |
-| --- | --- | --- |
-| `health`, `info` | Trạng thái; phiên bản, commit git, build | Thấp |
-| `metrics`, `prometheus` | Metric | Trung bình |
-| `loggers` | Xem và **đổi** log level lúc chạy | Cao |
-| `env`, `configprops` | Property và nguồn của nó | Cao |
-| `threaddump`, `heapdump` | Dump thread, heap | Rất cao (heap chứa mật khẩu, token) |
-
-Endpoint phải vừa **enable** (`management.endpoint.<id>.access`, Boot 3.4+; trước đó `.enabled`) vừa **expose** (`management.endpoints.web.exposure.include`) mới gọi được qua HTTP.
-
-::::deep[Các endpoint còn lại]
-- `health` có chi tiết từng thành phần thì mức nhạy cảm là trung bình.
-- `beans`, `conditions`, `mappings`: bean, condition report, mọi URL; nhạy cảm trung bình.
-- `shutdown`: tắt app; tắt mặc định.
-- Các endpoint chưa expose vẫn tồn tại, chỉ không gọi được qua HTTP.
-::::
-
-## 2. Expose và bảo vệ
-
-**Ý chính:** liệt kê từng endpoint, đưa Actuator sang cổng nội bộ, bắt xác thực mọi thứ ngoài `health` và `info`.
-
-```properties
-management.endpoints.web.exposure.include=health,info,metrics,prometheus,loggers
-management.server.port=8081                  # cổng riêng, không qua ingress công khai
-management.endpoint.health.show-details=when-authorized
-management.endpoint.health.probes.enabled=true
-```
-
-Chạy thật với `management.server.port=18081`: `/actuator/health` trên cổng chính trả **404**, chỉ cổng 18081 có. Firewall hoặc `NetworkPolicy` chỉ cho Prometheus và kubelet chạm cổng này.
-
-```java
-@Bean
-@Order(1)
-SecurityFilterChain actuator(HttpSecurity http) throws Exception {
-    http.securityMatcher(EndpointRequest.toAnyEndpoint())
-        .authorizeHttpRequests(a -> a
-            .requestMatchers(EndpointRequest.to(HealthEndpoint.class, InfoEndpoint.class)).permitAll()
-            .anyRequest().hasRole("OPS"))
-        .httpBasic(Customizer.withDefaults());
-    return http.build();
-}
-```
-
-:::pitfall[`exposure.include=*` trên production]{level=mid}
-`*` mở cả `heapdump` (mật khẩu DB đã giải mã, token, dữ liệu khách hàng), `env`, `threaddump`, `loggers`. Cộng ingress công khai là lộ bí mật bằng một GET. Có test kiểm `GET /actuator/heapdump` trên cổng công khai trả 404.
-:::
-
-:::til[Từ Boot 3, `env` và `configprops` che mọi giá trị mặc định]{level=mid}
-Boot 4.0.5: `/actuator/env/app.secret-token` trả `"value":"******"`, cả `info.app.version` (không bí mật) cũng là `"******"`. Cần xem khi debug: `show-values=when-authorized` kèm role, đừng `always`.
-:::
-
-::::deep[EndpointRequest và lịch sử show-values]
-- Dùng matcher có sẵn của Boot (`EndpointRequest`) thay vì tự viết đường dẫn: nó tự theo `base-path` và management port, đổi cấu hình không làm lệch luật bảo mật.
-- `heapdump` tải về một file chứa mọi object trong heap.
-- Từ Boot 3.0, `management.endpoint.env.show-values` mặc định `NEVER`; trước đó Boot chỉ che các key có chữ `password`, `secret`, `key`, `token`.
-::::
-
-## 3. Health: indicator, nhóm liveness và readiness
-
-**Ý chính:** `/actuator/health` gộp các `HealthIndicator` thành một trạng thái; Boot chia nhóm liveness và readiness cho Kubernetes.
+Actuator là bảng đồng hồ của app. Nó nằm trong khoang lái: cổng nội bộ, chỉ Prometheus và kubelet chạm được.
 
 | | Liveness | Readiness |
 | --- | --- | --- |
-| Câu hỏi | Có cần restart container? | Có gửi request tới instance này? |
-| Fail thì Kubernetes | Kill và restart pod | Gỡ pod khỏi Service, không restart |
-| Chứa | `livenessState` | `readinessState` + phụ thuộc bắt buộc (DB, cổng thanh toán) |
-| Không chứa | DB, Redis, API ngoài | Phụ thuộc không bắt buộc |
+| Câu hỏi | Có cần restart container? | Có gửi request tới pod này? |
+| Fail thì Kubernetes | kill và restart pod | gỡ pod khỏi Service, không restart |
+| Chứa | `livenessState` | `readinessState` + phụ thuộc bắt buộc (DB) |
+| Không chứa | DB, Redis, API ngoài | phụ thuộc không bắt buộc |
 
-Health indicator tự viết (Boot 4: package `org.springframework.boot.health.contributor`; Boot 3: `org.springframework.boot.actuate.health`):
+### 2.1 Mở endpoint nào?
 
-```java
-@Component
-public class PaymentGatewayHealthIndicator implements HealthIndicator {
-    @Override
-    public Health health() {
-        return gateway.ping(Duration.ofMillis(300))
-            ? Health.up().withDetail("latencyMs", 42).build()
-            : Health.down().withDetail("error", "connect timeout").build();
-    }
-}
-```
-
-```properties
-management.endpoint.health.group.readiness.include=readinessState,paymentGateway
-```
-
-Chạy thật khi gateway DOWN: pod bị gỡ khỏi load balancer nhưng không restart; gateway hồi phục thì traffic quay lại.
-
-```text
-/actuator/health            -> 503
-/actuator/health/liveness   -> 200
-/actuator/health/readiness  -> 503
-```
-
-:::pitfall[Đưa database vào liveness probe gây restart dây chuyền]{level=senior}
-DB chậm 30 giây, liveness của 20 pod cùng fail, Kubernetes restart cả 20. Khởi động lại, 20 pod cùng mở pool và chạy migration check, đè thêm lên DB; lại fail, lại restart. Restart không chữa được DB: phụ thuộc ngoài chỉ vào readiness.
-:::
-
-::::deep[Tên component, probe theo phiên bản, shutdown và chi phí health check]
-- Tên component là tên bean bỏ đuôi `HealthIndicator` (`paymentGateway`).
-- Boot 4.0.5 có sẵn hai nhóm `liveness`/`readiness` (thấy ở output mục 1). Boot 3 chỉ tự bật khi phát hiện chạy trên Kubernetes, ngoài ra cần `management.endpoint.health.probes.enabled=true`.
-- Graceful shutdown: Boot chuyển readiness sang `REFUSING_TRAFFIC` trước, nên load balancer ngừng gửi request mới trong lúc request cũ chạy nốt.
-- Health check phải **rẻ và có timeout**: Kubernetes gọi mỗi vài giây trên mọi pod. Indicator gọi API ngoài nên cache kết quả vài giây.
-- Liveness chỉ nên fail khi process thật sự hỏng (deadlock nội bộ, hết bộ nhớ không hồi phục). Một sự cố tạm thời của DB vào liveness biến thành sập toàn bộ dịch vụ.
-::::
-
-## 4. Metric với Micrometer
-
-**Ý chính:** Micrometer giống SLF4J cho metric: code ghi vào `MeterRegistry`, registry xuất sang Prometheus, Datadog hay OTLP; mỗi tổ hợp tag là một time series.
-
-| Loại meter | Đo cái gì | Ví dụ |
+| Endpoint | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| `Counter` | Số lần, chỉ tăng | Đơn đã đặt, lỗi thanh toán |
-| `Gauge` | Giá trị hiện tại, lên xuống | Độ dài hàng đợi |
-| `Timer` | Số lần + tổng thời gian + phân bố | Thời gian gọi cổng thanh toán |
-| `DistributionSummary` | Phân bố giá trị không phải thời gian | Kích thước payload |
+| `health`, `info` | luôn: probe, biết bản nào đang chạy | |
+| `prometheus`, `metrics` | có hệ thống kéo metric | trên cổng công khai |
+| `loggers` | đổi log level một instance khi debug | không có xác thực |
+| `env`, `heapdump`, `threaddump` | debug sự cố, có role riêng | `exposure.include=*`: heap chứa mật khẩu, token |
 
-```text
-GET /actuator/metrics/http.server.requests
-  availableTags: uri=[/orders/{id}, /**], status=[200, 404], outcome=[SUCCESS, CLIENT_ERROR]...
-  COUNT=5.0  TOTAL_TIME=0.0063  MAX=0.0027
-GET /actuator/metrics/http.server.requests?tag=uri:/orders/%7Bid%7D
-  COUNT=3.0
-```
+### 2.2 Metric nào, tag nào?
 
-Tag `uri` là **mẫu** (`/orders/{id}`); request không khớp mapping nào gộp vào `/**`, nên số series không tăng theo id.
+- `Counter`: số lần, chỉ tăng. `Gauge`: giá trị hiện tại (độ dài hàng đợi). `Timer`: số lần và phân bố thời gian. `DistributionSummary`: phân bố giá trị khác (kích thước payload).
+- **Tag không giới hạn** (`userId`, URL thô, message lỗi) làm bùng số series: 10.000 request thành **10.000** series. Tag `channel` (3 giá trị) × `outcome` (2) chỉ tạo **6**.
+- 2% request chậm 900 ms đẩy **p99 lên 905 ms**, trung bình chỉ 38 ms. Cảnh báo theo trung bình sẽ không bao giờ kêu.
+- Nhiều pod: bật `percentiles-histogram`, để Prometheus tính `histogram_quantile` trên bucket đã cộng.
+
+## 3. Trong Java
 
 ```java
 @Service
@@ -251,175 +136,54 @@ class OrderMetrics {
     OrderMetrics(MeterRegistry registry) { this.registry = registry; }
 
     void placed(String channel, boolean rejected) {
-        registry.counter("orders.placed", "channel", channel,
-                         "outcome", rejected ? "rejected" : "ok").increment();
+        Counter.builder("orders.placed")
+               .tag("channel", channel)                        // web, app, pos
+               .tag("outcome", rejected ? "rejected" : "ok")
+               .register(registry).increment();
     }
 }
+// application.properties
+// management.server.port=8081
+// management.endpoints.web.exposure.include=health,info,prometheus
+// management.endpoint.health.group.readiness.include=readinessState,db
+// -> /actuator/health/liveness 200, /actuator/health/readiness 503 khi DB down
 ```
 
-Prometheus: thêm `micrometer-registry-prometheus`, expose `prometheus`; bật histogram để tính p99:
+Ngôn ngữ khác: Go và Node.js dùng client Prometheus hoặc OpenTelemetry, cùng quy tắc về tag.
 
-```properties
-management.metrics.distribution.percentiles-histogram.http.server.requests=true
-management.metrics.distribution.slo.http.server.requests=100ms,300ms,1s
-management.metrics.tags.application=${spring.application.name}
-```
+## 4. Làm việc với AI
 
-| Metric có sẵn | Theo dõi |
-| --- | --- |
-| `http.server.requests` | Tỷ lệ 5xx và p99 theo `uri` |
-| `jvm.gc.pause` | Ảnh hưởng trực tiếp tới latency |
-| `hikaricp.connections.active`, `.pending`, `.max` | `pending > 0` kéo dài là pool cạn ([HikariCP](/posts/connection-pool-hikaricp)) |
+**Giao cho AI:** cấu hình Actuator, probe, `SecurityFilterChain` cho `EndpointRequest`, dashboard RED (Rate, Errors, Duration).
 
-:::pitfall[Tag có giá trị không giới hạn làm bùng nổ số time series]{level=senior}
-10.000 lần `orders.placed` với tag `userId` và `path` thô tạo **10.000** series; tag `channel` (3 giá trị) và `outcome` (2 giá trị) chỉ tạo **6**. `userId`, email, id đơn, URL thô, message lỗi thuộc về log hoặc trace. Lưới an toàn: `MeterFilter.maximumAllowableTags(...)`.
-:::
+**Tự kiểm trong code AI viết:**
 
-::::deep[Code đo cardinality, percentile và các metric khác (Micrometer, JDK 21)]
-- Boot tự đo sẵn HTTP, JVM, pool kết nối, executor; bạn thêm metric nghiệp vụ. `Counter` còn dùng cho lỗi thanh toán; `Gauge` cho số kết nối đang dùng; `DistributionSummary` cho số món trong giỏ.
-- Dữ liệu output trên: 3 request `/orders/{id}` và 1 request 404.
-- Prometheus kéo `/actuator/prometheus` mỗi 15 giây. Tên đổi sang dạng Prometheus: `http.server.requests` thành `http_server_requests_seconds_count`, `_sum`, `_bucket`.
-- Mỗi series chiếm bộ nhớ ở cả app lẫn Prometheus. Số đo dưới đây bằng `SimpleMeterRegistry`.
+- [ ] Không có `exposure.include=*`; có test `GET /actuator/heapdump` trên cổng công khai trả 404.
+- [ ] Nhóm liveness chỉ có `livenessState`.
+- [ ] Không tag nào lấy từ `userId`, id, URL thô hay `ex.getMessage()`.
+- [ ] Meter đúng loại: không dùng `gauge` cho "số tiền mỗi lần".
+- [ ] Cảnh báo theo tỷ lệ 5xx và p99, không theo trung bình.
 
-```java
-MeterRegistry bad = new SimpleMeterRegistry();
-for (int i = 0; i < 10_000; i++) {
-  long user = ThreadLocalRandom.current().nextLong(1, 5_000);
-  Counter.builder("orders.placed").tag("userId", String.valueOf(user))
-         .tag("path", "/orders/" + i).register(bad).increment();
-}
-System.out.println("bad   series = " + bad.getMeters().size());
+## 5. Bài tập
 
-MeterRegistry good = new SimpleMeterRegistry();
-good.config().meterFilter(MeterFilter.maximumAllowableTags(
-    "orders.placed", "channel", 10, MeterFilter.deny()));
-String[] channels = {"web", "mobile", "partner"};
-for (int i = 0; i < 10_000; i++) {
-  Counter.builder("orders.placed").tag("channel", channels[i % 3])
-         .tag("outcome", i % 50 == 0 ? "rejected" : "ok").register(good).increment();
-}
-System.out.println("good  series = " + good.getMeters().size());
+### Bài 1: Probe cho service đặt hàng
 
-Timer t = Timer.builder("payment.call").publishPercentiles(0.5, 0.99).register(good);
-for (int i = 0; i < 1000; i++) t.record(Duration.ofMillis(i < 980 ? 20 : 900));
-```
-
-```text
-bad   series = 10000
-good  series = 6
-payment.call mean=38ms max=900ms
-  p50 = 20ms
-  p99 = 905ms
-```
-
-Percentile tính trong app (`publishPercentiles`) không cộng gộp được giữa các instance; trên nhiều pod, dùng `percentiles-histogram` và để Prometheus tính `histogram_quantile` trên bucket đã cộng.
-
-Ý nghĩa ba metric trong bảng trên: `http.server.requests` đếm request và thời gian theo `uri`/`status`/`outcome`; `jvm.gc.pause` là thời gian dừng do GC; `hikaricp.connections.*` là pool kết nối DB. Các metric khác:
-
-| Metric | Ý nghĩa | Lưu ý |
-| --- | --- | --- |
-| `jvm.memory.used` / `jvm.memory.max` | Heap và non-heap theo vùng | Theo dõi `jvm.memory.usage.after.gc` để thấy rò bộ nhớ |
-| `jvm.threads.live`, `jvm.threads.states` | Số thread, theo trạng thái | Tăng mãi là rò thread |
-| `process.cpu.usage` | CPU của **JVM này** | `system.cpu.usage` là CPU của **cả máy** |
-| `executor.active`, `executor.queued` | Thread pool do Spring quản lý | Hàng đợi tăng mãi là quá tải |
-| `tomcat.threads.busy` | Thread Tomcat đang bận | Chỉ có khi `server.tomcat.mbeanregistry.enabled=true` |
-::::
-
-## 5. Vận hành lúc chạy: loggers, dump, info
-
-**Ý chính:** đổi log level, lấy thread dump, xem phiên bản đang chạy mà không restart; vì vậy các endpoint này phải có xác thực.
-
-```text
-GET  /actuator/loggers/lab                      -> {"effectiveLevel":"INFO"}
-POST /actuator/loggers/lab {"configuredLevel":"DEBUG"}  -> 204
-GET  /actuator/loggers/lab                      -> {"configuredLevel":"DEBUG","effectiveLevel":"DEBUG"}
-```
-
-| Endpoint | Dùng khi |
-| --- | --- |
-| `loggers` | Đổi level trên **một** instance, mất khi restart; nhớ trả về `{"configuredLevel":null}` |
-| `threaddump` | App treo, CPU cao: tìm thread `BLOCKED` cùng chờ một khoá, pool `WAITING` chờ kết nối DB |
-| `info` | Biết chính xác bản nào đang chạy (`build-info`, `git-commit-id`) |
-| `conditions` | Condition report qua HTTP, giống `--debug` ở bài [auto-configuration](/posts/spring-boot-auto-configuration-va-vong-doi) |
-
-::::deep[Log level và info chi tiết]
-- DEBUG quên tắt làm đầy đĩa và tăng `logback.events`. Mỗi level nên ghi gì và log đi về đâu có ở [logging tập trung với ELK và structured log](/posts/logging-tap-trung-elk-va-structured-log).
-- `build-info` là của plugin Maven/Gradle. `management.info.env.enabled=true` để lấy `info.*` trong cấu hình (Boot 2.6+ tắt mặc định).
-::::
-
-## 6. Cảnh báo theo số nào
-
-**Ý chính:** cảnh báo theo triệu chứng người dùng thấy (tỷ lệ lỗi, tail latency); metric tài nguyên dùng để chẩn đoán.
-
-| Tín hiệu | Ví dụ ngưỡng cảnh báo |
-| --- | --- |
-| Tỷ lệ 5xx | > 1% trong 5 phút |
-| p99 latency theo endpoint quan trọng | > 800 ms trong 10 phút |
-| Readiness DOWN | Pod không sẵn sàng > 2 phút |
-| Pool DB | `hikaricp.connections.pending > 0` liên tục 5 phút |
-| GC | `jvm.gc.pause` p99 > 500 ms |
-
-Cách nhớ: **RED** cho service (Rate, Errors, Duration), **USE** cho tài nguyên (Utilization, Saturation, Errors).
-
-:::tradeoff[Đo trong app bằng Micrometer hay ở biên (gateway, service mesh)]{level=senior}
-| | Micrometer trong app | Ở biên (Nginx, Envoy, gateway) |
-| --- | --- | --- |
-| Mạnh | Biết ngữ nghĩa ("đơn bị từ chối"), thấy cả consumer Kafka, job | Đồng nhất mọi ngôn ngữ, đo đúng latency người dùng thấy kể cả khi app treo |
-| Yếu | Mỗi service tự cấu hình; app chết hẳn thì mất metric | Không biết gì bên trong |
-
-Thực tế dùng cả hai: biên cho SLO và cảnh báo chính, Micrometer cho chẩn đoán và metric nghiệp vụ.
-:::
-
-::::deep[Vì sao không cảnh báo theo trung bình]
-Số liệu ở mục 4: 2% request chậm 900 ms nâng p99 lên 905 ms nhưng trung bình chỉ 38 ms; cảnh báo theo trung bình sẽ không bao giờ kêu. CPU, heap, pool là metric tài nguyên để chẩn đoán.
-::::
-
-## Bài tập
-
-### Bài 1: Cấu hình probe cho service đặt hàng
-
-Service đặt hàng chạy 6 pod trên Kubernetes, phụ thuộc MySQL (bắt buộc), Redis cache (không bắt buộc, lỗi thì đọc thẳng DB) và cổng thanh toán (bắt buộc cho `/checkout`, không cần cho xem đơn). Viết cấu hình Actuator và probe: endpoint nào expose, nhóm liveness/readiness gồm gì, và giải thích vì sao.
+6 pod, phụ thuộc MySQL (bắt buộc), Redis cache (lỗi thì đọc thẳng DB), cổng thanh toán (chỉ cần cho `/checkout`). Nhóm liveness và readiness gồm gì? Vì sao?
 
 ::::deep[Lời giải Bài 1]
 ```properties
-management.server.port=8081
-management.endpoints.web.exposure.include=health,info,prometheus
-management.endpoint.health.probes.enabled=true
-management.endpoint.health.show-details=when-authorized
 management.endpoint.health.group.liveness.include=livenessState
 management.endpoint.health.group.readiness.include=readinessState,db
 management.health.redis.enabled=false
 ```
 
-```yaml
-livenessProbe:
-  httpGet: { path: /actuator/health/liveness, port: 8081 }
-  periodSeconds: 10
-  failureThreshold: 3
-readinessProbe:
-  httpGet: { path: /actuator/health/readiness, port: 8081 }
-  periodSeconds: 5
-  failureThreshold: 2
-startupProbe:
-  httpGet: { path: /actuator/health/liveness, port: 8081 }
-  periodSeconds: 5
-  failureThreshold: 30        # cho tối đa 150 giây để khởi động
-```
-
-Lý do:
-
-- **Liveness** chỉ có `livenessState`: restart không chữa được MySQL hay cổng thanh toán, chỉ làm sự cố tệ hơn.
-- **Readiness** có `db`: không có MySQL thì pod không phục vụ được gì, nên gỡ khỏi load balancer là đúng.
-- **Redis** tắt khỏi health: nó không bắt buộc; để nó trong nhóm tổng sẽ làm `/actuator/health` báo DOWN dù app vẫn chạy được.
-- **Cổng thanh toán** không vào readiness: nếu vào, cổng lỗi là cả 6 pod bị gỡ, và người dùng mất luôn chức năng xem đơn. Xử lý bằng circuit breaker cho `/checkout` ([timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker)), cộng một indicator riêng chỉ để hiển thị và cảnh báo (không thuộc nhóm nào).
-- `startupProbe` tránh việc liveness kill pod khởi động chậm (migration, warm cache).
-
-Đã kiểm trên Boot 4.0.5 cơ chế cốt lõi: indicator DOWN nằm trong nhóm readiness làm `/health/readiness` trả 503 trong khi `/health/liveness` vẫn 200.
+- **Liveness** chỉ `livenessState`: restart không chữa được MySQL.
+- **Readiness** có `db`: thiếu MySQL thì pod không phục vụ được gì.
+- **Redis** bỏ khỏi health: không bắt buộc, để vào sẽ báo DOWN dù app vẫn chạy.
+- **Cổng thanh toán** không vào readiness: nếu vào, cổng lỗi là cả 6 pod bị gỡ, mất luôn chức năng xem đơn. Dùng circuit breaker cho `/checkout`.
+- Thêm `startupProbe` để liveness không kill pod khởi động chậm.
 ::::
 
 ### Bài 2: Review metric
-
-Đồng nghiệp thêm đoạn sau vào controller thanh toán. Chỉ ra vấn đề và viết lại.
 
 ```java
 registry.counter("payment", "user", userId, "url", request.getRequestURI(),
@@ -427,46 +191,25 @@ registry.counter("payment", "user", userId, "url", request.getRequestURI(),
 registry.gauge("payment.amount", amount);
 ```
 
+AI nói đoạn này "đủ để theo dõi thanh toán". Chỉ ra vấn đề.
+
 ::::deep[Lời giải Bài 2]
-Vấn đề:
+1. `user`, `url` thô, `ex.getMessage()` là tag không giới hạn: mỗi user, mỗi id là một series mới.
+2. Tên `payment` mơ hồ, không biết đo gì.
+3. `gauge` giữ **giá trị hiện tại** của một object, không phải "số tiền mỗi lần"; dùng `DistributionSummary`.
 
-1. `user`, `url` thô và `ex.getMessage()` là tag có giá trị không giới hạn: mỗi user, mỗi id trong URL, mỗi message (thường chứa id) là một series mới. Đo ở mục 4: 10.000 request thành 10.000 series.
-2. Tên `payment` mơ hồ, không có đơn vị và không nói đo cái gì.
-3. `gauge("payment.amount", amount)` sai loại meter: gauge giữ **giá trị hiện tại** của một object (và giữ weak reference, nên với `Double` boxed dễ trả `NaN`), không phải "số tiền của mỗi lần". Phân bố số tiền là `DistributionSummary`.
-
-Viết lại:
-
-```java
-Timer.builder("payment.requests")
-     .description("Calls to the payment gateway")
-     .tag("method", gatewayMethod)                       // charge, refund: vài giá trị
-     .tag("outcome", ex == null ? "success" : "failure")
-     .tag("error", ex == null ? "none" : ex.getClass().getSimpleName())  // tập hữu hạn
-     .publishPercentileHistogram()
-     .register(registry)
-     .record(elapsed);
-
-DistributionSummary.builder("payment.amount")
-     .baseUnit("vnd")
-     .tag("method", gatewayMethod)
-     .register(registry)
-     .record(amount);
-```
-
-`userId` và message lỗi đầy đủ đi vào log có `traceId` để tra ngược khi cần.
+Sửa: `Timer` tên `payment.requests` với tag `method` (charge, refund), `outcome`, `error` = tên class exception (tập hữu hạn). `userId` và message đầy đủ đi vào log có `traceId`.
 ::::
 
+## Tóm tắt
 
-## Ghi nhớ
+- Boot chỉ expose `health`; không bao giờ `include=*` trên production.
+- Actuator ở cổng nội bộ, xác thực mọi thứ ngoài `health` và `info`.
+- Liveness chỉ trạng thái nội bộ; DB vào readiness.
+- Tag phải có tập giá trị nhỏ; `userId` thuộc về log.
+- Cảnh báo theo p99 và tỷ lệ lỗi.
 
-- [ ] Boot mặc định chỉ expose `health`; không dùng `include=*`.
-- [ ] Actuator ở management port nội bộ, xác thực mọi thứ ngoài `health`, `info`.
-- [ ] Liveness chỉ trạng thái nội bộ; DB, cổng thanh toán vào readiness.
-- [ ] Chọn đúng meter: counter, gauge, timer, summary.
-- [ ] Không tag `userId`, URL thô: mỗi giá trị một series.
-- [ ] Cảnh báo theo p99 và tỷ lệ lỗi, không theo trung bình.
-
-Đọc thêm cho thời AI: [Observability cho LLM call](/posts/observability-cho-llm-call), metric token và thời gian Spring AI phát qua Micrometer, nhãn feature và phiên bản prompt.
+Đọc thêm: [Observability cho LLM call](/posts/observability-cho-llm-call).
 
 ## Từ vựng tiếng Anh
 
