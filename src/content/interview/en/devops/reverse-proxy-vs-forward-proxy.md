@@ -5,7 +5,7 @@ access: free
 order: 90
 tags: [nginx, reverse-proxy, networking]
 posts: [reverse-proxy-nginx-routing]
-related: [nginx-location-proxy-pass-rules, nginx-upstream-keepalive-buffering-retry]
+related: [nginx-in-front-of-spring-boot]
 ---
 
 ## Short answer

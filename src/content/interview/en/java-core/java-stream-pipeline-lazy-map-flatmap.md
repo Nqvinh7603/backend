@@ -5,7 +5,7 @@ access: free
 order: 1020
 tags: [stream, lambda]
 posts: [lambda-va-stream-api]
-related: [functional-interface-lambda-method-reference, java-stream-collectors-tomap-reduce]
+related: [functional-interface-lambda-method-reference, java-stream-collectors-tomap-reduce, heap-priorityqueue-top-k]
 ---
 
 ## Short answer
@@ -60,4 +60,20 @@ List<String> emails = orders.stream()
 - **What is a stateful operation?** `sorted` and `distinct` must gather data, losing the streaming advantage and using memory.
 - **`findFirst` vs `findAny`?** `findFirst` follows encounter order; `findAny` returns any element, faster on parallel streams when order doesn't matter.
 - **Are side effects in lambdas OK?** Avoid modifying outside lists inside `map`, especially in parallel.
+- **Is `sorted().limit(10)` different from `limit(10).sorted()`?** The first gives the 10 smallest (still sorting the whole stream); the second takes the first 10 and then sorts them.
 - **Trap:** "Each intermediate operation walks the whole list." The steps are fused into one pass.
+
+::::deep[sorted, distinct, limit, skip: costs and traps]
+| Operation | Kind | Cost |
+|---|---|---|
+| `sorted` | stateful, blocking | collects **every** element before sorting: O(n log n), O(n) memory |
+| `distinct` | stateful | keeps a `HashSet`, dedupes by `equals`/`hashCode` |
+| `limit` | short-circuit | stops as soon as it has n, works on infinite streams |
+| `skip` | light | still walks past the n skipped elements |
+
+- `sorted` never stops early: `Stream.iterate(1, i -> i + 1).sorted().limit(3)` runs forever. Put `filter` before `sorted`.
+- Top 10 out of millions: a `PriorityQueue` of size 10 (O(n log k)), or let the DB do `ORDER BY ... LIMIT 10`.
+- `distinct()` uses the whole object's `equals`; to dedupe by one field use `toMap(User::email, u -> u, (a, b) -> a, LinkedHashMap::new).values()`.
+- Paging with `skip/limit` over a list loaded from the DB is the wrong layer: you already pulled everything back before cutting.
+- On an ordered parallel stream, `limit`/`skip`/`distinct` pay for coordination; call `.unordered()` if order doesn't matter.
+::::

@@ -5,7 +5,7 @@ access: pro
 order: 190
 tags: [actuator, monitoring, security]
 posts: [spring-boot-actuator-va-giam-sat-production]
-related: [kubernetes-liveness-readiness-spring-boot, micrometer-metrics-cardinality-alerting]
+related: [kubernetes-readiness-liveness-probes, micrometer-metrics-cardinality-alerting]
 ---
 
 ## Trả lời ngắn

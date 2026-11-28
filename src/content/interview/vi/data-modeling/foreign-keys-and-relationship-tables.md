@@ -4,8 +4,8 @@ level: mid
 access: pro
 order: 1060
 tags: [data-modeling, foreign-key, relationships]
-posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay]
-related: [data-modeling-process-new-feature, shard-key-selection-cross-shard-queries]
+posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay, database-erd-join-group-by, bai-tap-sql-e-learning]
+related: [data-modeling-process-new-feature, shard-key-selection-cross-shard-queries, database-normalization-1nf-2nf-3nf, primary-key-vs-unique-key]
 ---
 
 ## Trả lời ngắn
@@ -54,4 +54,20 @@ Bỏ thì vẫn **giữ index** trên cột tham chiếu, và phải kiểm tra 
 - **PostgreSQL có tự index cột FK không?** Không; thiếu index thì `DELETE` dòng cha quét cả bảng con.
 - **Bảng trung gian cần audit columns không?** Thường chỉ cần thêm `created_at`.
 - **`ON DELETE CASCADE` có nên dùng?** Hợp cho dữ liệu thuộc hẳn về cha (dòng hàng của đơn); tránh cho dữ liệu nghiệp vụ quan trọng, vì một lệnh xoá nhầm lan ra cả cây.
+- **Khi nào bảng nối cần PK riêng?** Khi nó thành thực thể có vòng đời riêng: thêm PK surrogate và giữ `UNIQUE(user_id, course_id)`.
 - **Bẫy:** "FK làm chậm, production không dùng." Trong một database, chi phí thường không đáng kể so với rủi ro dữ liệu mồ côi.
+
+::::deep[Bảng nối N–M mẫu và đọc ký hiệu crow's foot]
+```sql
+CREATE TABLE user_course (
+  user_id     bigint NOT NULL REFERENCES users(id),
+  course_id   bigint NOT NULL REFERENCES course(id),
+  enrolled_at timestamptz NOT NULL DEFAULT now(),
+  rating      smallint CHECK (rating BETWEEN 1 AND 5),
+  PRIMARY KEY (user_id, course_id)          -- chặn đăng ký trùng, phục vụ "khoá của user X"
+);
+CREATE INDEX ON user_course(course_id);     -- chiều ngược "học viên của khoá Y" (leftmost prefix)
+```
+
+Bảng nối mang **thuộc tính của quan hệ** (ngày đăng ký, rating, tiến độ). Trong ERD crow's foot, `TEACHER ||--o{ COURSE` nghĩa là mỗi khoá có đúng một giáo viên (`||`), mỗi giáo viên dạy 0..n khoá (`o{`): FK `teacher_id NOT NULL` nằm ở `course`. User, teacher, admin thường không tách ba bảng: một bảng `users` + `user_role`, chỉ tách bảng hồ sơ (`teacher_profile`) cho thuộc tính đặc thù.
+::::

@@ -4,8 +4,8 @@ level: mid
 access: pro
 order: 1060
 tags: [data-modeling, foreign-key, relationships]
-posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay]
-related: [data-modeling-process-new-feature, shard-key-selection-cross-shard-queries]
+posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay, database-erd-join-group-by, bai-tap-sql-e-learning]
+related: [data-modeling-process-new-feature, shard-key-selection-cross-shard-queries, database-normalization-1nf-2nf-3nf, primary-key-vs-unique-key]
 ---
 
 ## Short answer
@@ -54,4 +54,20 @@ If you drop it, still **keep the index** on the reference column, and either che
 - **Does PostgreSQL index FK columns automatically?** No; without an index, deleting a parent scans the whole child table.
 - **Do join tables need audit columns?** Usually just `created_at`.
 - **Should you use `ON DELETE CASCADE`?** Fine for data that wholly belongs to the parent (an order's line items); avoid it for important business data, since one mistaken delete spreads through the whole tree.
+- **When does a join table need its own PK?** When it grows into an entity with its own lifecycle: add a surrogate PK and keep `UNIQUE(user_id, course_id)`.
 - **Trap:** "FKs are slow, production doesn't use them." Within one database the cost is usually negligible next to the risk of orphaned data.
+
+::::deep[A sample N–M join table and reading crow's foot notation]
+```sql
+CREATE TABLE user_course (
+  user_id     bigint NOT NULL REFERENCES users(id),
+  course_id   bigint NOT NULL REFERENCES course(id),
+  enrolled_at timestamptz NOT NULL DEFAULT now(),
+  rating      smallint CHECK (rating BETWEEN 1 AND 5),
+  PRIMARY KEY (user_id, course_id)          -- blocks double enrolment, serves "courses of user X"
+);
+CREATE INDEX ON user_course(course_id);     -- reverse direction "students of course Y" (leftmost prefix)
+```
+
+The join table carries **attributes of the relationship** (enrolment date, rating, progress). In crow's foot ERDs, `TEACHER ||--o{ COURSE` means each course has exactly one teacher (`||`) and each teacher teaches 0..n courses (`o{`): the `teacher_id NOT NULL` FK lives on `course`. User, teacher and admin usually aren't three tables: one `users` table plus `user_role`, with a separate profile table (`teacher_profile`) only for role-specific attributes.
+::::

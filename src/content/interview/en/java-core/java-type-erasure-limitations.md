@@ -5,7 +5,7 @@ access: free
 order: 1060
 tags: [generics, type-erasure]
 posts: [generics-trong-java]
-related: [jackson-generic-type-reference, generics-wildcards-pecs]
+related: [generics-wildcards-pecs, java-reflection-uses-and-costs]
 ---
 
 ## Short answer
@@ -62,4 +62,22 @@ class Repo<T> {
 - Since Java 16, `x instanceof List<String> l` is allowed when the static type of `x` is already `Collection<String>` or `List<String>` (the check needs no erased information).
 - Generic varargs (`T...`) create an `Object[]` array, so they also risk heap pollution.
 - `@SafeVarargs` is only a promise that the method neither writes to nor exposes the varargs array; it can only go on constructors and `static`, `final` or `private` methods (`private` since Java 9).
+::::
+
+::::deep[Super type tokens: how Jackson reads `List<User>`]
+| Information | Still there at runtime? |
+|---|---|
+| Type of an object `new ArrayList<User>()` | No, just `ArrayList` |
+| Type of a field `List<User> users` | Yes (the `Signature` attribute) |
+| Method parameter/return types | Yes |
+| Superclass type `extends TypeRef<List<User>>` | Yes |
+
+```java
+List<User> users = mapper.readValue(json, new TypeReference<List<User>>() {});
+List raw = mapper.readValue(json, List.class);   // List<LinkedHashMap>; casting to User → ClassCastException
+```
+
+The `{}` creates an **anonymous subclass**; its superclass records exactly `List<User>`, readable through `getClass().getGenericSuperclass()`. Same idea: Spring's `ParameterizedTypeReference` (`RestTemplate.exchange`), Gson's `TypeToken`, Guice's `TypeLiteral`; Spring MVC reads `@RequestBody List<User>` via `Method.getGenericParameterTypes()`, and Spring Data infers the entity from `JpaRepository<User, Long>`.
+
+Trap: a generic helper `<T> List<T> parse(String json)` that builds `new TypeReference<List<T>>() {}` inside only captures `T`, so Jackson returns maps again. Take a `Class<T>` from the caller and build `mapper.getTypeFactory().constructCollectionType(List.class, clazz)`.
 ::::

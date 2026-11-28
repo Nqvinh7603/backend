@@ -5,7 +5,7 @@ access: free
 order: 1020
 tags: [stream, lambda]
 posts: [lambda-va-stream-api]
-related: [functional-interface-lambda-method-reference, java-stream-collectors-tomap-reduce]
+related: [functional-interface-lambda-method-reference, java-stream-collectors-tomap-reduce, heap-priorityqueue-top-k]
 ---
 
 ## Trả lời ngắn
@@ -60,4 +60,20 @@ List<String> emails = orders.stream()
 - **Thao tác stateful là gì?** `sorted`, `distinct` phải gom dữ liệu, mất lợi thế streaming và tốn bộ nhớ.
 - **`findFirst` khác `findAny`?** `findFirst` theo thứ tự gặp; `findAny` trả bất kỳ, nhanh hơn trên parallel stream khi không quan tâm thứ tự.
 - **Side effect trong lambda có sao không?** Tránh sửa list bên ngoài trong `map`, nhất là khi chạy parallel.
+- **`sorted().limit(10)` khác `limit(10).sorted()`?** Cái đầu lấy 10 phần tử nhỏ nhất (vẫn sắp cả stream); cái sau lấy 10 phần tử đầu rồi mới sắp.
 - **Bẫy:** "Mỗi thao tác trung gian duyệt cả danh sách một lượt." Các bước được nối thành một lần duyệt.
+
+::::deep[sorted, distinct, limit, skip: chi phí và bẫy]
+| Thao tác | Loại | Chi phí |
+|---|---|---|
+| `sorted` | stateful, chặn | gom **toàn bộ** phần tử rồi mới sắp: O(n log n), O(n) bộ nhớ |
+| `distinct` | stateful | giữ một `HashSet`, bỏ trùng theo `equals`/`hashCode` |
+| `limit` | short-circuit | dừng ngay khi đủ n, chạy được với stream vô hạn |
+| `skip` | nhẹ | vẫn phải duyệt qua n phần tử bị bỏ |
+
+- `sorted` không bao giờ dừng sớm: `Stream.iterate(1, i -> i + 1).sorted().limit(3)` chạy mãi. Đặt `filter` trước `sorted`.
+- Top 10 trong vài triệu phần tử: `PriorityQueue` kích thước 10 (O(n log k)) hoặc để DB `ORDER BY ... LIMIT 10`.
+- `distinct()` theo `equals` của cả object; bỏ trùng theo một field thì `toMap(User::email, u -> u, (a, b) -> a, LinkedHashMap::new).values()`.
+- Phân trang bằng `skip/limit` trên list lấy từ DB là sai chỗ: đã kéo hết dữ liệu về rồi mới cắt.
+- Trên parallel stream có thứ tự, `limit`/`skip`/`distinct` tốn đồng bộ; `.unordered()` nếu không cần thứ tự.
+::::

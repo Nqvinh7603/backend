@@ -4,8 +4,8 @@ level: senior
 access: pro
 order: 180
 tags: [error-handling, problem-details, api-design, security]
-posts: [xu-ly-loi-spring-boot]
-related: [spring-restcontrolleradvice-exception-handling, servlet-filter-vs-handlerinterceptor]
+posts: [xu-ly-loi-spring-boot, thiet-ke-rest-api-spring-boot, rest-api-async-job-va-idempotency-key, dto-response-va-validation-rest-spring]
+related: [spring-restcontrolleradvice-exception-handling, servlet-filter-vs-handlerinterceptor, http-status-codes-rest-api, bean-validation-request-dto]
 ---
 
 ## Trả lời ngắn
@@ -57,8 +57,17 @@ Mỗi exception nghiệp vụ mang sẵn **`ErrorCode`** (enum có status và ti
 - **API đăng nhập trả lỗi thế nào?** Cùng một thông báo cho "không có user" và "sai mật khẩu", tránh user enumeration (dò tài khoản tồn tại).
 - **Giữ hợp đồng lỗi giữa các service?** Định nghĩa trong OpenAPI và có contract test.
 - **Tự viết `record ErrorResponse` hay dùng `ProblemDetail`?** Ưu tiên `ProblemDetail` (Spring 6+): đã theo RFC 9457, `instance` thay cho field `path`; thêm `code`, `traceId`, `timestamp` bằng `setProperty(...)`. Record tự viết chỉ hợp khi hợp đồng lỗi cũ đã có client dùng.
+- **Sao không bọc mọi response trong `{meta, data}` và luôn trả `200`?** Phá retry, cache, cảnh báo và SLO vốn đo theo HTTP status; bắt buộc dùng envelope thì status thật vẫn phải đúng.
 - **Bẫy:** "Trả chi tiết exception cho frontend debug nhanh." Debug dùng `traceId` và log tập trung; lộ stack trace là lỗi cấu hình bảo mật trong OWASP Top 10.
 
 ::::deep[Log và đo lỗi]
 Log lỗi 4xx ở mức thấp (INFO/DEBUG) để không nhiễu cảnh báo: đó thường là client gửi sai. Tỉ lệ 5xx mới là SLI (chỉ số chất lượng dịch vụ) đáng cảnh báo. Gắn `code` làm tag metric được vì catalog có số giá trị hữu hạn.
+::::
+
+::::deep[Bật ProblemDetail, lỗi validate và mã lỗi dạng số]
+- Spring Boot 3 và 4 bật sẵn handler theo RFC 9457 bằng `spring.mvc.problemdetails.enabled=true`; lỗi validate thêm mảng `errors: [{"field": "checkIn", "message": "must be in the future"}]`.
+- Có team dùng **mã nghiệp vụ 6 chữ số** (3 số đầu = HTTP status, 3 số sau = thứ tự, ví dụ `409003`). Chỉ có giá trị khi prefix **luôn khớp status thật**, kiểm bằng test tự động; mỗi mã một nghĩa, không tái sử dụng.
+- Danh mục mã lỗi là **hợp đồng**: thêm mã mới là non-breaking, đổi nghĩa mã cũ là breaking.
+- Chỉ đặt mã riêng cho lỗi client cần xử lý khác nhau (hết phòng khác voucher hết hạn), không phải mọi exception.
+- Dùng chung qua một starter nội bộ để mọi service trả cùng một format.
 ::::

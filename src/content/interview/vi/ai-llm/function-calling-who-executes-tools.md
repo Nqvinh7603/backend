@@ -5,7 +5,7 @@ access: free
 order: 320
 tags: [tool-calling, function-calling, ai-agent, spring-ai]
 posts: [goi-tool-va-agent-trong-backend]
-related: [agent-tool-idempotency-double-refund, agent-tool-authorization-least-privilege, what-is-agents-md]
+related: [agent-tool-idempotency-double-refund, agent-tool-authorization-least-privilege, where-to-enforce-conventions-for-agents]
 ---
 
 ## Trả lời ngắn

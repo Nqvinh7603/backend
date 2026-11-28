@@ -5,7 +5,7 @@ access: free
 order: 1060
 tags: [generics, type-erasure]
 posts: [generics-trong-java]
-related: [jackson-generic-type-reference, generics-wildcards-pecs]
+related: [generics-wildcards-pecs, java-reflection-uses-and-costs]
 ---
 
 ## Trả lời ngắn
@@ -62,4 +62,22 @@ class Repo<T> {
 - Từ Java 16, `x instanceof List<String> l` được phép khi kiểu tĩnh của `x` đã là `Collection<String>` hay `List<String>` (phép kiểm tra không cần thông tin đã bị xoá).
 - Varargs generic (`T...`) tạo mảng `Object[]` nên cũng có nguy cơ heap pollution.
 - `@SafeVarargs` chỉ đánh dấu khi method không ghi vào và không để lộ mảng varargs; chỉ đặt được trên constructor và method `static`, `final` hoặc `private` (`private` từ Java 9).
+::::
+
+::::deep[Super type token: Jackson đọc `List<User>` bằng cách nào]
+| Thông tin | Còn lúc runtime? |
+|---|---|
+| Kiểu của object `new ArrayList<User>()` | Không, chỉ là `ArrayList` |
+| Kiểu field `List<User> users` | Có (attribute `Signature`) |
+| Kiểu tham số/kết quả của method | Có |
+| Kiểu superclass `extends TypeRef<List<User>>` | Có |
+
+```java
+List<User> users = mapper.readValue(json, new TypeReference<List<User>>() {});
+List raw = mapper.readValue(json, List.class);   // List<LinkedHashMap>; cast sang User → ClassCastException
+```
+
+Cặp `{}` tạo một **subclass ẩn danh**; superclass của nó ghi đúng `List<User>` và đọc được qua `getClass().getGenericSuperclass()`. Cùng ý tưởng: `ParameterizedTypeReference` của Spring (`RestTemplate.exchange`), `TypeToken` của Gson, `TypeLiteral` của Guice; Spring MVC đọc `@RequestBody List<User>` qua `Method.getGenericParameterTypes()`, Spring Data suy ra entity từ `JpaRepository<User, Long>`.
+
+Bẫy: helper generic `<T> List<T> parse(String json)` tạo `new TypeReference<List<T>>() {}` bên trong thì token chỉ chứa `T`, Jackson lại trả map. Nhận `Class<T>` từ người gọi và dựng `mapper.getTypeFactory().constructCollectionType(List.class, clazz)`.
 ::::

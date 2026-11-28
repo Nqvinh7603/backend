@@ -5,7 +5,7 @@ access: pro
 order: 200
 tags: [rag, authorization, multi-tenant, pgvector]
 posts: [rag-postgresql-pgvector]
-related: [pgvector-filter-returns-fewer-results, what-is-rag-and-when-pgvector-is-enough, agent-tool-authorization-least-privilege]
+related: [what-is-rag-and-when-pgvector-is-enough, agent-tool-authorization-least-privilege]
 ---
 
 ## Short answer

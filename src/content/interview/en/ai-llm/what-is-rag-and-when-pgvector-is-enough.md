@@ -5,7 +5,7 @@ access: free
 order: 220
 tags: [rag, embedding, pgvector, vector-database]
 posts: [rag-postgresql-pgvector]
-related: [rag-permission-filtering-in-query, pgvector-filter-returns-fewer-results, hybrid-search-and-reciprocal-rank-fusion]
+related: [rag-permission-filtering-in-query, hybrid-search-and-reciprocal-rank-fusion]
 ---
 
 ## Short answer
@@ -49,8 +49,21 @@ Spring AI's `similarityThreshold(0.8)` corresponds to **a maximum cosine distanc
 
 - **Changing the embedding model?** Re-embed everything; store the model name next to each vector and never mix two models' vectors.
 - **Questions containing error codes?** Vectors handle exact codes poorly; you need hybrid search.
+- **Adding `WHERE tenant_id = ?` gives small tenants fewer than k results: why?** HNSW picks `hnsw.ef_search` (40 by default) candidates across the whole table before filtering; turn on `hnsw.iterative_scan` (pgvector 0.8.0+) or split the index by tenant.
 - **Trap:** "RAG needs a dedicated vector database." An intermediate step before splitting systems: a PostgreSQL read replica serving search only.
 
 ::::deep[Why chunks overlap]
 Fixed-length splitting easily cuts an idea in half: half the answer at the end of chunk 7, half at the start of chunk 8, and neither chunk is similar enough to the question. A 10–20% overlap keeps the seam on both sides. Better still, split by structure (headings, paragraphs) before capping the length, and store the parent section heading with each chunk to keep context.
+::::
+
+::::deep[Filtering on pgvector drops results: three fixes]
+From the pgvector README: with `ef_search = 40` and a condition matching 10% of rows you get ~4 results on average, while `EXPLAIN` still shows an `Index Scan`, so it looks "right".
+
+| Fix | When |
+|---|---|
+| `SET hnsw.iterative_scan = relaxed_order` | Turn it on by default; it keeps scanning up to `hnsw.max_scan_tuples` (20,000 by default). For exact order use `strict_order` or wrap it in a subquery with `ORDER BY` |
+| Partial index or partition per tenant | A few large tenants, selective filters |
+| Skip the vector index, filter with a B-tree, then scan exactly | Small tenants: tens of thousands of vectors scan in tens of ms |
+
+Raising `hnsw.ef_search` also helps but slows every query. Also check the operator matches the ops class (a `vector_cosine_ops` index only serves `<=>`), and track "share of queries returning < k results" per tenant. IVFFlat filters after the scan as well (`ivfflat.iterative_scan` only supports `relaxed_order`).
 ::::

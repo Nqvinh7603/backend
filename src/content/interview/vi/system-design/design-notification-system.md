@@ -5,7 +5,7 @@ access: pro
 order: 230
 tags: [classic-design, notification, queue, idempotency]
 posts: [thiet-ke-he-thong-thong-bao]
-related: [overload-protection-traffic-spike, resolve-kafka-vs-rabbitmq-disagreement]
+related: [overload-protection-traffic-spike, handling-technical-disagreement]
 ---
 
 ## Trả lời ngắn

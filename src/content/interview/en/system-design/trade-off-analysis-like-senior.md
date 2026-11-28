@@ -5,7 +5,7 @@ access: pro
 order: 120
 tags: [trade-off, decision-making]
 posts: [phan-tich-trade-off-nhu-senior, giai-quyet-van-de-va-trade-off]
-related: [defend-design-trade-offs-in-interview, resolve-kafka-vs-rabbitmq-disagreement, problem-definition-5-whys-root-cause]
+related: [defend-design-trade-offs-in-interview, handling-technical-disagreement, blameless-postmortem-action-items]
 ---
 
 ## Short answer

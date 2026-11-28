@@ -4,8 +4,8 @@ level: junior
 access: free
 order: 100
 tags: [sorting, algorithms]
-posts: [thuat-toan-co-ban-phan-2]
-related: [stable-sort, java-arrays-sort-timsort, external-sort-large-file]
+posts: [thuat-toan-co-ban-phan-2, thuat-toan-co-ban, bai-tap-de-quy-va-sap-xep]
+related: [java-arrays-sort-timsort, external-sort-large-file, comparable-vs-comparator]
 ---
 
 ## Short answer
@@ -52,4 +52,22 @@ When the pivot is always the smallest/largest element, each step removes just on
 
 - **What does Java use?** Dual-pivot quicksort for primitive arrays, TimSort (a merge sort variant) for objects.
 - **Sorting a file bigger than RAM?** External merge sort.
+- **What is a stable sort and when does it matter?** Elements with equal keys keep their original order; it matters when sorting in several passes by different keys, or when the original order means something (creation time).
 - **Trap:** "Quicksort is always fastest." It is on average, but with user-controlled input and a fixed pivot it can be attacked into O(n²).
+
+::::deep[Stable sorting: an example, and which Java sorts are stable]
+Orders already sorted by creation time, now sorted again by `status`:
+
+| Before | After (stable) | After (unstable, possible) |
+|---|---|---|
+| (NEW, 09:00) | (DONE, 09:05) | (DONE, 09:10) |
+| (DONE, 09:05) | (DONE, 09:10) | (DONE, 09:05) |
+| (NEW, 09:07) | (NEW, 09:00) | (NEW, 09:07) |
+| (DONE, 09:10) | (NEW, 09:07) | (NEW, 09:00) |
+
+- **Stable**: merge, insertion, TimSort. **Not stable**: quick, heap, selection (selection swaps `[5a, 5b, 3]` into `[3, 5b, 5a]`).
+- `List.sort`, `Collections.sort`, `Arrays.sort(Object[])` and `Stream.sorted` are stable (the Javadoc guarantees it); `Arrays.sort(int[])` is not, but two equal primitives are indistinguishable so it doesn't matter.
+- Multi-key sorting in several passes: secondary key first, primary key last; modern Java does it in one go with `Comparator.comparing(...).thenComparing(...)`.
+- Quicksort can be made stable by adding the original index as a tiebreaker, at O(n) extra memory.
+- Trap: "stable" does not mean free of worst cases; it only describes the order of equal elements.
+::::

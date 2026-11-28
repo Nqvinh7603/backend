@@ -4,8 +4,8 @@ level: mid
 access: free
 order: 1090
 tags: [sealed, pattern-matching, java-21]
-posts: [java-17-21-record-sealed-pattern-matching]
-related: [java-record-vs-class, java-8-to-21-upgrade]
+posts: [java-17-21-record-sealed-pattern-matching, toan-tu-va-re-nhanh-java, enum-va-nested-class]
+related: [java-record-vs-class, java-8-to-21-upgrade, java-enum-basics, sealed-interface-vs-enum]
 ---
 
 ## Trả lời ngắn
@@ -67,4 +67,28 @@ String handle(PaymentResult r) {
 - **So với Visitor pattern?** Switch exhaustive thay được Visitor mà ít boilerplate hơn.
 - **Jackson serialize sealed hierarchy thế nào?** Jackson 2 cần `@JsonTypeInfo` + `@JsonSubTypes` (core chưa tự đọc `permits`, trừ khi thêm module ngoài `jackson-modules-java-17-sealed-classes`); Jackson 3 (Spring Boot 4) tự lấy kiểu con từ `permits` nhưng vẫn cần `@JsonTypeInfo`, nên đặt `@JsonTypeName` cố định.
 - **Client đã biên dịch gặp biến thể mới?** Ném `MatchException` lúc chạy.
+- **Enum cũng nên bỏ `default` trong switch expression?** Có, nếu muốn compiler báo đúng mọi chỗ cần sửa khi thêm hằng mới; `default` làm hằng mới lặng lẽ rơi vào nhánh mặc định.
 - **Bẫy:** "Sealed chỉ để chặn kế thừa cho an toàn." Giá trị chính là cho compiler kiểm tra đủ trường hợp.
+
+::::deep[Switch expression so với switch cổ điển]
+```java
+int fee = switch (tier) {
+    case GOLD -> 0;
+    case SILVER, BRONZE -> 10;
+    case NONE -> {
+        log.info("no tier");
+        yield 20;               // khối nhiều dòng trả giá trị bằng yield
+    }
+};
+```
+
+| Tiêu chí | Cổ điển `case X:` | Expression `case X ->` |
+|---|---|---|
+| Lọt case | Có (quên `break`) | Không |
+| Trả giá trị | Không | Có |
+| Nhiều nhãn một case | Xếp chồng case | `case A, B ->` |
+| Bắt phủ đủ | Không | Có (enum, sealed) |
+| Gặp `null` | `NullPointerException` | NPE, trừ khi có `case null` (Java 21) |
+
+Vẫn để `default` cho giá trị mở (`String`, `int`) hoặc enum từ hệ thống ngoài khi chủ động muốn nhánh dự phòng (kèm log/metric). `yield` là từ khoá theo ngữ cảnh, chỉ có nghĩa trong khối của switch expression.
+::::

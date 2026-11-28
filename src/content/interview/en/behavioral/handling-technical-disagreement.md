@@ -4,8 +4,8 @@ level: senior
 access: pro
 order: 40
 tags: [disagreement, communication, trade-off]
-posts: [code-review-bat-dong-va-review-mau, mentoring-cho-senior-engineer]
-related: [code-review-what-to-look-for, giving-critical-feedback-engineer, deadline-pressure-estimate-communication]
+posts: [code-review-bat-dong-va-review-mau, mentoring-cho-senior-engineer, phan-tich-trade-off-nhu-senior, giai-quyet-van-de-va-trade-off]
+related: [code-review-what-to-look-for, giving-critical-feedback-engineer, deadline-pressure-estimate-communication, trade-off-analysis-like-senior]
 ---
 
 ## Short answer
@@ -47,8 +47,18 @@ Ask for **the other person's reasoning** first, then separate **taste** from **p
 
 - **What if you were wrong?** Tell a story where someone's argument changed your mind; interviewers want to see you aren't rigid.
 - **What stands out?** Separating people from the problem, and knowing when to escalate.
+- **Two seniors disagree on Kafka vs RabbitMQ: how do you unblock it?** Move from "which tech is better" to "what do we need": agree weighted criteria, score both, spike and measure if needed, record an ADR with conditions to revisit.
 - **Trap:** "Disagree and commit means staying quiet." It requires objecting openly before the decision.
 
 ::::deep[When and how to escalate]
 Escalate when both sides have made their case, the decision reaches beyond one PR (architecture, cost, security), and the deadlock is slowing work down. Write one page together: context, the two options, trade-offs, each side's recommendation, and take it to the tech lead or architect. Escalating together, rather than "telling on" someone, keeps the relationship intact.
+::::
+
+::::deep[Breaking a technology deadlock with a scorecard]
+1. **Agree the criteria and weights** before anyone names a technology.
+2. **Score** each option against them.
+3. Where disagreement remains, **spike and measure**.
+4. Record an **ADR** with **objective signals** for revisiting; once decided, disagree and commit.
+
+Example, an order-processing system: ordering by `order_id` (weight 3), replay to rebuild a read model (3), complex routing (1), 5K msg/s throughput (2), team already runs it (2). Kafka wins on per-key ordering and replay; RabbitMQ wins on routing. Multiply by weight, total it, and write in the ADR: "revisit if we need routing across more than 10 event types or nobody on the team can operate Kafka". Ask about real operating cost too: which clusters the team already runs in production, whether a managed service exists; every extra system is extra on-call.
 ::::

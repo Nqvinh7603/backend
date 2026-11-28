@@ -4,8 +4,8 @@ level: senior
 access: pro
 order: 60
 tags: [llm, latency, streaming, prompt-caching]
-posts: [chi-phi-va-do-tre-llm-api, goi-llm-tu-backend]
-related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss]
+posts: [chi-phi-va-do-tre-llm-api, goi-llm-tu-backend, tim-kiem-lai-full-text-vector-rerank]
+related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss, hybrid-search-and-reciprocal-rank-fusion, hybrid-search-postgres-or-elasticsearch]
 ---
 
 ## Short answer
@@ -44,8 +44,22 @@ related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss]
 
 - **Switching to a smaller model, how do you check quality?** Run the golden set on both models and compare before switching.
 - **Perceived latency vs total time?** If the first words show at 500 ms, users will wait 10 s; streaming improves perception, not the total.
+- **A new reranker sends `/search` p95 through the roof: now what?** Switch rerank off with a flag and fall back to RRF order; root fix: rerank only 30–50 candidates, ~300 ms timeout with fallback, a circuit breaker on the rerank API.
 - **Trap:** "A shorter prompt is much faster." Input tokens affect time to first token; total time is mostly output tokens.
 
 ::::deep[Why output tokens are the bottleneck]
 The model processes all input tokens **in parallel** in one pass (prefill), but generates output tokens **one at a time** (decode), each depending on the previous. 2,000 input tokens may prefill in a few hundred ms, while 1,000 output tokens at 50 tokens/s take 20 seconds. That's why asking for compact output (a strict JSON schema, "answer in at most 3 sentences", `max_tokens`) usually cuts latency more than any other optimisation.
+::::
+
+::::deep[When a reranker slows hybrid search]
+A cross-encoder reads each (query, document) pair in its own model pass, so cost **scales with the number of candidates**; 200 candidates is slow and easily hits quota (429), client retries make it worse, and without a fallback a rerank error fails the whole request.
+
+| Change | Why |
+|---|---|
+| Rerank window of 30–50 | The top of the RRF list already holds nearly all the right documents |
+| 300 ms timeout, fall back to RRF | Reranking is an improvement, not a requirement |
+| Circuit breaker, no retry storms | Avoid amplifying load when the provider is overloaded |
+| Measure MRR before and after | Prove the rerank is worth the extra latency |
+
+Autocomplete needs under ~50 ms and has no room for reranking; RAG can afford a few hundred ms more. Self-hosting an open bge-reranker model avoids quota limits at the cost of running GPU/CPU yourself.
 ::::

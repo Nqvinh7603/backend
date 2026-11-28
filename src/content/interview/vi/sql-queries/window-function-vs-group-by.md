@@ -5,7 +5,7 @@ access: free
 order: 200
 tags: [window-function, aggregation]
 posts: [cte-de-quy-window-function-va-bang-tam, bai-tap-sql-join-group-by]
-related: [sql-top-n-per-group, sql-second-highest-salary, sql-gaps-and-islands]
+related: [sql-top-n-per-group, sql-second-highest-salary]
 ---
 
 ## Trả lời ngắn

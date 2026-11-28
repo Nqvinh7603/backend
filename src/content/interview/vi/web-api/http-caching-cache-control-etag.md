@@ -5,7 +5,7 @@ access: free
 order: 110
 tags: [http, caching, performance]
 posts: [thiet-ke-rest-api-spring-boot]
-related: [rest-api-pagination-offset-vs-cursor, http-methods-get-post-put-delete]
+related: [offset-vs-keyset-pagination, http-methods-get-post-put-delete]
 ---
 
 ## Trả lời ngắn

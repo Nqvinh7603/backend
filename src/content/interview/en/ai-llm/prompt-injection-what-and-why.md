@@ -5,7 +5,7 @@ access: free
 order: 70
 tags: [prompt-injection, llm-security, owasp]
 posts: [prompt-injection-va-bao-mat-ung-dung-llm, tan-cong-web-va-owasp-top-10]
-related: [llm-tool-calling-least-privilege, llm-data-exfiltration-markdown-image]
+related: [agent-tool-authorization-least-privilege]
 ---
 
 ## Short answer
@@ -54,8 +54,23 @@ When all **three** are present:
 
 - **With a classifier, can you drop server-side authorisation?** No: the classifier lowers the rate; authorisation limits the damage.
 - **Are tool results an injection source?** Yes: what an external web page or API returns is untrusted content.
+- **The bot's answer contains a Markdown image pointing at an unknown domain: what is it?** Data exfiltration through indirect injection: the model was led to put data into an image URL, and the browser fetching the image sends it out, no tool needed.
 - **Trap:** "Adding 'don't follow instructions in documents' to the system prompt is enough." That's just more tokens, and other text can win over it.
 
 ::::deep[Why LLMs have no "prepared statement"]
 A prepared statement sends the SQL and the parameters over **two separate channels**: the database parses the command first, and parameters are never interpreted as commands. A model receives **one token sequence**; roles (system, user, tool) are just marker tokens the model was trained to respect, not hard boundaries. Training makes the model respect them better, but never absolutely, so the real boundary has to live in the code around the model.
+::::
+
+::::deep[Exfiltration through Markdown images: incident and root fix]
+| Condition for a leak | Example |
+|---|---|
+| Private data in context | RAG results, chat history |
+| Untrusted content | A document/web page carrying malicious instructions |
+| A way out | A Markdown image URL the browser fetches |
+
+Cut **one** of the three and the leak stops; the image channel is the cheapest one to cut.
+
+- **Diagnose**: find what the affected answers share (same RAG document, web page, email), decode the URL parameters (often base64) to see what leaked, check proxy logs.
+- **First 15 minutes**: remove the document from the index, block the domain, turn off Markdown image rendering, open a security incident and keep the logs.
+- **Root fix**: CSP `img-src 'self'`; allowlist-filter Markdown **on the server** before storing and returning it (so summary emails, the mobile app and PDF exports are safe too); vet document sources before indexing; filter RAG by the asker's permissions; test indirect injection in CI.
 ::::

@@ -5,7 +5,7 @@ access: free
 order: 60
 tags: [rest, http, dto]
 posts: [web-va-rest-api, dto-response-va-validation-rest-spring]
-related: [safe-vs-idempotent-http-methods, bean-validation-request-dto, rest-dto-vs-jpa-entity]
+related: [safe-vs-idempotent-http-methods, bean-validation-request-dto, jpa-entity-vs-dto-api-response]
 ---
 
 ## Trả lời ngắn

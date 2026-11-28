@@ -5,7 +5,7 @@ access: free
 order: 50
 tags: [normalization, schema-design]
 posts: [database-phan-2, bai-tap-sql-e-learning]
-related: [bcnf-4nf-5nf-normal-forms, when-to-denormalize-sql-schema, many-to-many-relationship-erd]
+related: [when-to-denormalize-sql-schema, foreign-keys-and-relationship-tables]
 ---
 
 ## Short answer
@@ -54,4 +54,13 @@ A table with a single-column PK can't violate 2NF, but can still violate 3NF.
 
 - **Does normalization slow things down?** More joins on reads, but lean, consistent writes; denormalize deliberately when you can measure it. OLTP usually stops at 3NF/BCNF.
 - **How do you answer well?** Always give a concrete anomaly, not just the definition.
+- **How does BCNF differ from 3NF?** BCNF requires the left side of every functional dependency to be a superkey; 3NF still allows an exception when the right side is a key attribute.
 - **Trap:** "PostgreSQL has arrays, so a list in one column is fine." Technically allowed, but you lose FKs and need GIN; only suits simple tags.
+
+::::deep[BCNF, 4NF and 5NF by example]
+- **3NF but not BCNF**: `booking(student, subject, tutor)` with `tutor → subject` and `(student, subject) → tutor`. `tutor` is not a superkey, so a tutor's subject repeats across rows. Splitting into `tutor_subject(tutor, subject)` and `student_tutor(student, tutor)` removes the repetition, but `(student, subject) → tutor` can no longer be enforced with a simple unique constraint: BCNF cannot always preserve every dependency.
+- **4NF**: `employee_skill_language(emp, skill, language)` where skills and languages are independent: 3 skills × 2 languages = 6 Cartesian rows. Split into `emp_skill` and `emp_language`. It shows up when two N–M relations get merged into one table; quick check: "are these two multi-valued columns related at all?".
+- **5NF**: a three-way table `(supplier, part, project)` should only be split into three two-way tables if the rule "S supplies P, P is used in J, S serves J, therefore S supplies P to J" holds. Without that rule the three-way table is correct.
+
+Interviews rarely go deep into this theory; always bring it back to a real schema, and remember a higher normal form is not automatically better.
+::::

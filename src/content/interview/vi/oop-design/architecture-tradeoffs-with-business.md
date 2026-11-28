@@ -5,7 +5,7 @@ access: pro
 order: 370
 tags: [architecture, trade-off, communication]
 posts: [kien-truc-phan-mem-thuc-dung-architectural-driver]
-related: [architectural-drivers-nfr, avoid-overengineering-ddd-clean, architecture-rules-enforcement]
+related: [functional-vs-non-functional-requirements, avoid-overengineering-ddd-clean, architecture-rules-enforcement]
 ---
 
 ## Trả lời ngắn

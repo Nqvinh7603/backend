@@ -4,8 +4,8 @@ level: junior
 access: free
 order: 10
 tags: [requirements, nfr]
-posts: [phong-van-system-design-quy-trinh-va-yeu-cau, pet-project-thuc-hanh]
-related: [prioritize-nfr-wallet-vs-social-network, system-design-interview-first-10-minutes]
+posts: [phong-van-system-design-quy-trinh-va-yeu-cau, pet-project-thuc-hanh, kien-truc-phan-mem-thuc-dung-architectural-driver]
+related: [prioritize-nfr-wallet-vs-social-network, system-design-interview-first-10-minutes, architecture-tradeoffs-with-business, avoid-overengineering-ddd-clean]
 ---
 
 ## Short answer
@@ -51,8 +51,24 @@ A **functional requirement** says **what** the system does: transfer money, shor
 
 - **Which NFR matters most for system X?** Rank them and explain why; don't list them as equals.
 - **What if NFRs conflict?** Name the conflict (consistency vs availability, latency vs cost) and say which one you sacrifice.
+- **What is an architectural driver?** The factors that shape an architecture: core features, quality attributes, constraints (budget, mandated tech, regulation) and business goals; architecture is mostly decided by quality attributes and constraints.
 - **Trap:** "NFRs are extras for later." Adding availability or idempotency after the architecture exists usually means starting over.
 
 ::::deep[The parts of a measurable NFR]
 A complete NFR has four parts: **a metric** (p95 latency, request success rate), **a threshold** (< 200 ms, 99.95%), **conditions** (500 RPS, 10 million records, peak hours), and **a measurement window** (per month, per 5 minutes). Without the load conditions, "p95 < 200 ms" can be true on a dev machine and completely false in production.
+::::
+
+::::deep[The four groups of architectural drivers, and the price of each nine]
+- **Key functional requirements**: the core flows (payment, booking).
+- **Quality attributes**: performance, availability, security, scalability.
+- **Constraints**: budget, mandated technology, regulation.
+- **Business goals**: time to market, operating cost.
+
+| SLA | Per year | Per month (30 days) |
+|---|---|---|
+| 99% | 3.65 days | 7.2 hours |
+| 99.9% | 8.76 hours | 43.2 minutes |
+| 99.99% | 52.6 minutes | 4.3 minutes |
+
+Each extra nine usually raises cost a lot (multi-AZ, zero-downtime deploys, on-call), and serial call chains multiply: three 99.9% services in a row give about 99.7%. An SLI is what you measure, an SLO is the internal target, an SLA is a contractual promise with penalties; with error budget left you ship fast, once it's spent you prioritise stability.
 ::::

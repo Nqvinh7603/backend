@@ -14,6 +14,7 @@ const sample: LegacyRedirectTable = {
   ],
   areas: { "java-core": 0, database: 1 },
   retired: { "database-sql": 1 },
+  removed: { "explain-co-ban": 1 },
   sets: { "java-co-ban": 0, "database-phan-3": 1, "join-algorithm-va-partition": 2 },
   old: { "explain-la-gi": 1, "dung-partition-khi-nao": 2, "cau-da-bo": -3, "trung-slug": 0, "join-algorithm-va-partition/trung-slug": 2 },
 };
@@ -50,6 +51,15 @@ describe("legacy interview redirects (behaviour)", () => {
   it("Given a question URL under a retired or wrong topic, Then it points to the question's current topic", () => {
     expect(resolve("/interview/database-sql/partition-vs-sharding/")).toBe("/interview/data-modeling/partition-vs-sharding/");
     expect(resolve("/en/interview/sql-queries/partition-vs-sharding/")).toBe("/en/interview/data-modeling/partition-vs-sharding/");
+  });
+
+  it("Given a merged or dropped question under its topic (or a retired topic), Then it points to the question that took its place", () => {
+    expect(resolve("/interview/sql-queries/explain-co-ban/")).toBe("/interview/sql-queries/explain-vs-explain-analyze/");
+    expect(resolve("/en/interview/sql-queries/explain-co-ban")).toBe("/en/interview/sql-queries/explain-vs-explain-analyze/");
+    expect(resolve("/interview/java-core/explain-co-ban/")).toBe("/interview/sql-queries/explain-vs-explain-analyze/");
+    expect(resolve("/interview/database-sql/explain-co-ban/")).toBe("/interview/sql-queries/explain-vs-explain-analyze/");
+    expect(resolve("/interview/khong-co/explain-co-ban/")).toBeNull();
+    expect(resolve("/interview/sql-queries/constructor/")).toBeNull();
   });
 
   it("Given a retired topic or an old area hub, Then it points to the replacement topic", () => {
@@ -95,6 +105,18 @@ describe("legacy interview redirects (generated table)", () => {
   it("Given the table, Then every topic exists and every listed question lives in that topic today", () => {
     for (const topic of real.topics) expect(fs.existsSync(path.join(CONTENT, topic, "_index.md")), topic).toBe(true);
     for (const [slug, topic] of real.questions) expect(fs.existsSync(path.join(CONTENT, real.topics[topic], `${slug}.md`)), `${real.topics[topic]}/${slug}`).toBe(true);
+  });
+
+  it("Given every removed question, Then it no longer exists and its URL lands on an existing question in both locales", () => {
+    const slugs = new Set(real.questions.map(([slug]) => slug));
+    for (const [slug, target] of Object.entries(real.removed)) {
+      expect(slugs.has(slug), slug).toBe(false);
+      const [targetSlug, topic] = real.questions[target];
+      expect(resolveReal(`/interview/${real.topics[topic]}/${slug}/`), slug).toBe(`/interview/${real.topics[topic]}/${targetSlug}/`);
+      expect(resolveReal(`/en/interview/${real.topics[topic]}/${slug}/`), slug).toBe(`/en/interview/${real.topics[topic]}/${targetSlug}/`);
+    }
+    expect(resolveReal("/interview/web-api/rest-dto-vs-jpa-entity/")).toBe("/interview/jpa-hibernate/jpa-entity-vs-dto-api-response/");
+    expect(resolveReal("/en/interview/sql-queries/sql-gaps-and-islands/")).toBe("/en/interview/sql-queries/window-function-vs-group-by/");
   });
 
   it("Given every old entry, Then it resolves to an existing question or topic", () => {

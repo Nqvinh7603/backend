@@ -4,8 +4,8 @@ level: senior
 access: pro
 order: 180
 tags: [kubernetes, rolling-update, graceful-shutdown]
-posts: [chien-luoc-deploy-rolling-blue-green-canary, twelve-factor-app]
-related: [kubernetes-readiness-liveness-probes, blue-green-vs-canary-deployment, nginx-upstream-keepalive-buffering-retry]
+posts: [chien-luoc-deploy-rolling-blue-green-canary, twelve-factor-app, spring-boot-auto-configuration-va-vong-doi]
+related: [kubernetes-readiness-liveness-probes, blue-green-vs-canary-deployment, nginx-in-front-of-spring-boot, spring-bean-lifecycle-beanpostprocessor]
 ---
 
 ## Trả lời ngắn
@@ -59,8 +59,18 @@ spring.lifecycle.timeout-per-shutdown-phase=25s
 
 - **Consumer Kafka/job nền khi tắt?** Dừng nhận việc mới, xử lý xong việc đang làm, commit offset.
 - **Kiểm chứng zero-downtime thế nào?** Load test liên tục trong lúc rollout: số lỗi phải bằng 0.
+- **`server.shutdown=graceful` làm gì?** Ngừng nhận request mới, chờ request đang chạy trong `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30s), rồi mới đóng pool DB, consumer; là mặc định từ Boot 3.4.
 - **Bẫy:** "Chỉ cần readiness probe là đủ zero-downtime." Tắt pod mới là nơi phần lớn lỗi xảy ra.
 
 ::::deep[Race giữa SIGTERM và gỡ endpoint]
 Đây là phần đa số ứng viên bỏ sót. Xoá pod kích hoạt hai việc độc lập: kubelet chạy preStop rồi gửi SIGTERM, và EndpointSlice controller gỡ pod khỏi Service, sau đó từng kube-proxy và ingress controller mới cập nhật rule. Không có gì đảm bảo việc thứ hai xong trước việc thứ nhất. `preStop sleep` không sửa race mà **cho nó thời gian**: pod vẫn phục vụ bình thường trong vài giây đó, rồi mới bắt đầu tắt.
+::::
+
+::::deep[Dừng gọn những thứ ngoài HTTP, và vì sao SIGTERM không tới JVM]
+- **Kafka consumer**: ngừng poll, commit offset bản ghi đã xử lý; xử lý idempotent để chịu được chạy lại.
+- **`@Scheduled`/`@Async`**: `spring.task.scheduling.shutdown.await-termination=true` (và tương tự cho `spring.task.execution`), kèm thời gian chờ.
+- **Job dài**: chia nhỏ, có checkpoint; không thể chờ vô hạn.
+- **WebSocket, SSE**: client phải tự reconnect.
+
+JVM nhận SIGTERM thì chạy shutdown hook, Spring đăng ký hook để đóng context; SIGKILL thì không gì chạy. Tín hiệu chỉ tới JVM khi Java là PID 1, hoặc entrypoint script dùng `exec java ...`. Ngân sách ví dụ: 10s preStop + 25s graceful + vài giây đóng tài nguyên phải nhỏ hơn 45s grace period.
 ::::

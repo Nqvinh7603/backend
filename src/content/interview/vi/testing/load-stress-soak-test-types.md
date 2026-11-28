@@ -5,7 +5,7 @@ access: free
 order: 80
 tags: [performance-test, load-test]
 posts: [performance-test-load-stress-soak]
-related: [p99-latency-vs-average, workload-model-coordinated-omission, throughput-bottleneck-investigation]
+related: [p99-latency-vs-average, throughput-bottleneck-investigation]
 ---
 
 ## Trả lời ngắn

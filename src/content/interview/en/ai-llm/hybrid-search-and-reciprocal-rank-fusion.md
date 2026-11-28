@@ -5,7 +5,7 @@ access: free
 order: 230
 tags: [hybrid-search, rrf, full-text-search, vector-search]
 posts: [tim-kiem-lai-full-text-vector-rerank]
-related: [hybrid-search-reranker-latency-incident, hybrid-search-postgres-or-elasticsearch, what-is-rag-and-when-pgvector-is-enough]
+related: [llm-reduce-latency-p99, hybrid-search-postgres-or-elasticsearch, what-is-rag-and-when-pgvector-is-enough]
 ---
 
 ## Short answer

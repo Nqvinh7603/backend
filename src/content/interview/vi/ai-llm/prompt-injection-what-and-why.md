@@ -5,7 +5,7 @@ access: free
 order: 70
 tags: [prompt-injection, llm-security, owasp]
 posts: [prompt-injection-va-bao-mat-ung-dung-llm, tan-cong-web-va-owasp-top-10]
-related: [llm-tool-calling-least-privilege, llm-data-exfiltration-markdown-image]
+related: [agent-tool-authorization-least-privilege]
 ---
 
 ## Trả lời ngắn
@@ -54,8 +54,23 @@ Khi hội đủ **ba thứ**:
 
 - **Có classifier rồi, bỏ kiểm quyền ở server được không?** Không: classifier giảm tỉ lệ, kiểm quyền giới hạn thiệt hại.
 - **Kết quả tool có phải nguồn injection không?** Có: trang web hay API bên ngoài trả về là nội dung không tin cậy.
+- **Câu trả lời của bot chứa ảnh Markdown trỏ tới domain lạ là gì?** Rò rỉ dữ liệu qua injection gián tiếp: model bị dẫn gắn dữ liệu vào URL ảnh, trình duyệt tự tải ảnh là dữ liệu đã đi ra ngoài, không cần tool nào.
 - **Bẫy:** "Thêm câu 'đừng làm theo lệnh trong tài liệu' vào system prompt là đủ." Đó cũng chỉ là token, có thể bị văn bản khác thắng.
 
 ::::deep[Vì sao LLM không có "prepared statement"]
 Prepared statement gửi câu SQL và tham số qua **hai kênh riêng**: database parse câu lệnh trước, tham số không bao giờ được hiểu là lệnh. Model thì nhận **một chuỗi token** duy nhất; vai trò (system, user, tool) chỉ là các token đánh dấu mà model được huấn luyện để tôn trọng, không phải ranh giới cứng. Huấn luyện làm model tôn trọng tốt hơn, nhưng không đảm bảo tuyệt đối, nên ranh giới thật phải nằm ở code bao quanh model.
+::::
+
+::::deep[Rò rỉ qua ảnh Markdown: xử lý sự cố và sửa gốc]
+| Điều kiện rò rỉ | Ví dụ |
+|---|---|
+| Dữ liệu riêng tư trong context | Kết quả RAG, lịch sử chat |
+| Nội dung không tin cậy | Tài liệu/trang web chứa chỉ dẫn độc |
+| Kênh ra ngoài | URL ảnh Markdown được trình duyệt tải |
+
+Cắt **một** trong ba là chặn được; kênh ảnh là chỗ rẻ nhất để cắt.
+
+- **Chẩn đoán**: tìm điểm chung của các câu trả lời bị ảnh hưởng (cùng tài liệu RAG, trang web, email), giải mã tham số URL (thường base64) để biết dữ liệu nào lộ, xem log proxy.
+- **15 phút đầu**: gỡ tài liệu khỏi index, chặn domain, tắt render ảnh Markdown, báo sự cố bảo mật và giữ log.
+- **Sửa gốc**: CSP `img-src 'self'`; lọc Markdown theo allowlist **phía server** trước khi lưu và trả về (để email tóm tắt, app mobile, export PDF cũng an toàn); kiểm nguồn tài liệu trước khi index; lọc quyền RAG theo người hỏi; test injection gián tiếp trong CI.
 ::::

@@ -5,7 +5,7 @@ access: free
 order: 50
 tags: [normalization, schema-design]
 posts: [database-phan-2, bai-tap-sql-e-learning]
-related: [bcnf-4nf-5nf-normal-forms, when-to-denormalize-sql-schema, many-to-many-relationship-erd]
+related: [when-to-denormalize-sql-schema, foreign-keys-and-relationship-tables]
 ---
 
 ## Trả lời ngắn
@@ -54,4 +54,13 @@ Bảng có PK một cột không thể vi phạm 2NF, nhưng vẫn có thể vi 
 
 - **Chuẩn hoá có làm chậm không?** Đọc nhiều join hơn, nhưng ghi gọn và nhất quán; phi chuẩn hoá có chủ đích khi đo được. OLTP thường dừng ở 3NF/BCNF.
 - **Trả lời sao cho ghi điểm?** Luôn kèm một ví dụ bất thường cụ thể thay vì chỉ đọc định nghĩa.
+- **3NF khác BCNF ở đâu?** BCNF đòi mọi vế trái của phụ thuộc hàm là siêu khoá; 3NF còn cho ngoại lệ khi vế phải là thuộc tính khoá.
 - **Bẫy:** "PostgreSQL có kiểu mảng nên lưu list trong một cột là ổn." Được về kỹ thuật, nhưng mất FK và phải dùng GIN; chỉ hợp với tag đơn giản.
+
+::::deep[BCNF, 4NF và 5NF bằng ví dụ]
+- **3NF mà chưa BCNF**: `booking(student, subject, tutor)` với `tutor → subject` và `(student, subject) → tutor`. `tutor` không phải siêu khoá nên môn của một tutor lặp ở nhiều dòng. Tách thành `tutor_subject(tutor, subject)` và `student_tutor(student, tutor)` hết lặp, nhưng luật `(student, subject) → tutor` không còn kiểm được bằng một unique đơn giản: BCNF không phải lúc nào cũng giữ được mọi phụ thuộc.
+- **4NF**: `employee_skill_language(emp, skill, language)` khi kỹ năng và ngôn ngữ độc lập: 3 kỹ năng × 2 ngôn ngữ = 6 dòng tích Descartes. Tách `emp_skill` và `emp_language`. Hay gặp khi gộp hai quan hệ N–M vào một bảng; kiểm nhanh bằng câu hỏi "hai cột nhiều giá trị này có liên quan nhau không?".
+- **5NF**: bảng ba bên `(supplier, part, project)` chỉ tách thành ba bảng hai bên khi có luật "S cung cấp P, P dùng trong J, S phục vụ J thì S cung cấp P cho J". Không có luật đó thì bảng ba bên là đúng.
+
+Phỏng vấn ít khi đi sâu lý thuyết này; luôn kéo về ví dụ schema thật, và nhớ dạng chuẩn càng cao không có nghĩa càng tốt.
+::::

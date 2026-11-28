@@ -5,7 +5,7 @@ access: free
 order: 210
 tags: [mybatis, dynamic-sql, sql-injection]
 posts: [orm-va-jpa]
-related: [mybatis-vs-mybatis-plus, mybatis-resulttype-vs-resultmap, sql-injection-prevention-java]
+related: [jpa-vs-hibernate-vs-jdbc-mybatis, mybatis-resulttype-vs-resultmap, sql-injection-prevention-java]
 ---
 
 ## Trả lời ngắn

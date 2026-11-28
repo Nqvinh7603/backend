@@ -5,7 +5,7 @@ access: free
 order: 80
 tags: [rest, api-design, stateless]
 posts: [thiet-ke-rest-api-spring-boot, thiet-ke-rest-api-nang-cao]
-related: [http-methods-get-post-put-delete, rest-api-pagination-offset-vs-cursor, rest-api-versioning-breaking-changes]
+related: [http-methods-get-post-put-delete, offset-vs-keyset-pagination, rest-api-versioning-breaking-changes]
 ---
 
 ## Short answer

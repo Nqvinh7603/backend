@@ -5,7 +5,7 @@ access: pro
 order: 110
 tags: [performance, bottleneck, troubleshooting]
 posts: [performance-test-load-stress-soak]
-related: [load-stress-soak-test-types, workload-model-coordinated-omission, p99-latency-vs-average]
+related: [load-stress-soak-test-types, p99-latency-vs-average]
 ---
 
 ## Trả lời ngắn

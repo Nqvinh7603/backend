@@ -5,7 +5,7 @@ access: pro
 order: 110
 tags: [docker, spring-boot, image]
 posts: [docker-cho-spring-boot]
-related: [container-vs-virtual-machine, build-once-promote-artifact, jvm-container-crashloop-oomkilled-debug, dockerfile-basics-instructions]
+related: [container-vs-virtual-machine, ci-cd-pipeline-stages-spring-boot, jvm-container-crashloop-oomkilled-debug, dockerfile-basics-instructions]
 ---
 
 ## Short answer

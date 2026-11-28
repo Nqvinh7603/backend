@@ -5,7 +5,7 @@ access: pro
 order: 360
 tags: [ai-agent, archunit, architecture-test, guardrails]
 posts: [codebase-than-thien-voi-ai-agent]
-related: [what-is-agents-md, agent-disables-flaky-tests, how-to-test-llm-output]
+related: [agent-disables-flaky-tests, how-to-test-llm-output, function-calling-who-executes-tools]
 ---
 
 ## Trả lời ngắn
@@ -56,8 +56,22 @@ static final ArchRule noSystemClock =
 
 - **Chặn cứng "không sửa Flyway migration đã có trên `main`"?** Bước CI so nội dung file và hook chặn sửa; một dòng AGENTS.md chỉ là lời nhắc.
 - **Ngôn ngữ khác dùng gì?** dependency-cruiser hoặc eslint-plugin-boundaries cho TypeScript, import-linter cho Python.
+- **AGENTS.md là gì?** Định dạng Markdown mở, như một README cho coding agent (lệnh build/test, cấu trúc, quy ước); nhiều công cụ đọc nó, file gần thư mục đang sửa nhất được ưu tiên.
 - **Bẫy:** "Viết thêm quy tắc vào file ngữ cảnh là đủ." File càng dài, agent càng dễ bỏ qua.
 
 ::::deep[FreezingArchRule cho codebase cũ]
 Thêm một rule mới vào codebase có sẵn 300 vi phạm thì build đỏ ngay, và không ai sửa hết trong một PR. `FreezingArchRule.freeze(rule)` ghi lại các vi phạm hiện có vào một "violation store" (file trong repo); lần chạy sau chỉ fail khi có **vi phạm mới**, và tự xoá vi phạm cũ khỏi store khi chúng được sửa. Số vi phạm chỉ có thể giảm, không thể tăng.
+::::
+
+::::deep[Viết AGENTS.md / CLAUDE.md thế nào]
+| Mục | Ví dụ |
+|---|---|
+| Lệnh | `./mvnw -q -pl order test` (khoảng 20 s) |
+| Cấu trúc | Package theo feature, file mẫu để bắt chước |
+| Quy ước | "controller gọi service" (kèm: được kiểm bởi ArchitectureTest) |
+| Không làm | Không sửa migration đã có trên `main`, không thêm `@Disabled` |
+
+- Ngắn (tài liệu Claude Code khuyên dưới 200 dòng), cụ thể; không câu chung chung ("viết code sạch"), không chép README, không secret.
+- Claude Code đọc AGENTS.md khi repo không có CLAUDE.md, hoặc import bằng dòng `@AGENTS.md` để có một nguồn cho mọi công cụ. File ngữ cảnh không phải cấu hình bắt buộc; muốn chặn một hành động thì dùng hook.
+- Ghi thời gian chạy của từng lệnh: agent lặp sửa → chạy → đọc lỗi nhiều lần, biết lệnh nào 20 s, lệnh nào 14 phút thì chạy lệnh nhanh trong vòng lặp và lệnh đầy đủ ở cuối.
 ::::

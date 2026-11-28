@@ -4,8 +4,8 @@ level: mid
 access: pro
 order: 1080
 tags: [data-modeling, soft-delete, audit, trigger]
-posts: [quy-trinh-data-modeling-va-table-template]
-related: [data-modeling-process-new-feature, atomic-counters-and-aggregated-metrics]
+posts: [quy-trinh-data-modeling-va-table-template, orm-va-jpa-phan-2]
+related: [data-modeling-process-new-feature, atomic-counters-and-aggregated-metrics, jpa-inheritance-strategies]
 ---
 
 ## Short answer
@@ -57,4 +57,26 @@ Mistakes are fixed with **a reversing entry**, never an edit. Drop `updated_*` a
 
 - **What's `version` for?** With `@Version` it prevents lost updates when two people edit the same record.
 - **What does serious auditing need?** Who changed what, old and new values: a history table or CDC into a separate store, not just `updated_by`.
+- **What does Spring Data JPA auditing need?** `@EnableJpaAuditing`, entities with `AuditingEntityListener` (via a shared `@MappedSuperclass`) and an `AuditorAware` bean returning the current user; bulk `@Modifying` updates and hand-written SQL are not audited.
 - **Trap:** "Soft delete is a safe default for every table." It invites missing-filter bugs and leaks of "deleted" data.
+
+::::deep[Setting up JPA auditing, and where it does not run]
+```java
+@Configuration @EnableJpaAuditing          // its own class, not on @SpringBootApplication
+class JpaAuditingConfig {}
+
+@MappedSuperclass @EntityListeners(AuditingEntityListener.class)
+public abstract class BaseEntity {
+    @CreatedDate @Column(updatable = false) private Instant createdAt;
+    @LastModifiedDate private Instant updatedAt;
+    @CreatedBy @Column(updatable = false) private String createdBy;
+    @LastModifiedBy private String updatedBy;
+}
+```
+
+- `AuditorAware` reads `SecurityContextHolder` and returns `"system"` for jobs/consumers with no user; store an id rather than a username (usernames change).
+- It doesn't run for `@Modifying @Query("update ...")`, native SQL or migration scripts; an entity with no changes produces no UPDATE, so `updatedAt` stays put. If it must always be right, use `DEFAULT now()` or a DB trigger.
+- `@EnableJpaAuditing` on the `@SpringBootApplication` class breaks test slices such as `@WebMvcTest` at startup.
+- Use `Instant`, not `LocalDateTime`. `@LastModifiedDate` is also filled on insert (`modifyOnCreate = true`).
+- Hibernate's `@CreationTimestamp`/`@UpdateTimestamp` only handle time; for old/new values use Hibernate Envers, a history table or CDC.
+::::

@@ -5,7 +5,7 @@ access: free
 order: 140
 tags: [enum, types]
 posts: [enum-va-nested-class]
-related: [java-switch-expression-exhaustiveness, sealed-interface-vs-enum, java-double-equals-vs-equals]
+related: [sealed-interface-pattern-matching-switch, sealed-interface-vs-enum, java-double-equals-vs-equals]
 ---
 
 ## Trả lời ngắn

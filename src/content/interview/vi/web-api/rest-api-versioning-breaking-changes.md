@@ -5,7 +5,7 @@ access: pro
 order: 190
 tags: [versioning, api-design, compatibility]
 posts: [thiet-ke-rest-api-spring-boot]
-related: [rest-error-response-format, rest-vs-grpc-vs-graphql, rest-dto-vs-jpa-entity]
+related: [spring-api-error-response-design, rest-vs-grpc-vs-graphql, jpa-entity-vs-dto-api-response]
 ---
 
 ## Trả lời ngắn

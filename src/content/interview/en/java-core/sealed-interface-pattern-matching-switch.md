@@ -4,8 +4,8 @@ level: mid
 access: free
 order: 1090
 tags: [sealed, pattern-matching, java-21]
-posts: [java-17-21-record-sealed-pattern-matching]
-related: [java-record-vs-class, java-8-to-21-upgrade]
+posts: [java-17-21-record-sealed-pattern-matching, toan-tu-va-re-nhanh-java, enum-va-nested-class]
+related: [java-record-vs-class, java-8-to-21-upgrade, java-enum-basics, sealed-interface-vs-enum]
 ---
 
 ## Short answer
@@ -67,4 +67,28 @@ String handle(PaymentResult r) {
 - **Compared with the Visitor pattern?** An exhaustive switch replaces Visitor with far less boilerplate.
 - **How does Jackson serialize a sealed hierarchy?** Jackson 2 needs `@JsonTypeInfo` + `@JsonSubTypes` (the core doesn't read `permits` unless you add the external `jackson-modules-java-17-sealed-classes` module); Jackson 3 (Spring Boot 4) picks subtypes from `permits` but still needs `@JsonTypeInfo`, and you should set a fixed `@JsonTypeName`.
 - **What if an already compiled client meets a new variant?** It throws `MatchException` at runtime.
+- **Should enum switch expressions also skip `default`?** Yes, if you want the compiler to flag every place to update when a constant is added; a `default` lets the new constant fall silently into the fallback.
 - **Trap:** "Sealed is just about locking down inheritance." The main value is letting the compiler check exhaustiveness.
+
+::::deep[Switch expressions versus the classic switch]
+```java
+int fee = switch (tier) {
+    case GOLD -> 0;
+    case SILVER, BRONZE -> 10;
+    case NONE -> {
+        log.info("no tier");
+        yield 20;               // a multi-line block returns its value with yield
+    }
+};
+```
+
+| Criterion | Classic `case X:` | Expression `case X ->` |
+|---|---|---|
+| Fall-through | Yes (forgotten `break`) | No |
+| Returns a value | No | Yes |
+| Several labels per case | Stacked cases | `case A, B ->` |
+| Exhaustiveness check | No | Yes (enum, sealed) |
+| On `null` | `NullPointerException` | NPE, unless there is a `case null` (Java 21) |
+
+Keep a `default` for open values (`String`, `int`) or for enums from an external system when you deliberately want a fallback (with a log/metric). `yield` is a contextual keyword, meaningful only inside a switch expression block.
+::::

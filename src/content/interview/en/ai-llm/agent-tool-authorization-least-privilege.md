@@ -4,8 +4,8 @@ level: senior
 access: pro
 order: 340
 tags: [ai-agent, authorization, least-privilege, idor]
-posts: [goi-tool-va-agent-trong-backend]
-related: [function-calling-who-executes-tools, agent-tool-idempotency-double-refund, rag-permission-filtering-in-query, llm-tool-calling-least-privilege]
+posts: [goi-tool-va-agent-trong-backend, prompt-injection-va-bao-mat-ung-dung-llm, phan-quyen-rbac-sso-va-oauth2]
+related: [function-calling-who-executes-tools, agent-tool-idempotency-double-refund, rag-permission-filtering-in-query]
 ---
 
 ## Short answer
@@ -52,8 +52,17 @@ A fake `ChatModel` returns `tool_call transactions("1002", 30)` in user `1001`'s
 
 - **The standard name for this risk?** OWASP Top 10 for LLM Applications: **Excessive Agency**.
 - **Why not block it in the prompt?** Manipulative text arrives via emails, RAG documents, other tools' results; you can't block it all, so limit the damage in code.
+- **What about irreversible actions (moving money, sending email, deleting)?** The model **only proposes** a structured action; the server checks rules (never more than was paid, auto-approve under a limit) or a human confirms.
 - **Trap:** "The model was told to look up only the current customer." That's an instruction, not a control.
 
 ::::deep[How IDOR via a model differs from ordinary IDOR]
 Ordinary IDOR: the user edits an `id` in the URL. IDOR via a model: the user (or malicious content in an email or document) **persuades the model** to put someone else's `id` into a tool parameter. The control is the same: the server never trusts an ownership `id` from the client or the model; it takes identity from the session and checks authorization on each record. The only difference is that the "client" is now a model that can be manipulated.
+::::
+
+::::deep[Confirmation, call limits, and why dangerous tools stay out of defaultTools]
+- **`@Tool(requiresConfirmation = true)`** (Spring AI 2.1) pauses the tool loop until the user approves.
+- **Lower the per-turn call limits** (defaults: 40 per tool, 150 in total) to stop runaway loops.
+- **Separate "draft" from "send"**: the model drafts, a person clicks. Tools with side effects need an **idempotency key** because the model may call them again.
+- `defaultTools` attaches a tool to **every** request through that ChatClient, even unrelated questions. Every tool present is a door for prompt injection; attaching per request (`.tools(refundTools)` only in the refund flow, after authentication) shrinks the attack surface and saves tool-definition tokens.
+- An injection classifier only lowers the rate; server-side rules are what cap the damage.
 ::::
