@@ -10,33 +10,55 @@ related: [sql-vs-nosql-vs-newsql-choice, atomic-counters-and-aggregated-metrics]
 
 ## Trả lời ngắn
 
-B-tree (InnoDB, PostgreSQL) sửa tại chỗ trên page: đọc theo khoá nhanh, nhưng ghi là random I/O. LSM-tree (RocksDB, Cassandra, ScyllaDB) ghi tuần tự vào WAL + memtable rồi flush thành file bất biến và gộp nền (compaction): ghi rất nhanh, đổi lại đọc và compaction tốn hơn. Columnar (ClickHouse, BigQuery, Parquet) lưu theo cột: quét nhiều dòng ít cột cực nhanh, nhưng đọc/sửa một dòng đầy đủ thì chậm — dùng cho phân tích, không cho OLTP.
+**B-tree** (InnoDB, PostgreSQL) **sửa tại chỗ** trên page: đọc theo khoá nhanh, ghi là random I/O. **LSM-tree** (RocksDB, Cassandra, ScyllaDB) **ghi tuần tự** vào WAL + memtable, flush thành file bất biến rồi gộp nền (**compaction**): ghi rất nhanh, đọc và compaction tốn hơn. **Columnar** (ClickHouse, BigQuery, Parquet) **lưu theo cột**: quét nhiều dòng ít cột cực nhanh, sửa một dòng thì chậm.
 
-## Giải thích sâu
+## 1. Ba kiểu engine hợp với việc gì?
 
-### Vì sao insert chậm dần trên bảng nhiều index
+| Tiêu chí | B-tree | LSM | Columnar |
+|---|---|---|---|
+| Ghi | Random I/O, sửa tại chỗ | Tuần tự, rất nhanh | Theo lô |
+| Đọc một dòng | Nhanh | Có thể xem nhiều tầng | Chậm (rải ở mọi file cột) |
+| Quét phân tích | Trung bình | Trung bình | Rất nhanh, nén tốt |
+| Hợp với | OLTP | Ghi nhiều, time series | Báo cáo, phân tích |
 
-Mỗi index là một B+tree; mỗi insert phải tìm đúng trang lá trong từng cây. Khi index vượt RAM, mỗi lần tìm là random I/O. Khoá ngẫu nhiên (UUIDv4) làm tệ hơn vì chèn vào giữa cây gây page split và buffer pool kém hiệu quả. Giảm: bớt index phụ, khoá tăng dần (UUIDv7, Snowflake), insert theo lô, hoặc dùng LSM cho workload chủ yếu ghi.
+## 2. Vì sao insert chậm dần trên bảng nhiều index?
 
-### Khuếch đại
+Mỗi index là một B+tree; mỗi insert phải tìm đúng lá **trong từng cây**. Index vượt RAM thì mỗi lần tìm là random I/O. **Khoá ngẫu nhiên** (UUIDv4) tệ hơn: chèn giữa cây gây page split, buffer pool kém hiệu quả.
 
-| | B-tree | LSM |
+- Bớt index phụ.
+- Khoá tăng dần (UUIDv7, Snowflake).
+- Insert theo lô, hoặc dùng LSM cho workload chủ yếu ghi.
+
+## 3. "Khuếch đại" (amplification) khác nhau ra sao?
+
+| Loại | B-tree | LSM |
 |---|---|---|
-| Write amplification | ghi lại cả page cho thay đổi nhỏ | ghi lại dữ liệu nhiều lần qua compaction, nhưng tuần tự |
-| Read amplification | thấp (vài page) | có thể xem nhiều tầng; bloom filter bỏ qua file không chứa key |
-| Space | fragmentation | bản cũ/tombstone chờ compaction |
+| Ghi | Ghi lại cả page cho thay đổi nhỏ | Ghi lại nhiều lần qua compaction, nhưng tuần tự |
+| Đọc | Thấp (vài page) | Có thể nhiều tầng; **bloom filter** bỏ qua file không chứa key |
+| Dung lượng | Phân mảnh | Bản cũ và tombstone chờ compaction |
 
-### Columnar
+## 4. Columnar nhanh nhờ đâu?
 
-Chỉ đọc file các cột cần, nén rất tốt (giá trị cùng kiểu đứng cạnh nhau), xử lý vector hoá. Một dòng nằm rải ở mọi file cột nên point lookup và update đắt. Kiến trúc thường gặp: OLTP trên row-store, đẩy sang columnar qua CDC/Kafka cho báo cáo.
+- **Chỉ đọc file các cột cần**.
+- **Nén rất tốt**: giá trị cùng kiểu đứng cạnh nhau.
+- **Xử lý vector hoá**.
 
-### Ví dụ: metric 1 triệu thiết bị, 10 giây/điểm, giữ 90 ngày
+Kiến trúc thường gặp: OLTP trên row-store, đẩy sang columnar qua **CDC/Kafka** cho báo cáo.
 
-100K điểm/s, ~8,6 tỷ điểm/ngày, ~170 GB/ngày chưa nén. Time-series DB (TimescaleDB nếu cần join dữ liệu nghiệp vụ): hypertable chunk theo ngày, nén chunk cũ (thường ×10), retention drop chunk sau 90 ngày, continuous aggregate cho dashboard, ghi qua Kafka rồi batch insert.
+## Tóm tắt
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- B-tree: đọc tốt, ghi random; mặc định cho OLTP.
+- LSM: ghi tuần tự nhanh, trả giá bằng đọc và compaction.
+- Columnar: phân tích nhanh, không cho OLTP.
+- Insert chậm: bớt index, khoá tăng dần, ghi theo lô.
+- Chọn theo tỉ lệ đọc/ghi, mẫu truy vấn, cách xoá dữ liệu.
 
-- Hỏi tiếp: "Compaction gây vấn đề gì?" — latency spike, chiếm IO/CPU, tombstone làm đọc chậm.
-- Ý Senior: chọn engine theo tỉ lệ đọc/ghi, mẫu truy vấn và chiến lược xoá dữ liệu (drop partition rẻ hơn delete từng dòng).
-- MyRocks là LSM cho MySQL — ví dụ cùng SQL nhưng khác engine.
-- **Hiểu lầm thường gặp:** LSM luôn nhanh hơn — nó đổi tốc độ ghi lấy chi phí đọc và compaction.
+## Câu hỏi nối tiếp
+
+- **Compaction gây vấn đề gì?** Latency spike, chiếm IO/CPU, tombstone làm đọc chậm.
+- **Có LSM cho MySQL không?** MyRocks: cùng SQL nhưng khác engine.
+- **Bẫy:** "LSM luôn nhanh hơn." Nó đổi tốc độ ghi lấy chi phí đọc và compaction.
+
+::::deep[Ví dụ: metric 1 triệu thiết bị, 10 giây một điểm, giữ 90 ngày]
+100.000 điểm mỗi giây, khoảng 8,6 tỷ điểm mỗi ngày, khoảng 170 GB mỗi ngày chưa nén. Dùng time-series DB (TimescaleDB nếu cần join dữ liệu nghiệp vụ): hypertable chia chunk theo ngày, nén chunk cũ (thường gấp khoảng 10 lần), retention drop chunk sau 90 ngày, continuous aggregate cho dashboard, ghi qua Kafka rồi batch insert. Drop chunk/partition rẻ hơn rất nhiều so với xoá từng dòng.
+::::

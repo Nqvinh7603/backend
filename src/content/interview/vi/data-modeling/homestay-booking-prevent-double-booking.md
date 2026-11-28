@@ -10,11 +10,9 @@ related: [flight-booking-schema-seat-inventory, sync-database-to-elasticsearch]
 
 ## Trả lời ngắn
 
-Hai mô hình: mỗi ngày một dòng `(room_id, date, status, price)`, hoặc lưu khoảng ngày của booking kèm exclusion constraint chặn giao nhau (PostgreSQL). Với mô hình theo ngày, đặt 3 đêm là một `UPDATE` có điều kiện `status = 'OPEN'` trên ba dòng trong một transaction, kiểm tra đúng 3 dòng bị cập nhật, sai thì rollback. Quyết định cuối cùng luôn ở database, không ở cache hay Elasticsearch.
+Có hai mô hình: **mỗi ngày một dòng** `(room_id, date, status, price)`, hoặc **lưu khoảng ngày** của booking kèm **exclusion constraint** chặn giao nhau (PostgreSQL). Với mô hình theo ngày, đặt 3 đêm là **một `UPDATE` có điều kiện** `status = 'OPEN'` trên ba dòng, kiểm tra **đúng 3 dòng** bị cập nhật, sai thì rollback. Quyết định cuối cùng **luôn ở database**.
 
-## Giải thích sâu
-
-### Mỗi ngày một dòng
+## 1. Mô hình mỗi ngày một dòng chạy ra sao?
 
 ```sql
 UPDATE room_day SET status = 'BOOKED', booking_id = :b
@@ -23,9 +21,9 @@ WHERE room_id = :r AND day >= :checkin AND day < :checkout
 -- affected rows phải = số đêm, nếu không: ROLLBACK
 ```
 
-Transaction đến sau chờ khoá dòng, khi được chạy thì đánh giá lại điều kiện (`status` đã là `BOOKED`) và cập nhật ít dòng hơn → rollback. Không cần `SELECT` trước. Hợp khi giá, trạng thái đổi theo ngày và cần hiển thị lịch tháng; nhược: nhiều dòng (phòng × 365), cần job sinh trước cửa sổ ngày.
+Transaction đến sau **chờ khoá dòng**; khi được chạy, nó đánh giá lại điều kiện (`status` đã là `BOOKED`), cập nhật ít dòng hơn, nên rollback. **Không cần `SELECT` trước**.
 
-### Khoảng ngày + exclusion constraint
+## 2. Mô hình khoảng ngày chạy ra sao?
 
 ```sql
 CREATE EXTENSION btree_gist;
@@ -34,15 +32,31 @@ ALTER TABLE booking ADD CONSTRAINT no_overlap
   WHERE (status <> 'CANCELLED');
 ```
 
-Không sinh dòng trước, DB tự chặn hai khoảng giao nhau kể cả khi đồng thời. Nhược: tính "ngày nào còn trống" và giá theo ngày khó hơn; MySQL không có, phải khoá dòng phòng (`SELECT ... FOR UPDATE`) rồi kiểm tra giao nhau.
+DB **tự chặn hai khoảng giao nhau**, kể cả khi đồng thời. MySQL không có: phải khoá dòng phòng (`SELECT ... FOR UPDATE`) rồi kiểm tra giao nhau.
 
-### Tìm kiếm
+## 3. Chọn mô hình nào?
 
-Elasticsearch lọc ứng viên (vị trí, tiện ích, giá), nhưng không làm nguồn quyết định tình trạng trống: lịch đổi mỗi lần đặt, ES trễ vài giây. Kiểm tra cuối cùng và khoá ở DB.
+| Tiêu chí | Mỗi ngày một dòng | Khoảng + exclusion |
+|---|---|---|
+| Giá, trạng thái theo ngày | Dễ | Khó |
+| Lịch tháng "ngày nào trống" | Dễ | Phải tính |
+| Số dòng | Phòng × 365, cần job sinh trước | Một dòng mỗi booking |
+| Có ở MySQL | Có | Không |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Elasticsearch có quyết định được tình trạng trống không?
 
-- Dùng khoảng nửa mở `[checkin, checkout)` để khách trả phòng và khách nhận phòng cùng ngày không bị coi là trùng.
-- Giữ chỗ tạm khi đang thanh toán: trạng thái `HELD` có `expires_at` và job giải phóng.
-- Ý Senior: so sánh pessimistic (UPDATE có điều kiện) với optimistic, và chỉ ra điểm nóng khi nhiều người tranh cùng phòng ngày lễ.
-- **Hiểu lầm thường gặp:** `SELECT` kiểm tra trống rồi `INSERT` booking — hai request cùng thấy trống và cùng đặt được.
+**Không.** ES lọc **ứng viên** (vị trí, tiện ích, giá), nhưng lịch đổi mỗi lần đặt và ES trễ vài giây. Kiểm tra cuối cùng và khoá phải ở DB.
+
+## Tóm tắt
+
+- Theo ngày: một `UPDATE` có điều kiện, đếm số dòng bị cập nhật.
+- Theo khoảng: exclusion constraint với `daterange` và `&&`.
+- Khoảng nửa mở `[checkin, checkout)`.
+- ES chỉ lọc ứng viên; DB là nguồn quyết định.
+
+## Câu hỏi nối tiếp
+
+- **Khách trả phòng và nhận phòng cùng ngày có bị coi là trùng?** Không, nếu dùng khoảng nửa mở `[checkin, checkout)`.
+- **Giữ chỗ trong lúc thanh toán?** Trạng thái `HELD` có `expires_at` và job giải phóng.
+- **Pessimistic hay optimistic?** `UPDATE` có điều kiện là khoá bi quan ngắn; chú ý điểm nóng khi nhiều người tranh cùng phòng ngày lễ.
+- **Bẫy:** `SELECT` kiểm tra trống rồi `INSERT`: hai request cùng thấy trống và cùng đặt được.

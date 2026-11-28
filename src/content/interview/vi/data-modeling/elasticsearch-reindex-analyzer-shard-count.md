@@ -10,17 +10,15 @@ related: [sync-database-to-elasticsearch, elasticsearch-inverted-index-text-keyw
 
 ## Trả lời ngắn
 
-Không đổi analyzer hay kiểu field tại chỗ được: tạo index version mới với mapping mới, reindex, rồi đổi alias nguyên tử; ứng dụng luôn đọc ghi qua alias. Số primary shard cố định lúc tạo index, nên chọn theo dung lượng dự kiến: mỗi shard khoảng 10–50 GB và dưới ~200 triệu document; index nhỏ dùng 1 primary shard. Dữ liệu tăng theo thời gian dùng data stream/rollover; tải đọc tăng thì thêm replica, không thêm primary.
+**Không đổi analyzer hay kiểu field tại chỗ được**: tạo index version mới với mapping mới, reindex, rồi **đổi alias nguyên tử**; ứng dụng luôn đọc ghi **qua alias**. **Số primary shard cố định** lúc tạo index: chọn theo dung lượng dự kiến, mỗi shard khoảng **10–50 GB** và dưới khoảng 200 triệu document; index nhỏ dùng 1 primary.
 
-## Giải thích sâu
-
-### Quy trình đổi mapping không downtime
+## 1. Đổi mapping không downtime thế nào?
 
 1. Tạo `products_v2` với mapping mới; alias `products` vẫn trỏ `products_v1`.
-2. Reindex: `_reindex` từ v1 (nhanh) hoặc nạp lại từ DB (sạch hơn nếu v1 thiếu field).
-3. Trong lúc đó luồng đồng bộ ghi cả hai index, hoặc ghi lại các thay đổi kể từ thời điểm bắt đầu reindex (CDC từ offset đã ghi nhận).
-4. Kiểm tra số lượng và chất lượng tìm kiếm (bộ truy vấn mẫu).
-5. Đổi alias nguyên tử:
+2. **Reindex**: `_reindex` từ v1 (nhanh) hoặc nạp lại từ DB (sạch hơn nếu v1 thiếu field).
+3. Trong lúc đó **ghi cả hai index**, hoặc ghi lại thay đổi từ thời điểm bắt đầu (CDC từ offset đã ghi nhận).
+4. **Kiểm số lượng và chất lượng** tìm kiếm bằng bộ truy vấn mẫu.
+5. **Đổi alias nguyên tử**:
 
 ```json
 POST _aliases
@@ -31,18 +29,33 @@ POST _aliases
 
 6. Giữ v1 một thời gian để rollback, rồi xoá.
 
-Thêm field mới (không đổi field cũ) thì không cần reindex: `PUT _mapping` rồi `_update_by_query` nếu cần điền dữ liệu.
+## 2. Thêm field mới có phải reindex không?
 
-### Số shard
+**Không.** `PUT _mapping` thêm field, rồi `_update_by_query` nếu cần điền dữ liệu cũ. Chỉ **đổi** field có sẵn mới phải reindex.
 
-- Quá nhiều shard nhỏ: mỗi truy vấn hỏi nhiều shard, tốn heap cho metadata, cluster state phình.
-- Quá ít shard lớn: recovery/relocation chậm, không tận dụng được nhiều node.
-- Đổi sau khi tạo: `_split` (nhân lên), `_shrink` (giảm), hoặc reindex.
-- Log/event: index theo thời gian hoặc data stream + ILM rollover theo dung lượng (ví dụ 50 GB), xoá index cũ theo tuổi.
+## 3. Chọn số shard thế nào?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Vấn đề | Hậu quả |
+|---|---|
+| Quá nhiều shard nhỏ | Mỗi truy vấn hỏi nhiều shard, tốn heap cho metadata, cluster state phình |
+| Quá ít shard lớn | Recovery/relocation chậm, không tận dụng được nhiều node |
 
-- Ý Senior: tạo alias ngay ngày đầu, kể cả khi chưa có kế hoạch đổi mapping.
-- Trong lúc reindex lớn: `refresh_interval: -1`, `number_of_replicas: 0` trên index mới, bật lại trước khi đổi alias.
-- Replica tăng throughput đọc và độ sẵn sàng, nhưng nhân chi phí ghi và dung lượng.
-- **Hiểu lầm thường gặp:** thêm primary shard làm truy vấn nhanh hơn — thường ngược lại với index nhỏ.
+Đổi sau khi tạo: `_split` (nhân lên), `_shrink` (giảm), hoặc reindex.
+
+## 4. Dữ liệu tăng theo thời gian thì sao?
+
+- **Log/event**: data stream + ILM **rollover** theo dung lượng (ví dụ 50 GB), xoá index cũ theo tuổi.
+- **Tải đọc tăng**: thêm **replica**, không thêm primary. Replica tăng throughput đọc và độ sẵn sàng, nhưng nhân chi phí ghi và dung lượng.
+
+## Tóm tắt
+
+- Đổi mapping: index mới, reindex, đổi alias nguyên tử.
+- Ứng dụng luôn dùng alias, từ ngày đầu.
+- Primary shard cố định; 10–50 GB mỗi shard.
+- Dữ liệu theo thời gian: rollover; đọc nhiều: thêm replica.
+
+## Câu hỏi nối tiếp
+
+- **Tăng tốc reindex lớn thế nào?** Trên index mới đặt `refresh_interval: -1`, `number_of_replicas: 0`, bật lại trước khi đổi alias.
+- **Đồng bộ trong lúc reindex?** Ghi kép, hoặc phát lại CDC từ offset lúc bắt đầu.
+- **Bẫy:** "Thêm primary shard làm truy vấn nhanh hơn." Với index nhỏ thường ngược lại.

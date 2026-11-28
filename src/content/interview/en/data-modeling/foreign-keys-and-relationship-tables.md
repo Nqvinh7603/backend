@@ -10,30 +10,47 @@ related: [data-modeling-process-new-feature, shard-key-selection-cross-shard-que
 
 ## Short answer
 
-1–N: a reference column on the child table. 1–1: the reference column on the table created later, with `UNIQUE`. N–N: a junction table whose primary key is the two foreign keys. A reference column is data; a foreign key is a constraint on it guaranteeing it points to an existing parent row. Keep FKs by default when parent and child live in the same database and service; drop them when they span shards/services or when locking on the parent causes measurable contention.
+**1–N**: the reference column goes in the child table. **1–1**: in the table created later, with `UNIQUE`. **N–N**: a join table whose PK combines two foreign keys. The reference column is **data**; a foreign key is a **constraint** on it so it always points at an existing parent row. By default **keep FKs** when parent and child live in the same database.
 
-## Deep dive
+## 1. Where does the reference column go?
 
-### Where the column goes
+| Relationship | Goes in | Example |
+|---|---|---|
+| 1–N | Child table | `order_item.order_id` |
+| 1–1 | The later table, `UNIQUE` | `payment_txn.order_id UNIQUE` |
+| N–N | Join table, composite PK | `booking_passenger (booking_id, passenger_id)` |
+| Two relations to the same table | Two separate FKs | `flight.departure_airport`, `flight.arrival_airport` + `CHECK (departure_airport <> arrival_airport)` |
 
-- 1–1 `order` ↔ `payment_txn`: put `payment_txn.order_id UNIQUE`. When the order is created there is no transaction yet, so no insert-then-update; transactions without an order (donations) do not force changes to `orders`.
-- Two relationships to the same table: `flight.departure_airport` and `flight.arrival_airport` are two separate FKs, plus `CHECK (departure_airport <> arrival_airport)`.
-- N–N `booking` ↔ `passenger`: a "list of passengers" column violates 1NF, cannot carry an FK and makes "which trips has this passenger taken" hard. Use `booking_passenger (booking_id, passenger_id)` as the PK; add an index `(passenger_id, booking_id)` for the reverse direction.
+**1–1 in `payment_txn`**: when an order is created there's no transaction yet, so no insert-then-update; a transaction without an order (a donation) doesn't change the `orders` table.
 
-### The cost of an FK
+## 2. Why not store a "passenger list" in one column?
 
-Checking an FK is one index lookup on the parent key. But when inserting/updating a child row:
+It violates 1NF, can't carry an FK, and makes "which flights did this passenger take" hard. Use a join table, plus an index on `(passenger_id, booking_id)` for the reverse direction.
 
-- InnoDB takes a **shared lock** on the parent record until the transaction ends, blocking any `UPDATE` of the parent — a hot parent (a `product` being ordered constantly) becomes a source of lock waits and deadlocks.
-- PostgreSQL only takes `FOR KEY SHARE`, which blocks deletes and key changes but not updates of ordinary columns.
+## 3. What does an FK cost?
 
-### When to drop FKs
+Checking it is **one index lookup** on the parent key. Locking differs:
 
-Parent and child in different shards/services, online DDL tools that do not support FKs (gh-ost), or measured lock contention. If you drop them, keep the index on the reference column and add a locking check (`SELECT ... FOR SHARE` then insert) or an orphan-detection job; an unlocked `SELECT` then `INSERT` is a race condition.
+- **InnoDB**: takes a **shared lock** on the parent row until the transaction ends, blocking any `UPDATE` of that parent. A hot parent (a `product` ordered constantly) becomes a source of lock waits and deadlocks.
+- **PostgreSQL**: only `FOR KEY SHARE`, blocking deletes and key changes but not updates of ordinary columns.
 
-## Tips & follow-ups
+## 4. When do you drop an FK?
 
-- PostgreSQL does not auto-index the FK column on the child; without it, deleting a parent scans the whole child table.
-- Junction tables usually need just `created_at`, not the full set of audit columns.
-- Senior point: state explicitly that dropping FKs trades correctness for scalability, and describe the compensating mechanism (reconciliation).
-- **Common misconception:** "FKs are slow, production doesn't use them" — within one database the cost is usually negligible compared with the risk of orphaned data.
+- Parent and child are on **different shards/services**.
+- An online DDL tool doesn't support FKs (gh-ost).
+- **Measured lock contention**.
+
+If you drop it, still **keep the index** on the reference column, and either check with a lock (`SELECT ... FOR SHARE`, then insert) or run an **orphan-detection job**. A plain `SELECT` then `INSERT` has a race condition.
+
+## Summary
+
+- 1–N in the child; 1–1 in the later table + `UNIQUE`; N–N via a join table.
+- An FK is a constraint on the reference column.
+- InnoDB share-locks the parent; PostgreSQL only `FOR KEY SHARE`.
+- Drop FKs across shards/services; compensate with locking and reconciliation.
+
+## Follow-up questions
+
+- **Does PostgreSQL index FK columns automatically?** No; without an index, deleting a parent scans the whole child table.
+- **Do join tables need audit columns?** Usually just `created_at`.
+- **Trap:** "FKs are slow, production doesn't use them." Within one database the cost is usually negligible next to the risk of orphaned data.

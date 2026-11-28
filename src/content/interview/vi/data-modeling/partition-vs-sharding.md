@@ -10,35 +10,50 @@ related: [shard-key-selection-cross-shard-queries, db-sharding-consistent-hashin
 
 ## Trả lời ngắn
 
-Partition chia một bảng thành nhiều mảnh trên cùng một server: đọc ít hơn nhờ partition pruning, xoá dữ liệu cũ rẻ bằng `DROP PARTITION`, nhưng không tăng khả năng ghi vượt một máy. Shard chia dữ liệu ra nhiều server: tăng khả năng ghi và dung lượng, đổi lại mất transaction, JOIN và unique toàn cục. Chỉ shard khi đã hết cách khác: thêm replica chỉ giúp đọc, vì mỗi replica vẫn phát lại mọi lệnh ghi.
+**Partition** chia một bảng thành nhiều mảnh **trên cùng một server**: đọc ít hơn nhờ **partition pruning** (bỏ qua mảnh không liên quan), xoá dữ liệu cũ rẻ bằng `DROP PARTITION`, nhưng **không tăng khả năng ghi** vượt một máy. **Shard** chia dữ liệu ra **nhiều server**: tăng khả năng ghi và dung lượng, đổi lại **mất transaction, JOIN và unique toàn cục**. Chỉ shard khi đã hết cách khác.
 
-## Giải thích sâu
+## 1. Hai cách khác nhau ở đâu?
 
-### Thứ tự scale hợp lý
+| Tiêu chí | Partition | Shard |
+|---|---|---|
+| Nằm ở | Một server | Nhiều server |
+| Tăng khả năng ghi | Không | Có |
+| Transaction, JOIN toàn cục | Giữ nguyên | Mất hoặc rất đắt |
+| Xoá dữ liệu cũ | `DROP PARTITION` rẻ | Theo từng shard |
+| Độ phức tạp vận hành | Thấp | Cao, lâu dài |
 
-1. Query/index: một truy vấn tệ nhân bản ra năm replica vẫn là năm truy vấn tệ.
-2. Cache cho đọc lặp lại nhiều.
-3. Replica cho đọc; kho phân tích (columnar qua CDC) cho báo cáo nặng.
-4. Partition cho bảng lớn theo thời gian (log, event, đơn hàng cũ).
-5. Giảm ghi: batch, đẩy việc không gấp qua hàng đợi, tách bảng ghi nóng sang kho phù hợp.
-6. Sharding — khi ghi hoặc dung lượng vượt một máy.
+## 2. Thứ tự scale hợp lý là gì?
 
-### Range hay hash
+1. **Sửa query/index**: một truy vấn tệ nhân ra năm replica vẫn là năm truy vấn tệ.
+2. **Cache** cho đọc lặp lại.
+3. **Replica** cho đọc; **kho phân tích** (columnar qua CDC) cho báo cáo nặng.
+4. **Partition** cho bảng lớn theo thời gian.
+5. **Giảm ghi**: batch, đẩy việc không gấp qua hàng đợi, tách bảng ghi nóng.
+6. **Sharding**: khi ghi hoặc dung lượng vượt một máy.
 
-- **Hash**: chia đều dung lượng và tải, mặc định nên chọn; mất truy vấn khoảng xuyên key.
-- **Range**: hợp khi truy vấn khoảng là chính và tải đều trên các khoảng; range theo thời gian gần như luôn tạo điểm nóng ở khoảng mới nhất.
-- Kết hợp phổ biến: hash theo thực thể (user, channel), trong shard sắp theo thời gian.
+Replica **chỉ giúp đọc**, vì mỗi replica vẫn phát lại mọi lệnh ghi.
+
+## 3. Chia theo range hay hash?
+
+- **Hash**: chia đều dung lượng và tải; mặc định nên chọn; mất truy vấn khoảng xuyên key.
+- **Range**: hợp khi truy vấn khoảng là chính; range theo thời gian **gần như luôn nóng ở khoảng mới nhất**.
+- **Kết hợp**: hash theo thực thể (user, channel), trong shard sắp theo thời gian.
 
 ```sql
-CREATE TABLE event (id bigint, created_at timestamptz, ...)
-  PARTITION BY RANGE (created_at);
+CREATE TABLE event (id bigint, created_at timestamptz, ...) PARTITION BY RANGE (created_at);
 CREATE TABLE event_2026_11 PARTITION OF event
   FOR VALUES FROM ('2026-11-01') TO ('2026-12-01');
 ```
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Partition trong PostgreSQL: unique/PK phải chứa cột partition key; query không có partition key quét mọi partition.
-- Ý Senior: shard là quyết định một chiều, tốn công vận hành lâu dài; nêu ngưỡng cụ thể (TB dữ liệu, TPS ghi, thời gian backup/restore) để biện minh.
-- Công cụ: Vitess (MySQL), Citus (PostgreSQL), hoặc chuyển sang NewSQL.
-- **Hiểu lầm thường gặp:** partition giúp scale ghi — tất cả partition vẫn nằm trên một máy.
+- Partition: một máy, pruning, drop rẻ; không scale ghi.
+- Shard: nhiều máy, scale ghi; mất transaction và JOIN toàn cục.
+- Scale theo thứ tự: query, cache, replica, partition, giảm ghi, rồi mới shard.
+- Hash mặc định; range theo thời gian dễ nóng.
+
+## Câu hỏi nối tiếp
+
+- **Partition PostgreSQL có giới hạn gì?** Unique/PK phải chứa partition key; truy vấn không có partition key quét mọi partition.
+- **Biện minh việc shard thế nào?** Nêu ngưỡng cụ thể: TB dữ liệu, TPS ghi, thời gian backup/restore. Công cụ: Vitess, Citus, hoặc NewSQL.
+- **Bẫy:** "Partition giúp scale ghi." Mọi partition vẫn nằm trên một máy.

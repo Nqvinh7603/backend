@@ -10,42 +10,56 @@ related: [sql-data-types-money-int-varchar, multi-language-content-schema, onlin
 
 ## Trả lời ngắn
 
-JSON hợp với thuộc tính thưa, khác nhau theo loại bản ghi, đọc cùng cả bản ghi và chỉ để hiển thị. Trường nào bắt đầu vào `WHERE`, JOIN, `ORDER BY`, cần ràng buộc, cập nhật riêng, hoặc hầu hết dòng đều có, thì tách thành cột thật hay bảng. Ở giữa, có thể dùng generated column hoặc expression/GIN index cho vài trường cần lọc thỉnh thoảng.
+**JSON** hợp với thuộc tính **thưa**, khác nhau theo loại bản ghi, **đọc cùng cả bản ghi** và chỉ để hiển thị. Trường nào bắt đầu vào `WHERE`, JOIN, `ORDER BY`, cần ràng buộc, cập nhật riêng, hoặc hầu hết dòng đều có, thì **tách thành cột thật hay bảng**. Ở giữa: **generated column** hoặc **expression/GIN index** cho vài trường cần lọc thỉnh thoảng.
 
-## Giải thích sâu
-
-### Đường nâng cấp
+## 1. Đường nâng cấp từ JSON lên cột?
 
 ```sql
--- lọc thỉnh thoảng: expression index
+-- Lọc thỉnh thoảng: expression index
 CREATE INDEX ON product ((attrs->>'brand'));
--- hoặc GIN cho truy vấn chứa
+
+-- Truy vấn "chứa": GIN
 CREATE INDEX ON product USING gin (attrs jsonb_path_ops);
 SELECT * FROM product WHERE attrs @> '{"color":"red"}';
--- thành điều kiện chính: cột sinh (MySQL 8 cũng có)
--- PostgreSQL 18 mặc định VIRTUAL, không index được: ghi rõ STORED
+
+-- Thành điều kiện chính: cột sinh (MySQL 8 cũng có)
 ALTER TABLE product ADD COLUMN brand text
-  GENERATED ALWAYS AS (attrs->>'brand') STORED;
+  GENERATED ALWAYS AS (attrs->>'brand') STORED;   -- PG 18 mặc định VIRTUAL, ghi rõ STORED
 ```
 
-### Cái giá của JSON
+## 2. JSON tốn gì?
 
-- Không có kiểu, `NOT NULL`, FK cho từng trường; lỗi chính tả key không ai bắt.
-- Planner không có thống kê bên trong JSON nên ước lượng số dòng kém.
-- Cập nhật một trường vẫn ghi lại cả giá trị (và cả dòng ở PostgreSQL MVCC); document lớn bị TOAST.
-- GIN làm ghi chậm hơn đáng kể.
+- **Không kiểu, không `NOT NULL`, không FK** cho từng trường; gõ sai tên key không ai bắt.
+- **Planner không có thống kê** bên trong JSON, ước lượng số dòng kém.
+- **Sửa một trường ghi lại cả giá trị** (cả dòng ở PostgreSQL MVCC); document lớn bị TOAST.
+- **GIN làm ghi chậm** đáng kể.
 
-### Mảng tag + GIN vs bảng N–N
+## 3. Mảng tag + GIN hay bảng N–N?
 
-`tags text[]` với GIN đọc nhanh, không JOIN; nhưng không có FK, đổi tên tag phải viết lại mọi dòng chứa nó (đo được ~300 ms so với 2 ms trên bảng N–N), ghi chậm hơn và gắn chặt với PostgreSQL. Hợp khi tag gần như bất biến và đọc chiếm đa số.
+| Tiêu chí | `tags text[]` + GIN | Bảng N–N |
+|---|---|---|
+| Đọc | Nhanh, không JOIN | Cần JOIN |
+| FK | Không | Có |
+| Đổi tên tag | Viết lại mọi dòng (~300 ms đo được) | Sửa một dòng (~2 ms) |
+| Ghi, tính di động | Chậm hơn, gắn với PostgreSQL | Chuẩn |
 
-### Lý do cũ không còn đúng
+Mảng hợp khi tag **gần như bất biến** và đọc chiếm đa số.
 
-"Dùng JSON để tránh ALTER TABLE" đã lỗi thời: thêm cột nullable hay có default hằng là thao tác metadata (`ALGORITHM=INSTANT` ở MySQL 8, PostgreSQL 11+), gần như tức thì.
+## 4. "Dùng JSON để khỏi `ALTER TABLE`" còn đúng không?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+**Không.** Thêm cột nullable hay có default hằng là **thao tác metadata**, gần như tức thì: `ALGORITHM=INSTANT` ở MySQL 8, PostgreSQL 11+.
 
-- `jsonb` (nhị phân, index được, bỏ key trùng) thay vì `json` (lưu nguyên văn) trong PostgreSQL.
-- Validate cấu trúc ở ứng dụng (JSON Schema) hoặc `CHECK (jsonb_typeof(...))`.
-- Ý Senior: theo dõi trường JSON nào xuất hiện trong query log — đó là tín hiệu nâng thành cột.
-- **Hiểu lầm thường gặp:** PostgreSQL có `jsonb` nên không cần MongoDB và cũng không cần chuẩn hoá — JSON hợp cho phần thưa, không thay được mô hình quan hệ.
+## Tóm tắt
+
+- JSON cho thuộc tính thưa, đọc cùng bản ghi.
+- Trường vào `WHERE`/JOIN/sort hay cần ràng buộc: thành cột.
+- Ở giữa: expression index, GIN, generated column.
+- PostgreSQL dùng `jsonb`, không dùng `json`.
+- Thêm cột không còn đắt.
+
+## Câu hỏi nối tiếp
+
+- **`jsonb` khác `json` thế nào?** `jsonb` lưu nhị phân, index được, bỏ key trùng; `json` lưu nguyên văn.
+- **Validate cấu trúc JSON ở đâu?** Ở ứng dụng (JSON Schema) hoặc `CHECK (jsonb_typeof(...))`.
+- **Khi nào biết phải nâng trường lên cột?** Khi trường đó xuất hiện trong query log.
+- **Bẫy:** "Có `jsonb` nên không cần chuẩn hoá." JSON hợp phần thưa, không thay được mô hình quan hệ.

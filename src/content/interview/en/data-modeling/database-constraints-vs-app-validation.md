@@ -10,32 +10,56 @@ related: [primary-key-vs-unique-key, why-index-not-used-sargable-query, sql-ddl-
 
 ## Short answer
 
-Yes. Java validation protects one entry point; database constraints protect the data from every entry point: other services, migration scripts, manual fixes and, above all, race conditions between concurrent requests. Only the database can enforce an invariant atomically.
+**Yes.** Java validation protects **one entry point**; a database constraint protects the data from **every entry point**: other services, migration scripts, manual fixes, and above all **race conditions** between two concurrent requests. Only the database can enforce an invariant **atomically**.
 
-## Deep dive
+## 1. How does check-then-insert break?
 
-Classic example: "a book can have only one open loan". Java code like `if (!repo.existsOpenLoan(bookId)) save(...)` breaks under concurrency — both requests see "none" and both insert. A constraint fixes it for good:
+Rule: "a book has at most one open loan".
+
+```java
+if (!repo.existsOpenLoan(bookId)) repo.save(loan);
+// Two parallel requests: both see "none", both insert
+```
+
+A constraint blocks it completely:
 
 ```sql
 -- PostgreSQL: partial unique index
 CREATE UNIQUE INDEX uq_open_loan ON loan(book_id) WHERE returned_at IS NULL;
-
--- Status: CHECK or a lookup table
-ALTER TABLE course ADD CONSTRAINT ck_status
-  CHECK (status IN ('ACTIVE','INACTIVE'));
 ```
 
-MySQL has no partial indexes; the workaround is a generated column (`open_flag = IF(returned_at IS NULL, 1, NULL)`) plus `UNIQUE(book_id, open_flag)`, exploiting the fact that unique allows many NULLs.
+## 2. MySQL has no partial indexes, so what then?
 
-**Storing status:** `varchar` + `CHECK` is simple and readable; adding a value means changing the constraint. MySQL `ENUM` is compact but reordering or removing values needs an `ALTER TABLE`. A lookup table + FK fits when statuses carry attributes (display name, ordering) or are managed by users.
+Use a **generated column** plus unique, exploiting the fact that unique allows many NULLs:
 
-**ON DELETE CASCADE:** use it only when children are meaningless without the parent and belong to the same aggregate (order → order_item). For important business data (user → payment), use `RESTRICT` to avoid accidental cascading deletes.
+```sql
+open_flag TINYINT AS (IF(returned_at IS NULL, 1, NULL)),
+UNIQUE (book_id, open_flag)
+```
 
-The cost of a constraint is small (one index check) compared with cleaning up dirty data later.
+## 3. How do you store a status?
 
-## Tips & follow-ups
+| Approach | Good when |
+|---|---|
+| `varchar` + `CHECK (status IN (...))` | Simple; adding a value only changes the constraint |
+| `ENUM` (MySQL) | Compact, but reordering/removing values needs `ALTER TABLE` |
+| Reference table + FK | The status has attributes (display name, order) or users manage it |
 
-- Catch `DataIntegrityViolationException` and map it to a friendly 409 instead of check-then-insert.
-- Follow-up: "Would you drop FKs for speed?" → only at very large or sharded scale, compensated by reconciliation jobs.
-- Java validation is still needed for clear user-facing errors; the two layers complement each other.
-- **Common misconception:** "check-then-insert inside `@Transactional` is enough" — under READ COMMITTED both transactions still see "nothing there".
+## 4. When do you use `ON DELETE CASCADE`?
+
+- **Use it** when a child is meaningless without its parent and they're one aggregate: `order → order_item`.
+- **Don't** for important business data (`user → payment`): use `RESTRICT` to avoid chain deletes.
+
+## Summary
+
+- Java validation gives friendly errors; DB constraints give real invariants.
+- Race conditions can only be stopped by constraints.
+- PostgreSQL: partial unique index; MySQL: generated column + unique.
+- `CASCADE` only within one aggregate.
+- Constraints are far cheaper than cleaning up dirty data.
+
+## Follow-up questions
+
+- **How do you report the error to the user?** Catch `DataIntegrityViolationException` and return a friendly 409, instead of check-then-insert.
+- **Drop FKs for speed?** Only in very large/sharded systems, compensated by reconciliation jobs.
+- **Trap:** "Check-then-insert inside `@Transactional` is enough." Under READ COMMITTED both transactions still see "none".

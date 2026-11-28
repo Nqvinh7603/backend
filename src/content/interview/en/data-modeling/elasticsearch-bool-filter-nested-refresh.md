@@ -10,32 +10,58 @@ related: [elasticsearch-inverted-index-text-keyword, sync-database-to-elasticsea
 
 ## Short answer
 
-Inside `bool`, both `must` and `filter` have to match, but only `must` contributes to the relevance score; `filter` is unscored and cached, so every yes/no condition (city, price range, status) belongs in `filter`. Use `nested` when a field is an array of objects and several conditions must match the same element. A new document is not searchable right away because ES is near real-time: it becomes visible after the next refresh (every 1 second by default).
+In a `bool`, both `must` and `filter` **must match**, but only `must` **contributes to the relevance score**; `filter` **isn't scored and is cached**. Every yes/no condition (city, price range, status) belongs in `filter`. Use **`nested`** when a field is an array of objects and several conditions must match **on the same element**. A just-written doc isn't found because ES is **near real-time**: it waits for the next **refresh** (every 1 second by default).
 
-## Deep dive
-
-### must vs filter
+## 1. How do `must` and `filter` differ?
 
 ```json
 { "query": { "bool": {
-    "must":   [ { "match": { "name": "homestay đà lạt view đồi" } } ],
+    "must":   [ { "match": { "name": "homestay da lat hill view" } } ],
     "filter": [ { "term":  { "city": "da-lat" } },
                 { "range": { "price": { "lte": 1500000 } } } ] } } }
 ```
 
-The text to rank goes in `must`; filters in `filter` are faster (per-segment bitset cache) and do not distort scores.
+| Clause | Must match | Scored | Cached |
+|---|---|---|---|
+| `must` | Yes | Yes | No |
+| `filter` | Yes | No | Yes (bitset per segment) |
+| `should` (with `must`/`filter` present) | No | Adds score | No |
 
-### object vs nested
+## 2. Why do you need `nested`?
 
-Arrays of objects are flattened by default: `rooms.type = ["double","single"]`, `rooms.price = [900, 400]`, so "a double room under 500" wrongly cross-matches. `nested` stores each element as a hidden document, which is correct but costly: more documents, slower `nested` queries, updating one element reindexes the whole parent, and the `index.mapping.nested_objects.limit` (10,000 by default). If elements change often, consider a separate index.
+Arrays of objects are **flattened** by default:
 
-### Refresh
+```text
+rooms.type  = ["double", "single"]
+rooms.price = [900, 400]
+"double room under 500" → cross-matches, WRONG
+```
 
-New documents sit in a buffer; a refresh creates a new segment that makes them searchable. Do not force `refresh=true` after every write: it creates many tiny segments and merge overhead. If needed, use `refresh=wait_for` for that one request, or read the just-written data from the DB. For large bulk loads, set `refresh_interval: -1` and re-enable afterwards.
+`nested` stores each element as a **separate hidden document**, so it's correct, but it costs:
 
-## Tips & follow-ups
+- More documents, slower `nested` queries.
+- Changing one element means **reindexing the whole parent**.
+- A limit of `index.mapping.nested_objects.limit` (10,000 by default).
 
-- `GET` by `_id` is real-time and does not wait for a refresh; only search is affected.
-- `should` in a `bool` that also has `filter`/`must` is optional by default and only adds score.
-- Senior point: splitting user search parameters into `must` (text) and `filter` (facets) is the easiest performance win.
-- **Common misconception:** `refresh` equals `flush` — refresh makes data searchable, flush makes it durable on disk (the translog provides durability before that).
+If elements change often, consider **a separate index**.
+
+## 3. Why isn't a just-written document found?
+
+New documents sit in a buffer; **a refresh creates a new segment** that makes them searchable.
+
+- **Don't force `refresh=true`** after every write: it creates many small segments and costly merges.
+- If needed, use `refresh=wait_for` for that one request, or read just-written data from the DB.
+- Large bulk loads: `refresh_interval: -1`, then turn it back on.
+
+## Summary
+
+- `must` is scored; `filter` isn't scored and is cached.
+- Yes/no conditions go in `filter`.
+- `nested` for conditions on the same array element; more expensive.
+- Search is near real-time; refresh defaults to 1 second.
+
+## Follow-up questions
+
+- **Does a `GET` by `_id` wait for refresh?** No, it's real-time; only search is affected.
+- **Easiest performance win for user search?** Split parameters into `must` (text) and `filter` (facets).
+- **Trap:** "`refresh` is `flush`." Refresh makes data searchable; flush makes it durable on disk (the translog covers durability until then).

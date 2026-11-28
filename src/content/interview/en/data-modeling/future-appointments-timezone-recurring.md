@@ -10,11 +10,9 @@ related: [timestamp-vs-datetime-timestamptz, java-time-api-serialization-jackson
 
 ## Short answer
 
-The source of truth for a future appointment is the wall-clock time the user chose plus an IANA zone id (`Asia/Ho_Chi_Minh`), not an instant, because timezone rules (DST, zone changes) may change before the date arrives. The instant is only a derived column for indexing, reminders and range queries, recomputed when tzdata changes. Recurring events store local time + zone + an RRULE, then occurrences within a window are generated as rows with `start_at timestamptz`.
+The source of truth for a future appointment is **the wall-clock time the user chose + an IANA zone id** (`Asia/Ho_Chi_Minh`), **not an instant**, because time-zone rules (DST, zone changes) can change before the date. The instant is just a **derived column** for indexing, reminders and range queries, **recomputed when tzdata changes**. Recurring events store local time + zone + an **RRULE**, then generate occurrences within a window.
 
-## Deep dive
-
-### Schema
+## 1. What does the schema look like?
 
 ```sql
 CREATE TABLE appointment (
@@ -28,25 +26,38 @@ CREATE INDEX ON appointment(start_at);
 ```
 
 ```java
-ZonedDateTime zdt = ZonedDateTime.ofLocal(localStart, ZoneId.of(zoneId), null);
-Instant startAt = zdt.toInstant();
+Instant startAt = ZonedDateTime.ofLocal(localStart, ZoneId.of(zoneId), null).toInstant();
 ```
 
-### Why not store a fixed offset
+## 2. Why not store a fixed offset?
 
-A weekly 9:00 meeting in Berlin is `+01:00` in winter and `+02:00` in summer. Storing the first occurrence's offset or instant and adding 7 days drifts by an hour after the DST switch.
+A weekly 9:00 meeting in Berlin is **`+01:00` in winter** and **`+02:00` in summer**. Storing the offset or the first occurrence's instant and adding 7 days drifts **one hour** after the DST change.
 
-### Hard cases
+## 3. What are the hard cases?
 
-- **Gap** (a time that does not exist at the DST jump, 02:30): have an explicit policy, e.g. shift past the gap (the default of `ZonedDateTime.ofLocal`).
-- **Overlap** (a time that occurs twice): pick the earlier offset and tell the user.
-- Validate the zone id on input (`ZoneId.of` throws); reject abbreviations like `EST`.
-- After each tzdata update (JVM and DB), a job recomputes `start_at` for future appointments.
-- Generate recurring occurrences within a window (e.g. the next 90 days) with a rolling job; exceptions (one cancelled occurrence) are stored as separate rows.
+| Case | Handling |
+|---|---|
+| **Gap**: a time that doesn't exist at the DST jump (02:30) | A clear policy, e.g. shift past the gap (the default of `ZonedDateTime.ofLocal`) |
+| **Overlap**: a time that occurs twice | Pick the earlier offset, tell the user |
+| Abbreviations like `EST` | Reject them; validate with `ZoneId.of` |
+| tzdata updates (JVM, DB) | A job recomputes `start_at` for future appointments |
 
-## Tips & follow-ups
+## 4. How do you store recurring events?
 
-- The API returns both local time + zone (to show what the user booked) and the instant (for client countdowns).
-- Distinguish: things that happened → instant; future wall-clock times → local + zone; calendar dates → `LocalDate`.
-- Senior point: point out that tzdata is changing data, with a process for updating the JDK/DB.
-- **Common misconception:** "just store UTC" — correct for the past, wrong for future local-time schedules.
+- Store the **rule** (local + zone + RRULE).
+- **Generate occurrences within a window** (e.g. the next 90 days) as rows with `start_at`, via a rolling job.
+- **Exceptions** (one cancelled occurrence) are stored as separate rows.
+
+## Summary
+
+- Future appointments: local + zone is the source of truth.
+- The instant is derived and recomputed when tzdata changes.
+- Never store a fixed offset for recurring events.
+- Have a policy for gaps and overlaps.
+- Recurrence: RRULE + occurrences generated in a window.
+
+## Follow-up questions
+
+- **What does the API return?** Both local time + zone (shows what the user meant) and the instant (for client countdowns).
+- **Which type for what?** Already happened → instant; future wall-clock time → local + zone; calendar date → `LocalDate`.
+- **Trap:** "Just store UTC." Right for the past, wrong for future local-time appointments.

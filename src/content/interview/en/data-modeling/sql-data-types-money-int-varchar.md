@@ -10,34 +10,55 @@ related: [json-column-vs-relational-columns, timestamp-vs-datetime-timestamptz]
 
 ## Short answer
 
-Store money as `DECIMAL(p, s)` in the database and `BigDecimal` in Java (or an integer in the smallest unit), never `FLOAT`/`DOUBLE`. `INT(1)` and `INT(11)` are identical 4-byte integers; the number is only a display width. In PostgreSQL `varchar(n)` and `text` are stored the same way and `n` is just a length check; in MySQL `TEXT` has real limitations.
+**Money** uses `DECIMAL(p, s)` in the DB and `BigDecimal` in Java (or **an integer in the smallest unit**), **never `FLOAT`/`DOUBLE`**. **`INT(1)` and `INT(11)` are identical**, both 4 bytes; the number is only a display width. In PostgreSQL **`varchar(n)` and `text` are stored the same way**; in MySQL `TEXT` has real limitations.
 
-## Deep dive
+## 1. Why not floating point for money?
 
-### Money and floating point
-
-`FLOAT`/`DOUBLE` follow IEEE 754 and store the nearest binary value, so 0.1 is not exact: adding `0.10` ten times as a `double` gives `0.9999999999999999`. The error is tiny, but over millions of transactions reconciliation drifts. Use `DECIMAL(19, 4)` (or whatever the business requires), and in Java create `BigDecimal` from a string or `BigDecimal.valueOf`, never `new BigDecimal(0.1)`. A common alternative in payment systems is a `BIGINT` in minor units (cents) plus a currency code column.
+`FLOAT`/`DOUBLE` (IEEE 754) store **the nearest binary value**, so 0.1 isn't exact:
 
 ```java
-new BigDecimal(0.1);          // 0.1000000000000000055511151231257827...
-BigDecimal.valueOf(0.1);      // 0.1
+double s = 0; for (int i = 0; i < 10; i++) s += 0.10;   // 0.9999999999999999
+new BigDecimal(0.1);       // 0.1000000000000000055511151231257827...
+BigDecimal.valueOf(0.1);   // 0.1
 new BigDecimal("19.99").setScale(2, RoundingMode.HALF_EVEN);
 ```
 
-### Integers
+The error is tiny, but summed over millions of transactions **reconciliation fails**.
 
-The type defines the range: `TINYINT` 1 byte, `INT` 4 bytes (±2.1 billion), `BIGINT` 8 bytes. MySQL 8 deprecated display width, so `INT(11)` shows up as plain `INT`. Primary keys of tables that can grow should be `BIGINT` from day one, because changing the type of a key column on a table with hundreds of millions of rows is very expensive.
+- DB: `DECIMAL(19, 4)` or whatever the business requires.
+- Payment systems: `BIGINT` in the smallest unit (cents, dong) with a **currency code** column.
 
-### Strings
+## 2. What does the number in `INT(11)` mean?
 
-| | PostgreSQL | MySQL (InnoDB) |
+**Only a display width**; it doesn't change the range. MySQL 8 deprecated it; `INT(11)` shows up as `INT`.
+
+| Type | Size | Range |
 |---|---|---|
-| `varchar(n)` | = `text` + length CHECK | stored inline, fully indexable (up to the 3072-byte limit) |
-| `text` | compressed and moved to TOAST automatically | may live off-page, prefix-only indexes, sorting uses on-disk temp tables |
+| `TINYINT` | 1 byte | -128..127 |
+| `INT` | 4 bytes | ±2.1 billion |
+| `BIGINT` | 8 bytes | ±9.2 × 10¹⁸ |
 
-## Tips & follow-ups
+Primary keys can grow: use **`BIGINT` from day one**; changing a key column's type on a table of hundreds of millions of rows is very expensive.
 
-- Follow-up: "Which rounding rule for money?" — mention `RoundingMode.HALF_EVEN` (banker's rounding) and rounding at the final step, not at every step.
-- Senior point: a column type is a long-term contract; changing it later needs an online migration, so pick a sufficiently wide type up front.
-- In PostgreSQL a length limit is a business rule; `text` + `CHECK` lets you change the limit without rewriting the table.
-- **Common misconception:** `INT(11)` holds 11-digit numbers, or `varchar(255)` is "faster" than `text` in PostgreSQL.
+## 3. How do `varchar` and `text` differ?
+
+| Aspect | PostgreSQL | MySQL (InnoDB) |
+|---|---|---|
+| `varchar(n)` | = `text` + a length constraint | Stored inline, fully indexable (up to the 3072-byte limit) |
+| `text` | Compressed and moved to TOAST automatically | May live off-page, prefix-only indexes, sorts use on-disk temp tables |
+
+In PostgreSQL you can use `text` + `CHECK` to **change the length limit without rewriting the table**.
+
+## Summary
+
+- Money: `DECIMAL` + `BigDecimal`, or `BIGINT` in the smallest unit.
+- Build `BigDecimal` from a string or `valueOf`, not from a `double`.
+- `INT(n)`: n is only the display width.
+- PKs: `BIGINT` from the start.
+- PostgreSQL: `varchar(n)` is no faster than `text`.
+
+## Follow-up questions
+
+- **Which rounding rule for money?** `RoundingMode.HALF_EVEN` (banker's rounding), applied at the last step, not at every step.
+- **What long-term thinking goes into column types?** A column type is a long-lived contract; changing it later needs an online migration, so pick just wide enough from the start.
+- **Trap:** "`INT(11)` holds 11-digit numbers" or "`varchar(255)` is faster than `text` in PostgreSQL." Both are wrong.

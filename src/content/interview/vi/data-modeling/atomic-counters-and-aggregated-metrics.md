@@ -10,11 +10,9 @@ related: [sql-view-vs-materialized-view, btree-lsm-columnar-storage-engines]
 
 ## Trả lời ngắn
 
-Không read-modify-write trong Java: hai request đọc cùng giá trị, cùng cộng một, cùng ghi, nên mất một lượt (lost update). Dùng cập nhật nguyên tử `UPDATE ... SET cnt = cnt + 1`, hoặc `@Version` để một bên thất bại và thử lại. Dashboard không nên `COUNT(*)` trên bảng sự kiện mỗi lần mở; tổng hợp trước theo phút/giờ. Đếm người dùng khác nhau trên hàng tỷ sự kiện thì dùng HyperLogLog.
+**Đừng đọc-sửa-ghi trong Java**: hai request đọc cùng giá trị, cùng cộng một, cùng ghi, mất một lượt (**lost update**). Dùng cập nhật **nguyên tử** `SET cnt = cnt + 1`, hoặc `@Version`. Dashboard không nên `COUNT(*)` bảng sự kiện mỗi lần mở: **tổng hợp trước** theo phút/giờ. Đếm người dùng khác nhau trên hàng tỷ sự kiện: **HyperLogLog**.
 
-## Giải thích sâu
-
-### Lost update
+## 1. Lost update xảy ra thế nào?
 
 ```java
 // SAI: hai thread cùng đọc 10, cùng ghi 11
@@ -27,19 +25,46 @@ p.setViews(p.getViews() + 1);
 int incrementViews(long id);
 ```
 
-Bộ đếm rất nóng (một bài viral) thì một dòng thành điểm tranh khoá. Giải pháp: chia thành N dòng con `(post_id, slot)` và cộng ngẫu nhiên vào một slot, đọc thì `SUM`; hoặc đếm trong Redis (`INCR`) rồi flush định kỳ xuống DB.
+## 2. Bộ đếm quá nóng thì sao?
 
-### Tổng hợp trước
+Một bài viral làm **một dòng thành điểm tranh khoá**.
 
-`COUNT(*)` tăng tuyến tính theo số sự kiện (2 triệu click ~200 ms) mà dashboard mở liên tục. Bảng `click_minute(link_id, minute, cnt)` cập nhật bằng upsert theo batch: dashboard một ngày chỉ cộng 1.440 dòng. Đổi lại dữ liệu trễ tới một phút và cần xử lý sự kiện đến muộn.
+- **Chia slot**: N dòng `(post_id, slot)`, cộng ngẫu nhiên vào một slot, đọc thì `SUM`.
+- **Đếm trong Redis** (`INCR`) rồi flush định kỳ xuống DB.
 
-### Đếm khác nhau (distinct)
+## 3. Vì sao dashboard cần tổng hợp trước?
 
-Số user khác nhau không cộng dồn được giữa các ngày (cùng một user xuất hiện nhiều ngày) và đếm chính xác tốn bộ nhớ theo số user. HyperLogLog: mỗi ngày một sketch vài KB, gộp 30 sketch ra ước lượng 30 ngày với sai số ~1% (Redis `PFADD`/`PFMERGE`, extension `postgresql-hll`, ClickHouse `uniq`). Cần chính xác tuyệt đối (tính tiền) thì chạy batch.
+`COUNT(*)` tăng tuyến tính theo số sự kiện (2 triệu click khoảng 200 ms), mà dashboard mở liên tục.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+```sql
+-- click_minute(link_id, minute, cnt), upsert theo batch
+INSERT INTO click_minute VALUES (?, ?, ?)
+ON CONFLICT (link_id, minute) DO UPDATE SET cnt = click_minute.cnt + EXCLUDED.cnt;
+-- dashboard một ngày chỉ cộng 1.440 dòng
+```
 
-- Hỏi tiếp: "Optimistic hay atomic update?" — atomic cho bộ đếm đơn thuần; `@Version` khi cập nhật nhiều trường theo logic.
-- Ý Senior: tách luồng ghi sự kiện (append-only, có thể qua Kafka) khỏi luồng đọc thống kê.
-- Nêu rõ độ tươi chấp nhận được (1 phút?) trước khi chọn thiết kế.
-- **Hiểu lầm thường gặp:** `synchronized` trong Java giải quyết lost update — không, khi có nhiều instance ứng dụng.
+Đổi lại: dữ liệu **trễ tới một phút** và phải xử lý sự kiện đến muộn.
+
+## 4. Đếm số user khác nhau thế nào?
+
+Số user khác nhau **không cộng dồn được** giữa các ngày (cùng một user nhiều ngày), và đếm chính xác tốn bộ nhớ theo số user.
+
+| Cách | Bộ nhớ | Sai số |
+|---|---|---|
+| Đếm chính xác | Theo số user | 0 |
+| HyperLogLog (Redis `PFADD`/`PFMERGE`, `postgresql-hll`, ClickHouse `uniq`) | Vài KB mỗi sketch | ~1% |
+
+Gộp 30 sketch ngày ra ước lượng 30 ngày. Cần chính xác tuyệt đối (tính tiền) thì chạy batch.
+
+## Tóm tắt
+
+- Bộ đếm: `SET cnt = cnt + 1` trong DB, không đọc-sửa-ghi.
+- Dòng nóng: chia slot hoặc Redis rồi flush.
+- Dashboard: bảng tổng hợp theo phút/giờ.
+- Distinct trên dữ liệu lớn: HyperLogLog.
+
+## Câu hỏi nối tiếp
+
+- **Atomic update hay optimistic lock?** Atomic cho bộ đếm đơn thuần; `@Version` khi sửa nhiều trường theo logic.
+- **Nên chốt gì trước khi chọn thiết kế?** Độ tươi chấp nhận được (1 phút?); tách luồng ghi sự kiện (append-only, có thể qua Kafka) khỏi luồng đọc thống kê.
+- **Bẫy:** "`synchronized` trong Java giải quyết lost update." Không, khi có nhiều instance ứng dụng.

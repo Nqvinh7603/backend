@@ -10,31 +10,45 @@ related: [acid-vs-base-cap-database, btree-lsm-columnar-storage-engines, partiti
 
 ## Short answer
 
-Default to an RDBMS for business data that needs transactions and flexible queries, and scale with indexes, replicas and partitioning first. Choose NoSQL when the main queries are known up front and key-based, you need throughput or capacity beyond one node, and you do not need transactions across records. Choose NewSQL (CockroachDB, TiDB, YugabyteDB, Spanner) when data and write load exceed one node but you still need transactions and SQL — accepting higher write latency.
+**Default to an RDBMS** for business data that needs transactions and flexible queries; scale with indexes, replicas and partitions first. **NoSQL** when the main queries are **known up front and go by key**, you need throughput or storage beyond one node, and you don't need multi-record transactions. **NewSQL** (CockroachDB, TiDB, YugabyteDB, Spanner) when you outgrow one node but **still need transactions and SQL**, accepting slower writes.
 
-## Deep dive
+## 1. How do you choose, by example?
 
-### Examples
+| Data | Traits | Choice |
+|---|---|---|
+| Chat messages | Always read by `channel_id`, very write-heavy, no joins | Cassandra/ScyllaDB |
+| Orders + payments | Transactions, flexible reporting | PostgreSQL |
+| Catalog with per-type attributes | Read the whole document | MongoDB or PostgreSQL `jsonb` |
 
-- Chat messages: always read by `channel_id`, very write-heavy, no joins → Cassandra/ScyllaDB.
-- Orders + payments: transactions, flexible reporting → PostgreSQL.
-- A catalog with per-type attributes, read as whole documents → MongoDB or PostgreSQL `jsonb`.
+## 2. MongoDB: embed or reference?
 
-### MongoDB: embed or reference
+- **Embed** when the child belongs to the parent, is always read with it and is **bounded** (addresses in a user, line items in an order): one read, atomic updates within one document.
+- **Reference** when the child **grows without bound**, is shared, or is read/updated separately (comments on a post): avoid hitting the **16 MB** document limit.
 
-Embed when the child belongs to the parent, is always read with it and is bounded (addresses in a user, line items in an order): one read, atomic updates within one document. Reference when the child grows without bound, is shared, or is read/updated separately (comments on a post) — avoiding documents that approach the 16 MB limit. Design for queries, not normalization.
+Design **by query**, not by normalization.
 
-### "3,000 write TPS with strong consistency"
+## 3. "3,000 write TPS with strong consistency": what do you pick?
 
-Ask about contention first. Spread across millions of users: a well-tuned single RDBMS node may cope; beyond that, shard by user (Vitess/Citus) or use NewSQL if you need cross-shard transactions. Concentrated on a few hot rows: more nodes do not help; reduce contention by design (split hot rows, Redis + Lua as a gate, queuing).
+**Ask about contention first.**
 
-### The cost of NewSQL
+- **Spread across millions of users**: a good single RDBMS node may handle it; beyond that, shard by user (Vitess/Citus), or NewSQL if you need cross-shard transactions.
+- **Concentrated on a few hot rows**: more nodes won't help. Reduce contention by design: split hot rows, gate with Redis + Lua, queue.
 
-Each commit needs a majority of replicas (Raft/Paxos): a few ms within a region, tens of ms across regions; contended transactions still retry; feature gaps versus PostgreSQL/MySQL; multi-node operations; OLAP needs a separate component.
+## 4. What does NewSQL cost?
 
-## Tips & follow-ups
+- Each commit needs **a majority of replicas to agree** (Raft/Paxos): a few ms more within a region, tens of ms across regions.
+- Contended transactions **still retry**.
+- Missing some PostgreSQL/MySQL features; many nodes to operate; OLAP needs a separate component.
 
-- Senior point: state the access pattern, volume (QPS, GB/year), consistency requirements and team skills before choosing.
-- Polyglot persistence has costs: syncing (CDC), operations, on-call.
-- "Schema-less" still has a schema — it just lives in the reading code.
-- **Common misconception:** NoSQL is always faster than SQL — it is fast for queries designed in advance, and slow or impossible for unplanned ones.
+## Summary
+
+- RDBMS by default; climb the scaling steps before switching.
+- NoSQL for known key-based queries without multi-record transactions.
+- NewSQL for SQL + transactions beyond one node, paid for in latency.
+- Ask about contention before choosing by TPS.
+
+## Follow-up questions
+
+- **What do you state before choosing?** Access patterns, volume (QPS, GB/year), consistency needs, team skills.
+- **What does using several databases cost?** Polyglot persistence costs sync (CDC), operations and on-call. "Schemaless" still has a schema; it just lives in the reading code.
+- **Trap:** "NoSQL is always faster than SQL." It's fast for the queries it was designed for, slow or incapable for unplanned ones.

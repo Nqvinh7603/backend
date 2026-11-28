@@ -10,39 +10,59 @@ related: [json-column-vs-relational-columns, sql-view-vs-materialized-view]
 
 ## Short answer
 
-Even online DDL needs an exclusive metadata lock (MySQL) or `ACCESS EXCLUSIVE` (PostgreSQL) briefly, and must wait for every long transaction touching the table. While the ALTER waits for the lock, every new query queues behind it, so the whole table freezes. Prevent it with a short `lock_timeout`/`lock_wait_timeout` plus retries, checking for long transactions before running, and splitting big changes with expand/contract.
+Even "online" DDL needs **an exclusive lock for a moment**: an exclusive metadata lock in MySQL, `ACCESS EXCLUSIVE` in PostgreSQL. It must **wait for every long transaction** touching the table, and while it waits, **every new query queues behind it**: the whole table stalls. Prevent it with **a short `lock_timeout` plus retries**, a check for long transactions first, and **expand/contract** for big changes.
 
-## Deep dive
+## 1. How does the pile-up happen?
 
-### The pile-up
-
-1. A reporting transaction has been reading `orders` for 10 minutes (holding a shared lock).
+1. A reporting transaction reads `orders` for 10 minutes (holding a shared lock).
 2. `ALTER TABLE orders ...` waits for an exclusive lock.
-3. Every new `SELECT`/`INSERT` queues behind the ALTER → the pool drains, API calls time out.
+3. Every new `SELECT`/`INSERT` **queues behind the ALTER**: the pool drains, the API times out.
+
+## 2. How do you run it safely?
 
 ```sql
 -- PostgreSQL
 SET lock_timeout = '3s';
-ALTER TABLE orders ADD COLUMN note text;           -- metadata only
+ALTER TABLE orders ADD COLUMN note text;                 -- metadata only
 CREATE INDEX CONCURRENTLY idx_orders_user ON orders(user_id);
+
 -- MySQL
 SET SESSION lock_wait_timeout = 3;
 ALTER TABLE orders ADD COLUMN note TEXT, ALGORITHM=INSTANT;
 ```
 
-### Classifying operations
+Before running: `pg_stat_activity` / `information_schema.innodb_trx` for long transactions; `SHOW PROCESSLIST` for "Waiting for table metadata lock".
 
-- Practically instant: adding a nullable/constant-default column (`INSTANT` in MySQL 8, PG 11+), changing a default.
-- Table rewrite: changing a column type, adding `NOT NULL` without a default (older versions), `VACUUM FULL`. For big tables use gh-ost/pt-online-schema-change (MySQL) or expand/contract.
-- PostgreSQL: build indexes `CONCURRENTLY`; add constraints `NOT VALID`, then `VALIDATE CONSTRAINT` (a lighter lock).
+## 3. Which operations are light and which heavy?
 
-### Expand/contract (renaming/retyping a column)
+| Kind | Examples | How |
+|---|---|---|
+| Near-instant | Add a nullable column or one with a constant default (`INSTANT` in MySQL 8, PG 11+), change a default | Run directly, with `lock_timeout` |
+| Table rewrite | Change a column type, add a column with a non-constant default (e.g. `random()`), `VACUUM FULL` | gh-ost/pt-online-schema-change, or expand/contract |
+| Indexes, constraints (PG) | `CREATE INDEX`, `ADD CONSTRAINT` | `CONCURRENTLY`; `NOT VALID` then `VALIDATE CONSTRAINT` |
 
-Add the new column → code writes both → batched backfill (watching replica lag) → code reads the new column → stop writing the old one → drop it. Each step is backward compatible, so rolling deploys and rollbacks stay safe.
+## 4. What is expand/contract?
 
-## Tips & follow-ups
+Rename or retype a column in several steps, **each backward compatible**:
 
-- Before running: check `pg_stat_activity`/`information_schema.innodb_trx` for long transactions, and `SHOW PROCESSLIST` for "Waiting for table metadata lock".
-- Migration tools (Flyway/Liquibase) running at startup on many instances: rely on the tool's lock, and separate the migration step from the app deploy.
-- Senior point: large DDL causes replica lag; backfills must be batched and pause when lag crosses a threshold.
-- **Common misconception:** `ALGORITHM=INPLACE`/online means no locks at all.
+1. Add the new column.
+2. Code writes both columns.
+3. Backfill in batches (watching replica lag).
+4. Code reads the new column.
+5. Stop writing the old column, then drop it.
+
+Rolling deploys and rollbacks are safe at every step.
+
+## Summary
+
+- Online DDL still takes a short lock; waiting for it stalls the table.
+- Short `lock_timeout` + retry.
+- Look for long transactions before running.
+- Table rewrites: gh-ost or expand/contract.
+- Backfill in batches, pause when lag is high.
+
+## Follow-up questions
+
+- **Flyway/Liquibase when many instances start at once?** Rely on the tool's lock, and separate the migrate step from the app deploy.
+- **How does big DDL affect replicas?** It causes lag; backfills must be batched and pause when lag crosses a threshold.
+- **Trap:** "`ALGORITHM=INPLACE` / online means no locks at all." There are still short locks at the start and end.

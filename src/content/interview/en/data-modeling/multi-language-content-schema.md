@@ -10,11 +10,9 @@ related: [json-column-vs-relational-columns, data-modeling-process-new-feature]
 
 ## Short answer
 
-Two common options: a JSON column holding translations in the same table (`name = {"vi": "...", "en": "..."}`), or a separate translation table `(entity_id, locale, fields..)`. JSON is simple, needs no JOIN, and adding a language needs no schema change; a translation table gives full constraints, indexes and per-language search. Either way you need a fallback language when a translation is missing.
+Two common approaches: **a JSON column** holding translations inside the table (`name = {"vi": "...", "en": "..."}`), or **a separate translation table** `(entity_id, locale, field...)`. JSON is simple, needs no JOIN, and adding a language doesn't change the schema. A translation table gives proper **constraints, indexes and per-language search**. Either way you need a **fallback language** for missing translations.
 
-## Deep dive
-
-### Translation table
+## 1. What does a translation table look like?
 
 ```sql
 CREATE TABLE product_translation (
@@ -25,27 +23,47 @@ CREATE TABLE product_translation (
   PRIMARY KEY (product_id, locale)
 );
 
-SELECT p.id, COALESCE(t.name, d.name) AS name
+SELECT p.id, COALESCE(t.name, d.name) AS name      -- no 'en', fall back to 'vi'
 FROM product p
 LEFT JOIN product_translation t ON t.product_id = p.id AND t.locale = 'en'
 JOIN      product_translation d ON d.product_id = p.id AND d.locale = 'vi';
 ```
 
-Pros: `NOT NULL`, length checks and FKs per translation; indexes/full-text per locale; you can see which products lack a translation. Cons: an extra JOIN (two with fallback).
+## 2. What does the JSON column look like?
 
-### JSON column
+```sql
+SELECT COALESCE(name->>'en', name->>'vi') FROM product;
+ALTER TABLE product ADD CHECK (name ? 'vi');   -- a 'vi' version is required
+```
 
-`name jsonb` with `name->>'en'` or `COALESCE(name->>'en', name->>'vi')`. Good when few fields need translating, the record is read as a whole and you do not search per language. It is hard to enforce "a `vi` version must exist" (needs `CHECK (name ? 'vi')`) and hard to do per-locale full-text search.
+## 3. Which one do you pick?
 
-### Practical notes
+| Aspect | JSON column | Translation table |
+|---|---|---|
+| JOIN | No | Yes (twice with fallback) |
+| Adding a language | No schema change | No schema change |
+| Per-translation constraints | Hard | `NOT NULL`, length, FK |
+| Index/full-text per locale | Hard | Easy |
+| Finding missing translations | Hard | One query |
 
-- Only translate display fields; codes, prices and statuses stay in the base table.
-- Rarely changing catalogs (countries, currencies) can keep translations in the application's i18n files instead of the DB.
-- Multi-language search is usually pushed to Elasticsearch with one field/analyzer per language.
+**Decide by queries**: filtering/searching by language means a translation table; display only means JSON.
 
-## Tips & follow-ups
+## 4. What else to keep in mind?
 
-- Follow-up: "Where does the `en-US` → `en` → default fallback chain live?" — in the application or in `COALESCE`, ideally one shared function.
-- Senior point: choose by query — filter/search per language means a translation table; display only means JSON.
-- Cache by `(entity, locale)`, since translated content rarely changes.
-- **Common misconception:** adding `name_vi`, `name_en`… columns — every new language becomes a migration and the table grows with the language count.
+- **Translate only display fields**; codes, prices, statuses stay in the base table.
+- **Rarely changing catalogs** (countries, currencies): keep translations in the app's i18n files.
+- **Multilingual search**: Elasticsearch with one field/analyzer per language.
+- **Cache by `(entity, locale)`**, since translated content rarely changes.
+
+## Summary
+
+- JSON: compact, no JOIN, hard to constrain and search per locale.
+- Translation table: PK `(entity_id, locale)`, full constraints and indexes.
+- Always have a fallback for missing translations.
+- Translate only display fields.
+
+## Follow-up questions
+
+- **Where does the `en-US` → `en` → default fallback live?** In the app or via `COALESCE`; keep one shared function.
+- **Do small catalogs need a translation table?** Usually not; i18n files are enough.
+- **Trap:** Adding `name_vi`, `name_en`... columns: every new language is a migration and the table grows with the language count.

@@ -10,17 +10,15 @@ related: [elasticsearch-reindex-analyzer-shard-count, elasticsearch-bool-filter-
 
 ## Short answer
 
-Do not dual-write from the application. Use an outbox in the same transaction or CDC (Debezium reading WAL/binlog into Kafka), index into ES idempotently with `_id` = primary key and `version_type=external` using the row version, plus a periodic reconciliation job and a full reindex path from the DB. ES is only a search copy; decisions that must be exact (in stock, room available) are still checked in the DB.
+**No dual writes** from the application. Use an **outbox** in the same transaction or **CDC** (Debezium reading WAL/binlog into Kafka), write to ES **idempotently** with `_id` = primary key and `version_type=external` using the row version, plus a **reconciliation job** and a **full reindex** path from the DB. ES is only **a copy for searching**; decisions that must be exact are still checked in the DB.
 
-## Deep dive
+## 1. Why do dual writes break?
 
-### Why dual writes break
+- **The DB commits, ES fails** (timeout, network): permanently out of sync, unnoticed.
+- **ES succeeds, the DB rolls back**: search finds a record that doesn't exist.
+- **Two concurrent requests** reach ES out of order: an old version overwrites a new one.
 
-- DB commits, ES fails (timeout, network) → permanently out of sync, unnoticed.
-- ES succeeds, DB rolls back → search finds a record that does not exist.
-- Two concurrent requests may reach ES out of order → the old version overwrites the new one.
-
-### The right architecture
+## 2. What does the right architecture look like?
 
 ```text
 App ── tx ──▶ DB (business tables + outbox)
@@ -28,22 +26,30 @@ App ── tx ──▶ DB (business tables + outbox)
            Debezium ──▶ Kafka (key = entity id) ──▶ Indexer ──▶ ES
 ```
 
-- Kafka key = entity id so events for the same record stay ordered within one partition.
-- The indexer re-reads the full record from the DB or uses the event payload, and writes `PUT /products/_doc/{id}?version={row_version}&version_type=external`: late stale events are rejected (409), and retries are safe.
-- Deletes: CDC emits a tombstone → the indexer deletes the document.
-- Use the Bulk API in batches to cut overhead.
+- **Kafka key = entity id**: events for one record stay ordered in one partition.
+- **Versioned writes**: `PUT /products/_doc/{id}?version={row_version}&version_type=external`. A late old event is rejected (409); retries are safe.
+- **Deletes**: CDC emits a tombstone, the indexer deletes the document.
+- **Bulk API** in batches to cut overhead.
 
-### Reconciliation
+## 3. What does reconciliation do?
 
-A job compares counts/checksums by id range or `updated_at` and fixes drift; a full reindex path recovers from incidents or mapping changes.
+- Compare **counts/checksums** per id range or `updated_at`, fix drift.
+- **Full reindex** to recover after incidents or mapping changes.
 
-### Rapidly changing data
+## 4. Should constantly changing data go into ES?
 
-Per-day room availability changes with every booking; putting it in ES means constant reindexing and still seconds of lag. Index coarse information to narrow candidates, and do the final check in the DB.
+A room's per-day availability changes with every booking: putting it in ES means **constant reindexing that still lags by seconds**. Index coarse data to **narrow candidates**, and do the final check in the DB.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "How much sync lag is acceptable?" — state an SLO (e.g. p99 < 5 s) and track consumer lag.
-- Documents denormalized from several tables (product + price + stock): changes in child tables must trigger reindexing of the parent document.
-- Senior point: Logstash/JDBC polling by `updated_at` is simple but misses deletes and updates sharing a timestamp.
-- **Common misconception:** wrapping both the DB write and the ES write in `@Transactional` makes them atomic — ES does not take part in the DB transaction.
+- No dual writes; use an outbox or CDC.
+- Kafka key = id to keep order.
+- ES writes with external versions, idempotent.
+- Periodic reconciliation + the ability to fully reindex.
+- ES filters; the DB decides.
+
+## Follow-up questions
+
+- **What sync delay is acceptable?** State an SLO (e.g. p99 < 5 s) and track consumer lag.
+- **Documents combining several tables (product + price + stock)?** A change in a child table must trigger a reindex of the parent document. JDBC polling on `updated_at` is simple but misses deletes and same-timestamp updates.
+- **Trap:** "`@Transactional` around the DB write and the ES write makes them atomic." ES doesn't take part in the DB transaction.

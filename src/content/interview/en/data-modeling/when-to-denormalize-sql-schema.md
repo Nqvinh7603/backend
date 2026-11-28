@@ -10,28 +10,54 @@ related: [database-normalization-1nf-2nf-3nf, join-fan-out-aggregation-wrong-sum
 
 ## Short answer
 
-Only when I have measured a hot read path that is slow because of joins or aggregation, and cheaper fixes (indexes, rewriting the query, caching) are not enough. Then I add deliberate redundancy (counter columns, totals, summary tables) and pick an explicit sync mechanism: same transaction, trigger, async event, or a periodic reconciliation job.
+**Only once you've measured** a hot read path that's slow because of joins or aggregation, and cheaper options (indexes, rewriting the query, a cache, a materialized view) aren't enough. Then add **deliberate redundant data** (counter columns, totals, summary tables) and **pick one sync mechanism explicitly**: same transaction, trigger, async event, or a reconciliation job.
 
-## Deep dive
+## 1. What looks like denormalization but isn't?
 
-**Not denormalization:** `order_item.unit_price` looks like a copy of `product.price`, but it is a *different fact* — the price at purchase time. A historical snapshot is perfectly normalized.
+`order_item.unit_price` looks like a copy of `product.price`, but it's **a different fact**: the price at the time of purchase. **A historical snapshot is correct normalization.**
 
-**Real example — progress % on a "my courses" page:** computing completed/total lessons with `COUNT` for 50 courses on every page view is fine at small scale. Once the progress table reaches hundreds of millions of rows, store `user_course.completed_lessons` and `course.total_lessons`, updated in the same transaction that marks a lesson done, via `UPDATE ... SET completed_lessons = completed_lessons + 1` (atomic, no read-modify-write in Java).
+## 2. A real example?
 
-| Sync mechanism | Pros | Cons |
+The % progress on a "My courses" page:
+
+- Small data: computing completed / total lessons with `COUNT` for 50 courses per page load is fine.
+- A progress table with hundreds of millions of rows: store `user_course.completed_lessons` and `course.total_lessons`.
+
+```sql
+-- in the same transaction as marking a lesson complete
+UPDATE user_course SET completed_lessons = completed_lessons + 1
+WHERE user_id = ? AND course_id = ?;   -- atomic, no read-modify-write in Java
+```
+
+## 3. Which sync mechanism?
+
+| Mechanism | Pro | Con |
 |---|---|---|
-| Same transaction | Always correct | Higher write latency, row hotspots |
+| Same transaction | Always right | Slower writes, hot rows |
 | Trigger | Can't be forgotten | Hidden logic, hard to debug |
 | Event/CDC | Doesn't block writes | Eventual consistency |
-| Reconciliation job | Fixes drift | Window of wrong data |
+| Reconciliation job | Fixes drift | A window of wrong data |
 
-**Dangerous redundant columns:** `user_course_lesson` storing both `course_id` and `lesson_id` can contradict itself (lesson belongs to another course). Prevent it with a composite FK `(lesson_id, course_id) REFERENCES lesson(id, course_id)` backed by `UNIQUE(id, course_id)` on `lesson`.
+## 4. Can redundant columns contradict each other?
 
-**OLTP vs OLAP:** OLTP stays normalized for fast, consistent writes; reporting uses a denormalized star schema (fact + dimension tables) in a warehouse or columnar store, loaded via ETL/CDC.
+Yes. `user_course_lesson` storing both `course_id` and `lesson_id` can record a lesson from **another course**. Block it with a composite FK:
 
-## Tips & follow-ups
+```sql
+ALTER TABLE lesson ADD UNIQUE (id, course_id);
+ALTER TABLE user_course_lesson
+  ADD FOREIGN KEY (lesson_id, course_id) REFERENCES lesson(id, course_id);
+```
 
-- Always say "measure first": EXPLAIN ANALYZE, p95 latency, read/write ratio.
-- Consider a materialized view before hand-syncing columns.
-- A reconciliation job that re-checks redundant values against the source is a senior signal.
-- **Common misconception:** "normalized means slow" — several joins on good indexes still take a few ms; the bottleneck is usually a missing index, not normalization.
+## Summary
+
+- Measure first: `EXPLAIN ANALYZE`, p95, read/write ratio.
+- Try indexes, query rewrites, caching, materialized views first.
+- Historical snapshots aren't denormalization.
+- Pick one sync mechanism and add reconciliation.
+- Use composite FKs so redundant columns can't contradict.
+
+## Follow-up questions
+
+- **How do OLTP and reporting differ?** OLTP is normalized for fast, consistent writes; reporting uses a denormalized star schema (fact + dimension tables) in a warehouse/columnar store, loaded by ETL/CDC.
+- **A senior signal?** A reconciliation job comparing redundant values against the source.
+- **Trap:** "Normalization is always slow." Several joins on good indexes take a few ms; the bottleneck is usually a missing index.

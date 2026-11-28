@@ -10,28 +10,54 @@ related: [database-normalization-1nf-2nf-3nf, join-fan-out-aggregation-wrong-sum
 
 ## Trả lời ngắn
 
-Chỉ khi đã đo được một đường đọc nóng bị chậm vì join hoặc tổng hợp, và các cách rẻ hơn (index, viết lại query, cache) không đủ. Khi đó tôi thêm dữ liệu dư thừa có chủ đích (cột đếm, cột tổng, bảng tóm tắt) và chọn rõ một cơ chế đồng bộ: cùng transaction, trigger, event bất đồng bộ hoặc job đối soát định kỳ.
+**Chỉ khi đã đo được** một đường đọc nóng bị chậm vì join hoặc tổng hợp, và các cách rẻ hơn (index, viết lại query, cache, materialized view) không đủ. Khi đó thêm **dữ liệu dư thừa có chủ đích** (cột đếm, cột tổng, bảng tóm tắt) và **chọn rõ một cơ chế đồng bộ**: cùng transaction, trigger, event bất đồng bộ, hoặc job đối soát.
 
-## Giải thích sâu
+## 1. Cái gì trông giống phi chuẩn hoá mà không phải?
 
-**Không phải phi chuẩn hoá:** `order_item.unit_price` trông giống bản sao `product.price`, nhưng nó là *sự thật khác* — giá tại thời điểm mua. Snapshot lịch sử là đúng chuẩn.
+`order_item.unit_price` trông như bản sao `product.price`, nhưng nó là **một sự thật khác**: giá tại thời điểm mua. **Snapshot lịch sử là đúng chuẩn.**
 
-**Ví dụ thật — % tiến độ trên trang "My courses":** tính trực tiếp `COUNT` bài hoàn thành / tổng bài cho 50 khoá mỗi lần mở trang thì ổn với dữ liệu nhỏ. Khi bảng tiến độ hàng trăm triệu dòng, lưu sẵn `user_course.completed_lessons` và `course.total_lessons`, cập nhật trong cùng transaction với việc đánh dấu hoàn thành bằng `UPDATE ... SET completed_lessons = completed_lessons + 1` (nguyên tử, không read-modify-write trong Java).
+## 2. Ví dụ thật?
 
-| Cơ chế đồng bộ | Ưu | Nhược |
+% tiến độ trên trang "My courses":
+
+- Dữ liệu nhỏ: tính `COUNT` bài xong / tổng bài cho 50 khoá mỗi lần mở trang vẫn ổn.
+- Bảng tiến độ hàng trăm triệu dòng: lưu sẵn `user_course.completed_lessons` và `course.total_lessons`.
+
+```sql
+-- cùng transaction với việc đánh dấu hoàn thành
+UPDATE user_course SET completed_lessons = completed_lessons + 1
+WHERE user_id = ? AND course_id = ?;   -- nguyên tử, không đọc-sửa-ghi trong Java
+```
+
+## 3. Đồng bộ bằng cơ chế nào?
+
+| Cơ chế | Ưu | Nhược |
 |---|---|---|
-| Cùng transaction | Luôn đúng | Tăng độ trễ ghi, hotspot dòng |
+| Cùng transaction | Luôn đúng | Ghi chậm hơn, dòng nóng |
 | Trigger | Không quên được | Ẩn logic, khó debug |
 | Event/CDC | Không chặn ghi | Eventual consistency |
-| Job đối soát | Sửa được drift | Có cửa sổ sai |
+| Job đối soát | Sửa được lệch | Có cửa sổ sai |
 
-**Cột dư thừa nguy hiểm:** `user_course_lesson` lưu cả `course_id` lẫn `lesson_id` có thể mâu thuẫn (lesson thuộc khoá khác). Chặn bằng composite FK `(lesson_id, course_id) REFERENCES lesson(id, course_id)` với `UNIQUE(id, course_id)` ở `lesson`.
+## 4. Cột dư thừa có thể mâu thuẫn không?
 
-**OLTP vs OLAP:** OLTP chuẩn hoá để ghi nhanh, nhất quán; báo cáo dùng star schema (bảng fact + dimension) phi chuẩn hoá trong warehouse/columnar store, nạp bằng ETL/CDC.
+Có. `user_course_lesson` lưu cả `course_id` lẫn `lesson_id` có thể ghi lesson của **khoá khác**. Chặn bằng composite FK:
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+```sql
+ALTER TABLE lesson ADD UNIQUE (id, course_id);
+ALTER TABLE user_course_lesson
+  ADD FOREIGN KEY (lesson_id, course_id) REFERENCES lesson(id, course_id);
+```
 
-- Luôn nói "đo trước": EXPLAIN ANALYZE, p95 latency, tần suất đọc/ghi.
-- Cân nhắc materialized view trước khi tự đồng bộ cột.
-- Có job đối soát so lại giá trị dư thừa với nguồn là dấu hiệu senior.
-- **Hiểu lầm thường gặp:** "chuẩn hoá luôn chậm" — nhiều join trên index tốt vẫn chỉ vài ms; nút thắt thường là thiếu index chứ không phải chuẩn hoá.
+## Tóm tắt
+
+- Đo trước: `EXPLAIN ANALYZE`, p95, tỉ lệ đọc/ghi.
+- Thử index, viết lại query, cache, materialized view trước.
+- Snapshot lịch sử không phải phi chuẩn hoá.
+- Chọn một cơ chế đồng bộ và có job đối soát.
+- Dùng composite FK để cột dư thừa không mâu thuẫn.
+
+## Câu hỏi nối tiếp
+
+- **OLTP và báo cáo khác gì?** OLTP chuẩn hoá để ghi nhanh, nhất quán; báo cáo dùng star schema (bảng fact + dimension) phi chuẩn hoá trong warehouse/columnar store, nạp bằng ETL/CDC.
+- **Dấu hiệu senior?** Có job đối soát so giá trị dư thừa với nguồn.
+- **Bẫy:** "Chuẩn hoá luôn chậm." Nhiều join trên index tốt vẫn chỉ vài ms; nút thắt thường là thiếu index.

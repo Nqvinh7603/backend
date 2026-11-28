@@ -10,32 +10,56 @@ related: [sql-vs-nosql-vs-newsql-choice, primary-replica-replication-lag, databa
 
 ## Trả lời ngắn
 
-ACID hứa mỗi transaction trọn vẹn, nhất quán, cô lập và bền. BASE (Basically Available, Soft state, Eventually consistent) chấp nhận các bản sao tạm lệch nhau để luôn phục vụ được và scale ngang. CAP nói: khi mạng bị chia (P), hệ phân tán phải chọn trả lời (A) hoặc chỉ trả lời bản mới nhất (C); P không phải tuỳ chọn. MySQL một node không phân tán nên không nằm trong tam giác; có replica bất đồng bộ thì đọc replica có thể cũ và failover có thể mất ghi — tức đã không còn C.
+**ACID** hứa mỗi transaction trọn vẹn, nhất quán, cô lập và bền. **BASE** (Basically Available, Soft state, Eventually consistent) chấp nhận các bản sao **tạm lệch nhau** để luôn phục vụ được và scale ngang. **CAP**: khi mạng bị chia (**P**), hệ phân tán phải chọn **trả lời (A)** hoặc **chỉ trả bản mới nhất (C)**; P không phải tuỳ chọn.
 
-## Giải thích sâu
+## 1. ACID và BASE khác nhau thế nào?
 
-### Eventual consistency trong thực tế
+| Tiêu chí | ACID | BASE |
+|---|---|---|
+| Ưu tiên | Đúng và nhất quán | Luôn phục vụ, scale ngang |
+| Bản sao | Đồng bộ hoặc một node | Có thể lệch tạm thời |
+| Ví dụ | PostgreSQL, MySQL | Cassandra, DynamoDB mặc định |
 
-Nếu ngừng ghi, mọi bản sao sẽ hội tụ — nhưng không hứa khi nào. Biểu hiện: vừa sửa profile, tải lại vẫn thấy bản cũ; số like nhảy lên xuống; hai người cùng mua được món hàng cuối. Ứng dụng phải tự lo: read-your-writes, thao tác idempotent, giải quyết xung đột (version, last-write-wins, CRDT) và job đối soát.
+## 2. MySQL một node có nằm trong CAP không?
 
-### C trong ACID khác C trong CAP
+**Không.** Một node không phân tán nên không có partition để chọn. Thêm **replica bất đồng bộ** thì đọc replica có thể cũ và failover có thể mất ghi: lúc đó đã **không còn C**.
 
-- ACID-C: dữ liệu thoả ràng buộc (FK, CHECK, quy tắc nghiệp vụ) sau mỗi transaction.
-- CAP-C: linearizability — mọi lần đọc thấy lần ghi mới nhất như thể chỉ có một bản sao.
+## 3. Eventual consistency trông ra sao trong sản phẩm?
 
-### PACELC
+Ngừng ghi thì mọi bản sao sẽ hội tụ, nhưng **không hứa khi nào**. Biểu hiện:
 
-CAP chỉ nói về lúc có partition. PACELC bổ sung: **E**lse (lúc bình thường) vẫn phải đổi **L**atency lấy **C**onsistency. Ví dụ: Cassandra với `QUORUM` đọc/ghi (R + W > N) đạt đọc mới nhất nhưng chậm hơn `ONE`; Spanner/CockroachDB chọn C, trả giá bằng độ trễ đồng thuận.
+- Vừa sửa profile, tải lại vẫn thấy bản cũ.
+- Số like nhảy lên xuống.
+- Hai người cùng mua được món hàng cuối.
+
+Ứng dụng phải tự lo: **read-your-writes**, thao tác **idempotent**, giải quyết xung đột (version, last-write-wins, CRDT), job đối soát.
+
+## 4. C trong ACID có giống C trong CAP?
+
+**Không.**
+
+- **ACID-C**: dữ liệu thoả ràng buộc (FK, CHECK, luật nghiệp vụ) sau mỗi transaction.
+- **CAP-C**: **linearizability**, mọi lần đọc thấy lần ghi mới nhất như thể chỉ có một bản sao.
+
+## 5. PACELC bổ sung gì?
+
+CAP chỉ nói lúc có partition. **PACELC**: lúc bình thường (**E**lse) vẫn phải đổi **L**atency lấy **C**onsistency.
 
 | Hệ | Khi partition | Lúc bình thường |
 |---|---|---|
-| PostgreSQL + sync replica | C (từ chối ghi nếu mất replica đồng bộ) | ưu tiên C |
-| Cassandra/DynamoDB mặc định | A | ưu tiên L |
-| CockroachDB/Spanner | C | ưu tiên C |
+| PostgreSQL + sync replica | C (từ chối ghi khi mất replica đồng bộ) | Ưu tiên C |
+| Cassandra/DynamoDB mặc định | A | Ưu tiên L |
+| CockroachDB/Spanner | C | Ưu tiên C, trả giá bằng độ trễ đồng thuận |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: "Hệ của bạn chọn CP hay AP?" — trả lời theo từng luồng: thanh toán CP, feed/like AP.
-- Ý Senior: consistency là phổ (linearizable, sequential, causal, read-your-writes, eventual), không phải công tắc.
-- Nêu quorum `R + W > N` khi bàn Dynamo-style.
-- **Hiểu lầm thường gặp:** "chọn 2 trong 3" như thể có thể bỏ P — trong hệ phân tán, partition chắc chắn xảy ra.
+- ACID: trọn vẹn, nhất quán, cô lập, bền. BASE: sẵn sàng, chấp nhận lệch tạm.
+- CAP: khi partition, chọn A hoặc C; P là bắt buộc.
+- C của ACID là ràng buộc; C của CAP là linearizability.
+- PACELC: lúc bình thường đổi latency lấy consistency.
+
+## Câu hỏi nối tiếp
+
+- **Hệ của bạn chọn CP hay AP?** Trả lời theo từng luồng: thanh toán CP, feed/like AP.
+- **Quorum là gì?** Kiểu Dynamo: `R + W > N` thì đọc chắc thấy ghi mới nhất, ví dụ Cassandra `QUORUM` chậm hơn `ONE`.
+- **Bẫy:** "Chọn 2 trong 3" như thể bỏ được P. Trong hệ phân tán, partition chắc chắn xảy ra; consistency cũng là một phổ (linearizable, causal, read-your-writes, eventual), không phải công tắc.

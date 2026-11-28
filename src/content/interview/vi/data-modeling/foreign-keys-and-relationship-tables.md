@@ -10,30 +10,47 @@ related: [data-modeling-process-new-feature, shard-key-selection-cross-shard-que
 
 ## Trả lời ngắn
 
-1–N: cột tham chiếu ở bảng con. 1–1: cột tham chiếu ở bảng sinh ra sau, kèm `UNIQUE`. N–N: bảng trung gian có khoá chính ghép từ hai khoá ngoại. Cột tham chiếu là dữ liệu; foreign key là ràng buộc đặt lên cột đó để nó luôn trỏ tới dòng cha tồn tại. Mặc định giữ FK khi cha và con cùng database, cùng service; bỏ khi chúng ở shard/service khác hoặc khi khoá trên dòng cha gây tranh chấp đo được.
+**1–N**: cột tham chiếu ở bảng con. **1–1**: cột tham chiếu ở bảng sinh ra sau, kèm `UNIQUE`. **N–N**: bảng trung gian có PK ghép từ hai khoá ngoại. Cột tham chiếu là **dữ liệu**; foreign key là **ràng buộc** đặt lên cột đó để nó luôn trỏ tới dòng cha tồn tại. Mặc định **giữ FK** khi cha và con cùng database.
 
-## Giải thích sâu
+## 1. Đặt cột tham chiếu ở đâu?
 
-### Đặt cột ở đâu
+| Quan hệ | Đặt ở | Ví dụ |
+|---|---|---|
+| 1–N | Bảng con | `order_item.order_id` |
+| 1–1 | Bảng sinh ra sau, `UNIQUE` | `payment_txn.order_id UNIQUE` |
+| N–N | Bảng trung gian, PK ghép | `booking_passenger (booking_id, passenger_id)` |
+| Hai quan hệ tới cùng bảng | Hai FK riêng | `flight.departure_airport`, `flight.arrival_airport` + `CHECK (departure_airport <> arrival_airport)` |
 
-- 1–1 `order` ↔ `payment_txn`: đặt `payment_txn.order_id UNIQUE`. Lúc tạo order chưa có giao dịch nên không phải insert rồi update; giao dịch không có order (quyên góp) không làm đổi bảng `orders`.
-- Hai quan hệ tới cùng bảng: `flight.departure_airport` và `flight.arrival_airport` là hai FK riêng, thêm `CHECK (departure_airport <> arrival_airport)`.
-- N–N `booking` ↔ `passenger`: một cột "danh sách khách" vi phạm 1NF, không đặt được FK và khó hỏi "khách này đi những chuyến nào". Dùng `booking_passenger (booking_id, passenger_id)` làm PK; thêm index `(passenger_id, booking_id)` cho chiều ngược.
+**1–1 đặt ở `payment_txn`**: lúc tạo order chưa có giao dịch nên không phải insert rồi update; giao dịch không có order (quyên góp) không làm đổi bảng `orders`.
 
-### Chi phí của FK
+## 2. Sao không lưu "danh sách khách" trong một cột?
 
-Kiểm tra FK chỉ là một lần tra index trên khoá cha. Nhưng khi insert/update dòng con:
+Vi phạm 1NF, không đặt được FK, và khó hỏi "khách này đi những chuyến nào". Dùng bảng trung gian, thêm index `(passenger_id, booking_id)` cho chiều ngược.
 
-- InnoDB đặt **shared lock** trên bản ghi cha tới hết transaction, chặn mọi `UPDATE` dòng cha — dòng cha nóng (một `product` được đặt liên tục) thành nguồn chờ khoá và deadlock.
-- PostgreSQL chỉ khoá `FOR KEY SHARE`, chặn xoá và đổi khoá nhưng không chặn update cột thường.
+## 3. FK tốn gì?
 
-### Khi bỏ FK
+Kiểm tra FK chỉ là **một lần tra index** trên khoá cha. Nhưng khoá thì khác nhau:
 
-Cha con ở shard/service khác, cần công cụ online DDL không hỗ trợ FK (gh-ost), hoặc tranh chấp khoá đo được. Bỏ thì vẫn giữ index trên cột tham chiếu, và phải có kiểm tra có khoá (`SELECT ... FOR SHARE` rồi insert) hoặc job tìm dòng mồ côi; `SELECT` rồi `INSERT` không khoá có race condition.
+- **InnoDB**: đặt **shared lock** trên bản ghi cha tới hết transaction, chặn mọi `UPDATE` dòng cha. Dòng cha nóng (một `product` được đặt liên tục) thành nguồn chờ khoá và deadlock.
+- **PostgreSQL**: chỉ khoá `FOR KEY SHARE`, chặn xoá và đổi khoá, không chặn update cột thường.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Khi nào bỏ FK?
 
-- PostgreSQL không tự tạo index cho cột FK phía con; thiếu index thì `DELETE` dòng cha quét cả bảng con.
-- Bảng trung gian thường chỉ cần thêm `created_at`, không cần đủ audit columns.
-- Ý Senior: nêu rõ quyết định bỏ FK là đánh đổi tính đúng lấy khả năng scale, kèm cơ chế bù (đối soát).
-- **Hiểu lầm thường gặp:** "FK làm chậm, production không dùng" — trong một database, chi phí thường không đáng kể so với rủi ro dữ liệu mồ côi.
+- Cha con ở **shard/service khác**.
+- Công cụ online DDL không hỗ trợ FK (gh-ost).
+- **Tranh chấp khoá đo được**.
+
+Bỏ thì vẫn **giữ index** trên cột tham chiếu, và phải kiểm tra có khoá (`SELECT ... FOR SHARE` rồi insert) hoặc có **job tìm dòng mồ côi**. `SELECT` rồi `INSERT` không khoá có race condition.
+
+## Tóm tắt
+
+- 1–N ở bảng con; 1–1 ở bảng sau + `UNIQUE`; N–N bảng trung gian.
+- FK là ràng buộc trên cột tham chiếu.
+- InnoDB khoá shared dòng cha; PostgreSQL chỉ `FOR KEY SHARE`.
+- Bỏ FK khi khác shard/service; bù bằng khoá và đối soát.
+
+## Câu hỏi nối tiếp
+
+- **PostgreSQL có tự index cột FK không?** Không; thiếu index thì `DELETE` dòng cha quét cả bảng con.
+- **Bảng trung gian cần audit columns không?** Thường chỉ cần thêm `created_at`.
+- **Bẫy:** "FK làm chậm, production không dùng." Trong một database, chi phí thường không đáng kể so với rủi ro dữ liệu mồ côi.

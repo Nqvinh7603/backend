@@ -10,15 +10,19 @@ related: [elasticsearch-bool-filter-nested-refresh, elasticsearch-reindex-analyz
 
 ## Short answer
 
-An inverted index maps each term to the list of documents containing it (with positions and frequencies), like the index at the back of a book, so finding a word is a term lookup instead of scanning every document. A `text` field goes through an analyzer and is split into tokens for full-text search with `match`; a `keyword` field keeps the whole string for exact filtering (`term`), sorting and aggregations.
+An **inverted index** maps **each term to the list of documents containing it** (with positions and frequencies), like **the index at the back of a book**: finding a word is a term lookup, not a scan of every document. A **`text`** field goes through an analyzer and is split into tokens for **full-text search** (`match`). A **`keyword`** field keeps the whole string for **exact filtering** (`term`), sorting and aggregations.
 
-## Deep dive
+## 1. What makes up an analyzer?
 
-### Analyzer
+- **Character filters** (zero or more): fix the raw string, e.g. strip HTML.
+- **Tokenizer** (exactly one): splits into tokens.
+- **Token filters** (zero or more): lowercase, stop words, synonyms, stemming.
 
-It consists of 0+ character filters (fix the raw string, e.g. strip HTML), exactly 1 tokenizer (split into tokens) and 0+ token filters (lowercase, stop words, synonyms, stemming). The analyzer runs at index time and at search time; the two must match or queries find nothing.
+The analyzer runs **at both index and search time**; they must match, or queries find nothing.
 
-Accent-insensitive Vietnamese search: `lowercase` + `asciifolding` (which also maps `đ` → `d`). Because stripping accents merges different words ("bàn", "bán", "bạn"), keep an accented sub-field and boost it so correctly accented matches rank higher.
+## 2. How do you search Vietnamese without diacritics?
+
+`lowercase` + `asciifolding` (which also maps `đ` → `d`). Folding makes different words collide ("bàn", "bán", "bạn"), so **keep an accented sub-field** and boost it so correctly accented matches rank higher.
 
 ```json
 "name": {
@@ -31,17 +35,27 @@ Accent-insensitive Vietnamese search: `lowercase` + `asciifolding` (which also m
 }
 ```
 
-### When to use which
+## 3. When `text` and when `keyword`?
 
-- `text`: product names, descriptions, content searched by words.
-- `keyword`: codes, emails, statuses, tags, values used in `term`/`terms`, sorting, `terms` aggregations.
-- Fields needing both: a multi-field as above (`name` as `text`, `name.raw` as `keyword`).
+| Type | Used for | Queries |
+|---|---|---|
+| `text` | Product names, descriptions, content | `match` |
+| `keyword` | Codes, emails, statuses, tags | `term`/`terms`, sort, `terms` aggregation |
+| Multi-field | Both needed | `name` as `text`, `name.raw` as `keyword` |
 
-Sorting/aggregations use doc values (columnar per-document storage), not the inverted index; `text` has no doc values and cannot be sorted.
+Sorting and aggregations use **doc values** (column-wise storage per document), not the inverted index; `text` has no doc values, so it can't be sorted.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "What happens with a `term` query on a `text` field?" — usually no hits, since the stored terms were lowercased/split.
-- Senior point: disable dynamic mapping on important indices (`dynamic: strict`) so unexpected strings do not become `text` + `keyword` and bloat the mapping.
-- Changing the analyzer of a field that already has data requires a reindex.
-- **Common misconception:** Elasticsearch is the primary database — it is a search index; the source of truth should stay in the RDBMS.
+- Inverted index: term → list of documents.
+- `text`: analyzed, full-text search.
+- `keyword`: whole string, exact filters, sort, aggregations.
+- Same analyzer at index and search time.
+- Vietnamese: folding + a boosted accented sub-field.
+
+## Follow-up questions
+
+- **What about a `term` query on a `text` field?** Usually no results, because the terms were lowercased and split.
+- **How do you stop mapping bloat?** `dynamic: strict` on important indexes so unknown strings don't become `text` + `keyword` automatically.
+- **Can you change the analyzer of a field with data?** Only by reindexing.
+- **Trap:** "Elasticsearch is the primary database." It's a search index; the source of truth belongs in an RDBMS.

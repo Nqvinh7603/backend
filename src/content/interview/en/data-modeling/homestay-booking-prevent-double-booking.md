@@ -10,22 +10,20 @@ related: [flight-booking-schema-seat-inventory, sync-database-to-elasticsearch]
 
 ## Short answer
 
-Two models: one row per day `(room_id, date, status, price)`, or store the booking's date range with an exclusion constraint that forbids overlaps (PostgreSQL). With the per-day model, booking 3 nights is one conditional `UPDATE ... WHERE status = 'OPEN'` over three rows in a transaction; check exactly 3 rows were updated, otherwise roll back. The final decision always lives in the database, not in a cache or Elasticsearch.
+There are two models: **one row per day** `(room_id, date, status, price)`, or **store the booking's date range** with an **exclusion constraint** that blocks overlaps (PostgreSQL). With the per-day model, booking 3 nights is **one conditional `UPDATE`** with `status = 'OPEN'` over three rows; check that **exactly 3 rows** changed, otherwise roll back. The final decision **always lives in the database**.
 
-## Deep dive
-
-### One row per day
+## 1. How does the per-day model work?
 
 ```sql
 UPDATE room_day SET status = 'BOOKED', booking_id = :b
 WHERE room_id = :r AND day >= :checkin AND day < :checkout
   AND status = 'OPEN';
--- affected rows must equal the number of nights, else ROLLBACK
+-- affected rows must equal the nights, otherwise ROLLBACK
 ```
 
-The later transaction waits on the row locks, then re-evaluates the condition (`status` is now `BOOKED`) and updates fewer rows → rollback. No prior `SELECT` needed. Good when price and status vary per day and you need a month calendar; the downside is many rows (rooms × 365) and a job to pre-generate the date window.
+The later transaction **waits on the row locks**; when it runs, it re-evaluates the condition (`status` is now `BOOKED`), updates fewer rows, and rolls back. **No prior `SELECT` needed**.
 
-### Date range + exclusion constraint
+## 2. How does the range model work?
 
 ```sql
 CREATE EXTENSION btree_gist;
@@ -34,15 +32,31 @@ ALTER TABLE booking ADD CONSTRAINT no_overlap
   WHERE (status <> 'CANCELLED');
 ```
 
-Nothing is pre-generated, and the DB rejects overlapping ranges even under concurrency. Downsides: computing "which days are free" and per-day pricing is harder; MySQL has no equivalent, so you lock the room row (`SELECT ... FOR UPDATE`) and check overlap.
+The DB **blocks overlapping ranges itself**, even under concurrency. MySQL lacks this: lock the room row (`SELECT ... FOR UPDATE`) and check for overlap.
 
-### Search
+## 3. Which model do you pick?
 
-Elasticsearch filters candidates (location, amenities, price), but it must not be the source of truth for availability: the calendar changes with every booking and ES lags by seconds. The final check and lock happen in the DB.
+| Aspect | One row per day | Range + exclusion |
+|---|---|---|
+| Per-day price and status | Easy | Hard |
+| Monthly "which days are free" | Easy | Must compute |
+| Row count | Rooms × 365, needs a pre-generation job | One row per booking |
+| Available in MySQL | Yes | No |
 
-## Tips & follow-ups
+## 4. Can Elasticsearch decide availability?
 
-- Use half-open ranges `[checkin, checkout)` so a checkout and a check-in on the same day do not conflict.
-- Temporary holds during payment: a `HELD` status with `expires_at` and a release job.
-- Senior point: compare the pessimistic conditional UPDATE with optimistic locking, and point out the hotspot when many users compete for the same room on holidays.
-- **Common misconception:** `SELECT` to check availability, then `INSERT` the booking — two requests both see it free and both succeed.
+**No.** ES filters **candidates** (location, amenities, price), but the calendar changes with every booking and ES lags by seconds. The final check and lock belong in the DB.
+
+## Summary
+
+- Per day: one conditional `UPDATE`, count the affected rows.
+- Per range: an exclusion constraint with `daterange` and `&&`.
+- Half-open ranges `[checkin, checkout)`.
+- ES only filters candidates; the DB decides.
+
+## Follow-up questions
+
+- **Is checkout and check-in on the same day a clash?** Not with half-open ranges `[checkin, checkout)`.
+- **Holding a room during payment?** A `HELD` status with `expires_at` and a release job.
+- **Pessimistic or optimistic?** The conditional `UPDATE` is a short pessimistic lock; watch for hotspots when many people compete for one room on a holiday.
+- **Trap:** `SELECT` to check availability, then `INSERT`: two requests both see it free and both book.

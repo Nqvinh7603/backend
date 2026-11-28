@@ -10,29 +10,46 @@ related: [partition-vs-sharding, db-sharding-consistent-hashing-resharding, mult
 
 ## Trả lời ngắn
 
-Shard key tốt là thực thể gốc của truy vấn chính, nhiều giá trị khác nhau, phân bố đều, nhỏ và không đổi theo thời gian — ví dụ `user_id` cho đơn hàng: toàn bộ lịch sử đơn của user nằm trên một shard. Truy vấn theo chiều khác (đơn theo `shop_id`) không nên scatter-gather trên API; duy trì một bản sao dữ liệu đánh khoá theo chiều đó (bảng phụ shard theo `shop_id` hoặc index Elasticsearch), cập nhật bất đồng bộ qua outbox/CDC.
+Shard key tốt là **thực thể gốc của truy vấn chính**, nhiều giá trị khác nhau, **phân bố đều**, nhỏ và **không đổi theo thời gian**: ví dụ `user_id` cho đơn hàng, cả lịch sử đơn của một user nằm trên một shard. Truy vấn theo **chiều khác** (đơn theo `shop_id`) không nên scatter-gather trên API: duy trì **bản sao đánh khoá theo chiều đó**, cập nhật bất đồng bộ qua outbox/CDC.
 
-## Giải thích sâu
-
-### Tiêu chí
+## 1. Tiêu chí chọn shard key?
 
 - **Cardinality cao và đều**: tránh `country` (vài giá trị, VN chiếm 90%).
-- **Khớp truy vấn nóng**: mỗi request chính chạm đúng một shard.
+- **Khớp truy vấn nóng**: mỗi request chính chạm **đúng một shard**.
 - **Bất biến**: đổi shard key nghĩa là di chuyển dữ liệu.
-- **Không đơn điệu** nếu dùng range: `created_at` dồn mọi ghi vào shard mới nhất.
+- **Không đơn điệu** nếu chia theo range: `created_at` dồn mọi ghi vào shard mới nhất.
 
-### Ví dụ thực tế
+## 2. Tin nhắn chat chia thế nào?
 
-- **Tin nhắn chat (Discord)**: partition theo `channel_id`, trong partition sắp theo `message_id` (Snowflake, có thời gian), nên lịch sử kênh là một lần đọc tuần tự trên một node. Kênh khổng lồ làm partition quá to, nên thêm bucket thời gian: `(channel_id, bucket)` với bucket là cửa sổ cố định (ví dụ 10 ngày).
-- **Thanh toán**: một giao dịch chạm hai tài khoản nên shard theo giao dịch hay tài khoản đều có truy vấn xuyên shard. Hoãn shard lâu nhất có thể; khi buộc phải shard thì chuyển sang bút toán kép: mỗi giao dịch sinh hai `ledger_entry` (nợ, có), mỗi dòng nằm ở shard của `account_id` của nó. Hai lần ghi ở hai shard nên dùng saga/outbox + idempotency key + đối soát.
+Theo **`channel_id`**, trong partition sắp theo `message_id` (Snowflake, có thời gian): lịch sử kênh là **một lần đọc tuần tự** trên một node. Kênh khổng lồ làm partition quá to, nên thêm **bucket thời gian**: `(channel_id, bucket)`, bucket là cửa sổ cố định (ví dụ 10 ngày).
 
-### Truy vấn chiều phụ
+## 3. Thanh toán thì khó ở đâu?
 
-Nguồn sự thật vẫn là bảng shard theo `user_id`. Bản sao theo `shop_id` cập nhật qua outbox/CDC → Kafka, chấp nhận trễ vài giây, có job đối soát. Shop rất lớn cần thêm bucket `(shop_id, tháng)`.
+Một giao dịch chạm **hai tài khoản**, nên shard theo giao dịch hay theo tài khoản đều có truy vấn xuyên shard.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Hoãn shard lâu nhất có thể.**
+- Khi buộc phải shard: **bút toán kép**, mỗi giao dịch sinh hai `ledger_entry` (nợ, có), mỗi dòng nằm ở shard của `account_id` của nó.
+- Hai lần ghi ở hai shard: **saga/outbox + idempotency key + đối soát**.
 
-- Scatter-gather chấp nhận được cho job nội bộ, không cho API p99 thấp (tail latency = shard chậm nhất).
-- ID toàn cục: Snowflake/UUIDv7 thay cho auto-increment từng shard.
-- Ý Senior: viết danh sách truy vấn và đánh dấu truy vấn nào đi một shard trước khi chốt key.
-- **Hiểu lầm thường gặp:** chọn key theo cột có sẵn trong mọi bảng (`created_at`) mà không xét điểm nóng.
+## 4. Truy vấn theo chiều phụ làm sao?
+
+| Cách | Hợp với |
+|---|---|
+| Scatter-gather mọi shard | Job nội bộ, không cho API p99 thấp (tail latency = shard chậm nhất) |
+| Bản sao theo `shop_id` (bảng phụ hoặc Elasticsearch), cập nhật qua outbox/CDC → Kafka | API; chấp nhận trễ vài giây, có job đối soát |
+
+Shop rất lớn cần thêm bucket `(shop_id, tháng)`. Nguồn sự thật vẫn là bảng shard theo `user_id`.
+
+## Tóm tắt
+
+- Shard key = thực thể gốc của truy vấn nóng, đều, bất biến.
+- Tránh key ít giá trị hoặc đơn điệu.
+- Partition quá to: thêm bucket thời gian.
+- Chiều truy vấn khác: bản sao bất đồng bộ, không scatter-gather.
+- Thanh toán: bút toán kép theo tài khoản, saga + đối soát.
+
+## Câu hỏi nối tiếp
+
+- **ID toàn cục sinh thế nào?** Snowflake/UUIDv7 thay cho auto-increment từng shard.
+- **Kiểm key trước khi chốt thế nào?** Viết danh sách truy vấn và đánh dấu truy vấn nào đi một shard.
+- **Bẫy:** Chọn key theo cột có sẵn trong mọi bảng (`created_at`) mà không xét điểm nóng.

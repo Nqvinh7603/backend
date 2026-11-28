@@ -10,11 +10,9 @@ related: [data-modeling-process-new-feature, atomic-counters-and-aggregated-metr
 
 ## Short answer
 
-Entity tables usually share a standard set of columns: `id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version` (optimistic locking) and possibly `deleted_at` for soft delete. Do not apply it blindly: a ledger is append-only, so it needs only `created_*`. Soft delete keeps history but complicates every query and unique constraint. Triggers suit small, purely data-level tasks that must hold no matter who writes — like `updated_at` or an audit table — not business logic.
+Entity tables usually get a standard set: `id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version` (optimistic locking), and maybe `deleted_at` for **soft delete**. **Don't apply it blindly**: a ledger is append-only, so it only needs `created_*`. **Triggers** suit small, purely data-level jobs that must hold no matter who writes; not business logic.
 
-## Deep dive
-
-### Soft delete
+## 1. What does soft delete cost?
 
 ```sql
 ALTER TABLE customer ADD COLUMN deleted_at timestamptz;
@@ -22,21 +20,41 @@ ALTER TABLE customer ADD COLUMN deleted_at timestamptz;
 CREATE UNIQUE INDEX uq_customer_email ON customer(email) WHERE deleted_at IS NULL;
 ```
 
-The cost: every query must remember `WHERE deleted_at IS NULL` (Hibernate 6 has `@SoftDelete`, or use a view), FKs can still point at "deleted" rows, and tables grow. MySQL has no partial indexes, so a generated column is often used for uniqueness. If the goal is only restore/audit, consider moving rows to an archive or history table instead. A GDPR "really delete" request is not satisfied by soft delete.
+- **Every query** must remember `WHERE deleted_at IS NULL` (Hibernate 6 has `@SoftDelete`, or use a view).
+- **FKs can still point** at "deleted" rows; the table grows.
+- **MySQL has no partial indexes**: a generated column is the usual workaround for uniqueness.
+- **GDPR "real deletion"**: soft delete isn't enough.
 
-### Ledgers
+If you only need restore/audit, consider moving rows to an **archive/history** table.
 
-Mistakes are fixed with a reversing entry, never an edit. Drop `updated_*` and `version` because they imply rows can change; turn the convention into a constraint: `REVOKE UPDATE, DELETE` from the application role, or a blocking trigger.
+## 2. How is a ledger different?
 
-### Triggers
+Mistakes are fixed with **a reversing entry**, never an edit. Drop `updated_*` and `version`, since they imply edits are allowed. Turn the convention into a constraint: `REVOKE UPDATE, DELETE` from the app role, or a blocking trigger.
 
-- Pro: nobody can bypass them (including ad-hoc scripts).
-- Risks: logic hidden from code review; every write gets slower (MySQL fires per row); triggers calling triggers are hard to debug; bulk loads and migrations are affected; hard to test and to port.
-- Do not use them to call external systems or publish events — use an outbox or CDC.
+## 3. What do triggers give and cost?
 
-## Tips & follow-ups
+| Gain | Cost |
+|---|---|
+| Nobody can bypass them, not even manual scripts | Logic hidden from code review |
+| Good for `updated_at`, audit tables | Every write gets slower (MySQL runs them per row) |
+| | Triggers calling triggers are hard to debug; affect bulk loads and migrations; hard to test and to port |
 
-- `updated_at` set by the application (`@UpdateTimestamp`, JPA auditing) is more readable, but manual scripts skip it; a trigger does not.
-- `version` + `@Version` prevents lost updates between two people editing the same record.
-- Senior point: serious auditing (who changed what, old/new values) belongs in a history table or CDC to a separate store, not just `updated_by`.
-- **Common misconception:** soft delete is a safe default for every table — it easily causes missing-filter bugs and leaks "deleted" data.
+**Don't use triggers to call external systems** or publish events: use an outbox or CDC.
+
+## 4. Set `updated_at` in the app or in a trigger?
+
+- **App** (`@UpdateTimestamp`, JPA auditing): readable, but manual scripts skip it.
+- **Trigger**: always right, but hidden.
+
+## Summary
+
+- Standard columns: `created_*`, `updated_*`, `version`, optional `deleted_at`.
+- Soft delete: conditional unique, filter everywhere; not a substitute for real deletion.
+- Ledgers: append-only, block edits with permissions.
+- Triggers for small data-level jobs; outgoing events via outbox/CDC.
+
+## Follow-up questions
+
+- **What's `version` for?** With `@Version` it prevents lost updates when two people edit the same record.
+- **What does serious auditing need?** Who changed what, old and new values: a history table or CDC into a separate store, not just `updated_by`.
+- **Trap:** "Soft delete is a safe default for every table." It invites missing-filter bugs and leaks of "deleted" data.

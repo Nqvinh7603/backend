@@ -10,13 +10,20 @@ related: [homestay-booking-prevent-double-booking, foreign-keys-and-relationship
 
 ## Trả lời ngắn
 
-Các bảng lõi: `airport` (khoá IATA), `flight` (id tự tăng, hai FK tới sân bay, giờ lưu `timestamptz`), `booking`, `passenger` và `booking_passenger`. Tồn ghế có hai cách: bộ đếm theo hạng (đơn giản, overbook được, nhưng một dòng nóng) hoặc từng ghế (chọn ghế được, không overbook); hãng bay thường kết hợp: bán theo bộ đếm, chọn ghế lúc check-in. Index tìm chuyến: `(departure_airport, arrival_airport, departure_time)`.
+Bảng lõi: `airport` (khoá IATA), `flight` (id tự tăng, hai FK tới sân bay, giờ lưu `timestamptz`), `booking`, `passenger`, `booking_passenger`. **Tồn ghế** có hai cách: **bộ đếm theo hạng** (đơn giản, overbook được, nhưng một dòng nóng) hoặc **từng ghế** (chọn ghế được, không overbook). Hãng bay thường **kết hợp**: bán theo bộ đếm, chọn ghế lúc check-in.
 
-## Giải thích sâu
+## 1. Hai cách giữ tồn ghế khác nhau ra sao?
 
-### Overbooking đúng
+| Tiêu chí | Bộ đếm theo hạng | Từng ghế |
+|---|---|---|
+| Chọn ghế | Không | Có |
+| Overbooking | Được | Không |
+| Tranh chấp | Dồn vào một dòng | Rải ra nhiều dòng |
+| Chống bán trùng | Điều kiện trong `UPDATE` | PK `(flight_id, seat_no)` |
 
-Biết trước một tỉ lệ khách không đến, nên giới hạn bán là `floor(capacity × (1 + rate))`. Lượt đặt `q` ghế chỉ hợp lệ khi `booked + q ≤ sell_limit` — phải cộng `q` trước khi so, nếu không đoàn nhiều khách làm vượt giới hạn. Đặt điều kiện ngay trong `UPDATE`:
+## 2. Overbooking viết đúng thế nào?
+
+Biết trước một tỉ lệ khách không đến, nên giới hạn bán là `floor(capacity × (1 + rate))`. Lượt đặt `q` ghế chỉ hợp lệ khi **`booked + q ≤ sell_limit`**:
 
 ```sql
 UPDATE flight_class
@@ -26,19 +33,29 @@ WHERE flight_id = :f AND class = 'Y'
 -- sell_limit là generated column, thêm CHECK (booked <= sell_limit)
 ```
 
-Rate theo chuyến và hạng (thương gia thường 0); khi giảm rate xuống dưới số đã bán cần quy trình xử lý riêng.
+Rate theo chuyến và hạng (thương gia thường 0). Giảm rate xuống dưới số đã bán cần quy trình riêng.
 
-### Thời gian
+## 3. Lưu giờ bay thế nào?
 
-Chuyến bay nối hai múi giờ: lưu giờ địa phương không kèm múi thì phép trừ ra sai thời gian bay, và `CHECK (arrival > departure)` có thể sai với chuyến bay về phía tây. Lưu instant (`timestamptz` hoặc UTC trong `DATETIME`), lưu zone IANA trên bảng `airport`, đổi sang giờ địa phương khi hiển thị.
+Chuyến bay nối **hai múi giờ**. Lưu giờ địa phương không kèm múi thì phép trừ ra sai thời gian bay, và `CHECK (arrival > departure)` có thể sai với chuyến bay về phía tây.
 
-### Index
+- Lưu **instant** (`timestamptz`, hoặc UTC trong `DATETIME`).
+- Lưu **zone IANA** trên bảng `airport`.
+- Đổi sang giờ địa phương **khi hiển thị**.
 
-Hai cột so sánh bằng đứng trước, cột khoảng thời gian đứng cuối; sau cột khoảng, các cột phía sau không còn thu hẹp được. Kiểm chứng bằng `EXPLAIN ANALYZE` trên dữ liệu thật.
+## 4. Index tìm chuyến là gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+`(departure_airport, arrival_airport, departure_time)`: **hai cột so sánh bằng trước, cột khoảng thời gian cuối**. Kiểm chứng bằng `EXPLAIN ANALYZE` trên dữ liệu thật.
 
-- Từng ghế: PK `(flight_id, seat_no)` tự chống bán trùng ghế; tranh chấp rải ra nhiều dòng.
-- Bộ đếm nóng mùa cao điểm: cân nhắc chia hạng thành nhiều bucket hoặc giữ chỗ qua hàng đợi.
-- Ý Senior: review công thức nghiệp vụ (`booked < total × rate` sai cả hai cách hiểu) là phần quan trọng như review SQL.
-- **Hiểu lầm thường gặp:** so `booked < sell_limit` rồi mới cộng — đặt theo đoàn sẽ vượt giới hạn.
+## Tóm tắt
+
+- Bộ đếm theo hạng để bán, ghế cụ thể lúc check-in.
+- Điều kiện `booked + q <= sell_limit` nằm ngay trong `UPDATE`.
+- Giờ bay lưu instant; zone ở bảng sân bay.
+- Index: hai cột bằng trước, giờ khởi hành sau.
+
+## Câu hỏi nối tiếp
+
+- **Bộ đếm quá nóng mùa cao điểm?** Chia hạng thành nhiều bucket, hoặc giữ chỗ qua hàng đợi.
+- **Review công thức có quan trọng không?** Ngang review SQL: `booked < total × rate` sai theo cả hai cách hiểu.
+- **Bẫy:** So `booked < sell_limit` rồi mới cộng: đặt theo đoàn sẽ vượt giới hạn.
