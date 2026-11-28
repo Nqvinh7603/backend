@@ -11,17 +11,22 @@ tags: [rate-limiting, token-bucket, redis, lua, api-gateway]
 
 > Cụm bài **Cache trong system design**: [1. Cache nhiều tầng và bộ đếm](/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon) · **2. Rate limiting**
 
-Rate limiting giới hạn số request một "chủ thể" (user, API key, IP) được gửi trong một khoảng thời gian, để chống lạm dụng và bảo vệ hệ thống phía sau. Bài này so năm thuật toán trên cùng một ví dụ và cài token bucket phân tán bằng Redis.
-
 :::summary
+```mermaid
+flowchart LR
+  C["Client"] --> G["API Gateway"]
+  G -->|"Lua: nạp bù, lấy token"| R[("Redis")]
+  G -->|"còn token"| S["Service"]
+  G -->|"hết token: 429 + Retry-After"| C
+```
+
 - Fixed window đơn giản nhất nhưng cho lọt gấp đôi giới hạn ở ranh giới hai cửa sổ.
 - Sliding window counter ước lượng bằng trung bình có trọng số hai cửa sổ: chính xác hơn, vẫn chỉ 2 bộ đếm.
-- Leaky bucket xếp request vào hàng đợi và xả đều: đầu ra mượt nhưng request phải chờ.
-- Token bucket chỉ lưu hai số: ít bộ nhớ, độ trễ thấp, cho burst có kiểm soát; lựa chọn mặc định.
-- Phân tán: một Lua script trên Redis để đọc-tính-ghi atomic; lấy token theo lô để bớt một round-trip mỗi request.
+- Token bucket chỉ lưu hai số, cho burst có kiểm soát: lựa chọn mặc định; leaky bucket khi cần đầu ra tuyệt đối đều.
+- Phân tán: một Lua script trên Redis để đọc-tính-ghi atomic; lấy token theo lô để bớt round-trip.
 - Bẫy số 1: không quyết định trước khi Redis chết thì làm gì (fail-open hay fail-closed).
 
-**Hình dung:** token bucket như vé vào cổng: máy nhả vé đều đặn, hộp chứa tối đa N vé; khách có vé thì vào ngay, hết vé thì đứng ngoài.
+**Đọc tiếp nếu:** bạn sắp giới hạn request theo API key trên nhiều gateway.
 :::
 
 ::::sheet
@@ -124,156 +129,106 @@ Bỏ Lua, làm cùng thuật toán bằng lệnh rời từ Java: `ZCARD` rồi 
 - Crash giữa `INCR` và `EXPIRE` thì key ra sao?
 ::::
 
-## 1. Đặt rate limiter ở đâu, giới hạn theo gì
+## 1. Vấn đề
 
-**Ý chính:** đặt càng gần biên càng rẻ, nhưng giới hạn theo nghiệp vụ (gói cước, loại API) phải ở gateway hoặc trong service.
+Giới hạn 10 request/phút cho mỗi API key bằng bộ đếm theo phút. Một client gửi 10 request lúc 00:59 và 10 request lúc 01:00: lọt **20 request trong 2 giây**. Bản sửa đọc số token từ Redis, tính trong Java rồi ghi lại: hai instance cùng đọc "còn 1" và cả hai cho qua.
 
-| Khía cạnh | Lựa chọn |
-| --- | --- |
-| Theo chủ thể | API key, user id, IP (request chưa đăng nhập), hoặc tổ hợp (user + endpoint) |
-| Theo tầng | Nginx `limit_req` chặn thô theo IP; gateway (Spring Cloud Gateway, Kong) theo API key và gói; service cho thao tác đắt (OTP: 3 lần/10 phút) |
-| Phản hồi | `429 Too Many Requests` kèm `Retry-After`, header hạn mức (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`) để client tự điều tiết |
+## 2. Ý chính
 
-Ví dụ chạy suốt bài: **giới hạn 10 request/phút cho mỗi API key**.
+**Rate limiting** giới hạn số request một chủ thể (API key, user id, IP) gửi trong một khoảng thời gian. Nginx `limit_req` chặn thô theo IP; gateway giới hạn theo gói cước; service giới hạn thao tác đắt (OTP). Từ chối bằng `429` kèm `Retry-After`.
 
-## 2. Năm thuật toán
-
-**Ý chính:** khác nhau ở burst ở ranh giới, bộ nhớ mỗi key và request có phải chờ không.
-
-### 2.1. Fixed window counter
-
-Mỗi phút một bộ đếm `rl:{key}:{phút}`; `INCR`, > 10 thì từ chối; key hết hạn sau 60 s. Rẻ, nhưng gửi 10 request lúc 00:59 và 10 request lúc 01:00 là lọt **20 request trong 2 giây**.
-
-### 2.2. Sliding window log
-
-Lưu timestamp mọi request trong ZSET; mỗi request xoá mục cũ hơn 60 s rồi đếm. Chính xác tuyệt đối, nhưng bộ nhớ tăng theo số request (10 timestamp/key, với giới hạn 10.000/phút là 10.000 phần tử/key).
-
-### 2.3. Sliding window counter
-
-Giữ bộ đếm phút trước và phút này, ước lượng:
-
-```
-ước lượng = đếm_phút_này + đếm_phút_trước × (phần còn lại của phút trước trong cửa sổ)
-```
-
-Đang ở giây thứ 18 của phút này (30% phút), phút trước có 8 request, phút này 3: ước lượng = 3 + 8 × 0,7 = 8,6 < 10 → cho qua. Chính xác hơn fixed window, vẫn chỉ hai số. Sai số đến từ giả định request phút trước rải đều; Cloudflare báo sai lệch rất nhỏ trên traffic thật.
-
-### 2.4. Leaky bucket
-
-Request vào hàng đợi dung lượng cố định; worker lấy ra với tốc độ cố định (10/phút); hàng đầy thì từ chối. Đầu ra rất đều, hợp khi phía sau chỉ chịu tốc độ cố định (API bên thứ ba). Nhược: request phải **chờ**, độ trễ tăng; hay cài bằng message queue.
-
-### 2.5. Token bucket
-
-Xô chứa tối đa `capacity` token, nạp `rate` token mỗi giây; mỗi request lấy một token, hết thì từ chối. Chỉ lưu **hai số**: token còn lại và lúc nạp gần nhất; request tới thì tính bù theo thời gian đã trôi.
+**Token bucket** như vé vào cổng: máy nhả vé đều đặn (`rate`), hộp chứa tối đa `capacity` vé; khách có vé vào ngay, hết vé đứng ngoài. Chỉ lưu **hai số**: token còn lại và lúc nạp gần nhất; request tới thì tính bù theo thời gian đã trôi.
 
 | | Fixed window | Sliding log | Sliding counter | Leaky bucket | Token bucket |
 | --- | --- | --- | --- | --- | --- |
 | Bộ nhớ / key | 1 số | N timestamp | 2 số | hàng đợi | 2 số |
 | Burst ở ranh giới | lọt ×2 | không | ít | không | có, tới `capacity` |
 | Request phải chờ | không | không | không | **có** | không |
-| Đầu ra đều | không | không | không | **rất đều** | trung bình đều |
 
-:::tradeoff[Vì sao token bucket thường được chọn]{level=mid}
-- Bộ nhớ nhỏ (2 số mỗi key) và O(1) mỗi request, nên scale tới hàng chục triệu key.
-- Không bắt request chờ như leaky bucket, nên độ trễ thấp.
-- Cho phép burst có giới hạn (`capacity`), hợp với hành vi người dùng thật (mở app gửi 5 request cùng lúc).
-- Hai tham số dễ hiểu: `rate` là tốc độ trung bình, `capacity` là burst tối đa.
-- Khi phía sau cần đầu ra tuyệt đối đều, chọn leaky bucket thay thế.
-:::
+**Sliding window counter** ước lượng `đếm_phút_này + đếm_phút_trước × phần còn lại của phút trước`: ở giây 18, phút trước 8, phút này 3, ước lượng 3 + 8 × 0,7 = 8,6 < 10 → cho qua.
 
-:::pitfall[Nghĩ rằng sliding window chặn được burst]{level=mid}
-Mọi thuật toán theo cửa sổ chỉ giới hạn **tổng** trong cửa sổ: 10 request/phút vẫn có thể đến trong 100 ms đầu tiên. Nếu phía sau không chịu được burst ngắn, thêm giới hạn thứ hai ở thang nhỏ hơn (ví dụ 3 request/giây) hoặc dùng leaky bucket.
-:::
+### 2.1 Chọn thuật toán nào?
 
-## 3. Token bucket phân tán trên Redis
+| Thuật toán | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| **Token bucket** | mặc định: ít bộ nhớ, O(1), cho burst có giới hạn | phía sau chỉ chịu tốc độ tuyệt đối đều |
+| **Leaky bucket** (hàng đợi xả đều) | gọi API bên thứ ba có hạn mức cứng | không chấp nhận request phải chờ |
+| Sliding window counter | cần đúng "N request mỗi phút" theo đồng hồ | burst ngắn cũng làm hỏng phía sau |
 
-**Ý chính:** nhiều gateway chia chung một xô nên trạng thái ở Redis; đọc, tính, ghi nằm trong một Lua script để không có race.
+Thuật toán theo cửa sổ chỉ giới hạn **tổng**: 10 request vẫn có thể đến trong 100 ms đầu.
 
-`GET` số token, tính trong Java rồi `SET` thì hai instance cùng đọc "còn 1 token" và cả hai cho qua. Lua chạy atomic vì Redis thực thi lệnh tuần tự. `WATCH/MULTI` (optimistic lock của Redis) cũng được nhưng phải retry khi xung đột; Lua đơn giản và nhanh hơn.
+## 3. Trên Redis
 
 ```lua
--- KEYS[1] = rl:{apiKey}   ARGV: rate (token/s), capacity, now_ms, requested
-local rate, cap, now, req = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3]), tonumber(ARGV[4])
+-- KEYS[1] = rl:{apiKey}   ARGV: rate (token/s), capacity, requested
+local rate, cap, req = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local t = redis.call('TIME')                                  -- giờ của Redis, không của máy gọi
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
 local s = redis.call('HMGET', KEYS[1], 'tokens', 'ts')
 local tokens = tonumber(s[1]) or cap
 local ts = tonumber(s[2]) or now
-tokens = math.min(cap, tokens + (now - ts) / 1000 * rate)   -- nạp bù
+tokens = math.min(cap, tokens + (now - ts) / 1000 * rate)     -- nạp bù
 local allowed = tokens >= req
 if allowed then tokens = tokens - req end
 redis.call('HSET', KEYS[1], 'tokens', tokens, 'ts', now)
 redis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate * 1000) + 1000)
 return { allowed and 1 or 0, tostring(tokens) }
+-- Java: redis.execute(script, List.of("rl:" + apiKey), "1", "60", "1")
 ```
 
-Lấy `now` từ Redis (`redis.call('TIME')`), không từ máy gọi, để đồng hồ lệch giữa các instance không làm sai phép tính.
+Lua chạy atomic vì Redis thực thi lệnh tuần tự. Thư viện Java: **Bucket4j** có backend Redis; Guava, Resilience4j chỉ trong một JVM.
 
-| Ước lượng | Con số |
-| --- | --- |
-| Bộ nhớ | ~100 byte/key; 10 triệu API key hoạt động ≈ 1 GB, vừa một Redis |
-| Tải | 200K request/s = 200K lần gọi script/s, vượt một node (~50–80K lệnh/s): dùng Redis Cluster, key theo API key nên chia đều slot |
-
-::::deep[Lấy token theo lô và giới hạn cục bộ]
-Mỗi request một round-trip tới Redis thêm ~0,5–2 ms và tải Redis bằng đúng tải gateway. Cách giảm:
-
-- **Lấy theo lô**: instance gọi script với `requested = 20`, giữ 20 token trong bộ nhớ, phục vụ 20 request mà không gọi Redis. Hết thì lấy lô mới. Đổi lại: một instance có thể giữ token không dùng tới (giới hạn tổng thể lệch một chút), nên lô nhỏ so với `capacity` và có hạn dùng ngắn.
-- **Giới hạn cục bộ chia đều**: N instance, mỗi instance giới hạn `limit / N` bằng Guava hay Bucket4j trong bộ nhớ. Không cần Redis, nhưng sai khi load balancer phân phối lệch hay khi số instance thay đổi.
-- **Hai tầng**: cục bộ chặn thô (chống DDoS rẻ), Redis chặn chính xác cho hạn mức theo gói.
-
-Thư viện Java: **Bucket4j** (token bucket, có backend Redis/Hazelcast/JCache), **Resilience4j RateLimiter** (giới hạn theo chu kỳ, trong một JVM), **Guava RateLimiter** (token bucket mượt, trong một JVM; `acquire()` chặn chờ nên giống leaky bucket nếu dùng sai). Spring Cloud Gateway có sẵn `RequestRateLimiter` dùng Redis + Lua token bucket.
+::::deep[Giảm round-trip, ước lượng tải và khi Redis chết]
+- **Lấy theo lô**: instance gọi script với `requested = 20`, giữ 20 token trong bộ nhớ, phục vụ 20 request không gọi Redis. Đổi lại giới hạn tổng lệch một chút, nên lô nhỏ so với `capacity`.
+- **Hai tầng**: giới hạn cục bộ `limit / N` (Bucket4j trong bộ nhớ) chặn thô, Redis chặn chính xác theo gói.
+- **Ước lượng**: ~100 byte/key, 10 triệu key ≈ 1 GB. 200K request/s là 200K lần gọi script, vượt một node (~50–80K lệnh/s): Redis Cluster, key theo API key chia đều slot.
+- **Redis chết**: **fail-open** (cho qua) khi giới hạn để công bằng; **fail-closed** (chặn) khi bảo vệ thứ đắt hay nguy hiểm (gửi SMS OTP, chuyển tiền). Kết hợp timeout gọi Redis 5–10 ms, circuit breaker, rơi về giới hạn cục bộ.
+- **Multi-region**: mỗi vùng một Redis, chia hạn mức theo vùng; đồng bộ toàn cầu mỗi request quá chậm.
+- Header `RateLimit-Limit`, `RateLimit-Remaining` giúp client tự điều tiết; client retry với exponential backoff + jitter, tôn trọng `Retry-After`.
 ::::
 
-:::pitfall[Redis chết thì rate limiter làm gì]{level=senior}
-Quyết định trước, theo mục đích của giới hạn:
+## 4. Làm việc với AI
 
-- **Fail-open** (cho qua hết): hợp khi giới hạn để công bằng/chống lạm dụng nhẹ; hệ thống không sập vì Redis.
-- **Fail-closed** (chặn hết): hợp khi giới hạn bảo vệ thứ đắt hoặc nguy hiểm (gửi SMS OTP, chuyển tiền).
-- Thường kết hợp: timeout gọi Redis ngắn (5–10 ms), circuit breaker, và rơi về giới hạn cục bộ trong bộ nhớ khi Redis lỗi. Xem [timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
-:::
+**Giao cho AI:** Lua script, filter gateway, test nhiều instance cùng gọi một key.
 
-## 4. Thiết kế trong phỏng vấn
+**Tự kiểm:**
 
-**Ý chính:** trình bày theo thứ tự yêu cầu (giới hạn theo gì, chính xác tới đâu), thuật toán, nơi lưu trạng thái, đường đi request, lỗi.
+- [ ] Đọc, tính, ghi nằm trong một Lua script, không `GET` rồi `SET` từ Java.
+- [ ] `now` lấy từ Redis `TIME`, không từ đồng hồ từng máy.
+- [ ] Có quyết định fail-open hay fail-closed theo từng loại endpoint, và timeout ngắn khi gọi Redis.
+- [ ] Trả `429` kèm `Retry-After`.
 
-```mermaid
-flowchart LR
-  C[Client] --> G[API Gateway]
-  G -->|Lua script| R[(Redis Cluster)]
-  G -->|cho qua| S[Service]
-  G -->|429 + Retry-After| C
-  P[(Bảng gói cước)] -.->|cache cấu hình| G
-```
+## 5. Bài tập
 
-Các câu nên chủ động nói:
+### Bài 1: Thiết kế rate limit cho API nhiều gói
 
-- Cấu hình hạn mức theo gói lưu ở DB, cache trong gateway, đổi không cần deploy.
-- Nhiều vùng (multi-region): mỗi vùng một Redis, chia hạn mức theo vùng hoặc chấp nhận lệch; đồng bộ toàn cầu mỗi request quá chậm.
-- Log và metric: số request bị chặn theo key và endpoint, để phát hiện client lỗi hay bị tấn công.
-- Client nên retry với exponential backoff + jitter khi nhận 429, tôn trọng `Retry-After`.
-
-## Bài tập
-
-### Bài 1: Rate limit cho API công khai nhiều gói
-
-**Đề:** API có 3 gói: Free 60 request/phút, Pro 1.000/phút, Enterprise 10.000/phút và burst 2.000. Có 5 triệu API key, peak 150K request/s qua 30 instance gateway. Chọn thuật toán, tham số, nơi lưu, và xử lý khi Redis chậm.
+Free 60 request/phút, Pro 1.000/phút, Enterprise 10.000/phút với burst 2.000. 5 triệu API key, peak 150K request/s qua 30 gateway. Chọn thuật toán, tham số, nơi lưu, xử lý khi Redis chậm.
 
 ::::deep[Lời giải Bài 1]
-- **Thuật toán**: token bucket cho mọi gói. Free: `rate = 1/s`, `capacity = 60`. Pro: `rate ≈ 16,7/s`, `capacity = 1.000`. Enterprise: `rate ≈ 167/s`, `capacity = 2.000` (burst theo hợp đồng).
-- **Lưu**: Redis Cluster, key `rl:{apiKey}`. Bộ nhớ: 5M × ~100 B ≈ 500 MB. Tải 150K lệnh/s → 3–4 master (mỗi master ~50K script/s), mỗi master một replica.
-- **Giảm tải**: Enterprise gọi rất nhiều → lấy token theo lô 50 mỗi instance; Free/Pro gọi script mỗi request (ít request mỗi key).
-- **Khi Redis chậm**: timeout 10 ms, circuit breaker mở khi > 50% lỗi trong 10 s; lúc mở dùng Bucket4j cục bộ với hạn mức `limit / 30`. Fail-open cho đọc, fail-closed cho endpoint tốn tiền (gửi SMS).
-- **Phản hồi**: `429`, `Retry-After` tính từ thời gian cần để có đủ 1 token, cùng các header hạn mức.
+- **Token bucket** cho mọi gói. Free: `rate = 1/s`, `capacity = 60`. Pro: `rate ≈ 16,7/s`, `capacity = 1.000`. Enterprise: `rate ≈ 167/s`, `capacity = 2.000`.
+- **Lưu**: Redis Cluster, key `rl:{apiKey}`; 5M × ~100 B ≈ 500 MB. 150K lệnh/s → 3–4 master, mỗi master một replica.
+- **Giảm tải**: Enterprise lấy token theo lô 50 mỗi instance; Free/Pro gọi script mỗi request.
+- **Redis chậm**: timeout 10 ms, circuit breaker mở khi > 50% lỗi trong 10 s, lúc mở dùng Bucket4j cục bộ `limit / 30`. Fail-open cho đọc, fail-closed cho gửi SMS.
 ::::
 
-## Ghi nhớ
+### Bài 2: Duyệt limiter "chặn burst"
 
-- [ ] Giải thích được vì sao fixed window lọt gấp đôi ở ranh giới, và sliding window counter ước lượng thế nào.
-- [ ] So sánh được leaky bucket và token bucket: cái nào bắt request chờ, cái nào cho burst.
-- [ ] Viết được ý chính của Lua script token bucket và giải thích vì sao phải chạy trong Redis.
-- [ ] Lấy `now` từ Redis `TIME`, không từ máy gọi.
-- [ ] Biết hai cách giảm round-trip tới Redis và cái giá của chúng.
-- [ ] Quyết định được fail-open hay fail-closed cho từng loại endpoint.
+AI viết sliding window log bằng ZSET, giới hạn 600 request/phút, ghi "chặn được burst, an toàn cho API tìm kiếm chỉ chịu 20 request/giây". Đúng không? Bộ nhớ thế nào với 1 triệu key?
 
-Đọc thêm cho thời AI: [Chi phí và độ trễ của LLM API](/posts/chi-phi-va-do-tre-llm-api), ngân sách token, cache prompt và batch.
+::::deep[Lời giải Bài 2]
+- Sai: cửa sổ chỉ giới hạn tổng 600 trong 60 giây; 600 request vẫn có thể đến trong 1 giây, gấp 30 lần sức API tìm kiếm. Cần thêm giới hạn 20 request/giây (token bucket `capacity` nhỏ) hoặc leaky bucket.
+- Bộ nhớ: sliding log lưu tới 600 timestamp mỗi key; 1 triệu key hoạt động là tới 600 triệu phần tử ZSET, hàng chục GB. Token bucket chỉ 2 số mỗi key, ~100 MB.
+::::
+
+## Tóm tắt
+
+- Fixed window lọt ×2 ở ranh giới; sliding counter ước lượng bằng hai bộ đếm.
+- Token bucket mặc định: 2 số mỗi key, cho burst tới `capacity`.
+- Leaky bucket khi phía sau cần đầu ra tuyệt đối đều.
+- Phân tán: Lua script trên Redis, `now` từ Redis `TIME`.
+- Quyết định trước fail-open hay fail-closed cho từng endpoint.
+
+Đọc lại: [Phần 1: Cache nhiều tầng và bộ đếm quy mô lớn](/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
 
 ## Từ vựng tiếng Anh
 

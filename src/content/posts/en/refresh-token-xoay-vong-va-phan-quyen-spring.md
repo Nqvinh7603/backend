@@ -11,17 +11,27 @@ tags: [refresh-token, token-rotation, spring-security, authorization-manager, pr
 
 > **Spring Security for REST APIs** series: [1. JWT with the resource server](/en/posts/spring-security-rest-jwt-resource-server) · **2. Refresh tokens and authorization**
 
-With a 15-minute access token, users need a way to get a new one without logging in again, and a real way to log out. This post implements rotating refresh tokens on Spring Boot 4, then permission-based authorization stored in the DB. Theory lives in [the authentication post](/en/posts/xac-thuc-session-cookie-va-jwt) and [the authorization post](/en/posts/phan-quyen-rbac-sso-va-oauth2); here is code whose tests were run.
-
 :::summary
-- A refresh token is a 256-bit random string, **not a JWT**, and the DB stores only its SHA-256.
-- Each refresh: revoke the old token, issue a new one in the same `family`. A revoked token presented again → revoke the **whole family**.
-- A row lock (`PESSIMISTIC_WRITE`) stops two parallel refreshes from both succeeding; `noRollbackFor` keeps the revocation committed while answering 401.
-- Cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`: JS can't read it, and it only goes to refresh/logout.
-- A role is an authority prefixed with `ROLE_`; a permission is (method, path) in the DB, checked by a custom `AuthorizationManager`.
-- #1 trap: an `@ExceptionHandler(Exception.class)` turns a `@PreAuthorize` 403 into a 500.
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as Thief
+  participant API
+  U->>API: refresh with R1
+  API-->>U: R2 (R1 revoked)
+  A->>API: refresh with stolen R1
+  API-->>A: 401, whole family revoked
+  U->>API: refresh with R2
+  API-->>U: 401, must log in again
+```
 
-**Picture it:** a refresh token is like a numbered parking ticket: every time you take the car out you get a new ticket. Someone showing up with an old ticket means it was copied, so the garage cancels the whole chain of tickets.
+- A refresh token is a random 256-bit string, **not a JWT**, and the DB stores only its SHA-256.
+- Every refresh revokes the old token and issues a new one in the same `family`. A revoked token reused → revoke **the whole family**.
+- Lock the row (`PESSIMISTIC_WRITE`) so two parallel refreshes can't both succeed; `noRollbackFor` so the revocation still commits when returning 401.
+- Cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`: JS can't read it, and it only goes to refresh/logout.
+- Roles are authorities with a `ROLE_` prefix; permissions are (method, path) pairs in the DB, checked by a custom `AuthorizationManager`.
+
+**Read on if:** you're about to implement refresh tokens for a Spring Boot API.
 :::
 
 ::::sheet
@@ -99,341 +109,107 @@ URL permissions ask "may this role call this endpoint"; **`@PreAuthorize`** and 
 - A flaky network resends the old token and logs the real user out.
 ::::
 
-## 1. Designing the refresh token in the database
+## 1. The problem
 
-**Key idea:** a refresh token must be revocable, so it is a DB record: store a hash, and attach a `familyId` per login.
+The first version stores a 30-day JWT refresh token in `localStorage`, not in the DB: logging out just deletes it on the client. One XSS steals the token, and the attacker keeps refreshing for 30 days with no way to revoke it.
 
-```java
-@Entity
-@Table(name = "refresh_tokens", indexes = @Index(name = "ix_refresh_family", columnList = "family_id"))
-public class RefreshToken {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
-    /** SHA-256 of the raw token: a DB leak must not hand out valid tokens. */
-    @Column(name = "token_hash", nullable = false, unique = true, length = 64) private String tokenHash;
-    /** All tokens produced by rotation from one login share a family. */
-    @Column(name = "family_id", nullable = false, length = 36) private String familyId;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "user_id") private User user;
-    @Column(nullable = false) private Instant expiresAt;
-    private Instant revokedAt;
-    // ...
-}
-```
+## 2. Key idea
+
+A refresh token is like a **numbered parking ticket**: every time you take the car out you swap it for a new one. Someone returning with an old ticket means it was copied, so the lot cancels the whole chain of tickets.
 
 | Choice | Why |
 | --- | --- |
-| Opaque, not a JWT | Only the server reads it, no claims needed |
-| SHA-256, not BCrypt | A random token can't be guessed; fast lookup through a `unique` index |
-| `familyId` | One session on one device |
+| **Opaque** (a random 256-bit string), not a JWT | only the server reads it; no temptation to "just check the signature, skip the DB" |
+| Store **SHA-256**, not BCrypt | the token is already random, unguessable; fast lookup via a `unique` index |
+| A **`familyId`** per login | logging out one device revokes one family |
+| Cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` | JS can't read it; it's only sent to refresh and logout |
 
-:::pitfall[Refresh-token theory and code often disagree]{level=mid}
-Theory says "random string, 7–30 days", then code sets a cookie `refresh_token=<jwt>` and stores the raw token. Pick one contract: a random string, stored as a **hash**, the cookie using the configured TTL.
-:::
+Logout revokes the family and sets the cookie with `Max-Age=0`. Access tokens already issued live out their 15 minutes after logout; cutting them immediately needs a `jti` blocklist.
 
-::::deep[Why opaque, and one TTL contract]
-- A random string is shorter than a JWT, reveals nothing, and removes the temptation to "just verify the signature and skip the DB".
-- The token already has 256 random bits and can't be guessed like a password, so a fast hash (SHA-256) is enough.
-- Logging out one device revokes one family.
-- A mismatch example: cookie `Max-Age=259200` (3 days) while the theory says 7–30 days stored in the DB. The right contract: TTL in `app.jwt.refresh-ttl=7d`.
-::::
+### 2.1 Permission-based authorization
 
-## 2. Rotation with reuse detection
+Spring only has `GrantedAuthority` (a string). A **role** is an authority with the `ROLE_` prefix. A **permission** here is a (method, path pattern) pair in the DB attached to roles, so changing permissions needs no deploy.
 
-**Key idea:** a **revoked** token showing up again means two parties hold the same token: revoke the whole family, answer 401.
+| Where the rule lives | Use when | Don't use when |
+| --- | --- | --- |
+| `AuthorizationManager` on (method, path) | coarse per-endpoint rules changed at runtime | rules that depend on data ("only the order's owner") |
+| `@PreAuthorize` | close to the business logic, can read parameters (`#id`) | permissions that change often |
+| A role → permission cache (Caffeine, Redis) | high load; evict when permissions change | putting permissions in the JWT: old permissions live until expiry |
 
-```mermaid
-sequenceDiagram
-  participant U as User
-  participant A as Thief
-  participant API
-  U->>API: refresh with R1
-  API-->>U: R2 (R1 revoked)
-  A->>API: refresh with stolen R1
-  API-->>A: 401, whole family revoked
-  U->>API: refresh with R2
-  API-->>U: 401, must log in again
-```
+## 3. In Java
 
 ```java
-@Transactional(noRollbackFor = InvalidRefreshTokenException.class)
+@Transactional(noRollbackFor = InvalidRefreshTokenException.class)   // family revocation commits even on 401
 public Rotated rotate(String rawToken) {
     Instant now = clock.instant();
-    RefreshToken current = tokens.findByTokenHash(sha256(rawToken))   // SELECT ... FOR UPDATE
+    RefreshToken current = tokens.findByTokenHash(sha256(rawToken))   // @Lock(PESSIMISTIC_WRITE): FOR UPDATE
             .orElseThrow(() -> new InvalidRefreshTokenException("unknown refresh token"));
-    if (current.isRevoked()) {
-        int n = tokens.revokeFamily(current.getFamilyId(), now);
-        log.warn("Refresh token reuse detected, family={} revoked={} user={}",
-                current.getFamilyId(), n, current.getUser().getId());
+    if (current.isRevoked()) {                                        // an old token reused: stolen
+        tokens.revokeFamily(current.getFamilyId(), now);
         throw new InvalidRefreshTokenException("refresh token reuse detected");
     }
-    if (!current.getExpiresAt().isAfter(now)) throw new InvalidRefreshTokenException("refresh token expired");
+    if (!current.getExpiresAt().isAfter(now)) throw new InvalidRefreshTokenException("expired");
     current.revoke(now);
     User user = current.getUser();
     String next = issueInFamily(user, current.getFamilyId());
-    var roles = user.getRoles().stream().map(r -> r.getName()).sorted().toList();
-    return new Rotated(user.getEmail(), roles, next);
+    var roles = user.getRoles().stream().map(Role::getName).sorted().toList();  // read INSIDE the transaction
+    return new Rotated(user.getEmail(), roles, next);                // a plain record, not an entity
 }
 ```
 
-| Detail | Without it |
-| --- | --- |
-| `@Lock(PESSIMISTIC_WRITE)` on `findByTokenHash` | Two tabs refreshing at once both get a new token and the family forks; with the lock the second request waits, then sees the token revoked |
-| `noRollbackFor` | `@Transactional` rolls back on a `RuntimeException`, which would **undo** the family revocation `UPDATE` |
-| An injected `Clock` | Tests need `Thread.sleep` instead of moving time |
+Reading roles after the transaction closes gives a `LazyInitializationException`; don't fix it with open-in-view or `EAGER`.
 
-:::tradeoff[Reuse detection versus kicking out real users]{level=senior}
-A refresh response gets lost, the client retries with the old token → the whole family is revoked. Mitigate with a **grace period** of a few seconds returning the same successor; the price is that a fast thief gets through too.
-:::
-
-::::deep[Grace period and one refresh in flight]
-- Flaky network: the client sends a refresh, the server rotates, the response is lost, the client retries with the old token; the user must log in again.
-- Also: an SPA that allows only one refresh in flight.
-- Financial systems usually choose strict; content apps choose forgiving.
+::::deep[AuthorizationManager, many-to-many and the cleanup job]
+- `AuthorizationManager#authorize` (Spring Security 7; `check` was removed) loads the permissions of the token's roles with **one** JOIN: `select distinct p from Role r join r.permissions p where r.name in :roleNames`, then matches the request with `PathPatternParser` (`/api/v1/users/{id}` matches `/api/v1/users/42`). Wire it in with `.requestMatchers("/api/v1/**").access(permissionCheck)`.
+- **Many-to-many Role–Permission**: use a `Set`, not a `List` (a bag makes Hibernate delete every join row and reinsert); no `CascadeType.REMOVE` (deleting a role mustn't delete shared permissions). `PUT /roles/{id}` replaces the whole list rather than appending.
+- **A grace period** of a few seconds that returns the very next token reduces real users getting kicked out when a refresh response is lost; in exchange a quick thief also gets through. SPAs should allow only one refresh request at a time.
+- **Purging expired tokens**: a nightly `@Scheduled` single `DELETE ... WHERE expires_at < :now`; ShedLock with multiple instances; batched deletes for large tables.
+- **A frontend on another site** (a different eTLD+1) won't get the cookie with `SameSite=Strict`; you need `None` + a CSRF token or an `Origin` check.
 ::::
 
-## 3. Cookie, refresh endpoint and logout
+## 4. Working with AI
 
-**Key idea:** the refresh token travels in an `HttpOnly` cookie with a narrow `Path`; logout revokes the family and clears the cookie with `Max-Age=0`.
+**Delegate to AI:** the refresh-token entity and repository, refresh/logout endpoints, integration tests covering reuse and concurrency.
 
-```java
-private static ResponseCookie cookie(String value, long maxAgeSeconds) {
-    return ResponseCookie.from("refresh_token", value)
-            .httpOnly(true).secure(true).sameSite("Strict")
-            .path("/api/v1/auth")      // browser sends it only to refresh/logout, not to every API call
-            .maxAge(maxAgeSeconds).build();
-}
+**Check yourself:**
 
-@PostMapping("/refresh")
-public ResponseEntity<ApiResponse<TokenResponse>> refresh(
-        @CookieValue(name = COOKIE, required = false) String cookie) {
-    if (cookie == null) throw new InvalidRefreshTokenException("missing refresh token");
-    RefreshTokenService.Rotated r = refreshTokens.rotate(cookie);
-    // roles re-read from DB on every refresh: a role change applies within one access-token lifetime
-    return withTokens(jwtService.issueAccessToken(r.email(), r.roles()), r.rawToken());
-}
+- [ ] The refresh token is a random string; the DB stores a hash, not the token.
+- [ ] `findByTokenHash` has `@Lock(PESSIMISTIC_WRITE)`; `rotate` has `noRollbackFor`.
+- [ ] Reusing a revoked token revokes the whole family.
+- [ ] The cookie is `HttpOnly`, `Secure`, `SameSite`, with a narrow `Path`; refresh errors clear it.
+- [ ] A dedicated `AccessDeniedException` handler keeps 403s from becoming 500s.
 
-@PostMapping("/logout")
-public ResponseEntity<Void> logout(@CookieValue(name = COOKIE, required = false) String cookie) {
-    if (cookie != null) refreshTokens.revoke(cookie);
-    return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookie("", 0).toString()).build();
-}
-```
+## 5. Exercises
 
-- `SameSite=Strict` plus a narrow `Path` replaces a CSRF token for the cookie-based endpoint.
-- The `InvalidRefreshTokenException` handler returns 401 **and** clears the cookie, so the client doesn't loop forever.
+### Exercise 1: Review a `rotate` that "detects reuse"
 
-:::pitfall[LazyInitializationException when reading roles after the transaction closed]{level=mid}
-The controller called `r.user().getRoles()` after the transaction closed: the refresh test returned **500**. Fix: read email and roles **inside** the transaction and return a plain data record; don't re-enable open-in-view or use `FetchType.EAGER`.
-:::
+AI wrote `rotate` with a plain `@Transactional`, an unlocked `findByTokenHash`, and the note "reusing an old token revokes the whole family". Manual testing: reusing the old token correctly gives 401, but the new token **still** works afterwards. Also, two tabs refreshing together both get new tokens. Why? Name tests.
 
-::::deep[Cross-site frontend, cutting access tokens, why lazy loading fails]
-- If the frontend lives on an entirely different site (different eTLD+1), `Strict` won't send the cookie; then you need `None` + a CSRF token or an `Origin` check.
-- An already issued access token lives out its 15 minutes after logout. To cut it immediately: a `jti` denylist or a per-user "token version" ([ways to revoke JWTs](/en/posts/xac-thuc-session-cookie-va-jwt)).
-- The lab's first version returned `Rotated(User user, String token)`; the full error: `LazyInitializationException: Could not initialize proxy [User#3] - no session`.
-- Why the lazy error: `current.getUser()` is a lazy proxy; the transaction (and the Hibernate session) closes when `rotate()` returns; with `spring.jpa.open-in-view=false` the controller has no session. More: [JPA persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1).
+::::deep[Solution to Exercise 1]
+- **The revocation doesn't commit:** `InvalidRefreshTokenException` is a `RuntimeException`, so `@Transactional` rolls back the family-revoking `UPDATE`. Fix: `noRollbackFor = InvalidRefreshTokenException.class`.
+- **Both tabs win:** without a row lock both read the unrevoked token. Fix: `@Lock(PESSIMISTIC_WRITE)`; the second request waits, then sees the token revoked.
+- **Tests:** (1) refresh R1 → R2; refresh R1 again → 401; refresh R2 → 401. (2) two threads refreshing R1 via a `CountDownLatch` on a real DB: exactly one succeeds.
 ::::
 
-## 4. Purging expired tokens
+### Exercise 2: Read a mass-logout incident
 
-**Key idea:** a nightly job deletes expired tokens with one `DELETE`; with several instances, lock so only one runs it.
+After turning on rotation, 3% of mobile users get logged out every day, mostly in weak-signal areas. Logs show `Refresh token reuse detected` for those very users, two requests 1–2 seconds apart from the same IP. Diagnose and propose a fix.
 
-```java
-@Scheduled(cron = "0 0 2 * * *")   // 02:00 in the server's time zone
-@Transactional
-public void purgeExpired() {
-    int deleted = tokens.deleteExpiredBefore(clock.instant());
-    log.info("Purged {} expired refresh tokens", deleted);
-}
-```
-
-::::deep[Running the purge job safely]
-It needs `@EnableScheduling` on the application class. A senior adds: ShedLock (or a DB lock) for multiple instances, an explicit `zone` on the cron, and batched deletes on a large table to avoid long locks. See [cron jobs](/en/posts/cron-job) and [deleting old data safely](/en/posts/xoa-du-lieu-cu-an-toan).
+::::deep[Solution to Exercise 2]
+- **Diagnosis:** the client sends a refresh, the server rotates, but the response is lost; the client retries with the old token, the server sees reuse and revokes the family. Not an attack: same IP, 1–2 seconds apart.
+- **Proposal:** a grace period of a few seconds: a token just revoked by rotation and reused within that window returns the very next token (store `replaced_by`) without revoking the family. Clients allow only one refresh at a time.
+- **Trade-off:** a thief using the token within those seconds also gets through; financial systems may stay strict and accept the logouts.
 ::::
 
-## 5. Roles, authorities and permissions in Spring
+## Summary
 
-**Key idea:** Spring has only `GrantedAuthority` (a string); a role is an authority prefixed with `ROLE_`, a permission is an authority you name yourself or a (method, path) rule in the DB.
+- A refresh token is a random string, stored as SHA-256, tied to a family per login.
+- Rotate on every refresh; reusing an old token revokes the whole family.
+- Lock the row when rotating; `noRollbackFor` so the revocation commits.
+- Cookie `HttpOnly; Secure; SameSite=Strict` with a narrow `Path`.
+- Roles carry the `ROLE_` prefix; (method, path) permissions in the DB change without a deploy.
 
-| You write | Spring stores / compares |
-| --- | --- |
-| `.roles("ADMIN")` | authority `ROLE_ADMIN` |
-| `hasRole('ADMIN')` | compares with `ROLE_ADMIN` |
-| `.authorities("CREATE_USER")` | authority `CREATE_USER` |
-| `hasAuthority('CREATE_USER')` | exact string match |
-
-| Where rules go | Traits |
-| --- | --- |
-| URL rules in `authorizeHttpRequests` | Coarse, centralised, run before the controller |
-| `@EnableMethodSecurity` + `@PreAuthorize` | Close to the business, can read parameters (`#id`), runs in the bean's proxy |
-
-:::pitfall[The "Authority = standing, Permission = action" paragraph is misleading]{level=mid}
-In Spring a **role** is the group (ADMIN, MANAGER); authority is the general concept covering `ROLE_ADMIN`, `CREATE_USER` and even `FACTOR_PASSWORD`.
-:::
-
-## 6. DB permissions with a custom AuthorizationManager
-
-**Key idea:** a permission is (method, path pattern) attached to roles through `permission_role`; an `AuthorizationManager` loads the token's roles' permissions with **one** JOIN and matches the request.
-
-```java
-@Override
-public AuthorizationResult authorize(Supplier<? extends Authentication> authentication,
-                                     RequestAuthorizationContext ctx) {
-    Authentication auth = authentication.get();
-    if (auth == null || !auth.isAuthenticated()) return new AuthorizationDecision(false);
-    List<String> roleNames = auth.getAuthorities().stream()
-            .map(GrantedAuthority::getAuthority)
-            .filter(a -> a.startsWith("ROLE_")).map(a -> a.substring(5)).toList();
-    if (roleNames.isEmpty()) return new AuthorizationDecision(false);
-
-    String method = ctx.getRequest().getMethod();
-    PathContainer path = PathContainer.parsePath(ctx.getRequest().getRequestURI());
-    boolean granted = permissions.findByRoleNames(roleNames).stream()
-            .anyMatch(p -> p.getMethod().equalsIgnoreCase(method)
-                    && PathPatternParser.defaultInstance.parse(p.getApiPath()).matches(path));
-    return new AuthorizationDecision(granted);
-}
-```
-
-```java
-@Query("select distinct p from Role r join r.permissions p where r.name in :roleNames")
-List<Permission> findByRoleNames(Collection<String> roleNames);
-```
-
-- **Path patterns, not string equality**: `/api/v1/users/{id}` matches `/api/v1/users/42` via `PathPatternParser`.
-- Wiring into the chain: `.requestMatchers("/api/v1/**").access(permissionCheck)`.
-
-:::tradeoff[A DB lookup per request or a permission cache]{level=senior}
-A per-request lookup is correct the moment permissions change, but adds a round-trip to **every** API call. Cache role → permissions (Caffeine, Redis) and **evict when permissions change**; don't put permissions into the JWT.
-:::
-
-::::deep[Role–Permission many-to-many: full replacement, Set and the owning side]
-`PUT /roles/{id}` takes `permissionIds` and **replaces** the whole list (not additive):
-
-```java
-@Transactional
-public Role replacePermissions(Long roleId, Set<Long> permissionIds) {
-    Role role = roles.findWithPermissionsById(roleId)
-            .orElseThrow(() -> new ResourceNotFoundException("Role", "id", roleId));
-    role.replacePermissions(loadAll(permissionIds));   // clear() then addAll()
-    return role;                                        // dirty checking flushes the diff at commit
-}
-
-Set<Permission> loadAll(Set<Long> ids) {
-    List<Permission> found = permissions.findAllById(ids);
-    if (found.size() != ids.size()) {                  // findAllById silently skips unknown ids
-        // ... throw ResourceNotFoundException with the first missing id
-    }
-    return new HashSet<>(found);
-}
-```
-
-- **`Set`, not `List`**: with an unordered `List` (a bag), Hibernate deletes all of the role's join rows and re-inserts them when you remove one element.
-- **No `CascadeType.REMOVE`** on `@ManyToMany`: deleting a role must never delete shared permissions.
-- The **owning side** is the one with `@JoinTable`. Deleting from the owning side makes Hibernate delete the join rows first. You often hear "DELETE role → JPA clears the join table (cascade)": true only because `Role` owns `permission_role`, and it isn't cascade. For `user_role`, owned by `User`, deleting an assigned `Role` **fails with a foreign key violation**, unless you first remove the role from its users or refuse to delete roles in use.
-- The lab's `@DataJpaTest` asserts that after a replacement the old permission still exists, only the link is gone; it calls `em.flush(); em.clear()` to test real SQL, not just the first-level cache.
-- Matching works the way Spring MVC maps controllers. A permission change is a data change, no redeploy, effective immediately.
-- A cache adds a delay between editing permissions and the change taking effect. Permissions in the JWT: tokens bloat and stale permissions live until expiry. Redis is for many instances.
-- The lab hits the DB with one indexed JOIN; a cache only matters under high load. Eviction can be event-driven or a short TTL, but it adds one more failure source.
-::::
-
-## 7. Two layers: URL permission and @PreAuthorize
-
-**Key idea:** the URL permission answers "may this role call this endpoint"; `@PreAuthorize` and the service handle rules the URL can't express.
-
-```java
-@DeleteMapping("/{id}")
-@PreAuthorize("hasRole('ADMIN')")
-public ResponseEntity<Void> delete(@PathVariable Long id, Authentication auth) {
-    userService.delete(id, auth.getName());   // the service refuses self-deletion
-    return ResponseEntity.noContent().build();
-}
-```
-
-Rules that need data ("only users of the same company", "never delete SUPER_ADMIN") belong in the service; AI-generated code tends to miss them.
-
-:::pitfall[A catch-all handler turns 403 into 500]{level=senior}
-The `AccessDeniedException` from `@PreAuthorize` is thrown **inside** the controller, so it lands in `@ExceptionHandler(Exception.class)` → 500. Fix: a dedicated handler that re-throws so `ExceptionTranslationFilter` answers 403.
-:::
-
-```java
-@ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
-void accessDenied(org.springframework.security.access.AccessDeniedException ex) {
-    throw ex;   // let security answer 403 instead of falling into the catch-all 500
-}
-```
-
-::::deep[Three DELETE outcomes and the 403-to-500 bug]
-- The lab requires all three layers for `DELETE /users/{id}`: role HR has the `DELETE /api/v1/users/{id}` permission but isn't ADMIN → passes the filter, blocked by `@PreAuthorize` → 403; ADMIN → 204; ADMIN deleting themselves → 400 from the business rule in the service.
-- `@RestControllerAdvice` sees `AccessDeniedException` because it is thrown inside the controller call; the catch-all returns 500 "Unexpected error". The lab tried removing the dedicated handler: the test expected 403 and got 500.
-- Re-throw so `ExceptionTranslationFilter` answers 403 through the `AccessDeniedHandler`, or return a 403 ProblemDetail yourself. A test for the forbidden case exposes this class of bug immediately.
-::::
-
-## 8. Tests: proving the flow works
-
-**Key idea:** integration tests run the real filter chain (`@SpringBootTest` + MockMvc, a `TestDataFactory` creating users with exactly the permissions needed): 200 with permission, 403 without, 401 on a replayed token.
-
-```java
-@Test
-void reusingARotatedTokenRevokesTheWholeFamily() throws Exception {
-    String first = login();
-    String second = mvc.perform(post("/api/v1/auth/refresh").cookie(new Cookie("refresh_token", first)))
-            .andReturn().getResponse().getCookie("refresh_token").getValue();
-
-    mvc.perform(post("/api/v1/auth/refresh").cookie(new Cookie("refresh_token", first)))   // thief replays
-       .andExpect(status().isUnauthorized())
-       .andExpect(jsonPath("$.detail").value("refresh token reuse detected"));
-
-    mvc.perform(post("/api/v1/auth/refresh").cookie(new Cookie("refresh_token", second)))  // newest token dies too
-       .andExpect(status().isUnauthorized());
-    assertThat(tokens.findAll()).allMatch(RefreshToken::isRevoked);
-}
-```
-
-Results (JDK 21, Spring Boot 4.0.3, H2): `mvn test` ran 29 tests, 28 passed, 1 skipped (Testcontainers; Docker couldn't run on this machine).
-
-::::deep[The other tests: 403 and 200, logout]
-```java
-@Test
-void roleWithoutPermissionIs403() throws Exception {
-    User viewer = data.user("viewer@example.dev", "secret-pass-1", "VIEWER");   // role with no permission
-    mvc.perform(get("/api/v1/users/" + admin.getId())
-            .header("Authorization", "Bearer " + data.accessToken(viewer, "VIEWER")))
-       .andExpect(status().isForbidden())
-       .andExpect(jsonPath("$.status").value(403));
-}
-
-@Test
-void permissionMatchingPathPatternIs200() throws Exception {
-    mvc.perform(get("/api/v1/users/" + admin.getId())
-            .header("Authorization", "Bearer " + data.accessToken(admin, "ADMIN")))
-       .andExpect(status().isOk())
-       .andExpect(jsonPath("$.data.email").value("admin@example.dev"));
-}
-
-@Test
-void logoutRevokesAndClearsCookie() throws Exception {
-    String refresh = login();
-    mvc.perform(post("/api/v1/auth/logout").cookie(new Cookie("refresh_token", refresh))
-            .header("Authorization", "Bearer " + data.accessToken(admin, "ADMIN")))
-       .andExpect(status().isNoContent())
-       .andExpect(header().string("Set-Cookie", containsString("Max-Age=0")));
-    mvc.perform(post("/api/v1/auth/refresh").cookie(new Cookie("refresh_token", refresh)))
-       .andExpect(status().isUnauthorized());
-}
-```
-
-`TestDataFactory.user(email, password, role, "GET /api/v1/users/{id}", ...)` creates the permissions, role and user, and issues a real JWT for that user. The tests are not `@Transactional`: they commit like production, so both the lazy-loading bug and the effect of `noRollbackFor` are visible. Each test calls `data.reset()` in `@BeforeEach`.
-
-The 29 tests include 4 rotation/logout tests, 3 tests for 401/403/200 and 2 method-security tests. The per-request permission lookup was not load-tested, and nothing ran on a real MySQL/PostgreSQL.
-::::
-
-## Remember
-
-- [ ] A refresh token is a random string stored as a hash, not a JWT.
-- [ ] Reuse detection is correct thanks to the row lock and `noRollbackFor`.
-- [ ] `LazyInitializationException` after a `@Transactional` service: read data inside the transaction.
-- [ ] How roles, authorities and permissions differ, and where each rule belongs.
-- [ ] A per-request permission lookup costs a round-trip; a cache needs eviction.
-- [ ] A catch-all `Exception` handler swallows 403 into 500.
+Further reading: [RBAC, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2).
 
 ## Useful phrases for interviews
 

@@ -11,17 +11,22 @@ tags: [data-modeling, access-patterns, foreign-key, denormalization, audit-colum
 
 > **Data modeling** series: **1. The data modeling process** · [2. JSON columns, online DDL, data types and views](/en/posts/json-ddl-online-kieu-du-lieu-va-view) · [3. Case studies: translations, ordering, calendars and reports](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich)
 
-The schema is the hardest thing to change in a backend: bad code is a redeploy, a bad schema is a migration of hundreds of millions of rows while the system keeps serving traffic. This post is the first half of the process; [part 3](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich) applies all of it to six concrete problems. Read first: [normalization, 1NF to 5NF](/en/posts/database-phan-2) and [indexes and EXPLAIN](/en/posts/database-phan-3); numbers were measured on PostgreSQL 16 and MySQL 8.4 (Docker on an Apple Silicon laptop), read them as ratios.
-
 :::summary
-- The query list (frequency, p95) comes **before** the tables: it is the schema's acceptance criteria.
-- Four kinds of tables: entity (has a lifecycle), relation (N–M), support (1–N side data), config (rarely changing lookups).
-- Denormalize when a hot query filters on table A and sorts on table B: 125,000 buffers → 23.
-- Keep foreign keys by default; drop them across shards/services, for gh-ost, or under lock contention.
-- #1 trap: an InnoDB child insert puts an `S` lock on the parent row, blocking every `UPDATE` of it; PostgreSQL doesn't.
+```mermaid
+flowchart LR
+  Q["Query list<br/>frequency, p95"] --> T["Group fields into tables"]
+  T --> K["Keys, relations, FKs"]
+  K --> N["Normalise, denormalise where measured"]
+  N --> C["Table template"]
+```
+
+- The query list (frequency, p95) comes **before** the tables: it's the schema's acceptance criterion.
+- Four kinds of table: entity (has a lifecycle), relation (N–M), support (secondary 1–N data), config (rarely changing catalogues).
+- Denormalise when a hot query filters on table A and sorts on table B: 125,000 buffers → 23.
+- Keep foreign keys by default; an InnoDB child insert takes an `S` lock on the parent row, blocking every `UPDATE` to it.
 - Entities get `version`, `created_*`, `updated_*`; append-only ledgers drop `updated_*` and `version`.
 
-**Picture it:** like building a warehouse: know which goods get picked most before placing the shelves; moving them later is expensive.
+**Read on if:** you're about to draw an ERD for a new feature.
 :::
 
 ::::sheet
@@ -89,425 +94,115 @@ updated_by text NOT NULL
 - Checking the parent with `SELECT` then unlocked `INSERT`: orphan rows slip through.
 ::::
 
-## 1. The process: start from access patterns, not from tables
+## 1. The problem
 
-**Key idea:** list the main queries and writes with frequency and latency targets first; group fields into tables after.
+A multi-author blog with a 3NF schema. The feed "20 latest posts by authors in Singapore" takes 63 ms against a target of p95 < 50 ms at 300 req/s. No index serves it fully, because it filters on `author` and sorts on `post`.
 
-| Phase | What you do |
-| --- | --- |
-| 1. Analysis | Requirements, the **access pattern list**, the existing schema, a rough field list |
-| 2. Modeling | Group fields into tables, refine, choose keys and relationships |
-| 3. Data integrity | Review, decide how far to normalize and where to denormalize |
+## 2. Key idea
 
-### Example: a multi-author blogging platform
+The schema is the hardest thing to change. Like building a warehouse: know what gets picked most before placing the shelves.
 
-| # | Query | Frequency | Target |
-| --- | --- | --- | --- |
-| Q1 | Feed: the 20 newest posts by authors from one country | 300 req/s | p95 < 50 ms |
-| Q2 | Post details with the comment count | 1,000 req/s | p95 < 20 ms |
-| Q3 | Author dashboard: my posts, newest first | 20 req/s | p95 < 200 ms |
-| W1 | Publish a post | 5 req/s | p95 < 300 ms |
-| W2 | Add a comment | 50 req/s | p95 < 100 ms |
+The process: (1) **list the queries and writes** with frequency and target latency; (2) group fields into tables, pick keys; (3) review the normalisation.
 
-What an ERD hides: Q1 filters on the **author** but sorts on the **post** (section 3); Q2 is read 20 times as often as W2 writes (worth a counter column).
-
-::::deep[What goes wrong when the ERD comes first]
-:::pitfall[Drawing the ER diagram before listing the queries gives a schema that is only formally correct]{level=mid}
-A 3NF ER diagram can still fail the product's most important query, like the Q1 feed: no single index can serve it. The list of queries with frequency and latency targets (300 req/s, p95 < 50 ms) is the schema's acceptance criteria and the input for choosing indexes.
-:::
-
-Tables drawn before the queries look reasonable but may not answer the product's most important question fast. The common mistake: jumping straight to phase 2 (when changing a legacy system, phase 1 also covers its existing schema), opening an ERD tool and dragging out ten boxes. Once the query list exists, the rough fields group themselves (author, post, comment) and become tables.
-::::
-
-## 2. Entities, ER diagrams and four kinds of tables
-
-**Key idea:** an entity has an identity and a lifecycle; every other table is a relation, support or config table, and the kind decides which columns it needs.
-
-A post is an entity: created, published, hidden, deleted. `status` is a **state machine**, not a free-form string:
-
-```mermaid
-stateDiagram-v2
-  [*] --> DRAFT
-  DRAFT --> PUBLISHED: publish
-  PUBLISHED --> HIDDEN: moderator hides
-  HIDDEN --> PUBLISHED: restore
-  DRAFT --> DELETED: delete
-  PUBLISHED --> DELETED: delete
-  DELETED --> [*]
-```
-
-| Table kind | Examples | Traits |
+| Table kind | Example | Traits |
 | --- | --- | --- |
-| Entity: business object with a lifecycle | `author`, `post`, `booking` | `status`, `version`, audit columns: the full template (section 5) |
-| Relation: links N–M | `post_tag (post_id, tag_id)` | Composite primary key, usually no own id; only needs `created_at` |
-| Support: side data, split out because it is 1–N or large | `post_revision`, `author_address` | Foreign key to the parent entity |
-| Config: rarely changing lookups | `country`, `currency`, `system_config` | Read-heavy, cached in the app, often a natural key (`country_code char(2)`) |
+| **Entity**: identity and lifecycle | `author`, `post`, `booking` | `status` is a state machine; full technical columns |
+| **Relation**: N–M link | `post_tag (post_id, tag_id)` | composite primary key, just `created_at` |
+| **Support**: secondary 1–N data | `post_revision` | foreign key to the parent entity |
+| **Config**: rarely changing catalogue | `country`, `currency` | read-heavy, cached in the app, natural keys |
 
-::::deep[Identity, state machines and ERD notation]
-- `status` as a state machine: a fixed set of states and allowed transitions.
-- An **identity** is an id that never changes; a **lifecycle** is usually a `status` column. A country in a lookup list has no meaningful lifecycle, so it is configuration.
-- The database guards the set of valid values: `CHECK (status IN (...))` or an enum, see [enums in the database and the API](/en/posts/enum-trong-database-va-api).
-- Valid transitions are usually checked in the domain layer, plus a condition like `UPDATE ... WHERE status = 'DRAFT'` so two concurrent requests can't both make the transition.
-- The ERD (entity-relationship diagram) is often drawn in Chen notation (boxes, diamonds, ovals; students N–M classes, class N–1 teacher). Crow's foot notation (Mermaid `erDiagram`) is more compact and closer to the tables.
-::::
+### 2.1 Normalise or denormalise? Keep the FK or drop it?
 
-## 3. Normalize or denormalize: a decision framework
-
-**Key idea:** normalize as the baseline; denormalize on purpose where you measured a need, typically when a hot query filters on one table and sorts on another.
-
-For Q1 (100,000 authors, 2 million posts, `SG` only 0.1% of authors), the same SQL:
-
-| Approach | Country | Buffers read | Time |
-| --- | --- | --- | --- |
-| JOIN `post`–`author`, filter on `author` | `VN` (60% of authors) | reads 32 posts | 0.2 ms |
-| JOIN `post`–`author`, filter on `author` | `SG` (0.1%) | 125,000 (≈41,000 posts) | **63 ms** |
-| `post.author_country` + index `(author_country, created_at)` | `SG` | **23** | 0.074 ms |
-
-Normalized, you JOIN, so some queries have **no index that serves them end to end**. Denormalized, an author changing country means updating all their posts; do it only if the source data rarely changes, there is one sync mechanism and a reconciliation job. The theory of normal forms is in the [normalization post](/en/posts/database-phan-2).
-
-### Keeping a counter column consistent
-
-Update the counter (`comment_count`) atomically in SQL; reading it into the app, adding one and writing it back loses updates:
-
-| Approach | Consistency | Cost |
+| Decision | Use when | Don't use when |
 | --- | --- | --- |
-| Same transaction: `SET comment_count = comment_count + 1` | Strong | Every write path must remember it; hot rows contend for the lock |
-| Database trigger | Strong | Hidden logic, hard to debug (exercise 2) |
-| Asynchronous event (outbox, Kafka) | Eventual | Lag; needs idempotency and reconciliation |
+| **Normalise** (default) | filtering and sorting on the same table, frequently changing source data | a hot query filters on table A and sorts on table B |
+| **Redundant column** (`post.author_country`) | a measured hot query; rarely changing source; sync and reconciliation in place | "for speed" without measuring |
+| **Keep the FK** (default) | same database, same service; remember to index the FK column | different shards or services, using gh-ost |
 
-::::deep[Query plans, conditions for denormalizing and lost updates]
-| | Normalization (splitting a big table into related small ones) | Denormalization (copying redundant data) |
-| --- | --- | --- |
-| Gains | Little duplication, good integrity | Fast reads, an index over columns that used to live in two tables |
-| Costs | JOINs; some queries have **no index that serves them end to end** | More storage, consistency is your job |
+The real cost of an FK is **locking the parent row**: InnoDB holds an `S` lock on the parent record until the child-inserting transaction ends, so every `UPDATE` on the parent waits; PostgreSQL only blocks deletes or key changes. Dropping the FK and checking with `SELECT` then `INSERT` lets races create **orphan rows**.
 
-```sql
--- Normalized: filter on author, sort on post
-SELECT p.post_id, p.title
-FROM post p JOIN author a USING (author_id)
-WHERE a.country = 'SG'
-ORDER BY p.created_at DESC LIMIT 20;
-```
+Update counters atomically: `SET comment_count = comment_count + 1`.
 
-PostgreSQL walks the `post (created_at)` index backwards and checks each author. For `VN` it reads 32 posts to collect 20 results. For `SG` it reads about 41,000 posts and 125,000 buffers before it has 20 rows. Latency depends on the parameter value.
-
-```sql
-SELECT post_id, title FROM post
-WHERE author_country = 'SG'
-ORDER BY created_at DESC LIMIT 20;
--- Index Scan Backward using post_country_created_idx
--- Buffers: 23, Execution Time: 0.074 ms
-```
-
-:::tradeoff[Stay normalized or add a redundant column for one hot query]{level=senior}
-- **Stay normalized** when the query isn't hot, filter and sort live in the same table, or the source data changes often.
-- **Add a redundant column** when a hot query filters on table A and sorts on table B: only when both columns share a table can a composite index serve it end to end (PostgreSQL 16, 2 million posts: 63 ms down to 0.07 ms).
-- Safe only if: the source data rarely changes, there is one sync mechanism (same transaction, trigger or event), and a periodic reconciliation job runs.
-:::
-
-The right conclusion: normalize as the baseline, denormalize in a few measured places.
-
-:::pitfall[Reading the count into Java, adding one and saving it back loses updates]{level=mid}
-`post.setCommentCount(post.getCommentCount() + 1); repository.save(post)`: two requests both read 10, both write 11, one increment is lost. Use `SET comment_count = comment_count + 1` so the database locks the row, or `@Version` so one request fails and retries.
-:::
-::::
-
-## 4. Foreign keys: keep them or drop them
-
-**Key idea:** keep foreign keys by default within one database and service; the real cost is the **lock on the parent row**, much heavier in InnoDB.
-
-Three of the four usual reasons for "drop FKs, check in the app" (common at companies running sharded MySQL) no longer hold. Drop the constraint and the `customer_id` column still needs an index.
-
-### Parent-row locks: PostgreSQL and InnoDB differ
-
-Session A inserts an order for customer 1 and doesn't commit; session B (`lock_timeout = 1s`):
-
-| Session B's statement | PostgreSQL 16 | MySQL 8.4 (InnoDB) |
-| --- | --- | --- |
-| `UPDATE customer SET name = ...` (key unchanged) | Runs at once (0.7 ms) | **Blocked**, error 1205 after 1 second |
-| `DELETE FROM customer WHERE id = 1` | Blocked | Blocked |
-| `UPDATE customer SET id = 10` | Blocked | Blocked |
-
-:::pitfall[In InnoDB, inserting a child row blocks even unrelated UPDATEs of the parent row]{level=senior}
-InnoDB holds an `S,REC_NOT_GAP` lock on the parent record until the transaction ends: every `UPDATE` of the parent, even of `last_login_at`, waits. A merchant receiving thousands of orders a minute becomes a source of lock waits and deadlocks.
-:::
-
-:::tradeoff[Keep the foreign key constraint or check in the application]{level=senior}
-| | When |
-| --- | --- |
-| **Keep the FK** | Same database, same service; index the FK column |
-| **Drop the FK** | Different shards, databases, services; gh-ost; measured parent-lock contention |
-| If you drop it | `SELECT` then `INSERT` lets an **orphan row** (child pointing to a deleted parent) through under a race: use `SELECT ... FOR SHARE` or an orphan-finding job |
-:::
-
-### Which table holds the reference column
-
-In a 1–1 relationship, **the entity created later holds the reference to the entity created earlier**, with `UNIQUE`. **Placing an order** creates an order, then a transaction; **donating** creates only a transaction; so `order_id` goes in the transaction table.
-
-```sql
-CREATE TABLE orders (
-  order_id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  user_id    bigint NOT NULL,
-  total      bigint NOT NULL,
-  status     text   NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE TABLE payment_txn (
-  txn_id      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  purpose     text   NOT NULL CHECK (purpose IN ('ORDER', 'DONATION')),
-  order_id    bigint REFERENCES orders,          -- NULL for donations
-  campaign_id bigint,                             -- donations only
-  amount      bigint NOT NULL CHECK (amount > 0),
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  CHECK ((purpose = 'ORDER') = (order_id IS NOT NULL)),
-  UNIQUE (order_id)                               -- keeps it 1–1
-);
-```
-
-::::deep[Reasons to drop FKs, parent-row locks, the race and the reference column]
-The four usual reasons to drop foreign keys, and the rebuttal:
-
-| Usual reason | Reality |
-| --- | --- |
-| The database checks the parent key on every child write | One lookup in the parent's primary key index, usually already in RAM |
-| The app has to parse exceptions to learn why a write failed | Spring already translates it into `DataIntegrityViolationException` carrying the constraint name |
-| Backup and restore must follow table order | `pg_dump` and `mysqldump` already handle it |
-| The schema gets more complex | True, but in exchange you never get orphan rows |
-
-Parent-row locks: while a new child row is uncommitted, PostgreSQL only blocks deleting or re-keying the parent row; InnoDB blocks **every** `UPDATE` of it. `S,REC_NOT_GAP` is a shared lock on exactly that record, no gap lock, visible in `performance_schema.data_locks`; MySQL 8.4 returns error 1205 after `innodb_lock_wait_timeout`. PostgreSQL only takes `FOR KEY SHARE`, which conflicts only with re-keying or deleting.
-
-The race-condition experiment on PostgreSQL, with an orders table **without a foreign key**:
-
-1. Session A runs `BEGIN`, sees that customer 2 exists, sleeps 2 seconds.
-2. Meanwhile session B deletes customer 2 and commits.
-3. Session A inserts an order for customer 2 and commits successfully: an orphan order.
-
-Repeat with the **foreign key in place**: session B can still delete (A hasn't inserted yet), but A's insert is rejected with `violates foreign key constraint`.
-
-Details on keeping or dropping the FK:
-
-- Keep the FK: no orphans even with bugs, manual scripts or races. PostgreSQL doesn't create an index on the foreign key column for you.
-- Drop the FK: with parent and child in different shards, databases or services an FK is impossible; gh-ost doesn't support tables with FKs. The orphan-finding job alerts when the count isn't 0.
-- Be careful with `ON DELETE CASCADE`: one delete can drag millions of rows into one transaction; for large data prefer soft delete or batched deletes ([deleting old data safely](/en/posts/xoa-du-lieu-cu-an-toan)).
-
-The reference column in a 1–1:
-
-- When the order is created, the transaction doesn't exist yet; a `txn_id` in `orders` forces an insert with an empty column and a later update.
-- New transaction kinds (wallet top-up, refund) never touch `orders`: that is what "better for extensibility" means.
-- Drop `UNIQUE (order_id)` and it becomes 1–N (multiple payments) without changing any column.
-
-An application-level check that is actually correct must lock the parent row, i.e. rewrite what the foreign key already does.
-::::
-
-## 5. A table template: business columns and technical columns
-
-**Key idea:** an entity table has business columns (id, its own columns, `status`, a `data` JSON column) and technical columns (`version`, `created_at/by`, `updated_at/by`), each with one job; no need for the job, drop the column.
+## 3. Worked example: a table template for entities
 
 ```sql
 CREATE TABLE app_user (
-  user_id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   -- business
-  name       varchar(100) NOT NULL,
-  birth_date date,
-  status     text NOT NULL DEFAULT 'ACTIVE'
+  user_id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email      text        NOT NULL UNIQUE,
+  birth_date date,                                  -- don't store age: it changes every year
+  status     text        NOT NULL DEFAULT 'ACTIVE'
              CHECK (status IN ('ACTIVE', 'LOCKED', 'CLOSED')),
-  data       jsonb NOT NULL DEFAULT '{}',
+  data       jsonb       NOT NULL DEFAULT '{}',     -- rarely queried extra attributes
   -- technical
-  version    int NOT NULL DEFAULT 0,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  created_by text NOT NULL,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by text NOT NULL
+  version    int         NOT NULL DEFAULT 0,        -- optimistic locking
+  created_at timestamptz NOT NULL DEFAULT now(),    -- sorting, keyset paging, partitioning
+  created_by text        NOT NULL,                  -- user, admin, service, job
+  updated_at timestamptz NOT NULL DEFAULT now(),    -- incremental sync to other systems
+  updated_by text        NOT NULL
 );
+-- Append-only tables (ledgers, event logs): drop updated_*, version; a trigger blocks UPDATE/DELETE
 ```
 
-| Column | What it is for |
-| --- | --- |
-| `version` | Optimistic locking: `WHERE id = ? AND version = ?`, 0 rows means someone changed it first |
-| `created_at` | Sorting, keyset pagination, time-based partitioning |
-| `created_by`, `updated_by` | Who (user, admin, service, job) created or changed it |
-| `updated_at` | Incremental sync to other systems (CDC, search index) |
+Each column has one job; drop the ones you don't need. For 1–1 relations, **the entity created later holds the reference to the one created earlier**, with `UNIQUE`.
 
-Append-only tables (ledgers, event logs) need neither `updated_at` nor `version`.
+::::deep[PostgreSQL measurements and Spring Data auditing]
+Q1 over 100,000 authors and 2 million posts (PostgreSQL 16):
 
-:::til[Spring Data auditing needs both @EnableJpaAuditing and an AuditorAware]{level=mid}
-`@CreatedDate` and `@LastModifiedDate` need `@EntityListeners(AuditingEntityListener.class)` and `@EnableJpaAuditing`; `@CreatedBy` and `@LastModifiedBy` also need an `AuditorAware<T>` bean. Miss a piece and the column silently stays `null`; a hand-written `UPDATE` (bypassing the `EntityManager`) skips `updated_at`.
-:::
+| Approach | Country | Buffers read | Time |
+| --- | --- | --- | --- |
+| JOIN, filter on `author` | `VN` (60% of authors) | read 32 posts | 0.2 ms |
+| JOIN, filter on `author` | `SG` (0.1%) | 125,000 | **63 ms** |
+| `post.author_country` + index `(author_country, created_at)` | `SG` | **23** | 0.074 ms |
 
-::::deep[Technical-column details and Spring Boot 3 code]
-- Don't use `age SMALLINT`; store `birth_date` instead, because age changes every year.
-- MySQL has `ON UPDATE CURRENT_TIMESTAMP(3)` for `updated_at`; PostgreSQL needs a `BEFORE UPDATE` trigger (exercise 1) or the ORM.
-- The `data` JSON column has its own limits ([part 2](/en/posts/json-ddl-online-kieu-du-lieu-va-view)). Soft delete (`deleted_at`) is a separate decision with a cost for unique indexes and every query ([soft delete](/en/posts/database-phan-3)).
-- A missing auditing piece leaves the column `null` until a database `NOT NULL` catches it. Hand-written `UPDATE`s are `@Modifying @Query` or JDBC; a database trigger is a good safety net.
+PostgreSQL walks the `post (created_at)` index backwards and checks each author; for `SG` it reads ~41,000 posts to collect 20 rows. Latency depends on the parameter value.
 
-JPA and Spring Data handle most technical columns:
-
-```java
-@MappedSuperclass
-@EntityListeners(AuditingEntityListener.class)
-public abstract class AuditableEntity {
-
-    @Version
-    private int version;
-
-    @CreatedDate
-    @Column(nullable = false, updatable = false)
-    private Instant createdAt;
-
-    @CreatedBy
-    @Column(nullable = false, updatable = false)
-    private String createdBy;
-
-    @LastModifiedDate
-    @Column(nullable = false)
-    private Instant updatedAt;
-
-    @LastModifiedBy
-    @Column(nullable = false)
-    private String updatedBy;
-}
-
-@Configuration
-@EnableJpaAuditing
-class AuditConfig {
-    @Bean
-    AuditorAware<String> auditorAware() {
-        // the logged-in user, or the service/job name when running in the background
-        return () -> Optional.ofNullable(SecurityContextHolder.getContext().getAuthentication())
-                .map(Authentication::getName)
-                .or(() -> Optional.of("system"));
-    }
-}
-```
+- **Spring Data auditing**: `@CreatedDate` and `@LastModifiedDate` need `@EntityListeners(AuditingEntityListener.class)` and `@EnableJpaAuditing`; `@CreatedBy` also needs an `AuditorAware<T>` bean. Miss one and the column is silently `null`; hand-written `@Modifying` updates skip auditing too.
+- **`ON DELETE CASCADE`** can drag millions of rows into one transaction; for big data use soft deletes or batched deletes.
+- **NoSQL** also starts from access patterns, it just groups data by how it's read from the outset.
 ::::
 
-## 6. Beyond relational: NoSQL modeling also starts from access patterns
+## 4. Working with AI
 
-**Key idea:** in a key-value or document store, a query you didn't design for is nearly impossible to answer; the access pattern list from section 1 effectively is the schema.
+**Delegate to AI:** DDL, Flyway migrations, `updated_at` triggers, reconciliation jobs.
 
-::::deep[How Cassandra, DynamoDB and MongoDB model around queries]
-A relational database lets you normalize first and add indexes later, because SQL can answer any query; DynamoDB, Cassandra and MongoDB can't.
+**Check yourself:**
 
-- **Cassandra, DynamoDB**: each main query usually gets its own table (or index) with a partition key and sort key chosen for it; data is duplicated across tables. DynamoDB's "single-table design" puts several entity types in one table, distinguished by key prefixes (`AUTHOR#42`, `POST#2026-11-18#981`), so one read fetches a whole cluster of items.
-- **MongoDB**: embed data that is always read together and bounded in size (a user's addresses); reference data that grows without bound (comments on a viral post).
+- [ ] There's a query list with frequency and p95 before any tables.
+- [ ] Every redundant column has a measured query, one sync mechanism and a reconciliation job.
+- [ ] FKs are indexed; dropped FKs have a reason (different shards, gh-ost, measured lock contention).
+
+## 5. Exercises
+
+### Exercise 1: Read a parent-row lock incident
+
+MySQL 8.4. A big merchant receives 2,000 orders/minute; each inserts an `order` (FK to `merchant`) in a ~300 ms transaction. A job updating `merchant.last_order_at` keeps failing with error 1205 (lock wait timeout), with occasional deadlocks. AI suggests "raise `innodb_lock_wait_timeout` to 120". Diagnose and propose.
+
+::::deep[Solution to Exercise 1]
+- **Diagnosis:** InnoDB holds `S,REC_NOT_GAP` on the `merchant` row until each order-inserting transaction ends. There's always an uncommitted order, so `UPDATE merchant` never gets its X lock. A longer timeout just makes the job hang longer.
+- **Now:** shorten the ordering transaction (move I/O out); move `last_order_at` to a separate `merchant_stats` table that isn't the FK's parent row.
+- **Consider:** if contention is still measurable after the split, drop the `order → merchant` FK and add an orphan-finding job. On PostgreSQL a non-key `UPDATE` runs immediately, so this doesn't happen.
 ::::
 
-## Exercises
+### Exercise 2: Comment counter: trigger or same transaction?
 
-### Exercise 1: Apply the table template to the flight booking schema
+AI added an `AFTER INSERT ON comment` trigger doing `post.comment_count = comment_count + 1`, noting "perfectly consistent". A hot post gets 200 comments/second. What's the problem? When would you choose differently?
 
-**Task:** design a flight booking schema using the table template. The full schema already exists in the [flight booking database design post](/en/posts/thiet-ke-database-dat-ve-may-bay) and the [booking and ledger post](/en/posts/dat-ve-may-bay-booking-ledger-lich-su), so here we do the missing part: apply the template to `flight`, `booking` and `entry`, and explain which technical columns fit and which don't.
-
-::::deep[Solution to exercise 1: the template for flight, booking, entry]
-Run on PostgreSQL 16:
-
-```sql
-CREATE FUNCTION touch_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  NEW.updated_at := now();
-  RETURN NEW;
-END $$;
-
-CREATE FUNCTION forbid_change() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  RAISE EXCEPTION '% is append-only, % is not allowed', TG_TABLE_NAME, TG_OP;
-END $$;
-
--- booking: aggregate root, with data jsonb for sales-channel extras
-CREATE TABLE booking (
-  booking_id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  booking_code char(6)     NOT NULL UNIQUE,
-  user_id      bigint      NOT NULL,
-  status       text        NOT NULL DEFAULT 'PENDING_PAYMENT',
-  total_amount bigint      NOT NULL CHECK (total_amount >= 0),
-  currency     char(3)     NOT NULL DEFAULT 'VND',
-  data         jsonb       NOT NULL DEFAULT '{}',
-  version      int         NOT NULL DEFAULT 0,
-  created_at   timestamptz NOT NULL DEFAULT now(),
-  created_by   text        NOT NULL,
-  updated_at   timestamptz NOT NULL DEFAULT now(),
-  updated_by   text        NOT NULL
-);
-CREATE TRIGGER booking_touch BEFORE UPDATE ON booking
-  FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
-
--- entry: ledger entries, append-only
-CREATE TABLE entry (
-  entry_id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  txn_id     bigint      NOT NULL,
-  account_id bigint      NOT NULL,
-  amount     bigint      NOT NULL CHECK (amount <> 0),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  created_by text        NOT NULL
-);
-CREATE TRIGGER entry_append_only BEFORE UPDATE OR DELETE ON entry
-  FOR EACH ROW EXECUTE FUNCTION forbid_change();
-```
-
-Checks:
-
-- Create a booking with `version = 0`. The payment service's `UPDATE ... SET status = 'PAID', version = version + 1 ... WHERE booking_id = 1 AND version = 0` returns 1 row.
-- A stale request with the same `version = 0` condition returns **0 rows** (the lost update is detected); `updated_at` is now later than `created_at` thanks to the trigger.
-- `UPDATE entry` is rejected with `entry is append-only, UPDATE is not allowed`.
-
-Each decision:
-
-- `flight` (DDL as in the original table plus `version`, `created_*`, `updated_*` and the `touch_updated_at` trigger, not repeated here): the full set of technical columns, because flight times are edited by operations staff and by the schedule sync job; `updated_by` answers "who changed the time of VN213". No `data` column: flight attributes are stable and all need filtering.
-- `booking`: the full set, and `data jsonb` fits sales-channel details (agent code, UTM, device) that are sparse and never filtered. `version` is mandatory because several parties modify a booking (customer, payment service, expiry job). `created_by` looks like a duplicate of `user_id` but isn't: a call-center agent can create a booking on a customer's behalf.
-- `entry`: only `created_at` and `created_by`. A ledger is never edited: mistakes are fixed with a reversing entry. `updated_*` or `version` would imply edits are allowed, so they go; the trigger blocking `UPDATE` and `DELETE` turns the convention into a constraint. In production, also `REVOKE UPDATE, DELETE` from the application's role.
+::::deep[Solution to Exercise 2]
+- It's consistent, but every comment insert competes for the hot `post` row's lock: 200 comments/second queue on one row. The trigger is also hidden logic, hard to debug, and misses soft deletes without an `AFTER UPDATE`.
+- Few hot posts: doing it in the same transaction (`SET comment_count = comment_count + 1`) is clearer than a trigger.
+- Hot posts: asynchronous events (outbox) batched every few seconds, accepting a few seconds of lag; or split the counter into N rows summed on read. Always reconcile against `count(*)`.
 ::::
 
-### Exercise 2: A comment counter maintained by a trigger
+## Summary
 
-**Task:** keep `article.comment_count` always equal to the real number of comments, even with concurrent writers and someone inserting through manual SQL.
+- The query list comes before the tables.
+- Four kinds of table: entity, relation, support, config.
+- Normalise by default; denormalise where measured, with sync and reconciliation.
+- Keep FKs by default; remember InnoDB's `S` lock on the parent row.
+- Entities get technical columns; append-only tables have no `updated_*`.
 
-::::deep[Solution to exercise 2: the counter trigger and the search_path bug]
-Run on PostgreSQL 16:
-
-```sql
-CREATE TABLE article (
-  article_id    bigint PRIMARY KEY,
-  title         text NOT NULL,
-  comment_count int  NOT NULL DEFAULT 0 CHECK (comment_count >= 0)
-);
-CREATE TABLE comment (
-  comment_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  article_id bigint NOT NULL REFERENCES article,
-  body       text   NOT NULL
-);
-CREATE INDEX ON comment (article_id);
-
-CREATE FUNCTION sync_comment_count() RETURNS trigger
-LANGUAGE plpgsql SET search_path = public AS $$
-BEGIN
-  IF TG_OP = 'INSERT' THEN
-    UPDATE article SET comment_count = comment_count + 1 WHERE article_id = NEW.article_id;
-  ELSIF TG_OP = 'DELETE' THEN
-    UPDATE article SET comment_count = comment_count - 1 WHERE article_id = OLD.article_id;
-  END IF;
-  RETURN NULL;
-END $$;
-
-CREATE TRIGGER comment_count_sync AFTER INSERT OR DELETE ON comment
-  FOR EACH ROW EXECUTE FUNCTION sync_comment_count();
-```
-
-Result: 5 inserts and 1 delete give `comment_count = 4`, matching `count(*)`. 8 parallel sessions with 25 inserts each: 204 matches 204, because `UPDATE ... + 1` locks the article row and serializes the increments.
-
-On the first run the function had no `SET search_path` while the tables lived in their own schema, and every insert from another session failed with `relation "article" does not exist`: unqualified names are resolved with the **calling session's** `search_path`. Always pin `search_path` in trigger functions.
-
-All comments on one article lock the same `article` row. A viral post needs slot counters or batched event increments, plus a job reconciling `count(*)` with the counter.
-::::
-
-## Remember
-
-- [ ] The access pattern list (frequency, p95) comes before the ERD.
-- [ ] Know whether a table is an entity, relation, support or config table, and which technical columns it needs.
-- [ ] A redundant column when filtering on table A and sorting on table B, with three safety conditions.
-- [ ] InnoDB takes an `S` lock on the parent row on a child insert; PostgreSQL only `FOR KEY SHARE`.
-- [ ] Keep FKs by default; drop them across shards or services, or for gh-ost.
-- [ ] The 1–1 reference lives in the later table; ledgers don't need `updated_*` or `version`.
+Next: [Part 2: JSON columns, online DDL, data types and views](/en/posts/json-ddl-online-kieu-du-lieu-va-view).
 
 ## Useful phrases for interviews
 
