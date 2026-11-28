@@ -26,7 +26,7 @@ flowchart LR
 - Webhook: kiểm chữ ký trên **body thô**, kiểm timestamp, dedupe theo event id, lưu rồi trả 2xx nhanh.
 - **Anti-corruption layer**: mã trạng thái của nhà cung cấp chỉ sống trong adapter; mã lạ thành `Unknown`.
 
-**Đọc tiếp nếu:** bạn sắp nối với cổng thanh toán, eKYC hay bất kỳ API ngoài nào gửi webhook.
+**Đọc tiếp nếu:** bạn sắp nhận webhook từ một API ngoài.
 :::
 
 ::::sheet
@@ -103,13 +103,12 @@ Controller webhook nhận `@RequestBody WebhookEvent`, tính HMAC trên JSON ser
 
 ## 2. Ý chính
 
-Nhà cung cấp là người nước ngoài; adapter là phiên dịch viên duy nhất của công ty. Đổi đối tác chỉ cần đổi phiên dịch. Xét trước thứ sai thì mất nhiều nhất: bảo mật sai là mất tiền thật, hiệu năng sai còn bù được bằng cache và thêm máy.
+Adapter là phiên dịch viên duy nhất giữa mình và nhà cung cấp. Xét trước thứ sai thì mất nhiều nhất: bảo mật sai là mất tiền thật, hiệu năng sai còn bù được bằng cache và thêm máy.
 
 | Kiểu | Dùng khi | Không dùng khi |
 | --- | --- | --- |
 | Đồng bộ, chờ kết quả | nhanh dưới 1–2 giây: tỉ giá, kiểm địa chỉ | việc lâu: latency của họ thành của mình |
 | Tạo đồng bộ, kết quả qua webhook | thanh toán, eKYC | bạn không mở được endpoint công khai |
-| Tạo đồng bộ, polling | họ không có webhook | họ rate limit chặt |
 | Queue + worker | không cần chờ: email, SMS, đẩy đơn | người dùng cần kết quả ngay |
 
 Webhook có thể không bao giờ tới (endpoint chết lúc họ gọi, sai URL). Dùng **cả hai**: webhook là đường chính; quá hạn thì hỏi trạng thái; job quét yêu cầu treo; đối soát hằng ngày bằng file.
@@ -122,9 +121,7 @@ Webhook có thể không bao giờ tới (endpoint chết lúc họ gọi, sai U
 | 2. Chống phát lại | timestamp được ký, lệch quá 5 phút thì từ chối; dedupe theo event id |
 | 3. Lưu rồi trả 2xx | ghi DB hoặc outbox, xử lý nặng chạy sau |
 | 4. Chịu trùng và sai thứ tự | `refunded` có thể tới trước `succeeded`: state machine chỉ đi tiến |
-| 5. Lưu "mình đã trả gì" | mã phản hồi quyết định họ có retry không |
 
-Lọc IP nguồn là lớp phụ, không thay chữ ký. VNPay gửi lại IPN khi merchant trả lỗi hoặc không kịp trả lời, nên handler phải an toàn khi chạy **đồng thời**.
 
 ## 3. Trong Java
 
@@ -145,7 +142,7 @@ ResponseEntity<String> receive(@RequestBody byte[] raw,
 }
 ```
 
-Ngoài adapter, code nghiệp vụ chỉ thấy `PaymentGateway` với `createCheckout`, `queryStatus`, `parseCallback` và enum của mình; không có `vnp_ResponseCode` nào lọt ra. Ngôn ngữ khác: Node.js cần `express.raw()` để giữ body thô; Go đọc `io.ReadAll(r.Body)` trước khi `json.Unmarshal`.
+Ngoài adapter, code nghiệp vụ chỉ thấy `PaymentGateway` với `createCheckout`, `queryStatus`, `parseCallback` và enum của mình; không có `vnp_ResponseCode` nào lọt ra. Ngôn ngữ khác: Node.js cần `express.raw()` để giữ body thô.
 
 ::::deep[Chọn nhà cung cấp]
 So theo bảy nhóm: bảo mật và tuân thủ, phí, độ tin cậy (SLA, API truy vấn trạng thái, cách retry callback), tiền về (T+1 hay T+n, đối soát file hay API), tích hợp (tài liệu, sandbox), vận hành (hỗ trợ, kênh sự cố), chi phí thoát.
@@ -165,7 +162,6 @@ Một nhà cung cấp dễ tích hợp và đối soát, nhưng họ sự cố l
 - [ ] Có kiểm timestamp và dedupe event id.
 - [ ] Chuyển trạng thái là `UPDATE` có điều kiện, chỉ đi tiến.
 - [ ] Mã của nhà cung cấp không xuất hiện ngoài adapter; mã lạ thành `Unknown` và báo động.
-- [ ] Lời gọi ra có timeout và idempotency key; mỗi lời gọi một dòng log có mã tham chiếu hai bên.
 
 ## 5. Bài tập
 
@@ -179,7 +175,6 @@ Dịch vụ eKYC nhận ảnh CCCD và chân dung, trả kết quả sau 5–60 
 - **Worker** gọi nhà cung cấp với idempotency key = `kyc_request.id`, timeout, retry có jitter.
 - **Webhook**: kiểm chữ ký body thô và timestamp, lưu nguyên văn, chuyển trạng thái có điều kiện, trả 2xx ngay.
 - **Job** mỗi phút hỏi trạng thái các yêu cầu `PROCESSING` quá 2 phút, giới hạn tốc độ.
-- Mã lạ thành `NEEDS_REVIEW` cho người duyệt tay.
 ::::
 
 ### Bài 2: "Đơn vẫn chờ dù đã trả tiền"

@@ -26,7 +26,7 @@ flowchart LR
 - Webhooks: verify the signature on the **raw body**, check the timestamp, dedupe by event id, store then return 2xx fast.
 - **Anti-corruption layer**: the provider's status codes live only in the adapter; unknown codes become `Unknown`.
 
-**Read on if:** you are about to integrate a payment gateway, eKYC, or any external API that sends webhooks.
+**Read on if:** you are about to receive webhooks from an external API.
 :::
 
 ::::sheet
@@ -103,13 +103,12 @@ A webhook controller takes `@RequestBody WebhookEvent` and computes the HMAC ove
 
 ## 2. Key idea
 
-The provider speaks a foreign language; the adapter is the company's only interpreter. Changing partners means changing the interpreter. Look first at what costs most when wrong: a security mistake loses real money, a performance mistake can be patched with caches and machines.
+The adapter is the only interpreter between you and the provider. Look first at what costs most when wrong: a security mistake loses real money, a performance mistake can be patched with caches and machines.
 
 | Style | Use when | Don't use when |
 | --- | --- | --- |
 | Synchronous, wait for the result | fast, under 1–2 s: exchange rates, address checks | long tasks: their latency becomes yours |
 | Create synchronously, result via webhook | payments, eKYC | you can't expose a public endpoint |
-| Create synchronously, poll | they have no webhooks | they rate-limit tightly |
 | Queue + worker | no need to wait: email, SMS, pushing orders | the user needs the result now |
 
 A webhook may never arrive (endpoint down when they call, wrong URL). Use **both**: webhooks as the main path; ask for status when overdue; a job scans stuck requests; daily reconciliation by file.
@@ -122,9 +121,7 @@ A webhook may never arrive (endpoint down when they call, wrong URL). Use **both
 | 2. Replay protection | a signed timestamp, reject skew over 5 minutes; dedupe by event id |
 | 3. Store, then 2xx | write to the DB or outbox; heavy work runs later |
 | 4. Tolerate duplicates and reordering | `refunded` can arrive before `succeeded`: the state machine only moves forward |
-| 5. Record what you replied | the response code decides whether they retry |
 
-Source IP filtering is an extra layer, not a replacement for signatures. VNPay resends IPNs when the merchant returns an error or doesn't answer in time, so the handler must be safe under **concurrency**.
 
 ## 3. In Java
 
@@ -145,7 +142,7 @@ ResponseEntity<String> receive(@RequestBody byte[] raw,
 }
 ```
 
-Outside the adapter, business code sees only `PaymentGateway` with `createCheckout`, `queryStatus`, `parseCallback` and our own enums; no `vnp_ResponseCode` leaks out. Other languages: Node.js needs `express.raw()` to keep the raw body; Go reads `io.ReadAll(r.Body)` before `json.Unmarshal`.
+Outside the adapter, business code sees only `PaymentGateway` with `createCheckout`, `queryStatus`, `parseCallback` and our own enums; no `vnp_ResponseCode` leaks out. Other languages: Node.js needs `express.raw()` to keep the raw body.
 
 ::::deep[Choosing a provider]
 Compare across seven groups: security and compliance, fees, reliability (SLA, a status query API, callback retries), settlement (T+1 or T+n, reconciliation by file or API), integration (docs, sandbox), operations (support, incident channels), exit cost.
@@ -165,7 +162,6 @@ One provider is easy to integrate and reconcile, but their outage is your lost r
 - [ ] Timestamps are checked and event ids deduplicated.
 - [ ] State transitions are conditional `UPDATE`s that only move forward.
 - [ ] Provider codes never appear outside the adapter; unknown codes become `Unknown` and alert.
-- [ ] Outbound calls have timeouts and idempotency keys; each call logs one line with both sides' reference ids.
 
 ## 5. Exercises
 
@@ -179,7 +175,6 @@ An eKYC service takes an ID card photo and a portrait, returns results 5–60 s 
 - **Worker** calls the provider with idempotency key = `kyc_request.id`, a timeout, jittered retries.
 - **Webhook**: verify the raw-body signature and timestamp, store it verbatim, transition conditionally, return 2xx at once.
 - **Job** every minute queries requests stuck in `PROCESSING` for over 2 minutes, rate-limited.
-- Unknown codes become `NEEDS_REVIEW` for a human.
 ::::
 
 ### Exercise 2: "Paid but the order is still pending"
