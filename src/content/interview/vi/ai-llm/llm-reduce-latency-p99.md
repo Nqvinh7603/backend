@@ -4,8 +4,8 @@ level: senior
 access: pro
 order: 60
 tags: [llm, latency, streaming, prompt-caching]
-posts: [chi-phi-va-do-tre-llm-api, goi-llm-tu-backend]
-related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss]
+posts: [chi-phi-va-do-tre-llm-api, goi-llm-tu-backend, tim-kiem-lai-full-text-vector-rerank]
+related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss, hybrid-search-and-reciprocal-rank-fusion, hybrid-search-postgres-or-elasticsearch]
 ---
 
 ## Trả lời ngắn
@@ -44,8 +44,22 @@ related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss]
 
 - **Đổi model nhỏ, kiểm chất lượng thế nào?** Tập vàng chạy trên cả hai model, so điểm trước khi đổi.
 - **Độ trễ cảm nhận khác tổng thời gian thế nào?** Người dùng thấy chữ đầu sau 500 ms thì chờ được 10 s; stream cải thiện cảm nhận, không cải thiện tổng.
+- **Thêm reranker làm p95 của `/search` tăng vọt thì sao?** Tắt rerank bằng cờ, quay về thứ tự RRF; sửa gốc: chỉ rerank 30–50 ứng viên, timeout ~300 ms rồi fallback, circuit breaker cho API rerank.
 - **Bẫy:** "Prompt ngắn hơn là nhanh hơn nhiều." Token vào ảnh hưởng thời gian tới token đầu; tổng thời gian chủ yếu do token ra.
 
 ::::deep[Vì sao token ra là nút thắt]
 Model xử lý toàn bộ token vào **song song** trong một lượt (prefill), nhưng sinh token ra **từng cái một** (decode), mỗi token phụ thuộc token trước. 2.000 token vào có thể prefill trong vài trăm ms, còn 1.000 token ra ở 50 token/s mất 20 giây. Vì vậy yêu cầu output gọn (JSON schema chặt, "trả lời tối đa 3 câu", `max_tokens`) thường giảm độ trễ nhiều hơn mọi tối ưu khác.
+::::
+
+::::deep[Reranker làm chậm tìm kiếm lai]
+Cross-encoder đọc cả cặp (câu hỏi, tài liệu) trong một lần chạy model, nên chi phí **tỉ lệ với số ứng viên**; 200 ứng viên là chậm và dễ vượt quota (429), client retry làm chậm thêm, không có fallback thì lỗi rerank thành lỗi cả request.
+
+| Việc | Lý do |
+|---|---|
+| Cửa sổ rerank 30–50 | Phần đầu danh sách RRF đã chứa gần hết tài liệu đúng |
+| Timeout 300 ms, fallback về RRF | Rerank là cải thiện, không phải điều kiện bắt buộc |
+| Circuit breaker, không retry dồn dập | Tránh khuếch đại khi provider quá tải |
+| Đo MRR trước và sau | Chứng minh rerank đáng độ trễ thêm |
+
+Autocomplete cần dưới ~50 ms, không chỗ cho rerank; RAG chấp nhận thêm vài trăm ms. Model mở họ bge-reranker tự host tránh quota, đổi lại phải vận hành GPU/CPU.
 ::::

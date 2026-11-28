@@ -4,8 +4,8 @@ level: senior
 access: pro
 order: 180
 tags: [error-handling, problem-details, api-design, security]
-posts: [xu-ly-loi-spring-boot]
-related: [spring-restcontrolleradvice-exception-handling, servlet-filter-vs-handlerinterceptor]
+posts: [xu-ly-loi-spring-boot, thiet-ke-rest-api-spring-boot, rest-api-async-job-va-idempotency-key, dto-response-va-validation-rest-spring]
+related: [spring-restcontrolleradvice-exception-handling, servlet-filter-vs-handlerinterceptor, http-status-codes-rest-api, bean-validation-request-dto]
 ---
 
 ## Short answer
@@ -57,8 +57,17 @@ Each business exception carries an **`ErrorCode`** (an enum with status and titl
 - **How should a login API fail?** The same message for "no such user" and "wrong password", to prevent user enumeration.
 - **Keeping the error contract between services?** Define it in OpenAPI and add contract tests.
 - **Your own `record ErrorResponse` or `ProblemDetail`?** Prefer `ProblemDetail` (Spring 6+): it already follows RFC 9457, and `instance` replaces a `path` field; add `code`, `traceId`, `timestamp` with `setProperty(...)`. A hand-written record only makes sense when an existing error contract already has clients.
+- **Why not wrap every response in `{meta, data}` and always return `200`?** It breaks retries, caching, alerts and SLOs, which all key off the HTTP status; if an envelope is mandatory, the real status must still be correct.
 - **Trap:** "Returning exception details helps the frontend debug faster." Debugging uses the `traceId` and central logs; leaking stack traces is a security misconfiguration in the OWASP Top 10.
 
 ::::deep[Logging and measuring errors]
 Log 4xx errors at a low level (INFO/DEBUG) so they don't flood alerts: they are usually bad client input. The 5xx rate is the SLI worth alerting on. Using `code` as a metric tag is fine because the catalog has a bounded set of values.
+::::
+
+::::deep[Enabling ProblemDetail, validation errors and numeric codes]
+- Spring Boot 3 and 4 ship an RFC 9457 handler you switch on with `spring.mvc.problemdetails.enabled=true`; validation errors add an `errors: [{"field": "checkIn", "message": "must be in the future"}]` array.
+- Some teams use **6-digit business codes** (first 3 digits = HTTP status, last 3 = sequence, e.g. `409003`). That only helps if the prefix **always matches the real status**, enforced by an automated test; one meaning per code, never reused.
+- The error code catalog is a **contract**: adding a code is non-breaking, changing what an existing code means is breaking.
+- Give a dedicated code only to errors the client must handle differently (room sold out vs voucher expired), not to every exception.
+- Share it through an internal starter so every service returns the same format.
 ::::

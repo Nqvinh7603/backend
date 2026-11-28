@@ -4,8 +4,8 @@ level: mid
 access: pro
 order: 1080
 tags: [data-modeling, soft-delete, audit, trigger]
-posts: [quy-trinh-data-modeling-va-table-template]
-related: [data-modeling-process-new-feature, atomic-counters-and-aggregated-metrics]
+posts: [quy-trinh-data-modeling-va-table-template, orm-va-jpa-phan-2]
+related: [data-modeling-process-new-feature, atomic-counters-and-aggregated-metrics, jpa-inheritance-strategies]
 ---
 
 ## Trả lời ngắn
@@ -57,4 +57,26 @@ Sai thì **ghi bút toán đảo**, không sửa. Bỏ `updated_*` và `version`
 
 - **`version` để làm gì?** Kết hợp `@Version` chống lost update khi hai người sửa cùng bản ghi.
 - **Audit nghiêm túc cần gì?** Ai đổi gì, giá trị cũ/mới: bảng history hoặc CDC sang kho riêng, không chỉ `updated_by`.
+- **Spring Data JPA auditing cần gì?** `@EnableJpaAuditing`, entity gắn `AuditingEntityListener` (qua `@MappedSuperclass` chung) và bean `AuditorAware` trả người đang thao tác; bulk `@Modifying` update và SQL tay không được audit.
 - **Bẫy:** "Soft delete là mặc định an toàn cho mọi bảng." Nó dễ gây bug lọc thiếu và lộ dữ liệu "đã xoá".
+
+::::deep[Cài JPA auditing và các chỗ nó không chạy]
+```java
+@Configuration @EnableJpaAuditing          // class riêng, không đặt trên @SpringBootApplication
+class JpaAuditingConfig {}
+
+@MappedSuperclass @EntityListeners(AuditingEntityListener.class)
+public abstract class BaseEntity {
+    @CreatedDate @Column(updatable = false) private Instant createdAt;
+    @LastModifiedDate private Instant updatedAt;
+    @CreatedBy @Column(updatable = false) private String createdBy;
+    @LastModifiedBy private String updatedBy;
+}
+```
+
+- `AuditorAware` đọc `SecurityContextHolder`, trả `"system"` cho job/consumer không có user; lưu id thay vì username (username có thể đổi).
+- Không chạy với `@Modifying @Query("update ...")`, native SQL, script migration; entity không đổi gì thì không có UPDATE nên `updatedAt` giữ nguyên. Cần đúng tuyệt đối thì `DEFAULT now()` hoặc trigger ở DB.
+- `@EnableJpaAuditing` trên class `@SpringBootApplication` làm test slice như `@WebMvcTest` lỗi khởi động.
+- Dùng `Instant`, không `LocalDateTime`. `@LastModifiedDate` cũng được điền khi tạo mới (`modifyOnCreate = true`).
+- `@CreationTimestamp`/`@UpdateTimestamp` của Hibernate chỉ lo thời gian; cần giá trị cũ/mới thì Hibernate Envers, bảng history hoặc CDC.
+::::

@@ -5,7 +5,7 @@ access: free
 order: 260
 tags: [docker, image, container, registry]
 posts: [docker-cho-spring-boot]
-related: [container-vs-virtual-machine, dockerfile-spring-boot-best-practices, build-once-promote-artifact]
+related: [container-vs-virtual-machine, dockerfile-spring-boot-best-practices, ci-cd-pipeline-stages-spring-boot]
 ---
 
 ## Trả lời ngắn

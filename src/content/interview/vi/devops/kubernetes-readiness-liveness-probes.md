@@ -4,8 +4,8 @@ level: junior
 access: pro
 order: 80
 tags: [kubernetes, probes, actuator]
-posts: [chien-luoc-deploy-rolling-blue-green-canary, kubernetes-cho-backend-dev]
-related: [kubernetes-pod-deployment-service, zero-downtime-rolling-update-graceful-shutdown, jvm-container-crashloop-oomkilled-debug]
+posts: [chien-luoc-deploy-rolling-blue-green-canary, kubernetes-cho-backend-dev, spring-boot-actuator-va-giam-sat-production]
+related: [kubernetes-pod-deployment-service, zero-downtime-rolling-update-graceful-shutdown, jvm-container-crashloop-oomkilled-debug, spring-boot-actuator-endpoints-security]
 ---
 
 ## Trả lời ngắn
@@ -59,8 +59,23 @@ livenessProbe:
 
 - **GC pause dài có làm pod bị restart không?** Có, nếu timeout và `failureThreshold` liveness quá gắt.
 - **Probe nên chạy ở port nào?** **Management port riêng**, để không bị thread pool của API đang quá tải chặn.
+- **Tự chuyển trạng thái readiness được không?** Được: `AvailabilityChangeEvent.publish(ctx, ReadinessState.REFUSING_TRAFFIC)`, ví dụ khi consumer lag quá lớn.
 - **Bẫy:** "Readiness và liveness dùng chung một endpoint kiểm tra mọi thứ." Hai probe có mục đích và hậu quả khác nhau.
 
 ::::deep[Tính thời gian chịu đựng của probe]
 Thời gian từ lúc kẹt tới lúc restart ≈ `periodSeconds × failureThreshold` (cộng `timeoutSeconds`). Với cấu hình trên: liveness 10 s × 3 = ~30 giây. Nếu GC full có thể dừng 5–10 giây, timeout 1 giây mặc định sẽ fail liên tiếp; đặt `timeoutSeconds` vài giây và đủ `failureThreshold`, rồi sửa gốc là GC pause chứ không chỉ nới probe.
+::::
+
+::::deep[Vì sao DB chậm làm cả cụm restart liên tục, và cấu hình health group]
+1. Health indicator `db` chạy lâu hơn `timeoutSeconds` của probe nên probe timeout.
+2. Liveness có `db`, sau `failureThreshold` lần kubelet kill pod.
+3. Pod mới khởi động, mở lại pool kết nối, DB càng quá tải; vòng lặp lặp lại.
+
+```yaml
+management.endpoint.health.group:
+  liveness.include: livenessState            # không có db
+  readiness.include: readinessState,db       # cân nhắc kỹ trước khi thêm dependency
+```
+
+Readiness có `db` thì DB chung chết làm mọi pod not-ready và ingress trả 503; đôi khi tốt hơn là để app tự trả lỗi có kiểm soát qua circuit breaker. Dependency bên ngoài như cổng thanh toán: không gọi API thật mỗi lần probe, dùng tỉ lệ lỗi gần đây hoặc kết quả cache, chỉ để quan sát và cảnh báo. App khởi động chậm thì dùng `startupProbe`, đừng nới `initialDelaySeconds` của liveness.
 ::::

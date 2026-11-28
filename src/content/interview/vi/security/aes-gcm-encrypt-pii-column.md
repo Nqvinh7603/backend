@@ -5,7 +5,7 @@ access: pro
 order: 150
 tags: [encryption, aes-gcm, pii, kms]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]
-related: [searchable-encrypted-pii-blind-index, webhook-replay-protection-secret-rotation, password-storage-bcrypt-argon2]
+related: [webhook-replay-protection-secret-rotation, password-storage-bcrypt-argon2]
 ---
 
 ## Trả lời ngắn
@@ -56,4 +56,20 @@ Cùng khoá + cùng nonce cho hai thông điệp → XOR hai ciphertext ra XOR h
 - **Sao không dùng TDE của database?** TDE chỉ chống lộ đĩa/backup; ai query được vẫn đọc plaintext. Mã hoá tầng ứng dụng chống cả DBA và SQL injection.
 - **Có cách nào tốt hơn mã hoá?** Data minimization: không lưu thì khỏi mã hoá; hoặc tokenization.
 - **Rủi ro thật nằm ở đâu?** Quản lý khoá và nơi plaintext rò ra (log, lỗi, cache).
+- **Đã mã hoá AES-GCM thì tìm khách theo số điện thoại thế nào?** Thêm cột **blind index**: HMAC-SHA256 bằng một khoá index riêng trên giá trị đã chuẩn hoá, có index, chỉ hỗ trợ tìm bằng.
 - **Bẫy:** "Mã hoá xong là xong." Thuật toán hiếm khi là điểm yếu; khoá và đường rò plaintext mới là.
+
+::::deep[Blind index: tìm được trên cột đã mã hoá]
+```sql
+ALTER TABLE customer
+  ADD COLUMN phone_enc  BYTEA NOT NULL,   -- keyId | nonce | ciphertext | tag
+  ADD COLUMN phone_bidx BYTEA NOT NULL;   -- HMAC-SHA256(indexKey, "+84901234567"), cắt 16 byte
+CREATE INDEX idx_customer_phone_bidx ON customer (phone_bidx);
+```
+
+- **Chuẩn hoá** trước khi tính (E.164 `+84901234567`): `0901 234 567` và `+84 901234567` phải ra cùng index.
+- **Khoá index tách khỏi khoá mã hoá**, cũng nằm trong KMS. **Không dùng SHA-256 trơn**: không gian số điện thoại chỉ khoảng 10⁹, brute force trong vài giây.
+- Truy vấn: tính `bidx` từ input → `WHERE phone_bidx = ?` → giải mã các dòng khớp để xác nhận (cắt ngắn có thể va chạm).
+- **Rò rỉ**: lộ việc hai dòng cùng giá trị và phân bố tần suất; không tìm theo tiền tố hay khoảng.
+- Xoay khoá index phải tính lại cả cột (chạy song song hai cột trong lúc chuyển). AES-SIV (deterministic encryption) lộ đẳng thức y hệt nhưng gộp đọc và tìm vào một ciphertext; blind index tách hai mục đích, xoay khoá linh hoạt hơn.
+::::

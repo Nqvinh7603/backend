@@ -5,7 +5,7 @@ access: free
 order: 40
 tags: [http, status-code, rest]
 posts: [web-va-rest-api, dto-response-va-validation-rest-spring, thiet-ke-rest-api-spring-boot]
-related: [http-methods-get-post-put-delete, rest-error-response-format, async-job-202-accepted-rest]
+related: [http-methods-get-post-put-delete, spring-api-error-response-design, async-job-202-accepted-rest]
 ---
 
 ## Trả lời ngắn

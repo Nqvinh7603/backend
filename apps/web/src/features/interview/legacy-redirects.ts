@@ -6,6 +6,7 @@
 //   /interview/<khu vực cũ>/<bài>/<câu cũ>/  câu đã chuyển → /interview/<chủ đề>/<slug mới>/; câu bị bỏ → trang chủ đề gần nhất
 //   /interview/<khu vực cũ>/<bài>/           bộ câu của một bài → trang chủ đề gần nhất
 //   /interview/<chủ đề>/<slug>/              câu đã đổi chủ đề (slug giữ nguyên) → chủ đề hiện tại của câu
+//   /interview/<chủ đề>/<slug đã gộp/bỏ>/    → câu nhận phần gộp (hoặc câu gần nhất)
 //   /interview/<khu vực cũ | chủ đề đã bỏ>/  → chủ đề thay thế
 // URL đang có (chủ đề, câu, answers/…, review, mock) không bao giờ khớp: hàm trả null và request đi tiếp như thường.
 
@@ -14,6 +15,7 @@ export type LegacyRedirectTable = {
   questions: [slug: string, topic: number][];
   areas: Record<string, number>;
   retired: Record<string, number>;
+  removed: Record<string, number>;
   sets: Record<string, number>;
   old: Record<string, number>;
 };
@@ -55,6 +57,7 @@ function resolve({ table, topicOf }: Index, pathname: string): string | null {
     const [first, second] = parts;
     const current = topicOf.get(second);
     if (current !== undefined) return table.topics[current] === first ? null : question(second);
+    if (Object.hasOwn(table.removed, second) && (isCurrentTopic(first) || first in table.retired)) return question(table.questions[table.removed[second]][0]);
     if (first in table.retired) return topic(table.retired[first]);
     if (first in table.areas && second in table.sets) return topic(table.sets[second]);
     return null;

@@ -4,8 +4,8 @@ level: junior
 access: free
 order: 100
 tags: [sorting, algorithms]
-posts: [thuat-toan-co-ban-phan-2]
-related: [stable-sort, java-arrays-sort-timsort, external-sort-large-file]
+posts: [thuat-toan-co-ban-phan-2, thuat-toan-co-ban, bai-tap-de-quy-va-sap-xep]
+related: [java-arrays-sort-timsort, external-sort-large-file, comparable-vs-comparator]
 ---
 
 ## Trả lời ngắn
@@ -52,4 +52,22 @@ Pivot luôn là phần tử nhỏ nhất/lớn nhất, mỗi lần chỉ bớt m
 
 - **Java dùng gì?** Dual-pivot quicksort cho mảng nguyên thuỷ, TimSort (biến thể merge sort) cho object.
 - **Sắp file lớn hơn RAM?** External merge sort.
+- **Sort ổn định (stable) là gì, khi nào quan trọng?** Phần tử có khoá bằng nhau giữ thứ tự cũ; quan trọng khi sắp nhiều lượt theo nhiều tiêu chí hoặc thứ tự cũ có nghĩa (thời gian tạo).
 - **Bẫy:** "Quicksort luôn nhanh nhất." Nhanh trung bình, nhưng với đầu vào người dùng kiểm soát mà pivot cố định thì có thể bị tấn công đẩy về O(n²).
+
+::::deep[Sort ổn định: ví dụ, và cái nào ổn định trong Java]
+Đơn hàng đã sắp theo thời gian tạo, giờ sắp tiếp theo `status`:
+
+| Trước | Sau (stable) | Sau (không stable, có thể) |
+|---|---|---|
+| (NEW, 09:00) | (DONE, 09:05) | (DONE, 09:10) |
+| (DONE, 09:05) | (DONE, 09:10) | (DONE, 09:05) |
+| (NEW, 09:07) | (NEW, 09:00) | (NEW, 09:07) |
+| (DONE, 09:10) | (NEW, 09:07) | (NEW, 09:00) |
+
+- **Ổn định**: merge, insertion, TimSort. **Không**: quick, heap, selection (selection swap `[5a, 5b, 3]` thành `[3, 5b, 5a]`).
+- `List.sort`, `Collections.sort`, `Arrays.sort(Object[])`, `Stream.sorted` ổn định (Javadoc bảo đảm); `Arrays.sort(int[])` thì không, nhưng hai số nguyên thuỷ bằng nhau không phân biệt được nên không sao.
+- Sort nhiều khoá bằng nhiều lượt: khoá phụ trước, khoá chính sau; Java hiện đại gọn hơn với `Comparator.comparing(...).thenComparing(...)`.
+- Quicksort ổn định được nếu thêm chỉ số gốc làm khoá phụ, tốn thêm O(n) bộ nhớ.
+- Bẫy: "stable" không có nghĩa là không bị worst case; nó chỉ nói về thứ tự các phần tử bằng nhau.
+::::

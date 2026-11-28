@@ -55,6 +55,7 @@ spec:
 - **What's the Gateway API?** The successor to Ingress, separating the infrastructure team's role from the app team's.
 - **How does Kubernetes differ from Docker?** Docker builds images and runs containers on **one machine**; Kubernetes **orchestrates** containers across a cluster: it replaces dead pods, scales, does rolling updates and discovery. Since 1.24 Kubernetes no longer uses Docker Engine as its runtime but containerd/CRI-O; images built with Docker still run because they follow the OCI standard.
 - **If Ingress is just YAML, who runs it?** An **Ingress controller** (Traefik, HAProxy, Envoy Gateway, a cloud controller such as the AWS Load Balancer Controller) reads the rules and acts as an L7 reverse proxy. The community **ingress-nginx project was retired in March 2026**; new clusters should pick another controller or go straight to Gateway API.
+- **Does a successful `kubectl apply` mean the deploy is done?** No: apply only records the desired spec; wait for `kubectl rollout status` and check readiness.
 - **Trap:** "A Service is a proxy process." kube-proxy (iptables/IPVS) or eBPF programs rules on each node; there's no intermediate hop.
 
 ::::deep[Service DNS, and why pods call each other by short names]
@@ -72,4 +73,22 @@ DNS → cloud LB (L4) → Ingress controller pod → match host + path
 ```
 
 One LB for every HTTP service instead of one `type: LoadBalancer` per service; TLS, HTTPS redirects and path rewrites live in one place.
+::::
+
+::::deep[The full production set, and what breaks without each piece]
+| Object | Answers |
+|---|---|
+| Namespace | Which team/environment owns it, what quota |
+| ConfigMap / Secret | Where config and passwords come from (not baked into the image) |
+| requests/limits | How much CPU and RAM the scheduler must reserve |
+| HPA | When to add or remove pods |
+| PodDisruptionBudget | How many pods may go down during a node drain |
+| ServiceAccount, NetworkPolicy | Which APIs the pod may call, who may call the pod |
+
+- **No readiness probe**: the pod gets traffic before the app has started, so every deploy throws 502s.
+- **No requests**: the scheduler places pods badly and a CPU-based HPA has nothing to compute against.
+- **No PDB**: a node drain can take down every pod of the service at once.
+- **Secrets written straight into YAML in Git**: base64 is not encryption; use External Secrets, Sealed Secrets or the cloud's secret manager.
+
+Use immutable image tags (`order:1.4.0`), never `latest`. With an HPA, drop `replicas` from the Deployment in Git, otherwise every apply resets the pod count. A ConfigMap consumed as env vars needs a new rollout to take effect; for many environments use Helm or Kustomize and deploy through GitOps (Argo CD, Flux).
 ::::

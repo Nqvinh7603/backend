@@ -5,7 +5,7 @@ access: free
 order: 220
 tags: [mybatis, result-mapping]
 posts: [orm-va-jpa]
-related: [mybatis-dynamic-sql-xml-vs-annotation, mybatis-n-plus-one-nested-select, mybatis-vs-mybatis-plus]
+related: [mybatis-dynamic-sql-xml-vs-annotation, mybatis-n-plus-one-nested-select, jpa-vs-hibernate-vs-jdbc-mybatis]
 ---
 
 ## Trả lời ngắn

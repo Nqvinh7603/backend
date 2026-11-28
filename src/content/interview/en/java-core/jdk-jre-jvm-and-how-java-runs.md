@@ -5,7 +5,7 @@ access: free
 order: 10
 tags: [jvm, jdk, basics]
 posts: [java-co-ban, hello-world-va-ba-loai-loi-java]
-related: [java-compile-runtime-logic-errors, jit-compilation-and-jvm-warmup, java-lts-versions-and-distributions]
+related: [java-checked-vs-unchecked-exceptions, jit-compilation-and-jvm-warmup, java-lts-versions-and-distributions]
 ---
 
 ## Short answer

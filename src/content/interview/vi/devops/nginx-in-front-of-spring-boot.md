@@ -5,7 +5,7 @@ access: free
 order: 250
 tags: [nginx, reverse-proxy, tls, spring-boot]
 posts: [reverse-proxy-nginx-routing, docker-cho-spring-boot]
-related: [reverse-proxy-vs-forward-proxy, nginx-location-proxy-pass-rules, nginx-upstream-keepalive-buffering-retry]
+related: [reverse-proxy-vs-forward-proxy]
 ---
 
 ## Trả lời ngắn

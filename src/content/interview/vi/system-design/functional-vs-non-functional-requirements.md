@@ -4,8 +4,8 @@ level: junior
 access: free
 order: 10
 tags: [requirements, nfr]
-posts: [phong-van-system-design-quy-trinh-va-yeu-cau, pet-project-thuc-hanh]
-related: [prioritize-nfr-wallet-vs-social-network, system-design-interview-first-10-minutes]
+posts: [phong-van-system-design-quy-trinh-va-yeu-cau, pet-project-thuc-hanh, kien-truc-phan-mem-thuc-dung-architectural-driver]
+related: [prioritize-nfr-wallet-vs-social-network, system-design-interview-first-10-minutes, architecture-tradeoffs-with-business, avoid-overengineering-ddd-clean]
 ---
 
 ## Trả lời ngắn
@@ -51,8 +51,24 @@ related: [prioritize-nfr-wallet-vs-social-network, system-design-interview-first
 
 - **NFR nào quan trọng nhất cho hệ thống X?** Xếp hạng và giải thích vì sao, đừng liệt kê ngang hàng.
 - **NFR xung đột nhau thì sao?** Chỉ ra (consistency vs availability, latency vs chi phí) và nói rõ hy sinh cái nào.
+- **Architectural driver là gì?** Những yếu tố định hình kiến trúc: tính năng cốt lõi, quality attribute, constraint (ngân sách, công nghệ bắt buộc, luật) và mục tiêu kinh doanh; kiến trúc chủ yếu bị quyết định bởi quality attribute và constraint.
 - **Bẫy:** "NFR là phần phụ làm sau." Thêm availability hay idempotency sau khi đã có kiến trúc thường phải làm lại từ đầu.
 
 ::::deep[Một NFR đo được gồm những phần nào]
 Một NFR đầy đủ có bốn phần: **metric** (p95 latency, tỉ lệ request thành công), **ngưỡng** (< 200 ms, 99,95%), **điều kiện** (500 RPS, 10 triệu bản ghi, giờ cao điểm), và **cửa sổ đo** (mỗi tháng, mỗi 5 phút). Thiếu điều kiện tải thì "p95 < 200 ms" có thể đúng trên máy dev nhưng sai hoàn toàn trên production.
+::::
+
+::::deep[Bốn nhóm architectural driver, và giá của mỗi số 9]
+- **Functional requirement quan trọng**: luồng cốt lõi (thanh toán, đặt chỗ).
+- **Quality attribute**: hiệu năng, availability, bảo mật, khả năng mở rộng.
+- **Constraint**: ngân sách, công nghệ bắt buộc, luật.
+- **Mục tiêu kinh doanh**: time-to-market, chi phí vận hành.
+
+| SLA | Mỗi năm | Mỗi tháng (30 ngày) |
+|---|---|---|
+| 99% | 3,65 ngày | 7,2 giờ |
+| 99,9% | 8,76 giờ | 43,2 phút |
+| 99,99% | 52,6 phút | 4,3 phút |
+
+Mỗi số 9 thêm vào thường tăng chi phí đáng kể (multi-AZ, deploy không downtime, on-call), và chuỗi gọi nối tiếp là tích: ba service 99,9% chỉ còn khoảng 99,7%. SLI là thứ đo, SLO là mục tiêu nội bộ, SLA là cam kết hợp đồng có phạt; còn error budget thì được deploy nhanh, hết thì ưu tiên ổn định.
 ::::

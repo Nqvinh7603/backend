@@ -5,7 +5,7 @@ access: pro
 order: 100
 tags: [performance, problem-solving, caching]
 posts: [nguyen-tac-scalability-performance-availability, giai-quyet-van-de-va-trade-off]
-related: [p99-latency-vs-average, problem-definition-5-whys-root-cause, overload-protection-traffic-spike]
+related: [p99-latency-vs-average, blameless-postmortem-action-items, overload-protection-traffic-spike]
 ---
 
 ## Short answer

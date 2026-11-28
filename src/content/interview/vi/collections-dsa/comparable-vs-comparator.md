@@ -5,7 +5,7 @@ access: free
 order: 60
 tags: [collections, sorting, comparator]
 posts: [treemap-comparator-va-iterator]
-related: [comparator-contract-pitfalls, hash-linked-tree-set-map-choice, stable-sort]
+related: [comparator-contract-pitfalls, hash-linked-tree-set-map-choice, merge-sort-vs-quicksort]
 ---
 
 ## Trả lời ngắn

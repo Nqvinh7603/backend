@@ -5,7 +5,7 @@ access: pro
 order: 330
 tags: [sealed, enum, refactoring]
 posts: [enum-va-nested-class, toan-tu-va-re-nhanh-java, abstract-class-va-interface]
-related: [java-enum-basics, java-switch-expression-exhaustiveness, java-immutable-class-design]
+related: [java-enum-basics, sealed-interface-pattern-matching-switch, java-immutable-class-design]
 ---
 
 ## Short answer

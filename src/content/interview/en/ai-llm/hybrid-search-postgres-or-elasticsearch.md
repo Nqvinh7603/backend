@@ -5,7 +5,7 @@ access: pro
 order: 250
 tags: [hybrid-search, elasticsearch, postgresql, trade-off]
 posts: [tim-kiem-lai-full-text-vector-rerank]
-related: [hybrid-search-and-reciprocal-rank-fusion, hybrid-search-reranker-latency-incident, what-is-rag-and-when-pgvector-is-enough]
+related: [hybrid-search-and-reciprocal-rank-fusion, llm-reduce-latency-p99, what-is-rag-and-when-pgvector-is-enough]
 ---
 
 ## Short answer

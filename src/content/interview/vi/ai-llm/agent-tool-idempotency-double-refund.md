@@ -5,7 +5,7 @@ access: pro
 order: 330
 tags: [ai-agent, idempotency, tool-calling, payments]
 posts: [goi-tool-va-agent-trong-backend]
-related: [function-calling-who-executes-tools, agent-tool-authorization-least-privilege, hybrid-search-reranker-latency-incident]
+related: [function-calling-who-executes-tools, agent-tool-authorization-least-privilege, llm-reduce-latency-p99]
 ---
 
 ## Trả lời ngắn

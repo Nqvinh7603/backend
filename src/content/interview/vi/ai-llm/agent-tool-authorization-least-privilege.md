@@ -4,8 +4,8 @@ level: senior
 access: pro
 order: 340
 tags: [ai-agent, authorization, least-privilege, idor]
-posts: [goi-tool-va-agent-trong-backend]
-related: [function-calling-who-executes-tools, agent-tool-idempotency-double-refund, rag-permission-filtering-in-query, llm-tool-calling-least-privilege]
+posts: [goi-tool-va-agent-trong-backend, prompt-injection-va-bao-mat-ung-dung-llm, phan-quyen-rbac-sso-va-oauth2]
+related: [function-calling-who-executes-tools, agent-tool-idempotency-double-refund, rag-permission-filtering-in-query]
 ---
 
 ## Trả lời ngắn
@@ -52,8 +52,17 @@ List<Txn> myTransactions(@ToolParam(description = "Số ngày, 1-90") int days, 
 
 - **Tên chuẩn của rủi ro này?** OWASP Top 10 for LLM Applications: **Excessive Agency**.
 - **Sao không chặn ở prompt?** Văn bản dẫn dắt đến từ email, tài liệu RAG, kết quả tool khác; không chặn hết được, nên phải chặn thiệt hại trong code.
+- **Việc không đảo ngược (chuyển tiền, gửi email, xoá) thì sao?** Model **chỉ đề xuất** dạng có cấu trúc; server kiểm quy tắc (không vượt số đã trả, dưới hạn mức thì tự làm) hoặc người bấm xác nhận.
 - **Bẫy:** "Model đã được dặn chỉ tra khách hiện tại." Đó là lời dặn, không phải kiểm soát.
 
 ::::deep[IDOR qua model khác IDOR thường ở đâu]
 IDOR thường: người dùng tự sửa `id` trong URL. IDOR qua model: người dùng (hoặc nội dung độc trong email, tài liệu) **thuyết phục model** điền `id` của người khác vào tham số tool. Kiểm soát giống nhau: server không bao giờ tin `id` sở hữu từ phía client hay model, mà lấy danh tính từ session và kiểm quyền trên từng bản ghi. Khác biệt duy nhất là "client" giờ là một model có thể bị dẫn dắt.
+::::
+
+::::deep[Xác nhận, giới hạn số lần gọi và vì sao tool nguy hiểm không đặt ở defaultTools]
+- **`@Tool(requiresConfirmation = true)`** (Spring AI 2.1) dừng vòng gọi tool để người dùng cho phép trước khi chạy.
+- **Hạ giới hạn số lần gọi** mỗi lượt (mặc định 40 mỗi tool, 150 tổng) để chặn vòng lặp.
+- **Tách "soạn nháp" khỏi "gửi"**: model soạn, người bấm. Tool có tác dụng phụ cần **idempotency key** vì model có thể gọi lại.
+- `defaultTools` gắn tool vào **mọi** request qua ChatClient đó, kể cả câu hỏi không liên quan. Mỗi tool có mặt là một cánh cửa cho prompt injection; gắn theo request (`.tools(refundTools)` chỉ ở luồng hoàn tiền, sau khi đã xác thực) thu hẹp bề mặt tấn công và bớt token định nghĩa tool.
+- Classifier phát hiện injection chỉ giảm tỉ lệ; quy tắc ở server mới giới hạn thiệt hại.
 ::::

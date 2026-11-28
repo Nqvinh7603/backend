@@ -4,8 +4,8 @@ level: senior
 access: pro
 order: 180
 tags: [kubernetes, rolling-update, graceful-shutdown]
-posts: [chien-luoc-deploy-rolling-blue-green-canary, twelve-factor-app]
-related: [kubernetes-readiness-liveness-probes, blue-green-vs-canary-deployment, nginx-upstream-keepalive-buffering-retry]
+posts: [chien-luoc-deploy-rolling-blue-green-canary, twelve-factor-app, spring-boot-auto-configuration-va-vong-doi]
+related: [kubernetes-readiness-liveness-probes, blue-green-vs-canary-deployment, nginx-in-front-of-spring-boot, spring-bean-lifecycle-beanpostprocessor]
 ---
 
 ## Short answer
@@ -59,8 +59,18 @@ spring.lifecycle.timeout-per-shutdown-phase=25s
 
 - **Kafka consumers/background jobs on shutdown?** Stop taking new work, finish in-flight work, commit offsets.
 - **How do you prove zero downtime?** Run a continuous load test during the rollout: the error count must be zero.
+- **What does `server.shutdown=graceful` do?** Stops accepting new requests, waits for in-flight ones up to `spring.lifecycle.timeout-per-shutdown-phase` (30s by default), then closes the DB pool and consumers; it is the default since Boot 3.4.
 - **Trap:** "A readiness probe is enough for zero downtime." Pod shutdown is where most errors happen.
 
 ::::deep[The race between SIGTERM and endpoint removal]
 This is the part most candidates miss. Deleting a pod triggers two independent things: the kubelet runs preStop then sends SIGTERM, and the EndpointSlice controller removes the pod from the Service, after which each kube-proxy and ingress controller updates its rules. Nothing guarantees the second finishes before the first. The `preStop sleep` doesn't fix the race, it **buys time for it**: the pod keeps serving normally for those seconds, and only then starts shutting down.
+::::
+
+::::deep[Stopping cleanly beyond HTTP, and why SIGTERM never reaches the JVM]
+- **Kafka consumers**: stop polling, commit offsets of processed records; keep processing idempotent so a rerun is safe.
+- **`@Scheduled`/`@Async`**: `spring.task.scheduling.shutdown.await-termination=true` (and the same for `spring.task.execution`), with a wait period.
+- **Long jobs**: split them and checkpoint; you cannot wait forever.
+- **WebSocket, SSE**: clients must reconnect on their own.
+
+On SIGTERM the JVM runs shutdown hooks, and Spring registers one to close the context; on SIGKILL nothing runs. The signal only reaches the JVM if Java is PID 1, or the entrypoint script uses `exec java ...`. Example budget: 10s preStop + 25s graceful + a few seconds to close resources must stay under the 45s grace period.
 ::::

@@ -5,7 +5,7 @@ access: pro
 order: 150
 tags: [encryption, aes-gcm, pii, kms]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]
-related: [searchable-encrypted-pii-blind-index, webhook-replay-protection-secret-rotation, password-storage-bcrypt-argon2]
+related: [webhook-replay-protection-secret-rotation, password-storage-bcrypt-argon2]
 ---
 
 ## Short answer
@@ -56,4 +56,20 @@ Same key + same nonce for two messages → XORing the ciphertexts gives the XOR 
 - **Why not the database's TDE?** TDE only protects disks/backups; anyone who can query still reads plaintext. App-level encryption also defends against DBAs and SQL injection.
 - **Anything better than encrypting?** Data minimization: what you don't store needs no encryption; or tokenization.
 - **Where's the real risk?** Key management and wherever plaintext leaks (logs, errors, caches).
+- **With AES-GCM in place, how do you look a customer up by phone number?** Add a **blind index** column: HMAC-SHA256 with a separate index key over the normalised value, indexed, equality search only.
 - **Trap:** "Once it's encrypted, we're done." The algorithm is rarely the weak point; keys and plaintext leaks are.
+
+::::deep[Blind indexes: searching an encrypted column]
+```sql
+ALTER TABLE customer
+  ADD COLUMN phone_enc  BYTEA NOT NULL,   -- keyId | nonce | ciphertext | tag
+  ADD COLUMN phone_bidx BYTEA NOT NULL;   -- HMAC-SHA256(indexKey, "+84901234567"), truncated to 16 bytes
+CREATE INDEX idx_customer_phone_bidx ON customer (phone_bidx);
+```
+
+- **Normalise** before hashing (E.164 `+84901234567`): `0901 234 567` and `+84 901234567` must give the same index.
+- **Keep the index key separate from the encryption key**, also in KMS. **Never plain SHA-256**: the phone number space is about 10⁹, brute-forced in seconds.
+- Query: compute `bidx` from the input → `WHERE phone_bidx = ?` → decrypt the matching rows to confirm (truncation can collide).
+- **Leakage**: reveals that two rows share a value and the frequency distribution; no prefix or range search.
+- Rotating the index key means recomputing the whole column (run two columns side by side during the switch). AES-SIV (deterministic encryption) leaks equality just the same but uses one ciphertext for both reading and searching; a blind index separates the two and rotates more flexibly.
+::::

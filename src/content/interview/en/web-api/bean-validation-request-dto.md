@@ -5,7 +5,7 @@ access: pro
 order: 90
 tags: [validation, spring, dto]
 posts: [dto-response-va-validation-rest-spring]
-related: [rest-dto-vs-jpa-entity, put-vs-patch-rest-api, rest-error-response-format]
+related: [jpa-entity-vs-dto-api-response, put-vs-patch-rest-api, spring-api-error-response-design]
 ---
 
 ## Short answer

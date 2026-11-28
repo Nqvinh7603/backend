@@ -5,7 +5,7 @@ access: pro
 order: 170
 tags: [sorting, jdk, timsort]
 posts: [thuat-toan-co-ban-phan-2, bai-tap-de-quy-va-sap-xep, thuat-toan-co-ban]
-related: [merge-sort-vs-quicksort, stable-sort, comparator-contract-pitfalls]
+related: [merge-sort-vs-quicksort, comparator-contract-pitfalls]
 ---
 
 ## Short answer

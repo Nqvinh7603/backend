@@ -98,3 +98,11 @@ Có ít nhất một tiêu đề `## <số>. ` thì câu được hiểu là d�
 hiện thành tiêu đề có neo `#`; mục cuối là khung "Câu hỏi nối tiếp"; khối `::::deep` ở mục cuối được dời lên ngay sau Tóm tắt.
 Vì vậy luôn giữ đúng thứ tự: Trả lời ngắn → mục đánh số → Tóm tắt → Câu hỏi nối tiếp (+ `::::deep`). Câu chưa viết lại (ba mục
 Trả lời ngắn / Giải thích sâu / Mẹo trả lời) vẫn hiện như cũ.
+
+## Câu đã gộp hoặc bỏ
+
+Đợt lược 28/11/2026 (535 → 502 câu): bỏ câu phỏng vấn thật hầu như không hỏi, gộp câu trùng ý vào câu còn lại
+(phần riêng của câu bị gộp chuyển vào một khối `::::deep` và một câu hỏi nối tiếp của câu nhận).
+URL cũ không chết: `REMOVED_QUESTIONS` trong `apps/web/scripts/build-interview-redirects.mjs` ghi slug cũ → câu đích,
+chạy lại script để sinh `legacy-redirects.json` (proxy 301 cả vi và en). Bỏ thêm câu nào thì ghi vào đó, sửa `related:` của câu khác,
+và trỏ đích trong `apps/web/src/features/progress/legacy-question-map.json` sang câu mới.

@@ -5,7 +5,7 @@ access: pro
 order: 60
 tags: [twelve-factor, cloud-native, config]
 posts: [twelve-factor-app, kubernetes-cho-backend-dev]
-related: [build-once-promote-artifact, logging-levels-stdout-structured, kubernetes-pod-deployment-service]
+related: [ci-cd-pipeline-stages-spring-boot, logging-levels-stdout-structured, kubernetes-pod-deployment-service]
 ---
 
 ## Short answer

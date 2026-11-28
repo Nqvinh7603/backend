@@ -5,7 +5,7 @@ access: pro
 order: 230
 tags: [mybatis, n-plus-one, performance, pagination]
 posts: [orm-va-jpa, jpa-persistence-context-va-n-plus-1]
-related: [mybatis-resulttype-vs-resultmap, jpa-n-plus-one-problem, mybatis-first-second-level-cache]
+related: [mybatis-resulttype-vs-resultmap, jpa-n-plus-one-problem]
 ---
 
 ## Trả lời ngắn

@@ -4,8 +4,8 @@ level: junior
 access: free
 order: 50
 tags: [ci-cd, pipeline]
-posts: [ci-cd-pipeline-cho-backend, git]
-related: [build-once-promote-artifact, secrets-management-ci-kubernetes, git-branching-strategy-trunk-vs-gitflow]
+posts: [ci-cd-pipeline-cho-backend, git, twelve-factor-app]
+related: [secrets-management-ci-kubernetes, git-branching-strategy-trunk-vs-gitflow, twelve-factor-app-spring-boot]
 ---
 
 ## Short answer
@@ -52,9 +52,19 @@ Reproduce by running **the runner's exact image** locally.
 
 - **With pre-commit hooks, can CI skip checks?** No: hooks can be bypassed with `--no-verify`; CI is the gate (with branch protection).
 - **With AI review, can you drop human review?** No: AI is a secondary gate, misses bugs and skips some files (like dependency manifests); bots should auto-merge only patches that passed every check.
+- **Why build the image once and promote it?** So that what runs in production is exactly what was tested; rebuilding per environment can produce a different image and loses your rollback anchor.
 - **Trap:** "CI means having Jenkins." CI is the habit of merging to the main branch often with an automated build that stays green.
 
 ::::deep[Jenkins declarative vs scripted, and DORA metrics]
 - A **declarative pipeline** has a fixed structure (`pipeline { stages { … } }`) and is validated before running; **scripted** is free-form Groovy. Prefer declarative and move complex logic into a shared library.
 - Judge the pipeline with **DORA metrics**: deployment frequency, lead time for changes, change failure rate, MTTR (time to restore).
+::::
+
+::::deep[Build once, promote the same digest]
+1. CI builds the image **once**, tags it with the commit SHA (`order:3f9c2a1`), pushes it and records the **digest** `sha256:...`.
+2. Staging deploys that exact digest and runs smoke and integration tests.
+3. **Promote**: production references the same digest and only changes config (ConfigMap, Secret, env vars), usually through GitOps, a PR that bumps the digest in the manifest repo.
+4. **Rollback** = redeploy the previous digest, in seconds, no build needed.
+
+Preconditions: the image holds no per-environment config (no `application-prod.yml` with passwords baked in, no `-Pprod` at build time), the registry enforces immutable tags, and images are signed with cosign plus an SBOM. This is 12-factor's **build, release, run**. "Same commit, same image" only holds if you pin the base image by digest, lock dependency versions and fix the JAR timestamp (`project.build.outputTimestamp`).
 ::::

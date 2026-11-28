@@ -55,6 +55,7 @@ spec:
 - **Gateway API là gì?** Thế hệ kế tiếp của Ingress, tách vai trò đội hạ tầng và đội ứng dụng.
 - **Kubernetes khác Docker thế nào?** Docker build image và chạy container trên **một máy**; Kubernetes **điều phối** container trên cả cluster: tự thay pod chết, scale, rolling update, discovery. Từ 1.24 Kubernetes không dùng Docker Engine làm runtime nữa mà dùng containerd/CRI-O; image build bằng Docker vẫn chạy vì cùng chuẩn OCI.
 - **Ingress chỉ là YAML thì ai chạy nó?** Một **Ingress controller** (Traefik, HAProxy, Envoy Gateway, controller của cloud như AWS Load Balancer Controller) đọc rule và làm reverse proxy L7. Dự án cộng đồng **ingress-nginx đã ngừng phát triển từ tháng 3/2026**; cluster mới nên chọn controller khác hoặc đi thẳng Gateway API.
+- **`kubectl apply` thành công là deploy xong?** Chưa: apply chỉ ghi spec mong muốn; phải chờ `kubectl rollout status` và xem readiness.
 - **Bẫy:** "Service là một process proxy." kube-proxy (iptables/IPVS) hoặc eBPF lập trình rule ở mỗi node; không có hop trung gian.
 
 ::::deep[DNS của Service và vì sao pod gọi nhau bằng tên ngắn]
@@ -72,4 +73,22 @@ DNS → LB của cloud (L4) → pod Ingress controller → khớp host + path
 ```
 
 Một LB cho mọi service HTTP thay vì mỗi service một LB `type: LoadBalancer`; TLS, redirect HTTPS, rewrite path đặt ở một chỗ.
+::::
+
+::::deep[Đủ bộ để chạy production, và thiếu thành phần nào thì hỏng gì]
+| Thành phần | Trả lời câu hỏi |
+|---|---|
+| Namespace | Service thuộc đội/môi trường nào, quota bao nhiêu |
+| ConfigMap / Secret | Cấu hình và mật khẩu lấy từ đâu (không nằm trong image) |
+| requests/limits | Pod cần bao nhiêu CPU, RAM để scheduler xếp chỗ |
+| HPA | Bao giờ tăng giảm số pod |
+| PodDisruptionBudget | Lúc drain node được tắt tối đa mấy pod |
+| ServiceAccount, NetworkPolicy | Pod được gọi API nào, ai được gọi tới pod |
+
+- **Không readiness probe**: pod nhận traffic khi app chưa khởi động xong, mỗi lần deploy lỗi 502.
+- **Không requests**: scheduler xếp pod lung tung, HPA theo CPU không tính được.
+- **Không PDB**: drain node có thể tắt cùng lúc mọi pod của service.
+- **Secret ghi thẳng trong YAML trên Git**: base64 không phải mã hoá; dùng External Secrets, Sealed Secrets hoặc secret manager của cloud.
+
+Image dùng tag bất biến (`order:1.4.0`), không dùng `latest`. Có HPA thì bỏ `replicas` khỏi Deployment trong Git, nếu không mỗi lần apply sẽ đặt lại số pod. Đổi ConfigMap dạng biến môi trường phải rollout lại; nhiều môi trường thì Helm hoặc Kustomize, deploy bằng GitOps (Argo CD, Flux).
 ::::

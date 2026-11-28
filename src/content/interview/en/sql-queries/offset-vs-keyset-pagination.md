@@ -4,8 +4,8 @@ level: mid
 access: free
 order: 440
 tags: [pagination, performance, index]
-posts: [database-phan-3]
-related: [composite-index-leftmost-prefix, sql-logical-query-processing-order, slow-query-investigation-sql]
+posts: [database-phan-3, thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]
+related: [composite-index-leftmost-prefix, sql-logical-query-processing-order, slow-query-investigation-sql, rest-resource-design-stateless]
 ---
 
 ## Short answer
@@ -65,6 +65,7 @@ PostgreSQL uses the index directly for `(a, b) < (x, y)`. MySQL 8 supports it bu
 
 - **What if you sort by a non-unique column?** Add `id` to the `ORDER BY`, the index and the condition.
 - **What does Elasticsearch use?** `search_after`, the same idea.
+- **What shape does the client get as a cursor?** **Opaque**: base64 of `{createdAt, id}`, optionally HMAC-signed, so clients can't forge it and you can change the sort without breaking the contract.
 - **Trap:** "With an index, OFFSET is fast." The index avoids the sort; you still walk every skipped entry.
 
 ::::deep[Keyset with Spring Data, and a deferred join for admin screens]
@@ -89,4 +90,15 @@ ORDER BY p.created_at DESC, p.id DESC;
 ```
 
 It still walks 100,020 index entries, but doesn't read 100,000 data rows; much faster on wide tables. An approximate row count on PostgreSQL: `SELECT reltuples FROM pg_class WHERE relname = 'post'`.
+::::
+
+::::deep[The API contract for pagination]
+- **Do pages start at 0 or 1** (Spring Data `Pageable` defaults to 0): off-by-one between frontend and backend is a classic bug.
+- **Cap `size`**, e.g. at most 100.
+- **Whitelist sort fields**: map `sort=price` to a specific column. Accepting arbitrary column names leads to SQL injection (string-built `ORDER BY`) or sorting on an unindexed column that takes the DB down.
+- **`COUNT(*)` on a big table is expensive**: consider dropping `totalElements` and using `Slice` instead of `Page`.
+- **Fetch one extra row** (`LIMIT 21` for a page of 20) to know whether a next page exists without counting.
+- **Going back a page**: keep the first cursor too, and flip the comparison and the sort.
+
+Offset suits small admin tables that need page jumps; cursors fit feeds, large lists, infinite scroll and exports. For real-time feeds, duplicated or skipped rows when data changes between calls are usually a worse problem than speed.
 ::::

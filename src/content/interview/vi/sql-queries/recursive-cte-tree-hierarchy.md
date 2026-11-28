@@ -5,7 +5,7 @@ access: free
 order: 220
 tags: [cte, recursive, hierarchy]
 posts: [cte-de-quy-window-function-va-bang-tam]
-related: [cte-vs-subquery-materialization, many-to-many-relationship-erd]
+related: [cte-vs-subquery-materialization, foreign-keys-and-relationship-tables]
 ---
 
 ## Trả lời ngắn

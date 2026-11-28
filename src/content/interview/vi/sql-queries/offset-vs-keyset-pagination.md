@@ -4,8 +4,8 @@ level: mid
 access: free
 order: 440
 tags: [pagination, performance, index]
-posts: [database-phan-3]
-related: [composite-index-leftmost-prefix, sql-logical-query-processing-order, slow-query-investigation-sql]
+posts: [database-phan-3, thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]
+related: [composite-index-leftmost-prefix, sql-logical-query-processing-order, slow-query-investigation-sql, rest-resource-design-stateless]
 ---
 
 ## Trả lời ngắn
@@ -65,6 +65,7 @@ PostgreSQL dùng index thẳng cho `(a, b) < (x, y)`. MySQL 8 hỗ trợ nhưng 
 
 - **Sắp xếp theo cột không duy nhất thì sao?** Thêm `id` vào cả `ORDER BY`, index và điều kiện.
 - **Elasticsearch làm gì tương tự?** `search_after`, cùng ý tưởng.
+- **Cursor trả cho client dạng gì?** **Opaque** (client không đọc được): base64 `{createdAt, id}`, có thể ký HMAC, để client không tự chế và bạn đổi cách sort mà không vỡ hợp đồng.
 - **Bẫy:** "Có index thì OFFSET nhanh." Index chỉ giúp khỏi sort; vẫn phải đi qua mọi entry bị bỏ.
 
 ::::deep[Keyset bằng Spring Data và deferred join cho trang quản trị]
@@ -89,4 +90,15 @@ ORDER BY p.created_at DESC, p.id DESC;
 ```
 
 Vẫn đi qua 100.020 entry index, nhưng không đọc 100.000 dòng dữ liệu; nhanh hơn nhiều với bảng rộng. Tổng số dòng xấp xỉ trên PostgreSQL: `SELECT reltuples FROM pg_class WHERE relname = 'post'`.
+::::
+
+::::deep[Hợp đồng API khi phân trang]
+- **Page bắt đầu từ 0 hay 1** (Spring Data `Pageable` mặc định 0): lệch một là bug kinh điển giữa frontend và backend.
+- **Giới hạn `size`**, ví dụ tối đa 100.
+- **Whitelist field sort**: map `sort=price` sang cột cụ thể. Nhận tên cột tuỳ ý gây SQL injection (`ORDER BY` nối chuỗi) hoặc sort theo cột không index làm sập DB.
+- **`COUNT(*)` trên bảng lớn rất đắt**: cân nhắc bỏ `totalElements`, dùng `Slice` thay `Page`.
+- **Lấy dư 1 dòng** (`LIMIT 21` cho trang 20) để biết còn trang sau mà không cần đếm.
+- **Quay lại trang trước**: lưu cả cursor đầu, đảo chiều so sánh và sort.
+
+Offset hợp bảng quản trị nhỏ cần nhảy trang; cursor cho feed, danh sách lớn, infinite scroll, export. Với feed thời gian thực, trùng/sót dòng khi dữ liệu đổi giữa hai lần gọi thường là vấn đề nặng hơn cả tốc độ.
 ::::

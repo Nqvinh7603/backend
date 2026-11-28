@@ -5,7 +5,7 @@ access: pro
 order: 200
 tags: [webhook, replay-attack, key-rotation, hmac]
 posts: [tan-cong-web-va-owasp-top-10, ma-hoa-hash-va-chu-ky-so]
-related: [hmac-vs-digital-signature, aes-gcm-encrypt-pii-column, searchable-encrypted-pii-blind-index]
+related: [hmac-vs-digital-signature, aes-gcm-encrypt-pii-column]
 ---
 
 ## Short answer

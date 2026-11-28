@@ -5,7 +5,7 @@ access: pro
 order: 370
 tags: [ai-agent, flaky-test, clock, ci]
 posts: [codebase-than-thien-voi-ai-agent]
-related: [where-to-enforce-conventions-for-agents, what-is-agents-md, prompt-regression-ci-gate-and-model-alias]
+related: [where-to-enforce-conventions-for-agents, prompt-regression-ci-gate-and-model-alias]
 ---
 
 ## Trả lời ngắn

@@ -9,11 +9,13 @@
 //      ứng với khu vực cũ, cuối cùng là /interview/.
 //   2. Chủ đề đã bỏ hay tách (RETIRED_TOPICS): /interview/<chủ đề cũ>/ về chủ đề mới; câu chuyển chỗ tra theo chỉ mục
 //      slug → chủ đề hiện tại (slug câu không đổi, khoá tiến độ là kb-<slug>).
+//   3. Câu đã gộp hay bỏ khỏi bộ câu hỏi (REMOVED_QUESTIONS): /interview/<chủ đề>/<slug cũ>/ về câu nhận phần gộp hoặc câu gần nhất.
 //
 // Ra: src/features/interview/legacy-redirects.json, gọn (~200 KB, proxy.ts chỉ nạp khi gặp URL phỏng vấn lạ):
 //   topics     id chủ đề hiện tại; mọi số chủ đề bên dưới là chỉ số trong mảng này
 //   questions  [slug, số chủ đề] của mọi câu hiện tại
 //   areas      khu vực cũ → số chủ đề; retired: chủ đề đã bỏ → số chủ đề; sets: bài cũ → số chủ đề
+//   removed    slug câu đã gộp/bỏ → số câu đích trong questions
 //   old        slug câu cũ (hoặc "<bài>/<slug>" khi cùng slug mà khác đích) → n ≥ 0: câu questions[n]; n < 0: trang chủ đề -1 - n
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -46,6 +48,44 @@ const AREA_TOPICS = {
 
 // Chủ đề không còn → chủ đề thay thế (trang chủ đề cũ chuyển về đây).
 const RETIRED_TOPICS = { "database-sql": "sql-queries" };
+
+// Câu đã gộp vào câu khác hoặc bỏ (đợt lược 28/11/2026: câu phỏng vấn thật hầu như không hỏi, hoặc trùng ý) → câu đích.
+// Giữ mãi ở đây để URL cũ còn sống; thêm câu bị bỏ thì ghi vào đây rồi chạy lại script.
+const REMOVED_QUESTIONS = {
+  "architectural-drivers-nfr": "functional-vs-non-functional-requirements",
+  "bcnf-4nf-5nf-normal-forms": "database-normalization-1nf-2nf-3nf",
+  "build-once-promote-artifact": "ci-cd-pipeline-stages-spring-boot",
+  "chaos-engineering-steady-state": "circuit-breaker-bulkhead-cascading-failure",
+  "hybrid-search-reranker-latency-incident": "llm-reduce-latency-p99",
+  "jackson-generic-type-reference": "java-type-erasure-limitations",
+  "java-compile-runtime-logic-errors": "java-checked-vs-unchecked-exceptions",
+  "java-static-final-constant-inlining": "java-final-finally-finalize",
+  "java-switch-expression-exhaustiveness": "sealed-interface-pattern-matching-switch",
+  "kubernetes-deploy-service-components": "kubernetes-pod-deployment-service",
+  "kubernetes-liveness-readiness-spring-boot": "kubernetes-readiness-liveness-probes",
+  "llm-data-exfiltration-markdown-image": "prompt-injection-what-and-why",
+  "llm-tool-calling-least-privilege": "agent-tool-authorization-least-privilege",
+  "many-to-many-relationship-erd": "foreign-keys-and-relationship-tables",
+  "mybatis-first-second-level-cache": "mybatis-resulttype-vs-resultmap",
+  "mybatis-vs-mybatis-plus": "jpa-vs-hibernate-vs-jdbc-mybatis",
+  "nginx-location-proxy-pass-rules": "nginx-in-front-of-spring-boot",
+  "nginx-upstream-keepalive-buffering-retry": "nginx-in-front-of-spring-boot",
+  "pgvector-filter-returns-fewer-results": "what-is-rag-and-when-pgvector-is-enough",
+  "problem-definition-5-whys-root-cause": "blameless-postmortem-action-items",
+  "resolve-kafka-vs-rabbitmq-disagreement": "handling-technical-disagreement",
+  "rest-api-pagination-offset-vs-cursor": "offset-vs-keyset-pagination",
+  "rest-dto-vs-jpa-entity": "jpa-entity-vs-dto-api-response",
+  "rest-error-response-format": "spring-api-error-response-design",
+  "searchable-encrypted-pii-blind-index": "aes-gcm-encrypt-pii-column",
+  "spring-boot-graceful-shutdown-zero-downtime": "zero-downtime-rolling-update-graceful-shutdown",
+  "spring-content-negotiation-produces-consumes": "spring-request-mapping-path-variable-request-param",
+  "spring-data-jpa-auditing-createddate": "audit-columns-soft-delete-triggers",
+  "sql-gaps-and-islands": "window-function-vs-group-by",
+  "stable-sort": "merge-sort-vs-quicksort",
+  "stream-sorted-distinct-limit-skip": "java-stream-pipeline-lazy-map-flatmap",
+  "what-is-agents-md": "where-to-enforce-conventions-for-agents",
+  "workload-model-coordinated-omission": "load-stress-soak-test-types",
+};
 
 // --- Logic slug của bản cũ (apps/web/src/lib/slug.ts, features/interview/server/parse.ts ở commit 6531a61) ---
 function slugify(text) {
@@ -137,6 +177,14 @@ const questionIndex = new Map(Object.keys(questions).map((slug, index) => [slug,
 for (const [area, topic] of Object.entries({ ...AREA_TOPICS, ...RETIRED_TOPICS })) {
   if (!topicIndex.has(topic)) throw new Error(`${area} → ${topic}: không có chủ đề này`);
 }
+const removed = {};
+for (const [slug, target] of Object.entries(REMOVED_QUESTIONS)) {
+  if (slug in questions) throw new Error(`${slug}: vẫn còn trong bộ câu hỏi, không phải câu đã bỏ`);
+  if (!questionIndex.has(target)) throw new Error(`${slug} → ${target}: không có câu này`);
+  removed[slug] = questionIndex.get(target);
+}
+// Đích trong bảng cũ có thể là câu đã gộp/bỏ: đi tiếp tới câu nhận nó.
+const currentTarget = (slug) => (slug && slug in REMOVED_QUESTIONS ? REMOVED_QUESTIONS[slug] : slug);
 
 // --- URL cũ ---
 const byPost = new Map(); // bài → { area, items: [{ key, target }] }
@@ -146,7 +194,7 @@ for (const commit of LEGACY_COMMITS) {
     const slugs = uniqueSlugs(titles);
     const entry = byPost.get(post.slug) ?? { area: post.area, items: new Map() };
     titles.forEach((title, index) => {
-      const target = LEGACY_MAP[`interview-${slugify(title)}`];
+      const target = currentTarget(LEGACY_MAP[`interview-${slugify(title)}`]);
       entry.items.set(slugs[index], target && target in questions ? target : null);
     });
     byPost.set(post.slug, entry);
@@ -185,6 +233,6 @@ for (const [slug, list] of [...values].sort((a, b) => a[0].localeCompare(b[0])))
 
 const areas = Object.fromEntries(Object.entries(AREA_TOPICS).map(([area, topic]) => [area, topicIndex.get(topic)]));
 const retired = Object.fromEntries(Object.entries(RETIRED_TOPICS).map(([id, topic]) => [id, topicIndex.get(topic)]));
-const table = { topics, questions: Object.entries(questions), areas, retired, sets: Object.fromEntries(Object.entries(sets).sort()), old };
+const table = { topics, questions: Object.entries(questions), areas, retired, removed, sets: Object.fromEntries(Object.entries(sets).sort()), old };
 writeFileSync(OUT, JSON.stringify(table) + "\n");
 console.log(`${OUT.slice(ROOT.length + 1)}: ${Object.keys(old).length} khoá (${mapped} URL câu → câu mới, ${dropped} URL câu bị bỏ → trang chủ đề), ${Object.keys(sets).length} bài cũ, ${Object.keys(questions).length} câu hiện tại, ${(JSON.stringify(table).length / 1024).toFixed(0)} KB`);

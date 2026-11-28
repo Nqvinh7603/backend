@@ -5,7 +5,7 @@ access: free
 order: 220
 tags: [rag, embedding, pgvector, vector-database]
 posts: [rag-postgresql-pgvector]
-related: [rag-permission-filtering-in-query, pgvector-filter-returns-fewer-results, hybrid-search-and-reciprocal-rank-fusion]
+related: [rag-permission-filtering-in-query, hybrid-search-and-reciprocal-rank-fusion]
 ---
 
 ## Trả lời ngắn
@@ -49,8 +49,21 @@ embedding <#>  :q  -- tích vô hướng âm
 
 - **Đổi model embedding thì sao?** Phải embed lại toàn bộ; lưu tên model cạnh vector, không trộn vector hai model.
 - **Câu hỏi có mã lỗi?** Vector tìm kém với mã chính xác; cần tìm kiếm lai (hybrid).
+- **Thêm `WHERE tenant_id = ?` thì tenant nhỏ nhận ít hơn k kết quả, vì sao?** HNSW lấy `hnsw.ef_search` (mặc định 40) ứng viên trên toàn bảng rồi mới lọc; bật `hnsw.iterative_scan` (pgvector 0.8.0+) hoặc tách index theo tenant.
 - **Bẫy:** "RAG thì phải có vector database riêng." Bước giữa trước khi tách hệ: read replica PostgreSQL chỉ phục vụ tìm kiếm.
 
 ::::deep[Vì sao chunk chồng nhau]
 Cắt tài liệu theo độ dài cố định dễ chặt đôi một ý: nửa câu trả lời ở cuối chunk 7, nửa ở đầu chunk 8, và không chunk nào đủ giống câu hỏi. Chồng 10–20% giữ phần nối giữa hai chunk ở cả hai bên. Tốt hơn nữa là cắt theo cấu trúc (tiêu đề, đoạn văn) rồi mới giới hạn độ dài, và lưu tiêu đề mục cha cùng chunk để giữ ngữ cảnh.
+::::
+
+::::deep[Lọc trên pgvector làm thiếu kết quả: ba cách sửa]
+README pgvector: `ef_search = 40` và điều kiện khớp 10% số dòng thì trung bình chỉ còn ~4 kết quả, trong khi `EXPLAIN` vẫn báo `Index Scan` nên trông như "đúng".
+
+| Cách | Khi nào |
+|---|---|
+| `SET hnsw.iterative_scan = relaxed_order` | Mặc định nên bật; quét thêm tới `hnsw.max_scan_tuples` (mặc định 20.000). Cần đúng thứ tự thì `strict_order` hoặc bọc subquery `ORDER BY` lại |
+| Partial index hoặc partition theo tenant | Vài tenant lớn, lọc chặt |
+| Bỏ index vector, lọc B-tree rồi quét chính xác | Tenant nhỏ: vài chục nghìn vector quét trong vài chục ms |
+
+Tăng `hnsw.ef_search` cũng giúp nhưng làm mọi truy vấn chậm hơn. Kiểm thêm toán tử khớp ops class (index `vector_cosine_ops` chỉ phục vụ `<=>`), và đo "tỉ lệ truy vấn trả < k kết quả" theo tenant. IVFFlat cũng lọc sau quét (`ivfflat.iterative_scan` chỉ có `relaxed_order`).
 ::::

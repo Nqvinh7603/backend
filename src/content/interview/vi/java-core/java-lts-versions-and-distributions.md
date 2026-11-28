@@ -5,7 +5,7 @@ access: pro
 order: 290
 tags: [java-versions, jdk, upgrade]
 posts: [java-co-ban, bien-va-kieu-du-lieu-java]
-related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, java-switch-expression-exhaustiveness]
+related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-interface-pattern-matching-switch]
 ---
 
 ## Trả lời ngắn

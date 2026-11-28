@@ -5,7 +5,7 @@ access: pro
 order: 220
 tags: [micrometer, metrics, alerting, observability]
 posts: [spring-boot-actuator-va-giam-sat-production, xoa-du-lieu-cu-an-toan]
-related: [spring-boot-actuator-endpoints-security, kubernetes-liveness-readiness-spring-boot, distributed-scheduled-jobs-quartz-shedlock]
+related: [spring-boot-actuator-endpoints-security, kubernetes-readiness-liveness-probes, distributed-scheduled-jobs-quartz-shedlock]
 ---
 
 ## Short answer
