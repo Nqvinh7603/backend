@@ -58,4 +58,5 @@ DELETE idempotent **về trạng thái**: sau lần hai tài nguyên vẫn khôn
 - **Sao không để `statusCode` trong body?** Trùng với HTTP status, dễ lệch nhau; client, gateway, monitoring chỉ đọc status thật.
 - **Tài nguyên của người khác: `403` hay `404`?** `404`, để không lộ sự tồn tại.
 - **`400` khác `422`?** `400` không parse được; `422` parse được nhưng vi phạm quy tắc. Client hiển thị lỗi đúng hơn.
+- **Controller trả object thẳng thì status là gì?** Luôn `200`. Muốn `201`/`204` thì trả `ResponseEntity`, hoặc đặt `@ResponseStatus(HttpStatus.CREATED)` lên method.
 - **Bẫy:** "Trả `200` kèm `"success": false` cho mọi lỗi." Phá vỡ retry, cache, alert và metric theo status.

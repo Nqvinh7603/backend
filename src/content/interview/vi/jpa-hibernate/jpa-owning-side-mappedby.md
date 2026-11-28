@@ -45,6 +45,16 @@ Hibernate **bỏ qua inverse side** khi ghi. Vì vậy luôn viết helper metho
 
 Thường tốt nhất là hai chiều với `@ManyToOne` làm owning, hoặc chỉ một chiều `@ManyToOne`.
 
+## 4. Ba loại quan hệ map thế nào?
+
+| Annotation | Ví dụ | Khoá ngoại ở đâu |
+|---|---|---|
+| `@OneToOne` | User ↔ UserProfile | Bảng phụ thuộc (`user_profile.user_id UNIQUE`) |
+| `@ManyToOne` / `@OneToMany` | Order → OrderItem | Bảng phía "n" (`order_item.order_id`) |
+| `@ManyToMany` | Student ↔ Course | Bảng trung gian `student_course` |
+
+Cả ba đều nên đặt `fetch = LAZY`; bảng trung gian có thêm cột (ngày đăng ký, điểm) thì tách thành entity riêng.
+
 ## Tóm tắt
 
 - Khoá ngoại ở bảng phía "n"; phía đó là owning side.

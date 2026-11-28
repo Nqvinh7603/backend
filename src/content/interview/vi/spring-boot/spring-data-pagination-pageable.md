@@ -55,6 +55,7 @@ Sort.by("createdAt").descending().and(Sort.by("id"))   // thứ tự ổn địn
 ## Câu hỏi nối tiếp
 
 - **Vì sao `COUNT(*)` chậm trên bảng lớn?** Mỗi lần gọi phải quét gần hết index hoặc bảng.
-- **Trả `Page` ra JSON có vấn đề gì?** Từ Spring Data 3.3 nên serialize qua `PagedModel` thay vì `PageImpl` để JSON ổn định giữa các phiên bản.
+- **Trả `Page` ra JSON có vấn đề gì?** `PageImpl` là kiểu nội bộ, JSON có thể đổi giữa các phiên bản. Trả `new PagedModel<>(page)`, hoặc bật `@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)` để giữ nguyên chữ ký `Page`.
+- **`@Query` có `JOIN` kèm `Pageable` cần gì?** Khai báo `countQuery` riêng (không join, không fetch), nếu không câu đếm Spring tự sinh có thể sai hoặc lỗi.
 - **Trang sâu chậm dần?** Offset lớn phải đọc rồi bỏ nhiều dòng; dùng keyset (seek) pagination.
 - **Bẫy:** "Page trong Spring Data đếm từ 1." Mặc định đếm từ 0, trừ khi đặt `spring.data.web.pageable.one-indexed-parameters=true`.

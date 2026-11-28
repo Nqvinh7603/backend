@@ -53,4 +53,5 @@ Phải chạy trong transaction (`@Transactional`).
 - **Lọc động nhiều điều kiện?** `Specification`/Criteria hoặc Querydsl, thay vì hàng chục method `findBy…`.
 - **Phân trang kèm `JOIN FETCH` collection?** Hibernate phân trang trong bộ nhớ (cảnh báo HHH90003004).
 - **Derived delete (`deleteByStatus`) có phải bulk không?** Không: nó load từng entity rồi xoá từng cái; muốn một câu thì dùng `@Modifying @Query`.
+- **JPQL hay native query?** Ưu tiên JPQL: Spring Data dựng thử câu `@Query` JPQL lúc khởi động nên sai tên field là app không lên (fail fast). Native chỉ lỗi lúc chạy, gắn chặt một DB; dùng khi cần tính năng riêng của DB hoặc đã đo thấy nhanh hơn.
 - **Bẫy:** "Dùng ORM là miễn nhiễm SQL injection." Chỉ khi luôn bind tham số.

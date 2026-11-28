@@ -53,4 +53,5 @@ A proxy can only load while **the persistence context is open**. Touching it aft
 - **Does `getId()` on a LAZY proxy query?** No, the id is already in the proxy.
 - **Preventing SQL-count regressions?** Query-count tests: datasource-proxy, Hypersistence `SQLStatementCountValidator`.
 - **Is `@LazyToOne` still used?** Deprecated since Hibernate 6.2; turning on bytecode enhancement is enough.
+- **LAZY is set but the log still shows the relationship query?** Something touches it: Lombok `@Data`'s `toString()`/`equals()`, Jackson serializing the entity, or a log line printing the whole object. Exclude relationships from `toString`/`equals` and return DTOs.
 - **Trap:** "EAGER produces one JOIN, so it's efficient." Only for `find` by id; with ordinary queries it becomes N+1.

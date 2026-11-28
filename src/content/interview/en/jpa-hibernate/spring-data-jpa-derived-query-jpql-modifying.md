@@ -53,4 +53,5 @@ It must run inside a transaction (`@Transactional`).
 - **Dynamic filters with many conditions?** `Specification`/Criteria or Querydsl, instead of dozens of `findBy…` methods.
 - **Pagination with a collection `JOIN FETCH`?** Hibernate paginates in memory (warning HHH90003004).
 - **Is a derived delete (`deleteByStatus`) a bulk delete?** No: it loads each entity and deletes them one by one; for one statement use `@Modifying @Query`.
+- **JPQL or native query?** Prefer JPQL: Spring Data builds JPQL `@Query` strings at startup, so a wrong field name stops the app from starting (fail fast). Native queries only fail at runtime and tie you to one DB; use them for DB-specific features or when measurements show they're faster.
 - **Trap:** "Using an ORM makes you immune to SQL injection." Only if you always bind parameters.

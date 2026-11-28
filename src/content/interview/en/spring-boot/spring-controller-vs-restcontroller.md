@@ -59,4 +59,5 @@ Without PRG, pressing F5 on the result page resends the POST and can **create a 
 - **How long does a flash attribute live?** Stored briefly in the session, removed after the next request.
 - **What does a REST API return after creating something?** `201 Created` with a `Location` header.
 - **Is PRG enough to stop duplicates?** No: a double click or a network retry still sends two POSTs; you need server-side idempotency.
+- **One method in a `@Controller` needs to return JSON?** Put `@ResponseBody` on that method only; the other methods still return view names.
 - **Trap:** "redirect and forward only differ in the URL." They also differ in request count, data lifetime and browser history.

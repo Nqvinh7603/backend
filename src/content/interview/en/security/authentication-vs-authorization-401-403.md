@@ -33,6 +33,20 @@ related: [rbac-abac-permission-checks, spring-security-filter-chain-jwt-filter, 
 
 For someone else's resource (`/orders/124`), many systems return **404** so as **not to reveal that it exists**. It's a deliberate choice that must be consistent across the API.
 
+## 4. How do you configure both layers in Spring Security?
+
+```java
+http.authorizeHttpRequests(auth -> auth
+    .requestMatchers("/auth/**").permitAll()                // no login needed
+    .requestMatchers(HttpMethod.DELETE, "/users/**").hasAuthority("users:delete")
+    .anyRequest().authenticated());                          // login only
+
+@PreAuthorize("hasRole('ADMIN') or #userId == authentication.name")   // needs @EnableMethodSecurity
+UserResponse getUser(String userId) { ... }
+```
+
+URL rules do the coarse check in the filter chain; `@PreAuthorize` checks in more detail at the method level, including by parameter.
+
 ## Summary
 
 - AuthN: who you are; AuthZ: what you may do.

@@ -21,7 +21,14 @@ related: [jpa-persistence-context-first-level-cache, spring-data-jpa-derived-que
 | CRUD productivity | High | Low | Medium |
 | SQL control | Low, surprising statements | Full | Full |
 
-**Spring Data JPA** is the repository layer on top of JPA.
+**Spring Data JPA** is the repository layer on top of JPA, with Hibernate still underneath. The same task, "find a user by email":
+
+```java
+// Plain JPA: write JPQL yourself through EntityManager
+em.createQuery("select u from User u where u.email = :e", User.class).setParameter("e", email).getResultList();
+// Spring Data JPA: just declare it, the implementation is generated at runtime
+interface UserRepository extends JpaRepository<User, Long> { Optional<User> findByEmail(String email); }
+```
 
 ## 2. What do you gain and lose with an ORM?
 

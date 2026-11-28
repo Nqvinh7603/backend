@@ -53,4 +53,5 @@ Proxy chỉ load được khi **persistence context còn mở**. Truy cập sau 
 - **`getId()` trên proxy LAZY có query không?** Không, id đã có sẵn trong proxy.
 - **Chặn hồi quy số câu SQL?** Test đếm câu: datasource-proxy, Hypersistence `SQLStatementCountValidator`.
 - **`@LazyToOne` còn dùng không?** Đã deprecated từ Hibernate 6.2; bật bytecode enhancement là đủ.
+- **Đã đặt LAZY mà log vẫn thấy query quan hệ?** Có code chạm vào nó: `toString()`/`equals()` của Lombok `@Data`, Jackson serialize entity, hoặc log in cả object. Loại quan hệ khỏi `toString`/`equals`, trả DTO.
 - **Bẫy:** "EAGER sinh một câu JOIN nên hiệu quả." Chỉ đúng với `find` theo id; với query thường nó thành N+1.

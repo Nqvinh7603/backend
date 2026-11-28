@@ -59,4 +59,5 @@ Không có PRG, F5 trang kết quả làm trình duyệt gửi lại POST và c�
 - **Flash attribute sống bao lâu?** Lưu tạm trong session, xoá sau request kế tiếp.
 - **REST API tạo xong trả gì?** `201 Created` kèm header `Location`.
 - **PRG đủ chống trùng chưa?** Chưa: double click hay retry mạng vẫn gửi hai POST; cần idempotency ở server.
+- **Một method trong `@Controller` muốn trả JSON?** Đánh `@ResponseBody` lên riêng method đó; các method khác vẫn trả tên view.
 - **Bẫy:** "redirect và forward chỉ khác URL." Khác cả số request, vòng đời dữ liệu và lịch sử trình duyệt.

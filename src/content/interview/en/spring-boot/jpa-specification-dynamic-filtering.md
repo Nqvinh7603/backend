@@ -66,6 +66,10 @@ Common mistakes: AND everything (nothing matches), OR everything (too much match
 - **Alternatives?** Querydsl, jOOQ.
 - **Trap:** "`distinct` is the standard fix for duplicate rows." It hides the symptom and costs a sort; `EXISTS` is usually correct and faster.
 
+::::deep[The Criteria API underneath, and Spring Data JPA 4]
+A `Specification` is just a lambda over the **Criteria API**'s `Root`, `CriteriaQuery` and `CriteriaBuilder` (JPA's standard API for building queries in code). When you need something a Specification can't do, such as arbitrary selected columns, `GROUP BY`, or querying tables without a mapped relationship, write Criteria directly in a custom repository via `EntityManager.getCriteriaBuilder()`. Spring Data JPA 4.0 adds `PredicateSpecification` (takes only `From` and `CriteriaBuilder`, shared by select, update and delete) along with `UpdateSpecification` and `DeleteSpecification`.
+::::
+
 ::::deep[Counting child rows on a list page]
 If an admin page has to show "how many lines does this order have", don't load the collection and call `size()`. Use a counting subquery or a `GROUP BY` that returns a DTO projection: one SQL statement, no N+1, no entities in the persistence context. `JpaSpecificationExecutor` also supports projections through `findBy(spec, q -> q.as(Dto.class).page(pageable))`.
 ::::

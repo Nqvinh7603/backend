@@ -45,6 +45,17 @@ Với Spring Security, bật **`http.cors(...)`**, nếu không preflight `OPTIO
 - `allowCredentials(true)` **không đi với `*`**. Đừng phản chiếu nguyên header `Origin` của request: tương đương cho mọi site đọc dữ liệu kèm cookie người dùng.
 - **CORS không chống CSRF**: form POST đơn giản vẫn gửi kèm cookie. Dùng cookie `SameSite` và CSRF token.
 
+## 5. Spring có những cách cấu hình CORS nào?
+
+| Cách | Phạm vi | Ghi chú |
+|---|---|---|
+| `@CrossOrigin` | Một controller/method | Nhanh, nhưng origin rải khắp code |
+| `WebMvcConfigurer.addCorsMappings` | Toàn Spring MVC | Không áp cho request bị Spring Security chặn trước |
+| `CorsFilter` | Tầng filter | Khi không dùng Spring Security |
+| `CorsConfigurationSource` + `http.cors(...)` | Spring Security | Nên dùng khi có Security |
+
+Đưa danh sách origin ra **property theo môi trường** (dev, staging, prod). Cần wildcard subdomain kèm credentials thì dùng `setAllowedOriginPatterns("https://*.example.com")`, không phải `*`.
+
 ## Tóm tắt
 
 - CORS là luật của trình duyệt, không phải của server.

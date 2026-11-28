@@ -56,6 +56,7 @@ Mỗi exception nghiệp vụ mang sẵn **`ErrorCode`** (enum có status và ti
 - **Đa ngôn ngữ làm ở đâu?** Ở client theo `code`, hoặc server dùng `MessageSource` theo `Accept-Language`.
 - **API đăng nhập trả lỗi thế nào?** Cùng một thông báo cho "không có user" và "sai mật khẩu", tránh user enumeration (dò tài khoản tồn tại).
 - **Giữ hợp đồng lỗi giữa các service?** Định nghĩa trong OpenAPI và có contract test.
+- **Tự viết `record ErrorResponse` hay dùng `ProblemDetail`?** Ưu tiên `ProblemDetail` (Spring 6+): đã theo RFC 9457, `instance` thay cho field `path`; thêm `code`, `traceId`, `timestamp` bằng `setProperty(...)`. Record tự viết chỉ hợp khi hợp đồng lỗi cũ đã có client dùng.
 - **Bẫy:** "Trả chi tiết exception cho frontend debug nhanh." Debug dùng `traceId` và log tập trung; lộ stack trace là lỗi cấu hình bảo mật trong OWASP Top 10.
 
 ::::deep[Log và đo lỗi]

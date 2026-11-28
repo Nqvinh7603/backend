@@ -43,6 +43,15 @@ Tách thành nhiều service nhưng vẫn **ràng buộc chặt**, trạng thái
 
 Sửa: **gộp** các service luôn đổi cùng nhau, chuyển giao tiếp sang **event**, mỗi service sở hữu dữ liệu, thêm **contract test**.
 
+## 5. Tình huống nào chọn cái nào?
+
+| Tình huống | Chọn |
+|---|---|
+| Startup, team nhỏ, còn đang thử ý tưởng | Modular monolith |
+| Nhiều đội cùng sửa một codebase, chờ nhau deploy | Tách theo ranh giới đội |
+| Một phần có tải khác hẳn (ngày sale chỉ order, payment nóng) | Tách phần đó, scale riêng |
+| Monolith chậm nhưng chưa đo được nút thắt | Đo và tối ưu trước, chưa tách |
+
 ## Tóm tắt
 
 - Microservices là lựa chọn tổ chức nhiều hơn kỹ thuật.

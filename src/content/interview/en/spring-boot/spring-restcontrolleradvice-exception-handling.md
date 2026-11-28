@@ -45,16 +45,33 @@ For validation errors (`MethodArgumentNotValidException`), add an `errors` prope
 | `@RequestBody` failure | `MethodArgumentNotValidException` | |
 | Method parameter failure | `HandlerMethodValidationException` (Spring 6.1+) or `ConstraintViolationException` | |
 
+## 4. How should you write custom exceptions?
+
+Each business error is an **unchecked** exception that carries an **error code**. The service just throws; the advice decides the status and body.
+
+```java
+public class OrderNotFoundException extends BusinessException {
+    public OrderNotFoundException(long id) {
+        super(ErrorCode.ORDER_NOT_FOUND, "Order not found: " + id);   // ErrorCode already holds status 404
+    }
+}
+orderRepo.findById(id).orElseThrow(() -> new OrderNotFoundException(id));
+```
+
+One handler for `BusinessException` covers every business error: adding a new error needs no new handler.
+
 ## Summary
 
 - One advice, one error format for every endpoint.
 - Controllers keep only the happy path.
 - Local handlers win; the closest type wins.
 - The catch-all `Exception` handler logs ERROR and returns a 500 without details.
+- Custom exceptions are unchecked and carry an error code; the service throws, the advice converts.
 
 ## Follow-up questions
 
 - **Built-in handling for standard Spring MVC exceptions?** Extend `ResponseEntityExceptionHandler`.
 - **RFC 9457 for framework errors?** Turn on `spring.mvc.problemdetails.enabled=true`.
 - **Which log level?** Expected business errors: WARN without a stack trace; only unexpected errors get ERROR.
+- **Why are custom exceptions unchecked?** Checked exceptions force every layer to declare `throws`, and by default `@Transactional` doesn't roll back on them.
 - **Trap:** "`@Valid` validates nested objects automatically." A nested field must itself be marked `@Valid` to cascade.

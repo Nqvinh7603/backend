@@ -29,7 +29,7 @@ public record OrderSummary(Long id, String customerName, BigDecimal total) {}
 List<OrderSummary> findSummaries(Status status);   // 1 SQL statement, 3 columns
 ```
 
-Besides constructor expressions there are **interface projections** (`interface OrderView { Long getId(); }`).
+Besides constructor expressions there are **interface projections** (`interface OrderView { Long getId(); }`). With a derived query (`List<OrderView> findByStatus(Status s)`), Hibernate selects only the columns that have getters instead of pulling heavy `TEXT`/`BLOB` columns too.
 
 ## 3. When an entity, when a projection?
 

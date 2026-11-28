@@ -68,4 +68,5 @@ Injection happens **once**, when the singleton is created. The singleton keeps t
 - **Is a `ThreadLocal` in a singleton bean OK?** Yes, but you must `remove()` it because thread pools reuse threads; with virtual threads the thread count is huge, so watch memory even more.
 - **A real bug example?** `SimpleDateFormat` as a singleton field; replace it with `DateTimeFormatter` (immutable).
 - **Do prototypes need manual cleanup?** Yes. Spring doesn't manage prototype destruction, so you must close resources yourself.
+- **Which scopes do you use in practice?** Almost every bean is a singleton. `prototype` for short-lived stateful objects such as builders or parsers. `request` only when you really need per-request data (tenant, current user); passing it explicitly as a parameter is usually easier to test.
 - **Trap:** "A Spring singleton is the Singleton pattern." The GoF pattern is one instance per ClassLoader; Spring's is one instance per container, per bean name.

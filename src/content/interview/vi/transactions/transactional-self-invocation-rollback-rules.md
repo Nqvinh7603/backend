@@ -38,6 +38,14 @@ related: [transactional-propagation-requires-new-nested, lost-update-write-skew-
 - **`timeout`**: số giây tối đa; áp cho câu query qua `Statement.setQueryTimeout` và kiểm trước mỗi câu, **không ngắt code Java** đang chạy.
 - **`isolation`**: chỉ áp khi transaction mới bắt đầu; `DEFAULT` dùng mặc định của DB. Tham gia transaction có sẵn thì bị bỏ qua.
 
+## 4. Một lời gọi `@Transactional` chạy qua những bước nào?
+
+1. Gọi vào **proxy**; proxy hỏi `PlatformTransactionManager` mở transaction (hoặc tham gia transaction đang có, theo propagation).
+2. Connection được **gắn vào thread** hiện tại, nên mọi repository trong method dùng chung connection đó.
+3. Method chạy xong: **commit**. Ném exception thuộc diện rollback: **rollback**. Rồi trả connection về pool.
+
+Vì vậy đặt ở tầng service: "lưu đơn, trừ kho, ghi lịch sử" thành công cùng nhau hoặc không thành công cái nào.
+
 ## Tóm tắt
 
 - Gọi `this.method()` bỏ qua proxy: không transaction.

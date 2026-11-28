@@ -38,6 +38,14 @@ related: [transactional-propagation-requires-new-nested, lost-update-write-skew-
 - **`timeout`**: maximum seconds; applied to queries via `Statement.setQueryTimeout` and checked before each statement; it **doesn't interrupt running Java code**.
 - **`isolation`**: only applies when a new transaction starts; `DEFAULT` uses the DB's default. Joining an existing transaction ignores it.
 
+## 4. What steps does a `@Transactional` call go through?
+
+1. The call hits the **proxy**; the proxy asks the `PlatformTransactionManager` to open a transaction (or join the current one, depending on propagation).
+2. The connection is **bound to the current thread**, so every repository in the method shares it.
+3. The method returns: **commit**. It throws a rollback-eligible exception: **rollback**. Then the connection goes back to the pool.
+
+That's why it sits in the service layer: "save the order, decrease stock, write history" succeed together or not at all.
+
 ## Summary
 
 - `this.method()` bypasses the proxy: no transaction.
