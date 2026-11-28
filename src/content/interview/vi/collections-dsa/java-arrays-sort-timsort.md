@@ -10,29 +10,52 @@ related: [merge-sort-vs-quicksort, stable-sort, comparator-contract-pitfalls]
 
 ## Trả lời ngắn
 
-`Arrays.sort(int[])` dùng dual-pivot quicksort: nhanh, tại chỗ, không cần ổn định vì hai số nguyên thuỷ bằng nhau không phân biệt được. `Arrays.sort(Object[])` và `List.sort` dùng TimSort vì object cần sort **ổn định** (Javadoc bảo đảm), và TimSort cho O(n log n) worst case, đạt gần O(n) với dữ liệu đã sắp một phần — rất phổ biến trong thực tế.
+**`Arrays.sort(int[])` dùng dual-pivot quicksort**: nhanh, tại chỗ, không cần ổn định vì hai số nguyên thuỷ bằng nhau không phân biệt được. **`Arrays.sort(Object[])` và `List.sort` dùng TimSort** vì object cần sort **ổn định** (Javadoc bảo đảm); TimSort cho **O(n log n) worst case** và **gần O(n) với dữ liệu đã sắp một phần**, rất phổ biến ngoài thực tế.
 
-## Giải thích sâu
+## 1. Vì sao hai thuật toán khác nhau?
 
-### TimSort
+| Tiêu chí | `int[]`, `long[]`... | `Object[]`, `List` |
+|---|---|---|
+| Thuật toán | dual-pivot quicksort | TimSort |
+| Ổn định | không cần | bắt buộc |
+| Bộ nhớ phụ | gần như không | tối đa n/2 |
+| Worst case | O(n log n) nhờ chuyển sang heap sort (JDK 14+) | O(n log n) |
 
-1. Quét mảng tìm các **run** — đoạn đã tăng (hoặc giảm nghiêm ngặt thì đảo lại).
-2. Run ngắn hơn `minRun` (32–64) được kéo dài bằng **binary insertion sort**: với mảng nhỏ, insertion sort thắng nhờ hằng số nhỏ và cache tốt, dù O(n²).
-3. Đẩy run lên stack, merge theo các bất biến kích thước để các lần merge cân bằng.
-4. **Galloping**: khi một run liên tục "thắng", chuyển sang tìm kiếm mũ để copy cả khối thay vì so từng phần tử.
+Ổn định quan trọng với object vì hai phần tử "bằng nhau" theo comparator vẫn là hai object khác nhau, và người dùng thường sort nhiều lượt theo nhiều tiêu chí.
 
-Dữ liệu thật thường gần sắp xếp: log theo thời gian, list đã sort rồi thêm vài phần tử. TimSort với dữ liệu đã sắp chỉ cần n − 1 phép so sánh. Bộ nhớ phụ tối đa n/2.
+## 2. TimSort chạy thế nào?
 
-### Dual-pivot quicksort cho nguyên thuỷ
+1. **Tìm run**: quét mảng tìm đoạn đã tăng (đoạn giảm nghiêm ngặt thì đảo lại).
+2. **Kéo dài run ngắn**: run ngắn hơn `minRun` (32–64) được nối dài bằng **binary insertion sort**; với mảng nhỏ, insertion sort thắng nhờ hằng số nhỏ và cache tốt, dù O(n²).
+3. **Merge cân bằng**: đẩy run lên stack, merge theo các bất biến kích thước.
+4. **Galloping**: một run liên tục "thắng" thì chuyển sang tìm kiếm mũ để copy cả khối.
 
-Hai pivot chia mảng thành ba phần, ít lần truy cập bộ nhớ hơn quicksort cổ điển. Mảng nhỏ chuyển sang insertion sort; JDK 14+ còn chuyển sang heap sort khi đệ quy quá sâu để tránh O(n²).
+Dữ liệu đã sắp: chỉ **n − 1 phép so sánh**. Dữ liệu thật hay gần sắp: log theo thời gian, list đã sort rồi thêm vài phần tử.
 
-### parallelSort trong web service
+## 3. Dual-pivot quicksort khác quicksort cổ điển ở đâu?
 
-`Arrays.parallelSort` chia mảng và sort trên `ForkJoinPool.commonPool()`. Chỉ có lợi với mảng lớn (từ vài trăm nghìn phần tử trở lên; dưới 8192 phần tử thì chạy tuần tự). Trong web service, common pool dùng chung với parallel stream và `CompletableFuture` mặc định, nên một request sort lớn có thể chiếm hết core và làm tăng latency của request khác. Thường tốt hơn là sort tuần tự, hoặc đẩy việc nặng sang DB (`ORDER BY` có index) hay batch job.
+- **Hai pivot** chia mảng thành ba phần, ít lần truy cập bộ nhớ hơn.
+- **Mảng nhỏ** chuyển sang insertion sort.
+- **JDK 14+** chuyển sang heap sort khi đệ quy quá sâu, tránh O(n²).
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Có nên `Arrays.parallelSort` trong web service?
 
-- Nói được vì sao insertion sort vẫn có trong thư viện chuẩn: hằng số nhỏ, adaptive, ổn định, tại chỗ.
-- Hỏi tiếp: vì sao TimSort ném "violates its general contract"? Nó dựa vào tính bắc cầu khi galloping, comparator sai làm hỏng bất biến.
-- **Hiểu lầm thường gặp:** `Arrays.sort(Integer[])` dùng quicksort như `int[]`. `Integer[]` là mảng object nên dùng TimSort, chậm hơn đáng kể do boxing và pointer.
+Thường không.
+- Nó sort trên **`ForkJoinPool.commonPool()`**, dùng chung với parallel stream và `CompletableFuture` mặc định.
+- Chỉ có lợi với mảng lớn (từ vài trăm nghìn phần tử; dưới 8192 phần tử thì chạy tuần tự).
+- Một request sort lớn có thể chiếm hết core, tăng latency request khác.
+
+Tốt hơn: sort tuần tự, hoặc đẩy việc nặng sang DB (`ORDER BY` có index) hay batch job.
+
+## Tóm tắt
+
+- Primitive: dual-pivot quicksort, không cần ổn định.
+- Object: TimSort, ổn định, gần O(n) với dữ liệu gần sắp.
+- TimSort = tìm run + insertion sort + merge + galloping.
+- `parallelSort` dùng common pool; cẩn thận trong web service.
+
+## Câu hỏi nối tiếp
+
+- **Vì sao thư viện chuẩn vẫn dùng insertion sort?** Hằng số nhỏ, adaptive (nhanh hơn với dữ liệu gần sắp), ổn định, tại chỗ.
+- **Vì sao TimSort ném "violates its general contract"?** Galloping dựa vào tính bắc cầu; comparator sai làm hỏng bất biến.
+- **Bẫy:** "`Arrays.sort(Integer[])` dùng quicksort như `int[]`." `Integer[]` là mảng object nên dùng TimSort, chậm hơn đáng kể do boxing và pointer.

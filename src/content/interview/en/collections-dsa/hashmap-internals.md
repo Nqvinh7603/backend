@@ -10,34 +10,46 @@ related: [equals-hashcode-contract, concurrenthashmap-internals, mutable-key-has
 
 ## Short answer
 
-`HashMap` is an array of buckets whose size is a power of two (16 by default). The key's hash is mixed and `hash & (n - 1)` gives the index; keys sharing a bucket form a linked list, which becomes a red-black tree once it reaches 8 nodes (and the table has at least 64 buckets). When size exceeds `capacity × 0.75`, the table doubles and entries are redistributed. `get`/`put` are O(1) on average, O(log n) worst case thanks to treeification.
+`HashMap` is **an array of buckets** sized to **a power of 2** (16 by default). The key's hash is mixed and **`hash & (n - 1)`** gives the index; keys in the same bucket form a linked list, which becomes **a red-black tree at 8 nodes** (with a table ≥ 64). When the size exceeds **`capacity × 0.75`** the table **doubles**. `get`/`put` are **O(1)** on average and **O(log n)** in the worst case thanks to treeification.
 
-## Deep dive
+## 1. What steps does `put` go through?
 
-### The path of a put
+1. **Mix the hash**: `hash = h ^ (h >>> 16)`, folding the high 16 bits down because the index uses only a few low bits.
+2. **Compute the index**: `hash & (n - 1)`, equivalent to `hash % n` but faster, valid only when n is a power of 2.
+3. **Place it in the bucket**: empty means place the node; otherwise walk it comparing `hash` first, then `==`/`equals`; a matching key overwrites the value.
+4. **Treeify**: a bucket with ≥ 8 nodes becomes a tree (if the table is < 64, resize instead); shrinking to ≤ 6 turns it back into a list.
+5. **Resize**: if `++size > threshold`, double the table.
 
-1. `hash = h ^ (h >>> 16)`: folds the high 16 bits into the low ones, because the index only uses a few low bits.
-2. `index = hash & (n - 1)`: equivalent to `hash % n` but faster, valid only when n is a power of two.
-3. Empty bucket: place the node. Otherwise walk it, comparing `hash` first, then `==` / `equals`; on a matching key, overwrite the value.
-4. Bucket with ≥ 8 nodes: treeify (if the table is below 64, resize instead). Shrinking to ≤ 6 turns it back into a list.
-5. `++size > threshold`: resize.
+## 2. How does a resize work?
 
-### Resize
+- The table **doubles**.
+- Since n is a power of 2, each node **stays at its index** or **moves to `index + oldCap`**, decided by a single bit; no rehashing needed.
+- A resize is **O(n)**: if you know the size, create it with `HashMap.newHashMap(expected)` (Java 19+) or `new HashMap<>((int) (expected / 0.75f) + 1)`.
 
-The table doubles. Because n is a power of two, each node either stays at its index or moves to `index + oldCap`, decided by a single bit — no rehashing needed. Resizing is O(n), so if you know the size, create `new HashMap<>(expected / 0.75 + 1)` or `HashMap.newHashMap(expected)` (Java 19+).
+## 3. What if every key has the same `hashCode`?
 
-### When every key has the same hashCode
+They all go into **one bucket**.
 
-Everything lands in one bucket. Before Java 8 that was a list, O(n) per operation — once a DoS vector ("hash flooding") through HTTP parameters. Since Java 8 the bucket becomes a tree, O(log n), and if keys are `Comparable` the tree uses `compareTo` to order them more efficiently.
+| Version | The bucket becomes | Per operation |
+|---|---|---|
+| Before Java 8 | a linked list | O(n), once used for DoS attacks ("hash flooding") via HTTP parameters |
+| Java 8+ | a red-black tree | O(log n); with `Comparable` keys the tree uses `compareTo` to order them efficiently |
 
-### Other traits
+## 4. What else should you remember?
 
-- Allows one `null` key (always in bucket 0) and many `null` values.
-- Not thread-safe; no guaranteed iteration order.
+- **`null` key**: one is allowed (always in bucket 0); `null` values, many.
+- **Not thread-safe**: concurrent writes lose data; on Java 7 a resize could even create an infinite loop.
+- **No iteration order guarantee**.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: why a 0.75 load factor? A balance between memory and collision chain length; with a good hash, the probability of 8 nodes in one bucket is about 10⁻⁸.
-- Follow-up: why treeify at 8 but untreeify at 6? The gap prevents flapping back and forth.
-- Senior angle: mention that concurrent writes to a `HashMap` lose data, and in Java 7 a resize could even create an infinite loop.
-- **Common misconception:** `HashMap` is always O(1). That's the average with a good hash; a poor `hashCode` pushes it to O(log n), plus resize costs.
+- A power-of-2 bucket array, index = `hash & (n - 1)`.
+- Collisions: a list, turning into a tree at 8 nodes.
+- Past 0.75 × capacity it doubles; nodes stay put or move by `oldCap`.
+- O(1) on average, O(log n) worst case.
+
+## Follow-up questions
+
+- **Why a 0.75 load factor?** A balance between memory and collision chain length; with a good hash, the chance of a bucket holding 8 nodes is ~10⁻⁸.
+- **Why treeify at 8 but untreeify at 6?** The hysteresis avoids flipping back and forth.
+- **Trap:** "`HashMap` is always O(1)." That's the average with a good hash; a bad `hashCode` pushes it to O(log n), plus resize costs.

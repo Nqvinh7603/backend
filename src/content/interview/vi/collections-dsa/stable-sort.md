@@ -10,13 +10,11 @@ related: [merge-sort-vs-quicksort, java-arrays-sort-timsort, comparable-vs-compa
 
 ## Trả lời ngắn
 
-Sort ổn định giữ nguyên thứ tự tương đối của các phần tử có khoá bằng nhau. Nó quan trọng khi sắp xếp nhiều lần theo nhiều tiêu chí, hoặc khi thứ tự ban đầu mang ý nghĩa (thời gian tạo, thứ tự người dùng chọn). Merge sort, insertion sort, TimSort ổn định; quicksort, heap sort, selection sort thì không.
+Sort **ổn định** (stable) **giữ nguyên thứ tự tương đối của các phần tử có khoá bằng nhau**. Nó quan trọng khi **sắp nhiều lượt theo nhiều tiêu chí**, hoặc khi thứ tự ban đầu mang ý nghĩa (thời gian tạo, thứ tự người dùng chọn). **Merge sort, insertion sort, TimSort ổn định**; quicksort, heap sort, selection sort thì không.
 
-## Giải thích sâu
+## 1. Ví dụ dễ thấy?
 
-### Ví dụ
-
-Danh sách đơn hàng đã sắp theo thời gian tạo. Sắp tiếp theo `status`:
+Đơn hàng đã sắp theo thời gian tạo, giờ sắp tiếp theo `status`:
 
 | Trước | Sau (stable) | Sau (không stable, có thể) |
 |---|---|---|
@@ -25,19 +23,33 @@ Danh sách đơn hàng đã sắp theo thời gian tạo. Sắp tiếp theo `sta
 | (NEW, 09:07) | (NEW, 09:00) | (NEW, 09:07) |
 | (DONE, 09:10) | (NEW, 09:07) | (NEW, 09:00) |
 
-Với sort ổn định, trong cùng `status` vẫn giữ thứ tự thời gian — đây là kỹ thuật "sort nhiều khoá bằng nhiều lượt": sắp theo khoá phụ trước, khoá chính sau. Trong Java hiện đại thường gọn hơn khi dùng `Comparator.comparing(...).thenComparing(...)` một lần.
+Sort ổn định giữ thứ tự thời gian trong cùng `status`. Đó là kỹ thuật **sort nhiều khoá bằng nhiều lượt**: khoá phụ trước, khoá chính sau. Java hiện đại thường gọn hơn với `Comparator.comparing(...).thenComparing(...)` một lần.
 
-### Trong Java
+## 2. Trong Java cái nào ổn định?
 
-- `List.sort`, `Collections.sort`, `Arrays.sort(Object[])`, `Stream.sorted` đều **ổn định** (TimSort), được Javadoc bảo đảm.
-- `Arrays.sort(int[])` dùng dual-pivot quicksort, **không ổn định**, nhưng với số nguyên thuỷ thì hai số bằng nhau không phân biệt được nên không sao.
+- **`List.sort`, `Collections.sort`, `Arrays.sort(Object[])`, `Stream.sorted`**: ổn định (TimSort), Javadoc bảo đảm.
+- **`Arrays.sort(int[])`**: dual-pivot quicksort, **không ổn định**; nhưng hai số nguyên thuỷ bằng nhau không phân biệt được nên không sao.
 
-### Selection sort vì sao không ổn định
+## 3. Vì sao selection sort không ổn định?
 
-Nó **swap** phần tử nhỏ nhất với vị trí đầu đoạn chưa sắp, có thể nhảy một phần tử qua phần tử bằng nó. Ví dụ `[5a, 5b, 3]`: swap `3` với `5a` thành `[3, 5b, 5a]`. Một lỗi hay gặp khi cài đặt: so sánh `a[j] < a[i]` thay vì `a[j] < a[min]`, khiến kết quả sai. Selection sort chỉ còn hữu ích khi thao tác ghi rất đắt, vì nó swap tối đa n − 1 lần.
+Nó **swap** phần tử nhỏ nhất với vị trí đầu đoạn chưa sắp, có thể nhảy một phần tử qua phần tử bằng nó.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+```text
+[5a, 5b, 3]  → swap 3 với 5a →  [3, 5b, 5a]   // 5a và 5b đổi thứ tự
+```
 
-- Hỏi tiếp: làm quicksort ổn định được không? Được bằng cách thêm chỉ số gốc làm khoá phụ, tốn thêm O(n) bộ nhớ.
-- Nhắc phân trang: sort không ổn định trên khoá trùng (ví dụ `ORDER BY created_at` thiếu cột phụ) khiến dữ liệu nhảy giữa các trang; luôn thêm khoá duy nhất.
-- **Hiểu lầm thường gặp:** stable nghĩa là "chạy ổn định, không bị worst case". Stable chỉ nói về thứ tự các phần tử bằng nhau.
+- **Lỗi cài đặt hay gặp**: so `a[j] < a[i]` thay vì `a[j] < a[min]`, khiến kết quả sai.
+- **Còn hữu ích khi** thao tác ghi rất đắt, vì nó swap tối đa n − 1 lần.
+
+## Tóm tắt
+
+- Stable = phần tử bằng nhau giữ thứ tự cũ.
+- Quan trọng khi sort nhiều lượt hoặc thứ tự cũ có nghĩa.
+- Ổn định: merge, insertion, TimSort. Không: quick, heap, selection.
+- Sort object trong Java luôn ổn định.
+
+## Câu hỏi nối tiếp
+
+- **Làm quicksort ổn định được không?** Được, thêm chỉ số gốc làm khoá phụ, tốn thêm O(n) bộ nhớ.
+- **Liên quan gì tới phân trang?** Sort trên khoá trùng (ví dụ `ORDER BY created_at` thiếu cột phụ) làm dữ liệu nhảy giữa các trang; luôn thêm khoá duy nhất.
+- **Bẫy:** "Stable nghĩa là chạy ổn định, không bị worst case." Stable chỉ nói về thứ tự các phần tử bằng nhau.

@@ -10,30 +10,45 @@ related: [merge-sort-vs-quicksort, heap-priorityqueue-top-k]
 
 ## Trả lời ngắn
 
-Dùng external merge sort hai pha. Pha 1: đọc từng khối vừa RAM (ví dụ ~4–6 GB để chừa chỗ cho JVM và buffer), sort trong bộ nhớ, ghi ra đĩa thành một "run" đã sắp — khoảng 20 run. Pha 2: k-way merge các run bằng min-heap kích thước k, mỗi run một buffer đọc tuần tự, ghi kết quả ra file đích. Tổng cộng chỉ đọc/ghi toàn bộ dữ liệu khoảng hai lần, và nút thắt là I/O đĩa chứ không phải CPU.
+Dùng **external merge sort hai pha**. **Pha 1**: đọc từng khối vừa RAM (~4–6 GB, chừa chỗ cho JVM và buffer), sort trong bộ nhớ, ghi ra đĩa thành một **run** đã sắp; được khoảng 20 run. **Pha 2**: **k-way merge** các run bằng **min-heap** kích thước k, mỗi run một buffer đọc tuần tự. Dữ liệu chỉ đọc/ghi khoảng **hai lần**; nút thắt là **I/O đĩa**, không phải CPU.
 
-## Giải thích sâu
+## 1. Làm rõ đề trước?
 
-### Tính toán
+- Định dạng bản ghi, khoá sort.
+- Có bản ghi trùng không, có cần sort ổn định không.
+- Chạy một lần hay định kỳ.
 
-- 100 GB / 5 GB mỗi run ≈ 20 run. Merge 20 đường một lần là đủ: mỗi run buffer ~100 MB, tổng ~2 GB.
-- Nếu số run quá nhiều (ví dụ hàng nghìn) khiến buffer mỗi run quá nhỏ → đọc ngẫu nhiên nhiều, thì merge nhiều tầng.
-- I/O: ~2 lần đọc + 2 lần ghi 100 GB. SSD 500 MB/s → khoảng 15 phút; HDD chậm hơn nhiều, nên phải đọc/ghi tuần tự theo khối lớn.
+## 2. Tính toán ra sao?
 
-### Tối ưu
+- **Số run**: 100 GB / 5 GB mỗi run ≈ 20 run.
+- **Merge**: 20 đường một lần là đủ; buffer ~100 MB mỗi run, tổng ~2 GB.
+- **Quá nhiều run** (hàng nghìn) thì buffer mỗi run nhỏ, đọc ngẫu nhiên nhiều: merge nhiều tầng.
+- **I/O**: ~2 lần đọc + 2 lần ghi 100 GB. SSD 500 MB/s mất khoảng 15 phút; HDD chậm hơn nhiều, nên đọc/ghi tuần tự theo khối lớn.
+
+## 3. Tối ưu thêm thế nào?
 
 - **Replacement selection** ở pha 1: dùng heap để tạo run dài trung bình gấp đôi RAM, giảm số run.
-- Nén run tạm (LZ4) khi CPU dư và đĩa chậm.
-- Sort theo khoá cố định độ dài, hoặc chỉ sort cặp (khoá, offset) nếu bản ghi lớn.
-- Song song hoá pha 1 trên nhiều core; tránh tạo hàng triệu object nhỏ trong Java (dùng `ByteBuffer`, mảng nguyên thuỷ) để GC không làm chậm.
-- Ghi file đích vào đĩa khác với file nguồn để tránh tranh chấp đầu đọc.
+- **Nén run tạm** (LZ4) khi CPU dư và đĩa chậm.
+- **Bản ghi lớn**: chỉ sort cặp (khoá, offset), hoặc khoá cố định độ dài.
+- **Song song hoá pha 1** trên nhiều core; tránh hàng triệu object nhỏ trong Java (dùng `ByteBuffer`, mảng nguyên thuỷ) để GC không làm chậm.
+- **File đích ở đĩa khác** file nguồn để tránh tranh chấp.
 
-### Có cần tự viết không
+## 4. Có cần tự viết không?
 
-Thường là không: `sort` của GNU coreutils đã làm external sort (`sort -S 6G -T /tmp --parallel=8`). Với dữ liệu lặp lại hằng ngày, đưa vào Spark/BigQuery hoặc nạp vào DB rồi `ORDER BY`/tạo index. Trường hợp chỉ cần top K hoặc đếm theo khoá thì không cần sort toàn bộ: heap kích thước K hoặc hash aggregate là đủ.
+Thường là không.
+- **`sort` của GNU coreutils** đã làm external sort: `sort -S 6G -T /tmp --parallel=8`.
+- **Dữ liệu định kỳ**: đưa vào Spark/BigQuery, hoặc nạp vào DB rồi `ORDER BY`/tạo index.
+- **Chỉ cần top K hoặc đếm theo khoá**: không cần sort toàn bộ; heap kích thước K hoặc hash aggregate là đủ.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Bắt đầu bằng hỏi lại: định dạng bản ghi, khoá sort, có trùng không, cần ổn định không, chạy một lần hay định kỳ.
-- Ý ghi điểm Senior: liên hệ với cách DB sort khi vượt `work_mem` (PostgreSQL ghi temp file và merge) và compaction trong LSM-tree.
-- **Hiểu lầm thường gặp:** chỉ cần tăng heap hoặc dùng memory-mapped file rồi sort như bình thường. Truy cập ngẫu nhiên trên 100 GB qua page cache gây thrashing, chậm hơn external sort nhiều lần.
+- Pha 1: sort từng khối vừa RAM, ghi run.
+- Pha 2: k-way merge bằng min-heap.
+- Đọc/ghi dữ liệu ~2 lần; I/O là nút thắt.
+- Ưu tiên công cụ có sẵn (`sort`, Spark, DB) trước khi tự viết.
+
+## Câu hỏi nối tiếp
+
+- **Database làm gì khi sort vượt bộ nhớ?** PostgreSQL vượt `work_mem` thì ghi temp file và merge; compaction trong LSM-tree cũng là merge các run đã sắp.
+- **Merge k run có chi phí bao nhiêu?** Mỗi phần tử một lần lấy ra/đưa vào heap: O(N log k).
+- **Bẫy:** "Tăng heap hoặc mmap file rồi sort như thường." Truy cập ngẫu nhiên 100 GB qua page cache gây thrashing, chậm hơn external sort nhiều lần.

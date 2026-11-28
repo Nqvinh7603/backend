@@ -10,39 +10,53 @@ related: [dynamic-programming-memoization-tabulation, tree-traversal-dfs-bfs-bst
 
 ## Short answer
 
-The base case is the stopping condition that returns a result directly without recursing; every recursive call must move closer to it. With a missing or wrong base case the recursion never stops and the JVM throws `StackOverflowError` once the thread stack is exhausted. Even with a correct base case, recursion whose depth grows with the data (a 100,000-element list, a skewed tree) can still overflow, so for unbounded data switch to a loop with an explicit stack.
+The **base case** is the stopping condition that returns a result directly without recursing; every call must **move closer to it**. A missing or wrong base case means the recursion never stops and the JVM throws **`StackOverflowError`** when the thread stack runs out. Even with a correct base case, **recursion whose depth grows with the data** (a 100,000-element list, a skewed tree) can still overflow: for unbounded data, **switch to a loop with an explicit stack**.
 
-## Deep dive
+## 1. How much memory does recursion use?
 
-### Space complexity of recursion
+Each call takes **one stack frame** (parameters, locals, return address). Extra memory = **maximum depth** × frame size, not the total number of calls.
 
-Each call takes a stack frame (parameters, locals, return address). Extra memory = **maximum depth** × frame size, not the total number of calls. Naive Fibonacci makes O(2ⁿ) calls but is only O(n) deep; recursive binary search is O(log n) deep; traversing a skewed tree is O(n) deep.
+| Example | Number of calls | Stack depth |
+|---|---|---|
+| Plain recursive Fibonacci | O(2ⁿ) | O(n) |
+| Recursive binary search | O(log n) | O(log n) |
+| Walking a skewed tree | O(n) | O(n) |
 
-### Java does not optimize tail calls
+## 2. Does Java optimize tail calls?
 
-The JVM does no tail-call optimization, even when the recursive call is the last instruction. The default stack per thread depends on the platform (`-Xss`; JDK 25: 1 MB on Linux/x64, 2 MB on Linux and macOS AArch64), which is a few thousand to tens of thousands of frames depending on frame size.
+**No.** The JVM does no tail-call optimization, even when the recursive call is the last statement. The default per-thread stack depends on the platform (`-Xss`; JDK 25: 1 MB on Linux/x64, 2 MB on Linux and macOS AArch64), i.e. a few thousand to tens of thousands of frames depending on frame size.
 
-### Tests pass, production crashes
+## 3. Why do tests pass but production crashes?
 
-Tests use small data; production hits deep category trees, long strings, or cyclic data that makes recursion never end. How to fix it:
+- **Tests use small data**.
+- **Production** meets deep category trees, long chains, or **cyclic data** that never lets the recursion stop.
+
+## 4. How do you fix it?
 
 ```java
-// recursion -> loop with a Deque
-Deque<Node> stack = new ArrayDeque<>(List.of(root));
+Deque<Node> stack = new ArrayDeque<>(List.of(root));   // recursion -> loop
 Set<Node> seen = new HashSet<>();
 while (!stack.isEmpty()) {
     Node n = stack.pop();
-    if (!seen.add(n)) continue;      // guard against cycles
+    if (!seen.add(n)) continue;      // guards against cycles
     process(n);
     n.children().forEach(stack::push);
 }
 ```
 
-Also: cap the depth and fail with a clear error, or push the work into the DB (a recursive CTE with a `depth` limit).
+- **Cap the depth** and return a clear error.
+- **Push the work to the DB**: a recursive CTE with a `depth` limit.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: is it fine to `catch (StackOverflowError)` and carry on? No. It's an `Error`, and state may be half-done (locks, partially built objects); fix the algorithm instead.
-- Raising `-Xss` is a stopgap, multiplied across hundreds of threads.
-- Bonus point: virtual threads also have finite stacks, so deep recursion still overflows.
-- **Common misconception:** writing it tail-recursively makes Java turn it into a loop. Scala/Kotlin (`tailrec`) do that in the compiler; Java does not.
+- Base case = the stop; each call must approach it.
+- Recursion memory = depth × frame.
+- Java doesn't optimize tail calls.
+- Unbounded data: a loop + `ArrayDeque` + cycle protection.
+
+## Follow-up questions
+
+- **Can you `catch (StackOverflowError)` and carry on?** No. It's an `Error` and state may be half-done (locks, half-initialized objects); fix the algorithm.
+- **Does raising `-Xss` solve it?** Only temporarily, and it's multiplied across hundreds of threads.
+- **Are virtual threads immune?** No, their stack is still finite; deep recursion still overflows.
+- **Trap:** "Write it tail-recursively and Java turns it into a loop." Scala/Kotlin (`tailrec`) do this in the compiler; Java doesn't.

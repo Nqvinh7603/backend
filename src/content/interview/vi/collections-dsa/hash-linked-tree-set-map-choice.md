@@ -10,36 +10,51 @@ related: [equals-hashcode-contract, hashmap-internals, comparable-vs-comparator,
 
 ## Trả lời ngắn
 
-Bản `Hash*` dùng bảng băm: thao tác O(1) trung bình, không có thứ tự. Bản `Linked*` thêm doubly linked list để giữ thứ tự chèn (hoặc thứ tự truy cập), chi phí bộ nhớ cao hơn chút. Bản `Tree*` là cây đỏ-đen: O(log n), luôn sắp xếp theo `Comparable`/`Comparator`, có truy vấn khoảng. Mặc định chọn `HashMap`/`HashSet`, chỉ đổi khi cần thứ tự.
+Bản **`Hash*`** dùng bảng băm: **O(1) trung bình, không có thứ tự**. Bản **`Linked*`** thêm danh sách liên kết hai chiều để **giữ thứ tự chèn** (hoặc thứ tự truy cập), tốn thêm chút bộ nhớ. Bản **`Tree*`** là cây đỏ-đen: **O(log n), luôn sắp theo khoá**, có truy vấn khoảng. Mặc định chọn **`HashMap`/`HashSet`**, chỉ đổi khi cần thứ tự.
 
-## Giải thích sâu
+## 1. Ba loại khác nhau thế nào?
 
-| | `HashMap` | `LinkedHashMap` | `TreeMap` |
+| Tiêu chí | `HashMap` | `LinkedHashMap` | `TreeMap` |
 |---|---|---|---|
 | Cấu trúc | bảng băm | bảng băm + linked list | cây đỏ-đen |
-| get/put | O(1) TB | O(1) TB | O(log n) |
+| get/put | O(1) trung bình | O(1) trung bình | O(log n) |
 | Thứ tự | không đảm bảo | chèn hoặc truy cập | theo khoá |
 | So sánh khoá | `hashCode` + `equals` | như HashMap | `compareTo`/`compare` |
-| null key | 1 cái | 1 cái | không (mặc định) |
+| Key `null` | 1 cái | 1 cái | không (mặc định) |
 
 `HashSet`, `LinkedHashSet`, `TreeSet` thực chất bọc map tương ứng.
 
-### Khi nào TreeMap thay vì HashMap rồi sort
+## 2. Ví dụ dùng từng loại?
 
-`TreeMap` (`NavigableMap`) đáng giá khi dữ liệu **thay đổi liên tục** và bạn cần truy vấn theo thứ tự nhiều lần: `floorKey`, `ceilingKey`, `headMap`, `subMap`. Ví dụ: bảng giá theo bậc, lịch theo thời gian, tìm khoảng IP. Nếu chỉ build một lần rồi đọc theo thứ tự một lần, `HashMap` + sort O(n log n) một lần thường nhanh hơn, vì mỗi thao tác cây tốn nhiều cache miss.
+- **`HashMap`**: đếm tần suất, cache tra cứu theo id.
+- **`LinkedHashMap`**: giữ thứ tự field JSON, LRU cache (thứ tự truy cập).
+- **`TreeMap`**: leaderboard, bảng giá theo bậc, lịch theo thời gian, tìm khoảng IP.
 
-### Giao và hiệu hai danh sách
+## 3. Khi nào `TreeMap` hơn `HashMap` rồi sort?
+
+`TreeMap` (`NavigableMap`) đáng khi dữ liệu **đổi liên tục** và cần truy vấn theo thứ tự **nhiều lần**: `floorKey`, `ceilingKey`, `headMap`, `subMap`.
+
+Build một lần, đọc theo thứ tự một lần thì `HashMap` + sort O(n log n) thường nhanh hơn: mỗi thao tác cây tốn nhiều cache miss.
+
+## 4. Giao và hiệu hai danh sách cho nhanh?
 
 ```java
 Set<Long> b = new HashSet<>(listB);
-List<Long> both = listA.stream().filter(b::contains).toList();   // giao
+List<Long> both  = listA.stream().filter(b::contains).toList();        // giao
 List<Long> onlyA = listA.stream().filter(x -> !b.contains(x)).toList(); // hiệu
 ```
 
-Bẫy hiệu năng: gọi `listA.retainAll(listB)` hoặc `removeAll` với `listB` là `ArrayList` thì mỗi `contains` là O(n), tổng O(n·m). Chuyển bên tra cứu sang `HashSet` để còn O(n + m).
+**Bẫy**: `listA.retainAll(listB)` hay `removeAll` với `listB` là `ArrayList` thì mỗi `contains` O(n), tổng **O(n·m)**. Chuyển bên tra cứu sang `HashSet` để còn **O(n + m)**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nêu ví dụ cụ thể cho từng loại: đếm tần suất (`HashMap`), giữ thứ tự field JSON (`LinkedHashMap`), leaderboard / range query (`TreeMap`).
-- Hỏi tiếp: `TreeSet` dùng `compareTo` để xác định trùng, không dùng `equals`.
-- **Hiểu lầm thường gặp:** `HashMap` duyệt theo thứ tự chèn. Đôi khi trông như vậy với số nhỏ, nhưng không được đảm bảo và thay đổi khi resize.
+- Hash: nhanh, không thứ tự. Linked: giữ thứ tự chèn. Tree: sắp theo khoá.
+- Mặc định `HashMap`/`HashSet`.
+- `TreeMap` khi dữ liệu đổi liên tục và cần range query.
+- Tra cứu nhiều lần thì đưa về `HashSet`.
+
+## Câu hỏi nối tiếp
+
+- **`TreeSet` xác định trùng bằng gì?** `compareTo`/`compare`, không dùng `equals`.
+- **`LinkedHashMap` làm LRU thế nào?** Bật thứ tự truy cập (`accessOrder = true`) và override `removeEldestEntry`.
+- **Bẫy:** "`HashMap` duyệt theo thứ tự chèn." Đôi khi trông như vậy với số nhỏ, nhưng không được đảm bảo và đổi khi resize.

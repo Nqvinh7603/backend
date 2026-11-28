@@ -10,35 +10,46 @@ related: [stable-sort, java-arrays-sort-timsort, external-sort-large-file]
 
 ## Trả lời ngắn
 
-Cả hai là chia để trị. Merge sort chia đôi, sắp hai nửa rồi trộn: luôn O(n log n), ổn định, nhưng cần O(n) bộ nhớ phụ. Quicksort chọn pivot, phân hoạch phần nhỏ hơn sang trái, lớn hơn sang phải rồi đệ quy: trung bình O(n log n), sắp tại chỗ, nhanh trong thực tế nhờ cache tốt, nhưng worst case O(n²) và không ổn định.
+Cả hai là **chia để trị** (divide and conquer). **Merge sort** chia đôi, sắp hai nửa rồi trộn: **luôn O(n log n), ổn định**, nhưng cần **O(n) bộ nhớ phụ**. **Quicksort** chọn pivot, đưa phần nhỏ hơn sang trái, lớn hơn sang phải rồi đệ quy: **trung bình O(n log n), sắp tại chỗ, nhanh nhờ cache tốt**, nhưng **worst case O(n²) và không ổn định**.
 
-## Giải thích sâu
+## 1. Hai thuật toán khác nhau thế nào?
 
-| | Merge sort | Quicksort |
+| Tiêu chí | Merge sort | Quicksort |
 |---|---|---|
-| Thời gian | O(n log n) mọi case | TB O(n log n), worst O(n²) |
+| Thời gian | O(n log n) mọi case | trung bình O(n log n), worst O(n²) |
 | Bộ nhớ phụ | O(n) | O(log n) stack |
 | Ổn định | có | không |
-| Công việc chính | khi trộn | khi phân hoạch |
+| Công việc chính | lúc trộn | lúc phân hoạch |
 | Hợp với | linked list, dữ liệu ngoài RAM, object | mảng nguyên thuỷ trong RAM |
 
-### Khi nào quicksort rơi vào O(n²)
+## 2. Khi nào quicksort rơi vào O(n²)?
 
-Khi pivot luôn là phần tử nhỏ nhất/lớn nhất, mỗi lần chỉ bớt một phần tử: n + (n−1) + … = O(n²). Xảy ra với pivot là phần tử đầu/cuối trên mảng **đã sắp xếp**, hoặc mảng nhiều phần tử trùng với phân hoạch hai nhánh.
+Pivot luôn là phần tử nhỏ nhất/lớn nhất, mỗi lần chỉ bớt một phần tử: n + (n−1) + … = O(n²).
 
-### Tránh worst case
+- Pivot là phần tử đầu/cuối trên mảng **đã sắp xếp**.
+- Mảng **nhiều phần tử trùng** với phân hoạch hai nhánh.
 
-- Pivot ngẫu nhiên hoặc median-of-three.
-- Phân hoạch ba nhánh (nhỏ hơn / bằng / lớn hơn) cho dữ liệu nhiều trùng.
-- Introsort: theo dõi độ sâu đệ quy, vượt ~2 log n thì chuyển sang heap sort (C++ `std::sort` làm vậy).
-- Đệ quy vào nửa nhỏ trước, lặp với nửa lớn, để stack O(log n).
+## 3. Tránh worst case thế nào?
 
-### Giới hạn dưới
+- **Pivot ngẫu nhiên** hoặc median-of-three.
+- **Phân hoạch ba nhánh** (nhỏ hơn / bằng / lớn hơn) cho dữ liệu nhiều trùng.
+- **Introsort**: đệ quy sâu quá ~2 log n thì chuyển sang heap sort (C++ `std::sort` làm vậy).
+- **Đệ quy nửa nhỏ trước**, lặp với nửa lớn, để stack O(log n).
 
-Sort dựa trên so sánh cần ít nhất Ω(n log n) phép so sánh (cây quyết định có n! lá, cao ít nhất log₂ n!). Counting sort / radix sort vượt qua được vì không so sánh mà dùng giá trị làm chỉ số: O(n + k), chỉ hợp khi khoảng giá trị k nhỏ, ví dụ tuổi, điểm 0–100.
+## 4. Có sort nào nhanh hơn O(n log n)?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Sort **dựa trên so sánh** cần ít nhất **Ω(n log n)** phép so sánh: cây quyết định có n! lá, cao ít nhất log₂ n!.
+- **Counting sort / radix sort** vượt qua được vì dùng giá trị làm chỉ số, không so sánh: O(n + k), chỉ hợp khi khoảng giá trị k nhỏ (tuổi, điểm 0–100).
 
-- Nói được Java dùng gì: dual-pivot quicksort cho mảng nguyên thuỷ, TimSort (merge sort biến thể) cho object.
-- Hỏi tiếp: sắp file lớn hơn RAM? External merge sort.
-- **Hiểu lầm thường gặp:** quicksort luôn nhanh nhất. Nó nhanh trung bình, nhưng với đầu vào do người dùng kiểm soát mà pivot cố định thì có thể bị tấn công đẩy về O(n²).
+## Tóm tắt
+
+- Merge sort: luôn O(n log n), ổn định, tốn O(n) bộ nhớ.
+- Quicksort: tại chỗ, nhanh trung bình, worst O(n²), không ổn định.
+- Tránh worst case: pivot ngẫu nhiên, ba nhánh, introsort.
+- Sort so sánh không nhanh hơn Ω(n log n); counting/radix sort thì có thể.
+
+## Câu hỏi nối tiếp
+
+- **Java dùng gì?** Dual-pivot quicksort cho mảng nguyên thuỷ, TimSort (biến thể merge sort) cho object.
+- **Sắp file lớn hơn RAM?** External merge sort.
+- **Bẫy:** "Quicksort luôn nhanh nhất." Nhanh trung bình, nhưng với đầu vào người dùng kiểm soát mà pivot cố định thì có thể bị tấn công đẩy về O(n²).

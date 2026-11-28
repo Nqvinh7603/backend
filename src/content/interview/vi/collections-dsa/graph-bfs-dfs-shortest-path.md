@@ -10,28 +10,34 @@ related: [tree-traversal-dfs-bfs-bst, graph-cycle-detection-topological-sort, he
 
 ## Trả lời ngắn
 
-Đồ thị thưa (đa số đồ thị thực tế) lưu bằng danh sách kề: O(V + E) bộ nhớ; đồ thị dày hoặc cần kiểm tra cạnh O(1) thì dùng ma trận kề O(V²). Trên đồ thị không trọng số, BFS mở rộng theo từng lớp khoảng cách, nên lần đầu chạm tới một đỉnh chính là đường ngắn nhất; DFS đi sâu theo một nhánh bất kỳ nên lần chạm đầu không bảo đảm ngắn nhất. Có trọng số không âm thì dùng Dijkstra.
+Đồ thị thưa (đa số đồ thị thực tế) lưu bằng **danh sách kề** (adjacency list): O(V + E) bộ nhớ; đồ thị dày hoặc cần kiểm tra cạnh O(1) thì dùng **ma trận kề** O(V²). Trên đồ thị không trọng số, **BFS mở rộng theo từng lớp khoảng cách**, nên lần đầu chạm tới một đỉnh chính là đường ngắn nhất; **DFS đi sâu theo nhánh bất kỳ** nên không bảo đảm. Có trọng số không âm thì dùng **Dijkstra**.
 
-## Giải thích sâu
+## 1. Danh sách kề hay ma trận kề?
 
-### Biểu diễn
-
-| | Danh sách kề | Ma trận kề |
+| Tiêu chí | Danh sách kề | Ma trận kề |
 |---|---|---|
 | Bộ nhớ | O(V + E) | O(V²) |
 | Kiểm tra cạnh u–v | O(bậc u) | O(1) |
 | Duyệt hàng xóm | O(bậc u) | O(V) |
 
-1 triệu user, mỗi người 200 bạn: danh sách kề ~200 triệu mục, ma trận cần 10¹² ô — không khả thi.
+1 triệu user, mỗi người 200 bạn: danh sách kề ~200 triệu mục; ma trận cần 10¹² ô, không khả thi.
 
-### Dijkstra với PriorityQueue
+## 2. Vì sao BFS tìm được đường ngắn nhất?
+
+- BFS duyệt hết các đỉnh cách nguồn 1 bước, rồi 2 bước, rồi 3 bước...
+- Đỉnh được chạm lần đầu ở lớp k thì không có đường nào ngắn hơn k.
+- DFS có thể đi vòng rất xa trước khi chạm đỉnh; muốn chắc ngắn nhất phải liệt kê mọi đường.
+
+Đánh dấu `visited` khi **đưa vào** queue, không phải khi lấy ra, để tránh thêm trùng.
+
+## 3. Dijkstra với `PriorityQueue` viết thế nào?
 
 ```java
 dist[src] = 0; pq.offer(new long[]{0, src});
 while (!pq.isEmpty()) {
     long[] cur = pq.poll();
     int u = (int) cur[1];
-    if (cur[0] > dist[u]) continue;      // bỏ entry cũ
+    if (cur[0] > dist[u]) continue;      // bỏ entry cũ (stale)
     for (Edge e : adj.get(u)) {
         long nd = dist[u] + e.w();
         if (nd < dist[e.to()]) { dist[e.to()] = nd; pq.offer(new long[]{nd, e.to()}); }
@@ -39,14 +45,25 @@ while (!pq.isEmpty()) {
 }
 ```
 
-`PriorityQueue` của Java không có thao tác decrease-key, nên khi tìm được đường tốt hơn ta thêm entry mới thay vì cập nhật. Dòng `continue` bỏ qua entry cũ (stale) để không xử lý lại đỉnh đã chốt. Độ phức tạp O((V + E) log V). Trọng số âm thì Dijkstra sai, cần Bellman-Ford.
+- `PriorityQueue` của Java **không có decrease-key**, nên tìm được đường tốt hơn thì thêm entry mới.
+- Dòng `continue` bỏ entry cũ để không xử lý lại đỉnh đã chốt.
+- Độ phức tạp **O((V + E) log V)**. Trọng số âm thì Dijkstra sai, cần **Bellman-Ford**.
 
-### Trong backend
+## 4. Backend dùng ở đâu?
 
-Gợi ý kết bạn bậc 2 (BFS giới hạn độ sâu), định tuyến giao hàng (Dijkstra/A*), phân tích phụ thuộc giữa service.
+- **Gợi ý kết bạn bậc 2**: BFS giới hạn độ sâu.
+- **Định tuyến giao hàng**: Dijkstra/A*.
+- **Phân tích phụ thuộc** giữa các service.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Luôn đánh dấu `visited` khi **đưa vào** queue trong BFS, không phải khi lấy ra, để tránh thêm trùng.
-- Hỏi tiếp: đồ thị trọng số 0/1? 0-1 BFS với deque, O(V + E).
-- **Hiểu lầm thường gặp:** DFS cũng tìm đường ngắn nhất nếu duyệt hết. Phải liệt kê mọi đường, chi phí bùng nổ theo cấp số mũ.
+- Đồ thị thưa: danh sách kề; dày: ma trận.
+- Không trọng số: BFS cho đường ngắn nhất.
+- Trọng số không âm: Dijkstra, O((V + E) log V).
+- Trọng số âm: Bellman-Ford.
+
+## Câu hỏi nối tiếp
+
+- **Trọng số chỉ 0 hoặc 1?** 0-1 BFS với deque: cạnh 0 đẩy đầu, cạnh 1 đẩy cuối, O(V + E).
+- **BFS tốn bộ nhớ bao nhiêu?** O(V) cho queue và `visited`; với đồ thị mạng xã hội nên giới hạn độ sâu.
+- **Bẫy:** "DFS cũng tìm đường ngắn nhất nếu duyệt hết." Phải liệt kê mọi đường, chi phí bùng nổ theo cấp số mũ.

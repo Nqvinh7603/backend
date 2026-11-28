@@ -10,21 +10,21 @@ related: [concurrenthashmap-internals, fail-fast-iterator-cme, stack-queue-array
 
 ## Trả lời ngắn
 
-`HashMap` không thread-safe: nhiều thread cùng ghi có thể mất entry, sai `size`, và ở Java 7 còn tạo vòng lặp vô hạn khi resize. `Hashtable` và `Collections.synchronizedMap` an toàn nhưng khoá **toàn bộ map** cho mỗi thao tác. `ConcurrentHashMap` khoá theo bucket, đọc không khoá, có thao tác nguyên tử như `compute`/`merge` — là lựa chọn mặc định. `CopyOnWriteArrayList` copy cả mảng khi ghi, chỉ hợp với dữ liệu đọc rất nhiều, ghi rất ít.
+**`HashMap` không thread-safe**: nhiều thread cùng ghi có thể mất entry, sai `size`, và ở Java 7 còn tạo vòng lặp vô hạn khi resize. **`Hashtable` và `synchronizedMap`** an toàn nhưng **khoá cả map** mỗi thao tác. **`ConcurrentHashMap`** khoá theo bucket, đọc không khoá, có thao tác nguyên tử như `compute`/`merge`: **lựa chọn mặc định**. **`CopyOnWriteArrayList`** copy cả mảng khi ghi, chỉ hợp **đọc rất nhiều, ghi rất ít**.
 
-## Giải thích sâu
+## 1. Năm lựa chọn khác nhau thế nào?
 
-| | Khoá | Iterator | null | Dùng khi |
+| Loại | Khoá | Iterator | `null` | Dùng khi |
 |---|---|---|---|---|
-| `HashMap` | không | fail-fast | cho phép | một thread / chỉ đọc sau khi publish an toàn |
+| `HashMap` | không | fail-fast | cho phép | một thread, hoặc chỉ đọc sau khi publish an toàn |
 | `Hashtable` | cả map | fail-fast | cấm | legacy, đừng dùng |
 | `synchronizedMap` | cả map | phải tự `synchronized` khi duyệt | theo map gốc | bọc nhanh, tải thấp |
 | `ConcurrentHashMap` | theo bucket + CAS | weakly consistent | cấm | mặc định cho map chia sẻ |
 | `CopyOnWriteArrayList` | khoá khi ghi, copy mảng | snapshot | cho phép | danh sách listener, cấu hình |
 
-### Synchronized collection vẫn có race
+## 2. Synchronized collection vẫn race ở đâu?
 
-Mỗi method nguyên tử, nhưng **chuỗi** method thì không:
+Mỗi method nguyên tử, nhưng **chuỗi method thì không**:
 
 ```java
 if (!map.containsKey(k)) map.put(k, v);   // race, kể cả với synchronizedMap
@@ -32,12 +32,26 @@ map.putIfAbsent(k, v);                    // nguyên tử trên ConcurrentHashMa
 map.merge(k, 1, Integer::sum);            // đếm an toàn
 ```
 
-### Producer–consumer: chọn queue nào
+## 3. Producer–consumer dùng queue nào?
 
-Dùng `BlockingQueue` **có giới hạn**: `ArrayBlockingQueue` (một lock, bộ nhớ cố định) hoặc `LinkedBlockingQueue(capacity)` (hai lock tách put/take, throughput cao hơn). Queue không giới hạn biến sự chậm của consumer thành `OutOfMemoryError` sau vài giờ; queue có giới hạn tạo **backpressure**: producer bị chặn (`put`), hoặc bị từ chối nhanh (`offer` với timeout) để trả 429/503. Đó cũng là lý do `ThreadPoolExecutor` trong production nên có queue bounded và `RejectedExecutionHandler` rõ ràng.
+**`BlockingQueue` có giới hạn**:
+- **`ArrayBlockingQueue`**: một lock, bộ nhớ cố định.
+- **`LinkedBlockingQueue(capacity)`**: hai lock tách put/take, throughput cao hơn.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Queue không giới hạn biến consumer chậm thành **`OutOfMemoryError` sau vài giờ**. Queue có giới hạn tạo **backpressure** (áp lực ngược): producer bị chặn (`put`), hoặc bị từ chối nhanh (`offer` có timeout) để trả 429/503.
 
-- Hỏi tiếp: `ConcurrentHashMap.size()` chính xác không? Chỉ là ước lượng khi đang có ghi; dùng `mappingCount()` cho map lớn.
-- `Collections.unmodifiableList` chỉ là view: list gốc đổi thì view đổi theo; muốn bất biến thật dùng `List.copyOf`.
-- **Hiểu lầm thường gặp:** dùng `ConcurrentHashMap` là code tự động thread-safe. Logic gồm nhiều bước (`get` rồi `put`) vẫn race nếu không dùng thao tác nguyên tử.
+Vì vậy `ThreadPoolExecutor` trên production nên có **queue bounded** và `RejectedExecutionHandler` rõ ràng.
+
+## Tóm tắt
+
+- `HashMap` không an toàn khi nhiều thread ghi.
+- `Hashtable`/`synchronizedMap`: một lock cho cả map.
+- `ConcurrentHashMap`: mặc định; dùng `putIfAbsent`/`compute`/`merge`.
+- `CopyOnWriteArrayList`: đọc nhiều, ghi hiếm.
+- Producer–consumer: `BlockingQueue` có giới hạn.
+
+## Câu hỏi nối tiếp
+
+- **`ConcurrentHashMap.size()` có chính xác không?** Chỉ là ước lượng khi đang có ghi; map lớn dùng `mappingCount()`.
+- **`Collections.unmodifiableList` có bất biến không?** Chỉ là view: list gốc đổi thì view đổi theo; muốn bất biến thật dùng `List.copyOf`.
+- **Bẫy:** "Dùng `ConcurrentHashMap` là code tự thread-safe." Logic nhiều bước (`get` rồi `put`) vẫn race nếu không dùng thao tác nguyên tử.

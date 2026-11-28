@@ -10,33 +10,47 @@ related: [big-o-complexity, stack-queue-arraydeque, fail-fast-iterator-cme]
 
 ## Short answer
 
-`ArrayList` is backed by a contiguous array: `get(i)` is O(1), appending is amortized O(1), inserting or removing in the middle is O(n) because elements shift. `LinkedList` is a doubly linked list: `get(i)` is O(n), and insert/remove is O(1) only once you are already at that node. In practice you almost always pick `ArrayList`; for a double-ended queue pick `ArrayDeque`.
+**`ArrayList` is backed by a contiguous array**: `get(i)` is O(1), appending is amortized O(1), inserting/removing in the middle is O(n). **`LinkedList` is a doubly linked list**: `get(i)` is O(n), and insert/remove is O(1) **only when you're already at that node**. In practice **you almost always pick `ArrayList`**; for a double-ended queue pick **`ArrayDeque`**.
 
-## Deep dive
+## 1. Why does `get(i)` differ?
 
-### Why access to the i-th element differs
+- **Array**: elements sit next to each other, address = base + i × element size. One calculation, O(1).
+- **Linked list**: no precomputed address, so you walk from the head (or tail) through each `next`, O(n).
 
-An array stores elements next to each other, so address = base + i × element size: one calculation, O(1). A linked list has no computable address; you walk from the head (or tail, for a doubly linked list) through each `next`, O(n).
+## 2. How does `ArrayList` grow?
 
-### How ArrayList grows
+When the array is full it allocates one **about 1.5× larger** (`old + (old >> 1)`) and copies with `System.arraycopy`.
 
-When the array is full, it allocates a new one about 1.5× larger (`old + (old >> 1)`) and copies with `System.arraycopy`. Because capacity grows geometrically, total copying over n adds is O(n), so each add is amortized O(1). If you know the size up front, pass `initialCapacity` to avoid copies.
+- Capacity grows geometrically, so the total copy cost over n adds is O(n): **each add is amortized O(1)**.
+- If you know the size, pass `initialCapacity` to avoid copies.
 
-### Comparison
+## 3. How do they compare?
 
-| | `ArrayList` | `LinkedList` |
+| Criterion | `ArrayList` | `LinkedList` |
 |---|---|---|
 | `get(i)` | O(1) | O(n) |
 | Append | amortized O(1) | O(1) |
-| Insert/remove middle | O(n) shift | O(n) find + O(1) link |
+| Insert/remove in the middle | O(n) shifting | O(n) to find + O(1) to link |
 | Memory per element | ~4–8 byte reference | ~24–32 byte node |
 | Cache locality | good | poor |
 
-`LinkedList` only wins when you keep inserting/removing through a `ListIterator` already positioned there, or repeatedly remove from the head — and `ArrayDeque` does the latter better. A plain array (`int[]`) differs from `ArrayList` by having a fixed size and holding primitives without boxing.
+## 4. When does `LinkedList` win?
 
-## Tips & follow-ups
+- Continuous inserts/removes through a **`ListIterator` already at the right spot**.
+- Repeated removal from the head, but **`ArrayDeque` does that better**.
 
-- Mention cache locality: shifting with `arraycopy` is often faster than walking nodes, so middle inserts into an `ArrayList` still beat `LinkedList` for a few thousand elements.
-- Follow-up: singly vs doubly linked list? Doubly has `prev`, so removing a node you hold is O(1), at the cost of extra memory.
-- Trap: with `List<Integer>`, `list.remove(1)` removes index 1; to remove the value 1 call `list.remove(Integer.valueOf(1))`.
-- **Common misconception:** "LinkedList inserts in O(1), so middle inserts are faster." You must first reach the position, which is O(n).
+With n in the thousands, inserting in the middle of an `ArrayList` still often wins: `arraycopy` over contiguous memory beats walking scattered nodes.
+
+## Summary
+
+- `ArrayList`: an array, O(1) access, cache-friendly.
+- `LinkedList`: nodes, O(n) access, memory-hungry.
+- `LinkedList`'s O(1) insert needs an O(n) search first.
+- Default to `ArrayList`; use `ArrayDeque` for queues.
+
+## Follow-up questions
+
+- **Singly vs doubly linked list?** Doubly adds `prev`, so removing a node you hold is O(1), at the cost of more memory.
+- **How does a plain `int[]` differ from `ArrayList`?** Fixed size, keeps primitives, no boxing.
+- **What does `list.remove(1)` remove on a `List<Integer>`?** The element at index 1; to remove the value 1 call `list.remove(Integer.valueOf(1))`.
+- **Trap:** "`LinkedList` inserts in O(1), so middle inserts are faster." You must find the position first, which is O(n).
