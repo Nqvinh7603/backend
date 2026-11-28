@@ -10,30 +10,57 @@ related: [file-descriptor-too-many-open-files, tomcat-threads-connections-limits
 
 ## Trả lời ngắn
 
-I/O là trao đổi dữ liệu giữa CPU/RAM với thiết bị ngoài (đĩa, card mạng); đọc RAM không phải I/O, và thiết bị dùng DMA để chép dữ liệu vào RAM mà không chiếm CPU. Blocking: thread gọi `read` và ngủ tới khi có dữ liệu. Non-blocking: `read` trả về ngay (`EAGAIN`), phải hỏi lại. Multiplexing: một thread hỏi kernel "trong hàng nghìn fd, fd nào sẵn sàng?" (`select`/`poll`/`epoll`), đây là nền của Java NIO, Netty, Tomcat NIO connector. Async: kernel làm xong cả việc chép dữ liệu rồi báo lại (`io_uring`, Windows IOCP). epoll scale tốt vì đăng ký fd một lần và chỉ trả về fd sẵn sàng, chi phí O(số sự kiện) thay vì O(tổng fd).
+**Blocking**: thread gọi `read` và ngủ tới khi có dữ liệu. **Non-blocking**: `read` trả về ngay (`EAGAIN`), phải hỏi lại. **Multiplexing**: một thread hỏi kernel "trong hàng nghìn fd, fd nào sẵn sàng?" (`select`/`poll`/`epoll`), nền của Java NIO, Netty, Tomcat NIO. **Async**: kernel làm xong cả việc chép dữ liệu rồi báo lại (`io_uring`, IOCP). **epoll scale tốt** vì đăng ký fd một lần và **chỉ trả về fd sẵn sàng**.
 
-## Giải thích sâu
+## 1. I/O là gì?
 
-| | select/poll | epoll |
+Trao đổi dữ liệu giữa CPU/RAM với **thiết bị ngoài** (đĩa, card mạng). Đọc RAM không phải I/O. Thiết bị dùng **DMA** (truy cập bộ nhớ trực tiếp) để chép dữ liệu vào RAM mà không chiếm CPU.
+
+## 2. Bốn mô hình khác nhau thế nào?
+
+| Mô hình | Thread làm gì khi chưa có dữ liệu | Ví dụ |
 |---|---|---|
-| Đăng ký | truyền toàn bộ danh sách fd mỗi lần gọi | `epoll_ctl` một lần, kernel giữ |
+| Blocking | ngủ trong `read` | `InputStream` cổ điển |
+| Non-blocking | nhận `EAGAIN`, tự hỏi lại | socket ở chế độ non-blocking |
+| Multiplexing | một thread chờ nhiều fd cùng lúc | `select`/`poll`/`epoll`, NIO `Selector`, Netty |
+| Async | không chờ, kernel báo khi đã chép xong | `io_uring`, Windows IOCP |
+
+## 3. Vì sao epoll scale tốt hơn select?
+
+| Tiêu chí | select/poll | epoll |
+|---|---|---|
+| Đăng ký | truyền cả danh sách fd mỗi lần gọi | `epoll_ctl` một lần, kernel giữ |
 | Kernel kiểm tra | duyệt mọi fd, O(n) | callback đưa fd vào ready list |
-| Trả về | người gọi lại phải duyệt hết | chỉ fd sẵn sàng |
+| Trả về | người gọi phải duyệt hết | chỉ fd sẵn sàng |
 | Giới hạn | `select` tối đa 1024 fd | theo `ulimit -n` |
 
-Với 10.000 kết nối nhưng chỉ 50 có dữ liệu, `select` duyệt 10.000 fd mỗi vòng, `epoll_wait` chỉ trả 50.
+10.000 kết nối mà chỉ 50 có dữ liệu: `select` duyệt 10.000 fd mỗi vòng, `epoll_wait` chỉ trả 50. Chi phí là **O(số sự kiện)** thay vì O(tổng fd).
 
-### Vì sao bọc FileInputStream bằng BufferedInputStream
-Mỗi `read()` một byte của `FileInputStream` là một system call (chuyển user/kernel mode, hàng trăm ns). `BufferedInputStream` đọc một khối 8 KB rồi phục vụ từ bộ nhớ, giảm số syscall hàng nghìn lần.
+## 4. Virtual thread viết code blocking mà vẫn chạy trên epoll?
 
-### Virtual thread chạy code blocking trên epoll thế nào
-Với Java 21, khi virtual thread gọi socket `read` chưa có dữ liệu, JDK chuyển socket sang non-blocking, đăng ký fd với poller (epoll trên Linux), rồi **unmount** virtual thread khỏi carrier thread (stack được lưu vào heap). Khi epoll báo sẵn sàng, virtual thread được lên lịch lại trên một carrier trong `ForkJoinPool`. Lập trình viên viết code blocking quen thuộc, nhưng số carrier thread chỉ bằng số core.
+Java 21: virtual thread gọi socket `read` chưa có dữ liệu thì JDK:
+1. chuyển socket sang non-blocking, đăng ký fd với poller (epoll trên Linux);
+2. **unmount** virtual thread khỏi carrier thread (stack lưu vào heap);
+3. khi epoll báo sẵn sàng, lên lịch lại virtual thread trên một carrier trong `ForkJoinPool`.
 
-Lưu ý: file I/O trên Linux không có epoll thật, JDK tạm tăng carrier; `synchronized` quanh I/O gây pinning ở Java 21 (đã sửa ở Java 24).
+Code blocking quen thuộc, nhưng số carrier thread chỉ bằng số core.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Ghi điểm: epoll edge-triggered vs level-triggered; Netty dùng epoll native transport.
-- Nối tiếp: "Reactive (WebFlux) còn cần không khi có virtual thread?" → ít cần cho mục đích scale I/O; reactive vẫn hữu ích cho backpressure và streaming.
-- Non-blocking không có nghĩa nhanh hơn với một request; lợi ích là ít thread hơn cho nhiều kết nối.
-- **Hiểu lầm thường gặp:** "Java NIO là async I/O". NIO selector là multiplexing trên non-blocking I/O; `AsynchronousFileChannel` trên Linux thực ra dùng thread pool.
+- Blocking ngủ; non-blocking hỏi lại; multiplexing chờ nhiều fd; async được báo khi xong.
+- epoll: đăng ký một lần, chỉ trả fd sẵn sàng.
+- Virtual thread = code blocking trên nền epoll.
+- Non-blocking không làm một request nhanh hơn; nó giúp ít thread cho nhiều kết nối.
+
+## Câu hỏi nối tiếp
+
+- **Vì sao bọc `FileInputStream` bằng `BufferedInputStream`?** Mỗi `read()` một byte là một system call (chuyển user/kernel mode, hàng trăm ns); buffer đọc khối 8 KB, giảm syscall hàng nghìn lần.
+- **Có virtual thread thì còn cần WebFlux?** Ít cần cho mục đích scale I/O; reactive vẫn hữu ích cho backpressure và streaming.
+- **Virtual thread có giới hạn gì với I/O?** File I/O trên Linux không có epoll thật, JDK tạm tăng carrier; `synchronized` quanh I/O gây pinning ở Java 21 (đã sửa ở Java 24).
+- **Bẫy:** "Java NIO là async I/O." NIO selector là multiplexing trên non-blocking I/O; `AsynchronousFileChannel` trên Linux thực ra dùng thread pool.
+
+::::deep[epoll edge-triggered và level-triggered]
+- **Level-triggered** (mặc định): epoll báo chừng nào fd còn dữ liệu chưa đọc.
+- **Edge-triggered**: chỉ báo khi trạng thái thay đổi; phải đọc tới `EAGAIN` mỗi lần, nếu không sẽ bỏ lỡ dữ liệu.
+- Netty có epoll native transport, dùng thẳng epoll thay vì đi qua NIO `Selector`.
+::::

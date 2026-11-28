@@ -10,31 +10,52 @@ related: [tomcat-threads-connections-limits, io-models-blocking-epoll-virtual-th
 
 ## Short answer
 
-A file descriptor (fd) is an integer the kernel hands a process to refer to an open resource: a file, socket, pipe or epoll instance. Every TCP connection, every file being read, every JAR on the classpath costs one fd. "Too many open files" (`EMFILE`) means the process hit its `ulimit -n` limit (often 1024 by default, frequently 1,048,576 in containers), either because of genuinely high load or, more often, a leak: things opened and never closed.
+A **file descriptor** (fd) is an integer the kernel gives a process to refer to an open resource: **a file, socket, pipe, or epoll instance**. "Too many open files" (`EMFILE`) means the process **hit its `ulimit -n`** (often 1024 by default, usually 1,048,576 in containers). The cause is genuinely high load, or more often **a leak: opened but never closed**.
 
-## Deep dive
+## 1. What uses fds?
 
-### Investigate in order
-1. Check limit and usage: `cat /proc/<pid>/limits | grep "open files"`, `ls /proc/<pid>/fd | wc -l`.
-2. Classify fds: `lsof -p <pid> | awk '{print $5}' | sort | uniq -c` to see files vs `IPv4` sockets vs pipes.
-3. If sockets: `ss -tanp | grep <pid>`; lots of `CLOSE_WAIT` means our side isn't closing (an HTTP client response never closed, a misconfigured pool). Lots of `ESTABLISHED` to one host means an unbounded pool or a new client per request.
-4. If files: find code that opens without `try-with-resources` (`Files.lines`, `Files.list`, `FileInputStream`).
-5. Compare with metrics over time (Micrometer's `process_files_open_files`): steady growth is a leak, spikes with traffic mean missing limits.
+- **Every TCP connection**: incoming and outgoing.
+- **Every open file**: logs, uploads, `Files.lines`.
+- **Every JAR on the classpath**.
+- **Pipes, epoll instances**.
+
+## 2. In what order do you investigate?
+
+1. **Limit and usage**: `cat /proc/<pid>/limits | grep "open files"`, `ls /proc/<pid>/fd | wc -l`.
+2. **Classify fds**: `lsof -p <pid> | awk '{print $5}' | sort | uniq -c` to see files, `IPv4` sockets or pipes.
+3. **If sockets**: `ss -tanp | grep <pid>`.
+   - Many `CLOSE_WAIT`: our side isn't closing connections (an HTTP client response never closed, a misconfigured pool).
+   - Many `ESTABLISHED` to one host: an unbounded pool, or a new client per request.
+4. **If files**: find opens without try-with-resources (`Files.lines`, `Files.list`, `FileInputStream`).
+5. **Compare with metrics over time** (Micrometer's `process_files_open_files`): a steady climb is a leak, jumps with traffic mean missing limits.
 
 ```java
-try (Stream<String> lines = Files.lines(path)) {     // Files.lines holds an fd until closed
+try (Stream<String> lines = Files.lines(path)) {   // Files.lines holds an fd until closed
     return lines.filter(l -> l.startsWith("ERR")).count();
 }
 ```
 
-A 3 a.m. failure is often a batch job or cron opening many files, or a slow downstream causing connections to pile up.
+## 3. Why does it often blow up at 3 a.m.?
 
-### Is a server on port 8080 limited to 65,535 connections?
-No. A TCP connection is identified by the 4-tuple (src IP, src port, dst IP, dst port); the server uses one port, and different clients make different connections. The real limits are fds, RAM for socket buffers and `somaxconn`. The 65,535 source-port limit applies on the **client** side when opening many connections to the same destination (e.g. a service calling the same DB or proxy).
+- **Batch jobs or crons** opening many files at once.
+- **A slow downstream** piling up connections that don't return to the pool in time.
 
-## Tips & follow-ups
+## 4. Is a server on port 8080 limited to 65,535 connections?
 
-- Raising `ulimit` (`LimitNOFILE` in systemd) only treats the symptom; find the leak.
-- Bonus points: watch `TIME_WAIT` on the client side and use connection pooling/keep-alive to avoid exhausting source ports.
-- Close resources in `finally`/try-with-resources; never rely on the GC or finalizers.
-- **Common misconception:** "fds are only for files". Sockets and epoll are fds too, so connection-heavy servers are the main victims.
+No. A TCP connection is identified by **a 4-tuple** (src IP, src port, dst IP, dst port); the server uses one port, and each distinct client is a distinct connection. The real limits are fds, RAM for socket buffers, and `somaxconn`.
+
+The 65,535 source-port limit applies **on the client side**, when opening many connections to **the same destination** (a service calling the same DB/proxy).
+
+## Summary
+
+- fd = a handle to a file, socket, pipe, epoll.
+- `EMFILE` = hit `ulimit -n`; usually a leak.
+- `lsof` to classify, `ss` for socket states; lots of `CLOSE_WAIT` means we forgot to close.
+- Raising `ulimit` only hides the symptom.
+
+## Follow-up questions
+
+- **Is raising `ulimit` (`LimitNOFILE` in systemd) enough?** No, it only hides the symptom; find the leak.
+- **What if the client side runs out of source ports?** Watch `TIME_WAIT`, use connection pools and keep-alive.
+- **Can you rely on the GC to close things?** No; close in try-with-resources/`finally`, never rely on the GC or finalizers.
+- **Trap:** "fds are only for files." Sockets and epoll are fds too, so busy servers are the main victims.

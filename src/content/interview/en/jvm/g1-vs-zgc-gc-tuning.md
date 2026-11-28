@@ -10,30 +10,53 @@ related: [java-gc-reachability-generations-references, java-outofmemoryerror-typ
 
 ## Short answer
 
-G1 (the default since Java 9) splits the heap into 1–32 MB regions, collects generationally and prioritises the regions with the most garbage to meet a pause goal (`MaxGCPauseMillis`, default 200 ms); evacuation (copying objects) is still stop-the-world, so pauses grow with the amount of live data. ZGC does almost everything concurrently, including relocating objects, using coloured pointers and load barriers, so pauses stay under 1 ms regardless of heap size. The cost is extra CPU and heap headroom. Pick ZGC (Generational ZGC, Java 21+) when p99 latency matters or heaps reach tens of GB; G1 remains the balanced choice for most services.
+**G1** (the default since Java 9) splits the heap into 1–32 MB regions, collects by generation and prioritizes the regions with the most garbage to hit a pause target; copying objects is still **stop-the-world** (all application threads paused). **ZGC** does almost everything **concurrently** with the application, including moving objects, so **pauses stay under 1 ms** whatever the heap size; in exchange it uses more CPU and needs heap headroom. Pick ZGC when **p99 latency matters or the heap is tens of GB**; G1 remains the balanced choice for most services.
 
-## Deep dive
+## 1. How do G1 and ZGC differ?
 
-| | G1 | ZGC (generational) |
+| Criterion | G1 | ZGC (generational) |
 |---|---|---|
-| Pauses | tens to hundreds of ms | typically under 1 ms |
-| Throughput | good | roughly 5–15% more CPU |
+| Pauses | tens to hundreds of ms | usually under 1 ms |
+| Throughput | good | about 5–15% extra CPU |
 | Suitable heap | a few GB to ~32 GB | up to many TB |
-| Enable | default | `-XX:+UseZGC` (generational by default from Java 23; the only mode since JDK 24) |
+| Mechanism | regions + stop-the-world evacuation | colored pointers + load barriers |
+| Enable | default | `-XX:+UseZGC` |
 
-### Humongous objects in G1
-An object larger than half a region (e.g. a 3 MB array with 4 MB regions) is allocated directly into one or more contiguous old-generation regions. Consequences: wasted region tails, fragmentation, trouble finding contiguous space, and possibly a full GC even when the heap has free space. Spot them with `-Xlog:gc+humongous`; fix with a larger `-XX:G1HeapRegionSize` or by avoiding giant arrays/buffers (stream in chunks).
+G1 pauses **grow with the amount of live data** it has to copy. The pause target is `MaxGCPauseMillis`, 200 ms by default.
 
-### What's actually worth tuning
-- `-Xms` equal to `-Xmx` on servers: no heap resizing and more predictable behaviour; add `-XX:+AlwaysPreTouch` if startup time allows.
-- Choose the GC and a sensible `MaxGCPauseMillis`; don't set it too low (G1 shrinks the young gen and collects constantly).
-- Turn on logging: `-Xlog:gc*:file=gc.log:time,uptime`; measure with GC logs and JFR before changing anything.
-- In containers use `-XX:MaxRAMPercentage` rather than hard-coded sizes.
-Most effective "tuning" is reducing the allocation rate in code.
+## 2. What are humongous objects in G1?
 
-## Tips & follow-ups
+Objects **larger than half a region** (e.g. a 3 MB array with 4 MB regions) are allocated straight into one or more contiguous old-gen regions.
 
-- Bonus points: quote real numbers, e.g. moving to ZGC cut p99 GC pauses from 150 ms to 1 ms at the cost of 8% more CPU.
-- Follow-up: "When would you use Parallel GC?" → batch jobs that want maximum throughput and tolerate long pauses.
-- Shenandoah is a similar low-pause option in Red Hat/OpenJDK builds.
-- **Common misconception:** ZGC "has no pauses, so it's always better". If allocation outpaces collection, ZGC stalls allocating threads; its throughput is also lower than G1's.
+- **Consequences**: wasted region tails, fragmentation, trouble finding contiguous space, possibly a full GC while the heap still has room.
+- **Detect**: the `-Xlog:gc+humongous` log.
+- **Fix**: a larger `-XX:G1HeapRegionSize`, or avoid huge buffers (read streams in chunks).
+
+## 3. What is actually worth tuning?
+
+- **`-Xms` equal to `-Xmx`** on servers: no heap resizing, predictable behavior; add `-XX:+AlwaysPreTouch` if startup time allows.
+- **A sensible `MaxGCPauseMillis`**: too low and G1 shrinks the young gen and collects constantly.
+- **Enable logging**: `-Xlog:gc*:file=gc.log:time,uptime`; measure with GC logs and JFR before tuning.
+- **Containers**: use `-XX:MaxRAMPercentage` instead of hard numbers.
+
+The most effective tuning is usually **reducing the allocation rate** in code.
+
+## Summary
+
+- G1: the default, balanced, pauses grow with live data.
+- ZGC: sub-millisecond pauses, costs CPU and spare heap.
+- Humongous objects fragment G1.
+- Measure first (GC log, JFR), tune second; cutting allocation is the biggest win.
+
+## Follow-up questions
+
+- **How do you quote numbers?** For example: moving to ZGC cut p99 GC pause from 150 ms to 1 ms, with CPU up 8%.
+- **When do you use Parallel GC?** Batch jobs that want maximum throughput and accept long pauses.
+- **Other low-pause options?** Shenandoah, available in Red Hat/OpenJDK builds.
+- **Trap:** "ZGC has no pauses, so it's always better." If allocation outpaces collection, ZGC stalls allocating threads; throughput is also lower than G1.
+
+::::deep[Generational ZGC versions]
+- Generational ZGC arrived in Java 21.
+- Java 23 ([JEP 474](https://openjdk.org/jeps/474)): `-XX:+UseZGC` runs in generational mode by default.
+- Since JDK 24 ([JEP 490](https://openjdk.org/jeps/490)): the non-generational mode was removed; only generational remains.
+::::

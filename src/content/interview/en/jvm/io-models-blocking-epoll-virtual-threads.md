@@ -10,30 +10,57 @@ related: [file-descriptor-too-many-open-files, tomcat-threads-connections-limits
 
 ## Short answer
 
-I/O is data exchange between CPU/RAM and external devices (disks, NICs); reading RAM is not I/O, and devices use DMA to copy data into RAM without occupying the CPU. Blocking: the thread calls `read` and sleeps until data arrives. Non-blocking: `read` returns immediately (`EAGAIN`) and you ask again. Multiplexing: one thread asks the kernel "which of these thousands of fds are ready?" (`select`/`poll`/`epoll`); that's the basis of Java NIO, Netty and Tomcat's NIO connector. Async: the kernel completes the whole copy and then notifies you (`io_uring`, Windows IOCP). epoll scales because fds are registered once and only ready fds are returned, costing O(events) instead of O(total fds).
+**Blocking**: the thread calls `read` and sleeps until data arrives. **Non-blocking**: `read` returns immediately (`EAGAIN`) and you ask again. **Multiplexing**: one thread asks the kernel "of these thousands of fds, which are ready?" (`select`/`poll`/`epoll`), the basis of Java NIO, Netty, Tomcat NIO. **Async**: the kernel finishes copying the data and then notifies you (`io_uring`, IOCP). **epoll scales well** because fds are registered once and **only ready fds are returned**.
 
-## Deep dive
+## 1. What is I/O?
 
-| | select/poll | epoll |
+Data exchange between CPU/RAM and **external devices** (disks, network cards). Reading RAM is not I/O. Devices use **DMA** (direct memory access) to copy data into RAM without occupying the CPU.
+
+## 2. How do the four models differ?
+
+| Model | What the thread does while data isn't ready | Example |
 |---|---|---|
-| Registration | pass the full fd list on every call | `epoll_ctl` once, kernel keeps it |
-| Kernel check | scans every fd, O(n) | callbacks push fds onto a ready list |
-| Returns | caller must scan everything again | only ready fds |
-| Limit | `select` max 1024 fds | bounded by `ulimit -n` |
+| Blocking | sleeps inside `read` | classic `InputStream` |
+| Non-blocking | gets `EAGAIN`, asks again itself | a socket in non-blocking mode |
+| Multiplexing | one thread waits on many fds at once | `select`/`poll`/`epoll`, NIO `Selector`, Netty |
+| Async | doesn't wait; the kernel reports when the copy is done | `io_uring`, Windows IOCP |
 
-With 10,000 connections of which 50 have data, `select` scans 10,000 fds per loop; `epoll_wait` returns just the 50.
+## 3. Why does epoll scale better than select?
 
-### Why wrap a FileInputStream in a BufferedInputStream
-Each single-byte `read()` on a `FileInputStream` is a system call (user/kernel mode switch, hundreds of ns). `BufferedInputStream` reads an 8 KB block and serves from memory, cutting syscalls by thousands of times.
+| Criterion | select/poll | epoll |
+|---|---|---|
+| Registration | pass the whole fd list on every call | `epoll_ctl` once, the kernel keeps it |
+| Kernel check | scans every fd, O(n) | a callback puts fds on a ready list |
+| Returns | the caller must scan everything | only ready fds |
+| Limit | `select` max 1024 fds | per `ulimit -n` |
 
-### How virtual threads run blocking code on epoll
-In Java 21, when a virtual thread calls socket `read` and no data is available, the JDK puts the socket in non-blocking mode, registers the fd with a poller (epoll on Linux), and **unmounts** the virtual thread from its carrier thread (its stack is saved on the heap). When epoll signals readiness, the virtual thread is rescheduled on a carrier in a `ForkJoinPool`. Developers write familiar blocking code, while carrier threads number only as many as cores.
+10,000 connections with only 50 carrying data: `select` scans 10,000 fds every round, `epoll_wait` returns just 50. The cost is **O(events)** instead of O(total fds).
 
-Caveats: file I/O on Linux has no real epoll, so the JDK temporarily adds carriers; `synchronized` around I/O causes pinning in Java 21 (fixed in Java 24).
+## 4. Virtual threads write blocking code yet run on epoll?
 
-## Tips & follow-ups
+Java 21: when a virtual thread calls socket `read` with no data, the JDK:
+1. switches the socket to non-blocking and registers the fd with a poller (epoll on Linux);
+2. **unmounts** the virtual thread from its carrier thread (the stack is saved to the heap);
+3. when epoll reports readiness, reschedules the virtual thread on a carrier in a `ForkJoinPool`.
 
-- Bonus points: epoll edge-triggered vs level-triggered; Netty's native epoll transport.
-- Follow-up: "Do we still need reactive (WebFlux) with virtual threads?" → much less for I/O scalability; reactive still helps with backpressure and streaming.
-- Non-blocking doesn't make a single request faster; the win is fewer threads for many connections.
-- **Common misconception:** "Java NIO is async I/O". The NIO selector is multiplexing over non-blocking I/O; `AsynchronousFileChannel` on Linux actually uses a thread pool.
+Familiar blocking code, but only as many carrier threads as cores.
+
+## Summary
+
+- Blocking sleeps; non-blocking polls; multiplexing waits on many fds; async is notified when done.
+- epoll: register once, return only ready fds.
+- Virtual threads = blocking code on top of epoll.
+- Non-blocking doesn't make one request faster; it lets few threads serve many connections.
+
+## Follow-up questions
+
+- **Why wrap `FileInputStream` in `BufferedInputStream`?** Each one-byte `read()` is a system call (a user/kernel switch, hundreds of ns); the buffer reads 8 KB blocks, cutting syscalls by thousands of times.
+- **Do you still need WebFlux with virtual threads?** Rarely for scaling I/O; reactive still helps with backpressure and streaming.
+- **What I/O limits do virtual threads have?** File I/O on Linux has no real epoll, so the JDK temporarily adds carriers; `synchronized` around I/O causes pinning in Java 21 (fixed in Java 24).
+- **Trap:** "Java NIO is async I/O." The NIO selector is multiplexing over non-blocking I/O; `AsynchronousFileChannel` on Linux actually uses a thread pool.
+
+::::deep[epoll edge-triggered vs level-triggered]
+- **Level-triggered** (the default): epoll keeps reporting while the fd has unread data.
+- **Edge-triggered**: only reports on state changes; you must read until `EAGAIN` each time or you'll miss data.
+- Netty has an epoll native transport that uses epoll directly instead of going through the NIO `Selector`.
+::::
