@@ -26,7 +26,7 @@ flowchart LR
 - Spring Boot: `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy`, chọn replica khi `@Transactional(readOnly = true)`.
 - Bẫy số 1: "đọc để quyết định ghi" (số dư, tồn kho, trùng email) phải đọc primary. Replica cũng không phải backup.
 
-**Đọc tiếp nếu:** bạn sắp tách đọc/ghi để giảm tải database.
+**Đọc tiếp nếu:** bạn sắp tách đọc/ghi.
 :::
 
 ::::sheet
