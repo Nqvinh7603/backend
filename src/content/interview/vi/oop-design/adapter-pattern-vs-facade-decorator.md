@@ -5,7 +5,7 @@ access: pro
 order: 190
 tags: [adapter, structural-pattern, integration]
 posts: [adapter-va-factory-pattern, clean-code-loi-boundary-va-refactor]
-related: [hexagonal-ports-and-adapters, ddd-bounded-context-integration, factory-method-vs-abstract-factory]
+related: [hexagonal-ports-and-adapters, ddd-bounded-context-integration, factory-method-vs-abstract-factory, proxy-vs-decorator-pattern]
 ---
 
 ## Trả lời ngắn
@@ -62,7 +62,9 @@ Trước khi viết adapter, viết vài test **gọi thẳng SDK** (sandbox) đ
 
 ## Câu hỏi nối tiếp
 
-- **Ví dụ trong JDK?** `Arrays.asList` (adapter), `InputStreamReader` (adapter byte sang char), `BufferedInputStream` (decorator).
+- **Ví dụ trong JDK và Spring?** `Arrays.asList` (adapter), `InputStreamReader` (adapter byte sang char), `BufferedInputStream` (decorator); `HandlerAdapter` của Spring MVC cho `DispatcherServlet` gọi mọi kiểu controller theo một cách.
+- **Adapter có vi phạm Open/Closed không?** Không. Thêm vendor = thêm adapter mới, code nghiệp vụ không đổi. Vendor đổi API thì phải sửa adapter, nhưng thay đổi **dừng lại ở một class** thay vì lan khắp hệ thống; đó chính là mục tiêu của OCP.
+- **Object adapter hay class adapter?** Gần như luôn object adapter (giữ SDK làm field, composition); class adapter (`extends` class của vendor) làm lộ method vendor và chỉ kế thừa được một class.
 - **Liên quan hexagonal architecture?** Mọi adapter ra ngoài là hiện thực của một port.
 - **Timeout/circuit breaker đặt ở đâu?** Ở decorator bọc quanh adapter.
 - **Bẫy:** "Timeout nghĩa là giao dịch thất bại." Với thanh toán, timeout là kết quả chưa biết.

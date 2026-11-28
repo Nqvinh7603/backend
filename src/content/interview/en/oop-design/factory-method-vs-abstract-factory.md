@@ -61,6 +61,8 @@ PaymentGateway of(String type) {
 
 ## Follow-up questions
 
+- **What does a factory buy you over a direct `new`?** Callers know only the interface (`PaymentGateway`), not `MomoGateway`; complex construction (config, credentials) lives in one place, so services stay small and testable.
+- **A simple factory breaks OCP; should you avoid it?** Not when the set of types is small and stable: one `switch` on an enum reads better than a dozen factory classes. When types are added often or plugged in by other modules, move to a registry/Factory Method.
 - **Which factories does Spring have?** `FactoryBean`, `BeanFactory`.
 - **Why validate at startup?** Configuration errors show up at deploy time, not on the first request.
 - **Trap:** "An Abstract Factory is a factory with abstract methods." The point is creating a family of mutually compatible objects.

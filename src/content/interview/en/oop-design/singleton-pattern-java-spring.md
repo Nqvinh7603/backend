@@ -12,7 +12,24 @@ related: [static-factory-vs-builder, java-static-vs-instance-members, java-clone
 
 Three common approaches: **an enum singleton** (simplest and safest), **a lazy holder class** (relying on thread-safe class initialization by the JVM), and **double-checked locking** with a **`volatile`** field. Singletons can be broken with **reflection, serialization and multiple classloaders**; an enum resists the first two. **A Spring singleton** means **"one bean per container"**, managed and injected by the container, not "one instance per JVM".
 
-## 1. Three thread-safe implementations?
+## 1. What is a singleton, and why must the constructor be `private`?
+
+A singleton guarantees a class has **exactly one instance** and one shared access point.
+- **`private` constructor**: nobody outside can `new` it; only the class creates its own instance.
+- **Use it when**: the object is expensive or must be shared as a single copy: config read once, an id generator, a registry, a connection pool.
+
+## 2. Eager or lazy?
+
+| Criterion | Eager (`static final`, created up front) | Lazy (created on first call) |
+|---|---|---|
+| Created | when the class is initialized | on the first `getInstance()` |
+| Thread-safe | for free, thanks to the JVM | up to you (holder, DCL) |
+| Constructor failure | becomes `ExceptionInInitializerError` | can be caught and handled |
+| Fits when | light object, surely used | heavy object, may go unused |
+
+A lazy `if (instance == null) instance = new ...` is **not thread-safe**: two threads both see `null` and create two instances.
+
+## 3. Three thread-safe implementations?
 
 ```java
 // 1. Enum: reflection- and serialization-proof for free
@@ -37,7 +54,7 @@ static Registry get() {
 
 Without `volatile`, another thread may see a non-`null` reference **pointing to a half-constructed object** (because of reordering).
 
-## 2. How are singletons broken, and how do you defend?
+## 4. How are singletons broken, and how do you defend?
 
 | Attack | Defense |
 |---|---|
@@ -48,7 +65,7 @@ Without `volatile`, another thread may see a non-`null` reference **pointing to 
 
 Enum downsides: not lazy, can't extend another class, and still global state that's hard to swap in tests.
 
-## 3. How is a Spring singleton different?
+## 5. How is a Spring singleton different?
 
 | Criterion | Singleton pattern | Spring singleton |
 |---|---|---|

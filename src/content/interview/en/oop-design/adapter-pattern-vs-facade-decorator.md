@@ -5,7 +5,7 @@ access: pro
 order: 190
 tags: [adapter, structural-pattern, integration]
 posts: [adapter-va-factory-pattern, clean-code-loi-boundary-va-refactor]
-related: [hexagonal-ports-and-adapters, ddd-bounded-context-integration, factory-method-vs-abstract-factory]
+related: [hexagonal-ports-and-adapters, ddd-bounded-context-integration, factory-method-vs-abstract-factory, proxy-vs-decorator-pattern]
 ---
 
 ## Short answer
@@ -62,7 +62,9 @@ Before writing the adapter, write a few tests that **call the SDK directly** (sa
 
 ## Follow-up questions
 
-- **JDK examples?** `Arrays.asList` (adapter), `InputStreamReader` (byte-to-char adapter), `BufferedInputStream` (decorator).
+- **JDK and Spring examples?** `Arrays.asList` (adapter), `InputStreamReader` (byte-to-char adapter), `BufferedInputStream` (decorator); Spring MVC's `HandlerAdapter` lets `DispatcherServlet` call every kind of controller the same way.
+- **Does an adapter violate Open/Closed?** No. A new vendor = a new adapter, business code unchanged. If the vendor changes its API you must edit the adapter, but the change **stops at one class** instead of spreading through the system; that's exactly what OCP is after.
+- **Object adapter or class adapter?** Almost always an object adapter (hold the SDK as a field, composition); a class adapter (`extends` the vendor class) leaks vendor methods and uses up the single inheritance slot.
 - **How does it relate to hexagonal architecture?** Every outbound adapter implements a port.
 - **Where do timeouts/circuit breakers go?** In a decorator around the adapter.
 - **Trap:** "A timeout means the transaction failed." For payments, a timeout is an unknown outcome.

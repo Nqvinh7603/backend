@@ -27,7 +27,7 @@ class AwsFactory implements CloudStorageFactory { ... }   // S3 + SQS
 class GcpFactory implements CloudStorageFactory { ... }   // GCS + Pub/Sub
 ```
 
-## 2. Ba loại "factory" khác nhau ra sao?
+## 2. Bốn loại "factory" khác nhau ra sao?
 
 | Loại | Là gì | Ví dụ |
 |---|---|---|
@@ -61,6 +61,8 @@ PaymentGateway of(String type) {
 
 ## Câu hỏi nối tiếp
 
+- **Factory giúp gì so với `new` trực tiếp?** Code gọi chỉ biết interface (`PaymentGateway`), không biết `MomoGateway`; logic khởi tạo phức tạp (cấu hình, credential) gom về một chỗ, service gọn và dễ test.
+- **Simple factory vi phạm OCP, có nên tránh?** Không cần tránh khi tập loại nhỏ và ít đổi: một `switch` trên enum dễ đọc hơn cả chục class factory. Loại thêm thường xuyên hoặc do module khác cắm vào thì chuyển sang registry/Factory Method.
 - **Spring có factory nào?** `FactoryBean`, `BeanFactory`.
 - **Vì sao validate lúc startup?** Lỗi cấu hình lộ ra ngay khi deploy, không đợi request đầu tiên.
 - **Bẫy:** "Abstract Factory là factory có method abstract." Cốt lõi là tạo một họ object tương thích với nhau.

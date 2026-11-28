@@ -12,7 +12,24 @@ related: [static-factory-vs-builder, java-static-vs-instance-members, java-clone
 
 Ba cách phổ biến: **enum singleton** (đơn giản và an toàn nhất), **holder class lazy** (dựa vào việc JVM khởi tạo class thread-safe), và **double-checked locking** với field **`volatile`**. Singleton bị phá bằng **reflection, serialization, nhiều classloader**; enum chống được hai cái đầu. **Singleton của Spring** là **"một bean trên mỗi container"**, do container quản lý và tiêm vào, không phải "một instance trên mỗi JVM".
 
-## 1. Ba cách viết thread-safe?
+## 1. Singleton là gì, vì sao constructor phải `private`?
+
+Singleton đảm bảo một class **chỉ có một instance** và một điểm lấy ra dùng chung.
+- **Constructor `private`**: không ai bên ngoài `new` được, chỉ class tự tạo instance của mình.
+- **Dùng khi**: object đắt hoặc phải dùng chung một bản: cấu hình đọc một lần, bộ sinh id, registry, connection pool.
+
+## 2. Eager hay lazy?
+
+| Tiêu chí | Eager (`static final` tạo sẵn) | Lazy (tạo lần đầu gọi) |
+|---|---|---|
+| Lúc tạo | khi class được khởi tạo | lần đầu `getInstance()` |
+| Thread-safe | sẵn, nhờ JVM | phải tự lo (holder, DCL) |
+| Lỗi trong constructor | thành `ExceptionInInitializerError` | bắt và xử lý được |
+| Hợp khi | object nhẹ, chắc chắn dùng | object nặng, có thể không dùng |
+
+Lazy kiểu `if (instance == null) instance = new ...` **không thread-safe**: hai thread cùng thấy `null` và tạo hai instance.
+
+## 3. Ba cách viết thread-safe?
 
 ```java
 // 1. Enum: chống reflection và serialization miễn phí
@@ -37,7 +54,7 @@ static Registry get() {
 
 Thiếu `volatile`, thread khác có thể thấy tham chiếu khác `null` **trỏ tới object chưa khởi tạo xong** (do reorder).
 
-## 2. Phá singleton bằng cách nào, chống ra sao?
+## 4. Phá singleton bằng cách nào, chống ra sao?
 
 | Cách phá | Chống |
 |---|---|
@@ -48,7 +65,7 @@ Thiếu `volatile`, thread khác có thể thấy tham chiếu khác `null` **tr
 
 Nhược của enum: không lazy, không kế thừa class khác, vẫn là global state khó thay trong test.
 
-## 3. Singleton của Spring khác gì?
+## 5. Singleton của Spring khác gì?
 
 | Tiêu chí | Pattern singleton | Spring singleton |
 |---|---|---|

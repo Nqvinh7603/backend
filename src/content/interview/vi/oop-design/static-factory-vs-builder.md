@@ -58,7 +58,8 @@ Thường **không**.
 
 ## Câu hỏi nối tiếp
 
-- **Builder có thread-safe không?** Bản thân builder không cần; object nó tạo ra nên bất biến.
+- **Dùng Builder là object bất biến?** Không tự động: builder chỉ là cách lắp ráp và bản thân nó mutable. Object bất biến khi class của nó có field `final`, không setter, copy phòng thủ các collection. Builder hay đi cùng class bất biến vì class đó không có setter để gán dần.
+- **Builder có thread-safe không?** Bản thân builder không cần (dùng cục bộ trong một method); object nó tạo ra nên bất biến.
 - **Ép thứ tự tham số bắt buộc?** Step builder kiểm tra lúc compile khi có nhiều tham số bắt buộc.
 - **Nguồn tham khảo?** Effective Java Item 1, 2, 6.
 - **Bẫy:** "Static factory method là Factory Method pattern." Factory Method dựa trên kế thừa/override; static factory chỉ là method static tạo object.
