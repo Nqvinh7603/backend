@@ -22,7 +22,14 @@ Bản **`Hash*`** dùng bảng băm: **O(1) trung bình, không có thứ tự**
 | So sánh khoá | `hashCode` + `equals` | như HashMap | `compareTo`/`compare` |
 | Key `null` | 1 cái | 1 cái | không (mặc định) |
 
-`HashSet`, `LinkedHashSet`, `TreeSet` thực chất bọc map tương ứng.
+`HashSet`, `LinkedHashSet`, `TreeSet` thực chất bọc map tương ứng: phần tử là key, value là một object giả dùng chung.
+
+```java
+List<String> in = List.of("C", "A", "B");
+new HashSet<>(in);        // [A, B, C] hoặc thứ tự khác: không đảm bảo
+new LinkedHashSet<>(in);  // [C, A, B] (thứ tự chèn)
+new TreeSet<>(in);        // [A, B, C] (sắp theo khoá)
+```
 
 ## 2. Ví dụ dùng từng loại?
 
@@ -33,6 +40,13 @@ Bản **`Hash*`** dùng bảng băm: **O(1) trung bình, không có thứ tự**
 ## 3. Khi nào `TreeMap` hơn `HashMap` rồi sort?
 
 `TreeMap` (`NavigableMap`) đáng khi dữ liệu **đổi liên tục** và cần truy vấn theo thứ tự **nhiều lần**: `floorKey`, `ceilingKey`, `headMap`, `subMap`.
+
+```java
+var prices = new TreeSet<>(List.of(1, 3, 5, 7, 9));
+prices.subSet(3, 8);   // [3, 5, 7]  (từ 3, tới trước 8)
+prices.headSet(5);     // [1, 3]
+prices.floor(6);       // 5 (lớn nhất ≤ 6)
+```
 
 Build một lần, đọc theo thứ tự một lần thì `HashMap` + sort O(n log n) thường nhanh hơn: mỗi thao tác cây tốn nhiều cache miss.
 
@@ -56,5 +70,8 @@ List<Long> onlyA = listA.stream().filter(x -> !b.contains(x)).toList(); // hiệ
 ## Câu hỏi nối tiếp
 
 - **`TreeSet` xác định trùng bằng gì?** `compareTo`/`compare`, không dùng `equals`.
+- **Đưa object của mình vào thì cần gì?** `Hash*` cần `equals` + `hashCode` nhất quán; `Tree*` cần `Comparable` hoặc truyền `Comparator`, thiếu thì `ClassCastException` ngay lần thêm đầu.
+- **`TreeMap` có nhận key `null` không?** Không với thứ tự tự nhiên (`NullPointerException`); value `null` thì được.
+- **Cần map có thứ tự cho nhiều thread?** `ConcurrentSkipListMap`/`ConcurrentSkipListSet`, đừng bọc `TreeMap` bằng `synchronizedMap`.
 - **`LinkedHashMap` làm LRU thế nào?** Bật thứ tự truy cập (`accessOrder = true`) và override `removeEldestEntry`.
 - **Bẫy:** "`HashMap` duyệt theo thứ tự chèn." Đôi khi trông như vậy với số nhỏ, nhưng không được đảm bảo và đổi khi resize.

@@ -61,4 +61,5 @@ public class Dog extends a.Animal {
 
 - **How do you enforce module boundaries?** Package-private + Java modules (`exports`), rather than making everything `public`.
 - **Why not overuse `protected`?** Every subclass, even outside the package, depends on it; changing it breaks them.
+- **When is a `private` constructor used?** Singletons, utility classes with only static methods, or forcing creation through a static factory (`User.of(...)`).
 - **Trap:** "`protected` is only for subclasses." The same package has access too; it's wider than default.

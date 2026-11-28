@@ -28,10 +28,17 @@ s1 == s4;  // true
 
 ## 2. How many objects does `new String("abc")` create?
 
-- **The literal `"abc"` in the pool**: created when the class loads, if the pool doesn't have it.
+- **The literal `"abc"` in the pool**: created the first time that line runs (HotSpot resolves literals lazily), if the pool doesn't have it.
 - **A new heap object**: created every time that line runs.
 
 So at most 2, and only 1 from the second run onward.
+
+| How it's created | Where it lives | Reused? |
+|---|---|---|
+| `"abc"` (literal) | pool (on the heap) | Yes, all identical literals share one object |
+| `new String("abc")` | heap, outside the pool | No, a new object per call |
+| `"ab" + "c"` (compile-time constant) | pool | Yes, the compiler folds it into `"abc"` |
+| `a + b` (runtime variables) | heap, outside the pool | No |
 
 ## 3. Why is String immutable?
 
@@ -62,7 +69,8 @@ s1 = s1 + "d";   // creates a new object "abcd"; t is still "abc"
 
 - **Why keep passwords in a `char[]`?** An array can be wiped after use; a `String` stays in memory until GC and can leak through a heap dump.
 - **String concatenation in a loop?** Each step creates a new object; use `StringBuilder`.
-- **Should you `intern()` many duplicate strings?** It helps with millions of duplicates from a small value set, but pool lookups cost; enabling `-XX:+UseStringDeduplication` with G1 is usually enough and safer.
+- **Should you `intern()` many duplicate strings?** It helps with millions of duplicates from a small value set, but pool lookups cost; enabling `-XX:+UseStringDeduplication` is usually enough and safer (G1 only at first, Serial, Parallel and ZGC too since JDK 18).
+- **`final String a = "ab"; a + "c" == "abc"`?** `true`: `a` is a compile-time constant, so the concatenation is folded in advance. Drop `final` and it's `false`.
 - **Trap:** "`s = s + "d"` modifies the old string." It creates a new string and reassigns the reference.
 
 ::::deep[Where the pool lives, Compact Strings]

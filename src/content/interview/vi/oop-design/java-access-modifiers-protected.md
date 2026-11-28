@@ -61,4 +61,5 @@ public class Dog extends a.Animal {
 
 - **Thực thi ranh giới module thế nào?** Package-private + Java module (`exports`), thay vì mọi thứ `public`.
 - **Vì sao không nên lạm dụng `protected`?** Mọi lớp con, kể cả ngoài package, phụ thuộc vào nó; đổi là phá lớp con.
+- **Constructor `private` dùng khi nào?** Singleton, class tiện ích chỉ có method static, hoặc buộc tạo object qua static factory (`User.of(...)`).
 - **Bẫy:** "`protected` chỉ cho lớp con." Cùng package cũng truy cập được; nó rộng hơn default.

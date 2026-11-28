@@ -46,7 +46,7 @@ Luật ưu tiên:
 ## 4. Trong Spring dùng thế nào?
 
 - **Interface**: cửa để mock, tạo JDK proxy, thay implementation.
-- **Abstract class**: lớp cơ sở như `AbstractAuditableEntity`, hoặc khung xử lý có các bước cố định.
+- **Abstract class**: lớp cơ sở như `AbstractAuditableEntity` (`@MappedSuperclass` chứa `id`, `createdAt`, `updatedAt` cho mọi entity), hoặc khung xử lý có các bước cố định.
 - **Kết hợp**: interface làm hợp đồng + `AbstractXxx` làm skeleton implementation (như `AbstractList` trong JDK).
 
 ## Tóm tắt
@@ -60,4 +60,5 @@ Luật ưu tiên:
 
 - **`default` method dùng để làm gì?** Tiến hoá API, không để nhét logic nghiệp vụ hay giả đa kế thừa.
 - **Có lựa chọn nào khác?** Sealed interface (Java 17) khi cần tập con đóng; composition thường tốt hơn abstract class.
+- **Field và method trong interface mặc định là gì?** Field luôn `public static final` (hằng số), method không thân mặc định `public abstract`; viết thêm từ khoá là thừa.
 - **Bẫy:** "Từ Java 8 interface giống hệt abstract class." Interface vẫn không có state instance hay constructor.

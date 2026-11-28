@@ -28,10 +28,17 @@ s1 == s4;  // true
 
 ## 2. `new String("abc")` tạo mấy object?
 
-- **Literal `"abc"` trong pool**: tạo khi class được nạp, nếu pool chưa có.
+- **Literal `"abc"` trong pool**: tạo lần đầu dòng đó chạy (HotSpot resolve literal lười), nếu pool chưa có.
 - **Object mới trên heap**: tạo mỗi lần dòng đó chạy.
 
 Nên là tối đa 2, và từ lần chạy thứ hai chỉ còn 1.
+
+| Cách tạo | Nằm ở đâu | Dùng lại? |
+|---|---|---|
+| `"abc"` (literal) | pool (trên heap) | Có, mọi literal giống nhau chung một object |
+| `new String("abc")` | heap, ngoài pool | Không, mỗi lần gọi một object mới |
+| `"ab" + "c"` (hằng lúc biên dịch) | pool | Có, compiler gộp sẵn thành `"abc"` |
+| `a + b` (biến lúc chạy) | heap, ngoài pool | Không |
 
 ## 3. Vì sao String bất biến?
 
@@ -62,7 +69,8 @@ s1 = s1 + "d";   // tạo object mới "abcd", t vẫn là "abc"
 
 - **Vì sao mật khẩu nên để trong `char[]`?** Mảng xoá được sau khi dùng; `String` nằm trong bộ nhớ tới khi GC và có thể lộ qua heap dump.
 - **Nối chuỗi trong vòng lặp thì sao?** Mỗi lần tạo object mới; dùng `StringBuilder`.
-- **Có nên `intern()` nhiều chuỗi trùng?** Có ích khi hàng triệu chuỗi trùng với tập giá trị nhỏ, nhưng tra pool tốn; thường bật `-XX:+UseStringDeduplication` với G1 là đủ và an toàn hơn.
+- **Có nên `intern()` nhiều chuỗi trùng?** Có ích khi hàng triệu chuỗi trùng với tập giá trị nhỏ, nhưng tra pool tốn; thường bật `-XX:+UseStringDeduplication` là đủ và an toàn hơn (ban đầu chỉ G1, từ JDK 18 có cả Serial, Parallel, ZGC).
+- **`final String a = "ab"; a + "c" == "abc"`?** `true`: `a` là hằng lúc biên dịch nên phép nối được gộp sẵn. Bỏ `final` thì `false`.
 - **Bẫy:** "`s = s + "d"` sửa chuỗi cũ." Nó tạo chuỗi mới và gán lại tham chiếu.
 
 ::::deep[Pool nằm ở đâu, Compact Strings]

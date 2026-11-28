@@ -5,7 +5,7 @@ access: free
 order: 1040
 tags: [datetime, timezone]
 posts: [datetime-timezone-cho-backend]
-related: [zoneid-vs-offset-dst, time-conventions-multi-service-system]
+related: [zoneid-vs-offset-dst, time-conventions-multi-service-system, java-time-vs-legacy-date]
 ---
 
 ## Short answer
@@ -52,5 +52,5 @@ OffsetDateTime.parse("2023-09-25T16:20:52+07:00")
 
 - **Do Unix timestamps count leap seconds?** No, every day is exactly 86,400 seconds.
 - **Which format in APIs?** ISO-8601 with an offset, not strings like `25/09/2023 16:20`.
-- **What about `java.util.Date`?** Avoid `Date`/`Calendar`/`SimpleDateFormat` (mutable, not thread-safe); use `java.time`.
+- **What about `java.util.Date`?** Avoid `Date`/`Calendar`/`SimpleDateFormat` (mutable, not thread-safe); use `java.time`. Also, `LocalDateTime.now()` uses the machine default zone, so pass an explicit `Clock` or `ZoneId`.
 - **Trap:** "The timestamp in Vietnam is 7 hours ahead of London." At the same moment, the Unix timestamp is identical everywhere.

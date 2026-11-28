@@ -5,7 +5,7 @@ access: free
 order: 20
 tags: [collections, list]
 posts: [java-collections-ben-trong-jdk, cau-truc-du-lieu, java-collections-list-set-map]
-related: [big-o-complexity, stack-queue-arraydeque, fail-fast-iterator-cme]
+related: [big-o-complexity, stack-queue-arraydeque, fail-fast-iterator-cme, array-vs-arraylist]
 ---
 
 ## Short answer
@@ -22,6 +22,7 @@ related: [big-o-complexity, stack-queue-arraydeque, fail-fast-iterator-cme]
 When the array is full it allocates one **about 1.5× larger** (`old + (old >> 1)`) and copies with `System.arraycopy`.
 
 - Capacity grows geometrically, so the total copy cost over n adds is O(n): **each add is amortized O(1)**.
+- `new ArrayList<>()` **allocates no array yet**; the first `add` allocates 10 slots.
 - If you know the size, pass `initialCapacity` to avoid copies.
 
 ## 3. How do they compare?
@@ -50,6 +51,7 @@ With n in the thousands, inserting in the middle of an `ArrayList` still often w
 
 ## Follow-up questions
 
+- **What about operations at both ends?** Since Java 21 (`SequencedCollection`) both have `addFirst`/`getLast`/`removeLast`. On `ArrayList` the tail is O(1) but the head is O(n) because the array shifts; `LinkedList` is O(1) at both ends because it implements `Deque`.
 - **Singly vs doubly linked list?** Doubly adds `prev`, so removing a node you hold is O(1), at the cost of more memory.
 - **How does a plain `int[]` differ from `ArrayList`?** Fixed size, keeps primitives, no boxing.
 - **What does `list.remove(1)` remove on a `List<Integer>`?** The element at index 1; to remove the value 1 call `list.remove(Integer.valueOf(1))`.

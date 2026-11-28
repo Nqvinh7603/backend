@@ -41,7 +41,17 @@ class Account {
 - **Interface**: implement nhiều; từ Java 8 có `default` method nên kế thừa được nhiều **hành vi**, nhưng **không có state**.
 - **Trùng default method**: class phải override và chọn `A.super.m()`.
 
-## 4. `super` dùng để làm gì?
+## 4. Đa hình có mấy loại?
+
+| Tiêu chí | Lúc biên dịch | Lúc chạy |
+|---|---|---|
+| Cơ chế | **overloading** (nạp chồng): cùng tên, khác tham số | **overriding** (ghi đè) qua kế thừa/interface |
+| Ai quyết định | compiler, theo kiểu khai báo | JVM, theo object thực tế |
+| Ví dụ | `fee(weight)` và `fee(weight, distance)` | `Notifier n = new SmsNotifier(); n.notify()` gọi bản SMS |
+
+Khi nói "đa hình" trong phỏng vấn, người ta thường muốn nghe loại lúc chạy.
+
+## 5. `super` dùng để làm gì?
 
 - **`super(...)`**: gọi constructor cha. Trước Java 25 phải là dòng đầu; từ Java 25 được đặt trước nó các lệnh không dùng `this`.
 - **`super.method()`**: gọi bản của cha, kể cả khi lớp con đã override.

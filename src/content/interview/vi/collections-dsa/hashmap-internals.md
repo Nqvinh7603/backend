@@ -50,6 +50,7 @@ Tất cả vào **một bucket**.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao load factor 0,75?** Cân bằng bộ nhớ và độ dài chuỗi va chạm; với hàm băm tốt, xác suất một bucket có 8 node là ~10⁻⁸.
+- **Vì sao load factor 0,75?** Cân bằng bộ nhớ và độ dài chuỗi va chạm; với hàm băm tốt, xác suất một bucket có 8 node khoảng 6 × 10⁻⁸ (theo phân phối Poisson, ghi trong mã nguồn JDK).
+- **Dùng object của mình làm key cần gì?** Override cả `equals` và `hashCode` trên cùng các field, và các field đó không được đổi sau khi `put`.
 - **Vì sao treeify ở 8, untreeify ở 6?** Khoảng trễ tránh chuyển đổi qua lại liên tục.
 - **Bẫy:** "`HashMap` luôn O(1)." Đó là trung bình với hàm băm tốt; `hashCode` tệ đẩy về O(log n), cộng thêm chi phí resize.

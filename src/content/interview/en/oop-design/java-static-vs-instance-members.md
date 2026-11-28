@@ -57,4 +57,6 @@ No, only **hidden**: the call follows **the declared type**, not the runtime typ
 
 - **What about a static `ThreadLocal`?** Also hidden state; with thread pools you must `remove()` it or it leaks into the next request.
 - **Is one static copy per service instance a problem?** Yes: when scaling out, each pod has its own copy and state diverges.
+- **Where do static fields live, and for how long?** In today's HotSpot they sit with the `Class` object on the heap (class metadata is in Metaspace). They live until the **classloader** is collected, not "forever": redeploying on an app server while something still holds the old classloader is a leak.
+- **When does a static block run?** Once, when the class is initialized (first use), in declaration order. Don't open DB connections or make network calls there: a failure becomes `ExceptionInInitializerError` and the class stays broken for the life of that JVM.
 - **Trap:** "A `static final List` is immutable." `final` only fixes the reference; the list can still be modified; use `List.of`.

@@ -54,6 +54,16 @@ try {
 - **Catch subclasses before parents**: `catch (Exception e)` before `catch (IOException e)` gives the compiler error "already been caught".
 - **Multi-catch** for identical handling: `catch (IOException | SQLException e)`.
 
+## 5. How do you clean up resources reliably?
+
+`finally` always runs, whether there's an exception or a `return` (unless the JVM stops entirely, e.g. `System.exit`). For resources implementing `AutoCloseable`, use **try-with-resources** instead of closing by hand in `finally`:
+
+```java
+try (var reader = Files.newBufferedReader(path)) {
+    return reader.readLine();
+}   // reader.close() runs automatically, even if readLine() throws
+```
+
 ## Summary
 
 - Checked: the compiler forces handling. Unchecked: it doesn't.
@@ -66,4 +76,5 @@ try {
 - **Why are checked exceptions awkward in lambdas?** `Function` and other functional interfaces declare no `throws`, so you must wrap.
 - **Where do you log exceptions?** Once, at the final handling layer (e.g. `@RestControllerAdvice`); log-and-rethrow produces duplicate logs.
 - **How do you name them?** By business meaning (`InsufficientBalanceException`), with an error code that maps to an HTTP status.
+- **Can you use exceptions for control flow?** No: creating one is expensive (it captures a stack trace) and the code gets hard to read. Return `Optional` for an ordinary "not found"; save exceptions for the abnormal.
 - **Trap:** "Catch `Exception` to be safe." It swallows programming bugs and hides the real error.

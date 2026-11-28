@@ -70,4 +70,6 @@ Diamond chỉ suy luận được khi có **kiểu đích**.
 
 - **Generics có tồn tại lúc runtime không?** Object không giữ type argument (type erasure), nhưng khai báo trong class file thì còn; reflection và `TypeReference` của Jackson đọc từ đó.
 - **Bounded type để làm gì?** `<T extends Number>` cho phép gọi method của bound, như `doubleValue()`.
+- **Trong dự án hay gặp generics ở đâu?** `JpaRepository<User, Long>`, `ApiResponse<T>` bọc dữ liệu trả về, `Page<T>`, `Optional<T>`, `ResponseEntity<T>`.
+- **Đặt tên type parameter thế nào?** Quy ước một chữ hoa: `T` (type), `E` (element), `K`/`V` (key/value), `R` (kết quả), thêm `U`, `S` khi cần nhiều kiểu.
 - **Bẫy:** "Generics làm code chạy nhanh hơn." Bytecode gần như giống hệt, chỉ thêm cast do compiler chèn; lợi ích là an toàn kiểu.

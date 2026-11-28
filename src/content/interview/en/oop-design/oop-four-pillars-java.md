@@ -41,7 +41,17 @@ It's **not** "private fields + getters/setters for everything". Public setters f
 - **Interfaces**: many; since Java 8 `default` methods let you inherit several **behaviors**, but **no state**.
 - **Clashing default methods**: the class must override and pick `A.super.m()`.
 
-## 4. What is `super` for?
+## 4. How many kinds of polymorphism are there?
+
+| Criterion | Compile time | Runtime |
+|---|---|---|
+| Mechanism | **overloading**: same name, different parameters | **overriding** through inheritance/interfaces |
+| Who decides | the compiler, by declared type | the JVM, by the actual object |
+| Example | `fee(weight)` and `fee(weight, distance)` | `Notifier n = new SmsNotifier(); n.notify()` runs the SMS version |
+
+When an interviewer says "polymorphism", they usually want the runtime kind.
+
+## 5. What is `super` for?
 
 - **`super(...)`**: calls the parent constructor. Before Java 25 it had to come first; since Java 25 statements that don't use `this` may precede it.
 - **`super.method()`**: calls the parent's version, even if the subclass overrides it.

@@ -19,7 +19,8 @@ related: [java-string-immutability-string-pool, java-arrays-length-compare-copy]
 | Sửa được | Không | Có | Có |
 | Thread-safe | Có (vì bất biến) | Không | Có (từng method) |
 | Tốc độ nối | Chậm trong vòng lặp | Nhanh nhất | Chậm hơn builder |
-| Dùng khi | giá trị cố định | nối chuỗi cục bộ | gần như không còn |
+| Dùng khi | giá trị cố định, key của map | nối chuỗi cục bộ | gần như không còn |
+| Có từ | Java 1.0 | Java 5 | Java 1.0 |
 
 ## 2. Vì sao `+` trong vòng lặp chậm?
 
@@ -42,9 +43,16 @@ Không. **`a + b + c` trong một biểu thức** được compiler tối ưu: t
 
 ## 4. `StringBuilder` bên trong ra sao?
 
-- Là **mảng byte có dung lượng** (capacity).
+- Là **mảng byte có dung lượng** (capacity): mặc định 16, `new StringBuilder("Hello")` là 16 + 5 = 21.
 - Đầy thì cấp mảng mới khoảng gấp đôi rồi copy, nên `append` là **O(1) khấu hao**.
 - Đặt dung lượng ban đầu hợp lý để tránh nhiều lần copy.
+
+```java
+var sb = new StringBuilder("Hello");
+sb.append(" World");    // "Hello World"
+sb.insert(5, ",");      // "Hello, World"
+sb.reverse();           // "dlroW ,olleH" (sửa tại chỗ, trả về chính sb)
+```
 
 ## Tóm tắt
 
@@ -58,4 +66,5 @@ Không. **`a + b + c` trong một biểu thức** được compiler tối ưu: t
 - **Xuất file CSV vài triệu dòng?** Đừng build cả file thành một String (hàng trăm MB, thêm bản copy khi `toString()`). Ghi từng dòng qua `BufferedWriter` hoặc thẳng vào `OutputStream` của response, đọc dữ liệu theo trang/cursor, thoát ký tự đặc biệt bằng thư viện CSV.
 - **Log thế nào để không nối chuỗi thừa?** Placeholder `log.debug("id={}", id)`: không nối khi log level tắt.
 - **Dùng chung `StringBuilder` giữa các thread?** Không, mỗi thread một instance. `StringBuffer` thread-safe từng method nhưng chuỗi nhiều `append` từ nhiều thread vẫn có thể xen kẽ.
+- **Vậy khi nào cần `StringBuffer`?** Gần như chỉ khi API cũ bắt buộc (vd. `Matcher.appendReplacement` trước Java 9). Nhiều thread cùng ghi một chuỗi là dấu hiệu thiết kế sai: mỗi thread tự build rồi gộp kết quả, hoặc dùng logger.
 - **Bẫy:** "Mọi phép `+` đều chậm." Chỉ nối dồn trong vòng lặp mới tệ.

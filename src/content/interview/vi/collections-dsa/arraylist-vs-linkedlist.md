@@ -5,7 +5,7 @@ access: free
 order: 20
 tags: [collections, list]
 posts: [java-collections-ben-trong-jdk, cau-truc-du-lieu, java-collections-list-set-map]
-related: [big-o-complexity, stack-queue-arraydeque, fail-fast-iterator-cme]
+related: [big-o-complexity, stack-queue-arraydeque, fail-fast-iterator-cme, array-vs-arraylist]
 ---
 
 ## Trả lời ngắn
@@ -22,6 +22,7 @@ related: [big-o-complexity, stack-queue-arraydeque, fail-fast-iterator-cme]
 Mảng đầy thì cấp mảng mới **lớn gấp ~1,5 lần** (`old + (old >> 1)`) rồi copy bằng `System.arraycopy`.
 
 - Dung lượng tăng theo cấp số nhân, nên tổng chi phí copy cho n lần add là O(n): **mỗi add O(1) khấu hao**.
+- `new ArrayList<>()` **chưa cấp mảng**; lần `add` đầu tiên mới cấp 10 ô.
 - Biết trước kích thước thì truyền `initialCapacity` để tránh copy.
 
 ## 3. So sánh hai bên?
@@ -50,6 +51,7 @@ Với n vài nghìn, chèn giữa `ArrayList` vẫn hay thắng: `arraycopy` tr�
 
 ## Câu hỏi nối tiếp
 
+- **Thao tác ở hai đầu thì sao?** Từ Java 21 (`SequencedCollection`) cả hai có `addFirst`/`getLast`/`removeLast`. Với `ArrayList`, thao tác ở cuối O(1) nhưng ở đầu O(n) vì phải dịch mảng; `LinkedList` O(1) cả hai đầu vì nó cài `Deque`.
 - **Singly và doubly linked list khác gì?** Doubly có thêm `prev`, xoá node O(1) khi đã có tham chiếu, đổi lại tốn bộ nhớ hơn.
 - **Mảng thường `int[]` khác `ArrayList` ở đâu?** Kích thước cố định, giữ được kiểu nguyên thuỷ, không boxing.
 - **`list.remove(1)` trên `List<Integer>` xoá gì?** Phần tử ở index 1; muốn xoá giá trị 1 phải gọi `list.remove(Integer.valueOf(1))`.

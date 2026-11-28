@@ -70,4 +70,6 @@ The diamond can only infer when there is a **target type**.
 
 - **Do generics exist at runtime?** Objects don't keep their type argument (type erasure), but declarations in the class file do; reflection and Jackson's `TypeReference` read them from there.
 - **What are bounded types for?** `<T extends Number>` lets you call the bound's methods, such as `doubleValue()`.
+- **Where do you meet generics in real projects?** `JpaRepository<User, Long>`, an `ApiResponse<T>` wrapping response data, `Page<T>`, `Optional<T>`, `ResponseEntity<T>`.
+- **How are type parameters named?** By convention a single capital: `T` (type), `E` (element), `K`/`V` (key/value), `R` (result), plus `U`, `S` when you need more.
 - **Trap:** "Generics make code run faster." The bytecode is almost identical, plus compiler-inserted casts; the benefit is type safety.

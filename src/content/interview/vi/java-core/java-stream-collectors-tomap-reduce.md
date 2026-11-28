@@ -41,7 +41,14 @@ Downstream collector hay dùng: `counting()`, `mapping()`, `summingLong()`.
 ```java
 BigDecimal total = orders.stream().map(Order::amount)
     .reduce(BigDecimal.ZERO, BigDecimal::add);   // reduce: giá trị bất biến
+
+Optional<Order> biggest = orders.stream()
+    .reduce((a, b) -> a.amount().compareTo(b.amount()) >= 0 ? a : b);  // không identity: trả Optional
 ```
+
+- **Có identity** (`ZERO`): stream rỗng trả identity. **Không identity**: trả `Optional`.
+- Dạng ba tham số `reduce(identity, accumulator, combiner)` cho kiểu kết quả khác kiểu phần tử, nhưng thường `map(...).reduce(...)` hoặc `collect` dễ đọc hơn.
+- Identity phải **trung hoà** (`0` cho cộng, `1` cho nhân). `reduce(10, Integer::sum)` trên parallel stream cộng 10 cho **mỗi** phần chia, kết quả sai.
 
 | Tiêu chí | `reduce` | `collect` |
 |---|---|---|

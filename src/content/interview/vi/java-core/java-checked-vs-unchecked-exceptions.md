@@ -54,6 +54,16 @@ try {
 - **Catch lớp con trước lớp cha**: `catch (Exception e)` đứng trước `catch (IOException e)` thì compiler báo "already been caught".
 - **Multi-catch** khi cùng cách xử lý: `catch (IOException | SQLException e)`.
 
+## 5. Dọn tài nguyên thế nào cho chắc?
+
+`finally` luôn chạy dù có exception hay `return` (trừ khi JVM dừng hẳn, ví dụ `System.exit`). Với tài nguyên cài `AutoCloseable`, dùng **try-with-resources** thay cho tự đóng trong `finally`:
+
+```java
+try (var reader = Files.newBufferedReader(path)) {
+    return reader.readLine();
+}   // reader.close() tự chạy, kể cả khi readLine() ném lỗi
+```
+
 ## Tóm tắt
 
 - Checked: compiler ép xử lý. Unchecked: không ép.
@@ -66,4 +76,5 @@ try {
 - **Vì sao lambda khó dùng với checked exception?** `Function` và các interface hàm không khai báo `throws`, phải bọc lại.
 - **Log exception ở đâu?** Chỉ một lần ở tầng xử lý cuối (ví dụ `@RestControllerAdvice`); log rồi ném lại sẽ trùng log.
 - **Đặt tên thế nào?** Theo ý nghĩa nghiệp vụ (`InsufficientBalanceException`), kèm mã lỗi để map ra HTTP status.
+- **Dùng exception để điều khiển luồng được không?** Không: tạo exception tốn kém (chụp stack trace) và khó đọc. Trường hợp "không tìm thấy" bình thường thì trả `Optional`; exception dành cho chuyện bất thường.
 - **Bẫy:** "Bắt `Exception` chung cho an toàn." Nó nuốt cả bug lập trình và che lỗi thật.

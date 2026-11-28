@@ -42,11 +42,20 @@ t.join();    // the caller waits for t to finish
 | Must hold the monitor | No | Yes |
 | Releases the lock while waiting | No | Yes |
 
-## 4. `Runnable`, `Callable` or `extends Thread`?
+## 4. How many ways can you create a thread? Which should you pick?
+
+```java
+new MyThread().start();                         // 1. extends Thread: rarely used
+new Thread(() -> work()).start();               // 2. Runnable (lambda)
+executor.submit(() -> compute());               // 3. Runnable/Callable via an ExecutorService
+Thread.ofVirtual().start(() -> work());         // 4. virtual thread (Java 21+)
+```
+
 
 - **`Callable<V>`**: returns a result and can throw checked exceptions; `Runnable` can't.
 - **Separating tasks from threads**: pools can be reused, testing is easier.
-- **`extends Thread`**: ties the logic to the execution mechanism.
+- **`extends Thread`**: ties the logic to the execution mechanism and uses up the single inheritance slot.
+- **In production code**: almost always option 3 (a bounded pool with named threads) or option 4 for I/O-bound work.
 
 ## Summary
 
@@ -60,4 +69,5 @@ t.join();    // the caller waits for t to finish
 - **How do you run T1, T2, T3 in sequence?** Chained `join()`s, or a single-thread executor; to wait for all three, `invokeAll` or a `CountDownLatch`.
 - **What is a daemon thread?** The JVM exits when all user threads finish; daemons stop abruptly without running `finally`. Use them for background work, never for writing data.
 - **A thread dump with many threads `BLOCKED` on one lock?** A sign of lock contention.
+- **Does `setPriority(10)` make a thread run first?** No guarantee: priority is only a hint, and HotSpot on Linux ignores it by default. Virtual threads always have priority 5.
 - **Trap:** "A thread reading a socket is `WAITING`." It's `RUNNABLE`, because it sits in native I/O.

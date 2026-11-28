@@ -1,0 +1,75 @@
+---
+title: "How do Collectors.groupingBy and partitioningBy work? What is a downstream collector?"
+level: mid
+access: free
+order: 1190
+tags: [stream, collectors, groupingby]
+posts: [lambda-va-stream-api]
+related: [java-stream-collectors-tomap-reduce, java-stream-pipeline-lazy-map-flatmap, where-vs-having-group-by]
+---
+
+## Short answer
+
+**`groupingBy(classifier)`** splits elements into a **`Map<K, List<T>>`** by the key the classifier returns, like SQL `GROUP BY`. The second argument is a **downstream collector** that decides what each group becomes: a count, a sum, a max, a list of names… **`partitioningBy(predicate)`** is the special case with **exactly two groups, `true`/`false`**.
+
+## 1. Basic grouping and downstream collectors?
+
+```java
+Map<Status, List<Order>> byStatus = orders.stream()
+    .collect(groupingBy(Order::status));                            // {PAID=[...], NEW=[...]}
+
+Map<Status, Long> countByStatus = orders.stream()
+    .collect(groupingBy(Order::status, counting()));                // {PAID=12, NEW=3}
+
+Map<String, Set<String>> skillsByDept = employees.stream()
+    .collect(groupingBy(Employee::dept, mapping(Employee::skill, toSet())));
+```
+
+Common downstreams:
+- **Counting, arithmetic**: `counting()`, `summingLong()`, `averagingDouble()`.
+- **Picking one element**: `maxBy(comparator)` (returns an `Optional`).
+- **Transforming**: `mapping(f, toList())`, `filtering(p, ...)`, `flatMapping(...)` (Java 9+).
+
+## 2. Multi-level grouping, ordered keys?
+
+```java
+Map<String, Map<Integer, List<Employee>>> byDeptThenAge = employees.stream()
+    .collect(groupingBy(Employee::dept, groupingBy(Employee::age)));
+
+Map<Integer, List<User>> byAgeSorted = users.stream()
+    .collect(groupingBy(User::age, TreeMap::new, toList()));       // keys sorted
+```
+
+By default the result is a `HashMap`, with no key order guarantee.
+
+## 3. How does `partitioningBy` differ from `groupingBy(x -> bool)`?
+
+| Criterion | `partitioningBy` | `groupingBy` with a boolean key |
+|---|---|---|
+| Keys | always both `true` and `false` | only keys that have elements |
+| Empty group | still present, empty list | key missing |
+| Intent | clear: split in two | generic |
+
+```java
+Map<Boolean, List<User>> parts = users.stream().collect(partitioningBy(User::isActive));
+parts.get(false);   // never null
+```
+
+## 4. `filter` first, or `filtering` inside?
+
+- **`filter(...)` before `groupingBy`**: a group that loses all its elements **loses its key**.
+- **`groupingBy(k, filtering(p, toList()))`**: **keeps the key** with an empty list. Good for reports that must list every status.
+
+## Summary
+
+- `groupingBy` = an in-memory `GROUP BY`, producing `Map<K, List<T>>`.
+- The downstream collector decides what each group becomes.
+- Need key order: pass `TreeMap::new` / `LinkedHashMap::new`.
+- `partitioningBy` always has both `true`/`false` keys.
+
+## Follow-up questions
+
+- **What if the classifier returns `null`?** `NullPointerException` ("element cannot be mapped to a null key"); map `null` to a default value first.
+- **Should you load DB data and then `groupingBy`?** Usually not: SQL `GROUP BY` returns a few result rows instead of pulling a million records over the network.
+- **What about parallel streams?** `groupingByConcurrent` collects into a `ConcurrentHashMap`; faster, but element order within groups is lost.
+- **Trap:** "`maxBy` returns the element directly." It returns an `Optional`; use `collectingAndThen(maxBy(...), Optional::get)` when you're sure groups aren't empty.

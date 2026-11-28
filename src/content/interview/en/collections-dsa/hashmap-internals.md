@@ -50,6 +50,7 @@ They all go into **one bucket**.
 
 ## Follow-up questions
 
-- **Why a 0.75 load factor?** A balance between memory and collision chain length; with a good hash, the chance of a bucket holding 8 nodes is ~10⁻⁸.
+- **Why a 0.75 load factor?** A balance between memory and collision chain length; with a good hash, the chance of a bucket holding 8 nodes is about 6 × 10⁻⁸ (a Poisson estimate noted in the JDK source).
+- **What does your own key class need?** Override both `equals` and `hashCode` over the same fields, and never change those fields after `put`.
 - **Why treeify at 8 but untreeify at 6?** The hysteresis avoids flipping back and forth.
 - **Trap:** "`HashMap` is always O(1)." That's the average with a good hash; a bad `hashCode` pushes it to O(log n), plus resize costs.
