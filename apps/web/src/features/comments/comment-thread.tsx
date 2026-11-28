@@ -230,7 +230,6 @@ function Composer({ locale, placeholder, onSubmit, initial = "", submitLabel, on
         placeholder={placeholder} aria-label={placeholder} maxLength={COMMENT_MAX_LENGTH} className="min-h-24 bg-card" autoFocus={autoFocus} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-meta text-muted-foreground">
-          {text.hint}
           {length > COMMENT_MAX_LENGTH * 0.8 && <span className="ml-2 tabular-nums">{length}/{COMMENT_MAX_LENGTH}</span>}
         </p>
         <div className="flex gap-2">
