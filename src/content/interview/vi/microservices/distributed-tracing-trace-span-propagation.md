@@ -10,35 +10,49 @@ related: [opentelemetry-sampling-and-async-propagation, sync-vs-async-service-co
 
 ## Trả lời ngắn
 
-Trace là toàn bộ hành trình của một request với một trace id; span là một đoạn công việc trong đó (một lời gọi HTTP, một query) có thời điểm bắt đầu, kết thúc, attribute và span cha. Context đi giữa service qua header W3C `traceparent`; bên nhận tạo span con cùng trace id. Metric báo hệ thống có ổn không, trace chỉ ra request chậm ở đâu, log cho chi tiết tại một điểm; trace id nối cả ba.
+**Trace** là toàn bộ hành trình của một request, có một **trace id**; **span** là một đoạn công việc trong đó (một lời gọi HTTP, một query) có thời điểm bắt đầu, kết thúc, attribute và span cha. Context đi giữa service qua header **W3C `traceparent`**; bên nhận tạo span con cùng trace id. **Metric** báo có ổn không, **trace** chỉ chậm ở đâu, **log** cho chi tiết; trace id nối cả ba.
 
-## Giải thích sâu
-
-### Propagation
+## 1. Context truyền đi thế nào?
 
 ```text
 traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
              ver-trace id (32 hex)--------------- parent span id - flags (sampled)
 ```
 
-`tracestate` mang dữ liệu riêng của vendor. Với Kafka, context nằm trong header message. Trong process, context nằm trong ThreadLocal nên phải được mang theo khi chuyển sang executor khác.
+- `tracestate` mang dữ liệu riêng của vendor.
+- **Kafka**: context nằm trong header message.
+- **Trong process**: context nằm trong ThreadLocal, nên phải **mang theo khi chuyển sang executor khác**.
 
-### OpenTelemetry Java agent và Collector
+## 2. OpenTelemetry Java agent làm gì?
 
-- Agent chèn bytecode lúc load class, tự tạo span cho Spring MVC, JDBC, Kafka, HTTP client; tự propagate qua header và executor; đưa `trace_id` vào MDC; export qua OTLP. Cấu hình bằng `OTEL_*`. Đổi lại: khởi động chậm hơn, không chạy với native image (dùng starter của OTel, hoặc `spring-boot-starter-opentelemetry` của Spring Boot 4; chỉ chọn một cách).
-- Collector nhận dữ liệu, lo batch, retry, lọc dữ liệu nhạy cảm, sampling, định tuyến tới một hay nhiều backend; đổi backend không cần deploy lại service.
+- Chèn bytecode lúc load class, **tự tạo span** cho Spring MVC, JDBC, Kafka, HTTP client.
+- Tự propagate qua header và executor; đưa `trace_id` vào **MDC**; export qua **OTLP**; cấu hình bằng `OTEL_*`.
+- Đổi lại: khởi động chậm hơn, **không chạy với native image**: khi đó dùng starter của OTel, hoặc `spring-boot-starter-opentelemetry` của **Spring Boot 4**; chỉ chọn một cách.
 
-### Từ báo lỗi của người dùng tới nguyên nhân
+## 3. Collector để làm gì?
 
-Response lỗi trả `traceId` (trong ProblemDetail). Mở trace, tìm span có status Error và span chiếm nhiều thời gian, rồi lọc log theo `trace_id`. Log vẫn có trace id kể cả khi trace không được sample.
+- Nhận dữ liệu, lo **batch, retry, lọc dữ liệu nhạy cảm, sampling**.
+- Định tuyến tới một hay nhiều backend; **đổi backend không cần deploy lại** service.
 
-### Span con bắt đầu trước span cha?
+## 4. Từ báo lỗi của người dùng tới nguyên nhân?
 
-Clock skew giữa hai máy. Thời lượng từng span vẫn đúng (đo trên cùng máy), chỉ vị trí tương đối sai. Chạy NTP/chrony và đừng kết luận dựa trên vài mili giây lệch giữa service.
+1. Response lỗi trả `traceId` (trong ProblemDetail).
+2. Mở trace, tìm span có **status Error** và span **chiếm nhiều thời gian**.
+3. Lọc log theo `trace_id`: log vẫn có trace id **kể cả khi trace không được sample**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: "Span attribute nào nên đặt?" → theo semantic conventions (`http.route`, `db.system`), tránh giá trị cardinality cao trong span name.
-- Thứ tự điều tra chuẩn: metric báo động → trace khoanh vùng → log của đúng span.
-- Ý Senior: thống nhất một chuẩn propagation (W3C) trên mọi service, kể cả gateway và message broker.
-- **Hiểu lầm thường gặp:** tracing thay được log. Trace cho cấu trúc và thời gian; chi tiết lỗi vẫn nằm ở log và span event.
+- Trace = hành trình; span = một đoạn việc có cha con.
+- W3C `traceparent` trên HTTP, header message trên Kafka.
+- OTel agent tự instrument; Collector tách service khỏi backend.
+- Metric báo động → trace khoanh vùng → log của đúng span.
+
+## Câu hỏi nối tiếp
+
+- **Span attribute nào nên đặt?** Theo semantic conventions (`http.route`, `db.system`); tránh giá trị cardinality cao trong span name.
+- **Chuẩn propagation?** Thống nhất W3C trên mọi service, kể cả gateway và message broker.
+- **Bẫy:** "Tracing thay được log." Trace cho cấu trúc và thời gian; chi tiết lỗi vẫn ở log và span event.
+
+::::deep[Span con bắt đầu trước span cha?]
+Đó là **clock skew** giữa hai máy. Thời lượng từng span vẫn đúng (đo trên cùng một máy), chỉ vị trí tương đối giữa hai máy bị lệch. Chạy NTP/chrony trên mọi node, và đừng kết luận dựa trên vài mili giây chênh giữa các service; so thời lượng span, không so mốc bắt đầu tuyệt đối.
+::::

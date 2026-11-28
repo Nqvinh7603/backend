@@ -10,30 +10,47 @@ related: [git-merge-vs-rebase, ci-cd-pipeline-stages-spring-boot, blue-green-vs-
 
 ## Short answer
 
-Trunk-based: everyone merges short-lived branches (hours to 1–2 days) into `main`, `main` is always deployable, and unfinished features hide behind feature flags. Git Flow has `develop`, `release/*` and `hotfix/*`, and fits when you must maintain several released versions in parallel (libraries, mobile apps, on-premise software). For continuously deployed web services I choose trunk-based or GitHub Flow.
+**Trunk-based**: everyone merges **short-lived branches** (hours to 1–2 days) into `main`, `main` is **always deployable**, and unfinished features hide behind **feature flags**. **Git Flow** has `develop`, `release/*`, `hotfix/*`, and fits when you must **maintain several released versions in parallel** (libraries, mobile apps, on-premise software). For continuously deployed web services: trunk-based or GitHub Flow.
 
-## Deep dive
-
-### Comparison
+## 1. How do they compare?
 
 | | Trunk-based / GitHub Flow | Git Flow |
 |---|---|---|
-| Branch lifetime | Hours – days | Weeks |
-| Merge conflicts | Small, frequent | Large, batched |
-| Releases | Continuously from `main` | In waves via `release/*` |
-| Requires | Fast CI, good tests, feature flags | Process, long-lived branches |
+| Branch age | Hours – days | Weeks |
+| Merge conflicts | Small, frequent | Large, piled up |
+| Releases | Continuous from `main` | In batches via `release/*` |
+| Requires | Fast CI, good tests, feature flags | Process, many long-lived branches |
 
-### Impact on the pipeline
+The strategy follows **the release model**, not personal taste.
 
-Trunk-based demands that every merge to `main` is deployable: CI must be fast (under 10 minutes) and trustworthy, branch protection must require review and green checks, and flaky tests must be quarantined immediately. In return you get fast feedback, no "merge hell" and short lead times — exactly the strong DORA metrics that tend to go with it.
+## 2. What does trunk-based demand of the pipeline?
 
-### Commit messages
+- Every merge to `main` **must be deployable**: CI **under 10 minutes** and trustworthy.
+- **Branch protection**: required reviews and green checks.
+- **Flaky** tests must be quarantined immediately.
+- In return: fast feedback, little "merge hell", **short lead time**, exactly the good DORA metrics.
 
-Conventional Commits (`feat:`, `fix:`, `feat!:` for breaking changes) do more than make history readable: tools generate changelogs and bump semantic versions automatically, and you can filter commits by type during an investigation.
+## 3. Do commit messages matter?
 
-## Tips & follow-ups
+**Conventional Commits** (`feat:`, `fix:`, `feat!:` for breaking changes):
 
-- Follow-up: "What about a 3-week feature?" — split it up and merge continuously behind a feature flag or branch by abstraction; do not keep a long-lived branch.
-- Strong signal: the strategy depends on the release model, not taste; say clearly when Git Flow is justified.
-- Hotfixes in trunk-based: fix on `main` and deploy; if release branches exist, cherry-pick from `main` down.
-- **Common misconception:** trunk-based means pushing straight to `main` without review; short PRs and mandatory CI still apply.
+- History is easier to read.
+- Tools **generate changelogs** and **bump semantic versions** automatically.
+- You can filter commits by type when investigating.
+
+## Summary
+
+- Trunk-based: short branches, `main` always deployable, feature flags.
+- Git Flow: when maintaining several versions in parallel.
+- Trunk-based needs fast CI, branch protection, quarantined flaky tests.
+- Conventional Commits for automatic changelogs and versioning.
+
+## Follow-up questions
+
+- **A feature that takes 3 weeks?** Split it, merge continuously behind a feature flag or branch by abstraction; no long-lived branch.
+- **Hotfixes in trunk-based?** Fix on `main` and deploy; with release branches, cherry-pick from `main` down.
+- **Trap:** "Trunk-based means pushing straight to `main` without review." There are still short PRs and mandatory CI.
+
+::::deep[Branch by abstraction for large changes]
+To replace a big component (say, swap the ORM library) without a long-lived branch: put an interface in front of the old code, move every caller onto the interface, write the new implementation behind it, enable it gradually with a flag, then delete the old implementation. Each step is a small PR merged into `main` with the system still working.
+::::

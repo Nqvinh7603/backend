@@ -10,11 +10,9 @@ related: [saga-isolation-semantic-lock-tcc, kafka-dual-write-outbox, two-phase-c
 
 ## Trả lời ngắn
 
-Saga chia một giao dịch xuyên service thành chuỗi transaction cục bộ; bước nào thất bại thì chạy compensation cho các bước đã xong. Choreography: service nghe event của nhau, hợp với ít bước tuyến tính. Orchestration: một orchestrator (thường là workflow engine như Temporal, Camunda) ra lệnh từng bước, hợp với nhiều bước, có nhánh, timeout, cần audit. Compensation không phải rollback: nó là transaction nghiệp vụ mới đảo ngược hiệu ứng, và người khác có thể đã thấy trạng thái trung gian.
+**Saga** chia một giao dịch xuyên service thành **chuỗi transaction cục bộ**; bước nào thất bại thì chạy **compensation** (bước bù) cho các bước đã xong. **Choreography**: service nghe event của nhau, hợp với ít bước tuyến tính. **Orchestration**: một orchestrator (thường là workflow engine như Temporal, Camunda) ra lệnh từng bước, hợp với nhiều bước, có nhánh, timeout, cần audit. Compensation **không phải rollback**.
 
-## Giải thích sâu
-
-### So sánh
+## 1. Hai kiểu so với nhau thế nào?
 
 | | Choreography | Orchestration |
 |---|---|---|
@@ -23,23 +21,41 @@ Saga chia một giao dịch xuyên service thành chuỗi transaction cục bộ
 | Debug, audit | Khó, cần tracing tốt | Dễ, có lịch sử từng bước |
 | Rủi ro | Vòng event, "ai xử lý bù?" | Orchestrator thành nút thắt, logic dồn vào |
 
-Luồng quá phức tạp có thể là dấu hiệu ranh giới service sai.
+Luồng quá phức tạp có thể là dấu hiệu **ranh giới service sai**.
 
-### Compensation
+## 2. Compensation khác rollback ở đâu?
 
-Rollback xoá như chưa từng xảy ra trong một DB. Compensation (`RefundPayment` cho `ChargePayment`) là bước mới: có thể thất bại nên phải retry được và idempotent; có những việc không bù được (email đã gửi, hàng đã giao).
+- **Rollback**: xoá như chưa từng xảy ra, trong một DB.
+- **Compensation** (`RefundPayment` cho `ChargePayment`): một **transaction nghiệp vụ mới** đảo ngược hiệu ứng.
+- Có thể thất bại → phải **retry được và idempotent**.
+- Có việc **không bù được**: email đã gửi, hàng đã giao; người khác có thể đã thấy trạng thái trung gian.
 
-### Pivot transaction
+## 3. Pivot transaction là gì?
 
-Bước quyết định đi hay dừng: thành công thì saga phải chạy tới cuối. Trước pivot mọi bước phải **bù được**, sau pivot mọi bước phải **retry được** tới khi thành công. Hệ quả thiết kế: đặt bước dễ thất bại (thanh toán) làm pivot; đẩy bước không huỷ được (gọi đối tác, gửi email) và bước tăng giá trị (cộng điểm) ra sau pivot.
+Bước quyết định đi hay dừng: thành công thì saga phải chạy tới cuối.
+
+- **Trước pivot**: mọi bước phải **bù được**.
+- **Sau pivot**: mọi bước phải **retry được** tới khi thành công.
 
 ```text
-ReserveSeat (bù: Release) -> ChargePayment [pivot] -> IssueTicket (retry) -> SendEmail (retry)
+ReserveSeat (bù: Release) → ChargePayment [pivot] → IssueTicket (retry) → SendEmail (retry)
 ```
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Đặt bước dễ thất bại (thanh toán) làm pivot; đẩy bước không huỷ được (gọi đối tác, email) và bước tăng giá trị (cộng điểm) ra sau pivot.
 
-- Hỏi tiếp: "Saga thiếu isolation, chống lost update thế nào?" → semantic lock, commutative update, version.
-- Mỗi bước gửi lệnh/event qua outbox để không mất message; mỗi bước idempotent vì sẽ bị gửi lại.
-- Ý Senior: lưu trạng thái saga bền (bảng saga hoặc engine) để tiếp tục sau khi orchestrator restart; có timeout cho bước chờ bên ngoài.
-- **Hiểu lầm thường gặp:** saga cho tính chất ACID như 2PC. Saga chỉ cho ACD, không có isolation; trạng thái trung gian luôn nhìn thấy được.
+## Tóm tắt
+
+- Saga = chuỗi transaction cục bộ + compensation.
+- Choreography cho luồng ngắn; orchestration cho luồng dài, có nhánh, cần audit.
+- Compensation là bước nghiệp vụ mới, phải idempotent.
+- Trước pivot bù được, sau pivot retry được.
+
+## Câu hỏi nối tiếp
+
+- **Saga thiếu isolation, chống lost update thế nào?** Semantic lock, commutative update, version.
+- **Không mất message giữa các bước?** Mỗi bước gửi lệnh/event qua **outbox**; mỗi bước idempotent vì sẽ bị gửi lại.
+- **Bẫy:** "Saga cho ACID như 2PC." Saga chỉ có ACD, không có isolation; trạng thái trung gian luôn nhìn thấy được.
+
+::::deep[Lưu trạng thái saga bền]
+Orchestrator có thể restart giữa chừng. Trạng thái saga (bước hiện tại, kết quả từng bước, deadline) phải nằm ở **bảng saga hoặc workflow engine**, không chỉ trong bộ nhớ, để tiếp tục đúng chỗ sau khi khởi động lại. Bước chờ bên ngoài (đợi IPN, đợi đối tác) cần **timeout** rõ ràng dẫn tới compensation hoặc chuyển người xử lý.
+::::

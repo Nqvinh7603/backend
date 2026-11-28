@@ -10,33 +10,61 @@ related: [incident-response-first-15-minutes, estimating-feature-work]
 
 ## Short answer
 
-Blameless means the postmortem looks for how the system and process allowed the failure, not for someone to blame. The reason: if people get blamed they hide information, and next time someone else makes exactly the same mistake. A good action item is specific, owned, dated and verifiable, and prefers changes that make the failure impossible or detected sooner over "be more careful".
+**Blameless** means the postmortem asks "**how did the system allow this to happen**", not "who got it wrong". A good action item is **specific, owned, dated and verifiable**, and favours making the failure impossible over "being more careful".
 
-## Deep dive
+## 1. Why blameless?
 
-### Postmortem structure
-- Summary and impact (how many users, how long, money or SLO burned).
-- Minute-by-minute timeline: detection, response, mitigation.
-- Root cause and contributing factors (usually more than one).
-- What went well, where we got lucky.
-- Action items.
+- If people get blamed, they **hide information**, and the timeline goes missing exactly where it matters.
+- The system allowed the error: next time **someone else** will make the same mistake.
+- Ask "why could a delete command run on production without confirmation?", not "why did A run that command?".
 
-Ask "why did the system let a delete command run in production without confirmation?" rather than "why did A run that command?".
+## 2. What goes into a postmortem?
 
-### Action items
-| Weak | Good |
+- **Summary and impact**: how many users, how long, how much money or SLO.
+- **Minute-by-minute timeline**: detection, response, mitigation.
+- **Root cause and contributing factors**: usually more than one.
+- **What went well, and what was luck**.
+- **Action items**.
+
+## 3. What does a good action item look like?
+
+| Weak | Strong |
 |---|---|
-| "Be more careful when deploying" | "Add a 5% canary with automatic rollback when 5xx > 1%, owner: B, due 15 Dec" |
+| "Be more careful when deploying" | "5% canary, auto-rollback when 5xx > 1%, owner: B, due 15/12" |
 | "Improve monitoring" | "Alert when Hikari pending > 0 for 2 minutes, with a runbook link" |
-| "Review migrations carefully" | "CI blocks migrations that lock large tables (checked with squawk/pg-lint)" |
+| "Review migrations carefully" | "CI blocks migrations that lock large tables (squawk/pg-lint)" |
 
-Priority order: eliminate the failure mode → detect it earlier → reduce blast radius → recover faster → docs and training. Track the completion rate of action items; a postmortem whose action items nobody finishes is wasted.
+## 4. In what order do you prioritise action items?
 
-### On-call gets paged too often
-Audit alerts over 2–4 weeks: which ones led to real action? Delete or downgrade alerts that need no immediate action; alert on user-facing symptoms (SLOs, error-budget burn rate) instead of causes (CPU 80%); every alert needs a runbook; fix the root causes of recurring alerts and set a target, e.g. fewer than 2 out-of-hours pages per week.
+1. **Eliminate** the possibility of the failure.
+2. **Detect** it sooner.
+3. **Reduce the blast radius**.
+4. **Recover faster**.
+5. Documentation, training (the weakest).
 
-## Tips & follow-ups
+Track the completion rate: a postmortem whose action items nobody does is wasted.
 
-- Sample phrasing: "I wrote the postmortem for an outage I caused, and the main action item was a CI check that prevents it, not 'I'll be more careful'."
-- Follow-up: "Does blameless mean nobody is accountable?" → accountability means fixing the system; it doesn't excuse deliberate misconduct.
-- **Common misconception:** there is a single root cause. Real incidents are usually a chain of several factors at once.
+## 5. Sample answer
+
+> "I once wrote the postmortem for an outage I caused myself. The main action item wasn't 'I'll be careful'; it was a CI step that blocks exactly that class of mistake, with a clear owner and due date."
+
+## Summary
+
+- Blameless: look for gaps in the system, not a person to blame.
+- Postmortem: impact, timeline, cause and contributing factors, action items.
+- Action items: specific, owned, dated, verifiable.
+- Prefer eliminating and detecting failures over "more training".
+
+## Follow-up questions
+
+- **Does blameless mean nobody is accountable?** No. Accountability means fixing the system; deliberate misconduct still has consequences.
+- **What if on-call gets woken up too often?** Audit the alerts and keep only those that lead to real action (see the fold).
+- **Trap:** "There is a single root cause." Real incidents are usually a chain of factors.
+
+::::deep[Cutting alerts when on-call is woken up too often]
+- Audit alerts over 2–4 weeks: which ones led to real action?
+- Delete or downgrade alerts that need no immediate action.
+- Alert on **symptoms users see** (SLO, error budget burn rate) instead of causes (CPU 80%).
+- Every alert must have a runbook.
+- Fix recurring alert sources at the root, and set a target such as fewer than 2 off-hours pages per week.
+::::

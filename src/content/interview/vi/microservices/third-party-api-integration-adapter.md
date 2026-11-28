@@ -10,9 +10,9 @@ related: [webhook-handler-security-ordering, payment-ipn-vs-return-url, circuit-
 
 ## Trả lời ngắn
 
-Bọc nhà cung cấp sau một interface của mình (anti-corruption layer) để mã trạng thái, DTO, đơn vị tiền và cách ký của họ không lan vào code nghiệp vụ; đổi hoặc thêm nhà cung cấp chỉ cần thêm adapter. Test nghiệp vụ dùng fake của interface, test adapter dùng WireMock, và sandbox thật chỉ cho smoke test, không chặn CI. Khi chọn nhà cung cấp, đánh giá theo tiêu chí rõ ràng và ghi vào ADR.
+Bọc nhà cung cấp sau **một interface của mình** (**anti-corruption layer**, lớp chống "nhiễm" mô hình bên ngoài) để mã trạng thái, DTO, đơn vị tiền và cách ký của họ **không lan vào code nghiệp vụ**; đổi hay thêm nhà cung cấp chỉ cần thêm adapter. Test nghiệp vụ dùng **fake**, test adapter dùng **WireMock**, sandbox thật chỉ cho smoke test, **không chặn CI**.
 
-## Giải thích sâu
+## 1. Interface trông thế nào?
 
 ```java
 public interface PaymentGateway {
@@ -23,22 +23,42 @@ public interface PaymentGateway {
 class VnpayGateway implements PaymentGateway { /* ký, đổi đơn vị, map mã */ }
 ```
 
-Mã lạ ánh xạ thành `UNKNOWN` kèm cảnh báo, không bao giờ bị hiểu nhầm là thành công. Bảng payment attempt độc lập với nhà cung cấp; không lưu dữ liệu thẻ (redirect hoặc field nhúng để thoát phạm vi PCI DSS).
+- Mã lạ → **`UNKNOWN`** kèm cảnh báo, **không bao giờ** hiểu nhầm là thành công.
+- Bảng payment attempt **độc lập với nhà cung cấp**.
+- **Không lưu dữ liệu thẻ**: redirect hoặc field nhúng để thoát phạm vi PCI DSS.
 
-### Test không phụ thuộc sandbox
+## 2. Test không phụ thuộc sandbox thế nào?
 
-- Unit test chữ ký bằng bộ tham số và chữ ký mẫu cố định.
-- Integration test với Testcontainers (DB thật): tự ký callback bằng khoá test rồi gọi thẳng endpoint; mỗi failure mode một kịch bản BDD (thành công, gửi lại, đồng thời, sai chữ ký, sai số tiền, tới muộn).
-- API tạo URL và truy vấn giả lập bằng WireMock, gồm cả timeout và 5xx.
-- Contract test cho mỗi adapter; sandbox thật chạy nightly hoặc thủ công.
+- **Unit test chữ ký** bằng bộ tham số và chữ ký mẫu cố định.
+- **Integration test** với Testcontainers (DB thật): tự ký callback bằng khoá test rồi gọi thẳng endpoint; mỗi failure mode một kịch bản BDD (thành công, gửi lại, đồng thời, sai chữ ký, sai số tiền, tới muộn).
+- API tạo URL và truy vấn giả lập bằng **WireMock**, gồm cả timeout và 5xx.
+- **Contract test** cho mỗi adapter; sandbox thật chạy nightly hoặc thủ công.
 
-### Chọn giữa hai nhà cung cấp
+## 3. Chọn giữa hai nhà cung cấp theo gì?
 
-Tiêu chí: bảo mật (PCI DSS, cách ký callback), độ tin cậy (SLA, lịch sử sự cố), API truy vấn và file đối soát, thời gian settlement, phí tổng, chất lượng sandbox và hỗ trợ. Ghi ADR kèm ngày lấy số liệu.
+| Tiêu chí | Hỏi gì |
+|---|---|
+| Bảo mật | PCI DSS, cách ký callback |
+| Độ tin cậy | SLA, lịch sử sự cố |
+| Vận hành | API truy vấn, file đối soát, thời gian settlement |
+| Chi phí | Phí tổng |
+| Phát triển | Chất lượng sandbox, hỗ trợ |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Ghi **ADR** kèm ngày lấy số liệu.
 
-- Hỏi tiếp: "Gọi nhà cung cấp trong transaction DB được không?" → không, giữ connection và lock trong lúc chờ mạng.
-- Ý Senior: mỗi nhà cung cấp có timeout, bulkhead, circuit breaker và metric riêng.
-- Chuẩn bị chạy hai nhà cung cấp song song (routing theo phần trăm) khi chuyển đổi.
-- **Hiểu lầm thường gặp:** dùng thẳng SDK và DTO của nhà cung cấp trong service cho nhanh. Đến lúc đổi thì phải sửa khắp codebase.
+## Tóm tắt
+
+- Interface của mình, mỗi nhà cung cấp một adapter.
+- Mã lạ thành UNKNOWN, không bao giờ thành công.
+- Fake cho nghiệp vụ, WireMock cho adapter, sandbox không chặn CI.
+- Chọn nhà cung cấp bằng tiêu chí và ADR.
+
+## Câu hỏi nối tiếp
+
+- **Gọi nhà cung cấp trong transaction DB được không?** Không: giữ connection và lock trong lúc chờ mạng.
+- **Chịu lỗi theo nhà cung cấp?** Mỗi nhà một timeout, bulkhead, circuit breaker và metric riêng.
+- **Bẫy:** "Dùng thẳng SDK và DTO của nhà cung cấp cho nhanh." Đến lúc đổi thì phải sửa khắp codebase.
+
+::::deep[Chạy hai nhà cung cấp song song khi chuyển đổi]
+Có interface chung thì chuyển nhà cung cấp như một lần deploy canary: **routing theo phần trăm** (ví dụ 5% giao dịch mới đi qua adapter mới), so tỉ lệ thành công, latency, lỗi chữ ký và kết quả đối soát giữa hai bên, rồi tăng dần. Giao dịch đang dở vẫn kết thúc ở nhà cung cấp cũ, vì callback và truy vấn phải đi đúng nơi đã tạo.
+::::

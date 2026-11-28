@@ -10,39 +10,57 @@ related: [logging-levels-stdout-structured, centralized-logging-elk-architecture
 
 ## Short answer
 
-Put the traceId into the MDC (Mapped Diagnostic Context, stored per thread) at the start of the request and print it in the log pattern or JSON. Spring Boot 3 (Actuator + Micrometer Tracing) and Spring Boot 4 (`spring-boot-starter-opentelemetry`) do this for you: it reads or creates a trace context per the W3C `traceparent` standard, puts `traceId`/`spanId` into the MDC and propagates them through `RestClient`, `WebClient` and Kafka. Because the MDC is thread-bound, hopping threads (`@Async`, executors) needs a `TaskDecorator` or context propagation to copy it.
+Put **the traceId in the MDC** (Mapped Diagnostic Context, stored per thread) at the start of a request and print it in the log pattern or JSON. **Spring Boot 3** (Actuator + Micrometer Tracing) and **Spring Boot 4** (`spring-boot-starter-opentelemetry`) do it for you: read or create trace context per **W3C `traceparent`**, put `traceId`/`spanId` into the MDC, propagate through `RestClient`, `WebClient`, Kafka. The MDC is bound to a thread, so switching threads requires **copying the context** (`TaskDecorator`).
 
-## Deep dive
+## 1. How do you carry the MDC across threads?
 
-### Crossing thread boundaries
+```java
+ex.setTaskDecorator(runnable -> {
+    Map<String, String> ctx = MDC.getCopyOfContextMap();   // capture on the calling thread
+    return () -> {
+        if (ctx != null) MDC.setContextMap(ctx);            // set on the worker thread
+        try { runnable.run(); } finally { MDC.clear(); }    // clean up: threads are reused
+    };
+});
+```
 
+- With Micrometer, **`ContextPropagatingTaskDecorator`** does this for the tracing context as well.
+- **`MDC.clear()` in `finally`** is crucial: forget it and the next request carries the previous one's traceId.
+- Reactor and virtual threads need the matching context propagation too.
+
+## 2. How do you log requests/responses safely?
+
+- Log **metadata**: method, path, status, duration, traceId, userId; **don't log full bodies** by default.
+- **Mask sensitive data**: `Authorization`, cookies, passwords, card numbers, national IDs; use an **allowlist** of loggable fields rather than a blocklist.
+- Cap body size, sample; a stream body can be read only once → `ContentCachingRequestWrapper`.
+- Logs also store **personal data** (GDPR/PCI): they need retention and access control.
+
+## 3. How does a traceId help when a customer reports an error?
+
+- Return the traceId in **a response header** (`traceparent` or `X-Trace-Id`) so support can look it up.
+- The traceId **bridges** logs and traces (Jaeger/Tempo): jump from one log line to the whole trace.
+
+## Summary
+
+- traceId into the MDC and the logs; Spring Boot 3/4 do it out of the box.
+- The MDC is a ThreadLocal: copy it across threads, clear it in finally.
+- Log metadata, allowlist fields, mask sensitive data.
+- Return the traceId to clients for error lookup.
+
+## Follow-up questions
+
+- **Kafka consumers?** Trace context travels in record headers; the listener's observation restores it.
+- **Why an allowlist over a blocklist?** Newly added sensitive fields won't slip into logs automatically.
+- **Trap:** "The MDC propagates to every thread." It's a `ThreadLocal`; you must copy it explicitly.
+
+::::deep[A complete executor bean]
 ```java
 @Bean
 ThreadPoolTaskExecutor asyncExecutor() {
     var ex = new ThreadPoolTaskExecutor();
-    ex.setTaskDecorator(runnable -> {
-        Map<String, String> ctx = MDC.getCopyOfContextMap();
-        return () -> {
-            if (ctx != null) MDC.setContextMap(ctx);
-            try { runnable.run(); } finally { MDC.clear(); }
-        };
-    });
+    ex.setTaskDecorator(new ContextPropagatingTaskDecorator()); // MDC + tracing context
     return ex;
 }
 ```
-
-With Micrometer, `ContextPropagatingTaskDecorator` does this for the tracing context too. The `MDC.clear()` in `finally` matters: pools reuse threads, and forgetting it makes the next request carry the previous request's traceId. Reactor and virtual threads need the matching context propagation as well.
-
-### Logging requests/responses safely
-
-- Log metadata (method, path, status, duration, traceId, userId), not full bodies by default.
-- Mask sensitive data: the `Authorization` header, cookies, passwords, card numbers, national IDs; use an allowlist of loggable fields rather than a blocklist.
-- Cap body size and sample; a request body stream can only be read once, so use `ContentCachingRequestWrapper`.
-- Mind GDPR/PCI: logs store personal data too and need retention rules and access control.
-
-## Tips & follow-ups
-
-- Return the traceId in a response header (`traceparent` or `X-Trace-Id`) so support can look up customer-reported errors.
-- Follow-up: "What about Kafka consumers?" — the trace context travels in record headers and the listener observation restores it.
-- Strong signal: the traceId bridges logs and traces (Jaeger/Tempo), letting you jump from a log line to the whole trace.
-- **Common misconception:** the MDC flows to every thread automatically; it is a `ThreadLocal` and must be copied explicitly.
+For `@Async`, make this the default executor or reference it by name. Verify with a test: call an `@Async` method and assert its logs carry the same traceId as the originating request.
+::::

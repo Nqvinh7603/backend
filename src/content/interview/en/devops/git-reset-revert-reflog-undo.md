@@ -10,42 +10,53 @@ related: [git-object-model-commit-branch, git-merge-vs-rebase]
 
 ## Short answer
 
-`git revert` creates a new commit that inverts an earlier one, which is safe on shared branches. `git reset` moves the branch pointer back, rewriting history, so use it only on unpushed commits. `--amend` replaces the last commit with a new one. If you lose commits by accident, `git reflog` almost always saves you because objects are not deleted right away.
+**`git revert`** creates **a new commit that undoes** another one, safe on shared branches. **`git reset`** moves the branch pointer back, i.e. **rewrites history**, so use it only for commits **not yet pushed**. `--amend` replaces the last commit with a new one. If you lose a commit by accident, **`git reflog`** almost always recovers it.
 
-## Deep dive
-
-### The three reset modes
+## 1. How do the three reset modes differ?
 
 | Command | Branch | Index | Working tree |
 |---|---|---|---|
-| `--soft` | Moved | Kept | Kept |
-| `--mixed` (default) | Moved | Reset | Kept |
-| `--hard` | Moved | Reset | Overwritten (uncommitted changes lost) |
+| `--soft` | Moves | Kept | Kept |
+| `--mixed` (default) | Moves | Reset | Kept |
+| `--hard` | Moves | Reset | Overwritten (uncommitted changes lost) |
 
-`reset --soft HEAD~3` is a handy way to squash the last three commits into one.
+`reset --soft HEAD~3` is a common way to **squash 3 commits** into one.
 
-### Revert vs reset
+## 2. Revert or reset?
 
-On a pushed `main`, always revert: history keeps moving forward and others can pull without conflicts. Reverting a merge commit needs `-m 1` to name the mainline parent.
+- On a **pushed** `main`: always **revert**; history keeps moving forward and others pull without conflicts.
+- Reverting **a merge commit** needs `-m 1` to name the mainline parent.
 
-### Amend and cherry-pick
+## 3. When do you use amend and cherry-pick?
 
-- `commit --amend` fixes the message or adds a forgotten file to the last commit; it creates a new hash, so never amend commits already pushed to a shared branch.
-- `cherry-pick` copies a commit to another branch (e.g. a hotfix onto a release branch). Risk: it creates a duplicate with a different hash, which can conflict or double-apply later; cherry-pick from `main` down to release, not the other way round.
+- **`commit --amend`**: fix the message or add a forgotten file to the last commit; it creates a new hash, so **don't amend pushed commits** on a shared branch.
+- **`cherry-pick`**: copy a commit to another branch (a hotfix onto a release branch). It creates a copy with **a different hash**, which can conflict or duplicate later; cherry-pick **from `main` down to release**, not the other way.
 
-### Recovering lost commits
+## 4. How do you recover a lost commit?
 
 ```bash
 git reflog                 # HEAD@{2}: commit: add payment retry
-git reset --hard HEAD@{2}  # or
-git branch rescue a1b2c3d  # for a branch deleted by mistake
+git reset --hard HEAD@{2}  # go back there, or
+git branch rescue a1b2c3d  # recreate a branch deleted by mistake
 ```
 
-Reflog is local only and kept for 90 days by default (30 days for entries no longer reachable from the current tip); changes that were never committed and got wiped by `reset --hard` cannot be recovered.
+- The reflog is **local only** and kept **90 days** by default (entries unreachable from the current branch: **30 days**).
+- Changes **never committed** and wiped by `reset --hard` **can't be recovered**.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "Find the commit that caused a regression among the last 500?" — `git bisect start`, mark good/bad, about 9 steps (log2 500); `git bisect run ./test.sh` automates it.
-- Strong signal: clearly separate "safe for shared history" (revert) from "rewrites history" (reset, amend, rebase).
-- `git restore` and `git switch` (Git 2.23+) split up the overloaded `checkout` and are harder to misuse.
-- **Common misconception:** `reset --hard` deletes commits permanently and immediately; they stay in the reflog until it expires and gc runs.
+- Revert for shared history; reset and amend for unpushed commits.
+- soft keeps everything, mixed resets the index, hard overwrites the working tree.
+- Cherry-pick from main down to release.
+- Reflog rescues commits, not uncommitted changes.
+
+## Follow-up questions
+
+- **Finding the commit that caused a regression among 500?** `git bisect start`, mark good/bad, ~9 steps (log₂ 500); `git bisect run ./test.sh` automates it.
+- **A less confusing command than `checkout`?** `git restore` and `git switch` (Git 2.23+) split up `checkout`'s jobs.
+- **Trap:** "`reset --hard` deletes commits permanently right away." They remain in the reflog until it expires and gc runs.
+
+::::deep[Grouping operations by how safe they are for shared history]
+- **Safe for shared history**: `revert`, `merge`, new commits. They only add, never remove.
+- **Rewriting history**: `reset`, `commit --amend`, `rebase`, `filter-repo`. They create new hashes; use them only on commits nobody else builds on, or when the whole team agrees (e.g. removing a committed secret, while rotating that secret immediately).
+::::

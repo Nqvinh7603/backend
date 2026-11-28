@@ -10,31 +10,49 @@ related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, blu
 
 ## Short answer
 
-Metrics answer "is something wrong, how big, since when" cheaply and drive alerts. Traces answer "where is it slow" across the chain of service calls. Logs answer "exactly what happened" for a specific request. For intermittent slowness: start with metrics (p99 latency histograms, time correlation), jump to traces of slow requests to see which span took 5 seconds, then use the traceId to read the logs of that exact request.
+**Metrics** answer "**is there a problem, how big, since when**", cheaply, and drive alerts. **Traces** answer "**where is it slow**" in the call chain. **Logs** answer "**exactly what happened**" for one request. For intermittent slowness: metrics (p99 histogram, time correlation) → traces of slow requests to see which span took 5 seconds → the traceId to read that request's logs.
 
-## Deep dive
+## 1. What are the investigation steps?
 
-### Concrete procedure
+1. **Metrics**: when did p99 rise; does it line up with a deploy, peak hours, GC pauses, pool waits (`hikaricp_connections_pending`), CPU throttling? **One pod or all of them?**
+2. **Traces**: filter traces > 3 seconds (tail-based sampling keeps enough slow ones). Is the slow span the DB, the payment gateway, or **a gap with no span** (waiting on a thread pool, GC, a lock)?
+3. **Logs**: by traceId, look at retries, timeouts, SQL, parameters.
 
-1. **Metrics:** when did the endpoint's p99 rise; does it coincide with deploys, peak hours, GC pauses, connection pool waits (`hikaricp_connections_pending`), CPU throttling? One pod or all of them?
-2. **Traces:** filter traces over 3 seconds (tail-based sampling keeps enough slow ones). Is the slow span a DB call, an external payment gateway, or a gap with no span at all (waiting for a thread pool, GC, a lock)?
-3. **Logs:** by traceId, look for retries, timeouts, SQL statements, parameters.
+## 2. What does a 5-second figure suggest?
 
-The 5-second figure is a strong hint: it is usually a default timeout (connect timeout, DNS, retry after timeout, the pool's `connectionTimeout`) rather than genuinely slow processing.
+Usually **a default timeout**, not genuinely slow processing:
 
-### Roles and cost
+- Connect timeout, DNS.
+- A retry after a timeout.
+- The pool's `connectionTimeout`.
+
+## 3. How do the three signals differ?
 
 | | Metrics | Traces | Logs |
 |---|---|---|---|
-| Question | How many, trends | Where in the call chain | What exactly |
+| Question | How much, trends | Where in the call chain | Which details |
 | Cost | Low (aggregated) | Medium (needs sampling) | High (per line) |
 | Alerting | Primary | Rare | Limited |
 
-Link all three with the traceId and exemplars (metric points tagged with a sample traceId), and use OpenTelemetry as the common collection standard. Spring Boot 3 and 4: Micrometer for metrics and tracing, exported via OTLP; Spring Boot 4 bundles it as `spring-boot-starter-opentelemetry`.
+## 4. How do you connect the three?
 
-## Tips & follow-ups
+- **traceId** in logs and traces; **exemplars** (metric points carrying a sample traceId).
+- **OpenTelemetry** as the common collection standard.
+- Spring Boot 3 and 4: Micrometer for metrics and tracing, exported over OTLP; **Spring Boot 4** bundles it into `spring-boot-starter-opentelemetry`.
 
-- Strong signal: alert on SLOs (share of requests under 300 ms) and burn rate rather than CPU thresholds.
-- Averages hide outliers; always look at percentiles from histograms, and never average p99s.
-- Follow-up: "With 1% sampling, do rare slow traces get lost?" — yes with head-based sampling; tail-based sampling keeps error/slow traces.
-- **Common misconception:** centralized logs are enough observability; without metrics and traces you do not know where to start looking.
+## Summary
+
+- Metrics: is there a problem; traces: where; logs: what exactly.
+- Order: metrics → traces → logs by traceId.
+- Round numbers like 5 seconds are usually a timeout.
+- Connect them with traceIds, exemplars, OpenTelemetry.
+
+## Follow-up questions
+
+- **What should you alert on?** SLOs (share of requests under 300 ms) and burn rate, not CPU thresholds.
+- **Does 1% sampling lose rare slow traces?** With head-based, yes; tail-based keeps error/slow traces.
+- **Trap:** "Centralised logs are enough observability." Without metrics and traces it's hard to know where to start.
+
+::::deep[Reading percentiles correctly]
+Averages hide outliers: always look at percentiles computed from **histograms**. Don't average per-pod p99s; merge histograms first (`histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))`). Also check p99 per pod: a single slow pod usually means a bad node, a noisy neighbour, or that pod doing heavy GC.
+::::

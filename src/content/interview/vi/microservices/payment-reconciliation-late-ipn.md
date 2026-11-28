@@ -10,29 +10,51 @@ related: [payment-ipn-vs-return-url, distributed-scheduled-jobs-quartz-shedlock,
 
 ## Trả lời ngắn
 
-Đối soát là so dữ liệu của mình (payment, sổ cái) với dữ liệu của cổng (sao kê, tiền về) để tìm chỗ lệch; cần vì IPN có thể mất, tới muộn, hoặc code có bug. Thiết kế hai nhịp: job truy vấn giao dịch treo gần thời gian thực, và so sao kê hằng ngày, sau đó đối soát settlement. IPN thành công tới muộn thì vẫn ghi nhận vì tiền là thật, thử giữ chỗ khác, không được thì hoàn tiền tự động, và thiết kế để trường hợp này hiếm.
+**Đối soát** (reconciliation) là so dữ liệu của mình (payment, sổ cái) với dữ liệu của cổng (sao kê, tiền về) để tìm chỗ lệch; cần vì **IPN có thể mất, tới muộn, hoặc code có bug**. Thiết kế **hai nhịp**: job truy vấn giao dịch treo gần thời gian thực, và so sao kê hằng ngày; sau đó đối soát **settlement**. IPN thành công tới muộn thì **vẫn ghi nhận** vì tiền là thật, thử giữ chỗ khác, không được thì **hoàn tiền tự động**.
 
-## Giải thích sâu
+## 1. Ba lớp đối soát gồm gì?
 
-### Ba lớp
+1. **Gần thời gian thực**: job lấy lô payment PENDING quá hạn bằng `FOR UPDATE SKIP LOCKED`, cập nhật `last_queried_at` rồi **commit trước khi gọi mạng**; gọi API truy vấn qua rate limiter; kết quả đi qua **cùng hàm apply idempotent** với IPN.
+2. **Hằng ngày**: nạp sao kê, FULL JOIN với payment thành công theo **ngày giờ Việt Nam** (chú ý múi giờ); phân loại: khớp, mình thiếu, cổng thiếu, lệch tiền, giao dịch lạ; mỗi loại có quy trình.
+3. **Settlement** (T+1, sau phí và hoàn): ghi bút toán kép.
 
-1. **Gần thời gian thực**: job lấy lô payment PENDING quá hạn bằng `FOR UPDATE SKIP LOCKED`, cập nhật `last_queried_at` rồi commit trước khi gọi mạng; gọi API truy vấn qua rate limiter; kết quả đi qua cùng hàm apply idempotent với IPN.
-2. **Hằng ngày**: nạp sao kê, FULL JOIN với payment thành công theo ngày giờ Việt Nam (chú ý múi giờ), phân loại: khớp, mình thiếu, cổng thiếu, lệch tiền, giao dịch lạ; mỗi loại có quy trình.
-3. **Settlement** (T+1, sau phí và hoàn): ghi bút toán kép: Nợ ngân hàng phần thực nhận, Nợ chi phí phí cổng, Có tài khoản tiền cổng giữ hộ. Số dư tài khoản giữ hộ phải bằng phần chưa chuyển.
+```text
+Nợ  Ngân hàng            (thực nhận)
+Nợ  Chi phí phí cổng
+Có  Tiền cổng giữ hộ
+→ số dư "tiền cổng giữ hộ" = phần chưa chuyển về
+```
 
-### IPN thành công tới sau khi ghế đã bán
+## 2. IPN thành công tới sau khi ghế đã bán?
 
-Ghi nhận payment, thử giữ ghế cùng hạng với giá đã chốt; không được thì `REFUND_PENDING` và hoàn tự động; báo khách cả hai trường hợp; có metric và cảnh báo cho `REFUND_PENDING`. Làm cho hiếm:
-- Hạn URL thanh toán (`vnp_ExpireDate`) ngắn hơn hạn giữ chỗ (URL 15 phút, ghế 20 phút), để cổng tự từ chối trước khi ghế bị nhả.
-- Job hết hạn không nhả booking còn payment mở; hỏi cổng trước khi nhả.
+- **Ghi nhận payment**, thử giữ ghế cùng hạng với giá đã chốt.
+- Không được → `REFUND_PENDING`, **hoàn tự động**; báo khách cả hai trường hợp.
+- Có metric và cảnh báo cho `REFUND_PENDING`.
 
-### Điều tra "trả tiền rồi mà web báo thất bại"
+## 3. Làm cho trường hợp đó hiếm thế nào?
 
-Tra `gateway_callback` theo txn_ref: IPN có tới không, chữ ký hợp lệ không, mình trả mã gì (97: lệch encode khi ký, 04: lệch đơn vị). Song song gọi API truy vấn để biết sự thật phía cổng; cuối cùng kiểm trang return có hỏi lại backend không.
+- **Hạn URL thanh toán** (`vnp_ExpireDate`) **ngắn hơn hạn giữ chỗ**: URL 15 phút, ghế 20 phút, để cổng tự từ chối trước khi ghế bị nhả.
+- Job hết hạn **không nhả booking còn payment mở**; hỏi cổng trước khi nhả.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Điều tra "trả tiền rồi mà web báo thất bại"?
 
-- Hỏi tiếp: "Tiền lưu kiểu gì?" → số nguyên đơn vị nhỏ nhất (`BIGINT`) hoặc `NUMERIC`, không dùng `double`.
-- Ý Senior: sổ cái chỉ append, sửa sai bằng bút toán đảo, không UPDATE.
-- Đối soát có dashboard số lệch theo loại và tuổi lệch; lệch không được xử lý trong SLA thì báo động.
-- **Hiểu lầm thường gặp:** đã có IPN và retry thì không cần đối soát. Chỉ đối soát mới bắt được "cổng đã thu mà mình chưa ghi".
+1. Tra `gateway_callback` theo `txn_ref`: IPN có tới không, chữ ký hợp lệ không, mình trả mã gì (**97**: lệch encode khi ký, **04**: lệch đơn vị).
+2. Song song gọi **API truy vấn** để biết sự thật phía cổng.
+3. Kiểm trang return có **hỏi lại backend** không.
+
+## Tóm tắt
+
+- Đối soát vì IPN có thể mất, muộn, hoặc mình có bug.
+- Job truy vấn gần thời gian thực + so sao kê hằng ngày + settlement.
+- IPN muộn: ghi nhận, giữ chỗ khác hoặc hoàn tự động.
+- Hạn URL ngắn hơn hạn giữ chỗ để hiếm khi xảy ra.
+
+## Câu hỏi nối tiếp
+
+- **Tiền lưu kiểu gì?** Số nguyên đơn vị nhỏ nhất (`BIGINT`) hoặc `NUMERIC`, không dùng `double`.
+- **Sửa sai trong sổ cái thế nào?** Sổ cái chỉ append; sửa bằng **bút toán đảo**, không UPDATE.
+- **Bẫy:** "Có IPN và retry thì không cần đối soát." Chỉ đối soát mới bắt được "cổng đã thu mà mình chưa ghi".
+
+::::deep[Vận hành đối soát]
+Dashboard hiện **số lệch theo loại và theo tuổi** (lệch bao nhiêu ngày chưa xử lý). Mỗi loại có owner và SLA, ví dụ "mình thiếu" phải xử lý trong 1 ngày làm việc. Lệch quá SLA thì báo động. Vì sao commit trước khi gọi mạng ở job truy vấn: giữ transaction và row lock trong lúc chờ API ngoài sẽ chặn IPN đang tới cho cùng payment, và làm cạn connection pool.
+::::

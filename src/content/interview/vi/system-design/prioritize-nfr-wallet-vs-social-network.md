@@ -10,9 +10,9 @@ related: [functional-vs-non-functional-requirements, cap-theorem-in-system-desig
 
 ## Trả lời ngắn
 
-Hỏi "sai cái gì thì đắt nhất": mất tiền, mất dữ liệu, chậm, hay sập. NFR quan trọng nhất là cái mà vi phạm nó gây thiệt hại lớn nhất cho người dùng và doanh nghiệp. Ví điện tử xếp correctness/consistency, durability, bảo mật lên trên availability và latency; mạng xã hội thì ngược lại, availability và latency trên hết, chấp nhận eventual consistency.
+Hỏi **"sai cái gì thì đắt nhất"**: mất tiền, mất dữ liệu, chậm, hay sập. NFR quan trọng nhất là cái mà vi phạm gây **thiệt hại lớn nhất**. **Ví điện tử**: correctness, durability, bảo mật trên availability và latency. **Mạng xã hội**: ngược lại, **availability và latency trên hết**, chấp nhận eventual consistency.
 
-## Giải thích sâu
+## 1. Thứ tự NFR của hai hệ thống?
 
 | Thứ tự | Ví điện tử | Mạng xã hội |
 |---|---|---|
@@ -22,13 +22,35 @@ Hỏi "sai cái gì thì đắt nhất": mất tiền, mất dữ liệu, chậm
 | 4 | Availability | Consistency: like trễ vài giây không sao |
 | 5 | Latency | Chi phí lưu trữ |
 
-Thứ tự này dẫn thẳng đến kiến trúc. Ví điện tử: một database quan hệ với transaction ACID, sổ cái double-entry, idempotency key, đồng bộ replication; khi phân vùng mạng thì thà từ chối giao dịch còn hơn ghi sai (CP). Mạng xã hội: cache nhiều tầng, fan-out bất đồng bộ, counter gộp lô, replica đọc có thể trễ (AP).
+## 2. Thứ tự đó dẫn tới kiến trúc gì?
 
-Cách tìm ra thứ tự trong phỏng vấn: hỏi về hậu quả của từng loại lỗi, quy định pháp lý (dữ liệu tài chính), tỉ lệ đọc/ghi, và người dùng chịu đựng gì. Một hệ thống thường có nhiều phần với NFR khác nhau: trong ví, màn hình lịch sử giao dịch có thể đọc từ replica trễ, nhưng số dư khi chuyển tiền thì không.
+- **Ví điện tử**: DB quan hệ với transaction ACID, sổ cái double-entry, idempotency key, replication đồng bộ; khi phân vùng mạng thì **thà từ chối còn hơn ghi sai** (CP).
+- **Mạng xã hội**: cache nhiều tầng, fan-out bất đồng bộ, counter gộp lô, replica đọc có thể trễ (AP).
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Tìm ra thứ tự trong phỏng vấn thế nào?
 
-- Ý ghi điểm Senior: xếp hạng NFR theo từng luồng, không phải cả hệ thống một thứ tự.
-- Nối tiếp: "Nếu database chính của ví chết thì sao?" — failover có RPO 0 cần synchronous replication, đổi lại tăng latency ghi.
-- Nói rõ thứ bạn hy sinh: "feed có thể thiếu một bài vài giây, đổi lại không bao giờ trả lỗi".
-- **Hiểu lầm thường gặp:** mọi NFR đều "quan trọng nhất". Nếu không dám xếp hạng thì không có cơ sở để ra trade-off.
+- Hỏi **hậu quả** của từng loại lỗi.
+- **Quy định pháp lý** (dữ liệu tài chính).
+- **Tỉ lệ đọc/ghi**, người dùng chịu đựng được gì.
+
+## 4. Một hệ thống có một thứ tự duy nhất không?
+
+- Không: **xếp hạng theo từng luồng**.
+- Trong ví: lịch sử giao dịch đọc từ **replica trễ** được; số dư khi chuyển tiền thì **không**.
+
+## Tóm tắt
+
+- NFR số một là cái mà sai thì đắt nhất.
+- Ví: correctness và durability trên hết (CP).
+- Mạng xã hội: availability và latency trên hết (AP).
+- Xếp hạng theo luồng, nói rõ mình hy sinh gì.
+
+## Câu hỏi nối tiếp
+
+- **DB chính của ví chết thì sao?** Failover RPO 0 cần replication đồng bộ, đổi lại latency ghi tăng.
+- **Nói trade-off cụ thể thế nào?** "Feed có thể thiếu một bài vài giây, đổi lại không bao giờ trả lỗi."
+- **Bẫy:** "Mọi NFR đều quan trọng nhất." Không dám xếp hạng thì không có cơ sở để ra trade-off.
+
+::::deep[Vì sao RPO 0 làm ghi chậm hơn]
+RPO 0 nghĩa là failover không được mất giao dịch nào đã báo thành công. Muốn vậy, primary phải chờ ít nhất một replica xác nhận đã ghi (replication đồng bộ, ví dụ `synchronous_commit` trong PostgreSQL) trước khi trả lời client. Mỗi lần commit cộng thêm một round-trip mạng: vài ms trong cùng AZ, hàng chục ms nếu khác region. Mạng xã hội thường chọn replication bất đồng bộ và chấp nhận mất vài giây dữ liệu khi failover.
+::::

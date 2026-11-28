@@ -10,28 +10,49 @@ related: [prioritize-nfr-wallet-vs-social-network, system-design-interview-first
 
 ## Short answer
 
-Functional requirements describe what the system does: transfer money, shorten a link, show a feed. Non-functional requirements (NFRs) describe how well it does it: latency, availability, consistency, security, cost. Functional requirements drive the API and data model; NFRs drive the architecture. An NFR is only useful when it is measurable.
+A **functional requirement** says **what** the system does: transfer money, shorten links, show a feed. A **non-functional requirement** (NFR) says **how well**: latency, availability, consistency, security, cost. Functional requirements shape **the API and data model**; NFRs shape **the architecture**. An NFR is only useful if it's **measurable**.
 
-## Deep dive
-
-Two systems with the same functional requirement, "send a message", can have completely different architectures: an internal chat for 100 people runs on one Postgres, while 100 million concurrent users need a WebSocket gateway, sharding and a wide-column message store. The NFRs make that difference.
+## 1. How do they differ?
 
 | | Functional | Non-functional |
 |---|---|---|
-| Question | What does it do? | How well? |
-| Example | Create short link, redirect | p99 redirect < 50 ms, 99.99% |
-| Impact | API, data model, use cases | Cache, replication, sharding, queues |
+| Question | What? | How well? |
+| Example | Create a short link, redirect | p99 redirect < 50 ms, 99.99% |
+| Affects | API, data model, use cases | Cache, replication, sharding, queues |
 | Verified by | Functional tests | Load tests, chaos tests, SLOs |
 
-Turn vague NFRs into measurable ones: "must be fast" becomes "p95 < 200 ms at 500 RPS with 10 million rows"; "always up" becomes "99.95%/month, RPO 0, RTO 15 minutes". Only with numbers can you review a design and write a load test.
+## 2. Why do NFRs drive architecture?
 
-A classic example: a transfer API always returns 200 but occasionally debits twice. The functionality is right, but a correctness/idempotency NFR is missing: a resent request (retry, flaky network) must produce the same result. That is a quality requirement, not a new feature.
+- Same requirement, "send a message":
+  - **Internal chat for 100 people**: one Postgres and you're done.
+  - **100 million online users**: WebSocket gateways, sharding, a wide-column message store.
+- Architecture is the **hard-to-reverse** decisions (service boundaries, data stores, sync or async), usually driven by NFRs; design is the detail inside each part (classes, schema, API).
 
-Architecture is the set of hard-to-reverse decisions (service boundaries, data stores, sync vs async), usually driven by NFRs; design is the detail inside each part (classes, schema, API).
+## 3. How do you make a vague NFR measurable?
 
-## Tips & follow-ups
+- "Must be fast" → "**p95 < 200 ms at 500 RPS with 10 million records**".
+- "Always up" → "**99.95%/month, RPO 0, RTO 15 minutes**".
+- With numbers you can review the design and write load tests.
 
-- Always attach a number and a measurement method to each NFR (metric, threshold, load condition).
-- Common follow-up: "Which NFR matters most for system X?" A good answer ranks them and explains why.
-- Senior signal: point out conflicting NFRs (consistency vs availability, latency vs cost) and say which one you sacrifice.
-- **Common misconception:** NFRs are an afterthought. Adding availability or idempotency after the architecture is set often means starting over.
+## 4. An example of a missing NFR
+
+- A transfer API always returns 200 but occasionally **debits twice**.
+- Functionally correct, but missing an NFR for **correctness/idempotency**: a resent request (retry, flaky network) must give the same result.
+- That's a quality requirement, not a new feature.
+
+## Summary
+
+- Functional: what → API, data model.
+- NFR: how well → architecture.
+- Every NFR needs a number and a way to measure it.
+- Adding idempotency or availability later often means redoing the architecture.
+
+## Follow-up questions
+
+- **Which NFR matters most for system X?** Rank them and explain why; don't list them as equals.
+- **What if NFRs conflict?** Name the conflict (consistency vs availability, latency vs cost) and say which one you sacrifice.
+- **Trap:** "NFRs are extras for later." Adding availability or idempotency after the architecture exists usually means starting over.
+
+::::deep[The parts of a measurable NFR]
+A complete NFR has four parts: **a metric** (p95 latency, request success rate), **a threshold** (< 200 ms, 99.95%), **conditions** (500 RPS, 10 million records, peak hours), and **a measurement window** (per month, per 5 minutes). Without the load conditions, "p95 < 200 ms" can be true on a dev machine and completely false in production.
+::::

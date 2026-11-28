@@ -10,17 +10,17 @@ related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-prob
 
 ## Trả lời ngắn
 
-CrashLoopBackOff chỉ nói container cứ chết và kubelet đang chờ lâu dần trước khi restart; nguyên nhân nằm ở exit code và log lần chạy trước. Exit 137 là chết do SIGKILL: thường là OOMKilled vì RSS vượt memory limit, hoặc bị giết sau grace period, hoặc liveness probe fail. Bắt đầu bằng `kubectl describe pod` (Last State, Reason, Events) và `kubectl logs --previous`.
+**CrashLoopBackOff** chỉ nói container cứ chết và kubelet đang **chờ lâu dần** trước khi restart; nguyên nhân nằm ở **exit code và log lần chạy trước**. **Exit 137** là chết do SIGKILL: thường là **OOMKilled** vì RSS vượt memory limit, hoặc bị giết sau grace period, hoặc liveness probe fail. Bắt đầu bằng `kubectl describe pod` và `kubectl logs --previous`.
 
-## Giải thích sâu
-
-### Quy trình
+## 1. Bắt đầu điều tra bằng lệnh gì?
 
 ```bash
 kubectl describe pod order-7d9f   # Last State: Terminated, Reason: OOMKilled, Exit Code: 137
 kubectl logs order-7d9f --previous
 kubectl get events --sort-by=.lastTimestamp
 ```
+
+## 2. Đọc dấu hiệu thế nào?
 
 | Dấu hiệu | Nguyên nhân hay gặp |
 |---|---|
@@ -30,21 +30,30 @@ kubectl get events --sort-by=.lastTimestamp
 | Exit 143 | Nhận SIGTERM, tắt bình thường |
 | Log trống | Sai `ENTRYPOINT`, sai kiến trúc image (arm64/amd64), thiếu quyền |
 
-### OOMKilled mà log không có lỗi
+## 3. OOMKilled mà log không có lỗi?
 
-Kernel giết process từ ngoài nên JVM không kịp ghi gì; đây khác với `java.lang.OutOfMemoryError` (heap đầy, có log). Kiểm tra:
+- **Kernel giết từ ngoài** nên JVM không kịp ghi gì; khác `java.lang.OutOfMemoryError` (heap đầy, có log).
+- So `MaxRAMPercentage`/`-Xmx` với limit: heap tối đa **~75% limit** là hợp lý.
+- Đo **ngoài heap** bằng Native Memory Tracking (`-XX:NativeMemoryTracking=summary`, `jcmd 1 VM.native_memory`): metaspace, thread stack, direct buffer (Netty), code cache.
+- Memory **tăng dần theo thời gian** thì nghi leak: heap dump (`-XX:+HeapDumpOnOutOfMemoryError` ra volume), hoặc `ExitOnOutOfMemoryError` để chết sạch thay vì chạy dở dang.
 
-- So `MaxRAMPercentage`/`-Xmx` với limit; heap tối đa 75% limit là hợp lý.
-- Đo phần ngoài heap bằng Native Memory Tracking (`-XX:NativeMemoryTracking=summary`, `jcmd 1 VM.native_memory`): metaspace, thread stack, direct buffer (Netty), code cache.
-- Memory tăng dần theo thời gian thì nghi leak; lấy heap dump (`-XX:+HeapDumpOnOutOfMemoryError` ra volume) hoặc dùng `ExitOnOutOfMemoryError` để chết sạch thay vì chạy dở dang.
+## 4. Debug container không có shell?
 
-### Debug container không có shell
+Image distroless không có shell: `kubectl debug -it pod --image=busybox --target=app` gắn **ephemeral container** chung namespace process.
 
-Image distroless không có shell: dùng `kubectl debug -it pod --image=busybox --target=app` để gắn ephemeral container chung namespace process.
+## Tóm tắt
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- CrashLoopBackOff là triệu chứng; xem exit code và log `--previous`.
+- 137 = SIGKILL: OOMKilled, quá grace period, hoặc liveness fail.
+- OOMKilled là cgroup, khác OutOfMemoryError của JVM.
+- Heap ~75% limit, đo ngoài heap bằng NMT.
 
-- Ý ghi điểm: phân biệt rõ OOMKilled (cgroup, exit 137) và `OutOfMemoryError` (JVM, có stack trace).
-- Startup probe giải quyết vòng lặp "khởi động chậm bị liveness giết".
-- Đặt alert theo số lần restart và theo `container_memory_working_set_bytes` so với limit.
-- **Hiểu lầm thường gặp:** tăng memory limit là xong; nếu là leak thì chỉ kéo dài thời gian trước lần chết tiếp theo.
+## Câu hỏi nối tiếp
+
+- **Khởi động chậm bị liveness giết liên tục?** Dùng **startup probe**.
+- **Alert gì?** Số lần restart, và `container_memory_working_set_bytes` so với limit.
+- **Bẫy:** "Tăng memory limit là xong." Nếu là leak thì chỉ kéo dài thời gian trước lần chết tiếp theo.
+
+::::deep[Vì sao heap 75% limit chứ không 100%]
+RSS của JVM = heap + metaspace + thread stack (mỗi platform thread ~1 MB) + code cache + direct buffer + bộ nhớ của GC và JIT. Đặt heap bằng 100% limit thì phần ngoài heap đẩy RSS vượt limit và cgroup giết process dù heap còn trống. 75% là điểm khởi đầu; service dùng nhiều thread hoặc Netty direct buffer có thể cần thấp hơn, hãy đo bằng NMT rồi chỉnh.
+::::

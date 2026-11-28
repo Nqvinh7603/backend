@@ -10,37 +10,49 @@ related: [blue-green-vs-canary-deployment, zero-downtime-rolling-update-graceful
 
 ## Short answer
 
-Use expand/contract across several releases so the schema always works with both old and new code, since during a rolling update both run against the same DB. Migrations run once, before new code takes traffic, ideally as a dedicated Job/pipeline step rather than every replica migrating at startup. Rollback means redeploying the old image; the DB stays as is because it is backward compatible, and a bad migration is fixed with a new migration (roll forward).
+Use **expand/contract** across several releases so the schema stays **compatible with both old and new code**, since during a rolling deploy both run against one DB. Migrations run **once, before new code takes traffic**, ideally as a separate Job/pipeline step. Rollback means redeploying the old image; the DB stays as is; a bad migration is fixed with **a new migration** (roll forward).
 
-## Deep dive
+## 1. Renaming column `name` → `full_name`?
 
-### Renaming column `name` → `full_name`
+1. **Expand**: add `full_name` (nullable); code **writes both**, still reads `name`.
+2. **Backfill in batches** (e.g. 5,000 rows at a time) to avoid long table locks and replication lag.
+3. Code **reads `full_name`**, still writes both.
+4. **Stop writing** `name`.
+5. **Contract**: drop `name` in a later release, once no version uses it.
 
-1. **Expand:** add `full_name` (nullable). Code writes both columns, still reads `name`.
-2. **Backfill** in batches (say 5,000 rows at a time) to avoid long locks and replication lag.
-3. Code reads `full_name`, still writes both.
-4. Stop writing `name`.
-5. **Contract:** drop `name` in a later release, once no running version uses it.
+Each step is **its own release** and can be rolled back.
 
-Each step is its own release that can be rolled back.
+## 2. Where do migrations run?
 
-### Where to run migrations
-
-| Option | Pros | Cons |
+| Approach | Pros | Cons |
 |---|---|---|
-| Flyway at app startup | Simple | N replicas race (Flyway locks the history table but startup slows), long migrations fail the startup probe |
-| Init container | Runs before the app | Still per pod |
-| Dedicated Job/pipeline step | Runs exactly once, observable | Needs ordering |
+| Flyway at app startup | Simple | N replicas compete (Flyway locks the history table but startup slows); long migrations fail the startup probe |
+| Init container | Runs before the app | Still runs per pod |
+| Separate Job/pipeline step | Exactly once, observable | Needs ordering coordination |
 
-Migrations must be online-safe: PostgreSQL `CREATE INDEX CONCURRENTLY`, adding a column with a default (PG 11+ does not rewrite the table), a `lock_timeout` so waiting for a lock does not stall everything; MySQL 8 `ALGORITHM=INSTANT/INPLACE`, or gh-ost/pt-osc for large tables.
+## 3. What makes an online migration safe?
 
-### Rollback
+- PostgreSQL: **`CREATE INDEX CONCURRENTLY`**; adding a column with a default doesn't rewrite the table (since PG 11); set **`lock_timeout`** so waiting for a lock doesn't block everything.
+- MySQL 8: `ALGORITHM=INSTANT/INPLACE`, or **gh-ost/pt-osc** for big tables.
 
-Flyway Community has no undo, and undoing written data is almost always riskier than a forward fix. For logic bugs, switch off the feature flag first and roll back code afterwards.
+## 4. How do you roll back?
 
-## Tips & follow-ups
+- Flyway Community has **no undo**; undoing already-written data is almost always riskier than **a forward fix**.
+- Logic bugs: **switch off the feature flag first**, roll back code after.
 
-- Follow-up: "Changing a column type or splitting a table?" — same pattern: new structure in parallel, dual writes, backfill, switch reads, clean up.
-- Strong signal: have CI test migrations against a production-sized data copy to measure lock times.
-- Never edit a migration that already ran in production (Flyway's checksum will fail); always add a new file.
-- **Common misconception:** rolling back the deploy also rolls back the DB; data written under the new schema does not revert itself.
+## Summary
+
+- Expand → backfill → switch reads → stop old writes → contract.
+- Migrations run once, before traffic, in a separate Job.
+- Online: concurrent indexes, lock_timeout, online tools for MySQL.
+- Roll forward, don't undo.
+
+## Follow-up questions
+
+- **Changing a column type or splitting a table?** Same pattern: new structure alongside, dual writes, backfill, switch reads, clean up.
+- **Can you edit a migration that already ran?** No (Flyway's checksum will fail); always add a new file.
+- **Trap:** "Rolling back the deploy rolls back the DB." Data written under the new schema doesn't revert itself.
+
+::::deep[Measure lock time before production]
+Have CI run migrations against **a production-sized data copy** (an anonymised snapshot) and measure duration and the locks taken. An `ALTER TABLE` taking 50 ms on a 1,000-row test table can lock for 10 minutes on a 200-million-row table. Linters like squawk catch dangerous patterns upfront (adding `NOT NULL` without a default, non-concurrent indexes).
+::::

@@ -10,27 +10,46 @@ related: [design-url-shortener]
 
 ## Short answer
 
-Keep the sequential counter for uniqueness, but pass the number through a keyed permutation over a fixed domain (e.g. a 42-bit Feistel network) before Base62: a permutation is a bijection, so codes stay unique but look random. For one code per URL, use a `url_by_hash` table with a conditional insert on the SHA-256 of the normalised URL; the loser reads back the existing code. If the token-range allocator (ZooKeeper) dies, almost nothing happens, because each instance still has a range in memory.
+Keep a **sequential counter** for uniqueness, but pass the number through a **keyed permutation** on a fixed domain (e.g. a **42-bit Feistel network**) before Base62: a permutation is a bijection, so codes stay unique but look random. One code per URL: a `url_by_hash` table with a **conditional insert** keyed on the SHA-256 of the normalised URL. If the range allocator (ZooKeeper) dies, little happens, because each instance still holds **a range of numbers in RAM**.
 
-## Deep dive
+## 1. Why are sequential codes dangerous, and how does a permutation fix it?
 
-**Unguessable:** sequential numbers `1000001, 1000002` give adjacent codes and let attackers enumerate every link. A Feistel network with a secret key maps n to f(n) within the same domain [0, 2⁴²); 2⁴² ≈ 4.4 × 10¹² still fits 7 Base62 characters. No mapping table, no collision checks. For stronger secrecy, append a few random characters at the cost of longer codes.
+- `1000001, 1000002` give adjacent codes: an attacker can **scan every link**.
+- A Feistel network with a secret key maps n to f(n) within the same domain [0, 2⁴²).
+- 2⁴² ≈ 4.4 × 10¹² still fits in **7 Base62 characters**.
+- **No** mapping table to store, **no** collision checks.
 
-**One URL, one code under concurrency:**
+## 2. One code per URL under concurrent requests?
 
 ```sql
 INSERT INTO url_by_hash (url_hash, code) VALUES (?, ?)
 ON CONFLICT (url_hash) DO NOTHING;   -- Cassandra: IF NOT EXISTS
-SELECT code FROM url_by_hash WHERE url_hash = ?;
+SELECT code FROM url_by_hash WHERE url_hash = ?;  -- the loser reads the existing code
 ```
 
-Normalise the URL before hashing (lowercase host, drop fragment, sort query params) so variants of the same URL don't get different codes. Don't rely on a secondary index on `long_url` or read-then-write, because two requests both see "not there". Trade-off: one more conditional write (lightweight Paxos in Cassandra) on the create path, fine at ~116 writes/s.
+- **Normalise the URL** before hashing: lowercase host, drop the fragment, sort query params.
+- Don't rely on a secondary index on `long_url` or "read then write": two requests both see "not there".
+- Trade-off: one extra conditional write on the create path, acceptable at ~116 writes/s.
 
-**ZooKeeper down for 30 minutes:** each instance holds a range of 1 million numbers; at 116 writes/s system-wide, one range lasts over 2 hours. Only freshly started instances or ones that just exhausted their range can't get a new one. Mitigate: request the next range at 20% remaining, run a 3–5 node ZooKeeper ensemble, or replace it with a counter table using `UPDATE ... RETURNING`. Numbers wasted when an instance dies are acceptable.
+## 3. What if ZooKeeper is down for 30 minutes?
 
-## Tips & follow-ups
+- Each instance holds a range of **1 million numbers**; at 116 writes/s system-wide, a range lasts **over 2 hours**.
+- Only instances that just started or just ran out can't get a new range.
+- Reduce the risk: **request a new range at 20% remaining**, a 3–5 node ZooKeeper ensemble, or a counter table with `UPDATE ... RETURNING`.
 
-- Senior signal: separate two properties, uniqueness (counter) and unguessability (permutation), instead of switching to random and handling collisions.
-- Follow-up: "Should different users shortening the same URL share a code?" Usually not, since analytics are per creator.
-- Mention rate limiting and malware scanning of target URLs, because shorteners are popular for phishing.
-- **Common misconception:** hash the URL and keep 7 characters. Truncation causes collisions you still have to handle.
+## Summary
+
+- Separate two properties: **unique** (counter) and **unguessable** (permutation).
+- 42-bit Feistel: a bijection that fits 7 Base62 characters.
+- One code per URL: conditional insert on the normalised URL's hash.
+- Ranges held in RAM ride out a ZooKeeper outage.
+
+## Follow-up questions
+
+- **Different users shortening the same URL, same code?** Usually not, since analytics are per creator.
+- **Abuse risk?** Rate-limit and malware-scan new links; shorteners are popular for phishing.
+- **Trap:** "Hash the URL and cut to 7 characters." Truncation causes collisions, and you still need to handle them.
+
+::::deep[Stronger than a permutation, and wasted numbers]
+A keyed permutation is unguessable only while the key stays secret; if it leaks, codes can be reversed. For stronger protection, append a few random characters, at the cost of longer codes. On ranges: when an instance dies, the rest of its held range is wasted; with a space of 4.4 × 10¹² numbers, losing a few million is negligible. In Cassandra, the conditional insert is a lightweight transaction (Paxos), slower than a normal write but fine at this creation rate.
+::::

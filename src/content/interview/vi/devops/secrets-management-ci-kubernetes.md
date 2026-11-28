@@ -10,30 +10,47 @@ related: [ci-cd-pipeline-stages-spring-boot, build-once-promote-artifact]
 
 ## Trả lời ngắn
 
-Secret không bao giờ nằm trong code hay image. Trong pipeline: lưu theo environment (GitHub Environments có người duyệt), quyền tối thiểu cho từng job, và dùng OIDC để lấy credential cloud ngắn hạn thay vì key dài hạn. Trong Kubernetes: Secret chỉ là base64, nên cần mã hoá etcd, RBAC chặt và tốt hơn là đồng bộ từ secret manager (Vault, AWS Secrets Manager) qua External Secrets Operator. Lỡ push secret: coi như đã lộ, thu hồi và xoay vòng ngay, rồi mới dọn lịch sử.
+Secret **không bao giờ nằm trong code hay image**. Pipeline: lưu **theo environment** (GitHub Environments có người duyệt), quyền tối thiểu cho từng job, dùng **OIDC** để lấy credential cloud ngắn hạn thay vì key dài hạn. Kubernetes: Secret **chỉ là base64**, nên cần mã hoá etcd, RBAC chặt, và tốt hơn là **đồng bộ từ secret manager** (Vault, AWS Secrets Manager) qua External Secrets Operator. Lỡ push secret: **thu hồi và xoay vòng ngay**, rồi mới dọn lịch sử.
 
-## Giải thích sâu
+## 1. Bảo vệ secret trong pipeline thế nào?
 
-### Pipeline và supply chain
+- **OIDC**: job xin token có chữ ký từ GitHub, cloud đổi lấy credential **sống vài phút**, giới hạn theo repo/branch/environment. Không còn access key để lộ.
+- **Pin action bên thứ ba theo commit SHA**, không theo tag (tag bị dời được).
+- `permissions:` **tối thiểu** (`contents: read`).
+- **Không truyền secret** vào job chạy code từ PR fork.
+- Tách job **build** (không secret) và job **deploy** (có secret, cần duyệt).
+- Secret bị **mask** trong log, nhưng mask không chống được code độc cố ý gửi ra ngoài.
 
-- **OIDC:** job xin token có chữ ký từ GitHub, cloud đổi lấy credential sống vài phút, giới hạn theo repo/branch/environment. Không còn access key để lộ.
-- **Action bên thứ ba:** pin theo commit SHA chứ không theo tag (tag bị dời được, như vụ `tj-actions/changed-files` năm 2025 và `aquasecurity/trivy-action` tháng 3/2026, khi 76 trên 77 tag bị dời sang mã đánh cắp secret), đặt `permissions:` tối thiểu (`contents: read`), không truyền secret vào job chạy code từ PR fork, tách job build (không secret) và job deploy (có secret, cần duyệt).
-- Secret bị mask trong log nhưng mask không chống được code độc cố ý gửi ra ngoài.
+## 2. Vì sao Kubernetes Secret chưa đủ?
 
-### Vì sao Kubernetes Secret chưa đủ
+- **Base64 không phải mã hoá**: ai có `get secrets` trong namespace hoặc đọc được etcd/backup là có giá trị.
+- Cải thiện:
+  - **Encryption at rest** với KMS.
+  - **RBAC** hạn chế.
+  - **Mount dạng file** thay vì biến môi trường (biến môi trường dễ lọt vào log, crash dump, `/proc`).
+  - **External Secrets / Secrets Store CSI**: nguồn sự thật ở secret manager có audit và xoay vòng.
+- Lưu trong Git (GitOps) thì dùng **Sealed Secrets** hoặc **SOPS**.
 
-Base64 không phải mã hoá; ai có quyền `get secrets` trong namespace hoặc đọc được etcd/backup là có giá trị. Cải thiện: bật encryption at rest với KMS, RBAC hạn chế, mount dạng file thay vì biến môi trường (biến môi trường dễ lọt vào log, crash dump, `/proc`), và External Secrets/Secrets Store CSI để nguồn sự thật nằm ở secret manager có audit và xoay vòng. Muốn lưu trong Git (GitOps) thì dùng Sealed Secrets hoặc SOPS.
+## 3. Lỡ push secret lên main thì làm gì?
 
-### Lỡ push secret lên main
+1. **Thu hồi và xoay vòng ngay**: bot quét GitHub công khai trong vài phút.
+2. Kiểm **log truy cập** xem key đã bị dùng chưa.
+3. Xoá khỏi lịch sử bằng `git filter-repo` hoặc BFG, force push, mọi người clone lại; fork, cache, PR cũ vẫn có thể giữ bản sao, nên **bước 1 mới quan trọng**.
+4. Phòng ngừa: **secret scanning + push protection**, pre-commit `gitleaks`.
 
-1. **Thu hồi và xoay vòng ngay** — bot quét GitHub công khai trong vài phút.
-2. Kiểm tra log truy cập xem key đã bị dùng chưa.
-3. Xoá khỏi lịch sử bằng `git filter-repo` hoặc BFG, force push, yêu cầu mọi người clone lại; nhưng fork, cache, PR cũ vẫn có thể giữ bản sao, nên bước 1 mới là bước quan trọng.
-4. Phòng ngừa: secret scanning + push protection, pre-commit `gitleaks`.
+## Tóm tắt
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Không secret trong code/image; OIDC thay key dài hạn.
+- Pin action theo SHA, quyền tối thiểu, không secret cho PR fork.
+- K8s Secret là base64: mã hoá etcd, RBAC, mount file, secret manager.
+- Lộ secret: xoay vòng trước, dọn lịch sử sau.
 
-- Ý ghi điểm: ưu tiên credential ngắn hạn và danh tính workload (IRSA, Workload Identity) thay vì secret tĩnh.
-- Hỏi tiếp: "Xoay vòng password DB không downtime?" — hỗ trợ hai credential hợp lệ cùng lúc, hoặc dynamic secret của Vault.
-- Spring Boot đọc secret mount file qua `spring.config.import=configtree:/etc/secrets/`.
-- **Hiểu lầm thường gặp:** xoá commit chứa secret là đủ; secret đã lộ phải được coi là bị lộ và thay mới.
+## Câu hỏi nối tiếp
+
+- **Xoay password DB không downtime?** Hai credential hợp lệ cùng lúc, hoặc dynamic secret của Vault.
+- **Spring Boot đọc secret mount file?** `spring.config.import=configtree:/etc/secrets/`.
+- **Bẫy:** "Xoá commit chứa secret là đủ." Secret đã lộ phải coi là bị lộ và thay mới.
+
+::::deep[Vụ dời tag action và danh tính workload]
+Tag của action có thể bị dời sang commit khác: vụ `tj-actions/changed-files` năm 2025 và `aquasecurity/trivy-action` tháng 3/2026, khi 76 trên 77 tag bị dời sang mã đánh cắp secret. Pin theo SHA (kèm Dependabot cập nhật SHA) chặn được kiểu tấn công này. Hướng tốt hơn nữa là bỏ hẳn secret tĩnh: **danh tính workload** (IRSA trên EKS, Workload Identity trên GKE) cho pod lấy credential cloud ngắn hạn theo service account.
+::::

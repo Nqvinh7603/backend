@@ -10,13 +10,11 @@ related: [pgvector-filter-returns-fewer-results, what-is-rag-and-when-pgvector-i
 
 ## Short answer
 
-A prompt doesn't enforce permissions: the model uses every word in its context. The bug is in retrieval, before the model is called, just like a `SELECT` missing `WHERE tenant_id = ?`. I put the tenant and visible-group conditions into the vector query itself, taking the values from the authenticated principal, then write a test proving a tenant A user never gets tenant B chunks.
+**Prompts don't enforce permissions**: the model uses every word in its context. The bug is in **the retrieval step, before the model is called**, like a `SELECT` missing `WHERE tenant_id = ?`. Put **the tenant and allowed-groups conditions into the vector query itself**, taking values **from the authenticated principal**, then write a test proving a tenant-A user **never** receives tenant B's chunks.
 
-## Deep dive
+## 1. How do permissions travel with the data?
 
-### Permissions travel with the data, not the prompt
-
-Every chunk is stored with `tenant_id` and `acl_groups`. The search query has both conditions:
+Each chunk stores `tenant_id` and `acl_groups`; the query has both conditions:
 
 ```sql
 SELECT id, text, source FROM chunk
@@ -26,20 +24,33 @@ ORDER BY embedding <=> CAST(:q AS vector)
 LIMIT 5;
 ```
 
-`:tenant` and `:groups` come from the JWT or session, never from a query parameter, the body or the question text.
+`:tenant` and `:groups` come from **the JWT or session**, never from query params, the body, or the question text.
 
-### Other common failure points
+## 2. Other common breakages?
 
-- **Tenant from a request parameter**: anyone can send `?dept=hr`.
-- **Concatenated filter strings**: in Spring AI, `FILTER_EXPRESSION` is a string; concatenating user input into it is injection, just like concatenating SQL. Use `FilterExpressionBuilder`.
-- **Document permissions change, chunk permissions don't**: update every chunk's `acl_groups` in the same transaction as the document table. That's a big advantage of keeping vectors next to the source data in PostgreSQL.
+- **Tenant from a request param**: anyone can send `?dept=hr`.
+- **String-built filters**: in Spring AI, `FILTER_EXPRESSION` is a string; concatenating user input into it is **injection**, just like SQL. Use **`FilterExpressionBuilder`**.
+- **Document permissions change but chunk permissions don't**: update every chunk's `acl_groups` **in the same transaction** as the documents table; a big advantage of keeping vectors next to the source data in PostgreSQL.
 
-### Prove it with a test
+## 3. How do you prove it with a test?
 
-Testcontainers with the `pgvector/pgvector` image, load chunks for two tenants with near-identical content, log in as a tenant A user and ask about B's exact content. Replace the model with a fake `ChatModel` that captures the prompt, and assert no B chunk gets in.
+- **Testcontainers** with the `pgvector/pgvector` image, loading chunks for two tenants with nearly identical content.
+- Log in as a tenant-A user and ask about exactly B's content.
+- Replace the model with **a fake `ChatModel` that captures the prompt**; assert **no B chunk** got in.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "After adding the tenant filter, small tenants often get 'no information'?" → post-filtering after the HNSW index; see the question on iterative scans.
-- State the principle: anything that reaches the prompt can come out of the model, including through prompt injection.
-- **Common misconception:** filtering results after the LLM answers. By then the data is already in the prompt.
+- Permissions belong in the retrieval query, not the prompt.
+- Tenant and groups from the authenticated principal.
+- Build filters with a builder, never by string concatenation.
+- A prompt-capturing test proves there's no cross-tenant leak.
+
+## Follow-up questions
+
+- **After adding the tenant filter, small tenants often get "no information"?** Post-filtering after the HNSW index; use iterative scan or partial indexes.
+- **The underlying principle?** Anything in the prompt can be said by the model, especially under prompt injection.
+- **Trap:** "Filter the results after the LLM answers." By then the data was already in the prompt.
+
+::::deep[Why keeping vectors next to the source data helps with permissions]
+When a document's permissions change (someone leaves a department, a document is withdrawn), every chunk's permissions must change **at the same moment**. In PostgreSQL, `UPDATE document` and `UPDATE chunk SET acl_groups = …` sit in **one transaction**: there's no instant where chunks keep the old permissions. A separate vector database synced via Kafka/CDC always lags seconds to minutes, and in that window someone who just lost access can still find the chunks.
+::::

@@ -10,25 +10,46 @@ related: [p99-latency-vs-average, problem-definition-5-whys-root-cause, overload
 
 ## Trả lời ngắn
 
-Đo trước, đoán sau: xác định endpoint nào chậm, thời gian nằm ở đâu (DB, dependency, CPU, chờ pool) bằng metric và tracing. Rồi sửa từ rẻ đến đắt: query/index và N+1 → cache → xử lý bất đồng bộ hoặc san tải → scale. Khi sếp nói "thêm Redis đi", coi đó là một phương án, hỏi mục tiêu và đo nút thắt trước khi đồng ý.
+**Đo trước, đoán sau**: endpoint nào chậm, thời gian nằm ở đâu (DB, dependency, CPU, chờ pool), bằng metric và tracing. Rồi **sửa từ rẻ tới đắt**: query/index và N+1 → cache → bất đồng bộ hoặc san tải → scale. Sếp nói "thêm Redis đi" thì coi đó là **một phương án**: hỏi mục tiêu và đo nút thắt trước khi đồng ý.
 
-## Giải thích sâu
+## 1. Thứ tự tối ưu thế nào?
 
-Thứ tự gợi ý:
+1. **Đo**: p50/p99 theo endpoint, trace phân rã thời gian, slow query log, mức dùng thread/connection pool, GC.
+2. **Code và data access**: thiếu index, N+1, `SELECT *`, gọi tuần tự lẽ ra song song được, payload thừa.
+3. **Cache**: dữ liệu đọc nhiều, đổi ít; chốt TTL, invalidation, hit rate mục tiêu.
+4. **Async / san tải**: đẩy việc không cần đồng bộ (email, báo cáo) vào queue; job nặng dời khỏi giờ cao điểm.
+5. **Scale**: thêm instance, read replica; đổi kiến trúc sau cùng.
 
-1. **Đo**: p50/p99 theo endpoint, trace phân rã thời gian, slow query log, thread/connection pool usage, GC.
-2. **Sửa code và data access**: thiếu index, N+1, `SELECT *`, gọi tuần tự có thể song song, payload thừa.
-3. **Cache**: dữ liệu đọc nhiều, đổi ít; xác định TTL, invalidation và hit rate mục tiêu.
-4. **Async / san demand**: đẩy việc không cần đồng bộ (email, báo cáo) vào queue; job nặng dời khỏi giờ cao điểm.
-5. **Scale**: thêm instance, read replica; cuối cùng mới đổi kiến trúc.
+Theo **luật Amdahl**: sửa phần chiếm nhiều thời gian nhất trước.
 
-Ví dụ quá tải lúc 9 giờ sáng: mọi nhân viên đăng nhập và mở dashboard cùng lúc. Có thể không cần tăng capacity: tính sẵn dashboard lúc 8:50, cache theo phòng ban, giãn job đồng bộ chạy lúc 9:00, hoặc đổi perception (hiện khung trước, tải số liệu sau). Mỗi bước đo lại để biết có hiệu quả.
+## 2. Ví dụ quá tải lúc 9 giờ sáng
 
-Với "thêm Redis": hỏi chậm ở đâu, mục tiêu p99 bao nhiêu, dữ liệu có chịu được stale không. Nếu nút thắt là một query thiếu index, Redis chỉ thêm một hệ thống phải vận hành và bài toán invalidation.
+Mọi nhân viên đăng nhập và mở dashboard cùng lúc. Có thể **không cần thêm capacity**:
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Tính sẵn** dashboard lúc 8:50, cache theo phòng ban.
+- **Giãn** job đồng bộ đang chạy đúng 9:00.
+- **Đổi cảm nhận**: hiện khung trước, tải số liệu sau.
 
-- Ý ghi điểm: tối ưu theo Amdahl, sửa phần chiếm nhiều thời gian nhất trước.
-- Nối tiếp: "Sau khi cache, dữ liệu sai thì sao?" — nói về TTL, cache-aside, xoá key khi ghi.
-- Luôn có baseline và đo sau thay đổi; không có số thì không biết mình đã sửa được gì.
-- **Hiểu lầm thường gặp:** chậm thì thêm server. Nếu nút thắt là database hoặc lock, thêm app server còn làm tệ hơn.
+Mỗi bước **đo lại** để biết có hiệu quả.
+
+## 3. Trả lời "thêm Redis đi" thế nào?
+
+- Hỏi: **chậm ở đâu**, mục tiêu p99 bao nhiêu, dữ liệu có chịu được **stale** (cũ) không.
+- Nếu nút thắt là một query thiếu index, Redis chỉ thêm **một hệ thống phải vận hành** và bài toán invalidation.
+
+## Tóm tắt
+
+- Đo trước: metric, tracing, slow query log.
+- Rẻ trước, đắt sau: query → cache → async → scale.
+- Có khi đổi lịch hoặc tính sẵn là đủ, không cần thêm máy.
+- Luôn có baseline và đo lại sau thay đổi.
+
+## Câu hỏi nối tiếp
+
+- **Cache xong dữ liệu sai thì sao?** TTL, cache-aside, xoá key khi ghi.
+- **Không có số thì sao?** Không biết mình đã sửa được gì; luôn ghi baseline trước khi đổi.
+- **Bẫy:** "Chậm thì thêm server." Nút thắt là DB hoặc lock thì thêm app server còn làm tệ hơn.
+
+::::deep[Luật Amdahl trong tối ưu hiệu năng]
+Nếu một phần chiếm tỉ lệ p của tổng thời gian và bạn làm nó nhanh gấp s lần, tổng chỉ nhanh lên 1 / ((1 − p) + p/s). Ví dụ query chiếm 80% thời gian request: làm nó nhanh gấp 10 lần thì request nhanh ~3,6 lần. Còn tối ưu phần serialize chiếm 5% thì dù nhanh vô hạn cũng chỉ được ~5%. Vì vậy trace phân rã thời gian phải có trước mọi quyết định.
+::::

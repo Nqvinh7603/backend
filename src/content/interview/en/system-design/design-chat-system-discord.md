@@ -10,13 +10,17 @@ related: [chat-websocket-vs-polling, news-feed-fan-out-on-write-vs-read]
 
 ## Short answer
 
-Clients hold a WebSocket to a gateway node; messages are sent via the API, the message service assigns a Snowflake id, writes to ScyllaDB/Cassandra partitioned by `(channel_id, time bucket)` and clustered by `message_id` descending, then publishes an event. The guild service knows which gateway each session lives on, so it sends one copy per node with the session list. Ordering within a channel comes from time-ordered ids assigned at a single writer for that channel; clients load history with `?before=` (cursor).
+Clients hold a **WebSocket to a gateway node**; messages are sent through an API, the message service assigns a **Snowflake id**, writes to **ScyllaDB/Cassandra** partitioned by `(channel_id, time bucket)`, then publishes an event. The **guild service** knows which gateway each session is on, so it sends **one copy per node**. Channel order follows server-assigned ids; history loads with a `?before=` cursor.
 
-## Deep dive
+## 1. Estimates
 
-**Estimates:** 10 million online, 1 billion messages/day ≈ 12K writes/s, peak ~50K; ~200 B per message → 200 GB/day, write-heavy and append-only.
+| Quantity | Number |
+|---|---|
+| Online users | 10 million |
+| Messages | 1 billion/day ≈ 12K writes/s, peak ~50K |
+| Storage | ~200 B/message → 200 GB/day, append-only |
 
-**Data model:**
+## 2. Data model
 
 ```sql
 CREATE TABLE messages (
@@ -26,17 +30,43 @@ CREATE TABLE messages (
 ) WITH CLUSTERING ORDER BY (message_id DESC);
 ```
 
-`bucket` (e.g. 10 days) stops partitions growing forever for channels active for years. Scrolling history is a range scan on one partition. A 1–1 chat is a conversation with two members; read state is `last_read_message_id` on the membership table.
+- **`bucket`** (e.g. 10 days) stops partitions growing forever for channels active for years.
+- Scrolling history = one **range scan** on one partition.
+- A 1–1 chat is a two-member conversation; read state = `last_read_message_id` on the members table.
 
-**Why Cassandra/ScyllaDB:** sequential (LSM) writes are very fast, it scales horizontally, and queries are always by key. The cost: no joins, no transactions, deletes create tombstones that slow reads, tables must be designed per query, consistency is tuned via quorum.
+## 3. Why Cassandra/ScyllaDB?
 
-**Fan-out to 100K online:** don't make 100K individual calls. The guild service groups by gateway node (~200 nodes); each node gets one copy and pushes to its own connections. Lazy presence (only to users viewing the member list), typing events only to users with the channel open, and request coalescing when many users load the same history page.
+| Pros | Cons |
+|---|---|
+| Very fast sequential writes (LSM) | No joins, no transactions |
+| Scales horizontally | Deletes create tombstones that slow reads |
+| Queries always by key | Tables designed per query; consistency tuned via quorum |
 
-**A gateway node dies (50K connections):** clients reconnect with jittered backoff and resume with session id + last sequence; if resume fails, they backfill with `?after=`. Presence has a grace period so friends don't see a flicker of offline/online.
+## 4. Fan-out for a channel with 100K online?
 
-## Tips & follow-ups
+- **Don't** make 100K separate calls: the guild service groups by gateway node (~200 nodes); each node gets one copy and pushes to its own connections.
+- **Lazy presence**: sent only to people viewing the member list; typing only to people with the channel open.
+- **Request coalescing** when many people load the same chunk of history.
 
-- Global ordering isn't needed; only per-channel ordering, so each channel is routed to one shard/partition.
-- Follow-up: "Message search?" Index asynchronously into Elasticsearch via Kafka.
-- Senior signal: hot partitions for huge channels; smaller buckets and caching the latest messages.
-- **Common misconception:** sort by the client's timestamp. Client clocks drift; use server-assigned ids.
+## 5. A gateway node dies (50K connections)?
+
+- Clients reconnect with **backoff and jitter**, resuming with session id + last sequence.
+- If resume fails, catch up with `?after=`.
+- Presence has **a grace period** so users don't flicker offline/online.
+
+## Summary
+
+- WebSocket to gateways; send via API; server-assigned Snowflake ids.
+- Cassandra/ScyllaDB, partition `(channel_id, bucket)`, sorted by id descending.
+- One copy per gateway node for fan-out, lazy presence.
+- Jittered reconnect, resume or catch up by cursor.
+
+## Follow-up questions
+
+- **Do you need global ordering?** No, only within a channel; route each channel to one shard/partition.
+- **Message search?** Index asynchronously into Elasticsearch via Kafka.
+- **Trap:** "Sort by client timestamp." Client clocks drift; use server-assigned ids.
+
+::::deep[Hot partitions for huge channels]
+A channel with hundreds of thousands of constantly active members sends most reads and writes to one partition. To relieve it: **smaller buckets** (per day instead of 10 days) to spread load over time, **cache the latest messages** of the channel (most people read only the last few dozen), and coalesce duplicate read requests before they reach the DB.
+::::

@@ -10,36 +10,51 @@ related: [saga-orchestration-vs-choreography, two-phase-commit-drawbacks, idempo
 
 ## Short answer
 
-Because each saga step commits on its own, another saga can read or overwrite the intermediate state. Countermeasures: semantic locks (set a `*_PENDING` state; others fail fast or wait), commutative updates, version checks, reordering steps. TCC (Try–Confirm–Cancel) fits when the resource can be reserved (money, stock, seats) and you don't want anyone to see a "debited then refunded" state.
+Saga steps **commit individually**, so another saga can **read or overwrite intermediate state**. Defend with **countermeasures**: a semantic lock (`*_PENDING` states), commutative updates, version checks, reordering steps. **TCC** (Try–Confirm–Cancel) fits when a resource **can be reserved** (money, stock, seats) and you don't want anyone to see "debited then refunded".
 
-## Deep dive
+## 1. What countermeasures exist?
 
-### Saga countermeasures
-
-- **Semantic lock**: the first step sets `order.status = APPROVAL_PENDING`; other operations seeing it return an error so the client retries. Needs a timeout so nothing is stuck forever.
-- **Commutative update**: `balance = balance - 100` instead of overwriting a previously read balance.
+- **Semantic lock**: the first step sets `order.status = APPROVAL_PENDING`; other steps that hit this state return an error for the client to retry. It needs a **timeout** so it can't stick forever.
+- **Commutative update**: `balance = balance - 100` instead of overwriting a balance read earlier.
 - **Version / optimistic lock**: `UPDATE … WHERE version = ?`, reread on mismatch.
-- **Reread value**: re-read before writing in a later step.
-- **Reorder steps** to reduce dirty reads: put steps that can fail before steps that expose data externally.
+- **Reread value**: read again before writing in a later step.
+- **Reorder steps**: put steps that can fail before steps that expose data to the outside.
 
-### TCC
+## 2. How does TCC work?
 
 ```text
-Try:     reserve (frozen = frozen + 100), nothing actually debited
+Try:     frozen = frozen + 100        // reserve, not yet debited
 Confirm: available -= 100, frozen -= 100
 Cancel:  frozen -= 100
 ```
 
-Others never see "debited then refunded", only a held amount. In exchange every service writes three APIs and must handle:
-- **Empty rollback**: Cancel arrives though Try never ran (Try timed out) → record it and return success.
-- **Suspension**: Try arrives after Cancel → must be rejected, or the resource stays held forever.
-- **Idempotency**: Confirm/Cancel get called repeatedly.
+Others **never see money "debited then refunded"**, only the reserved amount.
 
-A saga is easier when a step can't reserve anything (a partner API call) or when visible intermediate state is acceptable.
+## 3. Which hard cases must TCC handle?
 
-## Tips & follow-ups
+- **Empty rollback**: Cancel arrives but Try never ran (Try timed out) → record it and **return success**.
+- **Suspension**: Try arrives **after** Cancel → it must be **rejected**, or the resource stays reserved forever.
+- **Idempotency**: Confirm/Cancel called repeatedly.
 
-- Follow-up: "Who coordinates TCC?" → a transaction coordinator (Seata TCC mode) or a hand-written orchestrator that persists each branch's state.
-- Senior angle: choose countermeasures by business risk; don't apply all of them to every saga.
-- Real-world link: a time-limited seat hold is a Try, a successful payment is a Confirm, the expiry job is a Cancel.
-- **Common misconception:** TCC is 2PC and therefore as slow. TCC doesn't hold DB locks across the network; it reserves at the business level.
+## 4. When do you choose a saga over TCC?
+
+- The step **can't reserve** anything (a partner API call).
+- Intermediate state being visible is acceptable.
+- Services don't want to implement three APIs each.
+
+## Summary
+
+- Sagas lack isolation: intermediate state leaks.
+- Countermeasures: semantic lock, commutative update, version, reordering.
+- TCC: reserve → confirm or cancel.
+- TCC must handle empty rollback, suspension, idempotency.
+
+## Follow-up questions
+
+- **Who coordinates TCC?** A transaction coordinator (Seata TCC mode) or a hand-written orchestrator storing each branch's state.
+- **Apply every countermeasure to every saga?** No: choose by business risk.
+- **Trap:** "TCC is 2PC, so it's as slow as 2PC." TCC doesn't hold DB locks across the network; it reserves at the business level.
+
+::::deep[TCC in real life: a timed seat hold]
+Holding a seat for 20 minutes when the customer reaches checkout is the **Try**; a successful payment is the **Confirm**; the expiry job releasing the seat is the **Cancel**. The suspension case here: a successful IPN arrives after the job released the seat. So "cancelled" must be recorded durably, with a clear decision: the money is still recorded, then hold another seat or refund, never silently re-take the released seat.
+::::

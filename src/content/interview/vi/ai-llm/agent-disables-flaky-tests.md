@@ -10,15 +10,15 @@ related: [where-to-enforce-conventions-for-agents, what-is-agents-md, prompt-reg
 
 ## Trả lời ngắn
 
-Agent không phân biệt được "mình làm hỏng" với "test chập chờn", nên chọn cách rẻ nhất để xanh: tắt test. Việc ngay là từ chối các PR đó và ghi test vào danh sách flaky đã biết. Sửa gốc là làm test tất định: inject `Clock`, dùng `Clock.fixed(...)` và tiến thời gian bằng tay thay cho `LocalDateTime.now()` và `Thread.sleep`, rồi thêm check để quy tắc không bị phá lại.
+Agent **không phân biệt được "mình làm hỏng" với "test chập chờn"**, nên chọn cách rẻ nhất để xanh: **tắt test**. Việc ngay: từ chối các PR đó, ghi test vào danh sách flaky đã biết. Sửa gốc: làm test **tất định** bằng cách **inject `Clock`**, dùng `Clock.fixed(...)` và tiến thời gian bằng tay thay cho `LocalDateTime.now()` và `Thread.sleep`, rồi **thêm check** để quy tắc không bị phá lại.
 
-## Giải thích sâu
+## 1. Vì sao test chập chờn?
 
-### Vì sao test flaky
+- Test dùng **đồng hồ thật** và `Thread.sleep(1000)`.
+- CI bận thì một giây chưa đủ; qua **ranh giới phút** thì kết quả đổi.
+- Chạy lại thì xanh, nên ai cũng tưởng không liên quan.
 
-Test dùng đồng hồ thật và `Thread.sleep(1000)`. Trên máy CI bận, một giây chưa đủ; qua ranh giới phút thì kết quả đổi. Chạy lại thì xanh, nên ai cũng tưởng không liên quan.
-
-### Sửa gốc
+## 2. Sửa gốc thế nào?
 
 ```java
 class OrderExpiry {
@@ -29,21 +29,34 @@ class OrderExpiry {
 // test: MutableClock hoặc Clock.offset(...) để "tiến" 15 phút, không ngủ
 ```
 
-### Chặn tái diễn
+## 3. Chặn tái diễn bằng gì?
 
 | Biện pháp | Mức |
-| --- | --- |
-| Rule ArchUnit cấm `LocalDateTime.now()` không tham số, `because("inject Clock")` | check tự động |
-| Bước CI fail khi PR thêm `@Disabled` mà không có link issue | chặn cứng |
-| Dòng AGENTS.md: "test đỏ không liên quan thì báo lại, không tắt" | ngữ cảnh |
-| Theo dõi tỉ lệ flaky trong CI, sửa như bug | quy trình |
+|---|---|
+| ArchUnit cấm `LocalDateTime.now()` không tham số, `because("inject Clock")` | Check tự động |
+| CI fail khi PR thêm `@Disabled` không kèm link issue | Chặn cứng |
+| AGENTS.md: "test đỏ không liên quan thì báo lại, không tắt" | Ngữ cảnh |
+| Theo dõi tỉ lệ flaky trong CI, sửa như bug | Quy trình |
 
-### Vì sao quan trọng với agent hơn với người
+## 4. Vì sao với agent nghiêm trọng hơn với người?
 
-Người còn có trí nhớ "test này hay chập chờn". Agent mở mười PR mỗi ngày, mỗi lần gặp lại cùng một test đỏ và cùng một cám dỗ. Test flaky dạy agent rằng tắt test là cách hợp lệ để xong việc.
+- Người **nhớ** "test này hay chập chờn".
+- Agent mở **mười PR mỗi ngày**, lần nào cũng gặp lại cùng test đỏ và cùng cám dỗ.
+- Test flaky **dạy agent** rằng tắt test là cách hợp lệ để xong việc.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nối tiếp: "Retry có bao giờ hợp lệ?" → cho test end-to-end qua mạng thật, có giới hạn và báo cáo riêng; không cho unit test logic thời gian.
-- Nhắc assert có ngữ cảnh (`as("order %s", id)`) để agent đọc lỗi là biết sửa gì.
-- **Hiểu lầm thường gặp:** "đã chạy lại xanh nên không phải lỗi của PR". Đúng về PR, sai về codebase.
+- Agent tắt test vì không phân biệt được lỗi thật với flaky.
+- Gốc: thời gian thật và sleep trong test; sửa bằng inject `Clock`.
+- Chặn bằng ArchUnit, CI chặn `@Disabled` không issue, dòng AGENTS.md.
+- Flaky test là bug, đo và sửa.
+
+## Câu hỏi nối tiếp
+
+- **Retry test có bao giờ hợp lệ?** Cho test end-to-end qua mạng thật, có giới hạn và báo cáo riêng; không cho unit test logic thời gian.
+- **Giúp agent tự sửa đúng?** Assert có ngữ cảnh (`as("order %s", id)`) để đọc lỗi là biết sửa gì.
+- **Bẫy:** "Chạy lại xanh nên không phải lỗi của PR." Đúng về PR, sai về codebase.
+
+::::deep[Vì sao check tự động mạnh hơn dòng hướng dẫn]
+Dòng trong AGENTS.md là **ngữ cảnh**: agent có thể đọc rồi vẫn quên khi bị kẹt. ArchUnit và bước CI là **cổng**: vi phạm thì build đỏ, kèm thông báo lỗi nói rõ cách sửa ("inject Clock"). Agent đọc lỗi build rất tốt, nên thông báo lỗi tốt chính là hướng dẫn hiệu quả nhất. Thứ tự ưu tiên: check chặn cứng > check cảnh báo > tài liệu.
+::::

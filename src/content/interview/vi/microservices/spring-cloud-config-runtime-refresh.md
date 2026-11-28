@@ -10,11 +10,9 @@ related: [service-discovery-eureka-vs-kubernetes, api-gateway-spring-cloud-gatew
 
 ## Trả lời ngắn
 
-Spring Cloud là bộ thư viện trên Spring Boot: Config (cấu hình tập trung), Eureka/Consul (discovery), LoadBalancer, Gateway, OpenFeign hoặc HTTP interface (gọi service), CircuitBreaker với Resilience4j; tracing nay là Micrometer Tracing. Đổi cấu hình an toàn: Config Server đọc Git có review, client refresh bean qua `/actuator/refresh` hoặc Spring Cloud Bus, refresh theo đợt và validate để giá trị sai bị từ chối.
+**Spring Cloud** là bộ thư viện trên Spring Boot: **Config** (cấu hình tập trung), Eureka/Consul (discovery), **LoadBalancer**, **Gateway**, OpenFeign hoặc HTTP interface, **CircuitBreaker** với Resilience4j; tracing nay là Micrometer Tracing. Đổi cấu hình an toàn: Config Server đọc **Git có review**, client refresh qua `/actuator/refresh` hoặc **Spring Cloud Bus**, refresh **theo đợt** và **validate** để giá trị sai bị từ chối.
 
-## Giải thích sâu
-
-### Thành phần và hiện trạng
+## 1. Thành phần nào giải vấn đề nào?
 
 | Vấn đề | Thành phần |
 |---|---|
@@ -25,24 +23,40 @@ Spring Cloud là bộ thư viện trên Spring Boot: Config (cấu hình tập t
 | Gọi service | OpenFeign, `@HttpExchange` |
 | Chịu lỗi | Spring Cloud CircuitBreaker + Resilience4j |
 
-Ribbon, Hystrix, Zuul 1 đã ngừng. Spring Cloud đi theo release train khớp với Boot (2025.1 "Oakwood" cho Boot 4.0/4.1, 2026.0 "Paddington" cho Boot 4.2 từ 11/2026). Trên Kubernetes, ConfigMap/Secret (kèm External Secrets hoặc Vault) thường thay Config Server.
+**Ribbon, Hystrix, Zuul 1 đã ngừng.** Trên Kubernetes, ConfigMap/Secret (kèm External Secrets hoặc Vault) thường thay Config Server.
 
-### Refresh an toàn
+## 2. Refresh lúc chạy hoạt động thế nào?
 
 ```java
 @ConfigurationProperties("pricing") @Validated
-public record PricingProps(@Min(0) @Max(50) int discountPercent) {}
+public record PricingProps(@Min(0) @Max(50) int discountPercent) {}  // 80 → bị từ chối
 ```
 
-- Nguồn cấu hình là Git: có review, lịch sử, rollback.
-- `@ConfigurationProperties` được rebind khi refresh; bean `@RefreshScope` bị tạo lại ở lần dùng kế tiếp.
-- Bus (Kafka/RabbitMQ) broadcast refresh; nên refresh canary một nhóm trước.
-- Biết giới hạn: DataSource, port server, kích thước pool thường cần restart.
-- Secret ở Vault, không ở Git. Config Server chạy nhiều bản; client `fail-fast` + retry khi khởi động.
+- `@ConfigurationProperties` được **rebind** khi refresh.
+- Bean `@RefreshScope` bị **tạo lại** ở lần dùng kế tiếp.
+- **Bus** (Kafka/RabbitMQ) broadcast refresh tới mọi instance.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Làm sao refresh an toàn?
 
-- Hỏi tiếp: "Feature flag có nên để trong Config Server?" → flag đổi thường xuyên, cần target theo user; dùng hệ chuyên dụng (Unleash, LaunchDarkly).
-- Ý Senior: refresh lúc chạy là thay đổi production; cần audit, canary và metric để biết lúc nào giá trị mới có hiệu lực.
-- Nêu khi nào nên bỏ Spring Cloud trên Kubernetes và khi nào vẫn giữ (Gateway, Resilience4j).
-- **Hiểu lầm thường gặp:** `@RefreshScope` đổi được mọi thứ không cần restart. Bean hạ tầng như connection pool không tự khởi tạo lại an toàn.
+- Nguồn cấu hình là **Git**: có review, lịch sử, rollback.
+- **Canary**: refresh một nhóm trước, xem metric, rồi mới tới phần còn lại.
+- **Secret ở Vault**, không ở Git.
+- Config Server chạy **nhiều bản**; client `fail-fast` + retry khi khởi động.
+- Biết giới hạn: **DataSource, port server, kích thước pool** thường cần restart.
+
+## Tóm tắt
+
+- Spring Cloud: Config, discovery, LoadBalancer, Gateway, Feign/HTTP interface, CircuitBreaker.
+- Ribbon, Hystrix, Zuul 1 đã ngừng.
+- Refresh: rebind `@ConfigurationProperties`, tạo lại `@RefreshScope`.
+- An toàn: Git review, validate, canary, secret ở Vault.
+
+## Câu hỏi nối tiếp
+
+- **Feature flag có nên để trong Config Server?** Flag đổi thường xuyên và cần target theo user; dùng hệ chuyên dụng (Unleash, LaunchDarkly).
+- **Trên Kubernetes còn giữ Spring Cloud không?** Bỏ Config Server/Eureka được, thường vẫn giữ Gateway và Resilience4j.
+- **Bẫy:** "`@RefreshScope` đổi được mọi thứ không cần restart." Bean hạ tầng như connection pool không tự khởi tạo lại an toàn.
+
+::::deep[Release train và audit thay đổi cấu hình]
+Spring Cloud đi theo **release train** khớp với Boot: 2025.1 "Oakwood" cho Boot 4.0/4.1, 2026.0 "Paddington" cho Boot 4.2 từ 11/2026. Chọn train theo bảng tương thích chính thức, đừng trộn phiên bản lẻ. Refresh lúc chạy là **một thay đổi production**: cần audit (ai đổi, đổi gì, lúc nào), canary và metric để biết khi nào giá trị mới thật sự có hiệu lực trên từng instance.
+::::

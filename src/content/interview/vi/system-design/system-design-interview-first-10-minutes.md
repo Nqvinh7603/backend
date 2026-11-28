@@ -10,11 +10,9 @@ related: [functional-vs-non-functional-requirements, back-of-envelope-qps-and-do
 
 ## Trả lời ngắn
 
-Không vẽ hộp ngay. Dành 5–10 phút hỏi để chốt phạm vi: ai dùng, 2–3 tính năng cốt lõi, cái gì ngoài phạm vi, quy mô (DAU, tỉ lệ đọc/ghi) và NFR quan trọng nhất. Viết các giả định lên bảng và xin người phỏng vấn xác nhận, rồi mới ước lượng, đưa API, data model và kiến trúc tổng thể.
+**Không vẽ hộp ngay.** Dành **5–10 phút hỏi** để chốt phạm vi: ai dùng, **2–3 tính năng cốt lõi**, cái gì **ngoài phạm vi**, quy mô (DAU, tỉ lệ đọc/ghi) và **NFR quan trọng nhất**. Viết giả định lên bảng, xin người phỏng vấn xác nhận, rồi mới ước lượng, đưa API, data model và kiến trúc tổng thể.
 
-## Giải thích sâu
-
-Một khung 45–60 phút phổ biến:
+## 1. Chia 45–60 phút thế nào?
 
 | Giai đoạn | Thời gian | Kết quả |
 |---|---|---|
@@ -25,13 +23,43 @@ Một khung 45–60 phút phổ biến:
 | Deep dive | 10–15' | 1–2 nút thắt, trade-off |
 | Tổng kết | 2–3' | Rủi ro, hướng mở rộng |
 
-Với đề "thiết kế Tinder", đừng cố làm cả app. Chọn lát cắt: "Mình tập trung vào gợi ý hồ sơ gần đây và match khi hai bên cùng swipe phải; chat, thanh toán để ngoài phạm vi. Giả sử 50 triệu DAU, mỗi người 100 swipe/ngày." Câu hỏi nên hỏi: actor là ai, hành động nào xảy ra nhiều nhất, dữ liệu nào không được sai, độ trễ chấp nhận được, có yêu cầu realtime không.
+## 2. Hỏi những câu gì?
 
-Cùng kỹ thuật này dùng cho pet project hay ticket thật: biến "người dùng có thể đặt phòng" thành actor + mục tiêu → câu hỏi mở (giữ phòng bao lâu, huỷ, múi giờ, hai người đặt cùng phòng) → trong/ngoài phạm vi → tiêu chí chấp nhận Given/When/Then → NFR có số. Câu chưa trả lời được thì ghi thành giả định.
+- **Actor** là ai?
+- Hành động nào **xảy ra nhiều nhất**?
+- Dữ liệu nào **không được sai**?
+- Độ trễ chấp nhận được? Có cần **realtime** không?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Mỗi câu hỏi nên **làm thay đổi thiết kế**; đừng hỏi dàn trải 20 câu.
 
-- Nói to suy nghĩ; người phỏng vấn chấm cách bạn dẫn dắt nhiều hơn sơ đồ cuối cùng.
-- Hỏi có trọng tâm, không hỏi dàn trải 20 câu; mỗi câu hỏi nên làm thay đổi thiết kế.
-- Nếu người phỏng vấn nói "tuỳ bạn", tự chọn giả định hợp lý và nói rõ lý do.
-- **Hiểu lầm thường gặp:** hỏi nhiều là thiếu tự tin. Thực ra nhảy vào giải pháp khi chưa chốt yêu cầu là tín hiệu xấu nhất ở vòng này.
+## 3. Đề rộng như "thiết kế Tinder" thì sao?
+
+Chọn **một lát cắt** và nói rõ:
+
+> "Mình tập trung vào gợi ý hồ sơ gần đây và match khi hai bên cùng swipe phải; chat, thanh toán để ngoài phạm vi. Giả sử 50 triệu DAU, mỗi người 100 swipe/ngày."
+
+## 4. Dùng cho ticket thật được không?
+
+Được, cùng kỹ thuật:
+
+- "Người dùng đặt được phòng" → **actor + mục tiêu**.
+- **Câu hỏi mở**: giữ phòng bao lâu, huỷ, múi giờ, hai người đặt cùng phòng.
+- **Trong/ngoài phạm vi** → tiêu chí chấp nhận **Given/When/Then** → NFR có số.
+- Câu chưa trả lời được thì ghi thành **giả định**.
+
+## Tóm tắt
+
+- 5–10 phút đầu để hỏi, không vẽ.
+- Chốt 2–3 tính năng, ngoài phạm vi, quy mô, NFR số một.
+- Viết giả định lên bảng và xin xác nhận.
+- Đề rộng thì chọn một lát cắt và nói rõ.
+
+## Câu hỏi nối tiếp
+
+- **Người phỏng vấn nói "tuỳ bạn"?** Tự chọn giả định hợp lý và nói rõ lý do.
+- **Họ chấm gì nhiều nhất?** Cách bạn dẫn dắt và nói to suy nghĩ, hơn là sơ đồ cuối cùng.
+- **Bẫy:** "Hỏi nhiều là thiếu tự tin." Nhảy vào giải pháp khi chưa chốt yêu cầu mới là tín hiệu xấu nhất ở vòng này.
+
+::::deep[Mẫu ghi giả định lên bảng]
+Một góc bảng nên có ba khối ngắn: **Trong phạm vi** (gợi ý hồ sơ gần, swipe, match), **Ngoài phạm vi** (chat, thanh toán, kiểm duyệt ảnh), **Giả định** (50M DAU, 100 swipe/người/ngày → ~58K swipe/s trung bình; match phải đúng, gợi ý cũ vài phút được). Mỗi lần người phỏng vấn đổi một giả định, sửa ở đây trước rồi mới sửa thiết kế.
+::::

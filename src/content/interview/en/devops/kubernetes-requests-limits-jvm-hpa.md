@@ -10,32 +10,48 @@ related: [kubernetes-pod-deployment-service, jvm-container-crashloop-oomkilled-d
 
 ## Short answer
 
-Requests are what the scheduler uses to place a pod on a node and the amount guaranteed to it; limits are a hard ceiling. Exceed the CPU limit and you get throttled (slow); exceed the memory limit and you get OOMKilled. For the JVM: set memory request = limit, heap around 70–75% of the limit via `MaxRAMPercentage`, CPU request at real usage, and usually no tight CPU limit to avoid throttling.
+**Requests** are what the scheduler uses to place a pod and are **the guaranteed amount**; **limits** are **hard caps**. Going over the CPU limit means **throttling** (slowness); going over the memory limit means **OOMKilled**. For the JVM: **memory request = limit**, heap at **~70–75% of the limit** via `MaxRAMPercentage`, CPU request from real usage, and usually **no tight CPU limit**.
 
-## Deep dive
+## 1. What happens when they're wrong?
 
-### What goes wrong when they are wrong
+- **Requests too low**: nodes get overpacked and contended; under memory pressure, pods above their request are **evicted first**. Request = limit for both CPU and memory gives QoS **`Guaranteed`**, the least likely to be evicted.
+- **Memory limit too close to the heap**: the JVM also has metaspace, thread stacks (~1 MB each), code cache, direct buffers, GC; RSS over the limit gets killed by the kernel **even with heap to spare**.
+- **Low CPU limit**: CFS quota is counted per **100 ms period**; parallel GC and multi-threaded JIT exhaust the quota early and **p99 spikes**. The JVM also derives its CPU count from the limit and picks fewer GC threads.
 
-- **Request too low:** nodes get overpacked, pods contend, and under memory pressure pods above their request are evicted first. QoS: request = limit for both CPU and memory gives `Guaranteed`, the least likely to be evicted.
-- **Memory limit too close to heap:** the JVM also has metaspace, thread stacks (~1 MB each), code cache, direct buffers and GC structures; once total RSS exceeds the limit the kernel kills it even with free heap.
-- **CPU limit too low:** CFS quota works in 100 ms periods; parallel GC and JIT threads burn the quota early and p99 latency spikes. The JVM also derives its CPU count from the limit and picks fewer GC threads.
+## 2. Sample config
 
 ```yaml
 resources:
   requests: { cpu: "500m", memory: "1Gi" }
-  limits:   { memory: "1Gi" }
+  limits:   { memory: "1Gi" }          # no tight CPU limit
 env:
   - name: JAVA_TOOL_OPTIONS
     value: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 ```
 
-### HPA flapping on every deploy
+## 3. The HPA oscillates on every deploy?
 
-JVM startup is CPU-heavy (JIT, class loading), so new pods look overloaded, the HPA adds pods, and those new pods burn CPU too. Utilisation is a percentage of the request, so a low request makes it jump wildly. Fixes: set requests at steady-state usage, configure `behavior` (stabilisation window, cap on pods added per minute), cut startup CPU (AppCDS, CRaC), or scale on a metric closer to load such as requests per second per pod or consumer lag.
+- JVM startup **burns CPU** (JIT, class loading): new pods look overloaded → HPA adds pods → those new pods burn CPU too.
+- Utilization is **a percentage of the request**; a low request makes the percentage swing wildly.
+- Fix:
+  - Set requests at **steady-state** usage.
+  - `behavior`: a **stabilization window**, a cap on pods added per minute.
+  - Cut startup CPU: AppCDS, CRaC.
+  - Scale on metrics closer to load: **requests/second per pod, consumer lag**.
 
-## Tips & follow-ups
+## Summary
 
-- Strong signal: base numbers on measurements (p95 RSS, CPU under load) plus 20–30% headroom, not guesses; VPA in recommendation mode helps.
-- Follow-up: "Where do you see throttling?" — the `container_cpu_cfs_throttled_periods_total` metric.
-- A fixed `-Xmx` works too but must change with the limit; a percentage adapts.
-- **Common misconception:** setting `-Xmx` equal to the memory limit is safe; off-heap memory will get the pod OOMKilled.
+- Requests for scheduling and guarantees; limits are hard caps.
+- Memory request = limit, heap ~75%.
+- Avoid tight CPU limits; throttling inflates p99.
+- HPA: stabilization windows, metrics that track real load.
+
+## Follow-up questions
+
+- **Where do you see throttling?** The `container_cpu_cfs_throttled_periods_total` metric.
+- **What should the numbers be based on?** Measurements (p95 RSS, CPU under load) plus 20–30% headroom; VPA in recommend mode helps suggest them.
+- **Trap:** "Setting `-Xmx` equal to the memory limit is safe." Off-heap memory will get the pod OOMKilled.
+
+::::deep[A fixed `-Xmx` or a percentage]
+A fixed `-Xmx` works, but every change to the memory limit must be mirrored; forget it and the heap is too big (OOMKilled) or too small (wasted). `MaxRAMPercentage` adapts to the container's limit. Pair it with `ExitOnOutOfMemoryError` so when the heap truly fills, the JVM exits immediately and Kubernetes restarts a clean pod instead of running on in a broken state.
+::::

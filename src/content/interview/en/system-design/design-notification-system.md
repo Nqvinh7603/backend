@@ -10,33 +10,60 @@ related: [overload-protection-traffic-spike, resolve-kafka-vs-rabbitmq-disagreem
 
 ## Short answer
 
-Business services don't call providers (SendGrid, APNs, SMS gateways) directly; they call a stateless Notification API that dedups, checks user preferences, rate limits, applies quiet hours, logs `PENDING` and pushes to separate queues per channel and priority. Per-channel workers send within provider quotas, retry transient errors with backoff, move exhausted ones to a DLQ, and webhooks update delivery status. At-least-once plus an idempotency key ensures users don't get a message twice.
+Business services **don't call providers directly** (SendGrid, APNs, SMS gateways); they call a stateless **Notification API** that deduplicates, checks user preferences, rate-limits, applies quiet hours, logs `PENDING`, and pushes into **queues per channel and priority**. Workers send within provider quotas, retry transient errors, and park exhausted ones in a **DLQ**. **At-least-once + an idempotency key** so nobody gets it twice.
 
-## Deep dive
+## 1. Estimates
 
-**Estimates:** 16 million/day ≈ 185 messages/s on average, peak ~2,800/s during campaigns; logs ~1.5 KB/message ≈ 24 GB/day.
+| Quantity | Number |
+|---|---|
+| Average | 16 million/day ≈ 185 messages/s |
+| Campaign peak | ~2,800 messages/s |
+| Logs | ~1.5 KB/message ≈ 24 GB/day |
 
-**Flow:** `order-service` → outbox → Notification API → Kafka topics `otp`, `transactional`, `marketing` × channel → workers → provider → delivered/bounced webhook.
+## 2. What's the flow, and why not call providers directly?
 
-**Why not call the provider directly:** a slow or dead provider would slow or break checkout; retry logic, templates, preferences and limits would be duplicated in every service.
+```text
+order-service → outbox → Notification API → Kafka (otp | transactional | marketing) × channel
+  → worker → provider → delivered/bounced webhook
+```
 
-**Retry or not:**
+- A slow or dead provider would **slow down or break checkout**.
+- Retry logic, templates, preferences and limits would be **duplicated in every service**.
+- **An OTP never queues behind 5 million promo messages**: separate topics by priority.
+
+## 3. Which errors do you retry?
 
 | Error | Handling |
 |---|---|
 | Timeout, 5xx, 429 | Retry with backoff + jitter, honour `Retry-After` |
-| 400 bad format, expired device token, blocked number | No retry; mark failed, remove token |
+| 400 bad format, expired device token, blocked number | No retry; mark failed, remove the token |
 | Retries exhausted | DLQ, alert |
 
-**No duplicate OTPs:** a business idempotency key (`otp:{request_id}`), `SET NX` before sending; OTPs have a TTL and expired ones in the queue are dropped.
+## 4. How do you avoid sending an OTP twice?
 
-**Max 3 promotions/day, none after 10 p.m.:** a Redis `INCR` counter per `user:date` checked before enqueueing; quiet hours in the user's time zone, with out-of-hours messages deferred (delayed queue) rather than dropped. Applies to marketing only, never OTP.
+- An idempotency key from the business event: `otp:{request_id}`, **`SET NX`** before sending.
+- OTPs have a TTL; expired messages still in the queue are **dropped**.
 
-**Primary SMS provider dies:** the circuit breaker opens and weighted routing shifts traffic to the backup, changeable at runtime. **Campaign sent with wrong content:** a kill switch per `campaign_id` makes workers discard remaining queued messages, then send a correction to those already reached.
+## 5. Rate limits and quiet hours?
 
-## Tips & follow-ups
+- "3 promos per day": `INCR` a `user:day` counter in Redis before enqueueing.
+- "Nothing after 10 p.m.": in **the user's time zone**; out-of-hours messages are **delayed** (delayed queue), not dropped.
+- Applies to marketing only, **never to OTPs**.
 
-- Senior signal: isolate by channel and priority; an OTP never waits behind 5 million promotions.
-- Follow-up: "What is a worker?" A stateless consumer reading the queue, scaled by lag.
-- Metrics: lag per topic, accept-to-send latency, error rate per code and provider.
-- **Common misconception:** exactly-once with an external provider. It doesn't exist; you get at-least-once plus dedup.
+## Summary
+
+- A Notification API sits between business services and providers.
+- Separate queues per channel and priority.
+- Retry transient errors, not permanent ones; DLQ when retries run out.
+- At-least-once + idempotency key; frequency limits for marketing only.
+
+## Follow-up questions
+
+- **What's a worker?** A stateless consumer reading the queue, scaled by lag.
+- **The SMS provider dies?** The circuit breaker opens, weighted routing shifts to a backup provider, switchable at runtime.
+- **Trap:** "Exactly-once with an external provider." It doesn't exist; only at-least-once plus dedup.
+
+::::deep[A campaign sent by mistake, and the metrics to watch]
+- **Wrong campaign**: an emergency stop per `campaign_id` makes workers drop the campaign's remaining queued messages; then send a correction to those who received it.
+- **Metrics**: lag per topic, time from receipt to send, error rate by code and by provider, DLQ volume.
+::::

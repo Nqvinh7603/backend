@@ -10,36 +10,52 @@ related: [where-to-enforce-conventions-for-agents, agent-disables-flaky-tests, f
 
 ## Short answer
 
-AGENTS.md is an open Markdown format, a README for coding agents: build and test commands, structure, conventions. Many tools read it (Codex, Copilot coding agent, Cursor, Gemini CLI...), and the file closest to the edited directory wins. Claude Code reads AGENTS.md when the repo has no CLAUDE.md, or imports it with an `@AGENTS.md` line. Keep it short, specific and checkable.
+**AGENTS.md** is an open Markdown format, like **a README for coding agents**: build and test commands, structure, conventions. Many tools read it (Codex, Copilot coding agent, Cursor, Gemini CLI…), and **the file closest to the directory being edited takes precedence**. Claude Code reads AGENTS.md when the repo **has no CLAUDE.md**, or imports it with an **`@AGENTS.md`** line. Keep it **short, specific and verifiable**.
 
-## Deep dive
+## 1. How does it differ from a README?
 
-### Versus a README
+| | README | AGENTS.md |
+|---|---|---|
+| For | People | Coding agents |
+| Contents | Introduction, setup, contributing | Exact commands with run times, code examples to imitate, conventions, things not to do |
 
-A README is for people: introduction, setup, contributing. AGENTS.md is for agents: exact commands with running times, code examples to imitate, conventions, things not to do. The format is stewarded by the Agentic AI Foundation under the Linux Foundation.
+The format is stewarded by the **Agentic AI Foundation** under the Linux Foundation.
 
-### With Claude Code
+## 2. What about Claude Code?
 
-- Reads AGENTS.md when there's no CLAUDE.md in the working directory or its parents (since v2.1.277).
-- If the repo already has CLAUDE.md, add `@AGENTS.md` to import it: one source for every tool.
-- The docs advise under 200 lines per file; long files cost context and are followed less reliably.
-- CLAUDE.md is context, not enforced configuration; to block an action, use a hook.
+- It reads AGENTS.md when there's **no CLAUDE.md** in the working directory or its parents (since v2.1.277).
+- If the repo already has a CLAUDE.md, add **`@AGENTS.md`** to import it: **one source** for every tool.
+- The docs recommend each file stay **under 200 lines**; long files cost context and are followed less reliably.
+- CLAUDE.md is **context**, not enforced configuration; to block an action, use a **hook**.
 
-### Should contain
+## 3. What should it contain?
 
 | Section | Example |
-| --- | --- |
+|---|---|
 | Commands | `./mvnw -q -pl order test` (about 20 s) |
-| Structure | package by feature, sample files to imitate |
-| Conventions | "controllers call services" (plus: checked by ArchitectureTest) |
-| Don't | don't edit migrations already on `main`, don't add `@Disabled` |
+| Structure | Packages by feature, a sample file to imitate |
+| Conventions | "controllers call services" (plus: enforced by ArchitectureTest) |
+| Don'ts | Don't edit migrations already on `main`, don't add `@Disabled` |
 
-### Shouldn't contain
+## 4. What shouldn't it contain?
 
-Generic sentences ("write clean code"), a copied README, secrets or connection strings.
+- **Generic** advice ("write clean code").
+- **A copy of the README**.
+- **Secrets** or connection strings.
 
-## Tips & follow-ups
+## Summary
 
-- Multi-module repos: one AGENTS.md per module; explicit chat instructions override everything.
-- Follow-up: "Is AGENTS.md enough for the agent to follow conventions?" → no; mandatory rules need automated checks.
-- Note each command's running time so the agent picks the fast one when iterating.
+- AGENTS.md: a README for agents, an open format read by many tools.
+- The nearest file wins; multi-module repos get one per module.
+- Claude Code: reads it without a CLAUDE.md, or via an `@AGENTS.md` import.
+- Short (< 200 lines), specific, commands with run times.
+
+## Follow-up questions
+
+- **Is AGENTS.md enough to make agents follow conventions?** No: mandatory rules need automated checks.
+- **Conflicting files?** The nearest file wins; direct instructions in chat override everything.
+- **Trap:** "More rules is better." Long files are followed less well and eat context.
+
+::::deep[Why note each command's run time]
+An agent loops edit → run → read errors many times per task. Knowing `./mvnw -q -pl order test` takes 20 s while a full `verify` takes 14 minutes, it runs the fast command inside the loop and the full one only at the end. Without numbers, it either runs the slow command after every edit (very slow) or skips tests (risky).
+::::

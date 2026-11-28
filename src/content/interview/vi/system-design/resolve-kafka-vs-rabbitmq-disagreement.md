@@ -10,9 +10,9 @@ related: [trade-off-analysis-like-senior, defend-design-trade-offs-in-interview]
 
 ## Trả lời ngắn
 
-Chuyển cuộc tranh luận từ "công nghệ nào tốt hơn" sang "yêu cầu của chúng ta là gì": thống nhất tiêu chí (thứ tự, replay, throughput, routing, độ quen vận hành) và trọng số trước, rồi chấm từng phương án, nếu cần thì làm spike đo thật. Quyết định ghi vào ADR kèm điều kiện xem lại; người có quyền quyết định chốt khi dữ liệu không phân thắng bại. Khi review một thiết kế queue, đi qua checklist: thứ tự, trùng lặp, quan hệ message, hướng luồng, consistency, retry/DLQ và monitoring lag.
+Chuyển cuộc tranh luận từ **"công nghệ nào tốt hơn"** sang **"yêu cầu của chúng ta là gì"**: thống nhất **tiêu chí và trọng số** trước (thứ tự, replay, throughput, routing, độ quen vận hành), chấm từng phương án, cần thì **spike đo thật**. Quyết định ghi vào **ADR** kèm điều kiện xem lại; dữ liệu không phân thắng bại thì người có quyền chốt.
 
-## Giải thích sâu
+## 1. Kafka và RabbitMQ khác nhau ở đâu?
 
 | Tiêu chí | Kafka | RabbitMQ |
 |---|---|---|
@@ -23,18 +23,38 @@ Chuyển cuộc tranh luận từ "công nghệ nào tốt hơn" sang "yêu cầ
 | Routing | Đơn giản theo topic/key | Linh hoạt: exchange, routing key |
 | Hợp với | Event streaming, CDC, nhiều consumer độc lập | Task queue, RPC, routing phức tạp |
 
-Checklist review queue:
+## 2. Gỡ bế tắc thế nào?
 
-- **Order**: có cần thứ tự không, theo key nào; partition key chọn đúng chưa.
-- **Duplication**: at-least-once nên consumer phải idempotent (dedup key, upsert).
-- **Relationship**: message phụ thuộc nhau (create trước update) xử lý thế nào khi đến lệch.
+1. **Thống nhất tiêu chí và trọng số** trước khi nói tên công nghệ.
+2. **Chấm điểm** từng phương án theo tiêu chí.
+3. Chỗ còn tranh cãi thì **spike đo thật**.
+4. Ghi **ADR** kèm **tín hiệu khách quan** để xem lại.
+5. Chốt xong thì **disagree and commit**.
+
+Hỏi cả **chi phí vận hành thật**: team đã chạy cụm nào trên production, có managed service không.
+
+## 3. Review một thiết kế queue cần soát gì?
+
+- **Order**: cần thứ tự không, theo key nào; partition key đúng chưa.
+- **Duplication**: at-least-once nên consumer phải **idempotent** (dedup key, upsert).
+- **Relationship**: message phụ thuộc nhau (create trước update) đến lệch thì sao.
 - **Direction**: ai sở hữu topic, có vòng lặp event không.
-- **Consistency**: ghi DB và gửi message có nguyên tử không (outbox pattern).
+- **Consistency**: ghi DB và gửi message có nguyên tử không (**outbox**).
 - **Vận hành**: retry có backoff, DLQ và quy trình xử lý DLQ, alert theo consumer lag, schema evolution.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Ý ghi điểm: "disagree and commit" sau khi quyết định, và đặt tín hiệu khách quan để xem lại.
-- Hỏi chi phí vận hành thật: team đã chạy cụm nào trong production, managed service có sẵn không.
-- Nối tiếp: "Nếu cần cả hai?" — được, nhưng mỗi hệ thống thêm vào là thêm on-call và kiến thức phải duy trì.
-- **Hiểu lầm thường gặp:** Kafka luôn tốt hơn vì nhanh hơn. Với task queue cần routing và ack từng message, RabbitMQ thường đơn giản hơn.
+- Tranh luận về yêu cầu, không về công nghệ.
+- Tiêu chí có trọng số, chấm điểm, spike nếu cần.
+- ADR kèm điều kiện xem lại; disagree and commit.
+- Checklist queue: thứ tự, trùng, quan hệ, hướng, consistency, vận hành.
+
+## Câu hỏi nối tiếp
+
+- **Dùng cả hai được không?** Được, nhưng mỗi hệ thống thêm vào là thêm on-call và kiến thức phải duy trì.
+- **Ai chốt khi vẫn hoà?** Người có quyền quyết định (tech lead/architect), dựa trên tiêu chí đã thống nhất.
+- **Bẫy:** "Kafka luôn tốt hơn vì nhanh hơn." Với task queue cần routing và ack từng message, RabbitMQ thường đơn giản hơn.
+
+::::deep[Một bảng chấm điểm mẫu]
+Ví dụ hệ thống xử lý đơn: thứ tự theo `order_id` (trọng số 3), replay để dựng lại read model (3), routing phức tạp (1), throughput 5K msg/s (2), team đã quen vận hành (2). Kafka thắng ở thứ tự theo key và replay; RabbitMQ thắng ở routing. Nhân trọng số ra tổng, và ghi trong ADR: "xem lại nếu cần routing theo hơn 10 loại sự kiện hoặc team không có người vận hành Kafka".
+::::

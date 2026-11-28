@@ -10,29 +10,43 @@ related: [logging-levels-stdout-structured, traceid-mdc-request-logging, logs-me
 
 ## Trả lời ngắn
 
-Ứng dụng ghi JSON ra stdout; agent nhẹ (Fluent Bit, Vector) chạy DaemonSet đọc log container, gắn metadata Kubernetes và đẩy vào một buffer bền (Kafka) để chịu được đột biến; tầng xử lý (Logstash, Vector) lọc, che dữ liệu nhạy cảm, rồi ghi vào kho (Elasticsearch/OpenSearch hoặc Loki), xem bằng Kibana/Grafana. Quản lý chi phí bằng schema thống nhất, phân tầng lưu trữ theo tuổi và retention theo loại log.
+Ứng dụng ghi **JSON ra stdout**; agent nhẹ (**Fluent Bit**, Vector) chạy DaemonSet đọc log container, gắn metadata Kubernetes, đẩy vào **buffer bền (Kafka)** để chịu đột biến; tầng xử lý (Logstash, Vector) lọc, **che dữ liệu nhạy cảm**, rồi ghi vào kho (**Elasticsearch/OpenSearch** hoặc **Loki**), xem bằng Kibana/Grafana. Chi phí kiểm soát bằng **schema thống nhất**, **phân tầng lưu trữ theo tuổi** và retention theo loại log.
 
-## Giải thích sâu
+## 1. Luồng dữ liệu trông thế nào?
 
-### Luồng dữ liệu
+```text
+app (stdout JSON) → Fluent Bit (DaemonSet) → Kafka → Logstash/Vector → Elasticsearch → Kibana
+```
 
-`app (stdout JSON) → Fluent Bit (DaemonSet) → Kafka → Logstash/Vector → Elasticsearch → Kibana`
+- **Schema chung** (ví dụ ECS): `service`, `env`, `level`, `traceId`, `@timestamp` giống nhau ở mọi service; không thì truy vấn chéo vô dụng và mapping bùng nổ.
+- **Kafka** tách nguồn khỏi kho: ES chậm hay bảo trì thì log xếp hàng thay vì mất hoặc nghẽn node.
+- **Multi-tenant**: index theo nhóm service hoặc data stream, quota theo team.
 
-- **Schema chung** (ví dụ ECS): `service`, `env`, `level`, `traceId`, `@timestamp` giống nhau ở mọi service, nếu không truy vấn chéo service vô dụng và mapping bùng nổ.
-- **Kafka** tách nguồn với kho: ES chậm hay bảo trì thì log xếp hàng thay vì bị mất hoặc làm nghẽn node.
-- **Multi-tenant:** index theo nhóm service hoặc data stream, quota theo team.
+## 2. ES đầy đĩa, mỗi ngày thêm 2 TB: làm gì?
 
-### Elasticsearch đầy đĩa, mỗi ngày thêm 2 TB
+1. **Cầm máu**: xoá/đóng index cũ nhất, tạm giảm replica index nóng; ES chuyển index sang **read-only** khi vượt **flood-stage watermark (95%)**.
+2. **Giảm đầu vào**: tìm service/logger ồn nhất (aggregation theo `service`), tắt DEBUG, sampling log thành công, bỏ trường thừa; thường **20% nguồn tạo 80% dung lượng**.
+3. **ILM**: rollover theo kích thước (~50 GB/shard), **hot → warm → cold/frozen** (snapshot lên S3), xoá sau 7–30 ngày tuỳ loại; log audit giữ lâu hơn ở kho rẻ.
+4. **Mapping**: tắt index cho trường không cần tìm, tránh dynamic mapping cho trường tự do, shard không quá nhỏ.
 
-1. **Cầm máu:** xoá hoặc đóng index cũ nhất, giảm replica cho index nóng tạm thời; ES chuyển index sang read-only khi vượt flood-stage watermark (95%).
-2. **Giảm đầu vào:** tìm service/logger ồn nhất (aggregation theo `service`), tắt DEBUG, sampling log thành công, bỏ trường thừa; thường 20% nguồn tạo 80% dung lượng.
-3. **ILM:** rollover theo kích thước (~50 GB/shard), hot → warm → cold/frozen (snapshot lên S3), xoá sau 7–30 ngày tuỳ loại; log audit giữ lâu hơn ở kho rẻ.
-4. **Mapping:** tắt index cho trường không cần tìm, tránh dynamic mapping cho trường tự do, shard không quá nhỏ (quá nhiều shard làm chậm cả cluster).
-5. Cân nhắc Loki (chỉ index label, nội dung lưu object storage) khi chủ yếu grep theo service và thời gian, rẻ hơn nhiều.
+## 3. Khi nào chọn Loki thay ES?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Loki **chỉ index label**, nội dung lưu object storage → **rẻ hơn nhiều**.
+- Hợp khi chủ yếu **grep theo service và thời gian**, không cần full-text search phức tạp.
 
-- Ý ghi điểm: hỏi lại yêu cầu trước khi thiết kế — retention, độ trễ chấp nhận (vài giây hay vài phút), ngân sách, ai truy vấn.
-- Log không thay được metric: đếm lỗi để alert nên dùng metric, rẻ và nhanh hơn.
-- Che PII ở tầng xử lý như lớp phòng thủ thứ hai, sau ứng dụng.
-- **Hiểu lầm thường gặp:** giữ mọi log ở hot tier "cho chắc"; phần lớn log không bao giờ được đọc sau vài ngày.
+## Tóm tắt
+
+- JSON stdout → agent DaemonSet → Kafka → xử lý → kho → UI.
+- Schema chung cho mọi service.
+- Đầy đĩa: cầm máu, giảm đầu vào, ILM theo tuổi, sửa mapping.
+- Loki rẻ hơn khi chỉ cần lọc theo label.
+
+## Câu hỏi nối tiếp
+
+- **Hỏi gì trước khi thiết kế?** Retention, độ trễ chấp nhận (giây hay phút), ngân sách, ai truy vấn.
+- **Dùng log để alert số lỗi?** Nên dùng metric: rẻ và nhanh hơn.
+- **Bẫy:** "Giữ mọi log ở hot tier cho chắc." Phần lớn log không bao giờ được đọc sau vài ngày.
+
+::::deep[Vì sao shard quá nhỏ cũng hại và che PII ở đâu]
+Mỗi shard tốn bộ nhớ heap và tài nguyên quản lý ở master; hàng chục nghìn shard nhỏ (index theo ngày × nhiều service × ít dữ liệu) làm **chậm cả cluster** dù dung lượng không lớn. Rollover theo kích thước giữ shard ở tầm vài chục GB. Che PII ở tầng xử lý chỉ là **lớp phòng thủ thứ hai**; lớp đầu tiên là ứng dụng không ghi PII ngay từ đầu.
+::::

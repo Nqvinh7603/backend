@@ -10,27 +10,47 @@ related: [back-of-envelope-qps-and-downtime, slow-service-optimization-order]
 
 ## Short answer
 
-Little's Law: L = λ × W — the number of requests in flight equals throughput times average time in the system. It tells you how many threads, connections or instances you need: 1,000 QPS at 200 ms latency means ~200 concurrent requests. It holds for any stable system with no assumption about distributions.
+**Little's Law: L = λ × W**: the number of requests in flight equals **throughput** times **average time in the system**. It tells you how many threads, connections or instances you need: **1,000 QPS × 200 ms ≈ 200 requests** in flight. It holds for any stable system, with no assumption about distributions.
 
-## Deep dive
-
-Practical uses:
-
-- **Thread / connection pool:** 2,000 QPS, each request holds a DB connection for 15 ms → ~30 concurrent connections. With a pool of 10, requests queue and latency explodes.
-- **Instance count:** 5,000 QPS × 100 ms = 500 concurrent requests; if one instance comfortably handles 100 → 5 instances, plus 30–50% headroom for peaks and losing a node.
-- **Kafka consumers:** 10K messages/s, 20 ms each → 200 parallel workers; with sequential processing per partition you need ≥ 200 partitions or in-consumer parallelism.
-- **Queues:** flip it, W = L / λ. A backlog of 50,000 messages drained at 500/s takes 100 seconds.
+## 1. How do you use the formula?
 
 ```text
 L = λ × W
-2000 req/s × 0.015 s = 30 connections
+2000 req/s × 0.015 s = 30 concurrent DB connections
+W = L / λ   → 50,000 queued messages ÷ 500/s = 100 seconds to drain
 ```
 
-Limits: the law uses averages in steady state. As utilisation approaches 100%, waiting time grows non-linearly (queueing theory), so don't size a pool to run at 100%; aim for 60–70%. For tail latency, size using p99 rather than the mean.
+## 2. How does it apply in practice?
 
-## Tips & follow-ups
+- **Connection pool**: 2,000 QPS, each request holding a connection for 15 ms → ~**30** connections. With a pool of 10, requests queue and latency spikes.
+- **Instance count**: 5,000 QPS × 100 ms = 500 in flight; each instance is happy at 100 → **5 instances**, plus 30–50% headroom for peaks and losing a node.
+- **Kafka consumers**: 10K messages/s × 20 ms → **200 parallel workers**; with sequential processing per partition you need ≥ 200 partitions or parallelism inside the consumer.
 
-- Use it to explain why a slower dependency exhausts the thread pool even at constant QPS: W goes up, so L goes up.
-- Follow-up: "Do virtual threads change the math?" Threads stop being the bottleneck, but DB connections still cap L.
-- Senior signal: combine it with timeouts and bulkheads to cap L when W spikes.
-- **Common misconception:** a bigger pool always helps. If the database is the bottleneck, raising L only raises W.
+## 3. What are the law's limits?
+
+- It uses **averages** in a steady state.
+- Near 100% utilization, waiting time **grows non-linearly** → aim for pools at **60–70%**.
+- For tail latency, compute with **p99** instead of the mean.
+
+## 4. Why does a slow dependency drain the thread pool?
+
+- QPS stays the same, but **W rises** → **L rises** with it.
+- A dependency going from 50 ms to 2 s: busy threads multiply by 40.
+- Cap it with **timeouts** and **bulkheads** to bound L.
+
+## Summary
+
+- L = λ × W: concurrency = throughput × time.
+- Use it to size pools, instances, consumers, backlog drain time.
+- Aim for 60–70% utilization; use p99 when it matters.
+- Higher W means higher L: timeouts and bulkheads keep L bounded.
+
+## Follow-up questions
+
+- **Do virtual threads change the maths?** Threads stop being the bottleneck, but **DB connections** still bound L.
+- **What do you pair it with for safety?** Timeouts and bulkheads to bound L when W rises unexpectedly.
+- **Trap:** "A bigger pool always helps." If the database is the bottleneck, raising L only raises W.
+
+::::deep[Why near-100% utilization is bad]
+In queueing theory (e.g. the M/M/1 model), waiting time is proportional to ρ/(1−ρ), where ρ is utilization. At 50% you wait 1× the service time, at 80% 4×, at 90% 9×, at 99% 99×. So a pool that's "just enough" by Little's Law breaks at peak; the 30–50% headroom keeps ρ in the safe zone.
+::::

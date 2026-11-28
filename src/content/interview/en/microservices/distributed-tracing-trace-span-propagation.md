@@ -10,35 +10,49 @@ related: [opentelemetry-sampling-and-async-propagation, sync-vs-async-service-co
 
 ## Short answer
 
-A trace is the whole journey of one request, identified by a trace id; a span is one unit of work in it (an HTTP call, a query) with start, end, attributes and a parent span. Context travels between services in the W3C `traceparent` header; the receiver creates a child span with the same trace id. Metrics tell you whether the system is healthy, traces show where a slow request spent its time, logs give detail at one point; the trace id ties all three together.
+A **trace** is a request's whole journey, with one **trace id**; a **span** is one piece of work in it (an HTTP call, a query) with a start, an end, attributes and a parent span. Context travels between services in the **W3C `traceparent`** header; the receiver creates a child span with the same trace id. **Metrics** tell you whether things are OK, **traces** show where it's slow, **logs** give the detail; the trace id ties all three together.
 
-## Deep dive
-
-### Propagation
+## 1. How is context propagated?
 
 ```text
 traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
              ver-trace id (32 hex)--------------- parent span id - flags (sampled)
 ```
 
-`tracestate` carries vendor-specific data. With Kafka the context lives in message headers. In-process the context sits in a ThreadLocal, so it must be carried over when work hops to another executor.
+- `tracestate` carries vendor-specific data.
+- **Kafka**: context goes in the message headers.
+- **In-process**: context lives in a ThreadLocal, so it must be **carried over when switching to another executor**.
 
-### OpenTelemetry Java agent and Collector
+## 2. What does the OpenTelemetry Java agent do?
 
-- The agent instruments bytecode at class load, creating spans for Spring MVC, JDBC, Kafka, HTTP clients; propagates context across headers and executors; puts `trace_id` in the MDC; exports via OTLP. Configured with `OTEL_*`. Trade-offs: slower startup, no native image support (use the OTel starter there, or Spring Boot 4's `spring-boot-starter-opentelemetry`; pick only one).
-- The Collector receives data and handles batching, retries, scrubbing sensitive data, sampling, and routing to one or more backends; switching backend needs no service redeploy.
+- Injects bytecode at class load and **creates spans automatically** for Spring MVC, JDBC, Kafka, HTTP clients.
+- Propagates across headers and executors; puts `trace_id` into **MDC**; exports over **OTLP**; configured with `OTEL_*`.
+- The cost: slower startup, and it **doesn't work with native images**: there, use the OTel starter or **Spring Boot 4**'s `spring-boot-starter-opentelemetry`; pick only one approach.
 
-### From a user's error report to the root cause
+## 3. What is the Collector for?
 
-The error response returns a `traceId` (in a ProblemDetail). Open the trace, find the span with Error status and the spans eating time, then filter logs by `trace_id`. Logs carry the trace id even when the trace wasn't sampled.
+- Receives data and handles **batching, retries, scrubbing sensitive data, sampling**.
+- Routes to one or more backends; **switching backends needs no service redeploy**.
 
-### A child span starts before its parent?
+## 4. From a user's error report to the cause?
 
-Clock skew between two machines. Each span's duration is still correct (measured on one host); only the relative placement is off. Run NTP/chrony and don't draw conclusions from a few milliseconds of cross-service offset.
+1. The error response returns a `traceId` (in a ProblemDetail).
+2. Open the trace and find spans with **status Error** and spans **taking the most time**.
+3. Filter logs by `trace_id`: logs carry the trace id **even when the trace wasn't sampled**.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "Which span attributes should you set?" → follow semantic conventions (`http.route`, `db.system`), keep high-cardinality values out of span names.
-- Standard investigation order: metric alert → trace to narrow down → logs of that exact span.
-- Senior angle: agree on one propagation standard (W3C) across every service, including gateways and brokers.
-- **Common misconception:** tracing replaces logs. Traces give structure and timing; error details still live in logs and span events.
+- Trace = the journey; span = one unit of work with parent/child links.
+- W3C `traceparent` over HTTP, message headers over Kafka.
+- The OTel agent instruments automatically; the Collector decouples services from backends.
+- Metrics alert → traces narrow down → logs of the right span.
+
+## Follow-up questions
+
+- **Which span attributes should you set?** Follow semantic conventions (`http.route`, `db.system`); avoid high-cardinality values in span names.
+- **Which propagation standard?** W3C everywhere, including the gateway and message brokers.
+- **Trap:** "Tracing replaces logs." Traces give structure and timing; error details still live in logs and span events.
+
+::::deep[A child span starts before its parent?]
+That's **clock skew** between two machines. Each span's duration is still correct (measured on one machine); only the relative position across machines is off. Run NTP/chrony on every node, and don't draw conclusions from a few milliseconds of offset between services; compare span durations, not absolute start times.
+::::

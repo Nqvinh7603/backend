@@ -10,31 +10,51 @@ related: [kafka-dual-write-outbox, circuit-breaker-bulkhead-cascading-failure, w
 
 ## Short answer
 
-Use synchronous calls (REST/gRPC) when the caller needs the result right now to answer the user and the operation is short. Use asynchronous messaging (Kafka, RabbitMQ, webhooks) when work can happen later, takes long, or many parties care about the same event. Async removes temporal coupling: if the receiver is down, the message waits. The price is eventual consistency and handling duplicates and reordering.
+**Synchronous** (REST/gRPC) when the caller **needs the result now** to answer the user and the operation is short. **Asynchronous** (Kafka, RabbitMQ, webhooks) when the work **can happen later**, takes long, or **several parties need to know** about the same event. Async reduces **temporal coupling** (if the receiver is down, the message waits), at the cost of **eventual consistency** and handling duplicates and reordering.
 
-## Deep dive
+## 1. How do they compare?
 
 | | Synchronous | Asynchronous |
 |---|---|---|
 | Coupling | Both sides must be up | Only the broker must be up |
-| Latency | Adds up along the chain | Fast reply, processed later |
-| Failures | Propagate back to the caller | Retried in the consumer, DLQ |
+| Latency | Adds up along the call chain | Fast reply, processed later |
+| Failures | Propagate back to the caller | Retries in the consumer, DLQ |
 | Consistency | Result readable immediately | Eventual, needs idempotency |
 | Debugging | Easy to follow one request | Needs tracing across messages |
 
-Availability of a sync chain multiplies: 4 services at 99.9% each give about 99.6%.
+A synchronous chain's availability is **a product**: 4 services at 99.9% → ~**99.6%**.
 
-### A screen that needs data from 4 services
+## 2. A screen needs data from 4 services?
 
-Instead of calling 4 services synchronously per request, build a **read model (CQRS)**: one service consumes events from the 4 services, stores a pre-joined table for that screen, and serves it in one query. The cost is a few seconds of lag and guarding against duplicate/out-of-order events with versions. For the part that must be live (stock, price), make a separate sync call with a timeout and a fallback.
+- Build a **read model (CQRS)**: one service listens to the 4 services' events and stores a **pre-joined** table for the screen, served in one query.
+- The cost: data lags a few seconds, and duplicates/reordering must be handled with **versions**.
+- Parts that must be live (stock, price) get **a separate synchronous call** with a timeout and fallback.
 
-### Long-running third-party work
+## 3. A long third-party task (eKYC, 5–60 seconds)?
 
-Say eKYC returns a result after 5–60 seconds: don't hold the user request for 60 seconds (it pins a thread and times out at the load balancer). Create the request via a queue + worker with an idempotency key, receive the result by webhook, run a job that polls stuck requests, and let the frontend show "verifying" while polling/SSE against your own backend.
+- **Don't hold** the user's request for 60 seconds: it ties up a thread and the load balancer cuts it.
+- Create the request via **a queue + worker** with an idempotency key, get the result via **webhook**.
+- A job queries the status of stuck requests.
+- The frontend shows "verifying" and **polls/uses SSE** against your own backend.
 
-## Tips & follow-ups
+## 4. Command vs event?
 
-- Follow-up: "You write to the DB and then publish an event; what if you crash in between?" → transactional outbox.
-- Distinguish commands (sent to one party, expecting an outcome) from events (facts that happened; whoever cares subscribes).
-- Senior angle: async does not remove schema coupling; you still need a schema registry or event versioning.
-- **Common misconception:** switching to messages makes failures go away. They just move to the consumer: retries, DLQ and poison messages still need design.
+- **Command**: sent to **one party**, expecting a result ("issue invoice").
+- **Event**: announces **something that happened** ("order placed"); whoever cares listens.
+
+## Summary
+
+- Sync when you need the result now; async when it can wait or many parties care.
+- Sync chains multiply availability; async trades for eventual consistency.
+- Many sources for one screen → a read model.
+- Long work → queue + webhook + "processing".
+
+## Follow-up questions
+
+- **Write the DB then publish, and crash in between?** **Transactional outbox**.
+- **Does async remove schema coupling?** No: you need a schema registry or event versioning.
+- **Trap:** "Switching to messaging removes failures." They just move to the consumer: retries, DLQs and poison messages still need design.
+
+::::deep[Poison messages]
+A message that always makes the consumer fail (corrupt data, unknown schema) gets retried forever and **blocks the whole partition** behind it under sequential processing. Cap the retries, then move it to a **DLQ** with the failure reason, alert, and have tooling to inspect, fix and replay from the DLQ. Separate transient errors (slow DB: retry with backoff) from permanent ones (parse error: straight to the DLQ).
+::::

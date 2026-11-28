@@ -10,31 +10,57 @@ related: [news-feed-fan-out-on-write-vs-read]
 
 ## Short answer
 
-Don't fan out for celebrities: the post goes only into a "recent posts by author" cache, and when a follower opens the feed, the feed service pulls posts from the celebrities they follow and merges them with the precomputed inbox. Reading under 100 ms: read the inbox from Redis, read celebrities' recent posts from cache, k-way merge to 20 ids, hydrate in parallel with `MGET`, filter out unfollowed or blocked authors — all without touching the primary database.
+**No fan-out for celebrities**: their posts go only into a "recent posts by author" cache; when a follower opens the feed, the feed service **pulls posts from the celebrities they follow** and **merges them with the precomputed inbox**. The read path stays under 100 ms: inbox from Redis, celebrity posts from cache, k-way merge to 20 ids, **parallel hydration with `MGET`**, filter unfollows/blocks, never touching the main DB.
 
-## Deep dive
+## 1. Why not push for celebrities?
 
-**Hybrid threshold:** authors with > ~10K followers (or by fan-out rate) are flagged "pull". Pushing to 100 million inboxes is 100 million writes per post, takes minutes and delays everyone else's fan-out.
+- Pushing into 100 million inboxes = **100 million writes** for one post, taking many minutes and delaying everyone else's fan-out.
+- Hybrid threshold: authors with **> ~10K followers** (or by fan-out speed) are marked "pull".
 
-**Read path budget (p99 < 100 ms):**
+## 2. Read-path budget (p99 < 100 ms)
 
 | Step | Time |
 |---|---|
 | `ZREVRANGE` inbox | ~2 ms |
-| Fetch recent posts of ~20 followed celebrities (pipelined) | ~5 ms |
-| K-way merge, cut to 20 ids | < 1 ms |
+| Recent posts from ~20 followed celebrities (pipelined) | ~5 ms |
+| k-way merge, cut to 20 ids | < 1 ms |
 | Hydrate posts + authors + counters (parallel `MGET`) | ~10 ms |
 | Light ranking, serialisation | ~10–20 ms |
 
-**Unfollow:** don't synchronously delete hundreds of ids from the inbox. During hydration, filter out posts by authors no longer in the cached `following` set; a background job cleans the inbox later. Deleted posts are handled lazily too: hydration skips them.
+## 3. How do you handle unfollows and deletions?
 
-**Inactive users:** hundreds of millions of accounts never open the app. Record a heartbeat on app open (`SET active:{uid} 1 NX EX 86400`) and fan out only to users active in the last 30 days; returning users get their inbox rebuilt once via pull. This saves most writes.
+- **Don't synchronously delete** hundreds of ids from the inbox.
+- At hydration time, **filter out** posts by people no longer in the (cached) `following` set; a background job cleans up later.
+- Deletions are **lazy** too: hydration skips posts that were deleted.
 
-**Like counter for a viral post (50K likes/s):** each like writes a `(post_id, user_id)` row to prevent duplicates and emits a Kafka event; a counter service batches for a few hundred ms and does one `HINCRBY`, flushing to the DB periodically. For extremely hot keys, split the counter into sub-shards and sum on read.
+## 4. Inactive users?
 
-## Tips & follow-ups
+```text
+SET active:{uid} 1 NX EX 86400   // heartbeat on app open
+```
 
-- Senior signal: the displayed like count may lag a few seconds; "have I liked this" must be correct for that user.
-- Follow-up: "What if Redis dies?" The inbox is derived data, rebuildable from follows + posts via pull.
-- Mention cache stampede when a celebrity's post cache expires: a lock so one caller rebuilds, or early refresh.
-- **Common misconception:** the feed must be perfectly consistent. Missing a post for a few seconds is fine; slowness or errors are not.
+- Fan out only to users **active in the last 30 days**.
+- Returning users get their inbox rebuilt once by pull → saves most of the writes.
+
+## 5. Like counters for a viral post (50K likes/s)?
+
+- Each like writes `(post_id, user_id)` to **prevent duplicate likes** and emits a Kafka event.
+- A counter service **batches** over a few hundred ms and does one `HINCRBY`, flushing to the DB periodically.
+- For an extremely hot key, **split the counter into sub-shards** and sum on read.
+
+## Summary
+
+- Hybrid: push for regular users, pull for celebrities, merge at read time.
+- Fully cached read path: inbox, celebrity posts, `MGET` hydration.
+- Unfollows, deletions: filter lazily at read time.
+- Fan out only to active users; count likes in batches.
+
+## Follow-up questions
+
+- **What if Redis dies?** The inbox is derived data, rebuildable by pull from the follow and post tables.
+- **Do like counts need to be exact immediately?** The displayed count can lag a few seconds; "have I liked this" must be right for that user.
+- **Trap:** "The feed must be perfectly consistent." Missing a post for a few seconds is fine; slow or failing is not.
+
+::::deep[Cache stampede when a celebrity's posts expire]
+The "recent posts by celebrity" cache is read by millions of followers. When the key expires, thousands of requests miss at once and all rebuild from the DB. Prevent it with **a single rebuilder lock** (`SET lock NX EX 5`; others wait or serve the stale copy) or **early refresh**: refresh the key before it expires when its TTL runs low, so it's never actually empty.
+::::

@@ -10,13 +10,17 @@ related: [chat-websocket-vs-polling, news-feed-fan-out-on-write-vs-read]
 
 ## Trả lời ngắn
 
-Client giữ WebSocket tới gateway node; gửi tin qua API, message service gán Snowflake id, ghi vào ScyllaDB/Cassandra với partition `(channel_id, bucket thời gian)` và clustering theo `message_id` giảm dần, rồi publish sự kiện. Guild service biết mỗi phiên nằm ở gateway nào nên chỉ gửi một bản cho mỗi node kèm danh sách phiên. Thứ tự trong kênh do id tăng theo thời gian từ một nơi ghi duy nhất cho kênh; client tải lịch sử bằng `?before=` (cursor).
+Client giữ **WebSocket tới gateway node**; gửi tin qua API, message service gán **Snowflake id**, ghi vào **ScyllaDB/Cassandra** với partition `(channel_id, bucket thời gian)`, rồi publish sự kiện. **Guild service** biết mỗi phiên ở gateway nào nên chỉ gửi **một bản cho mỗi node**. Thứ tự trong kênh theo id do server cấp; lịch sử tải bằng cursor `?before=`.
 
-## Giải thích sâu
+## 1. Ước lượng
 
-**Ước lượng:** 10 triệu người online, 1 tỉ tin/ngày ≈ 12K ghi/s, đỉnh ~50K; mỗi tin ~200 B → 200 GB/ngày, ghi nhiều và chỉ append.
+| Đại lượng | Con số |
+|---|---|
+| Người online | 10 triệu |
+| Tin | 1 tỉ/ngày ≈ 12K ghi/s, đỉnh ~50K |
+| Dung lượng | ~200 B/tin → 200 GB/ngày, chỉ append |
 
-**Data model:**
+## 2. Data model
 
 ```sql
 CREATE TABLE messages (
@@ -26,17 +30,43 @@ CREATE TABLE messages (
 ) WITH CLUSTERING ORDER BY (message_id DESC);
 ```
 
-`bucket` (ví dụ 10 ngày) chặn partition phình mãi với kênh hoạt động nhiều năm. Cuộn lịch sử là một range scan trên một partition. Chat 1–1 là conversation có hai thành viên; trạng thái đã đọc là `last_read_message_id` trên bảng thành viên.
+- **`bucket`** (ví dụ 10 ngày) chặn partition phình mãi với kênh sống nhiều năm.
+- Cuộn lịch sử = một **range scan** trên một partition.
+- Chat 1–1 là conversation hai thành viên; đã đọc = `last_read_message_id` trên bảng thành viên.
 
-**Vì sao Cassandra/ScyllaDB:** ghi tuần tự (LSM) rất nhanh, scale ngang, truy vấn luôn theo khoá. Đổi lại: không join, không transaction, xoá tạo tombstone làm chậm đọc, phải thiết kế bảng theo truy vấn, consistency điều chỉnh bằng quorum.
+## 3. Vì sao Cassandra/ScyllaDB?
 
-**Fan-out kênh 100K online:** không gửi 100K lời gọi riêng. Guild service gom theo gateway node (~200 node), mỗi node nhận một bản và tự đẩy cho kết nối của mình. Presence lười (chỉ gửi cho người đang xem danh sách), typing chỉ gửi cho người đang mở kênh, request coalescing khi nhiều người cùng tải một đoạn lịch sử.
+| Ưu | Nhược |
+|---|---|
+| Ghi tuần tự (LSM) rất nhanh | Không join, không transaction |
+| Scale ngang | Xoá tạo tombstone làm chậm đọc |
+| Truy vấn luôn theo khoá | Thiết kế bảng theo truy vấn; consistency chỉnh bằng quorum |
 
-**Gateway node chết (50K kết nối):** client reconnect với backoff có jitter, resume bằng session id + sequence cuối; không resume được thì tải bù `?after=`. Presence có khoảng ân hạn để không nhấp nháy offline/online.
+## 4. Fan-out cho kênh 100K người online?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Không** gửi 100K lời gọi riêng: guild service gom theo gateway node (~200 node), mỗi node nhận một bản và tự đẩy cho kết nối của mình.
+- **Presence lười**: chỉ gửi cho người đang xem danh sách; typing chỉ cho người đang mở kênh.
+- **Request coalescing** khi nhiều người cùng tải một đoạn lịch sử.
 
-- Thứ tự toàn cục không cần; chỉ cần thứ tự trong một kênh, nên mỗi kênh được định tuyến về một shard/partition.
-- Nối tiếp: "Tìm kiếm tin nhắn?" — index bất đồng bộ sang Elasticsearch qua Kafka.
-- Ý ghi điểm: hot partition với kênh cực lớn; bucket nhỏ hơn và cache đoạn tin mới nhất.
-- **Hiểu lầm thường gặp:** sắp theo timestamp của client. Đồng hồ client lệch; dùng id do server cấp.
+## 5. Gateway node chết (50K kết nối)?
+
+- Client reconnect với **backoff có jitter**, resume bằng session id + sequence cuối.
+- Không resume được thì tải bù `?after=`.
+- Presence có **khoảng ân hạn** để không nhấp nháy offline/online.
+
+## Tóm tắt
+
+- WebSocket tới gateway; gửi qua API; Snowflake id do server cấp.
+- Cassandra/ScyllaDB, partition `(channel_id, bucket)`, sắp theo id giảm dần.
+- Fan-out một bản mỗi gateway node, presence lười.
+- Reconnect có jitter, resume hoặc tải bù bằng cursor.
+
+## Câu hỏi nối tiếp
+
+- **Cần thứ tự toàn cục không?** Không, chỉ trong một kênh; định tuyến mỗi kênh về một shard/partition.
+- **Tìm kiếm tin nhắn?** Index bất đồng bộ sang Elasticsearch qua Kafka.
+- **Bẫy:** "Sắp theo timestamp của client." Đồng hồ client lệch; dùng id server cấp.
+
+::::deep[Hot partition với kênh cực lớn]
+Kênh vài trăm nghìn người hoạt động liên tục làm một partition nhận phần lớn đọc và ghi. Cách giảm: **bucket nhỏ hơn** (theo ngày thay vì 10 ngày) để chia tải theo thời gian, **cache đoạn tin mới nhất** của kênh (đa số người chỉ đọc vài chục tin cuối), và gộp các request đọc trùng nhau (coalescing) trước khi chạm DB.
+::::

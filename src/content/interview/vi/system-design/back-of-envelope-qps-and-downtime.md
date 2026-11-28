@@ -10,11 +10,19 @@ related: [littles-law-capacity-estimation, estimation-to-design-decisions, desig
 
 ## Trả lời ngắn
 
-Một ngày có 86.400 ≈ 10⁵ giây, nên 1 triệu request/ngày ≈ 12 QPS trung bình; đỉnh thường gấp 2–10 lần, lấy ~50 QPS để thiết kế. 99,99% ("bốn số 9") cho phép khoảng 52 phút downtime mỗi năm, tức ~4,3 phút mỗi tháng.
+Một ngày có **86.400 ≈ 10⁵ giây**, nên **1 triệu request/ngày ≈ 12 QPS** trung bình; đỉnh thường gấp 2–10 lần, lấy ~50 QPS để thiết kế. **99,99%** ("bốn số 9") cho phép khoảng **52 phút downtime mỗi năm**, tức ~4,3 phút mỗi tháng.
 
-## Giải thích sâu
+## 1. Đổi request/ngày ra QPS thế nào?
 
-Những con số nên thuộc:
+```text
+X triệu/ngày ≈ 12·X QPS
+100 triệu DAU × 10 request = 10⁹/ngày ≈ 12K QPS, đỉnh ~25–50K
+dung lượng = số bản ghi × kích thước × thời gian lưu × replication (thường 3)
+```
+
+Luôn tách **trung bình** và **đỉnh**; thiết kế cho đỉnh.
+
+## 2. Số 9 đổi ra bao nhiêu downtime?
 
 | Availability | Downtime/năm | Downtime/tháng |
 |---|---|---|
@@ -24,15 +32,36 @@ Những con số nên thuộc:
 | 99,99% | 52,6 phút | ~4,3 phút |
 | 99,999% | 5,3 phút | ~26 giây |
 
-Quy đổi nhanh: X triệu/ngày ≈ 12·X QPS. 100 triệu DAU × 10 request = 10⁹/ngày ≈ 12K QPS, đỉnh ~25–50K. Dung lượng: số bản ghi × kích thước × thời gian lưu × hệ số replication (thường 3).
+## 3. Độ trễ và sức chịu nên thuộc
 
-Độ trễ cần thuộc theo bậc: đọc RAM ~100 ns, SSD random ~100 µs, round-trip trong cùng datacenter ~0,5 ms, liên lục địa ~150 ms. Một server ứng dụng thường chịu vài nghìn QPS đơn giản; một Postgres vài nghìn đến chục nghìn query/s tuỳ query; Redis ~100K ops/s mỗi node.
+| Thứ | Bậc độ lớn |
+|---|---|
+| Đọc RAM | ~100 ns |
+| SSD random | ~100 µs |
+| Round-trip cùng datacenter | ~0,5 ms |
+| Liên lục địa | ~150 ms |
+| App server, request đơn giản | vài nghìn QPS |
+| PostgreSQL | vài nghìn tới chục nghìn query/s |
+| Redis | ~100K ops/s mỗi node |
 
-Availability nối tiếp nhân với nhau: ba thành phần 99,9% gọi tuần tự cho ~99,7%. Chạy song song dự phòng thì 1 − (1 − 0,999)² = 99,9999% về lý thuyết, nếu lỗi độc lập.
+## 4. Availability nhiều thành phần cộng lại thế nào?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Nối tiếp nhân với nhau**: ba thành phần 99,9% ≈ 99,7%.
+- **Song song dự phòng**: 1 − (1 − 0,999)² = 99,9999% về lý thuyết, nếu lỗi độc lập.
 
-- Làm tròn mạnh tay (10⁵ giây/ngày) và nói rõ là ước lượng bậc độ lớn.
-- Luôn tách trung bình và đỉnh; thiết kế cho đỉnh.
-- Nối tiếp: "Hệ thống phụ thuộc 5 service 99,9% thì availability tổng bao nhiêu?" — ~99,5%.
-- **Hiểu lầm thường gặp:** ước lượng phải chính xác. Mục tiêu là biết cần 1 server hay 100, cần cache hay không, chứ không phải con số đến hàng đơn vị.
+## Tóm tắt
+
+- 1 ngày ≈ 10⁵ giây; X triệu/ngày ≈ 12·X QPS.
+- Thiết kế cho đỉnh, gấp 2–10 lần trung bình.
+- 99,9% ≈ 43 phút/tháng; 99,99% ≈ 4,3 phút/tháng.
+- Nối tiếp nhân, song song thì trừ xác suất cùng hỏng.
+
+## Câu hỏi nối tiếp
+
+- **Phụ thuộc 5 service 99,9% thì tổng bao nhiêu?** ~99,5%.
+- **Làm tròn mạnh tay có sao không?** Không, miễn nói rõ là ước lượng **bậc độ lớn**.
+- **Bẫy:** "Ước lượng phải chính xác." Mục tiêu là biết cần 1 hay 100 server, có cần cache không, không phải con số tới hàng đơn vị.
+
+::::deep[Vì sao "nếu lỗi độc lập" quan trọng]
+Công thức song song chỉ đúng khi hai bản sao hỏng độc lập. Thực tế chúng hay hỏng cùng lúc: cùng AZ, cùng bản deploy lỗi, cùng config, cùng dependency. Vì thế dự phòng thật cần khác AZ, deploy lệch giờ (canary), và tránh chung một điểm phụ thuộc; nếu không, hai bản 99,9% có thể chỉ cho ~99,9%.
+::::

@@ -10,33 +10,47 @@ related: [api-gateway-spring-cloud-gateway, spring-cloud-config-runtime-refresh,
 
 ## Short answer
 
-Service discovery lets a service find the live instances of another service, because IPs change constantly as things scale and restart. Client-side (Eureka, Consul): the caller downloads the registry and picks an instance itself. Server-side (Kubernetes Service, a load balancer): you call a stable name and the infrastructure picks the instance. On Kubernetes you usually don't need Eureka.
+**Service discovery** lets a service find the addresses of another service's **live** instances, since IPs change constantly with scaling and restarts. **Client-side** (Eureka, Consul): the caller downloads the registry and **picks an instance itself**. **Server-side** (Kubernetes Service, a load balancer): call a **fixed name** and the infrastructure picks. On Kubernetes you usually **don't need Eureka** anymore.
 
-## Deep dive
+## 1. How does Eureka work?
 
-### Eureka
-
-Eureka is only a directory; it never forwards requests. Services register themselves and heartbeat every 30 seconds; after 90 seconds without a heartbeat the lease expires. Callers cache the registry (refresh ~30 seconds) and pick an instance through Spring Cloud LoadBalancer. Eureka favours availability (AP): servers replicate asynchronously, so data can be stale; if heartbeats drop below 85% of the expected rate it enters **self-preservation** and evicts nobody.
+- It's just a **registry**; it doesn't forward requests.
+- Services register themselves and **heartbeat every 30 seconds**; no heartbeat for **90 seconds** and the lease expires.
+- Callers **cache the registry** (refreshed ~every 30 seconds) and pick instances via **Spring Cloud LoadBalancer**.
+- It favours **availability (AP)**: servers replicate asynchronously; if heartbeats drop below **85%** of expected, it enters **self-preservation** and evicts nobody.
 
 ```java
 @Bean @LoadBalanced
 RestClient.Builder restClientBuilder() { return RestClient.builder(); }
-// http://order-service/orders -> interceptor swaps in an instance's IP:port
+// http://order-service/orders → the interceptor swaps in one instance's IP:port
 ```
 
-Without `@LoadBalanced`, `order-service` is resolved through DNS like any hostname → `UnknownHostException`.
+Without `@LoadBalanced`, `order-service` is resolved by DNS like a normal hostname → **`UnknownHostException`**.
 
-### Why do requests still fail minutes after an instance crashed?
+## 2. Why do errors continue minutes after an instance crashes?
 
-A crash doesn't deregister: 90 seconds of lease + server cache + ~30 seconds of client/LoadBalancer cache, plus self-preservation, so traffic keeps hitting the dead instance. Fix it on the caller side: short connect timeouts and retry on another instance (idempotent requests only), Actuator health checks, graceful shutdown so instances deregister when stopping.
+- A crash **doesn't deregister**: 90-second lease + server cache + client/LoadBalancer cache ~30 seconds, plus self-preservation.
+- Fix it **on the caller**: short connect timeouts, **retry on another instance** (idempotent requests only), Actuator health checks, **graceful shutdown** to deregister on stop.
 
-### On Kubernetes
+## 3. And on Kubernetes?
 
-Service + DNS already provide discovery and load balancing; readiness probes pull failing pods from endpoints almost immediately. Running two discovery systems side by side just adds ways to disagree. Eureka/Consul still help when a system mixes VMs and clusters during a migration.
+- **Service + DNS** already do discovery and load balancing.
+- **Readiness probes** remove failing pods from endpoints almost instantly.
+- Running two discovery systems side by side only adds room for drift; Eureka/Consul still help when **mixing VMs and clusters** during a migration.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "What does client-side load balancing buy you?" → one fewer hop, zone-aware picks, retry on another instance.
-- Senior angle: discovery is always somewhat stale; resilience belongs in the caller (timeouts, retries, circuit breakers), not in a perfectly accurate registry.
-- Know what was retired: Ribbon was replaced by Spring Cloud LoadBalancer.
-- **Common misconception:** Eureka is a load balancer or proxy. It only returns a list; requests go straight from client to instance.
+- Discovery: finding live instances when IPs keep changing.
+- Eureka: an AP registry, 30s heartbeats, 90s leases, client-side choice.
+- Registries always lag: resilience belongs in the caller.
+- On Kubernetes, use Services + readiness and drop Eureka.
+
+## Follow-up questions
+
+- **What does client-side load balancing buy you?** One fewer hop, zone-aware choice, retries on another instance.
+- **Is Ribbon still used?** No, it's retired; Spring Cloud LoadBalancer replaced it.
+- **Trap:** "Eureka is a load balancer or proxy." It only returns a list; requests go straight from client to instance.
+
+::::deep[Self-preservation and why Eureka chooses AP]
+When the network between the Eureka server and many instances gets flaky, heartbeats drop sharply even though the instances are alive. Evicting them all would leave clients with nobody to call. Self-preservation chooses **a possibly stale registry** over an empty one: better to call a dead instance occasionally (callers can retry) than to have no instances at all. That's why caller-side resilience is mandatory.
+::::

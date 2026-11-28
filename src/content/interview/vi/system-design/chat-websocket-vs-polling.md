@@ -10,26 +10,51 @@ related: [design-chat-system-discord]
 
 ## Trả lời ngắn
 
-Polling bắt client hỏi liên tục: phần lớn request trả rỗng, độ trễ bằng chu kỳ hỏi, tốn kết nối và pin. WebSocket giữ một kết nối hai chiều lâu dài nên server đẩy tin ngay khi có (vài chục ms), overhead mỗi tin chỉ vài byte. Để tin gửi lại không bị nhân đôi, client sinh `client_message_id` (nonce) cho mỗi tin và server dedup theo nó; client cũng dùng id đó để thay tin "đang gửi" bằng tin đã xác nhận.
+**Polling** bắt client hỏi liên tục: phần lớn request rỗng, độ trễ bằng chu kỳ hỏi. **WebSocket** giữ một kết nối hai chiều lâu dài nên server **đẩy tin ngay** (vài chục ms), overhead mỗi tin vài byte. Chống tin trùng khi gửi lại: client sinh **`client_message_id`** (nonce) cho mỗi tin, server **dedup** theo nó.
 
-## Giải thích sâu
+## 1. Các cách nhận tin so với nhau thế nào?
 
 | | Short polling | Long polling | SSE | WebSocket |
 |---|---|---|---|---|
 | Hướng | Client hỏi | Client hỏi, server giữ | Server → client | Hai chiều |
 | Độ trễ | Bằng chu kỳ | Thấp | Thấp | Thấp |
-| Chi phí | Rất nhiều request rỗng | Một request mỗi tin | Một kết nối | Một kết nối |
+| Chi phí | Nhiều request rỗng | Một request mỗi tin | Một kết nối | Một kết nối |
 | Hợp với | Dashboard ít đổi | Fallback | Thông báo, feed live | Chat, game, presence |
 
-Ví dụ: 10 triệu client polling mỗi 2 giây là 5 triệu request/s chủ yếu rỗng; với WebSocket chỉ cần giữ kết nối (một gateway node giữ được ~50–100K kết nối) và gửi khi có tin. Đổi lại WebSocket là stateful: cần gateway riêng, load balancer hỗ trợ kết nối dài, heartbeat để phát hiện kết nối chết, và cơ chế reconnect/resume.
+## 2. Chênh lệch ở quy mô lớn ra sao?
 
-Chống trùng khi mạng chập chờn: client gửi tin, không nhận ack, gửi lại. Server lưu `(channel_id, client_message_id)` với unique constraint hoặc cache dedup vài phút; lần thứ hai trả lại tin đã tạo thay vì tạo mới. Thứ tự và id chính thức (Snowflake) do server cấp.
+- 10 triệu client polling mỗi 2 giây = **5 triệu request/s**, chủ yếu rỗng.
+- WebSocket: chỉ giữ kết nối (một gateway node giữ ~**50–100K** kết nối) và gửi khi có tin.
+- Đổi lại WebSocket là **stateful**: gateway riêng, load balancer hỗ trợ kết nối dài, heartbeat, reconnect/resume.
 
-Sau khi reconnect, client tải bù tin bị lỡ bằng `GET /channels/{id}/messages?after={last_id}`.
+## 3. Chống tin trùng khi mạng chập chờn?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+```text
+client gửi tin (client_message_id = "c-81f…") → mất ack → gửi lại
+server: UNIQUE (channel_id, client_message_id)
+lần 2 → trả lại tin đã tạo, không tạo mới
+```
 
-- Nối tiếp: "Gửi tin đi qua WebSocket hay REST?" — nhiều hệ thống gửi qua REST (dễ retry, rate limit, auth) và chỉ nhận qua WebSocket.
-- Ý ghi điểm: nêu cả SSE như phương án nhẹ hơn khi chỉ cần một chiều.
-- Nhắc heartbeat và timeout để dọn kết nối "ma" sau NAT/proxy.
-- **Hiểu lầm thường gặp:** TCP đảm bảo tin không trùng. TCP chỉ đảm bảo trong một kết nối; retry ở tầng ứng dụng qua kết nối mới vẫn có thể gửi hai lần.
+- Client dùng id đó để **thay tin "đang gửi"** bằng tin đã xác nhận.
+- Thứ tự và id chính thức (Snowflake) do **server cấp**.
+
+## 4. Reconnect rồi lấy tin bị lỡ thế nào?
+
+`GET /channels/{id}/messages?after={last_id}` để tải bù.
+
+## Tóm tắt
+
+- Polling tốn request rỗng, trễ bằng chu kỳ; WebSocket đẩy ngay.
+- SSE là lựa chọn nhẹ hơn khi chỉ cần server → client.
+- WebSocket stateful: cần gateway, heartbeat, reconnect.
+- Dedup bằng `client_message_id`; id và thứ tự do server cấp.
+
+## Câu hỏi nối tiếp
+
+- **Gửi tin qua WebSocket hay REST?** Nhiều hệ thống gửi qua REST (dễ retry, rate limit, auth) và chỉ nhận qua WebSocket.
+- **Kết nối "ma" sau NAT/proxy?** Heartbeat và timeout để phát hiện, dọn.
+- **Bẫy:** "TCP đảm bảo tin không trùng." TCP chỉ đảm bảo trong một kết nối; retry ở tầng ứng dụng qua kết nối mới vẫn gửi hai lần.
+
+::::deep[Cách lưu dedup và khi nào hết hạn]
+Hai cách: **unique constraint** `(channel_id, client_message_id)` trong bảng tin nhắn (bền, nhưng tốn index vĩnh viễn), hoặc **cache dedup** vài phút trong Redis (`SET key NX EX 300`), vì retry chỉ xảy ra trong cửa sổ ngắn sau khi gửi. Khi trùng, trả về đúng tin đã tạo (cùng server id) để client gộp hai bản thành một.
+::::

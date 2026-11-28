@@ -10,24 +10,27 @@ related: [kubernetes-readiness-liveness-probes, kubernetes-requests-limits-jvm-h
 
 ## Short answer
 
-A Pod is the smallest unit Kubernetes schedules: one or a few containers sharing a network namespace (same IP, `localhost`) and volumes. A Deployment manages ReplicaSets to keep N pods of the right version running and drives rolling updates. A Service is a stable address (ClusterIP + DNS) that load-balances across pods matching a label selector, because pod IPs change every time a pod is recreated.
+A **Pod** is the smallest unit Kubernetes schedules: one or a few containers **sharing a network namespace** (same IP, `localhost`) and volumes. A **Deployment** manages ReplicaSets so there are **always N pods of the right version** and handles rolling updates. A **Service** is **a stable address** (ClusterIP + DNS) that load-balances to pods matching a label selector, because pod IPs change every time a pod is recreated.
 
-## Deep dive
+## 1. Why not run containers directly?
 
-### Why not run containers directly
+- A pod groups containers that **must live together** (app + sidecar proxy/log agent), sharing IP and lifecycle.
+- Pods are "cattle": when one dies it's replaced by a new pod with **a new IP**.
+- Never create bare pods in production; always go through a controller:
+  - **Deployment**: stateless apps.
+  - **StatefulSet**: when stable identity is needed.
+  - **Job/CronJob**: tasks that run to completion.
 
-A Pod groups containers that must live together (app + sidecar proxy/log agent), sharing an IP and lifecycle. Pods are cattle: when one dies it is replaced by a new pod with a new IP, so in production you never create bare pods but always go through a controller (Deployment for stateless apps, StatefulSet for things needing stable identity, Job/CronJob for run-to-completion tasks).
-
-### Services and exposure
+## 2. How do you expose a service?
 
 | Option | Use when |
 |---|---|
 | `ClusterIP` (default) | Internal calls: `http://order-service.shop.svc.cluster.local` |
-| `NodePort` | Opens a 30000–32767 port on every node, mostly for testing |
-| `LoadBalancer` | The cloud provisions a dedicated L4 load balancer per service, costly with many services |
-| Ingress / Gateway API | One shared L7 entry point, host/path routing, TLS termination |
+| `NodePort` | Opens a port 30000–32767 on every node, mostly for experiments |
+| `LoadBalancer` | The cloud provisions an L4 LB per service, costly with many services |
+| Ingress / Gateway API | One shared L7 entry, routing by host/path, TLS termination |
 
-A Service only sends traffic to **ready** pods: a pod's endpoint is removed when its readiness probe fails.
+## 3. How does a Service pick pods?
 
 ```yaml
 kind: Service
@@ -36,9 +39,22 @@ spec:
   ports: [{ port: 80, targetPort: 8080 }]
 ```
 
-## Tips & follow-ups
+- It sends traffic only to **ready** pods: a failing readiness probe removes the endpoint.
+- Can't reach it: `kubectl get endpoints` shows whether any pod **matches the selector and is ready**.
 
-- Follow-up: "Deployment vs StatefulSet?" — a StatefulSet gives stable pod names (`db-0`), a volume per pod and ordered startup.
-- Strong signal: Gateway API is the successor to Ingress and separates infrastructure and application team roles.
-- Service unreachable? `kubectl get endpoints` shows whether any ready pod matches the selector.
-- **Common misconception:** a Service is a proxy process; in reality kube-proxy (iptables/IPVS) or eBPF programs rules on every node, with no extra hop.
+## Summary
+
+- Pod: one or a few containers sharing IP and volumes.
+- Deployment keeps N pods and handles rolling updates.
+- Service: a stable name and IP in front of ready pods.
+- Outside the cluster: Ingress or Gateway API.
+
+## Follow-up questions
+
+- **Deployment vs StatefulSet?** StatefulSet has fixed pod names (`db-0`), a volume per pod, ordered startup.
+- **What's the Gateway API?** The successor to Ingress, separating the infrastructure team's role from the app team's.
+- **Trap:** "A Service is a proxy process." kube-proxy (iptables/IPVS) or eBPF programs rules on each node; there's no intermediate hop.
+
+::::deep[Service DNS, and why pods call each other by short names]
+Each Service gets a DNS record `<service>.<namespace>.svc.cluster.local`. Within a namespace, calling `order-service` works thanks to the `search` list in the pod's `/etc/resolv.conf`; across namespaces use `order-service.shop`. A "headless" Service (`clusterIP: None`) returns each pod's IP directly, used with StatefulSets when clients must pick a specific pod (e.g. `db-0`).
+::::

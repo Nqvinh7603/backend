@@ -10,31 +10,51 @@ related: [build-once-promote-artifact, secrets-management-ci-kubernetes, git-bra
 
 ## Short answer
 
-CI automatically builds and tests every commit to catch integration problems early. Continuous delivery keeps every build on `main` deployable, with production one approved click away; continuous deployment drops the approval and ships whatever passes all checks. A typical pipeline: compile → unit tests → integration tests → static analysis → build image → vulnerability scan → push → deploy to staging → smoke tests → production.
+**CI** builds and tests every commit automatically to catch integration errors early. **Continuous delivery** keeps every build on `main` deployable, reaching production with **one approved action**; **continuous deployment** drops the approval too. A typical pipeline: compile → unit tests → integration tests → static analysis → build image → vulnerability scan → push → staging → smoke tests → production.
 
-## Deep dive
-
-### Stages and why
+## 1. The stages and why
 
 1. **Build + unit tests** (`./mvnw verify`): fast, on every push, fail early.
-2. **Integration tests** with Testcontainers (real PostgreSQL, Kafka in containers) instead of H2, to catch SQL and configuration bugs.
-3. **Static analysis**: SpotBugs/Sonar, formatting checks, dependency scanning (OWASP Dependency-Check). Dependabot or Renovate open version-bump PRs (with a cooldown of a few days), and those PRs pass the same checks as a human's.
-4. **AI review** (for example Copilot code review turned on by a ruleset): a first-pass comment. By default it doesn't count toward required approvals; a human still approves.
-5. **Build the image** once, tagged with the commit SHA; scan it (Trivy, Grype).
-6. **Deploy to staging** and smoke test; **production** via rolling/canary with automatic rollback.
+2. **Integration tests** with **Testcontainers** (real PostgreSQL, Kafka) instead of H2, to catch SQL and config errors.
+3. **Static analysis**: SpotBugs/Sonar, formatting, dependency scanning (OWASP Dependency-Check). Dependabot/Renovate open version-bump PRs (with a few days of **cooldown**), and those PRs pass the same checks as human ones.
+4. **AI review** (e.g. Copilot code review enabled via a ruleset): a first round of comments; by default it **doesn't count toward required approvals**.
+5. **Build the image once**, tagged with the commit SHA; scan it (Trivy, Grype).
+6. **Staging** + smoke tests; **production** via rolling/canary with auto-rollback.
 
-### Keeping it fast
+## 2. How do you keep the pipeline fast?
 
-Aim for PR feedback under 10 minutes. Techniques: cache `~/.m2` and Docker layers, run independent jobs in parallel, shard tests, build only affected modules in a monorepo, use beefy runners, and move slow suites (E2E, performance) to nightly or post-merge.
+Target PR feedback **under 10 minutes**:
 
-### "Works on my machine"
+- **Cache** `~/.m2` and Docker layers.
+- Run independent jobs **in parallel**, **shard tests**.
+- Monorepo: build only **affected modules**.
+- Move slow tests (E2E, performance) to **nightly** or post-merge.
 
-A build that passes locally but fails on CI usually comes down to: different JDK/Maven versions (use the Maven Wrapper, toolchains), uncommitted or `.gitignore`d files, tests depending on order/timezone/locale, stale caches, or a missing external service. Reproduce by running the runner's exact image locally.
+## 3. "Works on my machine" but CI fails?
 
-## Tips & follow-ups
+| Cause | Fix |
+|---|---|
+| Different JDK/Maven versions | Maven Wrapper, toolchains |
+| Uncommitted or `.gitignore`d files | Check `git status` |
+| Tests depending on order, time zone, locale | Pin `Clock` and locale; independent tests |
+| Stale cache, missing external service | Clear caches, use Testcontainers |
 
-- Follow-up: "We have pre-commit hooks, can we skip the checks on CI?" — no; hooks run on developer machines and can be bypassed with `--no-verify`. Hooks give fast feedback, CI is the mandatory gate (together with branch protection).
-- Jenkins: a declarative pipeline has a fixed structure validated before it runs; scripted is free-form Groovy. Prefer declarative and push complex logic into a shared library.
-- Strong signal: measure the DORA metrics (deployment frequency, lead time, change failure rate, MTTR) to judge the pipeline.
-- Follow-up: "We have AI review, can we drop human review?" — no; AI review is an extra gate, isn't guaranteed to catch every bug and skips some files (such as dependency manifests). Bots should auto-merge only patch releases that passed every check.
-- **Common misconception:** CI means "we have Jenkins"; CI is the practice of merging to the main branch frequently with an automated build that stays green.
+Reproduce by running **the runner's exact image** locally.
+
+## Summary
+
+- CI: build and test every commit; CD: always deployable.
+- Testcontainers instead of H2; build the image once and scan it.
+- Feedback under 10 minutes: caching, parallelism, slow tests later.
+- CI is the mandatory gate; hooks and AI review only assist.
+
+## Follow-up questions
+
+- **With pre-commit hooks, can CI skip checks?** No: hooks can be bypassed with `--no-verify`; CI is the gate (with branch protection).
+- **With AI review, can you drop human review?** No: AI is a secondary gate, misses bugs and skips some files (like dependency manifests); bots should auto-merge only patches that passed every check.
+- **Trap:** "CI means having Jenkins." CI is the habit of merging to the main branch often with an automated build that stays green.
+
+::::deep[Jenkins declarative vs scripted, and DORA metrics]
+- A **declarative pipeline** has a fixed structure (`pipeline { stages { … } }`) and is validated before running; **scripted** is free-form Groovy. Prefer declarative and move complex logic into a shared library.
+- Judge the pipeline with **DORA metrics**: deployment frequency, lead time for changes, change failure rate, MTTR (time to restore).
+::::

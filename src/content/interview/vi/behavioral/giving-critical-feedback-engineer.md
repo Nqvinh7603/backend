@@ -10,28 +10,47 @@ related: [handling-technical-disagreement, mentoring-story-star, code-review-wha
 
 ## Trả lời ngắn
 
-Góp ý riêng tư, sớm và cụ thể theo SBI: tình huống, hành vi quan sát được, ảnh hưởng; rồi hỏi góc nhìn của họ và thống nhất bước tiếp theo. Mình nói về hành vi và hệ quả, không nói về con người. Với lỗi nghiêm trọng trong review, comment nêu rõ vấn đề, vì sao nghiêm trọng và một hướng sửa, và với người mới thì nói chuyện trực tiếp thay vì để một chuỗi comment dài.
+Góp ý **riêng tư, sớm, cụ thể** theo **SBI**: tình huống, hành vi quan sát được, ảnh hưởng; rồi hỏi góc nhìn của họ và thống nhất bước tiếp theo. Nói về **hành vi và hệ quả**, không nói về con người. Lỗi nghiêm trọng trong review thì comment nêu vấn đề, vì sao nghiêm trọng, hướng sửa, và nói trực tiếp với người mới.
 
-## Giải thích sâu
+## 1. SBI là gì?
 
-### SBI
 - **Situation**: "Trong buổi demo thứ Ba…"
 - **Behavior**: "…bạn đã merge PR khi CI còn đỏ…"
-- **Impact**: "…staging hỏng hai giờ, team QA không test được."
-- Sau đó: "Bạn thấy chuyện gì đã xảy ra?" và cùng thống nhất cách tránh lần sau.
+- **Impact**: "…staging hỏng hai giờ, QA không test được."
 
-### Comment cho lỗi nghiêm trọng của người mới
-Kém: "Sai rồi, SQL injection."
-Tốt: "Chỗ này nối chuỗi trực tiếp từ request vào câu SQL, nên người dùng có thể chèn `' OR 1=1 --` và đọc dữ liệu của người khác. Dùng `PreparedStatement` hoặc tham số của JPA là hết. Nếu cần, mình pair 15 phút với bạn." Gắn nhãn chặn merge, và nhắn riêng để họ không bị bất ngờ.
+Sau đó hỏi: "Bạn thấy chuyện gì đã xảy ra?" và cùng thống nhất cách tránh lần sau.
 
-### PR do AI viết mà tác giả không giải thích được
-Mình không merge, và biến nó thành buổi học: nhờ họ giải thích từng phần, cùng chạy test và thử edge case. Thống nhất quy tắc của team: dùng AI thoải mái, nhưng tác giả phải giải thích được từng dòng mình gửi lên, vì người chịu trách nhiệm là tác giả.
+## 2. Comment cho lỗi nghiêm trọng của người mới?
 
-### Câu mẫu (STAR rút gọn)
-"Một bạn mid thường xuyên gửi PR thiếu test. Mình hẹn 1:1, đưa ba ví dụ cụ thể và hai sự cố liên quan. Bạn ấy nói không biết cách test phần gọi Kafka. Mình pair một buổi về Testcontainers; hai sprint sau các PR của bạn ấy đều có integration test."
+| Kém | Tốt |
+|---|---|
+| "Sai rồi, SQL injection." | "Chỗ này nối chuỗi từ request vào SQL, người dùng chèn `' OR 1=1 --` là đọc được dữ liệu người khác. Dùng `PreparedStatement` hoặc tham số JPA là hết. Cần thì mình pair 15 phút." |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Gắn nhãn **chặn merge**.
+- **Nhắn riêng** trước để họ không bị bất ngờ.
 
-- Hỏi tiếp: "Nếu họ phản ứng tiêu cực?" → lắng nghe, xác nhận cảm xúc, quay lại dữ kiện; không cần chốt ngay trong buổi đó.
-- Khen công khai, góp ý riêng tư.
-- **Hiểu lầm thường gặp:** "kẹp" góp ý giữa hai lời khen. Người nghe dễ bỏ lỡ thông điệp chính; nói thẳng và tử tế hiệu quả hơn.
+## 3. PR do AI viết mà tác giả không giải thích được?
+
+- **Không merge**, biến thành buổi học: nhờ họ giải thích từng phần, cùng chạy test, thử edge case.
+- Quy tắc team: dùng AI thoải mái, nhưng **tác giả phải giải thích được từng dòng**, vì người chịu trách nhiệm là tác giả.
+
+## 4. Câu chuyện mẫu (STAR rút gọn)
+
+> "Một bạn mid thường gửi PR thiếu test. Mình hẹn 1:1, đưa ba ví dụ cụ thể và hai sự cố liên quan. Bạn ấy nói không biết test phần gọi Kafka. Mình pair một buổi về Testcontainers; hai sprint sau các PR của bạn ấy đều có integration test."
+
+## Tóm tắt
+
+- Riêng tư, sớm, cụ thể; khen công khai, góp ý riêng tư.
+- SBI: tình huống, hành vi, ảnh hưởng, rồi hỏi góc nhìn của họ.
+- Comment lỗi nghiêm trọng: vấn đề, vì sao, hướng sửa, đề nghị giúp.
+- Code do AI viết: tác giả vẫn phải giải thích được.
+
+## Câu hỏi nối tiếp
+
+- **Họ phản ứng tiêu cực thì sao?** Lắng nghe, ghi nhận cảm xúc, quay lại dữ kiện; không cần chốt ngay trong buổi đó.
+- **Góp ý cho người cấp cao hơn?** Vẫn SBI, nhưng hỏi nhiều hơn khẳng định và chọn lúc riêng tư.
+- **Bẫy:** "Kẹp góp ý giữa hai lời khen." Người nghe dễ bỏ lỡ thông điệp chính; nói thẳng và tử tế hiệu quả hơn.
+
+::::deep[Vì sao nói về hành vi chứ không về tính cách]
+"Bạn cẩu thả" là phán xét con người: người nghe chỉ có thể phòng thủ. "Bạn merge khi CI đỏ, staging hỏng hai giờ" là dữ kiện: người nghe có thể đồng ý, giải thích bối cảnh, và cùng sửa. Hành vi thay đổi được; tính cách thì không, nên góp ý gắn với hành vi mới dẫn tới bước tiếp theo cụ thể.
+::::

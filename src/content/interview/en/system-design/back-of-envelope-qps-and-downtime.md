@@ -10,11 +10,19 @@ related: [littles-law-capacity-estimation, estimation-to-design-decisions, desig
 
 ## Short answer
 
-A day has 86,400 ≈ 10⁵ seconds, so 1 million requests/day ≈ 12 QPS on average; peaks are usually 2–10× higher, so design for ~50 QPS. 99.99% ("four nines") allows about 52 minutes of downtime per year, roughly 4.3 minutes per month.
+A day has **86,400 ≈ 10⁵ seconds**, so **1 million requests/day ≈ 12 QPS** on average; peaks are usually 2–10 times that, so design for ~50 QPS. **99.99%** ("four nines") allows about **52 minutes of downtime per year**, or ~4.3 minutes per month.
 
-## Deep dive
+## 1. How do you convert requests/day to QPS?
 
-Numbers worth memorising:
+```text
+X million/day ≈ 12·X QPS
+100 million DAU × 10 requests = 10⁹/day ≈ 12K QPS, peak ~25–50K
+storage = records × size × retention × replication (usually 3)
+```
+
+Always separate **average** from **peak**; design for the peak.
+
+## 2. How much downtime does each nine allow?
 
 | Availability | Downtime/year | Downtime/month |
 |---|---|---|
@@ -24,15 +32,36 @@ Numbers worth memorising:
 | 99.99% | 52.6 minutes | ~4.3 minutes |
 | 99.999% | 5.3 minutes | ~26 seconds |
 
-Quick conversion: X million/day ≈ 12·X QPS. 100 million DAU × 10 requests = 10⁹/day ≈ 12K QPS, peak ~25–50K. Storage: records × size × retention × replication factor (usually 3).
+## 3. Latency and capacity worth memorising
 
-Latency orders of magnitude: RAM read ~100 ns, SSD random read ~100 µs, round trip within a datacenter ~0.5 ms, intercontinental ~150 ms. One application server typically handles a few thousand simple QPS; one Postgres a few thousand to tens of thousands of queries/s depending on the query; Redis ~100K ops/s per node.
+| Thing | Order of magnitude |
+|---|---|
+| RAM read | ~100 ns |
+| SSD random read | ~100 µs |
+| Round trip within a datacenter | ~0.5 ms |
+| Intercontinental | ~150 ms |
+| App server, simple requests | a few thousand QPS |
+| PostgreSQL | a few thousand to tens of thousands of queries/s |
+| Redis | ~100K ops/s per node |
 
-Availability of components in series multiplies: three 99.9% components called sequentially give ~99.7%. Redundant components in parallel give 1 − (1 − 0.999)² = 99.9999% in theory, if failures are independent.
+## 4. How does availability combine across components?
 
-## Tips & follow-ups
+- **In series, multiply**: three 99.9% components ≈ 99.7%.
+- **Redundant in parallel**: 1 − (1 − 0.999)² = 99.9999% in theory, if failures are independent.
 
-- Round aggressively (10⁵ seconds/day) and say it's an order-of-magnitude estimate.
-- Always separate average and peak; design for the peak.
-- Follow-up: "A system depends on five 99.9% services; what is its availability?" About 99.5%.
-- **Common misconception:** estimates must be precise. The goal is to know whether you need 1 server or 100, a cache or not, not a number accurate to the unit.
+## Summary
+
+- 1 day ≈ 10⁵ seconds; X million/day ≈ 12·X QPS.
+- Design for the peak, 2–10 times the average.
+- 99.9% ≈ 43 min/month; 99.99% ≈ 4.3 min/month.
+- Series multiplies; parallel subtracts the chance both fail.
+
+## Follow-up questions
+
+- **Depending on five 99.9% services, what's the total?** ~99.5%.
+- **Is aggressive rounding okay?** Yes, as long as you say it's an **order-of-magnitude** estimate.
+- **Trap:** "Estimates must be precise." The goal is knowing whether you need 1 server or 100, whether you need a cache, not a number to the last digit.
+
+::::deep[Why "if failures are independent" matters]
+The parallel formula holds only if the two copies fail independently. In practice they often fail together: same AZ, same bad deploy, same config, same dependency. Real redundancy needs different AZs, staggered deploys (canary), and no shared dependency; otherwise two 99.9% copies may give you only ~99.9%.
+::::

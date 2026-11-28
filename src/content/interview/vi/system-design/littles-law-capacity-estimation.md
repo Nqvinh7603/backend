@@ -10,27 +10,47 @@ related: [back-of-envelope-qps-and-downtime, slow-service-optimization-order]
 
 ## Trả lời ngắn
 
-Little's Law: L = λ × W, số request đang xử lý đồng thời bằng throughput nhân thời gian xử lý trung bình. Nó cho biết cần bao nhiêu thread, connection hay instance: 1.000 QPS với latency 200 ms nghĩa là ~200 request đang chạy cùng lúc. Định luật đúng cho mọi hệ thống ổn định, không cần giả định phân phối.
+**Little's Law: L = λ × W**: số request đang xử lý đồng thời bằng **throughput** nhân **thời gian xử lý trung bình**. Nó cho biết cần bao nhiêu thread, connection hay instance: **1.000 QPS × 200 ms ≈ 200 request** chạy cùng lúc. Đúng cho mọi hệ thống ổn định, không cần giả định phân phối.
 
-## Giải thích sâu
-
-Ứng dụng thực tế:
-
-- **Thread pool / connection pool:** 2.000 QPS, mỗi request giữ connection DB 15 ms → cần ~30 connection đồng thời. Nếu pool chỉ có 10, request sẽ xếp hàng và latency tăng vọt.
-- **Số instance:** 5.000 QPS × 100 ms = 500 request đồng thời; mỗi instance chạy ổn 100 request đồng thời → 5 instance, thêm dư 30–50% cho đỉnh và khi mất một node.
-- **Kafka consumer:** 10K message/s, mỗi message xử lý 20 ms → cần 200 luồng xử lý song song; nếu xử lý tuần tự trong partition thì cần ≥ 200 partition hoặc xử lý song song trong consumer.
-- **Hàng đợi:** đổi chiều, W = L / λ. 50.000 message tồn đọng, consumer xử lý 500/s → 100 giây để tiêu hết.
+## 1. Công thức dùng thế nào?
 
 ```text
 L = λ × W
-2000 req/s × 0.015 s = 30 connection
+2000 req/s × 0,015 s = 30 connection DB đồng thời
+W = L / λ   → 50.000 message tồn ÷ 500/s = 100 giây để tiêu hết
 ```
 
-Giới hạn: định luật dùng giá trị trung bình trong trạng thái ổn định. Khi utilization tiến gần 100%, thời gian chờ tăng phi tuyến (lý thuyết hàng đợi), nên đừng tính pool chạy 100%; nhắm 60–70%. Với tail latency, nhân thêm theo p99 thay vì trung bình.
+## 2. Áp vào bài toán thực tế ra sao?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Connection pool**: 2.000 QPS, mỗi request giữ connection 15 ms → ~**30** connection. Pool 10 thì request xếp hàng, latency tăng vọt.
+- **Số instance**: 5.000 QPS × 100 ms = 500 đồng thời; mỗi instance ổn ở 100 → **5 instance**, cộng dư 30–50% cho đỉnh và khi mất một node.
+- **Kafka consumer**: 10K message/s × 20 ms → **200 luồng** song song; xử lý tuần tự trong partition thì cần ≥ 200 partition hoặc xử lý song song trong consumer.
 
-- Dùng nó để giải thích vì sao latency của dependency tăng làm cạn thread pool dù QPS không đổi: W tăng thì L tăng.
-- Nối tiếp: "Virtual thread có thay đổi phép tính không?" — thread không còn là nút thắt, nhưng connection DB vẫn giới hạn L.
-- Ý ghi điểm: kết hợp với timeout và bulkhead để giới hạn L khi W tăng bất thường.
-- **Hiểu lầm thường gặp:** tăng pool size luôn giúp. Nếu nút thắt là database, tăng L chỉ làm W tăng theo.
+## 3. Giới hạn của định luật?
+
+- Dùng **giá trị trung bình** ở trạng thái ổn định.
+- Utilization gần 100% thì thời gian chờ **tăng phi tuyến** → nhắm pool chạy **60–70%**.
+- Với tail latency, tính theo **p99** thay vì trung bình.
+
+## 4. Vì sao dependency chậm làm cạn thread pool?
+
+- QPS không đổi, nhưng **W tăng** → **L tăng** theo.
+- Dependency từ 50 ms lên 2 s: số thread bận nhân 40 lần.
+- Chặn bằng **timeout** và **bulkhead** để giới hạn L.
+
+## Tóm tắt
+
+- L = λ × W: đồng thời = throughput × thời gian.
+- Dùng để tính pool, instance, consumer, thời gian tiêu backlog.
+- Nhắm 60–70% utilization, tính theo p99 khi cần.
+- W tăng là L tăng: timeout và bulkhead giữ L trong giới hạn.
+
+## Câu hỏi nối tiếp
+
+- **Virtual thread có đổi phép tính không?** Thread không còn là nút thắt, nhưng **connection DB** vẫn giới hạn L.
+- **Kết hợp với gì để an toàn?** Timeout và bulkhead để giới hạn L khi W tăng bất thường.
+- **Bẫy:** "Tăng pool size luôn giúp." Nếu nút thắt là database, tăng L chỉ làm W tăng theo.
+
+::::deep[Vì sao gần 100% utilization lại tệ]
+Theo lý thuyết hàng đợi (ví dụ mô hình M/M/1), thời gian chờ tỉ lệ với ρ/(1−ρ), với ρ là utilization. Ở 50% chờ bằng 1 lần thời gian xử lý, 80% là 4 lần, 90% là 9 lần, 99% là 99 lần. Vì vậy pool "vừa đủ" theo Little's Law sẽ vỡ ở đỉnh; dư 30–50% là để giữ ρ ở vùng an toàn.
+::::

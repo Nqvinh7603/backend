@@ -10,28 +10,52 @@ related: [back-of-envelope-qps-and-downtime, overload-protection-traffic-spike, 
 
 ## Trả lời ngắn
 
-Từ ~3,6 giờ xuống ~22 phút downtime mỗi tháng nghĩa là không được còn điểm chết đơn lẻ và mỗi sự cố phải được phát hiện, khắc phục trong vài phút. Cần: đo downtime thật hiện nay đến từ đâu, dự phòng mọi tầng (nhiều instance, nhiều AZ, database có failover tự động), deploy an toàn (canary, rollback nhanh), cô lập lỗi dependency (timeout, circuit breaker, degrade) và giám sát theo SLO.
+Từ ~3,6 giờ xuống **~22 phút downtime mỗi tháng** nghĩa là **không còn điểm chết đơn lẻ** và mỗi sự cố phải được phát hiện, khắc phục **trong vài phút**. Làm theo thứ tự: đo downtime đến từ đâu, dự phòng mọi tầng, deploy an toàn, cô lập lỗi dependency, giám sát theo SLO.
 
-## Giải thích sâu
+## 1. Downtime hiện nay đến từ đâu?
 
-Bắt đầu bằng dữ liệu: phân loại downtime 6 tháng qua. Thường > 50% đến từ deploy và thay đổi cấu hình, phần còn lại từ dependency, database, hạ tầng.
+- Phân loại downtime **6 tháng qua** trước khi làm gì.
+- Thường **hơn 50%** đến từ **deploy và thay đổi cấu hình**; phần còn lại từ dependency, database, hạ tầng.
 
-| Nguồn downtime | Biện pháp |
+## 2. Mỗi nguồn downtime xử lý thế nào?
+
+| Nguồn | Biện pháp |
 |---|---|
 | Deploy lỗi | Rolling/canary, health check, feature flag, rollback < 5 phút |
-| Một instance/AZ chết | ≥ 3 instance trải 2–3 AZ, load balancer bỏ node hỏng |
-| Database primary chết | Replica đồng bộ + failover tự động (Patroni, RDS Multi-AZ), RTO < 1 phút |
+| Instance/AZ chết | ≥ 3 instance trải 2–3 AZ, load balancer bỏ node hỏng |
+| DB primary chết | Replica đồng bộ + failover tự động (Patroni, RDS Multi-AZ), RTO < 1 phút |
 | Dependency chậm/chết | Timeout, retry có jitter, circuit breaker, bulkhead, fallback |
 | Quá tải | Autoscaling, rate limit, load shedding |
 | Phát hiện chậm | Alert theo SLO/burn rate, on-call, runbook |
 
-Kiểm tra toán: ba thành phần nối tiếp mỗi cái 99,9% chỉ cho ~99,7%, nên các thành phần trên đường chính phải ≥ 99,99% hoặc được dự phòng. Error budget 0,05% (~22 phút/tháng) dùng để quyết định tốc độ release: hết budget thì dừng tính năng mới, tập trung ổn định.
+## 3. Toán availability nói gì?
 
-Mỗi số 9 thêm vào thường tăng chi phí đáng kể (hạ tầng gấp đôi, multi-AZ, on-call), nên cần xác nhận doanh nghiệp thực sự cần 99,95% cho luồng nào.
+```text
+99,9% × 99,9% × 99,9% ≈ 99,7%   // ba thành phần nối tiếp
+mục tiêu 99,95% → error budget 0,05% ≈ 22 phút/tháng
+```
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Thành phần trên đường chính phải **≥ 99,99%** hoặc được dự phòng.
+- **Error budget** quyết định tốc độ release: hết budget thì dừng tính năng mới, tập trung ổn định.
 
-- Phân biệt MTBF và MTTR: ở mức này, giảm thời gian khôi phục thường rẻ hơn ngăn mọi lỗi.
-- Ý ghi điểm: chaos testing, game day, kiểm tra failover định kỳ chứ không chỉ cấu hình.
-- Nối tiếp: "Đo availability thế nào?" — tỉ lệ request thành công từ phía người dùng, không phải uptime của server.
-- **Hiểu lầm thường gặp:** thêm server là tăng availability. Nếu lỗi chủ yếu do deploy hoặc dependency chung, thêm server không đổi được gì.
+## 4. Có đáng tiền không?
+
+- Mỗi số 9 thêm vào thường **tăng chi phí đáng kể**: hạ tầng gấp đôi, multi-AZ, on-call.
+- Hỏi lại: doanh nghiệp cần 99,95% cho **luồng nào** (thanh toán? hay cả trang admin?).
+
+## Tóm tắt
+
+- Đo trước: downtime đến từ deploy, dependency hay hạ tầng?
+- Bỏ điểm chết đơn lẻ: nhiều instance, nhiều AZ, DB failover tự động.
+- Deploy an toàn và rollback dưới 5 phút.
+- Cô lập dependency, alert theo SLO, dùng error budget để điều tốc độ release.
+
+## Câu hỏi nối tiếp
+
+- **MTBF hay MTTR quan trọng hơn?** Ở mức này, giảm **MTTR** (thời gian khôi phục) thường rẻ hơn ngăn mọi lỗi (tăng MTBF).
+- **Đo availability thế nào?** Tỉ lệ request thành công từ phía người dùng, không phải uptime server.
+- **Bẫy:** "Thêm server là tăng availability." Nếu lỗi chủ yếu do deploy hoặc dependency chung, thêm server không đổi được gì.
+
+::::deep[Kiểm chứng failover thay vì chỉ cấu hình]
+Cấu hình failover chưa từng chạy thì coi như chưa có. Lên lịch **game day** và **chaos testing**: tắt một AZ, kill primary DB, làm chậm một dependency, rồi đo thời gian phát hiện và khôi phục thật. Kết quả thường lộ ra timeout sai, connection pool không tự kết nối lại, hoặc DNS cache giữ địa chỉ cũ.
+::::

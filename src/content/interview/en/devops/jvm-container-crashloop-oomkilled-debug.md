@@ -10,11 +10,9 @@ related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-prob
 
 ## Short answer
 
-CrashLoopBackOff only says the container keeps dying and the kubelet is backing off between restarts; the cause is in the exit code and the previous run's logs. Exit 137 means death by SIGKILL: usually OOMKilled because RSS exceeded the memory limit, or killed after the grace period, or a failing liveness probe. Start with `kubectl describe pod` (Last State, Reason, Events) and `kubectl logs --previous`.
+**CrashLoopBackOff** only says the container keeps dying and the kubelet is **waiting longer and longer** before restarting it; the cause lies in **the exit code and the previous run's logs**. **Exit 137** means death by SIGKILL: usually **OOMKilled** because RSS exceeded the memory limit, or killed after the grace period, or a failing liveness probe. Start with `kubectl describe pod` and `kubectl logs --previous`.
 
-## Deep dive
-
-### Procedure
+## 1. Which commands do you start with?
 
 ```bash
 kubectl describe pod order-7d9f   # Last State: Terminated, Reason: OOMKilled, Exit Code: 137
@@ -22,29 +20,40 @@ kubectl logs order-7d9f --previous
 kubectl get events --sort-by=.lastTimestamp
 ```
 
-| Symptom | Common cause |
+## 2. How do you read the signs?
+
+| Sign | Common cause |
 |---|---|
-| Exit 1, stack trace in logs | Bad config, missing env var/Secret, cannot reach the DB |
+| Exit 1, stack trace in logs | Bad config, missing env var/Secret, can't reach the DB |
 | Exit 137, `OOMKilled` | RSS over the limit (heap + off-heap) |
-| Exit 137, not OOMKilled, `Liveness probe failed` event | Aggressive probe, slow startup, long GC pauses |
-| Exit 143 | Received SIGTERM, normal shutdown |
-| Empty logs | Wrong `ENTRYPOINT`, wrong image architecture (arm64/amd64), permissions |
+| Exit 137, not OOMKilled, `Liveness probe failed` event | Probe too strict, slow startup, long GC pauses |
+| Exit 143 | Got SIGTERM, normal shutdown |
+| Empty logs | Wrong `ENTRYPOINT`, wrong image architecture (arm64/amd64), missing permissions |
 
-### OOMKilled with no error in the logs
+## 3. OOMKilled with nothing in the logs?
 
-The kernel kills the process from outside, so the JVM cannot log anything; this is different from `java.lang.OutOfMemoryError` (heap full, logged). Check:
+- **The kernel kills it from outside**, so the JVM can't log anything; this differs from `java.lang.OutOfMemoryError` (heap full, logged).
+- Compare `MaxRAMPercentage`/`-Xmx` with the limit: max heap at **~75% of the limit** is reasonable.
+- Measure **off-heap** with Native Memory Tracking (`-XX:NativeMemoryTracking=summary`, `jcmd 1 VM.native_memory`): metaspace, thread stacks, direct buffers (Netty), code cache.
+- Memory **growing steadily over time** suggests a leak: heap dumps (`-XX:+HeapDumpOnOutOfMemoryError` to a volume), or `ExitOnOutOfMemoryError` to die cleanly instead of limping on.
 
-- Compare `MaxRAMPercentage`/`-Xmx` with the limit; heap at 75% of the limit is a sensible ceiling.
-- Measure off-heap with Native Memory Tracking (`-XX:NativeMemoryTracking=summary`, `jcmd 1 VM.native_memory`): metaspace, thread stacks, direct buffers (Netty), code cache.
-- Memory that grows over time suggests a leak; take a heap dump (`-XX:+HeapDumpOnOutOfMemoryError` to a volume) or use `ExitOnOutOfMemoryError` to die cleanly instead of limping on.
+## 4. Debugging a container without a shell?
 
-### Debugging containers without a shell
+Distroless images have no shell: `kubectl debug -it pod --image=busybox --target=app` attaches an **ephemeral container** sharing the process namespace.
 
-Distroless images have no shell: `kubectl debug -it pod --image=busybox --target=app` attaches an ephemeral container sharing the process namespace.
+## Summary
 
-## Tips & follow-ups
+- CrashLoopBackOff is a symptom; look at the exit code and `--previous` logs.
+- 137 = SIGKILL: OOMKilled, grace period exceeded, or liveness failure.
+- OOMKilled is the cgroup, unlike the JVM's OutOfMemoryError.
+- Heap ~75% of the limit; measure off-heap with NMT.
 
-- Strong signal: clearly separate OOMKilled (cgroup, exit 137) from `OutOfMemoryError` (JVM, with a stack trace).
-- A startup probe fixes the "slow startup killed by liveness" loop.
-- Alert on restart counts and on `container_memory_working_set_bytes` relative to the limit.
-- **Common misconception:** raising the memory limit fixes it; with a leak it only delays the next death.
+## Follow-up questions
+
+- **Slow startup keeps getting killed by liveness?** Use a **startup probe**.
+- **What to alert on?** Restart counts, and `container_memory_working_set_bytes` against the limit.
+- **Trap:** "Just raise the memory limit." If it's a leak, that only delays the next death.
+
+::::deep[Why heap at 75% of the limit, not 100%]
+JVM RSS = heap + metaspace + thread stacks (~1 MB per platform thread) + code cache + direct buffers + GC and JIT memory. With heap at 100% of the limit, off-heap usage pushes RSS over and the cgroup kills the process even though the heap has room. 75% is a starting point; services with many threads or Netty direct buffers may need less, so measure with NMT and adjust.
+::::

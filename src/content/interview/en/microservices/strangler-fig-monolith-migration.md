@@ -10,32 +10,43 @@ related: [monolith-vs-microservices-tradeoffs, microservice-boundaries-database-
 
 ## Short answer
 
-Modular monolith first, so boundaries are clear in code, then the strangler fig: put a gateway in front, extract pieces into services one at a time, run old and new side by side, shift traffic gradually and always keep a way back. Data moves last and most carefully: sync via CDC, shadow reads to compare results, switch reads first, then writes.
+**Modular monolith first** so boundaries are clear in the code, then the **strangler fig**: put a **gateway** in front, split out **one part at a time** as a service, run old and new side by side, shift traffic gradually, and **always keep a way back**. **Data moves last**: sync via CDC, shadow reads to compare results, move reads first, then writes.
 
-## Deep dive
+## 1. What are the steps?
 
-### Steps
+1. **Measure and pick a reason**: which part deploys slowly because of other teams, which needs separate scaling. Without a measurable reason, **stop at the modular monolith**.
+2. **Modularise inside the monolith**: packages per bounded context, no cross-module table access (ArchUnit, Spring Modulith), communication via interfaces or internal events.
+3. **Gateway/routing in front** so routes can move one by one.
+4. **Split peripheral parts first** (notifications, reports) to practise pipelines, observability, on-call; the core comes later.
+5. **Shift traffic gradually** with feature flags or route percentages (1% → 10% → 100%), watching error rate and latency.
 
-1. **Measure and pick a reason**: which parts deploy slowly because of other teams, which need independent scaling. With no measurable reason, stop at a modular monolith.
-2. **Modularise inside the monolith**: packages per bounded context, ban cross-module table access (ArchUnit, Spring Modulith), talk through interfaces or in-process events.
-3. **Gateway/routing in front** so you can move one route at a time.
-4. **Extract a peripheral piece first** (notifications, reporting) to rehearse pipelines, observability and on-call; only then core modules many others depend on.
-5. **Data**:
-   - The new service reads a copy synced from the old tables via CDC (Debezium).
-   - Shadow reads: call both, return the old result, log differences.
-   - Switch reads to the new service; then switch writes, with the monolith reading via API or events.
-   - Delete old tables/code once traffic has been zero for a while.
-6. **Shift traffic gradually** with feature flags or percentage routing (1% → 10% → 100%), watching error rate and latency.
+## 2. In what order does the data move?
 
-### Main risks
+1. The new service reads **a CDC-synced copy** (Debezium) of the old tables.
+2. **Shadow reads**: call both, return the old result, log differences.
+3. **Move reads** to the new service.
+4. **Move writes**; the monolith reads through the API or events.
+5. **Delete** the old tables/code once traffic has been zero for a while.
 
-- Dual writes during the transition: use an outbox or CDC instead of writing to two places in code.
-- A former local transaction now spans services: needs a saga, or keep that part together.
-- Extracting too much at once and ending up with a distributed monolith.
+## 3. What are the main risks?
 
-## Tips & follow-ups
+- **Dual writes** during the transition: use an outbox or CDC, never write to two places in code.
+- **Old transactions now span services**: you need a saga, or keep that part together.
+- **Splitting too much at once** → a distributed monolith.
 
-- Follow-up: "How do you know a piece is fully extracted?" → the monolith no longer has its code or tables, and the service deploys without coordination.
-- Senior angle: every step must be reversible; write down success criteria (error rate, p99) before shifting traffic.
-- Mention branch by abstraction for parts you can't split by route.
-- **Common misconception:** a big-bang rewrite is faster. The old system keeps changing during the rewrite, and cutover day is a huge risk.
+## Summary
+
+- Modular monolith first; split only with a measurable reason.
+- Gateway in front, one part at a time, peripheral parts first.
+- Data: CDC → shadow reads → move reads → move writes → delete old.
+- Every step reversible, with success criteria.
+
+## Follow-up questions
+
+- **How do you know a part is fully extracted?** The monolith has none of its code or tables; the service deploys independently without coordination.
+- **Parts you can't split by route?** **Branch by abstraction**: put an interface inside the monolith and gradually switch the implementation to call the new service.
+- **Trap:** "A big-bang rewrite is faster." The old system keeps changing during the rewrite, and cut-over day is a huge risk.
+
+::::deep[Write success criteria before shifting traffic]
+Before each step, 1% → 10% → 100%, write the thresholds down: error rate no more than 0.1 points above the old version, p99 up no more than 20%, shadow-read mismatch rate below 0.01%. Cross one and you roll back to the old version with the flag, rather than hot-fixing on real traffic. With numbers agreed in advance, deciding to proceed or stop is no longer gut feel.
+::::

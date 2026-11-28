@@ -10,30 +10,48 @@ related: [git-merge-vs-rebase, git-reset-revert-reflog-undo]
 
 ## Short answer
 
-Git is a content-addressed object store: a blob holds file content, a tree lists the files of a directory, and a commit points to a root tree plus its parents, author and message. A branch is just a tiny file containing the hash of its latest commit, and HEAD points to the branch you are on. The staging area (index) is the draft of your next commit.
+Git is **a content-addressed object store** (by hash): a **blob** holds file contents, a **tree** lists a directory's files, a **commit** points to a root tree plus parents, author and message. A **branch** is just **a small file holding the hash** of its latest commit; **HEAD** points to the current branch. The **staging area** (index) is a draft of the next commit.
 
-## Deep dive
+## 1. Does a commit store a snapshot or a diff?
 
-### Snapshots, not diffs
+- A **snapshot** of the whole tree.
+- Unchanged files make the new tree **point to the same old blob** (same hash), so the repo doesn't grow with each commit.
+- Only when `git gc` packs objects into **packfiles** does Git delta-compress similar objects.
 
-Every commit records a snapshot of the whole tree, but unchanged files point to the same blob (same hash), so the repo does not grow with each commit. When `git gc` packs objects into a packfile, Git delta-compresses similar objects, keeping disk usage small.
+```bash
+git cat-file -p HEAD        # the commit: tree, parent, author, message
+git cat-file -p HEAD^{tree} # the tree: blobs and subtrees
+```
 
-### Branches and HEAD
+## 2. What are branches and HEAD?
 
-- `refs/heads/main` holds a 40-character hash (SHA-1, with the default `files` ref backend); a new commit just moves that pointer forward. That is why branches are practically free. Git 3.0 plans to switch the defaults to SHA-256 (64 characters) and the `reftable` backend, with no release date yet.
-- HEAD normally points to a branch (`ref: refs/heads/main`). Check out a commit or tag directly and HEAD holds a hash instead: detached HEAD. It is harmless for browsing code, but commits made there belong to no branch and can be garbage-collected unless you `git switch -c` to keep them.
+- `refs/heads/main` contains **a 40-character hash** (SHA-1); a new commit just moves this pointer, so **branches are nearly free**.
+- HEAD normally points to a branch (`ref: refs/heads/main`).
+- Checking out a commit or tag directly makes HEAD point to a hash → **detached HEAD**. Fine for looking around; commits made there belong to no branch and **may be garbage-collected** unless you keep them with `git switch -c`.
 
-### Staging area
+## 3. What is the staging area for?
 
-The index lets you choose exactly which changes go into a commit (`git add -p` picks individual hunks), so one messy working tree becomes several meaningful commits.
+- Choosing which changes go into a commit: `git add -p` picks **individual hunks**.
+- Splitting a pile of edits into **several meaningful commits**.
 
-### Git vs GitHub
+## 4. How does Git differ from GitHub?
 
-Git is the distributed version control tool running locally; GitHub/GitLab host repositories and add pull requests, review, CI and access control.
+- **Git**: a distributed version-control tool running locally.
+- **GitHub/GitLab**: repo hosting services with pull requests, review, CI, permissions.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "What is a commit hash computed from?" — the tree, parents, author, timestamp and message; change anything and you get a new commit, which is why rebase/amend always produce new hashes.
-- Strong signal: the object model explains why rebase "rewrites history" and why reflog can recover "lost" commits.
-- `git cat-file -p HEAD` lets you inspect commits, trees and blobs directly.
-- **Common misconception:** commits store diffs against the previous commit; they store snapshots, deltas are only a storage optimisation.
+- Blobs, trees, commits: objects addressed by hash.
+- Commits are snapshots; deltas are just a storage optimisation.
+- A branch is a pointer to a commit; HEAD points to a branch.
+- Detached HEAD: new commits need a branch so they aren't cleaned up.
+
+## Follow-up questions
+
+- **What is a commit hash computed from?** Tree, parents, author, time, message; change anything and it's a new commit, so rebase/amend always produce new hashes.
+- **What does the object model explain?** Why rebase "rewrites history" and why reflog can rescue "lost" commits.
+- **Trap:** "A commit stores a diff from the previous commit." It stores a snapshot.
+
+::::deep[SHA-256 and reftable]
+Repos use SHA-1 (40 characters) and file-based refs (the `files` backend) by default. Git already supports SHA-256 repositories (64 characters) and the `reftable` ref backend. Git's BreakingChanges document says Git 3.0 will make both the default for new repositories; as of November 2026 Git 3.0 is not released and that document gives no release date. Try them now: `git init --ref-format=reftable`, `git init --object-format=sha256`. For users the concepts don't change: a branch is still a name pointing to a hash.
+::::

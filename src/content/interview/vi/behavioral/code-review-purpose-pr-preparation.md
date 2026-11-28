@@ -10,29 +10,47 @@ related: [code-review-what-to-look-for, code-review-bottleneck-automation]
 
 ## Trả lời ngắn
 
-Code review không chỉ để bắt bug: nó giữ chất lượng và tính nhất quán của codebase, chia sẻ kiến thức để không ai là người duy nhất hiểu một module, và là nơi team thống nhất chuẩn. Trước khi gửi, mình tự review diff của chính mình, giữ PR nhỏ (vài trăm dòng trở xuống, một mục đích), viết mô tả nói rõ vì sao, cách test và rủi ro, và để CI xanh.
+Code review không chỉ để bắt bug: nó **giữ codebase nhất quán**, **chia sẻ kiến thức** để không ai là người duy nhất hiểu một module, và là nơi team **thống nhất chuẩn**. Trước khi gửi PR, mình **tự review diff**, giữ PR **nhỏ, một mục đích**, viết mô tả "vì sao, test thế nào, rủi ro gì", và để CI xanh.
 
-## Giải thích sâu
+## 1. Code review để làm gì?
 
-### Checklist trước khi gửi PR
-- Tự đọc lại diff trên giao diện review như một reviewer; xoá log debug, code chết.
-- Một PR một mục đích. Refactor tách riêng khỏi thay đổi hành vi.
-- Kích thước: khoảng 100–400 dòng. Các nghiên cứu về review cho thấy khả năng phát hiện lỗi giảm rõ khi PR vượt vài trăm dòng hoặc review quá 60 phút liền. PR lớn thì chia theo lát dọc hoặc dùng feature flag để merge từng phần.
-- Mô tả: bối cảnh (ticket), vì sao chọn cách này, cách đã test, phần reviewer cần chú ý, rủi ro khi deploy (migration, config).
+- **Chất lượng và nhất quán**: codebase dễ đọc, dễ bảo trì.
+- **Chia sẻ kiến thức**: giảm "bus factor" (rủi ro khi một người nghỉ là không ai hiểu module).
+- **Thống nhất chuẩn**: tranh luận một lần trong review, ghi lại thành quy ước.
+- **Học hai chiều**: junior review code senior cũng có giá trị.
+
+## 2. Checklist trước khi gửi PR
+
+- Tự đọc diff trên giao diện review như reviewer; xoá log debug, code chết.
+- **Một PR một mục đích**; refactor tách riêng khỏi thay đổi hành vi.
+- **Khoảng 100–400 dòng**. PR lớn thì chia lát dọc hoặc merge từng phần sau feature flag.
+- Mô tả: bối cảnh (ticket), vì sao chọn cách này, đã test thế nào, chỗ cần chú ý, rủi ro deploy (migration, config).
 - Test và CI xanh trước khi nhờ người.
 
-### Nhãn comment
-Thống nhất nhãn giúp tác giả biết cái nào chặn merge:
-- **TODO / phải sửa**: lỗi đúng đắn, bảo mật, vi phạm chuẩn; chặn merge.
+## 3. Gắn nhãn comment thế nào?
+
+- **TODO / phải sửa**: đúng đắn, bảo mật, vi phạm chuẩn; chặn merge.
 - **NIT**: chi tiết nhỏ, không chặn.
 - **OPTIONAL**: gợi ý, tác giả tự quyết.
-- **FYI**: thông tin để biết, không cần làm gì.
+- **FYI**: thông tin, không cần làm gì.
 
-### Câu mẫu
-"PR này thêm retry cho lời gọi thanh toán. Mình chọn retry ở client thay vì ở consumer vì… Đã test bằng WireMock với 3 kịch bản timeout. Nhờ anh xem kỹ phần idempotency key ở `PaymentClient`."
+## 4. Mô tả PR mẫu
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+> "PR này thêm retry cho lời gọi thanh toán. Mình chọn retry ở client thay vì ở consumer vì… Đã test bằng WireMock với 3 kịch bản timeout. Nhờ anh xem kỹ phần idempotency key ở `PaymentClient`."
 
-- Hỏi tiếp: "PR bao nhiêu dòng là vừa?" → nói con số kèm lý do (tải nhận thức của reviewer), không chỉ "càng nhỏ càng tốt".
-- Ý ghi điểm: coi review là hoạt động học hỏi hai chiều, junior review code senior cũng có giá trị.
-- **Hiểu lầm thường gặp:** review là để người giỏi hơn "duyệt" code. Mục tiêu chính là chia sẻ hiểu biết và giữ codebase dễ bảo trì.
+## Tóm tắt
+
+- Review để giữ chất lượng, chia sẻ kiến thức, thống nhất chuẩn.
+- Tự review diff trước, một PR một mục đích, 100–400 dòng.
+- Mô tả: vì sao, test thế nào, rủi ro gì.
+- Nhãn comment rõ để tác giả biết cái nào chặn merge.
+
+## Câu hỏi nối tiếp
+
+- **PR bao nhiêu dòng là vừa?** Nói con số kèm lý do (tải nhận thức của reviewer), không chỉ "càng nhỏ càng tốt".
+- **PR lớn không chia được?** Chia theo lát dọc, hoặc merge dần sau feature flag.
+- **Bẫy:** "Review là để người giỏi hơn duyệt code." Mục tiêu chính là chia sẻ hiểu biết và giữ codebase dễ bảo trì.
+
+::::deep[Vì sao con số vài trăm dòng]
+Các nghiên cứu về code review cho thấy khả năng phát hiện lỗi giảm rõ khi PR vượt vài trăm dòng, hoặc khi một lượt review kéo dài quá 60 phút liền. Reviewer bắt đầu lướt thay vì đọc. Vì vậy chia nhỏ PR giúp chất lượng review chứ không chỉ giúp tốc độ.
+::::

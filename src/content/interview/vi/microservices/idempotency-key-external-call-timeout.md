@@ -10,36 +10,52 @@ related: [idempotency-distributed-systems, timeout-retry-backoff-jitter, payment
 
 ## Trả lời ngắn
 
-Timeout nghĩa là "không biết": bên kia có thể đã tạo giao dịch. Chỉ gửi lại khi có idempotency key (cùng key, bên kia trả kết quả cũ); không có key thì hỏi trạng thái theo mã tham chiếu của mình, đánh dấu `UNKNOWN` và để đối soát giải quyết. Phía mình, nếu toàn bộ nghiệp vụ nằm trong một DB thì claim key trong cùng transaction; nếu có lời gọi ra ngoài thì dùng hai pha IN_PROGRESS → COMPLETED.
+**Timeout nghĩa là "không biết"**: bên kia có thể đã tạo giao dịch. Chỉ gửi lại khi có **idempotency key** (cùng key, bên kia trả kết quả cũ); không có key thì **hỏi trạng thái** theo mã tham chiếu của mình, đánh dấu **`UNKNOWN`** và để đối soát giải quyết. Phía mình: nghiệp vụ trong một DB thì claim key **trong cùng transaction**; có gọi ra ngoài thì dùng **hai pha IN_PROGRESS → COMPLETED**.
 
-## Giải thích sâu
+## 1. Khi mọi thứ nằm trong một DB?
 
-### Một transaction
+- Key, thay đổi dữ liệu và response **commit cùng nhau**.
+- Request trùng đồng thời **tự chờ ở unique index**, rồi thấy bản ghi đã có.
+- Đơn giản và đúng, nhưng chỉ khi **không có I/O ra ngoài**.
 
-Key, thay đổi dữ liệu và response commit cùng nhau; request trùng đồng thời tự chờ ở unique index rồi thấy bản ghi đã có. Đơn giản và đúng, nhưng chỉ khi không có I/O ra ngoài.
-
-### Hai pha
+## 2. Khi có lời gọi ra ngoài: hai pha
 
 ```text
 1. INSERT idempotency_key(key, status=IN_PROGRESS, locked_until=now()+30s)  -- commit
-2. Gọi API ngoài, truyền chính key đó (Idempotency-Key header)
+2. Gọi API ngoài, truyền chính key đó (header Idempotency-Key)
 3. UPDATE status=COMPLETED, response=...                                     -- commit
 ```
 
-Không thể giữ transaction mở trong lúc chờ HTTP. Phải xử lý:
-- Request trùng khi key đang IN_PROGRESS → trả `409` (hoặc chờ ngắn).
-- Key kẹt vì process chết giữa bước 2 và 3 → lease hết hạn cho phép lần sau tiếp tục; an toàn chỉ vì lời gọi ngoài cũng idempotent theo key.
-- Lưu fingerprint request: cùng key mà khác body → `422`.
+Không giữ transaction mở trong lúc chờ HTTP. Cần xử lý:
 
-### Một bug thật
+- Request trùng khi key **đang IN_PROGRESS** → `409` (hoặc chờ ngắn).
+- Key **kẹt** vì process chết giữa bước 2 và 3 → lease hết hạn cho lần sau tiếp tục; an toàn **chỉ vì** lời gọi ngoài cũng idempotent theo key.
+- Lưu **fingerprint** request: cùng key khác body → `422`.
 
-Người dùng báo "phòng đã có người đặt" dù vừa đặt thành công: lần retry chạy lại toàn bộ luồng và thấy các đêm đã BOOKED bởi chính lần đầu. Sửa: unique `(user_id, request_id)`, claim trước khi lock availability, lần lặp trả lại booking cũ.
+## 3. Timeout nào retry an toàn hơn?
 
-Connect timeout (request chưa đi) thì retry an toàn hơn read timeout.
+- **Connect timeout**: request chưa đi → retry an toàn hơn.
+- **Read timeout**: request có thể đã xử lý → chỉ retry khi có key.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Một bug thật
 
-- Hỏi tiếp: "Key giữ bao lâu?" → lâu hơn cửa sổ retry của client (thường 24 giờ), rồi dọn bằng TTL.
-- Ý Senior: key do client sinh (UUID) cho mỗi ý định nghiệp vụ, không sinh lại mỗi lần retry.
-- Trạng thái `UNKNOWN` cần quy trình: job query + đối soát, không để người dùng tự bấm lại.
-- **Hiểu lầm thường gặp:** timeout nghĩa là thất bại, cứ gửi lại. Đó là cách trừ tiền khách hai lần.
+- Người dùng báo "phòng đã có người đặt" dù vừa đặt thành công.
+- Lần retry chạy lại toàn bộ luồng, thấy các đêm đã BOOKED **bởi chính lần đầu**.
+- Sửa: unique `(user_id, request_id)`, **claim trước khi lock availability**, lần lặp trả lại booking cũ.
+
+## Tóm tắt
+
+- Timeout là "không biết", không phải "thất bại".
+- Có key mới gửi lại; không có thì query trạng thái và đối soát.
+- Một DB: claim key trong cùng transaction.
+- Gọi ngoài: hai pha với lease và fingerprint.
+
+## Câu hỏi nối tiếp
+
+- **Key giữ bao lâu?** Lâu hơn cửa sổ retry của client (thường 24 giờ), rồi dọn bằng TTL.
+- **Ai sinh key?** Client (UUID) cho mỗi **ý định nghiệp vụ**, không sinh lại mỗi lần retry.
+- **Bẫy:** "Timeout là thất bại, cứ gửi lại." Đó là cách trừ tiền khách hai lần.
+
+::::deep[Quy trình cho trạng thái UNKNOWN]
+`UNKNOWN` không được để người dùng tự bấm lại. Cần một job định kỳ **query trạng thái** ở bên kia theo mã tham chiếu của mình, chuyển sang `SUCCESS`/`FAILED` khi có câu trả lời, và sau N lần vẫn không rõ thì đưa vào **đối soát** (so file giao dịch cuối ngày). Màn hình người dùng hiện "đang xử lý" và gửi thông báo khi có kết quả.
+::::

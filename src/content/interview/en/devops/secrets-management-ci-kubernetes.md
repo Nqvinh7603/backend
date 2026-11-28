@@ -10,30 +10,47 @@ related: [ci-cd-pipeline-stages-spring-boot, build-once-promote-artifact]
 
 ## Short answer
 
-Secrets never live in code or images. In the pipeline: store them per environment (GitHub Environments with required reviewers), give each job least privilege, and use OIDC to get short-lived cloud credentials instead of long-lived keys. In Kubernetes: a Secret is just base64, so you need etcd encryption, tight RBAC and preferably sync from a secret manager (Vault, AWS Secrets Manager) via the External Secrets Operator. If a secret is pushed: treat it as leaked, revoke and rotate immediately, and only then clean history.
+Secrets **never live in code or images**. In pipelines: store them **per environment** (GitHub Environments with approvers), give each job least privilege, and use **OIDC** for short-lived cloud credentials instead of long-lived keys. In Kubernetes, a Secret **is only base64**, so you need etcd encryption, tight RBAC, and preferably **syncing from a secret manager** (Vault, AWS Secrets Manager) via the External Secrets Operator. If a secret gets pushed: **revoke and rotate immediately**, clean history afterwards.
 
-## Deep dive
+## 1. How do you protect secrets in the pipeline?
 
-### Pipeline and supply chain
+- **OIDC**: the job requests a signed token from GitHub, the cloud exchanges it for credentials **living a few minutes**, scoped to repo/branch/environment. No access key left to leak.
+- **Pin third-party actions by commit SHA**, not by tag (tags can be moved).
+- **Minimal** `permissions:` (`contents: read`).
+- **Never pass secrets** to jobs running code from fork PRs.
+- Separate the **build** job (no secrets) from the **deploy** job (secrets, requires approval).
+- Secrets are **masked** in logs, but masking doesn't stop malicious code deliberately sending them out.
 
-- **OIDC:** the job requests a signed token from GitHub, the cloud exchanges it for credentials that live minutes, scoped to repo/branch/environment. No access key left to leak.
-- **Third-party actions:** pin by commit SHA, not by tag (tags can be moved, as in the 2025 `tj-actions/changed-files` incident and the March 2026 `aquasecurity/trivy-action` incident, when 76 of 77 tags were moved to secret-stealing code), set minimal `permissions:` (`contents: read`), never expose secrets to jobs running fork PR code, and split build (no secrets) from deploy (secrets, approval required).
-- Secrets are masked in logs, but masking does not stop malicious code from exfiltrating them.
+## 2. Why isn't a Kubernetes Secret enough?
 
-### Why Kubernetes Secrets are not enough
+- **Base64 is not encryption**: anyone with `get secrets` in the namespace, or access to etcd/backups, has the value.
+- Improvements:
+  - **Encryption at rest** with KMS.
+  - Restricted **RBAC**.
+  - **Mount as files** instead of env vars (env vars leak into logs, crash dumps, `/proc`).
+  - **External Secrets / Secrets Store CSI**: the source of truth is a secret manager with audit and rotation.
+- To keep them in Git (GitOps), use **Sealed Secrets** or **SOPS**.
 
-Base64 is not encryption; anyone with `get secrets` in the namespace or access to etcd/backups has the values. Improve with encryption at rest via KMS, restricted RBAC, mounting as files rather than env vars (env vars leak into logs, crash dumps, `/proc`), and External Secrets/Secrets Store CSI so the source of truth is a secret manager with audit and rotation. To keep them in Git (GitOps), use Sealed Secrets or SOPS.
+## 3. A secret was pushed to main: what now?
 
-### A secret pushed to main
+1. **Revoke and rotate immediately**: bots scan public GitHub within minutes.
+2. Check **access logs** to see whether the key was used.
+3. Remove it from history with `git filter-repo` or BFG, force-push, have everyone re-clone; forks, caches and old PRs may still hold copies, so **step 1 is what matters**.
+4. Prevention: **secret scanning + push protection**, a `gitleaks` pre-commit hook.
 
-1. **Revoke and rotate now** — bots scan public GitHub within minutes.
-2. Check access logs to see whether the key was used.
-3. Purge it from history with `git filter-repo` or BFG, force push, and have everyone re-clone; forks, caches and old PRs may still hold copies, which is why step 1 is the one that matters.
-4. Prevent: secret scanning with push protection, a `gitleaks` pre-commit hook.
+## Summary
 
-## Tips & follow-ups
+- No secrets in code/images; OIDC instead of long-lived keys.
+- Pin actions by SHA, least privilege, no secrets for fork PRs.
+- K8s Secrets are base64: encrypt etcd, RBAC, mount files, use a secret manager.
+- Leaked secret: rotate first, clean history later.
 
-- Strong signal: prefer short-lived credentials and workload identity (IRSA, Workload Identity) over static secrets.
-- Follow-up: "Rotating a DB password without downtime?" — support two valid credentials at once, or Vault dynamic secrets.
-- Spring Boot reads file-mounted secrets via `spring.config.import=configtree:/etc/secrets/`.
-- **Common misconception:** deleting the commit that contained the secret is enough; an exposed secret must be considered compromised and replaced.
+## Follow-up questions
+
+- **Rotating a DB password without downtime?** Two valid credentials at once, or Vault dynamic secrets.
+- **Reading mounted secret files in Spring Boot?** `spring.config.import=configtree:/etc/secrets/`.
+- **Trap:** "Deleting the commit with the secret is enough." A leaked secret must be treated as compromised and replaced.
+
+::::deep[Moved action tags, and workload identity]
+Action tags can be repointed to other commits: the `tj-actions/changed-files` incident in 2025 and `aquasecurity/trivy-action` in March 2026, when 76 of 77 tags were moved to code that stole secrets. Pinning by SHA (with Dependabot updating the SHAs) blocks this kind of attack. Better still is dropping static secrets altogether: **workload identity** (IRSA on EKS, Workload Identity on GKE) lets pods get short-lived cloud credentials through their service account.
+::::

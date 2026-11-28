@@ -10,28 +10,52 @@ related: [deadline-pressure-estimate-communication, onboarding-new-developer]
 
 ## Short answer
 
-I split the feature into small vertical slices (each delivers value, a few days of work), give a three-point estimate per slice, pull unknowns out into time-boxed spikes, and report a range with assumptions and risks rather than a single number. When a task has too many unknowns, I don't estimate it yet; I estimate a spike first to turn unknowns into knowns.
+Split the feature into small **vertical slices** (each delivers value, a few days of work), give each a **three-point estimate**, pull unknowns out into **time-boxed spikes**, and report **a range with assumptions and risks**, not a single number. If there are too many unknowns, estimate the spike first.
 
-## Deep dive
+## 1. What are the steps?
 
-### Process
-1. Clarify scope: acceptance criteria and what's explicitly out.
-2. Slice vertically: "minimal create-order API" → "add payment" → "add notifications". Avoid slicing by layer (DB, service, UI) because no slice is shippable.
-3. Three-point estimate: optimistic, most likely, pessimistic. PERT: `(O + 4M + P) / 6`.
-4. Add hidden work: review, tests, migrations, deploy, docs, on-call.
-5. Report a range: "6–9 days, assuming the partner API is stable; the biggest risk is reconciliation."
+1. **Clarify scope**: acceptance criteria, what's out of scope.
+2. **Slice vertically**: "minimal create-order API" → "add payment" → "add notifications". Don't slice by layer (DB, service, UI), because no layer ships on its own.
+3. **Three-point estimate**: optimistic (O), most likely (M), pessimistic (P).
+4. **Add hidden work**: review, tests, migrations, deploy, docs, on-call.
+5. **Report a range**: "6–9 days, assuming the partner API is stable; the biggest risk is reconciliation."
 
-### Spikes
-A spike has a concrete question and a timebox (1–2 days): "Does library X support PDF signing per standard Y?". The output is an answer and a new estimate, not production code.
+```text
+PERT = (O + 4M + P) / 6     // e.g. O=3, M=5, P=13 → 6 days
+```
 
-### Story points or person-days
-Story points measure relative size and the team forecasts with velocity; days are what stakeholders understand. I use points inside the team to compare work, and convert to a range of days for outside conversations based on actual velocity.
+## 2. What is a spike?
 
-### Limits of PERT when summing many tasks
-Summing "most likely" estimates gives an overly optimistic total because duration distributions are right-skewed: late tasks are very late, early ones only slightly early. Tasks also aren't independent (they share the same API). Report at a percentile (e.g. 85%), or use historical data (cycle time, Monte Carlo simulation).
+- A task with **a specific question** and **a time box** of 1–2 days: "Can library X sign PDFs to standard Y?"
+- The output is **an answer and a new estimate**, not production code.
 
-## Tips & follow-ups
+## 3. Story points or person-days?
 
-- Sample phrasing: "I can't give a reliable number for the bank integration yet. Give me a two-day spike and I'll come back with a tighter range."
-- Senior signal: an estimate is a statement about uncertainty and should be updated as you learn.
-- **Common misconception:** add 30% padding to be safe. Blind padding doesn't say where the risk is; naming the risks explicitly is better.
+| | Story points | Person-days |
+|---|---|---|
+| Measures | Relative size | Time |
+| For whom | Inside the team, comparing items | Stakeholders |
+| Forecast | Via velocity | Directly |
+
+I use points inside the team, then convert to **a range of days** based on actual velocity when talking to others.
+
+## 4. Sample answer
+
+> "I can't give a reliable number for the bank integration yet. Give me a two-day spike, and I'll come back with a narrower range."
+
+## Summary
+
+- Small vertical slices, each delivering value.
+- Three-point estimates, plus hidden work.
+- Unknowns get a time-boxed spike first.
+- Report a range with assumptions and risks; update as you learn.
+
+## Follow-up questions
+
+- **Is an estimate a commitment?** It's a commitment about **the level of uncertainty**, and it should be updated as you learn more.
+- **Is summing PERT across many tasks correct?** Usually too optimistic (see the fold).
+- **Trap:** "Add 30% padding to be safe." Gut-feel padding doesn't say where the risk is; spelling the risks out is better.
+
+::::deep[The limits of PERT when you add up many tasks]
+Summing "most likely" estimates gives an overly optimistic number because durations are **right-skewed**: slow tasks are very slow, fast tasks are only a little fast. The tasks aren't independent either (they share an API), so risks pile up rather than cancel out. Report a percentile (say 85%), or forecast from historical data: cycle time and Monte Carlo simulation over the team's throughput.
+::::

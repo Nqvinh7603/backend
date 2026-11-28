@@ -10,29 +10,43 @@ related: [estimating-feature-work, handling-technical-disagreement]
 
 ## Short answer
 
-I don't give a firm number without a basis, but I don't refuse either: I give a range with a confidence level, state the assumptions, and offer levers (cut scope, add people in the right place, move the date). If the date is fixed, scope has to flex. When an estimate goes wrong, I flag it as soon as I see the slip, with the cause and options, and then turn it into a lesson that improves the team's estimates.
+I don't give a firm number without a basis, but I don't refuse either: I give **a range with a confidence level**, state my **assumptions**, and propose **levers** (cut scope, add people in the right place, move the date). If the date is fixed, scope has to flex. When an estimate turns out wrong, I **flag it early** with the cause and options.
 
-## Deep dive
+## 1. How do you discuss trade-offs with the PM?
 
-### Communicating trade-offs to the PM
-- "With the current scope, I'm 85% confident we'll finish in 5–7 weeks."
-- "If 1 March is non-negotiable, I suggest the first release has card payments only; e-wallets come next."
-- Present a table: option, scope, date, risk, and let the PM choose. The PM decides; my job is to make the trade-offs transparent.
+- "With the current scope, I'm **85%** confident we finish in **5–7 weeks**."
+- "If 1 March is a must, the first release has card payments only; e-wallets come next."
+- Lay out a table of **option, scope, date, risk** for the PM to choose from.
 
-### When the estimate was badly wrong (sample STAR)
-- **Situation**: "Inventory sync was estimated at 2 weeks; after week one we were 20% done."
-- **Task**: "Raise it early and get the project back on track."
-- **Action**: "I told the PM that same day rather than waiting for the sprint review: the cause was the partner API's unstable pagination. I offered two options: full scope with 2 more weeks, or nightly sync first and real-time later. The team chose option two."
-- **Result**: "Nightly sync shipped on time. Afterwards the team made a spike mandatory for every external integration."
+The PM decides; my job is to make the trade-offs **transparent**.
 
-### Helping the team estimate better over time
-- Compare estimates with actuals in retros and find which kinds of work slip.
-- Forecast with historical data (cycle time, throughput) rather than gut feel alone.
-- Split work smaller: smaller items, smaller errors.
-- Keep a list of commonly forgotten "hidden work" (migrations, reconciliation, security sign-off).
+## 2. When an estimate is badly off (STAR)
 
-## Tips & follow-ups
+- **Situation**: inventory sync estimated at 2 weeks, only 20% done after week one.
+- **Task**: flag it early and get back on track.
+- **Action**: told the PM that same day instead of waiting for sprint review. Cause: the partner API's pagination was unstable. Two options: full scope with 2 more weeks, or nightly sync first and real-time later. The team chose option two.
+- **Result**: nightly sync shipped on time; the team added a mandatory **spike** (a short experiment) for every external integration.
 
-- Follow-up: "What if the PM pushes you to commit to a shorter date?" → write down the risks, propose scope cuts; never quietly cut tests.
-- Senior signal: own your part in the story that went wrong; don't blame others.
-- **Common misconception:** adding people finishes sooner. Adding people late often makes it later (Brooks's law) because of onboarding and coordination costs.
+## 3. How do you help the team estimate better over time?
+
+- Compare estimates with actuals in retros and find **the kinds of work that drift**.
+- Forecast with **historical data** (cycle time, throughput), not just gut feeling.
+- Split work smaller: smaller items, smaller error.
+- Write down the **hidden work** people forget: migrations, reconciliation, security sign-off.
+
+## Summary
+
+- Give a range with confidence and assumptions, not a single number.
+- Fixed date means cutting scope; the PM decides, I make trade-offs transparent.
+- When it drifts, say so immediately with cause and options.
+- Improve estimates through retros, historical data and smaller items.
+
+## Follow-up questions
+
+- **The PM pushes for a shorter commitment?** Write down the risks, propose cutting scope; never silently cut tests.
+- **What makes the answer stand out?** Owning your part in the bad estimate instead of blaming others.
+- **Trap:** "Adding people finishes sooner." Adding people late usually slows things down (Brooks's law).
+
+::::deep[Brooks's law and why late additions slow things down]
+Brooks's law: adding people to a late software project makes it later. Newcomers need onboarding, existing members spend time helping, and communication channels grow as n(n−1)/2. Adding people helps only when the work splits into independent parts and the newcomers already know the codebase.
+::::

@@ -10,20 +10,18 @@ related: [what-is-agents-md, agent-disables-flaky-tests, how-to-test-llm-output]
 
 ## Trả lời ngắn
 
-Mỗi quy tắc đặt ở mức rẻ nhất mà vẫn đủ chắc: thứ cần hiểu vào AGENTS.md, thứ phải luôn đúng vào check tự động như ArchUnit hay linter, thứ không được làm vào hook, quyền hoặc CI chặn cứng, còn phán đoán thiết kế để người review. Quy ước chỉ nằm trong đầu người review thì với agent nó không tồn tại. Một nhận xét review lặp lại lần thứ ba thì viết thành check.
+Mỗi quy tắc đặt ở **mức rẻ nhất mà vẫn đủ chắc**: thứ cần hiểu vào **AGENTS.md**, thứ phải luôn đúng vào **check tự động** (ArchUnit, linter), thứ không được làm vào **hook, quyền hoặc CI chặn cứng**, còn phán đoán thiết kế để **người review**. Quy ước chỉ nằm trong đầu người review thì **với agent nó không tồn tại**. Một nhận xét review lặp lại **lần thứ ba** thì viết thành check.
 
-## Giải thích sâu
-
-### Bốn mức
+## 1. Bốn mức đặt quy tắc?
 
 | Mức | Dùng cho |
-| --- | --- |
-| AGENTS.md | lệnh, cấu trúc, "sửa X thì xem package Y" |
-| Check tự động | bất biến kiến trúc, API bị cấm, định dạng |
-| Hook, quyền, branch protection | không sửa migration đã chạy, không đọc `.env`, không push thẳng `main` |
-| Người review | thiết kế, nghiệp vụ, đánh đổi |
+|---|---|
+| AGENTS.md | Lệnh, cấu trúc, "sửa X thì xem package Y" |
+| Check tự động | Bất biến kiến trúc, API bị cấm, định dạng |
+| Hook, quyền, branch protection | Không sửa migration đã chạy, không đọc `.env`, không push thẳng `main` |
+| Người review | Thiết kế, nghiệp vụ, đánh đổi |
 
-### ArchUnit có lý do
+## 2. ArchUnit có lý do trông thế nào?
 
 ```java
 @ArchTest
@@ -38,14 +36,28 @@ static final ArchRule noSystemClock =
         .because("inject java.time.Clock để test điều khiển được thời gian");
 ```
 
-`because(...)` biến lỗi đỏ thành hướng dẫn sửa; agent đọc và tự sửa trong vòng tiếp theo. Code cũ còn vi phạm thì dùng `FreezingArchRule` để chỉ chặn vi phạm mới.
+- **`because(...)`** biến lỗi đỏ thành **hướng dẫn sửa**; agent đọc và tự sửa vòng sau.
+- Code cũ còn vi phạm: **`FreezingArchRule`** chỉ chặn vi phạm mới.
 
-### Vòng phản hồi
+## 3. Vì sao tốc độ của check quan trọng?
 
-Check vô dụng nếu chạy chậm: agent không chạy bộ test 14 phút sau mỗi lần sửa. Đưa test module xuống dưới 60 giây, ghi lệnh trong AGENTS.md. Đo hiệu quả bằng tỉ lệ PR của agent được merge không sửa và số vòng CI mỗi PR.
+- Check vô dụng nếu chạy chậm: agent **không chạy bộ test 14 phút** sau mỗi lần sửa.
+- Đưa test module **xuống dưới 60 giây**, ghi lệnh trong AGENTS.md.
+- Đo hiệu quả: **tỉ lệ PR của agent merge không cần sửa**, **số vòng CI mỗi PR**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Ví dụ chặn cứng: "không sửa Flyway migration đã có trên `main`" cần bước CI so nội dung file và hook chặn sửa; một dòng AGENTS.md chỉ là lời nhắc.
-- Ngôn ngữ khác: dependency-cruiser hoặc eslint-plugin-boundaries cho TypeScript, import-linter cho Python.
-- **Hiểu lầm thường gặp:** viết thêm quy tắc vào file ngữ cảnh là đủ. File càng dài, agent càng dễ bỏ qua.
+- Hiểu → AGENTS.md; luôn đúng → check; cấm → hook/CI; phán đoán → người.
+- Nhận xét lặp lần ba thì thành check.
+- `because()` cho thông báo lỗi tự giải thích.
+- Check phải nhanh để agent chạy trong vòng lặp.
+
+## Câu hỏi nối tiếp
+
+- **Chặn cứng "không sửa Flyway migration đã có trên `main`"?** Bước CI so nội dung file và hook chặn sửa; một dòng AGENTS.md chỉ là lời nhắc.
+- **Ngôn ngữ khác dùng gì?** dependency-cruiser hoặc eslint-plugin-boundaries cho TypeScript, import-linter cho Python.
+- **Bẫy:** "Viết thêm quy tắc vào file ngữ cảnh là đủ." File càng dài, agent càng dễ bỏ qua.
+
+::::deep[FreezingArchRule cho codebase cũ]
+Thêm một rule mới vào codebase có sẵn 300 vi phạm thì build đỏ ngay, và không ai sửa hết trong một PR. `FreezingArchRule.freeze(rule)` ghi lại các vi phạm hiện có vào một "violation store" (file trong repo); lần chạy sau chỉ fail khi có **vi phạm mới**, và tự xoá vi phạm cũ khỏi store khi chúng được sửa. Số vi phạm chỉ có thể giảm, không thể tăng.
+::::

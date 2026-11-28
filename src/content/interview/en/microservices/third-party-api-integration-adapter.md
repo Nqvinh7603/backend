@@ -10,9 +10,9 @@ related: [webhook-handler-security-ordering, payment-ipn-vs-return-url, circuit-
 
 ## Short answer
 
-Wrap the provider behind your own interface (an anti-corruption layer) so its status codes, DTOs, money units and signing scheme don't leak into business code; switching or adding a provider means adding an adapter. Business tests use a fake of the interface, adapter tests use WireMock, and the real sandbox is for smoke tests only, never a CI blocker. When choosing a provider, score explicit criteria and record it in an ADR.
+Wrap the provider behind **an interface you own** (an **anti-corruption layer**) so their status codes, DTOs, money units and signing scheme **don't leak into business code**; changing or adding a provider means adding an adapter. Business tests use a **fake**, adapter tests use **WireMock**, and the real sandbox is only for smoke tests that **don't block CI**.
 
-## Deep dive
+## 1. What does the interface look like?
 
 ```java
 public interface PaymentGateway {
@@ -23,22 +23,42 @@ public interface PaymentGateway {
 class VnpayGateway implements PaymentGateway { /* sign, convert units, map codes */ }
 ```
 
-Unknown codes map to `UNKNOWN` with an alert, never misread as success. The payment attempt table is provider-agnostic; don't store card data (redirect or hosted fields keep you out of PCI DSS scope).
+- Unknown codes → **`UNKNOWN`** with an alert, **never** mistaken for success.
+- The payment-attempt table is **provider-independent**.
+- **Never store card data**: redirect or embedded fields to stay out of PCI DSS scope.
 
-### Testing without the sandbox
+## 2. How do you test without depending on the sandbox?
 
-- Unit-test signing with a fixed sample parameter set and signature.
-- Integration tests with Testcontainers (real DB): sign callbacks yourself with a test key and call the endpoint directly; one BDD scenario per failure mode (success, resend, concurrent, bad signature, wrong amount, late).
-- Stub the create-URL and query APIs with WireMock, including timeouts and 5xx.
-- Contract tests per adapter; the real sandbox runs nightly or manually.
+- **Signature unit tests** with fixed sample parameters and signatures.
+- **Integration tests** with Testcontainers (a real DB): sign callbacks yourself with a test key and call the endpoint directly; one BDD scenario per failure mode (success, resend, concurrency, bad signature, wrong amount, late arrival).
+- The create-URL and query APIs mocked with **WireMock**, including timeouts and 5xx.
+- **Contract tests** per adapter; the real sandbox runs nightly or manually.
 
-### Choosing between two providers
+## 3. How do you choose between two providers?
 
-Criteria: security (PCI DSS, callback signing), reliability (SLA, incident history), query API and reconciliation files, settlement time, total fees, sandbox quality and support. Write an ADR with the date the numbers were collected.
+| Criterion | What to ask |
+|---|---|
+| Security | PCI DSS, how callbacks are signed |
+| Reliability | SLA, incident history |
+| Operations | Query API, reconciliation files, settlement time |
+| Cost | Total fees |
+| Development | Sandbox quality, support |
 
-## Tips & follow-ups
+Write an **ADR** with the date the figures were collected.
 
-- Follow-up: "Can you call the provider inside a DB transaction?" → no, it pins a connection and locks while waiting on the network.
-- Senior angle: each provider gets its own timeouts, bulkhead, circuit breaker and metrics.
-- Be ready to run two providers side by side (percentage routing) during a migration.
-- **Common misconception:** using the provider's SDK and DTOs directly in services is fine for speed. When you switch, you rewrite the whole codebase.
+## Summary
+
+- Your own interface, one adapter per provider.
+- Unknown codes become UNKNOWN, never success.
+- Fakes for business logic, WireMock for adapters, the sandbox never blocks CI.
+- Choose providers with criteria and an ADR.
+
+## Follow-up questions
+
+- **Can you call the provider inside a DB transaction?** No: it holds the connection and locks while waiting on the network.
+- **Fault tolerance per provider?** Each gets its own timeout, bulkhead, circuit breaker and metrics.
+- **Trap:** "Use the provider's SDK and DTOs directly to save time." When you switch, you have to edit the whole codebase.
+
+::::deep[Running two providers side by side during a switch]
+With a shared interface, switching providers works like a canary deploy: **percentage routing** (e.g. 5% of new transactions through the new adapter), compare success rate, latency, signature errors and reconciliation results between the two, then ramp up. In-flight transactions still finish with the old provider, because callbacks and queries must go to where they were created.
+::::

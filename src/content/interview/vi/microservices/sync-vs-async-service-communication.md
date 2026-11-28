@@ -10,9 +10,9 @@ related: [kafka-dual-write-outbox, circuit-breaker-bulkhead-cascading-failure, w
 
 ## Trả lời ngắn
 
-Đồng bộ (REST/gRPC) khi bên gọi cần kết quả ngay để trả lời người dùng và thao tác ngắn. Bất đồng bộ (Kafka, RabbitMQ, webhook) khi việc có thể làm sau, mất lâu, hoặc nhiều bên cần biết cùng một sự kiện. Bất đồng bộ giảm coupling về thời gian: service nhận chết thì message vẫn chờ, nhưng đổi lại là eventual consistency và phải xử lý trùng, lệch thứ tự.
+**Đồng bộ** (REST/gRPC) khi bên gọi **cần kết quả ngay** để trả lời người dùng và thao tác ngắn. **Bất đồng bộ** (Kafka, RabbitMQ, webhook) khi việc **làm sau được**, mất lâu, hoặc **nhiều bên cần biết** cùng một sự kiện. Async giảm **coupling về thời gian** (service nhận chết thì message vẫn chờ), đổi lại là **eventual consistency** và phải xử lý trùng, lệch thứ tự.
 
-## Giải thích sâu
+## 1. Hai cách so với nhau thế nào?
 
 | | Đồng bộ | Bất đồng bộ |
 |---|---|---|
@@ -22,19 +22,39 @@ related: [kafka-dual-write-outbox, circuit-breaker-bulkhead-cascading-failure, w
 | Nhất quán | Đọc được kết quả ngay | Eventual, cần idempotency |
 | Debug | Dễ theo một request | Cần tracing qua message |
 
-Availability của chuỗi đồng bộ là tích: 4 service mỗi cái 99,9% → khoảng 99,6%.
+Availability chuỗi đồng bộ là **tích**: 4 service 99,9% → ~**99,6%**.
 
-### Màn hình cần dữ liệu từ 4 service
+## 2. Màn hình cần dữ liệu từ 4 service?
 
-Thay vì gọi 4 service đồng bộ mỗi request, dựng **read model (CQRS)**: một service nghe event của 4 service, lưu bảng đã gộp sẵn cho màn hình, trả trong một query. Đổi lại dữ liệu trễ vài giây và phải chống event trùng/lệch thứ tự bằng version. Phần nào cần dữ liệu tức thời (tồn kho, giá) thì gọi đồng bộ riêng với timeout và fallback.
+- Dựng **read model (CQRS)**: một service nghe event của 4 service, lưu bảng **gộp sẵn** cho màn hình, trả trong một query.
+- Đổi lại: dữ liệu trễ vài giây, phải chống event trùng/lệch thứ tự bằng **version**.
+- Phần cần tức thời (tồn kho, giá) thì **gọi đồng bộ riêng** với timeout và fallback.
 
-### Tác vụ dài phía bên thứ ba
+## 3. Tác vụ dài phía bên thứ ba (eKYC 5–60 giây)?
 
-Ví dụ eKYC trả kết quả sau 5–60 giây: không giữ request người dùng 60 giây (giữ thread, timeout ở load balancer). Tạo yêu cầu qua queue + worker với idempotency key, nhận kết quả qua webhook, có job hỏi trạng thái cho yêu cầu treo; frontend thấy "đang xác minh" và polling/SSE vào backend của mình.
+- **Không giữ request** người dùng 60 giây: giữ thread, bị load balancer cắt.
+- Tạo yêu cầu qua **queue + worker** với idempotency key, nhận kết quả qua **webhook**.
+- Job hỏi trạng thái cho yêu cầu treo.
+- Frontend thấy "đang xác minh", **polling/SSE** vào backend của mình.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Command khác event thế nào?
 
-- Hỏi tiếp: "Ghi DB rồi publish event, crash ở giữa thì sao?" → transactional outbox.
-- Phân biệt command (gửi tới một bên, mong kết quả) và event (thông báo sự việc đã xảy ra, ai quan tâm thì nghe).
-- Ý Senior: async không xoá coupling về schema; cần schema registry hoặc versioning cho event.
-- **Hiểu lầm thường gặp:** chuyển sang message là hết lỗi. Lỗi chỉ dời sang consumer: retry, DLQ, message độc vẫn phải thiết kế.
+- **Command**: gửi tới **một bên**, mong một kết quả ("xuất hoá đơn").
+- **Event**: thông báo **việc đã xảy ra** ("đơn đã đặt"), ai quan tâm thì nghe.
+
+## Tóm tắt
+
+- Sync khi cần kết quả ngay; async khi làm sau được hoặc nhiều bên cần biết.
+- Chuỗi sync nhân availability; async đổi lấy eventual consistency.
+- Nhiều nguồn cho một màn hình → read model.
+- Việc dài → queue + webhook + "đang xử lý".
+
+## Câu hỏi nối tiếp
+
+- **Ghi DB rồi publish event, crash ở giữa?** **Transactional outbox**.
+- **Async có xoá coupling về schema không?** Không: cần schema registry hoặc versioning cho event.
+- **Bẫy:** "Chuyển sang message là hết lỗi." Lỗi chỉ dời sang consumer: retry, DLQ, message độc vẫn phải thiết kế.
+
+::::deep[Message độc (poison message)]
+Một message luôn làm consumer lỗi (dữ liệu hỏng, schema lạ) sẽ bị retry mãi và **chặn cả partition** phía sau nó nếu xử lý tuần tự. Giới hạn số lần retry, rồi chuyển message sang **DLQ** kèm lý do lỗi, alert, và có công cụ xem/sửa/đẩy lại từ DLQ. Phân biệt lỗi tạm thời (DB chậm: retry có backoff) với lỗi vĩnh viễn (parse lỗi: vào DLQ ngay).
+::::

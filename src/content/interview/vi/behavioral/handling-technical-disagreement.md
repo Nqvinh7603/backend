@@ -10,29 +10,45 @@ related: [code-review-what-to-look-for, giving-critical-feedback-engineer, deadl
 
 ## Trả lời ngắn
 
-Mình hỏi lý do của người kia trước, rồi tách "khẩu vị" khỏi "nguyên tắc". Nếu là khẩu vị thì để tác giả quyết. Nếu chạm nguyên tắc (đúng đắn, bảo mật, chi phí vận hành) thì đưa cuộc trao đổi về tiêu chí và dữ liệu: viết hai phương án kèm trade-off, chuyển từ comment sang nói chuyện trực tiếp, và nếu vẫn không thống nhất thì nhờ người có quyền quyết định. Khi đã chốt, mình disagree and commit: làm hết sức theo quyết định dù mình đã phản đối.
+Hỏi **lý do của người kia** trước, rồi tách **khẩu vị** khỏi **nguyên tắc**. Khẩu vị thì để tác giả quyết. Chạm nguyên tắc (đúng đắn, bảo mật, chi phí vận hành) thì đưa về **tiêu chí và dữ liệu**, nói trực tiếp, và nếu vẫn bế tắc thì nhờ người có quyền quyết. Đã chốt thì **disagree and commit**.
 
-## Giải thích sâu
+## 1. Tình huống mẫu (STAR)
 
-### Khung trả lời STAR
-- **Situation**: "Trong một PR, đồng nghiệp gọi đồng bộ sang service thanh toán; mình muốn dùng event qua Kafka."
-- **Task**: "Chọn được cách đúng mà không làm chậm release và không làm căng thẳng."
-- **Action**: "Mình hỏi vì sao bạn ấy chọn đồng bộ: hoá ra cần trả kết quả ngay cho người dùng. Mình viết một trang so sánh: độ trễ, xử lý khi thanh toán chậm, độ phức tạp vận hành. Sau 15 phút gọi nhanh, cả hai đồng ý gọi đồng bộ có timeout và circuit breaker, còn phần gửi thông báo thì đi qua event."
-- **Result**: "Release đúng hẹn; ba tháng sau có sự cố thanh toán chậm, circuit breaker giữ cho checkout không sập."
+- **Situation**: đồng nghiệp gọi đồng bộ sang service thanh toán; mình muốn dùng event qua Kafka.
+- **Task**: chọn đúng cách mà không làm chậm release, không làm căng thẳng.
+- **Action**: hỏi vì sao bạn ấy chọn đồng bộ: cần trả kết quả ngay cho người dùng. Mình viết một trang so sánh độ trễ, xử lý khi thanh toán chậm, độ phức tạp vận hành. Sau 15 phút gọi nhanh, cả hai đồng ý: thanh toán gọi đồng bộ có **timeout và circuit breaker**, thông báo đi qua event.
+- **Result**: release đúng hẹn; ba tháng sau thanh toán chậm, circuit breaker giữ checkout không sập.
 
-### Nguyên tắc
-- Sau 2–3 lượt comment qua lại thì gọi điện hoặc gặp trực tiếp.
-- Nói về hệ quả đo được, không nói "cách của tôi đẹp hơn".
-- Với junior: nếu chỉ là khẩu vị, để họ làm theo cách của họ; họ học được nhiều hơn và có trách nhiệm hơn.
-- Quyết định quan trọng nên ghi thành ADR để không tranh luận lại sau.
+## 2. Nguyên tắc khi tranh luận
 
-**Disagree and commit**: nêu phản đối rõ ràng, có lý lẽ trước khi chốt; sau khi chốt thì không làm chậm hay "đợi nó thất bại". Nếu dữ liệu mới xuất hiện thì mở lại có căn cứ.
+- Sau **2–3 lượt comment** qua lại thì gọi điện hoặc gặp trực tiếp.
+- Nói về **hệ quả đo được**, không nói "cách của tôi đẹp hơn".
+- Với junior, nếu chỉ là khẩu vị thì để họ làm theo cách của họ: họ học nhiều hơn và có trách nhiệm hơn.
+- Quyết định quan trọng ghi thành **ADR** (Architecture Decision Record, bản ghi quyết định kiến trúc) để không cãi lại sau.
 
-### Câu mẫu
-"Mình nghĩ cách này có rủi ro X khi tải cao. Mình có thể sai, bạn đã cân nhắc trường hợp đó chưa? Nếu chưa chắc, mình thử đo nhanh trong nửa ngày rồi quyết?"
+## 3. Disagree and commit là gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Trước khi chốt**: phản đối rõ ràng, có lý lẽ.
+- **Sau khi chốt**: làm hết sức, không làm chậm hay "đợi nó thất bại".
+- **Có dữ liệu mới**: mở lại, có căn cứ.
 
-- Hỏi tiếp: "Nếu bạn sai thì sao?" → kể một lần mình đổi ý vì lý lẽ của người khác; người phỏng vấn muốn thấy bạn không bảo thủ.
-- Ý ghi điểm: cho thấy bạn tách người khỏi vấn đề và biết khi nào nên leo thang.
-- **Hiểu lầm thường gặp:** disagree and commit là im lặng cho qua. Nó yêu cầu phản đối công khai trước khi quyết định.
+## 4. Câu nói mẫu
+
+> "Mình nghĩ cách này có rủi ro X khi tải cao. Mình có thể sai, bạn đã cân nhắc trường hợp đó chưa? Nếu chưa chắc, mình thử đo nhanh nửa ngày rồi quyết nhé?"
+
+## Tóm tắt
+
+- Hỏi lý do trước; tách khẩu vị khỏi nguyên tắc.
+- Đưa về tiêu chí, dữ liệu, trade-off viết ra.
+- 2–3 lượt comment thì chuyển sang nói chuyện; bế tắc thì leo thang.
+- Disagree and commit: phản đối công khai trước, làm hết sức sau.
+
+## Câu hỏi nối tiếp
+
+- **Nếu bạn sai thì sao?** Kể một lần mình đổi ý vì lý lẽ của người khác; người phỏng vấn muốn thấy bạn không bảo thủ.
+- **Điều gì ghi điểm?** Tách người khỏi vấn đề và biết khi nào nên leo thang.
+- **Bẫy:** "Disagree and commit là im lặng cho qua." Nó yêu cầu phản đối công khai trước khi quyết định.
+
+::::deep[Khi nào nên leo thang và leo thang thế nào]
+Leo thang khi hai bên đã nêu đủ lý lẽ, quyết định ảnh hưởng ngoài phạm vi một PR (kiến trúc, chi phí, bảo mật), và bế tắc làm chậm việc. Cùng viết một trang: bối cảnh, hai phương án, trade-off, đề xuất của mỗi bên, rồi đưa cho tech lead hoặc architect. Leo thang cùng nhau, không phải "đi mách", giữ được quan hệ.
+::::

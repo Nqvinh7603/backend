@@ -10,38 +10,47 @@ related: [llm-as-judge-trust-and-calibration, prompt-regression-ci-gate-and-mode
 
 ## Short answer
 
-Split it in two: the code around the LLM (JSON parsing, error handling, timeouts) gets ordinary unit tests with a mocked model; the behaviour of prompt plus model is measured as a pass rate on a golden set of 100-300 cases. Each case goes through layers: hard checks (schema, citations, length), reference comparison (numbers, codes), then LLM-as-judge with a rubric for the rest. The merge gate compares with the running version's rate, not with 100%.
+Split it in two: **the code around the LLM** (JSON parsing, error handling, timeouts) gets **ordinary unit tests with a mocked model**; **the behaviour of prompt + model** is measured as **a pass rate over a golden set** of 100–300 cases. Each case goes through layers: **hard checks** (schema, citations, length), **reference comparison** (numbers, codes), then **LLM-as-judge** with a rubric. The merge gate **compares against the current production pass rate**, not 100%.
 
-## Deep dive
-
-### Why traditional tests fail
+## 1. Why do traditional tests fall short?
 
 | Property | Consequence |
-| --- | --- |
-| Free text | the same meaning, many phrasings |
-| Non-deterministic | same input, right one time, wrong the next |
-| Wide blast radius | one sentence in the prompt affects every kind of question |
+|---|---|
+| Free-form text | Same meaning, many wordings |
+| Non-deterministic | Same input, right sometimes, wrong other times |
+| Wide-reaching changes | Editing one prompt sentence affects every question group |
 
-With a mocked model, 312 tests stay green while 18% of refund answers contradict the policy.
+With a mocked model, **312 tests stay green** while **18%** of refund answers violate policy.
 
-### The golden set
+## 2. How do you build the golden set?
 
-- Real questions from logs (PII-redacted), cases from incidents, edge cases written by people.
-- Each case: question, context or policy, answer or criteria, slice.
-- Answers approved by people; never generated from the current output, or the golden set locks in today's bugs.
-- Keep about 20% as a hidden set to avoid overfitting.
+- **Real questions from logs** (PII removed), cases from **incidents**, human-written **edge** cases.
+- Each case: question, context or policy, expected answer or criteria, **slice** (question group).
+- Answers **reviewed by people**; never generated from current output, or the golden set **locks in today's bugs**.
+- Keep ~**20% as a hidden set** to avoid "teaching to the test".
 
-### Layers of checks, cheap to expensive
+## 3. The check layers, cheapest first?
 
-1. Hard checks: valid JSON schema, has citations, no banned phrases.
-2. Reference comparison: "14 days", "SKU-889".
-3. LLM-as-judge with a yes/no rubric. Spring AI has `FactCheckingEvaluator` and `RelevancyEvaluator`, implementing the `Evaluator` interface.
-4. Human grading of samples to calibrate the judge.
+1. **Hard checks**: valid JSON schema, citations present, no banned phrases.
+2. **Reference comparison**: "14 days", "SKU-889".
+3. **LLM-as-judge** with a yes/no rubric; Spring AI has `FactCheckingEvaluator`, `RelevancyEvaluator` implementing the `Evaluator` interface.
+4. **Human spot-checks** to calibrate the judge.
 
-Read results per slice; the total often hides a small slice dropping sharply.
+Look at results **per slice**: the overall number often hides a small slice dropping sharply.
 
-## Tips & follow-ups
+## Summary
 
-- Mention noise: with 200 cases and a true rate of 92%, a run may land anywhere from 89-95%; a 2-point gap says nothing yet.
-- Follow-up: "When does it run?" → on PRs changing the prompt, model or RAG config, and nightly.
-- **Common misconception:** embedding similarity to a sample answer is enough to decide pass/fail. An answer with one wrong number is still very "similar".
+- Code around the LLM: normal unit tests; behaviour: pass rate on a golden set.
+- Golden set from real logs, incidents, edge cases; answers reviewed by people.
+- Hard checks → reference comparison → judge → human spot-checks.
+- The merge gate compares to production, per slice.
+
+## Follow-up questions
+
+- **When do you run it?** On PRs that change prompts, models, RAG config, and nightly.
+- **Does a 2-point difference mean anything?** Not necessarily (see the fold on noise).
+- **Trap:** "Embedding similarity to the reference answer is enough to pass." An answer wrong by one number is still very "similar".
+
+::::deep[Statistical noise in pass rates]
+With 200 cases and a true rate of 92%, the standard deviation ≈ √(0.92 × 0.08 / 200) ≈ 1.9 points, so each run may land anywhere from **89–95%**. A 2-point gap between versions says little. To decide: run several times, compare **case by case** between versions (which cases flipped from pass to fail), and set the gate threshold on a confidence interval rather than one absolute number.
+::::

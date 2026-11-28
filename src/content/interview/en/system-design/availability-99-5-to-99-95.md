@@ -10,28 +10,52 @@ related: [back-of-envelope-qps-and-downtime, overload-protection-traffic-spike, 
 
 ## Short answer
 
-Going from ~3.6 hours to ~22 minutes of downtime per month means no single points of failure remain and every incident is detected and fixed within minutes. You need to: measure where today's downtime actually comes from, add redundancy at every tier (multiple instances, multiple AZs, a database with automatic failover), deploy safely (canary, fast rollback), isolate dependency failures (timeouts, circuit breakers, degradation) and monitor against SLOs.
+Going from ~3.6 hours to **~22 minutes of downtime per month** means **no single point of failure left** and every incident detected and mitigated **within minutes**. In order: measure where downtime comes from, add redundancy at every layer, deploy safely, isolate dependency failures, monitor against SLOs.
 
-## Deep dive
+## 1. Where does today's downtime come from?
 
-Start with data: categorise the last six months of downtime. Typically > 50% comes from deployments and config changes, the rest from dependencies, the database and infrastructure.
+- Classify the **last 6 months** of downtime before doing anything.
+- Typically **more than 50%** comes from **deploys and config changes**; the rest from dependencies, the database, infrastructure.
 
-| Downtime source | Countermeasure |
+## 2. How do you handle each source?
+
+| Source | Measure |
 |---|---|
-| Bad deploy | Rolling/canary, health checks, feature flags, rollback < 5 min |
-| Instance/AZ dies | ≥ 3 instances across 2–3 AZs, LB drops unhealthy nodes |
-| DB primary dies | Synchronous replica + automatic failover (Patroni, RDS Multi-AZ), RTO < 1 min |
-| Slow/dead dependency | Timeouts, jittered retries, circuit breaker, bulkhead, fallback |
+| Bad deploy | Rolling/canary, health checks, feature flags, rollback < 5 minutes |
+| Instance/AZ dies | ≥ 3 instances across 2–3 AZs, load balancer drops bad nodes |
+| DB primary dies | Synchronous replica + automatic failover (Patroni, RDS Multi-AZ), RTO < 1 minute |
+| Slow/dead dependency | Timeouts, retries with jitter, circuit breaker, bulkhead, fallback |
 | Overload | Autoscaling, rate limiting, load shedding |
 | Slow detection | SLO/burn-rate alerts, on-call, runbooks |
 
-Check the maths: three components in series at 99.9% each give only ~99.7%, so everything on the critical path must be ≥ 99.99% or redundant. The 0.05% error budget (~22 min/month) governs release pace: when it's spent, pause features and focus on stability.
+## 3. What does the availability maths say?
 
-Each extra nine usually costs a lot (doubled infrastructure, multi-AZ, on-call), so confirm the business really needs 99.95% and for which flows.
+```text
+99.9% × 99.9% × 99.9% ≈ 99.7%   // three components in series
+target 99.95% → error budget 0.05% ≈ 22 minutes/month
+```
 
-## Tips & follow-ups
+- Components on the critical path must be **≥ 99.99%** or redundant.
+- The **error budget** sets the release pace: when it's spent, stop new features and focus on stability.
 
-- Distinguish MTBF and MTTR: at this level, shortening recovery is often cheaper than preventing every failure.
-- Senior signal: chaos testing, game days, regularly exercising failover rather than just configuring it.
-- Follow-up: "How do you measure availability?" Successful request ratio from the user's perspective, not server uptime.
-- **Common misconception:** more servers mean more availability. If failures mostly come from deploys or a shared dependency, more servers change nothing.
+## 4. Is it worth the money?
+
+- Each extra nine usually **raises cost significantly**: doubled infrastructure, multi-AZ, on-call.
+- Ask: which **flows** does the business need at 99.95% (payments? or the admin pages too?).
+
+## Summary
+
+- Measure first: is downtime from deploys, dependencies or infrastructure?
+- Remove single points of failure: multiple instances, multiple AZs, automatic DB failover.
+- Safe deploys and rollback in under 5 minutes.
+- Isolate dependencies, alert on SLOs, use the error budget to pace releases.
+
+## Follow-up questions
+
+- **MTBF or MTTR?** At this level, cutting **MTTR** (time to recover) is usually cheaper than preventing every failure (raising MTBF).
+- **How do you measure availability?** The success rate of requests as users see them, not server uptime.
+- **Trap:** "More servers means more availability." If failures come mostly from deploys or a shared dependency, more servers change nothing.
+
+::::deep[Proving failover instead of just configuring it]
+Failover that has never run might as well not exist. Schedule **game days** and **chaos testing**: take down an AZ, kill the primary DB, slow a dependency, then measure real detection and recovery time. The results often expose wrong timeouts, connection pools that don't reconnect, or DNS caches holding the old address.
+::::

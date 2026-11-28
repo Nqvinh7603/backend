@@ -10,13 +10,13 @@ related: [nginx-location-proxy-pass-rules, nginx-upstream-keepalive-buffering-re
 
 ## Short answer
 
-A forward proxy sits on the client side and goes out to the Internet on the client's behalf (corporate proxy, VPN); the server only sees the proxy. A reverse proxy sits on the server side, accepts requests for the backends and forwards them: TLS termination, load balancing, path routing, caching, rate limiting; the client only sees the proxy. Since the backend only sees the proxy's IP, the proxy must pass `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`.
+A **forward proxy** sits **on the client side** and goes out to the Internet on the client's behalf (corporate proxy, VPN); servers see only the proxy. A **reverse proxy** sits **on the server side**, accepting requests for the backends and forwarding them: TLS termination, load balancing, path routing, caching, rate limiting; clients see only the proxy. Backends see only the proxy's IP, so the proxy must send **`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`**.
 
-## Deep dive
+## 1. What breaks without X-Forwarded-*?
 
-### Why X-Forwarded-* matters
-
-Without these headers the backend logs and rate-limits by the proxy's IP, generates `http://` redirects even though the client used HTTPS (causing redirect loops or broken `Secure` cookies), and builds absolute links with the wrong host. In Spring Boot 4.2+: `server.request.header.forwarded.strategy=web-server` (Tomcat's `RemoteIpValve`) or `framework`; before 4.2 it was `server.forward-headers-strategy=native`.
+- Logs and rate limits key on **the proxy's IP**, not the client's.
+- Redirects come out as **`http://`** even though the client uses HTTPS: redirect loops, broken `Secure` cookies.
+- Absolute links get **the wrong host**.
 
 ```nginx
 proxy_set_header Host              $host;
@@ -24,17 +24,38 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
 proxy_set_header X-Forwarded-Proto $scheme;
 ```
 
-### Getting the client IP through several proxies
+Spring Boot **4.2+**: `server.request.header.forwarded.strategy=web-server` (using Tomcat's `RemoteIpValve`) or `framework`; before 4.2 it's `server.forward-headers-strategy=native`.
 
-`X-Forwarded-For: client, proxy1, proxy2` — each hop appends the IP it saw. The first element is client-supplied, so **do not trust it**. The right approach: read right to left, skipping IPs in your trusted proxy ranges; the first untrusted IP is the client. Nginx: `set_real_ip_from` + `real_ip_recursive on`; Tomcat: `internalProxies`/`trustedProxies`.
+## 2. Getting the real client IP through several proxies?
 
-### Reverse proxy or API gateway
+```text
+X-Forwarded-For: client, proxy1, proxy2   // each layer appends the IP it saw
+```
 
-Nginx is enough for one entry point with TLS, path routing and per-IP rate limiting. Pick an API gateway (Spring Cloud Gateway, Kong, Envoy) when you need per-API logic: JWT validation, per-client quotas, request transformation, dynamic config, per-route observability.
+- The first entry **can be sent by the client itself** → **don't trust it**.
+- Read **right to left**, skipping IPs in your trusted proxy ranges; the first untrusted IP is the client.
+- Nginx: `set_real_ip_from` + `real_ip_recursive on`; Tomcat: `internalProxies`/`trustedProxies`.
 
-## Tips & follow-ups
+## 3. Reverse proxy or API gateway?
 
-- Strong signal: trust forwarded headers only when the request really comes from your proxy; if the backend is directly exposed, attackers can spoof their IP.
-- Follow-up: "Is there a standard header?" — `Forwarded` (RFC 7239), though `X-Forwarded-*` is still more common.
-- An L4 load balancer does not read HTTP; to preserve the client IP use the PROXY protocol.
-- **Common misconception:** the first entry in `X-Forwarded-For` is the client IP; that value can be forged.
+| | Reverse proxy (Nginx) | API gateway (Spring Cloud Gateway, Kong, Envoy) |
+|---|---|---|
+| Enough when | One entry point, TLS, path routing, per-IP rate limits | You need per-API logic |
+| Adds | | JWT validation, per-client quotas, request transforms, dynamic config, per-route observability |
+
+## Summary
+
+- A forward proxy acts for clients; a reverse proxy acts for servers.
+- Reverse proxies send X-Forwarded-* so backends know the real client.
+- Read X-Forwarded-For from the right, skipping trusted proxies.
+- For per-API logic, move up to an API gateway.
+
+## Follow-up questions
+
+- **A more standard header?** `Forwarded` (RFC 7239), though `X-Forwarded-*` is still more common.
+- **How does an L4 load balancer keep the client IP?** L4 doesn't read HTTP; use the **PROXY protocol**.
+- **Trap:** "The first entry in `X-Forwarded-For` is the client IP." That value can be forged.
+
+::::deep[Trust forwarded headers only from your own proxies]
+Enabling forwarded-header handling on a backend **exposed directly to the Internet** invites spoofing: an attacker sends `X-Forwarded-For: 1.2.3.4` to dodge rate limits, or `X-Forwarded-Proto: https` to pass HTTPS checks. Backends should accept traffic only from the proxy (network policies, security groups), with an explicit list of trusted proxies.
+::::
