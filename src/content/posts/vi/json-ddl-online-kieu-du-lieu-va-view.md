@@ -102,7 +102,7 @@ Migration thêm một cột nullable vào bảng `orders` chỉ mất **3 ms** k
 
 ## 2. Ý chính
 
-Dữ liệu sống lâu hơn code. Mỗi quyết định về cột, kiểu và view là lời hứa với hàng triệu dòng đã ghi và mọi phiên bản ứng dụng đang chạy cùng lúc. Vì vậy đổi schema trên bảng lớn đi theo **expand/contract**: thêm cột mới, ghi kép, backfill theo batch, chuyển đọc, cuối cùng mới bỏ cột cũ.
+Dữ liệu sống lâu hơn code, nên đổi schema trên bảng lớn đi theo **expand/contract**: thêm cột mới, ghi kép, backfill theo batch, chuyển đọc, cuối cùng mới bỏ cột cũ.
 
 | Lựa chọn | Dùng khi | Không dùng khi |
 | --- | --- | --- |
@@ -110,7 +110,6 @@ Dữ liệu sống lâu hơn code. Mỗi quyết định về cột, kiểu và 
 | JSON | thưa, khác theo loại bản ghi, chỉ hiển thị | trường có trong mọi `WHERE` |
 | Expression index / GIN trên JSON | thỉnh thoảng lọc theo một trường JSON | trường đã là điều kiện chính: nâng thành cột |
 | View | đơn giản hoá truy vấn, tương thích ngược khi đổi tên | che một `GROUP BY` rồi JOIN vào nó |
-| Materialized view | báo cáo chấp nhận trễ | số dư, tồn kho |
 
 ### 2.1 ALTER "online" khoá gì?
 
@@ -139,7 +138,7 @@ ALTER TABLE orders ADD CONSTRAINT note_nn NOT NULL note NOT VALID;
 ALTER TABLE orders VALIDATE CONSTRAINT note_nn;
 ```
 
-Từ Java, Flyway hoặc Liquibase chạy các câu này. Go (golang-migrate) hay Node.js (Prisma, Knex) gặp đúng các khoá này, vì đây là việc của database.
+Flyway, Liquibase, golang-migrate hay Prisma đều gặp đúng các khoá này, vì đây là việc của database.
 
 ::::deep[Kiểu dữ liệu và view: những bẫy đáng nhớ]
 - **Số nguyên**: kiểu nhỏ nhất đủ chứa; id có thể lớn thì `BIGINT` từ đầu. `INT(11)` chỉ là độ rộng hiển thị.
@@ -151,8 +150,6 @@ Từ Java, Flyway hoặc Liquibase chạy các câu này. Go (golang-migrate) ha
 ::::
 
 ## 4. Làm việc với AI
-
-AI viết migration đúng cú pháp rất nhanh, nhưng không biết bảng của bạn có bao nhiêu dòng hay ai đang giữ transaction dài.
 
 **Giao cho AI:** bản nháp migration theo expand/contract, script backfill theo batch, liệt kê view có `GROUP BY` bị JOIN.
 

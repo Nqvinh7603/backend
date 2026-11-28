@@ -102,7 +102,7 @@ A migration adding a nullable column to `orders` took **3 ms** in rehearsal. In 
 
 ## 2. Key idea
 
-Data outlives code. Every decision about columns, types and views is a promise to millions of existing rows and to every application version running at the same time. So schema changes on big tables follow **expand/contract**: add the new column, dual-write, backfill in batches, switch reads, and only then drop the old column.
+Data outlives code, so schema changes on big tables follow **expand/contract**: add the new column, dual-write, backfill in batches, switch reads, and only then drop the old column.
 
 | Choice | Use when | Don't use when |
 | --- | --- | --- |
@@ -110,7 +110,6 @@ Data outlives code. Every decision about columns, types and views is a promise t
 | JSON | sparse, varies by record type, display only | the field appears in every `WHERE` |
 | Expression index / GIN on JSON | occasional filtering on one JSON field | it's become a main condition: promote it to a column |
 | View | simplifying queries, backward compatibility after a rename | hiding a `GROUP BY` and then joining to it |
-| Materialized view | reports that tolerate staleness | balances, stock levels |
 
 ### 2.1 What does an "online" ALTER lock?
 
@@ -139,7 +138,7 @@ ALTER TABLE orders ADD CONSTRAINT note_nn NOT NULL note NOT VALID;
 ALTER TABLE orders VALIDATE CONSTRAINT note_nn;
 ```
 
-From Java, Flyway or Liquibase run these. Go (golang-migrate) and Node.js (Prisma, Knex) hit exactly the same locks, because it's the database's doing.
+Flyway, Liquibase, golang-migrate and Prisma all hit exactly these locks, because it's the database's doing.
 
 ::::deep[Data types and views: traps worth remembering]
 - **Integers**: the smallest type that fits; ids that may grow should be `BIGINT` from the start. `INT(11)` is only a display width.
@@ -151,8 +150,6 @@ From Java, Flyway or Liquibase run these. Go (golang-migrate) and Node.js (Prism
 ::::
 
 ## 4. Working with AI
-
-AI writes syntactically correct migrations fast, but doesn't know how many rows your table has or who's holding a long transaction.
 
 **Hand to AI:** drafting expand/contract migrations, batch backfill scripts, listing views with `GROUP BY` that get joined.
 
