@@ -49,8 +49,24 @@ related: [dockerfile-spring-boot-best-practices, jvm-container-crashloop-oomkill
 
 - **Container Linux chạy trên Mac thế nào?** Docker Desktop chạy một VM Linux nhỏ ở dưới.
 - **Vì sao exit code 137?** 128 + 9 (SIGKILL), do OOM killer hoặc bị kill cưỡng bức.
+- **Vì sao dùng Docker?** Đóng gói app cùng runtime và thư viện thành **một image có version**: chạy giống nhau ở máy dev, CI và production (hết "máy em chạy được"), khởi động nhanh, dễ nhân bản khi scale.
 - **Bẫy:** "Container là máy ảo nhẹ." Thực ra nó là process bình thường bị cô lập.
 
 ::::deep[Vì sao chạy qua shell làm mất SIGTERM]
 `ENTRYPOINT java -jar app.jar` (dạng shell) chạy `/bin/sh -c "java …"`: shell là PID 1, JVM là process con, và nhiều shell không chuyển SIGTERM cho con. Kubernetes gửi SIGTERM, JVM không nhận, hết grace period thì bị SIGKILL: không graceful shutdown. Dùng dạng exec `ENTRYPOINT ["java","-jar","app.jar"]`, hoặc `exec java …` trong script, hoặc một init nhỏ như `tini`.
+::::
+
+::::deep[Luồng tối thiểu: Dockerfile → image → container]
+```dockerfile
+FROM eclipse-temurin:25-jre
+COPY target/app.jar /app/app.jar
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+```
+
+```bash
+docker build -t shop/order:1.4.0 .          # tạo image
+docker run -d -p 8080:8080 shop/order:1.4.0  # chạy một container từ image
+```
+
+Image `openjdk` chính thức đã bị **ngừng cập nhật** từ 2022; dùng bản phân phối đang được bảo trì như **Eclipse Temurin**, Amazon Corretto hoặc image distroless. Bản này cho ý tưởng; Dockerfile production còn cần multi-stage build, user không phải root và layer riêng cho thư viện.
 ::::
