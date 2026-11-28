@@ -48,7 +48,7 @@ export default async function LockedQuestionPage({ params }: PageProps<"/[lang]/
       next={next ? { href: href(next.slug), title: next.title } : nextTopic && { href: questionHref(lang, nextTopic.id), title: nextTopic.title, isTopic: true }}
     >
       <article>
-        <QuestionHeader locale={lang} question={question} position={{ index, total: items.length }} share={{ url: absoluteUrl(href(question.slug)), description: topic.title }} />
+        <QuestionHeader locale={lang} question={question} share={{ url: absoluteUrl(href(question.slug)), description: topic.title }} />
         <div className="mt-10">
           <ProLockPanel locale={lang} variant="question" />
         </div>

@@ -81,7 +81,6 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
         <QuestionHeader
           locale={lang}
           question={question}
-          position={{ index, total: items.length }}
           minutes={getStrings(lang).web.minutes(data.minutes)}
           share={{ url: absoluteUrl(href(question.slug)), description: topic.title }}
           commentTarget={commentTarget("question", question.id)}
