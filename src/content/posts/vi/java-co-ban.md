@@ -153,7 +153,7 @@ javap -v Hello.class | grep major    # major version: 69 (= Java 25)
 # Dockerfile: FROM eclipse-temurin:25-jre   (không dùng latest)
 ```
 
-Ngôn ngữ khác: Go ghim bằng dòng `go 1.x` trong `go.mod`; Node.js bằng `engines` và `.nvmrc`.
+Go ghim bằng dòng `go 1.x` trong `go.mod`; Node.js bằng `.nvmrc`.
 
 ::::deep[JDK, JIT warm-up và vài hiểu lầm]
 - **JVM** gồm class loader, GC, interpreter và JIT; **JRE** thêm thư viện chuẩn; **JDK** thêm `javac`, `jar`, `jshell`, `jcmd`, `jfr`. Có nhiều bản phân phối OpenJDK (Temurin, Corretto, Zulu, Oracle); chọn một và ghim.

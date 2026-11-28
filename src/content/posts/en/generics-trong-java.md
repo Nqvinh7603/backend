@@ -164,7 +164,6 @@ When writing a signature, ask two questions. Does this parameter **provide** or 
 | `? super T` | the parameter only receives (consumer), comparators, callbacks | you need to read exactly `T` back |
 | `List<?>` | element type doesn't matter: `size`, `clear`, printing | you need to write |
 | Type token (`Class<T>`, `TypeReference`) | creating objects or arrays, deserializing JSON | compile-time checks are enough |
-| Raw type | the class literal `List.class`, old libraries | any new code |
 
 ### 2.1 What does erasure forbid?
 
@@ -213,8 +212,6 @@ To find the bad write, wrap the list in `Collections.checkedList(list, String.cl
 ::::
 
 ## 4. Working with AI
-
-AI writes generic signatures that look right and compile. What you check is where types are bypassed and whether a signature is too rigid.
 
 **Hand to AI:** converting raw types to generics, writing PECS signatures, generating tests that call the API with `List<Integer>`, `List<Number>` and mixed lists.
 

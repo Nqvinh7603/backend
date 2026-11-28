@@ -153,7 +153,7 @@ javap -v Hello.class | grep major    # major version: 69 (= Java 25)
 # Dockerfile: FROM eclipse-temurin:25-jre   (never latest)
 ```
 
-Other languages: Go pins with a `go 1.x` line in `go.mod`; Node.js with `engines` and `.nvmrc`.
+Go pins with a `go 1.x` line in `go.mod`; Node.js with `.nvmrc`.
 
 ::::deep[The JDK, JIT warm-up and a few misconceptions]
 - The **JVM** has the class loader, GC, interpreter and JIT; the **JRE** adds the standard library; the **JDK** adds `javac`, `jar`, `jshell`, `jcmd`, `jfr`. There are several OpenJDK distributions (Temurin, Corretto, Zulu, Oracle); pick one and pin it.

@@ -164,7 +164,6 @@ Khi viết chữ ký, hỏi hai câu. Tham số này **cung cấp** hay **nhận
 | `? super T` | tham số chỉ nhận vào (consumer), comparator, callback | cần đọc ra đúng kiểu `T` |
 | `List<?>` | không quan tâm kiểu phần tử: `size`, `clear`, in ra | cần ghi |
 | Type token (`Class<T>`, `TypeReference`) | tạo object, mảng, deserialize JSON | chỉ cần kiểm tra lúc compile |
-| Raw type | class literal `List.class`, thư viện cũ | mọi code mới |
 
 ### 2.1 Erasure cấm gì?
 
@@ -213,8 +212,6 @@ Cần tìm chỗ ghi sai: bọc bằng `Collections.checkedList(list, String.cla
 ::::
 
 ## 4. Làm việc với AI
-
-AI viết chữ ký generic trông đúng và compile được. Phần bạn kiểm là chỗ kiểu bị lách và chữ ký có quá cứng không.
 
 **Giao cho AI:** chuyển raw type sang generic, viết chữ ký PECS, sinh test gọi API với `List<Integer>`, `List<Number>` và list trộn kiểu.
 
