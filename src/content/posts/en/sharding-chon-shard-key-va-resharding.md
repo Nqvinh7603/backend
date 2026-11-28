@@ -11,7 +11,7 @@ tags: [sharding, shard-key, consistent-hashing, resharding, snowflake-id]
 
 > **Data in system design** series: [1. Choosing a database](/en/posts/chon-database-sql-nosql-newsql) · **2. Sharding: shard keys and resharding**
 
-Partitioning inside one server is covered in [JOINs and partitioning](/en/posts/join-algorithm-va-partition#7-partitioning-a-table). This post goes on to many servers: when to shard, how to pick a shard key through four real problems, and how to add shards without stopping the system.
+Partitioning inside one server is covered in [JOINs and partitioning](/en/posts/join-algorithm-va-partition). This post goes on to many servers: when to shard, how to pick a shard key through four real problems, and how to add shards without stopping the system.
 
 :::summary
 - No bottleneck, no sharding: ≥ 50M rows → partition; ≥ 200M rows or ≥ 3,000 write TPS → think about sharding.
@@ -146,7 +146,7 @@ For read-heavy load, replicas and cache are usually enough; no sharding needed y
 | Middleware (Vitess, Citus, ShardingSphere) | Routing and resharding tools | One more layer to run and understand deeply |
 | Self-sharding systems (Cassandra, MongoDB, TiDB, DynamoDB) | Sharding built in | You accept that system's data model and limits |
 
-Sharding costs you a lot: global unique and foreign keys, cross-shard transactions and joins, global secondary indexes, routing, rebalancing. The full list is in the "Partition or shard" table in [the partitioning post](/en/posts/join-algorithm-va-partition#7-partitioning-a-table).
+Sharding costs you a lot: global unique and foreign keys, cross-shard transactions and joins, global secondary indexes, routing, rebalancing. The full list is in the "Partition or shard" table in [the partitioning post](/en/posts/join-algorithm-va-partition).
 ::::
 
 ## 2. Range, hash and consistent hashing

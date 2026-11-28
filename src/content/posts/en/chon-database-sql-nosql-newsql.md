@@ -103,7 +103,7 @@ Divide peak TPS by the ceiling to get the number of nodes. Example: 50 million o
 pgbench and sysbench report tens of thousands of TPS on simple statements; real transactions have 5–10 statements, secondary indexes, triggers and contention. Measure with real load (k6, Gatling) before you conclude you need to scale.
 :::
 
-**Big table:** measure first, then climb one step at a time: query → index → archive → cache → parallelism → primary-replica → partition/shard → a different database ([case study](/en/posts/join-algorithm-va-partition#8-case-study-what-to-do-with-a-table-thats-too-big)).
+**Big table:** measure first, then climb one step at a time: query → index → archive → cache → parallelism → primary-replica → partition/shard → a different database ([case study](/en/posts/join-algorithm-va-partition)).
 
 ::::deep[TPS, contention and the big-table steps]
 - The numbers are rough and depend on hardware and queries. **TPS** here means multi-statement business transactions in the TPC-C style (orders, payments), not a single `INSERT`.

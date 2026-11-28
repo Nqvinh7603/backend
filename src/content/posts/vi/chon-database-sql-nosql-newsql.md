@@ -103,7 +103,7 @@ Lấy peak TPS chia cho mức tối đa để ra số node. Ví dụ 50 triệu 
 pgbench, sysbench cho hàng chục nghìn TPS trên câu lệnh đơn giản; transaction thật có 5–10 câu, index phụ, trigger và tranh chấp. Đo bằng tải thật (k6, Gatling) trước khi kết luận cần scale.
 :::
 
-**Bảng to:** đo trước, rồi leo từng bậc: query → index → archive → cache → song song → primary-replica → partition/shard → database khác ([case study](/posts/join-algorithm-va-partition#8-case-study-một-bảng-quá-lớn-thì-làm-gì)).
+**Bảng to:** đo trước, rồi leo từng bậc: query → index → archive → cache → song song → primary-replica → partition/shard → database khác ([case study](/posts/join-algorithm-va-partition)).
 
 ::::deep[TPS, contention và các bậc cho bảng to]
 - Con số thô, phụ thuộc phần cứng và truy vấn. **TPS** ở đây là transaction nghiệp vụ nhiều câu lệnh kiểu TPC-C (đơn hàng, thanh toán), không phải một câu `INSERT`.
