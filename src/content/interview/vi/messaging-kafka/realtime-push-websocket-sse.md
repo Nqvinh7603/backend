@@ -10,28 +10,39 @@ related: [why-message-broker, queue-vs-pubsub-push-pull]
 
 ## Trả lời ngắn
 
-Polling: client hỏi định kỳ, đơn giản nhưng tốn request và trễ theo chu kỳ. Long polling: server giữ request đến khi có dữ liệu hoặc timeout. SSE: một kết nối HTTP một chiều server → client, tự reconnect, hợp cho feed/notification. WebSocket: kênh hai chiều, full-duplex, hợp chat, game, trading. Khi đẩy cho rất nhiều người, phần khó không nằm ở giao thức mà ở fan-out và giữ hàng trăm nghìn kết nối.
+**Polling**: client hỏi định kỳ, đơn giản nhưng tốn request và trễ theo chu kỳ. **Long polling**: server **giữ request** tới khi có dữ liệu hoặc timeout. **SSE** (Server-Sent Events): một kết nối HTTP **một chiều server → client**, tự reconnect, hợp feed/notification. **WebSocket**: kênh **hai chiều**, hợp chat, game, trading. Đẩy cho rất nhiều người thì phần khó **không ở giao thức** mà ở **fan-out và giữ hàng trăm nghìn kết nối**.
 
-## Giải thích sâu
+## 1. Bốn cách so với nhau thế nào?
 
-| | Polling | Long polling | SSE | WebSocket |
+| Tiêu chí | Polling | Long polling | SSE | WebSocket |
 |---|---|---|---|---|
 | Chiều | Client hỏi | Client hỏi | Server → client | Hai chiều |
 | Latency | Chu kỳ poll | Gần realtime | Realtime | Realtime |
 | Hạ tầng | HTTP thường | HTTP thường | HTTP, qua proxy dễ | Cần proxy hỗ trợ Upgrade |
 | Reconnect | Không cần | Tự làm | Có sẵn (`Last-Event-ID`) | Tự làm |
 
-Chọn SSE khi chỉ cần server đẩy xuống (giá cổ phiếu, thông báo, tiến độ job) vì nó là HTTP thuần, dễ qua load balancer, có resume. Chọn WebSocket khi client cũng gửi lên liên tục.
+## 2. SSE hay WebSocket?
 
-### Đẩy order book cho hàng trăm nghìn người xem
+- **SSE**: chỉ cần server đẩy xuống (giá cổ phiếu, thông báo, tiến độ job). HTTP thuần, dễ qua load balancer, có resume.
+- **WebSocket**: client cũng **gửi lên liên tục**.
 
-- Gateway giữ kết nối (Netty, Spring WebFlux) tách khỏi service nghiệp vụ; mỗi node giữ khoảng 50K–100K kết nối tuỳ RAM và tần suất.
-- Nguồn cập nhật đi qua broker (Kafka hoặc Redis Pub/Sub); mỗi gateway subscribe theo symbol và fan-out cho client của nó.
-- Gộp và giảm tần suất: gửi snapshot/diff mỗi 100–250 ms thay vì từng thay đổi; client chậm thì bỏ bớt bản cũ (conflation), không xếp hàng vô hạn.
-- Vận hành: tăng giới hạn file descriptor, heartbeat/ping để dọn kết nối chết, load balancer sticky hoặc L4, và khi deploy phải drain dần để tránh hàng triệu client reconnect cùng lúc (thêm jitter khi reconnect).
+## 3. Đẩy order book cho hàng trăm nghìn người xem?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Gateway giữ kết nối** (Netty, Spring WebFlux) tách khỏi service nghiệp vụ; mỗi node khoảng **50K–100K kết nối** tuỳ RAM và tần suất.
+- **Nguồn cập nhật qua broker** (Kafka hoặc Redis Pub/Sub); mỗi gateway subscribe theo symbol và fan-out cho client của nó.
+- **Gộp và giảm tần suất**: snapshot/diff mỗi 100–250 ms thay vì từng thay đổi; client chậm thì **bỏ bản cũ** (conflation), không xếp hàng vô hạn.
+- **Vận hành**: tăng giới hạn file descriptor, ping để dọn kết nối chết, load balancer sticky hoặc L4; deploy thì **drain dần**, reconnect có jitter để tránh reconnect storm.
 
-- Hỏi tiếp: scale WebSocket lên một triệu kết nối cần lo gì? Bộ nhớ mỗi kết nối, fan-out giữa node, reconnect storm.
-- Ý Senior: tách "giữ kết nối" và "logic nghiệp vụ" để scale độc lập.
-- **Hiểu lầm thường gặp:** WebSocket luôn tốt hơn SSE. Với luồng một chiều, SSE đơn giản và thân thiện hạ tầng hơn.
+## Tóm tắt
+
+- Polling đơn giản, tốn; long polling gần realtime.
+- SSE: một chiều, HTTP thuần, tự reconnect.
+- WebSocket: hai chiều.
+- Quy mô lớn: tách gateway kết nối, fan-out qua broker, conflation.
+- Deploy phải drain dần, reconnect có jitter.
+
+## Câu hỏi nối tiếp
+
+- **Một triệu kết nối WebSocket cần lo gì?** Bộ nhớ mỗi kết nối, fan-out giữa các node, reconnect storm.
+- **Vì sao tách gateway?** "Giữ kết nối" và "logic nghiệp vụ" scale độc lập.
+- **Bẫy:** "WebSocket luôn tốt hơn SSE." Với luồng một chiều, SSE đơn giản và thân thiện hạ tầng hơn.

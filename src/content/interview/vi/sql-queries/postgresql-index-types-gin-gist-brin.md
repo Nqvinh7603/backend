@@ -10,33 +10,55 @@ related: [how-database-index-works-btree, why-index-not-used-sargable-query, tab
 
 ## Trả lời ngắn
 
-B-tree là mặc định cho so sánh bằng, khoảng và sắp xếp. Hash chỉ cho `=`; GIN cho giá trị "chứa nhiều phần tử" như JSONB, mảng, full-text, trigram; GiST cho dữ liệu không gian, khoảng thời gian và ràng buộc exclusion; BRIN cho bảng cực lớn mà dữ liệu tự nhiên có thứ tự theo vị trí lưu (log, time series). Chọn theo toán tử mà truy vấn dùng.
+**Chọn theo toán tử** mà truy vấn dùng. **B-tree** là mặc định cho `=`, khoảng và sắp xếp. **GIN** cho giá trị chứa nhiều phần tử (JSONB, mảng, full-text, trigram). **GiST** cho không gian, khoảng thời gian và exclusion constraint. **BRIN** cho bảng cực lớn có thứ tự tự nhiên theo vị trí lưu (log, time series).
 
-## Giải thích sâu
+## 1. Mỗi loại hợp với gì?
 
 | Loại | Toán tử | Ví dụ | Đánh đổi |
 |---|---|---|---|
 | B-tree | `= < > BETWEEN ORDER BY` | id, ngày, email | Đa dụng |
-| Hash | `=` | token dài | Không range/sort; từ PG 10 mới WAL-safe; hiếm khi hơn B-tree đáng kể |
-| GIN | `@> ? && @@`, `LIKE '%x%'` (pg_trgm) | `jsonb`, `text[]`, `tsvector` | Đọc nhanh, ghi chậm (dùng fastupdate/pending list), to |
-| GiST | `&& <-> @>` | PostGIS, `tstzrange`, nearest neighbor | Lossy, cần recheck |
-| SP-GiST | phân hoạch không cân bằng | IP, quadtree | Ngách |
-| BRIN | khoảng theo block | `created_at` của bảng log append-only | Siêu nhỏ (KB cho hàng trăm GB), chỉ hiệu quả khi tương quan vật lý cao |
+| Hash | `=` | token dài | Không range/sort; an toàn WAL từ PG 10 |
+| GIN | `@> ? && @@`, `LIKE '%x%'` (pg_trgm) | `jsonb`, `text[]`, `tsvector` | Đọc nhanh, ghi chậm, to |
+| GiST | `&& <-> @>` | PostGIS, `tstzrange`, láng giềng gần nhất | Lossy (xấp xỉ), phải recheck |
+| SP-GiST | Phân hoạch không cân bằng | IP, quadtree | Ngách |
+| BRIN | Min/max theo khối block | `created_at` bảng log chỉ chèn thêm | Rất nhỏ, chỉ tốt khi dữ liệu có tương quan vật lý |
+
+## 2. Viết ra trông thế nào?
 
 ```sql
-CREATE INDEX ON product USING gin (attributes jsonb_path_ops);   -- attributes @> '{"color":"red"}'
-CREATE INDEX ON users USING gin (name gin_trgm_ops);             -- name ILIKE '%nguyen%'
-CREATE INDEX ON events USING brin (created_at);                  -- bảng 2 tỉ dòng
-ALTER TABLE booking ADD EXCLUDE USING gist (room_id WITH =, stay WITH &&);  -- chống đặt trùng
+CREATE INDEX ON product USING gin (attributes jsonb_path_ops);  -- attributes @> '{"color":"red"}'
+CREATE INDEX ON users   USING gin (name gin_trgm_ops);          -- name ILIKE '%nguyen%'
+CREATE INDEX ON events  USING brin (created_at);                -- bảng 2 tỉ dòng
 ```
 
-Ví dụ exclusion constraint với GiST (cần extension `btree_gist`) là cách database chặn hai booking chồng thời gian cho cùng một phòng — điều unique index không làm được.
+## 3. Exclusion constraint chặn gì mà unique không chặn được?
 
-BRIN hỏng nếu dữ liệu bị update/chèn lộn xộn làm mất tương quan vật lý; khi đó quay về B-tree hoặc partition.
+Unique chỉ chặn **giá trị bằng nhau**. GiST chặn được **hai khoảng chồng nhau**:
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+```sql
+-- cần extension btree_gist
+ALTER TABLE booking ADD EXCLUDE USING gist (room_id WITH =, stay WITH &&);
+-- hai booking cùng phòng, thời gian chồng nhau: lỗi
+```
 
-- Hỏi tiếp: "Tìm kiếm toàn văn trong PostgreSQL đủ chưa hay cần Elasticsearch?" → `tsvector` + GIN đủ cho nhiều trường hợp; cần ranking/fuzzy phức tạp, đa ngôn ngữ thì mới tách.
-- Nêu exclusion constraint là điểm ghi điểm senior.
-- MySQL: InnoDB chủ yếu B-tree, có FULLTEXT, spatial (R-tree), adaptive hash index nội bộ.
-- **Hiểu lầm thường gặp:** "Hash index nhanh hơn B-tree cho `=`" — khác biệt thường không đáng kể, mà mất range và sort.
+## 4. Khi nào BRIN hỏng?
+
+BRIN chỉ lưu min/max cho mỗi dải block. Dữ liệu bị **update hoặc chèn lộn xộn** làm mất tương quan vật lý, mỗi dải phủ gần hết khoảng giá trị, index vô dụng. Khi đó quay về B-tree hoặc partition.
+
+## Tóm tắt
+
+- B-tree mặc định; hash hiếm khi đáng.
+- GIN cho JSONB, mảng, full-text, trigram; đọc nhanh, ghi chậm.
+- GiST cho khoảng, không gian và exclusion constraint.
+- BRIN siêu nhỏ cho bảng append-only có thứ tự.
+- Chọn index theo toán tử của truy vấn.
+
+## Câu hỏi nối tiếp
+
+- **Full-text của PostgreSQL có đủ không, hay cần Elasticsearch?** `tsvector` + GIN đủ cho nhiều trường hợp; tách ra khi cần ranking, fuzzy phức tạp, đa ngôn ngữ.
+- **MySQL có những loại nào?** InnoDB chủ yếu B-tree, có FULLTEXT, spatial (R-tree), và adaptive hash index nội bộ.
+- **Bẫy:** "Hash index nhanh hơn B-tree cho `=`." Khác biệt thường không đáng kể, mà mất range và sort.
+
+::::deep[GIN pending list và kích thước BRIN]
+GIN ghi chậm vì một giá trị JSONB hay `tsvector` sinh ra nhiều entry. Tuỳ chọn `fastupdate` (mặc định bật) gom các entry mới vào pending list rồi gộp vào cây chính khi vacuum hoặc khi list vượt `gin_pending_list_limit`; đọc phải quét thêm list này. BRIN cho bảng hàng trăm GB thường chỉ vài chục đến vài trăm KB, vì mỗi dải 128 page chỉ lưu một cặp min/max.
+::::

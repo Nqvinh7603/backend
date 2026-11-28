@@ -10,22 +10,31 @@ related: [database-constraints-vs-app-validation, clustered-index-vs-heap-table,
 
 ## Trả lời ngắn
 
-Primary key định danh duy nhất mỗi dòng: mỗi bảng có đúng một, không được NULL. Unique key cũng đảm bảo không trùng nhưng một bảng có thể có nhiều, và cột được phép NULL. Key là ràng buộc logic (luật về dữ liệu), còn index là cấu trúc vật lý để tìm nhanh; database thường hiện thực PK/unique bằng một unique index.
+**Primary key** định danh duy nhất mỗi dòng: mỗi bảng **đúng một**, **không được NULL**. **Unique key** cũng chặn trùng, nhưng một bảng có **nhiều**, và cột **được phép NULL**. Key là **luật về dữ liệu**; index là **cấu trúc để tìm nhanh**. Database thường hiện thực PK/unique bằng một unique index.
 
-## Giải thích sâu
+## 1. Khác nhau ở đâu?
 
-| | Primary key | Unique key |
+| Tiêu chí | Primary key | Unique key |
 |---|---|---|
 | Số lượng | 1 mỗi bảng | Nhiều |
 | NULL | Không | Được (thường nhiều NULL) |
 | Vai trò | Đích của foreign key, định danh dòng | Khoá nghiệp vụ: email, mã đơn |
-| InnoDB | Là clustered index, dữ liệu xếp theo PK | Secondary index |
+| InnoDB | Clustered index, dữ liệu xếp theo PK | Secondary index |
 
-**NULL trong unique index:** theo chuẩn SQL, `NULL` không bằng `NULL`, nên PostgreSQL và MySQL đều cho phép nhiều dòng có `email IS NULL` dù có `UNIQUE(email)`. PostgreSQL 15+ có `UNIQUE NULLS NOT DISTINCT` nếu muốn chỉ một NULL. SQL Server thì ngược lại, chỉ cho một NULL.
+## 2. Unique có cho nhiều NULL không?
 
-**Key vs index:** foreign key là ràng buộc nhưng *không* tự tạo index trong PostgreSQL (MySQL InnoDB thì tự tạo). Ngược lại, bạn có thể tạo index thường không ràng buộc gì. Đừng đồng nhất hai khái niệm.
+Theo chuẩn SQL, **`NULL` không bằng `NULL`**, nên PostgreSQL và MySQL cho nhiều dòng `email IS NULL` dù có `UNIQUE(email)`.
 
-Thực tế nên dùng **surrogate key** (`bigint` identity hoặc UUIDv7) làm PK, và đặt `UNIQUE` trên **natural key** (email, mã số thuế) để vừa ổn định khi nghiệp vụ đổi, vừa chặn trùng.
+- PostgreSQL 15+: `UNIQUE NULLS NOT DISTINCT` nếu chỉ muốn một NULL.
+- SQL Server ngược lại: unique chỉ cho **một** NULL.
+
+## 3. Key và index có phải một?
+
+**Không.** Foreign key là ràng buộc nhưng PostgreSQL **không tự tạo index** cho nó (InnoDB thì có). Ngược lại, index thường không ràng buộc gì.
+
+## 4. Nên chọn PK thế nào?
+
+**Surrogate key** (khoá thay thế, `bigint` identity hoặc UUIDv7) làm PK; đặt `UNIQUE` trên **natural key** (khoá tự nhiên: email, mã số thuế). PK ổn định khi nghiệp vụ đổi, unique vẫn chặn trùng.
 
 ```sql
 CREATE TABLE users (
@@ -34,9 +43,16 @@ CREATE TABLE users (
 );
 ```
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: "Composite primary key dùng khi nào?" → bảng nối N–N như `(user_id, course_id)`.
-- Senior: nhắc PK trong InnoDB quyết định cách lưu dòng, nên PK ngắn và tăng dần.
-- Nêu `NULLS NOT DISTINCT` cho thấy bạn theo kịp PostgreSQL mới.
-- **Hiểu lầm thường gặp:** foreign key luôn có index sẵn — PostgreSQL không tự tạo, quên index cột FK làm join và xoá dòng cha chậm.
+- PK: một, không NULL, định danh dòng, đích của FK.
+- Unique: nhiều, cho NULL, chặn trùng khoá nghiệp vụ.
+- Unique cho nhiều NULL; PostgreSQL 15+ có `NULLS NOT DISTINCT`.
+- Key là ràng buộc, index là cấu trúc; FK trong PostgreSQL không tự có index.
+- Surrogate PK + unique trên natural key.
+
+## Câu hỏi nối tiếp
+
+- **Composite primary key dùng khi nào?** Bảng nối N–N như `(user_id, course_id)`.
+- **Vì sao PK InnoDB nên ngắn và tăng dần?** PK quyết định cách lưu dòng và nằm trong mọi secondary index.
+- **Bẫy:** "Foreign key luôn có index sẵn." PostgreSQL không tự tạo; thiếu index cột FK làm join và xoá cha chậm.

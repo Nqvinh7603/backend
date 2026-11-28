@@ -10,32 +10,59 @@ related: [left-join-filter-on-vs-where, sql-null-pitfalls-not-in-avg, join-fan-o
 
 ## Trả lời ngắn
 
-`COUNT(*)` đếm mọi dòng, kể cả dòng toàn NULL. `COUNT(col)` chỉ đếm dòng có `col` khác NULL. `COUNT(DISTINCT col)` đếm số giá trị khác nhau, khác NULL. Sau `LEFT JOIN`, dòng không khớp vẫn tồn tại với cột bên phải NULL, nên `COUNT(*)` ra 1 còn `COUNT(right.id)` ra đúng 0.
+`COUNT(*)` đếm **mọi dòng**. `COUNT(col)` chỉ đếm dòng có `col` **khác NULL**. `COUNT(DISTINCT col)` đếm **số giá trị khác nhau**, bỏ NULL. Sau `LEFT JOIN`, phải đếm theo cột bảng phải thì mới ra đúng 0.
 
-## Giải thích sâu
+## 1. Ba cách đếm khác nhau thế nào?
+
+| Biểu thức | Đếm gì | NULL |
+|---|---|---|
+| `COUNT(*)` | Mọi dòng | Tính cả dòng toàn NULL |
+| `COUNT(col)` | Dòng có giá trị | Bỏ qua |
+| `COUNT(DISTINCT col)` | Giá trị khác nhau | Bỏ qua |
+
+`COUNT(col)` hợp để đếm "có điền", ví dụ số user có số điện thoại.
+
+## 2. Bẫy sau `LEFT JOIN` là gì?
+
+Dòng không khớp vẫn còn, với cột bảng phải là NULL.
 
 ```sql
 SELECT m.id, COUNT(*) AS wrong, COUNT(l.invoice_no) AS loans
-FROM member m
-LEFT JOIN loan l ON l.member_id = m.id
+FROM member m LEFT JOIN loan l ON l.member_id = m.id
 GROUP BY m.id;
+-- Thành viên chưa mượn: wrong = 1, loans = 0
 ```
 
-Thành viên chưa mượn lần nào: `wrong = 1`, `loans = 0`. Quy tắc: sau outer join, đếm theo **cột NOT NULL của bảng phải** (thường là PK của nó).
+Quy tắc: sau outer join, đếm theo **cột NOT NULL của bảng phải** (thường là PK của nó).
 
-`COUNT(DISTINCT ...)` cứu được fan-out khi đếm: một khoá có 3 chương, mỗi chương 5 bài. Join `course → chapter → lesson` cho 15 dòng; `COUNT(ch.id)` ra 15 (sai), `COUNT(DISTINCT ch.id)` ra 3, `COUNT(l.id)` ra 15 (đúng số bài). Nhưng `DISTINCT` không cứu được `SUM` — hai đơn cùng số tiền sẽ bị gộp.
+## 3. `COUNT(DISTINCT)` cứu được fan-out không?
 
-**Hiệu năng:**
+Được **khi đếm**. Một khoá có 3 chương, mỗi chương 5 bài; join `course → chapter → lesson` ra 15 dòng:
 
-- `COUNT(*)` và `COUNT(1)` như nhau trong PostgreSQL và MySQL; không có "mẹo" nào nhanh hơn.
-- `COUNT(*)` toàn bảng lớn chậm vì MVCC: PostgreSQL và InnoDB phải xác định dòng nào visible với transaction, không có bộ đếm sẵn (MyISAM thì có). Cần con số xấp xỉ thì dùng `pg_class.reltuples` hoặc `information_schema.tables.TABLE_ROWS`.
-- `COUNT(DISTINCT)` trên tập lớn tốn sort/hash; với hàng tỉ dòng, cân nhắc HyperLogLog.
+- `COUNT(ch.id)` = 15 (sai), `COUNT(DISTINCT ch.id)` = 3 (đúng).
+- `COUNT(l.id)` = 15 (đúng số bài).
 
-Tương tự, `SUM(col)` trên nhóm toàn NULL trả về NULL chứ không phải 0 — bọc `COALESCE(SUM(col), 0)`.
+Nhưng `DISTINCT` **không cứu được `SUM`**: hai đơn cùng số tiền sẽ bị gộp làm một.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Đếm nhanh hơn được không?
 
-- Hỏi tiếp: "Sao `SELECT COUNT(*) FROM orders` mất 20 giây?" → MVCC, quét toàn bộ; dùng ước lượng hoặc bảng đếm.
-- Nêu được ví dụ fan-out chương/bài là ghi điểm.
-- `COUNT(col)` hữu ích để đếm "có điền" (ví dụ số user có số điện thoại).
-- **Hiểu lầm thường gặp:** `COUNT(1)` nhanh hơn `COUNT(*)` — hai cách được tối ưu y hệt.
+- `COUNT(*)` và `COUNT(1)` **như nhau** trong PostgreSQL và MySQL.
+- `COUNT(*)` cả bảng lớn chậm vì **MVCC**: phải xét dòng nào nhìn thấy được, không có bộ đếm sẵn (MyISAM thì có).
+- Cần số xấp xỉ: `pg_class.reltuples` hoặc `information_schema.tables.TABLE_ROWS`.
+
+## Tóm tắt
+
+- `COUNT(*)` đếm dòng; `COUNT(col)` bỏ NULL; `COUNT(DISTINCT)` đếm giá trị khác nhau.
+- Sau `LEFT JOIN`, đếm theo PK bảng phải.
+- `DISTINCT` sửa được đếm bị fan-out, không sửa được `SUM`.
+- `COUNT(1)` không nhanh hơn `COUNT(*)`.
+
+## Câu hỏi nối tiếp
+
+- **Sao `SELECT COUNT(*) FROM orders` mất 20 giây?** MVCC buộc quét toàn bộ; dùng số ước lượng hoặc bảng đếm riêng.
+- **`SUM(col)` trên nhóm toàn NULL trả gì?** NULL, không phải 0; bọc `COALESCE(SUM(col), 0)`.
+- **Bẫy:** "`COUNT(1)` nhanh hơn `COUNT(*)`." Hai cách được tối ưu y hệt.
+
+::::deep[Đếm distinct trên dữ liệu rất lớn]
+`COUNT(DISTINCT)` trên tập lớn phải sort hoặc hash toàn bộ giá trị. Với hàng tỉ dòng, cân nhắc HyperLogLog (ví dụ extension `hll` của PostgreSQL hoặc `PFCOUNT` của Redis): sai số khoảng 1% với bộ nhớ vài KB.
+::::

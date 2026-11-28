@@ -10,40 +10,48 @@ related: [java-time-api-serialization-jackson, future-appointments-timezone-recu
 
 ## Short answer
 
-System instants (`created_at`, `paid_at`) should be stored as a UTC instant: `timestamptz` in PostgreSQL, `DATETIME(6)` in MySQL with a UTC convention enforced in the driver (or `TIMESTAMP(6)` if the 2038 limit is acceptable), and `Instant` in Java. `timestamptz` does not store a timezone; it converts to UTC on write and to the session `TimeZone` on read.
+**System timestamps** (`created_at`, `paid_at`) are stored as **a UTC instant**: PostgreSQL uses `timestamptz`, MySQL uses `DATETIME(6)` with a UTC convention enforced in the driver (or `TIMESTAMP(6)` if you accept the 2038 limit), Java uses `Instant`. `timestamptz` **doesn't store a time zone**: it converts to UTC on write and to the session `TimeZone` on read.
 
-## Deep dive
+## 1. How do MySQL `TIMESTAMP` and `DATETIME` differ?
 
-### MySQL
-
-| | `TIMESTAMP` | `DATETIME` |
+| Aspect | `TIMESTAMP` | `DATETIME` |
 |---|---|---|
-| Stores | UTC, converted using the session `time_zone` | the literal value, no zone |
-| Range | 1970 → 2038-01-19 03:14:07 UTC | year 1000 → 9999 |
+| Stores | UTC, converted by the session `time_zone` | The value as is, no zone |
+| Range | 1970 → 2038-01-19 03:14:07 UTC | Year 1000 → 9999 |
 | Size | 4 bytes (+ fraction) | 5 bytes (+ fraction) |
 
-Both default to 0 fractional digits and round the fraction, so always declare `(6)` if you need microseconds.
+Both default to **0 fractional digits and round**: declare `(6)` if you need microseconds.
 
-### PostgreSQL
+## 2. What about PostgreSQL?
 
-`timestamptz` stores UTC microseconds. Values with an offset are converted to UTC; values without one are interpreted in the session `TimeZone`. `timestamp` (without time zone) is just a wall-clock reading, fine for intentional local times, wrong for instants.
+- **`timestamptz`**: microseconds in UTC. Values with an offset are converted to UTC; values without one are read in the session `TimeZone`.
+- **`timestamp`** (without time zone): just "wall-clock time", fine for deliberate local times, **not for instants**.
 
-### Filtering by day
+## 3. How do you filter by day correctly?
 
-`WHERE date(created_at) = '2024-06-10'` depends on the session timezone (PgJDBC sets it from the JVM timezone) and wraps the column, so the index is unusable. Use a half-open range with an explicit offset:
+`WHERE date(created_at) = '2024-06-10'` both **depends on the session time zone** (pgjdbc sets it from the JVM) and **wraps the column, losing the index**. Write a half-open range with an explicit offset:
 
 ```sql
 WHERE created_at >= '2024-06-10T00:00+07:00'
   AND created_at <  '2024-06-11T00:00+07:00'
 ```
 
-### Data that already mixes UTC and local time
+## 4. How do you fix data that mixes UTC and local time?
 
-Stop the bleeding first: force the JVM and driver to UTC (Connector/J `connectionTimeZone=UTC`, `forceConnectionTimeZoneToSession=true`). Then classify old rows by the service/version that wrote them and migrate expand/contract style: a new UTC column, batched backfill with `CONVERT_TZ`, dual writes, reconciliation, then drop the old column.
+1. **Stop the damage**: force JVM and driver to UTC (Connector/J `connectionTimeZone=UTC`, `forceConnectionTimeZoneToSession=true`).
+2. **Classify** old data by the service/version that wrote it.
+3. **Expand/contract**: a new UTC column, batched backfill with `CONVERT_TZ`, dual writes, reconciliation, drop the old column.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "What about future appointments?" — then you store local time + zone id, not just an instant.
-- Senior point: write the time convention down as an ADR and add an integration test that writes and reads back through the real driver.
-- When debugging a 7-hour shift, check `SHOW time_zone`/`SHOW TimeZone` and `-Duser.timezone`.
-- **Common misconception:** `timestamptz` "stores the timezone" — it does not remember the original offset; store a zone id in a separate column if you need it.
+- Instants: UTC (`timestamptz`, `DATETIME(6)` in UTC, `Instant`).
+- `timestamptz` doesn't remember the original offset.
+- MySQL `TIMESTAMP` runs out in 2038.
+- Declare `(6)` for microseconds.
+- Filter days with a half-open range with an offset.
+
+## Follow-up questions
+
+- **What about future appointments?** Store local time + zone id, not just an instant.
+- **Debugging a 7-hour shift, what do you check?** `SHOW time_zone` / `SHOW TimeZone` and `-Duser.timezone`; write the time convention as an ADR, with an integration test that writes and reads through the real driver.
+- **Trap:** "`timestamptz` stores the time zone." It doesn't keep the original offset; store a zone id in its own column if needed.

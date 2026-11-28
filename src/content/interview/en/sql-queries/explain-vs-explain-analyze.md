@@ -10,31 +10,49 @@ related: [planner-row-estimate-statistics, covering-index-and-scan-types, slow-q
 
 ## Short answer
 
-`EXPLAIN` shows the plan the planner *intends* to run, with estimated costs and row counts, without executing the statement. `EXPLAIN ANALYZE` actually runs it and adds the *actual* time and row counts for each node. Because it really executes, wrap `UPDATE/DELETE` in a transaction and `ROLLBACK`.
+`EXPLAIN` shows the plan the planner **intends** to run, with **estimated** cost and rows, without running the statement. `EXPLAIN ANALYZE` **really runs it** and adds the **actual** time and rows per node. Because it runs for real, wrap `UPDATE/DELETE` in a transaction and `ROLLBACK`.
 
-## Deep dive
+## 1. Where does the plan come from?
 
-A SQL statement goes through: parser → rewriter → **planner/optimizer** (uses statistics to pick scan methods, join algorithms and join order by cost) → executor. The plan is a tree; read it from the innermost leaves upward.
+A statement goes: parser → rewriter → **planner** (uses statistics to choose scans, join algorithms and join order by cost) → executor. The plan is a tree; read it **from the innermost leaf upwards**.
+
+## 2. How do you read a node?
 
 ```text
 Nested Loop  (cost=0.85..120.4 rows=37 width=48) (actual time=0.05..0.9 rows=37 loops=1)
-  -> Index Scan using idx_orders_cust on orders o  (cost=0.43..20.1 rows=37 ...) (actual ... rows=37 loops=1)
   -> Index Scan using customer_pkey on customer c  (cost=0.43..8.45 rows=1 width=24)
                                                    (actual time=0.5..0.6 rows=1 loops=37)
 ```
 
-- `cost=0.43..8.45`: relative cost units (not ms); the first number is the cost to the first row, the second the total.
-- `rows`, `width`: estimated row count and bytes per row.
-- `actual time=0.5..0.6`: ms to the first and last row, **per loop**.
-- `loops=37`: the node ran 37 times → total ≈ 0.6 × 37 ≈ 22 ms, actual rows = 1 × 37.
+- **`cost=0.43..8.45`**: relative units, not ms; first number to the first row, second the total.
+- **`rows`, `width`**: estimated rows and bytes per row.
+- **`actual time=0.5..0.6`**: ms to the first and last row, **per loop**.
+- **`loops=37`**: ran 37 times, so total ≈ 0.6 × 37 ≈ 22 ms.
 
-Add `BUFFERS` (`EXPLAIN (ANALYZE, BUFFERS)`; since PostgreSQL 18 plain `EXPLAIN ANALYZE` prints it by default) to see pages served from cache (`shared hit`) vs disk (`read`) — often more telling than time.
+## 3. What does `BUFFERS` add?
 
-**MySQL:** `EXPLAIN` is tabular; the `type` column from best to worst: `system/const` → `eq_ref` → `ref` → `range` → `index` (full index scan) → `ALL` (full table scan). Also check `key`, `rows`, `Extra` (`Using index`, `Using filesort`, `Using temporary`). MySQL 8.0.18+ has `EXPLAIN ANALYZE` and `EXPLAIN FORMAT=TREE`.
+`EXPLAIN (ANALYZE, BUFFERS)` shows whether pages came from cache (`shared hit`) or disk (`read`), often more telling than time. Since **PostgreSQL 18**, `EXPLAIN ANALYZE` prints it by default.
 
-## Tips & follow-ups
+## 4. What do you read in MySQL?
 
-- Always mention multiplying `actual time` by `loops`; it's the most common plan-reading mistake.
-- Compare estimated and actual `rows` to spot bad statistics.
-- Use tools like explain.depesz.com or pev2 for long plans.
-- **Common misconception:** `cost` is in milliseconds — it's an abstract unit, only useful for comparing plans.
+| Column | Meaning |
+|---|---|
+| `type` | Best → worst: `system/const` → `eq_ref` → `ref` → `range` → `index` → `ALL` |
+| `key`, `rows` | Index used and estimated rows |
+| `Extra` | `Using index`, `Using filesort`, `Using temporary` |
+
+MySQL 8.0.18+ has `EXPLAIN ANALYZE` and `EXPLAIN FORMAT=TREE`.
+
+## Summary
+
+- `EXPLAIN` = estimates; `EXPLAIN ANALYZE` = real execution.
+- Writes: wrap in a transaction and `ROLLBACK`.
+- Multiply `actual time` by `loops`.
+- Compare estimated and actual `rows` to catch bad statistics.
+- `BUFFERS` tells cache hits from disk reads.
+
+## Follow-up questions
+
+- **Most common plan-reading mistake?** Forgetting to multiply by `loops`.
+- **How do you read long plans?** explain.depesz.com or pev2.
+- **Trap:** "`cost` is milliseconds." It's an abstract unit, only for comparing plans.

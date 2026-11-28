@@ -10,34 +10,56 @@ related: [how-database-index-works-btree, sql-find-delete-duplicate-rows, slow-q
 
 ## Trả lời ngắn
 
-Quyết định dựa trên bằng chứng: query nào chậm, tần suất bao nhiêu, plan trước và sau trên bản sao dữ liệu thật, và chi phí ghi thêm. Khi tạo, dùng cách không khoá ghi: `CREATE INDEX CONCURRENTLY` ở PostgreSQL, `ALGORITHM=INPLACE, LOCK=NONE` hoặc gh-ost/pt-osc ở MySQL, chạy ngoài giờ cao điểm, theo dõi replication lag và có kế hoạch dọn dẹp nếu thất bại.
+Quyết định bằng **bằng chứng**: truy vấn nào tốn nhiều tổng thời gian nhất, plan trước/sau trên dữ liệu cỡ thật, và cái giá khi ghi. Tạo index bằng cách **không khoá ghi**: `CREATE INDEX CONCURRENTLY` ở PostgreSQL, online DDL hoặc gh-ost ở MySQL, chạy ngoài giờ cao điểm và có sẵn kế hoạch dọn dẹp.
 
-## Giải thích sâu
+## 1. Lấy gì để quyết định có thêm index?
 
-**Quyết định:**
+1. Lấy truy vấn từ `pg_stat_statements` hoặc slow query log, xếp theo **tổng thời gian** (số lần gọi × thời gian trung bình), không chỉ theo câu chậm nhất.
+2. Thử index trên staging có dữ liệu cỡ thật, hoặc dùng `hypopg` (index giả định), rồi so `EXPLAIN ANALYZE`.
+3. Xem index mới có trùng hoặc gộp được với index sẵn có không, và bảng ghi nhiều cỡ nào.
 
-1. Lấy query từ `pg_stat_statements` / slow query log, xếp theo *tổng* thời gian (calls × mean), không chỉ query chậm nhất.
-2. Thử index trên staging có dữ liệu cỡ thật (hoặc `hypopg` cho index giả định), so `EXPLAIN ANALYZE`.
-3. Kiểm tra index có trùng/gộp được với index sẵn có không; cân nhắc tỉ lệ ghi của bảng.
-
-**Thực thi trên PostgreSQL:**
+## 2. Tạo trên PostgreSQL thế nào?
 
 ```sql
 SET lock_timeout = '5s';
 CREATE UNIQUE INDEX CONCURRENTLY uq_payment_ref ON payment (provider_ref);
--- Thất bại giữa chừng → index INVALID, phải dọn:
+-- Hỏng giữa chừng: index ở trạng thái INVALID, phải dọn
 -- DROP INDEX CONCURRENTLY uq_payment_ref;
 ```
 
-`CONCURRENTLY` quét bảng hai lần, chờ mọi transaction cũ kết thúc (một transaction treo cả ngày sẽ chặn nó), không chạy được trong transaction block — nên tách khỏi Flyway migration thường hoặc đánh dấu non-transactional. Với **unique**, dọn dữ liệu trùng trước; nếu có trùng mới lọt vào trong lúc build, index thành INVALID.
+- **Quét bảng hai lần** và chờ mọi transaction cũ xong: một transaction treo cả ngày sẽ chặn nó.
+- **Không chạy trong transaction block**: tách khỏi migration Flyway thường hoặc đánh dấu non-transactional.
+- **Unique**: dọn dữ liệu trùng trước; trùng mới lọt vào lúc build thì index thành INVALID.
 
-**MySQL 8:** online DDL cho phép ghi đồng thời, nhưng vẫn cần metadata lock ngắn ở đầu và cuối — một query dài đang giữ MDL sẽ làm mọi query sau xếp hàng. Trên replica, DDL chạy tuần tự nên gây lag; gh-ost tránh được bằng cách copy bảng theo binlog.
+## 3. Còn MySQL?
 
-**Theo dõi:** I/O, CPU, replication lag, `pg_stat_progress_create_index`. Sau khi tạo, xác nhận plan dùng index và theo dõi latency ghi.
+| Cách | Ghi đồng thời | Lưu ý |
+|---|---|---|
+| `ALGORITHM=INPLACE, LOCK=NONE` | Có | Vẫn cần metadata lock (MDL) ngắn ở đầu và cuối |
+| gh-ost / pt-osc | Có | Chép bảng song song, đổi tên ở cuối; tránh lag replica |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Một truy vấn dài đang giữ MDL sẽ làm mọi truy vấn sau **xếp hàng** sau lệnh DDL.
 
-- Nói `lock_timeout` và chuyện transaction dài chặn DDL là dấu hiệu từng làm thật.
-- Hỏi tiếp: "Xoá index thừa thế nào?" → `DROP INDEX CONCURRENTLY`; MySQL 8 có invisible index để thử trước khi xoá.
-- Luôn có kế hoạch rollback và người trực khi chạy.
-- **Hiểu lầm thường gặp:** "`CONCURRENTLY` là không có rủi ro" — nó chậm hơn, tốn I/O, có thể để lại index INVALID và vẫn bị chặn bởi transaction dài.
+## 4. Theo dõi gì khi chạy?
+
+- I/O, CPU, **replication lag**, tiến độ qua `pg_stat_progress_create_index`.
+- Sau khi xong: plan có dùng index không, latency ghi có tăng không.
+- Có người trực và kế hoạch rollback.
+
+## Tóm tắt
+
+- Chọn index theo tổng thời gian truy vấn, kiểm chứng bằng `EXPLAIN ANALYZE` trên dữ liệu thật.
+- PostgreSQL: `CONCURRENTLY` + `lock_timeout`; hỏng thì `DROP INDEX CONCURRENTLY`.
+- Unique: dọn trùng trước khi build.
+- MySQL: online DDL vẫn cần MDL; gh-ost tránh lag replica.
+- Theo dõi lag và latency ghi; có kế hoạch rollback.
+
+## Câu hỏi nối tiếp
+
+- **Xoá index thừa an toàn thế nào?** `DROP INDEX CONCURRENTLY`; MySQL 8 có invisible index để thử ẩn trước khi xoá.
+- **Vì sao nhắc `lock_timeout`?** DDL chờ khoá sẽ chặn mọi truy vấn xếp sau nó; timeout ngắn giúp bỏ cuộc sớm rồi thử lại.
+- **Bẫy:** "`CONCURRENTLY` là không có rủi ro." Nó chậm hơn, tốn I/O, có thể để lại index INVALID và vẫn bị transaction dài chặn.
+
+::::deep[MDL, replica và migration tool]
+Trên replica MySQL, DDL được áp tuần tự nên một lệnh build index lâu gây lag tương ứng; gh-ost đọc binlog để chép thay đổi sang bảng bóng, nên replica chỉ thấy các lệnh DML nhỏ. Với Flyway, migration chứa `CREATE INDEX CONCURRENTLY` cần chạy ngoài transaction (cấu hình non-transactional cho file đó). Trong PostgreSQL, tiến độ từng pha (quét bảng, sort, chờ transaction cũ) xem được trong `pg_stat_progress_create_index`.
+::::

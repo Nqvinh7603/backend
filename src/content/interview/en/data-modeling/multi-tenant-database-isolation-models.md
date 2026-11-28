@@ -10,39 +10,48 @@ related: [shard-key-selection-cross-shard-queries, sql-view-vs-materialized-view
 
 ## Short answer
 
-Three increasing levels of isolation: shared tables with `tenant_id`, a schema per tenant, a database per tenant. More isolation means more safety, easier per-tenant backup/deletion and no noisy neighbors, but higher operating cost. In practice you mix them: small tenants share tables, large tenants or those with legal requirements get their own.
+Three increasing isolation levels: **shared tables with `tenant_id`**, **a schema per tenant**, **a database per tenant**. More isolation is safer, makes per-tenant backup/deletion easier and avoids **noisy neighbours**, but **costs more to operate**. In practice you **mix**: small tenants share tables, large or regulated tenants get their own.
 
-## Deep dive
+## 1. How do the three models compare?
 
-| | Shared tables | Schema/tenant | DB/tenant |
+| Aspect | Shared tables | Schema/tenant | DB/tenant |
 |---|---|---|---|
-| Tenant count | tens of thousands+ | hundreds–thousands | tens–hundreds |
-| Migrations | once | N times | N times |
-| Data leak risk | high (forgotten `WHERE`) | low | very low |
-| Backup/restore one tenant | hard | possible | easy |
-| Noisy neighbor | yes | yes (same server) | isolatable |
+| Reasonable tenant count | Tens of thousands+ | Hundreds–thousands | Tens–hundreds |
+| Migrations | Once | N times | N times |
+| Data-leak risk | High (forgotten `WHERE`) | Low | Very low |
+| Back up/restore one tenant | Hard | Possible | Easy |
+| Noisy neighbours | Yes | Yes (same server) | Can be isolated |
 
-### Doing shared tables right
+## 2. How do you do shared tables right?
 
-- `tenant_id` leads the primary key and every index: `PRIMARY KEY (tenant_id, id)`; it doubles as the shard key when you need to scale.
-- Do not rely on developers remembering `WHERE tenant_id`: use PostgreSQL Row-Level Security, or Hibernate `@TenantId` (Hibernate 6) / a repository-level filter.
+- **`tenant_id` first** in the PK and every index: `PRIMARY KEY (tenant_id, id)`; it doubles as the shard key later.
+- **Don't rely on remembering `WHERE tenant_id`**: use Row-Level Security, or Hibernate `@TenantId` / a repository-level filter.
+- **Per-tenant quotas and rate limits** so one tenant can't slow everyone down.
 
 ```sql
 ALTER TABLE invoice ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON invoice
   USING (tenant_id = current_setting('app.tenant_id')::bigint);
--- per transaction: SET LOCAL app.tenant_id = '42';
+-- each transaction: SET LOCAL app.tenant_id = '42';
 ```
 
-- Limit resources per tenant (rate limits, quotas) so one tenant cannot slow everyone down.
+## 3. What's hard about schema/DB per tenant?
 
-### Schema/DB per tenant
+- **The catalog bloats** with thousands of schemas.
+- **Migrations run N times**, and you must track which tenant failed.
+- **Per-tenant connection pools** make connection counts explode.
 
-The catalog bloats with thousands of schemas; migrations run N times and you must track which tenant failed; per-tenant connection pools easily explode the connection count. It suits enterprise customers needing data residency, dedicated encryption keys or their own SLA.
+It suits enterprise customers needing **data residency** (data kept in a given country), their own encryption keys or SLAs.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "How do you move a large tenant to its own DB?" — copy by `tenant_id` + CDC, cut over, update the tenant → DB routing table.
-- Push cross-tenant reporting to an analytics store instead of scanning the operational DB.
-- Senior point: design a tenant → location routing table from day one so you can change the model per tenant later.
-- **Common misconception:** a session-level `SET` for the tenant id is safe behind PgBouncer transaction mode — you need `SET LOCAL`.
+- Shared tables → own schema → own DB: safety up, cost up.
+- Shared tables: `tenant_id` first in keys, RLS or automatic filters.
+- Large/regulated tenants: separate them.
+- Keep a tenant → location routing table from day one.
+
+## Follow-up questions
+
+- **How do you move a big tenant to its own DB?** Copy by `tenant_id` + CDC, cut over, update the tenant → DB routing table.
+- **Where do cross-tenant reports run?** In an analytics store, not by scanning the operational DB.
+- **Trap:** Session-level `SET` for the tenant id behind PgBouncer transaction mode. You must use `SET LOCAL`.

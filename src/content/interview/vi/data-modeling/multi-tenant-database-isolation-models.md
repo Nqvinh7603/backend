@@ -10,22 +10,23 @@ related: [shard-key-selection-cross-shard-queries, sql-view-vs-materialized-view
 
 ## Trả lời ngắn
 
-Ba mức cách ly tăng dần: chung bảng với `tenant_id`, schema riêng mỗi tenant, database riêng mỗi tenant. Cách ly càng cao càng an toàn, dễ backup/xoá từng tenant và tránh noisy neighbor, nhưng vận hành càng đắt. Thực tế thường kết hợp: tenant nhỏ ở chung bảng, tenant lớn hoặc có yêu cầu pháp lý tách riêng.
+Ba mức cách ly tăng dần: **chung bảng với `tenant_id`**, **schema riêng** mỗi tenant, **database riêng** mỗi tenant. Cách ly càng cao càng an toàn, dễ backup/xoá từng tenant, tránh **noisy neighbor** (hàng xóm ồn ào làm chậm người khác), nhưng **vận hành càng đắt**. Thực tế thường **kết hợp**: tenant nhỏ chung bảng, tenant lớn hoặc có yêu cầu pháp lý tách riêng.
 
-## Giải thích sâu
+## 1. Ba mô hình so với nhau thế nào?
 
-| | Chung bảng | Schema/tenant | DB/tenant |
+| Tiêu chí | Chung bảng | Schema/tenant | DB/tenant |
 |---|---|---|---|
-| Số tenant | hàng chục nghìn+ | hàng trăm–nghìn | hàng chục–trăm |
+| Số tenant hợp lý | Hàng chục nghìn trở lên | Hàng trăm–nghìn | Hàng chục–trăm |
 | Migration | 1 lần | N lần | N lần |
-| Rủi ro lộ dữ liệu | cao (quên `WHERE`) | thấp | rất thấp |
-| Backup/restore 1 tenant | khó | được | dễ |
-| Noisy neighbor | có | có (cùng server) | tách được |
+| Rủi ro lộ dữ liệu | Cao (quên `WHERE`) | Thấp | Rất thấp |
+| Backup/restore 1 tenant | Khó | Được | Dễ |
+| Noisy neighbor | Có | Có (cùng server) | Tách được |
 
-### Chung bảng làm cho đúng
+## 2. Chung bảng làm sao cho đúng?
 
-- `tenant_id` đứng đầu khoá chính và mọi index: `PRIMARY KEY (tenant_id, id)`; dùng luôn làm shard key khi cần scale.
-- Đừng dựa vào lập trình viên nhớ `WHERE tenant_id`: dùng Row-Level Security của PostgreSQL, hoặc Hibernate `@TenantId` (Hibernate 6) / filter ở tầng repository.
+- **`tenant_id` đứng đầu** PK và mọi index: `PRIMARY KEY (tenant_id, id)`; dùng luôn làm shard key khi cần scale.
+- **Không dựa vào việc nhớ `WHERE tenant_id`**: dùng Row-Level Security, hoặc Hibernate `@TenantId` / filter ở tầng repository.
+- **Quota, rate limit theo tenant** để một tenant không làm chậm tất cả.
 
 ```sql
 ALTER TABLE invoice ENABLE ROW LEVEL SECURITY;
@@ -34,15 +35,23 @@ CREATE POLICY tenant_isolation ON invoice
 -- mỗi transaction: SET LOCAL app.tenant_id = '42';
 ```
 
-- Giới hạn tài nguyên theo tenant (rate limit, quota) để một tenant không làm chậm tất cả.
+## 3. Schema/DB mỗi tenant có khó gì?
 
-### Schema/DB mỗi tenant
+- **Catalog phình** khi có hàng nghìn schema.
+- **Migration chạy N lần**, phải theo dõi tenant nào lỗi.
+- **Pool connection theo tenant** làm số connection tăng vọt.
 
-Catalog phình khi hàng nghìn schema; migration phải chạy N lần và theo dõi tenant nào lỗi; pool connection theo tenant dễ làm số connection tăng vọt. Hợp với khách enterprise cần data residency, khoá mã hoá riêng, hoặc SLA riêng.
+Hợp với khách enterprise cần **data residency** (dữ liệu nằm ở nước nhất định), khoá mã hoá riêng hoặc SLA riêng.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: "Chuyển một tenant lớn ra DB riêng thế nào?" — copy theo `tenant_id` + CDC, cutover, đổi bảng định tuyến tenant → DB.
-- Báo cáo xuyên tenant đẩy sang kho phân tích thay vì quét DB vận hành.
-- Ý Senior: thiết kế có bảng định tuyến tenant → vị trí ngay từ đầu, để đổi mô hình cho từng tenant về sau.
-- **Hiểu lầm thường gặp:** `SET` cấp session cho tenant id an toàn với PgBouncer transaction mode — phải dùng `SET LOCAL`.
+- Chung bảng → schema riêng → DB riêng: an toàn tăng, chi phí tăng.
+- Chung bảng: `tenant_id` đầu khoá, RLS hoặc filter tự động.
+- Tenant lớn/pháp lý: tách riêng.
+- Có bảng định tuyến tenant → vị trí ngay từ đầu.
+
+## Câu hỏi nối tiếp
+
+- **Chuyển một tenant lớn ra DB riêng thế nào?** Copy theo `tenant_id` + CDC, cutover, đổi bảng định tuyến tenant → DB.
+- **Báo cáo xuyên tenant chạy ở đâu?** Kho phân tích, không quét DB vận hành.
+- **Bẫy:** Dùng `SET` cấp session cho tenant id sau PgBouncer transaction mode. Phải dùng `SET LOCAL`.

@@ -10,29 +10,43 @@ related: [kafka-partition-count-sizing, kafka-consumer-liveness-max-poll, kafka-
 
 ## Trả lời ngắn
 
-Lag của một partition = log end offset − offset đã commit của group; tổng lag là tổng các partition. Đo bằng `kafka-consumer-groups --describe`, Burrow, hoặc metric `records-lag-max` của consumer; nên quy ra thời gian (lag tính bằng giây) vì 10K message có thể là 1 giây hay 1 giờ. Lag tăng thì đừng thêm consumer ngay: trước hết tìm nguyên nhân, vì thêm consumer chỉ giúp khi số consumer còn ít hơn số partition và tải phân bố đều.
+**Lag** của một partition = **log end offset − offset đã commit** của group; tổng lag là tổng các partition. Đo bằng `kafka-consumer-groups --describe`, Burrow, hoặc metric `records-lag-max`; nên **quy ra thời gian** vì 10K message có thể là 1 giây hay 1 giờ. Lag tăng thì **đừng thêm consumer ngay**: tìm nguyên nhân trước, vì thêm consumer chỉ giúp khi còn ít hơn số partition và tải phân bố đều.
 
-## Giải thích sâu
+## 1. Chẩn đoán trước khi scale thế nào?
 
-### Chẩn đoán trước khi scale
+1. **Lag đều hay dồn vài partition?** Dồn một partition là hot key hoặc một consumer có vấn đề: thêm consumer không giúp.
+2. **Consumer có rebalance liên tục** (quá `max.poll.interval.ms`)?
+3. **Thời gian xử lý mỗi record tăng?** Thường do downstream chậm (DB, API ngoài): thêm consumer còn đè thêm downstream.
+4. **Lưu lượng vào tăng thật** (flash sale)? Lúc đó mới scale, trong giới hạn số partition.
+5. **Có poison pill** làm một partition đứng yên?
 
-1. Lag đều trên mọi partition hay dồn vào vài partition? Dồn vào một partition là hot key hoặc một consumer có vấn đề, thêm consumer không giúp.
-2. Consumer có đang rebalance liên tục (quá `max.poll.interval.ms`)?
-3. Thời gian xử lý mỗi record tăng? Thường do downstream chậm (DB, API ngoài). Thêm consumer lúc đó còn đè thêm downstream.
-4. Lưu lượng vào tăng thật (flash sale)? Khi đó mới scale, trong giới hạn số partition.
-5. Có poison pill làm một partition đứng yên?
+## 2. Một merchant chiếm 40% lưu lượng thì sao?
 
-### Hot partition: một merchant chiếm 40% lưu lượng
+Partition của merchant đó lag mãi vì **chỉ một consumer đọc được nó**.
 
-Partition của merchant đó lag mãi vì chỉ một consumer đọc được nó. Các hướng: đổi key sang đơn vị nhỏ hơn (orderId thay vì merchantId) nếu không cần thứ tự theo merchant; salt key (`merchantId#0..7`); tách merchant lớn sang topic riêng với nhiều partition; hoặc tăng song song bên trong consumer theo key con (parallel consumer).
+| Hướng | Đánh đổi |
+|---|---|
+| Đổi key nhỏ hơn (`orderId` thay `merchantId`) | Mất thứ tự theo merchant |
+| Salt key (`merchantId#0..7`) | Thứ tự chỉ còn trong từng salt |
+| Tách merchant lớn sang topic riêng nhiều partition | Thêm topic phải vận hành |
+| Song song bên trong consumer theo key con (parallel consumer) | Consumer phức tạp hơn |
 
-### Theo dõi cluster
+## 3. Theo dõi cluster bằng gì?
 
-Các chỉ số nên có: lag theo group (cả theo thời gian), under-replicated partitions, offline partitions, ISR shrink/expand, request latency p99 produce/fetch, disk usage, network, controller active count, số lần rebalance.
+- **Lag theo group**, cả theo thời gian.
+- **Under-replicated / offline partitions**, ISR shrink/expand.
+- **Latency p99** produce/fetch, disk, network.
+- **Controller active count**, **số lần rebalance**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Alert theo xu hướng lag tăng liên tục, không phải theo một ngưỡng tuyệt đối.
-- Ý Senior: autoscale consumer theo lag (KEDA) nhưng số consumer tối đa bằng số partition và sức chịu của downstream.
-- Hỏi tiếp: lag bằng 0 có phải tốt? Có thể consumer đang commit mà không xử lý thật (auto-commit với xử lý async).
-- **Hiểu lầm thường gặp:** lag tăng là do thiếu consumer. Rất thường là do downstream chậm hoặc phân bố lệch.
+- Lag = log end offset − committed offset; quy ra giây.
+- Chẩn đoán trước: phân bố, rebalance, downstream, lưu lượng, poison pill.
+- Hot partition: đổi key, salt, tách topic, song song theo key con.
+- Số consumer tối đa = số partition.
+
+## Câu hỏi nối tiếp
+
+- **Alert lag thế nào?** Theo xu hướng tăng liên tục, không theo một ngưỡng tuyệt đối. Autoscale theo lag (KEDA) nhưng chặn trên bằng số partition và sức chịu downstream.
+- **Lag bằng 0 có phải tốt?** Chưa chắc: consumer có thể commit mà không xử lý thật (auto-commit với xử lý async).
+- **Bẫy:** "Lag tăng là thiếu consumer." Rất thường là downstream chậm hoặc phân bố lệch.

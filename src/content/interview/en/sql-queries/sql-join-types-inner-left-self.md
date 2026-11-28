@@ -10,39 +10,58 @@ related: [left-join-filter-on-vs-where, join-fan-out-aggregation-wrong-sum, join
 
 ## Short answer
 
-`INNER JOIN` keeps only row pairs that match on both sides; `LEFT JOIN` keeps every left row and fills unmatched right columns with NULL. There are also `RIGHT`, `FULL OUTER`, `CROSS JOIN` and self joins (a table joined to itself). A JOIN combines tables horizontally (adds columns), while `UNION` stacks results vertically (adds rows).
+`INNER JOIN` keeps only row pairs that **match in both tables**. `LEFT JOIN` keeps **every left row**, with unmatched right columns as NULL. There are also `RIGHT`, `FULL OUTER`, `CROSS` and the **self join** (a table joined to itself). A JOIN combines **horizontally** (adds columns); `UNION` stacks **vertically** (adds rows).
 
-## Deep dive
+## 1. What does each JOIN return?
 
 | Type | Result |
 |---|---|
 | `INNER` | Only rows matching on both sides |
-| `LEFT` | All left rows + matching right or NULL |
-| `RIGHT` | Mirror of LEFT (rarely used, rewrite as LEFT) |
-| `FULL OUTER` | All rows from both (MySQL lacks it; `UNION` two LEFT joins) |
+| `LEFT` | All left rows + matching right rows or NULL |
+| `RIGHT` | The mirror of LEFT (rarely used; rewrite as LEFT) |
+| `FULL OUTER` | All rows from both sides (MySQL lacks it; `UNION` two LEFT joins) |
 | `CROSS` | Cartesian product m × n |
 
-You need `LEFT JOIN` whenever "nothing" must still appear: list every customer with their order count, including those who never bought; find products never sold (anti-join):
+## 2. When do you need a `LEFT JOIN`?
+
+When you must **keep records that have nothing**: every customer with their order count, including those who never bought. Or find **things that never happened** (an anti-join):
 
 ```sql
 SELECT p.id, p.name
 FROM product p
 LEFT JOIN order_item oi ON oi.product_id = p.id
-WHERE oi.product_id IS NULL;
+WHERE oi.product_id IS NULL;   -- products never sold
 ```
 
-**Self join:** employees and managers in one table `employee(id, name, manager_id)`:
+## 3. What is a self join for?
+
+When the relationship lives **inside one table**, e.g. employees and managers:
 
 ```sql
 SELECT e.name, m.name AS manager
 FROM employee e LEFT JOIN employee m ON m.id = e.manager_id;
+-- The CEO has no manager: manager = NULL
 ```
 
-**UNION vs UNION ALL:** both concatenate results with the same number of columns and compatible types. `UNION` removes duplicates (requires a sort or hash, extra cost), `UNION ALL` keeps every row and is faster. Default to `UNION ALL` unless you really need deduplication.
+## 4. How is `UNION` different from `UNION ALL`?
 
-## Tips & follow-ups
+| Aspect | `UNION` | `UNION ALL` |
+|---|---|---|
+| Duplicate rows | Removed | Kept |
+| Cost | Extra sort/hash | Cheaper |
+| Default choice | Only when you need deduplication | Otherwise |
 
-- Follow-up: "What if you filter the right table in `WHERE` after a `LEFT JOIN`?" → it becomes an INNER JOIN.
-- Anti-joins can also be written with `NOT EXISTS`, which is NULL-safe unlike `NOT IN`.
-- Mention that 1–N joins multiply rows, which affects `SUM`/`COUNT`.
-- **Common misconception:** `UNION` and `UNION ALL` differ only in speed — they return different results when duplicates exist.
+Both need **the same number of columns** with compatible types.
+
+## Summary
+
+- `INNER` keeps matches only; `LEFT` keeps every left row.
+- Anti-join: `LEFT JOIN ... WHERE right.id IS NULL` or `NOT EXISTS`.
+- Self joins for relationships within one table.
+- JOIN adds columns, UNION adds rows; prefer `UNION ALL`.
+
+## Follow-up questions
+
+- **What if you filter the right table in `WHERE` after a `LEFT JOIN`?** It becomes an INNER JOIN; move the condition into `ON`.
+- **How do 1–N joins affect totals?** They multiply rows, making parent `SUM`/`COUNT` wrong.
+- **Trap:** "`UNION` and `UNION ALL` only differ in speed." They return different results when duplicates exist.

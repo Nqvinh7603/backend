@@ -10,15 +10,19 @@ related: [elasticsearch-bool-filter-nested-refresh, elasticsearch-reindex-analyz
 
 ## Trả lời ngắn
 
-Inverted index ánh xạ mỗi term tới danh sách document chứa nó (kèm vị trí, tần suất), giống mục lục cuối sách, nên tìm một từ chỉ là tra term chứ không quét mọi document. Field `text` đi qua analyzer, bị cắt thành token để tìm full-text với `match`; field `keyword` giữ nguyên cả chuỗi để lọc chính xác (`term`), sort và aggregate.
+**Inverted index** ánh xạ **mỗi term tới danh sách document chứa nó** (kèm vị trí, tần suất), giống **mục lục cuối sách**: tìm một từ chỉ là tra term, không quét mọi document. Field **`text`** đi qua analyzer, bị cắt thành token để **tìm full-text** (`match`). Field **`keyword`** giữ nguyên chuỗi để **lọc chính xác** (`term`), sort và aggregate.
 
-## Giải thích sâu
+## 1. Analyzer gồm những gì?
 
-### Analyzer
+- **Character filter** (0 hoặc nhiều): sửa chuỗi thô, ví dụ bỏ HTML.
+- **Tokenizer** (đúng 1): cắt thành token.
+- **Token filter** (0 hoặc nhiều): lowercase, stop word, synonym, stemming.
 
-Gồm 0+ character filter (sửa chuỗi thô, ví dụ bỏ HTML), đúng 1 tokenizer (cắt token), và 0+ token filter (lowercase, stop word, synonym, stemming). Analyzer chạy cả lúc index và lúc tìm; hai bên phải khớp, nếu không query không tìm thấy gì.
+Analyzer chạy **cả lúc index lẫn lúc tìm**; hai bên phải khớp, nếu không query không ra gì.
 
-Tìm tiếng Việt không dấu: `lowercase` + `asciifolding` (đổi cả `đ` → `d`). Vì bỏ dấu làm nhiều từ khác nghĩa trùng nhau ("bàn", "bán", "bạn"), nên giữ thêm sub-field có dấu và boost nó để kết quả đúng dấu xếp trên.
+## 2. Tìm tiếng Việt không dấu thế nào?
+
+`lowercase` + `asciifolding` (đổi cả `đ` → `d`). Bỏ dấu làm nhiều từ khác nghĩa trùng nhau ("bàn", "bán", "bạn"), nên **giữ thêm sub-field có dấu** và boost nó để kết quả đúng dấu xếp trên.
 
 ```json
 "name": {
@@ -31,17 +35,27 @@ Tìm tiếng Việt không dấu: `lowercase` + `asciifolding` (đổi cả `đ`
 }
 ```
 
-### Khi nào dùng gì
+## 3. Khi nào dùng `text`, khi nào `keyword`?
 
-- `text`: tên sản phẩm, mô tả, nội dung cần tìm theo từ.
-- `keyword`: mã, email, trạng thái, tag, giá trị dùng trong `term`/`terms`, sort, `terms` aggregation.
-- Field cần cả hai: multi-field như trên (`name` là `text`, `name.raw` là `keyword`).
+| Kiểu | Dùng cho | Truy vấn |
+|---|---|---|
+| `text` | Tên sản phẩm, mô tả, nội dung | `match` |
+| `keyword` | Mã, email, trạng thái, tag | `term`/`terms`, sort, `terms` aggregation |
+| Multi-field | Cần cả hai | `name` là `text`, `name.raw` là `keyword` |
 
-Sort/aggregate dùng doc values (lưu cột theo document), không dùng inverted index; `text` không có doc values nên không sort được.
+Sort/aggregate dùng **doc values** (lưu theo cột cho từng document), không dùng inverted index; `text` không có doc values nên không sort được.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: "`term` query trên field `text` có sao không?" — thường không ra kết quả, vì term đã bị lowercase/cắt.
-- Ý Senior: tắt dynamic mapping cho index quan trọng (`dynamic: strict`) để chuỗi lạ không tự thành `text` + `keyword` gây phình mapping.
-- Đổi analyzer của field đã có dữ liệu bắt buộc reindex.
-- **Hiểu lầm thường gặp:** Elasticsearch là database chính — nó là index tìm kiếm, nguồn sự thật vẫn nên ở RDBMS.
+- Inverted index: term → danh sách document.
+- `text`: qua analyzer, tìm full-text.
+- `keyword`: nguyên chuỗi, lọc chính xác, sort, aggregate.
+- Analyzer giống nhau lúc index và lúc tìm.
+- Tiếng Việt: folding + sub-field có dấu được boost.
+
+## Câu hỏi nối tiếp
+
+- **`term` query trên field `text` thì sao?** Thường không ra kết quả, vì term đã bị lowercase và cắt.
+- **Chặn mapping phình thế nào?** `dynamic: strict` cho index quan trọng để chuỗi lạ không tự thành `text` + `keyword`.
+- **Đổi analyzer của field đã có dữ liệu được không?** Phải reindex.
+- **Bẫy:** "Elasticsearch là database chính." Nó là index tìm kiếm; nguồn sự thật nên ở RDBMS.

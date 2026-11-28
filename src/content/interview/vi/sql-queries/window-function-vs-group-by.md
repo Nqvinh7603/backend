@@ -10,23 +10,27 @@ related: [sql-top-n-per-group, sql-second-highest-salary, sql-gaps-and-islands]
 
 ## Trả lời ngắn
 
-`GROUP BY` gộp nhiều dòng thành một dòng mỗi nhóm; window function tính toán trên một "cửa sổ" các dòng liên quan nhưng *giữ nguyên* từng dòng. Nhờ vậy có thể hiển thị chi tiết đơn hàng cạnh tổng của khách, thứ hạng, tổng luỹ kế. `ROW_NUMBER` đánh số liên tục không trùng, `RANK` cho đồng hạng và nhảy số (1,1,3), `DENSE_RANK` cho đồng hạng không nhảy (1,1,2).
+`GROUP BY` **gộp nhiều dòng thành một** dòng mỗi nhóm. **Window function** tính trên một "cửa sổ" các dòng liên quan nhưng **giữ nguyên từng dòng**. Nhờ vậy có thể hiện chi tiết đơn hàng cạnh tổng của khách, thứ hạng, tổng luỹ kế.
 
-## Giải thích sâu
+## 1. Một câu dùng nhiều window function?
 
 ```sql
 SELECT id, customer_id, amount,
-       SUM(amount)  OVER (PARTITION BY customer_id)                  AS customer_total,
+       SUM(amount)  OVER (PARTITION BY customer_id)                      AS customer_total,
        ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY amount DESC) AS rn,
-       SUM(amount)  OVER (ORDER BY created_at
+       SUM(amount)  OVER (ORDER BY created_at, id
                           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running,
        LAG(amount)  OVER (PARTITION BY customer_id ORDER BY created_at)    AS prev_amount
 FROM orders;
 ```
 
-Một window gồm: `PARTITION BY` (chia nhóm), `ORDER BY` (thứ tự trong nhóm), và **frame** (dòng nào được tính).
+Một window gồm:
 
-**Bẫy frame — tổng luỹ kế ra số lạ:** khi có `ORDER BY` mà không ghi frame, mặc định là `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. `RANGE` coi các dòng có *cùng giá trị* `ORDER BY` là "ngang hàng" và cộng hết vào. Hai giao dịch cùng ngày sẽ cùng nhận tổng của cả ngày thay vì tăng dần. Sửa: ghi rõ `ROWS BETWEEN ...` và thêm cột phân định (`ORDER BY day, id`).
+- **`PARTITION BY`**: chia nhóm.
+- **`ORDER BY`**: thứ tự trong nhóm.
+- **Frame** (khung): những dòng nào được tính.
+
+## 2. Ba hàm xếp hạng khác nhau thế nào?
 
 | Hàm | `[100, 100, 90]` |
 |---|---|
@@ -34,11 +38,26 @@ Một window gồm: `PARTITION BY` (chia nhóm), `ORDER BY` (thứ tự trong nh
 | `RANK` | 1, 1, 3 |
 | `DENSE_RANK` | 1, 1, 2 |
 
-Hàm hữu ích khác: `LAG/LEAD` (so với dòng trước/sau), `FIRST_VALUE`, `NTILE`, `PERCENT_RANK`.
+## 3. Vì sao tổng luỹ kế ra số lạ?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Có `ORDER BY` mà **không ghi frame** thì mặc định là `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. `RANGE` coi các dòng **cùng giá trị** `ORDER BY` là ngang hàng và cộng hết vào.
 
-- Window function chạy sau `WHERE`/`GROUP BY`, nên muốn lọc theo kết quả phải bọc subquery/CTE.
-- Hỏi tiếp: "Tính tăng trưởng so với tháng trước?" → `LAG` trên tổng theo tháng.
-- Biết bẫy `RANGE` mặc định là điểm cộng rõ rệt.
-- **Hiểu lầm thường gặp:** window function thay được `GROUP BY` mọi lúc — nếu chỉ cần một dòng mỗi nhóm, `GROUP BY` rẻ hơn.
+Hai giao dịch cùng ngày sẽ **cùng nhận tổng của cả ngày** thay vì tăng dần. Sửa: ghi rõ **`ROWS BETWEEN ...`** và thêm cột phân định (`ORDER BY day, id`).
+
+## 4. Còn hàm nào hay dùng?
+
+- **`LAG` / `LEAD`**: so với dòng trước/sau.
+- **`FIRST_VALUE`**, **`NTILE`**, **`PERCENT_RANK`**.
+
+## Tóm tắt
+
+- `GROUP BY` gộp dòng; window function giữ dòng.
+- Window = `PARTITION BY` + `ORDER BY` + frame.
+- `ROW_NUMBER` 1,2,3; `RANK` 1,1,3; `DENSE_RANK` 1,1,2.
+- Tổng luỹ kế: ghi `ROWS` và thêm cột phân định.
+
+## Câu hỏi nối tiếp
+
+- **Lọc theo kết quả window function?** Bọc subquery/CTE, vì window tính sau `WHERE`/`GROUP BY`.
+- **Tăng trưởng so với tháng trước?** `LAG` trên tổng theo tháng.
+- **Bẫy:** "Window function thay được `GROUP BY` mọi lúc." Chỉ cần một dòng mỗi nhóm thì `GROUP BY` rẻ hơn.

@@ -10,11 +10,9 @@ related: [timestamp-vs-datetime-timestamptz, java-time-api-serialization-jackson
 
 ## Trả lời ngắn
 
-Nguồn sự thật của lịch hẹn tương lai là giờ đồng hồ người dùng chọn cộng zone id IANA (`Asia/Ho_Chi_Minh`), không phải instant, vì luật timezone (DST, đổi múi giờ) có thể thay đổi trước ngày hẹn. Instant chỉ là cột tính sẵn để index, nhắc lịch và truy vấn khoảng, được tính lại khi tzdata đổi. Sự kiện lặp lại lưu giờ địa phương + zone + RRULE, rồi sinh các buổi trong một cửa sổ thành dòng có `start_at timestamptz`.
+Nguồn sự thật của lịch hẹn tương lai là **giờ đồng hồ người dùng chọn + zone id IANA** (`Asia/Ho_Chi_Minh`), **không phải instant**, vì luật múi giờ (DST, đổi múi) có thể thay đổi trước ngày hẹn. Instant chỉ là **cột tính sẵn** để index, nhắc lịch và truy vấn khoảng, được **tính lại khi tzdata đổi**. Sự kiện lặp lại lưu giờ địa phương + zone + **RRULE**, rồi sinh các buổi trong một cửa sổ.
 
-## Giải thích sâu
-
-### Schema
+## 1. Schema trông thế nào?
 
 ```sql
 CREATE TABLE appointment (
@@ -28,25 +26,38 @@ CREATE INDEX ON appointment(start_at);
 ```
 
 ```java
-ZonedDateTime zdt = ZonedDateTime.ofLocal(localStart, ZoneId.of(zoneId), null);
-Instant startAt = zdt.toInstant();
+Instant startAt = ZonedDateTime.ofLocal(localStart, ZoneId.of(zoneId), null).toInstant();
 ```
 
-### Vì sao không lưu offset cố định
+## 2. Sao không lưu offset cố định?
 
-Lịch hằng tuần 9:00 tại Berlin là `+01:00` mùa đông và `+02:00` mùa hè. Lưu offset hoặc instant của buổi đầu rồi cộng 7 ngày sẽ lệch một giờ sau khi đổi DST.
+Lịch 9:00 hằng tuần ở Berlin là **`+01:00` mùa đông** và **`+02:00` mùa hè**. Lưu offset hoặc instant của buổi đầu rồi cộng 7 ngày sẽ **lệch một giờ** sau khi đổi DST.
 
-### Các ca khó
+## 3. Những ca khó là gì?
 
-- **Gap** (giờ không tồn tại khi nhảy DST, 02:30): chính sách rõ ràng, ví dụ dời sau gap (hành vi mặc định của `ZonedDateTime.ofLocal`).
-- **Overlap** (giờ xuất hiện hai lần): chọn offset sớm hơn, và báo cho người dùng.
-- Validate zone id khi nhận (`ZoneId.of` ném lỗi); không chấp nhận viết tắt như `EST`.
-- Job sau mỗi lần cập nhật tzdata (JVM và DB) tính lại `start_at` cho lịch tương lai.
-- Sinh buổi lặp theo cửa sổ (ví dụ 90 ngày tới), job cuốn chiếu; ngoại lệ (huỷ một buổi) lưu thành dòng riêng.
+| Ca | Xử lý |
+|---|---|
+| **Gap**: giờ không tồn tại khi nhảy DST (02:30) | Chính sách rõ ràng, ví dụ dời sau gap (mặc định của `ZonedDateTime.ofLocal`) |
+| **Overlap**: giờ xuất hiện hai lần | Chọn offset sớm hơn, báo cho người dùng |
+| Zone viết tắt như `EST` | Không nhận; validate bằng `ZoneId.of` |
+| Cập nhật tzdata (JVM, DB) | Job tính lại `start_at` cho lịch tương lai |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Sự kiện lặp lại lưu thế nào?
 
-- API trả cả giờ địa phương + zone (để hiển thị đúng ý người đặt) và instant (để client tính đếm ngược).
-- Phân biệt: thời điểm đã xảy ra → instant; thời điểm tương lai theo giờ đồng hồ → local + zone; ngày lịch → `LocalDate`.
-- Ý Senior: nêu tzdata là dữ liệu thay đổi được, có quy trình cập nhật JDK/DB.
-- **Hiểu lầm thường gặp:** "cứ lưu UTC là xong" — đúng cho quá khứ, sai cho lịch tương lai theo giờ địa phương.
+- Lưu **luật** (local + zone + RRULE).
+- **Sinh buổi theo cửa sổ** (ví dụ 90 ngày tới) thành dòng có `start_at`, job cuốn chiếu.
+- **Ngoại lệ** (huỷ một buổi) lưu thành dòng riêng.
+
+## Tóm tắt
+
+- Lịch tương lai: local + zone là nguồn sự thật.
+- Instant là cột tính sẵn, tính lại khi tzdata đổi.
+- Không lưu offset cố định cho lịch lặp.
+- Có chính sách cho gap và overlap.
+- Lặp lại: RRULE + sinh buổi trong cửa sổ.
+
+## Câu hỏi nối tiếp
+
+- **API trả gì?** Cả giờ địa phương + zone (hiển thị đúng ý người đặt) và instant (để client đếm ngược).
+- **Kiểu nào cho việc gì?** Đã xảy ra → instant; tương lai theo giờ đồng hồ → local + zone; ngày lịch → `LocalDate`.
+- **Bẫy:** "Cứ lưu UTC là xong." Đúng cho quá khứ, sai cho lịch tương lai theo giờ địa phương.

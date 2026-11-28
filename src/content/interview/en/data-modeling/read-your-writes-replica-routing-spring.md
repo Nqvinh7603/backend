@@ -10,11 +10,9 @@ related: [primary-replica-replication-lag, database-failover-backup-pitr]
 
 ## Short answer
 
-Use an `AbstractRoutingDataSource` that picks primary or replica from `TransactionSynchronizationManager.isCurrentTransactionReadOnly()`, wrap it in `LazyConnectionDataSourceProxy`, and mark read-only methods with `@Transactional(readOnly = true)`. For read-your-writes: return the just-written data in the response, pin the user to the primary for a few seconds after a write, or carry the write's LSN/GTID with the request and read only from a replica that has replayed up to it.
+Use an **`AbstractRoutingDataSource`** that picks primary or replica from `TransactionSynchronizationManager.isCurrentTransactionReadOnly()`, wrap it in a **`LazyConnectionDataSourceProxy`**, and mark read-only methods `@Transactional(readOnly = true)`. For **read-your-writes**: return the written data directly, pin the user to the primary for a few seconds after a write, or carry the **LSN/GTID** with the request.
 
-## Deep dive
-
-### Routing
+## 1. What does the routing look like?
 
 ```java
 class RoutingDs extends AbstractRoutingDataSource {
@@ -28,25 +26,35 @@ class RoutingDs extends AbstractRoutingDataSource {
 }
 ```
 
-Common mistakes:
+## 2. Where does it usually go wrong?
 
-- Missing `LazyConnectionDataSourceProxy`: the transaction manager grabs a connection **before** the read-only flag is set, so everything goes to the primary.
-- Forgetting `@Transactional`, so routing never kicks in; or marking `readOnly` on a read that drives a write decision (check balance then debit) — it reads stale data.
-- The replica DB user has write privileges, so misrouting goes unnoticed; use a read-only user.
+- **No `LazyConnectionDataSourceProxy`**: the transaction manager grabs a connection **before** the read-only flag is set, so everything goes to the primary.
+- **No `@Transactional`**: routing never runs.
+- **`readOnly` on a read that drives a write** (check a balance, then debit): stale data.
+- **The replica's DB user can write**: misrouting goes unnoticed. Use a read-only user.
 
-### Levels of read-your-writes
+## 3. What levels of read-your-writes exist?
 
 | Approach | Pro | Con |
 |---|---|---|
-| Return written data in the response | simplest | only helps the next screen |
-| Pin to primary for N seconds after a write (cookie/session) | easy | N must exceed p99 lag, fails on abnormal lag |
-| Carry LSN/GTID, pick a replica past that position | exact | must track each replica's position |
+| Return the written data in the response | Simplest | Only helps the next screen |
+| Pin to the primary for N seconds after a write (cookie/session) | Easy | N must exceed p99 lag; wrong when lag spikes |
+| Carry LSN/GTID, pick a replica that has reached it | Exact | Must track each replica's position |
 
-To prevent "time going backwards" (a later read seeing older data than an earlier one), stick each user to one replica (monotonic reads).
+## 4. What is "time going backwards"?
 
-## Tips & follow-ups
+A later read shows **older** data than an earlier one, because two replicas lag differently. Prevent it with **monotonic reads**: stick each user to one replica.
 
-- Senior point: classify flows by freshness needs — payments and inventory read the primary; feeds and reports read replicas.
-- Automatically remove replicas whose lag exceeds a threshold from the read pool.
-- Spring Boot (3 and 4 alike) has no built-in read/write splitting; many teams use a proxy (ProxySQL, pgpool, an RDS Proxy reader endpoint) instead of routing in code.
-- **Common misconception:** `readOnly = true` automatically goes to a replica — only if you build the routing datasource yourself.
+## Summary
+
+- `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy` + `readOnly`.
+- Replicas use a read-only user.
+- Read-your-writes: return the data, pin to the primary, or LSN/GTID.
+- Monotonic reads: one replica per user.
+- Freshness-critical flows (payments, stock) read the primary.
+
+## Follow-up questions
+
+- **Does Spring Boot split reads and writes out of the box?** No (neither 3 nor 4); many teams use a proxy (ProxySQL, pgpool, an RDS Proxy reader endpoint) instead of routing in code.
+- **What if a replica lags past the threshold?** Drop it from the read pool automatically.
+- **Trap:** "`readOnly = true` automatically goes to a replica." Only if you build the routing datasource yourself.

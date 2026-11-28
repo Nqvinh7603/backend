@@ -10,23 +10,27 @@ related: [sql-top-n-per-group, sql-second-highest-salary, sql-gaps-and-islands]
 
 ## Short answer
 
-`GROUP BY` collapses many rows into one row per group; a window function computes over a "window" of related rows while *keeping* every row. That lets you show order details next to the customer's total, rankings and running totals. `ROW_NUMBER` numbers consecutively with no ties, `RANK` gives ties and skips (1,1,3), `DENSE_RANK` gives ties without skipping (1,1,2).
+`GROUP BY` **collapses many rows into one** per group. A **window function** computes over a "window" of related rows but **keeps every row**. That lets you show order details next to the customer's total, rankings, and running totals.
 
-## Deep dive
+## 1. One query using several window functions?
 
 ```sql
 SELECT id, customer_id, amount,
-       SUM(amount)  OVER (PARTITION BY customer_id)                  AS customer_total,
+       SUM(amount)  OVER (PARTITION BY customer_id)                      AS customer_total,
        ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY amount DESC) AS rn,
-       SUM(amount)  OVER (ORDER BY created_at
+       SUM(amount)  OVER (ORDER BY created_at, id
                           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running,
        LAG(amount)  OVER (PARTITION BY customer_id ORDER BY created_at)    AS prev_amount
 FROM orders;
 ```
 
-A window has: `PARTITION BY` (grouping), `ORDER BY` (order within the group), and a **frame** (which rows are included).
+A window has:
 
-**Frame trap — a running total with odd numbers:** with an `ORDER BY` and no explicit frame, the default is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. `RANGE` treats rows with the *same* `ORDER BY` value as peers and sums them all. Two transactions on the same day both get the whole day's total instead of increasing step by step. Fix: write `ROWS BETWEEN ...` explicitly and add a tie-breaker (`ORDER BY day, id`).
+- **`PARTITION BY`**: splits into groups.
+- **`ORDER BY`**: order within the group.
+- **Frame**: which rows are included.
+
+## 2. How do the three ranking functions differ?
 
 | Function | `[100, 100, 90]` |
 |---|---|
@@ -34,11 +38,26 @@ A window has: `PARTITION BY` (grouping), `ORDER BY` (order within the group), an
 | `RANK` | 1, 1, 3 |
 | `DENSE_RANK` | 1, 1, 2 |
 
-Other useful ones: `LAG/LEAD` (compare with previous/next row), `FIRST_VALUE`, `NTILE`, `PERCENT_RANK`.
+## 3. Why does a running total come out strange?
 
-## Tips & follow-ups
+With `ORDER BY` but **no explicit frame**, the default is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. `RANGE` treats rows with **the same `ORDER BY` value** as peers and adds them all.
 
-- Window functions run after `WHERE`/`GROUP BY`, so filtering on their result needs a subquery/CTE.
-- Follow-up: "Month-over-month growth?" → `LAG` over monthly totals.
-- Knowing the default `RANGE` trap is a clear plus.
-- **Common misconception:** window functions can always replace `GROUP BY` — if you only need one row per group, `GROUP BY` is cheaper.
+Two transactions on the same day **both get the whole day's total** instead of increasing. Fix: write **`ROWS BETWEEN ...`** explicitly and add a tiebreaker (`ORDER BY day, id`).
+
+## 4. Which other functions are common?
+
+- **`LAG` / `LEAD`**: compare with the previous/next row.
+- **`FIRST_VALUE`**, **`NTILE`**, **`PERCENT_RANK`**.
+
+## Summary
+
+- `GROUP BY` collapses rows; window functions keep them.
+- Window = `PARTITION BY` + `ORDER BY` + frame.
+- `ROW_NUMBER` 1,2,3; `RANK` 1,1,3; `DENSE_RANK` 1,1,2.
+- Running totals: use `ROWS` and a tiebreaker.
+
+## Follow-up questions
+
+- **Filter on a window function's result?** Wrap it in a subquery/CTE, since windows run after `WHERE`/`GROUP BY`.
+- **Growth versus last month?** `LAG` over monthly totals.
+- **Trap:** "Window functions can always replace `GROUP BY`." If you need one row per group, `GROUP BY` is cheaper.

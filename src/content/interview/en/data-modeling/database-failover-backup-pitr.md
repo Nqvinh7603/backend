@@ -10,31 +10,50 @@ related: [primary-replica-replication-lag, read-your-writes-replica-routing-spri
 
 ## Short answer
 
-A correct failover: confirm the primary is dead from several sources, pick the most up-to-date replica, fence the old primary, promote, move clients to the new primary, then rebuild the old primary as a replica. The main risks are losing unreplicated transactions (RPO > 0 with async) and split-brain. A replica is not a backup because it copies mistakes too: a `DELETE` without `WHERE` reaches the replica in milliseconds. A backup = periodic full copies + continuous logs (WAL/binlog) to restore to an exact moment (PITR).
+**Correct failover**: confirm the primary is dead from several sources, pick the most up-to-date replica, **fence** the old primary, promote, move clients, then rebuild the old primary as a replica. Main risks: **losing unreplicated transactions** (async means RPO > 0) and **split-brain** (two primaries accepting writes). **A replica isn't a backup**: it copies mistakes too. Backup = periodic full copies + continuous logs to restore to **an exact moment (PITR)**.
 
-## Deep dive
+## 1. What are the failover steps?
 
-### Failover
+1. **Detect with a quorum**, not a single health check: Patroni + etcd, Orchestrator, a managed service.
+2. **Pick the most up-to-date replica**.
+3. **Fence** before the new primary takes writes: power off (STONITH), revoke the etcd lease, remove the VIP. The old primary may just be network-isolated and still accepting writes.
+4. **Promote** and **move clients**.
+5. **Rebuild** the old primary as a replica.
 
-- **Detection**: never rely on one health check; use a quorum (Patroni + etcd, Orchestrator, a managed service).
-- **Fencing** before the new primary takes writes: power off (STONITH), revoke the etcd lease, remove the VIP. The old primary may merely be network-isolated and still accepting writes.
-- **Clients**: DNS TTL, the JVM DNS cache (`networkaddress.cache.ttl`), pools holding connections to the dead primary. Use a stable endpoint (proxy/VIP) and a sensible `maxLifetime`.
-- If you need RPO = 0, use semi-sync/sync replication; rehearse failovers regularly.
+## 2. What makes moving clients hard?
 
-### Backup and PITR
+- **DNS TTLs** and the JVM DNS cache (`networkaddress.cache.ttl`).
+- **Pools holding old connections** to the dead primary.
+- Use a stable endpoint (proxy/VIP) and a sensible `maxLifetime`.
 
-- PostgreSQL: `pg_basebackup` (or pgBackRest) + WAL archiving, restore and set `recovery_target_time` just before the incident.
-- MySQL: XtraBackup + `mysqlbinlog --stop-datetime`.
-- **RPO** (acceptable data loss) drives how often logs are shipped off-host; **RTO** (acceptable time to recover) drives full-backup size, replay speed, and sometimes disk snapshots or a delayed replica.
-- A backup that has never been test-restored is not a backup.
+## 3. Why is a replica not a backup?
 
-### Replication logs
+A `DELETE` without `WHERE` reaches the replica **within milliseconds**. Real backups:
 
-MySQL binlog: STATEMENT (compact but wrong for non-deterministic statements like `UUID()`, `UPDATE ... LIMIT`), ROW (always correct, the basis of CDC; default since 8.0), MIXED. PostgreSQL physical streaming ships page-level WAL: an identical copy of the whole cluster, same major version; logical replication ships row changes for selected tables and works across versions — useful for low-downtime upgrades.
+| Database | How |
+|---|---|
+| PostgreSQL | `pg_basebackup` or pgBackRest + WAL archive; restore and set `recovery_target_time` just before the incident |
+| MySQL | XtraBackup + `mysqlbinlog --stop-datetime` |
 
-## Tips & follow-ups
+## 4. What do RPO and RTO decide?
 
-- Follow-up: "What are your system's RPO/RTO?" — give concrete numbers and how you measure them.
-- Senior point: store backups in another account/region, immutable (object lock), against ransomware and accidental deletion.
-- A delayed replica (1 hour behind) is a fast safety net for human error, not a backup replacement.
-- **Common misconception:** two replicas are enough to keep data safe.
+- **RPO** (how much data you can lose): how often logs are shipped off; RPO = 0 needs semi-sync/sync replicas.
+- **RTO** (how long recovery may take): full-backup size, replay speed; sometimes disk snapshots or a delayed replica.
+
+## Summary
+
+- Failover: quorum detection, fencing, promote, move clients.
+- Async replication can lose writes; split-brain is the biggest risk.
+- Replicas copy mistakes; backup = full + logs, restored with PITR.
+- RPO/RTO drive the backup design.
+- A backup never test-restored isn't a backup.
+
+## Follow-up questions
+
+- **What are your RPO/RTO?** Give numbers and how you measure them; rehearse failover regularly.
+- **How do you guard against ransomware and accidental deletes?** Backups in another account/region, immutable (object lock); a delayed replica (1 hour behind) is a quick safety net, not a backup.
+- **Trap:** "Two replicas make the data safe." Replicas don't protect against user mistakes.
+
+::::deep[Binlog formats and PostgreSQL's two replication types]
+MySQL binlog has three formats: STATEMENT (compact but wrong for non-deterministic statements like `UUID()`, `UPDATE ... LIMIT`), ROW (always correct, the basis for CDC; default since 8.0), MIXED. PostgreSQL physical streaming ships page-level WAL: an exact copy of the whole cluster, same major version required. Logical replication ships row changes for selected tables and works across versions, so it's used for low-downtime upgrades.
+::::

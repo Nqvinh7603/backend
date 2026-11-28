@@ -10,34 +10,52 @@ related: [messaging-delivery-semantics, idempotent-kafka-consumer, kafka-consume
 
 ## Trả lời ngắn
 
-`enable.auto.commit=true` commit định kỳ (mặc định 5 giây) offset của những gì `poll()` đã trả về, không quan tâm bạn đã xử lý xong hay chưa. Nếu xử lý bất đồng bộ hoặc ở thread khác, crash có thể làm mất message; nếu crash trước lần commit, message bị xử lý lại. Với dữ liệu quan trọng, tắt auto-commit và commit thủ công sau khi xử lý xong. `auto.offset.reset` chỉ áp dụng khi group chưa có offset hoặc offset đã hết retention: `earliest` đọc từ đầu, `latest` chỉ đọc message mới.
+`enable.auto.commit=true` **commit định kỳ** (mặc định 5 giây) offset của những gì `poll()` đã trả về, **không quan tâm đã xử lý xong chưa**. Xử lý bất đồng bộ hoặc ở thread khác thì crash có thể **mất message**; crash trước lần commit thì message **bị xử lý lại**. Dữ liệu quan trọng: **tắt auto-commit, commit thủ công sau khi xử lý xong**. `auto.offset.reset` **chỉ áp dụng khi group chưa có offset** (hoặc offset đã hết retention).
 
-## Giải thích sâu
+## 1. Commit thủ công viết thế nào?
 
 ```java
 props.put("enable.auto.commit", "false");
 while (running) {
     var records = consumer.poll(Duration.ofMillis(500));
-    for (var r : records) handle(r);          // idempotent
+    for (var r : records) handle(r);              // idempotent
     if (!records.isEmpty()) consumer.commitAsync();
 }
 // khi tắt: consumer.commitSync() trong finally
 ```
 
-- `commitAsync` nhanh nhưng không retry (tránh commit offset cũ đè offset mới); `commitSync` lúc đóng hoặc khi rebalance để chắc chắn.
-- Offset commit là "offset tiếp theo cần đọc", tức `lastProcessed + 1`. Spring Kafka xử lý việc này với `AckMode.BATCH` hoặc `MANUAL`.
-- Auto-commit thực ra an toàn ở mức at-least-once nếu xử lý đồng bộ trong vòng lặp poll, vì commit xảy ra trong lần `poll()` kế tiếp. Rủi ro mất dữ liệu đến khi bạn đẩy record sang thread pool rồi poll tiếp.
+- **`commitAsync`** nhanh nhưng không retry (tránh offset cũ đè offset mới); **`commitSync`** lúc đóng hoặc khi rebalance.
+- Offset commit là **"offset tiếp theo cần đọc"**, tức `lastProcessed + 1`. Spring Kafka lo việc này với `AckMode.BATCH` hoặc `MANUAL`.
 
-### Commit khi rebalance
+## 2. Auto-commit có phải luôn nguy hiểm?
 
-Trong `onPartitionsRevoked` (partition bị lấy lại có trật tự), hãy commit offset đã xử lý. Trong `onPartitionsLost` (consumer bị coi là chết, partition có thể đã giao cho người khác) không được commit: commit sẽ thất bại hoặc ghi đè tiến độ của consumer mới. Chỉ dọn tài nguyên.
+**Không hẳn.** Nếu **xử lý đồng bộ trong vòng poll**, auto-commit vẫn là at-least-once, vì commit xảy ra trong lần `poll()` kế tiếp. Rủi ro **mất dữ liệu** đến khi bạn **đẩy record sang thread pool rồi poll tiếp**.
 
-### `auto.offset.reset`
+## 3. Commit lúc rebalance thế nào?
 
-Service mới cần xử lý lịch sử thì `earliest`; consumer chỉ quan tâm hiện tại (notification realtime) thì `latest`. `none` ném lỗi, hợp khi muốn con người quyết định. Lưu ý: group mới với `latest` sẽ bỏ qua mọi message gửi trước khi nó join lần đầu.
+| Callback | Tình huống | Làm gì |
+|---|---|---|
+| `onPartitionsRevoked` | Partition bị lấy lại có trật tự | Commit offset đã xử lý |
+| `onPartitionsLost` | Consumer bị coi là chết, partition có thể đã sang người khác | **Không commit**, chỉ dọn tài nguyên |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. `auto.offset.reset` chọn gì?
 
-- Ý Senior: lưu offset trong cùng transaction DB với kết quả xử lý (`seek()` khi khởi động) để có exactly-once với DB.
-- Hỏi tiếp: commit từng record có nên không? Tốn request; commit theo batch hoặc theo thời gian.
-- **Hiểu lầm thường gặp:** `auto.offset.reset=earliest` làm consumer đọc lại từ đầu mỗi lần restart. Nó chỉ có tác dụng khi chưa có offset đã commit.
+| Giá trị | Hợp với |
+|---|---|
+| `earliest` | Service mới cần xử lý lịch sử |
+| `latest` | Chỉ quan tâm hiện tại (notification realtime); group mới bỏ qua mọi message trước khi join lần đầu |
+| `none` | Ném lỗi, để con người quyết định |
+
+## Tóm tắt
+
+- Auto-commit không biết bạn xử lý xong chưa.
+- Dữ liệu quan trọng: commit thủ công sau khi xử lý.
+- `commitAsync` trong vòng lặp, `commitSync` khi đóng/rebalance.
+- Không commit trong `onPartitionsLost`.
+- `auto.offset.reset` chỉ dùng khi chưa có offset.
+
+## Câu hỏi nối tiếp
+
+- **Exactly-once với DB?** Lưu offset trong cùng transaction DB với kết quả, và `seek()` tới đó khi khởi động.
+- **Có nên commit từng record?** Tốn request; commit theo batch hoặc theo thời gian.
+- **Bẫy:** "`earliest` làm consumer đọc lại từ đầu mỗi lần restart." Nó chỉ có tác dụng khi chưa có offset đã commit.

@@ -10,35 +10,62 @@ related: [connection-pool-why-hikaricp, hikaricp-pool-sizing]
 
 ## Trả lời ngắn
 
-Pool đã hết connection rảnh và thread chờ hết `connectionTimeout` (mặc định 30 giây) mà không ai trả. Gần như luôn do connection bị giữ quá lâu chứ không phải pool quá nhỏ: transaction dài, gọi HTTP/Kafka bên trong `@Transactional`, connection leak, hoặc DB đang chậm. Xem `active`/`idle`/`waiting` trong thông báo, metric `hikaricp.connections.usage`, rồi rút ngắn thời gian giữ connection.
+Pool **hết connection rảnh**, thread chờ hết `connectionTimeout` (mặc định 30 giây) mà không ai trả. Gần như luôn do connection **bị giữ quá lâu**, không phải pool quá nhỏ: transaction dài, gọi HTTP/Kafka trong `@Transactional`, connection leak (quên trả), hoặc DB đang chậm.
 
-## Giải thích sâu
+## 1. Đọc lỗi thế nào?
 
-### Gọi ngoài trong transaction
+Thông báo lỗi ghi `active`, `idle`, `waiting`. `active` = max, `idle` = 0, `waiting` cao là **pool cạn**. Xem tiếp metric:
+
+- **`hikaricp.connections.usage`**: mỗi lần mượn giữ bao lâu.
+- **`hikaricp.connections.pending`**: bao nhiêu thread đang chờ.
+- **`pg_stat_activity`**: tìm phiên `idle in transaction`.
+
+## 2. Nguyên nhân hay gặp nhất là gì?
+
+Gọi bên ngoài **trong** transaction:
 
 ```java
 @Transactional
 public void checkout(Order o) {
     repo.save(o);
-    paymentClient.charge(o);   // 800 ms giữ connection không làm gì
+    paymentClient.charge(o);   // 800 ms giữ connection mà không dùng
 }
 ```
 
-Thời gian giữ connection tăng theo latency của bên kia. Theo Little's Law, 10 connection mỗi cái giữ 1 s chỉ phục vụ được 10 req/s. Thí nghiệm: thêm 50 ms giữ connection làm 200 task chậm từ 55 ms lên 1.100 ms; với timeout 500 ms thì một nửa lỗi. Sửa: gọi ngoài trước (hoặc sau, qua outbox), chỉ mở transaction ngắn để ghi. Thêm `spring.jpa.open-in-view=false`, vì OSIV giữ connection suốt request.
+Theo **Little's Law** (số đang xử lý = tốc độ đến × thời gian ở lại), 10 connection mỗi cái giữ 1 giây chỉ phục vụ được **10 request/giây**.
 
-### Pool không tự hồi phục sau sự cố DB
+**Sửa**: gọi ngoài trước (hoặc sau, qua outbox), chỉ mở transaction ngắn để ghi. Đặt `spring.jpa.open-in-view=false` vì OSIV giữ connection suốt request.
 
-DB đã ổn mà `pending` vẫn cao thường do:
+## 3. Vì sao DB ổn rồi mà pool vẫn nghẽn?
 
-- Hàng đợi tồn đọng và retry dồn dập giữ tải cao.
-- Connection chết lặng sau NAT/firewall, mỗi lần mượn phải chờ timeout TCP mới phát hiện.
-- Leak giữ connection mãi.
+- **Hàng đợi tồn và retry dồn dập** giữ tải cao.
+- **Connection chết lặng** sau NAT/firewall: mỗi lần mượn phải chờ timeout TCP mới biết.
+- **Leak** giữ connection mãi.
 
-Chẩn đoán: `usage` p99, log `leakDetectionThreshold`, `pg_stat_activity` tìm `idle in transaction`. Xử lý: giảm/giãn retry (backoff + jitter, circuit breaker), `connectionTimeout` ngắn để xả hàng đợi nhanh, `maxLifetime` ngắn hơn timeout mạng, `idle_in_transaction_session_timeout` phía PostgreSQL.
+## 4. Xử lý thế nào?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Biện pháp | Tác dụng |
+|---|---|
+| Retry có backoff + jitter, circuit breaker | Không dội thêm tải |
+| `connectionTimeout` 1–3 s | Fail fast, trả 503 thay vì treo thread |
+| `maxLifetime` < timeout mạng | Không đưa ra connection chết |
+| `statement_timeout`, `idle_in_transaction_session_timeout` | Một truy vấn tệ không chiếm connection mãi |
+| `leakDetectionThreshold` | Log chỗ code quên trả |
 
-- Hỏi tiếp: "Có tăng pool lên 100 không?" — chỉ khi có người chờ **và** DB còn dư CPU/IO; nếu không chỉ đẩy nghẽn xuống DB.
-- Ý Senior: `connectionTimeout` 30 s quá dài cho API; 1–3 s để fail fast và trả 503 thay vì treo thread.
-- Đặt `statement_timeout`/query timeout để một query tệ không chiếm connection vô hạn.
-- **Hiểu lầm thường gặp:** lỗi timeout pool nghĩa là DB chết — thường DB vẫn sống, ứng dụng mới là bên giữ connection.
+## Tóm tắt
+
+- Timeout pool = connection bị giữ lâu, hiếm khi do pool nhỏ.
+- Không gọi mạng trong `@Transactional`; tắt OSIV.
+- Little's Law: thời gian giữ quyết định throughput.
+- `connectionTimeout` ngắn, có timeout phía DB.
+- Retry có backoff để hệ tự hồi phục.
+
+## Câu hỏi nối tiếp
+
+- **Có nên tăng pool lên 100?** Chỉ khi có người chờ **và** DB còn dư CPU/IO; nếu không chỉ đẩy nghẽn xuống DB.
+- **Vì sao 30 s là quá dài?** API nên fail fast trong 1–3 s; chờ 30 s làm cạn thread của cả server.
+- **Bẫy:** "Timeout pool nghĩa là DB chết." Thường DB vẫn sống; ứng dụng mới là bên giữ connection.
+
+::::deep[Số liệu từ một thí nghiệm]
+Thêm 50 ms giữ connection mỗi task làm 200 task chạy đồng thời chậm từ khoảng 55 ms lên khoảng 1.100 ms; với `connectionTimeout` 500 ms thì khoảng một nửa số task lỗi. Thời gian chờ tăng theo hàng đợi chứ không tuyến tính, nên một lời gọi ngoài chậm hơn một chút có thể làm cả API sập.
+::::

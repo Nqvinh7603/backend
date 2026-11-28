@@ -10,17 +10,15 @@ related: [sync-database-to-elasticsearch, elasticsearch-inverted-index-text-keyw
 
 ## Short answer
 
-You cannot change an analyzer or field type in place: create a new index version with the new mapping, reindex, then switch an alias atomically; the application always reads and writes through the alias. The number of primary shards is fixed at creation, so size it by expected volume: roughly 10–50 GB and under ~200 million documents per shard; small indices use 1 primary shard. Time-growing data uses data streams/rollover; for more read load add replicas, not primaries.
+**You can't change an analyzer or field type in place**: create a new index version with the new mapping, reindex, then **switch the alias atomically**; the application always reads and writes **through the alias**. **The primary shard count is fixed** at creation: size it for expected volume, about **10–50 GB** per shard and under roughly 200 million documents; small indexes use 1 primary.
 
-## Deep dive
+## 1. How do you change a mapping with no downtime?
 
-### Zero-downtime mapping change
-
-1. Create `products_v2` with the new mapping; the `products` alias still points to `products_v1`.
-2. Reindex: `_reindex` from v1 (fast) or reload from the DB (cleaner if v1 lacks fields).
-3. Meanwhile, the sync pipeline writes to both indices, or replays changes since the reindex started (CDC from a recorded offset).
-4. Verify counts and search quality (a set of sample queries).
-5. Switch the alias atomically:
+1. Create `products_v2` with the new mapping; alias `products` still points to `products_v1`.
+2. **Reindex**: `_reindex` from v1 (fast) or reload from the DB (cleaner if v1 lacks fields).
+3. Meanwhile **write to both indexes**, or replay changes since the start (CDC from a recorded offset).
+4. **Check counts and search quality** with a sample query set.
+5. **Switch the alias atomically**:
 
 ```json
 POST _aliases
@@ -31,18 +29,33 @@ POST _aliases
 
 6. Keep v1 for a while for rollback, then delete it.
 
-Adding a new field (without changing existing ones) needs no reindex: `PUT _mapping`, then `_update_by_query` if you need to backfill.
+## 2. Does adding a field need a reindex?
 
-### Shard count
+**No.** `PUT _mapping` to add the field, then `_update_by_query` if old documents need filling. Only **changing** an existing field needs a reindex.
 
-- Too many small shards: every query fans out to many shards, metadata eats heap, cluster state bloats.
-- Too few large shards: slow recovery/relocation, cannot use many nodes.
-- Changing after creation: `_split` (multiply), `_shrink` (reduce), or reindex.
-- Logs/events: time-based indices or a data stream + ILM rollover by size (e.g. 50 GB), deleting old indices by age.
+## 3. How do you choose the shard count?
 
-## Tips & follow-ups
+| Problem | Consequence |
+|---|---|
+| Too many small shards | Each query fans out widely, heap spent on metadata, cluster state bloats |
+| Too few large shards | Slow recovery/relocation, can't use many nodes |
 
-- Senior point: create the alias on day one, even with no plans to change the mapping.
-- During a big reindex: `refresh_interval: -1` and `number_of_replicas: 0` on the new index, restored before switching the alias.
-- Replicas increase read throughput and availability, but multiply write cost and storage.
-- **Common misconception:** more primary shards make queries faster — for small indices it is usually the opposite.
+To change it later: `_split` (multiply), `_shrink` (reduce), or reindex.
+
+## 4. What about data growing over time?
+
+- **Logs/events**: data streams + ILM **rollover** by size (e.g. 50 GB), delete old indexes by age.
+- **Growing read load**: add **replicas**, not primaries. Replicas raise read throughput and availability but multiply write cost and storage.
+
+## Summary
+
+- Mapping change: new index, reindex, atomic alias switch.
+- The app always uses an alias, from day one.
+- Primary shards are fixed; 10–50 GB per shard.
+- Time-based data: rollover; read-heavy: more replicas.
+
+## Follow-up questions
+
+- **How do you speed up a big reindex?** On the new index set `refresh_interval: -1`, `number_of_replicas: 0`, and restore them before switching the alias.
+- **How do you stay in sync during the reindex?** Dual writes, or replay CDC from the starting offset.
+- **Trap:** "More primary shards make queries faster." For small indexes it's usually the opposite.

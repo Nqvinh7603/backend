@@ -10,39 +10,56 @@ related: [window-function-vs-group-by, sql-top-n-per-group, sql-null-pitfalls-no
 
 ## Short answer
 
-Take the *distinct* salaries, sort descending, skip N−1 and take one: `SELECT DISTINCT salary ... ORDER BY salary DESC LIMIT 1 OFFSET N-1`. Wrap it in a scalar subquery so that when fewer than N values exist the result is NULL rather than empty. The more general approach is `DENSE_RANK()`.
+Take the **distinct** salaries, sort descending, skip N−1 and take one: `SELECT DISTINCT salary ... ORDER BY salary DESC LIMIT 1 OFFSET N-1`. **Wrap it in a scalar subquery** so that with fewer than N values you get **NULL** instead of no rows. The more general way is **`DENSE_RANK()`**.
 
-## Deep dive
+## 1. What are the ways to write it?
 
 ```sql
--- Option 1: DISTINCT + OFFSET, wrapped to yield NULL
+-- Option 1: DISTINCT + OFFSET, wrapped to return NULL
 SELECT (SELECT DISTINCT salary FROM employee
-        ORDER BY salary DESC
-        LIMIT 1 OFFSET 1) AS second_highest;
+        ORDER BY salary DESC LIMIT 1 OFFSET 1) AS second_highest;
 
 -- Option 2: DENSE_RANK, easy to extend per department
 SELECT MAX(salary) AS nth
-FROM (SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS rk
-      FROM employee) t
+FROM (SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS rk FROM employee) t
 WHERE rk = 2;
 
--- Option 3: no window functions
-SELECT MAX(salary) FROM employee
-WHERE salary < (SELECT MAX(salary) FROM employee);
+-- Option 3: no window function, N = 2 only
+SELECT MAX(salary) FROM employee WHERE salary < (SELECT MAX(salary) FROM employee);
 ```
 
-The traps the interviewer is waiting for:
+## 2. What about ties?
 
-- **Ties:** salaries `[100, 100, 90]` → second highest is 90. Without `DISTINCT`, or with `ROW_NUMBER`/`RANK`, you get 100 (ROW_NUMBER) or no rank 2 at all (RANK jumps from 1 to 3).
-- **Doesn't exist:** a single employee → must return one NULL row. `MAX()` over an empty set and an empty scalar subquery both give NULL; a bare `LIMIT/OFFSET` returns zero rows.
-- **NULL salaries:** `ORDER BY ... DESC` in PostgreSQL puts NULLs first; add `WHERE salary IS NOT NULL` or `NULLS LAST`.
-- Option 3 only works for N = 2; for general N use option 1 or 2.
+Salaries `[100, 100, 90]`: the second highest is **90**.
 
-Performance-wise, an index on `salary` lets options 1 and 3 read just the first few B-tree entries.
+| Function | Result for `[100, 100, 90]` |
+|---|---|
+| `ROW_NUMBER` | 1, 2, 3 → rank 2 is 100 (wrong) |
+| `RANK` | 1, 1, 3 → no rank 2 |
+| `DENSE_RANK` | 1, 1, 2 → rank 2 is 90 (right) |
 
-## Tips & follow-ups
+## 3. What if there's no second value?
 
-- Follow-up: "Second highest salary *per department*?" → `DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC)`.
-- Clarifying what "second" means (by value or by person) before writing scores points.
-- In MySQL, `OFFSET` doesn't accept an expression like `N-1`; compute it in a function or in the application.
-- **Common misconception:** `ORDER BY salary DESC LIMIT 1 OFFSET 1` is enough — wrong with ties and when there's no second row.
+With one employee you must return **one NULL row**:
+
+- `MAX()` over an empty set and an **empty scalar subquery** both give NULL.
+- A bare `LIMIT/OFFSET` returns **0 rows**.
+
+## 4. What if salaries contain NULL?
+
+PostgreSQL puts NULLs **first** with `DESC`. Add `WHERE salary IS NOT NULL` or `NULLS LAST`.
+
+## Summary
+
+- `DISTINCT` + `ORDER BY DESC` + `OFFSET N-1`, wrapped in a subquery for NULL.
+- `DENSE_RANK` handles ties and extends to groups.
+- `ROW_NUMBER` and `RANK` are wrong with ties.
+- Filter NULLs or use `NULLS LAST`.
+- An index on `salary` means reading only the first few entries.
+
+## Follow-up questions
+
+- **Second highest per department?** `DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC)`.
+- **Can MySQL take `OFFSET N-1`?** No, `LIMIT/OFFSET` accept only constants or parameters; compute it in the app or a routine.
+- **What should you ask before writing?** Whether "second" means by value or by person.
+- **Trap:** "`ORDER BY salary DESC LIMIT 1 OFFSET 1` is enough." Wrong with ties and when there's no second row.

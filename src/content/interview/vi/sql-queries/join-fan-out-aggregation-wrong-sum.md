@@ -10,40 +10,58 @@ related: [count-star-vs-count-column, sql-join-types-inner-left-self, when-to-de
 
 ## Trả lời ngắn
 
-Fan-out xảy ra khi join một dòng cha với hai (hoặc nhiều) bảng con 1–N cùng lúc: mỗi dòng cha bị nhân lên m × n lần, nên `SUM` và `COUNT` trên bảng cha hoặc một nhánh con bị nhân sai. Cách sửa chuẩn là tổng hợp từng nhánh riêng trong subquery/CTE rồi mới join kết quả đã gộp.
+**Fan-out** (nhân dòng) xảy ra khi join một dòng cha với **hai bảng con 1–N cùng lúc**: mỗi dòng cha bị nhân lên m × n lần, nên `SUM` và `COUNT` bị **nhân sai**. Cách sửa chuẩn: **gộp từng nhánh riêng** trong subquery/CTE, rồi mới join các kết quả đã gộp.
 
-## Giải thích sâu
+## 1. Sai ở đâu?
 
-Đơn hàng có 3 `order_item` và 2 `payment`. Join cả hai cho 6 dòng:
+Đơn hàng có 3 `order_item` và 2 `payment`. Join cả hai ra **6 dòng**:
 
 ```sql
--- SAI: tổng item bị nhân 2, tổng payment bị nhân 3
 SELECT o.id, SUM(i.amount), SUM(p.amount)
 FROM orders o
 JOIN order_item i ON i.order_id = o.id
 JOIN payment   p ON p.order_id = o.id
 GROUP BY o.id;
+-- SUM(i.amount) bị nhân 2, SUM(p.amount) bị nhân 3
+```
 
--- ĐÚNG: gộp từng nhánh trước
+## 2. Sửa thế nào?
+
+```sql
 WITH items AS (SELECT order_id, SUM(amount) s FROM order_item GROUP BY order_id),
      pays  AS (SELECT order_id, SUM(amount) s FROM payment    GROUP BY order_id)
-SELECT o.id, COALESCE(i.s,0) AS item_total, COALESCE(p.s,0) AS paid
+SELECT o.id, COALESCE(i.s, 0) AS item_total, COALESCE(p.s, 0) AS paid
 FROM orders o
 LEFT JOIN items i ON i.order_id = o.id
 LEFT JOIN pays  p ON p.order_id = o.id;
 ```
 
-Các cách khác:
+Mỗi nhánh còn **một dòng mỗi đơn** trước khi join.
 
-- **Subquery vô hướng / `LATERAL`** cho từng nhánh: dễ đọc, hiệu quả khi lọc ít đơn và có index trên `order_id`.
-- **`COUNT(DISTINCT child.id)`** sửa được phép đếm, nhưng `SUM(DISTINCT amount)` là sai (gộp số tiền trùng nhau).
-- Với `SUM` trên chính bảng cha (ví dụ `orders.shipping_fee`) sau khi join con, cũng phải tổng hợp ở cấp cha trước.
+## 3. Có cách nào khác?
 
-Cách phát hiện: so `COUNT(*)` trước và sau join; nếu số dòng tăng ngoài dự kiến là có fan-out. Viết test với dữ liệu có nhiều con ở *cả hai* nhánh — dữ liệu test chỉ có một con mỗi nhánh sẽ che lỗi.
+| Cách | Khi nào |
+|---|---|
+| Subquery vô hướng / `LATERAL` từng nhánh | Lọc ít đơn và có index trên `order_id` |
+| `COUNT(DISTINCT child.id)` | Chỉ sửa được **đếm** |
+| `SUM(DISTINCT amount)` | **Sai**: gộp các số tiền trùng nhau |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Cột của chính bảng cha (ví dụ `orders.shipping_fee`) sau khi join con cũng bị nhân, phải tính ở cấp cha.
 
-- Ví dụ quen thuộc: đếm số chương và số bài mỗi khoá trong một câu → `COUNT(DISTINCT ch.id)` và `COUNT(l.id)`.
-- Senior: hiểu "grain" (mỗi dòng đại diện cho cái gì) của mỗi bước truy vấn.
-- Báo cáo tài chính sai vì fan-out là lỗi production rất thật; nhắc test dữ liệu nhiều-nhiều.
-- **Hiểu lầm thường gặp:** "thêm `DISTINCT` vào `SELECT` là hết trùng" — kết quả tổng hợp đã sai trước khi `DISTINCT` chạy.
+## 4. Phát hiện fan-out thế nào?
+
+- So `COUNT(*)` **trước và sau** join; số dòng tăng ngoài dự kiến là có fan-out.
+- Viết test với dữ liệu có **nhiều con ở cả hai nhánh**; dữ liệu test mỗi nhánh một con sẽ che lỗi.
+
+## Tóm tắt
+
+- Join cha với hai nhánh 1–N: dòng bị nhân m × n.
+- Gộp từng nhánh trước, rồi join.
+- `COUNT(DISTINCT)` sửa đếm, không sửa `SUM`.
+- Test bằng dữ liệu nhiều con ở mọi nhánh.
+
+## Câu hỏi nối tiếp
+
+- **Đếm số chương và số bài mỗi khoá trong một câu?** `COUNT(DISTINCT ch.id)` cho chương, `COUNT(l.id)` cho bài.
+- **"Grain" là gì?** Mỗi dòng ở một bước truy vấn đại diện cho cái gì; giữ grain rõ ràng là cách tránh fan-out.
+- **Bẫy:** "Thêm `DISTINCT` vào `SELECT` là hết trùng." Tổng đã sai trước khi `DISTINCT` chạy.

@@ -10,36 +10,52 @@ related: [cte-vs-subquery-materialization, many-to-many-relationship-erd]
 
 ## Short answer
 
-The simplest model is an adjacency list: each row has a `parent_id` pointing to its parent, and a recursive CTE (`WITH RECURSIVE`) walks the whole subtree. When the tree is read heavily and rarely changes, a materialized path (`ltree` in PostgreSQL), closure table or nested set gives faster reads at the cost of more complex writes.
+The simplest model is an **adjacency list**: each row has a `parent_id` pointing to its parent, and a **recursive CTE** (`WITH RECURSIVE`) walks down the whole subtree. For trees that are **read a lot and rarely change**, consider a materialized path (`ltree`), a closure table or a nested set: faster reads, more complex writes.
 
-## Deep dive
+## 1. How do you write the recursive CTE?
 
 ```sql
 WITH RECURSIVE sub AS (
   SELECT id, parent_id, name, 1 AS depth, ARRAY[id] AS path
-  FROM category WHERE id = 10                  -- anchor
+  FROM category WHERE id = 10                          -- anchor (starting point)
   UNION ALL
   SELECT c.id, c.parent_id, c.name, s.depth + 1, s.path || c.id
-  FROM category c JOIN sub s ON c.parent_id = s.id   -- recursive step
-  WHERE NOT c.id = ANY(s.path) AND s.depth < 20      -- cycle guard
+  FROM category c JOIN sub s ON c.parent_id = s.id     -- recursive step
+  WHERE NOT c.id = ANY(s.path) AND s.depth < 20        -- cycle guard
 )
 SELECT * FROM sub ORDER BY path;
 ```
 
-Mechanics: run the anchor, then repeatedly run the recursive part on the rows produced in the previous iteration until no new rows appear. You need an index on `parent_id`, otherwise each iteration is a table scan. PostgreSQL 14+ adds `CYCLE ... SET is_cycle` and `SEARCH DEPTH FIRST BY`.
+## 2. How does it run?
 
-| Model | Read subtree | Move a branch | Notes |
+- The **anchor** runs once.
+- The **recursive part** repeats on the rows **produced in the previous round**, until no new rows appear.
+- It needs an **index on `parent_id`**, otherwise every round is a table scan.
+- PostgreSQL 14+ has `CYCLE ... SET is_cycle` and `SEARCH DEPTH FIRST BY`.
+
+## 3. What other tree models are there?
+
+| Model | Read subtree | Move a branch | Note |
 |---|---|---|---|
-| Adjacency list | Recursive CTE | Update 1 row | Sensible default |
-| Materialized path | `path LIKE '1/5/%'` or `ltree` | Update whole branch | Very fast reads |
-| Closure table | Single join | Delete/insert many rows | Flexible ancestor/descendant queries |
-| Nested set | Range `lft..rgt` | Renumber half the tree | Rarely worth it today |
+| Adjacency list | Recursive CTE | Update 1 row | Default choice |
+| Materialized path | `path LIKE '1/5/%'` or `ltree` | Update the whole branch | Very fast reads |
+| Closure table | Join one table | Delete/insert many rows | Flexible ancestor/descendant queries |
+| Nested set | Range `lft..rgt` | Renumber half the tree | Hardly worth it any more |
 
-For a category tree of a few thousand nodes, loading the whole tree into application memory and caching it is simpler than any of the above.
+## 4. And for small trees?
 
-## Tips & follow-ups
+A category tree of a few thousand nodes: **load it all into application memory** and cache it. Simpler than any model above.
 
-- Mentioning cycle protection and a depth limit shows real-world experience.
-- Follow-up: "And breadcrumbs (ancestors)?" → recurse upward with `c.id = s.parent_id`.
-- Recursive CTEs also generate date series and traverse relationship graphs.
-- **Common misconception:** recursing from Java with one query per level — that's N+1 queries; one recursive CTE does it.
+## Summary
+
+- `parent_id` + `WITH RECURSIVE` is the default.
+- The anchor runs once; the recursive part loops over new rows.
+- Index `parent_id`, guard against cycles, cap the depth.
+- Read-heavy, rarely changing: materialized path or closure table.
+- Small trees: cache them in the app.
+
+## Follow-up questions
+
+- **How do you get a breadcrumb (ancestors)?** Recurse the other way: `c.id = s.parent_id`.
+- **What else are recursive CTEs for?** Generating date series, walking relationship graphs.
+- **Trap:** Recursing from Java with one query per level produces N+1 queries, when one recursive CTE is enough.

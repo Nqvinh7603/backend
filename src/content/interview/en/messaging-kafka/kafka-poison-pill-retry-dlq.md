@@ -10,41 +10,50 @@ related: [kafka-ordering-guarantees, idempotent-kafka-consumer, kafka-consumer-l
 
 ## Short answer
 
-If the consumer keeps retrying or never commits past that record, the partition is stuck forever (a "poison pill"): lag grows and later records are never processed. Classify errors: transient ones (timeouts, busy DB) get bounded retries with backoff; permanent ones (broken deserialisation, invalid data) go to a dead letter topic with error details, and you move on. To keep per-key ordering, once a key's record goes to the DLQ, later records for that key must wait or follow it.
+If a consumer keeps retrying, or never commits past a bad record, **the partition is stuck forever** (a **poison pill**): lag grows and later records are never processed. **Classify errors**: **transient** ones (timeouts, a busy DB) get bounded retries with backoff; **permanent** ones (broken deserialization, bad data) go to a **dead letter topic** with error details, and processing moves on. If you need **per-key ordering**, later records of the same key must wait too.
 
-## Deep dive
-
-### Spring Kafka
+## 1. How do you configure it in Spring Kafka?
 
 ```java
 @Bean
 DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> t) {
-    var recoverer = new DeadLetterPublishingRecoverer(t);  // -> orders.DLT
+    var recoverer = new DeadLetterPublishingRecoverer(t);          // -> orders.DLT
     var h = new DefaultErrorHandler(recoverer, new ExponentialBackOff(500, 2));
-    h.addNotRetryableExceptions(ValidationException.class);
+    h.addNotRetryableExceptions(ValidationException.class);       // permanent: no retry
     return h;
 }
 ```
 
-Deserialisation errors happen before the listener; wrap with `ErrorHandlingDeserializer` so they also reach the DLT instead of crashing the consumer in a loop.
+**Deserialization errors** happen before the listener: wrap with `ErrorHandlingDeserializer` so they also reach the DLT instead of crashing the consumer repeatedly.
 
-### Blocking vs non-blocking retries
+## 2. Blocking or non-blocking retries?
 
-| | In-place (blocking) | Retry topics (non-blocking) |
+| Aspect | In-place retry (blocking) | Retry topic (non-blocking) |
 |---|---|---|
 | Ordering | Kept | Broken: later records go first |
-| Lag when downstream is down | Partition stalls | Main partition keeps flowing |
-| Fits | Order-sensitive events (order state) | Independent events (send email) |
+| When downstream is down | The partition stalls | The main partition keeps flowing |
+| Suits | Order-sensitive events (order status) | Independent events (sending email) |
 
-`@RetryableTopic` creates a chain like `orders-retry-0`, `orders-retry-1`, `orders-dlt` with growing delays.
+`@RetryableTopic` creates a chain `orders-retry-0`, `orders-retry-1`, `orders-dlt` with increasing delays.
 
-### Keeping per-key order with a poison pill
+## 3. How do you keep per-key order with a poison pill?
 
-When key K's record goes to the DLQ, record K in a "parking set" (a DB table or state store). Later records for K are routed straight to that holding area instead of being processed, so you never apply new events on incomplete state. After fixing the cause, replay in order and remove K from the parking set. Other keys are unaffected.
+1. A record for key K goes to the DLQ: record K in a **"parking set"** (a DB table or state store).
+2. Later records of K **go straight to that waiting area** without processing, so new events aren't applied to incomplete state.
+3. After the fix: **replay in order**, then remove K from the parking set.
 
-## Tips & follow-ups
+Other keys are unaffected.
 
-- A DLQ needs an owner: alerts, a dashboard, a replay tool; a DLQ nobody watches is where data goes to die.
-- Store error headers (exception, original offset, attempt count) with the DLQ message.
-- Senior point: infinite retries on permanent errors is the most common consumer design bug.
-- **Common misconception:** sending it to the DLQ solves it. If ordering matters, skipping one event can corrupt every later event for that key.
+## Summary
+
+- A poison pill stalls the partition.
+- Transient errors: bounded retries with backoff.
+- Permanent errors: DLT with error headers.
+- `ErrorHandlingDeserializer` for deserialization failures.
+- Ordering needed: a per-key parking set, replayed in order.
+
+## Follow-up questions
+
+- **What keeps a DLQ from becoming a data graveyard?** An owner, alerts, a dashboard, a replay tool; store error headers (exception, original offset, attempt count).
+- **The most common consumer design bug?** Infinite retries on permanent errors.
+- **Trap:** "Just send it to the DLQ." If ordering matters, skipping one event can corrupt every later event for that key.

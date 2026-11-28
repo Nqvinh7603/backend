@@ -10,27 +10,42 @@ related: [read-your-writes-replica-routing-spring, database-failover-backup-pitr
 
 ## Short answer
 
-The primary takes every write and ships its change log (binlog/WAL) to replicas, which replay it and serve reads. The goals: scale reads, keep a copy for failover, and run reports/backups without hurting the primary. Replication lag is the gap between the primary committing and the replica finishing replay; during that gap reads from the replica return stale data.
+The **primary** takes every write and ships its change log (binlog/WAL) to **replicas**, which replay it and serve reads. The goals: **scale reads**, have copies for **failover**, run reports/backups without touching the primary. **Replication lag** is the delay between a commit on the primary and the replica finishing the replay; during it, replica reads **see stale data**.
 
-## Deep dive
+## 1. What bugs does lag cause?
 
-### The classic bug
+- A user changes their avatar (written to the primary), the profile page right after reads a replica and **still shows the old one**; the user thinks it failed and retries.
+- After creating an order, the detail page **returns 404**.
 
-A user changes their avatar, the write hits the primary; the profile page right after reads from a replica and still shows the old picture, so the user thinks saving failed and clicks again. Similarly: create an order, get redirected to its detail page, see a 404.
+## 2. How do asynchronous and semi-synchronous differ?
 
-### Asynchronous vs semi-synchronous
+| Mode | Commit returns when | Gain | Cost |
+|---|---|---|---|
+| Asynchronous (MySQL default, PostgreSQL streaming) | The primary has written it | Fast | Failover may lose the last few transactions |
+| Semi-sync (MySQL) | At least one replica confirms it **received** the log | No loss of acknowledged transactions | One extra RTT per commit |
 
-- **Asynchronous** (MySQL default, PostgreSQL streaming): commit returns as soon as the primary has written. Fast, but a failover can lose the last few transactions not yet shipped.
-- **Semi-synchronous** (MySQL semi-sync): commit waits until at least one replica acknowledges *receiving* the log. Acknowledged transactions are not lost, at the cost of one RTT per commit; after `rpl_semi_sync_source_timeout` it silently falls back to async. The PostgreSQL equivalent is `synchronous_standby_names` + `synchronous_commit`.
-- Semi-sync does **not** remove read lag, because it waits for receipt, not replay.
+- Past `rpl_semi_sync_source_timeout`, MySQL **falls back to asynchronous**.
+- PostgreSQL's equivalent: `synchronous_standby_names` + `synchronous_commit`.
+- Semi-sync **doesn't remove read lag**: it waits for receipt, not replay.
 
-### Why lag spikes
+## 3. What makes lag grow?
 
-Large transactions (deleting millions of rows, `ALTER TABLE`) that the replica must replay as one block, a single-threaded applier, a replica weaker than the primary, or long queries on a standby blocking replay. Lag jumping from 200 ms to 10 minutes at 2 a.m. is almost certainly a batch job: correlate with cron, check `SHOW REPLICA STATUS` or `pg_stat_replication.replay_lag`, then split the job into batches of a few thousand rows that pause when lag crosses a threshold.
+- **Big transactions** (deleting millions of rows, `ALTER TABLE`): the replica replays the whole block.
+- **A single-threaded applier**, replicas weaker than the primary.
+- **Long queries on a standby** blocking replay.
 
-## Tips & follow-ups
+Lag jumping from 200 ms to 10 minutes at 2 a.m. is almost certainly **a batch job**: check the cron schedule, `SHOW REPLICA STATUS` or `pg_stat_replication.replay_lag`, then split the job into batches of a few thousand rows that pause when lag crosses a threshold.
 
-- Follow-up: "How do you guarantee users see their own writes?" → read-your-writes.
-- Use primary–replica (or leader–follower) rather than master–slave.
-- Senior point: treat lag as an SLO (p99) with alerts; read routing should eject replicas that lag past a threshold.
-- **Common misconception:** adding replicas scales writes — every replica replays every write, so write load does not drop.
+## Summary
+
+- The primary writes; replicas replay the log and serve reads.
+- Lag = the window where replica reads are stale.
+- Async can lose writes on failover; semi-sync doesn't but is slower.
+- Semi-sync doesn't eliminate read lag.
+- Big batches are the usual culprit; split them, pause when lag is high.
+
+## Follow-up questions
+
+- **How do you make sure users see their own writes?** Read-your-writes: return the written data, pin to the primary, or track LSN/GTID.
+- **How do you monitor lag?** As an SLO (p99) with alerts; read routing must drop replicas lagging past a threshold.
+- **Trap:** "More replicas scale writes." Every replica replays every write, so write load doesn't drop.

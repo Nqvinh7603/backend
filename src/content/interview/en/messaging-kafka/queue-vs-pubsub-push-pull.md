@@ -10,33 +10,45 @@ related: [why-message-broker, kafka-consumer-group-basics, kafka-vs-rabbitmq-cho
 
 ## Short answer
 
-Queue: each message is processed by exactly one consumer in the group, used to share work. Pub/sub: every subscriber gets its own copy of every message, used to broadcast events. Push means the broker actively delivers to consumers (RabbitMQ); pull means consumers fetch at their own pace (Kafka). A command is a request "do X" sent to one party; an event is a notice "X happened" for anyone interested.
+**Queue**: each message is handled by **exactly one consumer** in a group, used to **share work**. **Pub/sub**: **every subscriber gets a copy** of every message, used to **broadcast events**. **Push**: the broker actively delivers to consumers (RabbitMQ). **Pull**: consumers fetch at their own pace (Kafka). A **command** is "please do X" sent to one party; an **event** is "X happened" for whoever cares.
 
-## Deep dive
+## 1. Is Kafka a queue or pub/sub?
 
-### Kafka combines both
+**Both.**
 
-Within one consumer group each partition is read by only one consumer, like a queue. Across groups each group reads the whole topic independently, like pub/sub. Since reading does not delete messages, adding a new group does not affect existing ones.
+- **Within one consumer group**: each partition is read by one consumer, like a **queue**.
+- **Across groups**: each group reads the whole topic independently, like **pub/sub**.
+- Messages aren't deleted on read, so **a new group doesn't affect existing ones**.
 
-### Push vs pull
+## 2. How do push and pull differ?
 
-| | Push | Pull |
+| Aspect | Push | Pull |
 |---|---|---|
-| Latency | Low, delivered immediately | Depends on poll cycle (long polling helps) |
-| Backpressure | Needs prefetch/QoS so consumers are not flooded | Natural: slow consumers fetch slowly |
+| Latency | Low, immediate | Depends on the poll interval (long polling helps) |
+| Backpressure | Needs prefetch/QoS so consumers aren't flooded | Natural: slow consumers pull slowly |
 | Batching | Harder | Easy, fetch many records at once |
-| Examples | RabbitMQ (`basic.qos` prefetch) | Kafka `poll()`, SQS |
+| Example | RabbitMQ (`basic.qos` prefetch) | Kafka `poll()`, SQS |
 
-### Events, commands, responses
+## 3. How do commands, events and responses differ?
 
-- Command (`ChargePayment`): one receiver, the sender expects the work done, it may be rejected. Named in the imperative.
-- Event (`PaymentCharged`): a fact that already happened, cannot be rejected, many receivers, the producer does not depend on who listens. Named in the past tense.
-- Response/reply: the result of a command, usually via a reply queue with a correlation id.
+| Type | Example | Traits |
+|---|---|---|
+| Command | `ChargePayment` | One receiver, the sender wants it done, can be refused; imperative name |
+| Event | `PaymentCharged` | A fact that happened, can't be refused, many receivers; past-tense name |
+| Response | The result of a command | Usually via a reply queue with a correlation id |
 
-Events reduce coupling; but if a service emits an event and effectively "waits" for someone to act on it, that is a disguised command.
+Events reduce coupling; but if a service emits an event and really **waits for the other side to act**, it's **a disguised command**.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: what should an event contain? Enough data that consumers need not call back (event-carried state), or only an id (notification)? Discuss size vs coupling.
-- Senior point: getting this distinction right drives topic/queue design and schema ownership.
-- **Common misconception:** Kafka is only pub/sub. Consumer groups make it a work queue within each group.
+- Queues share work; pub/sub broadcasts.
+- Kafka: a queue within a group, pub/sub across groups.
+- Push has low latency; pull has natural backpressure.
+- Command: "please do"; event: "it happened".
+- The distinction guides topic/queue choice and schema ownership.
+
+## Follow-up questions
+
+- **What should an event contain?** Enough data that consumers don't call back (event-carried state), or just an id (notification)? A trade-off between size and coupling.
+- **What does long polling buy?** Fewer empty requests and lower latency for pull.
+- **Trap:** "Kafka is just pub/sub." Consumer groups make it a work queue within each group.

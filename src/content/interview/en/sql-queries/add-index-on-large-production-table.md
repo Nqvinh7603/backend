@@ -10,34 +10,56 @@ related: [how-database-index-works-btree, sql-find-delete-duplicate-rows, slow-q
 
 ## Short answer
 
-Decide on evidence: which query is slow, how often it runs, the plan before and after on a realistic copy of the data, and the extra write cost. Build it without blocking writes: `CREATE INDEX CONCURRENTLY` in PostgreSQL, `ALGORITHM=INPLACE, LOCK=NONE` or gh-ost/pt-osc in MySQL, off-peak, watching replication lag, with a cleanup plan if it fails.
+Decide on **evidence**: which queries cost the most total time, the plan before and after on production-sized data, and the extra write cost. Build the index **without blocking writes**: `CREATE INDEX CONCURRENTLY` in PostgreSQL, online DDL or gh-ost in MySQL, off-peak, with a cleanup plan ready.
 
-## Deep dive
+## 1. What evidence decides whether to add an index?
 
-**Deciding:**
+1. Pull queries from `pg_stat_statements` or the slow query log and rank by **total time** (calls × mean), not just the slowest query.
+2. Try the index on staging with production-sized data, or with `hypopg` (hypothetical indexes), and compare `EXPLAIN ANALYZE`.
+3. Check whether it duplicates or can merge with an existing index, and how write-heavy the table is.
 
-1. Pull queries from `pg_stat_statements` / the slow query log and rank by *total* time (calls × mean), not just the slowest query.
-2. Try the index on staging with production-sized data (or `hypopg` for hypothetical indexes) and compare `EXPLAIN ANALYZE`.
-3. Check whether it duplicates or can merge with an existing index; weigh the table's write rate.
-
-**Executing on PostgreSQL:**
+## 2. How do you build it in PostgreSQL?
 
 ```sql
 SET lock_timeout = '5s';
 CREATE UNIQUE INDEX CONCURRENTLY uq_payment_ref ON payment (provider_ref);
--- If it fails midway → the index is INVALID and must be cleaned up:
+-- Fails halfway: the index is left INVALID and must be cleaned up
 -- DROP INDEX CONCURRENTLY uq_payment_ref;
 ```
 
-`CONCURRENTLY` scans the table twice, waits for all older transactions to finish (one transaction idle all day will block it), and can't run inside a transaction block — so keep it out of regular Flyway migrations or mark it non-transactional. For **unique** indexes, clean duplicates first; if new duplicates slip in during the build, the index ends up INVALID.
+- **Scans the table twice** and waits for every older transaction to finish: one transaction stuck all day blocks it.
+- **Can't run inside a transaction block**: keep it out of ordinary Flyway migrations or mark it non-transactional.
+- **Unique**: clean up duplicates first; a new duplicate during the build leaves the index INVALID.
 
-**MySQL 8:** online DDL allows concurrent writes but still takes a brief metadata lock at start and end — a long query holding the MDL makes every later query queue behind it. On replicas, DDL applies serially and causes lag; gh-ost avoids that by copying the table via the binlog.
+## 3. And MySQL?
 
-**Monitoring:** I/O, CPU, replication lag, `pg_stat_progress_create_index`. Afterwards confirm the plan uses the index and watch write latency.
+| Method | Concurrent writes | Note |
+|---|---|---|
+| `ALGORITHM=INPLACE, LOCK=NONE` | Yes | Still needs a short metadata lock (MDL) at start and end |
+| gh-ost / pt-osc | Yes | Copies the table alongside, renames at the end; avoids replica lag |
 
-## Tips & follow-ups
+A long query holding the MDL makes every later query **queue up** behind the DDL.
 
-- Mentioning `lock_timeout` and long transactions blocking DDL signals hands-on experience.
-- Follow-up: "How do you drop an unneeded index?" → `DROP INDEX CONCURRENTLY`; MySQL 8 has invisible indexes to test before dropping.
-- Always have a rollback plan and someone on call during the change.
-- **Common misconception:** "`CONCURRENTLY` is risk-free" — it's slower, I/O-heavy, can leave an INVALID index and is still blocked by long transactions.
+## 4. What do you watch while it runs?
+
+- I/O, CPU, **replication lag**, progress in `pg_stat_progress_create_index`.
+- Afterwards: does the plan use the index, did write latency go up.
+- Someone on call and a rollback plan.
+
+## Summary
+
+- Pick indexes by total query time, verify with `EXPLAIN ANALYZE` on real data.
+- PostgreSQL: `CONCURRENTLY` + `lock_timeout`; on failure, `DROP INDEX CONCURRENTLY`.
+- Unique: remove duplicates before the build.
+- MySQL: online DDL still takes an MDL; gh-ost avoids replica lag.
+- Watch lag and write latency; have a rollback plan.
+
+## Follow-up questions
+
+- **How do you drop an unused index safely?** `DROP INDEX CONCURRENTLY`; MySQL 8 has invisible indexes to try hiding it first.
+- **Why mention `lock_timeout`?** DDL waiting for a lock blocks every query queued behind it; a short timeout gives up early so you can retry.
+- **Trap:** "`CONCURRENTLY` is risk-free." It's slower, costs I/O, can leave an INVALID index and is still blocked by long transactions.
+
+::::deep[MDL, replicas and migration tools]
+On a MySQL replica, DDL is applied serially, so a long index build causes matching lag; gh-ost reads the binlog to copy changes into a shadow table, so the replica only sees small DML statements. With Flyway, a migration containing `CREATE INDEX CONCURRENTLY` has to run outside a transaction (configure that file as non-transactional). In PostgreSQL, the progress of each phase (table scan, sort, waiting for old transactions) is visible in `pg_stat_progress_create_index`.
+::::

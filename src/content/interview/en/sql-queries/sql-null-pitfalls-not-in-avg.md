@@ -10,9 +10,9 @@ related: [count-star-vs-count-column, exists-vs-in-vs-join-subquery, left-join-f
 
 ## Short answer
 
-SQL uses three-valued logic: comparing with NULL yields UNKNOWN, not TRUE/FALSE, and `WHERE` keeps only TRUE. So `x NOT IN (1, 2, NULL)` can never be TRUE, and if the subquery returns even one NULL, `NOT IN` returns an empty result. Aggregates like `AVG`, `SUM`, `COUNT(col)` skip NULLs, which quietly skews numbers.
+SQL uses **three-valued logic**: comparing with NULL gives **UNKNOWN**, not TRUE or FALSE, and `WHERE` keeps only TRUE. So `x NOT IN (1, 2, NULL)` is **never TRUE**: a subquery returning a single NULL makes `NOT IN` return nothing. Aggregates like `AVG`, `SUM`, `COUNT(col)` **skip NULLs**, which easily skews numbers.
 
-## Deep dive
+## 1. Why does `NOT IN` return nothing?
 
 ```sql
 -- Empty if any order has customer_id IS NULL
@@ -23,22 +23,40 @@ SELECT * FROM customer c
 WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id);
 ```
 
-`id NOT IN (a, b, NULL)` = `id <> a AND id <> b AND id <> NULL` → the last term is UNKNOWN → the whole expression can never be TRUE. `NOT EXISTS` doesn't have this problem and the optimizer turns it into an efficient anti-join.
+`id NOT IN (a, b, NULL)` = `id <> a AND id <> b AND id <> NULL`. The last term is UNKNOWN, so the whole expression **can never be TRUE**. `NOT EXISTS` doesn't have this problem and becomes an efficient anti-join.
 
-**Other traps:**
+## 2. How do you compare with NULL correctly?
 
-- `WHERE col = NULL` is always empty; use `IS NULL`. PostgreSQL has `IS DISTINCT FROM` for NULL-safe comparison, MySQL has `<=>`.
-- `AVG(score)` over `10, NULL, 6` gives 8 (divides by 2), not 5.33. If NULL means zero, use `AVG(COALESCE(score, 0))`.
-- **Percentages:** `completed / total * 100` with two integers returns 0 due to integer division; `total = 0` throws division by zero. Write `ROUND(100.0 * completed / NULLIF(total, 0), 1)` plus `COALESCE` where needed.
-- `col <> 'X'` does not return rows where `col IS NULL`.
-- `ORDER BY` ascending puts NULLs last in PostgreSQL but first in MySQL; say `NULLS LAST` explicitly.
-- `NULL || 'abc'` is NULL in PostgreSQL; `CONCAT` ignores NULLs.
+| Want | Write |
+|---|---|
+| Is NULL | `col IS NULL` (not `= NULL`) |
+| Compare treating NULL as a value | PostgreSQL `IS DISTINCT FROM`, MySQL `<=>` |
+| Include NULLs when filtering "not X" | `col <> 'X' OR col IS NULL` |
 
-Best prevention: declare `NOT NULL` on every column that has no valid reason to be empty.
+## 3. How do aggregates go wrong?
 
-## Tips & follow-ups
+- `AVG(score)` over `10, NULL, 6` gives **8** (divides by 2), not 5.33. If NULL means zero, use `AVG(COALESCE(score, 0))`.
+- **Percentages**: `completed / total * 100` with integers gives 0 (integer division); `total = 0` raises division by zero.
 
-- Follow-up: "Unique index with many NULLs?" → allowed, because NULL is not equal to NULL.
-- Mentioning `NULLIF` to avoid division by zero is a practical touch.
-- Explaining via three-valued logic rather than "it's just weird" scores points.
-- **Common misconception:** `NOT IN` and `NOT EXISTS` are always equivalent — only when the column has no NULLs.
+```sql
+ROUND(100.0 * completed / NULLIF(total, 0), 1)   -- NULL instead of an error
+```
+
+## 4. What other traps are there?
+
+- **Sorting**: PostgreSQL puts NULLs **last** ascending, MySQL **first**; write `NULLS LAST` to be explicit.
+- **Concatenation**: `NULL || 'abc'` is NULL in PostgreSQL; `CONCAT` ignores NULLs.
+
+## Summary
+
+- Comparing with NULL gives UNKNOWN; `WHERE` keeps only TRUE.
+- Use `NOT EXISTS`, not `NOT IN`, on nullable columns.
+- `AVG`, `SUM`, `COUNT(col)` skip NULLs.
+- `NULLIF` avoids division by zero; `100.0` avoids integer division.
+- Best defence: `NOT NULL` on every column with no reason to be empty.
+
+## Follow-up questions
+
+- **Does a unique index allow many NULLs?** Yes, since NULL isn't equal to NULL.
+- **What does `WHERE col = NULL` return?** Always nothing.
+- **Trap:** "`NOT IN` and `NOT EXISTS` are always equivalent." Only when the column has no NULLs.

@@ -10,22 +10,40 @@ related: [kafka-topic-partition-offset, kafka-producer-send-batching, kafka-isr-
 
 ## Short answer
 
-Kafka turns the problem into sequential appends to a log, which is close to memory speed on both HDDs and SSDs. It relies on the OS page cache instead of a cache inside the JVM, batches and compresses messages end to end across producer, broker and consumer, and uses zero-copy (`sendfile`) to move data from the page cache to the socket without passing through user space. Partitions parallelise the work across disks and brokers.
+Kafka turns the problem into **sequential appends to a log**, which is fast on both HDD and SSD. It relies on **the OS page cache** instead of a JVM-side cache, **batches messages with compression** across producer, broker and consumer, and uses **zero-copy** (`sendfile`) to move data from the page cache to the socket without passing through user space. **Partitions** parallelize across disks and brokers.
 
-## Deep dive
+## 1. Which techniques make it fast?
 
-- Sequential I/O: random writes on an HDD manage a few hundred IOPS, while sequential writes reach hundreds of MB/s. Kafka only appends, never updates in place, and reads sequentially by offset.
-- Page cache: the broker writes into the page cache and lets the OS flush. Consumers keeping up with the head of the log read straight from RAM. The JVM heap stays small (around 6 GB) so GC barely matters, and the rest of RAM goes to the page cache.
-- Batching: producers group records per partition (`batch.size`, `linger.ms`), so one request carries thousands of records. Brokers write whole batches and consumers fetch whole batches. Per-request overhead is amortised.
-- End-to-end compression: batches are compressed with lz4/zstd on the producer, stored compressed on the broker and decompressed by the consumer. That cuts network and disk usage several times for JSON.
-- Zero-copy: `FileChannel.transferTo` uses `sendfile`, so data goes page cache → NIC, skipping two copies and context switches. Note that TLS loses zero-copy because encryption happens in user space.
-- One binary format: producer, disk and network share the same record-batch format, so brokers do not convert anything.
-- Parallelism: partitions spread across brokers and disks; consumer groups read in parallel.
+- **Sequential I/O**: random writes on an HDD manage a few hundred IOPS; sequential writes reach hundreds of MB/s. Kafka only appends, and reads sequentially by offset.
+- **Page cache**: brokers write into the page cache and let the OS flush; consumers at the head of the log **read straight from RAM**. A small JVM heap (about 6 GB) leaves the rest of RAM to the page cache.
+- **Batching**: producers group records per partition (`batch.size`, `linger.ms`); one request carries thousands of records.
+- **End-to-end compression**: lz4/zstd at the producer, **stored compressed** on the broker, decompressed by consumers.
+- **Zero-copy**: `FileChannel.transferTo` uses `sendfile`; data goes page cache → NIC, skipping two copies and context switches.
+- **One binary format**: producer, disk and network share the record-batch format; the broker doesn't convert.
+- **Parallelism**: partitions spread across brokers and disks; consumer groups read in parallel.
 
-Trade-offs: per-message latency is not the lowest (batches wait), and brokers depend on spare RAM for the page cache.
+## 2. Does zero-copy always apply?
 
-## Tips & follow-ups
+**No.** **TLS removes zero-copy**, since encryption happens in user space. A topic codec different from the producer's also forces the broker to decompress and recompress.
 
-- Follow-up: if it does not fsync each message, why is it durable? Durability comes from replication, not fsync.
-- Senior point: a lagging consumer reading old data that is no longer in the page cache causes disk reads and can slow producers on the same broker.
-- **Common misconception:** Kafka is fast because it keeps everything in RAM. It writes to disk, just in the way disks like best.
+## 3. What are the trade-offs?
+
+| Trade-off | Detail |
+|---|---|
+| Per-message latency | Not the lowest, because of batching |
+| RAM dependence | Needs spare RAM for the page cache |
+| Slow consumers | Reading old data outside the page cache hits disk and can slow producers on the same broker |
+
+## Summary
+
+- Sequential, append-only writes.
+- The page cache instead of a JVM cache.
+- Batching + end-to-end compression.
+- Zero-copy (lost with TLS).
+- Partitions for parallelism.
+
+## Follow-up questions
+
+- **Without fsync per message, how is it durable?** Durability comes from replication, not fsync.
+- **How do slow consumers affect a broker?** Disk reads of old data, pushing hot data out of the page cache.
+- **Trap:** "Kafka is fast because it keeps everything in RAM." It writes to disk, just in the way disks like best.

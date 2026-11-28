@@ -10,28 +10,39 @@ related: [why-message-broker, queue-vs-pubsub-push-pull]
 
 ## Short answer
 
-Polling: the client asks periodically; simple, but wasteful and delayed by the interval. Long polling: the server holds the request until data arrives or it times out. SSE: one one-way HTTP connection server → client with built-in reconnect, good for feeds/notifications. WebSocket: a two-way full-duplex channel, good for chat, games, trading. When pushing to a huge audience, the hard part is not the protocol but fan-out and holding hundreds of thousands of connections.
+**Polling**: the client asks periodically, simple but wasteful and delayed by the interval. **Long polling**: the server **holds the request** until there's data or a timeout. **SSE** (Server-Sent Events): one **one-way server → client** HTTP connection with automatic reconnect, good for feeds and notifications. **WebSocket**: a **two-way** channel, good for chat, games, trading. Pushing to huge audiences is hard **not because of the protocol** but because of **fan-out and holding hundreds of thousands of connections**.
 
-## Deep dive
+## 1. How do the four compare?
 
-| | Polling | Long polling | SSE | WebSocket |
+| Aspect | Polling | Long polling | SSE | WebSocket |
 |---|---|---|---|---|
 | Direction | Client asks | Client asks | Server → client | Both ways |
 | Latency | Poll interval | Near realtime | Realtime | Realtime |
-| Infrastructure | Plain HTTP | Plain HTTP | HTTP, proxy friendly | Needs proxies that support Upgrade |
+| Infrastructure | Plain HTTP | Plain HTTP | HTTP, easy through proxies | Needs proxies that support Upgrade |
 | Reconnect | Not needed | DIY | Built in (`Last-Event-ID`) | DIY |
 
-Choose SSE when only the server pushes (stock prices, notifications, job progress): it is plain HTTP, easy through load balancers, and resumable. Choose WebSocket when the client also sends continuously.
+## 2. SSE or WebSocket?
 
-### Pushing an order book to hundreds of thousands of viewers
+- **SSE**: when only the server pushes (stock prices, notifications, job progress). Plain HTTP, load-balancer friendly, resumable.
+- **WebSocket**: when the client also **sends continuously**.
 
-- A connection gateway (Netty, Spring WebFlux) separate from business services; each node holds roughly 50K–100K connections depending on RAM and update rate.
-- Updates flow through a broker (Kafka or Redis Pub/Sub); each gateway subscribes per symbol and fans out to its own clients.
-- Batch and throttle: send a snapshot/diff every 100–250 ms rather than every change; for slow clients drop stale versions (conflation) instead of queueing forever.
-- Operations: raise file descriptor limits, heartbeat/ping to reap dead connections, sticky or L4 load balancing, and drain gradually on deploy so millions of clients do not reconnect at once (add reconnect jitter).
+## 3. Pushing an order book to hundreds of thousands of viewers?
 
-## Tips & follow-ups
+- **Connection gateways** (Netty, Spring WebFlux) separate from business services; each node holds about **50K–100K connections** depending on RAM and message rate.
+- **Updates flow through a broker** (Kafka or Redis Pub/Sub); each gateway subscribes per symbol and fans out to its clients.
+- **Coalesce and throttle**: a snapshot/diff every 100–250 ms instead of every change; for slow clients **drop stale versions** (conflation) instead of queuing forever.
+- **Operations**: raise file-descriptor limits, ping to clear dead connections, sticky or L4 load balancing; on deploys **drain gradually**, with jittered reconnects to avoid a reconnect storm.
 
-- Follow-up: what matters when scaling WebSocket to a million connections? Memory per connection, cross-node fan-out, reconnect storms.
-- Senior point: separate "holding connections" from "business logic" so they scale independently.
-- **Common misconception:** WebSocket is always better than SSE. For one-way streams SSE is simpler and friendlier to infrastructure.
+## Summary
+
+- Polling is simple and wasteful; long polling is near realtime.
+- SSE: one-way, plain HTTP, auto-reconnect.
+- WebSocket: two-way.
+- At scale: separate connection gateways, fan-out through a broker, conflation.
+- Drain gradually on deploys, with jittered reconnects.
+
+## Follow-up questions
+
+- **What matters for a million WebSocket connections?** Memory per connection, fan-out between nodes, reconnect storms.
+- **Why separate gateways?** "Holding connections" and "business logic" scale independently.
+- **Trap:** "WebSocket is always better than SSE." For one-way streams SSE is simpler and friendlier to infrastructure.

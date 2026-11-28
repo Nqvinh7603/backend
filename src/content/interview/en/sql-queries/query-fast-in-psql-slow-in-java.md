@@ -10,27 +10,50 @@ related: [slow-query-investigation-sql, planner-row-estimate-statistics, why-ind
 
 ## Short answer
 
-The two are usually *not really the same query*. Top suspects: prepared statements with a generic plan (PostgreSQL switches to a generic plan after 5 executions, which isn't tuned for skewed values), parameter type casts that disable an index (JDBC sending `varchar`/`numeric` that differs from the column type), and a different environment (transaction, `search_path`, timezone, `work_mem`, warm vs cold cache). Then there's latency outside the DB: waiting for the pool, fetching and mapping thousands of rows.
+The two queries are usually **not really the same**. Top suspects: the prepared statement's **generic plan** (not tuned for skewed values), **wrong parameter types** that defeat the index, and a **different environment** (transaction, settings, cache). Then there's time **outside the DB**: waiting for the pool, fetching and mapping thousands of rows.
 
-## Deep dive
+## 1. What's a generic plan?
 
-**Generic plans:** the PostgreSQL JDBC driver switches to server-side prepared statements after `prepareThreshold = 5` uses. From the 6th execution, if the generic plan isn't much costlier than the average custom plan, PostgreSQL uses it — a plan that doesn't know the parameter values. With skewed columns (`status = 'PENDING'` is 0.1%, `'DONE'` is 99%), the generic plan may choose a Seq Scan for every value. Reproduce in psql with `PREPARE` + six `EXECUTE`s, or test with `plan_cache_mode = force_custom_plan`.
+pgjdbc switches to a **server-side prepared statement** after `prepareThreshold = 5` executions. From the 6th, if the generic plan isn't much costlier than the average custom plan, PostgreSQL uses the **generic plan**: one that doesn't know the parameter values.
 
-**Parameter types:** Hibernate binding a `String` for a `uuid`/`bigint` column, or MySQL comparing a `varchar` column with a numeric parameter → a cast on the column and the index is skipped. Check the logged parameters and plan with `$1::type` exactly as the driver sends it. MySQL also has the charset/collation mismatch trap between connection and column.
+With a skewed column (`status = 'PENDING'` is 0.1%, `'DONE'` is 99%), the generic plan may pick a **Seq Scan for every value**.
 
-**Environment:**
+```sql
+PREPARE q(text) AS SELECT * FROM orders WHERE status = $1;
+EXECUTE q('PENDING');   -- run 6 times to see the plan change
+SET plan_cache_mode = force_custom_plan;   -- try forcing custom plans
+```
 
-- psql runs one standalone statement; the app runs inside a long transaction and may wait on locks.
-- Per-role/database `SET`s differ (`work_mem`, `statement_timeout`).
-- The app's first run hits a cold cache; your psql test runs warm.
+## 2. How do parameter types defeat the index?
 
-**Outside the DB:** time waiting in `getConnection()`, Hibernate entity hydration, N+1 lazy loading, and the PostgreSQL JDBC default `fetchSize` loading the *entire* result into memory.
+- Hibernate binds a `String` for a `uuid` or `bigint` column; MySQL compares a `varchar` column with a numeric parameter. The database **casts the column**, and the index is skipped.
+- MySQL also has the **charset/collation** trap when the connection and column differ.
+- Check the parameter log, then run the plan with `$1::type` exactly as the driver sends it.
 
-The precise way to investigate: enable `auto_explain` (with `log_analyze`) to capture the *real* plan of the application's query and cross-check with `pg_stat_statements`.
+## 3. How does the environment differ?
 
-## Tips & follow-ups
+| psql | Application |
+|---|---|
+| A single statement | Inside a long transaction, maybe waiting on locks |
+| Your own settings | Per-role/database `SET` (`work_mem`, `statement_timeout`) |
+| Warm cache | Cold cache on first run |
 
-- Knowing the 5-execution threshold and generic plans is a senior differentiator.
-- Follow-up: "How do you fix it?" → `plan_cache_mode` per role/query, split queries for skewed values, partial indexes, correct parameter types.
-- Use tracing to make sure the time is really spent in the DB.
-- **Common misconception:** "same SQL text, same plan" — parameters, data types and prepare mode can change the plan entirely.
+## 4. Where is the time outside the DB?
+
+- Waiting for `getConnection()` from the pool.
+- Hibernate hydrating entities, **N+1** lazy loading.
+- pgjdbc's default `fetchSize` **loads the whole result** into memory.
+
+## Summary
+
+- "The same SQL" often differs in parameters, types and prepare mode.
+- After 5 executions PostgreSQL may switch to a generic plan.
+- Wrong parameter types cast the column and lose the index.
+- Check the environment: transaction, settings, cache.
+- Trace to confirm the time is actually in the DB.
+
+## Follow-up questions
+
+- **How do you get the real plan of the app's query?** Enable `auto_explain` (with `log_analyze`) and cross-check `pg_stat_statements`.
+- **How do you fix it?** `plan_cache_mode` per role/query, split queries by skewed values, partial indexes, bind the right types.
+- **Trap:** "Same SQL, same plan." Parameters, data types and prepare mode can make the plan completely different.

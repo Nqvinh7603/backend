@@ -10,28 +10,50 @@ related: [redis-use-cases-data-structures, redis-pipeline-transaction-lua, redis
 
 ## Trả lời ngắn
 
-Redis nhanh vì dữ liệu nằm trong RAM, cấu trúc dữ liệu được tối ưu, và một event loop dùng I/O multiplexing (epoll) phục vụ hàng nghìn kết nối mà không tốn chi phí lock hay context switch. Nút thắt thường là mạng, không phải CPU. Từ Redis 6, việc đọc/ghi socket có thể chạy trên nhiều I/O thread, nhưng lệnh vẫn được thực thi tuần tự trên một luồng chính.
+Redis nhanh vì **dữ liệu nằm trong RAM**, **cấu trúc dữ liệu được tối ưu**, và **một event loop** dùng I/O multiplexing (epoll) phục vụ hàng nghìn kết nối mà **không tốn lock hay context switch**. Nút thắt thường là **mạng**, không phải CPU. Từ Redis 6, đọc/ghi socket có thể chạy trên nhiều I/O thread, nhưng **lệnh vẫn thực thi tuần tự trên một luồng chính**.
 
-## Giải thích sâu
+## 1. Thời gian một request nằm ở đâu?
 
-Một lệnh `GET` mất cỡ micro giây trên CPU; phần lớn thời gian của một request là round-trip mạng (0.1–1 ms). Vì vậy một instance đơn luồng dễ đạt 100K+ ops/s, và hơn nữa nếu dùng pipeline.
+| Phần | Thời gian |
+|---|---|
+| Chạy lệnh `GET` trên CPU | Cỡ micro giây |
+| Round-trip mạng | 0,1–1 ms |
 
-Đơn luồng mang lại một lợi ích lớn: mỗi lệnh là atomic, không cần lock bên trong. `INCR`, `SET NX`, một `MULTI/EXEC` hay một Lua script chạy trọn vẹn mà không bị xen ngang.
+Vì vậy một instance đơn luồng dễ đạt **100K+ ops/giây**, và hơn nữa nếu dùng pipeline.
 
-Nhưng atomic theo lệnh không có nghĩa là app hết race condition. Chuỗi `GET` → tính toán ở app → `SET` gồm nhiều lệnh, client khác có thể chen vào giữa:
+## 2. Đơn luồng có lợi gì?
+
+**Mỗi lệnh là atomic**, không cần lock bên trong. `INCR`, `SET NX`, một `MULTI/EXEC` hay một Lua script chạy trọn vẹn **không bị xen ngang**.
+
+## 3. Vậy app hết race condition chưa?
+
+**Chưa.** Chuỗi `GET` → tính ở app → `SET` gồm **nhiều lệnh**, client khác chen vào giữa được:
 
 ```text
 A: GET stock -> 10      B: GET stock -> 10
 A: SET stock 9          B: SET stock 9   // mất một lần trừ
 ```
 
-Cách sửa: dùng lệnh atomic (`DECR`, `HINCRBY`), Lua script, hoặc `WATCH`/`MULTI` (optimistic lock).
+Sửa bằng lệnh atomic (`DECR`, `HINCRBY`), Lua script, hoặc `WATCH`/`MULTI` (optimistic lock).
 
-Mặt trái của đơn luồng: một lệnh chậm chặn tất cả. `KEYS *`, `HGETALL` trên hash triệu field, `DEL` một big key, Lua script chạy lâu đều làm p99 của mọi client tăng vọt. Redis 4+ có `UNLINK` và lazy free để giải phóng bộ nhớ ở background thread; Redis 6 thêm `io-threads` cho network I/O (Redis 8 viết lại cơ chế này, lệnh vẫn chạy trên một luồng); persistence (BGSAVE, AOF rewrite) chạy ở process con.
+## 4. Mặt trái của đơn luồng là gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+**Một lệnh chậm chặn tất cả**: `KEYS *`, `HGETALL` trên hash triệu field, `DEL` big key, Lua chạy lâu đều làm p99 mọi client tăng vọt. Các phần giảm tải khỏi luồng chính:
 
-- Nói rõ "đơn luồng" là ở tầng thực thi lệnh; Redis vẫn có background thread cho lazy free, fsync AOF, I/O thread.
-- Hỏi tiếp: muốn tận dụng nhiều core? Chạy nhiều instance hoặc Redis Cluster; hoặc cân nhắc KeyDB/Dragonfly.
-- Ý Senior: CPU 100% trên một core là dấu hiệu cần shard, không phải nâng cấp máy nhiều core hơn.
-- **Hiểu lầm thường gặp:** Redis đơn luồng nên app không bao giờ có race condition. Race xảy ra giữa các lệnh, không phải bên trong một lệnh.
+- **`UNLINK`, lazy free** (Redis 4+): giải phóng bộ nhớ ở background thread.
+- **`io-threads`** (Redis 6+) cho network I/O; Redis 8 viết lại cơ chế này, lệnh vẫn chạy trên một luồng.
+- **Persistence** (BGSAVE, AOF rewrite) chạy ở process con.
+
+## Tóm tắt
+
+- Nhanh nhờ RAM, cấu trúc dữ liệu tốt, event loop không lock.
+- Nút thắt thường là mạng.
+- Mỗi lệnh atomic; chuỗi lệnh thì không.
+- Lệnh chậm chặn mọi client.
+- "Đơn luồng" là ở tầng thực thi lệnh; vẫn có thread nền.
+
+## Câu hỏi nối tiếp
+
+- **Tận dụng nhiều core thế nào?** Chạy nhiều instance hoặc Redis Cluster; hoặc cân nhắc KeyDB/Dragonfly.
+- **CPU 100% trên một core nghĩa là gì?** Cần shard, không phải mua máy nhiều core hơn.
+- **Bẫy:** "Redis đơn luồng nên app không bao giờ có race condition." Race xảy ra **giữa** các lệnh, không phải bên trong một lệnh.

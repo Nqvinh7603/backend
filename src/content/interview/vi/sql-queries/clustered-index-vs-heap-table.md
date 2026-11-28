@@ -10,23 +10,55 @@ related: [uuid-vs-auto-increment-primary-key, covering-index-and-scan-types, pri
 
 ## Trả lời ngắn
 
-Clustered index là index mà lá của nó *chính là* dòng dữ liệu, nên bảng được lưu theo thứ tự khoá. InnoDB luôn tổ chức bảng theo clustered index trên primary key (không có PK thì lấy unique NOT NULL đầu tiên, hoặc tạo row id ẩn), không cho chọn cột khác. PostgreSQL lưu bảng dạng heap không có thứ tự; mọi index, kể cả PK, đều là index phụ trỏ tới vị trí vật lý (TID).
+**Clustered index** là index mà tầng lá **chính là dòng dữ liệu**, nên bảng nằm theo thứ tự khoá. **InnoDB** luôn xếp bảng theo primary key. **PostgreSQL** lưu bảng dạng **heap** (đống, không thứ tự); mọi index, kể cả PK, chỉ trỏ tới vị trí vật lý của dòng.
 
-## Giải thích sâu
+## 1. Hai mô hình khác nhau ra sao?
 
-**InnoDB:** secondary index lưu giá trị PK chứ không lưu địa chỉ dòng. Tra theo secondary = hai lần duyệt cây (secondary → PK → clustered). Lý do: khi dòng di chuyển do page split, chỉ clustered index thay đổi, secondary không phải cập nhật. Hệ quả thiết kế:
+| Tiêu chí | InnoDB (MySQL) | PostgreSQL |
+|---|---|---|
+| Bảng lưu theo | Clustered index trên PK | Heap, không thứ tự |
+| Secondary index chứa | Giá trị PK | TID (vị trí vật lý) |
+| Tra theo secondary | Hai lần duyệt cây | Một lần duyệt rồi tới heap |
+| Không có PK | Lấy unique NOT NULL đầu tiên, hoặc row id ẩn | Không ảnh hưởng |
 
-- PK nên **ngắn** (mọi secondary index đều mang theo nó) và **tăng dần** (chèn vào cuối, tránh page split).
-- Truy vấn theo khoảng PK rất nhanh vì dòng liền kề nằm cùng page.
-- Secondary index tự động covering cho cột PK.
+## 2. Vì sao secondary index của InnoDB lưu PK?
 
-**PostgreSQL:** index trỏ thẳng TID, tra một lần là tới heap. Nhưng do MVCC, `UPDATE` tạo phiên bản dòng mới ở vị trí mới → về lý thuyết phải cập nhật *mọi* index. **HOT update** (Heap-Only Tuple) tránh điều đó khi (1) không cột nào có index bị đổi và (2) page còn chỗ trống. Tăng tỉ lệ HOT: đặt `fillfactor = 80–90` cho bảng update nhiều, không index cột hay đổi như `updated_at` nếu không cần. Theo dõi `n_tup_hot_upd` trong `pg_stat_user_tables`. Lệnh `CLUSTER` chỉ sắp lại bảng một lần, không duy trì.
+Khi page tách (page split), dòng bị dời chỗ. Nếu secondary lưu địa chỉ thì phải sửa hết; lưu PK thì **chỉ clustered index đổi**. Hệ quả:
 
-**Rebuild index:** B+tree không mất cân bằng; nhưng có thể **bloat** (page rỗng một nửa sau nhiều delete/update). Đo bằng `pgstattuple`; nếu bloat cao thì `REINDEX CONCURRENTLY` (PG 12+) hoặc `OPTIMIZE TABLE` ở MySQL. Không cần lịch rebuild định kỳ mù quáng.
+- **PK nên ngắn**: mọi secondary index đều mang theo nó.
+- **PK nên tăng dần**: chèn vào cuối, ít page split. UUIDv4 chèn ngẫu nhiên nên chậm.
+- Truy vấn theo **khoảng PK** rất nhanh vì dòng liền kề nằm cùng page.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Điểm yếu của heap trong PostgreSQL là gì?
 
-- So sánh được hai mô hình là ý senior: InnoDB nhanh cho tra PK, PostgreSQL rẻ cho tra secondary nhưng nặng khi update.
-- Hỏi tiếp: "Vì sao UUIDv4 làm PK InnoDB chậm?" → chèn ngẫu nhiên vào clustered index.
-- Nhắc `fillfactor` và HOT cho thấy kinh nghiệm vận hành PostgreSQL.
-- **Hiểu lầm thường gặp:** "PostgreSQL có clustered index qua lệnh `CLUSTER`" — đó là sắp xếp một lần, dữ liệu mới không giữ thứ tự.
+Do MVCC, `UPDATE` tạo **phiên bản dòng mới ở vị trí mới**, nên về lý thuyết phải sửa mọi index. **HOT update** (Heap-Only Tuple) tránh việc đó khi:
+
+- không cột nào có index bị đổi, và
+- page hiện tại còn chỗ trống.
+
+```sql
+ALTER TABLE orders SET (fillfactor = 85);  -- chừa chỗ cho HOT update
+SELECT n_tup_upd, n_tup_hot_upd FROM pg_stat_user_tables WHERE relname = 'orders';
+```
+
+## 4. Có cần rebuild index định kỳ không?
+
+**Không cần lịch mù quáng.** B+tree không mất cân bằng, nhưng có thể **bloat** (phình, page rỗng một nửa sau nhiều xoá/sửa). Đo bằng `pgstattuple`; cao thì `REINDEX CONCURRENTLY` (PostgreSQL 12+) hoặc `OPTIMIZE TABLE` ở MySQL.
+
+## Tóm tắt
+
+- InnoDB: bảng chính là clustered index theo PK; secondary lưu PK.
+- PostgreSQL: bảng là heap; mọi index trỏ TID.
+- InnoDB: PK ngắn và tăng dần.
+- PostgreSQL: giữ HOT update bằng `fillfactor` và ít index trên cột hay đổi.
+- Rebuild khi đo thấy bloat, không theo lịch.
+
+## Câu hỏi nối tiếp
+
+- **Vì sao UUIDv4 làm PK InnoDB chậm?** Chèn ngẫu nhiên vào clustered index gây page split và cache kém; UUIDv7 tăng theo thời gian nên đỡ hơn.
+- **Mô hình nào tốt hơn?** InnoDB nhanh khi tra PK; PostgreSQL rẻ khi tra secondary nhưng nặng hơn khi update.
+- **Bẫy:** "PostgreSQL có clustered index qua lệnh `CLUSTER`." `CLUSTER` chỉ sắp lại bảng một lần; dữ liệu mới không giữ thứ tự.
+
+::::deep[Covering ngầm, HOT và cột updated_at]
+Secondary index InnoDB tự covering cho cột PK, vì giá trị PK đã nằm trong lá. Ở PostgreSQL, index trên cột hay đổi như `updated_at` sẽ phá HOT cho mọi lần update; chỉ index nó khi có truy vấn thật cần. Theo dõi tỉ lệ `n_tup_hot_upd / n_tup_upd` để biết `fillfactor` 80–90 có giúp không.
+::::

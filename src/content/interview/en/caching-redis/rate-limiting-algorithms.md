@@ -10,33 +10,48 @@ related: [redis-distributed-rate-limiter]
 
 ## Short answer
 
-Fixed window counts requests in fixed slots; it is simple but allows twice the limit around a window boundary. Sliding window log/counter smooths out the boundary. Token bucket refills tokens at a steady rate and allows bursts up to the bucket capacity. Leaky bucket drains requests at a fixed rate, flattening traffic but allowing no bursts.
+A **fixed window** counts requests per fixed interval: simple, but allows **double the limit at the boundary** between two windows. A **sliding window** (log or counter) smooths the boundary. A **token bucket** refills tokens steadily and **allows bursts** up to the bucket capacity. A **leaky bucket** drains requests at a **fixed rate** and allows no bursts.
 
-## Deep dive
+## 1. Where does the fixed window fail?
 
-### The fixed-window problem
+A limit of 100 req/minute: send 100 requests at 00:59 and 100 at 01:00, **200 requests in 2 seconds**, all allowed. Every client also resets at the top of the minute, creating "waves".
 
-Limit 100 req/minute: a client sends 100 requests at 00:59 and 100 at 01:00, i.e. 200 requests in 2 seconds, all allowed. Every client also resets at the top of the minute, which creates waves.
+## 2. How do the algorithms compare?
 
-### Comparison
-
-| Algorithm | Memory / key | Burst | Accuracy |
+| Algorithm | Memory per key | Burst | Accuracy |
 |---|---|---|---|
-| Fixed window | 1 counter | 2× at the edge | Low |
-| Sliding log (ZSET of timestamps) | O(requests) | None | Exact |
-| Sliding window counter | 2 counters | Small | Good approximation |
+| Fixed window | 1 counter | 2× at boundaries | Low |
+| Sliding log (ZSET of timestamps) | Per request | No | Exact |
+| Sliding window counter | 2 counters | Little | Good approximation |
 | Token bucket | tokens + lastRefill | Yes, up to capacity | Good |
-| Leaky bucket | queue / water level | No, fixed outflow | Good |
+| Leaky bucket | Queue / water level | No | Good |
 
-The sliding window counter estimates `count = current + previous × (1 − elapsed/window)`. Cloudflare reported a very small error with this approach using only two counters.
+## 3. How are the sliding counter and token bucket computed?
 
-Token bucket: each request takes 1 token; tokens refill at `rate` per second up to `capacity`. No timer is needed; you recompute on each request: `tokens = min(cap, tokens + (now − last) × rate)`. This is the model behind Guava `RateLimiter`, Bucket4j and AWS API Gateway.
+```text
+Sliding window counter: count = current + previous × (1 − elapsed / window)
+Token bucket:           tokens = min(cap, tokens + (now − last) × rate)
+                        allow if tokens ≥ 1, then subtract 1
+```
 
-Leaky bucket fits when the downstream needs a steady flow (calling a partner API with a hard limit); token bucket fits a public API where you want to allow short user bursts.
+- The sliding counter needs only two counters; Cloudflare reported very small error with it.
+- The token bucket **needs no timer**, it recomputes on each request. It's the model behind Guava `RateLimiter`, Bucket4j and AWS API Gateway.
 
-## Tips & follow-ups
+## 4. Token bucket or leaky bucket?
 
-- Say what you return when blocking: HTTP 429 with `Retry-After` and `RateLimit-*` headers.
-- Follow-up: limit by what key? User id, API key, IP; in layers (global, per tenant, per endpoint).
-- Senior point: pick the algorithm by the burst behaviour you want, then choose the implementation.
-- **Common misconception:** token bucket and leaky bucket are the same. Token bucket allows bursts; leaky bucket enforces a constant outflow.
+- **Leaky bucket**: when the downstream needs **an even flow**, e.g. a partner API with a hard limit.
+- **Token bucket**: a public API that wants to **allow users short bursts**.
+
+## Summary
+
+- Fixed window: simple, double at the boundary.
+- Sliding window counter: two counters, good approximation.
+- Token bucket: bursts up to capacity.
+- Leaky bucket: fixed output rate.
+- Choose by how you want bursts to behave.
+
+## Follow-up questions
+
+- **What do you return when blocked?** HTTP 429 with `Retry-After` and `RateLimit-*` headers.
+- **What do you key the limit on?** User id, API key, IP; in several tiers (global, per tenant, per endpoint).
+- **Trap:** "Token bucket and leaky bucket are the same." The token bucket allows bursts; the leaky bucket forces a constant output rate.

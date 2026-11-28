@@ -10,31 +10,52 @@ related: [hikaricp-connection-timeout-pool-exhaustion, hikaricp-pool-sizing]
 
 ## Short answer
 
-Opening a DB connection is expensive: TCP handshake, TLS, authentication, and in PostgreSQL a forked server process; borrowing an existing one from a pool is almost free. The pool also caps the number of connections, so under load the application queues instead of knocking the database over. `maxLifetime` retires connections before the DB or a network device closes them; `keepaliveTime` periodically touches idle connections so they are not considered dead.
+Opening a DB connection is **expensive** (TCP, TLS, authentication, and in PostgreSQL a new server process). Borrowing an existing one from a **pool** is almost free. The pool is also a **cap** on the number of connections, so under load the application queues instead of taking the database down.
 
-## Deep dive
+## 1. How much does opening one cost?
 
-### Cost
+| Operation | Typical time |
+|---|---|
+| Open over loopback | ~1 ms |
+| Borrow from the pool | ~0.05 ms |
+| Open over a real network with TLS | 10–50 ms |
 
-On loopback, opening a new connection takes about 1 ms versus about 0.05 ms to borrow from a pool; over a real network with TLS a new connection is often 10–50 ms. At 1,000 requests/second, a connection per request burns CPU on both sides and easily hits `max_connections`.
+At 1,000 requests per second, opening a connection per request **burns CPU on both sides** and easily hits `max_connections`.
 
-### Lifecycle in HikariCP
+## 2. Which HikariCP settings matter?
 
 ```yaml
 spring.datasource.hikari:
-  maximum-pool-size: 10        # default 10
-  connection-timeout: 3000     # max wait to borrow (default 30000 ms)
-  max-lifetime: 1740000        # 29 min < wait_timeout/firewall idle
-  keepalive-time: 120000       # ping idle connections every 2 min
+  maximum-pool-size: 10      # default 10
+  connection-timeout: 3000   # max wait to borrow (default 30000 ms)
+  max-lifetime: 1740000      # 29 minutes, shorter than DB/firewall limits
+  keepalive-time: 120000     # touch idle connections every 2 minutes
 ```
 
-- `maxLifetime` must be a few seconds shorter than **every** limit on the path: MySQL `wait_timeout`, firewall idle timeout, NAT, load balancers. Otherwise the pool hands out connections that were silently cut and the first request fails. HikariCP subtracts up to 25% at random so connections do not all expire at once.
-- `keepaliveTime` (must be below `maxLifetime`) sends a light check on idle connections, keeping NAT/firewall mappings alive.
-- A borrowed connection is never closed mid-use; it is replaced when returned.
+## 3. What are `maxLifetime` and `keepaliveTime` for?
 
-## Tips & follow-ups
+- **`maxLifetime`**: replace a connection before the DB or network gear (MySQL `wait_timeout`, firewalls, NAT, load balancers) **silently cuts** it. Set it a few seconds below the smallest limit on the path.
+- **`keepaliveTime`**: must be less than `maxLifetime`; sends a light check on idle connections so NAT and firewalls don't drop them.
+- A connection **in use is never closed mid-request**; it's replaced when returned to the pool.
 
-- Follow-up: "How big should the pool be?" — smaller than you think; see the sizing question.
-- Senior point: the pool is back-pressure; a short `connectionTimeout` (hundreds of ms to a few seconds) fails fast instead of parking threads for 30 seconds.
-- Enable `leakDetectionThreshold` in test environments to catch code that forgets to close connections.
-- **Common misconception:** a bigger pool is faster — beyond what the DB cores can process in parallel, it only adds contention.
+## 4. Why is the pool also back-pressure?
+
+The pool is bounded, so when the DB slows down, requests **wait at the pool** instead of piling more connections onto the DB. A short `connectionTimeout` (hundreds of ms to a few seconds) lets you **fail fast** instead of hanging a thread for 30 seconds.
+
+## Summary
+
+- Opening a connection is expensive; borrowing from a pool is nearly free.
+- The pool caps connections and protects the DB.
+- `maxLifetime` below every timeout on the path.
+- `keepaliveTime` < `maxLifetime` keeps idle connections alive.
+- Short `connectionTimeout` to fail fast.
+
+## Follow-up questions
+
+- **How big should the pool be?** Smaller than you think; size it to how much the DB can do in parallel.
+- **How do you catch code that never returns a connection?** Enable `leakDetectionThreshold` in test environments.
+- **Trap:** "A bigger pool is faster." Beyond the DB's parallel capacity it only adds contention.
+
+::::deep[Why connections don't all expire together]
+HikariCP subtracts a small random amount (a few percent) from each connection's `maxLifetime`, so the whole pool isn't replaced at once. When an idle connection reaches its lifetime, it's closed and a replacement is created in the background; if it's in use, it's marked and closed as soon as it's returned. So with a correct `maxLifetime`, the first request after a long idle period doesn't hit a "connection reset".
+::::

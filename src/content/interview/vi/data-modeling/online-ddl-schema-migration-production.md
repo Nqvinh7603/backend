@@ -10,39 +10,59 @@ related: [json-column-vs-relational-columns, sql-view-vs-materialized-view]
 
 ## Trả lời ngắn
 
-Kể cả DDL online vẫn cần exclusive metadata lock (MySQL) hoặc `ACCESS EXCLUSIVE` (PostgreSQL) trong chốc lát, và phải chờ mọi transaction dài đang chạm bảng. Trong lúc ALTER chờ khoá, mọi truy vấn mới xếp hàng sau nó, nên cả bảng đứng. Phòng bằng `lock_timeout`/`lock_wait_timeout` ngắn kèm thử lại, kiểm tra transaction dài trước khi chạy, và tách thay đổi lớn theo expand/contract.
+Kể cả DDL "online" vẫn cần **khoá độc quyền trong chốc lát**: exclusive metadata lock ở MySQL, `ACCESS EXCLUSIVE` ở PostgreSQL. Nó phải **chờ mọi transaction dài** đang chạm bảng, và trong lúc chờ, **mọi truy vấn mới xếp hàng sau nó**: cả bảng đứng. Phòng bằng **`lock_timeout` ngắn kèm thử lại**, kiểm tra transaction dài trước khi chạy, và tách thay đổi lớn theo **expand/contract**.
 
-## Giải thích sâu
+## 1. Chuỗi tắc nghẽn xảy ra thế nào?
 
-### Chuỗi tắc nghẽn
-
-1. Một transaction báo cáo đang đọc `orders` 10 phút (giữ shared lock).
+1. Một transaction báo cáo đọc `orders` 10 phút (giữ shared lock).
 2. `ALTER TABLE orders ...` chờ exclusive lock.
-3. Mọi `SELECT`/`INSERT` mới phải xếp sau ALTER → pool cạn, API timeout.
+3. Mọi `SELECT`/`INSERT` mới **xếp sau ALTER**: pool cạn, API timeout.
+
+## 2. Chạy an toàn thế nào?
 
 ```sql
 -- PostgreSQL
 SET lock_timeout = '3s';
-ALTER TABLE orders ADD COLUMN note text;           -- metadata only
+ALTER TABLE orders ADD COLUMN note text;                 -- chỉ đổi metadata
 CREATE INDEX CONCURRENTLY idx_orders_user ON orders(user_id);
+
 -- MySQL
 SET SESSION lock_wait_timeout = 3;
 ALTER TABLE orders ADD COLUMN note TEXT, ALGORITHM=INSTANT;
 ```
 
-### Phân loại thao tác
+Trước khi chạy: `pg_stat_activity` / `information_schema.innodb_trx` tìm transaction dài; `SHOW PROCESSLIST` tìm "Waiting for table metadata lock".
 
-- Gần như tức thì: thêm cột nullable/default hằng (`INSTANT` MySQL 8, PG 11+), đổi default.
-- Viết lại bảng: đổi kiểu cột, thêm cột `NOT NULL` không default (bản cũ), `VACUUM FULL`. Với bảng lớn dùng gh-ost/pt-online-schema-change (MySQL) hoặc làm theo expand/contract.
-- PostgreSQL: index dùng `CONCURRENTLY`; constraint dùng `NOT VALID` rồi `VALIDATE CONSTRAINT` (khoá nhẹ hơn).
+## 3. Thao tác nào nhẹ, thao tác nào nặng?
 
-### Expand/contract (đổi tên/kiểu cột)
+| Loại | Ví dụ | Cách làm |
+|---|---|---|
+| Gần như tức thì | Thêm cột nullable hoặc default hằng (`INSTANT` MySQL 8, PG 11+), đổi default | Chạy thẳng, có `lock_timeout` |
+| Viết lại bảng | Đổi kiểu cột, thêm cột có default không hằng (ví dụ `random()`), `VACUUM FULL` | gh-ost/pt-online-schema-change, hoặc expand/contract |
+| Index, constraint (PG) | `CREATE INDEX`, `ADD CONSTRAINT` | `CONCURRENTLY`; `NOT VALID` rồi `VALIDATE CONSTRAINT` |
 
-Thêm cột mới → code ghi cả hai → backfill theo batch (theo dõi replica lag) → code đọc cột mới → ngừng ghi cột cũ → bỏ cột cũ. Mỗi bước tương thích ngược để rolling deploy và rollback an toàn.
+## 4. Expand/contract là gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Đổi tên/kiểu cột qua nhiều bước, **mỗi bước tương thích ngược**:
 
-- Trước khi chạy: `pg_stat_activity`/`information_schema.innodb_trx` tìm transaction dài, `SHOW PROCESSLIST` tìm "Waiting for table metadata lock".
-- Migration tool (Flyway/Liquibase) chạy lúc khởi động nhiều instance: dùng lock của tool, tách bước migrate khỏi deploy app.
-- Ý Senior: DDL lớn sinh lag replica; backfill phải chia batch và tự dừng khi lag vượt ngưỡng.
-- **Hiểu lầm thường gặp:** `ALGORITHM=INPLACE`/online nghĩa là không có khoá nào.
+1. Thêm cột mới.
+2. Code ghi cả hai cột.
+3. Backfill theo batch (theo dõi replica lag).
+4. Code đọc cột mới.
+5. Ngừng ghi cột cũ, rồi bỏ cột cũ.
+
+Rolling deploy và rollback đều an toàn ở mọi bước.
+
+## Tóm tắt
+
+- DDL online vẫn cần khoá ngắn; chờ khoá làm cả bảng đứng.
+- `lock_timeout` ngắn + thử lại.
+- Tìm transaction dài trước khi chạy.
+- Viết lại bảng: gh-ost hoặc expand/contract.
+- Backfill theo batch, dừng khi lag cao.
+
+## Câu hỏi nối tiếp
+
+- **Flyway/Liquibase chạy khi nhiều instance cùng khởi động?** Dùng lock của tool, và tách bước migrate khỏi deploy app.
+- **DDL lớn ảnh hưởng replica thế nào?** Sinh lag; backfill phải chia batch và tự dừng khi lag vượt ngưỡng.
+- **Bẫy:** "`ALGORITHM=INPLACE` / online nghĩa là không có khoá nào." Vẫn có khoá ngắn ở đầu và cuối.

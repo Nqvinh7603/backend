@@ -10,32 +10,47 @@ related: [why-redis-single-threaded-fast, redis-distributed-rate-limiter, redis-
 
 ## Short answer
 
-Pipelining is purely a network optimisation: send many commands in one go to cut round trips, with no atomicity. `MULTI/EXEC` queues commands and runs them as one uninterrupted block, but you cannot read results mid-way and there is no rollback. A Lua script runs atomically on the server and can branch on what it reads, so it is the tool for "read, then decide what to write" logic.
+A **pipeline** is only **a network optimization**: send many commands at once to cut round-trips, **not atomic**. **`MULTI/EXEC`** queues commands and runs them as one block **without interleaving**, but you can't read results midway and there's **no rollback**. A **Lua script** runs **atomically on the server** and **can branch** on what it reads: the choice for "read, then decide to write" logic.
 
-## Deep dive
+## 1. How do the three differ?
 
-| | Pipeline | MULTI/EXEC | Lua (`EVAL`/`FCALL`) |
+| Aspect | Pipeline | MULTI/EXEC | Lua (`EVAL`/`FCALL`) |
 |---|---|---|---|
-| Fewer RTTs | Yes | Yes (when pipelined) | Yes, one command |
+| Fewer RTTs | Yes | Yes (with pipelining) | Yes, one command |
 | Atomic | No | Yes | Yes |
-| Conditional logic | No | Only via `WATCH` (optimistic) | Yes |
-| One command fails | Others still run | Others still run, no rollback | Stops at the error, earlier writes stay |
+| Conditional logic | No | Only via `WATCH` | Yes |
+| One command fails | Others still run | Others still run, no rollback | Stops at the error; earlier writes stay |
 
-`WATCH key` + `MULTI/EXEC` is optimistic locking: if the key changes before `EXEC`, the transaction returns null and the client retries. Under heavy contention it keeps retrying, so Lua is usually better.
+## 2. What is `WATCH` for?
 
-Example: decrement stock without going negative.
+`WATCH key` + `MULTI/EXEC` is **optimistic locking**: if the key changes before `EXEC`, the transaction returns null and the client retries. **Under high contention it retries constantly**, so Lua is usually better.
+
+## 3. A Lua example: decrement stock without going negative?
 
 ```lua
 local s = tonumber(redis.call('GET', KEYS[1]) or '0')
-if s < tonumber(ARGV[1]) then return -1 end
-return redis.call('DECRBY', KEYS[1], ARGV[1])
+if s < tonumber(ARGV[1]) then return -1 end     -- not enough stock
+return redis.call('DECRBY', KEYS[1], ARGV[1])   -- atomic decrement
 ```
 
-Lua caveats: a long script blocks the whole instance (keep scripts short, no loops over large sets); in Redis Cluster all keys of a script must be in the same slot (use a hash tag like `{order:42}`); pass keys via `KEYS`, not string concatenation. Redis 7 adds Functions (`FUNCTION LOAD`, `FCALL`) to manage scripts as libraries that survive restarts.
+## 4. What should you watch with Lua?
 
-## Tips & follow-ups
+- **Long scripts block the whole instance**: keep them short, no loops over large sets.
+- **Redis Cluster**: all keys of a script must be **in the same slot** (hash tag `{order:42}`).
+- **Pass keys via `KEYS`**, don't build them into strings.
+- **Redis 7 Functions** (`FUNCTION LOAD`, `FCALL`): manage scripts as libraries that survive restarts.
 
-- Pipelining turns 1000 commands from 1000 RTTs into a few; use it for bulk loads, not when you need atomicity.
-- Follow-up: do Redis transactions roll back? No: a syntax error aborts the whole block, a runtime error fails only that command.
-- Senior point: `lua-time-limit`/`busy-reply-threshold` only makes Redis reply BUSY; it does not kill a script that has already written.
-- **Common misconception:** a pipeline is a transaction. Other clients' commands can still interleave between pipelined commands.
+## Summary
+
+- Pipeline: fewer RTTs, not atomic.
+- MULTI/EXEC: no interleaving, no rollback.
+- WATCH: optimistic, retries under contention.
+- Lua: atomic + conditions; keep scripts short.
+- Cluster: a script's keys share a slot.
+
+## Follow-up questions
+
+- **How much does pipelining help?** 1,000 commands go from 1,000 RTTs to a few; use it for bulk loads, not when you need atomicity.
+- **Do Redis transactions roll back?** No: a syntax error cancels the whole block, a runtime error fails only that command.
+- **What if a script runs too long?** `lua-time-limit`/`busy-reply-threshold` only make Redis answer BUSY; they don't kill a script that has already written.
+- **Trap:** "A pipeline is a transaction." Other clients' commands can still interleave with the pipelined ones.

@@ -10,25 +10,50 @@ related: [connection-pool-why-hikaricp, hikaricp-connection-timeout-pool-exhaust
 
 ## Trả lời ngắn
 
-Bắt đầu từ Little's Law: số connection cần ≈ throughput × thời gian giữ connection; đối chiếu với năng lực DB (gợi ý kinh điển `core × 2 + số đĩa`), rồi chia cho số instance và đảm bảo tổng nhỏ hơn `max_connections`. Sau đó tải thử, theo dõi `pending`, `usage` và CPU/IO của DB. Chỉ tăng khi có người chờ và DB còn dư; DB đã bão hoà thì giảm thời gian giữ. Quá nhiều instance thì đặt PgBouncer ở giữa.
+Bắt đầu từ **Little's Law**: số connection cần ≈ **throughput × thời gian giữ connection**. Đối chiếu với sức của DB (gợi ý kinh điển `số core × 2 + số đĩa`), chia cho số instance, và giữ tổng **dưới `max_connections`**. Rồi tải thử: chỉ tăng khi có người chờ **và** DB còn dư. Nhiều instance quá thì đặt **PgBouncer** ở giữa.
 
-## Giải thích sâu
+## 1. Tính thử một ví dụ?
 
-### Tính thử
+```text
+500 req/s × 8 ms giữ connection   = ~4 connection đồng thời
+Thêm biên cho p99                  = 8–10 mỗi instance
+20 pod × 10                        = 200 connection tới DB
+```
 
-500 req/s, mỗi request giữ connection trung bình 8 ms → cần ~4 connection đồng thời; thêm biên cho p99 → 8–10. Với 20 pod × 10 = 200 connection: PostgreSQL mỗi connection là một process (vài MB RAM), quá nhiều connection làm tăng context switch và tranh khoá, throughput giảm chứ không tăng. Pool nhỏ, cố định (`minimumIdle = maximumPoolSize`) thường tốt nhất.
+Ở PostgreSQL mỗi connection là **một process** (vài MB RAM). Quá nhiều connection làm tăng context switch và tranh khoá: **throughput giảm**, không tăng.
 
-### Virtual threads
+## 2. Pool nên cố định hay co giãn?
 
-Không cần tăng pool: DB vẫn chỉ xử lý song song được bấy nhiêu. Nhưng trước đây 200 thread Tomcat tự giới hạn số người chờ; với virtual thread có thể hàng nghìn request cùng chờ connection, nên `connectionTimeout` phải ngắn và nên có giới hạn đồng thời rõ (semaphore, bulkhead). Trên JDK 21–23 để ý pinning khi driver dùng `synchronized` quanh I/O (JDK 24 đã gỡ phần lớn).
+**Nhỏ và cố định** (`minimumIdle = maximumPoolSize`) thường tốt nhất: không tốn thời gian mở connection lúc tải dâng.
 
-### PgBouncer transaction mode
+## 3. Có virtual thread thì có tăng pool không?
 
-Ghép hàng nghìn connection client vào vài chục connection server, nhưng connection server được trả về sau mỗi transaction, nên hỏng mọi thứ gắn với session: `SET` cấp session, advisory lock session, `LISTEN/NOTIFY`, bảng tạm, cursor `WITH HOLD`, prepared statement phía server. Cách xử lý: `SET LOCAL` trong transaction, PgBouncer 1.21+ với `max_prepared_statements`, hoặc `prepareThreshold=0` ở pgjdbc.
+**Không.** DB vẫn chỉ xử lý song song được bấy nhiêu. Nhưng cần để ý:
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Trước đây 200 thread Tomcat **tự giới hạn** số người chờ. Với virtual thread có thể **hàng nghìn** request cùng chờ connection.
+- Vì vậy `connectionTimeout` phải ngắn, và nên có giới hạn đồng thời rõ (semaphore, bulkhead).
+- JDK 21–23: `synchronized` quanh I/O trong driver làm **ghim** (pin) carrier thread. Từ JDK 24 (JEP 491, có trong Java 25 LTS) phần lớn trường hợp này đã được gỡ.
 
-- Metric cần xem: `hikaricp.connections.pending`, `.usage` (thời gian giữ), `.acquire` (thời gian chờ mượn).
-- Autoscaling pod phải tính tổng connection ở số pod tối đa, không phải số pod trung bình.
-- Ý Senior: tách pool cho luồng khác nhau (API vs batch) để batch không bóp nghẹt API.
-- **Hiểu lầm thường gặp:** pool = số thread của Tomcat (200) — gần như luôn quá lớn.
+## 4. PgBouncer transaction mode hỏng những gì?
+
+Ghép hàng nghìn connection client vào vài chục connection server, nhưng connection server **bị trả về sau mỗi transaction**. Mọi thứ gắn với session sẽ hỏng:
+
+- `SET` cấp session, advisory lock cấp session, `LISTEN/NOTIFY`.
+- Bảng tạm, cursor `WITH HOLD`.
+- Prepared statement phía server.
+
+**Cách xử lý**: `SET LOCAL` trong transaction; PgBouncer 1.21+ với `max_prepared_statements`; hoặc `prepareThreshold=0` ở pgjdbc.
+
+## Tóm tắt
+
+- Connection cần = throughput × thời gian giữ, cộng biên p99.
+- Tổng mọi instance (ở số pod **tối đa**) < `max_connections`.
+- Pool nhỏ, cố định; tăng chỉ khi có chờ và DB còn dư.
+- Virtual thread không đòi pool to hơn, nhưng đòi timeout ngắn.
+- Nhiều instance: PgBouncer, nhớ các hạn chế của transaction mode.
+
+## Câu hỏi nối tiếp
+
+- **Metric nào cần xem?** `hikaricp.connections.pending`, `.usage` (thời gian giữ), `.acquire` (thời gian chờ mượn).
+- **API và batch dùng chung pool được không?** Nên tách pool để batch không bóp nghẹt API.
+- **Bẫy:** "Pool bằng số thread Tomcat (200)." Gần như luôn quá lớn.

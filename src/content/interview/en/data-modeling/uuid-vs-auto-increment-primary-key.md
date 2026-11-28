@@ -10,29 +10,40 @@ related: [clustered-index-vs-heap-table, primary-key-vs-unique-key, how-database
 
 ## Short answer
 
-UUIDv4 is fully random, so every insert lands at an arbitrary spot in the B+tree: constant page splits, pages only ~50–70% full, a working set that no longer fits the buffer pool, and random disk writes. InnoDB suffers more because the PK is the clustered index and is copied into every secondary index. My default is a `bigint` identity; when IDs must be generated client-side or in a distributed way, I use UUIDv7/ULID — time-prefixed and therefore nearly monotonic.
+**UUIDv4 is fully random**, so each insert lands **anywhere** in the B+tree: constant page splits, pages only about 50–70% full, a working set that doesn't fit the buffer pool, random disk writes. **InnoDB suffers most** because the PK is the clustered index and sits in every secondary index. Default to **`bigint` identity**; when ids must be generated client-side or distributed, use **UUIDv7/ULID** (time-prefixed, nearly increasing).
 
-## Deep dive
+## 1. How do the three id types compare?
 
-| | `bigint` auto-increment | UUIDv4 | UUIDv7 / ULID |
+| Aspect | `bigint` auto-increment | UUIDv4 | UUIDv7 / ULID |
 |---|---|---|---|
 | Size | 8 bytes | 16 bytes (36 as `char`) | 16 bytes |
-| Insert order | Increasing | Random | Increasing by time |
+| Insert order | Increasing | Random | Time-increasing |
 | Client-generated | No | Yes | Yes |
-| Information leak | Guessable count and next id | None | Reveals creation time |
-| Merging DBs/shards | Collisions | None | None |
+| Leaks | Counts, next id guessable | Nothing | Creation time |
+| Merging DBs/shards | Collides | No | No |
 
-For small tables the difference is negligible. Once the index outgrows the buffer pool (tens of millions of rows), UUIDv4 can cut insert throughput several times and make the index ~2x larger through fragmentation; PostgreSQL is hit less (the heap is unordered) but its PK index has the same problem.
+## 2. How big is the difference?
 
-Practical choices:
+- **Small tables**: negligible.
+- **Indexes larger than the buffer pool** (tens of millions of rows): UUIDv4 can make inserts **several times slower** and indexes **about twice as big** from fragmentation.
+- **PostgreSQL** suffers less (an unordered heap), but the PK index has the same problem.
 
-- Store UUIDs in binary: `uuid` in PostgreSQL, `BINARY(16)` in MySQL (`UUID_TO_BIN(uuid, 1)` swaps the time bits for v1).
-- Want hard-to-guess public IDs with a compact PK: internal `bigint` PK + a `public_id` UUID column with a unique index.
-- PostgreSQL 18 ships `uuidv7()`; in Java use a library such as `uuid-creator`, and Hibernate 7 has `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)` (`TIME` is a version-1 style UUID, not v7).
+## 3. How do you store and generate UUIDs?
 
-## Tips & follow-ups
+- **Store as binary**: `uuid` in PostgreSQL, `BINARY(16)` in MySQL (`UUID_TO_BIN(uuid, 1)` reorders the time bits for v1).
+- **Generate v7**: PostgreSQL 18 has built-in `uuidv7()`; Java uses a library like `uuid-creator`; Hibernate 7 has `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)`.
+- **A hard-to-guess public id with a compact PK**: an internal `bigint` PK + a `public_id` UUID column with a unique index.
 
-- Explaining the mechanism (page splits, buffer pool) rather than just "UUIDs are slow" is the senior answer.
-- Follow-up: "Generating IDs in a distributed system?" → UUIDv7, Snowflake (timestamp + node + sequence), or block-allocated ID ranges.
-- Mention that UUIDv7 leaks creation time if the id is public.
-- **Common misconception:** storing UUIDs as `VARCHAR(36)` — more than double the space and slower comparisons than binary.
+## Summary
+
+- UUIDv4 fragments the B+tree and slows down once indexes exceed RAM.
+- InnoDB is hit hardest because of the clustered PK.
+- `bigint` by default; UUIDv7/ULID when distributed.
+- Store UUIDs as binary, not `VARCHAR(36)`.
+- UUIDv7 reveals the creation time.
+
+## Follow-up questions
+
+- **Generating ids in a distributed system?** UUIDv7, Snowflake (timestamp + node + sequence), or allocating id ranges in blocks.
+- **Is `UuidGenerator.Style.TIME` v7?** No, it's UUID v1.
+- **Trap:** Storing UUIDs as `VARCHAR(36)`: more than twice the space and slower comparisons than binary.

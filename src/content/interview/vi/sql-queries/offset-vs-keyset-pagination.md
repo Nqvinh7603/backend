@@ -10,9 +10,9 @@ related: [composite-index-leftmost-prefix, sql-logical-query-processing-order, s
 
 ## Trả lời ngắn
 
-`LIMIT 20 OFFSET 100000` buộc database đọc và vứt bỏ 100.000 dòng trước khi trả 20 dòng, nên trang càng sâu càng chậm tuyến tính. Thay bằng keyset (seek) pagination: ghi nhớ giá trị sắp xếp của dòng cuối trang trước và lọc `WHERE (created_at, id) < (?, ?)` với index phù hợp — mỗi trang chỉ là một lần index seek, thời gian gần như không đổi.
+`LIMIT 20 OFFSET 100000` buộc database **đọc rồi vứt** 100.000 dòng trước khi trả 20 dòng, nên trang càng sâu càng chậm. Thay bằng **keyset pagination** (phân trang theo khoá): nhớ giá trị sắp xếp của dòng cuối trang trước, lọc `WHERE (created_at, id) < (?, ?)` với index phù hợp. Mỗi trang chỉ là **một lần seek index**.
 
-## Giải thích sâu
+## 1. Hai cách viết khác nhau thế nào?
 
 ```sql
 -- Offset: trang 5000 đọc 100.020 dòng
@@ -22,28 +22,35 @@ SELECT id, title FROM post ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET 100
 CREATE INDEX ON post (created_at DESC, id DESC);
 SELECT id, title FROM post
 WHERE (created_at, id) < (:lastCreatedAt, :lastId)
-ORDER BY created_at DESC, id DESC
-LIMIT 20;
+ORDER BY created_at DESC, id DESC LIMIT 20;
 ```
 
-Row value comparison `(a, b) < (x, y)` được PostgreSQL dùng index trực tiếp; MySQL 8 hỗ trợ nhưng đôi khi cần viết tách `a < x OR (a = x AND b < y)`.
+PostgreSQL dùng index thẳng cho `(a, b) < (x, y)`. MySQL 8 hỗ trợ nhưng đôi khi cần viết tách `a < x OR (a = x AND b < y)`.
 
-| | Offset | Keyset |
+## 2. So sánh?
+
+| Tiêu chí | Offset | Keyset |
 |---|---|---|
-| Hiệu năng trang sâu | Tệ dần | Ổn định |
-| Nhảy tới trang N | Có | Không (chỉ trước/sau) |
-| Dữ liệu chèn/xoá giữa chừng | Lặp hoặc bỏ sót dòng | Ổn định |
-| Cần cột phân định duy nhất | Nên có | Bắt buộc |
+| Trang sâu | Chậm dần | Ổn định |
+| Nhảy tới trang N | Có | Không, chỉ trước/sau |
+| Dữ liệu chèn/xoá giữa chừng | Lặp hoặc sót dòng | Ổn định |
+| Cột phân định duy nhất | Nên có | Bắt buộc |
 
-Kết hợp thực tế:
+## 3. Dùng trong sản phẩm thế nào?
 
-- API/infinite scroll: keyset, trả cursor mã hoá (base64 của `created_at,id`) thay vì số trang. Spring Data có `ScrollPosition`/`Window` cho keyset.
-- Trang quản trị cần số trang: giới hạn số trang tối đa, hoặc **deferred join** — lấy `id` bằng covering index với offset rồi join lấy cột đầy đủ.
-- `COUNT(*)` tổng số trang cũng tốn kém; hiển thị "khoảng" hoặc bỏ đi.
+- **API, cuộn vô hạn**: keyset, trả **cursor** mã hoá (base64 của `created_at,id`) thay vì số trang. Spring Data có `ScrollPosition` / `Window`.
+- **Trang quản trị cần số trang**: giới hạn số trang tối đa, hoặc **deferred join**: lấy `id` bằng covering index với offset, rồi join lấy cột đầy đủ.
+- **Tổng số trang**: `COUNT(*)` cũng đắt; hiện "khoảng" hoặc bỏ.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nhắc vấn đề lặp/bỏ sót dòng khi dữ liệu thay đổi giữa các trang của offset.
-- Hỏi tiếp: "Sắp xếp theo cột không duy nhất?" → luôn thêm `id` làm tiebreaker.
-- Elasticsearch có `search_after` cùng ý tưởng.
-- **Hiểu lầm thường gặp:** "có index thì OFFSET nhanh" — index giúp tránh sort, nhưng vẫn phải duyệt qua mọi entry bị bỏ.
+- `OFFSET n` đọc và bỏ n dòng; chậm tuyến tính.
+- Keyset lọc theo giá trị dòng cuối, mỗi trang một lần seek.
+- Luôn thêm `id` làm tiebreaker.
+- Cần số trang: giới hạn độ sâu hoặc deferred join.
+
+## Câu hỏi nối tiếp
+
+- **Sắp xếp theo cột không duy nhất thì sao?** Thêm `id` vào cả `ORDER BY`, index và điều kiện.
+- **Elasticsearch làm gì tương tự?** `search_after`, cùng ý tưởng.
+- **Bẫy:** "Có index thì OFFSET nhanh." Index chỉ giúp khỏi sort; vẫn phải đi qua mọi entry bị bỏ.

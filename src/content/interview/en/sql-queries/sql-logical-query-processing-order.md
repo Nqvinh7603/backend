@@ -10,32 +10,41 @@ related: [where-vs-having-group-by, window-function-vs-group-by, explain-vs-expl
 
 ## Short answer
 
-The logical order is `FROM`/`JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `DISTINCT` → `ORDER BY` → `LIMIT/OFFSET`. Aliases are created in the `SELECT` step; `WHERE` runs earlier so it can't "see" them, while `ORDER BY` runs later and can.
+The **logical** order is `FROM`/`JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `DISTINCT` → `ORDER BY` → `LIMIT/OFFSET`. Aliases are created at `SELECT`; `WHERE` runs **before** it, so it **can't see aliases**, while `ORDER BY` runs **after**, so it can.
 
-## Deep dive
+## 1. Numbering a concrete query?
 
 ```sql
 SELECT customer_id, SUM(amount) AS total      -- 5
 FROM orders                                   -- 1
-WHERE status = 'PAID'                         -- 2  (filter rows)
+WHERE status = 'PAID'                         -- 2  filter rows
 GROUP BY customer_id                          -- 3
-HAVING SUM(amount) > 1000                     -- 4  (filter groups)
-ORDER BY total DESC                           -- 6  (alias OK)
+HAVING SUM(amount) > 1000                     -- 4  filter groups
+ORDER BY total DESC                           -- 6  alias allowed
 LIMIT 10;                                     -- 7
 ```
 
-Consequences worth remembering:
+## 2. Which mistakes does this order explain?
 
-- `WHERE total > 1000` fails; repeat the expression, use `HAVING`, or wrap in a subquery/CTE and filter outside.
-- Window functions (`ROW_NUMBER() OVER ...`) are evaluated in the `SELECT` step, so they can't appear in `WHERE`; "top N per group" requires wrapping in a subquery.
-- MySQL and PostgreSQL relax the rules and accept aliases in `GROUP BY`/`HAVING`. That's an extension, not the standard.
-- `LIMIT` is applied last, so a non-deterministic `ORDER BY` (no tie-breaker column) gives unstable pagination.
+- **`WHERE total > 1000` fails**: repeat the expression, use `HAVING`, or wrap it in a subquery/CTE and filter outside.
+- **A window function in `WHERE` fails**: `ROW_NUMBER() OVER ...` is computed at `SELECT`; "top N per group" needs a wrapping subquery.
+- **Unstable pagination**: `LIMIT` is applied last, so an `ORDER BY` without a unique tiebreaker repeats or skips rows across pages.
 
-This is the **logical** order that defines semantics. The optimizer is free to execute **physically** in another way (push predicates down, use an index to skip sorting, reorder joins) as long as the result is the same. To see what actually runs, look at `EXPLAIN`.
+MySQL and PostgreSQL allow aliases in `GROUP BY`/`HAVING`: that's an **extension**, not the standard.
 
-## Tips & follow-ups
+## 3. Does the database actually run in that order?
 
-- Follow-up: "Should a condition go in `WHERE` or `HAVING`?" → if it doesn't depend on an aggregate, `WHERE`, so rows are filtered early.
-- Distinguishing logical order from the physical plan scores points.
-- Always add a unique tie-breaker (`id`) to `ORDER BY` when paginating.
-- **Common misconception:** the database executes clauses in the order they are written — the optimizer often reorders everything.
+**Not necessarily.** This is the **logical** order, which defines meaning. The optimizer is free to execute **physically** differently (push filters down early, use an index to skip a sort, reorder joins) as long as the result is the same. To see what really happens, read `EXPLAIN`.
+
+## Summary
+
+- FROM → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.
+- `WHERE` can't see aliases or window functions; `ORDER BY` can.
+- Filter rows in `WHERE`, groups in `HAVING`.
+- Logical order differs from the physical plan.
+
+## Follow-up questions
+
+- **`WHERE` or `HAVING` for a condition?** If it doesn't depend on an aggregate, put it in `WHERE` to filter early.
+- **What does pagination need?** An `ORDER BY` with a unique tiebreaker (add `id`).
+- **Trap:** "The database runs the clauses in the order they're written." The optimizer often reorders completely.

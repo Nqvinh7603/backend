@@ -10,25 +10,48 @@ related: [bcnf-4nf-5nf-normal-forms, when-to-denormalize-sql-schema, many-to-man
 
 ## Trả lời ngắn
 
-Chuẩn hoá là tổ chức bảng sao cho mỗi sự thật chỉ được lưu một lần, để tránh dư thừa và các bất thường khi insert, update, delete. 1NF: mỗi ô một giá trị nguyên tử, không nhóm lặp. 2NF: đạt 1NF và mọi cột không khoá phụ thuộc vào *toàn bộ* khoá. 3NF: đạt 2NF và không có cột không khoá phụ thuộc bắc cầu qua cột không khoá khác.
+**Chuẩn hoá** là tổ chức bảng sao cho **mỗi sự thật chỉ lưu một lần**, tránh dư thừa và bất thường khi insert, update, delete. **1NF**: mỗi ô một giá trị nguyên tử, không nhóm lặp. **2NF**: cột không khoá phụ thuộc **toàn bộ** khoá. **3NF**: không phụ thuộc **bắc cầu** qua cột không khoá khác.
 
-## Giải thích sâu
+## 1. Câu dễ nhớ là gì?
 
-Câu thuộc lòng: mọi cột phụ thuộc vào "the key, the whole key, and nothing but the key".
+Mọi cột phụ thuộc vào **"the key, the whole key, and nothing but the key"**:
 
-**Vi phạm 1NF:** cột `tags = 'java,sql,kafka'` hoặc nhóm cột `phone1, phone2, phone3`. Hậu quả: không đánh index cho từng tag, `LIKE '%sql%'` khớp nhầm `mysql`, không có FK, thêm số thứ tư phải `ALTER TABLE`. Sửa: bảng con `user_phone(user_id, phone)` hoặc bảng nối `post_tag`.
+| Dạng | Phần câu | Ý nghĩa |
+|---|---|---|
+| 1NF | the key | Có khoá, mỗi ô một giá trị |
+| 2NF | the whole key | Phụ thuộc cả khoá ghép, không chỉ một phần |
+| 3NF | nothing but the key | Không phụ thuộc qua cột khác |
 
-**Vi phạm 2NF** chỉ xảy ra khi khoá là *composite*. `enrollment(student_id, course_id, course_name, grade)`: `course_name` chỉ phụ thuộc `course_id` → tách sang `course`. Bảng có PK một cột thì không thể vi phạm 2NF (nhưng vẫn có thể vi phạm 3NF).
+## 2. Vi phạm 1NF trông thế nào?
 
-**Vi phạm 3NF:** `employee(id, dept_id, dept_name)` — `dept_name` phụ thuộc `dept_id`, không phụ thuộc `id`. Đổi tên phòng ban phải sửa hàng nghìn dòng; quên một dòng là dữ liệu mâu thuẫn.
+Cột `tags = 'java,sql,kafka'` hoặc nhóm cột `phone1, phone2, phone3`.
 
-**Đặt thuộc tính đúng chỗ:** rating của học viên cho một course thuộc về quan hệ `user_course`, không thuộc `course`, vì nó phụ thuộc cặp (user, course). Ở `course` chỉ nên có giá trị tổng hợp (điểm trung bình) nếu cần cache.
+- Không index được từng tag; `LIKE '%sql%'` khớp nhầm `mysql`.
+- Không có FK; thêm số thứ tư phải `ALTER TABLE`.
 
-Dữ liệu lặp giữa các dòng (cùng tên phòng ban xuất hiện nhiều lần) thường là dấu hiệu vi phạm 2NF/3NF, không phải 1NF.
+Sửa: bảng con `user_phone(user_id, phone)` hoặc bảng nối `post_tag`.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Vi phạm 2NF và 3NF?
 
-- Luôn kèm một ví dụ bất thường cụ thể (update anomaly) thay vì chỉ đọc định nghĩa.
-- Hỏi tiếp: "Chuẩn hoá có làm chậm không?" → nhiều join hơn khi đọc, nhưng ghi gọn và nhất quán; phi chuẩn hoá có chủ đích khi đo được.
-- OLTP thường dừng ở 3NF/BCNF.
-- **Hiểu lầm thường gặp:** "PostgreSQL có kiểu mảng nên lưu list trong một cột là đạt 1NF" — được phép về kỹ thuật, nhưng mất FK và phải dùng GIN; chỉ hợp với tag đơn giản.
+- **2NF** chỉ xảy ra với **khoá ghép**. `enrollment(student_id, course_id, course_name, grade)`: `course_name` chỉ phụ thuộc `course_id`, tách sang `course`.
+- **3NF**: `employee(id, dept_id, dept_name)`: `dept_name` phụ thuộc `dept_id`. Đổi tên phòng phải sửa hàng nghìn dòng; quên một dòng là **dữ liệu mâu thuẫn** (update anomaly).
+
+Bảng có PK một cột không thể vi phạm 2NF, nhưng vẫn có thể vi phạm 3NF.
+
+## 4. Thuộc tính nên đặt ở đâu?
+
+**Rating của học viên cho một khoá** thuộc quan hệ `user_course`, vì nó phụ thuộc cặp (user, course). Ở `course` chỉ nên có giá trị tổng hợp (điểm trung bình) nếu cần cache.
+
+## Tóm tắt
+
+- Mỗi sự thật lưu một lần.
+- 1NF: giá trị nguyên tử, không nhóm lặp.
+- 2NF: phụ thuộc cả khoá ghép.
+- 3NF: không phụ thuộc bắc cầu.
+- Dữ liệu lặp giữa các dòng thường là vi phạm 2NF/3NF, không phải 1NF.
+
+## Câu hỏi nối tiếp
+
+- **Chuẩn hoá có làm chậm không?** Đọc nhiều join hơn, nhưng ghi gọn và nhất quán; phi chuẩn hoá có chủ đích khi đo được. OLTP thường dừng ở 3NF/BCNF.
+- **Trả lời sao cho ghi điểm?** Luôn kèm một ví dụ bất thường cụ thể thay vì chỉ đọc định nghĩa.
+- **Bẫy:** "PostgreSQL có kiểu mảng nên lưu list trong một cột là ổn." Được về kỹ thuật, nhưng mất FK và phải dùng GIN; chỉ hợp với tag đơn giản.

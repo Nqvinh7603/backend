@@ -10,32 +10,56 @@ related: [primary-key-vs-unique-key, why-index-not-used-sargable-query, sql-ddl-
 
 ## Trả lời ngắn
 
-Có. Validation ở Java bảo vệ một đường vào, còn constraint trong database bảo vệ dữ liệu trước mọi đường vào: service khác, script migration, thao tác tay, và đặc biệt là race condition giữa hai request đồng thời. Chỉ database mới đảm bảo bất biến một cách nguyên tử.
+**Có.** Validation ở Java bảo vệ **một đường vào**; constraint trong database bảo vệ dữ liệu trước **mọi đường vào**: service khác, script migration, thao tác tay, và nhất là **race condition** giữa hai request đồng thời. Chỉ database mới giữ bất biến một cách **nguyên tử**.
 
-## Giải thích sâu
+## 1. Check-then-insert hỏng thế nào?
 
-Ví dụ kinh điển: "một cuốn sách chỉ có một phiếu mượn đang mở". Code Java kiểu `if (!repo.existsOpenLoan(bookId)) save(...)` sẽ hỏng khi hai request chạy song song — cả hai cùng thấy "chưa có" rồi cùng insert. Constraint giải quyết triệt để:
+Luật: "một cuốn sách chỉ có một phiếu mượn đang mở".
+
+```java
+if (!repo.existsOpenLoan(bookId)) repo.save(loan);
+// Hai request song song: cả hai thấy "chưa có", cả hai insert
+```
+
+Constraint chặn triệt để:
 
 ```sql
 -- PostgreSQL: partial unique index
 CREATE UNIQUE INDEX uq_open_loan ON loan(book_id) WHERE returned_at IS NULL;
-
--- Trạng thái: CHECK hoặc bảng tham chiếu
-ALTER TABLE course ADD CONSTRAINT ck_status
-  CHECK (status IN ('ACTIVE','INACTIVE'));
 ```
 
-MySQL không có partial index; cách thay thế là generated column (`open_flag = IF(returned_at IS NULL, 1, NULL)`) rồi `UNIQUE(book_id, open_flag)`, tận dụng việc unique cho phép nhiều NULL.
+## 2. MySQL không có partial index thì sao?
 
-**Lưu trạng thái:** `varchar` + `CHECK` đơn giản, dễ đọc, thêm giá trị chỉ cần đổi constraint. `ENUM` của MySQL gọn nhưng đổi thứ tự/xoá giá trị cần `ALTER TABLE`. Bảng tham chiếu + FK hợp khi trạng thái có thuộc tính đi kèm (tên hiển thị, thứ tự) hoặc do người dùng quản lý.
+Dùng **generated column** rồi unique, tận dụng việc unique cho nhiều NULL:
 
-**ON DELETE CASCADE:** chỉ dùng khi dòng con không có ý nghĩa nếu thiếu cha và thuộc cùng một aggregate (order → order_item). Với dữ liệu nghiệp vụ quan trọng (user → payment), dùng `RESTRICT` để tránh xoá dây chuyền ngoài ý muốn.
+```sql
+open_flag TINYINT AS (IF(returned_at IS NULL, 1, NULL)),
+UNIQUE (book_id, open_flag)
+```
 
-Chi phí của constraint là nhỏ (một lần kiểm tra index) so với chi phí dọn dữ liệu bẩn.
+## 3. Lưu trạng thái bằng gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Cách | Hợp khi |
+|---|---|
+| `varchar` + `CHECK (status IN (...))` | Đơn giản, thêm giá trị chỉ cần đổi constraint |
+| `ENUM` (MySQL) | Gọn, nhưng đổi thứ tự/xoá giá trị cần `ALTER TABLE` |
+| Bảng tham chiếu + FK | Trạng thái có thuộc tính kèm (tên hiển thị, thứ tự) hoặc do người dùng quản lý |
 
-- Bắt `DataIntegrityViolationException` và chuyển thành lỗi 409 thân thiện, thay vì kiểm tra trước rồi insert.
-- Hỏi tiếp: "Có bỏ FK cho nhanh không?" → chỉ ở hệ cực lớn/sharded, và phải bù bằng job đối soát.
-- Validation Java vẫn cần để trả lỗi rõ ràng cho người dùng; hai lớp bổ trợ nhau.
-- **Hiểu lầm thường gặp:** "check-then-insert trong `@Transactional` là đủ" — ở READ COMMITTED hai transaction vẫn cùng thấy "chưa có".
+## 4. Khi nào dùng `ON DELETE CASCADE`?
+
+- **Dùng** khi dòng con vô nghĩa nếu thiếu cha và cùng một aggregate: `order → order_item`.
+- **Không dùng** với dữ liệu nghiệp vụ quan trọng (`user → payment`): dùng `RESTRICT` để tránh xoá dây chuyền.
+
+## Tóm tắt
+
+- Validation Java cho lỗi thân thiện; constraint DB cho bất biến thật.
+- Race condition chỉ chặn được bằng constraint.
+- PostgreSQL: partial unique index; MySQL: generated column + unique.
+- `CASCADE` chỉ trong cùng aggregate.
+- Constraint rẻ hơn nhiều so với dọn dữ liệu bẩn.
+
+## Câu hỏi nối tiếp
+
+- **Báo lỗi cho người dùng thế nào?** Bắt `DataIntegrityViolationException`, trả 409 thân thiện, thay vì kiểm trước rồi insert.
+- **Có bỏ FK cho nhanh không?** Chỉ ở hệ cực lớn/sharded, và phải bù bằng job đối soát.
+- **Bẫy:** "Check-then-insert trong `@Transactional` là đủ." Ở READ COMMITTED hai transaction vẫn cùng thấy "chưa có".

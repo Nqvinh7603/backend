@@ -10,25 +10,48 @@ related: [bcnf-4nf-5nf-normal-forms, when-to-denormalize-sql-schema, many-to-man
 
 ## Short answer
 
-Normalization organises tables so that each fact is stored exactly once, avoiding redundancy and insert, update and delete anomalies. 1NF: every cell holds one atomic value, no repeating groups. 2NF: 1NF plus every non-key column depends on the *whole* key. 3NF: 2NF plus no non-key column depends transitively on another non-key column.
+**Normalization** organizes tables so that **each fact is stored once**, avoiding redundancy and insert/update/delete anomalies. **1NF**: one atomic value per cell, no repeating groups. **2NF**: non-key columns depend on the **whole** key. **3NF**: no **transitive** dependency through another non-key column.
 
-## Deep dive
+## 1. What's the line to remember?
 
-The mnemonic: every column depends on "the key, the whole key, and nothing but the key".
+Every column depends on **"the key, the whole key, and nothing but the key"**:
 
-**1NF violation:** a column `tags = 'java,sql,kafka'` or a group `phone1, phone2, phone3`. Consequences: no index per tag, `LIKE '%sql%'` also matches `mysql`, no FK, and a fourth phone needs an `ALTER TABLE`. Fix: a child table `user_phone(user_id, phone)` or a join table `post_tag`.
+| Form | Phrase | Meaning |
+|---|---|---|
+| 1NF | the key | There's a key, one value per cell |
+| 2NF | the whole key | Depends on the entire composite key, not part of it |
+| 3NF | nothing but the key | No dependency via another column |
 
-**2NF violations** only happen with a *composite* key. `enrollment(student_id, course_id, course_name, grade)`: `course_name` depends only on `course_id` → move it to `course`. A table with a single-column PK cannot violate 2NF (it can still violate 3NF).
+## 2. What does a 1NF violation look like?
 
-**3NF violation:** `employee(id, dept_id, dept_name)` — `dept_name` depends on `dept_id`, not on `id`. Renaming a department means updating thousands of rows; miss one and the data contradicts itself.
+A column `tags = 'java,sql,kafka'` or a column group `phone1, phone2, phone3`.
 
-**Put attributes where they belong:** a learner's rating of a course belongs to the `user_course` relationship, not to `course`, because it depends on the (user, course) pair. `course` should hold at most an aggregate (average rating) as a cache.
+- You can't index each tag; `LIKE '%sql%'` wrongly matches `mysql`.
+- No FKs; a fourth phone number needs `ALTER TABLE`.
 
-Values repeated across rows (the same department name over and over) usually signal a 2NF/3NF violation, not a 1NF one.
+Fix: a child table `user_phone(user_id, phone)` or a join table `post_tag`.
 
-## Tips & follow-ups
+## 3. What about 2NF and 3NF violations?
 
-- Always give a concrete anomaly (update anomaly) rather than reciting definitions.
-- Follow-up: "Does normalization slow things down?" → more joins on reads, but lean, consistent writes; denormalize deliberately when measured.
-- OLTP schemas usually stop at 3NF/BCNF.
-- **Common misconception:** "PostgreSQL has arrays, so a list in one column is fine for 1NF" — technically allowed, but you lose FKs and need GIN; fine only for simple tags.
+- **2NF** can only fail with a **composite key**. `enrollment(student_id, course_id, course_name, grade)`: `course_name` depends only on `course_id`, so move it to `course`.
+- **3NF**: `employee(id, dept_id, dept_name)`: `dept_name` depends on `dept_id`. Renaming a department means editing thousands of rows; miss one and the **data contradicts itself** (an update anomaly).
+
+A table with a single-column PK can't violate 2NF, but can still violate 3NF.
+
+## 4. Where does an attribute belong?
+
+**A student's rating of a course** belongs to the `user_course` relationship, since it depends on the (user, course) pair. `course` should only hold an aggregate (average rating) if you need it cached.
+
+## Summary
+
+- Each fact stored once.
+- 1NF: atomic values, no repeating groups.
+- 2NF: depends on the whole composite key.
+- 3NF: no transitive dependencies.
+- Data repeated across rows usually violates 2NF/3NF, not 1NF.
+
+## Follow-up questions
+
+- **Does normalization slow things down?** More joins on reads, but lean, consistent writes; denormalize deliberately when you can measure it. OLTP usually stops at 3NF/BCNF.
+- **How do you answer well?** Always give a concrete anomaly, not just the definition.
+- **Trap:** "PostgreSQL has arrays, so a list in one column is fine." Technically allowed, but you lose FKs and need GIN; only suits simple tags.

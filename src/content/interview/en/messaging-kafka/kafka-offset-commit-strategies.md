@@ -10,34 +10,52 @@ related: [messaging-delivery-semantics, idempotent-kafka-consumer, kafka-consume
 
 ## Short answer
 
-`enable.auto.commit=true` periodically (every 5 seconds by default) commits the offsets of whatever `poll()` returned, regardless of whether you finished processing. If you process asynchronously or on another thread, a crash can lose messages; if you crash before the next commit, messages are reprocessed. For important data, disable auto-commit and commit manually after processing. `auto.offset.reset` only applies when the group has no offset yet or its offset has aged out: `earliest` reads from the beginning, `latest` reads only new messages.
+`enable.auto.commit=true` **commits periodically** (every 5 seconds by default) the offsets of whatever `poll()` returned, **regardless of whether you've finished processing**. With async or off-thread processing a crash can **lose messages**; a crash before the commit means messages are **processed again**. For important data, **disable auto-commit and commit manually after processing**. `auto.offset.reset` **only applies when the group has no offset** (or it expired with retention).
 
-## Deep dive
+## 1. How do you commit manually?
 
 ```java
 props.put("enable.auto.commit", "false");
 while (running) {
     var records = consumer.poll(Duration.ofMillis(500));
-    for (var r : records) handle(r);          // idempotent
+    for (var r : records) handle(r);              // idempotent
     if (!records.isEmpty()) consumer.commitAsync();
 }
 // on shutdown: consumer.commitSync() in finally
 ```
 
-- `commitAsync` is fast but does not retry (so an old offset never overwrites a newer one); use `commitSync` on close or on rebalance to be sure.
-- The committed offset is "the next offset to read", i.e. `lastProcessed + 1`. Spring Kafka handles this with `AckMode.BATCH` or `MANUAL`.
-- Auto-commit is actually at-least-once safe if you process synchronously inside the poll loop, because the commit happens on the next `poll()`. The data-loss risk appears when you hand records to a thread pool and keep polling.
+- **`commitAsync`** is fast but doesn't retry (so an old offset can't overwrite a newer one); **`commitSync`** on close or rebalance.
+- The committed offset is **"the next offset to read"**, i.e. `lastProcessed + 1`. Spring Kafka handles this with `AckMode.BATCH` or `MANUAL`.
 
-### Committing on rebalance
+## 2. Is auto-commit always dangerous?
 
-In `onPartitionsRevoked` (partitions taken back in an orderly way) commit what you have processed. In `onPartitionsLost` (the consumer was deemed dead and the partitions may already belong to someone else) do not commit: it will fail or overwrite the new owner's progress. Just clean up.
+**Not quite.** If you **process synchronously inside the poll loop**, auto-commit is still at-least-once, because the commit happens in the next `poll()`. The **data-loss** risk appears when you **hand records to a thread pool and keep polling**.
 
-### `auto.offset.reset`
+## 3. How do you commit during a rebalance?
 
-A new service that must process history uses `earliest`; a consumer that only cares about the present (realtime notifications) uses `latest`. `none` throws, useful when a human should decide. Note: a new group with `latest` skips every message sent before it first joined.
+| Callback | Situation | Action |
+|---|---|---|
+| `onPartitionsRevoked` | Partitions taken away in an orderly way | Commit processed offsets |
+| `onPartitionsLost` | The consumer was deemed dead; partitions may already belong to someone else | **Don't commit**, just clean up |
 
-## Tips & follow-ups
+## 4. Which `auto.offset.reset`?
 
-- Senior point: store offsets in the same DB transaction as the processing result (`seek()` on startup) to get exactly-once with the DB.
-- Follow-up: should you commit per record? It costs a request each; commit per batch or on a timer.
-- **Common misconception:** `auto.offset.reset=earliest` makes the consumer re-read from the start on every restart. It only applies when there is no committed offset.
+| Value | Suits |
+|---|---|
+| `earliest` | A new service that must process history |
+| `latest` | Only the present matters (realtime notifications); a new group skips everything sent before it first joins |
+| `none` | Throws an error, letting a human decide |
+
+## Summary
+
+- Auto-commit doesn't know whether you've finished.
+- Important data: commit manually after processing.
+- `commitAsync` in the loop, `commitSync` on close/rebalance.
+- Never commit in `onPartitionsLost`.
+- `auto.offset.reset` only applies without an offset.
+
+## Follow-up questions
+
+- **Exactly-once with a DB?** Store the offset in the same DB transaction as the result, and `seek()` to it on startup.
+- **Commit per record?** Too many requests; commit per batch or on a timer.
+- **Trap:** "`earliest` makes consumers re-read from the start on every restart." It only matters when there's no committed offset.

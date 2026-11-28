@@ -10,29 +10,46 @@ related: [partition-vs-sharding, db-sharding-consistent-hashing-resharding, mult
 
 ## Short answer
 
-A good shard key is the root entity of the main queries, high-cardinality, evenly distributed, small and immutable — e.g. `user_id` for orders: a user's entire order history lives on one shard. Queries along another dimension (orders by `shop_id`) should not scatter-gather from the API; maintain a copy keyed by that dimension (a secondary table sharded by `shop_id`, or an Elasticsearch index), updated asynchronously via outbox/CDC.
+A good shard key is **the root entity of the main queries**: many distinct values, **evenly distributed**, small and **never changing**. For example `user_id` for orders: a user's whole order history sits on one shard. Queries along **another dimension** (orders by `shop_id`) shouldn't scatter-gather in an API: maintain **a copy keyed by that dimension**, updated asynchronously via outbox/CDC.
 
-## Deep dive
+## 1. What are the criteria?
 
-### Criteria
-
-- **High, even cardinality**: avoid `country` (few values, one country holding 90%).
-- **Matches hot queries**: every main request touches exactly one shard.
+- **High, even cardinality**: avoid `country` (few values, one country with 90%).
+- **Matches the hot queries**: each main request touches **exactly one shard**.
 - **Immutable**: changing the shard key means moving data.
-- **Not monotonic** with range sharding: `created_at` funnels every write into the newest shard.
+- **Not monotonic** when range-based: `created_at` sends every write to the newest shard.
 
-### Real-world examples
+## 2. How do you split chat messages?
 
-- **Chat messages (Discord)**: partition by `channel_id`, order within the partition by `message_id` (time-based Snowflake), so channel history is one sequential read on one node. Huge channels make partitions too big, so a time bucket is added: `(channel_id, bucket)` with a fixed window (e.g. 10 days).
-- **Payments**: a transaction touches two accounts, so sharding by transaction or by account both create cross-shard queries. Postpone sharding as long as possible; when forced, switch to double-entry: each transaction creates two `ledger_entry` rows (debit, credit), each living on the shard of its own `account_id`. Two writes on two shards means saga/outbox + idempotency keys + reconciliation.
+By **`channel_id`**, ordered within the partition by `message_id` (Snowflake, time-based): a channel's history is **one sequential read** on one node. Huge channels make partitions too big, so add **a time bucket**: `(channel_id, bucket)`, the bucket being a fixed window (e.g. 10 days).
 
-### Secondary-dimension queries
+## 3. What's hard about payments?
 
-The source of truth stays the table sharded by `user_id`. The `shop_id` copy is updated via outbox/CDC → Kafka, accepting a few seconds of lag, with a reconciliation job. Very large shops need an extra bucket `(shop_id, month)`.
+A transaction touches **two accounts**, so sharding by transaction or by account both lead to cross-shard queries.
 
-## Tips & follow-ups
+- **Postpone sharding as long as possible.**
+- When forced: **double-entry**, each transaction produces two `ledger_entry` rows (debit, credit), each on the shard of its own `account_id`.
+- Two writes on two shards: **saga/outbox + idempotency key + reconciliation**.
 
-- Scatter-gather is acceptable for internal jobs, not for low-p99 APIs (tail latency = the slowest shard).
-- Global IDs: Snowflake/UUIDv7 instead of per-shard auto-increment.
-- Senior point: write down the query list and mark which ones hit a single shard before committing to a key.
-- **Common misconception:** picking a column every table has (`created_at`) without considering hotspots.
+## 4. How do you serve secondary-dimension queries?
+
+| Approach | Suits |
+|---|---|
+| Scatter-gather every shard | Internal jobs, not low-p99 APIs (tail latency = slowest shard) |
+| A copy by `shop_id` (side table or Elasticsearch), updated via outbox/CDC → Kafka | APIs; accept a few seconds of lag, plus reconciliation |
+
+Very large shops need a bucket too, `(shop_id, month)`. The source of truth remains the table sharded by `user_id`.
+
+## Summary
+
+- Shard key = root entity of hot queries, even, immutable.
+- Avoid low-cardinality or monotonic keys.
+- Partitions too big: add a time bucket.
+- Other query dimensions: an async copy, not scatter-gather.
+- Payments: double-entry per account, saga + reconciliation.
+
+## Follow-up questions
+
+- **How do you generate global IDs?** Snowflake/UUIDv7 instead of per-shard auto-increment.
+- **How do you validate a key before committing?** List the queries and mark which ones hit a single shard.
+- **Trap:** Picking a column every table has (`created_at`) without considering hotspots.

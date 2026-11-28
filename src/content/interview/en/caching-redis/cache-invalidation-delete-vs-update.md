@@ -10,25 +10,53 @@ related: [cache-aside-pattern, cache-db-consistency-race, cache-write-strategies
 
 ## Short answer
 
-By default delete the key rather than update it, in this order: write the DB, commit, then delete the cache. Deleting is safer because two concurrent writers updating the cache can land out of order, while after a delete the next read always loads the latest value from the DB. Deleting the cache before writing the DB opens a window for a reader to reload the old value.
+By default **delete the key instead of updating it**, in this order: **write the DB, commit, then delete from the cache**. Deleting is safer because two writers updating the cache can **overwrite in the wrong order**, while after a delete the next read always loads the latest value. **Deleting before writing the DB** opens a window for a reader to reload the old value.
 
-## Deep dive
+## 1. Why not update the cache?
 
-### Why not update the cache
+| Step | DB | Cache |
+|---|---|---|
+| A writes DB = 1 | 1 | |
+| B writes DB = 2 | 2 | |
+| B sets cache = 2 | 2 | 2 |
+| A sets cache = 1 (late) | 2 | **1 (wrong until TTL)** |
 
-Writer A writes 1 to the DB, writer B writes 2. If the cache sets land in reverse order (B sets 2, then A sets 1), the cache holds 1 while the DB holds 2, and it stays wrong until the TTL expires. Updating the cache also means recomputing the whole object (possibly a multi-table join) at every write site, which is costly and easy to forget. A delete is idempotent and order does not matter.
+Updating also means **recomputing the whole object** (sometimes a multi-table join) at every write site. **Deletes are idempotent**; order doesn't matter.
 
-### Why write the DB first
+## 2. Why write the DB first, then delete?
 
-If you delete the cache first: (1) the writer deletes the key, (2) a reader misses and reads the DB, still old because the writer has not committed, (3) the reader caches the old value, (4) the writer commits. The cache now holds stale data until the TTL. This window is as wide as the whole transaction, so it happens often.
+If you delete first:
 
-Writing the DB and deleting after commit still leaves a rare race (a reader reads the old DB value just before commit but sets the cache after the delete), but the window is much narrower. The delete must happen after the real commit, for example via `@TransactionalEventListener(phase = AFTER_COMMIT)` in Spring, not inside the `@Transactional` method.
+1. The writer deletes the key.
+2. A reader misses and reads the DB, **still the old value** (not committed yet).
+3. The reader sets the old value in the cache.
+4. The writer commits. The cache is wrong until the TTL.
 
-Some teams use "delayed double delete": delete right after commit, then delete again a few hundred ms later to clean up any old value a slow reader just loaded.
+That window is **as long as the whole transaction**, so it happens easily. Write-then-delete still has a rare race, but a far narrower window.
 
-## Tips & follow-ups
+## 3. How do you delete "after commit" in Spring?
 
-- Always keep a TTL as the last safety net: even if invalidation breaks, stale data expires on its own.
-- Follow-up: what if the delete fails? Retry through a queue, or use CDC on the binlog to drive deletes.
-- Senior point: updating the cache is only reasonable with a single writer per key and a version to compare.
-- **Common misconception:** deleting the cache inside `@Transactional` counts as "after the write". The transaction has not committed yet, so readers still see the old value.
+```java
+@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+void on(ProductChanged e) { redis.delete("product:" + e.id()); }
+```
+
+**Don't delete inside the `@Transactional` method**: it hasn't committed yet.
+
+## 4. What is "delayed double delete"?
+
+Delete right after commit, then **delete again a few hundred ms later** to clear an old value a slow reader just loaded.
+
+## Summary
+
+- Delete keys, don't update them.
+- Write DB → commit → delete from cache.
+- Use `AFTER_COMMIT`; never delete inside `@Transactional`.
+- Delayed double delete clears the rare race.
+- A TTL is always the final safety net.
+
+## Follow-up questions
+
+- **What if the delete fails?** Retry via a queue, or use CDC on the binlog to delete.
+- **When is updating the cache reasonable?** When each key has **a single writer** and a version to compare.
+- **Trap:** "Deleting inside `@Transactional` is after the write." The transaction hasn't committed; readers still see the old value.

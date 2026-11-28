@@ -10,13 +10,17 @@ related: [idempotent-kafka-consumer, kafka-transactions-exactly-once, kafka-orde
 
 ## Short answer
 
-Dual write means writing to two systems (DB and Kafka) without a shared transaction, so one can succeed while the other fails: the order is saved but the event never goes out, or the event goes out but the DB rolls back. The standard fix is the transactional outbox: write the business data and an event row into an `outbox` table in the same DB transaction, then a separate process (a poller or CDC such as Debezium) reads the outbox and publishes to Kafka, accepting at-least-once.
+A **dual write** writes to **two systems** (DB and Kafka) **without a shared transaction**, so one can succeed while the other fails: the order is saved but the event never goes out, or the event goes out and the DB rolls back. The standard fix is the **transactional outbox**: write the business data and **an event row into an `outbox` table in the same transaction**, then a separate process (a poller or CDC such as Debezium) reads the outbox and publishes to Kafka, accepting **at-least-once**.
 
-## Deep dive
+## 1. Why not wrap `send()` in `@Transactional`?
 
-### Why not wrap `send()` in `@Transactional`
+Kafka **doesn't take part in the DB transaction**.
 
-Kafka does not join the DB transaction. If you send inside the transaction and the DB commit fails, the event is already out. If you send after commit and the app crashes, the event is lost. `ChainedTransactionManager` is only best-effort 1PC with a failure window; Kafka does not support XA/2PC.
+- Send inside the transaction, then the DB commit fails: **the event is already out**.
+- Send after commit, then the app crashes: **the event is lost**.
+- `ChainedTransactionManager` is only best-effort 1PC, still with a failure window; Kafka doesn't support XA/2PC.
+
+## 2. What does an outbox look like?
 
 ```java
 @Transactional
@@ -27,25 +31,33 @@ public void placeOrder(Order o) {
 // Debezium reads the outbox table's binlog -> topic orders (key = aggregate id)
 ```
 
-### Poller or CDC
+The event key = **the aggregate id**, to keep per-entity order. Debezium ships an **Outbox Event Router SMT**.
 
-| | Polling publisher | CDC (Debezium) |
+## 3. Poller or CDC?
+
+| Aspect | Polling publisher | CDC (Debezium) |
 |---|---|---|
-| Setup | Simple, a `SELECT ... FOR UPDATE SKIP LOCKED` job | Needs Kafka Connect, binlog/WAL access |
-| Latency | Poll interval | Near realtime |
+| Setup | Simple, a `SELECT ... FOR UPDATE SKIP LOCKED` job | Needs Kafka Connect, binlog/WAL read access |
+| Latency | The poll interval | Near realtime |
 | DB load | Periodic queries | Reads the log, light |
 | Ordering | Must sort by id carefully | Commit order |
 
-### Outbox downsides
+## 4. What are the outbox's downsides?
 
-Publishing can duplicate (crash after sending, before marking sent), so consumers must be idempotent; the outbox table grows and needs cleanup; more infrastructure; slightly more latency.
+- **Publishing can duplicate** (crash after sending, before marking): consumers must be idempotent.
+- **The outbox table grows** and needs cleanup.
+- **More infrastructure**, slightly more latency.
 
-### Compared with event sourcing or CDC directly on business tables
+## Summary
 
-CDC on business tables is easy but turns your internal schema into a public contract; an outbox lets you design events deliberately. Event sourcing stores events as the source of truth, so there is no dual write, but it changes your whole data and query model; it only pays off when the business needs full audit/history.
+- Dual writes have no shared transaction, so they can diverge.
+- Outbox: the event commits with the data.
+- A poller is simple; CDC is near realtime and in commit order.
+- Event key = aggregate id.
+- At-least-once: idempotent consumers.
 
-## Tips & follow-ups
+## Follow-up questions
 
-- Senior point: event key = aggregate id to keep per-entity order; Debezium ships an Outbox Event Router SMT.
-- Follow-up: listen-to-yourself (publish only, then the same service consumes to write the DB) is another option, at the cost of delayed read-your-writes.
-- **Common misconception:** publishing after commit is safe enough. A crash between the two steps silently loses the event.
+- **Why not CDC the business tables directly?** Easy, but it turns your internal schema into a public contract; an outbox lets you design events deliberately.
+- **Event sourcing or listen-to-yourself?** Event sourcing stores events as the source of truth, so there's no dual write, but it changes the whole data model. Listen-to-yourself (only publish, and the service consumes its own event to write the DB) costs delayed read-after-write.
+- **Trap:** "Publishing after commit is safe enough." A crash between the two steps loses the event silently.

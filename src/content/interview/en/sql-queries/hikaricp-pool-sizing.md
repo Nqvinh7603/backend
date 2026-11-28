@@ -10,25 +10,50 @@ related: [connection-pool-why-hikaricp, hikaricp-connection-timeout-pool-exhaust
 
 ## Short answer
 
-Start from Little's Law: connections needed ≈ throughput × connection hold time; compare with DB capacity (the classic hint `cores × 2 + disks`), divide by the number of instances and make sure the total stays below `max_connections`. Then load test and watch `pending`, `usage` and DB CPU/IO. Increase only when there are waiters and the DB has headroom; if the DB is saturated, reduce hold time instead. With too many instances, put PgBouncer in between.
+Start from **Little's Law**: connections needed ≈ **throughput × connection hold time**. Check it against the DB's capacity (the classic hint `cores × 2 + spindles`), divide across instances, and keep the total **below `max_connections`**. Then load test: grow only when threads wait **and** the DB has headroom. With many instances, put **PgBouncer** in between.
 
-## Deep dive
+## 1. A worked example?
 
-### A worked estimate
+```text
+500 req/s × 8 ms hold time   = ~4 concurrent connections
+Add headroom for p99          = 8–10 per instance
+20 pods × 10                  = 200 connections to the DB
+```
 
-500 req/s, each holding a connection for 8 ms on average → about 4 concurrent connections; add headroom for p99 → 8–10. With 20 pods × 10 = 200 connections: in PostgreSQL each connection is a process (a few MB of RAM), and too many connections increase context switching and lock contention, so throughput drops rather than rises. A small, fixed pool (`minimumIdle = maximumPoolSize`) is usually best.
+In PostgreSQL each connection is **a process** (a few MB of RAM). Too many connections increase context switching and lock contention: **throughput drops**, it doesn't rise.
 
-### Virtual threads
+## 2. Fixed or elastic pool?
 
-No need to grow the pool: the DB still processes the same amount in parallel. But previously 200 Tomcat threads naturally capped the number of waiters; with virtual threads thousands of requests can wait for a connection, so `connectionTimeout` must be short and you want an explicit concurrency limit (semaphore, bulkhead). On JDK 21–23 watch for pinning when the driver uses `synchronized` around I/O (JDK 24 removed most of it).
+**Small and fixed** (`minimumIdle = maximumPoolSize`) is usually best: no time spent opening connections as load climbs.
 
-### PgBouncer transaction mode
+## 3. Do virtual threads need a bigger pool?
 
-It multiplexes thousands of client connections onto a few dozen server connections, but the server connection is returned after each transaction, which breaks anything session-scoped: session-level `SET`, session advisory locks, `LISTEN/NOTIFY`, temp tables, `WITH HOLD` cursors, server-side prepared statements. Workarounds: `SET LOCAL` inside the transaction, PgBouncer 1.21+ with `max_prepared_statements`, or `prepareThreshold=0` in pgjdbc.
+**No.** The DB can still only do so much in parallel. But note:
 
-## Tips & follow-ups
+- Before, 200 Tomcat threads **naturally capped** how many waited. With virtual threads **thousands** of requests can wait for a connection.
+- So `connectionTimeout` must be short, and you want an explicit concurrency limit (semaphore, bulkhead).
+- JDK 21–23: `synchronized` around I/O in a driver **pins** the carrier thread. Since JDK 24 (JEP 491, included in Java 25 LTS) most of this pinning is gone.
 
-- Metrics to watch: `hikaricp.connections.pending`, `.usage` (hold time), `.acquire` (time to borrow).
-- With pod autoscaling, compute total connections at the maximum pod count, not the average.
-- Senior point: separate pools for different workloads (API vs batch) so batch jobs cannot starve the API.
-- **Common misconception:** pool size = Tomcat thread count (200) — almost always far too large.
+## 4. What breaks under PgBouncer transaction mode?
+
+It multiplexes thousands of client connections onto a few dozen server connections, but a server connection is **returned after every transaction**. Anything tied to a session breaks:
+
+- Session-level `SET`, session advisory locks, `LISTEN/NOTIFY`.
+- Temp tables, `WITH HOLD` cursors.
+- Server-side prepared statements.
+
+**Workarounds**: `SET LOCAL` inside the transaction; PgBouncer 1.21+ with `max_prepared_statements`; or `prepareThreshold=0` in pgjdbc.
+
+## Summary
+
+- Connections needed = throughput × hold time, plus p99 headroom.
+- Total across instances (at **maximum** pod count) < `max_connections`.
+- Small, fixed pool; grow only when there's waiting and DB headroom.
+- Virtual threads don't need a bigger pool, they need short timeouts.
+- Many instances: PgBouncer, minding transaction-mode limits.
+
+## Follow-up questions
+
+- **Which metrics matter?** `hikaricp.connections.pending`, `.usage` (hold time), `.acquire` (wait to borrow).
+- **Can API and batch share a pool?** Better to split pools so batch doesn't starve the API.
+- **Trap:** "Pool size = Tomcat thread count (200)." Almost always far too big.

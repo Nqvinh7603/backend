@@ -10,31 +10,55 @@ related: [foreign-keys-and-relationship-tables, audit-columns-soft-delete-trigge
 
 ## Trả lời ngắn
 
-Bắt đầu từ truy vấn, không từ bảng: liệt kê các truy vấn đọc và lệnh ghi chính, mỗi cái kèm tần suất và mục tiêu độ trễ. Sau đó gom trường thành entity, phân loại bảng (entity, relation, support, config), chuẩn hoá tới 3NF làm nền, chọn khoá, rồi kiểm từng truy vấn nóng xem có index phục vụ được không. Chỗ nào không phục vụ được mới phi chuẩn hoá có chủ đích.
+**Bắt đầu từ truy vấn, không từ bảng**: liệt kê các truy vấn đọc và lệnh ghi chính, mỗi cái kèm **tần suất** và **mục tiêu độ trễ**. Rồi gom trường thành entity, phân loại bảng, **chuẩn hoá tới 3NF** làm nền, chọn khoá, và kiểm từng truy vấn nóng có index phục vụ không. Chỗ nào không phục vụ được mới **phi chuẩn hoá có chủ đích**.
 
-## Giải thích sâu
+## 1. Các bước theo thứ tự?
 
-### Phân loại bảng
+1. **Liệt kê access pattern**: truy vấn đọc, lệnh ghi, tần suất, độ trễ mục tiêu.
+2. **Gom trường thành entity**, phân loại bảng.
+3. **Chuẩn hoá tới 3NF**.
+4. **Chọn khoá** cho từng bảng.
+5. **Kiểm từng truy vấn nóng** với index; thiếu thì cân nhắc phi chuẩn hoá.
 
-- **Entity**: có danh tính và vòng đời, `status` đổi theo thời gian (đơn hàng, bài viết). Dùng surrogate key, đủ audit columns.
-- **Relation**: nối N–N, PK ghép.
-- **Config/danh mục**: ít đổi, không có vòng đời đáng kể (quốc gia, tiền tệ); hợp với khoá tự nhiên và cache ở ứng dụng.
+## 2. Phân loại bảng thế nào?
 
-### Khoá tự nhiên hay surrogate
+| Loại | Đặc điểm | Ví dụ |
+|---|---|---|
+| Entity | Có danh tính, vòng đời, `status` đổi theo thời gian | Đơn hàng, bài viết |
+| Relation | Nối N–N, PK ghép | `(user_id, course_id)` |
+| Config/danh mục | Ít đổi, không có vòng đời đáng kể | Quốc gia, tiền tệ |
 
-Chọn theo tính chất dữ liệu: mã sân bay IATA ngắn, ổn định, có nghĩa với hệ thống ngoài nên làm PK tốt và tránh JOIN chỉ để hiển thị mã. Chuyến bay thì số hiệu lặp mỗi ngày, giờ cất cánh đổi khi delay, nên dùng `id` tự tăng + `UNIQUE (flight_no, departure_date)`. Giá trị có thể đổi thì không nên là PK được tham chiếu từ hàng triệu dòng.
+Entity dùng surrogate key và đủ audit columns; danh mục hợp với khoá tự nhiên và cache ở ứng dụng.
 
-### Phi chuẩn hoá có chủ đích
+## 3. Khoá tự nhiên hay surrogate?
 
-Dấu hiệu: truy vấn nóng lọc ở bảng này nhưng sắp xếp ở bảng kia, nên không composite index nào phục vụ trọn. Ví dụ feed theo quốc gia của tác giả: thêm `post.author_country` và index `(author_country, created_at)` giảm từ hơn 100.000 buffer xuống vài chục. Điều kiện: dữ liệu nguồn ít đổi, **một** cơ chế đồng bộ duy nhất (trong cùng transaction, trigger hoặc event), và job đối soát.
+Chọn theo **tính chất dữ liệu**:
 
-### Checklist trước khi chốt
+- **Mã sân bay IATA**: ngắn, ổn định, có nghĩa với hệ thống ngoài: làm PK tốt, khỏi JOIN chỉ để hiện mã.
+- **Chuyến bay**: số hiệu lặp mỗi ngày, giờ bay đổi khi delay: dùng `id` + `UNIQUE (flight_no, departure_date)`.
 
-Mỗi truy vấn nóng có index; lượng dữ liệu sau 1–3 năm; cột nào nullable và vì sao; ràng buộc `UNIQUE`/`CHECK` cho quy tắc nghiệp vụ; cách migrate khi đổi.
+Giá trị **có thể đổi** thì không nên là PK được hàng triệu dòng tham chiếu.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Khi nào phi chuẩn hoá?
 
-- Hỏi tiếp: "Khi nào bạn thêm cột dư thừa?" — trả lời bằng ví dụ có số đo (buffer, latency) trước và sau.
-- Ý Senior: ghi lại access pattern trong tài liệu thiết kế; schema được review cùng danh sách truy vấn.
-- Đặt quy tắc nghiệp vụ thành ràng buộc DB thay vì chỉ ở code.
-- **Hiểu lầm thường gặp:** chuẩn hoá tối đa luôn đúng, hoặc phi chuẩn hoá "cho nhanh" mà không có cơ chế giữ đồng bộ.
+Dấu hiệu: truy vấn nóng **lọc ở bảng này, sắp xếp ở bảng kia**, không composite index nào phục vụ trọn. Ví dụ feed theo quốc gia của tác giả: thêm `post.author_country` + index `(author_country, created_at)`, giảm từ hơn 100.000 buffer xuống vài chục.
+
+Điều kiện:
+
+- Dữ liệu nguồn **ít đổi**.
+- **Một** cơ chế đồng bộ duy nhất (cùng transaction, trigger hoặc event).
+- Có **job đối soát**.
+
+## Tóm tắt
+
+- Truy vấn trước, bảng sau.
+- 3NF làm nền.
+- Khoá tự nhiên chỉ khi ngắn, ổn định; còn lại surrogate + unique.
+- Mỗi truy vấn nóng phải có index.
+- Phi chuẩn hoá có số đo và cơ chế đồng bộ.
+
+## Câu hỏi nối tiếp
+
+- **Checklist trước khi chốt?** Index cho truy vấn nóng; lượng dữ liệu sau 1–3 năm; cột nào nullable và vì sao; `UNIQUE`/`CHECK` cho luật nghiệp vụ; cách migrate khi đổi.
+- **Khi nào thêm cột dư thừa?** Trả lời bằng ví dụ có số đo (buffer, latency) trước và sau.
+- **Bẫy:** Chuẩn hoá tối đa luôn đúng, hoặc phi chuẩn hoá "cho nhanh" mà không có cơ chế giữ đồng bộ.

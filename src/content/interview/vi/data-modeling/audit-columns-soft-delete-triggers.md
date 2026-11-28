@@ -10,11 +10,9 @@ related: [data-modeling-process-new-feature, atomic-counters-and-aggregated-metr
 
 ## Trả lời ngắn
 
-Bảng entity thường có bộ cột chuẩn: `id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version` (optimistic lock) và có thể `deleted_at` cho soft delete. Không áp máy móc: bảng sổ cái chỉ thêm, không sửa, nên chỉ cần `created_*`. Soft delete giữ được lịch sử nhưng làm mọi truy vấn và unique constraint phức tạp hơn. Trigger hợp cho việc nhỏ, thuần dữ liệu, phải đúng bất kể ai ghi — như `updated_at` hay bảng audit — không hợp cho logic nghiệp vụ.
+Bảng entity thường có bộ cột chuẩn: `id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version` (optimistic lock), có thể thêm `deleted_at` cho **soft delete** (xoá mềm). **Không áp máy móc**: sổ cái chỉ thêm, không sửa, nên chỉ cần `created_*`. **Trigger** hợp cho việc nhỏ, thuần dữ liệu, phải đúng bất kể ai ghi; không hợp cho logic nghiệp vụ.
 
-## Giải thích sâu
-
-### Soft delete
+## 1. Soft delete tốn gì?
 
 ```sql
 ALTER TABLE customer ADD COLUMN deleted_at timestamptz;
@@ -22,21 +20,41 @@ ALTER TABLE customer ADD COLUMN deleted_at timestamptz;
 CREATE UNIQUE INDEX uq_customer_email ON customer(email) WHERE deleted_at IS NULL;
 ```
 
-Cái giá: mọi query phải nhớ `WHERE deleted_at IS NULL` (Hibernate 6 có `@SoftDelete`, hoặc view), FK vẫn trỏ được vào dòng "đã xoá", bảng phình. MySQL không có partial index nên hay dùng cột sinh để làm unique. Nếu mục đích chỉ là khôi phục/audit, cân nhắc chuyển dòng sang bảng archive hoặc history thay vì soft delete. Yêu cầu GDPR "xoá thật" thì soft delete không đủ.
+- **Mọi truy vấn** phải nhớ `WHERE deleted_at IS NULL` (Hibernate 6 có `@SoftDelete`, hoặc dùng view).
+- **FK vẫn trỏ được** vào dòng "đã xoá"; bảng phình.
+- **MySQL không có partial index**: hay dùng cột sinh (generated column) để làm unique.
+- **GDPR "xoá thật"**: soft delete không đủ.
 
-### Sổ cái (ledger)
+Nếu chỉ cần khôi phục/audit, cân nhắc chuyển dòng sang bảng **archive/history**.
 
-Sai thì ghi bút toán đảo, không sửa. Bỏ `updated_*` và `version` vì chúng ngầm cho phép sửa; biến quy ước thành ràng buộc: `REVOKE UPDATE, DELETE` khỏi role ứng dụng hoặc trigger chặn.
+## 2. Bảng sổ cái (ledger) khác gì?
 
-### Trigger
+Sai thì **ghi bút toán đảo**, không sửa. Bỏ `updated_*` và `version` vì chúng ngầm cho phép sửa. Biến quy ước thành ràng buộc: `REVOKE UPDATE, DELETE` khỏi role ứng dụng, hoặc trigger chặn.
 
-- Ưu: không ai ghi lách được (kể cả script tay).
-- Rủi ro: logic ẩn khỏi code review; mỗi câu ghi chậm thêm (MySQL chạy cho từng dòng); trigger gọi trigger khó debug; bulk load và migration bị ảnh hưởng; khó test, khó chuyển DB.
-- Tránh dùng để gọi hệ thống ngoài hay phát event — dùng outbox hoặc CDC.
+## 3. Trigger được và mất gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Được | Mất |
+|---|---|
+| Không ai ghi lách được, kể cả script tay | Logic ẩn khỏi code review |
+| Hợp cho `updated_at`, bảng audit | Mỗi câu ghi chậm thêm (MySQL chạy cho từng dòng) |
+| | Trigger gọi trigger khó debug; ảnh hưởng bulk load, migration; khó test, khó chuyển DB |
 
-- `updated_at` từ ứng dụng (`@UpdateTimestamp`, JPA auditing) dễ đọc hơn, nhưng script tay sẽ bỏ qua; trigger thì không.
-- `version` + `@Version` chống lost update giữa hai người sửa cùng bản ghi.
-- Ý Senior: audit nghiêm túc (ai đổi gì, giá trị cũ/mới) nên là bảng history hoặc CDC sang kho riêng, không chỉ `updated_by`.
-- **Hiểu lầm thường gặp:** soft delete là mặc định an toàn cho mọi bảng — nó dễ gây bug lọc thiếu và lộ dữ liệu "đã xoá".
+**Không dùng trigger để gọi hệ thống ngoài** hay phát event: dùng outbox hoặc CDC.
+
+## 4. `updated_at` đặt ở ứng dụng hay trigger?
+
+- **Ứng dụng** (`@UpdateTimestamp`, JPA auditing): dễ đọc, nhưng script tay bỏ qua.
+- **Trigger**: luôn đúng, nhưng ẩn.
+
+## Tóm tắt
+
+- Cột chuẩn: `created_*`, `updated_*`, `version`, tuỳ chọn `deleted_at`.
+- Soft delete: unique có điều kiện, lọc ở mọi truy vấn; không thay được xoá thật.
+- Sổ cái: chỉ thêm, chặn sửa bằng quyền.
+- Trigger cho việc nhỏ thuần dữ liệu; event ra ngoài dùng outbox/CDC.
+
+## Câu hỏi nối tiếp
+
+- **`version` để làm gì?** Kết hợp `@Version` chống lost update khi hai người sửa cùng bản ghi.
+- **Audit nghiêm túc cần gì?** Ai đổi gì, giá trị cũ/mới: bảng history hoặc CDC sang kho riêng, không chỉ `updated_by`.
+- **Bẫy:** "Soft delete là mặc định an toàn cho mọi bảng." Nó dễ gây bug lọc thiếu và lộ dữ liệu "đã xoá".
