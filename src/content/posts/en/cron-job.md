@@ -315,7 +315,7 @@ The default `ErrorHandler` **logs and swallows** exceptions; the next run still 
 
 ### No catch-up
 
-If the app is being deployed, or is down, exactly at 00:00, that run is **lost**; a job that runs **once a year** ([the part 2 exercise](/en/posts/xoa-du-lieu-cu-an-toan#exercises)) waits another year. The fix: run often + a data-driven condition ([part 2](/en/posts/xoa-du-lieu-cu-an-toan)).
+If the app is being deployed, or is down, exactly at 00:00, that run is **lost**; a job that runs **once a year** ([the part 2 exercise](/en/posts/xoa-du-lieu-cu-an-toan#5-exercises)) waits another year. The fix: run often + a data-driven condition ([part 2](/en/posts/xoa-du-lieu-cu-an-toan)).
 
 ### Running on several instances
 

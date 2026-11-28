@@ -315,7 +315,7 @@ Job nặng nên đẩy sang executor riêng có giới hạn; scheduler chỉ "b
 
 ### Không chạy bù
 
-App đang deploy hoặc chết đúng 00:00 thì lần chạy đó **mất**; job **mỗi năm một lần** ([bài tập phần 2](/posts/xoa-du-lieu-cu-an-toan#bài-tập)) phải đợi thêm một năm. Cách chữa: chạy thường xuyên + điều kiện dựa trên dữ liệu ([phần 2](/posts/xoa-du-lieu-cu-an-toan)).
+App đang deploy hoặc chết đúng 00:00 thì lần chạy đó **mất**; job **mỗi năm một lần** ([bài tập phần 2](/posts/xoa-du-lieu-cu-an-toan#5-bài-tập)) phải đợi thêm một năm. Cách chữa: chạy thường xuyên + điều kiện dựa trên dữ liệu ([phần 2](/posts/xoa-du-lieu-cu-an-toan)).
 
 ### Chạy trên nhiều instance
 
