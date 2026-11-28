@@ -63,7 +63,7 @@ Client gửi:   X-Forwarded-For: 6.6.6.6
 Backend nhận: 6.6.6.6, 172.22.0.1
 IP thật:      172.22.0.1 (phải sang trái)
 Nginx:        set_real_ip_from + real_ip_recursive
-Spring:       forward-headers-strategy=native
+Spring:       forwarded.strategy=web-server
 ```
 
 ### Mặc định cần đổi cho production
@@ -357,7 +357,7 @@ Chỉ kế thừa khi cấp hiện tại **không có** `proxy_set_header` nào:
 Lab gửi `X-Forwarded-For: 6.6.6.6`, backend nhận `6.6.6.6, 172.22.0.1`: phần tử đầu ai cũng giả được (vượt rate limit, log sai). Tin phần tử **đầu tiên từ bên phải** không thuộc proxy của mình.
 
 - Nginx: `set_real_ip_from` + `real_ip_recursive on`.
-- Spring Boot: `server.forward-headers-strategy=native`, chỉnh `server.tomcat.remoteip.internal-proxies` đúng dải của load balancer.
+- Spring Boot: `server.request.header.forwarded.strategy=web-server`, chỉnh `server.tomcat.remoteip.internal-proxies` đúng dải của load balancer.
 - Lớp ngoài cùng: ghi đè bằng `proxy_set_header X-Forwarded-For $remote_addr;`.
 :::
 
@@ -382,12 +382,14 @@ real_ip_recursive on;              # bỏ qua mọi IP tin cậy từ phải san
 
 ```properties
 # Tomcat RemoteIpValve đọc X-Forwarded-For / -Proto / -Host / -Port
-server.forward-headers-strategy=native
+# Boot 4.2+; trước 4.2 là server.forward-headers-strategy=native
+server.request.header.forwarded.strategy=web-server
 # Chỉ tin IP của proxy/LB thật (regex), mặc định là các dải private
 server.tomcat.remoteip.internal-proxies=10\\.0\\.\\d{1,3}\\.\\d{1,3}
 ```
 
-- `native` dùng Tomcat `RemoteIpValve`, mặc định chỉ tin dải IP private. Giá trị `framework` dùng `ForwardedHeaderFilter` của Spring thay cho Tomcat, hợp khi server không phải Tomcat.
+- Từ Spring Boot 4.2, `server.forward-headers-strategy` bị deprecated, thay bằng `server.request.header.forwarded.strategy`; giá trị `native` đổi tên thành `web-server`. Đặt cả hai property thì ứng dụng không khởi động được.
+- `web-server` (trước là `native`) dùng Tomcat `RemoteIpValve`, mặc định chỉ tin dải IP private. Giá trị `framework` dùng `ForwardedHeaderFilter` của Spring thay cho Tomcat, hợp khi server không phải Tomcat.
 - Không cấu hình (mặc định `none`, trừ khi Spring Boot phát hiện đang chạy trên cloud platform): app sau TLS termination (TLS được giải mã ở proxy) tạo link `http://`, OAuth2 redirect URI sai, cookie `Secure` không được đặt.
 ::::
 
@@ -514,10 +516,10 @@ Giải thích:
 
 Đề: TLS kết thúc ở Nginx, Spring Boot phía sau chạy HTTP. Sau khi đăng nhập, user bị redirect về `http://shop.vn/home` và trình duyệt báo cảnh báo. Tìm nguyên nhân và sửa.
 
-::::deep[Lời giải Bài 2: X-Forwarded-Proto và forward-headers-strategy]
+::::deep[Lời giải Bài 2: X-Forwarded-Proto và forwarded strategy]
 Nguyên nhân: Spring dựng URL redirect từ `request.getScheme()` = `http`, vì nó nhận kết nối HTTP từ Nginx.
 
-- Sửa ở hai đầu: Nginx gửi `proxy_set_header X-Forwarded-Proto $scheme;` (và `Host $host`); Spring Boot bật `server.forward-headers-strategy=native` với `internal-proxies` khớp IP của Nginx.
+- Sửa ở hai đầu: Nginx gửi `proxy_set_header X-Forwarded-Proto $scheme;` (và `Host $host`); Spring Boot bật `server.request.header.forwarded.strategy=web-server` (trước Boot 4.2: `server.forward-headers-strategy=native`) với `internal-proxies` khớp IP của Nginx.
 - Kiểm tra: gọi qua proxy một endpoint trả `request.getScheme()` + `getServerName()`, phải thấy `https` và `shop.vn`.
 - Thêm HSTS ở Nginx (`add_header Strict-Transport-Security "max-age=31536000" always;`) để trình duyệt không bao giờ thử `http://` nữa.
 ::::
@@ -546,7 +548,7 @@ Request `GET /static/logo.png` và `GET /api/v2/products` đi đâu?
 - [ ] Thứ tự chọn `location`: `=`, prefix dài nhất, `^~`, regex theo thứ tự file.
 - [ ] Regex `.png` cướp được request của `location /api/`; chặn bằng `^~`.
 - [ ] Location và URI `proxy_pass` cùng có hoặc cùng không có `/` cuối; nếu không sẽ ra `//orders`, `/v2`.
-- [ ] Không lấy phần tử đầu của `X-Forwarded-For`; cấu hình `realip` và `forward-headers-strategy`.
+- [ ] Không lấy phần tử đầu của `X-Forwarded-For`; cấu hình `realip` và `server.request.header.forwarded.strategy`.
 - [ ] `proxy_set_header` ở location con xoá header cha; dùng `include`.
 - [ ] Production: timeout, keepalive, buffering, retry, body size, DNS upstream.
 
@@ -572,3 +574,4 @@ Request `GET /static/logo.png` và `GET /api/v2/products` đi đâu?
 - [nginx: ngx_http_realip_module](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
 - [nginx: ngx_http_upstream_module](https://nginx.org/en/docs/http/ngx_http_upstream_module.html) (`keepalive`, `resolve`)
 - [RFC 7239: Forwarded HTTP Extension](https://www.rfc-editor.org/rfc/rfc7239)
+- [Spring Boot 4.2 Release Notes, Forwarded Headers](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes) (`server.request.header.forwarded.strategy`, `native` đổi thành `web-server`)

@@ -16,7 +16,7 @@ Forward proxy đứng phía client, đi ra Internet thay client (proxy công ty,
 
 ### Vì sao cần X-Forwarded-*
 
-Không có các header này, backend ghi log và rate limit theo IP proxy, tạo redirect `http://` dù client dùng HTTPS (gây vòng lặp redirect hoặc cookie `Secure` hỏng), sinh link tuyệt đối sai host. Spring Boot: `server.forward-headers-strategy=native` (dùng `RemoteIpValve` của Tomcat) hoặc `framework`.
+Không có các header này, backend ghi log và rate limit theo IP proxy, tạo redirect `http://` dù client dùng HTTPS (gây vòng lặp redirect hoặc cookie `Secure` hỏng), sinh link tuyệt đối sai host. Spring Boot 4.2+: `server.request.header.forwarded.strategy=web-server` (dùng `RemoteIpValve` của Tomcat) hoặc `framework`; trước 4.2 là `server.forward-headers-strategy=native`.
 
 ```nginx
 proxy_set_header Host              $host;

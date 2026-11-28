@@ -131,7 +131,7 @@ public ApiResponse<UserResponse> get(@PathVariable Long id) {
 }
 ```
 
-Behind a reverse proxy, set `server.forward-headers-strategy=framework`, or `Location` carries the internal host.
+Behind a reverse proxy, set `server.request.header.forwarded.strategy=framework` (before Spring Boot 4.2: `server.forward-headers-strategy=framework`), or `Location` carries the internal host.
 
 :::pitfall[Building a 404 ResponseEntity in every controller method]{level=junior}
 Each method doing `if (user == null) return ResponseEntity.status(NOT_FOUND).body(ApiResponse.notFound(...))` repeats everywhere, gets forgotten, and the error format drifts. The service throws `ResourceNotFoundException`; one `@RestControllerAdvice` turns it into 404 ([centralized error handling](/en/posts/xu-ly-loi-spring-boot)).

@@ -16,7 +16,7 @@ A forward proxy sits on the client side and goes out to the Internet on the clie
 
 ### Why X-Forwarded-* matters
 
-Without these headers the backend logs and rate-limits by the proxy's IP, generates `http://` redirects even though the client used HTTPS (causing redirect loops or broken `Secure` cookies), and builds absolute links with the wrong host. In Spring Boot: `server.forward-headers-strategy=native` (Tomcat's `RemoteIpValve`) or `framework`.
+Without these headers the backend logs and rate-limits by the proxy's IP, generates `http://` redirects even though the client used HTTPS (causing redirect loops or broken `Secure` cookies), and builds absolute links with the wrong host. In Spring Boot 4.2+: `server.request.header.forwarded.strategy=web-server` (Tomcat's `RemoteIpValve`) or `framework`; before 4.2 it was `server.forward-headers-strategy=native`.
 
 ```nginx
 proxy_set_header Host              $host;
