@@ -10,33 +10,48 @@ related: [redis-distributed-rate-limiter]
 
 ## Trả lời ngắn
 
-Fixed window đếm request trong từng khung cố định, đơn giản nhưng cho phép gấp đôi giới hạn ở ranh giới hai khung. Sliding window log/counter làm mượt ranh giới. Token bucket nạp token đều đặn và cho phép burst tới dung lượng bucket. Leaky bucket xả request ra với tốc độ cố định, dàn đều lưu lượng nhưng không cho burst.
+**Fixed window** đếm request trong từng khung cố định: đơn giản nhưng cho **gấp đôi giới hạn ở ranh giới** hai khung. **Sliding window** (log hoặc counter) làm mượt ranh giới. **Token bucket** nạp token đều đặn và **cho phép burst** (dồn dập ngắn) tới dung lượng bucket. **Leaky bucket** xả request ra với **tốc độ cố định**, không cho burst.
 
-## Giải thích sâu
+## 1. Fixed window sai ở đâu?
 
-### Vấn đề của fixed window
+Giới hạn 100 req/phút: gửi 100 request lúc 00:59 và 100 request lúc 01:00, tức **200 request trong 2 giây** mà vẫn hợp lệ. Mọi client còn bị reset cùng lúc đầu phút, dễ tạo "đợt sóng".
 
-Giới hạn 100 req/phút: client gửi 100 request lúc 00:59 và 100 request lúc 01:00, tức 200 request trong 2 giây mà vẫn hợp lệ. Ngoài ra mọi client bị reset cùng lúc đầu phút, dễ tạo "đợt sóng".
+## 2. So sánh các thuật toán?
 
-### So sánh
-
-| Thuật toán | Bộ nhớ / key | Burst | Độ chính xác |
+| Thuật toán | Bộ nhớ mỗi key | Burst | Độ chính xác |
 |---|---|---|---|
 | Fixed window | 1 counter | Gấp 2 ở biên | Thấp |
-| Sliding log (ZSET timestamp) | O(số request) | Không | Chính xác |
+| Sliding log (ZSET timestamp) | Theo số request | Không | Chính xác |
 | Sliding window counter | 2 counter | Ít | Xấp xỉ tốt |
 | Token bucket | tokens + lastRefill | Có, tới capacity | Tốt |
-| Leaky bucket | queue / mức nước | Không, tốc độ ra cố định | Tốt |
+| Leaky bucket | Hàng đợi / mức nước | Không | Tốt |
 
-Sliding window counter ước lượng: `count = current + previous × (1 − elapsed/window)`. Cloudflare báo cáo sai số rất nhỏ với cách này, chỉ tốn hai counter.
+## 3. Sliding window counter và token bucket tính thế nào?
 
-Token bucket: mỗi request trừ 1 token; token được nạp `rate` mỗi giây đến tối đa `capacity`. Không cần timer, chỉ cần tính lại lúc có request: `tokens = min(cap, tokens + (now − last) × rate)`. Đây là mô hình của Guava `RateLimiter`, Bucket4j, AWS API Gateway.
+```text
+Sliding window counter: count = current + previous × (1 − elapsed / window)
+Token bucket:           tokens = min(cap, tokens + (now − last) × rate)
+                        cho qua nếu tokens ≥ 1, rồi trừ 1
+```
 
-Leaky bucket hợp khi phía sau cần lưu lượng đều (gọi API đối tác có giới hạn cứng), token bucket hợp cho API công khai muốn cho người dùng burst ngắn.
+- Sliding counter chỉ tốn hai counter; Cloudflare báo sai số rất nhỏ với cách này.
+- Token bucket **không cần timer**, chỉ tính lại lúc có request. Đây là mô hình của Guava `RateLimiter`, Bucket4j, AWS API Gateway.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Token bucket hay leaky bucket?
 
-- Nêu rõ trả về gì khi bị chặn: HTTP 429 kèm `Retry-After` và header `RateLimit-*`.
-- Hỏi tiếp: limit theo khoá nào? user id, API key, IP; nhiều tầng (global, per tenant, per endpoint).
-- Ý Senior: chọn thuật toán theo hành vi muốn có với burst, rồi mới chọn cài đặt.
-- **Hiểu lầm thường gặp:** token bucket và leaky bucket giống nhau. Token bucket cho burst, leaky bucket ép tốc độ ra không đổi.
+- **Leaky bucket**: khi phía sau cần **lưu lượng đều**, ví dụ gọi API đối tác có giới hạn cứng.
+- **Token bucket**: API công khai muốn **cho người dùng burst ngắn**.
+
+## Tóm tắt
+
+- Fixed window: đơn giản, gấp đôi ở biên.
+- Sliding window counter: hai counter, xấp xỉ tốt.
+- Token bucket: cho burst tới capacity.
+- Leaky bucket: tốc độ ra cố định.
+- Chọn theo hành vi muốn có với burst.
+
+## Câu hỏi nối tiếp
+
+- **Bị chặn thì trả gì?** HTTP 429 kèm `Retry-After` và header `RateLimit-*`.
+- **Limit theo khoá nào?** User id, API key, IP; nhiều tầng (global, theo tenant, theo endpoint).
+- **Bẫy:** "Token bucket và leaky bucket giống nhau." Token bucket cho burst, leaky bucket ép tốc độ ra không đổi.

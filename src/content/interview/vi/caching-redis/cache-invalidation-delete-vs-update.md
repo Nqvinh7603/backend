@@ -10,25 +10,53 @@ related: [cache-aside-pattern, cache-db-consistency-race, cache-write-strategies
 
 ## Trả lời ngắn
 
-Mặc định nên xoá key thay vì update, và làm theo thứ tự: ghi DB, commit, rồi mới xoá cache. Xoá an toàn hơn vì hai writer đồng thời cập nhật cache có thể ghi đè theo sai thứ tự, còn xoá thì lần đọc sau luôn nạp bản mới nhất từ DB. Xoá cache trước khi ghi DB mở ra cửa sổ để reader nạp lại giá trị cũ.
+Mặc định **xoá key thay vì update**, theo thứ tự: **ghi DB, commit, rồi mới xoá cache**. Xoá an toàn hơn vì hai writer cùng update cache có thể **ghi đè sai thứ tự**, còn xoá thì lần đọc sau luôn nạp bản mới nhất. **Xoá cache trước khi ghi DB** mở ra cửa sổ để reader nạp lại giá trị cũ.
 
-## Giải thích sâu
+## 1. Vì sao không update cache?
 
-### Vì sao không update cache
+| Bước | DB | Cache |
+|---|---|---|
+| A ghi DB = 1 | 1 | |
+| B ghi DB = 2 | 2 | |
+| B set cache = 2 | 2 | 2 |
+| A set cache = 1 (đến muộn) | 2 | **1 (sai tới hết TTL)** |
 
-Writer A ghi DB giá trị 1, writer B ghi DB giá trị 2. Nếu thứ tự set cache bị đảo (B set 2 trước, A set 1 sau) thì cache giữ 1 trong khi DB là 2, và sai đến hết TTL. Ngoài ra update cache đòi tính lại cả object (có thể là kết quả join nhiều bảng) ở mọi chỗ ghi, tốn công và dễ quên. Xoá key thì idempotent, thứ tự không quan trọng.
+Update cache còn đòi **tính lại cả object** (có khi là kết quả join nhiều bảng) ở mọi chỗ ghi. **Xoá thì idempotent**, thứ tự không quan trọng.
 
-### Vì sao ghi DB trước
+## 2. Vì sao ghi DB trước rồi mới xoá?
 
-Nếu xoá cache trước: (1) writer xoá key, (2) reader miss, đọc DB vẫn là giá trị cũ vì writer chưa commit, (3) reader set cache giá trị cũ, (4) writer commit. Cache giờ giữ dữ liệu cũ đến hết TTL. Cửa sổ này rộng bằng cả thời gian transaction, rất dễ xảy ra.
+Nếu xoá trước:
 
-Ghi DB rồi xoá sau commit vẫn còn một race hiếm (reader đọc DB cũ ngay trước commit nhưng set cache sau lần xoá), nhưng cửa sổ hẹp hơn nhiều. Phải xoá sau khi commit thật, ví dụ dùng `@TransactionalEventListener(phase = AFTER_COMMIT)` trong Spring, không xoá bên trong method `@Transactional`.
+1. Writer xoá key.
+2. Reader miss, đọc DB **vẫn là giá trị cũ** (writer chưa commit).
+3. Reader set cache giá trị cũ.
+4. Writer commit. Cache sai tới hết TTL.
 
-Một số đội dùng "delayed double delete": xoá ngay sau commit, rồi xoá lần nữa sau vài trăm ms để dọn giá trị cũ mà reader chậm vừa nạp.
+Cửa sổ này **rộng bằng cả transaction**, rất dễ xảy ra. Ghi DB rồi xoá vẫn còn một race hiếm, nhưng cửa sổ hẹp hơn nhiều.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Xoá "sau commit" trong Spring thế nào?
 
-- Luôn có TTL làm lưới an toàn cuối cùng: dù invalidation hỏng, dữ liệu cũ cũng tự hết hạn.
-- Hỏi tiếp: xoá cache thất bại thì sao? Retry qua hàng đợi hoặc dùng CDC đọc binlog để xoá.
-- Ý Senior: update cache chỉ hợp lý khi có một writer duy nhất theo key và có version để so sánh.
-- **Hiểu lầm thường gặp:** xoá cache bên trong `@Transactional` là "sau khi ghi". Lúc đó transaction chưa commit, reader vẫn đọc được giá trị cũ.
+```java
+@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+void on(ProductChanged e) { redis.delete("product:" + e.id()); }
+```
+
+**Không xoá bên trong method `@Transactional`**: lúc đó chưa commit.
+
+## 4. "Delayed double delete" là gì?
+
+Xoá ngay sau commit, rồi **xoá lần nữa sau vài trăm ms** để dọn giá trị cũ mà reader chậm vừa nạp.
+
+## Tóm tắt
+
+- Xoá key, không update.
+- Ghi DB → commit → xoá cache.
+- Dùng `AFTER_COMMIT`, không xoá trong `@Transactional`.
+- Delayed double delete dọn race hiếm.
+- TTL luôn là lưới an toàn cuối.
+
+## Câu hỏi nối tiếp
+
+- **Xoá cache thất bại thì sao?** Retry qua hàng đợi, hoặc dùng CDC đọc binlog để xoá.
+- **Khi nào update cache là hợp lý?** Khi mỗi key chỉ có **một writer** và có version để so sánh.
+- **Bẫy:** "Xoá cache bên trong `@Transactional` là sau khi ghi." Transaction chưa commit, reader vẫn đọc được giá trị cũ.

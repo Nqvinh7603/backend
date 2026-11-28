@@ -10,33 +10,46 @@ related: [cache-invalidation-delete-vs-update, cache-aside-pattern, multi-level-
 
 ## Trả lời ngắn
 
-Không thể có nhất quán mạnh giữa cache và DB mà không trả giá lớn, nên mục tiêu là nhất quán cuối cùng có giới hạn thời gian. Đưa việc invalidation ra khỏi luồng request: dùng outbox hoặc CDC (Debezium đọc binlog) để xoá key có retry, luôn có TTL làm lưới an toàn, và chặn race "reader chậm nạp giá trị cũ" bằng version hoặc lease.
+**Không có nhất quán mạnh** giữa cache và DB mà không trả giá lớn, nên mục tiêu là **nhất quán cuối cùng có giới hạn thời gian**. Đưa invalidation ra khỏi luồng request: dùng **outbox hoặc CDC** (Debezium đọc binlog) để xoá key **có retry**, luôn có **TTL làm lưới an toàn**, và chặn race "reader chậm nạp giá trị cũ" bằng **version hoặc lease**.
 
-## Giải thích sâu
+## 1. Xoá cache thất bại thì sao?
 
-### Xoá cache thất bại
+Ghi DB thành công rồi `DEL` lỗi (Redis timeout, pod chết): cache cũ sống tới hết TTL.
 
-Ghi DB thành công rồi `DEL` lỗi (Redis timeout, pod chết) thì cache cũ tồn tại đến hết TTL. Các mức xử lý:
+| Mức | Cách | Đánh giá |
+|---|---|---|
+| 1 | Retry tại chỗ | Không đủ, process có thể chết |
+| 2 | Sự kiện invalidation vào **outbox** trong cùng transaction, worker xoá có retry | Bền |
+| 3 | **CDC**: Debezium đọc binlog/WAL → Kafka → consumer xoá key | Bắt được mọi đường ghi, kể cả script tay |
 
-1. Retry tại chỗ: không đủ, process có thể chết.
-2. Ghi sự kiện invalidation vào outbox trong cùng transaction, worker đọc và xoá có retry.
-3. CDC: Debezium đọc binlog/WAL, đẩy vào Kafka, consumer xoá key. Mọi đường ghi (cả script tay, service khác) đều được bắt, không phụ thuộc app nhớ gọi xoá.
+## 2. Đã xoá sau commit mà vẫn thấy dữ liệu cũ?
 
-### Đã xoá sau commit mà vẫn thấy dữ liệu cũ kéo dài
+Nghi theo thứ tự:
 
-Nghi ngờ theo thứ tự: reader đọc từ read replica bị lag rồi nạp lại cache giá trị cũ (rất hay gặp); có local cache (Caffeine) ở từng pod chưa được invalidate; xoá sai key (lệch format, thiếu prefix tenant); một luồng khác đang update cache bằng dữ liệu cũ; hoặc CDN/HTTP cache phía trước.
+1. **Reader đọc read replica bị lag** rồi nạp lại giá trị cũ (rất hay gặp).
+2. **Local cache** (Caffeine) ở từng pod chưa được invalidate.
+3. **Xoá sai key** (lệch format, thiếu prefix tenant).
+4. **Luồng khác** đang update cache bằng dữ liệu cũ.
+5. **CDN/HTTP cache** phía trước.
 
-### Đóng race reader chậm
+## 3. Race "reader chậm" xảy ra thế nào?
 
-Reader đọc DB (v1), writer commit v2 và xoá key, reader set v1. Cách chặn:
+Reader đọc DB (v1) → writer commit v2 và xoá key → reader set v1. Cache giữ v1 tới hết TTL.
 
-- Version: lưu kèm `version`/`updated_at`, set bằng Lua chỉ khi version mới hơn bản đang có.
-- Lease (kiểu Memcache của Facebook): khi miss, cache cấp một lease token; lệnh xoá làm lease mất hiệu lực, nên set bằng lease cũ bị từ chối.
-- Delayed double delete: xoá lần hai sau khoảng thời gian lớn hơn thời gian đọc DB, đơn giản nhưng chỉ là xác suất.
+- **Version**: lưu kèm `version`/`updated_at`, set bằng Lua **chỉ khi version mới hơn**.
+- **Lease** (kiểu Memcache của Facebook): khi miss, cache cấp lease token; lệnh xoá làm lease mất hiệu lực, set bằng lease cũ bị từ chối.
+- **Delayed double delete**: xoá lần hai sau khoảng lớn hơn thời gian đọc DB. Đơn giản, nhưng chỉ giảm xác suất.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi lại yêu cầu: dữ liệu cũ bao lâu là chấp nhận được? Giá sản phẩm 5 giây khác số dư tài khoản.
-- Ý Senior: với dữ liệu yêu cầu đọc-sau-ghi, đọc thẳng từ primary cho chính người vừa ghi.
-- Đo lường: so mẫu cache với DB định kỳ để biết tỉ lệ lệch thực tế.
-- **Hiểu lầm thường gặp:** đặt xoá cache và ghi DB trong cùng `@Transactional` là atomic. Redis không tham gia transaction của DB.
+- Mục tiêu: nhất quán cuối cùng có giới hạn.
+- Xoá qua outbox hoặc CDC, có retry.
+- TTL luôn có làm lưới an toàn.
+- Replica lag là nguyên nhân dữ liệu cũ hay gặp nhất.
+- Chặn reader chậm bằng version hoặc lease.
+
+## Câu hỏi nối tiếp
+
+- **Hỏi lại gì trước khi thiết kế?** Dữ liệu cũ bao lâu là chấp nhận được: giá sản phẩm 5 giây khác số dư tài khoản.
+- **Đọc-sau-ghi cho chính người vừa ghi?** Đọc thẳng primary cho người đó; định kỳ so mẫu cache với DB để biết tỉ lệ lệch thật.
+- **Bẫy:** "Xoá cache và ghi DB trong cùng `@Transactional` là atomic." Redis không tham gia transaction của DB.

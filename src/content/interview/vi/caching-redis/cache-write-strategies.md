@@ -10,26 +10,44 @@ related: [cache-aside-pattern, cache-invalidation-delete-vs-update, redis-counte
 
 ## Trả lời ngắn
 
-Read-through: cache tự nạp từ DB khi miss, ứng dụng chỉ nói chuyện với cache. Write-through: ghi vào cache và DB đồng bộ, xong cả hai mới trả về. Write-back (write-behind): chỉ ghi cache, DB được cập nhật bất đồng bộ theo lô sau đó. Write-around: ghi thẳng DB, bỏ qua cache, để lần đọc sau nạp lại.
+**Read-through**: cache tự nạp từ DB khi miss, ứng dụng chỉ nói chuyện với cache. **Write-through**: ghi cache và DB **đồng bộ**, xong cả hai mới trả về. **Write-back** (write-behind): **chỉ ghi cache**, DB cập nhật bất đồng bộ theo lô sau. **Write-around**: ghi thẳng DB, **bỏ qua cache**, để lần đọc sau nạp lại.
 
-## Giải thích sâu
+## 1. So sánh các chiến lược?
 
 | Chiến lược | Latency ghi | Nhất quán | Rủi ro |
 |---|---|---|---|
 | Write-through | Cao (2 lần ghi) | Cache luôn mới | Cache chứa cả dữ liệu không ai đọc |
 | Write-back | Rất thấp | DB trễ hơn cache | Mất dữ liệu nếu cache chết trước khi flush |
-| Write-around | Bằng ghi DB | Đọc sau ghi sẽ miss | Hợp dữ liệu ghi nhiều, ít đọc lại |
+| Write-around | Bằng ghi DB | Đọc ngay sau ghi sẽ miss | Hợp dữ liệu ghi nhiều, ít đọc lại |
 | Cache-aside (xoá key) | Bằng ghi DB | Cửa sổ cũ nhỏ | Race giữa reader và writer |
 
-Read-through và write-through thường đi cùng nhau khi có một lớp cache "thông minh" (ví dụ Caffeine `LoadingCache`, Hazelcast/Coherence với `MapStore`), còn với Redis thì ứng dụng hầu như luôn làm cache-aside vì Redis không tự biết đọc DB.
+## 2. Redis có làm read-through được không?
 
-Write-back đáng giá khi lượng ghi quá lớn để DB chịu từng lần: bộ đếm like/view, số liệu analytics, vị trí GPS. Bạn gộp nhiều thay đổi thành một lần ghi DB mỗi vài giây. Đổi lại, cần chấp nhận mất một phần dữ liệu khi crash (hoặc dùng hàng đợi bền như Kafka thay vì RAM) và phải xử lý thứ tự, idempotency khi flush.
+Read-through/write-through cần **lớp cache "biết đọc DB"**: Caffeine `LoadingCache`, Hazelcast/Coherence với `MapStore`. **Redis không tự biết đọc DB**, nên với Redis ứng dụng gần như luôn làm **cache-aside**.
 
-Write-through không giải quyết hết vấn đề nhất quán: nếu ghi DB thành công mà ghi cache lỗi (hoặc ngược lại), bạn vẫn lệch. Vì vậy nhiều đội chọn cache-aside + xoá key + TTL làm mặc định.
+## 3. Khi nào write-back đáng giá?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Khi lượng ghi **quá lớn để DB chịu từng lần**: bộ đếm like/view, số liệu analytics, vị trí GPS. Gộp nhiều thay đổi thành **một lần ghi DB mỗi vài giây**.
 
-- Gắn mỗi chiến lược với ví dụ thật: write-back cho counter, write-around cho log/audit, write-through cho config đọc rất nhiều.
-- Hỏi tiếp: write-back thì làm sao không mất dữ liệu? Trả lời: flush định kỳ + AOF, hoặc đẩy sự kiện vào Kafka và để consumer ghi DB.
-- Ý Senior: chọn theo tỉ lệ đọc/ghi và mức chịu mất dữ liệu, không theo "pattern nào xịn hơn".
-- **Hiểu lầm thường gặp:** write-through đảm bảo cache và DB luôn khớp. Hai lần ghi không nằm trong một transaction nên vẫn có thể lệch.
+Đổi lại:
+
+- Chấp nhận **mất một phần dữ liệu khi crash**, hoặc dùng hàng đợi bền (Kafka) thay vì RAM.
+- Xử lý **thứ tự và idempotency** khi flush.
+
+## 4. Write-through có làm cache và DB luôn khớp?
+
+**Không.** Ghi DB thành công mà ghi cache lỗi (hoặc ngược lại) thì vẫn lệch: hai lần ghi không nằm trong một transaction. Vì vậy nhiều đội chọn **cache-aside + xoá key + TTL** làm mặc định.
+
+## Tóm tắt
+
+- Read-through: cache tự nạp. Write-through: ghi cả hai đồng bộ.
+- Write-back: chỉ ghi cache, flush theo lô; có thể mất dữ liệu.
+- Write-around: bỏ qua cache khi ghi.
+- Với Redis, mặc định là cache-aside.
+- Chọn theo tỉ lệ đọc/ghi và mức chịu mất dữ liệu.
+
+## Câu hỏi nối tiếp
+
+- **Mỗi chiến lược hợp ví dụ nào?** Write-back cho counter, write-around cho log/audit, write-through cho config đọc rất nhiều.
+- **Write-back làm sao không mất dữ liệu?** Flush định kỳ + AOF, hoặc đẩy sự kiện vào Kafka để consumer ghi DB.
+- **Bẫy:** "Write-through đảm bảo cache và DB luôn khớp." Hai lần ghi không chung transaction nên vẫn có thể lệch.

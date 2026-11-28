@@ -10,11 +10,9 @@ related: [rate-limiting-algorithms, redis-pipeline-transaction-lua, redis-latenc
 
 ## Short answer
 
-Keep limit state in Redis and update it with one atomic Lua script (token bucket or sliding window counter), never `GET` then `SET`, because two gateways reading the same value will both let traffic through. Shard by limit key on Redis Cluster, use very short timeouts, and decide fail-open vs fail-closed for when Redis errors. At large scale or across regions, combine local counting on each gateway with periodic sync so Redis is not on the hot path of every request.
+Keep limit state in **Redis** and update it with **one atomic Lua script** (token bucket or sliding window counter), never `GET` then `SET`, since two gateways reading the same value both let the request through. **Shard by the limit key** on Redis Cluster, set **very short timeouts**, and decide **fail-open or fail-closed** when Redis errors. At large scale or across regions, combine **local counting** in each gateway with periodic syncing.
 
-## Deep dive
-
-### Atomic via Lua (token bucket)
+## 1. What does a Lua token bucket look like?
 
 ```lua
 local cap, rate, now = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
@@ -29,23 +27,38 @@ redis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate * 1000))
 return ok and 1 or 0
 ```
 
-Take `now` from `redis.call('TIME')` or accept small clock skew between gateways.
+Take `now` from `redis.call('TIME')`, or accept small clock skew between gateways.
 
-### 200K requests/s
+## 2. What about 200K requests per second?
 
-One Redis node handles roughly 100K+ small Lua calls per second, so you need a multi-shard cluster; keys like `rl:{apiKey}` spread well. To reduce load: pipelining, warm connections, and for huge tenants hand each gateway a "batch of tokens" (ask for 100 at a time) instead of asking per request.
+One Redis node handles about 100K+ small Lua calls per second, so you need **a multi-shard cluster**; keys like `rl:{apiKey}` spread well.
 
-### When slow Redis raises p99
+- **Pipelining**, persistent connections.
+- Huge tenants: hand each gateway **a "batch of tokens"** (ask for 100 at a time) instead of asking per request.
 
-5–10 ms timeouts; on timeout fail open for normal APIs (protect user experience) and fail closed for sensitive endpoints (login, OTP). Add a circuit breaker and a local limiter (Bucket4j/Guava) as a fallback with a limit ≈ total / number of gateways.
+## 3. What if slow Redis raises p99?
 
-### Multiple regions
+| Measure | Detail |
+|---|---|
+| Short timeout | 5–10 ms |
+| Fail-open | Ordinary APIs: protect the user experience |
+| Fail-closed | Sensitive endpoints: login, OTP |
+| Circuit breaker + local limiter | Bucket4j/Guava with a limit ≈ total / number of gateways |
 
-Calling Redis cross-region adds 50–150 ms, which is unacceptable. Each region keeps its own limit (split the quota by traffic share) and syncs asynchronously; accept slight overshoot for a few seconds.
+## 4. What about multiple regions?
 
-## Tips & follow-ups
+Calling Redis across regions adds **50–150 ms**: unacceptable. Each region keeps its own limit (**quota split by traffic share**), synced asynchronously, accepting a slight overshoot for a few seconds.
 
-- Ask back: is the limit for protection or for billing? Billing needs more accuracy and durable counting.
-- Senior point: the rate limiter must not become a single point of failure; perfect accuracy is rarely worth more than availability.
-- Return 429 with `Retry-After` and log throttled tenants to tune quotas.
-- **Common misconception:** `INCR` followed by a separate `EXPIRE` is enough. A crash between them leaves a counter that never expires.
+## Summary
+
+- State in Redis, updated by one atomic Lua script.
+- Shard by limit key; pipeline; token batches for big tenants.
+- Short timeouts; fail-open or fail-closed per endpoint.
+- A local limiter as a fallback.
+- Multiple regions: a quota per region.
+
+## Follow-up questions
+
+- **Is the limit protecting the system or billing?** Billing needs more accuracy and durable counting.
+- **Accuracy or availability?** The rate limiter mustn't become a single point of failure; return 429 with `Retry-After` and log blocked tenants to tune quotas.
+- **Trap:** "`INCR` then `EXPIRE` as two commands is enough." A crash between them leaves a counter that never expires.

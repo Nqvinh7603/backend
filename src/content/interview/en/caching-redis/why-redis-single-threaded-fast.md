@@ -10,28 +10,50 @@ related: [redis-use-cases-data-structures, redis-pipeline-transaction-lua, redis
 
 ## Short answer
 
-Redis is fast because data lives in RAM, its data structures are tightly optimised, and a single event loop using I/O multiplexing (epoll) serves thousands of connections with no locking or context-switch overhead. The bottleneck is usually the network, not the CPU. Since Redis 6, socket reads/writes can run on multiple I/O threads, but commands are still executed sequentially on one main thread.
+Redis is fast because **data lives in RAM**, its **data structures are optimized**, and **one event loop** with I/O multiplexing (epoll) serves thousands of connections **with no locks or context switches**. The bottleneck is usually **the network**, not the CPU. Since Redis 6, socket reads/writes can run on several I/O threads, but **commands still execute sequentially on one main thread**.
 
-## Deep dive
+## 1. Where does a request's time go?
 
-A `GET` costs microseconds of CPU; most of a request's time is the network round trip (0.1–1 ms). That is why one single-threaded instance easily does 100K+ ops/s, and more with pipelining.
+| Part | Time |
+|---|---|
+| Executing `GET` on the CPU | Around a microsecond |
+| Network round-trip | 0.1–1 ms |
 
-Single-threading gives one big benefit: every command is atomic with no internal locking. `INCR`, `SET NX`, a `MULTI/EXEC` block or a Lua script runs to completion without interleaving.
+So a single-threaded instance easily reaches **100K+ ops/second**, more with pipelining.
 
-But per-command atomicity does not remove race conditions in your app. A `GET` → compute in app → `SET` sequence is several commands, and another client can slip in between:
+## 2. What does single-threading buy?
+
+**Every command is atomic**, with no internal locking. `INCR`, `SET NX`, a `MULTI/EXEC` or a Lua script run to completion **without interleaving**.
+
+## 3. So the app has no race conditions?
+
+**No.** A `GET` → compute in the app → `SET` sequence is **several commands**, and another client can slip in between:
 
 ```text
 A: GET stock -> 10      B: GET stock -> 10
 A: SET stock 9          B: SET stock 9   // one decrement lost
 ```
 
-Fixes: use atomic commands (`DECR`, `HINCRBY`), a Lua script, or `WATCH`/`MULTI` (optimistic locking).
+Fix it with atomic commands (`DECR`, `HINCRBY`), a Lua script, or `WATCH`/`MULTI` (optimistic locking).
 
-The downside of one thread: one slow command blocks everyone. `KEYS *`, `HGETALL` on a million-field hash, `DEL` of a big key, or a long Lua script all spike p99 for every client. Redis 4+ added `UNLINK` and lazy free to release memory on a background thread; Redis 6 added `io-threads` for network I/O (Redis 8 rewrote it; commands still run on one thread); persistence (BGSAVE, AOF rewrite) runs in a child process.
+## 4. What's the downside of a single thread?
 
-## Tips & follow-ups
+**One slow command blocks everyone**: `KEYS *`, `HGETALL` on a million-field hash, `DEL` of a big key, a long Lua script all spike p99 for every client. What's offloaded from the main thread:
 
-- Make clear that "single-threaded" refers to command execution; Redis still has background threads for lazy free, AOF fsync and I/O.
-- Follow-up: how to use more cores? Run several instances or Redis Cluster, or consider KeyDB/Dragonfly.
-- Senior point: one core pinned at 100% is a signal to shard, not to buy a box with more cores.
-- **Common misconception:** since Redis is single-threaded, the app can never race. Races happen between commands, not inside one.
+- **`UNLINK`, lazy free** (Redis 4+): memory freed on a background thread.
+- **`io-threads`** (Redis 6+) for network I/O; Redis 8 reworked this, commands still run on one thread.
+- **Persistence** (BGSAVE, AOF rewrite) runs in a child process.
+
+## Summary
+
+- Fast thanks to RAM, good data structures, a lock-free event loop.
+- The bottleneck is usually the network.
+- Each command is atomic; a sequence isn't.
+- A slow command blocks every client.
+- "Single-threaded" means command execution; background threads still exist.
+
+## Follow-up questions
+
+- **How do you use more cores?** Run several instances or Redis Cluster; or consider KeyDB/Dragonfly.
+- **What does 100% CPU on one core mean?** Time to shard, not to buy a machine with more cores.
+- **Trap:** "Redis is single-threaded, so the app can never race." Races happen **between** commands, not inside one.

@@ -10,17 +10,17 @@ related: [cache-avalanche-breakdown, redis-latency-hot-key-big-key, redis-replic
 
 ## Trả lời ngắn
 
-Key hết hạn không bị xoá ngay: Redis xoá lười (khi có ai truy cập key) và xoá chủ động bằng cách định kỳ lấy mẫu ngẫu nhiên các key có TTL. Khi chạm `maxmemory`, Redis áp dụng `maxmemory-policy`: mặc định `noeviction` từ chối lệnh ghi; với cache nên chọn `allkeys-lru` hoặc `allkeys-lfu`.
+Key hết hạn **không bị xoá ngay**: Redis **xoá lười** (khi có ai truy cập key) và **xoá chủ động** bằng cách định kỳ lấy mẫu ngẫu nhiên các key có TTL. Khi chạm `maxmemory`, Redis áp dụng `maxmemory-policy`: mặc định **`noeviction`** từ chối lệnh ghi; với cache nên chọn **`allkeys-lru`** hoặc **`allkeys-lfu`**.
 
-## Giải thích sâu
+## 1. Key hết hạn bị xoá lúc nào?
 
-### Expiration
+- **Lazy**: mỗi lần đọc key, Redis kiểm hạn và xoá nếu quá hạn.
+- **Active**: khoảng 10 lần mỗi giây, lấy mẫu 20 key có TTL, xoá key hết hạn; hơn 25% mẫu đã hết hạn thì lặp tiếp.
+- Vì vậy bộ nhớ **có thể chứa key "chết"** một thời gian.
 
-- Lazy: mỗi lần đọc key, Redis kiểm tra hạn và xoá nếu đã quá hạn.
-- Active: khoảng 10 lần/giây, lấy mẫu 20 key có TTL, xoá key hết hạn; nếu hơn 25% mẫu đã hết hạn thì lặp tiếp. Vì vậy bộ nhớ có thể chứa key "chết" một thời gian.
-- Replica không tự xoá key hết hạn; nó chờ lệnh `DEL` từ master. Từ Redis 3.2, replica trả về "không tồn tại" cho key đã hết hạn khi đọc, nhưng bộ nhớ chỉ được giải phóng khi master gửi `DEL`.
+**Replica không tự xoá** key hết hạn; nó chờ lệnh `DEL` từ master. Từ Redis 3.2, replica trả "không tồn tại" cho key đã hết hạn khi đọc, nhưng bộ nhớ chỉ được giải phóng khi master gửi `DEL`.
 
-### Eviction
+## 2. Các eviction policy là gì?
 
 | Policy | Ý nghĩa |
 |---|---|
@@ -29,11 +29,22 @@ Key hết hạn không bị xoá ngay: Redis xoá lười (khi có ai truy cập
 | `volatile-lru` / `volatile-lfu` / `volatile-ttl` | Chỉ đuổi key có TTL |
 | `allkeys-random` | Ngẫu nhiên |
 
-LRU của Redis là xấp xỉ: lấy mẫu `maxmemory-samples` (mặc định 5) key và đuổi key cũ nhất. LFU (Redis 4+) dùng bộ đếm logarit có suy giảm theo thời gian, chống được việc một đợt scan một lần đẩy dữ liệu nóng ra. W-TinyLFU (Caffeine) đi xa hơn: cửa sổ nhỏ LRU + bộ lọc tần suất quyết định key mới có được vào hay không, thường cho hit rate cao nhất cho local cache.
+## 3. LRU, LFU của Redis chính xác cỡ nào?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **LRU xấp xỉ**: lấy mẫu `maxmemory-samples` (mặc định 5) key, đuổi key cũ nhất.
+- **LFU** (Redis 4+): bộ đếm logarit có suy giảm theo thời gian, **chống được một đợt scan** đẩy dữ liệu nóng ra.
+- **W-TinyLFU** (Caffeine): cửa sổ LRU nhỏ + bộ lọc tần suất quyết định key mới có được vào không; thường cho hit rate cao nhất cho local cache.
 
-- Đặt `maxmemory` khoảng 70–80% RAM máy, chừa chỗ cho fork khi BGSAVE và fragmentation.
-- Theo dõi `evicted_keys` và `expired_keys`; evicted tăng đều nghĩa là cache quá nhỏ.
-- Ý Senior: thêm jitter vào TTL để tránh hàng loạt key hết hạn cùng lúc.
-- **Hiểu lầm thường gặp:** key hết hạn đúng giây là RAM được giải phóng ngay. Thực tế phụ thuộc vào lazy/active expiration.
+## Tóm tắt
+
+- Hết hạn = xoá lười + xoá chủ động theo mẫu.
+- RAM không được giải phóng đúng giây hết hạn.
+- Replica chờ `DEL` từ master.
+- Mặc định `noeviction`; cache dùng `allkeys-lru`/`allkeys-lfu`.
+- LFU chống scan; Caffeine dùng W-TinyLFU.
+
+## Câu hỏi nối tiếp
+
+- **Đặt `maxmemory` bao nhiêu?** Khoảng 70–80% RAM máy, chừa chỗ cho fork khi BGSAVE và phân mảnh.
+- **Theo dõi gì?** `evicted_keys` và `expired_keys`; evicted tăng đều nghĩa là cache quá nhỏ. Thêm jitter vào TTL để key không hết hạn hàng loạt.
+- **Bẫy:** "Key hết hạn đúng giây là RAM được giải phóng ngay." Còn tuỳ lazy/active expiration.

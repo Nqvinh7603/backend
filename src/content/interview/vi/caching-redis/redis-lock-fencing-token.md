@@ -10,35 +10,48 @@ related: [redis-distributed-lock-basics, redis-replication-sentinel-cluster]
 
 ## Trả lời ngắn
 
-Không tuyệt đối. Khi master chết trước khi replicate key lock, replica mới lên không có lock và process thứ hai lấy được. Khi process giữ lock bị GC pause lâu hơn TTL, lock hết hạn, người khác lấy, rồi process cũ tỉnh dậy vẫn ghi. Redlock giảm rủi ro failover bằng cách lấy lock trên đa số N node độc lập, nhưng không chống được pause. Cách đúng cho tính đúng đắn là fencing token: tài nguyên đích từ chối thao tác mang token cũ hơn.
+**Không tuyệt đối.** Master chết trước khi replicate key lock: replica lên thay **không có lock**, process thứ hai lấy được. Process giữ lock bị **GC pause lâu hơn TTL**: lock hết hạn, người khác lấy, process cũ tỉnh dậy **vẫn ghi**. **Redlock** giảm rủi ro failover (lấy lock trên đa số N node độc lập) nhưng không chống được pause. Cách đúng cho tính đúng đắn là **fencing token**: tài nguyên đích **từ chối thao tác mang token cũ hơn**.
 
-## Giải thích sâu
+## 1. Fencing token hoạt động thế nào?
 
-### Fencing token
-
-Mỗi lần cấp lock kèm một số tăng dần (ví dụ `INCR lock:res:fence`). Mọi thao tác ghi gửi kèm token, và storage kiểm tra:
+Mỗi lần cấp lock kèm **một số tăng dần** (ví dụ `INCR lock:res:fence`). Mọi thao tác ghi gửi kèm token, và storage kiểm tra:
 
 ```sql
 UPDATE inventory SET qty = :qty, fence = :token
 WHERE sku = :sku AND fence < :token;
--- 0 row updated => token cũ, bị từ chối
+-- 0 dòng bị cập nhật: token cũ, bị từ chối
 ```
 
-Client A (token 33) pause, lock hết hạn, B lấy token 34 và ghi. A tỉnh dậy ghi với 33 và bị từ chối. Lưu ý Redis lock không tự sinh token tăng đơn điệu một cách an toàn qua failover, nên nhiều đội dùng ZooKeeper/etcd (zxid, revision) cho việc này.
+| Bước | Ai | Token | Kết quả |
+|---|---|---|---|
+| 1 | A lấy lock rồi bị pause | 33 | |
+| 2 | Lock hết hạn, B lấy lock và ghi | 34 | Thành công |
+| 3 | A tỉnh dậy, ghi | 33 | **Bị từ chối** |
 
-### Việc chạy lâu hơn TTL
+Redis lock không tự sinh token tăng đơn điệu an toàn qua failover, nên nhiều đội dùng **ZooKeeper/etcd** (zxid, revision) cho việc này.
 
-- Watchdog gia hạn TTL định kỳ khi process còn sống (Redisson). Không chống pause nhưng giảm hết hạn oan.
-- Chia việc thành bước nhỏ có checkpoint, kiểm tra còn giữ lock trước mỗi bước.
-- Với việc rất dài, dùng trạng thái trong DB (`status = PROCESSING, owner, heartbeat_at`) thay cho lock.
+## 2. Việc chạy lâu hơn TTL thì sao?
 
-### Khi nào dùng lock của DB
+- **Watchdog** gia hạn TTL khi process còn sống (Redisson): giảm hết hạn oan, không chống pause.
+- **Chia bước nhỏ có checkpoint**, kiểm còn giữ lock trước mỗi bước.
+- **Việc rất dài**: trạng thái trong DB (`status = PROCESSING, owner, heartbeat_at`) thay cho lock.
 
-Khi tài nguyên cần bảo vệ nằm trong chính DB đó: `SELECT ... FOR UPDATE`, optimistic lock bằng cột `version`, hoặc advisory lock (`pg_advisory_xact_lock`). Lock và dữ liệu cùng một transaction nên không có khoảng hở như lock ngoài. Redis lock hợp để tránh làm trùng việc tốn kém (cron chạy một instance), nơi thỉnh thoảng trùng cũng không sai nghiệp vụ.
+## 3. Khi nào dùng lock của DB?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Khi tài nguyên cần bảo vệ **nằm trong chính DB đó**: `SELECT ... FOR UPDATE`, optimistic lock bằng cột `version`, hoặc advisory lock (`pg_advisory_xact_lock`). Lock và dữ liệu **cùng một transaction**, không có khoảng hở như lock ngoài.
 
-- Nhắc tranh luận Kleppmann với antirez: Redlock dựa vào giả định đồng hồ và độ trễ có giới hạn.
-- Ý Senior: phân loại lock "hiệu quả" và lock "đúng đắn" trước khi chọn công cụ.
-- Hỏi tiếp: Redlock cần bao nhiêu node? Thường là 5 master độc lập, cần thắng 3.
-- **Hiểu lầm thường gặp:** Redlock là lock phân tán an toàn tuyệt đối. Không có fencing thì process bị pause vẫn ghi đè được.
+Redis lock hợp để **tránh làm trùng việc tốn kém** (cron chạy một instance), nơi thỉnh thoảng trùng cũng không sai nghiệp vụ.
+
+## Tóm tắt
+
+- Lock Redis có thể mất khi failover hoặc pause.
+- Redlock giảm rủi ro failover, không chống pause.
+- Fencing token: storage từ chối token cũ.
+- Tài nguyên trong DB: dùng lock của DB.
+- Phân loại lock "hiệu quả" và "đúng đắn" trước khi chọn.
+
+## Câu hỏi nối tiếp
+
+- **Redlock cần bao nhiêu node?** Thường 5 master độc lập, phải thắng 3.
+- **Tranh luận về Redlock là gì?** Kleppmann với antirez: Redlock dựa vào giả định đồng hồ và độ trễ có giới hạn.
+- **Bẫy:** "Redlock là lock phân tán an toàn tuyệt đối." Không có fencing thì process bị pause vẫn ghi đè được.

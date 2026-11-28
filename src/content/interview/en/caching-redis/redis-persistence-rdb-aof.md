@@ -10,28 +10,47 @@ related: [redis-replication-sentinel-cluster, redis-queue-streams-vs-kafka, redi
 
 ## Short answer
 
-RDB is a periodic binary snapshot of the whole dataset: compact, fast to restart from, but you lose every change since the last snapshot. AOF logs every write command: you lose less (usually at most about 1 second with `appendfsync everysec`) but the file is larger and needs rewriting. Production setups usually enable both. Redis can be a primary store for data that tolerates losing a few seconds; not for financial data or anything needing complex queries.
+**RDB** is a periodic binary **snapshot** of all data: compact files, fast startup, but you **lose every change** since the last snapshot. **AOF** **logs every write command**: less loss (usually at most about **1 second** with `appendfsync everysec`), but bigger files that need rewriting. Production usually **enables both**.
 
-## Deep dive
+## 1. How do they differ?
 
-| | RDB | AOF |
+| Aspect | RDB | AOF |
 |---|---|---|
-| Content | Point-in-time snapshot | Log of write commands |
-| Loss on crash | Since last snapshot (minutes) | `always`: ~0; `everysec`: ~1s; `no`: up to the OS |
-| Size / restore | Small, loads fast | Large, slower replay |
-| Cost | Periodic fork | fsync + periodic rewrite |
+| Content | A point-in-time snapshot | A log of write commands |
+| Loss on crash | Since the last snapshot (minutes) | `always`: near 0; `everysec`: ~1 s; `no`: up to the OS |
+| Size / restore | Small, fast to load | Large, slower replay |
+| Cost | Periodic forks | fsync + periodic rewrites |
 
-Does `BGSAVE` block Redis? The `fork()` call runs on the main thread and must copy the page table: with 20–30 GB of data it can block for tens to hundreds of ms (see `latest_fork_usec`). The child then writes the file via copy-on-write; with heavy writes during the snapshot every modified page is duplicated, so memory can nearly double. Disable Transparent Huge Pages and leave RAM headroom.
+## 2. Does `BGSAVE` block Redis?
 
-Since Redis 7.0 (and in Valkey) the AOF is multi-part: a base file (RDB format when the preamble is on) plus incremental files and a manifest, so a rewrite no longer keeps a buffer in memory. Enable `aof-use-rdb-preamble` for fast restores.
+**Yes, briefly.** `fork()` runs on the main thread and must copy the page table: 20–30 GB of data can block for **tens to hundreds of ms** (see `latest_fork_usec`).
 
-### Redis as the primary store?
+The child then writes the file using **copy-on-write**: heavy writes during the snapshot duplicate every modified page, and memory can **nearly double**. So disable Transparent Huge Pages and **leave RAM headroom**.
 
-Yes, if: data fits in RAM, losing about 1 second on a crash is acceptable, losing writes not yet replicated during a failover is acceptable (replication is async), and access is by key. Examples: sessions, carts, leaderboards, feature flags. Not a fit: account balances, orders, data needing ad-hoc queries, reporting, or cross-entity constraints.
+## 3. How is AOF different in Redis 7?
 
-## Tips & follow-ups
+Since Redis 7.0 (and Valkey), AOF is **multi-part**: a base file + incremental files + a manifest; rewrites no longer hold a buffer in memory. Enable `aof-use-rdb-preamble` so the base file is RDB-formatted for fast restores.
 
-- Follow-up: does `appendfsync always` slow things down? Yes, one fsync per write, throughput drops sharply.
-- Senior point: `WAIT numreplicas timeout` reduces loss on failover but does not make Redis a CP system.
-- Mention backups: ship RDB files to object storage regularly and actually test restores.
-- **Common misconception:** AOF with `everysec` never loses data. It can still lose about a second, plus unreplicated writes on failover.
+## 4. Can Redis be the primary store?
+
+**Yes**, if the data fits in RAM, access is by key, and you accept losing about 1 second on a crash plus unreplicated writes on failover (replication is asynchronous).
+
+| Good fit | Poor fit |
+|---|---|
+| Sessions, carts, leaderboards, feature flags | Account balances, orders |
+| | Ad-hoc queries, reports, cross-table constraints |
+
+## Summary
+
+- RDB: snapshots, small, fast load, lose back to the last snapshot.
+- AOF: a command log; `everysec` loses ~1 second.
+- Forks block briefly; copy-on-write can double RAM.
+- Production enables both, leaves RAM headroom, disables THP.
+- Redis as the primary store only for data that tolerates losing a few seconds.
+
+## Follow-up questions
+
+- **Is `appendfsync always` slow?** Yes, one fsync per write; throughput drops sharply.
+- **Does `WAIT` make Redis CP?** `WAIT numreplicas timeout` lowers the chance of loss on failover, but doesn't make Redis CP.
+- **How do you back up?** Copy RDB files to object storage regularly, and actually test restores.
+- **Trap:** "AOF `everysec` means never losing data." You still lose up to about 1 second, plus unreplicated writes on failover.

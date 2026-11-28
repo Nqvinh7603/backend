@@ -10,30 +10,41 @@ related: [cache-avalanche-breakdown, redis-latency-hot-key-big-key, redis-replic
 
 ## Short answer
 
-An expired key is not deleted immediately: Redis deletes lazily (when someone accesses the key) and actively by periodically sampling random keys that have a TTL. When it hits `maxmemory`, Redis applies `maxmemory-policy`: the default `noeviction` rejects writes; for a cache you should pick `allkeys-lru` or `allkeys-lfu`.
+Expired keys **aren't deleted immediately**: Redis deletes **lazily** (when a key is accessed) and **actively** by periodically sampling random keys that have a TTL. When it hits `maxmemory`, Redis applies `maxmemory-policy`: the default **`noeviction`** rejects writes; for a cache choose **`allkeys-lru`** or **`allkeys-lfu`**.
 
-## Deep dive
+## 1. When are expired keys removed?
 
-### Expiration
+- **Lazy**: on every read, Redis checks the expiry and deletes the key if it's past.
+- **Active**: about 10 times a second, it samples 20 keys with TTLs and deletes expired ones; if more than 25% were expired, it repeats.
+- So memory **can hold "dead" keys** for a while.
 
-- Lazy: on every read Redis checks the deadline and deletes the key if it has passed.
-- Active: about 10 times a second it samples 20 keys with a TTL and deletes expired ones; if more than 25% of the sample was expired it repeats. So memory can hold "dead" keys for a while.
-- Replicas do not expire keys themselves; they wait for a `DEL` from the master. Since Redis 3.2 a replica reports an expired key as missing on read, but memory is freed only when the master sends the `DEL`.
+**Replicas don't expire keys themselves**; they wait for a `DEL` from the master. Since Redis 3.2, replicas report expired keys as missing on read, but memory is freed only when the master sends the `DEL`.
 
-### Eviction
+## 2. What are the eviction policies?
 
 | Policy | Meaning |
 |---|---|
-| `noeviction` | OOM error on writes; right when Redis is the primary store |
-| `allkeys-lru` / `allkeys-lfu` | Evict least recently / least frequently used keys |
+| `noeviction` | OOM errors on writes; right when Redis is the primary store |
+| `allkeys-lru` / `allkeys-lfu` | Evict the least recently / least frequently used key |
 | `volatile-lru` / `volatile-lfu` / `volatile-ttl` | Evict only keys with a TTL |
 | `allkeys-random` | Random |
 
-Redis LRU is approximate: it samples `maxmemory-samples` (default 5) keys and evicts the oldest. LFU (Redis 4+) uses a logarithmic counter that decays over time, so a one-off scan cannot push hot data out. W-TinyLFU (Caffeine) goes further: a small LRU window plus a frequency filter decides whether a new key is admitted at all, and usually gives the best hit rate for a local cache.
+## 3. How accurate are Redis's LRU and LFU?
 
-## Tips & follow-ups
+- **Approximate LRU**: sample `maxmemory-samples` (5 by default) keys and evict the oldest.
+- **LFU** (Redis 4+): a logarithmic counter that decays over time, **resisting a one-off scan** that would push out hot data.
+- **W-TinyLFU** (Caffeine): a small LRU window + a frequency filter deciding whether a new key gets in; usually the best hit rate for local caches.
 
-- Set `maxmemory` to roughly 70–80% of host RAM, leaving room for fork during BGSAVE and for fragmentation.
-- Watch `evicted_keys` and `expired_keys`; steadily rising evictions mean the cache is too small.
-- Senior point: add jitter to TTLs so large batches of keys do not expire at the same moment.
-- **Common misconception:** RAM is freed the second a key expires. In reality it depends on lazy/active expiration.
+## Summary
+
+- Expiry = lazy deletion + sampled active deletion.
+- RAM isn't freed at the exact expiry second.
+- Replicas wait for `DEL` from the master.
+- Default `noeviction`; caches use `allkeys-lru`/`allkeys-lfu`.
+- LFU resists scans; Caffeine uses W-TinyLFU.
+
+## Follow-up questions
+
+- **How high should `maxmemory` be?** About 70–80% of the machine's RAM, leaving room for BGSAVE forks and fragmentation.
+- **What do you monitor?** `evicted_keys` and `expired_keys`; steadily rising evictions mean the cache is too small. Add jitter to TTLs so keys don't expire en masse.
+- **Trap:** "When a key expires, its RAM is freed that very second." It depends on lazy/active expiration.

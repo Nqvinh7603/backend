@@ -10,28 +10,43 @@ related: [cache-write-strategies, redis-latency-hot-key-big-key, redis-use-cases
 
 ## Trả lời ngắn
 
-Không đếm bằng `UPDATE ... SET count = count + 1` trên DB: mọi request tranh nhau row lock của cùng một dòng nên throughput bị giới hạn ở vài trăm đến vài nghìn lượt/giây. Thay vào đó gom ở nhiều tầng: cộng dồn trong bộ nhớ app vài trăm ms, `INCRBY` vào Redis (chia shard cho key nóng), rồi flush định kỳ xuống DB. Tách "ai đã like" (cần chính xác, chống trùng) khỏi "tổng số like" (cho phép xấp xỉ, trễ vài giây).
+**Không đếm bằng `UPDATE ... SET count = count + 1`** trên DB: mọi request tranh **row lock của cùng một dòng**, throughput kẹt ở vài trăm tới vài nghìn lượt/giây. **Gom ở nhiều tầng**: cộng dồn trong bộ nhớ vài trăm ms, `INCRBY` vào Redis (chia shard cho key nóng), rồi flush định kỳ xuống DB. Tách **"ai đã like"** (cần chính xác) khỏi **"tổng số like"** (cho phép xấp xỉ, trễ vài giây).
 
-## Giải thích sâu
+## 1. Kiến trúc đếm trông thế nào?
 
-### Kiến trúc
+1. Sự kiện like vào **Kafka** (bền, partition theo `postId`).
+2. Consumer **gộp theo `postId`** trong cửa sổ 1–5 giây rồi `INCRBY post:{id}:likes n`: giảm số lệnh Redis hàng trăm lần.
+3. Key quá nóng (bài viral) **chia N sub-counter** `likes:{id}:0..N-1`; ghi vào shard ngẫu nhiên, đọc thì cộng lại (hoặc cache tổng vài giây).
+4. **Job định kỳ ghi tổng xuống DB** làm nguồn bền; Redis là lớp phục vụ.
 
-1. Sự kiện like đi vào Kafka (bền, partition theo `postId`).
-2. Consumer gộp theo `postId` trong cửa sổ 1–5 giây rồi `INCRBY post:{id}:likes n`, giảm số lệnh Redis hàng trăm lần.
-3. Key quá nóng (bài viral) chia thành N sub-counter `likes:{id}:0..N-1`; ghi vào shard ngẫu nhiên, đọc thì cộng lại (hoặc cache tổng vài giây).
-4. Job định kỳ ghi tổng xuống DB làm nguồn bền; Redis là lớp phục vụ.
+## 2. "Ai đã like" lưu ở đâu?
 
-### Tính duy nhất
+| Câu hỏi | Lưu ở | Độ chính xác |
+|---|---|---|
+| User đã like chưa | DB với unique `(user_id, post_id)`, hoặc Redis Set nếu nhỏ | Chính xác, chống trùng |
+| Tổng số like | Redis counter + DB | Xấp xỉ, trễ vài giây |
+| Số người xem khác nhau | HyperLogLog, 12 KB mỗi key | Sai số ~0,81% |
 
-"User đã like chưa" lưu trong DB với unique `(user_id, post_id)` hoặc Redis Set theo post nếu nhỏ. Với view thì thường không cần chính xác: HyperLogLog đếm unique viewer chỉ 12 KB/key, sai số khoảng 0.81%.
+## 3. Thông báo chưa đọc cho 10 triệu user?
 
-### Thông báo broadcast chưa đọc cho 10 triệu user
+**Đừng ghi 10 triệu dòng "chưa đọc".**
 
-Đừng ghi 10 triệu dòng "chưa đọc". Lưu thông báo broadcast một lần với id tăng dần; mỗi user chỉ lưu `last_read_broadcast_id`. Số chưa đọc = số broadcast có id lớn hơn mốc đó (đếm trên danh sách nhỏ, cache được). Đây là mô hình fan-out-on-read.
+- Lưu thông báo broadcast **một lần**, id tăng dần.
+- Mỗi user chỉ lưu `last_read_broadcast_id`.
+- Số chưa đọc = số broadcast có id lớn hơn mốc đó (đếm trên danh sách nhỏ, cache được).
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Đây là mô hình **fan-out-on-read** (tính lúc đọc, không nhân bản lúc ghi).
 
-- Hỏi lại yêu cầu: số hiển thị có cần chính xác tuyệt đối không? Thường là không, trễ 5 giây chấp nhận được.
-- Hỏi tiếp: Redis mất dữ liệu thì sao? Dựng lại từ DB + replay Kafka từ offset đã flush.
-- Ý Senior: flush phải idempotent (ghi theo offset/batch id) để retry không đếm hai lần.
-- **Hiểu lầm thường gặp:** Redis `INCR` là đủ cho mọi quy mô. Một key nóng vẫn dồn vào một node và một core.
+## Tóm tắt
+
+- Không đếm bằng row lock trên DB.
+- Kafka → gộp theo cửa sổ → `INCRBY` → flush xuống DB.
+- Key nóng: chia sub-counter.
+- Tách "ai đã làm" (chính xác) khỏi "tổng" (xấp xỉ).
+- Broadcast: lưu mốc đã đọc, không ghi N dòng.
+
+## Câu hỏi nối tiếp
+
+- **Số hiển thị có cần chính xác tuyệt đối?** Thường không; trễ 5 giây chấp nhận được.
+- **Redis mất dữ liệu thì sao?** Dựng lại từ DB + replay Kafka từ offset đã flush; flush phải idempotent (theo offset/batch id) để retry không đếm hai lần.
+- **Bẫy:** "Redis `INCR` là đủ cho mọi quy mô." Một key nóng vẫn dồn vào một node và một core.
