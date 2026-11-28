@@ -197,7 +197,7 @@ function SessionView({ locale, text, session, setSession, onExit, onRestart }: {
           {session.isRevealed ? (
             <>
               <div className="mt-5 border-t border-border pt-5">
-                <AnswerBody locale={locale} answer={answer} isPro={current.access === "pro"} limitLabel={proStrings(locale).limitInline} lockVariant="review" loadingLabel={text.loadingAnswer} emptyLabel={text.reader.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} />
+                <AnswerBody locale={locale} answer={answer} isPro={current.access === "pro"} limitLabel={proStrings(locale).limitInline} lockVariant="review" loadingLabel={text.loadingAnswer} emptyLabel={text.reader.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} followUpsLabel={text.reader.followUps} />
                 <Link href={current.href} prefetch={false} className="mt-4 inline-flex h-9 items-center gap-1 text-ui font-semibold text-primary underline-offset-4 hover:underline">
                   {text.source}
                   <ArrowRight className="size-3.5" />

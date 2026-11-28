@@ -10,31 +10,67 @@ related: [thread-pool-sizing, completablefuture-vs-future, threadlocal-leak-cont
 
 ## Short answer
 
-Virtual threads are JVM-managed threads, very cheap (hundreds of bytes to a few KB), scheduled M:N onto a few carrier threads (a ForkJoinPool sized to the core count). When one blocks on I/O, the JVM unmounts it so the carrier can run something else. They raise throughput for I/O-bound work while you keep writing readable blocking code; they don't make CPU-bound work faster and don't remove downstream limits like the DB connection pool.
+A virtual thread is a **cheap thread managed by the JVM**: when it hits blocking I/O, the JVM takes it off the real thread so that thread can run other work. It raises **how many I/O-waiting requests you can serve at once** while you keep writing readable blocking code; it does **not** make CPU-heavy work faster and does not widen your DB connection pool.
 
-## Deep dive
+## 1. What is a virtual thread?
+
+- **Cheap**: a few hundred bytes to a few KB each; you can create hundreds of thousands.
+- **M:N**: many virtual threads run on a few **carrier threads** (a `ForkJoinPool` sized to the core count).
+- **Unmount**: while waiting on I/O, the virtual thread leaves its carrier; the carrier runs another virtual thread.
 
 ```java
 try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
-  var a = exec.submit(() -> userClient.get(id));
-  var b = exec.submit(() -> orderClient.list(id));
-  return new View(a.get(), b.get());
+    var user   = exec.submit(() -> userClient.get(id));
+    var orders = exec.submit(() -> orderClient.list(id));
+    return new View(user.get(), orders.get());   // blocking code that still scales
 }
 ```
 
-**What they help with**: thread-per-request scales to tens of thousands of concurrent requests without going reactive. Spring Boot 3.2+ (and Boot 4): `spring.threads.virtual.enabled=true`.
+Spring Boot 3.2+ (Boot 4 too): `spring.threads.virtual.enabled=true`.
 
-**Pitfalls**:
-- **Pinning**: on Java 21–23, blocking inside `synchronized` or a native call holds the carrier; JDK 24 (JEP 491) fixed the `synchronized` case; pinning remains when native code calls back into Java and blocks, or when blocking in a class initializer. Detect it with the JFR event `jdk.VirtualThreadPinned` (the `jdk.tracePinnedThreads` flag was removed in 24).
-- **Don't pool virtual threads**: create one per task. Limit concurrency with a `Semaphore`, not a pool size.
-- **Pushing load downstream**: 10,000 virtual threads hitting a DB with 20 Hikari connections means 9,980 threads waiting for a connection and timing out.
-- Large ThreadLocals multiplied by a huge thread count cost memory.
-- CPU-bound work still belongs on a platform-thread pool sized to the cores.
+## 2. What do they help with, and what not?
 
-**Do you still need CompletableFuture?** For I/O-heavy business code, usually not: virtual threads with blocking code perform about the same while being easier to read, with clearer stack traces and debugging. CF remains useful for non-blocking pipelines, composing APIs that already return CFs, or older Java versions. Structured concurrency (`StructuredTaskScope`, still a preview as of JDK 27, final in JDK 28) ties subtasks' lifetime to the block that created them: if one branch fails, the others are cancelled, with no orphaned background tasks as with CF.
+| Situation | Helps? | Why |
+|---|---|---|
+| Tens of thousands of requests waiting on HTTP/DB | Yes | A waiting thread doesn't hold a carrier |
+| Latency of a single request | No | The request still waits on I/O as before |
+| CPU-heavy work (compression, crypto, computation) | No | You still only have as many cores |
+| DB calls with a 20-connection pool | No | 10,000 threads still fight over 20 connections |
 
-## Tips & follow-ups
+## 3. What are the traps when switching?
 
-- Follow-up: "Versus WebFlux?" → both solve I/O concurrency; virtual threads keep imperative code, reactive still shines at backpressure and streaming.
-- Senior signal: say you'd measure before and after, and check pinning with JFR during migration.
-- **Common misconception:** virtual threads make each request faster. Per-request latency is unchanged; what grows is how many concurrent requests you can serve.
+- **Pinning** (holding the carrier): on Java 21–23, blocking inside `synchronized` pins the carrier. **JDK 24 (JEP 491)** fixed this, so Java 25 LTS is the version to use.
+- **Don't pool virtual threads**: create one per task. Limit concurrency with a `Semaphore`, not with a pool size.
+- **Pushing load onto dependencies**: threads are cheap but the DB is not; you still need limits on the layer below.
+- **Large ThreadLocals** multiplied by a huge number of threads eat memory.
+
+```java
+Semaphore db = new Semaphore(20);       // matches the Hikari pool size
+db.acquire();
+try { repo.save(order); } finally { db.release(); }
+```
+
+## 4. Do you still need CompletableFuture?
+
+For business code that calls I/O, **usually not**: virtual threads plus blocking code give similar performance with clearer stack traces and debugging. CompletableFuture still fits when you need a non-blocking pipeline, when an existing API already returns `CompletableFuture`, or when you still run an old Java.
+
+## Summary
+
+- Virtual threads are cheap, run M:N on carriers and unmount while waiting on I/O.
+- They raise throughput for I/O waits, not latency, and don't help CPU work.
+- Don't pool virtual threads; limit with a `Semaphore`.
+- Pinning caused by `synchronized` is gone since JDK 24; use Java 25 LTS.
+- CompletableFuture is only still needed for non-blocking pipelines or existing APIs.
+
+## Follow-up questions
+
+- **Compared with WebFlux?** Both solve I/O concurrency; virtual threads keep imperative code, reactive is still strong at backpressure and streaming.
+- **How do you migrate safely?** Measure before and after, turn on JFR to catch pinning, and check the limits of the DB pool and HTTP clients.
+- **Where does CPU-heavy work go?** A platform thread pool sized to the core count.
+- **Trap:** "Virtual threads make each request faster." Per-request latency doesn't change; what grows is the number of concurrent requests.
+
+::::deep[Remaining pinning, detection tools and structured concurrency]
+- **Pinning still happens after JEP 491** when native code calls back into Java and then blocks, or when blocking inside a class initializer.
+- **Detection**: the JFR event `jdk.VirtualThreadPinned`. The `jdk.tracePinnedThreads` flag was removed in JDK 24.
+- **Structured concurrency** (`StructuredTaskScope`): still a preview up to JDK 27, final in JDK 28. It ties the lifetime of child tasks to the block of code that created them: if one branch fails, the others are cancelled, with no tasks leaking in the background as with CompletableFuture.
+::::

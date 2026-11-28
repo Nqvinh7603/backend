@@ -36,3 +36,65 @@ Ghi đè có hiệu lực trong vài giây, không cần build lại (cùng cơ 
 Không chắc thì chọn `pro`. Tỉ lệ mong muốn: khoảng 30–45% câu `free`.
 
 Lần phân loại đầu (26/11/2026): 201 `free` / 246 `pro` trên 447 câu (45%), hai lượt đọc (lượt hai chỉ siết `free` → `pro`).
+
+## Cách viết đáp án
+
+Từ 28/11/2026 mọi đáp án viết theo dạng "ôn nhanh": người đọc lướt được trong 2–3 phút, nhớ được ý chính, chi tiết nâng cao gập lại.
+Bản thử đầu tiên (12 câu, dùng làm mẫu khi viết lại các câu còn lại):
+`java-core/java-double-equals-vs-equals`, `java-core/equals-hashcode-contract`, `collections-dsa/concurrenthashmap-internals`,
+`concurrency/java-virtual-threads`, `spring-boot/spring-bean-scopes-singleton-thread-safety`, `jpa-hibernate/jpa-n-plus-one-problem`,
+`transactions/isolation-levels-read-anomalies`, `sql-queries/composite-index-leftmost-prefix`, `caching-redis/cache-avalanche-breakdown`,
+`system-design/design-url-shortener`, `behavioral/incident-response-first-15-minutes`, `ai-llm/function-calling-who-executes-tools`.
+
+### Khung (bản vi; bản en giống hệt 1:1)
+
+```markdown
+---
+(frontmatter giữ nguyên: title, level, access, order, tags, posts, related)
+---
+
+## Trả lời ngắn                      ← en: ## Short answer
+
+1–2 câu bình dân, nói được trong 10 giây. **In đậm** từ khoá.
+
+## 1. <câu hỏi con người đọc sẽ hỏi>?
+## 2. ...                            ← 2–5 mục đánh số "## N. "
+
+## Tóm tắt                           ← en: ## Summary
+- 3–5 gạch đầu dòng, mỗi dòng một ý để đọc thuộc
+
+## Câu hỏi nối tiếp                  ← en: ## Follow-up questions
+- **Câu hỏi?** Một dòng đáp.
+- **Bẫy:** hiểu lầm thường gặp      ← en: **Trap:**
+
+::::deep[<tên mô tả nội dung gập>]
+Chi tiết nâng cao còn đúng mà không vừa phần trên.
+::::
+```
+
+### Mỗi mục đánh số
+
+- Tiêu đề là câu hỏi con thật: "1. `==` so cái gì?", "3. Inject prototype vào singleton có gì sai?". Không đặt tiêu đề kiểu "Tổng quan".
+- 1–2 câu ngắn, mỗi câu một ý. Thuật ngữ tiếng Anh giữ nguyên, lần đầu kèm giải nghĩa trong ngoặc: "immutable (không đổi được)".
+- Sau đó là một trong ba thứ:
+  - code nhỏ 3–8 dòng, kết quả ghi ở comment cuối dòng: `a == b;  // false (hai object khác nhau)`;
+  - danh sách `- **Từ khoá**: giải thích ngắn`;
+  - bảng so sánh `| Tiêu chí | A | B |`, 3–6 dòng.
+- Không đoạn văn dày thuật ngữ. Câu nào dài quá hai dòng thì tách.
+
+### Độ dài và chi tiết
+
+- Bản vi: 250–500 từ hiển thị (`node apps/web/scripts/count-words.mjs src/content/interview/vi/<chủ đề>/<slug>.md`, cột `visible`; không tính code và `::::deep`).
+- Viết lại một câu cũ: giữ mọi sự kiện đúng (số liệu, tên API, phiên bản). Cái không vừa phần chính thì chuyển vào `::::deep`, không xoá.
+  Sửa sự kiện đã lỗi thời theo tài liệu chính thức (JEP, docs Spring, docs PostgreSQL/MySQL…), mốc hiện tại: Java 25 LTS, Spring Boot 4.x.
+- Câu `pro` giữ nguyên giá trị "bí kíp" (playbook, số liệu, đánh đổi): giải thích dễ hiểu đặt trước, playbook nằm trong các mục đánh số hoặc trong `::::deep`.
+- Câu behavioral / thiết kế hệ thống: các mục là các bước (`## 1. Làm rõ yêu cầu`, `## 2. Ước lượng`…), có một mục "Câu trả lời mẫu" ngắn (blockquote) hoặc kịch bản theo phút trong `::::deep`.
+- Tên khối gập mô tả nội dung ("Bên trong: resize hợp tác, bộ đếm size…"), không ghi "Đi sâu" / "Going deeper": trang đã tự in nhãn "Đào sâu" phía trên.
+- Tiếng Việt tự nhiên, không dịch từng chữ; không nhắc khoá học, slide hay nguồn ghi chép.
+
+### Trang hiển thị thế nào (apps/web/src/features/interview/server/parse.ts)
+
+Có ít nhất một tiêu đề `## <số>. ` thì câu được hiểu là dạng mới: mục đầu là khung "Trả lời ngắn"; các mục giữa (kể cả Tóm tắt)
+hiện thành tiêu đề có neo `#`; mục cuối là khung "Câu hỏi nối tiếp"; khối `::::deep` ở mục cuối được dời lên ngay sau Tóm tắt.
+Vì vậy luôn giữ đúng thứ tự: Trả lời ngắn → mục đánh số → Tóm tắt → Câu hỏi nối tiếp (+ `::::deep`). Câu chưa viết lại (ba mục
+Trả lời ngắn / Giải thích sâu / Mẹo trả lời) vẫn hiện như cũ.

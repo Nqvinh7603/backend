@@ -152,7 +152,13 @@ export async function renderAnswer(markdown: string): Promise<RenderedAnswer> {
   const sections = splitSections(markdown);
   const html = async (text: string) => (text ? (await renderMarkdown(text)).html : "");
   const [short, details, tips] = await Promise.all([html(sections.short), html(sections.details), html(sections.tips)]);
-  return { short, details, tips };
+  return { short, details: withHeadingAnchors(details), tips };
+}
+
+// Dạng "ôn nhanh": mỗi mục đánh số trong phần giải thích là H2 có neo "#" bên phải (hiện khi rê chuột, luôn hiện trên điện thoại),
+// bấm để lấy link tới đúng mục. Neo chỉ để trang trí cho người nhìn: trình đọc màn hình đã có tiêu đề.
+export function withHeadingAnchors(html: string) {
+  return html.replace(/<h2 id="([^"]+)">([\s\S]*?)<\/h2>/g, (_, id: string, inner: string) => `<h2 id="${id}">${inner}<a class="heading-anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a></h2>`);
 }
 
 type Link = { title: string; href: string };

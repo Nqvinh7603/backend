@@ -10,28 +10,59 @@ related: [how-database-index-works-btree, covering-index-and-scan-types, sql-top
 
 ## Short answer
 
-A composite index sorts by `a`, then by `b` within each `a`, then by `c` — like a phone book sorted by surname then first name. It serves conditions on the leftmost prefix: `a`, `a + b`, `a + b + c`; `WHERE b = ?` alone usually can't seek. Ordering rule: equality (`=`) columns first, then the column used for `ORDER BY` or a range comparison last.
+A composite index `(a, b, c)` is sorted by `a`, then by `b` within each `a`, then by `c`, like **a phone book sorted by last name, then first name**. It serves conditions on the **leftmost prefix**: `a`, `a + b`, `a + b + c`. Column order: **equality (`=`) columns first**, the `ORDER BY` or range column **last**.
 
-## Deep dive
+## 1. Which queries can index `(a, b, c)` serve?
 
-| Query | Uses index `(a, b, c)`? |
+| Query | Uses the index? |
 |---|---|
 | `a = 1` | Yes |
 | `a = 1 AND b = 2` | Yes |
-| `a = 1 AND c = 3` | Seek on `a`, filter `c` on the entries (no seek on `c`) |
-| `b = 2` | No direct seek. Skip scan (MySQL 8.0.13+, PostgreSQL 18+) jumps through each value of `a`, worth it only when `a` has few values; PostgreSQL 17 and earlier can only scan the whole index |
-| `a = 1 ORDER BY b` | Yes, the Sort disappears |
-| `a > 1 AND b = 2` | Seek on `a`, `b` only filters |
+| `a = 1 AND c = 3` | Seeks on `a`; `c` is only a filter |
+| `b = 2` | No direct seek (see section 3) |
+| `a = 1 ORDER BY b` | Yes, and skips the Sort step |
+| `a > 1 AND b = 2` | Seeks on `a`; `b` is only a filter |
 
-**A range "cuts" the index:** after a range column, later columns are no longer contiguous in sort order. So for `WHERE status = ? AND created_at > ? ORDER BY created_at`, choose `(status, created_at)`, not `(created_at, status)`.
+## 2. Why must the range comparison go last?
 
-**Trick question:** does `(a, b)` let `WHERE a BETWEEN x AND y ORDER BY b` skip the Sort? **No** — `b` is ordered within each `a` value, but across several `a` values `b` has no global order. Only `a = const` removes the Sort. With a small `LIMIT`, an index on `(b)` filtering `a` can be better.
+After a range column (`>`, `<`, `BETWEEN`), the following columns are **no longer sorted contiguously**, so they can only filter, not seek.
 
-**Selectivity:** "most selective column first" is a secondary rule; what matters more is which columns always appear as `=` in the queries. One `(tenant_id, created_at)` index serves most multi-tenant queries.
+```sql
+-- Query
+WHERE status = 'PAID' AND created_at > now() - interval '7 days'
+ORDER BY created_at;
 
-## Tips & follow-ups
+CREATE INDEX ON orders (status, created_at);   -- right: = first, range last
+-- (created_at, status): status can only filter
+```
 
-- Design indexes from real queries, not from tables: list the top queries by total time.
-- One good composite index can replace several single-column ones; PostgreSQL's BitmapAnd can combine singles but less efficiently.
-- `ORDER BY a ASC, b DESC` needs an index on `(a, b DESC)`.
-- **Common misconception:** "the order of conditions in `WHERE` must match the index column order" — the optimizer ignores written order, only which columns are present.
+## 3. What if you only filter on `b`?
+
+There is no direct seek. A **skip scan** jumps through each value of `a` and seeks `b` inside it:
+
+- Available in **MySQL 8.0.13+** and **PostgreSQL 18+**.
+- Only worth it when `a` has **few distinct values**.
+- PostgreSQL 17 and earlier just scan the whole index.
+
+## 4. Should the most selective column always go first?
+
+**Not necessarily.** That is only a secondary rule. What matters more is which column **always appears with `=`** in your queries. For example, `(tenant_id, created_at)` serves most queries of a multi-tenant system, even though `tenant_id` is not very selective.
+
+## Summary
+
+- Index `(a, b, c)` is sorted `a` → `b` → `c`; it serves the leftmost prefix.
+- `=` columns first, range or `ORDER BY` column last.
+- After a range column, later columns can only filter.
+- Filtering on `b` alone needs a skip scan (MySQL 8.0.13+, PostgreSQL 18+), only worth it when `a` has few values.
+- Design indexes from real queries, not from tables.
+
+## Follow-up questions
+
+- **Can index `(a, b)` skip the Sort for `WHERE a BETWEEN x AND y ORDER BY b`?** No. Within each value of `a`, `b` is ordered, but across several `a` values it isn't. Only `a = const` skips the Sort; with a small `LIMIT`, an index on `(b)` that filters `a` can be faster.
+- **What index does `ORDER BY a ASC, b DESC` need?** `(a, b DESC)`.
+- **Can several single-column indexes replace it?** PostgreSQL can combine them with BitmapAnd, but that is worse than one good composite index.
+- **Trap:** "The order of conditions in `WHERE` must match the index column order." The optimizer ignores the written order; it only cares which columns are present.
+
+::::deep[Where to start choosing indexes]
+List the queries with the highest **total time** (`pg_stat_statements` in PostgreSQL, Performance Schema in MySQL), then design indexes for them. One right composite index often replaces several single-column indexes, making reads faster and writes lighter.
+::::

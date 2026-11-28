@@ -10,36 +10,76 @@ related: [equals-hashcode-contract, java-string-immutability-string-pool, java-w
 
 ## Short answer
 
-For primitives `==` compares values; for references `==` compares identity, i.e. whether both variables point to the same object. `equals` compares content as the class defines it; the default `Object.equals` is just `==`. Compare strings with `equals`, arrays with `Arrays.equals` (or `Arrays.deepEquals` for nested arrays), and enums with `==`, which is correct and null-safe.
+`==` asks "**is this the same object?**" (for primitives it compares values). `equals` asks "**is the content equal?**", as the class defines it. Compare strings with `equals`, arrays with `Arrays.equals`, and enums with `==`.
 
-## Deep dive
+## 1. What does `==` compare?
+
+For **primitives** (`int`, `long`, `char`…), `==` compares values. For **references**, `==` compares **identity**: do both variables point to the same object on the heap?
 
 ```java
+int x = 5, y = 5;
+x == y;                          // true (compares values)
+
 String a = "hi";
 String b = new String("hi");
-a == b;                 // false: two different objects
-a.equals(b);            // true
-"hi".equals(input);     // safe when input is null
-Objects.equals(x, y);   // safe when either may be null
-
-int[] p = {1, 2}, q = {1, 2};
-p.equals(q);            // false: arrays don't override equals
-Arrays.equals(p, q);    // true
-int[][] m1 = {{1}}, m2 = {{1}};
-Arrays.deepEquals(m1, m2); // true
-
-status == Status.ACTIVE // enum: each constant is a singleton
+a == b;                          // false (two different objects)
+a.equals(b);                     // true (same content)
 ```
 
-Why `==` for enums: each enum constant has exactly one instance in the JVM, so `==` is fast, never throws NPE when `status` is `null`, and is type-checked by the compiler (comparing `Status` with `Color` is a compile error, while `equals` compiles and is always `false`).
+## 2. What does `equals` compare?
 
-Identical string literals usually point to the same object in the string pool, so `"hi" == "hi"` is `true`, but strings created at runtime (read from a request, non-constant concatenation) are new objects. Never let code depend on that.
+`equals` compares **content**, but only if the class overrides it. The default `Object.equals` is just `==`.
 
-For your own classes, override `equals` (and `hashCode`) to compare by content; a `record` generates them for you.
+- **String, Integer, LocalDate…**: already override it and compare by value.
+- **Your own classes**: you must override `equals` (and `hashCode`) yourself. A `record` generates both.
+- **Arrays**: do not override it, so `p.equals(q)` still compares identity.
 
-## Tips & follow-ups
+## 3. How do you compare strings, arrays and enums correctly?
 
-- Case-insensitive comparison: `equalsIgnoreCase`; locale- or accent-aware comparison: `Collator`.
-- Follow-up: "What about `BigDecimal`?" → `equals` also compares scale (`2.0` is not equal to `2.00`); compare values with `compareTo`.
-- Senior angle: enable static analysis rules (SpotBugs, Error Prone, Sonar) that flag `==` on `String`/wrappers.
-- **Common misconception:** "`==` on Strings sometimes works, so it is fine." It works because of the string pool and fails with runtime data.
+| Type | Correct comparison | Note |
+|---|---|---|
+| `String` | `a.equals(b)` | `"hi".equals(input)` is safe when `input` is `null` |
+| Both may be `null` | `Objects.equals(x, y)` | Never throws NPE |
+| One-dimensional array | `Arrays.equals(p, q)` | `p.equals(q)` always compares identity |
+| Nested array | `Arrays.deepEquals(m1, m2)` | Compares the inner arrays too |
+| Enum | `status == Status.ACTIVE` | Each enum constant is a single instance |
+
+```java
+int[] p = {1, 2}, q = {1, 2};
+p.equals(q);                     // false (arrays don't override equals)
+Arrays.equals(p, q);             // true
+Arrays.deepEquals(new int[][]{{1}}, new int[][]{{1}}); // true
+```
+
+## 4. Why should enums use `==`?
+
+Each enum constant has **exactly one instance** in the JVM, so `==` is correct. You also get three benefits:
+
+- **No NPE** when `status` is `null`.
+- **Compile-time type check**: comparing `Status` with `Color` using `==` is a compile error; `equals` still compiles and is always `false`.
+- **Fast**: it only compares addresses.
+
+## 5. Why does `"hi" == "hi"` return `true`?
+
+Identical **literals** share one object in the **string pool**, so `==` happens to work. Strings created at runtime (read from a request, non-constant concatenation) are new objects, and `==` fails. Never let code depend on this.
+
+```java
+"hi" == "hi";                    // true (same object in the pool)
+String s = readFromRequest();    // "hi"
+s == "hi";                       // false (new object at runtime)
+```
+
+## Summary
+
+- `==`: primitives compare values, references compare identity.
+- `equals`: compares content if the class overrides it; `Object`'s default is still `==`.
+- Strings use `equals` (or `Objects.equals` when either may be `null`).
+- Arrays use `Arrays.equals` / `Arrays.deepEquals`.
+- Enums use `==`: correct, null-safe and type-checked by the compiler.
+
+## Follow-up questions
+
+- **What about `BigDecimal`?** `equals` also compares scale: `2.0` is not equal to `2.00`. To compare values, use `compareTo(...) == 0`.
+- **Case-insensitive comparison?** `equalsIgnoreCase`. Locale- or accent-aware comparison: `Collator`.
+- **How do you stop this bug in a team?** Turn on static analysis rules (SpotBugs, Error Prone, Sonar) that flag `==` on `String` and wrappers.
+- **Trap:** "`==` on Strings sometimes works, so it is fine." It works because of the string pool and fails with runtime data.

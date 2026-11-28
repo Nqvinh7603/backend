@@ -21,6 +21,68 @@ describe("splitSections", () => {
   });
 });
 
+describe("splitSections (numbered quick-review format)", () => {
+  const md = [
+    "## Trả lời ngắn",
+    "",
+    "Ngắn **từ khoá**.",
+    "",
+    "## 1. A là gì?",
+    "",
+    "Một câu.",
+    "",
+    "```java",
+    "## not a heading",
+    "```",
+    "",
+    "## 2. So sánh",
+    "",
+    "| a | b |",
+    "|---|---|",
+    "| 1 | 2 |",
+    "",
+    "## Tóm tắt",
+    "",
+    "- Ý một",
+    "",
+    "## Câu hỏi nối tiếp",
+    "",
+    "- Hỏi? Đáp.",
+    "",
+    "::::deep[Bên trong]",
+    "Chi tiết.",
+    "::::",
+  ].join("\n");
+
+  it("Given numbered sections, When split, Then details keeps the ## headings of every middle section (Tóm tắt included)", () => {
+    const { short, details } = splitSections(md);
+    expect(short).toBe("Ngắn **từ khoá**.");
+    expect(details.startsWith("## 1. A là gì?")).toBe(true);
+    expect(details).toContain("## 2. So sánh");
+    expect(details).toContain("## Tóm tắt\n\n- Ý một");
+    expect(details).toContain("```java\n## not a heading\n```");
+  });
+
+  it("Given a ::::deep block after the follow-ups, When split, Then it moves to the end of details and tips keeps only the follow-ups", () => {
+    const { details, tips } = splitSections(md);
+    expect(tips).toBe("- Hỏi? Đáp.");
+    expect(details.endsWith("::::deep[Bên trong]\nChi tiết.\n::::")).toBe(true);
+    expect(details.indexOf("## Tóm tắt")).toBeLessThan(details.indexOf("::::deep"));
+  });
+
+  it("Given the English mirror, When split, Then the shape is the same", () => {
+    const en = md.replace("Trả lời ngắn", "Short answer").replace("Tóm tắt", "Summary").replace("Câu hỏi nối tiếp", "Follow-up questions");
+    const vi = splitSections(md);
+    const out = splitSections(en);
+    expect(out.tips).toBe(vi.tips);
+    expect(out.details).toContain("## Summary");
+  });
+
+  it("Given numbered sections but no trailing unnumbered section, When split, Then everything after the short answer is details and tips is empty", () => {
+    expect(splitSections("## S\n\nshort\n\n## 1. One\n\nx\n\n## 2. Two\n\ny")).toEqual({ short: "short", details: "## 1. One\n\nx\n\n## 2. Two\n\ny", tips: "" });
+  });
+});
+
 describe("compareQuestions / isLevel", () => {
   it("orders by order, then level, then slug", () => {
     const items = [

@@ -1,26 +1,67 @@
-// Câu hỏi trong bộ câu hỏi riêng (src/content/interview/<ngôn ngữ>/<chủ đề>/<slug>.md): ba mục H2 theo thứ tự
-// Trả lời ngắn / Giải thích sâu / Mẹo trả lời (tên mục theo ngôn ngữ, nên tách theo vị trí). Hàm thuần để test được.
+// Câu hỏi trong bộ câu hỏi riêng (src/content/interview/<ngôn ngữ>/<chủ đề>/<slug>.md). Hai dạng đáp án, hàm thuần để test được:
+// - Dạng cũ, ba mục H2 theo thứ tự: Trả lời ngắn / Giải thích sâu / Mẹo trả lời (tên mục theo ngôn ngữ, nên tách theo vị trí).
+// - Dạng "ôn nhanh" (README "Cách viết đáp án", 28/11/2026): Trả lời ngắn, các mục đánh số "## 1. …", "## Tóm tắt",
+//   "## Câu hỏi nối tiếp", rồi ::::deep[…]. Nhận ra nhờ có ít nhất một H2 bắt đầu bằng số ("## 1. ").
+//   short = mục đầu; details = các mục giữa GIỮ NGUYÊN dòng "## " (trang hiện chúng thành H2 có neo #) cộng các khối ::::deep;
+//   tips = mục cuối (câu hỏi nối tiếp) đã bỏ khối ::::deep. Khối gập vì vậy nằm ngay sau Tóm tắt, trước khung câu hỏi nối tiếp.
 
 export type QuestionLevel = "junior" | "mid" | "senior";
 export type AnswerSections = { short: string; details: string; tips: string };
 
 const FENCE = /^(```|~~~)/;
+const NUMBERED = /^##\s+\d+[.)]\s/;
+
+type Part = { heading: string | null; lines: string[] };
 
 // Tách theo các dòng "## " ngoài khối code. Phần trước mục đầu tiên (nếu có) gộp vào "Trả lời ngắn".
 export function splitSections(markdown: string): AnswerSections {
-  const parts: string[][] = [[]];
+  const parts: Part[] = [{ heading: null, lines: [] }];
   let fence: string | null = null;
   for (const line of markdown.split("\n")) {
     if (FENCE.test(line)) fence = fence ? null : line.slice(0, 3);
     if (!fence && /^## /.test(line)) {
-      parts.push([]);
+      parts.push({ heading: line, lines: [] });
       continue;
     }
-    parts[parts.length - 1].push(line);
+    parts[parts.length - 1].lines.push(line);
   }
-  const [intro, short = [], details = [], ...rest] = parts;
   const text = (lines: string[]) => lines.join("\n").trim();
-  return { short: [text(intro), text(short)].filter(Boolean).join("\n\n"), details: text(details), tips: rest.map(text).filter(Boolean).join("\n\n") };
+  const [intro, short = { heading: null, lines: [] }, ...others] = parts;
+  const shortText = [text(intro.lines), text(short.lines)].filter(Boolean).join("\n\n");
+  if (!others.some((part) => part.heading && NUMBERED.test(part.heading))) {
+    const [details = { lines: [] }, ...rest] = others;
+    return { short: shortText, details: text(details.lines), tips: rest.map((part) => text(part.lines)).filter(Boolean).join("\n\n") };
+  }
+  const last = others[others.length - 1];
+  const hasTips = others.length >= 2 && !NUMBERED.test(last.heading ?? "");
+  const middle = hasTips ? others.slice(0, -1) : others;
+  const { kept, deep } = hasTips ? takeDeepBlocks(last.lines) : { kept: [], deep: [] };
+  const details = [...middle.map((part) => [part.heading ?? "", text(part.lines)].filter(Boolean).join("\n\n")), ...deep.map(text)].filter(Boolean).join("\n\n");
+  return { short: shortText, details, tips: text(kept) };
+}
+
+// Tách các khối ::::deep[…] … :::: (đóng bằng đúng số dấu hai chấm đã mở) ra khỏi một mục, bỏ qua khối code.
+function takeDeepBlocks(lines: string[]) {
+  const kept: string[] = [];
+  const deep: string[][] = [];
+  let fence: string | null = null;
+  let block: string | null = null;
+  for (const line of lines) {
+    if (!block && FENCE.test(line)) fence = fence ? null : line.slice(0, 3);
+    if (block) {
+      deep[deep.length - 1].push(line);
+      if (line.trim() === block) block = null;
+      continue;
+    }
+    const open = !fence && line.match(/^(:{4,})deep\b/);
+    if (open) {
+      block = open[1];
+      deep.push([line]);
+      continue;
+    }
+    kept.push(line);
+  }
+  return { kept, deep };
 }
 
 export function isLevel(value: unknown): value is QuestionLevel {

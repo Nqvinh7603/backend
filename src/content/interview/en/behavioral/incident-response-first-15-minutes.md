@@ -10,27 +10,55 @@ related: [blameless-postmortem-action-items, deadline-pressure-estimate-communic
 
 ## Short answer
 
-The priority is reducing impact, not finding the root cause. I confirm the scope on dashboards, open an incident channel and assign an incident commander, check "what just changed" (deploy, config, feature flag, traffic, dependency), and if there was a recent change, roll back first and investigate later. In parallel, update stakeholders on a fixed cadence.
+The priority is **reducing impact**, not finding the root cause yet. Confirm the scope, open an incident channel and name an **incident commander**, ask "**what just changed?**", and if something changed recently, **roll back first and investigate later**, while updating stakeholders on a fixed cadence.
 
-## Deep dive
+## 1. Minutes 0–3: confirm and declare the incident
 
-### The first 15 minutes
-- **Minutes 0–3**: confirm the alert is real and the scope: which endpoints, which region, what % of requests. Declare the incident and open a dedicated channel.
-- **Minutes 3–5**: assign roles. The incident commander coordinates, decides and communicates; others debug. The IC shouldn't debug, because they lose the big picture and nobody is coordinating.
-- **Minutes 5–10**: find the latest change. A deploy 20 minutes ago? → roll back. A failing dependency? → enable fallbacks, open the circuit breaker, turn off the feature flag.
-- **Minutes 10–15**: verify the mitigation on metrics; send an update: "what's affected, what we're doing, next update at…".
+- Is the alert real? Check the dashboard: **which endpoint, which region, what % of requests**.
+- If it is real, **declare an incident** and open a dedicated channel; don't handle it piecemeal in a shared chat.
 
-### Roll back or fix forward
-Roll back when a recent change is the suspect and rollback is safe (no backward-incompatible migration). Fix forward when rollback isn't feasible (schema already changed, data already written in the new format) or the fix is small, obvious and the pipeline is fast. Default to rollback because it's a known-good state.
+## 2. Minutes 3–5: assign roles
 
-### Example: "Connection is not available, request timed out after 30000ms"
-That's Hikari running out of connections. Don't rush to enlarge the pool. Ask who is holding connections: usually slow queries (missing index, locks), transactions holding a connection while making outbound HTTP calls, or a connection leak. Look at `hikaricp_connections_pending`, the slow query log, `pg_stat_activity`. A bigger pool can pile more load onto a DB that's already overloaded.
+- **Incident commander (IC)**: coordinates, decides, communicates.
+- **Debuggers**: find the cause and carry out the mitigation.
+- The IC **doesn't debug**: diving into debugging loses the big picture and leaves no one coordinating.
 
-### Retry storms
-When a dependency slows down, every client retrying multiplies the load and the dependency can't recover. Prevent it with exponential backoff with jitter, capped attempts, retry budgets, circuit breakers, and retrying at only one layer.
+## 3. Minutes 5–10: find "what just changed"
 
-## Tips & follow-ups
+| Change | First action |
+|---|---|
+| Deploy 20 minutes ago | Roll back |
+| Config, feature flag | Restore the old value, turn the flag off |
+| Failing dependency | Enable fallback, circuit breaker |
+| Traffic spike | Rate limit, scale out |
 
-- Sample phrasing: "I rolled back first because the deploy 15 minutes earlier was the obvious suspect; the root cause went to the postmortem."
-- Senior signal: talk about stakeholder communication and update cadence, not just the technical steps.
-- **Common misconception:** you must understand the cause before acting. Restore service first, understand later.
+**Roll back or fix forward?** Lean towards **rolling back** by default because the old version is proven, as long as the rollback is safe (no backward-incompatible migration). Fix forward when you can't roll back (the schema changed, data was written in a new format), or when the fix is small, clear and the pipeline is fast.
+
+## 4. Minutes 10–15: verify and report
+
+- Does the mitigation **show on the metrics** (5xx rate, latency)?
+- Send an update with three points: **what is affected, what we are doing, when the next update is**.
+
+## 5. Sample answer (one minute out loud)
+
+> "First I confirm the scope on the dashboard, declare an incident and open a dedicated channel. I take the incident commander role and hand debugging to a teammate. I see a deploy 15 minutes ago, so I roll back right away because it's the most obvious suspect; the root cause goes to the postmortem. Once the 5xx rate is back to normal, I update stakeholders and set the time of the next update."
+
+## Summary
+
+- Restore the service first, understand the cause later.
+- Declare an incident, open a dedicated channel, have an IC who doesn't debug.
+- Ask "what just changed"; default to rolling back if it's safe.
+- Verify the mitigation on metrics, update stakeholders on a fixed cadence.
+
+## Follow-up questions
+
+- **The log says "Connection is not available, request timed out after 30000ms"; do you grow the pool?** Not yet. Hikari is out of connections; ask who is holding them (see the folded section below).
+- **A dependency is slow and clients retry en masse?** That's a retry storm; see the folded section below.
+- **What makes the answer stand out?** Talking about stakeholder communication and update cadence, not only the technical part.
+- **Trap:** "You must understand the cause before acting." Restore first, understand later.
+
+::::deep[Two common follow-ups: Hikari out of connections and retry storms]
+**"Connection is not available, request timed out after 30000ms"**: Hikari is out of connections. Don't rush to grow the pool. Ask: who is holding the connections? Usually a slow query (missing index, waiting on a lock), a transaction holding a connection while calling HTTP outside, or a connection leak. Check `hikaricp_connections_pending`, the slow query log, `pg_stat_activity`. Growing the pool can push even more load onto a DB that is already overloaded.
+
+**Retry storm**: when a dependency is slow, every client retries at once, multiplying the load so the dependency can't recover. Prevent it with exponential backoff with jitter, a retry limit, a retry budget, a circuit breaker, and retrying at one layer only.
+::::

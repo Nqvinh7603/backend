@@ -10,36 +10,76 @@ related: [equals-hashcode-contract, java-string-immutability-string-pool, java-w
 
 ## Trả lời ngắn
 
-Với primitive, `==` so giá trị; với tham chiếu, `==` so identity, tức hai biến có trỏ cùng một object không. `equals` so nội dung theo cách class định nghĩa; mặc định của `Object.equals` cũng chỉ là `==`. Chuỗi so bằng `equals`, mảng so bằng `Arrays.equals` (hoặc `Arrays.deepEquals` cho mảng lồng), còn enum so bằng `==` là đúng và an toàn null.
+`==` hỏi "**cùng một object không**" (với primitive thì so giá trị). `equals` hỏi "**nội dung có bằng nhau không**", theo cách class tự định nghĩa. Chuỗi so bằng `equals`, mảng so bằng `Arrays.equals`, enum so bằng `==`.
 
-## Giải thích sâu
+## 1. `==` so cái gì?
+
+Với **primitive** (`int`, `long`, `char`…), `==` so giá trị. Với **tham chiếu** (reference), `==` so **identity** (danh tính): hai biến có trỏ cùng một object trên heap không.
 
 ```java
+int x = 5, y = 5;
+x == y;                          // true (so giá trị)
+
 String a = "hi";
 String b = new String("hi");
-a == b;                 // false: hai object khác nhau
-a.equals(b);            // true
-"hi".equals(input);     // an toàn khi input null
-Objects.equals(x, y);   // an toàn khi cả hai có thể null
-
-int[] p = {1, 2}, q = {1, 2};
-p.equals(q);            // false: mảng không override equals
-Arrays.equals(p, q);    // true
-int[][] m1 = {{1}}, m2 = {{1}};
-Arrays.deepEquals(m1, m2); // true
-
-status == Status.ACTIVE // enum: mỗi hằng là singleton
+a == b;                          // false (hai object khác nhau)
+a.equals(b);                     // true (cùng nội dung)
 ```
 
-Vì sao enum dùng `==`: mỗi hằng enum chỉ có đúng một instance trong JVM, `==` vừa nhanh, vừa không ném NPE khi `status` là `null`, vừa được compiler kiểm tra kiểu (so `Status` với `Color` là lỗi biên dịch, còn `equals` thì vẫn biên dịch và luôn `false`).
+## 2. `equals` so cái gì?
 
-Chuỗi literal giống nhau thường trỏ cùng object trong string pool nên `"hi" == "hi"` ra `true`, nhưng chuỗi tạo lúc runtime (đọc từ request, nối chuỗi không hằng) là object mới. Đừng để code phụ thuộc vào điều này.
+`equals` so **nội dung**, nhưng chỉ khi class đã override nó. Bản mặc định `Object.equals` chỉ là `==`.
 
-Với class tự viết, muốn so theo nội dung thì phải override `equals` (và `hashCode`); `record` tự sinh sẵn.
+- **String, Integer, LocalDate…**: đã override, so theo giá trị.
+- **Class tự viết**: phải tự override `equals` (và `hashCode`). `record` sinh sẵn cả hai.
+- **Mảng**: không override, nên `p.equals(q)` vẫn là so identity.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. So chuỗi, mảng, enum thế nào cho đúng?
 
-- So không phân biệt hoa thường: `equalsIgnoreCase`; so theo locale hoặc dấu tiếng Việt: `Collator`.
-- Hỏi tiếp: "`BigDecimal` thì sao?" → `equals` so cả scale (`2.0` khác `2.00`), so giá trị dùng `compareTo`.
-- Ý Senior: bật cảnh báo static analysis (SpotBugs, Error Prone, Sonar) cho `==` trên `String`/wrapper.
-- **Hiểu lầm thường gặp:** "`==` với String đôi khi đúng nên dùng được". Nó đúng nhờ string pool, sẽ sai với dữ liệu runtime.
+| Kiểu | Cách so đúng | Ghi chú |
+|---|---|---|
+| `String` | `a.equals(b)` | `"hi".equals(input)` an toàn khi `input` là `null` |
+| Có thể `null` cả hai | `Objects.equals(x, y)` | Không ném NPE |
+| Mảng một chiều | `Arrays.equals(p, q)` | `p.equals(q)` luôn so identity |
+| Mảng lồng | `Arrays.deepEquals(m1, m2)` | So cả mảng con |
+| Enum | `status == Status.ACTIVE` | Mỗi hằng enum là một instance duy nhất |
+
+```java
+int[] p = {1, 2}, q = {1, 2};
+p.equals(q);                     // false (mảng không override equals)
+Arrays.equals(p, q);             // true
+Arrays.deepEquals(new int[][]{{1}}, new int[][]{{1}}); // true
+```
+
+## 4. Vì sao enum lại nên dùng `==`?
+
+Mỗi hằng enum chỉ có **đúng một instance** trong JVM, nên `==` cho kết quả đúng. Thêm ba lợi ích:
+
+- **Không ném NPE** khi `status` là `null`.
+- **Compiler kiểm kiểu**: so `Status` với `Color` bằng `==` là lỗi biên dịch; `equals` vẫn biên dịch và luôn ra `false`.
+- **Nhanh**: chỉ so địa chỉ.
+
+## 5. Vì sao `"hi" == "hi"` lại ra `true`?
+
+Các **literal** giống nhau dùng chung một object trong **string pool**, nên `==` tình cờ đúng. Chuỗi tạo lúc chạy (đọc từ request, nối chuỗi không phải hằng) là object mới, `==` sẽ sai. Đừng để code dựa vào điều này.
+
+```java
+"hi" == "hi";                    // true (cùng object trong pool)
+String s = readFromRequest();    // "hi"
+s == "hi";                       // false (object mới lúc runtime)
+```
+
+## Tóm tắt
+
+- `==`: primitive so giá trị, reference so identity.
+- `equals`: so nội dung nếu class override; mặc định của `Object` vẫn là `==`.
+- String dùng `equals` (hoặc `Objects.equals` khi có thể `null`).
+- Mảng dùng `Arrays.equals` / `Arrays.deepEquals`.
+- Enum dùng `==`: đúng, an toàn `null`, được compiler kiểm kiểu.
+
+## Câu hỏi nối tiếp
+
+- **`BigDecimal` thì sao?** `equals` so cả scale: `2.0` khác `2.00`. So giá trị thì dùng `compareTo(...) == 0`.
+- **So không phân biệt hoa thường?** `equalsIgnoreCase`. So theo locale hoặc theo dấu tiếng Việt: `Collator`.
+- **Làm sao chặn lỗi này trong team?** Bật luật static analysis (SpotBugs, Error Prone, Sonar) cảnh báo `==` trên `String` và wrapper.
+- **Bẫy:** "`==` với String đôi khi đúng nên dùng được." Nó đúng nhờ string pool và sẽ sai với dữ liệu lúc runtime.

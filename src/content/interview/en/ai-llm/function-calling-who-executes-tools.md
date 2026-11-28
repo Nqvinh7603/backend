@@ -10,33 +10,59 @@ related: [agent-tool-idempotency-double-refund, agent-tool-authorization-least-p
 
 ## Short answer
 
-The application sends the model a list of tools with names, descriptions and JSON schemas for their arguments. The model runs nothing; it returns `tool_calls` with a tool name and arguments. Your application code decides whether to run it, runs it, sends the result back, and repeats until the model answers without a tool call. An agent is that loop with several self-directed steps.
+The model **runs nothing**: it only returns a **proposal to call a tool** (tool name + arguments). **Your application code** decides whether to run it, runs it, sends the result back to the model, and loops until the model finishes answering. An **agent** is that loop with many self-directed steps.
 
-## Deep dive
+## 1. What does the application send to the model?
 
-### The loop
+A list of tools, each with:
 
-1. The request carries the conversation and tool definitions.
-2. The model returns `tool_calls`, for example `proposeRefund("ORD-1042", 1500000)`.
-3. The application checks permissions and arguments, runs the tool, sends the result back as a message.
-4. The model reads the result, calls another tool or answers.
+- **A name**: e.g. `proposeRefund`.
+- **A description**: what the tool does and does **not** do. The model relies on it to choose a tool.
+- **A JSON schema** for the arguments.
 
-Every turn resends the whole conversation, so the number of turns drives tokens and latency.
+## 2. How does the loop work?
 
-### In Spring AI 2.x
+1. The request contains the conversation and the tool definitions.
+2. The model returns `tool_calls`, e.g. `proposeRefund("ORD-1042", 1500000)`.
+3. The application **checks permissions and arguments**, runs the tool, and sends the result back as a message.
+4. The model reads the result, then calls another tool or answers.
 
-- Declare tools with `@Tool(description = ...)` and `@ToolParam`; pass them with `.tools(...)`.
-- `ToolCallingAdvisor` is auto-registered in `ChatClient` and runs the loop; `ToolCallingManager` executes tools.
-- `ToolContext` carries data not sent to the model, such as `userId` and `tenantId`.
-- Per-user-turn limits: `spring.ai.tools.limits.max-calls-per-tool-default` defaults to 40, `max-total-tool-calls` to 150.
-- `@Tool(returnDirect = true)` returns the result straight to the caller without going through the model.
+Every turn resends **the whole conversation**, so the number of turns drives tokens and latency.
 
-### Design consequence
+## 3. How do you write it in Spring AI 2.x?
 
-Since the model only proposes, every control lives in the tool code: authenticate as the user, validate arguments like Internet input, idempotency for side-effecting tools, audit.
+```java
+class OrderTools {
+    @Tool(description = "Propose a refund, does NOT move money")
+    Proposal proposeRefund(@ToolParam(description = "Order id") String orderId, long amount) { ... }
+}
 
-## Tips & follow-ups
+chatClient.prompt(question).tools(new OrderTools()).call().content();
+```
 
-- Mention that the tool description drives which tool the model picks; say what it does and what it doesn't.
-- Follow-up: "When don't you need an agent?" → fixed processes: the LLM only extracts `{orderId, newAddress}`, the rest is code.
-- MCP standardises exposing tools to many clients, but doesn't change the permission and idempotency rules.
+- `ToolCallingAdvisor` registers itself in `ChatClient` and runs the whole loop; `ToolCallingManager` executes the tools.
+- `ToolContext` carries data that is **not sent to the model**, such as `userId`, `tenantId`.
+- `@Tool(returnDirect = true)`: returns the result straight to the caller, skipping the model.
+
+## 4. Why does this matter for design?
+
+The model only proposes, so **every control lives in the tool code**:
+
+- **Authorize by the user** asking, not by what the model says.
+- **Validate arguments** as if they came from the Internet.
+- **Idempotency** for tools with side effects (refunds, emails).
+- **Audit** every call.
+
+## Summary
+
+- The model only returns `tool_calls`; the application runs the tool.
+- The loop: send tools → model proposes → app checks and runs → send the result → repeat.
+- The tool description decides which tool the model picks.
+- Permissions, argument validation, idempotency and audit all live in the tool code.
+
+## Follow-up questions
+
+- **When don't you need an agent?** When the flow is fixed: the LLM only extracts `{orderId, newAddress}` and the rest is plain code.
+- **How do you stop an endless tool-call loop?** Spring AI limits each user turn: `spring.ai.tools.limits.max-calls-per-tool-default` (default 40) and `max-total-tool-calls` (default 150).
+- **What does MCP change?** It standardizes how tools are exposed to many clients, but doesn't change the rules on permissions and idempotency.
+- **Trap:** "The model calls my API." No; the model only writes a proposal, and the application is the one that calls.

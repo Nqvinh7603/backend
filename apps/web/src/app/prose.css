@@ -11,6 +11,16 @@
 /* Đáp án câu phỏng vấn: mục (Trả lời ngắn / Giải thích sâu / Mẹo) là H2 24/32 700 do trang đặt, tiêu đề con trong đáp án H3 18/28 600. */
 .prose.answer-prose h3 { font-weight: 600; }
 .prose.answer-prose > h3:first-child { margin-top: 0; }
+/* Đáp án dạng "ôn nhanh" (mục đánh số "1. …", "Tóm tắt"): mục là H2 20/28 700 trong cột đáp án, không kẻ ngang (đủ tách nhờ
+   khoảng trắng), nhỏ hơn tên câu (H1 30) và nhãn "Trả lời ngắn" (24). Neo "#" bên phải tiêu đề: hiện khi rê chuột hoặc focus,
+   luôn hiện mờ trên màn cảm ứng. Cuộn tới mục chừa chỗ cho header app (56) + thanh trên của trình đọc (48). */
+.prose.answer-numbered h2 { margin-top: 2.25rem; padding-top: 0; border-top: 0; font-size: 1.25rem; line-height: 1.75rem; scroll-margin-top: 8rem; }
+.prose.answer-numbered > h2:first-child { margin-top: 0; }
+.prose.answer-numbered h2 + * { margin-top: 0.6rem; }
+.prose .heading-anchor { margin-left: 0.4em; color: var(--muted-foreground); font-weight: 500; text-decoration: none; opacity: 0; transition: opacity 0.15s; }
+.prose h2:hover > .heading-anchor, .prose .heading-anchor:focus-visible { opacity: 1; }
+.prose .heading-anchor:hover { color: var(--primary); }
+@media (hover: none) { .prose .heading-anchor { opacity: 0.6; } }
 .prose :is(h2, h3) + * { margin-top: 0.75rem; }
 .prose :is(h2, h3) > a { color: inherit; text-decoration: none; }
 .prose a { color: var(--primary); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--primary) 40%, transparent); text-underline-offset: 4px; }
@@ -103,7 +113,8 @@
 .prose .callout-body > p:first-child:has(> strong:only-child)::before { content: "Trả lời ngắn"; display: block; margin-bottom: 0.15rem; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; line-height: 1.25rem; }
 :lang(en) .prose .callout-body > p:first-child:has(> strong:only-child)::before { content: "Short answer"; }
 .prose .answer-short { color: var(--foreground); }
-.prose.answer-short strong, .answer-short strong { font-weight: 400; }
+/* Từ khoá in đậm trong trả lời ngắn (README "Cách viết đáp án"): 600 như thân bài, để mắt bắt được khi ôn nhanh. */
+.prose.answer-short strong, .answer-short strong { font-weight: 600; }
 .prose .callout-title::after { content: ""; position: absolute; top: 0.125rem; left: 0; width: 1rem; height: 1rem; background: var(--callout-tone); mask: var(--kind-icon) center / contain no-repeat; }
 /* Câu hỏi phỏng vấn gập sẵn: góc phải là mũi tên mở, nên nhãn không kèm icon. */
 .prose details.callout > summary.callout-title::after { top: 1.2rem; right: 1.1rem; left: auto; background: var(--muted-foreground); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E") center / contain no-repeat; }

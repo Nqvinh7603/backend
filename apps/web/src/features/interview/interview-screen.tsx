@@ -233,7 +233,7 @@ function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer
             <>
               <div className="mt-6 border-t border-border pt-5">
                 <h3 className="mb-3 text-sm font-semibold text-foreground">{text.modelAnswer}</h3>
-                <AnswerBody locale={locale} answer={answer} isPro={current.access === "pro"} limitLabel={proStrings(locale).limitInline} lockVariant="mock" loadingLabel={text.loadingAnswer} emptyLabel={text.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} />
+                <AnswerBody locale={locale} answer={answer} isPro={current.access === "pro"} limitLabel={proStrings(locale).limitInline} lockVariant="mock" loadingLabel={text.loadingAnswer} emptyLabel={text.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} followUpsLabel={text.reader.followUps} />
                 <p className="mt-4 text-sm">
                   <a href={current.href} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
                     {text.source}
