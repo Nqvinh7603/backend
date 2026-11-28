@@ -10,19 +10,9 @@ related: [arraylist-vs-linkedlist, thread-safe-collections-java, tree-traversal-
 
 ## Short answer
 
-A stack is LIFO (last in, first out), used for the call stack, undo, DFS traversal, bracket matching. A queue is FIFO (first in, first out), used for BFS, job queues, buffers. In Java use `ArrayDeque` for both: it is faster than `Stack` (which extends `Vector` and synchronizes every method) and faster than `LinkedList` thanks to its circular array.
+**A stack is LIFO** (last in, first out): call stacks, undo, DFS, bracket matching. **A queue is FIFO** (first in, first out): BFS, job queues, buffers. In Java, use **`ArrayDeque`** for both: faster than `Stack` (which extends `Vector`, with every method `synchronized`) and faster than `LinkedList` thanks to its **circular array**.
 
-## Deep dive
-
-### Queue/Deque API
-
-| Group | Throws exception | Returns special value |
-|---|---|---|
-| Insert | `add` | `offer` → `false` |
-| Remove head | `remove` | `poll` → `null` |
-| Examine head | `element` | `peek` → `null` |
-
-For bounded queues `offer` is the right choice because "full" is a normal condition, not an error. `ArrayDeque` rejects `null` precisely because `poll` uses `null` to signal empty.
+## 1. How do you use `ArrayDeque` as a stack and a queue?
 
 ```java
 Deque<Integer> stack = new ArrayDeque<>();
@@ -34,16 +24,38 @@ queue.offer(1); queue.offer(2);
 queue.poll();         // 1
 ```
 
-### Why not Stack
+## 2. The Queue API has two sets of methods. How do they differ?
 
-`java.util.Stack` extends `Vector`: every method takes a lock even with a single thread, and it exposes `get(i)` and `add(index, e)`, which break LIFO semantics. The `Stack` Javadoc itself recommends `Deque`.
+| Group | Throws an exception | Returns a special value |
+|---|---|---|
+| Insert | `add` | `offer` → `false` |
+| Remove and return | `remove` | `poll` → `null` |
+| Peek at the head | `element` | `peek` → `null` |
 
-### A queue from two stacks
+- **Bounded queues**: use `offer`, because "full" is a normal situation, not an error.
+- **`ArrayDeque` forbids `null`**, precisely because `poll` uses `null` to signal empty.
 
-Push onto an `in` stack, pop from an `out` stack. When `out` is empty, pour everything from `in` into `out` (reversing the order). Each element moves exactly once, so every operation is amortized O(1), with an occasional O(n) worst case.
+## 3. Why not use `java.util.Stack`?
 
-## Tips & follow-ups
+- It extends `Vector`: **every method locks** even with one thread.
+- It exposes `get(i)`, `add(index, e)`, **breaking LIFO**.
+- `Stack`'s own Javadoc recommends `Deque`.
 
-- Give real examples: a stack for an expression parser or undo; a queue for BFS, retry jobs, sliding-window rate limiting.
-- Follow-up: a queue shared by threads? Use a `BlockingQueue` (`ArrayBlockingQueue`, `LinkedBlockingQueue`), not `ArrayDeque`.
-- **Common misconception:** `add` and `offer` are the same. On a bounded queue `add` throws `IllegalStateException` when full, while `offer` returns `false`.
+## 4. How do you build a queue from two stacks?
+
+- Stack `in` for pushes, stack `out` for pops.
+- When `out` is empty, **pour all of `in` into `out`** (reversing the order).
+- Each element moves exactly once: every operation is **amortized O(1)**, with a single O(n) worst case.
+
+## Summary
+
+- Stack LIFO, queue FIFO.
+- Use `ArrayDeque` for both, not `Stack` or `LinkedList`.
+- `offer`/`poll`/`peek` return special values; `add`/`remove`/`element` throw.
+- A queue from two stacks: amortized O(1).
+
+## Follow-up questions
+
+- **Real examples?** Stacks for expression parsers and undo; queues for BFS, job retries, window-based rate limiting.
+- **A queue shared by several threads?** A `BlockingQueue` (`ArrayBlockingQueue`, `LinkedBlockingQueue`), not `ArrayDeque`.
+- **Trap:** "`add` and `offer` are the same." On a bounded queue, `add` throws `IllegalStateException` when full, `offer` returns `false`.

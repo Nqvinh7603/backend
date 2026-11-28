@@ -10,13 +10,13 @@ related: [comparator-contract-pitfalls, hash-linked-tree-set-map-choice, stable-
 
 ## Trả lời ngắn
 
-`Comparable` định nghĩa **thứ tự tự nhiên** ngay trong class (`compareTo`), mỗi class chỉ có một. `Comparator` là chiến lược so sánh **tách rời** (`compare`), tạo bao nhiêu cũng được, dùng cho class bạn không sửa được hoặc khi cần nhiều cách sắp xếp. Từ Java 8, nên viết `Comparator` bằng các factory như `comparing`, `thenComparing`.
+**`Comparable`** định nghĩa **thứ tự tự nhiên** ngay trong class (`compareTo`), mỗi class chỉ có một. **`Comparator`** là cách so sánh **tách rời** (`compare`), tạo bao nhiêu cũng được, dùng cho class không sửa được hoặc khi cần nhiều kiểu sắp xếp. Từ Java 8 nên viết `Comparator` bằng factory như **`comparing`, `thenComparing`**.
 
-## Giải thích sâu
+## 1. Viết hai loại thế nào?
 
 ```java
 record Employee(String dept, String name, int salary) implements Comparable<Employee> {
-    public int compareTo(Employee o) { return name.compareTo(o.name); } // thứ tự tự nhiên
+    public int compareTo(Employee o) { return name.compareTo(o.name); }   // thứ tự tự nhiên
 }
 
 Comparator<Employee> byDeptThenSalaryDesc =
@@ -27,7 +27,7 @@ list.sort(byDeptThenSalaryDesc);
 Comparator<Employee> nullSafe = Comparator.nullsLast(byDeptThenSalaryDesc);
 ```
 
-### Chọn cái nào
+## 2. Khi nào chọn cái nào?
 
 | Tình huống | Chọn |
 |---|---|
@@ -36,14 +36,35 @@ Comparator<Employee> nullSafe = Comparator.nullsLast(byDeptThenSalaryDesc);
 | Nhiều cách sắp: theo tên, theo lương, theo phòng | `Comparator` |
 | Thứ tự phụ thuộc ngữ cảnh (locale, yêu cầu UI) | `Comparator` |
 
-### Quy ước giá trị trả về
+## 3. Giá trị trả về nghĩa là gì?
 
-Số âm nếu `a` đứng trước `b`, 0 nếu ngang nhau, số dương nếu sau. Chỉ dấu quan trọng, không phải độ lớn. `TreeMap`, `TreeSet`, `PriorityQueue`, `Collections.sort` đều dựa vào quy ước này.
+- **Số âm**: `a` đứng trước `b`.
+- **0**: ngang nhau.
+- **Số dương**: `a` đứng sau `b`.
 
-Nên giữ `compareTo` **nhất quán với `equals`** (`compareTo == 0` khi và chỉ khi `equals`), nếu không `TreeSet` và `HashSet` sẽ cho kết quả khác nhau với cùng dữ liệu. `BigDecimal` là ví dụ nổi tiếng không nhất quán: `2.0` và `2.00` có `compareTo == 0` nhưng không `equals`.
+Chỉ **dấu** quan trọng, không phải độ lớn. `TreeMap`, `TreeSet`, `PriorityQueue`, `Collections.sort` đều dựa vào quy ước này.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Vì sao nên nhất quán với `equals`?
 
-- Hỏi tiếp: vì sao `(a, b) -> a - b` nguy hiểm? Tràn số với giá trị lớn; dùng `Integer.compare`.
-- Dùng `Comparator.comparingInt` để tránh boxing khi so sánh field nguyên thuỷ.
-- **Hiểu lầm thường gặp:** `compareTo` phải trả đúng -1/0/1. Chỉ dấu có ý nghĩa; code gọi phải so với 0, không so với -1.
+Nên giữ `compareTo == 0` **khi và chỉ khi** `equals`. Nếu không, `TreeSet` và `HashSet` cho kết quả khác nhau trên cùng dữ liệu.
+
+```java
+var a = new BigDecimal("2.0"); var b = new BigDecimal("2.00");
+a.compareTo(b);                        // 0
+a.equals(b);                           // false
+new TreeSet<>(List.of(a, b)).size();   // 1
+new HashSet<>(List.of(a, b)).size();   // 2
+```
+
+## Tóm tắt
+
+- `Comparable`: một thứ tự tự nhiên, nằm trong class.
+- `Comparator`: nhiều chiến lược, nằm ngoài class.
+- Dùng `comparing`/`thenComparing`/`reversed`/`nullsLast`.
+- Chỉ dấu của kết quả có ý nghĩa; giữ nhất quán với `equals`.
+
+## Câu hỏi nối tiếp
+
+- **Vì sao `(a, b) -> a - b` nguy hiểm?** Tràn số với giá trị lớn; dùng `Integer.compare`.
+- **So field nguyên thuỷ mà không boxing?** `Comparator.comparingInt`, `comparingLong`.
+- **Bẫy:** "`compareTo` phải trả đúng -1/0/1." Chỉ dấu có ý nghĩa; code gọi phải so với 0, không so với -1.

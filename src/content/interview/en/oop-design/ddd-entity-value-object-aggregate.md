@@ -10,9 +10,17 @@ related: [ddd-application-vs-domain-service, ddd-bounded-context-integration, do
 
 ## Short answer
 
-An entity has an identity that persists through its lifecycle (`Order` with an `orderId`); two entities are equal when their ids match. A value object has no identity, is equal when all its values are equal, and should be immutable (`Money`, `Address`, `DateRange`). An aggregate is a cluster of entities/value objects guarded by an aggregate root and forms a consistency boundary: every change goes through the root, and a transaction should modify only one aggregate.
+An **entity** has an **identity** that lasts its whole lifecycle (`Order` with an `orderId`); two entities are equal when they **share the id**. A **value object** has no identity, is equal when **all its values are equal**, and should be **immutable** (`Money`, `Address`, `DateRange`). An **aggregate** is a cluster of entities/value objects **guarded by an aggregate root**: a consistency boundary where **every change goes through the root**, and **one transaction should modify one aggregate**.
 
-## Deep dive
+## 1. How do the three concepts differ?
+
+| Concept | Equal when | Mutable | Example |
+|---|---|---|---|
+| Entity | same id | Yes | `Order`, `Customer` |
+| Value object | same values | No (immutable) | `Money`, `Address` |
+| Aggregate | (it's a cluster) | through the root | `Order` + its `OrderLine`s |
+
+## 2. What does the code look like?
 
 ```java
 public record Money(BigDecimal amount, Currency currency) {
@@ -20,29 +28,38 @@ public record Money(BigDecimal amount, Currency currency) {
     public Money plus(Money o) { requireSame(o); return new Money(amount.add(o.amount), currency); }
 }
 
-public class Order {                       // aggregate root
+public class Order {                                // aggregate root
     private final OrderId id;
     private final List<OrderLine> lines = new ArrayList<>();
     private OrderStatus status;
     public void addLine(ProductId p, int qty, Money price) {
         if (status != OrderStatus.DRAFT) throw new OrderNotEditableException(id);
         if (lines.size() >= 100) throw new TooManyLinesException(id);
-        lines.add(new OrderLine(p, qty, price));    // invariant kept in the root
+        lines.add(new OrderLine(p, qty, price));    // the root keeps the invariant
     }
 }
 ```
 
-### Rules for aggregate boundaries (Vaughn Vernon)
-1. **Wrap true invariants** that must be immediately consistent (order total = sum of lines), not every relationship in the ERD.
-2. **Keep aggregates small**: `Customer` doesn't hold a list of every `Order`; big aggregates cause lock contention and slow loads.
+`Money` avoids **primitive obsession**: validation in one place, and you can't add VND to USD.
+
+## 3. What rules guide aggregate boundaries?
+
+Following Vaughn Vernon:
+1. **Wrap true invariants** that must be consistent immediately (order total = sum of lines), not every relationship in the ERD.
+2. **Small aggregates**: `Customer` doesn't hold every `Order`; big aggregates cause lock contention and slow loads.
 3. **Reference other aggregates by id** (`CustomerId`), not by object.
-4. **Eventual consistency between aggregates**: after placing an order, publish a domain event to decrement stock in the `Inventory` aggregate in a separate transaction.
+4. **Eventual consistency between aggregates**: after placing an order, publish a domain event to decrement stock in `Inventory` in a separate transaction.
 
-Value objects cure "primitive obsession": `Money` instead of a loose `BigDecimal` + `String currency`, validated in one place and impossible to add VND to USD.
+## Summary
 
-## Tips & follow-ups
+- Entity: identity. Value object: values, immutable.
+- Aggregate: a cluster with a root, a consistency boundary.
+- One transaction modifies one aggregate.
+- Small aggregates, referenced by id, eventually consistent with each other.
 
-- JPA mapping: value objects via `@Embeddable`/records; aggregate roots get repositories, child entities don't.
-- Common follow-up: two users editing the same aggregate? Optimistic locking with `@Version` on the root.
-- Senior angle: describe an aggregate that grew too large, caused deadlocks/lock contention, and how you split it.
-- **Common misconception:** "An aggregate is a parent table plus child tables from the ERD." Boundaries come from business invariants, not foreign keys.
+## Follow-up questions
+
+- **How do you map them with JPA?** Value objects via `@Embeddable`/records; aggregate roots get repositories, child entities don't.
+- **Two people editing the same aggregate?** Optimistic locking with `@Version` on the root.
+- **How do you share experience?** A time an oversized aggregate caused deadlocks/lock contention, and how you split it.
+- **Trap:** "An aggregate = a parent table with child tables from the ERD." Boundaries come from business invariants, not foreign keys.

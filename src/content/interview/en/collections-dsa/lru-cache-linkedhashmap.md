@@ -10,9 +10,9 @@ related: [hash-linked-tree-set-map-choice, hashmap-internals, concurrenthashmap-
 
 ## Short answer
 
-The fastest way: a `LinkedHashMap` with `accessOrder = true` and an overridden `removeEldestEntry` returning `size() > capacity` — O(1) `get`/`put`, and the least recently used entry is evicted automatically. To build it yourself, combine a `HashMap<K, Node>` (O(1) lookup) with a doubly linked list (O(1) move/remove). For multithreaded production use, reach for Caffeine instead of rolling your own.
+The quickest way: **`LinkedHashMap` with `accessOrder = true`** and an overridden **`removeEldestEntry`** returning `size() > capacity`. `get`/`put` are O(1), and the **least recently used** (LRU) entry is evicted automatically. A hand-written version combines **`HashMap<K, Node>`** (O(1) lookup) with **a doubly linked list** (O(1) move/remove). For multi-threaded production use **Caffeine** instead of writing your own.
 
-## Deep dive
+## 1. How do you build it with `LinkedHashMap`?
 
 ```java
 class LruCache<K, V> extends LinkedHashMap<K, V> {
@@ -28,22 +28,36 @@ class LruCache<K, V> extends LinkedHashMap<K, V> {
 }
 ```
 
-`accessOrder = true` moves the entry to the tail on every `get`/`put`; the head is the "oldest" entry. After each `put`, `LinkedHashMap` asks `removeEldestEntry` whether to drop the head.
+- **`accessOrder = true`**: each `get`/`put` moves the entry to the end; the head is the oldest entry.
+- **`removeEldestEntry`**: after every `put`, the map asks this method whether to drop the head.
 
-### Building it yourself
+## 2. What does a hand-written version contain?
 
-- `map: HashMap<K, Node>`; the list has sentinel `head`/`tail` nodes to avoid null checks.
-- `get`: look up the map → unlink the node → relink at the front.
-- `put`: if present, update and move; otherwise insert at the front and, if over capacity, remove the node at `tail.prev` and delete it from the map.
+- **`map: HashMap<K, Node>`**; the list uses sentinel `head`/`tail` nodes to avoid null checks.
+- **`get`**: look up the map → unlink the node → relink it at the front.
+- **`put`**: if present, update and move it; otherwise add at the front, and when over capacity remove the node at `tail.prev` and delete it from the map.
 
-### Concurrency and production
+## 3. Why not use it directly across threads?
 
-- An access-ordered `LinkedHashMap` **modifies its structure even on `get`**, so even concurrent reads corrupt it. Wrapping in `Collections.synchronizedMap` works, but a single lock for everything becomes a bottleneck.
-- Caffeine uses Window TinyLFU (better hit rate than plain LRU with hot keys and scans), records accesses in ring buffers and applies them asynchronously so there's almost no contention, and supports TTL, weight-based limits, refresh and metrics.
-- A cache shared across instances that must stay consistent belongs in Redis (`maxmemory-policy allkeys-lru`), at the cost of a network hop.
+- An access-ordered `LinkedHashMap` **changes its structure even on `get`**, so even concurrent reads corrupt it.
+- Wrapping it in `Collections.synchronizedMap` works, but one lock for every operation becomes a bottleneck.
 
-## Tips & follow-ups
+## 4. What should production use?
 
-- Follow-up: LRU vs LFU? LRU is vulnerable to scans (one bulk read evicts all hot data); LFU keeps frequently used items but adapts slowly.
-- Talk about bounding by **memory**, not just entry count, and measuring hit rate.
-- **Common misconception:** only `put` changes the order. With access order, `get` moves the entry too — which is exactly why it isn't safe for concurrent reads.
+| Option | When |
+|---|---|
+| **Caffeine** | in-process cache: Window TinyLFU (better hit rate than plain LRU with hot keys and scans), records accesses in a ring buffer and applies them asynchronously so there's almost no contention, with TTL, weight-based limits, refresh, metrics |
+| **Redis** (`maxmemory-policy allkeys-lru`) | several instances need one shared cache, at the cost of a network hop |
+
+## Summary
+
+- `LinkedHashMap(accessOrder = true)` + `removeEldestEntry` = an LRU in a few lines.
+- Hand-written: `HashMap` + a doubly linked list, every operation O(1).
+- Access order mutates on reads: not thread-safe.
+- Production: Caffeine; across instances: Redis.
+
+## Follow-up questions
+
+- **LRU vs LFU?** LRU suffers from "scans" (one bulk read evicts all hot data); LFU keeps frequently used items but adapts slowly.
+- **What to bound besides entry count?** **Memory** (a weight per entry), and always measure the hit rate.
+- **Trap:** "Only `put` changes the order." With access order, `get` moves the entry too; that's why it isn't safe for concurrent reads.

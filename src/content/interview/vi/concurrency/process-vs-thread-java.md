@@ -10,26 +10,47 @@ related: [java-thread-lifecycle-states, java-virtual-threads, thread-pool-sizing
 
 ## Trả lời ngắn
 
-Process là một chương trình đang chạy với không gian bộ nhớ riêng do OS cô lập; thread là luồng thực thi bên trong process, các thread chia sẻ heap nhưng mỗi thread có stack và thanh ghi riêng. Vì chia sẻ bộ nhớ nên thread giao tiếp rẻ nhưng phải đồng bộ. Concurrency là nhiều việc cùng tiến triển (có thể xen kẽ trên một core), parallelism là nhiều việc chạy thật sự cùng lúc trên nhiều core.
+**Process** là một chương trình đang chạy với **không gian bộ nhớ riêng** do OS cô lập; **thread** là luồng thực thi **bên trong process**, các thread **chia sẻ heap** nhưng mỗi thread có **stack và thanh ghi riêng**. Chia sẻ bộ nhớ nên giao tiếp rẻ nhưng phải đồng bộ. **Concurrency** là nhiều việc cùng tiến triển (có thể xen kẽ trên một core); **parallelism** là nhiều việc **chạy thật sự cùng lúc** trên nhiều core.
 
-## Giải thích sâu
+## 1. Process và thread khác nhau ở đâu?
 
-| | Process | Thread |
+| Tiêu chí | Process | Thread |
 |---|---|---|
-| Bộ nhớ | Riêng (virtual address space) | Chung heap, riêng stack |
-| Tạo/huỷ | Đắt (fork, page table) | Rẻ hơn, nhưng vẫn là OS thread |
-| Lỗi | Crash không ảnh hưởng process khác | Một thread làm hỏng heap là hỏng cả JVM |
-| Giao tiếp | IPC, socket, pipe | Biến dùng chung |
+| Bộ nhớ | riêng (virtual address space) | chung heap, riêng stack |
+| Tạo/huỷ | đắt (fork, page table) | rẻ hơn, nhưng vẫn là OS thread |
+| Lỗi | crash không ảnh hưởng process khác | một thread làm hỏng heap là hỏng cả JVM |
+| Giao tiếp | IPC, socket, pipe | biến dùng chung |
 
-Một JVM là một process; mỗi `java.lang.Thread` (platform thread) ánh xạ 1:1 với một OS thread, mặc định stack ~1 MB (`-Xss`). Thao tác như đọc file, mở socket, `Thread.sleep` cuối cùng đều đi qua **system call** vào kernel.
+## 2. Thread Java nằm ở đâu trong bức tranh này?
 
-**Context switch**: khi kernel đổi thread đang chạy, nó lưu/khôi phục thanh ghi và làm nguội cache CPU. Switch giữa hai thread cùng process rẻ hơn giữa hai process vì không phải đổi page table và flush TLB. Hàng nghìn thread chạy cùng lúc thì chi phí switch và cache miss bắt đầu đáng kể.
+- **Một JVM là một process**.
+- **Mỗi platform thread** (`java.lang.Thread`) ánh xạ **1:1** với một OS thread, stack mặc định ~1 MB (`-Xss`).
+- **Virtual thread** ánh xạ **M:N**, chạy trên vài carrier thread.
+- Đọc file, mở socket, `Thread.sleep` cuối cùng đều đi qua **system call** vào kernel.
 
-Lỗi `OutOfMemoryError: unable to create native thread` xảy ra dù heap còn trống, vì stack thread nằm ngoài heap và bị giới hạn bởi bộ nhớ native, `ulimit -u` hoặc giới hạn pid của container.
+## 3. Context switch tốn gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Kernel đổi thread đang chạy thì **lưu/khôi phục thanh ghi** và **làm nguội cache CPU**.
+- Giữa hai thread **cùng process** rẻ hơn giữa hai process: không đổi page table, không flush TLB.
+- Hàng nghìn thread cùng chạy thì chi phí switch (vài micro giây mỗi lần) và cache miss bắt đầu đáng kể.
 
-- Hỏi tiếp: "Thread Java ánh xạ với thread OS thế nào?" → platform thread 1:1, virtual thread M:N chạy trên vài carrier thread.
-- Ví dụ concurrency không parallelism: một core chạy xen kẽ hai request; parallelism: `parallelStream` trên 8 core.
-- Ý ghi điểm: nói được chi phí cụ thể (stack ~1 MB, context switch vài micro giây) và vì sao điều đó dẫn tới thread pool, virtual thread.
-- **Hiểu lầm thường gặp:** "thêm thread là nhanh hơn". Với việc nặng CPU, số thread vượt số core chỉ thêm context switch.
+## 4. Concurrency khác parallelism thế nào?
+
+| Tiêu chí | Concurrency | Parallelism |
+|---|---|---|
+| Ý nghĩa | nhiều việc cùng tiến triển | nhiều việc chạy cùng lúc |
+| Cần nhiều core | Không | Có |
+| Ví dụ | một core chạy xen kẽ hai request | `parallelStream` trên 8 core |
+
+## Tóm tắt
+
+- Process: bộ nhớ riêng, cô lập. Thread: chung heap, riêng stack.
+- Platform thread 1:1 với OS thread, ~1 MB stack.
+- Context switch giữa thread rẻ hơn giữa process, nhưng không miễn phí.
+- Concurrency là cấu trúc; parallelism là thực thi cùng lúc.
+
+## Câu hỏi nối tiếp
+
+- **`OutOfMemoryError: unable to create native thread` khi heap còn trống?** Stack thread nằm ngoài heap, bị giới hạn bởi bộ nhớ native, `ulimit -u` hoặc giới hạn pid của container.
+- **Chi phí này dẫn tới gì?** Thread pool, rồi virtual thread.
+- **Bẫy:** "Thêm thread là nhanh hơn." Với việc nặng CPU, số thread vượt số core chỉ thêm context switch.

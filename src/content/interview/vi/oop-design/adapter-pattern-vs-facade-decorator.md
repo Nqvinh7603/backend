@@ -10,18 +10,19 @@ related: [hexagonal-ports-and-adapters, ddd-bounded-context-integration, factory
 
 ## Trả lời ngắn
 
-Adapter chuyển interface của một thứ có sẵn (thường là SDK bên thứ ba) sang interface mà code của mình mong đợi, như đầu chuyển phích cắm. Facade đơn giản hoá một subsystem phức tạp bằng một interface gọn hơn; Decorator giữ nguyên interface nhưng thêm hành vi (retry, log, cache); anti-corruption layer (ACL) là adapter ở cấp mô hình — dịch cả khái niệm và ngôn ngữ của hệ thống ngoài để không "nhiễm" vào domain của mình.
+**Adapter** chuyển interface của một thứ có sẵn (thường là SDK bên thứ ba) sang **interface mà code của mình mong đợi**, như đầu chuyển phích cắm. **Facade** đơn giản hoá một subsystem phức tạp bằng interface gọn hơn; **Decorator** giữ nguyên interface nhưng **thêm hành vi** (retry, log, cache); **anti-corruption layer** (ACL, lớp chống "nhiễm") là adapter ở **cấp mô hình**: dịch cả khái niệm và ngôn ngữ của hệ thống ngoài để không lọt vào domain của mình.
 
-## Giải thích sâu
+## 1. Bốn thứ khác nhau thế nào?
 
 | Pattern | Interface vào/ra | Mục đích |
 |---|---|---|
-| Adapter | Khác nhau | Làm cho tương thích |
-| Facade | Mới, đơn giản hơn | Giấu độ phức tạp của nhiều class |
-| Decorator | Giống nhau | Thêm hành vi, xếp chồng được |
-| ACL | Dịch mô hình | Bảo vệ bounded context |
+| Adapter | khác nhau | làm cho tương thích |
+| Facade | mới, đơn giản hơn | giấu độ phức tạp của nhiều class |
+| Decorator | giống nhau | thêm hành vi, xếp chồng được |
+| ACL | dịch mô hình | bảo vệ bounded context |
 
-### Bọc SDK nhà cung cấp
+## 2. Bọc SDK nhà cung cấp thế nào?
+
 ```java
 public interface PaymentGateway {                 // ngôn ngữ của domain mình
     ChargeResult charge(OrderId id, Money amount, IdempotencyKey key);
@@ -36,17 +37,32 @@ class StripeGatewayAdapter implements PaymentGateway {
     }
 }
 ```
-Lợi ích: kiểu dữ liệu của vendor không lọt ra ngoài adapter; đổi vendor hoặc nâng version SDK chỉ sửa một chỗ; test domain bằng fake.
 
-### Timeout thì adapter trả gì?
-Không trả "thất bại": tiền có thể đã bị trừ. Trả trạng thái **UNKNOWN/PENDING**, lưu lại để đối soát (query trạng thái giao dịch, chờ webhook/IPN), và retry với cùng idempotency key. Phân biệt rõ: lỗi nghiệp vụ (thẻ bị từ chối), lỗi tạm thời (5xx, retry được), và không rõ kết quả.
+- **Kiểu dữ liệu của vendor** không lọt ra ngoài adapter.
+- **Đổi vendor hoặc nâng SDK**: chỉ sửa một chỗ.
+- **Test domain** bằng fake.
 
-### Learning test
-Trước khi viết adapter, viết vài test gọi thẳng SDK (sandbox) để học cách nó thật sự hành xử. Khi nâng version SDK, chạy lại bộ test này để phát hiện thay đổi hành vi.
+## 3. Timeout thì adapter trả gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+**Không trả "thất bại"**: tiền có thể đã bị trừ.
+- Trả trạng thái **UNKNOWN/PENDING**, lưu lại để đối soát (query trạng thái giao dịch, chờ webhook/IPN).
+- **Retry với cùng idempotency key**.
+- Phân biệt ba loại: **lỗi nghiệp vụ** (thẻ bị từ chối), **lỗi tạm thời** (5xx, retry được), **không rõ kết quả**.
 
-- Ví dụ JDK: `Arrays.asList` (adapter), `InputStreamReader` (adapter byte sang char), `BufferedInputStream` (decorator).
-- Trong hexagonal architecture, mọi adapter ra ngoài là hiện thực của một port.
-- Senior: ánh xạ exception của vendor sang lỗi domain có ý nghĩa, đặt timeout/circuit breaker ở decorator.
-- **Hiểu lầm thường gặp:** "Timeout nghĩa là giao dịch thất bại". Với thanh toán, timeout là kết quả chưa biết.
+## 4. Learning test là gì?
+
+Trước khi viết adapter, viết vài test **gọi thẳng SDK** (sandbox) để học nó thật sự hành xử ra sao. Khi nâng version SDK, chạy lại bộ test này để phát hiện thay đổi hành vi.
+
+## Tóm tắt
+
+- Adapter: đổi interface cho khớp. Facade: đơn giản hoá. Decorator: thêm hành vi, cùng interface.
+- ACL: adapter ở cấp mô hình, giữ domain sạch.
+- Vendor type không lọt khỏi adapter; map exception sang lỗi domain.
+- Thanh toán timeout = UNKNOWN, không phải thất bại.
+
+## Câu hỏi nối tiếp
+
+- **Ví dụ trong JDK?** `Arrays.asList` (adapter), `InputStreamReader` (adapter byte sang char), `BufferedInputStream` (decorator).
+- **Liên quan hexagonal architecture?** Mọi adapter ra ngoài là hiện thực của một port.
+- **Timeout/circuit breaker đặt ở đâu?** Ở decorator bọc quanh adapter.
+- **Bẫy:** "Timeout nghĩa là giao dịch thất bại." Với thanh toán, timeout là kết quả chưa biết.

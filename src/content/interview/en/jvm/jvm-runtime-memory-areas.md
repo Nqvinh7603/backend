@@ -10,36 +10,53 @@ related: [jvm-class-loading-parent-delegation, java-gc-reachability-generations-
 
 ## Short answer
 
-Shared across threads: the **heap** (all objects and arrays, managed by the GC, capped by `-Xmx`) and **metaspace** (class metadata: structure, method bytecode, constant pool; in native memory since Java 8). Per thread: the **JVM stack** (one frame per method call, holding locals and the operand stack), the **PC register** (address of the bytecode instruction being executed) and the **native method stack**. Since Java 8 static variables live in the heap, attached to the `Class` object (the mirror), while the class metadata itself is in metaspace.
+**Shared areas**: the **heap** (every object and array, managed by the GC, bounded by `-Xmx`) and **metaspace** (class metadata, in native memory since Java 8). **Per-thread areas**: the **JVM stack** (one frame per method call), the **PC register** (the bytecode instruction being run) and the **native method stack**. **Static variables live in the heap** since Java 8, attached to the `Class` object; the class metadata itself is in metaspace.
 
-## Deep dive
+## 1. What does each area hold?
 
 | Area | Scope | Holds | Error when full |
 |---|---|---|---|
 | Heap | shared | objects, arrays, static fields, string pool | `OutOfMemoryError: Java heap space` |
-| Metaspace | shared | class metadata | `OutOfMemoryError: Metaspace` |
-| Code cache | shared | JIT-compiled machine code | JIT stops compiling, things slow down |
+| Metaspace | shared | class metadata: structure, method bytecode, constant pool | `OutOfMemoryError: Metaspace` |
+| Code cache | shared | machine code compiled by the JIT | the JIT stops compiling, things slow down |
 | JVM stack | per thread | frames: locals, references, operand stack | `StackOverflowError` |
-| PC register | per thread | current instruction address | — |
+| PC register | per thread | address of the current instruction | none |
+| Native method stack | per thread | frames of native methods | `StackOverflowError` |
+
+## 2. Where does each piece of code live?
 
 ```java
 class Counter {
-    static int total;              // value in the heap (with the Class mirror)
+    static int total;            // value in the heap (with the Class object)
     void inc() {
-        int step = 1;              // local: in the frame on the stack
-        Order o = new Order();     // reference o on the stack, Order object on the heap
+        int step = 1;            // local variable: in the frame on the stack
+        Order o = new Order();   // reference o on the stack, the Order object on the heap
     }
 }
 ```
 
-### Why every thread needs its own PC register
-Threads interleave on the CPU; when switched out, a thread must remember which bytecode instruction it was at so it can resume. The PC takes the next instruction address from the method's bytecode in metaspace (or points into machine code once JIT-compiled; it's undefined while running a native method).
+## 3. Why does each thread need its own PC register?
 
-History: before Java 8, class metadata and statics lived in PermGen (a fixed part of the heap, notorious for `OutOfMemoryError: PermGen space`); Java 7 moved the string pool and statics to the heap, and Java 8 replaced PermGen with metaspace.
+- Threads **take turns** on the CPU.
+- When switched out, a thread must **remember which instruction it was on** to resume.
+- The PC takes the next instruction's address from the method's bytecode in metaspace (or points into machine code once JIT-compiled; it is undefined while running a native method).
 
-## Tips & follow-ups
+## 4. Where did PermGen go?
 
-- Follow-up: "Default stack size?" → `-Xss` is typically 1 MB per platform thread on Linux x64; many threads cost memory outside the heap too.
-- Bonus points: escape analysis can eliminate heap allocation (scalar replacement) for objects that don't escape the method.
-- Set `-XX:MaxMetaspaceSize` so classloader leaks surface early instead of slowly eating native memory.
-- **Common misconception:** "primitives always live on the stack". A primitive field of an object lives in the heap with the object; only locals are on the stack.
+- **Before Java 8**: class metadata and statics lived in **PermGen**, a fixed-size part of the heap, a common source of `OutOfMemoryError: PermGen space`.
+- **Java 7**: the string pool and statics moved to the heap.
+- **Java 8**: PermGen was replaced by **metaspace** in native memory.
+
+## Summary
+
+- Shared: heap, metaspace, code cache.
+- Per thread: stack, PC register, native method stack.
+- Static fields in the heap; class metadata in metaspace.
+- PermGen was replaced by metaspace in Java 8.
+
+## Follow-up questions
+
+- **What is the default stack size?** `-Xss` is usually 1 MB per platform thread on Linux x64; many threads also cost memory outside the heap.
+- **Should you bound metaspace?** Yes, set `-XX:MaxMetaspaceSize` so classloader leaks show up early instead of slowly eating native memory.
+- **Is every object allocated on the heap?** Escape analysis can remove the allocation (scalar replacement) for objects that don't escape the method.
+- **Trap:** "Primitives always live on the stack." An object's primitive fields live in the heap with the object; only locals are on the stack.

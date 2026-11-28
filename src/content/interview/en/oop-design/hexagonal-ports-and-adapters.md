@@ -10,34 +10,50 @@ related: [dependency-inversion-vs-injection, layered-architecture-entity-dto, do
 
 ## Short answer
 
-Hexagonal puts the domain/application at the center and talks to the outside world through **ports** (interfaces defined by the core) and **adapters** (concrete implementations: REST controllers, Kafka consumers, JPA repositories, HTTP clients). Inbound (driving) ports are the use cases the core offers; outbound (driven) ports are what the core needs (store orders, send mail). The key difference of onion/clean versus layered: dependencies point **inward** — the domain doesn't depend on the DB or framework; the DB is a detail on the outer ring.
+**Hexagonal architecture** puts the domain/application at the center, talking to the outside world through **ports** (interfaces defined by the core) and **adapters** (concrete implementations: REST controllers, Kafka consumers, JPA repositories, HTTP clients). **Inbound** (driving) ports are the use cases the core offers; **outbound** (driven) ports are what the core needs (saving orders, sending mail). What onion/clean change versus layered: **dependencies point inward**; the domain doesn't depend on the DB or frameworks.
 
-## Deep dive
+## 1. What does the package structure look like?
 
 ```text
-adapter.in.web   -> application.port.in  (PlaceOrderUseCase)
-                    application.service  (PlaceOrderService)
-                    domain               (Order, Money)
-                    application.port.out (OrderRepository, PaymentPort)
-adapter.out.jpa  -> implement OrderRepository
+adapter.in.web     -> application.port.in  (PlaceOrderUseCase)
+                      application.service  (PlaceOrderService)
+                      domain               (Order, Money)
+                      application.port.out (OrderRepository, PaymentPort)
+adapter.out.jpa    -> implement OrderRepository
 adapter.out.stripe -> implement PaymentPort
 ```
 
-### Persisting data without the domain depending on the DB
-The domain/application defines `OrderRepository` in business language (`save(Order)`, `findById(OrderId)`), with no `Pageable` or JPA annotations. A persistence adapter implements it and maps to JPA entities. That is Dependency Inversion: the interface lives in the core, the implementation at the edge. The repository interface sits next to the domain/aggregate it stores, not in an infrastructure package.
+## 2. How does layered differ from hexagonal?
 
-| | Layered | Hexagonal/onion/clean |
+| Criterion | Layered | Hexagonal/onion/clean |
 |---|---|---|
-| Dependencies | Top-down, business → persistence | Toward the domain |
-| Domain knows the DB? | Usually (JPA entities) | No |
-| Testing the core | Needs a DB or JPA mocks | Plain-Java fake adapters |
+| Dependencies | top-down, business → persistence | toward the domain |
+| Does the domain know the DB? | usually (JPA entities) | no |
+| Testing the core | needs a DB or JPA mocks | plain-Java fake adapters |
 
-### Functional core, imperative shell
-Push decision logic into pure functions (take data, return results/decisions) and let a thin shell do I/O (read DB, call APIs, write). The core is covered by fast unit tests without mocks; the thin shell by a few integration tests (Testcontainers).
+Hexagonal, onion and clean are **variants of the same idea**; don't argue about names, talk about **the dependency rule**.
 
-## Tips & follow-ups
+## 3. How does the domain persist data without depending on the DB?
 
-- Hexagonal, onion and clean are variants of one idea; don't argue names, talk about the dependency rule.
-- Cost: more interfaces and mapping; for simple CRUD it isn't worth it.
-- Senior angle: enforce the discipline with ArchUnit/Spring Modulith rather than relying on review.
-- **Common misconception:** "Hexagonal requires an interface for everything." You only need ports at boundaries with I/O or where substitution matters.
+- The core defines `OrderRepository` **in business language** (`save(Order)`, `findById(OrderId)`), with no `Pageable` or JPA annotations.
+- **A persistence adapter** implements it, mapping to JPA entities.
+- That's **Dependency Inversion**: the interface in the core, the implementation at the edge.
+- The repository interface sits next to the aggregate it stores, **not in an infrastructure package**.
+
+## 4. What is functional core, imperative shell?
+
+- **Functional core**: decision logic as pure functions (data in, result/decision out). Tested with fast unit tests, no mocks.
+- **Imperative shell**: a thin layer doing I/O (reading the DB, calling APIs, writing). Tested with a few integration tests (Testcontainers).
+
+## Summary
+
+- Port = the core's interface; adapter = the implementation at the edge.
+- Inbound ports: use cases; outbound ports: what the core needs.
+- Dependencies point inward; the domain doesn't know the DB.
+- Pure logic in the core, I/O in the shell.
+
+## Follow-up questions
+
+- **What's the cost?** More interfaces and mapping; for simple CRUD it isn't worth it.
+- **How do you keep the discipline?** ArchUnit/Spring Modulith in CI rather than relying on review alone.
+- **Trap:** "Hexagonal requires an interface for everything." You only need ports at boundaries with I/O or a need to swap.

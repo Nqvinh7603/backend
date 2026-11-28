@@ -10,33 +10,49 @@ related: [synchronized-how-it-works, java-deadlock-livelock-starvation, java-vir
 
 ## Trả lời ngắn
 
-Cả hai đều là lock reentrant với cùng ngữ nghĩa visibility. `synchronized` gọn, tự nhả lock, đủ cho đa số trường hợp. `ReentrantLock` thêm `tryLock` có timeout, `lockInterruptibly`, chế độ fair và nhiều `Condition`, đổi lại phải tự `unlock()` trong `finally`. `ReadWriteLock` cho nhiều reader cùng lúc khi đọc chiếm đa số; `StampedLock` thêm optimistic read nhưng không reentrant.
+Cả hai là **lock reentrant** với **cùng ngữ nghĩa visibility**. **`synchronized`** gọn, tự nhả lock, đủ cho đa số trường hợp. **`ReentrantLock`** thêm **`tryLock` có timeout, `lockInterruptibly`, chế độ fair, nhiều `Condition`**, đổi lại **phải tự `unlock()` trong `finally`**. **`ReadWriteLock`** cho nhiều reader cùng lúc khi đọc chiếm đa số; **`StampedLock`** thêm optimistic read nhưng không reentrant.
 
-## Giải thích sâu
+## 1. Hai loại khác nhau ở đâu?
+
+| Tiêu chí | `synchronized` | `ReentrantLock` |
+|---|---|---|
+| Nhả lock | tự động | bắt buộc `finally` |
+| Chờ có timeout | Không | `tryLock(timeout)` |
+| Ngắt khi đang chờ | Không | `lockInterruptibly()` |
+| Fairness | Không | tuỳ chọn (chậm hơn) |
+| Condition | một (wait/notify) | nhiều `newCondition()` |
+
+## 2. `tryLock` giúp gì?
 
 ```java
 if (lock.tryLock(200, TimeUnit.MILLISECONDS)) {
-  try { transfer(); } finally { lock.unlock(); }
+    try { transfer(); } finally { lock.unlock(); }
 } else {
-  throw new BusyException(); // không chờ vô hạn, tránh deadlock
+    throw new BusyException();   // không chờ vô hạn, tránh deadlock
 }
 ```
 
-| | `synchronized` | `ReentrantLock` |
-|---|---|---|
-| Nhả lock | Tự động | Bắt buộc `finally` |
-| Chờ có timeout | Không | `tryLock(timeout)` |
-| Ngắt khi đang chờ | Không | `lockInterruptibly()` |
-| Fairness | Không | Tuỳ chọn (chậm hơn) |
-| Condition | Một (wait/notify) | Nhiều `newCondition()` |
+## 3. Khi nào dùng `ReadWriteLock`?
 
-**`ReentrantReadWriteLock`**: nhiều thread đọc song song, ghi thì độc quyền. Chỉ có lợi khi đọc nhiều, ghi ít và vùng đọc đủ dài; nếu không, chi phí quản lý cao hơn lợi ích. Có thể hạ cấp write → read, không nâng cấp read → write được (sẽ tự deadlock).
+`ReentrantReadWriteLock`: **nhiều thread đọc song song**, ghi thì độc quyền.
+- Chỉ có lợi khi **đọc nhiều, ghi ít, vùng đọc đủ dài**; không thì chi phí quản lý cao hơn lợi ích.
+- **Hạ cấp** write → read được; **nâng cấp** read → write thì không (tự deadlock).
 
-**`StampedLock`**: `tryOptimisticRead()` không khoá gì, đọc xong gọi `validate(stamp)`; nếu có ghi xen vào thì đọc lại dưới read lock. Nhanh cho dữ liệu đọc rất nhiều, nhưng không reentrant và không hỗ trợ `Condition`.
+## 4. `StampedLock` khác gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- `tryOptimisticRead()` **không khoá gì**; đọc xong gọi `validate(stamp)`.
+- Có ghi xen vào thì đọc lại dưới read lock.
+- Nhanh cho dữ liệu đọc rất nhiều, nhưng **không reentrant** và **không có `Condition`**.
 
-- Mặc định chọn `synchronized`; chỉ dùng `ReentrantLock` khi cần tính năng nó thêm vào.
-- Với virtual thread trên Java 21–23, `ReentrantLock` không pin carrier thread như `synchronized`; từ JDK 24 khác biệt này không còn.
-- Nhiều trường hợp không cần lock: `ConcurrentHashMap`, `AtomicReference`, object bất biến.
-- **Hiểu lầm thường gặp:** fair lock luôn tốt hơn. Fair giảm throughput đáng kể; chỉ dùng khi starvation là vấn đề thật.
+## Tóm tắt
+
+- Mặc định `synchronized`; `ReentrantLock` khi cần timeout, interrupt, fair, nhiều Condition.
+- `ReentrantLock` luôn `unlock()` trong `finally`.
+- `ReadWriteLock`: đọc nhiều ghi ít; không nâng cấp read → write.
+- `StampedLock`: optimistic read, không reentrant.
+
+## Câu hỏi nối tiếp
+
+- **Virtual thread ảnh hưởng lựa chọn thế nào?** Java 21–23, `ReentrantLock` không pin carrier như `synchronized`; từ JDK 24 khác biệt này không còn.
+- **Có luôn cần lock không?** Nhiều trường hợp không: `ConcurrentHashMap`, `AtomicReference`, object bất biến.
+- **Bẫy:** "Fair lock luôn tốt hơn." Fair giảm throughput đáng kể; chỉ dùng khi starvation là vấn đề thật.

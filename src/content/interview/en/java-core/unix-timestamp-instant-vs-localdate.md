@@ -10,32 +10,47 @@ related: [zoneid-vs-offset-dst, time-conventions-multi-service-system]
 
 ## Short answer
 
-A Unix timestamp is the number of seconds (or milliseconds) since 1970-01-01T00:00:00Z, so it's an absolute point on the timeline and doesn't depend on the time zone; the zone only affects how it's displayed. That's why `2023-09-25T16:20:52+07:00` and `2023-09-25T09:20:52Z` are the same instant. Use `Instant` for "when did this event happen" (createdAt, logs, token expiry); use `LocalDate` for calendar concepts with no zone, like birthdays, public holidays or hotel check-in dates.
+**A Unix timestamp doesn't depend on the timezone**: it is the number of seconds (or milliseconds) since `1970-01-01T00:00:00Z`, an **absolute point** on the timeline. The timezone only affects **how it's displayed**. Use **`Instant`** for "when did the event happen" (createdAt, logs, token expiry); use **`LocalDate`** for zone-free calendar dates (birthdays, holidays, check-in dates).
 
-## Deep dive
+## 1. Are these two strings the same moment?
+
+`2023-09-25T16:20:52+07:00` and `2023-09-25T09:20:52Z`: **yes**, the same moment, the same Unix timestamp.
+
+```java
+Instant a = OffsetDateTime.parse("2023-09-25T16:20:52+07:00").toInstant();
+Instant b = Instant.parse("2023-09-25T09:20:52Z");
+a.equals(b);   // true (same moment)
+
+OffsetDateTime.parse("2023-09-25T16:20:52+07:00")
+    .equals(OffsetDateTime.parse("2023-09-25T09:20:52Z"));   // false (compares the offset too)
+// use isEqual() or compare Instants
+```
+
+## 2. When do you use each `java.time` type?
 
 | Type | Meaning | Typical use |
 |---|---|---|
 | `Instant` | absolute point (UTC) | `created_at`, audit, TTL |
 | `LocalDate` | calendar date, no time, no zone | birthday, pay period |
-| `LocalDateTime` | "wall clock" date-time, zone unknown | opening time 09:00 |
+| `LocalDateTime` | "wall clock" time, zone unknown | opening hour 09:00 |
 | `ZonedDateTime` | date-time + `ZoneId` (with DST rules) | a meeting in Paris |
-| `OffsetDateTime` | date-time + fixed offset | API timestamps, JDBC |
+| `OffsetDateTime` | date-time + fixed offset | timestamps in APIs, JDBC |
 
-```java
-Instant a = OffsetDateTime.parse("2023-09-25T16:20:52+07:00").toInstant();
-Instant b = Instant.parse("2023-09-25T09:20:52Z");
-a.equals(b);                       // true: same instant
-OffsetDateTime.parse("2023-09-25T16:20:52+07:00")
-    .equals(OffsetDateTime.parse("2023-09-25T09:20:52Z"));   // false: offset compared too
-// use isEqual() or compare Instants
-```
+## 3. What breaks with the wrong type?
 
-The classic bug is storing a birthday as an `Instant`/`timestamp with time zone`: displayed in a negative-offset zone, the birthday moves back a day. Conversely, storing a payment time as `LocalDateTime` loses information; you no longer know whose clock it was.
+- **A birthday stored as `Instant`/`timestamptz`**: shown in a negative timezone, it moves back a day.
+- **A payment time stored as `LocalDateTime`**: information is lost; you don't know where that time was.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "Does Unix time count leap seconds?" → no, every day is exactly 86,400 seconds.
-- Bonus points: use ISO-8601 with an offset (`...Z`) in APIs rather than strings like `25/09/2023 16:20`.
-- Avoid `java.util.Date`/`Calendar`/`SimpleDateFormat` (mutable, not thread-safe); use `java.time`.
-- **Common misconception:** "the timestamp in Vietnam is 7 hours ahead of London's". At the same moment, the Unix timestamp is identical everywhere.
+- A Unix timestamp is absolute, the same everywhere.
+- Events: `Instant`. Calendar dates: `LocalDate`.
+- `OffsetDateTime.equals` compares the offset too; for moments use `isEqual`/`Instant`.
+- APIs use ISO-8601 with an offset (`...Z`).
+
+## Follow-up questions
+
+- **Do Unix timestamps count leap seconds?** No, every day is exactly 86,400 seconds.
+- **Which format in APIs?** ISO-8601 with an offset, not strings like `25/09/2023 16:20`.
+- **What about `java.util.Date`?** Avoid `Date`/`Calendar`/`SimpleDateFormat` (mutable, not thread-safe); use `java.time`.
+- **Trap:** "The timestamp in Vietnam is 7 hours ahead of London." At the same moment, the Unix timestamp is identical everywhere.

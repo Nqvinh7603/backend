@@ -10,13 +10,17 @@ related: [recursion-base-case-stack-overflow, big-o-complexity]
 
 ## Short answer
 
-A problem is dynamic programming when it has two properties: **overlapping subproblems** (the same subproblem is computed many times) and **optimal substructure** (the best solution is built from the best solutions of subproblems). Memoization is top-down: keep the recursion and cache results by argument. Tabulation is bottom-up: fill a table from the smallest subproblems up, no recursion, and memory is easy to optimize.
+A problem is **dynamic programming** (DP) when it has two properties: **overlapping subproblems** (the same subproblem is computed many times) and **optimal substructure** (the best solution is built from the best solutions of subproblems). **Memoization is top-down**: keep the recursion and cache results by parameters. **Tabulation is bottom-up**: fill a table from the smallest subproblems, no recursion, easy to optimize memory.
 
-## Deep dive
+## 1. How do you recognize a DP problem?
 
-### Fibonacci: from O(2ⁿ) to O(n)
+- **Wording**: "count the ways", "min/max cost", "is it reachable" over sequences, strings, grids.
+- **Two properties**: overlapping subproblems + optimal substructure.
+- **Process**: define the state (what `dp[i][j]` means) → transition → base cases → evaluation order → memory optimization.
 
-Naive Fibonacci has the recurrence T(n) = T(n−1) + T(n−2) + O(1), which grows like φⁿ ≈ 1.618ⁿ — fib(50) needs tens of billions of calls. Compare fast exponentiation: T(n) = T(n/2) + O(1) = O(log n), because each step calls **one** subproblem of half the size.
+## 2. How does Fibonacci go from O(2ⁿ) to O(n)?
+
+Plain recursion: T(n) = T(n−1) + T(n−2) + O(1), growing like φⁿ ≈ 1.618ⁿ; fib(50) needs tens of billions of calls.
 
 ```java
 long fibMemo(int n, long[] memo) {            // top-down
@@ -31,23 +35,31 @@ long fibTab(int n) {                          // bottom-up, O(1) memory
 }
 ```
 
-| | Memoization | Tabulation |
+## 3. How do memoization and tabulation differ?
+
+| Criterion | Memoization | Tabulation |
 |---|---|---|
 | Direction | top-down | bottom-up |
 | Subproblems computed | only those needed | all of them |
-| Risk | stack overflow when deep | you must work out the order |
+| Risk | stack overflow on deep recursion | you must work out the order |
 | Memory optimization | hard | easy (keep the last few rows) |
 
-### The process
+## 4. What about two strings of 100,000 characters?
 
-Define the state (what `dp[i][j]` means) → transition → base case → evaluation order → memory optimization. Telltale phrasing: "count the ways", "min/max cost", "is it reachable" over sequences, strings, grids.
+LCS/edit distance uses an m × n = 10¹⁰ table: tens of GB, not feasible.
+- **Only the value**: keep two rows, O(min(m, n)) memory.
+- **The path too** (a diff): Hirschberg (divide and conquer, O(m + n) memory), or Myers O((m + n)·D) like `git diff` when the strings are similar.
 
-### Two 100,000-character strings
+## Summary
 
-LCS/edit distance with an m × n table is 10¹⁰ cells: tens of GB, not feasible. If you only need the **value**, keep two rows: O(min(m, n)) memory. If you need the **alignment** (a diff), use Hirschberg (divide and conquer, O(m + n) memory) or Myers' O((m + n)·D) algorithm, as `git diff` does when the strings are similar.
+- DP = overlapping subproblems + optimal substructure.
+- Memoization: recursion + cache. Tabulation: loops filling a table.
+- Tabulation easily cuts memory down to a few rows.
+- Table too big: keep two rows, or Hirschberg/Myers.
 
-## Tips & follow-ups
+## Follow-up questions
 
-- Backend examples: optimal shipping cost, packing parcels (knapsack), text diff, fuzzy string matching.
-- Follow-up: greedy vs DP? Greedy takes the local optimum and is only correct when you can prove the greedy-choice property.
-- **Common misconception:** memoization always beats plain recursion. It only helps when subproblems overlap; for merge sort (disjoint subproblems) a cache is useless.
+- **Where does a backend use DP?** Optimal shipping cost, packing items (knapsack), text diffs, fuzzy string matching.
+- **Greedy vs DP?** Greedy picks the local optimum and is only correct when the greedy-choice property can be proven.
+- **Why doesn't fast exponentiation need memoization?** T(n) = T(n/2) + O(1) = O(log n): each step calls **one** subproblem, no overlap.
+- **Trap:** "Memoization is always faster than plain recursion." Only with overlapping subproblems; for merge sort (no repeated subproblems) caching is useless.

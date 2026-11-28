@@ -10,30 +10,54 @@ related: [g1-vs-zgc-gc-tuning, java-outofmemoryerror-types-memory-leak, jvm-runt
 
 ## Trả lời ngắn
 
-Java không dùng reference counting (không xử lý được vòng tham chiếu) mà dùng **reachability**: GC bắt đầu từ GC roots (biến local trên stack các thread, static field, JNI reference, monitor đang giữ), đánh dấu mọi object đi tới được; phần còn lại là rác. Heap chia young/old theo giả thuyết thế hệ: đa số object chết rất trẻ, nên thu gom young thường xuyên, rẻ (chỉ copy object sống) còn old ít khi phải dọn. Ngoài strong reference còn có soft, weak, phantom để GC được phép thu hồi object ở các mức khác nhau.
+Java không đếm tham chiếu (reference counting không xử lý được vòng tham chiếu) mà dùng **reachability** (đi tới được): GC xuất phát từ **GC roots**, đánh dấu mọi object đi tới được, **phần còn lại là rác**. Heap chia **young/old** vì **đa số object chết rất trẻ**: dọn young thường xuyên và rẻ, old ít khi phải dọn. Ngoài strong còn có **soft, weak, phantom** reference cho phép GC thu hồi ở các mức khác nhau.
 
-## Giải thích sâu
+## 1. GC roots là gì?
 
-### Minor, major, full GC
-- **Minor (young) GC**: dọn Eden + survivor; object sống được copy sang survivor, sống qua đủ số lần (tenuring threshold, tối đa 15) thì được promote lên old. Stop-the-world nhưng ngắn vì tỷ lệ sống thấp.
-- **Major/old GC**: dọn old generation; với G1 là các mixed collection dọn cả young lẫn một số region old.
-- **Full GC**: dọn toàn bộ heap (và có thể metaspace), compact toàn bộ heap, pause dài; với G1 là dấu hiệu sự cố (promotion failure, humongous, gọi `System.gc()`).
+- **Biến local** trên stack của các thread.
+- **Static field**.
+- **JNI reference** (tham chiếu từ code native).
+- **Monitor đang bị giữ** (object đang `synchronized`).
 
-Để minor GC không phải quét cả old, JVM dùng card table/remembered set ghi lại tham chiếu từ old sang young.
+Object không đi tới được từ root nào là rác, kể cả khi chúng tham chiếu vòng lẫn nhau.
 
-### Các loại reference
+## 2. Vì sao chia young và old?
+
+**Giả thuyết thế hệ**: đa số object chết rất trẻ (DTO của request, chuỗi tạm).
+
+| Loại GC | Dọn gì | Đặc điểm |
+|---|---|---|
+| Minor (young) | Eden + survivor | ngắn, chỉ copy object sống; sống đủ số lần (tối đa 15) thì lên old |
+| Major/old | old generation | với G1 là mixed collection: young + một số region old |
+| Full | toàn bộ heap, có thể cả metaspace | compact cả heap, pause dài; với G1 là dấu hiệu sự cố |
+
+Để minor GC không phải quét cả old, JVM dùng **card table / remembered set** ghi lại tham chiếu từ old sang young.
+
+## 3. Bốn loại reference khác nhau thế nào?
+
 | Loại | GC thu hồi khi | Dùng cho |
 |---|---|---|
-| Strong | không bao giờ khi còn reachable | mặc định |
+| Strong | không bao giờ, khi còn reachable | mặc định |
 | `SoftReference` | sắp hết bộ nhớ | cache nhạy bộ nhớ (ít khi nên dùng) |
-| `WeakReference` | ở lần GC kế tiếp nếu chỉ còn weak | metadata gắn vào object, `WeakHashMap`, `ThreadLocalMap` key |
-| `PhantomReference` | sau khi object đã finalize, `get()` luôn `null` | dọn resource (`Cleaner`) thay finalizer |
+| `WeakReference` | lần GC kế tiếp nếu chỉ còn weak | metadata gắn object, `WeakHashMap`, key của `ThreadLocalMap` |
+| `PhantomReference` | sau khi object đã finalize; `get()` luôn `null` | dọn resource (`Cleaner`) thay finalizer |
 
-Bẫy `WeakHashMap`: key là weak nhưng value là strong; nếu value tham chiếu ngược tới key, entry không bao giờ bị xoá. Key là `String` literal hay `Integer` nhỏ (được cache) cũng không bao giờ bị thu hồi. Và nó không thread-safe.
+## 4. `WeakHashMap` có bẫy gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Value là strong**: value tham chiếu ngược tới key thì entry không bao giờ bị xoá.
+- **Key được cache** (`String` literal, `Integer` nhỏ) không bao giờ bị thu hồi.
+- **Không thread-safe**.
 
-- Nối tiếp: "Soft reference làm cache tốt không?" → không nên: GC quyết định thời điểm, gây GC pause khó đoán; dùng Caffeine với giới hạn kích thước.
-- Ghi điểm: `ThreadLocal` trong thread pool rò rỉ vì value strong dù key weak; nhớ `remove()`.
-- Phân biệt "object không reachable" và "object đã bị thu hồi": GC chạy khi nào là do JVM quyết.
-- **Hiểu lầm thường gặp:** gán `null` cho biến giúp GC nhanh hơn. Hầu như không cần, trừ khi field sống lâu giữ object lớn.
+## Tóm tắt
+
+- Rác = không đi tới được từ GC roots.
+- Young dọn thường và rẻ; old ít dọn; full GC là dấu hiệu sự cố.
+- Soft: sắp hết RAM; weak: lần GC kế; phantom: dọn resource.
+- `ThreadLocal` trong pool vẫn rò dù key weak: nhớ `remove()`.
+
+## Câu hỏi nối tiếp
+
+- **Soft reference làm cache có tốt không?** Không nên: GC quyết thời điểm, pause khó đoán; dùng Caffeine có giới hạn kích thước.
+- **Vì sao `ThreadLocal` rò trong thread pool?** Key weak nhưng value strong, mà thread trong pool sống mãi.
+- **Object không reachable là đã bị thu hồi?** Chưa chắc: GC chạy khi nào là JVM quyết.
+- **Bẫy:** "Gán `null` cho biến giúp GC nhanh hơn." Hầu như không cần, trừ field sống lâu giữ object lớn.

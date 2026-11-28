@@ -10,33 +10,51 @@ related: [java-class-object-constructor, singleton-pattern-java-spring]
 
 ## Short answer
 
-A `static` member belongs to the class (one copy per classloader); an instance member belongs to each object. A static method has no `this`, so it cannot directly call instance methods or fields; it needs an object. `main` is static because the JVM must call it before any object exists. Static mutable state is global state shared by every thread and request, so it causes race conditions, data leaking between users, and painful tests.
+**`static` members belong to the class** (one copy per classloader); **instance members belong to each object**. A static method **has no `this`**, so it can't use instance fields/methods directly. `main` is static because the JVM calls it **before any object exists**. **Static mutable state** is global state shared by every thread and request: prone to **race conditions, data leaking between users, and hard testing**.
 
-## Deep dive
+## 1. How do they differ in code?
 
 ```java
 class Counter {
-    static int total;      // shared by all objects
-    int mine;              // per object
+    static int total;            // shared by all objects
+    int mine;                    // per object
     static void reset() {
         total = 0;
-        // mine = 0;       // error: no this
-        new Counter().mine = 0; // needs an object
+        mine = 0;                // compile error: no this
+        new Counter().mine = 0;  // must go through an object
     }
 }
 ```
 
-### Problems with static mutable state in a Spring app
-- **Concurrency**: Tomcat serves requests on many threads; a `static Map cache = new HashMap<>()` written concurrently loses data (or loops forever on Java 7's HashMap).
-- **Data leaks**: storing "the current user" in a static field lets user A see user B's data.
-- **Testing**: state survives across tests, so tests fail depending on order; you cannot mock or replace it.
-- **Lifecycle**: Spring cannot manage it (no `@PreDestroy`, no profile-specific config), and multiple classloaders (hot reload) create multiple copies.
+## 2. Where does static mutable state break in Spring?
 
-Replace it with: a singleton bean holding thread-safe state (`ConcurrentHashMap`, Caffeine), request-scoped state (`@RequestScope`, method parameters), or external storage (Redis, DB). Keep static for constants (immutable `static final`) and stateless pure functions (utilities).
+| Problem | Symptom |
+|---|---|
+| Concurrency | Tomcat serves requests on many threads; concurrent writes to `static Map cache = new HashMap<>()` lose data or loop forever (Java 7 HashMap) |
+| Data leaks | storing the "current user" in a static: user A sees user B's data |
+| Testing | state survives between tests; reordering them makes them fail; it can't be mocked |
+| Lifecycle | Spring can't manage it (no `@PreDestroy`, no profiles); multiple classloaders (hot reload) create multiple copies |
 
-## Tips & follow-ups
+## 3. What do you use instead?
 
-- Static methods are not overridden, only hidden: the call is resolved by declared type, not runtime type.
-- A static `ThreadLocal` is hidden state too; with thread pools you must `remove()` it or it leaks into the next request.
-- Senior framing: "static is a global variable with good manners" — hard to inject, hard to test, and each instance has its own copy when you scale horizontally.
-- **Common misconception:** "A `static final List` is immutable." `final` only fixes the reference; the list can still change. Use `List.of`.
+- **A singleton bean with thread-safe state**: `ConcurrentHashMap`, Caffeine.
+- **Per-request state**: `@RequestScope`, or pass it as method parameters.
+- **External storage**: Redis, the DB.
+- **Static only for**: immutable `static final` constants and stateless pure functions (utilities).
+
+## 4. Can static methods be overridden?
+
+No, only **hidden**: the call follows **the declared type**, not the runtime type.
+
+## Summary
+
+- Static: the class's, one copy. Instance: each object's.
+- Static methods have no `this`.
+- Static mutable state = a global variable: races, leaks, hard tests.
+- Static for immutable constants and pure functions.
+
+## Follow-up questions
+
+- **What about a static `ThreadLocal`?** Also hidden state; with thread pools you must `remove()` it or it leaks into the next request.
+- **Is one static copy per service instance a problem?** Yes: when scaling out, each pod has its own copy and state diverges.
+- **Trap:** "A `static final List` is immutable." `final` only fixes the reference; the list can still be modified; use `List.of`.

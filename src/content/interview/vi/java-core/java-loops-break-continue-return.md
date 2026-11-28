@@ -10,9 +10,18 @@ related: [java-arithmetic-operators-pitfalls, java-final-finally-finalize]
 
 ## Trả lời ngắn
 
-`while` kiểm tra điều kiện trước nên có thể chạy 0 lần; `do-while` chạy thân ít nhất 1 lần rồi mới kiểm tra; `for` gom khởi tạo, điều kiện, bước nhảy vào một dòng, hợp khi biết số lần lặp; for-each duyệt mảng hoặc `Iterable`. `continue` bỏ phần còn lại của lượt hiện tại, `break` thoát vòng lặp (hoặc `switch`), `return` thoát cả method, còn `System.exit` dừng cả JVM.
+**`while` kiểm tra trước** (có thể chạy 0 lần), **`do-while` chạy ít nhất 1 lần**, **`for` gom khởi tạo, điều kiện, bước nhảy** vào một dòng. `continue` bỏ phần còn lại của lượt này, `break` thoát vòng gần nhất, `return` thoát cả method, **`System.exit` dừng cả JVM**.
 
-## Giải thích sâu
+## 1. Ba kiểu vòng lặp khác gì?
+
+| Vòng | Kiểm tra điều kiện | Số lần tối thiểu | Hợp khi |
+|---|---|---|---|
+| `while` | trước thân | 0 | không biết trước số lần |
+| `do-while` | sau thân | 1 | "làm rồi mới hỏi": đọc input tới khi hợp lệ, retry |
+| `for` | trước thân | 0 | biết số lần lặp |
+| for-each | tự động | 0 | duyệt mảng hoặc `Iterable` |
+
+## 2. `continue` và `break` chạy thế nào?
 
 ```java
 for (int i = 0; i < 5; i++) {
@@ -20,7 +29,14 @@ for (int i = 0; i < 5; i++) {
     if (i == 3) break;      // thoát vòng for
     System.out.println(i);  // in 0, 2
 }
+```
 
+- Với `for`, sau `continue` thì `i++` **vẫn chạy**.
+- Với `while`, đặt `continue` trước lệnh tăng biến đếm là dễ **lặp vô hạn**.
+
+## 3. Thoát nhiều vòng lồng nhau thế nào?
+
+```java
 outer:
 for (int[] row : grid) {
     for (int v : row) {
@@ -29,20 +45,26 @@ for (int[] row : grid) {
 }
 ```
 
-Với `for`, sau `continue` biểu thức bước (`i++`) vẫn chạy. Với `while`, nếu đặt `continue` trước lệnh tăng biến đếm thì dễ thành vòng lặp vô hạn.
+Hợp lệ, nhưng thường dễ đọc hơn nếu tách method và dùng `return`.
+
+## 4. `break`, `return`, `System.exit` khác nhau ra sao?
 
 | Lệnh | Phạm vi | `finally` có chạy? |
 |---|---|---|
 | `continue` | lượt lặp hiện tại | có (nếu nằm trong try) |
-| `break` | vòng lặp / switch gần nhất hoặc label | có |
+| `break` | vòng / switch gần nhất, hoặc label | có |
 | `return` | method hiện tại | có |
-| `System.exit(n)` | toàn bộ JVM, chạy shutdown hook | không |
+| `System.exit(n)` | cả JVM, chạy shutdown hook | không |
 
-`do-while` hợp cho kiểu "làm rồi mới hỏi": đọc input cho tới khi hợp lệ, retry ít nhất một lần.
+## Tóm tắt
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- `while` 0+ lần, `do-while` 1+ lần, `for` khi biết số lần.
+- `continue` bỏ lượt, `break` thoát vòng gần nhất, `return` thoát method.
+- `break label` để thoát nhiều vòng.
+- Không dùng `System.exit` trong code service.
 
-- Không sửa collection (add/remove) trong for-each: dính `ConcurrentModificationException`; dùng `Iterator.remove()` hoặc `removeIf`.
-- Ý Senior: không gọi `System.exit` trong code service hay thư viện; nó tắt cả ứng dụng, bỏ qua graceful shutdown của Spring. Hãy ném exception hoặc trả kết quả.
-- Labeled break hợp lệ nhưng nếu cần thì thường nên tách method và dùng `return` cho dễ đọc.
-- **Hiểu lầm thường gặp:** "`break` thoát hết mọi vòng lồng nhau". Nó chỉ thoát vòng gần nhất, trừ khi có label.
+## Câu hỏi nối tiếp
+
+- **Xoá phần tử trong for-each được không?** Không, dính `ConcurrentModificationException`; dùng `Iterator.remove()` hoặc `removeIf`.
+- **Vì sao không gọi `System.exit` trong service?** Nó tắt cả ứng dụng, bỏ qua graceful shutdown của Spring. Ném exception hoặc trả kết quả.
+- **Bẫy:** "`break` thoát hết các vòng lồng nhau." Chỉ thoát vòng gần nhất, trừ khi có label.

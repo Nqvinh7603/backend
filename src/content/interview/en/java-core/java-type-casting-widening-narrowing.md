@@ -10,35 +10,57 @@ related: [java-primitive-types-and-default-values, java-integer-overflow, java-a
 
 ## Short answer
 
-Implicit (widening) conversion goes from a narrower to a wider type such as `int` → `long` → `double`; the compiler does it because magnitude is preserved. Explicit (narrowing) conversion goes from wider to narrower, needs `(int) x`, and can lose data. In arithmetic, `byte`, `short` and `char` are always promoted to `int`, so `s + 1` is an `int` and cannot be assigned back to a `short`; `s += 1` contains a hidden `(short)` cast.
+**Implicit casting** (widening) goes from a narrower to a wider type (`int` → `long` → `double`) and the compiler does it for you. **Explicit casting** (narrowing) goes from wider to narrower, needs `(int) x`, and **can lose data**. In expressions **`byte`, `short` and `char` are always promoted to `int`**, so `s + 1` is an `int`; while **`s += 1` hides a `(short)` cast**.
 
-## Deep dive
+## 1. Why does `s = s + 1` fail but `s += 1` compile?
 
 ```java
 short s = 1;
-// s = s + 1;        // error: possible lossy conversion from int to short
-s += 1;              // OK, same as s = (short)(s + 1)
+s = s + 1;     // error: possible lossy conversion from int to short
+s += 1;        // OK, same as s = (short)(s + 1)
 
 char c = 'a';
-int code = c + 1;    // 98: char promoted to int
-c += 1;              // 'b'
-
-int big = 130;
-byte b = (byte) big;           // -126: only the low 8 bits survive
-int i = (int) 3.99;            // 3: truncates, does not round
-long l = (long) 1e20;          // Long.MAX_VALUE: large double is clamped
-float f = 16_777_217;          // 1.6777216E7: widening, yet precision is lost
+int code = c + 1;   // 98 (char promoted to int)
+c += 1;             // 'b'
 ```
 
-Binary numeric promotion: if either operand is `double`, both become `double`; else `float`; else `long`; otherwise `int`. That is why `int * int` stays `int` and can overflow before being assigned to a `long`.
+## 2. What are the promotion rules in expressions?
 
-Two kinds of data loss to distinguish:
-- Magnitude loss when narrowing integers: high bits are cut off, the sign may flip.
-- Precision loss when `int`/`long` → `float`/`double`: even though it is widening, values above 2^24 (float) or 2^53 (double) are no longer exact.
+**Binary numeric promotion**, checked in order:
+1. If either side is `double` → both become `double`.
+2. Otherwise, if either is `float` → `float`.
+3. Otherwise, if either is `long` → `long`.
+4. Otherwise → `int`.
 
-## Tips & follow-ups
+That's why `int * int` stays `int` and can overflow before being assigned to a `long`.
 
-- For safe narrowing use `Math.toIntExact(longValue)`: it throws `ArithmeticException` instead of silently being wrong.
-- To round properly use `Math.round`, not an `(int)` cast.
-- Senior angle: a `long` ID sent as JSON to JavaScript loses precision past 2^53, so serialize it as a string.
-- **Common misconception:** "Compound assignment is just shorthand." It includes a hidden cast, which can mask overflow.
+## 3. How does narrowing lose data?
+
+```java
+byte b = (byte) 130;         // -126 (keeps only the low 8 bits)
+int i = (int) 3.99;          // 3 (drops the fraction, no rounding)
+long l = (long) 1e20;        // Long.MAX_VALUE (large double is clamped)
+float f = 16_777_217;        // 1.6777216E7 (widening, yet precision is lost)
+```
+
+## 4. How many kinds of data loss are there?
+
+| Loss | When | Example |
+|---|---|---|
+| Magnitude | narrowing integers: high bits cut, sign may flip | `(byte) 130` → `-126` |
+| Fraction | floating point → integer | `(int) 3.99` → `3` |
+| Precision | `int`/`long` → `float`/`double`, even though it's widening | values > 2^24 (float), > 2^53 (double) |
+
+## Summary
+
+- Widening is automatic; narrowing needs a cast and may lose data.
+- `byte`/`short`/`char` become `int` in expressions.
+- Compound assignment (`+=`) has a hidden cast.
+- Widening to floating point can still lose precision.
+
+## Follow-up questions
+
+- **How do you narrow safely?** `Math.toIntExact(longValue)` throws `ArithmeticException` instead of silently being wrong.
+- **How do you round properly?** `Math.round`, not an `(int)` cast.
+- **Is sending a `long` ID in JSON to JavaScript a problem?** It loses precision beyond 2^53; serialize it as a string.
+- **Trap:** "Compound assignment is just shorthand." It adds a hidden cast, so it can hide overflow.

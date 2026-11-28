@@ -10,37 +10,56 @@ related: [solid-principles-overview, code-complexity-and-dry]
 
 ## Trả lời ngắn
 
-Theo Robert Martin, một "trách nhiệm" là một lý do để thay đổi, gắn với một actor (nhóm người yêu cầu thay đổi): kế toán, vận hành, marketing. Class vi phạm SRP khi các thay đổi từ nhiều actor khác nhau cùng phải sửa nó. ISP nhìn từ phía client: không ép client phụ thuộc vào method nó không dùng. SRP chia class theo nguồn thay đổi, ISP chia interface theo nhu cầu người gọi.
+Theo Robert Martin, **một "trách nhiệm" là một lý do để thay đổi**, gắn với **một actor** (nhóm người yêu cầu thay đổi): kế toán, vận hành, marketing. Class vi phạm SRP khi **thay đổi từ nhiều actor khác nhau cùng phải sửa nó**. **ISP** nhìn từ phía client: **không ép client phụ thuộc vào method nó không dùng**. SRP chia class theo **nguồn thay đổi**; ISP chia interface theo **nhu cầu người gọi**.
 
-## Giải thích sâu
-
-### Dấu hiệu đo được một class vi phạm SRP
-- **Lịch sử git**: file bị sửa bởi các ticket thuộc nhiều nghiệp vụ không liên quan; hay merge conflict.
-- **Cohesion thấp**: nhóm method A chỉ dùng field x, y; nhóm B chỉ dùng z — hai class đang dính vào nhau (đo bằng LCOM).
-- **Dependency**: constructor tiêm 8–10 bean; import vừa JPA, vừa SMTP, vừa PDF.
-- **Tên**: `OrderManager`, `XxxHelper`, `Utils`, hoặc mô tả class phải dùng chữ "và".
-- **Test**: test một quy tắc tính giá phải mock cả mail sender.
+## 1. Một class nhiều actor trông thế nào?
 
 ```java
-class Employee {               // vi phạm: 3 actor
+class Employee {                // vi phạm: 3 actor
     Money calculatePay() {}     // kế toán (CFO)
     Duration reportHours() {}   // nhân sự (COO)
     void save() {}              // DBA
 }
 ```
-Nếu `calculatePay` và `reportHours` dùng chung một hàm `regularHours()`, kế toán đổi cách tính giờ sẽ làm sai báo cáo của nhân sự.
 
-### ISP
+Nếu `calculatePay` và `reportHours` dùng chung hàm `regularHours()`, kế toán đổi cách tính giờ sẽ **làm sai báo cáo của nhân sự**.
+
+## 2. Đo vi phạm SRP bằng dấu hiệu nào?
+
+- **Lịch sử git**: file bị sửa bởi ticket thuộc nhiều nghiệp vụ không liên quan; hay merge conflict.
+- **Cohesion thấp**: nhóm method A chỉ dùng field x, y; nhóm B chỉ dùng z (đo bằng LCOM).
+- **Dependency**: constructor tiêm 8–10 bean; import vừa JPA, vừa SMTP, vừa PDF.
+- **Tên**: `OrderManager`, `XxxHelper`, `Utils`, hoặc mô tả class phải dùng chữ "và".
+- **Test**: test một quy tắc tính giá phải mock cả mail sender.
+
+## 3. ISP trông thế nào?
+
 ```java
 interface Printer { void print(); }
 interface Scanner { void scan(); }
 class SimplePrinter implements Printer { ... }   // không bị ép implement scan()
 ```
-Một class có thể đúng SRP nhưng vẫn lộ interface quá to cho client (repository với 40 method, mỗi client dùng 2). Với Spring Data, tách `OrderReader` cho phía đọc và `OrderWriter` cho phía ghi giúp client chỉ thấy cái cần, và mock trong test nhỏ hơn.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Class có thể đúng SRP mà vẫn **lộ interface quá to** (repository 40 method, mỗi client dùng 2). Với Spring Data, tách **`OrderReader`** cho phía đọc và **`OrderWriter`** cho phía ghi: client chỉ thấy cái cần, mock trong test nhỏ hơn.
 
-- Đừng chia theo "mỗi class một method": cohesion quá thấp cũng là vấn đề, logic liên quan bị tản mát.
-- ISP vi phạm hay lộ ra qua method ném `UnsupportedOperationException` — cũng là dấu hiệu vi phạm LSP.
-- Senior: SRP còn áp ở cấp module/service — gom những thứ thay đổi cùng nhau (Common Closure Principle).
-- **Hiểu lầm thường gặp:** "SRP = class làm đúng một việc". "Một việc" quá mơ hồ; dùng tiêu chí actor/lý do thay đổi.
+## 4. SRP và ISP khác nhau thế nào?
+
+| Tiêu chí | SRP | ISP |
+|---|---|---|
+| Nhìn từ | người viết class | người gọi |
+| Chia theo | nguồn thay đổi (actor) | nhu cầu của client |
+| Đơn vị | class/module | interface |
+
+## Tóm tắt
+
+- Trách nhiệm = lý do thay đổi = một actor.
+- Dấu hiệu: git history, cohesion thấp, nhiều dependency, tên mơ hồ.
+- ISP: interface nhỏ theo nhu cầu client.
+- SRP chia class; ISP chia interface.
+
+## Câu hỏi nối tiếp
+
+- **Chia mỗi class một method có tốt không?** Không: cohesion quá thấp cũng là vấn đề, logic liên quan bị tản mát.
+- **ISP vi phạm lộ ra thế nào?** Method ném `UnsupportedOperationException`, cũng là dấu hiệu vi phạm LSP.
+- **SRP ở cấp module?** Gom những thứ thay đổi cùng nhau (Common Closure Principle).
+- **Bẫy:** "SRP = class làm đúng một việc." "Một việc" quá mơ hồ; dùng tiêu chí actor/lý do thay đổi.

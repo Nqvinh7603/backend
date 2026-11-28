@@ -10,19 +10,9 @@ related: [arraylist-vs-linkedlist, thread-safe-collections-java, tree-traversal-
 
 ## Trả lời ngắn
 
-Stack là LIFO (vào sau ra trước), dùng cho call stack, undo, duyệt DFS, kiểm tra ngoặc. Queue là FIFO (vào trước ra trước), dùng cho BFS, hàng đợi job, buffer. Trong Java, cả hai nên dùng `ArrayDeque`: nhanh hơn `Stack` (vốn kế thừa `Vector` có `synchronized` ở mọi method) và nhanh hơn `LinkedList` nhờ mảng vòng.
+**Stack là LIFO** (vào sau ra trước): call stack, undo, duyệt DFS, kiểm tra ngoặc. **Queue là FIFO** (vào trước ra trước): BFS, hàng đợi job, buffer. Trong Java, cả hai nên dùng **`ArrayDeque`**: nhanh hơn `Stack` (kế thừa `Vector`, mọi method `synchronized`) và nhanh hơn `LinkedList` nhờ **mảng vòng**.
 
-## Giải thích sâu
-
-### API của Queue/Deque
-
-| Nhóm | Ném exception | Trả giá trị đặc biệt |
-|---|---|---|
-| Thêm | `add` | `offer` → `false` |
-| Lấy và xoá | `remove` | `poll` → `null` |
-| Xem đầu | `element` | `peek` → `null` |
-
-Với queue có giới hạn (bounded), `offer` là lựa chọn đúng vì "đầy" là tình huống bình thường, không phải lỗi. `ArrayDeque` không cho phép `null`, chính vì `poll` dùng `null` để báo rỗng.
+## 1. Dùng `ArrayDeque` làm stack và queue thế nào?
 
 ```java
 Deque<Integer> stack = new ArrayDeque<>();
@@ -34,16 +24,38 @@ queue.offer(1); queue.offer(2);
 queue.poll();         // 1
 ```
 
-### Vì sao không dùng Stack
+## 2. API của Queue có hai bộ, khác gì?
 
-`java.util.Stack` kế thừa `Vector`: mọi method có khoá dù chỉ một thread dùng, và lộ ra cả `get(i)`, `add(index, e)` phá vỡ tính LIFO. Javadoc của chính `Stack` khuyên dùng `Deque`.
+| Nhóm | Ném exception | Trả giá trị đặc biệt |
+|---|---|---|
+| Thêm | `add` | `offer` → `false` |
+| Lấy và xoá | `remove` | `poll` → `null` |
+| Xem đầu | `element` | `peek` → `null` |
 
-### Queue bằng hai stack
+- **Queue có giới hạn** (bounded): dùng `offer`, vì "đầy" là tình huống bình thường, không phải lỗi.
+- **`ArrayDeque` cấm `null`**, chính vì `poll` dùng `null` để báo rỗng.
 
-Một stack `in` để push, một stack `out` để pop. Khi `out` rỗng, đổ toàn bộ `in` sang `out` (đảo thứ tự). Mỗi phần tử bị chuyển đúng một lần, nên mỗi thao tác amortized O(1), worst case một lần O(n).
+## 3. Vì sao không dùng `java.util.Stack`?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- Kế thừa `Vector`: **mọi method có khoá** dù chỉ một thread dùng.
+- Lộ ra `get(i)`, `add(index, e)`, **phá tính LIFO**.
+- Javadoc của chính `Stack` khuyên dùng `Deque`.
 
-- Cho ví dụ thật: stack cho parser biểu thức, undo; queue cho BFS, retry job, rate limiting theo cửa sổ.
-- Hỏi tiếp: queue cho nhiều thread? Dùng `BlockingQueue` (`ArrayBlockingQueue`, `LinkedBlockingQueue`), không dùng `ArrayDeque`.
-- **Hiểu lầm thường gặp:** `add` và `offer` như nhau. Trên queue bounded, `add` ném `IllegalStateException` khi đầy, `offer` trả `false`.
+## 4. Làm queue bằng hai stack thế nào?
+
+- Stack `in` để push, stack `out` để pop.
+- `out` rỗng thì **đổ toàn bộ `in` sang `out`** (đảo thứ tự).
+- Mỗi phần tử bị chuyển đúng một lần: mỗi thao tác **O(1) khấu hao**, worst case một lần O(n).
+
+## Tóm tắt
+
+- Stack LIFO, queue FIFO.
+- Cả hai dùng `ArrayDeque`, không dùng `Stack` hay `LinkedList`.
+- `offer`/`poll`/`peek` trả giá trị đặc biệt; `add`/`remove`/`element` ném exception.
+- Queue từ hai stack: O(1) khấu hao.
+
+## Câu hỏi nối tiếp
+
+- **Ví dụ thật?** Stack cho parser biểu thức, undo; queue cho BFS, retry job, rate limiting theo cửa sổ.
+- **Queue cho nhiều thread?** `BlockingQueue` (`ArrayBlockingQueue`, `LinkedBlockingQueue`), không dùng `ArrayDeque`.
+- **Bẫy:** "`add` và `offer` như nhau." Trên queue bounded, `add` ném `IllegalStateException` khi đầy, `offer` trả `false`.

@@ -10,30 +10,54 @@ related: [java-gc-reachability-generations-references, g1-vs-zgc-gc-tuning, jvm-
 
 ## Short answer
 
-`OutOfMemoryError` isn't only a full heap; the message tells you which area ran out: `Java heap space`, `GC overhead limit exceeded` (over 98% of time spent in GC while reclaiming under 2% of the heap), `Metaspace`, `Direct buffer memory`, `unable to create native thread`, `Requested array size exceeds VM limit`. With free heap, it's usually metaspace, direct memory, thread limits, or humongous allocations/fragmentation. For a suspected leak: confirm via the post-GC heap trend, take a heap dump, analyse the dominator tree, find the path to a GC root, then fix and verify.
+`OutOfMemoryError` **isn't only about the heap**: its message tells you **which area ran out**. An OOM with free heap usually means **metaspace, direct memory, thread limits**, or humongous objects/fragmentation. For a suspected leak: **confirm it from the post-GC heap trend**, take a **heap dump**, inspect the **dominator tree** and the **path to GC roots**, fix and verify.
 
-## Deep dive
+## 1. What does each OOM message mean?
 
-| Message | Typical cause |
+| Message | Usual cause |
 |---|---|
-| `Metaspace` | classloader leak: Tomcat redeploys, unbounded dynamic class generation (CGLIB, Groovy) |
+| `Java heap space` | the heap is full of live objects |
+| `GC overhead limit exceeded` | over 98% of time in GC while reclaiming under 2% of the heap |
+| `Metaspace` | classloader leak: redeploys on Tomcat, unbounded dynamic classes (CGLIB, Groovy) |
 | `Direct buffer memory` | `ByteBuffer.allocateDirect`, Netty pools, exceeding `-XX:MaxDirectMemorySize` |
 | `unable to create native thread` | too many threads, `ulimit -u`, no native RAM left for stacks |
-| `GC overhead limit exceeded` | heap nearly full of live objects; the app does little but GC |
+| `Requested array size exceeds VM limit` | asking for an array bigger than the JVM allows |
 
-### Leak investigation, in order
-1. Confirm: the heap **after each GC** (old gen) creeps up over hours; peak usage alone proves nothing.
-2. Prepare: always run with `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps`.
-3. Collect: `jcmd <pid> GC.class_histogram` twice, some time apart, to see which classes grow; `jcmd <pid> GC.heap_dump /tmp/h.hprof` (it pauses the JVM, so pull the instance from the load balancer first).
-4. Analyse in Eclipse MAT: dominator tree, "Path to GC Roots", leak suspects.
-5. Usual suspects: an unbounded `static Map` cache, `ThreadLocal` without `remove()`, listeners never unregistered, high-cardinality metric tags, bloated sessions.
+## 2. What's the leak investigation process?
 
-### Metaspace grows after every redeploy
-Each redeploy creates a new `WebappClassLoader`; if anything outside still references it (a JDBC driver registered in `DriverManager`, an app-created thread never stopped, a `ThreadLocal` on a Tomcat thread), the old loader and all its classes can't be reclaimed. Check with `jcmd <pid> VM.classloader_stats`, Tomcat's "memory leak" warnings in the log, and a heap dump filtered by `WebappClassLoader`.
+1. **Confirm**: the heap graph **after each GC** (old gen) rises over many hours; don't look at peak usage.
+2. **Prepare in advance**: always set `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps`.
+3. **Collect**: `jcmd <pid> GC.class_histogram` twice, some time apart, to see which classes grow; `jcmd <pid> GC.heap_dump /tmp/h.hprof` (it pauses the JVM, so pull the instance from the load balancer first).
+4. **Analyze** in Eclipse MAT: dominator tree, "Path to GC Roots", leak suspects.
+5. **Fix and verify**: the post-GC heap graph flattens.
 
-## Tips & follow-ups
+## 3. Who are the usual suspects?
 
-- Bonus points: JFR (`jcmd <pid> JFR.start`) with Old Object Sample finds leaks without dumping the whole heap.
-- Don't catch `OutOfMemoryError` to carry on; let the process die and restart (`-XX:+ExitOnOutOfMemoryError`).
-- Heap dumps may contain sensitive data (tokens, PII); treat them as production data.
-- **Common misconception:** raising `-Xmx` fixes OOM. With a leak it only delays the next crash.
+- **A `static Map`** used as an unbounded cache.
+- **`ThreadLocal`** without `remove()`.
+- **Listeners** never unregistered.
+- **Metric tags** with high cardinality (many distinct values such as userId).
+- **Sessions** holding too much data.
+
+## 4. Metaspace grows after every redeploy?
+
+Each redeploy creates a new `WebappClassLoader`. If **any outside reference** remains, the old loader and all its classes can't be reclaimed:
+- a JDBC driver registered in `DriverManager`;
+- threads the app started and never stopped;
+- `ThreadLocal`s on Tomcat's threads.
+
+Check with `jcmd <pid> VM.classloader_stats`, Tomcat's "memory leak" warnings, and a heap dump filtered by `WebappClassLoader`.
+
+## Summary
+
+- Read the OOM message to know which area ran out.
+- Leak: the post-GC heap rises over hours.
+- Enable heap dumps on OOM in advance; analyze in MAT.
+- Metaspace growing with redeploys: a classloader leak.
+
+## Follow-up questions
+
+- **Find a leak without dumping the whole heap?** JFR (`jcmd <pid> JFR.start`) with Old Object Sample.
+- **Should you catch `OutOfMemoryError` and carry on?** No; let the process die and restart (`-XX:+ExitOnOutOfMemoryError`).
+- **What's risky about heap dumps?** They contain sensitive data (tokens, PII); treat them like production data.
+- **Trap:** "Raising `-Xmx` fixes OOM." With a leak it only delays the next crash.

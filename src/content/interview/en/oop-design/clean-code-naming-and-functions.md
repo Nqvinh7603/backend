@@ -10,34 +10,54 @@ related: [code-complexity-and-dry, clean-exception-handling-business-errors, ref
 
 ## Short answer
 
-Clean code is code others can understand and change safely and quickly — code is read many times more than it's written, so maintenance is the main cost for a business. Core habits: names that reveal intent, short functions doing one thing at one level of abstraction, guard clauses instead of nested `if`s, separating commands from queries, and comments that explain *why*, not restate *what*.
+**Clean code** is code **others can read and change safely and quickly**. Code is read many times more than it's written, so maintenance is the main cost. Core habits: **names that reveal intent**, **functions that do one thing at one level of abstraction**, **guard clauses instead of nested `if`s**, **separating commands from queries**, and **comments that explain why**, not repeat what.
 
-## Deep dive
+## 1. How do you name things?
 
-### Naming
-- Use business terms: `overdueInvoices`, not `list2`; put units in names: `timeoutMs`, `amountVnd`.
-- Booleans read as yes/no questions: `isActive`, `hasPermission`, `canRefund`; avoid negatives (`isNotDisabled`) and vague names (`flag`, `status`).
-- Methods are verbs (`calculateTax`), classes are concrete nouns (avoid `Manager`, `Helper`).
+- **By business meaning**: `overdueInvoices`, not `list2`; units in the name: `timeoutMs`, `amountVnd`.
+- **Booleans read as questions**: `isActive`, `hasPermission`, `canRefund`; avoid negatives (`isNotDisabled`) and vague names (`flag`, `status`).
+- **Methods are verbs** (`calculateTax`), **classes are concrete nouns** (avoid `Manager`, `Helper`).
 
-### Guard clauses
+## 2. What is a guard clause?
+
+Check special cases **at the top of the function** and exit early, so the main flow isn't nested.
+
 ```java
 Money refund(Order o) {
     if (o == null) throw new IllegalArgumentException("order is null");
     if (!o.isPaid()) return Money.ZERO;
     if (o.isRefunded()) throw new AlreadyRefundedException(o.id());
-    return o.total().minus(o.fee());     // happy path stays un-nested
+    return o.total().minus(o.fee());     // the happy path isn't nested
 }
 ```
 
-### Command Query Separation
-A method either *changes state* (command, returns `void`) or *answers a question* (query, no side effects), not both. Acceptable exceptions are where splitting would cause races: `Queue.poll()`, `AtomicInteger.incrementAndGet()`, `Map.putIfAbsent`, or `save()` returning the saved entity.
+## 3. What is Command Query Separation?
 
-### When to write comments
-Do: the reason behind a non-obvious decision ("bank X requires rounding down"), warnings about consequences, ticket/RFC links, Javadoc for public APIs, `TODO`s with a ticket. Don't: narrate the code, leave commented-out code (git keeps it), or let comments rot — worse than none. Before commenting, try renaming or extracting a function so the code speaks for itself.
+A method **either changes state** (a command, returning `void`) **or answers a question** (a query, no side effects), **not both**.
 
-## Tips & follow-ups
+Acceptable exceptions where splitting would cause races: `Queue.poll()`, `AtomicInteger.incrementAndGet()`, `Map.putIfAbsent`, or a `save()` returning the saved entity.
 
-- Talk business value: faster onboarding, fewer bugs when changing code, better estimates.
-- Automate the mechanical parts: formatters (Spotless), linters (Checkstyle, SonarQube), so reviews focus on design.
-- Senior angle: clean code trades off against deadlines; you take on debt deliberately and record it.
-- **Common misconception:** "The shorter the function, the better." Over-splitting forces hopping through many shallow functions; aim for *deep* functions with simple interfaces.
+## 4. When do you write comments?
+
+| Do | Don't |
+|---|---|
+| Non-obvious reasons ("bank X requires rounding down") | Restate the code |
+| Warnings about consequences, links to tickets/RFCs | Commented-out code (git keeps it) |
+| Javadoc for public APIs, `TODO`s with a ticket | Outdated comments (worse than none) |
+
+Before commenting, try **renaming or extracting a function** so the code speaks for itself.
+
+## Summary
+
+- Clean code = easy to read, safe and quick to change.
+- Business names with units; booleans as questions.
+- Guard clauses for a flat happy path.
+- Command or query, not both.
+- Comments say why.
+
+## Follow-up questions
+
+- **What's the business value?** Faster onboarding, fewer bugs when changing code, better estimates.
+- **What about the mechanical parts?** Automate them: formatters (Spotless), linters (Checkstyle, SonarQube), so reviews focus on design.
+- **Is there a trade-off with deadlines?** Yes; leave deliberate debt and record it.
+- **Trap:** "The shorter the function, the better." Over-splitting forces you through many shallow functions; aim for **deep** functions with simple interfaces.

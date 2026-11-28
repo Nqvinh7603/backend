@@ -10,39 +10,61 @@ related: [java-arithmetic-operators-pitfalls, java-final-finally-finalize]
 
 ## Short answer
 
-`while` checks the condition first, so it may run zero times; `do-while` runs the body at least once before checking; `for` puts init, condition and step on one line, ideal when the iteration count is known; for-each iterates arrays or any `Iterable`. `continue` skips the rest of the current iteration, `break` exits the loop (or `switch`), `return` leaves the whole method, and `System.exit` stops the entire JVM.
+**`while` checks first** (may run 0 times), **`do-while` runs at least once**, **`for` puts init, condition and step** on one line. `continue` skips the rest of this iteration, `break` leaves the nearest loop, `return` leaves the whole method, **`System.exit` stops the whole JVM**.
 
-## Deep dive
+## 1. How do the three loops differ?
+
+| Loop | Condition checked | Minimum runs | Good for |
+|---|---|---|---|
+| `while` | before the body | 0 | unknown number of iterations |
+| `do-while` | after the body | 1 | "act, then ask": read input until valid, retry |
+| `for` | before the body | 0 | known number of iterations |
+| for-each | automatic | 0 | arrays or `Iterable` |
+
+## 2. How do `continue` and `break` work?
 
 ```java
 for (int i = 0; i < 5; i++) {
-    if (i == 1) continue;   // jumps to i++ then re-checks the condition
+    if (i == 1) continue;   // jumps to i++ and the condition check
     if (i == 3) break;      // leaves the for loop
     System.out.println(i);  // prints 0, 2
 }
+```
 
+- In `for`, `i++` **still runs** after `continue`.
+- In `while`, a `continue` placed before the counter increment easily becomes an **infinite loop**.
+
+## 3. How do you leave several nested loops?
+
+```java
 outer:
 for (int[] row : grid) {
     for (int v : row) {
-        if (v < 0) break outer;   // labeled break: exits both loops
+        if (v < 0) break outer;   // labeled break: leaves both loops
     }
 }
 ```
 
-In a `for` loop the step expression (`i++`) still runs after `continue`. In a `while` loop, a `continue` placed before the counter increment easily becomes an infinite loop.
+Valid, but extracting a method and using `return` usually reads better.
+
+## 4. How do `break`, `return` and `System.exit` differ?
 
 | Statement | Scope | Does `finally` run? |
 |---|---|---|
-| `continue` | current iteration | yes (inside a try) |
-| `break` | nearest loop / switch, or a label | yes |
+| `continue` | current iteration | yes (if inside try) |
+| `break` | nearest loop / switch, or the label | yes |
 | `return` | current method | yes |
 | `System.exit(n)` | the whole JVM, runs shutdown hooks | no |
 
-`do-while` fits "act first, then ask": read input until it is valid, retry at least once.
+## Summary
 
-## Tips & follow-ups
+- `while` 0+ times, `do-while` 1+ times, `for` when the count is known.
+- `continue` skips an iteration, `break` leaves the nearest loop, `return` leaves the method.
+- `break label` to leave several loops.
+- Never use `System.exit` in service code.
 
-- Don't add/remove elements of a collection inside for-each: you get `ConcurrentModificationException`; use `Iterator.remove()` or `removeIf`.
-- Senior angle: never call `System.exit` in service or library code; it kills the whole application and bypasses Spring's graceful shutdown. Throw an exception or return a result.
-- Labeled break is legal, but extracting a method and using `return` usually reads better.
-- **Common misconception:** "`break` exits all nested loops." It only exits the innermost one unless you use a label.
+## Follow-up questions
+
+- **Can you remove elements inside a for-each?** No, you get `ConcurrentModificationException`; use `Iterator.remove()` or `removeIf`.
+- **Why not call `System.exit` in a service?** It kills the whole application and skips Spring's graceful shutdown. Throw an exception or return a result.
+- **Trap:** "`break` exits all nested loops." It only exits the nearest one, unless labeled.

@@ -10,13 +10,27 @@ related: [java-exception-performance-cost, java-checked-vs-unchecked-exceptions,
 
 ## Short answer
 
-It does not propagate to the calling thread. With `execute(Runnable)`, the exception kills the worker thread and reaches the `UncaughtExceptionHandler` (by default printed to `System.err`, possibly never reaching your logs). With `submit()`, it is wrapped in the `Future` and only surfaces when someone calls `get()` (as an `ExecutionException`); if nobody calls `get()`, it vanishes silently. For a `void` `@Async` method, Spring hands it to the `AsyncUncaughtExceptionHandler`; if it returns a `CompletableFuture`, the error lives in the future.
+The exception **does not travel back to the calling thread**. `execute()` kills the worker and goes to the `UncaughtExceptionHandler`; `submit()` **hides the error inside the `Future`**, and if nobody calls `get()` it is gone; `@Async` returning `void` sends it to Spring's `AsyncUncaughtExceptionHandler`, returning a `CompletableFuture` keeps it in the future.
 
-## Deep dive
+## 1. Why doesn't the error reach the caller?
+
+Each thread has its own **call stack**. An exception can only unwind the stack of the thread that threw it. The calling thread moved on long ago.
+
+## 2. How do `execute()`, `submit()` and `@Async` differ?
+
+| How it runs | Where the error goes | Who sees it |
+|---|---|---|
+| `execute(Runnable)` | worker dies, `UncaughtExceptionHandler` is called | prints to `System.err` by default, may miss the log |
+| `submit()` | `FutureTask` catches every `Throwable` and stores it as the result | only on `get()` (as `ExecutionException`) |
+| `CompletableFuture` | travels down the chain | `exceptionally`/`handle`/`whenComplete` |
+| `@Async void` | `AsyncUncaughtExceptionHandler` | the handler you configure |
+| `@Async` returning a future | stays in the future | whoever calls `get()`/`join()` |
+
+With `submit()` the worker does not die, so the `UncaughtExceptionHandler` is never called: no log, no metric.
+
+## 3. How do you catch it in the right place?
 
 ```java
-executor.submit(() -> { throw new IllegalStateException("boom"); }); // swallowed unless get()
-
 Future<?> f = executor.submit(task);
 try { f.get(5, TimeUnit.SECONDS); }
 catch (ExecutionException e) { log.error("task failed", e.getCause()); }
@@ -25,10 +39,30 @@ CompletableFuture.supplyAsync(this::loadPrice, executor)
     .exceptionally(ex -> { log.error("price failed", ex); return Price.UNKNOWN; });
 ```
 
-Why: each thread has its own call stack, and an exception can only unwind the stack of the thread that threw it. The `FutureTask` created by `submit()` catches every `Throwable` in `run()` and stores it as the result, so the worker thread survives and the `UncaughtExceptionHandler` is never invoked. With `submit()`, ignoring the `Future` means the failure leaves no trace at all: no log, no metric. With `CompletableFuture` the error travels down the chain; you need `exceptionally`, `handle` or `whenComplete` at the end, or the error is forgotten too.
+Spring: implement `AsyncConfigurer.getAsyncUncaughtExceptionHandler()` to log `@Async void` failures.
 
-Spring configuration:
+## 4. What other traps are there?
 
+- **Self-invocation** (calling from the same class): `@Async` skips the proxy, runs synchronously, and the error goes straight to the caller.
+- **Lost context**: transactions, `SecurityContext` and MDC don't move to the new thread; logs lose the correlation ID without a `TaskDecorator`.
+- **`scheduleAtFixedRate`**: if one run throws, **all later runs are silently cancelled**. Always wrap the task body in `try/catch`.
+
+## Summary
+
+- An exception lives only in the stack of the thread that threw it.
+- `execute()` → `UncaughtExceptionHandler`; `submit()` → hidden in the `Future`.
+- `CompletableFuture` needs `exceptionally`/`handle` at the end of the chain.
+- `@Async void` needs an `AsyncUncaughtExceptionHandler`.
+- Scheduled tasks must `try/catch` themselves, or the schedule stops for good.
+
+## Follow-up questions
+
+- **How do you avoid missing errors in production?** `Thread.setDefaultUncaughtExceptionHandler` that writes to the logger, plus a failed-task metric to alert on.
+- **Are virtual threads different?** No, same rules. Structured concurrency (`StructuredTaskScope`) brings subtask failures back to the parent thread more clearly.
+- **How do you make the answer stand out?** A real incident: a sync job stopped and nobody noticed because the error sat in an ignored `Future`.
+- **Trap:** "An error in a child thread makes the request fail." It only affects that thread and is easily swallowed.
+
+::::deep[Spring configuration, structured concurrency status]
 ```java
 @Configuration @EnableAsync
 class AsyncConfig implements AsyncConfigurer {
@@ -38,14 +72,5 @@ class AsyncConfig implements AsyncConfigurer {
 }
 ```
 
-Other traps:
-- Calling an `@Async` method from the same class (self-invocation) bypasses the proxy, so it runs synchronously and the exception goes back to the caller.
-- Transactions and `SecurityContext`/MDC don't carry over to the new thread; task logs lose the correlation ID unless you use a `TaskDecorator`.
-- `ScheduledExecutorService.scheduleAtFixedRate`: if one run throws, all subsequent runs are silently cancelled. Always wrap the task body in `try/catch`.
-
-## Tips & follow-ups
-
-- Senior angle: set `Thread.setDefaultUncaughtExceptionHandler` to write to the logger, and add a metric counting failed tasks for alerting.
-- Virtual threads (Java 21) follow the same rules; structured concurrency (`StructuredTaskScope`, still a preview API in Java 25, 26 and 27: [JEP 505](https://openjdk.org/jeps/505), [JEP 525](https://openjdk.org/jeps/525), [JEP 533](https://openjdk.org/jeps/533); final in JDK 28, [JEP 543](https://openjdk.org/jeps/543)) brings subtask failures back to the parent thread more explicitly.
-- Describing a real incident (a sync job that stopped and nobody noticed) scores higher than theory.
-- **Common misconception:** "An exception in a child thread fails the request/application." It only affects that thread and is easily swallowed.
+Structured concurrency is still a preview in Java 25, 26 and 27 ([JEP 505](https://openjdk.org/jeps/505), [JEP 525](https://openjdk.org/jeps/525), [JEP 533](https://openjdk.org/jeps/533)); it is final in JDK 28 ([JEP 543](https://openjdk.org/jeps/543)).
+::::

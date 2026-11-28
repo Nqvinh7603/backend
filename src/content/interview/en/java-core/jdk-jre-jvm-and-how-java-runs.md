@@ -10,34 +10,65 @@ related: [java-compile-runtime-logic-errors, jit-compilation-and-jvm-warmup, jav
 
 ## Short answer
 
-The JVM is the virtual machine that runs bytecode; the JRE is the JVM plus the standard library needed to run programs; the JDK is the JRE plus development tools (`javac`, `jar`, `jdeps`, `jlink`…). `javac` compiles `.java` into `.class` bytecode, then the `java` command starts a JVM, loads the class and calls `public static void main(String[] args)`. Since Java 11 there is no separate JRE download: you install a JDK or build a slim runtime with `jlink`.
+The **JVM** is the virtual machine that runs bytecode; the **JRE** = JVM + standard library for running programs; the **JDK** = JRE + development tools (`javac`, `jar`, `jdeps`, `jlink`...). `javac` compiles `.java` into **`.class` bytecode**, then the `java` command starts the JVM, loads the class and calls `main`. Since Java 11 there is no separate JRE download.
 
-## Deep dive
+## 1. How do the three nest?
 
-### From source to execution
+| Component | Contains | Used to |
+|---|---|---|
+| JVM | virtual machine: class loader, interpreter, JIT, GC | run bytecode |
+| JRE | JVM + standard library | run programs |
+| JDK | JRE + `javac`, `jar`, `jdeps`, `jlink`... | develop |
 
-1. `javac Greeting.java` produces `Greeting.class` with platform-independent bytecode.
-2. `java Greeting` (class name, no `.class` suffix) starts the JVM. The ClassLoader loads the class, the bytecode verifier checks it, the interpreter runs it and the JIT compiles hot code into machine code.
-3. `java Greeting.class` fails because the JVM reads it as class `class` in package `Greeting`.
+Since Java 11 you install a JDK, or build a slim runtime yourself with `jlink`.
 
-"Write once, run anywhere" works because bytecode is identical everywhere; only the JVM is built per OS/CPU.
+## 2. How do you get from source to `main`?
 
-### Why `main` has that signature
+1. **`javac Greeting.java`** produces `Greeting.class` with OS-independent bytecode.
+2. **`java Greeting`** (the class name, no `.class` suffix) starts the JVM.
+3. **The ClassLoader loads the class**, the bytecode verifier checks it.
+4. **The interpreter runs it**, and the JIT compiles hot code to machine code.
 
-- `public`: the JVM calls it from outside the class.
-- `static`: no object exists at startup, so the JVM calls it through the class.
-- `void`: the exit code goes through `System.exit(code)`, not a return value.
-- `String[] args`: command-line arguments.
+`java Greeting.class` fails: the JVM reads it as a class named `class` in package `Greeting`.
 
-You can overload `main`; before Java 25 the launcher only calls the exact signature above. Since Java 25 ([JEP 512](https://openjdk.org/jeps/512), previewed from Java 21) the launcher also accepts a `main` that is not `public`, not `static` and takes no parameters: it prefers the `String[]` variant, and for a non-`static` `main` it first creates an object through the no-arg constructor. A source file may also drop the class declaration entirely (a compact source file: `void main() { IO.println("Hi"); }`). Code can run before `main` via the static initializer of the main class.
+"Write once, run anywhere": bytecode is the same everywhere; only the JVM is built per OS/CPU.
 
-### Running a source file directly
+## 3. Why does `main` have that signature?
 
-Since Java 11 ([JEP 330](https://openjdk.org/jeps/330)), `java Hello.java` compiles in memory and runs, handy for scripts and quick experiments; since Java 22 ([JEP 458](https://openjdk.org/jeps/458)) that program can also use other `.java` files in the same directory. Production services are still built with Maven/Gradle into a JAR: you need dependency management, tests, versioned artifacts, and no compile cost on every startup.
+- **`public`**: the JVM calls it from outside the class.
+- **`static`**: no object exists yet at startup.
+- **`void`**: the exit code goes through `System.exit(code)`.
+- **`String[] args`**: command-line arguments.
 
-## Tips & follow-ups
+Since **Java 25** ([JEP 512](https://openjdk.org/jeps/512), previewed since Java 21), the launcher accepts a `main` that isn't `public`, isn't `static` and takes no parameters; a source file can even drop the class declaration:
 
-- Common follow-up: "How is bytecode executed?" → interpreter + JIT (C1/C2); mentioning tiered compilation earns points.
-- Java is popular in enterprises thanks to strong backward compatibility, a huge ecosystem (Spring, Kafka, Hadoop), excellent JVM observability, and static typing that keeps large codebases maintainable.
-- Senior angle: for containers, use `jlink` to build a minimal runtime and shrink the image.
-- **Common misconception:** "Java is slow because it is interpreted." Hot code is JIT-compiled to optimized machine code, often on par with C++ at steady state.
+```java
+void main() { IO.println("Hi"); }   // compact source file, Java 25
+```
+
+## 4. Can you run a `.java` file directly?
+
+- **Java 11** ([JEP 330](https://openjdk.org/jeps/330)): `java Hello.java` compiles in memory and runs.
+- **Java 22** ([JEP 458](https://openjdk.org/jeps/458)): it can also use other `.java` files in the same directory.
+
+Handy for scripts and quick tries. Production still builds a JAR with Maven/Gradle: dependency management, tests, versioned artifacts, no recompiling at every startup.
+
+## Summary
+
+- The JVM runs bytecode; JRE = JVM + library; JDK = JRE + tools.
+- `javac` → `.class` → `java` loads the class and calls `main`.
+- Bytecode runs anywhere; the JVM is per platform.
+- Java 25: a simpler `main`, compact source files.
+
+## Follow-up questions
+
+- **How is bytecode executed?** Interpreter + JIT (C1/C2); mentioning tiered compilation is a plus.
+- **Why do enterprises like Java?** Strong backward compatibility, a huge ecosystem (Spring, Kafka, Hadoop), powerful JVM observability tools, static types that keep large codebases maintainable.
+- **How do you slim a container image?** `jlink` builds a minimal runtime.
+- **Trap:** "Java is slow because it's interpreted." Hot code is JIT-compiled to optimized machine code, often on par with C++ at steady state.
+
+::::deep[Java 25 launcher details]
+- Before Java 25 you could overload `main`, but the launcher only called `public static void main(String[])`.
+- Java 25: the launcher prefers the version with `String[]`; if `main` isn't `static`, it creates an object with the no-arg constructor and then calls it.
+- Code can run before `main` through the static initializer of the class that holds `main`.
+::::

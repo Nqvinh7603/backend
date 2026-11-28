@@ -10,25 +10,52 @@ related: [thread-pool-sizing, interruptedexception-handling, completablefuture-v
 
 ## Trả lời ngắn
 
-Tạo OS thread tốn bộ nhớ (~1 MB stack) và thời gian, và `new Thread()` cho mỗi việc không có giới hạn nên tải tăng là có thể sập JVM. Thread pool tái sử dụng một số thread, có hàng đợi và chính sách từ chối. `Executor` chỉ có `execute(Runnable)`; `ExecutorService` thêm `submit`, `invokeAll` và quản lý vòng đời; `ThreadPoolExecutor` là implementation cụ thể với core/max size, queue và rejection policy.
+Tạo OS thread **tốn bộ nhớ (~1 MB stack) và thời gian**, và `new Thread()` cho mỗi việc **không có giới hạn**: tải tăng là có thể sập JVM. **Thread pool tái sử dụng một số thread**, có hàng đợi và chính sách từ chối. **`Executor`** chỉ có `execute(Runnable)`; **`ExecutorService`** thêm `submit`, `invokeAll` và quản lý vòng đời; **`ThreadPoolExecutor`** là implementation cụ thể với core/max size, queue, rejection policy.
 
-## Giải thích sâu
+## 1. Ba interface/class khác gì?
 
-**`execute` vs `submit` khi task ném exception**: `execute` để exception lan ra, thread worker chết và tới `UncaughtExceptionHandler` (pool tạo thread mới thay). `submit` bắt exception và cất vào `Future`; nếu không ai gọi `get()` thì lỗi biến mất lặng lẽ.
+| Kiểu | Có gì |
+|---|---|
+| `Executor` | `execute(Runnable)` |
+| `ExecutorService` | + `submit`, `invokeAll`, `shutdown`, `awaitTermination` |
+| `ThreadPoolExecutor` | implementation: core size, max size, queue, `RejectedExecutionHandler` |
+
+## 2. `ThreadPoolExecutor` nhận task theo thứ tự nào?
+
+1. Dưới **core** thread: tạo thread mới.
+2. Đủ core: đưa vào **queue**.
+3. Queue đầy: tạo thêm thread tới **max**.
+4. Vượt max: **reject** (từ chối).
+
+## 3. `execute` và `submit` xử lý exception khác nhau ra sao?
+
+- **`execute`**: exception lan ra, worker chết và tới `UncaughtExceptionHandler` (pool tạo thread mới thay).
+- **`submit`**: bắt exception và **cất vào `Future`**; không ai gọi `get()` là lỗi biến mất lặng lẽ.
 
 ```java
 Future<?> f = pool.submit(() -> { throw new IllegalStateException(); });
-f.get(); // ExecutionException, getCause() là IllegalStateException
+f.get();   // ExecutionException, getCause() là IllegalStateException
 ```
 
-**`shutdown()` vs `shutdownNow()`**: `shutdown` ngừng nhận task mới nhưng chạy hết task đang chạy và trong queue. `shutdownNow` interrupt các thread đang chạy và trả về danh sách task chưa chạy; task không phản hồi interrupt vẫn chạy tiếp. Mẫu chuẩn: `shutdown()` → `awaitTermination(30, SECONDS)` → nếu chưa xong thì `shutdownNow()`. Java 19+ có `ExecutorService` là `AutoCloseable`, dùng được try-with-resources.
+## 4. Tắt pool đúng cách?
 
-**Thread rảnh có tốn CPU không?** Không: thread rảnh bị park trong `queue.take()`, không chiếm CPU, chỉ tốn bộ nhớ stack. Pool giữ core thread để không mất chi phí tạo lại khi có việc; muốn thu hồi thì `allowCoreThreadTimeOut(true)`.
+| Method | Task mới | Task đang chạy / trong queue |
+|---|---|---|
+| `shutdown()` | không nhận | chạy hết |
+| `shutdownNow()` | không nhận | interrupt task đang chạy, trả danh sách task chưa chạy |
 
-Trong Spring Boot, khi deploy mà không bật graceful shutdown (`server.shutdown=graceful`) và không cấu hình preStop hợp lý, request đang chạy bị cắt và gây 502.
+Mẫu chuẩn: `shutdown()` → `awaitTermination(30, SECONDS)` → chưa xong thì `shutdownNow()`. Task không phản hồi interrupt vẫn chạy tiếp. Java 19+: `ExecutorService` là `AutoCloseable`, dùng được try-with-resources.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: "Thứ tự ThreadPoolExecutor nhận task?" → dưới core thì tạo thread; đủ core thì vào queue; queue đầy mới tạo thêm tới max; vượt max thì reject.
-- Ý ghi điểm: đặt tên thread qua `ThreadFactory` để thread dump dễ đọc, và đo queue size, active count.
-- **Hiểu lầm thường gặp:** `submit` an toàn hơn `execute`. Nó chỉ giấu lỗi vào `Future`; quên `get()` là mất log lỗi.
+- Pool = tái dùng thread + hàng đợi + giới hạn.
+- Thứ tự: core → queue → max → reject.
+- `submit` giấu lỗi trong `Future`; nhớ `get()` hoặc log.
+- Tắt: `shutdown` → `awaitTermination` → `shutdownNow`.
+
+## Câu hỏi nối tiếp
+
+- **Thread rảnh có tốn CPU không?** Không: bị park trong `queue.take()`, chỉ tốn bộ nhớ stack. Muốn thu hồi core thread thì `allowCoreThreadTimeOut(true)`.
+- **Deploy Spring Boot bị 502?** Thiếu graceful shutdown (`server.shutdown=graceful`) và preStop hợp lý thì request đang chạy bị cắt.
+- **Vận hành pool thế nào cho dễ?** Đặt tên thread qua `ThreadFactory` để thread dump dễ đọc; đo queue size, active count.
+- **Bẫy:** "`submit` an toàn hơn `execute`." Nó chỉ giấu lỗi vào `Future`; quên `get()` là mất log lỗi.

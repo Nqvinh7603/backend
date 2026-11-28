@@ -10,9 +10,9 @@ related: [big-o-complexity, recursion-base-case-stack-overflow]
 
 ## Short answer
 
-The data must be **sorted** (more generally: monotonic — a condition that is false in the first part and true in the rest) and support **O(1) random access**, like an array or `ArrayList`. Each step discards half, so it's O(log n): a billion elements take about 30 steps. The classic bugs are `mid = (low + high) / 2` overflowing and infinite loops from wrong bound updates.
+The data must be **sorted** (more generally **monotonic**: a condition false in the first part and true in the rest) and support **O(1) random access**, like an array or `ArrayList`. Each step discards half, so it's **O(log n)**: a billion elements take ~30 steps. Classic bugs: **`mid = (low + high) / 2` overflowing** and **infinite loops from wrong bound updates**.
 
-## Deep dive
+## 1. What does a correct implementation look like?
 
 ```java
 static int search(int[] a, int key) {
@@ -27,23 +27,42 @@ static int search(int[] a, int key) {
 }
 ```
 
-### The traps
+## 2. What are the common traps?
 
-- **Overflow**: when `lo + hi` exceeds `Integer.MAX_VALUE` (arrays beyond ~1 billion elements), the sum goes negative and so does `mid`. This bug lived in the JDK for almost a decade before it was fixed.
+- **Overflow**: when `lo + hi` exceeds `Integer.MAX_VALUE` (arrays over ~1 billion elements) the sum goes negative and so does `mid`. This bug sat in the JDK for nearly 10 years.
 - **Bounds**: mixing `[lo, hi]` with `[lo, hi)` skips elements or loops forever. Pick one convention and stick to it.
-- **Duplicates**: the standard version returns any position among elements equal to `key`. For the first one, search a "lower bound": keep narrowing left on equality.
-- **Unsorted input**: undefined result, no exception.
+- **Duplicates**: the standard version returns **any one position** among elements equal to `key`. For the first one, search for the "lower bound": keep narrowing left on equality.
+- **Unsorted data**: undefined result, no exception.
 
-### Arrays.binarySearch when the key is missing
+## 3. What does `Arrays.binarySearch` return when not found?
 
-It returns `-(insertionPoint) - 1`, where the insertion point is where the key would go to keep the order. It's always negative, even when the insertion point is 0 (returns `-1`). Recover the insertion point with `-(result + 1)`.
+`-(insertionPoint) - 1`, where the insertion point is where the key would go to keep the order.
 
-### Beyond arrays
+```java
+int[] a = {10, 20, 30};
+Arrays.binarySearch(a, 5);    // -1 (insert at 0)
+Arrays.binarySearch(a, 25);   // -3 (insert at 2)
+int pos = -(result + 1);      // recover the insertion point
+```
 
-"Binary search on the answer": the smallest capacity that meets an SLA, the first bad version (`git bisect`), an optimal timeout — as long as the condition is monotonic.
+Always negative, even when the insertion point is 0.
 
-## Tips & follow-ups
+## 4. Can binary search be used beyond arrays?
 
-- Follow-up: why not binary search a `LinkedList`? Reaching `mid` is O(n), so the advantage disappears.
-- Senior angle: a B-tree index in a DB is a block-oriented variant of search, optimized for the number of disk reads.
-- **Common misconception:** `binarySearch` returns `-1` when the key is missing. It returns a negative number encoding the insertion point; `-1` is just one case.
+Yes, as **binary search on the answer**, as long as the condition is monotonic:
+- the smallest capacity that meets an SLA;
+- the first version that introduced a bug (`git bisect`);
+- an optimal timeout.
+
+## Summary
+
+- Needs: monotonic data + O(1) random access.
+- O(log n): a billion elements in ~30 steps.
+- `mid = lo + (hi - lo) / 2` to avoid overflow.
+- Keep one bounds convention; for duplicates, search the lower bound.
+
+## Follow-up questions
+
+- **Why not binary search a `LinkedList`?** Reaching `mid` is O(n), losing the whole advantage.
+- **Where do databases use the idea?** B-tree indexes are a block-based variant, optimized for disk reads.
+- **Trap:** "`binarySearch` returns `-1` when not found." It returns a negative number encoding the insertion point; `-1` is only one case.

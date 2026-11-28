@@ -10,9 +10,11 @@ related: [string-vs-stringbuilder-vs-stringbuffer, java-double-equals-vs-equals,
 
 ## Trả lời ngắn
 
-`String` bất biến để có thể dùng chung an toàn trong string pool, để thread-safe mà không cần khoá, để cache được `hashCode` (rất quan trọng khi làm key `HashMap`), và để giá trị nhạy cảm như tên file, URL, class name không bị sửa ngầm sau khi đã kiểm tra. `new String("abc")` tạo tối đa 2 object: literal `"abc"` trong pool (nếu chưa có, lúc class được nạp) và một object mới trên heap mỗi lần chạy.
+`String` **bất biến** để **dùng chung an toàn trong string pool**, **thread-safe không cần khoá**, **cache được `hashCode`** (quan trọng khi làm key `HashMap`), và để giá trị nhạy cảm (tên file, URL, class name) không bị sửa ngầm sau khi đã kiểm tra. `new String("abc")` tạo **tối đa 2 object**: literal trong pool và một object mới trên heap.
 
-## Giải thích sâu
+## 1. String pool là gì?
+
+Vùng chứa **một bản duy nhất cho mỗi literal**. Hai literal giống nhau dùng chung một object.
 
 ```java
 String s1 = "abc";              // lấy từ pool
@@ -22,20 +24,49 @@ String s4 = s3.intern();        // trả về object trong pool
 s1 == s2;  // true
 s1 == s3;  // false
 s1 == s4;  // true
-
-String t = s1;
-s1 = s1 + "d";                  // tạo object mới "abcd", t vẫn là "abc"
 ```
 
-Cách String đạt được bất biến: class `final` (không ai kế thừa để phá), mảng ký tự bên trong `private final` và không bao giờ lộ ra ngoài, mọi method "sửa" (`replace`, `toUpperCase`, `substring`) đều trả về object mới.
+## 2. `new String("abc")` tạo mấy object?
 
-String pool nằm trên heap từ Java 7 (trước đó ở PermGen), nên được GC dọn như object thường. Từ Java 9, Compact Strings lưu chuỗi Latin-1 bằng 1 byte mỗi ký tự thay vì 2, tiết kiệm đáng kể bộ nhớ.
+- **Literal `"abc"` trong pool**: tạo khi class được nạp, nếu pool chưa có.
+- **Object mới trên heap**: tạo mỗi lần dòng đó chạy.
 
-`intern()` hữu ích khi có hàng triệu chuỗi trùng lặp với tập giá trị nhỏ (mã quốc gia, trạng thái), nhưng tra pool có chi phí; thường bật `-XX:+UseStringDeduplication` với G1 là đủ và an toàn hơn.
+Nên là tối đa 2, và từ lần chạy thứ hai chỉ còn 1.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Vì sao String bất biến?
 
-- Hỏi tiếp: "Vì sao mật khẩu nên để trong `char[]` thay vì `String`?" → mảng xoá được sau khi dùng, còn String nằm trong bộ nhớ tới khi GC và có thể lộ qua heap dump.
-- Hỏi tiếp: "Nối chuỗi trong vòng lặp thì sao?" → mỗi lần tạo object mới, dùng `StringBuilder`.
-- Ý Senior: hash được cache nên String là key `HashMap` rất rẻ; key mutable thì ngược lại, có thể mất phần tử trong map.
-- **Hiểu lầm thường gặp:** "`s = s + "d"` sửa chuỗi cũ". Nó tạo chuỗi mới và gán lại tham chiếu.
+- **Dùng chung trong pool**: nếu sửa được, đổi một chỗ là đổi mọi nơi dùng literal đó.
+- **Thread-safe**: nhiều thread đọc chung không cần khoá.
+- **Cache `hashCode`**: tính một lần, làm key `HashMap` rất rẻ.
+- **An toàn**: tên file, URL, class name không bị đổi sau khi đã kiểm tra.
+
+## 4. String giữ bất biến bằng cách nào?
+
+- Class **`final`**: không ai kế thừa để phá.
+- Mảng dữ liệu bên trong **`private final`**, không bao giờ lộ ra ngoài.
+- Mọi method "sửa" (`replace`, `toUpperCase`, `substring`) **trả object mới**.
+
+```java
+String t = s1;
+s1 = s1 + "d";   // tạo object mới "abcd", t vẫn là "abc"
+```
+
+## Tóm tắt
+
+- Bất biến → dùng chung pool, thread-safe, cache hash, an toàn.
+- Literal giống nhau = cùng object; `new String` = object mới.
+- `new String("abc")`: tối đa 2 object.
+- "Sửa" chuỗi luôn tạo chuỗi mới.
+
+## Câu hỏi nối tiếp
+
+- **Vì sao mật khẩu nên để trong `char[]`?** Mảng xoá được sau khi dùng; `String` nằm trong bộ nhớ tới khi GC và có thể lộ qua heap dump.
+- **Nối chuỗi trong vòng lặp thì sao?** Mỗi lần tạo object mới; dùng `StringBuilder`.
+- **Có nên `intern()` nhiều chuỗi trùng?** Có ích khi hàng triệu chuỗi trùng với tập giá trị nhỏ, nhưng tra pool tốn; thường bật `-XX:+UseStringDeduplication` với G1 là đủ và an toàn hơn.
+- **Bẫy:** "`s = s + "d"` sửa chuỗi cũ." Nó tạo chuỗi mới và gán lại tham chiếu.
+
+::::deep[Pool nằm ở đâu, Compact Strings]
+- String pool nằm trên heap từ Java 7 (trước đó ở PermGen), nên được GC dọn như object thường.
+- Từ Java 9, Compact Strings lưu chuỗi Latin-1 bằng 1 byte mỗi ký tự thay vì 2, tiết kiệm đáng kể bộ nhớ.
+- Key mutable trong `HashMap` là chiều ngược lại của String: đổi field dùng trong hash sau khi `put` có thể làm mất phần tử trong map.
+::::

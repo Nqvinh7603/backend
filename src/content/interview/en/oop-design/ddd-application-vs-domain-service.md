@@ -10,9 +10,9 @@ related: [ddd-entity-value-object-aggregate, hexagonal-ports-and-adapters, depen
 
 ## Short answer
 
-An application service orchestrates a use case: load aggregates via repositories, call domain methods, save, manage the transaction, check authorization, publish events — it is thin and holds no business rules. A domain service holds business rules that don't naturally belong to one entity (often spanning aggregates, such as the fee for a transfer between two accounts) and knows nothing of transactions or HTTP. Repository interfaces live in the domain layer next to the aggregate they store; implementations live in infrastructure.
+**An application service orchestrates one use case**: it loads aggregates through repositories, calls domain methods, saves, manages the transaction, authorization and event publishing; it's **thin, with no business rules**. **A domain service holds business rules that don't naturally belong to any entity** (often spanning several aggregates, like the fee for transferring between two accounts), and knows nothing of transactions or HTTP. **Repository interfaces live in the domain layer**, next to the aggregate they store; implementations live in infrastructure.
 
-## Deep dive
+## 1. What do the two services look like?
 
 ```java
 // domain: pure rules, no framework annotations
@@ -37,21 +37,36 @@ class TransferMoneyService {
 }
 ```
 
-| | Application service | Domain service |
+## 2. How do they differ?
+
+| Criterion | Application service | Domain service |
 |---|---|---|
-| Contains | Use-case flow | Business rules |
+| Contains | the use case flow | business rules |
 | Knows transactions, security | Yes | No |
-| Depends on | Repositories, ports, domain | Domain only |
-| Testing | Integration/fakes | Plain unit tests |
+| Depends on | repositories, ports, domain | the domain only |
+| Testing | integration/fakes | plain unit tests |
 
-Warning signs: an application service full of business `if`s (anemic domain model — entities with only getters/setters); a domain service calling repositories/HTTP.
+## 3. What are signs of misplaced logic?
 
-### Why repository interfaces live in the domain
-The domain says "I need to store and find `Order`s" in its own language; infrastructure (JPA, JDBC) implements it. Dependencies point toward the domain (DIP), switching persistence doesn't touch the domain, and tests use in-memory fakes. One repository per aggregate root; none for child entities.
+- **An application service full of business `if`s**: an anemic domain model (entities with only getters/setters).
+- **A domain service calling repositories/HTTP**: infrastructure leaking into the domain.
+- Put logic in **entities/value objects first**; use a domain service when there's no natural home.
 
-## Tips & follow-ups
+## 4. Why does the repository interface live in the domain?
 
-- Put logic in entities/value objects first; a domain service is the fallback when there's no natural home.
-- Repositories return whole aggregates, not screen DTOs — complex read queries can take a separate path (light CQRS).
-- Senior angle: recognize the anemic domain model and when it's acceptable (CRUD).
-- **Common misconception:** "Putting all logic in `@Service` classes is DDD." That's a transaction script; DDD puts behavior in the domain model.
+- The domain says "I need to store and find `Order`s" **in its own language**; infrastructure (JPA, JDBC) implements it.
+- **Dependencies point toward the domain** (DIP): changing persistence doesn't touch the domain, and tests use in-memory fakes.
+- **One repository per aggregate root**; none for child entities.
+
+## Summary
+
+- Application service: orchestration, thin, knows transactions.
+- Domain service: cross-entity business rules, no infrastructure.
+- Logic goes into entities/value objects first.
+- Repository interface in the domain, implementation in infrastructure.
+
+## Follow-up questions
+
+- **Can repositories return screen DTOs?** They should return complete aggregates; complex read queries take a separate path (light CQRS).
+- **Is an anemic domain model ever OK?** For simple CRUD, a transaction script is enough.
+- **Trap:** "Putting all logic in `@Service` is proper DDD." That's a transaction script; DDD puts behavior in the domain model.

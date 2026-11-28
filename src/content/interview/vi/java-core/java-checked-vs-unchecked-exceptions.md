@@ -10,26 +10,37 @@ related: [java-final-finally-finalize, try-with-resources-suppressed-exceptions,
 
 ## Trả lời ngắn
 
-Checked exception (kế thừa `Exception` nhưng không phải `RuntimeException`, như `IOException`, `SQLException`) bắt buộc phải `catch` hoặc khai báo `throws`, compiler kiểm tra. Unchecked exception (`RuntimeException` và lớp con, như `NullPointerException`, `IllegalArgumentException`) không bắt buộc. `Error` (`OutOfMemoryError`, `StackOverflowError`) là lỗi môi trường JVM, thường không nên bắt. Exception nghiệp vụ trong backend hiện đại thường kế thừa `RuntimeException`.
+**Checked exception** (như `IOException`, `SQLException`) **bắt buộc `catch` hoặc khai báo `throws`**, compiler kiểm tra. **Unchecked exception** (`RuntimeException` và lớp con) thì không bắt buộc. `Error` là lỗi môi trường JVM, thường không bắt. Exception nghiệp vụ trong backend hiện đại thường **kế thừa `RuntimeException`**.
 
-## Giải thích sâu
+## 1. Cây exception trông thế nào?
 
 ```
 Throwable
-├── Error                       (OOM, StackOverflow: không catch)
-└── Exception                   (checked)
+├── Error                        (OOM, StackOverflow: không catch)
+└── Exception                    (checked)
     ├── IOException, SQLException...
-    └── RuntimeException        (unchecked)
+    └── RuntimeException         (unchecked)
         ├── NullPointerException, IllegalArgumentException...
         └── OrderNotFoundException (của bạn)
 ```
 
-- `throw` là lệnh ném một exception cụ thể: `throw new IllegalArgumentException("amount < 0")`.
-- `throws` nằm trong chữ ký method, khai báo method có thể ném checked exception nào.
+## 2. Checked và unchecked khác nhau thế nào?
 
-Catch lớp con trước lớp cha: nếu `catch (Exception e)` đứng trước `catch (IOException e)`, khối sau không bao giờ tới được và compiler báo lỗi "already been caught". Nhiều exception cùng cách xử lý thì dùng multi-catch `catch (IOException | SQLException e)`.
+| Tiêu chí | Checked | Unchecked |
+|---|---|---|
+| Kế thừa | `Exception` (không qua `RuntimeException`) | `RuntimeException` |
+| Compiler ép xử lý | Có | Không |
+| Dùng khi | Caller thật sự phục hồi được (thử file khác, retry) | Lỗi lập trình, lỗi nghiệp vụ xử lý tập trung |
+| Ví dụ | `IOException` | `IllegalArgumentException` |
 
-### Gói exception đúng cách
+Spring chuyển `SQLException` thành `DataAccessException` unchecked cũng vì lý do này.
+
+## 3. `throw` và `throws` khác gì?
+
+- **`throw`**: lệnh ném một exception cụ thể, `throw new IllegalArgumentException("amount < 0")`.
+- **`throws`**: nằm trong chữ ký method, khai báo method có thể ném checked exception nào.
+
+## 4. Catch và gói exception đúng cách?
 
 ```java
 try {
@@ -39,11 +50,20 @@ try {
 }
 ```
 
-Luôn truyền `cause` để giữ stack trace gốc. Chọn checked khi caller thực sự có cách phục hồi (thử file khác, retry); chọn unchecked cho lỗi lập trình và lỗi nghiệp vụ mà tầng trên (ví dụ `@RestControllerAdvice`) xử lý tập trung. Spring cũng chuyển `SQLException` thành `DataAccessException` unchecked vì lý do này.
+- **Luôn truyền `cause`** để giữ stack trace gốc.
+- **Catch lớp con trước lớp cha**: `catch (Exception e)` đứng trước `catch (IOException e)` thì compiler báo "already been caught".
+- **Multi-catch** khi cùng cách xử lý: `catch (IOException | SQLException e)`.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: "Vì sao lambda khó dùng với checked exception?" → interface hàm như `Function` không khai báo `throws`, phải bọc lại.
-- Ý Senior: mỗi exception chỉ log một lần ở tầng xử lý cuối, tránh log rồi ném lại gây trùng log.
-- Đặt tên theo ý nghĩa nghiệp vụ (`InsufficientBalanceException`), kèm mã lỗi để map ra HTTP status.
-- **Hiểu lầm thường gặp:** "Bắt `Exception` chung cho an toàn". Nó nuốt cả bug lập trình và che giấu lỗi thật.
+- Checked: compiler ép xử lý. Unchecked: không ép.
+- `Error` là lỗi môi trường, không nên bắt.
+- Exception nghiệp vụ: kế thừa `RuntimeException`, đặt tên theo nghiệp vụ.
+- Gói lại thì luôn giữ `cause`; catch con trước cha.
+
+## Câu hỏi nối tiếp
+
+- **Vì sao lambda khó dùng với checked exception?** `Function` và các interface hàm không khai báo `throws`, phải bọc lại.
+- **Log exception ở đâu?** Chỉ một lần ở tầng xử lý cuối (ví dụ `@RestControllerAdvice`); log rồi ném lại sẽ trùng log.
+- **Đặt tên thế nào?** Theo ý nghĩa nghiệp vụ (`InsufficientBalanceException`), kèm mã lỗi để map ra HTTP status.
+- **Bẫy:** "Bắt `Exception` chung cho an toàn." Nó nuốt cả bug lập trình và che lỗi thật.

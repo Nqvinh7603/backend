@@ -10,11 +10,9 @@ related: [hash-linked-tree-set-map-choice, graph-bfs-dfs-shortest-path, external
 
 ## Short answer
 
-Java's `PriorityQueue` is an array-backed binary **min-heap**: `peek` is O(1), `offer`/`poll` are O(log n); for a max-heap pass `Comparator.reverseOrder()`. For the K largest of n elements, keep a min-heap of size K and replace the top whenever a new element is larger — O(n log K) time, O(K) memory, and it works on a stream. Sorting everything costs O(n log n) time and O(n) memory.
+Java's `PriorityQueue` is an array-backed binary **min-heap**: `peek` O(1), `offer`/`poll` O(log n); for a max-heap pass `Comparator.reverseOrder()`. **Top K largest**: keep **a min-heap of size K** and replace the top whenever a new element is bigger. That costs **O(n log K) time and O(K) memory** and works on streams; a full sort costs O(n log n) and O(n) memory.
 
-## Deep dive
-
-### Top 100 out of 10 million
+## 1. How do you get the top 100 of 10 million?
 
 ```java
 PriorityQueue<Long> heap = new PriorityQueue<>(101);
@@ -24,23 +22,38 @@ for (long x : stream) {
 }
 ```
 
-log₂100 ≈ 7 versus log₂10⁷ ≈ 23, and you hold 100 elements instead of 10 million. For best-selling products, first count by `productId` with a `HashMap` (or `GROUP BY` in the DB), then run the heap over the totals.
+- log₂100 ≈ 7 versus log₂10⁷ ≈ 23.
+- Only 100 elements kept instead of 10 million.
+- **Best-selling products**: count by `productId` with a `HashMap` (or `GROUP BY` in the DB) first, then run the heap over the totals.
 
-### Merging K sorted lists
+## 2. How do you merge K sorted lists?
 
-Put the head of each list into a min-heap; `poll` the smallest, then push the next element from that list. Total O(N log K), N being the total element count. Merging one list at a time costs O(N·K). This is exactly the merge step of external sort and of LSM-tree compaction.
+1. Put each list's first element into a min-heap.
+2. `poll` the smallest and push the next element from that list.
+3. Repeat until the heap is empty.
 
-### Running median of a stream
+Total **O(N log K)** (N = total elements); merging lists one by one is O(N·K). This is the merge step of external sort and of LSM-tree compaction.
 
-Two heaps: a max-heap for the lower half, a min-heap for the upper half, sizes differing by at most 1. Insert is O(log n), median is O(1). If the data doesn't fit in RAM: accept an approximation with a sketch (t-digest, HdrHistogram, KLL), or, if values fall in a bounded range (latency in ms), use a bucketed histogram.
+## 3. Median of a stream?
 
-### Traps
+- **Two heaps**: a max-heap for the lower half, a min-heap for the upper half, sizes differing by at most 1.
+- Insert O(log n), read the median O(1).
+- **Too big for RAM**: accept an approximation with a sketch (t-digest, HdrHistogram, KLL); for values in a bounded range (latency in ms) use a bucketed histogram.
 
-- Iterating a `PriorityQueue` is **not** ordered; only repeated `poll` gives order.
-- `remove(Object)` is O(n).
+## 4. What are the `PriorityQueue` traps?
 
-## Tips & follow-ups
+- **Iterating with an iterator is not in order**; only successive `poll`s are.
+- **`remove(Object)` is O(n)**.
 
-- Follow-up: Quickselect finds the K-th element in O(n) on average, but needs all the data in RAM and mutates the array.
-- Distributed version: each node computes a local top K and you merge; beware that a correct global top K needs exact per-key counts first, not a naive merge of per-node top Ks.
-- **Common misconception:** for the K largest, use a max-heap. A max-heap has to hold all n elements; a size-K min-heap is what saves memory.
+## Summary
+
+- `PriorityQueue` = a min-heap; `offer`/`poll` O(log n).
+- Top K largest: a size-K min-heap, O(n log K).
+- Merging K lists: a K-element heap, O(N log K).
+- Streaming median: two heaps; huge data uses sketches.
+
+## Follow-up questions
+
+- **What about Quickselect?** Finds the K-th element in O(n) on average, but needs all data in RAM and mutates the array.
+- **Top K in a distributed system?** Each node computes locally and you merge; but a global top K needs exact per-key counts first, not a naive merge of each node's top K.
+- **Trap:** "For the top K largest, use a max-heap." A max-heap must hold all n elements; a size-K min-heap is what saves memory.

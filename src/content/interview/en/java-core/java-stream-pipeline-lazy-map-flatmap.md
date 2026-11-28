@@ -10,9 +10,9 @@ related: [functional-interface-lambda-method-reference, java-stream-collectors-t
 
 ## Short answer
 
-A stream pipeline has a source, intermediate operations (`filter`, `map`, `flatMap`, `sorted`) that return a new stream and are only recorded, and one terminal operation (`collect`, `forEach`, `count`, `findFirst`) that actually triggers processing. Because it's lazy, elements flow through the steps one at a time and processing can stop early (short-circuit). `map` turns each element into exactly one element; `flatMap` turns each element into a stream and flattens the result.
+A stream pipeline has a **source**, **intermediate operations** (`filter`, `map`, `flatMap`) that are only recorded, and **one terminal operation** (`collect`, `forEach`, `count`) that **actually runs it**. Thanks to **laziness**, elements flow through the steps one at a time and can stop early. **`map` is 1 → 1**; **`flatMap` is 1 → many, then flattened**.
 
-## Deep dive
+## 1. What does a pipeline look like?
 
 ```java
 List<String> emails = orders.stream()
@@ -24,19 +24,38 @@ List<String> emails = orders.stream()
     .toList();                             // terminal: only now does it run
 ```
 
-### What laziness actually buys you
-- No intermediate collections between steps; each element goes through the whole pipeline before the next one (except stateful operations like `sorted`, `distinct`).
-- Short-circuiting: `findFirst`, `anyMatch`, `limit` stop as soon as they have enough, so infinite streams (`Stream.iterate`) work.
-- Without a terminal operation, `peek`/`map` never run, a classic debugging surprise.
+## 2. What does laziness buy you?
 
-### Stream vs Collection
-A collection stores data; a stream is a single traversal over it. A stream is single-use: a second terminal operation throws `IllegalStateException`. To traverse again, create a new stream from the source (or keep a `Supplier<Stream<T>>`).
+- **No intermediate collections**: each element goes through the whole pipeline before the next one (except stateful operations like `sorted`, `distinct`).
+- **Short-circuiting**: `findFirst`, `anyMatch`, `limit` stop as soon as they have enough, so infinite streams (`Stream.iterate`) work.
+- **No terminal operation, nothing runs**: `peek`/`map` are never called, a common debugging surprise.
 
-`findFirst` returns the first element in encounter order; `findAny` may return any element and is cheaper on parallel streams when order doesn't matter.
+## 3. How do `map` and `flatMap` differ?
 
-## Tips & follow-ups
+| Criterion | `map` | `flatMap` |
+|---|---|---|
+| Each element becomes | exactly 1 element | a stream (0..n elements) |
+| Result | `Stream<R>` | a flattened stream |
+| Example | `Order::customer` | all order lines from a list of orders |
 
-- Real `flatMap` examples: collecting all order lines from a list of orders, or `Optional.flatMap` when a getter returns an `Optional`.
-- Follow-up: "What is a stateful operation?" → `sorted`, `distinct` must buffer data, losing the streaming advantage and costing memory.
-- Avoid side effects in lambdas (mutating an outside list inside `map`), especially in parallel.
-- **Common misconception:** each intermediate operation loops over the whole list. In fact the steps are fused into a single pass.
+`Optional.flatMap` is the same idea: use it when the getter returns an `Optional`.
+
+## 4. How does a stream differ from a collection?
+
+- **A collection stores data**; **a stream is one pass** over data.
+- A stream **can be used only once**: a second terminal operation throws `IllegalStateException`.
+- To traverse again, create a new stream from the source, or keep a `Supplier<Stream<T>>`.
+
+## Summary
+
+- Source → intermediate (lazy) → terminal (triggers).
+- Steps fuse into one pass; early stop is possible.
+- `map` 1 → 1, `flatMap` 1 → n then flattened.
+- Streams are single-use.
+
+## Follow-up questions
+
+- **What is a stateful operation?** `sorted` and `distinct` must gather data, losing the streaming advantage and using memory.
+- **`findFirst` vs `findAny`?** `findFirst` follows encounter order; `findAny` returns any element, faster on parallel streams when order doesn't matter.
+- **Are side effects in lambdas OK?** Avoid modifying outside lists inside `map`, especially in parallel.
+- **Trap:** "Each intermediate operation walks the whole list." The steps are fused into one pass.

@@ -10,34 +10,52 @@ related: [java-string-immutability-string-pool, java-arrays-length-compare-copy]
 
 ## Short answer
 
-`String` is immutable; `StringBuilder` is mutable, not thread-safe, and the fastest; `StringBuffer` is mutable with `synchronized` methods, slower, and there is almost no reason to use it today. Concatenating with `+` in a loop creates a new String per iteration and copies all previous content, so n iterations cost O(n²) time and lots of garbage. Use one `StringBuilder` outside the loop, or `String.join`/`Collectors.joining`.
+**`String` is immutable**; **`StringBuilder` is mutable, not thread-safe, and fastest**; **`StringBuffer` is mutable with `synchronized` methods**, slower and almost never needed. `+` in a loop **creates a new String each iteration and copies all the old content**: n iterations cost **O(n²)** and lots of GC garbage.
 
-## Deep dive
+## 1. How do the three classes differ?
+
+| Criterion | `String` | `StringBuilder` | `StringBuffer` |
+|---|---|---|---|
+| Mutable | No | Yes | Yes |
+| Thread-safe | Yes (immutable) | No | Yes (per method) |
+| Concatenation speed | Slow in loops | Fastest | Slower than builder |
+| Use for | fixed values | local string building | almost nothing now |
+
+## 2. Why is `+` slow in a loop?
 
 ```java
 String s = "";
-for (String item : items) s += item + ",";   // each iteration: new builder + full copy
+for (String item : items) s += item + ",";   // each iteration: new object + full copy
 
-StringBuilder sb = new StringBuilder(items.size() * 16); // estimate capacity up front
+StringBuilder sb = new StringBuilder(items.size() * 16);   // estimate the capacity
 for (String item : items) sb.append(item).append(',');
 String result = sb.toString();
 
-String joined = String.join(",", items);     // simplest for the basic case
+String joined = String.join(",", items);     // simplest for the plain case
 ```
 
-A single expression `a + b + c` is fine: since Java 9 the compiler uses `invokedynamic` (`StringConcatFactory`) to concatenate efficiently. The problem is only repeated concatenation into the same variable.
+Iteration k copies k parts, so the total is 1 + 2 + ... + n = **O(n²)**.
 
-Internally `StringBuilder` is a byte array with spare capacity; when full it allocates a roughly doubled array and copies, so `append` is amortized O(1). A sensible initial capacity avoids many copies.
+## 3. Is every `+` slow?
 
-`StringBuffer` is thread-safe per method, but a sequence of `append` calls from multiple threads can still interleave; in practice a builder is almost always a local variable in one thread.
+No. **`a + b + c` in one expression** is optimized by the compiler: since Java 9 it uses `invokedynamic` (`StringConcatFactory`). Only **repeatedly appending to the same variable across iterations** is bad.
 
-### A CSV file with millions of rows
+## 4. What's inside a `StringBuilder`?
 
-Don't build the whole file as one String before writing: millions of rows can take hundreds of MB, plus another copy on `toString()`. Stream it: write each row through a `BufferedWriter` (or directly to the HTTP response `OutputStream`), read data by page or cursor, and escape special characters with a CSV library.
+- **A byte array with a capacity**.
+- When full, it allocates a roughly doubled array and copies, so `append` is **amortized O(1)**.
+- Set a sensible initial capacity to avoid repeated copies.
 
-## Tips & follow-ups
+## Summary
 
-- Logging: use placeholders `log.debug("id={}", id)` so nothing is concatenated when the level is off.
-- Follow-up: "Should threads share one `StringBuilder`?" → no, one instance per thread.
-- Senior angle: measure with JMH instead of guessing; name the O(n²) complexity and the GC pressure.
-- **Common misconception:** "Every `+` is slow." Concatenation within one expression is optimized by the compiler; only accumulating in a loop is bad.
+- `String` immutable; `StringBuilder` for building; `StringBuffer` practically retired.
+- `+` in a loop: O(n²) and lots of garbage.
+- `+` within a single expression is already optimized.
+- Use `String.join`/`Collectors.joining` for lists.
+
+## Follow-up questions
+
+- **Exporting a CSV with millions of rows?** Don't build the whole file as one String (hundreds of MB, plus a copy on `toString()`). Write row by row through a `BufferedWriter` or straight to the response `OutputStream`, read data by page/cursor, and escape special characters with a CSV library.
+- **How do you log without needless concatenation?** Placeholders `log.debug("id={}", id)`: no concatenation when the level is off.
+- **Share one `StringBuilder` across threads?** No, one per thread. `StringBuffer` is thread-safe per method, but sequences of `append` from several threads can still interleave.
+- **Trap:** "Every `+` is slow." Only accumulating in a loop is.

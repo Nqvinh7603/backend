@@ -10,29 +10,43 @@ related: [java-outofmemoryerror-types-memory-leak, g1-vs-zgc-gc-tuning, tomcat-t
 
 ## Trả lời ngắn
 
-Trước tiên giảm tác động (rút instance khỏi load balancer, giữ lại một instance lỗi để điều tra thay vì restart hết), rồi thu bằng chứng trước khi mất: GC log, vài thread dump cách nhau 5–10 giây, CPU theo từng thread. Phân loại nhanh: CPU cao do GC (heap gần đầy, GC liên tục) hay do code ứng dụng (vòng lặp, regex, serialize); treo mà CPU thấp thường là thread bị block: deadlock, cạn connection pool, chờ downstream không có timeout.
+Trước tiên **giảm tác động**: rút instance khỏi load balancer, **giữ lại một instance lỗi** để điều tra thay vì restart hết. Rồi **thu bằng chứng trước khi mất**: GC log, vài thread dump cách nhau 5–10 giây, CPU theo từng thread. Phân loại: CPU cao do **GC** hay do **code ứng dụng**; treo mà CPU thấp thường là **thread bị block** (deadlock, cạn connection pool, chờ downstream không timeout).
 
-## Giải thích sâu
+## 1. CPU 100% thì làm gì?
 
-### CPU 100%
-1. `top -H -p <pid>` tìm thread ngốn CPU, đổi TID sang hex (`printf '%x' 12345`).
-2. `jcmd <pid> Thread.print > td1.txt`, tìm `nid=0x3039` để thấy stack của thread đó. Lặp lại vài lần: cùng một stack nghĩa là vòng lặp nóng.
-3. Nếu là thread `GC Thread`/`G1 Conc`: xem GC log, `jstat -gcutil <pid> 1000`; old gen gần 100% và full GC liên tục là vấn đề bộ nhớ (leak hoặc heap quá nhỏ), không phải CPU.
-4. Profile đáng tin hơn đoán: async-profiler (`asprof -d 30 -e cpu -f flame.html <pid>`) hoặc JFR, có thể chạy trên production với overhead thấp.
+1. **Tìm thread ngốn CPU**: `top -H -p <pid>`, đổi TID sang hex (`printf '%x' 12345`).
+2. **Xem stack của nó**: `jcmd <pid> Thread.print > td1.txt`, tìm `nid=0x3039`. Lặp vài lần: cùng một stack là vòng lặp nóng.
+3. **Nếu là thread GC** (`GC Thread`, `G1 Conc`): xem GC log, `jstat -gcutil <pid> 1000`. Old gen gần 100% và full GC liên tục là **vấn đề bộ nhớ** (leak hoặc heap nhỏ), không phải CPU.
+4. **Profile thay vì đoán**: async-profiler (`asprof -d 30 -e cpu -f flame.html <pid>`) hoặc JFR, chạy được trên production với overhead thấp.
 
-Thủ phạm hay gặp: regex backtracking thảm hoạ, `HashMap` dùng đồng thời không đồng bộ (vòng lặp vô hạn ở JDK cũ), log quá nhiều, serialize object khổng lồ, retry không backoff.
+## 2. Thủ phạm CPU hay gặp là gì?
 
-### Treo, CPU thấp
-- Thread dump: nhiều thread `BLOCKED` trên cùng một monitor → lock contention; JVM tự in "Found one Java-level deadlock".
-- Thread request `WAITING` ở `HikariPool.getConnection` → cạn pool (transaction dài, leak connection, downstream DB chậm).
-- Thread `RUNNABLE` trong `socketRead` → gọi HTTP/DB không có timeout.
-- Tomcat hết worker thread: mọi request mới xếp hàng, health check cũng chết.
+- **Regex backtracking** thảm hoạ.
+- **`HashMap` dùng đồng thời** không đồng bộ (vòng lặp vô hạn ở JDK cũ).
+- **Log quá nhiều**, serialize object khổng lồ.
+- **Retry không backoff**.
 
-Sửa gốc: đặt timeout cho mọi lời gọi mạng, bulkhead/pool riêng cho downstream, circuit breaker.
+## 3. Treo mà CPU thấp thì đọc dump thế nào?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Dấu hiệu trong thread dump | Ý nghĩa |
+|---|---|
+| Nhiều thread `BLOCKED` trên cùng một monitor | lock contention; JVM tự in "Found one Java-level deadlock" nếu có deadlock |
+| Thread request `WAITING` ở `HikariPool.getConnection` | cạn pool: transaction dài, leak connection, DB chậm |
+| Thread `RUNNABLE` trong `socketRead` | gọi HTTP/DB không có timeout |
+| Tomcat hết worker thread | request mới xếp hàng, health check cũng chết |
 
-- Ghi điểm: thread dump nhiều lần mới so sánh được; một dump đơn lẻ dễ gây hiểu sai.
-- Với virtual thread dùng `jcmd <pid> Thread.dump_to_file -format=json` vì `Thread.print` không liệt kê chúng.
-- Đặt tên thread pool rõ ràng (`order-worker-%d`) để đọc dump dễ hơn.
-- **Hiểu lầm thường gặp:** restart ngay là giải pháp. Nó xoá mất bằng chứng; hãy lấy dump trước, ít nhất trên một instance.
+**Sửa gốc**: timeout cho mọi lời gọi mạng, bulkhead (pool riêng) cho từng downstream, circuit breaker.
+
+## Tóm tắt
+
+- Giảm tác động, giữ một instance lỗi, lấy bằng chứng trước.
+- CPU cao: `top -H` → hex TID → thread dump; GC hay code?
+- Treo CPU thấp: tìm `BLOCKED`, pool cạn, socket không timeout.
+- Profile bằng async-profiler/JFR; sửa gốc bằng timeout, bulkhead, circuit breaker.
+
+## Câu hỏi nối tiếp
+
+- **Vì sao phải lấy nhiều thread dump?** So sánh mới thấy stack lặp lại; một dump đơn lẻ dễ hiểu sai.
+- **Ứng dụng dùng virtual thread thì sao?** `jcmd <pid> Thread.dump_to_file -format=json`, vì `Thread.print` không liệt kê chúng.
+- **Làm sao đọc dump dễ hơn?** Đặt tên thread pool rõ ràng (`order-worker-%d`).
+- **Bẫy:** "Restart ngay là giải pháp." Nó xoá bằng chứng; lấy dump trước, ít nhất trên một instance.

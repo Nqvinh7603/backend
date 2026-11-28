@@ -10,20 +10,21 @@ related: [hexagonal-ports-and-adapters, ddd-bounded-context-integration, factory
 
 ## Short answer
 
-An Adapter converts the interface of something existing (usually a third-party SDK) into the interface your code expects, like a plug converter. A Facade simplifies a complex subsystem behind a smaller interface; a Decorator keeps the same interface but adds behavior (retry, logging, caching); an anti-corruption layer (ACL) is an adapter at the model level — it translates the external system's concepts and language so they don't leak into your domain.
+An **Adapter** converts the interface of something existing (usually a third-party SDK) into **the interface your code expects**, like a plug adapter. A **Facade** simplifies a complex subsystem behind a smaller interface; a **Decorator** keeps the interface but **adds behavior** (retry, logging, caching); an **anti-corruption layer** (ACL) is an adapter at **the model level**: it translates the external system's concepts and language so they don't leak into your domain.
 
-## Deep dive
+## 1. How do the four differ?
 
 | Pattern | Interface in/out | Purpose |
 |---|---|---|
-| Adapter | Different | Make things compatible |
-| Facade | New, simpler | Hide complexity of many classes |
-| Decorator | Same | Add behavior, stackable |
-| ACL | Translates models | Protect a bounded context |
+| Adapter | different | make things compatible |
+| Facade | new, simpler | hide the complexity of many classes |
+| Decorator | the same | add behavior, stackable |
+| ACL | translates the model | protect a bounded context |
 
-### Wrapping a vendor SDK
+## 2. How do you wrap a vendor SDK?
+
 ```java
-public interface PaymentGateway {                 // our domain's language
+public interface PaymentGateway {                 // your domain's language
     ChargeResult charge(OrderId id, Money amount, IdempotencyKey key);
 }
 class StripeGatewayAdapter implements PaymentGateway {
@@ -36,17 +37,32 @@ class StripeGatewayAdapter implements PaymentGateway {
     }
 }
 ```
-Benefits: vendor types never escape the adapter; switching vendors or upgrading the SDK touches one place; the domain is tested with fakes.
 
-### What should the adapter return on timeout?
-Not "failed": the money may already have been taken. Return **UNKNOWN/PENDING**, persist it for reconciliation (query the transaction status, wait for the webhook/IPN), and retry with the same idempotency key. Clearly distinguish business errors (card declined), transient errors (5xx, retryable) and unknown outcomes.
+- **Vendor types** never leave the adapter.
+- **Switching vendors or upgrading the SDK**: one place to change.
+- **Testing the domain** with a fake.
 
-### Learning tests
-Before writing the adapter, write a few tests calling the SDK directly (sandbox) to learn how it really behaves. When upgrading the SDK, rerun them to catch behavior changes.
+## 3. What does the adapter return on a timeout?
 
-## Tips & follow-ups
+**Not "failed"**: the money may already have been taken.
+- Return **UNKNOWN/PENDING** and record it for reconciliation (query the transaction status, wait for the webhook/IPN).
+- **Retry with the same idempotency key**.
+- Distinguish three cases: **business errors** (card declined), **transient errors** (5xx, retryable), **unknown outcome**.
 
-- JDK examples: `Arrays.asList` (adapter), `InputStreamReader` (byte-to-char adapter), `BufferedInputStream` (decorator).
-- In hexagonal architecture, every outbound adapter implements a port.
-- Senior angle: map vendor exceptions to meaningful domain errors; put timeouts/circuit breakers in a decorator.
-- **Common misconception:** "A timeout means the transaction failed." For payments, a timeout is an unknown outcome.
+## 4. What is a learning test?
+
+Before writing the adapter, write a few tests that **call the SDK directly** (sandbox) to learn how it really behaves. When you upgrade the SDK, rerun them to catch behavior changes.
+
+## Summary
+
+- Adapter: change the interface to fit. Facade: simplify. Decorator: add behavior, same interface.
+- ACL: an adapter at the model level, keeping the domain clean.
+- Vendor types stay inside the adapter; map exceptions to domain errors.
+- A payment timeout = UNKNOWN, not a failure.
+
+## Follow-up questions
+
+- **JDK examples?** `Arrays.asList` (adapter), `InputStreamReader` (byte-to-char adapter), `BufferedInputStream` (decorator).
+- **How does it relate to hexagonal architecture?** Every outbound adapter implements a port.
+- **Where do timeouts/circuit breakers go?** In a decorator around the adapter.
+- **Trap:** "A timeout means the transaction failed." For payments, a timeout is an unknown outcome.

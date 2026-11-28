@@ -10,34 +10,52 @@ related: [java-string-immutability-string-pool, java-arrays-length-compare-copy]
 
 ## Trả lời ngắn
 
-`String` bất biến; `StringBuilder` sửa được, không thread-safe, nhanh nhất; `StringBuffer` sửa được, các method `synchronized` nên chậm hơn và gần như không còn lý do dùng. Nối `+` trong vòng lặp mỗi lượt tạo một String mới và copy toàn bộ nội dung cũ, nên n lượt tốn O(n²) thời gian và rất nhiều rác cho GC. Dùng `StringBuilder` một lần ngoài vòng lặp, hoặc `String.join`/`Collectors.joining`.
+**`String` bất biến**; **`StringBuilder` sửa được, không thread-safe, nhanh nhất**; **`StringBuffer` sửa được, method `synchronized`**, chậm hơn và gần như không còn lý do dùng. Nối `+` trong vòng lặp **mỗi lượt tạo String mới và copy toàn bộ nội dung cũ**: n lượt tốn **O(n²)** và nhiều rác cho GC.
 
-## Giải thích sâu
+## 1. Ba class khác nhau thế nào?
+
+| Tiêu chí | `String` | `StringBuilder` | `StringBuffer` |
+|---|---|---|---|
+| Sửa được | Không | Có | Có |
+| Thread-safe | Có (vì bất biến) | Không | Có (từng method) |
+| Tốc độ nối | Chậm trong vòng lặp | Nhanh nhất | Chậm hơn builder |
+| Dùng khi | giá trị cố định | nối chuỗi cục bộ | gần như không còn |
+
+## 2. Vì sao `+` trong vòng lặp chậm?
 
 ```java
 String s = "";
-for (String item : items) s += item + ",";   // mỗi lượt: builder mới + copy toàn bộ
+for (String item : items) s += item + ",";   // mỗi lượt: object mới + copy toàn bộ
 
-StringBuilder sb = new StringBuilder(items.size() * 16); // ước lượng dung lượng trước
+StringBuilder sb = new StringBuilder(items.size() * 16);   // ước lượng dung lượng
 for (String item : items) sb.append(item).append(',');
 String result = sb.toString();
 
 String joined = String.join(",", items);     // gọn nhất cho trường hợp đơn giản
 ```
 
-Một biểu thức `a + b + c` trên một dòng thì không sao: từ Java 9 compiler dùng `invokedynamic` (`StringConcatFactory`) để ghép tối ưu. Vấn đề chỉ ở việc nối lặp đi lặp lại vào cùng một biến.
+Lượt thứ k copy k phần, tổng cộng 1 + 2 + ... + n = **O(n²)**.
 
-`StringBuilder` bên trong là mảng byte có dung lượng; đầy thì cấp mảng mới khoảng gấp đôi và copy, nên `append` có chi phí O(1) khấu hao. Đặt dung lượng ban đầu hợp lý tránh được nhiều lần copy.
+## 3. Có phải mọi phép `+` đều chậm?
 
-`StringBuffer` thread-safe từng method, nhưng chuỗi nhiều `append` từ nhiều thread vẫn có thể xen kẽ; thực tế builder hầu như luôn là biến cục bộ trong một thread.
+Không. **`a + b + c` trong một biểu thức** được compiler tối ưu: từ Java 9 dùng `invokedynamic` (`StringConcatFactory`). Chỉ **nối dồn vào cùng một biến qua nhiều lượt** mới tệ.
 
-### File CSV vài triệu dòng
+## 4. `StringBuilder` bên trong ra sao?
 
-Đừng build cả file thành một String rồi mới ghi: vài triệu dòng có thể chiếm hàng trăm MB, cộng thêm bản copy khi `toString()`. Hãy stream: ghi từng dòng qua `BufferedWriter` (hoặc thẳng vào `OutputStream` của HTTP response), đọc dữ liệu theo trang hoặc cursor, và thoát ký tự đặc biệt bằng thư viện CSV.
+- Là **mảng byte có dung lượng** (capacity).
+- Đầy thì cấp mảng mới khoảng gấp đôi rồi copy, nên `append` là **O(1) khấu hao**.
+- Đặt dung lượng ban đầu hợp lý để tránh nhiều lần copy.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Log: dùng placeholder `log.debug("id={}", id)` để không nối chuỗi khi log level tắt.
-- Hỏi tiếp: "Có nên dùng chung một `StringBuilder` giữa các thread?" → không, mỗi thread một instance.
-- Ý Senior: đo bằng JMH thay vì đoán; nêu được độ phức tạp O(n²) và áp lực GC.
-- **Hiểu lầm thường gặp:** "Mọi phép `+` đều chậm". Nối trong một biểu thức được compiler tối ưu, chỉ nối dồn trong vòng lặp mới tệ.
+- `String` bất biến; `StringBuilder` cho nối chuỗi; `StringBuffer` gần như bỏ.
+- `+` trong vòng lặp: O(n²) và nhiều rác.
+- `+` trong một biểu thức thì compiler tối ưu sẵn.
+- Dùng `String.join`/`Collectors.joining` cho danh sách.
+
+## Câu hỏi nối tiếp
+
+- **Xuất file CSV vài triệu dòng?** Đừng build cả file thành một String (hàng trăm MB, thêm bản copy khi `toString()`). Ghi từng dòng qua `BufferedWriter` hoặc thẳng vào `OutputStream` của response, đọc dữ liệu theo trang/cursor, thoát ký tự đặc biệt bằng thư viện CSV.
+- **Log thế nào để không nối chuỗi thừa?** Placeholder `log.debug("id={}", id)`: không nối khi log level tắt.
+- **Dùng chung `StringBuilder` giữa các thread?** Không, mỗi thread một instance. `StringBuffer` thread-safe từng method nhưng chuỗi nhiều `append` từ nhiều thread vẫn có thể xen kẽ.
+- **Bẫy:** "Mọi phép `+` đều chậm." Chỉ nối dồn trong vòng lặp mới tệ.

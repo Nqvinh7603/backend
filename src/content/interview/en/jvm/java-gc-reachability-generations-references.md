@@ -10,30 +10,54 @@ related: [g1-vs-zgc-gc-tuning, java-outofmemoryerror-types-memory-leak, jvm-runt
 
 ## Short answer
 
-Java doesn't use reference counting (it can't handle cycles); it uses **reachability**: the GC starts from GC roots (locals on thread stacks, static fields, JNI references, held monitors) and marks everything reachable; the rest is garbage. The heap is split into young and old because of the generational hypothesis: most objects die young, so collecting the young generation often is cheap (only survivors are copied) and the old generation rarely needs cleaning. Besides strong references there are soft, weak and phantom references, which let the GC reclaim objects at different levels.
+Java doesn't count references (reference counting can't handle cycles); it uses **reachability**: the GC starts from **GC roots**, marks every object it can reach, and **everything else is garbage**. The heap is split into **young/old** because **most objects die very young**: the young generation is collected often and cheaply, the old one rarely. Besides strong references there are **soft, weak and phantom** references that let the GC reclaim objects at different levels.
 
-## Deep dive
+## 1. What are GC roots?
 
-### Minor, major, full GC
-- **Minor (young) GC**: cleans Eden + survivor spaces; live objects are copied to a survivor space, and those that survive enough times (tenuring threshold, max 15) are promoted to old. Stop-the-world but short, because survival rates are low.
-- **Major/old GC**: cleans the old generation; in G1 these are mixed collections covering young plus some old regions.
-- **Full GC**: cleans the entire heap (and maybe metaspace) with a compacting pass and a long pause; in G1 it's a symptom (promotion failure, humongous objects, `System.gc()`).
+- **Local variables** on every thread's stack.
+- **Static fields**.
+- **JNI references** (from native code).
+- **Held monitors** (objects currently `synchronized` on).
 
-So a minor GC doesn't have to scan the old generation, the JVM keeps a card table/remembered sets recording old-to-young references.
+Objects not reachable from any root are garbage, even if they reference each other in a cycle.
 
-### Reference types
+## 2. Why split young and old?
+
+**The generational hypothesis**: most objects die very young (request DTOs, temporary strings).
+
+| GC type | Collects | Traits |
+|---|---|---|
+| Minor (young) | Eden + survivor | short, copies only live objects; survivors of enough cycles (max 15) move to old |
+| Major/old | the old generation | in G1, mixed collections: young + some old regions |
+| Full | the whole heap, maybe metaspace too | compacts everything, long pause; in G1 a sign of trouble |
+
+So minor GCs needn't scan the old generation, the JVM uses a **card table / remembered set** to record old-to-young references.
+
+## 3. How do the four reference types differ?
+
 | Type | Reclaimed when | Used for |
 |---|---|---|
 | Strong | never while reachable | the default |
 | `SoftReference` | memory is about to run out | memory-sensitive caches (rarely a good idea) |
 | `WeakReference` | at the next GC if only weakly reachable | metadata attached to objects, `WeakHashMap`, `ThreadLocalMap` keys |
-| `PhantomReference` | after the object is finalised; `get()` is always `null` | resource cleanup (`Cleaner`) instead of finalizers |
+| `PhantomReference` | after the object is finalized; `get()` always returns `null` | resource cleanup (`Cleaner`) instead of finalizers |
 
-The `WeakHashMap` trap: keys are weak but values are strong; if a value references its key, the entry is never removed. `String` literals or small cached `Integer`s as keys are never collected either. And it isn't thread-safe.
+## 4. What are the `WeakHashMap` traps?
 
-## Tips & follow-ups
+- **Values are strong**: if a value refers back to its key, the entry is never removed.
+- **Cached keys** (`String` literals, small `Integer`s) are never reclaimed.
+- **Not thread-safe**.
 
-- Follow-up: "Are soft references a good cache?" → not really: the GC picks the timing, causing unpredictable pauses; use Caffeine with a size bound.
-- Bonus points: `ThreadLocal` in a thread pool leaks because the value is strong even though the key is weak; always `remove()`.
-- Separate "unreachable" from "reclaimed": the JVM decides when the GC runs.
-- **Common misconception:** setting variables to `null` speeds up GC. It's almost never needed, except for long-lived fields holding large objects.
+## Summary
+
+- Garbage = unreachable from GC roots.
+- Young collected often and cheaply; old rarely; a full GC signals trouble.
+- Soft: near out-of-memory; weak: next GC; phantom: resource cleanup.
+- `ThreadLocal` in a pool still leaks despite weak keys: call `remove()`.
+
+## Follow-up questions
+
+- **Are soft references good for caches?** Not really: the GC picks the timing, making pauses unpredictable; use Caffeine with a size limit.
+- **Why does `ThreadLocal` leak in a thread pool?** The key is weak but the value is strong, and pool threads live forever.
+- **Is an unreachable object already reclaimed?** Not necessarily: the JVM decides when the GC runs.
+- **Trap:** "Setting variables to `null` speeds up GC." Almost never needed, except for long-lived fields holding large objects.

@@ -10,9 +10,9 @@ related: [hashmap-internals, concurrenthashmap-internals]
 
 ## Trả lời ngắn
 
-`getOrDefault` chỉ đọc, trả giá trị mặc định nếu thiếu key, không sửa map. `putIfAbsent` ghi một giá trị **đã tạo sẵn** nếu key chưa có. `computeIfAbsent` chỉ gọi hàm tạo giá trị **khi thiếu** key — hợp cho multimap và cache. `merge` gộp giá trị mới với giá trị cũ bằng một hàm — hợp cho đếm và cộng dồn.
+**`getOrDefault`** chỉ đọc, thiếu key thì trả mặc định, không sửa map. **`putIfAbsent`** ghi một giá trị **đã tạo sẵn** nếu key chưa có. **`computeIfAbsent`** chỉ gọi hàm tạo giá trị **khi thiếu key**, hợp cho multimap và cache. **`merge`** gộp giá trị mới với giá trị cũ bằng một hàm, hợp cho đếm và cộng dồn.
 
-## Giải thích sâu
+## 1. Mỗi method dùng thế nào?
 
 ```java
 Map<String, Integer> count = new HashMap<>();
@@ -26,22 +26,41 @@ int n = count.getOrDefault("java", 0);                         // chỉ đọc
 cache.putIfAbsent(key, expensive());   // expensive() LUÔN chạy, kể cả khi đã có key
 ```
 
+## 2. Khác nhau ở đâu?
+
 | Method | Ghi map? | Giá trị tạo khi nào | Trả về |
 |---|---|---|---|
-| `getOrDefault` | không | — | value hoặc default |
+| `getOrDefault` | không | không tạo | value hoặc default |
 | `putIfAbsent` | nếu thiếu | trước khi gọi | value cũ hoặc `null` |
 | `computeIfAbsent` | nếu thiếu | chỉ khi thiếu | value hiện tại |
 | `merge` | luôn | hàm gộp khi đã có | value mới |
 
-### Chi tiết dễ sai
+## 3. Chi tiết nào dễ sai?
 
-- Hàm trong `computeIfAbsent` trả `null` thì **không** thêm entry. Hàm trong `merge`/`compute` trả `null` thì **xoá** entry.
-- Với `HashMap`, key có value `null` bị coi như vắng mặt trong `putIfAbsent` và `computeIfAbsent`, nhưng `getOrDefault` vẫn trả `null` vì key tồn tại.
-- Trên `ConcurrentHashMap`, các method này **nguyên tử** — thay thế mẫu "check-then-act" `if (!map.containsKey(k)) map.put(k, v)` vốn race.
-- Không được sửa chính map đó bên trong hàm truyền vào: `HashMap` ném `ConcurrentModificationException`, `ConcurrentHashMap` có thể ném `IllegalStateException` hoặc deadlock.
+- **Hàm trả `null`**: trong `computeIfAbsent` thì **không** thêm entry; trong `merge`/`compute` thì **xoá** entry.
+- **Value `null` trong `HashMap`**: `putIfAbsent` và `computeIfAbsent` coi như vắng mặt, nhưng `getOrDefault` vẫn trả `null` vì key tồn tại.
+- **Không sửa chính map đó** bên trong hàm truyền vào: `HashMap` ném `ConcurrentModificationException`, `ConcurrentHashMap` có thể ném `IllegalStateException` hoặc deadlock.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Trên `ConcurrentHashMap` thì sao?
 
-- Ví dụ thật: gom đơn hàng theo khách, đếm request theo IP, cache cục bộ với `computeIfAbsent`.
-- Senior: trên `ConcurrentHashMap`, hàm trong `computeIfAbsent` chạy khi giữ lock của bucket, nên phải ngắn, không gọi DB/HTTP.
-- **Hiểu lầm thường gặp:** `putIfAbsent(k, create())` lười như `computeIfAbsent`. Đối số luôn được tính trước, nên `create()` luôn chạy.
+- Các method này **nguyên tử** (atomic), thay mẫu "check-then-act" vốn có race:
+
+```java
+if (!map.containsKey(k)) map.put(k, v);   // race: hai thread cùng thấy thiếu
+map.putIfAbsent(k, v);                    // nguyên tử
+```
+
+- Hàm trong `computeIfAbsent` chạy **khi đang giữ lock của bucket**: phải ngắn, không gọi DB/HTTP.
+
+## Tóm tắt
+
+- `getOrDefault`: đọc. `putIfAbsent`: ghi giá trị có sẵn. `computeIfAbsent`: tạo lười. `merge`: gộp.
+- Multimap và cache: `computeIfAbsent`; đếm: `merge`.
+- Hàm trả `null` có thể xoá entry.
+- Trên CHM: nguyên tử, nhưng giữ hàm ngắn.
+
+## Câu hỏi nối tiếp
+
+- **Ví dụ thật?** Gom đơn hàng theo khách, đếm request theo IP, cache cục bộ với `computeIfAbsent`.
+- **Vì sao không gọi DB trong `computeIfAbsent` của CHM?** Lock bucket bị giữ suốt lời gọi, các thread khác cùng bucket phải chờ.
+- **Bẫy:** "`putIfAbsent(k, create())` lười như `computeIfAbsent`." Đối số luôn được tính trước, nên `create()` luôn chạy.

@@ -10,26 +10,37 @@ related: [java-final-finally-finalize, try-with-resources-suppressed-exceptions,
 
 ## Short answer
 
-Checked exceptions (subclasses of `Exception` but not of `RuntimeException`, e.g. `IOException`, `SQLException`) must be caught or declared with `throws`; the compiler enforces it. Unchecked exceptions (`RuntimeException` and subclasses, e.g. `NullPointerException`, `IllegalArgumentException`) are not enforced. `Error` (`OutOfMemoryError`, `StackOverflowError`) signals JVM/environment failures you usually should not catch. Business exceptions in modern backends usually extend `RuntimeException`.
+**Checked exceptions** (like `IOException`, `SQLException`) **must be caught or declared with `throws`**, and the compiler checks it. **Unchecked exceptions** (`RuntimeException` and subclasses) are not enforced. `Error` is a JVM environment failure and usually not caught. Business exceptions in modern backends usually **extend `RuntimeException`**.
 
-## Deep dive
+## 1. What does the exception tree look like?
 
 ```
 Throwable
-├── Error                       (OOM, StackOverflow: don't catch)
-└── Exception                   (checked)
+├── Error                        (OOM, StackOverflow: don't catch)
+└── Exception                    (checked)
     ├── IOException, SQLException...
-    └── RuntimeException        (unchecked)
+    └── RuntimeException         (unchecked)
         ├── NullPointerException, IllegalArgumentException...
         └── OrderNotFoundException (yours)
 ```
 
-- `throw` is the statement that throws a specific exception: `throw new IllegalArgumentException("amount < 0")`.
-- `throws` belongs to the method signature and declares which checked exceptions it may throw.
+## 2. How do checked and unchecked differ?
 
-Catch subclasses before superclasses: if `catch (Exception e)` comes before `catch (IOException e)`, the latter is unreachable and the compiler reports "already been caught". For exceptions handled the same way, use multi-catch `catch (IOException | SQLException e)`.
+| Criterion | Checked | Unchecked |
+|---|---|---|
+| Extends | `Exception` (not via `RuntimeException`) | `RuntimeException` |
+| Compiler forces handling | Yes | No |
+| Use when | The caller can really recover (try another file, retry) | Programming errors, business errors handled centrally |
+| Example | `IOException` | `IllegalArgumentException` |
 
-### Wrapping exceptions properly
+That is also why Spring turns `SQLException` into the unchecked `DataAccessException`.
+
+## 3. How do `throw` and `throws` differ?
+
+- **`throw`**: the statement that throws a specific exception, `throw new IllegalArgumentException("amount < 0")`.
+- **`throws`**: part of the method signature, declaring which checked exceptions it may throw.
+
+## 4. How do you catch and wrap correctly?
 
 ```java
 try {
@@ -39,11 +50,20 @@ try {
 }
 ```
 
-Always pass the `cause` to preserve the original stack trace. Use checked exceptions when the caller can genuinely recover (try another file, retry); use unchecked for programming errors and business errors handled centrally upstream (e.g. `@RestControllerAdvice`). Spring translates `SQLException` into the unchecked `DataAccessException` for exactly this reason.
+- **Always pass the `cause`** to keep the original stack trace.
+- **Catch subclasses before parents**: `catch (Exception e)` before `catch (IOException e)` gives the compiler error "already been caught".
+- **Multi-catch** for identical handling: `catch (IOException | SQLException e)`.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: "Why are checked exceptions awkward in lambdas?" → functional interfaces like `Function` declare no `throws`, so you must wrap them.
-- Senior angle: log each exception once at the final handling layer; logging and rethrowing creates duplicate logs.
-- Name exceptions after business meaning (`InsufficientBalanceException`) and attach an error code to map to an HTTP status.
-- **Common misconception:** "Catching generic `Exception` is safer." It swallows programming bugs and hides the real failure.
+- Checked: the compiler forces handling. Unchecked: it doesn't.
+- `Error` is an environment failure; don't catch it.
+- Business exceptions: extend `RuntimeException`, named after the business meaning.
+- When wrapping, always keep the `cause`; catch children before parents.
+
+## Follow-up questions
+
+- **Why are checked exceptions awkward in lambdas?** `Function` and other functional interfaces declare no `throws`, so you must wrap.
+- **Where do you log exceptions?** Once, at the final handling layer (e.g. `@RestControllerAdvice`); log-and-rethrow produces duplicate logs.
+- **How do you name them?** By business meaning (`InsufficientBalanceException`), with an error code that maps to an HTTP status.
+- **Trap:** "Catch `Exception` to be safe." It swallows programming bugs and hides the real error.

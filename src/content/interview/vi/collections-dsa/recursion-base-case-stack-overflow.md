@@ -10,25 +10,31 @@ related: [dynamic-programming-memoization-tabulation, tree-traversal-dfs-bfs-bst
 
 ## Trả lời ngắn
 
-Base case là điều kiện dừng trả kết quả trực tiếp, không gọi đệ quy nữa; mỗi lời gọi đệ quy phải tiến gần hơn về nó. Thiếu hoặc sai base case thì đệ quy không dừng và JVM ném `StackOverflowError` khi hết thread stack. Ngay cả khi base case đúng, đệ quy sâu theo kích thước dữ liệu (list 100.000 phần tử, cây lệch) vẫn có thể tràn stack, nên với dữ liệu không giới hạn hãy chuyển sang vòng lặp với stack tường minh.
+**Base case** là điều kiện dừng, trả kết quả trực tiếp mà không gọi đệ quy nữa; mỗi lời gọi phải **tiến gần hơn về nó**. Thiếu hoặc sai base case thì đệ quy không dừng và JVM ném **`StackOverflowError`** khi hết thread stack. Kể cả base case đúng, **đệ quy sâu theo kích thước dữ liệu** (list 100.000 phần tử, cây lệch) vẫn có thể tràn stack: với dữ liệu không giới hạn, **chuyển sang vòng lặp với stack tường minh**.
 
-## Giải thích sâu
+## 1. Đệ quy tốn bao nhiêu bộ nhớ?
 
-### Space complexity của đệ quy
+Mỗi lời gọi chiếm **một stack frame** (tham số, biến cục bộ, địa chỉ trả về). Bộ nhớ phụ = **độ sâu tối đa** × kích thước frame, không phải tổng số lời gọi.
 
-Mỗi lời gọi chiếm một stack frame (tham số, biến cục bộ, địa chỉ trả về). Bộ nhớ phụ = **độ sâu tối đa** × kích thước frame, không phải tổng số lời gọi. Fibonacci đệ quy thuần gọi O(2ⁿ) lần nhưng chỉ sâu O(n); binary search đệ quy sâu O(log n); duyệt cây lệch sâu O(n).
+| Ví dụ | Số lời gọi | Độ sâu stack |
+|---|---|---|
+| Fibonacci đệ quy thuần | O(2ⁿ) | O(n) |
+| Binary search đệ quy | O(log n) | O(log n) |
+| Duyệt cây lệch | O(n) | O(n) |
 
-### Java không tối ưu tail call
+## 2. Java có tối ưu tail call không?
 
-JVM không làm tail-call optimization, kể cả khi lời gọi đệ quy là lệnh cuối cùng. Stack mặc định mỗi thread tuỳ nền tảng (`-Xss`; JDK 25: 1 MB trên Linux/x64, 2 MB trên Linux và macOS AArch64), tương đương vài nghìn đến vài chục nghìn frame tuỳ kích thước frame.
+**Không.** JVM không làm tail-call optimization, kể cả khi lời gọi đệ quy là lệnh cuối. Stack mặc định mỗi thread tuỳ nền tảng (`-Xss`; JDK 25: 1 MB trên Linux/x64, 2 MB trên Linux và macOS AArch64), tức vài nghìn tới vài chục nghìn frame tuỳ kích thước frame.
 
-### Test pass nhưng production sập
+## 3. Vì sao test pass mà production sập?
 
-Test thường dùng dữ liệu nhỏ; production gặp cây category sâu, chuỗi dài, dữ liệu vòng (cycle) khiến đệ quy không dừng. Cách xử lý:
+- **Test dùng dữ liệu nhỏ**.
+- **Production** gặp cây category sâu, chuỗi dài, hoặc **dữ liệu vòng** (cycle) khiến đệ quy không dừng.
+
+## 4. Sửa thế nào?
 
 ```java
-// đệ quy -> vòng lặp với Deque
-Deque<Node> stack = new ArrayDeque<>(List.of(root));
+Deque<Node> stack = new ArrayDeque<>(List.of(root));   // đệ quy -> vòng lặp
 Set<Node> seen = new HashSet<>();
 while (!stack.isEmpty()) {
     Node n = stack.pop();
@@ -38,11 +44,19 @@ while (!stack.isEmpty()) {
 }
 ```
 
-Ngoài ra: giới hạn độ sâu và trả lỗi rõ ràng, hoặc chuyển việc vào DB (recursive CTE có `depth` limit).
+- **Giới hạn độ sâu** và trả lỗi rõ ràng.
+- **Đẩy việc vào DB**: recursive CTE có giới hạn `depth`.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: có nên `catch (StackOverflowError)` rồi chạy tiếp? Không. Đó là `Error`, trạng thái có thể dở dang (lock, object nửa khởi tạo); sửa thuật toán thay vì bắt lỗi.
-- Tăng `-Xss` chỉ là giải pháp tạm, nhân lên với hàng trăm thread.
-- Ý ghi điểm: nhắc virtual thread cũng có stack hữu hạn, đệ quy sâu vẫn tràn.
-- **Hiểu lầm thường gặp:** viết dạng tail-recursive thì Java tự chuyển thành vòng lặp. Scala/Kotlin (`tailrec`) làm được ở compiler, Java thì không.
+- Base case = điểm dừng; mỗi lời gọi phải tiến gần nó.
+- Bộ nhớ đệ quy = độ sâu × frame.
+- Java không tối ưu tail call.
+- Dữ liệu không giới hạn: vòng lặp + `ArrayDeque` + chống cycle.
+
+## Câu hỏi nối tiếp
+
+- **`catch (StackOverflowError)` rồi chạy tiếp được không?** Không. Đó là `Error`, trạng thái có thể dở dang (lock, object nửa khởi tạo); sửa thuật toán.
+- **Tăng `-Xss` có giải quyết không?** Chỉ tạm thời, và nhân lên với hàng trăm thread.
+- **Virtual thread có miễn nhiễm không?** Không, stack vẫn hữu hạn; đệ quy sâu vẫn tràn.
+- **Bẫy:** "Viết dạng tail-recursive thì Java tự chuyển thành vòng lặp." Scala/Kotlin (`tailrec`) làm ở compiler, Java thì không.

@@ -10,9 +10,9 @@ related: [hexagonal-ports-and-adapters, layered-architecture-entity-dto, archite
 
 ## Short answer
 
-Turn rules into automated tests in CI instead of relying on memory and code review: ArchUnit (or Spring Modulith's `verify()`) checks dependency direction, package cycles and naming conventions. Combine that with build structure (a separate Maven/Gradle `domain` module without JPA dependencies), ADRs recording the reasons behind decisions, and clear ownership. Conway's law: a system mirrors the organization's communication structure, so module boundaries should match team boundaries.
+**Turn rules into automated tests that run in CI** instead of relying on memory and code review: **ArchUnit** (or Spring Modulith `verify()`) checks dependency direction, package cycles and naming conventions. Combine this with **build structure** (a domain module with no JPA dependency), **ADRs** recording why decisions were made, and **clear ownership**. **Conway's law**: a system mirrors the communication structure of the organization, so **module boundaries should match team boundaries**.
 
-## Deep dive
+## 1. What does an architecture test look like?
 
 ```java
 @AnalyzeClasses(packages = "com.shop")
@@ -26,23 +26,35 @@ class ArchitectureTest {
 }
 ```
 
-### Layers of protection, strongest first
-1. **Compiler/build**: a Gradle `domain` module that doesn't declare Spring/JPA dependencies — violations don't compile.
-2. **Visibility**: package-private + Java module `exports` to hide implementations.
+## 2. What layers of protection exist, strongest first?
+
+1. **Compiler/build**: a Gradle `domain` module that declares no Spring/JPA; a violation doesn't compile.
+2. **Visibility**: package-private + Java module `exports` hide implementations.
 3. **Architecture tests** (ArchUnit, Spring Modulith) in CI.
-4. **Lint/Sonar**, project templates, review checklists.
-5. **Docs**: ADRs (Architecture Decision Records) — context, decision, consequences — so newcomers understand *why*, not just *what*.
+4. **Lint/Sonar**, project templates, code review checklists.
+5. **Documentation**: ADRs (Architecture Decision Records: context, decision, consequences) so newcomers understand **why**, not just **what**.
 
-For an old codebase with existing violations: use `FreezingArchRule` to freeze current violations, block only new ones, then burn them down.
+## 3. What if an old codebase already violates everything?
 
-### Conway's law in practice
-- Three teams editing one module → blurry boundaries, merge conflicts, slow coordination. Two teams needing a meeting for every API change → the boundary is in the wrong place.
-- The "inverse Conway maneuver": organize teams around the architecture you want (teams per bounded context) so the system grows in that direction.
-- Don't split into more microservices than your teams can own.
+- **`FreezingArchRule`**: freeze existing violations, **block only new ones**, then reduce them over time.
+- Introduce rules without blocking the team: **warn first, block later**.
 
-## Tips & follow-ups
+## 4. How does Conway's law play out?
 
-- Rules that aren't automated drift — saying so signals real experience.
-- Fitness functions (Building Evolutionary Architectures): automated checks for non-functional properties too, like latency or bundle size.
-- Senior angle: explain how to introduce rules without blocking the team (freeze, warn first, block later).
-- **Common misconception:** "Architecture docs are enough." Docs never stopped anyone from merging a bad import.
+- **Three teams editing one module**: blurry boundaries, merge conflicts, slow coordination.
+- **Two teams meeting for every API change**: the boundary is in the wrong place.
+- **Inverse Conway maneuver**: organize teams around the desired architecture (teams per bounded context) so the system grows in that direction.
+- **Don't split into more microservices than your teams can own**.
+
+## Summary
+
+- Rules must be automated in CI; what isn't automated drifts.
+- Strongest is build/compiler; then visibility, ArchUnit, lint, ADRs.
+- Legacy code: freeze old violations, block new ones.
+- Module boundaries match team boundaries.
+
+## Follow-up questions
+
+- **What is a fitness function?** An automated check of non-functional properties too, such as latency or bundle size (from Building Evolutionary Architectures).
+- **What goes into an ADR?** Context, options, decision, consequences; short, kept in the repo.
+- **Trap:** "Architecture documentation is enough." A document can't stop anyone from merging a wrong import.

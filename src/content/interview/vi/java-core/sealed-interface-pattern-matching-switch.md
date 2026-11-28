@@ -10,11 +10,9 @@ related: [java-record-vs-class, java-8-to-21-upgrade]
 
 ## Trả lời ngắn
 
-Sealed interface giới hạn chính xác những class nào được implement nó (`permits`), tạo ra một tập kiểu đóng mà compiler biết hết. Kết hợp với record và pattern matching cho `switch`, ta mô hình được kiểu dữ liệu đại số (sum type): mỗi biến thể mang dữ liệu riêng, và `switch` được compiler kiểm tra exhaustive, quên xử lý một biến thể là lỗi biên dịch. Enum cũng là tập đóng nhưng mỗi hằng có cùng cấu trúc và là singleton; interface thường thì ai cũng implement được.
+**Sealed interface** giới hạn chính xác class nào được implement nó (`permits`), tạo **một tập kiểu đóng** mà compiler biết hết. Kết hợp **record** và **pattern matching cho `switch`**, ta có **sum type** (kiểu "một trong các biến thể"): mỗi biến thể mang dữ liệu riêng, và **quên xử lý một biến thể là lỗi biên dịch**.
 
-## Giải thích sâu
-
-Ví dụ mô hình kết quả gọi cổng thanh toán:
+## 1. Mô hình hoá kết quả thế nào?
 
 ```java
 sealed interface PaymentResult permits Approved, Declined, Pending, GatewayError {}
@@ -24,7 +22,7 @@ record Pending(String txnId, Instant checkAfter) implements PaymentResult {}
 record GatewayError(int httpStatus, String body) implements PaymentResult {}
 
 String handle(PaymentResult r) {
-    return switch (r) {                               // không cần default
+    return switch (r) {                                      // không cần default
         case Approved a -> markPaid(a.txnId());
         case Declined(var reason, var retry) when retry -> scheduleRetry(reason);
         case Declined d -> fail(d.reason());
@@ -34,18 +32,39 @@ String handle(PaymentResult r) {
 }
 ```
 
-So với trả `boolean` + nhiều field nullable hay ném exception cho kết quả nghiệp vụ, cách này làm mọi trạng thái hiển hiện trong kiểu, và thêm `Refunded` vào `permits` sẽ khiến mọi `switch` chưa xử lý không biên dịch được.
+## 2. Hơn cách cũ ở đâu?
 
-### Quy tắc cần nhớ của switch pattern (Java 21)
-- Phải exhaustive khi dùng pattern; với sealed type không cần `default`.
-- Thứ tự quan trọng: case cụ thể (có `when` guard) phải đứng trước case tổng quát, nếu không là lỗi dominance.
-- `case null` phải viết tường minh, nếu không `switch` vẫn ném `NullPointerException`.
-- Record pattern lồng nhau và `var` trong pattern; unnamed pattern `_` chính thức từ Java 22.
-- Class con của sealed phải là `final`, `sealed` hoặc `non-sealed`, và nằm cùng module (hoặc cùng package).
+- **So với `boolean` + nhiều field nullable**: mọi trạng thái hiện rõ trong kiểu.
+- **So với ném exception cho kết quả nghiệp vụ**: không lẫn luồng lỗi với luồng bình thường.
+- **Thêm `Refunded` vào `permits`**: mọi `switch` chưa xử lý không biên dịch được.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Khác enum và interface thường thế nào?
 
-- Ghi điểm: so sánh với Visitor pattern, switch exhaustive thay thế được mà ít boilerplate hơn.
-- Nối tiếp: "Jackson serialize sealed hierarchy thế nào?" → `@JsonTypeInfo` + `@JsonSubTypes` ở Jackson 2 (chưa tự đọc `permits`); Jackson 3 (Spring Boot 4) tự lấy kiểu con từ `permits` nhưng vẫn cần `@JsonTypeInfo` và nên đặt `@JsonTypeName` cố định.
-- Lưu ý binary compatibility: thêm biến thể mới với client đã biên dịch sẽ ném `MatchException` lúc runtime.
-- **Hiểu lầm thường gặp:** sealed chỉ để "bảo mật" kế thừa. Giá trị chính là cho compiler kiểm tra exhaustive.
+| Tiêu chí | Enum | Sealed + record | Interface thường |
+|---|---|---|---|
+| Tập đóng | Có | Có | Không, ai cũng implement được |
+| Dữ liệu mỗi biến thể | Chung cấu trúc | Riêng từng biến thể | Riêng |
+| Số instance | Một (singleton) | Nhiều | Nhiều |
+| Switch kiểm tra đủ | Có | Có | Không |
+
+## 4. Quy tắc của switch pattern (Java 21)?
+
+- **Exhaustive** khi dùng pattern; với sealed type không cần `default`.
+- **Thứ tự**: case cụ thể (có `when` guard) trước case tổng quát, nếu không là lỗi dominance.
+- **`case null`** phải viết tường minh, nếu không vẫn ném `NullPointerException`.
+- **Record pattern lồng nhau** và `var` trong pattern; unnamed pattern `_` chính thức từ Java 22.
+- **Class con** của sealed phải là `final`, `sealed` hoặc `non-sealed`, nằm cùng module (hoặc cùng package).
+
+## Tóm tắt
+
+- Sealed = tập kiểu đóng, compiler biết hết.
+- Sealed + record + switch = sum type, kiểm tra đủ lúc biên dịch.
+- Case cụ thể trước case tổng quát; `case null` phải viết rõ.
+- Thêm biến thể: compiler chỉ mọi chỗ cần sửa.
+
+## Câu hỏi nối tiếp
+
+- **So với Visitor pattern?** Switch exhaustive thay được Visitor mà ít boilerplate hơn.
+- **Jackson serialize sealed hierarchy thế nào?** Jackson 2 cần `@JsonTypeInfo` + `@JsonSubTypes` (core chưa tự đọc `permits`, trừ khi thêm module ngoài `jackson-modules-java-17-sealed-classes`); Jackson 3 (Spring Boot 4) tự lấy kiểu con từ `permits` nhưng vẫn cần `@JsonTypeInfo`, nên đặt `@JsonTypeName` cố định.
+- **Client đã biên dịch gặp biến thể mới?** Ném `MatchException` lúc chạy.
+- **Bẫy:** "Sealed chỉ để chặn kế thừa cho an toàn." Giá trị chính là cho compiler kiểm tra đủ trường hợp.

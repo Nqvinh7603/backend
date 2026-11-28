@@ -10,27 +10,48 @@ related: [srp-and-interface-segregation, open-closed-principle, liskov-substitut
 
 ## Short answer
 
-SOLID is five class-design principles that make code easier to change: Single Responsibility (one reason to change), Open/Closed (extend without modifying existing code), Liskov Substitution (subtypes can replace their parent), Interface Segregation (small interfaces shaped by client needs), and Dependency Inversion (depend on abstractions). The shared goal is lower coupling and higher cohesion, so a business change touches few places and stays easy to test.
+**SOLID** is five class-design principles that make **code easy to change**: **S**ingle Responsibility (one reason to change), **O**pen/Closed (extend without modifying old code), **L**iskov Substitution (subclasses can stand in for parents), **I**nterface Segregation (small interfaces tailored to clients), **D**ependency Inversion (depend on abstractions). The shared goal: **lower coupling, higher cohesion**, so a business change touches few places and stays easy to test.
 
-## Deep dive
+## 1. What does each violation look like day to day?
 
-| Principle | Everyday violation | Usual fix |
+| Principle | Sign of a violation | Common fix |
 |---|---|---|
-| SRP | A 2,000-line `OrderService` that prices, emails and renders PDFs | Split out `PricingService`, `OrderNotifier` |
-| OCP | Adding a payment method means editing a `switch` in 5 places | Strategy + bean registration |
-| LSP | A subclass throws `UnsupportedOperationException` | Split the interface, rethink the hierarchy |
-| ISP | Implementing a 15-method interface with 10 empty methods | Split interfaces by role |
-| DIP | A service doing `new MySqlOrderDao()` | Depend on `OrderRepository`, inject via constructor |
+| SRP | a 2,000-line `OrderService` that prices, emails and exports PDFs | split into `PricingService`, `OrderNotifier` |
+| OCP | adding a payment method means editing a `switch` in 5 places | Strategy + bean registration |
+| LSP | a subclass throwing `UnsupportedOperationException` | split the interface, rework the hierarchy |
+| ISP | implementing a 15-method interface with 10 left empty | split interfaces by role |
+| DIP | a service doing `new MySqlOrderDao()` | depend on `OrderRepository`, inject via the constructor |
 
-In Spring much of this comes naturally: constructor injection (DIP), one bean per responsibility (SRP), injecting a `List<PaymentHandler>` to extend behavior (OCP).
+## 2. How does Spring support SOLID?
 
-Measurable benefits: smaller diffs per feature, fewer merge conflicts because people edit different files, unit tests that don't need the whole context.
+Most of it comes naturally:
+- **DIP**: constructor injection.
+- **SRP**: one bean, one responsibility.
+- **OCP**: inject `List<PaymentHandler>` to extend.
 
-But SOLID is a set of heuristics, not laws. Applied mechanically it causes over-engineering: an interface for every class with a single implementation, classes so fragmented that following one flow means opening 12 files.
+## 3. What are the measurable benefits?
 
-## Tips & follow-ups
+- **Smaller diffs** per feature.
+- **Fewer merge conflicts**, since people edit different files.
+- **Unit tests** that don't need the whole context.
 
-- Back each letter with a real project example, including a time you over-applied it.
-- Interviewers often drill into: "What is a responsibility in SRP?", "DIP vs DI?", "Is OCP always good?".
-- Senior angle: SOLID serves cheap change; apply it where real change pressure exists (rule of three), not upfront.
-- **Common misconception:** "SRP means a class does one thing / has one method." It is about one source of reasons to change.
+## 4. Can applying SOLID be wrong?
+
+SOLID is **a heuristic, not a law**. Applying it mechanically leads to over-engineering:
+- an interface for every class with a single implementation;
+- classes split so finely that reading one flow means opening 12 files.
+
+Apply it under **real pressure to change** (rule of three), not upfront.
+
+## Summary
+
+- SOLID = five principles for cheap change.
+- Goal: low coupling, high cohesion.
+- Spring gives you DIP, SRP, OCP through DI.
+- A heuristic, not a law; apply it when change pressure is real.
+
+## Follow-up questions
+
+- **What do interviewers dig into?** "What is a responsibility in SRP?", "How does DIP differ from DI?", "Is OCP always good?".
+- **How do you make the answer convincing?** A real project example per letter, including a time you misapplied one.
+- **Trap:** "SRP means a class does one thing / has one method." It's about one source of reasons to change.

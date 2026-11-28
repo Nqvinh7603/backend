@@ -10,16 +10,18 @@ related: [overloading-vs-overriding-dispatch, composition-over-inheritance, abst
 
 ## Trả lời ngắn
 
-Bốn tính chất: đóng gói (giấu state, chỉ lộ hành vi), trừu tượng (lộ "làm gì", giấu "làm thế nào"), kế thừa (lớp con tái dùng và mở rộng lớp cha), đa hình (cùng một lời gọi, hành vi tuỳ object thực tế). Java không cho đa kế thừa class (chỉ `extends` một class) để tránh diamond problem về state, nhưng một class implement được nhiều interface. `super` dùng để gọi constructor hoặc method của lớp cha.
+Bốn tính chất: **đóng gói** (giấu state, chỉ lộ hành vi), **trừu tượng** (lộ "làm gì", giấu "làm thế nào"), **kế thừa** (lớp con tái dùng và mở rộng lớp cha), **đa hình** (cùng một lời gọi, hành vi tuỳ object thực tế). Java **không cho đa kế thừa class** (chỉ `extends` một class) để tránh **diamond problem** về state, nhưng **một class implement được nhiều interface**.
 
-## Giải thích sâu
+## 1. Mỗi tính chất trong backend trông thế nào?
 
 | Tính chất | Ví dụ backend |
 |---|---|
-| Đóng gói | `Account` có `balance` `private`, chỉ đổi qua `withdraw(amount)` kiểm tra số dư |
-| Trừu tượng | `PaymentGateway` interface, service không biết VNPay hay Stripe |
+| Đóng gói | `Account` có `balance` `private`, chỉ đổi qua `withdraw(amount)` có kiểm tra số dư |
+| Trừu tượng | interface `PaymentGateway`; service không biết VNPay hay Stripe |
 | Kế thừa | `AbstractAuditableEntity` chứa `createdAt`, `updatedAt` |
 | Đa hình | `List<Notifier>` gồm Email, SMS; gọi `notify()` cho từng cái |
+
+## 2. Đóng gói đúng nghĩa là gì?
 
 ```java
 class Account {
@@ -31,15 +33,28 @@ class Account {
 }
 ```
 
-Đóng gói không phải "field private + getter/setter cho mọi field". Setter công khai cho mọi thứ phá invariant giống như field `public`; đóng gói tốt là lộ hành vi nghiệp vụ.
+**Không phải** "field private + getter/setter cho mọi field". Setter công khai cho mọi thứ phá invariant y như field `public`; đóng gói tốt là **lộ hành vi nghiệp vụ**.
 
-Về đa kế thừa: từ Java 8, interface có `default` method nên có thể kế thừa nhiều **hành vi**, nhưng không có state; nếu hai interface trùng default method, class phải override và chọn `A.super.m()`.
+## 3. Java có đa kế thừa không?
 
-`super`: `super(...)` gọi constructor cha (trước Java 25 phải là dòng đầu; từ Java 25 được đặt trước nó các lệnh không dùng `this`), `super.method()` gọi bản của cha, kể cả khi lớp con đã override.
+- **Class**: không, chỉ `extends` một.
+- **Interface**: implement nhiều; từ Java 8 có `default` method nên kế thừa được nhiều **hành vi**, nhưng **không có state**.
+- **Trùng default method**: class phải override và chọn `A.super.m()`.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. `super` dùng để làm gì?
 
-- Cho ví dụ thật từ dự án thay vì `Animal`/`Dog` — ghi điểm hơn nhiều.
-- Nối tiếp hay gặp: "Đóng gói khác trừu tượng thế nào?" Đóng gói là cơ chế giấu, trừu tượng là thiết kế chọn cái gì để lộ.
-- Senior: nêu luôn "favor composition over inheritance" và đa hình qua interface là thứ dùng nhiều nhất trong Spring.
-- **Hiểu lầm thường gặp:** "getter/setter cho mọi field là đóng gói". Đó chỉ là field public đi đường vòng.
+- **`super(...)`**: gọi constructor cha. Trước Java 25 phải là dòng đầu; từ Java 25 được đặt trước nó các lệnh không dùng `this`.
+- **`super.method()`**: gọi bản của cha, kể cả khi lớp con đã override.
+
+## Tóm tắt
+
+- Đóng gói, trừu tượng, kế thừa, đa hình.
+- Đóng gói = lộ hành vi, không phải getter/setter cho mọi field.
+- Java: một class cha, nhiều interface.
+- Đa hình qua interface là thứ dùng nhiều nhất trong Spring.
+
+## Câu hỏi nối tiếp
+
+- **Đóng gói khác trừu tượng thế nào?** Đóng gói là cơ chế giấu; trừu tượng là thiết kế chọn cái gì để lộ.
+- **Trả lời sao cho ghi điểm?** Ví dụ thật từ dự án thay vì `Animal`/`Dog`; nhắc "favor composition over inheritance".
+- **Bẫy:** "Getter/setter cho mọi field là đóng gói." Đó chỉ là field public đi đường vòng.

@@ -10,34 +10,48 @@ related: [completablefuture-vs-future, thread-pool-sizing, java-virtual-threads]
 
 ## Short answer
 
-Use a dedicated bounded executor, set timeouts at the HTTP client level for each branch, separate required branches from ones you can degrade (return a default), and enforce an overall time budget for the request. The flaky dependency also needs a circuit breaker and a bulkhead so it can't drag down the whole service.
+Use **a dedicated bounded executor**, set **timeouts at the HTTP client layer** for each branch, separate **mandatory branches** from **degradable ones** (that return a default), and keep **a total time budget** for the whole request. The branch that hangs needs **a circuit breaker and a bulkhead** so it can't drag the whole service down.
 
-## Deep dive
+## 1. What does the code look like?
 
 ```java
-var user  = supplyAsync(() -> userClient.get(id), pool);            // required
-var price = supplyAsync(() -> priceClient.get(id), pool);           // required
-var recs  = supplyAsync(() -> recClient.get(id), pool)              // degradable
+var user  = supplyAsync(() -> userClient.get(id), pool);    // mandatory
+var price = supplyAsync(() -> priceClient.get(id), pool);   // mandatory
+var recs  = supplyAsync(() -> recClient.get(id), pool)      // degradable
     .completeOnTimeout(List.of(), 300, MILLISECONDS)
     .exceptionally(ex -> List.of());
 
 return allOf(user, price, recs)
-    .orTimeout(1, SECONDS)                   // overall budget
+    .orTimeout(1, SECONDS)                                  // total budget
     .thenApply(v -> new Page(user.join(), price.join(), recs.join()));
 ```
 
-Points to make:
-- **A CF timeout doesn't cancel the underlying call**: `orTimeout` only completes the future exceptionally; the thread stays busy until the HTTP call returns. So set connect/read timeouts on the client (RestClient, WebClient, Feign), not just on the CF.
+## 2. Why isn't a CompletableFuture timeout enough?
+
+`orTimeout` only **completes the future exceptionally**; **the thread stays occupied** until the HTTP call ends. You must set **connect/read timeouts on the client** (RestClient, WebClient, Feign), not just on the CF.
+
+## 3. How do you protect against the hanging branch?
+
 - **Bulkhead**: a separate pool or `Semaphore` per dependency; a hanging service only fills its own share.
-- **Circuit breaker** (Resilience4j): when the error/slow rate crosses a threshold, fail fast instead of waiting.
-- **Retries** only for idempotent calls, with backoff, and within the overall budget.
-- Propagate context (trace id, user) to pool threads.
-- Measure latency per branch to see which one drives p99.
+- **Circuit breaker** (Resilience4j): when the error/slow rate passes a threshold, fail fast instead of waiting.
+- **Retry**: only for idempotent calls, with backoff, inside the total budget.
+- **Propagate context** (trace id, user) to the pool's threads.
+- **Measure latency per branch** to see which one drives p99 up.
 
-On Java 21+, the same design can be written with virtual threads and blocking code, or with structured concurrency so a failing required branch cancels the others.
+## 4. Is there a simpler way on Java 21+?
 
-## Tips & follow-ups
+- **Virtual threads** with blocking code, keeping the same timeout/bulkhead design.
+- **Structured concurrency**: if a mandatory branch fails, the other branches are cancelled.
 
-- Follow-up: "What timeout value?" → based on the dependency's p99 plus margin, and the total must be below your own caller's timeout.
-- Senior signal: clearly distinguish degrade (partial data) from fail (error), and agree on it with product.
-- **Common misconception:** `orTimeout` frees the thread. It just stops waiting; the resources are still held.
+## Summary
+
+- A dedicated bounded executor; HTTP client timeouts per branch.
+- Separate mandatory from degradable branches.
+- A total time budget for the request.
+- Bulkhead + circuit breaker for flaky dependencies.
+
+## Follow-up questions
+
+- **What timeout value?** The dependency's p99 plus a margin; the total must be below the timeout of whoever calls you.
+- **Degrade vs fail?** Degrading returns partial data, failing returns an error; agree with product on which branches may degrade.
+- **Trap:** "`orTimeout` frees the thread." No, it only stops waiting; the resources are still held.

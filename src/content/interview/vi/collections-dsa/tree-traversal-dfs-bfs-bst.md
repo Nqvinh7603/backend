@@ -10,19 +10,25 @@ related: [graph-bfs-dfs-shortest-path, stack-queue-arraydeque, recursion-base-ca
 
 ## Trả lời ngắn
 
-DFS đi sâu hết một nhánh rồi mới quay lui, dùng stack (hoặc call stack khi đệ quy); BFS duyệt theo từng tầng, dùng queue. DFS có ba thứ tự preorder, inorder, postorder; BFS cho level-order. Với BST, mọi node bên trái nhỏ hơn và bên phải lớn hơn gốc, nên inorder (trái → gốc → phải) cho ra dãy tăng dần.
+**DFS** (duyệt theo chiều sâu) đi hết một nhánh rồi mới quay lui, dùng **stack** (hoặc call stack khi đệ quy); **BFS** (duyệt theo chiều rộng) đi **từng tầng**, dùng **queue**. DFS có ba thứ tự **preorder, inorder, postorder**; BFS cho level-order. Với **BST** (cây tìm kiếm nhị phân), mọi node bên trái nhỏ hơn và bên phải lớn hơn gốc, nên **inorder (trái → gốc → phải) ra dãy tăng dần**.
 
-## Giải thích sâu
+## 1. DFS và BFS khác nhau thế nào?
 
-### So sánh
-
-| | DFS | BFS |
+| Tiêu chí | DFS | BFS |
 |---|---|---|
 | Cấu trúc | stack / đệ quy | queue |
 | Bộ nhớ | O(h), h là chiều cao | O(w), w là bề rộng tầng lớn nhất |
 | Hợp với | kiểm tra đường đi, serialize, tính chiều cao, xoá cây (postorder) | tầng gần nhất, khoảng cách nhỏ nhất, in theo tầng |
 
-Cây cân bằng 1 triệu node: h ≈ 20, nhưng tầng cuối có ~500.000 node, nên BFS tốn bộ nhớ hơn hẳn. Cây lệch thì ngược lại: DFS đệ quy có thể tràn stack.
+Cây cân bằng 1 triệu node: h ≈ 20, nhưng tầng cuối ~500.000 node, nên **BFS tốn bộ nhớ hơn hẳn**. Cây lệch thì ngược lại: **DFS đệ quy có thể tràn stack**.
+
+## 2. Ba thứ tự DFS là gì?
+
+- **Preorder**: gốc → trái → phải (copy, serialize cây).
+- **Inorder**: trái → gốc → phải (BST ra dãy tăng).
+- **Postorder**: trái → phải → gốc (xoá cây, tính tổng con trước cha).
+
+## 3. BFS viết thế nào?
 
 ```java
 void bfs(Node root) {
@@ -37,16 +43,25 @@ void bfs(Node root) {
 }
 ```
 
-### Ứng dụng của inorder trên BST
+In từng tầng trên từng dòng: mỗi vòng xử lý đúng `q.size()` phần tử.
 
-- Kiểm tra cây có phải BST: inorder phải tăng nghiêm ngặt — chỉ cần nhớ phần tử trước đó, O(n) thời gian, O(h) bộ nhớ.
-- Phần tử nhỏ thứ k: dừng ở phần tử thứ k khi duyệt inorder.
-- Range query và duyệt theo thứ tự: chính là cách `TreeMap` trả về `keySet()` đã sắp xếp.
+## 4. Inorder trên BST dùng vào đâu?
 
-BST thường có thể lệch thành linked list (chèn dãy đã sắp), nên thư viện dùng cây tự cân bằng: `TreeMap` là cây đỏ-đen, bảo đảm h = O(log n).
+- **Kiểm tra cây có phải BST**: inorder phải tăng nghiêm ngặt; chỉ cần nhớ phần tử trước, O(n) thời gian, O(h) bộ nhớ.
+- **Phần tử nhỏ thứ k**: dừng ở phần tử thứ k khi duyệt.
+- **Range query, duyệt theo thứ tự**: chính là cách `TreeMap` trả `keySet()` đã sắp.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+BST thường có thể **lệch thành linked list** (chèn dãy đã sắp), nên thư viện dùng cây tự cân bằng: `TreeMap` là cây đỏ-đen, bảo đảm h = O(log n).
 
-- Hỏi tiếp: in cây theo từng tầng trên từng dòng? BFS, mỗi vòng xử lý đúng `q.size()` phần tử.
-- Ý ghi điểm: nêu bộ nhớ theo h và w, không chỉ nói "cả hai O(n)".
-- **Hiểu lầm thường gặp:** kiểm tra BST chỉ cần so mỗi node với hai con trực tiếp. Phải so với toàn bộ khoảng (min, max) kế thừa từ tổ tiên, hoặc dùng inorder.
+## Tóm tắt
+
+- DFS: stack, đi sâu, bộ nhớ O(h).
+- BFS: queue, từng tầng, bộ nhớ O(w).
+- Inorder của BST = dãy tăng.
+- Thư viện dùng cây tự cân bằng để h = O(log n).
+
+## Câu hỏi nối tiếp
+
+- **Nói bộ nhớ thế nào cho ghi điểm?** Theo h và w, không chỉ "cả hai O(n)".
+- **Cây lệch sâu thì DFS sao?** Chuyển sang vòng lặp với `ArrayDeque` để khỏi tràn stack.
+- **Bẫy:** "Kiểm tra BST chỉ cần so mỗi node với hai con." Phải so với cả khoảng (min, max) kế thừa từ tổ tiên, hoặc dùng inorder.

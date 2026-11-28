@@ -10,15 +10,25 @@ related: [java-final-finally-finalize, equals-hashcode-contract, java-string-imm
 
 ## Trả lời ngắn
 
-Field `private final`, không setter, class `final` (hoặc constructor private kèm factory) để lớp con không phá, copy phòng thủ mọi field mutable khi nhận vào và khi trả ra, và method "sửa" trả về object mới (`withX`). Object bất biến thread-safe miễn phí, làm key `HashMap` an toàn, dễ cache và dễ suy luận. Record sinh sẵn field final, constructor, `equals`/`hashCode`/`toString`, nhưng chỉ bất biến nông: component là `List` mutable thì vẫn sửa được từ ngoài.
+Class bất biến (immutable) cần: **field `private final`, không setter, class `final`**, **copy phòng thủ** field mutable khi nhận vào và trả ra, method "sửa" trả **object mới**. Đổi lại được thread-safe miễn phí, làm key `HashMap` an toàn, dễ cache. **Record chỉ bất biến nông**: component là `List` mutable thì vẫn sửa được từ ngoài.
 
-## Giải thích sâu
+## 1. Năm quy tắc viết class bất biến?
+
+- **`private final`** cho mọi field.
+- **Không setter**.
+- **Class `final`** (hoặc constructor private + factory) để lớp con không phá.
+- **Copy phòng thủ** (defensive copy) field mutable khi nhận và khi trả.
+- **Method "sửa" trả object mới** (`withX`).
+
+## 2. Record có bất biến hoàn toàn không?
+
+Không. Record sinh sẵn field final, constructor, `equals`/`hashCode`/`toString`, nhưng chỉ khoá tham chiếu.
 
 ```java
 public record Order(String id, List<String> items, Instant createdAt) {
-    public Order {                                  // compact constructor
+    public Order {                         // compact constructor
         Objects.requireNonNull(id);
-        items = List.copyOf(items);                 // copy phòng thủ + bất biến
+        items = List.copyOf(items);        // copy + không sửa được
     }
     public Order withItem(String item) {
         var next = new ArrayList<>(items); next.add(item);
@@ -27,17 +37,39 @@ public record Order(String id, List<String> items, Instant createdAt) {
 }
 ```
 
-Nếu không copy, caller giữ tham chiếu tới list gốc và `list.add(...)` sau khi tạo record sẽ đổi trạng thái "bất biến". `List.copyOf` vừa copy vừa trả list không sửa được; `Collections.unmodifiableList` chỉ là view, list gốc đổi thì view đổi theo.
+Thiếu `List.copyOf`, caller vẫn giữ list gốc và `list.add(...)` sẽ đổi record.
 
-Kiểu thời gian `java.time` (`Instant`, `LocalDate`) đã bất biến, không cần copy; `Date` cũ thì mutable, phải copy.
+## 3. `List.copyOf` khác `unmodifiableList` ở đâu?
 
-Record khác class tự viết ở chỗ: không kế thừa được class khác (đã kế thừa `java.lang.Record`), luôn `final`, không thêm được instance field ngoài component, accessor là `id()` chứ không phải `getId()`. Bù lại ít code, ít bug `equals`.
+| Tiêu chí | `List.copyOf` | `Collections.unmodifiableList` |
+|---|---|---|
+| Copy dữ liệu | Có | Không, chỉ là view |
+| List gốc đổi thì | Không ảnh hưởng | View đổi theo |
+| Nhận `null` | Không | Có |
 
-Chi phí: mỗi lần "sửa" tạo object mới. Với object nhỏ, GC thế hệ trẻ dọn rất rẻ; với cấu trúc lớn đổi liên tục thì dùng builder hoặc biến mutable cục bộ rồi đóng băng ở cuối.
+`java.time` (`Instant`, `LocalDate`) đã bất biến, không cần copy; `Date` cũ mutable, phải copy.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Record khác class tự viết thế nào?
 
-- Hỏi tiếp: "Record làm JPA entity được không?" → không phù hợp (entity cần constructor rỗng, mutable, proxy); record hợp cho DTO, value object, projection.
-- Ý Senior: chia sẻ object bất biến giữa thread không cần `volatile` hay lock, nhờ đảm bảo của field `final` trong Java Memory Model (khi `this` không lộ ra trong constructor).
-- Jackson 2.12+ deserialize record trực tiếp.
-- **Hiểu lầm thường gặp:** "Có `final` ở mọi field là bất biến". Field `final` trỏ tới object mutable vẫn để lộ trạng thái đổi được.
+- Không kế thừa class khác (đã kế thừa `java.lang.Record`), luôn `final`.
+- Không thêm instance field ngoài component.
+- Accessor là `id()`, không phải `getId()`.
+- Bù lại: ít code, ít bug `equals`.
+
+## Tóm tắt
+
+- `private final` + không setter + class `final` + copy phòng thủ + `withX`.
+- Bất biến = thread-safe, key an toàn, dễ cache.
+- Record bất biến nông; copy collection trong compact constructor.
+- `List.copyOf` copy thật; `unmodifiableList` chỉ là view.
+
+## Câu hỏi nối tiếp
+
+- **Record làm JPA entity được không?** Không hợp: entity cần constructor rỗng, mutable, proxy. Record hợp cho DTO, value object, projection.
+- **Chia sẻ object bất biến giữa thread có cần `volatile`?** Không, nhờ đảm bảo của field `final` trong Java Memory Model (khi `this` không lộ ra trong constructor).
+- **Tạo object mới mỗi lần sửa có tốn không?** Object nhỏ thì GC thế hệ trẻ dọn rất rẻ; cấu trúc lớn đổi liên tục thì dùng builder hoặc biến mutable cục bộ rồi đóng băng ở cuối.
+- **Bẫy:** "Mọi field `final` là bất biến." Field `final` trỏ tới object mutable vẫn để lộ trạng thái đổi được.
+
+::::deep[Jackson và record]
+Jackson 2.12+ deserialize record trực tiếp qua canonical constructor, không cần setter hay constructor rỗng.
+::::

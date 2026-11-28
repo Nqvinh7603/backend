@@ -10,9 +10,9 @@ related: [ddd-entity-value-object-aggregate, hexagonal-ports-and-adapters, depen
 
 ## Trả lời ngắn
 
-Application service điều phối một use case: load aggregate qua repository, gọi method domain, lưu lại, quản lý transaction, phân quyền, phát event — nó mỏng và không chứa quy tắc nghiệp vụ. Domain service chứa quy tắc nghiệp vụ không thuộc tự nhiên về một entity nào (thường liên quan nhiều aggregate, như tính phí chuyển tiền giữa hai tài khoản), không biết transaction hay HTTP. Repository interface đặt ở tầng domain, cạnh aggregate nó lưu; implementation ở infrastructure.
+**Application service điều phối một use case**: load aggregate qua repository, gọi method domain, lưu lại, quản lý transaction, phân quyền, phát event; nó **mỏng, không chứa quy tắc nghiệp vụ**. **Domain service chứa quy tắc nghiệp vụ không thuộc tự nhiên về entity nào** (thường liên quan nhiều aggregate, như phí chuyển tiền giữa hai tài khoản), không biết transaction hay HTTP. **Repository interface đặt ở tầng domain**, cạnh aggregate nó lưu; implementation ở infrastructure.
 
-## Giải thích sâu
+## 1. Hai loại service trông thế nào?
 
 ```java
 // domain: quy tắc thuần, không annotation framework
@@ -37,21 +37,36 @@ class TransferMoneyService {
 }
 ```
 
-| | Application service | Domain service |
+## 2. Khác nhau ở đâu?
+
+| Tiêu chí | Application service | Domain service |
 |---|---|---|
-| Chứa | Luồng use case | Quy tắc nghiệp vụ |
+| Chứa | luồng use case | quy tắc nghiệp vụ |
 | Biết transaction, security | Có | Không |
-| Phụ thuộc | Repository, port, domain | Chỉ domain |
-| Test | Integration/fake | Unit test thuần |
+| Phụ thuộc | repository, port, domain | chỉ domain |
+| Test | integration/fake | unit test thuần |
 
-Dấu hiệu sai: application service đầy `if` nghiệp vụ (anemic domain model — entity chỉ có getter/setter); domain service gọi repository/HTTP.
+## 3. Dấu hiệu đặt sai chỗ?
 
-### Vì sao repository interface ở domain
-Domain nói "tôi cần lưu và tìm `Order`" bằng ngôn ngữ của nó; infrastructure (JPA, JDBC) hiện thực. Chiều phụ thuộc hướng vào domain (DIP), đổi persistence không chạm domain, test dùng fake in-memory. Mỗi aggregate root một repository; không có repository cho entity con.
+- **Application service đầy `if` nghiệp vụ**: anemic domain model (entity chỉ có getter/setter).
+- **Domain service gọi repository/HTTP**: lẫn hạ tầng vào domain.
+- Ưu tiên đặt logic vào **entity/value object trước**; domain service khi không có chỗ tự nhiên.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Vì sao repository interface ở domain?
 
-- Ưu tiên đặt logic vào entity/value object trước; domain service là lựa chọn khi không có chỗ tự nhiên.
-- Repository trả về aggregate hoàn chỉnh, không phải DTO cho màn hình — query đọc phức tạp có thể đi đường riêng (CQRS nhẹ).
-- Senior: nhận diện anemic domain model và lúc nào nó chấp nhận được (CRUD).
-- **Hiểu lầm thường gặp:** "Mọi logic để ở `@Service` là đúng DDD". Đó là transaction script; DDD đặt hành vi vào domain model.
+- Domain nói "tôi cần lưu và tìm `Order`" **bằng ngôn ngữ của nó**; infrastructure (JPA, JDBC) hiện thực.
+- **Chiều phụ thuộc hướng vào domain** (DIP): đổi persistence không chạm domain, test dùng fake in-memory.
+- **Mỗi aggregate root một repository**; không có repository cho entity con.
+
+## Tóm tắt
+
+- Application service: điều phối, mỏng, biết transaction.
+- Domain service: quy tắc nghiệp vụ liên nhiều entity, không biết hạ tầng.
+- Logic vào entity/value object trước tiên.
+- Repository interface ở domain, implementation ở infrastructure.
+
+## Câu hỏi nối tiếp
+
+- **Repository trả DTO cho màn hình được không?** Nên trả aggregate hoàn chỉnh; query đọc phức tạp đi đường riêng (CQRS nhẹ).
+- **Anemic domain model có lúc nào chấp nhận được?** Với CRUD đơn giản, transaction script là đủ.
+- **Bẫy:** "Mọi logic để ở `@Service` là đúng DDD." Đó là transaction script; DDD đặt hành vi vào domain model.

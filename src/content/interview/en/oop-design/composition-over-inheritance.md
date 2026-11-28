@@ -10,32 +10,53 @@ related: [liskov-substitution-principle, template-method-vs-strategy, oop-four-p
 
 ## Short answer
 
-Prefer reusing behavior by *holding* another object and delegating to it (has-a) over *extending* it (is-a). Inheritance couples the subclass to the parent's implementation details, is fixed at compile time and gives you a single axis; composition lets you assemble behavior at runtime, test each piece alone and swap parts easily. Inherit only when is-a really holds behaviorally (LSP) and the parent was designed for extension.
+**Prefer reuse by holding another object and delegating to it** (has-a) over **inheritance** (is-a). Inheritance **ties the subclass to the parent's implementation details**, is fixed at compile time and has a single axis; composition lets you **combine behavior at runtime, test each piece separately and swap easily**. Inherit only when is-a **really holds behaviorally** (satisfies LSP) and the parent **is designed for inheritance**.
 
-## Deep dive
+## 1. How does inheritance hurt: the fragile base class?
 
-### Harmful inheritance: the fragile base class
 ```java
 class CountingSet<E> extends HashSet<E> {
     int added;
     @Override public boolean add(E e) { added++; return super.add(e); }
     @Override public boolean addAll(Collection<? extends E> c) {
-        added += c.size(); return super.addAll(c); // addAll calls add() internally
+        added += c.size(); return super.addAll(c);   // addAll calls add() internally
     }
 }
 // addAll(List.of(1,2,3)) -> added = 6, not 3
 ```
-The subclass depends on `HashSet.addAll` calling `add` — an undocumented detail. The fix: a wrapper holding a `Set` and forwarding calls (a decorator).
 
-### Inheriting to reuse code explodes the hierarchy
-"Support UPDATE by making `UpdateBuilder extends SelectBuilder`" is inheritance for reuse of a few methods, not because UPDATE *is a* SELECT. Result: `UpdateBuilder` exposes meaningless `orderBy()` and `limit()`; each new dimension (MySQL/Postgres dialect × statement type) multiplies classes. Extract the shared part (rendering `WHERE` conditions, escaping column names) into a component that each builder holds.
+The subclass relies on `HashSet.addAll` calling `add`: **a detail nobody promised**. Fix: a wrapper holding a `Set` and forwarding calls (a decorator).
 
-### Composition instead of Template Method
-Template Method locks steps into an inheritance tree. When steps vary independently (data source × output format), inject each step as a strategy: `new ReportJob(reader, formatter, sender)` — classes add up instead of multiplying, and each step is tested alone.
+## 2. What about inheriting just to reuse code?
 
-## Tips & follow-ups
+`UpdateBuilder extends SelectBuilder` only to reuse a few methods, not because UPDATE **is** a SELECT.
+- `UpdateBuilder` exposes meaningless `orderBy()`, `limit()`.
+- Every new axis (MySQL/Postgres dialect × statement type) **multiplies** the classes.
+- **Fix**: extract the shared parts (rendering `WHERE`, escaping column names) into a component that each builder holds.
 
-- Inheritance is still fine for small stable hierarchies inside one package, parents designed for extension (`AbstractList`), and sealed hierarchies.
-- Effective Java: "Design and document for inheritance or else prohibit it" — classes not meant to be extended should be `final`.
-- Spring nudges you toward composition: beans are injected into beans via constructors.
-- **Common misconception:** "Inheritance is OOP's main reuse mechanism." It is the strongest coupling you can create between two classes.
+## 3. How does composition replace Template Method?
+
+Template Method locks the steps into an inheritance tree. When the steps vary independently (data source × output format), **inject each step as a strategy**:
+
+```java
+new ReportJob(reader, formatter, sender);   // classes add up instead of multiplying, each step testable
+```
+
+## 4. When is inheritance still fine?
+
+- A **small, stable** hierarchy within one package.
+- A parent **designed for extension** (`AbstractList`).
+- **Sealed hierarchies**.
+
+## Summary
+
+- Composition = hold and delegate; inheritance = the strongest coupling.
+- Fragile base class: the subclass depends on the parent's details.
+- Inheriting to reuse code makes classes multiply.
+- Inherit only when is-a holds behaviorally and the parent is designed for it.
+
+## Follow-up questions
+
+- **What about classes not meant for inheritance?** Make them `final`. Effective Java: "Design and document for inheritance or else prohibit it".
+- **What does Spring encourage?** Composition by default: beans injected into other beans through constructors.
+- **Trap:** "Inheritance is OOP's main reuse mechanism." It creates the strongest coupling between two classes.

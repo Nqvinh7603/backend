@@ -10,16 +10,18 @@ related: [oop-four-pillars-java, java-class-object-constructor]
 
 ## Short answer
 
-From narrowest to widest: `private` (the class only), package-private/default (same package), `protected` (same package + subclasses in other packages), `public` (everywhere). The classic trap: a subclass in another package can access a `protected` member only **through a reference of its own type** (or a subtype), not through a variable typed as the parent.
+From narrowest to widest: **`private`** (the class only), **package-private/default** (the same package), **`protected`** (the same package + subclasses in other packages), **`public`** (everywhere). The classic gotcha: a subclass in another package can access a `protected` member **only through a reference of its own type** (or a subtype), **not through a parent-typed variable**.
 
-## Deep dive
+## 1. Where does each modifier allow access?
 
-| Modifier | Same class | Same package | Subclass, other package | Elsewhere |
+| Modifier | Same class | Same package | Subclass in another package | Elsewhere |
 |---|---|---|---|---|
 | `private` | ✓ | | | |
 | (default) | ✓ | ✓ | | |
-| `protected` | ✓ | ✓ | ✓ (with a condition) | |
+| `protected` | ✓ | ✓ | ✓ (conditionally) | |
 | `public` | ✓ | ✓ | ✓ | ✓ |
+
+## 2. What does "conditionally" mean?
 
 ```java
 package a;
@@ -29,19 +31,34 @@ package b;
 public class Dog extends a.Animal {
     void test(Dog other, a.Animal any) {
         age = 1;          // OK: this object's own
-        other.age = 2;    // OK: reference typed Dog
-        // any.age = 3;   // Compile error: Animal could be a Cat
+        other.age = 2;    // OK: a Dog-typed reference
+        any.age = 3;      // compile error: the Animal might be a Cat
     }
 }
 ```
 
-Why: `protected` lets a subclass touch the part it inherited, not read the state of a sibling class (Cat) just because they share a parent.
+`protected` lets a subclass access **the part it inherited itself**, not read the state of a sibling class (Cat) just because they share a parent.
 
-In practice: fields are almost always `private`; package-private is great for hiding implementation in package-by-feature (only the module's API is `public`); use `protected` sparingly because it is public API for every subclass.
+## 3. Which modifiers do you use in practice?
 
-## Tips & follow-ups
+- **Fields**: almost always `private`.
+- **Package-private**: great for hiding implementations in package-by-feature layouts; only the module's API is `public`.
+- **`protected`**: use sparingly, because it's part of **the public API for every subclass**.
 
-- An override cannot reduce visibility (`public` cannot become `protected`).
-- Top-level classes can only be `public` or package-private.
-- Senior point: combine package-private with Java modules (`exports`) to enforce module boundaries instead of making everything `public`.
-- **Common misconception:** "`protected` means subclasses only." The same package also has access, so it is wider than default.
+## 4. What other rules are worth remembering?
+
+- **Overrides can't narrow access** (`public` can't become `protected`).
+- **Top-level classes** can only be `public` or package-private.
+
+## Summary
+
+- `private` < default < `protected` < `public`.
+- `protected` = same package + subclasses in other packages.
+- Subclasses elsewhere access it only through references of their own type.
+- `private` fields; module boundaries through package-private.
+
+## Follow-up questions
+
+- **How do you enforce module boundaries?** Package-private + Java modules (`exports`), rather than making everything `public`.
+- **Why not overuse `protected`?** Every subclass, even outside the package, depends on it; changing it breaks them.
+- **Trap:** "`protected` is only for subclasses." The same package has access too; it's wider than default.

@@ -10,39 +10,65 @@ related: [java-enum-basics, sealed-interface-vs-enum]
 
 ## Trả lời ngắn
 
-Switch expression dùng `case X ->` nên không lọt case (fall-through), trả về được giá trị, gom nhiều nhãn trong một case, và compiler bắt buộc phủ đủ mọi trường hợp. Với enum hay sealed type, nếu không có `default`, thêm một hằng mới sẽ làm mọi switch chưa xử lý hằng đó báo lỗi biên dịch, tức compiler chỉ cho bạn chính xác chỗ cần sửa. Có `default` thì mất lợi ích đó: hằng mới lặng lẽ rơi vào nhánh mặc định.
+Switch expression dùng `case X ->`: **không lọt case** (fall-through), **trả về giá trị**, gom nhiều nhãn một case, và **compiler bắt phủ đủ mọi trường hợp**. Với enum hay sealed type **không có `default`**, thêm hằng mới thì **mọi switch chưa xử lý hằng đó báo lỗi biên dịch**. Có `default` thì hằng mới lặng lẽ rơi vào nhánh mặc định.
 
-## Giải thích sâu
+## 1. Switch cổ điển bẫy ở đâu?
 
 ```java
-// cổ điển: quên break là lọt sang case sau
 int fee;
 switch (tier) {
     case GOLD: fee = 0; break;
-    case SILVER: fee = 10;          // quên break
-    default: fee = 20;              // SILVER cũng thành 20
+    case SILVER: fee = 10;      // quên break
+    default: fee = 20;          // SILVER cũng thành 20
 }
+```
 
-// expression: không lọt case, phải phủ đủ
+Quên `break` là chạy lọt sang case sau.
+
+## 2. Switch expression sửa thế nào?
+
+```java
 int fee = switch (tier) {
     case GOLD -> 0;
     case SILVER, BRONZE -> 10;
     case NONE -> {
         log.info("no tier");
-        yield 20;                   // khối nhiều dòng trả giá trị bằng yield
+        yield 20;               // khối nhiều dòng trả giá trị bằng yield
     }
 };
 ```
 
-Exhaustiveness hoạt động khi biên dịch. Nếu enum nằm ở thư viện khác được nâng cấp mà code của bạn không biên dịch lại, lúc chạy gặp hằng lạ thì switch expression ném `MatchException` (Java 21; trước đó `IncompatibleClassChangeError`) thay vì im lặng chạy sai.
+| Tiêu chí | Cổ điển | Expression |
+|---|---|---|
+| Lọt case | Có (quên `break`) | Không |
+| Trả giá trị | Không | Có |
+| Nhiều nhãn một case | Xếp chồng case | `case A, B ->` |
+| Bắt phủ đủ | Không | Có |
+| Gặp `null` | `NullPointerException` | NPE, trừ khi có `case null` (Java 21) |
 
-Java 21 thêm pattern matching cho switch: `case Card c when c.amount() > 1000 ->`, `case null ->`, và kiểm tra đủ với sealed interface. Switch cổ điển trên `null` ném `NullPointerException`.
+## 3. Thêm hằng mới vào enum thì sao?
 
-Khi nào vẫn để `default`: giá trị mở như `String`, `int`, hoặc enum từ hệ thống ngoài mà bạn chủ động muốn có nhánh dự phòng (kèm log/metric để biết khi nó xảy ra).
+- **Không có `default`**: mọi switch expression chưa xử lý hằng mới **lỗi biên dịch**, compiler chỉ đúng chỗ cần sửa.
+- **Có `default`**: hằng mới rơi vào nhánh mặc định, không ai biết.
+- **Enum từ thư viện khác** được nâng cấp mà code bạn không biên dịch lại: gặp hằng lạ lúc chạy thì ném **`MatchException`** (Java 21; trước đó `IncompatibleClassChangeError`), không chạy sai trong im lặng.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Java 21 thêm gì?
 
-- Ý Senior: bỏ `default` có chủ đích để biến "quên xử lý trạng thái mới" thành lỗi biên dịch; đây là cách dùng type system để chặn bug nghiệp vụ.
-- Hỏi tiếp: "Switch statement với `->` có bắt buộc đủ case không?" → chỉ khi dùng pattern hoặc `null`; với enum thường thì không.
-- `yield` chỉ là từ khoá theo ngữ cảnh, dùng trong khối của switch expression.
-- **Hiểu lầm thường gặp:** "Luôn thêm `default` cho chắc". Với enum/sealed, `default` che mất cảnh báo khi thêm trường hợp mới.
+Pattern matching cho switch:
+- `case Card c when c.amount() > 1000 ->` (pattern kèm điều kiện);
+- `case null ->`;
+- kiểm tra đủ với sealed interface.
+
+## Tóm tắt
+
+- `->` không lọt case, trả giá trị, gom nhãn.
+- Compiler bắt phủ đủ trường hợp.
+- Enum/sealed không có `default`: thêm hằng mới thì lỗi biên dịch ở đúng chỗ.
+- Khối nhiều dòng trả giá trị bằng `yield`.
+
+## Câu hỏi nối tiếp
+
+- **Khi nào vẫn để `default`?** Giá trị mở như `String`, `int`, hoặc enum từ hệ thống ngoài mà bạn chủ động muốn nhánh dự phòng (kèm log/metric).
+- **Switch statement với `->` có bắt đủ case không?** Chỉ khi dùng pattern hoặc `case null`; với enum thường thì không.
+- **`yield` là từ khoá?** Từ khoá theo ngữ cảnh, chỉ có nghĩa trong khối của switch expression.
+- **Bẫy:** "Luôn thêm `default` cho chắc." Với enum/sealed, `default` che mất lỗi khi thêm trường hợp mới.

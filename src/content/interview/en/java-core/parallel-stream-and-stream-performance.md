@@ -10,27 +10,44 @@ related: [java-stream-collectors-tomap-reduce, java-stream-pipeline-lazy-map-fla
 
 ## Short answer
 
-In hot loops over primitive data, streams can be tens of percent slower than a `for` loop because of lambdas, boxing and pipeline overhead, but in backend services time is usually spent on I/O (DB, HTTP), so the difference rarely matters. Banning streams for performance is optimising the wrong thing: measure with JMH or a profiler first. Parallel streams run on the JVM-wide shared `ForkJoinPool.commonPool()`, so I almost never use them in a web server; I'd only consider them for CPU-bound work on large, well-splitting data in batch jobs.
+On a hot loop over primitive data, a stream **can be some tens of percent slower than `for`** (lambdas, boxing, pipeline overhead). But backend services spend their time in **I/O** (DB, HTTP), so the difference rarely matters: **measure before banning**. Parallel streams run on **`ForkJoinPool.commonPool()`, shared by the whole JVM**, so in a web server you almost never use them; consider them only for CPU-bound batch jobs on large data.
 
-## Deep dive
+## 1. When are streams really slower?
 
-### When streams really are slower
-- Boxing: `Stream<Integer>` instead of `IntStream`; use `mapToInt`, `sum()`.
-- Very short pipelines over a few elements inside a hot loop called millions of times.
-- The JIT usually inlines lambdas; hand-written benchmarks without warm-up are usually wrong.
+- **Boxing**: `Stream<Integer>` instead of `IntStream`; use `mapToInt`, `sum()`.
+- **Short pipelines over a few elements** in a hot loop called millions of times.
+- **Hand-written benchmarks** without warm-up usually give wrong results; the JIT can often inline lambdas.
 
-### Why parallel streams are risky in a backend
-- The common pool has cores - 1 threads, shared with default `CompletableFuture` async calls and every request. One request running a parallel stream with blocking I/O can starve the pool and stall others.
-- Requests are already parallelised by Tomcat's thread pool; adding parallelism inside only adds context switches.
-- Splitting and merging costs more than it saves for small N (rough rule: N × cost per element > ~10,000 operations).
-- Poorly splitting sources: `LinkedList`, `Stream.iterate`, I/O. Good ones: `ArrayList`, arrays, `IntStream.range`.
-- Order-dependent operations (`findFirst`, `limit`, `forEachOrdered`) and side-effecting collectors erase the gain or introduce races.
+## 2. Why are parallel streams dangerous in a web server?
 
-If you need parallel I/O, use a dedicated bounded executor, or virtual threads (Java 21), not parallel streams.
+- **Shared pool**: the common pool has (cores - 1) threads, shared with default `CompletableFuture`s and every request. One request doing blocking I/O inside a parallel stream takes the whole pool, and other requests wait.
+- **Already parallel**: Tomcat's thread pool already runs many requests at once; extra parallelism inside only adds context switches.
+- **Split/merge overhead**: exceeds the benefit when N is small (rough rule: N × cost per element > ~10,000 operations before it pays off).
 
-## Tips & follow-ups
+## 3. When do parallel streams help?
 
-- What to tell the team: adopt a convention, "streams for readable business code, `for` loops for hot paths the profiler identified", instead of a ban.
-- Follow-up: "Can you run a parallel stream in a custom ForkJoinPool?" → yes via `pool.submit(() -> list.parallelStream()...)`, but it relies on an implementation detail; prefer an explicit executor.
-- Bonus points: cite JMH, `-XX:+PrintCompilation` or async-profiler as evidence.
-- **Common misconception:** `parallelStream()` is always faster on a multi-core machine. With small data or I/O it is often slower and hurts other requests.
+| Factor | Good | Poor |
+|---|---|---|
+| Kind of work | CPU-bound | I/O, blocking |
+| Data source | `ArrayList`, arrays, `IntStream.range` | `LinkedList`, `Stream.iterate`, I/O |
+| Operations | order-free, no side effects | `findFirst`, `limit`, `forEachOrdered`, side-effecting collectors |
+| Where | batch jobs | request handlers |
+
+For parallel I/O use **a dedicated bounded executor** or **virtual threads** (Java 21).
+
+## 4. What convention should the team follow?
+
+"**Streams for readable business code, `for` for hot paths the profiler has identified**", instead of a ban. Evidence: JMH, `-XX:+PrintCompilation`, async-profiler.
+
+## Summary
+
+- Streams are slightly slower than `for` on hot paths; I/O is the usual bottleneck.
+- Measure with JMH/a profiler before optimizing.
+- Parallel streams use the shared common pool; avoid them in web servers.
+- Parallel I/O: a dedicated executor or virtual threads.
+
+## Follow-up questions
+
+- **Can you run a parallel stream in your own ForkJoinPool?** Yes, with `pool.submit(() -> list.parallelStream()...)`, but that relies on an implementation detail; prefer an explicit executor.
+- **How do you avoid boxing?** `mapToInt`, `IntStream`, `sum()` instead of `reduce(0, Integer::sum)` on a `Stream<Integer>`.
+- **Trap:** "`parallelStream()` is always faster on a multi-core machine." With small data or I/O it is often slower and hurts other requests.

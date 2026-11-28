@@ -10,30 +10,54 @@ related: [java-gc-reachability-generations-references, g1-vs-zgc-gc-tuning, jvm-
 
 ## Trả lời ngắn
 
-`OutOfMemoryError` không chỉ là hết heap; thông điệp đi kèm cho biết vùng nào cạn: `Java heap space`, `GC overhead limit exceeded` (hơn 98% thời gian dành cho GC mà thu hồi dưới 2% heap), `Metaspace`, `Direct buffer memory`, `unable to create native thread`, `Requested array size exceeds VM limit`. Heap trống vẫn OOM thường do metaspace, direct memory, giới hạn thread, hoặc humongous/phân mảnh. Nghi leak thì: xác nhận bằng xu hướng heap sau GC, lấy heap dump, phân tích dominator tree, tìm đường giữ tới GC root, rồi sửa và kiểm chứng.
+`OutOfMemoryError` **không chỉ là hết heap**: thông điệp đi kèm cho biết **vùng nào cạn**. Heap trống mà vẫn OOM thường do **metaspace, direct memory, giới hạn thread**, hoặc humongous object/phân mảnh. Nghi leak thì: **xác nhận bằng xu hướng heap sau GC**, lấy **heap dump**, xem **dominator tree** và **đường giữ tới GC root**, sửa rồi kiểm chứng.
 
-## Giải thích sâu
+## 1. Mỗi thông điệp OOM nghĩa là gì?
 
 | Thông điệp | Nguyên nhân hay gặp |
 |---|---|
+| `Java heap space` | heap đầy object còn sống |
+| `GC overhead limit exceeded` | hơn 98% thời gian chạy GC mà thu hồi dưới 2% heap |
 | `Metaspace` | classloader leak: redeploy trên Tomcat, sinh class động (CGLIB, Groovy) không giới hạn |
 | `Direct buffer memory` | `ByteBuffer.allocateDirect`, Netty pool, vượt `-XX:MaxDirectMemorySize` |
 | `unable to create native thread` | quá nhiều thread, `ulimit -u`, hết RAM native cho stack |
-| `GC overhead limit exceeded` | heap gần đầy object sống, app gần như chỉ chạy GC |
+| `Requested array size exceeds VM limit` | xin mảng lớn hơn giới hạn của JVM |
 
-### Quy trình điều tra leak
-1. Xác nhận: đồ thị heap **sau mỗi GC** (old gen) tăng dần qua nhiều giờ, không phải heap dùng lúc cao điểm.
-2. Chuẩn bị: luôn bật `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps`.
-3. Thu thập: `jcmd <pid> GC.class_histogram` hai lần cách nhau để thấy class tăng; `jcmd <pid> GC.heap_dump /tmp/h.hprof` (gây pause, rút instance khỏi load balancer trước).
-4. Phân tích bằng Eclipse MAT: dominator tree, "Path to GC Roots", leak suspects.
-5. Nghi phạm quen thuộc: `static Map` làm cache không giới hạn, `ThreadLocal` không `remove()`, listener không gỡ, metric tag có cardinality cao, session giữ quá nhiều.
+## 2. Điều tra leak theo quy trình nào?
 
-### Metaspace tăng sau mỗi lần redeploy
-Mỗi lần redeploy tạo `WebappClassLoader` mới; nếu còn bất kỳ tham chiếu nào từ bên ngoài (JDBC driver đăng ký trong `DriverManager`, thread do app tạo chưa dừng, `ThreadLocal` trên thread của Tomcat), loader cũ cùng toàn bộ class không được thu hồi. Kiểm tra bằng `jcmd <pid> VM.classloader_stats`, cảnh báo "memory leak" trong log Tomcat, và heap dump lọc theo `WebappClassLoader`.
+1. **Xác nhận**: đồ thị heap **sau mỗi GC** (old gen) tăng dần qua nhiều giờ; không nhìn heap lúc cao điểm.
+2. **Chuẩn bị sẵn**: luôn bật `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps`.
+3. **Thu thập**: `jcmd <pid> GC.class_histogram` hai lần cách nhau để thấy class tăng; `jcmd <pid> GC.heap_dump /tmp/h.hprof` (gây pause, rút instance khỏi load balancer trước).
+4. **Phân tích** bằng Eclipse MAT: dominator tree, "Path to GC Roots", leak suspects.
+5. **Sửa và kiểm chứng**: đồ thị heap sau GC đi ngang.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Nghi phạm quen thuộc là ai?
 
-- Ghi điểm: dùng JFR (`jcmd <pid> JFR.start`) với Old Object Sample để tìm leak mà không cần dump cả heap.
-- Đừng bắt `OutOfMemoryError` để chạy tiếp; để process chết và restart (`-XX:+ExitOnOutOfMemoryError`).
-- Heap dump có thể chứa dữ liệu nhạy cảm (token, PII), xử lý như dữ liệu production.
-- **Hiểu lầm thường gặp:** tăng `-Xmx` sẽ sửa được OOM. Với leak, nó chỉ kéo dài thời gian tới lần crash tiếp theo.
+- **`static Map`** làm cache không giới hạn.
+- **`ThreadLocal`** không `remove()`.
+- **Listener** không gỡ.
+- **Metric tag** có cardinality cao (nhiều giá trị khác nhau như userId).
+- **Session** giữ quá nhiều dữ liệu.
+
+## 4. Metaspace tăng sau mỗi lần redeploy?
+
+Mỗi lần redeploy tạo một `WebappClassLoader` mới. Còn **bất kỳ tham chiếu nào từ bên ngoài** thì loader cũ cùng toàn bộ class không được thu hồi:
+- JDBC driver đăng ký trong `DriverManager`;
+- thread do app tạo chưa dừng;
+- `ThreadLocal` trên thread của Tomcat.
+
+Kiểm tra bằng `jcmd <pid> VM.classloader_stats`, cảnh báo "memory leak" trong log Tomcat, và heap dump lọc theo `WebappClassLoader`.
+
+## Tóm tắt
+
+- Đọc thông điệp OOM để biết vùng nào cạn.
+- Leak: heap sau GC tăng dần qua nhiều giờ.
+- Bật sẵn heap dump khi OOM; phân tích bằng MAT.
+- Metaspace tăng theo redeploy: classloader leak.
+
+## Câu hỏi nối tiếp
+
+- **Tìm leak mà không dump cả heap?** JFR (`jcmd <pid> JFR.start`) với Old Object Sample.
+- **Có nên bắt `OutOfMemoryError` để chạy tiếp?** Không; để process chết và restart (`-XX:+ExitOnOutOfMemoryError`).
+- **Heap dump có rủi ro gì?** Chứa dữ liệu nhạy cảm (token, PII); xử lý như dữ liệu production.
+- **Bẫy:** "Tăng `-Xmx` là sửa được OOM." Với leak, nó chỉ kéo dài thời gian tới lần crash tiếp theo.

@@ -10,9 +10,9 @@ related: [java-wrapper-autoboxing-integer-cache, java-type-casting-widening-narr
 
 ## Trả lời ngắn
 
-Có 8 kiểu nguyên thuỷ: `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`. `String` không phải primitive mà là class, tức kiểu tham chiếu. Field của object và phần tử mảng có giá trị mặc định (`0`, `0.0`, `'\u0000'`, `false`, `null`), còn biến cục bộ thì không: đọc trước khi gán là lỗi biên dịch.
+Java có **8 kiểu nguyên thuỷ** (primitive): `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`. `String` **không phải** primitive mà là class. **Field và phần tử mảng có giá trị mặc định** (`0`, `false`, `null`...); **biến cục bộ thì không**, đọc trước khi gán là lỗi biên dịch.
 
-## Giải thích sâu
+## 1. Tám kiểu nguyên thuỷ là gì?
 
 | Kiểu | Kích thước | Phạm vi / ghi chú | Mặc định |
 |---|---|---|---|
@@ -25,6 +25,8 @@ Có 8 kiểu nguyên thuỷ: `byte`, `short`, `int`, `long`, `float`, `double`, 
 | `char` | 16 bit | ký tự UTF-16 không dấu 0..65 535 | `'\u0000'` |
 | `boolean` | JVM tự quyết | `true`/`false` | `false` |
 
+## 2. Giá trị mặc định áp dụng ở đâu?
+
 ```java
 int[] a = new int[3];          // [0, 0, 0]
 boolean[] b = new boolean[2];  // [false, false]
@@ -32,17 +34,35 @@ String[] s = new String[2];    // [null, null]
 
 void demo() {
     int x;
-    // System.out.println(x);  // lỗi biên dịch: variable x might not have been initialized
+    System.out.println(x);     // lỗi biên dịch: variable x might not have been initialized
 }
 ```
 
-Vì sao biến cục bộ không có mặc định? Compiler bắt buộc "definite assignment" để chặn bug dùng giá trị rác; còn field và mảng nằm trên heap nên JVM luôn xoá về 0 khi cấp phát.
+## 3. Vì sao biến cục bộ không có mặc định?
 
-Primitive lưu thẳng giá trị, không có method, không thể `null`. Kiểu tham chiếu lưu địa chỉ tới object trên heap. Tên biến hợp lệ bắt đầu bằng chữ, `_` hoặc `$`, không bắt đầu bằng số, không phải từ khoá.
+- **Biến cục bộ**: compiler bắt buộc "definite assignment" (phải gán chắc chắn trước khi đọc) để chặn bug dùng giá trị rác.
+- **Field và mảng**: nằm trên heap, JVM luôn xoá về 0 khi cấp phát.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Primitive khác kiểu tham chiếu ở đâu?
 
-- Hỏi tiếp: "Field `Integer count` mặc định là gì?" → `null`, unboxing nó sẽ ném `NullPointerException`.
-- Hỏi tiếp: "`char` có phải số không?" → có, `'a' + 1` ra `int` 98.
-- Ý Senior: chọn `long` cho ID và timestamp mili giây; `int` tràn ở khoảng 2,1 tỉ.
-- **Hiểu lầm thường gặp:** "`boolean` chiếm 1 bit". Kích thước phụ thuộc JVM, mảng `boolean[]` thường tốn 1 byte mỗi phần tử.
+| Tiêu chí | Primitive | Kiểu tham chiếu |
+|---|---|---|
+| Lưu gì | chính giá trị | địa chỉ tới object trên heap |
+| Có method | Không | Có |
+| Có thể `null` | Không | Có |
+
+Tên biến hợp lệ bắt đầu bằng chữ, `_` hoặc `$`; không bắt đầu bằng số, không trùng từ khoá.
+
+## Tóm tắt
+
+- 8 primitive; `String` là class.
+- Field và phần tử mảng: mặc định `0`/`false`/`null`.
+- Biến cục bộ: không có mặc định, phải gán trước khi đọc.
+- ID và timestamp mili giây nên dùng `long`.
+
+## Câu hỏi nối tiếp
+
+- **Field `Integer count` mặc định là gì?** `null`; unboxing nó ném `NullPointerException`.
+- **`char` có phải số không?** Có, `'a' + 1` ra `int` 98.
+- **Vì sao ID nên là `long`?** `int` tràn ở khoảng 2,1 tỉ.
+- **Bẫy:** "`boolean` chiếm 1 bit." Kích thước tuỳ JVM; `boolean[]` thường tốn 1 byte mỗi phần tử.

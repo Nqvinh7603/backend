@@ -10,28 +10,51 @@ related: [architecture-tradeoffs-with-business, avoid-overengineering-ddd-clean]
 
 ## Short answer
 
-Functional requirements describe *what* the system does (place orders, issue refunds); non-functional requirements (quality attributes) describe *how well* it does it (p99 < 300 ms, 99.9% availability, 2,000 RPS). Architectural drivers are the forces shaping the architecture, usually four groups: key functional requirements, quality attributes, constraints (budget, mandated tech, regulation), and business goals (time-to-market). Architecture is decided mostly by quality attributes and constraints, not features.
+A **functional requirement** describes **what** the system does (place orders, issue refunds); a **non-functional requirement** (NFR, quality attribute) describes **how well** it does it (p99 < 300 ms, 99.9% availability, 2,000 RPS). **Architectural drivers** are the factors that shape the architecture, in four groups. Architecture is decided mostly by **quality attributes and constraints**, not by features.
 
-## Deep dive
+## 1. What are the four groups of drivers?
 
-### Quality attributes must be measurable
-"The system must be fast" is useless. Write a scenario: *stimulus source → conditions → response → measure*. For example: "When 2,000 concurrent users open product pages at peak, p99 latency < 300 ms and errors < 0.1%."
+- **Key functional requirements**: the core flows (payments, bookings).
+- **Quality attributes**: performance, availability, security, scalability.
+- **Constraints**: budget, mandated technology, regulations.
+- **Business goals**: time-to-market, operating cost.
 
-### How much downtime does 99.9% allow?
+## 2. How do you write a measurable quality attribute?
+
+"The system must be fast" is useless. Write it as a scenario: **stimulus source → condition → response → measure**.
+
+> When 2,000 concurrent users open the product page at peak time, p99 latency < 300 ms and errors < 0.1%.
+
+## 3. How much downtime does 99.9% allow?
+
 | SLA | Per year | Per month (30 days) | Per day |
 |---|---|---|---|
-| 99% | 3.65 days | 7.2 hours | 14.4 min |
-| 99.9% | 8.76 hours | 43.2 min | 1.44 min |
-| 99.99% | 52.6 min | 4.3 min | 8.6 s |
+| 99% | 3.65 days | 7.2 hours | 14.4 minutes |
+| 99.9% | 8.76 hours | 43.2 minutes | 1.44 minutes |
+| 99.99% | 52.6 minutes | 4.3 minutes | 8.6 seconds |
 
-Each extra nine usually raises cost significantly: multi-AZ, zero-downtime deploys, on-call. Remember that availability of serial dependencies multiplies: three 99.9% services called in sequence give about 99.7%.
+- **Each extra nine** usually costs a lot more: multi-AZ, zero-downtime deploys, on-call.
+- **Serial chains multiply**: three 99.9% services called in sequence give only about 99.7%.
 
-### Trade-offs between quality attributes
-Consistency vs availability (CAP under partition), latency vs durability (`acks=all`), security vs convenience, cost vs redundancy. Architecture is choosing priorities among them — so you must know which drivers matter most before picking technology.
+## 4. How do quality attributes trade off?
 
-## Tips & follow-ups
+- **Consistency vs availability** (CAP under a partition).
+- **Latency vs durability** (`acks=all`).
+- **Security vs usability**.
+- **Cost vs redundancy**.
 
-- In system design interviews, ask for NFRs before drawing: user count, read/write ratio, latency, consistency, budget.
-- Distinguish SLI (what you measure), SLO (internal target) and SLA (contractual commitment with penalties).
-- Senior angle: mention error budgets — while budget remains, ship fast; when it's spent, prioritize stability.
-- **Common misconception:** "Non-functionals are extras for later." They decide the architecture; adding them later often means a rewrite.
+Architecture means choosing priorities among them, so you must know which driver matters most **before choosing technology**.
+
+## Summary
+
+- Functional = what; NFR = how well.
+- Drivers: key features, quality attributes, constraints, business goals.
+- Write NFRs as scenarios with numbers.
+- Each nine of availability costs more; serial chains multiply.
+
+## Follow-up questions
+
+- **What comes first in a system design interview?** Ask about NFRs before drawing: users, read/write ratio, latency, consistency, budget.
+- **SLI vs SLO vs SLA?** The SLI is what you measure, the SLO the internal target, the SLA the contractual commitment with penalties.
+- **What is an error budget?** While budget remains you can deploy fast; when it's spent, stability comes first.
+- **Trap:** "Non-functional requirements can come later." They decide the architecture; adding them later usually means a rewrite.

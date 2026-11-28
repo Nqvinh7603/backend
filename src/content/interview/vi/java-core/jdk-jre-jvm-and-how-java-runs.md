@@ -10,34 +10,65 @@ related: [java-compile-runtime-logic-errors, jit-compilation-and-jvm-warmup, jav
 
 ## Trả lời ngắn
 
-JVM là máy ảo chạy bytecode; JRE là JVM cộng thư viện chuẩn để chạy chương trình; JDK là JRE cộng công cụ phát triển (`javac`, `jar`, `jdeps`, `jlink`…). `javac` biên dịch `.java` thành bytecode `.class`, rồi lệnh `java` khởi động JVM, nạp class và gọi `public static void main(String[] args)`. Từ Java 11 không còn bản JRE riêng, bạn cài JDK hoặc tự đóng gói runtime gọn bằng `jlink`.
+**JVM** là máy ảo chạy bytecode; **JRE** = JVM + thư viện chuẩn để chạy chương trình; **JDK** = JRE + công cụ phát triển (`javac`, `jar`, `jdeps`, `jlink`...). `javac` biên dịch `.java` thành **bytecode `.class`**, rồi lệnh `java` khởi động JVM, nạp class và gọi `main`. Từ Java 11 không còn bản JRE riêng.
 
-## Giải thích sâu
+## 1. Ba thứ lồng nhau thế nào?
 
-### Từ source tới lúc chạy
+| Thành phần | Gồm | Dùng để |
+|---|---|---|
+| JVM | máy ảo: class loader, interpreter, JIT, GC | chạy bytecode |
+| JRE | JVM + thư viện chuẩn | chạy chương trình |
+| JDK | JRE + `javac`, `jar`, `jdeps`, `jlink`... | phát triển |
 
-1. `javac Greeting.java` tạo `Greeting.class` chứa bytecode, không phụ thuộc hệ điều hành.
-2. `java Greeting` (tên class, không có đuôi `.class`) khởi động JVM. ClassLoader nạp class, bytecode verifier kiểm tra, interpreter chạy và JIT biên dịch đoạn code nóng sang mã máy.
-3. `java Greeting.class` báo lỗi vì JVM hiểu đó là class tên `class` nằm trong package `Greeting` và không tìm thấy.
+Từ Java 11 bạn cài JDK, hoặc tự đóng gói runtime gọn bằng `jlink`.
 
-"Write once, run anywhere" có được vì bytecode giống nhau trên mọi nền tảng, chỉ JVM là bản riêng cho từng OS/CPU.
+## 2. Từ source tới `main` ra sao?
 
-### Vì sao `main` có chữ ký đó
+1. **`javac Greeting.java`** tạo `Greeting.class` chứa bytecode, không phụ thuộc hệ điều hành.
+2. **`java Greeting`** (tên class, không đuôi `.class`) khởi động JVM.
+3. **ClassLoader nạp class**, bytecode verifier kiểm tra.
+4. **Interpreter chạy**, JIT biên dịch đoạn code nóng sang mã máy.
 
-- `public`: JVM gọi từ bên ngoài class.
-- `static`: chưa có object nào lúc khởi động, JVM gọi thẳng qua class.
-- `void`: exit code trả bằng `System.exit(code)`, không qua giá trị trả về.
-- `String[] args`: tham số dòng lệnh.
+`java Greeting.class` báo lỗi: JVM hiểu đó là class `class` trong package `Greeting`.
 
-Có thể overload `main`; trước Java 25, launcher chỉ gọi đúng chữ ký trên. Từ Java 25 ([JEP 512](https://openjdk.org/jeps/512), preview từ Java 21) launcher chấp nhận `main` không `public`, không `static`, không tham số: ưu tiên bản có `String[]`, còn nếu `main` không `static` thì nó tạo object bằng constructor không tham số rồi mới gọi. File nguồn còn được bỏ hẳn khai báo class (compact source file: `void main() { IO.println("Hi"); }`). Code có thể chạy trước `main` qua static initializer của class chứa `main`.
+"Write once, run anywhere": bytecode giống nhau mọi nơi, chỉ JVM là bản riêng cho từng OS/CPU.
 
-### Chạy thẳng file nguồn
+## 3. Vì sao `main` có chữ ký đó?
 
-Từ Java 11 ([JEP 330](https://openjdk.org/jeps/330)), `java Hello.java` biên dịch trong bộ nhớ rồi chạy, tiện cho script, thử nhanh; từ Java 22 ([JEP 458](https://openjdk.org/jeps/458)) chương trình đó dùng được cả các file `.java` khác cùng thư mục. Service production vẫn build bằng Maven/Gradle thành JAR: cần quản lý dependency, test, artifact có version và không tốn thời gian biên dịch mỗi lần khởi động.
+- **`public`**: JVM gọi từ bên ngoài class.
+- **`static`**: lúc khởi động chưa có object nào.
+- **`void`**: exit code trả bằng `System.exit(code)`.
+- **`String[] args`**: tham số dòng lệnh.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Từ **Java 25** ([JEP 512](https://openjdk.org/jeps/512), preview từ Java 21), launcher chấp nhận `main` không `public`, không `static`, không tham số; file nguồn còn bỏ được khai báo class:
 
-- Hỏi tiếp hay gặp: "Bytecode được thực thi thế nào?" → interpreter + JIT (C1/C2), nói được ý tiered compilation là điểm cộng.
-- Java phổ biến trong doanh nghiệp nhờ tương thích ngược tốt, hệ sinh thái lớn (Spring, Kafka, Hadoop), công cụ quan sát JVM mạnh và kiểu tĩnh giúp code lớn dễ bảo trì.
-- Ý Senior: với container, dùng `jlink` tạo runtime tối giản để image nhỏ hơn.
-- **Hiểu lầm thường gặp:** "Java chậm vì thông dịch". Code nóng được JIT biên dịch sang mã máy tối ưu, thường ngang C++ ở steady state.
+```java
+void main() { IO.println("Hi"); }   // compact source file, Java 25
+```
+
+## 4. Chạy thẳng file `.java` được không?
+
+- **Java 11** ([JEP 330](https://openjdk.org/jeps/330)): `java Hello.java` biên dịch trong bộ nhớ rồi chạy.
+- **Java 22** ([JEP 458](https://openjdk.org/jeps/458)): dùng được cả các file `.java` khác cùng thư mục.
+
+Tiện cho script, thử nhanh. Production vẫn build bằng Maven/Gradle thành JAR: quản lý dependency, test, artifact có version, không biên dịch lại mỗi lần khởi động.
+
+## Tóm tắt
+
+- JVM chạy bytecode; JRE = JVM + thư viện; JDK = JRE + công cụ.
+- `javac` → `.class` → `java` nạp class, gọi `main`.
+- Bytecode chạy mọi nơi; JVM riêng cho từng nền tảng.
+- Java 25: `main` gọn hơn, compact source file.
+
+## Câu hỏi nối tiếp
+
+- **Bytecode được thực thi thế nào?** Interpreter + JIT (C1/C2); nói được ý tiered compilation là điểm cộng.
+- **Vì sao doanh nghiệp chuộng Java?** Tương thích ngược tốt, hệ sinh thái lớn (Spring, Kafka, Hadoop), công cụ quan sát JVM mạnh, kiểu tĩnh dễ bảo trì code lớn.
+- **Image container gọn thế nào?** `jlink` tạo runtime tối giản.
+- **Bẫy:** "Java chậm vì thông dịch." Code nóng được JIT biên dịch sang mã máy tối ưu, thường ngang C++ ở steady state.
+
+::::deep[Chi tiết launcher Java 25]
+- Trước Java 25, có thể overload `main` nhưng launcher chỉ gọi đúng `public static void main(String[])`.
+- Java 25: launcher ưu tiên bản có `String[]`; nếu `main` không `static` thì tạo object bằng constructor không tham số rồi mới gọi.
+- Code có thể chạy trước `main` qua static initializer của class chứa `main`.
+::::

@@ -10,29 +10,49 @@ related: [hexagonal-ports-and-adapters, domain-model-vs-jpa-entity, architecture
 
 ## Short answer
 
-Layered architecture splits an application into layers by technical responsibility — usually controller (presentation), service (business), repository (persistence) — and each layer only calls the one directly below. A "closed layer" means requests must pass through it, no skipping (controllers don't call repositories directly). Don't return JPA entities from an API: it ties the API contract to the DB schema, easily leaks sensitive data, and causes lazy-loading errors and JSON cycles.
+**Layered architecture** splits an application into layers by technical responsibility, usually **controller** (presentation), **service** (business), **repository** (persistence); **each layer only calls the one directly below**. A "closed layer" means requests must pass through it, with no skipping (controllers don't call repositories directly). **Don't return JPA entities from an API**: it **ties the API contract to the DB schema**, easily **leaks sensitive data**, and causes **lazy-loading errors and JSON cycles**.
 
-## Deep dive
+## 1. What breaks when you return entities?
 
-### Problems with returning entities
-- **Coupling**: renaming a column or splitting a table breaks clients.
-- **Data leaks**: `passwordHash`, `internalNote` end up in JSON; conversely, binding entities from requests allows mass assignment (a client sends `"role":"ADMIN"`).
-- **Lazy loading**: serialization calls getters of `LAZY` relations → `LazyInitializationException`, or with Open Session in View, hidden N+1 queries.
-- **Cycles**: a bidirectional `Order` ↔ `OrderItem` relation makes Jackson recurse forever.
+| Problem | Symptom |
+|---|---|
+| Coupling | renaming a column or splitting a table breaks clients |
+| Data leaks | `passwordHash`, `internalNote` end up in JSON |
+| Mass assignment | accepting an entity from a request: the client sends `"role":"ADMIN"` |
+| Lazy loading | serialization calls `LAZY` getters → `LazyInitializationException`, or hidden N+1s with Open Session in View |
+| Cycles | bidirectional `Order` ↔ `OrderItem` makes Jackson recurse forever |
+
+## 2. What does a DTO look like?
 
 ```java
 public record OrderResponse(String id, String status, BigDecimal total, List<ItemDto> items) {
     static OrderResponse from(Order o) { ... }   // explicit mapping, or MapStruct
 }
 ```
-Set `spring.jpa.open-in-view=false` so lazy issues show up early instead of becoming N+1 in production.
 
-### Package-by-layer vs package-by-feature
-Package-by-layer (`controller/`, `service/`, `repository/`) is easy to grasp, but one feature is scattered everywhere and everything must be `public`. Package-by-feature (`order/`, `payment/`, each with its own controller, service, repository) keeps code that changes together in one place, allows package-private classes, and is a stepping stone to extracting modules/services later. You can combine them: features at the top, layers inside.
+Set **`spring.jpa.open-in-view=false`** so lazy errors show up early instead of becoming N+1s in production.
 
-## Tips & follow-ups
+## 3. Package-by-layer or package-by-feature?
 
-- Downside of pure layering: business depends on persistence (JPA leaks into the domain) — the motivation for hexagonal/clean.
-- The "sinkhole anti-pattern": layers that only pass calls through; fine in small doses.
-- Senior angle: separate request and response DTOs, and version the API independently of the schema.
-- **Common misconception:** "DTOs are pointless duplication." They are a public contract with their own lifecycle, distinct from the storage model.
+| Criterion | Package-by-layer | Package-by-feature |
+|---|---|---|
+| Structure | `controller/`, `service/`, `repository/` | `order/`, `payment/`, each with all three layers |
+| One feature lives | spread across packages | in one place |
+| Visibility | everything must be `public` | package-private classes possible |
+| Extracting modules later | hard | a natural stepping stone |
+
+You can combine them: **split by feature at the top, by layer inside**.
+
+## Summary
+
+- Layered: controller → service → repository, no skipping.
+- Don't return entities: coupling, leaks, lazy loading, cycles.
+- Separate DTOs for requests and responses.
+- Turn off open-in-view; prefer package-by-feature.
+
+## Follow-up questions
+
+- **The downside of pure layering?** The business layer depends on persistence (JPA leaks into the domain); that's what motivates hexagonal/clean.
+- **What is the sinkhole anti-pattern?** Layers that only pass calls through without doing anything; acceptable in small doses.
+- **How does API versioning relate?** DTOs let the API be versioned independently of the DB schema.
+- **Trap:** "DTOs are pointless duplication." They're a public contract with their own lifecycle, separate from the storage model.

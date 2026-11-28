@@ -10,30 +10,53 @@ related: [java-gc-reachability-generations-references, java-outofmemoryerror-typ
 
 ## Trả lời ngắn
 
-G1 (mặc định từ Java 9) chia heap thành các region 1–32 MB, thu gom theo thế hệ và ưu tiên region nhiều rác nhất để đạt mục tiêu pause (`MaxGCPauseMillis`, mặc định 200 ms); phần evacuation (copy object) vẫn stop-the-world nên pause tăng theo lượng object sống. ZGC làm gần như mọi việc concurrent, kể cả di chuyển object, nhờ colored pointer và load barrier, nên pause dưới 1 ms gần như không phụ thuộc kích thước heap. Đổi lại ZGC tốn thêm CPU và cần headroom heap. Chọn ZGC (Generational ZGC, Java 21+) khi p99 latency quan trọng hoặc heap lớn hàng chục GB trở lên; G1 vẫn là lựa chọn cân bằng cho đa số service.
+**G1** (mặc định từ Java 9) chia heap thành region 1–32 MB, thu gom theo thế hệ, ưu tiên region nhiều rác nhất để đạt mục tiêu pause; phần copy object vẫn **stop-the-world** (dừng mọi thread ứng dụng). **ZGC** làm gần như mọi việc **concurrent** (song song với ứng dụng), kể cả di chuyển object, nên **pause dưới 1 ms** bất kể heap lớn cỡ nào; đổi lại tốn thêm CPU và cần dư heap. Chọn ZGC khi **p99 latency quan trọng hoặc heap hàng chục GB**; G1 vẫn là lựa chọn cân bằng cho đa số service.
 
-## Giải thích sâu
+## 1. G1 và ZGC khác nhau thế nào?
 
-| | G1 | ZGC (generational) |
+| Tiêu chí | G1 | ZGC (generational) |
 |---|---|---|
 | Pause | vài chục tới vài trăm ms | thường dưới 1 ms |
 | Throughput | tốt | tốn thêm khoảng 5–15% CPU |
 | Heap phù hợp | vài GB tới ~32 GB | tới nhiều TB |
-| Bật | mặc định | `-XX:+UseZGC` (Java 23 mặc định generational; từ JDK 24 chỉ còn chế độ generational) |
+| Cơ chế | region + evacuation stop-the-world | colored pointer + load barrier |
+| Bật | mặc định | `-XX:+UseZGC` |
 
-### Humongous object trong G1
-Object lớn hơn nửa region (ví dụ mảng 3 MB với region 4 MB) được cấp phát thẳng vào một hoặc nhiều region liên tục ở old gen. Hệ quả: lãng phí phần đuôi region, gây phân mảnh, khó tìm vùng liên tục, có thể kích hoạt full GC dù heap còn trống. Phát hiện qua log `-Xlog:gc+humongous`; xử lý bằng `-XX:G1HeapRegionSize` lớn hơn hoặc tránh mảng/buffer khổng lồ (đọc stream theo chunk).
+Pause của G1 **tăng theo lượng object còn sống** phải copy. Mục tiêu pause là `MaxGCPauseMillis`, mặc định 200 ms.
 
-### Những gì thực sự nên chỉnh
-- `-Xms` bằng `-Xmx` cho server: tránh resize heap và giúp hành vi dự đoán được; kết hợp `-XX:+AlwaysPreTouch` nếu startup cho phép.
-- Chọn GC và `MaxGCPauseMillis` hợp lý, đừng đặt quá thấp (G1 sẽ thu nhỏ young gen và GC liên tục).
-- Bật log: `-Xlog:gc*:file=gc.log:time,uptime`; đo bằng GC log, JFR trước khi chỉnh.
-- Trong container dùng `-XX:MaxRAMPercentage` thay cho số cứng.
-Đa số "tuning" hiệu quả nhất là giảm allocation rate trong code.
+## 2. Humongous object trong G1 là gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Object **lớn hơn nửa region** (ví dụ mảng 3 MB với region 4 MB) được cấp thẳng vào một hoặc nhiều region liên tục ở old gen.
 
-- Ghi điểm: nêu số liệu thật, ví dụ chuyển sang ZGC giảm p99 GC pause từ 150 ms xuống 1 ms nhưng CPU tăng 8%.
-- Nối tiếp: "Parallel GC dùng khi nào?" → batch job cần throughput tối đa, chấp nhận pause dài.
-- Shenandoah là lựa chọn pause thấp tương tự trong bản build của Red Hat/OpenJDK.
-- **Hiểu lầm thường gặp:** ZGC "không có pause nên luôn tốt hơn". Nếu allocation vượt tốc độ thu gom, ZGC sẽ stall thread cấp phát; throughput cũng thấp hơn G1.
+- **Hậu quả**: lãng phí phần đuôi region, phân mảnh, khó tìm vùng liên tục, có thể gây full GC dù heap còn trống.
+- **Phát hiện**: log `-Xlog:gc+humongous`.
+- **Xử lý**: `-XX:G1HeapRegionSize` lớn hơn, hoặc tránh buffer khổng lồ (đọc stream theo chunk).
+
+## 3. Thực sự nên chỉnh những gì?
+
+- **`-Xms` bằng `-Xmx`** cho server: tránh resize heap, hành vi dự đoán được; thêm `-XX:+AlwaysPreTouch` nếu startup cho phép.
+- **`MaxGCPauseMillis` hợp lý**: đặt quá thấp thì G1 thu nhỏ young gen và GC liên tục.
+- **Bật log**: `-Xlog:gc*:file=gc.log:time,uptime`; đo bằng GC log và JFR trước khi chỉnh.
+- **Container**: dùng `-XX:MaxRAMPercentage` thay số cứng.
+
+Tuning hiệu quả nhất thường là **giảm allocation rate** (tốc độ cấp phát) trong code.
+
+## Tóm tắt
+
+- G1: mặc định, cân bằng, pause tăng theo object sống.
+- ZGC: pause dưới 1 ms, tốn CPU và heap dư.
+- Humongous object gây phân mảnh trong G1.
+- Đo trước (GC log, JFR), chỉnh sau; giảm allocation là thắng lớn nhất.
+
+## Câu hỏi nối tiếp
+
+- **Kể số liệu thế nào?** Ví dụ: chuyển sang ZGC giảm p99 GC pause từ 150 ms xuống 1 ms, CPU tăng 8%.
+- **Parallel GC dùng khi nào?** Batch job cần throughput tối đa, chấp nhận pause dài.
+- **Còn lựa chọn pause thấp nào?** Shenandoah, có trong bản build của Red Hat/OpenJDK.
+- **Bẫy:** "ZGC không có pause nên luôn tốt hơn." Allocation vượt tốc độ thu gom thì ZGC stall (chặn) thread cấp phát; throughput cũng thấp hơn G1.
+
+::::deep[Phiên bản Generational ZGC]
+- Generational ZGC có từ Java 21.
+- Java 23 ([JEP 474](https://openjdk.org/jeps/474)): `-XX:+UseZGC` mặc định chạy chế độ generational.
+- Từ JDK 24 ([JEP 490](https://openjdk.org/jeps/490)): chế độ non-generational bị gỡ, chỉ còn generational.
+::::

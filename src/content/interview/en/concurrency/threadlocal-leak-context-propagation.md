@@ -10,43 +10,61 @@ related: [spring-async-pitfalls, java-virtual-threads, executorservice-thread-po
 
 ## Short answer
 
-Pool threads live for a long time, so a `ThreadLocal` value that isn't `remove()`d stays behind: a memory leak and, worse, the next request sees the previous request's data (user, tenant). The reverse problem: MDC and `SecurityContext` live in the request thread's ThreadLocals, so work running on an executor thread doesn't have them and logs lose the trace id. Fix: always `remove()` in `finally`, and capture context at submit time and restore it on the worker thread.
+Pool threads **live a very long time**, so a `ThreadLocal` value that isn't `remove()`d **stays behind**: a memory leak and, worse, **the next request sees the previous request's data** (user, tenant). Conversely, MDC and `SecurityContext` live in the request thread's ThreadLocals, so **work running on an executor thread doesn't have them**: logs lose the trace id. Fix: **always `remove()` in `finally`**, and **capture the context at submit time, then restore it on the worker thread**.
 
-## Deep dive
+## 1. Why does `ThreadLocal` leak in a thread pool?
 
-**The leak**: each thread's `ThreadLocalMap` holds weak keys but strong values. As long as the thread lives, the value isn't collected. In app servers, a value referencing application classes also pins the classloader across redeploys.
+- Each thread's `ThreadLocalMap` holds **weak keys but strong values**.
+- If the thread never dies, the value is never reclaimed.
+- In an app server, a value referencing application classes **keeps the whole classloader alive** across redeploys.
 
 ```java
 try {
-  TenantContext.set(tenant);
-  handle(request);
+    TenantContext.set(tenant);
+    handle(request);
 } finally {
-  TenantContext.remove(); // mandatory on pooled threads
+    TenantContext.remove();   // mandatory on thread pools
 }
 ```
 
-**Propagating context to another thread**:
+## 2. Why do async logs lose the trace id?
+
+MDC is a ThreadLocal. A task running on another thread finds **that thread's MDC empty**. Capture it at submit time:
 
 ```java
 class MdcTaskDecorator implements TaskDecorator {
-  public Runnable decorate(Runnable r) {
-    Map<String, String> ctx = MDC.getCopyOfContextMap();   // captured on the caller
-    return () -> {
-      if (ctx != null) MDC.setContextMap(ctx);
-      try { r.run(); } finally { MDC.clear(); }
-    };
-  }
+    public Runnable decorate(Runnable r) {
+        Map<String, String> ctx = MDC.getCopyOfContextMap();   // captured on the caller thread
+        return () -> {
+            if (ctx != null) MDC.setContextMap(ctx);
+            try { r.run(); } finally { MDC.clear(); }
+        };
+    }
 }
 ```
 
-- Spring: `ThreadPoolTaskExecutor.setTaskDecorator(...)`; `DelegatingSecurityContextExecutor` for `SecurityContext`.
-- Micrometer Tracing / Context Propagation (`ContextSnapshot`) handles wrapped executors and Reactor.
-- `CompletableFuture` with your own executor needs that executor wrapped as well.
+## 3. What do Spring and libraries offer?
 
-**Virtual threads**: one new thread per task, so no cross-request leaks, but millions of threads each holding large ThreadLocals cost memory. `ScopedValue` (preview in Java 21, final in Java 25) is the immutable alternative, bound to a block of code and automatically gone when the block exits.
+- **`ThreadPoolTaskExecutor.setTaskDecorator(...)`** for MDC.
+- **`DelegatingSecurityContextExecutor`** for `SecurityContext`.
+- **Micrometer Tracing / Context Propagation** (`ContextSnapshot`): handles wrapped executors and Reactor automatically.
+- **`CompletableFuture`** with your own executor: wrap that executor too.
 
-## Tips & follow-ups
+## 4. What do virtual threads change?
 
-- `InheritableThreadLocal` doesn't fix pools: it copies when the thread is created, not when a task is submitted.
-- Senior signal: tell a real incident like "user A saw user B's data" caused by a missing `remove()`.
-- **Common misconception:** weak keys mean ThreadLocal cleans itself up. Only the key is cleared; the value stays until the thread dies or the map happens to expunge it.
+- **A new thread per task**: no data leaking between requests.
+- But **millions of threads**, each holding large ThreadLocals, cost memory.
+- **`ScopedValue`** (preview in Java 21, final in Java 25): immutable, bound to a block of code, automatically gone when the block exits.
+
+## Summary
+
+- Pool threads live long: `remove()` ThreadLocals in `finally`.
+- Forgetting `remove()`: leaked memory and data leaking between requests.
+- Context (MDC, security) doesn't move threads by itself: capture at submit.
+- Java 25: `ScopedValue` replaces ThreadLocal for immutable context.
+
+## Follow-up questions
+
+- **Does `InheritableThreadLocal` solve it?** Not for pools: it copies at thread creation, not at task submission.
+- **How do you tell the incident story?** "User A saw user B's data" because of a missing `remove()`.
+- **Trap:** "Weak keys mean ThreadLocal cleans itself up." Only the key is cleared; the value stays until the thread dies or the map happens to expunge it.

@@ -10,39 +10,58 @@ related: [functional-interface-lambda-method-reference, java-stream-pipeline-laz
 
 ## Short answer
 
-`Optional` was designed as a return type for methods that may have "no result", forcing callers to handle the empty case explicitly instead of forgetting a `null` check. `orElse(x)` always evaluates `x`, even when a value is present, while `orElseGet(supplier)` only calls the supplier when empty, so use `orElseGet` when the default is expensive (a DB query, a large object). Don't use `Optional` for fields, method parameters or collection elements.
+`Optional` was made to be **a return type** for methods that may have "no result", forcing callers to handle the empty case. **`orElse(x)` always evaluates `x`**, even when a value is present; **`orElseGet(supplier)` only calls it when empty**, so use it when the default is expensive. Don't use `Optional` for **fields, parameters or collection elements**.
 
-## Deep dive
+## 1. How do you use `Optional` in the right place?
 
 ```java
-Optional<User> findByEmail(String email);          // the right place: a return type
+Optional<User> findByEmail(String email);          // right place: return type
 
 String city = repo.findByEmail(email)
     .map(User::address)
     .map(Address::city)
-    .orElse("UNKNOWN");                            // constant: orElse is fine
+    .orElse("UNKNOWN");                            // a constant: orElse is fine
 
 User u = repo.findById(id)
-    .orElseThrow(() -> new NotFoundException(id)); // the most common use in services
-
-User def = cache.find(key).orElseGet(() -> loadFromDb(key)); // lazy
-// .orElse(loadFromDb(key)) would hit the DB even on a cache hit
+    .orElseThrow(() -> new NotFoundException(id)); // the most common in services
 ```
 
-### Why not fields or parameters
-- `Optional` is not `Serializable`, which hurts with JPA, older Jackson, sessions.
-- It adds an object per field; an `Optional` parameter can still be passed `null`, so nothing is solved. Use overloads or a documented nullable parameter.
-- An empty collection beats `Optional<List<T>>`.
+## 2. How does `orElse` differ from `orElseGet`?
 
-### Anti-patterns
+```java
+cache.find(key).orElseGet(() -> loadFromDb(key));  // queries only on a cache miss
+cache.find(key).orElse(loadFromDb(key));           // queries the DB even on a cache hit
+```
+
+| Criterion | `orElse(x)` | `orElseGet(() -> x)` |
+|---|---|---|
+| When `x` is computed | always | only when empty |
+| Good for | constants, values already at hand | DB queries, large objects |
+
+## 3. Why not use it for fields or parameters?
+
+- **Not `Serializable`**: trouble with JPA, older Jackson, sessions.
+- **One extra object** per field.
+- **An `Optional` parameter can still be `null`**: nothing solved. Use overloads or a documented nullable parameter.
+- **Collections**: return an empty collection, not `Optional<List<T>>`.
+
+## 4. Which anti-patterns are common?
+
 - `opt.isPresent() ? opt.get() : null`: just a longer `null` check; use `map/orElse/ifPresent`.
-- Unchecked `opt.get()`: since Java 10 prefer `orElseThrow()` to make the intent explicit.
+- Unchecked `opt.get()`: since Java 10 use `orElseThrow()` to make intent clear.
 - Returning `null` from a method typed `Optional`.
-- `Optional<Integer>` instead of `OptionalInt` on hot paths.
+- `Optional<Integer>` on a hot path: use `OptionalInt`.
 
-## Tips & follow-ups
+## Summary
 
-- Follow-up: `map` vs `flatMap` on Optional → `flatMap` when the function itself returns an `Optional`.
-- Java 9+: `ifPresentOrElse`, `or()`, and `stream()` to plug into a stream pipeline.
-- Spring Data returns `Optional` from `findById`; `getReferenceById` doesn't, because it returns a lazy proxy.
-- **Common misconception:** `Optional` eliminates `NullPointerException`. It only clarifies the contract of a return type; everything else can still be `null`.
+- `Optional` for return types, not fields/parameters/collections.
+- `orElse` always evaluates; `orElseGet` is lazy.
+- Services mostly use `orElseThrow`.
+- No `isPresent() + get()`; use `map`/`orElse`/`ifPresent`.
+
+## Follow-up questions
+
+- **`map` vs `flatMap` on Optional?** `flatMap` when the function returns an `Optional`, avoiding `Optional<Optional<T>>`.
+- **What did Java 9+ add?** `ifPresentOrElse`, `or()`, `stream()` to plug into a stream pipeline.
+- **What about Spring Data?** `findById` returns `Optional`; `getReferenceById` doesn't, because it returns a lazy proxy.
+- **Trap:** "`Optional` eliminates `NullPointerException`." It only clarifies the contract of the return type; everything else can still be `null`.

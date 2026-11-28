@@ -10,15 +10,25 @@ related: [java-final-finally-finalize, equals-hashcode-contract, java-string-imm
 
 ## Short answer
 
-Make fields `private final`, provide no setters, make the class `final` (or use a private constructor plus factory) so subclasses cannot break it, defensively copy every mutable field on the way in and out, and make "modifying" methods return new objects (`withX`). Immutable objects are thread-safe for free, safe as `HashMap` keys, easy to cache and easy to reason about. A record generates final fields, constructor, `equals`/`hashCode`/`toString`, but is only shallowly immutable: a mutable `List` component can still be changed from outside.
+An immutable class needs: **`private final` fields, no setters, a `final` class**, **defensive copies** of mutable fields on the way in and out, and "modifying" methods that return **a new object**. In return you get free thread safety, safe `HashMap` keys and easy caching. **Records are only shallowly immutable**: a mutable `List` component can still be changed from outside.
 
-## Deep dive
+## 1. What are the five rules?
+
+- **`private final`** on every field.
+- **No setters**.
+- **A `final` class** (or a private constructor + factory) so subclasses can't break it.
+- **Defensive copies** of mutable fields when receiving and returning them.
+- **"Modifying" methods return a new object** (`withX`).
+
+## 2. Are records fully immutable?
+
+No. A record generates final fields, a constructor and `equals`/`hashCode`/`toString`, but it only locks references.
 
 ```java
 public record Order(String id, List<String> items, Instant createdAt) {
-    public Order {                                  // compact constructor
+    public Order {                         // compact constructor
         Objects.requireNonNull(id);
-        items = List.copyOf(items);                 // defensive copy + immutable
+        items = List.copyOf(items);        // copy + unmodifiable
     }
     public Order withItem(String item) {
         var next = new ArrayList<>(items); next.add(item);
@@ -27,17 +37,39 @@ public record Order(String id, List<String> items, Instant createdAt) {
 }
 ```
 
-Without the copy, the caller keeps a reference to the original list, and `list.add(...)` after construction changes the "immutable" state. `List.copyOf` both copies and returns an unmodifiable list; `Collections.unmodifiableList` is only a view, so it changes when the source list changes.
+Without `List.copyOf`, the caller still holds the original list and `list.add(...)` changes the record.
 
-`java.time` types (`Instant`, `LocalDate`) are already immutable and need no copy; the legacy `Date` is mutable and must be copied.
+## 3. How does `List.copyOf` differ from `unmodifiableList`?
 
-Records differ from a hand-written class: they cannot extend another class (they already extend `java.lang.Record`), are always `final`, cannot add instance fields beyond components, and accessors are `id()` rather than `getId()`. In exchange: less code and fewer `equals` bugs.
+| Criterion | `List.copyOf` | `Collections.unmodifiableList` |
+|---|---|---|
+| Copies data | Yes | No, only a view |
+| When the source changes | Unaffected | The view changes too |
+| Accepts `null` | No | Yes |
 
-Cost: every "change" allocates a new object. For small objects young-generation GC makes this very cheap; for large structures changing constantly, use a builder or a local mutable variable and freeze at the end.
+`java.time` types (`Instant`, `LocalDate`) are already immutable; no copy needed. The old `Date` is mutable and must be copied.
 
-## Tips & follow-ups
+## 4. How do records differ from hand-written classes?
 
-- Follow-up: "Can a record be a JPA entity?" → not a good fit (entities need a no-arg constructor, mutability, proxies); records suit DTOs, value objects and projections.
-- Senior angle: sharing immutable objects across threads needs no `volatile` or locks, thanks to the `final` field guarantees of the Java Memory Model (as long as `this` does not escape the constructor).
-- Jackson 2.12+ deserializes records directly.
-- **Common misconception:** "`final` on every field means immutable." A `final` field pointing to a mutable object still exposes changeable state.
+- They can't extend another class (they already extend `java.lang.Record`) and are always `final`.
+- No instance fields beyond the components.
+- Accessors are `id()`, not `getId()`.
+- In return: less code, fewer `equals` bugs.
+
+## Summary
+
+- `private final` + no setters + `final` class + defensive copies + `withX`.
+- Immutable = thread-safe, safe keys, easy caching.
+- Records are shallowly immutable; copy collections in the compact constructor.
+- `List.copyOf` really copies; `unmodifiableList` is only a view.
+
+## Follow-up questions
+
+- **Can a record be a JPA entity?** Not a good fit: entities need a no-arg constructor, mutability and proxies. Records suit DTOs, value objects and projections.
+- **Does sharing an immutable object across threads need `volatile`?** No, thanks to the `final` field guarantee in the Java Memory Model (as long as `this` doesn't escape the constructor).
+- **Isn't creating a new object per change expensive?** Small objects are cheap for the young-generation GC; for large structures that change constantly, use a builder or a local mutable variable and freeze it at the end.
+- **Trap:** "All fields `final` means immutable." A `final` field pointing to a mutable object still exposes changeable state.
+
+::::deep[Jackson and records]
+Jackson 2.12+ deserializes records directly through the canonical constructor, with no setters or no-arg constructor.
+::::

@@ -10,29 +10,43 @@ related: [java-outofmemoryerror-types-memory-leak, g1-vs-zgc-gc-tuning, tomcat-t
 
 ## Short answer
 
-First limit the impact (pull the instance from the load balancer, and keep one bad instance for investigation rather than restarting everything), then capture evidence before it's gone: GC logs, several thread dumps 5–10 seconds apart, per-thread CPU. Triage quickly: is the CPU burned by GC (heap almost full, continuous GC) or by application code (loops, regex, serialisation)? A hang with low CPU usually means blocked threads: a deadlock, an exhausted connection pool, or waiting on a downstream with no timeout.
+First **limit the impact**: pull instances from the load balancer and **keep one broken instance** for investigation instead of restarting everything. Then **collect evidence before it's lost**: GC logs, a few thread dumps 5–10 seconds apart, CPU per thread. Classify: high CPU from **GC** or from **application code**; a hang with low CPU usually means **blocked threads** (deadlock, exhausted connection pool, waiting on a downstream with no timeout).
 
-## Deep dive
+## 1. What do you do at 100% CPU?
 
-### 100% CPU
-1. `top -H -p <pid>` to find the hot thread, convert the TID to hex (`printf '%x' 12345`).
-2. `jcmd <pid> Thread.print > td1.txt`, search for `nid=0x3039` to see that thread's stack. Repeat a few times: the same stack each time means a hot loop.
-3. If it's `GC Thread`/`G1 Conc` threads: read the GC log, `jstat -gcutil <pid> 1000`; old gen near 100% with back-to-back full GCs is a memory problem (leak or undersized heap), not a CPU problem.
-4. Profiling beats guessing: async-profiler (`asprof -d 30 -e cpu -f flame.html <pid>`) or JFR, both low-overhead enough for production.
+1. **Find the hungry thread**: `top -H -p <pid>`, convert the TID to hex (`printf '%x' 12345`).
+2. **Look at its stack**: `jcmd <pid> Thread.print > td1.txt`, search for `nid=0x3039`. Repeat a few times: the same stack means a hot loop.
+3. **If it's a GC thread** (`GC Thread`, `G1 Conc`): check the GC log and `jstat -gcutil <pid> 1000`. Old gen near 100% with constant full GCs is **a memory problem** (a leak or too small a heap), not a CPU one.
+4. **Profile instead of guessing**: async-profiler (`asprof -d 30 -e cpu -f flame.html <pid>`) or JFR, both usable in production with low overhead.
 
-Usual culprits: catastrophic regex backtracking, a `HashMap` used concurrently without synchronisation (infinite loop on old JDKs), excessive logging, serialising huge objects, retries without backoff.
+## 2. What are the usual CPU culprits?
 
-### Hung, low CPU
-- Thread dump: many threads `BLOCKED` on the same monitor → lock contention; the JVM prints "Found one Java-level deadlock" by itself.
-- Request threads `WAITING` in `HikariPool.getConnection` → pool exhaustion (long transactions, leaked connections, a slow DB).
-- Threads `RUNNABLE` in `socketRead` → HTTP/DB calls with no timeout.
-- Tomcat out of worker threads: every new request queues and even the health check fails.
+- **Catastrophic regex backtracking**.
+- **A `HashMap` used concurrently** without synchronization (an infinite loop on old JDKs).
+- **Excessive logging**, serializing huge objects.
+- **Retries without backoff**.
 
-Root fixes: timeouts on every network call, bulkheads/dedicated pools per downstream, circuit breakers.
+## 3. A hang with low CPU: how do you read the dump?
 
-## Tips & follow-ups
+| Sign in the thread dump | Meaning |
+|---|---|
+| Many threads `BLOCKED` on the same monitor | lock contention; the JVM prints "Found one Java-level deadlock" if there is one |
+| Request threads `WAITING` in `HikariPool.getConnection` | exhausted pool: long transactions, leaked connections, a slow DB |
+| Threads `RUNNABLE` in `socketRead` | HTTP/DB calls without a timeout |
+| Tomcat out of worker threads | new requests queue up, health checks die too |
 
-- Bonus points: you need several dumps to compare; a single dump is easy to misread.
-- For virtual threads use `jcmd <pid> Thread.dump_to_file -format=json`, since `Thread.print` doesn't list them.
-- Name thread pools clearly (`order-worker-%d`) so dumps are readable.
-- **Common misconception:** restarting immediately is the fix. It destroys the evidence; take dumps first, on at least one instance.
+**Root fixes**: timeouts on every network call, bulkheads (separate pools) per downstream, circuit breakers.
+
+## Summary
+
+- Limit impact, keep one broken instance, grab evidence first.
+- High CPU: `top -H` → hex TID → thread dump; GC or code?
+- Hang with low CPU: look for `BLOCKED`, exhausted pools, sockets without timeouts.
+- Profile with async-profiler/JFR; fix the root with timeouts, bulkheads, circuit breakers.
+
+## Follow-up questions
+
+- **Why take several thread dumps?** Only comparison shows repeating stacks; a single dump is easy to misread.
+- **What if the app uses virtual threads?** `jcmd <pid> Thread.dump_to_file -format=json`, because `Thread.print` doesn't list them.
+- **How do you make dumps easier to read?** Give thread pools clear names (`order-worker-%d`).
+- **Trap:** "Restart immediately." It wipes the evidence; take dumps first, at least on one instance.

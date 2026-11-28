@@ -10,27 +10,53 @@ related: [completablefuture-parallel-calls-timeout, executorservice-thread-pool-
 
 ## Trả lời ngắn
 
-`Future` chỉ cho lấy kết quả bằng cách chặn ở `get()`. `CompletableFuture` cho nối bước tiếp theo, gộp nhiều kết quả, xử lý lỗi và timeout mà không chặn thread. `thenApply` là map giá trị, `thenCompose` là flatMap khi hàm trả về một CF khác, còn bản `...Async` đẩy callback sang executor thay vì chạy trên thread vừa hoàn thành bước trước.
+**`Future`** chỉ cho lấy kết quả bằng cách **chặn ở `get()`**. **`CompletableFuture`** (CF) cho **nối bước tiếp theo, gộp nhiều kết quả, xử lý lỗi và timeout** mà không chặn thread. **`thenApply` là map** giá trị, **`thenCompose` là flatMap** khi hàm trả về một CF khác, còn bản **`...Async`** đẩy callback sang executor.
 
-## Giải thích sâu
+## 1. Nối các bước thế nào?
 
 ```java
 CompletableFuture<Order> order = supplyAsync(() -> repo.find(id), ioPool);
 CompletableFuture<Invoice> inv = order
     .thenApply(Order::total)                       // map: T -> U
-    .thenCompose(total -> billing.charge(total))   // trả về CF<Invoice>, không phải CF<CF<..>>
+    .thenCompose(total -> billing.charge(total))   // trả CF<Invoice>, không phải CF<CF<..>>
     .orTimeout(2, TimeUnit.SECONDS)
     .exceptionally(ex -> Invoice.failed(ex));
 ```
 
-**Thread nào chạy callback**: `thenApply` chạy trên thread hoàn thành bước trước, hoặc trên thread gọi nếu CF đã xong sẵn. `thenApplyAsync` luôn đưa sang executor truyền vào, mặc định là common pool.
+## 2. `thenApply`, `thenCompose`, `thenApplyAsync` khác gì?
 
-**Không truyền executor thì chạy ở đâu**: `supplyAsync` mặc định dùng `ForkJoinPool.commonPool()`, chung cho cả JVM với số thread khoảng số core − 1, dành cho việc tính toán. Gọi I/O blocking trong đó làm nghẽn mọi CF và `parallelStream` khác. Việc I/O luôn truyền executor riêng có giới hạn. ForkJoinPool dùng work-stealing: mỗi worker có deque riêng, worker rảnh lấy việc từ đuôi deque của worker khác, phù hợp chia nhỏ việc tính toán đệ quy.
+| Method | Hàm trả về | Callback chạy trên |
+|---|---|---|
+| `thenApply` | giá trị `U` | thread hoàn thành bước trước, hoặc thread gọi nếu CF đã xong |
+| `thenCompose` | `CompletableFuture<U>` | như `thenApply` |
+| `thenApplyAsync` | giá trị `U` | executor truyền vào, mặc định common pool |
 
-**Lỗi**: `join()` ném `CompletionException` (unchecked), `get()` ném `ExecutionException` (checked), cả hai bọc lỗi gốc trong `getCause()`. `exceptionally`/`handle` ở bước sau thường nhận `CompletionException`, nên cần unwrap trước khi kiểm tra kiểu lỗi.
+## 3. Không truyền executor thì chạy ở đâu?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- `supplyAsync` mặc định dùng **`ForkJoinPool.commonPool()`**, chung cả JVM, khoảng (số core − 1) thread, dành cho **tính toán**.
+- **I/O blocking** trong đó làm nghẽn mọi CF và `parallelStream` khác.
+- Việc I/O **luôn truyền executor riêng có giới hạn**.
 
-- `allOf` trả `CF<Void>`, phải `join()` từng CF để lấy kết quả; `anyOf` lấy cái xong đầu tiên.
-- `cancel(true)` trên CF không interrupt task đang chạy.
-- **Hiểu lầm thường gặp:** `thenApplyAsync` luôn tốt hơn. Nó thêm một lần chuyển thread; chỉ dùng khi callback nặng hoặc không được chạy trên thread hiện tại.
+ForkJoinPool dùng **work-stealing**: mỗi worker có deque riêng, worker rảnh lấy việc từ đuôi deque của worker khác; hợp chia nhỏ việc tính toán đệ quy.
+
+## 4. Lỗi được bọc thế nào?
+
+| Cách lấy | Ném | Loại |
+|---|---|---|
+| `join()` | `CompletionException` | unchecked |
+| `get()` | `ExecutionException` | checked |
+
+Cả hai bọc lỗi gốc trong `getCause()`. `exceptionally`/`handle` ở bước sau thường nhận `CompletionException`, nên **unwrap trước khi kiểm tra kiểu lỗi**.
+
+## Tóm tắt
+
+- `Future`: chỉ chặn `get()`. CF: nối, gộp, xử lý lỗi không chặn.
+- `thenApply` = map, `thenCompose` = flatMap.
+- Mặc định chạy trên common pool; I/O phải có executor riêng.
+- `join()` ném `CompletionException`; nhớ unwrap.
+
+## Câu hỏi nối tiếp
+
+- **Gộp nhiều CF?** `allOf` trả `CF<Void>`, phải `join()` từng CF để lấy kết quả; `anyOf` lấy cái xong đầu tiên.
+- **`cancel(true)` có dừng task đang chạy?** Không, nó không interrupt task.
+- **Bẫy:** "`thenApplyAsync` luôn tốt hơn." Nó thêm một lần chuyển thread; chỉ dùng khi callback nặng hoặc không được chạy trên thread hiện tại.

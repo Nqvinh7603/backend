@@ -10,32 +10,47 @@ related: [ddd-entity-value-object-aggregate, adapter-pattern-vs-facade-decorator
 
 ## Trả lời ngắn
 
-Bounded context là ranh giới mà trong đó một mô hình và ngôn ngữ chung (ubiquitous language) có nghĩa nhất quán. "Product" ở Catalog (mô tả, ảnh), Inventory (số lượng tồn theo kho) và Billing (giá, thuế) là ba khái niệm khác nhau; ép thành một class `Product` khổng lồ là nguồn coupling. Hai context giao tiếp qua hợp đồng hẹp: API công khai hoặc event tích hợp, có anti-corruption layer dịch mô hình bên kia sang mô hình của mình, không chia sẻ bảng DB hay entity.
+**Bounded context** là ranh giới mà trong đó **một mô hình và ngôn ngữ chung** (ubiquitous language) **có nghĩa nhất quán**. "Product" ở Catalog (mô tả, ảnh), Inventory (tồn kho theo kho) và Billing (giá, thuế) là **ba khái niệm khác nhau**; ép thành một class `Product` khổng lồ là nguồn coupling. Hai context giao tiếp qua **hợp đồng hẹp**: API công khai hoặc event tích hợp, có **anti-corruption layer** dịch mô hình bên kia, **không chia sẻ bảng DB hay entity**.
 
-## Giải thích sâu
+## 1. Tích hợp đồng bộ hay bất đồng bộ?
 
-### Cách tích hợp
-- **Đồng bộ (REST/gRPC)**: context A gọi API của B; A có một ACL/adapter dịch DTO của B sang khái niệm của A. Đơn giản, nhưng coupling về thời gian (B chết thì A chết).
-- **Bất đồng bộ (event)**: B phát `OrderPlaced` (integration event, schema có version, chỉ chứa dữ liệu cần thiết), A tiêu thụ và lưu bản sao cục bộ cần dùng. Coupling lỏng, chịu lỗi tốt, đổi lại nhất quán cuối cùng.
-- Dùng outbox để phát event cùng transaction với thay đổi dữ liệu.
+| Cách | Hoạt động | Đánh đổi |
+|---|---|---|
+| Đồng bộ (REST/gRPC) | A gọi API của B; ACL/adapter của A dịch DTO của B | đơn giản; coupling về thời gian (B chết thì A chết) |
+| Bất đồng bộ (event) | B phát `OrderPlaced` (integration event có version, chỉ dữ liệu cần thiết); A lưu bản sao cục bộ cần dùng | lỏng, chịu lỗi tốt; nhất quán cuối cùng |
 
-### Context map — mối quan hệ giữa các đội
+Dùng **outbox** để phát event cùng transaction với thay đổi dữ liệu.
+
+## 2. Context map mô tả những quan hệ nào?
+
 | Quan hệ | Ý nghĩa |
 |---|---|
-| Customer/Supplier | Upstream lắng nghe nhu cầu downstream |
-| Conformist | Downstream chấp nhận mô hình upstream (thường với hệ ngoài lớn) |
-| Anti-corruption layer | Downstream dịch để tự bảo vệ |
-| Open host service / Published language | Upstream cung cấp API/schema chuẩn cho nhiều client |
-| Shared kernel | Chia sẻ một phần mô hình nhỏ, phải phối hợp chặt |
+| Customer/Supplier | upstream lắng nghe nhu cầu downstream |
+| Conformist | downstream chấp nhận mô hình upstream (thường với hệ ngoài lớn) |
+| Anti-corruption layer | downstream dịch để tự bảo vệ |
+| Open host service / Published language | upstream cung cấp API/schema chuẩn cho nhiều client |
+| Shared kernel | chia sẻ một phần mô hình nhỏ, phải phối hợp chặt |
 
-### Không nên
-Chia sẻ database (bảng của context khác trở thành API ngầm không ai dám đổi); dùng chung thư viện entity giữa các service; event chứa cả entity nội bộ.
+## 3. Những gì không nên làm?
 
-Bounded context là ứng viên tự nhiên cho ranh giới module hoặc microservice, nhưng một context không bắt buộc là một service — monolith module hoá (Spring Modulith) với mỗi context một module là bước đầu tốt.
+- **Chia sẻ database**: bảng của context khác thành API ngầm, không ai dám đổi.
+- **Dùng chung thư viện entity** giữa các service.
+- **Event chứa cả entity nội bộ**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Một bounded context có phải một service?
 
-- Phân biệt domain event (trong context) và integration event (hợp đồng công khai giữa các context).
-- Cách tìm ranh giới: event storming, nơi từ ngữ đổi nghĩa, cấu trúc đội (Conway).
-- Senior: nêu chiến lược tiến hoá schema event (thêm field tuỳ chọn, schema registry, consumer chịu được field lạ).
-- **Hiểu lầm thường gặp:** "Một bounded context = một microservice". Nó là ranh giới mô hình; triển khai có thể là module trong monolith.
+Không bắt buộc. Bounded context là **ranh giới mô hình**, ứng viên tự nhiên cho module hoặc microservice. **Monolith module hoá** (Spring Modulith) với mỗi context một module là bước đầu tốt.
+
+## Tóm tắt
+
+- Bounded context = nơi một mô hình có nghĩa nhất quán.
+- Cùng một từ có thể là ba khái niệm ở ba context.
+- Giao tiếp qua API hoặc integration event, có ACL; không chung DB.
+- Context là ranh giới mô hình, chưa chắc là ranh giới triển khai.
+
+## Câu hỏi nối tiếp
+
+- **Domain event khác integration event?** Domain event dùng trong context; integration event là hợp đồng công khai giữa các context.
+- **Tìm ranh giới thế nào?** Event storming, nơi từ ngữ đổi nghĩa, cấu trúc đội (Conway).
+- **Tiến hoá schema event?** Thêm field tuỳ chọn, schema registry, consumer chịu được field lạ.
+- **Bẫy:** "Một bounded context = một microservice." Nó là ranh giới mô hình; triển khai có thể là module trong monolith.

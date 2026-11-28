@@ -10,9 +10,9 @@ related: [functional-interface-lambda-method-reference, java-stream-pipeline-laz
 
 ## Trả lời ngắn
 
-`Optional` được thiết kế làm kiểu trả về cho method có thể "không có kết quả", buộc người gọi xử lý trường hợp rỗng một cách tường minh thay vì quên check `null`. `orElse(x)` luôn tính `x` kể cả khi có giá trị, còn `orElseGet(supplier)` chỉ gọi supplier khi rỗng, nên dùng `orElseGet` khi giá trị mặc định tốn chi phí (query DB, tạo object lớn). Không nên dùng `Optional` làm field, tham số method hay phần tử collection.
+`Optional` sinh ra để làm **kiểu trả về** cho method có thể "không có kết quả", buộc người gọi xử lý trường hợp rỗng. **`orElse(x)` luôn tính `x`**, kể cả khi đã có giá trị; **`orElseGet(supplier)` chỉ gọi khi rỗng**, nên dùng khi giá trị mặc định tốn kém. Không dùng `Optional` làm **field, tham số hay phần tử collection**.
 
-## Giải thích sâu
+## 1. Dùng `Optional` đúng chỗ thế nào?
 
 ```java
 Optional<User> findByEmail(String email);          // đúng chỗ: kiểu trả về
@@ -24,25 +24,44 @@ String city = repo.findByEmail(email)
 
 User u = repo.findById(id)
     .orElseThrow(() -> new NotFoundException(id)); // phổ biến nhất trong service
-
-User def = cache.find(key).orElseGet(() -> loadFromDb(key)); // lười
-// .orElse(loadFromDb(key)) sẽ query DB cả khi cache hit
 ```
 
-### Vì sao không dùng làm field hay tham số
-- `Optional` không `Serializable`, gây rắc rối với JPA, Jackson cũ, session.
-- Tốn thêm một object cho mỗi field; tham số `Optional` vẫn có thể nhận `null`, nên không giải quyết gì. Dùng overload hoặc tham số nullable có tài liệu rõ.
-- Collection rỗng tốt hơn `Optional<List<T>>`.
+## 2. `orElse` khác `orElseGet` thế nào?
 
-### Anti-pattern
+```java
+cache.find(key).orElseGet(() -> loadFromDb(key));  // chỉ query khi cache miss
+cache.find(key).orElse(loadFromDb(key));           // query DB cả khi cache hit
+```
+
+| Tiêu chí | `orElse(x)` | `orElseGet(() -> x)` |
+|---|---|---|
+| Khi nào tính `x` | luôn luôn | chỉ khi rỗng |
+| Hợp với | hằng số, giá trị sẵn có | query DB, tạo object lớn |
+
+## 3. Vì sao không làm field hay tham số?
+
+- **Không `Serializable`**: rắc rối với JPA, Jackson cũ, session.
+- **Tốn thêm một object** cho mỗi field.
+- **Tham số `Optional` vẫn nhận được `null`**: không giải quyết gì. Dùng overload hoặc tham số nullable có tài liệu rõ.
+- **Collection**: trả collection rỗng, đừng trả `Optional<List<T>>`.
+
+## 4. Anti-pattern nào hay gặp?
+
 - `opt.isPresent() ? opt.get() : null`: chỉ là `null` check dài hơn; dùng `map/orElse/ifPresent`.
-- `opt.get()` không kiểm tra: từ Java 10 nên dùng `orElseThrow()` để ý đồ rõ ràng.
+- `opt.get()` không kiểm tra: từ Java 10 dùng `orElseThrow()` cho rõ ý.
 - Trả `null` từ method có kiểu `Optional`.
-- Dùng `Optional<Integer>` thay vì `OptionalInt` ở hot path.
+- `Optional<Integer>` ở hot path: dùng `OptionalInt`.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Nối tiếp: `map` khác `flatMap` trên Optional → `flatMap` khi hàm trả về `Optional`.
-- Java 9+: `ifPresentOrElse`, `or()`, `stream()` để nối vào stream pipeline.
-- Spring Data trả `Optional` cho `findById`; `getReferenceById` thì không, vì trả proxy lười.
-- **Hiểu lầm thường gặp:** `Optional` loại bỏ hoàn toàn `NullPointerException`. Nó chỉ làm rõ hợp đồng ở kiểu trả về; mọi chỗ khác vẫn có thể `null`.
+- `Optional` cho kiểu trả về, không cho field/tham số/collection.
+- `orElse` luôn tính; `orElseGet` lười.
+- Service hay dùng `orElseThrow`.
+- Không `isPresent() + get()`; dùng `map`/`orElse`/`ifPresent`.
+
+## Câu hỏi nối tiếp
+
+- **`map` khác `flatMap` trên Optional?** `flatMap` khi hàm trả về `Optional`, tránh `Optional<Optional<T>>`.
+- **Java 9+ thêm gì?** `ifPresentOrElse`, `or()`, `stream()` để nối vào stream pipeline.
+- **Spring Data thì sao?** `findById` trả `Optional`; `getReferenceById` thì không, vì trả proxy lười.
+- **Bẫy:** "`Optional` loại bỏ hết `NullPointerException`." Nó chỉ làm rõ hợp đồng ở kiểu trả về; chỗ khác vẫn có thể `null`.

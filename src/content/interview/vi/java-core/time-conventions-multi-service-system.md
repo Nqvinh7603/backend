@@ -10,35 +10,51 @@ related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst]
 
 ## Trả lời ngắn
 
-Quy ước cốt lõi: lưu và truyền thời điểm bằng UTC (`Instant`, cột `timestamptz`, ISO-8601 có `Z` trong API và event), chỉ đổi sang giờ địa phương ở rìa hiển thị theo `ZoneId` của người dùng hoặc của địa điểm; khái niệm lịch (ngày check-in, ngày sinh) dùng `LocalDate` kèm `ZoneId` có chủ đích. Không phụ thuộc timezone mặc định của JVM hay server, và inject `Clock` thay vì gọi `Instant.now()` trực tiếp để test được.
+Quy ước cốt lõi: **lưu và truyền thời điểm bằng UTC** (`Instant`, cột `timestamptz`, ISO-8601 có `Z`), **chỉ đổi sang giờ địa phương ở rìa hiển thị**. Khái niệm lịch (ngày check-in, ngày sinh) dùng **`LocalDate` kèm `ZoneId` có chủ đích**. Không dựa vào timezone mặc định của JVM, và **inject `Clock`** thay vì gọi `Instant.now()` trực tiếp.
 
-## Giải thích sâu
+## 1. Bộ quy ước gồm những gì?
 
-### Bộ quy ước
-- Mọi container chạy `TZ=UTC` và `-Duser.timezone=UTC`; JDBC driver và Jackson cấu hình UTC rõ ràng (`spring.jackson.time-zone`, `hibernate.jdbc.time_zone=UTC`).
-- Timezone mặc định của JVM có thể khác server: JVM đọc biến `TZ`, `/etc/localtime` hoặc `-Duser.timezone` lúc khởi động và cache lại; image Docker tối giản thường không có tzdata nên rơi về UTC. Vì vậy code không được dùng `ZoneId.systemDefault()` cho logic nghiệp vụ.
-- "Hôm nay" là khái niệm phụ thuộc zone: phải nói rõ hôm nay của ai (khách, khách sạn, cửa hàng).
-- Cập nhật tzdata cho JDK, OS, database theo quy trình định kỳ.
+- **Thời điểm**: `Instant` trong code, `timestamptz` trong DB, ISO-8601 có `Z` trong API và event.
+- **Môi trường**: container chạy `TZ=UTC` và `-Duser.timezone=UTC`; JDBC và Jackson cấu hình UTC rõ ràng (`spring.jackson.time-zone`, `hibernate.jdbc.time_zone=UTC`).
+- **Không dùng `ZoneId.systemDefault()`** cho logic nghiệp vụ.
+- **"Hôm nay" phải nói rõ của ai**: khách, khách sạn, cửa hàng.
+- **tzdata** cho JDK, OS, database cập nhật theo quy trình định kỳ.
+- **Log** luôn in UTC kèm offset để tương quan giữa các service.
 
-### Case: hệ thống đặt phòng tính "hôm nay" sai cho khách ở nước ngoài
-Nguyên nhân thường là `LocalDate.now()` chạy theo zone của server. Phân tích: xác định "hôm nay" thuộc về ai; với check-in thì đó là ngày ở khách sạn. Sửa: lưu `ZoneId` cho mỗi khách sạn, tính `LocalDate.now(clock.withZone(hotelZone))`, lưu ngày check-in là `LocalDate` (`date` trong DB), thêm test cho các zone lệch nhiều (`Pacific/Kiritimati` +14, `Pacific/Pago_Pago` −11) và ngày chuyển DST.
+## 2. Vì sao không tin timezone mặc định của JVM?
 
-### Test code phụ thuộc thời gian
+JVM đọc biến `TZ`, `/etc/localtime` hoặc `-Duser.timezone` lúc khởi động rồi **cache lại**, nên có thể khác server. Image Docker tối giản thường không có tzdata nên rơi về UTC. Cùng một code, mỗi môi trường ra một kết quả.
+
+## 3. Case: "hôm nay" sai cho khách ở nước ngoài?
+
+1. **Nguyên nhân**: `LocalDate.now()` chạy theo zone của server.
+2. **Phân tích**: "hôm nay" của check-in là ngày **ở khách sạn**.
+3. **Sửa**: lưu `ZoneId` cho mỗi khách sạn; tính `LocalDate.now(clock.withZone(hotelZone))`; lưu ngày check-in là `LocalDate` (`date` trong DB).
+4. **Test**: zone lệch nhiều (`Pacific/Kiritimati` +14, `Pacific/Pago_Pago` −11) và ngày chuyển DST.
+
+## 4. Test code phụ thuộc thời gian thế nào?
+
 ```java
 class TokenService {
     private final Clock clock;
     TokenService(Clock clock) { this.clock = clock; }
     boolean expired(Token t) { return Instant.now(clock).isAfter(t.expiresAt()); }
 }
-// test
 var clock = Clock.fixed(Instant.parse("2024-03-31T00:30:00Z"), ZoneOffset.UTC);
 assertTrue(new TokenService(clock).expired(token));
 ```
+
 Spring: khai báo bean `Clock.systemUTC()`; test thay bằng `Clock.fixed` hoặc một mutable clock tự viết để "tua" thời gian.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Ghi điểm: so sánh thời điểm giữa các service không tin tuyệt đối vào đồng hồ máy (clock skew, NTP); dùng sequence hoặc version cho thứ tự.
-- Nối tiếp: "Cron job chạy 2 giờ sáng ở zone có DST?" → có ngày không chạy hoặc chạy hai lần; chạy theo UTC hoặc chấp nhận và làm job idempotent.
-- Log luôn in UTC kèm offset để tương quan giữa các service.
-- **Hiểu lầm thường gặp:** để mọi thứ UTC là xong. Ngày lịch và lịch tương lai vẫn cần `ZoneId` của đúng chủ thể.
+- Thời điểm: UTC từ đầu tới cuối; đổi zone ở rìa hiển thị.
+- Ngày lịch: `LocalDate` + `ZoneId` của đúng chủ thể.
+- Không dựa vào timezone mặc định của JVM.
+- Inject `Clock` để test được.
+
+## Câu hỏi nối tiếp
+
+- **So thứ tự sự kiện giữa các service bằng giờ máy được không?** Không tin tuyệt đối: có clock skew (lệch đồng hồ), NTP chỉnh giờ; dùng sequence hoặc version.
+- **Cron chạy 2 giờ sáng ở zone có DST?** Có ngày không chạy hoặc chạy hai lần; chạy theo UTC, hoặc làm job idempotent.
+- **Bẫy:** "Để mọi thứ UTC là xong." Ngày lịch và lịch tương lai vẫn cần `ZoneId` của đúng chủ thể.

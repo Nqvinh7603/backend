@@ -10,32 +10,48 @@ related: [hexagonal-ports-and-adapters, ddd-entity-value-object-aggregate, layer
 
 ## Short answer
 
-It depends on business complexity. Separating them (plain-Java domain objects + separate JPA entities + mappers) gives a clean domain: no mandatory no-arg constructors, no setters, no lazy proxies, strict invariants and tests without JPA — but you pay with mapping code, lose natural dirty checking/lazy loading, and must handle collection updates yourself. For most CRUD services or moderate domains, using JPA entities as the domain model (with discipline) is more pragmatic.
+**It depends on business complexity.** **Separating** (a plain Java domain object + a separate JPA entity + a mapper) gives a clean domain: no mandatory no-arg constructor, no setters, no lazy proxies, tight invariants, tests without JPA; but you pay with **mapping**, lose natural **dirty checking/lazy loading**, and handle collection updates yourself. For **most CRUD services or moderate domains**, **using the JPA entity as the domain model (with discipline)** is more pragmatic.
 
-## Deep dive
+## 1. What does sharing the JPA entity cost?
 
-### Cost of sharing one model
-- JPA requires a no-arg constructor (can be `protected`), non-`final` fields, and careful `equals/hashCode` with proxies and late-assigned ids.
-- Business logic gets dragged along by storage details: `@OneToMany` decides how an aggregate loads.
-- Lazy loading turns a getter call into a hidden query.
+- JPA requires a **no-arg constructor** (can be `protected`), **non-`final`** fields, and careful `equals/hashCode` with proxies and late-generated ids.
+- Business logic gets **pulled along by persistence details**: `@OneToMany` decides how the aggregate loads.
+- **Lazy loading** turns a getter call into a hidden query.
 
-### Cost of separating
-- Two-way mappers per aggregate; bugs when a new field isn't mapped.
-- Updates: load the entity, map the changed domain object onto it (don't create a new entity, or JPA treats it as insert/merge), handle added/removed collection elements.
-- You lose built-in optimistic locking unless you carry `version` through the domain.
+## 2. What does separating cost?
 
-### How to decide
+- **Two-way mappers** for every aggregate; easy to forget mapping a new field.
+- **Updates**: load the entity, map the changed domain object onto it (don't create a new entity, or JPA treats it as insert/merge), and handle added/removed collection items yourself.
+- **Losing natural optimistic locking** unless you carry `version` through the domain.
+
+## 3. Which criteria decide?
+
 | Situation | Suggestion |
 |---|---|
-| CRUD, simple rules | Share the JPA entity |
-| Complex domain, many invariants, large team | Separate, or separate only the most complex aggregates |
-| Persistence isn't JPA (jOOQ, JDBC) | A plain domain comes naturally, with hand-written records/repositories |
+| CRUD, simple rules | share the JPA entity |
+| Complex domain, many invariants, large team | separate, or separate gradually for the most complex aggregates |
+| Non-JPA persistence (jOOQ, JDBC) | a plain domain comes naturally, with hand-written records/repositories |
 
-A middle ground: keep JPA entities but encapsulate them well — no public setters, business methods (`order.addItem(...)`) guarding invariants, `protected` constructors for JPA, value objects via `@Embeddable`, entities never exposed beyond the application layer.
+## 4. Is there a middle ground?
 
-## Tips & follow-ups
+Keep the JPA entity but **encapsulate it well**:
+- no public setters;
+- business methods (`order.addItem(...)`) that guard invariants;
+- a `protected` constructor for JPA;
+- value objects via `@Embeddable`;
+- never expose entities outside the application layer.
 
-- An "it depends" answer must come with concrete criteria like the table above — that's what makes it senior.
-- Spring Data JDBC is a middle option: aggregate-oriented, no lazy loading, simpler mapping than JPA.
-- Bring a war story: a `LazyInitializationException` bug or dirty checking writing something unintended.
-- **Common misconception:** "Clean architecture requires separate JPA entities." The dependency rule only says the domain shouldn't depend on frameworks; annotations are an acceptable trade-off for many teams.
+**Spring Data JDBC** is another middle option: aggregate-oriented, no lazy loading, simpler mapping than JPA.
+
+## Summary
+
+- "It depends" must come with concrete criteria.
+- Separating: a clean domain, paid for with mapping and lost JPA conveniences.
+- Sharing: pragmatic, but needs careful encapsulation.
+- Spring Data JDBC is a middle option.
+
+## Follow-up questions
+
+- **Which bugs have you seen from sharing?** `LazyInitializationException`, or dirty checking writing unintended changes after modifying an entity for display.
+- **Does clean architecture require separation?** The dependency rule only demands the domain not depend on frameworks; annotations are an acceptable trade-off for many teams.
+- **Trap:** "Clean architecture requires separating JPA entities." It's a choice, not a law.

@@ -10,41 +10,70 @@ related: [java-type-casting-widening-narrowing, java-integer-overflow, java-race
 
 ## Short answer
 
-Dividing two integers gives an integer, truncated toward zero: `7 / 2 == 3`, `-7 / 2 == -3`; to get `3.5` one operand must be floating point (`7 / 2.0`). The sign of `%` follows the dividend: `7 % -2 == 1`, `-7 % 2 == -1`. `a++` yields the value before incrementing, `++a` the value after. `&&` short-circuits, `&` always evaluates both sides.
+**Integer division gives an integer**, truncated toward zero (`7 / 2 == 3`). **The sign of `%` follows the dividend** (`-7 % 2 == -1`). `a++` returns the value **before** incrementing, `++a` the value **after**. `&&` **short-circuits** (skips the right side once the result is known); `&` always evaluates both sides.
 
-## Deep dive
-
-### Division and remainder
+## 1. Where does integer division bite?
 
 ```java
-System.out.println(7 / 2);          // 3
-System.out.println(7 / 2.0);        // 3.5
-System.out.println((double) 7 / 2); // 3.5
-System.out.println((double) (7 / 2)); // 3.0: integer division first, then cast
-System.out.println(-7 % 2);         // -1
-System.out.println(Math.floorMod(-7, 2)); // 1: never negative for a positive divisor
+7 / 2;               // 3
+-7 / 2;              // -3 (truncated toward zero)
+7 / 2.0;             // 3.5
+(double) 7 / 2;      // 3.5
+(double) (7 / 2);    // 3.0 (integer division first, cast after)
 ```
 
-Use `Math.floorMod` for buckets, shards or ring indexes (`hash % n` with a negative hash gives a negative index). Integer division by zero throws `ArithmeticException`, while `1.0 / 0` is `Infinity`.
+- **Integer division by 0**: throws `ArithmeticException`.
+- **Floating-point division by 0**: `1.0 / 0` gives `Infinity`, no exception.
 
-### Increment/decrement
+## 2. Is `%` the mathematical mod?
+
+No. In Java it is the **remainder**, which can be negative.
+
+```java
+7 % -2;                  // 1
+-7 % 2;                  // -1
+Math.floorMod(-7, 2);    // 1 (never negative when the divisor is positive)
+```
+
+For buckets, shards or circular indexes use `Math.floorMod`: `hash % n` with a negative hash gives a negative index.
+
+## 3. How do `a++` and `++a` differ?
 
 ```java
 int a = 5;
 int x = a++;   // x = 5, a = 6
 int y = ++a;   // y = 7, a = 7
-a = a++;       // a stays 7: the old value overwrites the incremented one
+a = a++;       // a stays 7 (the old value overwrites the incremented one)
 ```
 
-### Logical and bitwise
+Production code avoids `a++` buried in complex expressions: hard to read, easy to get wrong.
 
-- `obj != null && obj.isActive()` is safe thanks to short-circuiting; with `&` it throws `NullPointerException`.
-- Bitwise: `5 & 3 = 1`, `5 | 3 = 7`, `5 ^ 3 = 6`, `5 << 2 = 20`, `5 >> 2 = 1`, `~5 = -6` (all 32 bits flip so the sign bit becomes 1; in two's complement `~x == -x - 1`).
-- `>>` keeps the sign, `>>>` fills with zeros from the left, useful in hash code manipulation.
+## 4. `&&` vs `&`, and bitwise operators?
 
-## Tips & follow-ups
+```java
+obj != null && obj.isActive();   // safe thanks to short-circuiting
+obj != null &  obj.isActive();   // NullPointerException when obj is null
+```
 
-- Follow-up: "What is wrong with `(a + b) / 2`?" → it can overflow; use `a + (b - a) / 2` or `(a + b) >>> 1`.
-- Real uses of bits: permission flags; `HashMap` uses `(n - 1) & hash` instead of `%` because n is a power of two.
-- In production code avoid `a++` buried in complex expressions: hard to read, easy to get wrong.
-- **Common misconception:** "`%` is mathematical modulo." In Java it is remainder and can be negative.
+| Operator | Example | Result |
+|---|---|---|
+| `&` `\|` `^` | `5 & 3`, `5 \| 3`, `5 ^ 3` | `1`, `7`, `6` |
+| `<<` `>>` | `5 << 2`, `5 >> 2` | `20`, `1` |
+| `~` | `~5` | `-6` (in two's complement, `~x == -x - 1`) |
+| `>>>` | shift right filling zeros | common when processing hashes |
+
+`>>` keeps the sign bit, `>>>` fills zeros from the left.
+
+## Summary
+
+- Integer division truncates toward 0; for decimals make one side floating point.
+- `%` follows the dividend's sign; use `Math.floorMod` for a non-negative result.
+- `a++` returns the old value, `++a` the new one.
+- `&&`/`||` short-circuit; `&`/`|` evaluate both sides.
+
+## Follow-up questions
+
+- **What's wrong with `(a + b) / 2`?** It can overflow; use `a + (b - a) / 2` or `(a + b) >>> 1`.
+- **Where are bit operators used in practice?** Permission flags; `HashMap` uses `(n - 1) & hash` instead of `%` because `n` is a power of 2.
+- **Why is `~5` equal to `-6`?** All 32 bits flip, so the sign bit becomes 1.
+- **Trap:** "`%` is the mathematical mod." It is a remainder and can be negative.

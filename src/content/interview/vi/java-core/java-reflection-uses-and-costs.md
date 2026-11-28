@@ -10,33 +10,52 @@ related: [java-annotations-retention-and-processing, spring-jdk-dynamic-proxy-vs
 
 ## Trả lời ngắn
 
-Reflection là API (`java.lang.reflect`) cho phép code đọc cấu trúc class lúc runtime (field, method, constructor, annotation, generic signature) và thao tác với chúng: tạo instance, gọi method, đọc/ghi field kể cả `private`. Spring dùng nó để quét `@Component`, inject dependency và tạo proxy; Hibernate để đọc/ghi field entity; Jackson để map JSON; JUnit để tìm `@Test`. Nhược điểm: chậm hơn gọi trực tiếp, mất kiểm tra lúc biên dịch, phá đóng gói, và gây khó cho GraalVM native image.
+**Reflection** (`java.lang.reflect`) cho code **đọc cấu trúc class lúc runtime** (field, method, constructor, annotation) và **thao tác với chúng**: tạo instance, gọi method, ghi field kể cả `private`. Spring, Hibernate, Jackson, JUnit đều dựa vào nó. Nhược điểm: **chậm hơn gọi trực tiếp, mất kiểm tra lúc biên dịch, phá đóng gói, khó cho native image**.
 
-## Giải thích sâu
+## 1. Reflection làm được gì?
 
 ```java
 Class<?> c = Class.forName("com.acme.OrderService");
 Object svc = c.getDeclaredConstructor().newInstance();
 Method m = c.getMethod("place", Order.class);
-Object result = m.invoke(svc, order);              // lỗi bị bọc trong InvocationTargetException
+Object result = m.invoke(svc, order);   // lỗi bị bọc trong InvocationTargetException
 
 Field f = c.getDeclaredField("repo");
-f.setAccessible(true);                             // vượt private
+f.setAccessible(true);                  // vượt private
 f.set(svc, mockRepo);
 ```
 
-### Nhược điểm và cách giảm
-- Hiệu năng: lookup (`getMethod`) tốn kém, nên cache `Method`/`Field`; `invoke` sau khi JIT warm-up chỉ chậm hơn vài lần. Từ Java 18, core reflection được cài lại bằng method handle. `MethodHandle`/`LambdaMetafactory` cho tốc độ gần gọi trực tiếp.
-- An toàn kiểu: đổi tên method → lỗi runtime `NoSuchMethodException`, IDE refactor không thấy.
-- Đóng gói: từ Java 17, `setAccessible(true)` vào package của JDK không được `opens` (ví dụ field `value` của `String`) ném `InaccessibleObjectException`; module của bạn cũng phải `opens` package cho framework.
-- Native image và startup: GraalVM cần khai báo reflection trước (reflect-config); đây là lý do Micronaut, Quarkus, Spring AOT chuyển sang sinh code lúc build.
+## 2. Framework dùng nó vào việc gì?
 
-### Khi nào không nên dùng
-Trong code nghiệp vụ, hot path, hoặc khi interface, lambda, generics đã giải quyết được. Reflection hợp cho framework, thư viện, công cụ test.
+- **Spring**: quét `@Component`, inject dependency, tạo proxy.
+- **Hibernate**: đọc/ghi field entity.
+- **Jackson**: map JSON vào object.
+- **JUnit**: tìm method `@Test`.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Nhược điểm và cách giảm?
 
-- Nối tiếp: "Spring biết inject vào constructor nào bằng cách nào?" → reflection đọc constructor và tham số, kết hợp `-parameters` hoặc kiểu để resolve bean.
-- Ghi điểm: nhắc xu hướng build-time (annotation processor, Spring AOT) để giảm reflection, cải thiện startup.
-- `getMethods()` trả public kể cả kế thừa; `getDeclaredMethods()` trả mọi visibility nhưng chỉ của class đó.
-- **Hiểu lầm thường gặp:** reflection lúc nào cũng chậm gấp 100 lần. Chi phí chính là lookup; khi đã cache và JIT tối ưu, khác biệt nhỏ hơn nhiều.
+| Nhược điểm | Biểu hiện | Cách giảm |
+|---|---|---|
+| Hiệu năng | lookup (`getMethod`) tốn kém | cache `Method`/`Field`; `MethodHandle`/`LambdaMetafactory` gần tốc độ gọi trực tiếp |
+| An toàn kiểu | đổi tên method → `NoSuchMethodException` lúc chạy, IDE refactor không thấy | chỉ dùng trong framework/thư viện |
+| Đóng gói | Java 17+: `setAccessible` vào package JDK không `opens` ném `InaccessibleObjectException` | module phải `opens` package cho framework |
+| Native image, startup | GraalVM cần khai báo reflection trước (reflect-config) | sinh code lúc build: Micronaut, Quarkus, Spring AOT |
+
+Sau khi JIT warm-up, `invoke` chỉ chậm hơn gọi thẳng vài lần. Từ Java 18, core reflection được cài lại bằng method handle.
+
+## 4. Khi nào không nên dùng?
+
+Trong **code nghiệp vụ**, **hot path**, hoặc khi interface, lambda, generics đã giải được bài toán. Reflection hợp cho framework, thư viện, công cụ test.
+
+## Tóm tắt
+
+- Reflection = đọc và thao tác class lúc runtime.
+- Nền móng của Spring, Hibernate, Jackson, JUnit.
+- Chi phí chính là lookup: cache lại.
+- Xu hướng: chuyển sang sinh code lúc build để giảm reflection.
+
+## Câu hỏi nối tiếp
+
+- **Spring biết inject vào constructor nào?** Reflection đọc constructor và tham số, kết hợp kiểu hoặc cờ `-parameters` để resolve bean.
+- **`getMethods()` khác `getDeclaredMethods()`?** `getMethods()` trả method public kể cả kế thừa; `getDeclaredMethods()` trả mọi visibility nhưng chỉ của class đó.
+- **Bẫy:** "Reflection luôn chậm gấp 100 lần." Chi phí chính là lookup; đã cache và JIT tối ưu thì khác biệt nhỏ hơn nhiều.

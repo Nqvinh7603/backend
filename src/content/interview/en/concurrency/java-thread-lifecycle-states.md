@@ -10,30 +10,54 @@ related: [process-vs-thread-java, synchronized-how-it-works, interruptedexceptio
 
 ## Short answer
 
-`Thread.State` has six values: `NEW`, `RUNNABLE`, `BLOCKED`, `WAITING`, `TIMED_WAITING`, `TERMINATED`. `start()` creates a new OS thread and calls `run()` on it; calling `run()` directly is just a normal method call on the current thread. Prefer passing a `Runnable`/`Callable` to an executor over `extends Thread`.
+`Thread.State` has **6 states**: `NEW`, `RUNNABLE`, `BLOCKED`, `WAITING`, `TIMED_WAITING`, `TERMINATED`. **`start()` creates a new OS thread** and calls `run()` on it; **calling `run()` directly is just a normal method call** on the current thread. Pass a `Runnable`/`Callable` to an executor instead of `extends Thread`.
 
-## Deep dive
+## 1. What are the six states?
 
-- `NEW`: created with `new Thread(...)` but not started. Calling `start()` twice throws `IllegalThreadStateException`.
-- `RUNNABLE`: running or ready to run; Java doesn't separate "running" from "ready". A thread blocked reading a socket also shows as `RUNNABLE`.
-- `BLOCKED`: waiting to acquire a `synchronized` monitor.
-- `WAITING`: `wait()`, `join()`, `LockSupport.park()` without a timeout.
-- `TIMED_WAITING`: `sleep(ms)`, `wait(ms)`, `join(ms)`.
-- `TERMINATED`: `run()` has finished (normally or with an exception).
+| State | When |
+|---|---|
+| `NEW` | after `new Thread(...)`, before `start()` |
+| `RUNNABLE` | running **or** ready to run; also while waiting on socket I/O |
+| `BLOCKED` | waiting to acquire a `synchronized` monitor |
+| `WAITING` | `wait()`, `join()`, `LockSupport.park()` without a timeout |
+| `TIMED_WAITING` | `sleep(ms)`, `wait(ms)`, `join(ms)` |
+| `TERMINATED` | `run()` finished (normally or by exception) |
 
-**`sleep()` vs `wait()`**: `sleep` is a static method on `Thread` and keeps any locks; `wait` is on `Object`, must be called while holding the monitor, and releases it while waiting.
+Java **doesn't separate** "running" from "ready": both are `RUNNABLE`. Calling `start()` twice throws `IllegalThreadStateException`.
 
-**`Runnable` vs `Callable`**: `Callable<V>` returns a result and can throw checked exceptions. Separating the task from the thread lets you reuse pools and makes testing easier; `extends Thread` couples business logic to the execution mechanism.
-
-**Daemon threads**: the JVM exits once all user (non-daemon) threads are done; daemon threads are killed abruptly without running `finally`. Use them for background housekeeping, never for writing data.
+## 2. How does `start()` differ from `run()`?
 
 ```java
-Thread t = Thread.ofPlatform().name("worker").start(() -> work());
-t.join(); // main waits for t
+Thread t = Thread.ofPlatform().name("worker").unstarted(() -> work());
+t.run();     // runs work() on the current thread, no new thread
+t.start();   // creates a new thread; work() runs on "worker"
+t.join();    // the caller waits for t to finish
 ```
 
-## Tips & follow-ups
+## 3. How does `sleep()` differ from `wait()`?
 
-- Follow-up: "How do you run T1, T2, T3 in order?" → chain `join()` calls, or just a single-thread executor; to wait for all three use `invokeAll` or a `CountDownLatch`.
-- In a thread dump, many threads `BLOCKED` on the same lock indicate lock contention.
-- **Common misconception:** a thread reading a socket is `WAITING`. It's actually `RUNNABLE` because it's inside native I/O.
+| Criterion | `sleep` | `wait` |
+|---|---|---|
+| Belongs to | static on `Thread` | `Object` |
+| Must hold the monitor | No | Yes |
+| Releases the lock while waiting | No | Yes |
+
+## 4. `Runnable`, `Callable` or `extends Thread`?
+
+- **`Callable<V>`**: returns a result and can throw checked exceptions; `Runnable` can't.
+- **Separating tasks from threads**: pools can be reused, testing is easier.
+- **`extends Thread`**: ties the logic to the execution mechanism.
+
+## Summary
+
+- 6 states; there is no separate "RUNNING".
+- `start()` creates a thread; `run()` is just a method call.
+- `sleep` keeps the lock; `wait` releases it.
+- Hand tasks to an executor; don't `extends Thread`.
+
+## Follow-up questions
+
+- **How do you run T1, T2, T3 in sequence?** Chained `join()`s, or a single-thread executor; to wait for all three, `invokeAll` or a `CountDownLatch`.
+- **What is a daemon thread?** The JVM exits when all user threads finish; daemons stop abruptly without running `finally`. Use them for background work, never for writing data.
+- **A thread dump with many threads `BLOCKED` on one lock?** A sign of lock contention.
+- **Trap:** "A thread reading a socket is `WAITING`." It's `RUNNABLE`, because it sits in native I/O.

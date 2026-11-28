@@ -10,40 +10,60 @@ related: [java-checked-vs-unchecked-exceptions, try-with-resources-suppressed-ex
 
 ## Trả lời ngắn
 
-Ba thứ chỉ giống nhau ở tên. `final` là từ khoá: biến không gán lại được, method không override được, class không kế thừa được. `finally` là khối đi kèm `try`, chạy dù có exception hay không, dùng để dọn tài nguyên. `finalize()` là method cũ GC gọi trước khi thu hồi object, không đảm bảo thời điểm, đã deprecated từ Java 9 và đánh dấu for removal từ Java 18.
+Ba thứ chỉ giống tên. **`final`** là từ khoá: không gán lại, không override, không kế thừa. **`finally`** là khối đi kèm `try`, chạy dù có exception hay không, dùng để dọn tài nguyên. **`finalize()`** là method cũ GC gọi trước khi thu hồi object, **deprecated từ Java 9, đánh dấu for removal từ Java 18**.
 
-## Giải thích sâu
+## 1. `final` khoá cái gì?
 
-### `final` với tham chiếu
+| Đặt ở | Ý nghĩa |
+|---|---|
+| Biến | Không gán lại được |
+| Method | Lớp con không override được |
+| Class | Không kế thừa được (`String`) |
 
 ```java
 private final List<String> items = new ArrayList<>();
 items.add("a");               // OK: object bên dưới vẫn sửa được
-// items = new ArrayList<>(); // lỗi biên dịch: không gán lại được tham chiếu
+items = new ArrayList<>();    // lỗi biên dịch: không gán lại tham chiếu
 ```
 
-`final` chỉ khoá tham chiếu, không làm object bất biến. Muốn chặn sửa thì dùng `List.copyOf(...)` hoặc `Collections.unmodifiableList`.
+`final` chỉ khoá **tham chiếu**, không làm object bất biến. Muốn chặn sửa thì dùng `List.copyOf(...)` hoặc `Collections.unmodifiableList`.
 
-### `finally` chạy khi nào
+## 2. `finally` có luôn chạy không?
 
-`finally` chạy sau `try` bình thường, sau `catch`, kể cả khi `try` có `return`, `break`, `continue`. Không chạy khi: `System.exit()`, JVM bị kill (`kill -9`, OOM killer của container), mất điện, hoặc thread treo vô hạn trong `try`.
+Chạy sau `try` bình thường, sau `catch`, kể cả khi `try` có `return`, `break`, `continue`.
+
+**Không chạy** khi:
+- `System.exit()`;
+- JVM bị kill (`kill -9`, OOM killer của container) hoặc mất điện;
+- thread treo vô hạn trong `try`.
+
+## 3. `return` trong `finally` có sao không?
 
 ```java
 static int f() {
     try { return 1; }
-    finally { return 2; }   // trả 2, và nuốt luôn exception nếu có: đừng làm thế
+    finally { return 2; }   // trả 2, và nuốt luôn exception nếu có
 }
 ```
 
-Không `return` hay `throw` trong `finally`: nó ghi đè giá trị trả về và nuốt exception gốc.
+Đừng `return` hay `throw` trong `finally`: nó ghi đè giá trị trả về và **nuốt exception gốc**.
 
-### Thay thế `finalize`
+## 4. Dùng gì thay `finalize`?
 
-Dùng try-with-resources với `AutoCloseable` để dọn tài nguyên xác định; trường hợp cần lưới an toàn thì dùng `java.lang.ref.Cleaner`.
+- **try-with-resources** với `AutoCloseable`: dọn tài nguyên đúng lúc, xác định.
+- **`java.lang.ref.Cleaner`**: lưới an toàn khi người dùng quên `close()`.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+`finalize` bị loại vì không đảm bảo thời điểm chạy, làm chậm GC (object phải qua hàng đợi finalizer) và có thể "hồi sinh" object.
 
-- Hỏi tiếp: "Biến `final` trong method có ích gì?" → rõ ý đồ, và lambda/anonymous class chỉ capture được biến (effectively) final.
-- Hỏi tiếp: "`static final` khác `final`?" → hằng của class; nếu là compile-time constant thì được inline vào class gọi.
-- Ý Senior: `finalize` làm chậm GC (object phải qua hàng đợi finalizer) và có thể "hồi sinh" object; đó là lý do bị loại bỏ.
-- **Hiểu lầm thường gặp:** "`final List` là list bất biến". Chỉ tham chiếu bị khoá, nội dung vẫn đổi được.
+## Tóm tắt
+
+- `final`: khoá gán lại / override / kế thừa; không làm object bất biến.
+- `finally`: luôn chạy trừ khi JVM dừng hoặc thread treo.
+- Không `return`/`throw` trong `finally`.
+- `finalize` đã deprecated; dùng try-with-resources hoặc `Cleaner`.
+
+## Câu hỏi nối tiếp
+
+- **Biến `final` trong method có ích gì?** Rõ ý đồ; lambda và anonymous class chỉ capture được biến (effectively) final.
+- **`static final` khác `final`?** Là hằng của class; nếu là compile-time constant thì được inline vào class gọi.
+- **Bẫy:** "`final List` là list bất biến." Chỉ tham chiếu bị khoá, nội dung vẫn đổi được.
