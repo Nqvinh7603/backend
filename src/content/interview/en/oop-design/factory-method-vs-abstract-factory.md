@@ -10,14 +10,14 @@ related: [static-factory-vs-builder, strategy-pattern-spring]
 
 ## Short answer
 
-Factory Method: a parent class defines a creation method and subclasses override it to decide which *single* concrete product to create — it relies on inheritance. Abstract Factory: one object offers several creation methods that produce *a family* of products meant to go together (button + checkbox of one theme, or connection + statement for one DB) — it relies on composition. In Spring, the most common form is a "simple factory" picking an implementation by key.
+**Factory Method**: a parent class defines a creation method and **subclasses override it to decide which concrete product to create**; it's based on **inheritance**. **Abstract Factory**: one object offers **several creation methods producing a family of products that belong together** (button + checkbox of one theme, connection + statement of one DB); it's based on **composition**. In Spring, the most common form is **a simple factory** choosing an implementation by key.
 
-## Deep dive
+## 1. What do the two patterns look like?
 
 ```java
 // Factory Method
 abstract class NotificationJob {
-    abstract Sender createSender();              // subclass decides
+    abstract Sender createSender();              // the subclass decides
     void run(Message m) { createSender().send(m); }
 }
 
@@ -27,7 +27,17 @@ class AwsFactory implements CloudStorageFactory { ... }   // S3 + SQS
 class GcpFactory implements CloudStorageFactory { ... }   // GCS + Pub/Sub
 ```
 
-### Reviewing a `switch` factory with a `default` branch
+## 2. How do the kinds of "factory" differ?
+
+| Kind | What it is | Example |
+|---|---|---|
+| Static factory method | a static method instead of a constructor | `List.of`, `Calendar.getInstance()` |
+| Simple factory | one place choosing an implementation by key | `PaymentGatewayFactory.of(type)` |
+| Factory Method (GoF) | subclasses override a creation method | `NotificationJob.createSender()` |
+| Abstract Factory (GoF) | creates a whole family of compatible objects | `DocumentBuilderFactory`, `CloudStorageFactory` |
+
+## 3. How do you review a factory with a `switch` and a `default`?
+
 ```java
 PaymentGateway of(String type) {
     switch (type) {
@@ -37,14 +47,20 @@ PaymentGateway of(String type) {
     }
 }
 ```
-Feedback:
-- A `default` returning a "fallback" gateway silently swallows bad data (a typo like `"MOMO "`, a new type) and routes money to the wrong gateway. Fail fast: throw `IllegalArgumentException` including the received value.
-- Use an `enum` instead of `String` so the compiler checks it; with a switch expression over an enum/sealed type, drop `default` so the compiler flags missing cases.
-- Adding a type means editing the factory (an OCP violation). In Spring, inject `List<PaymentGateway>` and build a `Map<PaymentMethod, PaymentGateway>`, checking for duplicate keys at startup.
 
-## Tips & follow-ups
+- **`default` returning a fallback gateway**: bad data (a typo like `"MOMO "`, a new type) is silently swallowed and **money goes through the wrong gateway**. Fail fast: throw `IllegalArgumentException` with the received value.
+- **Use an `enum` instead of a `String`** so the compiler checks it; a switch expression over an enum/sealed type without `default` makes the compiler flag missing cases.
+- **Adding a type means editing the factory** (an OCP violation). In Spring: inject `List<PaymentGateway>`, build a `Map<PaymentMethod, PaymentGateway>`, and **check for duplicate keys at startup**.
 
-- Distinguish three things: static factory method, simple factory, the GoF Factory Method pattern.
-- JDK: `Calendar.getInstance()`, `DocumentBuilderFactory`; Spring: `FactoryBean`, `BeanFactory`.
-- Senior angle: stress fail-fast and validating configuration at startup rather than on the first request.
-- **Common misconception:** "Abstract Factory is a factory with abstract methods." The core idea is creating a family of mutually compatible objects.
+## Summary
+
+- Factory Method: one product, the subclass decides.
+- Abstract Factory: a family of products that belong together.
+- Key-based factories: fail fast, no silent `default`.
+- Spring: build the map from `List<Impl>`, validate at startup.
+
+## Follow-up questions
+
+- **Which factories does Spring have?** `FactoryBean`, `BeanFactory`.
+- **Why validate at startup?** Configuration errors show up at deploy time, not on the first request.
+- **Trap:** "An Abstract Factory is a factory with abstract methods." The point is creating a family of mutually compatible objects.

@@ -10,9 +10,9 @@ related: [observer-pattern-pitfalls, ddd-bounded-context-integration]
 
 ## Short answer
 
-`@EventListener` runs right when the event is published, synchronously, inside the publisher's transaction — a listener failure can roll back the whole operation, and the listener may react to data that later rolls back. `@TransactionalEventListener` (default `AFTER_COMMIT`) runs only after the transaction commits successfully. Spring events suit reactions inside the same service that can be lost; when the reaction lives in another service or must be durable, use Kafka via an outbox.
+**`@EventListener`** runs **as soon as the event is published**, synchronously, **inside the publisher's transaction**: a listener failure can roll back the whole operation, and the listener may react to data **that later gets rolled back**. **`@TransactionalEventListener`** (`AFTER_COMMIT` by default) **runs only once the transaction has committed**. Spring events fit reactions **within the same service that can be lost**; for reactions in other services or that **must be durable**, use **Kafka via an outbox**.
 
-## Deep dive
+## 1. What does the code look like?
 
 ```java
 @Transactional
@@ -23,25 +23,44 @@ public Booking book(BookCmd cmd) {
 }
 
 @TransactionalEventListener(phase = AFTER_COMMIT)
-@Async   // don't block the request
+@Async   // doesn't block the request
 void sendEmail(BookingCreated e) { mailer.confirm(e.bookingId()); }
 ```
 
-| | `@EventListener` | `@TransactionalEventListener` |
+## 2. How do the two listeners differ?
+
+| Criterion | `@EventListener` | `@TransactionalEventListener` |
 |---|---|---|
-| Runs | Immediately on publish | After a transaction phase (`AFTER_COMMIT`, `AFTER_ROLLBACK`, `BEFORE_COMMIT`...) |
-| Listener failure | Propagates to publisher, may roll back | Doesn't affect the finished commit |
-| No transaction | Still runs | Skipped by default (unless `fallbackExecution = true`) |
+| Runs | immediately on publish | after a transaction phase (`AFTER_COMMIT`, `AFTER_ROLLBACK`, `BEFORE_COMMIT`...) |
+| Listener failure | propagates to the publisher, may roll back | doesn't affect the finished commit |
+| No transaction | still runs | skipped by default (unless `fallbackExecution = true`) |
 
-Trap: in `AFTER_COMMIT` the original transaction is over; to write to the DB you need a new one (`@Transactional(propagation = REQUIRES_NEW)` or `@Async`). And if the app crashes right after commit, the event is gone — no retry.
+## 3. What are the `AFTER_COMMIT` traps?
 
-### Spring event or Kafka?
-- **Spring events**: decouple modules in one application, for reactions that can be redone or lost (cache eviction, metrics, non-critical emails).
-- **Kafka**: reactions in other services, needing durability, retries, many independent consumers, replay. Don't send to Kafka directly inside a DB transaction (dual write: events for rolled-back bookings, or lost events after a crash post-commit). Use a **transactional outbox**: write the event to an `outbox` table in the same transaction, and a relay/Debezium pushes it to Kafka.
+- **The original transaction is over**: writing to the DB needs a new one (`@Transactional(propagation = REQUIRES_NEW)` or `@Async`).
+- **A crash right after commit**: the event is gone, **with no retry**.
 
-## Tips & follow-ups
+## 4. Spring events or Kafka?
 
-- Spring Modulith has an event publication registry: it stores published events until listeners complete, essentially an in-process outbox.
-- Common follow-up: ordering multiple listeners? Use `@Order`.
-- Senior angle: state the delivery guarantees (at-most-once for Spring events vs at-least-once for outbox + Kafka) and require idempotent listeners.
-- **Common misconception:** "`@TransactionalEventListener` guarantees events aren't lost." It only guarantees it won't run for rolled-back transactions; a crash still loses it.
+| Criterion | Spring events | Kafka |
+|---|---|---|
+| Scope | within one application | across services |
+| Durable | no | yes, with retry and replay |
+| Consumers | in-process listeners | many independent consumers |
+| Fits | cache eviction, metrics, non-critical emails | business actions that must happen |
+
+**Don't send to Kafka directly inside a DB transaction** (dual write: events for bookings that rolled back, or lost events on a crash after commit). Use a **transactional outbox**: write the event to an `outbox` table in the same transaction, and a relay/Debezium pushes it to Kafka.
+
+## Summary
+
+- `@EventListener`: immediate, inside the transaction.
+- `@TransactionalEventListener`: after commit (by default).
+- `AFTER_COMMIT` still loses events on a crash.
+- Durable, cross-service: outbox + Kafka.
+
+## Follow-up questions
+
+- **Is there an in-process near-outbox?** Spring Modulith's event publication registry stores events until listeners complete.
+- **Ordering multiple listeners?** Use `@Order`.
+- **Delivery guarantees?** Spring events are at-most-once; outbox + Kafka is at-least-once, so listeners must be idempotent.
+- **Trap:** "`@TransactionalEventListener` guarantees no lost events." It only skips rolled-back transactions; a crash still loses them.

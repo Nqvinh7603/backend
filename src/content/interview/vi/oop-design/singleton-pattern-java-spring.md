@@ -10,9 +10,9 @@ related: [static-factory-vs-builder, java-static-vs-instance-members, java-clone
 
 ## Trả lời ngắn
 
-Ba cách phổ biến: enum singleton (đơn giản và an toàn nhất), holder class lazy (dựa vào việc JVM khởi tạo class thread-safe), và double-checked locking với field `volatile`. Singleton có thể bị phá bằng reflection, serialization và nhiều classloader; enum chống được hai cái đầu. Singleton của Spring là "một bean trên mỗi container", do container quản lý và tiêm vào, không phải "một instance trên mỗi JVM" như pattern.
+Ba cách phổ biến: **enum singleton** (đơn giản và an toàn nhất), **holder class lazy** (dựa vào việc JVM khởi tạo class thread-safe), và **double-checked locking** với field **`volatile`**. Singleton bị phá bằng **reflection, serialization, nhiều classloader**; enum chống được hai cái đầu. **Singleton của Spring** là **"một bean trên mỗi container"**, do container quản lý và tiêm vào, không phải "một instance trên mỗi JVM".
 
-## Giải thích sâu
+## 1. Ba cách viết thread-safe?
 
 ```java
 // 1. Enum: chống reflection và serialization miễn phí
@@ -34,24 +34,41 @@ static Registry get() {
     return instance;
 }
 ```
-Thiếu `volatile`, thread khác có thể thấy tham chiếu khác `null` trỏ tới object chưa khởi tạo xong (do reorder).
 
-### Phá singleton và cách chống
+Thiếu `volatile`, thread khác có thể thấy tham chiếu khác `null` **trỏ tới object chưa khởi tạo xong** (do reorder).
+
+## 2. Phá singleton bằng cách nào, chống ra sao?
+
 | Cách phá | Chống |
 |---|---|
-| Reflection `setAccessible(true)` gọi constructor | Constructor ném lỗi nếu đã có instance; enum bị JVM cấm |
+| Reflection `setAccessible(true)` gọi constructor | constructor ném lỗi nếu đã có instance; enum bị JVM cấm |
 | Serialize rồi deserialize | `readResolve()` trả về instance; enum tự xử lý |
-| `clone()` | Không implement `Cloneable` |
-| Nhiều classloader | Khó chống; mỗi classloader một bản |
+| `clone()` | không implement `Cloneable` |
+| Nhiều classloader | khó chống; mỗi classloader một bản |
 
-Nhược của enum: không lazy, không kế thừa class khác được, và vẫn là global state khó thay trong test.
+Nhược của enum: không lazy, không kế thừa class khác, vẫn là global state khó thay trong test.
 
-### Spring singleton
-Mỗi `ApplicationContext` một instance cho mỗi bean definition; hai bean definition cùng class là hai instance. Bean được tiêm qua constructor nên test thay bằng mock được — ưu điểm lớn so với `getInstance()` gọi cứng. Vì dùng chung giữa các thread, bean singleton phải stateless hoặc state thread-safe.
+## 3. Singleton của Spring khác gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Tiêu chí | Pattern singleton | Spring singleton |
+|---|---|---|
+| Phạm vi | một instance mỗi JVM (mỗi classloader) | một instance mỗi bean definition mỗi `ApplicationContext` |
+| Hai định nghĩa cùng class | không áp dụng | hai instance |
+| Lấy ra | `getInstance()` gọi cứng | tiêm qua constructor |
+| Thay trong test | khó | dễ, thay bằng mock |
 
-- Trong ứng dụng Spring hiện đại hiếm khi tự viết singleton; để container quản lý.
-- Hay hỏi tiếp: vì sao singleton bị coi là anti-pattern? Global state, coupling ẩn, khó test, vi phạm SRP (tự quản lý vòng đời).
-- Senior: giải thích được happens-before của `volatile` và vì sao class initialization là thread-safe (JLS 12.4.2).
-- **Hiểu lầm thường gặp:** "Spring singleton là thread-safe". Spring chỉ đảm bảo một instance; thread-safety là việc của bạn.
+Dùng chung giữa các thread, nên **bean singleton phải stateless hoặc state thread-safe**.
+
+## Tóm tắt
+
+- Enum, holder, double-checked locking + `volatile`.
+- Enum chống reflection và serialization.
+- Spring singleton = một bean mỗi container, tiêm được.
+- Spring không lo thread-safety thay bạn.
+
+## Câu hỏi nối tiếp
+
+- **Có nên tự viết singleton trong ứng dụng Spring?** Hiếm khi; để container quản lý.
+- **Vì sao singleton bị coi là anti-pattern?** Global state, coupling ẩn, khó test, vi phạm SRP (tự quản lý vòng đời).
+- **Vì sao holder class thread-safe?** Class initialization được JVM đồng bộ (JLS 12.4.2); `volatile` tạo happens-before cho double-checked locking.
+- **Bẫy:** "Spring singleton là thread-safe." Spring chỉ đảm bảo một instance; thread-safety là việc của bạn.

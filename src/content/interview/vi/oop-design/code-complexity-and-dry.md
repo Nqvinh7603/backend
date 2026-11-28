@@ -10,34 +10,50 @@ related: [clean-code-naming-and-functions, srp-and-interface-segregation, refact
 
 ## Trả lời ngắn
 
-Theo Ousterhout, độ phức tạp lộ ra qua ba triệu chứng: change amplification (sửa một ý phải sửa nhiều chỗ), cognitive load (phải biết nhiều thứ mới sửa được), unknown unknowns (không biết phải sửa ở đâu). Về chỉ số: cyclomatic complexity đếm số đường đi (liên quan số test cần), cognitive complexity đo độ khó đọc (phạt lồng nhau). DRY đúng với *tri thức* bị lặp, không phải với code *trông giống nhau*: gộp hai đoạn giống nhau nhưng thay đổi vì lý do khác nhau tạo coupling sai.
+Theo Ousterhout, độ phức tạp lộ ra qua ba triệu chứng: **change amplification** (sửa một ý phải sửa nhiều chỗ), **cognitive load** (phải biết nhiều thứ mới sửa được), **unknown unknowns** (không biết phải sửa ở đâu). Về chỉ số: **cyclomatic complexity** đếm số đường đi, **cognitive complexity** đo độ khó đọc. **DRY đúng với tri thức bị lặp**, không phải với code **trông giống nhau**: gộp hai đoạn giống nhau nhưng đổi vì lý do khác nhau tạo coupling sai.
 
-## Giải thích sâu
+## 1. Cyclomatic khác cognitive complexity thế nào?
 
-### Cyclomatic vs cognitive complexity
-| | Cyclomatic | Cognitive (SonarSource) |
+| Tiêu chí | Cyclomatic | Cognitive (SonarSource) |
 |---|---|---|
-| Đo | Số nhánh độc lập (+1 mỗi `if`, `case`, `&&`) | Độ khó hiểu với người đọc |
-| Lồng nhau | Không phạt | Phạt tăng theo độ sâu |
-| `switch` 10 case phẳng | 10 | Thấp (+1) |
-| Dùng cho | Ước lượng số test tối thiểu | Ngưỡng review (Sonar mặc định 15/hàm) |
+| Đo | số nhánh độc lập (+1 mỗi `if`, `case`, `&&`) | độ khó hiểu với người đọc |
+| Lồng nhau | không phạt | phạt tăng theo độ sâu |
+| `switch` 10 case phẳng | 10 | thấp (+1) |
+| Dùng cho | ước lượng số test tối thiểu | ngưỡng review (Sonar mặc định 15/hàm) |
 
-Dùng như tín hiệu trong CI và để ưu tiên refactor (vùng phức tạp cao *và* hay thay đổi theo git log — hotspot), không như KPI cứng để "hack" điểm.
+Dùng như **tín hiệu trong CI** và để **ưu tiên refactor hotspot** (vùng phức tạp cao **và** hay thay đổi theo git log), không phải KPI cứng để "hack" điểm.
 
-### DRY không phải lúc nào cũng đúng
+## 2. DRY sai ở đâu?
+
 ```java
-// Hai đoạn validate giống hệt hôm nay
-void validateCustomerEmail(String e) { ... }
+void validateCustomerEmail(String e) { ... }   // hai đoạn giống hệt hôm nay
 void validateSupplierEmail(String e) { ... }
 ```
-Nếu quy tắc email khách hàng và nhà cung cấp do hai bộ phận khác nhau quyết định, chúng sẽ tách ra; gộp sớm thành một hàm sẽ sinh ra tham số `boolean isSupplier` và `if` bên trong. "Duplication is far cheaper than the wrong abstraction" (Sandi Metz). Quy tắc thực dụng: rule of three — đợi lần lặp thứ ba và chắc chắn cùng lý do thay đổi rồi mới trừu tượng hoá. Trong test, lặp lại để mỗi test tự đọc hiểu (DAMP) thường tốt hơn DRY.
 
-### Giảm độ phức tạp
-Module *sâu*: interface nhỏ giấu nhiều logic; giấu thông tin (đổi DB không lan ra ngoài); xử lý lỗi ở một chỗ hoặc định nghĩa lỗi biến mất (`remove` trên key không tồn tại thì không ném).
+- Nếu quy tắc email khách và nhà cung cấp **do hai bộ phận khác nhau quyết định**, chúng sẽ tách ra.
+- Gộp sớm thành một hàm sẽ sinh tham số `boolean isSupplier` và `if` bên trong.
+- "Duplication is far cheaper than the wrong abstraction" (Sandi Metz).
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Khi nào mới trừu tượng hoá?
 
-- Nêu được ví dụ thật bạn đã gộp sai rồi phải tách lại.
-- Senior: chỉ số là ngưỡng cảnh báo trong CI, không phải mục tiêu; kết hợp với tần suất thay đổi.
-- Hay hỏi tiếp: shallow module là gì? Class/method có interface gần phức tạp bằng implementation (pass-through method).
-- **Hiểu lầm thường gặp:** "DRY nghĩa là không bao giờ có hai dòng code giống nhau". DRY nói về mỗi mẩu tri thức có một nguồn duy nhất.
+- **Rule of three**: đợi lần lặp thứ ba **và** chắc chắn cùng lý do thay đổi.
+- **Trong test**: lặp lại để mỗi test tự đọc hiểu (DAMP) thường tốt hơn DRY.
+
+## 4. Giảm độ phức tạp thế nào?
+
+- **Module sâu**: interface nhỏ giấu nhiều logic.
+- **Giấu thông tin**: đổi DB không lan ra ngoài.
+- **Xử lý lỗi ở một chỗ**, hoặc **định nghĩa để lỗi biến mất** (`remove` trên key không tồn tại thì không ném).
+
+## Tóm tắt
+
+- Ba triệu chứng: change amplification, cognitive load, unknown unknowns.
+- Cyclomatic cho số test; cognitive cho độ khó đọc.
+- Chỉ số là tín hiệu, kết hợp với tần suất thay đổi.
+- DRY là về tri thức; trùng lặp rẻ hơn trừu tượng sai.
+
+## Câu hỏi nối tiếp
+
+- **Shallow module là gì?** Class/method có interface gần phức tạp bằng implementation (pass-through method).
+- **Kể ví dụ thật?** Một lần gộp sai rồi phải tách lại, và dấu hiệu nhận ra (cờ boolean, `if` theo loại).
+- **Bẫy:** "DRY là không bao giờ có hai dòng code giống nhau." DRY nói mỗi mẩu tri thức có một nguồn duy nhất.

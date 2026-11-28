@@ -10,9 +10,9 @@ related: [static-factory-vs-builder, java-static-vs-instance-members, java-clone
 
 ## Short answer
 
-Three common ways: the enum singleton (simplest and safest), the lazy holder class (relying on the JVM's thread-safe class initialization), and double-checked locking with a `volatile` field. A singleton can be broken via reflection, serialization and multiple classloaders; an enum defends against the first two. Spring's singleton means "one bean per container", managed and injected by the container — not "one instance per JVM" like the pattern.
+Three common approaches: **an enum singleton** (simplest and safest), **a lazy holder class** (relying on thread-safe class initialization by the JVM), and **double-checked locking** with a **`volatile`** field. Singletons can be broken with **reflection, serialization and multiple classloaders**; an enum resists the first two. **A Spring singleton** means **"one bean per container"**, managed and injected by the container, not "one instance per JVM".
 
-## Deep dive
+## 1. Three thread-safe implementations?
 
 ```java
 // 1. Enum: reflection- and serialization-proof for free
@@ -34,24 +34,41 @@ static Registry get() {
     return instance;
 }
 ```
-Without `volatile`, another thread may see a non-null reference to an object that isn't fully constructed yet (due to reordering).
 
-### Breaking a singleton and defenses
+Without `volatile`, another thread may see a non-`null` reference **pointing to a half-constructed object** (because of reordering).
+
+## 2. How are singletons broken, and how do you defend?
+
 | Attack | Defense |
 |---|---|
-| Reflection `setAccessible(true)` on the constructor | Throw if an instance exists; the JVM forbids it for enums |
-| Serialize then deserialize | `readResolve()` returns the instance; enums handle it |
-| `clone()` | Don't implement `Cloneable` |
-| Multiple classloaders | Hard to defend; one copy per classloader |
+| Reflection `setAccessible(true)` calling the constructor | the constructor throws if an instance exists; the JVM forbids it for enums |
+| Serialize then deserialize | `readResolve()` returns the instance; enums handle it automatically |
+| `clone()` | don't implement `Cloneable` |
+| Multiple classloaders | hard to prevent; one copy per classloader |
 
-Enum downsides: not lazy, can't extend another class, and still global state that's hard to replace in tests.
+Enum downsides: not lazy, can't extend another class, and still global state that's hard to swap in tests.
 
-### Spring singleton
-One instance per bean definition per `ApplicationContext`; two bean definitions of the same class give two instances. Beans are injected via constructors, so tests can swap in mocks — a big win over hard-wired `getInstance()` calls. Since singletons are shared across threads, they must be stateless or hold thread-safe state.
+## 3. How is a Spring singleton different?
 
-## Tips & follow-ups
+| Criterion | Singleton pattern | Spring singleton |
+|---|---|---|
+| Scope | one instance per JVM (per classloader) | one instance per bean definition per `ApplicationContext` |
+| Two definitions of the same class | not applicable | two instances |
+| How you get it | a hard-wired `getInstance()` | constructor injection |
+| Swapping in tests | hard | easy, replace with a mock |
 
-- In modern Spring apps you rarely hand-write singletons; let the container manage them.
-- Common follow-up: why is singleton called an anti-pattern? Global state, hidden coupling, hard to test, SRP violation (it manages its own lifecycle).
-- Senior angle: explain `volatile`'s happens-before and why class initialization is thread-safe (JLS 12.4.2).
-- **Common misconception:** "Spring singletons are thread-safe." Spring only guarantees one instance; thread safety is your job.
+It's shared across threads, so **singleton beans must be stateless or have thread-safe state**.
+
+## Summary
+
+- Enum, holder, double-checked locking + `volatile`.
+- Enums resist reflection and serialization.
+- Spring singleton = one bean per container, injectable.
+- Spring doesn't handle thread safety for you.
+
+## Follow-up questions
+
+- **Should you write your own singletons in a Spring app?** Rarely; let the container manage them.
+- **Why is the singleton called an anti-pattern?** Global state, hidden coupling, hard testing, an SRP violation (it manages its own lifecycle).
+- **Why is the holder class thread-safe?** The JVM synchronizes class initialization (JLS 12.4.2); `volatile` provides the happens-before needed by double-checked locking.
+- **Trap:** "Spring singletons are thread-safe." Spring only guarantees one instance; thread safety is your job.

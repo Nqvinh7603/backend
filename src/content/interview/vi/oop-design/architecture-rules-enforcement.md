@@ -10,9 +10,9 @@ related: [hexagonal-ports-and-adapters, layered-architecture-entity-dto, archite
 
 ## Trả lời ngắn
 
-Biến quy tắc thành test tự động chạy trong CI thay vì dựa vào trí nhớ và code review: ArchUnit (hoặc Spring Modulith `verify()`) kiểm tra chiều phụ thuộc, vòng lặp package, quy ước đặt tên. Kết hợp với cấu trúc build (Maven/Gradle module tách riêng domain không có dependency JPA), ADR ghi lại lý do quyết định, và ownership rõ. Conway's law: hệ thống sẽ phản chiếu cấu trúc giao tiếp của tổ chức, nên ranh giới module nên khớp ranh giới đội.
+**Biến quy tắc thành test tự động chạy trong CI** thay vì dựa vào trí nhớ và code review: **ArchUnit** (hoặc Spring Modulith `verify()`) kiểm tra chiều phụ thuộc, vòng lặp package, quy ước đặt tên. Kết hợp **cấu trúc build** (module domain không có dependency JPA), **ADR** ghi lý do quyết định, và **ownership rõ**. **Conway's law**: hệ thống phản chiếu cấu trúc giao tiếp của tổ chức, nên **ranh giới module nên khớp ranh giới đội**.
 
-## Giải thích sâu
+## 1. Test kiến trúc trông thế nào?
 
 ```java
 @AnalyzeClasses(packages = "com.shop")
@@ -26,23 +26,35 @@ class ArchitectureTest {
 }
 ```
 
-### Các lớp bảo vệ, từ mạnh tới yếu
-1. **Compiler/build**: module Gradle `domain` không khai báo dependency Spring/JPA — vi phạm là không compile được.
+## 2. Có những lớp bảo vệ nào, từ mạnh tới yếu?
+
+1. **Compiler/build**: module Gradle `domain` không khai báo Spring/JPA; vi phạm là không compile được.
 2. **Visibility**: package-private + Java module `exports` giấu implementation.
 3. **Test kiến trúc** (ArchUnit, Spring Modulith) trong CI.
-4. **Lint/Sonar**, template project, code review checklist.
-5. **Tài liệu**: ADR (Architecture Decision Record) — bối cảnh, quyết định, hệ quả — để người mới hiểu *vì sao*, không chỉ *cái gì*.
+4. **Lint/Sonar**, template project, checklist code review.
+5. **Tài liệu**: ADR (Architecture Decision Record: bối cảnh, quyết định, hệ quả) để người mới hiểu **vì sao**, không chỉ **cái gì**.
 
-Với codebase cũ đã có vi phạm: dùng `FreezingArchRule` để đóng băng vi phạm hiện có, chỉ chặn vi phạm mới, rồi giảm dần.
+## 3. Codebase cũ đã vi phạm đầy thì sao?
 
-### Conway's law trong thực tế
-- Ba đội cùng sửa một module → ranh giới mờ, merge conflict, phối hợp chậm. Hai đội phải họp mỗi thay đổi API → ranh giới đang sai chỗ.
-- "Inverse Conway maneuver": tổ chức đội theo kiến trúc mong muốn (đội theo bounded context) để hệ thống tự hình thành đúng hướng.
-- Đừng tách microservice nhiều hơn số đội có thể sở hữu.
+- **`FreezingArchRule`**: đóng băng vi phạm hiện có, **chỉ chặn vi phạm mới**, rồi giảm dần.
+- Đưa quy tắc vào mà không chặn team: **cảnh báo trước, chặn sau**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Conway's law ảnh hưởng thế nào?
 
-- Quy tắc nào không tự động hoá được thì sẽ trôi — nói được điều này cho thấy kinh nghiệm thật.
-- Fitness function (Building Evolutionary Architectures): kiểm tra tự động cả đặc tính phi chức năng như latency, kích thước bundle.
-- Senior: nêu cách đưa quy tắc vào mà không chặn team (freeze, cảnh báo trước, chặn sau).
-- **Hiểu lầm thường gặp:** "Có tài liệu kiến trúc là đủ". Tài liệu không chặn được ai merge một import sai.
+- **Ba đội cùng sửa một module**: ranh giới mờ, merge conflict, phối hợp chậm.
+- **Hai đội phải họp mỗi lần đổi API**: ranh giới đang sai chỗ.
+- **Inverse Conway maneuver**: tổ chức đội theo kiến trúc mong muốn (đội theo bounded context) để hệ thống tự hình thành đúng hướng.
+- **Đừng tách microservice nhiều hơn số đội** có thể sở hữu.
+
+## Tóm tắt
+
+- Quy tắc phải tự động trong CI; không tự động là sẽ trôi.
+- Mạnh nhất là build/compiler; rồi visibility, ArchUnit, lint, ADR.
+- Code cũ: freeze vi phạm cũ, chặn vi phạm mới.
+- Ranh giới module khớp ranh giới đội.
+
+## Câu hỏi nối tiếp
+
+- **Fitness function là gì?** Kiểm tra tự động cả đặc tính phi chức năng như latency, kích thước bundle (theo Building Evolutionary Architectures).
+- **ADR viết gì?** Bối cảnh, các lựa chọn, quyết định, hệ quả; ngắn, lưu cùng repo.
+- **Bẫy:** "Có tài liệu kiến trúc là đủ." Tài liệu không chặn được ai merge một import sai.

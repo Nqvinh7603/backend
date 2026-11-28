@@ -10,16 +10,18 @@ related: [code-complexity-and-dry, clean-exception-handling-business-errors, ref
 
 ## Trả lời ngắn
 
-Clean code là code người khác đọc hiểu và sửa an toàn nhanh — code được đọc nhiều gấp nhiều lần được viết, nên chi phí bảo trì là chi phí chính của doanh nghiệp. Các thói quen cốt lõi: tên nói rõ ý định, hàm ngắn làm một việc ở một mức trừu tượng, guard clause thay vì lồng `if`, tách command khỏi query, và comment giải thích *vì sao* chứ không lặp lại *làm gì*.
+**Clean code** là code **người khác đọc hiểu và sửa an toàn nhanh**. Code được đọc nhiều gấp nhiều lần được viết, nên chi phí bảo trì là chi phí chính. Thói quen cốt lõi: **tên nói rõ ý định**, **hàm làm một việc ở một mức trừu tượng**, **guard clause thay vì lồng `if`**, **tách command khỏi query**, và **comment giải thích vì sao**, không lặp lại làm gì.
 
-## Giải thích sâu
+## 1. Đặt tên thế nào?
 
-### Đặt tên
-- Tên theo nghiệp vụ: `overdueInvoices` thay vì `list2`; đơn vị trong tên: `timeoutMs`, `amountVnd`.
-- Boolean đọc như câu hỏi đúng/sai: `isActive`, `hasPermission`, `canRefund`; tránh phủ định (`isNotDisabled`) và tên mơ hồ (`flag`, `status`).
-- Method là động từ (`calculateTax`), class là danh từ cụ thể (tránh `Manager`, `Helper`).
+- **Theo nghiệp vụ**: `overdueInvoices` thay vì `list2`; đơn vị trong tên: `timeoutMs`, `amountVnd`.
+- **Boolean đọc như câu hỏi**: `isActive`, `hasPermission`, `canRefund`; tránh phủ định (`isNotDisabled`) và tên mơ hồ (`flag`, `status`).
+- **Method là động từ** (`calculateTax`), **class là danh từ cụ thể** (tránh `Manager`, `Helper`).
 
-### Guard clause
+## 2. Guard clause là gì?
+
+Kiểm tra trường hợp đặc biệt **ở đầu hàm** rồi thoát sớm, để luồng chính không bị lồng.
+
 ```java
 Money refund(Order o) {
     if (o == null) throw new IllegalArgumentException("order is null");
@@ -29,15 +31,33 @@ Money refund(Order o) {
 }
 ```
 
-### Command Query Separation
-Method hoặc *thay đổi state* (command, trả `void`) hoặc *trả lời câu hỏi* (query, không side effect), không làm cả hai. Ngoại lệ chấp nhận được khi tách ra gây race: `Queue.poll()`, `AtomicInteger.incrementAndGet()`, `Map.putIfAbsent`, hoặc `save()` trả entity vừa lưu.
+## 3. Command Query Separation là gì?
 
-### Khi nào viết comment
-Nên: lý do của quyết định không hiển nhiên ("ngân hàng X yêu cầu làm tròn xuống"), cảnh báo hệ quả, link ticket/RFC, Javadoc cho API công khai, `TODO` có ticket. Không nên: diễn lại code, code bị comment-out (git đã lưu), comment lỗi thời — tệ hơn không có. Trước khi comment, thử đổi tên hoặc tách hàm để code tự nói.
+Method **hoặc thay đổi state** (command, trả `void`), **hoặc trả lời câu hỏi** (query, không side effect), **không làm cả hai**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Ngoại lệ chấp nhận được khi tách ra gây race: `Queue.poll()`, `AtomicInteger.incrementAndGet()`, `Map.putIfAbsent`, hoặc `save()` trả entity vừa lưu.
 
-- Nói về giá trị kinh doanh: onboarding nhanh, ít bug khi sửa, ước lượng chính xác hơn.
-- Tự động hoá phần cơ học: formatter (Spotless), linter (Checkstyle, SonarQube) để code review tập trung vào thiết kế.
-- Senior: clean code là sự đánh đổi với deadline; bạn để lại nợ có chủ đích và ghi rõ.
-- **Hiểu lầm thường gặp:** "Hàm càng ngắn càng tốt". Chia quá vụn khiến phải nhảy qua nhiều hàm nông; mục tiêu là hàm *sâu*, interface đơn giản.
+## 4. Khi nào viết comment?
+
+| Nên | Không nên |
+|---|---|
+| Lý do không hiển nhiên ("ngân hàng X yêu cầu làm tròn xuống") | Diễn lại code |
+| Cảnh báo hệ quả, link ticket/RFC | Code bị comment-out (git đã lưu) |
+| Javadoc cho API công khai, `TODO` có ticket | Comment lỗi thời (tệ hơn không có) |
+
+Trước khi comment, thử **đổi tên hoặc tách hàm** để code tự nói.
+
+## Tóm tắt
+
+- Clean code = dễ đọc, sửa an toàn, nhanh.
+- Tên theo nghiệp vụ, có đơn vị; boolean như câu hỏi.
+- Guard clause cho happy path phẳng.
+- Command hoặc query, không cả hai.
+- Comment nói vì sao.
+
+## Câu hỏi nối tiếp
+
+- **Giá trị kinh doanh là gì?** Onboarding nhanh, ít bug khi sửa, ước lượng chính xác hơn.
+- **Phần cơ học thì sao?** Tự động hoá: formatter (Spotless), linter (Checkstyle, SonarQube), để review tập trung vào thiết kế.
+- **Có đánh đổi với deadline không?** Có; để lại nợ có chủ đích và ghi rõ.
+- **Bẫy:** "Hàm càng ngắn càng tốt." Chia quá vụn khiến phải nhảy qua nhiều hàm nông; mục tiêu là hàm **sâu** với interface đơn giản.

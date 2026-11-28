@@ -10,28 +10,54 @@ related: [static-factory-vs-builder, singleton-pattern-java-spring]
 
 ## Trả lời ngắn
 
-Cả ba đều là cơ chế tạo hoặc huỷ object **ngoài constructor** với hợp đồng mong manh. `clone()` mặc định là shallow copy, `Cloneable` là marker interface kỳ quặc và không hợp với field `final`. `finalize()` không biết khi nào chạy, có thể không bao giờ chạy, làm chậm GC và đã deprecated for removal (Java 18, JEP 421). Java serialization là bề mặt tấn công lớn (deserialization gadget chain) và gắn chặt format với cấu trúc class. Thay bằng copy constructor/factory, `try-with-resources`/`Cleaner`, và JSON/Protobuf.
+Cả ba đều **tạo hoặc huỷ object ngoài constructor** với hợp đồng mong manh. **`clone()`** mặc định là shallow copy, `Cloneable` là marker interface kỳ quặc, không hợp với field `final`. **`finalize()`** không biết khi nào chạy, có thể không bao giờ chạy, làm chậm GC, đã **deprecated for removal** (Java 18, [JEP 421](https://openjdk.org/jeps/421)). **Java serialization** là bề mặt tấn công lớn và gắn chặt format với cấu trúc class. Thay bằng **copy constructor/factory**, **try-with-resources/`Cleaner`**, và **JSON/Protobuf**.
 
-## Giải thích sâu
+## 1. `clone()` có vấn đề gì?
 
-### clone()
 ```java
-Order copy = original.clone();      // items vẫn là cùng một List -> sửa copy làm hỏng original
-Order copy2 = Order.copyOf(original); // copy constructor/factory: tường minh, deep copy chỗ cần
+Order copy = original.clone();          // items vẫn là cùng một List: sửa copy làm hỏng original
+Order copy2 = Order.copyOf(original);   // copy constructor/factory: tường minh, deep copy chỗ cần
 ```
-`clone()` bỏ qua constructor (invariant không được kiểm), trả `Object`, ném checked `CloneNotSupportedException`. Tốt nhất: dùng object bất biến (record, `List.copyOf`) thì không cần copy.
 
-### finalize()
-GC chạy finalizer trên một thread riêng, không đảm bảo thời điểm; object có finalizer sống thêm ít nhất một chu kỳ GC, có thể gây OOM khi tạo nhanh. Đóng file/socket/connection bằng `AutoCloseable` + `try-with-resources`; lưới an toàn cuối cùng dùng `java.lang.ref.Cleaner`.
+- **Bỏ qua constructor**: invariant không được kiểm.
+- **Trả `Object`**, ném checked `CloneNotSupportedException`.
+- **Tốt nhất**: dùng object bất biến (record, `List.copyOf`), khỏi cần copy.
 
-### Java serialization
-- `Serializable` là marker; `transient` loại field khỏi stream; `serialVersionUID` quyết định tương thích phiên bản — không khai báo thì compiler tự tính, thêm một method là `InvalidClassException`.
-- Deserialize dữ liệu không tin cậy có thể dẫn tới remote code execution (các lỗ hổng Apache Commons Collections). Nếu buộc dùng, đặt `ObjectInputFilter` (Java 9+).
-- Dữ liệu đi qua mạng/cache/queue nên dùng JSON (Jackson), Protobuf/Avro — có schema rõ, đa ngôn ngữ, tiến hoá có kiểm soát.
+## 2. `finalize()` có vấn đề gì?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- GC chạy finalizer trên **thread riêng**, **không đảm bảo thời điểm**.
+- Object có finalizer **sống thêm ít nhất một chu kỳ GC**; tạo nhanh có thể gây OOM.
+- **Thay**: `AutoCloseable` + try-with-resources cho file/socket/connection; `java.lang.ref.Cleaner` làm lưới an toàn cuối cùng.
 
-- Cache Redis bằng `JdkSerializationRedisSerializer` là cái bẫy: đổi class là đọc cache cũ lỗi; chuyển sang JSON serializer.
-- Hay hỏi tiếp: deep copy vs shallow copy, và vì sao bất biến loại bỏ nhu cầu copy.
-- Senior: nhắc deserialization tạo object không qua constructor, nên invariant bị bỏ qua — cần `readObject` validate hoặc serialization proxy.
-- **Hiểu lầm thường gặp:** "`finalize()` giống destructor C++". Không có đảm bảo thời điểm hay việc nó có chạy.
+## 3. Java serialization có vấn đề gì?
+
+- **`serialVersionUID`** quyết định tương thích phiên bản; không khai báo thì compiler tự tính, thêm một method là `InvalidClassException`.
+- **Bảo mật**: deserialize dữ liệu không tin cậy có thể dẫn tới remote code execution (gadget chain, ví dụ các lỗ hổng Apache Commons Collections). Buộc dùng thì đặt **`ObjectInputFilter`** (Java 9+).
+- **Thay**: dữ liệu qua mạng/cache/queue dùng **JSON** (Jackson), **Protobuf/Avro**: có schema rõ, đa ngôn ngữ, tiến hoá có kiểm soát.
+
+## 4. Tóm lại dùng gì thay?
+
+| Cơ chế cũ | Thay bằng |
+|---|---|
+| `clone()` | copy constructor/factory, object bất biến |
+| `finalize()` | try-with-resources, `Cleaner` |
+| Java serialization | JSON, Protobuf, Avro |
+
+## Tóm tắt
+
+- Cả ba đi vòng qua constructor, hợp đồng mong manh.
+- `clone()` nông; dùng copy factory hoặc bất biến.
+- `finalize()` không đảm bảo chạy; dùng try-with-resources.
+- Java serialization nguy hiểm; dùng JSON/Protobuf.
+
+## Câu hỏi nối tiếp
+
+- **Cache Redis với `JdkSerializationRedisSerializer` có sao không?** Đổi class là đọc cache cũ lỗi; chuyển sang JSON serializer.
+- **Deserialization và invariant?** Deserialization tạo object không qua constructor, nên invariant bị bỏ qua; cần `readObject` validate hoặc serialization proxy.
+- **Bẫy:** "`finalize()` giống destructor C++." Không đảm bảo thời điểm, cũng không đảm bảo có chạy.
+
+::::deep[Chi tiết Serializable]
+- `Serializable` chỉ là marker interface, không có method.
+- `transient` loại field khỏi stream.
+- Deep copy khác shallow copy: shallow chỉ copy tham chiếu; deep copy tạo bản sao độc lập cho cả object con. Object bất biến loại bỏ nhu cầu cả hai.
+::::

@@ -10,9 +10,9 @@ related: [sealed-interface-vs-enum, layered-architecture-entity-dto, factory-met
 
 ## Short answer
 
-Never use `EnumType.ORDINAL`: inserting or reordering constants silently changes the meaning of old data. Use `EnumType.STRING`, or better a stable `code` separate from the Java constant name, mapped with an `AttributeConverter`. Same on the API: serialize a stable code (`@JsonValue`), and treat adding an enum value to a response as potentially breaking — clients must tolerate unknown values and the server must announce it first.
+**Never use `EnumType.ORDINAL`**: inserting or reordering constants makes old data **silently change meaning**. Use `EnumType.STRING`, or better **a separate stable code** (`code`) decoupled from the Java constant name, mapped with an `AttributeConverter`. The same goes for APIs: serialize with a stable code (`@JsonValue`), and **treat adding an enum value to a response as a change that can break clients**.
 
-## Deep dive
+## 1. What does a stable code look like?
 
 ```java
 public enum OrderStatus {
@@ -29,21 +29,42 @@ public enum OrderStatus {
 class OrderStatusConverter implements AttributeConverter<OrderStatus, String> { ... }
 ```
 
-### Evolving with existing data
-- **Adding** a value: safe for the DB with codes; deploy code that can read the new value *before* code that writes it (rolling deploys run old and new together).
-- **Renaming** a Java constant: no impact if you store `code`; with `STRING` you need an `UPDATE` migration.
-- **Removing**: deprecate, migrate data, then delete; never reuse an old code for a new meaning.
-- DB constraints: `CHECK (status IN (...))` or a lookup table; PostgreSQL native enums are harder to change (adding is easy, removing isn't).
+## 2. How do you evolve an enum once data exists?
 
-### Is adding an enum value to a REST response a breaking change?
-For strictly deserializing clients (Jackson throws on unknown values by default, old mobile apps with exhaustive `switch`es) — **yes**. Design: document that the enum is extensible; clients enable `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE` with `@JsonEnumDefaultValue UNKNOWN`; the server announces it ahead of time or only returns new values on a new API version. For requests, the server rejects unknown values with a clear 400.
+| Change | Safe approach |
+|---|---|
+| Add a value | safe for the DB with codes; deploy code that **reads** the new value **before** code that **writes** it (rolling deploys run old and new together) |
+| Rename a Java constant | no impact when storing `code`; with `STRING`, a migration `UPDATE` is needed |
+| Remove | deprecate → migrate data → remove; **never reuse an old code** for a new meaning |
 
-### Storing an EnumSet as a bitmask
-Compact (`EnumSet` is internally a `long`), but bits depend on position → the same problem as ORDINAL: assign fixed bits explicitly per constant; it's unreadable by eye and hard to query/index. A join table or an array/JSON column is usually easier to maintain.
+DB constraints: `CHECK (status IN (...))` or a lookup table. PostgreSQL native enums are harder to change: adding works, removing isn't easy.
 
-## Tips & follow-ups
+## 3. Is adding an enum value to a REST API a breaking change?
 
-- `EnumMap`/`EnumSet` are fast because they use ordinal-indexed arrays/bits in memory — safe because nothing is persisted.
-- For state machines, put a `canTransitionTo` method on the enum.
-- Senior angle: cite Postel's law — clients liberal in what they accept, servers strict in what they send.
-- **Common misconception:** "Adding an enum value is backward compatible." With strictly deserializing consumers it breaks clients.
+For strict deserializers, **yes**: Jackson throws on unknown values by default, and old mobile apps have exhaustive `switch`es.
+
+- **Document** that the enum may grow.
+- **Clients** enable `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE` with `@JsonEnumDefaultValue UNKNOWN`.
+- **The server** announces it in advance, or only returns new values in a new API version.
+- **Requests** with unknown values: the server returns a clear 400.
+
+## 4. Can you store an `EnumSet` as a bitmask?
+
+It's compact (an `EnumSet` is a `long` internally), but **bits depend on position**: the same problem as ORDINAL.
+- You must assign explicit fixed bits to each constant.
+- It's unreadable by eye and hard to query/index.
+- **A join table or an array/JSON** is usually easier to maintain.
+
+## Summary
+
+- No ORDINAL; prefer a stable code + `AttributeConverter`.
+- APIs serialize the code; adding values can break clients.
+- Deploy readers before writers; never reuse old codes.
+- Bitmasks carry the same risk as ORDINAL.
+
+## Follow-up questions
+
+- **Is it a problem that `EnumMap`/`EnumSet` use ordinals?** No, they're in memory only and never persisted.
+- **Status enums with transition rules?** Put a `canTransitionTo` method on the enum.
+- **A general API principle?** Postel's law: clients accept liberally, servers send strictly.
+- **Trap:** "Adding an enum value is backward compatible." With strict consumers, it breaks clients.

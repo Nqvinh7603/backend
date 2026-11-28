@@ -10,32 +10,47 @@ related: [ddd-entity-value-object-aggregate, adapter-pattern-vs-facade-decorator
 
 ## Short answer
 
-A bounded context is a boundary within which a model and its ubiquitous language have one consistent meaning. "Product" in Catalog (description, images), Inventory (stock per warehouse) and Billing (price, tax) are three different concepts; forcing them into one giant `Product` class is a source of coupling. Two contexts talk through a narrow contract: a public API or integration events, with an anti-corruption layer translating the other side's model into yours — no shared DB tables or entities.
+A **bounded context** is a boundary within which **one model and its ubiquitous language** **mean the same thing consistently**. "Product" in Catalog (descriptions, images), Inventory (stock per warehouse) and Billing (price, tax) are **three different concepts**; forcing them into one giant `Product` class is a source of coupling. Two contexts talk through **a narrow contract**: a public API or integration events, with an **anti-corruption layer** translating the other side's model, and **no shared DB tables or entities**.
 
-## Deep dive
+## 1. Synchronous or asynchronous integration?
 
-### Integration styles
-- **Synchronous (REST/gRPC)**: context A calls B's API; A has an ACL/adapter translating B's DTOs into A's concepts. Simple, but temporally coupled (if B is down, so is A).
-- **Asynchronous (events)**: B publishes `OrderPlaced` (an integration event, versioned schema, only the data needed); A consumes it and keeps a local copy of what it needs. Loose coupling and resilience, at the price of eventual consistency.
-- Use an outbox to publish events in the same transaction as the data change.
+| Approach | How it works | Trade-off |
+|---|---|---|
+| Synchronous (REST/gRPC) | A calls B's API; A's ACL/adapter translates B's DTOs | simple; temporal coupling (if B is down, so is A) |
+| Asynchronous (events) | B publishes `OrderPlaced` (a versioned integration event with only the needed data); A keeps a local copy of what it needs | loose, resilient; eventual consistency |
 
-### Context map — relationships between teams
+Use an **outbox** to publish events in the same transaction as the data change.
+
+## 2. Which relationships does a context map describe?
+
 | Relationship | Meaning |
 |---|---|
-| Customer/Supplier | Upstream listens to downstream's needs |
-| Conformist | Downstream accepts upstream's model (often with big external systems) |
-| Anti-corruption layer | Downstream translates to protect itself |
-| Open host service / Published language | Upstream offers a standard API/schema for many clients |
-| Shared kernel | A small shared piece of model, requiring tight coordination |
+| Customer/Supplier | the upstream listens to the downstream's needs |
+| Conformist | the downstream accepts the upstream model (often with large external systems) |
+| Anti-corruption layer | the downstream translates to protect itself |
+| Open host service / Published language | the upstream offers a standard API/schema to many clients |
+| Shared kernel | a small shared part of the model, requiring tight coordination |
 
-### Avoid
-Sharing a database (another context's tables become a hidden API nobody dares change); sharing an entity library across services; events carrying full internal entities.
+## 3. What should you avoid?
 
-A bounded context is a natural candidate for a module or microservice boundary, but one context needn't be one service — a modular monolith (Spring Modulith) with one module per context is a good start.
+- **Sharing a database**: another context's tables become a hidden API nobody dares change.
+- **Sharing an entity library** between services.
+- **Events carrying whole internal entities**.
 
-## Tips & follow-ups
+## 4. Is one bounded context one service?
 
-- Distinguish domain events (inside a context) from integration events (a public contract between contexts).
-- Finding boundaries: event storming, places where words change meaning, team structure (Conway).
-- Senior angle: describe event schema evolution (optional fields, schema registry, consumers tolerant of unknown fields).
-- **Common misconception:** "One bounded context = one microservice." It's a model boundary; deployment can be a module in a monolith.
+Not necessarily. A bounded context is **a model boundary**, a natural candidate for a module or microservice. **A modular monolith** (Spring Modulith) with one module per context is a good first step.
+
+## Summary
+
+- Bounded context = where one model means one thing.
+- The same word can be three concepts in three contexts.
+- Communicate via APIs or integration events, with an ACL; never a shared DB.
+- A context is a model boundary, not necessarily a deployment boundary.
+
+## Follow-up questions
+
+- **Domain event vs integration event?** Domain events are used inside a context; integration events are a public contract between contexts.
+- **How do you find boundaries?** Event storming, places where words change meaning, team structure (Conway).
+- **Evolving event schemas?** Add optional fields, use a schema registry, make consumers tolerate unknown fields.
+- **Trap:** "One bounded context = one microservice." It's a model boundary; it can be deployed as a module in a monolith.

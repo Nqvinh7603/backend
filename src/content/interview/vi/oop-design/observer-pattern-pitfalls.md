@@ -10,9 +10,9 @@ related: [spring-eventlistener-vs-transactional, java-object-initialization-orde
 
 ## Trả lời ngắn
 
-Observer cho một object (subject/publisher) thông báo thay đổi tới nhiều listener mà không cần biết họ là ai, nên publisher không phụ thuộc vào từng nơi phản ứng — thêm phản ứng mới không phải sửa publisher. Bẫy chính khi tự viết: danh sách listener bị sửa trong lúc duyệt, một listener ném lỗi làm hỏng những cái sau, listener chậm chặn publisher, và listener không được huỷ đăng ký gây memory leak.
+**Observer** cho một object (subject/publisher) **thông báo thay đổi tới nhiều listener mà không cần biết họ là ai**: thêm phản ứng mới **không phải sửa publisher**. Bẫy khi tự viết: **danh sách listener bị sửa trong lúc duyệt**, **một listener ném lỗi làm hỏng các cái sau**, **listener chậm chặn publisher**, và **listener không huỷ đăng ký gây memory leak**.
 
-## Giải thích sâu
+## 1. Publisher an toàn trông thế nào?
 
 ```java
 class PriceFeed {
@@ -22,28 +22,47 @@ class PriceFeed {
     void publish(Price p) {
         for (var l : listeners) {
             try { l.onPrice(p); }
-            catch (RuntimeException e) { log.warn("listener failed", e); } // cô lập lỗi
+            catch (RuntimeException e) { log.warn("listener failed", e); }   // cô lập lỗi
         }
     }
 }
 ```
 
-### Checklist publisher
+## 2. Checklist cho publisher?
+
 - **Thread-safety**: `CopyOnWriteArrayList` hợp khi đọc nhiều ghi ít; tránh `ConcurrentModificationException` khi listener tự huỷ đăng ký trong callback.
 - **Cô lập lỗi**: bắt exception của từng listener.
-- **Không gọi callback khi đang giữ lock** — dễ deadlock nếu listener gọi ngược vào publisher.
-- **Không đăng ký trong constructor** (`subscribe(this)`): lộ object chưa khởi tạo xong; dùng factory hoặc `@PostConstruct`.
-- **Dữ liệu event bất biến** để listener không sửa lẫn nhau.
+- **Không gọi callback khi đang giữ lock**: dễ deadlock nếu listener gọi ngược vào publisher.
+- **Không đăng ký trong constructor** (`subscribe(this)`): lộ object chưa xong; dùng factory hoặc `@PostConstruct`.
+- **Event bất biến** để listener không sửa lẫn nhau.
 
-### Memory leak
-Publisher sống lâu (singleton) giữ tham chiếu mạnh tới listener sống ngắn (theo session, theo màn hình) → listener và mọi thứ nó trỏ tới không được GC. Điều tra: heap dump (Eclipse MAT), xem "path to GC roots" từ object bị rò, thường đi qua list listener. Sửa: luôn trả về `Subscription` để `close()` (dùng `try-with-resources` hoặc gắn vào vòng đời), hoặc `WeakReference` (không đáng tin để làm chính).
+## 3. Memory leak đến từ đâu?
 
-### Notify bất đồng bộ mà giữ thứ tự
-Đẩy event vào một executor **một thread** (FIFO): publisher trả về ngay, thứ tự giữ nguyên. Pool nhiều thread nhanh hơn nhưng đảo thứ tự. Cần thứ tự theo từng key thì mỗi key một hàng (giống partition Kafka). Hàng đợi phải có giới hạn; khi tắt gọi `shutdown()` + `awaitTermination()`.
+Publisher **sống lâu** (singleton) giữ **tham chiếu mạnh** tới listener **sống ngắn** (theo session, màn hình): listener và mọi thứ nó trỏ tới không được GC.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Điều tra**: heap dump (Eclipse MAT), xem "path to GC roots" từ object bị rò; thường đi qua list listener.
+- **Sửa**: `subscribe` trả về `Subscription` để `close()` (try-with-resources hoặc gắn vào vòng đời). `WeakReference` có thể dùng nhưng không đáng tin làm cách chính.
 
-- Trong Spring, dùng `ApplicationEventPublisher` + `@EventListener` thay vì tự viết.
-- Observer làm luồng điều khiển ẩn: khó debug "ai đang phản ứng với event này" — log/trace rõ ràng.
-- Senior: phân biệt observer in-process với pub/sub qua broker (bền, retry, nhiều service).
-- **Hiểu lầm thường gặp:** "Observer tự nhiên là bất đồng bộ". Mặc định listener chạy đồng bộ trên thread của publisher.
+## 4. Notify bất đồng bộ mà giữ thứ tự thế nào?
+
+| Cách | Thứ tự | Tốc độ |
+|---|---|---|
+| Executor **một thread** (FIFO) | giữ nguyên | publisher trả về ngay |
+| Pool nhiều thread | bị đảo | nhanh hơn |
+| Một hàng mỗi key (như partition Kafka) | giữ theo từng key | song song giữa các key |
+
+Hàng đợi phải **có giới hạn**; khi tắt gọi `shutdown()` + `awaitTermination()`.
+
+## Tóm tắt
+
+- Observer tách publisher khỏi các phản ứng.
+- Cô lập lỗi từng listener; không gọi callback khi giữ lock.
+- Listener sống ngắn phải huỷ đăng ký, nếu không là leak.
+- Bất đồng bộ giữ thứ tự: một thread, hoặc một hàng mỗi key.
+
+## Câu hỏi nối tiếp
+
+- **Trong Spring nên dùng gì?** `ApplicationEventPublisher` + `@EventListener` thay vì tự viết.
+- **Nhược điểm của observer?** Luồng điều khiển ẩn, khó trả lời "ai đang phản ứng với event này"; cần log/trace rõ.
+- **Khác pub/sub qua broker thế nào?** Observer chạy trong process; broker bền, có retry, phục vụ nhiều service.
+- **Bẫy:** "Observer tự nhiên là bất đồng bộ." Mặc định listener chạy đồng bộ trên thread của publisher.

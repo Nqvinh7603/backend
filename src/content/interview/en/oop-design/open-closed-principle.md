@@ -10,14 +10,15 @@ related: [strategy-pattern-spring, dependency-inversion-vs-injection, solid-prin
 
 ## Short answer
 
-OCP: a module should be open for extension but closed for modification — add new behavior by adding code (a new class) rather than editing code that already works. You get there by depending on an abstraction (DIP) and plugging in new implementations, usually via Strategy, not inheritance. It isn't always good: close only at variation points you have actually seen; building extension points for everything is over-engineering.
+**OCP** (Open/Closed Principle): a module should be **open for extension but closed for modification**; add new behavior by **adding code** (a new class) instead of editing code that already works. You get there by **depending on an abstraction** (DIP) and plugging in new implementations, usually via **Strategy**, not inheritance. OCP **isn't always good**: only "close" at **variation points you've actually seen**; building extension points for everything is over-engineering.
 
-## Deep dive
+## 1. How do you spot an OCP violation?
 
-### Spotting violations
-- A `switch`/`if-else` on the same "kind" (`paymentType`, `customerTier`) repeated in many places.
-- Every new kind means editing several files and retesting old flows.
-- A new `enum` constant breaks logic somewhere nobody remembered.
+- A `switch`/`if-else` on the same "type" (`paymentType`, `customerTier`) **repeated in many places**.
+- Each new type means **editing many files** and retesting old flows.
+- A new `enum` constant breaks logic in **a place nobody remembered**.
+
+## 2. What does the fix look like?
 
 ```java
 // Before: adding MoMo means editing this class
@@ -29,19 +30,27 @@ interface FeePolicy { PaymentMethod method(); BigDecimal fee(Order o); }
 @Component class MomoFee implements FeePolicy { ... }
 ```
 
-### OCP and DIP
-OCP is the goal, DIP the mechanism: high-level code depends on `FeePolicy` (an abstraction), so new implementations don't change it. Without DIP (the service doing `new CardFee()`) you can't close it.
+## 3. How does OCP relate to DIP?
 
-### Why inheritance is a poor way to achieve OCP
-Overriding a concrete class to "extend" it ties the subclass to implementation details (fragile base class), easily breaks LSP and gives you a single axis. Prefer interfaces + composition.
+- **OCP is the goal, DIP the mechanism**: high-level code depends on `FeePolicy`, so new implementations don't change it.
+- Without DIP (the service doing `new CardFee()`), **you can't close it**.
+- **Inheritance isn't a good route**: overriding a concrete class ties the subclass to the parent's details (fragile base class), easily breaks LSP, and offers a single axis. Prefer interfaces + composition.
 
-### When editing is fine
-- Only 2 cases so far and the axis of variation is unclear: a simple `switch` reads better. Refactor at the third case.
-- Internal code of a module you own: editing it directly is cheaper than building a plugin system.
+## 4. When is editing directly fine?
 
-## Tips & follow-ups
+- **Only 2 cases** and no clear axis of variation: a simple `switch` reads better. Refactor at the third case.
+- **Internal code** in a module you own: editing is cheaper than building a plugin system.
+- **Sealed + exhaustive switch**: adding a case makes the compiler point at every place to update; the opposite of OCP, but safe.
 
-- Nothing is closed against every change; you choose to close against the *most likely* kind of change.
-- With sealed types + exhaustive switch, adding a case makes the compiler list every place to update — the opposite trade-off to OCP, but safe.
-- Senior angle: OCP matters most at library/public API boundaries, where you cannot edit client code.
-- **Common misconception:** "OCP means never touching old code." Bug fixes and refactors are edits too; OCP is about adding new behavior.
+## Summary
+
+- OCP: add behavior with new code, don't modify old code.
+- Achieved through DIP + Strategy, not inheritance.
+- Close only at variation points you've seen.
+- Two cases: a `switch`; refactor at the third.
+
+## Follow-up questions
+
+- **Can you close against every change?** No; close against the kinds of change **most likely** to happen.
+- **Where does OCP matter most?** At library/public API boundaries, where you can't edit client code.
+- **Trap:** "OCP means never modifying old code." Bug fixes and refactoring are still modifications; OCP is about adding new behavior.

@@ -10,22 +10,26 @@ related: [sealed-interface-vs-enum, template-method-vs-strategy, composition-ove
 
 ## Trả lời ngắn
 
-Interface mô tả một năng lực/hợp đồng ("làm được gì"), một class implement nhiều interface, không có state instance. Abstract class là một lớp cha dở dang ("là gì"), có state, constructor, method `protected`, nhưng chỉ kế thừa được một. Mặc định chọn interface cho hợp đồng giữa các thành phần; dùng abstract class khi nhiều lớp con thật sự chia sẻ state và khung xử lý chung (như Template Method).
+**Interface** mô tả một **năng lực/hợp đồng** ("làm được gì"): một class implement nhiều interface, không có state instance. **Abstract class** là **lớp cha dở dang** ("là gì"): có state, constructor, method `protected`, nhưng **chỉ kế thừa được một**. Mặc định chọn **interface** cho hợp đồng giữa các thành phần; dùng abstract class khi nhiều lớp con **thật sự chia sẻ state và khung xử lý chung** (như Template Method).
 
-## Giải thích sâu
+## 1. Hai thứ khác nhau ở đâu?
 
-| | Interface | Abstract class |
+| Tiêu chí | Interface | Abstract class |
 |---|---|---|
-| Kế thừa | Nhiều | Một |
-| State | Chỉ hằng `static final` | Field instance bất kỳ |
-| Constructor | Không | Có (gọi qua `super`) |
-| Method | `abstract`, `default`, `static`, `private` (Java 9+) | Đủ loại, mọi access |
-| Tiến hoá | Thêm `default` không phá implementor | Thêm method thường cũng được |
+| Kế thừa | nhiều | một |
+| State | chỉ hằng `static final` | field instance bất kỳ |
+| Constructor | không | có (gọi qua `super`) |
+| Method | `abstract`, `default`, `static`, `private` (Java 9+) | đủ loại, mọi access |
+| Tiến hoá API | thêm `default` không phá implementor | thêm method thường cũng được |
 
-### Các câu hỏi con
-- **Abstract class có constructor không?** Có, để khởi tạo state chung; chỉ gọi được qua `super(...)` từ lớp con.
-- **Bắt buộc có method abstract không?** Không. Class `abstract` không có method abstract vẫn hợp lệ, dùng khi chỉ muốn cấm `new` trực tiếp (ví dụ `HttpServlet`).
-- **Hai interface cùng default method?** Compile lỗi cho tới khi class override và chọn tường minh:
+## 2. Abstract class có constructor không? Bắt buộc có method abstract không?
+
+- **Constructor**: có, để khởi tạo state chung; chỉ gọi được qua `super(...)` từ lớp con.
+- **Method abstract**: không bắt buộc. Class `abstract` không có method abstract vẫn hợp lệ, dùng khi chỉ muốn **cấm `new` trực tiếp** (ví dụ `HttpServlet`).
+
+## 3. Hai interface cùng default method thì sao?
+
+Compile lỗi cho tới khi class override và chọn tường minh:
 
 ```java
 interface A { default String hi() { return "A"; } }
@@ -35,13 +39,25 @@ class C implements A, B {
 }
 ```
 
-Luật ưu tiên: method của class (kể cả kế thừa từ superclass) thắng default method; interface con cụ thể hơn thắng interface cha.
+Luật ưu tiên:
+- **Method của class** (kể cả kế thừa từ superclass) thắng default method.
+- **Interface con cụ thể hơn** thắng interface cha.
 
-Trong Spring, interface là cửa để mock, tạo JDK proxy và thay implementation; abstract class hợp với lớp cơ sở như `AbstractAuditableEntity` hoặc khung xử lý có các bước cố định.
+## 4. Trong Spring dùng thế nào?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **Interface**: cửa để mock, tạo JDK proxy, thay implementation.
+- **Abstract class**: lớp cơ sở như `AbstractAuditableEntity`, hoặc khung xử lý có các bước cố định.
+- **Kết hợp**: interface làm hợp đồng + `AbstractXxx` làm skeleton implementation (như `AbstractList` trong JDK).
 
-- Có thể kết hợp: interface làm hợp đồng + abstract class `AbstractXxx` làm skeleton implementation (như `AbstractList` trong JDK).
-- `default` method dành cho tiến hoá API, không phải để nhét logic nghiệp vụ hay giả đa kế thừa.
-- Senior: nhắc sealed interface (Java 17) khi cần tập con đóng, và composition thường tốt hơn abstract class.
-- **Hiểu lầm thường gặp:** "Từ Java 8 interface giống hệt abstract class". Interface vẫn không có state instance hay constructor.
+## Tóm tắt
+
+- Interface: hợp đồng, nhiều cái, không state.
+- Abstract class: lớp cha dở dang, một cái, có state và constructor.
+- Mặc định interface; abstract class khi chia sẻ state/khung xử lý.
+- Trùng default method: override và chọn bằng `A.super.hi()`.
+
+## Câu hỏi nối tiếp
+
+- **`default` method dùng để làm gì?** Tiến hoá API, không để nhét logic nghiệp vụ hay giả đa kế thừa.
+- **Có lựa chọn nào khác?** Sealed interface (Java 17) khi cần tập con đóng; composition thường tốt hơn abstract class.
+- **Bẫy:** "Từ Java 8 interface giống hệt abstract class." Interface vẫn không có state instance hay constructor.

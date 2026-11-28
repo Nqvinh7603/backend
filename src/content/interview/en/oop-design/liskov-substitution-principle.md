@@ -10,32 +10,50 @@ related: [composition-over-inheritance, overloading-vs-overriding-dispatch, srp-
 
 ## Short answer
 
-LSP: anywhere the parent type is used, a subtype must work and keep the program correct. A subtype may not demand more (stronger preconditions), promise less (weaker postconditions), or break the parent's invariants. `Square extends Rectangle` is wrong because `Rectangle` has independent width/height setters; a client sets width=5, height=4 and expects area 20, but the Square gives 16. Mathematical "is a" is not the same as behavioral substitutability.
+**LSP** (Liskov Substitution Principle): **anywhere the parent type is used, a subtype must work and the program must stay correct**. A subtype **must not demand more** (stronger preconditions), **must not promise less** (weaker postconditions), and **must keep the parent's invariants**. `Square extends Rectangle` is wrong because `Rectangle` has independent width/height setters: set width=5, height=4 and expect area 20, but Square gives 16. **Mathematical "is-a" isn't behavioral substitutability.**
 
-## Deep dive
+## 1. How does Square/Rectangle break?
 
 ```java
 void resize(Rectangle r) {
     r.setWidth(5); r.setHeight(4);
-    assert r.area() == 20;   // Square: 16 -> broken
+    assert r.area() == 20;   // Square: 16, broken
 }
 ```
 
-Square/Rectangle **is acceptable** when both are immutable (no setters): `new Square(4)` is a valid 4×4 rectangle and every read-only behavior holds. The problem is *mutating behavior*, not the relationship.
+Square/Rectangle **is fine when both are immutable** (no setters): `new Square(4)` is a valid 4×4 rectangle and every read-only behavior holds. The problem is **mutating behavior**, not the relationship.
 
-### Backend examples of violations
-- `ReadOnlyRepository implements Repository` whose `save()` throws `UnsupportedOperationException` (like the JDK's `List.of(...).add()` — documented, but still a smell).
-- `CachedPriceService` overrides `getPrice()` and returns prices up to 10 minutes stale, while the parent promises the current price — a weaker postcondition.
-- `PremiumAccount.withdraw()` also requires an OTP (stronger precondition) — code using `Account` has no idea it must pass one.
-- A subtype throws new exceptions the parent's callers don't handle.
-- `equals` in a subclass that adds fields: breaks the symmetry of the `equals` contract.
+## 2. What are LSP's three conditions?
 
-### Fixes
-Split interfaces by capability (`Readable`, `Writable`), use composition, or make the hierarchy immutable. A practical LSP check: run the same contract test suite (an abstract test class) against every implementation.
+| Condition | The subtype must | Example violation |
+|---|---|---|
+| Precondition | not be stricter | `PremiumAccount.withdraw()` also requires an OTP |
+| Postcondition | not be weaker | `CachedPriceService.getPrice()` returns prices up to 10 minutes old while the parent promises the current price |
+| Invariant | be preserved | `Square` forcing width = height |
 
-## Tips & follow-ups
+## 3. Where else does LSP break in backends?
 
-- Mention design by contract: pre/postconditions, invariants, the history constraint.
-- Quick smell: `instanceof` to special-case one subtype in code that works with the parent type.
-- Senior angle: LSP is why inheritance should only be used when is-a holds behaviorally, not taxonomically.
-- **Common misconception:** "It compiles and overrides the right signature, so LSP holds." LSP is about behavioral semantics, which the compiler doesn't check.
+- **`ReadOnlyRepository implements Repository`** whose `save()` throws `UnsupportedOperationException` (like the JDK's `List.of(...).add()`: documented, but still a smell).
+- **Subtypes throwing new exceptions** that the parent's callers don't handle.
+- **`equals` in a subclass that adds fields**: breaks symmetry.
+
+## 4. How do you fix it?
+
+- **Split interfaces by capability**: `Readable`, `Writable`.
+- **Composition** instead of inheritance.
+- **Immutable hierarchies**.
+- **Check it in practice**: run the same contract test suite (an abstract test class) against every implementation.
+
+## Summary
+
+- LSP = subtypes can replace the parent and stay correct.
+- No stronger preconditions, no weaker postconditions, keep invariants.
+- Square/Rectangle is wrong with setters, fine when immutable.
+- Fix with split interfaces, composition, contract tests.
+
+## Follow-up questions
+
+- **A quick sign of a violation?** `instanceof` to special-case one subtype in code that uses the parent type.
+- **How does it relate to design by contract?** Pre/postconditions, invariants and history constraints are LSP's vocabulary.
+- **Why does LSP matter for inheritance?** Inherit only when is-a holds behaviorally, not just as a classification.
+- **Trap:** "If it compiles and the override signature matches, LSP holds." LSP is about behavioral semantics; the compiler doesn't check it.

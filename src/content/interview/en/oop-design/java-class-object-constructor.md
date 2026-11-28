@@ -10,39 +10,58 @@ related: [java-static-vs-instance-members, java-object-initialization-order]
 
 ## Short answer
 
-A class is the blueprint (a type: fields + methods); an object is a concrete instance of that class living on the heap with its own state. A constructor is special code that runs when you create an object with `new`: it has the class name, no return type, and is not inherited. If a class declares no constructor at all, the compiler adds a no-arg default constructor.
+A **class** is **a blueprint** (a data type: fields + methods); an **object** is **a concrete instance** of a class, living on the heap with its own state. A **constructor** is a special block of code that **runs when an object is created with `new`**: it has the class's name, no return type, and isn't inherited. If a class declares no constructor, the compiler **adds a no-argument default constructor**.
 
-## Deep dive
+## 1. How does a constructor differ from a regular method?
 
-### Constructor vs regular method
-
-| | Constructor | Method |
+| Criterion | Constructor | Method |
 |---|---|---|
-| Name | Same as the class | Anything |
-| Return type | None (not even `void`) | Required |
-| Inherited / overridable | No | Yes |
-| Invoked via | `new`, `this(...)`, `super(...)` | An object/class reference |
+| Name | the class name | anything |
+| Return type | none (not even `void`) | required |
+| Inherited / overridden | No | Yes |
+| Called via | `new`, `this(...)`, `super(...)` | an object/class reference |
 
-- The default constructor exists only when the class has **no constructor**. Add `User(String name)` and `User()` disappears, which breaks frameworks needing a no-arg constructor (JPA, Jackson).
-- Every constructor calls exactly one `this(...)` or `super(...)`; if you write neither, the compiler inserts `super()`. Up to Java 24 that call had to be the first statement; since Java 25 (JEP 513) statements that don't use `this` (such as argument checks) may come before it. You still **cannot call both** in one constructor.
+## 2. When does the default constructor disappear?
+
+It only exists when the class has **no constructors at all**. Add `User(String name)` and **`User()` is gone**; frameworks needing a no-arg constructor (JPA, Jackson) will fail.
+
+## 3. How do `this(...)` and `super(...)` work?
 
 ```java
 class User {
     private final String name;
     private final int age;
-    User(String name) { this(name, 0); }      // delegate to another constructor
-    User(String name, int age) {               // implicit super()
+    User(String name) { this(name, 0); }      // delegates to another constructor
+    User(String name, int age) {              // implicitly calls super()
         this.name = name; this.age = age;
     }
 }
 ```
 
-### Ways to create objects besides `new`
-Reflection (`Constructor.newInstance`), `clone()`, deserialization, static factories (`List.of`), and in Spring the container creating beans. Every class inherits from `Object`: `equals`, `hashCode`, `toString`, `getClass`, `clone`, `wait/notify/notifyAll`.
+- Each constructor calls **exactly one** of `this(...)` **or** `super(...)`; if you write neither, the compiler inserts `super()`.
+- **Up to Java 24**: that call had to be the first statement.
+- **Since Java 25** ([JEP 513](https://openjdk.org/jeps/513)): statements that don't use `this` (e.g. argument checks) may come **before** it.
+- You still **can't call both** in one constructor.
 
-## Tips & follow-ups
+## 4. Are there ways to create objects besides `new`?
 
-- Common follow-up: "Can a constructor be `private`?" Yes, for singletons, static factories, utility classes.
-- Use `this(...)` to funnel initialization into one primary constructor and avoid duplication.
-- Senior point: deserialization and `clone()` create objects **without calling the constructor**, so invariants checked there can be bypassed.
-- **Common misconception:** "A constructor is a method returning `void`." It is not a method and has no return type.
+- Reflection (`Constructor.newInstance`).
+- `clone()`, deserialization.
+- Static factories (`List.of`).
+- The Spring container creating beans.
+
+Every class inherits from `Object`: `equals`, `hashCode`, `toString`, `getClass`, `clone`, `wait/notify/notifyAll`.
+
+## Summary
+
+- Class = blueprint; object = an instance on the heap.
+- Constructor: class name, no return type, not inherited.
+- Declaring a constructor with parameters removes the default one.
+- Java 25: statements allowed before `super(...)`/`this(...)`.
+
+## Follow-up questions
+
+- **Can a constructor be `private`?** Yes: singletons, static factories, utility classes.
+- **Why use `this(...)`?** To funnel initialization into one main constructor and avoid repetition.
+- **Do objects always go through a constructor?** No: deserialization and `clone()` create objects **without the constructor**, so invariants checked there can be bypassed.
+- **Trap:** "A constructor is a method returning `void`." It isn't a method and has no return type.

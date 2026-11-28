@@ -10,14 +10,15 @@ related: [clean-code-naming-and-functions, adapter-pattern-vs-facade-decorator]
 
 ## Short answer
 
-`catch (Exception e) {}` silently turns errors into wrong data: the system continues in a broken state with no log to investigate. For business errors in a Spring service, use well-named unchecked exceptions (`InsufficientBalanceException`) extending a common base, handled centrally in a `@RestControllerAdvice` that returns a standard response (RFC 9457 `ProblemDetail`). A practical reason: `@Transactional` by default rolls back only on unchecked exceptions.
+**`catch (Exception e) {}` turns errors into silently wrong data**: the system carries on in a broken state with no log to investigate. Business errors in a Spring service should be **clearly named unchecked exceptions** (`InsufficientBalanceException`) extending one base class, **handled centrally in a `@RestControllerAdvice`** as a standard response (RFC 9457 `ProblemDetail`). The practical reason: **`@Transactional` rolls back only on unchecked exceptions by default**.
 
-## Deep dive
+## 1. Why unchecked for business errors?
 
-### Checked vs unchecked
-- Checked exceptions force `throws` on every layer, are painful through lambdas/streams, and end up wrapped or swallowed just to compile.
-- `@Transactional` rolls back by default on `RuntimeException` and `Error`; checked exceptions **commit**, unless you declare `rollbackFor`.
-- Lombok's `@SneakyThrows` throws checked exceptions past the compiler → `@Transactional` still treats them as checked and commits half-done data; callers don't know to catch them either.
+- **Checked** exceptions force `throws` on every layer, are painful in lambdas/streams, and so often get wrapped or swallowed just to compile.
+- **`@Transactional`** rolls back by default on `RuntimeException` and `Error`; a checked exception **commits**, unless `rollbackFor` is declared.
+- **Lombok `@SneakyThrows`** smuggles a checked exception past the compiler: `@Transactional` still treats it as checked and **commits half-done data**; callers don't know to catch it either.
+
+## 2. What does a business exception class look like?
 
 ```java
 public abstract class BusinessException extends RuntimeException {
@@ -31,15 +32,31 @@ public class InsufficientBalanceException extends BusinessException {
 }
 ```
 
-### What a good error message contains
-What failed, with which data (id, received value, expected value), and if possible how to fix it. Keep the `cause` when wrapping (`new XxxException(msg, e)`) so the stack trace survives. Log messages can be detailed; client-facing messages must not leak sensitive details (SQL, stack traces) and should carry a stable `code` clients can handle.
+## 3. What makes a good error message?
 
-### When to catch
-Only when you can *do something*: retry, fall back, translate into a domain error at a boundary (adapter), or add context and rethrow. Otherwise let it propagate to the central handler. If you truly must ignore one, log it with a reason and comment why.
+- **What broke, with which data**: the id, the received value, the expected value; a hint for fixing it if possible.
+- **Keep the `cause`** when wrapping: `new XxxException(msg, e)`, so the stack trace isn't lost.
+- **For logs**: detailed. **For clients**: no SQL or stack traces, plus a stable `code` they can act on.
 
-## Tips & follow-ups
+## 4. When should you catch an exception?
 
-- Don't use exceptions for normal control flow; predictable outcomes (not found) can be an `Optional` or a sealed result.
-- Log in one place (the handler); avoid log-and-rethrow producing many lines for one error.
-- Senior angle: classify 4xx (client can fix) vs 5xx (system) errors, and retryable vs non-retryable.
-- **Common misconception:** "`@Transactional` rolls back on any exception." Checked exceptions still commit by default.
+Only when you **can do something about it**:
+- retry or fall back;
+- translate it into a domain error at a boundary (adapter);
+- add context and rethrow.
+
+Otherwise let it propagate to the shared handler. If you really must ignore it, **log it with a reason and comment why**.
+
+## Summary
+
+- Never swallow exceptions: silent errors are worse than crashes.
+- Business errors: unchecked, named, with a `code`, one base class.
+- Handle centrally in `@RestControllerAdvice` → `ProblemDetail`.
+- Checked exceptions don't roll back `@Transactional` by default.
+
+## Follow-up questions
+
+- **Use exceptions for predictable outcomes?** No; "not found" can be an `Optional` or a sealed result.
+- **Where do you log?** In one place (the handler); log-and-rethrow produces several lines for one error.
+- **How do you classify errors?** 4xx (the client can fix it) vs 5xx (the system); retryable vs not.
+- **Trap:** "`@Transactional` rolls back on every exception." Checked exceptions still commit by default.
