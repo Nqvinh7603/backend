@@ -10,30 +10,57 @@ related: [cache-penetration-bloom-filter, redis-ttl-expiration-eviction, multi-l
 
 ## Short answer
 
-Avalanche: a huge number of keys expire at once, or the whole cache cluster dies, and all load falls on the DB. Breakdown (stampede): one extremely hot key expires and thousands of requests miss together and all reload it from the DB. Penetration is the third case: queries for keys that do not exist, so the cache never hits. Remedies: jittered TTLs, single-flight/locking on reload, early refresh, and a circuit breaker when the cache goes down.
+**Avalanche**: lots of keys expire at the same time, or the whole cache cluster dies, and all the load falls on the DB. **Breakdown** (also called a stampede): **one very hot key** expires, and thousands of requests miss at once and all go to reload it. Fix them with **TTL jitter**, **letting only one request reload**, and a **circuit breaker** when the cache is down.
 
-## Deep dive
+## 1. How do the three concepts differ?
 
-### Breakdown: which fix
+| Problem | Cause | Main fix |
+|---|---|---|
+| Avalanche | Many keys expire together, or Redis goes down | TTL + jitter, multi-level cache, circuit breaker |
+| Breakdown | One hot key expires | Single-flight, logical expiry, early refresh |
+| Penetration | Queries for keys that **don't exist**, so the cache never hits | Cache empty values, Bloom filter |
+
+Define the three concepts clearly before talking about solutions: interviewers often check this.
+
+## 2. How do you prevent breakdown?
 
 | Approach | Idea | Trade-off |
 |---|---|---|
-| Mutex / single-flight | Only one request hits the DB; others wait or get the old value | Extra latency for waiters |
-| Logical expiry | Store a logical deadline; once past it, serve the old value and reload in background | Slightly stale data |
-| Refresh-ahead / XFetch | Probabilistically refresh before expiry | A few extra DB reads |
-| No TTL on hot keys | Invalidate explicitly on change | Invalidation must be solid |
+| Mutex / single-flight | Only one request loads from the DB; the rest wait or get the old copy | Waiters get slower |
+| Logical expiry | Store a logical expiry; once past it, return the old copy and reload in the background | Accept slightly stale data |
+| Refresh-ahead / XFetch | Randomly refresh before expiry | A few extra DB reads |
+| No TTL for hot keys | Delete actively when the data changes | Invalidation must be right |
 
-Inside one JVM, Caffeine `LoadingCache` already coalesces loads per key (single-flight). Across instances, use `SET lock:key token NX PX 3000` so only one instance reloads.
+```text
+SET lock:product:42 <token> NX PX 3000   # only one instance may reload
+# Within one JVM: Caffeine LoadingCache already merges loads for the same key
+```
 
-### Avalanche
+## 3. How do you prevent avalanche?
 
-- TTL = base + random (e.g. 600s ± 10%) so keys do not all expire together after a warm-up or deploy.
-- Multi-level caching: a local cache still absorbs load when Redis is slow.
-- When the whole Redis cluster dies at peak: a circuit breaker with a short timeout (tens of ms) so threads do not hang, a cap on concurrent DB requests (bulkhead), default/stale data for non-critical endpoints, and priority for the checkout path. Do not let every request "fall back to the DB", or the DB dies next.
+- **TTL = base + random**, e.g. 600 s ± 10%, so keys don't all expire together after a warm-up or deploy.
+- **Multi-level cache**: a local cache in the JVM still absorbs load when Redis is slow.
+- **When the whole Redis cluster dies at peak**: see section 4.
 
-## Tips & follow-ups
+## 4. What do you do when Redis goes down at peak time?
 
-- Define the three terms clearly before proposing fixes; interviewers often check exactly that.
-- Follow-up: how do you warm the cache after a deploy? Preload the top hot keys and ramp traffic gradually.
-- Senior point: deliberate load shedding beats a dead DB; the goal is controlled degradation.
-- **Common misconception:** adding Redis replicas prevents avalanche. If it is caused by synchronized TTLs, replicas do nothing.
+1. **Circuit breaker with a short timeout** (tens of ms) so threads don't hang waiting on Redis.
+2. **Limit the number of requests that reach the DB** (bulkhead); don't let every request "fall back to the DB".
+3. **Return defaults or stale data** for non-critical endpoints.
+4. **Prioritize critical flows** such as payments.
+
+The goal is **controlled degradation**: shedding load on purpose is better than letting the DB go down too.
+
+## Summary
+
+- Avalanche: many keys expire together or the cache dies. Breakdown: one hot key expires. Penetration: keys that don't exist.
+- Add jitter to TTLs so keys don't expire together.
+- Hot key: only one request reloads (single-flight or an `NX PX` lock).
+- Cache down: circuit breaker, bulkhead, stale data, prioritize critical flows.
+
+## Follow-up questions
+
+- **How do you warm up the cache after a deploy?** Preload the hottest keys and ramp up traffic gradually.
+- **What if the reload lock expires before the reload finishes?** Another request reloads too; set `PX` longer than the reload time and delete the lock only with your own token.
+- **Why not let every request fall back to the DB?** The DB can't take the cache's full load and will go down too.
+- **Trap:** "Adding Redis replicas prevents avalanche." If the avalanche comes from TTLs expiring together, replicas don't help.

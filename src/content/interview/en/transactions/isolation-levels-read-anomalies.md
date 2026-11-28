@@ -10,28 +10,52 @@ related: [acid-transaction-properties, mvcc-read-view-innodb-postgresql, lost-up
 
 ## Short answer
 
-Dirty read: reading another transaction's uncommitted data. Non-repeatable read: re-reading the same row returns a different value because another transaction modified and committed it. Phantom read: re-running the same predicate returns extra/missing rows. The four SQL-standard levels: READ UNCOMMITTED, READ COMMITTED (no dirty reads), REPEATABLE READ (also no non-repeatable reads), SERIALIZABLE (no anomalies). Defaults: PostgreSQL uses READ COMMITTED, MySQL InnoDB uses REPEATABLE READ.
+The isolation level decides **how much of other transactions' changes** a transaction can see. Higher levels block more read anomalies, at the cost of less concurrency. Defaults: **PostgreSQL uses READ COMMITTED**, **MySQL InnoDB uses REPEATABLE READ**.
 
-## Deep dive
+## 1. What are the three read anomalies?
+
+- **Dirty read**: reading data another transaction has **not committed** yet (it may roll back).
+- **Non-repeatable read**: re-reading **the same row** gives a different value because another transaction changed and committed it.
+- **Phantom read**: re-running **the same condition** returns more or fewer rows.
+
+```sql
+-- T1                                   -- T2
+SELECT balance FROM acc WHERE id = 1;  -- 100
+                                        UPDATE acc SET balance = 50 WHERE id = 1; COMMIT;
+SELECT balance FROM acc WHERE id = 1;  -- 50 under READ COMMITTED (non-repeatable read)
+```
+
+## 2. Which level blocks which anomaly?
 
 | Level | Dirty | Non-repeatable | Phantom |
 |---|---|---|---|
 | READ UNCOMMITTED | Possible | Possible | Possible |
-| READ COMMITTED | No | Possible | Possible |
-| REPEATABLE READ | No | No | Standard allows it; InnoDB and PG prevent it for snapshot reads |
-| SERIALIZABLE | No | No | No |
+| READ COMMITTED | Blocked | Possible | Possible |
+| REPEATABLE READ | Blocked | Blocked | Allowed by the standard; InnoDB and PG block it for snapshot reads |
+| SERIALIZABLE | Blocked | Blocked | Blocked |
 
-Reality differs from the standard:
+## 3. Where does practice differ from the SQL standard?
 
-- PostgreSQL accepts READ UNCOMMITTED but behaves as READ COMMITTED; dirty reads never happen thanks to MVCC.
-- MySQL READ UNCOMMITTED really does allow dirty reads.
-- PG's REPEATABLE READ is snapshot isolation, no phantoms; InnoDB uses a snapshot for plain SELECTs and next-key locks for locking reads.
-- The standard table ignores lost updates and write skew, the two bugs you'll meet most in business code.
+- **PostgreSQL** accepts READ UNCOMMITTED but runs it as READ COMMITTED: dirty reads never happen thanks to MVCC.
+- **MySQL** READ UNCOMMITTED really allows dirty reads.
+- **PG's REPEATABLE READ** is snapshot isolation, with no phantoms. **InnoDB** uses a snapshot for plain `SELECT` and next-key locks for locking reads (`FOR UPDATE`).
 
-Scope of `SET TRANSACTION ISOLATION LEVEL`: only the next transaction in the session (MySQL) or the current one (PG, before its first query). `SET SESSION ...` applies to the whole session — dangerous with connection pools, since the connection returns to the pool still carrying the setting. Spring's `@Transactional(isolation = ...)` sets and restores it; `Isolation.DEFAULT` means the database default.
+## 4. How do you set the isolation level safely?
 
-## Tips & follow-ups
+- `SET TRANSACTION ISOLATION LEVEL ...`: MySQL applies it to the **next transaction**; PG applies it to the **current transaction** (call it before the first query).
+- `SET SESSION ...`: applies to the whole session, **dangerous with a connection pool** because the connection goes back to the pool still carrying that setting.
+- Spring `@Transactional(isolation = ...)` sets and restores it for you; `Isolation.DEFAULT` means the database default.
 
-- Follow-up: why do many systems run MySQL at READ COMMITTED? Fewer gap locks, fewer deadlocks.
-- Senior angle: pick isolation per business operation and combine it with explicit locks rather than pushing the whole system to SERIALIZABLE.
-- **Common misconception:** REPEATABLE READ is safe against every race condition. Lost updates and write skew can still happen, depending on the database.
+## Summary
+
+- Dirty: reading uncommitted data. Non-repeatable: a row changes value. Phantom: the set of rows changes.
+- READ COMMITTED blocks dirty reads; REPEATABLE READ also blocks non-repeatable reads; SERIALIZABLE blocks them all.
+- Defaults: PostgreSQL READ COMMITTED, MySQL InnoDB REPEATABLE READ.
+- Set isolation per transaction, not per session, when you use a pool.
+
+## Follow-up questions
+
+- **Why do many systems run MySQL at READ COMMITTED?** Fewer gap locks, so fewer deadlocks.
+- **Should you raise the whole system to SERIALIZABLE?** No. Choose per business flow and add explicit locks where needed.
+- **What is the standard table missing?** Lost update and write skew, the two most common business bugs, are not in it.
+- **Trap:** "REPEATABLE READ is safe against every race condition." Lost update and write skew can still happen, depending on the database.

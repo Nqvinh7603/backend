@@ -10,27 +10,55 @@ related: [blameless-postmortem-action-items, deadline-pressure-estimate-communic
 
 ## Trả lời ngắn
 
-Ưu tiên là giảm ảnh hưởng, không phải tìm root cause. Mình xác nhận phạm vi bằng dashboard, mở kênh sự cố và chỉ định incident commander, kiểm tra "cái gì vừa thay đổi" (deploy, config, feature flag, traffic, dependency), và nếu có thay đổi gần đây thì rollback trước rồi điều tra sau. Song song, cập nhật trạng thái cho stakeholder theo nhịp cố định.
+Ưu tiên là **giảm ảnh hưởng**, chưa phải tìm root cause. Xác nhận phạm vi, mở kênh sự cố và chỉ định **incident commander**, hỏi "**cái gì vừa thay đổi**", có thay đổi gần đây thì **rollback trước, điều tra sau**, và cập nhật stakeholder theo nhịp cố định.
 
-## Giải thích sâu
+## 1. Phút 0–3: xác nhận và tuyên bố sự cố
 
-### 15 phút đầu
-- **Phút 0–3**: xác nhận alert là thật, phạm vi: endpoint nào, region nào, bao nhiêu % request. Tuyên bố sự cố, mở kênh riêng.
-- **Phút 3–5**: phân vai. Incident commander điều phối, ra quyết định, liên lạc; người khác debug. IC không tự debug vì sẽ mất bức tranh tổng thể và không ai điều phối.
-- **Phút 5–10**: tìm thay đổi gần nhất. Deploy 20 phút trước? → rollback. Dependency lỗi? → bật fallback, circuit breaker, tắt feature flag.
-- **Phút 10–15**: kiểm tra mitigation có tác dụng trên metric; gửi cập nhật "đang ảnh hưởng gì, đang làm gì, cập nhật tiếp lúc nào".
+- Alert có thật không? Xem dashboard: **endpoint nào, region nào, bao nhiêu % request**.
+- Thật thì **tuyên bố sự cố** và mở kênh riêng, đừng xử lý rải rác trong chat chung.
 
-### Rollback hay fix forward
-Rollback khi có thay đổi gần đây là nghi phạm và rollback an toàn (không có migration không tương thích ngược). Fix forward khi rollback không khả thi (schema đã đổi, dữ liệu đã ghi theo format mới) hoặc bản sửa nhỏ, rõ ràng và pipeline nhanh. Mặc định nghiêng về rollback vì nó đã được kiểm chứng.
+## 2. Phút 3–5: phân vai
 
-### Ví dụ: "Connection is not available, request timed out after 30000ms"
-Đây là Hikari hết connection. Đừng vội tăng pool. Hỏi: connection đang bị giữ bởi ai? Thường là query chậm (thiếu index, lock), transaction giữ connection trong khi gọi HTTP ra ngoài, hoặc rò connection. Xem `hikaricp_connections_pending`, slow query log, `pg_stat_activity`. Tăng pool có thể dồn thêm tải vào DB đang quá tải.
+- **Incident commander (IC)**: điều phối, ra quyết định, liên lạc.
+- **Người debug**: tìm nguyên nhân và thực hiện mitigation.
+- IC **không tự debug**: lao vào debug thì mất bức tranh tổng thể và không còn ai điều phối.
 
-### Retry storm
-Khi dependency chậm, mọi client cùng retry làm tải nhân lên nhiều lần và dependency không hồi phục được. Phòng bằng exponential backoff có jitter, giới hạn số lần, retry budget, circuit breaker, và chỉ retry ở một tầng.
+## 3. Phút 5–10: tìm "cái gì vừa thay đổi"
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Thay đổi | Hành động đầu tiên |
+|---|---|
+| Deploy 20 phút trước | Rollback |
+| Config, feature flag | Trả về giá trị cũ, tắt flag |
+| Dependency lỗi | Bật fallback, circuit breaker |
+| Traffic tăng vọt | Rate limit, scale out |
 
-- Câu mẫu: "Mình rollback trước vì deploy 15 phút trước là nghi phạm rõ nhất; root cause để postmortem."
-- Ý ghi điểm: nói về giao tiếp với stakeholder và nhịp cập nhật, không chỉ phần kỹ thuật.
-- **Hiểu lầm thường gặp:** phải hiểu nguyên nhân rồi mới hành động. Khôi phục dịch vụ trước, hiểu sau.
+**Rollback hay fix forward?** Mặc định nghiêng về **rollback** vì bản cũ đã được kiểm chứng, miễn là rollback an toàn (không có migration phá tương thích ngược). Fix forward khi không rollback được (schema đã đổi, dữ liệu đã ghi theo format mới), hoặc bản sửa nhỏ, rõ ràng và pipeline nhanh.
+
+## 4. Phút 10–15: kiểm tra và báo cáo
+
+- Mitigation **có tác dụng trên metric** không (tỉ lệ 5xx, latency)?
+- Gửi cập nhật ba ý: **đang ảnh hưởng gì, đang làm gì, lần cập nhật tới lúc nào**.
+
+## 5. Câu trả lời mẫu (nói trong 1 phút)
+
+> "Việc đầu tiên mình làm là xác nhận phạm vi trên dashboard rồi tuyên bố sự cố, mở kênh riêng. Mình nhận vai incident commander và giao một bạn debug. Thấy có deploy 15 phút trước, mình rollback ngay vì đó là nghi phạm rõ nhất; root cause để postmortem. Sau khi tỉ lệ 5xx về bình thường, mình gửi cập nhật cho stakeholder và hẹn mốc cập nhật tiếp theo."
+
+## Tóm tắt
+
+- Khôi phục dịch vụ trước, hiểu nguyên nhân sau.
+- Tuyên bố sự cố, mở kênh riêng, có IC không tự debug.
+- Hỏi "cái gì vừa thay đổi"; mặc định rollback nếu an toàn.
+- Kiểm mitigation trên metric, cập nhật stakeholder theo nhịp cố định.
+
+## Câu hỏi nối tiếp
+
+- **Log báo "Connection is not available, request timed out after 30000ms", có tăng pool không?** Chưa. Đó là Hikari hết connection; hỏi xem ai đang giữ connection (xem mục gập bên dưới).
+- **Dependency chậm, client retry ồ ạt thì sao?** Đó là retry storm; xem mục gập bên dưới.
+- **Điều gì làm câu trả lời ghi điểm?** Nói về giao tiếp với stakeholder và nhịp cập nhật, không chỉ phần kỹ thuật.
+- **Bẫy:** "Phải hiểu nguyên nhân rồi mới hành động." Khôi phục trước, hiểu sau.
+
+::::deep[Hai tình huống hay bị hỏi tiếp: Hikari hết connection và retry storm]
+**"Connection is not available, request timed out after 30000ms"**: Hikari hết connection. Đừng vội tăng pool. Hỏi: connection đang bị ai giữ? Thường là query chậm (thiếu index, chờ lock), transaction giữ connection trong lúc gọi HTTP ra ngoài, hoặc rò connection. Xem `hikaricp_connections_pending`, slow query log, `pg_stat_activity`. Tăng pool có thể dồn thêm tải vào một DB đang quá tải.
+
+**Retry storm**: khi dependency chậm, mọi client cùng retry làm tải nhân lên nhiều lần và dependency không hồi phục được. Phòng bằng exponential backoff có jitter, giới hạn số lần, retry budget, circuit breaker, và chỉ retry ở một tầng.
+::::

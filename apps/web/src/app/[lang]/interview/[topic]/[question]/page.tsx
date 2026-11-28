@@ -63,7 +63,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
   const next = data.items[index + 1];
   const nextTopic = next ? undefined : data.nextTopic;
   const hasAnswer = Boolean(answer.short || answer.details || answer.tips);
-  const labels = { short: text.short, details: text.details, tips: text.tips };
+  const labels = { short: text.short, details: text.details, tips: text.tips, followUps: text.followUps };
 
   return (
     <FocusReader
@@ -81,6 +81,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
         <QuestionHeader
           locale={lang}
           question={question}
+          position={{ index, total: items.length }}
           minutes={getStrings(lang).web.minutes(data.minutes)}
           share={{ url: absoluteUrl(href(question.slug)), description: topic.title }}
           commentTarget={commentTarget("question", question.id)}

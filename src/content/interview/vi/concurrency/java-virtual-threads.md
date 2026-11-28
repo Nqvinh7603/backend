@@ -10,31 +10,67 @@ related: [thread-pool-sizing, completablefuture-vs-future, threadlocal-leak-cont
 
 ## Trả lời ngắn
 
-Virtual thread là thread do JVM quản lý, rất rẻ (vài trăm byte đến vài KB), chạy M:N trên một ít carrier thread (một ForkJoinPool cỡ số core). Khi gặp I/O blocking, JVM gỡ nó khỏi carrier để carrier chạy việc khác. Nó tăng throughput cho việc chờ I/O mà vẫn viết code blocking dễ đọc; nó không làm việc nặng CPU nhanh hơn và không bỏ được giới hạn của tài nguyên phía sau như connection pool DB.
+Virtual thread là **thread rẻ do JVM quản lý**: gặp I/O blocking thì JVM gỡ nó khỏi thread thật để chạy việc khác. Nó tăng **số request chờ I/O phục vụ cùng lúc** mà vẫn viết code blocking dễ đọc; nó **không** làm việc nặng CPU nhanh hơn và không nới được connection pool DB.
 
-## Giải thích sâu
+## 1. Virtual thread là gì?
+
+- **Rẻ**: vài trăm byte đến vài KB mỗi thread, tạo hàng trăm nghìn cái được.
+- **M:N**: nhiều virtual thread chạy trên vài **carrier thread** (một `ForkJoinPool` cỡ số core).
+- **Unmount** (gỡ ra): khi chờ I/O, virtual thread rời carrier; carrier chạy virtual thread khác.
 
 ```java
 try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
-  var a = exec.submit(() -> userClient.get(id));
-  var b = exec.submit(() -> orderClient.list(id));
-  return new View(a.get(), b.get());
+    var user   = exec.submit(() -> userClient.get(id));
+    var orders = exec.submit(() -> orderClient.list(id));
+    return new View(user.get(), orders.get());   // code blocking, vẫn scale
 }
 ```
 
-**Giúp gì**: mô hình thread-per-request scale lên hàng chục nghìn request đồng thời mà không cần reactive. Spring Boot 3.2+ (cả Boot 4): `spring.threads.virtual.enabled=true`.
+Spring Boot 3.2+ (cả Boot 4): `spring.threads.virtual.enabled=true`.
 
-**Bẫy**:
-- **Pinning**: trên Java 21–23, block trong `synchronized` hoặc native call giữ chặt carrier; JDK 24 (JEP 491) đã sửa phần `synchronized`; vẫn còn ghim khi native code gọi ngược Java rồi chặn, hoặc chặn trong class initializer. Phát hiện bằng JFR event `jdk.VirtualThreadPinned` (cờ `jdk.tracePinnedThreads` đã bị bỏ ở 24).
+## 2. Giúp gì, không giúp gì?
+
+| Tình huống | Có giúp? | Vì sao |
+|---|---|---|
+| Hàng chục nghìn request chờ HTTP/DB | Có | Thread chờ không giữ carrier |
+| Latency của một request | Không | Request vẫn chờ I/O y như cũ |
+| Việc nặng CPU (nén, mã hoá, tính toán) | Không | Vẫn chỉ có số core để chạy |
+| Gọi DB với pool 20 connection | Không | 10.000 thread vẫn tranh 20 connection |
+
+## 3. Bẫy khi chuyển sang virtual thread?
+
+- **Pinning** (ghim carrier): trên Java 21–23, block trong `synchronized` giữ chặt carrier. **JDK 24 (JEP 491)** đã sửa phần này, nên Java 25 LTS là bản nên dùng.
 - **Đừng pool virtual thread**: tạo mới cho mỗi task. Giới hạn đồng thời bằng `Semaphore`, không bằng pool size.
-- **Dồn tải xuống dependency**: 10.000 virtual thread cùng gọi DB với Hikari 20 connection thì 9.980 thread chờ connection rồi timeout.
-- ThreadLocal lớn nhân với số thread rất lớn tốn bộ nhớ.
-- Việc nặng CPU vẫn dùng pool platform thread cỡ số core.
+- **Dồn tải xuống dependency**: thread rẻ nhưng DB thì không; vẫn cần giới hạn tầng dưới.
+- **ThreadLocal lớn** nhân với số thread rất lớn sẽ tốn bộ nhớ.
 
-**Còn cần CompletableFuture?** Cho code nghiệp vụ gọi I/O thì thường không: virtual thread với code blocking cho hiệu năng tương đương mà dễ đọc, stack trace và debug rõ hơn. CF vẫn hữu ích khi cần pipeline không chặn, kết hợp API đã trả CF, hoặc trên Java cũ. Structured concurrency (`StructuredTaskScope`, vẫn là preview tới JDK 27, chính thức ở JDK 28) gắn vòng đời task con với khối code tạo ra nó: một nhánh lỗi thì huỷ nhánh còn lại, không rò task chạy ngầm như CF.
+```java
+Semaphore db = new Semaphore(20);       // khớp kích thước Hikari pool
+db.acquire();
+try { repo.save(order); } finally { db.release(); }
+```
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Còn cần CompletableFuture không?
 
-- Hỏi tiếp: "So với WebFlux?" → cả hai giải quyết I/O concurrency; virtual thread giữ code mệnh lệnh, reactive còn mạnh ở backpressure và streaming.
-- Ý ghi điểm: nói rõ phải đo trước và sau, và kiểm tra pinning bằng JFR khi chuyển đổi.
-- **Hiểu lầm thường gặp:** virtual thread làm mỗi request nhanh hơn. Latency từng request không đổi; cái tăng là số request đồng thời phục vụ được.
+Với code nghiệp vụ gọi I/O thì **thường không**: virtual thread + code blocking cho hiệu năng tương đương, mà stack trace và debug rõ hơn. CompletableFuture vẫn hợp khi cần pipeline không chặn, khi API sẵn có trả về `CompletableFuture`, hoặc khi còn chạy Java cũ.
+
+## Tóm tắt
+
+- Virtual thread rẻ, chạy M:N trên carrier, tự gỡ ra khi chờ I/O.
+- Tăng throughput cho việc chờ I/O, không giảm latency, không giúp việc CPU.
+- Không pool virtual thread; giới hạn bằng `Semaphore`.
+- Pinning do `synchronized` đã hết từ JDK 24; dùng Java 25 LTS.
+- CompletableFuture chỉ còn cần cho pipeline không chặn hoặc API sẵn có.
+
+## Câu hỏi nối tiếp
+
+- **So với WebFlux?** Cả hai giải quyết I/O concurrency; virtual thread giữ code mệnh lệnh, reactive vẫn mạnh ở backpressure và streaming.
+- **Chuyển đổi thế nào cho an toàn?** Đo trước và sau, bật JFR để bắt pinning, kiểm giới hạn của pool DB và client HTTP.
+- **Việc nặng CPU đặt ở đâu?** Pool platform thread cỡ số core.
+- **Bẫy:** "Virtual thread làm mỗi request nhanh hơn." Latency từng request không đổi; cái tăng là số request đồng thời.
+
+::::deep[Pinning còn sót, công cụ phát hiện và structured concurrency]
+- **Sau JEP 491 vẫn còn ghim** khi native code gọi ngược vào Java rồi chặn, hoặc khi chặn trong class initializer.
+- **Phát hiện**: JFR event `jdk.VirtualThreadPinned`. Cờ `jdk.tracePinnedThreads` đã bị bỏ ở JDK 24.
+- **Structured concurrency** (`StructuredTaskScope`): vẫn là preview tới JDK 27, chính thức ở JDK 28. Nó gắn vòng đời task con với khối code tạo ra chúng: một nhánh lỗi thì huỷ nhánh còn lại, không rò task chạy ngầm như CompletableFuture.
+::::

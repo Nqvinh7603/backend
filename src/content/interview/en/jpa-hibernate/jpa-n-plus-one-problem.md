@@ -10,34 +10,51 @@ related: [jpa-fetch-type-lazy-vs-eager, jpa-lazyinitializationexception-osiv, jp
 
 ## Short answer
 
-N+1 is when one query fetches N parent rows and then accessing each row's relationship fires N more queries. 100 orders become 101 SQL statements; a few ms each adds up to hundreds of ms. Detect it by counting SQL statements per request; fix it with `JOIN FETCH`/`@EntityGraph`, batch fetching, or DTO projections.
+**N+1** is when 1 query loads N parent rows, and then reading a relation of each row fires **N more queries**. 100 orders become 101 SQL statements. Fix it by **loading everything in one go**: `JOIN FETCH`/`@EntityGraph`, batch fetching or a DTO projection.
 
-## Deep dive
+## 1. What does N+1 look like?
 
 ```java
-List<Order> orders = orderRepo.findAll();                 // 1 query
-orders.forEach(o -> o.getCustomer().getName());           // +N queries
+List<Order> orders = orderRepo.findAll();         // 1 query
+orders.forEach(o -> o.getCustomer().getName());   // +N queries, one per order
 ```
 
-Detection:
+Each query takes only a few ms, but 100 of them add up to **hundreds of ms** for one request.
 
-- SQL logging (`org.hibernate.SQL`) or Hibernate statistics (`generate_statistics`).
-- Tests asserting statement counts (datasource-proxy, Hypersistence Utils) to block regressions in CI.
-- APM (New Relic, Datadog) showing the same SELECT repeated within one trace.
+## 2. How do you detect it?
 
-Fixes and trade-offs:
+- **SQL logging**: turn on `org.hibernate.SQL`, or Hibernate statistics (`generate_statistics`).
+- **Tests that count queries**: datasource-proxy or Hypersistence Utils assert the number of SQL statements and block regressions in CI.
+- **APM** (New Relic, Datadog): the same SELECT repeats within one trace.
 
-| Fix | When | Caveats |
+## 3. How do you fix it?
+
+| Approach | When to use | Note |
 |---|---|---|
-| `JOIN FETCH` / `@EntityGraph` | To-one relationships, or one collection | Collection joins multiply rows; pagination happens in memory; two bags at once throw `MultipleBagFetchException` |
-| `@BatchSize(size = 50)` / `default_batch_fetch_size` | Several collections, paginated lists | N+1 becomes 1 + N/50 `IN (...)` queries |
-| DTO projection | Read-only screens | Fewest columns, nothing in the context |
-| Two-step | Pagination + collections | Query ids for the page, then `JOIN FETCH ... where id in :ids` |
+| `JOIN FETCH` / `@EntityGraph` | To-one relations, or one collection | Joining a collection multiplies the rows |
+| `@BatchSize(size = 50)` / `default_batch_fetch_size` | Several collections, with pagination | N+1 becomes 1 + N/50 `IN (...)` queries |
+| DTO projection | Read-only screens | Fewest columns, stays out of the persistence context |
+| Two steps | Pagination + a collection | Load ids for the page, then `JOIN FETCH ... where id in :ids` |
 
-EAGER is not a fix: with JPQL it still produces N+1 and applies to every query.
+```java
+@Query("select o from Order o join fetch o.customer")
+List<Order> findAllWithCustomer();               // 1 query
+```
 
-## Tips & follow-ups
+## 4. Does switching to EAGER fix it?
 
-- Senior angle: N+1 also happens outside the ORM, such as HTTP/Redis calls inside a loop; the cure is the same — batch.
-- Follow-up: does a collection `JOIN FETCH` duplicate parents? Hibernate 6 deduplicates entities automatically; older versions needed `distinct`.
-- **Common misconception:** N+1 only comes from LAZY. EAGER causes N+1 too, you just can't turn it off.
+**No.** With JPQL, EAGER still produces N+1, it just runs right after the main query. Worse, it applies to **every** query on that entity and cannot be turned off.
+
+## Summary
+
+- N+1: 1 query for the parents + N queries for the relation.
+- Detect: SQL logging, query-count tests, APM.
+- Fix: `JOIN FETCH`/`@EntityGraph`, `@BatchSize`, DTO projection, or two steps when paginating.
+- EAGER is not a fix.
+
+## Follow-up questions
+
+- **What about `JOIN FETCH` on a collection with pagination?** Hibernate loads everything and paginates in memory (it logs an "applying in memory" warning); use the two-step approach.
+- **Fetching two `List` collections at once?** It throws `MultipleBagFetchException`; use a `Set`, or `@BatchSize`.
+- **Does `JOIN FETCH` on a collection duplicate the parents?** Hibernate 6 removes duplicate entities automatically; older versions need `distinct`.
+- **Trap:** "N+1 only comes from LAZY." EAGER causes N+1 too. And N+1 also happens outside the ORM, like HTTP/Redis calls in a loop; the cure is still batching.

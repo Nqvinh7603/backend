@@ -10,39 +10,79 @@ related: [java-double-equals-vs-equals, java-immutable-class-design, bigdecimal-
 
 ## Short answer
 
-`equals` must be reflexive, symmetric, transitive, consistent, and `x.equals(null)` must be `false`. The rule linking the two: objects that are `equals` must have the same `hashCode` (the reverse is not required). `HashMap`/`HashSet` locate the bucket by hash first and only then call `equals`, so overriding `equals` without `hashCode` puts two "equal" objects in different buckets: `contains` returns `false` and a `Set` holds duplicates.
+The core rule: **if two objects are `equals`, they must have the same `hashCode`** (the reverse is not required). `HashMap`/`HashSet` find the bucket by hash first and only then call `equals`, so if you forget `hashCode`, two "equal" objects land in different buckets and the map cannot find them.
 
-## Deep dive
+## 1. What is the `equals` contract?
+
+Five conditions, easy to remember:
+
+- **Reflexive**: `x.equals(x)` is always `true`.
+- **Symmetric**: if `x.equals(y)`, then `y.equals(x)`.
+- **Transitive**: if `x = y` and `y = z`, then `x = z`.
+- **Consistent**: repeated calls give the same result while the objects don't change.
+- **With `null`**: `x.equals(null)` is `false` and never throws.
+
+## 2. What breaks if you forget `hashCode`?
+
+`HashMap` works in two steps: `hashCode` picks the bucket, then `equals` compares inside that bucket. With different hashes, it never reaches `equals`.
+
+```java
+class Money { /* overrides equals, FORGETS hashCode */ }
+
+Set<Money> set = new HashSet<>();
+set.add(new Money(100, "VND"));
+set.contains(new Money(100, "VND"));  // false (different bucket)
+set.add(new Money(100, "VND"));       // the set now holds 2 "duplicates"
+```
+
+## 3. How do you write it correctly?
 
 ```java
 public final class Money {
-    private final long amount; private final String currency;
+    private final long amount;
+    private final String currency;
 
     @Override public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof Money m)) return false;     // pattern matching, Java 16+
+        if (!(o instanceof Money m)) return false;   // pattern matching, Java 16+
         return amount == m.amount && currency.equals(m.currency);
     }
     @Override public int hashCode() { return Objects.hash(amount, currency); }
 }
-// or simply: record Money(long amount, String currency) {}
+// Simplest: record Money(long amount, String currency) {}
 ```
 
-### `getClass()` or `instanceof`
+Use **the same set of fields** for both `equals` and `hashCode`. Value classes should be `final` (or a `record`).
 
-- `instanceof`: lets a subclass equal its superclass, but easily breaks symmetry if the subclass adds fields to `equals` (`point.equals(colorPoint)` is true, the reverse is false).
-- `getClass() != o.getClass()`: symmetric, but breaks Liskov (a Hibernate proxy is a subclass and will not equal the real entity).
-- In practice: make value classes `final` (or records) and use `instanceof`, which avoids both problems.
+## 4. `instanceof` or `getClass()`?
 
-### JPA entities
+| Criterion | `instanceof` | `getClass() != o.getClass()` |
+|---|---|---|
+| Subclass equal to parent | Yes | No |
+| Symmetry when a subclass adds fields | Fragile (`point.equals(colorPoint)` true, reverse false) | Safe |
+| Hibernate proxy (a subclass) | Equal to the real entity | Not equal, breaks Liskov |
+| When to use | `final` class or `record` | When you must allow inheritance |
 
-Don't base `hashCode` on a generated field (`id` is null before persist) so the hash changes after saving; an object already in a `HashSet` gets "lost". Use an immutable natural/business key, or `equals` by `id` with a `hashCode` that returns a per-class constant.
+In practice: make the class `final` and use `instanceof`, which avoids both problems.
 
-Fields used in a key's `hashCode` must not change while the object is in a map; that is why keys should be immutable.
+## 5. What about JPA entities?
 
-## Tips & follow-ups
+**Don't** base `hashCode` on a generated `id`: the `id` is `null` before persist and changes afterwards, so an object already in a `HashSet` gets "lost".
 
-- Follow-up: "Is it a problem if two different objects share a hash?" → no, that is a legal collision; it only slows lookups.
-- A constant `hashCode` honors the contract but turns a `HashMap` into a list with O(n) lookups (or O(log n) once a bucket is treeified).
-- `compareTo` should be consistent with `equals`, otherwise `TreeSet` and `HashSet` disagree (e.g. `BigDecimal`).
-- **Common misconception:** "Same hashCode means equal." The hash is just a fast filter; `equals` decides.
+- Use an **immutable business key** (order number, normalized email), or
+- `equals` on `id` with a `hashCode` that returns a **per-class constant**.
+
+## Summary
+
+- Equal by `equals` ⇒ equal `hashCode`; the reverse is not required.
+- HashMap picks the bucket by hash, then calls `equals`; forgetting `hashCode` makes `contains` wrong and lets a `Set` hold duplicates.
+- Same fields in both methods; value classes should be `final` or a `record`.
+- Fields used in `hashCode` must not change while the object is a key.
+- JPA entities: an immutable business key, or `id` + a constant hash.
+
+## Follow-up questions
+
+- **Is it a problem if two different objects share a hash?** No, that's a legal collision; it only slows lookups down.
+- **Is a constant `hashCode` wrong?** It still meets the contract, but every element goes to one bucket: lookups become O(n), or O(log n) once the bucket turns into a tree.
+- **How does `compareTo` relate?** It should be consistent with `equals`, otherwise `TreeSet` and `HashSet` give different results (e.g. `BigDecimal`: `2.0` and `2.00`).
+- **Trap:** "Same `hashCode` means `equals`." The hash is only a fast filter; `equals` decides.

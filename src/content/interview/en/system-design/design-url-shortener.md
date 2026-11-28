@@ -10,34 +10,69 @@ related: [url-shortener-unguessable-unique-codes, estimation-to-design-decisions
 
 ## Short answer
 
-Two APIs: `POST /links` creates a code, `GET /{code}` redirects. A 7-character Base62 code comes from a distributed counter handed out in ranges (token range) and is stored as `code → long_url` in a key-value store. Reads outnumber writes ~100:1, so put a Redis cache-aside in front, redirect with 302 to keep counting clicks, and send analytics asynchronously through Kafka.
+Two APIs: `POST /links` creates a code, `GET /{code}` redirects. The code is **7 Base62 characters** generated from **a counter handed out in ranges** (token range), stored as `code → long_url` in a key-value store. The read path is ~100 times heavier than the write path, so put a **Redis cache-aside** in front and redirect with **302** so clicks can still be counted.
 
-## Deep dive
+## 1. Clarify the requirements
 
-**Requirements:** create link, redirect, optional expiry, click stats. NFRs: redirect p99 < 50 ms, 99.99%, no duplicate codes.
+- **Functional**: create links, redirect, optional expiry, click statistics.
+- **Non-functional**: redirect p99 < 50 ms, 99.99% availability, codes never collide.
 
-**Estimates:** 10⁷ writes/day ≈ 116 writes/s; reads at 100:1 ≈ 11.6K/s, peak ~35K/s. 4 years ≈ 1.46 × 10¹⁰ links × ~500 B ≈ 7.3 TB (before replication). 62⁶ ≈ 5.7 × 10¹⁰ is already enough; choose 7 characters (3.5 × 10¹²) for ample headroom.
+## 2. Estimate
 
-**Data model:** `links(code PK, long_url, user_id, created_at, expires_at)`. Access is by key only, so Cassandra/DynamoDB or partitioned Postgres all work.
+| Quantity | Number |
+|---|---|
+| Writes | 10⁷/day ≈ 116/s |
+| Reads (100:1) | ≈ 11.6K/s, peak ~35K/s |
+| Storage for 4 years | ≈ 1.46 × 10¹⁰ links × ~500 B ≈ 7.3 TB (before replication) |
+| Code space | 62⁶ ≈ 5.7 × 10¹⁰ is enough; pick 7 characters (3.5 × 10¹²) for plenty of headroom |
 
-**Code generation:**
+## 3. Data model and API
+
+```text
+POST /links  {longUrl, expiresAt?}  → 201 {code}
+GET  /{code}                         → 302 Location: long_url
+
+links(code PK, long_url, user_id, created_at, expires_at)
+```
+
+Access is by key only, so Cassandra/DynamoDB or partitioned PostgreSQL all work.
+
+## 4. How do you generate the code?
 
 | Approach | Pros | Cons |
 |---|---|---|
-| Random | Unguessable | Collisions, needs conditional insert |
-| Hash (truncated MD5) | Same URL, same code | Collisions when truncated |
-| Snowflake | No collisions, no coordination | ~11 chars, guessable |
-| Token range | 7 chars, unique, no network call per code | Sequential, so guessable |
+| Random | Not guessable | May collide, needs a conditional insert |
+| Hash (truncated MD5) | Same URL gives the same code | Collides when truncated |
+| Snowflake | No collisions, no coordination | ~11 characters, guessable |
+| Token range | 7 characters, no collisions, no network call per code | Sequential, so guessable |
 
-Base62 (`a-zA-Z0-9`) instead of Base64 because `+` and `/` must be escaped in URLs.
+Use **Base62** (`a-zA-Z0-9`) instead of Base64 because `+` and `/` must be escaped in URLs.
 
-**Read path:** CDN/edge → stateless service → Redis (TTL ~1 day, cache "not found" too or use a Bloom filter) → DB. A 90%+ hit rate brings the DB down to a few thousand QPS.
+## 5. The read path
 
-**301 or 302:** 301 is cached by browsers, cutting load but losing analytics and the ability to disable a link; 302 sends every click through the server.
+CDN/edge → stateless service → Redis (TTL ~1 day, also cache "not found" results or use a Bloom filter) → DB. A 90%+ hit rate brings DB load down to a few thousand QPS.
 
-## Tips & follow-ups
+**301 or 302?** A 301 is remembered by the browser: less load, but you lose analytics and can't disable the link. A 302: every click goes through the server.
 
-- Follow-ups: "Sequential codes are guessable, how do you fix it?" and "What if the ZooKeeper handing out ranges dies?"
-- Senior signal: analytics writes stay off the redirect path; losing a few clicks when Kafka fails is acceptable.
-- Hot links: add an in-process cache (Caffeine) for a few seconds for extremely hot codes.
-- **Common misconception:** it needs a complex relational schema. It's a pure key-value problem; the hard parts are code generation and the read path.
+## Summary
+
+- Two APIs: create a code, redirect with 302.
+- 7 Base62 characters from a token range: short, collision-free, no network call per code.
+- A pure key-value problem; the hard parts are code generation and the read path.
+- Redis cache-aside in front, caching "not found" too.
+- Analytics go asynchronously through Kafka, off the redirect path.
+
+## Follow-up questions
+
+- **Sequential codes are guessable; how do you fix that?** Shuffle the counter with a reversible permutation before Base62 encoding, or use random codes with a conditional insert.
+- **What if the range service (e.g. ZooKeeper) dies?** Each instance holds a range large enough to last a while; losing a held range only wastes a few numbers.
+- **One extremely hot link?** Add an in-process cache (Caffeine) for a few seconds for that code.
+- **Trap:** "You need a complex relational database." This is a key-value problem; losing a few clicks when Kafka fails is acceptable.
+
+::::deep[A 45-minute answer script]
+1. **5 minutes** clarifying requirements: custom aliases? link expiry? real-time analytics?
+2. **5 minutes** estimating as in the table above, settling on 7 characters.
+3. **10 minutes** on the API, data model, and drawing the write and read paths.
+4. **15 minutes** going deep on code generation (the comparison table) and caching (hit rate, empty-result caching, hot links).
+5. **10 minutes** of follow-ups: guessable codes, the range service dying, 301/302, analytics via Kafka.
+::::

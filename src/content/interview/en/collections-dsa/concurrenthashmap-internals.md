@@ -10,29 +10,58 @@ related: [hashmap-internals, thread-safe-collections-java, map-compute-merge-met
 
 ## Short answer
 
-Reads take no lock: table slots are read with volatile reads, so you always see fully published nodes. Writes to an empty bucket use CAS; writes to a non-empty bucket `synchronized` on that bucket's head node, so two threads only block each other when they hit the same bucket. Resizing is shared among threads, and `size` is counted in a distributed, `LongAdder`-style way.
+**Reads take no lock**, **writes lock per bucket**: an empty bucket is filled with **CAS**, a non-empty bucket is updated under `synchronized` on that bucket's head node. Two threads only block each other when they hit the same bucket.
 
-## Deep dive
+## 1. How do Java 7 and Java 8 differ?
 
-### Java 7 vs Java 8
+| Criterion | Java 7 | Java 8+ |
+|---|---|---|
+| Lock unit | `Segment` (16 by default), each a `ReentrantLock` | Each bucket |
+| Maximum concurrency | Number of segments | Close to number of buckets |
+| Structure | Each segment is a small hash table | Same as `HashMap`, treeify included |
 
-Java 7 split the map into `Segment`s (16 by default), each a `ReentrantLock` guarding a small hash table — concurrency was capped by the number of segments. Java 8 dropped segments, uses the same bucket structure as `HashMap` (including treeification) and locks at bucket granularity.
+In Java 8, segments only remain in the code for serialization compatibility.
 
-### Key mechanisms
+## 2. Why does `get` need no lock?
 
-- **put**: compute hash → if the table isn't initialized, initialize it via CAS → empty bucket: `casTabAt` → bucket is a `ForwardingNode` (resize in progress): help transfer → otherwise `synchronized (head)` and insert.
-- **Cooperative resize**: the new table is twice the size; threads claim ranges of buckets (`transferIndex`), and moved buckets are marked with a `ForwardingNode` so `get` knows to look in the new table.
-- **size**: `baseCount` plus a `CounterCell` array — reducing CAS contention on a single variable; the result is only an estimate during writes.
-- **Atomic operations**: `compute`, `computeIfAbsent`, `merge` run inside the bucket lock. The function must be short, do no I/O, and not modify the same map (it may throw `IllegalStateException: Recursive update`).
-- **No `null`**: so that `get` returning `null` has exactly one meaning, "no such key"; in a concurrent map you can't atomically `containsKey` then `get` to tell them apart.
+Table elements are read with a **volatile read**. A node is fully published before it is linked into the table, so a reader always sees a complete node, never a half-built object.
 
-### Practical consequences
+## 3. How does `put` work?
 
-- Weakly consistent iterators: no CME, may or may not reflect in-flight changes.
-- Bulk operations (`forEach`, `reduce`, `search` with a `parallelismThreshold`) run in parallel on the common pool.
+1. Compute the hash. If there is no table yet, initialize it with **CAS**.
+2. Empty bucket: insert with CAS (`casTabAt`), no lock.
+3. Bucket being moved to the new table (`ForwardingNode`): **help with the resize** first.
+4. Otherwise: `synchronized (head node)`, then insert into the list or tree.
 
-## Tips & follow-ups
+```java
+map.put("a", 1);                       // empty bucket: CAS
+map.merge("a", 1, Integer::sum);       // atomic, runs under the bucket lock
+map.computeIfAbsent(k, key -> load()); // load() must be short, no I/O
+```
 
-- Follow-up: why does a `computeIfAbsent` that calls an external API stall the system? Every thread hitting that bucket blocks while it waits on I/O; use a cache like Caffeine with async loading.
-- Bonus point: a hot key (one key written constantly) is still a bottleneck — store a `LongAdder` as the value instead of `merge` on a `Long`.
-- **Common misconception:** Java 8 `ConcurrentHashMap` still uses segment locks. Segments remain in the code only for serialization compatibility.
+## 4. Why is `null` not allowed?
+
+So that `get` returning `null` has **one meaning**: the key is absent. In a concurrent map you cannot call `containsKey` and then `get` atomically to tell "absent" from "present with a null value".
+
+## Summary
+
+- Reads: volatile read, no lock.
+- Writes: CAS for an empty bucket, `synchronized` on the head node for a non-empty one.
+- Resize is shared by many threads; `size` is counted in a distributed way, like `LongAdder`.
+- `compute`/`merge` are atomic, but the function you pass must be short.
+- `null` is banned so `get` is never ambiguous.
+
+## Follow-up questions
+
+- **Why can `computeIfAbsent` calling an external API choke the whole system?** Every thread that hits that bucket blocks while it waits on I/O. Use a cache like Caffeine with async loading.
+- **What about a key that is written constantly?** A hot key is still a bottleneck; use a `LongAdder` as the value instead of `merge` on a `Long`.
+- **Is `size()` exact?** It is only an estimate while writes are in progress.
+- **Trap:** "Java 8 still uses segment locks." No, locking went down to each bucket.
+
+::::deep[Inside: cooperative resize, the size counter, iterators and bulk operations]
+- **Cooperative resize**: the new table is twice as large. Threads split ranges of buckets via `transferIndex`. A finished bucket is marked with a `ForwardingNode`, so `get` knows to look in the new table.
+- **size**: `baseCount` plus a `CounterCell` array. Under contention a thread adds to its own cell instead of retrying CAS on one variable, just like `LongAdder`.
+- **The function in `compute`/`computeIfAbsent`/`merge`**: runs while holding the bucket lock. No I/O, no modifying the same map: a recursive update can throw `IllegalStateException: Recursive update`.
+- **Weakly consistent iterators**: never throw `ConcurrentModificationException`, and may or may not see changes in progress.
+- **Bulk operations** (`forEach`, `reduce`, `search` with `parallelismThreshold`): run in parallel on the common pool.
+::::

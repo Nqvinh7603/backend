@@ -10,29 +10,58 @@ related: [hashmap-internals, thread-safe-collections-java, map-compute-merge-met
 
 ## Trả lời ngắn
 
-Đọc không khoá: phần tử bảng được đọc bằng volatile read nên luôn thấy node đã publish đầy đủ. Ghi vào bucket rỗng dùng CAS; ghi vào bucket đã có node thì `synchronized` trên node đầu của bucket đó, nên hai thread chỉ chặn nhau khi trúng cùng bucket. Resize được nhiều thread cùng làm, và `size` được đếm phân tán kiểu `LongAdder`.
+**Đọc không khoá**, **ghi khoá theo từng bucket**: bucket rỗng thì chèn bằng **CAS**, bucket đã có node thì `synchronized` trên node đầu của bucket đó. Hai thread chỉ chặn nhau khi trúng cùng một bucket.
 
-## Giải thích sâu
+## 1. Java 7 và Java 8 khác nhau thế nào?
 
-### Java 7 và Java 8
+| Tiêu chí | Java 7 | Java 8+ |
+|---|---|---|
+| Đơn vị khoá | `Segment` (mặc định 16), mỗi cái là một `ReentrantLock` | Từng bucket |
+| Mức đồng thời tối đa | Bằng số segment | Gần bằng số bucket |
+| Cấu trúc | Mỗi segment là một hash table nhỏ | Giống `HashMap`, kể cả treeify |
 
-Java 7 chia map thành các `Segment` (mặc định 16), mỗi segment là một `ReentrantLock` bọc một hash table nhỏ — mức đồng thời bị giới hạn bởi số segment. Java 8 bỏ segment, dùng cùng cấu trúc bucket như `HashMap` (kể cả treeify) và khoá mịn tới từng bucket.
+Segment ở Java 8 chỉ còn trong code để tương thích serialization.
 
-### Các cơ chế chính
+## 2. `get` vì sao không cần khoá?
 
-- **put**: tính hash → nếu table chưa khởi tạo thì khởi tạo bằng CAS → bucket rỗng: `casTabAt` → bucket là `ForwardingNode` (đang resize): giúp chuyển dữ liệu → còn lại: `synchronized (head)` rồi chèn.
-- **Resize hợp tác**: table mới gấp đôi; các thread chia nhau từng dải bucket (`transferIndex`), bucket đã chuyển được đánh dấu `ForwardingNode` để `get` biết tìm ở bảng mới.
-- **size**: `baseCount` cộng mảng `CounterCell` — giảm tranh chấp CAS trên một biến; kết quả chỉ là ước lượng khi đang ghi.
-- **Thao tác nguyên tử**: `compute`, `computeIfAbsent`, `merge` chạy trong khoá của bucket. Hàm truyền vào phải ngắn, không I/O, không sửa chính map (có thể ném `IllegalStateException: Recursive update`).
-- **Cấm `null`**: để `get` trả `null` chỉ có một nghĩa là "không có key"; với map concurrent không thể `containsKey` rồi `get` một cách nguyên tử để phân biệt.
+Phần tử của bảng được đọc bằng **volatile read**. Node được publish đầy đủ trước khi gắn vào bảng, nên thread đọc luôn thấy một node hoàn chỉnh, không thấy object "nửa vời".
 
-### Hệ quả khi dùng
+## 3. `put` chạy ra sao?
 
-- Iterator weakly consistent: không ném CME, có thể thấy hoặc không thấy thay đổi đang diễn ra.
-- Các thao tác bulk (`forEach`, `reduce`, `search` với `parallelismThreshold`) chạy song song trên common pool.
+1. Tính hash. Bảng chưa có thì khởi tạo bằng **CAS**.
+2. Bucket rỗng: chèn bằng CAS (`casTabAt`), không khoá.
+3. Bucket đang được chuyển sang bảng mới (`ForwardingNode`): **giúp resize** trước.
+4. Còn lại: `synchronized (node đầu)` rồi chèn vào list hoặc cây.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+```java
+map.put("a", 1);                       // bucket rỗng: CAS
+map.merge("a", 1, Integer::sum);       // nguyên tử, chạy trong khoá của bucket
+map.computeIfAbsent(k, key -> load()); // load() phải ngắn, không I/O
+```
 
-- Hỏi tiếp: vì sao `computeIfAbsent` gọi API ngoài làm nghẽn hệ thống? Mọi thread trúng bucket đó bị chặn trong lúc chờ I/O; nên dùng cache như Caffeine với async loading.
-- Ý ghi điểm: hot key (một key bị ghi liên tục) vẫn là điểm nghẽn — dùng `LongAdder` làm value thay vì `merge` trên `Long`.
-- **Hiểu lầm thường gặp:** `ConcurrentHashMap` Java 8 vẫn dùng segment lock. Segment chỉ còn trong code để tương thích serialization.
+## 4. Vì sao không cho `null`?
+
+Để `get` trả `null` chỉ có **một nghĩa**: không có key. Với map đồng thời, không thể `containsKey` rồi `get` một cách nguyên tử để phân biệt "không có" với "có, giá trị null".
+
+## Tóm tắt
+
+- Đọc: volatile read, không khoá.
+- Ghi: CAS cho bucket rỗng, `synchronized` trên node đầu cho bucket có dữ liệu.
+- Resize do nhiều thread cùng làm; `size` đếm phân tán kiểu `LongAdder`.
+- `compute`/`merge` nguyên tử, nhưng hàm truyền vào phải ngắn.
+- Cấm `null` để `get` không mơ hồ.
+
+## Câu hỏi nối tiếp
+
+- **Vì sao `computeIfAbsent` gọi API ngoài làm nghẽn cả hệ thống?** Mọi thread trúng bucket đó bị chặn trong lúc chờ I/O. Dùng cache như Caffeine với async loading.
+- **Một key bị ghi liên tục thì sao?** Hot key vẫn là điểm nghẽn; dùng `LongAdder` làm value thay vì `merge` trên `Long`.
+- **`size()` có chính xác không?** Chỉ là ước lượng khi đang có ghi.
+- **Bẫy:** "Java 8 vẫn dùng segment lock." Không, khoá đã xuống từng bucket.
+
+::::deep[Bên trong: resize hợp tác, bộ đếm size, iterator và thao tác bulk]
+- **Resize hợp tác**: bảng mới gấp đôi. Các thread chia nhau từng dải bucket qua `transferIndex`. Bucket đã chuyển xong được đánh dấu `ForwardingNode`, nên `get` biết sang bảng mới để tìm.
+- **size**: `baseCount` cộng mảng `CounterCell`. Thread tranh nhau thì cộng vào cell riêng thay vì CAS liên tục trên một biến, giống `LongAdder`.
+- **Hàm trong `compute`/`computeIfAbsent`/`merge`**: chạy khi đang giữ khoá bucket. Không I/O, không sửa chính map: sửa đệ quy có thể ném `IllegalStateException: Recursive update`.
+- **Iterator weakly consistent**: không ném `ConcurrentModificationException`, có thể thấy hoặc không thấy thay đổi đang diễn ra.
+- **Bulk** (`forEach`, `reduce`, `search` với `parallelismThreshold`): chạy song song trên common pool.
+::::
