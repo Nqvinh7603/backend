@@ -65,3 +65,22 @@ Both need **the same number of columns** with compatible types.
 - **What if you filter the right table in `WHERE` after a `LEFT JOIN`?** It becomes an INNER JOIN; move the condition into `ON`.
 - **How do 1–N joins affect totals?** They multiply rows, making parent `SUM`/`COUNT` wrong.
 - **Trap:** "`UNION` and `UNION ALL` only differ in speed." They return different results when duplicates exist.
+
+::::deep[One small dataset, run through every JOIN type]
+`customer`: (1, An), (2, Binh), (3, Chi). `orders`: (10, customer 1), (11, customer 1), (12, customer 4).
+
+| Query | Rows | Rows returned |
+|---|---|---|
+| `customer c JOIN orders o ON o.customer_id = c.id` | 2 | An–10, An–11 |
+| `customer c LEFT JOIN orders o ON ...` | 4 | An–10, An–11, Binh–NULL, Chi–NULL |
+| `customer c RIGHT JOIN orders o ON ...` | 3 | An–10, An–11, NULL–12 |
+| `customer c FULL JOIN orders o ON ...` | 5 | An–10, An–11, Binh–NULL, Chi–NULL, NULL–12 |
+| `customer c CROSS JOIN orders o` | 9 | 3 × 3 pairs |
+
+Points worth making in an interview:
+
+- An appears **twice** because of two orders: a 1–N join multiplies the parent's rows.
+- Order 12 points to customer 4, who **doesn't exist**: only RIGHT/FULL show it; it is a sign of a missing foreign key.
+- MySQL has no `FULL JOIN`: write `LEFT JOIN ... UNION ALL` the `RIGHT JOIN ... WHERE c.id IS NULL` part.
+- `JOIN ... USING (col)` and `NATURAL JOIN` match on column names; `NATURAL JOIN` is dangerous because adding a same-named column (like `created_at`) silently changes the join condition.
+::::

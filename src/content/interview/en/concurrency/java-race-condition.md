@@ -61,3 +61,32 @@ For a `Map`: `ConcurrentHashMap.merge(k, 1, Integer::sum)` or `compute`.
 - **How do you reproduce a race in a test?** Start many threads together with a `CountDownLatch` and repeat many times; or use jcstress.
 - **Why prefer database constraints?** They're correct regardless of instance count.
 - **Trap:** "Using Atomic classes removes race conditions." Check-then-act across two calls is still a race.
+
+::::deep[Race conditions in a Spring Boot application: three common spots]
+**1. Stateful fields in a singleton bean.** Every request shares one instance:
+
+```java
+@Service
+class ReportService {
+    private List<Row> rows = new ArrayList<>();    // wrong: two requests write into one list
+    Report build(long userId) { rows.clear(); rows.addAll(load(userId)); return render(rows); }
+}
+// Fix: local variables in the method; a singleton bean holds only immutable dependencies
+```
+
+**2. Read-then-write through JPA, even inside `@Transactional`:**
+
+```java
+@Transactional
+void withdraw(long id, long amount) {
+    Account a = repo.findById(id).orElseThrow();      // two requests both read balance = 100
+    a.setBalance(a.getBalance() - amount);            // both write 100 - amount: lost update
+}
+```
+
+`@Transactional` at READ COMMITTED does **not** prevent it. Pick one: `@Version` (optimistic, retry on `OptimisticLockException`), `@Lock(PESSIMISTIC_WRITE)` (`SELECT ... FOR UPDATE`), or a single `UPDATE account SET balance = balance - :amt WHERE id = :id AND balance >= :amt` and check the row count.
+
+**3. "Create if it doesn't exist"** (email sign-up, creating a wallet): two requests both see "doesn't exist". Put a **unique constraint** in place and catch `DataIntegrityViolationException` instead of `existsBy...` followed by `save`.
+
+Test with Testcontainers on a real DB and 50 threads released together; H2 locks differently and easily gives a false green.
+::::

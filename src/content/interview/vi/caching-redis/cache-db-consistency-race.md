@@ -53,3 +53,25 @@ Reader đọc DB (v1) → writer commit v2 và xoá key → reader set v1. Cache
 - **Hỏi lại gì trước khi thiết kế?** Dữ liệu cũ bao lâu là chấp nhận được: giá sản phẩm 5 giây khác số dư tài khoản.
 - **Đọc-sau-ghi cho chính người vừa ghi?** Đọc thẳng primary cho người đó; định kỳ so mẫu cache với DB để biết tỉ lệ lệch thật.
 - **Bẫy:** "Xoá cache và ghi DB trong cùng `@Transactional` là atomic." Redis không tham gia transaction của DB.
+
+::::deep[Quy trình cập nhật đầy đủ, từng bước]
+**Đường ghi** (cache-aside):
+
+1. Ghi DB trong transaction, **cùng transaction** ghi một dòng outbox `ProductChanged(id, version)`; hoặc để CDC đọc binlog/WAL.
+2. **Sau commit**, xoá key ngay một lần (nhanh, giảm cửa sổ cũ). Spring: `@TransactionalEventListener(phase = AFTER_COMMIT)`.
+3. Worker outbox/CDC xoá lại key **có retry**: lưới an toàn khi bước 2 lỗi hoặc pod chết.
+4. Muốn chặn hẳn "reader chậm": thay vì `DEL`, ghi một **tombstone** mang `version` mới, TTL ngắn.
+
+**Đường đọc**: miss thì đọc **primary** (không đọc replica đang lag), rồi set **có điều kiện version** bằng Lua:
+
+```lua
+-- KEYS[1]=key  ARGV[1]=version  ARGV[2]=value  ARGV[3]=ttl giây
+local cur = redis.call('HGET', KEYS[1], 'v')
+if cur and tonumber(cur) >= tonumber(ARGV[1]) then return 0 end  -- đã có bản mới hơn hoặc tombstone
+redis.call('HSET', KEYS[1], 'v', ARGV[1], 'd', ARGV[2])
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+return 1
+```
+
+Reader đọc phải tombstone (có `v` mà không có `d`) thì coi là miss. Reader chậm mang version cũ gặp tombstone version mới sẽ bị từ chối, nên không còn cửa sổ ghi đè bản cũ. Đổi lại phức tạp hơn hẳn; chỉ làm cho dữ liệu mà cũ vài giây là có hại thật (giá, quyền), còn lại TTL + xoá sau commit + CDC là đủ.
+::::

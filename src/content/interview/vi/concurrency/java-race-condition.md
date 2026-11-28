@@ -61,3 +61,32 @@ Với `Map`: `ConcurrentHashMap.merge(k, 1, Integer::sum)` hoặc `compute`.
 - **Tái hiện race trong test thế nào?** Nhiều thread cùng xuất phát bằng `CountDownLatch`, lặp nhiều lần; hoặc dùng jcstress.
 - **Vì sao ưu tiên ràng buộc ở database?** Đúng bất kể số instance.
 - **Bẫy:** "Dùng class Atomic là hết race condition." Check-then-act qua hai lời gọi vẫn là race.
+
+::::deep[Race condition trong ứng dụng Spring Boot: ba chỗ hay gặp]
+**1. Field có trạng thái trong bean singleton.** Mọi request dùng chung một instance:
+
+```java
+@Service
+class ReportService {
+    private List<Row> rows = new ArrayList<>();    // sai: hai request cùng ghi vào một list
+    Report build(long userId) { rows.clear(); rows.addAll(load(userId)); return render(rows); }
+}
+// Sửa: biến cục bộ trong method; bean singleton chỉ giữ dependency bất biến
+```
+
+**2. Đọc rồi ghi qua JPA, kể cả trong `@Transactional`:**
+
+```java
+@Transactional
+void withdraw(long id, long amount) {
+    Account a = repo.findById(id).orElseThrow();      // hai request cùng đọc balance = 100
+    a.setBalance(a.getBalance() - amount);            // cùng ghi 100 - amount: lost update
+}
+```
+
+`@Transactional` với READ COMMITTED **không** chặn được. Chọn một: `@Version` (optimistic, retry khi `OptimisticLockException`), `@Lock(PESSIMISTIC_WRITE)` (`SELECT ... FOR UPDATE`), hoặc một câu `UPDATE account SET balance = balance - :amt WHERE id = :id AND balance >= :amt` rồi kiểm số dòng.
+
+**3. "Nếu chưa có thì tạo"** (đăng ký email, tạo ví): hai request cùng thấy "chưa có". Đặt **unique constraint** và bắt `DataIntegrityViolationException` thay vì `existsBy...` rồi `save`.
+
+Test bằng Testcontainers với DB thật và 50 thread xuất phát cùng lúc; H2 có hành vi khoá khác, dễ cho kết quả "xanh" sai.
+::::

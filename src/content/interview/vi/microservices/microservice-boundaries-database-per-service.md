@@ -1,5 +1,5 @@
 ---
-title: "Bạn xác định ranh giới microservice thế nào, và vì sao mỗi service nên có database riêng?"
+title: "Bạn xác định ranh giới microservice thế nào, vì sao mỗi service nên có database riêng, và cách đó sinh ra vấn đề gì?"
 level: mid
 access: free
 order: 20
@@ -38,12 +38,23 @@ Ranh giới đi từ **nghiệp vụ**, không từ bảng hay tầng kỹ thu�
 - Qua **API**, hoặc giữ **bản sao cục bộ** cập nhật từ event (chấp nhận trễ vài giây).
 - "Riêng" có thể chỉ là **schema hoặc user riêng** trên cùng cluster, miễn không ai truy cập trực tiếp dữ liệu của người khác.
 
+## 5. Database riêng sinh ra vấn đề gì?
+
+| Vấn đề | Cách xử lý thường dùng |
+|---|---|
+| Không còn transaction xuyên service | **Saga** + compensation; gửi event qua **outbox** |
+| Không join được giữa hai DB | API composition, **read model** dựng từ event (CQRS) |
+| Dữ liệu trùng, lệch tạm thời | Chấp nhận nhất quán cuối cùng, có một bên là nguồn chuẩn |
+| Không có foreign key xuyên service | Kiểm ở tầng ứng dụng, xử lý event "đã xoá" |
+| Báo cáo toàn hệ thống | CDC đẩy về data warehouse |
+
 ## Tóm tắt
 
 - Ranh giới theo nghiệp vụ: event storming → bounded context.
 - Một đội sở hữu trọn một service.
 - Database per service: không ai đọc ghi thẳng bảng của người khác.
 - Dữ liệu chéo qua API hoặc bản sao từ event.
+- Cái giá: saga, read model, nhất quán cuối cùng.
 
 ## Câu hỏi nối tiếp
 
@@ -53,4 +64,15 @@ Ranh giới đi từ **nghiệp vụ**, không từ bảng hay tầng kỹ thu�
 
 ::::deep[Kiểm chứng ranh giới tự động khi còn là modular monolith]
 Trước khi tách thành service, giữ ranh giới bằng máy: **ArchUnit** viết test "package `order` không được import `payment.internal`", hoặc **Spring Modulith** khai báo module và kiểm tra truy cập chéo, kèm test cho từng module. Khi ranh giới đã đứng vững vài tháng mà không bị vi phạm, tách module thành service ít rủi ro hơn nhiều.
+::::
+
+::::deep[Ví dụ: đặt hàng khi đơn và tồn kho ở hai database]
+Monolith chỉ cần một transaction: tạo đơn + trừ kho. Khi tách:
+
+1. `order-service` ghi đơn trạng thái `PENDING` **và** bản ghi outbox `OrderPlaced` trong **cùng một transaction** của DB order.
+2. Relay (Debezium hoặc job đọc bảng outbox) đẩy event lên Kafka.
+3. `inventory-service` giữ hàng, ghi kết quả kèm outbox `StockReserved` hoặc `StockRejected`; xử lý idempotent theo `orderId`.
+4. `order-service` nhận event, chuyển đơn sang `CONFIRMED` hoặc `CANCELLED`.
+
+Người dùng thấy đơn "đang xử lý" vài trăm mili giây: đó là cái giá nhìn thấy được của database per service, và cần được thống nhất với product từ đầu.
 ::::

@@ -59,3 +59,25 @@ Make the failure-prone step (payment) the pivot; push irreversible steps (partne
 ::::deep[Persisting saga state]
 The orchestrator can restart midway. Saga state (current step, each step's result, deadlines) must live in **a saga table or the workflow engine**, not just in memory, so it resumes at the right place after a restart. Steps that wait on the outside world (an IPN, a partner) need an explicit **timeout** that leads to compensation or hands off to a human.
 ::::
+
+::::deep[How to write one saga step and its compensation correctly]
+```java
+@Transactional   // one local transaction: change state + write the outbox, no network calls here
+public void onPaymentFailed(PaymentFailed e) {
+    Saga saga = sagas.findById(e.sagaId()).orElseThrow();
+    if (saga.isCompensating()) return;                 // duplicate event: ignore (idempotent)
+    saga.startCompensation("payment failed: " + e.reason());
+    outbox.save(new ReleaseSeat(saga.id(), saga.seatId()));   // the compensating command goes via the outbox
+}
+
+// In seat-service: the compensation must be idempotent too
+@Transactional
+public void handle(ReleaseSeat cmd) {
+    if (processed.existsById(cmd.commandId())) return;
+    seats.release(cmd.seatId());                      // seat not held or already released: no error
+    processed.save(new Processed(cmd.commandId()));
+}
+```
+
+Three things must hold: the state change and the outgoing command are **in the same transaction** (outbox), **every handler is idempotent** because brokers deliver at least once, and a compensation **must not fail permanently** (retry with backoff; past the limit, park it in a queue for a human).
+::::

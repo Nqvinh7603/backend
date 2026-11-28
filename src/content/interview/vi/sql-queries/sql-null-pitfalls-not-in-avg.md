@@ -60,3 +60,18 @@ ROUND(100.0 * completed / NULLIF(total, 0), 1)   -- NULL thay vì lỗi
 - **Unique index cho nhiều NULL không?** Có, vì NULL không bằng NULL.
 - **`WHERE col = NULL` trả gì?** Luôn rỗng.
 - **Bẫy:** "`NOT IN` và `NOT EXISTS` luôn tương đương." Chỉ khi cột không có NULL.
+
+::::deep[Bảng chân trị của NOT IN, và vì sao lỗi này hay lọt qua test]
+| Biểu thức | Kết quả | `WHERE` giữ dòng? |
+|---|---|---|
+| `5 NOT IN (1, 2)` | TRUE | Có |
+| `5 NOT IN (1, 2, NULL)` | UNKNOWN | Không |
+| `1 NOT IN (1, NULL)` | FALSE | Không |
+| `NULL NOT IN (1, 2)` | UNKNOWN | Không |
+| `NULL NOT IN (subquery rỗng)` | **TRUE** | Có |
+
+- Lỗi **lọt qua test** vì dữ liệu test thường không có NULL; tới một ngày production có một dòng `customer_id IS NULL`, báo cáo "khách chưa mua hàng" bỗng trả **0 dòng** mà không báo lỗi.
+- `NOT EXISTS` không bị vì nó hỏi "có dòng nào khớp không", một câu chỉ có TRUE hoặc FALSE.
+- Nếu buộc giữ `NOT IN`, lọc NULL ngay trong subquery: `NOT IN (SELECT customer_id FROM orders WHERE customer_id IS NOT NULL)`.
+- Hiệu năng: khai báo cột `NOT NULL` cũng giúp optimizer. MySQL 8 chỉ đổi `NOT IN` thành antijoin khi hai vế không thể NULL; PostgreSQL 19 bắt đầu làm tương tự, các bản trước luôn chạy `SubPlan`.
+::::

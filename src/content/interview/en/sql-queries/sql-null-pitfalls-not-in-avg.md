@@ -60,3 +60,18 @@ ROUND(100.0 * completed / NULLIF(total, 0), 1)   -- NULL instead of an error
 - **Does a unique index allow many NULLs?** Yes, since NULL isn't equal to NULL.
 - **What does `WHERE col = NULL` return?** Always nothing.
 - **Trap:** "`NOT IN` and `NOT EXISTS` are always equivalent." Only when the column has no NULLs.
+
+::::deep[The NOT IN truth table, and why this bug slips past tests]
+| Expression | Result | Kept by `WHERE`? |
+|---|---|---|
+| `5 NOT IN (1, 2)` | TRUE | Yes |
+| `5 NOT IN (1, 2, NULL)` | UNKNOWN | No |
+| `1 NOT IN (1, NULL)` | FALSE | No |
+| `NULL NOT IN (1, 2)` | UNKNOWN | No |
+| `NULL NOT IN (empty subquery)` | **TRUE** | Yes |
+
+- The bug **slips past tests** because test data rarely has NULLs; one day production gets a single row with `customer_id IS NULL`, and the "customers who never ordered" report suddenly returns **0 rows** with no error.
+- `NOT EXISTS` is immune because it asks "is there any matching row", which is only ever TRUE or FALSE.
+- If you must keep `NOT IN`, filter NULLs inside the subquery: `NOT IN (SELECT customer_id FROM orders WHERE customer_id IS NOT NULL)`.
+- Performance: declaring the column `NOT NULL` also helps the optimizer. MySQL 8 turns `NOT IN` into an antijoin only when neither side can be NULL; PostgreSQL 19 starts doing the same, earlier versions always run a `SubPlan`.
+::::

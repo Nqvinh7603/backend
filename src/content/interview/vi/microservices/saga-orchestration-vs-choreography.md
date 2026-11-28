@@ -59,3 +59,25 @@ ReserveSeat (bù: Release) → ChargePayment [pivot] → IssueTicket (retry) →
 ::::deep[Lưu trạng thái saga bền]
 Orchestrator có thể restart giữa chừng. Trạng thái saga (bước hiện tại, kết quả từng bước, deadline) phải nằm ở **bảng saga hoặc workflow engine**, không chỉ trong bộ nhớ, để tiếp tục đúng chỗ sau khi khởi động lại. Bước chờ bên ngoài (đợi IPN, đợi đối tác) cần **timeout** rõ ràng dẫn tới compensation hoặc chuyển người xử lý.
 ::::
+
+::::deep[Một bước saga và bước bù viết thế nào cho đúng]
+```java
+@Transactional   // một transaction cục bộ: đổi trạng thái + ghi outbox, không gọi mạng ở đây
+public void onPaymentFailed(PaymentFailed e) {
+    Saga saga = sagas.findById(e.sagaId()).orElseThrow();
+    if (saga.isCompensating()) return;                 // event lặp: bỏ qua (idempotent)
+    saga.startCompensation("payment failed: " + e.reason());
+    outbox.save(new ReleaseSeat(saga.id(), saga.seatId()));   // lệnh bù đi qua outbox
+}
+
+// Phía seat-service: bước bù cũng phải idempotent
+@Transactional
+public void handle(ReleaseSeat cmd) {
+    if (processed.existsById(cmd.commandId())) return;
+    seats.release(cmd.seatId());                      // ghế chưa giữ hoặc đã nhả: không lỗi
+    processed.save(new Processed(cmd.commandId()));
+}
+```
+
+Ba điều phải đúng: thay đổi trạng thái và lệnh gửi đi nằm **trong cùng transaction** (outbox), **mọi handler idempotent** vì broker giao ít nhất một lần, và bước bù **không được thất bại vĩnh viễn** (retry có backoff; quá số lần thì đưa vào hàng chờ cho người xử lý).
+::::

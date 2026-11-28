@@ -1,0 +1,70 @@
+---
+title: "What is a Docker network? How do containers reach each other by name, and which network types exist?"
+level: junior
+access: free
+order: 290
+tags: [docker, network, dns]
+posts: [docker-cho-spring-boot]
+related: [docker-port-mapping-publish, docker-compose-when-to-use, container-vs-virtual-machine]
+---
+
+## Short answer
+
+Each container has its **own network namespace** (its own IP, routing table and ports). A **Docker network** is a virtual network connecting containers: containers on **the same network** can talk directly, and on a **network you create** (user-defined) they can reach each other **by name** through Docker's embedded DNS. Common drivers: **bridge** (default, one host), **host** (use the host's network directly), **none** (no network), **overlay** (several hosts, Swarm).
+
+## 1. Why does calling `db:5432` work sometimes and not others?
+
+| | Default bridge (`bridge`) | User-defined bridge |
+|---|---|---|
+| Reach each other by name | **No**, only by IP | **Yes**, embedded DNS at `127.0.0.11` |
+| Isolation | Every container without a network lands on it | Only containers attached to it |
+| Attach/detach while running | Recreate the container | `docker network connect/disconnect` |
+
+```bash
+docker network create shop
+docker run -d --name db --network shop -e POSTGRES_PASSWORD=dev postgres:18
+docker run -d --name order --network shop \
+  -e SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/postgres shop/order:1.4.0
+```
+
+Docker Compose creates a dedicated network per project, which is why calling by service name just works in compose.
+
+## 2. How do the drivers differ?
+
+- **bridge**: a private network on one host, NAT to the outside; needs `-p` for outside callers.
+- **host**: the container shares the host's network, no port isolation, no `-p` needed; the best network performance. Full behaviour only on Linux.
+- **none**: loopback only, for data-processing jobs that must not reach the network.
+- **overlay**: connects containers across hosts (Docker Swarm). On Kubernetes the network comes from a CNI plugin, not Docker networks.
+- **macvlan / ipvlan**: the container gets a real IP on the LAN, for legacy systems that need to see each machine.
+
+## 3. Where does `localhost` go inside a container?
+
+**To that container itself**, not the host. To reach a service on the host:
+
+- Docker Desktop: `host.docker.internal`.
+- Linux: add `--add-host=host.docker.internal:host-gateway`.
+
+## Summary
+
+- One network namespace per container.
+- Only containers on the same network talk directly.
+- User-defined networks have DNS by name; the default bridge does not.
+- `localhost` inside a container is the container.
+- Kubernetes uses CNI, not Docker networks.
+
+## Follow-up questions
+
+- **Can two containers on different networks talk?** No, unless you attach one of them to both networks; that is how you separate a frontend tier from the database.
+- **The container name does not resolve even on the same network?** Check the real name with `docker ps`; DNS only resolves names you set and aliases, not the random names Docker generates.
+- **Trap:** "Containers need `-p` to talk to each other." `-p` is only for callers outside the host; containers on the same network use the original port.
+
+::::deep[Debugging networking between two containers]
+```bash
+docker network inspect shop            # who is attached, with which IP
+docker exec -it order getent hosts db  # which IP the name db resolves to
+docker run --rm -it --network shop nicolaka/netshoot \
+  sh -c "nc -zv db 5432; dig db"       # test the port and DNS from the same network
+```
+
+A common failure: the app in the `db` container listens only on `127.0.0.1` instead of `0.0.0.0`, so other containers can't connect even though DNS is right. Check with `ss -ltn` inside the container.
+::::

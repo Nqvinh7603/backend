@@ -1,0 +1,80 @@
+---
+title: "How do you design authentication and authorization for a microservices system?"
+level: senior
+access: pro
+order: 45
+tags: [microservices, oauth2, jwt, authorization, zero-trust]
+posts: [spring-security-rest-jwt-resource-server, microservices-ranh-gioi-service]
+related: [api-gateway-spring-cloud-gateway, resource-server-jwt-validation-checklist, mtls-service-to-service-authentication, idor-object-level-authorization]
+---
+
+## Short answer
+
+**Centralise authentication, distribute authorization.** An **IdP** (Keycloak, Auth0, Cognito) handles login via **OIDC** and issues **short-lived JWT access tokens**. The **gateway** rejects requests without a valid token early, but **every service still verifies the JWT itself** (signature via JWKS, `iss`, `aud`) because the internal network is not trusted. **Coarse** permissions (scopes, roles) are checked at the gateway or at the service's edge; **data-level** permissions ("is this order this user's") **can only be checked by the service that owns the data**. Service-to-service calls use **the service's own identity** (client credentials or mTLS), not a blindly forwarded user token.
+
+## 1. Who does what?
+
+| Component | Responsibility |
+|---|---|
+| IdP | Login, MFA, issuing tokens and rotating signing keys, publishing JWKS |
+| Gateway | Checks the token is valid, rate limits, blocks non-public routes |
+| Each service | Re-verifies the token, checks scopes and **object-level permissions** |
+| Service mesh / mTLS | Authenticates **service to service**, encrypts internal traffic |
+
+## 2. Why doesn't a service simply trust the gateway?
+
+- An attacker inside the network (a compromised pod) can **call the service directly**, bypassing the gateway.
+- A header like `X-User-Id` added by the gateway **can be forged by anyone on the network**.
+- Verifying a JWT with a cached public key **costs no I/O**; it is almost free.
+
+```yaml
+# application.yaml of each service
+spring.security.oauth2.resourceserver.jwt:
+  issuer-uri: https://id.shop.vn/realms/shop
+  audiences: orders-api        # tokens issued for other services are rejected
+```
+
+## 3. Which token does service A send when calling service B?
+
+- **Forward the user's token**: simple, and B knows who is acting; but the token's `aud` must include B too, and the longer it lives the worse a leak is.
+- **Token exchange** (RFC 8693): A trades the user's token for a new token **just for B**, with a narrower scope.
+- **Client credentials**: background jobs and events with no user; A uses its own identity.
+
+## 4. Where does fine-grained authorization live?
+
+- Scopes/roles: `@PreAuthorize("hasAuthority('SCOPE_orders.read')")` right in the service.
+- Object permissions: query with the owner (`WHERE id = ? AND customer_id = ?`), preventing **IDOR**.
+- Complex rules shared across services: a policy engine (OPA, OpenFGA) next to the service; **don't** call a home-made "auth-service" on every request.
+
+## Summary
+
+- IdP + OIDC issue short-lived JWTs; the gateway filters early.
+- Every service verifies signature, `iss` and `aud` itself.
+- Data-level permissions can only be checked by the data's owner.
+- Service-to-service: client credentials, token exchange or mTLS.
+
+## Follow-up questions
+
+- **Revoke access immediately?** Short access tokens (5–15 minutes) plus a `jti` denylist for emergencies; see the JWT revocation question.
+- **Put every permission in the token?** The token bloats, and permission changes wait for expiry; keep coarse roles/scopes in it and look up details in the service.
+- **Trap:** "The gateway checked the token, so inner services needn't." That is the "hard shell, soft centre" model: one compromised pod opens the whole system.
+
+::::deep[Calling another service with client credentials in Spring Boot 4]
+```java
+@Bean
+RestClient inventoryClient(RestClient.Builder builder, OAuth2AuthorizedClientManager manager) {
+    var oauth = new OAuth2ClientHttpRequestInterceptor(manager);   // fetches and refreshes tokens
+    return builder.baseUrl("http://inventory").requestInterceptor(oauth).build();
+}
+
+// application.yaml
+// spring.security.oauth2.client.registration.inventory:
+//   provider: shop-idp
+//   client-id: orders-service
+//   client-secret: ${INVENTORY_CLIENT_SECRET}
+//   authorization-grant-type: client_credentials
+//   scope: inventory.reserve
+```
+
+Each request names its registration with `.attributes(clientRegistrationId("inventory"))`. The token is cached until close to expiry, so the IdP is not called on every request. Service B checks `aud`/the `inventory.reserve` scope like any other client.
+::::

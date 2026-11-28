@@ -53,3 +53,25 @@ The reader reads the DB (v1) → the writer commits v2 and deletes the key → t
 - **What do you ask before designing?** How stale is acceptable: a product price for 5 seconds is not an account balance.
 - **Read-after-write for the writer themselves?** Read straight from the primary for that user; periodically sample cache vs DB to know the real mismatch rate.
 - **Trap:** "Deleting the cache and writing the DB inside one `@Transactional` is atomic." Redis isn't part of the DB transaction.
+
+::::deep[The complete update procedure, step by step]
+**Write path** (cache-aside):
+
+1. Write the DB in a transaction and, **in the same transaction**, an outbox row `ProductChanged(id, version)`; or let CDC read the binlog/WAL.
+2. **After commit**, delete the key once right away (fast, shrinks the stale window). In Spring: `@TransactionalEventListener(phase = AFTER_COMMIT)`.
+3. The outbox/CDC worker deletes the key again **with retries**: the safety net when step 2 fails or the pod dies.
+4. To fully block "slow readers": instead of `DEL`, write a **tombstone** carrying the new `version`, with a short TTL.
+
+**Read path**: on a miss, read the **primary** (not a lagging replica), then set **conditionally on version** with Lua:
+
+```lua
+-- KEYS[1]=key  ARGV[1]=version  ARGV[2]=value  ARGV[3]=ttl seconds
+local cur = redis.call('HGET', KEYS[1], 'v')
+if cur and tonumber(cur) >= tonumber(ARGV[1]) then return 0 end  -- a newer copy or tombstone exists
+redis.call('HSET', KEYS[1], 'v', ARGV[1], 'd', ARGV[2])
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+return 1
+```
+
+A reader that finds a tombstone (`v` without `d`) treats it as a miss. A slow reader carrying an old version meets the newer tombstone and is refused, so the window for overwriting with stale data is gone. The price is much more complexity; do it only for data where a few seconds of staleness really hurts (prices, permissions), otherwise TTL + delete-after-commit + CDC is enough.
+::::
