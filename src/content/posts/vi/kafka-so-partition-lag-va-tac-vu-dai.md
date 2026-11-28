@@ -11,16 +11,23 @@ tags: [kafka, partitioning, consumer-lag, claim-check, dead-letter-topic, long-r
 
 > Cụm bài **Kafka: bài toán và pattern**: **1. Số partition, message lớn, lag và tác vụ chạy lâu** · [2. Dual write, exactly-once và thứ tự message](/posts/kafka-dual-write-exactly-once-va-thu-tu)
 
-Topic quá hẹp, message quá to, consumer tụt lại, một record làm kẹt cả partition: mỗi bài toán một pattern kèm trade-off. Nên đọc trước [Vì sao Kafka nhanh và bền](/posts/kafka-vi-sao-nhanh-va-ben) và [Cấu hình Kafka theo mục tiêu](/posts/cau-hinh-kafka-theo-muc-tieu).
-
 :::summary
+```mermaid
+flowchart LR
+  A["Lag tăng"] --> B{"Produce tăng?"}
+  B -- "có, tạm thời" --> C["Chịu lag, kiểm retention"]
+  B -- "không" --> D{"Xử lý mỗi record chậm hơn?"}
+  D -- "có" --> E["Sửa phụ thuộc chậm: DB, API, GC"]
+  D -- "không" --> F["Scale consumer, tăng partition nếu cần"]
+```
+
 - Số partition = throughput mong muốn / throughput một partition, tính **cả** ghi và đọc, lấy số lớn hơn.
 - Partition chỉ tăng được, và tăng làm đổi partition của key; muốn giảm thì sang topic mới.
-- Message lớn: đừng nâng giới hạn 1 MB lên 10 MB; đưa file lên object storage, gửi URL (claim check).
-- Lag là KPI số một của consumer: tìm nguyên nhân trước, scale sau (scale bị chặn bởi số partition).
-- Tác vụ dài: async mất at-least-once, chỉnh liveness mong manh, pipeline nhiều stage bền nhất.
-- Bẫy số 1: poison pill retry vô hạn làm kẹt partition; giới hạn retry rồi đẩy sang dead letter topic.
+- Message lớn: đừng nâng giới hạn 1 MB; đưa file lên object storage, gửi tham chiếu (**claim check**).
+- **Lag** là KPI số một của consumer: tìm nguyên nhân trước, scale sau.
+- **Poison pill** retry vô hạn làm kẹt partition; giới hạn retry rồi đẩy sang dead letter topic.
 
+**Đọc tiếp nếu:** bạn sắp tạo topic mới, consumer đang tụt lại, hoặc một record lỗi làm đứng cả partition.
 :::
 
 ::::sheet
@@ -101,260 +108,107 @@ h.addNotRetryableExceptions(
 - Group mới trên topic mới quên điểm bắt đầu, `latest` bỏ qua dữ liệu đã chép.
 ::::
 
-## 1. Chọn số partition
+## 1. Vấn đề
 
-**Ý chính:** tính riêng cho phía ghi và phía đọc, lấy số lớn hơn, dư thêm cho tăng trưởng.
+Đội thanh toán thấy lag tăng, liền tăng topic từ 8 lên 32 partition và scale consumer lên 32 pod. Lag **không giảm**: nút cổ chai là DB, 32 pod chỉ dồn thêm kết nối vào DB đang quá tải. Tệ hơn, `murmur2(key) % 32` đổi partition của mọi key, sự kiện cùng tài khoản mất thứ tự trong lúc chuyển.
 
-Khó vì partition **chỉ tăng, không giảm**, và partitioner lấy `murmur2(key) % số_partition`: đổi mẫu số thì key sang partition khác, mất thứ tự.
+## 2. Ý chính
 
-Công thức: `số partition = throughput mong muốn / throughput một partition`. Phía ghi ~10 MB/s mỗi partition; phía đọc phụ thuộc logic và DB, phải load test.
+`số partition = throughput mong muốn / throughput một partition`. Phía ghi khoảng 10 MB/s mỗi partition; phía đọc phụ thuộc logic và DB, phải load test. Ví dụ: đỉnh 5.000 msg/s, một consumer xử lý 400 msg/s → cần 13; chọn **16** để dư và chia đều cho 2, 4, 8 instance.
 
-Ví dụ: thanh toán đỉnh 5.000 msg/s × 500 B = 2,5 MB/s, phía ghi một partition đủ. Một consumer xử lý 400 msg/s, cần 5.000 / 400 = 12,5, tức 13. Chọn **16**: dư và chia đều cho 2, 4, 8 instance.
+Partition **chỉ tăng**. Muốn giảm thì sang topic mới (MirrorMaker 2), và chủ động chọn điểm bắt đầu cho group mới: mặc định `latest` bỏ qua mọi thứ đã sao chép.
 
-:::tradeoff[Cấp dư partition từ đầu hay cấp vừa đủ]{level=senior}
-- **Cấp dư**: tránh xáo key về sau, nhưng tốn tài nguyên broker và client, rebalance chậm hơn.
-- **Vừa đủ**: rẻ, nhưng lần tăng đầu tiên xáo key.
-
-Mình chọn dư ~2 lần mức đỉnh cho topic cần thứ tự theo key, vừa đủ cho topic không key.
-:::
-
-:::pitfall[Thêm partition không làm consumer nhanh hơn khi nút cổ chai là database]{level=mid}
-Thêm consumer chỉ dồn thêm kết nối vào DB đang quá tải. Đo thời gian xử lý một record nằm ở đâu trước.
-:::
-
-::::deep[Bảng gợi ý số partition và giới hạn]
-| Loại topic | Ví dụ | Throughput một partition | Gợi ý |
-| --- | --- | --- | --- |
-| Nặng về ghi | IoT, clickstream | ~10 MB/s ghi; message ~700 B, ~500 B sau nén | < 10k msg/s: < 4; 10k–100k: 8–16; 100k–1M: 20–32 |
-| Nặng về đọc | thanh toán, đơn hàng | phụ thuộc logic và DB, phải load test | < 1k msg/s: ≤ 8; 1k–10k: 8–16 |
-
-- Tăng partition không làm gián đoạn client, nhưng không có lệnh giảm.
-- Cấp dư tốn file handle, bộ nhớ ở broker và client; rebalance và bầu leader chậm hơn; end-to-end latency tăng nhẹ khi `acks=all`. Được: consumer có chỗ scale.
-- Thêm partition và consumer khi DB là nút cổ chai: lag không giảm mà DB còn chậm hơn.
-- Ví dụ thanh toán: consumer phải ghi DB và gọi ledger, con số 400 msg/s lấy từ load test.
-- Theo hướng dẫn của Confluent: tối đa khoảng 4.000 partition mỗi broker và 200.000 mỗi cluster (con số thời ZooKeeper; KRaft nâng giới hạn cluster).
-- Topic nặng về đọc thường nghẽn ở DB hay API phía sau, không phải ở Kafka.
-::::
-
-## 2. Giảm số partition: chuyển sang topic mới
-
-**Ý chính:** tạo topic mới đúng kích thước, sao chép dữ liệu, rồi chuyển producer và consumer theo thứ tự.
-
-1. Tạo topic mới, sao chép bằng MirrorMaker 2.
-2. Bản sao đuổi kịp thì dừng producer một lúc ngắn cho hai bên khớp.
-3. Chuyển producer (nên ghi đôi một thời gian), rồi chuyển consumer.
-4. Chọn điểm bắt đầu: `auto.offset.reset=latest` (consumer phải idempotent) hoặc reset về timestamp lúc cắt (`kafka-consumer-groups --reset-offsets --to-datetime`, chắc chắn trùng một đoạn).
-
-:::pitfall[Group mới trên topic mới không có offset cũ]{level=mid}
-Offset gắn với (group, topic, partition). Không chủ động chọn điểm bắt đầu thì `auto.offset.reset` mặc định `latest` bỏ qua mọi thứ đã sao chép; ghi rõ vào runbook.
-:::
-
-::::deep[Chi tiết từng bước chuyển topic]
-- Sao chép có thể dùng MirrorMaker 2 hoặc một consumer/producer tự viết.
-- Ghi đôi cả hai topic để consumer cũ chưa chuyển không bị đứt.
-- `latest`: bắt đầu từ lúc cắt; vùng chồng lấn có thể đọc trùng.
-- `earliest` hoặc reset offset về timestamp lúc cắt: không bỏ sót, nhưng chắc chắn đọc trùng một đoạn.
-::::
-
-## 3. Message lớn: claim check
-
-**Ý chính:** giới hạn mặc định một record khoảng 1 MB; đừng nâng, đưa payload lên object storage và chỉ gửi tham chiếu.
-
-| Cách | Làm gì | Giá |
+| Bài toán | Cách | Giá |
 | --- | --- | --- |
-| Nâng giới hạn (anti-pattern, thực tế ~10 MB) | `max.message.bytes` (topic), `message.max.bytes` (broker), `max.request.size` (producer), `max.partition.fetch.bytes`, `fetch.max.bytes` (consumer) | Replication chậm, throughput giảm, tốn bộ nhớ consumer, record to chặn record nhỏ phía sau |
-| **Claim check** (ví dụ file báo cáo 20 MB) | Tải file lên S3 (MinIO, GCS), gửi URL, kích thước, checksum | Thêm một hệ thống lưu trữ |
+| Message 20 MB | **claim check**: tải lên S3 trước, gửi key, kích thước, checksum | thêm một hệ lưu trữ, phải dọn file mồ côi |
+| Lag tăng | đo thời gian xử lý mỗi record trước khi scale | scale bị chặn bởi số partition |
+| Tác vụ vài phút | **pipeline** nhiều stage, mỗi stage một topic | nhiều topic hơn |
+| Record luôn lỗi | retry có giới hạn, rồi dead letter topic (DLT) | phá thứ tự theo key nếu non-blocking |
 
-::::deep[Chi tiết claim check: thứ tự ghi, dọn rác, bảo mật]
-- **Thứ tự**: tải file lên **trước**, xác nhận xong mới gửi message. Ngược lại consumer có thể nhận URL trỏ tới file chưa tồn tại.
-- **Dọn rác**: file tải lên mà message không gửi được sẽ mồ côi. Đặt lifecycle rule trên bucket (xoá sau N ngày) dài hơn retention của topic.
-- **Bảo mật**: gửi object key thay vì URL công khai; consumer dùng quyền của nó để đọc, hoặc tạo presigned URL ngắn hạn.
-- **Idempotency**: đặt object key theo nội dung (hash) hoặc theo id nghiệp vụ, để producer retry không tạo nhiều bản.
-- **Message vừa vừa (1–5 MB)**: thử nén (`compression.type=zstd`) trước; JSON thường nén 5–10 lần.
-::::
+Lag vượt retention là **mất dữ liệu**.
 
-## 4. Message lag: đo trước, scale sau
+### 2.1 Tác vụ chạy lâu chọn gì?
 
-**Ý chính:** lag = offset cuối của partition trừ offset đã commit; tìm nguyên nhân trước, scale chỉ đúng khi consumer chậm.
+| Cách | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| Giảm `max.poll.records`, tăng `max.poll.interval.ms` | thời gian xử lý ổn định | một record chậm bất thường là lại rebalance |
+| Pipeline nhiều stage | nhiều bước gọi ngoài, thời gian dao động | luồng đơn giản một bước |
 
-| Đo | Công thức |
-| --- | --- |
-| Theo số message | `log-end-offset − committed-offset`, từng partition |
-| Theo thời gian (dễ đặt SLO, "chậm tối đa 30 giây") | `(last_produced − last_consumed) / tốc độ produce` |
+Tăng `session.timeout.ms` không cứu tác vụ dài: heartbeat chạy trên thread nền, giới hạn bị vượt là `max.poll.interval.ms`.
 
-Lag vượt retention là **mất dữ liệu**. Nguyên nhân: producer tăng đột biến, DB hay API ngoài chậm, tác vụ dài, mạng, GC pause, rebalance liên tục.
+## 3. Trong Java
 
-```mermaid
-flowchart LR
-  A[Lag tăng] --> B{Tốc độ produce tăng?}
-  B -- có, tạm thời --> C[Chờ hoặc chịu lag, kiểm retention]
-  B -- không --> D{Thời gian xử lý mỗi record tăng?}
-  D -- có --> E[Sửa phụ thuộc chậm: DB, API, GC]
-  D -- không --> F{Rebalance liên tục?}
-  F -- có --> G[Xem mục 5: liveness]
-  F -- không --> H[Scale consumer, tăng partition nếu cần]
-```
-
-::::deep[Hậu quả của lag kéo dài]
-- Latency không chấp nhận được với người dùng.
-- Record bị xoá trước khi được đọc nếu lag vượt retention.
-- Consumer bị coi là chết và bị rebalance, nếu nguyên nhân là xử lý lâu (mục 5).
-::::
-
-::::deep[Đo lag: công cụ, metric và code Java]
-- **CLI**: `kafka-consumer-groups.sh --bootstrap-server ... --describe --group payment` in `CURRENT-OFFSET`, `LOG-END-OFFSET`, `LAG` cho từng partition.
-- **Metric phía consumer**: `records-lag-max` (JMX, client Java) cho biết partition tụt nhiều nhất mà consumer đó đang giữ. Không thấy được partition chưa ai giữ.
-- **Giám sát từ ngoài**: Burrow (đánh giá trạng thái theo cửa sổ thay vì ngưỡng cứng), Kafka Lag Exporter (lag theo thời gian, xuất cho Prometheus), Confluent Control Center.
-- **Tự đo bằng AdminClient**:
-
-```java
-try (Admin admin = Admin.create(props)) {
-  Map<TopicPartition, OffsetAndMetadata> committed =
-      admin.listConsumerGroupOffsets("payment").partitionsToOffsetAndMetadata().get();
-  Map<TopicPartition, OffsetSpec> latest = committed.keySet().stream()
-      .collect(Collectors.toMap(tp -> tp, tp -> OffsetSpec.latest()));
-  var ends = admin.listOffsets(latest).all().get();
-  committed.forEach((tp, om) ->
-      System.out.printf("%s lag=%d%n", tp, ends.get(tp).offset() - om.offset()));
-}
-```
-
-- **Cảnh báo tốt**: lag theo thời gian vượt SLO trong 5 phút liên tục, và lag vượt 50% retention (sắp mất dữ liệu).
-::::
-
-## 5. Tác vụ chạy lâu: async, chỉnh liveness, pipeline
-
-**Ý chính:** khi một record cần vài phút (báo cáo, job ML, hồ sơ vay): xử lý bất đồng bộ, nới liveness, hoặc chia pipeline.
-
-Không `poll()` trong `max.poll.interval.ms` (mặc định 5 phút) hoặc không heartbeat trong `session.timeout.ms` (mặc định 45 giây) là bị coi là chết: rebalance, record dở bị xử lý lại, lặp vòng ([chi tiết](/posts/kafka-consumer-group-rebalance-va-liveness)).
-
-| Cách | Làm gì | Được | Mất |
-| --- | --- | --- | --- |
-| Async | commit ngay, giao thread pool | latency thấp | at-most-once, mất thứ tự |
-| Chỉnh liveness | giảm `max.poll.records`, tăng `max.poll.interval.ms` | không sửa code | mong manh |
-| Pipeline | mỗi stage một consumer đọc topic của stage trước | at-least-once, theo dõi từng stage | nhiều topic hơn |
-
-```mermaid
-flowchart LR
-  C[(command topic)] --> S0[Stage 0: kiểm tra hồ sơ]
-  S0 --> T1[(stage-1 topic)]
-  T1 --> S1[Stage 1: chấm điểm]
-  S1 --> T2[(stage-2 topic)]
-  T2 --> S2[Stage 2: tạo hợp đồng]
-```
-
-:::pitfall[Tăng `session.timeout.ms` không cứu được tác vụ dài]{level=senior}
-Từ Kafka 0.10.1 (KIP-62), heartbeat chạy trên thread nền; giới hạn bị vượt là `max.poll.interval.ms`. Tăng `session.timeout.ms` chỉ làm phát hiện consumer chết thật chậm hơn.
-:::
-
-:::tradeoff[Chỉnh liveness hay chia pipeline cho tác vụ dài]{level=senior}
-- **Chỉnh liveness**: thời gian ổn định; giữ `số record × thời gian tệ nhất mỗi record` nhỏ hơn hẳn `max.poll.interval.ms`.
-- **Pipeline**: thời gian dao động hoặc nhiều bước gọi ngoài; lỗi stage nào retry stage đó.
-- **Async commit-trước**: chỉ khi mất record chấp nhận được (log, metric).
-:::
-
-::::deep[So sánh đầy đủ và biến thể pipeline gọn hơn]
-| Cách | Làm gì | Được | Mất |
-| --- | --- | --- | --- |
-| Async | poll, commit ngay, giao record cho thread pool | latency thấp, vòng poll đơn giản | at-most-once (crash là mất), khó xử lý lỗi, mất thứ tự |
-| Chỉnh liveness | giảm `max.poll.records` (500), tăng `max.poll.interval.ms` | không sửa code | mong manh: một record chậm bất thường là lại rebalance; phát hiện consumer treo chậm hơn |
-| Pipeline | chia thành stage, mỗi stage là một consumer đọc topic của stage trước | at-least-once, theo dõi được từng stage, stage tách rời, trong một quy trình vẫn có thứ tự | nhiều topic hơn, các quy trình khác nhau xen kẽ nhau |
-
-Một **Initializer** đọc command topic và ghi stage đầu vào **một** stage topic chung; một **Stage Processor** đọc stage topic, làm một bước, rồi ghi stage kế tiếp vào chính topic đó cho tới khi xong. Pipeline nhiều stage giữ mỗi stage ngắn. Hay gặp gợi ý tăng `session.timeout.ms` cùng với `max.poll.interval.ms`; đó là gợi ý sai như pitfall ở trên.
-::::
-
-::::deep[Cách thứ tư: pause partition và xử lý ngoài vòng poll]
-Muốn giữ at-least-once mà không chia pipeline: poll một batch, gọi `consumer.pause(assignment)`, giao batch cho worker thread, và **vẫn gọi `poll()` định kỳ** (trả về rỗng vì đang pause) để không vượt `max.poll.interval.ms`. Worker xong thì commit offset của batch đó từ thread poll (KafkaConsumer không thread-safe), rồi `resume()`.
-
-Cần xử lý `onPartitionsRevoked`: đợi worker xong hoặc huỷ, commit những gì đã xong, trước khi nhường partition. Spring Kafka có sẵn hỗ trợ tương tự; nếu tự viết thì đây là chỗ hay sai nhất.
-
-Một lựa chọn khác cho job thật sự dài (hàng chục phút): Kafka chỉ chở **lệnh**, job ghi trạng thái vào DB (bảng job với `status`, `attempt`, `heartbeat_at`), và một scheduler riêng dọn job treo. Lúc đó Kafka không còn phải giữ consumer sống trong suốt job.
-::::
-
-## 6. Poison pill, retry topic và dead letter topic
-
-**Ý chính:** retry vài lần có backoff, rồi đẩy record luôn lỗi sang dead letter topic (DLT) để partition chạy tiếp.
-
-Lỗi tạm thời (DB timeout, API 503) thì retry; lỗi vĩnh viễn (không deserialize được, sai nghiệp vụ) thì đẩy thẳng sang DLT. Client thuần kẹt ở offset lỗi tới khi `seek` qua ([bài consumer group](/posts/kafka-consumer-group-rebalance-va-liveness)).
-
-| Kiểu retry | Cách làm | Thứ tự theo key | Khi nào dùng |
-| --- | --- | --- | --- |
-| Blocking | retry tại chỗ, backoff có giới hạn, rồi DLT | giữ | cần thứ tự (sự kiện số dư) |
-| Non-blocking | chuyển record sang `orders-retry-1m`, `orders-retry-10m`, rồi `orders-dlt` | mất | độc lập giữa các record (gửi email) |
-
-::::deep[Poison pill ở client thuần]
-Với client thuần (không Spring), record không deserialize được làm `poll()` ném lỗi ở cùng offset mãi cho tới khi bạn `seek` qua. Lỗi tạm thời: retry có ích; lỗi vĩnh viễn: retry vô ích.
-::::
-
-::::deep[Spring Kafka: DefaultErrorHandler, @RetryableTopic và lỗi deserialize]
-**Blocking retry rồi DLT**:
+Spring Kafka: retry có backoff, rồi DLT; lỗi vĩnh viễn đi thẳng.
 
 ```java
 @Bean
 DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> template) {
-  var recoverer = new DeadLetterPublishingRecoverer(template); // gửi sang <topic>-dlt
-  var backoff = new ExponentialBackOffWithMaxRetries(3);
-  backoff.setInitialInterval(1_000);
-  backoff.setMultiplier(2.0);
-  var handler = new DefaultErrorHandler(recoverer, backoff);
-  handler.addNotRetryableExceptions(ValidationException.class); // lỗi vĩnh viễn: DLT ngay
-  return handler;
+    var recoverer = new DeadLetterPublishingRecoverer(template);   // gửi sang <topic>-dlt
+    var backoff = new ExponentialBackOffWithMaxRetries(3);
+    backoff.setInitialInterval(1_000);
+    backoff.setMultiplier(2.0);                                    // 1 s, 2 s, 4 s
+    var handler = new DefaultErrorHandler(recoverer, backoff);
+    handler.addNotRetryableExceptions(                             // lỗi vĩnh viễn: DLT ngay
+        DeserializationException.class, ValidationException.class);
+    return handler;
 }
+// Record lỗi DB 3 lần liền -> orders-dlt, partition chạy tiếp; lỗi deserialize -> DLT ngay
 ```
 
-**Non-blocking retry**: `@RetryableTopic(attempts = "4", backoff = @Backoff(delay = 60_000, multiplier = 10))` trên listener; Spring tự tạo các topic retry và DLT.
+Retry tại chỗ giữ thứ tự theo key; `@RetryableTopic` (non-blocking) thì không. Kèm `ErrorHandlingDeserializer` để lỗi deserialize đi qua handler thay vì kẹt `poll()`.
 
-**Poison pill do deserialize**: lỗi xảy ra trong `poll()`, trước khi tới listener, nên consumer kẹt ở offset đó. Bọc deserializer thật bằng `ErrorHandlingDeserializer` để lỗi thành một record mang exception, error handler đẩy được nó sang DLT.
-
-**DLT cần chủ nhân**: cảnh báo khi DLT có record, dashboard xem header lỗi (Spring thêm `kafka_dlt-exception-message`, topic và offset gốc), và công cụ replay record từ DLT về topic chính sau khi sửa lỗi.
+::::deep[Đo lag và claim check chi tiết]
+- `kafka-consumer-groups.sh --describe --group payment` in `CURRENT-OFFSET`, `LOG-END-OFFSET`, `LAG` từng partition. Metric `records-lag-max` chỉ thấy partition consumer đó đang giữ; Burrow hoặc Kafka Lag Exporter giám sát từ ngoài, xuất lag theo thời gian cho Prometheus.
+- Nguyên nhân lag hay gặp: producer tăng đột biến, DB hay API ngoài chậm, GC pause, rebalance liên tục.
+- Claim check: tải file **trước**, xác nhận xong mới gửi message. Lifecycle rule trên bucket (xoá sau N ngày) dài hơn retention của topic. Gửi object key thay vì URL công khai. Đặt key theo hash nội dung để retry không tạo nhiều bản.
+- Message 1–5 MB: thử `compression.type=zstd` trước; JSON thường nén 5–10 lần.
+- Nâng giới hạn message lên 10 MB phải sửa 5 tham số ở topic, broker, producer, consumer, và làm replication chậm, record to chặn record nhỏ phía sau.
 ::::
 
-## 7. Hot partition
+## 4. Làm việc với AI
 
-**Ý chính:** key lệch (merchant lớn, tài khoản bot) dồn tải vào một partition; thêm partition không giúp.
+**Giao cho AI:** tính số partition từ load test, cấu hình error handler và DLT.
 
-| Việc | Cách |
-| --- | --- |
-| Phát hiện | Bytes-in theo partition lệch hẳn, lag chỉ tăng ở một partition, một consumer CPU cao còn lại rảnh |
-| Tách key nóng | Hậu tố (`merchant-42#0..7`) rải ra 8 partition; mất thứ tự riêng key đó, hoặc gộp lại ở bước sau |
-| Tách đường | Key nóng sang topic riêng, consumer riêng |
-| Consumer nhanh hơn | Gom nhiều record cùng key thành một lần ghi DB |
+**Tự kiểm trong code AI viết:**
 
-## Bài tập
+- [ ] Số partition có phép tính từ throughput đo được, không phải "cứ 32 cho chắc".
+- [ ] Không nâng `max.message.bytes`; payload lớn qua claim check.
+- [ ] Retry có giới hạn; lỗi vĩnh viễn đi thẳng DLT; có người đọc DLT.
+- [ ] `max.poll.records × p99 xử lý` nhỏ hơn hẳn `max.poll.interval.ms`.
 
-### Bài 1: Tính số partition
+## 5. Bài tập
 
-Topic `user-click`: đỉnh 200.000 sự kiện/giây, mỗi sự kiện 600 B sau nén, consumer chỉ ghi vào ClickHouse theo lô và một consumer xử lý được 30.000 sự kiện/giây. Topic `loan-application`: đỉnh 50 hồ sơ/giây, mỗi hồ sơ cần 2 giây xử lý. Tính số partition cho mỗi topic và chỉ ra rủi ro chính.
+### Bài 1: Chọn số partition
+
+Topic `orders`: đỉnh 6.000 msg/s, 800 byte mỗi message. Load test: một consumer xử lý 500 msg/s, DB chịu tối đa 20 kết nối ghi. Cần thứ tự theo `customer_id`. AI đề xuất 64 partition "cho thoải mái". Chọn số, nêu lý do.
 
 ::::deep[Lời giải Bài 1]
-**`user-click`**: phía ghi 200.000 × 600 B = 120 MB/s; với ~10 MB/s mỗi partition cần 12. Phía đọc 200.000 / 30.000 ≈ 6,7, cần 7. Lấy số lớn hơn là 12, dư cho tăng trưởng thành **24** (chia hết cho 2, 3, 4, 6, 8, 12). Rủi ro: broker và đĩa (120 MB/s × RF 3 = 360 MB/s ghi trong cluster), không phải số partition.
+- Phía ghi: 6.000 × 800 B ≈ 4,8 MB/s, một partition đủ.
+- Phía đọc: 6.000 / 500 = 12 consumer.
+- DB chỉ chịu 20 kết nối ghi: hơn 20 consumer là vô ích.
 
-**`loan-application`**: một consumer xử lý tuần tự được 0,5 hồ sơ/giây, cần 50 / 0,5 = 100 consumer song song, tức 100 partition: quá nhiều cho 50 msg/s. Đây là tác vụ chạy lâu: chia pipeline, hoặc để Kafka chở lệnh và chạy job trên worker pool riêng có trạng thái trong DB. Khi đó 8–12 partition là đủ.
+Chọn **16** hoặc **24**: dư khoảng 1,5–2 lần đỉnh, dưới giới hạn DB, chia đều cho nhiều số instance. 64 partition không giúp vì DB là trần, còn tốn tài nguyên broker và làm rebalance chậm. Vì cần thứ tự theo key, cấp dư ngay từ đầu để tránh phải tăng sau (xáo key).
 ::::
 
-### Bài 2: Lag tăng lúc 2 giờ sáng
+### Bài 2: Đọc sự cố partition đứng
 
-Mỗi đêm lúc 2:00, lag topic `payment-events` tăng từ 0 lên 400.000 trong 20 phút rồi giảm dần tới 4:00. Tốc độ produce không đổi. Liệt kê các giả thuyết theo thứ tự kiểm tra và metric để xác nhận mỗi giả thuyết.
+Lag của `orders-7` tăng đều từ 02:00, các partition khác bình thường. Log consumer lặp `Retrying record orders-7@88231` mỗi giây với `JsonParseException`. Error handler đang là `FixedBackOff(1000, FixedBackOff.UNLIMITED_ATTEMPTS)`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
 
 ::::deep[Lời giải Bài 2]
-Produce không đổi nên nghi phía consumer và phụ thuộc của nó:
-
-1. **Job batch đêm tranh DB** (backup, báo cáo, `VACUUM`): xem latency query của consumer và tải DB lúc 2:00.
-2. **Rebalance liên tục**: xem log `Revoke`/`Assign` và metric `rebalance-rate-per-hour`; có thể do deploy tự động hoặc tác vụ dài vượt `max.poll.interval.ms`.
-3. **GC pause dài**: GC log, `jvm_gc_pause_seconds` lúc 2:00 (ví dụ do cache được nạp lại).
-4. **Phụ thuộc ngoài chậm** (ngân hàng đối tác bảo trì đêm): latency gọi API theo giờ.
-
-Chỉ khi cả bốn đều sạch mới tính tăng consumer. Đồng thời kiểm tra 400.000 record còn xa retention để chắc không mất dữ liệu.
+- **Chẩn đoán:** poison pill. Record ở offset 88231 không parse được (lỗi vĩnh viễn) nhưng handler retry vô hạn, nên partition 7 đứng ở đó.
+- **15 phút:** chuyển record đó sang DLT bằng tay (đọc bằng `kafka-console-consumer --partition 7 --offset 88231`, ghi sang `orders-dlt`), rồi reset offset của group lên 88232 khi consumer dừng.
+- **Sửa gốc:** `ErrorHandlingDeserializer` + `DefaultErrorHandler` với retry có giới hạn, `addNotRetryableExceptions` cho lỗi deserialize, `DeadLetterPublishingRecoverer`. Tìm producer đã ghi JSON hỏng và thêm schema validation phía producer.
 ::::
 
-## Ghi nhớ
+## Tóm tắt
 
-- [ ] Tính số partition từ throughput ghi và đọc (đã load test), chọn số chia hết nhiều (12, 24).
-- [ ] Giảm partition bằng topic mới; biết chỗ consumer đọc trùng.
-- [ ] Claim check tốt hơn nâng `max.message.bytes`.
-- [ ] Đo lag theo số và theo thời gian; tìm nguyên nhân trước khi scale.
-- [ ] So sánh async, chỉnh liveness, pipeline cho tác vụ dài.
-- [ ] Poison pill: giới hạn retry rồi đẩy sang DLT.
+- Số partition tính từ throughput đo được ở cả hai phía, dư cho tăng trưởng.
+- Partition chỉ tăng; tăng làm xáo key. Giảm thì sang topic mới.
+- Message lớn đi qua claim check, không nâng giới hạn.
+- Lag: tìm nguyên nhân trước, scale sau.
+- Retry có giới hạn, lỗi vĩnh viễn sang DLT.
+
+Đọc thêm: [Phần 2: Dual write, exactly-once và thứ tự message](/posts/kafka-dual-write-exactly-once-va-thu-tu).
 
 ## Từ vựng tiếng Anh
 
