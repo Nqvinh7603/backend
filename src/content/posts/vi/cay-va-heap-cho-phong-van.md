@@ -1,6 +1,6 @@
 ---
 title: "Luyện phỏng vấn: cây nhị phân, BST và heap trong Java"
-description: "Chín bài phỏng vấn kiểu LeetCode về cây và heap: duyệt cây đệ quy và bằng stack, BFS theo tầng, kiểm tra BST, LCA, chiều cao và đường kính, top-K, gộp K danh sách, median bằng hai heap và TreeMap. Code Java 21 đã chạy thử, kèm độ phức tạp và edge case."
+description: "Khuôn giải các bài phỏng vấn về cây và heap: hỏi hai con rồi gộp, BFS theo tầng, kiểm tra BST bằng khoảng min-max, top-K bằng min-heap, median bằng hai heap, TreeMap cho khoảng gần nhất; kèm bẫy tràn stack và comparator tràn số."
 date: 2026-11-18
 area: dsa
 level: mid
@@ -11,31 +11,24 @@ tags: [binary-tree, bst, heap, priority-queue, top-k, treemap]
 
 > Cụm bài **Luyện phỏng vấn thuật toán**: **1. Cây và heap** · [2. Đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong)
 
-Chín bài phỏng vấn hay gặp về cây nhị phân, cây tìm kiếm nhị phân (BST) và heap, có lời giải Java 21 đã chạy thử. Nên đọc trước: [đệ quy và call stack](/posts/de-quy-va-tim-kiem-nhi-phan), [stack và queue](/posts/cau-truc-du-lieu), [TreeMap và Comparator](/posts/treemap-comparator-va-iterator).
-
 :::summary
-- Bài cây: đệ quy "hỏi hai con rồi gộp" (chiều cao, đường kính, LCA), O(n); "theo tầng" thì BFS.
-- BST: inorder ra dãy tăng; kiểm tra phải truyền **khoảng (min, max)** xuống.
-- `PriorityQueue` mặc định là **min-heap**; max-heap dùng `Comparator.reverseOrder()`.
-- Top-K lớn nhất: min-heap kích thước K, O(n log K).
-- Median của luồng số: hai heap lệch nhau tối đa 1 phần tử.
-- Bẫy số 1: đệ quy trên cây lệch tràn stack; comparator `b - a` tràn số.
-
-**Hình dung:** cây là sơ đồ tổ chức, sếp hỏi hai trưởng nhóm rồi gộp; heap là phòng cấp cứu, ca nặng nhất vào trước.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
 flowchart TD
-  Q{"Đề hỏi gì?"} -->|"Thông tin cả cây"| R["Đệ quy: hỏi hai con, gộp"]
-  Q -->|"Theo tầng, gần gốc nhất"| B["BFS với queue"]
-  Q -->|"Có thứ tự, BST"| I["Inorder hoặc khoảng min-max"]
-  Q -->|"K lớn nhất, nhỏ nhất"| H["Heap kích thước K"]
-  Q -->|"Median luồng số"| T["Hai heap"]
-  Q -->|"Tìm khoảng gần nhất"| M["TreeMap floor, ceiling"]
-  R --> S["Cây lệch: dùng stack tường minh"]
+  Q{"Đề hỏi gì?"} -->|"thông tin cả cây"| R["Đệ quy: hỏi hai con, gộp"]
+  Q -->|"theo tầng, gần gốc nhất"| B["BFS với queue"]
+  Q -->|"có thứ tự, BST"| I["Inorder hoặc khoảng min-max"]
+  Q -->|"K lớn nhất, median"| H["Heap"]
+  Q -->|"khoảng gần nhất"| M["TreeMap floor, ceiling"]
 ```
+
+- Bài cây: đệ quy "hỏi hai con rồi gộp" (chiều cao, đường kính, LCA), O(n); "theo tầng" thì BFS.
+- BST: inorder ra dãy tăng; kiểm tra phải truyền **khoảng (min, max)** xuống, không chỉ so với con.
+- `PriorityQueue` mặc định là **min-heap**; top-K lớn nhất dùng min-heap kích thước K, O(n log K).
+- Median của luồng số: hai heap lệch nhau tối đa 1 phần tử.
+- Đệ quy trên cây lệch tràn stack; comparator `b - a` tràn số.
+
+**Đọc tiếp nếu:** bạn sắp phỏng vấn thuật toán, hoặc duyệt code AI viết có cây hay `PriorityQueue`.
+:::
 
 ::::sheet
 ### Duyệt cây nhị phân
@@ -106,859 +99,127 @@ Giữ **min-heap kích thước K** để lấy K số lớn nhất: gốc là s
 - Kiểm tra BST chỉ so cha với con trực tiếp.
 ::::
 
-## 1. Cây nhị phân: duyệt và đệ quy
+## 1. Vấn đề
 
-**Ý chính:** bốn cách duyệt và một khuôn đệ quy giải gần hết các bài.
+Ứng viên viết `isValidBST` so mỗi nút với hai con, qua 3 test mẫu, rồi trượt test thứ 4. Code AI viết `new PriorityQueue<>((a, b) -> b - a)` chạy đúng hàng tháng, rồi xếp sai khi có số âm lớn. Cả hai lỗi không ném exception.
 
-Các bài dùng chung class nút này:
+## 2. Ý chính
 
-```java
-class TreeNode {
-    int val; TreeNode left, right;
-    TreeNode(int val) { this.val = val; }
-    TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
-}
-```
+Phần lớn bài cây giải bằng một khuôn: **hỏi hai con, gộp kết quả ở nút hiện tại**, O(n). **BST** (cây tìm kiếm nhị phân): mọi nút trong cây con trái nhỏ hơn, cây con phải lớn hơn, nên inorder ra dãy tăng. **Heap** là cây gần đầy đủ lưu trong mảng, gốc luôn nhỏ nhất (min-heap): xem gốc O(1), thêm hoặc lấy O(log n).
 
-| Cách duyệt | Thứ tự | Dùng khi |
+| Đề nói | Khuôn | Độ phức tạp |
 | --- | --- | --- |
-| Preorder | gốc, trái, phải | sao chép cây, serialize |
-| Inorder | trái, gốc, phải | BST ra dãy tăng |
-| Postorder | trái, phải, gốc | tính từ dưới lên: chiều cao, xoá cây |
-| Level order | từng tầng, trái sang phải | khoảng cách tới gốc, in theo tầng |
-
-### 1.1. Duyệt inorder và preorder (tương tự LeetCode 94, 144)
-
-**Đề:** trả về giá trị theo inorder (và preorder), làm cả bản không đệ quy.
-
-**Ý tưởng:** thay call stack bằng `ArrayDeque` ([vì sao không dùng `Stack`](/posts/java-collections-ben-trong-jdk)). Inorder đi trái hết cỡ, lấy ra, rẽ phải.
-
-::::deep[Lời giải inorder bằng ArrayDeque]
-
-```java
-import java.util.*;
-
-public class Main {
-    static class TreeNode {
-        int val; TreeNode left, right;
-        TreeNode(int val) { this.val = val; }
-        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
-    }
-
-    static List<Integer> inorderIterative(TreeNode root) {
-        List<Integer> out = new ArrayList<>();
-        Deque<TreeNode> stack = new ArrayDeque<>();
-        TreeNode cur = root;
-        while (cur != null || !stack.isEmpty()) {
-            while (cur != null) {          // go as far left as possible
-                stack.push(cur);
-                cur = cur.left;
-            }
-            cur = stack.pop();             // leftmost unvisited node
-            out.add(cur.val);
-            cur = cur.right;               // then its right subtree
-        }
-        return out;
-    }
-
-    //        4
-    //      2   6
-    //     1 3 5 7
-    static TreeNode sample() {
-        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
-                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-
-    public static void main(String[] args) {
-        check("[1, 2, 3, 4, 5, 6, 7]", inorderIterative(sample()));
-        check("[]", inorderIterative(null));
-        check("[1, 2, 3]", inorderIterative(new TreeNode(1, null, new TreeNode(2, null, new TreeNode(3)))));
-    }
-}
-```
-
-::::
-
-::::deep[Bản đệ quy và preorder bằng stack]
-```java
-import java.util.*;
-
-public class Main {
-    static class TreeNode {
-        int val; TreeNode left, right;
-        TreeNode(int val) { this.val = val; }
-        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
-    }
-
-    static List<Integer> inorderRecursive(TreeNode root) {
-        List<Integer> out = new ArrayList<>();
-        inorder(root, out);
-        return out;
-    }
-    private static void inorder(TreeNode node, List<Integer> out) {
-        if (node == null) return;
-        inorder(node.left, out);
-        out.add(node.val);
-        inorder(node.right, out);
-    }
-
-    static List<Integer> preorderIterative(TreeNode root) {
-        List<Integer> out = new ArrayList<>();
-        if (root == null) return out;
-        Deque<TreeNode> stack = new ArrayDeque<>();
-        stack.push(root);
-        while (!stack.isEmpty()) {
-            TreeNode node = stack.pop();
-            out.add(node.val);
-            if (node.right != null) stack.push(node.right); // right first so left pops first
-            if (node.left != null) stack.push(node.left);
-        }
-        return out;
-    }
-
-    //        4
-    //      2   6
-    //     1 3 5 7
-    static TreeNode sample() {
-        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
-                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check("[1, 2, 3, 4, 5, 6, 7]", inorderRecursive(sample()));
-        check("[4, 2, 1, 3, 6, 5, 7]", preorderIterative(sample()));
-        check("[]", preorderIterative(null));
-    }
-}
-```
-
-Bản đệ quy chỉ chép lại định nghĩa. Postorder bằng stack khó hơn một chút. Preorder bản lặp đẩy con phải trước để con trái ra trước. Mẹo nhanh cho postorder: chạy preorder kiểu "gốc, phải, trái" rồi đảo ngược kết quả. Người phỏng vấn hay hỏi tiếp "bỏ đệ quy đi", nên cần thuộc bản lặp.
-::::
-
-::::deep[Độ phức tạp và edge case]
-**Độ phức tạp:** O(n) thời gian, O(h) bộ nhớ (h là chiều cao: O(log n) khi cân bằng, O(n) khi lệch). **Edge case:** cây rỗng; cây lệch hẳn một phía.
-::::
-
-:::pitfall[Đệ quy trên cây lệch làm tràn stack]{level=mid}
-Đo trên JDK 21: `maxDepth` đệ quy chạy được cây lệch 10.000 nút nhưng ném `StackOverflowError` ở 100.000 nút. Cây do người dùng tạo thì dùng bản lặp.
-:::
-
-::::deep[Cây lệch trong thực tế]
-- Cây không cân bằng có thể sâu bằng số nút; số đo trên dùng stack mặc định của JVM.
-- Cây do người dùng tạo hay lệch: danh mục, comment lồng nhau.
-- Xem thêm [call stack của JVM](/posts/de-quy-va-tim-kiem-nhi-phan) và [cách khử đệ quy](/posts/bai-tap-de-quy-va-sap-xep).
-::::
-
-### 1.2. Duyệt theo tầng (tương tự LeetCode 102)
-
-**Đề:** trả giá trị các nút theo từng tầng, mỗi tầng một danh sách.
-
-**Ý tưởng:** BFS; đọc `queue.size()` **trước** vòng for là ra số nút của tầng hiện tại.
-
-::::deep[Lời giải duyệt theo tầng]
-
-```java
-import java.util.*;
-
-public class Main {
-    static class TreeNode {
-        int val; TreeNode left, right;
-        TreeNode(int val) { this.val = val; }
-        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
-    }
-
-    static List<List<Integer>> levelOrder(TreeNode root) {
-        List<List<Integer>> levels = new ArrayList<>();
-        if (root == null) return levels;
-        Queue<TreeNode> queue = new ArrayDeque<>();
-        queue.offer(root);
-        while (!queue.isEmpty()) {
-            int size = queue.size();               // nodes on the current level
-            List<Integer> level = new ArrayList<>(size);
-            for (int i = 0; i < size; i++) {
-                TreeNode node = queue.poll();
-                level.add(node.val);
-                if (node.left != null) queue.offer(node.left);
-                if (node.right != null) queue.offer(node.right);
-            }
-            levels.add(level);
-        }
-        return levels;
-    }
-
-    //        4
-    //      2   6
-    //     1 3 5 7
-    static TreeNode sample() {
-        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
-                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check("[[4], [2, 6], [1, 3, 5, 7]]", levelOrder(sample()));
-        check("[]", levelOrder(null));
-        check("[[1], [2], [3]]", levelOrder(new TreeNode(1, null, new TreeNode(2, null, new TreeNode(3)))));
-    }
-}
-```
-
-Độ rộng lớn nhất cỡ n/2 nằm ở tầng cuối của cây đầy đủ. Cùng khuôn: nhìn cây từ bên phải, duyệt zigzag, độ sâu nhỏ nhất. Thứ tự trong tầng là từ trái sang phải.
-::::
-
-::::deep[Độ phức tạp và edge case]
-**Độ phức tạp:** O(n) thời gian, O(w) bộ nhớ, w là độ rộng lớn nhất. **Edge case:** cây rỗng; cây lệch.
-::::
-
-### 1.3. Chiều cao và đường kính (tương tự LeetCode 104, 543)
-
-**Đề:** tính chiều cao (số nút trên đường dài nhất từ gốc tới lá) và đường kính (số cạnh của đường dài nhất giữa hai nút).
-
-**Ý tưởng:** đường dài nhất **qua** một nút dài `height(trái) + height(phải)` cạnh; cập nhật kỷ lục ngay khi tính chiều cao.
-
-::::deep[Lời giải chiều cao và đường kính]
-
-```java
-import java.util.*;
-
-public class Main {
-    static class TreeNode {
-        int val; TreeNode left, right;
-        TreeNode(int val) { this.val = val; }
-        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
-    }
-
-    static int maxDepth(TreeNode root) {
-        if (root == null) return 0;
-        return 1 + Math.max(maxDepth(root.left), maxDepth(root.right));
-    }
-
-    static int diameter(TreeNode root) {
-        int[] best = {0};
-        height(root, best);
-        return best[0];
-    }
-    private static int height(TreeNode node, int[] best) {
-        if (node == null) return 0;
-        int l = height(node.left, best);
-        int r = height(node.right, best);
-        best[0] = Math.max(best[0], l + r);   // longest path through this node (in edges)
-        return 1 + Math.max(l, r);
-    }
-
-    //        4
-    //      2   6
-    //     1 3 5 7
-    static TreeNode sample() {
-        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
-                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(3, maxDepth(sample()));
-        check(4, diameter(sample()));
-        check(0, diameter(new TreeNode(1)));
-        // longest path (4-3-2-5-6) does not pass through the root 1
-        TreeNode offRoot = new TreeNode(1, new TreeNode(2, new TreeNode(3, new TreeNode(4), null),
-                                                       new TreeNode(5, null, new TreeNode(6))), null);
-        check(4, diameter(offRoot));
-    }
-}
-```
-
-Đây là khuôn "hỏi hai con rồi gộp": tính chiều cao từ dưới lên, chỉ một lần duyệt. Gọi `maxDepth` riêng cho từng nút thì thành O(n²) với cây lệch.
-::::
-
-::::deep[Độ phức tạp và edge case]
-**Độ phức tạp:** O(n) thời gian, O(h) bộ nhớ. **Edge case:** đường kính **không nhất thiết đi qua gốc**; cây một nút có đường kính 0.
-::::
-
-## 2. Cây tìm kiếm nhị phân (BST)
-
-**Ý chính:** trái nhỏ hơn, phải lớn hơn **cả cây con**, nên inorder ra dãy tăng.
-
-Mỗi bước bỏ được nửa cây: tìm, thêm, xoá tốn O(h): O(log n) khi cân bằng, O(n) khi lệch. Vì vậy `TreeMap` là cây đỏ đen (red-black tree) **tự cân bằng**.
-
-### 2.1. Kiểm tra một cây có phải BST (tương tự LeetCode 98)
-
-**Đề:** kiểm tra một cây nhị phân có phải BST hợp lệ (giá trị không trùng).
-
-**Ý tưởng:** mỗi nút nằm trong khoảng mở `(low, high)` do tổ tiên đặt; cận kiểu `long` để xử đúng `Integer.MIN_VALUE`/`MAX_VALUE`.
-
-```java
-import java.util.*;
-
-public class Main {
-    static class TreeNode {
-        int val; TreeNode left, right;
-        TreeNode(int val) { this.val = val; }
-        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
-    }
-
-    static boolean isValidBST(TreeNode root) {
-        return valid(root, Long.MIN_VALUE, Long.MAX_VALUE);
-    }
-    private static boolean valid(TreeNode node, long low, long high) {
-        if (node == null) return true;
-        if (node.val <= low || node.val >= high) return false;
-        return valid(node.left, low, node.val) && valid(node.right, node.val, high);
-    }
-
-    //        4
-    //      2   6
-    //     1 3 5 7
-    static TreeNode sample() {
-        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
-                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(true, isValidBST(sample()));
-        // 3 sits in the right subtree of 5: every parent-child pair looks fine, but it's not a BST
-        check(false, isValidBST(new TreeNode(5, new TreeNode(4), new TreeNode(6, new TreeNode(3), new TreeNode(7)))));
-        check(false, isValidBST(new TreeNode(2, new TreeNode(2), null)));
-        check(true, isValidBST(new TreeNode(Integer.MAX_VALUE, new TreeNode(Integer.MIN_VALUE), null)));
-    }
-}
-```
-
-::::deep[Độ phức tạp và edge case]
-**Độ phức tạp:** O(n) thời gian, O(h) bộ nhớ. **Edge case:** cây rỗng là BST; giá trị trùng là không hợp lệ; giá trị biên của `int`.
-::::
-
-:::pitfall[Kiểm tra BST chỉ so với con trực tiếp là sai]{level=mid}
-Gốc `5`, trái `4`, phải `6`, `6` có con trái `3`: cặp cha con nào cũng đúng nhưng `3` nằm trong cây con **phải** của `5`.
-:::
-
-::::deep[BST lệch và cách kiểm tra khác]
-- Thêm một dãy đã sắp xếp vào BST thường là ra "danh sách liên kết", O(n) mỗi thao tác.
-- Sang trái thì cận trên thành giá trị nút, sang phải thì cận dưới thành giá trị đó.
-- Lời giải chỉ so `left.val < node.val < right.val` vẫn trả `true` với cây ở trên.
-- Cách kiểm tra khác: duyệt inorder, kiểm tra dãy tăng ngặt.
-::::
-
-### 2.2. Tổ tiên chung gần nhất (tương tự LeetCode 236, 235)
-
-**Đề:** tìm tổ tiên chung thấp nhất (LCA) của `p`, `q`: nút sâu nhất có cả hai trong cây con.
-
-**Ý tưởng với cây thường:** hỏi hai con; cả hai bên đều thấy thì nút hiện tại là LCA, một bên thấy thì đẩy kết quả đó lên.
-
-```java
-import java.util.*;
-
-public class Main {
-    static class TreeNode {
-        int val; TreeNode left, right;
-        TreeNode(int val) { this.val = val; }
-        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
-    }
-
-    static TreeNode lca(TreeNode root, TreeNode p, TreeNode q) {
-        if (root == null || root == p || root == q) return root;
-        TreeNode left = lca(root.left, p, q);
-        TreeNode right = lca(root.right, p, q);
-        if (left != null && right != null) return root; // p and q on different sides
-        return left != null ? left : right;
-    }
-
-    //        4
-    //      2   6
-    //     1 3 5 7
-    static TreeNode sample() {
-        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
-                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        TreeNode root = sample();
-        TreeNode n1 = root.left.left, n3 = root.left.right, n7 = root.right.right;
-        check(2, lca(root, n1, n3).val);
-        check(4, lca(root, n1, n7).val);
-        check(2, lca(root, root.left, n3).val);   // one node is the ancestor of the other
-    }
-}
-```
-
-**Ý tưởng với BST:** cả hai nhỏ hơn nút thì sang trái, cả hai lớn hơn thì sang phải, còn lại là điểm rẽ.
-
-```java
-import java.util.*;
-
-public class Main {
-    static class TreeNode {
-        int val; TreeNode left, right;
-        TreeNode(int val) { this.val = val; }
-        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
-    }
-
-    static TreeNode lcaBST(TreeNode root, int p, int q) {
-        TreeNode cur = root;
-        while (cur != null) {
-            if (p < cur.val && q < cur.val) cur = cur.left;
-            else if (p > cur.val && q > cur.val) cur = cur.right;
-            else return cur;                 // split point
-        }
-        return null;
-    }
-
-    //        4
-    //      2   6
-    //     1 3 5 7
-    static TreeNode sample() {
-        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
-                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(6, lcaBST(sample(), 5, 7).val);
-        check(4, lcaBST(sample(), 1, 7).val);
-        check(2, lcaBST(sample(), 2, 3).val);
-    }
-}
-```
-
-::::deep[Độ phức tạp và edge case]
-**Độ phức tạp:** cây thường O(n) thời gian, O(h) stack; BST O(h) thời gian, O(1) bộ nhớ. **Edge case:** `p` là tổ tiên của `q` (trả `p`).
-::::
-
-::::deep[Khi p, q có thể không có trong cây]
-LCA là lowest common ancestor; một nút được tính là tổ tiên của chính nó. Lời giải giả định cả hai nút có trong cây. Nếu không chắc thì phải đếm số nút tìm thấy, chỉ trả LCA khi đếm đủ 2.
-::::
-
-## 3. Heap và `PriorityQueue`
-
-**Ý chính:** heap là cây gần đầy đủ lưu trong mảng, cha luôn nhỏ hơn (min-heap) hoặc lớn hơn (max-heap) con.
-
-Nút `i` có con ở `2i + 1`, `2i + 2`, cha ở `(i - 1) / 2`. Xem gốc O(1), thêm/lấy O(log n).
-
-| Việc | Cách viết Java |
-| --- | --- |
-| Min-heap số | `new PriorityQueue<Integer>()` |
-| Max-heap số | `new PriorityQueue<Integer>(Comparator.reverseOrder())` |
-| Heap theo trường | `new PriorityQueue<>(Comparator.comparingInt(Task::priority))` |
-| Thêm, lấy, xem | `offer` O(log n), `poll` O(log n), `peek` O(1) |
-| Xoá phần tử bất kỳ | `remove(o)` O(n): tránh dùng trong vòng lặp |
-
-::::deep[Heap trong mảng]
-- Thêm: đặt cuối mảng rồi "nổi lên". Lấy gốc: đưa phần tử cuối lên gốc rồi "chìm xuống".
-- Xây heap từ n phần tử có sẵn tốn O(n).
-- Heap rẻ hơn giữ cả dãy luôn sắp xếp khi chỉ cần phần tử nhỏ nhất.
-- Comparator trừ tràn số: `Integer.MIN_VALUE - 1` thành số dương. Ngoài `reverseOrder()` và `Integer.compare`, dùng được `Comparator.comparingInt(...)`.
-- Các bẫy comparator khác ở bài [Merge sort, Quick sort](/posts/thuat-toan-co-ban-phan-2).
-::::
-
-:::pitfall[Comparator viết bằng phép trừ bị tràn số]{level=mid}
-`(a, b) -> b - a` tràn số khi các số lớn trái dấu, heap xếp nhầm mà không báo lỗi. Dùng `Comparator.reverseOrder()` hoặc `Integer.compare(b, a)`.
-:::
-
-:::til[Duyệt PriorityQueue không ra thứ tự đã sắp xếp]{level=junior}
-`for (x : pq)`, `pq.toString()`, `pq.stream()` đi theo thứ tự mảng heap: thêm 5, 4, 3, 2, 1 rồi in ra `[1, 2, 4, 5, 3]`. Chỉ `poll()` lần lượt mới đúng thứ tự.
-:::
-
-### 3.1. Phần tử lớn thứ K và top-K phổ biến nhất (tương tự LeetCode 215, 347)
-
-**Đề:** (a) phần tử lớn thứ k (tính cả trùng lặp); (b) k giá trị xuất hiện nhiều nhất.
-
-**Ý tưởng:** giữ **min-heap kích thước k**; gốc là số cần vứt đi khi gặp số lớn hơn.
-
-```java
-import java.util.*;
-
-public class Main {
-    static int kthLargest(int[] nums, int k) {
-        PriorityQueue<Integer> minHeap = new PriorityQueue<>();  // keeps the k largest seen so far
-        for (int x : nums) {
-            minHeap.offer(x);
-            if (minHeap.size() > k) minHeap.poll();              // drop the smallest
-        }
-        return minHeap.peek();
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(5, kthLargest(new int[]{3, 2, 1, 5, 6, 4}, 2));
-        check(4, kthLargest(new int[]{3, 2, 3, 1, 2, 4, 5, 5, 6}, 4));
-        check(1, kthLargest(new int[]{3, 1, 2}, 3));
-    }
-}
-```
-
-::::deep[Lời giải top-K phổ biến nhất]
-Đếm tần suất bằng `HashMap.merge`, rồi áp đúng khuôn heap kích thước k, so sánh theo số lần xuất hiện.
-
-```java
-import java.util.*;
-
-public class Main {
-    static int[] topKFrequent(int[] nums, int k) {
-        Map<Integer, Integer> freq = new HashMap<>();
-        for (int x : nums) freq.merge(x, 1, Integer::sum);
-        PriorityQueue<Map.Entry<Integer, Integer>> heap =
-                new PriorityQueue<>(Map.Entry.comparingByValue());  // min-heap by count
-        for (Map.Entry<Integer, Integer> e : freq.entrySet()) {
-            heap.offer(e);
-            if (heap.size() > k) heap.poll();
-        }
-        int[] out = new int[heap.size()];
-        for (int i = out.length - 1; i >= 0; i--) out[i] = heap.poll().getKey(); // most frequent first
-        return out;
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check("[1, 2]", Arrays.toString(topKFrequent(new int[]{1, 1, 1, 2, 2, 3}, 2)));
-        check("[7]", Arrays.toString(topKFrequent(new int[]{7}, 1)));
-    }
-}
-```
-
-Độ phức tạp O(n + m log k) với m là số giá trị khác nhau. Gốc min-heap là số nhỏ nhất trong k số lớn nhất đã thấy. Heap K chạy được trên luồng không biết trước độ dài; sort thì chỉ một dòng code. Có cách O(n) bằng bucket sort: mảng `List[]` đánh chỉ số theo tần suất (tần suất không vượt quá n), rồi đi từ cuối về.
-::::
-
-::::deep[Độ phức tạp và edge case]
-**Độ phức tạp:** O(n log k) thời gian, O(k) bộ nhớ. **Edge case:** `k = n` (trả số nhỏ nhất); có trùng lặp; `k` lớn hơn số phần tử.
-::::
-
-:::tradeoff[Heap kích thước K hay sort toàn bộ]{level=mid}
-| Cách | Chi phí | Chọn khi |
+| chiều cao, đường kính, LCA | đệ quy hậu tố (postorder) | O(n) thời gian, O(h) stack |
+| theo tầng, khoảng cách tới gốc | BFS, đọc `queue.size()` trước vòng for | O(n) |
+| kiểm tra BST, nhỏ thứ k | inorder hoặc khoảng `(low, high)` | O(n), dừng sớm được |
+| K lớn nhất, K phổ biến nhất | min-heap kích thước K | O(n log K) |
+| gộp K danh sách đã sắp | heap giữ đầu mỗi danh sách | O(N log K) |
+| median luồng số | max-heap nửa nhỏ + min-heap nửa lớn | O(log n) mỗi số |
+
+| Cấu trúc | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| **Heap K** | O(n log K), O(K) bộ nhớ | K nhỏ hơn n nhiều, hoặc dữ liệu là **luồng** |
-| **Sort** | O(n log n), cả dữ liệu trong RAM | Cần đủ thứ tự |
-| **Quickselect** | Trung bình O(n), xấu nhất O(n²) | Chấp nhận xáo trộn mảng |
+| `PriorityQueue` | chỉ cần nhỏ nhất (hoặc lớn nhất) liên tục | cần xoá phần tử bất kỳ: `remove(o)` là O(n) |
+| `TreeMap`/`TreeSet` | "gần x nhất", lịch đặt phòng không chồng giờ | chỉ cần phần tử nhỏ nhất |
+| Sort toàn bộ | cần đủ thứ tự | K nhỏ hơn n nhiều, hoặc dữ liệu là luồng |
 
-Dữ liệu ở database: để `ORDER BY ... LIMIT K` có index làm ([sort ở database hay ở ứng dụng](/posts/thuat-toan-co-ban-phan-2)).
-:::
-
-### 3.2. Gộp K danh sách đã sắp xếp (tương tự LeetCode 23)
-
-**Đề:** gộp k danh sách liên kết đã tăng dần thành một danh sách tăng dần.
-
-**Ý tưởng:** heap giữ nút đầu mỗi danh sách; lấy nút nhỏ nhất ra, đẩy nút kế của nó vào. Đây là bước "gộp k đường" của [external sort](/posts/thuat-toan-co-ban-phan-2).
-
-::::deep[Lời giải gộp K danh sách]
+## 3. Trong Java
 
 ```java
-import java.util.*;
-
-public class Main {
-    static class ListNode {
-        int val; ListNode next;
-        ListNode(int val) { this.val = val; }
-    }
-    static ListNode list(int... vals) {
-        ListNode dummy = new ListNode(0), cur = dummy;
-        for (int v : vals) { cur.next = new ListNode(v); cur = cur.next; }
-        return dummy.next;
-    }
-    static List<Integer> toList(ListNode node) {
-        List<Integer> out = new ArrayList<>();
-        for (; node != null; node = node.next) out.add(node.val);
-        return out;
-    }
-
-    static ListNode mergeKLists(ListNode[] lists) {
-        PriorityQueue<ListNode> heap = new PriorityQueue<>(Comparator.comparingInt(n -> n.val));
-        for (ListNode head : lists) if (head != null) heap.offer(head);
-        ListNode dummy = new ListNode(0), tail = dummy;
-        while (!heap.isEmpty()) {
-            ListNode smallest = heap.poll();
-            tail.next = smallest;
-            tail = smallest;
-            if (smallest.next != null) heap.offer(smallest.next);
-        }
-        return dummy.next;
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check("[1, 1, 2, 3, 4, 4, 5, 6]", toList(mergeKLists(new ListNode[]{list(1, 4, 5), list(1, 3, 4), list(2, 6)})));
-        check("[]", toList(mergeKLists(new ListNode[]{})));
-        check("[1, 2]", toList(mergeKLists(new ListNode[]{null, list(1, 2)})));
-    }
+static boolean isValidBST(TreeNode n, long low, long high) {  // gọi với Long.MIN_VALUE, Long.MAX_VALUE
+    if (n == null) return true;
+    if (n.val <= low || n.val >= high) return false;            // long: xử đúng Integer.MIN_VALUE
+    return isValidBST(n.left, low, n.val) && isValidBST(n.right, n.val, high);
 }
+
+static int kthLargest(int[] nums, int k) {                       // [3,2,1,5,6,4], k=2 -> 5
+    PriorityQueue<Integer> heap = new PriorityQueue<>();         // min-heap
+    for (int x : nums) {
+        heap.offer(x);
+        if (heap.size() > k) heap.poll();                        // vứt số nhỏ nhất
+    }
+    return heap.peek();
+}
+
+PriorityQueue<Integer> max = new PriorityQueue<>(Comparator.reverseOrder());  // không viết b - a
 ```
 
-Heap không bao giờ quá k phần tử, nên bộ nhớ O(k).
-::::
+Duyệt `PriorityQueue` bằng for-each hay `toString()` không ra thứ tự đã sắp; chỉ `poll()` lần lượt mới đúng. Ngôn ngữ khác: Python `heapq` chỉ có min-heap (đảo dấu để có max-heap); Go có `container/heap`.
 
-::::deep[Độ phức tạp và edge case]
-**Độ phức tạp:** O(N log k), N là tổng số nút; O(k) bộ nhớ. **Edge case:** mảng rỗng; phần tử `null` (`offer(null)` ném `NullPointerException`); chỉ một danh sách.
-::::
+## 4. Làm việc với AI
 
-### 3.3. Median của một luồng số (tương tự LeetCode 295)
+**Giao cho AI:** sinh cây ngẫu nhiên và cây lệch 100.000 nút để test, viết bản lặp bằng `ArrayDeque` từ bản đệ quy, so kết quả với bản brute force.
 
-**Đề:** class nhận số lần lượt (`addNum`) và trả median của mọi số đã nhận bất cứ lúc nào (`findMedian`).
+**Tự kiểm trong code AI viết:**
 
-**Ý tưởng:** nửa nhỏ trong **max-heap** `low`, nửa lớn trong **min-heap** `high`; `low` hơn `high` tối đa một phần tử, median nằm ở hai gốc.
+- [ ] Kiểm tra BST truyền khoảng xuống, cận kiểu `long`.
+- [ ] Comparator dùng `Integer.compare` hoặc `Comparator.reverseOrder()`, không dùng phép trừ.
+- [ ] Cây do người dùng tạo (comment lồng, danh mục) có bản lặp hoặc giới hạn độ sâu.
+- [ ] Có test cây rỗng, một nút, cây lệch, giá trị `Integer.MIN_VALUE`/`MAX_VALUE`.
 
-::::deep[Lời giải MedianFinder và kiểm chứng ngẫu nhiên]
-```java
-import java.util.*;
+## 5. Bài tập
 
-public class Main {
-    static class MedianFinder {
-        private final PriorityQueue<Integer> low = new PriorityQueue<>(Comparator.reverseOrder()); // max-heap
-        private final PriorityQueue<Integer> high = new PriorityQueue<>();                         // min-heap
+### Bài 1: Duyệt `isValidBST`
 
-        void addNum(int num) {
-            low.offer(num);
-            high.offer(low.poll());              // the largest of the low half moves up
-            if (high.size() > low.size()) low.offer(high.poll()); // low may hold one extra
-        }
-
-        double findMedian() {
-            if (low.size() > high.size()) return low.peek();
-            return ((long) low.peek() + high.peek()) / 2.0;
-        }
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        MedianFinder mf = new MedianFinder();
-        mf.addNum(1); check(1.0, mf.findMedian());
-        mf.addNum(2); check(1.5, mf.findMedian());
-        mf.addNum(3); check(2.0, mf.findMedian());
-        MedianFinder big = new MedianFinder();
-        big.addNum(Integer.MAX_VALUE); big.addNum(Integer.MAX_VALUE);
-        check((double) Integer.MAX_VALUE, big.findMedian());   // no int overflow
-    }
-}
-```
-
-Hai điều kiện cần giữ: mọi số trong `low` ≤ mọi số trong `high`, và `low` nhiều hơn `high` tối đa một phần tử. Mẹo "luôn đi qua `low` rồi đẩy lên `high`" giúp không phải viết nhánh if so sánh `num` với hai gốc: điều kiện thứ tự giữa hai nửa tự đúng. Mình kiểm chứng bằng cách thêm 2.000 số ngẫu nhiên trong khoảng [-1000, 1000] và sau mỗi lần thêm so với median tính bằng sort: khớp hết.
-::::
-
-::::deep[Độ phức tạp và edge case]
-**Độ phức tạp:** `addNum` O(log n), `findMedian` O(1), bộ nhớ O(n). **Edge case:** cộng hai số lớn thì ép sang `long` trước; gọi `findMedian` khi chưa có số nào.
-::::
-
-## 4. `TreeMap`: BST cân bằng có sẵn
-
-**Ý chính:** cần "gần nhất ≤ x hoặc ≥ x" trên tập đang thay đổi thì dùng `TreeMap`/`TreeSet`, mọi thao tác O(log n).
-
-Có sẵn `floorKey`, `ceilingKey`, `headMap`, `tailMap` ([TreeMap, Comparator và Iterator](/posts/treemap-comparator-va-iterator)).
-
-### 4.1. Lịch đặt phòng không chồng giờ (tương tự LeetCode 729)
-
-**Đề:** nhận yêu cầu đặt khoảng `[start, end)` nếu không chồng lên khoảng nào đã đặt.
-
-**Ý tưởng:** lưu `start → end` trong `TreeMap`; khoảng mới chỉ có thể đụng **hai** hàng xóm: `floorEntry` (ngay trước) và `ceilingKey` (ngay sau).
+AI ghi "O(n), đã test 3 cây mẫu". Tìm cây làm hàm sai, sửa.
 
 ```java
-import java.util.*;
-
-public class Main {
-    static class MyCalendar {
-        private final TreeMap<Integer, Integer> bookings = new TreeMap<>(); // start -> end, [start, end)
-
-        boolean book(int start, int end) {
-            Map.Entry<Integer, Integer> before = bookings.floorEntry(start);
-            if (before != null && before.getValue() > start) return false;  // previous one runs into us
-            Integer nextStart = bookings.ceilingKey(start);
-            if (nextStart != null && nextStart < end) return false;         // we run into the next one
-            bookings.put(start, end);
-            return true;
-        }
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        MyCalendar cal = new MyCalendar();
-        check(true, cal.book(10, 20));
-        check(false, cal.book(15, 25));   // overlaps [10, 20)
-        check(true, cal.book(20, 30));    // touching the edge is fine
-        check(false, cal.book(12, 13));   // fully inside
-    }
+static boolean isValidBST(TreeNode n) {
+    if (n == null) return true;
+    if (n.left != null && n.left.val >= n.val) return false;
+    if (n.right != null && n.right.val <= n.val) return false;
+    return isValidBST(n.left) && isValidBST(n.right);
 }
 ```
-
-::::deep[Độ phức tạp và edge case]
-**Độ phức tạp:** O(log n) mỗi lần đặt (danh sách thường: O(n)). **Edge case:** chạm mép (`[10, 20)` rồi `[20, 30)`) hợp lệ vì `end` không tính; khoảng nằm gọn bên trong.
-::::
-
-:::tradeoff[TreeMap hay PriorityQueue khi cần phần tử nhỏ nhất]{level=senior}
-| | **`PriorityQueue`** | **`TreeMap`/`TreeSet`** |
-| --- | --- | --- |
-| Biết gì | Chỉ nhỏ nhất, `peek` O(1) | Nhỏ nhất, lớn nhất, "gần x nhất" |
-| Xoá phần tử bất kỳ | O(n) | O(log n) |
-| Trùng | Cho phép | `TreeSet` không giữ (đếm bằng `TreeMap<K, Integer>`) |
-| Ví dụ | Hàng đợi job theo giờ chạy (`DelayQueue`) | Sổ lệnh mua bán cần giá lân cận |
-:::
-
-::::deep[Bộ nhớ của PriorityQueue và TreeMap]
-`PriorityQueue` là mảng liền nên thân thiện cache; `TreeMap` tốn một object nút cho mỗi phần tử.
-::::
-
-## Bài tập
-
-### Bài 1: Phần tử nhỏ thứ K trong BST (tương tự LeetCode 230)
-
-**Đề:** cho gốc một BST và số k, trả về giá trị nhỏ thứ k (đếm từ 1).
 
 ::::deep[Lời giải Bài 1]
-Inorder của BST là dãy tăng, nên phần tử thứ k khi duyệt inorder là đáp án. Dùng bản lặp để **dừng sớm**, không cần duyệt hết cây.
+Cây: gốc `5`, trái `4`, phải `6`, và `6` có con trái `3`. Cặp cha con nào cũng đúng, nhưng `3` nằm trong cây con **phải** của `5`. Hàm trả `true`, đáp án `false`.
 
-```java
-import java.util.*;
-
-public class Main {
-    static class TreeNode {
-        int val; TreeNode left, right;
-        TreeNode(int val) { this.val = val; }
-        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
-    }
-
-    static int kthSmallestBST(TreeNode root, int k) {
-        Deque<TreeNode> stack = new ArrayDeque<>();
-        TreeNode cur = root;
-        while (cur != null || !stack.isEmpty()) {
-            while (cur != null) { stack.push(cur); cur = cur.left; }
-            cur = stack.pop();
-            if (--k == 0) return cur.val;      // stop early, no need to visit the rest
-            cur = cur.right;
-        }
-        throw new IllegalArgumentException("k is larger than the tree size");
-    }
-
-    //        4
-    //      2   6
-    //     1 3 5 7
-    static TreeNode sample() {
-        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
-                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(1, kthSmallestBST(sample(), 1));
-        check(5, kthSmallestBST(sample(), 5));
-        check(7, kthSmallestBST(sample(), 7));
-    }
-}
-```
-
-Độ phức tạp O(h + k). Câu hỏi tiếp hay gặp: "cây bị sửa liên tục và hỏi k liên tục thì sao?" Lưu thêm kích thước cây con ở mỗi nút (order-statistic tree), khi đó mỗi lần hỏi O(h).
+Sửa: truyền khoảng `(low, high)` như mục 3. Cách khác: duyệt inorder, kiểm dãy tăng nghiêm ngặt.
 ::::
 
-### Bài 2: Đập đá (tương tự LeetCode 1046)
+### Bài 2: Chọn cách lấy top 10
 
-**Đề:** mỗi lượt lấy hai viên nặng nhất `y ≥ x` đập vào nhau: bằng nhau thì cả hai vỡ, khác thì còn lại một viên nặng `y - x`. Trả về khối lượng viên cuối cùng, hoặc 0 nếu không còn viên nào.
+Bảng 50 triệu sự kiện, cần 10 sản phẩm bán chạy nhất hôm nay. AI đưa ba phương án: (A) đọc hết lên Java rồi `sort`; (B) đọc hết lên Java, min-heap kích thước 10; (C) `GROUP BY product_id ORDER BY total DESC LIMIT 10` ở database. Chọn, nêu lý do và khi nào lựa chọn đổi.
 
 ::::deep[Lời giải Bài 2]
-"Lặp lại việc lấy hai phần tử lớn nhất" là tín hiệu max-heap.
+- Chọn **(C)**: dữ liệu ở database thì để database tổng hợp, không kéo 50 triệu dòng qua mạng. Có index phù hợp hoặc bảng tổng hợp sẵn theo ngày thì càng nhanh.
+- (B) tốt hơn (A) khi dữ liệu đã ở ứng dụng: O(n log 10) thời gian, O(10) bộ nhớ, so với O(n log n) và giữ cả mảng.
+- Đổi sang (B) khi dữ liệu là **luồng** (Kafka, log) không nằm trong database: mỗi sự kiện chỉ chạm heap một lần.
+::::
+
+### Bài 3: Median của luồng số
+
+Thiết kế class có `addNum(int)` và `findMedian()`, gọi xen kẽ hàng triệu lần. Nêu ý tưởng và độ phức tạp trước khi nhờ AI viết code.
+
+::::deep[Lời giải Bài 3]
+Nửa nhỏ trong **max-heap** `low`, nửa lớn trong **min-heap** `high`; `low` hơn `high` tối đa một phần tử. `addNum` O(log n), `findMedian` O(1).
 
 ```java
-import java.util.*;
+PriorityQueue<Integer> low = new PriorityQueue<>(Comparator.reverseOrder());
+PriorityQueue<Integer> high = new PriorityQueue<>();
 
-public class Main {
-    static int lastStoneWeight(int[] stones) {
-        PriorityQueue<Integer> maxHeap = new PriorityQueue<>(Collections.reverseOrder());
-        for (int s : stones) maxHeap.offer(s);
-        while (maxHeap.size() > 1) {
-            int y = maxHeap.poll(), x = maxHeap.poll();
-            if (y != x) maxHeap.offer(y - x);
-        }
-        return maxHeap.isEmpty() ? 0 : maxHeap.peek();
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(1, lastStoneWeight(new int[]{2, 7, 4, 1, 8, 1}));
-        check(0, lastStoneWeight(new int[]{3, 3}));
-        check(5, lastStoneWeight(new int[]{5}));
-    }
+void addNum(int x) {
+    low.offer(x);
+    high.offer(low.poll());                    // số lớn nhất nửa nhỏ sang nửa lớn
+    if (high.size() > low.size()) low.offer(high.poll());
+}
+double findMedian() {
+    return low.size() > high.size() ? low.peek() : (low.peek() + (long) high.peek()) / 2.0;
 }
 ```
 
-O(n log n) thời gian, O(n) bộ nhớ. Edge case: một viên duy nhất; hai viên bằng nhau.
+Kiểm chứng: so với bản sort lại sau mỗi số trên 10.000 số ngẫu nhiên. `(long)` tránh tràn khi cộng hai số lớn.
 ::::
 
-::::deep[Cách mình chạy thử tất cả lời giải]
-Mọi lời giải trong bài nằm trong một file `TreesHeaps.java` kèm hàm `main` tự kiểm tra, chạy bằng `java TreesHeaps.java` (JDK 21, chạy file nguồn trực tiếp, không cần biên dịch riêng). Kết quả: `passed=52 failed=0`.
+## Tóm tắt
 
-Các test chính, trên cây BST đầy đủ `4 / 2 6 / 1 3 5 7` và một cây lệch `1 → 2 → 3`:
+- Bài cây: hỏi hai con rồi gộp, O(n); theo tầng thì BFS.
+- Kiểm tra BST: truyền khoảng `(low, high)` kiểu `long`.
+- Top-K lớn nhất: min-heap kích thước K.
+- Median luồng số: hai heap lệch nhau tối đa một phần tử.
+- Comparator không dùng phép trừ; cây lệch dùng bản lặp.
 
-- Duyệt: inorder ra `1..7`, preorder ra `4, 2, 1, 3, 6, 5, 7`, cây rỗng ra danh sách rỗng.
-- Level order: `[[4], [2, 6], [1, 3, 5, 7]]`; cây lệch ra ba tầng một phần tử.
-- Đường kính: 4 với cây đầy đủ, 0 với cây một nút, 4 với một cây mà đường dài nhất không qua gốc.
-- BST: cây đúng, cây rỗng, cây sai ở cháu (bẫy ở trên), giá trị trùng, nút mang `Integer.MAX_VALUE` và `MIN_VALUE`.
-- LCA: hai lá cùng cha, hai lá khác phía gốc, một nút là tổ tiên của nút kia; bản BST cho `(5, 7) → 6`, `(1, 7) → 4`, `(2, 3) → 2`.
-- Heap: `kthLargest([3,2,1,5,6,4], 2) = 5`, có trùng, `k = n`; top-K `[1,1,1,2,2,3], k = 2 → [1, 2]`; gộp K danh sách với mảng rỗng, toàn `null`, một danh sách.
-- Median: các bước 1 → 1.5 → 2, hai số `Integer.MAX_VALUE` (kiểm tràn số), 2.000 số ngẫu nhiên so với sort.
-- Lịch: chồng giờ, chạm mép, nằm gọn bên trong.
-::::
-
-## Ghi nhớ
-
-- [ ] Khuôn "hỏi hai con rồi gộp": chiều cao, đường kính, LCA.
-- [ ] Inorder bằng stack, level order bằng queue.
-- [ ] Kiểm tra BST bằng khoảng `(low, high)`.
-- [ ] Top-K lớn nhất: **min**-heap kích thước K, O(n log K).
-- [ ] Median luồng số: hai heap, không tràn số.
-- [ ] Khi nào `TreeMap`, khi nào `PriorityQueue`.
+Đọc thêm: [Đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong).
 
 ## Từ vựng tiếng Anh
 
