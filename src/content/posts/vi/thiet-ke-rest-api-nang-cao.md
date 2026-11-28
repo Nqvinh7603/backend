@@ -102,7 +102,7 @@ Job đối soát lặp `GET /transactions?page=N&size=100`. Giữa hai lần g�
 
 ## 2. Ý chính
 
-API công khai khó đổi nhất vì bạn không kiểm soát client. Thiết kế trước (spec OpenAPI, review, OpenAPI diff trong CI) rẻ hơn sửa sau.
+API công khai khó đổi nhất vì bạn không kiểm soát client: thiết kế spec OpenAPI trước, chạy OpenAPI diff trong CI.
 
 | Method | Safe | Idempotent | Dùng cho |
 | --- | --- | --- | --- |
@@ -120,7 +120,6 @@ Proxy và service mesh tự retry khi timeout: retry POST chuyển tiền không
 | --- | --- | --- |
 | Cursor (keyset) | API công khai, feed, job đồng bộ | cần "nhảy tới trang 37" |
 | OFFSET + deferred join | trang quản trị cần số trang | job lặp toàn bộ dữ liệu |
-| OFFSET thường | bảng nhỏ, dữ liệu ít đổi | trang sâu, dữ liệu đổi liên tục |
 
 Cursor cần ba điều: khoá sort **duy nhất** (thêm `id`), **index khớp** `ORDER BY`, cursor **mờ** (`next_cursor`, không `last_id`). Lấy `limit + 1` dòng để biết `has_next`, khỏi `COUNT(*)`.
 
@@ -129,7 +128,6 @@ Cursor cần ba điều: khoá sort **duy nhất** (thêm `id`), **index khớp*
 - Danh từ số nhiều, có version: `/v1/orders`, `POST /orders/145/cancellation`; kebab-case cho URL.
 - Tên service trong URL (`/order-service/v1/orders`) giúp gateway route theo prefix nhưng lộ cấu trúc nội bộ: tách service là breaking change. API công khai để gateway ánh xạ theo resource.
 - Tên cột trong `ORDER BY` không bind được: chỉ sort theo field trong whitelist, có index, thêm `id` tie-breaker.
-- Ghi rõ `page` bắt đầu từ 0 hay 1; `size` quá giới hạn thì trả `400`.
 
 ## 3. Trong Java
 

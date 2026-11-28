@@ -102,7 +102,7 @@ A reconciliation job loops over `GET /transactions?page=N&size=100`. Between two
 
 ## 2. Key idea
 
-Public APIs are the hardest thing to change because you don't control the clients. Designing first (an OpenAPI spec, review, OpenAPI diff in CI) costs less than fixing later.
+Public APIs are the hardest thing to change because you don't control the clients: design the OpenAPI spec first and run OpenAPI diff in CI.
 
 | Method | Safe | Idempotent | Use for |
 | --- | --- | --- | --- |
@@ -120,7 +120,6 @@ Proxies and service meshes retry on timeout: retrying a money-transfer POST with
 | --- | --- | --- |
 | Cursor (keyset) | public APIs, feeds, sync jobs | you need "jump to page 37" |
 | OFFSET + deferred join | admin pages that need page numbers | jobs that walk all the data |
-| Plain OFFSET | small tables, rarely changing data | deep pages, constantly changing data |
 
 Cursors need three things: a **unique** sort key (add `id`), an **index matching** `ORDER BY`, an **opaque** cursor (`next_cursor`, not `last_id`). Fetch `limit + 1` rows to know `has_next` and skip `COUNT(*)`.
 
@@ -129,7 +128,6 @@ Cursors need three things: a **unique** sort key (add `id`), an **index matching
 - Plural nouns with a version: `/v1/orders`, `POST /orders/145/cancellation`; kebab-case in URLs.
 - A service name in the URL (`/order-service/v1/orders`) lets the gateway route by prefix but leaks internal structure: splitting the service becomes a breaking change. For public APIs, let the gateway map by resource.
 - Column names in `ORDER BY` can't be bound: sort only by whitelisted, indexed fields, with an `id` tie-breaker.
-- Document whether `page` starts at 0 or 1; return `400` when `size` exceeds the limit.
 
 ## 3. In Java
 
