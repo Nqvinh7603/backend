@@ -11,18 +11,23 @@ tags: [arraylist, hashmap, arraydeque, amortized-analysis, load-factor, sequence
 
 > **Data structures** series: [1. Arrays, linked lists, stacks, queues](/en/posts/cau-truc-du-lieu) · [2. List, Set, Map](/en/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, iterators](/en/posts/treemap-comparator-va-iterator) · **4. Inside ArrayList and HashMap**
 
-Everyone knows how to use `ArrayList` and `HashMap`; senior interviews ask how they work inside the JDK. This post explains what `add` costs when the array is full, why `LinkedList` and `Stack` are rarely right, how `HashMap` handles a crowded bucket, then has you build `ArrayList` and `LinkedList` yourself. Read [part 1](/en/posts/cau-truc-du-lieu), [part 2](/en/posts/java-collections-list-set-map) and [part 3](/en/posts/treemap-comparator-va-iterator) first.
-
 :::summary
-- `ArrayList`: a lazily allocated array, 10 slots on the first `add`, grows ~1.5× when full.
-- Appending is O(1) amortized, a single resize O(n); growing by a constant (`+10`) is the real mistake: O(n²).
-- `LinkedList` usually loses even for middle inserts: finding the spot is O(n), each node ~24 bytes, scattered.
-- Stacks and queues: `ArrayDeque` (a circular array), not `Stack` (extends `Vector`, every method `synchronized`).
-- `HashMap`: index = `hash & (n - 1)`; ≥ 8 nodes in a table ≥ 64 becomes a red-black tree; past 0.75 it doubles.
-- Trap #1: a mutable key; change a field feeding `hashCode` after the `put` and you'll never `get` it back.
-- Producer/consumer: use a **bounded** queue for backpressure instead of an `OutOfMemoryError`.
+```mermaid
+flowchart LR
+  K["key.hashCode()"] --> M["h ^ (h >>> 16)"]
+  M --> I["index = hash & (n - 1)"]
+  I --> T["table[index]"]
+  T --> B1["Node"] --> B2["Node"]
+  T -. "bucket >= 8 and table >= 64" .-> RB["Red-black tree"]
+```
 
-**Picture it:** an `ArrayList` is a row of adjacent cinema seats; when full, the group moves to a longer row. A `LinkedList` is people scattered across the cinema, each holding a note with the next person's seat.
+- `ArrayList`: a lazily allocated array, 10 slots on the first `add`, ~1.5× growth when full; appending is O(1) **amortized**.
+- `LinkedList` usually loses even for middle inserts: finding the position is still O(n), each node is ~24 bytes, scattered on the heap.
+- Use `ArrayDeque` (a circular array) for stacks and queues, not `Stack` (extends `Vector`, every method `synchronized`).
+- `HashMap`: index = `hash & (n - 1)`; a bucket with ≥ 8 nodes in a table ≥ 64 becomes a tree; above 0.75 the table doubles.
+- Mutable keys: change a field used in `hashCode` after `put` and you can't `get` it back.
+
+**Read on if:** you have a senior Java interview coming, or have seen `HashMap.get` return `null` for a key you just put.
 :::
 
 ::::sheet
@@ -121,459 +126,125 @@ Run mode `bad`: the key is not `Comparable`, so the bucket's tree cannot tell le
 - A key wrong in both `hashCode` and `equals`: how does the index fail differently from today?
 ::::
 
-## 1. Inside the JDK (what senior interviews ask about)
+## 1. The problem
 
-**Key idea:** each collection is a concrete data structure (array, circular array, linked list, hash table); know the structure and you can derive its costs and traps.
+A login-session cache uses `HashMap<Session, User>` where `Session` has a `lastSeen` field used in `hashCode`. Every update to `lastSeen` makes the entry "vanish": `get` returns `null`, the map grows to **2 million entries** nobody can retrieve, then `OutOfMemoryError`.
 
-### 1.1. How ArrayList grows
+## 2. Key idea
 
-**Key idea:** when full it allocates an array ~1.5× bigger and copies over; growth is geometric, so appending is O(1) amortized.
+Each collection is a concrete structure: an array, a circular array, a linked list, a hash table. Know the structure and you can derive its costs and traps.
 
-| Point | Detail |
-| --- | --- |
-| Lazy allocation | `new ArrayList<>()` points at a shared empty array; the first `add` creates **capacity 10** |
-| When full | New capacity = `old + (old >> 1)` (≈ 1.5×), then `Arrays.copyOf` |
-| Cost | Total copying over n appends is O(n); the one resize costs O(n), a latency spike |
-| Known size | `new ArrayList<>(expectedSize)` or `ensureCapacity(n)` |
-
-::::deep[ArrayList: thread safety, trimToSize, remove and the fail-fast modCount]
-- **Not thread-safe**: for concurrent use, consider `Collections.synchronizedList`, `CopyOnWriteArrayList` (many reads, very few writes), or a design where the list isn't shared.
-- The common line "default is 10" is right about the number, but the allocation is lazy. **Amortized** means the average cost over a whole sequence of operations.
-- `trimToSize()` shrinks the backing array to exactly `size` to save memory.
-- `remove(index)` shifts the later elements left with `System.arraycopy`, then sets the last slot to `null` so the GC can reclaim the object. Forgetting that `null` is a textbook **memory leak** when you write your own data structure.
-- `ArrayList` keeps a `modCount` of structural changes. Its iterators check it to detect modification during iteration and throw `ConcurrentModificationException`. That's a **fail-fast** mechanism (fail early to expose a bug), not a synchronization mechanism: don't rely on it for thread safety.
-- For lots of `int`s, an `ArrayList<Integer>` costs several times more than an `int[]` because of **boxing** (wrapping a primitive in an object; each `Integer` is ~16 bytes). Number-crunching code should use primitive arrays or `IntStream`.
-::::
-
-### 1.2. LinkedList in the JDK
-
-**Key idea:** a doubly linked list; index access is still O(n) and every element costs an extra node. It's only cheap for insert/remove through a `ListIterator` already positioned there.
-
-- Each `Node` (item, next, prev) is ~24 bytes; `ArrayList` spends just a 4-byte reference per element.
-- Nodes are scattered across the heap: poor CPU cache use, more GC work. For queues and stacks, `ArrayDeque` is better.
-
-::::deep[LinkedList: Deque, compressed oops and cache locality]
-- `get(i)` starts from whichever end is closer: from `first` if `i < size/2`, otherwise from `last`. Still O(n).
-- It's a **doubly linked list** (each node points to both the previous and the next node) that implements both `List` and `Deque`.
-- The 24 bytes assume compressed oops (the JVM squeezing 64-bit references into 4 bytes), not counting the element itself.
-- An `ArrayList`'s array is contiguous (good cache locality); more small objects means more work for the GC.
-::::
-
-### 1.3. Don't use `Stack`, use `ArrayDeque`
-
-**Key idea:** `Stack` locks for nothing and exposes index operations; `ArrayDeque` works as stack and queue with O(1) amortized operations, no locking, no nodes.
-
-:::tradeoff[`java.util.Stack` vs `ArrayDeque` as a stack]{level=mid}
-| | `java.util.Stack` | `ArrayDeque` |
+| Structure | Inside | Trap |
 | --- | --- | --- |
-| Structure | Java 1.0 leftover, extends `Vector` | Resizable **circular array** (`head` and `tail` wrap around) |
-| Locking | Every method `synchronized`, paid even on one thread | No locking, not thread-safe |
-| LIFO | Exposes `get(i)`, `add(i, e)`, `remove(i)`... | Both ends only, O(1) amortized, cache-friendly |
+| `ArrayList` | an array; when full, a new `old + (old >> 1)` array and a copy | each resize is O(n): latency spikes |
+| `LinkedList` | doubly linked nodes (item, next, prev) | `get(i)` is O(n); poor cache use; harder on GC |
+| `ArrayDeque` | a circular array, `head`/`tail` wrap around | no `null` allowed |
+| `HashMap` | a power-of-two bucket array, lists or trees per bucket | mutable keys; a constant `hashCode()` piles every key into one bucket |
 
-The JDK's own Javadoc recommends `Deque`. `ArrayDeque` **rejects `null`**, because `null` is how `poll`/`peek` signal "empty".
-:::
+Geometric growth makes the total copying for n `add`s O(n). Constant growth (`+10` each time) is the real mistake: O(n²).
+
+### 2.1 What to use when?
+
+| Need | Use when | Don't use when |
+| --- | --- | --- |
+| `ArrayList` | index access, appending; if the size is known, `new ArrayList<>(n)` | constant inserts and removals at the front |
+| `ArrayDeque` | single-threaded stacks and queues | you need `null` or multiple threads |
+| `HashMap` | lookup by key, O(1) on average | multiple threads: `ConcurrentHashMap` |
+| `TreeMap` | ordered keys, ranges | exact lookup only |
+| `ArrayBlockingQueue` | producer/consumer with **backpressure** | unbounded queues: work piles up until OOM |
+
+`List.of(...)` is immutable; `Arrays.asList(...)` is fixed-size and wraps the original array.
+
+## 3. In Java
+
+Immutable keys, a bounded queue, a stack on `ArrayDeque`.
 
 ```java
+record SessionKey(String id) {}                       // record: equals and hashCode on id, immutable
+Map<SessionKey, User> sessions = new HashMap<>();
+sessions.put(new SessionKey("s1"), user);
+sessions.get(new SessionKey("s1"));                   // user
+
 Deque<Integer> stack = new ArrayDeque<>();
-stack.push(1);         // addFirst
-stack.pop();           // removeFirst
+stack.push(1); stack.push(2);
+stack.pop();                                          // 2
 
-Deque<Integer> queue = new ArrayDeque<>();
-queue.offer(1);        // addLast
-queue.poll();          // pollFirst
+BlockingQueue<Job> jobs = new ArrayBlockingQueue<>(1_000);
+jobs.offer(job, 100, TimeUnit.MILLISECONDS);          // false when full: report overload instead of OOM
+
+List<Integer> ids = new ArrayList<>(10_000);          // known size: no resizing
+ids.getLast();                                        // Java 21, instead of ids.get(ids.size() - 1)
 ```
 
-:::tradeoff[Bounded vs unbounded queues for producer/consumer]{level=senior}
-In production use a **bounded** queue (`ArrayBlockingQueue`) to get **backpressure**: when consumers fall behind, producers are forced to slow down instead of piling work into memory until an `OutOfMemoryError`.
-:::
+Other languages: Go `map` and slices (`append` also grows geometrically); Python `dict` and `list` follow the same ideas.
 
-::::deep[Concurrent queues]
-| Concurrent queue | Trait |
-| --- | --- |
-| `ArrayBlockingQueue` | Bounded, one lock |
-| `LinkedBlockingQueue` | Separate put/take locks |
-| `ConcurrentLinkedQueue`/`ConcurrentLinkedDeque` | Lock-free |
+::::deep[HashMap and ArrayList: details interviewers ask about]
+- The hash is mixed with `h ^ (h >>> 16)` because `& (n - 1)` only uses the low bits. The table is always a power of two so `&` can replace `%`.
+- On doubling, each entry either keeps its index or moves by exactly `oldCapacity`; no full rehash needed.
+- Below 64 slots the table resizes instead of treeifying; a tree shrinking to 6 nodes turns back into a list. One `null` key is allowed (bucket 0).
+- Concurrent `put`s into a `HashMap` can lose data.
+- `ArrayList.remove(index)` shifts elements with `System.arraycopy`, then nulls the last slot; forget that in your own structure and you leak memory.
+- `modCount` makes iterators **fail-fast**: modifying a list while iterating throws `ConcurrentModificationException`. It exposes bugs; it's not synchronisation.
+- `ArrayList<Integer>` costs many times more than `int[]` because of boxing (each `Integer` ~16 bytes).
 ::::
 
-### 1.4. How HashMap works
+## 4. Working with AI
 
-**Key idea:** the key's hash picks a bucket; keys in the same bucket are chained in a list (a tree once long); past 75% full, the array doubles.
+**Hand to AI:** picking collections by access pattern, JMH performance tests, reimplementing a structure to learn it.
 
-```mermaid
-flowchart LR
-  K["key.hashCode()"] --> M["h ^ (h >>> 16)"]
-  M --> I["index = hash & (n - 1)"]
-  I --> T["table[index]"]
-  T --> B1["Node(k1,v1)"] --> B2["Node(k2,v2)"]
-  T -. "bucket >= 8 nodes and table >= 64" .-> RB["Red-black tree"]
-```
+**Check in AI-written code:**
 
-| Part | Detail |
-| --- | --- |
-| `table` | Default capacity 16, always a power of two, so index = `hash & (n - 1)` instead of `%` |
-| **Collision** | Chained in a linked list; since **Java 8**, a bucket of ≥ 8 nodes **and** a table of ≥ 64 treeify into a **red-black tree** (worst case O(n) → O(log n)) |
-| **Load factor** 0.75 | When `size > capacity * 0.75`, the table **doubles** and entries are redistributed |
-| Performance | O(1) on average if `hashCode` spreads well; a constant `hashCode()` piles every key into one bucket |
+- [ ] `HashMap` keys and `HashSet` elements are immutable (records, `String`).
+- [ ] No `Stack`, `Vector` or `Hashtable` in new code.
+- [ ] Queues between producers and consumers are bounded.
+- [ ] No `HashMap` written by several threads.
+- [ ] No modifying a collection inside for-each; use `removeIf` or `Iterator.remove()`.
 
-- **Not thread-safe**: concurrent `put`s can lose data. Use `ConcurrentHashMap`.
-- **Never use a mutable key**: change a field that feeds `hashCode` after the `put` and you'll never `get` it back. Records and `String` make good keys because they're immutable.
+## 5. Exercises
 
-::::deep[HashMap details: hash spreading, splitting on resize, null keys, HashSet]
-- The hash is "spread" with `h ^ (h >>> 16)` so the high bits also influence the index (`& (n - 1)` only looks at the low bits).
-- When the table doubles, each entry either keeps its index or moves by exactly `oldCapacity`. No full rehash is needed.
-- If the table is still smaller than 64, HashMap resizes instead of treeifying.
-- A treeified bucket that shrinks to 6 nodes turns back into a linked list.
-- It allows **one** `null` key (stored in bucket 0) and any number of `null` values.
-- Before Java 8, a concurrent resize could even create an infinite loop in a bucket.
-- `HashSet` is really a `HashMap` whose values are a dummy object.
-- `LinkedHashMap` keeps insertion order; construct it with `accessOrder = true` and override `removeEldestEntry` and you have a simple **LRU cache**. `TreeMap` is a red-black tree with O(log n) operations plus `floorKey`, `ceilingKey`, `subMap`.
-::::
+### Exercise 1: Review a hand-written `ArrayList`
 
-### 1.5. Java 21: Sequenced Collections
-
-**Key idea:** since Java 21, `List`, `Deque` and `LinkedHashSet` share `getFirst()`, `getLast()`, `reversed()`, so no more `list.get(list.size() - 1)`.
-
-:::til[Java 21 Sequenced Collections: `getFirst()`, `getLast()`, `reversed()`]{level=mid}
-JEP 431 added the `SequencedCollection` interface with `getFirst()`, `getLast()`, `addFirst()`, `addLast()`, `removeFirst()`, `removeLast()` and `reversed()`. The exercises below ask you to write exactly these methods yourself.
-:::
-
-### 1.6. Big-O cheat sheet
-
-**Key idea:** arrays win at index access, `ArrayDeque` at both ends, `HashMap` at lookup by key, `TreeMap` when you need order.
-
-| Need | Use | Cost |
-| --- | --- | --- |
-| Index access | `int[]`, `ArrayList` | O(1) |
-| Add/remove at both ends | `ArrayDeque` | O(1)* |
-| Lookup by key | `HashMap`/`HashSet` | O(1) avg, O(log n) worst (Java 8+) |
-| Ordered keys | `TreeMap`/`TreeSet` | O(log n) |
-| Repeatedly take the min | `PriorityQueue` | `offer`, `poll` O(log n) |
-
-\* amortized.
-
-::::deep[Full Big-O table by operation]
-| Structure | Index access | Search by value | Add first | Add last | Insert/remove middle | Remove first | Remove last |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `int[]` | O(1) | O(n) | n/a | n/a | n/a | n/a | n/a |
-| `ArrayList` | O(1) | O(n) | O(n) | O(1)* | O(n) | O(n) | O(1) |
-| `LinkedList` | O(n) | O(n) | O(1) | O(1) | O(n) find + O(1) link | O(1) | O(1) |
-| `ArrayDeque` | n/a | O(n) | O(1)* | O(1)* | n/a | O(1) | O(1) |
-| `PriorityQueue` | n/a | O(n) | `offer` O(log n) | | | `poll` O(log n) | |
-| `HashMap`/`HashSet` | n/a | O(1) avg, O(log n) worst (Java 8+) | | `put` O(1) avg | | `remove` O(1) avg | |
-| `TreeMap`/`TreeSet` | n/a | O(log n) | | `put` O(log n) | | `remove` O(log n) | |
-
-\* amortized. `LinkedList` is only cheap when you're already standing where you want to change it.
-
-`PriorityQueue` is a min-heap by default; using it for top-K, merging K lists and the median of a stream is in the [trees and heaps interview post](/en/posts/cay-va-heap-cho-phong-van).
-::::
-
-:::pitfall[`List.of` is immutable and `Arrays.asList` is fixed-size]{level=junior}
-- `List.of(...)` is **immutable**: `add` throws `UnsupportedOperationException`, and `null` isn't allowed.
-- `Arrays.asList(...)` is **fixed-size**, backed by the original array: `set` works, `add`/`remove` don't; writing to the list writes to the array.
-:::
-
-## Exercises
-
-### Exercise 1: Build your own ArrayList and add more methods
-
-Task: starting from a basic hand-written ArrayList, add `clear`, `contains`, `get`, `indexOf`, `lastIndexOf`, `set`, `trimToSize`, `addFirst`, `addLast`, `removeFirst`, `removeLast`, `getFirst`, `getLast`.
-
-:::pitfall[A hand-written ArrayList must compare `size` with `array.length`, not a separate `capacity` field]{level=junior}
-A common bug: the `capacity` field is declared but never assigned, so it's always 0. On the first `add`, `isFull()` returns `true` (0 == 0) and the array is replaced with a **one-element** array; from then on `isFull()` is always `false` (size ≠ 0), so the second `add` throws `ArrayIndexOutOfBoundsException`.
-
-The fix: compare `size` with `array.length` and drop the `capacity` field. Use a generic `<E>` instead of `Object`, and throw instead of printing "Index is invalid" and silently carrying on.
-:::
-
-::::deep[Exercise 1 solution: growth factor and a generic MyArrayList (tested)]
-:::tradeoff[Growth factor: `size*2+1` vs the JDK's 1.5x]{level=mid}
-Many hand-rolled versions grow the array to `size * 2 + 1` in `ensureCapacity`; the JDK uses `old + (old >> 1)` (≈ 1.5×), and the solution below follows the JDK. Both grow **geometrically**, so appending stays O(1) amortized; only the constant differs.
-- **Larger factor (2×)**: fewer copies, but the array can be almost half empty. The `+1` keeps a capacity of 0 from staying stuck at 0.
-- **Smaller factor (1.5×)**: at most about a third wasted, in exchange for copying more often. With a factor below 2, previously freed blocks can eventually add up to fit the new array, so the allocator can reuse them.
-- The real mistake is growing by a **constant** (say `+10` each time): then n appends cost O(n²) copying.
-:::
+The AI wrote this, saying "tested adding one element". Find the bugs, name a test that proves them, fix it.
 
 ```java
-import java.util.Arrays;
-import java.util.NoSuchElementException;
-import java.util.Objects;
-
-public class MyArrayList<E> {
-    private static final int DEFAULT_CAPACITY = 10;
-    private Object[] data;
-    private int size;
-
-    public MyArrayList() { this(DEFAULT_CAPACITY); }
-
-    public MyArrayList(int initialCapacity) {
-        if (initialCapacity < 0) throw new IllegalArgumentException("capacity < 0");
-        data = new Object[initialCapacity];
-    }
-
-    public int size() { return size; }
-    public boolean isEmpty() { return size == 0; }
-
-    private void growIfFull() {
-        if (size == data.length) {
-            // grow ~1.5x like the JDK; max(...) handles capacity 0 or 1
-            int newCap = Math.max(DEFAULT_CAPACITY, data.length + (data.length >> 1));
-            data = Arrays.copyOf(data, newCap);
-        }
-    }
-
-    private void checkIndex(int index) {
-        if (index < 0 || index >= size)
-            throw new IndexOutOfBoundsException("index=" + index + ", size=" + size);
-    }
-
-    public void add(E e) { add(size, e); }
-
-    public void add(int index, E e) {
-        if (index < 0 || index > size)        // index == size means append
-            throw new IndexOutOfBoundsException("index=" + index + ", size=" + size);
-        growIfFull();
-        System.arraycopy(data, index, data, index + 1, size - index);
-        data[index] = e;
-        size++;
-    }
-
-    @SuppressWarnings("unchecked")
-    public E get(int index) {
-        checkIndex(index);
-        return (E) data[index];
-    }
-
-    public E set(int index, E e) {
-        E old = get(index);
-        data[index] = e;
-        return old;
-    }
-
-    public E remove(int index) {
-        E old = get(index);
-        System.arraycopy(data, index + 1, data, index, size - index - 1);
-        data[--size] = null;                   // drop the stale reference -> no leak
-        return old;
-    }
-
-    public int indexOf(Object o) {
-        for (int i = 0; i < size; i++)
-            if (Objects.equals(o, data[i])) return i;   // null-safe
-        return -1;
-    }
-
-    public int lastIndexOf(Object o) {
-        for (int i = size - 1; i >= 0; i--)
-            if (Objects.equals(o, data[i])) return i;
-        return -1;
-    }
-
-    public boolean contains(Object o) { return indexOf(o) >= 0; }
-
-    public void clear() {
-        data = new Object[DEFAULT_CAPACITY];   // the task asks to reset to the default size
-        size = 0;
-    }
-
-    public void trimToSize() {
-        if (data.length > size) data = Arrays.copyOf(data, size);
-    }
-
-    public void addFirst(E e) { add(0, e); }        // O(n)
-    public void addLast(E e)  { add(size, e); }     // O(1) amortized
-    public E removeFirst() { requireNotEmpty(); return remove(0); }
-    public E removeLast()  { requireNotEmpty(); return remove(size - 1); }
-    public E getFirst()    { requireNotEmpty(); return get(0); }
-    public E getLast()     { requireNotEmpty(); return get(size - 1); }
-
-    private void requireNotEmpty() {
-        if (size == 0) throw new NoSuchElementException("list is empty");
-    }
-
-    @Override
-    public String toString() {             // instead of "show()": [a, b, c]
-        StringBuilder sb = new StringBuilder("[");
-        for (int i = 0; i < size; i++) {
-            if (i > 0) sb.append(", ");     // comma only BETWEEN elements
-            sb.append(data[i]);
-        }
-        return sb.append(']').toString();
+class MyList {
+    private Object[] array = new Object[0];
+    private int size, capacity;
+    void add(Object e) {
+        if (size == capacity) array = Arrays.copyOf(array, array.length + 1);
+        array[size++] = e;
     }
 }
 ```
 
-Quick notes:
+::::deep[Solution to Exercise 1]
+- `capacity` is never assigned and stays 0. The first time `size == capacity` holds and the array grows to 1. The second time `size = 1 ≠ 0`, so it doesn't grow, and `array[1]` throws `ArrayIndexOutOfBoundsException`.
+- Growing by one slot (even with the condition fixed) is constant growth: n `add`s cost O(n²) copying.
 
-- `System.arraycopy` handles overlapping source and destination correctly, so use it to shift right (insert) and left (remove) instead of a hand-written `for` loop.
-- `getFirst` on an empty list throws `NoSuchElementException`, matching `ArrayList.getFirst()` in Java 21.
-- `Objects.equals` makes `indexOf(null)` work.
-- `toString()` replaces a `show()` method (prints `[a, b, c]`): the comma goes **before** every element except the first, so there's no trailing comma. An empty list prints `[]`. Overriding `toString` beats a method that prints to `System.out`, because the string works in logs, tests and the debugger.
+Test: `add` 3 elements and check `size() == 3`; plus a 100,000-element test that measures time.
+
+Fix: drop `capacity` and compare `size == array.length`; grow to `Math.max(10, old + (old >> 1))`; use a generic `<E>`.
 ::::
 
-### Exercise 2: Build your own LinkedList and add more methods
+### Exercise 2: Read a growing-map incident
 
-Task: starting from a basic hand-written LinkedList (singly linked, with `head`, `tail`, `size`), add `clear`, `contains`, `indexOf`, `lastIndexOf`, `set`, `getFirst`, `getLast`.
+After a release the heap grows 200 MB an hour; the histogram shows `HashMap$Node` climbing without end, held by `SessionCache.map`. The code does `map.put(session, user)` at login, `session.touch()` (updating `lastSeen`) on every request, and `map.get(session)` to check. Diagnose and fix.
 
-::::deep[Exercise 2 solution: common bugs and MyLinkedList]
-:::pitfall[Common bugs in a hand-written singly linked list]{level=junior}
-A hand-rolled singly linked list (with `head`, `tail`, `size`) often has a few instructive bugs:
-- `addLast` calls `get(size - 1)` to find the last node (O(n)) even though `tail` is right there (O(1)).
-- `removeLast` on a one-element list calls `get(-1)` → returns `null` → `NullPointerException`.
-- `remove(i)` finds `Node(i-1)` and then walks from the head again to find `Node(i+1)`, which is simply `node(i-1).next.next`. Removing the last node through the "middle" branch doesn't update `tail`.
-- `show()` calls `get(i)` in a loop, which makes it **O(n²)**. Always traverse a linked list by following `next`.
-- The `Node` class has no `Node(e)` constructor, yet the code calls `new Node(e)`.
-:::
+::::deep[Solution to Exercise 2]
+**Diagnosis:** `lastSeen` is part of `hashCode`. After `touch()` the hash changes, `get` looks in the wrong bucket and returns `null`; the login path then `put`s a new entry. The old entries stay in the map but nobody can reach them: a memory leak.
 
-Smaller things still worth knowing: `get(n)` with an out-of-range `n` silently returns `null` instead of throwing; `add(i, e)` with `i > size` silently appends instead of failing; `remove(i)` with `i >= size` corrupts the list. The solution below checks the index and throws `IndexOutOfBoundsException` in all of these cases.
-
-```java
-import java.util.NoSuchElementException;
-import java.util.Objects;
-
-public class MyLinkedList<E> {
-    private static final class Node<E> {
-        E data;
-        Node<E> next;
-        Node(E data) { this.data = data; }
-    }
-
-    private Node<E> head;
-    private Node<E> tail;
-    private int size;
-
-    public int size() { return size; }
-
-    private Node<E> node(int index) {
-        if (index < 0 || index >= size)
-            throw new IndexOutOfBoundsException("index=" + index + ", size=" + size);
-        Node<E> cur = head;
-        for (int i = 0; i < index; i++) cur = cur.next;
-        return cur;
-    }
-
-    public void addFirst(E e) {
-        Node<E> n = new Node<>(e);
-        n.next = head;
-        head = n;
-        if (tail == null) tail = n;     // the list was empty
-        size++;
-    }
-
-    public void addLast(E e) {          // O(1) thanks to tail
-        Node<E> n = new Node<>(e);
-        if (tail == null) {
-            head = tail = n;
-        } else {
-            tail.next = n;
-            tail = n;
-        }
-        size++;
-    }
-
-    public void add(int index, E e) {
-        if (index < 0 || index > size)
-            throw new IndexOutOfBoundsException("index=" + index + ", size=" + size);
-        if (index == 0)    { addFirst(e); return; }
-        if (index == size) { addLast(e);  return; }
-        Node<E> prev = node(index - 1);
-        Node<E> n = new Node<>(e);
-        n.next = prev.next;             // link the new node to the rest FIRST
-        prev.next = n;                  // then repoint prev
-        size++;
-    }
-
-    public E removeFirst() {
-        if (head == null) throw new NoSuchElementException();
-        E val = head.data;
-        head = head.next;
-        if (head == null) tail = null;  // we just removed the only element
-        size--;
-        return val;
-    }
-
-    public E removeLast() {             // still O(n): a singly list must find the second-to-last node
-        if (size <= 1) return removeFirst();
-        Node<E> prev = node(size - 2);
-        E val = tail.data;
-        prev.next = null;
-        tail = prev;
-        size--;
-        return val;
-    }
-
-    public E remove(int index) {
-        if (index == 0) return removeFirst();
-        Node<E> prev = node(index - 1);
-        Node<E> target = prev.next;
-        if (target == null) throw new IndexOutOfBoundsException("index=" + index);
-        prev.next = target.next;
-        if (target == tail) tail = prev;
-        size--;
-        return target.data;
-    }
-
-    public E get(int index) { return node(index).data; }
-
-    public E set(int index, E e) {
-        Node<E> n = node(index);
-        E old = n.data;
-        n.data = e;
-        return old;
-    }
-
-    public int indexOf(Object o) {
-        int i = 0;
-        for (Node<E> cur = head; cur != null; cur = cur.next, i++)
-            if (Objects.equals(o, cur.data)) return i;
-        return -1;
-    }
-
-    public int lastIndexOf(Object o) {  // can't walk backwards: one pass, remember the last match
-        int i = 0, last = -1;
-        for (Node<E> cur = head; cur != null; cur = cur.next, i++)
-            if (Objects.equals(o, cur.data)) last = i;
-        return last;
-    }
-
-    public boolean contains(Object o) { return indexOf(o) >= 0; }
-
-    public void clear() {
-        head = tail = null;             // nothing references the nodes now; the GC cleans up
-        size = 0;
-    }
-
-    public E getFirst() {
-        if (head == null) throw new NoSuchElementException();
-        return head.data;
-    }
-
-    public E getLast() {
-        if (tail == null) throw new NoSuchElementException();
-        return tail.data;
-    }
-
-    @Override
-    public String toString() {          // O(n): follow next instead of calling get(i)
-        StringBuilder sb = new StringBuilder("[");
-        for (Node<E> cur = head; cur != null; cur = cur.next) {
-            sb.append(cur.data);
-            if (cur.next != null) sb.append(" -> ");
-        }
-        return sb.append("]").toString();
-    }
-}
-```
-
-The task says `clear()` should "reset to the default size", but a linked list has no capacity, so dropping the references is all it takes.
+**Fix:** make the key `record SessionKey(String id)`, immutable; keep `lastSeen` in the value. Use a bounded cache with a TTL (Caffeine) instead of a bare `HashMap`. Add a test: `put`, change state, `get` still works.
 ::::
 
-## Remember
+## Summary
 
-- [ ] `ArrayList.add` is O(1) amortized even though some calls cost O(n); growing by `+10` is O(n²).
-- [ ] `LinkedList` usually loses: poor cache locality, ~24 bytes per node; it only wins via a positioned `ListIterator`.
-- [ ] Drop `Stack` (`synchronized`, exposes indexes, Javadoc recommends `Deque`) for `ArrayDeque`; it rejects `null`.
-- [ ] Redraw `hashCode` → hash spreading → `hash & (n - 1)` → bucket → list/tree, with thresholds 8, 64, 0.75.
-- [ ] Mutable keys break `HashMap`; concurrent code uses `ConcurrentHashMap`.
-- [ ] Production queues must be bounded to get backpressure.
+- `ArrayList` grows ~1.5×, so appending is O(1) amortized.
+- `LinkedList` is rarely right; use `ArrayDeque` for stacks and queues.
+- `HashMap`: `hash & (n - 1)`, trees at ≥ 8 per bucket in tables ≥ 64, doubling above 0.75.
+- Keys must be immutable; use `ConcurrentHashMap` across threads.
+- Production queues are bounded so you get backpressure.
+
+Read more: [Part 3: TreeMap, Comparator, iterators](/en/posts/treemap-comparator-va-iterator).
 
 ## Useful phrases for interviews
 
