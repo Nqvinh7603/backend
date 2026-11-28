@@ -57,6 +57,8 @@ long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..
 
 - **What timeout is reasonable?** Measure the dependency's p99/p99.9, set it above that, revisit when SLAs change.
 - **Is a connect or read timeout safer to retry?** Connect: after a read timeout the other side may have finished processing.
+- **How do you stack Retry, CircuitBreaker and TimeLimiter in Resilience4j?** Spring Boot's default is `Retry(CircuitBreaker(RateLimiter(TimeLimiter(Bulkhead(call)))))`. Each attempt gets its own timeout and is counted by the breaker; when the breaker is open, don't retry `CallNotPermittedException`.
+- **Does `@TimeLimiter` work for synchronous code?** No, it only wraps `CompletableFuture`/reactive types; synchronous calls need the timeout set on the HTTP client.
 - **Trap:** "More retries make the system more resilient." When a dependency is overloaded, unbounded retries are what finish it off.
 
 ::::deep[Configuring it in Spring]

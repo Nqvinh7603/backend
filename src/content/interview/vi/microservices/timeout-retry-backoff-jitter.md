@@ -57,6 +57,8 @@ long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..
 
 - **Timeout bao nhiêu là hợp lý?** Đo p99/p99.9 của dependency, đặt trên đó, xem lại khi SLA đổi.
 - **Connect hay read timeout an toàn để retry hơn?** Connect: với read timeout bên kia có thể đã xử lý xong.
+- **Xếp Retry, CircuitBreaker, TimeLimiter thế nào trong Resilience4j?** Mặc định của Spring Boot: `Retry(CircuitBreaker(RateLimiter(TimeLimiter(Bulkhead(call)))))`. Mỗi lần thử có timeout riêng và được breaker đếm; breaker mở thì đừng retry `CallNotPermittedException`.
+- **`@TimeLimiter` dùng cho code đồng bộ được không?** Không, nó chỉ bọc `CompletableFuture`/kiểu reactive; lời gọi đồng bộ phải đặt timeout ở HTTP client.
 - **Bẫy:** "Retry nhiều lần làm hệ thống bền hơn." Khi dependency quá tải, retry không giới hạn chính là thứ làm nó sập hẳn.
 
 ::::deep[Cấu hình trong Spring]

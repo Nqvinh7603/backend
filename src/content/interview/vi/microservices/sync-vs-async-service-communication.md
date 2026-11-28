@@ -53,8 +53,19 @@ Availability chuỗi đồng bộ là **tích**: 4 service 99,9% → ~**99,6%**.
 
 - **Ghi DB rồi publish event, crash ở giữa?** **Transactional outbox**.
 - **Async có xoá coupling về schema không?** Không: cần schema registry hoặc versioning cho event.
+- **Queue và event streaming khác nhau ở đâu?** Queue (RabbitMQ, SQS): mỗi message **một consumer** xử lý rồi xoá. Event streaming (Kafka): một event **nhiều nhóm consumer** đọc độc lập, giữ lại để replay.
 - **Bẫy:** "Chuyển sang message là hết lỗi." Lỗi chỉ dời sang consumer: retry, DLQ, message độc vẫn phải thiết kế.
 
 ::::deep[Message độc (poison message)]
 Một message luôn làm consumer lỗi (dữ liệu hỏng, schema lạ) sẽ bị retry mãi và **chặn cả partition** phía sau nó nếu xử lý tuần tự. Giới hạn số lần retry, rồi chuyển message sang **DLQ** kèm lý do lỗi, alert, và có công cụ xem/sửa/đẩy lại từ DLQ. Phân biệt lỗi tạm thời (DB chậm: retry có backoff) với lỗi vĩnh viễn (parse lỗi: vào DLQ ngay).
+::::
+
+::::deep[Ví dụ đặt hàng: bước nào đồng bộ, bước nào bất đồng bộ]
+| Bước | Cách | Vì sao |
+|---|---|---|
+| Kiểm tra user, tồn kho | Đồng bộ (REST/gRPC) có timeout | Phải biết kết quả trước khi tạo đơn |
+| Trừ tiền | Đồng bộ, hoặc saga nếu cổng thanh toán chậm | Người dùng chờ kết quả "đã thanh toán" |
+| Gửi email, tạo vận đơn, cộng điểm, analytics | Event `OrderPlaced` qua outbox | Làm sau được; thêm consumer mới không phải sửa Order |
+
+Queue và broker đều giao **ít nhất một lần** (at-least-once), không phải "đúng một lần": consumer vẫn phải idempotent.
 ::::

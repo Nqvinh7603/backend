@@ -51,8 +51,23 @@ traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 
 - **Which span attributes should you set?** Follow semantic conventions (`http.route`, `db.system`); avoid high-cardinality values in span names.
 - **Which propagation standard?** W3C everywhere, including the gateway and message brokers.
+- **Can you trace 100% of requests?** Production usually does **head sampling** at a few percent, or **tail sampling** in the Collector to keep every failed or slow trace.
+- **Is Spring Cloud Sleuth still used?** No; since Spring Boot 3 it has been replaced by **Micrometer Tracing** (bridging to OpenTelemetry or Brave).
 - **Trap:** "Tracing replaces logs." Traces give structure and timing; error details still live in logs and span events.
 
 ::::deep[A child span starts before its parent?]
 That's **clock skew** between two machines. Each span's duration is still correct (measured on one machine); only the relative position across machines is off. Run NTP/chrony on every node, and don't draw conclusions from a few milliseconds of offset between services; compare span durations, not absolute start times.
+::::
+
+::::deep[Reading a waterfall: find the bottleneck by self time]
+```text
+trace abc-123  GET /api/orders/123                    290 ms
+├─ gateway                                             10 ms
+├─ user-service                                         5 ms
+└─ order-service                                      200 ms
+   ├─ payment-service                                  50 ms
+   └─ inventory-service                                30 ms
+```
+
+`order-service` takes 200 ms but its two child spans account for only 80 ms, so its **self time** (time spent in itself) is 120 ms: suspect its own DB queries or processing before blaming the children. Two independent child spans running sequentially also hint that they could run in parallel. Tracing often exposes **hidden dependencies** too: a service calling another that nobody on the team knew about.
 ::::

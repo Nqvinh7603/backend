@@ -53,8 +53,23 @@ spec:
 
 - **Deployment và StatefulSet khác gì?** StatefulSet có tên pod cố định (`db-0`), volume riêng từng pod, khởi động có thứ tự.
 - **Gateway API là gì?** Thế hệ kế tiếp của Ingress, tách vai trò đội hạ tầng và đội ứng dụng.
+- **Kubernetes khác Docker thế nào?** Docker build image và chạy container trên **một máy**; Kubernetes **điều phối** container trên cả cluster: tự thay pod chết, scale, rolling update, discovery. Từ 1.24 Kubernetes không dùng Docker Engine làm runtime nữa mà dùng containerd/CRI-O; image build bằng Docker vẫn chạy vì cùng chuẩn OCI.
+- **Ingress chỉ là YAML thì ai chạy nó?** Một **Ingress controller** (Traefik, HAProxy, Envoy Gateway, controller của cloud như AWS Load Balancer Controller) đọc rule và làm reverse proxy L7. Dự án cộng đồng **ingress-nginx đã ngừng phát triển từ tháng 3/2026**; cluster mới nên chọn controller khác hoặc đi thẳng Gateway API.
 - **Bẫy:** "Service là một process proxy." kube-proxy (iptables/IPVS) hoặc eBPF lập trình rule ở mỗi node; không có hop trung gian.
 
 ::::deep[DNS của Service và vì sao pod gọi nhau bằng tên ngắn]
 Mỗi Service có bản ghi DNS `<service>.<namespace>.svc.cluster.local`. Trong cùng namespace, pod gọi `order-service` là đủ nhờ danh sách `search` trong `/etc/resolv.conf` của pod; khác namespace thì dùng `order-service.shop`. Service "headless" (`clusterIP: None`) trả thẳng IP từng pod, dùng cho StatefulSet khi client cần chọn đúng pod (ví dụ `db-0`).
+::::
+
+::::deep[Khi nào chưa cần Kubernetes, và một request đi qua Ingress thế nào]
+**Chưa cần Kubernetes** khi chỉ có vài service, traffic ổn định, một hai máy, đội chưa có người lo vận hành: Docker Compose, một PaaS hoặc dịch vụ container managed (Cloud Run, ECS) rẻ hơn nhiều. **Đáng dùng** khi có hàng chục service, cần autoscale, tự hồi phục khi node chết, nhiều đội deploy song song, cần RBAC và NetworkPolicy. Production gần như luôn chọn bản managed (EKS, GKE, AKS) để khỏi tự vận hành control plane và etcd.
+
+Đường đi của `https://api.shop.vn/orders`:
+
+```text
+DNS → LB của cloud (L4) → pod Ingress controller → khớp host + path
+    → Service order (ClusterIP) → một pod order đang ready
+```
+
+Một LB cho mọi service HTTP thay vì mỗi service một LB `type: LoadBalancer`; TLS, redirect HTTPS, rewrite path đặt ở một chỗ.
 ::::

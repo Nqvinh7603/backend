@@ -57,3 +57,15 @@ spring.cloud.gateway.server.webflux.routes:
 ::::deep[The BFF (Backend for Frontend) pattern]
 When web, mobile and partners need different data, instead of one bloated gateway with every kind of aggregation, each client type gets **its own thin gateway** owned by the matching frontend team. A BFF may combine a few calls and trim fields to fit a screen, but still holds no business rules; those live in the services behind it.
 ::::
+
+::::deep[The gateway's three groups of jobs, and what they cost]
+| Group | Concrete jobs |
+|---|---|
+| Protection | Token validation (JWT, API key), rate limiting per IP/user, CORS, rejecting oversized bodies |
+| Routing and transformation | Route by path/host, add an `X-User-Id` header after authentication, gRPC-JSON transcoding, aggregate a few responses (BFF) |
+| Operations | Shared access logs and metrics, attaching a trace id, caching read-heavy responses, a circuit breaker towards each target service |
+
+Without a gateway, clients must know every service's address, and every service re-implements authentication, CORS and rate limiting in its own way.
+
+The cost: **one more hop** (usually under 1–2 ms), **one more component to scale and be on call for**, and with a single instance it's a **single point of failure**. Fine-grained authorisation ("can this user edit this order?") still belongs in the service, because only the service understands the data.
+::::

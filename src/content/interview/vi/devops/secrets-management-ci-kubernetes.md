@@ -54,3 +54,14 @@ Secret **không bao giờ nằm trong code hay image**. Pipeline: lưu **theo en
 ::::deep[Vụ dời tag action và danh tính workload]
 Tag của action có thể bị dời sang commit khác: vụ `tj-actions/changed-files` năm 2025 và `aquasecurity/trivy-action` tháng 3/2026, khi 76 trên 77 tag bị dời sang mã đánh cắp secret. Pin theo SHA (kèm Dependabot cập nhật SHA) chặn được kiểu tấn công này. Hướng tốt hơn nữa là bỏ hẳn secret tĩnh: **danh tính workload** (IRSA trên EKS, Workload Identity trên GKE) cho pod lấy credential cloud ngắn hạn theo service account.
 ::::
+
+::::deep[Chọn kho secret: Vault, secret manager của cloud, Kubernetes Secret hay biến môi trường]
+| | Vault / OpenBao | AWS Secrets Manager, GCP Secret Manager, Azure Key Vault | Kubernetes Secret | Biến môi trường, `.env` |
+|---|---|---|---|---|
+| Xoay vòng tự động | Mạnh, có **dynamic secret** | Có (AWS qua Lambda) | Không | Không |
+| Audit | Có | Có (CloudTrail…) | Hạn chế | Không |
+| Vận hành | Nặng: HA, unseal | Managed | Có sẵn | Không cần |
+| Hợp với | Nhiều môi trường, on-prem | Đã ở trên một cloud | Lớp trung gian tới pod | Dev local |
+
+**Dynamic secret**: Vault sinh tài khoản DB riêng cho từng lần xin, TTL vài chục phút, hết hạn tự thu hồi; lộ thì thiệt hại ngắn. Ứng dụng xác thực vào kho bằng **danh tính** (service account Kubernetes, IAM role), không bằng một API key khác. Lưu ý giấy phép: HashiCorp chuyển Vault sang BSL từ 2023; cần bản mã nguồn mở thì có **OpenBao** (Linux Foundation).
+::::

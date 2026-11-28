@@ -58,3 +58,14 @@ Chỉ thêm field với tag mới, **không đổi số tag hay kiểu**, xoá t
 - **gRPC cần lưu ý gì?** Đặt **deadline** cho mọi lời gọi; không đặt thì mặc định chờ vô hạn.
 - **Chọn dựa trên gì?** Đội ngũ và hệ sinh thái (tooling, observability, kỹ năng debug), không chỉ benchmark.
 - **Bẫy:** "gRPC luôn nhanh hơn REST nên thay hết." Với payload nhỏ và độ trễ do DB chi phối, khác biệt không đáng kể so với chi phí vận hành tăng thêm.
+
+::::deep[Vì sao gRPC thường nhanh hơn, và con số "nhanh gấp 5–10 lần" nên hiểu thế nào]
+Bốn nguồn chênh lệch:
+
+- **Payload nhị phân**: Protobuf gửi tag số thay cho tên field, không phải parse text; `{"order_id":12345,"amount":100.5}` khoảng 33 byte JSON còn chừng 10 byte Protobuf.
+- **HTTP/2 multiplexing**: nhiều lời gọi song song trên một kết nối. HTTP/1.1 có keep-alive nên vẫn dùng lại kết nối, nhưng mỗi kết nối chỉ chạy **một request tại một thời điểm**, nên client phải mở pool nhiều kết nối.
+- **Nén header (HPACK)**: header lặp lại không gửi lại nguyên văn.
+- **Stub sinh sẵn**: không có lớp map JSON động.
+
+Con số 5–10 lần đến từ benchmark serialize thuần. Trong một request thật mà DB chiếm 20 ms, phần tiết kiệm vài trăm micro giây hầu như không thấy. gRPC đáng giá nhất khi gọi **rất nhiều lần, payload lớn**, hoặc cần streaming.
+::::

@@ -57,8 +57,24 @@ timeout too long → threads, connections held → multi-layer retries multiply 
 
 - **What does the fallback return?** It depends on the business; payments must never fake success: return "processing" and reconcile later.
 - **Decorator order?** Retry wraps CircuitBreaker, so every retry attempt is counted by the breaker.
+- **What is `minimumNumberOfCalls` for?** It stops the breaker judging the failure rate after only 2–3 calls; without it, one stray error during low traffic can open the breaker.
+- **Does Spring Framework 7 have built-in resilience?** It has `@Retryable` and `@ConcurrencyLimit` (enabled with `@EnableResilientMethods`), but **no circuit breaker**; you still need Resilience4j for that.
 - **Trap:** "Liveness probes should check the DB and external services." A slow dependency then makes Kubernetes restart healthy pods en masse.
 
 ::::deep[Monitoring the breaker]
 Export breaker state metrics (Resilience4j ships them for Micrometer: `resilience4j_circuitbreaker_state`, failure rate, slow-call rate) and **alert on transitions to OPEN**. An open breaker means the dependency is in trouble: the alert should lead on-call to that dependency's dashboard, not stop at "breaker open".
+::::
+
+::::deep[The three states step by step, and when you don't need a breaker]
+```text
+CLOSED ──failure/slow rate ≥ threshold──▶ OPEN ──waitDuration elapses──▶ HALF_OPEN
+  ▲                                         ▲                               │
+  └──────── trial calls succeed ───────────┴──── trial calls fail ──────────┘
+```
+
+- **CLOSED**: let calls through, count them in a sliding window (by call count or by time).
+- **OPEN**: throw `CallNotPermittedException` immediately without calling; the fallback (if any) runs here.
+- **HALF_OPEN**: allow only `permittedNumberOfCallsInHalfOpenState` calls through as probes.
+
+You don't need a breaker for in-process calls, or for a dependency whose failure **must** fail the request with no sensible fallback; there a timeout plus failing fast is enough.
 ::::

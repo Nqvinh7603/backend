@@ -20,6 +20,8 @@ A **monolith** is one application deployed as a unit, using method calls and a s
 | Calls | Method calls, nanoseconds | HTTP/gRPC/messages, milliseconds, can fail |
 | Transactions | ACID in one DB | Sagas, outbox, eventual consistency |
 | Scaling | Scale the whole thing | Scale the hot parts alone |
+| Failures | One memory leak takes down the whole app | A failure stays inside one service (given timeouts, breakers) |
+| Technology | One stack | Each service can pick its own stack |
 | Operations | Simple | Discovery, tracing, CI/CD, on-call per service |
 
 ## 2. What do you trade for what?
@@ -63,8 +65,21 @@ Fix: **merge** services that always change together, move communication to **eve
 
 - **How do you split a running monolith?** Strangler fig: intercept routes one by one at the gateway and move them to new services.
 - **Concrete operating costs?** Tracing, centralised logging, a service mesh or gateway, on-call per service.
+- **Is polyglot (a language per service) a big win?** It has a price: every stack adds its own libraries, build, debugging and on-call knowledge. Most teams pick one main stack and make exceptions only with a clear reason (say, Python for ML).
 - **Trap:** "Microservices make the system faster." Every network hop adds latency and a failure point.
 
 ::::deep[Quick maths on the cost of a network hop]
 An in-process method call takes nanoseconds; an HTTP call within a datacenter takes ~0.5–1 ms plus serialisation, and can time out. A request passing through 5 services sequentially adds several ms in the good case, and availability multiplies: five 99.9% services give ~99.5%. That's why good boundaries keep the main flow within as few services as possible.
+::::
+
+::::deep[What to have before splitting off the first service]
+If you only build the platform after splitting, the first incident will be very hard to untangle. At minimum, have:
+
+- **Per-service CI/CD** and environments created from code.
+- **A shared entry point**: an API gateway or Ingress handling TLS, authentication, rate limiting.
+- **Discovery and central configuration**: on Kubernetes, Service + ConfigMap/Secret; outside it, Eureka/Consul + a config server.
+- **Observability**: centralised logs with a `traceId`, metrics, distributed tracing.
+- **A message broker** (Kafka, RabbitMQ) if there are asynchronous flows, plus an outbox.
+
+A rough yardstick: for a team under about 10 people with a product still finding its shape, a modular monolith is almost always cheaper.
 ::::

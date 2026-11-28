@@ -45,8 +45,18 @@ app (stdout JSON) → Fluent Bit (DaemonSet) → Kafka → Logstash/Vector → E
 
 - **What do you ask before designing?** Retention, acceptable latency (seconds or minutes), budget, who queries it.
 - **Alert on error counts from logs?** Use metrics: cheaper and faster.
+- **Why not SSH into the machines and `grep`?** Dozens of services, each with many replicas; when a pod dies its in-container logs go with it; one request scatters logs across several services.
 - **Trap:** "Keep every log in the hot tier, just in case." Most logs are never read after a few days.
 
 ::::deep[Why tiny shards hurt, and where to mask PII]
 Every shard costs heap and management overhead on the master; tens of thousands of small shards (daily indices × many services × little data) **slow the whole cluster** even at modest total size. Size-based rollover keeps shards at tens of GB. Masking PII in the processing tier is only **the second line of defence**; the first is the app not logging PII at all.
+::::
+
+::::deep[Four application-side rules that make central logs worth having]
+1. **Structured JSON**: separate fields (`user_id`, `amount`) instead of concatenated strings. Spring Boot 3.4+ ships `logging.structured.format.console=ecs` (or `logstash`), no extra encoder needed.
+2. **A `traceId` on every log line**: Micrometer Tracing puts it in the MDC. Without it, the log store is just "a bigger pile of logs".
+3. **UTC timestamps, ISO 8601**: with logs from several regions in local time, correlating events goes wrong easily.
+4. **Stable field names**: don't generate dynamic keys like `request_8f3a`, because each new key becomes a mapping field and the cluster slowly bloats.
+
+Also: use an asynchronous appender when logging heavily, and never write passwords, tokens or card numbers from the code in the first place.
 ::::

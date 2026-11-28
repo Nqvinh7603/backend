@@ -43,9 +43,21 @@ related: [why-message-broker, queue-vs-pubsub-push-pull, kafka-topic-partition-o
 - RabbitMQ: queue, push, routing linh hoạt, xoá sau ack.
 - Chọn theo ngữ nghĩa trước, rồi bền/thứ tự, quy mô, vận hành.
 - Có thể dùng cả hai cho hai loại việc.
+- Dễ nhớ: RabbitMQ như **hộp thư** (lấy xong là hết), Kafka như **sổ cái** (ghi lại, ai cũng đọc lại được).
 
 ## Câu hỏi nối tiếp
 
 - **Redis Streams, Pulsar, SQS ở đâu?** Pulsar tách compute/storage; SQS không cần vận hành nhưng thứ tự chỉ có ở FIFO queue.
 - **Biện minh lựa chọn thế nào?** Nêu chi phí đổi broker về sau (client, semantics, monitoring); đừng trả lời chỉ "Kafka nhanh hơn".
 - **Bẫy:** "RabbitMQ không bền." Quorum queue với publisher confirm vẫn bền; khác biệt là mô hình, không phải độ tin cậy.
+
+::::deep[Khái niệm cốt lõi của mỗi bên, và thay đổi ở các bản mới]
+**RabbitMQ** (AMQP): producer gửi vào **exchange**, exchange dựa vào **routing key** và **binding** để đẩy vào **queue**; consumer xử lý xong gửi **ack**, broker mới xoá. Consumer chết trước khi ack thì message được giao lại; message bị từ chối nhiều lần đi sang **dead-letter exchange**. Exchange có bốn kiểu: direct, topic, fanout, headers.
+
+**Kafka**: **topic** chia thành **partition**, mỗi partition là log chỉ ghi thêm, có **offset**. Trong một **consumer group**, mỗi partition chỉ giao cho một consumer; mỗi group giữ offset riêng nên cùng một event phục vụ được nhiều service. Message hết **retention** thì xoá, bất kể đã đọc hay chưa.
+
+Thay đổi đáng nhắc khi phỏng vấn:
+
+- **Kafka 4.0** (2025) bỏ hẳn ZooKeeper, cluster chạy chế độ **KRaft** (metadata quản lý bằng Raft ngay trong Kafka).
+- **RabbitMQ 4.0** bỏ classic mirrored queue; muốn replicate thì dùng **quorum queue**. RabbitMQ cũng có **Streams** (log giữ lại, đọc lại được) từ 3.9, nên ranh giới "chỉ Kafka mới replay được" không còn tuyệt đối.
+::::

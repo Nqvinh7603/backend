@@ -53,8 +53,23 @@ spec:
 
 - **Deployment vs StatefulSet?** StatefulSet has fixed pod names (`db-0`), a volume per pod, ordered startup.
 - **What's the Gateway API?** The successor to Ingress, separating the infrastructure team's role from the app team's.
+- **How does Kubernetes differ from Docker?** Docker builds images and runs containers on **one machine**; Kubernetes **orchestrates** containers across a cluster: it replaces dead pods, scales, does rolling updates and discovery. Since 1.24 Kubernetes no longer uses Docker Engine as its runtime but containerd/CRI-O; images built with Docker still run because they follow the OCI standard.
+- **If Ingress is just YAML, who runs it?** An **Ingress controller** (Traefik, HAProxy, Envoy Gateway, a cloud controller such as the AWS Load Balancer Controller) reads the rules and acts as an L7 reverse proxy. The community **ingress-nginx project was retired in March 2026**; new clusters should pick another controller or go straight to Gateway API.
 - **Trap:** "A Service is a proxy process." kube-proxy (iptables/IPVS) or eBPF programs rules on each node; there's no intermediate hop.
 
 ::::deep[Service DNS, and why pods call each other by short names]
 Each Service gets a DNS record `<service>.<namespace>.svc.cluster.local`. Within a namespace, calling `order-service` works thanks to the `search` list in the pod's `/etc/resolv.conf`; across namespaces use `order-service.shop`. A "headless" Service (`clusterIP: None`) returns each pod's IP directly, used with StatefulSets when clients must pick a specific pod (e.g. `db-0`).
+::::
+
+::::deep[When you don't need Kubernetes yet, and how a request travels through Ingress]
+**You don't need Kubernetes yet** with a handful of services, steady traffic, one or two machines and nobody dedicated to operations: Docker Compose, a PaaS or a managed container service (Cloud Run, ECS) is far cheaper. **It earns its keep** with dozens of services, autoscaling, self-healing when nodes die, many teams deploying in parallel, and a need for RBAC and NetworkPolicy. Production almost always uses a managed offering (EKS, GKE, AKS) so you don't run the control plane and etcd yourself.
+
+The path of `https://api.shop.vn/orders`:
+
+```text
+DNS → cloud LB (L4) → Ingress controller pod → match host + path
+    → order Service (ClusterIP) → one ready order pod
+```
+
+One LB for every HTTP service instead of one `type: LoadBalancer` per service; TLS, HTTPS redirects and path rewrites live in one place.
 ::::
