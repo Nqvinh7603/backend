@@ -14,31 +14,22 @@ tags: [spring-boot-test, webmvctest, datajpatest, testcontainers, integration-te
 Phần lớn bug của REST service nằm ở chỗ nối: JSON map sai, validation không chạy, query sai trên DB thật, security trả 500 thay vì 403. Bài này test các chỗ nối đó bằng slice test, integration test và Testcontainers mà bộ test vẫn nhanh. Ví dụ lấy từ lab Spring Boot 4.0.3: `mvn test` chạy 29 test, 28 pass, 1 skip.
 
 :::summary
-- Slice test nạp **một lát**: `@WebMvcTest` (tầng web), `@DataJpaTest` (JPA + DB, rollback sau mỗi test).
-- `@SpringBootTest` nạp cả app; `MockMvc` chạy trên thread test, `RANDOM_PORT` là HTTP thật.
-- Trong `@DataJpaTest`, gọi `flush()` + `clear()`, nếu không bạn chỉ test cache cấp 1.
-- `@Transactional` trên test che bug (lazy loading, lỗi lúc commit); test quan trọng nên commit thật.
-- Testcontainers + `@ServiceConnection`: DB thật trong Docker, Boot tự lấy URL/user/password.
-- Bẫy số 1: mỗi tổ hợp `@MockitoBean` khác nhau tạo một Spring context mới, bộ test chậm dần.
-
-**Hình dung:** unit test kiểm từng bánh răng, slice test lắp riêng hộp số lên giá thử, integration test nổ máy cả xe với nhiên liệu thật.
-:::
-
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
 flowchart TD
-  A{"Cần trả lời câu gì?"} -->|"Tầng HTTP"| C["@WebMvcTest"]
+  A{"Cần trả lời câu gì?"} -->|"Logic"| U["Unit test, không Spring"]
+  A -->|"Tầng HTTP"| C["@WebMvcTest"]
   A -->|"Repository và SQL"| D["@DataJpaTest + flush/clear"]
-  A -->|"Cả luồng"| E["@SpringBootTest"]
-  E --> F{"Cần HTTP thật?"}
-  F -->|"Không"| G["MockMvc"]
-  F -->|"Có"| H["RANDOM_PORT"]
-  D --> I["Testcontainers + @ServiceConnection"]
-  E --> I
-  I --> J["Ít cấu hình, cache context"]
+  A -->|"Cả luồng, phân quyền"| E["@SpringBootTest + Testcontainers"]
 ```
+
+- **Slice test** nạp một lát: `@WebMvcTest` (tầng web), `@DataJpaTest` (JPA + DB, rollback sau mỗi test).
+- `@SpringBootTest` nạp cả app; `MockMvc` chạy trên thread test, `RANDOM_PORT` là HTTP thật.
+- Trong `@DataJpaTest`, gọi `flush()` + `clear()`, nếu không bạn chỉ test cache cấp 1.
+- `@Transactional` trên integration test **che bug**; test quan trọng nên commit thật.
+- **Testcontainers** + `@ServiceConnection`: DB thật trong Docker, Boot tự lấy URL, user, password.
+
+**Đọc tiếp nếu:** bộ test của bạn chậm dần, hoặc xanh trên H2 mà đỏ trên production.
+:::
 
 ::::sheet
 ### Chọn loại test theo câu hỏi
@@ -115,326 +106,119 @@ Transaction của test mở suốt, nên **che bug** mà production gặp. Test 
 - Catch-all `@ExceptionHandler(Exception.class)` biến 403 thành 500.
 ::::
 
-## 1. Bản đồ các loại test trong Spring Boot
+## 1. Vấn đề
 
-**Ý chính:** chọn loại test theo câu hỏi cần trả lời, không theo thói quen.
+API xoá user có `@PreAuthorize("hasRole('ADMIN')")`. Slice test xanh. Trên production, user thường gọi được **200**, còn admin xoá chính mình nhận **500** thay vì 400. Slice không nạp `SecurityConfig`, nên không test nào thấy cả hai lỗi.
 
-| Annotation | Nạp gì | Trả lời câu hỏi |
+## 2. Ý chính
+
+Chọn loại test theo **câu hỏi cần trả lời**, không theo thói quen. Slice nhanh vì bỏ qua bean không liên quan: `@Service` không được nạp vào `@WebMvcTest`, bạn cấp bằng `@MockitoBean`.
+
+| Annotation | Nạp gì | Trả lời |
 | --- | --- | --- |
-| (không gì, chỉ Mockito) | không có Spring | logic nghiệp vụ đúng chưa ([phần 1](/posts/unit-test-junit-5-va-mockito)) |
-| `@WebMvcTest(XController.class)` | controller đó, `@ControllerAdvice`, Jackson, validation, filter, Spring Security | URL, status, JSON, validation, mã lỗi |
-| `@DataJpaTest` | entity, repository, `EntityManager`, DataSource (mặc định DB nhúng) | mapping, query, constraint |
-| `@JsonTest` | Jackson `ObjectMapper` và `JacksonTester` | format ngày giờ, tên field, `@JsonInclude` |
-| `@SpringBootTest` + `@AutoConfigureMockMvc` | toàn bộ context, không server thật | luồng đầy đủ qua security chain thật |
-| `@SpringBootTest(webEnvironment = RANDOM_PORT)` | toàn bộ context + server thật | hành vi HTTP thật: filter của container, cookie, chuyển thread |
+| (chỉ Mockito) | không Spring | logic nghiệp vụ |
+| `@WebMvcTest(X.class)` | controller, advice, Jackson, validation, security mặc định | URL, status, JSON, validation |
+| `@DataJpaTest` | entity, repository, DataSource | mapping, query, constraint |
+| `@SpringBootTest` + MockMvc | cả context, không server | luồng đầy đủ qua security chain thật |
+| `@SpringBootTest(RANDOM_PORT)` | cả context + Tomcat thật | cookie, filter của container, chuyển thread |
 
-Slice nhanh vì bỏ qua bean không liên quan: `@Service`, `@Component` thường **không** được nạp vào `@WebMvcTest`, bạn cấp chúng bằng `@MockitoBean`.
+### 2.1 Bẫy hay gặp
 
-## 2. @WebMvcTest: test tầng HTTP
-
-**Ý chính:** kiểm phần unit test không thấy: URL map đúng, `@Valid` chạy, JSON đúng field, exception đúng status.
-
-```java
-@WebMvcTest(UserController.class)
-class UserControllerWebMvcTest {
-    @Autowired MockMvc mvc;
-    @MockitoBean UserService userService;
-
-    @Test
-    @WithMockUser
-    void invalidBodyReturnsProblemDetailWithAllFieldErrors() throws Exception {
-        mvc.perform(post("/api/v1/users").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"name":" ","email":"not-an-email","password":"123"}"""))
-           .andExpect(status().isBadRequest())
-           .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-           .andExpect(jsonPath("$.errors[*].field", hasItem("email")));
-        verify(userService, never()).create(any());
-    }
-}
-```
-
-Bốn test trong lab: 201 + header `Location` + không có field `password`; 400 với **tất cả** lỗi field; `DuplicateResourceException` → 409; JSON hỏng → 400 chứ không phải 500.
-
-:::pitfall[Slice test chạy security chain mặc định, không phải chain của bạn]{level=senior}
-Slice cần `@WithMockUser` (hoặc `.with(jwt())`) và `.with(csrf())`, và **không** chứng minh quy tắc phân quyền đúng; kiểm chúng bằng `@SpringBootTest` (mục 5).
-:::
-
-::::deep[Vì sao slice không nạp SecurityConfig]
-Trong lab, `SecurityConfig` không được nạp vào slice (nó cần thêm `PermissionAuthorizationManager`, một `@Component` mà slice bỏ qua). Slice dùng chain mặc định của Spring Security: mọi request phải đăng nhập và **CSRF bật**, dù API thật tắt CSRF cho `/api/**`. Muốn kiểm phân quyền trong slice thì `@Import(SecurityConfig.class)` kèm đủ dependency của nó.
-::::
-
-## 3. @DataJpaTest: test repository trên DB
-
-**Ý chính:** mỗi test rollback; gọi `flush()` để SQL thật chạy và `clear()` để lần đọc sau xuống DB.
-
-```java
-@Test
-void replaceKeepsPermissionsRowsAndRewritesJoinTable() {
-    Permission a = permissions.save(new Permission("A", "/api/v1/a", "GET", "X"));
-    Permission b = permissions.save(new Permission("B", "/api/v1/b", "GET", "X"));
-    Role r = new Role("HR");
-    r.getPermissions().add(a);
-    roles.save(r);
-    em.flush(); em.clear();                  // ép SQL thật, nếu không chỉ test cache cấp 1
-
-    Role loaded = roles.findWithPermissionsById(r.getId()).orElseThrow();
-    loaded.replacePermissions(Set.of(permissions.getReferenceById(b.getId())));
-    em.flush(); em.clear();
-
-    Role again = roles.findWithPermissionsById(r.getId()).orElseThrow();
-    assertThat(again.getPermissions()).extracting(Permission::getName).containsExactly("B");
-    assertThat(permissions.count()).isEqualTo(2);   // A vẫn còn, chỉ mất liên kết
-}
-```
-
-Không có `clear()`, `findWithPermissionsById` trả lại object trong bộ nhớ và test xanh kể cả khi mapping join table sai. Xem [JPA persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1).
-
-:::pitfall[Với IDENTITY, save() đã chạy INSERT; lỗi constraint ném ở save chứ không ở flush]{level=senior}
-Bọc cả bước trong assertion: `assertThatThrownBy(() -> permissions.saveAndFlush(dup))`.
-:::
-
-::::deep[Vì sao IDENTITY ném lỗi sớm]
-Test unique `(api_path, method)` đầu tiên trong lab viết: `save(A)`, `save(A2)`, rồi chờ lỗi ở `flush()`. Kết quả: test đỏ vì exception ném ngay ở `save(A2)`. `GenerationType.IDENTITY` để DB sinh id, nên Hibernate phải INSERT ngay khi `persist` để biết id. Với `SEQUENCE` thì INSERT được hoãn tới flush.
-
-Bài học rộng hơn: thời điểm lỗi xuất hiện phụ thuộc chiến lược sinh id; code xử lý `DataIntegrityViolationException` phải đặt ở chỗ thật sự nhận được nó.
-::::
-
-## 4. @SpringBootTest: MockMvc hay server thật
-
-**Ý chính:** `MockMvc` đi qua security chain thật nhưng không có server; `RANDOM_PORT` chạy Tomcat thật, chậm hơn nhưng giống production.
-
-| | `MockMvc` (MOCK) | `RANDOM_PORT` + `RestTestClient` / `TestRestTemplate` |
+| Bẫy | Hệ quả | Sửa |
 | --- | --- | --- |
-| Server | không, gọi `DispatcherServlet` trực tiếp | Tomcat thật trên cổng ngẫu nhiên |
-| Thread | cùng thread với test | thread của server |
-| `@Transactional` trên test | rollback được request | **không** rollback (transaction khác thread) |
-| Kiểm được | controller, filter Spring, security | thêm: container filter, cookie thật, timeout, encoding |
+| Không `flush()` + `clear()` trong `@DataJpaTest` | đọc lại object trong bộ nhớ, mapping sai vẫn xanh | luôn `flush()`, `clear()` trước khi đọc lại |
+| `IDENTITY` id | `save()` đã chạy INSERT, lỗi unique ném ở `save` | `assertThatThrownBy(() -> repo.saveAndFlush(dup))` |
+| `@Transactional` trên integration test | không rollback với `RANDOM_PORT`; che `LazyInitializationException`; `AFTER_COMMIT` không chạy | commit thật, tự dọn dữ liệu |
+| Slice test để kiểm phân quyền | slice dùng chain mặc định, không phải của bạn | `@SpringBootTest` với JWT thật |
+| Mỗi class một tổ hợp `@MockitoBean` | mỗi tổ hợp một Spring context mới | gom vào base class, tránh `@DirtiesContext` |
 
-:::pitfall[@Transactional trên integration test che mất bug]{level=senior}
-Ba vấn đề: không có tác dụng với `RANDOM_PORT`, che `LazyInitializationException`, che lỗi lúc commit. Test quan trọng nên commit thật và tự dọn dữ liệu.
-:::
+### 2.2 Spring Boot 4 đổi gì?
 
-::::deep[RestTestClient và chi tiết bẫy @Transactional]
-`RestTestClient` là client test mới trong Spring Framework 7, dùng được cả với MockMvc lẫn server thật. `TestRestTemplate` vẫn còn trong Boot 4 nhưng tách sang module riêng; nói nó bị "thay thế" là chưa chính xác.
+- Starter test theo module: `spring-boot-starter-webmvc-test`, `-data-jpa-test`; package slice đổi theo.
+- `@MockBean` bị xoá; dùng `@MockitoBean` (có từ Boot 3.4).
+- JUnit 6 (API Jupiter giữ nguyên); thêm `RestTestClient`.
 
-Hay gặp lời khuyên dùng `@Transactional` để rollback sau mỗi test. Ba vấn đề:
-
-- **Không có tác dụng với `RANDOM_PORT`**: request chạy ở thread server, commit thật, dữ liệu rò sang test sau.
-- **Che `LazyInitializationException`**: transaction của test mở suốt, nên code chạm vào quan hệ lazy sau khi service trả về vẫn chạy. Production (với `open-in-view=false`) thì lỗi.
-- **Che lỗi lúc commit**: constraint deferred, `@TransactionalEventListener(AFTER_COMMIT)` không bao giờ chạy vì không có commit.
-
-Lab gặp đúng bug thứ hai: refresh token trả 500 vì controller đọc `user.getRoles()` sau khi transaction đóng. `AuthFlowIntegrationTest` **không** dùng `@Transactional` nên bắt được. Cách dọn dữ liệu thay thế: `TestDataFactory.reset()` trong `@BeforeEach`, hoặc mỗi test tự tạo dữ liệu với email duy nhất.
-::::
-
-## 5. Test security bằng JWT thật
-
-**Ý chính:** test phân quyền dùng token thật, ký bằng đúng `JwtEncoder` của app; `TestDataFactory` tạo user với **đúng** quyền test cần.
-
-```java
-@TestComponent
-public class TestDataFactory {
-    // ... repositories, PasswordEncoder, JwtService qua constructor
-    public void reset() {
-        tokens.deleteAll(); users.deleteAll(); roles.deleteAll(); permissions.deleteAll();
-    }
-    /** permissionSpecs như "GET /api/v1/users/{id}". Rỗng = role không có quyền nào. */
-    public User user(String email, String password, String roleName, String... permissionSpecs) { ... }
-    public String accessToken(User u, String roleName) {
-        return jwt.issueAccessToken(u.getEmail(), List.of(roleName));
-    }
-}
-```
-
-`AuthFlowIntegrationTest` (12 test, `@Nested` theo nhóm):
-
-| Nhóm | Kịch bản | Mong đợi |
-| --- | --- | --- |
-| Authentication | sai mật khẩu; không token; token bị sửa chữ ký | 401, có `WWW-Authenticate: Bearer`, body `application/problem+json` |
-| Authorization | role có permission khớp path pattern; role rỗng | 200; 403 |
-| MethodSecurity | có permission URL nhưng thiếu role ADMIN; ADMIN xoá chính mình | 403 do `@PreAuthorize`; 400 |
-| RefreshRotation | xoay vòng; dùng lại token cũ; logout; thiếu cookie | token mới; 401 và thu hồi cả family; cookie `Max-Age=0`; 401 |
-
-:::til[Integration test bắt được việc catch-all handler biến 403 thành 500]{level=senior}
-`@PreAuthorize` ném `AccessDeniedException` **bên trong** controller, nên advice có `@ExceptionHandler(Exception.class)` nuốt nó và trả 500. Slice test với mock không bao giờ thấy lỗi này.
-:::
-
-::::deep[Toàn bộ AuthFlowIntegrationTest (rút gọn phần lặp)]
-Cấu hình resource server ở [Spring Security cho REST API](/posts/spring-security-rest-jwt-resource-server), refresh token xoay vòng và `AuthorizationManager` theo permission ở [refresh token xoay vòng và phân quyền](/posts/refresh-token-xoay-vong-va-phan-quyen-spring); lý thuyết JWT ở bài [xác thực](/posts/xac-thuc-session-cookie-va-jwt).
-
-Chi tiết lỗi 403 thành 500: `@RestControllerAdvice` thấy exception trước filter của Spring Security. Trong lab, gỡ handler chuyển tiếp `AccessDeniedException` ra thì test `MethodSecurity` đỏ: mong 403, nhận 500. Cần advice thật, method security thật và chain thật cùng lúc mới thấy.
-
-```java
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(TestDataFactory.class)
-class AuthFlowIntegrationTest {
-    @Autowired MockMvc mvc;
-    @Autowired TestDataFactory data;
-    @Autowired RefreshTokenRepository tokens;
-    User admin;
-
-    @BeforeEach
-    void setUp() {
-        data.reset();
-        admin = data.user("admin@example.dev", "secret-pass-1", "ADMIN", "GET /api/v1/users/{id}", "POST /api/v1/users");
-    }
-
-    @Nested
-    class Authorization {
-        @Test
-        void permissionMatchingPathPatternIs200() throws Exception {
-            mvc.perform(get("/api/v1/users/" + admin.getId())
-                    .header("Authorization", "Bearer " + data.accessToken(admin, "ADMIN")))
-               .andExpect(status().isOk())
-               .andExpect(jsonPath("$.data.email").value("admin@example.dev"));
-        }
-
-        @Test
-        void roleWithoutPermissionIs403() throws Exception {
-            User viewer = data.user("viewer@example.dev", "secret-pass-1", "VIEWER");
-            mvc.perform(get("/api/v1/users/" + admin.getId())
-                    .header("Authorization", "Bearer " + data.accessToken(viewer, "VIEWER")))
-               .andExpect(status().isForbidden())
-               .andExpect(jsonPath("$.status").value(403));
-        }
-    }
-
-    @Nested
-    class RefreshRotation {
-        @Test
-        void reusingARotatedTokenRevokesTheWholeFamily() throws Exception {
-            String first = login();
-            String second = mvc.perform(post("/api/v1/auth/refresh").cookie(new Cookie("refresh_token", first)))
-                    .andReturn().getResponse().getCookie("refresh_token").getValue();
-
-            mvc.perform(post("/api/v1/auth/refresh").cookie(new Cookie("refresh_token", first)))
-               .andExpect(status().isUnauthorized())
-               .andExpect(jsonPath("$.detail").value("refresh token reuse detected"));
-
-            // token mới nhất của người dùng thật cũng chết theo family (thu hồi đã commit dù trả 401)
-            mvc.perform(post("/api/v1/auth/refresh").cookie(new Cookie("refresh_token", second)))
-               .andExpect(status().isUnauthorized());
-            assertThat(tokens.findAll()).allMatch(RefreshToken::isRevoked);
-        }
-    }
-}
-```
-
-Test cuối chỉ đúng vì test **không** `@Transactional`: service dùng `noRollbackFor` để việc thu hồi family được commit dù trả 401, và test kiểm điều đó bằng cách đọc lại từ DB.
-
-Trong `@WebMvcTest`, khi không cần token thật, dùng post-processor của `spring-security-test`: `.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))` tạo sẵn `JwtAuthenticationToken` mà không ký gì cả.
-::::
-
-## 6. Testcontainers: DB thật trong Docker
-
-**Ý chính:** PostgreSQL/MySQL thật trong Docker; `@ServiceConnection` (Boot 3.1+) cho Boot tự đọc URL, user, password. Bắt được khác biệt mà H2 che đi.
+## 3. Trong Java
 
 ```java
 @DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)  // giữ datasource, không thay bằng H2
-@Testcontainers(disabledWithoutDocker = true)   // máy không có Docker: skip, không fail
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE) // giữ datasource, không thay H2
+@Testcontainers(disabledWithoutDocker = true)
 class UserRepositoryPostgresTest {
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    @Container @ServiceConnection
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine"); // pin version
 
     @Autowired UserRepository users;
+    @Autowired TestEntityManager em;
 
     @Test
-    void uniqueEmailIsCaseSensitiveInPostgresSoTheServiceMustNormalize() {
-        users.saveAndFlush(new User("A", "an@example.dev", "h", User.Gender.OTHER));
-        users.saveAndFlush(new User("B", "AN@example.dev", "h", User.Gender.OTHER));   // UNIQUE so byte, không so "email"
-        assertThat(users.count()).isEqualTo(2);
-        assertThat(users.existsByEmailIgnoreCase("An@Example.DEV")).isTrue();
+    void savesRolesThroughJoinTable() {
+        User u = users.save(new User("an@x.vn", Set.of(role("HR"))));
+        em.flush(); em.clear();                    // SQL thật chạy, lần đọc sau xuống DB
+        assertThat(users.findWithRolesById(u.getId()).orElseThrow().getRoles())
+            .extracting(Role::getName).containsExactly("HR");
     }
 }
 ```
 
-**Trạng thái thật:** test biên dịch được nhưng bị **skip** khi mình chạy vì Docker engine trên máy đang dừng; kết quả nêu trong test (PostgreSQL cho lưu hai email khác hoa thường) là hành vi đã biết của `UNIQUE` trên `varchar` với collation mặc định, chưa được xác nhận bằng lần chạy này.
+Một container dùng chung: khai báo `@Bean @ServiceConnection` trong một `@TestConfiguration` rồi `@Import` ở mọi test. Ngôn ngữ khác: Testcontainers có bản Go, Node.js, .NET, Python.
 
-Vì sao dùng DB thật thay H2 (cú pháp, hàm ngày giờ, khoá, collation) có ở [kế hoạch triển khai Spring Boot](/posts/pet-project-api-va-trien-khai).
+::::deep[Test phân quyền bằng JWT thật]
+Integration test ký token bằng đúng `JwtEncoder` của app, tạo user với **đúng** quyền test cần, rồi kiểm:
 
-::::deep[Giữ Testcontainers nhanh: một container cho cả bộ test]
-- **Static container** trong một class trừu tượng dùng chung, hoặc một `@TestConfiguration` khai báo `@Bean @ServiceConnection PostgreSQLContainer`: mọi test class cùng context dùng chung một container thay vì mỗi class một cái.
-- **Khởi động một lần cho cả JVM**: khai báo container trong `static {}` và gọi `start()`, Ryuk dọn khi JVM thoát.
-- **Reuse giữa các lần chạy local**: `withReuse(true)` + `testcontainers.reuse.enable=true` trong `~/.testcontainers.properties`; không dùng trên CI.
-- **Image nhỏ, pin version**: `postgres:17-alpine`, không dùng `latest`, để test không đổi hành vi khi image mới ra.
-- **Chạy local bằng container**: Boot 3.1+ cho phép một class `TestApplication` gọi `SpringApplication.from(App::main).with(ContainersConfig.class).run(args)` để chạy app dev với DB trong Docker.
-- **Testcontainers 2.x** (đi với Boot 4): artifact đổi tên thành `testcontainers-postgresql`, `testcontainers-junit-jupiter`, class PostgreSQL nằm ở package mới `org.testcontainers.postgresql`.
-- Máy dev dùng Docker không ở socket mặc định (Colima, OrbStack...) thì đặt `DOCKER_HOST` hoặc `docker.host` trong `~/.testcontainers.properties`.
-::::
-
-## 7. Giữ bộ test nhanh: context caching
-
-**Ý chính:** Spring cache context giữa các test class **cùng cấu hình**; mỗi khác biệt (`@MockitoBean`, `@TestPropertySource`, profile, `@Import`) là một lần khởi động mới.
-
-| Việc | Vì sao |
+| Kịch bản | Mong đợi |
 | --- | --- |
-| Gom `@MockitoBean` vào base class | Cùng khoá cache |
-| Tránh `@DirtiesContext` | Nó vứt context, buộc khởi động lại |
-| Log `org.springframework.test.context.cache=DEBUG` | Xem số context và tỉ lệ hit |
-| Tách integration sang `failsafe` (`*IT.java`) | Chạy song song trên CI |
+| sai mật khẩu, không token, token bị sửa chữ ký | 401, `WWW-Authenticate: Bearer`, `application/problem+json` |
+| role thiếu permission | 403 |
+| thiếu ADMIN ở method có `@PreAuthorize` | 403 |
+| dùng lại refresh token cũ | 401 và thu hồi cả family |
 
-::::deep[Giới hạn cache và phân nhóm test]
-- Thường có cách dọn dữ liệu rẻ hơn `@DirtiesContext`.
-- Cache mặc định giữ tối đa 32 context (`spring.test.context.cache.maxSize`); context bị đẩy ra sẽ đóng, container gắn với nó cũng có thể dừng.
-- Unit và slice chạy mỗi lần build (`surefire`). Pipeline GitHub Actions chạy cả hai nhóm bằng `./mvnw verify`, có Testcontainers trên runner, có ở [CI/CD cho backend](/posts/ci-cd-pipeline-cho-backend).
+`@PreAuthorize` ném `AccessDeniedException` **bên trong** controller, nên advice có `@ExceptionHandler(Exception.class)` nuốt nó và trả 500. Chỉ khi có advice thật, method security thật và chain thật cùng lúc mới thấy lỗi này.
 ::::
 
-## 8. Những thay đổi test trong Spring Boot 4
+## 4. Làm việc với AI
 
-**Ý chính:** Boot 4 tách annotation test theo module, cần starter test riêng; `@MockBean` đã bị xoá. Thường chỉ cần đổi import và dependency.
+**Giao cho AI:** khung `@WebMvcTest` cho mọi endpoint, ma trận test phân quyền, cấu hình Testcontainers dùng chung.
 
-| Thay đổi | Boot 3.x | Boot 4 |
-| --- | --- | --- |
-| Starter test | một `spring-boot-starter-test` | thêm `spring-boot-starter-webmvc-test`, `-data-jpa-test`, `-security-oauth2-resource-server-test`... (đã kèm `starter-test`) |
-| Package slice | `org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest` | `org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest`; `@DataJpaTest` ở `...boot.data.jpa.test.autoconfigure` |
-| Mock bean | `@MockBean` (deprecated từ 3.4) | `@MockitoBean`, `@MockitoSpyBean` (Spring Framework, có từ 6.2 / Boot 3.4) |
-| JUnit | 5 | 6 (API Jupiter giữ nguyên) |
-| HTTP client test | `TestRestTemplate`, `WebTestClient` | thêm `RestTestClient`; `TestRestTemplate` vẫn còn ở module riêng |
+**Tự kiểm trong code AI viết:**
 
-:::pitfall[@MockitoBean không phải "mới của Boot 4"]{level=mid}
-`@MockitoBean` có từ Spring Framework 6.2 (Boot 3.4), lúc `@MockBean` bị deprecated; Boot 4 chỉ xoá hẳn `@MockBean`. Dự án Boot 3.4/3.5 nên đổi ngay.
-:::
+- [ ] `@DataJpaTest` có `flush()` + `clear()` trước khi đọc lại.
+- [ ] Không có `@Transactional` trên test `RANDOM_PORT` hay test luồng quan trọng.
+- [ ] Phân quyền được kiểm bằng `@SpringBootTest`, không bằng slice.
+- [ ] Không có `@MockBean`, không `@DirtiesContext` không lý do.
+- [ ] Image Testcontainers có version cố định, không `latest`.
 
-::::deep[Giới hạn của @MockitoBean]
-Nhiều bảng so sánh ghi Boot 3 dùng `@MockBean`, Boot 4 dùng `@MockitoBean`; đổi trước khi nâng Boot 4. `@MockitoBean` chỉ đặt được trên field của class test (hoặc qua `@MockitoBean(types = ...)` ở mức class), không đặt trong `@Configuration` như `@MockBean` cũ.
+## 5. Bài tập
+
+### Bài 1: "Đã test phân quyền"
+
+AI viết `@WebMvcTest(UserController.class)` với `@WithMockUser(roles = "USER")` gọi `DELETE /api/v1/users/2`, mong 403, và ghi "đã test phân quyền". Test đỏ: nhận 200. AI đề xuất thêm `@EnableMethodSecurity` vào test. Bạn nghĩ sao?
+
+::::deep[Lời giải Bài 1]
+Slice không nạp `SecurityConfig` (nó cần một `@Component` slice bỏ qua), nên `@PreAuthorize` không có hiệu lực. Thêm `@EnableMethodSecurity` làm test xanh nhưng vẫn không kiểm chain thật của bạn (quy tắc URL, converter roles).
+
+Giữ slice cho mapping lỗi và JSON. Chuyển test quyền sang `@SpringBootTest` + MockMvc với JWT ký bằng `JwtEncoder` của app: user thường 403, admin 204, admin xoá chính mình 400.
 ::::
 
-## Bài tập
+### Bài 2: Bộ test từ 2 lên 9 phút
 
-1. Viết `@WebMvcTest` cho `DELETE /api/v1/users/{id}` của lab, chứng minh khi `UserService.delete` ném `IllegalArgumentException` thì API trả 400 với `application/problem+json`. Có cần `@EnableMethodSecurity` trong slice không?
-2. Thiết kế lại bộ test của lab để mọi test integration chạy trên PostgreSQL qua Testcontainers với **một** container dùng chung, và đếm số Spring context được tạo.
+Log `org.springframework.test.context.cache=DEBUG` báo 14 context cho 40 test class. Mỗi class khai `@MockitoBean` riêng, ba class có `@DirtiesContext`. Sửa thế nào?
 
-::::deep[Lời giải gợi ý]
-**Bài 1.** Slice không nạp `SecurityConfig`, nên `@EnableMethodSecurity` không có hiệu lực và `@PreAuthorize("hasRole('ADMIN')")` bị **bỏ qua**: test này chỉ kiểm mapping lỗi, không kiểm quyền.
+::::deep[Lời giải Bài 2]
+Mỗi tổ hợp `@MockitoBean`, `@TestPropertySource`, profile, `@Import` khác nhau là một khoá cache khác, tức một lần khởi động app (và có thể một container). `@DirtiesContext` vứt context đi.
 
-```java
-@Test
-void selfDeleteIs400() throws Exception {
-    doThrow(new IllegalArgumentException("You cannot delete your own account"))
-            .when(userService).delete(eq(1L), any());
-    mvc.perform(delete("/api/v1/users/1").with(jwt()).with(csrf()))
-       .andExpect(status().isBadRequest())
-       .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
-}
-```
-
-`jwt()` cấp `Authentication` để controller nhận được tham số `auth`. Muốn kiểm `@PreAuthorize` trong slice thì `@Import` một config nhỏ có `@EnableMethodSecurity`; nhưng kiểm quyền thật đã có ở `AuthFlowIntegrationTest`.
-
-**Bài 2.** Tạo `@TestConfiguration(proxyBeanMethods = false) class PostgresConfig` với `@Bean @ServiceConnection PostgreSQLContainer postgres()`; mọi `@SpringBootTest` dùng chung `@Import(PostgresConfig.class)` và không thêm `@MockitoBean` riêng, để chỉ có một context và một container. `@DataJpaTest` là cấu hình khác nên có context riêng (thêm một container nếu nó cũng import config này). Đếm context bằng log `org.springframework.test.context.cache=DEBUG`. Lời giải này chưa chạy, vì Docker engine trên máy đang dừng.
+Sửa: một base class cho integration test với cùng `@MockitoBean` (chỉ mock hệ thống ngoài), cùng `@Import(PostgresConfig.class)`; thay `@DirtiesContext` bằng dọn dữ liệu trong `@BeforeEach`. Mục tiêu: một context cho `@SpringBootTest`, một cho `@DataJpaTest`. Tách integration sang `failsafe` (`*IT.java`) để chạy song song trên CI.
 ::::
 
-## Ghi nhớ
+## Tóm tắt
 
-- [ ] Chọn unit, `@WebMvcTest`, `@DataJpaTest` hay `@SpringBootTest` theo câu hỏi cần trả lời.
-- [ ] Slice test không chứng minh phân quyền; kiểm bằng `@SpringBootTest` với JWT thật.
-- [ ] Gọi `flush()`/`clear()` trong `@DataJpaTest`; với `IDENTITY` lỗi constraint ném ở `save`.
-- [ ] Kể được ba bug mà `@Transactional` trên integration test che mất.
-- [ ] Giữ tổ hợp `@MockitoBean` giống nhau để context được cache.
-- [ ] Dùng một container Testcontainers chung, pin version image.
+- Chọn loại test theo câu hỏi cần trả lời.
+- Slice không chứng minh phân quyền; dùng `@SpringBootTest` với JWT thật.
+- `flush()` + `clear()` trong `@DataJpaTest`.
+- `@Transactional` trên integration test che bug.
+- Giữ tổ hợp `@MockitoBean` giống nhau; một container dùng chung.
+
+Đọc thêm: [Unit test với JUnit và Mockito](/posts/unit-test-junit-5-va-mockito).
 
 ## Từ vựng tiếng Anh
 
