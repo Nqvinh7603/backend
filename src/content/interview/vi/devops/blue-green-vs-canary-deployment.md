@@ -10,11 +10,9 @@ related: [zero-downtime-rolling-update-graceful-shutdown, db-migration-during-ro
 
 ## Trả lời ngắn
 
-Rolling thay dần pod cũ bằng pod mới, rẻ nhưng hai phiên bản cùng chạy và rollback chậm. Blue-green dựng sẵn cả cụm mới rồi chuyển toàn bộ traffic một lần, rollback tức thì nhưng tốn gấp đôi tài nguyên. Canary đưa một phần nhỏ traffic (1–5%) sang bản mới, so số đo với bản cũ rồi tăng dần, giảm phạm vi ảnh hưởng nhưng cần observability tốt. Feature flag tách deploy khỏi release: code lên production ở trạng thái tắt, bật dần theo người dùng.
+**Rolling** thay dần pod cũ bằng pod mới: rẻ, nhưng hai phiên bản cùng chạy và rollback chậm. **Blue-green** dựng sẵn cả cụm mới rồi chuyển **toàn bộ traffic một lần**: rollback tức thì nhưng tốn gấp đôi tài nguyên. **Canary** đưa **1–5% traffic** sang bản mới, so số đo rồi tăng dần: giảm phạm vi lỗi nhưng cần observability tốt. **Feature flag** tách deploy khỏi release.
 
-## Giải thích sâu
-
-### Chọn cái nào
+## 1. Ba chiến lược so với nhau thế nào?
 
 | | Rolling | Blue-green | Canary |
 |---|---|---|---|
@@ -23,22 +21,33 @@ Rolling thay dần pod cũ bằng pod mới, rẻ nhưng hai phiên bản cùng 
 | Phạm vi lỗi | Tăng dần theo pod | 100% ngay khi chuyển | Chỉ % canary |
 | Cần | Probe chuẩn | Hai môi trường, smoke test | Metric, chia traffic theo trọng số |
 
-Mọi chiến lược đều có lúc hai phiên bản chạy song song (hoặc cùng dùng một DB), nên schema và API phải tương thích ngược.
+Chiến lược nào cũng có lúc **hai phiên bản chạy song song** (hoặc chung một DB), nên schema và API phải **tương thích ngược**.
 
-### Canary tự động cho service quan trọng (ví dụ thanh toán)
+## 2. Canary tự động cho service quan trọng (thanh toán)?
 
-- Bước 5% → 25% → 50% → 100%, mỗi bước 10–15 phút, dùng Argo Rollouts hoặc Flagger.
-- Tín hiệu so canary với baseline: tỉ lệ lỗi 5xx, latency p99, và chỉ số nghiệp vụ (tỉ lệ thanh toán thành công), không chỉ CPU.
-- Vượt ngưỡng là tự rollback; cần đủ traffic để có ý nghĩa thống kê, giờ thấp điểm có thể kéo dài bước.
-- Định tuyến dính (sticky) theo user để một người không nhảy qua lại giữa hai phiên bản.
+- Bước **5% → 25% → 50% → 100%**, mỗi bước 10–15 phút, dùng **Argo Rollouts** hoặc **Flagger**.
+- So canary với baseline: tỉ lệ 5xx, latency p99, và **chỉ số nghiệp vụ** (tỉ lệ thanh toán thành công), không chỉ CPU.
+- Vượt ngưỡng là **tự rollback**; cần đủ traffic để có ý nghĩa thống kê, giờ thấp điểm kéo dài bước.
+- **Định tuyến dính** (sticky) theo user để một người không nhảy qua lại giữa hai phiên bản.
 
-### Feature flag
+## 3. Feature flag được gì, mất gì?
 
-Lợi: bật/tắt trong vài giây không cần deploy, bật cho nhóm nội bộ trước, kill switch khi sự cố. Cái giá: mỗi flag nhân đôi nhánh code cần test, flag cũ thành nợ kỹ thuật; cần hạn sử dụng và dọn định kỳ.
+- **Được**: bật/tắt trong vài giây không cần deploy, bật cho nhóm nội bộ trước, **kill switch** khi sự cố.
+- **Mất**: mỗi flag nhân đôi nhánh code cần test; flag cũ thành nợ kỹ thuật → cần **hạn sử dụng** và dọn định kỳ.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: "Blue-green với DB thế nào?" — thường dùng chung một DB, nên migration vẫn phải expand/contract.
-- Ý ghi điểm: kết hợp — deploy canary để bắt lỗi kỹ thuật, feature flag để kiểm soát rủi ro nghiệp vụ.
-- Dark launch / shadow traffic: nhân bản request thật sang bản mới mà bỏ qua response, hợp cho thay đổi đọc.
-- **Hiểu lầm thường gặp:** blue-green không có downtime nên không cần tương thích ngược; vẫn cần, vì connection, message và DB là chung.
+- Rolling rẻ, blue-green rollback nhanh, canary giới hạn phạm vi lỗi.
+- Mọi chiến lược đều cần tương thích ngược.
+- Canary tự động: so metric kỹ thuật và nghiệp vụ, tự rollback.
+- Feature flag tách deploy khỏi release, nhưng phải dọn.
+
+## Câu hỏi nối tiếp
+
+- **Blue-green với DB thế nào?** Thường dùng chung một DB, nên migration vẫn phải expand/contract.
+- **Kết hợp thế nào?** Canary bắt lỗi kỹ thuật, feature flag kiểm soát rủi ro nghiệp vụ.
+- **Bẫy:** "Blue-green không downtime nên khỏi cần tương thích ngược." Vẫn cần, vì connection, message và DB là chung.
+
+::::deep[Dark launch và shadow traffic]
+Nhân bản request thật sang bản mới nhưng **bỏ qua response** của nó: người dùng vẫn nhận kết quả từ bản cũ, còn bản mới chạy dưới tải thật để so latency, lỗi và kết quả. Hợp cho thay đổi **chỉ đọc** (thuật toán tìm kiếm, gợi ý). Với thao tác ghi thì nguy hiểm, vì bản mới sẽ ghi dữ liệu hoặc gọi bên thứ ba lần nữa.
+::::

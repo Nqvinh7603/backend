@@ -10,33 +10,51 @@ related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, twe
 
 ## Trả lời ngắn
 
-ERROR là lỗi cần người xử lý, WARN là bất thường đã tự xử lý nhưng cần để ý, INFO là sự kiện nghiệp vụ quan trọng, DEBUG cho chẩn đoán và tắt ở production. Trong container ghi log ra stdout/stderr vì filesystem container là tạm và runtime đã thu stdout cho agent đẩy đi. Structured logging ghi mỗi dòng là JSON có trường cố định, để máy lọc và tổng hợp mà không phải regex.
+**ERROR** là lỗi cần người xử lý, **WARN** là bất thường đã tự xử lý nhưng cần để ý, **INFO** là sự kiện nghiệp vụ quan trọng, **DEBUG** cho chẩn đoán và tắt ở production. Trong container ghi log ra **stdout/stderr** vì filesystem container là tạm và runtime đã thu stdout cho agent. **Structured logging** ghi mỗi dòng là **JSON có trường cố định**, để máy lọc mà không cần regex.
 
-## Giải thích sâu
+## 1. Mỗi level dùng khi nào?
 
-### Log level
+- **ERROR**: request thất bại do **lỗi hệ thống**, cần alert. Lỗi do client (400, 404) **không phải ERROR**.
+- **WARN**: retry thành công, fallback được dùng, cấu hình sắp hết hạn.
+- **INFO**: khởi động, đơn hàng được tạo, job chạy xong: **đủ để dựng lại câu chuyện**.
+- **DEBUG/TRACE**: chi tiết, **bật tạm theo logger** qua `/actuator/loggers`.
 
-- **ERROR:** request thất bại do lỗi hệ thống, cần alert. Lỗi do client (400, 404) không phải ERROR.
-- **WARN:** retry thành công, fallback được dùng, cấu hình sắp hết hạn.
-- **INFO:** khởi động, đơn hàng được tạo, job chạy xong — đủ để dựng lại câu chuyện.
-- **DEBUG/TRACE:** chi tiết, bật tạm theo logger qua actuator `/actuator/loggers`.
+## 2. Vì sao ghi ra stdout?
 
-### Vì sao stdout
+- Ghi file trong container: xoá container **mất log**, `kubectl logs` không đọc được, file phình **đầy đĩa node**.
+- Theo **12-factor**: ứng dụng chỉ ghi stream; Fluent Bit/Vector (DaemonSet) đọc `/var/log/containers` và gửi đi; kubelet lo rotate.
 
-Ghi file trong container: xoá container mất log, `kubectl logs` không đọc được, file phình làm đầy đĩa node. Theo 12-factor, ứng dụng chỉ ghi stream; Fluent Bit/Vector chạy DaemonSet đọc `/var/log/containers` và gửi đi, việc rotate do kubelet lo.
-
-### Structured logging
+## 3. Structured logging trông thế nào?
 
 ```json
 {"@timestamp":"2026-11-25T10:00:01Z","level":"INFO","service":"order",
  "traceId":"4bf92f35","orderId":"A123","msg":"order created","durationMs":42}
 ```
 
-Lợi: truy vấn `orderId:A123`, đếm lỗi theo service, không vỡ khi message có xuống dòng (stack trace nằm trong một trường). Spring Boot 3.4+ hỗ trợ sẵn: `logging.structured.format.console=ecs` (hoặc `logstash`, `gelf`); bản cũ hơn dùng `logstash-logback-encoder`.
+- Truy vấn `orderId:A123`, đếm lỗi theo service.
+- **Không vỡ khi message có xuống dòng**: stack trace nằm trong một trường.
+- Spring Boot **3.4+** hỗ trợ sẵn: `logging.structured.format.console=ecs` (hoặc `logstash`, `gelf`); bản cũ hơn dùng `logstash-logback-encoder`.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Viết câu log thế nào cho đúng?
 
-- Ý ghi điểm: log là chi phí (lưu trữ, index); log có chủ đích, không log mỗi vòng lặp, và không log dữ liệu nhạy cảm.
-- Dùng placeholder `log.info("order {}", id)` thay vì nối chuỗi; kèm exception làm tham số cuối để có stack trace.
-- Hỏi tiếp: "Stack trace nhiều dòng thì sao?" — JSON giữ nó trong một trường, tránh agent cắt thành nhiều event.
-- **Hiểu lầm thường gặp:** log mọi exception ở ERROR ở mọi tầng; nên log một lần ở nơi xử lý, tránh trùng lặp.
+```java
+log.info("order {} created", id);              // placeholder, không nối chuỗi
+log.error("payment failed for {}", id, ex);    // exception là tham số cuối → có stack trace
+```
+
+## Tóm tắt
+
+- ERROR cần người xử lý; lỗi của client không phải ERROR.
+- Container: log ra stdout, agent thu.
+- JSON có trường cố định, kèm traceId.
+- Placeholder, exception ở tham số cuối.
+
+## Câu hỏi nối tiếp
+
+- **Log có tốn kém không?** Có (lưu trữ, index): log có chủ đích, không log mỗi vòng lặp, không log dữ liệu nhạy cảm.
+- **Stack trace nhiều dòng?** JSON giữ trong một trường, agent không cắt thành nhiều event.
+- **Bẫy:** "Log mọi exception ở ERROR ở mọi tầng." Log một lần ở nơi xử lý, tránh trùng lặp.
+
+::::deep[Vì sao lỗi client không phải ERROR]
+ERROR thường gắn với alert và on-call. Nếu mọi 404 hay 400 do người dùng nhập sai đều là ERROR, số ERROR tăng theo traffic và hành vi người dùng, alert thành nhiễu, và lỗi hệ thống thật bị chìm. Lỗi client nên là INFO hoặc WARN (khi tăng bất thường), và được theo dõi bằng metric tỉ lệ 4xx.
+::::

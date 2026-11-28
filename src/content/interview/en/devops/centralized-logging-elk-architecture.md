@@ -10,29 +10,43 @@ related: [logging-levels-stdout-structured, traceid-mdc-request-logging, logs-me
 
 ## Short answer
 
-Apps write JSON to stdout; a lightweight agent (Fluent Bit, Vector) runs as a DaemonSet, reads container logs, adds Kubernetes metadata and pushes into a durable buffer (Kafka) to absorb spikes; a processing tier (Logstash, Vector) filters and masks sensitive data, then writes to a store (Elasticsearch/OpenSearch or Loki), viewed in Kibana/Grafana. Control cost with a shared schema, tiered storage by age and retention by log type.
+Apps write **JSON to stdout**; a lightweight agent (**Fluent Bit**, Vector) running as a DaemonSet reads container logs, adds Kubernetes metadata and pushes into **a durable buffer (Kafka)** to absorb spikes; a processing tier (Logstash, Vector) filters and **masks sensitive data**, then writes to a store (**Elasticsearch/OpenSearch** or **Loki**), viewed in Kibana/Grafana. Control cost with **a shared schema**, **storage tiers by age**, and retention per log type.
 
-## Deep dive
+## 1. What does the data flow look like?
 
-### Data flow
+```text
+app (stdout JSON) → Fluent Bit (DaemonSet) → Kafka → Logstash/Vector → Elasticsearch → Kibana
+```
 
-`app (stdout JSON) → Fluent Bit (DaemonSet) → Kafka → Logstash/Vector → Elasticsearch → Kibana`
+- **A shared schema** (e.g. ECS): `service`, `env`, `level`, `traceId`, `@timestamp` the same in every service; otherwise cross-service queries are useless and mappings explode.
+- **Kafka** decouples sources from the store: when ES is slow or under maintenance, logs queue instead of being lost or clogging nodes.
+- **Multi-tenancy**: indices per service group or data streams, quotas per team.
 
-- **Shared schema** (e.g. ECS): `service`, `env`, `level`, `traceId`, `@timestamp` identical across services; otherwise cross-service queries are useless and mappings explode.
-- **Kafka** decouples sources from the store: if ES is slow or in maintenance, logs queue up instead of being lost or clogging nodes.
-- **Multi-tenancy:** indices per service group or data streams, quotas per team.
+## 2. ES is out of disk, growing 2 TB/day: what now?
 
-### Elasticsearch disk full, growing 2 TB a day
+1. **Stop the bleeding**: delete/close the oldest indices, temporarily reduce replicas on hot indices; ES makes indices **read-only** past the **flood-stage watermark (95%)**.
+2. **Cut the input**: find the noisiest services/loggers (aggregate by `service`), turn off DEBUG, sample success logs, drop useless fields; usually **20% of sources produce 80% of the volume**.
+3. **ILM**: roll over by size (~50 GB/shard), **hot → warm → cold/frozen** (snapshots to S3), delete after 7–30 days by type; keep audit logs longer in cheap storage.
+4. **Mappings**: disable indexing for fields you never search, avoid dynamic mapping for free-form fields, don't make shards too small.
 
-1. **Stop the bleeding:** delete or close the oldest indices, temporarily drop replicas on hot indices; ES makes indices read-only past the flood-stage watermark (95%).
-2. **Cut ingest:** find the noisiest services/loggers (aggregate by `service`), turn off DEBUG, sample success logs, drop useless fields; typically 20% of sources produce 80% of the volume.
-3. **ILM:** roll over by size (~50 GB/shard), hot → warm → cold/frozen (snapshots on S3), delete after 7–30 days by type; keep audit logs longer in cheap storage.
-4. **Mappings:** disable indexing for fields nobody searches, avoid dynamic mapping for free-form fields, and do not make shards too small (too many shards slow the whole cluster).
-5. Consider Loki (indexes labels only, content in object storage) when you mostly grep by service and time; it is far cheaper.
+## 3. When do you choose Loki over ES?
 
-## Tips & follow-ups
+- Loki **indexes only labels** and stores content in object storage → **much cheaper**.
+- It fits when you mostly **grep by service and time** and don't need complex full-text search.
 
-- Strong signal: clarify requirements before designing — retention, acceptable latency (seconds or minutes), budget, who queries.
-- Logs do not replace metrics: counting errors for alerts belongs in metrics, which are cheaper and faster.
-- Mask PII in the processing tier as a second line of defence after the application.
-- **Common misconception:** keep every log in the hot tier "just in case"; most logs are never read after a few days.
+## Summary
+
+- JSON stdout → DaemonSet agent → Kafka → processing → store → UI.
+- One schema for every service.
+- Out of disk: stop the bleeding, cut input, ILM by age, fix mappings.
+- Loki is cheaper when label filtering is enough.
+
+## Follow-up questions
+
+- **What do you ask before designing?** Retention, acceptable latency (seconds or minutes), budget, who queries it.
+- **Alert on error counts from logs?** Use metrics: cheaper and faster.
+- **Trap:** "Keep every log in the hot tier, just in case." Most logs are never read after a few days.
+
+::::deep[Why tiny shards hurt, and where to mask PII]
+Every shard costs heap and management overhead on the master; tens of thousands of small shards (daily indices × many services × little data) **slow the whole cluster** even at modest total size. Size-based rollover keeps shards at tens of GB. Masking PII in the processing tier is only **the second line of defence**; the first is the app not logging PII at all.
+::::

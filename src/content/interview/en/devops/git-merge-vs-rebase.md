@@ -10,34 +10,51 @@ related: [git-object-model-commit-branch, git-branching-strategy-trunk-vs-gitflo
 
 ## Short answer
 
-Merge preserves history and joins two branches with a merge commit (or fast-forwards if the target has not moved). Rebase replays your branch's commits on top of the target, creating new commits with new hashes and a linear history. Rule of thumb: rebase private branches nobody else uses, merge (or squash-merge via PR) into shared branches, and only force push with `--force-with-lease`.
+**Merge** keeps history as it happened, joining two branches with a **merge commit** (or a **fast-forward** if the target hasn't moved). **Rebase** replays your branch's commits on top of the target, creating **new commits with new hashes** for a straight history. Rule: **rebase private branches** nobody else uses, **merge (or squash-merge via PR)** into shared branches, and force-push only with **`--force-with-lease`**.
 
-## Deep dive
+## 1. Fast-forward vs merge commit?
 
-### Fast-forward vs merge commit
+- If `main` has no new commits since you branched: Git just **moves the `main` pointer** to the feature tip (fast-forward).
+- If both moved on: Git creates **a merge commit with two parents**.
+- `--no-ff` forces a merge commit to keep a trace of the feature.
 
-If `main` has no new commits since you branched, Git simply moves `main` to the tip of the feature branch (fast-forward). If both sides moved on, Git creates a merge commit with two parents. `--no-ff` forces a merge commit to keep a visible record of the feature.
-
-### Conflicts
-
-A conflict happens when both sides change the same lines (or one deletes a file the other modified). Git inserts `<<<<<<<`, `=======`, `>>>>>>>` markers; fix by hand, run the tests, `git add`, then `git commit` (merge) or `git rebase --continue`. With rebase the same conflict can recur commit after commit; `git rerere` remembers your resolutions.
-
-### Comparison
+## 2. How do the three ways of integrating compare?
 
 | | Merge | Rebase | Squash merge |
 |---|---|---|---|
-| History | Accurate, branched | Linear | One commit per PR |
+| History | As it happened, with branches | Straight | One commit per PR |
 | Old hashes | Kept | Changed | Individual commits lost |
-| Risk | Noisy history | Rewriting shared commits | Lost detail, coarser `git bisect` |
+| Risk | Messy history | Rewriting shared commits | Lost detail, coarser `git bisect` |
 
-### Force pushing
+## 3. How do you resolve conflicts?
 
-After a rebase you must force push. `--force` overwrites whatever is on the remote; `--force-with-lease` only overwrites if the remote is still at the commit you last fetched, so you do not wipe out a teammate's fresh push.
+- Conflicts happen when both sides edit **the same lines** (or one deletes a file the other edits).
+- Git marks `<<<<<<<`, `=======`, `>>>>>>>`; fix by hand, run tests, `git add`, then `git commit` (merge) or `git rebase --continue`.
+- A rebase can hit the same conflict at each commit; **`git rerere`** remembers resolutions you've used.
 
-## Tips & follow-ups
+## 4. How do you force-push safely?
 
-- Strong signal: the "golden rule" — never rebase commits already on a shared branch others build on.
-- `git pull --rebase` on local branches avoids pointless "Merge branch main into main" commits.
-- Squash merge suits small, single-purpose PRs; large PRs should keep meaningful commits or be split.
-- Caveat: `--force-with-lease` is defeated if your IDE fetches in the background; add `--force-if-includes` (Git 2.30+).
-- **Common misconception:** rebase is "dangerous" in general; it is only dangerous when it rewrites shared history.
+```bash
+git push --force-with-lease --force-if-includes
+```
+
+- `--force` overwrites whatever is on the remote.
+- `--force-with-lease` overwrites only if the remote **is still at the commit you last fetched**.
+- `--force-if-includes` (Git 2.30+) covers the case where an IDE **fetches in the background** and defeats the lease.
+
+## Summary
+
+- Merge keeps real history; rebase gives straight history with new hashes.
+- Rebase private branches, merge/squash into shared ones.
+- `rerere` for repeated conflicts while rebasing.
+- Force-push only with `--force-with-lease`.
+
+## Follow-up questions
+
+- **The "golden rule" of rebasing?** Never rebase commits already on a shared branch that others build on.
+- **Avoiding pointless merge commits on pull?** `git pull --rebase` for local branches.
+- **Trap:** "Rebase is dangerous in general." It's dangerous only when rewriting shared history.
+
+::::deep[When to squash and when to keep commits]
+Squash merge suits **small, single-purpose PRs**: `main` gets one line per change and reverts are easy. Squashing a large PR loses the intermediate steps, and `git bisect` can only point to "this PR", not a specific commit; there, keep meaningful commits (tidied with interactive rebase before merging) or split the PR.
+::::

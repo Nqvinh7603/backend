@@ -10,37 +10,44 @@ related: [reverse-proxy-vs-forward-proxy, nginx-upstream-keepalive-buffering-ret
 
 ## Trả lời ngắn
 
-Nginx tìm prefix location khớp dài nhất; dừng ngay nếu có `=` khớp chính xác hoặc prefix dài nhất có `^~`; nếu không, thử các regex (`~`, `~*`) theo thứ tự xuất hiện trong file, regex đầu tiên khớp thắng; không regex nào khớp thì dùng prefix dài nhất đã nhớ. Với `proxy_pass`: không có URI thì path giữ nguyên, có URI (kể cả chỉ `/`) thì phần khớp location được thay bằng URI đó.
+Nginx tìm **prefix location khớp dài nhất**; dừng ngay nếu có **`=` khớp chính xác** hoặc prefix dài nhất có **`^~`**; nếu không, thử các **regex** (`~`, `~*`) **theo thứ tự trong file**, regex đầu tiên khớp thắng; không regex nào khớp thì dùng prefix dài nhất. `proxy_pass` **không có URI** thì path giữ nguyên, **có URI** (kể cả chỉ `/`) thì phần khớp location bị thay bằng URI đó.
 
-## Giải thích sâu
+## 1. Thứ tự chọn location?
 
-### Thứ tự chọn location
-
-1. `location = /health` — khớp chính xác, dừng ngay.
-2. Prefix khớp dài nhất được ghi nhớ; nếu nó có `^~` thì dừng, không xét regex.
-3. Regex theo thứ tự trong file; cái đầu tiên khớp thắng (thứ tự quan trọng, không phải độ dài).
+1. `location = /health`: khớp chính xác, **dừng ngay**.
+2. Prefix khớp **dài nhất** được ghi nhớ; có `^~` thì dừng, không xét regex.
+3. **Regex theo thứ tự trong file**; cái đầu tiên khớp thắng (thứ tự quan trọng, không phải độ dài).
 4. Không regex nào khớp: dùng prefix ở bước 2.
 
-### proxy_pass và dấu /
+## 2. `proxy_pass` và dấu `/`
 
 ```nginx
-location /api/ {
-    proxy_pass http://be:8080;    # /api/orders -> backend nhận /api/orders
-}
-location /api/ {
-    proxy_pass http://be:8080/;   # /api/orders -> backend nhận /orders
-}
+location /api/ { proxy_pass http://be:8080;  }  # /api/orders → backend nhận /api/orders
+location /api/ { proxy_pass http://be:8080/; }  # /api/orders → backend nhận /orders
 ```
 
-Hai vế phải đi đôi: `location /api/` với `proxy_pass .../`; nếu viết `location /api` (không `/`) với `proxy_pass .../` thì `/api/orders` thành `//orders`, còn `/apiv2` cũng bị khớp ngoài ý muốn. Trong location regex hoặc khi dùng biến trong `proxy_pass`, Nginx không thay path được; dùng `rewrite` hoặc truyền nguyên URI.
+- Hai vế phải **đi đôi**: `location /api/` với `proxy_pass .../`.
+- Viết `location /api` (thiếu `/`) với `proxy_pass .../` thì `/api/orders` thành **`//orders`**, còn `/apiv2` cũng bị khớp ngoài ý muốn.
+- Location regex hoặc `proxy_pass` có biến: Nginx **không thay path** được; dùng `rewrite` hoặc truyền nguyên URI.
 
-### Kiểm tra cấu hình
+## 3. Kiểm tra cấu hình thế nào?
 
-`nginx -t` để kiểm tra cú pháp; thêm header debug (`add_header X-Loc api;`) hoặc log `$uri`, `$upstream_addr` để biết location nào xử lý.
+- `nginx -t` kiểm cú pháp.
+- Header debug (`add_header X-Loc api;`) hoặc log `$uri`, `$upstream_addr` để biết **location nào xử lý**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## Tóm tắt
 
-- Hỏi tiếp: "`try_files` dùng khi nào?" — serve SPA: `try_files $uri /index.html;`.
-- Ý ghi điểm: khi backend sinh link hoặc redirect, cắt prefix `/api` có thể làm sai URL; cân nhắc giữ prefix và cấu hình context path ở backend.
-- `^~` hữu ích cho thư mục static để regex không chiếm mất.
-- **Hiểu lầm thường gặp:** location dài nhất luôn thắng; regex khớp trước sẽ thắng prefix không có `^~`.
+- `=` → prefix dài nhất (`^~` dừng) → regex theo thứ tự → prefix.
+- `proxy_pass` có URI thì thay phần khớp; không có thì giữ path.
+- Dấu `/` ở location và proxy_pass phải đi đôi.
+- `nginx -t` và header debug để kiểm.
+
+## Câu hỏi nối tiếp
+
+- **`try_files` dùng khi nào?** Serve SPA: `try_files $uri /index.html;`.
+- **`^~` có ích ở đâu?** Thư mục static, để regex (ví dụ `~* \.php$`) không chiếm mất.
+- **Bẫy:** "Location dài nhất luôn thắng." Regex khớp trước sẽ thắng prefix không có `^~`.
+
+::::deep[Cắt prefix `/api` có thể làm sai link]
+Khi backend tự sinh link tuyệt đối hoặc redirect (`Location: /login`), cắt prefix `/api` ở Nginx làm backend không biết mình đang ở dưới `/api`, nên link trả về thiếu prefix và hỏng. Hai cách: **giữ prefix** và cấu hình context path ở backend (`server.servlet.context-path=/api`), hoặc truyền `X-Forwarded-Prefix` và bật xử lý forwarded headers (`server.forward-headers-strategy=framework`).
+::::

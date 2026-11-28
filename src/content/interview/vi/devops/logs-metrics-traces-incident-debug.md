@@ -10,19 +10,23 @@ related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, blu
 
 ## Trả lời ngắn
 
-Metric trả lời "có vấn đề không, lớn cỡ nào, từ khi nào" với chi phí thấp và dùng để alert. Trace trả lời "chậm ở đâu" trong chuỗi gọi giữa các service. Log trả lời "chính xác chuyện gì đã xảy ra" với một request cụ thể. Với sự cố chậm thỉnh thoảng: bắt đầu từ metric (histogram latency p99, tương quan thời gian), nhảy sang trace của các request chậm để thấy span nào mất 5 giây, rồi dùng traceId để đọc log đúng request đó.
+**Metric** trả lời "**có vấn đề không, lớn cỡ nào, từ khi nào**", chi phí thấp, dùng để alert. **Trace** trả lời "**chậm ở đâu**" trong chuỗi gọi. **Log** trả lời "**chính xác chuyện gì**" với một request. Sự cố chậm thỉnh thoảng: metric (histogram p99, tương quan thời gian) → trace của request chậm để thấy span nào mất 5 giây → traceId để đọc log đúng request đó.
 
-## Giải thích sâu
+## 1. Điều tra theo các bước nào?
 
-### Quy trình cụ thể
+1. **Metric**: p99 tăng lúc nào; trùng deploy, giờ cao điểm, GC pause, pool chờ (`hikaricp_connections_pending`), CPU throttle không? **Một pod hay tất cả?**
+2. **Trace**: lọc trace > 3 giây (tail-based sampling giữ đủ trace chậm). Span chậm là DB, cổng thanh toán, hay **khoảng trống không có span** (chờ thread pool, GC, lock)?
+3. **Log**: theo traceId xem retry, timeout, câu SQL, tham số.
 
-1. **Metric:** p99 của endpoint tăng lúc nào, có trùng deploy, giờ cao điểm, GC pause, connection pool chờ (`hikaricp_connections_pending`), CPU throttle không? Chỉ một pod hay tất cả?
-2. **Trace:** lọc trace có duration > 3 giây (tail-based sampling giữ lại đủ trace chậm). Span chậm là gọi DB, gọi cổng thanh toán bên ngoài, hay khoảng trống không có span (chờ thread pool, GC, lock)?
-3. **Log:** theo traceId xem retry, timeout, câu SQL, tham số.
+## 2. Con số 5 giây gợi ý gì?
 
-Con số 5 giây là gợi ý mạnh: thường là một timeout mặc định (connect timeout, DNS, retry sau timeout, `connectionTimeout` của pool) chứ không phải xử lý chậm thật.
+Thường là **một timeout mặc định**, không phải xử lý chậm thật:
 
-### Vai trò và chi phí
+- Connect timeout, DNS.
+- Retry sau timeout.
+- `connectionTimeout` của pool.
+
+## 3. Ba loại tín hiệu khác nhau thế nào?
 
 | | Metric | Trace | Log |
 |---|---|---|---|
@@ -30,11 +34,25 @@ Con số 5 giây là gợi ý mạnh: thường là một timeout mặc định 
 | Chi phí | Thấp (tổng hợp) | Vừa (cần sampling) | Cao (theo dòng) |
 | Alert | Chính | Hiếm | Hạn chế |
 
-Kết nối ba thứ bằng traceId và exemplar (điểm metric gắn traceId mẫu), dùng OpenTelemetry làm chuẩn thu thập chung. Spring Boot 3 và 4: Micrometer cho metric và tracing, xuất qua OTLP; Spring Boot 4 gom vào `spring-boot-starter-opentelemetry`.
+## 4. Nối ba thứ với nhau thế nào?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- **traceId** trong log và trace; **exemplar** (điểm metric gắn traceId mẫu).
+- **OpenTelemetry** làm chuẩn thu thập chung.
+- Spring Boot 3 và 4: Micrometer cho metric và tracing, xuất qua OTLP; **Spring Boot 4** gom vào `spring-boot-starter-opentelemetry`.
 
-- Ý ghi điểm: alert theo SLO (tỉ lệ request dưới 300 ms) và burn rate thay vì ngưỡng CPU.
-- Trung bình che giấu outlier; luôn nhìn percentile từ histogram, không lấy trung bình của các p99.
-- Hỏi tiếp: "Sampling 1% thì trace chậm hiếm có bị mất không?" — có với head-based; tail-based sampling giữ trace lỗi/chậm.
-- **Hiểu lầm thường gặp:** có log tập trung là đủ observability; thiếu metric và trace thì khó biết bắt đầu tìm từ đâu.
+## Tóm tắt
+
+- Metric: có vấn đề không; trace: ở đâu; log: chi tiết gì.
+- Thứ tự: metric → trace → log theo traceId.
+- Số tròn như 5 giây thường là một timeout.
+- Nối bằng traceId, exemplar, OpenTelemetry.
+
+## Câu hỏi nối tiếp
+
+- **Alert theo gì?** SLO (tỉ lệ request dưới 300 ms) và burn rate, không theo ngưỡng CPU.
+- **Sampling 1% có mất trace chậm hiếm không?** Có với head-based; tail-based giữ trace lỗi/chậm.
+- **Bẫy:** "Có log tập trung là đủ observability." Thiếu metric và trace thì khó biết bắt đầu tìm từ đâu.
+
+::::deep[Đọc percentile cho đúng]
+Trung bình che outlier: luôn nhìn percentile tính từ **histogram**. Không lấy trung bình các p99 của từng pod; gộp histogram rồi tính (`histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))`). Kiểm tra thêm p99 theo từng pod: chỉ một pod chậm thường là node có vấn đề, noisy neighbor, hoặc pod đó đang GC nặng.
+::::

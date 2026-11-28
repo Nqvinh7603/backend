@@ -10,31 +10,51 @@ related: [build-once-promote-artifact, secrets-management-ci-kubernetes, git-bra
 
 ## Trả lời ngắn
 
-CI tự động build và test mỗi commit để phát hiện lỗi tích hợp sớm. Continuous delivery giữ cho mọi bản trên `main` luôn deploy được, lên production bằng một thao tác có người duyệt; continuous deployment bỏ luôn bước duyệt, qua hết kiểm tra là tự lên production. Pipeline điển hình: compile → unit test → integration test → phân tích tĩnh → build image → quét lỗ hổng → push → deploy staging → smoke test → production.
+**CI** tự build và test mỗi commit để bắt lỗi tích hợp sớm. **Continuous delivery** giữ mọi bản trên `main` luôn deploy được, lên production bằng **một thao tác có người duyệt**; **continuous deployment** bỏ cả bước duyệt. Pipeline điển hình: compile → unit test → integration test → phân tích tĩnh → build image → quét lỗ hổng → push → staging → smoke test → production.
 
-## Giải thích sâu
-
-### Các stage và lý do
+## 1. Các stage và lý do
 
 1. **Build + unit test** (`./mvnw verify`): nhanh, chạy mỗi push, fail sớm.
-2. **Integration test** với Testcontainers (PostgreSQL, Kafka thật trong container) thay vì H2, để bắt lỗi SQL và cấu hình.
-3. **Static analysis**: SpotBugs/Sonar, kiểm tra format, quét dependency (OWASP Dependency-Check). Dependabot hoặc Renovate mở PR nâng version (đặt cooldown vài ngày), PR đó đi qua đúng các check như PR của người.
-4. **AI review** (ví dụ Copilot code review bật bằng ruleset): comment lượt đầu. Mặc định không tính vào số approve bắt buộc; người vẫn approve.
-5. **Build image** một lần, gắn tag theo commit SHA; quét image (Trivy, Grype).
-6. **Deploy staging** rồi smoke test; **production** qua rolling/canary, có tự rollback.
+2. **Integration test** với **Testcontainers** (PostgreSQL, Kafka thật) thay vì H2, để bắt lỗi SQL và cấu hình.
+3. **Phân tích tĩnh**: SpotBugs/Sonar, format, quét dependency (OWASP Dependency-Check). Dependabot/Renovate mở PR nâng version (đặt **cooldown** vài ngày), PR đó qua đúng các check như PR của người.
+4. **AI review** (ví dụ Copilot code review bật bằng ruleset): comment lượt đầu; mặc định **không tính vào số approve bắt buộc**.
+5. **Build image một lần**, tag theo commit SHA; quét image (Trivy, Grype).
+6. **Staging** + smoke test; **production** qua rolling/canary, tự rollback.
 
-### Giữ pipeline nhanh
+## 2. Giữ pipeline nhanh thế nào?
 
-Mục tiêu feedback PR dưới 10 phút. Cách làm: cache `~/.m2` và Docker layer, chạy song song job độc lập, chia test (sharding), chỉ build module bị ảnh hưởng trong monorepo, dùng runner đủ mạnh, đẩy test chậm (E2E, performance) sang nightly hoặc sau merge.
+Mục tiêu feedback PR **dưới 10 phút**:
 
-### "Máy tôi chạy được"
+- **Cache** `~/.m2` và Docker layer.
+- **Song song** job độc lập, **chia test** (sharding).
+- Monorepo: chỉ build **module bị ảnh hưởng**.
+- Đẩy test chậm (E2E, performance) sang **nightly** hoặc sau merge.
 
-Build pass local mà fail trên CI thường do: phiên bản JDK/Maven khác (dùng Maven Wrapper, toolchain), file chưa commit hoặc bị `.gitignore`, test phụ thuộc thứ tự/timezone/locale, cache cũ, thiếu service ngoài. Tái hiện bằng cách chạy đúng image của runner ở local.
+## 3. "Máy tôi chạy được" mà CI fail?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+| Nguyên nhân | Cách sửa |
+|---|---|
+| JDK/Maven khác phiên bản | Maven Wrapper, toolchain |
+| File chưa commit, bị `.gitignore` | Kiểm `git status` |
+| Test phụ thuộc thứ tự, timezone, locale | Cố định `Clock`, locale; test độc lập |
+| Cache cũ, thiếu service ngoài | Xoá cache, dùng Testcontainers |
 
-- Hỏi tiếp: "Có pre-commit hook rồi bỏ kiểm tra trên CI được không?" — không; hook chạy trên máy dev, bỏ qua được bằng `--no-verify`. Hook để feedback nhanh, CI mới là cổng bắt buộc (kèm branch protection).
-- Jenkins: declarative pipeline có cấu trúc cố định, được validate trước khi chạy; scripted là Groovy tự do. Nên dùng declarative, logic phức tạp đưa vào shared library.
-- Ý ghi điểm: đo DORA metrics (deployment frequency, lead time, change failure rate, MTTR) để đánh giá pipeline.
-- Hỏi tiếp: "Có AI review rồi, bỏ người review được không?" — không; AI review là gate phụ, không bảo đảm bắt hết lỗi và bỏ qua một số file (như file quản lý dependency). Bot chỉ nên tự merge bản patch đã qua đủ check.
-- **Hiểu lầm thường gặp:** CI là "có Jenkins"; CI là thói quen merge thường xuyên vào nhánh chính với build tự động luôn xanh.
+Tái hiện bằng cách chạy **đúng image của runner** ở local.
+
+## Tóm tắt
+
+- CI: build, test mỗi commit; CD: luôn deploy được.
+- Testcontainers thay H2; image build một lần, quét lỗ hổng.
+- Feedback dưới 10 phút: cache, song song, test chậm để sau.
+- CI là cổng bắt buộc; hook và AI review chỉ là hỗ trợ.
+
+## Câu hỏi nối tiếp
+
+- **Có pre-commit hook rồi bỏ check trên CI?** Không: hook bỏ qua được bằng `--no-verify`; CI mới là cổng (kèm branch protection).
+- **Có AI review rồi bỏ người review?** Không: AI là gate phụ, không bắt hết lỗi và bỏ qua một số file (như file dependency); bot chỉ nên tự merge bản patch đã qua đủ check.
+- **Bẫy:** "CI là có Jenkins." CI là thói quen merge thường xuyên vào nhánh chính với build tự động luôn xanh.
+
+::::deep[Jenkins declarative vs scripted, và DORA metrics]
+- **Declarative pipeline** có cấu trúc cố định (`pipeline { stages { … } }`), được validate trước khi chạy; **scripted** là Groovy tự do. Nên dùng declarative, logic phức tạp đưa vào shared library.
+- Đánh giá pipeline bằng **DORA metrics**: deployment frequency, lead time for changes, change failure rate, MTTR (thời gian khôi phục).
+::::

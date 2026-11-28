@@ -10,17 +10,15 @@ related: [dockerfile-spring-boot-best-practices, jvm-container-crashloop-oomkill
 
 ## Trả lời ngắn
 
-Máy ảo giả lập cả phần cứng và chạy một kernel hệ điều hành riêng trên hypervisor; container chỉ là process trên host, dùng chung kernel, được cô lập bằng namespace và giới hạn tài nguyên bằng cgroup. Vì vậy container khởi động trong vài trăm mili giây, image chỉ vài chục tới vài trăm MB, nhưng cô lập yếu hơn máy ảo.
+**Máy ảo** giả lập cả phần cứng, chạy **kernel riêng** trên hypervisor; **container** chỉ là **process trên host**, **dùng chung kernel**, cô lập bằng **namespace** và giới hạn tài nguyên bằng **cgroup**. Vì vậy container khởi động trong vài trăm mili giây, image vài chục tới vài trăm MB, nhưng **cô lập yếu hơn** máy ảo.
 
-## Giải thích sâu
+## 1. Container được tạo từ cơ chế nào?
 
-### Cơ chế
+- **Namespace**: cho process cái nhìn riêng về PID, network, mount, UTS, user; trong container ứng dụng thấy mình là **PID 1**.
+- **Cgroup**: giới hạn CPU, memory, I/O; vượt memory limit thì kernel **OOM killer** giết process (**exit code 137**).
+- **Image**: các layer read-only xếp chồng (union filesystem); container thêm **một layer ghi tạm** phía trên, xoá container là mất layer này.
 
-- **Namespace** cho process cái nhìn riêng: PID, network, mount, UTS, user. Trong container, ứng dụng thấy mình là PID 1.
-- **Cgroup** giới hạn CPU, memory, I/O. Khi vượt memory limit, kernel OOM killer giết process (exit code 137).
-- **Image** gồm các layer read-only xếp chồng (union filesystem), container thêm một layer ghi tạm phía trên; xoá container là mất layer này.
-
-### So sánh
+## 2. So sánh
 
 | | Máy ảo | Container |
 |---|---|---|
@@ -30,13 +28,29 @@ Máy ảo giả lập cả phần cứng và chạy một kernel hệ điều h�
 | Cô lập | Mạnh (biên hypervisor) | Yếu hơn (lỗ hổng kernel ảnh hưởng mọi container) |
 | Mật độ | Thấp | Cao |
 
-### Thực tế production
+## 3. Production thường dùng thế nào?
 
-Hai thứ thường kết hợp: cloud cấp VM làm node, Kubernetes chạy nhiều container trên mỗi VM. Khi cần cô lập mạnh cho code không tin cậy (multi-tenant), dùng sandbox như gVisor, Kata Containers hoặc Firecracker microVM.
+- **Kết hợp**: cloud cấp VM làm node, Kubernetes chạy nhiều container trên mỗi VM.
+- Cần cô lập mạnh cho code không tin cậy (multi-tenant): sandbox như **gVisor, Kata Containers, Firecracker microVM**.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 4. Điều gì cần nhớ khi chạy JVM trong container?
 
-- Hỏi tiếp: "Container Linux chạy trên Mac thế nào?" — Docker Desktop chạy một VM Linux nhỏ ở dưới.
-- Ý ghi điểm: nhắc JVM phải nhận biết cgroup (Java 10+ có `UseContainerSupport` mặc định bật) để tính heap theo limit của container, không theo RAM host.
-- Nói được PID 1 cần xử lý tín hiệu: nếu chạy qua shell, SIGTERM có thể không tới JVM.
-- **Hiểu lầm thường gặp:** container là "máy ảo nhẹ"; thực ra nó là process bình thường bị cô lập.
+- JVM phải **nhận biết cgroup**: từ Java 10, `UseContainerSupport` bật mặc định, heap tính theo **limit của container**, không theo RAM host.
+- **PID 1 phải nhận tín hiệu**: chạy qua shell thì SIGTERM có thể không tới JVM.
+
+## Tóm tắt
+
+- VM: kernel riêng, cô lập mạnh, nặng.
+- Container: process dùng chung kernel, namespace + cgroup, nhẹ.
+- Vượt memory limit → OOM kill, exit 137.
+- Thực tế: container chạy trên VM; cần mạnh hơn thì sandbox.
+
+## Câu hỏi nối tiếp
+
+- **Container Linux chạy trên Mac thế nào?** Docker Desktop chạy một VM Linux nhỏ ở dưới.
+- **Vì sao exit code 137?** 128 + 9 (SIGKILL), do OOM killer hoặc bị kill cưỡng bức.
+- **Bẫy:** "Container là máy ảo nhẹ." Thực ra nó là process bình thường bị cô lập.
+
+::::deep[Vì sao chạy qua shell làm mất SIGTERM]
+`ENTRYPOINT java -jar app.jar` (dạng shell) chạy `/bin/sh -c "java …"`: shell là PID 1, JVM là process con, và nhiều shell không chuyển SIGTERM cho con. Kubernetes gửi SIGTERM, JVM không nhận, hết grace period thì bị SIGKILL: không graceful shutdown. Dùng dạng exec `ENTRYPOINT ["java","-jar","app.jar"]`, hoặc `exec java …` trong script, hoặc một init nhỏ như `tini`.
+::::

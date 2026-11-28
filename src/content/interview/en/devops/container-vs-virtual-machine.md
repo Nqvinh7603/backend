@@ -10,33 +10,47 @@ related: [dockerfile-spring-boot-best-practices, jvm-container-crashloop-oomkill
 
 ## Short answer
 
-A VM emulates hardware and runs its own OS kernel on a hypervisor; a container is just a process on the host sharing its kernel, isolated with namespaces and resource-limited with cgroups. That is why containers start in hundreds of milliseconds and images are tens to hundreds of MB, but the isolation is weaker than a VM's.
+A **virtual machine** emulates hardware and runs **its own kernel** on a hypervisor; a **container** is just **a process on the host**, **sharing the kernel**, isolated with **namespaces** and resource-limited with **cgroups**. So containers start in a few hundred milliseconds with images of tens to hundreds of MB, but **isolation is weaker** than a VM's.
 
-## Deep dive
+## 1. What mechanisms make a container?
 
-### Mechanics
+- **Namespaces**: give the process its own view of PIDs, network, mounts, UTS, users; inside the container the app sees itself as **PID 1**.
+- **Cgroups**: limit CPU, memory, I/O; exceed the memory limit and the kernel's **OOM killer** kills the process (**exit code 137**).
+- **Images**: stacked read-only layers (union filesystem); the container adds **one temporary writable layer** on top, lost when the container is removed.
 
-- **Namespaces** give the process its own view: PID, network, mount, UTS, user. Inside a container the app sees itself as PID 1.
-- **Cgroups** cap CPU, memory and I/O. Exceed the memory limit and the kernel OOM killer kills the process (exit code 137).
-- **Images** are stacked read-only layers (union filesystem); the container adds a thin writable layer on top, which disappears when the container is removed.
-
-### Comparison
+## 2. Comparison
 
 | | Virtual machine | Container |
 |---|---|---|
-| Kernel | Own | Shared with host |
-| Startup | Tens of seconds to minutes | Milliseconds to seconds |
-| Size | GBs | MBs |
-| Isolation | Strong (hypervisor boundary) | Weaker (a kernel bug affects all containers) |
+| Kernel | Its own | Shared with host |
+| Startup | Tens of seconds – minutes | Milliseconds – seconds |
+| Size | GB | MB |
+| Isolation | Strong (hypervisor boundary) | Weaker (a kernel bug affects every container) |
 | Density | Low | High |
 
-### In production
+## 3. How is production usually set up?
 
-The two are usually combined: the cloud gives you VMs as nodes and Kubernetes runs many containers on each. When you need strong isolation for untrusted code (multi-tenant), use sandboxes such as gVisor, Kata Containers or Firecracker microVMs.
+- **Combined**: the cloud provides VMs as nodes, Kubernetes runs many containers per VM.
+- For strong isolation of untrusted code (multi-tenant): sandboxes such as **gVisor, Kata Containers, Firecracker microVMs**.
 
-## Tips & follow-ups
+## 4. What matters when running a JVM in a container?
 
-- Follow-up: "How do Linux containers run on a Mac?" — Docker Desktop runs a small Linux VM underneath.
-- Strong signal: mention the JVM must be cgroup-aware (Java 10+ enables `UseContainerSupport` by default) so heap sizing follows the container limit, not host RAM.
-- Note that PID 1 must handle signals: when launched through a shell, SIGTERM may never reach the JVM.
-- **Common misconception:** a container is a "lightweight VM"; it is an ordinary process with isolation.
+- The JVM must be **cgroup-aware**: since Java 10, `UseContainerSupport` is on by default and heap sizing uses **the container's limit**, not host RAM.
+- **PID 1 must receive signals**: when launched through a shell, SIGTERM may never reach the JVM.
+
+## Summary
+
+- VM: own kernel, strong isolation, heavy.
+- Container: a process sharing the kernel, namespaces + cgroups, light.
+- Exceeding the memory limit → OOM kill, exit 137.
+- In practice: containers on VMs; sandboxes when you need more.
+
+## Follow-up questions
+
+- **How do Linux containers run on a Mac?** Docker Desktop runs a small Linux VM underneath.
+- **Why exit code 137?** 128 + 9 (SIGKILL), from the OOM killer or a forced kill.
+- **Trap:** "A container is a lightweight VM." It's actually an ordinary, isolated process.
+
+::::deep[Why launching through a shell loses SIGTERM]
+`ENTRYPOINT java -jar app.jar` (shell form) runs `/bin/sh -c "java …"`: the shell is PID 1, the JVM is a child, and many shells don't forward SIGTERM. Kubernetes sends SIGTERM, the JVM never gets it, and after the grace period it's SIGKILLed: no graceful shutdown. Use the exec form `ENTRYPOINT ["java","-jar","app.jar"]`, `exec java …` in a script, or a tiny init like `tini`.
+::::

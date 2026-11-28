@@ -10,33 +10,51 @@ related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, twe
 
 ## Short answer
 
-ERROR is a failure someone must act on, WARN is an anomaly that was handled but deserves attention, INFO is a significant business event, and DEBUG is for diagnostics and stays off in production. In containers, log to stdout/stderr because the container filesystem is ephemeral and the runtime already captures stdout for an agent to ship. Structured logging writes each line as JSON with fixed fields, so machines can filter and aggregate without regex.
+**ERROR** is a failure needing a human, **WARN** is an anomaly that was handled but deserves attention, **INFO** is an important business event, **DEBUG** is for diagnosis and off in production. In containers, log to **stdout/stderr** because the container filesystem is ephemeral and the runtime already collects stdout for agents. **Structured logging** writes each line as **JSON with fixed fields**, so machines can filter without regexes.
 
-## Deep dive
+## 1. When is each level used?
 
-### Log levels
+- **ERROR**: a request failed due to **a system fault**, worth alerting. Client errors (400, 404) are **not ERROR**.
+- **WARN**: a retry succeeded, a fallback was used, config about to expire.
+- **INFO**: startup, an order created, a job finished: **enough to reconstruct the story**.
+- **DEBUG/TRACE**: detail, **enabled temporarily per logger** via `/actuator/loggers`.
 
-- **ERROR:** a request failed because of a system fault and should alert. Client errors (400, 404) are not ERROR.
-- **WARN:** a retry succeeded, a fallback was used, a certificate is about to expire.
-- **INFO:** startup, order created, job finished — enough to reconstruct the story.
-- **DEBUG/TRACE:** details, switched on temporarily per logger via the actuator `/actuator/loggers`.
+## 2. Why log to stdout?
 
-### Why stdout
+- Writing files inside a container: deleting the container **loses the logs**, `kubectl logs` can't read them, files grow and **fill the node's disk**.
+- Per **12-factor**: the app only writes a stream; Fluent Bit/Vector (DaemonSet) reads `/var/log/containers` and ships it; the kubelet handles rotation.
 
-Writing to files in a container: logs vanish with the container, `kubectl logs` cannot read them, and growing files fill the node's disk. Per twelve-factor, the app only writes a stream; Fluent Bit/Vector run as a DaemonSet, read `/var/log/containers` and ship it, while the kubelet handles rotation.
-
-### Structured logging
+## 3. What does structured logging look like?
 
 ```json
 {"@timestamp":"2026-11-25T10:00:01Z","level":"INFO","service":"order",
  "traceId":"4bf92f35","orderId":"A123","msg":"order created","durationMs":42}
 ```
 
-Benefits: query `orderId:A123`, count errors per service, and multi-line messages do not break parsing (the stack trace lives in one field). Spring Boot 3.4+ supports it natively: `logging.structured.format.console=ecs` (or `logstash`, `gelf`); older versions use `logstash-logback-encoder`.
+- Query `orderId:A123`, count errors per service.
+- **Newlines don't break it**: the stack trace lives in one field.
+- Spring Boot **3.4+** supports it natively: `logging.structured.format.console=ecs` (or `logstash`, `gelf`); older versions use `logstash-logback-encoder`.
 
-## Tips & follow-ups
+## 4. How do you write a log statement properly?
 
-- Strong signal: logs cost money (storage, indexing); log with intent, not on every loop iteration, and never log sensitive data.
-- Use placeholders `log.info("order {}", id)` instead of string concatenation; pass the exception as the last argument to get the stack trace.
-- Follow-up: "What about multi-line stack traces?" — JSON keeps them in one field, so the agent does not split them into many events.
-- **Common misconception:** log every exception at ERROR in every layer; log it once where it is handled to avoid duplicates.
+```java
+log.info("order {} created", id);              // placeholder, no string concatenation
+log.error("payment failed for {}", id, ex);    // exception as the last argument → stack trace
+```
+
+## Summary
+
+- ERROR needs a human; client mistakes aren't ERROR.
+- Containers: log to stdout, an agent collects it.
+- JSON with fixed fields, including traceId.
+- Placeholders, exception as the last argument.
+
+## Follow-up questions
+
+- **Is logging expensive?** Yes (storage, indexing): log deliberately, not per loop iteration, and never sensitive data.
+- **Multi-line stack traces?** JSON keeps them in one field, so the agent doesn't split them into many events.
+- **Trap:** "Log every exception at ERROR in every layer." Log once where it's handled, to avoid duplicates.
+
+::::deep[Why client errors aren't ERROR]
+ERROR is usually tied to alerts and on-call. If every 404 or 400 from a user typo is ERROR, the count rises with traffic and user behaviour, alerts become noise, and real system faults get buried. Client errors belong at INFO, or WARN when they spike unusually, and are tracked with a 4xx-rate metric.
+::::

@@ -10,30 +10,40 @@ related: [ci-cd-pipeline-stages-spring-boot, twelve-factor-app-spring-boot, dock
 
 ## Short answer
 
-So that what runs in production is exactly what was tested in staging. Rebuilding per environment can produce a different image (dependencies, base image or plugins changing between builds) and leaves rollback with nothing solid to return to. In twelve-factor terms: build produces an immutable artifact, a release is that artifact plus one environment's config with its own id, and run executes that release; config differs, images are identical.
+So that what runs in production **is exactly what was tested** in staging. Rebuilding per environment can produce a different image (dependencies, base image, plugins changing between builds) and removes your anchor for rollback. Per **12-factor**: **build** creates an immutable artifact, **release** is that artifact + one environment's config with its own id, **run** executes the release; **config differs, the image is identical**.
 
-## Deep dive
+## 1. What's the typical flow?
 
-### Typical flow
+1. CI builds the image **once**, tags it with the commit SHA (`order:3f9c2a1`), pushes it, records the **digest** `sha256:...`.
+2. Deploy to staging using **that exact digest**, run smoke and integration tests.
+3. **Promote**: production references the same digest and only config changes (ConfigMap, Secret, env vars). A `prod` or semver tag is just a label pointing at the verified digest.
+4. **Rollback** = redeploy the previous digest, in seconds, no build needed.
 
-1. CI builds the image once, tags it with the commit SHA (`order:3f9c2a1`), pushes it and records the digest `sha256:...`.
-2. Staging deploys that exact digest and runs smoke and integration tests.
-3. Promote: production references the same digest and only changes config (ConfigMap, Secret, env vars). A `prod` or semver tag is just a label pointing at the verified digest.
-4. Rollback = redeploy the previous digest, in seconds, no build needed.
+## 2. What does it take?
 
-### Preconditions
+- The image **holds no environment-specific config**: no `application-prod.yml` with embedded URLs/passwords, no `-Pprod` at build time.
+- **Immutable tags**: enable them in the registry; deploy by digest to be completely sure.
+- **Signing and provenance**: cosign-signed images, SBOMs, provenance (SLSA) so you know which image came from which commit.
 
-- The image contains no per-environment config: no `application-prod.yml` with baked-in URLs/passwords, no `-Pprod` at build time.
-- Immutable tags: enable them on the registry; deploy by digest for absolute certainty.
-- Signing and provenance: cosign signatures, SBOMs and SLSA provenance tell you which commit produced which image.
+## 3. Why separate build, release and run?
 
-### Why separate build/release/run
+- **No code changes at run time** (no SSH-ing in to edit files).
+- Every release has **an id** for audit and rollback.
+- The run step is simple enough that the scheduler (Kubernetes) **can restart it any time**.
 
-No code changes at run time (no SSH-ing in to edit files), every release has an id for audit and rollback, and the run step is simple enough that a scheduler (Kubernetes) can restart it at any moment.
+## Summary
 
-## Tips & follow-ups
+- Build once, promote the same digest through environments.
+- Config lives outside the image.
+- Rollback = redeploy the old digest.
+- Immutable tags, signed images, SBOMs.
 
-- Follow-up: "The frontend needs the API URL at build time?" — move it to runtime config (a `config.json` served per environment) instead of baking it in.
-- GitOps (Argo CD, Flux): promote via a PR that changes the digest in the manifest repo, giving history and review.
-- Strong signal: mention reproducible builds and pinning base images by digest so builds can be recreated.
-- **Common misconception:** rebuilding the same commit yields the same image; not if dependencies use version ranges or the base image tag moved.
+## Follow-up questions
+
+- **The frontend needs the API URL at build time?** Move config to runtime (a `config.json` served per environment) instead of baking it in.
+- **How do you promote?** GitOps (Argo CD, Flux): a PR changing the digest in the manifest repo, with history and review.
+- **Trap:** "The same commit rebuilds to the same image." Not if dependencies use ranges or the base image tag was updated.
+
+::::deep[Reproducible builds]
+To rebuild the same commit to the same result: **pin the base image by digest** (`FROM eclipse-temurin:25-jre@sha256:...`), lock dependency versions (no ranges, a lockfile/BOM), fix timestamps in the JAR (Maven's `project.build.outputTimestamp`). Even so, build-once stays the main rule: reproducible builds help verification, they don't replace promoting the exact artifact you tested.
+::::

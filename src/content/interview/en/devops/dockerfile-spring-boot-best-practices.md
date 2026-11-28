@@ -10,16 +10,16 @@ related: [container-vs-virtual-machine, build-once-promote-artifact, jvm-contain
 
 ## Short answer
 
-Use a multi-stage build: the build stage has the JDK and Maven, the runtime stage only a JRE. Split the fat jar into layers (dependencies, loader, snapshot, application) so a code change only rebuilds the smallest layer. Run as a non-root user, use the exec form of `ENTRYPOINT` so the JVM receives SIGTERM, pick a small base image (slim JRE or distroless), and deploy immutable tags (commit SHA or digest) instead of `latest`.
+Use a **multi-stage build**: the build stage has JDK and Maven, the runtime stage **only a JRE**. Split the fat jar into **layers** (dependencies, loader, snapshot, application) so a code change rebuilds only the smallest layer. Run as **a non-root user**, use the **exec form** of `ENTRYPOINT` so the JVM receives SIGTERM, keep the base image small, and deploy by **immutable tag** (commit SHA or digest) instead of `latest`.
 
-## Deep dive
+## 1. A sample Dockerfile
 
 ```dockerfile
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /src
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
-RUN ./mvnw -q dependency:go-offline
+RUN ./mvnw -q dependency:go-offline          # cache dependencies before copying src
 COPY src src
 RUN ./mvnw -q package -DskipTests && \
     java -Djarmode=tools -jar target/app.jar extract --layers --launcher --destination out
@@ -35,17 +35,40 @@ USER 10001
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "org.springframework.boot.loader.launch.JarLauncher"]
 ```
 
-### Each decision
+## 2. Why each decision?
 
-- **Layer order:** least-changing first. Copy `pom.xml` and fetch dependencies before `src` so they are cached. A 900 MB image that takes 8 minutes to build usually comes from a single stage with JDK + `.m2` and copying the whole repo before building; add `.dockerignore` and a BuildKit cache mount (`--mount=type=cache,target=/root/.m2`).
-- **CMD vs ENTRYPOINT:** `ENTRYPOINT` is the main command, `CMD` supplies default arguments that can be overridden. The shell form (`ENTRYPOINT java -jar app.jar`) runs under `/bin/sh` as PID 1, SIGTERM never reaches the JVM, and there is no graceful shutdown.
-- **COPY vs ADD:** use `COPY`; `ADD` auto-extracts tarballs and fetches URLs, which is surprising.
-- **Non-root:** if a container escapes to the host, root is a disaster; Kubernetes can enforce `runAsNonRoot`.
-- **Alpine or distroless:** Alpine uses musl, which has caused JVM and DNS differences; distroless (glibc, no shell) is small with few CVEs but harder to debug — use `kubectl debug` with an ephemeral container.
+- **Layer order**: least-changing first; copy `pom.xml` and fetch dependencies before `src` so they're cached.
+- **Exec-form ENTRYPOINT**: the shell form runs through `/bin/sh` as PID 1, SIGTERM never reaches the JVM, no graceful shutdown. `CMD` is just overridable default arguments.
+- **COPY over ADD**: `ADD` auto-extracts tars and fetches URLs, which is surprising.
+- **Non-root**: if a container escapes to the host, root is a disaster; Kubernetes can enforce `runAsNonRoot`.
 
-## Tips & follow-ups
+## 3. A 900 MB image and 8-minute build: what to fix?
 
-- `latest` hides which version is running, gives rollback nothing to anchor on, and with `IfNotPresent` a node may run a stale image.
-- Dockerfile-free alternatives: `./mvnw spring-boot:build-image` (Buildpacks) or Jib, both layer automatically.
-- Strong signal: use jlink for a minimal JRE, or CDS/AOT cache to cut startup time.
-- **Common misconception:** the smallest image is always the best; debuggability, libc compatibility and CVE patching cost matter too.
+- Usually **a single stage** with JDK + `.m2`, and **copying the whole repo before building**.
+- Add a **`.dockerignore`**, multi-stage, and a BuildKit cache mount: `--mount=type=cache,target=/root/.m2`.
+
+## 4. Alpine or distroless?
+
+| | Alpine | Distroless |
+|---|---|---|
+| libc | musl (has caused JVM and DNS differences) | glibc |
+| Shell | Yes | No |
+| CVEs, size | Small | Small, few CVEs |
+| Debugging | Easy | Hard: use `kubectl debug` with an ephemeral container |
+
+## Summary
+
+- Multi-stage: JDK to build, JRE to run.
+- Layers by rate of change, dependencies before code.
+- Non-root, exec-form ENTRYPOINT.
+- Immutable SHA/digest tags, never `latest`.
+
+## Follow-up questions
+
+- **Why avoid `latest`?** You can't tell which version runs, rollback has no anchor, and `IfNotPresent` may use a stale image on a node.
+- **Can you skip writing a Dockerfile?** `./mvnw spring-boot:build-image` (Buildpacks) or Jib, both layer automatically.
+- **Trap:** "The smallest image is always best." Debuggability, libc compatibility and CVE patching cost matter too.
+
+::::deep[Cutting startup time]
+**jlink** builds a JRE with only the modules the app needs, shrinking the image. **CDS / AOT cache** (Class Data Sharing; Java 25 has the AOT cache from JEPs 483/514/515) stores loaded classes and profiles from a training run, cutting startup time considerably. Spring Boot can produce a CDS archive with `-Dspring.context.exit=onRefresh` during the image build.
+::::
