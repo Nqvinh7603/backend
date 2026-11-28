@@ -10,25 +10,54 @@ related: [isolation-levels-read-anomalies, optimistic-vs-pessimistic-locking, jp
 
 ## Short answer
 
-Lost update: two transactions read the same value, compute, and overwrite each other, so one update disappears. Write skew: two transactions read the same data set and each writes a different row; each is valid alone, but together they break an invariant (two doctors both going off call when "at least one must stay on call"). PostgreSQL REPEATABLE READ prevents lost updates (it raises a serialization error); MySQL REPEATABLE READ doesn't. Only SERIALIZABLE or explicit locking prevents write skew.
+**Lost update**: two transactions read the same value, compute and overwrite it, and **one update is lost**. **Write skew**: two transactions read the same set of data and **each writes a different row**; each is valid alone, but together they break an invariant. PostgreSQL REPEATABLE READ prevents lost updates; **MySQL REPEATABLE READ doesn't**. Only **SERIALIZABLE or explicit locking** prevents write skew.
 
-## Deep dive
+## 1. What do the two look like?
 
-MySQL REPEATABLE READ: `UPDATE` is a current read, so an app-side read-modify-write (snapshot `SELECT`, then `UPDATE ... SET balance = ?`) silently overwrites. PostgreSQL REPEATABLE READ detects the row was changed by another transaction after the snapshot and throws `could not serialize access due to concurrent update`.
+- **Lost update**: balance 500; A and B both read 500, A writes 400, B writes 300. The result is 300 instead of 200.
+- **Write skew**: the rule is "at least one doctor on call". Two doctors both see 2 on call and both request leave (each updating their own row): 0 left.
 
-Preventing lost updates on any database: atomic updates (`SET balance = balance - 100 WHERE balance >= 100`), `SELECT ... FOR UPDATE`, or version-based optimistic locking.
+## 2. Which isolation levels stop them?
 
-Write skew requires locking the whole set you read (`FOR UPDATE` on the relevant rows, or a shared "coordination" row), a database constraint, or SERIALIZABLE. PostgreSQL SERIALIZABLE (SSI) doesn't add locks; it tracks read-write dependencies and aborts one side with SQLSTATE `40001`.
+| Anomaly | MySQL RR | PostgreSQL RR | SERIALIZABLE |
+|---|---|---|---|
+| Lost update | No, silent overwrite | Yes, serialization error | Yes |
+| Write skew | No | No | Yes |
 
-If you choose SERIALIZABLE, the application must:
+MySQL RR: `UPDATE` is a current read, so reading a snapshot and then `SET balance = ?` overwrites silently. PostgreSQL RR throws `could not serialize access due to concurrent update`.
 
-- Retry the whole transaction on `40001` (and deadlock `40P01`), with a bounded number of attempts and jittered backoff.
-- Keep the retry loop outside the transaction: an aborted transaction can't be reused; you need a new one that re-reads the data. In Spring, retry around the `@Transactional` method (Spring Retry `@Retryable` on the outside), not inside it.
-- Keep transactions short and mark them `READ ONLY` when possible to cut false positives.
-- Keep non-repeatable side effects (emails, API calls) outside or behind an outbox.
+## 3. Preventing lost updates on any DB?
 
-## Tips & follow-ups
+```sql
+UPDATE account SET balance = balance - 100
+WHERE id = ? AND balance >= 100;      -- atomic update
+```
 
-- Follow-up: what if the abort rate is high? Measure, shrink the transaction, consider explicit locks on hot spots.
-- Senior angle: clearly separate MySQL and PostgreSQL behaviour under the same isolation-level name.
-- **Common misconception:** SERIALIZABLE runs transactions one at a time. It only guarantees a result equivalent to some serial order.
+Or `SELECT ... FOR UPDATE`, or optimistic locking with a version.
+
+## 4. Preventing write skew?
+
+- **Lock the whole set you read**: `FOR UPDATE` on the related rows, or one shared "coordination" row.
+- **A DB constraint**, if it can be expressed.
+- **SERIALIZABLE**: PostgreSQL uses SSI (serializable snapshot isolation), which adds no locks but tracks read-write dependencies and aborts one side with SQLSTATE `40001`.
+
+## 5. With SERIALIZABLE, how must the app retry?
+
+- Retry **the whole transaction** on `40001` (and deadlock `40P01`), with a bounded count and random backoff.
+- The retry loop sits **outside the transaction**: an aborted transaction can't be reused; start a new one and reread.
+- Keep transactions short; declare `READ ONLY` when possible to reduce false aborts.
+- Non-repeatable side effects (emails, API calls) go outside, or through an outbox.
+
+## Summary
+
+- Lost update: overwriting the same row; write skew: writing different rows, breaking a shared invariant.
+- MySQL RR doesn't stop lost updates; PostgreSQL RR does.
+- Write skew needs SERIALIZABLE or explicit locks.
+- SERIALIZABLE requires retries outside the transaction.
+
+## Follow-up questions
+
+- **Where does the retry go in Spring?** Around the `@Transactional` method, for example `@Retryable` (built into Spring Framework 7) on the calling layer.
+- **High abort rate?** Measure, narrow the transaction, use explicit locks on hot spots.
+- **Same isolation name, different behavior?** Yes: always say whether you mean MySQL or PostgreSQL.
+- **Trap:** "SERIALIZABLE runs transactions one at a time." It only guarantees a result equivalent to some serial order.

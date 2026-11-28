@@ -10,9 +10,9 @@ related: [database-deadlock-prevention, concurrent-seat-booking-no-double-sell]
 
 ## Short answer
 
-`SELECT ... FOR UPDATE SKIP LOCKED` locks the matching rows but skips rows already locked by other transactions instead of waiting. That lets many workers pull work from one table without stepping on each other: job queues, outbox relays, auto-assigning free seats. Available on PostgreSQL 9.5+ and MySQL 8.0+.
+**`SELECT ... FOR UPDATE SKIP LOCKED`** locks matching rows but **skips rows already locked by another transaction** instead of waiting. That lets **many workers** take work from one table without stepping on each other: job queues, outbox relays, auto-assigning free seats. Available in PostgreSQL 9.5+ and MySQL 8.0+.
 
-## Deep dive
+## 1. How does a worker take work?
 
 ```sql
 BEGIN;
@@ -20,24 +20,42 @@ SELECT id, payload FROM job
 WHERE status = 'PENDING'
 ORDER BY created_at
 LIMIT 10
-FOR UPDATE SKIP LOCKED;
+FOR UPDATE SKIP LOCKED;          -- another worker gets 10 different jobs
 -- process, then
 UPDATE job SET status = 'DONE' WHERE id = ANY(:ids);
 COMMIT;
 ```
 
-Pitfalls:
+## 2. What are the pitfalls?
 
-- Results are inconsistent by design: use it to "grab any free work", never to count or check "is there space left" (locked rows look as if they don't exist).
-- Locks are held for the whole processing time: long jobs or external API calls mean long transactions and held connections. Instead, claim work by UPDATing to `PROCESSING` with a `locked_until`, commit immediately, process outside the transaction, and have a reaper reclaim expired work.
-- No strict FIFO across workers.
-- Needs an index matching `WHERE` + `ORDER BY` (e.g. a partial index `WHERE status = 'PENDING'`), otherwise each poll scans piles of locked/finished rows.
-- PostgreSQL: queue tables with constant UPDATE/DELETE create many dead tuples and need aggressive autovacuum.
+- **Results are deliberately incomplete**: use it to "grab any free work", never to count or check "is there space"; locked rows look as if they don't exist.
+- **Locks held during processing**: long jobs or external calls mean long transactions holding connections.
+- **No strict FIFO** across workers.
+- **Needs an index** matching `WHERE` + `ORDER BY` (e.g. a partial index `WHERE status = 'PENDING'`), or each scan walks many locked/finished rows.
+- **PostgreSQL**: a queue table under constant UPDATE/DELETE produces many dead tuples and needs aggressive autovacuum.
 
-The `NOWAIT` variant errors immediately if the row is locked — good when you want to fail fast for a user.
+## 3. What about long-running jobs?
 
-## Tips & follow-ups
+Claim the work and **commit at once**, then process outside the transaction:
 
-- Follow-up: why not Kafka/RabbitMQ? You could, but a database queue lets you enqueue in the same transaction as the business write, with no extra infrastructure at moderate load.
-- Senior angle: auto-assigning seats with `SKIP LOCKED` spreads contention across rows instead of piling onto one seat.
-- **Common misconception:** `SKIP LOCKED` is safe for any read. It deliberately misses data.
+1. `UPDATE job SET status = 'PROCESSING', locked_until = now() + interval '5 min'` for the chosen ids, commit.
+2. Process outside any transaction.
+3. A reaper job reclaims work whose `locked_until` has passed.
+
+## 4. How does `NOWAIT` differ?
+
+`NOWAIT` **errors immediately** if the row is locked; good for failing fast to a user. `SKIP LOCKED` silently skips.
+
+## Summary
+
+- `SKIP LOCKED`: lock free rows, skip locked ones.
+- Fits job queues, outboxes, seat assignment.
+- Never for counting or existence checks.
+- Long jobs: claim, commit, process outside the transaction.
+
+## Follow-up questions
+
+- **Why not Kafka/RabbitMQ?** You can, but a DB queue lets you write the job in the same transaction as the business change, with no extra infrastructure at moderate load.
+- **Auto-assigning seats?** `SKIP LOCKED` spreads contention over many rows instead of piling onto one seat.
+- **A worker dies midway?** Its transaction rolls back, locks release, the job is `PENDING` again; with `locked_until`, the reaper handles it.
+- **Trap:** "`SKIP LOCKED` is safe for any read." It skips data on purpose.

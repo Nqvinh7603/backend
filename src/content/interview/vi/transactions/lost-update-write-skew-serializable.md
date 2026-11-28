@@ -10,25 +10,54 @@ related: [isolation-levels-read-anomalies, optimistic-vs-pessimistic-locking, jp
 
 ## Trả lời ngắn
 
-Lost update: hai transaction cùng đọc một giá trị, cùng tính rồi ghi đè, một cập nhật bị mất. Write skew: hai transaction đọc cùng một tập dữ liệu, mỗi bên ghi vào dòng khác nhau, riêng lẻ thì hợp lệ nhưng cộng lại phá bất biến (hai bác sĩ cùng xin nghỉ khi "phải còn ít nhất một người trực"). PostgreSQL REPEATABLE READ chặn lost update (báo lỗi serialization), MySQL REPEATABLE READ thì không. Write skew chỉ SERIALIZABLE hoặc khoá tường minh chặn được.
+**Lost update**: hai transaction cùng đọc một giá trị, cùng tính rồi ghi đè, **một cập nhật bị mất**. **Write skew**: hai transaction đọc cùng một tập dữ liệu, **mỗi bên ghi vào dòng khác nhau**, riêng lẻ thì hợp lệ nhưng cộng lại phá bất biến. PostgreSQL REPEATABLE READ chặn lost update, **MySQL REPEATABLE READ thì không**. Write skew chỉ **SERIALIZABLE hoặc khoá tường minh** chặn được.
 
-## Giải thích sâu
+## 1. Hai lỗi trông thế nào?
 
-MySQL REPEATABLE READ: `UPDATE` là current read, nên mẫu đọc-sửa-ghi trong app (`SELECT` snapshot rồi `UPDATE ... SET balance = ?`) ghi đè im lặng. PostgreSQL REPEATABLE READ phát hiện dòng đã bị transaction khác sửa sau snapshot và ném `could not serialize access due to concurrent update`.
+- **Lost update**: số dư 500; A và B cùng đọc 500, A ghi 400, B ghi 300. Kết quả 300 thay vì 200.
+- **Write skew**: quy tắc "phải còn ít nhất một bác sĩ trực". Hai bác sĩ cùng thấy còn 2 người, cùng xin nghỉ (mỗi người sửa dòng của mình): còn 0.
 
-Cách chống lost update ở mọi DB: cập nhật nguyên tử (`SET balance = balance - 100 WHERE balance >= 100`), `SELECT ... FOR UPDATE`, hoặc optimistic locking bằng version.
+## 2. Isolation nào chặn được?
 
-Write skew cần khoá cả tập đã đọc (`FOR UPDATE` trên các dòng liên quan, hoặc một dòng "điều phối" chung), ràng buộc ở DB, hoặc SERIALIZABLE. PostgreSQL SERIALIZABLE (SSI) không khoá thêm mà theo dõi phụ thuộc đọc-ghi và abort một bên với SQLSTATE `40001`.
+| Lỗi | MySQL RR | PostgreSQL RR | SERIALIZABLE |
+|---|---|---|---|
+| Lost update | Không, ghi đè im lặng | Có, báo lỗi serialization | Có |
+| Write skew | Không | Không | Có |
 
-Chọn SERIALIZABLE thì ứng dụng phải chuẩn bị:
+MySQL RR: `UPDATE` là current read, nên đọc snapshot rồi `SET balance = ?` ghi đè im lặng. PostgreSQL RR ném `could not serialize access due to concurrent update`.
 
-- Retry toàn bộ transaction khi gặp `40001` (và deadlock `40P01`), có giới hạn số lần và backoff ngẫu nhiên.
-- Vòng retry nằm ngoài transaction: transaction đã abort không dùng lại được, phải bắt đầu transaction mới và đọc lại dữ liệu. Trong Spring, retry ở lớp gọi method `@Transactional` (Spring Retry `@Retryable` bọc ngoài), không phải bên trong.
-- Transaction ngắn, khai báo `READ ONLY` khi có thể để giảm false positive.
-- Tác dụng phụ không lặp lại được (gửi email, gọi API) phải ở ngoài hoặc qua outbox.
+## 3. Chống lost update ở mọi DB?
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+```sql
+UPDATE account SET balance = balance - 100
+WHERE id = ? AND balance >= 100;      -- cập nhật nguyên tử
+```
 
-- Hỏi tiếp: tỷ lệ abort cao thì sao? Đo, giảm phạm vi transaction, cân nhắc khoá tường minh cho điểm nóng.
-- Ý Senior: phân biệt rõ hành vi MySQL và PostgreSQL ở cùng tên isolation level.
-- **Hiểu lầm thường gặp:** SERIALIZABLE nghĩa là chạy tuần tự từng transaction. Nó chỉ đảm bảo kết quả tương đương một thứ tự tuần tự nào đó.
+Hoặc `SELECT ... FOR UPDATE`, hoặc optimistic locking bằng version.
+
+## 4. Chống write skew?
+
+- **Khoá cả tập đã đọc**: `FOR UPDATE` trên các dòng liên quan, hoặc một dòng "điều phối" chung.
+- **Ràng buộc ở DB** nếu biểu diễn được.
+- **SERIALIZABLE**: PostgreSQL dùng SSI (serializable snapshot isolation), không khoá thêm mà theo dõi phụ thuộc đọc-ghi và huỷ một bên với SQLSTATE `40001`.
+
+## 5. Dùng SERIALIZABLE thì app phải retry ra sao?
+
+- Retry **toàn bộ transaction** khi gặp `40001` (và deadlock `40P01`), giới hạn số lần, backoff ngẫu nhiên.
+- Vòng retry **nằm ngoài transaction**: transaction đã huỷ không dùng lại được, phải mở mới và đọc lại.
+- Transaction ngắn; khai báo `READ ONLY` khi có thể để giảm huỷ nhầm.
+- Tác dụng phụ không lặp được (email, gọi API) để ngoài, hoặc qua outbox.
+
+## Tóm tắt
+
+- Lost update: ghi đè cùng một dòng; write skew: ghi khác dòng, phá bất biến chung.
+- MySQL RR không chặn lost update; PostgreSQL RR thì có.
+- Write skew cần SERIALIZABLE hoặc khoá tường minh.
+- SERIALIZABLE đòi retry ngoài transaction.
+
+## Câu hỏi nối tiếp
+
+- **Retry trong Spring đặt ở đâu?** Bọc ngoài method `@Transactional`, ví dụ `@Retryable` (có sẵn trong Spring Framework 7) ở lớp gọi.
+- **Tỉ lệ huỷ cao?** Đo, thu hẹp phạm vi transaction, khoá tường minh cho điểm nóng.
+- **Cùng tên isolation, hành vi khác?** Có: luôn nói rõ đang nói về MySQL hay PostgreSQL.
+- **Bẫy:** "SERIALIZABLE nghĩa là chạy tuần tự từng transaction." Nó chỉ đảm bảo kết quả tương đương một thứ tự tuần tự nào đó.

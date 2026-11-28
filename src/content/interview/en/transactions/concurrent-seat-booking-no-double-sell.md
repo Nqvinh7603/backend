@@ -10,25 +10,50 @@ related: [check-then-act-race-get-or-create, select-for-update-skip-locked, data
 
 ## Short answer
 
-Push correctness into the database with one atomic operation: for a specific seat, `UPDATE seat SET status = 'HELD', hold_id = ?, expires_at = ? WHERE id = ? AND status = 'AVAILABLE'` and check the affected row count; for capacity-based inventory, `UPDATE ... SET held = held + ? WHERE id = ? AND held + ? <= capacity`. Add a unique constraint as the last line of defence, keep the hold transaction tiny, give holds an expiry, and use idempotency keys for requests.
+Push correctness down into the database with **one atomic operation**: for a specific seat, an **UPDATE conditioned on `status = 'AVAILABLE'`** and a check of the affected row count; for quantity-based allotments, `held + ? <= capacity` right in the `WHERE`. Add a **unique constraint** as the last guard, keep hold transactions **very short**, make holds **expire**, and use an **idempotency key** per request.
 
-## Deep dive
+## 1. What does the hold statement look like?
 
-Why a conditional UPDATE is correct under READ COMMITTED with no prior lock: the UPDATE locks the row; if another transaction is modifying it, it waits, then re-evaluates the `WHERE` against the latest committed version (PostgreSQL re-check, InnoDB current read). The latecomer sees `status = 'HELD'` and updates zero rows.
+```sql
+-- a specific seat
+UPDATE seat SET status = 'HELD', hold_id = ?, expires_at = ?
+WHERE id = ? AND status = 'AVAILABLE';        -- 0 rows = someone else holds it
 
-Layers of protection:
+-- quantity-based
+UPDATE allotment SET held = held + ?
+WHERE id = ? AND held + ? <= capacity;
+```
 
-1. A conditional UPDATE (or `FOR UPDATE` in id order when holding several seats) to beat check-then-act.
-2. Constraints: `UNIQUE(flight_id, seat_no)` on issued tickets, `CHECK (held <= capacity)`.
-3. Idempotency keys on hold requests so retries don't hold more.
-4. Periodic reconciliation to catch anomalies.
+## 2. Why is it correct at READ COMMITTED without locking first?
 
-Hold expiry: a job every 30–60 seconds releasing expired holds is enough for most businesses, as long as the "free seat" query treats `expires_at < now()` as free, so job lag never affects correctness. Second-level precision is needed for high-value or extremely scarce inventory (event tickets): check expiry inside the payment UPDATE itself.
+The UPDATE **locks the row**. If another transaction is modifying it, it **waits**, then **re-evaluates the `WHERE`** on the latest committed version (PostgreSQL re-check, InnoDB current read). The later request sees `HELD` and updates 0 rows.
 
-Handling a spike (a holiday flight with hundreds booking at once): the problem is contention on one row, not total throughput. Keep the transaction to the UPDATE + INSERT, compute prices and call externals beforehand, push side effects through an outbox; set `lock_timeout`. A single-row counter tops out around 1/(lock hold time); if measurements show that's not enough, pre-decrement in Redis with a TTL, or put a virtual queue in front of the booking page. Load tests must target a single flight.
+## 3. What are the layers of protection?
 
-## Tips & follow-ups
+1. **Conditional UPDATE** (or `FOR UPDATE` in id order when holding several seats).
+2. **Constraints**: `UNIQUE(flight_id, seat_no)` on issued tickets, `CHECK (held <= capacity)`.
+3. **Idempotency key**: retries don't hold more.
+4. **Periodic reconciliation** to catch anomalies.
 
-- Follow-up: auto-assigning seats? `SKIP LOCKED`, so each request grabs a different free seat.
-- Senior angle: separate short-lived hold state from immutable issued tickets and the money ledger.
-- **Common misconception:** checking "seats left" in code and then saving is fine with `@Transactional`. That is exactly check-then-act.
+## 4. How do you handle hold expiry?
+
+- A job every **30–60 seconds** releasing expired holds is enough for most businesses, as long as the "available seats" query treats **`expires_at < now()` as available**: job lag doesn't affect correctness.
+- High-value, very scarce inventory (event tickets): check expiry inside the payment UPDATE itself.
+
+## Summary
+
+- One conditional UPDATE, check the row count.
+- Unique/check constraints as the last guard.
+- Short transactions, expiring holds.
+- Idempotency keys stop retries from holding more.
+
+## Follow-up questions
+
+- **Auto-assigning seats?** `SKIP LOCKED` so each request grabs a different free seat.
+- **How do you split the data?** Hold state (short-lived) separate from issued tickets (immutable) and the money ledger.
+- **Hundreds of people fighting over one flight?** See the fold below.
+- **Trap:** "Checking for free seats in code and then saving is fine with `@Transactional`." That is exactly check-then-act.
+
+::::deep[Surviving a rush on one flight (holiday peaks)]
+The problem is **contention on one row**, not total throughput. Keep the transaction to just UPDATE + INSERT; compute prices and call external services beforehand; push side effects through an outbox; set `lock_timeout`. A single-row counter tops out at about **1 / lock hold time** (5 ms held means roughly 200 per second). If measurements say that's not enough, pre-decrement in Redis with a TTL, or put a virtual queue in front of the booking page. The load test must hammer **one flight**, not spread evenly.
+::::

@@ -10,24 +10,44 @@ related: [optimistic-locking-version-column, jpa-lock-mode-types-pessimistic-wri
 
 ## Short answer
 
-Pessimistic locking assumes conflicts will happen, so it locks before reading (`SELECT ... FOR UPDATE`) and others wait. Optimistic locking assumes conflicts are rare: no locks, just a check at write time with a `version` column (`UPDATE ... WHERE id = ? AND version = ?`); zero affected rows means a conflict to retry or report. Low contention, short transactions or edits spanning several requests → optimistic; high contention on a few hot rows → pessimistic.
+**Pessimistic locking** assumes conflicts will happen, so it **locks before reading** (`SELECT ... FOR UPDATE`) and others wait. **Optimistic locking** assumes conflicts are rare: **no lock**, just a check at write time with a `version` column; 0 affected rows means a conflict, so retry or tell the user. Low contention, or edits spanning several requests → **optimistic**; high contention on a few hot rows → **pessimistic**.
 
-## Deep dive
+## 1. How do they differ?
 
-| | Optimistic | Pessimistic |
+| Criterion | Optimistic | Pessimistic |
 |---|---|---|
 | Mechanism | Version check on write | Row lock on read |
-| Low contention | Nearly free | Locking cost, waiting |
-| High contention | Constant retries, wasted work | Orderly queue |
-| Across requests (edit form) | Works, version travels with the form | Impossible, can't hold a lock across HTTP |
+| Low conflict | Almost free | Lock cost, waiting |
+| High conflict | Constant retries, waste | Orderly queueing |
+| Across requests (edit forms) | Yes, version travels along | No, can't hold a lock over HTTP |
 | Risk | Errors to handle in UI/retry | Deadlocks, held connections |
 
-Example with numbers: editing customer profiles, a few edits per record per day → the chance of two simultaneous edits is near zero, go optimistic. A flash-sale SKU receiving 1,000 requests/second → optimistic could fail 90% of requests and trigger retry storms; use an atomic conditional UPDATE (`SET stock = stock - 1 WHERE stock > 0`), pessimistic locks, or a queue.
+## 2. An example with numbers?
 
-Why `synchronized` doesn't fix database race conditions: it only locks within one JVM. Three instances means three independent locks; plus jobs, admin tools and other services write too. The correct boundary for correctness is the database.
+- **Editing customer profiles**: a few edits per record per day, the chance of two simultaneous edits is near 0 → optimistic.
+- **Flash sale**: 1,000 requests/second on one SKU. Optimistic can make **90% of requests fail** and retry in a storm. Use an atomic UPDATE:
 
-## Tips & follow-ups
+```sql
+UPDATE product SET stock = stock - 1
+WHERE id = ? AND stock > 0;      -- a short row lock inside the UPDATE itself
+```
 
-- Follow-up: where does an atomic conditional UPDATE fit? It uses the UPDATE's own short row lock and is often the best choice for counters.
-- Senior angle: talk about contention numbers and retry cost instead of "it depends".
-- **Common misconception:** optimistic is always faster because it doesn't lock. Under high contention, retries make it slower.
+Or pessimistic, or a queue.
+
+## 3. Why not `synchronized`?
+
+It only locks **inside one JVM**. 3 instances mean 3 independent locks; plus jobs, admin tools and other services also write. **The right boundary for correctness is the database.**
+
+## Summary
+
+- Pessimistic: lock first, others wait.
+- Optimistic: no lock, check the version on write.
+- Low contention or across requests: optimistic.
+- Hot counters: a conditional atomic UPDATE.
+
+## Follow-up questions
+
+- **Which category is a conditional atomic UPDATE?** It uses the UPDATE's own short row lock; usually the best choice for counters.
+- **Is "it depends" a good answer?** No; give contention numbers and retry costs.
+- **Can you combine them?** Yes: optimistic for normal edit flows, pessimistic for a few hot spots.
+- **Trap:** "Optimistic is always faster because it doesn't lock." Under high contention, retries make it slower.

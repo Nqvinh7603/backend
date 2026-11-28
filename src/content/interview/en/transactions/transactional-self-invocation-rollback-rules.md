@@ -10,31 +10,44 @@ related: [transactional-propagation-requires-new-nested, lost-update-write-skew-
 
 ## Short answer
 
-`@Transactional` works through an AOP proxy, so calling a method in the same class (`this.save()`) goes straight to the real object, bypassing the proxy — no transaction. By default Spring only rolls back on `RuntimeException` and `Error`; checked exceptions still commit unless you declare `rollbackFor = Exception.class`. `readOnly`, `timeout` and `isolation` are hints to the transaction manager and driver, effective only when the transaction actually starts at that method.
+`@Transactional` works through an **AOP proxy**, so calling a method of the same class (`this.save()`) **bypasses the proxy** and gets no transaction. By default Spring rolls back only on **`RuntimeException` and `Error`**; **checked exceptions still commit** unless you declare `rollbackFor = Exception.class`. `readOnly`, `timeout` and `isolation` only take effect where **the transaction actually starts**.
 
-## Deep dive
+## 1. What does self-invocation look like?
 
 ```java
 @Service class OrderService {
     public void placeAll(List<Order> orders) {
-        orders.forEach(this::place);      // self-invocation: NO transaction
+        orders.forEach(this::place);      // internal call: NO transaction
     }
     @Transactional public void place(Order o) { ... }
 }
 ```
 
-Fixes: move the method to another bean (cleanest), inject the bean into itself via a `@Lazy` self-reference, or use `TransactionTemplate`. Also because of proxies, `@Transactional` on `private` or `final` methods is ignored (Spring 6 supports `protected`/package-private with CGLIB, but never `private`).
+**Fix**: move the method to another bean (cleanest), inject the bean into itself via a `@Lazy` self-reference, or use `TransactionTemplate`. Also because of the proxy, `@Transactional` on **`private`** or `final` methods is ignored (since Spring 6, CGLIB supports `protected`/package-private).
 
-Rollback rules: the convention comes from EJB, where checked exceptions are treated as "recoverable" business outcomes. Swallowing an exception in a `try/catch` inside the method also means no rollback. To roll back manually: `TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()`.
+## 2. What are the rollback rules?
 
-Attributes:
+- **RuntimeException, Error**: roll back.
+- **Checked exceptions**: commit (an EJB convention: treated as recoverable business outcomes).
+- **Swallowing the exception** with try/catch inside: no rollback.
+- **Manual rollback**: `TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()`.
 
-- `readOnly = true`: Hibernate turns off dirty checking/flush, the driver may mark the connection read-only, and you can route to a replica via `AbstractRoutingDataSource`.
-- `timeout`: max seconds; Spring applies it to queries via `Statement.setQueryTimeout` and checks it before each statement — it doesn't interrupt running Java code.
-- `isolation`: only applies when a new transaction starts; `Isolation.DEFAULT` uses the database default. When joining an existing transaction, the setting is ignored.
+## 3. What do readOnly, timeout and isolation do?
 
-## Tips & follow-ups
+- **`readOnly = true`**: Hibernate skips dirty checking/flush, the driver may set the connection read-only, and you can route to a replica with `AbstractRoutingDataSource`.
+- **`timeout`**: maximum seconds; applied to queries via `Statement.setQueryTimeout` and checked before each statement; it **doesn't interrupt running Java code**.
+- **`isolation`**: only applies when a new transaction starts; `DEFAULT` uses the DB's default. Joining an existing transaction ignores it.
 
-- Follow-up: is `@Transactional` on a controller OK? It works but avoid it; put it on services to keep transactions short and boundaries clear.
-- Senior angle: no HTTP/Kafka calls inside transactions; use `@TransactionalEventListener(phase = AFTER_COMMIT)` or an outbox.
-- **Common misconception:** any exception rolls back. Checked exceptions commit by default.
+## Summary
+
+- `this.method()` bypasses the proxy: no transaction.
+- No transaction on `private` methods.
+- Checked exceptions commit by default.
+- readOnly/timeout/isolation only count where the transaction starts.
+
+## Follow-up questions
+
+- **`@Transactional` on a controller?** Possible but discouraged; put it in the service so transactions stay short with clear boundaries.
+- **Calling HTTP/Kafka after saving?** Not inside the transaction; use `@TransactionalEventListener(phase = AFTER_COMMIT)` or an outbox.
+- **Does the timeout stop a running Java loop?** No; it only applies to SQL statements.
+- **Trap:** "Any exception means rollback." Checked exceptions commit by default.

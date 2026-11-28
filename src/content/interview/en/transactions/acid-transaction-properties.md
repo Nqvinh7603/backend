@@ -10,24 +10,44 @@ related: [isolation-levels-read-anomalies, mvcc-read-view-innodb-postgresql]
 
 ## Short answer
 
-ACID is four transaction properties: Atomicity (all or nothing), Consistency (moving from one valid state to another, keeping every constraint), Isolation (concurrent transactions don't see each other's half-done state, to a degree set by the isolation level), and Durability (once committed, it survives a crash). Atomicity relies on the undo log; durability relies on the write-ahead log (redo log in InnoDB, WAL in PostgreSQL).
+**ACID** is four properties of a transaction: **Atomicity** (all or nothing), **Consistency** (from one valid state to another), **Isolation** (concurrent transactions don't see each other's half-done state) and **Durability** (once committed, it survives a crash). Atomicity relies on the **undo log**, durability on the **write-ahead log** (the redo log in InnoDB, the WAL in PostgreSQL).
 
-## Deep dive
+## 1. What do the four letters mean?
 
-Write-ahead logging: before a modified data page is written to its file, the log record describing the change must be on disk. A commit only needs to `fsync` the log (sequential, fast) instead of randomly writing many data pages. Dirty pages are flushed later (checkpoints).
+- **Atomicity**: a transfer that debits A and fails before crediting B is undone entirely.
+- **Consistency**: every constraint (FK, unique, check) and business invariant holds.
+- **Isolation**: how much depends on the isolation level.
+- **Durability**: once commit returns OK, the data is safe on disk.
 
-| | Redo log (InnoDB) / WAL | Undo log (InnoDB) |
+## 2. How does the write-ahead log work?
+
+Before a modified data page is written to its file, **the log record describing the change must be on disk**. A commit only needs to `fsync` the log (sequential, fast) instead of randomly writing many pages. Dirty pages are written later, at checkpoints.
+
+## 3. How does the redo log differ from the undo log?
+
+| Criterion | Redo log / WAL | Undo log (InnoDB) |
 |---|---|---|
-| Records | Physical "after" changes | "Before" values |
-| Used for | Replay after a crash (durability) | Rollback (atomicity) and rebuilding old versions for MVCC |
-| Lifetime | Reused after checkpoint | Purged when no transaction needs it |
+| Records | The "after" change | The "before" value |
+| Used for | Replay after a crash (durability) | Rollback (atomicity), old versions for MVCC |
+| Lifetime | Reused after a checkpoint | Purged when no transaction needs it |
 
-After a crash the database replays redo to recover all committed changes, then uses undo to roll back uncommitted ones. PostgreSQL has no undo log: old row versions live in the table itself, and an uncommitted transaction is simply marked aborted.
+## 4. How does crash recovery work?
 
-Consistency is shared work: the database enforces constraints (FK, unique, check), while business invariants (balance never negative) must be kept by the application within the transaction.
+1. Replay the **redo** to get every committed change.
+2. Use the **undo** to cancel uncommitted transactions.
 
-## Tips & follow-ups
+PostgreSQL has no undo log: old versions live in the table itself, and an uncommitted transaction is simply marked aborted.
 
-- Follow-up: what do `innodb_flush_log_at_trx_commit=2` or `synchronous_commit=off` trade? Speed, at the risk of losing ~1 second of transactions on an OS/machine crash.
-- Senior angle: durability in distributed setups also depends on replication (sync vs async); failing over to an async replica can lose committed transactions.
-- **Common misconception:** the C in ACID is the C in CAP. CAP's C is linearizability across nodes — something else entirely.
+## Summary
+
+- A: all or nothing; C: constraints hold; I: no half-done states visible; D: commit is durable.
+- Durability via WAL: the log hits disk before the data.
+- Atomicity via undo (InnoDB) or marking aborted (PostgreSQL).
+- Consistency is shared between the DB and the application.
+
+## Follow-up questions
+
+- **What does `innodb_flush_log_at_trx_commit=2` or `synchronous_commit=off` trade?** Faster, but you can lose about 1 second of transactions if the OS or machine crashes.
+- **Durability in distributed systems?** It also depends on replication: failing over to an async replica can lose committed transactions.
+- **Who enforces "balance never negative"?** The application, inside the transaction; or a `CHECK` constraint if it can be expressed.
+- **Trap:** "The C in ACID is the C in CAP." CAP's C is linearizability across nodes, something else entirely.
