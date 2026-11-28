@@ -10,26 +10,47 @@ related: [java-thread-lifecycle-states, java-virtual-threads, thread-pool-sizing
 
 ## Short answer
 
-A process is a running program with its own memory space, isolated by the OS; a thread is a path of execution inside a process. Threads share the heap but each has its own stack and registers. Because they share memory, threads communicate cheaply but must synchronize. Concurrency means several tasks make progress at the same time (possibly interleaved on one core); parallelism means they literally run at the same instant on multiple cores.
+A **process** is a running program with **its own memory space**, isolated by the OS; a **thread** is a line of execution **inside a process**, where threads **share the heap** but each has **its own stack and registers**. Shared memory makes communication cheap but requires synchronization. **Concurrency** means several tasks make progress (possibly interleaved on one core); **parallelism** means several tasks **truly run at the same time** on several cores.
 
-## Deep dive
+## 1. How do processes and threads differ?
 
-| | Process | Thread |
+| Criterion | Process | Thread |
 |---|---|---|
-| Memory | Own virtual address space | Shared heap, own stack |
-| Create/destroy | Expensive (fork, page tables) | Cheaper, but still an OS thread |
-| Failure | A crash doesn't affect other processes | One thread corrupting the heap takes down the whole JVM |
-| Communication | IPC, sockets, pipes | Shared variables |
+| Memory | own (virtual address space) | shared heap, own stack |
+| Create/destroy | expensive (fork, page tables) | cheaper, but still an OS thread |
+| Failure | a crash doesn't affect other processes | one thread corrupting the heap breaks the whole JVM |
+| Communication | IPC, sockets, pipes | shared variables |
 
-A JVM is one process; each `java.lang.Thread` (platform thread) maps 1:1 to an OS thread, with a default stack of about 1 MB (`-Xss`). Reading a file, opening a socket or `Thread.sleep` all end up as **system calls** into the kernel.
+## 2. Where do Java threads fit?
 
-**Context switch**: when the kernel swaps the running thread it saves/restores registers and the CPU caches go cold. Switching between two threads of the same process is cheaper than between processes because the page tables don't change and the TLB isn't flushed. With thousands of runnable threads, switching and cache misses become significant.
+- **A JVM is one process**.
+- **Each platform thread** (`java.lang.Thread`) maps **1:1** to an OS thread, with a ~1 MB default stack (`-Xss`).
+- **Virtual threads** map **M:N**, running on a few carrier threads.
+- Reading files, opening sockets and `Thread.sleep` all end in **system calls** into the kernel.
 
-`OutOfMemoryError: unable to create native thread` can happen with plenty of free heap, because thread stacks live outside the heap and are bounded by native memory, `ulimit -u` or the container's pid limit.
+## 3. What does a context switch cost?
 
-## Tips & follow-ups
+When the kernel switches the running thread it **saves/restores registers** and **cools the CPU caches**.
+- Between two threads **of the same process** it's cheaper than between processes: no page-table switch, no TLB flush.
+- With thousands of threads running, switch costs (a few microseconds each) and cache misses start to matter.
 
-- Follow-up: "How do Java threads map to OS threads?" → platform threads are 1:1; virtual threads are M:N on a few carrier threads.
-- Concurrency without parallelism: one core interleaving two requests; parallelism: `parallelStream` on 8 cores.
-- Senior signal: quote concrete costs (~1 MB stack, microseconds per context switch) and explain how that leads to thread pools and virtual threads.
-- **Common misconception:** "more threads means faster". For CPU-bound work, threads beyond the core count only add context switches.
+## 4. How do concurrency and parallelism differ?
+
+| Criterion | Concurrency | Parallelism |
+|---|---|---|
+| Meaning | many tasks making progress | many tasks running at once |
+| Needs several cores | No | Yes |
+| Example | one core interleaving two requests | `parallelStream` on 8 cores |
+
+## Summary
+
+- Process: own, isolated memory. Thread: shared heap, own stack.
+- Platform threads map 1:1 to OS threads, ~1 MB stack.
+- Switching threads is cheaper than switching processes, but not free.
+- Concurrency is structure; parallelism is simultaneous execution.
+
+## Follow-up questions
+
+- **`OutOfMemoryError: unable to create native thread` with free heap?** Thread stacks live outside the heap and are limited by native memory, `ulimit -u` or the container's pid limit.
+- **Where do these costs lead?** To thread pools, and then to virtual threads.
+- **Trap:** "More threads means faster." For CPU-heavy work, more threads than cores only add context switches.

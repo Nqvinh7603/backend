@@ -10,33 +10,47 @@ related: [java-thread-lifecycle-states, executorservice-thread-pool-basics]
 
 ## Short answer
 
-Interruption is cooperative cancellation: one thread sets a flag, the other decides to stop. When you catch `InterruptedException` the interrupt flag has already been cleared, so either rethrow it, or restore the flag with `Thread.currentThread().interrupt()` and stop what you're doing. Never swallow it in an empty catch.
+Interruption is **cooperative cancellation**: one thread sets a flag and the other **decides for itself to stop**. When you catch `InterruptedException`, **the interrupt flag has already been cleared**, so you must **rethrow it**, or **restore the flag with `Thread.currentThread().interrupt()`** and stop what you're doing. **Never swallow it** in an empty catch.
 
-## Deep dive
+## 1. What does correct handling look like?
 
 ```java
 public void run() {
-  while (!Thread.currentThread().isInterrupted()) {
-    try {
-      Job job = queue.take();         // blocks, responds to interrupt
-      process(job);
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt(); // restore the flag
-      return;                             // exit cleanly
+    while (!Thread.currentThread().isInterrupted()) {
+        try {
+            Job job = queue.take();              // blocks, responds to interrupts
+            process(job);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();  // restore the flag
+            return;                              // stop cleanly
+        }
     }
-  }
 }
 ```
 
-- Blocking methods such as `sleep`, `wait`, `join`, `BlockingQueue.take`, `Future.get` throw `InterruptedException` and clear the flag.
-- A compute loop that never calls a blocking method must check `isInterrupted()` itself.
-- Classic socket I/O doesn't respond to interrupts; use client timeouts or close the socket. With virtual threads many I/O operations do respond to interrupts.
-- If a method can't throw checked exceptions (e.g. `Runnable.run`), restore the flag so upper layers (executor, framework) know a stop was requested.
+## 2. What responds to interrupts and what doesn't?
 
-Why it matters: `shutdownNow()`, `Future.cancel(true)` and Spring's graceful shutdown all rely on interruption. A task that swallows interrupts keeps the app from shutting down until it hits a timeout and gets killed.
+- **Blocking methods** (`sleep`, `wait`, `join`, `BlockingQueue.take`, `Future.get`): throw `InterruptedException` and **clear the flag**.
+- **Computation loops** that call no blocking methods: must **check** `isInterrupted()` themselves.
+- **Classic socket I/O**: doesn't respond to interrupts; use client timeouts or close the socket. With virtual threads, many I/O operations do respond.
 
-## Tips & follow-ups
+## 3. What if the method can't throw checked exceptions?
 
-- Follow-up: "Should you use `Thread.stop()`?" → no; it's removed, and stopping a thread mid-operation corrupts state.
-- Wrapping it in a `RuntimeException` is fine, but call `interrupt()` before throwing.
-- **Common misconception:** `catch (InterruptedException e) { log.warn(...) }` is enough. Logging and carrying on loses the cancellation request.
+For example `Runnable.run`: **restore the flag** so upper layers (executor, framework) know the thread was asked to stop. Wrapping in a `RuntimeException` is fine, but **still call `interrupt()` before throwing**.
+
+## 4. Why does this matter?
+
+`shutdownNow()`, `Future.cancel(true)` and **Spring's graceful shutdown** all rely on interrupts. A task that swallows interrupts makes **the application unable to stop**, waiting for a timeout and then getting killed.
+
+## Summary
+
+- An interrupt = a request to stop; the thread decides.
+- Catching `InterruptedException` means the flag is already cleared.
+- Rethrow, or call `interrupt()` again and stop.
+- Computation loops check `isInterrupted()` themselves.
+
+## Follow-up questions
+
+- **Should you use `Thread.stop()`?** No; it's been dropped, and stopping a thread midway corrupts state.
+- **How do you cancel a task in an executor?** `Future.cancel(true)` or `shutdownNow()` sends an interrupt; the task must respond as above.
+- **Trap:** "`catch (InterruptedException e) { log.warn(...) }` is enough." Logging and carrying on loses the cancellation request.

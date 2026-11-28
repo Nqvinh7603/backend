@@ -10,32 +10,54 @@ related: [synchronized-how-it-works, java-cas-atomic-classes, volatile-happens-b
 
 ## Short answer
 
-A race condition is when the result depends on how threads interleave while accessing shared data, with at least one of them writing. `count++` is three steps (read, add, write), so two threads can both read 5 and both write 6. Fix it with `synchronized`/a lock, with `AtomicInteger.incrementAndGet()` / `LongAdder`, or by not sharing state at all.
+A **race condition** is when **the result depends on how threads interleave** while accessing shared data that at least one of them writes. **`count++` is three steps: read, add, write**, so two threads can both read 5 and both write 6. Fix it with `synchronized`/locks, **`AtomicInteger.incrementAndGet()` / `LongAdder`**, or by not sharing state.
 
-## Deep dive
+## 1. What are the two common forms?
 
-Two common shapes:
 - **Read-modify-write**: `count++`, `map.put(k, map.get(k) + 1)`.
-- **Check-then-act**: you check, then act on a result that is already stale.
+- **Check-then-act**: acting on a check result that's already stale.
+
+## 2. Is combining two atomic operations safe?
+
+No. Each step being atomic doesn't make the sequence atomic.
 
 ```java
-// Wrong: two threads both see left = 1, both decrement, oversell
+// Wrong: two threads both see left = 1, both decrement, oversold
 if (left.get() > 0) left.decrementAndGet();
 
 // Right: check and decrement in one atomic operation
 left.getAndUpdate(v -> v > 0 ? v - 1 : v);
 ```
 
-Using `AtomicInteger` for each step is still wrong if you combine two operations: atomic steps don't make the sequence atomic. For maps, use `ConcurrentHashMap.merge(k, 1, Integer::sum)` or `compute`.
+For a `Map`: `ConcurrentHashMap.merge(k, 1, Integer::sum)` or `compute`.
 
-**Multiple instances**: `synchronized` only locks within one JVM. With 3 pods you have three independent locks and you still oversell. Push atomicity down to the shared resource:
-- A conditional SQL statement: `UPDATE stock SET qty = qty - 1 WHERE id = ? AND qty > 0`, then check the affected row count.
-- Optimistic locking (`@Version`) or `SELECT ... FOR UPDATE`.
-- Redis `DECR`/a Lua script, or a distributed lock (Redisson) with a fencing token when truly needed.
+## 3. What about multiple instances?
 
-## Tips & follow-ups
+`synchronized` **only locks within one JVM**. Three pods means three independent locks, and stock still gets oversold. Push atomicity down to **the shared place**:
 
-- Follow-up: "How do you reproduce a race in a test?" → start many threads simultaneously with a `CountDownLatch` and loop many times; or use jcstress.
-- Senior signal: prefer database constraints (conditions in `UPDATE`, unique constraints) because they're correct regardless of instance count.
-- For highly contended counters, `LongAdder` beats `AtomicLong` because it spreads updates across cells.
-- **Common misconception:** "using Atomic classes removes race conditions". Check-then-act across two calls is still a race.
+- **Conditional SQL**: `UPDATE stock SET qty = qty - 1 WHERE id = ? AND qty > 0`, then check the affected row count.
+- **Optimistic locking** (`@Version`) or `SELECT ... FOR UPDATE`.
+- **Redis** `DECR`/a Lua script, or a distributed lock (Redisson) with a fencing token when really needed.
+
+## 4. Which fix should you choose?
+
+| Situation | Approach |
+|---|---|
+| One counter in one JVM | `AtomicInteger`/`AtomicLong` |
+| A highly contended counter | `LongAdder` (split into cells) |
+| Several variables under one invariant | `synchronized`/`ReentrantLock` |
+| A shared map | `ConcurrentHashMap.merge`/`compute` |
+| Multiple instances | constraints in the DB or Redis |
+
+## Summary
+
+- A race = the result depends on interleaving.
+- `count++` isn't atomic.
+- Check-then-act across two calls still races, even with atomics.
+- Multiple instances: atomicity in the DB (conditions in `UPDATE`, unique constraints).
+
+## Follow-up questions
+
+- **How do you reproduce a race in a test?** Start many threads together with a `CountDownLatch` and repeat many times; or use jcstress.
+- **Why prefer database constraints?** They're correct regardless of instance count.
+- **Trap:** "Using Atomic classes removes race conditions." Check-then-act across two calls is still a race.

@@ -10,27 +10,56 @@ related: [java-race-condition, volatile-happens-before, synchronized-vs-reentran
 
 ## Trả lời ngắn
 
-CAS (compare-and-swap) là lệnh CPU nguyên tử: "nếu giá trị hiện tại bằng giá trị tôi mong đợi thì ghi giá trị mới, không thì báo thất bại". Các class `AtomicInteger`, `AtomicReference`… dựa trên field `volatile` cộng với CAS trong vòng lặp thử lại, nên vừa có visibility của `volatile` vừa có thao tác read-modify-write nguyên tử mà không cần lock.
+**CAS** (compare-and-swap) là **lệnh CPU nguyên tử**: "giá trị hiện tại bằng giá trị tôi mong đợi thì ghi giá trị mới, không thì báo thất bại". `AtomicInteger`, `AtomicReference`... dựa trên **field `volatile` + CAS trong vòng lặp thử lại**, nên vừa có **visibility** của `volatile`, vừa có **read-modify-write nguyên tử** mà **không cần lock**.
 
-## Giải thích sâu
+## 1. `incrementAndGet` chạy thế nào bên trong?
 
 ```java
-// incrementAndGet về bản chất
 int prev, next;
 do {
-  prev = value;            // đọc volatile
-  next = prev + 1;
-} while (!compareAndSet(prev, next)); // thất bại thì thử lại
+    prev = value;                        // đọc volatile
+    next = prev + 1;
+} while (!compareAndSet(prev, next));    // thất bại thì thử lại
 ```
 
-- `volatile int` chỉ bảo đảm đọc/ghi đơn lẻ được nhìn thấy; `count++` trên nó vẫn race. Atomic thêm `incrementAndGet`, `updateAndGet`, `accumulateAndGet`.
-- **Lock-free** nghĩa là không thread nào bị park; nhưng khi tranh chấp cao, nhiều thread spin thử lại tốn CPU. Lúc đó `LongAdder` (chia counter ra nhiều cell, cộng lại khi đọc) cho throughput tốt hơn hẳn.
-- Hàm truyền vào `updateAndGet` phải không có side effect vì có thể bị gọi nhiều lần.
+## 2. Atomic khác `volatile` ở đâu?
 
-**ABA problem**: thread A đọc giá trị `A`, thread B đổi `A → B → A`, CAS của thread A vẫn thành công dù trạng thái đã thay đổi ở giữa. Với số đếm thì vô hại. Nó nguy hiểm với cấu trúc dữ liệu lock-free dùng con trỏ (stack, queue) khi node bị tái sử dụng. Cách xử lý: `AtomicStampedReference` (kèm version) hoặc dùng object bất biến mới mỗi lần thay vì tái sử dụng. Trong Java, GC làm ABA hiếm hơn C/C++ vì node không bị giải phóng khi còn tham chiếu.
+| Tiêu chí | `volatile int` | `AtomicInteger` |
+|---|---|---|
+| Visibility | Có | Có |
+| Đọc/ghi đơn lẻ | an toàn | an toàn |
+| `count++` | **race** | `incrementAndGet()` nguyên tử |
+| Cập nhật theo hàm | không | `updateAndGet`, `accumulateAndGet` |
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Hàm truyền vào `updateAndGet` **phải không có side effect** vì có thể bị gọi nhiều lần.
 
-- Hỏi tiếp: "Optimistic locking trong DB có liên quan CAS không?" → cùng ý tưởng: `UPDATE ... WHERE version = ?`, thất bại thì thử lại.
-- Khi nào không dùng atomic: cần cập nhật nhiều biến cùng nhau theo một bất biến → dùng lock hoặc gói vào một object bất biến trong `AtomicReference`.
-- **Hiểu lầm thường gặp:** lock-free luôn nhanh hơn lock. Dưới tranh chấp cao, vòng CAS có thể tệ hơn một lock tốt.
+## 3. Lock-free có luôn nhanh hơn?
+
+- **Lock-free**: không thread nào bị park (đưa vào trạng thái ngủ).
+- **Tranh chấp cao**: nhiều thread spin thử lại, tốn CPU; có thể tệ hơn một lock tốt.
+- **Counter nóng**: `LongAdder` chia counter ra nhiều cell, cộng lại khi đọc; throughput tốt hơn hẳn.
+
+## 4. ABA problem là gì?
+
+1. Thread A đọc giá trị `A`.
+2. Thread B đổi `A → B → A`.
+3. CAS của thread A **vẫn thành công**, dù trạng thái đã đổi ở giữa.
+
+- **Với số đếm**: vô hại.
+- **Nguy hiểm**: cấu trúc lock-free dùng con trỏ (stack, queue) khi node bị tái sử dụng.
+- **Xử lý**: `AtomicStampedReference` (kèm version), hoặc tạo object bất biến mới mỗi lần.
+- Trong Java, GC làm ABA hiếm hơn C/C++ vì node không bị giải phóng khi còn tham chiếu.
+
+## Tóm tắt
+
+- CAS = so rồi ghi, nguyên tử, ở mức CPU.
+- Atomic = `volatile` + vòng CAS.
+- `volatile` không làm `count++` an toàn; Atomic thì có.
+- Tranh chấp cao: `LongAdder`.
+- ABA: dùng version (`AtomicStampedReference`).
+
+## Câu hỏi nối tiếp
+
+- **Optimistic locking trong DB có liên quan CAS không?** Cùng ý tưởng: `UPDATE ... WHERE version = ?`, thất bại thì thử lại.
+- **Khi nào không dùng Atomic?** Cập nhật nhiều biến cùng nhau theo một bất biến: dùng lock, hoặc gói vào object bất biến trong `AtomicReference`.
+- **Bẫy:** "Lock-free luôn nhanh hơn lock." Dưới tranh chấp cao, vòng CAS có thể tệ hơn một lock tốt.
