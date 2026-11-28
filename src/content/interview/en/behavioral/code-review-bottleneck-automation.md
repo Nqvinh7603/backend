@@ -10,28 +10,45 @@ related: [code-review-purpose-pr-preparation, code-review-what-to-look-for]
 
 ## Short answer
 
-Three levers: small PRs, a measured response-time target, and automating everything a machine can check. When a reviewer leaves 30 comments about naming and formatting, I don't argue each one; I move those rules into CI and get the team to agree that pure taste comments are non-blocking NITs.
+Three levers: **small PRs**, **a measured response-time target**, and **automating everything a machine can check**. When a reviewer leaves 30 comments on naming and formatting, I don't argue each one; I move the rules into CI and agree that pure-taste comments are **NITs** that don't block a merge.
 
-## Deep dive
+## 1. The situation (STAR)
 
-### Story (STAR)
-- **Situation**: PRs waited 2–3 days on average, reviews were dominated by formatting, and devs started batching big PRs "to avoid waiting".
-- **Task**: cut waiting time without lowering quality.
-- **Action**: measured time from PR open to first review; set a target of a few hours, at most one working day; moved formatting and lint into CI; added CODEOWNERS to spread reviews; encouraged PRs under 400 lines.
+- **Situation**: PRs waited 2–3 days on average, reviews were about formatting, and devs started bundling big PRs to "wait less".
+- **Task**: cut the wait without cutting quality.
+- **Action**: measured time from PR open to first review; set a target of a few hours, at most one working day; moved format and lint into CI; used **CODEOWNERS** to spread reviewers; encouraged PRs under 400 lines.
 - **Result**: time to first review dropped from ~2 days to under 1 day, and formatting comments almost disappeared.
 
-### Rules to put in CI for a Spring Boot codebase
-- Formatting: Spotless (google-java-format / palantir), failing the build if unformatted.
-- Lint and static analysis: Checkstyle, SpotBugs, Error Prone, a SonarQube quality gate.
-- Tests: unit + integration with Testcontainers; diff coverage on new code rather than forcing a global number.
-- Security: dependency scanning (OWASP Dependency-Check, Dependabot/Renovate), secret scanning (gitleaks).
-- Architecture: ArchUnit, e.g. controllers never call repositories directly, the domain doesn't depend on Spring.
+## 2. What rules go into CI (Spring Boot codebase)?
 
-### Sample phrasing
-"I suggest we let the tooling handle formatting. Any remaining taste comments I'll mark as NIT and you decide. Blocking comments are only for correctness, security and standards we've agreed on."
+- **Format**: Spotless (google-java-format or palantir), failing the build if unformatted.
+- **Static analysis**: Checkstyle, SpotBugs, Error Prone, a SonarQube quality gate.
+- **Tests**: unit and integration with Testcontainers; **diff coverage** for new code instead of forcing total coverage.
+- **Security**: dependency scanning (OWASP Dependency-Check, Dependabot/Renovate), secret scanning (gitleaks).
+- **Architecture**: ArchUnit, e.g. controllers don't call repositories directly, the domain doesn't depend on Spring.
 
-## Tips & follow-ups
+## 3. How do you talk to a picky reviewer?
 
-- Follow-up: "What if the team has only one senior?" → spread reviews to mids, have the senior review design and high-risk areas, and pair on large changes.
-- Senior signal: show before/after numbers, proving you fixed the process rather than one person.
-- **Common misconception:** requiring two approvals on every PR is safer. It usually just doubles the wait; reserve it for high-risk areas.
+> "Let's let the machine handle formatting. The remaining taste comments I'll tag as NIT and you decide. Blocking comments are only for correctness, security and agreed standards."
+
+The goal is to fix the **process**, not **a person**.
+
+## Summary
+
+- Small PRs, with a response-time target that is measured.
+- Anything a machine can check goes into CI: format, lint, tests, security, architecture.
+- NITs don't block; blocking is for correctness, security and shared standards.
+- Tell the story with before/after numbers.
+
+## Follow-up questions
+
+- **The team has only one senior?** Spread reviews to mids; the senior reviews design and high-risk areas only; pair on big changes.
+- **What makes the answer stand out?** Before/after numbers and fixing the process rather than a person.
+- **Trap:** "Two approvals on every PR keeps us safe." It usually just doubles the wait; use two approvals for high-risk areas.
+
+::::deep[Measuring review time and choosing tools]
+- Metrics worth tracking: time to first review, time from open to merge, number of review rounds, PR size.
+- Format: Spotless runs `apply` on the dev machine and `check` in CI, so there's nothing left to argue about.
+- Diff coverage focuses on new code; forcing total coverage tends to produce meaningless tests for old code.
+- ArchUnit turns architecture conventions into tests that run with the unit tests.
+::::

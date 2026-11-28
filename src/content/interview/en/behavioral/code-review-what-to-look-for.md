@@ -10,29 +10,55 @@ related: [code-review-purpose-pr-preparation, giving-critical-feedback-engineer,
 
 ## Short answer
 
-I focus on what happy-path tests don't catch: concurrency, behaviour when external dependencies are slow or down, security, performance with real data volumes, backward compatibility (APIs, schemas, messages), and observability (logs, metrics). Formatting is CI's job. I also read in order, design first and details later, so I don't write 20 naming comments on a PR that's heading in the wrong direction.
+I focus on what **happy-path tests don't catch**: concurrency, failures when a dependency is slow or down, security, performance with real data, **backward compatibility**, and **whether it's debuggable at 3 a.m.**. Formatting is CI's job. I read **design first, details later**, so I don't write 20 comments on variable names for a PR heading the wrong way.
 
-## Deep dive
+## 1. In what order do you read?
 
-| Aspect | Question I ask |
+1. The PR description and tests: understand the **intent** first.
+2. The design: is the direction right?
+3. Implementation and details.
+
+## 2. What do you ask yourself?
+
+| Aspect | Question |
 |---|---|
-| Correctness | Edge cases: null, empty, duplicates, time zones, negatives? |
-| Concurrency | What if two requests arrive at once? Any check-then-act? |
-| External failures | What's the timeout? Are retries idempotent? |
-| Security | Authorization checks, input validation, PII in logs? |
-| Performance | N+1 queries, missing indexes, loading a whole table into memory? |
-| Compatibility | Can the migration run while the old version is still live? |
-| Operability | If this fails at 3 a.m., do the logs let you debug it? |
+| Correctness | Null, empty, duplicates, time zones, negatives? |
+| Concurrency | Two requests at once? Any check-then-act? |
+| External failures | What timeout? Are retries idempotent? |
+| Security | Authorization, input validation, PII in logs? |
+| Performance | N+1 queries, missing index, whole table in memory? |
+| Compatibility | Does the migration work while the old version still runs? |
+| Operations | If it fails at 3 a.m., are the logs enough to debug? |
 
-Concrete comment examples:
-- Comparing a check-in date with `LocalDate.now()`: "`LocalDate.now()` uses the server's time zone and is hard to test. Suggest injecting a `Clock` and using the hotel's zone."
-- Grouping anagrams with the sum of character codes as the key: "`"ad"` and `"bc"` have the same sum and get grouped wrongly. Use the sorted string or a 26-letter count array as the key, and add a test for this case."
-- A synchronous endpoint waiting up to 5 minutes for a Kafka result: "Each request holds a thread and a connection for 5 minutes, beyond the gateway timeout. Suggest returning `202 Accepted` with an id the client can poll or receive via webhook."
+## 3. What does a good comment look like?
 
-**A bug outside the PR's scope**: don't make the author fix it in this PR. If it's serious (security, data loss), alert the owner right away and file a high-priority ticket; otherwise file a ticket and leave an FYI comment.
+State **the problem, the impact, a suggestion**, not just "this is wrong":
 
-## Tips & follow-ups
+- Comparing a check-in date to `LocalDate.now()`: "Uses the server time zone and is hard to test. Suggest injecting a `Clock` and using the hotel's time zone."
+- Grouping anagrams by the sum of character codes: "`"ad"` and `"bc"` have the same sum and get grouped wrongly. Use the sorted string or a 26-count array as the key, and add a test."
+- An endpoint waiting up to 5 minutes on Kafka: "Holds a thread and a connection for 5 minutes, beyond the gateway timeout. Suggest `202 Accepted` with an id to poll or a webhook."
 
-- Sample phrasing: "I start from the description and the tests to understand intent, then read the implementation."
-- Senior signal: comments state the problem, the impact and a suggestion, not just "this is wrong".
-- **Common misconception:** a good reviewer leaves lots of comments. The important ones get buried among nits.
+## 4. What if you spot a bug outside the PR's scope?
+
+- Don't make the author fix it in this PR.
+- **Serious** (security, data loss): tell the owner right away, high-priority ticket.
+- Not serious: create a ticket and leave an FYI comment.
+
+## Summary
+
+- Look for what happy-path tests miss: concurrency, external failures, security, performance, compatibility.
+- Read intent and design first, details after.
+- Comments: problem, impact, suggestion.
+- Formatting is CI's job; out-of-scope bugs become tickets.
+
+## Follow-up questions
+
+- **Where do you start a review?** With the description and tests to understand intent, then the implementation.
+- **What makes a senior-level comment?** It states impact and a concrete suggestion, and separates blocking from NIT.
+- **Trap:** "A good reviewer leaves lots of comments." The important ones get buried among nits.
+
+::::deep[Why the three examples are real bugs]
+- `LocalDate.now()` uses the JVM's default time zone; with the server on UTC and the hotel at UTC+7, "today" can differ by up to 7 hours. Injecting a `Clock` also lets tests pin the time.
+- A sum of character codes is a hash with many collisions; the key must uniquely identify the multiset of characters, like a sorted string or a count array.
+- A synchronous request waiting 5 minutes ties up a thread and a connection and is usually cut off by the gateway or load balancer first; an async job model (202 + poll/webhook) fits.
+::::

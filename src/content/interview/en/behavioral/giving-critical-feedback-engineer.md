@@ -10,28 +10,47 @@ related: [handling-technical-disagreement, mentoring-story-star, code-review-wha
 
 ## Short answer
 
-Privately, early and specifically, using SBI: situation, observable behaviour, impact; then ask for their view and agree on a next step. I talk about behaviour and consequences, not the person. For a serious mistake in review, the comment states the problem, why it's serious and a way to fix it, and with a new hire I talk to them directly instead of leaving a long comment thread.
+Give feedback **privately, early and specifically** using **SBI**: situation, observed behaviour, impact; then ask for their view and agree on next steps. Talk about **behaviour and consequences**, not the person. For a serious bug in review, the comment states the problem, why it's serious, and a fix, and you talk to a newcomer directly.
 
-## Deep dive
+## 1. What is SBI?
 
-### SBI
 - **Situation**: "In Tuesday's demo…"
 - **Behavior**: "…you merged the PR while CI was red…"
 - **Impact**: "…staging was broken for two hours and QA couldn't test."
-- Then: "What happened from your side?" and agree together on how to avoid it next time.
 
-### Commenting on a new colleague's serious mistake
-Weak: "Wrong, SQL injection."
-Better: "This concatenates request input straight into the SQL string, so a user could inject `' OR 1=1 --` and read other people's data. Using a `PreparedStatement` or JPA parameters fixes it. Happy to pair for 15 minutes if useful." Mark it blocking, and message them privately so they're not blindsided.
+Then ask: "What do you think happened?" and agree together on how to avoid it next time.
 
-### An AI-written PR the author can't explain
-I don't merge it, and I turn it into a learning session: ask them to walk through each part, run the tests together, try edge cases. Agree on a team rule: use AI freely, but you must be able to explain every line you submit, because the author owns it.
+## 2. A comment on a newcomer's serious bug?
 
-### Sample answer (short STAR)
-"A mid-level dev kept sending PRs without tests. I set up a 1:1, brought three concrete examples and two related incidents. They said they didn't know how to test the Kafka code. I paired with them on Testcontainers; two sprints later all their PRs had integration tests."
+| Weak | Strong |
+|---|---|
+| "Wrong, SQL injection." | "This concatenates request input into SQL, so a user can inject `' OR 1=1 --` and read other people's data. A `PreparedStatement` or JPA parameters fixes it. Happy to pair for 15 minutes." |
 
-## Tips & follow-ups
+- Label it **blocking**.
+- **Message them privately** first so they aren't caught off guard.
 
-- Follow-up: "What if they react badly?" → listen, acknowledge the feeling, return to facts; you don't have to resolve it in that meeting.
-- Praise in public, critique in private.
-- **Common misconception:** sandwich the critique between two compliments. People miss the main message; being direct and kind works better.
+## 3. An AI-written PR the author can't explain?
+
+- **Don't merge**; turn it into a learning session: ask them to walk through each part, run the tests together, try edge cases.
+- Team rule: use AI freely, but **the author must be able to explain every line**, because the author owns it.
+
+## 4. Sample story (short STAR)
+
+> "A mid-level engineer kept sending PRs without tests. I set up a 1:1 with three concrete examples and two related incidents. He said he didn't know how to test the Kafka calls. We paired one session on Testcontainers; two sprints later all his PRs had integration tests."
+
+## Summary
+
+- Private, early, specific; praise in public, critique in private.
+- SBI: situation, behaviour, impact, then ask for their view.
+- Serious-bug comments: problem, why, fix, an offer to help.
+- AI-written code: the author still has to explain it.
+
+## Follow-up questions
+
+- **What if they react badly?** Listen, acknowledge the emotion, return to the facts; you don't have to settle it in that meeting.
+- **Feedback for someone more senior?** Still SBI, but ask more than assert, and pick a private moment.
+- **Trap:** "Sandwich the feedback between two compliments." The main message gets lost; direct and kind works better.
+
+::::deep[Why talk about behaviour, not character]
+"You're careless" judges the person: the listener can only get defensive. "You merged with CI red and staging was down for two hours" is a fact: the listener can agree, explain the context and fix it with you. Behaviour can change; character can't, so feedback tied to behaviour is what leads to a concrete next step.
+::::

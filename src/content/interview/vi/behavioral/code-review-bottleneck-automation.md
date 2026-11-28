@@ -10,28 +10,45 @@ related: [code-review-purpose-pr-preparation, code-review-what-to-look-for]
 
 ## Trả lời ngắn
 
-Ba hướng: PR nhỏ, mục tiêu thời gian phản hồi được đo, và tự động hoá mọi thứ máy kiểm tra được. Khi một reviewer để 30 comment về đặt tên và format, mình không tranh luận từng cái mà đưa các luật đó vào CI, và thống nhất rằng góp ý thuần khẩu vị là NIT không chặn merge.
+Ba hướng: **PR nhỏ**, **mục tiêu thời gian phản hồi được đo**, và **tự động hoá mọi thứ máy kiểm tra được**. Khi reviewer để 30 comment về đặt tên và format, mình không cãi từng cái mà đưa luật vào CI, và thống nhất góp ý thuần khẩu vị là **NIT** không chặn merge.
 
-## Giải thích sâu
+## 1. Tình huống (STAR)
 
-### Tình huống (STAR)
-- **Situation**: PR trung bình chờ 2–3 ngày, review xoay quanh format, dev bắt đầu gộp PR to để "đỡ phải chờ".
+- **Situation**: PR chờ trung bình 2–3 ngày, review xoay quanh format, dev bắt đầu gộp PR to để "đỡ phải chờ".
 - **Task**: giảm thời gian chờ mà không giảm chất lượng.
-- **Action**: đo thời gian từ mở PR tới review đầu tiên; đặt mục tiêu phản hồi trong vài giờ, tối đa một ngày làm việc; đưa format, lint vào CI; CODEOWNERS để chia người review; khuyến khích PR dưới 400 dòng.
+- **Action**: đo thời gian từ mở PR tới review đầu; mục tiêu phản hồi trong vài giờ, tối đa một ngày làm việc; format và lint vào CI; **CODEOWNERS** để chia người review; khuyến khích PR dưới 400 dòng.
 - **Result**: thời gian tới review đầu giảm từ ~2 ngày xuống dưới 1 ngày, comment về format gần như biến mất.
 
-### Luật đưa vào CI cho codebase Spring Boot
-- Format: Spotless (google-java-format / palantir), fail build nếu chưa format.
-- Lint và phân tích tĩnh: Checkstyle, SpotBugs, Error Prone, SonarQube quality gate.
-- Test: unit + integration với Testcontainers; diff coverage cho code mới thay vì ép coverage tổng.
-- Bảo mật: quét dependency (OWASP Dependency-Check, Dependabot/Renovate), quét secret (gitleaks).
-- Kiến trúc: ArchUnit, ví dụ controller không gọi thẳng repository, domain không phụ thuộc Spring.
+## 2. Đưa luật gì vào CI (codebase Spring Boot)?
 
-### Câu mẫu
-"Mình đề xuất chúng ta để máy lo phần format. Những góp ý còn lại về khẩu vị mình sẽ gắn NIT, bạn tự quyết. Comment chặn merge chỉ dành cho đúng đắn, bảo mật và vi phạm chuẩn đã thống nhất."
+- **Format**: Spotless (google-java-format hoặc palantir), fail build nếu chưa format.
+- **Phân tích tĩnh**: Checkstyle, SpotBugs, Error Prone, quality gate SonarQube.
+- **Test**: unit và integration với Testcontainers; **diff coverage** cho code mới thay vì ép coverage tổng.
+- **Bảo mật**: quét dependency (OWASP Dependency-Check, Dependabot/Renovate), quét secret (gitleaks).
+- **Kiến trúc**: ArchUnit, ví dụ controller không gọi thẳng repository, domain không phụ thuộc Spring.
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+## 3. Nói với reviewer khó tính thế nào?
 
-- Hỏi tiếp: "Team chỉ có một senior?" → chia review cho mid, senior chỉ review phần thiết kế và rủi ro cao; pairing cho thay đổi lớn.
-- Ý ghi điểm: đưa số liệu trước và sau, cho thấy mình sửa quy trình chứ không chỉ sửa một người.
-- **Hiểu lầm thường gặp:** cần hai người approve mọi PR để an toàn. Thường chỉ làm chậm gấp đôi; dùng hai approve cho vùng rủi ro cao thôi.
+> "Mình đề xuất để máy lo phần format. Góp ý còn lại về khẩu vị mình sẽ gắn NIT, bạn tự quyết. Comment chặn merge chỉ dành cho đúng đắn, bảo mật và vi phạm chuẩn đã thống nhất."
+
+Mục tiêu là sửa **quy trình**, không phải sửa **một người**.
+
+## Tóm tắt
+
+- PR nhỏ, thời gian phản hồi có mục tiêu và được đo.
+- Máy kiểm tra được thì đưa vào CI: format, lint, test, bảo mật, kiến trúc.
+- NIT không chặn merge; chặn merge chỉ vì đúng đắn, bảo mật, chuẩn chung.
+- Kể bằng số liệu trước và sau.
+
+## Câu hỏi nối tiếp
+
+- **Team chỉ có một senior?** Chia review cho mid, senior chỉ xem thiết kế và vùng rủi ro cao; pairing cho thay đổi lớn.
+- **Điều gì làm câu trả lời ghi điểm?** Số liệu trước/sau và việc sửa quy trình thay vì sửa người.
+- **Bẫy:** "Cần hai người approve mọi PR cho an toàn." Thường chỉ chậm gấp đôi; hai approve dành cho vùng rủi ro cao.
+
+::::deep[Đo thời gian review và chọn công cụ]
+- Chỉ số đáng đo: thời gian tới review đầu tiên, thời gian từ mở tới merge, số vòng review, kích thước PR.
+- Format: Spotless chạy được cả `apply` ở máy dev và `check` trong CI, nên không còn tranh cãi.
+- Diff coverage tập trung vào code mới; ép coverage tổng dễ dẫn tới test vô nghĩa cho code cũ.
+- ArchUnit biến quy ước kiến trúc thành test, chạy cùng unit test.
+::::

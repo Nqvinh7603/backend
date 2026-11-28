@@ -10,29 +10,47 @@ related: [code-review-what-to-look-for, code-review-bottleneck-automation]
 
 ## Short answer
 
-Code review isn't just bug hunting: it keeps the codebase consistent and maintainable, spreads knowledge so no one is the only person who understands a module, and is where the team aligns on standards. Before sending a PR I review my own diff, keep it small (a few hundred lines at most, one purpose), write a description covering why, how it was tested and the risks, and make sure CI is green.
+Code review isn't only for catching bugs: it **keeps the codebase consistent**, **spreads knowledge** so nobody is the only person who understands a module, and is where the team **agrees on standards**. Before sending a PR I **review my own diff**, keep it **small with one purpose**, write a description of "why, how it was tested, what the risks are", and get CI green.
 
-## Deep dive
+## 1. What is code review for?
 
-### Pre-PR checklist
-- Read your own diff in the review UI as if you were the reviewer; remove debug logs and dead code.
-- One PR, one purpose. Keep refactors separate from behaviour changes.
-- Size: roughly 100–400 lines. Review studies show defect detection drops sharply once a PR exceeds a few hundred lines or a review session runs past 60 minutes. For big changes, split into vertical slices or merge behind a feature flag.
-- Description: context (ticket), why this approach, how you tested it, what reviewers should focus on, deploy risks (migrations, config).
-- Tests and CI green before you ask anyone.
+- **Quality and consistency**: a codebase that's easy to read and maintain.
+- **Knowledge sharing**: lowers the "bus factor" (the risk that one person leaving means nobody understands a module).
+- **Agreeing on standards**: argue once in review, then write it down as a convention.
+- **Two-way learning**: a junior reviewing a senior's code is valuable too.
 
-### Comment labels
-Agreed labels tell the author what blocks the merge:
-- **TODO / must fix**: correctness, security, violation of agreed standards; blocks merge.
-- **NIT**: small detail, non-blocking.
-- **OPTIONAL**: suggestion; author decides.
-- **FYI**: information only, no action needed.
+## 2. Checklist before sending a PR
 
-### Sample phrasing
-"This PR adds retries to the payment call. I put the retry in the client rather than the consumer because… Tested with WireMock across 3 timeout scenarios. Please look closely at the idempotency key handling in `PaymentClient`."
+- Read the diff in the review UI as a reviewer would; remove debug logs and dead code.
+- **One PR, one purpose**; keep refactors separate from behaviour changes.
+- **About 100–400 lines**. Split big PRs into vertical slices or merge in parts behind a feature flag.
+- Description: context (ticket), why this approach, how it was tested, where to look closely, deploy risks (migrations, config).
+- Tests and CI green before asking anyone.
 
-## Tips & follow-ups
+## 3. How do you label comments?
 
-- Follow-up: "How big should a PR be?" → give a number and the reason (reviewer cognitive load), not just "as small as possible".
-- Senior signal: treat review as two-way learning; juniors reviewing senior code adds value too.
-- **Common misconception:** review is for someone better to "approve" your code. Its main goal is shared understanding and a maintainable codebase.
+- **TODO / must fix**: correctness, security, standard violations; blocks the merge.
+- **NIT**: small detail, not blocking.
+- **OPTIONAL**: a suggestion; the author decides.
+- **FYI**: information, no action needed.
+
+## 4. Sample PR description
+
+> "This PR adds retries to the payment call. I chose client-side retries over consumer-side because… Tested with WireMock across 3 timeout scenarios. Please look closely at the idempotency key in `PaymentClient`."
+
+## Summary
+
+- Review keeps quality, spreads knowledge, aligns standards.
+- Self-review the diff first, one PR one purpose, 100–400 lines.
+- Description: why, how tested, what risks.
+- Clear comment labels so the author knows what blocks the merge.
+
+## Follow-up questions
+
+- **How many lines is right for a PR?** Give a number with the reason (the reviewer's cognitive load), not just "smaller is better".
+- **A big PR that can't be split?** Split by vertical slice, or merge gradually behind a feature flag.
+- **Trap:** "Review is for the better engineer to approve code." The main goal is shared understanding and a maintainable codebase.
+
+::::deep[Why a few hundred lines]
+Studies of code review show defect detection drops clearly once a PR goes beyond a few hundred lines, or once a single review session runs past 60 minutes. Reviewers start skimming instead of reading. So splitting PRs helps review quality, not just speed.
+::::

@@ -10,33 +10,61 @@ related: [incident-response-first-15-minutes, estimating-feature-work]
 
 ## Trả lời ngắn
 
-Blameless nghĩa là postmortem tìm xem hệ thống và quy trình đã cho phép lỗi xảy ra thế nào, không tìm người để trách. Lý do: nếu bị trách, người ta giấu thông tin, và lần sau một người khác cũng sẽ mắc đúng lỗi đó. Action item tốt thì cụ thể, có người chịu trách nhiệm, có hạn, kiểm chứng được, và ưu tiên những thay đổi làm lỗi không thể xảy ra hoặc được phát hiện sớm hơn, thay vì "cẩn thận hơn".
+**Blameless** (không đổ lỗi) nghĩa là postmortem hỏi "**hệ thống đã cho phép lỗi xảy ra thế nào**", không hỏi "ai làm sai". Action item tốt thì **cụ thể, có owner, có hạn, kiểm chứng được**, và ưu tiên làm lỗi không thể xảy ra thay vì "cẩn thận hơn".
 
-## Giải thích sâu
+## 1. Vì sao phải blameless?
 
-### Cấu trúc postmortem
-- Tóm tắt, ảnh hưởng (bao nhiêu user, bao lâu, mất bao nhiêu tiền/SLO).
-- Timeline theo phút: phát hiện, phản ứng, khắc phục.
-- Nguyên nhân gốc và các yếu tố góp phần (thường nhiều hơn một).
-- Điều gì đã đi tốt, điều gì may mắn.
-- Action items.
+- Bị trách thì người ta **giấu thông tin**, timeline thiếu đúng chỗ quan trọng nhất.
+- Lỗi do hệ thống cho phép: lần sau **một người khác** sẽ mắc đúng lỗi đó.
+- Hỏi "vì sao hệ thống cho một lệnh xoá chạy trên production mà không cần xác nhận?", không hỏi "vì sao A chạy lệnh đó?".
 
-Hỏi "vì sao hệ thống cho phép một lệnh xoá chạy trên production mà không cần xác nhận?" thay vì "vì sao A chạy lệnh đó?".
+## 2. Một postmortem gồm những gì?
 
-### Action item
+- **Tóm tắt và ảnh hưởng**: bao nhiêu user, bao lâu, mất bao nhiêu tiền hoặc SLO.
+- **Timeline theo phút**: phát hiện, phản ứng, khắc phục.
+- **Nguyên nhân gốc và yếu tố góp phần**: thường nhiều hơn một.
+- **Điều gì đi tốt, điều gì nhờ may mắn**.
+- **Action items**.
+
+## 3. Action item tốt trông thế nào?
+
 | Kém | Tốt |
 |---|---|
-| "Cẩn thận hơn khi deploy" | "Thêm canary 5% với tự động rollback khi 5xx > 1%, owner: B, hạn 15/12" |
+| "Cẩn thận hơn khi deploy" | "Canary 5%, tự rollback khi 5xx > 1%, owner: B, hạn 15/12" |
 | "Cải thiện monitoring" | "Alert khi Hikari pending > 0 trong 2 phút, kèm link runbook" |
-| "Review kỹ migration" | "CI chặn migration khoá bảng lớn (kiểm tra bằng squawk/pg-lint)" |
+| "Review kỹ migration" | "CI chặn migration khoá bảng lớn (squawk/pg-lint)" |
 
-Thứ tự ưu tiên: loại bỏ khả năng gây lỗi → phát hiện sớm → giảm phạm vi ảnh hưởng → khôi phục nhanh hơn → tài liệu, đào tạo. Theo dõi tỉ lệ action item hoàn thành; postmortem mà action item không ai làm là lãng phí.
+## 4. Ưu tiên action item theo thứ tự nào?
 
-### On-call bị đánh thức quá nhiều
-Kiểm kê alert trong 2–4 tuần: alert nào dẫn tới hành động thật? Xoá hoặc hạ cấp alert không cần làm gì ngay; alert theo triệu chứng người dùng thấy (SLO, error budget burn rate) thay vì nguyên nhân (CPU 80%); mỗi alert phải có runbook; sửa tận gốc các nguồn alert lặp lại và đặt mục tiêu, ví dụ dưới 2 page ngoài giờ mỗi tuần.
+1. **Loại bỏ** khả năng gây lỗi.
+2. **Phát hiện sớm** hơn.
+3. **Giảm phạm vi** ảnh hưởng.
+4. **Khôi phục nhanh** hơn.
+5. Tài liệu, đào tạo (yếu nhất).
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+Theo dõi tỉ lệ action item hoàn thành: postmortem mà action item không ai làm là lãng phí.
 
-- Câu mẫu: "Mình viết postmortem cho lần mình làm hỏng production, và action item chính là chặn lỗi đó bằng CI chứ không phải 'mình sẽ cẩn thận'."
-- Hỏi tiếp: "Blameless có phải không ai chịu trách nhiệm?" → trách nhiệm là sửa hệ thống, không phải không có hậu quả với hành vi cố ý.
-- **Hiểu lầm thường gặp:** chỉ có một root cause. Sự cố thật thường là chuỗi nhiều yếu tố cùng lúc.
+## 5. Câu trả lời mẫu
+
+> "Mình từng viết postmortem cho lần chính mình làm hỏng production. Action item chính không phải 'mình sẽ cẩn thận', mà là thêm bước CI chặn đúng loại lỗi đó, có owner và hạn rõ ràng."
+
+## Tóm tắt
+
+- Blameless: tìm lỗ hổng hệ thống, không tìm người để trách.
+- Postmortem: ảnh hưởng, timeline, nguyên nhân và yếu tố góp phần, action items.
+- Action item: cụ thể, có owner, có hạn, kiểm chứng được.
+- Ưu tiên loại bỏ lỗi và phát hiện sớm hơn là "đào tạo thêm".
+
+## Câu hỏi nối tiếp
+
+- **Blameless có nghĩa là không ai chịu trách nhiệm?** Không. Trách nhiệm là sửa hệ thống; hành vi cố ý vẫn có hậu quả.
+- **On-call bị đánh thức quá nhiều thì làm gì?** Kiểm kê alert và giữ lại alert dẫn tới hành động thật (xem mục gập).
+- **Bẫy:** "Chỉ có một root cause." Sự cố thật thường là chuỗi nhiều yếu tố cùng lúc.
+
+::::deep[Giảm alert cho on-call bị đánh thức quá nhiều]
+- Kiểm kê alert trong 2–4 tuần: alert nào dẫn tới hành động thật?
+- Xoá hoặc hạ cấp alert không cần làm gì ngay.
+- Alert theo **triệu chứng người dùng thấy** (SLO, error budget burn rate) thay vì nguyên nhân (CPU 80%).
+- Mỗi alert phải có runbook.
+- Sửa tận gốc các nguồn alert lặp lại, đặt mục tiêu ví dụ dưới 2 page ngoài giờ mỗi tuần.
+::::

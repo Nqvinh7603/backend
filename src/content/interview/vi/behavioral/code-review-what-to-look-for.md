@@ -10,29 +10,55 @@ related: [code-review-purpose-pr-preparation, giving-critical-feedback-engineer,
 
 ## Trả lời ngắn
 
-Mình tập trung vào những thứ test happy path không bắt được: concurrency, lỗi khi dependency ngoài chậm hoặc chết, bảo mật, hiệu năng với dữ liệu thật, tương thích ngược (API, schema, message), và khả năng quan sát (log, metric). Chi tiết format để CI lo. Mình cũng đọc theo thứ tự: thiết kế trước, chi tiết sau, để không viết 20 comment về tên biến cho một PR sai hướng.
+Mình tập trung vào thứ **test happy path không bắt được**: concurrency, lỗi khi dependency chậm hoặc chết, bảo mật, hiệu năng với dữ liệu thật, **tương thích ngược** và **khả năng debug lúc 3 giờ sáng**. Format để CI lo. Đọc **thiết kế trước, chi tiết sau**, để không viết 20 comment về tên biến cho một PR sai hướng.
 
-## Giải thích sâu
+## 1. Đọc theo thứ tự nào?
 
-| Khía cạnh | Câu hỏi mình tự đặt |
+1. Mô tả PR và test: hiểu **ý định** trước.
+2. Thiết kế: hướng đi có đúng không?
+3. Implementation và chi tiết.
+
+## 2. Tự hỏi những câu gì?
+
+| Khía cạnh | Câu hỏi |
 |---|---|
-| Đúng đắn | Edge case: null, rỗng, trùng, múi giờ, số âm? |
+| Đúng đắn | Null, rỗng, trùng, múi giờ, số âm? |
 | Concurrency | Hai request cùng lúc thì sao? Có check-then-act không? |
 | Lỗi ngoài | Timeout bao nhiêu? Retry có idempotent không? |
-| Bảo mật | Kiểm tra quyền, input validation, log có lộ PII không? |
-| Hiệu năng | N+1 query, thiếu index, load cả bảng vào bộ nhớ? |
-| Tương thích | Migration chạy được khi bản cũ còn đang chạy không? |
-| Vận hành | Lỗi này xảy ra lúc 3 giờ sáng, log có đủ để debug không? |
+| Bảo mật | Kiểm quyền, validate input, log có lộ PII không? |
+| Hiệu năng | N+1 query, thiếu index, load cả bảng vào RAM? |
+| Tương thích | Migration chạy được khi bản cũ còn chạy không? |
+| Vận hành | Lỗi lúc 3 giờ sáng, log có đủ để debug không? |
 
-Ví dụ comment cụ thể:
-- Code so ngày check-in với `LocalDate.now()`: "`LocalDate.now()` dùng múi giờ của server và khó test. Đề xuất inject `Clock` và dùng múi giờ của khách sạn."
-- Gom anagram bằng tổng mã ký tự làm key: "`"ad"` và `"bc"` có cùng tổng nên bị gom sai. Dùng chuỗi đã sort hoặc mảng đếm 26 ký tự làm key, và thêm test cho trường hợp này."
-- Endpoint đồng bộ chờ kết quả Kafka tới 5 phút: "Mỗi request giữ một thread và một connection trong 5 phút, vượt timeout của gateway. Đề xuất trả `202 Accepted` kèm id để client poll hoặc nhận webhook."
+## 3. Comment tốt trông thế nào?
 
-**Bug nằm ngoài phạm vi PR**: không bắt tác giả sửa trong PR này. Nếu nghiêm trọng (bảo mật, mất dữ liệu) thì báo ngay cho người phụ trách và tạo ticket ưu tiên cao; nếu không thì tạo ticket và để comment FYI.
+Nêu **vấn đề, tác động, đề xuất**, không chỉ "chỗ này sai":
 
-## Mẹo trả lời / Câu hỏi nối tiếp
+- So ngày check-in với `LocalDate.now()`: "Dùng múi giờ server và khó test. Đề xuất inject `Clock`, dùng múi giờ khách sạn."
+- Gom anagram bằng tổng mã ký tự: "`"ad"` và `"bc"` cùng tổng nên bị gom sai. Dùng chuỗi đã sort hoặc mảng đếm 26 ký tự, thêm test."
+- Endpoint chờ Kafka tới 5 phút: "Giữ thread và connection 5 phút, vượt timeout gateway. Đề xuất `202 Accepted` kèm id để poll hoặc webhook."
 
-- Câu mẫu: "Mình bắt đầu từ mô tả và test để hiểu ý định, rồi mới đọc implementation."
-- Ý ghi điểm Senior: comment nêu vấn đề, tác động và một đề xuất, không chỉ "chỗ này sai".
-- **Hiểu lầm thường gặp:** reviewer giỏi là người để nhiều comment. Comment quan trọng bị chìm giữa nhiều nit.
+## 4. Thấy bug ngoài phạm vi PR thì sao?
+
+- Không bắt tác giả sửa trong PR này.
+- **Nghiêm trọng** (bảo mật, mất dữ liệu): báo người phụ trách ngay, ticket ưu tiên cao.
+- Không nghiêm trọng: tạo ticket, để comment FYI.
+
+## Tóm tắt
+
+- Tìm cái test happy path bỏ sót: concurrency, lỗi ngoài, bảo mật, hiệu năng, tương thích.
+- Đọc ý định và thiết kế trước, chi tiết sau.
+- Comment: vấn đề, tác động, đề xuất.
+- Format để CI lo; bug ngoài phạm vi thì tạo ticket.
+
+## Câu hỏi nối tiếp
+
+- **Bắt đầu review từ đâu?** Từ mô tả và test để hiểu ý định, rồi mới đọc implementation.
+- **Comment cấp senior khác gì?** Có tác động và đề xuất cụ thể, phân biệt chặn merge với NIT.
+- **Bẫy:** "Reviewer giỏi để nhiều comment." Comment quan trọng bị chìm giữa nhiều nit.
+
+::::deep[Vì sao ba ví dụ trên là bug thật]
+- `LocalDate.now()` lấy múi giờ mặc định của JVM; server đặt UTC còn khách sạn ở UTC+7 thì "hôm nay" lệch nhau tới 7 tiếng. Inject `Clock` còn giúp test cố định thời gian.
+- Tổng mã ký tự là hàm băm có rất nhiều va chạm; key phải xác định duy nhất tập ký tự, như chuỗi đã sort hoặc mảng đếm.
+- Một request đồng bộ chờ 5 phút chiếm thread, connection và thường bị gateway hay load balancer cắt trước; mô hình async job (202 + poll/webhook) mới hợp.
+::::

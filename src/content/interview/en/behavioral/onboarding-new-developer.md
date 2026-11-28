@@ -10,27 +10,43 @@ related: [mentoring-story-star, giving-critical-feedback-engineer]
 
 ## Short answer
 
-The goal is to get the newcomer delivering value on their own as soon as possible: a working environment on day one, a small PR in production in the first week, a dedicated buddy to ask, and a 30-60-90 day plan with clear signals. I measure onboarding by time to first PR and growing autonomy, not by how many documents they've read.
+The goal is for the newcomer to **deliver value on their own as early as possible**: a working environment on **day one**, a small PR in production in **week one**, a dedicated **buddy** to ask, and a **30-60-90 day** plan. Measure onboarding by **time to first PR** and autonomy, not by documents read.
 
-## Deep dive
+## 1. What's the plan by milestone?
 
-### Plan
-- **Day 1**: laptop, access, the app running locally with one command (Docker Compose / Testcontainers). If that takes more than a day, it's a team bug to fix.
-- **Week 1**: a small pre-picked ticket (a bug fix, a new field) that goes through the full review, CI and deploy flow. A one-hour architecture overview.
-- **30 days**: owns medium tickets within one module; shadows on-call.
-- **60 days**: delivers a feature spanning several services; starts reviewing others' PRs.
-- **90 days**: autonomous in an area, joins the on-call rotation.
+| Milestone | Goal |
+|---|---|
+| Day 1 | Machine, access, the app running locally with one command (Docker Compose / Testcontainers) |
+| Week 1 | A pre-picked small ticket through review, CI and deploy; a 1-hour architecture overview |
+| 30 days | Medium tickets alone within one module; on-call shadowing |
+| 60 days | A feature spanning several services; starts reviewing PRs |
+| 90 days | Owns an area, joins the on-call rotation |
 
-### Support
-- A buddy who isn't the manager; short daily check-ins in week one, then less often.
-- Newcomers fix the onboarding docs when they find them wrong: they learn, and the docs improve for the next person.
-- Pair on the hard parts (deploys, production debugging).
+If setup takes more than a day, that's **a team bug** to fix.
 
-### Sample answer (short STAR)
-"When the team took on two new hires, setup took three days. I rewrote the bootstrap with Docker Compose and pre-picked five 'good first issue' tickets. Both had PRs in production on day three, and later onboardings needed only half a day of setup."
+## 2. How do you support a newcomer?
 
-## Tips & follow-ups
+- A **buddy** who isn't the manager; short daily 1:1s in week one, then less often.
+- The newcomer **fixes the onboarding docs** when they're wrong: learning while improving docs for the next person.
+- **Pairing** for the hard parts: deploys, production debugging.
 
-- Follow-up: "How do you know a newcomer is struggling?" → few questions, a first PR that drags on, silence in stand-up; ask proactively instead of waiting.
-- Senior signal: adapt to experience (juniors need structure, seniors need context and decision rights).
-- **Common misconception:** have newcomers read docs for the first two weeks. Learning through real work is faster and keeps motivation up.
+## 3. Sample story (short STAR)
+
+> "When the team took on two new people, setup took three days. I rewrote the bootstrap script with Docker Compose and pre-picked five 'good first issue' tickets. Both had PRs in production on day three, and later onboardings needed only half a day of setup."
+
+## Summary
+
+- App running on day 1, a PR in production in week 1.
+- A dedicated buddy, frequent 1:1s in the first week.
+- A 30-60-90 day plan with clear goals.
+- Measure by time to first PR and autonomy.
+
+## Follow-up questions
+
+- **How do you tell a newcomer is struggling?** Few questions, a first PR that drags on, silence in stand-up; ask proactively instead of waiting.
+- **How does onboarding differ for juniors and seniors?** Juniors need structure; seniors need context and decision rights.
+- **Trap:** "Have newcomers read docs for the first two weeks." Learning through real work is faster and keeps motivation up.
+
+::::deep[Picking a newcomer's first ticket]
+A good first ticket is small (a few hours to a day), has few dependencies, has existing tests to follow, and **goes through the whole pipeline** from code to production. The point isn't the feature's value; it's for the newcomer to touch review, CI, deploy and monitoring once, clearing every access and tooling snag in week one.
+::::

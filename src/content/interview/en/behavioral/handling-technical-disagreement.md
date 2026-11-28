@@ -10,29 +10,45 @@ related: [code-review-what-to-look-for, giving-critical-feedback-engineer, deadl
 
 ## Short answer
 
-I ask for the other person's reasoning first, then separate taste from principle. If it's taste, the author decides. If it touches principle (correctness, security, operational cost), I move the discussion to criteria and data: write down both options with trade-offs, switch from comments to a conversation, and if we still can't agree, ask the person who owns the decision. Once it's decided, I disagree and commit: I give the decision my full effort even though I argued against it.
+Ask for **the other person's reasoning** first, then separate **taste** from **principle**. Taste: let the author decide. Principle (correctness, security, operating cost): move the discussion to **criteria and data**, talk face to face, and if it's still stuck, bring in whoever owns the decision. Once decided, **disagree and commit**.
 
-## Deep dive
+## 1. Sample situation (STAR)
 
-### STAR frame
-- **Situation**: "In a PR, a colleague called the payment service synchronously; I wanted an event over Kafka."
-- **Task**: "Pick the right approach without delaying the release or creating friction."
-- **Action**: "I asked why they chose synchronous: the user needed the result immediately. I wrote a one-page comparison: latency, behaviour when payments are slow, operational complexity. After a 15-minute call we agreed on a synchronous call with a timeout and circuit breaker, and notifications via events."
-- **Result**: "We shipped on time; three months later payments degraded and the circuit breaker kept checkout up."
+- **Situation**: a colleague called the payment service synchronously; I wanted an event over Kafka.
+- **Task**: pick the right approach without delaying the release or creating tension.
+- **Action**: I asked why he chose synchronous: the user needed the result immediately. I wrote a one-pager comparing latency, behaviour when payment is slow, and operational complexity. After a 15-minute call we agreed: payment stays synchronous with **a timeout and circuit breaker**, notifications go through events.
+- **Result**: shipped on time; three months later payments slowed down and the circuit breaker kept checkout up.
 
-### Principles
-- After 2–3 rounds of comments, get on a call or talk in person.
-- Argue about measurable consequences, not "my way is cleaner".
-- With juniors: if it's just taste, let them do it their way; they learn more and own it more.
-- Record important decisions as ADRs so they don't get relitigated.
+## 2. Principles for disagreeing
 
-**Disagree and commit**: state your objection clearly and with reasoning before the decision; afterwards, don't slow-walk it or "wait for it to fail". If new data appears, reopen it with evidence.
+- After **2–3 rounds of comments**, switch to a call or meet in person.
+- Talk about **measurable consequences**, not "my way is nicer".
+- With juniors, if it's just taste, let them do it their way: they learn more and own it more.
+- Record important decisions as an **ADR** (Architecture Decision Record) so they aren't relitigated.
 
-### Sample phrasing
-"I think this has risk X under high load. I might be wrong; have you considered that case? If we're not sure, shall we spend half a day measuring and then decide?"
+## 3. What is disagree and commit?
 
-## Tips & follow-ups
+- **Before the decision**: object clearly, with reasons.
+- **After the decision**: give it your best; don't slow-walk or "wait for it to fail".
+- **New data appears**: reopen it, with evidence.
 
-- Follow-up: "What if you were wrong?" → tell a time you changed your mind because of someone else's argument; interviewers want to see you're not stubborn.
-- Senior signal: show you separate the person from the problem and know when to escalate.
-- **Common misconception:** disagree and commit means staying quiet. It requires voicing your objection openly before the decision.
+## 4. Sample phrasing
+
+> "I think this has risk X under high load. I might be wrong; have you considered that case? If we're not sure, shall we spend half a day measuring and then decide?"
+
+## Summary
+
+- Ask for reasons first; separate taste from principle.
+- Move to criteria, data and written trade-offs.
+- After 2–3 comment rounds, talk; if stuck, escalate.
+- Disagree and commit: object openly first, then give it your best.
+
+## Follow-up questions
+
+- **What if you were wrong?** Tell a story where someone's argument changed your mind; interviewers want to see you aren't rigid.
+- **What stands out?** Separating people from the problem, and knowing when to escalate.
+- **Trap:** "Disagree and commit means staying quiet." It requires objecting openly before the decision.
+
+::::deep[When and how to escalate]
+Escalate when both sides have made their case, the decision reaches beyond one PR (architecture, cost, security), and the deadlock is slowing work down. Write one page together: context, the two options, trade-offs, each side's recommendation, and take it to the tech lead or architect. Escalating together, rather than "telling on" someone, keeps the relationship intact.
+::::
