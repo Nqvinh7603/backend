@@ -277,6 +277,10 @@ html[data-sidebar="collapsed"] .shell-sidebar .shell-text { display: none; }
 html[data-sidebar="collapsed"] .shell-sidebar a { justify-content: center; }
 html[data-sidebar="collapsed"] .shell-sidebar .shell-toggle { position: absolute; top: 4.5rem; left: 50%; translate: -50% 0; }
 html[data-sidebar="collapsed"] .shell-sidebar nav { padding-top: 3.5rem; }
+/* Nhóm Quản trị: mở thì đủ các mục, thu gọn thì chỉ một icon Quản trị (menu trượt không bao giờ thu gọn nên luôn đủ mục). */
+.shell-collapsed-only { display: none; }
+html[data-sidebar="collapsed"] .shell-sidebar .shell-collapsed-only { display: block; }
+html[data-sidebar="collapsed"] .shell-sidebar .shell-expanded-only { display: none; }
 /* Trình đọc câu hỏi (features/interview/focus-reader.tsx) có thanh dưới riêng (câu trước, đã học, câu sau): ẩn thanh tab đáy của app
    ở điện thoại để không chồng hai thanh; menu vẫn mở được bằng nút ☰ trên header. */
 body:has([data-focus-reader]) .shell-bottom-bar { display: none; }

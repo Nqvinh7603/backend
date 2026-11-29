@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { getStrings } from "@/lib/i18n";
+import { activeKey, canSee, navGroups } from "./nav";
+
+const groups = navGroups("vi", getStrings("vi").web.menu);
+const admin = groups.find((group) => group.key === "admin")!;
+const visibleLabels = (permissions: string[]) => admin.items.filter((item) => canSee(item, permissions)).map((item) => item.label);
+
+describe("admin group of the main sidebar", () => {
+  it("Given an owner, Then Overview then every admin section, in the admin area's order and sub-groups", () => {
+    const all = ["users.read", "roles.manage", "invites.manage", "members.approve", "content.manage", "comments.moderate", "contributions.review", "newsletter.send", "audit.read", "settings.manage"];
+    expect(visibleLabels(all)).toEqual(["Tổng quan", "Người dùng", "Vai trò", "Lời mời", "Đơn thanh toán", "Yêu cầu Pro", "Thành viên Pro", "Gói & ưu đãi", "Bài viết & câu hỏi", "Bình luận", "Đóng góp", "Bản tin", "Cảnh báo", "Nhật ký", "Cài đặt"]);
+    expect(admin.items.map((item) => item.section)).toEqual([undefined, "Người dùng", "Người dùng", "Người dùng", "Pro & thanh toán", "Pro & thanh toán", "Pro & thanh toán", "Pro & thanh toán", "Nội dung", "Nội dung", "Nội dung", undefined, "Hệ thống", "Hệ thống", "Hệ thống"]);
+  });
+
+  it("Given only comments.moderate, Then Overview and Comments only", () => {
+    expect(visibleLabels(["comments.moderate"])).toEqual(["Tổng quan", "Bình luận"]);
+  });
+
+  it("Given no admin permission or a guest, Then no admin item at all", () => {
+    expect(visibleLabels([])).toEqual([]);
+    expect(admin.items.filter((item) => canSee(item, undefined))).toEqual([]);
+  });
+
+  it("Pending-count badges sit on the five sections with waiting work", () => {
+    expect(admin.items.filter((item) => item.badge).map((item) => [item.key, item.badge])).toEqual([
+      ["admin-proOrders", "paymentsClaimed"],
+      ["admin-proRequests", "proRequestsPending"],
+      ["admin-comments", "commentsReported"],
+      ["admin-contributions", "contributionsPending"],
+      ["admin-alerts", "alertsOpen"],
+    ]);
+  });
+
+  it("English labels and /en links", () => {
+    const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "admin")!;
+    expect(en.items[0]).toMatchObject({ label: "Overview", href: "/en/admin/" });
+    expect(en.items.find((item) => item.key === "admin-proOrders")).toMatchObject({ label: "Payment orders", href: "/en/admin/pro/orders/", section: "Pro & payments" });
+  });
+});
+
+describe("activeKey", () => {
+  it("Given a nested admin route, Then the most specific admin item lights up", () => {
+    expect(activeKey(groups, "/admin/")).toBe("admin");
+    expect(activeKey(groups, "/admin/pro/orders/")).toBe("admin-proOrders");
+    expect(activeKey(groups, "/admin/pro/requests")).toBe("admin-proRequests");
+    expect(activeKey(groups, "/admin/comments/")).toBe("admin-comments");
+    expect(activeKey(groups, "/admin/unknown/")).toBe("admin");
+  });
+
+  it("Other routes keep their own item", () => {
+    expect(activeKey(groups, "/me/saved/")).toBe("saved");
+    expect(activeKey(groups, "/")).toBe("today");
+  });
+});

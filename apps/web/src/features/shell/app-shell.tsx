@@ -1,13 +1,15 @@
 "use client";
 
-import { ArrowLeft, ChevronDown, Ellipsis, LockKeyhole, LogIn, Menu, PanelLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown, Ellipsis, LockKeyhole, LogIn, Menu, PanelLeft, ShieldCheck } from "lucide-react";
 import { isGated } from "@/features/access/gate";
 import { MemberLink } from "@/features/access/member-link";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { AdminSummaryProvider, useAdminSummary } from "@/features/admin/admin-summary";
+import { areaStrings } from "@/features/admin/area-strings";
 import { CurrentUserProvider, useCurrentUser } from "@/features/auth/current-user";
 import { BrandBadge } from "@/features/brand/logo";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
@@ -15,7 +17,7 @@ import { useProgressSync } from "@/features/progress/use-progress";
 import { cn } from "@/lib/utils";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
 import { LanguageSwitch } from "./language-switch";
-import { activeKey, navGroups, stripLocale, type MenuLabels, type NavGroup, type NavItem } from "./nav";
+import { activeKey, canSee, navGroups, stripLocale, type MenuLabels, type NavGroup, type NavItem } from "./nav";
 import { SearchCommand, type SearchItem } from "./search-command";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu, type UserMenuLabels } from "./user-menu";
@@ -39,11 +41,13 @@ const FOOTER_NAV: Record<Locale, string> = { vi: "Liên kết chân trang", en: 
 const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
 // Khung app "bản vẽ kỹ thuật": sidebar cùng nền với trang, ngăn bằng một đường kẻ tóc (thu gọn được từ lg),
-// bảy mục chính rồi nhóm Của tôi và Quản trị; thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".
+// bảy mục chính rồi nhóm Của tôi và Quản trị (mọi mục của khu quản trị, kèm số việc đang chờ); thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".
 export function AppShell(props: Props) {
   return (
     <CurrentUserProvider>
-      <Shell {...props} />
+      <AdminSummaryProvider>
+        <Shell {...props} />
+      </AdminSummaryProvider>
     </CurrentUserProvider>
   );
 }
@@ -55,6 +59,12 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
   const groups = navGroups(locale, labels.menu);
   const current = activeKey(groups, pathname);
   const [isDrawerOpen, setDrawerOpen] = useState(false);
+  const sidebarNav = useRef<HTMLElement>(null);
+
+  // Nhóm Quản trị dài: mở thẳng /admin/settings/ trên màn thấp thì mục đang xem nằm dưới mép sidebar; cuộn vừa đủ để thấy nó.
+  useEffect(() => {
+    sidebarNav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  }, [pathname]);
 
   // Màn xác thực đứng riêng, không sidebar: người dùng chưa vào app, chỉ cần đường về trang chủ.
   if (STANDALONE_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
@@ -79,8 +89,8 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
     <div className="min-h-dvh">
       <aside className="shell-sidebar fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-border bg-sidebar transition-[width] duration-200 lg:flex" aria-label={labels.nav.main}>
         <SidebarHeader locale={locale} labels={labels} />
-        <nav className="flex-1 overflow-y-auto px-3 py-3">
-          <SidebarGroups groups={groups} current={current} labels={labels} />
+        <nav ref={sidebarNav} className="flex-1 overflow-y-auto px-3 py-3">
+          <SidebarGroups locale={locale} groups={groups} current={current} labels={labels} />
         </nav>
       </aside>
 
@@ -92,7 +102,7 @@ function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) 
             <span className="truncate">{labels.siteTitle}</span>
           </div>
           <nav className="overflow-y-auto px-3 py-3" onClick={(event) => (event.target as HTMLElement).closest("a") && setDrawerOpen(false)}>
-            <SidebarGroups groups={groups} current={current} labels={labels} />
+            <SidebarGroups locale={locale} groups={groups} current={current} labels={labels} />
           </nav>
         </SheetContent>
       </Sheet>
@@ -165,15 +175,15 @@ function SidebarHeader({ locale, labels }: { locale: Locale; labels: ShellLabels
   );
 }
 
-function SidebarGroups({ groups, current, labels }: { groups: NavGroup[]; current?: string; labels: ShellLabels }) {
+function SidebarGroups({ locale, groups, current, labels }: { locale: Locale; groups: NavGroup[]; current?: string; labels: ShellLabels }) {
   const { user, isLoading } = useCurrentUser();
   const isGuest = !user && !isLoading;
-  const visible = (item: NavItem) => !item.anyPermission || item.anyPermission.some((permission) => user?.permissions.includes(permission));
   return (
     <div className="flex flex-col">
       {groups.map((group) => {
-        const items = group.items.filter(visible);
+        const items = group.items.filter((item) => canSee(item, user?.permissions));
         if (!items.length) return null;
+        if (group.key === "admin") return <AdminGroup key={group.key} locale={locale} group={group} items={items} current={current} label={labels.menu.admin} />;
         const links = items.map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={isGuest && isGated(item.match[0] ?? "")} />);
         if (!group.label) {
           return (
@@ -215,22 +225,73 @@ function CollapsibleGroup({ group, label, hasCurrent, children }: { group: NavGr
   );
 }
 
-function SidebarLink({ item, isActive, isLocked }: { item: NavItem; isActive: boolean; isLocked: boolean }) {
+// Nhóm Quản trị: Tổng quan rồi từng cụm mục dưới một nhãn nhỏ (Người dùng, Pro & thanh toán, Nội dung, Hệ thống; Bản tin
+// đứng riêng), mỗi mục kèm ô số việc đang chờ. Sidebar thu gọn chỉ còn một icon Quản trị dẫn về Tổng quan (chấm nhấn khi
+// có việc chờ), để dải icon không dài thêm mười lăm ô. Menu trượt trên điện thoại hiện đủ các mục như sidebar mở.
+function AdminGroup({ locale, group, items, current, label }: { locale: Locale; group: NavGroup; items: NavItem[]; current?: string; label: string }) {
+  const { summary, reload } = useAdminSummary();
+  const text = areaStrings(locale);
+  const countOf = (item: NavItem) => (item.badge ? (summary?.[item.badge] ?? 0) : 0);
+  const total = items.reduce((sum, item) => sum + countOf(item), 0);
+  const isInAdmin = items.some((item) => item.key === current);
+  const rows: ReactNode[] = [];
+  let section: string | undefined;
+  items.forEach((item, index) => {
+    if (index > 0 && item.section !== section) {
+      rows.push(item.section ? <p key={`section-${item.section}`} className="px-3 pt-2 pb-0.5 text-meta text-muted-foreground">{item.section}</p> : <div key={`gap-${item.key}`} className="h-1" aria-hidden="true" />);
+    }
+    section = item.section;
+    const count = countOf(item);
+    rows.push(<SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={false} count={count} countLabel={count ? text.pending(count) : undefined} onNavigate={reload} />);
+  });
+  const overview = items[0];
+  return (
+    <>
+      <div className="shell-expanded-only">
+        <CollapsibleGroup group={group} label={group.label ?? label} hasCurrent={isInAdmin}>
+          {rows}
+        </CollapsibleGroup>
+      </div>
+      <div className="shell-collapsed-only mt-5 pt-1">
+        <SidebarLink item={{ ...overview, key: "admin-collapsed", label, icon: ShieldCheck }} isActive={isInAdmin} isLocked={false} dotLabel={total ? text.pending(total) : undefined} onNavigate={reload} />
+      </div>
+    </>
+  );
+}
+
+type SidebarLinkProps = { item: NavItem; isActive: boolean; isLocked: boolean; count?: number; countLabel?: string; dotLabel?: string; onNavigate?: () => void };
+
+function SidebarLink({ item, isActive, isLocked, count = 0, countLabel, dotLabel, onNavigate }: SidebarLinkProps) {
   const Icon = item.icon;
   return (
     <MemberLink
       href={item.href}
       title={item.label}
+      // Thu gọn thì chữ của mục bị ẩn; tên đọc là title, kèm số việc chờ nếu có chấm.
+      aria-label={dotLabel ? `${item.label} (${dotLabel})` : undefined}
+      onClick={onNavigate}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex h-9 items-center gap-3 px-3 text-nav transition-colors",
+        "relative flex h-9 items-center gap-3 px-3 text-nav transition-colors",
         isActive ? "bg-primary-light font-medium text-sidebar-accent-foreground" : "text-nav-foreground hover:bg-item-hover hover:text-foreground [&>svg]:text-muted-foreground",
       )}
     >
       <Icon className="size-[17px] shrink-0" />
       <span className="shell-text flex-1 truncate">{item.label}</span>
       {isLocked && <LockKeyhole className="shell-text size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+      {count > 0 && <PendingCount count={count} label={countLabel ?? ""} />}
+      {dotLabel && <span className="absolute top-1.5 right-1.5 size-2 bg-primary" aria-hidden="true" />}
     </MemberLink>
+  );
+}
+
+// Ô số vuông màu nhấn (không pill), tối đa "99+" để ô không giãn; trình đọc màn hình nghe "3 việc đang chờ".
+function PendingCount({ count, label }: { count: number; label: string }) {
+  return (
+    <span className="shell-text inline-flex h-5 min-w-5 shrink-0 items-center justify-center bg-primary px-1.5 text-meta font-semibold text-primary-foreground tabular-nums">
+      <span aria-hidden="true">{count > 99 ? "99+" : count}</span>
+      <span className="sr-only">{label}</span>
+    </span>
   );
 }
 
