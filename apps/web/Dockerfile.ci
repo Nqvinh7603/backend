@@ -1,8 +1,9 @@
 # Image của CI: chỉ đóng gói bản Next standalone đã build ở bước trước (không npm ci, không build lại).
-# Build context là thư mục CI ghép sẵn: standalone + .next/static + public + bài viết (content/) + bộ câu hỏi phỏng vấn (interview/).
+# Build context là thư mục CI ghép sẵn: standalone + .next/static + public + bài viết (content/) + bộ câu hỏi phỏng vấn (interview/)
+# + metadata và đề bài Luyện code (exercises/, chỉ exercise.properties + statement.*.md: scripts/copy-practice-catalog.mjs).
 # Dockerfile đầy đủ (tự build từ mã nguồn) vẫn là apps/web/Dockerfile, dùng khi build ở máy.
 FROM node:26-alpine
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 CONTENT_DIR=/app/content INTERVIEW_DIR=/app/interview
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 CONTENT_DIR=/app/content INTERVIEW_DIR=/app/interview EXERCISES_DIR=/app/exercises
 WORKDIR /app
 COPY --chown=node:node . ./
 USER node

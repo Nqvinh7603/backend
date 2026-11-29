@@ -6,10 +6,12 @@ import type { Locale } from "@/lib/i18n";
 import { parseProperties } from "../properties";
 import { ACCESS, DIFFICULTIES, KINDS, type PracticeExercise, type PracticeSummary } from "../types";
 
-// Danh mục Luyện code đọc lúc build từ thư mục bài tập của API (một nguồn: Spring Boot chấm bài từ cùng các file này).
+// Danh mục Luyện code đọc từ thư mục bài tập của API (một nguồn: Spring Boot chấm bài từ cùng các file này).
 // Chỉ đọc exercise.properties và statement.<lang>.md; Main.java, solution/ và hidden/ không bao giờ được mở ở đây.
-// Trong image Docker không có thư mục này: trang đã dựng sẵn lúc build, đọc lúc chạy thì trả danh sách rỗng.
-const EXERCISES_DIR = process.env.EXERCISES_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), "../api/src/main/resources/exercises");
+// Trang /project/ (động theo người xem), /practice/<slug>/ và editor của /project/<lab>/ đọc cả lúc chạy, nên image
+// mang theo bản chép chỉ có hai loại file đó (scripts/copy-practice-catalog.mjs) và EXERCISES_DIR=/app/exercises.
+// Thiếu thư mục hay không có bài nào thì ném lỗi: build hỏng ngay, thay vì trang hiện "Java 0" trên production.
+const exercisesDir = () => process.env.EXERCISES_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), "../api/src/main/resources/exercises");
 
 function pick<T extends string>(value: string | undefined, allowed: readonly T[], fallback: T, slug: string, key: string): T {
   const raw = value?.trim() ?? fallback;
@@ -18,11 +20,12 @@ function pick<T extends string>(value: string | undefined, allowed: readonly T[]
 }
 
 async function load(locale: Locale): Promise<PracticeExercise[]> {
+  const EXERCISES_DIR = exercisesDir();
   let entries: string[];
   try {
     entries = await fs.readdir(/*turbopackIgnore: true*/ EXERCISES_DIR);
-  } catch {
-    return [];
+  } catch (error) {
+    throw new Error(`Practice catalog: cannot read EXERCISES_DIR=${EXERCISES_DIR}`, { cause: error });
   }
   const exercises = await Promise.all(
     entries.filter((slug) => /^[a-z0-9-]{1,120}$/.test(slug)).map(async (slug): Promise<PracticeExercise | null> => {
@@ -49,7 +52,9 @@ async function load(locale: Locale): Promise<PracticeExercise[]> {
       };
     }),
   );
-  return exercises.filter((item): item is PracticeExercise => item !== null).sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
+  const found = exercises.filter((item): item is PracticeExercise => item !== null);
+  if (!found.length) throw new Error(`Practice catalog: no exercise in EXERCISES_DIR=${EXERCISES_DIR}`);
+  return found.sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
 }
 
 export async function getPracticeExercises(locale: Locale): Promise<PracticeExercise[]> {
