@@ -9,6 +9,8 @@ series: backend-advanced
 tags: [idempotent-method, cursor-pagination, deferred-join, api-gateway, sorting]
 ---
 
+> **Advanced REST API** series: **1. Idempotent methods, URLs and pagination** · [2. Async jobs, Idempotency-Key and API docs](/en/posts/rest-api-async-job-va-idempotency-key)
+
 After [the basics](/en/posts/thiet-ke-rest-api-spring-boot), this post covers what it takes for an API to "work in production": method semantics, URLs behind a gateway, paginating tables with tens of millions of rows, sorting and relationships. [Part 2](/en/posts/rest-api-async-job-va-idempotency-key) covers exporting a 500 MB file, duplicate payment requests and API docs; read [Web and HTTP](/en/posts/web-va-rest-api) and [Indexes](/en/posts/database-phan-3) first.
 
 :::summary

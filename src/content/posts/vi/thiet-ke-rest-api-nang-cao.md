@@ -9,6 +9,8 @@ series: backend-advanced
 tags: [idempotent-method, cursor-pagination, deferred-join, api-gateway, sorting]
 ---
 
+> Cụm bài **REST API nâng cao**: **1. Method idempotent, URL và phân trang** · [2. Async job, Idempotency-Key và tài liệu API](/posts/rest-api-async-job-va-idempotency-key)
+
 Sau [quy ước cơ bản](/posts/thiet-ke-rest-api-spring-boot), bài này lo phần API "chạy được trên production": ngữ nghĩa method, URL qua gateway, phân trang bảng hàng chục triệu dòng, sắp xếp và quan hệ. [Phần 2](/posts/rest-api-async-job-va-idempotency-key) nói export file 500 MB, request thanh toán trùng và tài liệu API; nên đọc trước [Web và HTTP](/posts/web-va-rest-api) và [Index](/posts/database-phan-3).
 
 :::summary

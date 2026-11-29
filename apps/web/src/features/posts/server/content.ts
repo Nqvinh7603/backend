@@ -6,6 +6,7 @@ import { cacheLife } from "next/cache";
 import { visibilitySets } from "@/features/content/server/visibility";
 import type { Visibility } from "@/features/content/status";
 import type { Locale } from "@shared/lib/i18n";
+import { splitSeriesLine, type SeriesNav } from "../series";
 import { stripVocabMarkdown } from "./vocab";
 
 // Bài viết dùng chung với site Astro cũ: src/content/posts/{vi,en}/<slug>.md ở gốc repo.
@@ -30,7 +31,8 @@ export type PostMeta = {
   status?: Visibility;
   featured?: boolean;
 };
-export type Post = PostMeta & { body: string };
+// seriesNav: dòng "> Cụm bài …" đầu bài đã parse (features/posts/series.ts); body vẫn giữ nguyên dòng đó, trang bài tự bỏ khi render.
+export type Post = PostMeta & { body: string; seriesNav?: SeriesNav };
 
 // Tiếng Việt đọc chậm hơn một chút vì chữ có dấu; con số chỉ để ước lượng.
 const WORDS_PER_MINUTE = 220;
@@ -62,8 +64,9 @@ async function parseLocale(locale: Locale): Promise<Post[]> {
       const { data, content } = matter(raw);
       if (data.draft) return null;
       const words = stripVocabMarkdown(content).split(/\s+/).filter(Boolean).length;
+      const slug = file.replace(/\.mdx?$/, "");
       const post: Post = {
-        slug: file.replace(/\.mdx?$/, ""),
+        slug,
         locale,
         title: String(data.title),
         description: String(data.description ?? ""),
@@ -76,6 +79,7 @@ async function parseLocale(locale: Locale): Promise<Post[]> {
         tags: data.tags ?? [],
         minutes: Math.max(1, Math.round(words / WORDS_PER_MINUTE)),
         body: content,
+        seriesNav: splitSeriesLine(content, slug).series,
       };
       return post;
     }),
@@ -87,6 +91,7 @@ async function parseLocale(locale: Locale): Promise<Post[]> {
 function toMeta(post: Post): PostMeta {
   const meta: Partial<Post> = { ...post };
   delete meta.body;
+  delete meta.seriesNav;
   return meta as PostMeta;
 }
 

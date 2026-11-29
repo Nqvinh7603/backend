@@ -9,6 +9,8 @@ series: backend-advanced
 tags: [third-party-integration, webhook, anti-corruption-layer, vendor-selection, signature-verification]
 ---
 
+> Cụm bài **Tích hợp bên thứ ba**: **1. Chọn nhà cung cấp, webhook và anti-corruption layer** · [2. Timeout, retry, circuit breaker và bulkhead](/posts/timeout-retry-va-circuit-breaker)
+
 Mỗi tích hợp bên thứ ba (cổng thanh toán, SMS OTP, eKYC, vận chuyển) là phụ thuộc mình không kiểm soát: chậm, lỗi khó hiểu, webhook trùng, đổi API. Bài này rút ra **khuôn chung**. Ví dụ VNPay QR ở [bài tích hợp cổng thanh toán](/posts/tich-hop-cong-thanh-toan-vnpay) và [bài IPN tới muộn và đối soát](/posts/thanh-toan-ipn-muon-va-doi-soat); timeout, retry, circuit breaker, bulkhead ở [phần 2](/posts/timeout-retry-va-circuit-breaker).
 
 :::summary
