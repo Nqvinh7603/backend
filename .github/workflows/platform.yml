@@ -106,18 +106,47 @@ jobs:
           cp -R public "$RUNNER_TEMP/web-image/apps/web/public"
           cp -R ../../src/content/posts "$RUNNER_TEMP/web-image/content"
           cp -R ../../src/content/interview "$RUNNER_TEMP/web-image/interview"
+          # Danh mục Luyện code đọc cả lúc chạy (/project/ động theo người xem): chỉ metadata + đề, không lời giải.
+          node scripts/copy-practice-catalog.mjs ../api/src/main/resources/exercises "$RUNNER_TEMP/web-image/exercises"
+      # Đóng gói vào Docker trên máy (chưa đẩy), chạy thử rồi mới đẩy: image hỏng không tới được VPS.
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ runner.temp }}/web-image
+          file: apps/web/Dockerfile.ci
+          load: true
+          push: false
+          tags: ghcr.io/nqvinh7603/sob-web:${{ env.TAG }}
+      # Chạy image với API giả (chỉ trả phiên hợp lệ, không có bài nào phía API): trang Bài tập vẫn phải liệt kê bài
+      # Java từ danh mục trong image (bản cũ đọc thư mục không có trong image và hiện "Java 0"), trang bài và lab mở
+      # được, và image không mang file lời giải / test ẩn nào.
+      - name: Smoke test web image
+        run: |
+          IMAGE=ghcr.io/nqvinh7603/sob-web:$TAG
+          if docker run --rm --entrypoint sh "$IMAGE" -c 'find /app/exercises -type f | grep -vE "^/app/exercises/[a-z0-9-]+/(exercise\.properties|statement\.[a-z]{2}\.md)$"'; then
+            echo "::error::/app/exercises chứa file ngoài exercise.properties / statement.*.md"; exit 1
+          fi
+          node scripts/mock-session-api.mjs 4790 &
+          docker run -d --name web-smoke --network host -e API_ORIGIN=http://127.0.0.1:4790 "$IMAGE"
+          for i in $(seq 1 30); do curl -fsS -o /dev/null -b SESSION=e2e http://127.0.0.1:3000/project/ && break; sleep 1; done
+          title=$(sed -n 's/^title\.vi=//p' ../api/src/main/resources/exercises/exception-trong-java/exercise.properties)
+          page=$(curl -fsS -b SESSION=e2e http://127.0.0.1:3000/project/)
+          grep -qF "$title" <<<"$page" || { echo "::error::/project/ không có bài \"$title\""; docker logs web-smoke | tail -50; exit 1; }
+          curl -fsS -o /dev/null -b SESSION=e2e http://127.0.0.1:3000/practice/exception-trong-java/
+          # Lab có bài chạy được (lab=exception-trong-java) thì có khối editor "Viết code và chạy".
+          lab=$(curl -fsS -b SESSION=e2e http://127.0.0.1:3000/project/exception-trong-java/)
+          grep -qF "Viết code và chạy" <<<"$lab" || { echo "::error::lab exception-trong-java thiếu editor"; exit 1; }
+          echo "web image OK: /project/ lists \"$title\""
+      - name: Stop smoke container
+        if: always()
+        run: docker rm -f web-smoke >/dev/null 2>&1 || true
       - uses: docker/login-action@v4
         if: env.PUSH == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: ${{ runner.temp }}/web-image
-          file: apps/web/Dockerfile.ci
-          push: ${{ env.PUSH == 'true' }}
-          tags: ghcr.io/nqvinh7603/sob-web:${{ env.TAG }}
+      - if: env.PUSH == 'true'
+        run: docker push ghcr.io/nqvinh7603/sob-web:$TAG
 
   api:
     needs: changes
