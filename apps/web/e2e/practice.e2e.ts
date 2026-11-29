@@ -71,7 +71,7 @@ test("Given the catalog, When filtering by kind and status, Then rows and counts
   await practice.getByRole("combobox", { name: "Loại bài" }).click();
   await page.getByRole("option", { name: "Sửa code AI" }).click();
   await expect(page).toHaveURL(/kind=fix-ai/);
-  await expect(practice.getByText(`Hiển thị 6/${slugs.length} bài`)).toBeVisible();
+  await expect(practice.getByText(`Hiển thị ${slugs.filter((slug) => props(slug).kind === "fix-ai").length}/${slugs.length} bài`)).toBeVisible();
   await practice.getByRole("combobox", { name: "Trạng thái" }).click();
   await page.getByRole("option", { name: "Đang làm" }).click();
   await expect(practice.getByRole("listitem")).toHaveCount(1);
