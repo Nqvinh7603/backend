@@ -65,7 +65,13 @@ describe("legacy interview redirects (behaviour)", () => {
   it("Given a retired topic or an old area hub, Then it points to the replacement topic", () => {
     expect(resolve("/interview/database-sql/")).toBe("/interview/sql-queries/");
     expect(resolve("/interview/database-sql/khong-co/")).toBe("/interview/sql-queries/");
-    expect(resolve("/en/interview/database/")).toBe("/en/interview/sql-queries/");
+    expect(resolve("/en/interview/java-core/")).toBeNull();
+  });
+
+  it("Given an old area hub that is now a group id (database), Then the group page wins and nothing redirects", () => {
+    expect(resolve("/interview/database/")).toBeNull();
+    expect(resolve("/en/interview/database/")).toBeNull();
+    expect(resolve("/interview/database/database-phan-3/")).toBe("/interview/sql-queries/");
   });
 
   it("Given current URLs and other interview routes, Then nothing is redirected", () => {

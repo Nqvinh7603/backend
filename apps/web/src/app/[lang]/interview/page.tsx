@@ -3,10 +3,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { InterviewTabs } from "@/features/interview/interview-header";
-import { getTopicSlugs, getTopicSummaries, questionHref } from "@/features/interview/server/catalog";
+import { getGroupSummaries, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
 import { TopicGrid, TopicGridView } from "@/features/interview/topic-grid";
-import { TopicIcon } from "@/features/interview/topic-icon";
+import { GroupIcon } from "@/features/interview/topic-icon";
 import { isLocale } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/interview">): Promise<Metadata> {
@@ -14,19 +14,19 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview"
   return isLocale(lang) ? { title: interviewStrings(lang).hub.title, description: interviewStrings(lang).hub.lead } : {};
 }
 
-// Phỏng vấn, tầng 1: hero (số câu, chủ đề, cấp độ, ô tìm) rồi lưới thẻ chủ đề theo thứ tự học.
+// Phỏng vấn, tầng 1: hero (số câu, số nhóm, cấp độ, ô tìm) rồi lưới bảy thẻ nhóm (groups.ts) theo thứ tự học.
 export default async function InterviewPage({ params }: PageProps<"/[lang]/interview">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const strings = interviewStrings(lang);
   const text = strings.hub;
-  const [summaries, slugs] = await Promise.all([getTopicSummaries(lang), getTopicSlugs(lang)]);
-  const total = summaries.reduce((sum, topic) => sum + topic.questionCount, 0);
-  const topics = summaries.map((topic) => ({ ...topic, href: questionHref(lang, topic.id), slugs: slugs[topic.id] ?? [] }));
-  const icons = Object.fromEntries(summaries.map((topic) => [topic.id, <TopicIcon key={topic.id} topic={topic.id} />]));
+  const groups = await getGroupSummaries(lang);
+  const total = groups.reduce((sum, group) => sum + group.questionCount, 0);
+  const topics = groups.map(({ topics: members, ...group }) => ({ ...group, keywords: members.map((topic) => topic.title).join(" "), href: questionHref(lang, group.id) }));
+  const icons = Object.fromEntries(groups.map((group) => [group.id, <GroupIcon key={group.id} group={group.id} />]));
   const stats = [
     { icon: MessageCircleQuestion, value: total, label: text.stats.questions },
-    { icon: Layers, value: summaries.length, label: text.stats.topics },
+    { icon: Layers, value: groups.length, label: text.stats.topics },
     { icon: BarChart3, value: 3, label: text.stats.levels },
   ];
 
