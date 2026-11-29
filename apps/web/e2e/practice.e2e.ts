@@ -88,6 +88,29 @@ test("Given the catalog, When filtering by kind and status, Then rows and counts
   await shoot(page, "project", 390);
 });
 
+test("Given a member with one exercise in progress, When the content area is wide or narrow, Then the progress rail sits right of the list or above it and Continue points to that exercise", async ({ page, baseURL }) => {
+  await mock(page, baseURL!);
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.goto("/project/");
+  const rail = page.getByRole("complementary", { name: "Tiến độ và việc tiếp theo" });
+  const list = page.getByRole("region", { name: "Luyện code" });
+  await expect(rail.getByText(`1/${slugs.length}`)).toBeVisible();
+  const continueCard = rail.getByRole("region", { name: "Tiếp tục" });
+  await expect(continueCard).toContainText("Đang làm · Java");
+  await expect(continueCard.getByRole("link")).toHaveAttribute("href", "/practice/sua-ai-bigdecimal-equals/");
+  const [wideRail, wideList] = [await rail.boundingBox(), await list.boundingBox()];
+  expect(wideRail!.x).toBeGreaterThan(wideList!.x + wideList!.width);
+  await expect(rail.getByRole("region", { name: "Cách chấm bài" })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(rail.getByText(`1/${slugs.length}`)).toBeVisible();
+  const [narrowRail, narrowList] = [await rail.boundingBox(), await list.boundingBox()];
+  expect(narrowRail!.y + narrowRail!.height).toBeLessThanOrEqual(narrowList!.y);
+  await expect(rail.getByRole("region", { name: "Cách chấm bài" })).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test("Given a fix-ai exercise, When revealing hints and failing three submissions, Then hints open one by one and the API-gated solution opens", async ({ page, baseURL }) => {
   const state = await mock(page, baseURL!);
   await page.goto(`/practice/${SLUG}/`);
