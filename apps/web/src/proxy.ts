@@ -10,6 +10,8 @@ import { contentTarget, createPreviewAccess } from "@/features/content/server/pr
 import { sourceItems } from "@/features/content/server/source";
 import { createContentWatcher } from "@/features/content/server/watch";
 import { legacyAdminRedirect } from "@/features/admin/sections";
+import { classifySqlDataRoute } from "@/features/sql-practice/gate";
+import { sqlExerciseAccess } from "@/features/sql-practice/server/catalog";
 import { mayBeLegacyInterviewPath, resolveLegacyInterviewPath } from "@/features/interview/legacy-redirects";
 
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
@@ -128,6 +130,9 @@ export async function proxy(request: NextRequest) {
     if (decision instanceof Response) return decision;
     rewriteTo = decision;
   }
+  // Luyện SQL: kết quả đúng và lời giải của bài pro chỉ cho Pro (trình duyệt tự chấm nên dữ liệu chấm là phần cần khoá).
+  const sqlData = session?.state === "valid" ? classifySqlDataRoute(normalized) : null;
+  if (sqlData && session && sqlExerciseAccess(sqlData.slug) === "pro" && session.tier !== "PRO" && session.bypass !== true) return NextResponse.json({ error: "pro_required" }, { status: 403, headers: PRO_REQUIRED });
   const url = request.nextUrl.clone();
   url.pathname = rewriteTo ?? `/vi${pathname}`;
   const response = rewriteTo || !isEnglish ? NextResponse.rewrite(url) : NextResponse.next();
