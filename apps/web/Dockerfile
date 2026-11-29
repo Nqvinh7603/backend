@@ -17,6 +17,9 @@ COPY src/lib/taxonomy.ts ./src/lib/taxonomy.ts
 # lời giải và test ẩn có trong lớp build này nhưng không vào image chạy).
 COPY apps/api/src/main/resources/exercises ./apps/api/src/main/resources/exercises
 COPY apps/web ./apps/web
+# /project/, /practice/<slug>/ và editor của lab đọc danh mục cả lúc chạy: chép riêng phần công khai (chỉ
+# exercise.properties + statement.*.md, không Main.java / solution/ / examples/ / hidden/) cho image chạy.
+RUN node apps/web/scripts/copy-practice-catalog.mjs apps/api/src/main/resources/exercises /repo/exercises-public
 COPY --from=deps /repo/apps/web/node_modules ./apps/web/node_modules
 WORKDIR /repo/apps/web
 # Luật chuyển tiếp /api/* của Next được ghi lúc build, nên địa chỉ API phải có ở đây (tên service trong compose).
@@ -28,7 +31,7 @@ ENV SITE_URL=$SITE_URL
 RUN npm run build
 
 FROM node:26-alpine AS run
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 CONTENT_DIR=/app/content INTERVIEW_DIR=/app/interview
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 CONTENT_DIR=/app/content INTERVIEW_DIR=/app/interview EXERCISES_DIR=/app/exercises
 WORKDIR /app
 # standalone giữ cấu trúc thư mục tính từ gốc repo (outputFileTracingRoot), nên server.js nằm ở apps/web/.
 COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
@@ -36,6 +39,7 @@ COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next
 COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
 COPY --from=build --chown=node:node /repo/src/content/posts ./content
 COPY --from=build --chown=node:node /repo/src/content/interview ./interview
+COPY --from=build --chown=node:node /repo/exercises-public ./exercises
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1
