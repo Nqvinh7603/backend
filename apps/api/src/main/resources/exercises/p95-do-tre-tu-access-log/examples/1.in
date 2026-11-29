@@ -1,0 +1,4 @@
+GET /orders/123 200 40
+GET /orders/7?expand=items 200 12
+GET /orders/99 500 300
+POST /orders 201 85
