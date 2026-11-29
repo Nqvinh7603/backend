@@ -18,6 +18,8 @@ import { ContentPreviewBanner } from "@/features/content/preview-banner";
 import { getPostInterviewLinks } from "@/features/interview/server/catalog";
 import { getPost, getPosts, getSlugs } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
+import { SeriesBar, SeriesPager } from "@/features/posts/components/series-nav";
+import { seriesNeighbors, splitSeriesLine } from "@/features/posts/series";
 import { nextPostOnRoadmap, stageOfPost } from "@/features/roadmap/stages";
 import { SaveButton } from "@/features/me/save-button";
 import { ShareButton } from "@/features/share/share-button";
@@ -60,11 +62,16 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
   const post = await getPost(lang, slug);
   if (!post) notFound();
   const strings = getStrings(lang);
-  const [{ html, headings }, interviewLinks] = await Promise.all([renderMarkdown(post.body), getPostInterviewLinks(lang, slug)]);
+  // Dòng "> Cụm bài …" viết tay thành SeriesBar (đầu bài) + SeriesPager (cuối bài), không render lại trong thân bài.
+  const series = post.seriesNav;
+  const [{ html, headings }, interviewLinks] = await Promise.all([renderMarkdown(series ? splitSeriesLine(post.body, slug).body : post.body), getPostInterviewLinks(lang, slug)]);
   const stage = stageOfPost(slug);
   const nextSlug = nextPostOnRoadmap(slug)?.slug;
   const posts = await getPosts(lang);
-  const next = nextSlug ? posts.find((item) => item.slug === nextSlug) : undefined;
+  // "Đọc tiếp trên lộ trình" chỉ hiện khi cụm bài không có bài sau và bài đó không nằm trong cụm (khỏi hai nút "tiếp" trùng nhau).
+  const hasSeriesNext = series ? !!seriesNeighbors(series).next : false;
+  const inSeries = (candidate: string) => !!series?.entries.some((entry) => entry.slug === candidate);
+  const next = nextSlug && !hasSeriesNext && !inSeries(nextSlug) ? posts.find((item) => item.slug === nextSlug) : undefined;
   const related = relatedPosts(post, posts, (item) => stageOfPost(item)?.id, 4).map(({ slug: relatedSlug, title, minutes }) => ({ slug: relatedSlug, title, minutes }));
   const relatedTitle = strings.web.relatedPosts;
   const shareUrl = absoluteUrl(localePath(lang, `/posts/${slug}/`));
@@ -112,11 +119,13 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
               </div>
             </div>
           </header>
-          <div className="mt-6 xl:hidden">
+          {series && <SeriesBar locale={lang} series={series} className="mt-6" />}
+          <div className={series ? "-mt-px xl:hidden" : "mt-6 xl:hidden"}>
             <TableOfContents headings={headings} title={strings.web.onThisPage} variant="inline" />
           </div>
           <div className="prose mt-8" data-reading dangerouslySetInnerHTML={{ __html: html }} />
           <PostInterviewLinks locale={lang} links={interviewLinks} />
+          {series && <SeriesPager locale={lang} series={series} className="mt-12" />}
           <PostContributions locale={lang} slug={slug} levels={strings.levels} />
           <CommentSection locale={lang} target={commentTarget("post", slug)} />
           {related.length > 0 && (

@@ -9,6 +9,8 @@ series: backend-advanced
 tags: [third-party-integration, webhook, anti-corruption-layer, vendor-selection, signature-verification]
 ---
 
+> **Third-party integration** series: **1. Choosing a provider, webhooks and an anti-corruption layer** · [2. Timeouts, retries, circuit breakers and bulkheads](/en/posts/timeout-retry-va-circuit-breaker)
+
 Every third-party integration (payment gateway, SMS OTP, eKYC, shipping) is a dependency you don't control: slow, cryptic errors, duplicate webhooks, API changes. This post extracts the **general playbook**. The concrete VNPay QR example lives in the [payment gateway post](/en/posts/tich-hop-cong-thanh-toan-vnpay) and the [late IPNs and reconciliation post](/en/posts/thanh-toan-ipn-muon-va-doi-soat); timeouts, retries, circuit breakers and bulkheads are in [part 2](/en/posts/timeout-retry-va-circuit-breaker).
 
 :::summary

@@ -3,13 +3,11 @@
 export type Size = { width: number; height: number };
 export type Transform = { scale: number; x: number; y: number };
 
-// Sơ đồ trong cột không co dưới 80% cỡ tự nhiên (--dg-w): co thêm thì chữ 15px xuống dưới 12px.
-// prose.css viết đúng quy tắc này bằng CSS (min-width: calc(var(--dg-w) * 0.8)); hàm này là bản đối chiếu để test.
-export const INLINE_MIN_SCALE = 0.8;
-
-export function inlineDiagramWidth(natural: number, column: number, minScale = INLINE_MIN_SCALE) {
-  const width = Math.min(natural, Math.max(column, natural * minScale));
-  return { width, scale: natural > 0 ? width / natural : 1, overflows: width > column + 0.5 };
+// Sơ đồ trong cột co vừa bề ngang cột (giữ tỉ lệ), không bao giờ tràn hay bị cắt; hẹp hơn cột thì giữ cỡ tự nhiên (--dg-w).
+// Chữ nhỏ ở cột hẹp thì đã có khung Phóng to. prose.css viết đúng quy tắc này bằng CSS; hàm này là bản đối chiếu để test.
+export function inlineDiagramWidth(natural: number, column: number) {
+  const width = Math.max(0, Math.min(natural, column));
+  return { width, scale: natural > 0 ? width / natural : 1 };
 }
 
 // Dấu hiệu còn nội dung ở mép của khung cuộn ngang (mờ dần ở mép phải). Sai số 1px vì scrollLeft có thể lẻ.
