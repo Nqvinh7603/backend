@@ -1,0 +1,51 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCurrentUser } from "@/features/auth/current-user";
+import { fetchExercises, type ExerciseSummary } from "@/features/coderun/api";
+import { useHydrated, useProgress } from "@/features/progress/use-progress";
+import type { Locale } from "@/lib/i18n";
+import type { ExerciseStatus } from "./filters";
+
+type PracticeStatus = { statusOf: (slug: string) => ExerciseStatus | undefined; failed: boolean; ready: boolean; retry: () => void };
+
+const Context = createContext<PracticeStatus | null>(null);
+
+// Trạng thái từng bài Java của thành viên: một lần gọi GET /api/code/exercises (API đọc tiến độ bằng một câu truy vấn),
+// gộp với dấu "đã giải" trong kho tiến độ của trình duyệt. Một provider cho cả trang /project/: danh sách bài và cột
+// tiến độ dùng chung một lần gọi.
+export function PracticeStatusProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
+  const { user } = useCurrentUser();
+  const [remote, setRemote] = useState<Map<string, ExerciseSummary> | null | "error">(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    fetchExercises(locale)
+      .then((list) => alive && setRemote(new Map(list.map((item) => [item.slug, item]))))
+      .catch(() => alive && setRemote("error"));
+    return () => {
+      alive = false;
+    };
+  }, [locale, user, attempt]);
+  const store = useProgress();
+  const isHydrated = useHydrated();
+  const statusOf = useCallback(
+    (slug: string): ExerciseStatus | undefined => {
+      if (isHydrated && store.solved?.[slug]) return "done";
+      if (!remote || remote === "error") return undefined;
+      const item = remote.get(slug);
+      if (item?.progress.solved || item?.solved) return "done";
+      return item?.progress.attempted ? "attempted" : "todo";
+    },
+    [isHydrated, remote, store.solved],
+  );
+  const value = useMemo<PracticeStatus>(() => ({ statusOf, failed: remote === "error", ready: remote !== null && remote !== "error", retry: () => (setRemote(null), setAttempt((n) => n + 1)) }), [statusOf, remote]);
+  return <Context.Provider value={value}>{children}</Context.Provider>;
+}
+
+export function usePracticeStatus(): PracticeStatus {
+  const value = useContext(Context);
+  if (!value) throw new Error("usePracticeStatus needs <PracticeStatusProvider>");
+  return value;
+}

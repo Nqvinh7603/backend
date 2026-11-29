@@ -3,17 +3,15 @@
 import { Bot, Check, Circle, CircleDot, LockKeyhole, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useCurrentUser } from "@/features/auth/current-user";
-import { fetchExercises, type ExerciseSummary } from "@/features/coderun/api";
-import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { patchSearch } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 import { DifficultyMeter } from "./difficulty-meter";
 import { applyFilters, emptyFilters, hasActiveFilters, readFilters, STATUSES, type ExerciseStatus, type PracticeFilters } from "./filters";
+import { usePracticeStatus } from "./practice-status";
 import { practiceStrings } from "./strings";
 import { DIFFICULTIES, KINDS, type PracticeSummary } from "./types";
 
@@ -37,41 +35,9 @@ export function PracticeCatalog(props: Props) {
   return <PracticeView {...props} filters={filters} onChange={update} />;
 }
 
-// Trạng thái từng bài của thành viên: một lần gọi GET /api/code/exercises (API đọc tiến độ bằng một câu truy vấn),
-// gộp với dấu "đã giải" trong kho tiến độ của trình duyệt.
-function useStatuses(locale: Locale) {
-  const { user } = useCurrentUser();
-  const [remote, setRemote] = useState<Map<string, ExerciseSummary> | null | "error">(null);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!user) return;
-    let alive = true;
-    fetchExercises(locale)
-      .then((list) => alive && setRemote(new Map(list.map((item) => [item.slug, item]))))
-      .catch(() => alive && setRemote("error"));
-    return () => {
-      alive = false;
-    };
-  }, [locale, user, attempt]);
-  const store = useProgress();
-  const isHydrated = useHydrated();
-  const statusOf = useCallback(
-    (slug: string): ExerciseStatus | undefined => {
-      if (isHydrated && store.solved?.[slug]) return "done";
-      if (!remote || remote === "error") return undefined;
-      const item = remote.get(slug);
-      if (item?.progress.solved || item?.solved) return "done";
-      return item?.progress.attempted ? "attempted" : "todo";
-    },
-    [isHydrated, remote, store.solved],
-  );
-  const retry = () => (setRemote(null), setAttempt((value) => value + 1));
-  return { statusOf, failed: remote === "error", ready: remote !== null && remote !== "error", retry };
-}
-
 export function PracticeView({ locale, items, topics, filters = emptyFilters, onChange }: Props & { filters?: PracticeFilters; onChange?: (patch: Partial<PracticeFilters>) => void }) {
   const text = practiceStrings(locale);
-  const { statusOf, failed, ready, retry } = useStatuses(locale);
+  const { statusOf, failed, ready, retry } = usePracticeStatus();
   const { topic, difficulty, kind, status } = filters;
   const shown = useMemo(() => applyFilters(items, { topic, difficulty, kind, status }, statusOf), [items, topic, difficulty, kind, status, statusOf]);
   const done = ready ? items.filter((item) => statusOf(item.slug) === "done").length : null;
