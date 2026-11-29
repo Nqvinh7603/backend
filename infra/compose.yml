@@ -5,6 +5,8 @@
 #   MAIL_USERNAME, MAIL_PASSWORD,
 #   CONTENT_TOKEN (khoá chung web ↔ api cho trạng thái nội dung; bước deploy tự sinh nếu chưa có),
 #   CF_ZONE_ID, CF_PURGE_TOKEN (xoá cache Cloudflare khi đổi trạng thái nội dung; token chỉ cần quyền Zone.Cache Purge),
+#   TURNSTILE_SECRET (khoá bí mật widget Turnstile; thiếu thì API tắt kiểm chống bot và web không hiện widget),
+#   TURNSTILE_SITE_KEY (tuỳ chọn: mặc định là site key công khai của steelreed.com bên dưới), TURNSTILE_HOSTNAMES (mặc định host của APP_BASE_URL),
 #   RUNNER_DB_USER/RUNNER_DB_PASSWORD (role sob_runner; bước deploy tự tạo lần đầu, không dùng user của app).
 #   Pro: VIETQR_BASE_PAYLOAD (chuỗi VietQR tĩnh của tài khoản nhận tiền; trống = thanh toán tạm đóng), VIETQR_ACCOUNT_NAME,
 #   ADMIN_NOTIFY_EMAIL (mặc định contact@steelreed.com), PRO_DAILY_LIMIT (60), PRO_HASH_SECRET (trống = suy từ CONTENT_TOKEN),
@@ -90,6 +92,11 @@ services:
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       # Đổi trạng thái bài (tab Nội dung) thì xoá các URL liên quan khỏi cache Cloudflare (hàng đợi trong Postgres,
       # thử lại khi lỗi). Thiếu một trong hai thì bỏ qua và ghi cảnh báo.
+      # Cloudflare Turnstile (chống bot) ở đăng nhập / đăng ký / quên mật khẩu / gửi lại thư. Đủ hai khoá mới bật; web lấy
+      # site key từ GET /api/auth/turnstile lúc chạy (không build lại web). Site key công khai, secret chỉ nằm ở ~/sob/.env.
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-0x4AAAAAAGXyt8GUFPwAul_z}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
       CF_ZONE_ID: ${CF_ZONE_ID:-}
       CF_PURGE_TOKEN: ${CF_PURGE_TOKEN:-}
     mem_limit: 512m

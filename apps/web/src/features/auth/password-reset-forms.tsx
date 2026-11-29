@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, Link2Off, MailCheck } from "lucide-react";
+import { CircleCheck, Link2Off, MailCheck, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -9,6 +9,7 @@ import { api, ApiError } from "@/features/api/client";
 import { localePath, type Locale } from "@/lib/i18n";
 import { EMAIL_PATTERN, FormNotice, PasswordField, TextField } from "./fields";
 import { authStrings } from "./strings";
+import { turnstileProblem, TurnstileWidget, useTurnstile } from "./turnstile";
 
 const MIN_PASSWORD = 10;
 
@@ -20,16 +21,27 @@ export function ForgotPasswordForm({ locale }: { locale: Locale }) {
   const [error, setError] = useState<string>();
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [isSending, setSending] = useState(false);
+  const [botNotice, setBotNotice] = useState<string | null>(null);
+  const turnstile = useTurnstile();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = email.trim();
     const problem = !trimmed ? text.validation.emailMissing : !EMAIL_PATTERN.test(trimmed) ? text.validation.emailInvalid : undefined;
     setError(problem);
-    if (problem) return;
+    if (problem || !turnstile.check()) return;
     setSending(true);
-    await api("/auth/password/forgot", { method: "POST", body: { email: trimmed, locale } }).catch(() => undefined);
+    setBotNotice(null);
+    // Mọi lỗi khác vẫn hiện câu "đã gửi" trung tính; chỉ lỗi Turnstile mới giữ form lại để gửi lần nữa.
+    const bot = await api("/auth/password/forgot", { method: "POST", body: { email: trimmed, locale, turnstileToken: turnstile.token ?? undefined } }).then(
+      () => null,
+      (cause: unknown) => (cause instanceof ApiError ? turnstileProblem(cause.code) : null),
+    );
     setSending(false);
+    if (bot) {
+      turnstile.reset();
+      return setBotNotice(text.turnstile[bot]);
+    }
     setSentTo(trimmed);
   }
 
@@ -42,7 +54,13 @@ export function ForgotPasswordForm({ locale }: { locale: Locale }) {
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+      {botNotice && (
+        <FormNotice tone="error" icon={<TriangleAlert />}>
+          {botNotice}
+        </FormNotice>
+      )}
       <TextField label={text.fields.email} type="email" name="email" autoComplete="email" inputMode="email" autoFocus placeholder={text.fields.emailPlaceholder} value={email} onChange={(event) => setEmail(event.target.value)} error={error} />
+      <TurnstileWidget control={turnstile} action="forgot_password" locale={locale} />
       <Button type="submit" disabled={isSending} className="h-12 text-lead font-semibold">
         {isSending ? text.forgot.submitting : text.forgot.submit}
       </Button>
