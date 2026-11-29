@@ -1,0 +1,5 @@
+pay X 5
+refund Y 7
+pay Y 7
+refund X 5
+net 0

@@ -1,0 +1,6 @@
+0 lan ALLOW
+10 lan ALLOW
+20 lan DENY
+15 minh ALLOW
+75 lan ALLOW
+80 lan ALLOW
