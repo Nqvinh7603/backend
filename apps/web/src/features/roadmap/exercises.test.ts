@@ -9,7 +9,7 @@ describe("roadmap stage exercises", () => {
   const byStage = exercisesByStage(labs);
 
   it("Given an exercise inside a Java Core post, Then it shows under the Java Core stage", () => {
-    expect(byStage.get("java-basics")?.map((lab) => lab.slug)).toEqual(["bat-bien-equals-hashcode-va-final", "ke-thua-dong-goi-va-da-hinh", "exception-trong-java"]);
+    expect(byStage.get("java-basics")?.map((lab) => lab.slug)).toEqual(["bat-bien-equals-hashcode-va-final", "ke-thua-dong-goi-va-da-hinh", "exception-trong-java", "wrapper-bigdecimal-va-string"]);
   });
 
   it("Given a post listed in two stages, Then its exercise shows only under the first one", () => {

@@ -93,6 +93,32 @@ static boolean isPast(LocalDate checkin,
 - `TimeZone.getTimeZone("Asia/Hanoi")`: wrong id, silently 7 hours off.
 ::::
 
+::::lab
+**Task:** Compute the due dates of MiniWallet installments (Phase 6, `bnpl-service`) on the Vietnamese calendar: an order placed at 01:00 on 31 January, Vietnam time, is due on 28 February, then 31 March.
+
+**Write yourself:** `Installments.dueDates`, turning `purchasedAt` into a purchase date, the test · **Agent may help with:** the `Clock` bean, the migration.
+
+1. Add a `Clock` bean with zone `Asia/Ho_Chi_Minh`; no code calls `LocalDate.now()` without the clock.
+2. Store `purchased_at` as `timestamptz` (an instant) and `due_date` as `date` (a day on the Vietnamese calendar).
+3. Turn the instant into the purchase date: `LocalDate.ofInstant(purchasedAt, clock.getZone())`.
+4. Write `dueDates(purchaseDate, n)`: installment k is `purchaseDate.plusMonths(k)`, always counted from the original date.
+5. Call `POST /purchases` with `purchasedAt` set to `2026-01-30T18:00:00Z` and 3 installments; print the purchase date and the three due dates.
+
+### What you should see
+```text
+purchasedAt 2026-01-30T18:00:00Z = 2026-01-31T01:00+07:00[Asia/Ho_Chi_Minh] -> purchase date 2026-01-31
+due dates = [2026-02-28, 2026-03-31, 2026-04-30]
+```
+
+### Break it
+Switch step 3 to `ZoneOffset.UTC`: the purchase date becomes 30 January and installment 2 lands on 30 March instead of 31 March. Switch step 4 to chaining (`due = due.plusMonths(1)`): you get `[2026-02-28, 2026-03-28, 2026-04-28]`, and from installment 2 on the customer is charged 2 to 3 days early.
+
+### Questions the agent asks you
+- The server runs in UTC and the collection job runs at 00:05 Vietnam time: what is the UTC time then, and which day is "today"?
+- Why should `due_date` be a `date` rather than a `timestamptz`?
+- A customer in Japan places an order: which calendar sets the due date, and what extra do you store?
+::::
+
 ## 1. The problem
 
 The server runs in UTC, the homestay is in Da Nang. At 6:30 a.m. on December 24 Vietnam time, `LocalDate.now()` on the server is still December 23, so the API accepts a December 23 check-in: a night already gone, sold anyway. The same week, a JWT with `exp = System.currentTimeMillis() + 3600_000` "expires" tens of thousands of years later, because `exp` is in **seconds**.

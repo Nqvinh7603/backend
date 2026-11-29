@@ -1,0 +1,11 @@
+# Hai instance sau nginx để thử giết một instance giữa lúc tải (lab nguyen-tac-scalability-performance-availability).
+services:
+  wallet-1:
+    build: .
+  wallet-2:
+    build: .
+  nginx:
+    image: nginx:1.29-alpine
+    ports: ["8080:80"]
+    volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on: [wallet-1, wallet-2]

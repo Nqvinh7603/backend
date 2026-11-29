@@ -93,6 +93,32 @@ static boolean isPast(LocalDate checkin,
 - `TimeZone.getTimeZone("Asia/Hanoi")`: id sai, im lặng lệch 7 tiếng.
 ::::
 
+::::lab
+**Nhiệm vụ:** Tính ngày đến hạn các kỳ trả góp của MiniWallet (Phase 6, `bnpl-service`) theo lịch Việt Nam: mua lúc 01:00 sáng 31/01 giờ Việt Nam thì kỳ 1 là 28/02, kỳ 2 là 31/03.
+
+**Tự viết:** `Installments.dueDates`, đổi `purchasedAt` thành ngày mua, test · **Được nhờ agent:** bean `Clock`, migration.
+
+1. Thêm bean `Clock` với zone `Asia/Ho_Chi_Minh`; code không gọi `LocalDate.now()` không có clock.
+2. Lưu `purchased_at` kiểu `timestamptz` (một instant) và `due_date` kiểu `date` (một ngày trên lịch Việt Nam).
+3. Đổi instant thành ngày mua: `LocalDate.ofInstant(purchasedAt, clock.getZone())`.
+4. Viết `dueDates(purchaseDate, n)`: kỳ k là `purchaseDate.plusMonths(k)`, luôn cộng từ ngày mua gốc.
+5. Gọi `POST /purchases` với `purchasedAt` là `2026-01-30T18:00:00Z`, 3 kỳ; in ngày mua và ba ngày đến hạn.
+
+### Kết quả phải thấy
+```text
+purchasedAt 2026-01-30T18:00:00Z = 2026-01-31T01:00+07:00[Asia/Ho_Chi_Minh] -> purchase date 2026-01-31
+due dates = [2026-02-28, 2026-03-31, 2026-04-30]
+```
+
+### Thử phá
+Đổi bước 3 sang `ZoneOffset.UTC`: ngày mua thành 30/01, kỳ 2 thành 30/03 thay vì 31/03. Đổi bước 4 sang cộng dồn (`due = due.plusMonths(1)`): ra `[2026-02-28, 2026-03-28, 2026-04-28]`, từ kỳ 2 khách bị thu sớm 2–3 ngày.
+
+### Agent hỏi lại bạn
+- Server chạy UTC, job thu tiền chạy 00:05 giờ Việt Nam: lúc đó là mấy giờ UTC, "hôm nay" là ngày nào?
+- Vì sao `due_date` nên là `date` mà không phải `timestamptz`?
+- Khách ở Nhật mua: ngày đến hạn theo lịch nào, cần lưu thêm gì?
+::::
+
 ## 1. Vấn đề
 
 Server chạy UTC, homestay ở Đà Nẵng. Lúc 6:30 sáng 24/12 giờ Việt Nam, `LocalDate.now()` trên server vẫn là 23/12, nên API nhận check-in ngày 23/12: một đêm đã qua, phòng bị bán cho đêm không ai ở được. Cùng tuần, một JWT có `exp = System.currentTimeMillis() + 3600_000` "hết hạn" sau hàng chục nghìn năm, vì `exp` tính bằng **giây**.

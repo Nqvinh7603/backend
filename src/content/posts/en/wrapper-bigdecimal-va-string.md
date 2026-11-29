@@ -95,6 +95,34 @@ flowchart TD
 - `Long sum += i` in a hot loop creates millions of objects.
 ::::
 
+::::lab
+**Task:** Split a MiniWallet buy-now-pay-later order (Phase 6, `bnpl-service`) into n installments that add up to the last dong, and keep the credit limit safe when many orders arrive at once.
+
+**Write yourself:** `Installments.split`, the limit check in `BnplService.purchase`, the invariant test · **Agent may help with:** Flyway `V1`, the controller.
+
+1. Write `Installments.split(long total, int n)`: each installment is `total / n`, the last one adds the remainder. Money is whole dong (`long`), never `double`.
+2. Write an invariant test: for `total` in `{7, 999_999, 1_000_001, 12_345_678}` and `n` from 2 to 7, the installments add up to exactly `total`.
+3. Try the same division with `BigDecimal`: `new BigDecimal("1000000").divide(BigDecimal.valueOf(3))`, then `divide(BigDecimal.valueOf(3), 0, RoundingMode.DOWN)`.
+4. Reserve credit with one statement, `UPDATE credit_line SET used = used + :x WHERE account_id = :id AND credit_limit - used >= :x`; 0 rows means `422 CREDIT_LIMIT_EXCEEDED`.
+5. Fire 10 orders of 300,000 at once against a 1,000,000 limit; print how many got `201`, how many `422`, and the credit left.
+
+### What you should see
+```text
+split(1000000, 3) = [333333, 333333, 333334], sum = 1000000
+divide(3)          -> ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result.
+divide(3, 0, DOWN) = 333333
+10 concurrent purchases of 300000, limit 1000000 -> 201 x 3, 422 x 7, available = 100000
+```
+
+### Break it
+Turn step 4 into read-then-write: `SELECT credit_limit - used` in Java, and if it is enough, `UPDATE credit_line SET used = ?`. Fire the 10 orders a few times: some run gives more than 3 `201`s while `used` ends lower than the sum of accepted orders, because the writes overwrite each other. The limit is exceeded and the books do not show it.
+
+### Questions the agent asks you
+- Put the remainder on the first installment or the last: what changes for the customer and for reconciliation?
+- One account gets 1,000 orders a second: where does the single-row `UPDATE` on `credit_line` become the bottleneck?
+- An order with 1 of 3 installments paid is refunded: how much credit comes back?
+::::
+
 ## 1. The problem
 
 An invoice has three lines of 333,333 VND each, with 10% VAT. The cart screen rounds VAT per line and sums: **99,999 VND**. The accounting report computes VAT on the total: **100,000 VND**. Reconciliation flags a mismatch every day, with no exception anywhere.

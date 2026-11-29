@@ -53,6 +53,6 @@ export const projectPhases: ProjectPhase[] = [
     title: { vi: "Mở rộng: mua trước trả sau", en: "Extension: buy now, pay later" },
     goal: { vi: "Hạn mức, lịch trả góp, job thu kỳ đến hạn không trừ tiền hai lần", en: "Credit limit, installment schedule, a due-installment job that never debits twice" },
     stack: "bnpl-service · Quartz · Saga",
-    labs: [],
+    labs: ["wrapper-bigdecimal-va-string", "datetime-timezone-cho-backend", "lap-lich-job-phan-tan-quartz-cluster"],
   },
 ];

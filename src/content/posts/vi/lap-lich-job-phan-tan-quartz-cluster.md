@@ -111,6 +111,35 @@ Dù chọn gì, scheduler chỉ **kích hoạt** job lập kế hoạch. 10 tri�
 - Đánh dấu chunk xong mà không kiểm tra `owner`, ghi đè worker đã nhận lại.
 ::::
 
+::::lab
+**Nhiệm vụ:** Viết job Quartz thu các kỳ trả góp đến hạn của MiniWallet (Phase 6, `bnpl-service`) lúc 00:05 giờ Việt Nam; hai lượt chạy cùng lúc vẫn trừ mỗi kỳ đúng một lần.
+
+**Tự viết:** `CollectionService.collectDue`, trigger, test hai lượt song song · **Được nhờ agent:** khung `QuartzJobBean`, dữ liệu test.
+
+1. Khai báo `JobDetail` và `CronTrigger` cùng tên `collectDueInstallments`, cron `0 5 0 * * ?`, `inTimeZone(Asia/Ho_Chi_Minh)`; gắn `@DisallowConcurrentExecution` cho job.
+2. Viết `collectDue(today)`: lấy các kỳ `DUE` hoặc `OVERDUE` có `due_date <= today`, mỗi kỳ một transaction.
+3. Trừ ví với key cố định `installment-{id}`: `INSERT INTO wallet_debit (idem_key, ...) ON CONFLICT DO NOTHING`, chỉ trừ số dư khi chèn được dòng.
+4. Đánh dấu bằng `UPDATE installment SET status = 'PAID' WHERE id = ? AND status IN ('DUE', 'OVERDUE')`; được 1 dòng mới trả lại hạn mức.
+5. Ví thiếu tiền thì không trừ; kỳ đã quá hạn thì chuyển `OVERDUE`, hôm sau thu lại.
+6. Mua 900.000 đ chia 3 kỳ (ví 1.000.000 đ, hạn mức 5.000.000 đ), gọi `collectDue(2026-04-10)` từ hai thread cùng lúc, rồi gọi thêm lần thứ ba; in số dư, số dòng `wallet_debit`, trạng thái các kỳ.
+
+### Kết quả phải thấy
+```text
+next fire after 2026-11-28T00:00Z = 2026-11-29T00:05+07:00[Asia/Ho_Chi_Minh] (2026-11-28T17:05Z)
+2 runs at once + 1 rerun for 2026-04-10: wallet 1000000 -> 700000, wallet_debit rows = 1
+installments = [PAID, DUE, DUE], credit available = 4400000 of 5000000
+wallet 100000, installment 300000 due 2026-06-05: 06-05 DUE, 06-06 OVERDUE, top up 500000, 06-07 PAID, wallet 300000
+```
+
+### Thử phá
+Bỏ bảng key ở bước 3 và điều kiện `AND status IN (...)` ở bước 4, thêm `Thread.sleep(200)` giữa câu `SELECT` và lúc trừ tiền để hai lượt chắc chắn chồng nhau. Chạy lại bước 6: ví còn 400000, hạn mức trả lại hai lần (4700000). `@DisallowConcurrentExecution` không cứu được khi hai node cùng chạy, vì nó chỉ chặn trong một scheduler.
+
+### Agent hỏi lại bạn
+- Quartz cluster đã bảo đảm mỗi lượt chỉ một node chạy, sao còn cần key và `UPDATE` có điều kiện?
+- Server tắt từ 23:00 tới 01:00: lượt 00:05 có chạy không, chạy lúc nào?
+- Ví là service khác: trừ tiền xong thì crash trước khi đánh dấu `PAID`. Lượt sau làm gì?
+::::
+
 ## 1. Vấn đề
 
 Job gửi email cho 10 triệu user chạy trên một pod mất 2 ngày (17 ms mỗi email). Bật Quartz cluster với 8 pod vẫn mất 2 ngày: cluster chỉ chọn **một** node chạy job, không chia việc.

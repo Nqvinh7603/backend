@@ -111,6 +111,35 @@ Whatever you pick, the scheduler only **triggers** the planner. 10 million email
 - Marking a chunk done without checking `owner`, overwriting the new holder.
 ::::
 
+::::lab
+**Task:** Write the Quartz job that collects due MiniWallet installments (Phase 6, `bnpl-service`) at 00:05 Vietnam time; two runs at the same moment still debit each installment exactly once.
+
+**Write yourself:** `CollectionService.collectDue`, the trigger, the two-runs test · **Agent may help with:** the `QuartzJobBean` skeleton, test data.
+
+1. Declare a `JobDetail` and a `CronTrigger`, both named `collectDueInstallments`, cron `0 5 0 * * ?`, `inTimeZone(Asia/Ho_Chi_Minh)`; mark the job `@DisallowConcurrentExecution`.
+2. Write `collectDue(today)`: load the `DUE` or `OVERDUE` installments with `due_date <= today`, one transaction per installment.
+3. Debit the wallet with the fixed key `installment-{id}`: `INSERT INTO wallet_debit (idem_key, ...) ON CONFLICT DO NOTHING`, and only lower the balance when the row went in.
+4. Mark it with `UPDATE installment SET status = 'PAID' WHERE id = ? AND status IN ('DUE', 'OVERDUE')`; only 1 updated row gives the credit back.
+5. Not enough money: no debit; an installment already past its date becomes `OVERDUE` and is tried again the next day.
+6. Buy 900,000 in 3 installments (wallet 1,000,000, limit 5,000,000), call `collectDue(2026-04-10)` from two threads at once, then a third time; print the balance, the `wallet_debit` row count and the installment states.
+
+### What you should see
+```text
+next fire after 2026-11-28T00:00Z = 2026-11-29T00:05+07:00[Asia/Ho_Chi_Minh] (2026-11-28T17:05Z)
+2 runs at once + 1 rerun for 2026-04-10: wallet 1000000 -> 700000, wallet_debit rows = 1
+installments = [PAID, DUE, DUE], credit available = 4400000 of 5000000
+wallet 100000, installment 300000 due 2026-06-05: 06-05 DUE, 06-06 OVERDUE, top up 500000, 06-07 PAID, wallet 300000
+```
+
+### Break it
+Drop the key table from step 3 and the `AND status IN (...)` condition from step 4, and add `Thread.sleep(200)` between the `SELECT` and the debit so the two runs surely overlap. Rerun step 6: the wallet ends at 400000 and the credit is given back twice (4700000). `@DisallowConcurrentExecution` does not help when two nodes run the job, because it only guards one scheduler.
+
+### Questions the agent asks you
+- A Quartz cluster already lets only one node run each fire: why do you still need the key and the conditional `UPDATE`?
+- The server is down from 23:00 to 01:00: does the 00:05 run happen, and when?
+- The wallet is another service: the debit succeeds, then the job crashes before marking `PAID`. What does the next run do?
+::::
+
 ## 1. The problem
 
 A job emailing 10 million users takes 2 days on one pod (17 ms per email). Turning on a Quartz cluster with 8 pods still takes 2 days: the cluster picks **one** node to run the job, it doesn't split the work.

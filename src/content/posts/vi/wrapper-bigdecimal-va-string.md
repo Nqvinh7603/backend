@@ -95,6 +95,34 @@ flowchart TD
 - `Long sum += i` trong vòng lặp nóng tạo hàng triệu object.
 ::::
 
+::::lab
+**Nhiệm vụ:** Chia một đơn mua trả góp của MiniWallet (Phase 6, `bnpl-service`) thành n kỳ đúng đến từng đồng, và giữ hạn mức không bị vượt khi nhiều đơn tới cùng lúc.
+
+**Tự viết:** `Installments.split`, phần giữ hạn mức trong `BnplService.purchase`, test bất biến · **Được nhờ agent:** Flyway `V1`, controller.
+
+1. Viết `Installments.split(long total, int n)`: mỗi kỳ `total / n`, kỳ cuối cộng phần dư. Tiền là số nguyên đồng (`long`), không dùng `double`.
+2. Viết test bất biến: với `total` trong `{7, 999_999, 1_000_001, 12_345_678}` và `n` từ 2 đến 7, tổng các kỳ đúng bằng `total`.
+3. Thử cùng phép chia bằng `BigDecimal`: `new BigDecimal("1000000").divide(BigDecimal.valueOf(3))`, rồi `divide(BigDecimal.valueOf(3), 0, RoundingMode.DOWN)`.
+4. Giữ hạn mức bằng một câu `UPDATE credit_line SET used = used + :x WHERE account_id = :id AND credit_limit - used >= :x`; 0 dòng thì `422 CREDIT_LIMIT_EXCEEDED`.
+5. Bắn 10 đơn 300.000 đ cùng lúc vào hạn mức 1.000.000 đ; in số `201`, số `422` và hạn mức còn lại.
+
+### Kết quả phải thấy
+```text
+split(1000000, 3) = [333333, 333333, 333334], sum = 1000000
+divide(3)          -> ArithmeticException: Non-terminating decimal expansion; no exact representable decimal result.
+divide(3, 0, DOWN) = 333333
+10 concurrent purchases of 300000, limit 1000000 -> 201 x 3, 422 x 7, available = 100000
+```
+
+### Thử phá
+Đổi bước 4 thành đọc rồi ghi: `SELECT credit_limit - used` trong Java, đủ thì `UPDATE credit_line SET used = ?`. Bắn lại 10 đơn vài lần: sẽ có lần số `201` lớn hơn 3 mà `used` nhỏ hơn tổng các đơn đã nhận, vì các lượt ghi đè nhau. Hạn mức bị vượt mà sổ không biết.
+
+### Agent hỏi lại bạn
+- Dồn phần dư vào kỳ đầu hay kỳ cuối: khác gì cho khách và cho đối soát?
+- Một tài khoản nhận 1.000 đơn mỗi giây: câu `UPDATE` trên một dòng `credit_line` nghẽn ở đâu?
+- Đơn đã trả 1 trên 3 kỳ thì bị hoàn: trả lại hạn mức bao nhiêu?
+::::
+
 ## 1. Vấn đề
 
 Hoá đơn ba dòng, mỗi dòng 333.333đ, VAT 10%. Màn hình giỏ hàng làm tròn VAT từng dòng rồi cộng: **99.999đ**. Báo cáo kế toán tính VAT trên tổng: **100.000đ**. Đối soát báo lệch hằng ngày, không có exception nào.
