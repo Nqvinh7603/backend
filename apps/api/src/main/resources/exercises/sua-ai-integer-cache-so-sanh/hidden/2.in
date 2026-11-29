@@ -1,0 +1,12 @@
+set A 127
+set B 127
+same A B
+add A 1
+add B 1
+same A B
+set C -128
+set D -128
+same C D
+set E -129
+set F -129
+same E F

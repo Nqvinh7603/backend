@@ -24,8 +24,10 @@ import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Every exercise is consistent: the reference solution (src/test/resources/exercise-solutions) passes all tests,
- * and the starter code compiles but is not accepted. Runs on the local JDK, not the sandbox.
+ * Every exercise is consistent (CI runs this in {@code ./mvnw verify}): the reference solution (solution/Main.java)
+ * passes every test; the starter compiles, is not accepted and fails at least one hidden test; for fix-ai the
+ * starter passes the examples (the AI "tested" it) so only the hidden tests expose the bug. Runs on the local JDK,
+ * not the sandbox, so the same exercise must also stay well inside its time limit there.
  */
 class ExerciseCatalogTest {
 
@@ -48,19 +50,69 @@ class ExerciseCatalogTest {
 			assertThat(e.timeLimitMs()).isBetween(500, 10_000);
 			assertThat(e.memoryMb()).isBetween(32, 256);
 			assertThat(e.starter()).contains("public class Main");
+			assertThat(e.solution()).contains("public class Main").isNotEqualTo(e.starter());
+			Exercise.Meta meta = e.meta();
+			assertThat(meta.minutes()).isBetween(1, 120);
+			assertThat(meta.hints()).hasSizeBetween(2, 3)
+				.allSatisfy(h -> assertThat(h.text("en")).isNotBlank().isNotEqualTo(h.text("vi")));
+			if (meta.kind() == Exercise.Kind.FIX_AI) {
+				assertThat(meta.aiClaim("vi")).isNotBlank();
+				assertThat(meta.aiClaim("en")).isNotBlank().isNotEqualTo(meta.aiClaim("vi"));
+			}
+			else {
+				assertThat(meta.aiClaim("vi")).isNull();
+			}
 		}
+	}
+
+	@Test
+	void lab_exercises_keep_their_slug_and_standalone_ones_have_no_lab() {
+		assertThat(CATALOG.find("exception-trong-java").orElseThrow().meta().lab()).isEqualTo("exception-trong-java");
+		assertThat(CATALOG.all()).filteredOn(e -> e.meta().kind() == Exercise.Kind.FIX_AI).hasSizeGreaterThanOrEqualTo(6)
+			.allSatisfy(e -> assertThat(e.meta().lab()).isNull());
+		assertThat(CATALOG.all()).extracting(e -> e.meta().order()).isSorted();
+	}
+
+	@Test
+	void malformed_metadata_is_rejected_at_startup() {
+		java.util.Properties ok = new java.util.Properties();
+		ok.putAll(java.util.Map.of("kind", "fix-ai", "difficulty", "easy", "minutes", "10", "topic", "java-core",
+				"access", "free", "hint.1.vi", "a", "hint.1.en", "b", "hint.2.vi", "c", "hint.2.en", "d"));
+		ok.put("aiClaim.vi", "x");
+		ok.put("aiClaim.en", "y");
+		assertThat(ExerciseCatalog.meta(ok, "ok").kind()).isEqualTo(Exercise.Kind.FIX_AI);
+		for (String[] bad : new String[][] { { "difficulty", "senior" }, { "topic", "kafka" }, { "access", "vip" },
+				{ "minutes", "0" }, { "kind", "quiz" }, { "aiClaim.en", "" } }) {
+			java.util.Properties props = (java.util.Properties) ok.clone();
+			props.put(bad[0], bad[1]);
+			org.assertj.core.api.Assertions.assertThatThrownBy(() -> ExerciseCatalog.meta(props, "bad"))
+				.as("%s=%s", bad[0], bad[1])
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageStartingWith("bad: ");
+		}
+		java.util.Properties oneHint = (java.util.Properties) ok.clone();
+		oneHint.remove("hint.2.vi");
+		oneHint.remove("hint.2.en");
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> ExerciseCatalog.meta(oneHint, "bad"))
+			.hasMessageContaining("hints");
 	}
 
 	@TestFactory
 	Stream<DynamicTest> reference_solution_passes_and_starter_does_not() {
 		return CATALOG.all().stream().map(e -> DynamicTest.dynamicTest(e.slug(), () -> {
-			Path solution = Path.of("src/test/resources/exercise-solutions", e.slug(), "Main.java");
-			GradedRun reference = runLocally(e, Files.readString(solution), tmp.resolve(e.slug() + "-ref"));
+			GradedRun reference = runLocally(e, e.solution(), tmp.resolve(e.slug() + "-ref"));
 			assertThat(reference.tests()).allSatisfy(t -> assertThat(t.verdict()).as("test %d", t.index()).isEqualTo(Verdict.PASSED));
 			assertThat(reference.accepted()).isTrue();
 			GradedRun starter = runLocally(e, e.starter(), tmp.resolve(e.slug() + "-starter"));
 			assertThat(starter.compiled()).as(starter.compileOutput()).isTrue();
 			assertThat(starter.accepted()).isFalse();
+			assertThat(starter.tests()).as("starter must fail at least one hidden test")
+				.anyMatch(t -> t.hidden() && t.verdict() != Verdict.PASSED);
+			if (e.meta().kind() == Exercise.Kind.FIX_AI) {
+				assertThat(starter.tests()).as("fix-ai: the AI's code passes the examples")
+					.filteredOn(t -> !t.hidden())
+					.allSatisfy(t -> assertThat(t.verdict()).isEqualTo(Verdict.PASSED));
+			}
 		}));
 	}
 

@@ -1,6 +1,6 @@
 package com.vinhnq.api.coderun.domain;
 
-/** Refusals of a new run, each mapped to an HTTP status with a Retry-After by the web layer. */
+/** Refusals of a new run (mapped to an HTTP status with a Retry-After by the web layer), and a locked solution. */
 public sealed class CodeRunException extends RuntimeException {
 
 	private final long retryAfterSeconds;
@@ -35,6 +35,22 @@ public sealed class CodeRunException extends RuntimeException {
 
 		public RunnerUnavailable() {
 			super("The code runner is offline, try again later", 30);
+		}
+
+	}
+
+	/** The reference solution is still locked for this member: 403 solution_locked (no Retry-After). */
+	public static final class SolutionLocked extends CodeRunException {
+
+		private final int failedSubmitsNeeded;
+
+		public SolutionLocked(int failedSubmitsNeeded) {
+			super("Solve the exercise or fail " + failedSubmitsNeeded + " submissions first", 1);
+			this.failedSubmitsNeeded = failedSubmitsNeeded;
+		}
+
+		public int failedSubmitsNeeded() {
+			return failedSubmitsNeeded;
 		}
 
 	}

@@ -1,0 +1,8 @@
+add X 600000
+add X 400000
+set Y 1000000
+same X Y
+same Y X
+same X Q
+set Q 999999
+same X Q

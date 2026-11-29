@@ -32,6 +32,11 @@ const nextConfig: NextConfig = {
       { source: "/review/:path*", destination: "/interview/review/", permanent: true },
       { source: "/en/review", destination: "/en/interview/review/", permanent: true },
       { source: "/en/review/:path*", destination: "/en/interview/review/", permanent: true },
+      // Luyện code không có trang danh sách riêng: danh sách nằm ở đầu Bài tập.
+      { source: "/practice", destination: "/project/#practice", permanent: false },
+      { source: "/practice/", destination: "/project/#practice", permanent: false },
+      { source: "/en/practice", destination: "/en/project/#practice", permanent: false },
+      { source: "/en/practice/", destination: "/en/project/#practice", permanent: false },
       // Bài đã gộp: ba bài generics thành một (generics-trong-java).
       ...["generics-type-erasure", "generics-wildcard-va-pecs"].flatMap((slug) => [
         { source: `/posts/${slug}`, destination: "/posts/generics-trong-java/", permanent: true },
