@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CodeExercise } from "@/features/coderun/code-exercise";
 import { LabChecklist } from "@/features/labs/lab-progress";
+import { PhaseKit } from "@/features/labs/phase-kit";
 import { getAllLabs, getLabPhases, getRenderedLab } from "@/features/labs/server/labs";
 import { labStrings } from "@/features/labs/strings";
 import { isLocale, localePath } from "@/lib/i18n";
@@ -58,6 +59,8 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
             </>
           )}
         </section>
+
+        <PhaseKit locale={lang} phaseId={lab.phaseId} />
 
         <div className="mt-8">
           <LabChecklist locale={lang} slug={lab.slug} steps={rendered.steps} />

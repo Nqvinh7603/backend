@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { LabCount } from "@/features/labs/lab-progress";
+import { PhaseKitLink } from "@/features/labs/phase-kit";
 import { getLabPhases, PROJECT_INTRO_SLUG } from "@/features/labs/server/labs";
 import { labStrings } from "@/features/labs/strings";
 import { isLocale, localePath } from "@/lib/i18n";
@@ -34,6 +35,7 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
           </h2>
           <p className="mt-1 text-desc text-muted-foreground">{phase.goal}</p>
           <p className="mt-1 font-mono text-meta text-muted-foreground">{phase.stack}</p>
+          <PhaseKitLink locale={lang} phaseId={phase.id} />
           {phase.labs.length ? (
             <ol className="mt-4 border-t border-border">
               {phase.labs.map((lab) => (
