@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { proStrings } from "@/features/pro/strings";
 import { AnswerBody, FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./card-parts";
-import type { QuestionCard, QuestionLevel, TopicOption } from "./deck";
+import { matchesArea, type QuestionCard, type QuestionLevel, type TopicOption } from "./deck";
 import { interviewStrings, type InterviewStrings } from "./strings";
 
 // Ôn lại: câu đến hạn theo lịch Leitner (cùng kho tiến độ với bản cũ, khoá theo id câu) rồi tới câu chưa học.
@@ -35,7 +35,7 @@ export function ReviewScreen({ locale, questions, topics }: { locale: Locale; qu
   const { user } = useCurrentUser();
   const canReadPro = isProUser(user);
   // Chưa có Pro: hàng ôn chỉ gồm câu free (câu pro cần đáp án đầy đủ, chỉ có ở Pro).
-  const matching = useMemo(() => questions.filter((item) => (canReadPro || item.access === "free") && (filters.level === "all" || item.level === filters.level) && (filters.area === "all" || item.topic === filters.area)), [questions, filters, canReadPro]);
+  const matching = useMemo(() => questions.filter((item) => (canReadPro || item.access === "free") && (filters.level === "all" || item.level === filters.level) && matchesArea(topics, filters.area, item.topic)), [questions, filters, canReadPro, topics]);
 
   // Chồng câu theo hộp Leitner (chỉ để hiển thị; lịch ôn vẫn do leitner.ts quyết).
   const piles = useMemo<Pile[]>(() => {

@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 import { Segmented } from "./card-parts";
 import { isLearned, type QuestionLevel } from "./deck";
 
-export type TopicQuestion = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; href: string };
+// topicLabel: tên chủ đề con, chỉ có ở trang nhóm khi xem "Tất cả" (câu của nhiều chủ đề nằm chung một danh sách).
+export type TopicQuestion = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; href: string; topicLabel?: string };
 const FILTERS = ["all", "junior", "mid", "senior", "new"] as const;
 type Filter = (typeof FILTERS)[number];
 type Labels = { filter: string; all: string; fresh: string; empty: string; learned: string; levels: Record<QuestionLevel, string> };
@@ -58,6 +59,7 @@ export function TopicQuestionsView({ items, labels, filter = "all", onFilter }: 
                 <span className="block text-item text-pretty text-foreground group-hover:text-primary">{item.title}</span>
                 <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <span className={cn("inline-flex h-6 items-center border px-2 text-meta font-medium", item.level === "senior" ? "border-primary/40 text-primary" : "border-border text-foreground")}>{labels.levels[item.level]}</span>
+                  {item.topicLabel && <span className="text-meta font-medium text-foreground">{item.topicLabel}</span>}
                   {item.tags.slice(0, 3).map((tag) => (
                     <span key={tag} className="text-meta text-muted-foreground">
                       #{tag}

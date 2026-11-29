@@ -9,6 +9,7 @@ import { renderMarkdown } from "@/features/posts/server/markdown";
 import { questionCardId } from "@/features/progress/question-ids";
 import { localePath, type Locale } from "@/lib/i18n";
 import type { QuestionCard } from "../deck";
+import { INTERVIEW_GROUPS, topicRank } from "../groups";
 import { compareQuestions, isLevel, splitSections, type QuestionLevel } from "./parse";
 
 // Bộ câu hỏi phỏng vấn riêng, không rút từ bài viết: src/content/interview/<vi|en>/<chủ đề>/<slug>.md,
@@ -73,7 +74,8 @@ async function parseLocale(locale: Locale): Promise<FullTopic[]> {
       return { id, title: String(index.title ?? id), description: String(index.description ?? ""), order: Number(index.order ?? 999), questions: questions.sort(compareQuestions) };
     }),
   );
-  return topics.filter((topic) => topic.questions.length > 0).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  // Thứ tự nhóm (groups.ts) trước, `order` trong _index.md sau: câu sau / chủ đề tiếp theo đi hết nhóm này rồi sang nhóm kế.
+  return topics.filter((topic) => topic.questions.length > 0).sort((a, b) => topicRank(a.id) - topicRank(b.id) || a.order - b.order || a.id.localeCompare(b.id));
 }
 
 // Bộ câu hỏi đã bỏ câu ẩn (trạng thái ở features/content); chủ đề không còn câu nào thì bỏ luôn.
@@ -104,13 +106,6 @@ export function questionHref(locale: Locale, topic: string, question?: string) {
   return localePath(locale, `/interview/${topic}/${question ? `${question}/` : ""}`);
 }
 
-// Tóm tắt các chủ đề (không có câu hỏi): trang Phỏng vấn, Phỏng vấn thử, Ôn lại.
-export async function getTopicSummaries(locale: Locale): Promise<TopicSummary[]> {
-  "use cache";
-  cacheLife("max");
-  return (await visibleTopics(locale)).map(summary);
-}
-
 // Slug câu theo chủ đề, để trang Phỏng vấn tô tiến độ từng chủ đề (id = "kb-" + slug, ghép ở trình duyệt cho gọn).
 export async function getTopicSlugs(locale: Locale): Promise<Record<string, string[]>> {
   "use cache";
@@ -124,6 +119,45 @@ export async function getTopic(locale: Locale, topicId: string): Promise<Catalog
   cacheLife("max");
   const topic = (await visibleTopics(locale)).find((item) => item.id === topicId);
   return topic && { ...summary(topic), questions: topic.questions.map(brief) };
+}
+
+export type GroupTopic = { id: string; title: string; questionCount: number };
+export type GroupSummary = { id: string; title: string; description: string; questionCount: number; levels: LevelCounts; topics: GroupTopic[]; slugs: string[] };
+export type CatalogGroup = Omit<GroupSummary, "slugs"> & { questions: (QuestionBrief & { topic: string })[] };
+
+function groupsOf(locale: Locale, topics: AccessedTopic[]) {
+  const byId = new Map(topics.map((topic) => [topic.id, topic]));
+  return INTERVIEW_GROUPS.map((group) => ({ group, topics: group.topics.flatMap((id) => byId.get(id) ?? []) }))
+    .filter((entry) => entry.topics.length > 0)
+    .map(({ group, topics: members }) => {
+      const questions = members.flatMap((topic) => topic.questions);
+      return {
+        id: group.id,
+        title: group.title[locale],
+        description: group.description[locale],
+        questionCount: questions.length,
+        levels: countLevels(questions),
+        topics: members.map((topic) => ({ id: topic.id, title: topic.title, questionCount: topic.questions.length })),
+        members,
+      };
+    });
+}
+
+// Bảy nhóm cho trang Phỏng vấn (thẻ nhóm), Ôn lại và Phỏng vấn thử (ô lọc); slug câu để tô tiến độ "đã học" của nhóm.
+export async function getGroupSummaries(locale: Locale): Promise<GroupSummary[]> {
+  "use cache";
+  cacheLife("max");
+  return groupsOf(locale, await visibleTopics(locale)).map(({ members, ...group }) => ({ ...group, slugs: members.flatMap((topic) => topic.questions.map((question) => question.slug)) }));
+}
+
+// Một nhóm kèm câu của mọi chủ đề con (không đáp án), theo thứ tự chủ đề: trang nhóm và trang chủ đề (nhóm lọc sẵn).
+export async function getGroup(locale: Locale, groupId: string): Promise<CatalogGroup | undefined> {
+  "use cache";
+  cacheLife("max");
+  const entry = groupsOf(locale, await visibleTopics(locale)).find((group) => group.id === groupId);
+  if (!entry) return undefined;
+  const { members, ...group } = entry;
+  return { ...group, questions: members.flatMap((topic) => topic.questions.map((question) => ({ ...brief(question), topic: topic.id }))) };
 }
 
 // Chỉ tên các chủ đề (cho ô tìm kiếm ở layout: layout chạy trên mọi trang nên chỉ được đọc thứ thật nhỏ).

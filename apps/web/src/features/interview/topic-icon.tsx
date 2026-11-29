@@ -1,4 +1,4 @@
-import { Boxes, Braces, BrainCircuit, Cpu, DatabaseZap, Globe, Layers, ListTree, MessagesSquare, Network, Repeat2, Workflow, type LucideIcon } from "lucide-react";
+import { Boxes, Braces, BrainCircuit, Coffee, Cpu, Database, DatabaseZap, Globe, Layers, Leaf, ListTree, MessagesSquare, Network, Repeat2, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
 import { coverTheme } from "@/features/posts/covers";
 import { logoByKey } from "@/features/posts/tech-logos";
 import { cn } from "@/lib/utils";
@@ -81,4 +81,25 @@ function brandFill(hex: string) {
   const value = Number.parseInt(hex, 16);
   const lum = 0.2126 * ((value >> 16) & 255) + 0.7152 * ((value >> 8) & 255) + 0.0722 * (value & 255);
   return lum > 185 ? "#131a2b" : `#${hex}`;
+}
+
+// Icon của nhóm (groups.ts): cùng ô trắng bóng cứng như chủ đề, hình nét lucide màu chặng lộ trình gần nhất.
+const GROUP: Record<string, { icon: LucideIcon; stage: string }> = {
+  java: { icon: Coffee, stage: "advanced-java" },
+  oop: { icon: Boxes, stage: "java-basics" },
+  spring: { icon: Leaf, stage: "spring" },
+  database: { icon: Database, stage: "database" },
+  distributed: { icon: Network, stage: "system-design" },
+  "devops-security": { icon: ShieldCheck, stage: "production" },
+  "ai-soft-skills": { icon: BrainCircuit, stage: "senior-skills" },
+};
+
+export function GroupIcon({ group, className }: { group: string; className?: string }) {
+  const { icon: Line, stage } = GROUP[group] ?? { icon: Cpu, stage: "" };
+  const color = coverTheme(stage).bg;
+  return (
+    <span className={cn("grid size-11 shrink-0 place-items-center border border-[#d9dde5] bg-white [&_svg]:size-6", className)} style={{ boxShadow: `4px 4px 0 ${color}` }} aria-hidden="true">
+      <Line style={{ color }} strokeWidth={1.75} />
+    </span>
+  );
 }

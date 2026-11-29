@@ -3,40 +3,63 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { LinkTabs } from "@/components/link-tabs";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { getInterviewTopics, getTopic, questionHref } from "@/features/interview/server/catalog";
+import { groupOfTopic, INTERVIEW_GROUPS, isInterviewGroupId } from "@/features/interview/groups";
+import { getGroup, getInterviewTopics, getTopic, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
-import { TopicIcon } from "@/features/interview/topic-icon";
+import { GroupIcon } from "@/features/interview/topic-icon";
 import { TopicQuestions, TopicQuestionsView } from "@/features/interview/topic-questions";
-import { isLocale, localePath } from "@/lib/i18n";
+import { isLocale, localePath, type Locale } from "@/lib/i18n";
 
 // Chủ đề / câu không có trong danh sách dựng sẵn: chờ bản render tĩnh xong rồi mới trả (thay vì gửi khung dự phòng 200 trước),
 // nên notFound() thành HTTP 404 thật. Trang hoàn toàn tĩnh (dữ liệu "use cache"), lần sau phục vụ thẳng từ cache.
 export const ensureStatic = "navigation";
 
+// Một đoạn sau /interview/ là nhóm (groups.ts, vd. /interview/java/) hoặc chủ đề (vd. /interview/jvm/). Trang chủ đề là
+// trang nhóm của nó với tab chủ đề đang chọn: URL chủ đề cũ, link trong bài, lộ trình và nút "về" của trình đọc vẫn đúng, không chuyển hướng.
 export async function generateStaticParams({ params }: { params: { lang: string } }) {
   if (!isLocale(params.lang)) return [];
-  return (await getInterviewTopics(params.lang)).map((topic) => ({ topic: topic.id }));
+  return [...INTERVIEW_GROUPS.map((group) => ({ topic: group.id })), ...(await getInterviewTopics(params.lang)).map((topic) => ({ topic: topic.id }))];
+}
+
+async function resolve(lang: Locale, id: string) {
+  const groupId = isInterviewGroupId(id) ? id : groupOfTopic(id)?.id;
+  const group = groupId ? await getGroup(lang, groupId) : undefined;
+  if (!group) return undefined;
+  if (id === group.id) return { group, topic: undefined };
+  const topic = await getTopic(lang, id);
+  return topic && { group, topic };
 }
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/interview/[topic]">): Promise<Metadata> {
   const { lang, topic: id } = await params;
   if (!isLocale(lang)) return {};
-  const topic = await getTopic(lang, id);
-  return topic ? { title: `${topic.title}: ${interviewStrings(lang).hub.title}`, description: topic.description } : {};
+  const page = await resolve(lang, id);
+  if (!page) return {};
+  const { title, description } = page.topic ?? page.group;
+  return { title: `${title}: ${interviewStrings(lang).hub.title}`, description };
 }
 
-// Phỏng vấn, tầng 2: một chủ đề. Đầu trang có icon, mô tả, số câu theo cấp độ; dưới là danh sách câu lọc được.
-export default async function TopicPage({ params }: PageProps<"/[lang]/interview/[topic]">) {
+// Phỏng vấn, tầng 2: một nhóm. Đầu trang có icon, tên, mô tả, số câu theo cấp độ; tab chủ đề con (Tất cả + từng chủ đề, mỗi tab một URL);
+// dưới là danh sách câu lọc được theo cấp độ / chưa học.
+export default async function GroupPage({ params }: PageProps<"/[lang]/interview/[topic]">) {
   const { lang, topic: id } = await params;
   if (!isLocale(lang)) notFound();
-  const topic = await getTopic(lang, id);
-  if (!topic) notFound();
+  const page = await resolve(lang, id);
+  if (!page) notFound();
+  const { group, topic } = page;
   const strings = interviewStrings(lang);
   const text = strings.hub;
   const levels = { junior: strings.levels.junior, mid: strings.levels.mid, senior: strings.levels.senior };
-  const items = topic.questions.map((question) => ({ ...question, href: questionHref(lang, topic.id, question.slug) }));
+  const topicTitles = new Map(group.topics.map((item) => [item.id, item.title]));
+  const isMixed = !topic && group.topics.length > 1;
+  const items = group.questions
+    .filter((question) => !topic || question.topic === topic.id)
+    .map((question) => ({ ...question, href: questionHref(lang, question.topic, question.slug), topicLabel: isMixed ? topicTitles.get(question.topic) : undefined }));
+  const counts = topic ? topic.levels : group.levels;
+  const head = topic ?? group;
   const questionLabels = { filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, levels };
 
   return (
@@ -47,10 +70,11 @@ export default async function TopicPage({ params }: PageProps<"/[lang]/interview
       </Link>
       <header className="mt-3 border border-border bg-card">
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:p-6">
-          <TopicIcon topic={topic.id} className="size-14 [&_svg]:size-7" />
+          <GroupIcon group={group.id} className="size-14 [&_svg]:size-7" />
           <div className="min-w-0 flex-1">
-            <h1 className="text-title-sm sm:text-title text-foreground">{topic.title}</h1>
-            <p className="mt-1.5 max-w-prose text-desc text-muted-foreground">{topic.description}</p>
+            {topic && <p className="text-label text-muted-foreground">{group.title}</p>}
+            <h1 className={topic ? "mt-1 text-title-sm text-foreground sm:text-title" : "text-title-sm text-foreground sm:text-title"}>{head.title}</h1>
+            <p className="mt-1.5 max-w-prose text-desc text-muted-foreground">{head.description}</p>
           </div>
           {items[0] && (
             <Button asChild className="shrink-0 max-sm:w-full">
@@ -63,10 +87,10 @@ export default async function TopicPage({ params }: PageProps<"/[lang]/interview
         </div>
         <dl className="grid grid-cols-4 border-t border-border">
           {[
-            { label: text.topicStats.questions, value: topic.questionCount },
-            { label: levels.junior, value: topic.levels.junior },
-            { label: levels.mid, value: topic.levels.mid },
-            { label: levels.senior, value: topic.levels.senior },
+            { label: text.topicStats.questions, value: items.length },
+            { label: levels.junior, value: counts.junior },
+            { label: levels.mid, value: counts.mid },
+            { label: levels.senior, value: counts.senior },
           ].map((stat, index) => (
             <div key={stat.label} className={index ? "border-l border-border px-4 py-3 sm:px-6" : "px-4 py-3 sm:px-6"}>
               <dt className="text-meta font-medium text-muted-foreground">{stat.label}</dt>
@@ -75,6 +99,17 @@ export default async function TopicPage({ params }: PageProps<"/[lang]/interview
           ))}
         </dl>
       </header>
+      {group.topics.length > 1 && (
+        <LinkTabs
+          className="mt-6"
+          label={text.subTopics}
+          scroll={false}
+          tabs={[
+            { href: questionHref(lang, group.id), label: text.groupAll, count: group.questionCount, isActive: !topic },
+            ...group.topics.map((item) => ({ href: questionHref(lang, item.id), label: item.title, count: item.questionCount, isActive: item.id === topic?.id })),
+          ]}
+        />
+      )}
       <Suspense fallback={<TopicQuestionsView items={items} labels={questionLabels} />}>
         <TopicQuestions items={items} labels={questionLabels} />
       </Suspense>

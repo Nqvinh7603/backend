@@ -15,7 +15,8 @@ import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
 import { isLearned, type QuestionLevel } from "./deck";
 
-export type GridTopic = { id: string; title: string; description: string; href: string; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[] };
+// Một thẻ là một nhóm (groups.ts); keywords: tên các chủ đề con, để gõ "Kafka" vẫn ra nhóm Hệ thống phân tán.
+export type GridTopic = { id: string; title: string; description: string; keywords?: string; href: string; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[] };
 type Labels = { search: string; clear: string; results: string; questions: string; details: string; noTopic: string; matching: string; learned: string; levels: Record<QuestionLevel, string> };
 type IndexEntry = { title: string; href: string };
 
@@ -33,7 +34,7 @@ function loadQuestionIndex(locale: Locale) {
   return questionIndex;
 }
 
-// Trang Phỏng vấn: ô tìm (lọc chủ đề, gõ từ hai ký tự thì tìm cả câu hỏi) và lưới thẻ chủ đề.
+// Trang Phỏng vấn: ô tìm (lọc nhóm, gõ từ hai ký tự thì tìm cả câu hỏi) và lưới bảy thẻ nhóm.
 // Thẻ: icon, số câu, tên, mô tả hai dòng, số câu theo cấp độ, thanh "đã học" (khi đã học ít nhất một câu), Xem chi tiết.
 type GridProps = { locale: Locale; topics: GridTopic[]; icons: Record<string, ReactNode>; labels: Labels; hero: ReactNode };
 
@@ -64,7 +65,7 @@ export function TopicGridView({ locale, topics, icons, labels, hero, query = "",
     };
   }, [wantsQuestions, index, locale]);
 
-  const visibleTopics = useMemo(() => (needle ? topics.filter((topic) => slugify(`${topic.title} ${topic.description}`).includes(needle)) : topics), [topics, needle]);
+  const visibleTopics = useMemo(() => (needle ? topics.filter((topic) => slugify(`${topic.title} ${topic.description} ${topic.keywords ?? ""}`).includes(needle)) : topics), [topics, needle]);
   const questionHits = useMemo(() => (wantsQuestions && index ? index.filter((entry) => slugify(entry.title).includes(needle)).slice(0, 8) : []), [wantsQuestions, index, needle]);
   const isSearchingQuestions = wantsQuestions && !index;
 

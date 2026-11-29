@@ -26,6 +26,8 @@ const strings = {
       topicStats: { questions: "Câu hỏi", learned: "Đã học" },
       filterNew: "Chưa học",
       startTopic: "Bắt đầu học",
+      groupAll: "Tất cả",
+      subTopics: "Chủ đề trong nhóm",
       empty: "Không có câu nào khớp bộ lọc.",
     },
     reader: {
@@ -146,6 +148,8 @@ const strings = {
       topicStats: { questions: "Questions", learned: "Studied" },
       filterNew: "Not studied",
       startTopic: "Start studying",
+      groupAll: "All",
+      subTopics: "Topics in this group",
       empty: "No question matches the filter.",
     },
     reader: {

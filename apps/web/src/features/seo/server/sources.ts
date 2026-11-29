@@ -1,5 +1,5 @@
 import "server-only";
-import { getTopicSlugs } from "@/features/interview/server/catalog";
+import { getGroupSummaries, getTopicSlugs } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { getPosts } from "@/features/posts/server/content";
 import { orderedFlows } from "@/features/simulations/layout";
@@ -31,8 +31,8 @@ const posts: SitemapSource = {
 const interview: SitemapSource = {
   name: "interview",
   entries: async (locale) => {
-    const topics = await getTopicSlugs(locale);
-    return [{ path: "/interview/" }, ...Object.entries(topics).flatMap(([topic, slugs]) => [{ path: `/interview/${topic}/` }, ...slugs.map((slug) => ({ path: `/interview/${topic}/${slug}/` }))])];
+    const [groups, topics] = await Promise.all([getGroupSummaries(locale), getTopicSlugs(locale)]);
+    return [{ path: "/interview/" }, ...groups.map((group) => ({ path: `/interview/${group.id}/` })), ...Object.entries(topics).flatMap(([topic, slugs]) => [{ path: `/interview/${topic}/` }, ...slugs.map((slug) => ({ path: `/interview/${topic}/${slug}/` }))])];
   },
 };
 
