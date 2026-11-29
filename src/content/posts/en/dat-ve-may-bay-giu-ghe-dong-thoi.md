@@ -11,39 +11,24 @@ tags: [seat-hold, conditional-update, skip-locked, deadlock, hot-row]
 
 > **Airline booking database** series: [1. Flights, seats and overbooking](/en/posts/thiet-ke-database-dat-ve-may-bay) · **2. Holding seats under concurrency** · [3. Bookings, ledger and history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su)
 
-[Part 1](/en/posts/thiet-ke-database-dat-ve-may-bay) chose between two seat inventory models: **one row per seat per flight** (`seat_availability`) and **one counter per flight per class** (`flight_inventory`). This part answers a classic interview question: **when a few hundred people book one flight at once, how do you avoid double-selling, deadlocks and wrongful rejections?** Read [transactions and locking](/en/posts/transaction-isolation-locking) (isolation levels, row locks, MVCC) first.
-
 :::summary
-- Check-then-act oversells even inside `@Transactional`; use `UPDATE ... WHERE booked + :q <= sell_limit`, then count rows.
-- Hot row: ceiling ≈ 1 / lock hold time. Hold 2 ms ≈ 500 bookings/s; hold 200 ms and you get 5.
-- Auto-assignment: `FOR UPDATE SKIP LOCKED`; if it comes back short, run a non-locking count before saying sold out.
-- Customer picks seats: lock them all in one `ORDER BY seat_code FOR UPDATE`.
-- Hold expiry: a cleanup job plus a lazy condition; never release seats while a payment is in flight.
-- Three layers of defence: application, schema, reconciliation; Redis only absorbs load.
-
-**Picture it:** a counter is a single ticket desk, so the longer each person stands there, the slower the whole queue; a seat table gives every seat its own desk.
-:::
-
-::::deep[The two inventory models from part 1]
-- **One row per seat per flight**: `seat_availability`, status `AVAILABLE`/`HELD`/`BOOKED`/`BLOCKED`, with a `booking_id` and a `held_until`.
-- **One counter per flight per class**: `flight_inventory` with `capacity`, `booked`, and a `sell_limit` generated from the overbooking rate.
-
-The full schema is in [part 1](/en/posts/thiet-ke-database-dat-ve-may-bay).
-::::
-
-**At a glance:**
-
 ```mermaid
 flowchart TD
-  X[Check-then-act] -->|oversells| BAD[Wrong]
-  Q{Seat model?} -->|counter| U["Conditional UPDATE + row count"]
-  Q -->|auto-assign seat| S["FOR UPDATE SKIP LOCKED"]
-  Q -->|customer picks seat| O["ORDER BY seat_code FOR UPDATE"]
-  U -.-> H["Hot row: cap ≈ 1/lock time"]
-  S -.->|trap| RC["Sold out? Recount without locks"]
-  EX[Hold expiry] --> J["Cleanup job + lazy condition"]
-  LY["Layers: app, schema, reconciliation"]
+  Q{"Inventory model?"} -->|"counter"| U["Conditional UPDATE + row count"]
+  Q -->|"auto-assigned seats"| S["FOR UPDATE SKIP LOCKED"]
+  Q -->|"customer picks seats"| O["ORDER BY seat_code FOR UPDATE"]
+  U -.-> H["Hot row: max ≈ 1/lock hold time"]
+  S -.->|trap| RC["Got too few? Recount without locks"]
 ```
+
+- Check-then-act oversells even inside `@Transactional`; use `UPDATE ... WHERE booked + :q <= sell_limit` and count rows.
+- Hot row: max throughput ≈ 1 / lock hold time. Holding 2 ms ≈ 500 bookings/s; holding 200 ms leaves 5.
+- Auto-assigned seats: `FOR UPDATE SKIP LOCKED`; if you get too few, recount without locks before saying sold out.
+- Customer-picked seats: lock every seat in one `ORDER BY seat_code FOR UPDATE` statement.
+- Three layers of defense: application, schema, reconciliation; Redis only absorbs load.
+
+**Read on if:** hundreds of people book the same flight, slot or room at once in your system.
+:::
 
 ::::sheet
 ### Why read-then-write oversells
@@ -112,374 +97,115 @@ No single layer is enough, because batch jobs and manual scripts always bypass t
 - Releasing expired holds while a payment is still in flight.
 ::::
 
-## 1. Why "read, then write" oversells
+## 1. The problem
 
-**Key idea:** two requests read, both pass the `if`, both write; `@Transactional` doesn't save you because a plain SELECT takes no lock.
+One economy seat is left. The code reads `booked = 175`, checks `175 + 1 <= 176`, then writes `176`. Two requests at once: both pass the `if`, both write `176`, **177** tickets are sold while the data says 176. The same week, two customers pick seats 10A and 10B in opposite order, and one gets a 500 `deadlock detected`.
 
-```java
-// WRONG under concurrency
-Inventory inv = repo.find(flightId, "ECONOMY");          // booked = 175, sell_limit = 176
-if (inv.booked() + qty <= inv.sellLimit()) {             // two requests both see 175 + 1 <= 176
-    repo.setBooked(flightId, "ECONOMY", inv.booked() + qty);   // both write 176
-}
-```
+## 2. Key idea
 
-It's not just overselling but a **lost update** (the later write silently overwrites the earlier one): both write `176`, so the numbers say 176 seats sold while 177 tickets exist.
+`@Transactional` doesn't help because a plain `SELECT` takes no lock. Fold the check into the write: one conditional `UPDATE`, 0 rows means sold out, 1 row means held. PostgreSQL at READ COMMITTED waits for the earlier writer and re-evaluates the `WHERE` on the new version; InnoDB always reads the latest version on UPDATE.
 
-| Correct approach | When |
-| --- | --- |
-| 1. Fold the check into the write (conditional update), count the rows | Default |
-| 2. Lock before reading (`SELECT ... FOR UPDATE`), optionally with `SKIP LOCKED` | Complex logic, or "any row will do" |
-| 3. Optimistic locking with a `version` column | Low contention |
+Every booking for the same flight and class queues on **one row lock** until commit, so throughput ≈ `1 / lock hold time`. Call other services, compute prices and send email **before** the transaction.
 
-::::deep[Why @Transactional doesn't help]
-:::pitfall[Check-then-act inside @Transactional still oversells]{level=mid}
-At READ COMMITTED (PostgreSQL's default) and REPEATABLE READ (MySQL's default), a plain SELECT takes no row lock. Two transactions both read `booked = 175`, both pass the check, both write `176`: you oversell and lose an update. Fix: put the condition into the write (`... WHERE ... AND booked + :q <= sell_limit`, then check the row count), or lock first with `SELECT ... FOR UPDATE`.
-:::
-::::
-
-## 2. Counters: conditional updates and the hot row
-
-**Key idea:** one conditional UPDATE is enough: 0 rows means sold out, 1 row means held; the check and the write live in one statement, so there's no gap.
-
-```sql
-UPDATE flight_inventory
-SET    booked = booked + :q
-WHERE  flight_id = :flightId AND fare_class = :fareClass
-  AND  booked + :q <= sell_limit
-RETURNING booked;
--- 0 rows: nothing left to sell. 1 row: q seats are held.
-```
-
-| Database | Why it's correct under concurrency |
-| --- | --- |
-| PostgreSQL (READ COMMITTED) | Waits for the earlier writer, then **re-evaluates the WHERE against the new row version** (EvalPlanQual) |
-| MySQL InnoDB | An UPDATE is always a "current read" (reads the latest committed version and locks it), even at REPEATABLE READ |
-
-::::deep[The same pattern in other posts]
-Both mechanisms are covered in [transactions and locking](/en/posts/transaction-isolation-locking). [The cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring) uses the same pattern to decrement stock from Spring Data JPA (`UPDATE ... WHERE stock >= :qty`), along with the `clearAutomatically` trap of `@Modifying`.
-::::
-
-### 2.1. The hot row: how much can a counter take
-
-**Key idea:** every booking for the same flight and class queues on **one row lock** until commit, so throughput ≈ `1 / lock hold time`.
-
-| Inside the transaction | Lock held | Throughput for the whole flight |
+| Technique | Use when | Don't use when |
 | --- | --- | --- |
-| Just one UPDATE, then commit | A few hundred microseconds to 1–2 ms | Hundreds to thousands of bookings a second |
-| Calling pricing, another service, sending an email | 200 ms | **5 bookings a second** |
+| Conditional UPDATE | the default for counters and chosen seats | logic too complex for a `WHERE` |
+| `FOR UPDATE SKIP LOCKED` | auto-assigned seats, job queues | the customer needs "this exact seat" |
+| Lock in one `ORDER BY` statement | customers picking several seats | a single row |
+| Optimistic `version` | low contention | hot counters: retry storms |
+| Redis in front, DB behind | flash sales at tens of thousands per second | Redis as the source of truth |
 
-:::pitfall[Doing slow work inside the transaction that holds the counter's row lock]{level=senior}
-The lock queue then drains the connection pool. Call external systems **before** the transaction, which holds only the UPDATE and related INSERTs; set a `lock_timeout`.
-:::
-
-::::deep[Test results for the counter with 32 clients]
-Every SQL statement in this post was run on PostgreSQL 16 against 6,480 flights and 1.17 million seat rows. Concurrent scenarios were driven by `pgbench` and parallel `psql` sessions; the MySQL parts were run on MySQL 8.4.
-
-On a laptop, 32 clients fired 640 booking attempts (1–3 seats each) at one counter with `capacity = 168` and `overbook_rate = 0.05`. It finished with `booked = 176 = sell_limit`, the seats from successful attempts summed to exactly 176, and nothing went over. The tps number from such a tiny test means nothing for production; what it proves is correctness.
-
-Hold the lock for 200 ms because the transaction calls the pricing service, the payment gateway or sends an email, and that flight is down to ~5 bookings a second. Side effects go through an outbox (a table of events written in the same transaction and sent after commit). A `lock_timeout` is the maximum time to wait for a lock: a request that waits too long fails fast instead of hanging.
-::::
-
-## 3. Auto-assigning seats: `FOR UPDATE SKIP LOCKED`
-
-**Key idea:** when the customer just wants "any 2 seats", each transaction skips locked seats and takes the next ones, instead of everyone queuing for the first two.
+## 3. In SQL
 
 ```sql
-WITH picked AS (
-  SELECT seat_code
-  FROM   seat_availability
-  WHERE  flight_id = :flightId AND fare_class = :fareClass AND status = 'AVAILABLE'
-  ORDER  BY seat_code
-  LIMIT  :n
-  FOR UPDATE SKIP LOCKED
-)
-UPDATE seat_availability s
-SET    status = 'HELD', booking_id = :bookingId, held_until = now() + interval '15 minutes'
-FROM   picked
-WHERE  s.flight_id = :flightId AND s.seat_code = picked.seat_code
-RETURNING s.seat_code;
--- Fewer than n rows returned: ROLLBACK, never hold half a group.
-```
+-- Counter: check and write in one statement
+UPDATE flight_inventory SET booked = booked + :q
+WHERE  flight_id = :flightId AND fare_class = :fareClass AND booked + :q <= sell_limit
+RETURNING booked;                               -- 0 rows: sold out
 
-Fewer than `n` rows means roll back the whole transaction: a party of two doesn't want only one of them seated.
-
-:::pitfall[SKIP LOCKED can report sold out while seats are still free]{level=senior}
-`SKIP LOCKED` also skips rows locked by a transaction that **may still commit or roll back**. When it comes back short, run a non-locking count (`AVAILABLE` seats and `HELD` seats not yet expired, see Exercise 3) before saying sold out.
-:::
-
-::::deep[Testing SKIP LOCKED and the false sell-out]
-- 32 clients making 160 attempts of 2 seats each against a 12-seat business cabin: exactly 6 succeeded, 154 were cleanly rejected, and no seat was held twice.
-- False sell-out: a flight has exactly 2 seats left; A locks both, then rolls back (payment error, timeout). B, running at that moment, sees nothing and says "sold out", though a second later both are free.
-- Verified on PostgreSQL 16: B got an empty result, and C, running after A's rollback, got both seats.
-- The count tells "truly sold out" from "temporarily held"; if they're held, say "someone is holding these seats, try again in a few seconds".
-::::
-
-::::deep[EXPLAIN: why the partial index still shows a Filter]
-The query plan for seat picking:
-
-```text
-Limit
-  -> LockRows
-       -> Index Scan using seat_avail_free_idx on seat_availability
-            Index Cond: ((flight_id = 100) AND (fare_class = 'ECONOMY'))
-            Filter: (status = 'AVAILABLE')
-```
-
-:::til[A FOR UPDATE over a partial index still re-filters the status condition]{level=senior}
-The partial index `WHERE status = 'AVAILABLE'` (an index that only contains rows matching the condition) holds only free seats, yet EXPLAIN still shows `Filter: (status = 'AVAILABLE')`. The reason: the index can point at a stale row version. Once the row is locked (the `LockRows` node), PostgreSQL re-checks the condition against the **latest version** (EvalPlanQual), because someone may have just flipped the seat to `HELD` and committed. That's why seat picking never returns a seat that was just grabbed, even when the index hasn't caught up.
-:::
-::::
-
-## 4. Customers picking seats: lock in a fixed order
-
-**Key idea:** locking seats one by one in click order deadlocks when two customers pick the same pair in opposite orders; lock **all the seats in one statement, in a fixed order**, then do the conditional UPDATE.
-
-```text
-T1: UPDATE ... seat_code = '10A'   -- locks 10A
-T2: UPDATE ... seat_code = '10B'   -- locks 10B
-T1: UPDATE ... seat_code = '10B'   -- waits for T2
-T2: UPDATE ... seat_code = '10A'   -- waits for T1 → ERROR: deadlock detected
-```
-
-PostgreSQL aborts one transaction after `deadlock_timeout` (1 second by default); without a retry the user sees a 500. The fix:
-
-```sql
-BEGIN;
-SELECT seat_code, status
-FROM   seat_availability
+-- Customer-picked seats: lock them all in the same order, then a conditional UPDATE
+SELECT seat_code FROM seat_availability
 WHERE  flight_id = :flightId AND seat_code = ANY(:seats)
-ORDER  BY seat_code
-FOR UPDATE;                                   -- every transaction locks in the same order
-
+ORDER  BY seat_code FOR UPDATE;
 UPDATE seat_availability
 SET    status = 'HELD', booking_id = :bookingId, held_until = now() + interval '15 minutes'
 WHERE  flight_id = :flightId AND seat_code = ANY(:seats) AND status = 'AVAILABLE';
--- updated rows must equal the number of seats requested; otherwise ROLLBACK and say "a seat was just taken"
-COMMIT;
+-- row count differs from seats requested: ROLLBACK, return 409 "seat just taken"
 ```
 
-:::pitfall[Locking seats one by one in click order causes deadlocks]{level=senior}
-Keep a retry for deadlock errors anyway (SQLSTATE `40P01` on PostgreSQL, error 1213 on MySQL): other code paths may lock in a different order.
-:::
+Schema layer: primary key `(flight_id, seat_code)`, `CHECK (booked <= sell_limit)`. Operations layer: periodic reconciliation queries. MySQL 8.4 has `SKIP LOCKED` but no partial indexes, and "select then UPDATE the same table" must be split into two statements.
 
-::::deep[Deadlock tests on PostgreSQL 16 and MySQL]
-- A deadlock: two transactions each hold one lock and wait for the other's. The T1/T2 scenario above: after about a second one transaction is aborted and the other wins. No data is lost.
-- MySQL InnoDB detects the deadlock almost immediately and rolls back the smaller transaction.
-- After the fix: lock all the seats in **one** `SELECT ... WHERE seat_code = ANY(:seats) ORDER BY seat_code FOR UPDATE`, then do a conditional UPDATE on `status = 'AVAILABLE'` and compare the row count.
-- Two customers picking `{10C,10D}` and `{10D,10C}` at once: no more deadlock. The second transaction waits, `FOR UPDATE` returns the latest status `HELD`, the UPDATE touches 0 rows, and the application rolls back and asks the customer to pick again.
+::::deep[SKIP LOCKED, hold expiry and deadlock retries]
+- **Auto-assigned seats**: a CTE `SELECT ... WHERE status = 'AVAILABLE' ORDER BY seat_code LIMIT :n FOR UPDATE SKIP LOCKED`, then UPDATE the picked seats. Fewer than `n` rows means roll back the whole transaction: a party of 2 doesn't want one seat.
+- **The trap**: `SKIP LOCKED` also skips seats locked by transactions that may yet roll back. If you got too few, run a lock-free count (`AVAILABLE` plus unexpired `HELD`) before saying sold out.
+- **Hold expiry**: a per-minute job releases `HELD` seats with `held_until < now()`, in batches of 1,000 with `SKIP LOCKED` so pods share the work; the hold query treats expired holds as free. Never release seats while a payment is in flight.
+- **Deadlock retries**: keep one retry for SQLSTATE `40P01` (MySQL error 1213), and set `lock_timeout` to a few seconds.
 ::::
 
-## 5. Hold expiry
+## 4. Working with AI
 
-**Key idea:** a `HELD` seat has a `held_until`; use both: the lazy condition in the hold statement so nobody is turned away wrongly, and a cleanup job so the table stays tidy.
+**Hand to AI:** a 32-client concurrency test on Testcontainers, reconciliation queries, a count that distinguishes sold out from temporarily held.
 
-```sql
--- Option 1: a periodic job releases seats (every minute)
-UPDATE seat_availability
-SET    status = 'AVAILABLE', booking_id = NULL, held_until = NULL
-WHERE  status = 'HELD' AND held_until < now();
+**Check yourself in AI-written code:**
 
--- Option 2: treat expired holds as free right in the read
-SELECT seat_code FROM seat_availability
-WHERE  flight_id = :flightId
-  AND (status = 'AVAILABLE' OR (status = 'HELD' AND held_until < now()));
-```
+- [ ] No read-then-`if`-then-write on counters; the check is in the `WHERE` and the row count is compared.
+- [ ] The lock-holding transaction makes no HTTP calls, price computations or emails.
+- [ ] The seat list is sorted and deduplicated before locking.
+- [ ] A short `SKIP LOCKED` result triggers a recount before reporting sold out.
+- [ ] Schema constraints act as the last line of defense.
 
-| Approach | Pro | Con |
-| --- | --- | --- |
-| Periodic job | Simple reads and indexes (`status = 'AVAILABLE'`) | Up to a minute late |
-| Lazy expiry at read time | Free the second it expires | Every statement must remember the double condition |
+## 5. Exercises
 
-Never release seats while a payment is still in flight ([payment gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay)).
+### Exercise 1: Review a seat-holding service
 
-::::deep[A cleanup job on several instances]
-With a periodic job, an expired seat stays "held" until the next run. With lazy expiry, the partial index no longer covers everything. The job must be safe with several instances running: a conditional update like the one above is enough, see [Cron jobs](/en/posts/cron-job). The biggest cost of lazy expiry is that one code path forgets the double condition. A batched version with `SKIP LOCKED` is in Exercise 2.
-::::
-
-## 6. Calling it from Spring Boot 3
-
-**Key idea:** the repository runs the two statements from section 4 and compares row counts; the service throws so `@Transactional` rolls back and the controller returns `409 Conflict`.
-
-Sort and de-duplicate the seat list in Java before locking; on MySQL use `IN (:s)` with a `List`.
-
-::::deep[Full code: SeatHoldRepository and SeatHoldService]
-Passing an array to `ANY(:s)` relies on the PostgreSQL driver binding `String[]` as an array parameter. The Java only illustrates the calls and wasn't run (the SQL inside it was run directly on PostgreSQL).
+The AI wrote the code below and says "it's inside `@Transactional`, so it's safe". Find what breaks when 200 people book at once, and fix it.
 
 ```java
-@Repository
-@RequiredArgsConstructor
-class SeatHoldRepository {
-    private final JdbcClient jdbc;   // Spring Framework 6.1+
-
-    /** Holds exactly the seats the customer chose; false if any seat was taken by someone else. */
-    boolean holdChosenSeats(long flightId, List<String> seats, long bookingId) {
-        String[] sorted = seats.stream().sorted().distinct().toArray(String[]::new);
-        jdbc.sql("""
-                SELECT seat_code FROM seat_availability
-                WHERE flight_id = :f AND seat_code = ANY(:s)
-                ORDER BY seat_code FOR UPDATE""")
-            .param("f", flightId).param("s", sorted)
-            .query(String.class).list();
-        int held = jdbc.sql("""
-                UPDATE seat_availability
-                SET status = 'HELD', booking_id = :b, held_until = now() + interval '15 minutes'
-                WHERE flight_id = :f AND seat_code = ANY(:s) AND status = 'AVAILABLE'""")
-            .param("b", bookingId).param("f", flightId).param("s", sorted)
-            .update();
-        return held == sorted.length;
-    }
-}
-
-@Service
-@RequiredArgsConstructor
-class SeatHoldService {
-    private final SeatHoldRepository seats;
-
-    @Transactional
-    public void hold(long flightId, List<String> chosen, long bookingId) {
-        if (!seats.holdChosenSeats(flightId, chosen, bookingId)) {
-            // throw so @Transactional rolls back; the controller maps it to 409 Conflict
-            throw new SeatTakenException(flightId, chosen);
-        }
+@Transactional
+public void hold(long flightId, List<String> seats, long bookingId) {
+    for (String s : seats) {                                  // in the order the customer clicked
+        SeatAvailability seat = repo.find(flightId, s);
+        if (!seat.isAvailable()) throw new SeatTakenException(s);
+        pricing.quote(flightId, s);                           // HTTP call ~150 ms
+        repo.markHeld(flightId, s, bookingId);
     }
 }
 ```
+
+::::deep[Solution 1]
+- **Check-then-act**: `find` takes no lock; two customers both see the seat free and both `markHeld`. Use a conditional UPDATE with `status = 'AVAILABLE'` and compare the row count.
+- **Deadlock**: seats are locked in click order; two customers choosing 10A/10B in opposite order deadlock. Sort the list and lock in one `ORDER BY seat_code` statement.
+- **Lock held during HTTP**: 150 ms per seat inside the transaction; call `pricing` before opening it.
+- **Half holds**: if the second seat is taken, the exception does roll back, but only after waiting on the first seat's lock. The section 3 version checks the whole set in two statements.
 ::::
 
-::::deep[Where these statements live in DDD]
-These SQL calls belong behind a repository in the booking context, while the rule "hold for at most 10 minutes, release the seats on expiry" belongs to the booking aggregate. How this very problem splits into bounded contexts (Booking, Flight, Payment) and a package tree is in [DDD and package structure](/en/posts/ddd-va-cau-truc-package).
-::::
+### Exercise 2: "Sold out" or "try again"
 
-## 7. Differences on MySQL 8
+Auto-assignment with `SKIP LOCKED` returns 1 seat for a party of 2. The AI suggests immediately returning "This flight is sold out". How do you fix it?
 
-**Key idea:** MySQL 8.4 has `SKIP LOCKED` and equally safe conditional updates, but no partial indexes, and "pick then update the same table" must be split into two statements.
-
-::::deep[Comparison table: PostgreSQL 16 vs MySQL 8.4]
-| Point | PostgreSQL 16 | MySQL 8.4 |
-| --- | --- | --- |
-| `SKIP LOCKED`, `NOWAIT` | Yes | Yes (since 8.0.1), tested |
-| Partial index `WHERE status = 'AVAILABLE'` | Yes | No; use a composite index `(flight_id, status, fare_class, seat_code)` |
-| Pick and update in one statement (CTE with `FOR UPDATE SKIP LOCKED` + UPDATE) | Yes | A subquery can't read the table being updated (error 1093); the simple, tested way: `SELECT ... FOR UPDATE SKIP LOCKED` then `UPDATE ... WHERE seat_code IN (...)` in the same transaction |
-| CHECK constraints | Yes | Enforced since 8.0.16 (silently ignored before); tested, `booked <= sell_limit` is rejected |
-| `STORED` generated columns | Yes | Yes |
-| Conditional UPDATE under concurrency | Re-evaluates WHERE on the new version | Current read, also safe; watch out for gap locks (locks on the gaps between index values) when the WHERE is a range |
-| Indexes on foreign keys | **Not created automatically** | InnoDB creates one if missing |
-::::
-
-## 8. Which technique, and the layers of defence
-
-**Key idea:** default to a conditional update; use a pessimistic lock when the logic is too complex for a WHERE; always have three layers of defence.
-
-| Technique | Fits | Watch out |
-| --- | --- | --- |
-| Conditional update | Default for counters and chosen seats | Shortest lock hold |
-| Pessimistic lock | Logic too complex for a WHERE | Remember `ORDER BY` |
-| `SKIP LOCKED` | Auto-assignment, job queues | Pointless for "this exact seat" |
-| Optimistic lock with `version` | Low contention | Bad for a hot counter |
-| Redis first, DB after | Flash sales at tens of thousands a second | Two sources of truth to reconcile |
-
-Redis can't be the source of truth: the database has the final say, Redis only absorbs load.
-
-| Layer | Mechanism | Catches |
-| --- | --- | --- |
-| Application | Conditional update or ordered locking, row-count check | Almost every concurrent case |
-| Schema | Primary key `(flight_id, seat_code)`, `CHECK (booked <= sell_limit)` | Bugs in code, manual scripts |
-| Operations | Periodic reconciliation queries + alerts | Drift constraints can't express |
-
-::::deep[Each technique in detail, Redis and the schema]
-- **Conditional update** (`WHERE booked + q <= sell_limit` or `WHERE status = 'AVAILABLE'`, then count rows): one statement, no prior read.
-- **Pessimistic lock** (`SELECT ... FOR UPDATE`, then decide in Java): lock in a fixed order and keep the transaction short.
-- **Optimistic locking with `version`**: good for editing booking details; bad for a hot counter, because hundreds of requests retry at once.
-- **Hold in Redis first** (DECR or a Lua script with a TTL), write to the DB afterwards: only worth it once you've measured the DB as the bottleneck.
-- The schema also has a CHECK tying status to `booking_id` and a partial unique index on active tickets ([part 3](/en/posts/dat-ve-may-bay-booking-ledger-lich-su)). Reconciliation catches drift between tables.
-- Redis: replication is asynchronous, so a DECR that already returned "OK" can vanish on failover; depending on RDB/AOF settings, a restart loses a few more seconds of data. Details in [Redis: persistence, replication, Sentinel and Cluster](/en/posts/redis-persistence-replication-cluster).
-- No single layer is enough, because there's always a batch job, a hand-written fix-up script or a new code path that bypasses the service.
-- When what you hold is a time range (a room by the night, a meeting room by the slot), `UNIQUE` can't express "no overlap". PostgreSQL enforces it at the schema layer with a GiST exclusion constraint (`EXCLUDE USING gist (room_id WITH =, during WITH &&)`).
-- [Optimistic or pessimistic locking](/en/posts/optimistic-va-pessimistic-locking) measures these options side by side on a 100-seat flight with 400 concurrent requests: naive, `FOR UPDATE`, conditional update, version, a Redis lock with and without a fencing token.
-::::
-
-::::deep[An example reconciliation query]
-Find seats marked `BOOKED` with no active ticket (the same idea works for a counter that disagrees with the tickets issued):
+::::deep[Solution 2]
+Roll back, then count without locks:
 
 ```sql
-SELECT sa.flight_id, sa.seat_code
-FROM   seat_availability sa
-LEFT JOIN ticket t ON t.flight_id = sa.flight_id AND t.seat_code = sa.seat_code
-                  AND t.status IN ('ISSUED', 'USED')
-WHERE  sa.status = 'BOOKED' AND t.ticket_id IS NULL
-  AND  sa.flight_id IN (SELECT flight_id FROM flight WHERE departure_time > now());
-```
-::::
-
-## Exercises
-
-### Exercise 1: Choosing seats safely
-
-Task: write a "hold the seats the customer chose" service that never deadlocks, never holds half a selection, and reports the right error when a seat was just taken by someone else.
-
-::::deep[Solution to Exercise 1]
-See sections 4 and 6: sort and de-duplicate the seat list; `SELECT ... ORDER BY seat_code FOR UPDATE`; conditional UPDATE on `status = 'AVAILABLE'`; compare row counts; on mismatch, throw so the transaction rolls back and return `409 Conflict`. A senior would add: one retry for deadlock or serialization errors; a `lock_timeout` of a few seconds; a metric of 409s per flight to spot hot flights.
-::::
-
-### Exercise 2: A release job running on several instances
-
-Task: the service runs 4 pods, each with an `@Scheduled` job that releases expired holds every minute. Sometimes tens of thousands of seats expire at once (an abandoned promotion). Write the SQL so pods don't block each other, each run holds locks briefly, and no seat is released twice.
-
-::::deep[Solution to Exercise 2]
-Work in batches, picking each batch with `SKIP LOCKED` so the pods share the work:
-
-```sql
-WITH batch AS (
-  SELECT flight_id, seat_code
-  FROM   seat_availability
-  WHERE  status = 'HELD' AND held_until < now()
-  ORDER  BY held_until
-  LIMIT  1000
-  FOR UPDATE SKIP LOCKED
-)
-UPDATE seat_availability s
-SET    status = 'AVAILABLE', booking_id = NULL, held_until = NULL
-FROM   batch
-WHERE  s.flight_id = batch.flight_id AND s.seat_code = batch.seat_code
-RETURNING s.flight_id, s.seat_code;
+SELECT count(*) FILTER (WHERE status = 'AVAILABLE')                 AS free_now,
+       count(*) FILTER (WHERE status = 'HELD' AND held_until > now()) AS held_temporarily
+FROM   seat_availability WHERE flight_id = :flightId AND fare_class = :fareClass;
 ```
 
-Loop until it returns 0 rows, one transaction per batch. Two pods running at once take different batches; the `status = 'HELD'` condition is re-checked after locking, so no seat is released twice. The partial index `(held_until) WHERE status = 'HELD'` keeps batch selection cheap.
-
-A senior would add:
-
-- With a counter instead of per-seat rows, releasing is `UPDATE flight_inventory SET booked = booked - :q`. It must be tied to moving the booking to `EXPIRED` in the same transaction (a conditional update on the booking status) so it's never subtracted twice.
-- Never release a booking that has a payment in progress ([the payment gateway post](/en/posts/tich-hop-cong-thanh-toan-vnpay)).
+- `free_now >= 2`: seats are locked by unfinished transactions; retry after a few hundred ms with jitter.
+- `free_now < 2` but large `held_temporarily`: say "seats are being held, try again in a few minutes".
+- Both small: really sold out.
 ::::
 
-### Exercise 3: "Sold out" or "try again"
+## Summary
 
-Task: auto-assignment with `SKIP LOCKED` comes back short. Write the query that tells a real sell-out from a temporary hold.
+- Check-then-act oversells even inside `@Transactional`; fold the check into the write.
+- Hot row: throughput ≈ 1 / lock hold time; make external calls before the transaction.
+- `SKIP LOCKED` for "any seat"; a short result means recount without locks.
+- Customer-picked seats: lock in one `ORDER BY seat_code` statement and keep a deadlock retry.
+- Three layers: application, schema, reconciliation; Redis only absorbs load.
 
-::::deep[Solution to Exercise 3]
-```sql
-SELECT count(*) FILTER (WHERE status = 'AVAILABLE')                       AS free_now,
-       count(*) FILTER (WHERE status = 'HELD' AND held_until > now())       AS held_temporarily
-FROM   seat_availability
-WHERE  flight_id = :flightId AND fare_class = :fareClass;
-```
-
-This query takes no locks (it reads a snapshot), so it never blocks.
-
-- `free_now >= n`: the seats are locked by transactions that haven't finished; retry after a few hundred milliseconds with jitter.
-- `free_now + held_temporarily >= n`: seats may free up if someone abandons their hold; say "someone is holding these seats".
-- Only when both are below `n` do you say sold out.
-::::
-
-## Remember
-
-- [ ] Check-then-act oversells even inside `@Transactional`; fold the check into the write.
-- [ ] Counter: a conditional UPDATE plus a row-count check; correct on both PostgreSQL and MySQL.
-- [ ] Hot row: throughput ≈ 1 / lock hold time; call external systems before the transaction.
-- [ ] `SKIP LOCKED` for "any seat will do"; if it comes back short, re-count without locking.
-- [ ] Customer-chosen seats: lock in one `ORDER BY seat_code` statement, keep a deadlock retry.
-- [ ] Three layers: application, schema, reconciliation; never release seats mid-payment.
+Further reading: [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking).
 
 ## Useful phrases for interviews
 

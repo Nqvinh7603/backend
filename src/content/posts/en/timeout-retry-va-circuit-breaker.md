@@ -14,15 +14,22 @@ tags: [timeout, retry-backoff, circuit-breaker, bulkhead, resilience4j]
 A third party getting ten times slower at peak hour is enough to take down an unprepared system: threads get stuck and retries at every layer multiply the load. This post is the "defensive" half of calling out: timeouts, retries, circuit breakers, bulkheads, fallbacks and their Spring Boot 3 configuration. Choosing a provider and webhooks are in [part 1](/en/posts/tich-hop-api-ben-thu-ba).
 
 :::summary
-- Three timeouts: connect (1–2 s), read (from the provider's p99), an overall deadline covering retries.
-- Java's default HTTP clients (`HttpURLConnection`, an unconfigured `RestTemplate`) wait forever.
-- Retry only transient errors (timeouts, 429, 502–504); writes need an idempotency key.
-- Capped exponential backoff plus jitter, so clients don't retry in lockstep.
-- #1 trap: retrying at several layers multiplies load (3 × 3 × 3 = 27); retry at **one** layer.
-- A circuit breaker rejects at once past a failure threshold; a bulkhead caps concurrent calls per provider.
-- Fallback by business need: refuse for payments, stale data for rates, a backup provider for SMS.
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: error rate above threshold
+    OPEN --> HALF_OPEN: wait time elapsed
+    HALF_OPEN --> CLOSED: trial calls succeed
+    HALF_OPEN --> OPEN: trial calls fail
+```
 
-**Picture it:** the breaker box in your house: a short trips the breaker, and each room has its own (a bulkhead), so one short doesn't black out the whole house.
+- Three timeouts: **connect** (1–2 s), **read** (from the other side's p99), and an overall **deadline** including retries.
+- Java's default HTTP clients (`HttpURLConnection`, an unconfigured `RestTemplate`) **wait forever**.
+- Retry only transient errors (timeouts, 429, 502–504); writes need an **idempotency key**; back off with jitter.
+- Retrying at several layers multiplies load (3 × 3 × 3 = 27): retry at **one** layer only.
+- A **circuit breaker** rejects immediately once errors pass a threshold; a **bulkhead** caps concurrent calls per dependency.
+
+**Read on if:** your service once "hung along" with a slow external API.
 :::
 
 ::::sheet
@@ -90,230 +97,110 @@ A **bulkhead** caps concurrent calls per dependency: a slow SMS provider takes a
 - Showing "payment succeeded" when the gateway timed out: an unpaid order.
 ::::
 
-## 1. Timeouts: the first thing you need
+## 1. The problem
 
-**Key idea:** without a timeout, a hung service holds threads forever until the whole service stops responding.
+The SMS provider hangs for 2 minutes. `RestTemplate` has no timeout configured, so all 200 Tomcat threads get stuck one by one. The whole service stops serving, including **the payment API, which has nothing to do with SMS**.
 
-| Timeout | What it bounds | Suggested value |
+## 2. Key idea
+
+Like a house's breakers: each room has its own (the bulkhead), so one short doesn't black out the whole house.
+
+| Timeout | Measures | Suggested value |
 | --- | --- | --- |
-| **Connect timeout** | The TCP connection and TLS handshake | 1–2 s |
-| **Read timeout** | Waiting for the response | The provider's real p99 + a margin |
-| **Deadline** | Every call, retries included | Within your own API's promise, e.g. 3 s |
+| **Connect** | TCP connect and TLS handshake | 1–2 s |
+| **Read** | waiting for the response | the other side's real p99 + margin, not "30 s to be safe" |
+| **Deadline** | every attempt, including retries | within your own API's promise, e.g. 3 s |
+
+### 2.1 When to retry?
+
+| Question | Answer |
+| --- | --- |
+| Is the error worth retrying? | yes: timeouts, connection errors, 429, 502, 503, 504; no: 400, 401, 403, 404, 422 |
+| Is resending safe? | GET is; POST only with an idempotency key; without one, query the status first |
+| How long to wait? | exponential backoff with a cap + jitter; for 429, follow `Retry-After` |
+
+Add a **retry budget** (~10% of requests) so retries don't become a storm.
+
+### 2.2 Fallbacks by business need
+
+| Fallback | Use when | Don't use when |
+| --- | --- | --- |
+| Fail fast (a clear 503) | payments | |
+| Stale data from cache | exchange rates, estimated shipping fees | numbers must be exact to the cent |
+| Backup provider | SMS, email | the two behave differently and you haven't tested |
+
+A wrong fallback is worse than none: showing "payment successful" when the gateway timed out is an unpaid order.
+
+## 3. In Java
 
 ```java
 HttpClient http = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(1))
         .build();
+HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+        .timeout(Duration.ofSeconds(3))                    // read timeout: without it, wait forever
+        .header("Idempotency-Key", key)                    // the same key for every attempt
+        .POST(body).build();
 
-HttpRequest charge = HttpRequest.newBuilder(URI.create(base + "/charge"))
-        .timeout(Duration.ofSeconds(2))                      // timeout for this request
-        .header("Idempotency-Key", "order-42-attempt-1")
-        .POST(HttpRequest.BodyPublishers.ofString("{\"amount\":150000}"))
-        .build();
-// Calling a 3-second endpoint with a 500 ms timeout: HttpTimeoutException after ~501 ms (verified, JDK 21)
+long sleep = ThreadLocalRandom.current().nextLong(         // full jitter
+        Math.min(capMs, baseMs << attempt));
+// a mock server returning 503 twice: attempt 1 sleeps 60 ms, attempt 2 sleeps 133 ms, attempt 3 succeeds,
+// and the server sees exactly one idempotency key across all three
 ```
 
-:::pitfall[Java's default HTTP clients wait forever]{level=mid}
-`HttpURLConnection` and `SimpleClientHttpRequestFactory` (`RestTemplate`'s default) have timeouts of 0, meaning they never expire; so does `java.net.http.HttpClient` unless you call `.timeout(...)`.
+In Spring Boot use Resilience4j: `@CircuitBreaker(name = "sms", fallbackMethod = "sendViaBackup")`, `@Retry`, `@Bulkhead`. By default Retry wraps outermost, so every attempt passes through the circuit breaker.
 
-Every outbound client needs explicit connect and read timeouts, with a test against a slow fake server.
-:::
-
-::::deep[Timeouts at the network level, gRPC, CompletableFuture and RestClient]
-- Tomcat has 200 threads by default; when a third party hangs, they get held one by one until none are left, and unrelated APIs stop too.
-- Connect: if you can't connect in 2 seconds, you usually can't connect. Read: from the p99, not "30 seconds to be safe".
-- How a connect timeout, a refused connection and a reset differ at the TCP level: [Networking for backend engineers](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
-- Between internal services, gRPC propagates deadlines through every hop, so downstream services know how much time is left: [Communication in system design: REST, gRPC, HTTP/2](/en/posts/giao-tiep-dong-bo-rest-grpc-http2).
-- `orTimeout` on a `CompletableFuture` only completes the future while the call underneath keeps running; the real timeout belongs on the client ([CompletableFuture post](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo)).
-- `SimpleClientHttpRequestFactory` is `RestTemplate`'s default factory when no other HTTP library is present. Many provider SDKs wrap these clients and set nothing; review timeouts as part of the integration.
-
-With Spring 6.1+ and `RestClient`, pass the timeouts through the request factory (a sketch, not run):
-
-```java
-@Bean
-RestClient paymentClient(RestClient.Builder builder) {
-    var jdk = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
-    var factory = new JdkClientHttpRequestFactory(jdk);
-    factory.setReadTimeout(Duration.ofSeconds(3));
-    return builder.baseUrl("https://pay.example.com").requestFactory(factory).build();
-}
-```
+::::deep[Timeouts elsewhere]
+- `orTimeout` on a `CompletableFuture` only completes the future; the underlying call keeps running. Real timeouts go on the client.
+- Many provider SDKs wrap the default clients without setting timeouts: review timeouts as part of the integration.
+- gRPC propagates deadlines across hops, so downstream services know how much time remains.
+- With Spring's `RestClient`: build a `JdkClientHttpRequestFactory` from an `HttpClient` with a connect timeout, then `setReadTimeout`.
 ::::
 
-## 2. Retries: only when safe, with backoff and jitter
+## 4. Working with AI
 
-**Key idea:** retries rescue transient failures but can also turn a small incident into a big one.
+**Give the AI:** client configuration with timeouts, slow and failing mock servers for tests, Resilience4j config.
 
-| Question before retrying | Answer |
-| --- | --- |
-| Is the error worth retrying? | Yes: timeouts, connection errors, 429, 502, 503, 504. No: 400, 401, 403, 404, 422. 500 depends |
-| Is resending safe? | GET is; a POST only with an **idempotency key** ([idempotency post](/en/posts/idempotency-trong-he-thong-phan-tan)). Without one: query the status first |
-| How long to wait? | Capped **exponential backoff** + random **jitter** |
+**Check in AI-written code:**
 
-```java
-static Result callWithRetry(HttpClient http, HttpRequest req, int maxAttempts,
-                            Duration base, Duration cap) throws Exception {
-    for (int attempt = 1; ; attempt++) {
-        try {
-            HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString());
-            boolean retryable = r.statusCode() == 429 || r.statusCode() >= 500;
-            if (!retryable || attempt == maxAttempts) return new Result(r.statusCode(), r.body());
-        } catch (HttpTimeoutException e) {
-            if (attempt == maxAttempts) throw e;
-        }
-        long ceiling = Math.min(cap.toMillis(), base.toMillis() * (1L << (attempt - 1)));
-        Thread.sleep(ThreadLocalRandom.current().nextLong(ceiling + 1));   // full jitter
-    }
-}
-```
+- [ ] Every outbound client has explicit connect and read timeouts, with a test against a slow server.
+- [ ] Retries only for transient errors, with backoff and jitter, at most 2–3 attempts.
+- [ ] Retried POSTs carry an idempotency key; no retries at two layers for the same call.
+- [ ] Fallbacks match the business; payments never "fake success".
 
-:::pitfall[Retrying at several layers multiplies requests exponentially]{level=senior}
-Gateway, service A and service B each retry 3 times: one request becomes 27, exactly when the provider is overloaded. Retry at **one** layer only, the one closest to the third party.
-:::
+## 5. Exercises
 
-::::deep[Retry details: transient errors, retry budgets and the test run]
-- A transient failure clears on its own within seconds (a network blip, a 503 while the other side deploys). 400–422 fail the same way when resent; 500 depends because many APIs return 500 for data errors.
-- On a 429, wait for the `Retry-After` header if there is one; how the server side produces a 429: [Rate limiting: five algorithms and a token bucket on Redis](/en/posts/rate-limiting-thuat-toan-va-redis).
-- An idempotency key makes the other side return the previous result instead of creating a second transaction. Without one, a timeout on a money transfer is an "unknown" state.
-- Backoff doubles the wait after each attempt; jitter stops thousands of clients retrying at the same instant.
-- On your own side, deploy so callers never see those 503s: readiness, graceful shutdown, rolling updates in [Deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
-- Retry storm: the layers above fail fast. Add a **retry budget** (e.g. retries may not exceed 10% of successful requests in the recent window) and a circuit breaker to stop when the other side is clearly down. See a retry storm early with a stress test ([Performance testing](/en/posts/performance-test-load-stress-soak)).
-- Test run (JDK 21, fake server on `com.sun.net.httpserver`, 503 for the first two calls): attempt 1 fails and sleeps 60 ms (cap 100), attempt 2 fails and sleeps 133 ms (cap 200), attempt 3 succeeds; the server saw the same idempotency key on all three calls. The minimal circuit breaker was run the same way.
-- In production add: honouring `Retry-After` on 429/503, an overall deadline, a retry-count metric.
+### Exercise 1: An SMS client
 
-:::tradeoff[Retry synchronously in the request, or queue it and retry later]{level=senior}
-- **Synchronous retries** (the user is waiting): simple, and the user gets the final answer right away. But every wait adds to latency, so you can only afford one or two short retries within a deadline of a few seconds.
-- **Queueing** (the user gets "accepted"): retries can go on for a long time on a long schedule (minutes, hours), with a dead letter for the final failure, and backlogs never touch user requests. The cost is an intermediate state, a way to report the result later (your own webhook, email, polling), and idempotency in the worker.
+An OTP service uses `new RestTemplate()`; on errors a `for` loop resends up to 5 times immediately; the gateway in front also retries 3 times; the provider doesn't support idempotency keys. Point out the problems and fix them.
 
-Rule of thumb: operations that need the answer now (payment, stock check) retry briefly and synchronously, then fail. Operations that can happen later (invoicing, pushing orders to a carrier, notifications) go on a queue.
-:::
+::::deep[Solution to Exercise 1]
+1. No timeouts: a hanging provider drains every thread. Connect 1 s, read from their p99.
+2. Immediate retries without backoff or jitter: piling on while they're weak.
+3. Retries at two layers: 3 × 5 = 15 calls per OTP. Drop gateway retries for this endpoint.
+4. No idempotency key: a read timeout may already have sent the message. Retry only on connection errors (definitely not sent), not read timeouts.
+5. A circuit breaker with a backup provider as fallback, and a dedicated bulkhead for SMS.
 ::::
 
-## 3. Circuit breakers and bulkheads
+### Exercise 2: A breaker that keeps opening
 
-**Key idea:** a breaker stops calling a dead provider (fail fast); a bulkhead caps concurrent calls per provider.
+The payment gateway's circuit breaker keeps reopening even after the gateway recovered. Config: 50% threshold over a 10-call window, `waitDurationInOpenState` 60 s, 1 trial call in half-open, read timeout 500 ms while the gateway's p99 is 900 ms. Diagnose.
 
-| State | Behaviour |
-| --- | --- |
-| **CLOSED** | Calls go through, failures are counted |
-| **OPEN** | Past the threshold: reject at once for a while |
-| **HALF_OPEN** | After the wait: a few trial calls; success closes, failure reopens |
+::::deep[Solution to Exercise 2]
+A 500 ms read timeout is below the 900 ms p99: even normally more than 1% of calls time out, and while the gateway is a bit slow after an incident most of them do. The single half-open trial easily lands in the slow group, and the breaker opens for another 60 s.
 
-```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: failure rate above threshold
-    OPEN --> HALF_OPEN: wait time elapsed
-    HALF_OPEN --> CLOSED: trial calls succeed
-    HALF_OPEN --> OPEN: trial call fails
-```
-
-**Bulkhead** (a semaphore or a dedicated pool): a slow SMS provider holds at most 20 threads, without dragging payments down. Virtual threads (Java 21) still need bulkheads to protect connection pools, memory and the third party itself.
-
-:::tradeoff[Fallback when a third party fails: error out, serve stale data, switch providers, or queue]{level=senior}
-| Fallback | Fits | Also needs |
-| --- | --- | --- |
-| **Fail fast** (a 503 with a clear message) | payments | |
-| **Stale data** from a cache | exchange rates, estimated shipping fees | the last-updated time shown |
-| **Backup provider** | SMS, email | the same interface, cost monitoring |
-| **Process later** via a queue | invoicing, pushing shipments | a "processing" state, reporting the outcome later |
-
-A wrong fallback is worse than none: showing "payment successful" when the gateway timed out creates orders that were never paid.
-:::
-
-::::deep[A minimal circuit breaker in Java (verified) and context]
-Retrying a dead service only holds more threads and keeps it from recovering, because it keeps getting hammered. In microservices, every call between services is a "third party" in this sense: [Microservices: when to split and finding service boundaries](/en/posts/microservices-ranh-gioi-service). When the chain is already down in production, the order of work (mitigate first, then metrics, logs, traces) is in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
-
-Bulkheads are named after the sealed compartments in a ship's hull. The DB connection pool and HTTP client pools (Apache HttpClient defaults to 5 connections per host) are in [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp). Payments fail fast because guessing is more dangerous than refusing; there's no universal fallback.
-
-```java
-static final class Breaker {
-    enum State { CLOSED, OPEN, HALF_OPEN }
-    private State state = State.CLOSED; private int failures; private Instant openedAt;
-    private final int threshold; private final Duration openFor;
-    Breaker(int threshold, Duration openFor) { this.threshold = threshold; this.openFor = openFor; }
-
-    synchronized boolean allow() {
-        if (state == State.OPEN && Instant.now().isAfter(openedAt.plus(openFor))) state = State.HALF_OPEN;
-        return state != State.OPEN;
-    }
-    synchronized void success() { failures = 0; state = State.CLOSED; }
-    synchronized void failure() {
-        if (state == State.HALF_OPEN || ++failures >= threshold) { state = State.OPEN; openedAt = Instant.now(); }
-    }
-}
-// Threshold 3: failures 1 and 2 stay CLOSED, failure 3 goes OPEN, calls 4 and 5 are rejected at once;
-// after the wait it's HALF_OPEN, and one successful trial call closes it (verified)
-```
+Fix: read timeout at p99 + margin (e.g. 1.5 s), several half-open trial calls (e.g. 5), a larger window so a few errors don't flip the state. Measure the timeout rate before and after.
 ::::
 
-::::deep[Resilience4j configuration in Spring Boot 3 and the order of the wrappers]
-In Spring Boot 3, use Resilience4j rather than writing your own. The configuration below is a sketch and wasn't run.
+## Summary
 
-```yaml
-resilience4j:
-  circuitbreaker:
-    instances:
-      sms:
-        sliding-window-size: 50
-        failure-rate-threshold: 50          # percent
-        slow-call-duration-threshold: 2s
-        slow-call-rate-threshold: 80
-        wait-duration-in-open-state: 30s
-        permitted-number-of-calls-in-half-open-state: 5
-  retry:
-    instances:
-      sms:
-        max-attempts: 3
-        wait-duration: 200ms
-        enable-exponential-backoff: true
-        enable-randomized-wait: true
-  bulkhead:
-    instances:
-      sms:
-        max-concurrent-calls: 20
-```
+- Every outbound call has connect and read timeouts and an overall deadline.
+- Retry transient errors with backoff and jitter; POSTs need an idempotency key.
+- Retry at one layer only.
+- Circuit breakers fail fast; bulkheads isolate each dependency.
+- Fallbacks follow the business; never "fake success".
 
-```java
-@CircuitBreaker(name = "sms", fallbackMethod = "sendViaBackupProvider")
-@Retry(name = "sms")
-@Bulkhead(name = "sms")
-public SmsResult send(OtpMessage m) { return primary.send(m); }
-
-SmsResult sendViaBackupProvider(OtpMessage m, Throwable cause) { return backup.send(m); }
-```
-
-:::til[Resilience4j puts Retry outermost, so every retry passes through the circuit breaker]{level=senior}
-When you stack `@Retry`, `@CircuitBreaker`, `@RateLimiter`, `@TimeLimiter` and `@Bulkhead` on one method, the default order is Retry outermost, then CircuitBreaker, RateLimiter, TimeLimiter, and Bulkhead innermost.
-
-Consequence: the breaker counts each retry as a call. Once the circuit is open, the retries are rejected immediately (`CallNotPermittedException`) instead of hammering a dead service. You can change the order with the `*-aspect-order` properties; don't unless you understand it, because putting the breaker outside the retry means a whole retry chain counts as a single failure.
-:::
-::::
-
-## Exercises
-
-### Exercise 1: Review a client that calls an SMS provider
-
-An OTP service uses an unconfigured `new RestTemplate()`; on failure a `for` loop resends up to 5 times immediately; the gateway in front also retries 3 times; the SMS provider doesn't support idempotency keys. Find the problems and propose fixes.
-
-::::deep[Solution to exercise 1]
-1. The default `RestTemplate` has no timeouts: one hang at the provider drains the threads. Set connect to 1 second and read to their p99 (say 3 seconds).
-2. Immediate retries with no backoff or jitter pile load on them while they're weak. Use capped backoff with jitter, at most 2–3 attempts.
-3. Retries at two layers: 3 × 5 = 15 calls for one OTP. Drop the gateway retry for this endpoint.
-4. With no idempotency key, a timed-out call may already have sent the message, so users get several OTPs. For OTPs, a duplicate is less harmful than nothing, but cap it and retry only on connection errors (definitely not sent), not on read timeouts.
-5. Add a circuit breaker with a backup provider as the fallback, a dedicated bulkhead for SMS, and a delivery-success-rate metric.
-::::
-
-## Remember
-
-- [ ] The three timeouts and what each is based on; Java's default clients wait forever.
-- [ ] Which errors to retry; resend a POST only with an idempotency key.
-- [ ] Why jitter is needed; retrying at several layers causes a retry storm.
-- [ ] The three breaker states: CLOSED, OPEN, HALF_OPEN.
-- [ ] Bulkheads are still needed with virtual threads.
-- [ ] A fallback for payments, exchange rates, SMS and invoicing.
-
-Further reading for the AI era: [Calling an LLM from the backend: timeouts, retries, streaming and fallbacks](/en/posts/goi-llm-tu-backend), the same wrapping applied to LLM calls.
+Read more: [Calling LLMs from the backend](/en/posts/goi-llm-tu-backend).
 
 ## Useful phrases for interviews
 

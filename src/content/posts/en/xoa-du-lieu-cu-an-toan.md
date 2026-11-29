@@ -14,15 +14,22 @@ tags: [batch-delete, soft-delete, data-archiving, partitioning, dead-mans-switch
 With **soft deletes** (flipping `status` to `INACTIVE` instead of removing the row), the table grows forever, indexes grow, and queries and backups slow down. This post writes a cron job that **backs up and then hard deletes** rows that have been `INACTIVE` for more than X months without hurting the production database. Scheduling (cron expressions, `@Scheduled`, ShedLock, idempotency) is covered in [part 1](/en/posts/cron-job).
 
 :::summary
-- Never delete millions of rows with one `DELETE`: long transaction, long locks, WAL/binlog pile-up, lagging replicas.
-- Delete in batches of 500–5000 rows, each in its own short transaction, with a short pause between batches.
-- Archive and delete in the **same transaction**: no row is ever deleted before it's backed up.
-- Index the filter, e.g. `(status, updated_at)`; without one, every batch is a full scan.
-- Batched deletes fit any table but cost WAL and locks; `DROP PARTITION` is nearly instant on a time-partitioned table.
-- #1 trap: a job that **never runs** leaves no error log; you need a dead man's switch alerting after 25 hours without success.
-- A "once a year" job that misses a run waits 12 months; a nightly job with a data-driven condition catches up.
+```mermaid
+flowchart TD
+  S["Job starts, takes the lock"] --> Q["Fetch up to N matching ids"]
+  Q --> E{"Any rows left?"}
+  E -- "no" --> D["Log, metrics, release the lock"]
+  E -- "yes" --> T["One transaction: archive + delete"]
+  T --> P["Short pause"] --> Q
+```
 
-**Picture it:** clearing a warehouse with small vans, logging each trip before the next, instead of blocking the gate all day for one giant truck.
+- Never delete millions of rows with one `DELETE`: a long transaction, long locks, piled-up WAL/binlog, **lagging replicas**.
+- **Delete in batches** of 500–5000 rows, one short transaction per batch, with a short pause between them.
+- **Archive and delete in the same transaction**: no row is deleted before it's backed up.
+- For tables partitioned by time, `DROP PARTITION` is nearly instant.
+- A job that **doesn't run** logs no errors: you need a **dead man's switch** that alerts after 25 hours without success.
+
+**Read on if:** you are about to write a cleanup job.
 :::
 
 ::::sheet
@@ -94,307 +101,120 @@ If the table is partitioned by time, cleanup is **`DROP PARTITION`**: one month 
 - Archiving personal data the user asked to erase completely.
 ::::
 
-## 1. Deleting old data safely
+## 1. The problem
 
-**Key idea:** delete in small batches, archiving in the same transaction; the job must be able to stop halfway, run again, and raise an alarm when it doesn't run.
+A nightly job runs `DELETE FROM orders WHERE status = 'INACTIVE' AND updated_at < now() - interval '6 months'` on a 40-million-row table. The statement runs for 50 minutes, **replicas fall 35 minutes behind**, customers see stale orders on the history page, and at minute 50 it fails on a full WAL disk and rolls everything back.
 
-The job is only fast if the table already has `status`, `updated_at` and an index on them from the design stage. A soft delete is a state in the entity's lifecycle; the technical columns every entity table should have are in [The data modeling process and table templates](/en/posts/quy-trinh-data-modeling-va-table-template).
+## 2. Key idea
 
-### Don't delete it all in one go
+Clear the warehouse with small trucks, logging each trip before the next, instead of blocking the gate all day for one giant load.
 
-**Key idea:** one big `DELETE` is one big transaction, and the whole database pays for it.
+| One big `DELETE` | Consequence |
+| --- | --- |
+| A very long transaction | locks rows, blocking other transactions |
+| WAL/binlog piles up | replicas lag; the disk may fill |
+| Version garbage | PostgreSQL leaves millions of dead tuples; InnoDB's undo log bloats |
 
-```sql
--- Dangerous on a large table
-DELETE FROM orders WHERE status = 'INACTIVE' AND updated_at < now() - interval '6 months';
+### 2.1 Batches or partitions, archive where?
+
+| Approach | Use when | Don't use when |
+| --- | --- | --- |
+| Batched deletes | any table, business data | huge log tables already partitioned |
+| `DETACH`/`DROP PARTITION` | logs, events, history partitioned by time | `INACTIVE` isn't tied to creation time |
+| An archive table in the same DB | you need atomicity with the delete, SQL-based restore | the main DB is short on space |
+
+On PostgreSQL, dropping a month of data (~65,000 rows): `DELETE` 316 ms, producing WAL and dead tuples; `DETACH PARTITION` 2 ms.
+
+### 2.2 What you must have
+
+- **An index** on the filter: `(status, updated_at)` or a partial index `WHERE status = 'INACTIVE'`; without it each batch is a full scan.
+- **Foreign keys**: delete child tables first; beware `ON DELETE CASCADE` pulling tens of thousands of child rows into one transaction.
+- **A time limit**: stop after X minutes and continue next run; condition-based deletes are correct wherever they resume.
+
+## 3. In Java
+
+PostgreSQL archives and deletes in **one statement** with a data-modifying CTE; Java loops until nothing is left.
+
+```java
+String sql = """
+    WITH batch AS (
+        SELECT id FROM products
+        WHERE status = 'INACTIVE' AND updated_at < ?
+        ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED),
+    moved AS (
+        INSERT INTO products_archive SELECT p.* FROM products p JOIN batch b ON b.id = p.id)
+    DELETE FROM products p USING batch b WHERE p.id = b.id""";
+
+Instant deadline = clock.instant().plus(props.maxDuration());
+int deleted;
+do {
+    deleted = tx.execute(s -> jdbc.update(sql, cutoff, props.batchSize()));  // one batch, one transaction
+    total += deleted;
+    Thread.sleep(100);                                                        // let replicas breathe
+} while (deleted > 0 && clock.instant().isBefore(deadline));
+log.info("purged {} rows from products", total);
 ```
 
-:::pitfall[One `DELETE` of millions of rows hurts the whole database]{level=mid}
-| Consequence | Details |
-| --- | --- |
-| **A very long transaction** | Locks those rows, blocking anything else that touches them |
-| **WAL/binlog** pile-up | **Replication lag** on replicas, possibly a full disk |
-| Version garbage | PostgreSQL leaves millions of dead tuples for `VACUUM`; InnoDB bloats the undo log |
-| Failure halfway | Everything rolls back, all that time wasted |
-:::
+MySQL: `DELETE ... ORDER BY id LIMIT 1000` works directly.
 
-::::deep[WAL, dead tuples and finding oversized transactions]
-- WAL/binlog is the change log the DB writes for recovery and ships to replicas. Dead tuples are dead row versions.
-- How to spot such a "too large" transaction running in production (`innodb_trx.trx_rows_modified`, `pg_stat_activity`), and the other three kinds of harmful transaction (long-running, stalled, abandoned), are in [Harmful transactions](/en/posts/transaction-gay-hai-va-cach-tim).
+::::deep[Finding oversized transactions in flight]
+- MySQL: `information_schema.innodb_trx` has `trx_rows_modified` and `trx_rows_locked`.
+- PostgreSQL: `pg_stat_activity` for transaction age; `pg_stat_user_tables.n_dead_tup` for dead tuples awaiting `VACUUM`.
+- Replica lag: `pg_stat_replication.replay_lag` or `SHOW REPLICA STATUS` (`Seconds_Behind_Source`). The job should read it and lengthen its pauses as lag grows.
 ::::
 
-### Delete in batches, one transaction per batch
+## 4. Working with AI
 
-**Key idea:** repeat "fetch N ids, archive, delete, commit, pause" until no matching rows are left.
+**Give the AI:** the batching loop, migrations adding the index and archive table, tests on large data.
 
-```mermaid
-flowchart TD
-  S[Job starts, acquires the lock] --> Q[Fetch up to N matching ids]
-  Q --> E{Any rows left?}
-  E -- no --> D[Log, emit metrics, release the lock]
-  E -- yes --> A[Copy them to the archive table]
-  A --> X[Delete those N rows]
-  X --> C[Commit the batch transaction]
-  C --> P[Short pause to let the DB breathe]
-  P --> Q
-```
+**Check in AI-written code:**
 
-PostgreSQL archives and deletes in **a single statement** with a data-modifying CTE (a `WITH` clause that contains `INSERT`/`DELETE`):
+- [ ] No single `DELETE` for all old data.
+- [ ] Archive and delete share a transaction (or the file and row count are confirmed before deleting).
+- [ ] An index matches the filter.
+- [ ] There's a total time limit and a last-success metric.
 
-```sql
-WITH batch AS (
-    SELECT id
-    FROM products
-    WHERE status = 'INACTIVE' AND updated_at < :cutoff
-    ORDER BY id
-    LIMIT :batchSize
-    FOR UPDATE SKIP LOCKED
-),
-archived AS (
-    INSERT INTO products_archive              -- same columns as products + archived_at at the end
-    SELECT p.*, now()
-    FROM products p
-    JOIN batch b ON b.id = p.id
-    RETURNING id
-)
-DELETE FROM products p
-USING archived a
-WHERE p.id = a.id;
-```
+## 5. Exercises
 
-| Think about | How |
-| --- | --- |
-| **Index** | `(status, updated_at)` or a partial index `WHERE status = 'INACTIVE'`; without one, every batch is a full scan |
-| **Batch size** | 500-5000 rows; keep each batch under a few seconds |
-| **Foreign keys** | Delete children first (`order_items` before `orders`); be careful with `ON DELETE CASCADE` |
-| **Time** | Off-peak hours, stop after X minutes, continue next time |
+### Exercise 1: A June 1 job
 
-::::deep[MySQL, foreign keys and the time budget]
-- MySQL supports `DELETE ... ORDER BY id LIMIT 1000` directly on a single table, so you can do `INSERT INTO ... SELECT ... LIMIT` and then `DELETE` the same IDs in one transaction.
-- A partial index holds only the rows that match.
-- Batch size depends on row width; measure each batch.
-- Foreign keys: alternatively, only delete a parent when all its children qualify too. `ON DELETE CASCADE` on large tables: one parent row can drag tens of thousands of children into the same transaction.
-- A total time budget works because you delete by condition, so resuming anywhere is correct.
-::::
+Task: write a job that runs at **00:00:00 on June 1 every year** to delete `INACTIVE` records across the system's tables. Write the cron expression and config, and say what you'd propose to whoever asked for it.
 
-### Back up before you delete
-
-**Key idea:** a hard delete can't be undone; an archive table in the same DB is the only option that is atomic with the delete.
-
-:::tradeoff[Backing up before a hard delete: archive table, object storage or DB backups]{level=mid}
-| Approach | Pros | Cons |
-| --- | --- | --- |
-| Archive table in the same DB (archive and delete in one transaction) | Atomic with the delete, easy to restore with SQL | Still uses space in the primary DB |
-| Export to object storage (S3, GCS) as Parquet/CSV/JSON first, then delete | Cheap, off the primary DB | Not atomic: confirm the file is fully written and row counts match before deleting |
-| Rely on DB backups/PITR (restore to a point in time) | No code | Restoring a handful of rows from a full backup is painful |
-:::
-
-Archives are data too: they need a **retention period** and must follow personal-data regulations; personal data a user asked you to erase may have to be truly deleted rather than archived.
-
-### The large-scale alternative: partitioning
-
-**Key idea:** with a time-partitioned table, cleanup is throwing out an entire drawer instead of picking out sheets one by one.
-
-:::tradeoff[Cleaning up old data: DROP PARTITION or batched deletes]{level=senior}
-| Approach | Cost | Fits |
-| --- | --- | --- |
-| Batched deletes | WAL, locks, dead tuples | Any table, business data |
-| `DETACH`/`DROP PARTITION` (`PARTITION BY RANGE (created_at)`) | Nearly instant, no dead tuples | Logs, events, history |
-
-Less suited to business data whose `INACTIVE` status isn't tied to when the row was created.
-:::
-
-::::deep[DELETE vs DETACH PARTITION numbers and the cost of partitioning]
-Real numbers are in the partitioning section of [How joins run and when to partition a table](/en/posts/join-algorithm-va-partition). On PostgreSQL, removing one month of data (about 65,000 rows):
-
-| Approach | Time | Side effects |
-| --- | --- | --- |
-| `DELETE` | 316 ms | produces WAL and dead tuples |
-| `DETACH PARTITION` | 2 ms | none |
-
-That post also shows what partitioning costs: primary keys and unique constraints must include the partition key, and a query that doesn't filter on the partition key has to read every partition.
-
-Example: partitioned by month. Batched deletes means one short transaction per batch.
-::::
-
-### Make it observable
-
-**Key idea:** a job that **never ran** has nothing to log, so alert on "time of the last success".
-
-| Kind | What |
-| --- | --- |
-| Logs | Start, end, rows archived/deleted, duration |
-| Metrics | `job_last_success_timestamp`, `rows_deleted_total`, duration |
-| Alert | "No success in 25 hours" (a **dead man's switch**: an alarm that fires when the "I'm alive" signal stops arriving) |
-
-## Exercises
-
-### The task
-
-The task: finish the pet project, and write a job that runs at **00:00:00 on June 1 every year** to delete `INACTIVE` records from the system's tables.
-
-### Solution
-
-The solution uses `@Scheduled`, ShedLock (`@SchedulerLock`) and an injected `Clock`, all explained in [part 1](/en/posts/cron-job).
-
-The Spring cron expression: `0 0 0 1 6 *` (sec min hour day month weekday), with `zone = "Asia/Ho_Chi_Minh"`. I checked it: the next runs are 2026-06-01, 2027-06-01, 2028-06-01...
-
-The key choices:
-
-- **`lockAtMostFor` (3h) is longer than `max-duration` (2h)** so the lock can't expire while the job is still running.
-- **Delete by condition, in batches**: safe to rerun any number of times (idempotent), fine to stop halfway.
-- **Archive and delete in the same transaction**: no row is ever deleted without being backed up first.
-
-::::deep[Solution: full code (config, PurgeTarget, service, job) and suggested tests]
-Configuration, so the schedule can change without a rebuild:
+::::deep[Solution to Exercise 1]
+Spring cron: `0 0 0 1 6 *` with `zone = "Asia/Ho_Chi_Minh"`; the next runs are 01/06/2026, 01/06/2027...
 
 ```yaml
 jobs:
   purge-inactive:
     cron: "0 0 0 1 6 *"
     zone: "Asia/Ho_Chi_Minh"
-    retention: P6M          # only delete rows that have been INACTIVE for over 6 months
+    retention: P6M
     batch-size: 1000
     max-duration: PT2H
 ```
 
-```java
-@ConfigurationProperties("jobs.purge-inactive")
-public record PurgeProperties(String cron, String zone, Period retention,
-                              int batchSize, Duration maxDuration) {}
-```
-
-Each table is described by a `PurgeTarget`; list order is deletion order (children before parents):
-
-```java
-public record PurgeTarget(String table, String archiveTable) {}
-
-@Configuration
-@EnableConfigurationProperties(PurgeProperties.class)
-class PurgeTargets {
-    @Bean
-    List<PurgeTarget> purgeTargets() {
-        return List.of(
-                new PurgeTarget("order_items", "order_items_archive"),
-                new PurgeTarget("orders", "orders_archive"),
-                new PurgeTarget("products", "products_archive"),
-                new PurgeTarget("categories", "categories_archive"));
-    }
-}
-```
-
-The service does the real work, one transaction per batch:
-
-```java
-@Service
-@Slf4j
-public class InactivePurgeService {
-
-    private final JdbcTemplate jdbc;
-    private final TransactionTemplate tx;
-    private final List<PurgeTarget> targets;
-    private final PurgeProperties props;
-    private final Clock clock;
-
-    public InactivePurgeService(JdbcTemplate jdbc, PlatformTransactionManager txManager,
-                                List<PurgeTarget> targets, PurgeProperties props, Clock clock) {
-        this.jdbc = jdbc;
-        this.tx = new TransactionTemplate(txManager);
-        this.targets = targets;
-        this.props = props;
-        this.clock = clock;
-    }
-
-    public void purgeAll() {
-        Instant deadline = clock.instant().plus(props.maxDuration());
-        OffsetDateTime cutoff = OffsetDateTime.now(clock).minus(props.retention());
-
-        for (PurgeTarget target : targets) {
-            long total = 0;
-            int deleted;
-            do {
-                if (clock.instant().isAfter(deadline)) {
-                    log.warn("Purge stopped at {} (time budget used up), {} rows so far", target.table(), total);
-                    return;                                   // next run continues, since we delete by condition
-                }
-                deleted = tx.execute(status -> purgeBatch(target, cutoff));
-                total += deleted;
-            } while (deleted == props.batchSize());
-            log.info("Purged {} rows from {}", total, target.table());
-        }
-    }
-
-    private int purgeBatch(PurgeTarget t, OffsetDateTime cutoff) {
-        // Table names come from internal config (never user input), so string formatting is fine here
-        String sql = """
-                WITH batch AS (
-                    SELECT id FROM %1$s
-                    WHERE status = 'INACTIVE' AND updated_at < ?
-                    ORDER BY id
-                    LIMIT ?
-                    FOR UPDATE SKIP LOCKED
-                ),
-                archived AS (
-                    INSERT INTO %2$s
-                    SELECT src.*, now() FROM %1$s src JOIN batch b ON b.id = src.id
-                    RETURNING id
-                )
-                DELETE FROM %1$s src USING archived a WHERE src.id = a.id
-                """.formatted(t.table(), t.archiveTable());
-        return jdbc.update(sql, cutoff, props.batchSize());
-    }
-}
-```
-
-The job only handles scheduling and the lock:
-
-```java
-@Component
-@Slf4j
-class InactivePurgeJob {
-    private final InactivePurgeService service;
-
-    InactivePurgeJob(InactivePurgeService service) {
-        this.service = service;
-    }
-
-    @Scheduled(cron = "${jobs.purge-inactive.cron}", zone = "${jobs.purge-inactive.zone}")
-    @SchedulerLock(name = "purge-inactive", lockAtMostFor = "PT3H", lockAtLeastFor = "PT1M")
-    void run() {
-        long start = System.nanoTime();
-        log.info("purge-inactive started");
-        try {
-            service.purgeAll();
-            log.info("purge-inactive finished in {} ms", (System.nanoTime() - start) / 1_000_000);
-        } catch (RuntimeException e) {
-            log.error("purge-inactive failed", e);   // + metric/alert
-            throw e;
-        }
-    }
-}
-```
-
-Suggested tests:
-
-- Use Testcontainers PostgreSQL; insert `ACTIVE`, recent `INACTIVE` and old `INACTIVE` rows; inject a fixed `Clock`.
-- Run `purgeAll()` with `batchSize = 2`; assert only the old `INACTIVE` rows disappear from the main table and show up in the archive.
-- Run it again and assert nothing changes.
+- `@SchedulerLock(lockAtMostFor = "PT3H")` is longer than `max-duration` so the lock can't expire while the job runs.
+- Tables are listed children first; each runs the loop from section 3.
+- **Proposal**: `@Scheduled` doesn't catch up, so if the app is mid-deploy on the night of May 31, you wait 12 months. Run **nightly** (`0 0 2 * * *`) with the same "INACTIVE for over 6 months" condition: small deletes, even load, and a missed night is covered the next. If the business truly needs June 1, ask why (which regulation?).
 ::::
 
-:::tradeoff[A once-a-year job or a nightly job with a data-driven condition]{level=mid}
-**A warning about "once a year"** (e.g. a job that purges `INACTIVE` rows at 00:00 on June 1): `@Scheduled` doesn't catch up on missed runs, so if the app is mid-deploy on the night of May 31, you wait another 12 months.
+### Exercise 2: A silent job
 
-I'd suggest running **nightly** (`0 0 2 * * *`) with the same "INACTIVE for over 6 months" condition: small deletes each time, steady load, and a missed night is caught up the next. If the business really needs June 1, that's a question to clarify with whoever wrote the requirement (why June 1? is there a regulation behind it?).
-:::
+The DB size dashboard has grown steadily for 3 months; nobody saw cleanup job errors in the logs. It turns out the job hasn't run since a cron config change. Why did nobody notice, and what do you add?
 
-## Remember
+::::deep[Solution to Exercise 2]
+Error-based alerts never fire when a job **doesn't run**: no run means no error to log. Add a **dead man's switch**: the job writes `job_last_success_timestamp` on success; alert when `now() - job_last_success_timestamp > 25h`. Add a `rows_deleted_total` metric to spot a job that runs but deletes nothing (wrong condition, wrong index).
+::::
 
-- [ ] Explain why one `DELETE` of millions of rows hurts the whole database (locks, WAL/binlog, replicas, rollback).
-- [ ] Write the batched delete loop, thinking about index, batch size, foreign keys, time budget.
-- [ ] Archive and delete in one transaction; with object storage, confirm the file and row counts before deleting.
-- [ ] Know when `DROP PARTITION` can replace batched deletes and when it can't.
-- [ ] Alert on the time of the last success (dead man's switch).
-- [ ] Prefer a nightly job with a data-driven condition over a once-a-year job.
+## Summary
+
+- Never delete millions of rows with one `DELETE`.
+- Delete in batches, one short transaction each, with an index.
+- Archive and delete in the same transaction.
+- For time-partitioned tables, `DROP PARTITION`.
+- Alert on the last success; prefer nightly data-driven jobs.
+
+Read more: [Cron expressions and @Scheduled](/en/posts/cron-job).
 
 ## Useful phrases for interviews
 

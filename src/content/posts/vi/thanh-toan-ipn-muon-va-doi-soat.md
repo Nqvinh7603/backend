@@ -14,31 +14,25 @@ tags: [payment-reconciliation, late-ipn, payment-testing, failure-modes, vnpay]
 Tích hợp "chạy được" rồi vẫn còn IPN tới muộn, IPN không tới, và số liệu lệch với cổng. Bài này xử lý IPN muộn, thiết kế đối soát và test mọi failure mode. Nên đọc trước: [phần 1](/posts/tich-hop-cong-thanh-toan-vnpay), và [bài booking và ledger](/posts/dat-ve-may-bay-booking-ledger-lich-su) cho phần sổ cái.
 
 :::summary
-- IPN thành công tới muộn vẫn là tiền thật: luôn ghi `SUCCEEDED`, rồi giữ lại chỗ hoặc chuyển `REFUND_PENDING`.
-- Làm nó hiếm: hạn URL 15 phút, giữ chỗ 20 phút; không nhả booking còn payment đang mở.
-- IPN là đường chính, job `querydr` là lưới; cả hai vào cùng hàm `apply` idempotent.
-- Đối soát hằng ngày: `FULL JOIN` sao kê với payment, ra 5 loại; `OURS_ONLY` nặng nhất.
-- Bẫy số 1: cắt ngày đối soát theo UTC trong khi sao kê theo giờ Việt Nam (+07).
-- CI tự ký IPN bằng khoá test, mỗi failure mode một kịch bản BDD.
-
-**Hình dung:** IPN là thư báo của ngân hàng; job truy vấn là gọi điện hỏi khi thư chưa tới; đối soát là cuối ngày so sổ của mình với sao kê.
-:::
-
-**Sơ đồ tóm tắt:**
-
 ```mermaid
 flowchart TD
   A["IPN từ cổng"] --> C["apply idempotent"]
   B["Job querydr định kỳ"] --> C
   C --> D["Ghi SUCCEEDED"]
-  D --> E{"Booking còn giữ chỗ?"}
-  E -->|"Còn"| F["Booking PAID"]
-  E -->|"Đã nhả"| G{"Còn ghế cùng hạng?"}
-  G -->|"Có"| F
-  G -->|"Không"| H["REFUND_PENDING, hoàn tiền"]
-  I["Đối soát hằng ngày"] --> J["FULL JOIN sao kê và payment"]
-  J --> K["5 loại, OURS_ONLY nặng nhất"]
+  D --> E{"Booking còn hạn?"}
+  E -- "có" --> F["PAID"]
+  E -- "không" --> G["Giữ lại chỗ hoặc REFUND_PENDING"]
+  H["Đối soát hằng ngày"] -.-> D
 ```
+
+- **IPN** thành công tới muộn vẫn là tiền thật: luôn ghi `SUCCEEDED`, rồi giữ lại chỗ hoặc chuyển `REFUND_PENDING`.
+- Làm nó hiếm: hạn URL 15 phút, giữ chỗ 20 phút; không nhả booking còn payment đang mở.
+- IPN là đường chính, job `querydr` là lưới; cả hai vào cùng hàm `apply` **idempotent**.
+- **Đối soát** hằng ngày: `FULL JOIN` sao kê với payment, ra 5 loại; `OURS_ONLY` nặng nhất.
+- Bẫy hay gặp: cắt ngày đối soát theo UTC trong khi sao kê theo giờ Việt Nam (+07).
+
+**Đọc tiếp nếu:** bạn đã nối xong cổng thanh toán và sắp lên production.
+:::
 
 ::::sheet
 ### IPN tới sau khi đã nhả chỗ
@@ -102,218 +96,100 @@ Sandbox chỉ để thử bằng tay. CI **tự ký IPN** bằng khoá test, g�
 - Job hết hạn nhả chỗ mà không biết có thanh toán đang dở.
 ::::
 
-## 1. Case study: IPN tới sau khi đã nhả chỗ
+## 1. Vấn đề
 
-**Ý chính:** không bao giờ bỏ qua IPN thành công tới muộn; ghi nhận tiền, rồi giữ lại chỗ hoặc hoàn tiền.
+Giữ ghế 15 phút. Khách mở cổng phút 13, bị trừ tiền phút 16, nhưng job đã nhả ghế ở phút 15 cho người khác. IPN tới, handler thấy booking `EXPIRED` và bỏ qua: **khách mất 3.000.000đ**, không ai biết.
 
-::::deep[Nhắc lại phần 1: payment attempt và hàm apply]
-Backend tạo booking `PENDING_PAYMENT` và một **payment attempt** (lần thử thanh toán) `PENDING`. Mỗi lần thử có một `txn_ref`, mỗi booking tối đa một lần thử đang mở. URL được ký bằng HMAC-SHA512, IPN được nhận bằng một handler idempotent. Hàm `apply(result)` chạy trong một transaction và dùng conditional update (UPDATE kèm điều kiện trạng thái cũ): payment từ `PENDING`/`EXPIRED` sang `SUCCEEDED`/`FAILED`, booking từ `PENDING_PAYMENT` sang `PAID`. Câu nào cập nhật 0 dòng nghĩa là đã xử lý rồi hoặc trạng thái không còn hợp lệ.
-::::
+## 2. Ý chính
 
-**Bối cảnh:** giữ ghế 15 phút; khách mở cổng phút 13, bị trừ tiền phút 16, nhưng job đã nhả ghế ở phút 15 cho người khác.
+IPN là thư báo của ngân hàng; job truy vấn là gọi điện hỏi khi thư chưa tới; đối soát là cuối ngày so sổ với sao kê.
 
-| Lớp | Làm gì |
+| Lớp chống IPN muộn | Làm gì |
 | --- | --- |
-| 1. Ngăn từ đầu | `vnp_ExpireDate` 15 phút, giữ ghế 20 phút; job không nhả booking còn payment `PENDING` |
-| 2. Hỏi trước khi nhả | Chỉ nhả khi cổng xác nhận chưa trả |
-| 3. IPN muộn vẫn tới | Ghi `SUCCEEDED`; còn ghế cùng hạng thì `PAID`, không thì `REFUND_PENDING` |
+| 1. Ngăn từ đầu | `vnp_ExpireDate` 15 phút, giữ ghế 20 phút; job hết hạn bỏ qua booking còn payment `PENDING` |
+| 2. Hỏi trước khi nhả | chỉ nhả khi cổng xác nhận chưa trả |
+| 3. IPN muộn vẫn tới | ghi `SUCCEEDED`; còn ghế cùng hạng thì `PAID`, không thì `REFUND_PENDING` |
 
-Lớp 1 và 2 làm nó hiếm, lớp 3 xử lý đúng khi nó vẫn xảy ra.
+Thêm metric "IPN thành công cho booking đã hết hạn": khác 0 là các khoảng thời gian đặt sai. Kỹ sư làm cho nó **hiếm** và **không bao giờ im lặng**.
 
-```sql
-UPDATE booking b
-SET    status = 'EXPIRED', version = version + 1, updated_at = now()
-WHERE  b.status = 'PENDING_PAYMENT' AND b.expires_at < now()
-  AND NOT EXISTS (
-        SELECT 1 FROM payment p
-        WHERE  p.booking_id = b.booking_id AND p.status = 'PENDING'
-          AND  p.expires_at > now() - interval '5 minutes')     -- đệm cho cổng xử lý chậm
-RETURNING booking_id;
+### 2.1 Đối soát ra những loại nào?
+
+| Kết quả | Nghĩa | Xử lý |
+| --- | --- | --- |
+| `MATCHED` | khớp | không làm gì |
+| `NOT_PAID_HERE` | cổng đã thu, mình còn `PENDING`/`EXPIRED` | chạy `apply` bằng dữ liệu sao kê, điều tra |
+| `UNKNOWN_TO_US` | cổng có giao dịch mình không tạo | báo động: sai merchant, lộ khoá |
+| `OURS_ONLY` | mình ghi thành công, cổng không có | nặng nhất: có thể đã xuất vé không thu tiền |
+| `AMOUNT_MISMATCH` | lệch số tiền | khoá đơn, điều tra |
+
+### 2.2 Chờ IPN hay hỏi cổng?
+
+Cả hai. IPN có thể mất hẳn (endpoint chết, URL sai sau đổi domain), nên job hỏi cổng cho payment quá hạn. Trùng lặp vô hại vì cả hai vào cùng hàm `apply`.
+
+## 3. Trong Java
+
+```java
+@Scheduled(fixedDelay = 60_000)
+void reconcilePending() {
+    List<Payment> batch = tx.execute(s -> payments.lockStale(50));  // FOR UPDATE SKIP LOCKED, set last_queried_at
+    for (Payment p : batch) {                                     // gọi mạng SAU khi commit, không giữ khoá
+        rateLimiter.acquire();                                    // tôn trọng hạn mức của cổng
+        gateway.queryDr(p.txnRef()).ifPresent(paymentService::apply);
+    }
+}
+
+@Transactional
+public void apply(GatewayResult r) {
+    int n = payments.markResult(r.txnRef(), r.status());          // WHERE status IN ('PENDING','EXPIRED')
+    if (n == 0) return;                                           // đã xử lý: IPN trùng trả "02"
+    if (!bookings.markPaid(r.bookingId()))                        // booking đã EXPIRED
+        payments.markRefundPending(r.txnRef());                   // + outbox hoàn tiền, key = txn_ref
+}
 ```
 
-:::pitfall[Job hết hạn nhả chỗ mà không biết có thanh toán đang dở]{level=senior}
-Job chỉ nhìn `expires_at` của booking sẽ nhả ghế khi khách còn ở trang cổng. Sửa bằng lớp 1 và 2.
-:::
+Đối soát lọc ngày bằng `paid_at >= '2026-11-18 00:00+07' AND paid_at < '2026-11-19 00:00+07'`, không dùng `paid_at::date`.
 
-:::tradeoff[IPN tới muộn: cố giữ lại chỗ hay hoàn tiền ngay]{level=senior}
-Giữ lại chỗ cho trải nghiệm tốt nhất, hoàn tiền đơn giản và luôn đúng về tiền; product và tài chính quyết định.
-:::
+## 4. Làm việc với AI
 
-::::deep[Metric, nhánh hoàn tiền và các lựa chọn khi IPN muộn]
-- Lớp 1 và 2 không đưa xác suất về 0 (cổng chậm, đồng hồ lệch). Lớp 2: booking còn payment mở thì job gọi API truy vấn giao dịch. Lớp 3: không giữ được chỗ thì hoàn tiền tự động và báo khách.
-- Thêm metric "số IPN thành công cho booking đã hết hạn": khác 0 là dấu hiệu các khoảng thời gian đặt sai.
-- **Cố giữ lại chỗ** (ghế khác cùng hạng, giá đã chốt): giá có thể đã tăng (ai chịu phần chênh?), và chỉ còn hạng khác thì cần quy tắc sản phẩm rõ.
-- **Hoàn tiền tự động**: khách phải đặt lại, có thể giá cao hơn, tiền về thẻ mất vài ngày.
-- **Hàng chờ xử lý tay**: chỉ hợp với số lượng rất nhỏ; tiền khách bị treo.
-- Kỹ sư làm cho trường hợp này **hiếm** và **không bao giờ im lặng** (payment luôn được ghi, có `REFUND_PENDING`, metric, cảnh báo).
+**Giao cho AI:** truy vấn `FULL JOIN` đối soát, kịch bản BDD cho IPN, test CI tự ký IPN bằng khoá test (không phụ thuộc sandbox).
 
-Nhánh của `apply` khi booking không còn ở `PENDING_PAYMENT` (UPDATE booking cập nhật 0 dòng):
+**Tự kiểm trong code AI viết:**
 
-```sql
-UPDATE payment SET status = 'REFUND_PENDING', updated_at = now()
-WHERE  txn_ref = :txnRef AND status = 'SUCCEEDED';
--- + chèn outbox "hoàn tiền" kèm idempotency key = txn_ref, và thông báo cho khách
-```
+- [ ] Handler IPN không bỏ qua IPN thành công khi booking đã hết hạn.
+- [ ] Job hết hạn không nhả booking còn payment `PENDING`.
+- [ ] IPN và job truy vấn gọi cùng một hàm `apply` có conditional update.
+- [ ] Đối soát lọc ngày theo `+07`, không theo `::date`.
 
-SQL trong bài đã chạy thử trên PostgreSQL 16:
+## 5. Bài tập
 
-- Booking quá hạn nhưng còn payment `PENDING` hạn tới 2 phút nữa: không bị hết hạn (0 dòng).
-- IPN thành công cho booking đã `EXPIRED`: payment đi `EXPIRED → SUCCEEDED → REFUND_PENDING` trong một transaction, booking giữ nguyên `EXPIRED`.
-::::
+### Bài 1: Đối soát sáng nào cũng báo lệch
 
-## 2. Đối soát
-
-**Ý chính:** đối soát (reconciliation) làm khớp DB, sổ cái và dữ liệu cổng, theo hai nhịp: vài phút và hằng ngày.
-
-### 2.1. Gần thời gian thực: truy vấn giao dịch
-
-Mỗi vài phút, job lấy payment `PENDING` đã quá `expires_at`, gọi `querydr` theo lô nhỏ, đưa kết quả qua **cùng hàm `apply`** như IPN ([phần 1](/posts/tich-hop-cong-thanh-toan-vnpay)).
-
-:::tradeoff[Chờ IPN hay chủ động hỏi cổng]{level=senior}
-IPN là đường chính, truy vấn là lưới: chỉ hỏi payment quá hạn chưa có kết quả; trùng lặp vô hại vì cùng một hàm idempotent.
-:::
-
-::::deep[Chi tiết job truy vấn và ba cách nhận kết quả]
-- Job cũng lấy payment mà khách đã quay về nhưng IPN chưa tới.
-- VNPay `querydr` là lời gọi server-to-server, chữ ký riêng theo thứ tự trường cố định; tôn trọng giới hạn tần suất.
-- Cổng không thấy hoặc báo chưa trả thì payment sang `EXPIRED`; lỗi mạng thì để lần sau.
-- **Chỉ chờ IPN**: rẻ, nhưng IPN có thể mất hẳn (endpoint chết lâu hơn chu kỳ gửi lại của cổng, IPN URL sai sau khi đổi domain).
-- **Chỉ hỏi cổng** (polling mọi đơn): chắc, nhưng tốn request, bị giới hạn tần suất, chậm hơn.
-- **IPN + truy vấn**: hỏi thêm khi return URL tới trước IPN.
-::::
-
-### 2.2. Hằng ngày: đối chiếu file với DB và sổ cái
-
-Nạp sao kê (statement) của cổng vào `gateway_statement`, `FULL JOIN` với payment thành công cùng ngày giờ Việt Nam:
-
-```sql
-WITH g AS (
-  SELECT * FROM gateway_statement WHERE statement_date = DATE '2026-11-18'
-), ours AS (
-  SELECT * FROM payment
-  WHERE  status IN ('SUCCEEDED', 'REFUND_PENDING', 'REFUNDED')
-    AND  paid_at >= TIMESTAMPTZ '2026-11-18 00:00+07' AND paid_at < TIMESTAMPTZ '2026-11-19 00:00+07'
-)
-SELECT coalesce(g.txn_ref, ours.txn_ref) AS txn_ref,
-       CASE
-         WHEN ours.txn_ref IS NULL AND p.payment_id IS NULL THEN 'UNKNOWN_TO_US'
-         WHEN ours.txn_ref IS NULL                          THEN 'NOT_PAID_HERE'
-         WHEN g.txn_ref IS NULL                             THEN 'OURS_ONLY'
-         WHEN ours.amount <> g.amount                       THEN 'AMOUNT_MISMATCH'
-         ELSE 'MATCHED'
-       END AS result
-FROM g
-FULL JOIN ours ON ours.txn_ref = g.txn_ref
-LEFT JOIN payment p ON p.txn_ref = g.txn_ref;
-```
-
-| Kết quả (chạy thử ra đủ 5 loại) | Nghĩa | Xử lý |
-| --- | --- | --- |
-| `MATCHED` | Khớp | Không làm gì |
-| `NOT_PAID_HERE` | Cổng đã thu, mình còn `PENDING`/`EXPIRED` | Chạy `apply` bằng dữ liệu sao kê, điều tra |
-| `UNKNOWN_TO_US` | Cổng có giao dịch mình không tạo | Báo động |
-| `OURS_ONLY` | Mình ghi thành công, cổng không có | Nghiêm trọng nhất: kiểm tra với cổng ngay |
-| `AMOUNT_MISMATCH` | Lệch số tiền | Khoá đơn, điều tra |
-
-:::pitfall[Cắt ngày đối soát theo UTC trong khi sao kê của cổng theo giờ Việt Nam]{level=mid}
-`paid_at::date = '2026-11-18'` cắt theo múi của session (thường UTC); lọc bằng khoảng `+07` tường minh.
-:::
-
-**Tiền về (settlement):** cổng chuyển tiền sau khi trừ phí, thường T+1; ghi `SETTLEMENT` vào sổ cái rồi kiểm số dư clearing account.
-
-::::deep[Nguyên nhân từng loại lệch, lỗi múi giờ và bút toán settlement]
-- `NOT_PAID_HERE`: IPN và truy vấn đều lỡ.
-- `UNKNOWN_TO_US`: nghiêm trọng: sai merchant, lộ khoá, hoặc môi trường test trỏ nhầm.
-- `OURS_ONLY`: có thể đã xuất vé không thu tiền.
-- `AMOUNT_MISMATCH`: lỗi đơn vị hoặc bug.
-- Sao kê của cổng nội địa thường chia ngày theo giờ Việt Nam (GMT+7). Vì `paid_at` là `timestamptz`, cắt theo UTC làm giao dịch 00:00–07:00 giờ Việt Nam rơi sang "hôm trước", mỗi sáng đối soát báo vài chục `OURS_ONLY` và `UNKNOWN_TO_US` giả. Lọc đúng: `paid_at >= '2026-11-18 00:00+07' AND paid_at < '2026-11-19 00:00+07'`, và so thêm sao kê ngày kế bên cho giao dịch sát nửa đêm.
-- Bút toán settlement: Nợ ngân hàng, Nợ phí, Có tài khoản tiền cổng giữ hộ (clearing account); số dư tài khoản này phải về đúng phần chưa chuyển. Cách ghi ở [bài booking và ledger](/posts/dat-ve-may-bay-booking-ledger-lich-su).
-::::
-
-## 3. Test trên sandbox
-
-**Ý chính:** sandbox chỉ để chạy thử bằng tay; CI tự ký IPN bằng khoá test và gọi thẳng endpoint.
-
-| Việc | Cách |
-| --- | --- |
-| IPN trên máy dev | Tunnel (cloudflared, ngrok) hoặc staging có domain thật |
-| CI | Không phụ thuộc sandbox (chậm, có lúc bảo trì) |
-| Tài khoản test | `vnp_TmnCode`, hash secret, thẻ test riêng |
-| DB cho kịch bản | Testcontainers PostgreSQL |
-
-::::deep[Sáu kịch bản BDD cho IPN]
-IPN cần URL công khai nên máy dev không nhận được. Thẻ test VNPay: thẻ nội địa NCB, OTP cố định; lấy thông tin hiện hành trên trang sandbox. Dùng Testcontainers PostgreSQL (chạy PostgreSQL thật trong Docker khi test) vì kịch bản phụ thuộc hành vi thật của conditional update và unique constraint.
-
-- *Given* payment `PENDING` 3.000.000đ, *When* IPN thành công hợp lệ tới, *Then* payment `SUCCEEDED`, booking `PAID` version 2, sổ cái cân, phản hồi `00`.
-- *Given* IPN trên đã xử lý, *When* đúng IPN đó tới lần nữa, *Then* không dòng nào đổi, phản hồi `02`.
-- *Given* bất kỳ, *When* IPN có chữ ký sai, *Then* không dòng nào đổi, phản hồi `97`, callback được lưu với `signature_ok = false`.
-- *Given* payment 3.000.000đ, *When* IPN báo `vnp_Amount = 290000000`, *Then* phản hồi `04`, có cảnh báo.
-- *Given* booking đã `EXPIRED`, *When* IPN thành công tới, *Then* payment `REFUND_PENDING`, có outbox hoàn tiền.
-- *Given* hai IPN giống nhau tới đồng thời, *When* xử lý song song, *Then* đúng một lần chuyển trạng thái, một bộ bút toán.
-::::
-
-## 4. Bảng failure mode
-
-**Ý chính:** ba cơ chế xử lý gần hết sự cố: conditional update, job truy vấn giao dịch, và trạng thái `REFUND_PENDING`.
-
-| Sự cố | Hậu quả nếu bỏ qua | Cách xử lý |
-| --- | --- | --- |
-| IPN không tới | Khách đã trả, booking hết hạn | Job truy vấn; đối soát file hằng ngày |
-| IPN tới nhiều lần | Ghi sổ, xuất vé hai lần | Conditional update, unique `gateway_txn_no`, trả `02` |
-| IPN tới đồng thời | Hai luồng cùng qua kiểm tra | Conditional update làm trọng tài, unique constraint là lưới cuối |
-| IPN tới sau khi hết hạn | Khách mất tiền hoặc bán trùng ghế | Mục 1 |
-
-::::deep[Tám sự cố còn lại: return URL, hai tab, trình duyệt, chữ ký, số tiền, DB, cổng, hoàn tiền]
-| Sự cố | Hậu quả nếu bỏ qua | Cách xử lý |
-| --- | --- | --- |
-| Return URL tới trước IPN | Màn hình báo thất bại sai | Frontend hỏi backend, chấp nhận "đang xác nhận" |
-| Bấm thanh toán hai lần, hai tab | Hai lần thử, có thể cùng thành công | Một payment `PENDING` mỗi booking (trả lại URL cũ); lần thành công thứ hai → `REFUND_PENDING` |
-| Khách đóng trình duyệt | Không có return URL | Không sao: IPN và truy vấn vẫn cập nhật; email xác nhận qua outbox |
-| Chữ ký sai | Gian lận hoặc bug encode | Trả `97`, lưu callback, cảnh báo khi tỉ lệ tăng |
-| Lệch số tiền | Thu thiếu hoặc thừa | Trả `04`, khoá đơn, một chỗ đổi đơn vị duy nhất |
-| DB chết lúc nhận IPN | Mất kết quả | Trả `99` để cổng gửi lại; truy vấn giao dịch vá phần thiếu |
-| Cổng chết lúc tạo URL | Khách không trả được | Timeout ngắn, báo thử lại, không giữ chỗ quá hạn vì lỗi này |
-| Hoàn tiền thất bại | Khách không nhận lại tiền | `REFUND_PENDING` với retry có idempotency key, cảnh báo khi quá N giờ |
-
-Mục 1 cho IPN tới sau khi hết hạn: hạn URL ngắn hơn hạn giữ chỗ, hỏi trước khi nhả, `REFUND_PENDING`.
-::::
-
-## Bài tập
-
-### Bài 1: Viết truy vấn đối soát
-
-Đề: cho bảng `gateway_statement(statement_date, txn_ref, gateway_txn_no, amount, status)` nạp từ file của cổng. Viết truy vấn phân loại mọi giao dịch trong ngày thành khớp, mình thiếu, cổng thiếu, lệch tiền, và giao dịch lạ.
+Mỗi sáng, job đối soát báo vài chục `OURS_ONLY` và đúng chừng đó `UNKNOWN_TO_US`, toàn giao dịch từ 00:00 đến 07:00. Tài chính kiểm tay thì khớp. AI đề xuất "bỏ qua lệch dưới 50 giao dịch". Chẩn đoán và sửa.
 
 ::::deep[Lời giải Bài 1]
-Câu SQL ở mục 2.2. Điểm cần nghĩ:
+Sao kê chia ngày theo giờ Việt Nam, còn truy vấn dùng `paid_at::date` cắt theo múi của session (UTC). Giao dịch 00:00–07:00 giờ Việt Nam rơi sang "hôm trước" ở phía mình.
 
-- Lọc ngày theo **giờ Việt Nam**: `paid_at` là `timestamptz`, ranh giới ngày là 00:00+07.
-- `FULL JOIN` để thấy cả hai phía thiếu.
-- Tách "mình có payment nhưng chưa thành công" khỏi "mình không có payment nào", vì cách xử lý khác hẳn.
-- Giao dịch quanh nửa đêm có thể nằm ở hai file; so thêm file ngày kế tiếp trước khi kết luận `OURS_ONLY`.
+Sửa: lọc bằng khoảng `+07` tường minh, và so thêm sao kê ngày kế bên cho giao dịch sát nửa đêm trước khi kết luận `OURS_ONLY`. Không đặt ngưỡng bỏ qua: nó che luôn lệch thật.
 ::::
 
-### Bài 2: Thiết kế job truy vấn giao dịch
+### Bài 2: Hai tab cùng thanh toán
 
-Đề: mô tả job "vá" các payment `PENDING` không nhận được IPN, an toàn khi chạy nhiều instance và không vượt giới hạn tần suất của cổng.
+Khách mở hai tab, bấm thanh toán ở cả hai, cả hai lần đều bị trừ tiền. Thiết kế để không bán trùng và không giữ tiền thừa.
 
 ::::deep[Lời giải Bài 2]
-- Mỗi phút, lấy lô 50 payment `PENDING` có `expires_at < now() - interval '2 minutes'` bằng `FOR UPDATE SKIP LOCKED` (bỏ qua dòng instance khác đang khoá, nên các instance chia nhau lô; xem [bài giữ ghế](/posts/dat-ve-may-bay-giu-ghe-dong-thoi)).
-- Thêm cột `last_queried_at`, cập nhật trong transaction chọn lô, để lần chạy sau không lấy lại ngay.
-- Gọi API truy vấn **sau khi commit** transaction chọn lô: không giữ khoá khi gọi mạng.
-- Đưa kết quả vào hàm `apply` dùng chung.
-- Rate limiter phía mình (token bucket) theo hạn mức cổng.
-- Quá N lần không có kết quả thì cảnh báo cho người xử lý.
+- Mỗi booking tối đa **một** payment `PENDING`: tab thứ hai nhận lại URL cũ (unique partial index trên `booking_id WHERE status = 'PENDING'`).
+- Nếu vẫn có hai lần thành công (URL cũ hết hạn, tạo lần thử mới), lần thứ hai: `apply` thấy booking đã `PAID`, chuyển payment sang `REFUND_PENDING`, outbox hoàn tiền với idempotency key = `txn_ref`.
 ::::
 
-## Ghi nhớ
+## Tóm tắt
 
-- [ ] IPN thành công tới muộn vẫn ghi `SUCCEEDED`, rồi giữ lại chỗ hoặc hoàn tiền.
-- [ ] Làm IPN muộn hiếm: hạn URL ngắn hơn hạn giữ chỗ, đệm trong job hết hạn, hỏi cổng trước khi nhả.
-- [ ] IPN và job truy vấn cùng đổ vào một hàm `apply` idempotent.
-- [ ] Viết lại được truy vấn đối soát `FULL JOIN`, kể năm loại kết quả; `OURS_ONLY` nghiêm trọng nhất.
-- [ ] Lọc ngày bằng khoảng `+07`, không dùng `::date`.
-- [ ] Test IPN trong CI bằng cách tự ký với khoá test, không cần sandbox.
+- IPN thành công tới muộn vẫn ghi `SUCCEEDED`, rồi giữ lại chỗ hoặc hoàn tiền.
+- Hạn URL ngắn hơn hạn giữ chỗ; không nhả booking còn payment mở.
+- IPN và job truy vấn cùng vào một hàm `apply` idempotent.
+- Đối soát `FULL JOIN` ra 5 loại; `OURS_ONLY` nặng nhất.
+- Lọc ngày bằng khoảng `+07`, không dùng `::date`.
+
+Đọc thêm: [Tích hợp cổng thanh toán VNPay](/posts/tich-hop-cong-thanh-toan-vnpay).
 
 ## Từ vựng tiếng Anh
 

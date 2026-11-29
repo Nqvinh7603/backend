@@ -1,6 +1,6 @@
 ---
 title: "Interview practice: graphs and dynamic programming in Java"
-description: "Eleven LeetCode-style interview problems on graphs and dynamic programming: graph representations, BFS/DFS on grids, topological sort, shortest paths with BFS and Dijkstra, union-find; spotting DP, top-down memo and bottom-up tables through climbing stairs, coin change, LIS, LCS, 0/1 knapsack and edit distance. With a pattern cheat table and tested Java 21 code."
+description: "Patterns for graph and dynamic programming interview problems: adjacency lists, BFS/DFS on grids, topological sort, BFS and Dijkstra for shortest paths, union-find; defining DP state through coin change, LIS, LCS, 0/1 knapsack and edit distance; with a table mapping problem signals to techniques and the common traps."
 date: 2026-11-18
 area: dsa
 level: mid
@@ -11,32 +11,25 @@ tags: [graph, bfs, dijkstra, union-find, dynamic-programming, topological-sort]
 
 > Series **Algorithm interview practice**: [1. Trees and heaps](/en/posts/cay-va-heap-cho-phong-van) · **2. Graphs and dynamic programming**
 
-Eleven common interview problems on graphs and dynamic programming, each with the problem, the idea, a tested Java 21 solution, complexity and edge cases. A "signal in the problem → technique" table at the end is for quick review. Read first: [trees and heaps](/en/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) and [memoization and tabulation](/en/posts/bai-tap-de-quy-va-sap-xep).
-
 :::summary
-- Graphs use an **adjacency list**; a 2D grid is an implicit graph, each cell linked to 4 neighbours. BFS/DFS: O(V + E).
-- Unweighted shortest path: **BFS**; non-negative weights: **Dijkstra** + `PriorityQueue`, O(E log V).
-- Order with dependencies: **topological sort**; not every node placed means a cycle.
-- Edges arriving, "same group?" queries: **union-find**, close to O(1)/operation.
-- DP: overlapping subproblems; define `dp[...]` in words before writing the formula.
-- Traps: mark visited when you **put a node in** the queue; 0/1 knapsack loops capacity downwards.
-
-**Picture it:** BFS is an oil spill spreading; Dijkstra spreads by real travel time; DP is filling a spreadsheet from cells already filled.
-:::
-
-**At a glance:**
-
 ```mermaid
 flowchart TD
-  Q{"Signal in the problem"} -->|"Grid, connected regions"| G["BFS/DFS on the grid"]
-  Q -->|"Shortest, unweighted"| B["BFS by levels"]
-  Q -->|"Shortest, non-negative weights"| D["Dijkstra + PriorityQueue"]
-  Q -->|"Order with dependencies"| T["Topological sort, Kahn"]
-  Q -->|"Same group, edges arrive"| U["Union-find"]
-  Q -->|"Count ways, min, max, repeats"| P["Dynamic programming"]
-  P --> P1["Top-down memo"]
-  P --> P2["Bottom-up table"]
+  Q{"Signal in the problem"} -->|"grid, connected regions"| G["BFS/DFS on a grid"]
+  Q -->|"shortest, unweighted"| B["Level-order BFS"]
+  Q -->|"shortest, non-negative weights"| D["Dijkstra + PriorityQueue"]
+  Q -->|"ordering with dependencies"| T["Topological sort"]
+  Q -->|"same group, edges added over time"| U["Union-find"]
+  Q -->|"count ways, min, max, repeated subproblems"| P["Dynamic programming"]
 ```
+
+- Graphs use **adjacency lists**; a 2D grid is an implicit graph where each cell connects to 4 neighbors. BFS/DFS: O(V + E).
+- Unweighted shortest path: **BFS**; non-negative weights: **Dijkstra** + `PriorityQueue`, O(E log V).
+- Dependency order: **topological sort**; if not every node gets placed, there's a cycle. Edges added over time with "same group?" questions: **union-find**.
+- **DP**: repeated subproblems; define `dp[...]` in words before writing the recurrence.
+- Traps: mark visited when **enqueuing**; 0/1 knapsack iterates capacity downward.
+
+**Read on if:** you're preparing for algorithm interviews, or reviewing AI code with BFS, Dijkstra or a DP table.
+:::
 
 ::::sheet
 ### Representing graphs
@@ -98,846 +91,126 @@ for (int i = 0; i < weight.length; i++)
 - Using Dijkstra with negative edges gives wrong answers.
 ::::
 
-## 1. Graph representations, BFS and DFS
+## 1. The problem
 
-**Key idea:** store as an adjacency list `List<List<Integer>>`; BFS (queue) gives the shortest path by edge count, DFS (stack, recursion) suits regions and cycles.
+"Fewest coins" with denominations `{1, 3, 4}` and amount 6: the AI's greedy solution gives 3 coins (`4 + 1 + 1`); the right answer is 2 (`3 + 3`), and it passed every sample test because the samples used `{1, 5, 10}`. In the same session, BFS on a 1000×1000 grid took 40 seconds because cells were enqueued many times.
 
-| Storage | Memory | "Is u linked to v?" | Use when |
-| --- | --- | --- | --- |
-| Adjacency list | O(V + E) | O(degree of u) | sparse graphs: most problems |
-| Adjacency matrix | O(V²) | O(1) | dense graphs, small V |
+## 2. Key idea
 
-A 2D grid doesn't need a graph built: the neighbours of cell `(r, c)` are `(r ± 1, c)`, `(r, c ± 1)` that are still inside the grid.
+Recognize the signal in the problem first, then choose the technique. For **DP** the routine is: define `dp[...]` in one sentence → recurrence → base case → fill order. **Top-down memoization** is easy to write; **bottom-up tables** can't overflow the stack and often shrink memory.
 
-### 1.1. Number of islands (similar to LeetCode 200)
-
-**Problem:** a grid of `'1'` (land) and `'0'` (water); count the islands, where an island is land cells connected horizontally or vertically.
-
-**Idea:** on a land cell, increment the counter and BFS the whole island into `'0'`.
-
-::::deep[Solution: counting islands with BFS]
-```java
-import java.util.*;
-
-public class Main {
-    static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-
-    static int numIslands(char[][] grid) {
-        if (grid.length == 0) return 0;
-        int rows = grid.length, cols = grid[0].length, count = 0;
-        for (int r = 0; r < rows; r++) {
-            for (int c = 0; c < cols; c++) {
-                if (grid[r][c] != '1') continue;
-                count++;
-                Deque<int[]> queue = new ArrayDeque<>();
-                queue.offer(new int[]{r, c});
-                grid[r][c] = '0';                       // mark when enqueued, not when polled
-                while (!queue.isEmpty()) {
-                    int[] cell = queue.poll();
-                    for (int[] d : DIRS) {
-                        int nr = cell[0] + d[0], nc = cell[1] + d[1];
-                        if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] == '1') {
-                            grid[nr][nc] = '0';
-                            queue.offer(new int[]{nr, nc});
-                        }
-                    }
-                }
-            }
-        }
-        return count;
-    }
-
-    static char[][] grid(String... rows) {
-        char[][] g = new char[rows.length][];
-        for (int i = 0; i < rows.length; i++) g[i] = rows[i].toCharArray();
-        return g;
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(1, numIslands(grid("11110", "11010", "11000", "00000")));
-        check(3, numIslands(grid("11000", "11000", "00100", "00011")));
-        check(2, numIslands(grid("10", "01")));   // diagonal cells are two islands
-        check(0, numIslands(grid("000")));
-    }
-}
-```
-
-The solution modifies `grid` in place. If the input must not change, use a `boolean[][] visited`, and say so to the interviewer.
-
-:::pitfall[Marking visited when polling from the queue]{level=mid}
-If you only mark a cell on `poll()`, the same cell can be `offer`ed many times from different neighbours, so the queue bloats and gets much slower on big grids. Rule for BFS: mark **as soon as you enqueue**. Dijkstra is the exception: a distance is final only when it comes out of the heap.
-:::
-
-**Edge cases:** an empty grid; all water; two diagonal cells are **two** islands.
-::::
-
-**Complexity:** O(R·C) time and space.
-
-:::pitfall[Recursive DFS on a large grid overflows the stack]{level=mid}
-The recursion is as deep as the number of land cells. JDK 21, default stack, all-land grids: 100×100 runs, 300×300 throws `StackOverflowError`, 1000×1000 only runs with `-Xss64m`; the BFS version handles 1000×1000 fine.
-:::
-
-## 2. Topological sort: ordering with dependencies
-
-**Key idea:** order a directed graph's nodes so that for every edge `u → v`, `u` comes before `v`; it only works with **no cycle** (a DAG), so it doubles as cycle detection.
-
-Kahn: count each node's in-degree, enqueue nodes with in-degree 0, take them out one by one and decrement the in-degree of the nodes they point to.
-
-### 2.1. Course schedule (similar to LeetCode 207, 210)
-
-**Problem:** `n` courses, a pair `{a, b}` means take `b` before `a`; return an order covering every course, or an empty array if impossible.
-
-```java
-import java.util.*;
-
-public class Main {
-    static int[] findOrder(int numCourses, int[][] prerequisites) {
-        List<List<Integer>> next = new ArrayList<>();
-        for (int i = 0; i < numCourses; i++) next.add(new ArrayList<>());
-        int[] indegree = new int[numCourses];
-        for (int[] p : prerequisites) {          // p = {course, prerequisite}
-            next.get(p[1]).add(p[0]);
-            indegree[p[0]]++;
-        }
-        Deque<Integer> ready = new ArrayDeque<>();
-        for (int i = 0; i < numCourses; i++) if (indegree[i] == 0) ready.offer(i);
-        int[] order = new int[numCourses];
-        int taken = 0;
-        while (!ready.isEmpty()) {
-            int course = ready.poll();
-            order[taken++] = course;
-            for (int after : next.get(course)) {
-                if (--indegree[after] == 0) ready.offer(after);
-            }
-        }
-        return taken == numCourses ? order : new int[0];   // fewer => there is a cycle
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check("[0, 1, 2, 3]", Arrays.toString(findOrder(4, new int[][]{{1, 0}, {2, 0}, {3, 1}, {3, 2}})));
-        check("[]", Arrays.toString(findOrder(2, new int[][]{{1, 0}, {0, 1}})));   // cycle
-        check("[]", Arrays.toString(findOrder(1, new int[][]{{0, 0}})));           // self-dependency
-    }
-}
-```
-
-**Complexity:** O(V + E) time and space. **Edge cases:** no prerequisites; a two-course cycle; a course that depends on itself `{0, 0}`.
-
-## 3. Weighted shortest paths: Dijkstra
-
-**Key idea:** with **non-negative** weights, Dijkstra always expands the node with the smallest tentative distance, taken from a min-heap.
-
-`PriorityQueue` can't "decrease a key": push a new entry and **skip stale entries** when they come out.
-
-### 3.1. Network delay time (similar to LeetCode 743)
-
-**Problem:** a network of `n` nodes (1..n), directed edges `{u, v, w}` taking time w; send from `k`, return the time until every node has the signal, or -1.
-
-**Idea:** Dijkstra from `k`; the answer is the largest distance.
-
-::::deep[Solution: Dijkstra with a PriorityQueue]
-```java
-import java.util.*;
-
-public class Main {
-    static int networkDelayTime(int[][] times, int n, int k) {
-        List<List<int[]>> adj = new ArrayList<>();
-        for (int i = 0; i <= n; i++) adj.add(new ArrayList<>());
-        for (int[] t : times) adj.get(t[0]).add(new int[]{t[1], t[2]});   // u -> (v, w)
-
-        int[] dist = new int[n + 1];
-        Arrays.fill(dist, Integer.MAX_VALUE);
-        dist[k] = 0;
-        PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(a -> a[1])); // (node, dist)
-        pq.offer(new int[]{k, 0});
-        while (!pq.isEmpty()) {
-            int[] top = pq.poll();
-            int u = top[0], d = top[1];
-            if (d > dist[u]) continue;                    // stale entry, a shorter path was found
-            for (int[] edge : adj.get(u)) {
-                int v = edge[0], nd = d + edge[1];
-                if (nd < dist[v]) {
-                    dist[v] = nd;
-                    pq.offer(new int[]{v, nd});
-                }
-            }
-        }
-        int worst = 0;
-        for (int i = 1; i <= n; i++) {
-            if (dist[i] == Integer.MAX_VALUE) return -1;
-            worst = Math.max(worst, dist[i]);
-        }
-        return worst;
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(2, networkDelayTime(new int[][]{{2, 1, 1}, {2, 3, 1}, {3, 4, 1}}, 4, 2));
-        check(-1, networkDelayTime(new int[][]{{1, 2, 1}}, 2, 2));
-        // the detour 1->3->4->2 (cost 3) beats the direct edge 1->2 (cost 10)
-        check(3, networkDelayTime(new int[][]{{1, 2, 10}, {1, 3, 1}, {3, 4, 1}, {4, 2, 1}}, 4, 1));
-    }
-}
-```
-
-One test has a three-edge detour (total 3) that is cheaper than the direct edge (10): exactly where plain BFS would go wrong.
-
-**Edge cases:** an unreachable node; a single node.
-::::
-
-**Complexity:** O(E log V) time, O(V + E) space.
-
-:::pitfall[Dijkstra gives wrong answers with negative edges]{level=senior}
-A node's distance is assumed final once it leaves the heap; a later negative edge breaks that. Use Bellman-Ford, O(V·E), which also detects negative cycles.
-:::
-
-## 4. Union-find: merging groups as you go
-
-**Key idea:** each disjoint group is a tree with a representative root; `find` returns the root, `union` links two roots.
-
-With **path compression** and **union by rank**, each operation is nearly O(1) (precisely O(α(n)), where α grows extremely slowly).
-
-### 4.1. Redundant connection (similar to LeetCode 684)
-
-**Problem:** a tree with n nodes got exactly one extra edge; return the edge whose removal leaves a tree (if several, the one that appears last).
-
-**Idea:** add the edges to union-find one by one; the first edge whose ends are **already in the same group** closes the cycle.
-
-::::deep[Solution: union-find with path compression and union by rank]
-```java
-import java.util.*;
-
-public class Main {
-    static class UnionFind {
-        private final int[] parent, rank;
-        UnionFind(int n) {
-            parent = new int[n];
-            rank = new int[n];
-            for (int i = 0; i < n; i++) parent[i] = i;
-        }
-        int find(int x) {
-            while (parent[x] != x) {
-                parent[x] = parent[parent[x]];          // path halving
-                x = parent[x];
-            }
-            return x;
-        }
-        boolean union(int a, int b) {
-            int ra = find(a), rb = find(b);
-            if (ra == rb) return false;                 // already connected
-            if (rank[ra] < rank[rb]) { int t = ra; ra = rb; rb = t; }
-            parent[rb] = ra;                            // attach the shorter tree under the taller
-            if (rank[ra] == rank[rb]) rank[ra]++;
-            return true;
-        }
-    }
-
-    static int[] findRedundantConnection(int[][] edges) {
-        UnionFind uf = new UnionFind(edges.length + 1);
-        for (int[] e : edges) if (!uf.union(e[0], e[1])) return e;
-        return new int[0];
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check("[2, 3]", Arrays.toString(findRedundantConnection(new int[][]{{1, 2}, {1, 3}, {2, 3}})));
-        check("[1, 4]", Arrays.toString(findRedundantConnection(new int[][]{{1, 2}, {2, 3}, {3, 4}, {1, 4}, {1, 5}})));
-    }
-}
-```
-
-`find` here uses "path halving" (point each node at its grandparent), a form of path compression without recursion.
-
-:::tradeoff[Union-find or BFS/DFS for connected components]{level=senior}
-- **BFS/DFS**: a fixed graph, asked once, O(V + E), and you get the path too.
-- **Union-find**: edges keep arriving ("A friends B") interleaved with "same group?" queries. In exchange you can't delete edges and you don't get a path.
-:::
-
-**Edge cases:** nodes are numbered from 1, so the arrays need `n + 1` slots.
-::::
-
-**Complexity:** O(E·α(V)), effectively O(E).
-
-## 5. Dynamic programming
-
-**Key idea:** use it when the problem asks for **the number of ways**, **a min/max** or **whether it's possible**, and the big answer is built from smaller subproblems.
-
-Process: define `dp[...]` in one sentence → transition → base case → fill order.
-
-A **top-down memo** is easy to write; a **bottom-up table** can't overflow the stack and often shrinks memory ([the recursion practice post](/en/posts/bai-tap-de-quy-va-sap-xep)).
-
-| Problem | `dp` state | Transition |
+| Problem | State | Recurrence |
 | --- | --- | --- |
-| Climbing stairs | `ways[i]`: ways to reach step i | `ways[i-1] + ways[i-2]` |
-| Coin change | `dp[a]`: fewest coins for amount a | `min(dp[a - c] + 1)` |
+| Coin change | `dp[a]`: fewest coins making a | `min(dp[a - c] + 1)` |
 | LIS | `dp[i]`: longest increasing run ending at i | `max(dp[j] + 1)` with `nums[j] < nums[i]` |
-| LCS | `dp[i][j]`: LCS of `a[0..i)`, `b[0..j)` | match: diagonal + 1; else: `max` of two cells |
+| LCS | `dp[i][j]`: LCS of `a[0..i)`, `b[0..j)` | match: diagonal + 1; else `max` of two cells |
 | 0/1 knapsack | `dp[c]`: best value with capacity c | `max(dp[c], dp[c - w] + v)`, c descending |
-| Edit distance | `dp[i][j]`: edits turning `a[0..i)` into `b[0..j)` | match: diagonal; else: `1 + min` of three cells |
+| Edit distance | `dp[i][j]`: edits turning `a[0..i)` into `b[0..j)` | match: diagonal; else `1 + min` of three cells |
 
-### 5.2. Coin change, fewest coins (similar to LeetCode 322)
-
-**Problem:** given coin denominations (unlimited supply) and an `amount`, find the fewest coins that make exactly that amount, or -1.
-
-**Idea:** the last coin is some `c`, and the rest `a - c` must use the fewest coins. "Infinity" is `amount + 1` so that `+1` can't overflow.
-
-```java
-import java.util.*;
-
-public class Main {
-    static int coinChange(int[] coins, int amount) {
-        int[] dp = new int[amount + 1];                // dp[a] = fewest coins for amount a
-        Arrays.fill(dp, amount + 1);                   // "infinity" that cannot overflow
-        dp[0] = 0;
-        for (int a = 1; a <= amount; a++) {
-            for (int c : coins) {
-                if (c <= a) dp[a] = Math.min(dp[a], dp[a - c] + 1);
-            }
-        }
-        return dp[amount] > amount ? -1 : dp[amount];
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(3, coinChange(new int[]{1, 2, 5}, 11));
-        check(-1, coinChange(new int[]{2}, 3));
-        check(0, coinChange(new int[]{1}, 0));
-        check(2, coinChange(new int[]{1, 3, 4}, 6));   // greedy would give 3
-    }
-}
-```
-
-::::deep[The same problem, written top-down with memo]
-```java
-import java.util.*;
-
-public class Main {
-    static int coinChangeMemo(int[] coins, int amount) {
-        int[] memo = new int[amount + 1];
-        Arrays.fill(memo, -2);                         // -2 = not computed yet
-        return minCoins(coins, amount, memo);
-    }
-    private static int minCoins(int[] coins, int rest, int[] memo) {
-        if (rest == 0) return 0;
-        if (memo[rest] != -2) return memo[rest];
-        int best = Integer.MAX_VALUE;
-        for (int c : coins) {
-            if (c > rest) continue;
-            int sub = minCoins(coins, rest - c, memo);
-            if (sub >= 0) best = Math.min(best, sub + 1);
-        }
-        return memo[rest] = (best == Integer.MAX_VALUE ? -1 : best);
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(3, coinChangeMemo(new int[]{1, 2, 5}, 11));
-        check(-1, coinChangeMemo(new int[]{2}, 3));
-        check(2, coinChangeMemo(new int[]{1, 3, 4}, 6));
-    }
-}
-```
-
-You must tell "not computed yet" (-2) apart from "impossible" (-1), otherwise impossible states are recomputed forever. With a large `amount` (around 10⁵ with a coin of 1), the recursion depth equals `amount` and the stack can overflow: that's why the bottom-up version is the default choice.
-
-Greedy largest-coin-first only works for a few special coin systems.
-
-**Edge cases:** `amount = 0` returns 0; `[2]` with 3 returns -1.
-::::
-
-**Complexity:** O(amount · k) for k denominations, O(amount) space.
-
-:::pitfall[Greedy largest-coin-first does not give the fewest coins]{level=mid}
-`{1, 3, 4}`, amount 6: greedy gives `4 + 1 + 1` (3 coins), but the answer is `3 + 3` (2 coins). Bring up this counterexample when explaining why you need DP.
-:::
-
-:::::deep[More graph and dynamic programming practice]
-### 1.2. Shortest path in a binary matrix (similar to LeetCode 1091)
-
-**Problem:** an n×n grid of 0 (open) and 1 (blocked); find the number of cells on the shortest path from the top-left to the bottom-right corner, moving in 8 directions, or -1 if there is none.
-
-**Idea:** every step costs the same, so **BFS by levels**: the first time you reach the target is the shortest.
-
-::::deep[Solution: BFS on an 8-direction grid]
-```java
-import java.util.*;
-
-public class Main {
-    static int shortestPathBinaryMatrix(int[][] grid) {
-        int n = grid.length;
-        if (grid[0][0] == 1 || grid[n - 1][n - 1] == 1) return -1;
-        Deque<int[]> queue = new ArrayDeque<>();
-        queue.offer(new int[]{0, 0});
-        grid[0][0] = 1;                                     // visited
-        for (int dist = 1; !queue.isEmpty(); dist++) {
-            for (int size = queue.size(); size > 0; size--) {
-                int[] cell = queue.poll();
-                if (cell[0] == n - 1 && cell[1] == n - 1) return dist;
-                for (int dr = -1; dr <= 1; dr++) {
-                    for (int dc = -1; dc <= 1; dc++) {
-                        int r = cell[0] + dr, c = cell[1] + dc;
-                        if (r >= 0 && r < n && c >= 0 && c < n && grid[r][c] == 0) {
-                            grid[r][c] = 1;
-                            queue.offer(new int[]{r, c});
-                        }
-                    }
-                }
-            }
-        }
-        return -1;
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(2, shortestPathBinaryMatrix(new int[][]{{0, 1}, {1, 0}}));
-        check(4, shortestPathBinaryMatrix(new int[][]{{0, 0, 0}, {1, 1, 0}, {1, 1, 0}}));
-        check(-1, shortestPathBinaryMatrix(new int[][]{{1, 0, 0}, {1, 1, 0}, {1, 1, 0}}));
-        check(1, shortestPathBinaryMatrix(new int[][]{{0}}));
-    }
-}
-```
-
-**Edge cases:** start or end blocked; a 1×1 grid (answer 1).
-::::
-
-**Complexity:** O(n²) time and space.
-
-### 5.1. Climbing stairs (similar to LeetCode 70)
-
-**Problem:** each move climbs 1 or 2 steps; how many ways are there to reach step n?
-
-**Idea:** the last move is 1 step (from n-1) or 2 steps (from n-2), so this is Fibonacci; keep only the last two numbers.
-
-```java
-import java.util.*;
-
-public class Main {
-    static int climbStairs(int n) {
-        int prev = 1, cur = 1;                 // ways(0), ways(1)
-        for (int i = 2; i <= n; i++) {
-            int next = prev + cur;
-            prev = cur;
-            cur = next;
-        }
-        return cur;
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(1, climbStairs(1));
-        check(8, climbStairs(5));
-        check(1836311903, climbStairs(45));
-    }
-}
-```
-
-**Complexity:** O(n), O(1) space. **Edge cases:** n = 1; n = 45 still fits an `int` (1,836,311,903), beyond that you need `long`.
-
-### 5.3. Longest increasing subsequence (similar to LeetCode 300)
-
-**Problem:** the length of the longest strictly increasing subsequence (keeps order, needn't be contiguous).
-
-**Idea:** the O(n²) version follows the table above. The O(n log n) version: `tails[len - 1]` = the smallest last element of an increasing run of length `len`; each new number binary-searches its slot.
-
-```java
-import java.util.*;
-
-public class Main {
-    static int lengthOfLIS(int[] nums) {
-        int[] tails = new int[nums.length];            // tails[len-1] = smallest tail of an increasing run of length len
-        int size = 0;
-        for (int x : nums) {
-            int lo = 0, hi = size;
-            while (lo < hi) {                          // first tail >= x
-                int mid = (lo + hi) >>> 1;
-                if (tails[mid] < x) lo = mid + 1; else hi = mid;
-            }
-            tails[lo] = x;
-            if (lo == size) size++;
-        }
-        return size;
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(4, lengthOfLIS(new int[]{10, 9, 2, 5, 3, 7, 101, 18}));
-        check(1, lengthOfLIS(new int[]{7, 7, 7, 7}));
-        check(0, lengthOfLIS(new int[]{}));
-    }
-}
-```
-
-::::deep[The O(n²) version and checking that both agree]
-```java
-import java.util.*;
-
-public class Main {
-    static int lisQuadratic(int[] nums) {
-        int[] dp = new int[nums.length];               // dp[i] = LIS ending at i
-        int best = 0;
-        for (int i = 0; i < nums.length; i++) {
-            dp[i] = 1;
-            for (int j = 0; j < i; j++) if (nums[j] < nums[i]) dp[i] = Math.max(dp[i], dp[j] + 1);
-            best = Math.max(best, dp[i]);
-        }
-        return best;
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(4, lisQuadratic(new int[]{0, 1, 0, 3, 2, 3}));
-        check(4, lisQuadratic(new int[]{10, 9, 2, 5, 3, 7, 101, 18}));
-        check(1, lisQuadratic(new int[]{7, 7, 7, 7}));
-    }
-}
-```
-
-I ran both versions on 500 random arrays (length 0 to 29, values -20 to 19, many duplicates): every result matched. Note that `tails` is **not** a real increasing subsequence of the array; only its length is meaningful. "First element ≥ x" is the lower-bound variant from [binary search](/en/posts/de-quy-va-tim-kiem-nhi-phan).
-
-**Edge cases:** an empty array (0); all values equal (1, because it must be strictly increasing).
-::::
-
-**Complexity:** O(n log n) time, O(n) space.
-
-### 5.4. Longest common subsequence (similar to LeetCode 1143)
-
-**Problem:** given two strings, find the length of their longest common subsequence (LCS).
-
-**Idea:** look at the last characters of the two prefixes: if they match, both join the LCS; if not, drop the last character of one string.
-
-```java
-import java.util.*;
-
-public class Main {
-    static int longestCommonSubsequence(String a, String b) {
-        int m = a.length(), n = b.length();
-        int[][] dp = new int[m + 1][n + 1];            // dp[i][j] = LCS of a[0..i) and b[0..j)
-        for (int i = 1; i <= m; i++) {
-            for (int j = 1; j <= n; j++) {
-                dp[i][j] = a.charAt(i - 1) == b.charAt(j - 1)
-                        ? dp[i - 1][j - 1] + 1
-                        : Math.max(dp[i - 1][j], dp[i][j - 1]);
-            }
-        }
-        return dp[m][n];
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(3, longestCommonSubsequence("abcde", "ace"));
-        check(0, longestCommonSubsequence("abc", "def"));
-        check(0, longestCommonSubsequence("", "abc"));
-    }
-}
-```
-
-**Complexity:** O(m·n); if you only need the length, keep two rows for O(n) memory. **Edge cases:** an empty string; no common characters.
-
-### 5.5. 0/1 knapsack and partition into equal halves (similar to LeetCode 416)
-
-**Problem:** (a) 0/1 knapsack: each item has a weight and a value and can be taken **at most once**; find the best value within capacity C. (b) can an array of positive numbers be split into two parts with equal sums?
-
-**Idea:** loop c **from high to low** so that `dp[c - w]` still holds the value **before** this item was considered. Problem (b) is a knapsack asking "can we hit exactly sum/2?".
-
-```java
-import java.util.*;
-
-public class Main {
-    static int knapsack(int[] weight, int[] value, int capacity) {
-        int[] dp = new int[capacity + 1];              // dp[c] = best value with capacity c
-        for (int i = 0; i < weight.length; i++) {
-            for (int c = capacity; c >= weight[i]; c--) {   // backwards: each item used at most once
-                dp[c] = Math.max(dp[c], dp[c - weight[i]] + value[i]);
-            }
-        }
-        return dp[capacity];
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(9, knapsack(new int[]{1, 3, 4, 5}, new int[]{1, 4, 5, 7}, 7));
-        check(0, knapsack(new int[]{5}, new int[]{10}, 4));
-        check(10, knapsack(new int[]{2}, new int[]{10}, 4));   // the item is taken once, not twice
-    }
-}
-```
-
-::::deep[Solution: partition into equal halves]
-```java
-import java.util.*;
-
-public class Main {
-    static boolean canPartition(int[] nums) {
-        int sum = Arrays.stream(nums).sum();
-        if (sum % 2 == 1) return false;
-        int target = sum / 2;
-        boolean[] reach = new boolean[target + 1];
-        reach[0] = true;
-        for (int x : nums) {
-            for (int s = target; s >= x; s--) reach[s] |= reach[s - x];
-        }
-        return reach[target];
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(true, canPartition(new int[]{1, 5, 11, 5}));
-        check(false, canPartition(new int[]{1, 2, 3, 5}));
-    }
-}
-```
-
-`reach[s]` = can some subset sum to exactly s. An odd total returns `false` immediately.
-
-Checking the loop direction: one item of weight 2 and value 10, capacity 4: looping downwards gives 10 (correct), upwards gives 20.
-
-**Edge cases:** no item fits.
-::::
-
-**Complexity:** O(n·C) time, O(C) space: "pseudo-polynomial", useless when C is around 10⁹.
-
-:::pitfall[A 0/1 knapsack that loops capacity upwards reuses items]{level=mid}
-If `c` goes upwards, `dp[c - w]` may already include this item: that's the **unbounded** knapsack, right for coin change, wrong for 0/1.
-:::
-
-### 5.6. Edit distance (similar to LeetCode 72)
-
-**Problem:** the minimum number of operations (insert, delete, replace one character) to turn the first string into the second.
-
-**Idea:** if the last characters match it costs nothing; otherwise 1 + the minimum of replace (diagonal), delete (above), insert (left). Base case: turning a prefix of length i into the empty string takes i deletions.
-
-::::deep[Solution: edit distance]
-```java
-import java.util.*;
-
-public class Main {
-    static int minDistance(String a, String b) {
-        int m = a.length(), n = b.length();
-        int[][] dp = new int[m + 1][n + 1];            // dp[i][j] = edits to turn a[0..i) into b[0..j)
-        for (int i = 0; i <= m; i++) dp[i][0] = i;     // delete everything
-        for (int j = 0; j <= n; j++) dp[0][j] = j;     // insert everything
-        for (int i = 1; i <= m; i++) {
-            for (int j = 1; j <= n; j++) {
-                if (a.charAt(i - 1) == b.charAt(j - 1)) dp[i][j] = dp[i - 1][j - 1];
-                else dp[i][j] = 1 + Math.min(dp[i - 1][j - 1],              // replace
-                                    Math.min(dp[i - 1][j], dp[i][j - 1])); // delete, insert
-            }
-        }
-        return dp[m][n];
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(3, minDistance("horse", "ros"));
-        check(5, minDistance("intention", "execution"));
-        check(3, minDistance("", "abc"));
-        check(0, minDistance("abc", "abc"));
-    }
-}
-```
-
-Test results: `horse → ros` = 3, `intention → execution` = 5, `"" → abc` = 3, two equal strings = 0.
-::::
-
-**Complexity:** O(m·n) time, memory can drop to O(n). Used in spelling suggestions and fuzzy search.
-:::::
-
-## 6. Pattern cheat table
-
-**Key idea:** find the signal, pick the technique, state the complexity **before** you code.
-
-| Signal in the problem | Technique | Typical complexity |
+| Technique | Use when | Don't use when |
 | --- | --- | --- |
-| By level; shortest, unweighted | BFS | O(V + E) |
-| Grid, count regions, flood fill | BFS/DFS on the grid | O(R·C) |
-| Order with dependencies; directed cycle | topological sort | O(V + E) |
-| Shortest, non-negative weights | Dijkstra + heap | O(E log V) |
-| "Same group?", edges arrive over time | union-find | near O(1) |
-| Count ways, min/max, repeated subproblems | dynamic programming | states × cost per state |
-| Two strings, matching prefixes | 2D DP | O(m·n) |
-| Take or skip each item, capped total | knapsack | O(n · C) |
+| BFS | shortest by edge count | edges have different weights |
+| Dijkstra | non-negative weights | negative edges (use Bellman-Ford) |
+| Recursive DFS | small regions, cycle detection | large grids: depth equals cell count, stack overflow |
+| Greedy | there's a proof (non-overlapping intervals, canonical coins) | no counterexample has been ruled out |
 
-::::deep[Tree, heap and TreeMap patterns]
-| Signal in the problem | Technique | Typical complexity |
-| --- | --- | --- |
-| Fact about a whole tree (height, diameter, LCA) | recursion "ask both children" | O(n) |
-| K largest, merge K sequences | heap of size K | O(n log K) |
-| Median of a stream | two heaps | O(log n) |
-| Neighbour ≤ x, ≥ x in a changing set | `TreeMap` | O(log n) |
-::::
-
-## Exercises
-
-### Exercise 1: Rotting oranges (similar to LeetCode 994)
-
-**Problem:** a grid of 0 (empty), 1 (fresh orange), 2 (rotten orange). Every minute, rotten oranges rot the fresh oranges next to them. Return the minutes until no fresh orange is left, or -1.
-
-::::deep[Solution to Exercise 1: multi-source BFS]
-Put **all** rotten oranges into the queue at the start (multi-source BFS); each BFS level is one minute. Count the fresh oranges to know when you're done and to detect oranges that are never reached.
+## 3. In Java
 
 ```java
-import java.util.*;
+static int coinChange(int[] coins, int amount) {      // {1,3,4}, 6 -> 2
+    int[] dp = new int[amount + 1];
+    Arrays.fill(dp, amount + 1);                      // "infinity" that doesn't overflow on +1
+    dp[0] = 0;
+    for (int a = 1; a <= amount; a++)
+        for (int c : coins)
+            if (c <= a) dp[a] = Math.min(dp[a], dp[a - c] + 1);
+    return dp[amount] > amount ? -1 : dp[amount];
+}
 
-public class Main {
-    static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+// Dijkstra: PriorityQueue can't "decrease key", so push a new entry and skip stale ones on poll
+PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(x -> x[1]));
+pq.offer(new int[]{src, 0});
+while (!pq.isEmpty()) {
+    int[] cur = pq.poll();
+    if (cur[1] > dist[cur[0]]) continue;              // stale entry
+    for (int[] e : adj.get(cur[0]))
+        if (cur[1] + e[1] < dist[e[0]]) { dist[e[0]] = cur[1] + e[1]; pq.offer(new int[]{e[0], dist[e[0]]}); }
+}
+```
 
-    static int orangesRotting(int[][] grid) {
-        int rows = grid.length, cols = grid[0].length, fresh = 0;
-        Deque<int[]> queue = new ArrayDeque<>();
-        for (int r = 0; r < rows; r++)
-            for (int c = 0; c < cols; c++) {
-                if (grid[r][c] == 2) queue.offer(new int[]{r, c});   // every rotten orange is a source
-                else if (grid[r][c] == 1) fresh++;
-            }
-        int minutes = 0;
-        while (fresh > 0 && !queue.isEmpty()) {
-            for (int size = queue.size(); size > 0; size--) {
-                int[] cell = queue.poll();
-                for (int[] d : DIRS) {
-                    int r = cell[0] + d[0], c = cell[1] + d[1];
-                    if (r >= 0 && r < rows && c >= 0 && c < cols && grid[r][c] == 1) {
-                        grid[r][c] = 2;
-                        fresh--;
-                        queue.offer(new int[]{r, c});
-                    }
-                }
-            }
-            minutes++;
-        }
-        return fresh == 0 ? minutes : -1;
-    }
+Complexity: coin change O(amount · k); Dijkstra O(E log V). Other languages: Python has `heapq` and `collections.deque`; Go has `container/heap`.
 
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
+::::deep[Topological sort, union-find and knapsack]
+- **Kahn**: count each node's in-degree, enqueue nodes with in-degree 0, pop them and decrement their targets' in-degrees. Fewer than n nodes popped means a cycle.
+- **Union-find**: each group is a tree with a representative root; `find` with path compression and `union` by rank make each operation nearly O(1). The first edge whose ends are already in one group closes a cycle.
+- **0/1 knapsack** with a 1D array: iterate capacity **downward** (`for c = W down to w`) so each item is used once. Iterating upward turns it into unbounded knapsack.
+- **LIS** in O(n log n): keep a `tails` array and binary search the replacement position.
+::::
 
-    public static void main(String[] args) {
-        check(4, orangesRotting(new int[][]{{2, 1, 1}, {1, 1, 0}, {0, 1, 1}}));
-        check(-1, orangesRotting(new int[][]{{2, 1, 1}, {0, 1, 1}, {1, 0, 1}}));
-        check(0, orangesRotting(new int[][]{{0, 2}}));
+## 4. Working with AI
+
+**Hand to AI:** random tests comparing a solution with brute force, converting recursive DFS to BFS, drawing a DP table for a small input.
+
+**Check yourself in AI-written code:**
+
+- [ ] Greedy solutions come with a proof or a counterexample check.
+- [ ] BFS marks visited on enqueue, not on dequeue.
+- [ ] Dijkstra skips stale entries and isn't used with negative edges.
+- [ ] `dp[...]` has a one-sentence definition; "infinity" doesn't overflow when added to.
+- [ ] Large grids don't use recursive DFS.
+
+## 5. Exercises
+
+### Exercise 1: Review a grid BFS
+
+The AI wrote a shortest-path BFS and says "O(R·C)". On a 1000×1000 grid with many open cells, it's very slow and memory-hungry. Find the bug and fix it.
+
+```java
+while (!queue.isEmpty()) {
+    int[] cur = queue.poll();
+    if (visited[cur[0]][cur[1]]) continue;
+    visited[cur[0]][cur[1]] = true;
+    for (int[] d : DIRS) {
+        int r = cur[0] + d[0], c = cur[1] + d[1];
+        if (inside(r, c) && grid[r][c] == 0 && !visited[r][c]) queue.offer(new int[]{r, c, cur[2] + 1});
     }
 }
 ```
 
-O(R·C). Edge cases: no fresh oranges (0 minutes), fresh oranges but no rotten ones (-1).
-::::
+::::deep[Solution 1]
+Marking visited on **dequeue** lets every neighbor enqueue a cell before it's dequeued: up to 4 copies (8 with 8 directions). The queue balloons several times over, and memory and time grow with it.
 
-### Exercise 2: House robber (similar to LeetCode 198)
-
-**Problem:** each house on a street holds some money; you can't take two adjacent houses. Find the largest total.
-
-::::deep[Solution to Exercise 2: DP with two states]
-At each house there are only two states: take it or skip it. Taking this house means the previous one was skipped; skipping it means the best of the two previous states.
+Fix: mark it as soon as it's enqueued.
 
 ```java
-import java.util.*;
-
-public class Main {
-    static int rob(int[] nums) {
-        int skip = 0, take = 0;            // best so far if we skipped / took the previous house
-        for (int x : nums) {
-            int newTake = skip + x;
-            skip = Math.max(skip, take);
-            take = newTake;
-        }
-        return Math.max(skip, take);
-    }
-
-    static void check(Object expected, Object actual) {
-        String e = String.valueOf(expected), a = String.valueOf(actual);
-        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
-    }
-
-    public static void main(String[] args) {
-        check(4, rob(new int[]{1, 2, 3, 1}));
-        check(12, rob(new int[]{2, 7, 9, 3, 1}));
-        check(0, rob(new int[]{}));
-    }
+if (inside(r, c) && grid[r][c] == 0 && !visited[r][c]) {
+    visited[r][c] = true;
+    queue.offer(new int[]{r, c, cur[2] + 1});
 }
 ```
 
-O(n) time, O(1) space. `[1, 2, 3, 1]` gives 4, `[2, 7, 9, 3, 1]` gives 12, an empty array gives 0.
+Mark the start cell before enqueuing it too. Both versions return the right answer; only the cost differs.
 ::::
 
-::::deep[How I tested every solution]
-Every solution lives in one file, `GraphsDp.java`, with a self-checking `main`, run with `java GraphsDp.java` on JDK 21. Result: `passed=55 failed=0`.
+### Exercise 2: A 0/1 knapsack broken by loop direction
 
-- Islands: the 1-island and 3-island examples, all water, two diagonal cells (2 islands), a 1000×1000 all-land grid (1 island, no stack overflow with BFS).
-- Courses: the test checks the returned order **satisfies every prerequisite** instead of comparing a fixed array; a two-course cycle; no prerequisites; a self-dependency.
-- Grid BFS: 2×2 diagonal (2), a 3×3 detour (4), blocked start, 1×1, no path.
-- Dijkstra: the basic example (2), an unreachable node (-1), a three-edge detour cheaper than the direct edge (3), a single node (0).
-- Union-find: a triangle cycle, a cycle in the middle of the list.
-- DP: stairs 1, 2, 5, 45. Coin change, both versions, with `{1, 3, 4}` → 6 (the greedy counterexample). LIS versions agreeing on 500 random arrays. LCS, knapsack and partition, edit distance (four cases).
-- A separate measurement of recursive DFS stack limits on all-land grids: 100×100 runs, 300×300 `StackOverflowError`, 1000×1000 runs with `-Xss64m`.
+The AI wrote `for (item) for (c = w; c <= W; c++) dp[c] = max(dp[c], dp[c - w] + v)` for "each item at most once", with W = 10 and a single item of weight 3, value 5. The result is 15. Explain and fix.
+
+::::deep[Solution 2]
+Iterating `c` **upward** means `dp[c - w]` was already updated by this same item: `dp[3] = 5`, `dp[6] = dp[3] + 5 = 10`, `dp[9] = 15`. The item is taken three times: that's unbounded knapsack.
+
+Fix: `for (c = W; c >= w; c--)`. Then `dp[c - w]` still holds the value **before** this item, so each item is used at most once; the result is 5.
 ::::
 
-## Remember
+## Summary
 
-- [ ] BFS for shortest paths without weights; non-negative weights need Dijkstra.
-- [ ] Mark visited on enqueue; on big grids use BFS instead of recursive DFS.
-- [ ] Kahn: if not every node is placed, there's a cycle.
-- [ ] Union-find with path compression and union by rank: nearly O(1).
-- [ ] Define `dp[...]` in one sentence; 0/1 knapsack loops capacity downwards.
-- [ ] State signal, technique and complexity before coding (pattern table).
+- Recognize the signal: grid, shortest, weights, dependencies, groups, counting or min/max.
+- BFS for edge counts, Dijkstra for non-negative weights, skipping stale heap entries.
+- BFS marks visited on enqueue.
+- DP: define `dp[...]` in words first; greedy needs a proof.
+- 0/1 knapsack on a 1D array: capacity descending.
+
+Further reading: [Trees and heaps](/en/posts/cay-va-heap-cho-phong-van).
 
 ## Useful phrases for interviews
 

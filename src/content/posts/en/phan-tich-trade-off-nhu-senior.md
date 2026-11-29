@@ -11,33 +11,24 @@ tags: [trade-off, triz, cqrs, sidecar-pattern, boring-technology]
 
 > **Problem solving and trade-offs** series: [1. Problem solving](/en/posts/giai-quyet-van-de-va-trade-off) · **2. Analysing trade-offs**
 
-Once you understand the problem, you usually have several solutions, each good in some ways and bad in others. This post shows how to score options, settle on a balance point, or "break" a trade-off by separating components. Carried over from [part 1](/en/posts/giai-quyet-van-de-va-trade-off): **a problem is the gap between the reality a stakeholder perceives and the reality they expect**, closed by changing reality, changing perception or adjusting the expectation.
-
 :::summary
-- There's no "best option" in general: agree on the top three dimensions and their order **before** scoring.
-- Dimensional trade-offs are between quality attributes; alternative trade-offs are between concrete options.
-- Ideality = Σ benefits / (Σ resources + Σ harmful effects); options that cost almost nothing often win.
-- Two ways out: pick a sweet spot on the curve, or redesign to push the whole curve towards the origin.
-- Many trade-offs come from coupling; separating (sidecar, functional core, CQRS) shrinks them but brings new ones.
-- Default to boring technology; new technology carries harms nobody can list yet.
-- Trap #1: saying "this option has no downsides".
-
-**Picture it:** like buying a car: the family first agrees on what matters most (cheap, roomy or fuel-efficient), then compares models.
-:::
-
-**At a glance:**
-
 ```mermaid
 flowchart TD
-  A["Agree top 3 dimensions"] --> B["List the alternatives"]
+  A["Agree on the top 3 dimensions"] --> B["List the options"]
   B --> C["Score with Ideality"]
-  C --> D{"How to resolve?"}
-  D -->|"Pick a point"| E["Sweet spot on curve"]
+  C --> D{"How to handle it?"}
+  D -->|"Pick a point"| E["Sweet spot on the curve"]
   D -->|"Redesign"| F["Remove the coupling"]
-  F --> G["Push curve toward origin"]
-  E --> H["State what you trade"]
-  G --> H
 ```
+
+- There's no generic "best" option: agree on the top 3 dimensions and their order **before** scoring.
+- Ideality = Σ benefits / (Σ resources + Σ harms); an option that costs almost nothing often wins.
+- Two ways out: pick a sweet spot on the curve, or redesign to push the whole curve towards the origin.
+- Many trade-offs come from coupling; splitting (sidecar, functional core, CQRS) shrinks them but creates new ones.
+- Trap number one: saying "this option has no downsides".
+
+**Read on if:** your team keeps arguing between two designs.
+:::
 
 ::::sheet
 ### Dimensions depend on context
@@ -133,177 +124,41 @@ Call `.block()` on the `WebClient` `Mono` inside the WebFlux handler: 100% of re
 - Why can Reactor catch `block()` but not a blocking JDBC call?
 ::::
 
-## 1. What is a trade-off?
+## 1. The problem
 
-**Key idea:** there are several solutions, each good on some dimensions and bad on others; without trade-offs you'd need a lookup table, not a senior engineer.
+Two seniors argue for three meetings: a Redis cache or a read replica for the slow orders page. One silently prioritises latency, the other data freshness. In the end, one index and keyset pagination were enough.
 
-### 1.1 The dimensions depend on context
+## 2. Key idea
 
-"Best" always means best on the dimensions your context cares about. Step one: **agree with the stakeholders on the top three dimensions and their order**.
+Like buying a car: the family agrees on what matters most before comparing models. The first job is to **agree on the top 3 dimensions and their order**: startups usually favour speed and cost; banks favour reliability and security.
 
-| Context | Dimensions usually prioritised |
-| --- | --- |
-| Startup searching for product-market fit | Speed of delivery (agility), cost |
-| Large enterprise, bank | Reliability, security, scalability, compliance |
-| B2C product with many users | Performance, reliability |
+Don't say "I chose Kafka"; say "I prioritised throughput and replay over low latency and simplicity, so Kafka": state the choice in terms of what it favours.
 
-Arguments usually drag on because the two sides silently prioritise different dimensions.
+### 2.1 Scoring with ideality
 
-### 1.2 Dimensional and alternative trade-offs
+**Ideality = Σ Benefits / (Σ Resources + Σ Harmful effects)** (from TRIZ) forces you to look at the denominator: money, people, complexity, stale data, vendor lock-in. Two lifts overloaded at rush hour: "stagger clock-in times" beats "install another lift" because its denominator is close to zero.
 
-| Kind | Trade-off between | Examples |
+| Approach | Use when | Don't use when |
 | --- | --- | --- |
-| **Dimensional** | Quality attributes (problem space) | Security vs performance, consistency vs availability |
-| **Alternative** | Concrete options (solution space) | SQL vs NoSQL, monolith vs microservices, Kafka vs RabbitMQ |
+| **Sweet spot** (a 60-second cache TTL) | not your competitive core, near deadline, mistakes are cheap | load is about to grow 10x |
+| **Resolve the trade-off** (CDC-driven invalidation) | a recurring bottleneck, the sacrificed dimension is what users need | the team can't operate the new part yet |
 
-Don't just say "I chose Kafka"; say "I prioritised throughput and replayability over low latency and simplicity, so I chose Kafka".
+### 2.2 Coupling is the root of many trade-offs
 
-:::pitfall[Scoring options before agreeing on priorities]{level=senior}
-A table of five options × ten criteria looks objective, but without agreed weights everyone silently scores their own way. Settle the weights first, then record them in the ADR.
-:::
+Many trade-offs exist because two things that should be independent are bound together. Separate them and each side optimises on its own:
 
-::::deep[Quality attributes, more examples and ADRs]
-- These dimensions are quality attributes, one of the four groups of architectural drivers that pull on each other in [Pragmatic software architecture: architectural drivers](/en/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
-- When the argument is with a junior you mentor, the [mentoring post](/en/posts/mentoring-cho-senior-engineer) covers asking for their reasoning first, separating taste from principle, and disagree and commit.
-- More dimensional: security vs performance (encryption, authenticating every request), scalability vs cost, polished UI vs power and flexibility. More alternative: OOP vs FP.
-- Choosing microservices trades operational simplicity for independent deployment and scaling.
-- Criteria people argue about: latency? cost? time to market? Until they're settled, the argument never ends.
-- An ADR (Architecture Decision Record) captures one architectural decision and its reasons; when the context changes (a startup becoming an enterprise) people can still see why the old decision made sense.
-::::
+- **In time**: feature flags; batch at night, realtime by day.
+- **In space**: a **sidecar** handles TLS, retries, metrics; separate hot and cold data.
+- **Between part and whole**: **functional core, imperative shell**.
+- **By condition**: **CQRS**, separate write and read models.
 
-### 1.3 The ideality formula
+Splitting creates new trade-offs too: network hops, sync pipelines, eventual consistency. If the coupling doesn't hurt yet, keep it. Default to **boring technology**.
 
-TRIZ scores options with **Ideality = Σ Benefits / (Σ Resources required + Σ Harmful effects)**: it forces you to look at the denominator.
-
-| Component | Includes |
-| --- | --- |
-| *Benefits* | Gains on each dimension: lower p99, lower cost, higher reliability |
-| *Resources* | Money, people, time, operational complexity |
-| *Harmful effects* | Stale data, one more point of failure, vendor lock-in, security risk |
-
-Two elevators overloaded at rush hour: "widen the clock-in window" beats "install another elevator" despite a smaller benefit, because its denominator is close to zero.
-
-::::deep[Ideality: Seven-So-What and a scoring example]
-TRIZ is a Soviet method for inventive problem solving. The ideal solution delivers the benefit while costing and harming almost nothing. List harmful effects with Seven-So-What: ask "we do that, so what?" a few times for each option.
-
-Example, the slow order list page, scores 1–5, weighted by the agreed priorities:
-
-| Option | Benefit | Resource | Harm | Notes |
-| --- | --- | --- | --- | --- |
-| A suitable index + keyset pagination | 4 | 1 | 1 | Highest ideality, if the query plan confirms it |
-| Redis cache for the first page | 3 | 2 | 3 | Stale data, one more system, tricky invalidation |
-| Read replica | 3 | 3 | 2 | Replication lag, machine cost |
-| Move to Elasticsearch | 5 | 5 | 4 | Data sync, an entire extra stack |
-
-The numbers are just a device to make people state their assumptions. The real value is the discussion about why Redis's harm is a 3 and not a 1.
-::::
-
-### 1.4 Pick a sweet spot or resolve the trade-off
-
-The options sit on the Pareto front: improve X and Y gets worse.
-
-| Approach | Cache example |
-| --- | --- |
-| Pick a sweet spot | A 60-second TTL balances database load against freshness |
-| Resolve the trade-off | CDC (change data capture, reading the binlog/WAL) invalidates almost immediately: low database load, fresh data |
-
-A sweet spot is fast and low-risk but stops being right at 10× the load; resolving the trade-off can win on every dimension but adds components. Record in an ADR the point you chose and when you'd revisit it.
-
-::::deep[When to pick a sweet spot, when to resolve it]
-- A sweet spot always loses something on one dimension. Resolving costs design effort, adds components and brings harmful effects you don't know yet.
-- A new design pushes the whole curve towards the origin, where nothing is bad. CDC reads the binlog/WAL to learn which rows just changed.
-- A sweet spot uses known options; resolving means a new design, separating components or changing the data model.
-- Pick a sweet spot when the problem isn't your competitive core, the deadline is close, or mistakes are cheap.
-- Resolve it when it's a recurring bottleneck, the sacrificed dimension is something users genuinely need, and the team can run the new part.
-- Either way, the ADR records why as well.
-::::
-
-## 2. Traps when discussing trade-offs
-
-**Key idea:** seeing only the benefits of the option you like, and underestimating the harm of things you've never operated.
-
-**Seeing only one side.** Rich Hickey: programmers know the benefits of everything and the trade-offs of nothing.
-
-:::pitfall[Presenting an option with no downsides]{level=senior}
-"This option has no downsides" is a red flag. Always cover what it costs, how it fails, what it locks you into, and when you'd switch.
-
-Template: "I chose X because A and B matter most; in exchange we accept C; if load goes beyond N we'd move to Y."
-:::
-
-**Underestimating the unknown.** New technology has harmful effects the team hasn't hit yet, so default to **boring technology**: spend "innovation tokens" only on what differentiates you.
-
-::::deep[Boring or new technology: a rule for choosing]
-- Neal Ford and Mark Richards call it the first law of software architecture: everything is a trade-off; if you think you've found something that isn't, you just haven't identified the trade-off yet.
-- Say "no downsides" and listeners assume you haven't analysed it. "What it costs" means money, people, complexity; "how it fails" means failure modes.
-- Harmful effects of new technology: early-version bugs, thin documentation, a small hiring pool, missing monitoring tools. Every company has only a few innovation tokens; use boring tools, whose failure modes are well understood, for everything else.
-- The same goes for time estimates: don't guess at unknowns, timebox a spike, as in the [estimating and breaking down work post](/en/posts/uoc-luong-va-chia-viec).
-
-:::tradeoff[Boring technology vs new technology]{level=senior}
-- **Boring technology** (PostgreSQL, Redis, a well-modularised monolith): failure modes are known and documented, hiring is easy, tooling is mature. In exchange it may not be the absolute best fit for a specific problem.
-- **New technology**: may solve the problem markedly better, but carries unknown harmful effects (bugs, no operational experience, a small community). That cost is usually underestimated because nobody can list it.
-
-A practical rule: default to boring technology. Choose something new only when it addresses the product's real differentiator, someone on the team owns running it, and there's a way back. Before adding a system, ask "can the PostgreSQL we already run do 80% of this?" (for example, a table as a queue with `SKIP LOCKED` before standing up a broker).
-:::
-::::
-
-## 3. Coupling: the root of many trade-offs
-
-**Key idea:** many trade-offs exist because **two things that should be independent are tied together** (coupling); separate them and each side optimises for itself.
-
-For example: reads and writes sharing one model means optimising reads hurts writes; business logic mixed with I/O makes fast tests hard.
-
-TRIZ calls the ways of separating **separation principles**:
-
-| Principle | Software example |
-| --- | --- |
-| Separation in time | Feature flags; batch at night, real time by day |
-| Separation in space | A **sidecar** for TLS, retries, metrics; hot vs cold data |
-| Separation between parts and the whole | **Functional core, imperative shell** |
-| (Extension) Separation on condition | **CQRS**: separate write and read models |
-
-:::pitfall[Separating components to resolve a trade-off creates new trade-offs]{level=senior}
-Sidecars, CQRS and CDC all add something new: a network hop, a sync pipeline, eventual consistency, one more thing that can break at 2 a.m. If the coupling isn't causing measurable pain, leave it.
-:::
-
-::::deep[Separation principles: everyday examples, CQRS and sidecars]
-More coupling examples: with one shared model, optimising for reads (denormalising, lots of indexes) hurts writes and vice versa; with logic mixed into I/O, changing the database is scary; when every service handles its own TLS, retries and metrics, changing a security policy means redeploying every service.
-
-Before separating (including splitting services), rerun Seven-So-What on the new design and put the consequences in the ideality denominator.
-
-| Principle | Everyday example | Software example |
-| --- | --- | --- |
-| **Separation in time** | An umbrella folds when not in use and opens in the rain | A startup prioritises agility and cost first, reliability and security later, phase by phase; feature flags; batch at night, real time by day |
-| **Separation in space** | A multi-tool: a knife at one end, a hammer at the other | **Sidecar**: TLS, retries and metrics in a process next to the app; separating hot data (cache) from cold data (archive) |
-| **Separation between parts and the whole** | A bicycle chain: each link is rigid, the chain is flexible | **Functional core, imperative shell**: a pure, immutable, easily tested core; a thin shell that handles I/O and state |
-| (Extension) **Separation on condition** | Glasses that darken in sunlight | **CQRS**: a normalised write model, a denormalised read model, each optimised separately |
-
-:::tradeoff[CQRS: separate read and write models to resolve a trade-off]{level=senior}
-When one model serves both writes (normalisation, constraints, short transactions) and reads (pre-joined data, many indexes, full-text search), every optimisation for one side hurts the other. CQRS (Command Query Responsibility Segregation) splits it into a write model and one or more read models updated from events or CDC.
-
-- **Benefit:** each side is optimised and scaled independently.
-- **Cost:** reads lag behind (eventual consistency), there's a sync pipeline to monitor, and users may not immediately see their own changes (some screens need read-your-writes).
-
-It's only worth it when read and write load differ sharply, or read queries look nothing like the write structure. For ordinary CRUD, one model and a few indexes are enough.
-:::
-
-:::tradeoff[Sidecar or an in-process library]{level=senior}
-Cross-cutting concerns (mTLS, retries, rate limiting, metrics) can live in a library inside the app or in a sidecar (a service mesh such as Istio/Linkerd, or an agent next to the app).
-
-- **Library** (Resilience4j, Micrometer): no extra network hop, easy to debug. But one implementation per language, and changing a policy means redeploying every service.
-- **Sidecar**: separation in space, language-independent, and the platform team changes policies without touching app code. In exchange there's latency on every hop (typically around a millisecond or less), extra resources per pod, and one more layer to understand when debugging.
-
-A few services in one language: a library is usually enough. Dozens of services, several languages and uniform security requirements: a sidecar pays off.
-:::
-::::
-
-### 3.1 Functional core, imperative shell in Java
-
-The pure calculation core (no I/O) is tested with millisecond unit tests; the thin shell handling the database, transactions and clock needs only a few integration tests. Example, pricing a booking:
+## 3. In Java
 
 ```java
-// Functional core: pure, no I/O, no system clock
+// Functional core: pure, no I/O, no system clock: tested with JUnit in milliseconds
 record Quote(long nights, long subtotal, long discount, long total) {}
-
 final class Pricing {
     static Quote quote(List<Long> nightlyPrices) {
         long subtotal = nightlyPrices.stream().mapToLong(Long::longValue).sum();
@@ -312,87 +167,77 @@ final class Pricing {
     }
 }
 
-// Imperative shell: handles I/O, transactions, the clock
-@Service
-@RequiredArgsConstructor
-class BookingService {
-    private final AvailabilityRepository availability;
-    private final BookingRepository bookings;
-    private final Clock clock;
-
-    @Transactional
-    public Booking book(BookingRequest req) {
-        List<Long> prices = availability.lockNightlyPrices(req.homestayId(), req.checkin(), req.checkout());
-        Quote quote = Pricing.quote(prices);              // call the core
-        return bookings.save(Booking.from(req, quote, clock.instant()));
-    }
+// Imperative shell: thin, handles the DB, transactions, the clock; needs only a few integration tests
+@Transactional
+public Booking book(BookingRequest req) {
+    List<Long> prices = availability.lockNightlyPrices(req.homestayId(), req.checkin(), req.checkout());
+    Quote quote = Pricing.quote(prices);
+    return bookings.save(Booking.from(req, quote, clock.instant()));
 }
 ```
 
-The fields must be `final`: with `@RequiredArgsConstructor`, a non-final field isn't part of the constructor and never gets injected.
+Discount logic no longer needs a database to test.
 
-::::deep[Why pull out the core]
-The tangled version reads the clock, calls repositories and does the maths in one method, so testing the discount needs a database. `Pricing.quote` is tested with a few lines of JUnit, no Spring needed: the "fast tests vs realistic tests" trade-off is partly resolved. The core: input in, output out.
-::::
+::::deep[A scoring example and how to state downsides]
+A slow orders list page, scored 1–5:
 
-## 4. Applying it in system design interviews
-
-**Key idea:** clarify, break down, propose the simplest design, then for every decision say what you trade for what.
-
-| Step | What to do |
-| --- | --- |
-| 1. Clarify (5–10 minutes, [part 1](/en/posts/giai-quyet-van-de-va-trade-off)) | Who uses it, scale (QPS, data volume), the dimension that matters most |
-| 2. Break it down | Main flows, the hardest part (concurrent writes, hot spots) |
-| 3. Simplest design | Then evolve it around the bottlenecks |
-| 4. Every decision | What you pick, what it costs, when you'd switch |
-| 5. Finish | Remaining risks, what you'd measure |
-
-Check each decision with five questions: **order** (is ordering needed), **duplication** (what if it runs twice), **relationship** (who owns the data), **direction** (who depends on whom), **consistency** (sync or async, and how much lag).
-
-::::deep[Related posts for the interview]
-- The four-step process and how to turn requirements into numbers (DAU, QPS, p99): [The system design interview: process and requirements](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
-- Foundational trade-offs such as CAP, PACELC, p99 and MTTR: [Design principles: CAP, scalability, performance and availability](/en/posts/nguyen-tac-scalability-performance-availability).
-- Step 1 also asks what it's for, growth, and which dimension (latency, consistency, cost); state your assumptions out loud. Step 2: the hard part is usually concurrent writes, consistency, hot spots. Step 3: a design that works. Step 4: compare two options. Step 5: what's still weak, what you'd measure to validate it.
-- Whenever you move to a new part, state the conclusion first (top-down).
-::::
-
-## Exercises
-
-### Exercise 1: Score options with ideality
-
-*Task:* A booking service must send an event to a notification service. Three options: (a) a synchronous HTTP call inside the transaction, (b) publishing to Kafka after the commit, (c) an outbox table plus a relay. Score benefit / resource / harm and choose.
-
-::::deep[Solution to Exercise 1: HTTP, Kafka or outbox]
-| Option | Benefit | Resource | Harm | Reason |
+| Option | Benefit | Resource | Harm | Notes |
 | --- | --- | --- | --- | --- |
-| (a) Synchronous HTTP | 2 | 1 | 5 | A slow or dead notification service breaks booking; if the transaction rolls back after the call, the notification is wrong |
-| (b) Kafka after commit | 4 | 3 | 3 | A crash between commit and publish loses the event |
-| (c) Outbox + relay | 5 | 3 | 1 | The event is written in the same transaction; the relay can resend; consumers must be idempotent and the outbox table needs cleaning |
+| The right index + keyset pagination | 4 | 1 | 1 | highest ideality if the query plan confirms it |
+| Redis cache for the first page | 3 | 2 | 3 | stale data, another system, hard invalidation |
+| Read replica | 3 | 3 | 2 | replication lag, machine cost |
+| Move to Elasticsearch | 5 | 5 | 4 | data sync, a whole new stack |
 
-Pick (c) if the notification matters (payment confirmation); (b) can be acceptable for "nice to have" notifications. Check it against the checklist too: Duplication (the relay may resend, so consumers must dedupe), Order (use `booking_id` as the key if per-booking ordering matters).
+- The numbers just force people to state their assumptions; the real value is the discussion of why Redis's harm is 3, not 1. List harms by asking "and then what?" a few times per option.
+- A template: "I chose X because we prioritise A and B; in return we accept C; if load passes N we switch to Y." Record the priority order, the chosen point and the revisit condition in an ADR.
+- Rich Hickey: programmers know the benefits of everything and the trade-offs of nothing.
+::::
+
+## 4. Working with AI
+
+**Delegate to AI:** listing options, drafting a scoring table, asking "and then what?" for each option.
+
+**Check the AI's table:**
+
+- [ ] The priority order was agreed with stakeholders before scoring.
+- [ ] Every option has resource and harm columns, not just benefits.
+- [ ] The chosen option has its downsides written down and a revisit condition.
+
+## 5. Exercises
+
+### Exercise 1: Score ideality
+
+A booking service must send events to a notification service. AI proposes three options: (a) a synchronous HTTP call inside the transaction, (b) publishing to Kafka after commit, (c) an outbox table + relay, and concludes "(b) is best because it's simple with no downsides". Score them and choose.
+
+::::deep[Solution to Exercise 1]
+| Option | Benefit | Resource | Harm | Why |
+| --- | --- | --- | --- | --- |
+| (a) Synchronous HTTP | 2 | 1 | 5 | a slow or dead notification service breaks booking; sent then rolled back means a wrong notification |
+| (b) Kafka after commit | 4 | 3 | 3 | a crash between commit and publish loses the event |
+| (c) Outbox + relay | 5 | 3 | 1 | the event is written in the same transaction; needs idempotent consumers and outbox cleanup |
+
+Choose (c) if the notification matters (payment confirmation); (b) is acceptable for "nice to have" notifications. "No downsides" is a sign nobody analysed it.
 ::::
 
 ### Exercise 2: Apply a separation principle
 
-*Task:* A product detail page must (1) read extremely fast at 20,000 QPS and (2) have exact stock when an order is placed. With one model and one table, the two requirements pull in opposite directions. Use a separation principle to resolve it.
+A product page must (1) read extremely fast at 20,000 QPS and (2) have accurate stock when ordering. One model and one table pull the two requirements in opposite directions. How do you resolve it?
 
-::::deep[Solution to Exercise 2: separate display from ordering]
-Separate between parts and the whole, or on condition:
-
-- The "display" part (name, description, images, approximate stock) is served from a cache or read model and may lag by a few seconds.
-- The "order" part checks stock on the primary database with a conditional update: `UPDATE stock SET qty = qty - 1 WHERE sku = ? AND qty > 0`.
-
-Users may occasionally see "in stock" and then fail to order, so change the perception too: show "almost gone" when stock is low and give a clear message when the order fails. The fast-reads-vs-exactness trade-off is resolved by not asking one place to do both.
+::::deep[Solution to Exercise 2]
+- Separate by condition: the **display** part (name, images, approximate stock) is served from a cache or read model, allowed to lag a few seconds.
+- The **ordering** part checks stock on the primary DB with a conditional update: `UPDATE stock SET qty = qty - 1 WHERE sku = ? AND qty > 0`.
+- Change the display too: "almost gone" when stock is low, a clear message when an order fails. Fast reads and accuracy are reconciled by not making one place do both.
 ::::
 
-## Remember
+## Summary
 
-- [ ] Settle the top three dimensions and their order before scoring.
-- [ ] Describe a choice by the attributes it prioritises.
-- [ ] Ideality: look at the resources and harms in the denominator.
-- [ ] Sweet spot (TTL) or resolve the trade-off (CDC).
-- [ ] The four separation principles, and the new trade-offs they bring.
-- [ ] Default to boring technology; always state the downsides.
+- Agree on the top 3 dimensions and their order before scoring.
+- Ideality looks at resources and harms too; near-free options often win.
+- A sweet spot is quick and cheap; resolving the trade-off is better but adds parts.
+- Splitting coupling (time, space, part–whole, CQRS) creates new trade-offs.
+- Default to boring technology; always state the downsides.
+
+Back to: [Part 1: Problem solving](/en/posts/giai-quyet-van-de-va-trade-off).
 
 ## Useful phrases for interviews
 

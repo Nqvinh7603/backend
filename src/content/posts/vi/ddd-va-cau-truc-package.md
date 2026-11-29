@@ -11,17 +11,23 @@ tags: [domain-driven-design, bounded-context, aggregate, value-object, package-b
 
 > Cụm bài **Kiến trúc codebase**: [1. Layered, hexagonal, onion, clean](/posts/kien-truc-layered-hexagonal-clean) · **2. DDD và cấu trúc package**
 
-[Phần 1](/posts/kien-truc-layered-hexagonal-clean) trả lời "phụ thuộc hướng về đâu"; bài này trả lời **domain chia thành mấy phần, mỗi phần nằm ở package nào**. Câu trả lời đến từ Domain-Driven Design (DDD), áp vào khung codebase đặt vé máy bay (Java 21, đã chạy, kèm 4 quy tắc ArchUnit 1.4.1).
-
 :::summary
-- Chia package theo **tính năng (bounded context) ở cấp cao nhất, tầng bên trong**: thay đổi nằm gọn một chỗ, class nội bộ để package-private.
-- **Bounded context**: vùng mà mỗi từ có đúng một nghĩa, có model riêng. Hai context nói chuyện qua API công khai hoặc sự kiện, kèm anti-corruption layer.
-- **Entity** có ID và vòng đời; **value object** chỉ có giá trị, bất biến (Java `record`).
-- **Aggregate** = ranh giới nhất quán: đi qua root, một transaction sửa một aggregate, thiết kế nhỏ, tham chiếu aggregate khác bằng ID.
-- Application service điều phối, không chứa luật; luật ở aggregate và domain service. Interface repository ở domain.
-- Bẫy số 1: một model `Booking` dùng chung cho mọi bộ phận thành God class; aggregate quá to (Flight chứa mọi ghế) gây tranh chấp khoá.
+```mermaid
+flowchart LR
+  AS["Application service"] -->|"nạp, lưu"| REPO["Repository"]
+  AS -->|"gọi method"| AR["Aggregate root Booking"]
+  AS -->|"dùng luật"| DS["Domain service FarePolicy"]
+  AR --> E["Entity Ticket"]
+  E --> VO["Value object SeatNo, Money"]
+```
 
-**Hình dung:** mỗi bounded context là một phòng ban có từ điển riêng; họ trao đổi bằng phiếu yêu cầu (API, sự kiện), không ai vào lục tủ hồ sơ của phòng khác.
+- Chia package theo **tính năng (bounded context) ở cấp cao nhất, tầng bên trong**: thay đổi nằm gọn một chỗ, class nội bộ để package-private.
+- **Bounded context**: vùng mà mỗi từ có đúng một nghĩa, có model riêng; các context nói chuyện qua API công khai hoặc sự kiện.
+- **Entity** có ID và vòng đời; **value object** chỉ có giá trị, bất biến (Java `record`).
+- **Aggregate** là ranh giới nhất quán: đi qua root, một transaction sửa một aggregate, thiết kế nhỏ, tham chiếu aggregate khác bằng ID.
+- Application service điều phối, không chứa luật; interface repository ở domain.
+
+**Đọc tiếp nếu:** codebase của bạn có class `Booking` 60 field mà team nào cũng sửa, hoặc bạn sắp chia package cho service mới.
 :::
 
 ::::sheet
@@ -98,411 +104,106 @@ flowchart TD
 - Giữ ghế ở context khác, lưu booking lỗi: ghế bị giữ mồ côi.
 ::::
 
-## 1. Chia package theo tầng hay theo tính năng
+## 1. Vấn đề
 
-**Ý chính:** theo tầng không đóng gói được gì; theo tính năng giữ mỗi thay đổi trong một package và để trình biên dịch chặn truy cập chéo.
+Codebase đặt vé chia theo tầng: `controller`, `service`, `repository`, `entity`. Class `Booking` có 60 field, nửa null tuỳ ai dùng: bán vé cần hành khách và giá, khai thác chuyến bay cần giữ ghế, kế toán cần khoản phải thu. Thêm mã giảm giá chạm 5 package, và một PR của team kế toán làm hỏng luồng giữ ghế.
 
-### 1.1. Package-by-layer
+## 2. Ý chính
 
-```text
-com.example.shop
-├── controller   (OrderController, ProductController, UserController, ...)
-├── service      (OrderService, ProductService, UserService, ...)
-├── repository   (OrderRepository, ProductRepository, ...)
-├── entity
-└── dto
-```
-
-### 1.2. Package-by-feature
-
-```text
-com.example.shop
-├── order       (OrderController, OrderService, Order, OrderRepository, ...)
-├── catalog     (ProductController, Product, ...)
-├── customer
-└── shared      (Money, các tiện ích thật sự dùng chung)
-```
-
-| | Package-by-layer | Package-by-feature |
-| --- | --- | --- |
-| Thêm mã giảm giá cho đơn | Chạm 4–5 package | Nằm trong `order` |
-| Class nội bộ | Phải `public`: `ProductService` gọi thẳng `OrderRepository` | **package-private**, package khác không thấy |
-| Cây thư mục nói gì | "Đây là ứng dụng Spring" | Ứng dụng làm gì ("screaming architecture") |
-
-Mặc định cho backend có nghiệp vụ: tính năng (bounded context) ở cấp cao nhất, tầng bên trong (`order.domain`, `order.application`, `order.adapter`).
-
-::::deep[Ba cách bố trí và khi nào dùng]
-- Package-by-layer gom class cùng loại kỹ thuật; với 40 tính năng thì mọi thay đổi rải khắp nơi và tên package không kể gì về nghiệp vụ.
-- Package-by-feature: Robert Martin gọi cây thư mục kể được ứng dụng làm gì là "screaming architecture".
-- Cách lai ngược lại hay gặp: `api`, `app`, `domain.<tính năng>`, `infrastructure` ở trên, trong `domain` chia `booking`, `homestay`, `user`.
-
-:::tradeoff[Package theo tầng, theo tính năng, hay lai]{level=mid}
-- **Theo tầng**: hợp ứng dụng nhỏ, team mới, CRUD. Giá: không đóng gói được, thay đổi rải nhiều nơi.
-- **Theo tính năng, tầng bên trong**: hợp nghiệp vụ nhiều, nhiều người sửa song song; giấu chi tiết bằng package-private, dễ tách service. Giá: phải chọn ranh giới tính năng (DDD giúp), và thứ dùng chung thật cần chỗ riêng.
-- **Tầng ở ngoài, tính năng bên trong** (`domain.booking`, `infrastructure.repository`): thoả hiệp phổ biến, giữ hướng phụ thuộc giữa tầng, nhưng adapter mọi tính năng nằm chung nên ranh giới chỉ rõ ở domain.
-:::
-
-Câu hỏi còn lại: chia "tính năng" theo tiêu chí nào (`order` và `payment` là một hay hai? `flight` và `seat`?). DDD trả lời câu này.
-::::
-
-## 2. DDD là gì
-
-**Ý chính:** DDD (Eric Evans, 2003) đặt nghiệp vụ ở trung tâm; framework và database là chi tiết.
-
-| Phần | Làm gì |
-| --- | --- |
-| **Strategic design** | Chia bounded context và quan hệ giữa chúng: quyết định package cấp cao, ranh giới service |
-| **Tactical design** | Khối xây dựng trong một context: entity, value object, aggregate, domain service, repository, domain event |
-
-::::deep[DDD là cách làm việc]
-DDD vừa là tập kỹ thuật vừa là cách làm việc: dev và chuyên gia nghiệp vụ cùng xây mô hình. Tên class, method trong code phải khớp với cách người nghiệp vụ nói.
-::::
-
-## 3. Strategic design
-
-**Ý chính:** tìm vùng mà mỗi từ có một nghĩa, cho mỗi vùng model riêng, và chỉ cho chúng nói chuyện qua API công khai.
-
-### 3.1. Bounded context
-
-"Booking" với bán vé là đơn có hành khách và giá; với khai thác chuyến bay là một dòng giữ ghế; với kế toán là khoản phải thu. Nhét cả ba vào một class `Booking` cho ra class 60 field mà ai sửa cũng sợ.
-
-Mỗi context có model riêng, vận hành độc lập, và là ứng viên cho package cấp cao hoặc service riêng khi tách [microservice](/posts/microservices-ranh-gioi-service).
-
-::::deep[Ví dụ "letter", "credit" và cách tìm ranh giới bằng Event Storming]
-Vận hành độc lập: context thống kê chết không kéo bán vé chết theo.
-
-Hai ví dụ về một từ, hai nghĩa:
-
-- "Letter" ở bưu điện là lá thư viết trên giấy; trong giáo dục (dạy đánh vần) là một chữ cái.
-- "Credit" trong cho vay là khả năng mua trước trả sau dựa trên uy tín; trong thanh toán là tài khoản nhận tiền (bên có).
-
-Model mỗi context có thể trùng tên class nhưng khác nghĩa. Cách tìm ranh giới service và tách monolith từng bước: [Microservices: khi nào tách và tìm ranh giới service](/posts/microservices-ranh-gioi-service).
-
-Cách tìm ranh giới thường dùng:
-
-- **Event Storming**: dev và nghiệp vụ dán các sự kiện nghiệp vụ ("Ghế đã giữ", "Thanh toán thành công", "Vé đã xuất") lên tường theo thời gian, rồi nhóm lại.
-- Nhìn chỗ cùng một từ đổi nghĩa, chỗ đổi người phụ trách.
-- Nhìn chỗ dữ liệu cần nhất quán ngay so với chỗ chấp nhận trễ.
-::::
-
-### 3.2. Ubiquitous language
-
-Trong một context, dev và nghiệp vụ dùng chung một từ vựng, cả **trong code**. Nghiệp vụ nói "giữ ghế 10 phút rồi hết hạn" thì code có `Booking.hold(...)`, `holdUntil`, `EXPIRED`, không phải `insertTempRecord()` hay `status = 3`.
-
-:::pitfall[Một model dùng chung cho mọi context biến thành "God class"]{level=senior}
-Dấu hiệu: `Booking` có 50+ field, nửa null tuỳ ai dùng, mọi team sửa cùng file. Chữa: mỗi context một model (`SeatHold`, `Receivable`), liên kết bằng `bookingId`.
-:::
-
-::::deep[Lợi ích của mô hình hoá chung]
-- Gọi là ngôn ngữ phổ quát: cùng từ trong họp, trong tài liệu và trong code.
-- Cùng mô hình hoá ép dev hiểu bài toán, và cho nghiệp vụ thấy chỗ mô hình của họ mâu thuẫn ("vé hoàn rồi có đổi được không?").
-- Sales có `Booking`, Flight Ops có `SeatHold`, Accounting có `Receivable`, liên kết bằng ID và sự kiện.
-- Dấu hiệu God class còn có: migration nào cũng chạm bảng này. Trùng dữ liệu là giá cho sự độc lập.
-::::
-
-### 3.3. Quan hệ giữa các context
-
-API công khai là interface, REST hoặc sự kiện. Phía gọi có **anti-corruption layer** dịch mô hình bên kia; ở mục 6 là `FlightSeatInventoryAdapter`.
-
-## 4. Tactical design
-
-**Ý chính:** luật sống trong entity, value object, aggregate; domain service giữ luật không thuộc riêng ai; application service chỉ điều phối.
-
-```mermaid
-flowchart LR
-  AS[Application service] -->|nạp, lưu| REPO[Repository]
-  AS -->|gọi method| AR[Aggregate root Booking]
-  AS -->|dùng luật| DS[Domain service FarePolicy]
-  F[Factory Booking.hold] -->|tạo| AR
-  AR --> E[Entity Ticket]
-  E --> VO[Value object SeatNo, Money]
-  AR -->|ghi nhận| EV[Domain event BookingConfirmed]
-```
+**DDD** (Domain-Driven Design) đặt nghiệp vụ ở trung tâm. Phần chiến lược: tìm **bounded context**, vùng mà mỗi từ có một nghĩa, cho mỗi vùng model riêng (`SeatHold`, `Receivable` thay cho một `Booking` dùng chung), liên kết bằng `bookingId`. Trong một context, code dùng đúng từ của nghiệp vụ (**ubiquitous language**): "giữ ghế 10 phút rồi hết hạn" là `Booking.hold(...)`, `holdUntil`, `EXPIRED`, không phải `status = 3`.
 
 | Khối | Là gì | Ví dụ |
 | --- | --- | --- |
-| Entity | Có ID và vòng đời; `equals`/`hashCode` theo ID | `User`, `Flight`, `Booking` |
-| Value object | Chỉ có giá trị, bất biến, dùng chung được | `Money`, `SeatNo`, `Address`, `DateRange` |
-| Domain service | Luật không thuộc entity nào; không trạng thái, không I/O | `FarePolicy` |
-| Application service | Nạp, gọi domain, lưu, phát sự kiện, transaction | `BookingService` |
-| Repository | Collection của aggregate; interface ở domain | `BookingRepository` |
-| Factory | Tạo aggregate đúng bất biến | `Booking.hold(...)` |
-| Domain event | Việc đã xảy ra, tên thì quá khứ | `BookingConfirmed`, `SeatsReleased` |
+| Entity | có ID và vòng đời; `equals` theo ID | `Flight`, `Booking` |
+| Value object | chỉ có giá trị, bất biến | `Money`, `SeatNo` |
+| Aggregate | cụm giữ một bất biến, sửa qua root | `Booking` chứa các `Ticket` |
+| Domain service | luật không thuộc entity nào, không I/O | `FarePolicy` |
+| Application service | nạp, gọi domain, lưu, transaction | `BookingService` |
 
-### 4.1. Entity
+### 2.1 Chia package thế nào?
 
-Cùng thuộc tính vẫn là hai entity; đổi thuộc tính vẫn là chính nó.
+| Cách | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| Theo tầng (`controller`, `service`) | CRUD nhỏ, ít nghiệp vụ | nhiều tính năng, nhiều team |
+| Theo tính năng, tầng bên trong (`booking.domain`, `booking.application`, `booking.adapter`) | backend có nghiệp vụ | ứng dụng vài màn hình |
+| Aggregate lớn (Flight chứa mọi ghế) | | hàng trăm người cùng đặt một chuyến: mọi lượt tranh một khoá |
 
-### 4.2. Value object
-
-Hai `Money(100000, VND)` bằng nhau, thay được cho nhau. Java 21 `record` có sẵn bất biến và `equals`/`hashCode` theo giá trị; compact constructor kiểm tra bất biến:
-
-```java
-public record Money(BigDecimal amount, Currency currency) {
-    public Money {
-        if (amount.signum() < 0) throw new IllegalArgumentException("negative");
-    }
-    public Money plus(Money o) {
-        if (!currency.equals(o.currency)) throw new IllegalArgumentException("currency");
-        return new Money(amount.add(o.amount), currency);
-    }
-}
-
-public record SeatNo(String value) {
-    public SeatNo {
-        if (!value.matches("[0-9]{1,2}[A-K]")) throw new IllegalArgumentException("bad seat " + value);
-    }
-}
-```
-
-::::deep[Khi nào bọc kiểu nguyên thuỷ thành value object]
-Value object khác: cấu hình, enum. Dùng value object thay cho `String`/`BigDecimal` thuần khi khái niệm có luật (tiền, mã ghế, email, khoảng ngày) và cho ID của aggregate.
-
-:::tradeoff[Value object hay kiểu nguyên thuỷ (primitive obsession)]{level=mid}
-- **`String seat`, `BigDecimal price`, `long bookingId`**: ít class, map JPA/JSON thẳng. Giá: truyền nhầm thứ tự tham số (`book(flightId, bookingId)`) vẫn biên dịch, kiểm tra định dạng rải khắp nơi, cộng tiền khác loại không ai chặn.
-- **`SeatNo`, `Money`, `BookingId`**: kiểm tra một lần trong constructor, sau đó mọi nơi tin được; trình biên dịch bắt nhầm loại; hành vi (`plus`, `convert`) có chỗ ở. Giá: thêm class, cần converter cho JPA (`@Embeddable` hoặc `AttributeConverter`) và Jackson.
-- Áp dụng cho khái niệm có luật (tiền, mã ghế, email, khoảng ngày) và ID của aggregate; không cần bọc mọi chuỗi.
-:::
-::::
-
-### 4.3. Aggregate
-
-**Aggregate** là cụm entity và value object giữ một **bất biến nghiệp vụ** (invariant); mọi truy cập đi qua **aggregate root**, một transaction sửa và lưu trọn một aggregate. `Booking` chứa các `Ticket`; bất biến: 1–9 ghế, chỉ xác nhận khi đang `HELD` và chưa hết hạn.
+## 3. Trong Java
 
 ```java
-public class Booking {                                   // aggregate root
+public class Booking {                                    // aggregate root
     private final BookingId id;
-    private final FlightRef flight;                      // tham chiếu aggregate khác bằng ID
+    private final FlightRef flight;                       // aggregate khác: chỉ giữ ID
     private final List<Ticket> tickets;
     private BookingStatus status;
     private final Instant holdUntil;
 
-    public static Booking hold(FlightRef flight, Map<SeatNo, Passenger> seats, Money farePerSeat, Instant now) {
-        if (seats.isEmpty() || seats.size() > 9) throw new IllegalArgumentException("1..9 seats per booking");
-        List<Ticket> t = seats.entrySet().stream()
-            .map(e -> new Ticket(e.getKey(), e.getValue(), farePerSeat)).toList();
-        return new Booking(BookingId.newId(), flight, t, now.plusSeconds(600));
+    public static Booking hold(FlightRef flight, Map<SeatNo, Passenger> seats, Instant now) {
+        if (seats.isEmpty() || seats.size() > 9) throw new DomainException("1–9 seats");
+        return new Booking(BookingId.next(), flight, Ticket.of(seats), HELD, now.plus(Duration.ofMinutes(10)));
     }
 
-    public void confirm(Instant now) {
-        if (status != BookingStatus.HELD) throw new IllegalStateException("cannot confirm " + status);
-        if (now.isAfter(holdUntil)) { status = BookingStatus.EXPIRED; throw new IllegalStateException("hold expired"); }
-        status = BookingStatus.CONFIRMED;
-    }
-
-    public Money total() { return tickets.stream().map(Ticket::fare).reduce(Money::plus).orElseThrow(); }
-
-    record Ticket(SeatNo seat, Passenger passenger, Money fare) {}   // entity bên trong, package-private
-    // constructor private, getter chỉ đọc
-}
-```
-
-Không có `setStatus()`: đổi trạng thái qua method tên nghiệp vụ có kiểm tra bất biến.
-
-:::pitfall[Aggregate quá to làm tranh chấp khoá và tải chậm]{level=senior}
-`Flight` chứa cả 180 ghế: hai khách giữ hai ghế khác nhau tranh một khoá (hoặc một version), nạp aggregate kéo hàng nghìn dòng.
-
-Vaughn Vernon: aggregate **nhỏ**, tham chiếu **bằng ID**, **một aggregate mỗi transaction**, nhất quán giữa aggregate bằng sự kiện.
-:::
-
-::::deep[Đặt luật "không bán trùng ghế" ở đâu]
-`Flight` làm root chứa mọi ghế và mọi booking nghe "đúng" vì giữ được luật không bán trùng ghế, nhưng mỗi lần giữ một ghế phải khoá và lưu cả chuyến. Nhất quán giữa aggregate là eventual consistency. Luật "không bán trùng ghế" đặt ở mức nhỏ nhất đủ giữ nó: một dòng ghế với ràng buộc unique hoặc câu lệnh có điều kiện.
-::::
-
-### 4.4. Domain service, application service
-
-Application service **không biết luật**: thấy `if` về luật ở đây là đặt sai chỗ. Domain service nên thuần.
-
-### 4.5. Repository
-
-Mỗi root một repository: `BookingRepository` ở domain, `BookingRepositoryImpl` (hay `JpaBookingRepositoryAdapter`) ở infrastructure. Có `TicketRepository` là dấu hiệu ranh giới aggregate bị phá.
-
-### 4.6. Factory, domain event
-
-Aggregate ghi nhận event, application service phát sau khi lưu; phát tin cậy cần outbox (xem [Observer và Spring event](/posts/observer-pattern-va-spring-event)).
-
-::::deep[Chi tiết domain service, factory, event]
-- Domain service thường liên quan nhiều aggregate hoặc một chính sách: giá theo số ghế còn lại, hành khách có được bay tuyến này.
-- Application service kiểu `BookingService` còn lo bảo mật và quản lý transaction.
-- Repository giống collection (`findById`, `save`).
-- Factory đơn giản là static method trên root (`Booking.hold(...)`), phức tạp thì class riêng.
-- Context khác nghe domain event để cập nhật model của mình.
-::::
-
-## 5. Các tầng của DDD
-
-**Ý chính:** bốn tầng tách luật khỏi kỹ thuật; domain ở tâm và không phụ thuộc tầng nào.
-
-| Tầng | Trách nhiệm | Ví dụ |
-| --- | --- | --- |
-| User interface | Nhận input, trình bày output | REST controller, CLI, consumer |
-| Application | Điều phối use case, transaction, bảo mật; không biết luật nghiệp vụ | `HoldSeatsService`, command, result |
-| Domain | Luật nghiệp vụ và mô hình domain | aggregate, entity, value object, domain service, interface repository |
-| Infrastructure | Kỹ thuật mà ứng dụng cần | repository JPA, cache, gửi message, gọi API ngoài |
-
-::::deep[Đọc lại sơ đồ bốn tầng]
-:::pitfall[Hình kim tự tháp "dependency flow" từ UI xuống infrastructure dễ hiểu sai]{level=mid}
-Sơ đồ hay gặp vẽ bốn tầng chồng nhau, mũi tên phụ thuộc đi từ UI xuống Infrastructure như layered cổ điển. Theo đúng mũi tên thì domain phụ thuộc infrastructure, ngược với phần 1.
-
-Cách đọc đúng: **domain không phụ thuộc gì**; application phụ thuộc domain; infrastructure phụ thuộc domain (để cài interface repository) và application; UI phụ thuộc application. Infrastructure nằm "dưới" theo luồng gọi lúc chạy, nhưng "ngoài" theo phụ thuộc mã nguồn. Evans viết sách năm 2003, trước khi hexagonal và onion phổ biến; các cuốn sau (Vernon 2013) đã đặt domain ở tâm.
-:::
-::::
-
-## 6. Bài tập: khung codebase đặt vé máy bay
-
-Đề: dựng codebase clean architecture + DDD cho đặt vé máy bay, chỉ cần package và class. Mình thêm logic đủ chạy một luồng (giữ hai ghế, người thứ hai giữ trùng bị từ chối) và kiểm tra bằng ArchUnit.
-
-### 6.1. Chia bounded context
-
-| Context | Lo gì |
-| --- | --- |
-| **Booking** | Giữ ghế, tính giá, xác nhận khi thanh toán xong, hết hạn sau 10 phút |
-| **Flight** | Lịch bay, sơ đồ ghế, trạng thái ghế: nguồn sự thật về ghế |
-| **Payment** | Chỉ là port ra từ Booking; chi tiết ở [tích hợp VNPay](/posts/tich-hop-cong-thanh-toan-vnpay) |
-
-### 6.2. Cây package
-
-```text
-com.example.flightbooking
-├── booking                                  # bounded context Booking
-│   ├── domain
-│   │   ├── model        Booking (aggregate root), Ticket, BookingId, BookingStatus,
-│   │   │                FlightRef, Passenger, SeatNo, Money
-│   │   ├── port         BookingRepository, SeatInventory, PaymentGateway   (interface)
-│   │   └── service      FarePolicy                                         (domain service, thuần)
-│   ├── application      HoldSeatsUseCase (port vào), HoldSeatsService,
-│   │                    HoldSeatsCommand, HoldSeatsResult
-│   └── adapter
-│       ├── in/web       BookingController (+ HoldRequest)
-│       └── out
-│           ├── persistence  InMemoryBookingRepository (bản thật: JPA + mapper),
-│           │                FlightSeatInventoryAdapter (anti-corruption layer sang Flight)
-│           └── payment      FakePaymentGateway (bản thật: VnpayPaymentGateway)
-├── flight                                   # bounded context Flight
-│   ├── api              SeatHoldApi        (API công khai duy nhất của context)
-│   ├── application      SeatHoldService
-│   └── domain/model     FlightSeatMap      (aggregate: sơ đồ ghế một chuyến)
-└── config               Main               (composition root; trong Spring là @Configuration)
-```
-
-| Quyết định | Vì sao |
-| --- | --- |
-| Port ra trong `domain.port` | Nói ngôn ngữ Booking (`SeatInventory.holdAll`), không phải JPA hay Flight |
-| `Booking` giữ `FlightRef` | Số hiệu + ngày, không giữ object `Flight` của context kia |
-| Ghế đi qua `SeatInventory` → `SeatHoldApi` | Flight tách service thì chỉ adapter đổi sang HTTP |
-| Use case có interface `HoldSeatsUseCase` | Controller, test phụ thuộc abstraction; team nhỏ có thể bỏ |
-
-### 6.3. Application service
-
-`HoldSeatsService` không có `if` nghiệp vụ nào ngoài việc chuyển lỗi. Luật số ghế ở `Booking.hold`, luật giá ở `FarePolicy`, luật trùng ghế ở `FlightSeatMap`.
-
-```java
-public class HoldSeatsService implements HoldSeatsUseCase {
-    private final BookingRepository bookings;
-    private final SeatInventory inventory;
-    private final PaymentGateway payment;
-    private final FarePolicy fares;
-    private final Clock clock;
-
-    // constructor nhận đủ 5 dependency: Spring inject, test truyền bản giả
-
-    @Override
-    public HoldSeatsResult hold(HoldSeatsCommand cmd) {
-        FlightRef flight = new FlightRef(cmd.flightNo(), cmd.date());
-        Map<SeatNo, Passenger> seats = cmd.seatToPassengerName().entrySet().stream()
-            .collect(Collectors.toMap(e -> new SeatNo(e.getKey()), e -> new Passenger(e.getValue(), "N/A")));
-        Booking booking = Booking.hold(flight, seats, fares.farePerSeat(flight, 50), clock.instant());
-        if (!inventory.holdAll(flight, seats.keySet(), booking.id())) throw new IllegalStateException("SEAT_UNAVAILABLE");
-        bookings.save(booking);
-        return new HoldSeatsResult(booking.id().value().toString(),
-            booking.total().amount().toPlainString(), payment.createPaymentUrl(booking.id(), booking.total()));
+    public void confirm(Instant now) {                    // bất biến nằm ở đây, không ở service
+        if (status != HELD) throw new DomainException("not held");
+        if (now.isAfter(holdUntil)) throw new DomainException("hold expired");
+        status = CONFIRMED;
     }
 }
 ```
 
-Chạy `Main` (composition root, nơi `new` và nối mọi thứ):
+Class nội bộ của một context để package-private, package khác không thấy. Ngôn ngữ khác: Go chia theo package nghiệp vụ và thư mục `internal/`; TypeScript dùng module theo tính năng kèm eslint-plugin-boundaries.
 
-```text
-HoldSeatsResult[bookingId=809bf539-..., total=2400000, paymentUrl=https://pay.example/checkout?ref=809bf539-...&amount=2400000]
-second hold: SEAT_UNAVAILABLE
-```
-
-::::deep[Ghế bị giữ mồ côi: ba cách xử lý]
-:::pitfall[Giữ ghế ở context khác rồi lưu booking thất bại để lại ghế bị giữ mồ côi]{level=senior}
-`inventory.holdAll(...)` thành công, rồi `bookings.save(...)` ném lỗi (DB chết, vi phạm ràng buộc): ghế bị giữ cho một booking không tồn tại. Trong monolith một database, `@Transactional` ở application service bọc cả hai là đủ.
-
-Khi Flight là service riêng thì không có transaction chung. Cách xử lý: **giữ có hạn** (tự hết hạn sau 10 phút nên tự dọn), gọi `release` trong nhánh lỗi, hoặc đảo thứ tự (lưu booking `PENDING` trước, giữ ghế, rồi cập nhật) kèm outbox. Đây là saga thu nhỏ: thứ tự và đền bù phải nằm trong thiết kế.
-:::
+::::deep[Context map, các tầng DDD và kiểm ranh giới]
+- Hai context nói chuyện qua interface công khai, REST hoặc sự kiện. Phía gọi có **anti-corruption layer** dịch mô hình bên kia (ví dụ `FlightSeatInventoryAdapter` đổi DTO của context chuyến bay sang `SeatAvailability` của context đặt vé).
+- **Tầng**: domain (aggregate, value object, interface repository) không phụ thuộc gì; application điều phối; adapter (REST, JPA, Kafka) cài đặt interface của domain.
+- **Domain event** tên thì quá khứ (`BookingConfirmed`); context khác nghe sự kiện thay vì gọi thẳng.
+- ArchUnit kiểm: domain không import Spring hay JPA; context A không import package nội bộ của context B; không có vòng phụ thuộc giữa các context.
+- Tìm ranh giới context bằng Event Storming: dán các sự kiện nghiệp vụ lên tường, nhóm theo nơi từ ngữ đổi nghĩa.
 ::::
 
-### 6.4. Kiểm tra ranh giới bằng ArchUnit
+## 4. Làm việc với AI
 
-Bốn quy tắc trên bytecode, đều pass, chạy trong CI qua class test `@AnalyzeClasses`:
+**Giao cho AI:** khung package theo context, value object từ kiểu nguyên thuỷ, rule ArchUnit cho ranh giới, test bất biến của aggregate.
 
-1. Domain không phụ thuộc application, adapter hay framework.
-2. Context Booking đúng hình củ hành.
-3. Context khác chỉ gọi Flight qua `flight.api`.
-4. Không có vòng phụ thuộc giữa các context.
+**Tự kiểm trong code AI viết:**
 
-::::deep[Code bốn quy tắc ArchUnit 1.4.1, output và lần chạy đầu bị lỗi]
-```java
-// 1. domain thuần: không phụ thuộc application/adapter hay framework
-noClasses().that().resideInAPackage("..domain..")
-    .should().dependOnClassesThat().resideInAnyPackage("..application..", "..adapter..",
-        "org.springframework..", "jakarta.persistence..");
+- [ ] Package cấp cao là context, không phải `controller`/`service`.
+- [ ] Bất biến nằm trong aggregate, không rải trong application service.
+- [ ] Aggregate tham chiếu aggregate khác bằng ID, không bằng object.
+- [ ] Một transaction sửa một aggregate; cần nhiều thì dùng domain event.
+- [ ] Domain không import Spring, JPA hay class của context khác (ArchUnit kiểm).
 
-// 2. hình củ hành của context Booking, loại trừ composition root
-onionArchitecture()
-    .domainModels("..booking.domain.model..")
-    .domainServices("..booking.domain.service..", "..booking.domain.port..")
-    .applicationServices("..booking.application..")
-    .adapter("web", "..booking.adapter.in.web..")
-    .adapter("persistence", "..booking.adapter.out.persistence..")
-    .adapter("payment", "..booking.adapter.out.payment..")
-    .ignoreDependency(resideInAPackage("..config.."), DescribedPredicate.alwaysTrue());
+## 5. Bài tập
 
-// 3. context khác chỉ được gọi Flight qua flight.api
-noClasses().that().resideOutsideOfPackages("..flight..", "..config..")
-    .should().dependOnClassesThat().resideInAnyPackage("..flight.domain..", "..flight.application..", "..flight.adapter..");
+### Bài 1: Duyệt aggregate `Flight`
 
-// 4. không có vòng phụ thuộc giữa các context
-slices().matching("com.example.flightbooking.(*)..").should().beFreeOfCycles();
-```
+AI thiết kế `Flight` là aggregate root chứa `List<Seat>` (180 ghế) và method `book(seatNo, passenger)`, ghi "đúng DDD: mọi thay đổi đi qua root". Vào giờ mở bán, 300 người cùng đặt một chuyến. Chuyện gì xảy ra? Đề xuất thiết kế khác.
 
-```text
-OK   domain is framework-free and depends on nothing outward
-OK   Onion architecture consisting of
-OK   other contexts use only flight.api
-OK   slices matching 'com.example.flightbooking.(*)..' should be free of cycles
-0 rule(s) failed
-```
-
-- Lần chạy đầu, quy tắc 2 và 3 báo lỗi ở `Main` vì composition root biết mọi implementation. Cách sửa: dời nó vào `config` và loại trừ.
-- Thêm một class domain có field kiểu adapter thì quy tắc 1 và 2 báo lỗi, kèm tên field.
+::::deep[Lời giải Bài 1]
+- Mỗi lượt đặt nạp cả 180 ghế, sửa một ghế, lưu cả aggregate với một version: 300 người tranh **một** khoá (hoặc một version), hầu hết thất bại với optimistic lock hay xếp hàng với pessimistic lock.
+- Aggregate nên **nhỏ**, ôm đúng bất biến phải nhất quán tức thì. "Một ghế một người" là bất biến của từng ghế, không của cả chuyến.
+- Thiết kế khác: `Booking` là aggregate, ghế là một dòng `seat_availability` giữ bằng UPDATE có điều kiện; `Flight` chỉ chứa lịch bay, sức chứa. Bất biến "không bán quá sức chứa" giữ bằng bộ đếm có điều kiện, không bằng nạp cả danh sách ghế.
 ::::
 
-### 6.5. Một senior sẽ cải thiện gì
+### Bài 2: Chọn model cho ba bộ phận
 
-Năm hướng: Payment thật qua sự kiện, idempotency bằng `requestId`, giữ ghế bằng database, làm tròn tiền, Spring Modulith.
+Bán vé, khai thác chuyến bay và kế toán đều cần "booking". AI đề xuất (A) một entity `Booking` dùng chung, thêm field theo nhu cầu; (B) ba model `Booking`, `SeatHold`, `Receivable` ở ba context, nối bằng `bookingId` và sự kiện. Chọn, nêu lý do và khi nào lựa chọn đổi.
 
-::::deep[Chi tiết năm cải tiến]
-- Thêm context **Payment** thật với sự kiện `PaymentSucceeded` → Booking `confirm`, qua outbox; handler idempotent theo mã giao dịch.
-- `requestId` trong command chưa được dùng: lưu với ràng buộc unique để request lặp (bấm hai lần, retry) không tạo hai booking (xem [idempotency key](/posts/rest-api-async-job-va-idempotency-key)).
-- `FlightSeatMap` trong bộ nhớ dùng `synchronized`; bản thật là bảng ghế với `UPDATE ... WHERE holder IS NULL` hoặc `SELECT ... FOR UPDATE ORDER BY seat_no` (xem [giữ ghế đồng thời](/posts/dat-ve-may-bay-giu-ghe-dong-thoi)).
-- Giá vé trả `BigDecimal` không làm tròn: định nghĩa scale và rounding trong `Money` theo tiền tệ (VND 0 chữ số lẻ).
-- Spring Modulith (`ApplicationModules.of(App.class).verify()`) thay cho quy tắc 3 và 4, kèm sơ đồ module tự sinh.
+::::deep[Lời giải Bài 2]
+Chọn **B**. Mỗi bộ phận hiểu "booking" khác nhau; một model chung thành God class mà mọi team sửa, mọi thay đổi có thể làm hỏng bộ phận khác. Với B, kế toán nghe `BookingConfirmed` để tạo `Receivable`, không đụng code bán vé.
+
+Chọn A khi hệ thống nhỏ, một team, nghiệp vụ chưa tách: ba model và sự kiện là chi phí chưa đáng. Tách khi bắt đầu thấy field null tuỳ người dùng và PR của team này làm hỏng luồng của team kia.
 ::::
 
-## Ghi nhớ
+## Tóm tắt
 
-- [ ] Tính năng (bounded context) ở cấp cao nhất, tầng bên trong; nội bộ để package-private.
-- [ ] Bounded context: mỗi từ một nghĩa, nói chuyện qua API công khai hoặc sự kiện.
-- [ ] Entity có ID; value object so bằng giá trị, bất biến (`record`).
-- [ ] Aggregate nhỏ, tham chiếu bằng ID, một aggregate mỗi transaction.
-- [ ] Application service điều phối; luật ở aggregate và domain service.
-- [ ] Domain ở tâm, không phụ thuộc gì; kiểm tra ranh giới bằng ArchUnit trong CI.
+- Package cấp cao theo context, tầng bên trong; class nội bộ package-private.
+- Bounded context: một từ một nghĩa, mỗi context một model.
+- Entity có ID; value object bất biến, kiểm tra khi tạo.
+- Aggregate nhỏ, sửa qua root, một transaction một aggregate, tham chiếu bằng ID.
+- Luật ở domain; application service chỉ điều phối.
 
-Đọc thêm cho thời AI: [Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent), ranh giới package và ArchUnit giúp coding agent sửa đúng chỗ.
+Đọc thêm: [Layered, hexagonal, onion, clean](/posts/kien-truc-layered-hexagonal-clean).
 
 ## Từ vựng tiếng Anh
 

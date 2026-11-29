@@ -11,18 +11,22 @@ tags: [io-model, epoll, file-descriptor, java-nio, page-cache, c10k]
 
 > Cụm bài **Hệ điều hành cho backend**: [1. Kernel, process và thread](/posts/he-dieu-hanh-kernel-process-thread) · [2. Bộ nhớ ảo và page cache](/posts/bo-nho-ao-page-cache-va-jvm) · **3. I/O model và epoll**
 
-Phần lớn thời gian của một request backend là chờ database, Redis, API khác, đĩa. Cách chương trình chờ quyết định server chịu được 200 hay 50.000 kết nối. Nên đọc trước [phần 1](/posts/he-dieu-hanh-kernel-process-thread) (system call, context switch) và [phần 2](/posts/bo-nho-ao-page-cache-va-jvm) (page cache).
-
 :::summary
-- Chờ thiết bị lâu hơn system call hàng nghìn lần; điều quyết định là thread làm gì khi chờ.
-- Năm mô hình: blocking, non-blocking, multiplexing, signal-driven, async. Bốn cái đầu vẫn là synchronous.
-- `epoll` đăng ký fd một lần, `epoll_wait` chỉ trả fd sẵn sàng: chi phí theo số fd sẵn sàng, không theo tổng.
-- Tomcat giữ 8.192 kết nối nhưng chỉ xử lý 200 request cùng lúc; virtual thread dời giới hạn đó sang connection pool.
-- `write()` thành công chỉ nghĩa là dữ liệu vào page cache; muốn bền phải `fsync` hoặc replication.
-- Trade-off: event loop phục vụ nhiều kết nối bằng ít thread, nhưng một lệnh chặn làm đứng cả loop.
-- Bẫy số 1: `read()` không buffer là một system call mỗi byte (20 MB: 7 giây so với 10 ms).
+```mermaid
+flowchart LR
+    B["epoll_ctl ADD socket"] --> T["Interest set"]
+    N["Card mạng nhận gói"] -->|"callback"| R["Ready list"]
+    T -.-> R
+    R -->|"epoll_wait"| L["Event loop xử lý fd sẵn sàng"]
+```
 
-**Hình dung:** blocking là mỗi khách một người phục vụ đứng chờ món; epoll là một người phục vụ nhìn bảng đèn, bàn nào bật đèn thì tới bàn đó.
+- Chờ thiết bị lâu hơn system call hàng nghìn lần; điều quyết định là **thread làm gì khi chờ**.
+- `epoll` đăng ký fd một lần, `epoll_wait` chỉ trả fd sẵn sàng: chi phí theo số fd sẵn sàng, không theo tổng.
+- Tomcat giữ 8.192 kết nối nhưng chỉ xử lý 200 request cùng lúc; virtual thread dời giới hạn sang connection pool.
+- Event loop phục vụ nhiều kết nối bằng ít thread, nhưng một lệnh chặn làm đứng cả loop.
+- `write()` thành công chỉ nghĩa là dữ liệu vào page cache; muốn bền phải `fsync` hoặc replication.
+
+**Đọc tiếp nếu:** bạn chọn giữa Tomcat, WebFlux và virtual thread, hoặc từng gặp `Too many open files`.
 :::
 
 ::::sheet
@@ -88,404 +92,122 @@ new BufferedInputStream(new FileInputStream(f));
 - Tăng ulimit để chữa rò rỉ file descriptor.
 ::::
 
+## 1. Vấn đề
 
-## 1. I/O đi qua những tầng nào
+Service đọc file 20 MB bằng `FileInputStream.read()` từng byte mất **7 giây**, dù file đã trong page cache; đọc khối 64 KB mất **10 ms**. Cùng service, một handler WebFlux gọi JDBC: p99 vọt lên vài giây trong khi CPU chỉ 15%.
 
-**Ý chính:** I/O là trao đổi dữ liệu với bên ngoài qua kernel; phần đắt không phải system call mà là chờ thiết bị.
+## 2. Ý chính
 
-```mermaid
-sequenceDiagram
-    participant App as Thread ứng dụng
-    participant K as Kernel
-    participant D as Thiết bị
-    App->>K: read() - vào kernel mode
-    K->>D: ra lệnh qua driver
-    Note over App,K: thread chờ, CPU chạy việc khác
-    D-->>K: DMA chép vào RAM rồi gửi interrupt
-    K-->>App: chép sang buffer app, read() trả về
-```
+System call tốn dưới một tới vài µs; đọc ngẫu nhiên HDD 5–10 ms, round-trip trong datacenter 0,1–0,5 ms. Phần lớn thời gian của request là **chờ**, nên cách chờ quyết định server chịu 200 hay 50.000 kết nối.
 
-System call tốn dưới một tới vài microsecond; đọc ngẫu nhiên HDD 5–10 ms, round-trip trong datacenter 0,1–0,5 ms. Câu hỏi của cả bài: **trong lúc chờ, thread của bạn làm gì?**
+Đọc mạng có hai pha: chờ dữ liệu tới kernel, rồi chép sang ứng dụng. Các mô hình khác nhau ở pha nào chặn thread.
 
-::::deep[Sáu bước của một lệnh đọc]
-I/O là trao đổi với đĩa, mạng, ngoại vi. Đọc ghi RAM **không** phải I/O vì CPU truy cập RAM trực tiếp.
-
-1. Ứng dụng cần dữ liệu, ví dụ `in.read(buf)`.
-2. Thư viện gọi system call (`read`, `recv`), CPU chuyển sang kernel mode.
-3. Kernel ra lệnh cho thiết bị qua driver.
-4. Dữ liệu vào RAM bằng **DMA** (Direct Memory Access): bộ điều khiển thiết bị tự chép, CPU không phải chép từng byte.
-5. Xong việc, thiết bị báo CPU bằng **interrupt** (tín hiệu ngắt); kernel đánh thức thread đang chờ.
-6. Kernel chép dữ liệu từ buffer kernel sang buffer ứng dụng, system call trả về.
-
-Chờ thiết bị lâu hơn system call hàng nghìn lần.
-::::
-
-## 2. Bốn nhóm nút thắt và cách đo
-
-**Ý chính:** nút thắt rơi vào CPU, bộ nhớ, đĩa hoặc mạng; đo bằng công cụ của từng nhóm trước khi đoán.
-
-| Nhóm | Nguyên nhân hay gặp | Đo bằng (Linux) |
-|---|---|---|
-| CPU | tính toán nặng, GC, quá nhiều context switch | `top`, `vmstat 1` (cột `r`, `cs`), `pidstat -w 1` |
-| Memory | thiếu RAM, swap | `free -m`, `vmstat 1` (`si`, `so`), `dmesg` tìm OOM killer |
-| Disk | IOPS, I/O ngẫu nhiên, phân mảnh | `iostat -x 1` (`r_await`, `w_await`, `aqu-sz`) |
-| Network | băng thông, mô hình I/O, kết nối | `ss -s`, `ss -tan`, `sar -n DEV 1`, `nstat` (retransmit) |
-
-::::deep[Đọc đúng iowait, %util và thread dump]
-Với JVM thêm thread dump (`jcmd <pid> Thread.print`): 180/200 thread đứng ở `NioSocketImpl.read` là đang chờ dependency.
-
-:::pitfall[`%wa` (iowait) cao không có nghĩa CPU đang bận]{level=mid}
-`wa` trong `top`/`vmstat` là phần trăm thời gian CPU **rảnh** trong khi có I/O đang chờ. Nó nói "có ai đó chờ đĩa", không nói CPU đã hết. Tương tự, `%util` của `iostat` gần 100% trên SSD/NVMe chưa chắc là bão hoà, vì thiết bị xử lý nhiều request song song; hãy nhìn `await` và `aqu-sz`.
-:::
-::::
-
-## 3. Năm mô hình I/O của Unix
-
-**Ý chính:** đọc mạng có hai pha, chờ dữ liệu tới kernel rồi chép sang ứng dụng; các mô hình khác nhau ở pha nào chặn thread.
-
-| Mô hình | Pha 1: chờ dữ liệu | Pha 2: chép | Ví dụ |
-|---|---|---|---|
-| Blocking | chặn | chặn | `InputStream.read()`, JDBC |
-| Non-blocking | trả về ngay `EAGAIN`, tự hỏi lại | chặn (ngắn) | socket `O_NONBLOCK` |
-| Multiplexing | chặn ở `select`/`poll`/`epoll_wait` cho **nhiều** fd | chặn (ngắn) | Java NIO, Netty, Nginx, Redis |
-| Signal-driven | kernel gửi `SIGIO` | chặn (ngắn) | hiếm dùng |
-| Asynchronous | không chặn | không chặn, kernel chép xong mới báo | `io_uring`, Windows IOCP |
-
-Bốn mô hình đầu đều **synchronous** (POSIX). **Non-blocking**: call trả về ngay; **asynchronous**: kết quả tới sau qua callback.
-
-| Cách viết | Được | Mất |
+| Mô hình | Pha chờ | Ví dụ |
 | --- | --- | --- |
-| Một thread một kết nối | Code tuần tự, dễ debug | Vài nghìn kết nối là hết |
-| Event loop | Vài thread, hàng chục nghìn kết nối | Code callback khó đọc; lệnh chặn đứng cả loop |
-| Async thật (io_uring, IOCP) | Ít system call nhất | JDK chưa dùng io_uring |
-| Virtual thread (Java 21) | Code blocking trên multiplexing | Pinning (mục 7) |
+| Blocking | chặn thread | `InputStream.read()`, JDBC |
+| Non-blocking | trả `EAGAIN` ngay, tự hỏi lại | socket `O_NONBLOCK` |
+| Multiplexing | một thread chờ **nhiều** fd ở `epoll_wait` | Java NIO, Netty, Nginx, Redis |
+| Asynchronous | kernel chép xong mới báo | `io_uring`, Windows IOCP |
 
-::::deep[Blocking, event loop, async I/O hay virtual thread]
-- Completion queue là hàng đợi báo xong. Hai từ "synchronous non-blocking" và "asynchronous" hay bị dùng lẫn: lúc chép dữ liệu thread vẫn đứng chờ ở cả bốn mô hình đầu.
-- Blocking: stack trace có nghĩa; mỗi kết nối đang chờ giữ một platform thread (~1 MB stack ảo, context switch).
-- Async thật hợp storage engine và proxy.
-- Event loop là non-blocking + multiplexing.
-- Virtual thread: code blocking, runtime chạy trên multiplexing. Với service CRUD gọi DB và HTTP, thường là lựa chọn cân bằng nhất hiện nay.
-::::
+`select` và `poll` duyệt cả N fd mỗi lần (O(N)); **epoll** đăng ký một lần bằng `epoll_ctl` và chỉ trả fd sẵn sàng. macOS dùng `kqueue`.
 
-## 4. Hai đoạn code Java hay gặp
+### 2.1 Tomcat, Netty hay virtual thread?
 
-**Ý chính:** đoạn "blocking" hay gặp tốn một system call mỗi byte; đoạn "non-blocking" thật ra là async API bị busy-wait.
+Cả ba dựa trên epoll, khác ở chỗ code của bạn chạy trên thread nào.
 
-```java
-while ((content = fis.read()) != -1) {
-    System.out.print((char) content);
-}
-```
-
-:::pitfall[`InputStream.read()` không buffer là một system call cho mỗi byte]{level=mid}
-File 20 MB đọc kiểu này mất khoảng 7 giây dù đã trong page cache; đọc khối 64 KB mất khoảng 10 ms. Luôn bọc `BufferedInputStream`/`BufferedReader`, hoặc dùng `Files.readAllBytes`, `Files.newBufferedReader`, `transferTo`.
-:::
-
-::::deep[Lỗi của vòng FileInputStream, đoạn AsynchronousFileChannel và file không có non-blocking]
-Vòng `FileInputStream` trên hay được dùng minh hoạ blocking I/O. Lỗi lớn hơn blocking: không có buffer nên **mỗi byte là một system call**. Thêm nữa, ép byte sang `char` sai với UTF-8, và thiếu try-with-resources. Bài tập 1 đo con số cụ thể.
-
-`FileInputStream.read()` và `read()` trên socket stream không có buffer phía Java: mỗi lần gọi là một lần vào kernel. Ghi cũng vậy: `OutputStream.write(int)` không buffer.
-
-Non-blocking I/O hay được minh hoạ bằng `AsynchronousFileChannel`:
-
-```java
-Future<Integer> result = fileChannel.read(buffer, 0);
-while (!result.isDone()) {
-    System.out.println("Doing something else while reading...");
-}
-```
-
-Ba điều cần sửa:
-
-- Đây là **async API trả về `Future`**, không phải non-blocking.
-- Vòng `while` là **busy-wait** (vòng lặp hỏi liên tục): đốt trọn một core và in hàng nghìn dòng, mỗi dòng lại một system call. Có việc thì làm việc đó rồi gọi `result.get()`, hoặc dùng `CompletionHandler`.
-- Trên Linux, macOS, `AsynchronousFileChannel` được **giả lập** bằng thread pool chạy `pread` blocking; chỉ Windows dùng I/O overlapped thật.
-
-:::pitfall[File thường không có non-blocking I/O trên Linux]{level=senior}
-`O_NONBLOCK` không có tác dụng với file thường: `read()` vẫn chặn nếu dữ liệu chưa có trong page cache. `select`/`poll` luôn báo file thường là sẵn sàng, còn `epoll_ctl` từ chối nó với `EPERM`; vì thế Java NIO `Selector` không nhận `FileChannel`. Non-blocking I/O là chuyện của **mạng**.
-:::
-::::
-
-## 5. Một server phục vụ được bao nhiêu kết nối?
-
-**Ý chính:** giới hạn thật là file descriptor, bộ nhớ và mô hình threading, không phải số port.
-
-| Giới hạn | Con số |
-| --- | --- |
-| File descriptor (mỗi socket một fd) | Soft `ulimit -n` hay là 1024 trong shell; systemd lấy `LimitNOFILE` |
-| Bộ nhớ | Kết nối TCP rảnh tốn vài tới vài chục KB; C10K đã là chuyện cũ |
-| Threading | Pool 200 thread thì request 201 xếp hàng dù CPU rảnh |
-
-Với Java truyền thống, threading chạm giới hạn trước.
-
-::::deep[Chi tiết giới hạn fd, buffer TCP và ephemeral port]
-**File descriptor.** Container theo cấu hình runtime, thường rất cao; toàn hệ thống có `fs.file-max`, `fs.nr_open`. HotSpot mặc định nâng soft limit lên bằng hard limit khi khởi động (`-XX:+MaxFDLimit`), nên với JVM con số đáng nhìn thường là hard limit.
-
-Hệ thống sống nhờ kết nối mở lâu: WebSocket gateway giữ 10 triệu kết nối đồng thời ở [Thiết kế hệ thống chat kiểu Discord](/posts/thiet-ke-he-thong-chat-discord).
-
-**Bộ nhớ.** Mỗi kết nối TCP có buffer trong kernel (`tcp_rmem`/`tcp_wmem`, tự co giãn) cộng buffer ứng dụng. C10K là mười nghìn kết nối.
-
-**Threading.** "Một kết nối, một thread" bắt thread vừa chờ I/O, vừa parse, vừa chạy logic. Tạo huỷ thread liên tục thì tốn, nên dùng pool, và kích thước pool chính là giới hạn.
-
-:::pitfall[Ephemeral port giới hạn phía client, không giới hạn server]{level=senior}
-Kết nối TCP định danh bằng bộ bốn (IP nguồn, port nguồn, IP đích, port đích), nên server nghe ở 8080 nhận được hàng triệu kết nối từ các client khác nhau. Giới hạn port chỉ cắn **phía gọi ra**: kết nối tới **cùng một** IP:port đích chỉ có khoảng 28.000 port nguồn (`ip_local_port_range` mặc định 32768–60999). Mỗi kết nối đóng chủ động giữ port ở TIME_WAIT 60 giây. Triệu chứng: `Cannot assign requested address`; chữa bằng keep-alive và pool. TIME_WAIT nằm ở bên nào và các lỗi kết nối hay gặp có ở [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
-:::
-::::
-
-## 6. select, poll và epoll
-
-**Ý chính:** `epoll` thắng `select`/`poll` vì đăng ký fd một lần và chỉ trả về fd sẵn sàng.
-
-| | Đăng ký | Mỗi lần chờ |
+| Cách | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| `select` | Bitmap tối đa 1024 fd (`FD_SETSIZE`), chép lại mỗi lần | Duyệt N fd: O(N) |
-| `poll` | Bỏ giới hạn 1024 | Vẫn O(N) |
-| `epoll` | `epoll_ctl` một lần mỗi kết nối | `epoll_wait` theo số fd **sẵn sàng** |
+| Tomcat NIO, pool 200 worker | service CRUD, code blocking quen thuộc | hàng nghìn request cùng chờ I/O chậm |
+| Netty, WebFlux (event loop) | gateway, streaming, kết nối giữ lâu | handler gọi JDBC, `block()`, đọc file lớn |
+| Virtual thread (`spring.threads.virtual.enabled=true`) | code blocking, nhiều request chờ DB hay HTTP | việc thuần CPU |
 
-```mermaid
-flowchart LR
-    B[epoll_ctl ADD socket] --> T[Interest set - cây đỏ đen]
-    N[NIC nhận gói tin] -->|callback| R[Ready list]
-    T -.-> R
-    R -->|epoll_wait| L[Event loop xử lý fd sẵn sàng]
-```
+Với virtual thread, giới hạn 200 worker dời sang connection pool (HikariCP mặc định 10): back-pressure đúng chỗ, miễn có timeout khi lấy kết nối.
 
-macOS/BSD dùng `kqueue`, Windows dùng IOCP (mô hình completion).
+## 3. Trong Java
 
-::::deep[epoll chi tiết, Selector của Java và level- vs edge-triggered]
-Multiplexing là một thread hỏi kernel "trong N socket này, cái nào có dữ liệu?".
+Không buffer là một system call cho mỗi byte.
 
-- `epoll_create1` tạo đối tượng epoll (cũng là một fd).
-- `epoll_ctl` thêm/bỏ socket khỏi **tập quan tâm** (interest set, lưu trong cây đỏ đen).
-- Có dữ liệu thì kernel callback đưa socket vào **ready list**; `epoll_wait` chỉ chép ready list ra.
-
-:::til[Java NIO `Selector` chính là epoll trên Linux]{level=mid}
-`Selector.open()` chọn implementation theo hệ điều hành: `EPollSelectorImpl` trên Linux, `KQueueSelectorImpl` trên macOS (bài tập 2 in đúng tên lớp này), `WEPollSelectorImpl` trên Windows. `register(selector, OP_READ)` tương ứng `epoll_ctl(ADD)`, `select()` tương ứng `epoll_wait`. NIO dùng chế độ level-triggered; transport native `EpollEventLoopGroup` của Netty dùng edge-triggered.
-:::
-
-:::tradeoff[epoll level-triggered hay edge-triggered]{level=senior}
-- **Level-triggered (LT, mặc định)**: báo fd chừng nào còn dữ liệu chưa đọc, đọc thiếu thì lần sau được báo lại. Đổi lại có thể bị báo nhiều lần, thêm system call khi tải cao.
-- **Edge-triggered (ET, `EPOLLET`)**: chỉ báo khi có dữ liệu mới, ít đánh thức hơn, hợp event loop tối ưu kỹ (Nginx, Netty native). Bắt buộc socket non-blocking và đọc/ghi tới `EAGAIN`; nếu không, phần còn lại nằm im và kết nối "treo" mà không có lỗi nào được log.
-- Nếu không tự viết event loop: dùng thư viện và để nó chọn.
-:::
-::::
-
-## 7. Từ epoll tới Tomcat, Netty và virtual thread
-
-**Ý chính:** cả ba đều dựa trên epoll, khác ở chỗ code của bạn chạy trên thread nào.
-
-| | Code chạy ở đâu | Giới hạn |
-| --- | --- | --- |
-| Tomcat NIO (mặc định Spring Boot) | Worker pool, kiểu blocking | 8.192 kết nối (`max-connections`), 200 request **đồng thời** (`server.tomcat.threads.max`) |
-| Netty (WebFlux, gRPC Java) | Ngay trên event loop | Không được chặn loop |
-| Virtual thread (Java 21) | Code blocking, JDK tự park/unpark | Dời sang connection pool |
-
-:::pitfall[Một lệnh chặn trong event loop làm đứng hàng nghìn kết nối]{level=senior}
-JDBC, `Thread.sleep`, `block()` hay đọc file lớn trong handler chặn cả loop: p99 vọt lên, CPU thấp. Đẩy sang `Schedulers.boundedElastic()` hoặc dùng R2DBC; BlockHound bắt lỗi trong test.
-:::
-
-```properties
-# Spring Boot 3.2+: worker của Tomcat chạy trên virtual thread
-spring.threads.virtual.enabled=true
-```
-
-Giới hạn 200 worker dời sang connection pool (HikariCP mặc định 10): back-pressure đúng chỗ, miễn có timeout khi lấy kết nối ([Connection pool và HikariCP](/posts/connection-pool-hikaricp)).
-
-::::deep[Tomcat, Netty, virtual thread bên trong]
-**Tomcat NIO connector:** thread **Acceptor** nhận kết nối; thread **Poller** giữ `Selector` cho mọi kết nối mở, kể cả keep-alive đang rảnh; khi có request, **worker pool** (mặc định 200) chạy servlet.
-
-**Netty:** vài **event loop**, mỗi cái một thread với một Selector, phục vụ hàng nghìn channel. Đây là **Reactor pattern**: event loop chờ fd sẵn sàng rồi phân phát sự kiện cho handler. Đừng nhầm với **Actor model**, nơi mỗi actor có state riêng và một mailbox, chỉ giao tiếp bằng message (Akka, Erlang). gRPC Java chạy HTTP/2 trên Netty; chọn REST hay gRPC giữa các service ở [Giao tiếp đồng bộ: REST, gRPC, HTTP/2](/posts/giao-tiep-dong-bo-rest-grpc-http2). Mỗi event loop thread của Netty hay WebFlux phục vụ rất nhiều kết nối, nên **mọi** kết nối gắn với loop đứng theo lệnh chặn. R2DBC là driver non-blocking.
-
-**Virtual thread:** khi đọc socket chưa có dữ liệu, JDK:
-
-1. đặt socket non-blocking và đăng ký fd với một **poller** nội bộ (trên Linux là epoll);
-2. **park** virtual thread (tạm cất nó đi) và trả carrier thread cho scheduler;
-3. khi epoll báo sẵn sàng, poller unpark và virtual thread chạy tiếp trên carrier bất kỳ.
-
-Hai ngoại lệ: file I/O không non-blocking nên chiếm carrier (scheduler bù bằng carrier tạm), và ở Java 21 I/O bên trong `synchronized` gây pinning (sửa ở Java 24, JEP 491). Chi tiết pinning ở bài [ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread). Back-pressure là tự hãm khi quá tải; kích thước pool và `connectionTimeout` có ở bài HikariCP.
-::::
-
-## 8. Đĩa: tuần tự, ngẫu nhiên, page cache và fsync
-
-**Ý chính:** tuần tự nhanh hơn ngẫu nhiên rất nhiều nên hệ ghi nhiều đều append; `write()` chỉ tới page cache, muốn bền phải `fsync`.
-
-Câu "tuần tự nhanh hơn 3–4 lần" là sai: HDD chênh hàng trăm lần, NVMe đọc từng cái một vẫn chênh hàng chục lần. Vì thế Kafka, WAL PostgreSQL, redo log InnoDB và LSM-tree đều append ([Vì sao Kafka nhanh](/posts/kafka-vi-sao-nhanh-va-ben)).
-
-`write()` chép vào page cache, đánh dấu dirty rồi trả về; kernel flush sau khoảng 30 giây. Mất điện trước đó là mất dữ liệu "đã ghi thành công".
-
-| Chiến lược fsync | Ví dụ | Đánh đổi |
-| --- | --- | --- |
-| Mỗi commit | InnoDB `innodb_flush_log_at_trx_commit=1` | Không mất gì; throughput theo độ trễ fsync, gỡ bằng group commit |
-| Mỗi giây | InnoDB `=2`, Redis `appendfsync everysec` | Nhanh hơn nhiều, mất khoảng một giây |
-| Dựa vào replication | Kafka mặc định | An toàn khi replica không sập cùng lúc |
-
-::::deep[Page cache, fsync và group commit]
-- **Đường đọc** đi qua page cache: trúng cache thì chỉ là chép bộ nhớ.
-- Dirty là chưa xuống đĩa. Kernel cũng flush khi trang dirty vượt `vm.dirty_background_ratio`.
-- **`fsync`** (Java: `FileChannel.force(true)`, hoặc mở với `StandardOpenOption.DSYNC`) ép dữ liệu xuống đĩa. Nó tốn từ dưới 1 ms (NVMe có tụ bảo vệ) tới hàng chục ms (HDD), nên database gom nhiều transaction vào một lần fsync (**group commit**).
-- Không fsync mà dựa vào replication thì bền nhờ nhiều máy.
-::::
-
-::::deep[Bảng IOPS của HDD, SSD, NVMe và chuyện fsyncgate]
-Hay gặp ý "đĩa chậm" là hiểu lầm: ý này chỉ đúng một nửa.
-
-| Thiết bị | Đọc ngẫu nhiên 4 KB | Đọc tuần tự |
-|---|---|---|
-| HDD 7.200 rpm | ~100–200 IOPS (~0,5–1 MB/s) | ~150–250 MB/s |
-| SATA SSD | ~50–100 nghìn IOPS (queue sâu) | ~500 MB/s |
-| NVMe SSD | hàng trăm nghìn IOPS (queue sâu); ~10–20 nghìn ở queue depth 1 | 3–7 GB/s |
-
-Tuần tự vẫn thắng cả trên SSD vì ít request hơn và có readahead (kernel đọc trước phần kế tiếp).
-
-:::pitfall[Sequential nhanh hơn random "3–4 lần" là con số sai]{level=mid}
-Trên HDD, đọc ngẫu nhiên 4 KB chỉ được khoảng 100–200 IOPS (vài trăm KB/s), đọc tuần tự được 150–250 MB/s: chênh hàng trăm lần, vì mỗi lần ngẫu nhiên phải chờ đầu đọc di chuyển và đĩa quay. Trên NVMe chênh lệch nhỏ hơn khi có nhiều request song song, nhưng đọc ngẫu nhiên từng cái một vẫn chậm hơn tuần tự hàng chục lần. Kết luận: ghi nhiều thì append tuần tự.
-:::
-
-:::pitfall[fsync báo lỗi một lần, lần thử lại có thể "thành công" giả]{level=senior}
-Năm 2018 PostgreSQL phát hiện ("fsyncgate"): khi `fsync` lỗi vì thiết bị, Linux có thể đánh dấu các trang dirty là sạch và xoá trạng thái lỗi. Lần `fsync` thử lại vì thế trả về thành công dù dữ liệu chưa xuống đĩa. PostgreSQL từ đó chuyển sang PANIC rồi phục hồi từ WAL thay vì thử lại. Với dữ liệu quan trọng, đừng retry fsync rồi coi như xong.
-:::
-::::
-
-## 9. File descriptor và "Too many open files"
-
-**Ý chính:** "Too many open files" (`EMFILE`) có hai nguyên nhân rất khác: limit quá thấp so với tải thật, hoặc **rò rỉ fd**.
-
-fd là số nguyên kernel cấp cho mọi thứ process mở (file, socket, pipe, cả epoll); xem ở `/proc/<pid>/fd` hoặc `lsof -p <pid>`.
-
-Số fd lên xuống theo tải là limit thấp; tăng đều khi tải không đổi là rò rỉ, và tăng limit từ 1.024 lên 65.536 chỉ dời ngày sập.
-
-::::deep[Tìm rò rỉ file descriptor]
-:::pitfall[Tăng ulimit không chữa được rò rỉ file descriptor]{level=mid}
-Đếm fd bằng `ls /proc/<pid>/fd | wc -l`. Tìm nguồn bằng `lsof -p <pid>` nhóm theo loại và đường dẫn. Thủ phạm hay gặp: stream ngoài try-with-resources, `Files.lines()`/`Files.list()` không đóng (giữ fd tới khi stream được close), HTTP response body không đóng. Theo dõi metric `process.files.open` của Micrometer, cảnh báo khi vượt 80% `process.files.max`.
-:::
-
-fd là chỉ số trong bảng fd của process (0, 1, 2 là stdin, stdout, stderr); trong Linux mọi thứ là file.
-::::
-
-## Bài tập
-
-Chạy bằng JDK 21 trên macOS, trong thư mục tạm ngoài repo.
-
-### Bài 1: Đọc file có buffer và không buffer
-
-Đề: tạo file ~20 MB, đọc theo ba cách (từng byte không buffer, từng byte qua `BufferedInputStream`, theo khối 64 KB), so thời gian và giải thích.
-
-Kết quả: không buffer ~7,4 giây, `BufferedInputStream` ~100 ms, đọc khối ~9 ms; chênh do số system call, không phải đĩa.
-
-::::deep[Lời giải Bài 1: code và số đo]
 ```java
-static long unbuffered(Path file) throws IOException {
-    long sum = 0;
-    try (InputStream in = new FileInputStream(file.toFile())) {
-        int b;
-        while ((b = in.read()) != -1) sum += b;          // 1 system call mỗi byte
-    }
-    return sum;
+// Chậm: mỗi read() là một lần vào kernel. 20 MB ~ 7 s
+try (var in = new FileInputStream(path)) {
+    int b;
+    while ((b = in.read()) != -1) count++;
 }
 
-static long chunked(Path file) throws IOException {
-    long sum = 0;
-    byte[] chunk = new byte[64 * 1024];
-    try (InputStream in = Files.newInputStream(file)) {
-        for (int n; (n = in.read(chunk)) != -1; )
-            for (int i = 0; i < n; i++) sum += chunk[i] & 0xff;
-    }
-    return sum;
+// Nhanh: đọc khối 64 KB. 20 MB ~ 10 ms
+try (var in = new BufferedInputStream(new FileInputStream(path), 64 * 1024)) {
+    byte[] buf = new byte[64 * 1024];
+    int n;
+    while ((n = in.read(buf)) != -1) count += n;
 }
+
+// Gọn nhất khi chỉ cần chuyển dữ liệu
+try (var in = Files.newInputStream(path)) { in.transferTo(out); }
 ```
 
-Bản thứ hai giống `unbuffered` nhưng bọc `new BufferedInputStream(..., 64 * 1024)`. `main` tạo file bằng `new Random(42).nextBytes(...)`, chạy mỗi cách hai vòng, đo bằng `System.nanoTime()`.
+Ghi cũng vậy: `OutputStream.write(int)` không buffer là một syscall mỗi byte. Ngôn ngữ khác: Go dùng `bufio.Reader`; Node.js stream đã đọc theo khối.
 
-Kết quả (checksum giống nhau): không buffer 7.244 và 7.523 ms; `BufferedInputStream` 104 và 102 ms; đọc khối 9 và 8 ms. Số system call là 20 triệu so với ~320. Bản `BufferedInputStream` vẫn chậm hơn bản đọc khối vì mỗi byte vẫn qua một lời gọi method có khoá bên trong. Benchmark nghiêm túc nên dùng JMH; ở đây chênh lệch đủ lớn để không cần.
+::::deep[File descriptor, giới hạn kết nối và fsync]
+- Mỗi socket, file, pipe là một **file descriptor**. Soft `ulimit -n` hay là 1024 trong shell; systemd lấy `LimitNOFILE`. HotSpot mặc định nâng soft limit lên bằng hard limit khi khởi động, nên với JVM con số đáng nhìn thường là hard limit. Đếm: `ls /proc/<pid>/fd | wc -l`.
+- Kết nối TCP rảnh tốn vài tới vài chục KB; với Java truyền thống, số thread chạm giới hạn trước số kết nối.
+- `write()` chép vào page cache, đánh dấu dirty rồi trả về; kernel flush sau khoảng 30 giây. Mất điện trước đó là mất dữ liệu "đã ghi thành công". `FileChannel.force(true)` ép xuống đĩa; database gom nhiều transaction vào một lần fsync (**group commit**).
+- Đọc tuần tự nhanh hơn ngẫu nhiên hàng trăm lần trên HDD, hàng chục lần trên NVMe khi đọc từng cái: vì thế Kafka, WAL, redo log đều append.
+- `%wa` (iowait) cao là CPU **rảnh** trong khi có I/O chờ, không phải CPU bận; `%util` gần 100% trên NVMe chưa chắc bão hoà, nhìn `await` và `aqu-sz`.
 ::::
 
-### Bài 2: Echo server một thread bằng NIO Selector
+## 4. Làm việc với AI
 
-Đề: server echo dùng **một** thread phục vụ nhiều kết nối, thử với 200 client đồng thời.
+**Giao cho AI:** chuyển code I/O sang buffer, test BlockHound bắt lệnh chặn trong event loop.
 
-::::deep[Lời giải Bài 2: EchoServer và kết quả chạy]
+**Tự kiểm trong code AI viết:**
+
+- [ ] Không có `read()` hay `write(int)` từng byte trên stream không buffer.
+- [ ] Handler WebFlux không gọi JDBC, `Thread.sleep`, `block()`; việc chặn đẩy sang `Schedulers.boundedElastic()`.
+- [ ] Stream, socket, file đóng bằng try-with-resources.
+- [ ] Bật virtual thread thì connection pool có timeout lấy kết nối.
+- [ ] Dữ liệu cần bền gọi `force(true)` hoặc dựa vào replication có chủ đích.
+
+## 5. Bài tập
+
+### Bài 1: Duyệt handler WebFlux
+
+AI viết handler dưới, mô tả "reactive nên chịu tải tốt". Tìm lỗi, nêu cách chứng minh, sửa.
+
 ```java
-public class EchoServer {
-    public static void main(String[] args) throws IOException {
-        try (Selector selector = Selector.open();
-             ServerSocketChannel server = ServerSocketChannel.open()) {
-            server.bind(new InetSocketAddress("127.0.0.1", 9090));
-            server.configureBlocking(false);                 // bắt buộc trước khi register
-            server.register(selector, SelectionKey.OP_ACCEPT);
-            System.out.println("selector = " + selector.getClass().getSimpleName());
-            while (true) {
-                selector.select();                           // epoll_wait hoặc kevent
-                Iterator<SelectionKey> it = selector.selectedKeys().iterator();
-                while (it.hasNext()) {
-                    SelectionKey key = it.next();
-                    it.remove();                             // quên dòng này thì key cũ bị xử lý lại
-                    if (key.isAcceptable()) {
-                        SocketChannel c = server.accept();
-                        c.configureBlocking(false);
-                        c.register(selector, SelectionKey.OP_READ, ByteBuffer.allocate(1024));
-                    } else if (key.isReadable()) {
-                        echo(key);                           // bản đầy đủ: catch IOException, cancel key, đóng channel
-                    }
-                }
-            }
-        }
-    }
-
-    static void echo(SelectionKey key) throws IOException {
-        SocketChannel c = (SocketChannel) key.channel();
-        ByteBuffer buf = (ByteBuffer) key.attachment();
-        if (c.read(buf) == -1) { key.cancel(); c.close(); return; }   // client đã đóng
-        buf.flip();
-        c.write(buf);                                        // demo: giả sử ghi hết một lần
-        buf.compact();
-    }
+@GetMapping("/orders/{id}")
+Mono<Order> get(@PathVariable long id) {
+    Order o = jdbcTemplate.queryForObject("SELECT * FROM orders WHERE id = ?", mapper, id);
+    return Mono.just(o);
 }
 ```
 
-Client mở 200 socket cùng lúc, gửi `hello-i` trên từng cái và đọc lại: `200/200 echoed correctly by one server thread`; `printf 'ping\n' | nc -w 1 127.0.0.1 9090` trả về `ping`. Trên macOS chương trình in `KQueueSelectorImpl`, trên Linux sẽ là `EPollSelectorImpl`.
+::::deep[Lời giải Bài 1]
+JDBC là blocking: lệnh chạy ngay trên event loop của Netty. Mỗi event loop phục vụ hàng nghìn kết nối, nên một query chậm 500 ms làm đứng **mọi** kết nối gắn với loop đó. Dấu hiệu: p99 vọt lên, CPU thấp.
 
-Chỗ đã đơn giản hoá: `write` có thể không ghi hết khi buffer gửi đầy (phải giữ phần dư và đăng ký `OP_WRITE`), và xử lý nặng phải ra khỏi thread selector. Netty làm hộ những thứ này.
+Chứng minh: BlockHound trong test ném lỗi ngay khi có lệnh chặn trên thread non-blocking; hoặc load test với DB giả chậm 500 ms, so p99 của endpoint khác cùng service.
+
+Sửa: `Mono.fromCallable(() -> jdbcTemplate.queryForObject(...)).subscribeOn(Schedulers.boundedElastic())`; tốt hơn là dùng R2DBC, hoặc chuyển service sang Spring MVC + virtual thread nếu phần lớn là gọi DB.
 ::::
 
-### Bài 3: Tạo và chẩn đoán rò rỉ file descriptor
+### Bài 2: Đọc sự cố `Too many open files`
 
-Đề: viết code rò fd, chạy với limit thấp, chẩn đoán bằng công cụ hệ điều hành.
+Service chạy 3 ngày thì log đầy `java.io.IOException: Too many open files`, request mới lỗi hết. `ls /proc/<pid>/fd | wc -l` ra 65.536, đúng bằng hard limit; phần lớn là socket ở trạng thái `CLOSE_WAIT` tới một API đối tác. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
 
-::::deep[Lời giải Bài 3: code rò fd, lsof và cách sửa]
-```java
-static final List<Object> keepAlive = new ArrayList<>();    // giả lập reader bị giữ, không bao giờ close
-
-static String readFirstLineLeaky(Path p) throws IOException {
-    BufferedReader r = Files.newBufferedReader(p);          // BUG: không có try-with-resources
-    keepAlive.add(r);
-    return r.readLine();
-}
-// main: gọi readFirstLineLeaky trong vòng lặp vô hạn, bắt IOException, in số lần đọc rồi sleep 10 giây
-```
-
-Chạy với `ulimit -n 1024` và `java -XX:-MaxFDLimit` (để JVM không tự nâng soft limit):
-
-```text
-failed after 1020 reads: java.nio.file.FileSystemException: config.txt: Too many open files
-$ lsof -p <pid> | awk 'NR>1 {print $5, $NF}' | sort | uniq -c | sort -rn | head -2
-1020 REG /.../config.txt
-   2 REG /.../leak.log
-```
-
-Lần chạy đầu không có `-XX:-MaxFDLimit`, chương trình mở hơn 61.000 reader mới hỏng, vì JVM đã nâng soft limit lên hard limit như mục 5. Trên Linux dùng thêm `ls -l /proc/<pid>/fd` và `cat /proc/<pid>/limits`.
-
-Cách sửa: `try (BufferedReader r = Files.newBufferedReader(p)) { return r.readLine(); }` và cảnh báo trên metric số fd. Ngoài đời, reader không đóng thường nằm chờ GC (JDK đóng fd qua `Cleaner` khi thu hồi), nên số fd lên xuống theo chu kỳ GC; đừng dựa vào GC để đóng tài nguyên.
+::::deep[Lời giải Bài 2]
+- **Chẩn đoán:** `CLOSE_WAIT` nghĩa là đối tác đã đóng kết nối nhưng **phía mình chưa `close()`**: response không được đọc hết hoặc stream không đóng, nên socket rò dần tới hết fd. Tăng `ulimit` chỉ lùi giờ chết.
+- **15 phút:** restart từng instance (rolling) để giải phóng fd; đặt alert theo số fd.
+- **Sửa gốc:** tìm chỗ gọi đối tác không đóng response (thiếu try-with-resources, không đọc hết body); dùng một HTTP client dùng chung có connection pool và timeout; theo dõi `process_files_open_files` trong metric.
 ::::
 
-## Ghi nhớ
+## Tóm tắt
 
-- [ ] Chờ thiết bị lâu hơn system call hàng nghìn lần; quan trọng là thread làm gì khi chờ.
-- [ ] Hai pha của đọc mạng; bốn mô hình đầu vẫn là synchronous.
-- [ ] `epoll` tốn theo số fd sẵn sàng; file thường không dùng được epoll.
-- [ ] Tomcat: request 201 và kết nối 9.000 gặp gì (200 worker, 8.192 kết nối); virtual thread dời giới hạn sang pool.
-- [ ] `write()` chưa bền tới khi `fsync`; chọn fsync mỗi commit, mỗi giây hoặc replication.
-- [ ] fd tăng đều khi tải không đổi là rò rỉ, không phải limit thấp.
+- Phần lớn thời gian request là chờ; cách chờ quyết định số kết nối chịu được.
+- epoll chỉ trả fd sẵn sàng; Netty, Tomcat NIO, virtual thread đều dựa trên nó.
+- Event loop không được chặn; JDBC trong WebFlux làm đứng cả loop.
+- Đọc ghi luôn có buffer; không buffer là một syscall mỗi byte.
+- `write()` chỉ tới page cache; muốn bền phải `fsync` hoặc replication.
+
+Đọc thêm: [ExecutorService, thread pool và virtual thread](/posts/executorservice-va-virtual-thread).
 
 ## Từ vựng tiếng Anh
 

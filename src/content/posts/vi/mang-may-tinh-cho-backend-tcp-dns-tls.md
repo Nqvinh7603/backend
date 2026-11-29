@@ -9,17 +9,21 @@ series: backend-advanced
 tags: [networking, tcp, dns, tls, load-balancer, debugging]
 ---
 
-"Connection reset", "connect timed out", request treo 15 phút sau một đêm rảnh: dev backend phải tự đọc được các lỗi này. Bài này đi theo một lần gọi API từ DNS tới byte cuối và chỉ cách khoanh vùng lỗi bằng `curl`, `dig`, `ss`, `tcpdump`, `openssl`. Số liệu từ máy mình (macOS, JDK 21.0.13, curl tới `example.com`).
-
 :::summary
+```mermaid
+flowchart LR
+  D["DNS"] --> T["TCP: 1 RTT"] --> S["TLS 1.3: 1 RTT"] --> H["HTTP: 1 RTT"]
+  H --> K["Keep-alive: lần sau chỉ còn 1 RTT"]
+  K -.->|"rảnh lâu hơn idle timeout"| R["NAT/LB xoá: Connection reset"]
+```
+
 - HTTPS mới tốn DNS + 3 RTT (TCP, TLS 1.3, request): ~166 ms; dùng lại connection ~52 ms.
 - JVM cache DNS 30 giây; connection đang mở không bao giờ hỏi lại DNS.
 - Refused: không ai nghe port. Connect timeout: SYN vào hư không. Reset: ai đó huỷ connection.
-- TIME_WAIT (Linux 60 giây) chỉ làm cạn port ở bên gọi nhiều connection ngắn.
-- L4 cân bằng theo connection, L7 theo request; LB, NAT, firewall lặng lẽ xoá connection rảnh.
-- Bẫy số 1: connection trong pool rảnh lâu hơn idle timeout của NAT/LB; đặt tuổi thọ ngắn hơn.
+- TIME_WAIT chỉ làm cạn port ở bên gọi nhiều connection ngắn; sửa bằng keep-alive, không bằng kernel.
+- LB, NAT, firewall lặng lẽ xoá connection rảnh; đặt tuổi thọ pool ngắn hơn idle timeout.
 
-**Hình dung:** gọi API như gửi hàng: tra địa chỉ (DNS), qua cổng (TCP), trình giấy tờ (TLS), rồi chở hàng (HTTP). Giữ xe cho chuyến sau (keep-alive) thì bỏ được ba bước đầu.
+**Đọc tiếp nếu:** service của bạn báo `Connection reset` lác đác mỗi sáng, hoặc query treo 15 phút sau một đêm rảnh.
 :::
 
 ::::sheet
@@ -99,288 +103,116 @@ flowchart TD
 - Chỉnh `tcp_tw_reuse` thay vì dùng chung client và keep-alive.
 ::::
 
-## 1. Chuyện gì xảy ra khi gọi một API
+## 1. Vấn đề
 
-**Ý chính:** mỗi bước DNS, TCP, TLS tốn khoảng một RTT, nên dùng lại connection là cách tăng tốc rẻ nhất.
+Sáng nào service cũng báo vài chục lỗi `Connection reset` khi gọi API nội bộ qua ALB, rồi tự hết. Cùng lúc, job báo cáo đầu ngày treo 15 phút trên query đầu tiên tới PostgreSQL.
 
-```mermaid
-sequenceDiagram
-  participant C as Client
-  participant D as DNS resolver
-  participant S as Server
-  C->>D: A/AAAA api.example.com?
-  D-->>C: 104.20.23.154 (TTL 300)
-  C->>S: SYN
-  S-->>C: SYN-ACK
-  C->>S: ACK + TLS ClientHello (SNI, ALPN, key share)
-  S-->>C: ServerHello + Certificate + Finished
-  C->>S: Finished + GET /orders
-  S-->>C: 200 OK (connection giữ lại để dùng tiếp)
+## 2. Ý chính
+
+Gọi API như gửi hàng: tra địa chỉ (**DNS**), qua cổng (**TCP**), trình giấy tờ (**TLS**), rồi chở hàng (**HTTP**). Mỗi bước tốn khoảng một **RTT**. Với RTT 48 ms: connection mới ~166 ms, dùng lại (**keep-alive**) ~52 ms. Vì thế cần **connection pool**.
+
+Hai hệ quả:
+
+- **DNS chỉ được hỏi khi mở connection mới.** JVM còn cache kết quả 30 giây (`networkaddress.cache.ttl` trong `java.security`). DB failover bằng đổi CNAME thì pool vẫn giữ IP cũ tới khi connection hết `maxLifetime`.
+- **Thiết bị giữa đường quên connection rảnh.** AWS NAT và NLB xoá sau 350 giây, ALB 60 giây; TCP keepalive Linux chờ 7200 giây. Lần dùng sau bị reset hoặc treo.
+
+### 2.1 Tên lỗi nói gì?
+
+| Java báo | Nghĩa là | Thường do |
+| --- | --- | --- |
+| `Connection refused` (vài ms) | tới được máy, không ai nghe port | app chưa chạy, sai port |
+| `Connect timed out` | SYN đi vào hư không | firewall/security group DROP, IP sai, backlog đầy |
+| `Read timed out` | đã kết nối, bên kia không trả lời kịp | upstream chậm hoặc treo |
+| `Connection reset` | bên kia (hoặc LB) gửi RST | connection cũ trong pool, server crash |
+| `read()` trả `-1`, rồi `Broken pipe` | bên kia đóng lịch sự (FIN) | server đóng keep-alive rảnh |
+
+**Connect timeout** đặt 1–2 giây; **read timeout** theo p99 của bên kia.
+
+### 2.2 TIME_WAIT và load balancer
+
+| Chủ đề | Dùng khi | Không dùng khi |
+| --- | --- | --- |
+| Chỉnh kernel (`tcp_tw_reuse`) | đã dùng keep-alive mà vẫn thiếu port | thay cho keep-alive, pool |
+| LB **L4** (NLB, kube-proxy) | TCP thuần, cân bằng theo **connection** | gRPC, HTTP/2: connection sống lâu bám một backend |
+| LB **L7** (ALB, Nginx, Envoy) | cân bằng theo **request**, định tuyến theo URL | cần TLS passthrough |
+
+**TIME_WAIT**: bên đóng trước giữ socket 60 giây. Mỗi request một connection tới cùng đích là cạn port: `Cannot assign requested address`.
+
+## 3. Cấu hình mẫu
+
+```properties
+# HikariCP: tuổi thọ ngắn hơn mọi idle timeout giữa đường (ALB 60 s, NAT 350 s)
+spring.datasource.hikari.max-lifetime=300000      # 5 phút
+spring.datasource.hikari.keepalive-time=30000     # thăm dò connection rảnh mỗi 30 s
+spring.datasource.hikari.connection-timeout=2000
+# PostgreSQL: query treo không chờ tcp_retries2 (~15 phút)
+spring.datasource.url=jdbc:postgresql://db:5432/app?socketTimeout=30
 ```
-
-| Lần gọi (`curl -w`) | TCP xong | TLS xong | Tổng |
-| --- | --- | --- | --- |
-| Connection mới, DNS đã cache | 47,9 ms | 106,6 ms | 166,1 ms |
-| Cùng connection | 0 | 0 | 52,1 ms |
-
-RTT ~48 ms. Keep-alive cắt 166 ms xuống 52 ms, nên HTTP client và JDBC đều dùng **connection pool** ([HikariCP](/posts/connection-pool-hikaricp)).
-
-:::pitfall[JVM cache DNS, và connection đang mở không bao giờ hỏi lại DNS]{level=senior}
-Cache cấu hình bằng **security property** `networkaddress.cache.ttl` trong `java.security` (không phải `-D`): JDK 21 cache **30 giây** khi không có SecurityManager, **mãi mãi** khi có; lookup lỗi cache 10 giây (`negative.ttl`).
-
-DNS chỉ được hỏi khi **mở connection mới**: DB failover bằng đổi CNAME (như RDS) thì pool vẫn giữ IP cũ. Cần TTL ngắn và `maxLifetime`.
-:::
-
-::::deep[DNS của JVM, Kubernetes ndots và TLS 1.3 handshake]
-**Số đo đầy đủ**
-
-Đo bằng `curl -w` (mốc tính từ lúc bắt đầu, không phải từng đoạn):
-
-| Lần gọi | DNS xong | TCP xong | TLS xong | Byte đầu (TTFB) | Tổng |
-| --- | --- | --- | --- | --- | --- |
-| Connection mới, DNS đã cache ở OS | 1,9 ms | 47,9 ms | 106,6 ms | 166,0 ms | 166,1 ms |
-| Connection mới, DNS chưa cache | 32,2 ms | 76,5 ms | 159,6 ms | 217,0 ms | 217,2 ms |
-| Request thứ hai trên cùng connection | 0 | 0 | 0 | 51,7 ms | 52,1 ms |
-
-**DNS**
-- DNS đổi tên thành IP; câu trả lời có **TTL** (được cache bao lâu). Đường đi: cache trong app → resolver của OS → recursive resolver → root → TLD → authoritative server.
-- Mình đo: lookup đầu 43 ms, lần hai 0 ms.
-- Đặt TTL của JVM: sửa `$JAVA_HOME/conf/security/java.security`, hoặc gọi `Security.setProperty("networkaddress.cache.ttl", "10")` trước lookup đầu tiên. `-Dsun.net.inetaddr.ttl` là cách cũ, không chính thức.
-- File `java.security` của JDK 21 còn có `networkaddress.cache.stale.ttl` (mặc định 0): cho dùng tạm kết quả cũ khi resolver không trả lời.
-- Kubernetes đặt `ndots:5` trong pod: tên ít hơn 5 dấu chấm được thử ghép với từng search domain trước, một lần gọi ra ngoài thành 4–5 lookup. Dùng tên có dấu chấm cuối (`api.stripe.com.`) hoặc hạ `ndots` trong `dnsConfig`.
-- Ba RTT trong bảng: TCP 1 RTT, TLS 1.3 thêm 1 RTT, request thêm 1 RTT. Connection pool là bể connection mở sẵn, xem [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
-
-**TLS 1.3 handshake**
-- **ClientHello** gửi kèm **key share** (khoá tạm ECDHE) ngay từ đầu, nên TLS 1.3 cần 1 RTT; TLS 1.2 cần 2.
-- **SNI**: tên host gửi dạng rõ để server chọn đúng certificate; thiếu SNI dễ gặp lỗi `hostname mismatch`.
-- **ALPN**: chọn `h2` hay `http/1.1` ngay trong bắt tay.
-- Client kiểm tra chuỗi certificate tới CA tin cậy, hạn dùng, tên host khớp SAN.
-- **0-RTT** (kết nối lại bằng session ticket) gửi dữ liệu ngay gói đầu nhưng có thể bị **phát lại** (replay): chỉ cho request idempotent.
-- `openssl s_client -connect example.com:443 -servername example.com -brief` của mình in: `TLSv1.3`, cipher `TLS_AES_256_GCM_SHA384`, nhóm trao đổi khoá `X25519MLKEM768` (lai cổ điển và hậu lượng tử), `Verification: OK`.
-
-Chi tiết về mã hoá, forward secrecy và vì sao chỉ bật TLS 1.2/1.3 ở bài [web và HTTP](/posts/web-va-rest-api).
-::::
-
-## 2. TCP: những điều backend phải biết
-
-**Ý chính:** sáu chi tiết TCP gây phần lớn sự cố ở backend.
-
-| Khái niệm | Nghĩa | Khi nào cắn |
-| --- | --- | --- |
-| **Ephemeral port** | Port nguồn client tự chọn, Linux 32768–60999 | Nhiều connection ngắn tới **cùng** đích: `Cannot assign requested address` |
-| **TIME_WAIT** | Bên đóng trước giữ socket 2×MSL (Linux 60 giây) | Hàng chục nghìn socket ở client khi không keep-alive |
-| **Nagle** | Gom các lần ghi nhỏ, chờ ACK | Gặp **delayed ACK**: trễ hàng chục ms; dùng `TCP_NODELAY` |
-| **Backlog** | Connection đã bắt tay, app chưa `accept()` | Đầy thì Linux bỏ SYN, client connect timeout |
-| **FIN** | Đóng lịch sự | Bên kia `read()` trả `-1` |
-| **RST** | Huỷ ngay | Bên kia nhận `Connection reset` |
-
-:::tradeoff[Chỉnh kernel cho TIME_WAIT hay sửa ở ứng dụng]{level=senior}
-`net.ipv4.tcp_tw_reuse` và nới `ip_local_port_range` chỉ là thuốc giảm đau. Gốc bệnh thường là mỗi request một connection: dùng chung HTTP client, keep-alive tới upstream ([reverse proxy](/posts/reverse-proxy-nginx-routing)), dùng pool.
-:::
-
-::::deep[TIME_WAIT, backlog, Nagle và delayed ACK]
-- TIME_WAIT giữ socket để gói lạc không lẫn vào connection mới. `tcp_tw_reuse` dùng lại socket TIME_WAIT cho connection đi ra. Đừng tìm `tcp_tw_recycle`: nó hỏng với client sau NAT và đã bị gỡ khỏi Linux 4.12.
-- FIN nghĩa là "tôi gửi xong rồi"; RST nghĩa là "connection này không tồn tại / bỏ đi". Backlog đầy thì client connect chậm hoặc timeout.
-- Giới hạn port và file descriptor chi tiết ở [I/O model và epoll](/posts/io-model-epoll-va-file-descriptor).
-- Linux có hai hàng: SYN queue (đang bắt tay) và **accept queue** (đã xong, chờ `accept()`). Kích thước accept queue = `min(backlog app truyền vào listen(), net.core.somaxconn)`; `somaxconn` mặc định 4096 từ Linux 5.4 (trước đó 128). Tomcat truyền `server.tomcat.accept-count` (mặc định 100).
-- Xem: `ss -lnt` với socket LISTEN, cột `Recv-Q` là số connection đang chờ accept, `Send-Q` là kích thước backlog. Bộ đếm tràn: `nstat -az TcpExtListenOverflows` hoặc `netstat -s | grep -i listen`.
-- Accept queue đầy thường nghĩa là app không theo kịp (hết worker, GC dài); tăng backlog chỉ làm client chờ lâu hơn.
-- Nagle + delayed ACK: client ghi header rồi body thành hai lần nhỏ. Nagle giữ lần thứ hai chờ ACK, bên kia hoãn ACK (Linux tới khoảng 40 ms). Mỗi request chậm thêm một khoảng cố định. Code tự viết bằng `Socket` thì gọi `setTcpNoDelay(true)` và gom dữ liệu thành một lần ghi.
-::::
-
-## 3. Connect timeout, read timeout và các lỗi hay gặp
-
-**Ý chính:** đọc đúng tên lỗi là khoanh được tầng gây lỗi.
-
-Chương trình JDK 21 ở Bài tập 2 tạo từng tình huống:
-
-| Tình huống | Java báo | Đo | Nghĩa là |
-| --- | --- | --- | --- |
-| Không ai nghe port | `ConnectException: Connection refused` | 7 ms | Tới được máy, kernel trả RST (hoặc firewall REJECT) |
-| SYN vào hư không (`10.255.255.1`) | `SocketTimeoutException: Connect timed out` | 1001 ms (timeout 1 s) | Firewall DROP, máy chết, IP sai, backlog đầy |
-| Server nhận nhưng không trả lời | `SocketTimeoutException: Read timed out` | 504 ms (timeout 500 ms) | Bên kia chậm hoặc treo |
-| Server đóng với `SO_LINGER=0` | `SocketException: Connection reset` | 1 ms | Bên kia gửi RST |
-| Server đóng bình thường | `read()` trả `-1`; ghi tiếp thì `Broken pipe` | — | FIN, rồi RST khi ta cố ghi |
-
-**Connect timeout** đặt 1–2 giây; **read timeout** đặt theo p99 của bên kia ([timeout và retry](/posts/timeout-retry-va-circuit-breaker)).
-
-:::pitfall[Connection reset ngay sau một khoảng rảnh: connection cũ trong pool]{level=mid}
-Request đầu sau vài phút rảnh báo `Connection reset` (Apache HttpClient: `NoHttpResponseException`): server hoặc LB đã đóng connection keep-alive rảnh, pool vẫn đem ra dùng.
-
-Chữa: pool loại connection rảnh **trước** keep-alive timeout của server, retry một lần với request idempotent.
-:::
-
-::::deep[Connect và read timeout đo cái gì]
-- Connect timeout đo việc mở TCP (client HTTP thường gộp cả TLS). Read timeout đo khoảng chờ giữa hai lần nhận dữ liệu.
-- Không có connect timeout thì Linux thử lại SYN (`tcp_syn_retries=6`) khoảng 2 phút mới bỏ. Chọn giá trị và retry ở [Timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
-- Lỗi reset sau khoảng rảnh: request sau lại bình thường; ví dụ server đóng connection rảnh sau 60 giây.
-::::
-
-## 4. Load balancer L4, L7, NAT và MTU
-
-**Ý chính:** mỗi thiết bị giữa đường có idle timeout riêng; quên connection thì drop gói hoặc trả RST.
-
-| | L4 (TCP/UDP) | L7 (HTTP) |
-| --- | --- | --- |
-| Nhìn thấy | IP, port | URL, header, cookie, từng request HTTP/2 |
-| Cân bằng theo | Connection | Request |
-| TLS | Chuyển nguyên (passthrough) hoặc terminate | Terminate để đọc HTTP |
-| Ví dụ | AWS NLB, `kube-proxy` (Service ClusterIP) | AWS ALB, Nginx, Envoy, ingress |
-
-L4 cân bằng theo connection nên connection sống lâu (HTTP/2, gRPC, pool JDBC) bám mãi một backend ([giao tiếp đồng bộ](/posts/giao-tiep-dong-bo-rest-grpc-http2)).
-
-:::pitfall[Idle timeout của NAT, LB làm connection DB treo hàng chục phút]{level=senior}
-AWS: NAT Gateway và NLB xoá connection rảnh sau 350 giây, ALB 60 giây; TCP keepalive Linux chỉ thăm dò sau **7200 giây**. Connection JDBC rảnh 10 phút "chết lặng", query sau treo khoảng 15 phút (`tcp_retries2=15`) nếu không có read timeout.
-
-Chữa: `maxLifetime` ngắn hơn mọi timeout giữa đường, `keepaliveTime`, và luôn có socket/query timeout.
-:::
-
-**MTU** Ethernet 1500 byte (**MSS** 1460). Firewall chặn ICMP "fragmentation needed" thì request nhỏ chạy, response lớn treo.
-
-:::til[Lỗi MTU thử được bằng ping không cho phân mảnh]{level=senior}
-Linux: `ping -M do -s 1472 host` (1472 + 28 byte header = 1500); macOS: `ping -D -s 1472 host`. Giảm dần tới khi qua được là biết MTU thật.
-:::
-
-::::deep[NAT, conntrack và MTU]
-- NAT đổi IP:port riêng thành IP công khai. **conntrack** của Linux là bảng theo dõi connection, dùng cho NAT và `kube-proxy`; mỗi connection một dòng. Rảnh quá idle timeout thì dòng bị xoá: gói sau bị drop hoặc nhận RST. Bảng đầy thì kernel log `nf_conntrack: table full, dropping packet`.
-- Bẫy gRPC trên Kubernetes chi tiết ở [bài giao tiếp đồng bộ](/posts/giao-tiep-dong-bo-rest-grpc-http2).
-- Pitfall NAT: TCP gửi lại khi không ai trả lời; `keepaliveTime` giữ connection rảnh còn sống. Chi tiết ở [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
-- MTU là gói lớn nhất một chặng truyền được; MSS là phần còn lại sau header IPv4 + TCP. VPN, overlay (VXLAN thêm 50 byte) làm MTU nhỏ hơn. Lỗi ICMP bị chặn làm Path MTU Discovery hỏng.
-- Mình chưa thử ping MTU trên đường mạng có lỗi MTU thật.
-::::
-
-## 5. HTTP/1.1, HTTP/2, HTTP/3 ở tầng transport và mTLS
-
-**Ý chính:** phiên bản HTTP quyết định số connection và tuổi thọ của chúng; mTLS thêm bước server kiểm tra certificate của client.
-
-| Phiên bản | Connection | Điểm cần nhớ |
-| --- | --- | --- |
-| **HTTP/1.1** | Một request mỗi lúc, cần pool nhiều connection mỗi host | — |
-| **HTTP/2** | Nhiều stream, thường một connection mỗi host | Head-of-line blocking ở TCP; L4 LB không chia được |
-| **HTTP/3** | **QUIC** (UDP), định danh bằng connection ID | Đổi mạng không đứt; luôn có đường lùi về TCP |
-
-**mTLS**: server đòi client trình certificate do CA nội bộ ký (zero-trust). Java: **keystore** chứa cert và private key của mình, **truststore** chứa CA mình tin; Spring Boot 3.1+ gom vào `spring.ssl.bundle`.
-
-:::pitfall[Certificate hết hạn là sự cố mTLS phổ biến nhất]{level=mid}
-Mọi lời gọi giữa service đồng loạt lỗi `certificate_expired` hoặc `bad_certificate`. Tự động xoay vòng, cảnh báo trước vài tuần, kiểm tra bằng `openssl s_client -connect host:443 -servername host | openssl x509 -noout -dates`.
-:::
-
-::::deep[HTTP/3, mTLS và service mesh]
-- HTTP/2: mất một gói thì mọi stream chờ. HTTP/3 gộp bắt tay transport và TLS; firewall hay chặn UDP nên client cần đường lùi về TCP.
-- Bảng so sánh đầy đủ ở [web và HTTP](/posts/web-va-rest-api); REST hay gRPC trên HTTP/2 ở [giao tiếp đồng bộ](/posts/giao-tiep-dong-bo-rest-grpc-http2).
-- Zero-trust: không tin ai chỉ vì cùng mạng. Service mesh (Istio, Linkerd) tự cấp và xoay vòng certificate; ngoài mesh dùng cert-manager.
-::::
-
-## 6. Bộ công cụ debug
-
-**Ý chính:** đi từ dưới lên: `dig` → `curl`, `openssl` → `ss` → `tcpdump`.
-
-| Câu hỏi | Công cụ |
-| --- | --- |
-| Tên ra IP nào, TTL | `dig` |
-| Chậm ở pha nào | `curl -w` |
-| Certificate, TLS, ALPN | `openssl s_client` |
-| Socket ở trạng thái gì | `ss` |
-| Ai gửi RST | `tcpdump` |
-
-:::til[curl đếm số connection mới bằng num_connects]{level=mid}
-Thêm `%{num_connects}` vào `-w` và gọi hai URL trong một lệnh: lần đầu in `1`, lần hai in `0` với DNS, connect, TLS bằng 0, tức connection được dùng lại.
-:::
-
-::::deep[Lệnh debug đầy đủ, Wireshark và những gì chưa thử]
-| Câu hỏi | Lệnh |
-| --- | --- |
-| Tên ra IP nào, TTL còn bao lâu | `dig +noall +answer api.example.com`, `dig +trace`, `dig @10.0.0.2 name` (hỏi resolver cụ thể) |
-| Chậm ở pha nào | `curl -o /dev/null -sS -w '...time_connect...' URL`, `curl -v --trace-time URL` |
-| Bỏ qua DNS, gọi thẳng một IP | `curl --resolve api.example.com:443:10.0.1.5 https://api.example.com/` |
-| Certificate, TLS version, ALPN | `openssl s_client -connect host:443 -servername host -alpn h2` |
-| Socket đang ở trạng thái gì | `ss -tan state time-wait \| wc -l`, `ss -tnp dst :5432`, `ss -ti` (RTT, retransmit); macOS: `netstat -an` |
-| Ai gửi RST, SYN có ra không | `sudo tcpdump -i any -nn 'port 5432 and (tcp[tcpflags] & (tcp-syn\|tcp-rst) != 0)'` |
-
-- `tcpdump -w file.pcap` rồi mở bằng **Wireshark**: lọc `tcp.flags.reset == 1` tìm ai gửi RST, `tcp.analysis.retransmission` tìm gói phải gửi lại.
-- Mình chưa chạy `ss` (macOS không có), `tcpdump` (cần sudo) và các tham số kernel Linux; cần thử lại trên máy Linux.
-::::
-
-## Bài tập
-
-### Bài 1: Đọc bảng thời gian của `curl -w`
-
-Chạy lệnh dưới đây ba lần, rồi trả lời: RTT tới server là bao nhiêu, TLS tốn mấy RTT, server xử lý mất bao lâu? Nếu `time_connect` là 3 giây, `time_appconnect − time_connect` là 2 giây, hoặc `time_starttransfer − time_appconnect` là 2 giây, thì mỗi trường hợp nghi ngờ gì?
 
 ```bash
-curl -o /dev/null -sS -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} new=%{num_connects}\n' https://example.com/
+curl -o /dev/null -sS -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} new=%{num_connects}\n' https://example.com/
+# dns=0.0019 connect=0.0479 tls=0.1066 ttfb=0.1660 new=1   (mốc cộng dồn: lấy hiệu từng pha)
 ```
 
-::::deep[Lời giải bài 1]
-Kết quả của mình: `dns=0.001857 connect=0.047921 tls=0.106648 ttfb=0.165987 total=0.166090 new=1`.
+HTTP client: cấu hình evict connection rảnh **trước** keep-alive timeout của server, và retry một lần cho request idempotent.
 
-Các mốc cộng dồn từ lúc bắt đầu, nên lấy hiệu:
+::::deep[Bộ công cụ debug và vài chi tiết TCP]
+| Câu hỏi | Lệnh |
+| --- | --- |
+| Tên ra IP nào, TTL | `dig +noall +answer api.example.com` |
+| Chậm ở pha nào | `curl -w` như trên, `curl -v --trace-time` |
+| Certificate, TLS, ALPN | `openssl s_client -connect host:443 -servername host -alpn h2` |
+| Socket ở trạng thái gì | `ss -tan state time-wait \| wc -l`, `ss -tnp dst :5432` |
+| Ai gửi RST, SYN có ra không | `tcpdump -i any -nn 'port 5432 and (tcp[tcpflags] & (tcp-syn\|tcp-rst) != 0)'` |
 
-| Pha | Cách tính | Kết quả |
-| --- | --- | --- |
-| DNS | `dns` | 1,9 ms (đã cache ở OS; lần đầu chưa cache là 32 ms) |
-| TCP handshake | `connect − dns` | 46 ms ≈ 1 RTT |
-| TLS 1.3 | `tls − connect` | 59 ms ≈ 1 RTT + chút CPU |
-| Request tới byte đầu | `ttfb − tls` | 59 ms ≈ 1 RTT + thời gian server |
-| Tải body | `total − ttfb` | 0,1 ms (trang nhỏ) |
-
-RTT khoảng 46–48 ms, nên server (CDN) xử lý chỉ vài ms. Ba trường hợp bất thường:
-
-- **connect = 3 s**: SYN bị mất và gửi lại (Linux chờ 1 s rồi tăng dần), backlog server đầy, hoặc firewall drop. `tcpdump` sẽ thấy nhiều SYN không có SYN-ACK.
-- **TLS = 2 s**: server thiếu CPU cho handshake, hoặc client kiểm tra OCSP/CRL chậm. Dùng `openssl s_client` để tách khỏi app.
-- **ttfb − tls = 2 s**: mạng ổn, chính ứng dụng chậm. Chuyển sang [distributed tracing](/posts/distributed-tracing-opentelemetry).
-
-`new=0` và ba mốc đầu bằng 0 nghĩa là request đi trên connection cũ (52 ms ở lần đo của mình).
+- **Backlog**: accept queue đầy (app hết worker, GC dài) thì Linux bỏ SYN, client connect timeout. Xem `ss -lnt` cột `Recv-Q`.
+- **Nagle + delayed ACK**: ghi header và body thành hai lần nhỏ có thể chậm thêm ~40 ms mỗi request; `setTcpNoDelay(true)`.
+- **MTU**: firewall chặn ICMP "fragmentation needed" thì request nhỏ chạy, response lớn treo. Thử `ping -M do -s 1472 host`.
+- **Kubernetes `ndots:5`**: tên ít dấu chấm được ghép với từng search domain, một lần gọi ra ngoài thành 4–5 lookup; dùng tên có dấu chấm cuối.
+- **mTLS**: certificate hết hạn là sự cố phổ biến nhất; tự động xoay vòng và cảnh báo trước vài tuần.
 ::::
 
-### Bài 2: Phân biệt "connection reset" và "connect timeout"
+## 4. Làm việc với AI
 
-Viết chương trình Java tạo lại năm tình huống ở mục 3. Sau đó chẩn đoán: (a) service báo `Connect timed out` tới DB sau khi đổi security group; (b) service báo `Connection reset` lác đác vào buổi sáng khi gọi một API nội bộ qua ALB.
+**Giao cho AI:** đọc output `tcpdump`/`curl -v`, viết cấu hình pool và timeout, script đo latency theo pha.
 
-::::deep[Lời giải bài 2: code và chẩn đoán]
-```java
-// Trích phần cốt lõi; ba tình huống còn lại (refused, read timeout, FIN) viết tương tự
-try (Socket s = new Socket()) {                       // SYN vào hư không
-    start(); s.connect(new InetSocketAddress("10.255.255.1", 80), 1000);
-} catch (IOException e) { System.out.println("connect : " + e + " after " + ms()); }
+**Tự kiểm:**
 
-try (ServerSocket server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
-    Thread srv = Thread.ofPlatform().start(() -> {    // server huỷ connection bằng RST
-        try { Socket c = server.accept(); c.setSoLinger(true, 0); c.close(); } catch (Exception ignored) {}
-    });
-    try (Socket s = new Socket()) {
-        s.connect(server.getLocalSocketAddress(), 1000); srv.join(); Thread.sleep(100);
-        start(); s.getInputStream().read();
-    } catch (IOException e) { System.out.println("rst     : " + e + " after " + ms()); }
-}
-// Read timeout: server accept() rồi ngủ, client setSoTimeout(500) rồi read().
-// FIN: server close() bình thường, client read() trả -1, ghi tiếp thì Broken pipe.
-```
+- [ ] Mọi client có connect timeout và read timeout.
+- [ ] `maxLifetime` của pool ngắn hơn idle timeout của LB/NAT; có keepalive.
+- [ ] HTTP client là bean dùng chung, không tạo mới mỗi request.
+- [ ] Không "sửa" cạn port bằng chỉnh kernel khi app chưa dùng keep-alive.
 
-Kết quả trên JDK 21.0.13 (macOS):
+## 5. Bài tập
 
-```text
-refused : java.net.ConnectException: Connection refused (connect failed) after 7 ms
-connect : java.net.SocketTimeoutException: Connect timed out after 1001 ms
-read    : java.net.SocketTimeoutException: Read timed out after 504 ms
-rst     : java.net.SocketException: Connection reset after 1 ms
-fin     : read returned -1
-fin     : write after FIN -> java.net.SocketException: Broken pipe
-```
+### Bài 1: Đọc sự cố reset buổi sáng
 
-**(a) Connect timeout sau khi đổi security group.** Security group **drop** gói chứ không trả RST, nên client thấy timeout chứ không phải refused. Kiểm tra: `dig` tên DB ra đúng IP chưa; `nc -vz -w 2 db-host 5432` từ chính máy app; `tcpdump` thấy SYN ra mà không có SYN-ACK; rồi rà inbound rule và NACL. Nếu là `Connection refused` thì mạng thông, chỉ là DB không nghe port đó.
+Service gọi API nội bộ qua ALB, mỗi sáng 8:00 có ~40 lỗi `Connection reset` trong 2 phút đầu, sau đó bình thường. Pool HTTP client giữ connection rảnh tối đa 5 phút. AI đề xuất "tăng retry lên 5 lần". Chẩn đoán và sửa.
 
-**(b) Reset lác đác buổi sáng qua ALB.** Lác đác và sau khoảng rảnh gợi ý connection keep-alive cũ: ALB đóng connection rảnh sau 60 giây, pool client vẫn dùng lại. Xác nhận: lỗi chỉ ở request đầu trên mỗi connection, `tcpdump` thấy RST từ phía LB. Sửa: idle eviction của pool ngắn hơn idle timeout của ALB, retry một lần cho request idempotent. Reset giữa lúc tải cao thì nghĩ tới backend crash, deploy không drain connection, hoặc conntrack đầy.
+::::deep[Lời giải Bài 1]
+- **Chẩn đoán:** ALB đóng connection rảnh sau 60 giây, nhưng pool giữ tới 5 phút. Sau đêm rảnh, request đầu trên mỗi connection gặp connection ALB đã quên. Lỗi chỉ ở request đầu mỗi connection; `tcpdump` thấy RST từ phía LB.
+- Retry 5 lần che lỗi, và nguy hiểm với POST.
+- **Sửa:** evict connection rảnh sau ~50 giây (ngắn hơn 60), retry một lần cho request idempotent khi lỗi là reset trên connection đã dùng lại.
 ::::
 
-## Ghi nhớ
+### Bài 2: Connect timeout sau khi đổi security group
 
-- [ ] Kể được các RTT của một lần gọi HTTPS mới và vì sao keep-alive cắt ~2/3 thời gian.
-- [ ] Biết JVM cache DNS bao lâu, cấu hình ở đâu, vì sao pool không thấy DNS đổi.
-- [ ] Phân biệt refused, connect timeout, read timeout, reset và tầng gây ra mỗi lỗi.
-- [ ] Sửa TIME_WAIT ở ứng dụng (keep-alive, pool) trước khi chỉnh kernel.
-- [ ] Đặt `maxLifetime` và keepalive ngắn hơn idle timeout của LB/NAT.
-- [ ] Dùng được `curl -w`, `dig`, `openssl s_client`, `ss`, `tcpdump` để khoanh vùng lỗi.
+Sau khi đổi security group, service báo `Connect timed out` tới DB (không phải `Connection refused`). Vì sao là timeout, và kiểm theo thứ tự nào?
+
+::::deep[Lời giải Bài 2]
+- Security group **drop** gói chứ không trả RST, nên client thấy timeout. Refused nghĩa là tới được máy mà không ai nghe port.
+- Kiểm: `dig` tên DB ra đúng IP chưa; `nc -vz -w 2 db-host 5432` từ chính máy app; `tcpdump` thấy SYN đi mà không có SYN-ACK; xem rule inbound của DB có cho security group của app ở port 5432 không.
+::::
+
+## Tóm tắt
+
+- HTTPS mới tốn 3 RTT sau DNS; keep-alive cắt khoảng 2/3.
+- DNS chỉ được hỏi khi mở connection mới; JVM cache 30 giây.
+- Refused, connect timeout, read timeout, reset: mỗi lỗi chỉ một tầng.
+- TIME_WAIT sửa bằng keep-alive và pool trước khi chỉnh kernel.
+- Tuổi thọ pool ngắn hơn idle timeout của LB/NAT; luôn có socket timeout.
+
+Đọc thêm: [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
 
 ## Từ vựng tiếng Anh
 

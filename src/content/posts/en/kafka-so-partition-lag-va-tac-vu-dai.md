@@ -11,15 +11,23 @@ tags: [kafka, partitioning, consumer-lag, claim-check, dead-letter-topic, long-r
 
 > **Kafka problems and patterns** series: **1. Partition count, large messages, lag and long-running tasks** · [2. Dual writes, exactly-once and message ordering](/en/posts/kafka-dual-write-exactly-once-va-thu-tu)
 
-A topic too narrow, a message too big, a consumer falling behind, one record jamming a partition: each problem gets a pattern and its trade-offs. Read [Why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben) and [Tuning Kafka for your goal](/en/posts/cau-hinh-kafka-theo-muc-tieu) first.
-
 :::summary
-- Partitions = target throughput / per-partition throughput, for **both** writes and reads; take the larger.
-- Partitions only grow, and growing them moves keys; to shrink, migrate to a new topic.
-- Large messages: don't raise the 1 MB limit to 10 MB; store the file in object storage, send its URL (claim check).
-- Lag is the number-one consumer KPI: find the cause first, scale second (scaling is capped by partitions).
-- Long tasks: async loses at-least-once, liveness tuning is fragile, a multi-stage pipeline is the most robust.
-- Trap #1: a poison pill retried forever jams the partition; cap retries, then send it to a dead letter topic.
+```mermaid
+flowchart LR
+  A["Lag grows"] --> B{"Produce rate up?"}
+  B -- "yes, temporarily" --> C["Ride it out, check retention"]
+  B -- "no" --> D{"Per-record processing slower?"}
+  D -- "yes" --> E["Fix the slow dependency: DB, API, GC"]
+  D -- "no" --> F["Scale consumers, add partitions if needed"]
+```
+
+- Partitions = target throughput / throughput per partition, computed for **both** writes and reads, take the larger.
+- Partitions can only grow, and growing remaps keys; to shrink, move to a new topic.
+- Large messages: don't raise the 1 MB limit; put the file in object storage and send a reference (**claim check**).
+- **Lag** is the consumer's number one KPI: find the cause first, scale second.
+- A **poison pill** with infinite retries jams the partition; cap retries and move it to a dead letter topic.
+
+**Read on if:** you're about to create a topic, a consumer is falling behind, or one bad record has stalled a whole partition.
 :::
 
 ::::sheet
@@ -100,260 +108,107 @@ h.addNotRetryableExceptions(
 - New group on a new topic with no start point: `latest` skips copied data.
 ::::
 
-## 1. Choosing the partition count
+## 1. The problem
 
-**Key idea:** compute separately for writes and reads, take the larger, add headroom for growth.
+The payments team sees lag growing, bumps the topic from 8 to 32 partitions and scales consumers to 32 pods. Lag **doesn't drop**: the bottleneck is the DB, and 32 pods just pile more connections onto an overloaded DB. Worse, `murmur2(key) % 32` remaps every key, so events for the same account lose order during the switch.
 
-It's hard because partitions are **grow-only**, and the partitioner uses `murmur2(key) % partition_count`: change the divisor and keys move, breaking per-key order.
+## 2. Key idea
 
-Formula: `partitions = target throughput / per-partition throughput`. Writes give ~10 MB/s per partition; reads depend on logic and DB, so load test.
+`partitions = target throughput / throughput per partition`. On the write side, about 10 MB/s per partition; on the read side it depends on logic and the DB, so load test. Example: a 5,000 msg/s peak with one consumer handling 400 msg/s → 13 needed; choose **16** for headroom and an even split across 2, 4 or 8 instances.
 
-Example: payments peak at 5,000 msg/s × 500 B = 2.5 MB/s, one partition is enough for writes. One consumer handles 400 msg/s, so 5,000 / 400 = 12.5, i.e. 13. Pick **16**: headroom, and it divides evenly across 2, 4 or 8 instances.
+Partitions **only grow**. To shrink, move to a new topic (MirrorMaker 2) and pick the new group's starting point deliberately: the default `latest` skips everything copied.
 
-:::tradeoff[Over-provision partitions up front or size them just right]{level=senior}
-- **Over-provision**: no key reshuffle later, but costs broker and client resources and slows rebalances.
-- **Just right**: cheaper, but the first increase reshuffles keys.
-
-I over-provision ~2× peak for keyed topics that need ordering, and size unkeyed topics just right.
-:::
-
-:::pitfall[More partitions don't speed up consumers when the database is the bottleneck]{level=mid}
-More consumers just pile more connections onto an overloaded DB. Measure where a record's processing time goes first.
-:::
-
-::::deep[Partition sizing table and limits]
-| Topic type | Examples | Per-partition throughput | Suggestion |
-| --- | --- | --- | --- |
-| Write-heavy | IoT, clickstream | ~10 MB/s writes; ~700 B messages, ~500 B compressed | < 10k msg/s: < 4; 10k–100k: 8–16; 100k–1M: 20–32 |
-| Read-heavy | payments, orders | depends on logic and DB, must load test | < 1k msg/s: ≤ 8; 1k–10k: 8–16 |
-
-- Adding partitions doesn't interrupt clients, but there's no command to remove them.
-- Over-provisioning costs file handles and memory on brokers and clients; rebalances and leader elections get slower; end-to-end latency rises slightly with `acks=all`. Gain: room to scale consumers.
-- Adding partitions and consumers when the DB is the bottleneck: lag doesn't drop and the DB gets slower.
-- Payment example: the consumer writes to the DB and calls the ledger; 400 msg/s comes from a load test.
-- Confluent's guidance: up to about 4,000 partitions per broker and 200,000 per cluster (ZooKeeper-era numbers; KRaft raises the cluster ceiling).
-- Read-heavy topics usually bottleneck on the DB or API behind them, not on Kafka.
-::::
-
-## 2. Shrinking a topic: migrate to a new one
-
-**Key idea:** create a correctly sized topic, copy the data, then move producers and consumers over in order.
-
-1. Create the new topic, copy with MirrorMaker 2.
-2. When the copy catches up, pause producers briefly so both sides match.
-3. Switch producers (consider double-publishing for a while), then consumers.
-4. Choose the start: `auto.offset.reset=latest` (consumers must be idempotent) or reset to the cutover timestamp (`kafka-consumer-groups --reset-offsets --to-datetime`, a stretch is definitely read twice).
-
-:::pitfall[A group on a new topic has no old offsets]{level=mid}
-Offsets belong to a (group, topic, partition) triple. Without a deliberate starting point, the default `auto.offset.reset=latest` skips everything that was copied; write it into the runbook.
-:::
-
-::::deep[Migration step details]
-- Copy with MirrorMaker 2 or a hand-written consumer/producer.
-- Double-publish to both topics so consumers that haven't moved don't stall.
-- `latest`: start from the cutover; the overlap may be read twice.
-- `earliest`, or reset offsets to the cutover timestamp: nothing missed, but a stretch is definitely read twice.
-::::
-
-## 3. Large messages: claim check
-
-**Key idea:** a record's default limit is about 1 MB; don't raise it, put the payload in object storage and send only a reference.
-
-| Option | What | Cost |
+| Problem | Approach | Cost |
 | --- | --- | --- |
-| Raise the limit (anti-pattern, practical ceiling ~10 MB) | `max.message.bytes` (topic), `message.max.bytes` (broker), `max.request.size` (producer), `max.partition.fetch.bytes`, `fetch.max.bytes` (consumer) | Slower replication, lower throughput, consumer memory, one big record blocks small ones behind it |
-| **Claim check** (e.g. a 20 MB report file) | Upload the file to S3 (MinIO, GCS), send URL, size, checksum | One more storage system |
+| A 20 MB message | **claim check**: upload to S3 first, send the key, size and checksum | another storage system, orphaned files to clean up |
+| Growing lag | measure per-record processing time before scaling | scaling is capped by the partition count |
+| Multi-minute tasks | a multi-stage **pipeline**, one topic per stage | more topics |
+| A record that always fails | bounded retries, then a dead letter topic (DLT) | breaks per-key order if non-blocking |
 
-::::deep[Claim check details: write order, cleanup, security]
-- **Order**: upload **first**, confirm, then send the message. The other way round, a consumer can receive a URL pointing to a file that doesn't exist yet.
-- **Cleanup**: a file uploaded whose message never got sent is orphaned. Put a lifecycle rule on the bucket (delete after N days), longer than the topic's retention.
-- **Security**: send an object key rather than a public URL; the consumer reads with its own credentials, or generates a short-lived presigned URL.
-- **Idempotency**: derive the object key from the content (a hash) or a business ID, so producer retries don't create copies.
-- **Medium messages (1–5 MB)**: try compression (`compression.type=zstd`) first; JSON often compresses 5–10×.
-::::
+Lag beyond retention is **data loss**.
 
-## 4. Message lag: measure first, scale second
+### 2.1 What about long-running tasks?
 
-**Key idea:** lag = the partition's end offset minus the committed offset; find the cause first, scaling only helps when consumers are slow.
+| Approach | Use when | Don't use when |
+| --- | --- | --- |
+| Lower `max.poll.records`, raise `max.poll.interval.ms` | processing time is stable | one unusually slow record triggers another rebalance |
+| A multi-stage pipeline | several external calls, variable timing | a simple single-step flow |
 
-| Measure | Formula |
-| --- | --- |
-| Offset lag | `log-end-offset − committed-offset`, per partition |
-| Time lag (easier for an SLO, "at most 30 seconds behind") | `(last_produced − last_consumed) / produce rate` |
+Raising `session.timeout.ms` doesn't save long tasks: heartbeats run on a background thread, and the limit being hit is `max.poll.interval.ms`.
 
-Lag beyond retention means **data loss**. Causes: producer spikes, a slow DB or external API, long tasks, network, GC pauses, constant rebalances.
+## 3. In Java
 
-```mermaid
-flowchart LR
-  A[Lag grows] --> B{Produce rate up?}
-  B -- yes, temporary --> C[Wait it out, check retention]
-  B -- no --> D{Per-record processing time up?}
-  D -- yes --> E[Fix the slow dependency: DB, API, GC]
-  D -- no --> F{Constant rebalances?}
-  F -- yes --> G[See section 5: liveness]
-  F -- no --> H[Scale consumers, add partitions if needed]
-```
-
-::::deep[Effects of sustained lag]
-- Unacceptable latency for users.
-- Records deleted before anyone reads them if lag exceeds retention.
-- Consumers judged dead and rebalanced, if the cause is slow processing (section 5).
-::::
-
-::::deep[Measuring lag: tools, metrics and Java code]
-- **CLI**: `kafka-consumer-groups.sh --bootstrap-server ... --describe --group payment` prints `CURRENT-OFFSET`, `LOG-END-OFFSET`, `LAG` per partition.
-- **Consumer-side metric**: `records-lag-max` (JMX, Java client) shows the worst partition that consumer owns. It can't see partitions nobody owns.
-- **External monitoring**: Burrow (evaluates status over a sliding window rather than a fixed threshold), Kafka Lag Exporter (time lag, exported to Prometheus), Confluent Control Center.
-- **DIY with AdminClient**:
-
-```java
-try (Admin admin = Admin.create(props)) {
-  Map<TopicPartition, OffsetAndMetadata> committed =
-      admin.listConsumerGroupOffsets("payment").partitionsToOffsetAndMetadata().get();
-  Map<TopicPartition, OffsetSpec> latest = committed.keySet().stream()
-      .collect(Collectors.toMap(tp -> tp, tp -> OffsetSpec.latest()));
-  var ends = admin.listOffsets(latest).all().get();
-  committed.forEach((tp, om) ->
-      System.out.printf("%s lag=%d%n", tp, ends.get(tp).offset() - om.offset()));
-}
-```
-
-- **Good alerts**: time lag above the SLO for 5 consecutive minutes, and lag above 50% of retention (data loss is coming).
-::::
-
-## 5. Long-running tasks: async, liveness tuning, pipeline
-
-**Key idea:** when one record needs minutes (reports, ML jobs, loan applications): process asynchronously, loosen liveness, or split into a pipeline.
-
-No `poll()` within `max.poll.interval.ms` (default 5 minutes) or no heartbeat within `session.timeout.ms` (default 45 seconds) means dead: rebalance, the in-flight record is reprocessed, and the loop repeats ([details](/en/posts/kafka-consumer-group-rebalance-va-liveness)).
-
-| Option | What it does | Gains | Costs |
-| --- | --- | --- | --- |
-| Async | commit immediately, hand to a thread pool | low latency | at-most-once, out of order |
-| Liveness tuning | lower `max.poll.records`, raise `max.poll.interval.ms` | no code change | fragile |
-| Pipeline | each stage a consumer of the previous stage's topic | at-least-once, traceable per stage | more topics |
-
-```mermaid
-flowchart LR
-  C[(command topic)] --> S0[Stage 0: validate application]
-  S0 --> T1[(stage-1 topic)]
-  T1 --> S1[Stage 1: scoring]
-  S1 --> T2[(stage-2 topic)]
-  T2 --> S2[Stage 2: create contract]
-```
-
-:::pitfall[Raising `session.timeout.ms` doesn't save a long task]{level=senior}
-Since Kafka 0.10.1 (KIP-62), heartbeats run on a background thread; the limit you hit is `max.poll.interval.ms`. A larger `session.timeout.ms` only makes the group slower to notice a consumer that really died.
-:::
-
-:::tradeoff[Tune liveness or split into a pipeline for long tasks]{level=senior}
-- **Liveness tuning**: stable processing time; keep `records × worst-case time per record` well below `max.poll.interval.ms`.
-- **Pipeline**: time varies a lot or several external calls; a failure is retried at its own stage.
-- **Commit-first async**: only for data you can afford to lose (logs, metrics).
-:::
-
-::::deep[Full comparison and a leaner pipeline variant]
-| Option | What it does | Gains | Costs |
-| --- | --- | --- | --- |
-| Async | poll, commit immediately, hand records to a thread pool | low latency, simple poll loop | at-most-once (crash = loss), hard error handling, out of order |
-| Liveness tuning | lower `max.poll.records` (500), raise `max.poll.interval.ms` | no code change | fragile: one unusually slow record and you rebalance again; hung consumers detected later |
-| Pipeline | split into stages, each a consumer of the previous stage's topic | at-least-once, traceable per stage, decoupled stages, ordered within one process | more topics, different processes interleave |
-
-An **Initializer** reads the command topic and writes the first stage to **one** shared stage topic; a **Stage Processor** reads the stage topic, performs one step, and writes the next stage back to that same topic until done. A multi-stage pipeline keeps each stage short. A common suggestion is to raise `session.timeout.ms` along with `max.poll.interval.ms`; it's wrong, as the pitfall above explains.
-::::
-
-::::deep[A fourth option: pause partitions and process outside the poll loop]
-To keep at-least-once without building a pipeline: poll a batch, call `consumer.pause(assignment)`, hand the batch to a worker thread, and **keep calling `poll()` regularly** (it returns nothing while paused) so you never exceed `max.poll.interval.ms`. When the worker finishes, commit that batch's offsets from the polling thread (KafkaConsumer isn't thread-safe), then `resume()`.
-
-You must handle `onPartitionsRevoked`: wait for or cancel the worker and commit what's done before giving up the partition. Spring Kafka has similar support built in; if you write it yourself, this is where it usually goes wrong.
-
-Another option for really long jobs (tens of minutes): Kafka only carries the **command**, the job records its state in a DB (a jobs table with `status`, `attempt`, `heartbeat_at`), and a separate scheduler reaps stuck jobs. Kafka then no longer has to keep a consumer alive for the whole job.
-::::
-
-## 6. Poison pills, retry topics and dead letter topics
-
-**Key idea:** retry a few times with backoff, then move an always-failing record to a dead letter topic (DLT) so the partition moves on.
-
-Transient failures (DB timeout, API 503) get retried; permanent ones (can't deserialize, invalid business data) go straight to the DLT. The plain client is stuck at the bad offset until you `seek` past it ([the consumer group post](/en/posts/kafka-consumer-group-rebalance-va-liveness)).
-
-| Retry style | How | Per-key order | When |
-| --- | --- | --- | --- |
-| Blocking | retry in place with capped backoff, then DLT | kept | order matters (balance events) |
-| Non-blocking | move the record to `orders-retry-1m`, `orders-retry-10m`, then `orders-dlt` | lost | independent records (sending emails) |
-
-::::deep[Poison pills with the plain client]
-With the plain client (no Spring), an undeserializable record makes `poll()` throw at the same offset until you `seek` past it. Transient failures: retrying helps; permanent ones: retrying is pointless.
-::::
-
-::::deep[Spring Kafka: DefaultErrorHandler, @RetryableTopic and deserialization errors]
-**Blocking retries, then DLT**:
+Spring Kafka: retry with backoff, then the DLT; permanent errors go straight there.
 
 ```java
 @Bean
 DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> template) {
-  var recoverer = new DeadLetterPublishingRecoverer(template); // publishes to <topic>-dlt
-  var backoff = new ExponentialBackOffWithMaxRetries(3);
-  backoff.setInitialInterval(1_000);
-  backoff.setMultiplier(2.0);
-  var handler = new DefaultErrorHandler(recoverer, backoff);
-  handler.addNotRetryableExceptions(ValidationException.class); // permanent: DLT right away
-  return handler;
+    var recoverer = new DeadLetterPublishingRecoverer(template);   // sends to <topic>-dlt
+    var backoff = new ExponentialBackOffWithMaxRetries(3);
+    backoff.setInitialInterval(1_000);
+    backoff.setMultiplier(2.0);                                    // 1 s, 2 s, 4 s
+    var handler = new DefaultErrorHandler(recoverer, backoff);
+    handler.addNotRetryableExceptions(                             // permanent: straight to the DLT
+        DeserializationException.class, ValidationException.class);
+    return handler;
 }
+// A record failing on the DB 3 times -> orders-dlt, the partition moves on; a deserialisation error -> DLT at once
 ```
 
-**Non-blocking retries**: `@RetryableTopic(attempts = "4", backoff = @Backoff(delay = 60_000, multiplier = 10))` on the listener; Spring creates the retry topics and the DLT.
+In-place retries keep per-key order; `@RetryableTopic` (non-blocking) doesn't. Add `ErrorHandlingDeserializer` so deserialisation errors reach the handler instead of jamming `poll()`.
 
-**Deserialization poison pills**: the failure happens inside `poll()`, before your listener, so the consumer gets stuck at that offset. Wrap the real deserializer in `ErrorHandlingDeserializer` so the failure becomes a record carrying the exception, which the error handler can send to the DLT.
-
-**A DLT needs an owner**: alert when the DLT receives records, a dashboard over the error headers (Spring adds `kafka_dlt-exception-message`, the original topic and offset), and a tool to replay records from the DLT to the main topic once the bug is fixed.
+::::deep[Measuring lag, and claim check in detail]
+- `kafka-consumer-groups.sh --describe --group payment` prints `CURRENT-OFFSET`, `LOG-END-OFFSET` and `LAG` per partition. The `records-lag-max` metric only sees partitions that consumer holds; Burrow or Kafka Lag Exporter monitor from outside and export time-based lag to Prometheus.
+- Common causes of lag: producer spikes, a slow DB or external API, GC pauses, constant rebalancing.
+- Claim check: upload the file **first**, confirm, then send the message. A bucket lifecycle rule (delete after N days) longer than the topic's retention. Send the object key, not a public URL. Key objects by content hash so retries don't create duplicates.
+- Messages of 1–5 MB: try `compression.type=zstd` first; JSON usually compresses 5–10×.
+- Raising the message limit to 10 MB means changing 5 settings across topic, broker, producer and consumer, slows replication, and lets big records block small ones behind them.
 ::::
 
-## 7. Hot partitions
+## 4. Working with AI
 
-**Key idea:** a skewed key (a big merchant, a bot account) piles load onto one partition; more partitions don't help.
+**Hand to AI:** partition counts from load tests, error handler and DLT config.
 
-| Task | How |
-| --- | --- |
-| Detect | Bytes-in per partition heavily skewed, lag growing on one partition, one consumer at high CPU while others idle |
-| Split the hot key | Suffix (`merchant-42#0..7`) spreads it over 8 partitions; that key loses ordering, or re-merge later |
-| Separate lane | Hot key to its own topic with its own consumers |
-| Faster consumer | Batch many same-key records into one DB write |
+**Check in AI-written code:**
 
-## Exercises
+- [ ] The partition count comes with a calculation from measured throughput, not "32 to be safe".
+- [ ] No raised `max.message.bytes`; large payloads go through a claim check.
+- [ ] Retries are bounded; permanent errors go straight to the DLT; someone reads the DLT.
+- [ ] `max.poll.records × p99 processing` stays well below `max.poll.interval.ms`.
 
-### Exercise 1: Size the partitions
+## 5. Exercises
 
-Topic `user-click`: peak 200,000 events/s, 600 B each after compression; the consumer only bulk-writes to ClickHouse and one consumer handles 30,000 events/s. Topic `loan-application`: peak 50 applications/s, each needing 2 seconds of processing. Size each topic and name the main risk.
+### Exercise 1: Pick a partition count
+
+Topic `orders`: a 6,000 msg/s peak, 800 bytes per message. Load test: one consumer handles 500 msg/s, the DB takes at most 20 write connections. Order by `customer_id` is required. The AI suggests 64 partitions "for comfort". Choose a number and explain.
 
 ::::deep[Solution to Exercise 1]
-**`user-click`**: writes 200,000 × 600 B = 120 MB/s; at ~10 MB/s per partition that's 12. Reads 200,000 / 30,000 ≈ 6.7, so 7. The larger is 12; with growth headroom, **24** (divisible by 2, 3, 4, 6, 8, 12). Risk: brokers and disks (120 MB/s × RF 3 = 360 MB/s of writes across the cluster), not the partition count.
+- Write side: 6,000 × 800 B ≈ 4.8 MB/s, one partition is enough.
+- Read side: 6,000 / 500 = 12 consumers.
+- The DB takes only 20 write connections: more than 20 consumers is pointless.
 
-**`loan-application`**: one sequential consumer handles 0.5 applications/s, so you'd need 50 / 0.5 = 100 parallel consumers, i.e. 100 partitions: absurd for 50 msg/s. This is a long-running task: build a pipeline, or let Kafka carry commands while a separate worker pool runs jobs with state in a DB. Then 8–12 partitions are enough.
+Choose **16** or **24**: about 1.5–2× peak headroom, under the DB limit, and an even split across several instance counts. 64 doesn't help because the DB is the ceiling, and it costs broker resources and slows rebalances. Since order by key matters, over-provision from the start to avoid growing later (which remaps keys).
 ::::
 
-### Exercise 2: Lag spikes at 2 a.m.
+### Exercise 2: Read a stalled-partition incident
 
-Every night at 2:00, lag on `payment-events` climbs from 0 to 400,000 in 20 minutes, then drains by 4:00. The produce rate doesn't change. List your hypotheses in the order you'd check them, and the metric that confirms each.
+Lag on `orders-7` has grown steadily since 02:00; other partitions are fine. The consumer log repeats `Retrying record orders-7@88231` every second with `JsonParseException`. The error handler is `FixedBackOff(1000, FixedBackOff.UNLIMITED_ATTEMPTS)`. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
 
 ::::deep[Solution to Exercise 2]
-The produce rate is flat, so suspect the consumer side and its dependencies:
-
-1. **A nightly batch job competing for the DB** (backup, reports, `VACUUM`): check the consumer's query latency and DB load at 2:00.
-2. **Constant rebalances**: look for `Revoke`/`Assign` log lines and the `rebalance-rate-per-hour` metric; automated deploys or long tasks exceeding `max.poll.interval.ms` can cause them.
-3. **Long GC pauses**: GC logs, `jvm_gc_pause_seconds` at 2:00 (for example a cache reload).
-4. **A slow external dependency** (a partner bank's nightly maintenance): API call latency by hour.
-
-Only if all four are clean do you consider more consumers. Also confirm 400,000 records is far from retention, so nothing gets lost.
+- **Diagnosis:** a poison pill. The record at offset 88231 can't be parsed (a permanent error) but the handler retries forever, so partition 7 is stuck there.
+- **15 minutes:** move that record to the DLT by hand (read it with `kafka-console-consumer --partition 7 --offset 88231`, write it to `orders-dlt`), then reset the group's offset to 88232 while consumers are stopped.
+- **Root fix:** `ErrorHandlingDeserializer` + a `DefaultErrorHandler` with bounded retries, `addNotRetryableExceptions` for deserialisation errors, and a `DeadLetterPublishingRecoverer`. Find the producer that wrote broken JSON and add schema validation on the producer side.
 ::::
 
-## Remember
+## Summary
 
-- [ ] Size partitions from write and load-tested read throughput; pick a number with many divisors (12, 24).
-- [ ] Shrink via a new topic; know where consumers read duplicates.
-- [ ] A claim check beats raising `max.message.bytes`.
-- [ ] Measure lag in offsets and in time; find the root cause before scaling.
-- [ ] Compare async, liveness tuning and pipelines for long tasks.
-- [ ] Poison pill: capped retries, then the DLT.
+- Partition counts come from measured throughput on both sides, with room to grow.
+- Partitions only grow; growing remaps keys. To shrink, move to a new topic.
+- Large messages go through a claim check, not a raised limit.
+- Lag: find the cause first, scale second.
+- Bounded retries, permanent errors to the DLT.
+
+Read more: [Part 2: Dual writes, exactly-once and message ordering](/en/posts/kafka-dual-write-exactly-once-va-thu-tu).
 
 ## Useful phrases for interviews
 

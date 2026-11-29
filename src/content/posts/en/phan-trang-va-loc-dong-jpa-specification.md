@@ -11,30 +11,26 @@ tags: [spring-data-jpa, pagination, specification, criteria-api, spring-mvc]
 
 > **Spring MVC end to end** series: [1. DispatcherServlet and views](/en/posts/spring-mvc-dispatcherservlet-va-view) · [2. Cart and checkout](/en/posts/gio-hang-va-dat-hang-spring) · **3. Pagination and dynamic filters**
 
-A product list must fetch only one page of data and filter by whatever combination of criteria the user ticks. This post uses `Pageable` for pagination and `Specification` for a dynamic `WHERE` clause. The goal: `/products?factory=APPLE,DELL&price=10-15-trieu&page=2&sort=price,desc` without 400 errors, without user-controlled sort columns, and without loading the whole table into memory.
-
 :::summary
-- The controller takes a `Pageable` (`page` counts **from 0**, `size`, `sort`); the repository returns a `Page<T>`. Cap `size` with `max-page-size`.
-- `Page` runs an extra `count(*)`; `Slice` fetches `size + 1` rows, cheaper for "load more".
-- A `Specification<T>` is one piece of `WHERE` (a `Predicate`); combine with `Specification.allOf(...)`, and `null` pieces are skipped.
-- Several price ranges must be **OR-ed together** first, then AND-ed: `(r1 OR r2) AND factory IN (...)`.
-- Trap #1: `sort` and filter values come straight from the URL. Accept only allowlisted columns and price ranges defined in an enum.
-
-**Picture it:** `Pageable` is the page number and lines per page of a phone book; `Specifications` are transparent filter sheets stacked on top, and any sheet you don't need is pulled out.
-:::
-
-**At a glance:**
-
 ```mermaid
 flowchart LR
   A["URL: page, size, sort, filters"] --> B["Controller: Pageable + filter"]
-  B --> C["Whitelist sort, price enum"]
+  B --> C["Whitelist sort columns, price enum"]
   C --> D["Specification.allOf"]
   D --> E["(price1 OR price2) AND brand"]
-  E --> F{"Need total count?"}
-  F -->|"Yes"| G["Page: extra count(*)"]
-  F -->|"Load more"| H["Slice: fetch size + 1"]
+  E --> F{"Need the total count?"}
+  F -->|"Yes"| G["Page: adds count(*)"]
+  F -->|"Load more"| H["Slice: fetches size + 1"]
 ```
+
+- Controllers take a `Pageable` (`page` counts **from 0**, `size`, `sort`); repositories return `Page<T>`. Cap `size` with `max-page-size`.
+- `Page` runs an extra `count(*)`; `Slice` fetches only `size + 1` rows, cheaper for a "load more" button.
+- A `Specification<T>` is one piece of a `WHERE`; combine them with `Specification.allOf(...)`, and `null` pieces are skipped.
+- Several price ranges must be **ORed together** first, then ANDed: `(r1 OR r2) AND factory IN (...)`.
+- Trap number one: `sort` and filter values straight from the URL. Accept only whitelisted columns and price ranges from an enum.
+
+**Read on if:** your list page has multi-select filters and page numbers.
+:::
 
 ::::sheet
 ### Paging with OFFSET and LIMIT
@@ -101,287 +97,110 @@ where p.factory in (?, ?)
 - `LIKE '%keyword%'` can't use a B-tree index.
 ::::
 
-## 1. Why paginate, and what OFFSET/LIMIT do
+## 1. The problem
 
-**Key idea:** don't load a whole table to show 12 products; fetch one page with `LIMIT` (how many rows) and `OFFSET` (how many to skip).
+`/products` loads the whole table to show 12 products. The fix uses `@RequestParam int page`: no `?page=` means a 400. Filters written as query methods turn 3 optional criteria into 2³ = 8 methods, and `?sort=passwordHash` returns a 500.
 
-For page `n` (1-based): `OFFSET = (n - 1) × size`. The page lives in the query string, so bookmarks and the Back button work.
+## 2. Key idea
 
-:::pitfall[A large OFFSET still reads every skipped row]{level=mid}
-`OFFSET 100000 LIMIT 12` still reads and discards the first 100,000 rows; a row inserted between two clicks makes the next page repeat one. For infinite feeds or export APIs use keyset pagination (`WHERE id < :lastId ORDER BY id DESC LIMIT 12`). For a list with page numbers OFFSET is fine.
-:::
+Like a phone book: **`Pageable`** is the page number and rows per page; **`Specification`**s are transparent filters stacked on top of each other, and unused ones are pulled out.
 
-::::deep[The pagination SQL Hibernate generates, and keyset]
-- Page 3 with size 10 skips 20 rows; shared links land on the right page too. Hibernate 6 on H2 generates `offset ? rows fetch first ? rows only`; on MySQL/PostgreSQL it's `limit ? offset ?`. Page 1 skips 0 rows.
-- Loading the whole table wastes memory, bandwidth and time, and gets worse as data grows.
-- The query string is the part of the URL after `?`, `key=value` pairs joined by `&`; that gives each page its own link.
-- `OFFSET 100000` doesn't jump to row 100,001; deep pages get slower. Keyset is measured and explained in [database part 3](/en/posts/database-phan-3). A product list can stay on OFFSET since hardly anyone clicks through to page 500.
-::::
+Paging fetches one page with `LIMIT` (rows) and `OFFSET` (rows skipped). The page lives in the query string, so bookmarks and the Back button work. `OFFSET 100000` still reads and discards 100,000 rows: infinite feeds and export APIs use **keyset** pagination (`WHERE id < :lastId ORDER BY id DESC LIMIT 12`).
 
-## 2. Pageable, Page and Slice in Spring Data
-
-**Key idea:** the repository extends `JpaRepository` (which already includes `PagingAndSortingRepository`); declare a `Pageable` parameter and Spring builds it, and `findAll` returns a `Page<T>`.
-
-```java
-@GetMapping({"/", "/products"})
-String list(@ModelAttribute("filter") ProductFilter filter,
-            @PageableDefault(size = 12, sort = "id") Pageable pageable, Model model) {
-    model.addAttribute("page", service.search(filter, safeSort(pageable)));
-    return "products/list";
-}
-```
-
-| Type | SQL it runs | Use it when |
-| --- | --- | --- |
-| `Page<T>` | the page query + `select count(*)` | you need a 1 2 3 ... page bar |
-| `Slice<T>` | one query for `size + 1` rows | "load more", infinite scroll |
-| `List<T>` + `Pageable` | just the page query | you handle navigation yourself |
-
-The view uses `getContent()`, `getNumber()` (0-based), `getTotalPages()`, `hasNext()`, `hasPrevious()`.
-
-:::pitfall[A required @RequestParam int page turns the page into a 400]{level=junior}
-`@RequestParam("page") int page`: a missing `?page=` gives `400 Required parameter 'page' is not present`. `@RequestParam(defaultValue = "1")` still breaks on `?page=abc` or `?page=0`. With a `Pageable`, a missing parameter uses the `@PageableDefault` and a non-numeric value is ignored.
-:::
-
-::::deep[One-indexed pages, max-page-size, and how Spring skips the count query]
-More on the `@RequestParam` trap: clicking a menu link to `/admin/product` (no `?page=`) gives the 400; `?page=-5` builds an invalid `PageRequest`. The test `pageParamOptionalOneBasedAndCapped` sends `page=abc` and still gets 200. `getContent()` is the rows; from the `Page` the view renders previous/next buttons and marks the current page `active`. A `Slice` only needs to know whether there's more.
-
-```properties
-spring.data.web.pageable.one-indexed-parameters=true   # ?page=1 is the first page in URLs
-spring.data.web.pageable.max-page-size=50              # ?size=100000 is lowered to 50
-spring.data.web.pageable.default-page-size=20          # when there's no @PageableDefault
-```
-
-`one-indexed-parameters` changes only the **URL**. Internally, `Pageable.getPageNumber()` and `Page.getNumber()` still count from 0, so the view adds 1 when printing page numbers (`${i == page.number + 1}`). Lab tests: nothing passed → `number = 0`, `size = 12`; `?page=2` → `number = 1`; `?size=100000` → `size = 50`.
-
-Without a size cap, `?size=1000000` is a "dump the table" command anyone can send.
-
-Spring Data doesn't always run the count. When the first page already holds fewer rows than `size`, it knows the total without counting (`PageableExecutionUtils`). With `spring.jpa.show-sql=true` on the lab's filter tests, 10 page queries ran but only 4 `select count(p1_0.id) from product p1_0`, because the other filters returned fewer than 12 rows.
-
-A UI bug on empty tables: the loop that prints page numbers runs from 1 to `totalPages`, and with `totalPages = 0` JSP throws `'end' < 0`. In Thymeleaf, `#numbers.sequence(1, 0)` doesn't fail but counts **down** to 1, 0. Wrap the page bar in `th:if="${page.totalPages > 1}"` and show "No data" when `page.empty`.
-::::
-
-## 3. Safe sorting and links that keep the filters
-
-**Key idea:** `?sort=price,desc` lets the user pick the `ORDER BY` column, so filter it through an allowlist before it reaches the repository.
-
-```java
-private static final Set<String> SORTABLE = Set.of("price", "name", "id");
-
-static Pageable safeSort(Pageable p) {
-    Sort sort = Sort.by(p.getSort().stream().filter(o -> SORTABLE.contains(o.getProperty())).toList());
-    return PageRequest.of(p.getPageNumber(), p.getPageSize(), sort.isUnsorted() ? Sort.by("id") : sort);
-}
-```
-
-An unknown column (`?sort=passwordHash`) either throws `PropertyReferenceException` as a 500, or lets outsiders probe a sensitive field. Always end with `id` so the order is stable across pages.
-
-Links to other pages must **keep the filters**; changing a filter goes back to page 1. Thymeleaf: `@{/products(page=${i}, factory=${filter.factory}, price=${filter.price}, sort=${param.sort})}`.
-
-::::deep[Sorting isn't classic SQL injection, and percent-encoding]
-- Spring Data turns `sort` into a `Sort` and doesn't paste the raw string into SQL, so this isn't classic SQL injection. The allowlist stops both the 500 and the probing.
-- A link with only `?page=3` loses every ticked box. The Thymeleaf expression above rebuilds the query string; null values are dropped.
-- URLs showing `%2C` instead of a comma are normal: the browser encodes special characters (percent-encoding), and Spring decodes them before binding.
-::::
-
-## 4. Ways to write filter queries
-
-**Key idea:** query methods and JPQL suit fixed conditions; when the conditions depend on what the user ticks, build the `WHERE` at runtime.
-
-| Approach | Fits when |
-| --- | --- |
-| Query method, `@Query` JPQL | Fixed conditions |
-| Criteria API | Fully dynamic, but long |
-| **Specification** | Dynamic filters on one entity |
-| QueryDSL | Many type-safe dynamic queries |
-
-::::deep[The full table, and Specifications in the earlier JPA post]
-| Approach | Example | Fits when | Where it hurts |
+| Return type | SQL run | Use when | Don't use when |
 | --- | --- | --- | --- |
-| Query method | `findByFactoryInAndPriceBetween` | 1-2 fixed conditions | 3 optional criteria = 2³ = 8 methods |
-| `@Query` JPQL | `where (:f is null or p.factory in :f)` | fixed conditions, joins | the `is null or` trick hurts plans, hard to read |
-| Criteria API | `cb.and(...)` with `EntityManager` | fully dynamic | long and repetitive |
-| **Specification** | `allOf(factoryIn(f), priceAtLeast(min))` | dynamic filters on one entity | awkward for complex joins and projections |
-| QueryDSL | `product.factory.in(f).and(...)` | many type-safe dynamic queries | extra library and code generation step |
+| `Page<T>` | the page + `select count(*)` | numbered page links 1 2 3 | big tables where counting is expensive |
+| `Slice<T>` | one query fetching `size + 1` rows | "load more", infinite scroll | you need the total pages |
+| Keyset | `WHERE id < :last` | deep pages, exports | jumping straight to page 37 |
 
-Specifications are Criteria in small pieces. [JPA part 2](/en/posts/orm-va-jpa-phan-2) already has a short Specification example and compares JPQL with native queries.
-::::
+### 2.1 What do you write dynamic filters with?
 
-## 5. Specifications and the JPA metamodel
+| Approach | Use when | Don't use when |
+| --- | --- | --- |
+| Query methods, `@Query` JPQL | fixed conditions | optional criteria: method explosion |
+| **Specification** | dynamic filters on one entity | complex joins, projections |
+| QueryDSL | many dynamic, type-safe queries | you don't want another library and code generation |
 
-**Key idea:** a `Specification<T>` is a function `(root, query, cb) -> Predicate`; the repository also extends `JpaSpecificationExecutor<T>` to get `findAll(spec, pageable)`.
+A `Specification<T>` is a function `(root, query, cb) -> Predicate` (`jakarta.persistence.criteria.Predicate`, evaluated in the DB). The repository also extends `JpaSpecificationExecutor<T>` to get `findAll(spec, pageable)`. The **metamodel** `Product_` is generated at compile time: renaming a field breaks compilation, rather than failing at runtime like `root.get("price")`.
 
-The `Predicate` here is `jakarta.persistence.criteria.Predicate` (a `WHERE` expression that runs in the database), not `java.util.function.Predicate`.
+## 3. In Java
 
 ```java
 public static Specification<Product> factoryIn(Collection<String> factories) {
-    if (factories == null || factories.isEmpty()) return null;      // no filter
+    if (factories == null || factories.isEmpty()) return null;      // null = no filter
     return (root, query, cb) -> root.get(Product_.factory).in(factories);
 }
-
-public static Specification<Product> priceAtLeast(BigDecimal min) {
-    if (min == null) return null;
-    return (root, query, cb) -> cb.greaterThanOrEqualTo(root.get(Product_.price), min);
+public static Specification<Product> priceInAnyRange(List<PriceRange> ranges) {  // OR inside ONE spec
+    if (ranges == null || ranges.isEmpty()) return null;
+    return (root, query, cb) -> cb.or(ranges.stream()
+            .map(r -> r.max() == null ? cb.greaterThanOrEqualTo(root.get(Product_.price), r.min())
+                                      : cb.between(root.get(Product_.price), r.min(), r.max()))
+            .toArray(Predicate[]::new));
 }
 
-// ProductService
-Specification<Product> spec = Specification.allOf(
-        nameContains(f.q()), factoryIn(f.factory()), targetIn(f.target()),
-        priceAtLeast(f.minPrice()), priceAtMost(f.maxPrice()), priceInAnyRange(f.priceRanges()));
-return products.findAll(spec, pageable);
-```
-
-`Product_` is the **metamodel**, generated at compile time: renaming the `price` field breaks the filter code at compile time, instead of `root.get("price")` failing at runtime.
-
-:::pitfall[Declaring hibernate-jpamodelgen as a dependency with a hard-coded version]{level=mid}
-Don't add `hibernate-jpamodelgen:6.4.1.Final` to `<dependencies>`: a hard-coded version drifts from Spring Boot's Hibernate, and some IDEs don't run the processor, so `Product_` never appears. Declare it in `annotationProcessorPaths` with `${hibernate.version}`.
-:::
-
-::::deep[pom.xml for the metamodel and the lab's full Specification set]
-- `root` is the entity being queried, `cb` (CriteriaBuilder) builds conditions, `query` is for changing the whole statement (distinct, group by).
-- `java.util.function.Predicate` is a Java function returning `boolean`; same name, entirely different thing.
-- `Product_` is generated by an annotation processor, with a type-safe field per attribute (`Product_.price` is a `SingularAttribute<Product, BigDecimal>`).
-- The beginner version declares jpamodelgen with `provided` scope. `annotationProcessorPaths` lives in the `maven-compiler-plugin`, and `${hibernate.version}` is supplied by the Boot parent. Since Hibernate 6.3 the new artifact is `hibernate-processor`; `hibernate-jpamodelgen` is still published for compatibility.
-
-```xml
-<plugin>
-  <groupId>org.apache.maven.plugins</groupId>
-  <artifactId>maven-compiler-plugin</artifactId>
-  <configuration>
-    <annotationProcessorPaths>
-      <path>
-        <groupId>org.hibernate.orm</groupId>
-        <artifactId>hibernate-jpamodelgen</artifactId>
-        <version>${hibernate.version}</version>   <!-- 6.6.x with Spring Boot 3.5 -->
-      </path>
-    </annotationProcessorPaths>
-  </configuration>
-</plugin>
-```
-
-The generated class lands in `target/generated-sources/annotations/.../Product_.java`.
-
-```java
-public final class ProductSpecs {
-    public static Specification<Product> nameContains(String q) {
-        if (q == null || q.isBlank()) return null;
-        String pattern = "%" + q.trim().toLowerCase() + "%";
-        return (root, query, cb) -> cb.like(cb.lower(root.get(Product_.name)), pattern);
-    }
-    public static Specification<Product> targetIn(Collection<String> targets) { /* like factoryIn */ }
-    public static Specification<Product> priceAtMost(BigDecimal max) { /* lessThanOrEqualTo */ }
-
-    /** (r1 OR r2 OR ...), then AND-ed with the other criteria. */
-    public static Specification<Product> priceInAnyRange(List<PriceRange> ranges) {
-        if (ranges == null || ranges.isEmpty()) return null;
-        return (root, query, cb) -> {
-            var price = root.get(Product_.price);
-            Predicate[] ors = ranges.stream()
-                    .map(r -> r.max() == null ? cb.greaterThanOrEqualTo(price, r.min()) : cb.between(price, r.min(), r.max()))
-                    .toArray(Predicate[]::new);
-            return cb.or(ors);
-        };
-    }
+private static final Set<String> SORTABLE = Set.of("price", "name", "id");
+static Pageable safeSort(Pageable p) {
+    Sort sort = Sort.by(p.getSort().stream().filter(o -> SORTABLE.contains(o.getProperty())).toList());
+    return PageRequest.of(p.getPageNumber(), p.getPageSize(), sort.and(Sort.by("id")));  // id last: stable order
 }
+// Specification.allOf(nameContains(f.q()), factoryIn(f.factory()), priceInAnyRange(f.priceRanges()))
+// SQL: where p.factory in (?,?) and (p.price between ? and ? or p.price >= ?)
 ```
 
-`Specification.allOf` (Spring Data 3.x) skips `null` elements, so each function returning `null` for an empty parameter is enough; the service needs no `if`s. The older `Specification.where(a).and(b)` also accepts nulls.
+Price ranges arrive as slugs (`10-15-trieu`) and are looked up in a `PriceRange` enum; unknown slugs are dropped, never `split` and `parseInt`ed.
+
+::::deep[Pageable configuration, filter-preserving links and joins in Specifications]
+- `spring.data.web.pageable.one-indexed-parameters=true` makes `?page=1` the first page, but `Page.getNumber()` still counts from 0: views must add 1. `max-page-size=50` caps `?size=100000` at 50.
+- Links to other pages must **keep the filters**; changing a filter goes back to page 1. Thymeleaf: `@{/products(page=${i}, factory=${filter.factory}, sort=${param.sort})}`.
+- Empty tables: `totalPages = 0`, and `#numbers.sequence(1, 0)` counts **down** to 1, 0. Wrap the pager in `th:if="${page.totalPages > 0}"`.
+- **1-to-n joins** in a Specification multiply rows: add `query.distinct(true)`. A **fetch join** with paging makes Hibernate page in memory (warning HHH90003004).
+- **`LIKE '%tuf%'`** can't use a B-tree index; at millions of rows you need full-text, `pg_trgm` or Elasticsearch. Escape `%` and `_` in the search term.
+- Declare `hibernate-jpamodelgen` in `annotationProcessorPaths` with `${hibernate.version}`, not a hard-coded version.
 ::::
 
-## 6. Lab: filtering products by brand, purpose and price range
+## 4. Working with AI
 
-**Key idea:** collect the query string into a `ProductFilter` record, map price-range slugs to an enum, make each criterion one Specification, combine with `allOf`; the price ranges are OR-ed inside **one** Specification, so the parentheses are always right.
+**Delegate to AI:** each Specification function, the filter record, tests for every filter combination.
 
-The task: `/products` supports
+**Check yourself:**
 
-1. `minPrice`, `maxPrice`: minimum and maximum price.
-2. `factory=APPLE` or `factory=APPLE,DELL`: one or more brands (an `IN` condition).
-3. `target=GAMING,VAN-PHONG`: intended use, several values.
-4. `price=10-15-trieu,tren-20-trieu`: one or more fixed price ranges.
-5. `q=tuf`: search by name; everything combines with `page` and `sort`.
+- [ ] Takes a `Pageable`, not `@RequestParam int page`; `max-page-size` is set.
+- [ ] Sort columns go through a whitelist, always ending with `id`.
+- [ ] Multiple price ranges are ORed inside one Specification, with correct parentheses in the SQL log.
+- [ ] Filter values are looked up in an enum or finite set, not parsed freely.
+- [ ] 1-to-n joins use `distinct`; no fetch joins with paging.
 
-```java
-/** Spring splits "APPLE,DELL" into a List<String> when binding. */
-public record ProductFilter(String q, List<String> factory, List<String> target,
-                            BigDecimal minPrice, BigDecimal maxPrice, List<String> price) {
-    public List<PriceRange> priceRanges() {
-        return price == null ? List.of() : price.stream().map(PriceRange::fromSlug).flatMap(Optional::stream).toList();
-    }
-}
+## 5. Exercises
 
-public enum PriceRange {
-    UNDER_10M("duoi-10-trieu", 0, 10_000_000L),
-    FROM_10_TO_15M("10-15-trieu", 10_000_000L, 15_000_000L),
-    FROM_15_TO_20M("15-20-trieu", 15_000_000L, 20_000_000L),
-    OVER_20M("tren-20-trieu", 20_000_000L, null);
-    // slug, min, max, fromSlug(...)
-}
-```
+### Exercise 1: Review an AI-written price-range filter
 
-The SQL Hibernate generates for `?price=10-15-trieu,tren-20-trieu&factory=APPLE,ASUS`:
+AI chained `Specification.where(factoryIn(f)).and(range1).or(range2)`, describing it as "filter by brand and two price ranges". With `factory=APPLE` and the ranges 10–15 million and over 20 million, a 25-million Dell laptop shows up. Why? Name a test and fix it.
 
-```sql
-select ... from product p1_0
-where p1_0.factory in (?,?) and (p1_0.price between ? and ? or p1_0.price>=?)
-order by p1_0.id offset ? rows fetch first ? rows only
-```
-
-The parentheses around the two ranges are the whole point. One Specification per range chained with `.or()` into a series of `.and()`s easily produces `factory IN (...) AND r1 OR r2`: every product over 20 million from **any** brand.
-
-The test `filterByFactoryListAndPriceRanges` (all green):
-
-| Query | Result |
-| --- | --- |
-| `factory=APPLE,DELL` | The MacBook and the Dell |
-| The two ranges | The MacBook (25M) and the Dell (12M) |
-| Adding `factory=APPLE,ASUS` | Only the MacBook |
-| `minPrice=16000000&sort=price,desc` | The MacBook, then the Asus |
-| Unknown slug `khong-ton-tai` | Ignored, only `q=tuf` applies |
-
-:::pitfall[Parsing price ranges from URL strings with split and parseInt]{level=mid}
-Slugs like `10-toi-15-trieu` and `16-toi-20trieu` cut apart for their numbers break on an inconsistent slug, leave a 15–16 million gap, and let anyone send `1-toi-999999999999-trieu`. Treat the slug as a **key** looked up in an enum: unknown slugs are dropped.
-:::
-
-:::pitfall[LIKE '%keyword%' can't use a B-tree index]{level=mid}
-`lower(name) like '%tuf%'` has a leading wildcard, so it scans the table. For millions of rows you need a full-text index, trigrams (`pg_trgm` with GIN) or Elasticsearch. The lab doesn't escape `%` and `_`, so `q=%` matches every row.
-:::
-
-::::deep[Count queries, fetch joins and DISTINCT when a Specification joins]
-More on the two traps above:
-
-- The SQL is taken from the log during the test run. The order of chaining `.or()`/`.and()` decides the result.
-- With slugs as keys the server defines the ranges: URLs stay SEO-friendly, and the input becomes a finite set. An inconsistent slug means, say, a missing dash.
-- LIKE: the database can't use a B-tree index on `name`; fine for a few thousand products. See [the indexing post](/en/posts/elasticsearch-indexing-co-ban). Escape `%` and `_`, or use `cb.like(expr, pattern, '\\')` with an escaped pattern.
-
-When filtering by a child table (say, products with at least one 5-star review), the Specification must join:
-
-```java
-static Specification<Product> hasRatingAtLeast(int stars) {
-    return (root, query, cb) -> {
-        query.distinct(true);                        // a 1-n join repeats a product per matching row
-        Join<Product, Review> r = root.join(Product_.reviews);
-        return cb.greaterThanOrEqualTo(r.get(Review_.stars), stars);
-    };
-}
-```
-
-(This snippet was **not run**: the lab has no `Review` entity.)
-
-Three things to know:
-
-- **A 1-n join multiplies rows**: without `distinct`, a product with 3 matching reviews shows up 3 times on the page and the total is wrong.
-- **Fetch join in a Specification + pagination**: `root.fetch(...)` makes Hibernate paginate in memory (warning HHH90003004, as in [part 2](/en/posts/gio-hang-va-dat-hang-spring)). The count query Spring Data derives from the same Specification fails because a count can't fetch. If you must fetch, check `query.getResultType()` and fetch only when it isn't `Long` (the count query).
-- **Projections for list pages**: the lab's `Product` entity has a `@Lob detailDesc` column, and the page query selects it. A list page needs only name, price and image; use an interface projection or DTO (Spring Data 3.x has `findBy(spec, q -> q.as(ProductCard.class).page(pageable))`, not run in the lab) to avoid shipping long text over the wire.
+::::deep[Solution to Exercise 1]
+- The `.and().or()` chain produces `factory IN ('APPLE') AND r1 OR r2`: AND binds tighter than OR, so every product over 20 million from **any** brand matches.
+- Test: data with a 25-million MacBook and a 25-million Dell; filter `factory=APPLE&price=10-15-trieu,tren-20-trieu`; expect only the MacBook.
+- Fix: gather the ranges into **one** Specification with `cb.or(...)`, then `allOf(factoryIn(f), priceInAnyRange(ranges))`; check the SQL log has parentheses around the two ranges.
 ::::
 
-## Remember
+### Exercise 2: Page or Slice?
 
-- [ ] Take a `Pageable` instead of `@RequestParam int page`; internally pages count from 0.
-- [ ] `Page` when you need total pages, `Slice` for "load more", keyset for deep pages.
-- [ ] One Specification per criterion, returning `null` when empty, combined with `allOf`.
-- [ ] OR the price ranges inside one Specification so the parentheses are right.
-- [ ] Bound three URL inputs: `size`, `sort`, filter values.
-- [ ] Watch for a leading-wildcard LIKE and fetch joins with pagination.
+(a) An admin orders page, 2 million rows, where admins need "page 3 of 1,240". (b) A mobile app scrolling a product feed. (c) A nightly job exporting every order to CSV. Choose the paging approach for each.
+
+::::deep[Solution to Exercise 2]
+- **(a) `Page`**, but counting 2 million rows every time is expensive: cache the total for a few minutes, or show "more than 10,000 results" past a threshold.
+- **(b) `Slice`** or keyset: no total needed, only "is there more"; keyset doesn't repeat rows when new products are inserted.
+- **(c) Keyset** on `id`: deep `OFFSET`s get slower and repeat or skip rows when data changes between batches.
+::::
+
+## Summary
+
+- `Pageable` in, `Page` or `Slice` out; cap `size`.
+- `Page` adds `count(*)`; `Slice` fetches `size + 1`; deep pages use keyset.
+- One Specification per criterion, returning `null` when empty, combined with `allOf`.
+- OR the price ranges inside one Specification before ANDing.
+- Sort columns and filter values go through whitelists.
+
+Further reading: [ORM and JPA part 2](/en/posts/orm-va-jpa-phan-2).
 
 ## Useful phrases for interviews
 

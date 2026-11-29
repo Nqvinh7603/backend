@@ -11,18 +11,22 @@ tags: [io-model, epoll, file-descriptor, java-nio, page-cache, c10k]
 
 > **Operating systems for backend engineers** series: [1. Kernel, processes and threads](/en/posts/he-dieu-hanh-kernel-process-thread) · [2. Virtual memory and the page cache](/en/posts/bo-nho-ao-page-cache-va-jvm) · **3. I/O models and epoll**
 
-Most of a backend request's life is spent waiting for the database, Redis, another API or the disk. *How* your program waits decides whether a server handles 200 connections or 50,000. Read [part 1](/en/posts/he-dieu-hanh-kernel-process-thread) (system calls, context switches) and [part 2](/en/posts/bo-nho-ao-page-cache-va-jvm) (the page cache) first.
-
 :::summary
-- Waiting for a device takes thousands of times longer than a system call; what matters is what the thread does while it waits.
-- Five models: blocking, non-blocking, multiplexing, signal-driven, async. The first four are still synchronous.
-- `epoll` registers an fd once and `epoll_wait` returns only ready fds: cost scales with ready fds, not total fds.
-- Tomcat holds 8,192 connections but processes only 200 requests at once; virtual threads move that ceiling to the connection pool.
-- A successful `write()` only means the data reached the page cache; durability needs `fsync` or replication.
-- Trade-off: an event loop serves many connections with few threads, but one blocking call stalls the whole loop.
-- Trap #1: an unbuffered `read()` is one system call per byte (20 MB: 7 seconds versus 10 ms).
+```mermaid
+flowchart LR
+    B["epoll_ctl ADD socket"] --> T["Interest set"]
+    N["NIC receives a packet"] -->|"callback"| R["Ready list"]
+    T -.-> R
+    R -->|"epoll_wait"| L["Event loop handles ready fds"]
+```
 
-**Picture it:** blocking is one waiter per table standing by until the food is ready; epoll is one waiter watching a board of lights and going to whichever table lights up.
+- Waiting on devices takes thousands of times longer than a system call; what matters is **what the thread does while waiting**.
+- `epoll` registers each fd once and `epoll_wait` returns only ready fds: cost follows the number of ready fds, not the total.
+- Tomcat holds 8,192 connections but handles only 200 requests at once; virtual threads move that limit to the connection pool.
+- An event loop serves many connections with few threads, but one blocking call stalls the whole loop.
+- A successful `write()` only means the data reached the page cache; durability needs `fsync` or replication.
+
+**Read on if:** you're choosing between Tomcat, WebFlux and virtual threads, or have hit `Too many open files`.
 :::
 
 ::::sheet
@@ -88,404 +92,122 @@ new BufferedInputStream(new FileInputStream(f));
 - Raising ulimit to "fix" a file descriptor leak.
 ::::
 
+## 1. The problem
 
-## 1. The layers an I/O operation goes through
+A service reads a 20 MB file byte by byte with `FileInputStream.read()` in **7 seconds**, though the file is already in the page cache; reading 64 KB blocks takes **10 ms**. In the same service, a WebFlux handler calls JDBC: p99 jumps to several seconds while CPU sits at 15%.
 
-**Key idea:** I/O is exchanging data with the outside world through the kernel; the expensive part is not the system call but waiting for the device.
+## 2. Key idea
 
-```mermaid
-sequenceDiagram
-    participant App as Application thread
-    participant K as Kernel
-    participant D as Device
-    App->>K: read() - enters kernel mode
-    K->>D: command via the driver
-    Note over App,K: thread waits, CPU runs other work
-    D-->>K: DMA into RAM, then an interrupt
-    K-->>App: copy into app buffer, read() returns
-```
+A system call costs under one to a few µs; a random HDD read is 5–10 ms, a datacenter round trip 0.1–0.5 ms. Most of a request's time is **waiting**, so how you wait decides whether a server handles 200 or 50,000 connections.
 
-A system call costs well under a microsecond to a few microseconds; a random HDD read takes 5–10 ms, a round trip inside a datacenter 0.1–0.5 ms. The question for the whole post: **what is your thread doing while it waits?**
+A network read has two phases: waiting for data to reach the kernel, then copying it to the application. The models differ in which phase blocks the thread.
 
-::::deep[The six steps of a read]
-I/O means exchanging data with disks, the network and peripherals. Reading or writing RAM is **not** I/O, because the CPU accesses memory directly.
-
-1. The application needs data, say `in.read(buf)`.
-2. The library issues a system call (`read`, `recv`) and the CPU switches to kernel mode.
-3. The kernel tells the device what to do through its driver.
-4. The data lands in RAM via **DMA** (Direct Memory Access): the device controller copies it itself, so the CPU doesn't move bytes one by one.
-5. When it's done, the device raises an **interrupt** (a hardware signal); the kernel wakes up the waiting thread.
-6. The kernel copies the data from its own buffer into the application's buffer and the system call returns.
-
-Waiting for the device takes thousands of times longer than the system call.
-::::
-
-## 2. Four groups of bottlenecks and how to measure them
-
-**Key idea:** bottlenecks fall into CPU, memory, disk or network; measure with each group's tools before guessing.
-
-| Group | Typical causes | Measure with (Linux) |
-|---|---|---|
-| CPU | heavy computation, GC, too many context switches | `top`, `vmstat 1` (columns `r`, `cs`), `pidstat -w 1` |
-| Memory | not enough RAM, swapping | `free -m`, `vmstat 1` (`si`, `so`), `dmesg` for the OOM killer |
-| Disk | IOPS, random I/O, fragmentation | `iostat -x 1` (`r_await`, `w_await`, `aqu-sz`) |
-| Network | bandwidth, I/O model, connections | `ss -s`, `ss -tan`, `sar -n DEV 1`, `nstat` (retransmits) |
-
-::::deep[Reading iowait, %util and thread dumps correctly]
-On the JVM, add a thread dump (`jcmd <pid> Thread.print`): 180 of 200 threads parked in `NioSocketImpl.read` means you are waiting on a dependency.
-
-:::pitfall[High `%wa` (iowait) does not mean the CPU is busy]{level=mid}
-In `top`/`vmstat`, `wa` is the share of time the CPU was **idle** while some I/O was outstanding. It tells you "someone is waiting on the disk", not that the CPU is used up. Likewise, `%util` in `iostat` close to 100% on an SSD or NVMe drive doesn't prove saturation, because those devices serve many requests in parallel; look at `await` and `aqu-sz` instead.
-:::
-::::
-
-## 3. The five Unix I/O models
-
-**Key idea:** a network read has two phases, waiting for data to reach the kernel and then copying it into the application; the models differ in which phase blocks the thread.
-
-| Model | Phase 1: waiting for data | Phase 2: copy | Example |
-|---|---|---|---|
-| Blocking | blocks | blocks | `InputStream.read()`, JDBC |
-| Non-blocking | returns `EAGAIN` at once, you poll again | blocks (briefly) | socket with `O_NONBLOCK` |
-| Multiplexing | blocks in `select`/`poll`/`epoll_wait` for **many** fds | blocks (briefly) | Java NIO, Netty, Nginx, Redis |
-| Signal-driven | kernel sends `SIGIO` | blocks (briefly) | rarely used |
-| Asynchronous | doesn't block | doesn't block, kernel notifies after copying | `io_uring`, Windows IOCP |
-
-The first four are all **synchronous** (POSIX). **Non-blocking**: the call returns immediately; **asynchronous**: the result arrives later through a callback.
-
-| Style | Gain | Cost |
+| Model | Waiting phase | Example |
 | --- | --- | --- |
-| One thread per connection | Sequential code, easy to debug | A few thousand connections and you're done |
-| Event loop | A few threads, tens of thousands of connections | Hard-to-read callback code; one blocking call stalls the loop |
-| True async (io_uring, IOCP) | Fewest system calls | The JDK doesn't use io_uring yet |
-| Virtual threads (Java 21) | Blocking code on top of multiplexing | Pinning (section 7) |
+| Blocking | blocks the thread | `InputStream.read()`, JDBC |
+| Non-blocking | returns `EAGAIN` at once, you ask again | sockets with `O_NONBLOCK` |
+| Multiplexing | one thread waits on **many** fds in `epoll_wait` | Java NIO, Netty, Nginx, Redis |
+| Asynchronous | the kernel notifies after copying | `io_uring`, Windows IOCP |
 
-::::deep[Blocking, event loop, async I/O or virtual threads]
-- A completion queue is a queue of "done" notices. "Synchronous non-blocking" and "asynchronous" often get mixed up: during the copy the thread still waits in all of the first four models.
-- Blocking: meaningful stack traces; every waiting connection holds a platform thread (~1 MB of virtual stack plus context switches).
-- True async is a good fit for storage engines and proxies.
-- An event loop is non-blocking + multiplexing.
-- Virtual threads: blocking-style code, multiplexing underneath. For CRUD services calling a database and HTTP APIs it's usually the best balance today.
-::::
+`select` and `poll` scan all N fds every time (O(N)); **epoll** registers once with `epoll_ctl` and returns only ready fds. macOS uses `kqueue`.
 
-## 4. Two common Java snippets
+### 2.1 Tomcat, Netty or virtual threads?
 
-**Key idea:** the common "blocking" snippet costs a system call per byte; the "non-blocking" one is really an async API stuck in a busy-wait.
+All three sit on epoll; they differ in which thread runs your code.
 
-```java
-while ((content = fis.read()) != -1) {
-    System.out.print((char) content);
-}
-```
-
-:::pitfall[An unbuffered `InputStream.read()` costs one system call per byte]{level=mid}
-A 20 MB file read this way takes about 7 seconds even when it's already in the page cache; 64 KB chunks take about 10 ms. Always wrap with `BufferedInputStream`/`BufferedReader`, or use `Files.readAllBytes`, `Files.newBufferedReader` or `transferTo`.
-:::
-
-::::deep[What's wrong with the FileInputStream loop, the AsynchronousFileChannel snippet, and why files have no non-blocking mode]
-The `FileInputStream` loop above is the usual illustration of blocking I/O. The bigger problem than blocking: there's no buffer, so **every byte is a system call**. On top of that, casting a byte to `char` is wrong for UTF-8, and there's no try-with-resources. Exercise 1 measures the damage.
-
-`FileInputStream.read()` and `read()` on a socket stream have no Java-side buffer: every call goes into the kernel. The same goes for writes: `OutputStream.write(int)` is unbuffered.
-
-Non-blocking I/O is often illustrated with `AsynchronousFileChannel`:
-
-```java
-Future<Integer> result = fileChannel.read(buffer, 0);
-while (!result.isDone()) {
-    System.out.println("Doing something else while reading...");
-}
-```
-
-Three corrections:
-
-- This is an **async API returning a `Future`**, not non-blocking I/O.
-- The `while` loop is a **busy-wait** (a loop that keeps asking): it burns a whole core and prints thousands of lines, each one another system call. If you have other work, do it and then call `result.get()`, or pass a `CompletionHandler`.
-- On Linux and macOS, `AsynchronousFileChannel` is **emulated** with a thread pool running blocking `pread` calls; only Windows uses real overlapped I/O.
-
-:::pitfall[Regular files have no non-blocking I/O on Linux]{level=senior}
-`O_NONBLOCK` has no effect on regular files: `read()` still blocks if the data isn't in the page cache. `select`/`poll` always report a regular file as ready, and `epoll_ctl` rejects it with `EPERM`, which is why a Java NIO `Selector` won't accept a `FileChannel`. Non-blocking I/O is a **network** story.
-:::
-::::
-
-## 5. How many connections can one server handle?
-
-**Key idea:** the real limits are file descriptors, memory and the threading model, not the number of ports.
-
-| Limit | Numbers |
-| --- | --- |
-| File descriptors (every socket is an fd) | The soft `ulimit -n` is often 1024 in a shell; systemd takes `LimitNOFILE` |
-| Memory | An idle TCP connection costs a few to a few dozen KB; C10K is a solved problem |
-| Threading | With a pool of 200 threads, request 201 queues while the CPU sits idle |
-
-For traditional Java, threading hits the ceiling first.
-
-::::deep[Details on fd limits, TCP buffers and ephemeral ports]
-**File descriptors.** Containers inherit the runtime's settings, usually very high; system-wide there are `fs.file-max` and `fs.nr_open`. HotSpot raises the soft limit to the hard limit at startup by default (`-XX:+MaxFDLimit`), so for a JVM the number that matters is usually the hard limit.
-
-A system that lives on long-lived connections: the WebSocket gateway holding 10 million concurrent connections in [Designing a Discord-style chat system](/en/posts/thiet-ke-he-thong-chat-discord).
-
-**Memory.** Each TCP connection has kernel send/receive buffers (`tcp_rmem`/`tcp_wmem`, auto-tuned) plus application buffers. C10K means ten thousand connections.
-
-**Threading.** "One connection, one thread" makes a thread wait on I/O, parse, and run business logic. Creating and destroying threads is expensive, so we pool them, and the pool becomes the ceiling.
-
-:::pitfall[Ephemeral ports limit the client side, not the server]{level=senior}
-A TCP connection is identified by a four-tuple (source IP, source port, destination IP, destination port), so a server listening on 8080 can accept millions of connections from different clients. The port limit only bites **outbound**: connections to the **same** destination IP:port have about 28,000 source ports (`ip_local_port_range` defaults to 32768–60999). Each actively closed connection keeps its port in TIME_WAIT for 60 seconds. The symptom is `Cannot assign requested address`; the fix is keep-alive and connection pooling. Which side holds TIME_WAIT, and the common connection errors, are in [Networking for backend engineers](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
-:::
-::::
-
-## 6. select, poll and epoll
-
-**Key idea:** `epoll` beats `select`/`poll` because it registers each fd once and returns only the ready ones.
-
-| | Registration | Each wait |
+| Approach | Use when | Don't use when |
 | --- | --- | --- |
-| `select` | Bitmap of at most 1024 fds (`FD_SETSIZE`), copied every call | Scans N fds: O(N) |
-| `poll` | Drops the 1024 limit | Still O(N) |
-| `epoll` | `epoll_ctl` once per connection | `epoll_wait` scales with **ready** fds |
+| Tomcat NIO, 200-worker pool | CRUD services, familiar blocking code | thousands of requests waiting on slow I/O at once |
+| Netty, WebFlux (event loop) | gateways, streaming, long-lived connections | handlers calling JDBC, `block()`, reading large files |
+| Virtual threads (`spring.threads.virtual.enabled=true`) | blocking code, many requests waiting on DB or HTTP | pure CPU work |
 
-```mermaid
-flowchart LR
-    B[epoll_ctl ADD socket] --> T[Interest set - red-black tree]
-    N[NIC receives a packet] -->|callback| R[Ready list]
-    T -.-> R
-    R -->|epoll_wait| L[Event loop handles ready fds]
-```
+With virtual threads, the 200-worker limit moves to the connection pool (HikariCP defaults to 10): back-pressure in the right place, as long as acquiring a connection has a timeout.
 
-macOS/BSD use `kqueue`, Windows uses IOCP (a completion model).
+## 3. In Java
 
-::::deep[epoll in detail, Java's Selector, and level- vs edge-triggered]
-Multiplexing means one thread asks the kernel "which of these N sockets has data?".
+Without a buffer, every byte is a system call.
 
-- `epoll_create1` creates an epoll instance (itself an fd).
-- `epoll_ctl` adds or removes a socket from the **interest set** (stored in a red-black tree).
-- When data arrives, a kernel callback puts the socket on the **ready list**; `epoll_wait` just copies the ready list out.
-
-:::til[A Java NIO `Selector` is epoll on Linux]{level=mid}
-`Selector.open()` picks an implementation per OS: `EPollSelectorImpl` on Linux, `KQueueSelectorImpl` on macOS (exercise 2 prints exactly that class name), `WEPollSelectorImpl` on Windows. `register(selector, OP_READ)` maps to `epoll_ctl(ADD)` and `select()` maps to `epoll_wait`. NIO uses level-triggered mode; Netty's native `EpollEventLoopGroup` transport uses edge-triggered.
-:::
-
-:::tradeoff[Level-triggered or edge-triggered epoll]{level=senior}
-- **Level-triggered (LT, the default)**: reports an fd as long as unread data remains, so a short read gets reported again next time. The cost is repeated notifications and extra system calls under load.
-- **Edge-triggered (ET, `EPOLLET`)**: reports only when new data arrives, so fewer wake-ups; a good fit for carefully tuned event loops (Nginx, Netty native). You must use non-blocking sockets and read/write until `EAGAIN`, or the leftover data sits there and the connection "hangs" without a single log line.
-- If you aren't writing your own event loop: use a library and let it decide.
-:::
-::::
-
-## 7. From epoll to Tomcat, Netty and virtual threads
-
-**Key idea:** all three sit on epoll and differ in which thread runs your code.
-
-| | Where your code runs | Limit |
-| --- | --- | --- |
-| Tomcat NIO (Spring Boot default) | A worker pool, blocking style | 8,192 connections (`max-connections`), 200 requests **concurrently** (`server.tomcat.threads.max`) |
-| Netty (WebFlux, gRPC Java) | Right on the event loop | Never block the loop |
-| Virtual threads (Java 21) | Blocking code; the JDK parks/unparks | Moves to the connection pool |
-
-:::pitfall[One blocking call in an event loop stalls thousands of connections]{level=senior}
-JDBC, `Thread.sleep`, `block()` or reading a big file inside a handler blocks the whole loop: p99 spikes while CPU stays low. Move it to `Schedulers.boundedElastic()` or use R2DBC; BlockHound catches it in tests.
-:::
-
-```properties
-# Spring Boot 3.2+: run Tomcat's workers on virtual threads
-spring.threads.virtual.enabled=true
-```
-
-The 200-worker ceiling moves to the connection pool (HikariCP defaults to 10): back-pressure in the right place, as long as acquiring a connection has a timeout ([Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp)).
-
-::::deep[Inside Tomcat, Netty and virtual threads]
-**Tomcat's NIO connector:** an **Acceptor** thread accepts connections; a **Poller** thread keeps a `Selector` over every open connection, including idle keep-alive ones; when a request arrives, the **worker pool** (default 200) runs the servlet.
-
-**Netty:** a few **event loops**, each a single thread with its own Selector, serving thousands of channels. This is the **Reactor pattern**: an event loop waits for fds to become ready and dispatches events to handlers. Don't confuse it with the **Actor model**, where each actor owns its state and a mailbox and communicates only by messages (Akka, Erlang). gRPC Java runs HTTP/2 on Netty; choosing REST or gRPC between services is covered in [Communication in system design: REST, gRPC, HTTP/2](/en/posts/giao-tiep-dong-bo-rest-grpc-http2). Each Netty or WebFlux event loop thread serves many connections, so **every** connection on that loop stalls with a blocking call. R2DBC is a non-blocking driver.
-
-**Virtual threads:** when one reads from a socket with no data, the JDK:
-
-1. puts the socket in non-blocking mode and registers the fd with an internal **poller** (epoll on Linux);
-2. **parks** the virtual thread (sets it aside) and gives the carrier thread back to the scheduler;
-3. when epoll reports the socket ready, the poller unparks it and it resumes on any carrier.
-
-Two exceptions: file I/O has no non-blocking mode, so it occupies the carrier (the scheduler compensates with a temporary extra carrier), and on Java 21 I/O inside `synchronized` pins the carrier (fixed in Java 24, JEP 491). Pinning details are in [ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread). Back-pressure means slowing intake when overloaded; pool sizing and `connectionTimeout` are in the HikariCP post.
-::::
-
-## 8. Disks: sequential, random, the page cache and fsync
-
-**Key idea:** sequential is far faster than random, so write-heavy systems append; `write()` only reaches the page cache, and durability needs `fsync`.
-
-"Sequential is 3–4× faster" is wrong: the gap is hundreds of times on an HDD and still tens of times for one-at-a-time NVMe reads. That's why Kafka, PostgreSQL's WAL, InnoDB's redo log and LSM trees append ([Why Kafka is fast](/en/posts/kafka-vi-sao-nhanh-va-ben)).
-
-`write()` copies into the page cache, marks the pages dirty and returns; the kernel flushes after about 30 seconds. Lose power before that and "successfully written" data is gone.
-
-| fsync strategy | Example | Trade-off |
-| --- | --- | --- |
-| Every commit | InnoDB `innodb_flush_log_at_trx_commit=1` | Nothing lost; throughput capped by fsync latency, relieved by group commit |
-| Once a second | InnoDB `=2`, Redis `appendfsync everysec` | Much faster, may lose about a second |
-| Rely on replication | Kafka's default | Safe only if replicas don't fail together |
-
-::::deep[Page cache, fsync and group commit]
-- **Reads** go through the page cache: a hit is just a memory copy.
-- Dirty means not yet on disk. The kernel also flushes when dirty pages exceed `vm.dirty_background_ratio`.
-- **`fsync`** (in Java `FileChannel.force(true)`, or open with `StandardOpenOption.DSYNC`) forces data to disk. It costs from under 1 ms (NVMe with power-loss protection) to tens of ms (HDD), so databases batch many transactions into one fsync (**group commit**).
-- Skipping fsync and relying on replication is durable because of several machines.
-::::
-
-::::deep[IOPS for HDD, SSD and NVMe, and the fsyncgate story]
-You also hear that "disks are slow" is a misconception: that's only half true.
-
-| Device | Random 4 KB reads | Sequential reads |
-|---|---|---|
-| 7,200 rpm HDD | ~100–200 IOPS (~0.5–1 MB/s) | ~150–250 MB/s |
-| SATA SSD | ~50–100k IOPS (deep queue) | ~500 MB/s |
-| NVMe SSD | hundreds of thousands of IOPS (deep queue); ~10–20k at queue depth 1 | 3–7 GB/s |
-
-Sequential still wins on SSDs because there are fewer requests and readahead (the kernel fetches the next chunk early).
-
-:::pitfall[Sequential is not "3–4× faster" than random]{level=mid}
-On an HDD, random 4 KB reads give about 100–200 IOPS (a few hundred KB/s) while sequential reads give 150–250 MB/s: a gap of hundreds of times, because every random read waits for the head to move and the platter to spin. On NVMe the gap shrinks when many requests run in parallel, but one-at-a-time random reads are still tens of times slower than sequential. The design takeaway: write-heavy data should be appended sequentially.
-:::
-
-:::pitfall[A failed fsync can "succeed" when retried]{level=senior}
-In 2018 PostgreSQL discovered ("fsyncgate") that when `fsync` fails because of a device error, Linux may mark the dirty pages clean and clear the error. A retried `fsync` then returns success although the data never reached the disk. PostgreSQL now PANICs and recovers from the WAL instead of retrying. For important data, never retry fsync and call it done.
-:::
-::::
-
-## 9. File descriptors and "Too many open files"
-
-**Key idea:** "Too many open files" (`EMFILE`) has two very different causes: a limit too low for the real load, or an **fd leak**.
-
-An fd is the integer the kernel hands out for everything a process opens (files, sockets, pipes, even epoll); see `/proc/<pid>/fd` or `lsof -p <pid>`.
-
-An fd count that rises and falls with load means a low limit; a steady climb under constant load is a leak, and raising the limit from 1,024 to 65,536 only postpones the outage.
-
-::::deep[Finding a file descriptor leak]
-:::pitfall[Raising ulimit doesn't fix a file descriptor leak]{level=mid}
-Count fds with `ls /proc/<pid>/fd | wc -l`. Find the source with `lsof -p <pid>` grouped by type and path. The usual suspects: streams outside try-with-resources, unclosed `Files.lines()`/`Files.list()` (they hold an fd until the stream is closed), and HTTP response bodies that are never closed. Track Micrometer's `process.files.open` and alert above 80% of `process.files.max`.
-:::
-
-An fd indexes the process's fd table (0, 1, 2 are stdin, stdout, stderr); on Linux everything is a file.
-::::
-
-## Exercises
-
-Run with JDK 21 on macOS, in a scratch directory outside the repo.
-
-### Exercise 1: Buffered vs unbuffered reads
-
-Task: create a ~20 MB file, read it three ways (byte by byte unbuffered, byte by byte through `BufferedInputStream`, in 64 KB chunks), compare the timings and explain them.
-
-Result: unbuffered ~7.4 seconds, `BufferedInputStream` ~100 ms, chunked ~9 ms; the gap comes from the number of system calls, not the disk.
-
-::::deep[Exercise 1 solution: code and timings]
 ```java
-static long unbuffered(Path file) throws IOException {
-    long sum = 0;
-    try (InputStream in = new FileInputStream(file.toFile())) {
-        int b;
-        while ((b = in.read()) != -1) sum += b;          // one system call per byte
-    }
-    return sum;
+// Slow: each read() enters the kernel. 20 MB ~ 7 s
+try (var in = new FileInputStream(path)) {
+    int b;
+    while ((b = in.read()) != -1) count++;
 }
 
-static long chunked(Path file) throws IOException {
-    long sum = 0;
-    byte[] chunk = new byte[64 * 1024];
-    try (InputStream in = Files.newInputStream(file)) {
-        for (int n; (n = in.read(chunk)) != -1; )
-            for (int i = 0; i < n; i++) sum += chunk[i] & 0xff;
-    }
-    return sum;
+// Fast: read 64 KB blocks. 20 MB ~ 10 ms
+try (var in = new BufferedInputStream(new FileInputStream(path), 64 * 1024)) {
+    byte[] buf = new byte[64 * 1024];
+    int n;
+    while ((n = in.read(buf)) != -1) count += n;
 }
+
+// Simplest when you just move data
+try (var in = Files.newInputStream(path)) { in.transferTo(out); }
 ```
 
-The second variant is `unbuffered` wrapped in `new BufferedInputStream(..., 64 * 1024)`. `main` creates the file with `new Random(42).nextBytes(...)`, runs each variant twice and times it with `System.nanoTime()`.
+Writing is the same: an unbuffered `OutputStream.write(int)` is a syscall per byte. Other languages: Go uses `bufio.Reader`; Node.js streams already read in chunks.
 
-Results (identical checksums): unbuffered 7,244 and 7,523 ms; `BufferedInputStream` 104 and 102 ms; chunked 9 and 8 ms. That's 20 million system calls versus ~320. `BufferedInputStream` is still slower than chunked reads because every byte is still a method call that takes an internal lock. A serious benchmark would use JMH; here the gap is large enough not to need it.
+::::deep[File descriptors, connection limits and fsync]
+- Every socket, file and pipe is a **file descriptor**. The soft `ulimit -n` is often 1024 in a shell; systemd uses `LimitNOFILE`. HotSpot raises the soft limit to the hard limit at startup by default, so for a JVM the number to watch is usually the hard limit. Count with `ls /proc/<pid>/fd | wc -l`.
+- An idle TCP connection costs a few to a few tens of KB; with classic Java, threads run out before connections do.
+- `write()` copies into the page cache, marks it dirty and returns; the kernel flushes about 30 seconds later. Power loss before then loses data that was "written successfully". `FileChannel.force(true)` forces it to disk; databases batch many transactions into one fsync (**group commit**).
+- Sequential reads beat random ones by hundreds of times on HDD and tens of times on NVMe at queue depth one: that's why Kafka, WALs and redo logs append.
+- High `%wa` (iowait) means the CPU is **idle** while I/O waits, not busy; `%util` near 100% on NVMe isn't necessarily saturation, look at `await` and `aqu-sz`.
 ::::
 
-### Exercise 2: A single-threaded echo server with an NIO Selector
+## 4. Working with AI
 
-Task: an echo server that serves many connections with **one** thread, tested with 200 concurrent clients.
+**Hand to AI:** converting I/O code to buffers, BlockHound tests catching blocking calls on event loops.
 
-::::deep[Exercise 2 solution: EchoServer and test run]
+**Check in AI-written code:**
+
+- [ ] No byte-by-byte `read()` or `write(int)` on unbuffered streams.
+- [ ] WebFlux handlers don't call JDBC, `Thread.sleep` or `block()`; blocking work goes to `Schedulers.boundedElastic()`.
+- [ ] Streams, sockets and files are closed with try-with-resources.
+- [ ] With virtual threads on, the connection pool has an acquisition timeout.
+- [ ] Data that must be durable calls `force(true)` or relies on replication deliberately.
+
+## 5. Exercises
+
+### Exercise 1: Review a WebFlux handler
+
+The AI wrote the handler below, saying "it's reactive, so it scales". Find the bug, show how to prove it, fix it.
+
 ```java
-public class EchoServer {
-    public static void main(String[] args) throws IOException {
-        try (Selector selector = Selector.open();
-             ServerSocketChannel server = ServerSocketChannel.open()) {
-            server.bind(new InetSocketAddress("127.0.0.1", 9090));
-            server.configureBlocking(false);                 // required before register
-            server.register(selector, SelectionKey.OP_ACCEPT);
-            System.out.println("selector = " + selector.getClass().getSimpleName());
-            while (true) {
-                selector.select();                           // epoll_wait or kevent
-                Iterator<SelectionKey> it = selector.selectedKeys().iterator();
-                while (it.hasNext()) {
-                    SelectionKey key = it.next();
-                    it.remove();                             // forget this and old keys are handled again
-                    if (key.isAcceptable()) {
-                        SocketChannel c = server.accept();
-                        c.configureBlocking(false);
-                        c.register(selector, SelectionKey.OP_READ, ByteBuffer.allocate(1024));
-                    } else if (key.isReadable()) {
-                        echo(key);                           // full version: catch IOException, cancel key, close channel
-                    }
-                }
-            }
-        }
-    }
-
-    static void echo(SelectionKey key) throws IOException {
-        SocketChannel c = (SocketChannel) key.channel();
-        ByteBuffer buf = (ByteBuffer) key.attachment();
-        if (c.read(buf) == -1) { key.cancel(); c.close(); return; }   // client closed
-        buf.flip();
-        c.write(buf);                                        // demo: assume it all fits in one write
-        buf.compact();
-    }
+@GetMapping("/orders/{id}")
+Mono<Order> get(@PathVariable long id) {
+    Order o = jdbcTemplate.queryForObject("SELECT * FROM orders WHERE id = ?", mapper, id);
+    return Mono.just(o);
 }
 ```
 
-A client opened 200 sockets at once, sent `hello-i` on each and read it back: `200/200 echoed correctly by one server thread`; `printf 'ping\n' | nc -w 1 127.0.0.1 9090` printed `ping`. On macOS the program prints `KQueueSelectorImpl`; on Linux it would be `EPollSelectorImpl`.
+::::deep[Solution to Exercise 1]
+JDBC is blocking: the query runs right on a Netty event loop. Each loop serves thousands of connections, so one 500 ms query stalls **every** connection on that loop. The signature: p99 spikes, CPU stays low.
 
-What's simplified: `write` may not write everything when the send buffer is full (keep the remainder and register `OP_WRITE`), and heavy work must leave the selector thread. Netty does all of this for you.
+Proof: BlockHound in tests throws as soon as a blocking call runs on a non-blocking thread; or load test with a fake 500 ms DB and compare p99 of another endpoint in the same service.
+
+Fix: `Mono.fromCallable(() -> jdbcTemplate.queryForObject(...)).subscribeOn(Schedulers.boundedElastic())`; better, use R2DBC, or move the service to Spring MVC + virtual threads if it's mostly DB calls.
 ::::
 
-### Exercise 3: Create and diagnose a file descriptor leak
+### Exercise 2: Read a `Too many open files` incident
 
-Task: write code that leaks fds, run it with a low limit, and diagnose it with OS tools.
+After 3 days a service logs `java.io.IOException: Too many open files` and every new request fails. `ls /proc/<pid>/fd | wc -l` shows 65,536, exactly the hard limit; most are sockets in `CLOSE_WAIT` to a partner API. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
 
-::::deep[Exercise 3 solution: leaking code, lsof and the fix]
-```java
-static final List<Object> keepAlive = new ArrayList<>();    // simulates readers that are never closed
-
-static String readFirstLineLeaky(Path p) throws IOException {
-    BufferedReader r = Files.newBufferedReader(p);          // BUG: no try-with-resources
-    keepAlive.add(r);
-    return r.readLine();
-}
-// main: call readFirstLineLeaky in an endless loop, catch IOException, print the count, sleep 10 s
-```
-
-Run with `ulimit -n 1024` and `java -XX:-MaxFDLimit` (so the JVM doesn't raise the soft limit itself):
-
-```text
-failed after 1020 reads: java.nio.file.FileSystemException: config.txt: Too many open files
-$ lsof -p <pid> | awk 'NR>1 {print $5, $NF}' | sort | uniq -c | sort -rn | head -2
-1020 REG /.../config.txt
-   2 REG /.../leak.log
-```
-
-The first run, without `-XX:-MaxFDLimit`, opened over 61,000 readers before failing, because the JVM had raised the soft limit to the hard limit, as section 5 says. On Linux, also use `ls -l /proc/<pid>/fd` and `cat /proc/<pid>/limits`.
-
-The fix: `try (BufferedReader r = Files.newBufferedReader(p)) { return r.readLine(); }` plus an alert on the open-fd metric. In real life an unclosed reader usually waits for GC (the JDK closes the fd through a `Cleaner` when it's collected), so the fd count rises and falls with GC cycles; never rely on GC to close resources.
+::::deep[Solution to Exercise 2]
+- **Diagnosis:** `CLOSE_WAIT` means the partner closed the connection but **our side never called `close()`**: responses aren't fully read or streams aren't closed, so sockets leak until fds run out. Raising `ulimit` only delays the crash.
+- **15 minutes:** rolling-restart instances to free fds; add an alert on fd count.
+- **Root fix:** find the partner calls that don't close responses (missing try-with-resources, body not consumed); use one shared HTTP client with a connection pool and timeouts; track `process_files_open_files` in metrics.
 ::::
 
-## Remember
+## Summary
 
-- [ ] Waiting for a device is thousands of times longer than a system call; what matters is what the thread does meanwhile.
-- [ ] A network read has two phases; the first four models are still synchronous.
-- [ ] `epoll` costs scale with ready fds; regular files can't use epoll.
-- [ ] Tomcat: what happens to request 201 and connection 9,000 (200 workers, 8,192 connections); virtual threads move the ceiling to the pool.
-- [ ] `write()` isn't durable until `fsync`; choose fsync per commit, per second, or replication.
-- [ ] An fd count climbing under steady load is a leak, not a low limit.
+- Most of a request's time is waiting; how you wait decides how many connections you can hold.
+- epoll returns only ready fds; Netty, Tomcat NIO and virtual threads all build on it.
+- Never block an event loop; JDBC in WebFlux stalls the whole loop.
+- Always buffer reads and writes; unbuffered means a syscall per byte.
+- `write()` only reaches the page cache; durability needs `fsync` or replication.
+
+Read more: [ExecutorService, thread pools and virtual threads](/en/posts/executorservice-va-virtual-thread).
 
 ## Useful phrases for interviews
 

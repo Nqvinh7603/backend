@@ -11,18 +11,23 @@ tags: [virtual-memory, page-cache, oom-killer, jvm-memory, false-sharing, cpu-ca
 
 > Cụm bài **Hệ điều hành cho backend**: [1. Kernel, process và thread](/posts/he-dieu-hanh-kernel-process-thread) · **2. Bộ nhớ ảo và page cache** · [3. I/O model và epoll](/posts/io-model-epoll-va-file-descriptor)
 
-Pod Java bị `OOMKilled` dù heap mới dùng một nửa; `free -m` báo còn 200 MB "free" mà không ai lo; hai thread tăng hai biến khác nhau lại chậm gấp ba. Bài này giải thích cả ba và cách tính memory limit cho service Java. Nên đọc trước [phần 1](/posts/he-dieu-hanh-kernel-process-thread) (process, kernel mode).
-
 :::summary
-- MMU dịch địa chỉ ảo qua bảng trang; TLB cache các bản dịch.
-- Cấp lười: chạm lần đầu mới có RAM thật. Lo RSS, đừng lo VSZ.
-- Hết RAM: bỏ page cache, ra swap, rồi OOM killer (container: exit 137).
-- RSS của JVM = heap + ngoài heap; mặc định heap = 25% limit, đo bằng NMT.
-- RAM "free" thấp là bình thường: nhìn `available`, container thì working set.
-- Bẫy số 1: JVM với swap. GC chạm heap bị swap, pause 50 ms thành vài giây.
-- Coherence chạy theo cache line 64 byte: hai biến nóng chung line gây false sharing.
+```mermaid
+flowchart LR
+  P["Process: địa chỉ ảo"] --> M["MMU + bảng trang"]
+  M --> R["RAM vật lý"]
+  R -->|"cạn"| C["bỏ page cache"]
+  C --> S["swap"]
+  S --> K["OOM killer: exit 137"]
+```
 
-**Hình dung:** khách nào cũng có "phòng 201" trên giấy; lễ tân (MMU) tra sổ (bảng trang) ra phòng thật, chỉ dọn khi khách bước vào.
+- MMU dịch địa chỉ ảo qua **bảng trang**; RAM thật chỉ được cấp khi chạm lần đầu. Lo RSS, đừng lo VSZ.
+- Hết RAM: kernel bỏ page cache, đẩy ra swap, rồi **OOM killer** giết process (container: exit 137).
+- RSS của JVM = heap + vài trăm MB ngoài heap; heap mặc định chỉ 25% memory limit.
+- RAM "free" thấp là bình thường: nhìn `available`, trong container nhìn working set.
+- Hai biến ghi dày nằm chung **cache line** 64 byte làm hai thread chậm như tranh một biến (false sharing).
+
+**Đọc tiếp nếu:** pod Java của bạn từng `OOMKilled` dù heap còn trống, hoặc bạn sắp đặt memory limit cho một service.
 :::
 
 ::::sheet
@@ -85,336 +90,111 @@ Kernel giữ nội dung file trong RAM (**page cache**), nên RAM "free" thấp 
 - Cảnh báo theo `container_memory_usage_bytes`, tưởng page cache là leak.
 ::::
 
-## 1. Bộ nhớ ảo
+## 1. Vấn đề
 
-**Ý chính:** MMU trong CPU dịch địa chỉ ảo sang vật lý theo bảng trang do kernel lập.
+Pod Spring Boot limit 1 GiB, `-Xmx1g`, bị `OOMKilled` mỗi tối dù dashboard heap chỉ 600 MB. Không có heap dump, không có `OutOfMemoryError`. Cùng lúc, `free -m` trên node báo còn 212 MB "free" và có người đòi thêm RAM.
 
-Cùng địa chỉ `0x2000` của A và B trỏ tới hai **frame** (khung trang vật lý) khác nhau. Bộ nhớ chia thành **trang** (page), thường 4 KB.
+## 2. Ý chính
 
-```mermaid
-flowchart LR
-  A[Process A: địa chỉ ảo 0x2000] --> PTA[Bảng trang của A]
-  B[Process B: địa chỉ ảo 0x2000] --> PTB[Bảng trang của B]
-  PTA --> F7[Frame vật lý số 7]
-  PTB --> F3[Frame vật lý số 3]
-```
+Mỗi process thấy **không gian địa chỉ ảo** riêng; kernel lập bảng trang ánh xạ từng trang 4 KB sang RAM thật, và chỉ cấp khi trang được chạm lần đầu (**page fault**). RAM cạn thì kernel thu hồi theo thứ tự: bỏ **page cache** sạch, đẩy trang heap ra **swap**, cuối cùng SIGKILL process. Trong container, giới hạn là `memory.max` của cgroup.
 
-- Bit của mục bảng trang (present, ghi, user mode, NX) chặn ghi vào code và chạy code từ vùng dữ liệu.
-- **TLB** (translation lookaside buffer) cache các bản dịch gần đây; **huge page** (2 MB hoặc 1 GB) giảm số mục TLB cần đi 512 lần.
-
-::::deep[Bảng trang nhiều cấp, giới hạn của TLB và transparent huge pages]
-Trên x86-64, bảng trang có 4 cấp (5 cấp trên CPU mới), nên một lần dịch địa chỉ có thể tốn tới 4 lần đọc bộ nhớ. TLB chỉ có vài chục đến vài nghìn mục. Với trang 4 KB, 64 mục TLB chỉ phủ 256 KB; heap 8 GB truy cập ngẫu nhiên sẽ trượt TLB liên tục.
-
-:::tradeoff[Transparent huge pages: bật cho JVM, tắt cho Redis và nhiều database]{level=senior}
-**THP** (transparent huge pages): kernel tự gom các trang 4 KB liền nhau thành trang 2 MB.
-
-- **JVM heap lớn:** giảm TLB miss, nhanh hơn vài phần trăm đến hơn chục phần trăm cho workload nặng bộ nhớ. Bật cho riêng JVM bằng `-XX:+UseTransparentHugePages` (khi THP ở chế độ `madvise`).
-- **Redis, MongoDB, nhiều database:** khuyên **tắt**. Việc gom trang ở nền gây khựng khó lường, và với copy-on-write sau `fork()` mỗi lần ghi phải sao chép 2 MB thay vì 4 KB.
-- Mặc định an toàn trên server dùng chung là `madvise`: chỉ process nào xin mới được huge page.
-:::
-::::
-
-::::deep[Không có bộ nhớ ảo thì sao]
-Process A ghi `x = 1` vào ô `0x2000`, process B ghi `x = 2` vào cùng ô đó, và A đọc lại thấy giá trị của B. Nhờ bit thuộc tính, kernel còn chặn user mode đọc vùng kernel. TLB giúp không phải tra bảng trang mỗi lần.
-::::
-
-### Page fault
-
-**Ý chính:** `malloc` hay `mmap` 1 GB chỉ giữ chỗ; chạm lần đầu thì page fault, kernel cấp frame rồi chạy tiếp.
-
-| Loại | Khi nào | Giá |
-|---|---|---|
-| **Minor fault** | không cần đĩa: frame mới, hoặc trang đã trong page cache | cỡ micro giây |
-| **Major fault** | đọc đĩa: trang bị swap, hoặc file mmap lần đầu | hàng chục µs (NVMe) tới hàng ms (HDD) |
-
-Đo bằng `ps -o min_flt,maj_flt -p <pid>` hoặc `pidstat -r`. Major fault liên tục là dấu hiệu thiếu RAM.
-
-::::deep[Khởi động JVM không còn page fault trên heap]
-:::til[`-XX:+AlwaysPreTouch` trả trước chi phí page fault của heap]{level=senior}
-Heap chỉ thành RAM thật khi được chạm lần đầu, nên vài phút đầu sau khởi động latency cao hơn. `-XX:+AlwaysPreTouch` bắt JVM chạm toàn bộ heap lúc khởi động: chậm hơn vài giây với heap vài chục GB, nhưng RSS bằng heap ngay từ đầu, không page fault lúc phục vụ. Nếu container không đủ RAM, nó chết ngay khi khởi động chứ không chết giữa giờ cao điểm.
-:::
-::::
-
-## 2. Khi cần nhiều hơn RAM: overcommit, swap và OOM killer
-
-**Ý chính:** Linux cho xin quá RAM (overcommit); RAM cạn thì kernel thu hồi dần tới OOM killer.
-
-:::pitfall[Bộ nhớ ảo không phải là "RAM cộng swap"]{level=mid}
-Process x86-64 có tới 128 TB địa chỉ ảo; JVM `-Xmx1g` có VSZ vài GB nhưng RSS vài trăm MB. RAM cộng swap chỉ giới hạn bộ nhớ **đã chạm và chưa bỏ được**: theo dõi RSS, container thì working set.
-:::
-
-`vm.overcommit_memory`: 0 là heuristic (mặc định), 1 là luôn đồng ý, 2 là nghiêm ngặt. RAM cạn thì kernel **thu hồi** theo thứ tự:
-
-| Bước | Kernel làm gì |
-| --- | --- |
-| 1 | Bỏ **page cache** sạch, ghi trang dirty về đĩa |
-| 2 | Đẩy trang **anonymous** (heap, stack) ra **swap**; `vm.swappiness` (mặc định 60) chỉnh ưu tiên 1 và 2 |
-| 3 | **OOM killer** SIGKILL process có `oom_score` cao nhất |
-
-:::pitfall[Swap và garbage collector là cặp đôi tệ nhất]{level=senior}
-GC duyệt phần lớn heap, chạm trang đã ra swap là hàng nghìn major fault: pause 50 ms thành vài giây. Tắt swap hoặc đặt `vm.swappiness` rất thấp; Kubernetes mặc định chạy node không swap.
-:::
-
-Trong container, giới hạn là `memory.max` của cgroup (`resources.limits.memory` của Kubernetes). Vượt thì OOM killer chạy **trong cgroup đó**: pod `OOMKilled`, exit code 137.
-
-| | `java.lang.OutOfMemoryError: Java heap space` | Container `OOMKilled` (exit 137) |
-|---|---|---|
-| Ai phát hiện | JVM: heap đầy sau GC | Kernel: RSS cgroup vượt `memory.max` |
+| | `OutOfMemoryError: Java heap space` | Container `OOMKilled` (exit 137) |
+| --- | --- | --- |
+| Ai phát hiện | JVM: heap đầy sau GC | Kernel: RSS cgroup vượt limit |
 | Heap dump | có (`-XX:+HeapDumpOnOutOfMemoryError`) | không: SIGKILL |
 | Nguyên nhân | leak trên heap, `-Xmx` nhỏ | heap + ngoài heap vượt limit |
 | Xử lý | phân tích heap dump | giảm heap so với limit, đo bằng NMT |
 
-::::deep[Overcommit, swap và OOM chi tiết]
-- Bảng đầy đủ: OOM của JVM có stack trace; với SIGKILL, JVM không kịp làm gì. Nguyên nhân thường gặp của `OOMKilled` là heap cộng bộ nhớ ngoài heap vượt limit.
-- VSZ của JVM vài GB vì giữ chỗ cho heap, metaspace, code cache, stack của từng thread.
-- Câu hay gặp "bộ nhớ ảo = bộ nhớ vật lý + swap" dễ gây hiểu nhầm: 128 TB lớn hơn RAM cộng swap rất nhiều.
-- VSZ là virtual size; RSS là bộ nhớ thật đang dùng. Trang ảo có thể nạp từ RAM, swap, hoặc chính file trên đĩa (code chương trình, file mmap). Đừng báo động khi VSZ lớn.
-- Trang page cache chưa sửa đọc lại từ đĩa được nên bỏ được; trang anonymous là trang không có file đứng sau. `oom_score` cao nhất gần như là process dùng nhiều RAM nhất.
-- Swap hợp với dữ liệu ít dùng, như trang của một daemon ngủ cả ngày; heap JVM thì ngược lại (nhất là full GC hoặc pha marking). Muốn "có chỗ dư" thì dư ở RAM và giới hạn heap cho đúng.
-- cgroup là nhóm process kernel giới hạn tài nguyên chung.
-- Exit 137 là một "chữ ký" nhận ra nhanh mẫu sự cố khi trực; bảng tám mẫu sự cố backend ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
-::::
+### 2.1 Đặt heap bao nhiêu phần trăm limit?
 
-## 3. JVM trong container: heap chỉ là một phần
+RSS gồm heap cộng **metaspace** (100–200 MB cho Spring Boot), code cache, thread stack, direct buffer (Netty, client Kafka) và cấu trúc GC.
 
-**Ý chính:** RSS = heap + vài trăm MB ngoài heap; heap mặc định = 25% limit, đo bằng Native Memory Tracking (NMT).
-
-| Vùng | Ghi chú |
-| --- | --- |
-| **Heap** (`-Xmx`) | |
-| **Metaspace** | Metadata của class; Spring Boot lớn 100–200 MB |
-| **Code cache** | Code JIT, tối đa 240 MB mặc định |
-| **Thread stack** | Giữ chỗ 1 MB ảo mỗi thread, dùng thật vài trăm KB |
-| **Direct buffer** | `ByteBuffer.allocateDirect`, Netty, client Kafka; cả vùng mmap |
-| GC và `malloc` | Remembered set, card table của G1 (vài phần trăm heap); glibc arena, thư viện native |
-
-Kiểm chứng 25% (`MaxRAMPercentage=25`) trong container `-m 512m` (JDK 21):
-
-```text
-$ java -XX:+PrintFlagsFinal -version | grep MaxHeapSize
-   size_t MaxHeapSize = 134217728       # 128 MB = 25% của 512 MB
-$ java -XX:MaxRAMPercentage=75 -XX:+PrintFlagsFinal -version | grep MaxHeapSize
-   size_t MaxHeapSize = 402653184       # 384 MB
-```
-
-Thí nghiệm NMT bên dưới: heap commit 8 MB mà RSS đã 152 MB. Xem **committed** và RSS; reserved gần 2 GB chỉ là giữ chỗ.
-
-::::deep[Thí nghiệm NMT: 64 MB direct buffer và 200 thread trong container 512 MB]
-Chương trình thử có heap tối đa 128 MB, cấp 64 MB direct buffer và 200 thread đang ngủ, chạy trong container `-m 512m`:
-
-```text
-$ java -Xmx128m -XX:NativeMemoryTracking=summary NativeMem &
-maxHeap=123 MB, heapCommitted=7 MB
-VmRSS:   155644 kB
-Threads: 213
-$ jcmd <pid> VM.native_memory summary scale=MB
-Total: reserved=1967MB, committed=118MB
--  Java Heap (reserved=128MB, committed=8MB)
--      Class (reserved=1024MB, committed=0MB)
--     Thread (reserved=425MB, committed=22MB)
--       Code (reserved=242MB, committed=7MB)
--      Other (reserved=64MB, committed=64MB)
-- Metaspace (reserved=64MB, committed=1MB)
-```
-
-"Other" 64 MB là direct buffer. 213 thread **giữ chỗ** 425 MB nhưng chỉ **commit** 22 MB.
-::::
-
-:::tradeoff[Đặt heap bao nhiêu phần trăm memory limit]{level=senior}
-| Cách | Khi nào | Nhược |
+| Cách | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Mặc định 25% | An toàn | Phí: pod 2 GB chỉ có heap 512 MB |
-| `MaxRAMPercentage=75` | Service web thường | Thiếu khi nhiều direct memory hoặc thread |
-| `-Xmx` cố định (`-Xmx1g`, limit 1,5 GB) | Đã đo | Đổi limit phải sửa hai chỗ |
+| Mặc định 25% | chưa đo, muốn an toàn | pod lớn: 2 GB chỉ có heap 512 MB |
+| `-XX:MaxRAMPercentage=75` | service web thường | nhiều direct memory hoặc nhiều thread |
+| `-Xmx` cố định | đã đo dưới tải thật | limit hay đổi (phải sửa hai chỗ) |
+| Swap cho node chạy JVM | | luôn tránh: GC chạm trang bị swap, pause 50 ms thành vài giây |
 
-Đo với tải thật (RSS/working set, NMT), limit = số đo + 20–30%. Thêm `-XX:+ExitOnOutOfMemoryError`, và `-XX:MaxDirectMemorySize` nếu nhiều direct memory.
-:::
-
-::::deep[Chi tiết các vùng ngoài heap và cờ JVM]
-- Direct memory nhiều: Netty, gRPC, client Kafka batch lớn.
-- 25% còn lại với `MaxRAMPercentage=75` đủ cho metaspace, code cache, vài trăm thread và GC.
-- `-XX:+ExitOnOutOfMemoryError` để JVM tự chết và được khởi động lại thay vì chạy dở dang sau OOM.
-- Đặt cờ này vào image ở đâu, Dockerfile nhiều stage và cách đọc `OOMKilled`: [Docker cho Spring Boot](/posts/docker-cho-spring-boot).
-::::
-
-## 4. Page cache và mmap
-
-**Ý chính:** kernel giữ nội dung file trong RAM, nên RAM "trống" gần như luôn là page cache, và đó là điều tốt.
-
-| | Kernel làm gì |
-| --- | --- |
-| **Đọc** | Đĩa → page cache → buffer ứng dụng; lần sau không chạm đĩa |
-| **Ghi** | `write()` sửa trang trong cache, đánh dấu dirty; xuống đĩa sau vài giây, trừ khi `fsync()` |
+## 3. Trong Java
 
 ```text
+$ java -XX:+PrintFlagsFinal -version | grep MaxHeapSize     # trong container -m 512m
+   size_t MaxHeapSize = 134217728        # 128 MB = 25% limit
+
+$ java -XX:NativeMemoryTracking=summary -XX:MaxRAMPercentage=75 -jar app.jar
+$ jcmd <pid> VM.native_memory summary    # xem cột committed, không xem reserved
+Java Heap   committed=512MB
+Class       committed=160MB              # metaspace
+Thread      committed=125MB              # 250 thread
+Other       committed=100MB              # direct buffer
+
 $ free -m
-               total   used   free  shared  buff/cache  available
-Mem:           15890   6120    212     150        9558       9310
+Mem:  total 15890  used 6120  free 212  buff/cache 9558  available 9310
+                                          # còn ~9 GB: page cache bỏ được
 ```
 
-Nhìn **available** (gồm page cache bỏ được), không phải **free**: máy trên còn khoảng 9 GB.
+Cờ nên có: `-XX:+ExitOnOutOfMemoryError`, `-XX:MaxDirectMemorySize` nếu dùng nhiều direct buffer. Ngôn ngữ khác: Go đặt `GOMEMLIMIT` theo limit; Node.js đặt `--max-old-space-size`.
 
-PostgreSQL và Kafka dựa hẳn vào page cache; vì vậy đừng cho JVM của broker Kafka heap quá lớn.
-
-:::pitfall[Page cache được tính vào bộ nhớ của container]{level=senior}
-Service ghi file lớn có `container_memory_usage_bytes` sát limit dù heap ổn định, trông như leak. Cảnh báo theo **working set** (`container_memory_working_set_bytes` = usage trừ inactive file), con số kubelet dùng khi evict pod. Dirty page và `tmpfs` (`emptyDir` với `medium: Memory`) thì không bỏ được, vẫn có thể OOMKilled.
-:::
-
-**mmap** ánh xạ file vào không gian địa chỉ: đọc mảng byte là đọc page cache, không syscall `read`, không sao chép. Java có `FileChannel.map()` trả `MappedByteBuffer`.
-
-::::deep[mmap trong Kafka, Lucene và cái giá phải trả]
-Kafka mmap file index; Lucene (Elasticsearch, OpenSearch) mmap các segment, nên Elasticsearch yêu cầu `vm.max_map_count` ít nhất 262144.
-
-Đổi lại, lỗi I/O trên vùng mmap hiện ra dưới dạng `SIGBUS` thay vì `IOException`, và trang bị đẩy khỏi cache gây major fault ngay trong thread đang xử lý request.
+::::deep[Page cache, mmap và false sharing]
+- **Page cache**: `write()` chỉ sửa trang trong RAM và đánh dấu dirty, xuống đĩa sau vài giây trừ khi `fsync()`. Lần đọc sau không chạm đĩa. PostgreSQL và Kafka dựa hẳn vào nó, nên đừng cho JVM của broker heap quá lớn.
+- Page cache tính vào bộ nhớ container: cảnh báo theo `container_memory_working_set_bytes`, con số kubelet dùng khi evict pod, không theo usage.
+- **mmap** (`FileChannel.map()`) ánh xạ file vào bộ nhớ: đọc mảng là đọc page cache, không syscall, không sao chép.
+- **False sharing**: L1, L2 riêng từng core, đồng bộ theo cache line 64 byte. Hai thread ghi hai biến sát nhau làm mất hiệu lực line của nhau. Chữa bằng padding hoặc `@Contended`; `LongAdder` dùng cách này.
 ::::
 
-::::deep[Page cache trong cgroup và Kafka]
-| Hệ thống | Dựa vào page cache thế nào |
+## 4. Làm việc với AI
+
+**Giao cho AI:** đọc output NMT và `kubectl describe pod`, tính bảng ngân sách bộ nhớ từ số đo, viết cảnh báo Prometheus theo working set.
+
+**Tự kiểm trong cấu hình AI viết:**
+
+- [ ] `-Xmx` (hoặc `MaxRAMPercentage`) chừa ít nhất 25–30% limit cho phần ngoài heap.
+- [ ] Limit dựa trên số đo dưới tải thật (RSS, NMT committed), không dựa trên `-Xmx`.
+- [ ] Node chạy JVM không bật swap, hoặc `vm.swappiness` rất thấp.
+- [ ] Cảnh báo bộ nhớ container dùng working set, không dùng `free` hay usage.
+
+## 5. Bài tập
+
+### Bài 1: Tính memory limit
+
+Service Spring Boot dưới tải thật: dữ liệu sống trên heap sau full GC ~400 MB, metaspace 160 MB, ~250 thread, ~100 MB direct memory. AI đề xuất `-Xmx1g` và limit `1Gi`. Duyệt và đưa con số của bạn.
+
+::::deep[Lời giải Bài 1]
+Limit `1Gi` bằng đúng heap thì chắc chắn `OOMKilled`. Cộng từng phần:
+
+| Phần | Ước lượng |
 | --- | --- |
-| **PostgreSQL** | `shared_buffers` khoảng 25% RAM, phần còn lại cho OS (`effective_cache_size` báo planner) |
-| **Kafka** | Ghi log tuần tự vào page cache, consumer theo kịp đọc lại từ đó ([Vì sao Kafka nhanh và bền](/posts/kafka-vi-sao-nhanh-va-ben)); đừng cho broker heap quá lớn |
+| Heap (~2,5 lần dữ liệu sống) | 1.024 MB |
+| Metaspace | 160 MB |
+| Code cache | 80 MB |
+| Thread stack (250 × ~0,5 MB) | 125 MB |
+| Direct buffer (chặn bằng `MaxDirectMemorySize=128m`) | 100 MB |
+| GC + malloc + khác | 160 MB |
+| **Tổng** | **~1,65 GB** |
 
-- Trong cgroup, page cache do process trong container đọc hoặc ghi được tính vào bộ nhớ container; kernel thu hồi page cache sạch trước khi OOM kill.
-- Kafka gần như không chạm đĩa khi consumer theo kịp; RAM để cho page cache có giá trị hơn heap của broker.
+Cộng 20% dư: limit `2Gi`, `-Xmx1g`. Kiểm lại bằng NMT và working set sau một tuần chạy thật.
 ::::
 
-## 5. Cache của CPU và memory model
+### Bài 2: Đọc sự cố
 
-**Ý chính:** RAM chậm hơn L1 khoảng 100 lần nên mỗi core giữ bản sao theo cache line; Java Memory Model quy định khi nào thread khác chắc chắn thấy.
+Pod ở mục 1: `kubectl describe pod` ghi `Last State: Terminated, Reason: OOMKilled, Exit Code: 137`. Heap dashboard 600 MB, `-Xmx1g`, limit `1Gi`. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
 
-L1, L2 riêng từng core, L3 dùng chung. **Cache line** 64 byte trên x86 và đa số ARM server: duyệt mảng tuần tự một lần nạp 8 phần tử `long`, còn `LinkedList` rải rác thì mỗi bước một cache miss. **Cache coherence** giữ bản sao nhất quán theo từng line.
-
-::::deep[Bảng độ trễ các tầng bộ nhớ, cache coherence và store buffer]
-| Tầng | Kích thước thường gặp | Độ trễ xấp xỉ |
-|---|---|---|
-| Thanh ghi | vài chục giá trị | dưới 1 ns |
-| L1 (riêng mỗi core) | 32–128 KB | ~1 ns |
-| L2 (riêng mỗi core hoặc cụm core) | 256 KB – vài MB | ~3–5 ns |
-| L3 (chung) | vài MB – vài chục MB | ~10–20 ns |
-| RAM | GB | ~80–100 ns |
-| Đọc 4 KB ngẫu nhiên từ SSD NVMe | | ~20–100 µs |
-
-Khi nhiều core giữ bản sao của cùng một cache line, chúng có thể thấy giá trị khác nhau. Giao thức coherence (MESI và các biến thể) xử lý việc này: trước khi một core ghi vào line, bản sao ở core khác bị đánh dấu không hợp lệ.
-
-Nhưng để chạy nhanh, mỗi core còn có **store buffer** (hàng chờ ghi trước khi vào cache), và cả CPU lẫn JIT đều được phép đổi thứ tự lệnh. Vì thế một thread có thể chưa thấy giá trị thread khác vừa ghi.
+::::deep[Lời giải Bài 2]
+- **Chẩn đoán:** kernel giết process vì RSS vượt limit; heap 600 MB cộng metaspace, stack, direct buffer đã vượt 1 GiB. Không có heap dump vì SIGKILL không cho JVM kịp làm gì.
+- **15 phút:** tăng limit lên `1.5Gi` (hoặc hạ `-Xmx` xuống 700m) để dừng restart.
+- **Sửa gốc:** bật NMT, đo từng vùng dưới tải thật, đặt lại `-Xmx` và limit như Bài 1; thêm `MaxDirectMemorySize` và cảnh báo working set ở 85% limit.
 ::::
 
-**Java Memory Model**: `volatile`, `synchronized`, `final` và `java.util.concurrent` chèn memory barrier (cấm đổi thứ tự qua nó) để tạo quan hệ happens-before ([race condition, volatile và deadlock](/posts/race-condition-volatile-deadlock)).
+## Tóm tắt
 
-::::deep[Memory model ở tầng phần cứng]
-- "Memory model" ở tầng phần cứng là nói về tầng cache giữa CPU và RAM.
-- Duyệt mảng tuần tự nhanh còn vì bộ prefetch đoán được bước tiếp.
-- Chip Apple M báo cache line 128 byte.
-::::
+- Bộ nhớ ảo cấp lười: lo RSS, không lo VSZ.
+- Thu hồi theo thứ tự: page cache, swap, OOM killer.
+- `OutOfMemoryError` có heap dump; `OOMKilled` (exit 137) thì không.
+- Memory limit = heap + ngoài heap, đo bằng NMT, cộng 20–30%.
+- JVM và swap không hợp nhau; RAM "free" thấp là bình thường.
 
-### False sharing
-
-**Ý chính:** hai thread ghi hai biến khác nhau chung một cache line làm mất hiệu lực line của nhau, chậm như tranh một biến.
-
-Chữa: padding tách ra line khác, hoặc `@Contended`.
-
-::::deep[LongAdder và @Contended trong JDK]
-Giống hai người viết hai câu khác nhau trên cùng một tờ giấy: mỗi lần ai viết, người kia phải đưa tờ giấy sang.
-
-:::til[`LongAdder` chống false sharing bằng `@Contended`]{level=senior}
-`LongAdder` chia bộ đếm thành nhiều ô (`Cell`), mỗi thread cộng vào một ô, khi đọc thì cộng tất cả lại. Lớp `Cell` được đánh dấu `@jdk.internal.vm.annotation.Contended`, nên JVM chèn padding (mặc định 128 byte) quanh nó để các ô không chung cache line.
-
-Code ứng dụng cũng dùng được annotation này, nhưng phải mở bằng `--add-exports java.base/jdk.internal.vm.annotation=ALL-UNNAMED` và `-XX:-RestrictContended`. Thực tế, dùng `LongAdder` thay `AtomicLong` cho bộ đếm metric bị nhiều thread ghi thường là đủ.
-:::
-::::
-
-
-## Bài tập
-
-### Bài 1: Tính memory limit cho một service Spring Boot
-
-**Đề.** Service Spring Boot (Tomcat, Hibernate, client Kafka) dưới tải thật: dữ liệu sống trên heap sau full GC ~400 MB, metaspace 160 MB, ~250 thread, client Kafka và Netty của WebClient dùng ~100 MB direct memory. Đặt `-Xmx` và memory limit, giải thích.
-
-::::deep[Lời giải Bài 1: cộng từng phần, ra limit 2 GiB]
-| Phần | Ước lượng | Lý do |
-|---|---|---|
-| Heap | 1.024 MB | khoảng 2,5 lần dữ liệu sống để GC không chạy liên tục |
-| Metaspace | 160 MB | đo được |
-| Code cache | 80 MB | thường 50–100 MB sau khi nóng |
-| Thread stack | 125 MB | 250 thread × khoảng 0,5 MB commit |
-| Direct buffer | 100 MB | đo được, chặn trên bằng `-XX:MaxDirectMemorySize=128m` |
-| Cấu trúc GC (G1) | 60 MB | vài phần trăm của heap |
-| malloc, thư viện native, khác | 100 MB | dư cho glibc arena, zip, SSL |
-| **Tổng** | **khoảng 1,65 GB** | |
-
-Cộng khoảng 20% dư: limit **2 GiB**, `-Xmx1g` (hoặc `MaxRAMPercentage=50`), request bằng limit. Kiểm chứng bằng load test, so NMT với working set của pod. Nếu working set tăng mãi trong khi heap ổn định, nghi leak ngoài heap (direct buffer, số thread tăng dần, glibc arena; thử `MALLOC_ARENA_MAX=2`). Rò rỉ ngoài heap thường chỉ lộ ra sau vài giờ, nên cần soak test như trong [Performance test](/posts/performance-test-load-stress-soak).
-::::
-
-### Bài 2: Đo false sharing
-
-**Đề.** Hai thread, mỗi thread tăng `volatile long` riêng 200 triệu lần. So hai biến nằm sát nhau với chèn padding 56 byte ở giữa. (Apple M4: padding nhanh gấp khoảng 3 lần; máy ảo 2 vCPU gần như không khác.)
-
-::::deep[Lời giải Bài 2: code, số đo trên Apple M4 và máy ảo 2 vCPU]
-```java
-public class FalseSharing {
-    static final long ITER = 200_000_000L;
-
-    static final class Packed {          // a và b nằm sát nhau: cùng cache line
-        volatile long a;
-        volatile long b;
-    }
-
-    static final class Padded {          // 7 long (56 byte) đẩy b sang line khác
-        volatile long a;
-        long p1, p2, p3, p4, p5, p6, p7;
-        volatile long b;
-    }
-
-    public static void main(String[] args) throws Exception {
-        for (int round = 0; round < 5; round++) {
-            Packed packed = new Packed();
-            long t1 = run(() -> { for (long i = 0; i < ITER; i++) packed.a++; },
-                          () -> { for (long i = 0; i < ITER; i++) packed.b++; });
-            Padded padded = new Padded();
-            long t2 = run(() -> { for (long i = 0; i < ITER; i++) padded.a++; },
-                          () -> { for (long i = 0; i < ITER; i++) padded.b++; });
-            System.out.printf("round %d: same line %5d ms | padded %5d ms%n", round, t1, t2);
-        }
-    }
-
-    static long run(Runnable r1, Runnable r2) throws InterruptedException {
-        Thread a = new Thread(r1), b = new Thread(r2);
-        long t0 = System.nanoTime();
-        a.start(); b.start(); a.join(); b.join();
-        return (System.nanoTime() - t0) / 1_000_000;
-    }
-}
-```
-
-**Kết quả** (JDK 21):
-
-```text
-# macOS, Apple M4, 10 core
-round 0: same line  1232 ms | padded   367 ms
-round 4: same line  1048 ms | padded   366 ms
-
-# Linux container trên máy ảo 2 vCPU
-round 0: same line   928 ms | padded  1056 ms
-round 2: same line   753 ms | padded   696 ms
-round 4: same line   716 ms | padded   728 ms
-```
-
-**Giải thích.**
-
-- Máy thật: padding nhanh gấp khoảng 3 lần vì hai core không còn giành nhau một cache line.
-- Máy ảo 2 vCPU: gần như không khác. Nhiều khả năng hai vCPU không được giữ trên hai core vật lý riêng, hoặc hypervisor xếp chúng xen kẽ trên cùng một core, nên không có hai core thật cùng ghi.
-- Lưu ý: JVM được phép sắp xếp lại field, nên padding bằng field không được đảm bảo (`@Contended` mới là cách chính thức). Apple M4 báo cache line 128 byte nên pad 128 byte mới chắc chắn. Đây là benchmark tay, không có JMH, chỉ tin vào bậc độ lớn.
-- Bài học: false sharing chỉ đáng lo ở biến bị nhiều thread **ghi** rất dày (bộ đếm, chỉ số hàng đợi); với code nghiệp vụ thông thường thì không.
-::::
-
-## Ghi nhớ
-
-- [ ] MMU dịch qua bảng trang, TLB cache bản dịch; minor fault không chạm đĩa, major fault có.
-- [ ] VSZ lớn không đáng lo; thu hồi: page cache → swap → OOM killer.
-- [ ] `OutOfMemoryError` có heap dump; `OOMKilled` (exit 137) thì không.
-- [ ] JVM không dùng swap: GC chạm trang bị swap thì pause vài giây.
-- [ ] Memory limit = heap + metaspace + code cache + stack + direct + GC + malloc, cộng 20–30%.
-- [ ] False sharing: biến ghi dày chung cache line; coherence không thay được `volatile`.
+Đọc thêm: [I/O model và epoll](/posts/io-model-epoll-va-file-descriptor).
 
 ## Từ vựng tiếng Anh
 
