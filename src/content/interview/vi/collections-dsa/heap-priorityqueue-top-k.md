@@ -2,7 +2,8 @@
 title: "Heap và PriorityQueue dùng thế nào cho bài top K, gộp K danh sách và median của luồng số?"
 level: mid
 access: pro
-order: 180
+order: 560
+subtopic: algorithms
 tags: [heap, priority-queue, top-k]
 posts: [cay-va-heap-cho-phong-van, thuat-toan-co-ban-phan-2]
 related: [hash-linked-tree-set-map-choice, graph-bfs-dfs-shortest-path, external-sort-large-file]

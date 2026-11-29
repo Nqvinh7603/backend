@@ -2,7 +2,8 @@
 title: "How do you estimate a new feature, especially one with a lot of unknowns?"
 level: mid
 access: pro
-order: 80
+order: 310
+subtopic: estimation
 tags: [estimation, planning]
 posts: [uoc-luong-va-chia-viec]
 related: [deadline-pressure-estimate-communication, onboarding-new-developer]

@@ -2,7 +2,8 @@
 title: "Dùng Redis làm hàng đợi thế nào: List, Sorted Set, Pub/Sub, Streams hay chuyển sang Kafka?"
 level: mid
 access: pro
-order: 100
+order: 430
+subtopic: redis-patterns
 tags: [redis, queue, streams]
 posts: [redis-cau-truc-du-lieu-thuc-te]
 related: [redis-use-cases-data-structures, redis-persistence-rdb-aof]

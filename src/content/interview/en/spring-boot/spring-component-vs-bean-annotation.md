@@ -2,7 +2,8 @@
 title: "How do @Component, @Service, @Repository and @Bean differ? How is @Configuration different from @Component?"
 level: junior
 access: free
-order: 20
+order: 120
+subtopic: ioc-beans
 tags: [bean, annotation, configuration]
 posts: [ioc-va-dependency-injection]
 related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib, spring-multiple-beans-qualifier-primary]

@@ -2,7 +2,8 @@
 title: "How do you index a table: what do you base it on, which columns, and how many is enough?"
 level: mid
 access: pro
-order: 375
+order: 460
+subtopic: indexes
 tags: [index, performance, query-tuning]
 posts: [index-ben-trong-b-tree-clustered-heap, sql-chay-the-nao-va-execution-plan]
 related: [composite-index-leftmost-prefix, covering-index-and-scan-types, why-index-not-used-sargable-query, add-index-on-large-production-table]

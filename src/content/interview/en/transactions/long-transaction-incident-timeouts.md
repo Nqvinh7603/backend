@@ -2,7 +2,8 @@
 title: "A service occasionally slows the whole database for minutes, then recovers. How do you investigate and set timeouts?"
 level: senior
 access: pro
-order: 170
+order: 440
+subtopic: spring-transactional
 tags: [incident, timeout, long-transaction, batch]
 posts: [transaction-gay-hai-va-cach-tim]
 related: [long-transaction-harm-idle-in-transaction, mvcc-read-view-innodb-postgresql, innodb-gap-lock-next-key-lock]

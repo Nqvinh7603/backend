@@ -2,7 +2,8 @@
 title: "How does a reverse proxy differ from a forward proxy? How does a backend behind a proxy get the real client IP and scheme?"
 level: junior
 access: free
-order: 90
+order: 510
+subtopic: proxy
 tags: [nginx, reverse-proxy, networking]
 posts: [reverse-proxy-nginx-routing]
 related: [nginx-in-front-of-spring-boot]

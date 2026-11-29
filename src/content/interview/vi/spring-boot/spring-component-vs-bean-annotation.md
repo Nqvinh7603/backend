@@ -2,7 +2,8 @@
 title: "@Component, @Service, @Repository và @Bean khác nhau thế nào? @Configuration khác gì @Component?"
 level: junior
 access: free
-order: 20
+order: 120
+subtopic: ioc-beans
 tags: [bean, annotation, configuration]
 posts: [ioc-va-dependency-injection]
 related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib, spring-multiple-beans-qualifier-primary]

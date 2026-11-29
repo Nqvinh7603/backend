@@ -2,7 +2,8 @@
 title: "HTTP và WebSocket khác nhau thế nào, và khi nào nên dùng WebSocket?"
 level: junior
 access: free
-order: 250
+order: 310
+subtopic: protocols
 tags: [websocket, http, realtime]
 posts: [giao-tiep-realtime-va-message-broker, mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [realtime-push-websocket-sse, chat-websocket-vs-polling, http2-http3-vs-http1]

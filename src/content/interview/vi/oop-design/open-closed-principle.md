@@ -2,7 +2,8 @@
 title: "Open/Closed Principle là gì? Có luôn tốt không, và liên quan gì tới Dependency Inversion?"
 level: mid
 access: free
-order: 120
+order: 230
+subtopic: solid
 tags: [solid, ocp, strategy]
 posts: [solid-voi-vi-du-java, design-pattern-qua-refactor]
 related: [strategy-pattern-spring, dependency-inversion-vs-injection, solid-principles-overview]

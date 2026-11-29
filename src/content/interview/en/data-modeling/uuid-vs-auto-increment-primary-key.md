@@ -2,7 +2,8 @@
 title: "Auto-increment, UUIDv4 or UUIDv7/ULID as primary key, and why does UUIDv4 slow InnoDB down?"
 level: senior
 access: pro
-order: 360
+order: 160
+subtopic: schema-basics
 tags: [primary-key, uuid, innodb]
 posts: [database-phan-3, database, index-ben-trong-b-tree-clustered-heap]
 related: [clustered-index-vs-heap-table, primary-key-vs-unique-key, how-database-index-works-btree]

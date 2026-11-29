@@ -2,7 +2,8 @@
 title: "How does two-phase commit (2PC) work, and why do microservices rarely use it?"
 level: mid
 access: free
-order: 140
+order: 410
+subtopic: distributed-transactions
 tags: [distributed-transaction, 2pc, xa]
 posts: [distributed-transaction-saga-2pc-outbox]
 related: [saga-orchestration-vs-choreography, kafka-dual-write-outbox, saga-isolation-semantic-lock-tcc]

@@ -2,7 +2,8 @@
 title: "How does HTTP caching work: Cache-Control, no-cache, no-store and ETag?"
 level: mid
 access: free
-order: 110
+order: 130
+subtopic: http-network
 tags: [http, caching, performance]
 posts: [thiet-ke-rest-api-spring-boot]
 related: [offset-vs-keyset-pagination, http-methods-get-post-put-delete]

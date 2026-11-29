@@ -2,7 +2,8 @@
 title: "Is Java pass-by-value or pass-by-reference?"
 level: junior
 access: free
-order: 70
+order: 250
+subtopic: types-operators
 tags: [methods, memory]
 posts: [java-co-ban-phan-2, pet-project-thuc-hanh-phan-2]
 related: [java-stack-vs-heap-memory, java-immutable-class-design]

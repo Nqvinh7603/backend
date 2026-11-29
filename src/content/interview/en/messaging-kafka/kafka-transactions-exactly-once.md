@@ -2,7 +2,8 @@
 title: "How do Kafka transactions and exactly-once work under the hood, and why must a consumer writing to a DB still be idempotent?"
 level: senior
 access: pro
-order: 200
+order: 540
+subtopic: reliable-processing
 tags: [kafka, transactions, exactly-once]
 posts: [kafka-producer-ben-trong, idempotency-kafka-va-ipn-thanh-toan, kafka-dual-write-exactly-once-va-thu-tu]
 related: [kafka-producer-no-message-loss-config, idempotent-kafka-consumer, messaging-delivery-semantics]

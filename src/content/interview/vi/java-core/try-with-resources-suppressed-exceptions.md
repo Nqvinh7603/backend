@@ -2,7 +2,8 @@
 title: "try-with-resources giải quyết vấn đề gì? Suppressed exception là gì?"
 level: mid
 access: free
-order: 260
+order: 520
+subtopic: exceptions
 tags: [exceptions, resources]
 posts: [exception-trong-java]
 related: [java-final-finally-finalize, java-checked-vs-unchecked-exceptions]

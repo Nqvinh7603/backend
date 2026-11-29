@@ -2,7 +2,8 @@
 title: "Service gọi LLM ngay trong request của người dùng: đặt timeout và retry thế nào?"
 level: senior
 access: pro
-order: 10
+order: 120
+subtopic: llm-calls
 tags: [llm, timeout, retry-backoff, spring-ai]
 posts: [goi-llm-tu-backend, timeout-retry-va-circuit-breaker]
 related: [llm-streaming-sse-vs-async-job, llm-provider-outage-fallback, timeout-retry-backoff-jitter]

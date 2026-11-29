@@ -2,7 +2,8 @@
 title: "Traffic will jump 10x for a sale. How do you prepare and protect against overload?"
 level: senior
 access: pro
-order: 140
+order: 360
+subtopic: scale-reliability
 tags: [scalability, resilience, load-shedding]
 posts: [nguyen-tac-scalability-performance-availability, giai-quyet-van-de-va-trade-off]
 related: [availability-99-5-to-99-95, slow-service-optimization-order, scale-up-vs-scale-out]

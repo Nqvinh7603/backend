@@ -3,6 +3,7 @@ title: "HMAC khác hash thường và chữ ký số thế nào, và vì sao đ�
 level: mid
 access: free
 order: 140
+subtopic: foundations
 tags: [hmac, digital-signature, tls]
 posts: [ma-hoa-hash-va-chu-ky-so]
 related: [encoding-hashing-encryption-signing, webhook-replay-protection-secret-rotation]

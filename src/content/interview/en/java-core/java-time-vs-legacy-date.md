@@ -2,7 +2,8 @@
 title: "Why did java.time replace Date and Calendar? How do you use LocalDate, LocalDateTime and Instant?"
 level: junior
 access: free
-order: 1180
+order: 910
+subtopic: date-time
 tags: [datetime, java-time, immutability]
 posts: [datetime-timezone-cho-backend]
 related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst, java-immutable-class-design]

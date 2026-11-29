@@ -2,7 +2,8 @@
 title: "What's in the OWASP Top 10, and how do you apply it to a Spring Boot project?"
 level: mid
 access: free
-order: 160
+order: 540
+subtopic: web-attacks
 tags: [owasp, ssrf, spring-boot]
 posts: [tan-cong-web-va-owasp-top-10]
 related: [idor-object-level-authorization, sql-injection-prevention-java, xss-vs-csrf-and-csp, csrf-protection-when-to-disable]

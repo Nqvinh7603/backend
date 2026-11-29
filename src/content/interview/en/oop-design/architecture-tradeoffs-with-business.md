@@ -2,7 +2,8 @@
 title: "The PM wants the MVP a month early and the business sees architecture as waste: how do you respond?"
 level: senior
 access: pro
-order: 370
+order: 660
+subtopic: architecture
 tags: [architecture, trade-off, communication]
 posts: [kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [functional-vs-non-functional-requirements, avoid-overengineering-ddd-clean, architecture-rules-enforcement]

@@ -2,7 +2,8 @@
 title: "The heap has free space but you still get OutOfMemoryError: what could it be? How do you chase a production memory leak?"
 level: senior
 access: pro
-order: 80
+order: 310
+subtopic: production-troubleshooting
 tags: [oom, memory-leak, troubleshooting, metaspace]
 posts: [garbage-collector-g1-zgc-va-oom, jvm-vung-nho-va-classloader]
 related: [java-gc-reachability-generations-references, g1-vs-zgc-gc-tuning, jvm-class-loading-parent-delegation]

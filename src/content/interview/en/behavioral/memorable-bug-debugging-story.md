@@ -2,7 +2,8 @@
 title: "Tell me about the most memorable bug you have debugged. How did you approach it?"
 level: mid
 access: pro
-order: 200
+order: 430
+subtopic: incidents
 tags: [debugging, behavioral, star]
 posts: [loi-thuong-gap-spring-boot-va-cach-debug, transaction-gay-hai-va-cach-tim]
 related: [incident-response-first-15-minutes, blameless-postmortem-action-items, ramp-up-on-existing-codebase]

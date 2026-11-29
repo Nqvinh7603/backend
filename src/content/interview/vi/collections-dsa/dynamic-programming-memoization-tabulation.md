@@ -2,7 +2,8 @@
 title: "Làm sao nhận ra bài quy hoạch động, và memoization khác tabulation thế nào?"
 level: mid
 access: pro
-order: 190
+order: 580
+subtopic: algorithms
 tags: [dynamic-programming, recursion]
 posts: [do-thi-va-quy-hoach-dong, bai-tap-de-quy-va-sap-xep, de-quy-va-tim-kiem-nhi-phan]
 related: [recursion-base-case-stack-overflow, big-o-complexity]

@@ -2,7 +2,8 @@
 title: "JVM chia bộ nhớ thành những vùng nào? Biến static nằm ở đâu?"
 level: mid
 access: free
-order: 30
+order: 110
+subtopic: jvm-internals
 tags: [jvm-memory, heap, metaspace]
 posts: [jvm-vung-nho-va-classloader]
 related: [jvm-class-loading-parent-delegation, java-gc-reachability-generations-references, jvm-rss-vs-xmx-kubernetes-memory]

@@ -2,7 +2,8 @@
 title: "UNION và UNION ALL khác nhau thế nào? Khi nào dùng cái nào?"
 level: junior
 access: free
-order: 1240
+order: 150
+subtopic: sql-basics
 tags: [union, set-operations, sql]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by]
 related: [sql-join-types-inner-left-self, sql-find-delete-duplicate-rows, sql-logical-query-processing-order]

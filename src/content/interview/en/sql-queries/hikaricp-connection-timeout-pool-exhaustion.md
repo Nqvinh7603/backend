@@ -2,7 +2,8 @@
 title: "What does \"Connection is not available, request timed out after 30000ms\" mean, and how do you fix it?"
 level: mid
 access: pro
-order: 1140
+order: 620
+subtopic: connection-pool
 tags: [connection-pool, hikaricp, troubleshooting]
 posts: [connection-pool-hikaricp]
 related: [connection-pool-why-hikaricp, hikaricp-pool-sizing]

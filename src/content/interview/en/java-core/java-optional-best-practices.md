@@ -2,7 +2,8 @@
 title: "How do you use Optional properly? How does orElse differ from orElseGet?"
 level: mid
 access: free
-order: 1070
+order: 740
+subtopic: lambda-streams
 tags: [optional, api-design]
 posts: [lambda-va-stream-api]
 related: [functional-interface-lambda-method-reference, java-stream-pipeline-lazy-map-flatmap]

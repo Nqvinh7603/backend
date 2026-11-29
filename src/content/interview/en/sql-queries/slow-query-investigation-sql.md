@@ -2,7 +2,8 @@
 title: "An API suddenly became slow — how do you investigate the SQL side?"
 level: mid
 access: pro
-order: 420
+order: 550
+subtopic: query-tuning
 tags: [performance, troubleshooting, explain]
 posts: [database-phan-3, sql-chay-the-nao-va-execution-plan]
 related: [explain-vs-explain-analyze, planner-row-estimate-statistics, query-fast-in-psql-slow-in-java]

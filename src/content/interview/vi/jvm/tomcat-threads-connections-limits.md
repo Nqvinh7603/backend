@@ -2,7 +2,8 @@
 title: "Tomcat mặc định 200 thread: request thứ 201 và kết nối thứ 9.000 gặp chuyện gì?"
 level: senior
 access: pro
-order: 110
+order: 340
+subtopic: production-troubleshooting
 tags: [tomcat, thread-pool, connections, virtual-threads]
 posts: [io-model-epoll-va-file-descriptor]
 related: [io-models-blocking-epoll-virtual-threads, file-descriptor-too-many-open-files, java-high-cpu-hang-troubleshooting]

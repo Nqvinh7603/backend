@@ -2,7 +2,8 @@
 title: "How do RDB and AOF differ, and can Redis be your primary data store?"
 level: mid
 access: pro
-order: 110
+order: 350
+subtopic: redis-core
 tags: [redis, persistence, rdb, aof]
 posts: [redis-persistence-replication-cluster, redis-cau-truc-du-lieu-thuc-te]
 related: [redis-replication-sentinel-cluster, redis-queue-streams-vs-kafka, redis-ttl-expiration-eviction]

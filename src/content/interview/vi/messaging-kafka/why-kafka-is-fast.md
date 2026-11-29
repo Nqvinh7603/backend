@@ -2,7 +2,8 @@
 title: "Vì sao Kafka đạt throughput cao dù ghi mọi thứ xuống đĩa?"
 level: mid
 access: free
-order: 90
+order: 240
+subtopic: kafka-core
 tags: [kafka, performance, zero-copy]
 posts: [kafka-vi-sao-nhanh-va-ben]
 related: [kafka-topic-partition-offset, kafka-producer-send-batching, kafka-isr-high-watermark-durability]

@@ -2,7 +2,8 @@
 title: "Tell me about joining a project already in production: how did you get to know the codebase?"
 level: mid
 access: pro
-order: 190
+order: 120
+subtopic: new-work
 tags: [onboarding, codebase, behavioral]
 posts: [mentoring-cho-senior-engineer, uoc-luong-va-chia-viec]
 related: [onboarding-new-developer, code-review-purpose-pr-preparation, estimating-feature-work]

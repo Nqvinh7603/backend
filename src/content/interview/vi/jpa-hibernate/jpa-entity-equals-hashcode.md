@@ -2,7 +2,8 @@
 title: "Bạn cài đặt equals/hashCode cho entity JPA thế nào?"
 level: senior
 access: pro
-order: 160
+order: 140
+subtopic: setup-mapping
 tags: [equals-hashcode, entity, identity]
 posts: [orm-va-jpa]
 related: [jpa-many-to-many-vs-join-entity, jpa-entity-states-persist-merge]

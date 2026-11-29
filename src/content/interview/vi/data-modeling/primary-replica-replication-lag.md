@@ -2,7 +2,8 @@
 title: "Primary–replica replication là gì, replication lag gây bug gì?"
 level: junior
 access: pro
-order: 1020
+order: 510
+subtopic: replication-ha
 tags: [replication, replica-lag]
 posts: [replication-primary-replica-va-tach-doc-ghi]
 related: [read-your-writes-replica-routing-spring, database-failover-backup-pitr, partition-vs-sharding]

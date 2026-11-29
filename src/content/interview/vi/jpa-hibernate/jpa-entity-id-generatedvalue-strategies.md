@@ -2,7 +2,8 @@
 title: "@Entity, @Id, @GeneratedValue dùng để làm gì? Chọn IDENTITY, SEQUENCE, UUID hay AUTO?"
 level: junior
 access: free
-order: 170
+order: 120
+subtopic: setup-mapping
 tags: [entity, primary-key, id-generation]
 posts: [orm-va-jpa, jpa-quan-he-va-persistence-context]
 related: [jpa-batch-insert-identity-generation, uuid-vs-auto-increment-primary-key, jpa-entity-equals-hashcode]

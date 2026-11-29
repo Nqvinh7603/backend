@@ -2,7 +2,8 @@
 title: "Vì sao lệnh ALTER \"online\" vẫn làm tắc production, và bạn migrate schema an toàn thế nào?"
 level: senior
 access: pro
-order: 1210
+order: 250
+subtopic: schema-patterns
 tags: [ddl, migration, metadata-lock, zero-downtime]
 posts: [json-ddl-online-kieu-du-lieu-va-view]
 related: [json-column-vs-relational-columns, sql-view-vs-materialized-view]

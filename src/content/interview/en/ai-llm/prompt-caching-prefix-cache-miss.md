@@ -2,7 +2,8 @@
 title: "Prompt caching is on but the LLM bill didn't drop: why, and how do you fix it?"
 level: senior
 access: pro
-order: 50
+order: 230
+subtopic: cost-observability
 tags: [llm, prompt-caching, cost]
 posts: [chi-phi-va-do-tre-llm-api]
 related: [llm-cost-estimation-tokens, llm-reduce-latency-p99]

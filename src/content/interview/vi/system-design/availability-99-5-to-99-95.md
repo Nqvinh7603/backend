@@ -2,7 +2,8 @@
 title: "Bạn nâng availability của một hệ thống từ 99,5% lên 99,95% thế nào?"
 level: senior
 access: pro
-order: 130
+order: 350
+subtopic: scale-reliability
 tags: [availability, reliability, sre]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [back-of-envelope-qps-and-downtime, overload-protection-traffic-spike, cap-theorem-in-system-design]

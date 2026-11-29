@@ -2,7 +2,8 @@
 title: "Khi nào stream câu trả lời LLM qua SSE, khi nào làm job bất đồng bộ?"
 level: mid
 access: free
-order: 20
+order: 110
+subtopic: llm-calls
 tags: [llm, streaming, sse, async-job]
 posts: [goi-llm-tu-backend, rest-api-async-job-va-idempotency-key]
 related: [llm-call-timeout-retry-deadline, llm-reduce-latency-p99]

@@ -2,7 +2,8 @@
 title: "What is a bounded context, and how do two contexts communicate without tight coupling?"
 level: senior
 access: pro
-order: 330
+order: 730
+subtopic: ddd
 tags: [ddd, bounded-context, integration]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-entity-value-object-aggregate, adapter-pattern-vs-facade-decorator, spring-eventlistener-vs-transactional]

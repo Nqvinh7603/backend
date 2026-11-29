@@ -2,7 +2,8 @@
 title: "while, do-while và for khác nhau thế nào? break, continue, return và System.exit khác nhau ra sao?"
 level: junior
 access: free
-order: 60
+order: 240
+subtopic: types-operators
 tags: [control-flow, loops]
 posts: [java-co-ban-phan-2]
 related: [java-arithmetic-operators-pitfalls, java-final-finally-finalize]

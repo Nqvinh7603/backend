@@ -2,7 +2,8 @@
 title: "40% of a coding agent's PRs come back for breaking conventions “everyone on the team knows”. Where do you put those conventions?"
 level: senior
 access: pro
-order: 360
+order: 640
+subtopic: ai-written-code
 tags: [ai-agent, archunit, architecture-test, guardrails]
 posts: [codebase-than-thien-voi-ai-agent]
 related: [agent-disables-flaky-tests, how-to-test-llm-output, function-calling-who-executes-tools]

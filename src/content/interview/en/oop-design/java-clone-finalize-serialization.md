@@ -2,7 +2,8 @@
 title: "Why avoid clone(), finalize() and Java serialization, and what should you use instead?"
 level: mid
 access: free
-order: 170
+order: 350
+subtopic: creational-patterns
 tags: [java, object-lifecycle, serialization]
 posts: [tao-object-static-factory-builder-singleton]
 related: [static-factory-vs-builder, singleton-pattern-java-spring]

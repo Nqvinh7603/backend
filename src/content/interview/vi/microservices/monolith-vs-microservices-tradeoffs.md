@@ -2,7 +2,8 @@
 title: "Monolith và microservices khác nhau thế nào, khi nào nên tách?"
 level: junior
 access: free
-order: 10
+order: 110
+subtopic: boundaries
 tags: [microservices, monolith, architecture]
 posts: [microservices-ranh-gioi-service]
 related: [microservice-boundaries-database-per-service, strangler-fig-monolith-migration, sync-vs-async-service-communication]

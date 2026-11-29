@@ -2,7 +2,8 @@
 title: "Collectors.toMap gặp key trùng thì sao? reduce và collect, toList() khác nhau thế nào?"
 level: mid
 access: pro
-order: 1080
+order: 750
+subtopic: lambda-streams
 tags: [stream, collectors]
 posts: [lambda-va-stream-api]
 related: [java-stream-pipeline-lazy-map-flatmap, parallel-stream-and-stream-performance]

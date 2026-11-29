@@ -2,7 +2,8 @@
 title: "EXPLAIN và EXPLAIN ANALYZE khác nhau thế nào, và đọc một execution plan ra sao?"
 level: junior
 access: free
-order: 400
+order: 510
+subtopic: query-tuning
 tags: [explain, query-execution]
 posts: [sql-chay-the-nao-va-execution-plan, database-phan-3]
 related: [planner-row-estimate-statistics, covering-index-and-scan-types, slow-query-investigation-sql]

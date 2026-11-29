@@ -2,7 +2,8 @@
 title: "40% PR của coding agent bị trả về vì sai quy ước mà “ai trong team cũng biết”. Bạn đặt các quy ước đó ở đâu?"
 level: senior
 access: pro
-order: 360
+order: 640
+subtopic: ai-written-code
 tags: [ai-agent, archunit, architecture-test, guardrails]
 posts: [codebase-than-thien-voi-ai-agent]
 related: [agent-disables-flaky-tests, how-to-test-llm-output, function-calling-who-executes-tools]

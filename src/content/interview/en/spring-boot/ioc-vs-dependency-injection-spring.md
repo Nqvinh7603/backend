@@ -2,7 +2,8 @@
 title: "What is the difference between IoC and Dependency Injection? What are a bean and the ApplicationContext?"
 level: junior
 access: free
-order: 10
+order: 110
+subtopic: ioc-beans
 tags: [ioc, di, bean]
 posts: [ioc-va-dependency-injection]
 related: [spring-component-vs-bean-annotation, spring-constructor-injection-circular-dependency, spring-bean-lifecycle-beanpostprocessor]

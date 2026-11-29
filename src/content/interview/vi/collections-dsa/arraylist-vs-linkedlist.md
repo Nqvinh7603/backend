@@ -2,7 +2,8 @@
 title: "ArrayList và LinkedList khác nhau thế nào? Khi nào dùng cái nào?"
 level: junior
 access: free
-order: 20
+order: 130
+subtopic: choose-collection
 tags: [collections, list]
 posts: [java-collections-ben-trong-jdk, cau-truc-du-lieu, java-collections-list-set-map]
 related: [big-o-complexity, stack-queue-arraydeque, fail-fast-iterator-cme, array-vs-arraylist]

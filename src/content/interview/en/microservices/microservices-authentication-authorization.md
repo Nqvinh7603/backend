@@ -2,7 +2,8 @@
 title: "How do you design authentication and authorization for a microservices system?"
 level: senior
 access: pro
-order: 45
+order: 270
+subtopic: communication
 tags: [microservices, oauth2, jwt, authorization, zero-trust]
 posts: [spring-security-rest-jwt-resource-server, microservices-ranh-gioi-service]
 related: [api-gateway-spring-cloud-gateway, resource-server-jwt-validation-checklist, mtls-service-to-service-authentication, idor-object-level-authorization]

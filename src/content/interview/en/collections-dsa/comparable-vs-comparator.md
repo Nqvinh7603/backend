@@ -2,7 +2,8 @@
 title: "What is the difference between Comparable and Comparator, and when do you use each?"
 level: junior
 access: free
-order: 60
+order: 310
+subtopic: sorting-comparing
 tags: [collections, sorting, comparator]
 posts: [treemap-comparator-va-iterator]
 related: [comparator-contract-pitfalls, hash-linked-tree-set-map-choice, merge-sort-vs-quicksort]

@@ -2,7 +2,8 @@
 title: "Lưu cây danh mục trong database và lấy toàn bộ cây con thế nào?"
 level: mid
 access: free
-order: 220
+order: 360
+subtopic: window-cte-classics
 tags: [cte, recursive, hierarchy]
 posts: [cte-de-quy-window-function-va-bang-tam]
 related: [cte-vs-subquery-materialization, foreign-keys-and-relationship-tables]

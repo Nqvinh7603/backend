@@ -2,7 +2,8 @@
 title: "Chọn kiểu dữ liệu cột thế nào: tiền, INT(11), VARCHAR hay TEXT?"
 level: junior
 access: free
-order: 1000
+order: 150
+subtopic: schema-basics
 tags: [data-types, schema]
 posts: [json-ddl-online-kieu-du-lieu-va-view]
 related: [json-column-vs-relational-columns, timestamp-vs-datetime-timestamptz]

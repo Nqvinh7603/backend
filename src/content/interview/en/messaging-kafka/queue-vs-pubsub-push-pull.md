@@ -2,7 +2,8 @@
 title: "How do point-to-point queues differ from pub/sub, push from pull, and events from commands?"
 level: junior
 access: free
-order: 20
+order: 120
+subtopic: messaging-basics
 tags: [queue, pub-sub, messaging-patterns]
 posts: [message-broker-va-cach-chon]
 related: [why-message-broker, kafka-consumer-group-basics, kafka-vs-rabbitmq-choosing-broker]

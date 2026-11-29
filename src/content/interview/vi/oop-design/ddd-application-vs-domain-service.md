@@ -2,7 +2,8 @@
 title: "Application service khác domain service thế nào? Repository interface nên đặt ở đâu?"
 level: mid
 access: free
-order: 320
+order: 720
+subtopic: ddd
 tags: [ddd, service, repository]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-entity-value-object-aggregate, hexagonal-ports-and-adapters, dependency-inversion-vs-injection]

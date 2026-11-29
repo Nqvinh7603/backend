@@ -15,15 +15,15 @@ import { interviewStrings } from "./strings";
 
 // Chỉ những gì danh sách cần (không tag, không đáp án): trang câu hỏi gửi cả chủ đề xuống trình duyệt.
 // access "pro": câu bí kíp, hiện ổ khoá nhỏ (đáp án chỉ mở cho Pro; Pro vẫn thấy khoá để biết câu nào tính vào hạn mức ngày).
-export type ListItem = { id: string; slug: string; title: string; level: QuestionLevel; access?: "free" | "pro"; href: string };
+export type ListItem = { id: string; slug: string; title: string; level: QuestionLevel; access?: "free" | "pro"; subtopic?: string; href: string };
 
 const LEVEL_ORDER: QuestionLevel[] = ["junior", "mid", "senior"];
 
 // Danh sách câu của chủ đề trong ngăn kéo trái của trình đọc (focus-reader.tsx): tên chủ đề, "28 câu · 3 đã học" + vạch tiến độ,
-// ô tìm + nút lọc (Chưa học), danh sách chia nhóm theo cấp (nhãn 12/600 xám, số câu đẩy phải), dòng 14/20 400 màu chữ menu.
+// ô tìm + nút lọc (Chưa học), danh sách chia theo bộ câu (chủ đề con; chủ đề chưa có bộ thì theo cấp) (nhãn 12/600 xám, số câu đẩy phải), dòng 14/20 400 màu chữ menu.
 // Câu chưa học không có dấu; ✓ đã học, ● đang xem; câu pro có ổ khoá. Từ sm mỗi câu một dòng (cắt …, `title` xem đủ),
 // câu đang xem và màn điện thoại xuống được 2 dòng. Mở ra thì câu đang xem nằm giữa vùng cuộn; chọn câu thì gọi onSelect (đóng ngăn kéo).
-export function QuestionList({ locale, items, current, topic, onSelect }: { locale: Locale; items: ListItem[]; current?: string; topic: { title: string; href: string }; onSelect?: () => void }) {
+export function QuestionList({ locale, items, subtopics = [], current, topic, onSelect }: { locale: Locale; items: ListItem[]; subtopics?: { id: string; title: string }[]; current?: string; topic: { title: string; href: string }; onSelect?: () => void }) {
   const strings = interviewStrings(locale);
   const labels = { ...strings.reader, levels: strings.levels };
   const store = useProgress();
@@ -34,7 +34,12 @@ export function QuestionList({ locale, items, current, topic, onSelect }: { loca
   const learned = items.filter((item) => learnedOf(item.id)).length;
   const needle = slugify(query);
   const visible = items.filter((item) => (!needle || slugify(item.title).includes(needle)) && (!onlyNew || !learnedOf(item.id)));
-  const groups = LEVEL_ORDER.map((level) => ({ level, rows: visible.filter((item) => item.level === level) })).filter((group) => group.rows.length > 0);
+  // Chủ đề có bộ câu thì chia theo bộ (đúng thứ tự trang chủ đề); chưa có thì chia theo cấp như trước.
+  const groups = (
+    subtopics.length > 0
+      ? subtopics.map((sub) => ({ key: sub.id, label: sub.title, rows: visible.filter((item) => item.subtopic === sub.id) }))
+      : LEVEL_ORDER.map((level) => ({ key: level, label: labels.levels[level], rows: visible.filter((item) => item.level === level) }))
+  ).filter((group) => group.rows.length > 0);
 
   return (
     <Panel
@@ -65,9 +70,9 @@ export function QuestionList({ locale, items, current, topic, onSelect }: { loca
       }
     >
       {groups.map((group) => (
-        <section key={group.level} aria-label={labels.levels[group.level]} className="pt-4 first:pt-0">
+        <section key={group.key} aria-label={group.label} className="pt-4 first:pt-0">
           <h3 className="flex items-baseline justify-between gap-3 px-3 pb-1.5 text-label text-muted-foreground">
-            {labels.levels[group.level]}
+            {group.label}
             <span className="tabular-nums">{group.rows.length}</span>
           </h3>
           <ul>

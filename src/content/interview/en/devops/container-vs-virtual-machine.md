@@ -2,7 +2,8 @@
 title: "How is a container different from a virtual machine?"
 level: junior
 access: free
-order: 40
+order: 210
+subtopic: docker
 tags: [docker, container]
 posts: [docker-cho-spring-boot]
 related: [dockerfile-spring-boot-best-practices, jvm-container-crashloop-oomkilled-debug]

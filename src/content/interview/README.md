@@ -1,4 +1,14 @@
-# Bộ câu hỏi phỏng vấn: cờ truy cập `access`
+# Bộ câu hỏi phỏng vấn
+
+## Chủ đề con (bộ câu), 29/11/2026
+
+Mỗi chủ đề chia thành 2–9 bộ câu theo thứ tự một buổi phỏng vấn thật đi qua: nền tảng → bên trong → sự cố production → bài thiết kế.
+`_index.md` liệt kê `subtopics:` (id, title, description; vi và en cùng id), mỗi câu ghi `subtopic: <id>` ngay sau `order:`.
+`order` = (vị trí bộ × 100) + (vị trí câu trong bộ × 10). Nguồn của cả hai là `scripts/interview-subtopics.mjs`:
+thêm câu mới thì thêm slug vào đúng bộ trong file đó rồi chạy `node scripts/interview-subtopics.mjs`.
+Test `content.test.ts` báo câu thiếu bộ, bộ rỗng, hoặc vi/en lệch nhau.
+
+## Cờ truy cập `access`
 
 Mỗi câu (`<vi|en>/<chủ đề>/<slug>.md`) ghi trong frontmatter, ngay sau `level:`:
 

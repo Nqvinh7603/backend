@@ -2,7 +2,8 @@
 title: "Why use a thread pool instead of new Thread()? How do Executor, ExecutorService and ThreadPoolExecutor differ?"
 level: junior
 access: pro
-order: 40
+order: 310
+subtopic: thread-pools
 tags: [executor, thread-pool]
 posts: [executorservice-va-virtual-thread]
 related: [thread-pool-sizing, interruptedexception-handling, completablefuture-vs-future]

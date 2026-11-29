@@ -2,7 +2,8 @@
 title: "Request đi qua chuỗi 4 service gọi đồng bộ, bạn thiết kế timeout thế nào để một dependency chậm không kéo sập cả hệ thống?"
 level: senior
 access: pro
-order: 210
+order: 420
+subtopic: failure-handling
 tags: [timeout, resilience, microservices]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, web-va-rest-api]
 related: [what-happens-when-calling-https-url, server-overload-502-503-504, idempotency-key-rest-api]

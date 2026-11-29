@@ -2,7 +2,8 @@
 title: "LLM output is free text, so you can't `assertEquals`. How do you test a feature that uses an LLM?"
 level: mid
 access: free
-order: 290
+order: 410
+subtopic: testing-llm
 tags: [llm-evaluation, golden-set, testing, llm-as-judge]
 posts: [danh-gia-output-llm]
 related: [llm-as-judge-trust-and-calibration, prompt-regression-ci-gate-and-model-alias, llm-call-what-to-measure]

@@ -2,7 +2,8 @@
 title: "Mảng trong Java: length, length() và size() khác gì nhau? Copy nông là gì, mảng 2D lưu thế nào?"
 level: mid
 access: free
-order: 110
+order: 270
+subtopic: types-operators
 tags: [arrays, memory]
 posts: [mang-va-chuoi-java]
 related: [java-double-equals-vs-equals, java-primitive-types-and-default-values]

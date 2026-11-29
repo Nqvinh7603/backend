@@ -2,7 +2,8 @@
 title: "What is a functional interface? When do you use a lambda versus a method reference?"
 level: junior
 access: free
-order: 1010
+order: 710
+subtopic: lambda-streams
 tags: [lambda, functional-interface]
 posts: [lambda-va-stream-api]
 related: [java-stream-pipeline-lazy-map-flatmap, java-optional-best-practices]

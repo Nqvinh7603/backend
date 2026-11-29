@@ -2,7 +2,8 @@
 title: "What problem does try-with-resources solve? What is a suppressed exception?"
 level: mid
 access: free
-order: 260
+order: 520
+subtopic: exceptions
 tags: [exceptions, resources]
 posts: [exception-trong-java]
 related: [java-final-finally-finalize, java-checked-vs-unchecked-exceptions]

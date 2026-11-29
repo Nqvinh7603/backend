@@ -2,7 +2,8 @@
 title: "A query is fast in psql but slow from the Java application. What could cause it?"
 level: senior
 access: pro
-order: 430
+order: 560
+subtopic: query-tuning
 tags: [performance, jdbc, prepared-statement]
 posts: [sql-chay-the-nao-va-execution-plan]
 related: [slow-query-investigation-sql, planner-row-estimate-statistics, why-index-not-used-sargable-query]

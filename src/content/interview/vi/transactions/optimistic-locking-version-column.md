@@ -2,7 +2,8 @@
 title: "Optimistic locking bằng cột version hoạt động thế nào? Vì sao không dùng timestamp?"
 level: mid
 access: pro
-order: 90
+order: 320
+subtopic: concurrency-control
 tags: [optimistic-locking, version, jpa]
 posts: [optimistic-va-pessimistic-locking, dat-ve-may-bay-booking-ledger-lich-su]
 related: [optimistic-vs-pessimistic-locking, jpa-lock-mode-types-pessimistic-write]

@@ -2,7 +2,8 @@
 title: "Trách nhiệm trong SRP là gì, làm sao biết class vi phạm? ISP khác SRP thế nào?"
 level: mid
 access: free
-order: 110
+order: 220
+subtopic: solid
 tags: [solid, srp, isp]
 posts: [solid-voi-vi-du-java, clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [solid-principles-overview, code-complexity-and-dry]

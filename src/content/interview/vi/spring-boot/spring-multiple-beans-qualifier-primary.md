@@ -2,7 +2,8 @@
 title: "Có hai bean cùng implement một interface thì inject thế nào?"
 level: mid
 access: free
-order: 40
+order: 150
+subtopic: ioc-beans
 tags: [di, qualifier, bean]
 posts: [ioc-va-dependency-injection]
 related: [spring-component-vs-bean-annotation, spring-constructor-injection-circular-dependency]

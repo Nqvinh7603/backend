@@ -2,7 +2,8 @@
 title: "How would you build an LRU cache with Java Collections?"
 level: senior
 access: pro
-order: 240
+order: 610
+subtopic: design-problems
 tags: [cache, lru, linkedhashmap]
 posts: [java-collections-ben-trong-jdk]
 related: [hash-linked-tree-set-map-choice, hashmap-internals, concurrenthashmap-internals]

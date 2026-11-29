@@ -2,7 +2,8 @@
 title: "Composite index (a, b, c) phục vụ được những truy vấn nào, và nên xếp thứ tự cột thế nào?"
 level: mid
 access: free
-order: 320
+order: 430
+subtopic: indexes
 tags: [index, composite-index]
 posts: [explain-analyze-postgres-thuc-hanh, database-phan-3, index-ben-trong-b-tree-clustered-heap]
 related: [how-database-index-works-btree, covering-index-and-scan-types, sql-top-n-per-group]

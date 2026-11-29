@@ -2,7 +2,8 @@
 title: "Record là gì, khác class thường thế nào và có dùng làm JPA entity được không?"
 level: junior
 access: free
-order: 1030
+order: 440
+subtopic: classes-enums-records
 tags: [record, java-17, jpa]
 posts: [java-17-21-record-sealed-pattern-matching]
 related: [sealed-interface-pattern-matching-switch, java-8-to-21-upgrade]

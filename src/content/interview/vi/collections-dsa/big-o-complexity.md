@@ -2,7 +2,8 @@
 title: "Big-O là gì, vì sao bỏ hằng số, và khi nào Big-O gây hiểu lầm?"
 level: junior
 access: free
-order: 10
+order: 510
+subtopic: algorithms
 tags: [big-o, complexity]
 posts: [thuat-toan-co-ban, cau-truc-du-lieu]
 related: [arraylist-vs-linkedlist, java-arrays-sort-timsort]

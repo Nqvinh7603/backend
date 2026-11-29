@@ -2,7 +2,8 @@
 title: "How do you design SSO properly: parent-domain cookies, logout, and linking accounts by email?"
 level: senior
 access: pro
-order: 190
+order: 350
+subtopic: spring-security-oauth
 tags: [sso, oidc, logout, account-linking]
 posts: [phan-quyen-rbac-sso-va-oauth2]
 related: [oauth2-vs-oidc-authorization-code-pkce, jwt-revocation-logout-all-devices, spa-token-storage-cookie-flags]

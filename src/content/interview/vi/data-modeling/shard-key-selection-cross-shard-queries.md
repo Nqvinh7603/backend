@@ -2,7 +2,8 @@
 title: "Chọn shard key thế nào, và xử lý truy vấn không đi theo shard key ra sao?"
 level: senior
 access: pro
-order: 1260
+order: 630
+subtopic: partition-sharding
 tags: [sharding, shard-key, data-modeling]
 posts: [sharding-chon-shard-key-va-resharding]
 related: [partition-vs-sharding, db-sharding-consistent-hashing-resharding, multi-tenant-database-isolation-models]

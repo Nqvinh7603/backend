@@ -2,7 +2,8 @@
 title: "What is idempotency and why do distributed systems need it?"
 level: junior
 access: free
-order: 90
+order: 320
+subtopic: resilience
 tags: [idempotency, delivery-semantics, distributed-systems]
 posts: [idempotency-trong-he-thong-phan-tan]
 related: [idempotency-key-external-call-timeout, timeout-retry-backoff-jitter, webhook-handler-security-ordering]

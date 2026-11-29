@@ -2,7 +2,8 @@
 title: "Làm tìm kiếm lai ngay trong PostgreSQL hay đưa sang Elasticsearch? Bạn quyết định dựa vào gì?"
 level: senior
 access: pro
-order: 250
+order: 330
+subtopic: rag-search
 tags: [hybrid-search, elasticsearch, postgresql, trade-off]
 posts: [tim-kiem-lai-full-text-vector-rerank]
 related: [hybrid-search-and-reciprocal-rank-fusion, llm-reduce-latency-p99, what-is-rag-and-when-pgvector-is-enough]

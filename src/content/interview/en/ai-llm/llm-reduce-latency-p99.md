@@ -2,7 +2,8 @@
 title: "An LLM feature has a 9-second p99: how do you bring latency down?"
 level: senior
 access: pro
-order: 60
+order: 140
+subtopic: llm-calls
 tags: [llm, latency, streaming, prompt-caching]
 posts: [chi-phi-va-do-tre-llm-api, goi-llm-tu-backend, tim-kiem-lai-full-text-vector-rerank]
 related: [llm-streaming-sse-vs-async-job, prompt-caching-prefix-cache-miss, hybrid-search-and-reciprocal-rank-fusion, hybrid-search-postgres-or-elasticsearch]

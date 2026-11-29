@@ -2,7 +2,8 @@
 title: "How do you get the 3 latest orders of each customer (top-N per group)?"
 level: mid
 access: free
-order: 180
+order: 340
+subtopic: window-cte-classics
 tags: [sql-interview, window-function, lateral]
 posts: [cte-de-quy-window-function-va-bang-tam]
 related: [window-function-vs-group-by, sql-second-highest-salary, composite-index-leftmost-prefix]

@@ -2,7 +2,8 @@
 title: "CascadeType.REMOVE và orphanRemoval khác nhau ra sao?"
 level: mid
 access: free
-order: 70
+order: 320
+subtopic: relationships
 tags: [cascade, relationships]
 posts: [jpa-quan-he-va-persistence-context]
 related: [jpa-owning-side-mappedby, jpa-many-to-many-vs-join-entity]

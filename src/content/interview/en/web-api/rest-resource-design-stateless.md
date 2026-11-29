@@ -2,7 +2,8 @@
 title: "How do you design good REST resource URLs, and what does stateless mean in REST?"
 level: mid
 access: free
-order: 80
+order: 250
+subtopic: rest-design
 tags: [rest, api-design, stateless]
 posts: [thiet-ke-rest-api-spring-boot, thiet-ke-rest-api-nang-cao]
 related: [http-methods-get-post-put-delete, offset-vs-keyset-pagination, rest-api-versioning-breaking-changes]

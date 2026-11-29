@@ -2,7 +2,8 @@
 title: "@Retention có những giá trị nào? Annotation processor (như Lombok) khác reflection ở đâu?"
 level: mid
 access: pro
-order: 1110
+order: 820
+subtopic: reflection-annotations
 tags: [annotation, annotation-processor, lombok]
 posts: [reflection-annotation-va-annotation-processor]
 related: [java-reflection-uses-and-costs, spring-jdk-dynamic-proxy-vs-cglib]

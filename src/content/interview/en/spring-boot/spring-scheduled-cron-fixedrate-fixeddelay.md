@@ -2,7 +2,8 @@
 title: "How do you schedule jobs with @Scheduled in Spring? How do cron, fixedRate and fixedDelay differ?"
 level: junior
 access: free
-order: 230
+order: 610
+subtopic: jobs-ops
 tags: [scheduling, cron, scheduled]
 posts: [cron-job]
 related: [spring-scheduled-pitfalls-thread-pool, distributed-scheduled-jobs-quartz-shedlock]

@@ -2,7 +2,8 @@
 title: "Liskov Substitution là gì? Vì sao Square extends Rectangle sai, và còn ví dụ vi phạm nào khác?"
 level: mid
 access: free
-order: 130
+order: 240
+subtopic: solid
 tags: [solid, lsp, inheritance]
 posts: [solid-voi-vi-du-java, ke-thua-dong-goi-va-da-hinh]
 related: [composition-over-inheritance, overloading-vs-overriding-dispatch, srp-and-interface-segregation]

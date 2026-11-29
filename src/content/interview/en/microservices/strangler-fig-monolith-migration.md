@@ -2,7 +2,8 @@
 title: "How would you split a monolith running in production into microservices, step by step?"
 level: senior
 access: pro
-order: 230
+order: 140
+subtopic: boundaries
 tags: [microservices, migration, strangler-fig]
 posts: [microservices-ranh-gioi-service]
 related: [monolith-vs-microservices-tradeoffs, microservice-boundaries-database-per-service, kafka-dual-write-outbox]

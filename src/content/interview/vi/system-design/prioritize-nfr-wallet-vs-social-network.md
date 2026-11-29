@@ -2,7 +2,8 @@
 title: "Làm sao biết NFR nào quan trọng nhất? Ví điện tử khác mạng xã hội ra sao?"
 level: mid
 access: pro
-order: 30
+order: 130
+subtopic: approach
 tags: [nfr, requirements, trade-off]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau]
 related: [functional-vs-non-functional-requirements, cap-theorem-in-system-design, design-e-wallet-money-transfer]

@@ -2,7 +2,8 @@
 title: "How do JPA, Hibernate, JdbcTemplate and MyBatis differ? When do you pick each?"
 level: junior
 access: free
-order: 10
+order: 110
+subtopic: setup-mapping
 tags: [orm, jdbc, hibernate]
 posts: [orm-va-jpa]
 related: [jpa-persistence-context-first-level-cache, spring-data-jpa-derived-query-jpql-modifying]

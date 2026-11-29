@@ -2,7 +2,8 @@
 title: "Bạn bắt đầu thiết kế schema cho một tính năng mới thế nào?"
 level: mid
 access: pro
-order: 1070
+order: 110
+subtopic: schema-basics
 tags: [data-modeling, normalization, schema]
 posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay]
 related: [foreign-keys-and-relationship-tables, audit-columns-soft-delete-triggers, json-column-vs-relational-columns]

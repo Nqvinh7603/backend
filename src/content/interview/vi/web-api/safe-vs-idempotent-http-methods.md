@@ -2,7 +2,8 @@
 title: "Safe và idempotent khác nhau thế nào? Cho ví dụ method idempotent nhưng không safe?"
 level: junior
 access: free
-order: 50
+order: 230
+subtopic: rest-design
 tags: [http, idempotency, rest]
 posts: [web-va-rest-api, thiet-ke-rest-api-nang-cao]
 related: [http-methods-get-post-put-delete, put-vs-patch-rest-api, idempotency-key-rest-api]

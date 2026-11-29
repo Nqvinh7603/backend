@@ -2,7 +2,8 @@
 title: "OWASP Top 10 gồm những gì, và áp dụng vào dự án Spring Boot ra sao?"
 level: mid
 access: free
-order: 160
+order: 540
+subtopic: web-attacks
 tags: [owasp, ssrf, spring-boot]
 posts: [tan-cong-web-va-owasp-top-10]
 related: [idor-object-level-authorization, sql-injection-prevention-java, xss-vs-csrf-and-csp, csrf-protection-when-to-disable]

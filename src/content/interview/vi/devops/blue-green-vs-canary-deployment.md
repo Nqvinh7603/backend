@@ -2,7 +2,8 @@
 title: "Rolling, blue-green và canary khác nhau thế nào? Feature flag giúp gì cho deploy?"
 level: mid
 access: pro
-order: 170
+order: 430
+subtopic: delivery
 tags: [deployment, canary, blue-green, feature-flag]
 posts: [chien-luoc-deploy-rolling-blue-green-canary]
 related: [zero-downtime-rolling-update-graceful-shutdown, db-migration-during-rolling-deploy, logs-metrics-traces-incident-debug]

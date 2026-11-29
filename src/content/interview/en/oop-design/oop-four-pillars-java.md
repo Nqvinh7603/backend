@@ -2,7 +2,8 @@
 title: "What are the four pillars of OOP, and does Java support multiple inheritance?"
 level: junior
 access: free
-order: 40
+order: 140
+subtopic: oop-basics
 tags: [oop, inheritance, polymorphism]
 posts: [ke-thua-dong-goi-va-da-hinh]
 related: [overloading-vs-overriding-dispatch, composition-over-inheritance, abstract-class-vs-interface]

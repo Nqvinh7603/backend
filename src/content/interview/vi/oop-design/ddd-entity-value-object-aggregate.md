@@ -2,7 +2,8 @@
 title: "Entity, value object và aggregate trong DDD là gì? Thiết kế ranh giới aggregate thế nào?"
 level: mid
 access: free
-order: 310
+order: 710
+subtopic: ddd
 tags: [ddd, aggregate, value-object]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-application-vs-domain-service, ddd-bounded-context-integration, domain-model-vs-jpa-entity]

@@ -2,7 +2,8 @@
 title: "How do the Proxy and Decorator patterns differ? Which one does Spring AOP use?"
 level: mid
 access: free
-order: 400
+order: 440
+subtopic: structural-behavioral-patterns
 tags: [design-pattern, structural, proxy, aop]
 posts: [spring-aop-proxy-advice-va-bean-post-processor, design-pattern-qua-refactor]
 related: [adapter-pattern-vs-facade-decorator, spring-jdk-dynamic-proxy-vs-cglib, spring-aop-concepts-advice-order, transactional-self-invocation-rollback-rules]

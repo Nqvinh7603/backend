@@ -2,7 +2,8 @@
 title: "Walk me through a pet project you designed end-to-end: the topic, the architecture, and why not microservices from day one?"
 level: mid
 access: pro
-order: 250
+order: 620
+subtopic: money-booking
 tags: [pet-project, architecture, monolith]
 posts: [du-an-miniwallet-vi-dien-tu, pet-project-thuc-hanh]
 related: [design-e-wallet-money-transfer, booking-system-data-model, trade-off-analysis-like-senior]

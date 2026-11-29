@@ -2,7 +2,8 @@
 title: "What is check-then-act? Two requests both \"create if missing\" — how do you avoid duplicates?"
 level: mid
 access: pro
-order: 120
+order: 330
+subtopic: concurrency-control
 tags: [race-condition, unique-constraint, upsert]
 posts: [dat-ve-may-bay-giu-ghe-dong-thoi, transaction-isolation-locking, xu-ly-loi-spring-boot]
 related: [concurrent-seat-booking-no-double-sell, database-deadlock-prevention, lost-update-write-skew-serializable]

@@ -2,7 +2,8 @@
 title: "Service Spring Boot quá tải: request xếp hàng ở đâu, và vì sao client lúc thấy connect timeout, lúc thấy 502, 503 hay 504?"
 level: senior
 access: pro
-order: 230
+order: 440
+subtopic: failure-handling
 tags: [performance, tomcat, load-balancer, troubleshooting]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [timeout-budget-sync-service-calls, l4-vs-l7-load-balancer, stale-tcp-connections-after-db-failover]

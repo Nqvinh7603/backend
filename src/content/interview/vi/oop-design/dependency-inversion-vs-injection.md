@@ -2,7 +2,8 @@
 title: "Dependency Inversion khác Dependency Injection thế nào? Có cần interface cho mọi bean không?"
 level: mid
 access: free
-order: 140
+order: 250
+subtopic: solid
 tags: [solid, dip, dependency-injection, spring]
 posts: [solid-voi-vi-du-java, kien-truc-layered-hexagonal-clean]
 related: [open-closed-principle, hexagonal-ports-and-adapters, solid-principles-overview]

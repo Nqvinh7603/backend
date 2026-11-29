@@ -2,7 +2,8 @@
 title: "What do you need before you can use binary search, and what are the usual implementation bugs?"
 level: junior
 access: free
-order: 80
+order: 530
+subtopic: algorithms
 tags: [algorithms, binary-search]
 posts: [de-quy-va-tim-kiem-nhi-phan]
 related: [big-o-complexity, recursion-base-case-stack-overflow]

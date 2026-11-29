@@ -2,7 +2,8 @@
 title: "Which date-time format should an API return, and where do Jackson/JDBC get dates wrong?"
 level: mid
 access: pro
-order: 1090
+order: 320
+subtopic: time-data
 tags: [date-time, jackson, api]
 posts: [luu-ngay-gio-trong-database-va-json]
 related: [timestamp-vs-datetime-timestamptz, future-appointments-timezone-recurring]

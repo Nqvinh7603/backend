@@ -2,7 +2,8 @@
 title: "Component scan hoạt động thế nào? Vì sao có @Service mà Spring vẫn báo không tìm thấy bean?"
 level: junior
 access: free
-order: 330
+order: 130
+subtopic: ioc-beans
 tags: [component-scan, bean, spring-boot]
 posts: [spring-boot-auto-configuration-va-vong-doi, ioc-va-dependency-injection]
 related: [springbootapplication-and-starters, spring-component-vs-bean-annotation, custom-spring-boot-starter-auto-configuration]

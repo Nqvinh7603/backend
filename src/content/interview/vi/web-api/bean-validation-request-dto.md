@@ -2,7 +2,8 @@
 title: "Validate request DTO trong Spring thế nào, và vì sao validation ở tầng API chưa đủ?"
 level: mid
 access: pro
-order: 90
+order: 260
+subtopic: rest-design
 tags: [validation, spring, dto]
 posts: [dto-response-va-validation-rest-spring]
 related: [jpa-entity-vs-dto-api-response, put-vs-patch-rest-api, spring-api-error-response-design]

@@ -2,7 +2,8 @@
 title: "How do you find and delete duplicate rows, keep one, and prevent duplicates afterwards?"
 level: mid
 access: pro
-order: 190
+order: 350
+subtopic: window-cte-classics
 tags: [sql-interview, data-cleanup, constraints]
 posts: [bai-tap-sql-join-group-by]
 related: [window-function-vs-group-by, database-constraints-vs-app-validation, add-index-on-large-production-table]

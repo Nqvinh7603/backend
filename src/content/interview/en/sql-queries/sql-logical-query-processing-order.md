@@ -2,7 +2,8 @@
 title: "What is the logical processing order of a SELECT, and why can't WHERE use a SELECT alias?"
 level: junior
 access: free
-order: 90
+order: 130
+subtopic: sql-basics
 tags: [sql-basics, query-execution]
 posts: [database-erd-join-group-by, sql-chay-the-nao-va-execution-plan]
 related: [where-vs-having-group-by, window-function-vs-group-by, explain-vs-explain-analyze]

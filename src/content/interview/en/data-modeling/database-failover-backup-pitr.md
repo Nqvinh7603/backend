@@ -2,7 +2,8 @@
 title: "How do you fail over correctly when the primary dies, and why don't replicas replace backups + PITR?"
 level: senior
 access: pro
-order: 1250
+order: 530
+subtopic: replication-ha
 tags: [failover, backup, pitr, replication]
 posts: [replication-primary-replica-va-tach-doc-ghi]
 related: [primary-replica-replication-lag, read-your-writes-replica-routing-spring, acid-vs-base-cap-database]

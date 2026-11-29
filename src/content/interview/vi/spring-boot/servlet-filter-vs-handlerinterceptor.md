@@ -2,7 +2,8 @@
 title: "Servlet filter và HandlerInterceptor khác nhau thế nào? Exception ném trong filter có tới @ControllerAdvice không?"
 level: mid
 access: pro
-order: 160
+order: 460
+subtopic: web-mvc
 tags: [filter, interceptor, spring-security, error-handling]
 posts: [spring-mvc-dispatcherservlet-va-view, xu-ly-loi-spring-boot, loi-thuong-gap-spring-boot-va-cach-debug]
 related: [spring-mvc-dispatcherservlet-request-flow, spring-restcontrolleradvice-exception-handling, spring-api-error-response-design]

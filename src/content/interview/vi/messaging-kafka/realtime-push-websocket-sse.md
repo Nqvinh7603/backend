@@ -2,7 +2,8 @@
 title: "Polling, long polling, SSE và WebSocket khác nhau thế nào, và đẩy realtime cho rất nhiều người xem ra sao?"
 level: junior
 access: pro
-order: 40
+order: 140
+subtopic: messaging-basics
 tags: [websocket, sse, realtime]
 posts: [giao-tiep-realtime-va-message-broker]
 related: [why-message-broker, queue-vs-pubsub-push-pull]

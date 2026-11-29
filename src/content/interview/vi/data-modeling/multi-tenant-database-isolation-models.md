@@ -2,7 +2,8 @@
 title: "Thiết kế dữ liệu multi-tenant: chung bảng có tenant_id, schema mỗi tenant hay database mỗi tenant?"
 level: senior
 access: pro
-order: 1280
+order: 440
+subtopic: domain-cases
 tags: [multi-tenant, saas, data-isolation]
 posts: [sharding-chon-shard-key-va-resharding]
 related: [shard-key-selection-cross-shard-queries, sql-view-vs-materialized-view]

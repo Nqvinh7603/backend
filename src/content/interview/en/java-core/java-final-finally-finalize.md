@@ -2,7 +2,8 @@
 title: "What is the difference between final, finally and finalize? Does finally always run?"
 level: junior
 access: free
-order: 120
+order: 410
+subtopic: classes-enums-records
 tags: [final, exceptions]
 posts: [exception-trong-java, bat-bien-equals-hashcode-va-final]
 related: [java-checked-vs-unchecked-exceptions, try-with-resources-suppressed-exceptions, java-immutable-class-design]

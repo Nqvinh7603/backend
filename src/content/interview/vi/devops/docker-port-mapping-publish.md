@@ -2,7 +2,8 @@
 title: "Port mapping trong Docker là gì? -p, EXPOSE và -P khác nhau thế nào?"
 level: junior
 access: free
-order: 295
+order: 260
+subtopic: docker
 tags: [docker, network, port]
 posts: [docker-cho-spring-boot]
 related: [docker-network-drivers-dns, dockerfile-basics-instructions, nginx-in-front-of-spring-boot]

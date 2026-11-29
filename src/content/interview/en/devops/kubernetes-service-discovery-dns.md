@@ -2,7 +2,8 @@
 title: "How does service discovery work in Kubernetes, from the DNS name to the pod?"
 level: mid
 access: pro
-order: 85
+order: 330
+subtopic: kubernetes
 tags: [kubernetes, service-discovery, dns, kube-proxy]
 posts: [kubernetes-cho-backend-dev]
 related: [service-discovery-eureka-vs-kubernetes, kubernetes-pod-deployment-service, kubernetes-readiness-liveness-probes]

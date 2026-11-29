@@ -2,7 +2,8 @@
 title: "What are virtual memory, page faults and the page cache? Should you worry when free shows little free RAM?"
 level: junior
 access: pro
-order: 10
+order: 210
+subtopic: os-under-jvm
 tags: [virtual-memory, page-cache, linux]
 posts: [bo-nho-ao-page-cache-va-jvm, io-model-epoll-va-file-descriptor]
 related: [jvm-rss-vs-xmx-kubernetes-memory, file-descriptor-too-many-open-files]

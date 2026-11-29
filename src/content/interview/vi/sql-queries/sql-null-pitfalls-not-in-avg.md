@@ -2,7 +2,8 @@
 title: "NULL trong SQL có những bẫy gì? Vì sao NOT IN có thể trả về rỗng?"
 level: mid
 access: free
-order: 140
+order: 250
+subtopic: joins-subqueries
 tags: [null, sql-basics]
 posts: [database, bai-tap-sql-e-learning]
 related: [count-star-vs-count-column, exists-vs-in-vs-join-subquery, left-join-filter-on-vs-where]

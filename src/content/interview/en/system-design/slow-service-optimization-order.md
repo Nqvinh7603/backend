@@ -2,7 +2,8 @@
 title: "A service is slow or overloaded every morning at 9 a.m. In what order do you optimise?"
 level: mid
 access: pro
-order: 100
+order: 340
+subtopic: scale-reliability
 tags: [performance, problem-solving, caching]
 posts: [nguyen-tac-scalability-performance-availability, giai-quyet-van-de-va-trade-off]
 related: [p99-latency-vs-average, blameless-postmortem-action-items, overload-protection-traffic-spike]

@@ -2,7 +2,8 @@
 title: "Thiết kế quan hệ 1–1, 1–N, N–N và khoá ngoại thế nào? Có nên bỏ foreign key?"
 level: mid
 access: pro
-order: 1060
+order: 130
+subtopic: schema-basics
 tags: [data-modeling, foreign-key, relationships]
 posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay, database-erd-join-group-by, bai-tap-sql-e-learning]
 related: [data-modeling-process-new-feature, shard-key-selection-cross-shard-queries, database-normalization-1nf-2nf-3nf, primary-key-vs-unique-key]

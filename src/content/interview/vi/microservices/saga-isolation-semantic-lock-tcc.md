@@ -2,7 +2,8 @@
 title: "Saga thiếu isolation: bạn chống lost update thế nào, và khi nào dùng TCC thay vì saga?"
 level: senior
 access: pro
-order: 180
+order: 430
+subtopic: distributed-transactions
 tags: [saga, tcc, isolation, concurrency]
 posts: [distributed-transaction-saga-2pc-outbox]
 related: [saga-orchestration-vs-choreography, two-phase-commit-drawbacks, idempotency-key-external-call-timeout]

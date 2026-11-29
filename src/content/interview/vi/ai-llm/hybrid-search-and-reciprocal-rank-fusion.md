@@ -2,7 +2,8 @@
 title: "Tìm kiếm lai (hybrid search) là gì, và vì sao ghép kết quả bằng Reciprocal Rank Fusion?"
 level: mid
 access: free
-order: 230
+order: 320
+subtopic: rag-search
 tags: [hybrid-search, rrf, full-text-search, vector-search]
 posts: [tim-kiem-lai-full-text-vector-rerank]
 related: [llm-reduce-latency-p99, hybrid-search-postgres-or-elasticsearch, what-is-rag-and-when-pgvector-is-enough]

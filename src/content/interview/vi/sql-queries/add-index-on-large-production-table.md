@@ -2,7 +2,8 @@
 title: "Bạn quyết định và thêm một index (kể cả unique) lên bảng 200 triệu dòng đang chạy production thế nào?"
 level: senior
 access: pro
-order: 370
+order: 480
+subtopic: indexes
 tags: [index, production, migration]
 posts: [explain-analyze-postgres-thuc-hanh, index-ben-trong-b-tree-clustered-heap]
 related: [how-database-index-works-btree, sql-find-delete-duplicate-rows, slow-query-investigation-sql]

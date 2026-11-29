@@ -2,7 +2,8 @@
 title: "What is a JPA Specification, how does it differ from query methods, and how do you use it for dynamic filters?"
 level: mid
 access: pro
-order: 270
+order: 520
+subtopic: data-access
 tags: [jpa, specification, spring-data, filtering]
 posts: [phan-trang-va-loc-dong-jpa-specification, gio-hang-va-dat-hang-spring]
 related: [spring-data-pagination-pageable, slow-search-pagination-large-table, jpa-lazyinitializationexception-osiv]

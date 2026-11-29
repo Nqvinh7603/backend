@@ -2,7 +2,8 @@
 title: "Static và instance member khác nhau thế nào? Vì sao static mutable state nguy hiểm trong Spring?"
 level: junior
 access: free
-order: 30
+order: 130
+subtopic: oop-basics
 tags: [oop, static, spring]
 posts: [lap-trinh-huong-doi-tuong]
 related: [java-class-object-constructor, singleton-pattern-java-spring]

@@ -2,7 +2,8 @@
 title: "How do you update counters and click statistics correctly and fast?"
 level: mid
 access: pro
-order: 1110
+order: 410
+subtopic: domain-cases
 tags: [counter, lost-update, aggregation, hyperloglog]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich, quy-trinh-data-modeling-va-table-template]
 related: [sql-view-vs-materialized-view, btree-lsm-columnar-storage-engines]

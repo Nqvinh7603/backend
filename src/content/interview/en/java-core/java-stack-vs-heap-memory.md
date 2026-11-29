@@ -2,7 +2,8 @@
 title: "What is the difference between stack and heap? When do StackOverflowError and OutOfMemoryError occur?"
 level: mid
 access: free
-order: 210
+order: 120
+subtopic: how-java-runs
 tags: [memory, jvm]
 posts: [java-co-ban-phan-2, bien-va-kieu-du-lieu-java]
 related: [java-pass-by-value, java-primitive-types-and-default-values, inner-class-lambda-memory-leak]

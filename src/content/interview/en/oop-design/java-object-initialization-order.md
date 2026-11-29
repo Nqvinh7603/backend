@@ -2,7 +2,8 @@
 title: "What is Java's object initialization order, and why not call overridable methods from a constructor?"
 level: mid
 access: free
-order: 60
+order: 160
+subtopic: oop-basics
 tags: [oop, constructor, initialization]
 posts: [abstract-class-va-interface, template-method-va-composition, observer-pattern-va-spring-event]
 related: [java-class-object-constructor, observer-pattern-pitfalls]

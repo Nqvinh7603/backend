@@ -2,7 +2,8 @@
 title: "What is type erasure and what limitations does it bring?"
 level: mid
 access: free
-order: 1060
+order: 630
+subtopic: generics
 tags: [generics, type-erasure]
 posts: [generics-trong-java]
 related: [generics-wildcards-pecs, java-reflection-uses-and-costs]

@@ -2,7 +2,8 @@
 title: "How do resultType and resultMap differ in MyBatis? How do you map nested objects and collections?"
 level: junior
 access: free
-order: 220
+order: 520
+subtopic: mybatis
 tags: [mybatis, result-mapping]
 posts: [orm-va-jpa]
 related: [mybatis-dynamic-sql-xml-vs-annotation, mybatis-n-plus-one-nested-select, jpa-vs-hibernate-vs-jdbc-mybatis]

@@ -2,7 +2,8 @@
 title: "What is in the Java Collections Framework? How do List, Set, Map and Queue differ?"
 level: junior
 access: free
-order: 260
+order: 110
+subtopic: choose-collection
 tags: [collections, list, set, map, queue]
 posts: [java-collections-list-set-map, java-collections-ben-trong-jdk]
 related: [arraylist-vs-linkedlist, hash-linked-tree-set-map-choice, stack-queue-arraydeque, array-vs-arraylist]

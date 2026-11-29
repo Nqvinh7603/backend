@@ -2,7 +2,8 @@
 title: "How do circuit breakers and bulkheads stop cascading failures?"
 level: mid
 access: pro
-order: 80
+order: 330
+subtopic: resilience
 tags: [resilience, circuit-breaker, bulkhead, resilience4j]
 posts: [timeout-retry-va-circuit-breaker]
 related: [timeout-retry-backoff-jitter, api-gateway-spring-cloud-gateway, sync-vs-async-service-communication]

@@ -2,7 +2,8 @@
 title: "Hot keys, big keys and slow commands are pushing Redis p99 up: how do you find and fix them?"
 level: senior
 access: pro
-order: 170
+order: 520
+subtopic: redis-ops
 tags: [redis, latency, hot-key, big-key]
 posts: [su-co-cache-avalanche-breakdown-penetration, redis-ben-trong-vi-sao-nhanh]
 related: [why-redis-single-threaded-fast, multi-level-cache-local-redis, redis-counters-at-scale]

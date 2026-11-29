@@ -2,7 +2,8 @@
 title: "How do you split reads and writes in Spring Boot, and guarantee read-your-writes on replicas?"
 level: mid
 access: pro
-order: 1150
+order: 520
+subtopic: replication-ha
 tags: [replication, spring, read-your-writes]
 posts: [replication-primary-replica-va-tach-doc-ghi]
 related: [primary-replica-replication-lag, database-failover-backup-pitr]

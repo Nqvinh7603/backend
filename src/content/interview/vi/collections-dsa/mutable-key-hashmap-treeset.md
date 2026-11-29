@@ -3,6 +3,7 @@ title: "Sửa field của object đang làm key HashMap hoặc nằm trong TreeS
 level: senior
 access: pro
 order: 230
+subtopic: hashmap-inside
 tags: [collections, immutability, hashmap]
 posts: [java-collections-ben-trong-jdk, treemap-comparator-va-iterator]
 related: [equals-hashcode-contract, hashmap-internals, comparator-contract-pitfalls]

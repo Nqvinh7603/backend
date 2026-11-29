@@ -2,7 +2,8 @@
 title: "API gateway làm những việc gì? Route, predicate, filter trong Spring Cloud Gateway là gì?"
 level: mid
 access: pro
-order: 50
+order: 250
+subtopic: communication
 tags: [api-gateway, spring-cloud-gateway, webflux]
 posts: [microservices-ranh-gioi-service, spring-cloud-config-discovery-gateway]
 related: [service-discovery-eureka-vs-kubernetes, spring-cloud-config-runtime-refresh, circuit-breaker-bulkhead-cascading-failure]

@@ -2,7 +2,8 @@
 title: "How does pagination work in Spring Data? How is Page different from Slice?"
 level: junior
 access: free
-order: 260
+order: 510
+subtopic: data-access
 tags: [pagination, spring-data, pageable]
 posts: [phan-trang-va-loc-dong-jpa-specification]
 related: [jpa-specification-dynamic-filtering, slow-search-pagination-large-table]

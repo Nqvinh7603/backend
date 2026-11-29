@@ -2,7 +2,8 @@
 title: "What problem does the Observer pattern solve, and what pitfalls must a publisher avoid?"
 level: mid
 access: pro
-order: 220
+order: 450
+subtopic: structural-behavioral-patterns
 tags: [observer, behavioral-pattern, concurrency]
 posts: [observer-pattern-va-spring-event]
 related: [spring-eventlistener-vs-transactional, java-object-initialization-order]

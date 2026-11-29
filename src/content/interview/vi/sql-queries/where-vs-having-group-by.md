@@ -2,7 +2,8 @@
 title: "WHERE và HAVING khác nhau thế nào?"
 level: junior
 access: free
-order: 110
+order: 140
+subtopic: sql-basics
 tags: [group-by, aggregation, sql-basics]
 posts: [bai-tap-sql-join-group-by, database-erd-join-group-by, database-bai-tap-thu-vien]
 related: [sql-logical-query-processing-order, count-star-vs-count-column, window-function-vs-group-by]

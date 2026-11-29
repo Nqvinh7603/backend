@@ -2,7 +2,8 @@
 title: "String, StringBuilder và StringBuffer khác nhau thế nào? Vì sao nối chuỗi bằng + trong vòng lặp chậm?"
 level: mid
 access: free
-order: 220
+order: 330
+subtopic: strings-equality
 tags: [string, performance]
 posts: [wrapper-bigdecimal-va-string, mang-va-chuoi-java]
 related: [java-string-immutability-string-pool, java-arrays-length-compare-copy]

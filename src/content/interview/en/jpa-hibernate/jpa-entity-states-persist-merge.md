@@ -2,7 +2,8 @@
 title: "What states can a JPA entity be in? How do persist and merge differ?"
 level: mid
 access: pro
-order: 40
+order: 220
+subtopic: persistence-context
 tags: [entity-lifecycle, persist, merge]
 posts: [jpa-persistence-context-va-n-plus-1, orm-va-jpa, jpa-anh-xa-e-learning-va-json]
 related: [jpa-persistence-context-first-level-cache, jpa-dirty-checking-flush-commit]

@@ -2,7 +2,8 @@
 title: "What propagation types does @Transactional have? How does REQUIRES_NEW differ from NESTED?"
 level: senior
 access: pro
-order: 150
+order: 420
+subtopic: spring-transactional
 tags: [spring, transactional, propagation]
 posts: [orm-va-jpa-phan-2]
 related: [transactional-self-invocation-rollback-rules, long-transaction-harm-idle-in-transaction]

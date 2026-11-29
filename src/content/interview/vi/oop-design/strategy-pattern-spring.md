@@ -2,7 +2,8 @@
 title: "Strategy pattern là gì? Trong Spring bạn chọn strategy theo request thế nào?"
 level: junior
 access: free
-order: 200
+order: 410
+subtopic: structural-behavioral-patterns
 tags: [strategy, behavioral-pattern, spring]
 posts: [design-pattern-qua-refactor]
 related: [open-closed-principle, template-method-vs-strategy, factory-method-vs-abstract-factory]

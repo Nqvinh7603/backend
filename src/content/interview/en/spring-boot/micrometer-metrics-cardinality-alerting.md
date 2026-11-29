@@ -2,7 +2,8 @@
 title: "How do Counter, Gauge and Timer differ in Micrometer? How would you set metrics and alerts for a payment API?"
 level: mid
 access: pro
-order: 220
+order: 640
+subtopic: jobs-ops
 tags: [micrometer, metrics, alerting, observability]
 posts: [spring-boot-actuator-va-giam-sat-production, xoa-du-lieu-cu-an-toan]
 related: [spring-boot-actuator-endpoints-security, kubernetes-readiness-liveness-probes, distributed-scheduled-jobs-quartz-shedlock]

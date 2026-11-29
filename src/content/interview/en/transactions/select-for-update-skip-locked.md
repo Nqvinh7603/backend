@@ -2,7 +2,8 @@
 title: "What is FOR UPDATE SKIP LOCKED for, and what are its pitfalls?"
 level: mid
 access: pro
-order: 110
+order: 240
+subtopic: database-locks
 tags: [skip-locked, queue, locking]
 posts: [transaction-isolation-locking, dat-ve-may-bay-giu-ghe-dong-thoi]
 related: [database-deadlock-prevention, concurrent-seat-booking-no-double-sell]

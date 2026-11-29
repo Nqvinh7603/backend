@@ -2,7 +2,8 @@
 title: "In the first ten minutes of a system design round, what do you do with a vague prompt?"
 level: junior
 access: free
-order: 20
+order: 110
+subtopic: approach
 tags: [interview-process, requirements]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau, pet-project-thuc-hanh]
 related: [functional-vs-non-functional-requirements, back-of-envelope-qps-and-downtime, defend-design-trade-offs-in-interview]

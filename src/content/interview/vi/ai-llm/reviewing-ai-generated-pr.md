@@ -2,7 +2,8 @@
 title: "Một agent mở PR 1.400 dòng, test xanh hết: bạn duyệt thế nào?"
 level: senior
 access: pro
-order: 100
+order: 630
+subtopic: ai-written-code
 tags: [code-review, ai-generated-code, pull-request]
 posts: [duyet-code-ai-viet, code-review-hieu-qua]
 related: [ai-written-tests-mutation-testing, ai-refactor-lost-transaction, code-review-what-to-look-for]

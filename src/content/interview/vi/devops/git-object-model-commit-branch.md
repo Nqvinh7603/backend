@@ -2,7 +2,8 @@
 title: "Git lưu dữ liệu thế nào? Commit, branch, staging area và HEAD thực chất là gì?"
 level: junior
 access: free
-order: 10
+order: 110
+subtopic: git
 tags: [git, internals]
 posts: [git, git-branching-merge-rebase]
 related: [git-merge-vs-rebase, git-reset-revert-reflog-undo]

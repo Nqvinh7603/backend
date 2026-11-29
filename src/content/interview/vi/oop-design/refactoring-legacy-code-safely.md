@@ -2,7 +2,8 @@
 title: "Bạn refactor code legacy không có test thế nào cho an toàn, và khi nào không refactor?"
 level: senior
 access: pro
-order: 270
+order: 550
+subtopic: clean-code
 tags: [refactoring, legacy-code, testing]
 posts: [clean-code-loi-boundary-va-refactor, design-pattern-qua-refactor, clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [code-complexity-and-dry, strategy-pattern-spring, clean-code-naming-and-functions]

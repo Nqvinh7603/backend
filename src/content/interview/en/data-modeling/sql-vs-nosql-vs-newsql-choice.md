@@ -2,7 +2,8 @@
 title: "When would you choose NoSQL or NewSQL over PostgreSQL/MySQL?"
 level: mid
 access: pro
-order: 1160
+order: 710
+subtopic: choose-database
 tags: [nosql, newsql, database-choice]
 posts: [chon-database-sql-nosql-newsql]
 related: [acid-vs-base-cap-database, btree-lsm-columnar-storage-engines, partition-vs-sharding]

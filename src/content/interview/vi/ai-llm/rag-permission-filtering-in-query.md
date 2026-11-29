@@ -2,7 +2,8 @@
 title: "Bot RAG nhiều tenant trích tài liệu của chi nhánh khác dù prompt đã dặn “chỉ trả lời theo quyền”. Bạn sửa thế nào?"
 level: senior
 access: pro
-order: 200
+order: 340
+subtopic: rag-search
 tags: [rag, authorization, multi-tenant, pgvector]
 posts: [rag-postgresql-pgvector]
 related: [what-is-rag-and-when-pgvector-is-enough, agent-tool-authorization-least-privilege]

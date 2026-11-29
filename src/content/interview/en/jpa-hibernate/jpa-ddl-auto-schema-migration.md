@@ -2,7 +2,8 @@
 title: "Why avoid ddl-auto=update in production, and how should you manage the schema?"
 level: junior
 access: pro
-order: 20
+order: 130
+subtopic: setup-mapping
 tags: [schema, migration, flyway]
 posts: [orm-va-jpa, jpa-anh-xa-e-learning-va-json]
 related: [jpa-vs-hibernate-vs-jdbc-mybatis]

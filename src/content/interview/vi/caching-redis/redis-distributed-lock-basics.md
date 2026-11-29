@@ -2,7 +2,8 @@
 title: "Cài distributed lock bằng Redis thế nào cho đúng ở mức cơ bản?"
 level: mid
 access: pro
-order: 120
+order: 410
+subtopic: redis-patterns
 tags: [distributed-lock, redis]
 posts: [redis-distributed-lock-review]
 related: [redis-lock-fencing-token, redis-pipeline-transaction-lua]

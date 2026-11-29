@@ -2,7 +2,8 @@
 title: "Which queries can a composite index (a, b, c) serve, and how should you order its columns?"
 level: mid
 access: free
-order: 320
+order: 430
+subtopic: indexes
 tags: [index, composite-index]
 posts: [explain-analyze-postgres-thuc-hanh, database-phan-3, index-ben-trong-b-tree-clustered-heap]
 related: [how-database-index-works-btree, covering-index-and-scan-types, sql-top-n-per-group]

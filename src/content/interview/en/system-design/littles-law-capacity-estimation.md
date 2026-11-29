@@ -2,7 +2,8 @@
 title: "What is Little's Law and how do you use it to estimate capacity?"
 level: mid
 access: free
-order: 60
+order: 220
+subtopic: estimation
 tags: [estimation, capacity, performance]
 posts: [uoc-luong-back-of-the-envelope]
 related: [back-of-envelope-qps-and-downtime, slow-service-optimization-order]

@@ -2,4 +2,23 @@
 title: "SQL & Query Tuning"
 description: "SQL statements, joins, NULLs, window functions, CTEs, indexes, reading execution plans, pagination and connection pools."
 order: 100
+subtopics:
+  - id: sql-basics
+    title: "SQL basics"
+    description: "DDL/DML, keys, execution order, GROUP BY, UNION and views."
+  - id: joins-subqueries
+    title: "JOINs, NULLs and subqueries"
+    description: "JOIN types, ON vs WHERE, fan-out, NULL traps, EXISTS vs IN."
+  - id: window-cte-classics
+    title: "Window functions, CTEs and classic queries"
+    description: "ROW_NUMBER, CTEs, Nth salary, top-N per group, duplicates, trees."
+  - id: indexes
+    title: "Indexes"
+    description: "B+trees, sargability, composite, covering, clustered, indexing big tables."
+  - id: query-tuning
+    title: "Reading plans and tuning queries"
+    description: "EXPLAIN, row estimates, join algorithms, paging and slow queries."
+  - id: connection-pool
+    title: "Connection pools"
+    description: "HikariCP, pool exhaustion and pool sizing."
 ---

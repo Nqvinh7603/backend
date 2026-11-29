@@ -73,4 +73,33 @@ describe("interview knowledge base content", () => {
       }
     }
   });
+
+  // Chủ đề con (bộ câu): _index.md liệt kê subtopics (id, title, description), mỗi câu ghi `subtopic:` trỏ tới một id trong đó.
+  const subtopicsOf = (locale: string, topic: string) => {
+    const { data } = matter(fs.readFileSync(path.join(ROOT, locale, topic, "_index.md"), "utf8"));
+    return (Array.isArray(data.subtopics) ? data.subtopics : []) as { id?: string; title?: string; description?: string }[];
+  };
+
+  it("Given each topic, Then its _index.md lists subtopics with the same ids in both languages, each titled and described", () => {
+    for (const topic of fs.readdirSync(path.join(ROOT, "vi"))) {
+      const [viSubs, enSubs] = [subtopicsOf("vi", topic), subtopicsOf("en", topic)];
+      expect(viSubs.length, `${topic} has subtopics`).toBeGreaterThan(1);
+      expect(enSubs.map((sub) => sub.id), `${topic} en ids`).toEqual(viSubs.map((sub) => sub.id));
+      for (const sub of [...viSubs, ...enSubs]) expect(Boolean(sub.id && sub.title && sub.description), `${topic}/${sub.id}`).toBe(true);
+    }
+  });
+
+  it("Given every question, When grouped into subtopics, Then it names a declared subtopic, the same in both languages, and no subtopic is empty", () => {
+    const enBySlug = new Map(en.map((entry) => [entry.slug, entry]));
+    for (const topic of fs.readdirSync(path.join(ROOT, "vi"))) {
+      const ids = subtopicsOf("vi", topic).map((sub) => sub.id);
+      const used = new Set<unknown>();
+      for (const entry of vi.filter((item) => item.topic === topic)) {
+        expect(ids, `${topic}/${entry.slug} subtopic ${String(entry.data.subtopic)}`).toContain(entry.data.subtopic);
+        expect(enBySlug.get(entry.slug)?.data.subtopic, `${entry.slug} en subtopic`).toBe(entry.data.subtopic);
+        used.add(entry.data.subtopic);
+      }
+      for (const id of ids) expect(used.has(id), `${topic}/${id} is empty`).toBe(true);
+    }
+  });
 });

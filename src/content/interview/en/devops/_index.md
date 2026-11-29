@@ -2,4 +2,23 @@
 title: "DevOps & Cloud"
 description: "Git, Docker, Kubernetes, CI/CD, deployment strategies, twelve-factor, reverse proxies and centralized logging."
 order: 160
+subtopics:
+  - id: git
+    title: "Git"
+    description: "Commits and branches inside, pull, merge, rebase, undo, branching strategy."
+  - id: docker
+    title: "Docker"
+    description: "Containers, images, daily commands, Dockerfiles, networks, ports, volumes, Compose."
+  - id: kubernetes
+    title: "Kubernetes"
+    description: "Pods, Services, probes, DNS, requests/limits and OOMKilled pods."
+  - id: delivery
+    title: "CI/CD and deployment"
+    description: "Pipelines, 12-factor, canary, zero-downtime deploys, migrations, secrets."
+  - id: proxy
+    title: "Proxies and Nginx"
+    description: "Reverse proxies and why Nginx sits in front of Spring Boot."
+  - id: observability
+    title: "Logs, metrics and traces"
+    description: "Log levels, trace IDs, central logging and debugging a slow API."
 ---

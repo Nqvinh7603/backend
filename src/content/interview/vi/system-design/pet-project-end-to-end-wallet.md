@@ -2,7 +2,8 @@
 title: "Kể về một pet project bạn thiết kế end-to-end: chọn đề tài, kiến trúc và vì sao không làm microservices ngay?"
 level: mid
 access: pro
-order: 250
+order: 620
+subtopic: money-booking
 tags: [pet-project, architecture, monolith]
 posts: [du-an-miniwallet-vi-dien-tu, pet-project-thuc-hanh]
 related: [design-e-wallet-money-transfer, booking-system-data-model, trade-off-analysis-like-senior]

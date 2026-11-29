@@ -2,7 +2,8 @@
 title: "TTL trong cache là gì? Đặt TTL quá ngắn hoặc quá dài gây ra vấn đề gì, và chọn TTL thế nào?"
 level: mid
 access: pro
-order: 45
+order: 130
+subtopic: cache-basics
 tags: [cache, ttl, stale-data, stampede]
 posts: [cache-aside-va-invalidation, su-co-cache-avalanche-breakdown-penetration]
 related: [redis-ttl-expiration-eviction, cache-avalanche-breakdown, cache-invalidation-delete-vs-update, cache-aside-pattern]

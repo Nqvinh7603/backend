@@ -2,7 +2,8 @@
 title: "When do you stream an LLM answer over SSE, and when do you make it an async job?"
 level: mid
 access: free
-order: 20
+order: 110
+subtopic: llm-calls
 tags: [llm, streaming, sse, async-job]
 posts: [goi-llm-tu-backend, rest-api-async-job-va-idempotency-key]
 related: [llm-call-timeout-retry-deadline, llm-reduce-latency-p99]

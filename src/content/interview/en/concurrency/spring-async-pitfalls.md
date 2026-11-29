@@ -2,7 +2,8 @@
 title: "What are the pitfalls of @Async in Spring? Why does an @Async method still run synchronously?"
 level: mid
 access: pro
-order: 130
+order: 420
+subtopic: async-virtual-threads
 tags: [spring, async, proxy]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]
 related: [completablefuture-vs-future, threadlocal-leak-context-propagation, executorservice-thread-pool-basics]

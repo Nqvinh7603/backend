@@ -2,7 +2,8 @@
 title: "JIT là gì và ảnh hưởng thế nào tới benchmark hoặc lúc service mới khởi động?"
 level: senior
 access: pro
-order: 350
+order: 140
+subtopic: how-java-runs
 tags: [jit, jvm, performance]
 posts: [java-co-ban]
 related: [jdk-jre-jvm-and-how-java-runs, java-exception-performance-cost, java-lts-versions-and-distributions]

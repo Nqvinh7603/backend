@@ -2,7 +2,8 @@
 title: "Thiết kế data model cho hệ thống đặt phòng: tồn kho theo đêm, giá chốt, tiền và coupon?"
 level: mid
 access: pro
-order: 260
+order: 610
+subtopic: money-booking
 tags: [pet-project, data-model, booking]
 posts: [pet-project-thuc-hanh]
 related: [design-e-wallet-money-transfer, pet-project-end-to-end-wallet]

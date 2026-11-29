@@ -2,7 +2,8 @@
 title: "Service chậm hoặc quá tải mỗi sáng 9 giờ, bạn tối ưu theo thứ tự nào?"
 level: mid
 access: pro
-order: 100
+order: 340
+subtopic: scale-reliability
 tags: [performance, problem-solving, caching]
 posts: [nguyen-tac-scalability-performance-availability, giai-quyet-van-de-va-trade-off]
 related: [p99-latency-vs-average, blameless-postmortem-action-items, overload-protection-traffic-spike]

@@ -2,7 +2,8 @@
 title: "What is the difference between scaling up and scaling out? When do you choose each?"
 level: junior
 access: free
-order: 80
+order: 310
+subtopic: scale-reliability
 tags: [scalability]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [p99-latency-vs-average, overload-protection-traffic-spike]

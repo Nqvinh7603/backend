@@ -2,7 +2,8 @@
 title: "Bounded context là gì? Hai bounded context giao tiếp thế nào mà không dính chặt?"
 level: senior
 access: pro
-order: 330
+order: 730
+subtopic: ddd
 tags: [ddd, bounded-context, integration]
 posts: [ddd-va-cau-truc-package]
 related: [ddd-entity-value-object-aggregate, adapter-pattern-vs-facade-decorator, spring-eventlistener-vs-transactional]

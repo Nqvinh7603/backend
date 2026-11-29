@@ -3,6 +3,7 @@ title: "What do you watch out for when encrypting a PII column such as a nationa
 level: mid
 access: pro
 order: 150
+subtopic: foundations
 tags: [encryption, aes-gcm, pii, kms]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]
 related: [webhook-replay-protection-secret-rotation, password-storage-bcrypt-argon2]

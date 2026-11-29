@@ -2,7 +2,8 @@
 title: "Bạn tin LLM-as-judge tới mức nào, và làm sao biết judge của mình đáng tin?"
 level: senior
 access: pro
-order: 300
+order: 420
+subtopic: testing-llm
 tags: [llm-as-judge, llm-evaluation, bias, calibration]
 posts: [danh-gia-output-llm]
 related: [how-to-test-llm-output, prompt-regression-ci-gate-and-model-alias, llm-prompt-content-logging-pii]

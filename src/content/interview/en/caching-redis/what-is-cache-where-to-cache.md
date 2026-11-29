@@ -2,7 +2,8 @@
 title: "What is a cache, which layers can you cache at, and when shouldn't you cache?"
 level: junior
 access: free
-order: 210
+order: 110
+subtopic: cache-basics
 tags: [cache, cache-layers, latency]
 posts: [cache-aside-va-invalidation, cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-aside-pattern, multi-level-cache-local-redis, http-caching-cache-control-etag, when-not-to-use-cache]

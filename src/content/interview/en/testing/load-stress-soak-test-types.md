@@ -2,7 +2,8 @@
 title: "How do load, stress and soak tests differ, and how do you set goals for a load test?"
 level: junior
 access: free
-order: 80
+order: 310
+subtopic: performance-tests
 tags: [performance-test, load-test]
 posts: [performance-test-load-stress-soak]
 related: [p99-latency-vs-average, throughput-bottleneck-investigation]

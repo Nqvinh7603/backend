@@ -2,7 +2,8 @@
 title: "What are the @Transactional pitfalls: self-invocation, checked exceptions, readOnly and timeout?"
 level: mid
 access: free
-order: 140
+order: 410
+subtopic: spring-transactional
 tags: [spring, transactional, aop]
 posts: [orm-va-jpa-phan-2, ioc-va-dependency-injection, spring-aop-proxy-advice-va-bean-post-processor]
 related: [transactional-propagation-requires-new-nested, lost-update-write-skew-serializable, long-transaction-harm-idle-in-transaction]

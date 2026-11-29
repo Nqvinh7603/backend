@@ -2,7 +2,8 @@
 title: "Why is a JVM's RSS larger than -Xmx? How do you size the memory limit for a Java service on Kubernetes?"
 level: senior
 access: pro
-order: 90
+order: 320
+subtopic: production-troubleshooting
 tags: [kubernetes, container, native-memory, oom]
 posts: [bo-nho-ao-page-cache-va-jvm]
 related: [jvm-runtime-memory-areas, virtual-memory-page-cache-linux, g1-vs-zgc-gc-tuning]

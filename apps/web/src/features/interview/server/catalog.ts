@@ -20,11 +20,13 @@ const INTERVIEW_DIR = process.env.INTERVIEW_DIR ?? path.join(/*turbopackIgnore: 
 export type LevelCounts = Record<QuestionLevel, number>;
 import type { Access } from "@/features/content/status";
 // access: free (mọi thành viên đọc đủ) | pro (bí kíp, chỉ Pro); đã tính cả ghi đè ở trang quản trị.
-export type QuestionBrief = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; access: Access };
+// subtopic: id bộ câu (chủ đề con) trong _index.md của chủ đề; "" nếu câu chưa xếp bộ.
+export type QuestionBrief = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; access: Access; subtopic: string };
+export type Subtopic = { id: string; title: string; description: string };
 export type TopicSummary = { id: string; title: string; description: string; questionCount: number; levels: LevelCounts };
-export type CatalogTopic = TopicSummary & { questions: QuestionBrief[] };
+export type CatalogTopic = TopicSummary & { subtopics: Subtopic[]; questions: QuestionBrief[] };
 type FullQuestion = Omit<QuestionBrief, "access"> & { topic: string; order: number; posts: string[]; related: string[]; markdown: string };
-type FullTopic = Omit<TopicSummary, "questionCount" | "levels"> & { order: number; questions: FullQuestion[] };
+type FullTopic = Omit<TopicSummary, "questionCount" | "levels"> & { order: number; subtopics: Subtopic[]; questions: FullQuestion[] };
 
 // Đọc cả thư mục một lần mỗi tiến trình (giống bài viết): giá trị lớn (kèm Markdown) không đi qua "use cache",
 // vì mục cache bị chép vào dữ liệu prerender của từng trang gọi tới. Các hàm cache bên dưới chỉ trả phần nhỏ.
@@ -63,6 +65,7 @@ async function parseLocale(locale: Locale): Promise<FullTopic[]> {
               topic: id,
               title: String(data.title ?? slug),
               level: isLevel(data.level) ? data.level : "mid",
+              subtopic: typeof data.subtopic === "string" ? data.subtopic : "",
               order: Number.isFinite(data.order) ? Number(data.order) : 9999,
               tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
               posts: Array.isArray(data.posts) ? data.posts.map(String) : [],
@@ -71,7 +74,8 @@ async function parseLocale(locale: Locale): Promise<FullTopic[]> {
             };
           }),
       );
-      return { id, title: String(index.title ?? id), description: String(index.description ?? ""), order: Number(index.order ?? 999), questions: questions.sort(compareQuestions) };
+      const subtopics: Subtopic[] = (Array.isArray(index.subtopics) ? index.subtopics : []).map((sub: Record<string, unknown>) => ({ id: String(sub.id), title: String(sub.title ?? sub.id), description: String(sub.description ?? "") }));
+      return { id, title: String(index.title ?? id), description: String(index.description ?? ""), order: Number(index.order ?? 999), subtopics, questions: questions.sort(compareQuestions) };
     }),
   );
   // Thứ tự nhóm (groups.ts) trước, `order` trong _index.md sau: câu sau / chủ đề tiếp theo đi hết nhóm này rồi sang nhóm kế.
@@ -90,7 +94,7 @@ async function visibleTopics(locale: Locale): Promise<AccessedTopic[]> {
     .filter((topic) => topic.questions.length > 0);
 }
 
-const brief = ({ id, slug, title, level, tags, access }: AccessedQuestion): QuestionBrief => ({ id, slug, title, level, tags, access });
+const brief = ({ id, slug, title, level, tags, access, subtopic }: AccessedQuestion): QuestionBrief => ({ id, slug, title, level, tags, access, subtopic });
 
 function countLevels(questions: { level: QuestionLevel }[]): LevelCounts {
   const counts: LevelCounts = { junior: 0, mid: 0, senior: 0 };
@@ -118,10 +122,10 @@ export async function getTopic(locale: Locale, topicId: string): Promise<Catalog
   "use cache";
   cacheLife("max");
   const topic = (await visibleTopics(locale)).find((item) => item.id === topicId);
-  return topic && { ...summary(topic), questions: topic.questions.map(brief) };
+  return topic && { ...summary(topic), subtopics: topic.subtopics, questions: topic.questions.map(brief) };
 }
 
-export type GroupTopic = { id: string; title: string; questionCount: number };
+export type GroupTopic = { id: string; title: string; questionCount: number; subtopics: Subtopic[] };
 export type GroupSummary = { id: string; title: string; description: string; questionCount: number; levels: LevelCounts; topics: GroupTopic[]; slugs: string[] };
 export type CatalogGroup = Omit<GroupSummary, "slugs"> & { questions: (QuestionBrief & { topic: string })[] };
 
@@ -137,7 +141,7 @@ function groupsOf(locale: Locale, topics: AccessedTopic[]) {
         description: group.description[locale],
         questionCount: questions.length,
         levels: countLevels(questions),
-        topics: members.map((topic) => ({ id: topic.id, title: topic.title, questionCount: topic.questions.length })),
+        topics: members.map((topic) => ({ id: topic.id, title: topic.title, questionCount: topic.questions.length, subtopics: topic.subtopics })),
         members,
       };
     });
@@ -197,7 +201,7 @@ export function withHeadingAnchors(html: string) {
 
 type Link = { title: string; href: string };
 export type QuestionPageData = {
-  topic: { id: string; title: string };
+  topic: { id: string; title: string; subtopics: Subtopic[] };
   items: QuestionBrief[];
   index: number;
   question: QuestionBrief;
@@ -228,7 +232,7 @@ export async function getQuestionPage(locale: Locale, topicId: string, questionS
   const postTitles = new Map((await getPosts(locale)).map((post) => [post.slug, post.title]));
   const next = topics[topicIndex + 1];
   return {
-    topic: { id: topic.id, title: topic.title },
+    topic: { id: topic.id, title: topic.title, subtopics: topic.subtopics },
     items: topic.questions.map(brief),
     index,
     question: brief(question),
@@ -279,7 +283,7 @@ export async function getQuestionLocked(locale: Locale, topicId: string, questio
   const index = topic?.questions.findIndex((item) => item.slug === questionSlug) ?? -1;
   if (!topic || index === -1) return undefined;
   const next = topics[topicIndex + 1];
-  return { topic: { id: topic.id, title: topic.title }, items: topic.questions.map(brief), index, question: brief(topic.questions[index]), nextTopic: next && { id: next.id, title: next.title } };
+  return { topic: { id: topic.id, title: topic.title, subtopics: topic.subtopics }, items: topic.questions.map(brief), index, question: brief(topic.questions[index]), nextTopic: next && { id: next.id, title: next.title } };
 }
 
 export type PostInterviewLinks = { topics: { id: string; title: string; href: string }[]; questions: (Link & { level: QuestionLevel })[] };

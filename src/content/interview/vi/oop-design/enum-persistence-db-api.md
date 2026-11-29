@@ -2,7 +2,8 @@
 title: "Lưu enum xuống database và trả qua REST API thế nào để tiến hoá an toàn?"
 level: senior
 access: pro
-order: 380
+order: 540
+subtopic: clean-code
 tags: [enum, database, api, jackson]
 posts: [enum-trong-database-va-api]
 related: [sealed-interface-vs-enum, layered-architecture-entity-dto, factory-method-vs-abstract-factory]

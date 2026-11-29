@@ -2,7 +2,8 @@
 title: "The LLM provider slows down and returns 429, and the whole service goes down with it: how do you diagnose and fix it?"
 level: senior
 access: pro
-order: 30
+order: 130
+subtopic: llm-calls
 tags: [llm, incident, bulkhead, circuit-breaker, fallback]
 posts: [goi-llm-tu-backend, timeout-retry-va-circuit-breaker]
 related: [llm-call-timeout-retry-deadline, circuit-breaker-bulkhead-cascading-failure]

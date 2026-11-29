@@ -2,7 +2,8 @@
 title: "How do you design a flight booking schema: seat inventory, overbooking and the flight search index?"
 level: mid
 access: pro
-order: 1130
+order: 430
+subtopic: domain-cases
 tags: [booking, data-modeling, index]
 posts: [thiet-ke-database-dat-ve-may-bay]
 related: [homestay-booking-prevent-double-booking, foreign-keys-and-relationship-tables, timestamp-vs-datetime-timestamptz]

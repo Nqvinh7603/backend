@@ -2,7 +2,8 @@
 title: "Heartbeat, session.timeout.ms và max.poll.interval.ms khác nhau thế nào, và xử lý record mất nhiều phút ra sao?"
 level: mid
 access: pro
-order: 130
+order: 420
+subtopic: consumer
 tags: [kafka, consumer, liveness]
 posts: [kafka-consumer-group-rebalance-va-liveness, cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]
 related: [kafka-consumer-group-basics, kafka-rebalance-protocols, kafka-offset-commit-strategies]

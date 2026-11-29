@@ -2,7 +2,8 @@
 title: "Throughput dừng ở 800 req/s trong khi CPU của service chỉ 40%, bạn điều tra thế nào?"
 level: senior
 access: pro
-order: 110
+order: 320
+subtopic: performance-tests
 tags: [performance, bottleneck, troubleshooting]
 posts: [performance-test-load-stress-soak]
 related: [load-stress-soak-test-types, p99-latency-vs-average]

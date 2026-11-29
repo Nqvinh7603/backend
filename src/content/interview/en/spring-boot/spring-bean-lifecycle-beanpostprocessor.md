@@ -2,7 +2,8 @@
 title: "What are the steps of a bean's lifecycle? How do BeanPostProcessor and BeanFactoryPostProcessor differ?"
 level: mid
 access: free
-order: 60
+order: 170
+subtopic: ioc-beans
 tags: [bean-lifecycle, beanpostprocessor, startup]
 posts: [ioc-va-dependency-injection, spring-aop-proxy-advice-va-bean-post-processor, spring-boot-auto-configuration-va-vong-doi]
 related: [ioc-vs-dependency-injection-spring, spring-jdk-dynamic-proxy-vs-cglib, spring-boot-auto-configuration-how-it-works]

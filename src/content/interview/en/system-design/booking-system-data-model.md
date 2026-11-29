@@ -2,7 +2,8 @@
 title: "Design the data model for a booking system: nightly inventory, locked-in prices, money and coupons?"
 level: mid
 access: pro
-order: 260
+order: 610
+subtopic: money-booking
 tags: [pet-project, data-model, booking]
 posts: [pet-project-thuc-hanh]
 related: [design-e-wallet-money-transfer, pet-project-end-to-end-wallet]

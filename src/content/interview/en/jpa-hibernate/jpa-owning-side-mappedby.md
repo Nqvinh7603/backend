@@ -2,7 +2,8 @@
 title: "What is the owning side of a JPA relationship, and what is mappedBy for?"
 level: junior
 access: free
-order: 60
+order: 310
+subtopic: relationships
 tags: [relationships, mappedby, foreign-key]
 posts: [jpa-quan-he-va-persistence-context]
 related: [jpa-cascade-remove-vs-orphan-removal, jpa-many-to-many-vs-join-entity, jpa-fetch-type-lazy-vs-eager]

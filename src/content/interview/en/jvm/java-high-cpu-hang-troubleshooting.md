@@ -2,7 +2,8 @@
 title: "A Java service in production is at 100% CPU, or hung and not responding. How do you investigate?"
 level: senior
 access: pro
-order: 100
+order: 330
+subtopic: production-troubleshooting
 tags: [troubleshooting, thread-dump, cpu, production]
 posts: [garbage-collector-g1-zgc-va-oom]
 related: [java-outofmemoryerror-types-memory-leak, g1-vs-zgc-gc-tuning, tomcat-threads-connections-limits]

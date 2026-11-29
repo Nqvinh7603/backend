@@ -2,7 +2,8 @@
 title: "synchronized hoạt động thế nào và khoá vào đối tượng nào?"
 level: junior
 access: free
-order: 30
+order: 220
+subtopic: shared-state
 tags: [synchronized, lock, monitor]
 posts: [race-condition-volatile-deadlock, thread-va-concurrency-co-ban]
 related: [java-race-condition, synchronized-vs-reentrantlock, volatile-happens-before]

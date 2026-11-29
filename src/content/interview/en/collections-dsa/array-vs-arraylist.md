@@ -2,7 +2,8 @@
 title: "How do arrays and ArrayList differ? When should you use a plain array?"
 level: junior
 access: free
-order: 270
+order: 120
+subtopic: choose-collection
 tags: [collections, arrays, list]
 posts: [mang-va-chuoi-java, java-collections-list-set-map]
 related: [arraylist-vs-linkedlist, java-collections-framework-overview, java-arrays-length-compare-copy, java-wrapper-autoboxing-integer-cache]

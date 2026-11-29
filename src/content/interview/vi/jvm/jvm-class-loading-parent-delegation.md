@@ -2,7 +2,8 @@
 title: "Một class được nạp như thế nào? Parent delegation model là gì và vì sao cần nó?"
 level: mid
 access: pro
-order: 40
+order: 120
+subtopic: jvm-internals
 tags: [classloader, class-loading]
 posts: [jvm-vung-nho-va-classloader]
 related: [jvm-runtime-memory-areas, java-outofmemoryerror-types-memory-leak]

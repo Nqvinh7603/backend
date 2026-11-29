@@ -2,7 +2,8 @@
 title: "How does the Spring Security filter chain work, and why can't @RestControllerAdvice catch token errors?"
 level: mid
 access: pro
-order: 120
+order: 310
+subtopic: spring-security-oauth
 tags: [spring-security, filter-chain, jwt]
 posts: [spring-security-rest-jwt-resource-server, refresh-token-xoay-vong-va-phan-quyen-spring]
 related: [authentication-vs-authorization-401-403, resource-server-jwt-validation-checklist, rbac-abac-permission-checks]

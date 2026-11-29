@@ -2,7 +2,8 @@
 title: "What is the difference between == and equals? How do you correctly compare strings, arrays and enums?"
 level: junior
 access: free
-order: 90
+order: 310
+subtopic: strings-equality
 tags: [equality, string, arrays]
 posts: [bat-bien-equals-hashcode-va-final, mang-va-chuoi-java]
 related: [equals-hashcode-contract, java-string-immutability-string-pool, java-wrapper-autoboxing-integer-cache]

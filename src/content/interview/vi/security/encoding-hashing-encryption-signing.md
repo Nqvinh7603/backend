@@ -2,7 +2,8 @@
 title: "Encoding, hashing, encryption và signing khác nhau thế nào? Payload JWT có bí mật không?"
 level: junior
 access: free
-order: 20
+order: 120
+subtopic: foundations
 tags: [cryptography, jwt, hashing]
 posts: [ma-hoa-hash-va-chu-ky-so, xac-thuc-session-cookie-va-jwt, spring-security-rest-jwt-resource-server]
 related: [hmac-vs-digital-signature, password-storage-bcrypt-argon2, resource-server-jwt-validation-checklist]

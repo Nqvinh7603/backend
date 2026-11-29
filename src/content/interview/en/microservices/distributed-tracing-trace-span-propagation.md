@@ -2,7 +2,8 @@
 title: "How does distributed tracing work: traces, spans, and how context propagates between services?"
 level: junior
 access: pro
-order: 100
+order: 610
+subtopic: tracing
 tags: [observability, tracing, opentelemetry]
 posts: [distributed-tracing-opentelemetry]
 related: [opentelemetry-sampling-and-async-propagation, sync-vs-async-service-communication]

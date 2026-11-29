@@ -2,7 +2,8 @@
 title: "When does N+1 happen in MyBatis? How do you handle nested select, nested results and pagination?"
 level: mid
 access: pro
-order: 230
+order: 530
+subtopic: mybatis
 tags: [mybatis, n-plus-one, performance, pagination]
 posts: [orm-va-jpa, jpa-persistence-context-va-n-plus-1]
 related: [mybatis-resulttype-vs-resultmap, jpa-n-plus-one-problem]

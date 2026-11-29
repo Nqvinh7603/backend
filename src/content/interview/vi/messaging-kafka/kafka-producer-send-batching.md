@@ -2,7 +2,8 @@
 title: "KafkaProducer.send() hoạt động thế nào bên trong: bất đồng bộ, batching, linger.ms, nén và timeout?"
 level: mid
 access: pro
-order: 100
+order: 310
+subtopic: producer
 tags: [kafka, producer, batching]
 posts: [kafka-producer-ben-trong, cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]
 related: [why-kafka-is-fast, kafka-producer-no-message-loss-config, kafka-message-key-partitioning]

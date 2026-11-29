@@ -2,7 +2,8 @@
 title: "Class, object và constructor trong Java khác nhau thế nào?"
 level: junior
 access: free
-order: 10
+order: 110
+subtopic: oop-basics
 tags: [oop, constructor, class]
 posts: [lap-trinh-huong-doi-tuong]
 related: [java-static-vs-instance-members, java-object-initialization-order]

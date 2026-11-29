@@ -2,7 +2,8 @@
 title: "Bạn đặt quy ước gì về thời gian cho một hệ thống nhiều service?"
 level: senior
 access: pro
-order: 1160
+order: 940
+subtopic: date-time
 tags: [datetime, timezone, testing, architecture]
 posts: [datetime-timezone-cho-backend]
 related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst]

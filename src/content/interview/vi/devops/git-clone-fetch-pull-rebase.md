@@ -2,7 +2,8 @@
 title: "git clone, fetch, pull và pull --rebase khác nhau thế nào?"
 level: junior
 access: free
-order: 280
+order: 120
+subtopic: git
 tags: [git, fetch, pull, rebase]
 posts: [git, git-branching-merge-rebase]
 related: [git-merge-vs-rebase, git-object-model-commit-branch, git-reset-revert-reflog-undo]

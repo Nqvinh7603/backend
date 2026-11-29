@@ -2,7 +2,8 @@
 title: "What are the common @Scheduled pitfalls: slow jobs delaying others, exceptions, missed runs and timezones?"
 level: mid
 access: pro
-order: 240
+order: 620
+subtopic: jobs-ops
 tags: [scheduling, thread-pool, timezone]
 posts: [cron-job]
 related: [spring-scheduled-cron-fixedrate-fixeddelay, distributed-scheduled-jobs-quartz-shedlock, micrometer-metrics-cardinality-alerting]
