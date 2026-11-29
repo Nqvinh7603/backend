@@ -1,0 +1,9 @@
+customer C1 0901
+customer C2 0902
+vip C1
+vip C2
+phone C1 0999
+vip C1
+count
+check C1
+check C2

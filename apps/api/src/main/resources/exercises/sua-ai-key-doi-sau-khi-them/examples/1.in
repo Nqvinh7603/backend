@@ -1,0 +1,6 @@
+customer C1 0901111111
+customer C2 0902222222
+vip C1
+check C1
+check C2
+count
