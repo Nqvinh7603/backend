@@ -1,0 +1,6 @@
+set A 50
+set B 50
+set C 70
+same A B
+same A C
+same A Z

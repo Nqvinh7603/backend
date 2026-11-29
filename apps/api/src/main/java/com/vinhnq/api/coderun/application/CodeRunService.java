@@ -3,6 +3,7 @@ package com.vinhnq.api.coderun.application;
 import com.vinhnq.api.coderun.domain.CodeJob;
 import com.vinhnq.api.coderun.domain.CodeRunException;
 import com.vinhnq.api.coderun.domain.Exercise;
+import com.vinhnq.api.coderun.domain.ExerciseProgress;
 import com.vinhnq.api.coderun.domain.GradedRun;
 import com.vinhnq.api.coderun.domain.Grader;
 import com.vinhnq.api.coderun.domain.NewJob;
@@ -16,7 +17,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,9 +50,28 @@ public class CodeRunService {
 		return catalog.all();
 	}
 
+	/** This member's progress keyed by exercise slug (exercises never touched are absent). */
 	@Transactional(readOnly = true)
-	public Set<String> solved(long userId) {
-		return jobs.solved(userId);
+	public Map<String, ExerciseProgress> progress(long userId) {
+		return jobs.progress(userId).stream().collect(Collectors.toMap(ExerciseProgress::exercise, p -> p));
+	}
+
+	@Transactional(readOnly = true)
+	public ExerciseProgress progress(long userId, String slug) {
+		return jobs.progress(userId, slug).orElseGet(() -> ExerciseProgress.none(slug));
+	}
+
+	/**
+	 * The reference solution, only once this member solved the exercise or failed enough compiled submissions.
+	 * Enforced here, not in the UI: the solution is never part of any other response.
+	 */
+	@Transactional(readOnly = true)
+	public String solution(long userId, String slug) {
+		Exercise exercise = exercise(slug);
+		if (!Exercise.solutionUnlocked(progress(userId, slug))) {
+			throw new CodeRunException.SolutionLocked(Exercise.SOLUTION_AFTER_FAILED_SUBMITS);
+		}
+		return exercise.solution();
 	}
 
 	@Transactional
@@ -109,9 +130,14 @@ public class CodeRunService {
 		if (graded == null) {
 			Exercise exercise = exercise(job.exercise());
 			graded = Grader.grade(exercise.testsFor(job.mode()), job.raw());
-			jobs.saveGraded(id, graded);
-			if (job.mode() == RunMode.SUBMIT && graded.accepted()) {
-				jobs.markSolved(userId, job.exercise(), id);
+			if (jobs.saveGraded(id, graded)) {
+				boolean submit = job.mode() == RunMode.SUBMIT;
+				// Only a submission that compiled and failed a test counts towards opening the solution.
+				jobs.recordGraded(userId, job.exercise(), job.mode(), submit && graded.compiled() && !graded.accepted(),
+						submit && graded.accepted());
+				if (submit && graded.accepted()) {
+					jobs.markSolved(userId, job.exercise(), id);
+				}
 			}
 		}
 		return new RunView(job, 0, graded);

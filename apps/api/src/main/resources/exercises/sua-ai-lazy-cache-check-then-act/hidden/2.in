@@ -1,0 +1,5 @@
+USD=25400 EUR=27100 JPY=168
+get USD
+race USD
+race JPY
+get JPY

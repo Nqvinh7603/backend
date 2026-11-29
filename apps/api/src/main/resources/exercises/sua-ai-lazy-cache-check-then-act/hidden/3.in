@@ -1,0 +1,8 @@
+USD=25400 EUR=27100 JPY=168 GBP=31800
+get EUR
+get GBP
+race EUR
+race GBP
+race USD
+get USD
+get EUR

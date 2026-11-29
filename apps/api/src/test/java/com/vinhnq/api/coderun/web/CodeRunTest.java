@@ -33,6 +33,9 @@ class CodeRunTest extends IntegrationTestSupport {
 
 	static final String SLUG = "bat-bien-equals-hashcode-va-final";
 
+	/** A free fix-ai exercise: any member may run it. */
+	static final String FREE = "sua-ai-phan-trang-lech-mot";
+
 	@Autowired
 	ExerciseCatalog catalog;
 
@@ -67,14 +70,22 @@ class CodeRunTest extends IntegrationTestSupport {
 	}
 
 	ResultActions submit(AppUser user, String mode, String source) throws Exception {
+		return submit(user, SLUG, mode, source);
+	}
+
+	ResultActions submit(AppUser user, String slug, String mode, String source) throws Exception {
 		return mvc.perform(post("/api/code/runs").with(signedInAs(user))
 			.with(xsrf())
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(json.writeValueAsString(Map.of("exercise", SLUG, "mode", mode, "source", source))));
+			.content(json.writeValueAsString(Map.of("exercise", slug, "mode", mode, "source", source))));
 	}
 
 	UUID queued(AppUser user, String mode) throws Exception {
-		String body = submit(user, mode, exercise().starter()).andExpect(status().isAccepted())
+		return queued(user, SLUG, mode);
+	}
+
+	UUID queued(AppUser user, String slug, String mode) throws Exception {
+		String body = submit(user, slug, mode, catalog.find(slug).orElseThrow().starter()).andExpect(status().isAccepted())
 			.andExpect(jsonPath("$.status").value("QUEUED"))
 			.andReturn()
 			.getResponse()
@@ -117,9 +128,96 @@ class CodeRunTest extends IntegrationTestSupport {
 		mvc.perform(get("/api/code/exercises/" + SLUG).with(signedInAs(member))).andExpect(status().isOk());
 		submit(member, "RUN", exercise().starter()).andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.error").value("pro_required"));
-		mvc.perform(get("/api/code/runs/" + UUID.randomUUID()).with(signedInAs(member)))
+		mvc.perform(get("/api/code/exercises/" + SLUG).with(signedInAs(member)))
+			.andExpect(jsonPath("$.access").value("pro"))
+			.andExpect(jsonPath("$.canRun").value(false));
+		mvc.perform(get("/api/code/runs/" + UUID.randomUUID()).with(signedInAs(member))).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void a_pro_run_cannot_be_polled_once_pro_is_gone() throws Exception {
+		AppUser user = proUser();
+		UUID id = queued(user, "RUN");
+		jdbc.update("update entitlement set revoked_at = now() where user_id = ?", user.id());
+		mvc.perform(get("/api/code/runs/" + id).with(signedInAs(user)))
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.error").value("pro_required"));
+	}
+
+	@Test
+	void free_exercises_run_for_any_member() throws Exception {
+		AppUser member = existingUser();
+		mvc.perform(get("/api/code/exercises/" + FREE).with(signedInAs(member)))
+			.andExpect(jsonPath("$.access").value("free"))
+			.andExpect(jsonPath("$.canRun").value(true))
+			.andExpect(jsonPath("$.kind").value("fix-ai"))
+			.andExpect(jsonPath("$.aiClaim").isNotEmpty())
+			.andExpect(jsonPath("$.hints.length()").value(catalog.find(FREE).orElseThrow().meta().hints().size()));
+		UUID id = queued(member, FREE, "RUN");
+		finish(id, List.of("x", "y"), true, "");
+		assertThat(poll(member, id).get("status").asString()).isEqualTo("DONE");
+	}
+
+	@Test
+	void solution_stays_locked_until_three_failed_compiled_submissions() throws Exception {
+		AppUser member = existingUser();
+		Exercise free = catalog.find(FREE).orElseThrow();
+		String view = mvc.perform(get("/api/code/exercises/" + FREE).with(signedInAs(member)))
+			.andExpect(jsonPath("$.progress.solutionUnlocked").value(false))
+			.andReturn().getResponse().getContentAsString();
+		assertThat(view).doesNotContain(free.solution().substring(free.solution().indexOf("// Sửa")).lines().findFirst().orElseThrow());
+		solutionLocked(member);
+
+		// A compile error is not a real attempt; nor is a RUN.
+		UUID broken = queued(member, FREE, "SUBMIT");
+		finish(broken, List.of(), false, "Main.java:1: error: x\n1 error\n");
+		poll(member, broken);
+		UUID run = queued(member, FREE, "RUN");
+		finish(run, List.of("wrong", "wrong"), true, "");
+		poll(member, run);
+		for (int i = 0; i < 2; i++) {
+			UUID wrong = queued(member, FREE, "SUBMIT");
+			finish(wrong, free.testsFor(com.vinhnq.api.coderun.domain.RunMode.SUBMIT).stream().map(t -> "wrong").toList(), true, "");
+			poll(member, wrong);
+			poll(member, wrong); // graded once: polling again does not count twice
+		}
+		solutionLocked(member);
+		mvc.perform(get("/api/code/exercises").with(signedInAs(member)))
+			.andExpect(jsonPath("$[?(@.slug == '" + FREE + "')].progress.submits").value(3))
+			.andExpect(jsonPath("$[?(@.slug == '" + FREE + "')].progress.failedSubmits").value(2))
+			.andExpect(jsonPath("$[?(@.slug == '" + FREE + "')].progress.runs").value(1))
+			.andExpect(jsonPath("$[?(@.slug == '" + FREE + "')].progress.attempted").value(true))
+			.andExpect(jsonPath("$[?(@.slug == '" + FREE + "')].solved").value(false));
+
+		UUID third = queued(member, FREE, "SUBMIT");
+		finish(third, free.testsFor(com.vinhnq.api.coderun.domain.RunMode.SUBMIT).stream().map(t -> "wrong").toList(), true, "");
+		poll(member, third);
+		mvc.perform(get("/api/code/exercises/" + FREE + "/solution").with(signedInAs(member)))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", "no-store"))
+			.andExpect(jsonPath("$.source").value(free.solution()));
+		// Someone else's attempts do not unlock it for you.
+		solutionLocked(existingUser());
+	}
+
+	@Test
+	void solving_unlocks_the_solution_and_survives_the_job_purge() throws Exception {
+		AppUser user = proUser();
+		UUID id = queued(user, "SUBMIT");
+		finish(id, exercise().testsFor(com.vinhnq.api.coderun.domain.RunMode.SUBMIT).stream().map(TestCase::expected).toList(), true, "");
+		poll(user, id);
+		jdbc.update("delete from code_job where user_id = ?", user.id());
+		mvc.perform(get("/api/code/exercises/" + SLUG).with(signedInAs(user)))
+			.andExpect(jsonPath("$.solved").value(true))
+			.andExpect(jsonPath("$.progress.solutionUnlocked").value(true));
+		mvc.perform(get("/api/code/exercises/" + SLUG + "/solution").with(signedInAs(user))).andExpect(status().isOk());
+		mvc.perform(get("/api/code/exercises/no-such/solution").with(signedInAs(user))).andExpect(status().isNotFound());
+	}
+
+	void solutionLocked(AppUser user) throws Exception {
+		mvc.perform(get("/api/code/exercises/" + FREE + "/solution").with(signedInAs(user)))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("solution_locked"));
 	}
 
 	@Test

@@ -1,21 +1,20 @@
 "use client";
 
-import { Check, CircleAlert, Clock, LoaderCircle, Play, RotateCcw, Send, X } from "lucide-react";
+import { Check, CircleAlert, Clock, Eye, KeyRound, Lightbulb, LoaderCircle, LockKeyhole, Play, RotateCcw, Send, X } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/features/api/client";
-import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { ProLockPanel } from "@/features/pro/lock-panel";
 import { markSolved, saveCode } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { fetchExercise, fetchRun, isFinished, startRun, type CodeExercise as Exercise, type Diagnostic, type GradedRun, type GradedTest, type Run, type RunMode } from "./api";
+import { fetchExercise, fetchRun, fetchSolution, isFinished, startRun, type CodeExercise as Exercise, type Diagnostic, type ExerciseProgress, type GradedRun, type GradedTest, type Run, type RunMode } from "./api";
 import type { JavaEditorHandle } from "./java-editor";
 import { pollDelay } from "./poll";
-import { parseStatement, type Block, type Inline } from "./statement";
+import { InlineText, StatementView } from "./statement-view";
 import { codeStrings, verdictLabel } from "./strings";
 import "./coderun.css";
 
@@ -26,12 +25,11 @@ const JavaEditor = dynamic(() => import("./java-editor").then((module) => module
 });
 
 type Notice = { tone: "info" | "error"; text: string } | null;
+type Loaded = Exercise | null | "missing" | "error";
 
-// Khối "Viết code và chạy" trên trang bài tập: đề, ví dụ, editor, Chạy ví dụ / Nộp bài, kết quả từng test.
-// Bài chưa có bản chạy được (API trả 404) thì không vẽ gì. Code đang viết lưu vào kho tiến độ (đồng bộ theo tài khoản).
-export function CodeExercise({ locale, slug }: { locale: Locale; slug: string }) {
-  const text = codeStrings(locale);
-  const [exercise, setExercise] = useState<Exercise | null | "missing" | "error">(null);
+// Tải phần công khai của bài từ API (kèm tiến độ của thành viên). 404 = bài không có bản chạy được.
+function useExercise(slug: string, locale: Locale) {
+  const [exercise, setExercise] = useState<Loaded>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
@@ -42,51 +40,117 @@ export function CodeExercise({ locale, slug }: { locale: Locale; slug: string })
       alive = false;
     };
   }, [slug, locale, attempt]);
+  const retry = useCallback(() => (setExercise(null), setAttempt((value) => value + 1)), []);
+  return { exercise, retry };
+}
 
+// Khối "Viết code và chạy" trên trang lab MiniWallet: đề, ví dụ, editor, kết quả, gợi ý, lời giải (một cột).
+// Bài chưa có bản chạy được (API trả 404) thì không vẽ gì. Code đang viết lưu vào kho tiến độ (đồng bộ theo tài khoản).
+export function CodeExercise({ locale, slug }: { locale: Locale; slug: string }) {
+  const text = codeStrings(locale);
+  const { exercise, retry } = useExercise(slug, locale);
   if (exercise === "missing") return null;
   return (
     <section className="mt-10" aria-labelledby="code-heading">
       <h2 id="code-heading" className="text-subhead text-foreground">
         {text.heading}
       </h2>
-      {exercise === null && (
-        // Khung chờ đúng chỗ của đề + editor (18rem), để phần dưới không bị đẩy khi bài tải xong.
-        <div className="mt-3 flex flex-col gap-3" role="status" aria-busy="true">
-          <span className="sr-only">{text.loading}</span>
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-4 w-1/2" />
-          <Skeleton className="h-[18rem] w-full" />
-        </div>
-      )}
-      {exercise === "error" && (
-        <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3">
-          <p className="text-desc text-destructive">{text.unavailable}</p>
-          <Button variant="outline" size="sm" onClick={() => (setExercise(null), setAttempt((value) => value + 1))}>
-            <RotateCcw />
-            {text.retry}
-          </Button>
-        </div>
-      )}
-      {exercise && typeof exercise === "object" && <Workbench locale={locale} exercise={exercise} />}
+      {exercise === null && <LoadingFrame label={text.loading} />}
+      {exercise === "error" && <LoadError text={text.unavailable} retry={text.retry} onRetry={retry} />}
+      {exercise && typeof exercise === "object" && <LabWorkbench locale={locale} exercise={exercise} />}
     </section>
   );
 }
 
-function Workbench({ locale, exercise }: { locale: Locale; exercise: Exercise }) {
+function LabWorkbench({ locale, exercise }: { locale: Locale; exercise: Exercise }) {
+  const text = codeStrings(locale);
+  const editor = useRef<JavaEditorHandle>(null);
+  const bench = useWorkbench(locale, exercise, editor);
+  return (
+    <div className="mt-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="text-item text-foreground">{exercise.title}</p>
+        {bench.solved && <SolvedMark label={text.solved} />}
+      </div>
+      <p className="mt-1 text-desc text-muted-foreground">
+        {text.lead(exercise.examples.length, exercise.hiddenTests)} {text.limits(exercise.timeLimitMs, exercise.memoryMb)}.
+      </p>
+      <StatementView markdown={exercise.statement} className="mt-4" />
+      <Examples locale={locale} exercise={exercise} className="mt-5" />
+      <EditorWindow locale={locale} exercise={exercise} bench={bench} editor={editor} className="mt-5" />
+      <RunResults locale={locale} bench={bench} editor={editor} />
+      <Hints locale={locale} slug={exercise.slug} hints={exercise.hints} className="mt-8" />
+      <SolutionPanel locale={locale} slug={exercise.slug} progress={bench.progress} className="mt-8" />
+    </div>
+  );
+}
+
+// Trang Luyện code (/practice/<slug>/): từ xl hai cột neo trái. Cột trái là phần đọc (đề dựng sẵn trên server, lời AI,
+// ví dụ xếp dọc, gợi ý); cột phải là editor, kết quả và lời giải (code cần bề ngang). Dưới xl một cột theo đúng thứ tự đó.
+export function PracticeWorkbench({ locale, slug, intro }: { locale: Locale; slug: string; intro: ReactNode }) {
+  const text = codeStrings(locale);
+  const { exercise, retry } = useExercise(slug, locale);
+  if (!exercise || typeof exercise !== "object")
+    return (
+      <PracticeColumns left={intro}>
+        {exercise === null ? <LoadingFrame label={text.loading} /> : <LoadError text={text.unavailable} retry={text.retry} onRetry={retry} />}
+      </PracticeColumns>
+    );
+  return <PracticeLoaded locale={locale} exercise={exercise} intro={intro} />;
+}
+
+function PracticeColumns({ left, children }: { left: ReactNode; children: ReactNode }) {
+  return (
+    <div className="mt-6 grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
+      <div className="min-w-0">{left}</div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+function PracticeLoaded({ locale, exercise, intro }: { locale: Locale; exercise: Exercise; intro: ReactNode }) {
+  const text = codeStrings(locale);
+  const editor = useRef<JavaEditorHandle>(null);
+  const bench = useWorkbench(locale, exercise, editor);
+  const left = (
+    <>
+      {intro}
+      <Examples locale={locale} exercise={exercise} stacked className="mt-6" />
+      <Hints locale={locale} slug={exercise.slug} hints={exercise.hints} className="mt-8" />
+    </>
+  );
+  return (
+    <PracticeColumns left={left}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="text-desc text-muted-foreground">
+          {text.lead(exercise.examples.length, exercise.hiddenTests)} {text.limits(exercise.timeLimitMs, exercise.memoryMb)}.
+        </p>
+        {bench.solved && <SolvedMark label={text.solved} />}
+      </div>
+      <EditorWindow locale={locale} exercise={exercise} bench={bench} editor={editor} className="mt-3" />
+      <RunResults locale={locale} bench={bench} editor={editor} />
+      <SolutionPanel locale={locale} slug={exercise.slug} progress={bench.progress} className="mt-8" />
+    </PracticeColumns>
+  );
+}
+
+type Bench = ReturnType<typeof useWorkbench>;
+
+// Trạng thái của một lần làm bài: code (nháp lưu ở kho tiến độ), lần chạy đang theo dõi, thông báo, tiến độ từ API.
+function useWorkbench(locale: Locale, exercise: Exercise, editor: RefObject<JavaEditorHandle | null>) {
   const text = codeStrings(locale);
   const store = useProgress();
   const isHydrated = useHydrated();
-  const editor = useRef<JavaEditorHandle>(null);
   const saved = store.code?.[exercise.slug]?.source;
-  const solved = exercise.solved || Boolean(isHydrated && store.solved?.[exercise.slug]);
+  const [progress, setProgress] = useState<ExerciseProgress>(exercise.progress);
+  const solved = progress.solved || exercise.solved || Boolean(isHydrated && store.solved?.[exercise.slug]);
   const [source, setSource] = useState<string | null>(null);
   const [run, setRun] = useState<Run | null>(null);
   const [busy, setBusy] = useState<RunMode | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const alive = useRef(true);
-  // Chạy / nộp bài là phần của Pro (API trả 403 pro_required); đọc đề, viết code và lưu nháp thì ai cũng được.
-  const { user } = useCurrentUser();
-  const canRun = isProUser(user);
+  // Bài pro chỉ chạy được khi có Pro (API trả 403 pro_required); đọc đề, viết code và lưu nháp thì ai cũng được.
+  const canRun = exercise.canRun;
 
   // Code ban đầu: bản đã lưu (sau khi đọc kho tiến độ), không thì code mẫu.
   if (source === null && isHydrated) setSource(saved ?? exercise.starter);
@@ -120,8 +184,13 @@ function Workbench({ locale, exercise }: { locale: Locale; exercise: Exercise })
         }
         if (current.status === "FAILED") setNotice({ tone: "error", text: text.failed });
         if (current.mode === "SUBMIT" && current.result?.accepted) markSolved(exercise.slug);
+        // Lần nộp đã chấm thì tiến độ (số lần chưa đạt, lời giải mở chưa) đổi: hỏi lại API, nơi quyết định.
+        if (current.mode === "SUBMIT" && current.result) {
+          const fresh = await fetchExercise(exercise.slug, locale).catch(() => null);
+          if (fresh && alive.current) setProgress(fresh.progress);
+        }
       } catch (error) {
-        const seconds = error instanceof ApiError ? retryAfter(error) : 0;
+        const seconds = error instanceof ApiError ? (error.retryAfter ?? 10) : 0;
         if (error instanceof ApiError && error.status === 429) setNotice({ tone: "info", text: text.rateLimited(seconds) });
         else if (error instanceof ApiError && error.status === 503) setNotice({ tone: "error", text: text.offline });
         else setNotice({ tone: "error", text: error instanceof Error ? error.message : text.failed });
@@ -129,7 +198,7 @@ function Workbench({ locale, exercise }: { locale: Locale; exercise: Exercise })
         if (alive.current) setBusy(null);
       }
     },
-    [busy, exercise.slug, source, text],
+    [busy, exercise.slug, locale, source, text],
   );
 
   const reset = () => {
@@ -138,102 +207,249 @@ function Workbench({ locale, exercise }: { locale: Locale; exercise: Exercise })
   };
 
   const diagnostics = useMemo<Diagnostic[]>(() => (run?.result && !run.result.compiled ? run.result.diagnostics : []), [run]);
-  const blocks = useMemo(() => parseStatement(exercise.statement), [exercise.statement]);
-  const pending = run && !isFinished(run) ? run : null;
+  return { source, setSource, run, busy, notice, execute, reset, diagnostics, canRun, solved, progress };
+}
 
+function SolvedMark({ label }: { label: string }) {
   return (
-    <div className="mt-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="text-item text-foreground">{exercise.title}</p>
-        {solved && (
-          <span className="inline-flex items-center gap-1 text-meta font-semibold text-success">
-            <Check className="size-3.5" strokeWidth={3} />
-            {text.solved}
-          </span>
-        )}
-      </div>
-      <p className="mt-1 text-desc text-muted-foreground">
-        {text.lead(exercise.examples.length, exercise.hiddenTests)} {text.limits(exercise.timeLimitMs, exercise.memoryMb)}.
-      </p>
+    <span className="inline-flex items-center gap-1 text-meta font-semibold text-success">
+      <Check className="size-3.5" strokeWidth={3} />
+      {label}
+    </span>
+  );
+}
 
-      <div className="coderun-statement mt-4 space-y-3 text-lead text-foreground/90">
-        {blocks.map((block, index) => (
-          <StatementBlock key={index} block={block} />
-        ))}
-      </div>
-
-      <div className="mt-5 grid gap-px border border-border bg-border sm:grid-cols-2" aria-label={text.examplesTitle}>
-        {exercise.examples.map((example, index) => (
-          <div key={index} className="bg-card">
-            <p className="border-b border-border px-3 py-1.5 text-label text-muted-foreground">{text.example(index + 1)}</p>
-            <div className="grid grid-cols-2 divide-x divide-border">
-              <IoBlock label={text.input} value={example.input} empty={text.empty} />
-              <IoBlock label={text.expected} value={example.output} empty={text.empty} />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-5 border border-border bg-card">
-        <div className="flex h-[2.375rem] items-center gap-3 border-b border-border bg-muted pr-1.5 pl-3.5">
-          <span className="flex gap-1.5" aria-hidden="true">
-            <span className="size-2.5 rounded-full bg-[#ff5f57]" />
-            <span className="size-2.5 rounded-full bg-[#febc2e]" />
-            <span className="size-2.5 rounded-full bg-[#28c840]" />
-          </span>
-          <span className="font-mono text-meta text-muted-foreground">Main.java</span>
-          <span className="flex-1" />
-          <Button type="button" variant="ghost" size="sm" onClick={reset} disabled={busy !== null || source === null}>
-            <RotateCcw />
-            {text.reset}
-          </Button>
-        </div>
-        {source === null ? (
-          <div className="min-h-[18rem]" aria-hidden="true" />
-        ) : (
-          <JavaEditor ref={editor} initialValue={source} onChange={setSource} onRun={() => canRun && void execute("RUN")} diagnostics={diagnostics} label={`${exercise.title}: Main.java`} />
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2.5">
-          <span className="hidden text-meta text-muted-foreground sm:inline">{text.shortcut}</span>
-          <div className="ml-auto flex gap-2">
-            <Button type="button" variant="outline" onClick={() => void execute("RUN")} disabled={!canRun || busy !== null || source === null}>
-              {busy === "RUN" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <Play />}
-              {text.run}
-            </Button>
-            <Button type="button" onClick={() => void execute("SUBMIT")} disabled={!canRun || busy !== null || source === null}>
-              {busy === "SUBMIT" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <Send />}
-              {text.submit}
-            </Button>
-          </div>
-        </div>
-        {!canRun && (
-          <div className="border-t border-border p-3">
-            <ProLockPanel locale={locale} variant="runner" />
-          </div>
-        )}
-        <div aria-live="polite">
-          {pending && (
-            <div className="border-t border-border">
-              <div className="coderun-progress h-0.5 overflow-hidden bg-muted" aria-hidden="true">
-                <span />
-              </div>
-              <p className="flex items-center gap-2 px-3 py-2.5 text-ui text-muted-foreground">
-                <Clock className="size-4" />
-                {pending.status === "QUEUED" ? text.queued(pending.queuePosition) : text.running}
-              </p>
-            </div>
-          )}
-          {notice && <p role={notice.tone === "error" ? "alert" : "status"} className={cn("border-t border-border px-3 py-2.5 text-ui", notice.tone === "error" ? "bg-destructive/5 text-destructive" : "bg-warning-bg text-warning")}>{notice.text}</p>}
-        </div>
-      </div>
-
-      {run?.result && <Results locale={locale} result={run.result} mode={run.mode} onLine={(line) => editor.current?.focusLine(line)} />}
+function LoadingFrame({ label }: { label: string }) {
+  // Khung chờ đúng chỗ của đề + editor (18rem), để phần dưới không bị đẩy khi bài tải xong.
+  return (
+    <div className="mt-3 flex flex-col gap-3" role="status" aria-busy="true">
+      <span className="sr-only">{label}</span>
+      <Skeleton className="h-4 w-3/4" />
+      <Skeleton className="h-4 w-1/2" />
+      <Skeleton className="h-[18rem] w-full" />
     </div>
   );
 }
 
-function retryAfter(error: ApiError) {
-  return error.retryAfter ?? 10;
+function LoadError({ text, retry, onRetry }: { text: string; retry: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3">
+      <p className="text-desc text-destructive">{text}</p>
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        <RotateCcw />
+        {retry}
+      </Button>
+    </div>
+  );
+}
+
+function Examples({ locale, exercise, stacked, className }: { locale: Locale; exercise: Exercise; stacked?: boolean; className?: string }) {
+  const text = codeStrings(locale);
+  return (
+    <div className={cn("grid gap-px border border-border bg-border", exercise.examples.length > 1 && !stacked && "sm:grid-cols-2", className)} aria-label={text.examplesTitle}>
+      {exercise.examples.map((example, index) => (
+        <div key={index} className="min-w-0 bg-card">
+          <p className="border-b border-border px-3 py-1.5 text-label text-muted-foreground">{text.example(index + 1)}</p>
+          <div className="grid grid-cols-2 divide-x divide-border">
+            <IoBlock label={text.input} value={example.input} empty={text.empty} />
+            <IoBlock label={text.expected} value={example.output} empty={text.empty} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EditorWindow({ locale, exercise, bench, editor, className }: { locale: Locale; exercise: Exercise; bench: Bench; editor: RefObject<JavaEditorHandle | null>; className?: string }) {
+  const text = codeStrings(locale);
+  const { busy, source, canRun, execute } = bench;
+  const pending = bench.run && !isFinished(bench.run) ? bench.run : null;
+  return (
+    <div className={cn("border border-border bg-card", className)}>
+      <div className="flex h-[2.375rem] items-center gap-3 border-b border-border bg-muted pr-1.5 pl-3.5">
+        <span className="flex gap-1.5" aria-hidden="true">
+          <span className="size-2.5 rounded-full bg-[#ff5f57]" />
+          <span className="size-2.5 rounded-full bg-[#febc2e]" />
+          <span className="size-2.5 rounded-full bg-[#28c840]" />
+        </span>
+        <span className="font-mono text-meta text-muted-foreground">Main.java</span>
+        <span className="flex-1" />
+        <Button type="button" variant="ghost" size="sm" onClick={bench.reset} disabled={busy !== null || source === null}>
+          <RotateCcw />
+          {text.reset}
+        </Button>
+      </div>
+      {source === null ? (
+        <div className="min-h-[18rem]" aria-hidden="true" />
+      ) : (
+        <JavaEditor ref={editor} initialValue={source} onChange={bench.setSource} onRun={() => canRun && void execute("RUN")} diagnostics={bench.diagnostics} label={`${exercise.title}: Main.java`} />
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2.5">
+        <span className="hidden text-meta text-muted-foreground sm:inline">{text.shortcut}</span>
+        <div className="ml-auto flex gap-2">
+          <Button type="button" variant="outline" onClick={() => void execute("RUN")} disabled={!canRun || busy !== null || source === null} aria-busy={busy === "RUN"}>
+            {busy === "RUN" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <Play />}
+            {text.run}
+          </Button>
+          <Button type="button" onClick={() => void execute("SUBMIT")} disabled={!canRun || busy !== null || source === null} aria-busy={busy === "SUBMIT"}>
+            {busy === "SUBMIT" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <Send />}
+            {text.submit}
+          </Button>
+        </div>
+      </div>
+      {!canRun && (
+        <div className="border-t border-border p-3">
+          <ProLockPanel locale={locale} variant="runner" />
+        </div>
+      )}
+      <div aria-live="polite">
+        {pending && (
+          <div className="border-t border-border">
+            <div className="coderun-progress h-0.5 overflow-hidden bg-muted" aria-hidden="true">
+              <span />
+            </div>
+            <p className="flex items-center gap-2 px-3 py-2.5 text-ui text-muted-foreground">
+              <Clock className="size-4" />
+              {pending.status === "QUEUED" ? text.queued(pending.queuePosition) : text.running}
+            </p>
+          </div>
+        )}
+        {bench.notice && (
+          <p role={bench.notice.tone === "error" ? "alert" : "status"} className={cn("border-t border-border px-3 py-2.5 text-ui", bench.notice.tone === "error" ? "bg-destructive/5 text-destructive" : "bg-warning-bg text-warning")}>
+            {bench.notice.text}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RunResults({ locale, bench, editor }: { locale: Locale; bench: Bench; editor: RefObject<JavaEditorHandle | null> }) {
+  const run = bench.run;
+  if (!run?.result) return null;
+  return <Results locale={locale} result={run.result} mode={run.mode} onLine={(line) => editor.current?.focusLine(line)} />;
+}
+
+// Gợi ý mở từng cái một, theo thứ tự; số gợi ý đã mở nhớ theo trình duyệt (tiện, không bắt buộc).
+function Hints({ locale, slug, hints, className }: { locale: Locale; slug: string; hints: string[]; className?: string }) {
+  const text = codeStrings(locale);
+  const key = `sr-hints:${slug}`;
+  // Khối này chỉ dựng ở trình duyệt (bài tải từ API sau khi trang hiện), nên đọc localStorage ngay lúc khởi tạo.
+  const [shown, setShown] = useState(() => {
+    try {
+      const value = Number(window.localStorage.getItem(key));
+      return Number.isInteger(value) && value > 0 ? Math.min(value, hints.length) : 0;
+    } catch {
+      return 0; // Trình duyệt chặn localStorage: gợi ý vẫn mở được, chỉ không nhớ.
+    }
+  });
+  if (!hints.length) return null;
+  const reveal = () => {
+    const next = Math.min(shown + 1, hints.length);
+    setShown(next);
+    try {
+      window.localStorage.setItem(key, String(next));
+    } catch {
+      // như trên
+    }
+  };
+  return (
+    <section className={className} aria-labelledby={`hints-${slug}`}>
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 id={`hints-${slug}`} className="text-subhead text-foreground">
+          {text.hintsTitle}
+        </h2>
+        <span className="text-meta text-muted-foreground tabular-nums">{text.hintsCount(shown, hints.length)}</span>
+      </div>
+      <ol className="mt-3 border-t border-border" aria-live="polite">
+        {hints.slice(0, shown).map((hint, index) => (
+          <li key={index} className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-1 border-b border-border py-3 text-ui text-foreground">
+            <Lightbulb className="mt-0.5 size-4 text-muted-foreground" aria-hidden="true" />
+            <p>
+              <span className="sr-only">{text.hint(index + 1)}: </span>
+              <InlineText text={hint} />
+            </p>
+          </li>
+        ))}
+      </ol>
+      {shown < hints.length && (
+        <Button type="button" variant="outline" className="mt-3" onClick={reveal}>
+          <Lightbulb />
+          {shown === 0 ? text.showHint : text.nextHint(shown + 1, hints.length)}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+// Lời giải: API chỉ trả khi đã giải xong hoặc đã nộp chưa đạt đủ số lần (403 solution_locked nếu chưa); ở đây chỉ hiện
+// bộ đếm và nút xem. Lời giải không bao giờ có trong phần đề tải về.
+function SolutionPanel({ locale, slug, progress, className }: { locale: Locale; slug: string; progress: ExerciseProgress; className?: string }) {
+  const text = codeStrings(locale);
+  const [solution, setSolution] = useState<string | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const need = progress.failedSubmitsToUnlock;
+  const failed = Math.min(progress.failedSubmits, need);
+  const open = async () => {
+    if (state === "loading") return;
+    setState("loading");
+    try {
+      const loaded = await fetchSolution(slug);
+      setSolution(loaded.source);
+      setState("idle");
+    } catch {
+      setState("error");
+    }
+  };
+  return (
+    <section className={className} aria-labelledby={`solution-${slug}`}>
+      <h2 id={`solution-${slug}`} className="text-subhead text-foreground">
+        {text.solutionTitle}
+      </h2>
+      {!progress.solutionUnlocked ? (
+        <div className="mt-3 flex items-start gap-3 border-y border-border py-3">
+          <LockKeyhole className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="text-ui text-foreground">{text.solutionLocked(need)}</p>
+            <p className="mt-2 flex items-center gap-2 text-meta text-muted-foreground tabular-nums">
+              <span className="flex gap-1" aria-hidden="true">
+                {Array.from({ length: need }, (_, index) => (
+                  <span key={index} className={cn("size-2.5 border", index < failed ? "border-primary bg-primary" : "border-border-strong")} />
+                ))}
+              </span>
+              {text.failedSubmits(failed, need)}
+            </p>
+          </div>
+        </div>
+      ) : solution === null ? (
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-border py-3">
+          <KeyRound className="size-4 text-success" aria-hidden="true" />
+          <p className="min-w-0 flex-1 text-ui text-foreground">{progress.solved ? text.solutionOpenSolved : text.solutionOpenTried}</p>
+          <Button type="button" variant="outline" onClick={() => void open()} disabled={state === "loading"} aria-busy={state === "loading"}>
+            {state === "loading" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <Eye />}
+            {text.showSolution}
+          </Button>
+          {state === "error" && (
+            <p role="alert" className="w-full text-desc text-destructive">
+              {text.solutionError}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="mt-3 border border-border bg-card">
+          <div className="flex h-[2.375rem] items-center gap-3 border-b border-border bg-muted px-3.5">
+            <span className="flex gap-1.5" aria-hidden="true">
+              <span className="size-2.5 rounded-full bg-border-strong" />
+              <span className="size-2.5 rounded-full bg-border-strong" />
+              <span className="size-2.5 rounded-full bg-border-strong" />
+            </span>
+            <span className="font-mono text-meta text-muted-foreground">solution/Main.java</span>
+          </div>
+          <pre className="max-h-[32rem] overflow-auto px-4 py-3 font-mono text-desc whitespace-pre text-foreground">{solution}</pre>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function IoBlock({ label, value, empty }: { label: string; value: string | null; empty: string }) {
@@ -329,52 +545,3 @@ function TestRow({ locale, test, name }: { locale: Locale; test: GradedTest; nam
   );
 }
 
-function StatementBlock({ block }: { block: Block }) {
-  if (block.kind === "p") return <p>{inlines(block.inlines)}</p>;
-  if (block.kind === "ul")
-    return (
-      <ul className="list-disc space-y-1 pl-5">
-        {block.items.map((item, index) => (
-          <li key={index}>{inlines(item)}</li>
-        ))}
-      </ul>
-    );
-  return (
-    <table className="w-full border-y border-border text-ui">
-      <thead>
-        <tr className="border-b border-border text-left">
-          {block.head.map((cell, index) => (
-            <th key={index} className="py-1.5 pr-4 text-label text-muted-foreground">
-              {inlines(cell)}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-border">
-        {block.rows.map((row, index) => (
-          <tr key={index}>
-            {row.map((cell, column) => (
-              <td key={column} className="py-1.5 pr-4">
-                {inlines(cell)}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function inlines(list: Inline[]): ReactNode {
-  return list.map((item, index) => {
-    if (item.kind === "code")
-      return (
-        <code key={index} className="bg-muted px-1 py-px font-mono text-[0.84em]">
-          {item.value}
-        </code>
-      );
-    if (item.kind === "strong") return <strong key={index}>{item.value}</strong>;
-    if (item.kind === "em") return <em key={index}>{item.value}</em>;
-    return <span key={index}>{item.value}</span>;
-  });
-}

@@ -13,6 +13,9 @@ COPY src/content/interview ./src/content/interview
 COPY src/data ./src/data
 COPY src/lib/i18n.ts ./src/lib/i18n.ts
 COPY src/lib/taxonomy.ts ./src/lib/taxonomy.ts
+# Luyện code: trang dựng từ metadata + đề bài của API (features/practice/server/catalog.ts chỉ đọc hai loại file đó;
+# lời giải và test ẩn có trong lớp build này nhưng không vào image chạy).
+COPY apps/api/src/main/resources/exercises ./apps/api/src/main/resources/exercises
 COPY apps/web ./apps/web
 COPY --from=deps /repo/apps/web/node_modules ./apps/web/node_modules
 WORKDIR /repo/apps/web

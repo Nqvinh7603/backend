@@ -14,20 +14,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
 
 /**
- * Runnable exercises, read once from {@code classpath:exercises/<slug>/}:
+ * Runnable exercises, read once from {@code classpath:exercises/<slug>/} (full format: exercises/README.md):
  * <pre>
- *   exercise.properties   title.vi, title.en, timeLimitMs, memoryMb
+ *   exercise.properties   title.vi|en, kind, difficulty, minutes, topic, access, lab, order, hint.N.vi|en,
+ *                         aiClaim.vi|en (fix-ai only), timeLimitMs, memoryMb
  *   statement.vi.md       statement.en.md (Markdown)
- *   Main.java             starter code
+ *   Main.java             starter code (for fix-ai: the code the AI wrote, bug included)
+ *   solution/Main.java    reference solution: leaves the API only once unlocked for the member
  *   examples/N.in|N.out   visible tests, shown with their output
  *   hidden/N.in|N.out     hidden tests: only their verdict ever leaves the API
  * </pre>
- * Everything lives in the API jar; the web app fetches the public part with the member's session.
+ * Everything lives in the API jar; the web app reads the public metadata at build time and fetches the rest with the
+ * member's session. A malformed exercise fails startup (and ExerciseCatalogTest), never a request.
  */
 @Component
 public class ExerciseCatalog {
@@ -41,6 +45,14 @@ public class ExerciseCatalog {
 
 	/** Below the sandbox's stdout cap (64 KB), so a correct answer can never hit OUTPUT_LIMIT. */
 	static final int MAX_EXPECTED_OUTPUT = 48 * 1024;
+
+	/** The roadmap areas of src/lib/taxonomy.ts (the web checks the same list in a test). */
+	static final Set<String> TOPICS = Set.of("java-core", "oop-design", "dsa", "database", "api-web", "spring",
+			"concurrency", "devops-tooling", "system-design", "security");
+
+	static final int MIN_HINTS = 2;
+
+	static final int MAX_HINTS = 3;
 
 	private final Map<String, Exercise> exercises;
 
@@ -69,7 +81,10 @@ public class ExerciseCatalog {
 	}
 
 	public List<Exercise> all() {
-		return exercises.values().stream().sorted(Comparator.comparing(Exercise::slug)).toList();
+		return exercises.values()
+			.stream()
+			.sorted(Comparator.comparingInt((Exercise e) -> e.meta().order()).thenComparing(Exercise::slug))
+			.toList();
 	}
 
 	static Exercise load(Resource propertiesFile) throws IOException {
@@ -101,7 +116,50 @@ public class ExerciseCatalog {
 		}
 		return new Exercise(slug, titles, statements, read(propertiesFile.createRelative("Main.java"), slug), examples,
 				hidden, Integer.parseInt(required(props, "timeLimitMs", slug)),
-				Integer.parseInt(required(props, "memoryMb", slug)));
+				Integer.parseInt(required(props, "memoryMb", slug)), meta(props, slug),
+				read(propertiesFile.createRelative("solution/Main.java"), slug));
+	}
+
+	static Exercise.Meta meta(Properties props, String slug) {
+		try {
+			Exercise.Kind kind = Exercise.Kind.of(props.getProperty("kind", "write").strip());
+			Exercise.Difficulty difficulty = Exercise.Difficulty.of(required(props, "difficulty", slug));
+			int minutes = Integer.parseInt(required(props, "minutes", slug));
+			if (minutes < 1 || minutes > 120) {
+				throw new IllegalArgumentException("minutes must be 1..120");
+			}
+			String topic = required(props, "topic", slug);
+			if (!TOPICS.contains(topic)) {
+				throw new IllegalArgumentException("topic must be one of " + new java.util.TreeSet<>(TOPICS));
+			}
+			Exercise.Access access = Exercise.Access.of(required(props, "access", slug));
+			String lab = props.getProperty("lab");
+			lab = lab == null || lab.isBlank() ? null : lab.strip();
+			if (lab != null && !lab.matches("[a-z0-9-]{1,120}")) {
+				throw new IllegalArgumentException("lab must be a post slug");
+			}
+			int order = Integer.parseInt(props.getProperty("order", "1000").strip());
+			List<Exercise.Hint> hints = new ArrayList<>();
+			for (int n = 1; props.getProperty("hint." + n + ".vi") != null || props.getProperty("hint." + n + ".en") != null; n++) {
+				hints.add(new Exercise.Hint(Map.of("vi", required(props, "hint." + n + ".vi", slug), "en",
+						required(props, "hint." + n + ".en", slug))));
+			}
+			if (hints.size() < MIN_HINTS || hints.size() > MAX_HINTS) {
+				throw new IllegalArgumentException("need " + MIN_HINTS + ".." + MAX_HINTS + " hints (hint.1.vi, hint.1.en, …)");
+			}
+			Map<String, String> claims = new LinkedHashMap<>();
+			if (kind == Exercise.Kind.FIX_AI) {
+				claims.put("vi", required(props, "aiClaim.vi", slug));
+				claims.put("en", required(props, "aiClaim.en", slug));
+			}
+			else if (props.getProperty("aiClaim.vi") != null || props.getProperty("aiClaim.en") != null) {
+				throw new IllegalArgumentException("aiClaim is only for kind=fix-ai");
+			}
+			return new Exercise.Meta(kind, difficulty, minutes, topic, access, lab, order, hints, claims);
+		}
+		catch (IllegalArgumentException e) {
+			throw new IllegalStateException(slug + ": " + e.getMessage(), e);
+		}
 	}
 
 	private static List<TestCase> tests(Resource base, String dir, boolean hidden, String slug) throws IOException {

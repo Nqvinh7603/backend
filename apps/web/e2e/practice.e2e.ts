@@ -1,0 +1,120 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+// Luyện code với API giả: danh sách trên /project/ (lọc, trạng thái), trang bài sửa code AI (lời AI, gợi ý mở dần,
+// lời giải khoá → mở sau 3 lần nộp chưa đạt). Đề và code mẫu đọc thẳng từ thư mục bài tập của API.
+// SHOTS=<thư mục> thì chụp thêm ảnh ở 1440, 1920 (sidebar thu gọn) và 390.
+const EXERCISES = path.join(__dirname, "../../api/src/main/resources/exercises");
+const SLUG = "sua-ai-phan-trang-lech-mot";
+const SHOTS = process.env.SHOTS;
+
+const props = (slug: string) => Object.fromEntries(fs.readFileSync(path.join(EXERCISES, slug, "exercise.properties"), "utf8").split("\n").filter((line) => line && !line.startsWith("#")).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+const slugs = fs.readdirSync(EXERCISES).filter((name) => fs.existsSync(path.join(EXERCISES, name, "exercise.properties")));
+
+type Progress = { solved: boolean; attempted: boolean; runs: number; submits: number; failedSubmits: number; failedSubmitsToUnlock: number; solutionUnlocked: boolean };
+const progress = (patch: Partial<Progress> = {}): Progress => ({ solved: false, attempted: false, runs: 0, submits: 0, failedSubmits: 0, failedSubmitsToUnlock: 3, solutionUnlocked: false, ...patch });
+
+async function mock(page: Page, baseURL: string) {
+  const state = { failed: 0, solutionRequests: 0 };
+  const status: Record<string, Partial<Progress>> = { "sua-ai-hashmap-key-thieu-hashcode": { solved: true, attempted: true, submits: 1 }, "sua-ai-bigdecimal-equals": { attempted: true, runs: 2 } };
+  await page.context().addCookies([{ name: "SESSION", value: "e2e", url: baseURL }]);
+  const json = (route: Route, body: unknown, code = 200) => route.fulfill({ status: code, contentType: "application/json", body: JSON.stringify(body) });
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    const p = url.pathname.replace(/^\/api/, "");
+    const method = route.request().method();
+    if (p === "/me") return json(route, { id: 9, email: "member@example.com", name: "Phạm Đọc", role: { key: "MEMBER", name: "Member", rank: 10 }, permissions: [], tier: "MEMBER" });
+    if (p === "/code/exercises")
+      return json(route, slugs.map((slug) => { const meta = props(slug); return { slug, title: meta["title.vi"], kind: meta.kind ?? "write", difficulty: meta.difficulty, minutes: Number(meta.minutes), topic: meta.topic, access: meta.access, lab: meta.lab ?? null, solved: Boolean(status[slug]?.solved), progress: progress(status[slug]) }; }));
+    if (p === `/code/exercises/${SLUG}/solution`) {
+      state.solutionRequests++;
+      return state.failed >= 3 ? json(route, { slug: SLUG, source: fs.readFileSync(path.join(EXERCISES, SLUG, "solution/Main.java"), "utf8") }) : json(route, { error: "solution_locked" }, 403);
+    }
+    if (p === `/code/exercises/${SLUG}`) {
+      const meta = props(SLUG);
+      const read = (file: string) => fs.readFileSync(path.join(EXERCISES, SLUG, file), "utf8");
+      return json(route, {
+        slug: SLUG, title: meta["title.vi"], statement: read("statement.vi.md"), starter: read("Main.java"),
+        examples: [1, 2].map((n) => ({ input: read(`examples/${n}.in`), output: read(`examples/${n}.out`) })), hiddenTests: 3, timeLimitMs: 3000, memoryMb: 128, solved: false,
+        kind: "fix-ai", difficulty: meta.difficulty, minutes: Number(meta.minutes), topic: meta.topic, access: "free", lab: null, aiClaim: meta["aiClaim.vi"],
+        hints: [1, 2, 3].map((n) => meta[`hint.${n}.vi`]), progress: progress({ attempted: state.failed > 0, submits: state.failed, failedSubmits: state.failed, solutionUnlocked: state.failed >= 3 }), canRun: true,
+      });
+    }
+    if (p === "/code/runs" && method === "POST") {
+      state.failed++;
+      return json(route, { id: `r${state.failed}`, exercise: SLUG, mode: "SUBMIT", status: "DONE", queuePosition: 0, error: null, result: { compiled: true, diagnostics: [], compileOutput: "", passed: 2, total: 5, accepted: false, tests: [0, 1, 2, 3, 4].map((index) => ({ index, hidden: index > 1, verdict: index > 1 ? "WRONG_ANSWER" : "PASSED", timeMs: 120, memoryKb: 30000, input: null, expected: null, stdout: null, stderr: null })) } }, 202);
+    }
+    if (p.startsWith("/progress") || p.startsWith("/me/") || p.startsWith("/pro/")) return json(route, {});
+    return json(route, {});
+  });
+  return state;
+}
+
+async function shoot(page: Page, name: string, width: number, collapsed = false, after?: () => Promise<void>) {
+  if (!SHOTS) return;
+  await page.setViewportSize({ width, height: width < 600 ? 844 : 1000 });
+  await page.evaluate((value) => localStorage.setItem("sidebar", value), collapsed ? "collapsed" : "open");
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await after?.();
+  await page.screenshot({ path: path.join(SHOTS, `${name}-${width}${collapsed ? "-collapsed" : ""}.png`), fullPage: true });
+}
+
+test("Given the catalog, When filtering by kind and status, Then rows and counts follow and the URL keeps the filter", async ({ page, baseURL }) => {
+  await mock(page, baseURL!);
+  await page.goto("/project/");
+  const practice = page.getByRole("region", { name: "Luyện code" });
+  await expect(page.getByRole("heading", { name: "Luyện code" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dự án MiniWallet" })).toBeVisible();
+  await expect(practice.getByText(`Đã xong 1/${slugs.length}`)).toBeVisible();
+  await practice.getByRole("combobox", { name: "Loại bài" }).click();
+  await page.getByRole("option", { name: "Sửa code AI" }).click();
+  await expect(page).toHaveURL(/kind=fix-ai/);
+  await expect(practice.getByText(`Hiển thị 6/${slugs.length} bài`)).toBeVisible();
+  await practice.getByRole("combobox", { name: "Trạng thái" }).click();
+  await page.getByRole("option", { name: "Đang làm" }).click();
+  await expect(practice.getByRole("listitem")).toHaveCount(1);
+  await expect(practice.getByRole("listitem").first()).toContainText("BigDecimal");
+  await practice.getByRole("button", { name: "Xoá bộ lọc" }).click();
+  await expect(practice.getByText(`Hiển thị ${slugs.length}/${slugs.length} bài`)).toBeVisible();
+  await page.getByRole("link", { name: /^SQL/ }).click();
+  await expect(page).toHaveURL(/track=sql/);
+  await expect(practice.locator('a[href*="/practice/sql/"]').first()).toBeVisible();
+  await page.getByRole("link", { name: /^Java/ }).click();
+  await expect(practice.getByText(`Hiển thị ${slugs.length}/${slugs.length} bài`)).toBeVisible();
+  await shoot(page, "project", 1440);
+  await shoot(page, "project", 1920, true);
+  await shoot(page, "project", 390);
+});
+
+test("Given a fix-ai exercise, When revealing hints and failing three submissions, Then hints open one by one and the API-gated solution opens", async ({ page, baseURL }) => {
+  const state = await mock(page, baseURL!);
+  await page.goto(`/practice/${SLUG}/`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Phân trang");
+  await expect(page.getByText("AI khẳng định")).toBeVisible();
+  await expect(page.getByText(props(SLUG)["aiClaim.vi"])).toBeVisible();
+  await expect(page.getByText("Đã mở 0/3")).toBeVisible();
+  await page.getByRole("button", { name: "Xem gợi ý đầu tiên" }).click();
+  await expect(page.getByText("Đã mở 1/3")).toBeVisible();
+  await page.getByRole("button", { name: "Xem gợi ý 2/3" }).click();
+  await expect(page.getByText("Đã mở 2/3")).toBeVisible();
+  await expect(page.getByText("0/3 lần nộp chưa đạt")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xem lời giải" })).toHaveCount(0);
+  await shoot(page, "practice", 1440);
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await page.getByRole("button", { name: "Nộp bài" }).click();
+    await expect(page.getByText("Qua 2/5 test")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Nộp bài" })).toBeEnabled();
+  }
+  await expect(page.getByRole("button", { name: "Xem lời giải" })).toBeVisible();
+  await page.getByRole("button", { name: "Xem lời giải" }).click();
+  await expect(page.getByText("solution/Main.java")).toBeVisible();
+  expect(state.solutionRequests).toBe(1);
+  await shoot(page, "practice-solved", 1920, true, async () => {
+    await page.getByRole("button", { name: "Xem lời giải" }).click();
+    await expect(page.getByText("solution/Main.java")).toBeVisible();
+  });
+  await shoot(page, "practice", 390);
+});

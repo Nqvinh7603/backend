@@ -1,0 +1,4 @@
+set A 10
+add B 4
+add B 6
+same A B
