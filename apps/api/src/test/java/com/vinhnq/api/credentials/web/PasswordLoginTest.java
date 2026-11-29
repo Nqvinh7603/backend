@@ -34,6 +34,12 @@ class PasswordLoginTest extends PasswordAuthSupport {
 	}
 
 	@Test
+	void givenTurnstileKeysAbsent_thenConfigHasNoSiteKeyAndLoginNeedsNoToken() throws Exception {
+		mvc.perform(get("/api/auth/turnstile")).andExpect(status().isOk()).andExpect(jsonPath("$.siteKey").isEmpty());
+		login("nobody-" + uniqueEmail(), "wrong").andExpect(status().isUnauthorized());
+	}
+
+	@Test
 	void givenNoCsrfToken_whenLoggingIn_then403() throws Exception {
 		mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"email\":\"a@example.com\",\"password\":\"whatever\"}")).andExpect(status().isForbidden());

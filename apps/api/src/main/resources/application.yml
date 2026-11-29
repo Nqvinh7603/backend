@@ -118,6 +118,13 @@ app:
     max-failures-per-ip: 20
     window: 15m
     max-mails-per-window: 3
+  turnstile:
+    # Cloudflare Turnstile on login / signup / forgot / resend. Both keys set = widget shown + every token verified;
+    # either blank = off (no widget, no check). Cloudflare not answering within the timeout = 503 (fail-closed).
+    site-key: ${TURNSTILE_SITE_KEY:}
+    secret: ${TURNSTILE_SECRET:}
+    hostnames: ${TURNSTILE_HOSTNAMES:} # blank: the host of APP_BASE_URL (steelreed.com in production)
+    timeout: 3s
   limits:
     max-body: ${MAX_REQUEST_BODY:64KB}
     large-body-paths: /api/progress,/api/internal/content/catalog

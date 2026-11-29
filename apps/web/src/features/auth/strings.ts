@@ -58,6 +58,15 @@ const strings = {
       missingToken: "Liên kết đặt lại mật khẩu thiếu mã. Hãy mở đúng liên kết trong thư, hoặc xin liên kết mới.",
       toLogin: "Đăng nhập",
     },
+    turnstile: {
+      label: "Kiểm tra chống bot",
+      required: "Đợi bước kiểm tra chống bot xong (hoặc bấm vào ô kiểm tra) rồi gửi lại.",
+      failed: "Bước kiểm tra chống bot chưa qua. Ô kiểm tra đã được làm mới, hãy gửi lại.",
+      unavailable: "Chưa kiểm tra chống bot được lúc này. Hãy thử lại sau ít giây.",
+      loadFailed: "Không tải được bước kiểm tra chống bot. Kiểm tra mạng hoặc tắt trình chặn quảng cáo cho trang này.",
+      widgetError: "Bước kiểm tra chống bot gặp lỗi.",
+      retry: "Thử lại",
+    },
     errors: {
       failed: "Đăng nhập Google không thành công. Hãy thử lại.",
       disabled: "Tài khoản này đã bị khoá. Liên hệ quản trị viên nếu bạn nghĩ đây là nhầm lẫn.",
@@ -129,6 +138,15 @@ const strings = {
       requestNew: "Send a new link",
       missingToken: "This reset link is missing its code. Open the exact link from the email, or ask for a new one.",
       toLogin: "Sign in",
+    },
+    turnstile: {
+      label: "Bot check",
+      required: "Wait for the bot check to finish (or click its box), then send again.",
+      failed: "The bot check didn't pass. It has been refreshed, so send again.",
+      unavailable: "We can't run the bot check right now. Try again in a few seconds.",
+      loadFailed: "The bot check couldn't load. Check your connection or turn off your ad blocker for this site.",
+      widgetError: "The bot check ran into an error.",
+      retry: "Try again",
     },
     errors: {
       failed: "Google sign-in didn't complete. Try again.",

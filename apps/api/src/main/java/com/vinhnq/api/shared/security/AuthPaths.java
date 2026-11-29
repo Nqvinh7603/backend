@@ -20,6 +20,9 @@ public final class AuthPaths {
 
 	public static final String PASSWORD_RESET = "/api/auth/password/reset";
 
+	/** Public Turnstile config of the password forms (site key or null). */
+	public static final String TURNSTILE = "/api/auth/turnstile";
+
 	public static final String AUTHORIZATION_BASE = "/api/auth/oauth2/authorization";
 
 	public static final String CALLBACK_BASE = "/api/auth/oauth2/code";
