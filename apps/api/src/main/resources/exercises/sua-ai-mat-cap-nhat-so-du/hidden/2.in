@@ -1,0 +1,6 @@
+W1=0 W2=50
+deposit W1 10
+race W2 1 2
+race W2 3 4
+balance W1
+balance W2

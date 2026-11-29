@@ -1,0 +1,6 @@
+P=5 Q=5 R=5
+race P Q 5 5
+race Q R 10 1
+balance P
+balance Q
+balance R

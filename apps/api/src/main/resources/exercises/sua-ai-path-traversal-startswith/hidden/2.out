@@ -1,0 +1,5 @@
+DENY
+DENY
+ALLOW /srv/app/uploads/b.txt
+ALLOW /srv/app/uploads
+ALLOW /srv/app/uploads/y

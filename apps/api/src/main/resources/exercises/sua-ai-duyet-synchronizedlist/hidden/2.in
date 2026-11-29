@@ -1,0 +1,6 @@
+record a
+record b
+record c
+export-during d e f
+export-during g
+size

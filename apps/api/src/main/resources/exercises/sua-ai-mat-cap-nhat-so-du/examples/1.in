@@ -1,0 +1,6 @@
+W1=1000 W2=0
+deposit W1 100
+deposit W1 200
+balance W1
+deposit W2 5
+balance W2

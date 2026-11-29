@@ -1,0 +1,4 @@
+DENY
+ALLOW /data/ok.txt
+ALLOW /data/x/y/z
+DENY

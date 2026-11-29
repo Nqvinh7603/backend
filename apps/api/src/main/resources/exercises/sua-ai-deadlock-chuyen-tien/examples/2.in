@@ -1,0 +1,5 @@
+X=0 Y=1000000000
+transfer X Y 1
+transfer Y X 1000000000
+balance X
+balance Y

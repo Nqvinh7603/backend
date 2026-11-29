@@ -1,0 +1,4 @@
+X=1000000000
+race X 1000000000 1000000000
+deposit X 1
+balance X

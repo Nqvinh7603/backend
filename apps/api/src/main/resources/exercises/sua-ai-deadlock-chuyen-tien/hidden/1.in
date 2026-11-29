@@ -1,0 +1,4 @@
+A=100 B=50
+race A B 10 20
+balance A
+balance B
