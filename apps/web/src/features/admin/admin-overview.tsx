@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { AuditEntry } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
-import { useAdminSummary } from "./admin-frame";
+import { useAdminSummary } from "./admin-summary";
 import { areaStrings } from "./area-strings";
 import { LoadError } from "./list-states";
 import { formatVnd } from "./pro-format";
