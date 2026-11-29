@@ -1,0 +1,6 @@
+A=100 B=50
+transfer A B 30
+transfer B A 100
+transfer B A 80
+balance A
+balance B

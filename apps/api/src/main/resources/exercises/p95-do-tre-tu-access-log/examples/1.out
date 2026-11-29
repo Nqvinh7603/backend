@@ -1,0 +1,2 @@
+GET /orders/{id} count=3 p50=40 p95=300 p99=300 errors=1
+POST /orders count=1 p50=85 p95=85 p99=85 errors=0

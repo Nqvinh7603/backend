@@ -1,0 +1,3 @@
+customer C1 Lan
+order O2 C1 5
+order O1 C1 7

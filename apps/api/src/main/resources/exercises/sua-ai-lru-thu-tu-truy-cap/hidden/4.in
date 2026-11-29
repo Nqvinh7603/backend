@@ -1,0 +1,9 @@
+3
+put a 1
+put b 2
+put c 3
+get a
+get b
+keys
+put d 4
+keys

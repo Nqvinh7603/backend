@@ -1,0 +1,6 @@
+customer C1 Lan
+customer C2 Minh
+customer C3 An
+order O1 C1 100
+order O2 C2 200
+order O3 C3 300

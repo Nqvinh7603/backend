@@ -1,0 +1,5 @@
+A=100 B=50
+transfer A B 1
+race B A 51 200
+balance A
+balance B

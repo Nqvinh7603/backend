@@ -1,0 +1,5 @@
+user:1 -> none
+user:1 -> cache-b
+user:2 -> cache-b
+order:77 -> cache-b
+session:abc -> cache-c

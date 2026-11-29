@@ -1,0 +1,5 @@
+pay R1 100000
+pay R2 50000
+pay R1 100000
+refund R1 100000
+refund R1 100000

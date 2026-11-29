@@ -1,0 +1,4 @@
+record login:lan
+record transfer:42
+export
+size

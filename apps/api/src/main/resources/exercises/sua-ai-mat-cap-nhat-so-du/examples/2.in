@@ -1,0 +1,4 @@
+A=1
+balance A
+deposit A 999999999
+balance A

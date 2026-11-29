@@ -1,0 +1,5 @@
+customer C1 Lan
+customer C2 Minh
+invoice INV1 C1
+invoice INV2 C2
+invoice INV3 C1

@@ -1,0 +1,1 @@
+GET /api/v1/users/{id} count=20 p50=100 p95=190 p99=200 errors=0

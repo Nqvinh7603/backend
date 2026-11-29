@@ -1,0 +1,4 @@
+DELETE /files/{id} count=1 p50=9 p95=9 p99=9 errors=1
+GET /files/a1/{id} count=2 p50=5 p95=7 p99=7 errors=0
+GET /files/{id}/x count=1 p50=3 p95=3 p99=3 errors=0
+GET /v2 count=2 p50=2 p95=4 p99=4 errors=0

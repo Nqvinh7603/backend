@@ -1,0 +1,6 @@
+/srv/app/uploads
+../uploadsX
+/srv/app/uploads2/a
+a/../../uploads/b.txt
+.
+/srv/app/uploads/x/../y

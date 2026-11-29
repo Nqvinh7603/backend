@@ -1,0 +1,4 @@
+ALLOW /srv/app/uploads/avatars/lan.png
+DENY
+ALLOW /srv/app/uploads/docs/cv.pdf
+DENY

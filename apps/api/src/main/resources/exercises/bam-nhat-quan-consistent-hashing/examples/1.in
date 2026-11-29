@@ -1,0 +1,9 @@
+10
+get user:1
+add cache-a
+add cache-b
+add cache-c
+get user:1
+get user:2
+get order:77
+get session:abc
