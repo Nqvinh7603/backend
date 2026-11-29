@@ -1,4 +1,4 @@
-Dữ liệu user được chia vào N shard. Với username `u`, đặt `h = u.hashCode()` (hash `String` chuẩn của Java). Shard của `u` là `|h| mod N`, trong đó |h| là trị tuyệt đối chính xác (|−2^31| = 2^31).
+Dữ liệu user được chia vào N shard. Với username `u`, đặt `h = u.hashCode()` (hash `String` chuẩn của Java). Shard của `u` là `Math.floorMod(h, N)`: số dư không âm của h chia N, luôn trong `[0, N)` (ví dụ `Math.floorMod(-7, 10) = 3`).
 
 Dòng đầu stdin là N (1 ≤ N ≤ 1000). Mỗi dòng sau là một username (chữ, số, `_`, `.`, `-`, khoảng trắng; dài 1–40), tối đa 1000 dòng.
 

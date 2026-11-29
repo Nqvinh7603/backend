@@ -6,9 +6,9 @@ public class Main {
 
     // Shard của một username: hashCode có thể âm nên lấy trị tuyệt đối trước khi chia lấy dư.
     static int shardOf(String username, int shards) {
-        // Sửa: Math.abs(Integer.MIN_VALUE) vẫn là Integer.MIN_VALUE (2^31 không có trong int), nên shard âm. Lấy trị
-        // tuyệt đối trên long thì |h| luôn đúng.
-        return (int) (Math.abs((long) username.hashCode()) % shards);
+        // Sửa: Math.abs(Integer.MIN_VALUE) vẫn là Integer.MIN_VALUE (2^31 không có trong int), nên shard âm; với h âm
+        // khác, abs(h) % n cũng không phải số dư theo đề. Math.floorMod luôn trả số dư trong [0, n).
+        return Math.floorMod(username.hashCode(), shards);
     }
 
     public static void main(String[] args) throws IOException {
