@@ -7,8 +7,6 @@ type PageText = { label: string; title: string; description: string };
 const strings = {
   vi: {
     area: "Quản trị",
-    navLabel: "Mục quản trị",
-    switcher: "Chuyển mục",
     pending: (count: number) => `${count} việc đang chờ`,
     groups: { overview: "", people: "Người dùng", pro: "Pro & thanh toán", content: "Nội dung", newsletter: "", system: "Hệ thống" } satisfies Record<AdminGroup, string>,
     pages: {
@@ -57,8 +55,6 @@ const strings = {
   },
   en: {
     area: "Admin",
-    navLabel: "Admin sections",
-    switcher: "Go to section",
     pending: (count: number) => `${count} waiting`,
     groups: { overview: "", people: "People", pro: "Pro & payments", content: "Content", newsletter: "", system: "System" } satisfies Record<AdminGroup, string>,
     pages: {

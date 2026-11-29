@@ -1,7 +1,7 @@
 import { localePath, type Locale } from "@/lib/i18n";
 import { has, type Actor } from "./rbac";
 
-// Khu quản trị chia thành mục, mỗi mục một URL (/admin/users/, /admin/pro/orders/…), gom thành nhóm ở menu trái.
+// Khu quản trị chia thành mục, mỗi mục một URL (/admin/users/, /admin/pro/orders/…), gom thành nhóm trong nhóm Quản trị của sidebar chính (features/shell/nav.ts).
 // Mỗi mục hiện khi người xem có ít nhất một quyền trong danh sách; nhóm không còn mục nào thì ẩn.
 // Quyền thật do Spring Boot kiểm, ở đây chỉ để không bày mục vô dụng.
 
@@ -36,7 +36,7 @@ export type AdminSectionKey = (typeof ADMIN_SECTIONS)[number]["key"];
 export type AdminPageKey = "overview" | AdminSectionKey;
 export type AdminSection = SectionDef & { key: AdminSectionKey };
 
-// Có ít nhất một quyền này thì sidebar hiện mục Quản trị (và Tổng quan mở được).
+// Có ít nhất một quyền này thì sidebar hiện nhóm Quản trị (và Tổng quan mở được).
 export const ADMIN_PERMISSIONS: string[] = [...new Set(ADMIN_SECTIONS.flatMap((section) => section.permissions))];
 // Quyền đọc được ít nhất một con số của /api/admin/summary (khớp @PreAuthorize ở AdminSummaryController).
 export const SUMMARY_PERMISSIONS = ["members.approve", "comments.moderate", "contributions.review", "users.read"];
@@ -56,13 +56,6 @@ export function visibleSections(actor: Actor | null | undefined): AdminSectionKe
   return SECTIONS.filter((section) => canOpen(actor, section.key)).map((section) => section.key);
 }
 
-// Nhóm của menu trái: Tổng quan luôn đứng đầu (khi có quyền quản trị nào đó), nhóm rỗng bị bỏ.
-export function navGroupsFor(actor: Actor | null | undefined): { group: AdminGroup; items: AdminPageKey[] }[] {
-  if (!canOpen(actor, "overview")) return [];
-  const visible = visibleSections(actor);
-  return ADMIN_GROUPS.map((group) => ({ group, items: group === "overview" ? (["overview"] as AdminPageKey[]) : visible.filter((key) => sectionByKey(key).group === group) })).filter((entry) => entry.items.length > 0);
-}
-
 export function pagePath(key: AdminPageKey) {
   return key === "overview" ? "/admin/" : sectionByKey(key).path;
 }
@@ -70,19 +63,6 @@ export function pagePath(key: AdminPageKey) {
 export function pageHref(locale: Locale, key: AdminPageKey, query?: Record<string, string>) {
   const search = query && Object.keys(query).length > 0 ? `?${new URLSearchParams(query)}` : "";
   return `${localePath(locale, pagePath(key))}${search}`;
-}
-
-// pathname đã bỏ /en. Mục có đường dài nhất khớp thắng; /admin/ (hay đường lạ dưới /admin) là Tổng quan.
-export function pageForPath(pathname: string): AdminPageKey {
-  const path = pathname.endsWith("/") ? pathname : `${pathname}/`;
-  const match = SECTIONS.filter((section) => path.startsWith(section.path)).sort((a, b) => b.path.length - a.path.length)[0];
-  return match?.key ?? "overview";
-}
-
-export function badgeCount(summary: AdminSummary | undefined, key: AdminPageKey): number {
-  if (key === "overview" || !summary) return 0;
-  const badge = sectionByKey(key).badge;
-  return badge ? (summary[badge] ?? 0) : 0;
 }
 
 // Link cũ /admin/?tab=<tab> (một trang nhiều tab, trước 27/11/2026) → URL của mục. Tab Pro cũ mở sẵn Yêu cầu Pro.

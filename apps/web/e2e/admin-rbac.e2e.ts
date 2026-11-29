@@ -9,12 +9,14 @@ async function openAdmin(page: Page, baseURL: string | undefined, options: MockO
   return state;
 }
 
-// Menu mục bên trái (từ xl; cấu hình Desktop Chrome rộng 1280). Tên mục, bỏ ô số việc đang chờ.
-const navItems = (page: Page) => page.getByRole("navigation", { name: "Mục quản trị" }).getByRole("link");
+// Nhóm Quản trị trong sidebar chính (từ lg; cấu hình Desktop Chrome rộng 1280). Tên mục, bỏ ô số việc đang chờ.
+const sidebar = (page: Page) => page.getByRole("complementary", { name: "Điều hướng chính" });
+const navItems = (page: Page) => sidebar(page).locator("#nav-group-admin").getByRole("link");
 const navNames = async (page: Page) => {
   await expect(navItems(page).first()).toBeVisible();
-  return navItems(page).locator("> span:first-child").allInnerTexts();
+  return navItems(page).locator("> span:first-of-type").allInnerTexts();
 };
+const summaryRequests = (state: { requests: { path: string }[] }) => state.requests.filter((request) => request.path === "/admin/summary").length;
 const rolesTable = (page: Page) => page.getByRole("table").first();
 
 test.describe("tab gating by permission", () => {
@@ -22,22 +24,28 @@ test.describe("tab gating by permission", () => {
     await openAdmin(page, baseURL, { me: users.owner });
     await expect(navItems(page)).toHaveCount(NAV_NAMES.length);
     expect(await navNames(page)).toEqual(NAV_NAMES);
-    await expect(page.getByRole("link", { name: "Quản trị" }).first()).toBeVisible();
+    await expect(sidebar(page).getByRole("button", { name: "Quản trị" })).toBeVisible();
+    // Menu mục cũ trong trang đã bỏ: sidebar chính là nơi duy nhất.
+    await expect(page.getByRole("navigation", { name: "Mục quản trị" })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Chuyển mục" })).toHaveCount(0);
   });
 
   test("Given a custom role with only contributions.review, Then only Contributions is shown", async ({ page, baseURL }) => {
     await openAdmin(page, baseURL, { me: users.reviewer }, "/admin/contributions/");
     await expect(navItems(page)).toHaveCount(2);
     expect(await navNames(page)).toEqual(["Tổng quan", "Đóng góp"]);
+    await expect(navItems(page).filter({ hasText: "Đóng góp" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("Vì sao HashMap không thread-safe?")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Quản trị" }).first()).toBeVisible();
   });
 
   test("Given a member without admin permissions, Then no sidebar item and a clear message", async ({ page, baseURL }) => {
-    await openAdmin(page, baseURL, { me: users.member });
+    const state = await openAdmin(page, baseURL, { me: users.member });
     await expect(page.getByText("Tài khoản của bạn chưa có quyền quản trị nào.", { exact: false })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Mục quản trị" })).toHaveCount(0);
+    await expect(sidebar(page).getByRole("button", { name: "Quản trị" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Quản trị" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Tổng quan" })).toHaveCount(0);
+    // Người không có quyền quản trị không gọi /api/admin/summary.
+    expect(summaryRequests(state)).toBe(0);
   });
 
   test("Given only roles.assign, Then the Roles tab is read-only", async ({ page, baseURL }) => {
@@ -205,8 +213,12 @@ test.describe("grouped admin area", () => {
   });
 
   test("Given only comments.moderate, Then only Overview and Comments, and other sections say no access", async ({ page, baseURL }) => {
-    await openAdmin(page, baseURL, { me: users.moderator });
+    const state = await openAdmin(page, baseURL, { me: users.moderator });
     expect(await navNames(page)).toEqual(["Tổng quan", "Bình luận"]);
+    // Ô số việc đang chờ đi cùng mục trong sidebar; cả sidebar và Tổng quan đọc chung một request.
+    await expect(navItems(page).filter({ hasText: "Bình luận" })).toContainText("5 việc đang chờ");
+    await expect(navItems(page).filter({ hasText: "Tổng quan" })).toHaveAttribute("aria-current", "page");
+    expect(summaryRequests(state)).toBe(1);
     await expect(page.getByRole("link", { name: /5 bình luận bị báo cáo/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Con số chính" })).toHaveCount(0);
     await page.goto("/admin/pro/orders/");
@@ -218,11 +230,39 @@ test.describe("grouped admin area", () => {
     await expect(page).toHaveURL(/\/admin\/roles\/$/);
   });
 
-  test("On a phone, the switcher lists the sections and navigates", async ({ page, baseURL }) => {
+  test("Nested routes light up their own sidebar item", async ({ page, baseURL }) => {
+    await openAdmin(page, baseURL, { me: users.owner }, "/admin/pro/orders/");
+    await expect(navItems(page).filter({ hasText: "Đơn thanh toán" })).toHaveAttribute("aria-current", "page");
+    await expect(navItems(page).filter({ hasText: "Tổng quan" })).not.toHaveAttribute("aria-current", "page");
+    await expect(navItems(page).filter({ hasText: "Đơn thanh toán" })).toContainText("3 việc đang chờ");
+    await navItems(page).filter({ hasText: "Cảnh báo" }).click();
+    await expect(page).toHaveURL(/\/admin\/alerts\/$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Cảnh báo" })).toBeVisible();
+    await expect(navItems(page).filter({ hasText: "Cảnh báo" })).toHaveAttribute("aria-current", "page");
+  });
+
+  test("Given a collapsed sidebar, Then a single Quản trị icon opens the overview", async ({ page, baseURL }) => {
+    await page.addInitScript(() => localStorage.setItem("sidebar", "collapsed"));
+    await openAdmin(page, baseURL, { me: users.owner }, "/admin/comments/");
+    const links = sidebar(page).getByRole("link", { name: /Quản trị/ });
+    await expect(links).toHaveCount(1);
+    await expect(links).toHaveAttribute("title", "Quản trị");
+    await expect(links).toHaveAttribute("aria-current", "page");
+    await expect(sidebar(page).getByRole("link", { name: "Bình luận" })).toHaveCount(0);
+    await links.click();
+    await expect(page).toHaveURL(/\/admin\/$/);
+  });
+
+  test("On a phone, the drawer lists the admin sections and navigates", async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openAdmin(page, baseURL, { me: users.owner });
-    await page.getByRole("combobox", { name: "Chuyển mục" }).click();
-    await page.getByRole("option", { name: /Bình luận/ }).click();
+    await expect(page.getByRole("combobox", { name: "Chuyển mục" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Mở menu" }).click();
+    const drawer = page.getByRole("dialog", { name: "Điều hướng di động" });
+    await expect(drawer.getByRole("link", { name: /Đơn thanh toán/ })).toContainText("3 việc đang chờ");
+    await drawer.getByRole("link", { name: /Bình luận/ }).click();
     await expect(page).toHaveURL(/\/admin\/comments\/$/);
+    await expect(drawer).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "Bình luận" })).toBeVisible();
   });
 });

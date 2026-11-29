@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Actor } from "./rbac";
-import { ADMIN_PERMISSIONS, badgeCount, canOpen, legacyAdminRedirect, navGroupsFor, pageForPath, pageHref, visibleSections } from "./sections";
+import { ADMIN_PERMISSIONS, canOpen, legacyAdminRedirect, pageHref, visibleSections } from "./sections";
 
 const ALL = ["users.read", "users.manage", "roles.assign", "roles.manage", "invites.manage", "contributions.review", "settings.manage", "audit.read", "newsletter.send", "content.manage", "comments.moderate", "members.approve"];
 const owner: Actor = { id: 1, role: "OWNER", roleRank: 100, permissions: ALL };
@@ -25,19 +25,8 @@ describe("visibleSections", () => {
   });
 });
 
-describe("navGroupsFor", () => {
-  it("Given an owner, Then six groups with Overview first", () => {
-    expect(navGroupsFor(owner).map((entry) => entry.group)).toEqual(["overview", "people", "pro", "content", "newsletter", "system"]);
-    expect(navGroupsFor(owner).find((entry) => entry.group === "pro")?.items).toEqual(["proOrders", "proRequests", "proMembers", "proPlans"]);
-  });
-  it("Given only comments.moderate, Then Overview and Content with Comments only; empty groups are hidden", () => {
-    expect(navGroupsFor(moderator)).toEqual([
-      { group: "overview", items: ["overview"] },
-      { group: "content", items: ["comments"] },
-    ]);
-  });
-  it("Given a member, Then no menu and no overview", () => {
-    expect(navGroupsFor({ id: 9, permissions: [] })).toEqual([]);
+describe("canOpen", () => {
+  it("Given a member, Then no overview", () => {
     expect(canOpen({ id: 9, permissions: [] }, "overview")).toBe(false);
   });
   it("Given a moderator, Then sections outside their permissions cannot be opened", () => {
@@ -47,28 +36,10 @@ describe("navGroupsFor", () => {
   });
 });
 
-describe("pageForPath and pageHref", () => {
-  it("Given section paths with or without the trailing slash, Then the matching section", () => {
-    expect(pageForPath("/admin/")).toBe("overview");
-    expect(pageForPath("/admin")).toBe("overview");
-    expect(pageForPath("/admin/pro/orders/")).toBe("proOrders");
-    expect(pageForPath("/admin/pro/requests")).toBe("proRequests");
-    expect(pageForPath("/admin/users/")).toBe("users");
-    expect(pageForPath("/admin/unknown/")).toBe("overview");
-  });
+describe("pageHref", () => {
   it("Given a locale and a pre-applied filter, Then a locale URL with the query", () => {
     expect(pageHref("vi", "proOrders", { status: "PAID_CLAIMED" })).toBe("/admin/pro/orders/?status=PAID_CLAIMED");
     expect(pageHref("en", "overview")).toBe("/en/admin/");
-  });
-});
-
-describe("badgeCount", () => {
-  it("Given a summary, Then the count of the section's badge, 0 when missing or hidden", () => {
-    const summary = { paymentsClaimed: 3, commentsReported: null };
-    expect(badgeCount(summary, "proOrders")).toBe(3);
-    expect(badgeCount(summary, "comments")).toBe(0);
-    expect(badgeCount(summary, "users")).toBe(0);
-    expect(badgeCount(undefined, "proOrders")).toBe(0);
   });
 });
 

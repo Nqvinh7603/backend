@@ -1,5 +1,33 @@
-import { Bookmark, Code2, Languages, LibraryBig, Map, MessagesSquare, Network, ShieldCheck, Sun, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
-import { ADMIN_PERMISSIONS } from "@/features/admin/sections";
+import {
+  BadgeCheck,
+  Bookmark,
+  Code2,
+  FileText,
+  Inbox,
+  KeyRound,
+  Languages,
+  LayoutDashboard,
+  LibraryBig,
+  Lightbulb,
+  MailPlus,
+  Map,
+  MessageSquareText,
+  MessagesSquare,
+  Network,
+  Newspaper,
+  ReceiptText,
+  ScrollText,
+  Settings,
+  Sun,
+  Tag,
+  TrendingUp,
+  TriangleAlert,
+  Trophy,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import { areaStrings } from "@/features/admin/area-strings";
+import { ADMIN_PERMISSIONS, ADMIN_SECTIONS, type AdminPageKey, type BadgeKey } from "@/features/admin/sections";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
 
 export type MenuLabels = Strings["web"]["menu"];
@@ -18,12 +46,58 @@ export type NavItem = {
   requiresAuth?: boolean;
   // Chỉ hiện khi người dùng có ít nhất một quyền trong danh sách (khu quản trị).
   anyPermission?: string[];
+  // Nhóm Quản trị: nhãn nhỏ của cụm mục (Người dùng, Pro & thanh toán…) và loại số việc đang chờ hiện bên phải.
+  section?: string;
+  badge?: BadgeKey;
 };
 export type NavGroup = { key: "main" | "mine" | "admin"; label?: string; items: NavItem[] };
 
+// Icon từng mục quản trị: cùng bộ lucide, nét 17px như các mục khác.
+const ADMIN_ICONS: Record<AdminPageKey, LucideIcon> = {
+  overview: LayoutDashboard,
+  users: Users,
+  roles: KeyRound,
+  invites: MailPlus,
+  proOrders: ReceiptText,
+  proRequests: Inbox,
+  proMembers: BadgeCheck,
+  proPlans: Tag,
+  content: FileText,
+  comments: MessageSquareText,
+  contributions: Lightbulb,
+  newsletter: Newspaper,
+  alerts: TriangleAlert,
+  audit: ScrollText,
+  settings: Settings,
+};
+
+// Nhóm Quản trị = các mục của khu quản trị (features/admin/sections.ts, cùng thứ tự), mỗi mục ẩn khi thiếu quyền.
+// Tổng quan khớp mọi đường dưới /admin; mục cụ thể hơn thắng nhờ activeKey (tiền tố dài nhất).
+function adminItems(locale: Locale): NavItem[] {
+  const text = areaStrings(locale);
+  const overview: NavItem = { key: "admin", label: text.pages.overview.label, href: localePath(locale, "/admin/"), icon: ADMIN_ICONS.overview, match: ["/admin"], anyPermission: ADMIN_PERMISSIONS };
+  return [
+    overview,
+    ...ADMIN_SECTIONS.map((section) => ({
+      key: `admin-${section.key}`,
+      label: text.pages[section.key].label,
+      href: localePath(locale, section.path),
+      icon: ADMIN_ICONS[section.key],
+      match: [section.path.replace(/\/$/, "")],
+      anyPermission: [...section.permissions],
+      section: text.groups[section.group] || undefined,
+      badge: "badge" in section ? section.badge : undefined,
+    })),
+  ];
+}
+
+export function canSee(item: NavItem, permissions: readonly string[] | undefined) {
+  return !item.anyPermission || item.anyPermission.some((permission) => permissions?.includes(permission));
+}
+
 // Menu bảy mục theo việc người dùng đến làm (chủ dự án chốt 24/11/2026: "rối, không cô đọng"; Từ vựng thêm 26/11 theo yêu cầu
 // chủ dự án, ngoại lệ của luật "không thêm mục menu cho một loại nội dung"), rồi hai nhóm phụ:
-// Của tôi (tiến độ, đã lưu) và Quản trị (chỉ hiện với vai trò được phép). Sách tóm tắt nằm trong Bài viết ("Đọc theo chương"),
+// Của tôi (tiến độ, đã lưu) và Quản trị (các mục của khu quản trị, chỉ những mục người dùng có quyền). Sách tóm tắt nằm trong Bài viết ("Đọc theo chương"),
 // Ôn thẻ thành chế độ Ôn lại trong Phỏng vấn.
 export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
   const href = (path: string) => localePath(locale, path);
@@ -52,7 +126,7 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
     {
       key: "admin",
       label: menu.groups.admin,
-      items: [{ key: "admin", label: menu.admin, href: href("/admin/"), icon: ShieldCheck, match: ["/admin"], anyPermission: ADMIN_PERMISSIONS }],
+      items: adminItems(locale),
     },
   ];
 }
