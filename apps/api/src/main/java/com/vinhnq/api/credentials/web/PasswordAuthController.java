@@ -11,6 +11,8 @@ import com.vinhnq.api.shared.error.Problems;
 import com.vinhnq.api.shared.security.AuthPaths;
 import com.vinhnq.api.shared.security.ClientIp;
 import com.vinhnq.api.shared.security.SessionSignIn;
+import com.vinhnq.api.turnstile.application.TurnstileVerifier;
+import com.vinhnq.api.turnstile.domain.TurnstileAction;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.UserStatus;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,7 +42,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Email + password accounts. All endpoints are public; unsafe ones still need the CSRF header. */
+/**
+ * Email + password accounts. All endpoints are public; unsafe ones still need the CSRF header. Login, register,
+ * resend and forgot first pass the Turnstile check (when configured), before any account lookup or attempt counter.
+ */
 @RestController
 @Tag(name = "Auth", description = "Email + password accounts")
 class PasswordAuthController {
@@ -55,12 +60,15 @@ class PasswordAuthController {
 
 	private final AppProperties app;
 
+	private final TurnstileVerifier turnstile;
+
 	PasswordAuthController(PasswordAccountService accounts, CredentialService credentials, SessionSignIn sessions,
-			AppProperties app) {
+			AppProperties app, TurnstileVerifier turnstile) {
 		this.accounts = accounts;
 		this.credentials = credentials;
 		this.sessions = sessions;
 		this.app = app;
+		this.turnstile = turnstile;
 	}
 
 	@Operation(summary = "Create a password account and email a verification link")
@@ -70,7 +78,9 @@ class PasswordAuthController {
 	@PostMapping(AuthPaths.REGISTER)
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	void register(@Valid @RequestBody RegisterRequest body,
-			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage,
+			HttpServletRequest request) {
+		turnstile.require(body.turnstileToken(), TurnstileAction.SIGNUP, ClientIp.of(request));
 		accounts.register(body.email(), body.password(), body.name(), MailLocale.resolve(body.locale(), acceptLanguage),
 				Boolean.TRUE.equals(body.notifyNewPosts()));
 	}
@@ -93,7 +103,9 @@ class PasswordAuthController {
 	@PostMapping(AuthPaths.VERIFY_RESEND)
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	void resend(@Valid @RequestBody EmailRequest body,
-			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage,
+			HttpServletRequest request) {
+		turnstile.require(body.turnstileToken(), TurnstileAction.RESEND_VERIFICATION, ClientIp.of(request));
 		accounts.resendVerification(body.email(), MailLocale.resolve(body.locale(), acceptLanguage));
 	}
 
@@ -104,7 +116,9 @@ class PasswordAuthController {
 	@PostMapping(AuthPaths.LOGIN)
 	ResponseEntity<?> login(@Valid @RequestBody LoginRequest body, HttpServletRequest request,
 			HttpServletResponse response) {
-		return switch (accounts.login(body.email(), body.password(), ClientIp.of(request))) {
+		String ip = ClientIp.of(request);
+		turnstile.require(body.turnstileToken(), TurnstileAction.LOGIN, ip);
+		return switch (accounts.login(body.email(), body.password(), ip)) {
 			case LoginOutcome.Success success -> {
 				AppUser user = success.user();
 				sessions.signIn(user.id(), user.role().key(), request, response);
@@ -130,7 +144,9 @@ class PasswordAuthController {
 	@PostMapping(AuthPaths.PASSWORD_FORGOT)
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	void forgot(@Valid @RequestBody EmailRequest body,
-			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage,
+			HttpServletRequest request) {
+		turnstile.require(body.turnstileToken(), TurnstileAction.FORGOT_PASSWORD, ClientIp.of(request));
 		accounts.forgotPassword(body.email(), MailLocale.resolve(body.locale(), acceptLanguage));
 	}
 
@@ -141,13 +157,16 @@ class PasswordAuthController {
 	}
 
 	record RegisterRequest(@NotBlank @Email @Size(max = 320) String email, @NotNull @Size(max = 200) String password,
-			@NotBlank @Size(max = 100) String name, @Pattern(regexp = "vi|en") String locale, Boolean notifyNewPosts) {
+			@NotBlank @Size(max = 100) String name, @Pattern(regexp = "vi|en") String locale, Boolean notifyNewPosts,
+			@Size(max = 4096) String turnstileToken) {
 	}
 
-	record EmailRequest(@NotBlank @Email @Size(max = 320) String email, @Pattern(regexp = "vi|en") String locale) {
+	record EmailRequest(@NotBlank @Email @Size(max = 320) String email, @Pattern(regexp = "vi|en") String locale,
+			@Size(max = 4096) String turnstileToken) {
 	}
 
-	record LoginRequest(@NotBlank @Size(max = 320) String email, @NotNull @Size(max = 200) String password) {
+	record LoginRequest(@NotBlank @Size(max = 320) String email, @NotNull @Size(max = 200) String password,
+			@Size(max = 4096) String turnstileToken) {
 	}
 
 	record ResetRequest(@NotBlank @Size(max = 100) String token, @NotNull @Size(max = 200) String password) {

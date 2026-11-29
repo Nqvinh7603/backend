@@ -5,7 +5,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { java } from "@codemirror/lang-java";
 import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { lintGutter, setDiagnostics, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
@@ -13,9 +13,10 @@ import type { Diagnostic } from "./api";
 
 // Trình soạn Java (CodeMirror 6, ~150 KB, chỉ tải trên trang bài tập). Màu cú pháp là class tok-* (classHighlighter),
 // tô trong coderun.css theo token sáng/tối của site, nên đổi theme không cần dựng lại editor.
+// Luyện SQL dùng lại đúng editor này với `language` (lang-sql) và chú thích riêng; mặc định vẫn là Java.
 export type JavaEditorHandle = { setValue: (value: string) => void; focusLine: (line: number) => void };
 
-type Props = { initialValue: string; onChange: (value: string) => void; onRun: () => void; diagnostics: Diagnostic[]; label: string };
+type Props = { initialValue: string; onChange: (value: string) => void; onRun: () => void; diagnostics: Diagnostic[]; label: string; language?: Extension; placeholderText?: string; indent?: number };
 
 const theme = EditorView.theme({
   "&": { fontSize: "14px", backgroundColor: "var(--card)", color: "var(--foreground)" },
@@ -32,7 +33,7 @@ const theme = EditorView.theme({
   ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--destructive)", textUnderlineOffset: "3px" },
 });
 
-export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEditor({ initialValue, onChange, onRun, diagnostics, label }, ref) {
+export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEditor({ initialValue, onChange, onRun, diagnostics, label, language, placeholderText, indent = 4 }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const callbacks = useRef({ onChange, onRun });
@@ -54,12 +55,12 @@ export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEdito
           bracketMatching(),
           closeBrackets(),
           autocompletion({ activateOnTyping: false }),
-          indentUnit.of("    "),
-          EditorState.tabSize.of(4),
-          java(),
+          indentUnit.of(" ".repeat(indent)),
+          EditorState.tabSize.of(indent),
+          language ?? java(),
           syntaxHighlighting(classHighlighter),
           lintGutter(),
-          placeholder("public class Main { … }"),
+          placeholder(placeholderText ?? "public class Main { … }"),
           keymap.of([{ key: "Mod-Enter", run: () => (callbacks.current.onRun(), true) }, indentWithTab, ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap]),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) callbacks.current.onChange(update.state.doc.toString());

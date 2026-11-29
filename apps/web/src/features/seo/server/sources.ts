@@ -1,6 +1,7 @@
 import "server-only";
-import { getTopicSlugs } from "@/features/interview/server/catalog";
+import { getGroupSummaries, getTopicSlugs } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
+import { getPracticeSummaries } from "@/features/practice/server/catalog";
 import { getPosts } from "@/features/posts/server/content";
 import { orderedFlows } from "@/features/simulations/layout";
 import { VOCAB_PATHS } from "@/features/vocab/paths";
@@ -31,8 +32,8 @@ const posts: SitemapSource = {
 const interview: SitemapSource = {
   name: "interview",
   entries: async (locale) => {
-    const topics = await getTopicSlugs(locale);
-    return [{ path: "/interview/" }, ...Object.entries(topics).flatMap(([topic, slugs]) => [{ path: `/interview/${topic}/` }, ...slugs.map((slug) => ({ path: `/interview/${topic}/${slug}/` }))])];
+    const [groups, topics] = await Promise.all([getGroupSummaries(locale), getTopicSlugs(locale)]);
+    return [{ path: "/interview/" }, ...groups.map((group) => ({ path: `/interview/${group.id}/` })), ...Object.entries(topics).flatMap(([topic, slugs]) => [{ path: `/interview/${topic}/` }, ...slugs.map((slug) => ({ path: `/interview/${topic}/${slug}/` }))])];
   },
 };
 
@@ -48,7 +49,7 @@ const vocab: SitemapSource = {
 const learning: SitemapSource = {
   name: "learning",
   entries: async (locale) => {
-    const labs = await getAllLabs(locale);
+    const [labs, practice] = await Promise.all([getAllLabs(locale), getPracticeSummaries(locale)]);
     return [
       { path: "/roadmap/" },
       { path: "/book/" },
@@ -57,6 +58,7 @@ const learning: SitemapSource = {
       ...orderedFlows.map((flow) => ({ path: `/architecture/${flow.id}/` })),
       { path: "/project/" },
       ...labs.map((lab) => ({ path: `/project/${lab.slug}/` })),
+      ...practice.map((exercise) => ({ path: `/practice/${exercise.slug}/` })),
     ];
   },
 };

@@ -9,6 +9,8 @@ series: backend-fundamentals
 tags: [merge-sort, quicksort, timsort, dual-pivot-quicksort, comparator, external-sort]
 ---
 
+> **Basic algorithms** series: [1. Big-O and O(n²) sorts](/en/posts/thuat-toan-co-ban) · [2. Recursion and binary search](/en/posts/de-quy-va-tim-kiem-nhi-phan) · **3. Merge sort and quicksort**
+
 With a million elements, the O(n²) sorts from [part 1](/en/posts/thuat-toan-co-ban) need about 10¹² operations, roughly an hour of work. **Divide and conquer** (split, solve the pieces with [recursion](/en/posts/de-quy-va-tim-kiem-nhi-phan), combine) gets it down to **O(n log n)**; then come `Arrays.sort` and the `Comparator` traps.
 
 :::summary

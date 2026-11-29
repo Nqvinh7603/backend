@@ -1,0 +1,66 @@
+import "server-only";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { cacheLife } from "next/cache";
+import type { Locale } from "@/lib/i18n";
+import { parseProperties } from "../properties";
+import { ACCESS, DIFFICULTIES, KINDS, type PracticeExercise, type PracticeSummary } from "../types";
+
+// Danh mục Luyện code đọc lúc build từ thư mục bài tập của API (một nguồn: Spring Boot chấm bài từ cùng các file này).
+// Chỉ đọc exercise.properties và statement.<lang>.md; Main.java, solution/ và hidden/ không bao giờ được mở ở đây.
+// Trong image Docker không có thư mục này: trang đã dựng sẵn lúc build, đọc lúc chạy thì trả danh sách rỗng.
+const EXERCISES_DIR = process.env.EXERCISES_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), "../api/src/main/resources/exercises");
+
+function pick<T extends string>(value: string | undefined, allowed: readonly T[], fallback: T, slug: string, key: string): T {
+  const raw = value?.trim() ?? fallback;
+  if (!(allowed as readonly string[]).includes(raw)) throw new Error(`${slug}: ${key}=${raw} is not one of ${allowed.join(", ")}`);
+  return raw as T;
+}
+
+async function load(locale: Locale): Promise<PracticeExercise[]> {
+  let entries: string[];
+  try {
+    entries = await fs.readdir(/*turbopackIgnore: true*/ EXERCISES_DIR);
+  } catch {
+    return [];
+  }
+  const exercises = await Promise.all(
+    entries.filter((slug) => /^[a-z0-9-]{1,120}$/.test(slug)).map(async (slug): Promise<PracticeExercise | null> => {
+      const dir = path.join(/*turbopackIgnore: true*/ EXERCISES_DIR, slug);
+      let props: Record<string, string>;
+      try {
+        props = parseProperties(await fs.readFile(path.join(/*turbopackIgnore: true*/ dir, "exercise.properties"), "utf8"));
+      } catch {
+        return null;
+      }
+      const kind = pick(props.kind, KINDS, "write", slug, "kind");
+      return {
+        slug,
+        title: props[`title.${locale}`] ?? props["title.vi"],
+        kind,
+        difficulty: pick(props.difficulty, DIFFICULTIES, "medium", slug, "difficulty"),
+        minutes: Number(props.minutes ?? 0),
+        topic: props.topic?.trim() ?? "",
+        access: pick(props.access, ACCESS, "pro", slug, "access"),
+        lab: props.lab?.trim() || null,
+        order: Number(props.order ?? 1000),
+        statement: await fs.readFile(path.join(/*turbopackIgnore: true*/ dir, `statement.${locale}.md`), "utf8"),
+        aiClaim: kind === "fix-ai" ? (props[`aiClaim.${locale}`] ?? null) : null,
+      };
+    }),
+  );
+  return exercises.filter((item): item is PracticeExercise => item !== null).sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
+}
+
+export async function getPracticeExercises(locale: Locale): Promise<PracticeExercise[]> {
+  "use cache";
+  cacheLife("max");
+  return load(locale);
+}
+
+export async function getPracticeSummaries(locale: Locale): Promise<PracticeSummary[]> {
+  return (await getPracticeExercises(locale)).map(({ slug, title, kind, difficulty, minutes, topic, access, lab, order }) => ({ slug, title, kind, difficulty, minutes, topic, access, lab, order }));
+}
+
+// Chỉ cho test: đọc thẳng, không qua cache của Next.
+export const loadPracticeExercisesForTest = load;

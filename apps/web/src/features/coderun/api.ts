@@ -6,7 +6,34 @@ import type { Locale } from "@/lib/i18n";
 // Bài tập chạy được (Spring Boot /api/code): phần công khai của bài, xếp hàng một lần chạy, hỏi kết quả.
 // Test ẩn không bao giờ tới trình duyệt: API chỉ trả số lượng và kết quả từng test ẩn.
 export type Example = { input: string; output: string };
-export type CodeExercise = { slug: string; title: string; statement: string; starter: string; examples: Example[]; hiddenTests: number; timeLimitMs: number; memoryMb: number; solved: boolean };
+// Tiến độ của thành viên trên một bài (bảng code_progress): lời giải mở khi đã giải, hoặc sau failedSubmitsToUnlock lần nộp
+// biên dịch được mà chưa đạt. API là nơi quyết định (solutionUnlocked); giao diện chỉ hiện bộ đếm.
+export type ExerciseProgress = { solved: boolean; attempted: boolean; runs: number; submits: number; failedSubmits: number; failedSubmitsToUnlock: number; solutionUnlocked: boolean };
+export type ExerciseKind = "write" | "fix-ai";
+export type Difficulty = "easy" | "medium" | "hard";
+export type CodeExercise = {
+  slug: string;
+  title: string;
+  statement: string;
+  starter: string;
+  examples: Example[];
+  hiddenTests: number;
+  timeLimitMs: number;
+  memoryMb: number;
+  solved: boolean;
+  kind: ExerciseKind;
+  difficulty: Difficulty;
+  minutes: number;
+  topic: string;
+  access: "free" | "pro";
+  lab: string | null;
+  aiClaim: string | null;
+  hints: string[];
+  progress: ExerciseProgress;
+  // Được xếp hàng chạy không: bài free với mọi thành viên, bài pro khi có Pro.
+  canRun: boolean;
+};
+export type ExerciseSummary = { slug: string; title: string; kind: ExerciseKind; difficulty: Difficulty; minutes: number; topic: string; access: "free" | "pro"; lab: string | null; solved: boolean; progress: ExerciseProgress };
 export type RunMode = "RUN" | "SUBMIT";
 export type RunStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
 export type Verdict = "PASSED" | "WRONG_ANSWER" | "TIME_LIMIT" | "MEMORY_LIMIT" | "OUTPUT_LIMIT" | "RUNTIME_ERROR" | "NOT_RUN";
@@ -16,6 +43,11 @@ export type GradedRun = { compiled: boolean; diagnostics: Diagnostic[]; compileO
 export type Run = { id: string; exercise: string; mode: RunMode; status: RunStatus; queuePosition: number; error: string | null; result: GradedRun | null };
 
 export const fetchExercise = (slug: string, locale: Locale) => api<CodeExercise>(`/code/exercises/${encodeURIComponent(slug)}?locale=${locale}`);
+
+export const fetchExercises = (locale: Locale) => api<ExerciseSummary[]>(`/code/exercises?locale=${locale}`);
+
+// 403 solution_locked khi chưa đủ điều kiện (API kiểm, không phải giao diện).
+export const fetchSolution = (slug: string) => api<{ slug: string; source: string }>(`/code/exercises/${encodeURIComponent(slug)}/solution`);
 
 export const startRun = (exercise: string, mode: RunMode, source: string) => api<Run>("/code/runs", { method: "POST", body: { exercise, mode, source } });
 

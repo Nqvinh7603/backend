@@ -4,7 +4,12 @@ import type { Locale } from "@/lib/i18n";
 export type QuestionLevel = "junior" | "mid" | "senior";
 // access: free (đáp án trong JSON chủ đề, ai cũng tải được) | pro (đáp án tải từng câu, chỉ Pro).
 export type QuestionCard = { id: string; title: string; level: QuestionLevel; access: "free" | "pro"; topic: string; href: string };
-export type TopicOption = { id: string; label: string };
+// Một mục của ô lọc chủ đề ở Ôn lại / Phỏng vấn thử: một nhóm (groups.ts), `topics` là các chủ đề con của nó.
+export type TopicOption = { id: string; label: string; topics: string[] };
+
+export function matchesArea(options: TopicOption[], area: string, topic: string) {
+  return area === "all" || Boolean(options.find((option) => option.id === area)?.topics.includes(topic));
+}
 export type Answer = { short: string; details: string; tips: string };
 
 // "Đã học" = câu đã có lịch Leitner (đánh dấu đã học hoặc đã ôn ít nhất một lần).

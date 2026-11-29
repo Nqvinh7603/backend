@@ -7,6 +7,7 @@ import { LabChecklist } from "@/features/labs/lab-progress";
 import { PhaseKit } from "@/features/labs/phase-kit";
 import { getAllLabs, getLabPhases, getRenderedLab } from "@/features/labs/server/labs";
 import { labStrings } from "@/features/labs/strings";
+import { getPracticeExercises } from "@/features/practice/server/catalog";
 import { isLocale, localePath } from "@/lib/i18n";
 
 export async function generateStaticParams({ params }: { params: { lang: string } }) {
@@ -35,6 +36,8 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
   const prev = labs[index - 1];
   const next = labs[index + 1];
   const href = (target: string) => localePath(lang, `/project/${target}/`);
+  // Bài chạy được gắn với lab này (exercise.properties: lab=<slug>); không có thì không có khối editor.
+  const runnable = (await getPracticeExercises(lang)).find((item) => item.lab === lab.slug);
 
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-10">
@@ -67,7 +70,7 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
         </div>
 
         {/* Bài có bản chạy được (đề, test ở Spring Boot) thì hiện editor; không có thì khối này không vẽ gì. */}
-        <CodeExercise locale={lang} slug={lab.slug} />
+        {runnable && <CodeExercise locale={lang} slug={runnable.slug} />}
 
         {rendered.expected && <LabSection title={text.expected} html={rendered.expected} />}
         {rendered.breakIt && <LabSection title={text.breakIt} html={rendered.breakIt} />}

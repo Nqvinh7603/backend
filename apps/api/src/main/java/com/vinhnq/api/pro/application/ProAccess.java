@@ -25,6 +25,11 @@ public class ProAccess {
 		return requirePro(principal.id());
 	}
 
+	/** Same rule as {@link #requirePro(long)}, as a yes/no for responses that show what the member may do. */
+	public boolean isPro(long userId) {
+		return entitlements.status(userId).isPro();
+	}
+
 	public ProStatus requirePro(long userId) {
 		ProStatus status = entitlements.status(userId);
 		if (!status.isPro()) {

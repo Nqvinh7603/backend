@@ -10,7 +10,7 @@ import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { proStrings } from "@/features/pro/strings";
 import { AnswerBody, FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./card-parts";
-import type { QuestionCard, QuestionLevel, TopicOption } from "./deck";
+import { matchesArea, type QuestionCard, type QuestionLevel, type TopicOption } from "./deck";
 import { SyncLine } from "./review-screen";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -40,7 +40,7 @@ export function InterviewScreen({ locale, questions, topicTitles, areas }: { loc
   const [setup, setSetup] = useState<Setup>({ level: "all", area: "all", length: "5", hasTimer: true });
   const [session, setSession] = useState<Session | null>(null);
 
-  const candidates = useMemo(() => questions.filter((item) => (setup.level === "all" || item.level === setup.level) && (setup.area === "all" || item.topic === setup.area)), [questions, setup.level, setup.area]);
+  const candidates = useMemo(() => questions.filter((item) => (setup.level === "all" || item.level === setup.level) && matchesArea(areas, setup.area, item.topic)), [questions, setup.level, setup.area, areas]);
 
   const start = useCallback(() => {
     setSession({ questions: pickQuestions(candidates, store.interview, Number(setup.length)), index: 0, scores: {}, isRevealed: false, isDone: false });

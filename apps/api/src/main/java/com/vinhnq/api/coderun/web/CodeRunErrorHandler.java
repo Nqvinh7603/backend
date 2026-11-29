@@ -30,6 +30,13 @@ class CodeRunErrorHandler {
 		return respond(HttpStatus.SERVICE_UNAVAILABLE, problem, ex.retryAfterSeconds());
 	}
 
+	@ExceptionHandler(CodeRunException.SolutionLocked.class)
+	ResponseEntity<ProblemDetail> solutionLocked(CodeRunException.SolutionLocked ex) {
+		ProblemDetail problem = Problems.of(HttpStatus.FORBIDDEN, "solution_locked", ex.getMessage());
+		problem.setProperty("failedSubmitsNeeded", ex.failedSubmitsNeeded());
+		return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
+	}
+
 	private static ResponseEntity<ProblemDetail> respond(HttpStatus status, ProblemDetail problem, long retryAfter) {
 		return ResponseEntity.status(status)
 			.header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter))

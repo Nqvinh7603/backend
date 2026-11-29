@@ -8,3 +8,7 @@ COOKIE_SECURE: false
 LOG_FORMAT: "" # plain-text console logs locally
 API_DOCS_PUBLIC: true
 CONTENT_TOKEN: local-content-token # same default as apps/web in development
+# Cloudflare Turnstile test keys (always pass, visible widget). Swap the secret for 2x0000000000000000000000000000000AA
+# to see every check fail, or blank both to turn the check off.
+TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+TURNSTILE_SECRET: 1x0000000000000000000000000000000AA

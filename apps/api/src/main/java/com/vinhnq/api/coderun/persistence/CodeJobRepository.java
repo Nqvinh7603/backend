@@ -1,6 +1,7 @@
 package com.vinhnq.api.coderun.persistence;
 
 import com.vinhnq.api.coderun.domain.CodeJob;
+import com.vinhnq.api.coderun.domain.ExerciseProgress;
 import com.vinhnq.api.coderun.domain.GradedRun;
 import com.vinhnq.api.coderun.domain.NewJob;
 import com.vinhnq.api.coderun.domain.RawRun;
@@ -11,8 +12,8 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -105,11 +106,53 @@ public class CodeJobRepository {
 				""").param("id", id).query(Long.class).single();
 	}
 
-	public void saveGraded(UUID id, GradedRun graded) {
-		jdbc.sql("update code_job set graded = cast(:graded as jsonb) where id = :id and graded is null")
+	/** Stores the verdicts once: false when another request graded this job first (so counters move only once). */
+	public boolean saveGraded(UUID id, GradedRun graded) {
+		return jdbc.sql("update code_job set graded = cast(:graded as jsonb) where id = :id and graded is null")
 			.param("graded", json.writeValueAsString(graded))
 			.param("id", id)
+			.update() == 1;
+	}
+
+	/** Counts one graded run in code_progress (single upsert; the row is keyed by member and exercise). */
+	public void recordGraded(long userId, String exercise, RunMode mode, boolean failedSubmit, boolean solved) {
+		jdbc.sql("""
+				insert into code_progress (user_id, exercise, runs, submits, failed_submits, solved_at, last_at)
+				values (:userId, :exercise, :run, :submit, :failed, case when :solved then now() end, now())
+				on conflict (user_id, exercise) do update set
+				    runs = code_progress.runs + excluded.runs,
+				    submits = code_progress.submits + excluded.submits,
+				    failed_submits = code_progress.failed_submits + excluded.failed_submits,
+				    solved_at = coalesce(code_progress.solved_at, excluded.solved_at),
+				    last_at = now()
+				""")
+			.param("userId", userId)
+			.param("exercise", exercise)
+			.param("run", mode == RunMode.RUN ? 1 : 0)
+			.param("submit", mode == RunMode.SUBMIT ? 1 : 0)
+			.param("failed", failedSubmit ? 1 : 0)
+			.param("solved", solved)
 			.update();
+	}
+
+	/** Every exercise this member touched, in one query on the primary key's prefix. */
+	public List<ExerciseProgress> progress(long userId) {
+		return jdbc.sql("""
+				select exercise, runs, submits, failed_submits, solved_at, last_at
+				from code_progress where user_id = :userId
+				""").param("userId", userId).query(this::progressRow).list();
+	}
+
+	public Optional<ExerciseProgress> progress(long userId, String exercise) {
+		return jdbc.sql("""
+				select exercise, runs, submits, failed_submits, solved_at, last_at
+				from code_progress where user_id = :userId and exercise = :exercise
+				""").param("userId", userId).param("exercise", exercise).query(this::progressRow).optional();
+	}
+
+	private ExerciseProgress progressRow(ResultSet rs, int row) throws SQLException {
+		return new ExerciseProgress(rs.getString("exercise"), rs.getInt("runs"), rs.getInt("submits"),
+				rs.getInt("failed_submits"), instant(rs.getTimestamp("solved_at")), instant(rs.getTimestamp("last_at")));
 	}
 
 	public void markSolved(long userId, String exercise, UUID jobId) {
@@ -117,13 +160,6 @@ public class CodeJobRepository {
 				insert into code_solved (user_id, exercise, job_id) values (:userId, :exercise, :jobId)
 				on conflict (user_id, exercise) do nothing
 				""").param("userId", userId).param("exercise", exercise).param("jobId", jobId).update();
-	}
-
-	public Set<String> solved(long userId) {
-		return Set.copyOf(jdbc.sql("select exercise from code_solved where user_id = :userId")
-			.param("userId", userId)
-			.query(String.class)
-			.list());
 	}
 
 	/** Runner died mid-job (lease ran out) or nobody claimed the job in time. */

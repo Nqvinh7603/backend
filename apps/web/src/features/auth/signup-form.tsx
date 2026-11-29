@@ -11,6 +11,7 @@ import { OrDivider } from "./auth-screen";
 import { EMAIL_PATTERN, FormNotice, PasswordField, TextField } from "./fields";
 import { GoogleButton } from "./google-button";
 import { authStrings } from "./strings";
+import { turnstileProblem, TurnstileWidget, useTurnstile } from "./turnstile";
 
 const MIN_PASSWORD = 10;
 
@@ -26,6 +27,7 @@ export function SignupForm({ locale }: { locale: Locale }) {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [isSending, setSending] = useState(false);
   const [notifyNewPosts, setNotifyNewPosts] = useState(false);
+  const turnstile = useTurnstile();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -36,14 +38,17 @@ export function SignupForm({ locale }: { locale: Locale }) {
       password: !password ? text.validation.passwordMissing : password.length < MIN_PASSWORD ? text.validation.passwordShort : password.trim().toLowerCase() === trimmedEmail.toLowerCase() ? text.validation.passwordIsEmail : undefined,
     };
     setErrors(next);
-    if (next.name || next.email || next.password) return;
+    if (next.name || next.email || next.password || !turnstile.check()) return;
     setSending(true);
     setProblem(null);
     try {
-      await api("/auth/register", { method: "POST", body: { name: name.trim(), email: trimmedEmail, password, locale, notifyNewPosts } });
+      await api("/auth/register", { method: "POST", body: { name: name.trim(), email: trimmedEmail, password, locale, notifyNewPosts, turnstileToken: turnstile.token ?? undefined } });
       setSentTo(trimmedEmail);
     } catch (cause) {
+      turnstile.reset();
+      const bot = cause instanceof ApiError ? turnstileProblem(cause.code) : null;
       if (!(cause instanceof ApiError)) setProblem(text.results.failed);
+      else if (bot) setProblem(text.turnstile[bot]);
       else if (cause.status === 409) setProblem(text.results.exists);
       else if (cause.status === 403) setProblem(text.results.inviteOnly);
       // 400: luật mật khẩu của server (quá phổ biến…). Câu của server là tiếng Việt; bản tiếng Anh dùng câu gợi ý chung.
@@ -88,6 +93,7 @@ export function SignupForm({ locale }: { locale: Locale }) {
         <TextField label={text.fields.email} type="email" name="email" autoComplete="email" inputMode="email" placeholder={text.fields.emailPlaceholder} value={email} onChange={(event) => setEmail(event.target.value)} error={errors.email} />
         <PasswordField label={text.fields.password} name="password" autoComplete="new-password" placeholder={text.fields.newPasswordPlaceholder} value={password} onChange={(event) => setPassword(event.target.value)} hint={text.fields.passwordHint} error={errors.password} showLabel={text.fields.show} hideLabel={text.fields.hide} />
         <NewsletterOptIn locale={locale} id="signup-notify" checked={notifyNewPosts} onChange={setNotifyNewPosts} />
+        <TurnstileWidget control={turnstile} action="signup" locale={locale} />
         <Button type="submit" disabled={isSending} className="h-12 text-lead font-semibold">
           {isSending ? text.signup.submitting : text.signup.submit}
         </Button>

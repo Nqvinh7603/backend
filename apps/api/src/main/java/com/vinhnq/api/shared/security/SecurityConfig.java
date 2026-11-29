@@ -47,7 +47,7 @@ class SecurityConfig {
 			AuthPaths.PASSWORD_FORGOT, AuthPaths.PASSWORD_RESET };
 
 	private static final String[] PUBLIC_GET_PATHS = { "/api/invites/*", "/api/questions", "/api/comments",
-			"/api/comments/count", "/api/comments/*/replies", "/api/leaderboard", "/api/profiles/*" };
+			"/api/comments/count", "/api/comments/*/replies", "/api/leaderboard", "/api/profiles/*", AuthPaths.TURNSTILE };
 
 	private static final String[] DOCS_PATHS = { "/api/docs", "/api/docs/**" };
 

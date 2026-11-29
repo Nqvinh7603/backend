@@ -8,7 +8,10 @@
 //   /interview/<chủ đề>/<slug>/              câu đã đổi chủ đề (slug giữ nguyên) → chủ đề hiện tại của câu
 //   /interview/<chủ đề>/<slug đã gộp/bỏ>/    → câu nhận phần gộp (hoặc câu gần nhất)
 //   /interview/<khu vực cũ | chủ đề đã bỏ>/  → chủ đề thay thế
-// URL đang có (chủ đề, câu, answers/…, review, mock) không bao giờ khớp: hàm trả null và request đi tiếp như thường.
+// URL đang có (chủ đề, nhóm, câu, answers/…, review, mock) không bao giờ khớp: hàm trả null và request đi tiếp như thường.
+// Nhóm "database", "spring" (groups.ts) trùng tên khu vực cũ: trang nhóm thắng, /interview/database/ không còn chuyển đi.
+
+import { isInterviewGroupId } from "./groups";
 
 export type LegacyRedirectTable = {
   topics: string[];
@@ -49,7 +52,7 @@ function resolve({ table, topicOf }: Index, pathname: string): string | null {
 
   if (parts.length === 1) {
     const [id] = parts;
-    if (isCurrentTopic(id)) return null;
+    if (isCurrentTopic(id) || isInterviewGroupId(id)) return null;
     return topic(table.retired[id] ?? table.areas[id]);
   }
 

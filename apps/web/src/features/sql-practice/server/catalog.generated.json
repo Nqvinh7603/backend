@@ -1,0 +1,2423 @@
+{
+ "schema": [
+  {
+   "name": "users",
+   "rows": 40,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "email",
+     "type": "text",
+     "nullable": false
+    },
+    {
+     "name": "full_name",
+     "type": "text",
+     "nullable": false
+    },
+    {
+     "name": "country",
+     "type": "text",
+     "nullable": true
+    },
+    {
+     "name": "referred_by",
+     "type": "integer",
+     "nullable": true
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "wallets",
+   "rows": 45,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "user_id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "currency",
+     "type": "text",
+     "nullable": false
+    },
+    {
+     "name": "balance",
+     "type": "numeric",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "transactions",
+   "rows": 196,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "wallet_id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "type",
+     "type": "text",
+     "nullable": false
+    },
+    {
+     "name": "amount",
+     "type": "numeric",
+     "nullable": false
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "nullable": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "orders",
+   "rows": 67,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "user_id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "nullable": false
+    },
+    {
+     "name": "coupon_code",
+     "type": "text",
+     "nullable": true
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "order_items",
+   "rows": 132,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "order_id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "product_id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "quantity",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "unit_price",
+     "type": "numeric",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "products",
+   "rows": 25,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "category_id",
+     "type": "integer",
+     "nullable": true
+    },
+    {
+     "name": "name",
+     "type": "text",
+     "nullable": false
+    },
+    {
+     "name": "price",
+     "type": "numeric",
+     "nullable": false
+    },
+    {
+     "name": "active",
+     "type": "boolean",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "categories",
+   "rows": 8,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "nullable": false
+    },
+    {
+     "name": "name",
+     "type": "text",
+     "nullable": false
+    },
+    {
+     "name": "parent_id",
+     "type": "integer",
+     "nullable": true
+    }
+   ]
+  }
+ ],
+ "exercises": [
+  {
+   "slug": "wallet-count-per-user",
+   "order": 1,
+   "difficulty": "easy",
+   "minutes": 6,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "users",
+    "wallets"
+   ],
+   "title": {
+    "vi": "Mỗi người dùng có mấy ví",
+    "en": "Wallets per user"
+   },
+   "prompt": {
+    "vi": "Liệt kê **mọi** người dùng kèm số ví họ có, kể cả người chưa có ví nào (số ví là 0).\n\nCột: `user_id`, `email`, `wallet_count`.",
+    "en": "List **every** user with the number of wallets they own, including users with no wallet (count 0).\n\nColumns: `user_id`, `email`, `wallet_count`."
+   },
+   "hints": [
+    {
+     "vi": "`JOIN` thường bỏ mất người không có ví. Loại JOIN nào giữ lại mọi dòng bên trái?",
+     "en": "A plain `JOIN` drops users with no wallet. Which join keeps every row on the left?"
+    },
+    {
+     "vi": "`COUNT(*)` đếm cả dòng NULL do `LEFT JOIN` sinh ra, nên người không có ví thành 1. Đếm một cột của bảng bên phải.",
+     "en": "`COUNT(*)` also counts the NULL row a `LEFT JOIN` adds, so a user with no wallet gets 1. Count a column from the right table."
+    },
+    {
+     "vi": "`SELECT u.id AS user_id, u.email, COUNT(w.id) AS wallet_count FROM users u LEFT JOIN wallets w ON … GROUP BY u.id, u.email`",
+     "en": "`SELECT u.id AS user_id, u.email, COUNT(w.id) AS wallet_count FROM users u LEFT JOIN wallets w ON … GROUP BY u.id, u.email`"
+    }
+   ],
+   "explain": {
+    "vi": "`LEFT JOIN` giữ mọi người dùng; người không có ví nhận một dòng với cột của `wallets` là NULL. `COUNT(w.id)` bỏ qua NULL nên ra 0, còn `COUNT(*)` sẽ ra 1.",
+    "en": "`LEFT JOIN` keeps every user; a user with no wallet gets one row whose `wallets` columns are NULL. `COUNT(w.id)` skips NULLs and returns 0, while `COUNT(*)` would return 1."
+   },
+   "solution": "SELECT u.id AS user_id, u.email, COUNT(w.id) AS wallet_count\nFROM users u\nLEFT JOIN wallets w ON w.user_id = u.id\nGROUP BY u.id, u.email;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "user_id",
+     "email",
+     "wallet_count"
+    ],
+    "types": [
+     23,
+     25,
+     20
+    ],
+    "rows": [
+     [
+      "22",
+      "yen.luu@example.com",
+      "1"
+     ],
+     [
+      "40",
+      "zung.au@example.com",
+      "0"
+     ],
+     [
+      "19",
+      "uyen.cao@example.com",
+      "1"
+     ],
+     [
+      "29",
+      "my.chau@example.com",
+      "1"
+     ],
+     [
+      "4",
+      "dung.hoang@example.com",
+      "2"
+     ],
+     [
+      "10",
+      "lan.mai@example.com",
+      "1"
+     ],
+     [
+      "35",
+      "HOA.LE@example.com",
+      "1"
+     ],
+     [
+      "6",
+      "giang.bui@example.com",
+      "1"
+     ],
+     [
+      "13",
+      "nam.trinh@example.com",
+      "1"
+     ],
+     [
+      "2",
+      "binh.pham@example.com",
+      "1"
+     ],
+     [
+      "38",
+      "hoa.le@Example.com",
+      "0"
+     ],
+     [
+      "18",
+      "thao.lam@example.com",
+      "1"
+     ],
+     [
+      "27",
+      "kim.lo@example.com",
+      "1"
+     ],
+     [
+      "11",
+      "minh.ha@example.com",
+      "1"
+     ],
+     [
+      "9",
+      "khoa.dang@example.com",
+      "1"
+     ],
+     [
+      "30",
+      "ngoc.tang@example.com",
+      "1"
+     ],
+     [
+      "21",
+      "xuan.ta@example.com",
+      "1"
+     ],
+     [
+      "3",
+      "chi.vo@example.com",
+      "1"
+     ],
+     [
+      "34",
+      "tam.kha@example.com",
+      "1"
+     ],
+     [
+      "39",
+      "yen.nhu@example.com",
+      "0"
+     ],
+     [
+      "32",
+      "phong.lai@example.com",
+      "2"
+     ],
+     [
+      "12",
+      "hoa.le@example.com",
+      "2"
+     ],
+     [
+      "33",
+      "quyen.thach@example.com",
+      "1"
+     ],
+     [
+      "23",
+      "bao.kieu@example.com",
+      "1"
+     ],
+     [
+      "15",
+      "phuc.vu@example.com",
+      "1"
+     ],
+     [
+      "5",
+      "em.do@example.com",
+      "1"
+     ],
+     [
+      "31",
+      "Binh.Tran@example.com",
+      "1"
+     ],
+     [
+      "14",
+      "oanh.phan@example.com",
+      "1"
+     ],
+     [
+      "7",
+      "binh.tran@example.com",
+      "1"
+     ],
+     [
+      "20",
+      "viet.dinh@example.com",
+      "2"
+     ],
+     [
+      "1",
+      "an.nguyen@example.com",
+      "1"
+     ],
+     [
+      "8",
+      "hai.ly@example.com",
+      "2"
+     ],
+     [
+      "26",
+      "ha.quach@example.com",
+      "1"
+     ],
+     [
+      "17",
+      "son.duong@example.com",
+      "1"
+     ],
+     [
+      "37",
+      "vy.ong@example.com",
+      "0"
+     ],
+     [
+      "28",
+      "long.ung@example.com",
+      "2"
+     ],
+     [
+      "36",
+      "tuan.giap@example.com",
+      "2"
+     ],
+     [
+      "16",
+      "quang.ngo@example.com",
+      "2"
+     ],
+     [
+      "24",
+      "cuong.mac@example.com",
+      "2"
+     ],
+     [
+      "25",
+      "duc.thai@example.com",
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "deposits-left-join-trap",
+   "order": 2,
+   "difficulty": "medium",
+   "minutes": 10,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "users",
+    "wallets",
+    "transactions"
+   ],
+   "title": {
+    "vi": "Tổng nạp tiền thành công của từng người",
+    "en": "Successful deposits per user"
+   },
+   "prompt": {
+    "vi": "Với **mọi** người dùng, tính tổng số tiền nạp (`type = 'deposit'`) **thành công** (`status = 'success'`) trên tất cả ví của họ. Người chưa nạp lần nào phải hiện với tổng là 0.\n\nCột: `user_id`, `total_deposit`.",
+    "en": "For **every** user, sum the **successful** (`status = 'success'`) deposits (`type = 'deposit'`) across all of their wallets. Users who never deposited must appear with 0.\n\nColumns: `user_id`, `total_deposit`."
+   },
+   "hints": [
+    {
+     "vi": "Bạn cần hai `LEFT JOIN`: users → wallets → transactions.",
+     "en": "You need two `LEFT JOIN`s: users → wallets → transactions."
+    },
+    {
+     "vi": "Điều kiện lọc bảng bên phải đặt ở `WHERE` sẽ loại các dòng NULL, biến `LEFT JOIN` thành `INNER JOIN`. Đưa nó vào `ON`.",
+     "en": "A filter on the right table in `WHERE` removes the NULL rows and turns the `LEFT JOIN` into an inner join. Move it into `ON`."
+    },
+    {
+     "vi": "`SUM` trên toàn NULL ra NULL: bọc bằng `COALESCE(…, 0)`.",
+     "en": "`SUM` over only NULLs is NULL: wrap it in `COALESCE(…, 0)`."
+    }
+   ],
+   "explain": {
+    "vi": "Đặt `t.type = 'deposit'` trong `WHERE` thì người không có giao dịch nạp (cột `t.*` là NULL) bị lọc mất. Điều kiện của bảng bên phải thuộc về `ON`; `COALESCE` đổi NULL thành 0.",
+    "en": "With `t.type = 'deposit'` in `WHERE`, users with no deposit (their `t.*` columns are NULL) are filtered out. Conditions on the right table belong in `ON`; `COALESCE` turns NULL into 0."
+   },
+   "solution": "SELECT u.id AS user_id, COALESCE(SUM(t.amount), 0) AS total_deposit\nFROM users u\nLEFT JOIN wallets w ON w.user_id = u.id\nLEFT JOIN transactions t ON t.wallet_id = w.id AND t.type = 'deposit' AND t.status = 'success'\nGROUP BY u.id;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "user_id",
+     "total_deposit"
+    ],
+    "types": [
+     23,
+     1700
+    ],
+    "rows": [
+     [
+      "22",
+      "0"
+     ],
+     [
+      "40",
+      "0"
+     ],
+     [
+      "19",
+      "78.00"
+     ],
+     [
+      "29",
+      "136.00"
+     ],
+     [
+      "4",
+      "213.00"
+     ],
+     [
+      "10",
+      "158.00"
+     ],
+     [
+      "35",
+      "0"
+     ],
+     [
+      "6",
+      "405.00"
+     ],
+     [
+      "13",
+      "142.00"
+     ],
+     [
+      "2",
+      "283.00"
+     ],
+     [
+      "38",
+      "0"
+     ],
+     [
+      "18",
+      "351.00"
+     ],
+     [
+      "27",
+      "430.00"
+     ],
+     [
+      "11",
+      "290.00"
+     ],
+     [
+      "9",
+      "176.00"
+     ],
+     [
+      "30",
+      "39.00"
+     ],
+     [
+      "21",
+      "425.00"
+     ],
+     [
+      "3",
+      "182.00"
+     ],
+     [
+      "34",
+      "0"
+     ],
+     [
+      "39",
+      "0"
+     ],
+     [
+      "32",
+      "0"
+     ],
+     [
+      "12",
+      "346.00"
+     ],
+     [
+      "33",
+      "0"
+     ],
+     [
+      "23",
+      "204.00"
+     ],
+     [
+      "15",
+      "308.00"
+     ],
+     [
+      "5",
+      "438.00"
+     ],
+     [
+      "31",
+      "0"
+     ],
+     [
+      "14",
+      "256.00"
+     ],
+     [
+      "7",
+      "322.00"
+     ],
+     [
+      "20",
+      "336.00"
+     ],
+     [
+      "1",
+      "80.00"
+     ],
+     [
+      "8",
+      "348.00"
+     ],
+     [
+      "26",
+      "195.00"
+     ],
+     [
+      "17",
+      "262.00"
+     ],
+     [
+      "37",
+      "0"
+     ],
+     [
+      "28",
+      "124.00"
+     ],
+     [
+      "36",
+      "0"
+     ],
+     [
+      "16",
+      "466.00"
+     ],
+     [
+      "24",
+      "249.00"
+     ],
+     [
+      "25",
+      "118.00"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "categories-having",
+   "order": 3,
+   "difficulty": "easy",
+   "minutes": 6,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "categories",
+    "products"
+   ],
+   "title": {
+    "vi": "Danh mục có từ 3 sản phẩm đang bán",
+    "en": "Categories with at least 3 active products"
+   },
+   "prompt": {
+    "vi": "Tìm các danh mục có **ít nhất 3** sản phẩm đang bán (`active = true`).\n\nCột: `category_name`, `product_count`.",
+    "en": "Find the categories that have **at least 3** active products (`active = true`).\n\nColumns: `category_name`, `product_count`."
+   },
+   "hints": [
+    {
+     "vi": "Lọc từng dòng (`active`) ở `WHERE`, lọc theo nhóm (số đếm) ở `HAVING`.",
+     "en": "Filter rows (`active`) in `WHERE`, filter groups (the count) in `HAVING`."
+    },
+    {
+     "vi": "Không viết được `WHERE COUNT(*) >= 3`: hàm gộp chưa có khi `WHERE` chạy.",
+     "en": "`WHERE COUNT(*) >= 3` is not allowed: aggregates do not exist yet when `WHERE` runs."
+    }
+   ],
+   "explain": {
+    "vi": "Thứ tự chạy: `FROM/JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT`. Lọc sản phẩm ở `WHERE` trước khi gộp, rồi lọc nhóm bằng `HAVING`.",
+    "en": "Logical order: `FROM/JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT`. Filter products in `WHERE` before grouping, then filter groups with `HAVING`."
+   },
+   "solution": "SELECT c.name AS category_name, COUNT(*) AS product_count\nFROM categories c\nJOIN products p ON p.category_id = c.id\nWHERE p.active\nGROUP BY c.id, c.name\nHAVING COUNT(*) >= 3;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "category_name",
+     "product_count"
+    ],
+    "types": [
+     25,
+     20
+    ],
+    "rows": [
+     [
+      "Accessories",
+      "5"
+     ],
+     [
+      "Kitchen",
+      "3"
+     ],
+     [
+      "Phones",
+      "3"
+     ],
+     [
+      "Books",
+      "3"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "never-referred-not-in-null",
+   "order": 4,
+   "difficulty": "medium",
+   "minutes": 8,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "users"
+   ],
+   "title": {
+    "vi": "Người chưa giới thiệu ai (bẫy NOT IN với NULL)",
+    "en": "Users who never referred anyone (the NOT IN NULL trap)"
+   },
+   "prompt": {
+    "vi": "`users.referred_by` là id của người đã giới thiệu. Tìm những người dùng **chưa giới thiệu ai**.\n\nThử `WHERE id NOT IN (SELECT referred_by FROM users)` trước và xem vì sao nó trả về 0 dòng.\n\nCột: `user_id`, `email`.",
+    "en": "`users.referred_by` is the id of the referrer. Find the users who **never referred anyone**.\n\nTry `WHERE id NOT IN (SELECT referred_by FROM users)` first and see why it returns zero rows.\n\nColumns: `user_id`, `email`."
+   },
+   "hints": [
+    {
+     "vi": "`x NOT IN (1, 2, NULL)` nghĩa là `x <> 1 AND x <> 2 AND x <> NULL`; vế cuối là UNKNOWN nên cả biểu thức không bao giờ TRUE.",
+     "en": "`x NOT IN (1, 2, NULL)` means `x <> 1 AND x <> 2 AND x <> NULL`; the last part is UNKNOWN, so the whole thing is never TRUE."
+    },
+    {
+     "vi": "Dùng `NOT EXISTS`, hoặc lọc `WHERE referred_by IS NOT NULL` trong truy vấn con.",
+     "en": "Use `NOT EXISTS`, or add `WHERE referred_by IS NOT NULL` inside the subquery."
+    }
+   ],
+   "explain": {
+    "vi": "Chỉ cần một NULL trong danh sách là `NOT IN` không trả gì. `NOT EXISTS` so từng dòng bằng `=`, NULL chỉ làm dòng đó không khớp, nên an toàn. Đây là lý do nên mặc định dùng `NOT EXISTS` cho anti-join.",
+    "en": "A single NULL in the list makes `NOT IN` return nothing. `NOT EXISTS` compares row by row with `=`; a NULL just fails to match, so it is safe. That is why `NOT EXISTS` is the default choice for anti-joins."
+   },
+   "solution": "SELECT u.id AS user_id, u.email\nFROM users u\nWHERE NOT EXISTS (SELECT 1 FROM users r WHERE r.referred_by = u.id);\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "user_id",
+     "email"
+    ],
+    "types": [
+     23,
+     25
+    ],
+    "rows": [
+     [
+      "25",
+      "duc.thai@example.com"
+     ],
+     [
+      "27",
+      "kim.lo@example.com"
+     ],
+     [
+      "39",
+      "yen.nhu@example.com"
+     ],
+     [
+      "33",
+      "quyen.thach@example.com"
+     ],
+     [
+      "31",
+      "Binh.Tran@example.com"
+     ],
+     [
+      "34",
+      "tam.kha@example.com"
+     ],
+     [
+      "18",
+      "thao.lam@example.com"
+     ],
+     [
+      "40",
+      "zung.au@example.com"
+     ],
+     [
+      "13",
+      "nam.trinh@example.com"
+     ],
+     [
+      "21",
+      "xuan.ta@example.com"
+     ],
+     [
+      "5",
+      "em.do@example.com"
+     ],
+     [
+      "19",
+      "uyen.cao@example.com"
+     ],
+     [
+      "37",
+      "vy.ong@example.com"
+     ],
+     [
+      "32",
+      "phong.lai@example.com"
+     ],
+     [
+      "24",
+      "cuong.mac@example.com"
+     ],
+     [
+      "38",
+      "hoa.le@Example.com"
+     ],
+     [
+      "30",
+      "ngoc.tang@example.com"
+     ],
+     [
+      "6",
+      "giang.bui@example.com"
+     ],
+     [
+      "29",
+      "my.chau@example.com"
+     ],
+     [
+      "16",
+      "quang.ngo@example.com"
+     ],
+     [
+      "36",
+      "tuan.giap@example.com"
+     ],
+     [
+      "22",
+      "yen.luu@example.com"
+     ],
+     [
+      "35",
+      "HOA.LE@example.com"
+     ],
+     [
+      "7",
+      "binh.tran@example.com"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "ordered-products-exists",
+   "order": 5,
+   "difficulty": "easy",
+   "minutes": 6,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "products",
+    "orders",
+    "order_items",
+    "users"
+   ],
+   "title": {
+    "vi": "Sản phẩm khách Singapore đã mua (EXISTS thay vì JOIN)",
+    "en": "Products bought by customers in Singapore (EXISTS instead of JOIN)"
+   },
+   "prompt": {
+    "vi": "Liệt kê các sản phẩm xuất hiện trong **ít nhất một** đơn đã thanh toán (`orders.status = 'paid'`) của người dùng ở Singapore (`users.country = 'SG'`). Mỗi sản phẩm **một dòng**.\n\nCột: `product_id`, `name`.",
+    "en": "List the products that appear in **at least one** paid order (`orders.status = 'paid'`) placed by a user in Singapore (`users.country = 'SG'`). **One row** per product.\n\nColumns: `product_id`, `name`."
+   },
+   "hints": [
+    {
+     "vi": "`JOIN` sang `order_items` nhân bản sản phẩm theo số dòng đơn. Bạn chỉ cần biết \"có hay không\".",
+     "en": "Joining `order_items` repeats a product once per order line. You only need to know whether one exists."
+    },
+    {
+     "vi": "`WHERE EXISTS (SELECT 1 FROM order_items i JOIN orders o ON … JOIN users u ON … WHERE i.product_id = p.id AND …)`",
+     "en": "`WHERE EXISTS (SELECT 1 FROM order_items i JOIN orders o ON … JOIN users u ON … WHERE i.product_id = p.id AND …)`"
+    }
+   ],
+   "explain": {
+    "vi": "Semi-join (`EXISTS` hoặc `IN`) trả mỗi sản phẩm một lần và dừng ở dòng khớp đầu tiên. Viết bằng `JOIN` thì Power bank hiện hai lần (hai đơn); `JOIN` + `DISTINCT` cũng ra đúng nhưng phải sinh hết các dòng trùng rồi mới bỏ.",
+    "en": "A semi-join (`EXISTS` or `IN`) returns each product once and stops at the first match. With a `JOIN`, Power bank shows up twice (two orders); `JOIN` + `DISTINCT` also works but builds all the duplicates before removing them."
+   },
+   "solution": "SELECT p.id AS product_id, p.name\nFROM products p\nWHERE EXISTS (\n  SELECT 1\n  FROM order_items i\n  JOIN orders o ON o.id = i.order_id\n  JOIN users u ON u.id = o.user_id\n  WHERE i.product_id = p.id AND o.status = 'paid' AND u.country = 'SG'\n);\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "product_id",
+     "name"
+    ],
+    "types": [
+     23,
+     25
+    ],
+    "rows": [
+     [
+      "2",
+      "Galaxy S25"
+     ],
+     [
+      "24",
+      "Smart watch"
+     ],
+     [
+      "7",
+      "Chromebook"
+     ],
+     [
+      "19",
+      "Designing Data-Intensive Applications"
+     ],
+     [
+      "12",
+      "Power bank"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "top-2-products-per-category",
+   "order": 6,
+   "difficulty": "medium",
+   "minutes": 12,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "categories",
+    "products"
+   ],
+   "title": {
+    "vi": "Hai sản phẩm đắt nhất mỗi danh mục",
+    "en": "Two most expensive products per category"
+   },
+   "prompt": {
+    "vi": "Với mỗi danh mục, lấy **2** sản phẩm đang bán (`active`) đắt nhất. Giá bằng nhau thì sản phẩm có `id` nhỏ hơn đứng trước. Bỏ qua sản phẩm không có danh mục.\n\nCột: `category_name`, `product_name`, `price`, `rank` (1 hoặc 2).",
+    "en": "For each category, return the **2** most expensive active products. On equal prices, the smaller `id` comes first. Skip products with no category.\n\nColumns: `category_name`, `product_name`, `price`, `rank` (1 or 2)."
+   },
+   "hints": [
+    {
+     "vi": "`LIMIT 2` chỉ cắt cả bảng, không cắt từng nhóm. Cần hàm cửa sổ.",
+     "en": "`LIMIT 2` cuts the whole result, not each group. You need a window function."
+    },
+    {
+     "vi": "`ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC, id)` trong một CTE hoặc truy vấn con.",
+     "en": "`ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY price DESC, id)` in a CTE or subquery."
+    },
+    {
+     "vi": "Không lọc được hàm cửa sổ ở `WHERE` cùng tầng: lọc `rank <= 2` ở truy vấn ngoài.",
+     "en": "You cannot filter a window function in the same level's `WHERE`: filter `rank <= 2` in the outer query."
+    }
+   ],
+   "explain": {
+    "vi": "`ROW_NUMBER` đánh số trong từng phân vùng; thêm `id` vào `ORDER BY` để giá bằng nhau vẫn ra thứ tự cố định (Galaxy S25 và iPhone 16 cùng 899). `RANK()` sẽ cho hai dòng cùng hạng 1.",
+    "en": "`ROW_NUMBER` numbers rows inside each partition; adding `id` to `ORDER BY` makes ties deterministic (Galaxy S25 and iPhone 16 both cost 899). `RANK()` would give both rank 1."
+   },
+   "solution": "WITH ranked AS (\n  SELECT p.category_id, p.name, p.price,\n         ROW_NUMBER() OVER (PARTITION BY p.category_id ORDER BY p.price DESC, p.id) AS rank\n  FROM products p\n  WHERE p.active AND p.category_id IS NOT NULL\n)\nSELECT c.name AS category_name, r.name AS product_name, r.price, r.rank\nFROM ranked r\nJOIN categories c ON c.id = r.category_id\nWHERE r.rank <= 2;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "category_name",
+     "product_name",
+     "price",
+     "rank"
+    ],
+    "types": [
+     25,
+     25,
+     1700,
+     20
+    ],
+    "rows": [
+     [
+      "Electronics",
+      "Smart watch",
+      "249.00",
+      "1"
+     ],
+     [
+      "Phones",
+      "Galaxy S25",
+      "899.00",
+      "1"
+     ],
+     [
+      "Phones",
+      "iPhone 16",
+      "899.00",
+      "2"
+     ],
+     [
+      "Laptops",
+      "ThinkPad X1",
+      "1499.00",
+      "1"
+     ],
+     [
+      "Laptops",
+      "MacBook Air",
+      "1199.00",
+      "2"
+     ],
+     [
+      "Accessories",
+      "Charger 65W",
+      "39.00",
+      "1"
+     ],
+     [
+      "Accessories",
+      "Power bank",
+      "39.00",
+      "2"
+     ],
+     [
+      "Home",
+      "Office chair",
+      "199.00",
+      "1"
+     ],
+     [
+      "Home",
+      "Desk lamp",
+      "25.00",
+      "2"
+     ],
+     [
+      "Kitchen",
+      "Rice cooker",
+      "89.00",
+      "1"
+     ],
+     [
+      "Kitchen",
+      "Coffee grinder",
+      "49.00",
+      "2"
+     ],
+     [
+      "Books",
+      "Designing Data-Intensive Applications",
+      "45.00",
+      "1"
+     ],
+     [
+      "Books",
+      "Effective Java",
+      "42.00",
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "running-balance",
+   "order": 7,
+   "difficulty": "medium",
+   "minutes": 12,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": true,
+   "tables": [
+    "transactions"
+   ],
+   "title": {
+    "vi": "Số dư luỹ kế của một ví",
+    "en": "Running balance of a wallet"
+   },
+   "prompt": {
+    "vi": "Với ví `wallet_id = 21`, liệt kê các giao dịch **thành công** theo thời gian, kèm số tiền có dấu (`deposit`, `transfer_in` là dương; `withdraw`, `transfer_out`, `fee` là âm) và số dư luỹ kế sau mỗi giao dịch.\n\nSắp theo `created_at`, rồi `id`. **Thứ tự dòng được chấm.**\n\nCột: `id`, `created_at`, `signed_amount`, `running_balance`.",
+    "en": "For wallet `wallet_id = 21`, list the **successful** transactions in time order with a signed amount (`deposit`, `transfer_in` positive; `withdraw`, `transfer_out`, `fee` negative) and the running balance after each one.\n\nOrder by `created_at`, then `id`. **Row order is graded.**\n\nColumns: `id`, `created_at`, `signed_amount`, `running_balance`."
+   },
+   "hints": [
+    {
+     "vi": "Số tiền có dấu: `CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END`.",
+     "en": "Signed amount: `CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END`."
+    },
+    {
+     "vi": "`SUM(…) OVER (ORDER BY created_at, id)` cộng dồn từ đầu tới dòng hiện tại.",
+     "en": "`SUM(…) OVER (ORDER BY created_at, id)` adds up from the first row to the current one."
+    },
+    {
+     "vi": "Có `id` trong `ORDER BY` của cửa sổ thì hai giao dịch cùng giờ không bị cộng gộp (khung mặc định là RANGE).",
+     "en": "With `id` in the window's `ORDER BY`, two transactions at the same time are not summed together (the default frame is RANGE)."
+    }
+   ],
+   "explain": {
+    "vi": "Hàm cửa sổ giữ nguyên từng dòng (khác `GROUP BY`). Khung mặc định khi có `ORDER BY` là `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: các dòng cùng giá trị sắp xếp được cộng cùng lúc, nên cần khoá sắp xếp duy nhất.",
+    "en": "Window functions keep every row (unlike `GROUP BY`). With `ORDER BY` the default frame is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: peers with the same sort value are summed together, so you need a unique sort key."
+   },
+   "solution": "SELECT id, created_at,\n       CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END AS signed_amount,\n       SUM(CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END)\n         OVER (ORDER BY created_at, id) AS running_balance\nFROM transactions\nWHERE wallet_id = 21 AND status = 'success'\nORDER BY created_at, id;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "id",
+     "created_at",
+     "signed_amount",
+     "running_balance"
+    ],
+    "types": [
+     23,
+     1184,
+     1700,
+     1700
+    ],
+    "rows": [
+     [
+      "3008",
+      "2026-10-03 12:00:00+00",
+      "40.00",
+      "40.00"
+     ],
+     [
+      "3009",
+      "2026-10-04 12:00:00+00",
+      "25.00",
+      "65.00"
+     ],
+     [
+      "3011",
+      "2026-10-06 12:00:00+00",
+      "-10.00",
+      "55.00"
+     ],
+     [
+      "20",
+      "2026-10-07 10:40:00+00",
+      "-1.50",
+      "53.50"
+     ],
+     [
+      "50",
+      "2026-10-16 14:40:00+00",
+      "150.00",
+      "203.50"
+     ],
+     [
+      "1050",
+      "2026-10-16 14:40:00+00",
+      "150.00",
+      "353.50"
+     ],
+     [
+      "80",
+      "2026-10-25 18:40:00+00",
+      "120.00",
+      "473.50"
+     ],
+     [
+      "140",
+      "2026-11-13 02:40:00+00",
+      "60.00",
+      "533.50"
+     ],
+     [
+      "170",
+      "2026-11-22 06:40:00+00",
+      "-30.00",
+      "503.50"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "keyset-page-2",
+   "order": 8,
+   "difficulty": "medium",
+   "minutes": 10,
+   "access": "free",
+   "kind": "write",
+   "orderMatters": true,
+   "tables": [
+    "orders"
+   ],
+   "title": {
+    "vi": "Trang 2 bằng keyset pagination",
+    "en": "Page 2 with keyset pagination"
+   },
+   "prompt": {
+    "vi": "Danh sách đơn sắp theo `created_at DESC, id DESC`, mỗi trang 10 đơn. Dòng cuối của trang 1 là `created_at = '2026-10-24 08:00+00'`, `id = 65`.\n\nViết truy vấn trang 2 **không dùng OFFSET**: bắt đầu ngay sau dòng đó. Nhiều đơn có cùng `created_at`, nên đừng làm rơi đơn nào. **Thứ tự dòng được chấm.**\n\nCột: `id`, `created_at`, `status`.",
+    "en": "Orders are listed by `created_at DESC, id DESC`, 10 per page. The last row of page 1 is `created_at = '2026-10-24 08:00+00'`, `id = 65`.\n\nWrite the page 2 query **without OFFSET**: start right after that row. Several orders share a `created_at`, so do not drop any. **Row order is graded.**\n\nColumns: `id`, `created_at`, `status`."
+   },
+   "hints": [
+    {
+     "vi": "`WHERE created_at < '…'` làm rơi các đơn cùng giờ với dòng cuối nhưng `id` nhỏ hơn.",
+     "en": "`WHERE created_at < '…'` drops orders at the same time as the last row with a smaller `id`."
+    },
+    {
+     "vi": "So sánh theo cặp: `WHERE (created_at, id) < (timestamptz '2026-10-24 08:00+00', 65)`.",
+     "en": "Compare as a pair: `WHERE (created_at, id) < (timestamptz '2026-10-24 08:00+00', 65)`."
+    }
+   ],
+   "explain": {
+    "vi": "So sánh hàng `(a, b) < (x, y)` nghĩa là `a < x OR (a = x AND b < y)`, khớp đúng thứ tự sắp xếp và dùng được chỉ mục `(created_at, id)`. OFFSET phải đọc rồi bỏ mọi dòng trước, càng về sau càng chậm, và lệch khi có dòng mới chèn vào.",
+    "en": "The row comparison `(a, b) < (x, y)` means `a < x OR (a = x AND b < y)`, matching the sort order and an index on `(created_at, id)`. OFFSET reads and throws away every earlier row, gets slower page by page, and shifts when new rows arrive."
+   },
+   "solution": "SELECT id, created_at, status\nFROM orders\nWHERE (created_at, id) < (timestamptz '2026-10-24 08:00+00', 65)\nORDER BY created_at DESC, id DESC\nLIMIT 10;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "id",
+     "created_at",
+     "status"
+    ],
+    "types": [
+     23,
+     1184,
+     25
+    ],
+    "rows": [
+     [
+      "64",
+      "2026-10-24 08:00:00+00",
+      "paid"
+     ],
+     [
+      "63",
+      "2026-10-24 08:00:00+00",
+      "cancelled"
+     ],
+     [
+      "62",
+      "2026-10-20 08:00:00+00",
+      "paid"
+     ],
+     [
+      "61",
+      "2026-10-20 08:00:00+00",
+      "paid"
+     ],
+     [
+      "60",
+      "2026-10-20 08:00:00+00",
+      "refunded"
+     ],
+     [
+      "57",
+      "2026-10-16 08:00:00+00",
+      "paid"
+     ],
+     [
+      "56",
+      "2026-10-12 08:00:00+00",
+      "pending"
+     ],
+     [
+      "55",
+      "2026-10-12 08:00:00+00",
+      "paid"
+     ],
+     [
+      "54",
+      "2026-10-12 08:00:00+00",
+      "cancelled"
+     ],
+     [
+      "53",
+      "2026-10-08 08:00:00+00",
+      "paid"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "fix-ai-order-count-fanout",
+   "order": 9,
+   "difficulty": "medium",
+   "minutes": 10,
+   "access": "free",
+   "kind": "fix",
+   "orderMatters": false,
+   "tables": [
+    "orders",
+    "order_items"
+   ],
+   "title": {
+    "vi": "Sửa SQL của AI: số đơn bị nhân lên",
+    "en": "Fix the AI's SQL: inflated order count"
+   },
+   "prompt": {
+    "vi": "Một trợ lý AI viết truy vấn này để báo cáo, với mỗi người dùng có đơn **đã thanh toán**: số đơn và tổng tiền. Tổng tiền đúng, nhưng số đơn sai. Sửa lại.\n\nCột: `user_id`, `paid_orders`, `revenue`.",
+    "en": "An AI assistant wrote this query to report, for each user with **paid** orders, the number of orders and the total spent. The total is right, the order count is wrong. Fix it.\n\nColumns: `user_id`, `paid_orders`, `revenue`."
+   },
+   "hints": [
+    {
+     "vi": "Sau `JOIN order_items`, mỗi đơn lặp lại một lần cho mỗi dòng hàng (fan-out).",
+     "en": "After `JOIN order_items`, each order repeats once per line item (fan-out)."
+    },
+    {
+     "vi": "Đếm giá trị khác nhau: `COUNT(DISTINCT o.id)`.",
+     "en": "Count distinct values: `COUNT(DISTINCT o.id)`."
+    }
+   ],
+   "explain": {
+    "vi": "Join một-nhiều nhân số dòng của bảng \"một\". Tổng của cột bên \"nhiều\" vẫn đúng, nhưng đếm hay cộng cột bên \"một\" thì bị nhân. Sửa bằng `COUNT(DISTINCT …)`, hoặc gộp `order_items` theo đơn trong một CTE trước rồi mới join.",
+    "en": "A one-to-many join multiplies the rows of the \"one\" side. Sums over the \"many\" side stay right, but counting or summing \"one\"-side columns is inflated. Fix with `COUNT(DISTINCT …)`, or aggregate `order_items` per order in a CTE before joining."
+   },
+   "solution": "SELECT o.user_id,\n       COUNT(DISTINCT o.id) AS paid_orders,\n       SUM(i.quantity * i.unit_price) AS revenue\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status = 'paid'\nGROUP BY o.user_id;\n",
+   "starter": {
+    "vi": "-- AI: \"paid orders and revenue per user\"\nSELECT o.user_id,\n       COUNT(o.id) AS paid_orders,\n       SUM(i.quantity * i.unit_price) AS revenue\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status = 'paid'\nGROUP BY o.user_id;\n",
+    "en": "-- AI: \"paid orders and revenue per user\"\nSELECT o.user_id,\n       COUNT(o.id) AS paid_orders,\n       SUM(i.quantity * i.unit_price) AS revenue\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status = 'paid'\nGROUP BY o.user_id;\n"
+   },
+   "expected": {
+    "columns": [
+     "user_id",
+     "paid_orders",
+     "revenue"
+    ],
+    "types": [
+     23,
+     20,
+     1700
+    ],
+    "rows": [
+     [
+      "1",
+      "1",
+      "2804.00"
+     ],
+     [
+      "3",
+      "1",
+      "255.00"
+     ],
+     [
+      "5",
+      "1",
+      "398.00"
+     ],
+     [
+      "6",
+      "1",
+      "94.00"
+     ],
+     [
+      "7",
+      "1",
+      "146.00"
+     ],
+     [
+      "8",
+      "1",
+      "784.90"
+     ],
+     [
+      "10",
+      "1",
+      "3609.50"
+     ],
+     [
+      "11",
+      "1",
+      "1706.00"
+     ],
+     [
+      "12",
+      "2",
+      "584.00"
+     ],
+     [
+      "13",
+      "2",
+      "2852.90"
+     ],
+     [
+      "14",
+      "1",
+      "1674.00"
+     ],
+     [
+      "15",
+      "1",
+      "104.00"
+     ],
+     [
+      "16",
+      "2",
+      "2118.00"
+     ],
+     [
+      "17",
+      "1",
+      "484.00"
+     ],
+     [
+      "18",
+      "2",
+      "3542.00"
+     ],
+     [
+      "19",
+      "1",
+      "118.00"
+     ],
+     [
+      "20",
+      "2",
+      "3130.00"
+     ],
+     [
+      "21",
+      "2",
+      "853.00"
+     ],
+     [
+      "22",
+      "1",
+      "78.00"
+     ],
+     [
+      "23",
+      "1",
+      "4797.00"
+     ],
+     [
+      "24",
+      "1",
+      "259.00"
+     ],
+     [
+      "25",
+      "1",
+      "647.00"
+     ],
+     [
+      "26",
+      "2",
+      "2878.70"
+     ],
+     [
+      "27",
+      "1",
+      "482.00"
+     ],
+     [
+      "28",
+      "2",
+      "2617.00"
+     ],
+     [
+      "29",
+      "1",
+      "100.00"
+     ],
+     [
+      "30",
+      "1",
+      "178.00"
+     ],
+     [
+      "32",
+      "1",
+      "215.50"
+     ],
+     [
+      "33",
+      "1",
+      "384.00"
+     ],
+     [
+      "34",
+      "2",
+      "4794.00"
+     ],
+     [
+      "35",
+      "1",
+      "50.00"
+     ],
+     [
+      "36",
+      "2",
+      "3354.00"
+     ],
+     [
+      "37",
+      "2",
+      "1028.00"
+     ],
+     [
+      "38",
+      "2",
+      "1107.00"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "fix-ai-coupon-null",
+   "order": 10,
+   "difficulty": "easy",
+   "minutes": 6,
+   "access": "free",
+   "kind": "fix",
+   "orderMatters": false,
+   "tables": [
+    "orders"
+   ],
+   "title": {
+    "vi": "Sửa SQL của AI: đơn không dùng mã SALE10",
+    "en": "Fix the AI's SQL: orders without the SALE10 coupon"
+   },
+   "prompt": {
+    "vi": "Cần đếm số đơn **không** dùng mã `SALE10`, theo từng trạng thái. Đơn không dùng mã nào (`coupon_code` là NULL) cũng tính. Truy vấn của AI ra số quá nhỏ.\n\nCột: `status`, `orders`.",
+    "en": "Count the orders that did **not** use the `SALE10` coupon, per status. Orders with no coupon at all (`coupon_code` is NULL) count too. The AI's query returns numbers that are too small.\n\nColumns: `status`, `orders`."
+   },
+   "hints": [
+    {
+     "vi": "`NULL <> 'SALE10'` không phải TRUE mà là UNKNOWN, nên `WHERE` bỏ dòng đó.",
+     "en": "`NULL <> 'SALE10'` is not TRUE but UNKNOWN, so `WHERE` drops the row."
+    },
+    {
+     "vi": "`coupon_code IS DISTINCT FROM 'SALE10'` coi NULL là một giá trị bình thường.",
+     "en": "`coupon_code IS DISTINCT FROM 'SALE10'` treats NULL as an ordinary value."
+    }
+   ],
+   "explain": {
+    "vi": "SQL dùng logic ba trị: so sánh với NULL ra UNKNOWN, và `WHERE` chỉ giữ TRUE. `IS DISTINCT FROM` (hoặc `coupon_code IS NULL OR coupon_code <> 'SALE10'`) xử lý NULL như một giá trị.",
+    "en": "SQL uses three-valued logic: any comparison with NULL is UNKNOWN, and `WHERE` keeps only TRUE. `IS DISTINCT FROM` (or `coupon_code IS NULL OR coupon_code <> 'SALE10'`) handles NULL as a value."
+   },
+   "solution": "SELECT status, COUNT(*) AS orders\nFROM orders\nWHERE coupon_code IS DISTINCT FROM 'SALE10'\nGROUP BY status;\n",
+   "starter": {
+    "vi": "-- AI: \"orders that did not use SALE10, per status\"\nSELECT status, COUNT(*) AS orders\nFROM orders\nWHERE coupon_code <> 'SALE10'\nGROUP BY status;\n",
+    "en": "-- AI: \"orders that did not use SALE10, per status\"\nSELECT status, COUNT(*) AS orders\nFROM orders\nWHERE coupon_code <> 'SALE10'\nGROUP BY status;\n"
+   },
+   "expected": {
+    "columns": [
+     "status",
+     "orders"
+    ],
+    "types": [
+     25,
+     20
+    ],
+    "rows": [
+     [
+      "cancelled",
+      "6"
+     ],
+     [
+      "pending",
+      "6"
+     ],
+     [
+      "paid",
+      "41"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "idle-wallets-anti-join",
+   "order": 11,
+   "difficulty": "medium",
+   "minutes": 8,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "wallets",
+    "transactions"
+   ],
+   "title": {
+    "vi": "Ví không có giao dịch thành công trong tháng 11",
+    "en": "Wallets with no successful transaction in November"
+   },
+   "prompt": {
+    "vi": "Tìm các ví **không có** giao dịch thành công nào trong tháng 11/2026 (theo UTC, từ `2026-11-01` tới trước `2026-12-01`). Ví chưa từng có giao dịch cũng tính.\n\nCột: `wallet_id`, `user_id`, `currency`.",
+    "en": "Find the wallets with **no** successful transaction in November 2026 (UTC, from `2026-11-01` up to but not including `2026-12-01`). Wallets that never had a transaction count too.\n\nColumns: `wallet_id`, `user_id`, `currency`."
+   },
+   "hints": [
+    {
+     "vi": "Đây là anti-join: giữ dòng bên trái khi bên phải **không** có dòng khớp.",
+     "en": "This is an anti-join: keep a left row when the right side has **no** match."
+    },
+    {
+     "vi": "`NOT EXISTS (SELECT 1 FROM transactions t WHERE t.wallet_id = w.id AND t.status = 'success' AND t.created_at >= … AND t.created_at < …)`",
+     "en": "`NOT EXISTS (SELECT 1 FROM transactions t WHERE t.wallet_id = w.id AND t.status = 'success' AND t.created_at >= … AND t.created_at < …)`"
+    },
+    {
+     "vi": "Lọc khoảng thời gian nửa mở `>= đầu tháng AND < đầu tháng sau`, đừng dùng `BETWEEN … '2026-11-30'` (mất cả ngày cuối).",
+     "en": "Use a half-open range `>= month start AND < next month start`, not `BETWEEN … '2026-11-30'` (which loses most of the last day)."
+    }
+   ],
+   "explain": {
+    "vi": "Ba cách viết anti-join: `NOT EXISTS`, `LEFT JOIN … WHERE t.id IS NULL` (điều kiện tháng phải nằm trong `ON`), và `NOT IN` (sai khi có NULL). PostgreSQL lập cùng một kế hoạch \"Hash Anti Join\" cho hai cách đầu.",
+    "en": "Three ways to write an anti-join: `NOT EXISTS`, `LEFT JOIN … WHERE t.id IS NULL` (the month filter must sit in `ON`), and `NOT IN` (wrong with NULLs). PostgreSQL plans the first two as the same \"Hash Anti Join\"."
+   },
+   "solution": "SELECT w.id AS wallet_id, w.user_id, w.currency\nFROM wallets w\nWHERE NOT EXISTS (\n  SELECT 1 FROM transactions t\n  WHERE t.wallet_id = w.id\n    AND t.status = 'success'\n    AND t.created_at >= timestamptz '2026-11-01 00:00+00'\n    AND t.created_at <  timestamptz '2026-12-01 00:00+00'\n);\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "wallet_id",
+     "user_id",
+     "currency"
+    ],
+    "types": [
+     23,
+     23,
+     25
+    ],
+    "rows": [
+     [
+      "13",
+      "13",
+      "VND"
+     ],
+     [
+      "31",
+      "31",
+      "VND"
+     ],
+     [
+      "32",
+      "32",
+      "VND"
+     ],
+     [
+      "33",
+      "33",
+      "VND"
+     ],
+     [
+      "35",
+      "35",
+      "VND"
+     ],
+     [
+      "36",
+      "36",
+      "VND"
+     ],
+     [
+      "124",
+      "24",
+      "USD"
+     ],
+     [
+      "128",
+      "28",
+      "USD"
+     ],
+     [
+      "132",
+      "32",
+      "USD"
+     ],
+     [
+      "136",
+      "36",
+      "USD"
+     ],
+     [
+      "34",
+      "34",
+      "VND"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "duplicate-transactions",
+   "order": 12,
+   "difficulty": "hard",
+   "minutes": 14,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "transactions"
+   ],
+   "title": {
+    "vi": "Giao dịch bị ghi hai lần",
+    "en": "Double-posted transactions"
+   },
+   "prompt": {
+    "vi": "Một lỗi retry đã ghi một số giao dịch nhiều lần: cùng `wallet_id`, `type`, `amount`, `created_at` nhưng khác `id`. Giữ bản có `id` nhỏ nhất, trả về **các id cần xoá**.\n\nCột: `id`, `kept_id` (id của bản được giữ).",
+    "en": "A retry bug posted some transactions more than once: same `wallet_id`, `type`, `amount`, `created_at`, different `id`. Keep the copy with the smallest `id` and return **the ids to delete**.\n\nColumns: `id`, `kept_id` (the id of the copy that stays)."
+   },
+   "hints": [
+    {
+     "vi": "Đánh số các bản trùng: `ROW_NUMBER() OVER (PARTITION BY wallet_id, type, amount, created_at ORDER BY id)`.",
+     "en": "Number the copies: `ROW_NUMBER() OVER (PARTITION BY wallet_id, type, amount, created_at ORDER BY id)`."
+    },
+    {
+     "vi": "Bản giữ lại là số 1; id của nó là `MIN(id) OVER (PARTITION BY …)`.",
+     "en": "The kept copy is number 1; its id is `MIN(id) OVER (PARTITION BY …)`."
+    },
+    {
+     "vi": "Lọc `rn > 1` ở truy vấn ngoài.",
+     "en": "Filter `rn > 1` in the outer query."
+    }
+   ],
+   "explain": {
+    "vi": "Dựng truy vấn này thành `DELETE FROM transactions WHERE id IN (…)`. Để không tái diễn: thêm khoá idempotency (một cột `request_id` có ràng buộc UNIQUE) thay vì dò trùng theo nội dung, vì hai giao dịch thật cũng có thể giống hệt nhau.",
+    "en": "Wrap it as `DELETE FROM transactions WHERE id IN (…)`. To stop it happening again, add an idempotency key (a `request_id` column with a UNIQUE constraint) rather than matching by content, since two real transactions can look identical."
+   },
+   "solution": "SELECT id, kept_id\nFROM (\n  SELECT id,\n         ROW_NUMBER() OVER w AS rn,\n         MIN(id) OVER w AS kept_id\n  FROM transactions\n  WINDOW w AS (PARTITION BY wallet_id, type, amount, created_at ORDER BY id)\n) d\nWHERE rn > 1;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "id",
+     "kept_id"
+    ],
+    "types": [
+     23,
+     23
+    ],
+    "rows": [
+     [
+      "1022",
+      "22"
+     ],
+     [
+      "1050",
+      "50"
+     ],
+     [
+      "1008",
+      "8"
+     ],
+     [
+      "2008",
+      "8"
+     ],
+     [
+      "1051",
+      "51"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "duplicate-emails",
+   "order": 13,
+   "difficulty": "medium",
+   "minutes": 8,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "users"
+   ],
+   "title": {
+    "vi": "Email trùng khi bỏ qua hoa thường",
+    "en": "Emails duplicated ignoring case"
+   },
+   "prompt": {
+    "vi": "Cột `email` không có ràng buộc duy nhất, và vài người đăng ký hai lần với email chỉ khác hoa thường. Tìm các email (viết thường) có từ hai tài khoản trở lên.\n\nCột: `email`, `accounts` (số tài khoản), `user_ids` (các id nối bằng dấu phẩy, tăng dần, ví dụ `7,31`).",
+    "en": "`email` has no unique constraint, and a few people signed up twice with emails that differ only in case. Find the (lower-cased) emails with two or more accounts.\n\nColumns: `email`, `accounts` (number of accounts), `user_ids` (ids joined by commas, ascending, e.g. `7,31`)."
+   },
+   "hints": [
+    {
+     "vi": "Gom nhóm theo `lower(email)`.",
+     "en": "Group by `lower(email)`."
+    },
+    {
+     "vi": "`string_agg(id::text, ',' ORDER BY id)` nối id theo thứ tự.",
+     "en": "`string_agg(id::text, ',' ORDER BY id)` joins the ids in order."
+    }
+   ],
+   "explain": {
+    "vi": "Chặn từ gốc bằng chỉ mục duy nhất trên biểu thức: `CREATE UNIQUE INDEX ON users (lower(email))`, hoặc kiểu `citext`. Gộp tài khoản cũ cần chuyển ví, đơn sang id được giữ trước khi xoá.",
+    "en": "Prevent it with a unique expression index: `CREATE UNIQUE INDEX ON users (lower(email))`, or the `citext` type. Merging old accounts means moving wallets and orders to the surviving id before deleting."
+   },
+   "solution": "SELECT lower(email) AS email, COUNT(*) AS accounts, string_agg(id::text, ',' ORDER BY id) AS user_ids\nFROM users\nGROUP BY lower(email)\nHAVING COUNT(*) > 1;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "email",
+     "accounts",
+     "user_ids"
+    ],
+    "types": [
+     25,
+     20,
+     25
+    ],
+    "rows": [
+     [
+      "binh.tran@example.com",
+      "2",
+      "7,31"
+     ],
+     [
+      "hoa.le@example.com",
+      "3",
+      "12,35,38"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "order-id-gaps",
+   "order": 14,
+   "difficulty": "hard",
+   "minutes": 14,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": true,
+   "tables": [
+    "orders"
+   ],
+   "title": {
+    "vi": "Tìm khoảng hở trong id đơn hàng",
+    "en": "Find the gaps in order ids"
+   },
+   "prompt": {
+    "vi": "Một số đơn đã bị xoá cứng nên dãy `orders.id` có khoảng hở. Liệt kê từng khoảng hở dưới dạng id đầu và id cuối bị thiếu (một id thiếu lẻ thì đầu = cuối). Sắp theo `gap_start`. **Thứ tự dòng được chấm.**\n\nCột: `gap_start`, `gap_end`.",
+    "en": "Some orders were hard-deleted, so `orders.id` has gaps. List each gap as the first and last missing id (a single missing id has start = end). Order by `gap_start`. **Row order is graded.**\n\nColumns: `gap_start`, `gap_end`."
+   },
+   "hints": [
+    {
+     "vi": "`LEAD(id) OVER (ORDER BY id)` cho id kế tiếp đang có.",
+     "en": "`LEAD(id) OVER (ORDER BY id)` gives the next existing id."
+    },
+    {
+     "vi": "Có khoảng hở khi `next_id - id > 1`; khoảng hở là `id + 1` tới `next_id - 1`.",
+     "en": "There is a gap when `next_id - id > 1`; it runs from `id + 1` to `next_id - 1`."
+    }
+   ],
+   "explain": {
+    "vi": "Cách khác là `generate_series(min, max)` rồi anti-join với `orders`, nhưng nó sinh mọi id; `LEAD` chỉ quét bảng một lần. Khoảng hở trong id là bình thường (sequence không quay lui khi rollback), đừng dùng id để đếm số đơn.",
+    "en": "Another way is `generate_series(min, max)` anti-joined with `orders`, but that builds every id; `LEAD` scans the table once. Gaps in ids are normal (sequences do not roll back), so never use ids to count orders."
+   },
+   "solution": "SELECT id + 1 AS gap_start, next_id - 1 AS gap_end\nFROM (SELECT id, LEAD(id) OVER (ORDER BY id) AS next_id FROM orders) s\nWHERE next_id - id > 1\nORDER BY gap_start;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "gap_start",
+     "gap_end"
+    ],
+    "types": [
+     23,
+     23
+    ],
+    "rows": [
+     [
+      "13",
+      "15"
+     ],
+     [
+      "27",
+      "27"
+     ],
+     [
+      "44",
+      "44"
+     ],
+     [
+      "58",
+      "59"
+     ],
+     [
+      "71",
+      "71"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "monthly-revenue-cte",
+   "order": 15,
+   "difficulty": "medium",
+   "minutes": 12,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": true,
+   "tables": [
+    "orders",
+    "order_items"
+   ],
+   "title": {
+    "vi": "Doanh thu theo tháng và mức tăng so với tháng trước",
+    "en": "Monthly revenue and change from the previous month"
+   },
+   "prompt": {
+    "vi": "Tính doanh thu (`quantity * unit_price`) của các đơn **đã thanh toán** theo tháng (UTC) và chênh lệch so với tháng trước (tháng đầu là NULL). Sắp theo tháng. **Thứ tự dòng được chấm.**\n\nCột: `month` (chuỗi `YYYY-MM`), `revenue`, `change`.",
+    "en": "Compute the revenue (`quantity * unit_price`) of **paid** orders per month (UTC) and the change from the previous month (NULL for the first month). Order by month. **Row order is graded.**\n\nColumns: `month` (text `YYYY-MM`), `revenue`, `change`."
+   },
+   "hints": [
+    {
+     "vi": "Bước 1 trong một CTE: gộp doanh thu theo `to_char(o.created_at AT TIME ZONE 'UTC', 'YYYY-MM')`.",
+     "en": "Step 1 in a CTE: sum revenue by `to_char(o.created_at AT TIME ZONE 'UTC', 'YYYY-MM')`."
+    },
+    {
+     "vi": "Bước 2: `revenue - LAG(revenue) OVER (ORDER BY month)`.",
+     "en": "Step 2: `revenue - LAG(revenue) OVER (ORDER BY month)`."
+    }
+   ],
+   "explain": {
+    "vi": "CTE tách bài thành hai bước dễ đọc; từ PostgreSQL 12 CTE không còn là \"hàng rào tối ưu\" nếu chỉ dùng một lần. Tháng không có đơn sẽ không có dòng: muốn đủ tháng thì join với `generate_series` các tháng.",
+    "en": "The CTE splits the problem into two readable steps; since PostgreSQL 12 a CTE used once is no longer an optimisation fence. A month with no orders has no row: to show every month, join against a `generate_series` of months."
+   },
+   "solution": "WITH monthly AS (\n  SELECT to_char(o.created_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month,\n         SUM(i.quantity * i.unit_price) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'paid'\n  GROUP BY 1\n)\nSELECT month, revenue, revenue - LAG(revenue) OVER (ORDER BY month) AS change\nFROM monthly\nORDER BY month;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "month",
+     "revenue",
+     "change"
+    ],
+    "types": [
+     25,
+     1700,
+     1700
+    ],
+    "rows": [
+     [
+      "2026-08",
+      "17686.90",
+      null
+     ],
+     [
+      "2026-09",
+      "18322.40",
+      "635.50"
+     ],
+     [
+      "2026-10",
+      "9183.20",
+      "-9139.20"
+     ],
+     [
+      "2026-11",
+      "3034.00",
+      "-6149.20"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "active-day-streaks",
+   "order": 16,
+   "difficulty": "hard",
+   "minutes": 18,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "transactions"
+   ],
+   "title": {
+    "vi": "Chuỗi ngày hoạt động liên tiếp của mỗi ví",
+    "en": "Consecutive active-day streaks per wallet"
+   },
+   "prompt": {
+    "vi": "Một ví \"hoạt động\" trong một ngày (UTC) nếu có ít nhất một giao dịch **thành công** hôm đó. Tìm mọi chuỗi **từ 2 ngày liên tiếp trở lên** của từng ví.\n\nCột: `wallet_id`, `streak_start` (date), `streak_end` (date), `days`.",
+    "en": "A wallet is \"active\" on a day (UTC) if it has at least one **successful** transaction that day. Find every streak of **2 or more consecutive** active days per wallet.\n\nColumns: `wallet_id`, `streak_start` (date), `streak_end` (date), `days`."
+   },
+   "hints": [
+    {
+     "vi": "Lấy các cặp (ví, ngày) khác nhau trước: `SELECT DISTINCT wallet_id, (created_at AT TIME ZONE 'UTC')::date AS day …`.",
+     "en": "First take distinct (wallet, day) pairs: `SELECT DISTINCT wallet_id, (created_at AT TIME ZONE 'UTC')::date AS day …`."
+    },
+    {
+     "vi": "Mẹo gaps-and-islands: `day - ROW_NUMBER() OVER (PARTITION BY wallet_id ORDER BY day)::int` không đổi trong một chuỗi liên tiếp.",
+     "en": "Gaps-and-islands trick: `day - ROW_NUMBER() OVER (PARTITION BY wallet_id ORDER BY day)::int` stays constant inside a run."
+    },
+    {
+     "vi": "Gom theo (ví, giá trị đó), lấy `MIN(day)`, `MAX(day)`, `COUNT(*)`, giữ `COUNT(*) >= 2`.",
+     "en": "Group by (wallet, that value), take `MIN(day)`, `MAX(day)`, `COUNT(*)`, keep `COUNT(*) >= 2`."
+    }
+   ],
+   "explain": {
+    "vi": "Trong một chuỗi liên tiếp, ngày tăng 1 và số thứ tự cũng tăng 1, nên hiệu của chúng là hằng số; sang chuỗi mới thì hiệu nhảy. `DISTINCT` ở bước đầu là bắt buộc: hai giao dịch cùng ngày sẽ làm lệch số thứ tự.",
+    "en": "Inside a run the day and the row number both grow by 1, so their difference is constant; a new run changes it. The `DISTINCT` step is essential: two transactions on the same day would throw the numbering off."
+   },
+   "solution": "WITH days AS (\n  SELECT DISTINCT wallet_id, (created_at AT TIME ZONE 'UTC')::date AS day\n  FROM transactions\n  WHERE status = 'success'\n), islands AS (\n  SELECT wallet_id, day, day - (ROW_NUMBER() OVER (PARTITION BY wallet_id ORDER BY day))::int AS grp\n  FROM days\n)\nSELECT wallet_id, MIN(day) AS streak_start, MAX(day) AS streak_end, COUNT(*) AS days\nFROM islands\nGROUP BY wallet_id, grp\nHAVING COUNT(*) >= 2;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "wallet_id",
+     "streak_start",
+     "streak_end",
+     "days"
+    ],
+    "types": [
+     23,
+     1082,
+     1082,
+     20
+    ],
+    "rows": [
+     [
+      "5",
+      "2026-11-10",
+      "2026-11-14",
+      "5"
+     ],
+     [
+      "12",
+      "2026-11-20",
+      "2026-11-21",
+      "2"
+     ],
+     [
+      "21",
+      "2026-10-03",
+      "2026-10-04",
+      "2"
+     ],
+     [
+      "21",
+      "2026-10-06",
+      "2026-10-07",
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "wallet-balance-drift",
+   "order": 17,
+   "difficulty": "hard",
+   "minutes": 14,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "wallets",
+    "transactions"
+   ],
+   "title": {
+    "vi": "Đối soát số dư ví",
+    "en": "Reconcile wallet balances"
+   },
+   "prompt": {
+    "vi": "`wallets.balance` phải bằng tổng các giao dịch **thành công** (vào: `deposit`, `transfer_in`; ra: `withdraw`, `transfer_out`, `fee`). Tìm các ví bị lệch. Ví không có giao dịch thì số dư tính ra là 0.\n\nCột: `wallet_id`, `stored`, `computed`, `diff` (`stored - computed`).",
+    "en": "`wallets.balance` must equal the sum of **successful** transactions (in: `deposit`, `transfer_in`; out: `withdraw`, `transfer_out`, `fee`). Find the wallets that drifted. A wallet with no transactions has a computed balance of 0.\n\nColumns: `wallet_id`, `stored`, `computed`, `diff` (`stored - computed`)."
+   },
+   "hints": [
+    {
+     "vi": "Gộp `transactions` theo ví trong một CTE trước, rồi `LEFT JOIN` vào `wallets`.",
+     "en": "Aggregate `transactions` per wallet in a CTE first, then `LEFT JOIN` it to `wallets`."
+    },
+    {
+     "vi": "`COALESCE(computed, 0)` cho ví không có giao dịch; so sánh bằng `<>` sau khi đã COALESCE.",
+     "en": "`COALESCE(computed, 0)` for wallets with no transactions; compare with `<>` after the COALESCE."
+    }
+   ],
+   "explain": {
+    "vi": "Gộp trước rồi mới join thì không bị fan-out. Thiếu `COALESCE` thì ví 34 (không có giao dịch, số dư 10) biến mất vì `10 <> NULL` là UNKNOWN. Chú ý: bản ghi trùng (bài \"Giao dịch bị ghi hai lần\") cũng góp phần vào số tính ra.",
+    "en": "Aggregating before joining avoids fan-out. Without `COALESCE`, wallet 34 (no transactions, balance 10) disappears because `10 <> NULL` is UNKNOWN. Note that the double-posted rows (the \"Double-posted transactions\" exercise) feed into the computed sum too."
+   },
+   "solution": "WITH ledger AS (\n  SELECT wallet_id,\n         SUM(CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END) AS computed\n  FROM transactions\n  WHERE status = 'success'\n  GROUP BY wallet_id\n)\nSELECT w.id AS wallet_id, w.balance AS stored, COALESCE(l.computed, 0) AS computed,\n       w.balance - COALESCE(l.computed, 0) AS diff\nFROM wallets w\nLEFT JOIN ledger l ON l.wallet_id = w.id\nWHERE w.balance <> COALESCE(l.computed, 0);\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "wallet_id",
+     "stored",
+     "computed",
+     "diff"
+    ],
+    "types": [
+     23,
+     1700,
+     1700,
+     1700
+    ],
+    "rows": [
+     [
+      "3",
+      "-68.50",
+      "-93.50",
+      "25.00"
+     ],
+     [
+      "17",
+      "329.00",
+      "330.50",
+      "-1.50"
+     ],
+     [
+      "34",
+      "10.00",
+      "0",
+      "10.00"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "fix-ai-category-group-by",
+   "order": 18,
+   "difficulty": "medium",
+   "minutes": 10,
+   "access": "pro",
+   "kind": "fix",
+   "orderMatters": false,
+   "tables": [
+    "categories",
+    "products",
+    "orders",
+    "order_items"
+   ],
+   "title": {
+    "vi": "Sửa SQL của AI: doanh thu theo danh mục bị tách dòng",
+    "en": "Fix the AI's SQL: category revenue split into many rows"
+   },
+   "prompt": {
+    "vi": "Cần **một dòng mỗi danh mục** với doanh thu từ đơn đã thanh toán. Sản phẩm không có danh mục gom vào một dòng tên `Uncategorized`. Truy vấn của AI ra nhiều dòng cho cùng một danh mục và làm mất phần không có danh mục.\n\nCột: `category`, `revenue`.",
+    "en": "The report needs **one row per category** with the revenue from paid orders. Products with no category go into one row named `Uncategorized`. The AI's query returns several rows per category and loses the uncategorised part.\n\nColumns: `category`, `revenue`."
+   },
+   "hints": [
+    {
+     "vi": "`GROUP BY` có thêm `p.name` nên mỗi sản phẩm là một nhóm.",
+     "en": "`GROUP BY` includes `p.name`, so every product becomes its own group."
+    },
+    {
+     "vi": "`JOIN categories` (inner) bỏ sản phẩm có `category_id` NULL: dùng `LEFT JOIN` và `COALESCE(c.name, 'Uncategorized')`.",
+     "en": "The inner `JOIN categories` drops products with a NULL `category_id`: use `LEFT JOIN` and `COALESCE(c.name, 'Uncategorized')`."
+    }
+   ],
+   "explain": {
+    "vi": "Độ mịn của kết quả do `GROUP BY` quyết định, không phải do cột trong `SELECT`. Cột thừa trong `GROUP BY` lặng lẽ chia nhỏ nhóm mà không báo lỗi. Thêm vào đó, inner join với bảng tra cứu tuỳ chọn làm rơi dòng có khoá ngoại NULL.",
+    "en": "The grain of the result is set by `GROUP BY`, not by the `SELECT` list. An extra `GROUP BY` column silently splits groups without any error. On top of that, an inner join to an optional lookup table drops rows with a NULL foreign key."
+   },
+   "solution": "SELECT COALESCE(c.name, 'Uncategorized') AS category, SUM(i.quantity * i.unit_price) AS revenue\nFROM order_items i\nJOIN orders o ON o.id = i.order_id\nJOIN products p ON p.id = i.product_id\nLEFT JOIN categories c ON c.id = p.category_id\nWHERE o.status = 'paid'\nGROUP BY COALESCE(c.name, 'Uncategorized');\n",
+   "starter": {
+    "vi": "-- AI: \"revenue per category\"\nSELECT c.name AS category, SUM(i.quantity * i.unit_price) AS revenue\nFROM order_items i\nJOIN orders o ON o.id = i.order_id\nJOIN products p ON p.id = i.product_id\nJOIN categories c ON c.id = p.category_id\nWHERE o.status = 'paid'\nGROUP BY c.name, p.name;\n",
+    "en": "-- AI: \"revenue per category\"\nSELECT c.name AS category, SUM(i.quantity * i.unit_price) AS revenue\nFROM order_items i\nJOIN orders o ON o.id = i.order_id\nJOIN products p ON p.id = i.product_id\nJOIN categories c ON c.id = p.category_id\nWHERE o.status = 'paid'\nGROUP BY c.name, p.name;\n"
+   },
+   "expected": {
+    "columns": [
+     "category",
+     "revenue"
+    ],
+    "types": [
+     25,
+     1700
+    ],
+    "rows": [
+     [
+      "Accessories",
+      "872.50"
+     ],
+     [
+      "Books",
+      "945.00"
+     ],
+     [
+      "Electronics",
+      "2286.00"
+     ],
+     [
+      "Home",
+      "2663.00"
+     ],
+     [
+      "Kitchen",
+      "2035.00"
+     ],
+     [
+      "Laptops",
+      "22447.00"
+     ],
+     [
+      "Phones",
+      "16295.00"
+     ],
+     [
+      "Uncategorized",
+      "683.00"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "fix-ai-offset-page",
+   "order": 19,
+   "difficulty": "medium",
+   "minutes": 8,
+   "access": "pro",
+   "kind": "fix",
+   "orderMatters": true,
+   "tables": [
+    "orders"
+   ],
+   "title": {
+    "vi": "Sửa SQL của AI: trang 3 lấy nhầm dòng",
+    "en": "Fix the AI's SQL: page 3 shows the wrong rows"
+   },
+   "prompt": {
+    "vi": "Màn danh sách đơn sắp theo mới nhất trước, 10 đơn mỗi trang, trang đánh số từ 1. AI viết truy vấn cho **trang 3** nhưng nó trả về sai dòng, và thứ tự các đơn cùng giờ thay đổi giữa các lần chạy. Sửa để trang 3 đúng và ổn định (đơn cùng giờ: `id` lớn hơn trước). **Thứ tự dòng được chấm.**\n\nCột: `id`, `created_at`, `status`.",
+    "en": "The order list shows newest first, 10 per page, pages numbered from 1. The AI wrote the query for **page 3** but it returns the wrong rows, and orders that share a timestamp come back in a different order between runs. Make page 3 correct and stable (same timestamp: larger `id` first). **Row order is graded.**\n\nColumns: `id`, `created_at`, `status`."
+   },
+   "hints": [
+    {
+     "vi": "Trang n bắt đầu sau `(n - 1) * 10` dòng, không phải `n * 10`.",
+     "en": "Page n starts after `(n - 1) * 10` rows, not `n * 10`."
+    },
+    {
+     "vi": "`ORDER BY created_at DESC` một mình không xác định thứ tự các dòng cùng giờ: thêm `id DESC` làm khoá phụ.",
+     "en": "`ORDER BY created_at DESC` alone leaves ties undefined: add `id DESC` as a tie-breaker."
+    }
+   ],
+   "explain": {
+    "vi": "Hai lỗi: lệch một trang (`OFFSET n * size`), và sắp theo khoá không duy nhất nên một đơn có thể hiện ở cả trang 2 và 3 hoặc không trang nào. Với bảng lớn, chuyển sang keyset (`WHERE (created_at, id) < (…)`) như bài \"Trang 2 bằng keyset pagination\".",
+    "en": "Two bugs: off by one page (`OFFSET n * size`), and sorting by a non-unique key, so an order can show up on both pages 2 and 3 or on neither. For big tables switch to keyset (`WHERE (created_at, id) < (…)`), as in \"Page 2 with keyset pagination\"."
+   },
+   "solution": "SELECT id, created_at, status\nFROM orders\nORDER BY created_at DESC, id DESC\nLIMIT 10 OFFSET 20;\n",
+   "starter": {
+    "vi": "-- AI: \"orders, page 3, newest first\"\nSELECT id, created_at, status\nFROM orders\nORDER BY created_at DESC\nLIMIT 10 OFFSET 30;\n",
+    "en": "-- AI: \"orders, page 3, newest first\"\nSELECT id, created_at, status\nFROM orders\nORDER BY created_at DESC\nLIMIT 10 OFFSET 30;\n"
+   },
+   "expected": {
+    "columns": [
+     "id",
+     "created_at",
+     "status"
+    ],
+    "types": [
+     23,
+     1184,
+     25
+    ],
+    "rows": [
+     [
+      "52",
+      "2026-10-08 08:00:00+00",
+      "paid"
+     ],
+     [
+      "51",
+      "2026-10-08 08:00:00+00",
+      "paid"
+     ],
+     [
+      "50",
+      "2026-10-04 08:00:00+00",
+      "refunded"
+     ],
+     [
+      "49",
+      "2026-10-04 08:00:00+00",
+      "pending"
+     ],
+     [
+      "48",
+      "2026-10-04 08:00:00+00",
+      "paid"
+     ],
+     [
+      "47",
+      "2026-09-30 08:00:00+00",
+      "paid"
+     ],
+     [
+      "46",
+      "2026-09-30 08:00:00+00",
+      "paid"
+     ],
+     [
+      "45",
+      "2026-09-30 08:00:00+00",
+      "cancelled"
+     ],
+     [
+      "43",
+      "2026-09-26 08:00:00+00",
+      "paid"
+     ],
+     [
+      "42",
+      "2026-09-26 08:00:00+00",
+      "pending"
+     ]
+    ]
+   }
+  },
+  {
+   "slug": "fix-ai-missing-country",
+   "order": 20,
+   "difficulty": "easy",
+   "minutes": 6,
+   "access": "pro",
+   "kind": "fix",
+   "orderMatters": false,
+   "tables": [
+    "users"
+   ],
+   "title": {
+    "vi": "Sửa SQL của AI: đếm người chưa khai quốc gia ra 0",
+    "en": "Fix the AI's SQL: users without a country counted as 0"
+   },
+   "prompt": {
+    "vi": "Cần một dòng với tổng số người dùng, số người **chưa khai** quốc gia (`country` là NULL) và tỉ lệ phần trăm, làm tròn 1 chữ số thập phân. Truy vấn của AI luôn ra 0 người chưa khai.\n\nCột: `total_users`, `missing_country`, `missing_pct`.",
+    "en": "Return one row with the total number of users, the number with **no** country (`country` is NULL) and the percentage, rounded to 1 decimal. The AI's query always reports 0 missing.\n\nColumns: `total_users`, `missing_country`, `missing_pct`."
+   },
+   "hints": [
+    {
+     "vi": "`COUNT(country)` chỉ đếm giá trị khác NULL, nên lọc `country IS NULL` rồi đếm `country` luôn ra 0.",
+     "en": "`COUNT(country)` counts only non-NULL values, so filtering `country IS NULL` and then counting `country` is always 0."
+    },
+    {
+     "vi": "`COUNT(*) FILTER (WHERE country IS NULL)`; nhân `100.0` trước khi chia để khỏi chia nguyên.",
+     "en": "`COUNT(*) FILTER (WHERE country IS NULL)`; multiply by `100.0` before dividing to avoid integer division."
+    }
+   ],
+   "explain": {
+    "vi": "`COUNT(*)` đếm dòng, `COUNT(cột)` đếm giá trị khác NULL. Còn một bẫy nữa: `bigint * 100 / bigint` là phép chia nguyên (7 / 40 ra 0), nên nhân với `100.0` (numeric) trước.",
+    "en": "`COUNT(*)` counts rows, `COUNT(column)` counts non-NULL values. There is a second trap: `bigint * 100 / bigint` is integer division (7 / 40 gives 0), so multiply by `100.0` (numeric) first."
+   },
+   "solution": "SELECT COUNT(*) AS total_users,\n       COUNT(*) FILTER (WHERE country IS NULL) AS missing_country,\n       ROUND(COUNT(*) FILTER (WHERE country IS NULL) * 100.0 / COUNT(*), 1) AS missing_pct\nFROM users;\n",
+   "starter": {
+    "vi": "-- AI: \"how many users have no country\"\nSELECT COUNT(*) AS total_users,\n       COUNT(country) FILTER (WHERE country IS NULL) AS missing_country,\n       ROUND(COUNT(country) FILTER (WHERE country IS NULL) * 100 / COUNT(*), 1) AS missing_pct\nFROM users;\n",
+    "en": "-- AI: \"how many users have no country\"\nSELECT COUNT(*) AS total_users,\n       COUNT(country) FILTER (WHERE country IS NULL) AS missing_country,\n       ROUND(COUNT(country) FILTER (WHERE country IS NULL) * 100 / COUNT(*), 1) AS missing_pct\nFROM users;\n"
+   },
+   "expected": {
+    "columns": [
+     "total_users",
+     "missing_country",
+     "missing_pct"
+    ],
+    "types": [
+     20,
+     20,
+     1700
+    ],
+    "rows": [
+     [
+      "40",
+      "6",
+      "15.0"
+     ]
+    ]
+   }
+  }
+ ]
+}
