@@ -1,5 +1,6 @@
 package miniwallet;
 
+import java.time.Duration;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
@@ -19,6 +20,7 @@ public class AcceptanceContainers {
 	@Bean
 	@ServiceConnection
 	KafkaContainer kafka() {
-		return new KafkaContainer(DockerImageName.parse("apache/kafka-native:4.1.1"));
+		// Bản JVM thay cho kafka-native: native đôi khi khởi động quá 60 s mặc định trên máy CI. Cho tối đa 3 phút.
+		return new KafkaContainer(DockerImageName.parse("apache/kafka:4.1.1")).withStartupTimeout(Duration.ofMinutes(3));
 	}
 }
